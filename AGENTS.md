@@ -1,31 +1,62 @@
 # wotlk-web
 
-Browser client for World of Warcraft 3.3.5a (build 12340) against AzerothCore, in TypeScript. The
-owner's long-term goal is raid boss training in the browser.
+A browser training product for World of Warcraft 3.3.5a raid bosses, ICC and Ruby Sanctum, in
+TypeScript. It runs on our own lean engine in the browser, with bots that follow the owner's
+tactics. The owner's friends will use it, up to ten at once, from a very small server.
+
+**Direction (owner, 20 Nov 2026).** The 1:1 browser client and the AzerothCore training server are
+saved as tag `full-client-2026-11-20` and branch `full-client`. The design and all decisions are in
+[docs/TRAINING-DESIGN.md](docs/TRAINING-DESIGN.md) (§8 lists them). The engine spike is running
+(decision 13). Until it ends, the AzerothCore server and the FrameXML client below stay as the
+reference; the sections on them describe that reference, not the product.
 
 ## Owner decisions
 
-Settled; do not reopen them unless the owner asks. Details: [docs/SPEC-M1.md](docs/SPEC-M1.md).
+Settled; do not reopen them unless the owner asks.
 
-- enGB and deDE only. No Russian, no Spanish. An unset or unknown locale is an error, never a
-  fallback.
-- No hand-written game text. Interface text comes from the client's own GlueXML/FrameXML and
-  GlobalStrings in the selected locale's MPQ chain; server text from AzerothCore's `*_locale` data.
-- The interface is the client's own XML/Lua, run in Lua 5.1 (WebAssembly).
-- A language switch behaves like `/reload`: everything is rebuilt in the new language.
-- Browser-only text without a client source is English and listed in `docs/BROWSER-TEXT.md`.
+- **Browser only, our own HUD.** No FrameXML, Lua VM or glue in the product; login is a training
+  start page. The HUD can look like default WoW or ElvUI-like, with movable frames.
+- **Our own engine.** It is pure TypeScript with serialisable state, a seeded random source and
+  fixed steps. Between engine and client runs our own typed stream of snapshots and events, not the
+  3.3.5 protocol. The stream is also the run log, the replay and the rewind.
+- **Bots follow the owner's playbooks through one director.** Tactics are data, not code: stages,
+  mechanic rules and steps (see the design).
+- **First characters:** Blood Death Knight, Fire Mage, Restoration Druid (Tree of Life).
+- **Controls are visual, never chat-only.**
+- **Multiplayer comes after the Marrowgar product;** the raid leader owns time controls.
+- **Assets are served pre-packed from our server,** per boss and lazily. This is a shielded fan
+  project, the owner's call.
+- **enGB and deDE only.** An unset or unknown locale is an error, never a fallback. A language
+  switch rebuilds everything.
+- **Game text comes from game data:** DBC names and tooltips, GlobalStrings.lua read as data, boss
+  yells from AzerothCore's locale tables. HUD and tool labels are our own, in both enGB and deDE.
 - Code from the old project (`F:\wotlk-browser-clean`) enters only after review and is recorded in
   `docs/PORTING.md`. WoWee-derived code is allowed.
+
+## Where behaviour comes from
+
+- **What the client does itself comes from Wow.exe by reverse engineering**, with the addresses
+  cited (tools below): rendering, animation, the camera, the player's movement physics, tab
+  targeting, the spell queue.
+- **What the server decides comes from AzerothCore's source**, cited by file and line: spells,
+  auras, boss scripts, threat, ranges, timers. The source is in `.pb-build/`.
+- **Rising Gods combat logs override timers and damage** per server profile once the owner records
+  them. Positions and ranges never come from logs.
+- No test sessions in the native client.
 
 ## Working rules
 
 - Fix causes at their source. Don't patch symptoms.
-- Say something is done only after checking it in the running browser against the live server, plus
-  tests. Name what was not verified.
+- Say something is done only after checking it in the running browser and, for game rules,
+  against AzerothCore reference runs, plus tests. Name what was not verified.
 - Put decisions to the owner one at a time, with a recommendation.
 - Commit or push only when the owner asks. Comments and docs are in English.
 
-## Checking in the running client
+## The reference: the FrameXML client against AzerothCore
+
+This is the saved 1:1 client and the AzerothCore training server, kept running as the reference
+until the spike ends. The product's own tools replace these as they arrive.
+
 
 Drive the page from the terminal instead of screenshots and pixel coordinates. Start the preview
 servers `gateway` (runs with `--test-login --agent`) and `web`, open
@@ -79,7 +110,7 @@ are listed for review (they should be server or DBC text).
 
 In the page's console the same is `wotlk.agent.run("lua", { code: "…" })`. Development builds only.
 
-## Engine behaviour: where to look
+## Reverse-engineering tools (client-side behaviour)
 
 What the client's XML/Lua does not define (sizes, constants, call semantics) is the engine's. It is
 taken from the binary by reverse engineering only; no test sessions in the native client (the owner's
@@ -100,9 +131,9 @@ decision, 19 Nov 2026: they take too long):
   screen and once in the world after changing the API. "Traced" needs the Lua function's own
   address in a comment of src/.
 
-Working method: take the next functions from the ledger (missing or stub, the ones the interface
-and the raid goal need first), decompile them, build them from the decompiled code with the
-addresses cited, test, check live in the browser, rerun the ledger.
+The API ledger and `gaps` belonged to the FrameXML client and are retired with it (decision 10).
+For client-side behaviour: find the function, decompile it, build it with the addresses cited,
+test, and check in the browser.
 
 Cite the addresses in the comment. These sources often name the function or the value first:
 

@@ -1,0 +1,66 @@
+// The world and its fixed-step loop. A step is 50 ms of world time; the systems (AI, director, bots,
+// movement, combat) run in the order the caller passes them, every step, so a run depends only on the
+// seed, the systems and the inputs.
+
+import { createRng } from "./rng.ts";
+import type { Vec } from "./geometry.ts";
+import type { StreamEventBody } from "./stream.ts";
+import type { Unit, World } from "./types.ts";
+
+export type System = (world: World) => void;
+
+export function createWorld(options: { seed: number; difficulty: World["difficulty"]; step?: number }): World {
+  return {
+    time: 0,
+    step: options.step ?? 50,
+    rng: createRng(options.seed),
+    units: [],
+    events: [],
+    difficulty: options.difficulty,
+    combatStart: null,
+  };
+}
+
+export function emit(world: World, event: StreamEventBody): void {
+  world.events.push({ t: world.time, ...event } as World["events"][number]);
+}
+
+export function addUnit(world: World, init: Partial<Unit> & { kind: Unit["kind"]; name: string; pos: Vec }): Unit {
+  const unit: Unit = {
+    id: world.units.length,
+    level: 80,
+    facing: 0,
+    combatReach: 1.5,
+    runSpeed: 7,
+    hp: 1,
+    maxHp: 1,
+    alive: true,
+    target: null,
+    move: { kind: "none" },
+    threat: [],
+    auras: [],
+    cast: null,
+    swingAt: 0,
+    ai: {},
+    ...init,
+    pos: { ...init.pos },
+  };
+  if (init.hp === undefined) unit.hp = unit.maxHp;
+  world.units.push(unit);
+  emit(world, { e: "spawn", unit: unit.id, name: unit.name, kind: unit.kind, pos: { ...unit.pos }, hp: unit.hp });
+  return unit;
+}
+
+export function step(world: World, systems: readonly System[]): void {
+  world.time += world.step;
+  for (const system of systems) system(world);
+}
+
+/** Runs `ms` of world time in fixed steps. */
+export function run(world: World, ms: number, systems: readonly System[]): void {
+  const end = world.time + ms;
+  while (world.time < end) step(world, systems);
+}
+
+export const snapshot = (world: World): World => structuredClone(world);
+export const restore = (snap: World): World => structuredClone(snap);

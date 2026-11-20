@@ -482,6 +482,177 @@ Checked live, ten bots:
 Still open: in one fresh pull he slid 6 yd towards the gate while the main tank crossed his hitbox to
 his tank spot (7.6 yd off, below the 10 yd drag threshold). He then stood still.
 
+**The pivot, and the engine spike part 1 (20 Nov).** The owner decided, after several rounds with Fable:
+- a browser-only training product for friends;
+- our own TypeScript engine instead of AzerothCore;
+- our own HUD instead of FrameXML;
+- our own typed stream instead of the 3.3.5 protocol.
+
+All decisions are in docs/TRAINING-DESIGN.md §8. The 1:1 client is saved as tag `full-client-2026-11-20`.
+
+Part 1 of the spike (plan: docs/superpowers/plans/2026-11-20-engine-spike-core.md) is built, in `src/engine/`:
+- **Core:** a seeded random generator in the world state, fixed 50 ms steps, snapshot and restore by
+  `structuredClone`, and the typed stream.
+- **Marrowgar,** ported from `boss_lord_marrowgar.cpp` line by line:
+  - timers as EventMap, with ranges, waiting while he casts;
+  - Bone Slice on up to two targets within 5 yd;
+  - Coldflame at a random player outside his model, a head stepping 5 yd every 450 ms and leaving 3 s
+    patches of 6000 a second within 3 yd;
+  - Bone Spike Graveyard, a 3 s cast with one spike in 10-man;
+  - Bone Storm: a 3 s cast, the storm 3.05 s later, 20 s long, charging the farthest player at
+    25 yd/s, four diagonal flames on arrival, 6000 / √(d−9) every 2 s within 100 yd;
+  - Berserk.
+  - Spell data comes from Spell.dbc via `tools/spell-dump.ts` and AzerothCore's corrections. Health
+    13945 × 500; Bone Spike 12600 × 3.1.
+- **Movement and combat:** the chase cut at 22.25 yd, melee range, aggro range 23 yd, threat, damage,
+  healing, auras.
+- **Director:** a port of `Assign`, `TriggerHolds`, `ActivePhase` and `PlanFor`, with the stage latch.
+- **Bots:** walk to their orders, avoid aoe, Disengage, and output models.
+- **Starts:** the pull with countdown, taunt and the wait for the tank; storm and spikes starts.
+- **Runner:** `tools/sim.ts` for one run or a batch.
+
+Checked (29 engine tests; batches of 20 seeds against the AzerothCore numbers above):
+- **Criterion 1:** the same seed gives an identical log over 120 s.
+- **Criterion 2:** ×880–3000 without a screen; a 30 s scenario takes well under 0.3 s.
+- **Criterion 3:** a 10 s rewind replays the same future.
+- **Criterion 4:** the 22.25 yd chase cut, 23 yd aggro, the charge to the farthest non-victim
+  player, and Coldflame at a random player outside his model.
+- **Criterion 5:**
+  - Bone Storm cast 45.05–51.4 s after the pull. It waits while he casts, as in AzerothCore; the
+    live AzerothCore runs showed 45–50 s.
+  - Charge 1: NH off tank 20 of 20 (storm start) and 19 of 20 (pull); HC hunter 20 of 20 with
+    Disengage.
+  - After the pull he stands ≤ 1.3 yd from his spot (AzerothCore: 1.0–1.3).
+  - No Coldflame on the stack in NH.
+  - The stage order is AzerothCore's.
+
+Not yet: the HUD, the 3D view fed by the stream, the playable Death Knight, the frame time on the
+owner's PC (criteria 6–7, part 2 of the spike).
+
+[I] until calibrated:
+- the bots' output models;
+- physical mitigation by role;
+- his melee per swing.
+
+Bone Storm spreads past 50 s by the time a 3 s Bone Spike Graveyard cast holds it, which AzerothCore
+does too.
+
+**Spike part 2 under way: the training page (plan: docs/superpowers/plans/2026-11-21-engine-spike-view.md).**
+`/training.html?locale=deDE[&start=pull|storm|spikes][&mode=10n|10h][&seed=N][&watch]`. It runs the
+engine in the page and reuses the client's 3D renderer, but no FrameXML and no server:
+- **Adapter** (`src/training/Adapter.ts`): engine units become the client's world objects. Display
+  31119 for him, 31124 for spikes; players as their race and gender with preset looks. Movement comes
+  from the stream's move/stop events as client paths, with walk and run animations.
+- **Player:** the Mover moves the Blood Death Knight, and the engine reads his place every step.
+  Keys: W/S, A/D turn, Q/E strafe, mouse turning, the wheel, Tab, 1–9.
+- **The kit** (`src/engine/abilities.ts`, figures from Spell.dbc):
+  - abilities: Plague Strike, Icy Touch, Heart Strike, Death Strike, Rune Strike, Death and Decay,
+    Dark Command, Icebound Fortitude, Vampiric Blood, auto attack;
+  - rules: a 1.5 s GCD, runes 2/2/2 back after 10 s each, runic power;
+  - threat with Frost Presence [I].
+- **HUD** (DOM):
+  - the frames: player with runes and runic power, target, boss with his cast bar, the raid in class
+    colours;
+  - the action bar with the spells' own icons (Spell.dbc, BLP decoded), cooldown sweeps, out-of-range
+    and unusable states;
+  - the countdown, the boss's casts as warnings, and the player's order with the owner's note.
+- **Overlay:** Coldflame patches as rings, the player's planned spot, Bone Storm's charge line.
+- **Fixes the page found:**
+  - A human puller pulls himself: Dark Command, an attack, or walking into the 23 yd aggro range.
+  - The raid waits at the gate until he is pulled (the countdown stage holds until then).
+  - Only the main tank plays for threat, and damage dealers keep below 90 % of the tank's threat,
+    as playerbots' threat strategy does.
+- **Measured in the browser:** the ICC room, Marrowgar, the raid and the overlays drawn. Median frame
+  time 2.9–3.1 ms over the countdown and the fight, watching and playing.
+- **Headless, a human pull:** the raid waits; Dark Command from the pull spot (23.9 yd) pulls him; he
+  stands 1.7 yd from his spot with the human tank keeping him.
+- **Gear** (`src/training/Gear.ts`): each character wears its class's ICC T10 set (item level 251,
+  AzerothCore's item_template) with belt, boots, bracers, cloak and weapons of the same level. The looks
+  come from the locale's Item.dbc through the gateway.
+- **The client's own spell visuals, fed from the stream** (`src/training/Visuals.ts`):
+  - casts become the SMSG_SPELL_START/GO the system reads;
+  - auras come from the engine units;
+  - Coldflame patches are its ground effects.
+  - Checked in the browser:
+    - Bone Storm's state kit 6464 whirls him (animation 126 in a loop) with `Cyclone_State.m2`;
+    - the patches burn with `Archimonde_Blue_Fire.m2`;
+    - the boss's casts show in the deDE raid warning ("Knochensturm").
+- **Frame time in the heaviest scene** (storm with its diagonal flames, 104 effects): median 11.0 ms,
+  p95 14.4 ms, max 17.2 ms. Criterion 6 (≤ 16 ms median) holds; the particles are the cost.
+- **Start page** (`src/training/StartPage.ts`, owner: "Ja bitte"). Without a `start` parameter the
+  page opens on the Icecrown loading screen (LoadScreenIcecrownCitadel.blp) and offers:
+  - play or watch;
+  - the character: Blood DK; Fire Mage and Tree come later and show as "soon". Class and spec names
+    and icons come from ChrClasses and TalentTab;
+  - 10 normal or heroic, from GlobalStrings RAID_DIFFICULTY1/3;
+  - the start point: pull, Bone Storm or Bone Spike Graveyard, named from Spell.dbc;
+  - the language.
+
+  The choice goes into the address, so a run can be linked and started again. Checked in deDE: the
+  storm start with Valdris.
+- **HUD details:**
+  - **Auras** on the player, target and boss frames: the spells' own icons with the seconds left,
+    an enemy's aura outlined red. Bone Storm (69076) shows on him.
+  - **Impaled (69065)** puts the spike's icon on the member's raid frame. Checked: Kalexand impaled,
+    the mark with its icon.
+  - **Boss yells and emotes** as the client shows them: GlobalStrings `CHAT_MONSTER_YELL_GET`
+    ("%s schreit: ") with AzerothCore's creature_text and broadcast_text in both locales. The boss
+    and the spike are named from creature_template_locale.
+  - Checked in deDE: "Lord Mark'gar schreit: KNOCHENSTURM!" and "Lord Mark'gar erschafft einen
+    wirbelnden Knochensturm!".
+  - Checked in enGB: "Lord Marrowgar yells: The Scourge will wash over this world as a swarm of death
+    and destruction!" and "… yells: Stick around!".
+  - The voice (SoundEntries) is prepared as a hook and not played yet.
+- **Movement too far (owner: "a simple press of w moves me so far"; fixed).** The page passed the
+  frame time to `Mover.update` in milliseconds, but it takes seconds (as the old client's frame
+  loop passes, capped at 0.25 s). So each frame moved and turned 1000× too far. Measured after the
+  fix: W held 1.0 s → 7.00 yd (run speed 7.0); A held 0.5 s → 1.62 rad (π rad/s).
+- **Rings stuck to the screen (owner: "they move with me turning my camera"; fixed).** Two causes:
+  - `WorldView.project` answers with y counted from the bottom, as WoW's interface does, and the
+    overlay canvas counts from the top. The overlay now flips it.
+  - `project` used the camera at its zoom distance. The frame is drawn with the camera pulled in by
+    collision: in the room that was 6.6 yd against a zoom of 14. It now projects through the
+    distance the last frame was drawn with (`cameraSeated`). Nameplates and the agent's
+    `click-unit` in the old client use the same function and gain from this.
+
+  Checked in the browser: the planned-spot ring lies on the floor 5 yd ahead, then around the
+  character on its spot, and stays there when the camera turns.
+- **The rings are now in the world (owner: "it still feels like some of the circles are wrong").**
+  The 2D overlay drew projected rings over the whole picture:
+  - nothing covered them, not characters or walls;
+  - each ring took the floor height at its centre only;
+  - points close to the camera could fly apart.
+
+  `world3d/GroundMarks.ts` now draws rings and dashed lines in the 3D scene, after the units:
+  - every point sits on the floor under it (groundAt, cached until the geometry changes), lifted
+    0.06 yd with a polygon offset;
+  - they are depth-tested without writing depth, so units and walls cover them;
+  - the overlay canvas is gone; `Overlay.update` hands the view its marks each frame.
+
+  Checked in the browser:
+  - spot rings on the floor around the characters standing in them;
+  - Coldflame rings at the foot of their fire;
+  - the charge line along the floor to the main tank, passing behind him.
+
+  Frame time with 51 marks during the storm: median 6.4 ms, p95 9.8 ms.
+- **Bone Storm never charged the main tank (owner: "i was standing on the marker"; fixed in the
+  engine).**
+  - The engine left his victim out of the charge targets, as `BoneStormMoveTargetSelector`
+    (boss_lord_marrowgar.cpp l.74–96) reads. But at the warning he turns REACT_PASSIVE (l.197).
+  - While he is passive, `CreatureAI::UpdateVictim` calls AttackStop (CreatureAI.cpp l.377–378). So
+    through the storm he has no victim, and nobody is left out.
+  - The engine now follows that: no target from the warning to the storm's end (l.243), and the
+    farthest player is charged, main tank included.
+  - Result:
+    - The playbook's NH tank bait now bounces as planned: Durgur, Valdris, Durgur, Valdris, with
+      bots and with the owner playing the main tank (checked in the browser on the left marker).
+    - HC charge 1 is still the hunter with Disengage, 20 of 20.
+  - Side effect: in HC storm starts a few more Coldflame ticks reach the stack (7 against 1 over 20
+    runs), as he now ends charges on the main tank's spot.
+  - Already there before this fix: the same 4 HC deaths in 20 runs.
+  - Test: tests/engine-marrowgar.test.ts.
+- **Not yet:** the owner's own play test (criterion 7).
+
 **The camera behind the entrance, and doors drawn shut (owner: "Yes, do it"; fixed).** At 30 yards
 by Marrowgar's entrance the picture went dark. The camera collision already pulled in (it sat at
 23 yards), but the dark plane was the entrance door itself: game object 201857, `ICECROWN_DOOR_04`,

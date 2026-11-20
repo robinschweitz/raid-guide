@@ -1,0 +1,273 @@
+// The training page (decision 7: browser only, our own HUD): the engine runs Marrowgar in the page,
+// the client's 3D renderer draws the ICC room, the units and our marks on the floor; the HUD goes on top.
+//   /training.html?locale=deDE[&start=pull|storm|spikes][&mode=10n|10h][&seed=7][&watch]
+
+import { isClientLocale, requireClientLocale, type ClientLocale } from "../locale/ClientLocale.ts";
+import { CharacterTables } from "../data/CharacterTables.ts";
+import { loadGlobalStrings } from "./GlobalStrings.ts";
+import { showStartPage, type StartCharacter, type StartChoice } from "./StartPage.ts";
+import texts from "./data/marrowgar.texts.json" with { type: "json" };
+import { WorldTables } from "../data/WorldTables.ts";
+import { WorldView } from "../world3d/WorldView.ts";
+import { buildScenario, type Start } from "../engine/scenario.ts";
+import type { Playbook } from "../engine/playbook.ts";
+import type { World } from "../engine/types.ts";
+import { Driver } from "./Driver.ts";
+import { Adapter } from "./Adapter.ts";
+import { Overlay } from "./Overlay.ts";
+import { Hud, BAR, type SpellInfo } from "./Hud.ts";
+import { installControls } from "./Controls.ts";
+import { Mover } from "../world3d/Mover.ts";
+import { decodeBlp } from "../render/Blp.ts";
+import { useAbility, DK } from "../engine/abilities.ts";
+import { MARROWGAR } from "../engine/bosses/marrowgar.ts";
+import { dist } from "../engine/geometry.ts";
+import { allGearEntries } from "./Gear.ts";
+import { Visuals } from "./Visuals.ts";
+
+const MAP_ICC = 631;
+const params = new URL(location.href).searchParams;
+const status = document.getElementById("status")!;
+const show = (text: string) => { status.textContent = text; status.hidden = false; };
+
+/** No language chosen yet: the two the project supports, as the client's own codes (index.html too). */
+function chooseLocale(): void {
+  status.hidden = true;
+  const box = document.createElement("div");
+  Object.assign(box.style, { position: "fixed", inset: "0", display: "flex", alignItems: "center", justifyContent: "center", gap: "16px" });
+  for (const locale of ["deDE", "enGB"] as const) {
+    const b = document.createElement("button");
+    b.textContent = locale;
+    Object.assign(b.style, { font: "16px system-ui", padding: "10px 22px", cursor: "pointer" });
+    b.addEventListener("click", () => { location.search = `?locale=${locale}`; });
+    box.append(b);
+  }
+  document.body.append(box);
+}
+
+/** An image of the client's (a BLP texture) as a data URL, for the HUD and the start page. */
+function blpUrl(bytes: Uint8Array, name: string): string {
+  const image = decodeBlp(bytes, name);
+  const c = document.createElement("canvas");
+  c.width = image.width; c.height = image.height;
+  c.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(image.pixels), image.width, image.height), 0, 0);
+  return c.toDataURL();
+}
+
+/** The start page; its choice goes into the address, so a run can be linked and started again. */
+async function startPage(locale: ClientLocale, readBytes: (path: string) => Promise<Uint8Array | undefined>, gateway: string, iconUrl: (icon: string) => Promise<string | undefined>, shown: () => void): Promise<void> {
+  const [strings, characters, world, records] = await Promise.all([
+    loadGlobalStrings(readBytes),
+    CharacterTables.load(locale, readBytes),
+    WorldTables.load(locale, readBytes),
+    fetch(`${gateway}/v1/${locale}/spells?ids=${MARROWGAR.spells.boneStorm},${MARROWGAR.spells.boneSpikeGraveyard}`).then((r) => r.json() as Promise<{ id: number; name: string }[]>),
+  ]);
+  const spellName = (id: number) => records.find((r) => r.id === id)?.name ?? String(id);
+  const classes = characters.classes(0);
+  // The owner's first characters (decision 5): class and spec names and icons from the DBCs.
+  const preset = (slot: string, classId: number, tab: number, role: string, color: string, playable: boolean): StartCharacter => {
+    const spec = world.talentTabs(classId).find((t) => t.order === tab);
+    return { slot, className: classes.find((c) => c.id === classId)?.name ?? "", spec: spec?.name ?? "", icon: spec?.icon, role: strings.get(role) ?? role, color, playable };
+  };
+  const loading = await readBytes("Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel.blp").then((bytes) => (bytes ? blpUrl(bytes, "LoadScreenIcecrownCitadel") : undefined), () => undefined);
+  const name = texts.names["36612"];
+  shown();
+  const choice: StartChoice = await showStartPage(document.getElementById("hud")!, {
+    locale, strings, raidName: world.mapName(631) ?? "631", bossName: (locale === "deDE" ? name.deDE : name.enGB) || name.enGB,
+    stormName: spellName(MARROWGAR.spells.boneStorm), spikesName: spellName(MARROWGAR.spells.boneSpikeGraveyard),
+    characters: [
+      preset("mt", 6, 0, "TANK", "#c41f3b", true),
+      preset("bait2", 8, 1, "DAMAGER", "#69ccf0", false),
+      preset("healers", 11, 2, "HEALER", "#ff7d0a", false),
+    ],
+    background: loading, iconUrl,
+    initial: { difficulty: (params.get("mode") as StartChoice["difficulty"] | null) ?? "10n", start: (params.get("start") as StartChoice["start"] | null) ?? "pull" },
+  });
+  if (choice.locale !== locale) { location.search = `?locale=${choice.locale}`; return; }
+  const next = new URLSearchParams({ locale, start: choice.start, mode: choice.difficulty });
+  if (choice.mode === "watch") next.set("watch", "1"); else next.set("slot", choice.slot);
+  location.search = `?${next.toString()}`;
+}
+
+async function boot(): Promise<void> {
+  if (!isClientLocale(params.get("locale"))) { chooseLocale(); return; }
+  const locale = requireClientLocale(params.get("locale"), "The page's locale parameter");
+  const gateway = import.meta.env.VITE_GATEWAY_ORIGIN;
+  if (!gateway) throw new Error("VITE_GATEWAY_ORIGIN is not set (see .env.example)");
+  const readBytes = async (path: string): Promise<Uint8Array | undefined> => {
+    const response = await fetch(`${gateway}/v1/${locale}/file?path=${encodeURIComponent(path)}`);
+    if (response.status === 404) return undefined;
+    if (!response.ok) throw new Error(`gateway answered ${response.status} for ${path}`);
+    return new Uint8Array(await response.arrayBuffer());
+  };
+  const log = (message: string, error?: unknown) => console.warn(`[training] ${message}`, error ?? "");
+  const iconUrlOf = async (icon: string) => {
+    const bytes = await readBytes(`${icon}.blp`);
+    return bytes ? blpUrl(bytes, icon) : undefined;
+  };
+  if (!params.has("start")) { await startPage(locale, readBytes, gateway, iconUrlOf, () => { status.hidden = true; }); return; }
+
+  const canvas = document.getElementById("screen") as HTMLCanvasElement;
+  const gl = canvas.getContext("webgl2", { antialias: true });
+  if (!gl) throw new Error("This browser has no WebGL2.");
+
+  // The gear's looks from the locale's Item.dbc (display, inventory type, sheath).
+  const items = new Map<number, { display: number; inventoryType: number; sheath: number }>();
+  const itemsReady = fetch(`${gateway}/v1/${locale}/items?ids=${allGearEntries().join(",")}`).then(async (response) => {
+    if (!response.ok) throw new Error(`gateway answered ${response.status} for item records`);
+    for (const record of (await response.json()) as { id: number; display: number; inventoryType: number; sheath: number }[]) items.set(record.id, record);
+  });
+  const [tables, playbook] = await Promise.all([
+    WorldTables.load(locale, readBytes),
+    fetch("/__playbook/marrowgar").then(async (response) => {
+      if (!response.ok) throw new Error(`the playbook: ${response.status}`);
+      return (await response.json()) as Playbook;
+    }),
+  ]);
+
+  const start = (params.get("start") ?? "pull") as Start;
+  const difficulty = (params.get("mode") ?? "10n") as World["difficulty"];
+  const seed = Number(params.get("seed") ?? Math.floor(Math.random() * 1e9));
+  const watch = params.has("watch");
+  const { world, systems } = buildScenario({ seed, start, difficulty, playbook, ...(watch ? {} : { controlled: params.get("slot") ?? "mt" }) });
+  const me = world.units.find((u) => u.ai.controlled);
+  const driver = new Driver(world, systems);
+  const adapter = new Adapter();
+  const visuals = new Visuals(world, readBytes, async (ids) => {
+    const response = await fetch(`${gateway}/v1/${locale}/spells?ids=${ids.join(",")}`);
+    if (!response.ok) throw new Error(`gateway answered ${response.status} for spell records`);
+    return (await response.json()) as { id: number; visual: number; speed: number; auraVision: number }[];
+  }, log);
+
+  const view = new WorldView({
+    gl, read: readBytes, mapDirectory: (id) => tables.mapDirectory(id), log,
+    objects: () => adapter.objects(),
+    itemDisplay: (entry) => items.get(entry)?.display,
+    itemLook: (entry) => items.get(entry),
+    halfMinutes: () => 12 * 60 * 2,
+    spellVisuals: () => visuals.system,
+    kitAnimation: (guid) => visuals.system.animation(guid),
+    unitAlpha: (guid) => visuals.system.alpha(guid),
+  });
+  adapter.ground = (x, y) => view.groundAt(x, y, 47) ?? 42;
+  const overlay = new Overlay(view, world);
+  if (me) { adapter.controlled = me.id; overlay.controlled = me.id; overlay.spots = "self"; }
+
+  // Spell names and icons from the locale's Spell.dbc (game text from game data, decision 9).
+  // The kit, his casts, and the auras the frames show (diseases, cooldowns, Impaled, Bone Storm, Berserk).
+  const spellIds = [...Object.values(DK.kit).map((a) => a.spell), MARROWGAR.spells.boneStorm, MARROWGAR.spells.boneSpikeGraveyard,
+    55078, 55095, MARROWGAR.spells.impaled, MARROWGAR.spells.berserk];
+  const spells = new Map<number, SpellInfo>();
+  const records = await fetch(`${gateway}/v1/${locale}/spells?ids=${spellIds.join(",")}`).then((r) => r.json() as Promise<{ id: number; name: string; icon: string }[]>);
+  for (const record of records) spells.set(record.id, { name: record.name, icon: record.icon || undefined });
+  const iconUrl = iconUrlOf;
+  await itemsReady.catch((error: unknown) => log("item records", error));
+  const strings = await loadGlobalStrings(readBytes);
+  const localName = (entry: "36612" | "36619") => { const n = texts.names[entry]; return (locale === "deDE" ? n.deDE : n.enGB) || n.enGB; };
+  const hud = new Hud(document.getElementById("hud")!, {
+    locale, spells, iconUrl, strings, texts: texts.texts, creature: 36612,
+    nameOf: (unit) => (unit.kind === "boss" ? localName("36612") : unit.kind === "spike" ? localName("36619") : unit.name),
+  });
+
+  // The camera: in watch mode high over the room at the boss's spot; playing, behind the character.
+  const spot = { x: playbook.middle[0], y: playbook.middle[1] };
+  view.camera.distance = watch ? 45 : 14;
+  view.camera.pitch = watch ? 0.75 : 0.35;
+  view.camera.yaw = me ? me.facing : Math.PI;
+  view.place({ map: MAP_ICC, x: me?.pos.x ?? spot.x, y: me?.pos.y ?? spot.y, z: 42, facing: view.camera.yaw }, false);
+
+  // Playing: the Mover moves the character (Wow.exe's movement); the engine reads its place each step,
+  // and the action bar's presses are used in the step they fall in, so a run stays seed plus inputs.
+  let mover: Mover | undefined;
+  const pressed: number[] = [];
+  if (me) {
+    const z = view.groundAt(me.pos.x, me.pos.y, 47) ?? 42;
+    mover = new Mover({ guid: 0x1000n + BigInt(me.id), send: () => {}, ground: (x, y, zz) => view.groundAt(x, y, zz), blocked: (a, b) => view.blocked(a, b), now: () => performance.now() },
+      { map: MAP_ICC, x: me.pos.x, y: me.pos.y, z, facing: me.facing });
+    const m = mover;
+    driver.beforeStep = (w) => {
+      me.pos = { x: m.position.x, y: m.position.y };
+      me.facing = m.position.facing;
+      for (const n of pressed.splice(0)) useAbility(w, me, BAR[n - 1]!);
+    };
+    installControls({
+      mover: m, camera: view.camera, canvas,
+      action: (n) => { pressed.push(n); hud.pressed(n, performance.now()); },
+      tab: () => {
+        // The nearest living enemy that is not the current target (Bone Spikes first when one stands).
+        const enemies = world.units.filter((u) => u.alive && (u.kind === "boss" || u.kind === "spike")).sort((a, b) => dist(a.pos, me.pos) - dist(b.pos, me.pos));
+        const next = enemies.find((u) => u.id !== me.target) ?? enemies[0];
+        me.target = next?.id ?? null;
+      },
+      clearTarget: () => { me.target = null; },
+    });
+    me.target = 0;
+  }
+  let dragging = false;
+  if (!me) canvas.addEventListener("mousedown", () => { dragging = true; });
+  window.addEventListener("mouseup", () => { dragging = false; });
+  window.addEventListener("mousemove", (event) => {
+    if (!dragging) return;
+    view.camera.yaw -= event.movementX * 0.006;
+    view.camera.pitch = Math.max(-1.2, Math.min(1.45, view.camera.pitch + event.movementY * 0.006));
+  });
+  canvas.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    view.camera.distance = Math.max(4, Math.min(90, view.camera.distance * (event.deltaY > 0 ? 1.1 : 1 / 1.1)));
+  }, { passive: false });
+
+  const resize = () => {
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(window.innerWidth * ratio); canvas.height = Math.round(window.innerHeight * ratio);
+  };
+  resize();
+  window.addEventListener("resize", resize);
+
+  const frameTimes: number[] = [];
+  let last = performance.now();
+  const frame = (now: number) => {
+    const elapsed = now - last;
+    last = now;
+    const work = performance.now();
+    if (mover && me?.alive) {
+      const facing = mover.position.facing;
+      // The Mover takes seconds; a long frame (a hidden tab) is capped as the client's frame loop does.
+      mover.update(Math.min(0.25, elapsed / 1000));
+      view.camera.yaw += mover.position.facing - facing;
+    }
+    driver.advance(elapsed, now);
+    adapter.sync(world, now);
+    visuals.sync((x, y) => view.groundAt(x, y, 47) ?? 42);
+    if (mover && me) {
+      adapter.steer(me.id, mover.position, mover.flags, now);
+      view.place(mover.position);
+    } else {
+      const z = view.groundAt(spot.x, spot.y, 47) ?? 42;
+      view.place({ map: MAP_ICC, x: spot.x, y: spot.y, z, facing: view.camera.yaw });
+    }
+    overlay.update();
+    view.render(canvas.width, canvas.height);
+    hud.update(world, me, now);
+    frameTimes.push(performance.now() - work);
+    if (frameTimes.length > 600) frameTimes.shift();
+    requestAnimationFrame(frame);
+  };
+  status.hidden = true;
+  requestAnimationFrame(frame);
+  // Development: one frame on request (a hidden browser pane pauses requestAnimationFrame), for checks.
+  const renderNow = (advanceMs = 0) => {
+    const now = performance.now();
+    if (advanceMs) driver.advance(advanceMs, now);
+    adapter.sync(world, now);
+    if (mover && me) { adapter.steer(me.id, mover.position, mover.flags, now); view.place(mover.position); }
+    overlay.update();
+    view.render(canvas.width, canvas.height);
+    hud.update(world, me, now);
+  };
+  Object.assign(window, { training: { world, driver, adapter, view, frameTimes, seed, renderNow, mover, visuals } });
+}
+
+boot().catch((error: unknown) => {
+  console.error(error);
+  show(error instanceof Error ? error.message : String(error));
+});

@@ -1,0 +1,37 @@
+// The engine's only source of randomness: mulberry32, its state a plain object kept in the world, so a
+// snapshot carries it and the same seed replays the same run (docs/TRAINING-DESIGN.md §8, decision 8:
+// a seeded random source from day one). Nothing in src/engine may call Math.random.
+
+export interface Rng { s: number }
+
+export function createRng(seed: number): Rng {
+  return { s: seed >>> 0 };
+}
+
+/** A float in [0, 1). */
+export function next(rng: Rng): number {
+  rng.s = (rng.s + 0x6d2b79f5) >>> 0;
+  let t = rng.s;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+/** An integer in [min, max], as AzerothCore's urand and EventMap's ranges (both ends included). */
+export function range(rng: Rng, min: number, max: number): number {
+  return min + Math.floor(next(rng) * (max - min + 1));
+}
+
+export function pick<T>(rng: Rng, items: readonly T[]): T {
+  return items[Math.floor(next(rng) * items.length)]!;
+}
+
+/** Fisher–Yates on a copy. */
+export function shuffle<T>(rng: Rng, items: readonly T[]): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(next(rng) * (i + 1));
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
+}

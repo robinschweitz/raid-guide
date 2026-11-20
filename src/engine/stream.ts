@@ -1,0 +1,30 @@
+// The engine's typed stream (docs/TRAINING-DESIGN.md §8, decision 8): what happened, in order. It is the
+// run log, the replay, and later the client's only input. Every event carries the world time (ms).
+
+import type { Vec } from "./geometry.ts";
+
+export type StreamEvent =
+  | { t: number; e: "spawn"; unit: number; name: string; kind: string; pos: Vec; hp: number }
+  | { t: number; e: "despawn"; unit: number }
+  | { t: number; e: "move"; unit: number; to: Vec; speed: number; target?: number }
+  | { t: number; e: "stop"; unit: number; pos: Vec }
+  | { t: number; e: "face"; unit: number; facing: number }
+  | { t: number; e: "cast"; unit: number; spell: number; target: number | null; ms: number }
+  | { t: number; e: "spell"; unit: number; spell: number; target: number | null; at?: Vec }
+  | { t: number; e: "aura"; unit: number; spell: number; on: boolean; source: number }
+  | { t: number; e: "damage"; source: number; unit: number; spell: number; amount: number }
+  | { t: number; e: "heal"; source: number; unit: number; spell: number; amount: number }
+  | { t: number; e: "death"; unit: number }
+  | { t: number; e: "target"; unit: number; target: number | null }
+  | { t: number; e: "combat"; on: boolean }
+  | { t: number; e: "countdown"; left: number }
+  | { t: number; e: "stage"; stage: string }
+  | { t: number; e: "say"; unit: number; text: number };
+
+type WithoutTime<E> = E extends unknown ? Omit<E, "t"> : never;
+export type StreamEventBody = WithoutTime<StreamEvent>;
+
+/** The events of one kind, typed (for tests, checks and the replay). */
+export function eventsOf<K extends StreamEvent["e"]>(events: readonly StreamEvent[], kind: K): Extract<StreamEvent, { e: K }>[] {
+  return events.filter((event): event is Extract<StreamEvent, { e: K }> => event.e === kind);
+}

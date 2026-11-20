@@ -1,0 +1,139 @@
+// The training's start page (decision 2 of the client review: a start page instead of login and
+// character select): boss, character or watching, difficulty, start point, language. Game text from
+// game data: GlobalStrings for the standard words, ChrClasses and TalentTab for classes and specs,
+// Spell.dbc for the start points' mechanics, AzerothCore's locale tables for the boss; our own labels
+// in both locales (docs/BROWSER-TEXT.md).
+
+import type { ClientLocale } from "../locale/ClientLocale.ts";
+import type { Strings } from "./GlobalStrings.ts";
+
+export interface StartChoice { mode: "play" | "watch"; slot: string; difficulty: "10n" | "10h"; start: "pull" | "storm" | "spikes"; locale: ClientLocale }
+
+export interface StartCharacter {
+  slot: string;
+  /** Localized class and spec names (ChrClasses.dbc, TalentTab.dbc) and the spec's icon. */
+  className: string;
+  spec: string;
+  icon: string | undefined;
+  /** GlobalStrings TANK / HEALER / DAMAGER. */
+  role: string;
+  color: string;
+  playable: boolean;
+}
+
+export interface StartPageData {
+  locale: ClientLocale;
+  strings: Strings;
+  /** The raid (Map.dbc) and the boss (creature_template_locale), localized. */
+  raidName: string;
+  bossName: string;
+  /** Localized mechanic names for the start points (Spell.dbc). */
+  stormName: string;
+  spikesName: string;
+  characters: StartCharacter[];
+  background: string | undefined;
+  iconUrl(icon: string): Promise<string | undefined>;
+  initial: Partial<StartChoice>;
+}
+
+/** Our own labels (enGB and deDE). */
+const OWN: Record<ClientLocale, Record<string, string>> = {
+  enGB: { title: "Raid training", play: "Play", watch: "Watch (bots only)", startPoint: "Start point", pull: "Pull", soon: "soon" },
+  deDE: { title: "Raidtraining", play: "Spielen", watch: "Zuschauen (nur Bots)", startPoint: "Startpunkt", pull: "Pull", soon: "bald" },
+};
+
+const CSS = `
+#start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #050608 center/cover no-repeat; font: 14px system-ui, sans-serif; color: #e8e8e8; pointer-events: auto; }
+#start::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,.35), rgba(0,0,0,.85)); }
+#start .card { position: relative; width: min(760px, 94vw); background: rgba(12,15,20,.86); border: 1px solid #4a5260; border-radius: 12px; padding: 26px 30px; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+#start h1 { margin: 0 0 4px; font-size: 28px; letter-spacing: .5px; color: #ffd200; text-shadow: 0 2px 6px #000; }
+#start .sub { color: #9aa4b2; margin-bottom: 18px; }
+#start h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1.2px; color: #8fb3d9; margin: 18px 0 8px; }
+#start .row { display: flex; flex-wrap: wrap; gap: 8px; }
+#start button.choice { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: #1a1f27; color: #ddd; border: 1px solid #3a414d; border-radius: 8px; cursor: pointer; font: inherit; }
+#start button.choice:hover:not(:disabled) { border-color: #8fb3d9; }
+#start button.choice[aria-pressed="true"] { border-color: #ffd200; background: #2a2614; color: #fff; box-shadow: 0 0 0 1px #ffd200 inset; }
+#start button.choice:disabled { opacity: .45; cursor: default; }
+#start .icon { width: 34px; height: 34px; border-radius: 6px; background: #222 center/cover; flex: none; }
+#start .meta { display: flex; flex-direction: column; text-align: left; line-height: 1.25; }
+#start .meta small { color: #9aa4b2; }
+#start .go { margin-top: 24px; display: flex; justify-content: space-between; align-items: center; }
+#start .go button { font: 600 16px system-ui, sans-serif; padding: 11px 34px; border-radius: 8px; border: 1px solid #ffd200; background: linear-gradient(#ffdf4a, #c99700); color: #1b1300; cursor: pointer; }
+#start .locale button { font: 12px system-ui, sans-serif; padding: 4px 9px; margin-right: 4px; background: #1a1f27; color: #ccc; border: 1px solid #3a414d; border-radius: 4px; cursor: pointer; }
+#start .locale button[aria-pressed="true"] { color: #ffd200; border-color: #ffd200; }
+`;
+
+export function showStartPage(root: HTMLElement, data: StartPageData): Promise<StartChoice> {
+  const own = OWN[data.locale];
+  const g = (key: string) => data.strings.get(key) ?? key;
+  const choice: StartChoice = {
+    mode: data.initial.mode ?? "play", slot: data.initial.slot ?? "mt", difficulty: data.initial.difficulty ?? "10n",
+    start: data.initial.start ?? "pull", locale: data.locale,
+  };
+  const style = document.createElement("style");
+  style.textContent = CSS;
+  document.head.append(style);
+  const page = document.createElement("div");
+  page.id = "start";
+  if (data.background) page.style.backgroundImage = `url(${data.background})`;
+  root.append(page);
+
+  return new Promise((resolve) => {
+    const render = () => {
+      page.innerHTML = "";
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `<h1>${own.title}</h1><div class="sub">${data.raidName} · ${data.bossName}</div>`;
+      const section = (title: string) => { const h = document.createElement("h2"); h.textContent = title; card.append(h); const row = document.createElement("div"); row.className = "row"; card.append(row); return row; };
+      const button = (row: HTMLElement, label: string, pressed: boolean, onClick: () => void, sub?: string, icon?: string, disabled = false) => {
+        const b = document.createElement("button");
+        b.className = "choice";
+        b.setAttribute("aria-pressed", String(pressed));
+        b.disabled = disabled;
+        if (icon !== undefined) { const i = document.createElement("div"); i.className = "icon"; void data.iconUrl(icon).then((url) => { if (url) i.style.backgroundImage = `url(${url})`; }); b.append(i); }
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        meta.innerHTML = `<span></span>${sub ? "<small></small>" : ""}`;
+        meta.querySelector("span")!.textContent = label;
+        if (sub) meta.querySelector("small")!.textContent = sub;
+        b.append(meta);
+        b.addEventListener("click", () => { onClick(); render(); });
+        row.append(b);
+      };
+      const mode = section(g("MODE"));
+      button(mode, own.play!, choice.mode === "play", () => { choice.mode = "play"; });
+      button(mode, own.watch!, choice.mode === "watch", () => { choice.mode = "watch"; });
+      if (choice.mode === "play") {
+        const characters = section(`${g("CHARACTER")} · ${g("ROLE")}`);
+        for (const c of data.characters)
+          button(characters, `${c.spec} – ${c.className}`, choice.slot === c.slot, () => { choice.slot = c.slot; }, c.playable ? c.role : `${c.role} (${own.soon})`, c.icon, !c.playable);
+      }
+      const difficulty = section(g("RAID_DIFFICULTY"));
+      button(difficulty, g("RAID_DIFFICULTY1"), choice.difficulty === "10n", () => { choice.difficulty = "10n"; });
+      button(difficulty, g("RAID_DIFFICULTY3"), choice.difficulty === "10h", () => { choice.difficulty = "10h"; });
+      const start = section(own.startPoint!);
+      button(start, own.pull!, choice.start === "pull", () => { choice.start = "pull"; });
+      button(start, data.stormName, choice.start === "storm", () => { choice.start = "storm"; });
+      button(start, data.spikesName, choice.start === "spikes", () => { choice.start = "spikes"; });
+      const go = document.createElement("div");
+      go.className = "go";
+      const locales = document.createElement("div");
+      locales.className = "locale";
+      locales.append(`${g("LANGUAGE")}: `);
+      for (const locale of ["deDE", "enGB"] as const) {
+        const b = document.createElement("button");
+        b.textContent = locale;
+        b.setAttribute("aria-pressed", String(locale === data.locale));
+        b.addEventListener("click", () => { if (locale !== data.locale) resolve({ ...choice, locale }); });
+        locales.append(b);
+      }
+      const startButton = document.createElement("button");
+      startButton.textContent = g("START");
+      startButton.addEventListener("click", () => { page.remove(); style.remove(); resolve(choice); });
+      go.append(locales, startButton);
+      card.append(go);
+      page.append(card);
+    };
+    render();
+  });
+}

@@ -1,0 +1,109 @@
+// The engine's state: plain objects and arrays only (no classes, no Map), so structuredClone is a
+// snapshot and JSON is a save. Decisions iterate `world.units` in order, never object keys.
+
+import type { Rng } from "./rng.ts";
+import type { Vec } from "./geometry.ts";
+import type { StreamEvent } from "./stream.ts";
+import type { Timer } from "./timers.ts";
+
+export type Role = "tank" | "healer" | "melee" | "ranged" | "hunter";
+export type Kind = "player" | "boss" | "coldflame" | "spike";
+
+export interface Aura { spell: number; until: number; source: number }
+
+export type Move =
+  | { kind: "none" }
+  | { kind: "point"; to: Vec; speed: number; id: number }
+  /** Chasing a unit; `moving` once it has set off (AzerothCore starts beyond melee range and stops at
+   * the cut), `to` the target position its current path heads for. */
+  | { kind: "chase"; target: number; moving: boolean; to?: Vec };
+
+export interface Unit {
+  /** Its index in world.units; also the stream's unit id. */
+  id: number;
+  kind: Kind;
+  name: string;
+  role?: Role;
+  /** The class for the bots' models and the taunt ("deathknight", "paladin", "mage", …). */
+  cls?: string;
+  level: number;
+  pos: Vec;
+  facing: number;
+  /** AzerothCore's UNIT_FIELD_COMBATREACH; a creature's object size is the same value. */
+  combatReach: number;
+  /** Yards per second. */
+  runSpeed: number;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+  target: number | null;
+  move: Move;
+  /** A creature's threat by unit id (index = id); empty for players. */
+  threat: number[];
+  auras: Aura[];
+  cast: { spell: number; until: number; target: number | null } | null;
+  /** The world time of its next melee swing. */
+  swingAt: number;
+  /** Its AI's own state (timers, flags, the director's order), plain data. */
+  ai: { timers?: Timer[]; [key: string]: unknown };
+}
+
+/** A bot's order from the director: where to stand, how far off is fine, and why. */
+export interface Order {
+  slot: string;
+  stage: string;
+  mode: string;
+  spot: Vec;
+  leash: number;
+  react?: string;
+  reactDistance?: number;
+  why: string;
+}
+
+/** The run's director state (docs/TRAINING-DESIGN.md §2.2), plain data, indexed by unit id. */
+export interface RunState {
+  start: "pull" | "storm" | "spikes";
+  counting: boolean;
+  countdownEnd: number;
+  /** The last countdown number announced. */
+  announced: number;
+  stage: string | null;
+  stageSince: number;
+  candidate: string | null;
+  candidateTicks: number;
+  nextTick: number;
+  wasStorm: boolean;
+  lastStormEnd: number | null;
+  slotOf: (string | null)[];
+  members: Record<string, number[]>;
+  orders: (Order | null)[];
+  stayAt: ({ stage: string; pos: Vec } | null)[];
+  holdAt: (Vec | null)[];
+  holdBegan: (number | null)[];
+  holdEnded: (number | null)[];
+  /** The storm charge count at which a unit last reacted (one Disengage per charge). */
+  reacted: (number | null)[];
+  /** The bot walking to the pull spot and taunting at 0. */
+  puller: number | null;
+  /** Extra waiting at 0 for the puller to reach its spot (ms; at most 3 s). */
+  waited: number;
+}
+
+export interface World {
+  /** Milliseconds since the world was created. */
+  time: number;
+  /** Milliseconds per step. */
+  step: number;
+  rng: Rng;
+  units: Unit[];
+  events: StreamEvent[];
+  difficulty: "10n" | "10h" | "25n" | "25h";
+  /** When the boss was engaged, or null before. */
+  combatStart: number | null;
+  /** The owner's playbook this run follows, and the director's state; absent outside a training run. */
+  playbook?: import("./playbook.ts").Playbook;
+  run?: RunState;
+}
+
+export const isHeroic = (world: World): boolean => world.difficulty.endsWith("h");
+export const is25 = (world: World): boolean => world.difficulty.startsWith("25");

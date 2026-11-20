@@ -2,6 +2,7 @@
 // (3 × 3, loaded as it moves, dropped when two tiles away), the camera behind the character, drawn
 // on the page's canvas before the interface.
 
+import { GroundMarks, type GroundMark } from "./GroundMarks.ts";
 import { STEP_SLACK, STEP_UP_HEIGHT } from "./Mover.ts";
 import { Camera, CollisionArm, PIVOT_HEIGHT } from "./Camera.ts";
 import { invert, transformPoint } from "./Matrix.ts";
@@ -75,6 +76,10 @@ export class WorldView {
   readonly #water: WaterRenderer;
   readonly #particles: ParticleRenderer;
   readonly #effects: SpellEffects;
+  readonly #groundMarks: GroundMarks;
+  #marksGeometry = -1;
+  /** Our own marks on the floor (the training's rings and lines), drawn with the world. */
+  marks: readonly GroundMark[] = [];
   /** The frame's blended M2 batches (BatchOrder.ts). */
   readonly #queue = new BlendedQueue();
   readonly #death: DeathEffect;
@@ -116,6 +121,7 @@ export class WorldView {
     this.#units.groundVersion = () => this.#terrainGeometry + this.#wmos.geometry + this.#doodads.geometry;
     this.#units.waterLevel = (x, y) => this.#water.levelAt(x, y);
     this.#sky = new SkyRenderer(host.gl);
+    this.#groundMarks = new GroundMarks(host.gl, (x, y, z) => this.groundAt(x, y, z));
     this.#water = new WaterRenderer(host.gl, this.textures, host.read, (message, error) => host.log(message, error));
     void LightTables.load(host.read).then((tables) => { this.#lights = tables; }, (error: unknown) => host.log("light tables", error));
     void ModelTables.load(host.read).then((tables) => { this.#modelTables = tables; }, (error: unknown) => host.log("model tables", error));
@@ -308,7 +314,11 @@ export class WorldView {
   }
 
   project(point: readonly number[], screenWidth: number): { x: number; y: number } | undefined {
+    // Through the camera as the last frame drew it: at its distance after collision, not the zoom.
+    const wanted = this.camera.distance;
+    if (this.cameraSeated > 0) this.camera.distance = this.cameraSeated;
     const m = this.camera.viewProjection(screenWidth / 768);
+    this.camera.distance = wanted;
     const w = m[3]! * point[0]! + m[7]! * point[1]! + m[11]! * point[2]! + m[15]!;
     if (w <= 0) return undefined;
     const p = transformPoint(m, point);
@@ -388,6 +398,10 @@ export class WorldView {
     time("doodads");
     this.#units.queue = queue;
     this.#units.render(this.#host.objects(), viewProjection, eye, this.lighting);
+    // The marks on the floor, under the units and walls just drawn (before the blended batches).
+    const geometry = this.#terrainGeometry + this.#wmos.geometry + this.#doodads.geometry;
+    if (geometry !== this.#marksGeometry) { this.#marksGeometry = geometry; this.#groundMarks.invalidate(); }
+    this.#groundMarks.render(viewProjection, this.marks);
     time("units");
     let flushed = false;
     const flush = () => {
@@ -451,6 +465,7 @@ export class WorldView {
     this.#doodads.dispose();
     this.#units.dispose();
     this.#particles.dispose();
+    this.#groundMarks.dispose();
     this.#death.dispose();
     this.#portraits.dispose();
     this.textures.dispose();

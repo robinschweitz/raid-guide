@@ -1,0 +1,114 @@
+{
+  "source": "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale)",
+  "names": {
+    "36612": {
+      "enGB": "Lord Marrowgar",
+      "deDE": "Lord Mark'gar"
+    },
+    "36619": {
+      "enGB": "Bone Spike",
+      "deDE": "Knochenstachel"
+    }
+  },
+  "texts": [
+    {
+      "creature": 36612,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 16950,
+      "enGB": "This is the beginning AND the end, mortals. None may enter the master's sanctum!",
+      "deDE": "Dies ist der Anfang UND das Ende. Niemand darf das Heiligtum des Meisters betreten!"
+    },
+    {
+      "creature": 36612,
+      "group": 1,
+      "id": 0,
+      "type": 14,
+      "sound": 16941,
+      "enGB": "The Scourge will wash over this world as a swarm of death and destruction!",
+      "deDE": "Die Geißel wird über diese Welt kommen wie ein Schwarm aus Tod und Zerstörung!"
+    },
+    {
+      "creature": 36612,
+      "group": 2,
+      "id": 0,
+      "type": 14,
+      "sound": 16946,
+      "enGB": "BONE STORM!",
+      "deDE": "KNOCHENSTURM!"
+    },
+    {
+      "creature": 36612,
+      "group": 3,
+      "id": 0,
+      "type": 14,
+      "sound": 16947,
+      "enGB": "Bound by bone!",
+      "deDE": "Gebunden durch Knochen!"
+    },
+    {
+      "creature": 36612,
+      "group": 3,
+      "id": 1,
+      "type": 14,
+      "sound": 16948,
+      "enGB": "Stick around!",
+      "deDE": "Dranbleiben!"
+    },
+    {
+      "creature": 36612,
+      "group": 3,
+      "id": 2,
+      "type": 14,
+      "sound": 16949,
+      "enGB": "The only escape is death!",
+      "deDE": "Der einzige Ausweg ist der Tod!"
+    },
+    {
+      "creature": 36612,
+      "group": 4,
+      "id": 0,
+      "type": 14,
+      "sound": 16942,
+      "enGB": "More bones for the offering!",
+      "deDE": "Mehr Knochen für die Opfergabe!"
+    },
+    {
+      "creature": 36612,
+      "group": 4,
+      "id": 1,
+      "type": 14,
+      "sound": 16943,
+      "enGB": "Languish in damnation!",
+      "deDE": "Siecht in der Verdammnis!"
+    },
+    {
+      "creature": 36612,
+      "group": 5,
+      "id": 0,
+      "type": 14,
+      "sound": 16944,
+      "enGB": "I see... Only darkness.",
+      "deDE": "Ich sehe... nur Finsternis."
+    },
+    {
+      "creature": 36612,
+      "group": 6,
+      "id": 0,
+      "type": 14,
+      "sound": 16945,
+      "enGB": "THE MASTER'S RAGE COURSES THROUGH ME!",
+      "deDE": "DER ZORN DES MEISTERS DURCHSTRÖMT MICH!"
+    },
+    {
+      "creature": 36612,
+      "group": 7,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "%s creates a whirling storm of bone!",
+      "deDE": "%s erschafft einen wirbelnden Knochensturm!"
+    }
+  ]
+}

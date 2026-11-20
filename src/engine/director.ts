@@ -1,0 +1,214 @@
+// The director: one per run, every 200 ms. It ports the module's playbook logic
+// (server/mod-wotlk-training/src/MarrowgarTraining.cpp: ActivePhase, TriggerHolds, Assign, PlanFor) and
+// adds the stage latch of docs/TRAINING-DESIGN.md §2.2 (a stage set off by a cast or an aura switches at
+// once; any other switch must hold for two ticks after the old stage lasted a second). Bots read their
+// order from world.run.orders; nobody else decides where a bot stands.
+
+import type { Order, RunState, Unit, World } from "./types.ts";
+import { isHeroic } from "./types.ts";
+import type { Placement, Playbook, Phase } from "./playbook.ts";
+import { angleTo, dist, offset, type Vec } from "./geometry.ts";
+import { aggroRange, hasAura } from "./combat.ts";
+import { emit, type System } from "./world.ts";
+import { MARROWGAR, chargeTarget, stormCharges, stormIn } from "./bosses/marrowgar.ts";
+
+const TICK = 200;
+/** Stages that switch at once (a cast, an aura, the countdown, the pull). */
+const EDGE = new Set(["countdown", "pull", "storm-cast", "storm-first", "storm"]);
+
+export const boss = (world: World): Unit | undefined => world.units.find((u) => u.kind === "boss");
+
+export function newRunState(world: World, start: RunState["start"]): RunState {
+  const n = world.units.length;
+  return {
+    start, counting: true, countdownEnd: 0, announced: 0,
+    stage: null, stageSince: 0, candidate: null, candidateTicks: 0, nextTick: 0,
+    wasStorm: false, lastStormEnd: null,
+    slotOf: Array(n).fill(null), members: {}, orders: Array(n).fill(null),
+    stayAt: Array(n).fill(null), holdAt: Array(n).fill(null), holdBegan: Array(n).fill(null), holdEnded: Array(n).fill(null),
+    reacted: Array(n).fill(null), puller: null, waited: 0,
+  };
+}
+
+/** Seconds since the pull (the module's session tick). */
+const fightSeconds = (world: World): number => (world.combatStart === null ? 0 : Math.floor((world.time - world.combatStart) / 1000));
+
+/**
+ * Assign (MarrowgarTraining.cpp): the slots in the playbook's order; each bot takes the first slot that
+ * wants it; "n-th" counts the bots that fit the rule in a stable order (here: unit order).
+ */
+export function assign(world: World, book: Playbook, run: RunState): void {
+  const bots = world.units.filter((u) => u.kind === "player");
+  for (const rule of book.slots) {
+    let nth = 0;
+    for (const bot of bots) {
+      if (rule.who.role && bot.role !== rule.who.role) continue;
+      if (rule.who.class && bot.cls !== rule.who.class) continue;
+      if (rule.who.name && bot.name !== rule.who.name) continue;
+      nth++;
+      if (rule.who.index && nth !== rule.who.index) continue;
+      if (run.slotOf[bot.id]) continue;
+      run.slotOf[bot.id] = rule.id;
+      (run.members[rule.id] ??= []).push(bot.id);
+    }
+  }
+}
+
+/** TriggerHolds (MarrowgarTraining.cpp), Marrowgar's triggers; v3 makes them generic conditions. */
+function triggerHolds(world: World, run: RunState, phase: Phase, b: Unit): boolean {
+  const storm = hasAura(b, MARROWGAR.spells.boneStorm);
+  const stormCast = b.cast?.spell === MARROWGAR.spells.boneStorm;
+  const engaged = world.combatStart !== null;
+  const lead = phase.lead ?? 5;
+  switch (phase.when) {
+    case "normal": return true;
+    // A pull start: the raid waits at the gate until he is pulled (at 0 by a bot, or whenever a human
+    // puller is ready).
+    case "countdown": return run.start === "pull" && !engaged;
+    case "pull": return engaged && fightSeconds(world) <= lead;
+    case "storm-soon": {
+      if (run.counting && run.start === "storm") return true;
+      const left = stormIn(world, b);
+      return stormCast || (!storm && engaged && left !== null && left <= lead * 1000);
+    }
+    case "storm-cast": return stormCast;
+    case "storm-first": return storm && stormCharges(b) === 0;
+    case "storm": return storm;
+    case "after-storm": return !storm && run.lastStormEnd !== null && world.time <= run.lastStormEnd + 10000;
+    case "spikes": return world.units.some((u) => u.kind === "spike" && u.alive);
+    default: return false;
+  }
+}
+
+/** ActivePhase: the first phase whose difficulty fits and whose trigger holds. */
+function firstHolding(world: World, run: RunState, book: Playbook, b: Unit): Phase | undefined {
+  const heroic = isHeroic(world);
+  return book.phases.find((phase) => (!phase.difficulty || (phase.difficulty === "heroic") === heroic) && triggerHolds(world, run, phase, b));
+}
+
+/** The boss's frame (Facing): from him to his target, else his own facing. */
+function frame(world: World, b: Unit): number {
+  const target = b.target === null ? undefined : world.units[b.target];
+  if (target && dist(target.pos, b.pos) > 0.5) return angleTo(b.pos, target.pos);
+  return b.facing;
+}
+
+/** Follows same / same-phase to a placement of its own (the slot it belongs to, for a spread). */
+function resolve(book: Playbook, stage: string, slot: string): { place: Placement; slot: string } | null {
+  let phaseId = stage, slotId = slot;
+  for (let depth = 0; depth < 8; depth++) {
+    const phase = book.phases.find((p) => p.id === phaseId);
+    const place = phase?.places[slotId];
+    if (!place) return null;
+    if (place.mode === "same" && place.as) slotId = place.as;
+    else if (place.mode === "same-phase" && place.phase) phaseId = place.phase;
+    else return { place, slot: slotId };
+  }
+  return null;
+}
+
+/** PlanFor (MarrowgarTraining.cpp): one bot's order in the current stage. */
+export function planFor(world: World, run: RunState, book: Playbook, b: Unit, unit: Unit): Order | null {
+  const stage = run.stage;
+  const slot = run.slotOf[unit.id];
+  if (!stage || !slot) return null;
+  const own = book.phases.find((p) => p.id === stage)?.places[slot];
+  const resolved = resolve(book, stage, slot);
+  if (!resolved) return null;
+  const { place } = resolved;
+  const middle: Vec = { x: book.middle[0], y: book.middle[1] };
+  const facing = frame(world, b);
+  const storm = hasAura(b, MARROWGAR.spells.boneStorm);
+  let spot: Vec, leash: number, mode: string = place.mode, why: string;
+
+  // The tank's single walk back to his spot (holdBoss): beyond holdOff yards, once, at most 8 s, none
+  // again for 15 s; he chases to the sum of the hitboxes, so the tank stands that far past the middle.
+  const bossOff = dist(b.pos, middle);
+  const canHold = !!place.holdBoss && b.target === unit.id && !storm;
+  let held = run.holdAt[unit.id] ?? null;
+  const began = run.holdBegan[unit.id] ?? null;
+  const tooLong = began !== null && fightSeconds(world) > began + 8;
+  if (held && (!canHold || tooLong || (dist(unit.pos, held) < 2 && b.move.kind === "none"))) {
+    run.holdAt[unit.id] = held = null;
+    run.holdEnded[unit.id] = fightSeconds(world);
+  }
+  const ended = run.holdEnded[unit.id] ?? null;
+  if (!held && canHold && bossOff > (place.holdOff ?? 10) && (ended === null || fightSeconds(world) > ended + 15)) {
+    const away = angleTo(b.pos, middle);
+    held = run.holdAt[unit.id] = offset(middle, away, b.combatReach + unit.combatReach);
+    run.holdBegan[unit.id] = fightSeconds(world);
+  }
+
+  if (held) {
+    spot = held; leash = 1.5; mode = "hold";
+    why = `draws him back to his spot (${bossOff.toFixed(1)} yd off)`;
+  } else if (place.mode === "fixed" && place.at) {
+    spot = { x: place.at[0], y: place.at[1] }; leash = 3;
+    why = `fixed spot ${place.at[0]}, ${place.at[1]}`;
+  } else if (place.mode === "boss") {
+    const distance = place.distance ?? 0, angle = ((place.angle ?? 0) * Math.PI) / 180;
+    spot = offset(b.pos, facing + angle, distance); leash = distance < 8 ? 2 : 3;
+    why = `${distance} yd from him at ${place.angle ?? 0}°`;
+  } else if (place.mode === "spread") {
+    const centre = place.center === "boss"
+      ? offset(b.pos, facing + ((place.angle ?? 0) * Math.PI) / 180, place.distance ?? 0)
+      : { x: place.at?.[0] ?? middle.x, y: place.at?.[1] ?? middle.y };
+    const spreaders = run.members[resolved.slot] ?? run.members[slot] ?? [unit.id];
+    const index = Math.max(0, spreaders.indexOf(unit.id));
+    spot = offset(centre, facing + (index * 2 * Math.PI) / Math.max(1, spreaders.length), place.radius ?? 0); leash = 2;
+    why = `spread ${place.radius ?? 0} yd, place ${index + 1} of ${spreaders.length}`;
+  } else if (place.mode === "pull") {
+    // Just outside his aggro range on the line from his spot to the gate (the module's "pull" mode).
+    const gate: Vec = book.entrance ? { x: book.entrance[0], y: book.entrance[1] } : { x: -331, y: 2211.1 };
+    spot = offset(middle, angleTo(middle, gate), aggroRange(b, unit) + 0.5); leash = 1;
+    why = "just outside his aggro range";
+  } else {
+    // stay: where it stood as the stage began.
+    const at = run.stayAt[unit.id];
+    if (!at || at.stage !== stage) run.stayAt[unit.id] = { stage, pos: { ...unit.pos } };
+    spot = run.stayAt[unit.id]!.pos; leash = 4; mode = "stay";
+    why = "stays where it stood";
+  }
+  if (place.tolerance && place.tolerance > 0 && mode !== "hold") leash = place.tolerance;
+  // Ground fire by the spot: the leash widens so stepping out of it is not undone (the module's hazards).
+  for (const fire of world.units)
+    if (fire.kind === "coldflame" && fire.alive && fire.ai.patch && dist(fire.pos, spot) < 4) { leash = Math.max(leash, 10); why += ", Coldflame by the spot"; break; }
+  const order: Order = { slot, stage, mode, spot, leash, why };
+  if (own?.react) { order.react = own.react; order.reactDistance = own.reactDistance ?? 12; }
+  return order;
+}
+
+/** The director system: the stage (latched), then every bot's order. */
+export const director: System = (world) => {
+  const run = world.run, book = world.playbook, b = boss(world);
+  if (!run || !book || !b) return;
+  const storm = hasAura(b, MARROWGAR.spells.boneStorm);
+  if (run.wasStorm && !storm) run.lastStormEnd = world.time;
+  run.wasStorm = storm;
+  if (world.time < run.nextTick) return;
+  run.nextTick = world.time + TICK;
+
+  const holding = firstHolding(world, run, book, b)?.id ?? null;
+  if (holding !== run.stage) {
+    if (holding === run.candidate) run.candidateTicks++;
+    else { run.candidate = holding; run.candidateTicks = 1; }
+    const settled = run.stage === null || world.time - run.stageSince >= 1000;
+    if (holding !== null && (run.stage === null || EDGE.has(book.phases.find((p) => p.id === holding)!.when) || (settled && run.candidateTicks >= 2))) {
+      run.stage = holding;
+      run.stageSince = world.time;
+      run.candidate = null;
+      emit(world, { e: "stage", stage: holding });
+    }
+  } else run.candidate = null;
+
+  for (const unit of world.units) {
+    if (unit.kind !== "player") continue;
+    run.orders[unit.id] = unit.alive ? planFor(world, run, book, b, unit) : null;
+  }
+};
+
+/** The unit the storm charges, for the bots' reactions. */
+export const charging = (world: World): number | null => {
+  const b = boss(world);
+  return b ? chargeTarget(b) : null;
+};
