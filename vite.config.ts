@@ -1,6 +1,7 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { requireWords, type Playbook } from "./src/engine/playbook.ts";
+import { heightField, type HeightFieldData } from "./src/engine/heightField.ts";
 import { defineConfig, type Plugin } from "vite";
 
 /**
@@ -41,8 +42,40 @@ function playbooks(): Plugin {
   };
 }
 
+/**
+ * The floor bake's store (src/tactics/groundBake.ts), dev server only: POST /__ground/<boss> writes
+ * src/engine/bosses/<boss>/ground.json, the height field the boss module's room stands on.
+ */
+function grounds(): Plugin {
+  const folder = resolve(import.meta.dirname, "src/engine/bosses");
+  return {
+    name: "wotlk-web-grounds",
+    configureServer(server) {
+      server.middlewares.use("/__ground/", (request, response) => {
+        const name = (request.url ?? "").replace(/^\//, "").split("?")[0] ?? "";
+        if (!/^[a-z0-9-]+$/.test(name)) { response.statusCode = 400; response.end("bad name"); return; }
+        if (request.method !== "POST") { response.statusCode = 405; response.end(); return; }
+        let body = "";
+        request.on("data", (chunk) => { body += chunk; if (body.length > 8_000_000) request.destroy(); });
+        request.on("end", () => {
+          try {
+            const data = JSON.parse(body) as HeightFieldData;
+            heightField(data); // throws on a field that does not decode to its cells
+            mkdir(resolve(folder, name), { recursive: true })
+              .then(() => writeFile(resolve(folder, name, "ground.json"), `${JSON.stringify(data)}\n`))
+              .then(() => response.end("ok"), (error: unknown) => { response.statusCode = 500; response.end(String(error)); });
+          } catch (error) {
+            response.statusCode = 400;
+            response.end(String(error));
+          }
+        });
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [playbooks()],
+  plugins: [playbooks(), grounds()],
   server: { host: "127.0.0.1", port: 5174, strictPort: true },
   preview: { host: "127.0.0.1", port: 5174, strictPort: true },
   build: { target: "es2022" },

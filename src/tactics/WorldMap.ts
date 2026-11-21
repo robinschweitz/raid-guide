@@ -12,6 +12,8 @@ import type { GroundMark } from "../world3d/GroundMarks.ts";
 import { FrameObjects } from "./FrameObjects.ts";
 import type { RoomDef } from "../engine/boss.ts";
 import { FrameVisuals, type SpellRecordLike } from "./FrameVisuals.ts";
+import { bakeField } from "./groundBake.ts";
+import type { HeightFieldBox } from "../engine/heightField.ts";
 
 /** What the 2D map shows: its centre (world yards), canvas pixels per yard and its size in pixels. */
 export interface MapView { center: { x: number; y: number }; scale: number; width: number; height: number }
@@ -44,9 +46,30 @@ export class WorldMap {
     this.units.ground = (x, y) => view.groundAt(x, y, room.probe) ?? room.floor;
     // Tiles, buildings and doodads load around the boss's spot (the room fits in the tiles around it).
     view.place({ map: room.map, x: middle.x, y: middle.y, z: room.floor, facing: 0 });
-    if (import.meta.env.DEV) Object.assign(window, { tacticsWorld: this });
+    if (import.meta.env.DEV) Object.assign(window, { tacticsWorld: this, tacticsBake: (boss: string, box: HeightFieldBox) => this.#bake(boss, box) });
     const tick = (now: number) => { this.#draw(now); requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
+  }
+
+  /**
+   * Dev builds: bakes a boss room's floor from the map (src/tactics/groundBake.ts) into
+   * src/engine/bosses/<boss>/ground.json, once the geometry around the box's middle has stopped loading.
+   * The view is left at the box; reload the page afterwards.
+   */
+  async #bake(boss: string, box: HeightFieldBox): Promise<{ cells: number; chars: number; ms: number }> {
+    const view = this.view;
+    view.place({ map: box.map, x: box.x0 + (box.nx * box.step) / 2, y: box.y0 + (box.ny * box.step) / 2, z: box.zHigh, facing: 0 });
+    for (let last = -1, still = 0; still < 3;) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      still = view.geometryVersion === last ? still + 1 : 0;
+      last = view.geometryVersion;
+    }
+    const t0 = performance.now();
+    const data = bakeField((x, y, z) => view.groundAt(x, y, z), box);
+    const ms = Math.round(performance.now() - t0);
+    const response = await fetch(`/__ground/${boss}`, { method: "POST", body: JSON.stringify(data) });
+    if (!response.ok) throw new Error(`the ground store: ${response.status} ${await response.text()}`);
+    return { cells: box.nx * box.ny, chars: data.runs.length, ms };
   }
 
   static async load(canvas: HTMLCanvasElement, read: (path: string) => Promise<Uint8Array | undefined>, locale: Parameters<typeof WorldTables.load>[0],

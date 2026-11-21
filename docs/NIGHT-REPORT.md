@@ -2843,3 +2843,23 @@ Not yet for characters: weapons, helms and shoulders (attached models), the helm
     rule's icon; the boss's and the spike's selection circles in 3D (32 dashed pieces: 24 + 8); the
     "Play in training" link; the training page without `boss` shows the start page with the boss
     section, with it runs and he yells at the pull; no errors.
+- **Boss module, plan C4 (docs/superpowers/plans/2026-11-21-boss-module-c4.md):**
+  - `src/engine/heightField.ts`: a room's floor as a grid of floor lists (0.5 yd cells, heights to
+    0.1 yd, runs of equal cells in base64). `at(x, y, nearZ)` is the highest floor at most a step
+    (1 + 1/36 yd, the client's) above the feet, the same rule as `WorldView.groundAt`.
+  - The bake (dev builds): `tacticsBake(boss, box)` in the tactics page loads the box's map, samples
+    every cell's floors top to bottom (`src/tactics/groundBake.ts`; steps of at most 3 yd, since
+    `groundAt` searches doodads only 4 yd down), and `/__ground/<boss>` writes
+    `src/engine/bosses/<boss>/ground.json`.
+  - Lady Deathwhisper's room is baked: map 631, x −675…−485, y 2125…2300, z 44…76. That is
+    133 731 cells in 12 s; the file is 108 KB. `src/engine/bosses/deathwhisper/ground.ts` will be
+    her module's `room.ground`.
+  - Checked against the live map in the browser: 19 979 of 20 000 random cell and height pairs give
+    the same floor as `groundAt`. The other 21 sit on the step's edge (the 0.1 yd rounding), or lie
+    outside the room, where `groundAt` falls back to the terrain.
+  - Node tests: AzerothCore's points (her spawn, the six doors, the landing) stand within half a yard
+    of the floor. A walker crosses from the middle (49.5) up the stairs to the landing (62.8), a rise
+    of at most a step per engine step, and walks back down.
+  - Tests 379 pass (2 skipped). All 36 reference runs are identical (Marrowgar has no ground).
+  - Not verified: units drawn at the field's height in the pages. That comes with her module, the
+    first room that has a ground.
