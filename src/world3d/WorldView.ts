@@ -5,7 +5,7 @@
 import { GroundMarks, type GroundMark } from "./GroundMarks.ts";
 import { STEP_SLACK, STEP_UP_HEIGHT } from "./Mover.ts";
 import { Camera, CollisionArm, PIVOT_HEIGHT } from "./Camera.ts";
-import { invert, transformPoint } from "./Matrix.ts";
+import { invert, lookAt, multiply, ortho, transformPoint, type Mat4 } from "./Matrix.ts";
 import { adtPath, heightAt, parseAdt, parseWdt, tileOf, wdtPath, type Adt, type Wdt } from "./Adt.ts";
 import { DEFAULT_LIGHTING, TerrainRenderer, type Lighting } from "./TerrainRenderer.ts";
 import { WorldTextures } from "./WorldTextures.ts";
@@ -91,6 +91,10 @@ export class WorldView {
   readonly #loading = new Set<string>();
   #map: { id: number; directory: string; wdt: Promise<Wdt | undefined> } | undefined;
   lighting: Lighting = DEFAULT_LIGHTING;
+  /** Whether the camera comes in front of what lies between it and its target (off in the tactics editor's 3D view). */
+  cameraCollision = true;
+  /** Buildings, doodads and terrain above this height are not drawn (the tactics editor's 3D view cuts the ceiling away). */
+  clipAbove: number | undefined;
   /** The character's position; the camera looks at it. */
   position: WorldPositionLike | undefined;
 
@@ -325,6 +329,15 @@ export class WorldView {
     return { x: (p[0]! + 1) / 2 * screenWidth, y: (p[1]! + 1) / 2 * 768 };
   }
 
+  /** The view-projection matrix as the last frame drew it (the camera at its distance after collision). */
+  drawnViewProjection(aspect: number): Mat4 {
+    const wanted = this.camera.distance;
+    if (this.cameraSeated > 0) this.camera.distance = this.cameraSeated;
+    const m = this.camera.viewProjection(aspect);
+    this.camera.distance = wanted;
+    return m;
+  }
+
   /** Clears the canvas and draws the world; the interface draws over it. */
   render(width: number, height: number): void {
     const gl = this.#host.gl;
@@ -352,7 +365,7 @@ export class WorldView {
     const now = performance.now();
     const seconds = this.#armAt === undefined ? 0 : Math.min(0.25, (now - this.#armAt) / 1000);
     this.#armAt = now;
-    if (wanted > 0) {
+    if (wanted > 0 && this.cameraCollision) {
       const eyeAt = this.camera.eye();
       const forward = [eyeAt[0]! - pivot[0]!, eyeAt[1]! - pivot[1]!, eyeAt[2]! - pivot[2]!];
       const length = Math.hypot(forward[0]!, forward[1]!, forward[2]!) || 1;
@@ -387,14 +400,16 @@ export class WorldView {
       this.#timings.set(part, (this.#timings.get(part) ?? now - mark) * 0.9 + (now - mark) * 0.1);
       mark = now;
     };
-    this.#terrain.render(viewProjection, eye, this.lighting);
+    // The world without what lies above the cut (if any); units are never cut.
+    const world = this.clipAbove === undefined ? this.lighting : { ...this.lighting, clipZ: this.clipAbove };
+    this.#terrain.render(viewProjection, eye, world);
     time("terrain");
-    this.#wmos.render(viewProjection, eye, this.lighting);
+    this.#wmos.render(viewProjection, eye, world);
     time("wmos");
     // The M2s' blended batches (doodads, units, held items, effect models) go into one list, drawn
     // after all their opaque batches, back to front (BatchOrder.ts), before the particles.
     const queue = this.#queue;
-    this.#doodads.render(viewProjection, eye, this.lighting, queue);
+    this.#doodads.render(viewProjection, eye, world, queue);
     time("doodads");
     this.#units.queue = queue;
     this.#units.render(this.#host.objects(), viewProjection, eye, this.lighting);
@@ -432,6 +447,47 @@ export class WorldView {
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
   }
+
+  /**
+   * The world from straight above in an orthographic view, for the tactics editor's map: the area
+   * `center` ± `halfX` yards along world x (up the screen) and ± `halfY` along world y (+y to the
+   * left), as the game's map shows it. Nothing above `top` is drawn (the near plane lies there), so a
+   * room's ceiling is cut away and its floor shows; `depth` yards below it are drawn. No units, sky
+   * or effects: the editor draws its own units over it. Fog is off, so the far corners stay clear.
+   */
+  renderTopDown(width: number, height: number, center: { x: number; y: number }, halfX: number, halfY: number, top: number, depth = 80): void {
+    const gl = this.#host.gl;
+    gl.viewport(0, 0, width, height);
+    this.#updateLight();
+    const lighting: Lighting = { ...this.lighting, fog: [1e5, 1e6] };
+    gl.clearColor(0, 0, 0, 0);
+    gl.clearDepth(1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (!this.position) return;
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+    gl.frontFace(gl.CCW);
+    gl.disable(gl.BLEND);
+    // Looking down -z with world +x up the screen: the screen's right is world -y.
+    const eye = [center.x, center.y, top];
+    const viewMatrix = lookAt(eye, [center.x, center.y, top - 1], [1, 0, 0]);
+    const viewProjection = multiply(ortho(-halfY, halfY, -halfX, halfX, 0, depth), viewMatrix);
+    this.#terrain.render(viewProjection, eye, lighting);
+    this.#wmos.render(viewProjection, eye, lighting);
+    this.#doodads.render(viewProjection, eye, lighting, this.#queue);
+    this.#queue.flush();
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(null);
+    this.#water.render(viewProjection, eye, lighting, this.outdoorLight, performance.now());
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+  }
+
+  /** Goes up as terrain tiles, buildings and doodads arrive (a top-down view redraws then). */
+  get geometryVersion(): number { return this.#terrainGeometry + this.#wmos.geometry + this.#doodads.geometry; }
 
   /** What is loaded, for checks. */
   stats(): { tiles: string[]; wmos: ReturnType<WmoRenderer["count"]>; doodads: ReturnType<M2Renderer["count"]>; units: number; blended: number; effects: { models: number; particles: number }; water: ReturnType<WaterRenderer["count"]>; missingTextures: number; cpuMs: Record<string, number> } {

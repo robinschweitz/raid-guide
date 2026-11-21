@@ -4,13 +4,11 @@
 
 import type { World, Unit } from "../engine/types.ts";
 import type { StreamEvent } from "../engine/stream.ts";
-import { TYPE_ID, type WorldObject } from "../world/WorldState.ts";
+import type { WorldObject } from "../world/WorldState.ts";
 import { makePath, currentPosition } from "../world/ObjectMovement.ts";
-import { OBJECT_FIELDS as O, UNIT_FIELDS as F } from "../generated/protocol.ts";
-import { CLASS_ID, CREATURE_DISPLAY, LOOKS, nativeDisplay } from "./Looks.ts";
-import { GEAR } from "./Gear.ts";
+import { UNIT_FIELDS as F } from "../generated/protocol.ts";
+import { GUID_BASE, createUnitObject } from "./unitObject.ts";
 
-const GUID_BASE = 0x1000n;
 /** UNIT_FLAG_IN_COMBAT. */
 const IN_COMBAT = 0x80000;
 
@@ -108,28 +106,6 @@ export class Adapter {
   }
 
   #create(unit: Unit): WorldObject | undefined {
-    const fields = new Map<number, number>();
-    let type: number = TYPE_ID.unit;
-    if (unit.kind === "boss") fields.set(F.UNIT_FIELD_DISPLAYID, CREATURE_DISPLAY.boss);
-    else if (unit.kind === "spike") fields.set(F.UNIT_FIELD_DISPLAYID, CREATURE_DISPLAY.spike);
-    else if (unit.kind === "player") {
-      const look = LOOKS[unit.name];
-      if (!look) return undefined;
-      type = TYPE_ID.player;
-      const classId = CLASS_ID[unit.cls ?? ""] ?? 1;
-      fields.set(F.UNIT_FIELD_DISPLAYID, nativeDisplay(look));
-      fields.set(F.UNIT_FIELD_NATIVEDISPLAYID, nativeDisplay(look));
-      fields.set(F.UNIT_FIELD_BYTES_0, look.race | (classId << 8) | ((look.female ? 1 : 0) << 16));
-      fields.set(F.PLAYER_BYTES, look.skin | (look.face << 8) | (look.hairStyle << 16) | (look.hairColor << 24));
-      fields.set(F.PLAYER_BYTES_2, look.facialHair);
-      // PLAYER_VISIBLE_ITEM_n_ENTRYID: two fields a slot.
-      for (const [slot, entry] of Object.entries(GEAR[unit.name] ?? {})) fields.set(F.PLAYER_VISIBLE_ITEM_1_ENTRYID + (Number(slot) - 1) * 2, entry);
-    } else return undefined; // Coldflame is drawn by the overlay (its NPC is an invisible trigger)
-    fields.set(O.OBJECT_FIELD_ENTRY, unit.kind === "boss" ? 36612 : unit.kind === "spike" ? 36619 : 0);
-    return {
-      guid: guidOf(unit), type, fields,
-      position: { x: unit.pos.x, y: unit.pos.y, z: this.ground(unit.pos.x, unit.pos.y), facing: unit.facing },
-      path: undefined, runSpeed: unit.runSpeed,
-    };
+    return createUnitObject({ id: unit.id, kind: unit.kind, name: unit.name, cls: unit.cls, x: unit.pos.x, y: unit.pos.y, z: this.ground(unit.pos.x, unit.pos.y), facing: unit.facing, runSpeed: unit.runSpeed });
   }
 }

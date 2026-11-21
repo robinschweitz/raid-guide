@@ -7,7 +7,7 @@
     2211.3
   ],
   "entrance": [
-    -331.0,
+    -331,
     2211.1
   ],
   "sources": [
@@ -35,7 +35,10 @@
   "slots": [
     {
       "id": "mt",
-      "label": "Main tank",
+      "label": {
+        "enGB": "Main tank",
+        "deDE": "Haupttank"
+      },
       "color": "#c79c6e",
       "who": {
         "role": "tank",
@@ -44,7 +47,10 @@
     },
     {
       "id": "ot",
-      "label": "Off tank",
+      "label": {
+        "enGB": "Off tank",
+        "deDE": "Offtank"
+      },
       "color": "#a0784a",
       "who": {
         "role": "tank",
@@ -53,7 +59,10 @@
     },
     {
       "id": "bait1",
-      "label": "Bait 1",
+      "label": {
+        "enGB": "Bait 1",
+        "deDE": "Köder 1"
+      },
       "color": "#ff4d6d",
       "who": {
         "role": "hunter",
@@ -62,7 +71,10 @@
     },
     {
       "id": "bait2",
-      "label": "Bait 2",
+      "label": {
+        "enGB": "Bait 2",
+        "deDE": "Köder 2"
+      },
       "color": "#ff9db0",
       "who": {
         "role": "ranged",
@@ -71,7 +83,10 @@
     },
     {
       "id": "melee",
-      "label": "Melee",
+      "label": {
+        "enGB": "Melee",
+        "deDE": "Nahkampf"
+      },
       "color": "#ff7d0a",
       "who": {
         "role": "melee"
@@ -79,7 +94,10 @@
     },
     {
       "id": "ranged",
-      "label": "Ranged",
+      "label": {
+        "enGB": "Ranged",
+        "deDE": "Fernkampf"
+      },
       "color": "#69ccf0",
       "who": {
         "role": "ranged"
@@ -87,7 +105,10 @@
     },
     {
       "id": "healers",
-      "label": "Healers",
+      "label": {
+        "enGB": "Healers",
+        "deDE": "Heiler"
+      },
       "color": "#40e040",
       "who": {
         "role": "healer"
@@ -95,7 +116,10 @@
     },
     {
       "id": "hunters",
-      "label": "Hunters",
+      "label": {
+        "enGB": "Hunters",
+        "deDE": "Jäger"
+      },
       "color": "#abd473",
       "who": {
         "role": "hunter"
@@ -105,50 +129,90 @@
   "phases": [
     {
       "id": "countdown",
-      "label": "Before the pull",
+      "label": {
+        "enGB": "Before the pull",
+        "deDE": "Vor dem Pull"
+      },
       "when": "countdown",
-      "notes": "The raid waits at the gate while the pull timer runs; the main tank walks to just outside his aggro range and taunts him at 0.",
+      "notes": {
+        "enGB": "The raid waits at the gate while the pull timer runs; the main tank walks to just outside his aggro range and taunts him at 0.",
+        "deDE": "Der Schlachtzug wartet am Tor, solange der Pull-Countdown läuft; der Haupttank geht knapp außerhalb seiner Aggroreichweite und spottet ihn bei 0."
+      },
       "places": {
         "mt": {
           "mode": "pull",
-          "notes": "Walk to just outside his aggro range and taunt him at 0."
+          "notes": {
+            "enGB": "Walk to just outside his aggro range and taunt him at 0.",
+            "deDE": "Geh knapp außerhalb seiner Aggroreichweite und spotte ihn bei 0."
+          }
         },
         "ot": {
-          "mode": "stay",
-          "notes": ""
+          "mode": "fixed",
+          "at": [
+            -386.5,
+            2211
+          ]
         },
         "bait1": {
-          "mode": "stay",
-          "notes": ""
+          "mode": "fixed",
+          "at": [
+            -357.9,
+            2217.9
+          ]
         },
         "bait2": {
-          "mode": "stay",
-          "notes": ""
+          "mode": "fixed",
+          "at": [
+            -357.9,
+            2209.2
+          ]
         },
         "melee": {
-          "mode": "stay",
-          "notes": ""
+          "mode": "fixed",
+          "at": [
+            -358.6,
+            2213
+          ]
         },
         "ranged": {
-          "mode": "stay",
-          "notes": ""
+          "mode": "fixed",
+          "at": [
+            -359.9,
+            2204.7
+          ]
         },
         "healers": {
-          "mode": "stay",
-          "notes": "Wait at the gate."
+          "mode": "fixed",
+          "notes": {
+            "enGB": "Wait at the gate.",
+            "deDE": "Warte am Tor."
+          },
+          "at": [
+            -360.6,
+            2212.3
+          ]
         },
         "hunters": {
-          "mode": "stay",
-          "notes": ""
+          "mode": "fixed",
+          "at": [
+            -362,
+            2210.6
+          ]
         }
       }
     },
     {
       "id": "storm-first-hc",
-      "label": "Bone Storm, first charge (heroic)",
+      "label": {
+        "enGB": "Bone Storm, first charge (heroic)",
+        "deDE": "Knochensturm, erster Ansturm (heroisch)"
+      },
       "when": "storm-first",
       "difficulty": "heroic",
-      "notes": "The hunter on the right spot takes the first charge and leaps out of it with Disengage just before he arrives; the off tank follows to that spot and stays there as the bait.",
+      "notes": {
+        "enGB": "The hunter on the right spot takes the first charge and leaps out of it with Disengage just before he arrives; the off tank follows to that spot and stays there as the bait.",
+        "deDE": "Der Jäger auf dem rechten Platz nimmt den ersten Ansturm und springt kurz vor seiner Ankunft mit Rückzug heraus; der Offtank folgt auf diesen Platz und bleibt dort als Köder."
+      },
       "places": {
         "mt": {
           "mode": "fixed",
@@ -156,7 +220,10 @@
             -398.4,
             2247
           ],
-          "notes": "Go to the left bait spot."
+          "notes": {
+            "enGB": "Go to the left bait spot.",
+            "deDE": "Geh auf den linken Köderplatz."
+          }
         },
         "ot": {
           "mode": "fixed",
@@ -164,7 +231,10 @@
             -390,
             2179.3
           ],
-          "notes": "Run to the right spot now; you bait there for the rest of the storm."
+          "notes": {
+            "enGB": "Run to the right spot now; you bait there for the rest of the storm.",
+            "deDE": "Lauf jetzt auf den rechten Platz; dort bist du für den Rest des Sturms der Köder."
+          }
         },
         "bait1": {
           "mode": "fixed",
@@ -172,28 +242,31 @@
             -390,
             2179.3
           ],
-          "notes": "Wait for his charge; Disengage out of it just before he arrives.",
+          "notes": {
+            "enGB": "Wait for his charge; Disengage out of it just before he arrives.",
+            "deDE": "Warte auf seinen Ansturm; spring kurz bevor er ankommt mit Rückzug heraus."
+          },
           "react": "disengage",
           "reactDistance": 10
         },
         "bait2": {
           "mode": "same",
-          "as": "ranged",
-          "notes": ""
+          "as": "ranged"
         },
         "melee": {
           "mode": "stay",
-          "notes": "Do not chase him. Only sidestep Coldflame."
+          "notes": {
+            "enGB": "Do not chase him. Only sidestep Coldflame.",
+            "deDE": "Lauf ihm nicht nach. Weich nur der Eisflamme aus."
+          }
         },
         "ranged": {
           "mode": "same",
-          "as": "melee",
-          "notes": ""
+          "as": "melee"
         },
         "healers": {
           "mode": "same",
-          "as": "melee",
-          "notes": ""
+          "as": "melee"
         },
         "hunters": {
           "mode": "fixed",
@@ -201,15 +274,24 @@
             -396.8,
             2211.1
           ],
-          "notes": "Into the middle early, so his charge does not go to you by accident."
+          "notes": {
+            "enGB": "Into the middle early, so his charge does not go to you by accident.",
+            "deDE": "Früh in die Mitte, damit sein Ansturm nicht aus Versehen dich trifft."
+          }
         }
       }
     },
     {
       "id": "storm",
-      "label": "Bone Storm",
+      "label": {
+        "enGB": "Bone Storm",
+        "deDE": "Knochensturm"
+      },
       "when": "storm",
-      "notes": "The tanks bait: the off tank on the right spot, the main tank on the left, so he bounces between them. The stack stays where it stood and is healed through; hunters stand in the middle.",
+      "notes": {
+        "enGB": "The tanks bait: the off tank on the right spot, the main tank on the left, so he bounces between them. The stack stays where it stood and is healed through; hunters stand in the middle.",
+        "deDE": "Die Tanks sind die Köder: der Offtank auf dem rechten Platz, der Haupttank auf dem linken, damit er zwischen ihnen hin und her springt. Der Stack bleibt, wo er stand, und wird durchgeheilt; die Jäger stehen in der Mitte."
+      },
       "places": {
         "mt": {
           "mode": "fixed",
@@ -217,39 +299,44 @@
             -398.4,
             2247
           ],
-          "notes": "Once the storm has started, go to the left bait spot. Take him back to the middle within 10 s after the storm."
+          "notes": {
+            "enGB": "Once the storm has started, go to the left bait spot. Take him back to the middle within 10 s after the storm.",
+            "deDE": "Sobald der Sturm begonnen hat, geh auf den linken Köderplatz. Bring ihn innerhalb von 10 s nach dem Sturm zurück in die Mitte."
+          }
         },
         "ot": {
           "mode": "fixed",
           "at": [
-            -390,
-            2179.3
+            -390.6,
+            2179.2
           ],
-          "notes": "Stay on the right bait spot."
+          "notes": {
+            "enGB": "Stay on the right bait spot.",
+            "deDE": "Bleib auf dem rechten Köderplatz."
+          }
         },
         "bait1": {
           "mode": "same",
-          "as": "hunters",
-          "notes": ""
+          "as": "hunters"
         },
         "bait2": {
           "mode": "same",
-          "as": "ranged",
-          "notes": ""
+          "as": "ranged"
         },
         "melee": {
           "mode": "stay",
-          "notes": "Do not chase him. Only sidestep Coldflame."
+          "notes": {
+            "enGB": "Do not chase him. Only sidestep Coldflame.",
+            "deDE": "Lauf ihm nicht nach. Weich nur der Eisflamme aus."
+          }
         },
         "ranged": {
           "mode": "same",
-          "as": "melee",
-          "notes": ""
+          "as": "melee"
         },
         "healers": {
           "mode": "same",
-          "as": "melee",
-          "notes": ""
+          "as": "melee"
         },
         "hunters": {
           "mode": "fixed",
@@ -257,17 +344,26 @@
             -396.8,
             2211.1
           ],
-          "notes": "Into the middle early, so his charge does not go to you by accident."
+          "notes": {
+            "enGB": "Into the middle early, so his charge does not go to you by accident.",
+            "deDE": "Früh in die Mitte, damit sein Ansturm nicht aus Versehen dich trifft."
+          }
         }
       }
     },
     {
       "id": "storm-soon-nh",
-      "label": "Before Bone Storm (normal)",
+      "label": {
+        "enGB": "Before Bone Storm (normal)",
+        "deDE": "Vor dem Knochensturm (normal)"
+      },
       "when": "storm-soon",
       "difficulty": "normal",
       "lead": 5,
-      "notes": "Shortly before his cast the off tank runs to the right bait spot; the main tank holds him. Hunters go into the stack.",
+      "notes": {
+        "enGB": "Shortly before his cast the off tank runs to the right bait spot; the main tank holds him. Hunters go into the stack.",
+        "deDE": "Kurz vor seinem Wirken läuft der Offtank auf den rechten Köderplatz; der Haupttank hält ihn. Die Jäger gehen in den Stack."
+      },
       "places": {
         "mt": {
           "mode": "fixed",
@@ -275,7 +371,10 @@
             -424.4,
             2211.3
           ],
-          "notes": "Hold him alone until the storm starts.",
+          "notes": {
+            "enGB": "Hold him alone until the storm starts.",
+            "deDE": "Halte ihn allein, bis der Sturm beginnt."
+          },
           "holdBoss": true
         },
         "ot": {
@@ -284,48 +383,59 @@
             -390,
             2179.3
           ],
-          "notes": "Run to the right bait spot before his cast."
+          "notes": {
+            "enGB": "Run to the right bait spot before his cast.",
+            "deDE": "Lauf vor seinem Wirken auf den rechten Köderplatz."
+          }
         },
         "bait1": {
           "mode": "same",
-          "as": "hunters",
-          "notes": ""
+          "as": "hunters"
         },
         "bait2": {
           "mode": "same",
-          "as": "ranged",
-          "notes": ""
+          "as": "ranged"
         },
         "melee": {
           "mode": "boss",
           "distance": 4.6,
           "angle": 180,
-          "notes": "Stack in his back."
+          "notes": {
+            "enGB": "Stack in his back.",
+            "deDE": "Im Stack in seinem Rücken stehen."
+          }
         },
         "ranged": {
           "mode": "same",
-          "as": "melee",
-          "notes": ""
+          "as": "melee"
         },
         "healers": {
           "mode": "same",
-          "as": "melee",
-          "notes": ""
+          "as": "melee"
         },
         "hunters": {
           "mode": "same",
           "as": "melee",
-          "notes": "Into the stack now, so his charge does not go to you."
+          "notes": {
+            "enGB": "Into the stack now, so his charge does not go to you.",
+            "deDE": "Jetzt in den Stack, damit sein Ansturm nicht dich trifft."
+          }
         }
       }
     },
     {
       "id": "storm-soon-hc",
-      "label": "Before Bone Storm (heroic)",
+      "label": {
+        "enGB": "Before Bone Storm (heroic)",
+        "deDE": "Vor dem Knochensturm (heroisch)"
+      },
       "when": "storm-soon",
       "difficulty": "heroic",
       "lead": 5,
-      "notes": "The first bait is a hunter: it goes to the right bait spot before his cast, so the off tank can stay with the main tank. The other hunters go into the stack.",
+      "notes": {
+        "enGB": "The first bait is a hunter: it goes to the right bait spot before his cast, so the off tank can stay with the main tank. The other hunters go into the stack.",
+        "deDE": "Der erste Köder ist ein Jäger: Er geht vor seinem Wirken auf den rechten Köderplatz, damit der Offtank beim Haupttank bleiben kann. Die anderen Jäger gehen in den Stack."
+      },
       "places": {
         "mt": {
           "mode": "fixed",
@@ -333,13 +443,15 @@
             -424.4,
             2211.3
           ],
-          "notes": "",
           "holdBoss": true
         },
         "ot": {
           "mode": "same",
           "as": "mt",
-          "notes": "Stay with the main tank until the storm starts."
+          "notes": {
+            "enGB": "Stay with the main tank until the storm starts.",
+            "deDE": "Bleib beim Haupttank, bis der Sturm beginnt."
+          }
         },
         "bait1": {
           "mode": "fixed",
@@ -347,89 +459,104 @@
             -390,
             2179.3
           ],
-          "notes": "Go to the right bait spot before his cast."
+          "notes": {
+            "enGB": "Go to the right bait spot before his cast.",
+            "deDE": "Geh vor seinem Wirken auf den rechten Köderplatz."
+          }
         },
         "bait2": {
           "mode": "same",
-          "as": "ranged",
-          "notes": ""
+          "as": "ranged"
         },
         "melee": {
           "mode": "boss",
           "distance": 4.6,
           "angle": 180,
-          "notes": "Stack in his back."
+          "notes": {
+            "enGB": "Stack in his back.",
+            "deDE": "Im Stack in seinem Rücken stehen."
+          }
         },
         "ranged": {
           "mode": "same",
-          "as": "melee",
-          "notes": ""
+          "as": "melee"
         },
         "healers": {
           "mode": "same",
-          "as": "melee",
-          "notes": ""
+          "as": "melee"
         },
         "hunters": {
           "mode": "same",
           "as": "melee",
-          "notes": "Into the stack now, so his charge does not go to you."
+          "notes": {
+            "enGB": "Into the stack now, so his charge does not go to you.",
+            "deDE": "Jetzt in den Stack, damit sein Ansturm nicht dich trifft."
+          }
         }
       }
     },
     {
       "id": "pull",
-      "label": "Pull",
+      "label": {
+        "enGB": "Pull",
+        "deDE": "Pull"
+      },
       "when": "pull",
       "lead": 2,
-      "notes": "The main tank has taunted him from the pull spot and lets him come; everyone else goes to their places.",
+      "notes": {
+        "enGB": "The main tank has taunted him from the pull spot and lets him come; everyone else goes to their places.",
+        "deDE": "Der Haupttank hat ihn vom Pull-Platz aus gespottet und lässt ihn kommen; alle anderen gehen auf ihre Plätze."
+      },
       "places": {
         "mt": {
-          "mode": "stay",
-          "notes": "Stay on the pull spot: he walks to you and stops in reach, near his spot. Then take your tank spot."
+          "mode": "same-phase",
+          "notes": {
+            "enGB": "Stay on the pull spot: he walks to you and stops in reach, near his spot. Then take your tank spot.",
+            "deDE": "Bleib auf dem Pull-Platz: Er läuft zu dir und bleibt in Reichweite stehen, nah an seinem Platz. Dann geh auf deinen Tankplatz."
+          },
+          "phase": "normal"
         },
         "ot": {
           "mode": "same-phase",
-          "phase": "normal",
-          "notes": ""
+          "phase": "normal"
         },
         "bait1": {
           "mode": "same-phase",
-          "phase": "normal",
-          "notes": ""
+          "phase": "normal"
         },
         "bait2": {
           "mode": "same-phase",
-          "phase": "normal",
-          "notes": ""
+          "phase": "normal"
         },
         "melee": {
           "mode": "same-phase",
-          "phase": "normal",
-          "notes": ""
+          "phase": "normal"
         },
         "ranged": {
           "mode": "same-phase",
-          "phase": "normal",
-          "notes": ""
+          "phase": "normal"
         },
         "healers": {
           "mode": "same-phase",
-          "phase": "normal",
-          "notes": ""
+          "phase": "normal"
         },
         "hunters": {
           "mode": "same-phase",
-          "phase": "normal",
-          "notes": ""
+          "phase": "normal"
         }
       }
     },
     {
       "id": "normal",
-      "label": "Normal",
+      "label": {
+        "enGB": "Normal",
+        "deDE": "Normal"
+      },
       "when": "normal",
-      "notes": "Boss held in the middle of the rune circle, facing away from the raid. Everyone but the tanks and hunters stacks deep in his back, inside his model, where Coldflame cannot reach. Spikes land in the stack and are killed where they stand.",
+      "notes": {
+        "enGB": "Boss held in the middle of the rune circle, facing away from the raid. Everyone but the tanks and hunters stacks deep in his back, inside his model, where Coldflame cannot reach. Spikes land in the stack and are killed where they stand.",
+        "deDE": "Der Boss wird in der Mitte des Runenkreises gehalten, vom Schlachtzug abgewandt. Alle außer den Tanks und Jägern stehen tief in seinem Rücken, in seinem Modell, wo die Eisflamme nicht hinkommt. Die Stacheln landen im Stack und werden dort getötet, wo sie stehen."
+      },
       "places": {
         "mt": {
           "mode": "fixed",
@@ -437,46 +564,75 @@
             -424.4,
             2211.3
           ],
-          "notes": "Both tanks side by side in front of him, sharing Saber Lash.",
+          "notes": {
+            "enGB": "Both tanks side by side in front of him, sharing Bone Slice.",
+            "deDE": "Beide Tanks nebeneinander vor ihm, damit sie sich Knochenschlitzen teilen."
+          },
           "holdBoss": true
         },
         "ot": {
           "mode": "same",
-          "as": "mt",
-          "notes": ""
+          "as": "mt"
         },
         "bait1": {
           "mode": "same",
-          "as": "hunters",
-          "notes": ""
+          "as": "hunters"
         },
         "bait2": {
           "mode": "same",
-          "as": "ranged",
-          "notes": ""
+          "as": "ranged"
         },
         "melee": {
           "mode": "boss",
           "distance": 4.6,
           "angle": 180,
-          "notes": "Stack in his back."
+          "notes": {
+            "enGB": "Stack in his back.",
+            "deDE": "Im Stack in seinem Rücken stehen."
+          }
         },
         "ranged": {
           "mode": "same",
           "as": "melee",
-          "notes": "Casters stand in the stack too."
+          "notes": {
+            "enGB": "Casters stand in the stack too.",
+            "deDE": "Auch die Zauberer stehen im Stack."
+          }
         },
         "healers": {
           "mode": "same",
           "as": "melee",
-          "notes": "Heal from the stack."
+          "notes": {
+            "enGB": "Heal from the stack.",
+            "deDE": "Heilt aus dem Stack."
+          }
         },
         "hunters": {
           "mode": "boss",
           "distance": 37.5,
           "angle": -164,
-          "notes": "At his side outside his model: Coldflame aims at them and runs away from the stack and the tanks."
+          "notes": {
+            "enGB": "At his side outside his model: Coldflame aims at them and runs away from the stack and the tanks.",
+            "deDE": "An seiner Seite außerhalb seines Modells: Die Eisflamme zielt auf sie und läuft vom Stack und den Tanks weg."
+          }
         }
+      }
+    }
+  ],
+  "mechanics": [
+    {
+      "id": "far-spikes",
+      "kind": "far-spike",
+      "slots": [
+        "ranged"
+      ],
+      "label": {
+        "enGB": "Spikes outside the stack",
+        "deDE": "Stachel außerhalb des Stacks"
+      },
+      "notes": {
+        "enGB": "A Bone Spike you cannot hit from your spot: go into range, kill it, then go back.",
+        "deDE": "Ein Knochenstachel, den du von deinem Platz aus nicht triffst: geh in Reichweite, töte ihn und geh dann zurück."
       }
     }
   ]

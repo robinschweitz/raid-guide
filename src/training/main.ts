@@ -8,9 +8,10 @@ import { loadGlobalStrings } from "./GlobalStrings.ts";
 import { showStartPage, type StartCharacter, type StartChoice } from "./StartPage.ts";
 import texts from "./data/marrowgar.texts.json" with { type: "json" };
 import { WorldTables } from "../data/WorldTables.ts";
+import { Voice } from "./Voice.ts";
 import { WorldView } from "../world3d/WorldView.ts";
 import { buildScenario, type Start } from "../engine/scenario.ts";
-import type { Playbook } from "../engine/playbook.ts";
+import { requireWords, type Playbook } from "../engine/playbook.ts";
 import type { World } from "../engine/types.ts";
 import { Driver } from "./Driver.ts";
 import { Adapter } from "./Adapter.ts";
@@ -23,6 +24,20 @@ import { useAbility, DK } from "../engine/abilities.ts";
 import { MARROWGAR } from "../engine/bosses/marrowgar.ts";
 import { dist } from "../engine/geometry.ts";
 import { allGearEntries } from "./Gear.ts";
+
+/**
+ * A creature's name in this locale (AzerothCore's creature_template_locale, tools/boss-texts.ts). A
+ * missing one is an error, never the other language (docs/SPEC-M1.md §2); so is a yell without both.
+ */
+function creatureName(entry: "36612" | "36619", locale: ClientLocale): string {
+  const name = texts.names[entry][locale];
+  if (!name) throw new Error(`creature ${entry} has no ${locale} name in marrowgar.texts.json`);
+  return name;
+}
+function requireTexts(): void {
+  const half = texts.texts.filter((t) => !t.enGB || !t.deDE).map((t) => `${t.creature}/${t.group}/${t.id}`);
+  if (half.length) throw new Error(`boss texts without both enGB and deDE: ${half.join(", ")}`);
+}
 import { Visuals } from "./Visuals.ts";
 
 const MAP_ICC = 631;
@@ -70,10 +85,9 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
     return { slot, className: classes.find((c) => c.id === classId)?.name ?? "", spec: spec?.name ?? "", icon: spec?.icon, role: strings.get(role) ?? role, color, playable };
   };
   const loading = await readBytes("Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel.blp").then((bytes) => (bytes ? blpUrl(bytes, "LoadScreenIcecrownCitadel") : undefined), () => undefined);
-  const name = texts.names["36612"];
   shown();
   const choice: StartChoice = await showStartPage(document.getElementById("hud")!, {
-    locale, strings, raidName: world.mapName(631) ?? "631", bossName: (locale === "deDE" ? name.deDE : name.enGB) || name.enGB,
+    locale, strings, raidName: world.mapName(631) ?? "631", bossName: creatureName("36612", locale),
     stormName: spellName(MARROWGAR.spells.boneStorm), spikesName: spellName(MARROWGAR.spells.boneSpikeGraveyard),
     characters: [
       preset("mt", 6, 0, "TANK", "#c41f3b", true),
@@ -90,6 +104,7 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
 }
 
 async function boot(): Promise<void> {
+  requireTexts();
   if (!isClientLocale(params.get("locale"))) { chooseLocale(); return; }
   const locale = requireClientLocale(params.get("locale"), "The page's locale parameter");
   const gateway = import.meta.env.VITE_GATEWAY_ORIGIN;
@@ -121,7 +136,7 @@ async function boot(): Promise<void> {
     WorldTables.load(locale, readBytes),
     fetch("/__playbook/marrowgar").then(async (response) => {
       if (!response.ok) throw new Error(`the playbook: ${response.status}`);
-      return (await response.json()) as Playbook;
+      return requireWords((await response.json()) as Playbook);
     }),
   ]);
 
@@ -163,10 +178,19 @@ async function boot(): Promise<void> {
   const iconUrl = iconUrlOf;
   await itemsReady.catch((error: unknown) => log("item records", error));
   const strings = await loadGlobalStrings(readBytes);
-  const localName = (entry: "36612" | "36619") => { const n = texts.names[entry]; return (locale === "deDE" ? n.deDE : n.enGB) || n.enGB; };
+  const localName = (entry: "36612" | "36619") => creatureName(entry, locale);
+  // His voice: the yells' sound files from the locale's archive (SoundEntries.dbc), on unless switched off.
+  const voice = await Voice.load([...new Set(texts.texts.map((t) => t.sound).filter((id) => id > 0))], readBytes, log)
+    .catch((error: unknown) => { log("voice", error); return undefined; });
+  const SOUND_KEY = "wotlk-training.sound";
+  if (voice) voice.enabled = storedSound(SOUND_KEY);
   const hud = new Hud(document.getElementById("hud")!, {
     locale, spells, iconUrl, strings, texts: texts.texts, creature: 36612,
     nameOf: (unit) => (unit.kind === "boss" ? localName("36612") : unit.kind === "spike" ? localName("36619") : unit.name),
+    ...(voice ? {
+      voice: (sound: number) => voice.play(sound),
+      sound: { on: voice.enabled, set: (on: boolean) => { voice.enabled = on; try { localStorage.setItem(SOUND_KEY, on ? "1" : "0"); } catch { /* a blocked store keeps the default */ } } },
+    } : {}),
   });
 
   // The camera: in watch mode high over the room at the boss's spot; playing, behind the character.
@@ -264,7 +288,12 @@ async function boot(): Promise<void> {
     view.render(canvas.width, canvas.height);
     hud.update(world, me, now);
   };
-  Object.assign(window, { training: { world, driver, adapter, view, frameTimes, seed, renderNow, mover, visuals } });
+  Object.assign(window, { training: { world, driver, adapter, view, frameTimes, seed, renderNow, mover, visuals, voice } });
+}
+
+/** The viewer's sound switch from the browser's store; on when unset or unreadable. */
+function storedSound(key: string): boolean {
+  try { return localStorage.getItem(key) !== "0"; } catch { return true; }
 }
 
 boot().catch((error: unknown) => {

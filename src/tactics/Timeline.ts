@@ -1,0 +1,86 @@
+// The bottom bar: play/pause, the run's stages as coloured bands, his casts, the charges and deaths as
+// marks, the fight's seconds and the cursor; a click or drag on the bar moves the moment.
+
+import { MARROWGAR } from "../engine/bosses/marrowgar.ts";
+import { stageColor, type Editor } from "./Editor.ts";
+import { secondMarks, stageBands } from "./editing.ts";
+import { Icons } from "./Icons.ts";
+
+export class Timeline {
+  readonly #editor: Editor;
+  readonly #canvas: HTMLCanvasElement;
+  readonly #play: HTMLButtonElement;
+  readonly #time: HTMLElement;
+
+  constructor(root: HTMLElement, editor: Editor) {
+    this.#editor = editor;
+    root.innerHTML = `<div class="tl-head"><button class="playpause"></button><span class="time"></span></div><canvas class="timeline"></canvas>`;
+    this.#play = root.querySelector(".playpause")!;
+    this.#canvas = root.querySelector(".timeline")!;
+    this.#time = root.querySelector(".time")!;
+    this.#play.addEventListener("click", () => editor.togglePlay());
+    this.#canvas.addEventListener("pointerdown", (event) => { this.#canvas.setPointerCapture(event.pointerId); this.#scrub(event); });
+    this.#canvas.addEventListener("pointermove", (event) => { if (event.buttons) this.#scrub(event); });
+    new ResizeObserver(() => this.draw()).observe(this.#canvas);
+  }
+
+  #scrub(event: PointerEvent): void {
+    const r = this.#editor.recording;
+    if (!r) return;
+    const box = this.#canvas.getBoundingClientRect();
+    this.#editor.seek(Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)) * r.seconds * 1000);
+  }
+
+  draw(): void {
+    const e = this.#editor, l = e.l, r = e.recording, frame = e.frame;
+    this.#play.textContent = e.playing ? `❚❚ ${l.pause}` : `▶ ${l.play}`;
+    const zero = r?.summary.engaged ?? 0;
+    this.#time.textContent = `${e.num((e.t - zero) / 1000, 1, true)} s · ${frame?.stage ? e.stageLabel(frame.stage) : "—"}`;
+    const c = this.#canvas;
+    const box = c.getBoundingClientRect();
+    const ratio = window.devicePixelRatio || 1;
+    const w = Math.round(box.width * ratio), h = Math.round(box.height * ratio);
+    if (!w || !h) return;
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#0b0e13"; g.fillRect(0, 0, w, h);
+    if (!r) return;
+    const total = r.seconds * 1000;
+    const x = (t: number) => (t / total) * w;
+    const px = (n: number) => n * ratio;
+    // The stages: bands over the full run; a moment without a stage is neutral grey.
+    const band = px(30);
+    for (const b of stageBands(r.frames, total)) {
+      const index = e.book.phases.findIndex((p) => p.id === b.stage);
+      g.fillStyle = index < 0 ? "#2b323c" : stageColor(index);
+      g.globalAlpha = b.stage === e.stage ? 1 : 0.6;
+      g.fillRect(x(b.from), 0, Math.max(1, x(b.to - b.from)), band);
+      g.globalAlpha = 1;
+    }
+    // The fight's seconds on the bar: a thin line and the number, light on the bands.
+    g.font = `bold ${px(10)}px system-ui, sans-serif`;
+    for (const s of secondMarks(zero, total)) {
+      const at = x(s * 1000 + zero);
+      g.fillStyle = "rgba(0, 0, 0, 0.45)"; g.fillRect(at, 0, px(1), band);
+      g.fillStyle = "#000"; g.fillText(`${s}`, at + px(3), px(12));
+      g.fillStyle = "#f2f5f8"; g.fillText(`${s}`, at + px(2), px(11));
+    }
+    // One row of marks under the bar: his casts (Bone Storm red, the spikes their icon), the
+    // charges (red ticks), players' deaths (a white cross).
+    const row = band + px(4), rowH = h - row - px(2);
+    const spike = e.icons?.spell("spike");
+    for (const ev of r.events) {
+      if (ev.e === "cast" && ev.unit === 0) {
+        if (ev.spell === MARROWGAR.spells.boneStorm) { g.fillStyle = "#ff6b6b"; g.fillRect(x(ev.t), row, Math.max(px(2), x(ev.ms)), px(5)); }
+        else if (spike) Icons.draw(g, spike, x(ev.t) + px(7), row + rowH / 2, Math.min(rowH, px(16)));
+        else { g.fillStyle = "#e8d8a8"; g.fillRect(x(ev.t), row, Math.max(px(2), x(ev.ms)), px(5)); }
+      }
+      if (ev.e === "move" && ev.unit === 0 && ev.speed === 25) { g.fillStyle = "#ff3b3b"; g.fillRect(x(ev.t) - px(1), row + px(7), px(2), rowH - px(7)); }
+      if (ev.e === "death" && r.frames[0]!.units.find((u) => u.id === ev.unit)?.kind === "player") {
+        g.font = `bold ${px(13)}px system-ui, sans-serif`; g.fillStyle = "#fff"; g.fillText("✝", x(ev.t) - px(4), h - px(4));
+      }
+    }
+    // The cursor over everything.
+    g.fillStyle = "#ffd200"; g.fillRect(x(e.t) - px(1), 0, px(2), h);
+  }
+}

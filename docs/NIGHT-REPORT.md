@@ -653,6 +653,79 @@ engine in the page and reuses the client's 3D renderer, but no FrameXML and no s
   - Test: tests/engine-marrowgar.test.ts.
 - **Not yet:** the owner's own play test (criterion 7).
 
+**The tactics editor, increment 1 (owner: "Continue"; plan:
+docs/superpowers/plans/2026-11-21-tactics-editor.md).** The work so far is committed on branch
+`training-engine` (c97b708); `main` is unchanged.
+
+`/tactics.html?locale=deDE` (also "Edit tactics" on the training start page) edits Marrowgar's
+playbook on a map. After every change the engine plays the fight again, so the map and the checks
+show what the bots do with the plan as it stands.
+- **Recorder** (`src/engine/recording.ts`): `simulate()` runs a scenario headless with a frame every
+  250 ms (units, orders and their "why", stage, Coldflame, the charge).
+  - It shares one check summary with `tools/sim.ts`, whose output is unchanged (compared line by line).
+  - Speed: a 90 s pull in 94–126 ms, a storm start in about 85 ms.
+- **Page** (`src/tactics/`):
+  - left: the stages (the active one marked, other difficulties greyed) and the slots with their
+    bots;
+  - middle: the map from above with yard rings, the storm's line (x = −337), units in slot colours,
+    the bots' orders, Coldflame and the charge; "×7" where a stack stands on one point;
+  - right: the selected slot's order (mode, fields, tolerance, holding the boss, Disengage, note),
+    what its bots were told and why, and the checks in words. "Test 10 seeds" sums ten runs;
+  - bottom: the timeline with stage bands, his casts, charges, deaths, scrub and play.
+- **Editing:** drag the slot's ring on the map (a fixed spot, or distance and angle to the boss in
+  his frame at that moment), or the fields. Undo (Ctrl+Z), save (Ctrl+S) to
+  server/playbooks/marrowgar.json; "Watch in 3D" opens the saved plan in the training page.
+- **Checked in the browser:**
+  - deDE: the off tank's storm spot dragged to the left side, re-simulated at once; save wrote only
+    that spot, undo and save restored it, and the file is back as committed;
+  - heroic: the hunter takes charge 1 with Disengage; ten seeds give "first charge Bait 1 10×, 3
+    deaths, 5 Coldflame hits on the stack";
+  - enGB: the page opened from the start page.
+- **Not in this increment:** v3 mechanic sentences, paths and zones, the 3D map, "record me",
+  versions and diff, sharing, replays of real runs.
+
+**Loose ends after the editor (owner: "Continue").** Not committed.
+- **"Only 2 of 10 spot rings" in watch mode: not a bug.**
+  - The recorder shows all ten orders at every moment, on 3–4 distinct spots: eight players share
+    the stack's one spot, so their rings lie on top of each other.
+- **The boss's voice:**
+  - His yells now play their sound: creature_text's Sound column is a SoundEntries id.
+  - `src/training/Voice.ts` reads SoundEntries.dbc and loads the ten files ahead. The layout was
+    checked with tools/dump-dbc.ts on 16946 `IC_Marrowgar_WW01`: 3–12 files, 23 directory,
+    24 volume 0.8.
+  - Sound is played without position, as SMSG_PLAY_SOUND is.
+  - The gateway now serves `sound\creature\` (.wav/.ogg/.mp3) and nothing else of the sound
+    folders. Each locale's archive has its own recording; the deDE and enGB files differ.
+  - A switch "Sound aktivieren" / "Enable Sound" (ENABLE_SOUND from GlobalStrings) sits bottom
+    right. It is remembered in the browser and is on by default.
+  - Checked in the browser:
+    - deDE: the aggro yell and "KNOCHENSTURM!" started;
+    - enGB with the switch off: nothing played through three yells;
+    - the switch's state survives a reload.
+  - Not checked by ear: the pane cannot be listened to.
+  - Not traced: the client's pick among several files of one entry (each Marrowgar entry has one).
+- **Bots hovering at Coldflame's edge (fixed in `src/engine/bots.ts`):**
+  - The cause: "step out of fire" (to 5 yd from the patch's middle) and "walk to the spot" (straight
+    back in) undid each other every step. A bot whose spot lay beyond a patch never got there; in
+    20 runs per start that was 1 776–2 883 back-and-forths.
+  - mod-playerbots avoids this with a 5 s memory of recent flee directions (MovementActions.cpp
+    CheckLastFlee).
+  - Ours now:
+    - steps out on the free side nearest its spot (left, right, ahead or away, as
+      BestPositionFor…ToFlee, never into another patch);
+    - on the walk, passes beside a patch when there is room, else crosses the line straight.
+  - Flips now 0–32 per 20 runs.
+  - Coldflame ticks on players rose (10N pulls 13 → 59). They are mostly one-tick crossings, where
+    before the bots stood at the edge and never arrived.
+  - Tests: tests/engine-bots.test.ts.
+- **The heroic deaths: a question of the plan, not of the bots.**
+  - Every player death in 20 pulls and 20 storm starts on both difficulties is the same one: the
+    hunter Ocnan (Bait 1) is impaled at his bait spot, and nobody frees him.
+  - That spot is 37–40 yd from the boss, out of the stack's ranged reach (30 yd plus the
+    hitboxes), so his spike stands for 8 s. Impale (24 000) plus Coldflame or the storm kills him.
+  - The old bot code shows the same deaths, only on other seeds.
+  - Yours to decide (below): who kills a spike on the bait.
+
 **The camera behind the entrance, and doors drawn shut (owner: "Yes, do it"; fixed).** At 30 yards
 by Marrowgar's entrance the picture went dark. The camera collision already pulled in (it sat at
 23 yards), but the dark plane was the entrance door itself: game object 201857, `ICECROWN_DOOR_04`,
@@ -2445,3 +2518,121 @@ Not yet for characters: weapons, helms and shoulders (attached models), the helm
   reaction rule; mounts; swimming.
 - Off-hand and ranged swings; helm hiding hair; the bones corpse model.
 - The doodad distance limit is my approximation, not the client's rule yet.
+
+## The far-spike rule (owner, 21 Nov 2026: "spikes not in the stack: the ranged always go on them")
+
+- **Playbook:** `mechanics` holds mechanic rules (docs/TRAINING-DESIGN.md §3.1) that apply on top of
+  any stage and win over its order (§2.4). The first kind is `far-spike`: a Bone Spike its slots
+  cannot hit from their stage spot. They walk to 3 yd inside their reach of it, kill it, and return to
+  the stage's spot once it dies. The Marrowgar playbook has one rule, "Spikes outside the stack",
+  for the slot "ranged". The editor lists it under "Rules" (slots, difficulty, name and player note
+  in both languages); the training HUD shows the rule's note to a player it moves.
+- **Bots:** a damage dealer now hits the nearest spike in its reach (before: only the first spike, if in reach).
+  The output models and the reach moved to `src/engine/models.ts`.
+- **Effect, 20 seeds each (deaths without → with the rule):** 10N pull 5 → 0, 10N storm 0 → 0,
+  10H pull 6 → 1, 10H storm 2 → 0, 10H spikes 0 → 0. The longest-lived spike went from 39.6 s to
+  5.2 s. All deaths before were Ocnan pinned at the far bait spot.
+- **The one left (10H pull, one seed):** Ocnan is impaled at the right bait spot during the storm. The
+  ranged stand 30.0 yd away, just inside their reach, so the rule does not move them. They shoot the
+  spike from the stack (4 s for 39,060 health with two ranged), but Bone Storm and Coldflame kill him
+  first. Who else should hit such a spike is the owner's call.
+- **Not checked:** the HUD note for a player the rule moves, in the browser.
+
+## The room under the tactics map (owner: "I want to actually see the map")
+
+- The editor's map now lies over Lord Marrowgar's hall seen from straight above, drawn by our 3D
+  renderer from the client's own files (`WorldView.renderTopDown`, an orthographic camera looking
+  down; `src/tactics/RoomView.ts`). The ceiling is cut 10 yd above the floor under his spot, so the
+  floor with the rune circle, the platform and the walls show. It follows the map's pan and zoom.
+- The client's own pictures were too coarse: the dungeon map of ICC's lower floor is about 0.7 px per
+  yard (DungeonMap.dbc 103), and the hall's minimap tiles (`WMO\Dungeon\IceCrownRaid\…`) have a
+  scale not yet traced in Wow.exe.
+- "Show the room" / "Raum anzeigen" switches it off (remembered in the browser). The yard rings are
+  dashed with a dark edge so they read on the floor.
+- Checked in the browser (deDE): the room, the switch, zooming. Not checked: how it looks on a
+  slower graphics card (it redraws when the view changes and twice a second while textures arrive).
+- **Icons (owner: "icons for the boss and adds; visually simple, the groups too"):** the client's own
+  textures, with the coordinates its interface uses (`src/tactics/Icons.ts`): the boss carries the
+  skull raid mark on a red disc with an arrow for his facing; a Bone Spike shows Impale's icon with a
+  health bar; each player its class icon in a ring of its group's colour (Constants.lua
+  CLASS_ICON_TCOORDS on Icons-Classes). The group list shows the LFG role icons (tank, healer,
+  damage; LFGFrame.lua GetTexCoordsForRole) or the hunters' class icon; the rule list the spike's
+  icon. A stacked group's names share one label.
+- **The boss's circle (owner: "the red circle you see under a boss when you click it, that size, dashed"):**
+  the client's selection circle, traced in Wow.exe (`src/world3d/Selection.ts`): set up at 0x7460c0
+  (`Textures\UnitSelectTexture.blp`), drawn for a unit at 0x725980 over its position ± a radius that
+  0x720330 computes from the display's CreatureModelData GeoBox: half its ground diagonal × the unit's
+  scale (0x71c0e0) gives f; r = sqrt(f), plus (f − 5)² × 0.06 above 5; at most 10 yd; 1.2 yd for a
+  model without a box. Marrowgar (BoneGuard, scale 4.5) reaches the 10 yd cap; a Bone Spike has no box,
+  so 1.2 yd. The map draws these circles dashed in red; the earlier hitbox ring is gone from the map
+  (the engine still counts ranges from his 20.25 yd combat reach). Not traced: a further scale factor
+  at CGUnit +0x990 (used when +0x98c is set), taken as 1.
+
+## Tactics editor: split and layout (plan 1, docs/superpowers/plans/2026-11-21-tactics-layout.md)
+
+- **Split (no visible change):** `TacticsPage.ts` (788 lines) now holds only the state and actions
+  and implements the `Editor` interface (`Editor.ts`); the parts render from it: `TopBar.ts`,
+  `Lists.ts`, `Inspector.ts`, `Timeline.ts`. The map is reached through `MapSurface.ts`
+  (`MapCanvas` implements it; the 3D view of plan 2 will too). Pure helpers in `editing.ts` with 6
+  tests. The stage list is no longer rebuilt on every played moment; only its active marker moves.
+- **Top bar:** one row; status small at the right (hidden under 1280 px), then Undo, Save and
+  "Im Training spielen" / "Play in training", which opens the training page with the start,
+  difficulty, seed and the selected group to play (disabled while unsaved). Under 1100 px the title
+  hides. Beyond the plan: the page grid is held to the window width (`minmax(0, 1fr)`); before, the
+  top bar's width pushed the right column out of the window.
+- **Timeline:** play and the time/stage line above the bar; the stage bands span the run; the
+  fight's seconds on the bar; one row of marks: Bone Storm red, spikes their icon, charges red ticks,
+  deaths a cross; a stretch without a stage is grey.
+- **Right panel:** tabs Anweisung / Texte / Ergebnis (remembered in the browser). The Texte tab carries
+  an orange dot while a note or name lacks a language.
+- **Left lists:** every row on one grid (colour bar, icon, name, badge); the active stage has a green
+  bar at its left; the other difficulty's stages are folded into "Nur heroisch (n)" / "Nur normal (n)".
+  The left column is 270 px (was 250) so long stage names wrap less.
+- **Checked in the browser:** deDE at 1280 × 800 and at the pane's width (about 1040 px), enGB at
+  the pane's width: selecting, editing, undo, play, seed, difficulty, the 10-seed test, a drag of the
+  entrance and undo, the tabs and their dot, the folded stages. No console errors. Not checked: the
+  training page opened from the new button with a group other than the main tank.
+
+## Tactics editor: the 3D view (plan 2, docs/superpowers/plans/2026-11-21-tactics-3d.md)
+
+- **2D | 3D switch** at the map's top right (disabled with "3D lädt …" / "3D is loading …" until the
+  hall has loaded, "Kein WebGL2" / "No WebGL2" without it). Both views show the same recorded run,
+  moment, selection and edits.
+- **From the recording:** `unitsAt` (`src/tactics/frameUnits.ts`) gives each unit's place, facing
+  (shorter arc) and speed at any moment between the 250 ms frames; spikes show only while they stand,
+  dead players lie dead. `FrameObjects` keeps one client object per unit (the renderer keys its model
+  and animation state on it); playing, moving units run or walk, paused everyone stands. The
+  characters' looks and gear come from one shared function (`src/training/unitObject.ts`), which the
+  training page's `Adapter` uses too. The editor now loads the gear's item records.
+- **One WebGL canvas** (`WorldMap`, replacing `RoomView`) with the top view under the 2D map and the
+  3D view; `Map3D` implements the same map interface as the 2D map, so drags, picks and undo exist once.
+- **Camera (beyond the plan):** the hall's ceiling pulled a colliding camera in by 4–24 yd depending
+  on the direction (measured), so the picture jumped while turning. The 3D view therefore draws the hall
+  without what lies 16 yd above its floor (a new cut height in the building, doodad and terrain
+  shaders, `Lighting.clipZ`; units are never cut) and without camera collision
+  (`WorldView.cameraCollision`). Both stay on their defaults for the training page (checked: it looks
+  as before). The view starts looking along the line between the bait spots (80 yd), so the middle and
+  both bait spots are in the narrow pane; right drag turns, the wheel zooms 15–90 yd, a left drag on
+  the floor pans.
+- **On and over the floor:** Coldflame patches, the selected group's spot rings and lines, the charge
+  line and the dashed red selection circles on the floor; the drag ring, the entrance square and the
+  group's names drawn over the picture.
+- **Editing in 3D:** the group's ring and the entrance are dragged on the floor plane (passing
+  pillars); a drop is one undo step; clicking a bot selects its group. Drag cost measured: with the
+  pull start a re-simulation during a pause of the pointer gives one 50 ms and two 33 ms frames, a slight
+  hitch, so the live re-simulation stays (the plan's drop-only fallback was not needed).
+- **Checked in the browser** (deDE, enGB at the pane's width): loading state, the view, scrub, play and
+  pause, zoom limits, turning, panning, clicking a bot, dragging a spot and the entrance with undo, back
+  to 2D (room switch, top view, collision on again), the training page unchanged; no console errors.
+  Tests: 330 pass, 2 skipped. **Not checked:** turning with a real right mouse button (tested with
+  dispatched pointer events), how it runs on a slower graphics card, 1280 × 800 for the 3D view.
+  **Not part of it:** spell effects in the air (Bone Storm's whirl and spin, Coldflame's fire).
+- **Spell effects in the 3D view (after plan 2):** the client's own visual system, fed from the
+  recording at the timeline's moment (`src/tactics/FrameVisuals.ts`), as the training page feeds it from
+  the live engine. Each frame now carries the units' aura spells and the Coldflame patches' ids. Shown:
+  the auras' state kits (Bone Storm's whirl and his spin, kit of 69076, animation 126) and the Coldflame
+  patches' fire (their area kits). Checked in the browser: before the storm nothing, during it the
+  whirl and the fire (32 effect models, about 2,100 particles), after scrubbing back or switching views
+  they end. Left out on purpose: one-shot cast effects (a cast's start and go belong to a moment, not a
+  state, so they cannot be scrubbed). The kits play on wall time, so the whirl turns on while paused.
+

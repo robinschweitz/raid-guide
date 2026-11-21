@@ -1,0 +1,64 @@
+// The top bar: the title, the difficulty and start, the seed, the status, undo, save, and the button
+// that opens the training page.
+
+import type { Start } from "../engine/scenario.ts";
+import type { World } from "../engine/types.ts";
+import type { Editor } from "./Editor.ts";
+
+export class TopBar {
+  readonly #editor: Editor;
+  readonly #difficulty: HTMLElement;
+  readonly #start: HTMLElement;
+  readonly #seed: HTMLInputElement;
+  readonly #undo: HTMLButtonElement;
+  readonly #save: HTMLButtonElement;
+  readonly #training: HTMLButtonElement;
+  readonly #status: HTMLElement;
+
+  constructor(root: HTMLElement, editor: Editor) {
+    this.#editor = editor;
+    const l = editor.l;
+    root.innerHTML = `<h1></h1><div class="group difficulty"></div><div class="group start"></div>
+      <label class="seed"><span></span> <input type="number" style="width: 70px"></label>
+      <span class="spacer"></span><span class="status"></span><button class="undo"></button><button class="save primary"></button><button class="training"></button>`;
+    root.querySelector("h1")!.textContent = `${l.title} · ${editor.names.boss}`;
+    root.querySelector(".seed span")!.textContent = l.seed;
+    this.#difficulty = root.querySelector(".difficulty")!;
+    this.#start = root.querySelector(".start")!;
+    this.#seed = root.querySelector(".seed input")!;
+    this.#undo = root.querySelector(".undo")!;
+    this.#save = root.querySelector(".save")!;
+    this.#training = root.querySelector(".training")!;
+    this.#status = root.querySelector(".status")!;
+    this.#undo.textContent = l.undo;
+    this.#save.textContent = l.save;
+    this.#training.textContent = l.playInTraining;
+    this.#seed.addEventListener("change", () => editor.setRun({ seed: Number(this.#seed.value) || 1 }));
+    this.#undo.addEventListener("click", () => editor.undo());
+    this.#save.addEventListener("click", () => editor.save());
+    this.#training.addEventListener("click", () => editor.playInTraining());
+  }
+
+  render(): void {
+    const e = this.#editor, l = e.l, n = e.names;
+    const group = (el: HTMLElement, items: [string, string][], current: string, set: (v: string) => void) => {
+      el.innerHTML = "";
+      for (const [value, label] of items) {
+        const b = document.createElement("button");
+        b.textContent = label;
+        b.setAttribute("aria-pressed", String(value === current));
+        b.addEventListener("click", () => set(value));
+        el.append(b);
+      }
+    };
+    group(this.#difficulty, [["10n", n.normal], ["10h", n.heroic]], e.difficulty, (v) => e.setRun({ difficulty: v as World["difficulty"] }));
+    group(this.#start, [["pull", l.pull], ["storm", n.boneStorm], ["spikes", n.boneSpikes]], e.start, (v) => e.setRun({ start: v as Start }));
+    if (document.activeElement !== this.#seed) this.#seed.value = String(e.seed);
+    this.#undo.disabled = !e.canUndo;
+    this.#save.disabled = !e.dirty;
+    this.#training.disabled = e.dirty;
+    this.#training.title = e.dirty ? l.saveFirst : "";
+    this.#status.textContent = e.dirty ? l.unsaved : e.saveStatus || `${l.simulated} ${e.num(e.simMs, 0)} ms`;
+    this.#status.classList.toggle("dirty", e.dirty);
+  }
+}

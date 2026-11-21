@@ -4,11 +4,12 @@
 // once; any other switch must hold for two ticks after the old stage lasted a second). Bots read their
 // order from world.run.orders; nobody else decides where a bot stands.
 
-import type { Order, RunState, Unit, World } from "./types.ts";
+import type { Order, RunState, Unit, Why, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
-import type { Placement, Playbook, Phase } from "./playbook.ts";
+import { entranceOf, type Placement, type Playbook, type Phase } from "./playbook.ts";
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
 import { aggroRange, hasAura } from "./combat.ts";
+import { inReach, reach } from "./models.ts";
 import { emit, type System } from "./world.ts";
 import { MARROWGAR, chargeTarget, stormCharges, stormIn } from "./bosses/marrowgar.ts";
 
@@ -87,14 +88,14 @@ function firstHolding(world: World, run: RunState, book: Playbook, b: Unit): Pha
 }
 
 /** The boss's frame (Facing): from him to his target, else his own facing. */
-function frame(world: World, b: Unit): number {
+export function bossFrame(world: World, b: Unit): number {
   const target = b.target === null ? undefined : world.units[b.target];
   if (target && dist(target.pos, b.pos) > 0.5) return angleTo(b.pos, target.pos);
   return b.facing;
 }
 
 /** Follows same / same-phase to a placement of its own (the slot it belongs to, for a spread). */
-function resolve(book: Playbook, stage: string, slot: string): { place: Placement; slot: string } | null {
+export function resolvePlacement(book: Playbook, stage: string, slot: string): { place: Placement; slot: string } | null {
   let phaseId = stage, slotId = slot;
   for (let depth = 0; depth < 8; depth++) {
     const phase = book.phases.find((p) => p.id === phaseId);
@@ -113,13 +114,13 @@ export function planFor(world: World, run: RunState, book: Playbook, b: Unit, un
   const slot = run.slotOf[unit.id];
   if (!stage || !slot) return null;
   const own = book.phases.find((p) => p.id === stage)?.places[slot];
-  const resolved = resolve(book, stage, slot);
+  const resolved = resolvePlacement(book, stage, slot);
   if (!resolved) return null;
   const { place } = resolved;
   const middle: Vec = { x: book.middle[0], y: book.middle[1] };
-  const facing = frame(world, b);
+  const facing = bossFrame(world, b);
   const storm = hasAura(b, MARROWGAR.spells.boneStorm);
-  let spot: Vec, leash: number, mode: string = place.mode, why: string;
+  let spot: Vec, leash: number, mode: string = place.mode, why: Why;
 
   // The tank's single walk back to his spot (holdBoss): beyond holdOff yards, once, at most 8 s, none
   // again for 15 s; he chases to the sum of the hitboxes, so the tank stands that far past the middle.
@@ -141,14 +142,14 @@ export function planFor(world: World, run: RunState, book: Playbook, b: Unit, un
 
   if (held) {
     spot = held; leash = 1.5; mode = "hold";
-    why = `draws him back to his spot (${bossOff.toFixed(1)} yd off)`;
+    why = { kind: "hold", off: bossOff };
   } else if (place.mode === "fixed" && place.at) {
     spot = { x: place.at[0], y: place.at[1] }; leash = 3;
-    why = `fixed spot ${place.at[0]}, ${place.at[1]}`;
+    why = { kind: "fixed", x: place.at[0], y: place.at[1] };
   } else if (place.mode === "boss") {
     const distance = place.distance ?? 0, angle = ((place.angle ?? 0) * Math.PI) / 180;
     spot = offset(b.pos, facing + angle, distance); leash = distance < 8 ? 2 : 3;
-    why = `${distance} yd from him at ${place.angle ?? 0}°`;
+    why = { kind: "boss", distance, angle: place.angle ?? 0 };
   } else if (place.mode === "spread") {
     const centre = place.center === "boss"
       ? offset(b.pos, facing + ((place.angle ?? 0) * Math.PI) / 180, place.distance ?? 0)
@@ -156,23 +157,22 @@ export function planFor(world: World, run: RunState, book: Playbook, b: Unit, un
     const spreaders = run.members[resolved.slot] ?? run.members[slot] ?? [unit.id];
     const index = Math.max(0, spreaders.indexOf(unit.id));
     spot = offset(centre, facing + (index * 2 * Math.PI) / Math.max(1, spreaders.length), place.radius ?? 0); leash = 2;
-    why = `spread ${place.radius ?? 0} yd, place ${index + 1} of ${spreaders.length}`;
+    why = { kind: "spread", radius: place.radius ?? 0, place: index + 1, of: spreaders.length };
   } else if (place.mode === "pull") {
-    // Just outside his aggro range on the line from his spot to the gate (the module's "pull" mode).
-    const gate: Vec = book.entrance ? { x: book.entrance[0], y: book.entrance[1] } : { x: -331, y: 2211.1 };
-    spot = offset(middle, angleTo(middle, gate), aggroRange(b, unit) + 0.5); leash = 1;
-    why = "just outside his aggro range";
+    // Just outside his aggro range on the line from his spot to the entrance (the module's "pull" mode).
+    spot = offset(middle, angleTo(middle, entranceOf(book)), aggroRange(b, unit) + 0.5); leash = 1;
+    why = { kind: "pull" };
   } else {
     // stay: where it stood as the stage began.
     const at = run.stayAt[unit.id];
     if (!at || at.stage !== stage) run.stayAt[unit.id] = { stage, pos: { ...unit.pos } };
     spot = run.stayAt[unit.id]!.pos; leash = 4; mode = "stay";
-    why = "stays where it stood";
+    why = { kind: "stay" };
   }
   if (place.tolerance && place.tolerance > 0 && mode !== "hold") leash = place.tolerance;
   // Ground fire by the spot: the leash widens so stepping out of it is not undone (the module's hazards).
   for (const fire of world.units)
-    if (fire.kind === "coldflame" && fire.alive && fire.ai.patch && dist(fire.pos, spot) < 4) { leash = Math.max(leash, 10); why += ", Coldflame by the spot"; break; }
+    if (fire.kind === "coldflame" && fire.alive && fire.ai.patch && dist(fire.pos, spot) < 4) { leash = Math.max(leash, 10); why.fire = true; break; }
   const order: Order = { slot, stage, mode, spot, leash, why };
   if (own?.react) { order.react = own.react; order.reactDistance = own.reactDistance ?? 12; }
   return order;
@@ -203,9 +203,33 @@ export const director: System = (world) => {
 
   for (const unit of world.units) {
     if (unit.kind !== "player") continue;
-    run.orders[unit.id] = unit.alive ? planFor(world, run, book, b, unit) : null;
+    const order = unit.alive ? planFor(world, run, book, b, unit) : null;
+    run.orders[unit.id] = order && mechanics(world, run, book, unit, order);
   }
 };
+
+/**
+ * The mechanic rules over a stage's order (docs/TRAINING-DESIGN.md §2.4: a rule wins over the stage).
+ * far-spike: the nearest Bone Spike the bot cannot hit from its stage spot; it stands 3 yd inside its
+ * reach on the side towards that spot, so the walk there and back is short. The stage's order comes
+ * back by itself once the spike is dead.
+ */
+export function mechanics(world: World, run: RunState, book: Playbook, unit: Unit, order: Order): Order {
+  const slot = run.slotOf[unit.id];
+  const heroic = isHeroic(world);
+  for (const rule of book.mechanics ?? []) {
+    if (!slot || !rule.slots.includes(slot) || (rule.difficulty && (rule.difficulty === "heroic") !== heroic)) continue;
+    if (rule.kind === "far-spike") {
+      const far = world.units
+        .filter((u) => u.kind === "spike" && u.alive && !inReach(unit, u, order.spot))
+        .sort((x, y) => dist(x.pos, unit.pos) - dist(y.pos, unit.pos) || x.id - y.id)[0];
+      if (!far) continue;
+      const spot = offset(far.pos, angleTo(far.pos, order.spot), Math.max(1, reach(unit, far) - 3));
+      return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 1.5, why: { kind: "spike", rule: rule.id } };
+    }
+  }
+  return order;
+}
 
 /** The unit the storm charges, for the bots' reactions. */
 export const charging = (world: World): number | null => {

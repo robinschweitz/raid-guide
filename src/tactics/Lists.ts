@@ -1,0 +1,119 @@
+// The left column: the stages (first match wins), the groups with their members, the rules over every
+// stage. A click selects; the stage active at the timeline's moment is marked.
+
+import { Icons, type Sprite } from "./Icons.ts";
+import { stageColor, type Editor } from "./Editor.ts";
+import { splitStages } from "./editing.ts";
+import type { Phase } from "../engine/playbook.ts";
+
+export class Lists {
+  readonly #editor: Editor;
+  readonly #stages: HTMLElement;
+  readonly #slots: HTMLElement;
+  readonly #rules: HTMLElement;
+
+  constructor(root: HTMLElement, editor: Editor) {
+    this.#editor = editor;
+    const l = editor.l;
+    root.innerHTML = `<h3 class="h-stages"></h3><ul class="stages"></ul><h3 class="h-slots"></h3><ul class="slots"></ul><h3 class="h-rules"></h3><ul class="rules"></ul>`;
+    root.querySelector(".h-stages")!.textContent = l.stages;
+    root.querySelector(".h-slots")!.textContent = l.slots;
+    root.querySelector(".h-rules")!.textContent = l.rules;
+    this.#stages = root.querySelector(".stages")!;
+    this.#slots = root.querySelector(".slots")!;
+    this.#rules = root.querySelector(".rules")!;
+  }
+
+  render(): void {
+    this.#renderStages();
+    this.#renderSlots();
+    this.#renderRules();
+  }
+
+  /** Only the active stage's marker (each moment of a playing run). */
+  markActive(): void {
+    const active = this.#editor.frame?.stage ?? null;
+    for (const li of this.#stages.querySelectorAll<HTMLElement>("li[data-stage]")) li.classList.toggle("active", li.dataset["stage"] === active);
+  }
+
+  /** A list row on the shared grid: colour bar, icon (or an empty cell), name, an optional badge. */
+  #row(color: string, icon: HTMLElement | undefined, name: string, badge: string | undefined): HTMLLIElement {
+    const li = document.createElement("li");
+    const chip = document.createElement("span"); chip.className = "chip"; chip.style.background = color;
+    const label = document.createElement("span"); label.textContent = name;
+    const empty = document.createElement("span"); empty.className = "noicon";
+    li.append(chip, icon ?? empty, label);
+    if (badge) { const b = document.createElement("span"); b.className = "badge"; b.textContent = badge; li.append(b); }
+    return li;
+  }
+
+  #renderStages(): void {
+    const e = this.#editor, l = e.l, names = e.names;
+    const ul = this.#stages;
+    ul.innerHTML = "";
+    const heroic = e.difficulty.endsWith("h");
+    const { fits, other } = splitStages(e.book.phases, heroic);
+    const item = ({ phase, index }: { phase: Phase; index: number }) => {
+      const li = this.#row(stageColor(index), undefined, e.stageLabel(phase.id), phase.difficulty ? (phase.difficulty === "heroic" ? l.heroicOnly : l.normalOnly) : undefined);
+      li.dataset["stage"] = phase.id;
+      li.classList.toggle("selected", phase.id === e.stage && !e.rule);
+      const trigger = (l.triggers[phase.when] ?? phase.when).replace("{storm}", names.boneStorm).replace("{spike}", names.boneSpike);
+      li.title = e.fits(phase) ? trigger : `${trigger} · ${l.notThisDifficulty}`;
+      li.addEventListener("click", () => e.selectStage(phase.id));
+      return li;
+    };
+    for (const stage of fits) ul.append(item(stage));
+    if (other.length) {
+      // The stages of the other difficulty, collapsed; open while one of them is selected.
+      const details = document.createElement("details"); details.className = "other-stages";
+      details.open = other.some((s) => s.phase.id === e.stage);
+      const summary = document.createElement("summary");
+      summary.textContent = `${heroic ? l.onlyNormal : l.onlyHeroic} (${other.length})`;
+      const inner = document.createElement("ul");
+      for (const stage of other) inner.append(item(stage));
+      details.append(summary, inner);
+      const li = document.createElement("li"); li.style.display = "block"; li.style.cursor = "default"; li.append(details);
+      ul.append(li);
+    }
+    this.markActive();
+  }
+
+  #renderSlots(): void {
+    const e = this.#editor;
+    const ul = this.#slots;
+    ul.innerHTML = "";
+    const frame = e.frame;
+    for (const slot of e.book.slots) {
+      const icon = this.#slotIcon(slot.who);
+      const members = frame?.units.filter((u) => u.slot === slot.id).map((u) => u.name) ?? [];
+      const li = this.#row(slot.color ?? "#888", icon ? Icons.element(icon, 20) : undefined, `${e.slotLabel(slot.id)}${members.length ? ` (${members.join(", ")})` : ""}`, undefined);
+      li.classList.toggle("selected", slot.id === e.slot && !e.rule);
+      li.addEventListener("click", () => e.selectSlot(slot.id));
+      ul.append(li);
+    }
+  }
+
+  #renderRules(): void {
+    const e = this.#editor, l = e.l;
+    const ul = this.#rules;
+    ul.innerHTML = "";
+    for (const rule of e.book.mechanics ?? []) {
+      const spike = e.icons?.spell("spike");
+      const li = this.#row("#d8d0b8", spike ? Icons.element(spike, 20) : undefined, `${e.ruleLabel(rule.id)} (${rule.slots.map((s) => e.slotLabel(s)).join(", ")})`,
+        rule.difficulty ? (rule.difficulty === "heroic" ? l.heroicOnly : l.normalOnly) : undefined);
+      li.classList.toggle("selected", rule.id === e.rule);
+      li.classList.toggle("off", !!rule.difficulty && (rule.difficulty === "heroic") !== e.difficulty.endsWith("h"));
+      li.addEventListener("click", () => e.selectRule(rule.id));
+      ul.append(li);
+    }
+  }
+
+  /** A group's icon: its class's when it names one or takes hunters, else its role's (LFG role icons). */
+  #slotIcon(who: { role?: string; class?: string }): Sprite | undefined {
+    const icons = this.#editor.icons;
+    if (!icons) return undefined;
+    if (who.class) return icons.classIcon(who.class);
+    if (who.role === "hunter") return icons.classIcon("hunter");
+    return icons.role(who.role === "tank" ? "TANK" : who.role === "healer" ? "HEALER" : "DAMAGER");
+  }
+}

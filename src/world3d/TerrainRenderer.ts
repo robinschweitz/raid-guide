@@ -26,8 +26,11 @@ uniform sampler2D uLayer0, uLayer1, uLayer2, uLayer3, uAlpha;
 uniform int uLayers;
 uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor, uEye;
 uniform vec2 uFog;
+uniform float uClipZ;
 out vec4 color;
 void main() {
+  // The tactics editor's 3D view cuts away what lies above a height (the hall's ceiling).
+  if (vPos.z > uClipZ) discard;
   vec2 tiled = vUv * 8.0;
   vec3 c = texture(uLayer0, tiled).rgb;
   vec4 a = texture(uAlpha, vUv);
@@ -63,6 +66,8 @@ export interface Lighting {
   fog: [number, number];
   /** More directional lights, added to the sun (models only: a Model frame's merged light sets). */
   lights?: { direction: readonly number[]; color: readonly number[] }[];
+  /** Buildings, doodads and terrain above this height are not drawn (the tactics editor's 3D view). */
+  clipZ?: number;
 }
 
 export const DEFAULT_LIGHTING: Lighting = {
@@ -81,7 +86,7 @@ export class TerrainRenderer {
     this.#gl = gl;
     this.#textures = textures;
     this.#program = link(gl, VERTEX, FRAGMENT);
-    for (const name of ["uViewProj", "uLayer0", "uLayer1", "uLayer2", "uLayer3", "uAlpha", "uLayers", "uSunDir", "uSunColor", "uAmbient", "uFogColor", "uEye", "uFog"]) {
+    for (const name of ["uViewProj", "uLayer0", "uLayer1", "uLayer2", "uLayer3", "uAlpha", "uLayers", "uSunDir", "uSunColor", "uAmbient", "uFogColor", "uEye", "uFog", "uClipZ"]) {
       this.#uniforms[name] = gl.getUniformLocation(this.#program, name);
     }
     this.#white = gl.createTexture()!;
@@ -173,6 +178,7 @@ export class TerrainRenderer {
     gl.uniform3fv(u["uFogColor"]!, lighting.fogColor);
     gl.uniform3fv(u["uEye"]!, eye as number[]);
     gl.uniform2fv(u["uFog"]!, lighting.fog);
+    gl.uniform1f(u["uClipZ"]!, lighting.clipZ ?? 1e9);
     for (let i = 0; i < 4; i++) gl.uniform1i(u[`uLayer${i}`]!, i);
     gl.uniform1i(u["uAlpha"]!, 4);
     // Chunks outside the view or past the fog are skipped; a texture already bound stays bound.

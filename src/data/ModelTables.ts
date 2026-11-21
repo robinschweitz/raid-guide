@@ -3,7 +3,8 @@
 // - CreatureDisplayInfo.dbc: 1 model (CreatureModelData id), 3 extra display (CreatureDisplayInfoExtra,
 //   the composed humanoids), 4 scale (f32), 6..8 the three skin textures (names without folder or
 //   extension: the model's folder and `.blp` complete them).
-// - CreatureModelData.dbc: 2 model path (often `.mdx`; the file is the `.m2`), 4 model scale (f32).
+// - CreatureModelData.dbc: 2 model path (often `.mdx`; the file is the `.m2`), 4 model scale (f32),
+//   17..22 the model's box (GeoBox: min x, y, z, max x, y, z; the selection circle's size, Selection.ts).
 //
 // A unit's model scale (Wow.exe 0x71c110): the race's own display scale for a composed humanoid
 // (0x71c050, through CreatureDisplayInfoExtra and ChrRaces; 1 otherwise) x the model's scale x the
@@ -57,6 +58,15 @@ export class ModelTables {
     };
     const scale = this.#models.f32(modelRow, 4) * this.#display.f32(row, 4);
     return { model, scale: scale > 0 ? scale : 1, skins: [skin(6), skin(7), skin(8)], extra: this.#display.u32(row, 3) };
+  }
+
+  /** A display's model box (CreatureModelData GeoBox), or undefined for an unknown display. */
+  geoBox(displayId: number): [number, number, number, number, number, number] | undefined {
+    const row = this.#display.row(displayId);
+    const modelRow = row === undefined ? undefined : this.#models.row(this.#display.u32(row, 1));
+    if (modelRow === undefined) return undefined;
+    const f = (field: number) => this.#models.f32(modelRow, field);
+    return [f(17), f(18), f(19), f(20), f(21), f(22)];
   }
 
   gameObject(displayId: number): string | undefined {

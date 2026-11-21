@@ -15,8 +15,14 @@ import { chase, movePoint, movement, stopMoving } from "../movement.ts";
 export const MARROWGAR = {
   entry: 36612,
   level: 83,
-  /** creature_model_info 31119 CombatReach (scale 1); his object size is the same. */
+  /**
+   * His hitbox: creature_model_info 31119 CombatReach × creature_template_model scale 1. The server
+   * takes it as his size in every range check (Object.cpp WorldObject::GetObjectSize returns the
+   * combat reach) and in melee range (Unit.cpp GetMeleeRange: both reaches + 4/3, at least 5).
+   */
   combatReach: 20.25,
+  /** His body: creature_model_info 31119 BoundingRadius × scale 1 (Creature.cpp sets UNIT_FIELD_BOUNDINGRADIUS). */
+  boundingRadius: 4.5,
   /** creature_classlevelstats level 83 class 1 basehp2 13945 × creature_template HealthModifier 500 (10N). */
   health: 13945 * 500,
   /** 7 yd/s × creature_template speed_run 1.21429. */
@@ -27,10 +33,12 @@ export const MARROWGAR = {
   weaponDamage: 177.074 * 112,
   /** His spawn, the middle of the rune circle (the module's CIRCLE_MIDDLE). */
   home: { x: -401.4, y: 2211.1 } as Vec,
+  /** His spawn's facing, towards the main gate (acore_world.creature guid 200992: orientation 0). */
+  facing: 0,
   /** The main gate: nobody east of it is a target (l.90, l.310). */
   gateX: -337,
   spells: {
-    boneSlice: 69055,          // Saber Lash: 200 % weapon damage, up to 2 targets within 5 yd (SpellInfoCorrections), split (l.641)
+    boneSlice: 69055,          // Bone Slice (guides call it Saber Lash): 200 % weapon damage, up to 2 targets within 5 yd (SpellInfoCorrections), split (l.641)
     boneStorm: 69076,          // 3 s cast; aura ticks 69075 every 2 s
     boneStormDamage: 69075,    // 6000, 100 yd (SpellInfoCorrections), divided by sqrt(distance − 9) (l.612)
     boneSpikeGraveyard: 69057, // 3 s cast

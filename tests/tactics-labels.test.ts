@@ -1,0 +1,47 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { LABELS, formatNumber, whyText } from "../src/tactics/labels.ts";
+
+const DE = { coldflame: "Eisflamme", spike: "Knochenstachel", rule: () => "Stachel außerhalb des Stacks" };
+const EN = { coldflame: "Coldflame", spike: "Bone Spike", rule: () => "Spikes outside the stack" };
+
+test("an order's reason reads in the page's language, with its numbers in that language's way", () => {
+  const { enGB, deDE } = LABELS;
+  assert.equal(whyText(deDE, { kind: "boss", distance: 4.6, angle: 180 }, DE), "4,6 m von ihm bei 180°");
+  assert.equal(whyText(enGB, { kind: "boss", distance: 4.6, angle: 180 }, EN), "4.6 yd from him at 180°");
+  assert.equal(whyText(deDE, { kind: "fixed", x: -424.4, y: 2211.3, fire: true }, DE), "fester Platz x -424,4 · y 2211,3, Eisflamme am Platz");
+  assert.equal(whyText(deDE, { kind: "pull" }, DE), "knapp außerhalb seiner Aggroreichweite");
+  assert.equal(whyText(deDE, { kind: "hold", off: 12.345 }, DE), "holt ihn auf seinen Platz zurück (12,3 m entfernt)");
+  assert.equal(whyText(enGB, { kind: "spread", radius: 8, place: 2, of: 3 }, EN), "spread 8 yd, place 2 of 3");
+  assert.equal(whyText(deDE, { kind: "spike", rule: "far-spikes" }, DE), "Regel „Stachel außerhalb des Stacks“: geht zu einem Knochenstachel, den sie von ihrem Platz aus nicht trifft");
+  assert.equal(formatNumber(deDE, 47.6, 1, true), "47,6");
+  assert.equal(formatNumber(enGB, 2211, 1, true), "2211.0");
+});
+
+test("both locales have every label, and every stage trigger has a description", () => {
+  const { enGB, deDE } = LABELS;
+  assert.deepEqual(Object.keys(deDE).sort(), Object.keys(enGB).sort());
+  assert.deepEqual(Object.keys(deDE.triggers).sort(), Object.keys(enGB.triggers).sort());
+  for (const when of ["countdown", "pull", "storm-soon", "storm-cast", "storm-first", "storm", "after-storm", "spikes", "normal"])
+    assert.ok(enGB.triggers[when] && deDE.triggers[when], when);
+});
+
+test("the playbook's names and notes are in both languages; a plain string or a missing half is refused", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { missingWords, requireWords } = await import("../src/engine/playbook.ts");
+  const book = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8"));
+  assert.deepEqual(missingWords(book), []);
+  assert.equal(book.slots.find((s: { id: string }) => s.id === "mt").label.deDE, "Haupttank");
+  const broken = structuredClone(book);
+  broken.slots[0].label = "Main tank";
+  broken.phases[0].places.mt.notes = { enGB: "Taunt him at 0." };
+  assert.deepEqual(missingWords(broken), ["slots.mt.label", `phases.${book.phases[0].id}.places.mt.notes`]);
+  assert.throws(() => requireWords(broken), /enGB and deDE/);
+});
+
+test("every boss text and name the training page shows has both languages", async () => {
+  const { readFileSync } = await import("node:fs");
+  const texts = JSON.parse(readFileSync("src/training/data/marrowgar.texts.json", "utf8")) as { names: Record<string, { enGB: string; deDE: string }>; texts: { enGB: string; deDE: string }[] };
+  for (const [entry, name] of Object.entries(texts.names)) assert.ok(name.enGB && name.deDE, entry);
+  for (const text of texts.texts) assert.ok(text.enGB && text.deDE, JSON.stringify(text));
+});

@@ -35,8 +35,11 @@ uniform sampler2D uTexture;
 uniform int uBlend; uniform bool uInterior;
 uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor, uEye;
 uniform vec2 uFog;
+uniform float uClipZ;
 out vec4 color;
 void main() {
+  // The tactics editor's 3D view cuts away what lies above a height (the hall's ceiling).
+  if (vPos.z > uClipZ) discard;
   vec4 t = texture(uTexture, vUv);
   if (uBlend == 1 && t.a < 0.5) discard;
   vec3 light;
@@ -84,7 +87,7 @@ export class WmoRenderer {
     this.#textures = textures;
     this.#read = read;
     this.#program = link(gl, VERTEX, FRAGMENT);
-    for (const name of ["uViewProj", "uModel", "uTexture", "uBlend", "uInterior", "uSunDir", "uSunColor", "uAmbient", "uFogColor", "uEye", "uFog"]) {
+    for (const name of ["uViewProj", "uModel", "uTexture", "uBlend", "uInterior", "uSunDir", "uSunColor", "uAmbient", "uFogColor", "uEye", "uFog", "uClipZ"]) {
       this.#u[name] = gl.getUniformLocation(this.#program, name);
     }
     this.#white = gl.createTexture()!;
@@ -246,6 +249,7 @@ export class WmoRenderer {
     gl.uniform3fv(u["uFogColor"]!, lighting.fogColor);
     gl.uniform3fv(u["uEye"]!, eye as number[]);
     gl.uniform2fv(u["uFog"]!, lighting.fog);
+    gl.uniform1f(u["uClipZ"]!, lighting.clipZ ?? 1e9);
     gl.uniform1i(u["uTexture"]!, 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.disable(gl.CULL_FACE);

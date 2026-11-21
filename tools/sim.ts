@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { buildScenario, type Start } from "../src/engine/scenario.ts";
 import { run } from "../src/engine/world.ts";
 import { eventsOf } from "../src/engine/stream.ts";
-import { MARROWGAR } from "../src/engine/bosses/marrowgar.ts";
+import { simulate } from "../src/engine/recording.ts";
 import type { World } from "../src/engine/types.ts";
 
 const args = new Map<string, string>();
@@ -24,36 +24,18 @@ const batch = Number(args.get("batch") ?? 0);
 
 interface Summary { seed: number; ms: number; storm: number | null; charges: string[]; reacts: number; bossOff: number; stackFlame: number; deaths: string[]; spikesKilled: number; stages: string[]; bossHp: number }
 
+// The checks are the editor's (src/engine/recording.ts), printed in this tool's own short form.
 function summarise(seed: number): Summary {
-  const { world, systems } = buildScenario({ seed, start, difficulty, playbook });
   const t0 = performance.now();
-  // His place 10 s after the pull, once he stands (the AzerothCore runs' "boss off his spot").
-  let bossAt: { x: number; y: number } | null = null;
-  while (world.time < seconds * 1000) {
-    run(world, 500, systems);
-    if (!bossAt && world.combatStart !== null && world.time >= world.combatStart + 10000) bossAt = { ...world.units[0]!.pos };
-  }
+  const { summary: s } = simulate({ playbook, seed, start, difficulty, seconds, every: 500 });
   const ms = performance.now() - t0;
-  const name = (id: number | null) => (id === null ? "-" : `${world.units[id]!.name}(${world.run!.slotOf[id] ?? "?"})`);
-  const boss = world.units[0]!;
-  const engaged = eventsOf(world.events, "combat").find((e) => e.on)?.t ?? 0;
-  const storm = eventsOf(world.events, "cast").find((e) => e.spell === MARROWGAR.spells.boneStorm);
-  const charges = eventsOf(world.events, "move").filter((e) => e.unit === boss.id && e.speed === 25).slice(0, 4).map((e) => name(e.target ?? null));
-  const stack = new Set(world.units.filter((u) => ["melee", "ranged", "healer"].includes(world.run!.slotOf[u.id] ?? "")).map((u) => u.id));
-  const stackFlame = eventsOf(world.events, "damage").filter((e) => e.spell === MARROWGAR.spells.coldflameDamage && stack.has(e.unit)).length;
-  const at = bossAt ?? boss.pos;
+  const zero = s.engaged ?? 0;
   return {
-    seed, ms, storm: storm ? storm.t - engaged : null, charges,
-    reacts: eventsOf(world.events, "spell").filter((e) => e.spell === 781).length,
-    bossOff: Math.hypot(at.x - playbook.middle[0], at.y - playbook.middle[1]),
-    stackFlame,
-    deaths: eventsOf(world.events, "death").filter((e) => world.units[e.unit]!.kind === "player").map((e) => world.units[e.unit]!.name),
-    spikesKilled: eventsOf(world.events, "death").filter((e) => world.units[e.unit]!.kind === "spike").length,
-    stages: eventsOf(world.events, "stage").map((e) => `${e.stage}@${((e.t - engaged) / 1000).toFixed(1)}`),
-    bossHp: (boss.hp / boss.maxHp) * 100,
+    seed, ms, storm: s.storm, charges: s.charges.slice(0, 4).map((c) => `${c.name}(${c.slot ?? "?"})`), reacts: s.disengages,
+    bossOff: s.bossOff, stackFlame: s.stackFlame, deaths: s.deaths, spikesKilled: s.spikesKilled,
+    stages: s.stages.map((e) => `${e.stage}@${((e.t - zero) / 1000).toFixed(1)}`), bossHp: s.bossHp,
   };
 }
-
 
 if (batch > 0) {
   const results = Array.from({ length: batch }, (_, i) => summarise(i + 1));

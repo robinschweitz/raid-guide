@@ -38,8 +38,8 @@ export interface StartPageData {
 
 /** Our own labels (enGB and deDE). */
 const OWN: Record<ClientLocale, Record<string, string>> = {
-  enGB: { title: "Raid training", play: "Play", watch: "Watch (bots only)", startPoint: "Start point", pull: "Pull", soon: "soon" },
-  deDE: { title: "Raidtraining", play: "Spielen", watch: "Zuschauen (nur Bots)", startPoint: "Startpunkt", pull: "Pull", soon: "bald" },
+  enGB: { title: "Raid training", play: "Play", watch: "Watch (bots only)", startPoint: "Start point", pull: "Pull", soon: "soon", tactics: "Edit tactics" },
+  deDE: { title: "Raidtraining", play: "Spielen", watch: "Zuschauen (nur Bots)", startPoint: "Startpunkt", pull: "Pull", soon: "bald", tactics: "Taktik bearbeiten" },
 };
 
 const CSS = `
@@ -59,6 +59,7 @@ const CSS = `
 #start .meta small { color: #9aa4b2; }
 #start .go { margin-top: 24px; display: flex; justify-content: space-between; align-items: center; }
 #start .go button { font: 600 16px system-ui, sans-serif; padding: 11px 34px; border-radius: 8px; border: 1px solid #ffd200; background: linear-gradient(#ffdf4a, #c99700); color: #1b1300; cursor: pointer; }
+#start .go button.secondary { background: #1a1f27; color: #ddd; border-color: #4a5260; font-weight: 500; }
 #start .locale button { font: 12px system-ui, sans-serif; padding: 4px 9px; margin-right: 4px; background: #1a1f27; color: #ccc; border: 1px solid #3a414d; border-radius: 4px; cursor: pointer; }
 #start .locale button[aria-pressed="true"] { color: #ffd200; border-color: #ffd200; }
 `;
@@ -130,7 +131,15 @@ export function showStartPage(root: HTMLElement, data: StartPageData): Promise<S
       const startButton = document.createElement("button");
       startButton.textContent = g("START");
       startButton.addEventListener("click", () => { page.remove(); style.remove(); resolve(choice); });
-      go.append(locales, startButton);
+      // The tactics editor (src/tactics): the plan the bots follow, with a live simulation.
+      const tactics = document.createElement("button");
+      tactics.className = "secondary";
+      tactics.textContent = own.tactics!;
+      tactics.addEventListener("click", () => { location.href = `/tactics.html?locale=${data.locale}&start=${choice.start}&mode=${choice.difficulty}`; });
+      const buttons = document.createElement("div");
+      buttons.style.display = "flex"; buttons.style.gap = "10px";
+      buttons.append(tactics, startButton);
+      go.append(locales, buttons);
       card.append(go);
       page.append(card);
     };

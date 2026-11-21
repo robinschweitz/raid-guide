@@ -13,6 +13,19 @@ export function perspective(fovY: number, aspect: number, near: number, far: num
   return out;
 }
 
+/** An orthographic projection of the box left..right, bottom..top, near..far in view space (glOrtho). */
+export function ortho(left: number, right: number, bottom: number, top: number, near: number, far: number): Mat4 {
+  const out = new Float32Array(16);
+  out[0] = 2 / (right - left);
+  out[5] = 2 / (top - bottom);
+  out[10] = -2 / (far - near);
+  out[12] = -(right + left) / (right - left);
+  out[13] = -(top + bottom) / (top - bottom);
+  out[14] = -(far + near) / (far - near);
+  out[15] = 1;
+  return out;
+}
+
 export function lookAt(eye: readonly number[], target: readonly number[], up: readonly number[]): Mat4 {
   const z = normalize([eye[0]! - target[0]!, eye[1]! - target[1]!, eye[2]! - target[2]!]);
   const x = normalize(cross(up, z));

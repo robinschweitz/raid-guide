@@ -34,6 +34,8 @@ export interface HudOptions {
   creature: number;
   /** A yell's voice (SoundEntries id), when sound is on. */
   voice?(sound: number): void;
+  /** The sound switch (labelled ENABLE_SOUND, GlobalStrings): its state and a change. */
+  sound?: { on: boolean; set(on: boolean): void };
 }
 
 /** The action bar: key 1–9 → ability id in the Death Knight kit. */
@@ -77,6 +79,7 @@ const CSS = `
 #hud .chat { position: absolute; left: 50%; top: 31%; transform: translateX(-50%); width: min(820px, 90vw); text-align: center; display: flex; flex-direction: column; gap: 4px; }
 #hud .chat div { font-size: 17px; font-weight: 600; text-shadow: 0 0 6px #000, 0 1px 2px #000; transition: opacity .6s; }
 #hud .chat .yell { color: #ff4040; } #hud .chat .emote { color: #ffb34a; }
+#hud .sound { position: absolute; right: 14px; bottom: 14px; display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 8px; background: rgba(10,12,16,.7); border: 1px solid #3a3f4a; border-radius: 6px; pointer-events: auto; cursor: pointer; }
 #hud .order { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); background: rgba(10,30,14,.78); border: 1px solid #3c8a46; border-radius: 6px; padding: 5px 12px; font-size: 13px; max-width: 640px; text-align: center; }
 `;
 
@@ -113,6 +116,19 @@ export class Hud {
     this.#els.big = el("big");
     this.#els.warn = el("warn");
     this.#els.chat = el("chat");
+    if (options.sound) {
+      const sound = options.sound;
+      const label = document.createElement("label");
+      label.className = "sound";
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = sound.on;
+      box.addEventListener("change", () => sound.set(box.checked));
+      // Keys typed while the box has focus belong to the game, not the box.
+      box.addEventListener("keydown", (event) => event.preventDefault());
+      label.append(box, options.strings.get("ENABLE_SOUND") ?? "ENABLE_SOUND");
+      root.append(label);
+    }
     this.#els.order = el("order");
     const bar = el("actions interactive");
     BAR.forEach((id, i) => {
@@ -205,7 +221,10 @@ export class Hud {
       order_.hidden = !order;
       if (order) {
         const off = dist(me.pos, order.spot);
-        const note = world.playbook?.phases.find((p) => p.id === order.stage)?.places[order.slot]?.notes ?? "";
+        const words = order.rule
+          ? world.playbook?.mechanics?.find((m) => m.id === order.rule)?.notes
+          : world.playbook?.phases.find((p) => p.id === order.stage)?.places[order.slot]?.notes;
+        const note = words?.[this.#options.locale] ?? "";
         order_.textContent = `${this.#labels.yourSpot}: ${off <= order.leash ? this.#labels.onSpot : `${off.toFixed(0)} ${this.#labels.away}`}${note ? ` — ${note}` : ""}`;
       }
     }
@@ -277,7 +296,8 @@ export class Hud {
       const group = this.#options.texts.filter((t) => t.creature === this.#options.creature && t.group === event.text);
       if (!group.length) continue;
       const text = group[Math.floor(event.t / 50) % group.length]!;
-      const line = (this.#options.locale === "deDE" ? text.deDE : text.enGB) || text.enGB;
+      // Every text has both languages (checked when the page loads them): never the other one.
+      const line = text[this.#options.locale];
       const speaker = this.#options.nameOf(world.units[event.unit]!);
       const div = document.createElement("div");
       if (text.type === 41 || text.type === 16) { div.className = "emote"; div.textContent = line.replace("%s", speaker); }

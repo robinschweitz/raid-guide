@@ -5,7 +5,7 @@
 import { ClientArchives } from "./ClientArchives.ts";
 import type { ClientLocale } from "../locale/ClientLocale.ts";
 
-/** Which file types each served root holds. Anything else in the archives (sound, music, movies) is not served. */
+/** Which file types each served root holds. Anything else in the archives (other sound, music, movies) is not served. */
 const ROOTS: readonly [root: string, extensions: ReadonlySet<string>][] = [
   // Models too: the quest markers (Interface\Buttons\TalkToMe.m2 & co.) and the glue screens' scenes.
   ["interface\\", new Set([".lua", ".xml", ".toc", ".blp", ".xsd", ".m2", ".skin", ".anim"])],
@@ -25,6 +25,8 @@ const ROOTS: readonly [root: string, extensions: ReadonlySet<string>][] = [
   // Particle and effect textures and models (Particles\Green_Glow3.blp, the teleport's Particles\LoginFX.m2).
   ["particles\\", new Set([".m2", ".skin", ".anim", ".blp"])],
   ["environments\\", new Set([".m2", ".skin", ".anim", ".blp"])],
+  // Creature sounds: the bosses' voices (SoundEntries.dbc names them; a locale's archive holds its own).
+  ["sound\\creature\\",new Set([".wav", ".ogg", ".mp3"])],
 ];
 /** Single archive files outside those roots (read from the MPQ chain, never from the client's WTF folder). */
 const ARCHIVE_FILES = new Set(["wtf\\defaultbindings.wtf"]);
@@ -53,6 +55,9 @@ export function contentType(path: string): string {
   if (lower.endsWith(".lua") || lower.endsWith(".toc")) return "text/plain; charset=utf-8";
   if (lower.endsWith(".xml")) return "application/xml; charset=utf-8";
   if (lower.endsWith(".ttf")) return "font/ttf";
+  if (lower.endsWith(".wav")) return "audio/wav";
+  if (lower.endsWith(".ogg")) return "audio/ogg";
+  if (lower.endsWith(".mp3")) return "audio/mpeg";
   return "application/octet-stream";
 }
 

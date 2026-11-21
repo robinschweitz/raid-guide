@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { requireWords, type Playbook } from "./src/engine/playbook.ts";
 import { defineConfig, type Plugin } from "vite";
 
 /**
@@ -28,6 +29,7 @@ function playbooks(): Plugin {
           try {
             const parsed = JSON.parse(body) as { boss?: string; phases?: unknown };
             if (parsed.boss !== name || !Array.isArray(parsed.phases)) throw new Error("not a playbook for this boss");
+            requireWords(parsed as Playbook);
             writeFile(file, `${JSON.stringify(parsed, null, 2)}\n`).then(() => response.end("ok"), (error: unknown) => { response.statusCode = 500; response.end(String(error)); });
           } catch (error) {
             response.statusCode = 400;

@@ -3,7 +3,7 @@
 
 import { addUnit, createWorld, emit, type System } from "./world.ts";
 import type { Role, Unit, World } from "./types.ts";
-import type { Playbook } from "./playbook.ts";
+import { entranceOf, type Playbook } from "./playbook.ts";
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
 import { addThreat, expireAuras } from "./combat.ts";
 import { movement } from "./movement.ts";
@@ -67,8 +67,10 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   const world = createWorld({ seed: options.seed, difficulty: options.difficulty });
   const book = structuredClone(options.playbook);
   world.playbook = book;
-  const spot = vec(book.middle), gate = book.entrance ? vec(book.entrance) : { x: -331, y: 2211.1 };
-  const b = spawnMarrowgar(world, spot, angleTo(spot, gate));
+  const spot = vec(book.middle), gate = entranceOf(book);
+  // He faces his spawn's way, whatever entrance the playbook names: the entrance only says where the
+  // raid waits and the puller comes from.
+  const b = spawnMarrowgar(world, spot, MARROWGAR.facing);
   const players: Unit[] = ROSTER.map((r) => addUnit(world, { kind: "player", name: r.name, role: r.role, cls: r.cls, pos: gate, maxHp: r.hp }));
   const run = newRunState(world, options.start);
   world.run = run;
@@ -86,7 +88,7 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   }
 
   if (options.start === "pull") {
-    // The raid waits at the gate in rows of five facing him (PlaceForStart); he faces the gate.
+    // The raid waits at the entrance in rows of five facing him (PlaceForStart).
     const toBoss = angleTo(gate, spot);
     players.forEach((p, i) => {
       // Two yards apart across the way in: the doorway is narrow.

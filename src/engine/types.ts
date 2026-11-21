@@ -48,6 +48,21 @@ export interface Unit {
   ai: { timers?: Timer[]; [key: string]: unknown };
 }
 
+/**
+ * Why an order puts a bot where it does, as data: the pages say it in the reader's language
+ * (the tactics editor's labels). `fire`: Coldflame burns by the spot, so the leash is wider.
+ */
+export type Why = (
+  | { kind: "hold"; off: number }
+  | { kind: "fixed"; x: number; y: number }
+  | { kind: "boss"; distance: number; angle: number }
+  | { kind: "spread"; radius: number; place: number; of: number }
+  | { kind: "pull" }
+  | { kind: "stay" }
+  /** A mechanic rule moved it: into reach of a Bone Spike it cannot hit from its stage spot. */
+  | { kind: "spike"; rule: string }
+) & { fire?: boolean };
+
 /** A bot's order from the director: where to stand, how far off is fine, and why. */
 export interface Order {
   slot: string;
@@ -57,7 +72,9 @@ export interface Order {
   leash: number;
   react?: string;
   reactDistance?: number;
-  why: string;
+  /** The mechanic rule that overrides the stage's order, if one does. */
+  rule?: string;
+  why: Why;
 }
 
 /** The run's director state (docs/TRAINING-DESIGN.md §2.2), plain data, indexed by unit id. */
