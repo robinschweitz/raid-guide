@@ -56,6 +56,18 @@ export interface ReactionDef {
   on: "pursuit";
 }
 
+/** A creature kind of the fight (the key is Unit.kind). */
+export interface UnitDef {
+  /** creature_template entry. */
+  entry: number;
+  /** creature_template_model's display; none for an invisible trigger (nothing is drawn). */
+  display?: number;
+  /** A creature the raid fights: it keeps a threat list and takes the abilities' and bots' hits. */
+  attackable: boolean;
+  /** Still drawn once dead (a boss lies dead; a spike is gone). */
+  staysDead: boolean;
+}
+
 /** A start besides the engine's "pull" (Marrowgar: "storm", "spikes"). */
 export interface StartDef {
   id: string;
@@ -70,6 +82,8 @@ export interface BossModule {
   room: { facing: number };
   /** The script's spell vocabulary, by name. */
   spells: Readonly<Record<string, number>>;
+  /** His creatures by Unit.kind ("player" is the engine's own). */
+  units: Readonly<Record<string, UnitDef>>;
   /** The AI's timer ids by name (boss.ai.timers), for `timer` conditions. */
   timers: Readonly<Record<string, number>>;
   /** Counts his script keeps, by name, for `counter` conditions. */

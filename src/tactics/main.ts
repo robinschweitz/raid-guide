@@ -16,7 +16,7 @@ import { allGearEntries } from "../training/Gear.ts";
 import { Icons } from "./Icons.ts";
 import { ModelTables } from "../data/ModelTables.ts";
 import { selectionRadius } from "../world3d/Selection.ts";
-import { CREATURE_DISPLAY } from "../training/Looks.ts";
+import { bossOf } from "../engine/bosses/index.ts";
 import { LABELS } from "./labels.ts";
 import { CAST_SPELLS, castIconKey } from "./castBar.ts";
 
@@ -74,7 +74,13 @@ async function boot(): Promise<void> {
         if (!box || !model) throw new Error(`creature display ${display} is not in the client's tables`);
         return selectionRadius(box, model.scale);
       };
-      return { boss: radius(CREATURE_DISPLAY.boss), spike: radius(CREATURE_DISPLAY.spike) };
+      const units = bossOf(book.boss).units;
+      const display = (kind: string) => {
+        const id = units[kind]?.display;
+        if (id === undefined) throw new Error(`boss module "${book.boss}" has no display for "${kind}"`);
+        return id;
+      };
+      return { boss: radius(display("boss")), spike: radius(display("spike")) };
     }),
     // The hall (and the 3D view's world), with the item records the characters' gear needs.
     world: async (canvas) => {

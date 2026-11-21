@@ -17,6 +17,13 @@ export const marrowgar: BossModule = {
   id: "marrowgar",
   room: { facing: MARROWGAR.facing },
   spells: MARROWGAR.spells,
+  // creature_template 36612 / 36619 / 36672 (npc_coldflame, an invisible trigger) and their
+  // creature_template_model displays (31119, 31124).
+  units: {
+    boss: { entry: 36612, display: 31119, attackable: true, staysDead: true },
+    spike: { entry: 36619, display: 31124, attackable: true, staysDead: false },
+    coldflame: { entry: 36672, attackable: false, staysDead: false },
+  },
   timers: { warnBoneStorm: EVENT_WARN_BONE_STORM },
   counters: { charges: (_world, boss) => stormCharges(boss) },
   spawn: (world, at, facing) => spawnMarrowgar(world, at, facing),

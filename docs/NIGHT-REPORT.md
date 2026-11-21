@@ -2738,3 +2738,21 @@ Not yet for characters: weapons, helms and shoulders (attached models), the helm
     tests 352 pass (2 skipped), the editor in the browser (10N storm seed 42, 85.9 s: the ranged's
     reason is the far-spike rule, no errors).
   - Kept on purpose until plan C's format change: the `Why` kinds "spike" and `fire`.
+- **Boss module, plan B2 (docs/superpowers/plans/2026-11-21-boss-module-b2.md):**
+  - `UnitDef` in the module (`entry`, `display`, `attackable`, `staysDead`); Marrowgar's: boss 36612 /
+    31119, spike 36619 / 31124, coldflame 36672 (no display, not fought). `src/engine/units.ts`
+    (`unitDef`, `isAttackable`) looks them up by kind through the world's boss; nothing is stored on
+    the unit. Abilities (threat, auto attack, Death and Decay), the training page's Tab, the 3D objects
+    of both pages, the editor's selection circles and `unitsAt`'s `shown` read them;
+    `Looks.ts`'s `CREATURE_DISPLAY` is gone; `Recording.boss` names the module.
+  - Height and flight: optional `Unit.z`, `Unit.fly`, a point move's `z`; a flier flies straight to
+    the point and height; `dist3` (3D once both heights are known, as AzerothCore's
+    IsWithinCombatRange, Unit.cpp:774–786, and IsWithinMeleeRange, 790–804) serves the bots' reach and
+    the player's ranges; spawn, move, stop and frames carry `z` only when set.
+  - Checked: all 36 reference runs identical after every task, tests 358 pass (2 skipped). In the
+    browser: the editor's 3D objects (boss and spike with their entries and displays, the spike gone
+    after its death, the dead boss still drawn), the 2D selection circle, the training page (boss and
+    spike created, Tab cycles boss then spike while it stands, through renderNow since a background
+    tab pauses its frames), the whole fight still simulating (230 ms), no errors.
+  - Plan deviation: the hand-made recordings in tests/tactics-3d.test.ts needed `boss` in Task 1
+    already (the plan had it in Task 2).

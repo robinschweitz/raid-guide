@@ -13,7 +13,8 @@ export interface Aura { spell: number; until: number; source: number }
 
 export type Move =
   | { kind: "none" }
-  | { kind: "point"; to: Vec; speed: number; id: number }
+  /** `z`: the height a flier rises or sinks to (a walker's follows the floor). */
+  | { kind: "point"; to: Vec; z?: number; speed: number; id: number }
   /** Chasing a unit; `moving` once it has set off (AzerothCore starts beyond melee range and stops at
    * the cut), `to` the target position its current path heads for. */
   | { kind: "chase"; target: number; moving: boolean; to?: Vec };
@@ -28,6 +29,10 @@ export interface Unit {
   cls?: string;
   level: number;
   pos: Vec;
+  /** Its height (feet of the map), when the room has a floor or it flies; absent in a flat room. */
+  z?: number;
+  /** It flies: a point move takes it straight to the point's height. */
+  fly?: boolean;
   facing: number;
   /** AzerothCore's UNIT_FIELD_COMBATREACH; a creature's object size is the same value. */
   combatReach: number;

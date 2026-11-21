@@ -3,6 +3,7 @@
 //   /training.html?locale=deDE[&start=pull|storm|spikes][&mode=10n|10h][&seed=7][&watch]
 
 import { inWorld } from "../engine/world.ts";
+import { isAttackable } from "../engine/units.ts";
 import { isClientLocale, requireClientLocale, type ClientLocale } from "../locale/ClientLocale.ts";
 import { CharacterTables } from "../data/CharacterTables.ts";
 import { loadGlobalStrings } from "./GlobalStrings.ts";
@@ -220,7 +221,7 @@ async function boot(): Promise<void> {
       action: (n) => { pressed.push(n); hud.pressed(n, performance.now()); },
       tab: () => {
         // The nearest living enemy that is not the current target (Bone Spikes first when one stands).
-        const enemies = inWorld(world).filter((u) => u.alive && (u.kind === "boss" || u.kind === "spike")).sort((a, b) => dist(a.pos, me.pos) - dist(b.pos, me.pos));
+        const enemies = inWorld(world).filter((u) => u.alive && isAttackable(world, u)).sort((a, b) => dist(a.pos, me.pos) - dist(b.pos, me.pos));
         const next = enemies.find((u) => u.id !== me.target) ?? enemies[0];
         me.target = next?.id ?? null;
       },

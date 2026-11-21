@@ -1,5 +1,5 @@
-// Plane geometry for the engine. The fights of ICC and Ruby Sanctum happen on floors that are flat
-// enough for the spike; height and line of sight come later from the map data.
+// Plane geometry for the engine. Heights are optional (Unit.z): ranges use dist3, which is this plane
+// distance while either is unknown.
 
 export interface Vec { x: number; y: number }
 
@@ -19,3 +19,13 @@ export const offset = (from: Vec, angle: number, distance: number): Vec => ({
   x: from.x + Math.cos(angle) * distance,
   y: from.y + Math.sin(angle) * distance,
 });
+
+/**
+ * The distance in 3D when both heights are known, else in the plane: AzerothCore's ranges are 3D
+ * (Unit::IsWithinCombatRange, Unit.cpp:774–786; IsWithinMeleeRange, 790–804; Spell::CheckRange,
+ * Spell.cpp:7347, calls them). Without heights this is exactly `dist`.
+ */
+export function dist3(a: Vec, az: number | undefined, b: Vec, bz: number | undefined): number {
+  const flat = dist(a, b);
+  return az === undefined || bz === undefined ? flat : Math.hypot(flat, bz - az);
+}

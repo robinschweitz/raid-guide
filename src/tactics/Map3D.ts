@@ -23,6 +23,7 @@ import { dashedCircle, floorPoint } from "./picking.ts";
 import { GUID_BASE } from "../training/unitObject.ts";
 import { castsAt } from "./casts.ts";
 import { castName, drawCastBar } from "./castBar.ts";
+import { bossOf } from "../engine/bosses/index.ts";
 
 export interface Map3DOptions {
   middle: MapPoint;
@@ -113,7 +114,7 @@ export class Map3D implements MapSurface {
     if (!this.#active || !moment.recording) return;
     const zero = moment.recording.summary.engaged;
     const units = unitsAt(moment.recording, moment.t);
-    this.#world.units.update(units, moment.playing, zero !== null && moment.t >= zero);
+    this.#world.units.update(units, moment.playing, zero !== null && moment.t >= zero, bossOf(moment.recording.boss).units);
     this.#world.visuals.show(units, moment.frame?.patches ?? [], { events: moment.recording.events, t: moment.t });
     this.#world.marks = this.#marks(moment);
   }

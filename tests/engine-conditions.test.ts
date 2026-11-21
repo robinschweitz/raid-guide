@@ -9,6 +9,7 @@ import type { BossModule } from "../src/engine/boss.ts";
 const module: BossModule = {
   id: "test", room: { facing: 0 },
   spells: { storm: 69076, graveyard: 69057 },
+  units: {},
   timers: { warn: 5 },
   counters: { charges: (_world, boss) => (boss.ai["charges"] as number | undefined) ?? 0 },
   spawn: () => { throw new Error("not used"); },

@@ -4,7 +4,7 @@
 
 import type { Role, Unit } from "./types.ts";
 import { meleeRange } from "./combat.ts";
-import { dist, type Vec } from "./geometry.ts";
+import { dist3, type Vec } from "./geometry.ts";
 
 /** [I] Per role: damage and healing per second, threat factor, attack range beyond the hitboxes. */
 export const MODELS: Record<Role, { dps: number; hps: number; threat: number; range: number }> = {
@@ -21,5 +21,5 @@ export function reach(bot: Unit, target: Unit): number {
   return model.range === 0 ? meleeRange(bot, target) : model.range + bot.combatReach + target.combatReach;
 }
 
-/** Whether a bot standing at `from` (its own position by default) can hit the target. */
-export const inReach = (bot: Unit, target: Unit, from: Vec = bot.pos): boolean => dist(from, target.pos) <= reach(bot, target);
+/** Whether a bot standing at `from` (its own position by default, at its own height) can hit the target; 3D when both have heights. */
+export const inReach = (bot: Unit, target: Unit, from: Vec = bot.pos): boolean => dist3(from, bot.z, target.pos, target.z) <= reach(bot, target);

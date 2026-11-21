@@ -49,7 +49,7 @@ export function addUnit(world: World, init: Partial<Unit> & { kind: Unit["kind"]
   if (init.hp === undefined) unit.hp = unit.maxHp;
   world.units.push(unit);
   world.present.push(unit.id);
-  emit(world, { e: "spawn", unit: unit.id, name: unit.name, kind: unit.kind, pos: { ...unit.pos }, hp: unit.hp });
+  emit(world, { e: "spawn", unit: unit.id, name: unit.name, kind: unit.kind, pos: { ...unit.pos }, ...(unit.z !== undefined ? { z: unit.z } : {}), hp: unit.hp });
   return unit;
 }
 

@@ -9,6 +9,7 @@ import type { WorldObject } from "../world/WorldState.ts";
 import { makePath, currentPosition } from "../world/ObjectMovement.ts";
 import { UNIT_FIELDS as F } from "../generated/protocol.ts";
 import { GUID_BASE, createUnitObject } from "./unitObject.ts";
+import { unitDef } from "../engine/units.ts";
 
 /** UNIT_FLAG_IN_COMBAT. */
 const IN_COMBAT = 0x80000;
@@ -67,7 +68,7 @@ export class Adapter {
     switch (event.e) {
       case "spawn": {
         const unit = world.units[event.unit]!;
-        const object = this.#create(unit);
+        const object = this.#create(unit, world);
         if (object) this.#objects.set(unit.id, object);
         break;
       }
@@ -106,7 +107,7 @@ export class Adapter {
     }
   }
 
-  #create(unit: Unit): WorldObject | undefined {
-    return createUnitObject({ id: unit.id, kind: unit.kind, name: unit.name, cls: unit.cls, x: unit.pos.x, y: unit.pos.y, z: this.ground(unit.pos.x, unit.pos.y), facing: unit.facing, runSpeed: unit.runSpeed });
+  #create(unit: Unit, world: World): WorldObject | undefined {
+    return createUnitObject({ id: unit.id, kind: unit.kind, name: unit.name, cls: unit.cls, x: unit.pos.x, y: unit.pos.y, z: this.ground(unit.pos.x, unit.pos.y), facing: unit.facing, runSpeed: unit.runSpeed }, unitDef(world, unit));
   }
 }

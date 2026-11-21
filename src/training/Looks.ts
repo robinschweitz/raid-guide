@@ -1,9 +1,6 @@
-// What the engine's units look like in the client's renderer: creature display ids from AzerothCore's
-// creature_template_model, and for the ten characters a race, a gender and looks (the client's native
-// player displays from ChrRaces.dbc). Gear comes with the preset characters.
-
-/** creature_template_model: Lord Marrowgar 36612 → 31119, Bone Spike 36619 → 31124. */
-export const CREATURE_DISPLAY = { boss: 31119, spike: 31124 } as const;
+// What the ten characters look like in the client's renderer: a race, a gender and looks (the client's
+// native player displays from ChrRaces.dbc). Gear comes with the preset characters. The creatures'
+// displays are their boss module's (UnitDef.display).
 
 /** ChrRaces.dbc's native displays by race id, male and female. */
 const NATIVE: Record<number, [number, number]> = {

@@ -7,7 +7,7 @@ import type { Frame, FrameUnit, Recording } from "../src/engine/recording.ts";
 
 const unit = (over: Partial<FrameUnit>): FrameUnit => ({ id: 1, kind: "player", name: "Valdris", slot: "mt", cls: "deathknight", x: 0, y: 0, facing: 0, hp: 100, maxHp: 100, alive: true, auras: [], ...over });
 const frame = (t: number, units: FrameUnit[]): Frame => ({ t, stage: null, bossFrame: 0, units, orders: {}, patches: [], charge: null });
-const run = (frames: Frame[]): Recording => ({ frames, summary: {} as Recording["summary"], events: [], seconds: frames.at(-1)!.t / 1000 });
+const run = (frames: Frame[]): Recording => ({ boss: "marrowgar", frames, summary: {} as Recording["summary"], events: [], seconds: frames.at(-1)!.t / 1000 });
 
 test("a unit halfway between two frames stands halfway, moving at the frames' speed", () => {
   const r = run([frame(0, [unit({ x: 0 })]), frame(250, [unit({ x: 1.75 })])]);

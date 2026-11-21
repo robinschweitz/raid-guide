@@ -8,6 +8,7 @@ import { eventsOf } from "../src/engine/stream.ts";
 
 function fight() {
   const w = createWorld({ seed: 1, difficulty: "10n" });
+  w.boss = "marrowgar";
   const boss = spawnMarrowgar(w, { x: 0, y: 0 });
   const dk = addUnit(w, { kind: "player", name: "Valdris", role: "tank", cls: "deathknight", pos: { x: 20, y: 0 }, maxHp: 60000 });
   dk.target = boss.id;

@@ -6,8 +6,9 @@
 
 import type { Unit, World } from "./types.ts";
 import { addAura, addThreat, dealDamage, hasAura, heal, meleeRange } from "./combat.ts";
-import { dist } from "./geometry.ts";
+import { dist, dist3 } from "./geometry.ts";
 import { emit, inWorld, type System } from "./world.ts";
+import { isAttackable } from "./units.ts";
 
 type Rune = "blood" | "frost" | "unholy";
 type Refusal = "ok" | "gcd" | "cooldown" | "runes" | "power" | "range" | "target" | "dead";
@@ -44,7 +45,7 @@ const weapon = (percent: number, bonus: number) => (WEAPON.damage * percent) / 1
 
 function strike(world: World, caster: Unit, target: Unit, spell: number, amount: number, threatMod = 1): void {
   dealDamage(world, caster, target, spell, amount);
-  if (target.kind === "boss") addThreat(target, caster, amount * PRESENCE_THREAT * threatMod);
+  if (isAttackable(world, target)) addThreat(target, caster, amount * PRESENCE_THREAT * threatMod);
 }
 
 export const DK_KIT: Record<string, Ability> = {
@@ -101,7 +102,7 @@ export function useAbility(world: World, caster: Unit, id: string): Refusal {
   if (ability.range !== null) {
     if (!target?.alive) return "target";
     const reach = ability.range === 0 ? meleeRange(caster, target) : ability.range + caster.combatReach + target.combatReach;
-    if (dist(caster.pos, target.pos) > reach) return "range";
+    if (dist3(caster.pos, caster.z, target.pos, target.z) > reach) return "range";
   }
   // Runes: one ready rune of each kind needed (ready = its time has come).
   const picks: number[] = [];
@@ -126,7 +127,7 @@ export const abilities: System = (world) => {
     const s = (unit.ai as { dk?: DkState }).dk;
     if (!s || !unit.alive) continue;
     const target = unit.target === null ? undefined : world.units[unit.target];
-    if (s.auto && target?.alive && target.kind !== "player" && world.combatStart !== null && world.time >= s.swingAt && dist(unit.pos, target.pos) <= meleeRange(unit, target)) {
+    if (s.auto && target?.alive && isAttackable(world, target) && world.combatStart !== null && world.time >= s.swingAt && dist3(unit.pos, unit.z, target.pos, target.z) <= meleeRange(unit, target)) {
       s.swingAt = world.time + WEAPON.speed;
       strike(world, unit, target, 6603, WEAPON.damage);
       s.rp = Math.min(100, s.rp + 10);
@@ -135,7 +136,7 @@ export const abilities: System = (world) => {
     if (ai.dnd && world.time >= ai.dnd.next && ai.dnd.next <= ai.dnd.until) {
       ai.dnd.next += 1000;
       for (const enemy of inWorld(world))
-        if (enemy.alive && enemy.kind !== "player" && enemy.kind !== "coldflame" && dist(enemy.pos, ai.dnd) <= 10 + enemy.combatReach) strike(world, unit, enemy, 49938, 62 + 450, 1.9);
+        if (enemy.alive && isAttackable(world, enemy) && dist(enemy.pos, ai.dnd) <= 10 + enemy.combatReach) strike(world, unit, enemy, 49938, 62 + 450, 1.9);
     }
     if (ai.vbUntil !== undefined && world.time >= ai.vbUntil) {
       unit.maxHp -= ai.vbExtra ?? 0;

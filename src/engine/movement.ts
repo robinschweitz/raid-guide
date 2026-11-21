@@ -9,17 +9,24 @@ import { emit, inWorld } from "./world.ts";
 /** A new chase path when the target has moved this far from where the last one headed. */
 const REPATH = 1;
 
-/** Starts a point move (MotionMaster::MovePoint / MoveCharge); `id` is reported on arrival. */
-export function movePoint(world: World, unit: Unit, to: Vec, speed: number, id = 0, target?: number): void {
-  unit.move = { kind: "point", to: { ...to }, speed, id };
+/**
+ * Starts a point move (MotionMaster::MovePoint / MoveCharge); `id` is reported on arrival. `z`: the
+ * height a flier goes to (a walker's follows the floor).
+ */
+export function movePoint(world: World, unit: Unit, to: Vec, speed: number, id = 0, target?: number, z?: number): void {
+  unit.move = { kind: "point", to: { ...to }, ...(z !== undefined ? { z } : {}), speed, id };
   unit.facing = angleTo(unit.pos, to);
-  emit(world, target === undefined ? { e: "move", unit: unit.id, to: { ...to }, speed } : { e: "move", unit: unit.id, to: { ...to }, speed, target });
+  const height = z !== undefined ? { z } : {};
+  emit(world, target === undefined ? { e: "move", unit: unit.id, to: { ...to }, ...height, speed } : { e: "move", unit: unit.id, to: { ...to }, ...height, speed, target });
 }
+
+/** A stop event at the unit's place (its height only when it has one). */
+const stopEvent = (unit: Unit) => ({ e: "stop" as const, unit: unit.id, pos: { ...unit.pos }, ...(unit.z !== undefined ? { z: unit.z } : {}) });
 
 export function stopMoving(world: World, unit: Unit): void {
   const wasMoving = unit.move.kind === "point" || (unit.move.kind === "chase" && unit.move.moving);
   unit.move = { kind: "none" };
-  if (wasMoving) emit(world, { e: "stop", unit: unit.id, pos: { ...unit.pos } });
+  if (wasMoving) emit(world, stopEvent(unit));
 }
 
 export function chase(unit: Unit, target: Unit): void {
@@ -34,11 +41,18 @@ export function movement(world: World): void {
     if (!unit.alive) continue;
     const move = unit.move;
     if (move.kind === "point") {
-      unit.pos = moveTowards(unit.pos, move.to, move.speed * seconds);
-      if (unit.pos.x === move.to.x && unit.pos.y === move.to.y) {
+      const step = move.speed * seconds;
+      if (unit.fly && move.z !== undefined && unit.z !== undefined) {
+        // A flier: straight through the air, the step shared between the plane and the height.
+        const flat = dist(unit.pos, move.to), rise = move.z - unit.z, length = Math.hypot(flat, rise);
+        const share = length <= step ? 1 : step / length;
+        unit.pos = share === 1 ? { ...move.to } : moveTowards(unit.pos, move.to, flat * share);
+        unit.z = share === 1 ? move.z : unit.z + rise * share;
+      } else unit.pos = moveTowards(unit.pos, move.to, step);
+      if (unit.pos.x === move.to.x && unit.pos.y === move.to.y && (!unit.fly || move.z === undefined || unit.z === move.z)) {
         unit.move = { kind: "none" };
         unit.ai.arrived = move.id;
-        emit(world, { e: "stop", unit: unit.id, pos: { ...unit.pos } });
+        emit(world, stopEvent(unit));
       }
     } else if (move.kind === "chase") {
       const target = world.units[move.target];
@@ -62,7 +76,7 @@ export function movement(world: World): void {
       if (left <= 0) {
         move.moving = false;
         delete move.to;
-        emit(world, { e: "stop", unit: unit.id, pos: { ...unit.pos } });
+        emit(world, stopEvent(unit));
         continue;
       }
       unit.pos = moveTowards(unit.pos, move.to, Math.min(unit.runSpeed * seconds, left));

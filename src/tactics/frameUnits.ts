@@ -4,6 +4,7 @@
 // engine a despawned unit is "not alive" too, so a dead spike is gone, as on the 2D map).
 
 import type { FrameUnit, Recording } from "../engine/recording.ts";
+import { bossOf } from "../engine/bosses/index.ts";
 
 export interface UnitAt {
   id: number;
@@ -40,6 +41,7 @@ export function unitsAt(recording: Recording, t: number): UnitAt[] {
   const a = frames[i]!, b = frames[i + 1] ?? a;
   const f = b === a ? 0 : Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
   const later = new Map(b.units.map((u) => [u.id, u]));
+  const defs = bossOf(recording.boss).units;
   return a.units.map((u): UnitAt => {
     const v = later.get(u.id) ?? u;
     const moved = Math.hypot(v.x - u.x, v.y - u.y);
@@ -49,7 +51,7 @@ export function unitsAt(recording: Recording, t: number): UnitAt[] {
       x: u.x + (v.x - u.x) * f, y: u.y + (v.y - u.y) * f, facing: turn(u.facing, v.facing, f),
       speed: b === a ? 0 : moved / ((b.t - a.t) / 1000),
       hp: now.hp, maxHp: now.maxHp, alive: now.alive, auras: now.auras,
-      shown: u.kind === "player" || u.kind === "boss" ? true : now.alive,
+      shown: u.kind === "player" || defs[u.kind]?.staysDead === true ? true : now.alive,
     };
   });
 }

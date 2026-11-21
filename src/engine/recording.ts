@@ -19,6 +19,8 @@ export interface FrameUnit {
   cls: string | undefined;
   x: number;
   y: number;
+  /** Its height, only when it has one. */
+  z?: number;
   facing: number;
   hp: number;
   maxHp: number;
@@ -64,7 +66,14 @@ export interface Summary {
   over: "boss" | "raid" | null;
 }
 
-export interface Recording { frames: Frame[]; summary: Summary; events: StreamEvent[]; seconds: number }
+export interface Recording {
+  /** The boss module's id (the pages look up his unit definitions). */
+  boss: string;
+  frames: Frame[];
+  summary: Summary;
+  events: StreamEvent[];
+  seconds: number;
+}
 
 export interface SimulateOptions {
   playbook: Playbook;
@@ -92,7 +101,7 @@ function frameOf(world: World): Frame {
   const patches: Frame["patches"] = [];
   for (const u of inWorld(world)) {
     if (u.kind === "coldflame") { if (u.alive && u.ai.patch) patches.push({ id: u.id, x: u.pos.x, y: u.pos.y }); continue; }
-    units.push({ id: u.id, kind: u.kind, name: u.name, slot: run.slotOf[u.id] ?? null, cls: u.cls, x: u.pos.x, y: u.pos.y, facing: u.facing, hp: u.hp, maxHp: u.maxHp, alive: u.alive, auras: u.auras.map((a) => a.spell) });
+    units.push({ id: u.id, kind: u.kind, name: u.name, slot: run.slotOf[u.id] ?? null, cls: u.cls, x: u.pos.x, y: u.pos.y, ...(u.z !== undefined ? { z: u.z } : {}), facing: u.facing, hp: u.hp, maxHp: u.maxHp, alive: u.alive, auras: u.auras.map((a) => a.spell) });
   }
   const orders: Frame["orders"] = {};
   for (const [id, order] of Object.entries(run.orders)) orders[Number(id)] = order ? { x: order.spot.x, y: order.spot.y, leash: order.leash, mode: order.mode, why: order.why } : null;
@@ -143,5 +152,5 @@ export function simulate(options: SimulateOptions): Recording {
     frames.push(frameOf(world));
     if (options.toEnd && !over && (over = fightOver(world))) end = Math.min(end, world.time + END_TAIL);
   }
-  return { frames, summary: summarise(world, options.playbook, bossAt), events: world.events, seconds: world.time / 1000 };
+  return { boss: world.boss!, frames, summary: summarise(world, options.playbook, bossAt), events: world.events, seconds: world.time / 1000 };
 }

@@ -4,10 +4,11 @@
 import type { Vec } from "./geometry.ts";
 
 export type StreamEvent =
-  | { t: number; e: "spawn"; unit: number; name: string; kind: string; pos: Vec; hp: number }
+  // `z`: the height, only when the unit has one (a flat room's events are as before).
+  | { t: number; e: "spawn"; unit: number; name: string; kind: string; pos: Vec; z?: number; hp: number }
   | { t: number; e: "despawn"; unit: number }
-  | { t: number; e: "move"; unit: number; to: Vec; speed: number; target?: number }
-  | { t: number; e: "stop"; unit: number; pos: Vec }
+  | { t: number; e: "move"; unit: number; to: Vec; z?: number; speed: number; target?: number }
+  | { t: number; e: "stop"; unit: number; pos: Vec; z?: number }
   | { t: number; e: "face"; unit: number; facing: number }
   | { t: number; e: "cast"; unit: number; spell: number; target: number | null; ms: number }
   | { t: number; e: "spell"; unit: number; spell: number; target: number | null; at?: Vec }

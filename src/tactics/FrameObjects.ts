@@ -8,6 +8,7 @@ import type { WorldObject } from "../world/WorldState.ts";
 import { UNIT_FIELDS as F } from "../generated/protocol.ts";
 import { createUnitObject } from "../training/unitObject.ts";
 import type { UnitAt } from "./frameUnits.ts";
+import type { UnitDef } from "../engine/boss.ts";
 
 /** UNIT_FLAG_IN_COMBAT. */
 const IN_COMBAT = 0x80000;
@@ -19,14 +20,14 @@ export class FrameObjects {
   /** The floor height under a point (the view's ground). */
   ground: (x: number, y: number) => number = () => 42;
 
-  /** Takes the units at a moment; `engaged` whether the fight has begun (weapons drawn). */
-  update(units: readonly UnitAt[], playing: boolean, engaged: boolean): void {
+  /** Takes the units at a moment; `engaged` whether the fight has begun (weapons drawn); `defs` the boss's creatures. */
+  update(units: readonly UnitAt[], playing: boolean, engaged: boolean, defs: Readonly<Record<string, UnitDef>>): void {
     this.#shown.clear();
     for (const u of units) {
       if (!u.shown) continue;
       let object = this.#objects.get(u.id);
       if (!object) {
-        object = createUnitObject({ id: u.id, kind: u.kind, name: u.name, cls: u.cls, x: u.x, y: u.y, z: this.ground(u.x, u.y), facing: u.facing });
+        object = createUnitObject({ id: u.id, kind: u.kind, name: u.name, cls: u.cls, x: u.x, y: u.y, z: this.ground(u.x, u.y), facing: u.facing }, u.kind === "player" ? undefined : defs[u.kind]);
         if (!object) continue;
         this.#objects.set(u.id, object);
       }
