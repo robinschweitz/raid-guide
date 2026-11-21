@@ -4,7 +4,7 @@
 import { angleTo, dist, moveTowards, type Vec } from "./geometry.ts";
 import type { Unit, World } from "./types.ts";
 import { CONTACT_DISTANCE, meleeRange } from "./combat.ts";
-import { emit } from "./world.ts";
+import { emit, inWorld } from "./world.ts";
 
 /** A new chase path when the target has moved this far from where the last one headed. */
 const REPATH = 1;
@@ -30,7 +30,7 @@ export function chase(unit: Unit, target: Unit): void {
 /** The movement system: every unit's move advances one step. */
 export function movement(world: World): void {
   const seconds = world.step / 1000;
-  for (const unit of world.units) {
+  for (const unit of inWorld(world)) {
     if (!unit.alive) continue;
     const move = unit.move;
     if (move.kind === "point") {

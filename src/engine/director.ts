@@ -10,14 +10,14 @@ import { entranceOf, type Placement, type Playbook, type Phase } from "./playboo
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
 import { aggroRange, hasAura } from "./combat.ts";
 import { inReach, reach } from "./models.ts";
-import { emit, type System } from "./world.ts";
+import { emit, fightOver, inWorld, type System } from "./world.ts";
 import { MARROWGAR, chargeTarget, stormCharges, stormIn } from "./bosses/marrowgar.ts";
 
 const TICK = 200;
 /** Stages that switch at once (a cast, an aura, the countdown, the pull). */
 const EDGE = new Set(["countdown", "pull", "storm-cast", "storm-first", "storm"]);
 
-export const boss = (world: World): Unit | undefined => world.units.find((u) => u.kind === "boss");
+export const boss = (world: World): Unit | undefined => inWorld(world).find((u) => u.kind === "boss");
 
 export function newRunState(world: World, start: RunState["start"]): RunState {
   const n = world.units.length;
@@ -39,7 +39,7 @@ const fightSeconds = (world: World): number => (world.combatStart === null ? 0 :
  * wants it; "n-th" counts the bots that fit the rule in a stable order (here: unit order).
  */
 export function assign(world: World, book: Playbook, run: RunState): void {
-  const bots = world.units.filter((u) => u.kind === "player");
+  const bots = inWorld(world).filter((u) => u.kind === "player");
   for (const rule of book.slots) {
     let nth = 0;
     for (const bot of bots) {
@@ -76,7 +76,7 @@ function triggerHolds(world: World, run: RunState, phase: Phase, b: Unit): boole
     case "storm-first": return storm && stormCharges(b) === 0;
     case "storm": return storm;
     case "after-storm": return !storm && run.lastStormEnd !== null && world.time <= run.lastStormEnd + 10000;
-    case "spikes": return world.units.some((u) => u.kind === "spike" && u.alive);
+    case "spikes": return inWorld(world).some((u) => u.kind === "spike" && u.alive);
     default: return false;
   }
 }
@@ -171,7 +171,7 @@ export function planFor(world: World, run: RunState, book: Playbook, b: Unit, un
   }
   if (place.tolerance && place.tolerance > 0 && mode !== "hold") leash = place.tolerance;
   // Ground fire by the spot: the leash widens so stepping out of it is not undone (the module's hazards).
-  for (const fire of world.units)
+  for (const fire of inWorld(world))
     if (fire.kind === "coldflame" && fire.alive && fire.ai.patch && dist(fire.pos, spot) < 4) { leash = Math.max(leash, 10); why.fire = true; break; }
   const order: Order = { slot, stage, mode, spot, leash, why };
   if (own?.react) { order.react = own.react; order.reactDistance = own.reactDistance ?? 12; }
@@ -188,6 +188,20 @@ export const director: System = (world) => {
   if (world.time < run.nextTick) return;
   run.nextTick = world.time + TICK;
 
+  // Once the fight is over (he died, or every player did) no stage holds and no bot has an order: the
+  // stage ends once, in the log too. His timers run on after his death (Bone Storm's among them), which
+  // would otherwise still switch stages.
+  if (fightOver(world)) {
+    if (run.stage !== null) {
+      run.stage = null;
+      run.stageSince = world.time;
+      run.candidate = null;
+      emit(world, { e: "stage", stage: null });
+    }
+    for (const id of Object.keys(run.orders)) run.orders[Number(id)] = null;
+    return;
+  }
+
   const holding = firstHolding(world, run, book, b)?.id ?? null;
   if (holding !== run.stage) {
     if (holding === run.candidate) run.candidateTicks++;
@@ -201,7 +215,7 @@ export const director: System = (world) => {
     }
   } else run.candidate = null;
 
-  for (const unit of world.units) {
+  for (const unit of inWorld(world)) {
     if (unit.kind !== "player") continue;
     const order = unit.alive ? planFor(world, run, book, b, unit) : null;
     run.orders[unit.id] = order && mechanics(world, run, book, unit, order);

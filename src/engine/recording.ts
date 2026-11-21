@@ -3,7 +3,7 @@
 // any moment of it and scrub. The summary is the check list the editor and tools/sim.ts share.
 
 import { buildScenario, type Start } from "./scenario.ts";
-import { run } from "./world.ts";
+import { fightOver, inWorld, run } from "./world.ts";
 import { eventsOf, type StreamEvent } from "./stream.ts";
 import { MARROWGAR, chargeTarget } from "./bosses/marrowgar.ts";
 import { bossFrame } from "./director.ts";
@@ -55,10 +55,13 @@ export interface Summary {
   stackFlame: number;
   deaths: string[];
   spikesKilled: number;
-  stages: { stage: string; t: number }[];
+  /** The stage changes; null: the fight is over and no stage holds. */
+  stages: { stage: string | null; t: number }[];
   bossHp: number;
   /** When he was engaged (ms of the run), the zero of the fight's own clock. */
   engaged: number | null;
+  /** How the fight ended within the run: he died, every player did, or not (null). */
+  over: "boss" | "raid" | null;
 }
 
 export interface Recording { frames: Frame[]; summary: Summary; events: StreamEvent[]; seconds: number }
@@ -68,10 +71,17 @@ export interface SimulateOptions {
   seed: number;
   start: Start;
   difficulty: World["difficulty"];
+  /** How long the run lasts at most (s of world time). */
   seconds: number;
+  /** Stop END_TAIL after the fight is over (he died, or every player did), not at `seconds`. */
+  toEnd?: boolean;
   /** ms between frames (default 250). */
   every?: number;
 }
+
+/** How long a run goes on after the fight is over (ms): his death or the last player's is seen. */
+export const END_TAIL = 5000;
+
 
 const STACK = new Set(["melee", "ranged", "healers"]);
 
@@ -80,7 +90,7 @@ function frameOf(world: World): Frame {
   const boss = world.units[0]!;
   const units: FrameUnit[] = [];
   const patches: Frame["patches"] = [];
-  for (const u of world.units) {
+  for (const u of inWorld(world)) {
     if (u.kind === "coldflame") { if (u.alive && u.ai.patch) patches.push({ id: u.id, x: u.pos.x, y: u.pos.y }); continue; }
     units.push({ id: u.id, kind: u.kind, name: u.name, slot: run.slotOf[u.id] ?? null, cls: u.cls, x: u.pos.x, y: u.pos.y, facing: u.facing, hp: u.hp, maxHp: u.maxHp, alive: u.alive, auras: u.auras.map((a) => a.spell) });
   }
@@ -102,9 +112,10 @@ export function summarise(world: World, playbook: Playbook, bossAt: { x: number;
   const storm = eventsOf(world.events, "cast").find((e) => e.spell === MARROWGAR.spells.boneStorm);
   const charges = eventsOf(world.events, "move").filter((e) => e.unit === boss.id && e.speed === 25 && e.target !== undefined && e.target !== null)
     .map((e) => ({ unit: e.target!, name: world.units[e.target!]!.name, slot: run.slotOf[e.target!] ?? null }));
-  const stack = new Set(world.units.filter((u) => STACK.has(run.slotOf[u.id] ?? "")).map((u) => u.id));
+  const stack = new Set(inWorld(world).filter((u) => STACK.has(run.slotOf[u.id] ?? "")).map((u) => u.id));
   const at = bossAt ?? boss.pos;
   return {
+    over: fightOver(world),
     storm: storm ? storm.t - zero : null,
     charges,
     disengages: eventsOf(world.events, "spell").filter((e) => e.spell === 781).length,
@@ -124,11 +135,13 @@ export function simulate(options: SimulateOptions): Recording {
   const { world, systems } = buildScenario({ seed: options.seed, start: options.start, difficulty: options.difficulty, playbook: options.playbook });
   const frames: Frame[] = [frameOf(world)];
   let bossAt: { x: number; y: number } | null = null;
-  const end = options.seconds * 1000;
+  let end = options.seconds * 1000;
+  let over: "boss" | "raid" | null = null;
   while (world.time < end) {
     run(world, Math.min(every, end - world.time), systems);
     if (!bossAt && world.combatStart !== null && world.time >= world.combatStart + 10000) bossAt = { ...world.units[0]!.pos };
     frames.push(frameOf(world));
+    if (options.toEnd && !over && (over = fightOver(world))) end = Math.min(end, world.time + END_TAIL);
   }
-  return { frames, summary: summarise(world, options.playbook, bossAt), events: world.events, seconds: options.seconds };
+  return { frames, summary: summarise(world, options.playbook, bossAt), events: world.events, seconds: world.time / 1000 };
 }

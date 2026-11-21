@@ -27,7 +27,9 @@ body { margin: 0; background: #0b0e13; color: #dde3ea; font: 13px system-ui, san
 #tactics li:hover { background: #1a212b; }
 #tactics li.selected { background: #26303d; outline: 1px solid #4a5a70; }
 #tactics li.off { opacity: .4; }
-#tactics li.active { box-shadow: inset 3px 0 0 #54d36a; }
+/* The stage holding at the timeline's moment: a green bar and green name (the bots follow it now). */
+#tactics li.active { box-shadow: inset 3px 0 0 #54d36a; background: rgba(84, 211, 106, 0.10); }
+#tactics li.active > span:nth-child(3) { color: #8fe39d; font-weight: 600; }
 #tactics .chip { width: 4px; height: 18px; border-radius: 2px; }
 #tactics .badge { font-size: 10px; color: #9aa4b2; border: 1px solid #3a4452; border-radius: 3px; padding: 0 4px; }
 #tactics main { position: relative; min-width: 0; background: #0d1117; }
@@ -62,4 +64,5 @@ body { margin: 0; background: #0b0e13; color: #dde3ea; font: 13px system-ui, san
 #tactics main canvas.overlay3d { cursor: default; }
 #tactics .view-switch { position: absolute; right: 10px; top: 8px; display: flex; gap: 2px; z-index: 2; }
 #tactics .view-switch button { padding: 3px 12px; background: rgba(13,17,23,.85); }
+#tactics .hint.inactive { color: #ffcc55; }
 `;

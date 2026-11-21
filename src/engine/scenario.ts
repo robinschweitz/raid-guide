@@ -1,7 +1,7 @@
 // A training run: the raid, the boss on the owner's spot, a start point, the countdown and the pull.
 // It mirrors the module's StartCountdown / PlaceForStart / BeginWhenReady / BeginRun.
 
-import { addUnit, createWorld, emit, type System } from "./world.ts";
+import { addUnit, createWorld, emit, inWorld, type System } from "./world.ts";
 import type { Role, Unit, World } from "./types.ts";
 import { entranceOf, type Playbook } from "./playbook.ts";
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
@@ -117,7 +117,7 @@ function directorOnce(world: World): void {
   const run = world.run!, b = boss(world)!, book = world.playbook!;
   run.nextTick = 0;
   director(world);
-  for (const unit of world.units) if (unit.kind === "player") run.orders[unit.id] = planFor(world, run, book, b, unit);
+  for (const unit of inWorld(world)) if (unit.kind === "player") run.orders[unit.id] = planFor(world, run, book, b, unit);
 }
 
 export { MARROWGAR };

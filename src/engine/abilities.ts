@@ -7,7 +7,7 @@
 import type { Unit, World } from "./types.ts";
 import { addAura, addThreat, dealDamage, hasAura, heal, meleeRange } from "./combat.ts";
 import { dist } from "./geometry.ts";
-import { emit, type System } from "./world.ts";
+import { emit, inWorld, type System } from "./world.ts";
 
 type Rune = "blood" | "frost" | "unholy";
 type Refusal = "ok" | "gcd" | "cooldown" | "runes" | "power" | "range" | "target" | "dead";
@@ -122,7 +122,7 @@ export function useAbility(world: World, caster: Unit, id: string): Refusal {
 
 /** Auto attack, Death and Decay's ticks, Vampiric Blood's end; damage taken reductions are read by combat. */
 export const abilities: System = (world) => {
-  for (const unit of world.units) {
+  for (const unit of inWorld(world)) {
     const s = (unit.ai as { dk?: DkState }).dk;
     if (!s || !unit.alive) continue;
     const target = unit.target === null ? undefined : world.units[unit.target];
@@ -134,7 +134,7 @@ export const abilities: System = (world) => {
     const ai = unit.ai as { dnd?: { x: number; y: number; until: number; next: number }; vbExtra?: number; vbUntil?: number };
     if (ai.dnd && world.time >= ai.dnd.next && ai.dnd.next <= ai.dnd.until) {
       ai.dnd.next += 1000;
-      for (const enemy of world.units)
+      for (const enemy of inWorld(world))
         if (enemy.alive && enemy.kind !== "player" && enemy.kind !== "coldflame" && dist(enemy.pos, ai.dnd) <= 10 + enemy.combatReach) strike(world, unit, enemy, 49938, 62 + 450, 1.9);
     }
     if (ai.vbUntil !== undefined && world.time >= ai.vbUntil) {

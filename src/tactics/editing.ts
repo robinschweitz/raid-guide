@@ -50,11 +50,17 @@ export function splitStages(phases: readonly Phase[], heroic: boolean): { fits: 
   return { fits, other };
 }
 
-/** The fight's seconds the timeline labels: every 10 s whose moment lies within the run (zero: the pull, ms). */
-export function secondMarks(zero: number, total: number): number[] {
+/** The fight's seconds the timeline labels: every `every` s whose moment lies within the run (zero: the pull, ms). */
+export function secondMarks(zero: number, total: number, every = 10): number[] {
   const marks: number[] = [];
-  for (let s = Math.ceil(-zero / 10000) * 10 || 0; s * 1000 + zero <= total; s += 10) marks.push(s);
+  for (let s = Math.ceil(-zero / (every * 1000)) * every || 0; s * 1000 + zero <= total; s += every) marks.push(s);
   return marks;
+}
+
+/** The step between the timeline's second labels: the smallest of 10, 30, 60, 120 s that leaves `minGap` px between them. */
+export function markStep(total: number, width: number, minGap: number): number {
+  const perSecond = (width * 1000) / Math.max(1, total);
+  return [10, 30, 60, 120].find((step) => step * perSecond >= minGap) ?? 120;
 }
 
 export interface StageBand { stage: string | null; from: number; to: number }
@@ -69,4 +75,28 @@ export function stageBands(frames: readonly Frame[], total: number): StageBand[]
     bands.push({ stage: frame.stage, from: frame.t, to: total });
   }
   return bands;
+}
+
+/** The moment (ms) nearest to `t` at which a stage holds: the first one after `t`, else the last one before; null if never. */
+export function stageMoment(frames: readonly Frame[], stage: string, t: number): number | null {
+  let before: number | null = null;
+  for (const frame of frames) {
+    if (frame.stage !== stage) continue;
+    if (frame.t >= t) return frame.t;
+    before = frame.t;
+  }
+  return before;
+}
+
+/**
+ * Where the timeline goes to show a stage: `t` itself when the stage holds then; else the nearest
+ * moment it holds (stageMoment), and when that is where one of its stretches begins, up to 3 s into
+ * it so its bots have walked to their spots; null when the stage never holds in the run.
+ */
+export function stageEntry(frames: readonly Frame[], total: number, stage: string, t: number): number | null {
+  const at = stageMoment(frames, stage, t);
+  if (at === null) return null;
+  const band = stageBands(frames, total).find((b) => b.stage === stage && b.from <= at && at < b.to);
+  if (band && band.from <= t && t < band.to) return t;
+  return band && at === band.from ? Math.min(band.from + 3000, band.to - 250) : at;
 }

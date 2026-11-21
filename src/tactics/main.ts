@@ -18,6 +18,7 @@ import { ModelTables } from "../data/ModelTables.ts";
 import { selectionRadius } from "../world3d/Selection.ts";
 import { CREATURE_DISPLAY } from "../training/Looks.ts";
 import { LABELS } from "./labels.ts";
+import { CAST_SPELLS, castIconKey } from "./castBar.ts";
 
 const params = new URL(location.href).searchParams;
 const status = document.getElementById("status")!;
@@ -32,7 +33,7 @@ async function boot(): Promise<void> {
     if (!response.ok) throw new Error(`gateway answered ${response.status} for ${path}`);
     return new Uint8Array(await response.arrayBuffer());
   };
-  const spellIds = [MARROWGAR.spells.boneStorm, MARROWGAR.spells.boneSpikeGraveyard, MARROWGAR.spells.coldflameDamage, MARROWGAR.spells.impale];
+  const spellIds = [...new Set([...CAST_SPELLS, MARROWGAR.spells.coldflameDamage, MARROWGAR.spells.impale])];
   const [strings, records, book] = await Promise.all([
     loadGlobalStrings(readBytes),
     fetch(`${gateway}/v1/${locale}/spells?ids=${spellIds.join(",")}`).then(async (r) => {
@@ -56,6 +57,7 @@ async function boot(): Promise<void> {
       boss: name("36612"), boneSpike: name("36619"),
       boneStorm: spell(MARROWGAR.spells.boneStorm), boneSpikes: spell(MARROWGAR.spells.boneSpikeGraveyard), coldflame: spell(MARROWGAR.spells.coldflameDamage),
       normal: global("RAID_DIFFICULTY1"), heroic: global("RAID_DIFFICULTY3"),
+      spells: new Map(CAST_SPELLS.map((id) => [id, spell(id)])),
     },
     initial: {
       start: (params.get("start") as Start | null) ?? "storm",
@@ -63,7 +65,7 @@ async function boot(): Promise<void> {
       seed: Number(params.get("seed") ?? 7),
     },
     // A Bone Spike shows as Impale's icon (the spell that raises it).
-    icons: Icons.load(readBytes, { spike: record(MARROWGAR.spells.impale).icon }),
+    icons: Icons.load(readBytes, { spike: record(MARROWGAR.spells.impale).icon, ...Object.fromEntries(CAST_SPELLS.map((id) => [castIconKey(id), record(id).icon])) }),
     // The circles under a selected boss and spike: their displays' model box and scale (Selection.ts);
     // OBJECT_FIELD_SCALE_X is 1 for both (creature_template_model scale).
     selection: ModelTables.load(readBytes).then((tables) => {

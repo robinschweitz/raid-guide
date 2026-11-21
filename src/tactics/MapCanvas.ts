@@ -5,6 +5,8 @@
 
 import type { Frame } from "../engine/recording.ts";
 import { Icons } from "./Icons.ts";
+import { castsAt } from "./casts.ts";
+import { castName, drawCastBar } from "./castBar.ts";
 import type { Grip, MapMoment, MapPoint, MapSurface } from "./MapSurface.ts";
 
 export type { Grip, MapPoint } from "./MapSurface.ts";
@@ -17,6 +19,8 @@ export interface MapOptions {
   gateX: number;
 
   slotColor(slot: string | null): string;
+  /** The names of the spells an enemy's cast bar shows. */
+  spellNames: ReadonlyMap<number, string>;
 }
 
 const HIT = 12;
@@ -24,7 +28,7 @@ const HIT = 12;
 export class MapCanvas implements MapSurface {
   readonly canvas: HTMLCanvasElement;
   readonly #options: MapOptions;
-  #state: MapMoment = { recording: null, t: 0, frame: null, playing: false, selectedSlot: null, handle: null, anchor: null, entrance: null, pullLine: false };
+  #state: MapMoment = { recording: null, t: 0, frame: null, playing: false, selectedSlot: null, handle: null, handleActive: true, anchor: null, entrance: null, pullLine: false };
   #dragging: Grip | null = null;
   /** A pan in progress: where the pointer went down and the view's centre then. */
   #panning: { at: MapPoint; center: MapPoint } | null = null;
@@ -224,9 +228,13 @@ export class MapCanvas implements MapSurface {
         g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.globalAlpha = 1;
       }
       const q = this.toScreen(handle);
+      // A stage that does not hold now: faded and dashed (the bots follow another stage's order).
+      if (!this.#state.handleActive) { g.globalAlpha = 0.55; g.setLineDash([px(5), px(4)]); }
       g.fillStyle = "rgba(255,255,255,0.12)"; g.strokeStyle = color; g.lineWidth = px(3);
       g.beginPath(); g.arc(q.x, q.y, px(HIT), 0, Math.PI * 2); g.fill(); g.stroke();
+      g.setLineDash([]);
       g.fillStyle = color; g.beginPath(); g.arc(q.x, q.y, px(3), 0, Math.PI * 2); g.fill();
+      g.globalAlpha = 1;
     }
   }
 
@@ -344,6 +352,15 @@ export class MapCanvas implements MapSurface {
       if (pile.n < 2) continue;
       g.fillStyle = "#000"; g.fillText(`×${pile.n}`, pile.x + px(11), pile.y - px(8));
       g.fillStyle = "#ffe08a"; g.fillText(`×${pile.n}`, pile.x + px(10), pile.y - px(9));
+    }
+    // His casts: a cast bar over him (casts.ts, castBar.ts).
+    const recording = this.#state.recording;
+    if (recording) {
+      const bosses = new Map(frame.units.filter((u) => u.kind === "boss" && u.alive).map((u) => [u.id, u]));
+      for (const cast of castsAt(recording.events, this.#state.t, (id) => bosses.has(id))) {
+        const p = this.toScreen(bosses.get(cast.unit)!);
+        drawCastBar(g, p.x, p.y - px(22), px, cast, castName(o.spellNames, cast.spell), this.icons);
+      }
     }
   }
 }

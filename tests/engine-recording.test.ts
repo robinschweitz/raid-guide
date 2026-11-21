@@ -49,3 +49,22 @@ test("a moved entrance moves where the raid waits and the pull spot, but not his
   // He keeps his spawn's facing (acore_world.creature guid 200992, orientation 0).
   assert.equal(after.bossFrame, 0);
 });
+
+test("a run to the end stops a few seconds after his death; without it the run keeps its length", async () => {
+  const { END_TAIL } = await import("../src/engine/recording.ts");
+  const r = simulate({ playbook, seed: 7, start: "pull", difficulty: "10n", seconds: 700, toEnd: true, every: 1000 });
+  const boss = r.frames[0]!.units.find((u) => u.kind === "boss")!.id;
+  const death = r.events.find((e) => e.e === "death" && e.unit === boss);
+  assert.ok(death, "he dies within the cap");
+  assert.equal(r.summary.over, "boss");
+  // Once he is dead no stage holds: the last stage change is to none, after his death, and the frames
+  // from then on show none.
+  const last = r.summary.stages.at(-1)!;
+  assert.equal(last.stage, null);
+  assert.ok(last.t >= death.t && last.t <= death.t + 250, `stage ended at ${last.t}, he died at ${death.t}`);
+  assert.equal(r.frames.at(-1)!.stage, null);
+  assert.ok(r.seconds * 1000 >= death.t + END_TAIL && r.seconds * 1000 < death.t + END_TAIL + 1000, `${r.seconds} s for a death at ${death.t} ms`);
+  const fixed = simulate({ playbook, seed: 7, start: "storm", difficulty: "10n", seconds: 20 });
+  assert.equal(fixed.seconds, 20);
+  assert.equal(fixed.summary.over, null);
+});

@@ -112,7 +112,14 @@ export interface World {
   /** Milliseconds per step. */
   step: number;
   rng: Rng;
+  /** Every unit ever spawned, by id (`units[id]`); a despawned one stays, so ids keep pointing at it. */
   units: Unit[];
+  /**
+   * The ids of the units still in the world, in id order: every unit but despawned ones (Coldflame's
+   * burnt-out heads and patches; a dead player, boss or spike stays). The systems loop over these
+   * (inWorld), so a long fight's spent fire does not slow every step.
+   */
+  present: number[];
   events: StreamEvent[];
   difficulty: "10n" | "10h" | "25n" | "25h";
   /** When the boss was engaged, or null before. */

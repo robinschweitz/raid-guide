@@ -20,6 +20,8 @@ export interface GameNames {
   /** GlobalStrings RAID_DIFFICULTY1 / RAID_DIFFICULTY3 (10 normal / heroic). */
   normal: string;
   heroic: string;
+  /** The names of the boss's spells a cast bar shows (castBar.ts: CAST_SPELLS), from Spell.dbc. */
+  spells: ReadonlyMap<number, string>;
 }
 
 export interface PageData {
@@ -37,8 +39,14 @@ export interface PageData {
   selection?: Promise<{ boss: number; spike: number }>;
 }
 
-/** How long each start is simulated (s): long enough for one Bone Storm and what follows. */
-export const LENGTH: Record<Start, number> = { pull: 90, storm: 45, spikes: 30 };
+/**
+ * The whole fight is simulated, to his death or the raid's (recording.ts: toEnd). This caps it (s of the
+ * run): his Berserk comes at 10 min (boss_lord_marrowgar.cpp EVENT_ENRAGE, 600000 ms; +500 % damage), a
+ * fight still going then ends within a minute; the pull start adds its countdown.
+ */
+export const FIGHT_CAP = 700;
+/** While a spot is dragged, the run is simulated only this far past the moment shown (ms); the whole fight once let go. */
+export const DRAG_AHEAD = 15000;
 export const STAGE_COLORS = ["#4c78a8", "#e45756", "#f58518", "#54a24b", "#b279a2", "#72b7b2", "#eeca3b", "#9d755d", "#ff9da6"];
 export const stageColor = (index: number): string => STAGE_COLORS[index % STAGE_COLORS.length]!;
 
@@ -50,6 +58,8 @@ export interface Editor {
   readonly recording: Recording | null;
   /** The recorded frame nearest the timeline's moment. */
   readonly frame: Frame | null;
+  /** The timeline's length (ms): the last whole run's (a drag's shorter runs keep it). */
+  readonly span: number;
   /** The timeline's moment (ms of the run) and whether it plays. */
   readonly t: number;
   readonly playing: boolean;

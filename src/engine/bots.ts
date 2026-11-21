@@ -8,7 +8,7 @@ import { addThreat, dealDamage, hasAura, heal } from "./combat.ts";
 import { MODELS, inReach } from "./models.ts";
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
 import { movePoint } from "./movement.ts";
-import { emit, type System } from "./world.ts";
+import { emit, inWorld, type System } from "./world.ts";
 import { MARROWGAR, stormCharges } from "./bosses/marrowgar.ts";
 import { boss, charging } from "./director.ts";
 
@@ -70,9 +70,11 @@ export const bots: System = (world) => {
   if (!run || !b) return;
   const seconds = world.step / 1000;
   const fighting = world.combatStart !== null && !run.counting;
-  const spikes = world.units.filter((u) => u.kind === "spike" && u.alive);
+  const spikes = inWorld(world).filter((u) => u.kind === "spike" && u.alive);
   const charged = charging(world);
-  for (const bot of world.units) {
+  // The burning patches: the same for every bot this step (bots only walk; none lights or ends a patch).
+  const patches = inWorld(world).filter((u) => u.kind === "coldflame" && u.alive && u.ai.patch);
+  for (const bot of inWorld(world)) {
     if (bot.kind !== "player" || !bot.alive || !bot.role || bot.ai.controlled) continue;
     if (hasAura(bot, MARROWGAR.spells.impaled)) continue;
     const order = run.orders[bot.id];
@@ -86,7 +88,6 @@ export const bots: System = (world) => {
     }
 
     // The reflex the playbook allows ("avoid aoe"): out of a burning patch.
-    const patches = world.units.filter((u) => u.kind === "coldflame" && u.alive && u.ai.patch);
     const fire = patches.find((u) => dist(u.pos, bot.pos) <= FIRE);
     const walking = order && dist(bot.pos, order.spot) > order.leash;
     if (fire && (world.playbook?.allow ?? ["avoid aoe"]).includes("avoid aoe")) {

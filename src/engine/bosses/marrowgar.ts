@@ -3,7 +3,7 @@
 // spell data from Spell.dbc (tools/spell-dump.ts) and AzerothCore's SpellInfoCorrections.cpp.
 // Figures marked [I] are inferred and wait for calibration (AzerothCore runs, Rising Gods logs).
 
-import { addUnit, emit, type System } from "../world.ts";
+import { addUnit, despawn, emit, inWorld, type System } from "../world.ts";
 import type { Unit, World } from "../types.ts";
 import { is25, isHeroic } from "../types.ts";
 import { schedule, cancel, due } from "../timers.ts";
@@ -99,7 +99,7 @@ export function engage(world: World, boss: Unit, by: Unit, start: "pull" | "stor
   ai.engaged = true;
   world.combatStart = world.time;
   addThreat(boss, by, 1);
-  for (const unit of world.units) if (unit.kind === "player" && unit.alive) addThreat(boss, unit, 0); // DoZoneInCombat
+  for (const unit of inWorld(world)) if (unit.kind === "player" && unit.alive) addThreat(boss, unit, 0); // DoZoneInCombat
   const t = world.time, rng = world.rng, timers = ai.timers;
   schedule(timers, rng, t, EVENT_ENABLE_BONE_SLICE, 10000);
   if (start === "spikes") schedule(timers, rng, t, EVENT_SPELL_BONE_SPIKE_GRAVEYARD, 5000);
@@ -123,7 +123,7 @@ export function stormIn(world: World, boss: Unit): number | null {
   return timer ? Math.max(0, timer.at - world.time) : null;
 }
 
-const players = (world: World): Unit[] => world.units.filter((u) => u.kind === "player" && u.alive);
+const players = (world: World): Unit[] => inWorld(world).filter((u) => u.kind === "player" && u.alive);
 
 /** BoneStormMoveTargetSelector (l.75–98): players within 175 yd, west of the gate, not his victim. */
 function stormTarget(world: World, boss: Unit): Unit | null {
@@ -291,7 +291,7 @@ function swing(world: World, boss: Unit, target: Unit): void {
 
 /** The boss AI (UpdateAI, l.158–269). */
 export const marrowgarAI: System = (world) => {
-  for (const boss of world.units) {
+  for (const boss of inWorld(world)) {
     if (boss.kind !== "boss" || boss.ai.script !== "marrowgar" || !boss.alive) continue;
     const ai = state(boss);
     if (!ai.engaged) {
@@ -345,12 +345,12 @@ export const marrowgarAI: System = (world) => {
 
 /** Coldflame heads and patches, and the spikes' hold on their victims. */
 export const marrowgarHazards: System = (world) => {
-  for (const unit of world.units) {
+  for (const unit of inWorld(world)) {
     if (!unit.alive) continue;
     if (unit.kind === "coldflame") {
       const ai = unit.ai as { head?: boolean; patch?: boolean; nextStep: number; nextTick: number; until: number; source: number };
       if (ai.head) {
-        if (world.time >= ai.until) { unit.alive = false; emit(world, { e: "despawn", unit: unit.id }); continue; }
+        if (world.time >= ai.until) { despawn(world, unit); continue; }
         if (world.time >= ai.nextStep) {
           ai.nextStep += 450;
           spawnPatch(world, unit);
@@ -363,7 +363,7 @@ export const marrowgarHazards: System = (world) => {
           const source = world.units[ai.source]!;
           for (const p of players(world)) if (dist(p.pos, unit.pos) <= 3) dealDamage(world, source, p, S.coldflameDamage, 6000);
         }
-        if (world.time >= ai.until) { unit.alive = false; emit(world, { e: "despawn", unit: unit.id }); }
+        if (world.time >= ai.until) despawn(world, unit);
       }
     } else if (unit.kind === "spike") {
       const ai = unit.ai as { impaled: number; nextTick: number };
@@ -376,7 +376,7 @@ export const marrowgarHazards: System = (world) => {
     }
   }
   // A spike that died frees its victim (npc_bone_spike DoAction -1337, l.384–406).
-  for (const spike of world.units) {
+  for (const spike of inWorld(world)) {
     if (spike.kind !== "spike" || spike.alive || spike.ai.freed) continue;
     spike.ai.freed = true;
     const victimUnit = world.units[spike.ai.impaled as number]!;

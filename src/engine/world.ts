@@ -15,6 +15,7 @@ export function createWorld(options: { seed: number; difficulty: World["difficul
     step: options.step ?? 50,
     rng: createRng(options.seed),
     units: [],
+    present: [],
     events: [],
     difficulty: options.difficulty,
     combatStart: null,
@@ -47,8 +48,30 @@ export function addUnit(world: World, init: Partial<Unit> & { kind: Unit["kind"]
   };
   if (init.hp === undefined) unit.hp = unit.maxHp;
   world.units.push(unit);
+  world.present.push(unit.id);
   emit(world, { e: "spawn", unit: unit.id, name: unit.name, kind: unit.kind, pos: { ...unit.pos }, hp: unit.hp });
   return unit;
+}
+
+/** The units still in the world (World.present), in id order. */
+export function inWorld(world: World): Unit[] {
+  return world.present.map((id) => world.units[id]!);
+}
+
+/** How the fight ended, or null while it goes on: he died, or every player did. */
+export function fightOver(world: World): "boss" | "raid" | null {
+  const units = inWorld(world);
+  if (units.some((u) => u.kind === "boss" && !u.alive)) return "boss";
+  const players = units.filter((u) => u.kind === "player");
+  return players.length && players.every((u) => !u.alive) ? "raid" : null;
+}
+
+/** A unit leaves the world for good (it stays in `units` under its id, gone, and out of `present`). */
+export function despawn(world: World, unit: Unit): void {
+  unit.alive = false;
+  const at = world.present.indexOf(unit.id);
+  if (at >= 0) world.present.splice(at, 1);
+  emit(world, { e: "despawn", unit: unit.id });
 }
 
 export function step(world: World, systems: readonly System[]): void {

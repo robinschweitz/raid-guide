@@ -18,7 +18,8 @@ export type StreamEvent =
   | { t: number; e: "target"; unit: number; target: number | null }
   | { t: number; e: "combat"; on: boolean }
   | { t: number; e: "countdown"; left: number }
-  | { t: number; e: "stage"; stage: string }
+  /** The director's stage changed; null once the fight is over (no stage holds). */
+  | { t: number; e: "stage"; stage: string | null }
   | { t: number; e: "say"; unit: number; text: number };
 
 type WithoutTime<E> = E extends unknown ? Omit<E, "t"> : never;

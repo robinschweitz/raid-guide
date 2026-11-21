@@ -19,6 +19,11 @@ export interface MapMoment {
   selectedSlot: string | null;
   /** The selected slot's spot in the selected stage, when it has one to drag. */
   handle: MapPoint | null;
+  /**
+   * Whether the selected stage holds at this moment. When it does not, the bots follow another stage's
+   * orders now and the handle is drawn faded and dashed: it shows where they go once the stage holds.
+   */
+  handleActive: boolean;
   /** The handle's anchor (the boss for a boss-relative spot): a line from it to the handle. */
   anchor: MapPoint | null;
   /** The playbook's entrance: the raid waits there in rows before the pull. */

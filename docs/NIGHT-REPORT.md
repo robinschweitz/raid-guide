@@ -2635,4 +2635,75 @@ Not yet for characters: weapons, helms and shoulders (attached models), the helm
   whirl and the fire (32 effect models, about 2,100 particles), after scrubbing back or switching views
   they end. Left out on purpose: one-shot cast effects (a cast's start and go belong to a moment, not a
   state, so they cannot be scrubbed). The kits play on wall time, so the whirl turns on while paused.
+- **A moved ring and its character (owner: "I moved the circle and expected the character to move"):**
+  the ring belongs to the selected stage, but at the timeline's moment another stage may hold (there:
+  "Normal" selected, the moment in "Before Bone Storm"), so the bots follow that stage's order. Now
+  such a ring is drawn faded and dashed in 2D and 3D, the order tab says which stage the bots follow
+  now, and after a drop the timeline goes to the nearest moment the stage holds (3 s into it, so its
+  bots have walked). Checked in 2D: the drop jumped from −3.0 s to 31.5 s in "Normal". There the main
+  tank first walks the boss back (his "brings the boss back" order) before taking the moved spot.
 
+- **Stages and the timeline tied together (after the ring fix):** a click on a stage in the list now
+  goes to the moment nearest the current one at which it holds, 3 s into its stretch (`stageEntry` in
+  `src/tactics/editing.ts`; it stays put when the stage already holds); a click (not a drag) on the
+  timeline selects the stage holding there, a drag only scrubs; the stage holding now is marked green in
+  the list, the selected stage's stretches carry a light strip under the band. Checked in the browser
+  (2D): "Before the pull" from the storm start switched to the pull start at −6.8 s; "Normal" at 6.3 s;
+  timeline clicks at 26.0 s and 57.5 s selected "Normal" and "Bone Storm"; a drag kept the selection.
+- **The boss's casts in the preview (owner: "would be nice to also see casts of the enemy"):** a cast
+  bar over him in 2D and in the 3D view (`src/tactics/casts.ts`, `castBar.ts`): the spell's icon and
+  its own name from Spell.dbc on a gold bar (the training HUD's boss cast bar colours) that fills while
+  he casts (Bone Storm, Bone Spike Graveyard, 3 s each); an instant (Coldflame, the storm's Coldflame,
+  Bone Spike Graveyard in a heroic storm) shows a full bar fading over 1.5 s. Bone Slice is left out: it
+  is his melee swing every swing once enabled, not a cast the raid reacts to. In the 3D view the casts
+  feed the client's own visual system as the training page does (the packet building moved into
+  `src/training/castPackets.ts`, used by both): a cast's precast kit and casting animation are held
+  while the moment lies inside the cast (so they scrub), a go plays when the timeline runs over it
+  (playing, or dragged forward in steps up to 1 s), not after a jump. Checked in the browser: the bar at
+  7.3 s (Bone Storm) and 6.5 s (Bone Spike Graveyard) in 2D and 3D, "Eisflamme" fading in 2D at 13.4 s;
+  in 3D Bone Storm's cast kit at 8.1 s then his whirl, Bone Spike Graveyard's casting animation (51)
+  held from 5.0 s to its go at 8.0 s, then the cast animation (53); the training page still plays its
+  casts (51, 53, the one-shot kits). Not measured: the bar's height in 3D is a fixed 12 yd over the
+  floor (over his shoulders), not his model's height.
+- **Spots taken during the Bone Storm cast (owner: "during the casting of the bonestorm the main tank
+  already runs to his position - this is how it usually is supposed to be played"):** the bots waited
+  for the storm itself (stage "Bone Storm" holds once the aura is on him); during the 3 s cast "Before
+  Bone Storm" held, so the main tank stood on his tank spot. The playbook now has two stages on the
+  existing `storm-cast` trigger, after "Bone Storm": "Bone Storm cast (normal)" with every group
+  `same-phase` → "Bone Storm", and "(heroic)" → "Bone Storm, first charge (heroic)" (the owner chose
+  everyone, not only the main tank). The main tank's storm note no longer says "once the storm has
+  started". Checked: in every difficulty the main tank leaves 0.2 s after the cast begins (the
+  director's tick) and has walked about 19 of the 44 yd when the storm starts; in the editor at 8.0 s
+  the cast bar runs, the new stage holds and he walks to the left bait spot. Deaths over 200 runs
+  (4 difficulties × 2 starts × 25 seeds): 54 → 58, all in 25H; 10N/10H/25N unchanged and in 10H the
+  charges are identical. 25H over 200 seeds: 208 → 222, the off tank 11 → 19, nearly all from Coldflame
+  in the middle of the 30 s storm; the first charge is unchanged, later charges reach the healers more
+  often (190 → 236). That is the 25H storm's old weakness shuffled, not the cast stage, and is left as
+  it is. The stage-order test (engine-scenario) now expects `storm-cast-nh` between `storm-soon-nh` and
+  `storm`.
+- **The whole fight in the preview (owner: "in der preview will ich mir auch den kompletten kampf
+  ansehen können"):** the editor simulated 90/45/30 s per start; now it plays the fight to its end
+  (`simulate({ toEnd })` in `src/engine/recording.ts`: his death or the raid's, then `END_TAIL` 5 s;
+  capped at `FIGHT_CAP` 700 s for his Berserk at 10 min). `Summary.over` says how it ended; the timeline
+  shows his skull at his death and labels every 10/30/60/120 s by its width (`markStep`). 10N seed 7:
+  he dies at 230 s, the run is 235 s.
+  - **Cause of the cost, fixed at its source:** a run's cost grew with the square of its length (90 s
+    120 ms, 240 s 800 ms, 300 s 1.2 s), because every burnt-out Coldflame head and patch stayed in
+    `world.units` (ids index it) and every system walked them each step; the bots even rebuilt the
+    patch list per bot. The world now keeps `present`, the ids of the units still in it (`despawn`
+    takes one out; a dead player, boss or spike stays), and every loop in the engine and the training
+    page walks `inWorld(world)`. 36 runs (4 difficulties × 3 starts × 3 seeds, 150 s) are byte for byte
+    identical before and after (events, frames, summary). Now 300 s costs 216 ms (node); a whole 10N
+    fight 150–200 ms in the browser. The training page's long fights profit the same way.
+  - **Dragging:** while a spot is dragged the run is simulated only to 15 s past the moment shown
+    (`DRAG_AHEAD`; at 40 s 13 ms, at 120 s 78 ms), the timeline keeps the whole run's length (`span`),
+    and the whole fight is simulated once let go. Checked in the browser: a drag at 229.8 s, the run to
+    235 s after the drop, undo back to the old spot; 3D playback at 200 s steady (33 ms frames in a
+    background tab).
+  - **The stage after the fight (owner: "kannst du das noch fixen"):** his timers run on after his
+    death, so the director switched to "Before Bone Storm" 0.55 s after it (10N seed 7). Now, once the
+    fight is over (`fightOver`, moved to `src/engine/world.ts`: he died or every player did), the
+    director ends the stage once (a `stage` event with `null`, also in the summary's stages), clears
+    the bots' orders and decides nothing more. The 36 reference runs stay identical except the two
+    that wipe within 150 s (25H storm seed 1, spikes seed 7): the same last death, then the stage ends
+    0.2 s later. Checked in the browser: after his death the timeline shows "—" and no stage is marked.

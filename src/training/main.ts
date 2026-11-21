@@ -2,6 +2,7 @@
 // the client's 3D renderer draws the ICC room, the units and our marks on the floor; the HUD goes on top.
 //   /training.html?locale=deDE[&start=pull|storm|spikes][&mode=10n|10h][&seed=7][&watch]
 
+import { inWorld } from "../engine/world.ts";
 import { isClientLocale, requireClientLocale, type ClientLocale } from "../locale/ClientLocale.ts";
 import { CharacterTables } from "../data/CharacterTables.ts";
 import { loadGlobalStrings } from "./GlobalStrings.ts";
@@ -145,7 +146,7 @@ async function boot(): Promise<void> {
   const seed = Number(params.get("seed") ?? Math.floor(Math.random() * 1e9));
   const watch = params.has("watch");
   const { world, systems } = buildScenario({ seed, start, difficulty, playbook, ...(watch ? {} : { controlled: params.get("slot") ?? "mt" }) });
-  const me = world.units.find((u) => u.ai.controlled);
+  const me = inWorld(world).find((u) => u.ai.controlled);
   const driver = new Driver(world, systems);
   const adapter = new Adapter();
   const visuals = new Visuals(world, readBytes, async (ids) => {
@@ -219,7 +220,7 @@ async function boot(): Promise<void> {
       action: (n) => { pressed.push(n); hud.pressed(n, performance.now()); },
       tab: () => {
         // The nearest living enemy that is not the current target (Bone Spikes first when one stands).
-        const enemies = world.units.filter((u) => u.alive && (u.kind === "boss" || u.kind === "spike")).sort((a, b) => dist(a.pos, me.pos) - dist(b.pos, me.pos));
+        const enemies = inWorld(world).filter((u) => u.alive && (u.kind === "boss" || u.kind === "spike")).sort((a, b) => dist(a.pos, me.pos) - dist(b.pos, me.pos));
         const next = enemies.find((u) => u.id !== me.target) ?? enemies[0];
         me.target = next?.id ?? null;
       },

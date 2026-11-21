@@ -254,6 +254,12 @@ export class Inspector {
     const frame = e.frame;
     box.innerHTML = "";
     if (!frame) return;
+    // The selected stage does not hold now: the reasons below are another stage's.
+    if (frame.stage && frame.stage !== e.stage && !e.rule) {
+      const note = document.createElement("div"); note.className = "hint inactive";
+      note.textContent = e.l.stageInactive.replace("{stage}", e.stageLabel(frame.stage));
+      box.append(note);
+    }
     for (const u of frame.units.filter((x) => x.slot === e.slot && x.kind === "player")) {
       const order = frame.orders[u.id];
       const line = document.createElement("div");

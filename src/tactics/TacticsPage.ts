@@ -17,8 +17,8 @@ import type { Icons } from "./Icons.ts";
 import type { WorldMap } from "./WorldMap.ts";
 import { Map3D } from "./Map3D.ts";
 import { formatNumber, type Labels } from "./labels.ts";
-import { LENGTH, type Editor, type GameNames, type PageData } from "./Editor.ts";
-import { degrees, round1 } from "./editing.ts";
+import { DRAG_AHEAD, FIGHT_CAP, type Editor, type GameNames, type PageData } from "./Editor.ts";
+import { degrees, round1, stageEntry } from "./editing.ts";
 import { CSS } from "./styles.ts";
 import { TopBar } from "./TopBar.ts";
 import { Lists } from "./Lists.ts";
@@ -42,6 +42,8 @@ export class TacticsPage implements Editor {
   #seed: number;
   #recording: Recording | null = null;
   #simMs = 0;
+  /** The timeline's length (ms): the last whole run's. */
+  #span = 0;
   #t = 0;
   #stage: string;
   #slot: string;
@@ -101,6 +103,7 @@ export class TacticsPage implements Editor {
       entranceLabel: l.entrance,
       gateX: MARROWGAR.gateX,
       slotColor: (slot) => this.#book.slots.find((s) => s.id === slot)?.color ?? "#888",
+      spellNames: this.names.spells,
     });
     this.#map2d = map;
     this.#map = map;
@@ -146,8 +149,8 @@ export class TacticsPage implements Editor {
     window.addEventListener("beforeunload", (event) => { if (this.dirty) event.preventDefault(); });
     const tick = (now: number) => {
       if (this.#playing && this.#recording) {
-        this.#t = Math.min(this.#recording.seconds * 1000, this.#t + (now - this.#lastTick));
-        if (this.#t >= this.#recording.seconds * 1000) { this.#playing = false; this.#top.render(); }
+        this.#t = Math.min(this.#span, this.#t + (now - this.#lastTick));
+        if (this.#t >= this.#span) { this.#playing = false; this.#top.render(); }
         this.#showMoment();
       }
       this.#lastTick = now;
@@ -168,6 +171,7 @@ export class TacticsPage implements Editor {
     return r.frames[i] ?? null;
   }
   get t(): number { return this.#t; }
+  get span(): number { return this.#span; }
   get playing(): boolean { return this.#playing; }
   get difficulty(): World["difficulty"] { return this.#difficulty; }
   get start(): Start { return this.#start; }
@@ -197,15 +201,16 @@ export class TacticsPage implements Editor {
     if (!phase) return;
     this.#stage = id;
     this.#rule = null;
-    // Jump to the first moment the stage holds in this run. The pull's stages hold only in a run
-    // that starts with the pull, so a later start switches to it.
-    let first = this.#recording?.frames.find((f) => f.stage === id);
-    if (!first && (phase.when === "countdown" || phase.when === "pull") && this.#start !== "pull") {
+    // The timeline goes to the moment nearest now at which the stage holds (stageEntry). The pull's
+    // stages hold only in a run that starts with the pull, so a later start switches to it.
+    let at = this.#entry(id);
+    if (at === null && (phase.when === "countdown" || phase.when === "pull") && this.#start !== "pull") {
       this.#start = "pull";
+      this.#t = 0;
       this.#simulate();
-      first = this.#recording?.frames.find((f) => f.stage === id);
+      at = this.#entry(id);
     }
-    if (first) this.#t = first.t;
+    if (at !== null) this.#t = at;
     this.#render();
   }
 
@@ -258,7 +263,7 @@ export class TacticsPage implements Editor {
         this.#inspector.renderChecks();
         return;
       }
-      results.push(simulate({ playbook: book, seed: this.#seed + results.length + 1, start: this.#start, difficulty: this.#difficulty, seconds: LENGTH[this.#start], every: 1000 }).summary);
+      results.push(simulate({ playbook: book, seed: this.#seed + results.length + 1, start: this.#start, difficulty: this.#difficulty, seconds: FIGHT_CAP, toEnd: true, every: 1000 }).summary);
       window.setTimeout(next, 0);
     };
     window.setTimeout(next, 0);
@@ -311,6 +316,7 @@ export class TacticsPage implements Editor {
       middle: { x: this.#book.middle[0], y: this.#book.middle[1] },
       entranceLabel: this.l.entrance,
       slotColor: (slot) => this.#book.slots.find((s) => s.id === slot)?.color ?? "#888",
+      spellNames: this.names.spells,
     });
     map3d.icons = this.#map2d.icons;
     map3d.selection = this.#map2d.selection;
@@ -356,15 +362,22 @@ export class TacticsPage implements Editor {
   #changed(now = false): void {
     window.clearTimeout(this.#resimTimer);
     if (now) { this.#simulate(); this.#render(); return; }
-    this.#resimTimer = window.setTimeout(() => { this.#simulate(); this.#render(); }, 60);
+    // Live while dragging: only up to a little past the moment shown (the whole fight once let go).
+    this.#resimTimer = window.setTimeout(() => { this.#simulate(true); this.#render(); }, 60);
     this.#render();
   }
 
-  #simulate(): void {
+  /**
+   * The run again: the whole fight, or (`ahead`, while a spot is dragged) only up to DRAG_AHEAD past the
+   * moment shown, keeping the timeline's length.
+   */
+  #simulate(ahead = false): void {
     const t0 = performance.now();
-    this.#recording = simulate({ playbook: this.#book, seed: this.#seed, start: this.#start, difficulty: this.#difficulty, seconds: LENGTH[this.#start] });
+    const part = ahead && this.#span > 0 ? Math.min(FIGHT_CAP * 1000, this.#t + DRAG_AHEAD) : null;
+    this.#recording = simulate({ playbook: this.#book, seed: this.#seed, start: this.#start, difficulty: this.#difficulty, seconds: (part ?? FIGHT_CAP * 1000) / 1000, toEnd: true });
     this.#simMs = performance.now() - t0;
-    this.#t = Math.min(this.#t, this.#recording.seconds * 1000);
+    if (part === null) this.#span = this.#recording.seconds * 1000;
+    this.#t = Math.min(this.#t, this.#span);
     this.#batch = null;
   }
 
@@ -381,6 +394,25 @@ export class TacticsPage implements Editor {
     }
     if (done) this.#dragStarted = false;
     this.#changed(done);
+    if (done) this.#intoStage();
+  }
+
+  /**
+   * After a drop: if the selected stage does not hold at this moment, the timeline goes to the nearest
+   * moment it does, a little into it (up to 3 s) so its bots have walked to the moved spot.
+   */
+  #intoStage(): void {
+    const at = this.#entry(this.#stage);
+    if (at === null || at === this.#t) return;
+    this.#t = at;
+    this.#showMoment();
+    this.#top.render();
+  }
+
+  /** The moment the timeline shows a stage at, from the current one (stageEntry). */
+  #entry(stage: string): number | null {
+    const r = this.#recording;
+    return r ? stageEntry(r.frames, this.#span, stage, this.#t) : null;
   }
 
   /** The entrance: where the raid waits before the pull, and the line the pull spot lies on. */
@@ -396,7 +428,7 @@ export class TacticsPage implements Editor {
     const frame = this.frame;
     this.#map.show({
       recording: this.#recording, t: this.#t, frame, playing: this.#playing, selectedSlot: this.#slot,
-      ...this.handle(frame), entrance: this.entrance(), pullLine: this.place()?.mode === "pull",
+      ...this.handle(frame), handleActive: frame?.stage === this.#stage, entrance: this.entrance(), pullLine: this.place()?.mode === "pull",
     });
     this.#timeline.draw();
     this.#lists.markActive();

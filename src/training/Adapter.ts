@@ -2,6 +2,7 @@
 // UnitRenderer) draws them unchanged: update fields for display, health, looks and target; movement
 // as the client's own paths from the stream's move and stop events (walk and run animations included).
 
+import { inWorld } from "../engine/world.ts";
 import type { World, Unit } from "../engine/types.ts";
 import type { StreamEvent } from "../engine/stream.ts";
 import type { WorldObject } from "../world/WorldState.ts";
@@ -26,7 +27,7 @@ export class Adapter {
   sync(world: World, now: number): void {
     const events = world.events;
     for (; this.#seen < events.length; this.#seen++) this.#apply(world, events[this.#seen]!, now);
-    for (const unit of world.units) {
+    for (const unit of inWorld(world)) {
       const object = this.#objects.get(unit.id);
       if (!object) continue;
       object.fields.set(F.UNIT_FIELD_HEALTH, Math.max(0, Math.round(unit.hp)));

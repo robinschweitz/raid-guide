@@ -45,7 +45,8 @@ test("the stages of a pull come in the module's order without flicker", () => {
   const { world, systems } = buildScenario({ seed: 4, start: "pull", difficulty: "10n", playbook });
   run(world, 90000, systems);
   const stages = eventsOf(world.events, "stage").map((e) => e.stage);
-  assert.deepEqual(stages.slice(0, 6), ["countdown", "pull", "normal", "storm-soon-nh", "storm", "normal"]);
+  // His Bone Storm cast is a stage of its own (the raid takes its storm spots during the 3 s cast).
+  assert.deepEqual(stages.slice(0, 7), ["countdown", "pull", "normal", "storm-soon-nh", "storm-cast-nh", "storm", "normal"]);
 });
 
 test("criterion 1: the same seed gives an identical log", () => {

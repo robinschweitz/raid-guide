@@ -3,6 +3,7 @@
 // icons and cooldowns, the countdown, the boss's warnings, and the player's order from the plan.
 // Game text (spell and unit names) comes from the game data; our own labels are in both locales.
 
+import { inWorld } from "../engine/world.ts";
 import type { World, Unit } from "../engine/types.ts";
 import type { ClientLocale } from "../locale/ClientLocale.ts";
 import { DK } from "../engine/abilities.ts";
@@ -255,7 +256,7 @@ export class Hud {
 
     // The raid.
     const raid = this.#els.raid!;
-    const members = world.units.filter((u) => u.kind === "player");
+    const members = inWorld(world).filter((u) => u.kind === "player");
     if (raid.childElementCount !== members.length) {
       raid.innerHTML = "";
       for (const m of members) { const e = document.createElement("div"); e.className = "member"; e.innerHTML = `<i style="background:${CLASS_COLOR[m.cls ?? ""]}"></i><span><b></b><em></em></span>`; raid.append(e); }

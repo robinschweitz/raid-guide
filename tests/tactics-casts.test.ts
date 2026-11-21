@@ -1,0 +1,55 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { castsAt, INSTANT_SHOWN } from "../src/tactics/casts.ts";
+import { MARROWGAR } from "../src/engine/bosses/marrowgar.ts";
+import type { StreamEvent } from "../src/engine/stream.ts";
+import { simulate } from "../src/engine/recording.ts";
+import { readFileSync } from "node:fs";
+import type { Playbook } from "../src/engine/playbook.ts";
+
+const S = MARROWGAR.spells;
+const boss = (unit: number) => unit === 0;
+
+test("a cast with a cast time shows from its start until it goes off, with its progress", () => {
+  const events: StreamEvent[] = [
+    { t: 1000, e: "cast", unit: 0, spell: S.boneStorm, target: null, ms: 3000 },
+    { t: 4000, e: "spell", unit: 0, spell: S.boneStorm, target: null },
+  ];
+  assert.deepEqual(castsAt(events, 999, boss), []);
+  assert.deepEqual(castsAt(events, 2500, boss), [{ unit: 0, spell: S.boneStorm, from: 1000, ms: 3000, progress: 0.5 }]);
+  // Its go is not an instant: nothing once it went off.
+  assert.deepEqual(castsAt(events, 4200, boss), []);
+});
+
+test("an instant shows a short while after its go; his melee swing (Bone Slice) and players' spells never", () => {
+  const events: StreamEvent[] = [
+    { t: 1000, e: "spell", unit: 0, spell: S.coldflame, target: 3 },
+    { t: 1100, e: "spell", unit: 0, spell: S.boneSlice, target: 2 },
+    { t: 1200, e: "spell", unit: 4, spell: 355, target: 0 },
+  ];
+  assert.deepEqual(castsAt(events, 1000 + INSTANT_SHOWN / 2, boss), [{ unit: 0, spell: S.coldflame, from: 1000, ms: 0, progress: 0.5 }]);
+  assert.deepEqual(castsAt(events, 1000 + INSTANT_SHOWN, boss), []);
+});
+
+test("a recorded run shows his Bone Storm cast before the storm", () => {
+  const r = simulate({ playbook: JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook, start: "storm", difficulty: "10n", seed: 7, seconds: 20 });
+  const cast = r.events.find((e) => e.e === "cast" && e.spell === S.boneStorm)!;
+  const shown = castsAt(r.events, cast.t + 1500, (u) => u === r.frames[0]!.units[0]!.id);
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0]!.spell, S.boneStorm);
+});
+
+test("every spell a cast bar shows in a run has its name and icon loaded (CAST_SPELLS)", async () => {
+  const { CAST_SPELLS } = await import("../src/tactics/castBar.ts");
+  const playbook = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
+  for (const difficulty of ["10n", "10h", "25h"] as const) {
+    for (const start of ["pull", "storm"] as const) {
+      const r = simulate({ playbook, start, difficulty, seed: 3, seconds: 90 });
+      const bossId = r.frames[0]!.units.find((u) => u.kind === "boss")!.id;
+      for (const ev of r.events) {
+        if (ev.e !== "cast" && ev.e !== "spell") continue;
+        for (const cast of castsAt(r.events, ev.t + 1, (u) => u === bossId)) assert.ok(CAST_SPELLS.includes(cast.spell), `${difficulty} ${start}: spell ${cast.spell}`);
+      }
+    }
+  }
+});

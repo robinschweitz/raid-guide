@@ -1,9 +1,10 @@
 // The bottom bar: play/pause, the run's stages as coloured bands, his casts, the charges and deaths as
-// marks, the fight's seconds and the cursor; a click or drag on the bar moves the moment.
+// marks, the fight's seconds and the cursor; a click or drag on the bar moves the moment, and a click
+// (no drag) also selects the stage holding there, so the lists and the map show that stage's orders.
 
 import { MARROWGAR } from "../engine/bosses/marrowgar.ts";
 import { stageColor, type Editor } from "./Editor.ts";
-import { secondMarks, stageBands } from "./editing.ts";
+import { markStep, secondMarks, stageBands } from "./editing.ts";
 import { Icons } from "./Icons.ts";
 
 export class Timeline {
@@ -11,6 +12,8 @@ export class Timeline {
   readonly #canvas: HTMLCanvasElement;
   readonly #play: HTMLButtonElement;
   readonly #time: HTMLElement;
+  /** Where a press began (CSS px) and whether it has moved into a drag. */
+  #press: { x: number; dragged: boolean } | null = null;
 
   constructor(root: HTMLElement, editor: Editor) {
     this.#editor = editor;
@@ -19,8 +22,23 @@ export class Timeline {
     this.#canvas = root.querySelector(".timeline")!;
     this.#time = root.querySelector(".time")!;
     this.#play.addEventListener("click", () => editor.togglePlay());
-    this.#canvas.addEventListener("pointerdown", (event) => { this.#canvas.setPointerCapture(event.pointerId); this.#scrub(event); });
-    this.#canvas.addEventListener("pointermove", (event) => { if (event.buttons) this.#scrub(event); });
+    this.#canvas.addEventListener("pointerdown", (event) => {
+      try { this.#canvas.setPointerCapture(event.pointerId); } catch { /* a synthetic pointer */ }
+      this.#press = { x: event.clientX, dragged: false };
+      this.#scrub(event);
+    });
+    this.#canvas.addEventListener("pointermove", (event) => {
+      if (!event.buttons) return;
+      if (this.#press && Math.abs(event.clientX - this.#press.x) > 4) this.#press.dragged = true;
+      this.#scrub(event);
+    });
+    this.#canvas.addEventListener("pointerup", () => {
+      const press = this.#press;
+      this.#press = null;
+      // A click on a stretch selects its stage (a rule shown stays shown); a drag only scrubs.
+      const stage = editor.frame?.stage;
+      if (press && !press.dragged && stage && stage !== editor.stage && !editor.rule) editor.selectStage(stage);
+    });
     new ResizeObserver(() => this.draw()).observe(this.#canvas);
   }
 
@@ -28,7 +46,7 @@ export class Timeline {
     const r = this.#editor.recording;
     if (!r) return;
     const box = this.#canvas.getBoundingClientRect();
-    this.#editor.seek(Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)) * r.seconds * 1000);
+    this.#editor.seek(Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)) * this.#editor.span);
   }
 
   draw(): void {
@@ -45,7 +63,7 @@ export class Timeline {
     const g = c.getContext("2d")!;
     g.fillStyle = "#0b0e13"; g.fillRect(0, 0, w, h);
     if (!r) return;
-    const total = r.seconds * 1000;
+    const total = e.span;
     const x = (t: number) => (t / total) * w;
     const px = (n: number) => n * ratio;
     // The stages: bands over the full run; a moment without a stage is neutral grey.
@@ -56,10 +74,12 @@ export class Timeline {
       g.globalAlpha = b.stage === e.stage ? 1 : 0.6;
       g.fillRect(x(b.from), 0, Math.max(1, x(b.to - b.from)), band);
       g.globalAlpha = 1;
+      // The selected stage's stretches: a light strip under the band (where its orders hold).
+      if (b.stage === e.stage && !e.rule) { g.fillStyle = "#f2f5f8"; g.fillRect(x(b.from), band - px(3), Math.max(1, x(b.to - b.from)), px(3)); }
     }
     // The fight's seconds on the bar: a thin line and the number, light on the bands.
     g.font = `bold ${px(10)}px system-ui, sans-serif`;
-    for (const s of secondMarks(zero, total)) {
+    for (const s of secondMarks(zero, total, markStep(total, w, px(36)))) {
       const at = x(s * 1000 + zero);
       g.fillStyle = "rgba(0, 0, 0, 0.45)"; g.fillRect(at, 0, px(1), band);
       g.fillStyle = "#000"; g.fillText(`${s}`, at + px(3), px(12));
@@ -76,8 +96,11 @@ export class Timeline {
         else { g.fillStyle = "#e8d8a8"; g.fillRect(x(ev.t), row, Math.max(px(2), x(ev.ms)), px(5)); }
       }
       if (ev.e === "move" && ev.unit === 0 && ev.speed === 25) { g.fillStyle = "#ff3b3b"; g.fillRect(x(ev.t) - px(1), row + px(7), px(2), rowH - px(7)); }
-      if (ev.e === "death" && r.frames[0]!.units.find((u) => u.id === ev.unit)?.kind === "player") {
-        g.font = `bold ${px(13)}px system-ui, sans-serif`; g.fillStyle = "#fff"; g.fillText("✝", x(ev.t) - px(4), h - px(4));
+      if (ev.e === "death") {
+        const kind = r.frames[0]!.units.find((u) => u.id === ev.unit)?.kind;
+        if (kind === "player") { g.font = `bold ${px(13)}px system-ui, sans-serif`; g.fillStyle = "#fff"; g.fillText("✝", x(ev.t) - px(4), h - px(4)); }
+        // His death, the fight's end: his skull mark.
+        if (kind === "boss" && e.icons) Icons.draw(g, e.icons.raidTarget(8), x(ev.t), row + rowH / 2, Math.min(rowH, px(16)));
       }
     }
     // The cursor over everything.

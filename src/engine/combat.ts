@@ -1,7 +1,7 @@
 // Ranges, threat, damage, healing and death, after AzerothCore's rules.
 
 import type { Unit, World } from "./types.ts";
-import { emit } from "./world.ts";
+import { emit, inWorld } from "./world.ts";
 
 /** Unit::GetMeleeRange: the sum of the combat reaches plus 4/3, at least NOMINAL_MELEE_RANGE (5 yd). */
 export const meleeRange = (a: Unit, b: Unit): number => Math.max(a.combatReach + b.combatReach + 4 / 3, 5);
@@ -75,7 +75,7 @@ export function kill(world: World, unit: Unit): void {
   unit.move = { kind: "none" };
   unit.cast = null;
   emit(world, { e: "death", unit: unit.id });
-  for (const other of world.units) if (other.threat[unit.id] !== undefined) delete other.threat[unit.id];
+  for (const other of inWorld(world)) if (other.threat[unit.id] !== undefined) delete other.threat[unit.id];
 }
 
 export const hasAura = (unit: Unit, spell: number): boolean => unit.auras.some((aura) => aura.spell === spell);
@@ -98,6 +98,6 @@ export function removeAura(world: World, unit: Unit, spell: number): void {
 
 /** Auras run out (a duration of Infinity never does). */
 export function expireAuras(world: World): void {
-  for (const unit of world.units)
+  for (const unit of inWorld(world))
     for (const aura of [...unit.auras]) if (aura.until <= world.time) removeAura(world, unit, aura.spell);
 }

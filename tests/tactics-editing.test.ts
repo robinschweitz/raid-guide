@@ -50,6 +50,15 @@ test("the timeline labels every 10 s of the fight, from the first inside the run
   assert.deepEqual(secondMarks(10000, 90000), [-10, 0, 10, 20, 30, 40, 50, 60, 70, 80]);
   assert.deepEqual(secondMarks(0, 30000), [0, 10, 20, 30]);
   assert.deepEqual(secondMarks(3000, 45000), [0, 10, 20, 30, 40]);
+  assert.deepEqual(secondMarks(10000, 250000, 60), [0, 60, 120, 180, 240]);
+});
+
+test("a long fight's timeline labels fewer seconds, so they never overlap", async () => {
+  const { markStep } = await import("../src/tactics/editing.ts");
+  assert.equal(markStep(90000, 800, 36), 10);
+  assert.equal(markStep(240000, 800, 36), 30);
+  assert.equal(markStep(700000, 800, 36), 60);
+  assert.equal(markStep(700000, 300, 36), 120);
 });
 
 test("stage bands run from one stage change to the next, the last to the run's end", () => {
@@ -58,4 +67,25 @@ test("stage bands run from one stage change to the next, the last to the run's e
     { stage: null, from: 0, to: 250 }, { stage: "a", from: 250, to: 750 }, { stage: "b", from: 750, to: 1000 },
   ]);
   assert.deepEqual(stageBands([], 1000), []);
+});
+
+test("the moment a stage holds nearest to now: the next one ahead, else the last one before", async () => {
+  const { stageMoment } = await import("../src/tactics/editing.ts");
+  const frames = [{ t: 0, stage: "a" }, { t: 250, stage: "b" }, { t: 500, stage: "b" }, { t: 750, stage: "a" }, { t: 1000, stage: "c" }] as Frame[];
+  assert.equal(stageMoment(frames, "b", 600), 500);
+  assert.equal(stageMoment(frames, "a", 300), 750);
+  assert.equal(stageMoment(frames, "a", 900), 750);
+  assert.equal(stageMoment(frames, "b", 100), 250);
+  assert.equal(stageMoment(frames, "x", 100), null);
+});
+
+test("the timeline shows a stage where it holds now, else up to 3 s into its nearest stretch", async () => {
+  const { stageEntry } = await import("../src/tactics/editing.ts");
+  const frames = Array.from({ length: 80 }, (_, i) => ({ t: i * 250, stage: i < 20 ? "a" : i < 40 ? "b" : i < 42 ? "c" : "a" })) as Frame[];
+  const total = 20000;
+  assert.equal(stageEntry(frames, total, "a", 1000), 1000);
+  assert.equal(stageEntry(frames, total, "b", 1000), 8000);
+  assert.equal(stageEntry(frames, total, "c", 1000), 10250);
+  assert.equal(stageEntry(frames, total, "b", 15000), 9750);
+  assert.equal(stageEntry(frames, total, "x", 1000), null);
 });

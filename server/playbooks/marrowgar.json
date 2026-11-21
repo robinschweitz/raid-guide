@@ -300,8 +300,8 @@
             2247
           ],
           "notes": {
-            "enGB": "Once the storm has started, go to the left bait spot. Take him back to the middle within 10 s after the storm.",
-            "deDE": "Sobald der Sturm begonnen hat, geh auf den linken Köderplatz. Bring ihn innerhalb von 10 s nach dem Sturm zurück in die Mitte."
+            "enGB": "Hold the left bait spot (you went there during his cast). Take him back to the middle within 10 s after the storm.",
+            "deDE": "Bleib auf dem linken Köderplatz (dorthin bist du schon während seines Zaubers gegangen). Bring ihn innerhalb von 10 s nach dem Sturm zurück in die Mitte."
           }
         },
         "ot": {
@@ -348,6 +348,108 @@
             "enGB": "Into the middle early, so his charge does not go to you by accident.",
             "deDE": "Früh in die Mitte, damit sein Ansturm nicht aus Versehen dich trifft."
           }
+        }
+      }
+    },
+    {
+      "id": "storm-cast-nh",
+      "label": {
+        "enGB": "Bone Storm cast (normal)",
+        "deDE": "Knochensturm wird gewirkt (normal)"
+      },
+      "when": "storm-cast",
+      "difficulty": "normal",
+      "notes": {
+        "enGB": "His 3 s cast is the warning: everyone already takes their Bone Storm spot.",
+        "deDE": "Sein Zauber von 3 s ist die Warnung: Alle gehen schon auf ihren Platz für den Knochensturm."
+      },
+      "places": {
+        "mt": {
+          "mode": "same-phase",
+          "phase": "storm",
+          "notes": {
+            "enGB": "Go to the left bait spot as soon as he starts casting.",
+            "deDE": "Geh auf den linken Köderplatz, sobald er zu wirken beginnt."
+          }
+        },
+        "ot": {
+          "mode": "same-phase",
+          "phase": "storm"
+        },
+        "bait1": {
+          "mode": "same-phase",
+          "phase": "storm"
+        },
+        "bait2": {
+          "mode": "same-phase",
+          "phase": "storm"
+        },
+        "melee": {
+          "mode": "same-phase",
+          "phase": "storm"
+        },
+        "ranged": {
+          "mode": "same-phase",
+          "phase": "storm"
+        },
+        "healers": {
+          "mode": "same-phase",
+          "phase": "storm"
+        },
+        "hunters": {
+          "mode": "same-phase",
+          "phase": "storm"
+        }
+      }
+    },
+    {
+      "id": "storm-cast-hc",
+      "label": {
+        "enGB": "Bone Storm cast (heroic)",
+        "deDE": "Knochensturm wird gewirkt (heroisch)"
+      },
+      "when": "storm-cast",
+      "difficulty": "heroic",
+      "notes": {
+        "enGB": "His 3 s cast is the warning: everyone already takes their Bone Storm spot.",
+        "deDE": "Sein Zauber von 3 s ist die Warnung: Alle gehen schon auf ihren Platz für den Knochensturm."
+      },
+      "places": {
+        "mt": {
+          "mode": "same-phase",
+          "phase": "storm-first-hc",
+          "notes": {
+            "enGB": "Go to the left bait spot as soon as he starts casting.",
+            "deDE": "Geh auf den linken Köderplatz, sobald er zu wirken beginnt."
+          }
+        },
+        "ot": {
+          "mode": "same-phase",
+          "phase": "storm-first-hc"
+        },
+        "bait1": {
+          "mode": "same-phase",
+          "phase": "storm-first-hc"
+        },
+        "bait2": {
+          "mode": "same-phase",
+          "phase": "storm-first-hc"
+        },
+        "melee": {
+          "mode": "same-phase",
+          "phase": "storm-first-hc"
+        },
+        "ranged": {
+          "mode": "same-phase",
+          "phase": "storm-first-hc"
+        },
+        "healers": {
+          "mode": "same-phase",
+          "phase": "storm-first-hc"
+        },
+        "hunters": {
+          "mode": "same-phase",
+          "phase": "storm-first-hc"
         }
       }
     },

@@ -21,12 +21,19 @@ import { MAP_ICC, type WorldMap } from "./WorldMap.ts";
 import { unitsAt } from "./frameUnits.ts";
 import { dashedCircle, floorPoint } from "./picking.ts";
 import { GUID_BASE } from "../training/unitObject.ts";
+import { castsAt } from "./casts.ts";
+import { castName, drawCastBar } from "./castBar.ts";
 
 export interface Map3DOptions {
   middle: MapPoint;
   entranceLabel: string;
   slotColor(slot: string | null): string;
+  /** The names of the spells an enemy's cast bar shows. */
+  spellNames: ReadonlyMap<number, string>;
 }
+
+/** How high over the floor an enemy's cast bar hangs (yd): over Lord Marrowgar's head. */
+const CAST_BAR_HEIGHT = 12;
 
 const HIT = 12;
 /** The cut above the floor (yd): the walls and pillars stand, the ceiling is gone. */
@@ -39,7 +46,7 @@ export class Map3D implements MapSurface {
   readonly overlay: HTMLCanvasElement;
   readonly #world: WorldMap;
   readonly #options: Map3DOptions;
-  #moment: MapMoment = { recording: null, t: 0, frame: null, playing: false, selectedSlot: null, handle: null, anchor: null, entrance: null, pullLine: false };
+  #moment: MapMoment = { recording: null, t: 0, frame: null, playing: false, selectedSlot: null, handle: null, handleActive: true, anchor: null, entrance: null, pullLine: false };
   #target: MapPoint;
   #active = false;
   #dragging: Grip | null = null;
@@ -107,7 +114,7 @@ export class Map3D implements MapSurface {
     const zero = moment.recording.summary.engaged;
     const units = unitsAt(moment.recording, moment.t);
     this.#world.units.update(units, moment.playing, zero !== null && moment.t >= zero);
-    this.#world.visuals.show(units, moment.frame?.patches ?? []);
+    this.#world.visuals.show(units, moment.frame?.patches ?? [], { events: moment.recording.events, t: moment.t });
     this.#world.marks = this.#marks(moment);
   }
 
@@ -262,6 +269,13 @@ export class Map3D implements MapSurface {
         g.fillStyle = "#fff"; g.fillText(text, l.x, l.y);
       }
       g.textAlign = "start";
+      // His casts: a cast bar over his head (casts.ts, castBar.ts).
+      const bosses = new Map(unitsAt(m.recording, m.t).filter((u) => u.kind === "boss" && u.alive && u.shown).map((u) => [u.id, u]));
+      for (const cast of castsAt(m.recording.events, m.t, (id) => bosses.has(id))) {
+        const u = bosses.get(cast.unit)!;
+        const q = this.#toScreen(u, this.#world.units.ground(u.x, u.y) + CAST_BAR_HEIGHT);
+        if (q) drawCastBar(g, q.x, q.y, px, cast, castName(o.spellNames, cast.spell), this.icons);
+      }
     }
     // The handle: the selected group's spot, a ring on the floor drawn over the picture.
     const handle = m.handle && this.#toScreen(m.handle, floor);
@@ -269,9 +283,13 @@ export class Map3D implements MapSurface {
       const color = o.slotColor(m.selectedSlot);
       const anchor = m.anchor && this.#toScreen(m.anchor, floor);
       if (anchor) { g.strokeStyle = color; g.lineWidth = px(1); g.globalAlpha = 0.6; g.beginPath(); g.moveTo(anchor.x, anchor.y); g.lineTo(handle.x, handle.y); g.stroke(); g.globalAlpha = 1; }
+      // A stage that does not hold now: faded and dashed (the bots follow another stage's order).
+      if (!m.handleActive) { g.globalAlpha = 0.55; g.setLineDash([px(5), px(4)]); }
       g.fillStyle = "rgba(255,255,255,0.12)"; g.strokeStyle = color; g.lineWidth = px(3);
       g.beginPath(); g.arc(handle.x, handle.y, px(HIT), 0, Math.PI * 2); g.fill(); g.stroke();
+      g.setLineDash([]);
       g.fillStyle = color; g.beginPath(); g.arc(handle.x, handle.y, px(3), 0, Math.PI * 2); g.fill();
+      g.globalAlpha = 1;
     }
   }
 }

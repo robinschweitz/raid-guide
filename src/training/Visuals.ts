@@ -3,10 +3,10 @@
 // auras come from the engine units (Bone Storm's state kit 6464 whirls him for the whole storm), and the
 // Coldflame patches and Death and Decay are its ground effects (the dynamic objects' visuals).
 
+import { inWorld } from "../engine/world.ts";
 import { SpellVisuals } from "../world/SpellVisuals.ts";
 import { SpellVisualTables } from "../data/SpellVisualTables.ts";
-import { PacketWriter } from "../net/PacketWriter.ts";
-import { OPCODES } from "../generated/protocol.ts";
+import { PacketBus } from "./castPackets.ts";
 import type { World } from "../engine/types.ts";
 import type { StreamEvent } from "../engine/stream.ts";
 import { MARROWGAR } from "../engine/bosses/marrowgar.ts";
@@ -14,14 +14,12 @@ import { MARROWGAR } from "../engine/bosses/marrowgar.ts";
 const GUID_BASE = 0x1000n;
 const AREA_BASE = 0x8000_0000n;
 const guid = (id: number) => GUID_BASE + BigInt(id);
-/** TARGET_FLAG_UNIT, for a go with a target. */
-const TARGET_UNIT = 0x2;
 
 interface SpellRecordLike { id: number; visual: number; speed: number; auraVision: number }
 
 export class Visuals {
   readonly system: SpellVisuals;
-  readonly #handlers = new Map<number, ((packet: { payload: Uint8Array }) => void)[]>();
+  readonly #bus = new PacketBus();
   readonly #records = new Map<number, SpellRecordLike>();
   #tables: SpellVisualTables | undefined;
   #seen = 0;
@@ -36,13 +34,13 @@ export class Visuals {
       for (const record of await fetchSpells(missing)) this.#records.set(record.id, record);
     };
     this.system = new SpellVisuals({
-      session: { on: (opcode, handler) => { const list = this.#handlers.get(opcode) ?? []; list.push(handler as (packet: { payload: Uint8Array }) => void); this.#handlers.set(opcode, list); return () => {}; } },
+      session: { on: (opcode, handler) => this.#bus.on(opcode, handler as (packet: { payload: Uint8Array }) => void) },
       now: () => performance.now(),
       spell: (id) => this.#records.get(id),
       vision: () => 0,
       want,
       tables: () => this.#tables,
-      auras: () => world.units.filter((u) => u.alive && u.auras.length).map((u) => [guid(u.id), u.auras.map((a) => a.spell)] as [bigint, number[]]),
+      auras: () => inWorld(world).filter((u) => u.alive && u.auras.length).map((u) => [guid(u.id), u.auras.map((a) => a.spell)] as [bigint, number[]]),
       areas: () => world.units
         .filter((u) => u.alive && u.kind === "coldflame" && u.ai.patch)
         .map((u) => ({ guid: AREA_BASE + BigInt(u.id), spellId: MARROWGAR.spells.coldflameDamage, position: { x: u.pos.x, y: u.pos.y, z: 42, facing: u.facing } })),
@@ -57,23 +55,11 @@ export class Visuals {
     this.system.update();
   }
 
-  #emit(opcode: number, payload: Uint8Array): void {
-    for (const handler of this.#handlers.get(opcode) ?? []) handler({ payload });
-  }
-
   #apply(event: StreamEvent, ground: (x: number, y: number) => number): void {
-    if (event.e === "cast" && event.ms > 0) {
-      // SMSG_SPELL_START: caster item, caster, cast count, spell, flags, cast time.
-      this.#emit(OPCODES.SMSG_SPELL_START, new PacketWriter().packedGuid(guid(event.unit)).packedGuid(guid(event.unit)).u8(0).u32(event.spell).u32(0).i32(event.ms).u32(0).toUint8Array());
-    } else if (event.e === "spell") {
-      // SMSG_SPELL_GO: caster item, caster, cast count, spell, flags, time, hits, misses, targets.
-      const writer = new PacketWriter().packedGuid(guid(event.unit)).packedGuid(guid(event.unit)).u8(0).u32(event.spell).u32(0).u32(0);
-      if (event.target !== null) writer.u8(1).u64(guid(event.target)); else writer.u8(0);
-      writer.u8(0);
-      if (event.target !== null) writer.u32(TARGET_UNIT).packedGuid(guid(event.target));
-      else if (event.at) writer.u32(0x40).packedGuid(0n).f32(event.at.x).f32(event.at.y).f32(ground(event.at.x, event.at.y));
-      else writer.u32(0);
-      this.#emit(OPCODES.SMSG_SPELL_GO, writer.toUint8Array());
+    if (event.e === "cast" && event.ms > 0) this.#bus.start(guid(event.unit), event.spell, event.ms);
+    else if (event.e === "spell") {
+      const at = event.at && { x: event.at.x, y: event.at.y, z: ground(event.at.x, event.at.y) };
+      this.#bus.go(guid(event.unit), event.spell, event.target === null ? null : guid(event.target), at);
     }
   }
 }
