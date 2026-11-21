@@ -8,6 +8,7 @@ import { halfMissing, textsMissing } from "./editing.ts";
 import { whyText } from "./labels.ts";
 import { bossOf } from "../engine/bosses/index.ts";
 import { fillNames } from "../engine/names.ts";
+import { checkValue } from "../engine/recording.ts";
 
 const MODES: Placement["mode"][] = ["fixed", "boss", "spread", "stay", "same", "same-phase", "pull"];
 
@@ -272,13 +273,13 @@ export class Inspector {
       const line = document.createElement("div");
       line.className = "why";
       const off = order ? Math.hypot(order.x - u.x, order.y - u.y) : 0;
-      line.textContent = `${e.l.why} · ${u.name}: ${order ? `${whyText(e.l, order.why, { coldflame: e.names.coldflame, spike: e.names.boneSpike, rule: (id) => e.ruleLabel(id) })} (${e.num(off, 1, true)} ${e.l.yd})` : "—"}`;
+      line.textContent = `${e.l.why} · ${u.name}: ${order ? `${whyText(e.l, order.why, { rule: (id) => e.ruleLabel(id), unit: (kind) => e.names.creature(bossOf(e.book.boss).units[kind]!.entry), spell: (id) => e.names.spell(id) })} (${e.num(off, 1, true)} ${e.l.yd})` : "—"}`;
       box.append(line);
     }
   }
 
   renderChecks(): void {
-    const e = this.#editor, l = e.l, n = e.names;
+    const e = this.#editor, l = e.l;
     if (this.#tab !== "results") return;
     const box = this.#body;
     const s = e.recording?.summary;
@@ -292,13 +293,19 @@ export class Inspector {
       d.append(a, b); box.append(d);
     };
     const slot = (id: string | null) => (id ? e.slotLabel(id) : "?");
-    if (e.start === "pull") row(`${n.boneStorm}: ${l.stormAt}`, s.storm === null ? l.none : `${e.num(s.storm / 1000, 1, true)} s`);
-    row(`${n.boneStorm}: ${l.charges}`, s.charges.length ? s.charges.slice(0, 4).map((c) => `${c.name} (${slot(c.slot)})`).join(" → ") : l.none);
-    if (e.difficulty.endsWith("h")) row(l.disengages, String(s.disengages));
+    const heroic = e.difficulty.endsWith("h");
+    // The boss module's checks (BossModule.checks), then the engine's own.
+    for (const check of bossOf(e.book.boss).checks) {
+      if (check.only?.start !== undefined && check.only.start !== e.start) continue;
+      if (check.only?.heroic !== undefined && check.only.heroic !== heroic) continue;
+      const value = checkValue(s, check.id) ?? null;
+      const text = value === null ? l.none
+        : typeof value === "number" ? (check.show === "seconds" ? `${e.num(value / 1000, 1, true)} s` : String(value))
+        : value.length ? value.slice(0, 4).map((c) => `${c.name} (${slot(c.slot)})`).join(" → ") : l.none;
+      row(fillNames(check.label[e.locale], e.names), text, typeof value === "number" && check.bad !== undefined && value > check.bad);
+    }
     if (e.start === "pull") row(l.bossOff, `${e.num(s.bossOff, 1, true)} ${l.yd}`, s.bossOff > 12);
-    row(`${n.coldflame}: ${l.stackFlame}`, String(s.stackFlame), s.stackFlame > 0);
     row(l.deaths, s.deaths.length ? s.deaths.join(", ") : l.none, s.deaths.length > 0);
-    row(`${n.boneSpike}: ${l.killed}`, String(s.spikesKilled));
     row(l.bossHp, `${e.num(s.bossHp, 0)} %`);
     const batch = document.createElement("button");
     batch.textContent = e.batch === "running" ? l.batchRunning : l.batch;

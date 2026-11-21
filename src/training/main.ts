@@ -155,7 +155,7 @@ async function boot(): Promise<void> {
   const me = inWorld(world).find((u) => u.ai.controlled);
   const driver = new Driver(world, systems);
   const adapter = new Adapter();
-  const visuals = new Visuals(world, readBytes, async (ids) => {
+  const visuals = new Visuals(world, module, readBytes, async (ids) => {
     const response = await fetch(`${gateway}/v1/${locale}/spells?ids=${ids.join(",")}`);
     if (!response.ok) throw new Error(`gateway answered ${response.status} for spell records`);
     return (await response.json()) as { id: number; visual: number; speed: number; auraVision: number }[];
@@ -172,7 +172,7 @@ async function boot(): Promise<void> {
     unitAlpha: (guid) => visuals.system.alpha(guid),
   });
   adapter.ground = (x, y) => view.groundAt(x, y, module.room.probe) ?? module.room.floor;
-  const overlay = new Overlay(view, world, module.room.probe);
+  const overlay = new Overlay(view, world, module.room.probe, module);
   if (me) { adapter.controlled = me.id; overlay.controlled = me.id; overlay.spots = "self"; }
 
   // Spell names and icons from the locale's Spell.dbc (game text from game data, decision 9).

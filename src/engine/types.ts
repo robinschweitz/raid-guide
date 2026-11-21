@@ -55,7 +55,7 @@ export interface Unit {
 
 /**
  * Why an order puts a bot where it does, as data: the pages say it in the reader's language
- * (the tactics editor's labels). `fire`: Coldflame burns by the spot, so the leash is wider.
+ * (the tactics editor's labels). `zone`: burning ground by the spot (its spell), so the leash is wider.
  */
 export type Why = (
   | { kind: "hold"; off: number }
@@ -64,9 +64,9 @@ export type Why = (
   | { kind: "spread"; radius: number; place: number; of: number }
   | { kind: "pull" }
   | { kind: "stay" }
-  /** A mechanic rule moved it: into reach of a Bone Spike it cannot hit from its stage spot. */
-  | { kind: "spike"; rule: string }
-) & { fire?: boolean };
+  /** A mechanic rule moved it: into reach of a unit of this kind it cannot hit from its stage spot. */
+  | { kind: "rule"; rule: string; unit: string }
+) & { zone?: number };
 
 /** A bot's order from the director: where to stand, how far off is fine, and why. */
 export interface Order {

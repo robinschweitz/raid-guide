@@ -2804,3 +2804,25 @@ Not yet for characters: weapons, helms and shoulders (attached models), the helm
   - Still Marrowgar-named until C2: `GameNames`' boneStorm/boneSpikes/coldflame/boneSpike (the
     summary's checks and the reasons' words), the recording's patches/charge, the overlay's and
     visuals' Coldflame and charge.
+- **Boss module, plan C2, the format change (docs/superpowers/plans/2026-11-21-boss-module-c2.md):**
+  - `Frame.patches` and `Frame.charge` became `Frame.marks` (zones and lines from `BossModule.marks`);
+    the summary's storm, charges, Disengages, stack Coldflame and spikes killed became
+    `Summary.checks` from `BossModule.checks` (label Words with placeholders, how the value reads,
+    when shown, problem threshold, ten-seed aggregation); the summary keeps over, bossOff, deaths,
+    stages, bossHp, engaged. Reasons: `{ kind: "rule", rule, unit }` and `zone: spell` instead of
+    "spike" and `fire`.
+  - The editor (both maps, the 3D effects, the timeline's cast bars and charge ticks, the results
+    tab, the ten-seed line, the reasons), the training page (overlay, effects, HUD's boss by kind)
+    and `tools/sim.ts` read the new shapes; the pages no longer take the boss to be unit 0;
+    `GameNames` lost its Marrowgar fields; nothing in src/tactics, src/training or tools imports his
+    script any more.
+  - Proof: with a temporary projection of the new format back to the old shape (key by key, in the
+    old order) all 36 reference runs kept their stored hashes; then the projection was removed and
+    new hashes written (`node tools/golden.ts --write`). Tests 365 pass (2 skipped).
+  - Checked in the browser: the results tab (deDE: "Knochensturm: Wirken nach dem Pull 47,6 s",
+    the charges chain, "Eisflamme: Treffer auf dem Stack 0", "Knochenstachel: getötet 10"; enGB the
+    same), the ten-seed line from the checks, the Coldflame rings in 2D and 3D, the charge line in 3D
+    to the right bait spot, the timeline's charge ticks, the far-spike reason ("goes to a Bone
+    Spike…"), the training page's rings, charge line and fire; no errors.
+  - The results tab's order changed slightly: the module's checks first, then the boss's distance,
+    deaths and health.

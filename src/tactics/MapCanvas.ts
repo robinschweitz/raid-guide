@@ -260,7 +260,7 @@ export class MapCanvas implements MapSurface {
       g.setLineDash([]);
     };
 
-    for (const patch of frame.patches) ring(patch, 3 * s, "rgba(120, 200, 255, 0.85)", "rgba(80, 160, 255, 0.25)");
+    for (const m of frame.marks) if (m.kind === "zone") ring(m, m.radius * s, "rgba(120, 200, 255, 0.85)", "rgba(80, 160, 255, 0.25)");
 
     // The bots' orders: a ring at the spot (its leash), a line from the unit when it is away.
     for (const u of frame.units) {
@@ -276,10 +276,10 @@ export class MapCanvas implements MapSurface {
       }
     }
 
-    // Bone Storm's charge.
-    const boss = frame.units[0];
-    if (frame.charge && boss) {
-      const a = this.toScreen(boss), b = this.toScreen(frame.charge);
+    // The module's lines (Marrowgar's: Bone Storm's charge, from him to where he charges).
+    for (const m of frame.marks) {
+      if (m.kind !== "line") continue;
+      const a = this.toScreen(m.from), b = this.toScreen(m.to);
       g.strokeStyle = "rgba(255, 70, 70, 0.95)"; g.lineWidth = px(3); g.setLineDash([px(8), px(5)]);
       g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.setLineDash([]);
     }

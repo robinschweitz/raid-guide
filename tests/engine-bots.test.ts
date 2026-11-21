@@ -56,7 +56,7 @@ test("the far-spike rule: the ranged go to a spike they cannot hit from the stac
       if (e.e === "spawn" && e.kind === "spike") born.set(e.unit, e.t);
       if (e.e === "death" && born.has(e.unit)) longest = Math.max(longest, e.t - born.get(e.unit)!);
     }
-    ruled += a.frames.filter((f) => Object.values(f.orders).some((o) => o?.why.kind === "spike")).length;
+    ruled += a.frames.filter((f) => Object.values(f.orders).some((o) => o?.why.kind === "rule")).length;
   }
   assert.ok(ruled > 0, "the rule moved someone");
   assert.ok(longest < 8000, `a spike lived ${longest} ms`);

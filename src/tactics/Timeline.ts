@@ -89,8 +89,9 @@ export class Timeline {
     // charges (red ticks), players' deaths (a white cross).
     const row = band + px(4), rowH = h - row - px(2);
     const show = bossOf(r.boss).show;
+    const bossId = r.frames[0]?.units.find((u) => u.kind === "boss")?.id;
     for (const ev of r.events) {
-      if (ev.e === "cast" && ev.unit === 0) {
+      if (ev.e === "cast" && ev.unit === bossId) {
         // His casts as the module marks them: a coloured bar over the cast time, or an icon.
         const mark = show.timeline.find((m) => m.spell === ev.spell);
         const sprite = mark?.mark === "icon" ? e.icons?.spell(mark.icon) : undefined;
@@ -98,13 +99,20 @@ export class Timeline {
         else if (sprite) Icons.draw(g, sprite, x(ev.t) + px(7), row + rowH / 2, Math.min(rowH, px(16)));
         else { g.fillStyle = "#e8d8a8"; g.fillRect(x(ev.t), row, Math.max(px(2), x(ev.ms)), px(5)); }
       }
-      if (ev.e === "move" && ev.unit === 0 && ev.speed === 25) { g.fillStyle = "#ff3b3b"; g.fillRect(x(ev.t) - px(1), row + px(7), px(2), rowH - px(7)); }
       if (ev.e === "death") {
         const kind = r.frames[0]!.units.find((u) => u.id === ev.unit)?.kind;
         if (kind === "player") { g.font = `bold ${px(13)}px system-ui, sans-serif`; g.fillStyle = "#fff"; g.fillText("✝", x(ev.t) - px(4), h - px(4)); }
         // His death, the fight's end: his skull mark.
         if (kind === "boss" && e.icons) Icons.draw(g, e.icons.raidTarget(8), x(ev.t), row + rowH / 2, Math.min(rowH, px(16)));
       }
+    }
+    // A charge's line beginning in a frame (BossModule.marks): a red tick.
+    let line: string | null = null;
+    for (const f of r.frames) {
+      const m = f.marks.find((each) => each.kind === "line");
+      const key = m && m.kind === "line" ? `${m.to.x},${m.to.y}` : null;
+      if (key && key !== line) { g.fillStyle = "#ff3b3b"; g.fillRect(x(f.t) - px(1), row + px(7), px(2), rowH - px(7)); }
+      line = key;
     }
     // The cursor over everything.
     g.fillStyle = "#ffd200"; g.fillRect(x(e.t) - px(1), 0, px(2), h);

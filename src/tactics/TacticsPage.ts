@@ -8,7 +8,7 @@ import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
 import { entranceOf, type Phase, type Placement, type Playbook, type Words } from "../engine/playbook.ts";
 import type { Start } from "../engine/scenario.ts";
 import type { World } from "../engine/types.ts";
-import { simulate, type Frame, type Recording, type Summary } from "../engine/recording.ts";
+import { simulate, type Frame, type Recording, type Summary, checkValue } from "../engine/recording.ts";
 import { bossOf } from "../engine/bosses/index.ts";
 import { fillNames } from "../engine/names.ts";
 import { angleTo, dist, offset } from "../engine/geometry.ts";
@@ -256,11 +256,25 @@ export class TacticsPage implements Editor {
     const book = structuredClone(this.#book);
     const next = () => {
       if (results.length === 10) {
-        const firsts = new Map<string, number>();
-        for (const r of results) { const c = r.charges[0]; const key = c ? this.slotLabel(c.slot ?? "?") : l.none; firsts.set(key, (firsts.get(key) ?? 0) + 1); }
+        // The boss module's checks that aggregate (BossModule.checks' batch), then the deaths.
+        const parts: string[] = [];
+        for (const check of bossOf(this.#book.boss).checks) {
+          const label = fillNames(check.label[this.locale], this.names);
+          if (check.batch === "first-slot") {
+            const firsts = new Map<string, number>();
+            for (const r of results) {
+              const chain = checkValue(r, check.id);
+              const first = Array.isArray(chain) ? (chain as readonly { slot: string | null }[])[0] : undefined;
+              const key = first ? this.slotLabel(first.slot ?? "?") : l.none;
+              firsts.set(key, (firsts.get(key) ?? 0) + 1);
+            }
+            parts.push(`${label}, ${l.first}: ${[...firsts].map(([k, v]) => `${k} ${v}×`).join(", ")}`);
+          } else if (check.batch === "sum") {
+            parts.push(`${label} ${results.reduce((a, r) => a + Number(checkValue(r, check.id) ?? 0), 0)}`);
+          }
+        }
         const deaths = results.reduce((a, r) => a + r.deaths.length, 0);
-        const flame = results.reduce((a, r) => a + r.stackFlame, 0);
-        this.#batch = `${l.batchResult}: ${l.firstCharge} ${[...firsts].map(([k, v]) => `${k} ${v}×`).join(", ")} · ${l.deaths} ${deaths} · ${this.names.coldflame} ${flame}`;
+        this.#batch = `${l.batchResult}: ${[...parts, `${l.deaths} ${deaths}`].join(" · ")}`;
         this.#inspector.renderChecks();
         return;
       }
@@ -289,7 +303,7 @@ export class TacticsPage implements Editor {
 
   handle(frame: Frame | null): { handle: MapPoint | null; anchor: MapPoint | null } {
     const place = this.place();
-    const boss = frame?.units[0];
+    const boss = frame?.units.find((u) => u.kind === "boss");
     if (!place || !frame || !boss) return { handle: null, anchor: null };
     const middle = { x: this.#book.middle[0], y: this.#book.middle[1] };
     const relative = (p: Placement) => offset(boss, frame.bossFrame + ((p.angle ?? 0) * Math.PI) / 180, p.distance ?? 0);
@@ -393,7 +407,7 @@ export class TacticsPage implements Editor {
   #drag(to: MapPoint, done: boolean): void {
     const place = this.place();
     const frame = this.frame;
-    const boss = frame?.units[0];
+    const boss = frame?.units.find((u) => u.kind === "boss");
     if (!place || !frame || !boss) return;
     if (!this.#dragStarted) { this.#remember(); this.#dragStarted = true; }
     if (place.mode === "fixed" || (place.mode === "spread" && place.center !== "boss")) place.at = [round1(to.x), round1(to.y)];

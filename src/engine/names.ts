@@ -33,13 +33,14 @@ export function moduleWords(module: BossModule): { path: string; words: Words }[
   for (const [id, r] of Object.entries(module.reactions)) all.push({ path: `reactions.${id}`, words: r.label });
   for (const s of module.starts) if (s.label && "words" in s.label) all.push({ path: `starts.${s.id}`, words: s.label.words });
   module.room.lines.forEach((line, i) => all.push({ path: `room.lines.${i}`, words: line.label }));
+  for (const c of module.checks) all.push({ path: `checks.${c.id}`, words: c.label });
   for (const [entry, words] of Object.entries(module.texts.names)) all.push({ path: `texts.names.${entry}`, words });
   return all;
 }
 
 /** The spells whose names (and icons) a module's pages load: casts, HUD spells, icons, starts and every {spell:…}. */
 export function spellsNamed(module: BossModule): number[] {
-  const ids = new Set<number>([...module.show.casts, ...module.show.hud, ...Object.values(module.show.icons)]);
+  const ids = new Set<number>([...module.show.casts, ...module.show.hud, ...Object.values(module.show.icons), ...module.show.zones]);
   for (const s of module.starts) if (s.label && "spell" in s.label) ids.add(s.label.spell);
   for (const { words } of moduleWords(module))
     for (const text of Object.values(words)) for (const m of text.matchAll(PLACEHOLDER)) if (m[1] === "spell") ids.add(Number(m[2]));

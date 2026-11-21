@@ -45,19 +45,14 @@ const enGB = {
   stayHint: "Stays where it stands as the stage begins.",
   gateHint: "Before the pull the raid waits at the entrance in rows of five: drag the entrance (the yellow square) on the map.",
   checks: "What the bots did",
-  stormAt: "cast after the pull",
-  charges: "Charges",
-  disengages: "Disengage used",
   bossOff: "Boss off his spot 10 s after the pull",
-  stackFlame: "hits on the stack",
   deaths: "Deaths",
   none: "none",
-  killed: "killed",
   bossHp: "Boss health left",
   batch: "Test 10 seeds",
   batchRunning: "Testing…",
   batchResult: "10 seeds",
-  firstCharge: "first charge",
+  first: "first",
   save: "Save",
   saved: "Saved; the bots and the training page use it now.",
   unsaved: "Unsaved changes",
@@ -91,8 +86,8 @@ const enGB = {
   whySpread: "spread {radius} {yd}, place {place} of {of}",
   whyPull: "just outside his aggro range",
   whyStay: "stays where it stood",
-  whyFire: "{coldflame} by the spot",
-  whySpike: "rule “{rule}”: goes to a {spike} it cannot hit from its spot",
+  whyZone: "{zone} by the spot",
+  whyRule: "rule “{rule}”: goes to a {unit} it cannot hit from its spot",
   rules: "Rules (in every stage)",
   ruleName: "Rule name",
   ruleSlots: "For",
@@ -148,19 +143,14 @@ const deDE: Labels = {
   stayHint: "Bleibt, wo sie zu Beginn der Phase steht.",
   gateHint: "Vor dem Pull wartet der Schlachtzug in Fünferreihen am Eingang: zieh den Eingang (das gelbe Quadrat) auf der Karte.",
   checks: "Was die Bots gemacht haben",
-  stormAt: "Wirken nach dem Pull",
-  charges: "Anstürme",
-  disengages: "Rückzug benutzt",
   bossOff: "Boss 10 s nach dem Pull von seinem Platz",
-  stackFlame: "Treffer auf dem Stack",
   deaths: "Tode",
   none: "keine",
-  killed: "getötet",
   bossHp: "Gesundheit des Bosses übrig",
   batch: "10 Seeds testen",
   batchRunning: "Teste…",
   batchResult: "10 Seeds",
-  firstCharge: "erster Ansturm",
+  first: "erster",
   save: "Speichern",
   saved: "Gespeichert; die Bots und die Trainingsseite nutzen es jetzt.",
   unsaved: "Ungespeicherte Änderungen",
@@ -192,8 +182,8 @@ const deDE: Labels = {
   whySpread: "verteilt auf {radius} {yd}, Platz {place} von {of}",
   whyPull: "knapp außerhalb seiner Aggroreichweite",
   whyStay: "bleibt, wo sie stand",
-  whyFire: "{coldflame} am Platz",
-  whySpike: "Regel „{rule}“: geht zu einem {spike}, den sie von ihrem Platz aus nicht trifft",
+  whyZone: "{zone} am Platz",
+  whyRule: "Regel „{rule}“: geht zu einem {unit}, den sie von ihrem Platz aus nicht trifft",
   rules: "Regeln (in jeder Phase)",
   ruleName: "Name der Regel",
   ruleSlots: "Für",
@@ -215,7 +205,7 @@ export function formatNumber(l: Labels, value: number, digits = 1, fixed = false
 }
 
 /** An order's reason in the labels' language. */
-export function whyText(l: Labels, why: Why, names: { coldflame: string; spike: string; rule(id: string): string }): string {
+export function whyText(l: Labels, why: Why, names: { rule(id: string): string; unit(kind: string): string; spell(id: number): string }): string {
   const n = (v: number) => formatNumber(l, v);
   const fill = (template: string, values: Record<string, string>) =>
     template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? `{${key}}`);
@@ -223,9 +213,9 @@ export function whyText(l: Labels, why: Why, names: { coldflame: string; spike: 
     : why.kind === "fixed" ? fill(l.whyFixed, { x: n(why.x), y: n(why.y) })
     : why.kind === "boss" ? fill(l.whyBoss, { distance: n(why.distance), angle: n(why.angle), yd: l.yd })
     : why.kind === "spread" ? fill(l.whySpread, { radius: n(why.radius), place: String(why.place), of: String(why.of), yd: l.yd })
-    : why.kind === "spike" ? fill(l.whySpike, { spike: names.spike, rule: names.rule(why.rule) })
+    : why.kind === "rule" ? fill(l.whyRule, { unit: names.unit(why.unit), rule: names.rule(why.rule) })
     : why.kind === "pull" ? l.whyPull
     : l.whyStay;
-  return why.fire ? `${text}, ${fill(l.whyFire, { coldflame: names.coldflame })}` : text;
+  return why.zone !== undefined ? `${text}, ${fill(l.whyZone, { zone: names.spell(why.zone) })}` : text;
 }
 export type { Labels };

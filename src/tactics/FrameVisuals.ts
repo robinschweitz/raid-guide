@@ -3,7 +3,7 @@
 // Visuals feeds it from the live engine. Only what is a state at a moment can be scrubbed:
 // - auras' state kits, from the units' auras in the frame (Bone Storm's state kit whirls him for the
 //   whole storm; the Impaled aura's kit on a pinned player);
-// - the Coldflame patches' ground effects (their dynamic objects' area kits), one per patch id;
+// - the boss's zones' ground effects (their spells' area kits), one per zone id;
 // - a cast with a cast time is a state too: its precast kit is held while the moment lies inside the
 //   cast (SMSG_SPELL_START), and released when it leaves it without the go (SMSG_SPELL_FAILED_OTHER).
 // A go (the cast and impact kits, SMSG_SPELL_GO) belongs to a moment, not a state: it plays when the
@@ -12,8 +12,7 @@
 
 import { SpellVisuals } from "../world/SpellVisuals.ts";
 import { SpellVisualTables } from "../data/SpellVisualTables.ts";
-import { MARROWGAR } from "../engine/bosses/marrowgar/script.ts";
-import type { Frame } from "../engine/recording.ts";
+import type { Mark } from "../engine/boss.ts";
 import type { StreamEvent } from "../engine/stream.ts";
 import { PacketBus } from "../training/castPackets.ts";
 import { castsAt } from "./casts.ts";
@@ -36,7 +35,7 @@ export class FrameVisuals {
   readonly #records = new Map<number, SpellRecordLike>();
   #tables: SpellVisualTables | undefined;
   #units: readonly UnitAt[] = [];
-  #patches: Frame["patches"] = [];
+  #zones: Extract<Mark, { kind: "zone" }>[] = [];
   readonly #bus = new PacketBus();
   /** The casts whose precast kit is held: caster → spell. */
   readonly #held = new Map<bigint, number>();
@@ -62,7 +61,7 @@ export class FrameVisuals {
       want,
       tables: () => this.#tables,
       auras: () => this.#units.filter((u) => u.shown && u.alive && u.auras.length).map((u) => [GUID_BASE + BigInt(u.id), u.auras] as [bigint, readonly number[]]),
-      areas: () => this.#patches.map((p) => ({ guid: AREA_BASE + BigInt(p.id), spellId: MARROWGAR.spells.coldflameDamage, position: { x: p.x, y: p.y, z: this.ground(p.x, p.y), facing: 0 } })),
+      areas: () => this.#zones.map((z) => ({ guid: AREA_BASE + BigInt(z.id), spellId: z.spell, position: { x: z.x, y: z.y, z: this.ground(z.x, z.y), facing: 0 } })),
       log,
     });
   }
@@ -70,14 +69,14 @@ export class FrameVisuals {
   /** Asks for spell records ahead (an aura's state kit is looked up only once its record is there). */
   readonly want: (ids: number[]) => void;
 
-  /** The moment's units, patches and run; none when the 3D view is off (their effects end). */
-  show(units: readonly UnitAt[], patches: Frame["patches"], run?: FrameRun): void {
+  /** The moment's units, marks and run; none when the 3D view is off (their effects end). */
+  show(units: readonly UnitAt[], marks: readonly Mark[], run?: FrameRun): void {
     this.#units = units;
-    this.#patches = patches;
+    this.#zones = marks.filter((m): m is Extract<Mark, { kind: "zone" }> => m.kind === "zone");
     this.#casts(run);
     const spells = new Set<number>();
     for (const u of units) for (const spell of u.auras) spells.add(spell);
-    if (patches.length) spells.add(MARROWGAR.spells.coldflameDamage);
+    for (const z of this.#zones) spells.add(z.spell);
     this.want([...spells]);
   }
 

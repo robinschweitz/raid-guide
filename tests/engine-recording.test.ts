@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { simulate } from "../src/engine/recording.ts";
+import { checkValue, simulate } from "../src/engine/recording.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 
 const playbook = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
@@ -20,14 +20,14 @@ test("the same plan and seed give the same recording; the storm start's first ch
   const a = simulate({ playbook, seed: 5, start: "storm", difficulty: "10n", seconds: 30 });
   const b = simulate({ playbook, seed: 5, start: "storm", difficulty: "10n", seconds: 30 });
   assert.deepEqual(a.summary, b.summary);
-  assert.equal(a.summary.charges[0]?.slot, "ot");
+  assert.equal((checkValue(a.summary, "charges") as readonly { slot: string | null }[])[0]?.slot, "ot");
 });
 
 test("a changed plan changes the result: the off tank's storm spot moved into the stack loses him charge 1", () => {
   const moved = structuredClone(playbook);
   for (const phase of moved.phases) if (phase.places["ot"]) phase.places["ot"] = { mode: "boss", distance: 4.6, angle: 180 };
   const r = simulate({ playbook: moved, seed: 5, start: "storm", difficulty: "10n", seconds: 30 });
-  assert.notEqual(r.summary.charges[0]?.slot, "ot");
+  assert.notEqual((checkValue(r.summary, "charges") as readonly { slot: string | null }[])[0]?.slot, "ot");
 });
 
 test("a moved entrance moves where the raid waits and the pull spot, but not his facing", () => {

@@ -171,9 +171,9 @@ export function planFor(world: World, run: RunState, book: Playbook, b: Unit, un
   }
   if (place.tolerance && place.tolerance > 0 && mode !== "hold") leash = place.tolerance;
   // Burning ground by the spot (within a yard of where it hurts): the leash widens so stepping out of
-  // it is not undone (the module's hazards). `why.fire` keeps its name until the format change (plan C).
+  // it is not undone (the module's hazards).
   for (const zone of module.zones(world))
-    if (dist(zone.pos, spot) < zone.radius + 1) { leash = Math.max(leash, 10); why.fire = true; break; }
+    if (dist(zone.pos, spot) < zone.radius + 1) { leash = Math.max(leash, 10); why.zone = zone.spell; break; }
   const order: Order = { slot, stage, mode, spot, leash, why };
   if (own?.react) { order.react = own.react; order.reactDistance = own.reactDistance ?? 12; }
   return order;
@@ -228,8 +228,7 @@ export const director: System = (world) => {
  * Each playbook rule kind is one of the boss module's engine rules:
  * - `reach` (Marrowgar's far-spike): the nearest living unit of the rule's kind the bot cannot hit from
  *   its stage spot; it stands 3 yd inside its reach on the side towards that spot, so the walk there and
- *   back is short. The stage's order comes back by itself once that unit is dead. Its `why` keeps the
- *   kind "spike" until the format change (plan C).
+ *   back is short. The stage's order comes back by itself once that unit is dead.
  */
 export function mechanics(world: World, run: RunState, book: Playbook, unit: Unit, order: Order): Order {
   const slot = run.slotOf[unit.id];
@@ -244,7 +243,7 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
       .sort((x, y) => dist(x.pos, unit.pos) - dist(y.pos, unit.pos) || x.id - y.id)[0];
     if (!far) continue;
     const spot = offset(far.pos, angleTo(far.pos, order.spot), Math.max(1, reach(unit, far) - 3));
-    return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 1.5, why: { kind: "spike", rule: rule.id } };
+    return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 1.5, why: { kind: "rule", rule: rule.id, unit: def.unit } };
   }
   return order;
 }

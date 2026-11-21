@@ -14,10 +14,6 @@ import type { GameNameLookup } from "../engine/names.ts";
 
 export interface GameNames extends GameNameLookup {
   boss: string;
-  boneStorm: string;
-  boneSpikes: string;
-  coldflame: string;
-  boneSpike: string;
   /** GlobalStrings RAID_DIFFICULTY1 / RAID_DIFFICULTY3 (10 normal / heroic). */
   normal: string;
   heroic: string;

@@ -5,7 +5,6 @@
 
 import { requireClientLocale } from "../locale/ClientLocale.ts";
 import { loadGlobalStrings } from "../training/GlobalStrings.ts";
-import { MARROWGAR } from "../engine/bosses/marrowgar/script.ts";
 import { requireWords, type Playbook } from "../engine/playbook.ts";
 import type { World } from "../engine/types.ts";
 import { TacticsPage } from "./TacticsPage.ts";
@@ -38,8 +37,8 @@ async function boot(): Promise<void> {
     return requireWords((await r.json()) as Playbook);
   });
   const module = bossOf(book.boss);
-  // His spells' names and icons (names.ts spellsNamed) and the one the editor still names itself until C2.
-  const spellIds = [...new Set([...spellsNamed(module), MARROWGAR.spells.coldflameDamage])];
+  // His spells' names and icons (names.ts spellsNamed).
+  const spellIds = spellsNamed(module);
   const [strings, records] = await Promise.all([
     loadGlobalStrings(readBytes),
     fetch(`${gateway}/v1/${locale}/spells?ids=${spellIds.join(",")}`).then(async (r) => {
@@ -57,8 +56,7 @@ async function boot(): Promise<void> {
   new TacticsPage(document.getElementById("app")!, {
     locale, labels: LABELS[locale], book,
     names: {
-      boss: name(module.units["boss"]!.entry), boneSpike: name(36619),
-      boneStorm: spell(MARROWGAR.spells.boneStorm), boneSpikes: spell(MARROWGAR.spells.boneSpikeGraveyard), coldflame: spell(MARROWGAR.spells.coldflameDamage),
+      boss: name(module.units["boss"]!.entry),
       normal: global("RAID_DIFFICULTY1"), heroic: global("RAID_DIFFICULTY3"),
       spells: new Map(spellsNamed(module).map((id) => [id, spell(id)])),
       spell, creature: name,

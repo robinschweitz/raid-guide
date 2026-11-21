@@ -2,18 +2,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LABELS, formatNumber, whyText } from "../src/tactics/labels.ts";
 
-const DE = { coldflame: "Eisflamme", spike: "Knochenstachel", rule: () => "Stachel außerhalb des Stacks" };
-const EN = { coldflame: "Coldflame", spike: "Bone Spike", rule: () => "Spikes outside the stack" };
+const DE = { spell: () => "Eisflamme", unit: () => "Knochenstachel", rule: () => "Stachel außerhalb des Stacks" };
+const EN = { spell: () => "Coldflame", unit: () => "Bone Spike", rule: () => "Spikes outside the stack" };
 
 test("an order's reason reads in the page's language, with its numbers in that language's way", () => {
   const { enGB, deDE } = LABELS;
   assert.equal(whyText(deDE, { kind: "boss", distance: 4.6, angle: 180 }, DE), "4,6 m von ihm bei 180°");
   assert.equal(whyText(enGB, { kind: "boss", distance: 4.6, angle: 180 }, EN), "4.6 yd from him at 180°");
-  assert.equal(whyText(deDE, { kind: "fixed", x: -424.4, y: 2211.3, fire: true }, DE), "fester Platz x -424,4 · y 2211,3, Eisflamme am Platz");
+  assert.equal(whyText(deDE, { kind: "fixed", x: -424.4, y: 2211.3, zone: 69146 }, DE), "fester Platz x -424,4 · y 2211,3, Eisflamme am Platz");
   assert.equal(whyText(deDE, { kind: "pull" }, DE), "knapp außerhalb seiner Aggroreichweite");
   assert.equal(whyText(deDE, { kind: "hold", off: 12.345 }, DE), "holt ihn auf seinen Platz zurück (12,3 m entfernt)");
   assert.equal(whyText(enGB, { kind: "spread", radius: 8, place: 2, of: 3 }, EN), "spread 8 yd, place 2 of 3");
-  assert.equal(whyText(deDE, { kind: "spike", rule: "far-spikes" }, DE), "Regel „Stachel außerhalb des Stacks“: geht zu einem Knochenstachel, den sie von ihrem Platz aus nicht trifft");
+  assert.equal(whyText(deDE, { kind: "rule", rule: "far-spikes", unit: "spike" }, DE), "Regel „Stachel außerhalb des Stacks“: geht zu einem Knochenstachel, den sie von ihrem Platz aus nicht trifft");
   assert.equal(formatNumber(deDE, 47.6, 1, true), "47,6");
   assert.equal(formatNumber(enGB, 2211, 1, true), "2211.0");
 });

@@ -9,10 +9,32 @@
 // its victim; the bodies hit spikes before him (mod-playerbots' "icc spike"); the playbook's far-spike
 // rule; no walk back to his spot during the storm (he is passive, l.197).
 
-import type { BossModule } from "../../boss.ts";
+import type { BossModule, Mark, Zone } from "../../boss.ts";
+import type { World } from "../../types.ts";
+import { hasAura } from "../../combat.ts";
+import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import { inWorld } from "../../world.ts";
 import { EVENT_WARN_BONE_STORM, MARROWGAR, chargeTarget, engage, marrowgarAI, marrowgarHazards, spawnMarrowgar, stormCharges } from "./script.ts";
+
+/** His burning ground: the Coldflame patches (69146, 3 yd). */
+const zones = (world: World): Zone[] => inWorld(world)
+  .filter((u) => u.kind === "coldflame" && u.alive && u.ai["patch"])
+  .map((u) => ({ id: u.id, pos: u.pos, facing: u.facing, radius: 3, spell: MARROWGAR.spells.coldflameDamage }));
+
+/** The zones as marks, and Bone Storm's charge under way as a line to where he charges, at whom. */
+function marks(world: World): Mark[] {
+  const all: Mark[] = zones(world).map((z): Mark => ({ kind: "zone", id: z.id, x: z.pos.x, y: z.pos.y, radius: z.radius, spell: z.spell }));
+  const boss = inWorld(world).find((u) => u.kind === "boss");
+  if (boss && hasAura(boss, MARROWGAR.spells.boneStorm) && boss.move.kind === "point" && boss.move.speed === 25)
+    all.push({ kind: "line", from: { x: boss.pos.x, y: boss.pos.y }, to: { x: boss.move.to.x, y: boss.move.to.y }, target: chargeTarget(boss) });
+  return all;
+}
+
+/** The fight's zero (his engage), ms of the run. */
+const zero = (world: World) => eventsOf(world.events, "combat").find((e) => e.on)?.t ?? 0;
+/** The slots that stand together in the stack (owner's decision 8: kept in his check until playbook v3). */
+const STACK = new Set(["melee", "ranged", "healers"]);
 
 export const marrowgar: BossModule = {
   id: "marrowgar",
@@ -48,7 +70,46 @@ export const marrowgar: BossModule = {
       { spell: MARROWGAR.spells.boneSpikeGraveyard, mark: "icon", icon: "spike" },
     ],
     icons: { spike: MARROWGAR.spells.impale },
+    zones: [MARROWGAR.spells.coldflameDamage],
   },
+  // The checks the tactics editor's results list (recording.ts summarise had them before plan C2).
+  checks: [
+    {
+      id: "storm", show: "seconds", only: { start: "pull" },
+      label: { enGB: "{spell:69076}: cast after the pull", deDE: "{spell:69076}: Wirken nach dem Pull" },
+      measure: (world) => {
+        const cast = eventsOf(world.events, "cast").find((e) => e.spell === MARROWGAR.spells.boneStorm);
+        return cast ? cast.t - zero(world) : null;
+      },
+    },
+    {
+      id: "charges", show: "chain", batch: "first-slot",
+      label: { enGB: "{spell:69076}: Charges", deDE: "{spell:69076}: Anstürme" },
+      measure: (world) => {
+        const boss = inWorld(world).find((u) => u.kind === "boss")!;
+        return eventsOf(world.events, "move").filter((e) => e.unit === boss.id && e.speed === 25 && e.target !== undefined && e.target !== null)
+          .map((e) => ({ unit: e.target!, name: world.units[e.target!]!.name, slot: world.run!.slotOf[e.target!] ?? null }));
+      },
+    },
+    {
+      id: "disengages", show: "count", only: { heroic: true },
+      label: { enGB: "Disengage used", deDE: "Rückzug benutzt" },
+      measure: (world) => eventsOf(world.events, "spell").filter((e) => e.spell === 781).length,
+    },
+    {
+      id: "stackFlame", show: "count", bad: 0, batch: "sum",
+      label: { enGB: "{spell:69146}: hits on the stack", deDE: "{spell:69146}: Treffer auf dem Stack" },
+      measure: (world) => {
+        const stack = new Set(inWorld(world).filter((u) => STACK.has(world.run!.slotOf[u.id] ?? "")).map((u) => u.id));
+        return eventsOf(world.events, "damage").filter((e) => e.spell === MARROWGAR.spells.coldflameDamage && stack.has(e.unit)).length;
+      },
+    },
+    {
+      id: "spikesKilled", show: "count",
+      label: { enGB: "{unit:36619}: killed", deDE: "{unit:36619}: getötet" },
+      measure: (world) => eventsOf(world.events, "death").filter((e) => world.units[e.unit]!.kind === "spike").length,
+    },
+  ],
   texts: { names: texts.names, yells: texts.texts },
   spells: MARROWGAR.spells,
   // creature_template 36612 / 36619 / 36672 (npc_coldflame, an invisible trigger) and their
@@ -82,9 +143,8 @@ export const marrowgar: BossModule = {
     },
     { id: "spikes", label: { enGB: "A {unit:36619} stands", deDE: "Ein {unit:36619} steht" }, when: { alive: "spike" } },
   ],
-  zones: (world) => inWorld(world)
-    .filter((u) => u.kind === "coldflame" && u.alive && u.ai["patch"])
-    .map((u) => ({ id: u.id, pos: u.pos, facing: u.facing, radius: 3, spell: MARROWGAR.spells.coldflameDamage })),
+  zones,
+  marks,
   pursuits: (world) => {
     const boss = inWorld(world).find((u) => u.kind === "boss");
     const target = boss ? chargeTarget(boss) : null;

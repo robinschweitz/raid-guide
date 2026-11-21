@@ -96,6 +96,32 @@ export interface ShowDef {
   timeline: readonly ({ spell: number; mark: "bar"; color: string } | { spell: number; mark: "icon"; icon: string })[];
   /** Icons by key and the spell whose icon they are (the editor draws a spike as Impale's). */
   icons: Readonly<Record<string, number>>;
+  /** The spells of his burning ground (the bots' reasons name them; the views draw their areas). */
+  zones: readonly number[];
+}
+
+/** A mark of the moment the views draw: burning ground, or a line (a charge to its target). */
+export type Mark =
+  | { kind: "zone"; id: number; x: number; y: number; radius: number; spell: number }
+  | { kind: "line"; from: Vec; to: Vec; target: number | null };
+
+/** A check's value: a number, none, or a chain of units in order (name and slot). */
+export type CheckValue = number | null | readonly { unit: number; name: string; slot: string | null }[];
+
+/** One of the boss's checks of a run (the editor's results, the ten-seed line, tools/sim.ts). */
+export interface CheckDef {
+  id: string;
+  /** Our words, with {spell:…} and {unit:…} for game names. */
+  label: Words;
+  measure(world: World): CheckValue;
+  /** How the value reads: ms after the pull as seconds, a count, or a chain (its first four). */
+  show: "seconds" | "count" | "chain";
+  /** Shown only at this start, or only in heroic (or only in normal). */
+  only?: { start?: string; heroic?: boolean };
+  /** A count above this is drawn as a problem. */
+  bad?: number;
+  /** In the ten-seed line: the sum, or the first link's slot tallied. */
+  batch?: "sum" | "first-slot";
 }
 
 /** A run's start: the engine's "pull" or one of the boss's (Marrowgar: "storm", "spikes"). */
@@ -176,6 +202,10 @@ export interface BossModule {
   zones(world: World): Zone[];
   /** Who is being run at now. */
   pursuits(world: World): Pursuit[];
+  /** The moment's marks for the views (zones, lines). */
+  marks(world: World): Mark[];
+  /** His checks of a run, in the order the editor lists them. */
+  checks: readonly CheckDef[];
   /** Auras whose holder cannot act (its bot does nothing). */
   incapacitating: readonly number[];
   /** The bodies' default kill order before the boss. */

@@ -182,7 +182,7 @@ export class Hud {
   pressed(n: number, now: number): void { this.#flash.set(n, now + 150); }
 
   update(world: World, me: Unit | undefined, now: number): void {
-    const boss = world.units[0]!;
+    const boss = world.units.find((u) => u.kind === "boss")!;
     const bar = (frame: HTMLElement, selector: string, value: number, max: number, text: string) => {
       const b = frame.querySelector(selector) as HTMLElement;
       (b.firstElementChild as HTMLElement).style.width = `${max > 0 ? Math.max(0, Math.min(1, value / max)) * 100 : 0}%`;

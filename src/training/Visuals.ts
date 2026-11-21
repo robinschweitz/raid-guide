@@ -1,7 +1,7 @@
 // The client's own spell visuals (SpellVisuals.ts: kits, missiles, state kit animations) fed from the
 // engine's stream: a cast's start and go become the SMSG_SPELL_START / SMSG_SPELL_GO the system reads,
 // auras come from the engine units (Bone Storm's state kit 6464 whirls him for the whole storm), and the
-// Coldflame patches and Death and Decay are its ground effects (the dynamic objects' visuals).
+// boss's zones and Death and Decay are its ground effects (the dynamic objects' visuals).
 
 import { inWorld } from "../engine/world.ts";
 import { SpellVisuals } from "../world/SpellVisuals.ts";
@@ -9,7 +9,7 @@ import { SpellVisualTables } from "../data/SpellVisualTables.ts";
 import { PacketBus } from "./castPackets.ts";
 import type { World } from "../engine/types.ts";
 import type { StreamEvent } from "../engine/stream.ts";
-import { MARROWGAR } from "../engine/bosses/marrowgar/script.ts";
+import type { BossModule } from "../engine/boss.ts";
 
 const GUID_BASE = 0x1000n;
 const AREA_BASE = 0x8000_0000n;
@@ -27,7 +27,7 @@ export class Visuals {
   #ground: (x: number, y: number) => number = () => { throw new Error("Visuals.sync sets the floor before any area is drawn"); };
   readonly #world: World;
 
-  constructor(world: World, read: (path: string) => Promise<Uint8Array | undefined>, fetchSpells: (ids: number[]) => Promise<SpellRecordLike[]>, log: (message: string, error?: unknown) => void) {
+  constructor(world: World, module: BossModule, read: (path: string) => Promise<Uint8Array | undefined>, fetchSpells: (ids: number[]) => Promise<SpellRecordLike[]>, log: (message: string, error?: unknown) => void) {
     this.#world = world;
     void SpellVisualTables.load(read).then((tables) => { this.#tables = tables; }, (error: unknown) => log("spell visual tables", error));
     const want = async (ids: number[]) => {
@@ -43,9 +43,8 @@ export class Visuals {
       want,
       tables: () => this.#tables,
       auras: () => inWorld(world).filter((u) => u.alive && u.auras.length).map((u) => [guid(u.id), u.auras.map((a) => a.spell)] as [bigint, number[]]),
-      areas: () => world.units
-        .filter((u) => u.alive && u.kind === "coldflame" && u.ai.patch)
-        .map((u) => ({ guid: AREA_BASE + BigInt(u.id), spellId: MARROWGAR.spells.coldflameDamage, position: { x: u.pos.x, y: u.pos.y, z: this.#ground(u.pos.x, u.pos.y), facing: u.facing } })),
+      areas: () => module.zones(world)
+        .map((z) => ({ guid: AREA_BASE + BigInt(z.id), spellId: z.spell, position: { x: z.pos.x, y: z.pos.y, z: this.#ground(z.pos.x, z.pos.y), facing: z.facing } })),
       log,
     });
   }

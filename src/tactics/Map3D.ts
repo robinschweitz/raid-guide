@@ -109,7 +109,7 @@ export class Map3D implements MapSurface {
     const zero = moment.recording.summary.engaged;
     const units = unitsAt(moment.recording, moment.t);
     this.#world.units.update(units, moment.playing, zero !== null && moment.t >= zero, bossOf(moment.recording.boss).units);
-    this.#world.visuals.show(units, moment.frame?.patches ?? [], { events: moment.recording.events, t: moment.t });
+    this.#world.visuals.show(units, moment.frame?.marks ?? [], { events: moment.recording.events, t: moment.t });
     this.#world.marks = this.#marks(moment);
   }
 
@@ -122,7 +122,7 @@ export class Map3D implements MapSurface {
     const marks: GroundMark[] = [];
     const frame = m.frame;
     if (!frame) return marks;
-    for (const p of frame.patches) marks.push({ kind: "ring", x: p.x, y: p.y, z: probe, radius: 3, color: [0.47, 0.78, 1, 0.9], fill: [0.31, 0.63, 1, 0.22] });
+    for (const z of frame.marks) if (z.kind === "zone") marks.push({ kind: "ring", x: z.x, y: z.y, z: probe, radius: z.radius, color: [0.47, 0.78, 1, 0.9], fill: [0.31, 0.63, 1, 0.22] });
     for (const u of frame.units) {
       const order = frame.orders[u.id];
       if (u.kind !== "player" || !u.alive || !order || u.slot !== m.selectedSlot) continue;
@@ -130,8 +130,7 @@ export class Map3D implements MapSurface {
       marks.push({ kind: "ring", x: order.x, y: order.y, z: probe, radius: Math.max(0.6, Math.min(order.leash, 3)), color: rgba(color, 0.95), width: 0.2 });
       marks.push({ kind: "line", from: { x: u.x, y: u.y }, to: { x: order.x, y: order.y }, z: probe, color: rgba(color, 0.7), width: 0.12, dash: [0.6, 0.6] });
     }
-    const boss = frame.units[0];
-    if (frame.charge && boss) marks.push({ kind: "line", from: { x: boss.x, y: boss.y }, to: { x: frame.charge.x, y: frame.charge.y }, z: probe, color: [1, 0.24, 0.24, 0.9], width: 0.5, dash: [2, 1.2] });
+    for (const l of frame.marks) if (l.kind === "line") marks.push({ kind: "line", from: l.from, to: l.to, z: probe, color: [1, 0.24, 0.24, 0.9], width: 0.5, dash: [2, 1.2] });
     const sel = this.selection;
     if (sel) {
       const red: Rgba = [1, 0.18, 0.18, 0.95];
