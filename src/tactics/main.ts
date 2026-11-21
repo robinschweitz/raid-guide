@@ -1,5 +1,5 @@
 // The tactics editor page (docs/TRAINING-DESIGN.md §4.2):
-//   /tactics.html?locale=deDE[&start=pull|storm|spikes][&mode=10n|10h][&seed=7]
+//   /tactics.html?locale=deDE&boss=<id>[&start=<start>][&mode=10n|10h][&seed=7]
 // The locale is required (an unset or unknown one is an error, never a fallback). The playbook comes
 // from the dev server's store, which the training page and the bots read too.
 
@@ -13,7 +13,7 @@ import { allGearEntries } from "../training/Gear.ts";
 import { Icons } from "./Icons.ts";
 import { ModelTables } from "../data/ModelTables.ts";
 import { selectionRadius } from "../world3d/Selection.ts";
-import { bossOf } from "../engine/bosses/index.ts";
+import { BOSSES, bossOf } from "../engine/bosses/index.ts";
 import { startOf } from "../engine/boss.ts";
 import { LABELS } from "./labels.ts";
 import { castIconKey } from "./castBar.ts";
@@ -32,11 +32,25 @@ async function boot(): Promise<void> {
     if (!response.ok) throw new Error(`gateway answered ${response.status} for ${path}`);
     return new Uint8Array(await response.arrayBuffer());
   };
-  const book = await fetch("/__playbook/marrowgar").then(async (r) => {
+  const bossId = params.get("boss");
+  if (!bossId) {
+    // No boss named: the bosses there are, by their names in this locale (never a default boss).
+    status.hidden = true;
+    const app = document.getElementById("app")!;
+    for (const each of Object.values(BOSSES)) {
+      const a = document.createElement("a");
+      a.href = `?${new URLSearchParams({ ...Object.fromEntries(params), boss: each.id }).toString()}`;
+      a.textContent = creatureName(each, each.units["boss"]!.entry, locale);
+      a.style.cssText = "display:block;margin:12px;font:16px system-ui;color:#ffd200";
+      app.append(a);
+    }
+    return;
+  }
+  const module = bossOf(bossId);
+  const book = await fetch(`/__playbook/${module.id}`).then(async (r) => {
     if (!r.ok) throw new Error(`the playbook: ${r.status}`);
     return requireWords((await r.json()) as Playbook);
   });
-  const module = bossOf(book.boss);
   // His spells' names and icons (names.ts spellsNamed).
   const spellIds = spellsNamed(module);
   const [strings, records] = await Promise.all([
@@ -63,31 +77,23 @@ async function boot(): Promise<void> {
     },
     initial: {
       // A start the boss does not have is an error (startOf throws), never another start.
-      start: startOf(module, params.get("start") ?? "storm").id,
+      start: startOf(module, params.get("start") ?? module.starts[0]?.id ?? "pull").id,
       difficulty: (params.get("mode") as World["difficulty"] | null) ?? "10n",
       seed: Number(params.get("seed") ?? 7),
     },
-    // The module's icons (Marrowgar's spike as Impale's) and his casts'.
+    // The module's icons (by unit kind or a timeline mark's key) and his casts'.
     icons: Icons.load(readBytes, {
       ...Object.fromEntries(Object.entries(module.show.icons).map(([key, id]) => [key, record(id).icon])),
       ...Object.fromEntries(module.show.casts.map((id) => [castIconKey(id), record(id).icon])),
     }),
-    // The circles under a selected boss and spike: their displays' model box and scale (Selection.ts);
-    // OBJECT_FIELD_SCALE_X is 1 for both (creature_template_model scale).
-    selection: ModelTables.load(readBytes).then((tables) => {
-      const radius = (display: number) => {
-        const box = tables.geoBox(display), model = tables.creature(display);
-        if (!box || !model) throw new Error(`creature display ${display} is not in the client's tables`);
-        return selectionRadius(box, model.scale);
-      };
-      const units = module.units;
-      const display = (kind: string) => {
-        const id = units[kind]?.display;
-        if (id === undefined) throw new Error(`boss module "${book.boss}" has no display for "${kind}"`);
-        return id;
-      };
-      return { boss: radius(display("boss")), spike: radius(display("spike")) };
-    }),
+    // The circles under a selected creature, by unit kind: its display's model box and scale
+    // (Selection.ts); OBJECT_FIELD_SCALE_X is 1 (creature_template_model scale).
+    selection: ModelTables.load(readBytes).then((tables) => Object.fromEntries(Object.entries(module.units).flatMap(([kind, def]) => {
+      if (def.display === undefined) return [];
+      const box = tables.geoBox(def.display), model = tables.creature(def.display);
+      if (!box || !model) throw new Error(`creature display ${def.display} is not in the client's tables`);
+      return [[kind, selectionRadius(box, model.scale)]];
+    }))),
     // The hall (and the 3D view's world), with the item records the characters' gear needs.
     world: async (canvas) => {
       const items = new Map<number, ItemRecord>();
@@ -103,7 +109,7 @@ async function boot(): Promise<void> {
       return WorldMap.load(canvas, readBytes, locale, { x: book.middle[0], y: book.middle[1] }, module.room, items, fetchSpells, (message, error) => console.warn(message, error ?? ""));
     },
     save: async (playbook) => {
-      const response = await fetch("/__playbook/marrowgar", { method: "POST", body: JSON.stringify(playbook) });
+      const response = await fetch(`/__playbook/${playbook.boss}`, { method: "POST", body: JSON.stringify(playbook) });
       if (!response.ok) throw new Error(await response.text());
     },
   });

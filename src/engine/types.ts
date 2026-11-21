@@ -7,7 +7,8 @@ import type { StreamEvent } from "./stream.ts";
 import type { Timer } from "./timers.ts";
 
 export type Role = "tank" | "healer" | "melee" | "ranged" | "hunter";
-export type Kind = "player" | "boss" | "coldflame" | "spike";
+/** "player" and "boss" are the engine's; a boss module names its other creatures (BossModule.units). */
+export type Kind = "player" | "boss" | (string & {});
 
 export interface Aura { spell: number; until: number; source: number }
 

@@ -9,8 +9,9 @@ import { is25, isHeroic } from "../../types.ts";
 import { schedule, cancel, due } from "../../timers.ts";
 import { next, shuffle } from "../../rng.ts";
 import { angleTo, dist, offset, type Vec } from "../../geometry.ts";
-import { addAura, addThreat, aggroRange, dealDamage, expireAuras, hasAura, kill, meleeRange, physicalTaken, removeAura, victim } from "../../combat.ts";
-import { chase, movePoint, movement, stopMoving } from "../../movement.ts";
+import { addAura, addThreat, aggroRange, dealDamage, expireAuras, hasAura, kill, physicalTaken, removeAura, victim } from "../../combat.ts";
+import { movePoint, movement, stopMoving } from "../../movement.ts";
+import { endCast, melee, startCast, updateVictim } from "../../creature.ts";
 
 export const MARROWGAR = {
   entry: 36612,
@@ -164,8 +165,7 @@ function spawnPatch(world: World, head: Unit): void {
 }
 
 function castSpell(world: World, boss: Unit, spell: number, ms: number, target: number | null): void {
-  boss.cast = { spell, until: world.time + ms, target };
-  emit(world, { e: "cast", unit: boss.id, spell, target, ms });
+  startCast(world, boss, spell, ms, target);
 }
 
 /** Bone Spike Graveyard's hit (spell_marrowgar_bone_spike_graveyard, l.537–571). */
@@ -259,12 +259,10 @@ function execute(world: World, boss: Unit, event: number): void {
   }
 }
 
-function finishCast(world: World, boss: Unit): void {
-  const cast = boss.cast!;
-  boss.cast = null;
-  emit(world, { e: "spell", unit: boss.id, spell: cast.spell, target: cast.target });
-  if (cast.spell === S.boneStorm) addAura(world, boss, S.boneStorm, 60000, boss); // DBC duration; BEGIN sets 20/30 s
-  else if (cast.spell === S.boneSpikeGraveyard) boneSpikes(world, boss);
+/** A cast that went off (creature.ts endCast): its effect. */
+function finishCast(world: World, boss: Unit, spell: number): void {
+  if (spell === S.boneStorm) addAura(world, boss, S.boneStorm, 60000, boss); // DBC duration; BEGIN sets 20/30 s
+  else if (spell === S.boneSpikeGraveyard) boneSpikes(world, boss);
 }
 
 /** One melee swing: Bone Slice once enabled (l.259–268), else a plain hit. */
@@ -299,8 +297,7 @@ export const marrowgarAI: System = (world) => {
       engage(world, boss, by, world.run.start);
     }
     // UpdateVictim (CreatureAI.cpp l.350–380): the top of his threat list, but none while passive.
-    const victimId = ai.passive ? null : victim(world, boss);
-    if (boss.target !== victimId) { boss.target = victimId; emit(world, { e: "target", unit: boss.id, target: victimId }); }
+    const victimId = updateVictim(world, boss, !!ai.passive);
     if (victimId === null && !ai.passive) continue;
     if (ai.arrived === 1337) { // MovementInform (l.271–277)
       delete ai.arrived;
@@ -308,7 +305,8 @@ export const marrowgarAI: System = (world) => {
       ai.chargeTarget = null;
       schedule(ai.timers, world.rng, world.time, EVENT_SPELL_COLDFLAME_BONE_STORM, 0);
     }
-    if (boss.cast && boss.cast.until <= world.time) finishCast(world, boss);
+    const done = endCast(world, boss);
+    if (done) finishCast(world, boss, done.spell);
     if (!boss.cast) {
       const event = due(ai.timers, world.time);
       if (event !== null) execute(world, boss, event);
@@ -329,11 +327,7 @@ export const marrowgarAI: System = (world) => {
     }
     if (victimId === null) continue;
     const target = world.units[victimId]!;
-    chase(boss, target);
-    if (world.time >= boss.swingAt && dist(boss.pos, target.pos) <= meleeRange(boss, target)) {
-      boss.swingAt = world.time + MARROWGAR.attackTime / (hasAura(boss, S.berserk) ? 2.5 : 1);
-      swing(world, boss, target);
-    }
+    if (melee(world, boss, target, MARROWGAR.attackTime / (hasAura(boss, S.berserk) ? 2.5 : 1))) swing(world, boss, target);
   }
 };
 

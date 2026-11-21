@@ -32,8 +32,8 @@ export interface PageData {
   world?(canvas: HTMLCanvasElement): Promise<WorldMap>;
   /** The game's icons (boss mark, spikes, classes, roles), once loaded. */
   icons?: Promise<Icons>;
-  /** The selection circles' radii (yd) under the boss and a spike, from the client's model tables. */
-  selection?: Promise<{ boss: number; spike: number }>;
+  /** The selection circles' radii (yd) by unit kind, from the client's model tables. */
+  selection?: Promise<Record<string, number>>;
 }
 
 /** While a spot is dragged, the run is simulated only this far past the moment shown (ms); the whole fight once let go. */

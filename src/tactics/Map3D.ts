@@ -50,7 +50,7 @@ export class Map3D implements MapSurface {
   onDrag: ((to: MapPoint, done: boolean, grip: Grip) => void) | undefined;
   onPick: ((slot: string) => void) | undefined;
   icons: Icons | undefined;
-  selection: { boss: number; spike: number } | undefined;
+  selection: Record<string, number> | undefined;
 
   constructor(overlay: HTMLCanvasElement, world: WorldMap, options: Map3DOptions) {
     this.overlay = overlay;
@@ -135,9 +135,9 @@ export class Map3D implements MapSurface {
     if (sel) {
       const red: Rgba = [1, 0.18, 0.18, 0.95];
       for (const u of frame.units) {
-        if (!u.alive) continue;
-        if (u.kind === "boss") marks.push(...dashedCircle(u.x, u.y, sel.boss, probe, red, 48, 0.3));
-        if (u.kind === "spike") marks.push(...dashedCircle(u.x, u.y, sel.spike, probe, red, 16, 0.15));
+        const radius = sel[u.kind];
+        if (!u.alive || radius === undefined) continue;
+        marks.push(...(u.kind === "boss" ? dashedCircle(u.x, u.y, radius, probe, red, 48, 0.3) : dashedCircle(u.x, u.y, radius, probe, red, 16, 0.15)));
       }
     }
     return marks;

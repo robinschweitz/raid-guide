@@ -1,6 +1,6 @@
-// The training page (decision 7: browser only, our own HUD): the engine runs Marrowgar in the page,
+// The training page (decision 7: browser only, our own HUD): the engine runs a boss fight in the page,
 // the client's 3D renderer draws the ICC room, the units and our marks on the floor; the HUD goes on top.
-//   /training.html?locale=deDE[&start=pull|storm|spikes][&mode=10n|10h][&seed=7][&watch]
+//   /training.html?locale=deDE&boss=<id>&start=<start>[&mode=10n|10h][&seed=7][&watch]  (without boss or start: the start page)
 
 import { inWorld } from "../engine/world.ts";
 import { isAttackable } from "../engine/units.ts";
@@ -12,7 +12,7 @@ import { WorldTables } from "../data/WorldTables.ts";
 import { Voice } from "./Voice.ts";
 import { WorldView } from "../world3d/WorldView.ts";
 import { buildScenario } from "../engine/scenario.ts";
-import { bossOf } from "../engine/bosses/index.ts";
+import { BOSSES, bossOf } from "../engine/bosses/index.ts";
 import { startOf } from "../engine/boss.ts";
 import { requireWords, type Playbook } from "../engine/playbook.ts";
 import type { World } from "../engine/types.ts";
@@ -73,8 +73,8 @@ function blpUrl(bytes: Uint8Array, name: string): string {
 
 /** The start page; its choice goes into the address, so a run can be linked and started again. */
 async function startPage(locale: ClientLocale, readBytes: (path: string) => Promise<Uint8Array | undefined>, gateway: string, iconUrl: (icon: string) => Promise<string | undefined>, shown: () => void): Promise<void> {
-  // The start page offers the one boss there is; a boss choice comes with the next boss.
-  const module = bossOf("marrowgar");
+  // The boss the address names, else the registry's first: the page shows him and offers the others.
+  const module = bossOf(params.get("boss") ?? Object.keys(BOSSES)[0]!);
   const startSpells = module.starts.flatMap((s) => (s.label && "spell" in s.label ? [s.label.spell] : []));
   const [strings, characters, world, records] = await Promise.all([
     loadGlobalStrings(readBytes),
@@ -100,10 +100,12 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
       preset("healers", 11, 2, "HEALER", "#ff7d0a", false),
     ],
     background: loading, iconUrl,
+    bosses: Object.values(BOSSES).map((each) => ({ id: each.id, name: creatureName(each, each.units["boss"]!.entry, locale) })), boss: module.id,
     initial: { difficulty: (params.get("mode") as StartChoice["difficulty"] | null) ?? "10n", start: params.get("start") ?? "pull" },
   });
-  if (choice.locale !== locale) { location.search = `?locale=${choice.locale}`; return; }
-  const next = new URLSearchParams({ locale, start: choice.start, mode: choice.difficulty });
+  if (choice.locale !== locale) { location.search = `?locale=${choice.locale}&boss=${module.id}`; return; }
+  if (choice.boss !== module.id) { location.search = `?locale=${locale}&boss=${choice.boss}`; return; }
+  const next = new URLSearchParams({ locale, boss: choice.boss, start: choice.start, mode: choice.difficulty });
   if (choice.mode === "watch") next.set("watch", "1"); else next.set("slot", choice.slot);
   location.search = `?${next.toString()}`;
 }
@@ -124,7 +126,7 @@ async function boot(): Promise<void> {
     const bytes = await readBytes(`${icon}.blp`);
     return bytes ? blpUrl(bytes, icon) : undefined;
   };
-  if (!params.has("start")) { await startPage(locale, readBytes, gateway, iconUrlOf, () => { status.hidden = true; }); return; }
+  if (!params.has("start") || !params.has("boss")) { await startPage(locale, readBytes, gateway, iconUrlOf, () => { status.hidden = true; }); return; }
 
   const canvas = document.getElementById("screen") as HTMLCanvasElement;
   const gl = canvas.getContext("webgl2", { antialias: true });
@@ -138,7 +140,7 @@ async function boot(): Promise<void> {
   });
   const [tables, playbook] = await Promise.all([
     WorldTables.load(locale, readBytes),
-    fetch("/__playbook/marrowgar").then(async (response) => {
+    fetch(`/__playbook/${bossOf(params.get("boss")!).id}`).then(async (response) => {
       if (!response.ok) throw new Error(`the playbook: ${response.status}`);
       return requireWords((await response.json()) as Playbook);
     }),

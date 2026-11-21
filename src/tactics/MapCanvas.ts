@@ -40,7 +40,7 @@ export class MapCanvas implements MapSurface {
   /** The game's icons once loaded: the boss's skull, the spikes', the players' classes. */
   icons: Icons | undefined;
   /** The selection circles' radii (yd), once known. */
-  selection: { boss: number; spike: number } | undefined;
+  selection: Record<string, number> | undefined;
   /** The area shown changed (centre, canvas pixels per yard, size): the room layer under it follows. */
   onView: ((view: { center: MapPoint; scale: number; width: number; height: number }) => void) | undefined;
   /** A unit was clicked: its slot. */
@@ -302,7 +302,8 @@ export class MapCanvas implements MapSurface {
       if (u.kind === "boss") {
         // The red circle the game shows under him when he is selected, dashed; his facing (an
         // arrow) and the skull mark the raid puts on him.
-        if (this.selection) selected(u, this.selection.boss);
+        const bossRadius = this.selection?.["boss"];
+        if (bossRadius !== undefined) selected(u, bossRadius);
         const f = this.toScreen({ x: u.x + Math.cos(frame.bossFrame) * 7, y: u.y + Math.sin(frame.bossFrame) * 7 });
         g.strokeStyle = "#ffb0b0"; g.lineWidth = px(3);
         g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(f.x, f.y); g.stroke();
@@ -315,11 +316,13 @@ export class MapCanvas implements MapSurface {
         g.fillStyle = "#8a1010"; g.strokeStyle = "#ff6060"; g.lineWidth = px(2);
         g.beginPath(); g.arc(p.x, p.y, px(13), 0, Math.PI * 2); g.fill(); g.stroke();
         if (icons) Icons.draw(g, icons.raidTarget(8), p.x, p.y, px(20));
-      } else if (u.kind === "spike") {
-        if (this.selection) selected(u, this.selection.spike);
-        const spike = icons?.spell("spike");
+      } else if (u.kind !== "player") {
+        // Any other creature of the boss: its selection circle, its icon (the module's, by unit kind) in a frame.
+        const radius = this.selection?.[u.kind];
+        if (radius !== undefined) selected(u, radius);
+        const sprite = icons?.spell(u.kind);
         g.fillStyle = "#000"; g.fillRect(p.x - px(10), p.y - px(10), px(20), px(20));
-        if (spike) Icons.draw(g, spike, p.x, p.y, px(18));
+        if (sprite) Icons.draw(g, sprite, p.x, p.y, px(18));
         else { g.fillStyle = "#d8d0b8"; g.fillRect(p.x - px(7), p.y - px(7), px(14), px(14)); }
         g.strokeStyle = "#e8dcc0"; g.lineWidth = px(1.5); g.strokeRect(p.x - px(10), p.y - px(10), px(20), px(20));
         // Its health, a thin bar under it.

@@ -5,6 +5,7 @@ import { Icons, type Sprite } from "./Icons.ts";
 import { stageColor, type Editor } from "./Editor.ts";
 import { splitStages } from "./editing.ts";
 import type { Phase } from "../engine/playbook.ts";
+import { bossOf } from "../engine/bosses/index.ts";
 
 export class Lists {
   readonly #editor: Editor;
@@ -98,8 +99,9 @@ export class Lists {
     const ul = this.#rules;
     ul.innerHTML = "";
     for (const rule of e.book.mechanics ?? []) {
-      const spike = e.icons?.spell("spike");
-      const li = this.#row("#d8d0b8", spike ? Icons.element(spike, 20) : undefined, `${e.ruleLabel(rule.id)} (${rule.slots.map((s) => e.slotLabel(s)).join(", ")})`,
+      // The rule's unit kind's icon (BossModule.show.icons).
+      const sprite = e.icons?.spell(bossOf(e.book.boss).mechanics[rule.kind]?.unit ?? "");
+      const li = this.#row("#d8d0b8", sprite ? Icons.element(sprite, 20) : undefined, `${e.ruleLabel(rule.id)} (${rule.slots.map((s) => e.slotLabel(s)).join(", ")})`,
         rule.difficulty ? (rule.difficulty === "heroic" ? l.heroicOnly : l.normalOnly) : undefined);
       li.classList.toggle("selected", rule.id === e.rule);
       li.classList.toggle("off", !!rule.difficulty && (rule.difficulty === "heroic") !== e.difficulty.endsWith("h"));

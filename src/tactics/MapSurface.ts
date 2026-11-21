@@ -40,8 +40,8 @@ export interface MapSurface {
   onPick: ((slot: string) => void) | undefined;
   /** The game's icons once loaded. */
   icons: Icons | undefined;
-  /** The selection circles' radii (yd) under the boss and a spike, once known. */
-  selection: { boss: number; spike: number } | undefined;
+  /** The selection circles' radii (yd) by unit kind, once known. */
+  selection: Record<string, number> | undefined;
   /** Shows these points (2D: the view's area). */
   fit(points: readonly MapPoint[]): void;
   draw(): void;

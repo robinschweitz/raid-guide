@@ -287,7 +287,7 @@ export class TacticsPage implements Editor {
   playInTraining(): void {
     // The training page: the same start, difficulty and seed, the selected group played by the owner
     // (training/main.ts reads `slot`; without `watch` it is played, not watched).
-    const q = new URLSearchParams({ locale: this.locale, start: this.#start, mode: this.#difficulty, seed: String(this.#seed), slot: this.#slot });
+    const q = new URLSearchParams({ locale: this.locale, boss: this.#book.boss, start: this.#start, mode: this.#difficulty, seed: String(this.#seed), slot: this.#slot });
     window.open(`/training.html?${q.toString()}`, "_blank");
   }
 

@@ -7,7 +7,7 @@
 import type { ClientLocale } from "../locale/ClientLocale.ts";
 import type { Strings } from "./GlobalStrings.ts";
 
-export interface StartChoice { mode: "play" | "watch"; slot: string; difficulty: "10n" | "10h"; start: string; locale: ClientLocale }
+export interface StartChoice { boss: string; mode: "play" | "watch"; slot: string; difficulty: "10n" | "10h"; start: string; locale: ClientLocale }
 
 export interface StartCharacter {
   slot: string;
@@ -27,6 +27,9 @@ export interface StartPageData {
   /** The raid (Map.dbc) and the boss (creature_template_locale), localized. */
   raidName: string;
   bossName: string;
+  /** The bosses there are (the boss registry), by their localized names; the page shows `boss`'s. */
+  bosses: readonly { id: string; name: string }[];
+  boss: string;
   /** The boss's own start points after the pull, with their localized names (Spell.dbc or our words). */
   starts: readonly { id: string; name: string }[];
   characters: StartCharacter[];
@@ -37,8 +40,8 @@ export interface StartPageData {
 
 /** Our own labels (enGB and deDE). */
 const OWN: Record<ClientLocale, Record<string, string>> = {
-  enGB: { title: "Raid training", play: "Play", watch: "Watch (bots only)", startPoint: "Start point", pull: "Pull", soon: "soon", tactics: "Edit tactics" },
-  deDE: { title: "Raidtraining", play: "Spielen", watch: "Zuschauen (nur Bots)", startPoint: "Startpunkt", pull: "Pull", soon: "bald", tactics: "Taktik bearbeiten" },
+  enGB: { title: "Raid training", play: "Play", watch: "Watch (bots only)", startPoint: "Start point", boss: "Boss", pull: "Pull", soon: "soon", tactics: "Edit tactics" },
+  deDE: { title: "Raidtraining", play: "Spielen", watch: "Zuschauen (nur Bots)", startPoint: "Startpunkt", boss: "Boss", pull: "Pull", soon: "bald", tactics: "Taktik bearbeiten" },
 };
 
 const CSS = `
@@ -68,6 +71,7 @@ export function showStartPage(root: HTMLElement, data: StartPageData): Promise<S
   // GlobalStrings' text; a missing one is an error, never its key (decision 10).
   const g = (key: string) => { const text = data.strings.get(key); if (text === undefined) throw new Error(`GlobalStrings has no ${key}`); return text; };
   const choice: StartChoice = {
+    boss: data.boss,
     mode: data.initial.mode ?? "play", slot: data.initial.slot ?? "mt", difficulty: data.initial.difficulty ?? "10n",
     start: data.initial.start ?? "pull", locale: data.locale,
   };
@@ -101,6 +105,9 @@ export function showStartPage(root: HTMLElement, data: StartPageData): Promise<S
         b.addEventListener("click", () => { onClick(); render(); });
         row.append(b);
       };
+      // The boss: another one is another page (his starts, names and room), as another language is.
+      const boss = section(own.boss!);
+      for (const b of data.bosses) button(boss, b.name, b.id === data.boss, () => { if (b.id !== data.boss) { page.remove(); style.remove(); resolve({ ...choice, boss: b.id }); } });
       const mode = section(g("MODE"));
       button(mode, own.play!, choice.mode === "play", () => { choice.mode = "play"; });
       button(mode, own.watch!, choice.mode === "watch", () => { choice.mode = "watch"; });
@@ -134,7 +141,7 @@ export function showStartPage(root: HTMLElement, data: StartPageData): Promise<S
       const tactics = document.createElement("button");
       tactics.className = "secondary";
       tactics.textContent = own.tactics!;
-      tactics.addEventListener("click", () => { location.href = `/tactics.html?locale=${data.locale}&start=${choice.start}&mode=${choice.difficulty}`; });
+      tactics.addEventListener("click", () => { location.href = `/tactics.html?locale=${data.locale}&boss=${choice.boss}&start=${choice.start}&mode=${choice.difficulty}`; });
       const buttons = document.createElement("div");
       buttons.style.display = "flex"; buttons.style.gap = "10px";
       buttons.append(tactics, startButton);

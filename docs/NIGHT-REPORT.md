@@ -2826,3 +2826,20 @@ Not yet for characters: weapons, helms and shoulders (attached models), the helm
     Spike…"), the training page's rings, charge line and fire; no errors.
   - The results tab's order changed slightly: the module's checks first, then the boss's distance,
     deaths and health.
+- **Boss module, plan C3 (docs/superpowers/plans/2026-11-21-boss-module-c3.md):**
+  - `src/engine/creature.ts`: `startCast`, `endCast`, `updateVictim`, `melee` (what every scripted
+    creature does the same way); Marrowgar's script uses them.
+  - The gate (`tests/engine-gate.test.ts`): code in src/engine (outside `bosses/`), src/tactics and
+    src/training names no "marrowgar", "spike", "coldflame" or "storm"; comments may cite him. It
+    found 19 code lines, all changed: `Kind` is `"player" | "boss" | string`; the recording leaves out
+    creatures without a display instead of naming Coldflame; the editor's selection circles are per
+    unit kind and any other creature of the boss is drawn with its kind's icon; the rule list's icon
+    is the rule's unit kind's; the pages take the boss from a `boss` parameter (the editor without it
+    shows a boss choice, the training page its start page with a new "Boss" section; the editor's
+    default start is the boss's first; the playbook is fetched and saved by the boss's id; the
+    editor's "Play in training" and the start page's tactics link carry `boss`).
+  - Checked: all 36 reference runs identical, tests 369 pass (2 skipped), the gate passes. In the
+    browser: the editor without `boss` offers "Lord Mark'gar", with it opens at Bone Storm; the
+    rule's icon; the boss's and the spike's selection circles in 3D (32 dashed pieces: 24 + 8); the
+    "Play in training" link; the training page without `boss` shows the start page with the boss
+    section, with it runs and he yells at the pull; no errors.

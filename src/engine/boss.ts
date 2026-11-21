@@ -94,7 +94,7 @@ export interface ShowDef {
   hud: readonly number[];
   /** The timeline's marks for his casts: a coloured bar over the cast time, or an icon. */
   timeline: readonly ({ spell: number; mark: "bar"; color: string } | { spell: number; mark: "icon"; icon: string })[];
-  /** Icons by key and the spell whose icon they are (the editor draws a spike as Impale's). */
+  /** Icons by unit kind (the editor draws that creature with it) or by a timeline mark's key, and the spell whose icon they are. */
   icons: Readonly<Record<string, number>>;
   /** The spells of his burning ground (the bots' reasons name them; the views draw their areas). */
   zones: readonly number[];

@@ -10,6 +10,7 @@ import type { CheckValue, Mark } from "./boss.ts";
 import { boss as findBoss, bossFrame } from "./director.ts";
 import type { Playbook } from "./playbook.ts";
 import type { Unit, Why, World } from "./types.ts";
+import { unitDef } from "./units.ts";
 
 export interface FrameUnit {
   id: number;
@@ -91,8 +92,8 @@ function frameOf(world: World): Frame {
   const boss = findBoss(world)!;
   const units: FrameUnit[] = [];
   for (const u of inWorld(world)) {
-    // Coldflame's units are not drawn as units: their zones are the boss module's marks.
-    if (u.kind === "coldflame") continue;
+    // A creature without a display (an invisible trigger) is not drawn as a unit; what it does shows as marks.
+    if (u.kind !== "player" && unitDef(world, u)?.display === undefined) continue;
     units.push({ id: u.id, kind: u.kind, name: u.name, slot: run.slotOf[u.id] ?? null, cls: u.cls, x: u.pos.x, y: u.pos.y, ...(u.z !== undefined ? { z: u.z } : {}), facing: u.facing, hp: u.hp, maxHp: u.maxHp, alive: u.alive, auras: u.auras.map((a) => a.spell) });
   }
   const orders: Frame["orders"] = {};
