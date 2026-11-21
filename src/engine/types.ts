@@ -41,6 +41,9 @@ export interface Unit {
   runSpeed: number;
   hp: number;
   maxHp: number;
+  /** Its mana (Unit::GetPower(POWER_MANA)), for a creature whose fight reads it; absent otherwise. */
+  power?: number;
+  maxPower?: number;
   alive: boolean;
   target: number | null;
   move: Move;

@@ -14,6 +14,7 @@ import { movePoint } from "./movement.ts";
 import { emit, inWorld, type System } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
 import { boss } from "./director.ts";
+import { isAttackable } from "./units.ts";
 
 export { MODELS } from "./models.ts";
 
@@ -83,7 +84,10 @@ export const bots: System = (world) => {
   const fighting = world.combatStart !== null && !run.counting;
   // The same for every bot this step (bots only walk and hit; a unit they kill stays in its pool and
   // is skipped below, as before): the kill order's candidates, the pursuits, the burning ground.
-  const pools = module.targets.map((rule) => ({ rule, units: inWorld(world).filter((u) => u.kind === rule.unit && u.alive) }));
+  // The kill order: the playbook's (by slot) when it names one, else the module's (by role).
+  const order = world.playbook?.targets?.map((t) => ({ unit: t.unit, applies: (bot: Unit) => t.slots.includes(run.slotOf[bot.id] ?? "") }))
+    ?? module.targets.map((t) => ({ unit: t.unit, applies: (bot: Unit) => bot.role !== undefined && t.roles.includes(bot.role) }));
+  const pools = order.map((rule) => ({ rule, units: inWorld(world).filter((u) => u.kind === rule.unit && u.alive) }));
   const pursuits = module.pursuits(world);
   const zones = module.zones(world);
   for (const bot of inWorld(world)) {
@@ -129,23 +133,26 @@ export const bots: System = (world) => {
     // to (a reach rule such as far-spike).
     let chosen: Unit | undefined;
     for (const { rule, units } of pools) {
-      if (!rule.roles.includes(bot.role)) continue;
+      if (!rule.applies(bot)) continue;
       chosen = units.filter((u) => inReach(bot, u)).sort((x, y) => dist(x.pos, bot.pos) - dist(y.pos, bot.pos) || x.id - y.id)[0];
       if (chosen) break;
     }
     const target: Unit = chosen ?? b;
     if (!target.alive || !inReach(bot, target)) continue;
     const amount = model.dps * seconds;
-    // Damage dealers watch their threat (mod-playerbots' threat strategy): never above 90 % of the
-    // tank's who has him, so the tank keeps him and they wait a moment after the pull.
-    if (target === b && bot.role !== "tank" && b.target !== null && world.units[b.target]?.role === "tank") {
-      const tankThreat = b.threat[b.target] ?? 0;
-      if ((b.threat[bot.id] ?? 0) + amount * model.threat > 0.9 * tankThreat) continue;
+    // Damage dealers watch their threat on their target (mod-playerbots' threat strategy): never above
+    // 90 % of the tank's who holds it, so the tank keeps it and they wait a moment after the pull.
+    const holder = target.target === null ? undefined : world.units[target.target];
+    if (bot.role !== "tank" && holder?.role === "tank") {
+      const tankThreat = target.threat[holder.id] ?? 0;
+      if ((target.threat[bot.id] ?? 0) + amount * model.threat > 0.9 * tankThreat) continue;
     }
     dealDamage(world, bot, target, 0, amount);
-    // Only the main tank (the playbook's first tank slot, the raid's main-tank mark) plays for threat;
+    // Threat on whatever it hits that keeps a list (ThreatMgr: every creature in combat). On the boss
+    // only the main tank (the playbook's first tank slot, the raid's main-tank mark) plays for threat;
     // the off tank does not take him off it (the module's MEMBER_FLAG_MAINTANK fix).
-    const threatFactor = bot.role === "tank" && bot.id !== run.puller ? 1 : model.threat;
-    if (target === b) addThreat(b, bot, amount * threatFactor);
+    if (!isAttackable(world, target)) continue;
+    const threatFactor = target === b && bot.role === "tank" && bot.id !== run.puller ? 1 : model.threat;
+    addThreat(target, bot, amount * threatFactor);
   }
 };

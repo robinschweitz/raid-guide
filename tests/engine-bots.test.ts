@@ -6,6 +6,9 @@ import { dist } from "../src/engine/geometry.ts";
 import { simulate } from "../src/engine/recording.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { Zone } from "../src/engine/boss.ts";
+import { buildScenario } from "../src/engine/scenario.ts";
+import { step } from "../src/engine/world.ts";
+import { eventsOf } from "../src/engine/stream.ts";
 
 const playbook = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
 /** A Coldflame patch as a zone: 3 yd, as Marrowgar's module has it. */
@@ -61,4 +64,30 @@ test("the far-spike rule: the ranged go to a spike they cannot hit from the stac
   assert.ok(ruled > 0, "the rule moved someone");
   assert.ok(longest < 8000, `a spike lived ${longest} ms`);
   assert.ok(deathsWith < deathsWithout, `${deathsWith} deaths with the rule, ${deathsWithout} without`);
+});
+
+test("bots put threat on any attackable unit they hit, not only the boss (10H pull: the spikes)", () => {
+  const r = simulate({ playbook, seed: 1, start: "pull", difficulty: "10h", seconds: 60 });
+  const spikes = new Set(eventsOf(r.events, "spawn").filter((e) => e.kind === "spike").map((e) => e.unit));
+  const hits = eventsOf(r.events, "damage").filter((e) => spikes.has(e.unit));
+  assert.ok(hits.length > 0, "the spikes are hit");
+  // The recording keeps no threat lists: run the same world and read a spike's.
+  const { world, systems } = buildScenario({ playbook, seed: 1, start: "pull", difficulty: "10h" });
+  let seen = false;
+  for (let t = 0; t < 60000 && !seen; t += world.step) {
+    step(world, systems);
+    seen = world.units.some((u) => u.kind === "spike" && u.threat.some((v) => v !== undefined && v > 0));
+  }
+  assert.ok(seen, "a spike has threat on its list");
+});
+
+test("the playbook's kill order wins over the module's: only its slots hit the units it names (10H pull)", () => {
+  // Only the ranged slot on spikes: the melee, the hunters and the baits hit him instead.
+  const rangedOnly = { ...structuredClone(playbook), targets: [{ unit: "spike", slots: ["ranged"] }] };
+  const r = simulate({ playbook: rangedOnly, seed: 1, start: "pull", difficulty: "10h", seconds: 60 });
+  const spikes = new Set(eventsOf(r.events, "spawn").filter((e) => e.kind === "spike").map((e) => e.unit));
+  const slotOf = new Map(r.frames[0]!.units.map((u) => [u.id, u.slot]));
+  const hitters = new Set(eventsOf(r.events, "damage").filter((e) => spikes.has(e.unit)).map((e) => slotOf.get(e.source)));
+  assert.ok(hitters.size > 0, "someone hits the spikes");
+  assert.deepEqual([...hitters], ["ranged"]);
 });

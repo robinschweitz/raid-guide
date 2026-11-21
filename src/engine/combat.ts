@@ -2,6 +2,7 @@
 
 import type { Unit, World } from "./types.ts";
 import { emit, inWorld } from "./world.ts";
+import { damageHooks } from "./hooks.ts";
 
 /** Unit::GetMeleeRange: the sum of the combat reaches plus 4/3, at least NOMINAL_MELEE_RANGE (5 yd). */
 export const meleeRange = (a: Unit, b: Unit): number => Math.max(a.combatReach + b.combatReach + 4 / 3, 5);
@@ -55,7 +56,11 @@ export function takenModifier(unit: Unit): number {
 
 export function dealDamage(world: World, source: Unit, unit: Unit, spell: number, amount: number): void {
   if (!unit.alive || amount <= 0) return;
-  const dealt = Math.min(unit.hp, Math.round(amount * takenModifier(unit)));
+  let landed = Math.round(amount * takenModifier(unit));
+  // The boss module's DamageTaken (hooks.ts), after mitigation as in Unit::DealDamage.
+  const hook = world.boss === undefined ? undefined : damageHooks[world.boss];
+  if (hook) landed = Math.max(0, Math.round(hook(world, source, unit, landed)));
+  const dealt = Math.min(unit.hp, landed);
   unit.hp -= dealt;
   emit(world, { e: "damage", source: source.id, unit: unit.id, spell, amount: dealt });
   if (unit.hp <= 0) kill(world, unit);

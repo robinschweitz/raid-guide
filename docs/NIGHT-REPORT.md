@@ -2863,3 +2863,18 @@ Not yet for characters: weapons, helms and shoulders (attached models), the helm
   - Tests 379 pass (2 skipped). All 36 reference runs are identical (Marrowgar has no ground).
   - Not verified: units drawn at the field's height in the pages. That comes with her module, the
     first room that has a ground.
+- **Boss module, plan D1 (docs/superpowers/plans/2026-11-21-boss-module-d1.md):** the first half of
+  spec step 9, what Lady Deathwhisper needs from the engine.
+  - A damage hook a boss module owns (`BossModule.hooks.damage`, AzerothCore's `DamageTaken` after
+    mitigation). It sits in a table, `src/engine/hooks.ts`, which the registry fills; importing the
+    registry into `combat.ts` would close the B3 import cycle again.
+  - A unit's power, `Unit.power` / `maxPower` (her mana, the barrier). Frames carry it only when set.
+  - Bots put threat on any attackable unit they hit, not only the boss. The damage dealers' 90 %
+    threat cap watches whoever holds their target.
+  - The playbook's kill order, `Playbook.targets` (slots per unit kind). When the playbook names one
+    it replaces the module's default (by role).
+  - Checked: tests 384 pass (2 skipped). All 36 reference runs are identical. In the browser, the
+    editor's 10H pull preview gives Bone Storm at 47.6 s, 13 spikes killed, no deaths and him dead.
+    The training page runs without errors.
+  - Not done yet: the editor does not show or edit `targets`. It comes in D2 with her fight, the
+    first playbook that needs one.

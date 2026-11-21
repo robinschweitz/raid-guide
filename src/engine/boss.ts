@@ -8,6 +8,7 @@ import type { Role, Unit, World } from "./types.ts";
 import type { Vec } from "./geometry.ts";
 import type { Condition } from "./conditions.ts";
 import type { Words } from "./playbook.ts";
+import type { DamageHook } from "./hooks.ts";
 
 /** A phase trigger of this boss: a playbook phase whose `when` is `id` holds while `when` does. */
 export interface TriggerDef {
@@ -221,5 +222,7 @@ export interface BossModule {
   engage(world: World, boss: Unit, by: Unit): void;
   /** His systems: `ai` runs before the bots, `effects` after the abilities (the order the engine had). */
   systems: { ai: readonly System[]; effects: readonly System[] };
+  /** His hooks into the engine's rules (the registry puts them in hooks.ts's tables). */
+  hooks?: { damage?: DamageHook };
   starts: readonly StartDef[];
 }

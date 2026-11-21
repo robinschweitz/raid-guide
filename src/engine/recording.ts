@@ -25,6 +25,9 @@ export interface FrameUnit {
   facing: number;
   hp: number;
   maxHp: number;
+  /** Its mana, only when it has some (BossModule units whose fight reads it). */
+  power?: number;
+  maxPower?: number;
   alive: boolean;
   /** The spells of its auras (the 3D view shows their state kits, e.g. Bone Storm's whirl). */
   auras: number[];
@@ -87,14 +90,14 @@ export interface SimulateOptions {
 export const END_TAIL = 5000;
 
 
-function frameOf(world: World): Frame {
+export function frameOf(world: World): Frame {
   const run = world.run!;
   const boss = findBoss(world)!;
   const units: FrameUnit[] = [];
   for (const u of inWorld(world)) {
     // A creature without a display (an invisible trigger) is not drawn as a unit; what it does shows as marks.
     if (u.kind !== "player" && unitDef(world, u)?.display === undefined) continue;
-    units.push({ id: u.id, kind: u.kind, name: u.name, slot: run.slotOf[u.id] ?? null, cls: u.cls, x: u.pos.x, y: u.pos.y, ...(u.z !== undefined ? { z: u.z } : {}), facing: u.facing, hp: u.hp, maxHp: u.maxHp, alive: u.alive, auras: u.auras.map((a) => a.spell) });
+    units.push({ id: u.id, kind: u.kind, name: u.name, slot: run.slotOf[u.id] ?? null, cls: u.cls, x: u.pos.x, y: u.pos.y, ...(u.z !== undefined ? { z: u.z } : {}), facing: u.facing, hp: u.hp, maxHp: u.maxHp, ...(u.power !== undefined ? { power: u.power, maxPower: u.maxPower ?? u.power } : {}), alive: u.alive, auras: u.auras.map((a) => a.spell) });
   }
   const orders: Frame["orders"] = {};
   for (const [id, order] of Object.entries(run.orders)) orders[Number(id)] = order ? { x: order.spot.x, y: order.spot.y, leash: order.leash, mode: order.mode, why: order.why } : null;

@@ -2,8 +2,12 @@
 
 import type { BossModule } from "../boss.ts";
 import { marrowgar } from "./marrowgar/index.ts";
+import { damageHooks } from "../hooks.ts";
 
 export const BOSSES: Readonly<Record<string, BossModule>> = { marrowgar };
+
+// Their hooks into the engine's rules (hooks.ts): set once, as the registry is loaded.
+for (const module of Object.values(BOSSES)) if (module.hooks?.damage) damageHooks[module.id] = module.hooks.damage;
 
 export function bossOf(id: string): BossModule {
   const module = BOSSES[id];

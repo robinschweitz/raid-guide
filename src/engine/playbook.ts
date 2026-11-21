@@ -62,6 +62,13 @@ export interface Mechanic {
   notes?: Words;
 }
 
+/**
+ * The owner's kill order (decision 5, 21 Nov 2026): the slots that hit units of this kind before the
+ * boss, the first entry with a living unit in reach first. Absent: the boss module's default order
+ * (BossModule.targets, by role).
+ */
+export interface TargetOrder { unit: string; slots: string[] }
+
 export interface Playbook {
   version?: number;
   boss: string;
@@ -73,6 +80,8 @@ export interface Playbook {
   slots: Slot[];
   phases: Phase[];
   mechanics?: Mechanic[];
+  /** The kill order before the boss; absent: the boss module's. */
+  targets?: TargetOrder[];
 }
 
 /** The playbook's entrance, or the room's main door when it names none. */

@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkValue, simulate } from "../src/engine/recording.ts";
+import { checkValue, frameOf, simulate } from "../src/engine/recording.ts";
+import { buildScenario } from "../src/engine/scenario.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 
 const playbook = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
@@ -67,4 +68,14 @@ test("a run to the end stops a few seconds after his death; without it the run k
   const fixed = simulate({ playbook, seed: 7, start: "storm", difficulty: "10n", seconds: 20 });
   assert.equal(fixed.seconds, 20);
   assert.equal(fixed.summary.over, null);
+});
+
+test("a frame carries a unit's power only when it has some (her mana; no one of Marrowgar's fight)", () => {
+  const book = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
+  const { world } = buildScenario({ playbook: book, seed: 1, start: "pull", difficulty: "10n" });
+  assert.ok(frameOf(world).units.every((u) => !("power" in u) && !("maxPower" in u)));
+  const boss = world.units.find((u) => u.kind === "boss")!;
+  boss.power = 1200; boss.maxPower = 3000;
+  const unit = frameOf(world).units.find((u) => u.id === boss.id)!;
+  assert.deepEqual([unit.power, unit.maxPower], [1200, 3000]);
 });
