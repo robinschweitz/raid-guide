@@ -3,14 +3,14 @@
 // spell data from Spell.dbc (tools/spell-dump.ts) and AzerothCore's SpellInfoCorrections.cpp.
 // Figures marked [I] are inferred and wait for calibration (AzerothCore runs, Rising Gods logs).
 
-import { addUnit, despawn, emit, inWorld, type System } from "../world.ts";
-import type { Unit, World } from "../types.ts";
-import { is25, isHeroic } from "../types.ts";
-import { schedule, cancel, due } from "../timers.ts";
-import { next, shuffle } from "../rng.ts";
-import { angleTo, dist, offset, type Vec } from "../geometry.ts";
-import { addAura, addThreat, aggroRange, dealDamage, expireAuras, hasAura, kill, meleeRange, physicalTaken, removeAura, victim } from "../combat.ts";
-import { chase, movePoint, movement, stopMoving } from "../movement.ts";
+import { addUnit, despawn, emit, inWorld, type System } from "../../world.ts";
+import type { Unit, World } from "../../types.ts";
+import { is25, isHeroic } from "../../types.ts";
+import { schedule, cancel, due } from "../../timers.ts";
+import { next, shuffle } from "../../rng.ts";
+import { angleTo, dist, offset, type Vec } from "../../geometry.ts";
+import { addAura, addThreat, aggroRange, dealDamage, expireAuras, hasAura, kill, meleeRange, physicalTaken, removeAura, victim } from "../../combat.ts";
+import { chase, movePoint, movement, stopMoving } from "../../movement.ts";
 
 export const MARROWGAR = {
   entry: 36612,
@@ -57,7 +57,7 @@ export const MARROWGAR = {
 const S = MARROWGAR.spells;
 
 // The AI's events (l.53–64).
-const EVENT_ENABLE_BONE_SLICE = 1, EVENT_SPELL_BONE_SPIKE_GRAVEYARD = 2, EVENT_SPELL_COLDFLAME = 3,
+export const EVENT_ENABLE_BONE_SLICE = 1, EVENT_SPELL_BONE_SPIKE_GRAVEYARD = 2, EVENT_SPELL_COLDFLAME = 3,
   EVENT_SPELL_COLDFLAME_BONE_STORM = 4, EVENT_WARN_BONE_STORM = 5, EVENT_BEGIN_BONE_STORM = 6,
   EVENT_BONE_STORM_MOVE = 7, EVENT_END_BONE_STORM = 8, EVENT_ENRAGE = 9;
 
@@ -116,12 +116,6 @@ export function engage(world: World, boss: Unit, by: Unit, start: "pull" | "stor
 /** The storm's charge count and current charge target (the module's training AI accessors). */
 export const stormCharges = (boss: Unit): number => state(boss).stormCharges;
 export const chargeTarget = (boss: Unit): number | null => state(boss).chargeTarget;
-
-/** Milliseconds until his Bone Storm cast, for the director's "storm-soon" (the module's StormInMs). */
-export function stormIn(world: World, boss: Unit): number | null {
-  const timer = state(boss).timers.find((each) => each.id === EVENT_WARN_BONE_STORM);
-  return timer ? Math.max(0, timer.at - world.time) : null;
-}
 
 const players = (world: World): Unit[] => inWorld(world).filter((u) => u.kind === "player" && u.alive);
 

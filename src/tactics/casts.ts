@@ -6,7 +6,7 @@
 // Bone Slice is left out: it is his melee swing once enabled (boss_lord_marrowgar.cpp l.259–268), every
 // swing, not a cast the raid reacts to. The go that ends a cast with a cast time is not an instant.
 
-import { MARROWGAR } from "../engine/bosses/marrowgar.ts";
+import { MARROWGAR } from "../engine/bosses/marrowgar/script.ts";
 import type { StreamEvent } from "../engine/stream.ts";
 
 /** How long an instant spell stays shown after it went off (ms). */

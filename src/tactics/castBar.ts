@@ -3,7 +3,7 @@
 // src/training/Hud.ts), the spell's own name from Spell.dbc. An instant spell shows a full bar that
 // fades out (casts.ts: INSTANT_SHOWN).
 
-import { MARROWGAR } from "../engine/bosses/marrowgar.ts";
+import { MARROWGAR } from "../engine/bosses/marrowgar/script.ts";
 import { Icons } from "./Icons.ts";
 import type { ShownCast } from "./casts.ts";
 

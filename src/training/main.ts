@@ -22,7 +22,7 @@ import { installControls } from "./Controls.ts";
 import { Mover } from "../world3d/Mover.ts";
 import { decodeBlp } from "../render/Blp.ts";
 import { useAbility, DK } from "../engine/abilities.ts";
-import { MARROWGAR } from "../engine/bosses/marrowgar.ts";
+import { MARROWGAR } from "../engine/bosses/marrowgar/script.ts";
 import { dist } from "../engine/geometry.ts";
 import { allGearEntries } from "./Gear.ts";
 

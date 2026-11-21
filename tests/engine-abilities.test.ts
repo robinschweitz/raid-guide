@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createWorld, addUnit, run } from "../src/engine/world.ts";
 import { abilities, useAbility, DK } from "../src/engine/abilities.ts";
-import { spawnMarrowgar } from "../src/engine/bosses/marrowgar.ts";
+import { spawnMarrowgar } from "../src/engine/bosses/marrowgar/script.ts";
 import { victim } from "../src/engine/combat.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 

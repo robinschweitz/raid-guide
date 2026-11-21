@@ -6,7 +6,7 @@
 import { requireClientLocale } from "../locale/ClientLocale.ts";
 import { loadGlobalStrings } from "../training/GlobalStrings.ts";
 import texts from "../training/data/marrowgar.texts.json" with { type: "json" };
-import { MARROWGAR } from "../engine/bosses/marrowgar.ts";
+import { MARROWGAR } from "../engine/bosses/marrowgar/script.ts";
 import { requireWords, type Playbook } from "../engine/playbook.ts";
 import type { Start } from "../engine/scenario.ts";
 import type { World } from "../engine/types.ts";

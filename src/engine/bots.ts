@@ -9,7 +9,7 @@ import { MODELS, inReach } from "./models.ts";
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
 import { movePoint } from "./movement.ts";
 import { emit, inWorld, type System } from "./world.ts";
-import { MARROWGAR, stormCharges } from "./bosses/marrowgar.ts";
+import { MARROWGAR, stormCharges } from "./bosses/marrowgar/script.ts";
 import { boss, charging } from "./director.ts";
 
 export { MODELS } from "./models.ts";

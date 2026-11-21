@@ -11,11 +11,17 @@ import { angleTo, dist, offset, type Vec } from "./geometry.ts";
 import { aggroRange, hasAura } from "./combat.ts";
 import { inReach, reach } from "./models.ts";
 import { emit, fightOver, inWorld, type System } from "./world.ts";
-import { MARROWGAR, chargeTarget, stormCharges, stormIn } from "./bosses/marrowgar.ts";
+import { MARROWGAR, chargeTarget } from "./bosses/marrowgar/script.ts";
+import { bossOf } from "./bosses/index.ts";
+import type { BossModule } from "./boss.ts";
+import { holds, trackEnded } from "./conditions.ts";
 
 const TICK = 200;
-/** Stages that switch at once (a cast, an aura, the countdown, the pull). */
-const EDGE = new Set(["countdown", "pull", "storm-cast", "storm-first", "storm"]);
+/** The engine's triggers that switch at once (the countdown, the pull); a boss's say so in their definition. */
+const ENGINE_EDGE = new Set(["countdown", "pull"]);
+
+/** Whether a phase's trigger switches at once rather than after the latch. */
+const isEdge = (module: BossModule, when: string): boolean => ENGINE_EDGE.has(when) || module.triggers.some((t) => t.id === when && t.edge === true);
 
 export const boss = (world: World): Unit | undefined => inWorld(world).find((u) => u.kind === "boss");
 
@@ -24,7 +30,7 @@ export function newRunState(world: World, start: RunState["start"]): RunState {
   return {
     start, counting: true, countdownEnd: 0, announced: 0,
     stage: null, stageSince: 0, candidate: null, candidateTicks: 0, nextTick: 0,
-    wasStorm: false, lastStormEnd: null,
+    auraOn: {}, auraEnded: {},
     slotOf: Array(n).fill(null), members: {}, orders: Array(n).fill(null),
     stayAt: Array(n).fill(null), holdAt: Array(n).fill(null), holdBegan: Array(n).fill(null), holdEnded: Array(n).fill(null),
     reacted: Array(n).fill(null), puller: null, waited: 0,
@@ -55,36 +61,30 @@ export function assign(world: World, book: Playbook, run: RunState): void {
   }
 }
 
-/** TriggerHolds (MarrowgarTraining.cpp), Marrowgar's triggers; v3 makes them generic conditions. */
-function triggerHolds(world: World, run: RunState, phase: Phase, b: Unit): boolean {
-  const storm = hasAura(b, MARROWGAR.spells.boneStorm);
-  const stormCast = b.cast?.spell === MARROWGAR.spells.boneStorm;
+/**
+ * TriggerHolds (MarrowgarTraining.cpp): the engine's triggers here (normal, countdown, pull); every
+ * other `when` is a trigger of the boss module, a data condition (src/engine/conditions.ts).
+ */
+function triggerHolds(world: World, run: RunState, phase: Phase, b: Unit, module: BossModule): boolean {
   const engaged = world.combatStart !== null;
-  const lead = phase.lead ?? 5;
   switch (phase.when) {
     case "normal": return true;
     // A pull start: the raid waits at the gate until he is pulled (at 0 by a bot, or whenever a human
     // puller is ready).
     case "countdown": return run.start === "pull" && !engaged;
-    case "pull": return engaged && fightSeconds(world) <= lead;
-    case "storm-soon": {
-      if (run.counting && run.start === "storm") return true;
-      const left = stormIn(world, b);
-      return stormCast || (!storm && engaged && left !== null && left <= lead * 1000);
-    }
-    case "storm-cast": return stormCast;
-    case "storm-first": return storm && stormCharges(b) === 0;
-    case "storm": return storm;
-    case "after-storm": return !storm && run.lastStormEnd !== null && world.time <= run.lastStormEnd + 10000;
-    case "spikes": return inWorld(world).some((u) => u.kind === "spike" && u.alive);
-    default: return false;
+    case "pull": return engaged && fightSeconds(world) <= (phase.lead ?? 5);
   }
+  const trigger = module.triggers.find((t) => t.id === phase.when);
+  if (!trigger) return false;
+  // A start set in this trigger's moment holds it through its countdown.
+  if (run.counting && module.starts.find((s) => s.id === run.start)?.holds === trigger.id) return true;
+  return holds(trigger.when, { world, run, boss: b, module, lead: phase.lead ?? trigger.lead ?? 5 });
 }
 
 /** ActivePhase: the first phase whose difficulty fits and whose trigger holds. */
-function firstHolding(world: World, run: RunState, book: Playbook, b: Unit): Phase | undefined {
+function firstHolding(world: World, run: RunState, book: Playbook, b: Unit, module: BossModule): Phase | undefined {
   const heroic = isHeroic(world);
-  return book.phases.find((phase) => (!phase.difficulty || (phase.difficulty === "heroic") === heroic) && triggerHolds(world, run, phase, b));
+  return book.phases.find((phase) => (!phase.difficulty || (phase.difficulty === "heroic") === heroic) && triggerHolds(world, run, phase, b, module));
 }
 
 /** The boss's frame (Facing): from him to his target, else his own facing. */
@@ -181,10 +181,10 @@ export function planFor(world: World, run: RunState, book: Playbook, b: Unit, un
 /** The director system: the stage (latched), then every bot's order. */
 export const director: System = (world) => {
   const run = world.run, book = world.playbook, b = boss(world);
-  if (!run || !book || !b) return;
-  const storm = hasAura(b, MARROWGAR.spells.boneStorm);
-  if (run.wasStorm && !storm) run.lastStormEnd = world.time;
-  run.wasStorm = storm;
+  if (!run || !book || !b || !world.boss) return;
+  const module = bossOf(world.boss);
+  // Every step, as the storm tracking was: the auras `ended` conditions read.
+  trackEnded(world, run, b, module);
   if (world.time < run.nextTick) return;
   run.nextTick = world.time + TICK;
 
@@ -202,12 +202,12 @@ export const director: System = (world) => {
     return;
   }
 
-  const holding = firstHolding(world, run, book, b)?.id ?? null;
+  const holding = firstHolding(world, run, book, b, module)?.id ?? null;
   if (holding !== run.stage) {
     if (holding === run.candidate) run.candidateTicks++;
     else { run.candidate = holding; run.candidateTicks = 1; }
     const settled = run.stage === null || world.time - run.stageSince >= 1000;
-    if (holding !== null && (run.stage === null || EDGE.has(book.phases.find((p) => p.id === holding)!.when) || (settled && run.candidateTicks >= 2))) {
+    if (holding !== null && (run.stage === null || isEdge(module, book.phases.find((p) => p.id === holding)!.when) || (settled && run.candidateTicks >= 2))) {
       run.stage = holding;
       run.stageSince = world.time;
       run.candidate = null;

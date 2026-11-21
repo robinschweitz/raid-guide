@@ -5,8 +5,8 @@
 import { buildScenario, type Start } from "./scenario.ts";
 import { fightOver, inWorld, run } from "./world.ts";
 import { eventsOf, type StreamEvent } from "./stream.ts";
-import { MARROWGAR, chargeTarget } from "./bosses/marrowgar.ts";
-import { bossFrame } from "./director.ts";
+import { MARROWGAR, chargeTarget } from "./bosses/marrowgar/script.ts";
+import { boss as findBoss, bossFrame } from "./director.ts";
 import { hasAura } from "./combat.ts";
 import type { Playbook } from "./playbook.ts";
 import type { Unit, Why, World } from "./types.ts";
@@ -87,7 +87,7 @@ const STACK = new Set(["melee", "ranged", "healers"]);
 
 function frameOf(world: World): Frame {
   const run = world.run!;
-  const boss = world.units[0]!;
+  const boss = findBoss(world)!;
   const units: FrameUnit[] = [];
   const patches: Frame["patches"] = [];
   for (const u of inWorld(world)) {
@@ -106,7 +106,7 @@ function frameOf(world: World): Frame {
 /** The checks of one run (the batch simulator's summary). `bossAt`: his place 10 s after the pull. */
 export function summarise(world: World, playbook: Playbook, bossAt: { x: number; y: number } | null): Summary {
   const run = world.run!;
-  const boss = world.units[0]!;
+  const boss = findBoss(world)!;
   const engaged = eventsOf(world.events, "combat").find((e) => e.on)?.t ?? null;
   const zero = engaged ?? 0;
   const storm = eventsOf(world.events, "cast").find((e) => e.spell === MARROWGAR.spells.boneStorm);
@@ -139,7 +139,7 @@ export function simulate(options: SimulateOptions): Recording {
   let over: "boss" | "raid" | null = null;
   while (world.time < end) {
     run(world, Math.min(every, end - world.time), systems);
-    if (!bossAt && world.combatStart !== null && world.time >= world.combatStart + 10000) bossAt = { ...world.units[0]!.pos };
+    if (!bossAt && world.combatStart !== null && world.time >= world.combatStart + 10000) bossAt = { ...findBoss(world)!.pos };
     frames.push(frameOf(world));
     if (options.toEnd && !over && (over = fightOver(world))) end = Math.min(end, world.time + END_TAIL);
   }

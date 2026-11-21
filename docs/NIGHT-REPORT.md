@@ -2707,3 +2707,21 @@ Not yet for characters: weapons, helms and shoulders (attached models), the helm
     the bots' orders and decides nothing more. The 36 reference runs stay identical except the two
     that wipe within 150 s (25H storm seed 1, spikes seed 7): the same last death, then the stage ends
     0.2 s later. Checked in the browser: after his death the timeline shows "—" and no stage is marked.
+- **Boss module, plan A (docs/superpowers/plans/2026-11-21-boss-module-a.md, after the owner's ten
+  decisions in docs/superpowers/specs/2026-11-21-boss-module-design.md):**
+  - `tools/golden.ts` and `tests/engine-golden.test.ts`: the 36 reference runs on a frozen copy of the
+    plan (`tests/golden/marrowgar.playbook.json`), hashes in `tests/golden/marrowgar.json`.
+  - `tests/engine-director-triggers.test.ts` pins the two triggers no reference run uses, measured
+    before the change (after-storm 31.45 s → 41.45 s; spikes 11.25 / 12.85 / 26.65 / 31.25 s).
+  - Marrowgar's script moved to `src/engine/bosses/marrowgar/script.ts`; `src/engine/boss.ts`,
+    `src/engine/bosses/index.ts` (`bossOf`) and his module `bosses/marrowgar/index.ts`. The scenario
+    spawns, engages and orders systems from the module (`World.boss`); the recording finds the boss by
+    kind.
+  - Phase triggers are data: `src/engine/conditions.ts` (casting, aura, timer, alive, hpBelow,
+    counter, ended, engaged, all/any/not; an undeclared name throws), his six triggers in his module,
+    `edge` on the definition, the storm start's countdown hold as `StartDef.holds`; `RunState.auraOn /
+    auraEnded` replace `wasStorm / lastStormEnd`; `stormIn` is gone.
+  - Checked: all 36 reference runs identical after every task, the pinned triggers unchanged, tests
+    350 pass (2 skipped), the editor in the browser (whole fight, three storms in order, no errors).
+  - Still Marrowgar in shared code (plans B and C): the director's hold, fire leash, far-spike and
+    charge reaction, the bots, the recording's patches/charge/summary, and the pages.

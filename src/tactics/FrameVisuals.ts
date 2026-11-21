@@ -12,7 +12,7 @@
 
 import { SpellVisuals } from "../world/SpellVisuals.ts";
 import { SpellVisualTables } from "../data/SpellVisualTables.ts";
-import { MARROWGAR } from "../engine/bosses/marrowgar.ts";
+import { MARROWGAR } from "../engine/bosses/marrowgar/script.ts";
 import type { Frame } from "../engine/recording.ts";
 import type { StreamEvent } from "../engine/stream.ts";
 import { PacketBus } from "../training/castPackets.ts";

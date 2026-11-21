@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { castsAt, INSTANT_SHOWN } from "../src/tactics/casts.ts";
-import { MARROWGAR } from "../src/engine/bosses/marrowgar.ts";
+import { MARROWGAR } from "../src/engine/bosses/marrowgar/script.ts";
 import type { StreamEvent } from "../src/engine/stream.ts";
 import { simulate } from "../src/engine/recording.ts";
 import { readFileSync } from "node:fs";

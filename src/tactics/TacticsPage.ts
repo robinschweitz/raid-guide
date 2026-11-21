@@ -9,7 +9,7 @@ import { entranceOf, type Phase, type Placement, type Playbook, type Words } fro
 import type { Start } from "../engine/scenario.ts";
 import type { World } from "../engine/types.ts";
 import { simulate, type Frame, type Recording, type Summary } from "../engine/recording.ts";
-import { MARROWGAR } from "../engine/bosses/marrowgar.ts";
+import { MARROWGAR } from "../engine/bosses/marrowgar/script.ts";
 import { angleTo, dist, offset } from "../engine/geometry.ts";
 import { MapCanvas } from "./MapCanvas.ts";
 import type { MapPoint, MapSurface } from "./MapSurface.ts";

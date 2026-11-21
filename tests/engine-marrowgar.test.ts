@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createWorld, addUnit, run } from "../src/engine/world.ts";
-import { spawnMarrowgar, engage, MARROWGAR, marrowgarSystems } from "../src/engine/bosses/marrowgar.ts";
+import { spawnMarrowgar, engage, MARROWGAR, marrowgarSystems } from "../src/engine/bosses/marrowgar/script.ts";
 import { hasAura } from "../src/engine/combat.ts";
 import { dist } from "../src/engine/geometry.ts";
 import { eventsOf } from "../src/engine/stream.ts";

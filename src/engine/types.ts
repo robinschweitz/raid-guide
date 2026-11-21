@@ -89,8 +89,9 @@ export interface RunState {
   candidate: string | null;
   candidateTicks: number;
   nextTick: number;
-  wasStorm: boolean;
-  lastStormEnd: number | null;
+  /** For the boss's auras that `ended` conditions name: whether he had it last step, and when it left him. */
+  auraOn: Record<string, boolean>;
+  auraEnded: Record<string, number>;
   slotOf: (string | null)[];
   members: Record<string, number[]>;
   orders: (Order | null)[];
@@ -124,6 +125,8 @@ export interface World {
   difficulty: "10n" | "10h" | "25n" | "25h";
   /** When the boss was engaged, or null before. */
   combatStart: number | null;
+  /** The boss module's id (the playbook's `boss`), set by buildScenario for a training run. */
+  boss?: string;
   /** The owner's playbook this run follows, and the director's state; absent outside a training run. */
   playbook?: import("./playbook.ts").Playbook;
   run?: RunState;

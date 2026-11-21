@@ -9,7 +9,7 @@ import { SpellVisualTables } from "../data/SpellVisualTables.ts";
 import { PacketBus } from "./castPackets.ts";
 import type { World } from "../engine/types.ts";
 import type { StreamEvent } from "../engine/stream.ts";
-import { MARROWGAR } from "../engine/bosses/marrowgar.ts";
+import { MARROWGAR } from "../engine/bosses/marrowgar/script.ts";
 
 const GUID_BASE = 0x1000n;
 const AREA_BASE = 0x8000_0000n;

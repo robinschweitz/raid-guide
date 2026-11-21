@@ -7,7 +7,8 @@ import { entranceOf, type Playbook } from "./playbook.ts";
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
 import { addThreat, expireAuras } from "./combat.ts";
 import { movement } from "./movement.ts";
-import { MARROWGAR, engage, marrowgarAI, marrowgarHazards, spawnMarrowgar } from "./bosses/marrowgar.ts";
+import { bossOf } from "./bosses/index.ts";
+import type { BossModule } from "./boss.ts";
 import { assign, boss, director, newRunState, planFor } from "./director.ts";
 import { bots } from "./bots.ts";
 import { abilities, DK } from "./abilities.ts";
@@ -57,20 +58,24 @@ const starter: System = (world) => {
   // A human puller pulls himself: he attacks, taunts, or walks into the aggro range (marrowgarAI).
   if (!puller || puller.ai.controlled) return;
   if (run.start === "pull") emit(world, { e: "spell", unit: puller.id, spell: TAUNT[puller.cls ?? ""] ?? 0, target: b.id });
-  engage(world, b, puller, run.start);
+  bossOf(world.boss!).engage(world, b, puller);
   addThreat(b, puller, 1000);
 };
 
-export const scenarioSystems: readonly System[] = [starter, director, marrowgarAI, bots, abilities, marrowgarHazards, expireAuras, movement];
+/** A run's systems in their order: the boss's AI before the bots, his effects after the abilities. */
+export const systemsFor = (module: BossModule): readonly System[] =>
+  [starter, director, ...module.systems.ai, bots, abilities, ...module.systems.effects, expireAuras, movement];
 
 export function buildScenario(options: ScenarioOptions): { world: World; systems: readonly System[] } {
   const world = createWorld({ seed: options.seed, difficulty: options.difficulty });
   const book = structuredClone(options.playbook);
   world.playbook = book;
+  world.boss = book.boss;
+  const module = bossOf(book.boss);
   const spot = vec(book.middle), gate = entranceOf(book);
   // He faces his spawn's way, whatever entrance the playbook names: the entrance only says where the
   // raid waits and the puller comes from.
-  const b = spawnMarrowgar(world, spot, MARROWGAR.facing);
+  const b = module.spawn(world, spot, module.room.facing);
   const players: Unit[] = ROSTER.map((r) => addUnit(world, { kind: "player", name: r.name, role: r.role, cls: r.cls, pos: gate, maxHp: r.hp }));
   const run = newRunState(world, options.start);
   world.run = run;
@@ -109,7 +114,7 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
     run.countdownEnd = world.time + 3000;
   }
   run.nextTick = 0;
-  return { world, systems: scenarioSystems };
+  return { world, systems: systemsFor(module) };
 }
 
 /** One director pass with the stage chosen at once (a start places everyone before time runs). */
@@ -119,5 +124,3 @@ function directorOnce(world: World): void {
   director(world);
   for (const unit of inWorld(world)) if (unit.kind === "player") run.orders[unit.id] = planFor(world, run, book, b, unit);
 }
-
-export { MARROWGAR };

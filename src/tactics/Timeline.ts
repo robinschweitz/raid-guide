@@ -2,7 +2,7 @@
 // marks, the fight's seconds and the cursor; a click or drag on the bar moves the moment, and a click
 // (no drag) also selects the stage holding there, so the lists and the map show that stage's orders.
 
-import { MARROWGAR } from "../engine/bosses/marrowgar.ts";
+import { MARROWGAR } from "../engine/bosses/marrowgar/script.ts";
 import { stageColor, type Editor } from "./Editor.ts";
 import { markStep, secondMarks, stageBands } from "./editing.ts";
 import { Icons } from "./Icons.ts";
