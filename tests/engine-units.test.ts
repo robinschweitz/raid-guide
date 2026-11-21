@@ -4,7 +4,7 @@ import { addUnit, createWorld } from "../src/engine/world.ts";
 import { isAttackable, unitDef } from "../src/engine/units.ts";
 import { bossOf } from "../src/engine/bosses/index.ts";
 import { dist, dist3 } from "../src/engine/geometry.ts";
-import { movePoint, movement } from "../src/engine/movement.ts";
+import { movePoint, movement, movementWith } from "../src/engine/movement.ts";
 import { inReach } from "../src/engine/models.ts";
 
 function world() {
@@ -70,4 +70,17 @@ test("a unit without a height spawns, moves and stops without a z in the stream 
   for (const event of w.events) assert.equal("z" in event, false, JSON.stringify(event));
   const h = addUnit(w, { kind: "player", name: "High", pos: { x: 0, y: 0 }, z: 62.9 });
   assert.equal(w.events.find((e) => e.e === "spawn" && e.unit === h.id && "z" in e && e.z === 62.9) !== undefined, true);
+});
+
+test("with a room floor, a walker's height follows it; a flier's does not", () => {
+  // A room rising 1 yd per 10 yd east (a ramp).
+  const onRamp = movementWith((x) => 50 + x / 10);
+  const w = world();
+  const walker = addUnit(w, { kind: "player", name: "Tank", pos: { x: 0, y: 0 }, z: 50 });
+  const flier = addUnit(w, { kind: "player", name: "Healer", pos: { x: 0, y: 5 }, z: 60, fly: true });
+  movePoint(w, walker, { x: 20, y: 0 }, 7);
+  movePoint(w, flier, { x: 20, y: 5 }, 7, 0, undefined, 60);
+  for (let i = 0; i < 80; i++) { w.time += w.step; onRamp(w); }
+  assert.deepEqual([walker.pos, walker.z], [{ x: 20, y: 0 }, 52]);
+  assert.equal(flier.z, 60);
 });

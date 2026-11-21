@@ -84,7 +84,8 @@ export interface Order {
 
 /** The run's director state (docs/TRAINING-DESIGN.md §2.2), plain data, indexed by unit id. */
 export interface RunState {
-  start: "pull" | "storm" | "spikes";
+  /** The run's start ("pull" or one of the boss's). */
+  start: string;
   counting: boolean;
   countdownEnd: number;
   /** The last countdown number announced. */

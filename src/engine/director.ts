@@ -160,7 +160,7 @@ export function planFor(world: World, run: RunState, book: Playbook, b: Unit, un
     why = { kind: "spread", radius: place.radius ?? 0, place: index + 1, of: spreaders.length };
   } else if (place.mode === "pull") {
     // Just outside his aggro range on the line from his spot to the entrance (the module's "pull" mode).
-    spot = offset(middle, angleTo(middle, entranceOf(book)), aggroRange(b, unit) + 0.5); leash = 1;
+    spot = offset(middle, angleTo(middle, entranceOf(book, module.room)), aggroRange(b, unit) + 0.5); leash = 1;
     why = { kind: "pull" };
   } else {
     // stay: where it stood as the stage began.

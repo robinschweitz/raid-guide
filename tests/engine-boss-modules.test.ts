@@ -9,6 +9,7 @@ import { buildScenario } from "../src/engine/scenario.ts";
 import { step } from "../src/engine/world.ts";
 import { goldenPlaybook } from "../tools/golden.ts";
 import type { Pursuit, Zone } from "../src/engine/boss.ts";
+import { PULL_START, startOf } from "../src/engine/boss.ts";
 
 test("the registry finds a boss by its playbook id and refuses an unknown one", () => {
   assert.equal(bossOf("marrowgar").id, "marrowgar");
@@ -71,4 +72,26 @@ test("every rule kind and reaction a stored playbook names exists in its boss mo
   for (const phase of book.phases)
     for (const place of Object.values(phase.places)) if (place.react && !module.reactions[place.react]) missing.push(`reaction ${place.react}`);
   assert.deepEqual(missing, []);
+});
+
+test("a run's start: the engine's pull or one of the boss's, with its countdown; an unknown one is an error", () => {
+  const module = bossOf("marrowgar");
+  assert.deepEqual(startOf(module, "pull"), PULL_START);
+  assert.equal(PULL_START.countdown, 10000);
+  assert.deepEqual(startOf(module, "storm"), { id: "storm", label: { spell: 69076 }, countdown: 3000, holds: "storm-soon" });
+  assert.deepEqual(startOf(module, "spikes"), { id: "spikes", label: { spell: 69057 }, countdown: 3000 });
+  assert.throws(() => startOf(module, "nowhere"), /boss module "marrowgar" has no start "nowhere"/);
+  assert.throws(() => buildScenario({ seed: 1, start: "nowhere", difficulty: "10n", playbook: goldenPlaybook() }), /no start "nowhere"/);
+});
+
+test("Marrowgar's room and cap", () => {
+  const module = bossOf("marrowgar");
+  assert.equal(module.room.map, 631);
+  assert.deepEqual(module.room.entrance, { x: -331, y: 2211.1 });
+  assert.equal(module.room.floor, 42);
+  assert.equal(module.room.probe, 47);
+  assert.deepEqual(module.room.cut, { top: 10, view: 16 });
+  assert.equal(module.room.ground, undefined, "his hall is flat");
+  assert.equal(module.room.lines.length, 1);
+  assert.equal(module.cap, 700);
 });

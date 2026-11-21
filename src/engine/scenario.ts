@@ -6,14 +6,15 @@ import type { Role, Unit, World } from "./types.ts";
 import { entranceOf, type Playbook } from "./playbook.ts";
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
 import { addThreat, expireAuras } from "./combat.ts";
-import { movement } from "./movement.ts";
+import { movementWith } from "./movement.ts";
 import { bossOf } from "./bosses/index.ts";
-import type { BossModule } from "./boss.ts";
+import { startOf, type BossModule } from "./boss.ts";
 import { assign, boss, director, newRunState, planFor } from "./director.ts";
 import { bots } from "./bots.ts";
 import { abilities, DK } from "./abilities.ts";
 
-export type Start = "pull" | "storm" | "spikes";
+/** A run's start: "pull" (the engine's) or one of the boss module's starts. */
+export type Start = string;
 
 export interface ScenarioOptions {
   seed: number;
@@ -64,7 +65,7 @@ const starter: System = (world) => {
 
 /** A run's systems in their order: the boss's AI before the bots, his effects after the abilities. */
 export const systemsFor = (module: BossModule): readonly System[] =>
-  [starter, director, ...module.systems.ai, bots, abilities, ...module.systems.effects, expireAuras, movement];
+  [starter, director, ...module.systems.ai, bots, abilities, ...module.systems.effects, expireAuras, movementWith(module.room.ground)];
 
 export function buildScenario(options: ScenarioOptions): { world: World; systems: readonly System[] } {
   const world = createWorld({ seed: options.seed, difficulty: options.difficulty });
@@ -72,7 +73,8 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   world.playbook = book;
   world.boss = book.boss;
   const module = bossOf(book.boss);
-  const spot = vec(book.middle), gate = entranceOf(book);
+  const startDef = startOf(module, options.start);
+  const spot = vec(book.middle), gate = entranceOf(book, module.room);
   // He faces his spawn's way, whatever entrance the playbook names: the entrance only says where the
   // raid waits and the puller comes from.
   const b = module.spawn(world, spot, module.room.facing);
@@ -100,7 +102,7 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
       p.pos = offset(offset(gate, toBoss + Math.PI, Math.floor(i / 5) * 2.5), toBoss + Math.PI / 2, ((i % 5) - 2) * 2);
       p.facing = toBoss;
     });
-    run.countdownEnd = world.time + 10000;
+    run.countdownEnd = world.time + startDef.countdown;
   } else {
     // A later start: he faces his tanks' spot, everyone stands where that moment has them.
     const tankPlace = book.phases.find((p) => p.when === "normal")?.places[tankSlot?.id ?? ""];
@@ -111,7 +113,7 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
       const order = run.orders[p.id];
       if (order) { p.pos = { ...order.spot }; p.facing = angleTo(p.pos, b.pos); }
     }
-    run.countdownEnd = world.time + 3000;
+    run.countdownEnd = world.time + startDef.countdown;
   }
   run.nextTick = 0;
   return { world, systems: systemsFor(module) };

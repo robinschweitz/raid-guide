@@ -2756,3 +2756,28 @@ Not yet for characters: weapons, helms and shoulders (attached models), the helm
     tab pauses its frames), the whole fight still simulating (230 ms), no errors.
   - Plan deviation: the hand-made recordings in tests/tactics-3d.test.ts needed `boss` in Task 1
     already (the plan had it in Task 2).
+- **Boss module, plan B3 (docs/superpowers/plans/2026-11-21-boss-module-b3.md):**
+  - Starts: `StartDef` with `label` (a spell or our words), `countdown` and `holds`; `PULL_START`
+    (10 s) is the engine's, Marrowgar's "storm" and "spikes" (3 s, named after Bone Storm and Bone
+    Spike Graveyard) are his; `startOf` throws for an unknown start; `Start` is a string.
+  - Room and cap: `RoomDef` (map 631, entrance, floor 42, probe 47, cut 10/16, the gate line,
+    cast-bar height 12, loading screen, optional `ground`) and `cap` 700 in his module; `entranceOf`
+    takes the room. A walker's z follows `room.ground` (`movementWith(ground)`, built by the scenario
+    from the module).
+  - The editor and the training page read them: the top bar's and the start page's starts, the map,
+    the floor and probe, the cut heights, the gate line, the cast bar, the loading screen, the cap;
+    units are drawn at their own height when they have one.
+  - Deviations: (1) `movement.ts` importing the boss registry made an import cycle (registry →
+    Marrowgar's module → his script → movement → registry: "Cannot access 'MARROWGAR' before
+    initialization" when a test loads the script first); fixed at the root, the scenario hands the
+    room's floor to `movementWith`, and the ramp test needs no registry entry. (2) The training page's
+    Coldflame fire takes the floor from `Visuals.sync`'s ground instead of a new field set by main.
+  - The ground marks' search height is now the room's one probe, 47 (was 46): over 1035 points (every
+    mark and a 3 yd grid over his room) 1033 give the same floor; the 2 others lie on a raised rim
+    (47.4–47.6) where 46 fell through to the terrain (−146) and 47 finds the rim, so 47 is as good or
+    better.
+  - Checked: all 36 reference runs identical after every task, tests 361 pass (2 skipped). In the
+    browser: the editor's top bar (Pull, Knochensturm, Knochenstachelfriedhof, each switching), the
+    gate line, the 3D cut (floor + 16), rings on the floor, the whole fight to 235.8 s; the training
+    start page (loading screen, the three starts), a run with the rings at 47 and the Coldflame fire
+    on the floor (41.6–42.0); `start=nowhere` shows the error on both pages; no errors.

@@ -15,7 +15,26 @@ import { EVENT_WARN_BONE_STORM, MARROWGAR, chargeTarget, engage, marrowgarAI, ma
 
 export const marrowgar: BossModule = {
   id: "marrowgar",
-  room: { facing: MARROWGAR.facing },
+  room: {
+    map: 631,
+    facing: MARROWGAR.facing,
+    // The main gate's doorway (the hall's east door).
+    entrance: { x: -331, y: 2211.1 },
+    floor: 42,
+    probe: 47,
+    // The top view cuts above his head and under the arches; the 3D view keeps the walls and pillars.
+    cut: { top: 10, view: 16 },
+    // Bone Storm charges no one east of the gate (l.90, l.310), drawn across his room.
+    lines: [{
+      from: { x: MARROWGAR.gateX, y: MARROWGAR.home.y + 60 }, to: { x: MARROWGAR.gateX, y: MARROWGAR.home.y - 60 },
+      label: { enGB: "Bone Storm charges no one past this line", deDE: "Hinter dieser Linie greift der Knochensturm niemanden an" },
+    }],
+    castBarHeight: 12,
+    loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
+  },
+  // His Berserk at 10 min (l.110, EVENT_ENRAGE 600000; +500 % damage): a fight still going then ends
+  // within a minute; the pull start adds its countdown.
+  cap: 700,
   spells: MARROWGAR.spells,
   // creature_template 36612 / 36619 / 36672 (npc_coldflame, an invisible trigger) and their
   // creature_template_model displays (31119, 31124).
@@ -53,6 +72,11 @@ export const marrowgar: BossModule = {
   mechanics: { "far-spike": { rule: "reach", unit: "spike" } },
   reactions: { disengage: { capability: "disengage", on: "pursuit" } },
   holdBlocked: { aura: "boneStorm" },
-  // The storm start stands the raid as "storm-soon" has it through its countdown.
-  starts: [{ id: "storm", holds: "storm-soon" }, { id: "spikes" }],
+  // His starts (the module's Start::Storm / Start::Spikes): 3 s of countdown, then the pull; his script
+  // casts Bone Storm or the spikes 5 s after it (script.ts engage). The storm start stands the raid as
+  // "storm-soon" has it through its countdown.
+  starts: [
+    { id: "storm", label: { spell: MARROWGAR.spells.boneStorm }, countdown: 3000, holds: "storm-soon" },
+    { id: "spikes", label: { spell: MARROWGAR.spells.boneSpikeGraveyard }, countdown: 3000 },
+  ],
 };

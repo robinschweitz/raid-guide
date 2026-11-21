@@ -17,7 +17,7 @@ import type { GroundMark, Rgba } from "../world3d/GroundMarks.ts";
 import { invert } from "../world3d/Matrix.ts";
 import type { Grip, MapMoment, MapPoint, MapSurface } from "./MapSurface.ts";
 import type { Icons } from "./Icons.ts";
-import { MAP_ICC, type WorldMap } from "./WorldMap.ts";
+import type { WorldMap } from "./WorldMap.ts";
 import { unitsAt } from "./frameUnits.ts";
 import { dashedCircle, floorPoint } from "./picking.ts";
 import { GUID_BASE } from "../training/unitObject.ts";
@@ -33,14 +33,8 @@ export interface Map3DOptions {
   spellNames: ReadonlyMap<number, string>;
 }
 
-/** How high over the floor an enemy's cast bar hangs (yd): over Lord Marrowgar's head. */
-const CAST_BAR_HEIGHT = 12;
 
 const HIT = 12;
-/** The cut above the floor (yd): the walls and pillars stand, the ceiling is gone. */
-const CUT = 16;
-/** A height just above the hall's floor (42) that ground marks search the floor down from. */
-const PROBE = 46;
 const rgba = (hex: string, alpha: number): Rgba => [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255, alpha];
 
 export class Map3D implements MapSurface {
@@ -79,7 +73,7 @@ export class Map3D implements MapSurface {
     this.overlay.hidden = false;
     const view = this.#world.view;
     view.cameraCollision = false;
-    view.clipAbove = this.#world.floor + CUT;
+    view.clipAbove = this.#world.floor + this.#world.room.cut.view;
     view.camera.distance = 80;
     view.camera.pitch = 1.05;
     view.camera.yaw = Math.PI / 2;
@@ -120,30 +114,31 @@ export class Map3D implements MapSurface {
   }
 
   #place(): void {
-    this.#world.view.place({ map: MAP_ICC, x: this.#target.x, y: this.#target.y, z: this.#world.floor, facing: this.#world.view.camera.yaw });
+    this.#world.view.place({ map: this.#world.room.map, x: this.#target.x, y: this.#target.y, z: this.#world.floor, facing: this.#world.view.camera.yaw });
   }
 
   #marks(m: MapMoment): GroundMark[] {
+    const probe = this.#world.room.probe;
     const marks: GroundMark[] = [];
     const frame = m.frame;
     if (!frame) return marks;
-    for (const p of frame.patches) marks.push({ kind: "ring", x: p.x, y: p.y, z: PROBE, radius: 3, color: [0.47, 0.78, 1, 0.9], fill: [0.31, 0.63, 1, 0.22] });
+    for (const p of frame.patches) marks.push({ kind: "ring", x: p.x, y: p.y, z: probe, radius: 3, color: [0.47, 0.78, 1, 0.9], fill: [0.31, 0.63, 1, 0.22] });
     for (const u of frame.units) {
       const order = frame.orders[u.id];
       if (u.kind !== "player" || !u.alive || !order || u.slot !== m.selectedSlot) continue;
       const color = this.#options.slotColor(u.slot);
-      marks.push({ kind: "ring", x: order.x, y: order.y, z: PROBE, radius: Math.max(0.6, Math.min(order.leash, 3)), color: rgba(color, 0.95), width: 0.2 });
-      marks.push({ kind: "line", from: { x: u.x, y: u.y }, to: { x: order.x, y: order.y }, z: PROBE, color: rgba(color, 0.7), width: 0.12, dash: [0.6, 0.6] });
+      marks.push({ kind: "ring", x: order.x, y: order.y, z: probe, radius: Math.max(0.6, Math.min(order.leash, 3)), color: rgba(color, 0.95), width: 0.2 });
+      marks.push({ kind: "line", from: { x: u.x, y: u.y }, to: { x: order.x, y: order.y }, z: probe, color: rgba(color, 0.7), width: 0.12, dash: [0.6, 0.6] });
     }
     const boss = frame.units[0];
-    if (frame.charge && boss) marks.push({ kind: "line", from: { x: boss.x, y: boss.y }, to: { x: frame.charge.x, y: frame.charge.y }, z: PROBE, color: [1, 0.24, 0.24, 0.9], width: 0.5, dash: [2, 1.2] });
+    if (frame.charge && boss) marks.push({ kind: "line", from: { x: boss.x, y: boss.y }, to: { x: frame.charge.x, y: frame.charge.y }, z: probe, color: [1, 0.24, 0.24, 0.9], width: 0.5, dash: [2, 1.2] });
     const sel = this.selection;
     if (sel) {
       const red: Rgba = [1, 0.18, 0.18, 0.95];
       for (const u of frame.units) {
         if (!u.alive) continue;
-        if (u.kind === "boss") marks.push(...dashedCircle(u.x, u.y, sel.boss, PROBE, red, 48, 0.3));
-        if (u.kind === "spike") marks.push(...dashedCircle(u.x, u.y, sel.spike, PROBE, red, 16, 0.15));
+        if (u.kind === "boss") marks.push(...dashedCircle(u.x, u.y, sel.boss, probe, red, 48, 0.3));
+        if (u.kind === "spike") marks.push(...dashedCircle(u.x, u.y, sel.spike, probe, red, 16, 0.15));
       }
     }
     return marks;
@@ -274,7 +269,7 @@ export class Map3D implements MapSurface {
       const bosses = new Map(unitsAt(m.recording, m.t).filter((u) => u.kind === "boss" && u.alive && u.shown).map((u) => [u.id, u]));
       for (const cast of castsAt(m.recording.events, m.t, (id) => bosses.has(id))) {
         const u = bosses.get(cast.unit)!;
-        const q = this.#toScreen(u, this.#world.units.ground(u.x, u.y) + CAST_BAR_HEIGHT);
+        const q = this.#toScreen(u, this.#world.units.ground(u.x, u.y) + this.#world.room.castBarHeight);
         if (q) drawCastBar(g, q.x, q.y, px, cast, castName(o.spellNames, cast.spell), this.icons);
       }
     }

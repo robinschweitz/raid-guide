@@ -7,6 +7,7 @@ import type { System } from "./world.ts";
 import type { Role, Unit, World } from "./types.ts";
 import type { Vec } from "./geometry.ts";
 import type { Condition } from "./conditions.ts";
+import type { Words } from "./playbook.ts";
 
 /** A phase trigger of this boss: a playbook phase whose `when` is `id` holds while `when` does. */
 export interface TriggerDef {
@@ -68,18 +69,68 @@ export interface UnitDef {
   staysDead: boolean;
 }
 
-/** A start besides the engine's "pull" (Marrowgar: "storm", "spikes"). */
+/** A run's start: the engine's "pull" or one of the boss's (Marrowgar: "storm", "spikes"). */
 export interface StartDef {
   id: string;
+  /** Its name: a spell's from Spell.dbc, or our own words; none for the engine's pull (the pages' own label). */
+  label?: { spell: number } | { words: Words };
+  /** The countdown before the fight (ms). */
+  countdown: number;
   /** A trigger that holds through this start's countdown: the raid stands as that moment has it. */
   holds?: string;
+}
+
+/** The engine's own start: the raid at the entrance, a 10 s pull timer, the tank pulls at 0. */
+export const PULL_START: StartDef = { id: "pull", countdown: 10000 };
+
+/** A start by id: the engine's pull or the boss's own; an unknown one is an error. */
+export function startOf(module: BossModule, id: string): StartDef {
+  if (id === PULL_START.id) return PULL_START;
+  const start = module.starts.find((s) => s.id === id);
+  if (!start) throw new Error(`boss module "${module.id}" has no start "${id}"`);
+  return start;
+}
+
+/** A line on the room's floor the editor draws (a gate, a boundary), with what it means. */
+export interface RoomLine {
+  from: Vec;
+  to: Vec;
+  label: Words;
+}
+
+/** The boss's room. */
+export interface RoomDef {
+  /** Map.dbc id. */
+  map: number;
+  /** His spawn's facing. */
+  facing: number;
+  /** Where the raid waits before the pull when the playbook names no entrance (the room's main door). */
+  entrance: Vec;
+  /** The floor's height under his spot (feet), until the map's own floor is loaded. */
+  floor: number;
+  /** A height above every floor of the room that the floor is searched down from (feet). */
+  probe: number;
+  /** How far above the floor the views cut the room open (yd): the top view, and the 3D view. */
+  cut: { top: number; view: number };
+  /** Lines the editor's map draws. */
+  lines: readonly RoomLine[];
+  /** How high over the floor an enemy's cast bar hangs in 3D (yd). */
+  castBarHeight: number;
+  /** The training's loading screen (an Interface path without ".blp"). */
+  loadingScreen: string;
+  /**
+   * The floor's height at a point, the highest at most a step above `nearZ`; undefined off the floor.
+   * Absent for a flat room: its units carry no height (decided 21 Nov 2026: a baked height field per room).
+   */
+  ground?: (x: number, y: number, nearZ: number) => number | undefined;
 }
 
 export interface BossModule {
   /** The registry id: the playbook's `boss` and its file name (server/playbooks/<id>.json). */
   id: string;
-  /** His spawn's facing (the room grows in plan B). */
-  room: { facing: number };
+  room: RoomDef;
+  /** How long a preview of his fight runs at most (s of the run): past his Berserk, the pull countdown included. */
+  cap: number;
   /** The script's spell vocabulary, by name. */
   spells: Readonly<Record<string, number>>;
   /** His creatures by Unit.kind ("player" is the engine's own). */

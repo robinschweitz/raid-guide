@@ -7,7 +7,9 @@ import { holds, trackEnded, type Condition } from "../src/engine/conditions.ts";
 import type { BossModule } from "../src/engine/boss.ts";
 
 const module: BossModule = {
-  id: "test", room: { facing: 0 },
+  id: "test",
+  room: { map: 0, facing: 0, entrance: { x: 0, y: 0 }, floor: 0, probe: 5, cut: { top: 10, view: 16 }, lines: [], castBarHeight: 2, loadingScreen: "" },
+  cap: 60,
   spells: { storm: 69076, graveyard: 69057 },
   units: {},
   timers: { warn: 5 },

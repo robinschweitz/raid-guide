@@ -42,8 +42,8 @@ export class FrameVisuals {
   readonly #held = new Map<bigint, number>();
   /** The moment last shown (null: none, or the view was off). */
   #lastT: number | null = null;
-  /** The floor height under a point (the view's ground). */
-  ground: (x: number, y: number) => number = () => 42;
+  /** The floor height under a point (the view's ground; set by WorldMap from the room before any draw). */
+  ground: (x: number, y: number) => number = () => { throw new Error("FrameVisuals.ground is set by WorldMap"); };
 
   constructor(read: (path: string) => Promise<Uint8Array | undefined>, fetchSpells: (ids: number[]) => Promise<SpellRecordLike[]>, log: (message: string, error?: unknown) => void) {
     void SpellVisualTables.load(read).then((tables) => { this.#tables = tables; }, (error: unknown) => log("spell visual tables", error));

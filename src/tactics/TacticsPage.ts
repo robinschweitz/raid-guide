@@ -9,7 +9,7 @@ import { entranceOf, type Phase, type Placement, type Playbook, type Words } fro
 import type { Start } from "../engine/scenario.ts";
 import type { World } from "../engine/types.ts";
 import { simulate, type Frame, type Recording, type Summary } from "../engine/recording.ts";
-import { MARROWGAR } from "../engine/bosses/marrowgar/script.ts";
+import { bossOf } from "../engine/bosses/index.ts";
 import { angleTo, dist, offset } from "../engine/geometry.ts";
 import { MapCanvas } from "./MapCanvas.ts";
 import type { MapPoint, MapSurface } from "./MapSurface.ts";
@@ -17,7 +17,7 @@ import type { Icons } from "./Icons.ts";
 import type { WorldMap } from "./WorldMap.ts";
 import { Map3D } from "./Map3D.ts";
 import { formatNumber, type Labels } from "./labels.ts";
-import { DRAG_AHEAD, FIGHT_CAP, type Editor, type GameNames, type PageData } from "./Editor.ts";
+import { DRAG_AHEAD, type Editor, type GameNames, type PageData } from "./Editor.ts";
 import { degrees, round1, stageEntry } from "./editing.ts";
 import { CSS } from "./styles.ts";
 import { TopBar } from "./TopBar.ts";
@@ -101,7 +101,7 @@ export class TacticsPage implements Editor {
     const map = new MapCanvas(page.querySelector(".map") as HTMLCanvasElement, {
       middle: { x: this.#book.middle[0], y: this.#book.middle[1] },
       entranceLabel: l.entrance,
-      gateX: MARROWGAR.gateX,
+      lines: bossOf(this.#book.boss).room.lines,
       slotColor: (slot) => this.#book.slots.find((s) => s.id === slot)?.color ?? "#888",
       spellNames: this.names.spells,
     });
@@ -263,7 +263,7 @@ export class TacticsPage implements Editor {
         this.#inspector.renderChecks();
         return;
       }
-      results.push(simulate({ playbook: book, seed: this.#seed + results.length + 1, start: this.#start, difficulty: this.#difficulty, seconds: FIGHT_CAP, toEnd: true, every: 1000 }).summary);
+      results.push(simulate({ playbook: book, seed: this.#seed + results.length + 1, start: this.#start, difficulty: this.#difficulty, seconds: bossOf(this.#book.boss).cap, toEnd: true, every: 1000 }).summary);
       window.setTimeout(next, 0);
     };
     window.setTimeout(next, 0);
@@ -298,7 +298,7 @@ export class TacticsPage implements Editor {
     return { handle: null, anchor: null };
   }
 
-  entrance(): MapPoint { return entranceOf(this.#book); }
+  entrance(): MapPoint { return entranceOf(this.#book, bossOf(this.#book.boss).room); }
 
   num(value: number, digits = 1, fixed = false): string { return formatNumber(this.l, value, digits, fixed); }
   #words(words: Words | undefined): string | undefined { return words?.[this.locale]; }
@@ -373,8 +373,8 @@ export class TacticsPage implements Editor {
    */
   #simulate(ahead = false): void {
     const t0 = performance.now();
-    const part = ahead && this.#span > 0 ? Math.min(FIGHT_CAP * 1000, this.#t + DRAG_AHEAD) : null;
-    this.#recording = simulate({ playbook: this.#book, seed: this.#seed, start: this.#start, difficulty: this.#difficulty, seconds: (part ?? FIGHT_CAP * 1000) / 1000, toEnd: true });
+    const part = ahead && this.#span > 0 ? Math.min(bossOf(this.#book.boss).cap * 1000, this.#t + DRAG_AHEAD) : null;
+    this.#recording = simulate({ playbook: this.#book, seed: this.#seed, start: this.#start, difficulty: this.#difficulty, seconds: (part ?? bossOf(this.#book.boss).cap * 1000) / 1000, toEnd: true });
     this.#simMs = performance.now() - t0;
     if (part === null) this.#span = this.#recording.seconds * 1000;
     this.#t = Math.min(this.#t, this.#span);

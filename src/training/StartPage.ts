@@ -7,7 +7,7 @@
 import type { ClientLocale } from "../locale/ClientLocale.ts";
 import type { Strings } from "./GlobalStrings.ts";
 
-export interface StartChoice { mode: "play" | "watch"; slot: string; difficulty: "10n" | "10h"; start: "pull" | "storm" | "spikes"; locale: ClientLocale }
+export interface StartChoice { mode: "play" | "watch"; slot: string; difficulty: "10n" | "10h"; start: string; locale: ClientLocale }
 
 export interface StartCharacter {
   slot: string;
@@ -27,9 +27,8 @@ export interface StartPageData {
   /** The raid (Map.dbc) and the boss (creature_template_locale), localized. */
   raidName: string;
   bossName: string;
-  /** Localized mechanic names for the start points (Spell.dbc). */
-  stormName: string;
-  spikesName: string;
+  /** The boss's own start points after the pull, with their localized names (Spell.dbc or our words). */
+  starts: readonly { id: string; name: string }[];
   characters: StartCharacter[];
   background: string | undefined;
   iconUrl(icon: string): Promise<string | undefined>;
@@ -114,8 +113,7 @@ export function showStartPage(root: HTMLElement, data: StartPageData): Promise<S
       button(difficulty, g("RAID_DIFFICULTY3"), choice.difficulty === "10h", () => { choice.difficulty = "10h"; });
       const start = section(own.startPoint!);
       button(start, own.pull!, choice.start === "pull", () => { choice.start = "pull"; });
-      button(start, data.stormName, choice.start === "storm", () => { choice.start = "storm"; });
-      button(start, data.spikesName, choice.start === "spikes", () => { choice.start = "spikes"; });
+      for (const s of data.starts) button(start, s.name, choice.start === s.id, () => { choice.start = s.id; });
       const go = document.createElement("div");
       go.className = "go";
       const locales = document.createElement("div");

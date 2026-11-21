@@ -12,7 +12,9 @@ import texts from "./data/marrowgar.texts.json" with { type: "json" };
 import { WorldTables } from "../data/WorldTables.ts";
 import { Voice } from "./Voice.ts";
 import { WorldView } from "../world3d/WorldView.ts";
-import { buildScenario, type Start } from "../engine/scenario.ts";
+import { buildScenario } from "../engine/scenario.ts";
+import { bossOf } from "../engine/bosses/index.ts";
+import { startOf } from "../engine/boss.ts";
 import { requireWords, type Playbook } from "../engine/playbook.ts";
 import type { World } from "../engine/types.ts";
 import { Driver } from "./Driver.ts";
@@ -42,7 +44,6 @@ function requireTexts(): void {
 }
 import { Visuals } from "./Visuals.ts";
 
-const MAP_ICC = 631;
 const params = new URL(location.href).searchParams;
 const status = document.getElementById("status")!;
 const show = (text: string) => { status.textContent = text; status.hidden = false; };
@@ -73,11 +74,14 @@ function blpUrl(bytes: Uint8Array, name: string): string {
 
 /** The start page; its choice goes into the address, so a run can be linked and started again. */
 async function startPage(locale: ClientLocale, readBytes: (path: string) => Promise<Uint8Array | undefined>, gateway: string, iconUrl: (icon: string) => Promise<string | undefined>, shown: () => void): Promise<void> {
+  // The start page offers the one boss there is; a boss choice comes with the next boss.
+  const module = bossOf("marrowgar");
+  const startSpells = module.starts.flatMap((s) => (s.label && "spell" in s.label ? [s.label.spell] : []));
   const [strings, characters, world, records] = await Promise.all([
     loadGlobalStrings(readBytes),
     CharacterTables.load(locale, readBytes),
     WorldTables.load(locale, readBytes),
-    fetch(`${gateway}/v1/${locale}/spells?ids=${MARROWGAR.spells.boneStorm},${MARROWGAR.spells.boneSpikeGraveyard}`).then((r) => r.json() as Promise<{ id: number; name: string }[]>),
+    fetch(`${gateway}/v1/${locale}/spells?ids=${startSpells.join(",")}`).then((r) => r.json() as Promise<{ id: number; name: string }[]>),
   ]);
   const spellName = (id: number) => records.find((r) => r.id === id)?.name ?? String(id);
   const classes = characters.classes(0);
@@ -86,18 +90,18 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
     const spec = world.talentTabs(classId).find((t) => t.order === tab);
     return { slot, className: classes.find((c) => c.id === classId)?.name ?? "", spec: spec?.name ?? "", icon: spec?.icon, role: strings.get(role) ?? role, color, playable };
   };
-  const loading = await readBytes("Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel.blp").then((bytes) => (bytes ? blpUrl(bytes, "LoadScreenIcecrownCitadel") : undefined), () => undefined);
+  const loading = await readBytes(`${module.room.loadingScreen}.blp`).then((bytes) => (bytes ? blpUrl(bytes, module.room.loadingScreen.split("\\").at(-1)!) : undefined), () => undefined);
   shown();
   const choice: StartChoice = await showStartPage(document.getElementById("hud")!, {
-    locale, strings, raidName: world.mapName(631) ?? "631", bossName: creatureName("36612", locale),
-    stormName: spellName(MARROWGAR.spells.boneStorm), spikesName: spellName(MARROWGAR.spells.boneSpikeGraveyard),
+    locale, strings, raidName: world.mapName(module.room.map) ?? String(module.room.map), bossName: creatureName("36612", locale),
+    starts: module.starts.map((s) => ({ id: s.id, name: !s.label ? s.id : "spell" in s.label ? spellName(s.label.spell) : s.label.words[locale] })),
     characters: [
       preset("mt", 6, 0, "TANK", "#c41f3b", true),
       preset("bait2", 8, 1, "DAMAGER", "#69ccf0", false),
       preset("healers", 11, 2, "HEALER", "#ff7d0a", false),
     ],
     background: loading, iconUrl,
-    initial: { difficulty: (params.get("mode") as StartChoice["difficulty"] | null) ?? "10n", start: (params.get("start") as StartChoice["start"] | null) ?? "pull" },
+    initial: { difficulty: (params.get("mode") as StartChoice["difficulty"] | null) ?? "10n", start: params.get("start") ?? "pull" },
   });
   if (choice.locale !== locale) { location.search = `?locale=${choice.locale}`; return; }
   const next = new URLSearchParams({ locale, start: choice.start, mode: choice.difficulty });
@@ -142,7 +146,9 @@ async function boot(): Promise<void> {
     }),
   ]);
 
-  const start = (params.get("start") ?? "pull") as Start;
+  const module = bossOf(playbook.boss);
+  // A start the boss does not have is an error (startOf throws), never another start.
+  const start = startOf(module, params.get("start") ?? "pull").id;
   const difficulty = (params.get("mode") ?? "10n") as World["difficulty"];
   const seed = Number(params.get("seed") ?? Math.floor(Math.random() * 1e9));
   const watch = params.has("watch");
@@ -166,8 +172,8 @@ async function boot(): Promise<void> {
     kitAnimation: (guid) => visuals.system.animation(guid),
     unitAlpha: (guid) => visuals.system.alpha(guid),
   });
-  adapter.ground = (x, y) => view.groundAt(x, y, 47) ?? 42;
-  const overlay = new Overlay(view, world);
+  adapter.ground = (x, y) => view.groundAt(x, y, module.room.probe) ?? module.room.floor;
+  const overlay = new Overlay(view, world, module.room.probe);
   if (me) { adapter.controlled = me.id; overlay.controlled = me.id; overlay.spots = "self"; }
 
   // Spell names and icons from the locale's Spell.dbc (game text from game data, decision 9).
@@ -200,16 +206,16 @@ async function boot(): Promise<void> {
   view.camera.distance = watch ? 45 : 14;
   view.camera.pitch = watch ? 0.75 : 0.35;
   view.camera.yaw = me ? me.facing : Math.PI;
-  view.place({ map: MAP_ICC, x: me?.pos.x ?? spot.x, y: me?.pos.y ?? spot.y, z: 42, facing: view.camera.yaw }, false);
+  view.place({ map: module.room.map, x: me?.pos.x ?? spot.x, y: me?.pos.y ?? spot.y, z: module.room.floor, facing: view.camera.yaw }, false);
 
   // Playing: the Mover moves the character (Wow.exe's movement); the engine reads its place each step,
   // and the action bar's presses are used in the step they fall in, so a run stays seed plus inputs.
   let mover: Mover | undefined;
   const pressed: number[] = [];
   if (me) {
-    const z = view.groundAt(me.pos.x, me.pos.y, 47) ?? 42;
+    const z = view.groundAt(me.pos.x, me.pos.y, module.room.probe) ?? module.room.floor;
     mover = new Mover({ guid: 0x1000n + BigInt(me.id), send: () => {}, ground: (x, y, zz) => view.groundAt(x, y, zz), blocked: (a, b) => view.blocked(a, b), now: () => performance.now() },
-      { map: MAP_ICC, x: me.pos.x, y: me.pos.y, z, facing: me.facing });
+      { map: module.room.map, x: me.pos.x, y: me.pos.y, z, facing: me.facing });
     const m = mover;
     driver.beforeStep = (w) => {
       me.pos = { x: m.position.x, y: m.position.y };
@@ -263,13 +269,13 @@ async function boot(): Promise<void> {
     }
     driver.advance(elapsed, now);
     adapter.sync(world, now);
-    visuals.sync((x, y) => view.groundAt(x, y, 47) ?? 42);
+    visuals.sync((x, y) => view.groundAt(x, y, module.room.probe) ?? module.room.floor);
     if (mover && me) {
       adapter.steer(me.id, mover.position, mover.flags, now);
       view.place(mover.position);
     } else {
-      const z = view.groundAt(spot.x, spot.y, 47) ?? 42;
-      view.place({ map: MAP_ICC, x: spot.x, y: spot.y, z, facing: view.camera.yaw });
+      const z = view.groundAt(spot.x, spot.y, module.room.probe) ?? module.room.floor;
+      view.place({ map: module.room.map, x: spot.x, y: spot.y, z, facing: view.camera.yaw });
     }
     overlay.update();
     view.render(canvas.width, canvas.height);

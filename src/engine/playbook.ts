@@ -75,9 +75,9 @@ export interface Playbook {
   mechanics?: Mechanic[];
 }
 
-/** The playbook's entrance, or the room's main gate when it names none (MARROWGAR.gateX's doorway). */
-export function entranceOf(book: Playbook): { x: number; y: number } {
-  return book.entrance ? { x: book.entrance[0], y: book.entrance[1] } : { x: -331, y: 2211.1 };
+/** The playbook's entrance, or the room's main door when it names none. */
+export function entranceOf(book: Playbook, room: { entrance: { x: number; y: number } }): { x: number; y: number } {
+  return book.entrance ? { x: book.entrance[0], y: book.entrance[1] } : { ...room.entrance };
 }
 
 /**

@@ -8,7 +8,6 @@ import { loadGlobalStrings } from "../training/GlobalStrings.ts";
 import texts from "../training/data/marrowgar.texts.json" with { type: "json" };
 import { MARROWGAR } from "../engine/bosses/marrowgar/script.ts";
 import { requireWords, type Playbook } from "../engine/playbook.ts";
-import type { Start } from "../engine/scenario.ts";
 import type { World } from "../engine/types.ts";
 import { TacticsPage } from "./TacticsPage.ts";
 import { WorldMap, type ItemRecord } from "./WorldMap.ts";
@@ -17,6 +16,7 @@ import { Icons } from "./Icons.ts";
 import { ModelTables } from "../data/ModelTables.ts";
 import { selectionRadius } from "../world3d/Selection.ts";
 import { bossOf } from "../engine/bosses/index.ts";
+import { startOf } from "../engine/boss.ts";
 import { LABELS } from "./labels.ts";
 import { CAST_SPELLS, castIconKey } from "./castBar.ts";
 
@@ -60,7 +60,8 @@ async function boot(): Promise<void> {
       spells: new Map(CAST_SPELLS.map((id) => [id, spell(id)])),
     },
     initial: {
-      start: (params.get("start") as Start | null) ?? "storm",
+      // A start the boss does not have is an error (startOf throws), never another start.
+      start: startOf(bossOf(book.boss), params.get("start") ?? "storm").id,
       difficulty: (params.get("mode") as World["difficulty"] | null) ?? "10n",
       seed: Number(params.get("seed") ?? 7),
     },
@@ -94,7 +95,7 @@ async function boot(): Promise<void> {
         if (!r.ok) throw new Error(`gateway answered ${r.status} for spell records`);
         return (await r.json()) as { id: number; visual: number; speed: number; auraVision: number }[];
       };
-      return WorldMap.load(canvas, readBytes, locale, { x: book.middle[0], y: book.middle[1] }, items, fetchSpells, (message, error) => console.warn(message, error ?? ""));
+      return WorldMap.load(canvas, readBytes, locale, { x: book.middle[0], y: book.middle[1] }, bossOf(book.boss).room, items, fetchSpells, (message, error) => console.warn(message, error ?? ""));
     },
     save: async (playbook) => {
       const response = await fetch("/__playbook/marrowgar", { method: "POST", body: JSON.stringify(playbook) });

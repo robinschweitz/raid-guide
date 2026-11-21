@@ -39,12 +39,6 @@ export interface PageData {
   selection?: Promise<{ boss: number; spike: number }>;
 }
 
-/**
- * The whole fight is simulated, to his death or the raid's (recording.ts: toEnd). This caps it (s of the
- * run): his Berserk comes at 10 min (boss_lord_marrowgar.cpp EVENT_ENRAGE, 600000 ms; +500 % damage), a
- * fight still going then ends within a minute; the pull start adds its countdown.
- */
-export const FIGHT_CAP = 700;
 /** While a spot is dragged, the run is simulated only this far past the moment shown (ms); the whole fight once let go. */
 export const DRAG_AHEAD = 15000;
 export const STAGE_COLORS = ["#4c78a8", "#e45756", "#f58518", "#54a24b", "#b279a2", "#72b7b2", "#eeca3b", "#9d755d", "#ff9da6"];

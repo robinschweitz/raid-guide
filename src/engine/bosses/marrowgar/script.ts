@@ -93,7 +93,7 @@ export function spawnMarrowgar(world: World, at: Vec = MARROWGAR.home, facing = 
  * The pull (JustEngagedWith, l.131, with Reset's timers, l.113–129). `start` is the training's start
  * recipe (the module's Start::Storm / Start::Spikes): Bone Storm or the spikes 5 s after the pull.
  */
-export function engage(world: World, boss: Unit, by: Unit, start: "pull" | "storm" | "spikes" = "pull"): void {
+export function engage(world: World, boss: Unit, by: Unit, start = "pull"): void {
   const ai = state(boss);
   if (ai.engaged) return;
   ai.engaged = true;

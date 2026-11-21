@@ -17,8 +17,8 @@ const RUN = 0x1, WALKING = 0x100;
 export class FrameObjects {
   readonly #objects = new Map<number, WorldObject>();
   readonly #shown = new Set<number>();
-  /** The floor height under a point (the view's ground). */
-  ground: (x: number, y: number) => number = () => 42;
+  /** The floor height under a point (the view's ground; set by WorldMap from the room before any draw). */
+  ground: (x: number, y: number) => number = () => { throw new Error("FrameObjects.ground is set by WorldMap"); };
 
   /** Takes the units at a moment; `engaged` whether the fight has begun (weapons drawn); `defs` the boss's creatures. */
   update(units: readonly UnitAt[], playing: boolean, engaged: boolean, defs: Readonly<Record<string, UnitDef>>): void {
@@ -27,11 +27,11 @@ export class FrameObjects {
       if (!u.shown) continue;
       let object = this.#objects.get(u.id);
       if (!object) {
-        object = createUnitObject({ id: u.id, kind: u.kind, name: u.name, cls: u.cls, x: u.x, y: u.y, z: this.ground(u.x, u.y), facing: u.facing }, u.kind === "player" ? undefined : defs[u.kind]);
+        object = createUnitObject({ id: u.id, kind: u.kind, name: u.name, cls: u.cls, x: u.x, y: u.y, z: u.z ?? this.ground(u.x, u.y), facing: u.facing }, u.kind === "player" ? undefined : defs[u.kind]);
         if (!object) continue;
         this.#objects.set(u.id, object);
       }
-      object.position = { x: u.x, y: u.y, z: this.ground(u.x, u.y), facing: u.facing };
+      object.position = { x: u.x, y: u.y, z: u.z ?? this.ground(u.x, u.y), facing: u.facing };
       object.path = undefined;
       delete object.movedAt;
       object.moveFlags = playing && u.alive && u.speed > 0.3 ? (u.speed < 4 ? RUN | WALKING : RUN) : 0;

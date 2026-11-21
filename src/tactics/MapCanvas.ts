@@ -15,8 +15,8 @@ export interface MapOptions {
   middle: MapPoint;
   /** The entrance handle's name on the map. */
   entranceLabel: string;
-  /** The room's line for Bone Storm's targets (boss_lord_marrowgar.cpp: x ≤ −337). */
-  gateX: number;
+  /** The room's lines (RoomDef.lines), dashed in amber. */
+  lines: readonly { from: MapPoint; to: MapPoint }[];
 
   slotColor(slot: string | null): string;
   /** The names of the spells an enemy's cast bar shows. */
@@ -187,11 +187,13 @@ export class MapCanvas implements MapSurface {
       g.fillStyle = "rgba(200, 215, 235, 0.85)"; g.fillText(`${r}`, mid.x + px(3), mid.y - r * s - px(2));
     }
     g.setLineDash([]);
-    // The storm's line: players past it (towards the entrance) are never charged.
-    const gateA = this.toScreen({ x: o.gateX, y: o.middle.y + 60 }), gateB = this.toScreen({ x: o.gateX, y: o.middle.y - 60 });
+    // The room's lines (Marrowgar's: players past it, towards the entrance, are never charged).
     g.strokeStyle = "rgba(255, 200, 80, 0.6)";
     g.setLineDash([px(6), px(5)]);
-    g.beginPath(); g.moveTo(gateA.x, gateA.y); g.lineTo(gateB.x, gateB.y); g.stroke();
+    for (const line of o.lines) {
+      const a = this.toScreen(line.from), b = this.toScreen(line.to);
+      g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+    }
     g.setLineDash([]);
     // The pull spot's line: from his spot towards the entrance.
     const entrance = this.#state.entrance;

@@ -14,6 +14,8 @@ export interface UnitAt {
   cls: string | undefined;
   x: number;
   y: number;
+  /** Its height, when the recording has one for it (interpolated). */
+  z?: number;
   facing: number;
   /** Yards per second between the two frames around the moment (0 standing). */
   speed: number;
@@ -48,7 +50,9 @@ export function unitsAt(recording: Recording, t: number): UnitAt[] {
     const now = f < 0.5 ? u : v;
     return {
       id: u.id, kind: u.kind, name: u.name, slot: u.slot, cls: u.cls,
-      x: u.x + (v.x - u.x) * f, y: u.y + (v.y - u.y) * f, facing: turn(u.facing, v.facing, f),
+      x: u.x + (v.x - u.x) * f, y: u.y + (v.y - u.y) * f,
+      ...(u.z !== undefined && v.z !== undefined ? { z: u.z + (v.z - u.z) * f } : {}),
+      facing: turn(u.facing, v.facing, f),
       speed: b === a ? 0 : moved / ((b.t - a.t) / 1000),
       hp: now.hp, maxHp: now.maxHp, alive: now.alive, auras: now.auras,
       shown: u.kind === "player" || defs[u.kind]?.staysDead === true ? true : now.alive,

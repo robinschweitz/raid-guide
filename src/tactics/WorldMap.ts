@@ -10,6 +10,7 @@ import { WorldTables } from "../data/WorldTables.ts";
 import { WorldView } from "../world3d/WorldView.ts";
 import type { GroundMark } from "../world3d/GroundMarks.ts";
 import { FrameObjects } from "./FrameObjects.ts";
+import type { RoomDef } from "../engine/boss.ts";
 import { FrameVisuals, type SpellRecordLike } from "./FrameVisuals.ts";
 
 /** What the 2D map shows: its centre (world yards), canvas pixels per yard and its size in pixels. */
@@ -17,10 +18,6 @@ export interface MapView { center: { x: number; y: number }; scale: number; widt
 
 export interface ItemRecord { display: number; inventoryType: number; sheath: number }
 
-/** Icecrown Citadel (Map.dbc 631). */
-export const MAP_ICC = 631;
-/** The cut above the floor in the top view (yd): over the boss's head, under the hall's arches. */
-const CUT = 10;
 
 export class WorldMap {
   readonly canvas: HTMLCanvasElement;
@@ -28,6 +25,8 @@ export class WorldMap {
   readonly units = new FrameObjects();
   readonly visuals: FrameVisuals;
   readonly #middle: { x: number; y: number };
+  /** The boss's room: map, floor, the height the floor is searched from, the cut heights. */
+  readonly room: RoomDef;
   #mode: "top" | "3d" = "top";
   #top: MapView | undefined;
   #drawn = "";
@@ -35,22 +34,23 @@ export class WorldMap {
   /** Called after each 3D frame is drawn (the 3D view's overlay follows the camera). */
   afterDraw: (() => void) | undefined;
 
-  private constructor(canvas: HTMLCanvasElement, view: WorldView, visuals: FrameVisuals, middle: { x: number; y: number }) {
+  private constructor(canvas: HTMLCanvasElement, view: WorldView, visuals: FrameVisuals, middle: { x: number; y: number }, room: RoomDef) {
     this.canvas = canvas;
     this.view = view;
     this.visuals = visuals;
-    visuals.ground = (x, y) => view.groundAt(x, y, 47) ?? 42;
+    this.room = room;
+    visuals.ground = (x, y) => view.groundAt(x, y, room.probe) ?? room.floor;
     this.#middle = middle;
-    this.units.ground = (x, y) => view.groundAt(x, y, 47) ?? 42;
+    this.units.ground = (x, y) => view.groundAt(x, y, room.probe) ?? room.floor;
     // Tiles, buildings and doodads load around the boss's spot (the room fits in the tiles around it).
-    view.place({ map: MAP_ICC, x: middle.x, y: middle.y, z: 42, facing: 0 });
+    view.place({ map: room.map, x: middle.x, y: middle.y, z: room.floor, facing: 0 });
     if (import.meta.env.DEV) Object.assign(window, { tacticsWorld: this });
     const tick = (now: number) => { this.#draw(now); requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
   }
 
   static async load(canvas: HTMLCanvasElement, read: (path: string) => Promise<Uint8Array | undefined>, locale: Parameters<typeof WorldTables.load>[0],
-    middle: { x: number; y: number }, items: ReadonlyMap<number, ItemRecord>, fetchSpells: (ids: number[]) => Promise<SpellRecordLike[]>,
+    middle: { x: number; y: number }, room: RoomDef, items: ReadonlyMap<number, ItemRecord>, fetchSpells: (ids: number[]) => Promise<SpellRecordLike[]>,
     log: (message: string, error?: unknown) => void): Promise<WorldMap> {
     const gl = canvas.getContext("webgl2", { antialias: true, premultipliedAlpha: false });
     if (!gl) throw new Error("no WebGL2");
@@ -68,15 +68,15 @@ export class WorldMap {
       kitAnimation: (guid) => visuals.system.animation(guid),
       unitAlpha: (guid) => visuals.system.alpha(guid),
     });
-    const map = new WorldMap(canvas, view, visuals, middle);
+    const map = new WorldMap(canvas, view, visuals, middle, room);
     units = map.units;
     return map;
   }
 
   get mode(): "top" | "3d" { return this.#mode; }
 
-  /** The floor under the boss's spot (the hall's floor once loaded; 42 before). */
-  get floor(): number { return this.view.groundAt(this.#middle.x, this.#middle.y, 47) ?? 42; }
+  /** The floor under the boss's spot (the hall's floor once loaded; the room's declared floor before). */
+  get floor(): number { return this.view.groundAt(this.#middle.x, this.#middle.y, this.room.probe) ?? this.room.floor; }
 
   setMode(mode: "top" | "3d"): void {
     this.#mode = mode;
@@ -112,6 +112,6 @@ export class WorldMap {
     if (key === this.#drawn && now - this.#lastDraw < 500) return;
     this.#drawn = key;
     this.#lastDraw = now;
-    this.view.renderTopDown(want.width, want.height, want.center, want.height / 2 / want.scale, want.width / 2 / want.scale, floor + CUT);
+    this.view.renderTopDown(want.width, want.height, want.center, want.height / 2 / want.scale, want.width / 2 / want.scale, floor + this.room.cut.top);
   }
 }

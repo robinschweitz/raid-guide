@@ -79,7 +79,7 @@ export class Adapter {
         const object = this.#objects.get(event.unit);
         if (!object?.position || event.unit === this.controlled) break;
         const from = currentPosition(object, now) ?? object.position;
-        const z = this.ground(event.to.x, event.to.y);
+        const z = event.z ?? this.ground(event.to.x, event.to.y);
         const length = Math.hypot(event.to.x - from.x, event.to.y - from.y);
         const facing = Math.atan2(event.to.y - from.y, event.to.x - from.x);
         object.position = { x: from.x, y: from.y, z: from.z, facing };
@@ -91,7 +91,7 @@ export class Adapter {
         const object = this.#objects.get(event.unit);
         if (!object || event.unit === this.controlled) break;
         object.path = undefined;
-        object.position = { x: event.pos.x, y: event.pos.y, z: this.ground(event.pos.x, event.pos.y), facing: object.position?.facing ?? 0 };
+        object.position = { x: event.pos.x, y: event.pos.y, z: event.z ?? this.ground(event.pos.x, event.pos.y), facing: object.position?.facing ?? 0 };
         break;
       }
       case "face": {
@@ -108,6 +108,6 @@ export class Adapter {
   }
 
   #create(unit: Unit, world: World): WorldObject | undefined {
-    return createUnitObject({ id: unit.id, kind: unit.kind, name: unit.name, cls: unit.cls, x: unit.pos.x, y: unit.pos.y, z: this.ground(unit.pos.x, unit.pos.y), facing: unit.facing, runSpeed: unit.runSpeed }, unitDef(world, unit));
+    return createUnitObject({ id: unit.id, kind: unit.kind, name: unit.name, cls: unit.cls, x: unit.pos.x, y: unit.pos.y, z: unit.z ?? this.ground(unit.pos.x, unit.pos.y), facing: unit.facing, runSpeed: unit.runSpeed }, unitDef(world, unit));
   }
 }

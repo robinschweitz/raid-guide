@@ -23,6 +23,8 @@ export class Visuals {
   readonly #records = new Map<number, SpellRecordLike>();
   #tables: SpellVisualTables | undefined;
   #seen = 0;
+  /** The room's floor under a point, as the last sync gave it (the areas stand on it). */
+  #ground: (x: number, y: number) => number = () => { throw new Error("Visuals.sync sets the floor before any area is drawn"); };
   readonly #world: World;
 
   constructor(world: World, read: (path: string) => Promise<Uint8Array | undefined>, fetchSpells: (ids: number[]) => Promise<SpellRecordLike[]>, log: (message: string, error?: unknown) => void) {
@@ -43,13 +45,14 @@ export class Visuals {
       auras: () => inWorld(world).filter((u) => u.alive && u.auras.length).map((u) => [guid(u.id), u.auras.map((a) => a.spell)] as [bigint, number[]]),
       areas: () => world.units
         .filter((u) => u.alive && u.kind === "coldflame" && u.ai.patch)
-        .map((u) => ({ guid: AREA_BASE + BigInt(u.id), spellId: MARROWGAR.spells.coldflameDamage, position: { x: u.pos.x, y: u.pos.y, z: 42, facing: u.facing } })),
+        .map((u) => ({ guid: AREA_BASE + BigInt(u.id), spellId: MARROWGAR.spells.coldflameDamage, position: { x: u.pos.x, y: u.pos.y, z: this.#ground(u.pos.x, u.pos.y), facing: u.facing } })),
       log,
     });
   }
 
   /** Takes the stream's casts since the last call into the visual system. */
   sync(ground: (x: number, y: number) => number): void {
+    this.#ground = ground;
     const events = this.#world.events;
     for (; this.#seen < events.length; this.#seen++) this.#apply(events[this.#seen]!, ground);
     this.system.update();

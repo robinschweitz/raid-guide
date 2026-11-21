@@ -4,7 +4,8 @@
 import { angleTo, dist, moveTowards, type Vec } from "./geometry.ts";
 import type { Unit, World } from "./types.ts";
 import { CONTACT_DISTANCE, meleeRange } from "./combat.ts";
-import { emit, inWorld } from "./world.ts";
+import { emit, inWorld, type System } from "./world.ts";
+import type { RoomDef } from "./boss.ts";
 
 /** A new chase path when the target has moved this far from where the last one headed. */
 const REPATH = 1;
@@ -34,8 +35,20 @@ export function chase(unit: Unit, target: Unit): void {
   unit.move = { kind: "chase", target: target.id, moving: false };
 }
 
-/** The movement system: every unit's move advances one step. */
-export function movement(world: World): void {
+/**
+ * The movement system on a room's floor: every unit's move advances one step, and a walker then stands
+ * on the floor (`ground`, the room's; a flat room has none, and its units no height). The scenario
+ * builds it from the boss's room, so movement needs no boss registry (which would loop back through
+ * the boss scripts that move units).
+ */
+export function movementWith(ground: RoomDef["ground"]): System {
+  return (world) => moveAll(world, ground);
+}
+
+/** The movement system without a floor (a flat room). */
+export const movement: System = movementWith(undefined);
+
+function moveAll(world: World, ground: RoomDef["ground"]): void {
   const seconds = world.step / 1000;
   for (const unit of inWorld(world)) {
     if (!unit.alive) continue;
@@ -82,5 +95,7 @@ export function movement(world: World): void {
       unit.pos = moveTowards(unit.pos, move.to, Math.min(unit.runSpeed * seconds, left));
       unit.facing = angleTo(unit.pos, target.pos);
     }
+    // A walker stands on the floor wherever it is (a flier keeps its height).
+    if (ground && unit.z !== undefined && !unit.fly) unit.z = ground(unit.pos.x, unit.pos.y, unit.z) ?? unit.z;
   }
 }
