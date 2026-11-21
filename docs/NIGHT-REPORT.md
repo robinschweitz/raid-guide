@@ -2781,3 +2781,26 @@ Not yet for characters: weapons, helms and shoulders (attached models), the helm
     gate line, the 3D cut (floor + 16), rings on the floor, the whole fight to 235.8 s; the training
     start page (loading screen, the three starts), a run with the rings at 47 and the Coldflame fire
     on the floor (41.6–42.0); `start=nowhere` shows the error on both pages; no errors.
+- **Boss module, plan C1 (docs/superpowers/plans/2026-11-21-boss-module-c1.md; plan C is split into C1
+  names and texts, C2 the format change, C3 creature.ts and the grep gate, C4 Deathwhisper's room):**
+  - `src/engine/names.ts`: `{spell:N}` / `{unit:N}` placeholders in our words, filled from Spell.dbc
+    and creature_template_locale (`fillNames`), `creatureName`, `spellsNamed`, `moduleWords`.
+  - The module carries `label` Words on its triggers, rules and reactions, `show` (casts, swings, HUD
+    spells, timeline marks, icons) and `texts` (names and yells; `texts.json` moved into
+    `src/engine/bosses/marrowgar/`). The editor's labels, cast bars, swings and timeline marks and the
+    training page's names, HUD spells, voice and yells read them; yells are matched by the speaking
+    unit's entry (`Hud` option `entryOf`). `labels.ts` keeps only the engine's triggers.
+  - Fallbacks made errors (decision 10): the training page's spell name and map name, the editor's
+    GlobalStrings key, `tools/boss-texts.ts`'s empty deDE (it now writes into the module's folder), and
+    a fourth found on the way, the start page's GlobalStrings key.
+  - Tests: `tests/engine-names.test.ts` (placeholders, names, every module text in both languages);
+    `tests/tactics-labels.test.ts` now checks the engine's three triggers there and every playbook
+    trigger described by the engine or its boss.
+  - Checked: all 36 reference runs identical, tests 365 pass (2 skipped). In the browser (deDE and
+    enGB): the stages' trigger titles with the spell and creature names filled in, the lead field,
+    the reaction option, the far-spike rule's text, the top bar's starts, the timeline's marks; the
+    training start page ("Eiskronenzitadelle · Lord Mark'gar"), his yell at the pull and his name in
+    the target frame; no errors.
+  - Still Marrowgar-named until C2: `GameNames`' boneStorm/boneSpikes/coldflame/boneSpike (the
+    summary's checks and the reasons' words), the recording's patches/charge, the overlay's and
+    visuals' Coldflame and charge.

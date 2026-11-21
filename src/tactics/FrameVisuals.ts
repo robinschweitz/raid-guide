@@ -98,7 +98,7 @@ export class FrameVisuals {
       }
     }
     const now = new Map<bigint, number>();
-    if (run) for (const cast of castsAt(run.events, run.t, () => true)) if (cast.ms > 0) now.set(guid(cast.unit), cast.spell);
+    if (run) for (const cast of castsAt(run.events, run.t, () => true, [])) if (cast.ms > 0) now.set(guid(cast.unit), cast.spell);
     for (const [caster, spell] of this.#held) {
       if (now.get(caster) === spell) continue;
       this.#bus.failed(caster, spell);

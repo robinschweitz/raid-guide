@@ -1,13 +1,21 @@
-// Exports a boss's names, yells and their sounds from AzerothCore's database into the training page's
-// data (game text from game data, decision 9): creature_template(_locale) for the names, creature_text
+// Exports a boss's names, yells and their sounds from AzerothCore's database into his boss module
+// (game text from game data, decision 9): creature_template(_locale) for the names, creature_text
 // joined to broadcast_text(_locale) for the yells in enGB and deDE, and the SoundEntries ids of the
 // voice. The database password stays inside the container (MYSQL_ROOT_PASSWORD).
-//   node tools/boss-texts.ts 36612 36619 > src/training/data/marrowgar.texts.json
+//   node tools/boss-texts.ts <boss id> <creature entry> … > src/engine/bosses/<boss id>/texts.json
+//   node tools/boss-texts.ts marrowgar 36612 36619 > src/engine/bosses/marrowgar/texts.json
+// A name or yell without its deDE row is an error: the texts would be half (decision 10).
 
 import { execFileSync } from "node:child_process";
 
-const entries = process.argv.slice(2).map(Number).filter((n) => n > 0);
-if (!entries.length) { console.error("usage: node tools/boss-texts.ts <creature entry> …"); process.exit(1); }
+const [boss, ...rest] = process.argv.slice(2);
+const entries = rest.map(Number).filter((n) => n > 0);
+if (!boss || !entries.length) { console.error("usage: node tools/boss-texts.ts <boss id> <creature entry> …"); process.exit(1); }
+/** A deDE row; a missing one is an error, never an empty text. */
+const need = (text: string | undefined, what: string): string => {
+  if (!text) { console.error(`${boss}: no deDE ${what}: the texts would be half (decision 10)`); process.exit(1); }
+  return text;
+};
 const ids = entries.join(",");
 
 function query(sql: string): string[][] {
@@ -18,7 +26,7 @@ function query(sql: string): string[][] {
 
 const names: Record<number, { enGB: string; deDE: string }> = {};
 for (const [entry, name, german] of query(`SELECT t.entry, t.name, l.Name FROM creature_template t LEFT JOIN creature_template_locale l ON l.entry=t.entry AND l.locale="deDE" WHERE t.entry IN (${ids})`))
-  names[Number(entry)] = { enGB: name!, deDE: german || "" };
+  names[Number(entry)] = { enGB: name!, deDE: need(german, `name of creature ${entry}`) };
 
 const texts = query(`SELECT c.CreatureID, c.GroupID, c.ID, c.Type, c.Sound, b.MaleText, l.MaleText FROM creature_text c
   LEFT JOIN broadcast_text b ON b.ID=c.BroadcastTextId LEFT JOIN broadcast_text_locale l ON l.ID=c.BroadcastTextId AND l.locale="deDE"
@@ -26,7 +34,7 @@ const texts = query(`SELECT c.CreatureID, c.GroupID, c.ID, c.Type, c.Sound, b.Ma
   .map(([creature, group, id, type, sound, english, german]) => ({
     creature: Number(creature), group: Number(group), id: Number(id),
     /** 12 say, 14 yell, 16 emote, 41 boss emote (ChatMsg). */
-    type: Number(type), sound: Number(sound), enGB: english!, deDE: german || "",
+    type: Number(type), sound: Number(sound), enGB: english!, deDE: need(german, `text ${creature}/${group}/${id}`),
   }));
 
 process.stdout.write(JSON.stringify({ source: "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale)", names, texts }, null, 2) + "\n");

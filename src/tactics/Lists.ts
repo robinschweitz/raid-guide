@@ -48,7 +48,7 @@ export class Lists {
   }
 
   #renderStages(): void {
-    const e = this.#editor, l = e.l, names = e.names;
+    const e = this.#editor, l = e.l;
     const ul = this.#stages;
     ul.innerHTML = "";
     const heroic = e.difficulty.endsWith("h");
@@ -57,7 +57,7 @@ export class Lists {
       const li = this.#row(stageColor(index), undefined, e.stageLabel(phase.id), phase.difficulty ? (phase.difficulty === "heroic" ? l.heroicOnly : l.normalOnly) : undefined);
       li.dataset["stage"] = phase.id;
       li.classList.toggle("selected", phase.id === e.stage && !e.rule);
-      const trigger = (l.triggers[phase.when] ?? phase.when).replace("{storm}", names.boneStorm).replace("{spike}", names.boneSpike);
+      const trigger = e.triggerLabel(phase.when);
       li.title = e.fits(phase) ? trigger : `${trigger} · ${l.notThisDifficulty}`;
       li.addEventListener("click", () => e.selectStage(phase.id));
       return li;

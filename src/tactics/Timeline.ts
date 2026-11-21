@@ -2,7 +2,7 @@
 // marks, the fight's seconds and the cursor; a click or drag on the bar moves the moment, and a click
 // (no drag) also selects the stage holding there, so the lists and the map show that stage's orders.
 
-import { MARROWGAR } from "../engine/bosses/marrowgar/script.ts";
+import { bossOf } from "../engine/bosses/index.ts";
 import { stageColor, type Editor } from "./Editor.ts";
 import { markStep, secondMarks, stageBands } from "./editing.ts";
 import { Icons } from "./Icons.ts";
@@ -85,14 +85,17 @@ export class Timeline {
       g.fillStyle = "#000"; g.fillText(`${s}`, at + px(3), px(12));
       g.fillStyle = "#f2f5f8"; g.fillText(`${s}`, at + px(2), px(11));
     }
-    // One row of marks under the bar: his casts (Bone Storm red, the spikes their icon), the
+    // One row of marks under the bar: his casts (as his module marks them), the
     // charges (red ticks), players' deaths (a white cross).
     const row = band + px(4), rowH = h - row - px(2);
-    const spike = e.icons?.spell("spike");
+    const show = bossOf(r.boss).show;
     for (const ev of r.events) {
       if (ev.e === "cast" && ev.unit === 0) {
-        if (ev.spell === MARROWGAR.spells.boneStorm) { g.fillStyle = "#ff6b6b"; g.fillRect(x(ev.t), row, Math.max(px(2), x(ev.ms)), px(5)); }
-        else if (spike) Icons.draw(g, spike, x(ev.t) + px(7), row + rowH / 2, Math.min(rowH, px(16)));
+        // His casts as the module marks them: a coloured bar over the cast time, or an icon.
+        const mark = show.timeline.find((m) => m.spell === ev.spell);
+        const sprite = mark?.mark === "icon" ? e.icons?.spell(mark.icon) : undefined;
+        if (mark?.mark === "bar") { g.fillStyle = mark.color; g.fillRect(x(ev.t), row, Math.max(px(2), x(ev.ms)), px(5)); }
+        else if (sprite) Icons.draw(g, sprite, x(ev.t) + px(7), row + rowH / 2, Math.min(rowH, px(16)));
         else { g.fillStyle = "#e8d8a8"; g.fillRect(x(ev.t), row, Math.max(px(2), x(ev.ms)), px(5)); }
       }
       if (ev.e === "move" && ev.unit === 0 && ev.speed === 25) { g.fillStyle = "#ff3b3b"; g.fillRect(x(ev.t) - px(1), row + px(7), px(2), rowH - px(7)); }

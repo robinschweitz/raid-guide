@@ -10,6 +10,7 @@ import { DK } from "../engine/abilities.ts";
 import { eventsOf } from "../engine/stream.ts";
 import { dist } from "../engine/geometry.ts";
 import { CLASS_COLOR } from "./Looks.ts";
+import type { BossText } from "../engine/boss.ts";
 
 /** Our own labels (decision 9: enGB and deDE, listed in docs/BROWSER-TEXT.md). */
 const LABELS: Record<ClientLocale, Record<string, string>> = {
@@ -19,8 +20,6 @@ const LABELS: Record<ClientLocale, Record<string, string>> = {
 
 export interface SpellInfo { name: string; icon: string | undefined }
 
-/** A boss's yell or emote (tools/boss-texts.ts: creature_text with broadcast_text in both locales). */
-export interface BossText { creature: number; group: number; id: number; type: number; sound: number; enGB: string; deDE: string }
 
 export interface HudOptions {
   locale: ClientLocale;
@@ -30,9 +29,10 @@ export interface HudOptions {
   nameOf(unit: Unit): string;
   /** GlobalStrings (CHAT_MONSTER_YELL_GET, ...). */
   strings: ReadonlyMap<string, string>;
-  /** The boss's yells and emotes, and the creature they belong to. */
-  texts: BossText[];
-  creature: number;
+  /** The boss's yells and emotes (his module's texts). */
+  texts: readonly BossText[];
+  /** A unit's creature entry (its boss module's definition), for its yells; undefined for a player. */
+  entryOf(unit: Unit): number | undefined;
   /** A yell's voice (SoundEntries id), when sound is on. */
   voice?(sound: number): void;
   /** The sound switch (labelled ENABLE_SOUND, GlobalStrings): its state and a change. */
@@ -294,7 +294,9 @@ export class Hud {
     for (; this.#seenEvents < events.length; this.#seenEvents++) {
       const event = events[this.#seenEvents]!;
       if (event.e !== "say") continue;
-      const group = this.#options.texts.filter((t) => t.creature === this.#options.creature && t.group === event.text);
+      const speaking = world.units[event.unit];
+      const entry = speaking && this.#options.entryOf(speaking);
+      const group = this.#options.texts.filter((t) => t.creature === entry && t.group === event.text);
       if (!group.length) continue;
       const text = group[Math.floor(event.t / 50) % group.length]!;
       // Every text has both languages (checked when the page loads them): never the other one.

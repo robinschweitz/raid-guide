@@ -10,6 +10,7 @@ import type { Start } from "../engine/scenario.ts";
 import type { World } from "../engine/types.ts";
 import { simulate, type Frame, type Recording, type Summary } from "../engine/recording.ts";
 import { bossOf } from "../engine/bosses/index.ts";
+import { fillNames } from "../engine/names.ts";
 import { angleTo, dist, offset } from "../engine/geometry.ts";
 import { MapCanvas } from "./MapCanvas.ts";
 import type { MapPoint, MapSurface } from "./MapSurface.ts";
@@ -326,6 +327,14 @@ export class TacticsPage implements Editor {
     const v3d = page.querySelector(".v3d") as HTMLButtonElement;
     v3d.disabled = false;
     v3d.title = "";
+  }
+
+  triggerLabel(when: string): string {
+    const own = this.l.triggers[when];
+    if (own) return own;
+    const trigger = bossOf(this.#book.boss).triggers.find((t) => t.id === when);
+    if (!trigger) throw new Error(`boss module "${this.#book.boss}" has no trigger "${when}"`);
+    return fillNames(trigger.label[this.locale], this.names);
   }
 
   /** The hall or WebGL2 failed: the 3D switch says why. */

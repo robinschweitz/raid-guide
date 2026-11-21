@@ -3,17 +3,14 @@
 // src/training/Hud.ts), the spell's own name from Spell.dbc. An instant spell shows a full bar that
 // fades out (casts.ts: INSTANT_SHOWN).
 
-import { MARROWGAR } from "../engine/bosses/marrowgar/script.ts";
 import { Icons } from "./Icons.ts";
 import type { ShownCast } from "./casts.ts";
 
-/** The boss's spells a cast bar can show (their names and icons are loaded at the start). */
-export const CAST_SPELLS: readonly number[] = [MARROWGAR.spells.boneStorm, MARROWGAR.spells.boneSpikeGraveyard, MARROWGAR.spells.coldflame, MARROWGAR.spells.coldflameStorm];
 
-/** A cast spell's name from the loaded ones; a spell outside CAST_SPELLS is an error. */
+/** A cast spell's name from the loaded ones (names.ts spellsNamed); one not loaded is an error. */
 export function castName(names: ReadonlyMap<number, string>, spell: number): string {
   const name = names.get(spell);
-  if (name === undefined) throw new Error(`spell ${spell} is cast but not in CAST_SPELLS`);
+  if (name === undefined) throw new Error(`spell ${spell} is cast but its name is not loaded (BossModule.show.casts)`);
   return name;
 }
 

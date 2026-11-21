@@ -267,7 +267,7 @@ export class Map3D implements MapSurface {
       g.textAlign = "start";
       // His casts: a cast bar over his head (casts.ts, castBar.ts).
       const bosses = new Map(unitsAt(m.recording, m.t).filter((u) => u.kind === "boss" && u.alive && u.shown).map((u) => [u.id, u]));
-      for (const cast of castsAt(m.recording.events, m.t, (id) => bosses.has(id))) {
+      for (const cast of castsAt(m.recording.events, m.t, (id) => bosses.has(id), bossOf(m.recording.boss).show.swings)) {
         const u = bosses.get(cast.unit)!;
         const q = this.#toScreen(u, this.#world.units.ground(u.x, u.y) + this.#world.room.castBarHeight);
         if (q) drawCastBar(g, q.x, q.y, px, cast, castName(o.spellNames, cast.spell), this.icons);

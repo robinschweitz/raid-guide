@@ -10,8 +10,9 @@ import type { Icons } from "./Icons.ts";
 import type { Labels } from "./labels.ts";
 import type { MapPoint } from "./MapSurface.ts";
 import type { WorldMap } from "./WorldMap.ts";
+import type { GameNameLookup } from "../engine/names.ts";
 
-export interface GameNames {
+export interface GameNames extends GameNameLookup {
   boss: string;
   boneStorm: string;
   boneSpikes: string;
@@ -20,7 +21,7 @@ export interface GameNames {
   /** GlobalStrings RAID_DIFFICULTY1 / RAID_DIFFICULTY3 (10 normal / heroic). */
   normal: string;
   heroic: string;
-  /** The names of the boss's spells a cast bar shows (castBar.ts: CAST_SPELLS), from Spell.dbc. */
+  /** The names of the spells the module's pages name (names.ts spellsNamed), from Spell.dbc. */
   spells: ReadonlyMap<number, string>;
 }
 
@@ -100,6 +101,8 @@ export interface Editor {
   stageLabel(id: string): string;
   slotLabel(id: string): string;
   ruleLabel(id: string): string;
+  /** A phase trigger's name: the engine's own label, or the boss module's with game names filled in. */
+  triggerLabel(when: string): string;
   /** Both languages, the page's own first. */
   languages(): ClientLocale[];
 }

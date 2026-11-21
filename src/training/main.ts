@@ -8,7 +8,6 @@ import { isClientLocale, requireClientLocale, type ClientLocale } from "../local
 import { CharacterTables } from "../data/CharacterTables.ts";
 import { loadGlobalStrings } from "./GlobalStrings.ts";
 import { showStartPage, type StartCharacter, type StartChoice } from "./StartPage.ts";
-import texts from "./data/marrowgar.texts.json" with { type: "json" };
 import { WorldTables } from "../data/WorldTables.ts";
 import { Voice } from "./Voice.ts";
 import { WorldView } from "../world3d/WorldView.ts";
@@ -25,24 +24,24 @@ import { installControls } from "./Controls.ts";
 import { Mover } from "../world3d/Mover.ts";
 import { decodeBlp } from "../render/Blp.ts";
 import { useAbility, DK } from "../engine/abilities.ts";
-import { MARROWGAR } from "../engine/bosses/marrowgar/script.ts";
 import { dist } from "../engine/geometry.ts";
 import { allGearEntries } from "./Gear.ts";
 
-/**
- * A creature's name in this locale (AzerothCore's creature_template_locale, tools/boss-texts.ts). A
- * missing one is an error, never the other language (docs/SPEC-M1.md §2); so is a yell without both.
- */
-function creatureName(entry: "36612" | "36619", locale: ClientLocale): string {
-  const name = texts.names[entry][locale];
-  if (!name) throw new Error(`creature ${entry} has no ${locale} name in marrowgar.texts.json`);
+/** A yell without both languages is an error, never the other language (docs/SPEC-M1.md §2). */
+function requireTexts(module: BossModule): void {
+  const half = module.texts.yells.filter((t) => !t.enGB || !t.deDE).map((t) => `${t.creature}/${t.group}/${t.id}`);
+  if (half.length) throw new Error(`boss module "${module.id}" has yells without both enGB and deDE: ${half.join(", ")}`);
+}
+
+/** Map.dbc's name for the map; a missing one is an error, never its number. */
+function requireMapName(name: string | undefined, map: number): string {
+  if (!name) throw new Error(`Map.dbc has no name for map ${map}`);
   return name;
 }
-function requireTexts(): void {
-  const half = texts.texts.filter((t) => !t.enGB || !t.deDE).map((t) => `${t.creature}/${t.group}/${t.id}`);
-  if (half.length) throw new Error(`boss texts without both enGB and deDE: ${half.join(", ")}`);
-}
 import { Visuals } from "./Visuals.ts";
+import { creatureName, spellsNamed } from "../engine/names.ts";
+import { unitDef } from "../engine/units.ts";
+import type { BossModule } from "../engine/boss.ts";
 
 const params = new URL(location.href).searchParams;
 const status = document.getElementById("status")!;
@@ -83,7 +82,7 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
     WorldTables.load(locale, readBytes),
     fetch(`${gateway}/v1/${locale}/spells?ids=${startSpells.join(",")}`).then((r) => r.json() as Promise<{ id: number; name: string }[]>),
   ]);
-  const spellName = (id: number) => records.find((r) => r.id === id)?.name ?? String(id);
+  const spellName = (id: number) => { const r = records.find((each) => each.id === id); if (!r) throw new Error(`no spell record ${id}`); return r.name; };
   const classes = characters.classes(0);
   // The owner's first characters (decision 5): class and spec names and icons from the DBCs.
   const preset = (slot: string, classId: number, tab: number, role: string, color: string, playable: boolean): StartCharacter => {
@@ -93,7 +92,7 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
   const loading = await readBytes(`${module.room.loadingScreen}.blp`).then((bytes) => (bytes ? blpUrl(bytes, module.room.loadingScreen.split("\\").at(-1)!) : undefined), () => undefined);
   shown();
   const choice: StartChoice = await showStartPage(document.getElementById("hud")!, {
-    locale, strings, raidName: world.mapName(module.room.map) ?? String(module.room.map), bossName: creatureName("36612", locale),
+    locale, strings, raidName: requireMapName(world.mapName(module.room.map), module.room.map), bossName: creatureName(module, module.units["boss"]!.entry, locale),
     starts: module.starts.map((s) => ({ id: s.id, name: !s.label ? s.id : "spell" in s.label ? spellName(s.label.spell) : s.label.words[locale] })),
     characters: [
       preset("mt", 6, 0, "TANK", "#c41f3b", true),
@@ -110,7 +109,6 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
 }
 
 async function boot(): Promise<void> {
-  requireTexts();
   if (!isClientLocale(params.get("locale"))) { chooseLocale(); return; }
   const locale = requireClientLocale(params.get("locale"), "The page's locale parameter");
   const gateway = import.meta.env.VITE_GATEWAY_ORIGIN;
@@ -147,6 +145,7 @@ async function boot(): Promise<void> {
   ]);
 
   const module = bossOf(playbook.boss);
+  requireTexts(module);
   // A start the boss does not have is an error (startOf throws), never another start.
   const start = startOf(module, params.get("start") ?? "pull").id;
   const difficulty = (params.get("mode") ?? "10n") as World["difficulty"];
@@ -178,23 +177,23 @@ async function boot(): Promise<void> {
 
   // Spell names and icons from the locale's Spell.dbc (game text from game data, decision 9).
   // The kit, his casts, and the auras the frames show (diseases, cooldowns, Impaled, Bone Storm, Berserk).
-  const spellIds = [...Object.values(DK.kit).map((a) => a.spell), MARROWGAR.spells.boneStorm, MARROWGAR.spells.boneSpikeGraveyard,
-    55078, 55095, MARROWGAR.spells.impaled, MARROWGAR.spells.berserk];
+  // The character's kit and its diseases (Blood Plague 55078, Frost Fever 55095), and his spells (names.ts spellsNamed).
+  const spellIds = [...new Set([...Object.values(DK.kit).map((a) => a.spell), 55078, 55095, ...spellsNamed(module)])];
   const spells = new Map<number, SpellInfo>();
   const records = await fetch(`${gateway}/v1/${locale}/spells?ids=${spellIds.join(",")}`).then((r) => r.json() as Promise<{ id: number; name: string; icon: string }[]>);
   for (const record of records) spells.set(record.id, { name: record.name, icon: record.icon || undefined });
   const iconUrl = iconUrlOf;
   await itemsReady.catch((error: unknown) => log("item records", error));
   const strings = await loadGlobalStrings(readBytes);
-  const localName = (entry: "36612" | "36619") => creatureName(entry, locale);
   // His voice: the yells' sound files from the locale's archive (SoundEntries.dbc), on unless switched off.
-  const voice = await Voice.load([...new Set(texts.texts.map((t) => t.sound).filter((id) => id > 0))], readBytes, log)
+  const voice = await Voice.load([...new Set(module.texts.yells.map((t) => t.sound).filter((id) => id > 0))], readBytes, log)
     .catch((error: unknown) => { log("voice", error); return undefined; });
   const SOUND_KEY = "wotlk-training.sound";
   if (voice) voice.enabled = storedSound(SOUND_KEY);
   const hud = new Hud(document.getElementById("hud")!, {
-    locale, spells, iconUrl, strings, texts: texts.texts, creature: 36612,
-    nameOf: (unit) => (unit.kind === "boss" ? localName("36612") : unit.kind === "spike" ? localName("36619") : unit.name),
+    locale, spells, iconUrl, strings, texts: module.texts.yells,
+    entryOf: (unit) => unitDef(world, unit)?.entry,
+    nameOf: (unit) => { const def = unitDef(world, unit); return def ? creatureName(module, def.entry, locale) : unit.name; },
     ...(voice ? {
       voice: (sound: number) => voice.play(sound),
       sound: { on: voice.enabled, set: (on: boolean) => { voice.enabled = on; try { localStorage.setItem(SOUND_KEY, on ? "1" : "0"); } catch { /* a blocked store keeps the default */ } } },

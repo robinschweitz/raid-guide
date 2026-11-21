@@ -18,12 +18,16 @@ test("an order's reason reads in the page's language, with its numbers in that l
   assert.equal(formatNumber(enGB, 2211, 1, true), "2211.0");
 });
 
-test("both locales have every label, and every stage trigger has a description", () => {
+test("both locales have every label; the engine's triggers here, every playbook trigger described by the engine or its boss", async () => {
   const { enGB, deDE } = LABELS;
   assert.deepEqual(Object.keys(deDE).sort(), Object.keys(enGB).sort());
   assert.deepEqual(Object.keys(deDE.triggers).sort(), Object.keys(enGB.triggers).sort());
-  for (const when of ["countdown", "pull", "storm-soon", "storm-cast", "storm-first", "storm", "after-storm", "spikes", "normal"])
-    assert.ok(enGB.triggers[when] && deDE.triggers[when], when);
+  for (const when of ["countdown", "pull", "normal"]) assert.ok(enGB.triggers[when] && deDE.triggers[when], when);
+  const { readFileSync } = await import("node:fs");
+  const { bossOf } = await import("../src/engine/bosses/index.ts");
+  const book = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as { boss: string; phases: { when: string }[] };
+  const module = bossOf(book.boss);
+  for (const { when } of book.phases) assert.ok(enGB.triggers[when] || module.triggers.find((t) => t.id === when)?.label.enGB, when);
 });
 
 test("the playbook's names and notes are in both languages; a plain string or a missing half is refused", async () => {
@@ -41,7 +45,7 @@ test("the playbook's names and notes are in both languages; a plain string or a 
 
 test("every boss text and name the training page shows has both languages", async () => {
   const { readFileSync } = await import("node:fs");
-  const texts = JSON.parse(readFileSync("src/training/data/marrowgar.texts.json", "utf8")) as { names: Record<string, { enGB: string; deDE: string }>; texts: { enGB: string; deDE: string }[] };
+  const texts = JSON.parse(readFileSync("src/engine/bosses/marrowgar/texts.json", "utf8")) as { names: Record<string, { enGB: string; deDE: string }>; texts: { enGB: string; deDE: string }[] };
   for (const [entry, name] of Object.entries(texts.names)) assert.ok(name.enGB && name.deDE, entry);
   for (const text of texts.texts) assert.ok(text.enGB && text.deDE, JSON.stringify(text));
 });

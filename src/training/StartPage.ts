@@ -65,7 +65,8 @@ const CSS = `
 
 export function showStartPage(root: HTMLElement, data: StartPageData): Promise<StartChoice> {
   const own = OWN[data.locale];
-  const g = (key: string) => data.strings.get(key) ?? key;
+  // GlobalStrings' text; a missing one is an error, never its key (decision 10).
+  const g = (key: string) => { const text = data.strings.get(key); if (text === undefined) throw new Error(`GlobalStrings has no ${key}`); return text; };
   const choice: StartChoice = {
     mode: data.initial.mode ?? "play", slot: data.initial.slot ?? "mt", difficulty: data.initial.difficulty ?? "10n",
     start: data.initial.start ?? "pull", locale: data.locale,

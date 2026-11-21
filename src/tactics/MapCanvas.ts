@@ -8,6 +8,7 @@ import { Icons } from "./Icons.ts";
 import { castsAt } from "./casts.ts";
 import { castName, drawCastBar } from "./castBar.ts";
 import type { Grip, MapMoment, MapPoint, MapSurface } from "./MapSurface.ts";
+import { bossOf } from "../engine/bosses/index.ts";
 
 export type { Grip, MapPoint } from "./MapSurface.ts";
 
@@ -359,7 +360,7 @@ export class MapCanvas implements MapSurface {
     const recording = this.#state.recording;
     if (recording) {
       const bosses = new Map(frame.units.filter((u) => u.kind === "boss" && u.alive).map((u) => [u.id, u]));
-      for (const cast of castsAt(recording.events, this.#state.t, (id) => bosses.has(id))) {
+      for (const cast of castsAt(recording.events, this.#state.t, (id) => bosses.has(id), bossOf(recording.boss).show.swings)) {
         const p = this.toScreen(bosses.get(cast.unit)!);
         drawCastBar(g, p.x, p.y - px(22), px, cast, castName(o.spellNames, cast.spell), this.icons);
       }

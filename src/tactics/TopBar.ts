@@ -54,13 +54,8 @@ export class TopBar {
     };
     group(this.#difficulty, [["10n", n.normal], ["10h", n.heroic]], e.difficulty, (v) => e.setRun({ difficulty: v as World["difficulty"] }));
     // The engine's pull, then the boss's starts by their spell's name (Spell.dbc) or our words.
-    const spellName = (id: number) => {
-      const name = n.spells.get(id);
-      if (name === undefined) throw new Error(`no name loaded for spell ${id} (castBar.ts CAST_SPELLS)`);
-      return name;
-    };
     const starts: [string, string][] = [["pull", l.pull], ...bossOf(e.book.boss).starts.map((s): [string, string] =>
-      [s.id, !s.label ? s.id : "spell" in s.label ? spellName(s.label.spell) : s.label.words[e.locale]])];
+      [s.id, !s.label ? s.id : "spell" in s.label ? n.spell(s.label.spell) : s.label.words[e.locale]])];
     group(this.#start, starts, e.start, (v) => e.setRun({ start: v as Start }));
     if (document.activeElement !== this.#seed) this.#seed.value = String(e.seed);
     this.#undo.disabled = !e.canUndo;

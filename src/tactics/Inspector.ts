@@ -6,6 +6,8 @@ import type { Placement, Words } from "../engine/playbook.ts";
 import type { Editor } from "./Editor.ts";
 import { halfMissing, textsMissing } from "./editing.ts";
 import { whyText } from "./labels.ts";
+import { bossOf } from "../engine/bosses/index.ts";
+import { fillNames } from "../engine/names.ts";
 
 const MODES: Placement["mode"][] = ["fixed", "boss", "spread", "stay", "same", "same-phase", "pull"];
 
@@ -126,7 +128,9 @@ export class Inspector {
     const number = (value: number | undefined, set: (v: number | undefined) => void, step = 0.1) => this.#number(value, set, step);
     const select = (options: readonly (readonly [string, string])[], value: string, set: (v: string) => void) => this.#select(options, value, set);
 
-    if (phase.when === "storm-soon" || phase.when === "pull") field(l.lead, number(phase.lead, (v) => { if (v === undefined) delete phase.lead; else phase.lead = v; }, 1));
+    // A lead (s) for the engine's pull and for every boss trigger that reads one.
+    const takesLead = phase.when === "pull" || bossOf(e.book.boss).triggers.some((t) => t.id === phase.when && t.lead !== undefined);
+    if (takesLead) field(l.lead, number(phase.lead, (v) => { if (v === undefined) delete phase.lead; else phase.lead = v; }, 1));
 
     const place = phase.places[e.slot];
     const modeOptions: [string, string][] = [["", `— ${l.noOrder}`], ...MODES.map((m): [string, string] => [m, l.modes[m]])];
@@ -166,7 +170,8 @@ export class Inspector {
     hold.append(check, ` ${l.holdBoss}`);
     box.append(hold);
     if (place.holdBoss) field(l.holdOff, number(place.holdOff ?? 10, (v) => { place.holdOff = v ?? 10; }, 1));
-    field(l.react, select([["", l.reactNone], ["disengage", l.reactDisengage]], place.react ?? "", (v) => { if (v) { place.react = v; place.reactDistance ??= 10; } else { delete place.react; delete place.reactDistance; } }));
+    const reactions = Object.entries(bossOf(e.book.boss).reactions).map(([id, r]): [string, string] => [id, fillNames(r.label[e.locale], e.names)]);
+    field(l.react, select([["", l.reactNone], ...reactions], place.react ?? "", (v) => { if (v) { place.react = v; place.reactDistance ??= 10; } else { delete place.react; delete place.reactDistance; } }));
 
     this.#hint(box, phase.when, place.mode);
     const why = document.createElement("div");
@@ -205,7 +210,9 @@ export class Inspector {
     head.innerHTML = "<b></b>"; head.querySelector("b")!.textContent = e.ruleLabel(rule.id);
     box.append(head);
     const what = document.createElement("div"); what.className = "hint";
-    what.textContent = (l.ruleKinds[rule.kind] ?? rule.kind).replace("{spike}", e.names.boneSpike);
+    const def = bossOf(e.book.boss).mechanics[rule.kind];
+    if (!def) throw new Error(`boss module "${e.book.boss}" has no mechanic rule "${rule.kind}"`);
+    what.textContent = fillNames(def.label[e.locale], e.names);
     box.append(what);
     const slots = document.createElement("div"); slots.className = "checks-list";
     for (const slot of e.book.slots) {

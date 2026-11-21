@@ -17,6 +17,8 @@ export interface TriggerDef {
   edge?: true;
   /** The phase's `lead` (s) when it names none, for conditions with `within: "lead"`. */
   lead?: number;
+  /** Our words for the editor, with {spell:…} and {unit:…} for game names. */
+  label: Words;
 }
 
 /** Burning ground now: a circle a bot steps out of ("avoid aoe") and walks around. */
@@ -49,12 +51,16 @@ export interface TargetRule {
 export interface MechanicDef {
   rule: "reach";
   unit: string;
+  /** Our words for the editor, with {spell:…} and {unit:…} for game names. */
+  label: Words;
 }
 
 /** A reaction a placement can name: the capability the engine runs when a pursuit aims at the bot. */
 export interface ReactionDef {
   capability: "disengage";
   on: "pursuit";
+  /** Our words for the editor, with {spell:…} and {unit:…} for game names. */
+  label: Words;
 }
 
 /** A creature kind of the fight (the key is Unit.kind). */
@@ -67,6 +73,29 @@ export interface UnitDef {
   attackable: boolean;
   /** Still drawn once dead (a boss lies dead; a spike is gone). */
   staysDead: boolean;
+}
+
+/** A yell or emote (AzerothCore's creature_text with broadcast_text in both locales; tools/boss-texts.ts). */
+export interface BossText { creature: number; group: number; id: number; type: number; sound: number; enGB: string; deDE: string }
+
+/** His texts: creature names by entry (creature_template_locale) and yells. */
+export interface BossTexts {
+  names: Readonly<Record<string, Words>>;
+  yells: readonly BossText[];
+}
+
+/** What the pages show of his spells. */
+export interface ShowDef {
+  /** Spells an enemy's cast bar shows (its name and icon are loaded). */
+  casts: readonly number[];
+  /** His swings that are spells, never shown as casts (Marrowgar's Bone Slice). */
+  swings: readonly number[];
+  /** Spells the training HUD names (his casts, the auras it shows). */
+  hud: readonly number[];
+  /** The timeline's marks for his casts: a coloured bar over the cast time, or an icon. */
+  timeline: readonly ({ spell: number; mark: "bar"; color: string } | { spell: number; mark: "icon"; icon: string })[];
+  /** Icons by key and the spell whose icon they are (the editor draws a spike as Impale's). */
+  icons: Readonly<Record<string, number>>;
 }
 
 /** A run's start: the engine's "pull" or one of the boss's (Marrowgar: "storm", "spikes"). */
@@ -131,6 +160,8 @@ export interface BossModule {
   room: RoomDef;
   /** How long a preview of his fight runs at most (s of the run): past his Berserk, the pull countdown included. */
   cap: number;
+  show: ShowDef;
+  texts: BossTexts;
   /** The script's spell vocabulary, by name. */
   spells: Readonly<Record<string, number>>;
   /** His creatures by Unit.kind ("player" is the engine's own). */
