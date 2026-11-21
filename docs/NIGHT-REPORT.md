@@ -2725,3 +2725,16 @@ Not yet for characters: weapons, helms and shoulders (attached models), the helm
     350 pass (2 skipped), the editor in the browser (whole fight, three storms in order, no errors).
   - Still Marrowgar in shared code (plans B and C): the director's hold, fire leash, far-spike and
     charge reaction, the bots, the recording's patches/charge/summary, and the pages.
+- **Boss module, plan B1 (docs/superpowers/plans/2026-11-21-boss-module-b1.md; plan B is split into
+  B1 reflexes, B2 unit flags and height, B3 starts/room/cap, each leaving working software):**
+  - `BossModule` gains `zones`, `pursuits`, `incapacitating`, `targets`, `mechanics`, `reactions`,
+    `holdBlocked`. Marrowgar's values: Coldflame patches as 3 yd zones, the storm charge as a pursuit
+    keyed by the charge count, Impaled, spikes before him for every role but tanks, far-spike as a
+    `reach` rule on spikes, Disengage, no walk back while Bone Storm is on him.
+  - The bots and the director read them; `around`/`exit` take zones (the old 3.5 / 4.5 / 5 yd come out
+    exactly as radius + 0.5 / + 1.5 / + 2); `charging` is gone; `Mechanic.kind` is any module rule; an
+    unknown rule or reaction throws. Gate: no import of Marrowgar's script in bots.ts or director.ts.
+  - Checked: all 36 reference runs identical after every task (28 of them use far-spike orders),
+    tests 352 pass (2 skipped), the editor in the browser (10N storm seed 42, 85.9 s: the ranged's
+    reason is the far-spike rule, no errors).
+  - Kept on purpose until plan C's format change: the `Why` kinds "spike" and `fire`.

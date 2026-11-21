@@ -15,6 +15,12 @@ const module: BossModule = {
   engage: () => {},
   systems: { ai: [], effects: [] },
   triggers: [{ id: "after", when: { ended: "storm", within: 10 } }],
+  zones: () => [],
+  pursuits: () => [],
+  incapacitating: [],
+  targets: [],
+  mechanics: {},
+  reactions: {},
   starts: [],
 };
 

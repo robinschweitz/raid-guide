@@ -4,7 +4,7 @@
 // units, room and texts follow in plans B and C.
 
 import type { System } from "./world.ts";
-import type { Unit, World } from "./types.ts";
+import type { Role, Unit, World } from "./types.ts";
 import type { Vec } from "./geometry.ts";
 import type { Condition } from "./conditions.ts";
 
@@ -16,6 +16,44 @@ export interface TriggerDef {
   edge?: true;
   /** The phase's `lead` (s) when it names none, for conditions with `within: "lead"`. */
   lead?: number;
+}
+
+/** Burning ground now: a circle a bot steps out of ("avoid aoe") and walks around. */
+export interface Zone {
+  /** The unit (or object) that burns, for a stable identity. */
+  id: number;
+  pos: Vec;
+  /** Its facing: the side a bot steps to when it stands exactly in the middle. */
+  facing: number;
+  /** Where it hurts (yd from the middle). */
+  radius: number;
+  /** The spell that hurts there (the views draw its area kit). */
+  spell: number;
+}
+
+/** A unit running at another (a charge, a hunting add); `key` changes with each new pursuit. */
+export interface Pursuit {
+  key: number;
+  source: number;
+  target: number;
+}
+
+/** The bodies' default kill order before the boss: the nearest living unit of this kind in reach, for these roles. */
+export interface TargetRule {
+  unit: string;
+  roles: readonly Role[];
+}
+
+/** A playbook rule kind as an engine rule. `reach`: into reach of the nearest such unit out of reach from the stage spot. */
+export interface MechanicDef {
+  rule: "reach";
+  unit: string;
+}
+
+/** A reaction a placement can name: the capability the engine runs when a pursuit aims at the bot. */
+export interface ReactionDef {
+  capability: "disengage";
+  on: "pursuit";
 }
 
 /** A start besides the engine's "pull" (Marrowgar: "storm", "spikes"). */
@@ -38,6 +76,20 @@ export interface BossModule {
   counters: Readonly<Record<string, (world: World, boss: Unit) => number>>;
   /** His phase triggers; the engine's own are normal, countdown and pull. */
   triggers: readonly TriggerDef[];
+  /** Burning ground now. */
+  zones(world: World): Zone[];
+  /** Who is being run at now. */
+  pursuits(world: World): Pursuit[];
+  /** Auras whose holder cannot act (its bot does nothing). */
+  incapacitating: readonly number[];
+  /** The bodies' default kill order before the boss. */
+  targets: readonly TargetRule[];
+  /** The playbook's rule kinds this boss offers, by name. */
+  mechanics: Readonly<Record<string, MechanicDef>>;
+  /** The reactions a placement may name, by name. */
+  reactions: Readonly<Record<string, ReactionDef>>;
+  /** While this holds, a tank does not walk him back to his spot (a placement's holdBoss). */
+  holdBlocked?: Condition;
   spawn(world: World, at: Vec, facing: number): Unit;
   /** The pull: he enters combat with `by`; the run's start (world.run.start) picks the start recipe. */
   engage(world: World, boss: Unit, by: Unit): void;

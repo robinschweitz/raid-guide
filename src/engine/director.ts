@@ -8,10 +8,9 @@ import type { Order, RunState, Unit, Why, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
 import { entranceOf, type Placement, type Playbook, type Phase } from "./playbook.ts";
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
-import { aggroRange, hasAura } from "./combat.ts";
+import { aggroRange } from "./combat.ts";
 import { inReach, reach } from "./models.ts";
 import { emit, fightOver, inWorld, type System } from "./world.ts";
-import { MARROWGAR, chargeTarget } from "./bosses/marrowgar/script.ts";
 import { bossOf } from "./bosses/index.ts";
 import type { BossModule } from "./boss.ts";
 import { holds, trackEnded } from "./conditions.ts";
@@ -117,15 +116,16 @@ export function planFor(world: World, run: RunState, book: Playbook, b: Unit, un
   const resolved = resolvePlacement(book, stage, slot);
   if (!resolved) return null;
   const { place } = resolved;
+  const module = bossOf(world.boss!);
   const middle: Vec = { x: book.middle[0], y: book.middle[1] };
   const facing = bossFrame(world, b);
-  const storm = hasAura(b, MARROWGAR.spells.boneStorm);
   let spot: Vec, leash: number, mode: string = place.mode, why: Why;
 
   // The tank's single walk back to his spot (holdBoss): beyond holdOff yards, once, at most 8 s, none
   // again for 15 s; he chases to the sum of the hitboxes, so the tank stands that far past the middle.
   const bossOff = dist(b.pos, middle);
-  const canHold = !!place.holdBoss && b.target === unit.id && !storm;
+  const blocked = module.holdBlocked !== undefined && holds(module.holdBlocked, { world, run, boss: b, module, lead: 5 });
+  const canHold = !!place.holdBoss && b.target === unit.id && !blocked;
   let held = run.holdAt[unit.id] ?? null;
   const began = run.holdBegan[unit.id] ?? null;
   const tooLong = began !== null && fightSeconds(world) > began + 8;
@@ -170,9 +170,10 @@ export function planFor(world: World, run: RunState, book: Playbook, b: Unit, un
     why = { kind: "stay" };
   }
   if (place.tolerance && place.tolerance > 0 && mode !== "hold") leash = place.tolerance;
-  // Ground fire by the spot: the leash widens so stepping out of it is not undone (the module's hazards).
-  for (const fire of inWorld(world))
-    if (fire.kind === "coldflame" && fire.alive && fire.ai.patch && dist(fire.pos, spot) < 4) { leash = Math.max(leash, 10); why.fire = true; break; }
+  // Burning ground by the spot (within a yard of where it hurts): the leash widens so stepping out of
+  // it is not undone (the module's hazards). `why.fire` keeps its name until the format change (plan C).
+  for (const zone of module.zones(world))
+    if (dist(zone.pos, spot) < zone.radius + 1) { leash = Math.max(leash, 10); why.fire = true; break; }
   const order: Order = { slot, stage, mode, spot, leash, why };
   if (own?.react) { order.react = own.react; order.reactDistance = own.reactDistance ?? 12; }
   return order;
@@ -224,29 +225,26 @@ export const director: System = (world) => {
 
 /**
  * The mechanic rules over a stage's order (docs/TRAINING-DESIGN.md §2.4: a rule wins over the stage).
- * far-spike: the nearest Bone Spike the bot cannot hit from its stage spot; it stands 3 yd inside its
- * reach on the side towards that spot, so the walk there and back is short. The stage's order comes
- * back by itself once the spike is dead.
+ * Each playbook rule kind is one of the boss module's engine rules:
+ * - `reach` (Marrowgar's far-spike): the nearest living unit of the rule's kind the bot cannot hit from
+ *   its stage spot; it stands 3 yd inside its reach on the side towards that spot, so the walk there and
+ *   back is short. The stage's order comes back by itself once that unit is dead. Its `why` keeps the
+ *   kind "spike" until the format change (plan C).
  */
 export function mechanics(world: World, run: RunState, book: Playbook, unit: Unit, order: Order): Order {
   const slot = run.slotOf[unit.id];
   const heroic = isHeroic(world);
+  const module = bossOf(world.boss!);
   for (const rule of book.mechanics ?? []) {
     if (!slot || !rule.slots.includes(slot) || (rule.difficulty && (rule.difficulty === "heroic") !== heroic)) continue;
-    if (rule.kind === "far-spike") {
-      const far = world.units
-        .filter((u) => u.kind === "spike" && u.alive && !inReach(unit, u, order.spot))
-        .sort((x, y) => dist(x.pos, unit.pos) - dist(y.pos, unit.pos) || x.id - y.id)[0];
-      if (!far) continue;
-      const spot = offset(far.pos, angleTo(far.pos, order.spot), Math.max(1, reach(unit, far) - 3));
-      return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 1.5, why: { kind: "spike", rule: rule.id } };
-    }
+    const def = module.mechanics[rule.kind];
+    if (!def) throw new Error(`boss module "${module.id}" has no mechanic rule "${rule.kind}"`);
+    const far = inWorld(world)
+      .filter((u) => u.kind === def.unit && u.alive && !inReach(unit, u, order.spot))
+      .sort((x, y) => dist(x.pos, unit.pos) - dist(y.pos, unit.pos) || x.id - y.id)[0];
+    if (!far) continue;
+    const spot = offset(far.pos, angleTo(far.pos, order.spot), Math.max(1, reach(unit, far) - 3));
+    return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 1.5, why: { kind: "spike", rule: rule.id } };
   }
   return order;
 }
-
-/** The unit the storm charges, for the bots' reactions. */
-export const charging = (world: World): number | null => {
-  const b = boss(world);
-  return b ? chargeTarget(b) : null;
-};

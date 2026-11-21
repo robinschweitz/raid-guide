@@ -5,10 +5,11 @@ import { around, exit } from "../src/engine/bots.ts";
 import { dist } from "../src/engine/geometry.ts";
 import { simulate } from "../src/engine/recording.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
-import type { Unit } from "../src/engine/types.ts";
+import type { Zone } from "../src/engine/boss.ts";
 
 const playbook = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
-const patch = (x: number, y: number) => ({ pos: { x, y }, facing: 0 }) as Unit;
+/** A Coldflame patch as a zone: 3 yd, as Marrowgar's module has it. */
+const patch = (x: number, y: number): Zone => ({ id: 0, pos: { x, y }, facing: 0, radius: 3, spell: 69146 });
 
 test("out of a patch towards the spot when that side is free", () => {
   const fire = patch(0, 0);

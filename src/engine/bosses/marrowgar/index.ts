@@ -4,9 +4,14 @@
 //   not on him (StormInMs);
 // - storm-cast, storm-first (no charge has arrived yet), storm: switch at once;
 // - after-storm: the 10 s after the storm left him; spikes: a Bone Spike stands.
+// The reflexes: his Coldflame patches burn 3 yd (script.ts, 69146 corrected from 5); the storm's charge
+// runs at one player (BoneStormMoveTargetSelector, MovementInform counts the charges); Impaled holds
+// its victim; the bodies hit spikes before him (mod-playerbots' "icc spike"); the playbook's far-spike
+// rule; no walk back to his spot during the storm (he is passive, l.197).
 
 import type { BossModule } from "../../boss.ts";
-import { EVENT_WARN_BONE_STORM, MARROWGAR, engage, marrowgarAI, marrowgarHazards, spawnMarrowgar, stormCharges } from "./script.ts";
+import { inWorld } from "../../world.ts";
+import { EVENT_WARN_BONE_STORM, MARROWGAR, chargeTarget, engage, marrowgarAI, marrowgarHazards, spawnMarrowgar, stormCharges } from "./script.ts";
 
 export const marrowgar: BossModule = {
   id: "marrowgar",
@@ -28,6 +33,19 @@ export const marrowgar: BossModule = {
     { id: "after-storm", when: { all: [{ not: { aura: "boneStorm" } }, { ended: "boneStorm", within: 10 }] } },
     { id: "spikes", when: { alive: "spike" } },
   ],
+  zones: (world) => inWorld(world)
+    .filter((u) => u.kind === "coldflame" && u.alive && u.ai["patch"])
+    .map((u) => ({ id: u.id, pos: u.pos, facing: u.facing, radius: 3, spell: MARROWGAR.spells.coldflameDamage })),
+  pursuits: (world) => {
+    const boss = inWorld(world).find((u) => u.kind === "boss");
+    const target = boss ? chargeTarget(boss) : null;
+    return boss && target !== null ? [{ key: stormCharges(boss), source: boss.id, target }] : [];
+  },
+  incapacitating: [MARROWGAR.spells.impaled],
+  targets: [{ unit: "spike", roles: ["healer", "melee", "ranged", "hunter"] }],
+  mechanics: { "far-spike": { rule: "reach", unit: "spike" } },
+  reactions: { disengage: { capability: "disengage", on: "pursuit" } },
+  holdBlocked: { aura: "boneStorm" },
   // The storm start stands the raid as "storm-soon" has it through its countdown.
   starts: [{ id: "storm", holds: "storm-soon" }, { id: "spikes" }],
 };

@@ -44,15 +44,16 @@ export interface Phase {
 
 /**
  * A mechanic rule (docs/TRAINING-DESIGN.md §3.1): it applies on top of any stage while its condition
- * holds, and wins over the stage's order (§2.4). One kind so far, the owner's (21 Nov 2026: "spikes
- * not in the stack: the ranged always go on them"):
+ * holds, and wins over the stage's order (§2.4). `kind` names one of the boss module's rules
+ * (BossModule.mechanics); Marrowgar's is the owner's (21 Nov 2026: "spikes not in the stack: the
+ * ranged always go on them"):
  * - `far-spike`: a Bone Spike its slots cannot hit from their stage spot; they walk into reach of it,
  *   kill it, and go back to the stage's spot when it dies. Version 3 writes it as a `place` anchored on
  *   the spike plus a `target` order.
  */
 export interface Mechanic {
   id: string;
-  kind: "far-spike";
+  kind: string;
   /** The slots it moves (a bot's own slot, not one it copies with "same as"). */
   slots: string[];
   difficulty?: "normal" | "heroic";
