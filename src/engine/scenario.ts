@@ -83,6 +83,7 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   // The puller: the first member of the first tank slot (PullTank).
   const tankSlot = book.slots.find((s) => s.who.role === "tank");
   run.puller = tankSlot ? run.members[tankSlot.id]?.[0] ?? null : null;
+  run.mainTank = run.puller;
   if (options.controlled) {
     const human = run.members[options.controlled]?.[0];
     if (human !== undefined) {

@@ -2922,3 +2922,35 @@ Not yet for characters: weapons, helms and shoulders (attached models), the helm
   - The editor's enGB and deDE labels no longer say "his"/"ihm" for any boss ("from the boss",
     "vom Boss").
   - Tests 391 pass (2 skipped); all 36 reference runs identical.
+- **Boss module, plan D4 (docs/superpowers/plans/2026-11-22-boss-module-d4.md):** Lady
+  Deathwhisper's phase 2, 10-player normal (spec step 10).
+  - Her phase 2 from `boss_lady_deathwhisper.cpp` and Spell.dbc: Frostbolt (2 s, 40950–43050 on her
+    victim), Frostbolt Volley (8550–10450 on everyone), Touch of Insignificance (−20 % threat per
+    stack, up to 5, 30 s), the Vengeful Shade (rooted 2 s, 5.25 yd/s, Vengeful Blast 17853–19147 on
+    its target, gone after 30 s). The slows are left out [I].
+  - Engine, built once: aura stacks and an aura's threat factor; three rule kinds (`reach`,
+    `interrupt` with the class interrupts from Spell.dbc, `taunt-at-stacks` with the playbook's
+    stacks); the reaction `flee` (kite: run away 12 yd towards one's own spot, stand and fight
+    while the hunter is farther than the react distance); the main tank as run state; the
+    `interrupt` stream event. Marrowgar's 36 reference runs stay identical.
+  - Found in the first runs and fixed at the cause: fleeing straight away took healers 100–140 yd from
+    their tanks (the raid wiped); walking back to the spot led into the Shade again; re-picking the
+    flight point each step flipped between two equal points and left the bot standing; a flight had
+    to gain more than the Shade covers meanwhile.
+  - Two new starts, "A wave of cultists" and "Phase 2". Her playbook: Frostbolt interrupted by melee
+    and ranged, the tank swap at 3 stacks (no guide gives a number: a starting value for the owner),
+    everyone runs from a Shade. The German name of Touch is the client's ("Berührung der
+    Unbedeutsamkeit"); Vengeful Blast's deDE name in the client is "Vampirschlag".
+  - Six seeds each, pull, wave and phase-2 starts: she dies in all 18; no Frostbolt lands (8–12
+    interrupted); the Shades hit 1–3 times of 8–12; a player dies in about half the runs.
+  - Checked: tests 397 pass (2 skipped), all 36 reference runs identical. In the browser: the editor's
+    new rules with the stacks field, the two new starts, her new checks in deDE; the training page's
+    phase-2 start: her yells, a Frostbolt interrupted by the mage, Touch stacking, a Shade; no errors.
+  - Next: heroic (spec step 11: Dominate Mind, phase-2 waves, taunt immunity), then Saurfang.
+- **Lady Deathwhisper's Mana Barrier is visible (owner, 22 Nov 2026: "in der ersten Phase sieht man
+  eigentlich auch visuell das Mana-Schild"):** the barrier's SpellVisual 15078 has a state kit
+  (13844), but the visual system only had a spell's record when a cast or spell event brought it,
+  and her barrier is put on at her engage without one. `SpellVisuals.update` now asks once for the
+  record of an aura it does not know; the state kit starts when it arrives. Test in
+  tests/spell-visuals.test.ts. Checked in the browser: the bubble around her on the training page
+  and in the editor's 3D view while the barrier holds; no errors. Tests pass.

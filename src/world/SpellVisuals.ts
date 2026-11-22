@@ -126,6 +126,8 @@ export class SpellVisuals {
   readonly #alphas = new Map<bigint, { from: number; to: number; start: number; ramp: number }>();
   /** Each unit's aura state kits by spell. */
   readonly #states = new Map<bigint, Map<number, ActiveKit>>();
+  /** Auras' spells whose records were asked for (an aura put on without a cast, as Lady Deathwhisper's Mana Barrier, has none yet). */
+  readonly #askedAuras = new Set<number>();
   /** The animations casting units play: a hold's (repeating) or a cast's (once). */
   readonly #animations = new Map<bigint, { id: number; since: number; loop: boolean; hold: string | undefined }>();
 
@@ -308,7 +310,14 @@ export class SpellVisuals {
         current.add(spellId);
         if (states?.has(spellId)) continue;
         const record = this.#host.spell(spellId);
-        if (!record) continue;
+        if (!record) {
+          // No cast brought its record: ask for it once; its state kit starts when it is there.
+          if (!this.#askedAuras.has(spellId)) {
+            this.#askedAuras.add(spellId);
+            void this.#host.want([spellId]).catch((error: unknown) => this.#host.log(`spell ${spellId} for its aura`, error));
+          }
+          continue;
+        }
         // A detection aura's kit shows only to a player who shares its vision (looked at again each frame).
         if (record.auraVision && !(record.auraVision & this.#host.vision())) continue;
         const visual = tables?.visual(record.visual);

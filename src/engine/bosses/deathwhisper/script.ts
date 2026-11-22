@@ -10,7 +10,7 @@ import { isHeroic } from "../../types.ts";
 import { schedule, cancel, due, type Timer } from "../../timers.ts";
 import { next, pick, range } from "../../rng.ts";
 import { dist, type Vec } from "../../geometry.ts";
-import { addAura, addThreat, aggroRange, dealDamage, hasAura, physicalTaken, removeAura, victim } from "../../combat.ts";
+import { addAura, addStack, addThreat, aggroRange, dealDamage, hasAura, physicalTaken, removeAura, victim } from "../../combat.ts";
 import { stopMoving } from "../../movement.ts";
 import { endCast, melee, startCast, updateVictim } from "../../creature.ts";
 import { ground } from "./ground.ts";
@@ -57,6 +57,11 @@ export const DEATHWHISPER = {
     darkMartyrdomAdherent: 70903,
     adherentsDetermination: 71234, // −99 % magic damage taken
     darkEmpowerment: 70901,     // 2 s cast
+    frostbolt: 71420,           // phase 2: 2 s cast on her victim, 40950–43050 (its 4 s slow [I] not modelled)
+    frostboltVolley: 72905,     // phase 2: instant, 8550–10450 to everyone within 200 yd (its slow [I] not modelled)
+    touchOfInsignificance: 71204, // phase 2: on her victim, 30 s, −20 % threat per stack, up to 5
+    summonShade: 71363,         // phase 2: Summon Spirit, a Vengeful Shade at a player who is not her victim
+    vengefulBlast: 71544,       // the Shade's blast on its target: 17853–19147 (10N: no radius)
   },
   /** creature_text groups (texts.json). */
   texts: { aggro: 7, phase2: 8, emotePhase2: 9, darkEmpowerment: 11, darkTransformation: 12, animateDead: 13, kill: 14, berserk: 15, death: 16 },
@@ -75,7 +80,8 @@ export const DEATHWHISPER = {
 const S = DEATHWHISPER.spells;
 
 // Her events (EventTypes, l.118–160), in AzerothCore's numbering.
-export const EVENT_BERSERK = 7, EVENT_DEATH_AND_DECAY = 8, EVENT_SHADOW_BOLT = 10, EVENT_SUMMON_WAVE_P1 = 11, EVENT_EMPOWER_CULTIST = 12;
+export const EVENT_BERSERK = 7, EVENT_DEATH_AND_DECAY = 8, EVENT_SHADOW_BOLT = 10, EVENT_SUMMON_WAVE_P1 = 11, EVENT_EMPOWER_CULTIST = 12,
+  EVENT_FROSTBOLT = 13, EVENT_FROSTBOLT_VOLLEY = 14, EVENT_TOUCH_OF_INSIGNIFICANCE = 15, EVENT_SUMMON_SHADE = 16;
 const EVENT_CULTIST_DARK_MARTYRDOM = 18, EVENT_DARK_MARTYRDOM_REVIVE = 19,
   EVENT_NECROTIC_STRIKE = 20, EVENT_SHADOW_CLEAVE = 21, EVENT_VAMPIRIC_MIGHT = 22,
   EVENT_FROST_FEVER = 23, EVENT_DEATHCHILL = 24, EVENT_CURSE_OF_TORPOR = 25, EVENT_SHROUD = 26;
@@ -150,12 +156,15 @@ export function engage(world: World, boss: Unit, by: Unit): void {
   schedule(ai.timers, rng, t, EVENT_BERSERK, 600000);
   schedule(ai.timers, rng, t, EVENT_DEATH_AND_DECAY, 10000);
   schedule(ai.timers, rng, t, EVENT_SHADOW_BOLT, 2000);
-  schedule(ai.timers, rng, t, EVENT_SUMMON_WAVE_P1, 5000);
+  // The training's starts: "wave" brings the first wave at once (it is due at 5 s, l.290).
+  schedule(ai.timers, rng, t, EVENT_SUMMON_WAVE_P1, world.run?.start === "wave" ? 0 : 5000);
   schedule(ai.timers, rng, t, EVENT_EMPOWER_CULTIST, 20000, 30000);
   emit(world, { e: "combat", on: true });
   emit(world, { e: "say", unit: boss.id, text: DEATHWHISPER.texts.aggro });
   addAura(world, boss, S.manaBarrier, Infinity, boss);
   ai.barrierAt = t + 1000;
+  // The "phase-two" start: the barrier is gone as she is pulled.
+  if (world.run?.start === "phase-two") { boss.power = 0; breakBarrier(world, boss); }
 }
 
 /** A random unit of her threat list (SelectTarget(Random)): any living player on it. */
@@ -229,6 +238,12 @@ function breakBarrier(world: World, boss: Unit): void {
   ai.phase = 2;
   // Her phase-1 events end with the phase (EventMap drops events of another phase when they come due).
   for (const id of [EVENT_SHADOW_BOLT, EVENT_SUMMON_WAVE_P1, EVENT_EMPOWER_CULTIST]) cancel(ai.timers, id);
+  // Phase 2's events (l.320–323); heroic's taunt immunity and waves are step 11.
+  const t = world.time, rng = world.rng;
+  schedule(ai.timers, rng, t, EVENT_FROSTBOLT, 10000, 12000);
+  schedule(ai.timers, rng, t, EVENT_FROSTBOLT_VOLLEY, 19000, 21000);
+  schedule(ai.timers, rng, t, EVENT_TOUCH_OF_INSIGNIFICANCE, 6000, 9000);
+  schedule(ai.timers, rng, t, EVENT_SUMMON_SHADE, 12000, 15000);
 }
 
 function execute(world: World, boss: Unit, event: number): void {
@@ -261,7 +276,84 @@ function execute(world: World, boss: Unit, event: number): void {
       empowerCultist(world, boss);
       schedule(ai.timers, rng, t, EVENT_EMPOWER_CULTIST, 18000, 25000);
       break;
+    case EVENT_FROSTBOLT: { // l.433–436: on her victim
+      const target = boss.target === null ? null : world.units[boss.target]!;
+      if (target?.alive) startCast(world, boss, S.frostbolt, 2000, target.id);
+      schedule(ai.timers, rng, t, EVENT_FROSTBOLT, 12000);
+      break;
+    }
+    case EVENT_FROSTBOLT_VOLLEY: // l.437–440: everyone within 200 yd
+      emit(world, { e: "spell", unit: boss.id, spell: S.frostboltVolley, target: null });
+      for (const p of players(world)) if (dist(p.pos, boss.pos) <= 200) dealDamage(world, boss, p, S.frostboltVolley, hers(boss, range(rng, 8550, 10450)));
+      schedule(ai.timers, rng, t, EVENT_FROSTBOLT_VOLLEY, 13000, 15000);
+      break;
+    case EVENT_TOUCH_OF_INSIGNIFICANCE: { // l.441–444: on her victim, a stack more
+      const target = boss.target === null ? null : world.units[boss.target]!;
+      if (target?.alive) {
+        emit(world, { e: "spell", unit: boss.id, spell: S.touchOfInsignificance, target: target.id });
+        addStack(world, target, S.touchOfInsignificance, 30000, boss, 5, -20);
+      }
+      schedule(ai.timers, rng, t, EVENT_TOUCH_OF_INSIGNIFICANCE, 6000, 9000);
+      break;
+    }
+    case EVENT_SUMMON_SHADE: { // l.449–465: 1 in 10-player, a random player who is not her victim
+      const candidates = players(world).filter((p) => p.id !== boss.target);
+      if (candidates.length) {
+        const target = pick(rng, candidates);
+        emit(world, { e: "spell", unit: boss.id, spell: S.summonShade, target: target.id });
+        summonShade(world, boss, target);
+      }
+      schedule(ai.timers, rng, t, EVENT_SUMMON_SHADE, 12000);
+      break;
+    }
   }
+}
+
+/**
+ * A Vengeful Shade where Summon Spirit lands ([I] at its target; the missile 71426 lands within 12 yd).
+ * Its target (JustSummoned l.473–486): the player nearest to it who is not her victim. It despawns
+ * after 30 s (l.485).
+ */
+function summonShade(world: World, boss: Unit, at: Unit): void {
+  const t = world.time;
+  const target = players(world).filter((p) => p.id !== boss.target).sort((a, b) => dist(a.pos, at.pos) - dist(b.pos, at.pos) || a.id - b.id)[0];
+  if (!target) return;
+  addUnit(world, {
+    kind: "shade", name: "Vengeful Shade", level: 80, pos: { ...at.pos }, ...(at.z !== undefined ? { z: at.z } : {}), facing: at.facing,
+    combatReach: 1.5, runSpeed: 7 * 0.75, maxHp: 1,
+    ai: { script: "shade", target: target.id, rootedUntil: t + 2000, swingAt: t + 2000, until: t + 30000, blasted: null },
+  });
+}
+
+/** A Shade's state (npc_vengeful_shade, l.904–960). */
+interface ShadeState { script: "shade"; target: number; rootedUntil: number; swingAt: number; until: number; blasted: number | null }
+
+/**
+ * The Shades (npc_vengeful_shade): rooted 2 s, then after their target; a melee hit procs Vengeful
+ * Blast on it (71494 → 71544) and the Shade despawns 0.5 s later; it despawns at 30 s, or when its
+ * target is gone.
+ */
+export const shadesAI: System = (world) => {
+  for (const unit of inWorld(world)) {
+    if (unit.kind !== "shade") continue;
+    const ai = unit.ai as unknown as ShadeState;
+    const target = world.units[ai.target]!;
+    if (world.time >= ai.until || (ai.blasted !== null && world.time >= ai.blasted + 500) || !target.alive) { despawn(world, unit); continue; }
+    if (ai.blasted !== null || world.time < ai.rootedUntil) continue;
+    unit.target = target.id;
+    if (!melee(world, unit, target, 2000) || world.time < ai.swingAt) continue;
+    emit(world, { e: "spell", unit: unit.id, spell: S.vengefulBlast, target: target.id });
+    dealDamage(world, unit, target, S.vengefulBlast, range(world.rng, 17853, 19147));
+    ai.blasted = world.time;
+    stopMoving(world, unit);
+  }
+};
+
+/** The Shades hunting their targets (past their root), for the bots' "flee" reaction. */
+export function shadePursuits(world: World): { key: number; source: number; target: number }[] {
+  return inWorld(world)
+    .filter((u) => u.kind === "shade" && (u.ai as unknown as ShadeState).blasted === null && world.time >= (u.ai as unknown as ShadeState).rootedUntil - 1000)
+    .map((u) => ({ key: u.id, source: u.id, target: (u.ai as unknown as ShadeState).target }));
 }
 
 /** Her AI (UpdateAI, l.333–452), the barrier's ticks (l.1127–1135) and Death and Decay on the ground. */
@@ -299,6 +391,10 @@ export const deathwhisperAI: System = (world) => {
     if (done?.spell === S.shadowBolt && done.target !== null) {
       const target = world.units[done.target]!;
       if (target.alive) dealDamage(world, boss, target, S.shadowBolt, hers(boss, range(world.rng, 7438, 9562)));
+    }
+    if (done?.spell === S.frostbolt && done.target !== null) {
+      const target = world.units[done.target]!;
+      if (target.alive) dealDamage(world, boss, target, S.frostbolt, hers(boss, range(world.rng, 40950, 43050)));
     }
     if (!boss.cast) {
       const event = due(ai.timers, world.time);

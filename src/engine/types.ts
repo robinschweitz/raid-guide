@@ -10,7 +10,15 @@ export type Role = "tank" | "healer" | "melee" | "ranged" | "hunter";
 /** "player" and "boss" are the engine's; a boss module names its other creatures (BossModule.units). */
 export type Kind = "player" | "boss" | (string & {});
 
-export interface Aura { spell: number; until: number; source: number }
+export interface Aura {
+  spell: number;
+  until: number;
+  source: number;
+  /** Its applications (StackAmount), when it stacks. */
+  stacks?: number;
+  /** Threat the holder causes, in percent per stack (SPELL_AURA_MOD_THREAT). */
+  threat?: number;
+}
 
 export type Move =
   | { kind: "none" }
@@ -50,7 +58,8 @@ export interface Unit {
   /** A creature's threat by unit id (index = id); empty for players. */
   threat: number[];
   auras: Aura[];
-  cast: { spell: number; until: number; target: number | null } | null;
+  /** Its cast: the spell, when it goes off, at whom, and when it began. */
+  cast: { spell: number; until: number; target: number | null; started?: number } | null;
   /** The world time of its next melee swing. */
   swingAt: number;
   /** Its AI's own state (timers, flags, the director's order), plain data. */
@@ -113,6 +122,8 @@ export interface RunState {
   reacted: (number | null)[];
   /** The bot walking to the pull spot and taunting at 0. */
   puller: number | null;
+  /** The tank who plays for threat on the boss: the puller, then whoever swapped onto him (taunt-at-stacks). */
+  mainTank: number | null;
   /** Extra waiting at 0 for the puller to reach its spot (ms; at most 3 s). */
   waited: number;
 }

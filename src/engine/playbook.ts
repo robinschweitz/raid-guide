@@ -57,6 +57,8 @@ export interface Mechanic {
   /** The slots it moves (a bot's own slot, not one it copies with "same as"). */
   slots: string[];
   difficulty?: "normal" | "heroic";
+  /** taunt-at-stacks: at this many stacks the other tank taunts. */
+  stacks?: number;
   label?: Words;
   /** Shown to a player whom the rule moves. */
   notes?: Words;

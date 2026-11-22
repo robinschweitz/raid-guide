@@ -10,7 +10,7 @@ import { chase } from "./movement.ts";
 
 /** A cast with a cast time (SMSG_SPELL_START): the unit casts until `ms` have passed. */
 export function startCast(world: World, unit: Unit, spell: number, ms: number, target: number | null): void {
-  unit.cast = { spell, until: world.time + ms, target };
+  unit.cast = { spell, until: world.time + ms, target, started: world.time };
   emit(world, { e: "cast", unit: unit.id, spell, target, ms });
 }
 

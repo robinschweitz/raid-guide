@@ -32,7 +32,7 @@ export function newRunState(world: World, start: RunState["start"]): RunState {
     auraOn: {}, auraEnded: {},
     slotOf: Array(n).fill(null), members: {}, orders: Array(n).fill(null),
     stayAt: Array(n).fill(null), holdAt: Array(n).fill(null), holdBegan: Array(n).fill(null), holdEnded: Array(n).fill(null),
-    reacted: Array(n).fill(null), puller: null, waited: 0,
+    reacted: Array(n).fill(null), puller: null, mainTank: null, waited: 0,
   };
 }
 
@@ -238,6 +238,7 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
     if (!slot || !rule.slots.includes(slot) || (rule.difficulty && (rule.difficulty === "heroic") !== heroic)) continue;
     const def = module.mechanics[rule.kind];
     if (!def) throw new Error(`boss module "${module.id}" has no mechanic rule "${rule.kind}"`);
+    if (def.rule !== "reach") continue;
     const far = inWorld(world)
       .filter((u) => def.units.includes(u.kind) && u.alive && !inReach(unit, u, order.spot))
       .sort((x, y) => dist(x.pos, unit.pos) - dist(y.pos, unit.pos) || x.id - y.id)[0];

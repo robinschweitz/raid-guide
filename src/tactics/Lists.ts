@@ -104,7 +104,8 @@ export class Lists {
     ul.innerHTML = "";
     for (const rule of e.book.mechanics ?? []) {
       // The rule's unit kind's icon (BossModule.show.icons).
-      const sprite = e.icons?.spell(bossOf(e.book.boss).mechanics[rule.kind]?.units[0] ?? "");
+      const def = bossOf(e.book.boss).mechanics[rule.kind];
+      const sprite = e.icons?.spell(def ? (def.rule === "reach" ? def.units[0]! : def.icon) : "");
       const li = this.#row("#d8d0b8", sprite ? Icons.element(sprite, 20) : undefined, `${e.ruleLabel(rule.id)} (${rule.slots.map((s) => e.slotLabel(s)).join(", ")})`,
         rule.difficulty ? (rule.difficulty === "heroic" ? l.heroicOnly : l.normalOnly) : undefined);
       li.classList.toggle("selected", rule.id === e.rule);

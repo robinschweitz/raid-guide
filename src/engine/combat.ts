@@ -30,8 +30,15 @@ export function physicalTaken(unit: Unit): number {
   return unit.role === "tank" ? 0.25 : 0.6;
 }
 
+/** The holder's threat factor from its auras (SPELL_AURA_MOD_THREAT): 1 + percent × stacks, never below 0. */
+function threatFactor(unit: Unit): number {
+  let factor = 1;
+  for (const aura of unit.auras) if (aura.threat !== undefined) factor *= Math.max(0, 1 + (aura.threat * (aura.stacks ?? 1)) / 100);
+  return factor;
+}
+
 export function addThreat(creature: Unit, unit: Unit, amount: number): void {
-  creature.threat[unit.id] = (creature.threat[unit.id] ?? 0) + amount;
+  creature.threat[unit.id] = (creature.threat[unit.id] ?? 0) + amount * threatFactor(unit);
 }
 
 /** The highest threat among the living (ties to the earlier unit), as ThreatManager's victim. */
@@ -94,6 +101,24 @@ export function taunt(world: World, caster: Unit, creature: Unit, spell: number)
   emit(world, { e: "target", unit: creature.id, target: caster.id });
   addAura(world, creature, spell, 3000, caster);
 }
+
+/** One more application of a stacking aura (up to `max`), its duration refreshed; `threat`: its threat percent per stack. */
+export function addStack(world: World, unit: Unit, spell: number, durationMs: number, source: Unit, max: number, threat?: number): void {
+  const existing = unit.auras.find((aura) => aura.spell === spell);
+  if (existing) {
+    existing.until = world.time + durationMs;
+    existing.stacks = Math.min(max, (existing.stacks ?? 1) + 1);
+    emit(world, { e: "aura", unit: unit.id, spell, on: true, source: source.id, stacks: existing.stacks });
+    return;
+  }
+  unit.auras.push({ spell, until: world.time + durationMs, source: source.id, stacks: 1, ...(threat !== undefined ? { threat } : {}) });
+  emit(world, { e: "aura", unit: unit.id, spell, on: true, source: source.id, stacks: 1 });
+}
+
+export const stacksOf = (unit: Unit, spell: number): number => {
+  const aura = unit.auras.find((a) => a.spell === spell);
+  return aura ? aura.stacks ?? 1 : 0;
+};
 
 export const hasAura = (unit: Unit, spell: number): boolean => unit.auras.some((aura) => aura.spell === spell);
 

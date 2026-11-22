@@ -8,7 +8,7 @@ import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
-import { ADHERENTS, DEATHWHISPER, EVENT_SUMMON_WAVE_P1, FANATICS, burning, cultistsAI, damageTaken, deathwhisperAI, deathwhisperGround, engage, spawnDeathwhisper } from "./script.ts";
+import { ADHERENTS, DEATHWHISPER, EVENT_SUMMON_WAVE_P1, FANATICS, burning, cultistsAI, damageTaken, deathwhisperAI, deathwhisperGround, engage, shadePursuits, shadesAI, spawnDeathwhisper } from "./script.ts";
 
 const S = DEATHWHISPER.spells;
 const zones = (world: World): Zone[] => burning(world).map((z) => ({ ...z, facing: 0 }));
@@ -36,12 +36,12 @@ export const deathwhisper: BossModule = {
   // Her Berserk at 10 min (l.284): a fight still going then ends within a minute; the pull adds its countdown.
   cap: 700,
   show: {
-    casts: [S.shadowBolt, S.darkMartyrdomFanatic, S.darkMartyrdomAdherent, S.darkTransformation, S.darkEmpowerment, S.deathchillBolt, S.deathchillBlast, S.curseOfTorpor],
+    casts: [S.shadowBolt, S.frostbolt, S.darkMartyrdomFanatic, S.darkMartyrdomAdherent, S.darkTransformation, S.darkEmpowerment, S.deathchillBolt, S.deathchillBlast, S.curseOfTorpor],
     swings: [],
-    hud: [S.manaBarrier, S.shadowBolt, S.deathAndDecay, S.berserk, S.darkMartyrdomFanatic, S.darkMartyrdomAdherent],
-    timeline: [{ spell: S.deathAndDecay, mark: "icon", icon: "dnd" }],
+    hud: [S.manaBarrier, S.shadowBolt, S.deathAndDecay, S.berserk, S.darkMartyrdomFanatic, S.darkMartyrdomAdherent, S.frostbolt, S.frostboltVolley, S.touchOfInsignificance],
+    timeline: [{ spell: S.deathAndDecay, mark: "icon", icon: "dnd" }, { spell: S.frostbolt, mark: "bar", color: "#7fb6ff" }],
     icons: {
-      dnd: S.deathAndDecay,
+      dnd: S.deathAndDecay, frostbolt: S.frostbolt, touch: S.touchOfInsignificance, shade: S.vengefulBlast,
       fanatic: S.necroticStrike, deformedFanatic: S.darkTransformation, reanimatedFanatic: S.fanaticsDetermination,
       adherent: S.deathchillBolt, empoweredAdherent: S.darkEmpowerment, reanimatedAdherent: S.adherentsDetermination,
       fallenFanatic: S.darkMartyrdomFanatic, fallenAdherent: S.darkMartyrdomAdherent,
@@ -68,6 +68,21 @@ export const deathwhisper: BossModule = {
       measure: (world) => { const p = players(world); return eventsOf(world.events, "damage").filter((e) => e.spell === S.deathAndDecay && p.has(e.unit)).length; },
     },
     {
+      id: "frostbolts", show: "count", bad: 0, batch: "sum",
+      label: { enGB: "{spell:71420}: hits", deDE: "{spell:71420}: Treffer" },
+      measure: (world) => { const p = players(world); return eventsOf(world.events, "damage").filter((e) => e.spell === S.frostbolt && p.has(e.unit)).length; },
+    },
+    {
+      id: "interrupts", show: "count", batch: "sum",
+      label: { enGB: "{spell:71420}: interrupted", deDE: "{spell:71420}: unterbrochen" },
+      measure: (world) => eventsOf(world.events, "interrupt").filter((e) => e.spell === S.frostbolt).length,
+    },
+    {
+      id: "shadeHits", show: "count", bad: 0, batch: "sum",
+      label: { enGB: "{spell:71544}: hits", deDE: "{spell:71544}: Treffer" },
+      measure: (world) => { const p = players(world); return eventsOf(world.events, "damage").filter((e) => e.spell === S.vengefulBlast && p.has(e.unit)).length; },
+    },
+    {
       id: "martyrdomHits", show: "count", bad: 0, batch: "sum",
       label: { enGB: "{spell:71236}: hits", deDE: "{spell:71236}: Treffer" },
       measure: (world) => { const p = players(world); return eventsOf(world.events, "damage").filter((e) => (e.spell === S.darkMartyrdomFanatic || e.spell === S.darkMartyrdomAdherent) && p.has(e.unit)).length; },
@@ -87,12 +102,14 @@ export const deathwhisper: BossModule = {
     reanimatedAdherent: { entry: 38010, display: 30966, attackable: true, staysDead: false },
     fallenFanatic: { entry: 37890, display: 30967, attackable: false, staysDead: false },
     fallenAdherent: { entry: 37949, display: 30965, attackable: false, staysDead: false },
+    // npc_vengeful_shade 38222: unit_flags 0x2000002 (not attackable, not selectable).
+    shade: { entry: 38222, display: 31553, attackable: false, staysDead: false },
   },
   timers: { wave: EVENT_SUMMON_WAVE_P1 },
   counters: {},
   spawn: (world, at, facing) => spawnDeathwhisper(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by),
-  systems: { ai: [deathwhisperAI, cultistsAI], effects: [deathwhisperGround] },
+  systems: { ai: [deathwhisperAI, cultistsAI, shadesAI], effects: [deathwhisperGround] },
   hooks: { damage: damageTaken },
   triggers: [
     { id: "barrier", label: { enGB: "{spell:70842} holds", deDE: "{spell:70842} hält" }, when: { aura: "manaBarrier" } },
@@ -109,7 +126,7 @@ export const deathwhisper: BossModule = {
   ],
   zones,
   marks,
-  pursuits: () => [],
+  pursuits: shadePursuits,
   incapacitating: [],
   // The default kill order (a playbook's own replaces it): every cultist before her, each by the
   // school that hurts it (the reanimated ones' Determination); the tanks take them all.
@@ -119,6 +136,20 @@ export const deathwhisper: BossModule = {
     ...["adherent", "empoweredAdherent", "fanatic", "deformedFanatic"].map((unit) => ({ unit, roles: ["tank", "melee", "ranged", "hunter"] as const })),
   ],
   mechanics: {
+    "interrupt-frostbolt": {
+      rule: "interrupt", spells: ["frostbolt"], icon: "frostbolt",
+      label: {
+        enGB: "Her {spell:71420} (phase 2, on her tank): these slots interrupt it with their class interrupt, whoever has it ready and in reach first.",
+        deDE: "Ihren {spell:71420} (Phase 2, auf ihren Tank) unterbrechen diese Gruppen mit ihrer Unterbrechung, wer sie zuerst bereit und in Reichweite hat.",
+      },
+    },
+    "swap-touch": {
+      rule: "taunt-at-stacks", aura: "touchOfInsignificance", icon: "touch",
+      label: {
+        enGB: "{spell:71204} on the tank who holds her: at this many stacks the other tank of these slots taunts her off.",
+        deDE: "{spell:71204} auf dem Tank, der sie hält: Ab so vielen Stapeln spottet sie der andere Tank dieser Gruppen ab.",
+      },
+    },
     "reach-physical": {
       rule: "reach", units: ["fanatic", "deformedFanatic", "adherent", "empoweredAdherent", "reanimatedAdherent"],
       label: {
@@ -134,6 +165,12 @@ export const deathwhisper: BossModule = {
       },
     },
   },
-  reactions: {},
-  starts: [],
+  reactions: {
+    "flee-shade": { capability: "flee", on: "pursuit", label: { enGB: "Run from the {unit:38222}", deDE: "Vor dem {unit:38222} weglaufen" } },
+  },
+  // The training's starts (spec step 10): a wave with the raid in place, and phase 2 from the pull on.
+  starts: [
+    { id: "wave", label: { words: { enGB: "A wave of cultists", deDE: "Eine Welle von Kultisten" } }, countdown: 3000, holds: "wave-soon" },
+    { id: "phase-two", label: { words: { enGB: "Phase 2", deDE: "Phase 2" } }, countdown: 3000, holds: "phase-two" },
+  ],
 };

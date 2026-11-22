@@ -5,11 +5,13 @@
 // burning ground, its pursuits, who cannot act, what to hit before the boss, the reactions a placement
 // may name) comes from the boss module (src/engine/boss.ts).
 
-import type { Unit, World } from "./types.ts";
-import type { Zone } from "./boss.ts";
-import { addThreat, dealDamage, hasAura, heal, taunt } from "./combat.ts";
+import type { RunState, Unit, World } from "./types.ts";
+import { isHeroic } from "./types.ts";
+import type { BossModule, MechanicDef, Zone } from "./boss.ts";
+import type { Mechanic } from "./playbook.ts";
+import { addThreat, dealDamage, hasAura, heal, meleeRange, stacksOf, taunt } from "./combat.ts";
 import { MODELS, inReach } from "./models.ts";
-import { angleTo, dist, offset, type Vec } from "./geometry.ts";
+import { angleTo, dist, dist3, offset, type Vec } from "./geometry.ts";
 import { movePoint } from "./movement.ts";
 import { emit, inWorld, type System } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
@@ -21,6 +23,70 @@ export { MODELS } from "./models.ts";
 /** The class's taunt: Taunt, Hand of Reckoning, Dark Command, Growl (30 yd, 8 s cooldown each). */
 export const TAUNT: Record<string, number> = { warrior: 355, paladin: 62124, deathknight: 56222, druid: 6795 };
 const TAUNT_RANGE = 30, TAUNT_COOLDOWN = 8000;
+
+/** The class interrupts (Spell.dbc: range, and the cooldown from RecoveryTime or CategoryRecoveryTime). */
+export const INTERRUPT: Record<string, { spell: number; range: number; cooldown: number }> = {
+  deathknight: { spell: 47528, range: 5, cooldown: 10000 },  // Mind Freeze
+  rogue: { spell: 1766, range: 5, cooldown: 10000 },         // Kick
+  warrior: { spell: 6552, range: 5, cooldown: 10000 },       // Pummel
+  mage: { spell: 2139, range: 30, cooldown: 24000 },         // Counterspell
+  hunter: { spell: 34490, range: 35, cooldown: 20000 },      // Silencing Shot
+  warlock: { spell: 19647, range: 30, cooldown: 24000 },     // Spell Lock (the felhunter's)
+  shaman: { spell: 57994, range: 25, cooldown: 6000 },       // Wind Shear
+};
+/** [I] How long a bot takes to react to a cast it should interrupt (ms). */
+const INTERRUPT_DELAY = 500;
+
+/** A rule of the playbook that applies at this difficulty, with its module definition. */
+function rulesOf(world: World, module: BossModule): { rule: Mechanic; def: MechanicDef }[] {
+  const heroic = isHeroic(world);
+  return (world.playbook?.mechanics ?? [])
+    .filter((rule) => !rule.difficulty || (rule.difficulty === "heroic") === heroic)
+    .flatMap((rule) => { const def = module.mechanics[rule.kind]; return def ? [{ rule, def }] : []; });
+}
+
+/**
+ * The playbook's interrupt rules: once the boss's cast of one of the rule's spells has run
+ * INTERRUPT_DELAY, the first bot of its slots (by unit id) whose class interrupt is ready and in reach
+ * interrupts it (mod-playerbots' interrupt actions). One interrupt per cast.
+ */
+function interrupts(world: World, run: RunState, module: BossModule, b: Unit): void {
+  const cast = b.cast;
+  if (!cast || world.time - (cast.started ?? world.time) < INTERRUPT_DELAY) return;
+  for (const { rule, def } of rulesOf(world, module)) {
+    if (def.rule !== "interrupt" || !def.spells.some((name) => module.spells[name] === cast.spell)) continue;
+    for (const bot of inWorld(world)) {
+      if (bot.kind !== "player" || !bot.alive || bot.ai.controlled || !rule.slots.includes(run.slotOf[bot.id] ?? "")) continue;
+      if (module.incapacitating.some((spell) => hasAura(bot, spell))) continue;
+      const kick = INTERRUPT[bot.cls ?? ""];
+      if (!kick || world.time < ((bot.ai.interruptReady as number | undefined) ?? 0)) continue;
+      const reach = kick.range <= 5 ? meleeRange(bot, b) : kick.range + bot.combatReach + b.combatReach;
+      if (dist3(bot.pos, bot.z, b.pos, b.z) > reach) continue;
+      emit(world, { e: "spell", unit: bot.id, spell: kick.spell, target: b.id });
+      b.cast = null;
+      emit(world, { e: "interrupt", unit: b.id, by: bot.id, spell: cast.spell });
+      bot.ai.interruptReady = world.time + kick.cooldown;
+      return;
+    }
+  }
+}
+
+/**
+ * Where a bot runs from a unit hunting it: 12 yd on, in one of eight directions that takes it at least
+ * 9 yd farther from where the hunter is now (as far as a Shade comes while the bot runs 12) and lands on the room's floor (any in a flat room); of those, the one
+ * nearest its own spot, so it kites round its place and stays in reach of its raid (a healer of its
+ * tanks) instead of crossing the room. With none, straight away from the hunter.
+ */
+function fleePoint(module: BossModule, bot: Unit, from: Unit, spot: Vec | null): Vec {
+  const away = angleTo(from.pos, bot.pos);
+  const ground = module.room.ground;
+  const now = dist(bot.pos, from.pos);
+  const points = Array.from({ length: 8 }, (_, i) => offset(bot.pos, away + (i * Math.PI) / 4, 12))
+    .filter((p) => dist(p, from.pos) >= now + 9 && (!ground || ground(p.x, p.y, module.room.probe) !== undefined));
+  if (!points.length) return offset(bot.pos, away, 12);
+  if (!spot) return points[0]!;
+  return points.reduce((best, p) => (dist(p, spot) < dist(best, spot) ? p : best));
+}
 
 /** Disengage (781): a leap of about 20 yd backwards. */
 export const DISENGAGE = 781;
@@ -94,18 +160,33 @@ export const bots: System = (world) => {
   const pools = order.map((rule) => ({ rule, units: inWorld(world).filter((u) => u.kind === rule.unit && u.alive) }));
   const pursuits = module.pursuits(world);
   const zones = module.zones(world);
+  if (fighting && b.alive) interrupts(world, run, module, b);
   for (const bot of inWorld(world)) {
     if (bot.kind !== "player" || !bot.alive || !bot.role || bot.ai.controlled) continue;
     if (module.incapacitating.some((spell) => hasAura(bot, spell))) continue;
     const order = run.orders[bot.id];
 
     // The reaction the placement names, once per pursuit at this bot (the module's ReactToCharge).
+    // While a hunter it flees from still hunts it, the bot does not walk back to its spot (towards the
+    // hunter): it kites, standing and fighting until the hunter comes within the react distance again.
+    let kiting = false;
     if (order?.react !== undefined) {
       const reaction = module.reactions[order.react];
       if (!reaction) throw new Error(`boss module "${module.id}" has no reaction "${order.react}"`);
       const pursuit = pursuits.find((p) => p.target === bot.id);
       const source = pursuit && world.units[pursuit.source]!;
-      if (pursuit && source && run.reacted[bot.id] !== pursuit.key && dist(source.pos, bot.pos) <= (order.reactDistance ?? 10)) {
+      // Flee: while the hunter is within the react distance, run from it and do nothing else.
+      if (reaction.capability === "flee" && pursuit && source) {
+        if (dist(source.pos, bot.pos) <= (order.reactDistance ?? 10)) {
+          // A flight under way holds while its point still leads away from the hunter (re-picking every
+          // step would flip between two equal points and leave the bot standing).
+          const heading = bot.move.kind === "point" && bot.move.id === 3 ? bot.move.to : null;
+          if (!heading || dist(heading, source.pos) < dist(bot.pos, source.pos) + 2) movePoint(world, bot, fleePoint(module, bot, source, order.spot), RUN, 3);
+          continue;
+        }
+        kiting = true;
+      }
+      if (reaction.capability === "disengage" && pursuit && source && run.reacted[bot.id] !== pursuit.key && dist(source.pos, bot.pos) <= (order.reactDistance ?? 10)) {
         run.reacted[bot.id] = pursuit.key;
         disengage(world, bot, source);
         continue;
@@ -114,7 +195,7 @@ export const bots: System = (world) => {
 
     // The reflex the playbook allows ("avoid aoe"): out of burning ground.
     const fire = zones.find((z) => dist(z.pos, bot.pos) <= inside(z));
-    const walking = order && dist(bot.pos, order.spot) > order.leash;
+    const walking = !kiting && order && dist(bot.pos, order.spot) > order.leash;
     if (fire && (world.playbook?.allow ?? ["avoid aoe"]).includes("avoid aoe")) {
       if (bot.move.kind !== "point" || bot.move.id !== 2) movePoint(world, bot, exit(bot.pos, fire, walking ? order.spot : null, zones), RUN, 2);
     } else if (walking) {
@@ -132,9 +213,24 @@ export const bots: System = (world) => {
       if (hurt) heal(world, bot, hurt, 0, model.hps * seconds);
       continue;
     }
-    // The module's kill order before the boss: the first rule for its role with a unit in reach, the
-    // nearest of them (mod-playerbots' "icc spike"). One out of reach is the playbook's to send someone
-    // to (a reach rule such as far-spike).
+    // The playbook's taunt-at-stacks rule: a tank of its slots taunts the boss off the other tank once
+    // that one holds the rule's stacks of the aura and more than this one, and plays for threat on him.
+    if (bot.role === "tank" && b.alive && world.time >= ((bot.ai.tauntReady as number | undefined) ?? 0)) {
+      const holder = b.target === null ? undefined : world.units[b.target];
+      for (const { rule, def } of rulesOf(world, module)) {
+        if (def.rule !== "taunt-at-stacks" || !rule.slots.includes(run.slotOf[bot.id] ?? "") || !holder || holder.id === bot.id || holder.role !== "tank") continue;
+        const aura = module.spells[def.aura];
+        if (aura === undefined) throw new Error(`boss module "${module.id}" has no spell "${def.aura}"`);
+        const held = stacksOf(holder, aura);
+        if (held < (rule.stacks ?? 3) || stacksOf(bot, aura) >= held || dist(b.pos, bot.pos) > TAUNT_RANGE + b.combatReach + bot.combatReach) continue;
+        const spell = TAUNT[bot.cls ?? ""] ?? 355;
+        emit(world, { e: "spell", unit: bot.id, spell, target: b.id });
+        taunt(world, bot, b, spell);
+        run.mainTank = bot.id;
+        bot.ai.tauntReady = world.time + TAUNT_COOLDOWN;
+        break;
+      }
+    }
     // A tank takes a unit of its kill order that attacks someone who is not a tank: its class taunt
     // within 30 yd, every 8 s (mod-playerbots' tank strategy, "taunt"). The boss is not one of them:
     // the main tank holds him from the pull.
@@ -149,6 +245,9 @@ export const bots: System = (world) => {
         bot.ai.tauntReady = world.time + TAUNT_COOLDOWN;
       }
     }
+    // The kill order before the boss: the first rule for this bot with a unit in reach, the nearest of
+    // them (mod-playerbots' "icc spike"). One out of reach is the playbook's to send someone to (a reach
+    // rule such as far-spike).
     let chosen: Unit | undefined;
     for (const { rule, units } of pools) {
       if (!rule.applies(bot)) continue;
@@ -170,7 +269,7 @@ export const bots: System = (world) => {
     // only the main tank (the playbook's first tank slot, the raid's main-tank mark) plays for threat;
     // the off tank does not take him off it (the module's MEMBER_FLAG_MAINTANK fix).
     if (!isAttackable(world, target)) continue;
-    const threatFactor = target === b && bot.role === "tank" && bot.id !== run.puller ? 1 : model.threat;
+    const threatFactor = target === b && bot.role === "tank" && bot.id !== run.mainTank ? 1 : model.threat;
     addThreat(target, bot, amount * threatFactor);
   }
 };

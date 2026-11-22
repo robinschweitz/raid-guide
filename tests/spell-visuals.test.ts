@@ -83,6 +83,24 @@ test("spell visuals: a failed cast ends its precast; an aura shows its state kit
   assert.ok(visuals.kits.some((each) => each.kit === KITS.get(5) && each.stage === "oneShot"), "the state-done kit plays once");
 });
 
+test("spell visuals: an aura put on without a cast asks for its spell once, and shows its state kit once the record is there", () => {
+  // Lady Deathwhisper's Mana Barrier: an aura from her engage, with no cast that would bring its record.
+  const known = new Map<number, { visual: number; speed: number; auraVision: number }>();
+  const asked: number[][] = [];
+  const auras = new Map<bigint, number[]>([[TARGET, [SHOUT]]]);
+  const visuals = new SpellVisuals({
+    session: { on: () => () => {} }, now: () => 1000, spell: (id) => known.get(id), vision: () => 0,
+    want: async (ids) => { asked.push(ids); }, tables: () => TABLES, auras: () => auras, areas: () => [], log: () => {},
+  });
+  visuals.update();
+  visuals.update();
+  assert.deepEqual(asked, [[SHOUT]], "asked for once");
+  assert.equal(visuals.kits.length, 0);
+  known.set(SHOUT, SPELLS.get(SHOUT)!);
+  visuals.update();
+  assert.deepEqual(visuals.kits.map((each) => [each.kit, each.stage]), [[KITS.get(4), "state"]]);
+});
+
 test("spell visuals: a detection aura's state kit shows only to a player with that vision", () => {
   const { visuals, auras, see } = setup();
   auras.set(TARGET, [DETECT]);

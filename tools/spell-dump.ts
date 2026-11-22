@@ -18,7 +18,7 @@ for (const record of records) {
   const text = record.text;
   console.log(JSON.stringify({
     id: record.id, name: record.name, castTime: record.castTime, maxRange: record.maxRange,
-    duration: text.duration, maxTargets: text.maxTargets, recovery: text.recoveryTime,
+    duration: text.duration, maxTargets: text.maxTargets, recovery: text.recoveryTime, categoryRecovery: text.categoryRecoveryTime, stacks: text.stackAmount,
     effects: text.effects.filter((e) => e.effect !== 0),
   }));
 }

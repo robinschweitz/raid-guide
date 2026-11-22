@@ -12,7 +12,8 @@ export type StreamEvent =
   | { t: number; e: "face"; unit: number; facing: number }
   | { t: number; e: "cast"; unit: number; spell: number; target: number | null; ms: number }
   | { t: number; e: "spell"; unit: number; spell: number; target: number | null; at?: Vec }
-  | { t: number; e: "aura"; unit: number; spell: number; on: boolean; source: number }
+  | { t: number; e: "aura"; unit: number; spell: number; on: boolean; source: number; stacks?: number }
+  | { t: number; e: "interrupt"; unit: number; by: number; spell: number }
   | { t: number; e: "damage"; source: number; unit: number; spell: number; amount: number }
   | { t: number; e: "heal"; source: number; unit: number; spell: number; amount: number }
   | { t: number; e: "death"; unit: number }

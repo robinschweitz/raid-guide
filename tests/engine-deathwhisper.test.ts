@@ -6,7 +6,9 @@ import { buildScenario } from "../src/engine/scenario.ts";
 import { simulate } from "../src/engine/recording.ts";
 import { step, run } from "../src/engine/world.ts";
 import { eventsOf } from "../src/engine/stream.ts";
-import { dealDamage, hasAura } from "../src/engine/combat.ts";
+import { dealDamage, hasAura, stacksOf } from "../src/engine/combat.ts";
+import { dist } from "../src/engine/geometry.ts";
+import type { Unit } from "../src/engine/types.ts";
 import { DEATHWHISPER } from "../src/engine/bosses/deathwhisper/script.ts";
 
 const book = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
@@ -83,5 +85,72 @@ test("a whole 10N run after her playbook: the barrier breaks, the cultists die, 
     assert.ok((value("cultistsKilled") as number) >= 6, `seed ${seed}: cultists killed ${value("cultistsKilled")}`);
     const taunts = r.events.filter((e) => e.e === "spell" && (e.spell === 56222 || e.spell === 62124));
     assert.ok(taunts.length >= 2, `seed ${seed}: the tanks taunt the adds`);
+  }
+});
+
+
+// Phase 2 (plan D4): the "phase-two" start pulls her without her barrier.
+function phaseTwo(seed = 1) {
+  const s = buildScenario({ playbook: book, seed, start: "phase-two", difficulty: "10n" });
+  const her = s.world.units.find((u) => u.kind === "boss")!;
+  for (let i = 0; i < 200 && !her.ai.engaged; i++) step(s.world, s.systems);
+  return { ...s, her };
+}
+
+test("the phase-two start: the raid stands at the phase-two spots, and the barrier is gone as she is pulled", () => {
+  const { world, her } = phaseTwo();
+  assert.equal(world.run!.start, "phase-two");
+  assert.ok(!hasAura(her, S.manaBarrier));
+  assert.equal(her.power, 0);
+  const mt = world.units.find((u) => u.name === "Valdris")!;
+  assert.ok(Math.hypot(mt.pos.x + 626, mt.pos.y - 2210) < 3, `the main tank at ${mt.pos.x}, ${mt.pos.y}`);
+});
+
+test("her Frostbolt (10–12 s) is interrupted by a bot of the interrupt rule's slots: no Frostbolt lands", () => {
+  const { world, systems } = phaseTwo();
+  const t0 = world.time;
+  run(world, 14000, systems);
+  const cast = eventsOf(world.events, "cast").find((e) => e.spell === S.frostbolt);
+  assert.ok(cast && cast.t - t0 >= 10000 && cast.t - t0 <= 12100, "Frostbolt is cast at 10–12 s");
+  const cut = eventsOf(world.events, "interrupt").find((e) => e.spell === S.frostbolt);
+  assert.ok(cut, "it is interrupted");
+  const slot = world.run!.slotOf[cut.by];
+  assert.ok(slot === "melee" || slot === "ranged", `by slot ${slot}`);
+  assert.equal(eventsOf(world.events, "damage").filter((e) => e.spell === S.frostbolt).length, 0);
+});
+
+test("Touch of Insignificance stacks on her tank; at 3 stacks the other tank taunts her and becomes the main tank", () => {
+  const { world, systems, her } = phaseTwo();
+  const first = her.target;
+  let swapped = false;
+  for (let i = 0; i < 1200 && !swapped; i++) {
+    step(world, systems);
+    swapped = her.target !== null && her.target !== first && world.units[her.target]!.role === "tank";
+  }
+  assert.ok(swapped, "she turned to the other tank");
+  assert.ok(stacksOf(world.units[first!]!, S.touchOfInsignificance) >= 3, "the first tank held 3 stacks");
+  assert.equal(world.run!.mainTank, her.target);
+});
+
+test("a Vengeful Shade: rooted 2 s at its target, who runs from it and kites round its spot", () => {
+  const { world, systems } = phaseTwo();
+  let shade: Unit | undefined;
+  for (let i = 0; i < 400 && !shade; i++) { step(world, systems); shade = world.units.find((u) => u.kind === "shade"); }
+  assert.ok(shade, "a Shade comes");
+  const target = world.units[shade.ai["target"] as number]!;
+  const from = { ...shade.pos };
+  run(world, 1900, systems);
+  assert.deepEqual(shade.pos, from, "rooted");
+  run(world, 3000, systems);
+  assert.ok(dist(shade.pos, target.pos) > 4.5, `its target keeps away (${dist(shade.pos, target.pos).toFixed(1)} yd)`);
+});
+
+test("whole 10N runs (pull, phase-two, wave): she dies, no Frostbolt lands, the Shades seldom hit", () => {
+  for (const start of ["pull", "phase-two", "wave"]) for (const seed of [1, 2, 3]) {
+    const r = simulate({ playbook: book, seed, start, difficulty: "10n", seconds: 600 });
+    const value = (id: string) => r.summary.checks.find((c) => c.id === id)?.value as number;
+    assert.equal(r.summary.over, "boss", `${start} ${seed}: ${r.summary.over}, deaths ${r.summary.deaths.join(", ")}`);
+    assert.equal(value("frostbolts"), 0, `${start} ${seed}: Frostbolts landed`);
+    assert.ok(value("shadeHits") <= 3, `${start} ${seed}: Shade hits ${value("shadeHits")}`);
   }
 });

@@ -227,6 +227,8 @@ export class Inspector {
     this.#field(box, l.ruleSlots, slots);
     this.#field(box, l.ruleDifficulty, this.#select([["", l.bothDifficulties], ["normal", l.normalOnly], ["heroic", l.heroicOnly]], rule.difficulty ?? "",
       (v) => { if (v) rule.difficulty = v as "normal" | "heroic"; else delete rule.difficulty; }));
+    if (def.rule === "taunt-at-stacks")
+      this.#field(box, l.ruleStacks, this.#number(rule.stacks ?? 3, (v) => { rule.stacks = Math.max(1, Math.min(5, Math.round(v ?? 3))); }, 1));
   }
 
   /** An entry of the kill order: whose it is, what it means, its slots, its place in the order. */

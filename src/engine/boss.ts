@@ -48,18 +48,18 @@ export interface TargetRule {
   roles: readonly Role[];
 }
 
-/** A playbook rule kind as an engine rule. `reach`: into reach of the nearest such unit out of reach from the stage spot. */
-export interface MechanicDef {
-  rule: "reach";
-  /** The unit kinds it moves the bot to (a creature that changes entry changes kind). */
-  units: readonly string[];
-  /** Our words for the editor, with {spell:…} and {unit:…} for game names. */
-  label: Words;
-}
+/** A playbook rule kind as an engine rule. */
+export type MechanicDef =
+  /** Into reach of the nearest unit of these kinds out of reach from the stage spot. */
+  | { rule: "reach"; units: readonly string[]; label: Words }
+  /** Its slots interrupt these casts of the boss (the module's spell names) with their class interrupt. */
+  | { rule: "interrupt"; spells: readonly string[]; icon: string; label: Words }
+  /** A tank of its slots taunts the boss off the other tank once that one holds the playbook's `stacks` of this aura. */
+  | { rule: "taunt-at-stacks"; aura: string; icon: string; label: Words };
 
 /** A reaction a placement can name: the capability the engine runs when a pursuit aims at the bot. */
 export interface ReactionDef {
-  capability: "disengage";
+  capability: "disengage" | "flee";
   on: "pursuit";
   /** Our words for the editor, with {spell:…} and {unit:…} for game names. */
   label: Words;
