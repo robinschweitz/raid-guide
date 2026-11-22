@@ -9,6 +9,7 @@ import { addAura, addThreat, dealDamage, hasAura, heal, meleeRange, taunt } from
 import { dist, dist3 } from "./geometry.ts";
 import { emit, inWorld, type System } from "./world.ts";
 import { isAttackable } from "./units.ts";
+import { applyDefensive, DEFENSIVES } from "./defensives.ts";
 
 type Rune = "blood" | "frost" | "unholy";
 type Refusal = "ok" | "gcd" | "cooldown" | "runes" | "power" | "range" | "target" | "dead";
@@ -75,13 +76,7 @@ export const DK_KIT: Record<string, Ability> = {
   // Icebound Fortitude 48792: −30 % damage taken for 12 s, 20 runic power, 2 min.
   iceboundFortitude: { spell: 48792, runes: [], rp: 20, cooldown: 120000, gcd: false, range: null, hit: (w, c) => addAura(w, c, 48792, 12000, c) },
   // Vampiric Blood 55233: +15 % maximum health and +35 % healing taken for 10 s, 1 min.
-  vampiricBlood: { spell: 55233, runes: ["blood"], rp: -10, cooldown: 60000, gcd: false, range: null, hit: (w, c) => {
-    addAura(w, c, 55233, 10000, c);
-    const extra = Math.round(c.maxHp * 0.15);
-    c.maxHp += extra; c.hp += extra;
-    (c.ai as { vbExtra?: number; vbUntil?: number }).vbExtra = extra;
-    (c.ai as { vbUntil?: number }).vbUntil = w.time + 10000;
-  } },
+  vampiricBlood: { spell: 55233, runes: ["blood"], rp: -10, cooldown: 60000, gcd: false, range: null, hit: (w, c) => applyDefensive(w, c, DEFENSIVES["deathknight"]!.find((d) => d.spell === 55233)!) },
 };
 
 /** Uses an ability: "ok", or why not. */
@@ -115,7 +110,7 @@ export function useAbility(world: World, caster: Unit, id: string): Refusal {
   return "ok";
 }
 
-/** Auto attack, Death and Decay's ticks, Vampiric Blood's end; damage taken reductions are read by combat. */
+/** Auto attack, Death and Decay's ticks; damage taken reductions and Vampiric Blood's health are combat's. */
 export const abilities: System = (world) => {
   for (const unit of inWorld(world)) {
     const s = (unit.ai as { dk?: DkState }).dk;
@@ -126,16 +121,11 @@ export const abilities: System = (world) => {
       strike(world, unit, target, 6603, WEAPON.damage);
       s.rp = Math.min(100, s.rp + 10);
     }
-    const ai = unit.ai as { dnd?: { x: number; y: number; until: number; next: number }; vbExtra?: number; vbUntil?: number };
+    const ai = unit.ai as { dnd?: { x: number; y: number; until: number; next: number } };
     if (ai.dnd && world.time >= ai.dnd.next && ai.dnd.next <= ai.dnd.until) {
       ai.dnd.next += 1000;
       for (const enemy of inWorld(world))
         if (enemy.alive && isAttackable(world, enemy) && dist(enemy.pos, ai.dnd) <= 10 + enemy.combatReach) strike(world, unit, enemy, 49938, 62 + 450, 1.9);
-    }
-    if (ai.vbUntil !== undefined && world.time >= ai.vbUntil) {
-      unit.maxHp -= ai.vbExtra ?? 0;
-      unit.hp = Math.min(unit.hp, unit.maxHp);
-      delete ai.vbUntil; delete ai.vbExtra;
     }
   }
 };

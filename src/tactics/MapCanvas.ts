@@ -9,6 +9,11 @@ import { castsAt } from "./casts.ts";
 import { castName, drawCastBar } from "./castBar.ts";
 import type { Grip, MapMoment, MapPoint, MapSurface } from "./MapSurface.ts";
 import { bossOf } from "../engine/bosses/index.ts";
+import { DEFENSIVE_SPELLS } from "../engine/defensives.ts";
+import { auraIconKey } from "./RaidFrames.ts";
+import { auraItems, drawAuraRow, type AuraItem } from "./auraIcons.ts";
+import { drawHealthBar } from "./auraIcons.ts";
+import { percent, recordingDef } from "./overhead.ts";
 
 export type { Grip, MapPoint } from "./MapSurface.ts";
 
@@ -25,11 +30,13 @@ export interface MapOptions {
 }
 
 const HIT = 12;
+/** A member's own ring (mode "each"): its radius and the pointer's reach (px). */
+const MEMBER_HIT = 8;
 
 export class MapCanvas implements MapSurface {
   readonly canvas: HTMLCanvasElement;
   readonly #options: MapOptions;
-  #state: MapMoment = { recording: null, t: 0, frame: null, playing: false, selectedSlot: null, handle: null, handleActive: true, anchor: null, entrance: null, pullLine: false };
+  #state: MapMoment = { recording: null, t: 0, frame: null, playing: false, selectedSlot: null, handle: null, handleActive: true, members: [], anchor: null, entrance: null, pullLine: false, auras: null, addHealth: null };
   #dragging: Grip | null = null;
   /** A pan in progress: where the pointer went down and the view's centre then. */
   #panning: { at: MapPoint; center: MapPoint } | null = null;
@@ -107,7 +114,10 @@ export class MapCanvas implements MapSurface {
   /** The handle under a point: the slot's spot before the entrance, as it is drawn on top. */
   #grip(at: MapPoint): Grip | null {
     const ratio = this.canvas.width / this.canvas.getBoundingClientRect().width;
-    const near = (p: MapPoint | null) => { if (!p) return false; const q = this.toScreen(p); return Math.hypot(q.x - at.x, q.y - at.y) <= HIT * ratio; };
+    const near = (p: MapPoint | null, r = HIT) => { if (!p) return false; const q = this.toScreen(p); return Math.hypot(q.x - at.x, q.y - at.y) <= r * ratio; };
+    // A member's own ring first: it is smaller and drawn over the group's.
+    const member = this.#state.members.findIndex((p) => near(p, MEMBER_HIT));
+    if (member >= 0) return `member:${member}`;
     if (near(this.#state.handle)) return "slot";
     if (near(this.#state.entrance)) return "entrance";
     return null;
@@ -239,6 +249,16 @@ export class MapCanvas implements MapSurface {
       g.fillStyle = color; g.beginPath(); g.arc(q.x, q.y, px(3), 0, Math.PI * 2); g.fill();
       g.globalAlpha = 1;
     }
+    // Every member's own spot (mode "each"): a small numbered ring each.
+    this.#state.members.forEach((p, i) => {
+      const q = this.toScreen(p);
+      if (!this.#state.handleActive) g.globalAlpha = 0.55;
+      g.fillStyle = "rgba(0,0,0,0.55)"; g.strokeStyle = o.slotColor(this.#state.selectedSlot); g.lineWidth = px(2);
+      g.beginPath(); g.arc(q.x, q.y, px(MEMBER_HIT), 0, Math.PI * 2); g.fill(); g.stroke();
+      g.fillStyle = "#fff"; g.font = `${px(10)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(String(i + 1), q.x, q.y);
+      g.textAlign = "start"; g.textBaseline = "alphabetic"; g.globalAlpha = 1;
+    });
   }
 
   #drawFrame(g: CanvasRenderingContext2D, frame: Frame, px: (n: number) => number): void {
@@ -287,6 +307,8 @@ export class MapCanvas implements MapSurface {
     // Units: the boss with his reach and facing, spikes, players in their slot colours. Players on
     // one point (a stack) draw as one dot; it shows how many stand there.
     const piles = new Map<string, { x: number; y: number; n: number }>();
+    // The players' auras over their heads, a stack's together (the page's switch).
+    const overhead = new Map<string, { x: number; y: number; items: AuraItem[] }>();
     const names: { x: number; y: number; names: string[] }[] = [];
     for (const u of frame.units) {
       if (u.kind !== "player" || !u.alive) continue;
@@ -294,6 +316,11 @@ export class MapCanvas implements MapSurface {
       const key = `${Math.round(p.x / px(5))},${Math.round(p.y / px(5))}`;
       const pile = piles.get(key);
       if (pile) pile.n++; else piles.set(key, { x: p.x, y: p.y, n: 1 });
+      if (this.#state.auras) {
+        const row = overhead.get(key) ?? { x: p.x, y: p.y, items: [] };
+        for (const a of auraItems(u, this.#state.auras)) if (!row.items.some((b) => b.spell === a.spell)) row.items.push(a);
+        overhead.set(key, row);
+      }
     }
     for (const u of frame.units) {
       if (!u.alive) continue;
@@ -316,14 +343,14 @@ export class MapCanvas implements MapSurface {
         g.fillStyle = "#8a1010"; g.strokeStyle = "#ff6060"; g.lineWidth = px(2);
         g.beginPath(); g.arc(p.x, p.y, px(13), 0, Math.PI * 2); g.fill(); g.stroke();
         if (icons) Icons.draw(g, icons.raidTarget(8), p.x, p.y, px(20));
-        // His health and, when he has some, his mana (her Mana Barrier): thin bars under the mark.
+        // His health and, when he has some, his power (her Mana Barrier, his Blood Power): thin bars under the mark.
         const share = u.maxHp > 0 ? Math.max(0, u.hp / u.maxHp) : 0;
         g.fillStyle = "#000"; g.fillRect(p.x - px(13), p.y + px(16), px(26), px(4));
         g.fillStyle = "#e05050"; g.fillRect(p.x - px(13), p.y + px(16), px(26) * share, px(4));
         if (u.power !== undefined) {
           const manaShare = (u.maxPower ?? 0) > 0 ? Math.max(0, u.power / u.maxPower!) : 0;
           g.fillStyle = "#000"; g.fillRect(p.x - px(13), p.y + px(21), px(26), px(4));
-          g.fillStyle = "#3050ff"; g.fillRect(p.x - px(13), p.y + px(21), px(26) * manaShare, px(4));
+          g.fillStyle = u.powerType === "energy" ? "#e0e040" : "#3050ff"; g.fillRect(p.x - px(13), p.y + px(21), px(26) * manaShare, px(4));
         }
       } else if (u.kind !== "player") {
         // Any other creature of the boss: its selection circle, its icon (the module's, by unit kind) in a frame.
@@ -338,6 +365,9 @@ export class MapCanvas implements MapSurface {
         const share = u.maxHp > 0 ? Math.max(0, u.hp / u.maxHp) : 0;
         g.fillStyle = "#000"; g.fillRect(p.x - px(10), p.y + px(12), px(20), px(4));
         g.fillStyle = "#e05050"; g.fillRect(p.x - px(10), p.y + px(12), px(20) * share, px(4));
+        // With the page's switch, its health with the share over it (a creature with a body only).
+        if (this.#state.addHealth && recordingDef(this.#state.recording, u.kind)?.display !== undefined)
+          drawHealthBar(g, p.x, p.y - px(14), px, share, percent(this.#state.addHealth, share));
       } else if (u.kind === "player") {
         // The class icon in a ring of the group's colour; the selected group's larger, ringed white, named.
         const selected = u.slot === this.#state.selectedSlot;
@@ -346,6 +376,18 @@ export class MapCanvas implements MapSurface {
         g.fillStyle = o.slotColor(u.slot);
         g.beginPath(); g.arc(p.x, p.y, r + px(2.5), 0, Math.PI * 2); g.fill();
         if (icon) Icons.draw(g, icon, p.x, p.y, r * 2, true);
+        // A defensive cooldown running on him (a tank's, defensives.ts): a green ring and its icon beside him.
+        const defensive = u.auras.find((spell) => DEFENSIVE_SPELLS.includes(spell));
+        if (defensive !== undefined) {
+          g.strokeStyle = "#40e040"; g.lineWidth = px(2.5);
+          g.beginPath(); g.arc(p.x, p.y, r + px(5.5), 0, Math.PI * 2); g.stroke();
+          const sprite = icons?.spell(auraIconKey(defensive));
+          if (sprite) {
+            const ix = p.x - r - px(12), iy = p.y - r - px(4);
+            g.fillStyle = "#40e040"; g.fillRect(ix - px(9), iy - px(9), px(18), px(18));
+            Icons.draw(g, sprite, ix, iy, px(16));
+          }
+        }
         if (selected) {
           g.strokeStyle = "#fff"; g.lineWidth = px(1.5);
           g.beginPath(); g.arc(p.x, p.y, r + px(3.5), 0, Math.PI * 2); g.stroke();
@@ -363,6 +405,7 @@ export class MapCanvas implements MapSurface {
       g.fillStyle = "#000"; g.fillText(text, label.x + px(1), label.y + px(1));
       g.fillStyle = "#fff"; g.fillText(text, label.x, label.y);
     }
+    if (this.#state.auras) for (const row of overhead.values()) drawAuraRow(g, row.x, row.y - px(14), px, row.items.slice(0, 4), this.#state.t, this.icons, this.#state.auras);
     for (const pile of piles.values()) {
       if (pile.n < 2) continue;
       g.fillStyle = "#000"; g.fillText(`×${pile.n}`, pile.x + px(11), pile.y - px(8));

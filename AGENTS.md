@@ -124,8 +124,10 @@ decision, 19 Nov 2026: they take too long):
 - `python -I tools/re/handlers.py GROUP` lists the packet handlers by opcode; `events.py 0xb5` (or a
   name) the event numbers the code passes to FrameScript_SignalEvent.
 - `src/generated/` is git-ignored and made by tools: `node tools/generate-protocol.ts` (opcodes and
-  enums from AzerothCore) and `python -I tools/re/messages.py` (the client's game message table,
-  from Wow.exe). Run both after a fresh checkout.
+  enums from AzerothCore), `python -I tools/re/messages.py` (the client's game message table,
+  from Wow.exe) and `node tools/character-data.ts` (the character sheets' data: class and race stats,
+  items, gems, enchants, talents, GT tables and passive spells, from acore_world and the client's
+  DBCs). Run all three after a fresh checkout.
 - `node tools/api-ledger.ts` rewrites `docs/RE-LEDGER.md`: every Lua function and widget method of
   the client (`tools/re/wow-api.json`) as traced, built, stub, missing. Run it once on the login
   screen and once in the world after changing the API. "Traced" needs the Lua function's own

@@ -18,6 +18,10 @@ import { startOf } from "../engine/boss.ts";
 import { LABELS } from "./labels.ts";
 import { castIconKey } from "./castBar.ts";
 import { creatureName, spellsNamed } from "../engine/names.ts";
+import { DEFENSIVE_SPELLS } from "../engine/defensives.ts";
+import { auraIconKey } from "./RaidFrames.ts";
+import { CharacterTables } from "../data/CharacterTables.ts";
+import { CLASS_ID } from "../training/Looks.ts";
 
 const params = new URL(location.href).searchParams;
 const status = document.getElementById("status")!;
@@ -51,14 +55,16 @@ async function boot(): Promise<void> {
     if (!r.ok) throw new Error(`the playbook: ${r.status}`);
     return requireWords((await r.json()) as Playbook);
   });
-  // His spells' names and icons (names.ts spellsNamed).
-  const spellIds = spellsNamed(module);
-  const [strings, records] = await Promise.all([
+  // His spells' names and icons (names.ts spellsNamed), and the tanks' defensives (the raid frames, the map).
+  const spellIds = [...new Set([...spellsNamed(module), ...Object.values(module.spells), ...DEFENSIVE_SPELLS])];
+  const [strings, records, tables] = await Promise.all([
     loadGlobalStrings(readBytes),
     fetch(`${gateway}/v1/${locale}/spells?ids=${spellIds.join(",")}`).then(async (r) => {
       if (!r.ok) throw new Error(`gateway answered ${r.status} for spell records`);
       return (await r.json()) as { id: number; name: string; icon: string }[];
     }),
+    // The classes' names for the raid setup (ChrClasses.dbc).
+    CharacterTables.load(locale, readBytes),
   ]);
   // The spells' names and icons from the locale's Spell.dbc; a missing record is an error, never a stand-in.
   const record = (id: number) => { const r = records.find((each) => each.id === id); if (!r) throw new Error(`no spell record ${id}`); return r; };
@@ -72,8 +78,20 @@ async function boot(): Promise<void> {
     names: {
       boss: name(module.units["boss"]!.entry),
       normal: global("RAID_DIFFICULTY1"), heroic: global("RAID_DIFFICULTY3"),
-      spells: new Map(spellsNamed(module).map((id) => [id, spell(id)])),
+      spells: new Map(spellIds.map((id) => [id, spell(id)])),
       spell, creature: name,
+      raceName: (race: number, female: boolean) => {
+        const text = tables.raceName(race, female ? 1 : 0);
+        if (text === undefined) throw new Error(`ChrRaces.dbc has no race ${race}`);
+        return text;
+      },
+      gameString: (key: string) => global(key),
+      className: (cls: string) => {
+        const id = CLASS_ID[cls];
+        const text = id === undefined ? undefined : tables.classBaseName(id);
+        if (text === undefined) throw new Error(`ChrClasses.dbc has no class "${cls}"`);
+        return text;
+      },
     },
     initial: {
       // A start the boss does not have is an error (startOf throws), never another start.
@@ -85,6 +103,8 @@ async function boot(): Promise<void> {
     icons: Icons.load(readBytes, {
       ...Object.fromEntries(Object.entries(module.show.icons).map(([key, id]) => [key, record(id).icon])),
       ...Object.fromEntries(module.show.casts.map((id) => [castIconKey(id), record(id).icon])),
+      // The auras the raid frames show: his debuffs (his HUD's spells) and the tanks' defensives.
+      ...Object.fromEntries([...module.show.hud, ...DEFENSIVE_SPELLS].map((id) => [auraIconKey(id), record(id).icon])),
     }),
     // The circles under a selected creature, by unit kind: its display's model box and scale
     // (Selection.ts); OBJECT_FIELD_SCALE_X is 1 (creature_template_model scale).

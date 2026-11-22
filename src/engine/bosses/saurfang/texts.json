@@ -1,0 +1,150 @@
+{
+  "source": "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale)",
+  "names": {
+    "37813": {
+      "enGB": "Deathbringer Saurfang",
+      "deDE": "Todesbringer Saurfang"
+    },
+    "38508": {
+      "enGB": "Blood Beast",
+      "deDE": "Blutbestie"
+    }
+  },
+  "texts": [
+    {
+      "creature": 37813,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 16701,
+      "enGB": "For every Horde soldier that you killed -- for every Alliance dog that fell, the Lich King's armies grew. Even now the val'kyr work to raise your fallen as Scourge.\\n",
+      "deDE": "Mit jedem Krieger der Horde, den Ihr getötet habt, mit jedem dieser Allianzhunde, der fiel, wuchsen die Armeen des Lichkönigs. Selbst in diesem Moment erwecken die Val'kyr Eure Gefallenen als Diener der Geißel."
+    },
+    {
+      "creature": 37813,
+      "group": 1,
+      "id": 0,
+      "type": 14,
+      "sound": 16702,
+      "enGB": "Things are about to get much worse. Come, taste the power that the Lich King has bestowed upon me!",
+      "deDE": "Und jetzt kommt es noch schlimmer. Kommt, spürt die Macht, die mir der Lichkönig verliehen hat!"
+    },
+    {
+      "creature": 37813,
+      "group": 2,
+      "id": 0,
+      "type": 14,
+      "sound": 16703,
+      "enGB": "Dwarves...",
+      "deDE": "Zwerge..."
+    },
+    {
+      "creature": 37813,
+      "group": 4,
+      "id": 0,
+      "type": 14,
+      "sound": 16704,
+      "enGB": "Join me, father. Join me and we will crush this world in the name of the Scourge -- for the glory of the Lich King!",
+      "deDE": "Schließt Euch mir an, Vater, und wir werden diese Welt zerquetschen - im Namen der Geißel - zu Ehren des Lichkönigs!"
+    },
+    {
+      "creature": 37813,
+      "group": 5,
+      "id": 0,
+      "type": 14,
+      "sound": 16705,
+      "enGB": "Stubborn and old. What chance do you have? I am stronger, and more powerful than you ever were.",
+      "deDE": "Störrisch und alt. Was bleibt Euch übrig? Ich bin stärker und mächtiger als Ihr es je wart."
+    },
+    {
+      "creature": 37813,
+      "group": 6,
+      "id": 0,
+      "type": 14,
+      "sound": 16706,
+      "enGB": "Pathetic old orc! Come then, heroes. Come and face the might of the Scourge!",
+      "deDE": "Jämmerlicher alter Orc! Kommt nun, Helden. Kommt, und stellt Euch der Macht der Geißel!"
+    },
+    {
+      "creature": 37813,
+      "group": 7,
+      "id": 0,
+      "type": 14,
+      "sound": 16694,
+      "enGB": "BY THE MIGHT OF THE LICH KING!",
+      "deDE": "BEI DER MACHT DES LICHKÖNIGS!"
+    },
+    {
+      "creature": 37813,
+      "group": 8,
+      "id": 0,
+      "type": 14,
+      "sound": 16699,
+      "enGB": "The ground runs red with your blood!",
+      "deDE": "Der Boden ist rot vor Eurem Blut!"
+    },
+    {
+      "creature": 37813,
+      "group": 9,
+      "id": 0,
+      "type": 14,
+      "sound": 16700,
+      "enGB": "Feast, my minions!",
+      "deDE": "Schlemmt, meine Diener!"
+    },
+    {
+      "creature": 37813,
+      "group": 10,
+      "id": 0,
+      "type": 14,
+      "sound": 16695,
+      "enGB": "You are nothing!",
+      "deDE": "Ihr seid nichts!"
+    },
+    {
+      "creature": 37813,
+      "group": 10,
+      "id": 1,
+      "type": 14,
+      "sound": 16696,
+      "enGB": "Your soul will find no redemption here!",
+      "deDE": "Eure Seele wird hier keine Erlösung finden!"
+    },
+    {
+      "creature": 37813,
+      "group": 11,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "%s goes into a frenzy!",
+      "deDE": "%s gerät in Raserei!"
+    },
+    {
+      "creature": 37813,
+      "group": 12,
+      "id": 0,
+      "type": 14,
+      "sound": 16698,
+      "enGB": "I have become... DEATH!",
+      "deDE": "Ich bin der... TOD!"
+    },
+    {
+      "creature": 37813,
+      "group": 13,
+      "id": 0,
+      "type": 14,
+      "sound": 16697,
+      "enGB": "I... Am... Released...",
+      "deDE": "Ich... bin... frei..."
+    },
+    {
+      "creature": 37813,
+      "group": 14,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "%s's Blood Beasts gain the scent of blood!",
+      "deDE": "Die Blutbestien von %s haben den Geruch von Blut gewittert!"
+    }
+  ]
+}

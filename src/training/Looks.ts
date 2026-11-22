@@ -16,7 +16,7 @@ export const CLASS_ID: Record<string, number> = { warrior: 1, paladin: 2, hunter
 
 export interface CharacterLook { race: number; female: boolean; skin: number; face: number; hairStyle: number; hairColor: number; facialHair: number }
 
-/** The roster's looks by name (src/engine/scenario.ts ROSTER). */
+/** The ten's looks by name (src/engine/raid.ts DEFAULT_RAID). */
 export const LOOKS: Record<string, CharacterLook> = {
   Valdris: { race: 1, female: false, skin: 2, face: 3, hairStyle: 5, hairColor: 2, facialHair: 3 },
   Durgur: { race: 3, female: false, skin: 1, face: 2, hairStyle: 3, hairColor: 4, facialHair: 6 },
@@ -29,6 +29,33 @@ export const LOOKS: Record<string, CharacterLook> = {
   Kalexand: { race: 11, female: false, skin: 5, face: 2, hairStyle: 4, hairColor: 2, facialHair: 3 },
   Yegos: { race: 4, female: false, skin: 1, face: 5, hairStyle: 6, hairColor: 1, facialHair: 2 },
 };
+
+/** The Alliance races each class may have (3.3.5a character creation: ChrRaces with the class). */
+export const CLASS_RACES: Readonly<Record<string, readonly number[]>> = {
+  warrior: [1, 3, 4, 7, 11], paladin: [1, 3, 11], hunter: [3, 4, 11], rogue: [1, 3, 4, 7], priest: [1, 3, 4, 11],
+  deathknight: [1, 3, 4, 7, 11], shaman: [11], mage: [1, 7, 11], warlock: [1, 7], druid: [4],
+};
+
+/** A name's own number (FNV-1a), so a name keeps its look. */
+function hashOf(name: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < name.length; i++) { h ^= name.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h;
+}
+
+/**
+ * A member's look: the ten's own while their race may have the class, else one derived from the name
+ * (a race the class may have; looks within the ranges every Alliance race offers).
+ */
+export function lookFor(name: string, cls: string): CharacterLook {
+  const races = CLASS_RACES[cls];
+  if (!races) throw new Error(`no races for class "${cls}"`);
+  const own = LOOKS[name];
+  if (own && races.includes(own.race)) return own;
+  const h = hashOf(name);
+  const female = (h & 1) === 1;
+  return { race: races[(h >>> 1) % races.length]!, female, skin: (h >>> 4) % 3, face: (h >>> 8) % 4, hairStyle: (h >>> 12) % 5, hairColor: (h >>> 16) % 5, facialHair: female ? 0 : (h >>> 20) % 3 };
+}
 
 export const nativeDisplay = (look: CharacterLook): number => NATIVE[look.race]![look.female ? 1 : 0];
 

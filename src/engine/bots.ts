@@ -9,7 +9,7 @@ import type { RunState, Unit, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
 import type { BossModule, MechanicDef, Zone } from "./boss.ts";
 import type { Mechanic } from "./playbook.ts";
-import { addAura, addThreat, dealDamage, hasAura, heal, meleeRange, physicalTaken, stacksOf, taunt } from "./combat.ts";
+import { addAura, addThreat, dealDamage, hasAura, heal, meleeRange, stacksOf, strike, taunt } from "./combat.ts";
 import { MODELS, inReach } from "./models.ts";
 import { angleTo, dist, dist3, offset, type Vec } from "./geometry.ts";
 import { movePoint, stopMoving } from "./movement.ts";
@@ -18,6 +18,7 @@ import { emit, inWorld, type System } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
 import { boss } from "./director.ts";
 import { isAttackable } from "./units.ts";
+import { runningDefensive, useDefensive } from "./defensives.ts";
 
 export { MODELS } from "./models.ts";
 
@@ -148,6 +149,49 @@ function fleePoint(module: BossModule, bot: Unit, from: Unit, spot: Vec | null):
   return points.reduce((best, p) => (dist(p, spot) < dist(best, spot) ? p : best));
 }
 
+/** Disengage's cooldown (Spell.dbc 781: RecoveryTime 25000). */
+const DISENGAGE_COOLDOWN = 25000;
+/** Frost Trap (13809): the trap object for 30 s (and 30 s its category cooldown); an enemy within 2 yd sets it off (gameobject 164639's trigger [I: 2 yd]). */
+const FROST_TRAP = { spell: 13809, armed: 30000, cooldown: 30000, trigger: 2 } as const;
+/** Frost Trap Aura (13810): 10 yd, −50 % movement speed, for 30 s. */
+const FROST_TRAP_AURA = { spell: 13810, radius: 10, speed: -50, duration: 30000 } as const;
+
+/** A hunter lays its Frost Trap at its feet for this cycle of a trap rule. */
+function layTrap(world: World, run: RunState, bot: Unit, cycle: number): void {
+  emit(world, { e: "spell", unit: bot.id, spell: FROST_TRAP.spell, target: null });
+  run.traps.push({ by: bot.id, spell: FROST_TRAP.spell, area: FROST_TRAP_AURA.spell, x: bot.pos.x, y: bot.pos.y, armedUntil: world.time + FROST_TRAP.armed });
+  run.trapped[bot.id] = cycle;
+  bot.ai.trapReady = world.time + FROST_TRAP.cooldown;
+}
+
+/**
+ * The traps: an armed one goes off when an enemy creature comes within its trigger; then for 30 s it
+ * slows every enemy creature in 10 yd by half [I: the boss is immune to snares].
+ */
+function traps(world: World, run: RunState, b: Unit): void {
+  const enemies = inWorld(world).filter((u) => u.alive && u.kind !== "player" && isAttackable(world, u));
+  run.traps = run.traps.filter((trap) => (trap.until === undefined ? world.time < trap.armedUntil : world.time < trap.until));
+  for (const trap of run.traps) {
+    if (trap.until === undefined) {
+      if (!enemies.some((u) => dist(u.pos, trap) <= FROST_TRAP.trigger + u.combatReach)) continue;
+      trap.until = world.time + FROST_TRAP_AURA.duration;
+      emit(world, { e: "spell", unit: trap.by, spell: FROST_TRAP_AURA.spell, target: null });
+    }
+    const hunter = world.units[trap.by]!;
+    for (const u of enemies) {
+      if (u === b || dist(u.pos, trap) > FROST_TRAP_AURA.radius + u.combatReach) continue;
+      addAura(world, u, FROST_TRAP_AURA.spell, 500, hunter);
+      const aura = u.auras.find((a) => a.spell === FROST_TRAP_AURA.spell)!;
+      aura.speed = FROST_TRAP_AURA.speed;
+    }
+  }
+}
+
+/** The traps' slowing areas, as zone marks for the views (they burn no one: no bot steps out of them). */
+export function trapMarks(world: World): { kind: "zone"; id: number; x: number; y: number; radius: number; spell: number }[] {
+  return (world.run?.traps ?? []).flatMap((t, i) => (t.until === undefined ? [] : [{ kind: "zone" as const, id: 300000 + i, x: t.x, y: t.y, radius: FROST_TRAP_AURA.radius, spell: t.area }]));
+}
+
 /** Disengage (781): a leap of about 20 yd backwards. */
 export const DISENGAGE = 781;
 const RUN = 7;
@@ -206,6 +250,16 @@ function disengage(world: World, bot: Unit, from: Unit): void {
   movePoint(world, bot, offset(bot.pos, angleTo(from.pos, bot.pos), 20), 30, DISENGAGE);
 }
 
+/**
+ * A bot standing still turns to what it attacks or heals: mod-playerbots' AttackAction (l.193–194:
+ * SetFacingTo the target when it is not in front) and its casts (PlayerbotAI.cpp l.3768). A walking bot
+ * faces its way (movePoint). Before this (owner, 22 Nov 2026) bots kept the way they last walked, the
+ * off tank his back to Saurfang.
+ */
+function faceTo(bot: Unit, target: Unit): void {
+  if (bot.move.kind !== "point" && target !== bot) bot.facing = angleTo(bot.pos, target.pos);
+}
+
 export const bots: System = (world) => {
   const run = world.run, b = boss(world);
   if (!run || !b || !world.boss) return;
@@ -215,12 +269,13 @@ export const bots: System = (world) => {
   // The same for every bot this step (bots only walk and hit; a unit they kill stays in its pool and
   // is skipped below, as before): the kill order's candidates, the pursuits, the burning ground.
   // The kill order: the playbook's (by slot) when it names one, else the module's (by role).
-  const order = world.playbook?.targets?.map((t) => ({ unit: t.unit, applies: (bot: Unit) => t.slots.includes(run.slotOf[bot.id] ?? "") }))
-    ?? module.targets.map((t) => ({ unit: t.unit, applies: (bot: Unit) => bot.role !== undefined && t.roles.includes(bot.role) }));
+  const order = world.playbook?.targets?.map((t) => ({ unit: t.unit, farthest: t.pick === "farthest", applies: (bot: Unit) => t.slots.includes(run.slotOf[bot.id] ?? "") }))
+    ?? module.targets.map((t) => ({ unit: t.unit, farthest: false, applies: (bot: Unit) => bot.role !== undefined && t.roles.includes(bot.role) }));
   const pools = order.map((rule) => ({ rule, units: inWorld(world).filter((u) => u.kind === rule.unit && u.alive) }));
   const pursuits = module.pursuits(world);
   const zones = module.zones(world);
   if (fighting && b.alive) interrupts(world, run, module, b);
+  if (fighting) traps(world, run, b);
   if (fighting) crowdControl(world, run, module);
   for (const bot of inWorld(world)) {
     if (bot.kind !== "player" || !bot.alive || !bot.role) continue;
@@ -234,13 +289,20 @@ export const bots: System = (world) => {
         else {
           const victimUnit = inWorld(world).filter((u) => u.kind === "player" && u.alive && u !== bot && !charmed(module, u) && inReach(bot, u))
             .sort((x, y) => dist(x.pos, bot.pos) - dist(y.pos, bot.pos) || x.id - y.id)[0];
-          if (victimUnit) dealDamage(world, bot, victimUnit, 0, model.dps * 3 * seconds * physicalTaken(victimUnit));
+          if (victimUnit) strike(world, bot, victimUnit, model.dps * 3 * seconds);
         }
       }
       continue;
     }
     if (bot.ai.controlled) continue;
     if (module.incapacitating.some((spell) => hasAura(bot, spell))) continue;
+    // A trap rule's order reached: the Frost Trap at its feet, then Disengage back towards its spot.
+    const trapOrder = run.orders[bot.id];
+    if (fighting && trapOrder?.cycle !== undefined && dist(bot.pos, trapOrder.spot) <= 1.5) {
+      layTrap(world, run, bot, trapOrder.cycle);
+      if (world.time >= ((bot.ai.disengageReady as number | undefined) ?? 0)) { disengage(world, bot, b); bot.ai.disengageReady = world.time + DISENGAGE_COOLDOWN; }
+      continue;
+    }
     // Casting a crowd control: it stands and does nothing else.
     if (world.time < ((bot.ai.busyUntil as number | undefined) ?? 0)) continue;
     const order = run.orders[bot.id];
@@ -289,8 +351,18 @@ export const bots: System = (world) => {
       const hurt = inWorld(world)
         .filter((u) => u.kind === "player" && u.alive && u.hp < u.maxHp && !charmed(module, u) && dist(u.pos, bot.pos) <= model.range)
         .sort((x, y) => x.hp / x.maxHp - y.hp / y.maxHp || x.id - y.id)[0];
-      if (hurt) heal(world, bot, hurt, 0, model.hps * seconds);
+      if (hurt) {
+        faceTo(bot, hurt);
+        heal(world, bot, hurt, 0, model.hps * seconds);
+      }
       continue;
+    }
+    // The playbook's defensive-at-power rule: the tank of its slots who holds the boss uses his next
+    // ready defensive cooldown once the boss's power reaches the rule's (his damage grows with it:
+    // Saurfang's Blood Power, +1 % per point), never while one of his own still runs.
+    if (bot.role === "tank" && fighting && b.alive && b.target === bot.id && b.power !== undefined && runningDefensive(bot) === undefined) {
+      const rule = rulesOf(world, module).find(({ rule, def }) => def.rule === "defensive-at-power" && rule.slots.includes(run.slotOf[bot.id] ?? ""))?.rule;
+      if (rule && b.power >= (rule.power ?? 70)) useDefensive(world, bot);
     }
     // The playbook's taunt-at-stacks rule: a tank of its slots taunts the boss off the other tank once
     // that one holds the rule's stacks of the aura and more than this one, and plays for threat on him.
@@ -313,6 +385,26 @@ export const bots: System = (world) => {
         break;
       }
     }
+    // The playbook's taunt-near rule: a tank of its slots taunts a unit of the rule's kinds that has come
+    // within the rule's distance of a player it runs at who is not a tank (about to reach the ranged).
+    if (bot.role === "tank" && world.time >= ((bot.ai.tauntReady as number | undefined) ?? 0)) {
+      for (const { rule, def } of rulesOf(world, module)) {
+        if (def.rule !== "taunt-near" || !rule.slots.includes(run.slotOf[bot.id] ?? "")) continue;
+        const near = rule.distance ?? 8;
+        const close = inWorld(world).filter((u) => {
+          if (!u.alive || !def.units.includes(u.kind) || u.target === null) return false;
+          const victimUnit = world.units[u.target];
+          return !!victimUnit && victimUnit.kind === "player" && victimUnit.role !== "tank" && dist(u.pos, victimUnit.pos) <= near + u.combatReach + victimUnit.combatReach
+            && dist(u.pos, bot.pos) <= TAUNT_RANGE + u.combatReach + bot.combatReach;
+        }).sort((x, y) => dist(x.pos, bot.pos) - dist(y.pos, bot.pos) || x.id - y.id)[0];
+        if (!close) continue;
+        const spell = TAUNT[bot.cls ?? ""] ?? 355;
+        emit(world, { e: "spell", unit: bot.id, spell, target: close.id });
+        if (taunt(world, bot, close, spell)) bot.ai.holding = close.id;
+        bot.ai.tauntReady = world.time + TAUNT_COOLDOWN;
+        break;
+      }
+    }
     // A tank takes a unit of its kill order that attacks someone who is not a tank: its class taunt
     // within 30 yd, every 8 s (mod-playerbots' tank strategy, "taunt"). The boss is not one of them:
     // the main tank holds him from the pull.
@@ -331,12 +423,22 @@ export const bots: System = (world) => {
     // them (mod-playerbots' "icc spike"). One out of reach is the playbook's to send someone to (a reach
     // rule such as far-spike).
     let chosen: Unit | undefined;
-    for (const { rule, units } of pools) {
+    // A tank holds what it taunted off another (taunt-near) while that unit lives and is on it, and
+    // hits it once it has reached him; while it still runs to him he goes on with his own target. Only
+    // its death or its turning to someone else lets it go: a hold dropped while it ran left it on him
+    // under his taunted threat, unhit, and the raid at the 90 % threat cap could not hit it either.
+    const held = bot.role === "tank" && typeof bot.ai.holding === "number" ? world.units[bot.ai.holding as number] : undefined;
+    if (held && !(held.alive && held.target === bot.id)) delete bot.ai.holding;
+    else if (held && inReach(bot, held)) chosen = held;
+    for (const { rule, units } of chosen ? [] : pools) {
       if (!rule.applies(bot)) continue;
-      chosen = units.filter((u) => inReach(bot, u)).sort((x, y) => dist(x.pos, bot.pos) - dist(y.pos, bot.pos) || x.id - y.id)[0];
+      // The nearest in reach, or the farthest (crossed: one that turns on this bot runs the longest way).
+      const sign = rule.farthest ? -1 : 1;
+      chosen = units.filter((u) => inReach(bot, u)).sort((x, y) => sign * (dist(x.pos, bot.pos) - dist(y.pos, bot.pos)) || x.id - y.id)[0];
       if (chosen) break;
     }
     const target: Unit = chosen ?? b;
+    if (target.alive) faceTo(bot, target);
     if (!target.alive || !inReach(bot, target)) continue;
     const amount = model.dps * seconds;
     // Damage dealers watch their threat on their target (mod-playerbots' threat strategy): never above

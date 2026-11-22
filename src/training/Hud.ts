@@ -11,6 +11,7 @@ import { eventsOf } from "../engine/stream.ts";
 import { dist } from "../engine/geometry.ts";
 import { CLASS_COLOR } from "./Looks.ts";
 import type { BossText } from "../engine/boss.ts";
+import { unitDef } from "../engine/units.ts";
 
 /** Our own labels (decision 9: enGB and deDE, listed in docs/BROWSER-TEXT.md). */
 const LABELS: Record<ClientLocale, Record<string, string>> = {
@@ -51,8 +52,9 @@ const CSS = `
 #hud .hp > i { background: linear-gradient(#3fd04a, #1f8a28); }
 #hud .enemy > i { background: linear-gradient(#e0473a, #8e1f17); }
 #hud .rp > i { background: linear-gradient(#4fb6ff, #1d5fa8); }
-/* Mana: the client's PowerBarColor["MANA"] (0, 0, 1), FrameXML UnitFrame.lua. */
+/* A unit's power bar in the client's PowerBarColor (FrameXML UnitFrame.lua): MANA (0, 0, 1), ENERGY (1, 1, 0). */
 #hud .mana > i { background: linear-gradient(#3050ff, #0010c0); }
+#hud .mana.energy > i { background: linear-gradient(#ffff50, #b8b800); }
 #hud .cast > i { background: linear-gradient(#ffd34a, #c78a10); }
 #hud .runes { display: flex; gap: 4px; margin-top: 5px; }
 #hud .rune { width: 22px; height: 10px; border-radius: 5px; opacity: .25; }
@@ -194,6 +196,7 @@ export class Hud {
     // A unit's mana under its health, only for a unit that has some (Unit.power: her Mana Barrier).
     const mana = (frame: HTMLElement, unit: Unit) => {
       const el = frame.querySelector(".mana") as HTMLElement;
+      el.classList.toggle("energy", unitDef(world, unit)?.power === "energy");
       el.style.display = unit.power === undefined ? "none" : "";
       if (unit.power === undefined) return;
       const max = unit.maxPower ?? unit.power;

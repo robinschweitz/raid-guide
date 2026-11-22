@@ -1,0 +1,43 @@
+{
+ "key": "mage:ranged",
+ "source": "AzerothCore reference server via the reference client (tools/parity-character.ts), without gems and enchants",
+ "read": "2026-11-22",
+ "buffs": [
+  43002,
+  43046,
+  48074,
+  48162,
+  48470,
+  48938,
+  48942,
+  57623
+ ],
+ "stats": {
+  "mana": 25113,
+  "mp5Casting": 269.60586547852,
+  "mp5Resting": 447.21172332764,
+  "stat2": 237,
+  "blockValue": 101,
+  "dodge": 7.6980037689209,
+  "armor": 4555,
+  "level": 80,
+  "block": 0,
+  "meleeHit": 7.1973185659479,
+  "rangedCrit": 34.239574432373,
+  "sp": 2076,
+  "defenseRating": 0,
+  "expertise": 0,
+  "spellCrit": 44.897872924805,
+  "spellHit": 8.9966478149429,
+  "heal": 2076,
+  "parry": 0,
+  "stat5": 553,
+  "stat3": 1381,
+  "health": 20593,
+  "meleeCrit": 34.239574432373,
+  "stat4": 1475,
+  "rap": 227,
+  "stat1": 223,
+  "ap": 213
+ }
+}

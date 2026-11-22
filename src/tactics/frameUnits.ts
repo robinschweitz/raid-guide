@@ -22,8 +22,9 @@ export interface UnitAt {
   hp: number;
   maxHp: number;
   alive: boolean;
-  /** Its auras' spells at the nearer frame. */
+  /** Its auras' spells at the nearer frame, and when each runs out (null: never). */
   auras: readonly number[];
+  auraEnds: readonly (number | null)[];
   /** Whether the 3D view draws it at all. */
   shown: boolean;
 }
@@ -54,7 +55,7 @@ export function unitsAt(recording: Recording, t: number): UnitAt[] {
       ...(u.z !== undefined && v.z !== undefined ? { z: u.z + (v.z - u.z) * f } : {}),
       facing: turn(u.facing, v.facing, f),
       speed: b === a ? 0 : moved / ((b.t - a.t) / 1000),
-      hp: now.hp, maxHp: now.maxHp, alive: now.alive, auras: now.auras,
+      hp: now.hp, maxHp: now.maxHp, alive: now.alive, auras: now.auras, auraEnds: now.auraEnds,
       shown: u.kind === "player" || defs[u.kind]?.staysDead === true ? true : now.alive,
     };
   });

@@ -1,5 +1,7 @@
+import enhancements from "./enhancements.json" with { type: "json" };
+
 // The characters' gear: each class's ICC tier set (T10, item level 251, AzerothCore's item_template)
-// with matching belt, boots, bracers, cloak and weapons of the same level, as a raid in the owner's
+// with matching belt, boots, bracers and weapons of the same level and each spec's cloak (CLOAKS), as a raid in the owner's
 // video would wear it. Entries by visible slot (1 head, 3 shoulders, 5 chest, 6 waist, 7 legs, 8 feet,
 // 9 wrists, 10 hands, 15 back, 16 main hand, 17 off hand, 18 ranged); their looks come from the
 // locale's Item.dbc through the gateway (ItemRecords.ts).
@@ -8,33 +10,148 @@ const PLATE = { 6: 51000, 8: 50772, 9: 50796 };   // Etched Dragonbone Girdle, A
 const MAIL = { 6: 50762, 8: 50812, 9: 50774 };    // Blood-Drinker's Girdle, Shuffling Shoes, Coldwraith Bracers
 const LEATHER = { 6: 50778, 8: 50783, 9: 50985 }; // Cord of Dark Suffering, Boots of the Frozen Seed, Vambraces of the Frost Wyrm Queen
 const CLOTH = { 6: 50773, 8: 50804, 9: 50785 };   // Cauterized Cord, Icecrown Spire Sandals, Bracers of Dark Blessings
-const CLOAK = 50764;                              // Cloak of Many Skins
+/**
+ * The back slot, each spec's cloak in Wowhead's WotLK Classic Phase 4 best-in-slot lists, read 22 Nov
+ * 2026 (https://www.wowhead.com/wotlk/guide/classes/<class>/<spec>/<role>-bis-gear-pve-phase-4: the
+ * "Back" table's first row), each in its lowest version in AzerothCore's item_template, like the
+ * jewellery below; Vereesa's Dexterity (47545) is the Alliance twin of the guides' Sylvanas' Cunning.
+ */
+const CLOAKS = {
+  tank: 50074,      // Royal Crimson Cloak (Blood-Queen Lana'thel, 264): Blood Death Knight, Protection Warrior and Paladin
+  frost: 50019,     // Winding Sheet (264): Frost Death Knight
+  agility: 47545,   // Vereesa's Dexterity (272): Fury, Marksmanship, Combat, Feral (cat)
+  slayer: 49998,    // Shadowvault Slayer's Cloak (Gunship, 264): Retribution
+  caster: 53489,    // Cloak of Burning Dusk (Halion, 271): Holy, Discipline, Shadow, the three Shamans, Fire, Affliction, Restoration and Balance
+  bear: 50466,      // Sentinel's Winter Cloak (Emblems of Frost, 264): Feral (bear), the guide's survival pick
+} as const;
 const STAFF = 50805;                              // Abracadaver
 
 /** Head, shoulders, chest, legs, hands of a T10 set. */
 const set = (head: number, shoulders: number, chest: number, legs: number, hands: number) => ({ 1: head, 3: shoulders, 5: chest, 7: legs, 10: hands });
 
-export const GEAR: Record<string, Record<number, number>> = {
-  // Scourgelord's Plate (tank), Citadel Enforcer's Claymore.
-  Valdris: { ...set(50855, 50853, 50857, 50854, 50856), ...PLATE, 15: CLOAK, 16: 50048 },
-  // Lightsworn Plate (protection), Bonebreaker Scepter and Neverending Winter.
-  Durgur: { ...set(50862, 50860, 50864, 50861, 50863), ...PLATE, 15: CLOAK, 16: 50050, 17: 50794 },
-  // Crimson Acolyte's Raiment (holy), Abracadaver.
-  Stalorent: { ...set(50392, 50396, 50394, 50393, 50391), ...CLOTH, 15: CLOAK, 16: STAFF },
-  // Lasherweave Garb (restoration), Abracadaver.
-  Khaonan: { ...set(50108, 50113, 50106, 50109, 50107), ...LEATHER, 15: CLOAK, 16: STAFF },
-  // Bloodmage's Regalia, Abracadaver and Lana'thel's Bloody Nail.
-  Almaamanar: { ...set(50276, 50279, 50278, 50277, 50275), ...CLOTH, 15: CLOAK, 16: STAFF, 18: 51326 },
-  // Ahn'Kahar Blood Hunter's Battlegear, Hersir's Greatspear and Njorndar Bone Bow.
-  Ocnan: { ...set(50115, 50117, 50118, 50116, 50114), ...MAIL, 15: CLOAK, 16: 51022, 18: 50776 },
-  // Shadowblade's Battlegear, two Bloodsippers.
-  Teresa: { ...set(50089, 50105, 50087, 50090, 50088), ...LEATHER, 15: CLOAK, 16: 51011, 17: 51011 },
-  // Dark Coven's Regalia, Abracadaver.
-  Stellena: { ...set(50241, 50244, 50243, 50242, 50240), ...CLOTH, 15: CLOAK, 16: STAFF },
-  // Scourgelord's Battlegear, two Quel'Delars.
-  Kalexand: { ...set(50096, 50098, 50094, 50097, 50095), ...PLATE, 15: CLOAK, 16: 50046, 17: 50046 },
-  // Lasherweave Regalia (balance), Abracadaver.
-  Yegos: { ...set(50821, 50819, 50823, 50820, 50822), ...LEATHER, 15: CLOAK, 16: STAFF },
+const SHIELD = 50794;                             // Neverending Winter
+const MACE = 50050;                               // Bonebreaker Scepter
+const GREATSWORD = 50048;                         // Citadel Enforcer's Claymore
+
+/**
+ * Each class and role's gear (`class:role`), its T10 set matched to the spec by the set's bonus spell in
+ * ItemSet.dbc (field 35, e.g. set 885: 70798 "Item - Priest T10 Healer 4P Bonus"). Every class-role
+ * pair of raid.ts CLASS_ROLES has one.
+ */
+export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = {
+  // Ymirjar Lord's Plate (set 896, protection), mace and shield; Ymirjar Lord's Battlegear (895), the Claymore.
+  "warrior:tank": { ...set(50848, 50846, 50850, 50847, 50849), ...PLATE, 15: CLOAKS.tank, 16: MACE, 17: SHIELD },
+  "warrior:melee": { ...set(50080, 50082, 50078, 50081, 50079), ...PLATE, 15: CLOAKS.agility, 16: GREATSWORD },
+  // Lightsworn Plate (901, protection), Bonebreaker Scepter and Neverending Winter.
+  "paladin:tank": { ...set(50862, 50860, 50864, 50861, 50863), ...PLATE, 15: CLOAKS.tank, 16: MACE, 17: SHIELD },
+  // Lightsworn Garb (899, holy), mace and shield; Lightsworn Battlegear (900, retribution), the Claymore.
+  "paladin:healer": { ...set(50867, 50865, 50869, 50866, 50868), ...PLATE, 15: CLOAKS.caster, 16: MACE, 17: SHIELD },
+  "paladin:melee": { ...set(50326, 50324, 50328, 50325, 50327), ...PLATE, 15: CLOAKS.slayer, 16: GREATSWORD },
+  // Ahn'Kahar Blood Hunter's Battlegear (891), Hersir's Greatspear and Njorndar Bone Bow.
+  "hunter:hunter": { ...set(50115, 50117, 50118, 50116, 50114), ...MAIL, 15: CLOAKS.agility, 16: 51022, 18: 49981 },
+  // Shadowblade's Battlegear (890), two Bloodsippers.
+  "rogue:melee": { ...set(50089, 50105, 50087, 50090, 50088), ...LEATHER, 15: CLOAKS.agility, 16: 51011, 17: 51011 },
+  // Crimson Acolyte's Raiment (885, healer: 70798 "Priest T10 Healer"; the ten's healer wore 886, the
+  // shadow set, before 22 Nov 2026), Abracadaver; Crimson Acolyte's Regalia (886, shadow), with a wand.
+  "priest:healer": { ...set(50765, 50767, 50768, 50769, 50766), ...CLOTH, 15: CLOAKS.caster, 16: STAFF },
+  "priest:ranged": { ...set(50392, 50396, 50394, 50393, 50391), ...CLOTH, 15: CLOAKS.caster, 16: STAFF, 18: 50033 },
+  // Scourgelord's Plate (898, tank), the Enforcer's sword; Scourgelord's Battlegear (897), two Quel'Delars.
+  "deathknight:tank": { ...set(50855, 50853, 50857, 50854, 50856), ...PLATE, 15: CLOAKS.tank, 16: GREATSWORD },
+  "deathknight:melee": { ...set(50096, 50098, 50094, 50097, 50095), ...PLATE, 15: CLOAKS.frost, 16: 50046, 17: 50046 },
+  // Frost Witch's Garb (892, restoration), mace and shield; Battlegear (894, enhancement), two maces;
+  // Regalia (893, elemental), Abracadaver.
+  "shaman:healer": { ...set(50837, 50839, 50835, 50838, 50836), ...MAIL, 15: CLOAKS.caster, 16: MACE, 17: SHIELD },
+  "shaman:melee": { ...set(50832, 50834, 50830, 50833, 50831), ...MAIL, 15: CLOAKS.caster, 16: MACE, 17: MACE },
+  "shaman:ranged": { ...set(50843, 50845, 50841, 50844, 50842), ...MAIL, 15: CLOAKS.caster, 16: STAFF },
+  // Bloodmage's Regalia (883), Abracadaver and Lana'thel's Bloody Nail.
+  "mage:ranged": { ...set(50276, 50279, 50278, 50277, 50275), ...CLOTH, 15: CLOAKS.caster, 16: STAFF, 18: 50033 },
+  // Dark Coven's Regalia (884), Abracadaver.
+  "warlock:ranged": { ...set(50241, 50244, 50243, 50242, 50240), ...CLOTH, 15: CLOAKS.caster, 16: STAFF },
+  // Lasherweave Battlegear (889, feral) for bear and cat, Hersir's Greatspear; Garb (887, restoration)
+  // and Regalia (888, balance), Abracadaver.
+  "druid:tank": { ...set(50826, 50824, 50828, 50825, 50827), ...LEATHER, 15: CLOAKS.bear, 16: 51022 },
+  "druid:melee": { ...set(50826, 50824, 50828, 50825, 50827), ...LEATHER, 15: CLOAKS.agility, 16: 51022 },
+  "druid:healer": { ...set(50108, 50113, 50106, 50109, 50107), ...LEATHER, 15: CLOAKS.caster, 16: STAFF },
+  "druid:ranged": { ...set(50821, 50819, 50823, 50820, 50822), ...LEATHER, 15: CLOAKS.caster, 16: STAFF },
 };
 
+/** A class and role's gear; a pair with none is an error (raid.ts checks the pairs before a run). */
+export function gearFor(cls: string, role: string): Readonly<Record<number, number>> {
+  const gear = GEAR[`${cls}:${role}`];
+  if (!gear) throw new Error(`no gear for a ${cls} playing ${role}`);
+  return gear;
+}
+
 export const allGearEntries = (): number[] => [...new Set(Object.values(GEAR).flatMap((slots) => Object.values(slots)))];
+
+/**
+ * The slots no one sees, for the character sheets (src/engine/character/sheet.ts): neck (2), rings (11,
+ * 12), trinkets (13, 14) and the relic, wand or ranged weapon where the visible table has none (18).
+ * From Icy Veins' WotLK Classic best-in-slot lists, Phase 4 / Tier 10 (ICC), read 22 Nov 2026
+ * (https://www.icy-veins.com/wotlk-classic/<spec>-pve-gear-best-in-slot), each item in its lowest
+ * version in AzerothCore's item_template (mostly 25-player normal, item level 264), the Ashen Verdict
+ * rings in their first tier (251), to stay near the T10 sets above; the raid is Alliance, so a
+ * Trial of the Crusader item the guide names in its Horde version (item_template FlagsExtra 1) is its
+ * Alliance twin (FlagsExtra 2, the same stats and equip spell).
+ */
+export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>> = {
+  // Bile-Encrusted Medallion; Ashen Band of Courage, Devium's Eternally Cold Ring; Sindragosa's Flawless Fang, Unidentifiable Organ; Sigil of the Bone Gryphon.
+  "deathknight:tank": { 2: 50023, 11: 50375, 12: 50185, 13: 50361, 14: 50341, 18: 50462 },
+  // Lana'thel's Chain of Flagellation; Ashen Band of Might, Might of Blight; Death's Verdict, Deathbringer's Will; Sigil of the Hanged Man.
+  "deathknight:melee": { 2: 50180, 11: 52569, 12: 50414, 13: 47115, 14: 50362, 18: 50459 },
+  // Bile-Encrusted Medallion; Ashen Band of Courage, Devium's Eternally Cold Ring; Sindragosa's Flawless Fang, Corroded Skeleton Key; Dreamhunter's Carbine.
+  "warrior:tank": { 2: 50023, 11: 50375, 12: 50185, 13: 50361, 14: 50356, 18: 51561 },
+  // Lana'thel's Chain of Flagellation; Ashen Band of Vengeance, Frostbrood Sapphire Ring; Deathbringer's Will, Whispering Fanged Skull; Fal'inrush.
+  "warrior:melee": { 2: 50180, 11: 50376, 12: 50186, 13: 50362, 14: 50342, 18: 49981 },
+  // Bile-Encrusted Medallion; Devium's Eternally Cold Ring, Juggernaut Band; Corroded Skeleton Key, Sindragosa's Flawless Fang; Libram of Valiance.
+  "paladin:tank": { 2: 50023, 11: 50185, 12: 49985, 13: 50356, 14: 50361, 18: 47661 },
+  // Blood Queen's Crimson Choker; Ashen Band of Wisdom, Ring of Rapid Ascent; Soul Preserver, Meteorite Crystal; Libram of Renewal.
+  "paladin:healer": { 2: 50182, 11: 50378, 12: 50008, 13: 37111, 14: 46051, 18: 40705 },
+  // Ahn'kahar Onyx Neckguard; Ashen Band of Vengeance, Frostbrood Sapphire Ring; Death's Verdict (the guide's Death's Choice is the Horde's), Tiny Abomination in a Jar; Libram of Three Truths.
+  "paladin:melee": { 2: 49989, 11: 50376, 12: 50186, 13: 47115, 14: 50351, 18: 50455 },
+  // Sindragosa's Cruel Claw; Frostbrood Sapphire Ring, Ashen Band of Vengeance; Deathbringer's Will, Whispering Fanged Skull (Fal'inrush in the visible table).
+  "hunter:hunter": { 2: 50421, 11: 50186, 12: 50376, 13: 50362, 14: 50342 },
+  // Sindragosa's Cruel Claw; Ashen Band of Vengeance, Band of the Bone Colossus; Deathbringer's Will, Whispering Fanged Skull; Fal'inrush.
+  "rogue:melee": { 2: 50421, 11: 50376, 12: 49949, 13: 50362, 14: 50342, 18: 49981 },
+  // Blood Queen's Crimson Choker; Ashen Band of Wisdom, Ring of Rapid Ascent; Althor's Abacus, Purified Lunar Dust; Corpse-Impaling Spike.
+  "priest:healer": { 2: 50182, 11: 50378, 12: 50008, 13: 50359, 14: 50358, 18: 50033 },
+  // Blood Queen's Crimson Choker; Ashen Band of Destruction, Ring of Rapid Ascent; Phylactery of the Nameless Lich, Dislodged Foreign Object (Corpse-Impaling Spike in the visible table).
+  "priest:ranged": { 2: 50182, 11: 50377, 12: 50008, 13: 50360, 14: 50353 },
+  // Blood Queen's Crimson Choker; Ring of Rapid Ascent, Ashen Band of Wisdom; Althor's Abacus, Solace of the Defeated (the guide's Solace of the Fallen is the Horde's); Totem of Calming Tides.
+  "shaman:healer": { 2: 50182, 11: 50008, 12: 50378, 13: 50359, 14: 47041, 18: 47665 },
+  // Sindragosa's Cruel Claw; Band of the Bone Colossus, Ashen Band of Vengeance; Deathbringer's Will, Whispering Fanged Skull; Bizuri's Totem of Shattered Ice.
+  "shaman:melee": { 2: 50421, 11: 49949, 12: 50376, 13: 50362, 14: 50342, 18: 50458 },
+  // Amulet of the Silent Eulogy; Ring of Rapid Ascent, Ashen Band of Destruction; Dislodged Foreign Object, Phylactery of the Nameless Lich; Bizuri's Totem of Shattered Ice.
+  "shaman:ranged": { 2: 50005, 11: 50008, 12: 50377, 13: 50353, 14: 50360, 18: 50458 },
+  // Blood Queen's Crimson Choker; Ashen Band of Destruction, Ring of Rapid Ascent; Dislodged Foreign Object, Phylactery of the Nameless Lich (Corpse-Impaling Spike in the visible table).
+  "mage:ranged": { 2: 50182, 11: 50377, 12: 50008, 13: 50353, 14: 50360 },
+  // Blood Queen's Crimson Choker; Ashen Band of Destruction, Ring of Rapid Ascent; Phylactery of the Nameless Lich, Dislodged Foreign Object; Corpse-Impaling Spike.
+  "warlock:ranged": { 2: 50182, 11: 50377, 12: 50008, 13: 50360, 14: 50353, 18: 50033 },
+  // Bile-Encrusted Medallion; Devium's Eternally Cold Ring, Ashen Band of Courage; Satrina's Impeding Scarab (the guide's Juggernaut's Vitality is the Horde's), Sindragosa's Flawless Fang; Idol of the Crying Moon.
+  "druid:tank": { 2: 50023, 11: 50185, 12: 50375, 13: 47080, 14: 50361, 18: 50456 },
+  // Bone Sentinel's Amulet; Memory of Malygos, Ashen Band of Wisdom; Althor's Abacus, Solace of the Defeated (the guide's Solace of the Fallen is the Horde's); Idol of the Black Willow.
+  "druid:healer": { 2: 49975, 11: 50424, 12: 50378, 13: 50359, 14: 47041, 18: 50454 },
+  // Sindragosa's Cruel Claw; Band of the Bone Colossus, Ashen Band of Vengeance; Deathbringer's Will, Whispering Fanged Skull; Idol of the Crying Moon.
+  "druid:melee": { 2: 50421, 11: 49949, 12: 50376, 13: 50362, 14: 50342, 18: 50456 },
+  // Blood Queen's Crimson Choker; Ring of Rapid Ascent, Ashen Band of Destruction; Dislodged Foreign Object, Phylactery of the Nameless Lich; Idol of the Lunar Eclipse.
+  "druid:ranged": { 2: 50182, 11: 50008, 12: 50377, 13: 50353, 14: 50360, 18: 50457 },
+};
+
+/** Every item of the sheets: the visible ones and the jewellery. */
+export const allSheetEntries = (): number[] => [...new Set([...allGearEntries(), ...Object.values(JEWELRY).flatMap((slots) => Object.values(slots))])];
+
+/**
+ * Each spec's gems and enchants by slot (1 head, 3 shoulders, 5 chest, 7 legs, 8 feet, 9 wrists, 10
+ * hands, 15 back, 16 main hand, 17 off hand or shield, 18 ranged), by their names, which
+ * tools/character-data.ts resolves to SpellItemEnchantment rows. From Wowhead's Wrath Classic "Enchants
+ * and Gems" guides, read 22 Nov 2026
+ * (https://www.wowhead.com/wotlk/guide/classes/<class>/<spec>/<role>-enchants-gems-pve): per slot the
+ * first choice that needs no profession (S0 cut: no engineering, tailoring, leatherworking, inscription,
+ * blacksmithing or enchanting bonuses; no belt buckle). Gems: the guide's meta gem, and one gem of the
+ * spec's main stat in every other socket ([I] where the guide names none: the epic gem of the stat it
+ * says to gem); a socket bonus counts where that gem's colour fits every socket of the item.
+ */
+export interface Enhancements { meta: string; gem: string; enchants: Readonly<Record<number, string>> }
+
+/** The table itself is data (enhancements.json): game names, not the engine's words. */
+export const ENHANCEMENTS: Readonly<Record<string, Enhancements>> = enhancements as Record<string, Enhancements>;

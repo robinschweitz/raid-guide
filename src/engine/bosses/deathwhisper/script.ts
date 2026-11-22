@@ -10,7 +10,7 @@ import { is25, isHeroic } from "../../types.ts";
 import { schedule, cancel, due, type Timer } from "../../timers.ts";
 import { next, pick, range, shuffle } from "../../rng.ts";
 import { angleTo, dist, type Vec } from "../../geometry.ts";
-import { addAura, addStack, addThreat, aggroRange, dealDamage, hasAura, physicalTaken, removeAura, victim } from "../../combat.ts";
+import { addAura, addStack, addThreat, aggroRange, dealDamage, hasAura, removeAura, strike, victim } from "../../combat.ts";
 import { stopMoving } from "../../movement.ts";
 import { endCast, melee, startCast, updateVictim } from "../../creature.ts";
 import { ground } from "./ground.ts";
@@ -466,7 +466,7 @@ export const deathwhisperAI: System = (world) => {
     }
     if (boss.cast || ai.phase === 1 || victimId === null) continue;
     const target = world.units[victimId]!;
-    if (melee(world, boss, target, DEATHWHISPER.attackTime)) dealDamage(world, boss, target, 0, hers(boss, DEATHWHISPER.weaponDamage[tier(world)]) * physicalTaken(target));
+    if (melee(world, boss, target, DEATHWHISPER.attackTime)) strike(world, boss, target, hers(boss, DEATHWHISPER.weaponDamage[tier(world)]));
   }
 };
 
@@ -541,7 +541,7 @@ function executeCultist(world: World, unit: Unit, event: number, target: Unit | 
   const empowered = unit.kind === "empoweredAdherent";
   switch (event) {
     case EVENT_NECROTIC_STRIKE: // l.715–718: 70 % weapon damage
-      if (target) { emit(world, { e: "spell", unit: unit.id, spell: S.necroticStrike, target: target.id }); dealDamage(world, unit, target, S.necroticStrike, swingOf(world, unit) * 0.7 * physicalTaken(target)); addAura(world, target, S.necroticStrike, 20000, unit); }
+      if (target) { emit(world, { e: "spell", unit: unit.id, spell: S.necroticStrike, target: target.id }); strike(world, unit, target, swingOf(world, unit) * 0.7, S.necroticStrike); addAura(world, target, S.necroticStrike, 20000, unit); }
       schedule(ai.timers, rng, t, EVENT_NECROTIC_STRIKE, 11000, 13000);
       break;
     case EVENT_SHADOW_CLEAVE: // l.719–722, at its victim
@@ -643,7 +643,7 @@ export const cultistsAI: System = (world) => {
     }
     if (unit.cast || ai.passive || fallen || victimId === null) continue;
     const target = world.units[victimId]!;
-    if (melee(world, unit, target, 2000)) dealDamage(world, unit, target, 0, swingOf(world, unit) * physicalTaken(target));
+    if (melee(world, unit, target, 2000)) strike(world, unit, target, swingOf(world, unit));
   }
 };
 

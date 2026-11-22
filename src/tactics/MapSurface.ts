@@ -3,11 +3,12 @@
 
 import type { Frame, Recording } from "../engine/recording.ts";
 import type { Icons } from "./Icons.ts";
+import type { AuraShow } from "./auraIcons.ts";
 
 export interface MapPoint { x: number; y: number }
 
-/** What a drag holds: the selected slot's spot or the entrance. */
-export type Grip = "slot" | "entrance";
+/** What a drag holds: the selected slot's spot, one member's own spot (mode "each"), or the entrance. */
+export type Grip = "slot" | "entrance" | `member:${number}`;
 
 /** One moment of the run as a map shows it. */
 export interface MapMoment {
@@ -24,12 +25,18 @@ export interface MapMoment {
    * orders now and the handle is drawn faded and dashed: it shows where they go once the stage holds.
    */
   handleActive: boolean;
+  /** With every member on its own spot (mode "each"): those spots, in member order, each a ring of its own. */
+  members: readonly MapPoint[];
   /** The handle's anchor (the boss for a boss-relative spot): a line from it to the handle. */
   anchor: MapPoint | null;
   /** The playbook's entrance: the raid waits there in rows before the pull. */
   entrance: MapPoint | null;
   /** The selected slot's spot follows the entrance (the pull spot): a line from his spot towards it. */
   pullLine: boolean;
+  /** The players' auras over their heads (the page's switch), or null when off. */
+  auras: AuraShow | null;
+  /** The adds' health over their heads (the page's switch), in this number format, or null when off. */
+  addHealth: string | null;
 }
 
 export interface MapSurface {

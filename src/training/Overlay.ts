@@ -6,6 +6,7 @@ import type { WorldView } from "../world3d/WorldView.ts";
 import type { GroundMark } from "../world3d/GroundMarks.ts";
 import type { World } from "../engine/types.ts";
 import type { BossModule } from "../engine/boss.ts";
+import { trapMarks } from "../engine/bots.ts";
 
 
 export class Overlay {
@@ -43,6 +44,9 @@ export class Overlay {
       }
     }
     // The module's lines (Marrowgar's charge: a dashed line from him to where he charges).
+    // The hunters' Frost Trap areas (engine, not the boss's): a pale ring.
+    for (const m of trapMarks(this.#world))
+      marks.push({ kind: "ring", x: m.x, y: m.y, z: this.#probe, radius: m.radius, color: [0.7, 0.9, 1, 0.8], fill: [0.7, 0.9, 1, 0.12] });
     for (const m of this.#module.marks(this.#world))
       if (m.kind === "line") marks.push({ kind: "line", from: m.from, to: m.to, z: this.#probe, color: [1, 0.24, 0.24, 0.9], width: 0.5, dash: [2, 1.2] });
     this.#view.marks = marks;

@@ -2,7 +2,7 @@
 // It mirrors the module's StartCountdown / PlaceForStart / BeginWhenReady / BeginRun.
 
 import { addUnit, createWorld, emit, inWorld, type System } from "./world.ts";
-import type { Role, Unit, World } from "./types.ts";
+import type { Unit, World } from "./types.ts";
 import { entranceOf, type Playbook } from "./playbook.ts";
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
 import { addThreat, expireAuras } from "./combat.ts";
@@ -12,6 +12,9 @@ import { startOf, type BossModule } from "./boss.ts";
 import { assign, boss, director, newRunState, planFor } from "./director.ts";
 import { bots, TAUNT } from "./bots.ts";
 import { abilities, DK } from "./abilities.ts";
+import { raidOf } from "./raid.ts";
+import { sheetOf } from "./character/sheet.ts";
+import { lookFor } from "../training/Looks.ts";
 
 /** A run's start: "pull" (the engine's) or one of the boss module's starts. */
 export type Start = string;
@@ -25,19 +28,6 @@ export interface ScenarioOptions {
   controlled?: string;
 }
 
-/** The ten of the module's raid (Composition), with the owner's first characters among them. */
-const ROSTER: { name: string; role: Role; cls: string; hp: number }[] = [
-  { name: "Valdris", role: "tank", cls: "deathknight", hp: 60000 },
-  { name: "Durgur", role: "tank", cls: "paladin", hp: 60000 },
-  { name: "Stalorent", role: "healer", cls: "priest", hp: 30000 },
-  { name: "Khaonan", role: "healer", cls: "druid", hp: 30000 },
-  { name: "Almaamanar", role: "ranged", cls: "mage", hp: 30000 },
-  { name: "Ocnan", role: "hunter", cls: "hunter", hp: 30000 },
-  { name: "Teresa", role: "melee", cls: "rogue", hp: 30000 },
-  { name: "Stellena", role: "ranged", cls: "warlock", hp: 30000 },
-  { name: "Kalexand", role: "melee", cls: "deathknight", hp: 30000 },
-  { name: "Yegos", role: "ranged", cls: "druid", hp: 30000 },
-];
 
 
 const vec = (pair: [number, number]): Vec => ({ x: pair[0], y: pair[1] });
@@ -76,7 +66,12 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   // He faces his spawn's way, whatever entrance the playbook names: the entrance only says where the
   // raid waits and the puller comes from.
   const b = module.spawn(world, spot, module.room.facing);
-  const players: Unit[] = ROSTER.map((r) => addUnit(world, { kind: "player", name: r.name, role: r.role, cls: r.cls, pos: gate, maxHp: r.hp }));
+  // The playbook's raid (raid.ts), or the ten of before; each with its character sheet (character/sheet.ts:
+  // its race from its look, its gear and talents by class and role; in ICC, map 631, Chill of the Throne).
+  const players: Unit[] = raidOf(book).map((r) => {
+    const sheet = sheetOf({ cls: r.cls, role: r.role, race: lookFor(r.name, r.cls).race, icc: module.room.map === 631 });
+    return addUnit(world, { kind: "player", name: r.name, role: r.role, cls: r.cls, level: sheet.level, pos: gate, maxHp: sheet.maxHealth, sheet });
+  });
   const run = newRunState(world, options.start);
   world.run = run;
   assign(world, book, run);
@@ -101,6 +96,17 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
       p.pos = offset(offset(gate, toBoss + Math.PI, Math.floor(i / 5) * 2.5), toBoss + Math.PI / 2, ((i % 5) - 2) * 2);
       p.facing = toBoss;
     });
+    // Then everyone stands where the pull timer's stage has them (the owner's chosen start, decided
+    // before the timer: decided 22 Nov 2026); a slot with no spot of its own there ("stay", none)
+    // keeps its place in the rows.
+    run.stage = null;
+    directorOnce(world);
+    for (const p of players) {
+      const order = run.orders[p.id];
+      if (!order) continue;
+      p.pos = { ...order.spot };
+      p.facing = angleTo(p.pos, b.pos);
+    }
     run.countdownEnd = world.time + startDef.countdown;
   } else {
     // A later start: he faces his tanks' spot, everyone stands where that moment has them.

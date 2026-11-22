@@ -14,6 +14,7 @@ import { emit, fightOver, inWorld, type System } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
 import type { BossModule } from "./boss.ts";
 import { holds, trackEnded } from "./conditions.ts";
+import { timeUntil, type Timer } from "./timers.ts";
 
 const TICK = 200;
 /** The engine's triggers that switch at once (the countdown, the pull); a boss's say so in their definition. */
@@ -32,7 +33,7 @@ export function newRunState(world: World, start: RunState["start"]): RunState {
     auraOn: {}, auraEnded: {},
     slotOf: Array(n).fill(null), members: {}, orders: Array(n).fill(null),
     stayAt: Array(n).fill(null), holdAt: Array(n).fill(null), holdBegan: Array(n).fill(null), holdEnded: Array(n).fill(null),
-    reacted: Array(n).fill(null), puller: null, mainTank: null, waited: 0,
+    reacted: Array(n).fill(null), puller: null, mainTank: null, traps: [], trapped: Array(n).fill(null), waited: 0,
   };
 }
 
@@ -158,6 +159,12 @@ export function planFor(world: World, run: RunState, book: Playbook, b: Unit, un
     const index = Math.max(0, spreaders.indexOf(unit.id));
     spot = offset(centre, facing + (index * 2 * Math.PI) / Math.max(1, spreaders.length), place.radius ?? 0); leash = 2;
     why = { kind: "spread", radius: place.radius ?? 0, place: index + 1, of: spreaders.length };
+  } else if (place.mode === "each") {
+    // Every member on its own spot (the owner placed them one by one), by its place among its slot's members.
+    const members = run.members[slot] ?? [unit.id];
+    const own = place.spots?.[Math.max(0, members.indexOf(unit.id))] ?? place.spots?.[place.spots.length - 1];
+    spot = own ? { x: own[0], y: own[1] } : middle; leash = 2;
+    why = { kind: "fixed", x: spot.x, y: spot.y };
   } else if (place.mode === "pull") {
     // Just outside his aggro range on the line from his spot to the entrance (the module's "pull" mode).
     spot = offset(middle, angleTo(middle, entranceOf(book, module.room)), aggroRange(b, unit) + 0.5); leash = 1;
@@ -238,6 +245,19 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
     if (!slot || !rule.slots.includes(slot) || (rule.difficulty && (rule.difficulty === "heroic") !== heroic)) continue;
     const def = module.mechanics[rule.kind];
     if (!def) throw new Error(`boss module "${module.id}" has no mechanic rule "${rule.kind}"`);
+    if (def.rule === "trap") {
+      // The trap: the rule's lead before the boss's timer fires, once a cycle, while the trap is ready:
+      // to the boss, a yard beyond his hitbox on the bot's side.
+      const b = boss(world);
+      const id = module.timers[def.timer];
+      if (id === undefined) throw new Error(`boss module "${module.id}" has no timer "${def.timer}"`);
+      const left = b ? timeUntil((b.ai.timers ?? []) as Timer[], world.time, id) : null;
+      if (!b || left === null || left > (rule.lead ?? 5) * 1000) continue;
+      const cycle = world.time + left;
+      if (run.trapped[unit.id] === cycle || world.time < ((unit.ai.trapReady as number | undefined) ?? 0)) continue;
+      const spot = offset(b.pos, angleTo(b.pos, order.spot), b.combatReach + 1);
+      return { ...order, mode: "mechanic", rule: rule.id, cycle, spot, leash: 1, why: { kind: "rule", rule: rule.id, unit: "boss" } };
+    }
     if (def.rule !== "reach") continue;
     const far = inWorld(world)
       .filter((u) => def.units.includes(u.kind) && u.alive && !inReach(unit, u, order.spot))

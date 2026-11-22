@@ -16,6 +16,10 @@ const RUN = 0x1, WALKING = 0x100;
 
 export class FrameObjects {
   readonly #objects = new Map<number, WorldObject>();
+  /** What each object was made of (name, class, role): a changed raid setup makes it anew. */
+  readonly #made = new Map<number, string>();
+  /** A player's role by name (the playbook's raid; its gear is its class and role's). */
+  roleOf: (name: string) => string | undefined = () => undefined;
   readonly #shown = new Set<number>();
   /** The floor height under a point (the view's ground; set by WorldMap from the room before any draw). */
   ground: (x: number, y: number) => number = () => { throw new Error("FrameObjects.ground is set by WorldMap"); };
@@ -25,11 +29,15 @@ export class FrameObjects {
     this.#shown.clear();
     for (const u of units) {
       if (!u.shown) continue;
-      let object = this.#objects.get(u.id);
+      const role = u.kind === "player" ? this.roleOf(u.name) : undefined;
+      const made = `${u.kind}|${u.name}|${u.cls ?? ""}|${role ?? ""}`;
+      let object = this.#made.get(u.id) === made ? this.#objects.get(u.id) : undefined;
       if (!object) {
-        object = createUnitObject({ id: u.id, kind: u.kind, name: u.name, cls: u.cls, x: u.x, y: u.y, z: u.z ?? this.ground(u.x, u.y), facing: u.facing }, u.kind === "player" ? undefined : defs[u.kind]);
+        this.#objects.delete(u.id);
+        object = createUnitObject({ id: u.id, kind: u.kind, name: u.name, cls: u.cls, role, x: u.x, y: u.y, z: u.z ?? this.ground(u.x, u.y), facing: u.facing }, u.kind === "player" ? undefined : defs[u.kind]);
         if (!object) continue;
         this.#objects.set(u.id, object);
+        this.#made.set(u.id, made);
       }
       object.position = { x: u.x, y: u.y, z: u.z ?? this.ground(u.x, u.y), facing: u.facing };
       object.path = undefined;

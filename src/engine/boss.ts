@@ -57,7 +57,19 @@ export type MechanicDef =
   /** A tank of its slots taunts the boss off the other tank once that one holds the playbook's `stacks` of this aura. */
   | { rule: "taunt-at-stacks"; aura: string; icon: string; label: Words }
   /** Its slots crowd-control a player under one of these charm auras (the module's spell names) with their class crowd control. */
-  | { rule: "crowd-control"; auras: readonly string[]; icon: string; label: Words };
+  | { rule: "crowd-control"; auras: readonly string[]; icon: string; label: Words }
+  /**
+   * Its slots' hunters lay a Frost Trap at the boss the playbook's `lead` seconds before this timer of
+   * the boss fires, then Disengage back to their spot.
+   */
+  | { rule: "trap"; timer: string; icon: string; label: Words }
+  /** A tank of its slots taunts a unit of these kinds once it is within the playbook's `distance` of a player it runs at who is not a tank. */
+  | { rule: "taunt-near"; units: readonly string[]; icon: string; label: Words }
+  /**
+   * A tank of its slots who holds the boss uses his next ready defensive cooldown (defensives.ts) once
+   * the boss's power reaches the playbook's `power`, never while one of his own still runs.
+   */
+  | { rule: "defensive-at-power"; icon: string; label: Words };
 
 /** A reaction a placement can name: the capability the engine runs when a pursuit aims at the bot. */
 export interface ReactionDef {
@@ -77,6 +89,8 @@ export interface UnitDef {
   attackable: boolean;
   /** Still drawn once dead (a boss lies dead; a spike is gone). */
   staysDead: boolean;
+  /** Its power's kind (AzerothCore POWER_MANA, POWER_ENERGY) for its bar's colour; mana when absent. */
+  power?: "mana" | "energy";
 }
 
 /** A yell or emote (AzerothCore's creature_text with broadcast_text in both locales; tools/boss-texts.ts). */

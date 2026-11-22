@@ -5,14 +5,21 @@ import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
 import type { Placement, Words } from "../engine/playbook.ts";
 import type { Editor } from "./Editor.ts";
 import { halfMissing, textsMissing } from "./editing.ts";
-import { whyText } from "./labels.ts";
+import { formatNumber, whyText } from "./labels.ts";
 import { bossOf } from "../engine/bosses/index.ts";
 import { fillNames } from "../engine/names.ts";
 import { checkValue } from "../engine/recording.ts";
+import { CLASS_ROLES } from "../engine/raid.ts";
+import type { Role } from "../engine/types.ts";
+import { meterParts, meterRows, type MeterMode } from "./meter.ts";
+import { CLASS_COLOR } from "../training/Looks.ts";
+import { sheetOf } from "../engine/character/sheet.ts";
+import { lookFor } from "../training/Looks.ts";
+import type { RaidMember } from "../engine/raid.ts";
 
-const MODES: Placement["mode"][] = ["fixed", "boss", "spread", "stay", "same", "same-phase", "pull"];
+const MODES: Placement["mode"][] = ["fixed", "boss", "spread", "each", "stay", "same", "same-phase", "pull"];
 
-type Tab = "order" | "texts" | "results";
+type Tab = "order" | "texts" | "results" | "meter";
 const TAB_KEY = "wotlk-tactics.tab";
 
 export class Inspector {
@@ -24,10 +31,10 @@ export class Inspector {
   constructor(root: HTMLElement, editor: Editor) {
     this.#editor = editor;
     const l = editor.l;
-    root.innerHTML = `<div class="tabs"><button data-tab="order"></button><button data-tab="texts"></button><button data-tab="results"></button></div><div class="tab-body"></div>`;
+    root.innerHTML = `<div class="tabs"><button data-tab="order"></button><button data-tab="texts"></button><button data-tab="results"></button><button data-tab="meter"></button></div><div class="tab-body"></div>`;
     this.#tabs = root.querySelector(".tabs")!;
     this.#body = root.querySelector(".tab-body")!;
-    const names: Record<Tab, string> = { order: l.tabOrder, texts: l.tabTexts, results: l.tabResults };
+    const names: Record<Tab, string> = { order: l.tabOrder, texts: l.tabTexts, results: l.tabResults, meter: l.tabMeter };
     for (const button of this.#tabs.querySelectorAll<HTMLButtonElement>("button")) {
       const tab = button.dataset["tab"] as Tab;
       button.textContent = names[tab];
@@ -38,7 +45,7 @@ export class Inspector {
       });
     }
     // The tab chosen last in this browser; a blocked store opens on the order.
-    try { const saved = localStorage.getItem(TAB_KEY); if (saved === "order" || saved === "texts" || saved === "results") this.#tab = saved; } catch { /* default */ }
+    try { const saved = localStorage.getItem(TAB_KEY); if (saved === "order" || saved === "texts" || saved === "results" || saved === "meter") this.#tab = saved; } catch { /* default */ }
   }
 
   render(): void {
@@ -52,6 +59,7 @@ export class Inspector {
     box.innerHTML = "";
     if (this.#tab === "order") this.#renderOrder(box);
     else if (this.#tab === "texts") this.#renderTexts(box);
+    else if (this.#tab === "meter") this.renderMeter();
     else this.renderChecks();
   }
 
@@ -116,6 +124,7 @@ export class Inspector {
 
   #renderOrder(box: HTMLElement): void {
     const e = this.#editor, l = e.l;
+    if (e.member !== null) { this.#renderMember(box); return; }
     if (e.target !== null) { this.#renderTarget(box); return; }
     if (e.rule) { this.#renderRule(box); return; }
     const phase = e.phase();
@@ -145,6 +154,7 @@ export class Inspector {
       if (v === "same") next.as = e.book.slots.find((s) => s.id !== e.slot)?.id ?? e.slot;
       if (v === "same-phase") next.phase = e.book.phases.find((p) => p.id !== phase.id)?.id ?? phase.id;
       if (v === "spread") { next.center = "boss"; next.distance = 0; next.angle = 0; next.radius = 8; }
+      if (v === "each") next.spots = e.memberSpotsNow();
       phase.places[e.slot] = next;
     }));
     if (!place) return;
@@ -153,6 +163,15 @@ export class Inspector {
       const pair = document.createElement("div"); pair.className = "pair";
       pair.append(number(place.at?.[0], (v) => { place.at = [v ?? 0, place.at?.[1] ?? 0]; }), number(place.at?.[1], (v) => { place.at = [place.at?.[0] ?? 0, v ?? 0]; }));
       field("x · y", pair);
+    }
+    if (place.mode === "each") {
+      // Every member's spot as numbers too, by name, in the order of the map's numbered rings.
+      const names = (e.frame?.units ?? []).filter((u) => u.slot === e.slot).sort((a, b) => a.id - b.id).map((u) => u.name);
+      (place.spots ?? []).forEach((p, i) => {
+        const pair = document.createElement("div"); pair.className = "pair";
+        pair.append(number(p[0], (v) => { place.spots![i] = [v ?? p[0], place.spots![i]![1]]; }), number(p[1], (v) => { place.spots![i] = [place.spots![i]![0], v ?? p[1]]; }));
+        field(`${i + 1}. ${names[i] ?? ""} · x · y`, pair);
+      });
     }
     if (place.mode === "spread") {
       field(l.center, select([["boss", l.centerBoss], ["point", l.centerPoint]], place.center ?? "point", (v) => { place.center = v as "boss" | "point"; }));
@@ -187,10 +206,14 @@ export class Inspector {
     const e = this.#editor, l = e.l;
     const hint = document.createElement("div");
     hint.className = "hint";
-    hint.textContent = e.handle(e.frame).handle ? l.drag
-      : mode === "pull" ? l.pullHint
+    const what = mode === "pull" ? l.pullHint
       : mode === "stay" ? (when === "countdown" ? `${l.stayHint} ${l.gateHint}` : l.stayHint)
-      : l.noHandle;
+      : "";
+    hint.textContent = !e.handle(e.frame).handle ? l.noHandle : e.dragFixes() ? `${what} ${l.dragFixes}`.trim() : mode === "each" ? l.eachHint : l.drag;
+    // A spot relative to the boss turns with him (he faces his current target): say so, so a spot that
+    // jumps when the tanks swap on opposite sides is not a mystery.
+    const place = e.place();
+    if (mode === "boss" || (mode === "spread" && place?.center === "boss")) hint.textContent += ` ${l.bossRelativeHint}`;
     box.append(hint);
     if (mode === "pull" || (mode === "stay" && when === "countdown")) {
       const at = e.entrance();
@@ -229,9 +252,96 @@ export class Inspector {
       (v) => { if (v) rule.difficulty = v as "normal" | "heroic"; else delete rule.difficulty; }));
     if (def.rule === "taunt-at-stacks")
       this.#field(box, l.ruleStacks, this.#number(rule.stacks ?? 3, (v) => { rule.stacks = Math.max(1, Math.min(5, Math.round(v ?? 3))); }, 1));
+    if (def.rule === "trap") this.#field(box, l.ruleLead, this.#number(rule.lead ?? 5, (v) => { rule.lead = Math.max(0, v ?? 5); }, 1));
+    if (def.rule === "taunt-near") this.#field(box, l.ruleDistance, this.#number(rule.distance ?? 8, (v) => { rule.distance = Math.max(0, v ?? 8); }, 1));
+    if (def.rule === "defensive-at-power") this.#field(box, l.rulePower, this.#number(rule.power ?? 70, (v) => { rule.power = Math.max(0, Math.min(100, Math.round(v ?? 70))); }, 1));
   }
 
   /** An entry of the kill order: whose it is, what it means, its slots, its place in the order. */
+  /** A raid member: name, class (ChrClasses.dbc), the roles its class can play, and remove. */
+  #renderMember(box: HTMLElement): void {
+    const e = this.#editor, l = e.l;
+    const index = e.member!;
+    const raid = e.raid();
+    const m = raid[index];
+    if (!m) return;
+    const head = document.createElement("div"); head.className = "why";
+    head.innerHTML = "<b></b>"; head.querySelector("b")!.textContent = `${l.raid} · ${m.name}`;
+    box.append(head);
+    const what = document.createElement("div"); what.className = "hint"; what.textContent = l.raidHint;
+    box.append(what);
+    const name = document.createElement("input"); name.type = "text"; name.value = m.name;
+    const nameField = this.#field(box, l.raidName, name);
+    const problem = document.createElement("div"); problem.className = "missing"; problem.hidden = true;
+    nameField.append(problem);
+    name.addEventListener("change", () => {
+      const value = name.value.trim();
+      const why = !value ? l.raidNameEmpty : raid.some((other, i) => i !== index && other.name === value) ? l.raidNameTaken : null;
+      problem.hidden = why === null; problem.textContent = why ?? "";
+      if (why === null && value !== m.name) e.edit(() => { e.ownRaid()[index]!.name = value; });
+    });
+    const tanks = raid.filter((other) => other.role === "tank").length;
+    const lastTank = m.role === "tank" && tanks === 1;
+    // A class keeps the member's role when it can play it, else takes its first; the raid keeps a tank.
+    const classes = Object.keys(CLASS_ROLES).filter((cls) => !lastTank || CLASS_ROLES[cls]!.includes("tank"));
+    this.#field(box, l.raidClass, this.#select(classes.map((cls) => [cls, e.names.className(cls)] as const), m.cls, (cls) => {
+      const own = e.ownRaid()[index]!;
+      own.cls = cls;
+      const roles = CLASS_ROLES[cls]!;
+      if (!roles.includes(own.role)) own.role = roles[0]!;
+    }));
+    const roles = CLASS_ROLES[m.cls]!.filter((role) => !lastTank || role === "tank");
+    this.#field(box, l.raidRole, this.#select(roles.map((role) => [role, l.roles[role] ?? role] as const), m.role, (role) => { e.ownRaid()[index]!.role = role as Role; }));
+    const remove = document.createElement("button"); remove.textContent = l.raidRemove;
+    remove.disabled = lastTank || raid.length <= 1;
+    if (lastTank) remove.title = l.raidLastTank;
+    remove.addEventListener("click", () => {
+      e.edit(() => { e.ownRaid().splice(index, 1); });
+      e.selectSlot(e.slot);
+    });
+    box.append(remove);
+    if (lastTank) { const note = document.createElement("div"); note.className = "hint"; note.textContent = l.raidLastTank; box.append(note); }
+    this.#renderSheet(box, m);
+  }
+
+  /** A raid member's character sheet (engine character/sheet.ts): the values the fight uses. */
+  #renderSheet(box: HTMLElement, m: RaidMember): void {
+    const e = this.#editor, l = e.l, g = (key: string) => e.names.gameString(key);
+    const look = lookFor(m.name, m.cls);
+    const s = sheetOf({ cls: m.cls, role: m.role, race: look.race, icc: bossOf(e.book.boss).room.map === 631 });
+    const head = document.createElement("h3"); head.textContent = `${l.sheet} · ${e.names.raceName(look.race, look.female)} ${e.names.className(m.cls)}`;
+    box.append(head);
+    const n = (v: number, digits = 0) => formatNumber(l, v, digits, digits > 0);
+    const pct = (v: number) => `${n(v, 2)} %`;
+    const rows: [string, string][] = [
+      [g("HEALTH"), n(s.maxHealth)],
+      ...(s.maxMana > 0 ? [[g("MANA"), n(s.maxMana)] as [string, string]] : []),
+      [g("ARMOR"), n(s.armor)],
+      ...s.stats.map((v, i) => [g(`SPELL_STAT${i + 1}_NAME`), n(v)] as [string, string]),
+      [l.sheetAttackPower, m.cls === "hunter" ? `${n(s.attackPower)} / ${n(s.rangedAttackPower)}` : n(s.attackPower)],
+      [l.sheetSpellPower, s.healingPower !== s.spellPower ? `${n(s.spellPower)} / ${n(s.healingPower)}` : n(s.spellPower)],
+      [l.sheetCrit, `${pct(s.meleeCrit)} / ${pct(s.spellCrit)}`],
+      [l.sheetHit, `${pct(s.meleeHit)} / ${pct(s.spellHit)}`],
+      [l.sheetHaste, `${pct(s.meleeHaste)} / ${pct(s.spellHaste)}`],
+      [g("STAT_EXPERTISE"), n(s.expertise)],
+      [g("DEFENSE"), n(s.defense)],
+      [g("DODGE"), pct(s.realDodge)],
+      [g("PARRY"), pct(s.realParry)],
+      ...(s.block > 0 ? [[g("BLOCK"), `${pct(s.block)} (${n(s.blockValue)})`] as [string, string]] : []),
+      ...(s.maxMana > 0 ? [[`${g("MANA_REGEN")} ${l.sheetMp5}`, `${n(s.mp5Casting)} / ${n(s.mp5Resting)}`] as [string, string]] : []),
+    ];
+    const table = document.createElement("div"); table.className = "sheet";
+    for (const [label, value] of rows) {
+      const row = document.createElement("div"); row.className = "check";
+      const a = document.createElement("span"); a.textContent = label;
+      const b = document.createElement("span"); b.textContent = value;
+      row.append(a, b); table.append(row);
+    }
+    box.append(table);
+    const note = document.createElement("div"); note.className = "hint"; note.textContent = l.sheetNote;
+    box.append(note);
+  }
+
   #renderTarget(box: HTMLElement): void {
     const e = this.#editor, l = e.l;
     const index = e.target!;
@@ -256,6 +366,8 @@ export class Inspector {
       slots.append(label);
     }
     this.#field(box, l.targetSlots, slots);
+    this.#field(box, l.targetPick, this.#select([["nearest", l.pickNearest], ["farthest", l.pickFarthest]], entry.pick ?? "nearest",
+      (v) => { const own = e.ownTargets()[index]!; if (v === "farthest") own.pick = "farthest"; else delete own.pick; }));
     const moves = document.createElement("div"); moves.className = "pair";
     const count = e.targets().length;
     for (const [text, to] of [[l.earlier, index - 1], [l.later, index + 1]] as const) {
@@ -317,6 +429,96 @@ export class Inspector {
       const off = order ? Math.hypot(order.x - u.x, order.y - u.y) : 0;
       line.textContent = `${e.l.why} · ${u.name}: ${order ? `${whyText(e.l, order.why, { rule: (id) => e.ruleLabel(id), unit: (kind) => e.names.creature(bossOf(e.book.boss).units[kind]!.entry), spell: (id) => e.names.spell(id) })} (${e.num(off, 1, true)} ${e.l.yd})` : "—"}`;
       box.append(line);
+    }
+  }
+
+  #meterMode: MeterMode = "done";
+  #meterWhole = false;
+  #meterPlayer: number | null = null;
+  /** What the meter shows now, so an unchanged moment rebuilds nothing. */
+  #meterKey = "";
+  #meterRecording: unknown = null;
+
+  /**
+   * The meter (meter.ts): damage, healing or damage taken by player up to the timeline's moment (or
+   * the whole fight), with a player's breakdown below. Spell names from Spell.dbc; a creature's by its
+   * entry; 0 is a creature's melee or a bot's output model.
+   */
+  renderMeter(): void {
+    const e = this.#editor, l = e.l;
+    if (this.#tab !== "meter") return;
+    const r = e.recording;
+    const upTo = !r ? 0 : this.#meterWhole ? r.seconds * 1000 : e.t;
+    const key = `${this.#meterMode}|${this.#meterWhole}|${this.#meterPlayer}|${this.#meterWhole ? "" : Math.floor(upTo / 250)}`;
+    if (key === this.#meterKey && r === this.#meterRecording && this.#body.querySelector(".meter")) return;
+    this.#meterKey = key;
+    this.#meterRecording = r;
+    const box = this.#body;
+    box.innerHTML = "";
+    const root = document.createElement("div"); root.className = "meter";
+    box.append(root);
+    const modes = document.createElement("div"); modes.className = "pair";
+    for (const [mode, label] of [["done", l.meterDone], ["healing", l.meterHealing], ["taken", l.meterTaken]] as const) {
+      const b = document.createElement("button"); b.textContent = label;
+      b.setAttribute("aria-pressed", String(mode === this.#meterMode));
+      b.addEventListener("click", () => { this.#meterMode = mode; this.renderMeter(); });
+      modes.append(b);
+    }
+    root.append(modes);
+    const whole = document.createElement("label"); whole.className = "check-line";
+    const box2 = document.createElement("input"); box2.type = "checkbox"; box2.checked = this.#meterWhole;
+    box2.addEventListener("change", () => { this.#meterWhole = box2.checked; this.renderMeter(); });
+    whole.append(box2, ` ${l.meterWhole}`);
+    root.append(whole);
+    if (!r) return;
+    const engaged = r.summary.engaged;
+    const head = document.createElement("div"); head.className = "hint";
+    const fightTime = engaged === null ? 0 : Math.max(0, upTo - engaged) / 1000;
+    head.textContent = this.#meterWhole ? `${l.meterWhole} · ${formatNumber(l, fightTime, 0)} s` : l.meterUpTo.replace("{time}", formatNumber(l, fightTime, 1, true));
+    root.append(head);
+    const rows = meterRows(r, this.#meterMode, upTo);
+    const top = rows[0]?.total ?? 0;
+    if (top <= 0) { const none = document.createElement("div"); none.className = "hint"; none.textContent = l.meterNone; root.append(none); return; }
+    const whole2 = (n: number) => new Intl.NumberFormat(l.numbers, { maximumFractionDigits: 0 }).format(Math.round(n));
+    const list = document.createElement("div"); list.className = "meter-rows";
+    for (const row of rows) {
+      const line = document.createElement("div");
+      line.className = `meter-row${row.id === this.#meterPlayer ? " selected" : ""}`;
+      line.innerHTML = `<i></i><span class="n"></span><span class="v"></span>`;
+      const bar = line.querySelector("i")!;
+      bar.style.width = `${((row.total / top) * 100).toFixed(1)}%`;
+      bar.style.background = CLASS_COLOR[row.cls ?? ""] ?? "#888";
+      line.querySelector(".n")!.textContent = row.name;
+      line.querySelector(".v")!.textContent = `${whole2(row.total)} (${whole2(row.perSecond)} ${l.meterPerSecond}, ${formatNumber(l, row.share * 100, 1, true)} %)`;
+      line.addEventListener("click", () => { this.#meterPlayer = this.#meterPlayer === row.id ? null : row.id; this.renderMeter(); });
+      list.append(line);
+    }
+    root.append(list);
+    const picked = rows.find((row) => row.id === this.#meterPlayer);
+    if (!picked) { const pick = document.createElement("div"); pick.className = "hint"; pick.textContent = l.meterPick; root.append(pick); return; }
+    const sub = document.createElement("h3"); sub.textContent = picked.name; root.append(sub);
+    const module = bossOf(e.book.boss);
+    const kindName = (kind: string | undefined) => {
+      if (kind === "player") return l.meterPlayers;
+      const def = kind === undefined ? undefined : module.units[kind];
+      return def ? e.names.creature(def.entry) : kind ?? "?";
+    };
+    const units = new Map<number, string>();
+    for (const u of r.frames[0]?.units ?? []) units.set(u.id, u.name);
+    const parts = meterParts(r, this.#meterMode, upTo, picked.id);
+    const ptop = parts[0]?.total ?? 0;
+    for (const p of parts) {
+      const label = p.unit !== undefined ? (units.get(p.unit) ?? kindName(undefined))
+        : p.spell === undefined ? kindName(p.kind)
+        : `${kindName(p.kind)}: ${p.spell === 0 ? (p.kind === "player" ? l.meterModel : l.meterMelee) : (e.names.spells.get(p.spell) ?? String(p.spell))}`;
+      const line = document.createElement("div"); line.className = "meter-row part";
+      line.innerHTML = `<i></i><span class="n"></span><span class="v"></span>`;
+      const bar = line.querySelector("i")!;
+      bar.style.width = `${ptop > 0 ? ((p.total / ptop) * 100).toFixed(1) : 0}%`;
+      bar.style.background = "#6a7486";
+      line.querySelector(".n")!.textContent = label;
+      line.querySelector(".v")!.textContent = `${whole2(p.total)} (${formatNumber(l, p.share * 100, 1, true)} %)`;
+      root.append(line);
     }
   }
 

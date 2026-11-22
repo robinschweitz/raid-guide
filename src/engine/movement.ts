@@ -48,13 +48,16 @@ export function movementWith(ground: RoomDef["ground"]): System {
 /** The movement system without a floor (a flat room). */
 export const movement: System = movementWith(undefined);
 
+/** A unit's pace from its speed auras (SPELL_AURA_MOD_DECREASE_SPEED): 1 without any. */
+const pace = (unit: Unit): number => unit.auras.reduce((f, a) => (a.speed === undefined ? f : f * Math.max(0, 1 + a.speed / 100)), 1);
+
 function moveAll(world: World, ground: RoomDef["ground"]): void {
   const seconds = world.step / 1000;
   for (const unit of inWorld(world)) {
     if (!unit.alive) continue;
     const move = unit.move;
     if (move.kind === "point") {
-      const step = move.speed * seconds;
+      const step = move.speed * pace(unit) * seconds;
       if (unit.fly && move.z !== undefined && unit.z !== undefined) {
         // A flier: straight through the air, the step shared between the plane and the height.
         const flat = dist(unit.pos, move.to), rise = move.z - unit.z, length = Math.hypot(flat, rise);
@@ -92,7 +95,7 @@ function moveAll(world: World, ground: RoomDef["ground"]): void {
         emit(world, stopEvent(unit));
         continue;
       }
-      unit.pos = moveTowards(unit.pos, move.to, Math.min(unit.runSpeed * seconds, left));
+      unit.pos = moveTowards(unit.pos, move.to, Math.min(unit.runSpeed * pace(unit) * seconds, left));
       unit.facing = angleTo(unit.pos, target.pos);
     }
     // A walker stands on the floor wherever it is (a flier keeps its height).

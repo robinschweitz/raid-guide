@@ -14,6 +14,7 @@ export function createWorld(options: { seed: number; difficulty: World["difficul
     time: 0,
     step: options.step ?? 50,
     rng: createRng(options.seed),
+    seed: options.seed,
     units: [],
     present: [],
     events: [],

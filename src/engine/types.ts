@@ -5,6 +5,7 @@ import type { Rng } from "./rng.ts";
 import type { Vec } from "./geometry.ts";
 import type { StreamEvent } from "./stream.ts";
 import type { Timer } from "./timers.ts";
+import type { Sheet } from "./character/sheet.ts";
 
 export type Role = "tank" | "healer" | "melee" | "ranged" | "hunter";
 /** "player" and "boss" are the engine's; a boss module names its other creatures (BossModule.units). */
@@ -18,6 +19,10 @@ export interface Aura {
   stacks?: number;
   /** Threat the holder causes, in percent per stack (SPELL_AURA_MOD_THREAT). */
   threat?: number;
+  /** Its movement speed, in percent (SPELL_AURA_MOD_DECREASE_SPEED: −50 is half). */
+  speed?: number;
+  /** The maximum health it gave (SPELL_AURA_MOD_INCREASE_HEALTH), taken back when it ends. */
+  health?: number;
 }
 
 export type Move =
@@ -64,6 +69,10 @@ export interface Unit {
   cast: { spell: number; until: number; target: number | null; started?: number } | null;
   /** The world time of its next melee swing. */
   swingAt: number;
+  /** A player's character sheet (character/sheet.ts): its stats, armour and avoidance. */
+  sheet?: Sheet;
+  /** Its own random stream for its own rolls (rng.ts unitRng), made on first use. */
+  rng?: Rng;
   /** Its AI's own state (timers, flags, the director's order), plain data. */
   ai: { timers?: Timer[]; [key: string]: unknown };
 }
@@ -94,6 +103,8 @@ export interface Order {
   reactDistance?: number;
   /** The mechanic rule that overrides the stage's order, if one does. */
   rule?: string;
+  /** A trap rule's cycle: the boss timer's due time it lays its trap for. */
+  cycle?: number;
   why: Why;
 }
 
@@ -126,6 +137,13 @@ export interface RunState {
   puller: number | null;
   /** The tank who plays for threat on the boss: the puller, then whoever swapped onto him (taunt-at-stacks). */
   mainTank: number | null;
+  /**
+   * The hunters' traps (a trap rule): where, by whom, armed until; once an enemy comes within its
+   * trigger it becomes an area (`until`) that slows the enemies in it.
+   */
+  traps: { by: number; spell: number; area: number; x: number; y: number; armedUntil: number; until?: number }[];
+  /** The trap rule's cycle a unit last laid its trap for. */
+  trapped: (number | null)[];
   /** Extra waiting at 0 for the puller to reach its spot (ms; at most 3 s). */
   waited: number;
 }
@@ -136,6 +154,8 @@ export interface World {
   /** Milliseconds per step. */
   step: number;
   rng: Rng;
+  /** The run's seed: the players' own random streams start from it (rng.ts unitRng). */
+  seed: number;
   /** Every unit ever spawned, by id (`units[id]`); a despawned one stays, so ids keep pointing at it. */
   units: Unit[];
   /**

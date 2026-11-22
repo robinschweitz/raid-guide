@@ -11,6 +11,7 @@
     2211.9
   ],
   "sources": [
+    "https://www.youtube.com/watch?v=VV0O787IMDk",
     "https://www.warcrafttavern.com/wotlk/guides/lady-deathwhisper-10/",
     "https://www.engadget.com/2010-06-03-wow-coms-guide-to-lady-deathwhisper.html"
   ],
@@ -215,7 +216,7 @@
         "ranged": {
           "mode": "fixed",
           "at": [
-            -606,
+            -618,
             2211
           ],
           "react": "flee-shade",
@@ -243,30 +244,30 @@
       },
       "when": "adds",
       "notes": {
-        "enGB": "Cultists stand: everyone kills them, each with the damage that hurts it, and goes back on her barrier. Out of Death and Decay and away from Dark Martyrdom.",
-        "deDE": "Kultisten stehen: Alle töten sie, jeder mit dem Schaden, der ihnen schadet, und gehen danach wieder auf ihre Barriere. Raus aus Tod und Verfall und weg vom Dunklen Martyrium."
+        "enGB": "Cultists stand: the tanks bring them into the stack at her stairs, everyone kills them there with the damage that hurts them, then back on her barrier. Out of Death and Decay and away from Dark Martyrdom.",
+        "deDE": "Kultisten stehen: Die Tanks bringen sie in den Stack an ihrer Treppe, alle töten sie dort mit dem Schaden, der ihnen schadet, dann wieder auf ihre Barriere. Raus aus Tod und Verfall und weg vom Dunklen Martyrium."
       },
       "places": {
         "mt": {
           "mode": "fixed",
           "at": [
-            -610,
-            2186
+            -618,
+            2199
           ],
           "notes": {
-            "enGB": "Take the adds of your side as they come through the doors, before they reach the raid, and hold them here.",
-            "deDE": "Nimm die Adds deiner Seite, wenn sie durch die Türen kommen, bevor sie den Schlachtzug erreichen, und halte sie hier."
+            "enGB": "At the edge of the stack on your side, about 12 yd from it: take the adds as they come and hold them there, facing away from the raid (a fanatic's Shadow Cleave hits in front of it).",
+            "deDE": "Am Rand des Stacks auf deiner Seite, etwa 12 m davon: Nimm die Adds, wenn sie kommen, und halte sie dort vom Schlachtzug weggedreht (Schattenspalten eines Fanatikers trifft vor ihm)."
           }
         },
         "ot": {
           "mode": "fixed",
           "at": [
-            -610,
-            2236
+            -618,
+            2223
           ],
           "notes": {
-            "enGB": "Take the adds of your side as they come through the doors, before they reach the raid, and hold them here.",
-            "deDE": "Nimm die Adds deiner Seite, wenn sie durch die Türen kommen, bevor sie den Schlachtzug erreichen, und halte sie hier."
+            "enGB": "At the edge of the stack on your side, about 12 yd from it: take the adds as they come and hold them there, facing away from the raid (a fanatic's Shadow Cleave hits in front of it).",
+            "deDE": "Am Rand des Stacks auf deiner Seite, etwa 12 m davon: Nimm die Adds, wenn sie kommen, und halte sie dort vom Schlachtzug weggedreht (Schattenspalten eines Fanatikers trifft vor ihm)."
           }
         },
         "melee": {
@@ -277,9 +278,13 @@
         "ranged": {
           "mode": "fixed",
           "at": [
-            -606,
+            -618,
             2211
-          ]
+          ],
+          "notes": {
+            "enGB": "Stacked at the foot of her stairs, about 17 yd from her: in reach of her and of the adds the tanks bring.",
+            "deDE": "Im Stack am Fuß ihrer Treppe, etwa 17 m von ihr: in Reichweite von ihr und von den Adds, die die Tanks bringen."
+          }
         },
         "healers": {
           "mode": "same",
@@ -334,23 +339,31 @@
       },
       "when": "normal",
       "notes": {
-        "enGB": "Her Mana Barrier holds and no cultist stands: everyone on her barrier, close to her dais.",
-        "deDE": "Ihre Manabarriere hält und kein Kultist steht: Alle auf ihre Barriere, nah an ihrem Podest."
+        "enGB": "Her Mana Barrier holds: the raid stacks at the foot of her stairs and everyone hits her barrier.",
+        "deDE": "Ihre Manabarriere hält: Der Schlachtzug steht im Stack am Fuß ihrer Treppe, und alle schlagen auf ihre Barriere."
       },
       "places": {
         "mt": {
           "mode": "fixed",
           "at": [
-            -612,
-            2200
-          ]
+            -618,
+            2199
+          ],
+          "notes": {
+            "enGB": "At the edge of the stack on your side, about 12 yd from it: take the adds as they come and hold them there, facing away from the raid (a fanatic's Shadow Cleave hits in front of it).",
+            "deDE": "Am Rand des Stacks auf deiner Seite, etwa 12 m davon: Nimm die Adds, wenn sie kommen, und halte sie dort vom Schlachtzug weggedreht (Schattenspalten eines Fanatikers trifft vor ihm)."
+          }
         },
         "ot": {
           "mode": "fixed",
           "at": [
-            -612,
-            2222
-          ]
+            -618,
+            2223
+          ],
+          "notes": {
+            "enGB": "At the edge of the stack on your side, about 12 yd from it: take the adds as they come and hold them there, facing away from the raid (a fanatic's Shadow Cleave hits in front of it).",
+            "deDE": "Am Rand des Stacks auf deiner Seite, etwa 12 m davon: Nimm die Adds, wenn sie kommen, und halte sie dort vom Schlachtzug weggedreht (Schattenspalten eines Fanatikers trifft vor ihm)."
+          }
         },
         "melee": {
           "mode": "boss",
@@ -364,12 +377,12 @@
         "ranged": {
           "mode": "fixed",
           "at": [
-            -606,
+            -618,
             2211
           ],
           "notes": {
-            "enGB": "28 yd from her: in reach of her and of both tanks' adds.",
-            "deDE": "28 m von ihr: in Reichweite von ihr und von den Adds beider Tanks."
+            "enGB": "Stacked at the foot of her stairs, about 17 yd from her: in reach of her and of the adds the tanks bring.",
+            "deDE": "Im Stack am Fuß ihrer Treppe, etwa 17 m von ihr: in Reichweite von ihr und von den Adds, die die Tanks bringen."
           }
         },
         "healers": {
@@ -420,7 +433,8 @@
       "kind": "interrupt-frostbolt",
       "slots": [
         "melee",
-        "ranged"
+        "ranged",
+        "hunters"
       ],
       "label": {
         "enGB": "Interrupt Frostbolt",

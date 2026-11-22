@@ -24,6 +24,9 @@ import { GUID_BASE } from "../training/unitObject.ts";
 import { castsAt } from "./casts.ts";
 import { castName, drawCastBar } from "./castBar.ts";
 import { bossOf } from "../engine/bosses/index.ts";
+import { auraItems, drawAuraRow } from "./auraIcons.ts";
+import { drawHealthBar } from "./auraIcons.ts";
+import { ADD_BAR_HEIGHT, percent, recordingDef } from "./overhead.ts";
 
 export interface Map3DOptions {
   middle: MapPoint;
@@ -35,13 +38,15 @@ export interface Map3DOptions {
 
 
 const HIT = 12;
+/** A member's own ring (mode "each"): its radius and the pointer's reach (px). */
+const MEMBER_HIT = 8;
 const rgba = (hex: string, alpha: number): Rgba => [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255, alpha];
 
 export class Map3D implements MapSurface {
   readonly overlay: HTMLCanvasElement;
   readonly #world: WorldMap;
   readonly #options: Map3DOptions;
-  #moment: MapMoment = { recording: null, t: 0, frame: null, playing: false, selectedSlot: null, handle: null, handleActive: true, anchor: null, entrance: null, pullLine: false };
+  #moment: MapMoment = { recording: null, t: 0, frame: null, playing: false, selectedSlot: null, handle: null, handleActive: true, members: [], anchor: null, entrance: null, pullLine: false, auras: null, addHealth: null };
   #target: MapPoint;
   #active = false;
   #dragging: Grip | null = null;
@@ -168,7 +173,10 @@ export class Map3D implements MapSurface {
 
   #grip(at: MapPoint): Grip | null {
     const ratio = window.devicePixelRatio || 1;
-    const near = (p: MapPoint | null) => { if (!p) return false; const q = this.#toScreen(p, this.#world.floor); return !!q && Math.hypot(q.x - at.x, q.y - at.y) <= HIT * ratio; };
+    const near = (p: MapPoint | null, r = HIT) => { if (!p) return false; const q = this.#toScreen(p, this.#world.floor); return !!q && Math.hypot(q.x - at.x, q.y - at.y) <= r * ratio; };
+    // A member's own ring first: it is smaller and drawn over the group's.
+    const member = this.#moment.members.findIndex((p) => near(p, MEMBER_HIT));
+    if (member >= 0) return `member:${member}`;
     if (near(this.#moment.handle)) return "slot";
     if (near(this.#moment.entrance)) return "entrance";
     return null;
@@ -264,6 +272,23 @@ export class Map3D implements MapSurface {
         g.fillStyle = "#fff"; g.fillText(text, l.x, l.y);
       }
       g.textAlign = "start";
+      // The players' auras over their heads (the page's switch), above the names.
+      if (m.auras) {
+        for (const u of unitsAt(m.recording, m.t)) {
+          if (u.kind !== "player" || !u.alive || !u.shown) continue;
+          const q = this.#toScreen(u, this.#world.units.ground(u.x, u.y) + 2.6);
+          if (q) drawAuraRow(g, q.x, q.y - px(13), px, auraItems(u, m.auras), m.t, this.icons, m.auras);
+        }
+      }
+      // The adds' health over their heads (the page's switch): every living creature with a body but him.
+      if (m.addHealth) {
+        for (const u of unitsAt(m.recording, m.t)) {
+          if (u.kind === "player" || u.kind === "boss" || !u.alive || !u.shown || recordingDef(m.recording, u.kind)?.display === undefined) continue;
+          const q = this.#toScreen(u, (u.z ?? this.#world.units.ground(u.x, u.y)) + ADD_BAR_HEIGHT);
+          const share = u.maxHp > 0 ? u.hp / u.maxHp : 0;
+          if (q) drawHealthBar(g, q.x, q.y, px, share, percent(m.addHealth, share));
+        }
+      }
       // His casts: a cast bar over his head (casts.ts, castBar.ts).
       const bosses = new Map(unitsAt(m.recording, m.t).filter((u) => u.kind === "boss" && u.alive && u.shown).map((u) => [u.id, u]));
       for (const cast of castsAt(m.recording.events, m.t, (id) => bosses.has(id), bossOf(m.recording.boss).show.swings)) {
@@ -286,5 +311,16 @@ export class Map3D implements MapSurface {
       g.fillStyle = color; g.beginPath(); g.arc(handle.x, handle.y, px(3), 0, Math.PI * 2); g.fill();
       g.globalAlpha = 1;
     }
+    // Every member's own spot (mode "each"): a small numbered ring each, on the floor.
+    m.members.forEach((p, i) => {
+      const q = this.#toScreen(p, floor);
+      if (!q) return;
+      if (!m.handleActive) g.globalAlpha = 0.55;
+      g.fillStyle = "rgba(0,0,0,0.55)"; g.strokeStyle = o.slotColor(m.selectedSlot); g.lineWidth = px(2);
+      g.beginPath(); g.arc(q.x, q.y, px(MEMBER_HIT), 0, Math.PI * 2); g.fill(); g.stroke();
+      g.fillStyle = "#fff"; g.font = `${px(10)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(String(i + 1), q.x, q.y);
+      g.textAlign = "start"; g.textBaseline = "alphabetic"; g.globalAlpha = 1;
+    });
   }
 }

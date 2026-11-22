@@ -1,0 +1,311 @@
+{
+ "deathknight:tank": {
+  "meta": "Austere Earthsiege Diamond",
+  "gem": "Solid Majestic Zircon",
+  "enchants": {
+   "1": "Arcanum of the Stalwart Protector",
+   "3": "Greater Inscription of the Gladiator",
+   "5": "Enchant Chest - Super Health",
+   "7": "Frosthide Leg Armor",
+   "8": "Enchant Boots - Tuskarr's Vitality",
+   "9": "Enchant Bracers - Major Stamina",
+   "10": "Heavy Borean Armor Kit",
+   "15": "Enchant Cloak - Mighty Armor",
+   "16": "Rune of the Stoneskin Gargoyle"
+  }
+ },
+ "deathknight:melee": {
+  "meta": "Relentless Earthsiege Diamond",
+  "gem": "Bold Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Torment",
+   "3": "Greater Inscription of the Axe",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Icescale Leg Armor",
+   "8": "Enchant Boots - Cat's Swiftness",
+   "9": "Enchant Bracers - Striking",
+   "10": "Enchant Gloves - Crusher",
+   "15": "Enchant Cloak - Greater Speed",
+   "16": "Rune of Razorice",
+   "17": "Rune of the Fallen Crusader"
+  }
+ },
+ "warrior:tank": {
+  "meta": "Austere Earthsiege Diamond",
+  "gem": "Solid Majestic Zircon",
+  "enchants": {
+   "1": "Arcanum of the Stalwart Protector",
+   "3": "Greater Inscription of the Gladiator",
+   "5": "Enchant Chest - Greater Defense",
+   "7": "Frosthide Leg Armor",
+   "9": "Enchant Bracers - Major Stamina",
+   "10": "Enchant Gloves - Major Agility",
+   "15": "Enchant Cloak - Titanweave",
+   "17": "Titanium Plating",
+   "18": "Heartseeker Scope"
+  }
+ },
+ "warrior:melee": {
+  "meta": "Relentless Earthsiege Diamond",
+  "gem": "Bold Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Torment",
+   "3": "Greater Inscription of the Axe",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Icescale Leg Armor",
+   "8": "Enchant Boots - Cat's Swiftness",
+   "9": "Enchant Bracers - Greater Assault",
+   "10": "Enchant Gloves - Crusher",
+   "15": "Enchant Cloak - Major Agility",
+   "16": "Enchant Weapon - Berserking",
+   "18": "Heartseeker Scope"
+  }
+ },
+ "paladin:tank": {
+  "meta": "Austere Earthsiege Diamond",
+  "gem": "Solid Majestic Zircon",
+  "enchants": {
+   "1": "Arcanum of the Stalwart Protector",
+   "3": "Greater Inscription of the Gladiator",
+   "5": "Enchant Chest - Super Health",
+   "7": "Frosthide Leg Armor",
+   "8": "Enchant Boots - Greater Fortitude",
+   "9": "Enchant Bracers - Major Stamina",
+   "10": "Enchant Gloves - Armsman",
+   "15": "Enchant Cloak - Titanweave",
+   "16": "Enchant Weapon - Blood Draining",
+   "17": "Titanium Plating"
+  }
+ },
+ "paladin:healer": {
+  "meta": "Insightful Earthsiege Diamond",
+  "gem": "Brilliant King's Amber",
+  "enchants": {
+   "1": "Arcanum of Blissful Mending",
+   "3": "Greater Inscription of the Crag",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Sapphire Spellthread",
+   "8": "Enchant Boots - Tuskarr's Vitality",
+   "9": "Enchant Bracers - Exceptional Intellect",
+   "10": "Enchant Gloves - Exceptional Spellpower",
+   "15": "Enchant Cloak - Greater Speed",
+   "16": "Enchant Weapon - Major Intellect",
+   "17": "Enchant Shield - Greater Intellect"
+  }
+ },
+ "paladin:melee": {
+  "meta": "Relentless Earthsiege Diamond",
+  "gem": "Bold Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Torment",
+   "3": "Greater Inscription of the Axe",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Icescale Leg Armor",
+   "8": "Enchant Boots - Icewalker",
+   "9": "Enchant Bracers - Greater Assault",
+   "10": "Enchant Gloves - Crusher",
+   "15": "Enchant Cloak - Major Agility",
+   "16": "Enchant Weapon - Berserking"
+  }
+ },
+ "hunter:hunter": {
+  "meta": "Relentless Earthsiege Diamond",
+  "gem": "Delicate Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Torment",
+   "3": "Greater Inscription of the Axe",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Icescale Leg Armor",
+   "8": "Enchant Boots - Superior Agility",
+   "9": "Enchant Bracers - Greater Assault",
+   "10": "Enchant Gloves - Major Agility",
+   "15": "Enchant Cloak - Major Agility",
+   "16": "Enchant 2H Weapon - Massacre",
+   "18": "Heartseeker Scope"
+  }
+ },
+ "rogue:melee": {
+  "meta": "Relentless Earthsiege Diamond",
+  "gem": "Delicate Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Torment",
+   "3": "Greater Inscription of the Axe",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Icescale Leg Armor",
+   "8": "Enchant Boots - Icewalker",
+   "9": "Enchant Bracers - Greater Assault",
+   "10": "Enchant Gloves - Crusher",
+   "15": "Enchant Cloak - Major Agility",
+   "16": "Enchant Weapon - Berserking",
+   "17": "Enchant Weapon - Berserking",
+   "18": "Heartseeker Scope"
+  }
+ },
+ "priest:healer": {
+  "meta": "Insightful Earthsiege Diamond",
+  "gem": "Runed Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Blissful Mending",
+   "3": "Greater Inscription of the Crag",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Sapphire Spellthread",
+   "8": "Enchant Boots - Tuskarr's Vitality",
+   "9": "Enchant Bracers - Superior Spellpower",
+   "10": "Enchant Gloves - Exceptional Spellpower",
+   "15": "Enchant Cloak - Greater Speed",
+   "16": "Enchant Staff - Greater Spellpower"
+  }
+ },
+ "priest:ranged": {
+  "meta": "Chaotic Skyflare Diamond",
+  "gem": "Runed Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Burning Mysteries",
+   "3": "Greater Inscription of the Storm",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Brilliant Spellthread",
+   "8": "Enchant Boots - Icewalker",
+   "9": "Enchant Bracers - Superior Spellpower",
+   "10": "Enchant Gloves - Exceptional Spellpower",
+   "15": "Enchant Cloak - Greater Speed",
+   "16": "Enchant Staff - Greater Spellpower"
+  }
+ },
+ "shaman:healer": {
+  "meta": "Insightful Earthsiege Diamond",
+  "gem": "Runed Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Burning Mysteries",
+   "3": "Greater Inscription of the Crag",
+   "5": "Enchant Chest - Greater Mana Restoration",
+   "7": "Sapphire Spellthread",
+   "8": "Enchant Boots - Greater Vitality",
+   "9": "Enchant Bracers - Superior Spellpower",
+   "10": "Enchant Gloves - Exceptional Spellpower",
+   "15": "Enchant Cloak - Greater Speed",
+   "16": "Enchant Weapon - Mighty Spellpower",
+   "17": "Enchant Shield - Greater Intellect"
+  }
+ },
+ "shaman:melee": {
+  "meta": "Relentless Earthsiege Diamond",
+  "gem": "Delicate Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Torment",
+   "3": "Greater Inscription of the Axe",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Icescale Leg Armor",
+   "8": "Enchant Boots - Icewalker",
+   "9": "Enchant Bracers - Greater Assault",
+   "10": "Enchant Gloves - Crusher",
+   "15": "Enchant Cloak - Greater Speed",
+   "16": "Enchant Weapon - Berserking",
+   "17": "Enchant Weapon - Berserking"
+  }
+ },
+ "shaman:ranged": {
+  "meta": "Chaotic Skyflare Diamond",
+  "gem": "Runed Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Burning Mysteries",
+   "3": "Greater Inscription of the Storm",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Brilliant Spellthread",
+   "8": "Enchant Boots - Icewalker",
+   "9": "Enchant Bracers - Superior Spellpower",
+   "10": "Enchant Gloves - Exceptional Spellpower",
+   "15": "Enchant Cloak - Greater Speed",
+   "16": "Enchant Staff - Greater Spellpower"
+  }
+ },
+ "mage:ranged": {
+  "meta": "Chaotic Skyflare Diamond",
+  "gem": "Runed Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Burning Mysteries",
+   "3": "Greater Inscription of the Storm",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Brilliant Spellthread",
+   "8": "Enchant Boots - Icewalker",
+   "9": "Enchant Bracers - Superior Spellpower",
+   "10": "Enchant Gloves - Exceptional Spellpower",
+   "15": "Enchant Cloak - Greater Speed",
+   "16": "Enchant Staff - Greater Spellpower"
+  }
+ },
+ "warlock:ranged": {
+  "meta": "Chaotic Skyflare Diamond",
+  "gem": "Runed Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Burning Mysteries",
+   "3": "Greater Inscription of the Storm",
+   "5": "Enchant Chest - Major Spirit",
+   "7": "Brilliant Spellthread",
+   "8": "Enchant Boots - Tuskarr's Vitality",
+   "9": "Enchant Bracers - Superior Spellpower",
+   "10": "Enchant Gloves - Exceptional Spellpower",
+   "15": "Enchant Cloak - Greater Speed",
+   "16": "Enchant Staff - Greater Spellpower"
+  }
+ },
+ "druid:tank": {
+  "meta": "Austere Earthsiege Diamond",
+  "gem": "Solid Majestic Zircon",
+  "enchants": {
+   "1": "Arcanum of the Stalwart Protector",
+   "3": "Greater Inscription of the Gladiator",
+   "5": "Heavy Borean Armor Kit",
+   "7": "Frosthide Leg Armor",
+   "8": "Enchant Boots - Tuskarr's Vitality",
+   "9": "Enchant Bracers - Major Stamina",
+   "10": "Enchant Gloves - Threat",
+   "15": "Enchant Cloak - Mighty Armor",
+   "16": "Enchant Weapon - Mongoose"
+  }
+ },
+ "druid:healer": {
+  "meta": "Insightful Earthsiege Diamond",
+  "gem": "Reckless Ametrine",
+  "enchants": {
+   "1": "Arcanum of Blissful Mending",
+   "3": "Greater Inscription of the Crag",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Brilliant Spellthread",
+   "8": "Enchant Boots - Tuskarr's Vitality",
+   "9": "Enchant Bracers - Superior Spellpower",
+   "10": "Enchant Gloves - Exceptional Spellpower",
+   "15": "Enchant Cloak - Greater Speed",
+   "16": "Enchant Staff - Greater Spellpower"
+  }
+ },
+ "druid:melee": {
+  "meta": "Relentless Earthsiege Diamond",
+  "gem": "Delicate Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Torment",
+   "3": "Greater Inscription of the Axe",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Icescale Leg Armor",
+   "8": "Enchant Boots - Icewalker",
+   "9": "Enchant Bracers - Greater Assault",
+   "10": "Enchant Gloves - Crusher",
+   "15": "Enchant Cloak - Major Agility",
+   "16": "Enchant Weapon - Berserking"
+  }
+ },
+ "druid:ranged": {
+  "meta": "Chaotic Skyflare Diamond",
+  "gem": "Runed Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Burning Mysteries",
+   "3": "Greater Inscription of the Storm",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Brilliant Spellthread",
+   "8": "Enchant Boots - Icewalker",
+   "9": "Enchant Bracers - Superior Spellpower",
+   "10": "Enchant Gloves - Exceptional Spellpower",
+   "15": "Enchant Cloak - Greater Speed",
+   "16": "Enchant Staff - Greater Spellpower"
+  }
+ }
+}

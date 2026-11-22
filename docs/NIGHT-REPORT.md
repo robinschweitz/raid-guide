@@ -2982,3 +2982,389 @@ Not yet for characters: weapons, helms and shoulders (attached models), the helm
     its panel and the new checks in deDE (a 10H preview: 6 players mind-controlled, 11 controls); the
     training page in 10H: Dominate Mind on a healer, the druid's Cyclone on him, her yell; no errors.
     Not verified in the browser: a mind-controlled human (the input gate).
+- **Boss module, plan S1 (docs/superpowers/plans/2026-11-22-boss-module-s1.md): Deathbringer
+  Saurfang, the acceptance test (spec step 12).** His 10N fight from `boss_deathbringer_saurfang.cpp`
+  and Spell.dbc: Blood Power, Mark of the Fallen Champion, Rune of Blood (the tanks swap at once:
+  taunt-at-stacks at 1), Boiling Blood, Blood Nova (its target among the players 12 yd from him),
+  the Blood Beasts, Frenzy, Berserk; his platform baked (539.3–541.1; the drop east of him left out).
+  His playbook follows Warcraft Tavern's 10-player guide (Engadget 404, Icy Veins 403).
+  - The boundary: besides his folder, his playbook, his tests and the registry's one line, two
+    changes, both generic: `tools/boss-texts.ts --skip` (his script never speaks group 3, which has
+    no deDE row) and `UnitDef.power` ("mana" | "energy": his Blood Power is energy; the HUD and the
+    editor's map now colour a power bar by the client's PowerBarColor). No rule of the engine changed.
+  - Measured: the raid wipes in 10N on six seeds with him at 69–82 %: 5–6 Marks over a fight longer
+    than 5 minutes (the bots' [I] 5000 damage a second against 8.8 million health). The same output
+    calibration as Lady Deathwhisper's heroic (decision 10).
+  - Checked: his 6 tests, all tests (408 + the recording's), golden identical; the editor (deDE) and
+    the training page (him, his yell, the bots on his platform, the yellow Blood Power bar); no errors.
+- **Tactics checked against the owner's reference raid (owner, 22 Nov 2026: "schau das die fights
+  auch wirklich den selben taktiken folgen"):** the video https://www.youtube.com/watch?v=VV0O787IMDk
+  (Rising Gods, ICC 25, 17 Dec 2021), watched frame by frame in the browser: Lady Deathwhisper
+  3:30–9:45 (trash, pull about 7:00, phase 2 about 9:30), Deathbringer Saurfang 31:00–35:00.
+  - Lady Deathwhisper: the raid stacks at the foot of her stairs, close to her, with the melee on
+    her dais; the tanks bring the adds into the stack and everyone kills them there; in phase 2 she is
+    held at the top of her stairs. Our playbook had the ranged 28 yd off in the room's middle and the
+    tanks waiting by the doors. Changed: the stack at (−618, 2211), 17 yd from her; the tanks at its
+    edges towards the doors (12 yd off: a fanatic's Shadow Cleave cone then points past the raid, not
+    into it, which the first try with the tanks inside the stack showed); the hunters interrupt
+    Frostbolt too (with a melee interrupter dead, one had come through). 10N: she dies in all 18
+    runs (pull, wave, phase-2 starts); a melee still dies to an early loose fanatic in about half
+    (the tanks take adds one by one with taunts: the [I] single-target tanking).
+  - Deathbringer Saurfang: he stays on his dais at the top of his steps and is tanked there; melee
+    with him; the ranged spread on the platform below; the beasts die near the dais. Our tanks had
+    stood relative to him, so he followed the puller 20 yd down onto the platform. Changed: the tanks
+    at fixed spots on his dais (the main tank walking him back), and he now stays within 1.4 yd of
+    his spawn. The ranged arc matched already. He still wins on the [I] output models.
+  - The video is 25-player (adds from both sides and the back, three Mind Controls); the positions
+    carry over to 10. Its link is first among both playbooks' sources. Tests 408 pass, golden
+    identical; the editor shows the new stack and tank spots.
+- **Saurfang's fight spot (owner, 22 Nov 2026, with a screenshot of the tanks inside his doorway:
+  "eigentlich läuft der Saurfang in nem RP-Event raus aus der Tür und stellt sich oben auf die
+  Treppe"):** his creature spawn (guid 201122) is inside the doorway; his intro walks him to
+  deathbringerPos (−496.354, 2211.33, 541.114; boss_deathbringer_saurfang.cpp l.267, MovePoint at
+  l.679 and l.1019) at the top of his stairs, where he fights (the video at 33:10 the same). He now
+  starts there (the intro left out), the playbook's spot and tanks with him; he stays within 1.5 yd.
+  Checked in the editor's 3D view (him and the main tank at the top of the stairs, the raid on the
+  platform below) and in his tests.
+- **Saurfang's pull (owner, 22 Nov 2026: "wieso kann ich den Main Tank nicht bewegen? Ich will, dass
+  der beim Pull schon oben an der Treppe steht"):** in the pull-timer stage the main tank had the
+  mode "just outside the boss's aggro range", whose spot is computed from the entrance and cannot be
+  dragged (the inspector says "this spot follows the entrance"). It is now a fixed spot at the top of
+  his stairs (−500, 2210), the same as in the fight: the tank walks up during the countdown (there at
+  −3 s) and pulls him there at 0; the editor shows it as a draggable fixed spot.
+- **Every slot's spot can be moved in every stage (owner, 22 Nov 2026: "ich will den Ort, wo ich den
+  Tank und alle anderen Rollen haben will, aber auch immer im Taktik-Modus selbst anpassen
+  können"):** only fixed, boss-relative and spread orders had a ring to drag; the pull spot (it
+  follows the entrance), "stay", "as another slot", "as in another stage" and a slot without an
+  order had none. Now every slot has a ring in every stage, where it stands at that moment; dragging
+  one of those makes it a fixed spot of that slot in that stage (its notes, reaction and tolerance
+  kept), and the inspector says so before ("Den Ring auf der Karte ziehen, um diese Gruppe dort auf
+  einen festen Platz zu stellen …"). Checked in the browser, 2D and 3D: the healers in Saurfang's
+  pull timer ("as the ranged") dragged to their own fixed spot, the bots there at once; Undo back.
+- **Each player of a group on a spot of their own (owner, 22 Nov 2026: "momentan ist das Verteilt
+  der Fernkämpfer einfach ein Preset-Ding … ich will auch die Möglichkeit haben, das selbst
+  anzupassen, wie sie verteilt sind"):** a new placement mode, "Jeder Spieler auf eigenem Platz"
+  (`mode: "each"`, `spots`: one fixed spot per member in the slot's member order; one past the list
+  takes the last). Chosen in the inspector, it starts from where the members stand now (a little
+  apart where they share a spot). On the map (2D and 3D) every member has a small numbered ring to
+  drag on its own, the group's ring in their middle moves them all, and the inspector lists each
+  member's x · y by name. Test tests/engine-placement-each.test.ts; checked in the browser on
+  Saurfang's ranged in the fight stage (Stellena moved alone, the others stayed); undone, the
+  playbooks unchanged.
+- **Saurfang's Blood Beasts, the owner's tactic (22 Nov 2026: all ranged on the beasts, always
+  crossed so they run the longest way; the hunter lays a Frost Trap just before they spawn and
+  Disengages back; the tanks taunt a beast about to reach the ranged):** three engine pieces, none of
+  them his:
+  - the kill order's `pick: "farthest"` ("die entfernteste (überkreuz)" in the editor's kill-order
+    entry): a bot hits the farthest unit of the entry in its reach;
+  - the rule kind `trap` (playbook `lead`, s): the rule's hunters walk to the boss that long before
+    the module's timer, lay Frost Trap (13809: 30 s armed, 30 s cooldown; an enemy within 2 yd sets it
+    off [I]) and Disengage (781, 25 s) back; the area (13810: 10 yd, −50 % speed, 30 s) slows the
+    enemy creatures in it (the boss immune [I]) through a new aura field `speed` that movement reads;
+    frames and the training overlay draw it;
+  - the rule kind `taunt-near` (playbook `distance`, yd): a tank of the rule's slots taunts a unit of
+    the rule's kinds that has come that close to a non-tank it runs at, and then holds it (it hits
+    what it taunted while that unit is on it).
+  - His module offers them (timer `beasts`, rules `trap-beasts`, `taunt-beast`); his playbook: the
+    ranged and the hunter on the farthest beast, the melee on the nearest, the hunter's trap 5 s
+    ahead, both tanks taunting at 8 yd. Measured, six seeds: the trap at 28.8 s (the beasts at 30.0),
+    set off at 31.7 by the beasts, both slowed; the hunter Disengages; the tanks taunt 5–6 beasts.
+  - A consequence by AzerothCore's rules: a beast's hit on a tank gives him 3 Blood Power like any
+    other (Blood Link, l.1954–1972), so the marks come sooner (the raid now dies at about 85–100 s
+    instead of 150–250 s): the bots' [I] damage keeps the beasts alive too long. Still the output
+    calibration.
+  - Checked: tests 411 pass (the trap, the crossed targets and the beast taunts new); golden
+    identical; the editor (the two rules with their fields, the kill order "· die entfernteste
+    (überkreuz)", the Frost Trap's area at him at 32 s with both beasts in it).
+- **The raid starts where the pull timer has it (owner, 22 Nov 2026: "ich will bei Bossen wie LK und
+  Saurfang schon vor dem Pull-Timer entscheiden können, wo sie stehen"):** a pull start put everyone
+  in rows of five at the entrance, and only then did the bots walk to the pull timer's spots during
+  the countdown. Now `buildScenario` stands each player on its pull-timer order from the first moment
+  (one director pass, as the later starts already did); a slot with no spot of its own there ("stay",
+  none) keeps its place in the rows. With "Jeder Spieler auf eigenem Platz" in the pull-timer stage
+  every player's start is set exactly. Declared change: the 12 pull-start reference runs of
+  Marrowgar changed (his storm and spike starts identical) and the hashes were renewed
+  (`node tools/golden.ts --write`). Tests 412 pass (the start tests rewritten: everyone on their
+  pull-timer order; the rows for a slot that stays). Saurfang's raid now starts with the main tank at
+  the top of the stairs and the others on their spots by the entrance.
+- **Why Saurfang's hunter ran into a wall (owner, 22 Nov 2026, with a screenshot):** the hunter's
+  fight spot is "relative to the boss" (27.4 yd at 77°), and such a spot turns with him: 0° is where
+  he faces, towards his current target. The owner had moved the main tank to his east side (towards
+  the door) and the off tank stood on the west side, so he faced east (the spot landing in the wall
+  north-east of the stairs) and turned 180° at every Rune of Blood swap (seed 7: −5° → 166° at 20 s),
+  the spot jumping with him: a drag at one moment held only until the next swap. Not changed in the
+  playbook (the owner's own placements); the inspector now says it for every boss-relative spot
+  ("Dieser Platz dreht sich mit dem Boss … für einen Platz, der bleibt, nimm «Ein fester Platz»").
+- **Saurfang's places made fixed (owner, 22 Nov 2026: "Ja, so umstellen"):** in his fight stage the
+  off tank now stands beside the main tank at (−490.8, 2213.8), on the same side of him, so a Rune of
+  Blood swap turns him only a little (seed 7: −5° → 36°, no longer 166°); the healers at
+  (−500.2, 2211.3) and the hunter at (−502.5, 2184.6) are fixed spots, no longer boss-relative; the
+  ranged keep the owner's three own spots. Two of his tests depended on the old places and were
+  rewritten: the Blood Nova target rule (AzerothCore l.1805–1858: a random player at least 12 yd
+  away, else any) is set up directly; the beast taunt is measured over 200 s. Checked: his tests 8/8;
+  all 411 others pass apart from one timing test ("criterion 2", 307 ms under the full suite, 80–98
+  ms alone); golden identical; the editor shows the hunter, healers and both tanks on their fixed
+  spots ("fester Platz", hunter 0.0 m from it). The off tank's pull-timer spot stays at
+  (−540, 2207) by the entrance, so he walks about 50 yd after the pull.
+- **A Blood Beast that never died (owner, 22 Nov 2026: "einer der Blutbestien bleibt irgendwie immer
+  am Leben und das ist der Grund, wieso der Wipe passiert"):** the main tank taunted a beast off a
+  ranged at 8 yd (taunt-near), and the next step let go of it again, because it was still running to
+  him and so out of his reach (`bots.ts`: the hold also required reach). He went back to Saurfang;
+  the beast reached him and stood there with his taunted threat (seed 7: 16 751) and no one hitting
+  it: every other bot stood at the 90 % threat cap (Ocnan 16 750, the rest 15 000), so it stayed at
+  8 346 health for the rest of the fight, the next waves joined it, and the raid died at 110–155 s.
+  Now a tank lets go of a unit he taunted only when it dies or turns to someone else; while it runs
+  to him he hits his own target, once it reaches him he hits it. Measured, seeds 1, 2, 3, 7, 200 s:
+  every beast dies within about 20 s of its wave (eight of eight). The raid now lasts 305–389 s
+  (eight seeds) and still wipes with Saurfang at 38–86 %: that remains the bots' [I] output models
+  (the calibration still open). Checked: a new test (seeds 2 and 7: both beasts of the first wave die
+  within 30 s; it failed before the fix); tests 413 pass; golden identical; typecheck clean; the
+  editor's seed 7 timeline now runs to about 370 s, the first player deaths at about 185 s.
+- **Tank cooldowns and the raid's debuffs (owner, 22 Nov 2026: Debuffs in der Preview sehen; Tanks
+  ziehen CDs bei viel Blutmacht, sichtbar; "Ja, so bauen" at 70):** spec
+  `docs/superpowers/specs/2026-11-22-tank-cooldowns-debuffs-design.md`, plan
+  `docs/superpowers/plans/2026-11-22-tank-cooldowns-debuffs.md`.
+  - Engine: `src/engine/defensives.ts` (Death Knight: Vampiric Blood 55233, 10 s / 1 min, then
+    Icebound Fortitude 48792, 12 s / 2 min; Paladin: Divine Protection 498, 12 s / 3 min; Spell.dbc).
+    Divine Protection −50 % damage taken (`takenModifier`); Vampiric Blood +35 % healing taken
+    (`healTakenModifier`) and +15 % maximum health (spell_dk.cpp l.2350–2357) as `Aura.health`, given
+    on apply and taken back by `removeAura`, for bots and the human's kit alike (the kit's own
+    end-of-Vampiric-Blood code, which only ran for a unit with the kit, is gone).
+  - Rule `defensive-at-power`: the tank of its slots who holds the boss uses his next ready defensive
+    once the boss's power reaches the rule's `power`, never while one of his own runs. Saurfang offers
+    it ("defensive-blood-power"); his playbook gives it to both tanks at 70; the inspector edits it
+    ("Ab Macht des Bosses"). Seed 7: Vampiric Blood at 50.1 s, Icebound Fortitude 60.2 s, Divine
+    Protection 63.1 s, Vampiric Blood 127.1 s, … The raid still wipes (305–364 s, Saurfang at
+    37–55 %): the output calibration.
+  - Frames carry `auraEnds` (when each aura runs out). Declared change: all 36 Marrowgar hashes
+    renewed; hashed without that field all 36 were identical before and after.
+  - The tactics page: raid frames over the map (name in class colour, health, up to four auras with
+    seconds; the boss's debuffs red, the defensives green); a green ring and the cooldown's icon at a
+    tank on the 2D map; the cooldowns as green icons on the timeline. The 3D view asks for the
+    spells' visuals (11149, 11151, 11817 in Spell.dbc) like any aura's.
+  - Checked: tests 418 pass (new: the defensives' effects and cooldowns, the rule in a Saurfang run);
+    golden identical after renewal; typecheck clean; in the browser at 52 s of seed 7: Valdris
+    "Vampirblut" green, Durgur "Rune des Blutes" and Khaonan "Kochendes Blut" red, the ring on the
+    map, the icons on the timeline. Not verified: the defensives' state kits in the 3D view (the
+    camera did not show the tanks close enough).
+- **The Mark never on a tank (owner, 22 Nov 2026: "ich hätte jetzt erwartet, dass der Spieler mit der
+  Blutrune nicht den Effekt bekommen kann und der Tank, der momentan die Aggro vom Boss hat, auch";
+  "Ja, umstellen"):** AzerothCore leaves out only his victim (l.563, `SelectTarget(Random, 0, 0, true,
+  false, -72293)`; UnitAI.h l.66, the last victim), so the other tank could be marked: eight runs gave
+  each tank two Marks. Rising Gods, the owner's server, fixed that in its bug #16112 (live 5 Nov 2015:
+  a player who is a tank or already marked is no target; Wowhead: "Tanks do not get targeted by this
+  spell"). The engine now follows Rising Gods (`markTarget` in his script), a declared departure from
+  AzerothCore at this one point. Measured, eight runs to the end: marks on healers 16, ranged 17,
+  hunters 7, melee 10, tanks 0; the raid still wipes at 315–405 s (Saurfang at 39–69 %: the output
+  calibration). Checked: a new test (ten Marks: no tank, every other player once; it failed before
+  the change); tests 419 pass; golden identical; typecheck clean.
+- **The raid's setup per boss (owner, 22 Nov 2026: "es wäre schon gut, wenn man das Setup im
+  Allgemeinen pro Boss anpassen könnte"; "A: freie Aufstellung"; "Ja, so bauen"):** spec
+  `docs/superpowers/specs/2026-11-22-raid-setup-design.md`.
+  - `Playbook.raid` (name, class, role per member; `src/engine/raid.ts`), absent: the ten of before
+    (`DEFAULT_RAID`, the former `ROSTER`). `raidOf` refuses what cannot be fought: 1–10 members, a
+    tank, unique names, WotLK's class-role pairs (`CLASS_ROLES`). Health by role as before [I].
+  - Defensives by class as data (`defensiveTable.ts`, with their effects; combat reads them from it):
+    the warrior (Last Stand 12975 → 12976 +30 % health 20 s / 3 min, spell_warrior.cpp l.233–251;
+    Shield Wall 871 −60 % 12 s / 5 min) and the druid (Barkskin 22812 −20 % 12 s / 1 min; Survival
+    Instincts 61336 → 50322 +30 % health 20 s / 3 min, spell_druid.cpp l.1047–1090) join.
+  - Gear by class and role (`gearFor`, every pair's T10 set matched to its spec by the set's bonus
+    spell in ItemSet.dbc). Found on the way: the ten's holy priest Stalorent wore the shadow set (886,
+    70801 "Priest T10 Shadow"); she now wears the healer's (885, 70798). Looks: the ten keep theirs
+    while their race may have the class; another name gets one derived from it (`lookFor`, a race the
+    class may have).
+  - Editor: "Aufstellung" above the groups (class icon, name, role; "Spieler hinzufügen"); a member
+    in the inspector: name (unique, not empty), class (ChrClasses.dbc names), the roles the class can
+    play, remove; the last tank stays a tank. A group with no one is badged "niemand". The 3D view
+    remakes a character whose class or role changed; the raid frames too.
+  - Checked: tests 424 pass (new: the raid checks, a run with three healers and a warrior tank, gear
+    and looks for every pair, the warrior's and druid's defensives); golden identical; typecheck
+    clean; in the browser: Teresa set to Schamane/Heiler (classes listed in German from
+    ChrClasses.dbc, a shaman's roles Heiler/Nahkampf/Fernkampf), the healers' group then "Stalorent,
+    Khaonan, Teresa", her raid frame in shaman blue; her 3D object a Draenei woman in Frost Witch's
+    Garb with mace and shield (checked in node; the 3D camera did not show the raid at the entrance
+    closely). The test edit was discarded, not saved: the owner's playbook has no `raid` yet.
+- **The meter (owner, 22 Nov 2026: "eine Auswertung des Schadens, der Heilung und des erhaltenen
+  Schadens, die man sich anschauen kann"; "Reiter rechts"):** a fourth tab "Auswertung" in the
+  editor's right column (`src/tactics/meter.ts`, `Inspector.renderMeter`). Three views (Schaden,
+  Heilung, Erhaltener Schaden): a bar per player in class colour with total, per second of fight and
+  share, up to the timeline's moment (it follows playback and scrubbing) or "Ganzer Kampf". A click on
+  a player breaks it down: damage by target (Saurfang, Blutbestie), healing by whom, damage taken by
+  source and spell (names from Spell.dbc; the boss module's spells are now fetched with the page's
+  names; 0 is a creature's melee, "Nahkampf"). Nothing new in the engine: the recording's damage and
+  heal events. The bots' own damage is their [I] output model, so it splits by target, not by spell.
+  Checked: tests 427 pass (new: totals equal the events, a moment counts only what came before,
+  breakdowns add up); golden identical; typecheck clean; in the browser, seed 7: at 100.4 s
+  Stalorent took the most (Mal des gefallenen Champions 68 %, Kochendes Blut 32 %), over the whole
+  fight (306 s) Kalexand did the most damage (1,434,346; Saurfang 88 %, Blutbestie 12 %), Khaonan
+  healed the most (55.2 %); the four tabs on one row.
+- **Saurfang's damage as in the real game (owner, 22 Nov 2026: "das scheint falsch … wie kommt es,
+  dass der Heiler mehr Schaden als die zwei Tanks zusammen bekommen hat"; "im Generellen soll Schaden
+  und Ähnliches immer wie im echten Spiel funktionieren"; checked with Rising Gods' tickets and
+  discussed with Fable; "Ja, so umbauen"):** a marked healer took 1,250k against the tanks' 539k and
+  515k (seed 7). Four causes, each checked at its source:
+  1. His plain melee gave him Blood Power. AzerothCore: Blood Link's CheckProc wants a spell
+     (boss_deathbringer_saurfang.cpp l.1710–1714; an auto attack has none, Unit.cpp l.301–307);
+     Rising Gods #39091 lists no melee gain either. Now only his spells give it (Boiling Blood tick 1,
+     Blood Nova 2, the Rune's leech 1) and a beast's landed hit 3 [I: #39091's higher values may be
+     heroic's]. The first Mark now comes at about 230–240 s instead of 75 s.
+  2. The Mark's damage grew with Blood Power. Rising Gods #17848 and #9029 (official logs): only the
+     heroic Marks (72445, 72446) grow; 72255 (10N) does not (AzerothCore would raise it: no
+     IGNORE_CASTER_MODIFIERS, Unit.cpp l.8208–8248). It still hits on every swing, landed or not
+     (#17939; AzerothCore's spell_proc would want a landed hit, SpellMgr.cpp l.941–953).
+  3. No armour on his physical spells. The Mark (72255), Blood Nova (72380), Boiling Blood (72385, no
+     bleed) and the Rune's leech (72409) are physical (SchoolMask 1): armour applies
+     (Unit::IsDamageReducedByArmor, Unit.cpp l.2210–2231). New [I] `armourFactor` (tank 0.40, cloth
+     0.85, leather 0.75, mail 0.65, plate 0.55) and `avoidChance` (tank 40 %, others 5 %), one roll per
+     swing for him and the beasts; the leech and the beasts' Blood Power only on landed hits.
+     Marrowgar and Deathwhisper keep `physicalTaken`'s lump (their runs unchanged).
+  4. His swings were too weak: 8,942 instead of AzerothCore's 11,846–16,317 (Creature.cpp
+     l.1556–1557, StatSystem.cpp l.1163–1172: the base to 1.5 times it, plus attack power 805 / 14,
+     times 50.5); the beasts' likewise (4,211–5,803 instead of 3,184). The Rune's leech now grows
+     with Blood Power (AzerothCore).
+  Measured: seed 7 over 314 s, tanks 776k and 753k, the marked mage 439k (Mark 375k from 229 s on);
+  eight seeds now kill him at 321–325 s with no player dying (beasts' and his deaths only). Checked:
+  tests 429 pass (rewritten Blood Power test; new: the Mark on every swing, unscaled, through armour;
+  his weapon damage and about 40 % avoided); golden identical; typecheck clean; the meter in the
+  browser shows the same. Fable's review also suggested Boiling Blood lasts 24 s: Spell.dbc says
+  15 s (as built).
+- **Debuffs over heads; the boss's and adds' frames (owner, 22 Nov 2026: "die Icons der Debuffs auch
+  direkt über dem Kopf des Spielers … ebenfalls fehlt mir eine Sicht über das Leben und die
+  Runenmacht des Bosses, selbes für die Adds"):**
+  - A switch "Debuffs über den Köpfen" beside "Raum anzeigen" (remembered in the browser, off by
+    default): the 2D map draws each player's auras of note (the boss's HUD spells, the tanks'
+    defensives) as a row of icons over him, a stack's together; the 3D view over each head, above the
+    names. Red edge for his debuffs, green for the raid's own, seconds left (`auraIcons.ts`; the
+    interpolated units now carry the aura ends).
+  - Boss frames at the map's top right (`BossFrames.ts`): the boss first, then his living creatures
+    with a body (at most eight, then "+N weitere"): the creature's name, health bar with its share
+    (the exact numbers on hover), his power bar when he has some (Saurfang's Blood Power yellow,
+    Deathwhisper's mana blue) with "7 / 100", and his auras of note (Blutmacht, Raserei, Berserker).
+  - Checked: typecheck clean; tests 429 pass; golden identical; in the browser (seed 7): at 235 s
+    "Todesbringer Saurfang 25,9 %, 2 / 100" with two Blood Beasts (27,1 %, 45,6 %), at 240 s his
+    auras Blutmacht and Raserei; the switch on, icons over the marked and boiling players on the 2D
+    map; the 3D view without errors (its icons not looked at closely: the camera).
+- **Bots face what they fight (owner, 22 Nov 2026: "wieso steht der Offtank mit dem Rücken zum
+  Boss?"):** a bot's facing was set only by its walks (movePoint) and kept after arriving, so the off
+  tank, who walks east past Saurfang to his spot, stood with his back to him (seed 7 at 60 s: Durgur
+  152°, Ocnan 180°, Stellena 169° away from him). Now a bot that is not walking turns to what it
+  attacks, or the player it heals (`faceTo` in bots.ts), as mod-playerbots does (AttackAction.cpp
+  l.193–194, PlayerbotAI.cpp l.3768: SetFacingTo the target). Declared change: the 36 Marrowgar hashes
+  renewed; hashed without the players' facing they are identical with and without the change. Checked:
+  a new test (at 60 s of seed 7 everyone standing who fights faces him within 10°; it failed before);
+  tests 430 pass; typecheck clean. Not looked at closely in the 3D view (the camera); the 3D models take
+  the frames' facing.
+- **Health over the adds (owner, 22 Nov 2026: "wenn gewollt sollte man auch das Leben direkt über den
+  Köpfen der Adds sehen"):** a third map switch "Leben über den Adds" (remembered, off by default):
+  every living creature of the boss with a body, the boss himself aside, gets a health bar with its
+  share ("45,6 %") over it: on the 2D map over its icon, in the 3D view 3.2 yd [I] over its feet
+  (`drawHealthBar` in auraIcons.ts, `overhead.ts`). Checked: typecheck clean; tests 430 pass; golden
+  identical; in the browser at 234 s of seed 7 the two Blood Beasts' bars (45,6 %, 57,0 %, as their
+  frames say); the 3D view without errors, its bars not looked at closely (the camera).
+- **Real characters, stage S0: character sheets (owner, 22 Nov 2026: "eigentlich will ich direkt die
+  echten Fähigkeiten"; plan with Fable; "Ja, S0 bauen"; gear "A: Guide-Sets"; gems and enchants
+  "Wowhead im Browser"):** spec `docs/superpowers/specs/2026-11-22-character-sheets-s0-design.md`,
+  plan `docs/superpowers/plans/2026-11-22-character-sheets-s0.md`.
+  - Data: `tools/character-data.ts` → `src/generated/characters.json` (git-ignored, made like the
+    other generated files; AGENTS.md updated): player_class_stats / player_race_stats level 80, every
+    item's stats, armour, sockets and set, ItemSet.dbc bonuses, the GT tables' level-80 values,
+    mod-playerbots' premade level-80 talents and glyphs per spec (resolved through TalentTab/Talent/
+    GlyphProperties.dbc), the passive spells' fields from Spell.dbc (server-only ones from
+    spell_dbc, e.g. 72958), gems (GemProperties.dbc) and enchants (SpellItemEnchantment.dbc) by name.
+  - Gear: the visible T10 sets as before, plus neck, rings, trinkets and relic/wand/ranged from Icy
+    Veins' Phase 4 (ICC) best-in-slot lists (lowest item-level version, the Ashen Verdict rings at
+    251), and gems and enchants from Wowhead's Wrath Classic guides, the first choice without a
+    profession per slot (`src/training/Gear.ts` JEWELRY, `src/training/enhancements.json`). Icy Veins
+    refuses automated fetches: the lists were read from a browser tab; a second bulk read (its gems
+    pages) was stopped by the permission check and not worked around; the owner chose Wowhead, read
+    page by page in the built-in browser.
+  - Sheet: `src/engine/character/sheet.ts`, after StatSystem.cpp / Player.cpp / SpellAuraEffects.cpp
+    with line citations: base stats, items (BASE_VALUE) and enchants (TOTAL_VALUE, PlayerStorage.cpp
+    l.4558–4581), auras by type (talents, glyphs, set bonuses, racials, self buffs, a standard raid
+    buff set), forms and stances with their passives and stance-tied talents (HandleShapeshiftBoosts),
+    Leader of the Pack, Heart of the Wild, Chill of the Throne in ICC; health, mana, armour, attack
+    and spell power, crit, hit, haste, expertise, defence, dodge/parry/miss with diminishing
+    returns, block, mana regeneration, resilience, damage taken auras.
+  - The fight: every player has its sheet (health from it, no longer the [I] 60k/30k); every
+    creature's swing (Marrowgar, Deathwhisper and her adds, Saurfang and the beasts, a charmed
+    player's) rolls AzerothCore's attack table (Unit::RollMeleeOutcomeAgainst, `combat.ts
+    rollMelee/strike`), then armour (CalcArmorReducedDamage), crit ×2, block value; physical spells
+    (the Mark, Blood Nova, Boiling Blood, the Rune's leech) through armour. The [I] `physicalTaken`,
+    `armourFactor`, `avoidChance` and the Death Knight's 0.92 hack are gone (Frost Presence's −8 %
+    now comes from its aura in the sheet). One random stream per player (`rng.ts unitRng`) and an
+    optional `spec` on raid members, ready for the rotations.
+  - Measured: the ten's health 22–46k (Valdris 42,766 with 38,728 armour, Durgur 46,329 with 11 %
+    block), the fire mage 2,606 spell power and 43.9 % spell crit. Saurfang dies in all eight seeds
+    at 320–331 s (two players dead in seed 7), Marrowgar at 245 s with none, Deathwhisper at
+    355–445 s with one or two.
+  - Editor: a raid member in the inspector shows its sheet (stat names from GlobalStrings.lua, race
+    and class names from the DBCs; ours where the game has none).
+  - Checked: tests 436 pass (new: the data, health formula, forms and their passives, Chill of the
+    Throne and blocking, set bonuses, the Mark through armour, his swings' range and landed share,
+    random streams; the spikes stage test now checks against the spikes' own lives, the tank
+    cooldown test against the holder at the step's start); golden renewed (declared: sheets and the
+    attack table); typecheck clean; in the browser Valdris's sheet (42766 health, 18,88 % / 8,70 %
+    crit …). Not yet: parity with the reference server (the plan's step 7); hunter crit (55.7 %)
+    looks high, probably ranged-only talents counted for melee: to be settled by that check.
+- **S0's parity check against the reference server (owner, 22 Nov 2026: "Ja, Abgleich"):** three
+  reference characters made through the reference client (`tools/parity-create.sh`,
+  `tools/parity-login.sh`, `tools/parity-character.ts setup|read`: level 80, .maxskill, the Ashen
+  Verdict's reputation, the spec's talents and glyphs as spells, the gear, the buffs), their stats
+  read from the server and stored (`tests/fixtures/sheets/*.json`): Valdris (Human Death Knight, tank),
+  Paritymag (Gnome Mage, fire; "Almaamanar" was taken) and Paritydru (Night Elf Druid, restoration).
+  `.aura` puts on only one paladin blessing per caster, so each fixture keeps the buffs it held, and
+  the sheet is compared with exactly those; gems and enchants cannot be put on by command (both sides
+  without them).
+  - What the check found and fixed, each at its source: Frost Presence's scripted +8 % stamina (61261,
+    spell_dk_presence, spell_dk.cpp l.1974–2011; Blood and Unholy Presence likewise); bonus armour
+    (ArmorDamageModifier) and the armour of necks, rings and trinkets are TOTAL_VALUE, untouched by
+    base-armour percentages (Player.cpp l.7031–7055); the Death Knight's class passive Forceful
+    Deflection (49410: a quarter of strength as parry rating); the races' weapon specialisations
+    (Human swords and maces +3 expertise, Dwarf maces +5, guns +1 % crit); Night Elf Quickness is
+    attackers' −2 % hit (auras 184/185), not +2 % dodge (my error), now in the attack table; no ranged
+    weapon: ranged weapon skill 0, −16 % ranged crit; spell modifiers on passive auras (aura 107/108:
+    Glyph of Molten Armor's +20 % spirit as crit), truncated to whole numbers as AzerothCore's aura
+    amounts are; three Trial of the Crusader trinkets the guide names in their Horde versions
+    (FlagsExtra 1) are now their Alliance twins (Solace of the Defeated, Satrina's Impeding Scarab,
+    Death's Verdict). The reference client's EquipCursorItem does not put a neck on (AutoEquipCursorItem
+    does): a client gap, noted, not fixed (the FrameXML client is the reference only).
+  - Result: all three sheets equal the server in health, mana, armour, the five stats, attack and
+    ranged attack power, spell power, healing, crit, hit, expertise, defence, dodge, parry, block and
+    mana regeneration (`tests/engine-sheet-parity.test.ts`). Golden renewed (declared: the sheets);
+    tests 439 pass; typecheck clean; Saurfang still dies in all seeds (323–336 s).
+  - Open: the cloak every set wears (50764) is "Shawl of Nerubian Silk", a melee cloak with attack
+    power and agility, also on casters and healers (the visible-gear table's old pick): it wants the
+    guide's back item per spec. The parity check covers the three first specs; the other seventeen
+    are computed by the same rules but not yet checked against the server.
+- **The cloaks per spec (owner, 22 Nov 2026: "Umhänge korrigieren"):** every set wore 50764 (Shawl of
+  Nerubian Silk, a melee cloak), casters and healers too. Each spec now wears the first row of the
+  "Back" table in Wowhead's WotLK Classic Phase 4 best-in-slot guide, read 22 Nov 2026 page by page
+  in the built-in browser, each in its lowest version in item_template (`CLOAKS` in
+  `src/training/Gear.ts`):
+  - Royal Crimson Cloak 50074 for the Blood Death Knight, the Protection Warrior and the Protection
+    Paladin;
+  - Winding Sheet 50019 for the Frost Death Knight;
+  - Vereesa's Dexterity 47545 (the Alliance twin of the guides' Sylvanas' Cunning) for Fury,
+    Marksmanship, Combat and Feral cat;
+  - Shadowvault Slayer's Cloak 49998 for Retribution;
+  - Sentinel's Winter Cloak 50466 for the Feral bear (the guide's survival pick);
+  - Cloak of Burning Dusk 53489 for every healer and caster: Holy, Discipline, Shadow, the three
+    Shamans (the Enhancement guide names it too), Fire, Affliction, Restoration and Balance.
+  - The three parity characters wear their new cloaks on the reference server and were read again.
+    Horn of Winter had run out on the mage and the druid and was put on again.
+  - The check then found a one-point difference in the Death Knight's attack power: 4,654 ours against
+    4,655 shown. The server sends base and bonus attack power apart (StatSystem.cpp l.517–522). The
+    client's UnitAttackPower (0x610b60; UnitRangedAttackPower 0x610ca0, the same) scales each by
+    (multiplier + 1.0f), stores it as a float and rounds it on its own (fistp). So 3,306 and 925 at
+    ×1.1 show 3,637 + 1,018 = 4,655, while the server fights with 4,654.1.
+  - The sheet now also carries those fields (`attackPowerFields`, `rangedAttackPowerFields`), and
+    `shownAttackPower` reproduces the client's display. The parity test compares with that; the fight
+    and the editor's sheet panel keep the server's value.
+  - Checked: the three sheets equal the server again; tests 441, 439 pass, 0 fail; typecheck clean.
+  - Golden renewed, declared: the cloaks change health and armour. With the old cloaks put back, all
+    36 runs were identical, so nothing else changed.
+  - In the engine (`tools/sim.ts`, three seeds each), Marrowgar, Deathwhisper and Saurfang die in
+    every seed. Deaths: none at Marrowgar and Saurfang, one or two at Deathwhisper (as before).
+  - In the editor, Saurfang's page loads every new cloak through the gateway, and Valdris's sheet
+    shows 46,316 health and 34,465 armour in ICC with gems and enchants.
+  - Not checked: the looks of the new cloaks on the 3D models.

@@ -35,3 +35,20 @@ export function shuffle<T>(rng: Rng, items: readonly T[]): T[] {
   }
   return out;
 }
+
+/**
+ * A unit's own random stream, for its own combat rolls (its crits, misses, procs): started from the run's
+ * seed and the unit's id, so that a change to one player's rotation or sheet does not shift any other
+ * unit's rolls or the boss's (Fable's second opinion, 22 Nov 2026: comparing two rotations then needs
+ * fewer seeds). The boss and his creatures keep the world's stream.
+ */
+export function unitRng(world: { seed: number }, unit: { id: number; rng?: Rng }): Rng {
+  if (!unit.rng) {
+    // Mix the seed and the id (one splitmix-like step) so neighbouring ids start far apart.
+    let h = (world.seed ^ Math.imul(unit.id + 1, 0x9e3779b1)) >>> 0;
+    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+    unit.rng = createRng((h ^ (h >>> 16)) >>> 0);
+  }
+  return unit.rng;
+}

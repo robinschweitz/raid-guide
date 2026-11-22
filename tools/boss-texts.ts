@@ -4,11 +4,17 @@
 // voice. The database password stays inside the container (MYSQL_ROOT_PASSWORD).
 //   node tools/boss-texts.ts <boss id> <creature entry> … > src/engine/bosses/<boss id>/texts.json
 //   node tools/boss-texts.ts marrowgar 36612 36619 > src/engine/bosses/marrowgar/texts.json
+//   node tools/boss-texts.ts saurfang 37813 38508 --skip 37813:3 > src/engine/bosses/saurfang/texts.json
+// --skip <entry>:<group> leaves out a group the boss's script never speaks (a narration row; the script
+// says so), which may have no deDE row.
 // A name or yell without its deDE row is an error: the texts would be half (decision 10).
 
 import { execFileSync } from "node:child_process";
 
-const [boss, ...rest] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const skips = new Set<string>();
+for (let i = args.indexOf("--skip"); i >= 0; i = args.indexOf("--skip")) { skips.add(args[i + 1] ?? ""); args.splice(i, 2); }
+const [boss, ...rest] = args;
 const entries = rest.map(Number).filter((n) => n > 0);
 if (!boss || !entries.length) { console.error("usage: node tools/boss-texts.ts <boss id> <creature entry> …"); process.exit(1); }
 /** A deDE row; a missing one is an error, never an empty text. */
@@ -31,6 +37,7 @@ for (const [entry, name, german] of query(`SELECT t.entry, t.name, l.Name FROM c
 const texts = query(`SELECT c.CreatureID, c.GroupID, c.ID, c.Type, c.Sound, b.MaleText, l.MaleText FROM creature_text c
   LEFT JOIN broadcast_text b ON b.ID=c.BroadcastTextId LEFT JOIN broadcast_text_locale l ON l.ID=c.BroadcastTextId AND l.locale="deDE"
   WHERE c.CreatureID IN (${ids}) ORDER BY c.CreatureID, c.GroupID, c.ID`)
+  .filter(([creature, group]) => !skips.has(`${creature}:${group}`))
   .map(([creature, group, id, type, sound, english, german]) => ({
     creature: Number(creature), group: Number(group), id: Number(id),
     /** 12 say, 14 yell, 16 emote, 41 boss emote (ChatMsg). */

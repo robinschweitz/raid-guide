@@ -6,30 +6,36 @@ import { stageColor, type Editor } from "./Editor.ts";
 import { splitStages } from "./editing.ts";
 import type { Phase } from "../engine/playbook.ts";
 import { bossOf } from "../engine/bosses/index.ts";
+import { CLASS_COLOR } from "../training/Looks.ts";
+import { RAID_MAX } from "../engine/raid.ts";
 
 export class Lists {
   readonly #editor: Editor;
   readonly #stages: HTMLElement;
   readonly #slots: HTMLElement;
+  readonly #raid: HTMLElement;
   readonly #rules: HTMLElement;
   readonly #targets: HTMLElement;
 
   constructor(root: HTMLElement, editor: Editor) {
     this.#editor = editor;
     const l = editor.l;
-    root.innerHTML = `<h3 class="h-stages"></h3><ul class="stages"></ul><h3 class="h-slots"></h3><ul class="slots"></ul><h3 class="h-rules"></h3><ul class="rules"></ul><h3 class="h-targets"></h3><ul class="targets"></ul>`;
+    root.innerHTML = `<h3 class="h-stages"></h3><ul class="stages"></ul><h3 class="h-raid"></h3><ul class="raid"></ul><h3 class="h-slots"></h3><ul class="slots"></ul><h3 class="h-rules"></h3><ul class="rules"></ul><h3 class="h-targets"></h3><ul class="targets"></ul>`;
     root.querySelector(".h-stages")!.textContent = l.stages;
     root.querySelector(".h-slots")!.textContent = l.slots;
+    root.querySelector(".h-raid")!.textContent = l.raid;
     root.querySelector(".h-rules")!.textContent = l.rules;
     root.querySelector(".h-targets")!.textContent = l.targets;
     this.#stages = root.querySelector(".stages")!;
     this.#slots = root.querySelector(".slots")!;
+    this.#raid = root.querySelector(".raid")!;
     this.#rules = root.querySelector(".rules")!;
     this.#targets = root.querySelector(".targets")!;
   }
 
   render(): void {
     this.#renderStages();
+    this.#renderRaid();
     this.#renderSlots();
     this.#renderRules();
     this.#renderTargets();
@@ -83,6 +89,34 @@ export class Lists {
     this.markActive();
   }
 
+  /** The raid's setup (raid.ts): a row a player, its class icon and role; a button adds one. */
+  #renderRaid(): void {
+    const e = this.#editor, l = e.l;
+    const ul = this.#raid;
+    ul.innerHTML = "";
+    const raid = e.raid();
+    raid.forEach((m, index) => {
+      const icon = e.icons?.classIcon(m.cls);
+      const li = this.#row(CLASS_COLOR[m.cls] ?? "#888", icon ? Icons.element(icon, 20) : undefined, `${m.name} · ${l.roles[m.role] ?? m.role}`, undefined);
+      li.classList.toggle("selected", index === e.member);
+      li.addEventListener("click", () => e.selectMember(index));
+      ul.append(li);
+    });
+    const add = document.createElement("button");
+    add.className = "add"; add.textContent = l.raidAdd;
+    add.disabled = raid.length >= RAID_MAX;
+    if (add.disabled) add.title = l.raidFull.replace("{count}", String(RAID_MAX));
+    add.addEventListener("click", () => {
+      const base = l.roles["ranged"]!;
+      let n = raid.length + 1;
+      while (raid.some((m) => m.name === `${base} ${n}`)) n++;
+      e.edit(() => { e.ownRaid().push({ name: `${base} ${n}`, cls: "mage", role: "ranged" }); });
+      e.selectMember(e.raid().length - 1);
+    });
+    const li = document.createElement("li"); li.style.display = "block"; li.style.cursor = "default"; li.append(add);
+    ul.append(li);
+  }
+
   #renderSlots(): void {
     const e = this.#editor;
     const ul = this.#slots;
@@ -91,7 +125,8 @@ export class Lists {
     for (const slot of e.book.slots) {
       const icon = this.#slotIcon(slot.who);
       const members = frame?.units.filter((u) => u.slot === slot.id).map((u) => u.name) ?? [];
-      const li = this.#row(slot.color ?? "#888", icon ? Icons.element(icon, 20) : undefined, `${e.slotLabel(slot.id)}${members.length ? ` (${members.join(", ")})` : ""}`, undefined);
+      // A group that holds no one (the raid setup has none of its role) is marked.
+      const li = this.#row(slot.color ?? "#888", icon ? Icons.element(icon, 20) : undefined, `${e.slotLabel(slot.id)}${members.length ? ` (${members.join(", ")})` : ""}`, frame && !members.length ? e.l.slotEmpty : undefined);
       li.classList.toggle("selected", slot.id === e.slot && !e.rule);
       li.addEventListener("click", () => e.selectSlot(slot.id));
       ul.append(li);
@@ -125,7 +160,7 @@ export class Lists {
       const sprite = e.icons?.spell(entry.unit);
       const def = units[entry.unit];
       const name = def ? e.names.creature(def.entry) : entry.unit;
-      const li = this.#row("#b0a0d0", sprite ? Icons.element(sprite, 20) : undefined, `${name} (${entry.slots.map((s) => e.slotLabel(s)).join(", ")})`, entry.isDefault ? l.targetDefault : undefined);
+      const li = this.#row("#b0a0d0", sprite ? Icons.element(sprite, 20) : undefined, `${name} (${entry.slots.map((s) => e.slotLabel(s)).join(", ")})${entry.pick === "farthest" ? ` · ${l.pickFarthest}` : ""}`, entry.isDefault ? l.targetDefault : undefined);
       li.classList.toggle("selected", index === e.target);
       li.addEventListener("click", () => e.selectTarget(index));
       ul.append(li);

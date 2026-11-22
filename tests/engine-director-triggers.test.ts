@@ -26,7 +26,18 @@ test("after-storm holds for 10 s once Bone Storm leaves him (10N storm start, se
 
 test("spikes holds while a Bone Spike stands (10N spikes start, seed 7)", () => {
   const r = simulate({ playbook: withPhase("spike-up", "spikes", null), start: "spikes", difficulty: "10n", seed: 7, seconds: 40 });
-  assert.deepEqual(r.summary.stages.filter((s) => s.t >= 11000), [
-    { stage: "spike-up", t: 11250 }, { stage: "normal", t: 12850 }, { stage: "spike-up", t: 26650 }, { stage: "normal", t: 31250 },
-  ]);
+  // Each Bone Spike's life (its spawn to its death) is a spike-up stage, entered and left within the
+  // director's half-second (its 250 ms tick and the two ticks a new stage needs).
+  const kinds = new Map<number, string>();
+  for (const e of r.events) if (e.e === "spawn") kinds.set(e.unit, e.kind);
+  const spikes = r.events.filter((e) => (e.e === "spawn" || e.e === "death") && kinds.get(e.unit) === "spike").map((e) => ({ e: e.e, t: e.t }));
+  const stages = r.summary.stages.filter((s) => s.t >= 11000);
+  assert.ok(spikes.length >= 4, JSON.stringify(spikes));
+  for (let i = 0; i + 1 < spikes.length; i += 2) {
+    const up = stages.find((s) => s.stage === "spike-up" && s.t >= spikes[i]!.t);
+    const down = stages.find((s) => s.stage === "normal" && s.t >= spikes[i + 1]!.t);
+    assert.ok(up && up.t - spikes[i]!.t <= 500, `spike-up after the spawn at ${spikes[i]!.t}: ${JSON.stringify(stages)}`);
+    assert.ok(down && down.t - spikes[i + 1]!.t <= 500, `normal after the death at ${spikes[i + 1]!.t}: ${JSON.stringify(stages)}`);
+    assert.ok(!stages.some((s) => s.stage === "normal" && s.t > up!.t && s.t < spikes[i + 1]!.t), "it holds while the spike stands");
+  }
 });

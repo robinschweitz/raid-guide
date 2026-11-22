@@ -3,6 +3,7 @@
 // it after the spike.
 
 import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
+import type { RaidMember } from "./raid.ts";
 
 /**
  * The owner's own words (names and notes) in both of the product's languages. Both are required: a
@@ -14,8 +15,10 @@ export interface Who { role?: string; index?: number; class?: string; name?: str
 export interface Slot { id: string; label?: Words; /** The editor's colour for the slot. */ color?: string; who: Who }
 
 export interface Placement {
-  mode: "fixed" | "boss" | "spread" | "stay" | "same" | "same-phase" | "pull";
+  mode: "fixed" | "boss" | "spread" | "stay" | "same" | "same-phase" | "pull" | "each";
   at?: [number, number];
+  /** each: every member of the slot on its own fixed spot, in the slot's member order (one past the list takes the last). */
+  spots?: [number, number][];
   distance?: number;
   angle?: number;
   radius?: number;
@@ -59,6 +62,12 @@ export interface Mechanic {
   difficulty?: "normal" | "heroic";
   /** taunt-at-stacks: at this many stacks the other tank taunts. */
   stacks?: number;
+  /** trap: how many seconds before the boss's timer the trap is laid. */
+  lead?: number;
+  /** taunt-near: how close (yd) a unit comes to its target before a tank taunts it. */
+  distance?: number;
+  /** defensive-at-power: from this much of the boss's power on, his tank uses a defensive cooldown. */
+  power?: number;
   label?: Words;
   /** Shown to a player whom the rule moves. */
   notes?: Words;
@@ -69,10 +78,17 @@ export interface Mechanic {
  * boss, the first entry with a living unit in reach first. Absent: the boss module's default order
  * (BossModule.targets, by role).
  */
-export interface TargetOrder { unit: string; slots: string[] }
+export interface TargetOrder {
+  unit: string;
+  slots: string[];
+  /** Which of them first: the nearest (the default), or the farthest (crossed: a unit that turns on its hitter runs the longest way). */
+  pick?: "nearest" | "farthest";
+}
 
 export interface Playbook {
   version?: number;
+  /** The raid's setup for this boss (raid.ts); absent: the ten of before. */
+  raid?: RaidMember[];
   boss: string;
   middle: [number, number];
   /** Where the raid waits before the pull; the pull spot lies on the line from his spot to it. */

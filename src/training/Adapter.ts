@@ -108,6 +108,6 @@ export class Adapter {
   }
 
   #create(unit: Unit, world: World): WorldObject | undefined {
-    return createUnitObject({ id: unit.id, kind: unit.kind, name: unit.name, cls: unit.cls, x: unit.pos.x, y: unit.pos.y, z: unit.z ?? this.ground(unit.pos.x, unit.pos.y), facing: unit.facing, runSpeed: unit.runSpeed }, unitDef(world, unit));
+    return createUnitObject({ id: unit.id, kind: unit.kind, name: unit.name, cls: unit.cls, role: unit.role, x: unit.pos.x, y: unit.pos.y, z: unit.z ?? this.ground(unit.pos.x, unit.pos.y), facing: unit.facing, runSpeed: unit.runSpeed }, unitDef(world, unit));
   }
 }

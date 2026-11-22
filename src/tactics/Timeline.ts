@@ -6,6 +6,8 @@ import { bossOf } from "../engine/bosses/index.ts";
 import { stageColor, type Editor } from "./Editor.ts";
 import { markStep, secondMarks, stageBands } from "./editing.ts";
 import { Icons } from "./Icons.ts";
+import { DEFENSIVE_SPELLS } from "../engine/defensives.ts";
+import { auraIconKey } from "./RaidFrames.ts";
 
 export class Timeline {
   readonly #editor: Editor;
@@ -85,8 +87,8 @@ export class Timeline {
       g.fillStyle = "#000"; g.fillText(`${s}`, at + px(3), px(12));
       g.fillStyle = "#f2f5f8"; g.fillText(`${s}`, at + px(2), px(11));
     }
-    // One row of marks under the bar: his casts (as his module marks them), the
-    // charges (red ticks), players' deaths (a white cross).
+    // One row of marks under the bar: his casts (as his module marks them), the tanks' defensive
+    // cooldowns (green), the charges (red ticks), players' deaths (a white cross).
     const row = band + px(4), rowH = h - row - px(2);
     const show = bossOf(r.boss).show;
     const bossId = r.frames[0]?.units.find((u) => u.kind === "boss")?.id;
@@ -98,6 +100,13 @@ export class Timeline {
         if (mark?.mark === "bar") { g.fillStyle = mark.color; g.fillRect(x(ev.t), row, Math.max(px(2), x(ev.ms)), px(5)); }
         else if (sprite) Icons.draw(g, sprite, x(ev.t) + px(7), row + rowH / 2, Math.min(rowH, px(16)));
         else { g.fillStyle = "#e8d8a8"; g.fillRect(x(ev.t), row, Math.max(px(2), x(ev.ms)), px(5)); }
+      }
+      // A tank's defensive cooldown (defensives.ts): its icon on a green ground at the moment he uses it.
+      if (ev.e === "spell" && DEFENSIVE_SPELLS.includes(ev.spell)) {
+        const sprite = e.icons?.spell(auraIconKey(ev.spell));
+        const size = Math.min(rowH, px(14));
+        g.fillStyle = "#40e040"; g.fillRect(x(ev.t), row + px(1), size + px(2), size + px(2));
+        if (sprite) Icons.draw(g, sprite, x(ev.t) + px(1) + size / 2, row + px(2) + size / 2, size);
       }
       if (ev.e === "death") {
         const kind = r.frames[0]!.units.find((u) => u.id === ev.unit)?.kind;

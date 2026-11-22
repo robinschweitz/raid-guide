@@ -1,0 +1,372 @@
+{
+  "version": 2,
+  "boss": "saurfang",
+  "title": "Deathbringer Saurfang",
+  "middle": [
+    -496.4,
+    2211.3
+  ],
+  "entrance": [
+    -545,
+    2211.1
+  ],
+  "sources": [
+    "https://www.youtube.com/watch?v=VV0O787IMDk",
+    "https://www.warcrafttavern.com/wotlk/guides/deathbringer-saurfang-10/"
+  ],
+  "allow": [
+    "avoid aoe"
+  ],
+  "slots": [
+    {
+      "id": "mt",
+      "label": {
+        "enGB": "Main tank",
+        "deDE": "Haupttank"
+      },
+      "color": "#c79c6e",
+      "who": {
+        "role": "tank",
+        "index": 1
+      }
+    },
+    {
+      "id": "ot",
+      "label": {
+        "enGB": "Off tank",
+        "deDE": "Offtank"
+      },
+      "color": "#a0784a",
+      "who": {
+        "role": "tank",
+        "index": 2
+      }
+    },
+    {
+      "id": "melee",
+      "label": {
+        "enGB": "Melee",
+        "deDE": "Nahkampf"
+      },
+      "color": "#ff7d0a",
+      "who": {
+        "role": "melee"
+      }
+    },
+    {
+      "id": "ranged",
+      "label": {
+        "enGB": "Ranged",
+        "deDE": "Fernkampf"
+      },
+      "color": "#69ccf0",
+      "who": {
+        "role": "ranged"
+      }
+    },
+    {
+      "id": "healers",
+      "label": {
+        "enGB": "Healers",
+        "deDE": "Heiler"
+      },
+      "color": "#40e040",
+      "who": {
+        "role": "healer"
+      }
+    },
+    {
+      "id": "hunters",
+      "label": {
+        "enGB": "Hunters",
+        "deDE": "Jäger"
+      },
+      "color": "#abd473",
+      "who": {
+        "role": "hunter"
+      }
+    }
+  ],
+  "phases": [
+    {
+      "id": "countdown",
+      "label": {
+        "enGB": "Pull timer",
+        "deDE": "Pull-Timer"
+      },
+      "when": "countdown",
+      "notes": {
+        "enGB": "The raid waits on the west side of his platform; the main tank already stands at the top of his stairs and pulls him there.",
+        "deDE": "Der Schlachtzug wartet auf der Westseite seiner Plattform; der Haupttank steht schon oben an seiner Treppe und pullt ihn dort."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            -491,
+            2210.8
+          ],
+          "notes": {
+            "enGB": "Already at the top of his stairs before the pull, where you will hold him; pull him at 0.",
+            "deDE": "Schon vor dem Pull oben an seiner Treppe, wo du ihn halten wirst; pulle ihn bei 0."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            -540,
+            2207
+          ]
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            -540,
+            2211
+          ]
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            -540,
+            2215
+          ]
+        },
+        "healers": {
+          "mode": "same",
+          "as": "ranged"
+        },
+        "hunters": {
+          "mode": "fixed",
+          "at": [
+            -507.5,
+            2188.6
+          ]
+        }
+      }
+    },
+    {
+      "id": "pull",
+      "label": {
+        "enGB": "Pull",
+        "deDE": "Pull"
+      },
+      "when": "pull",
+      "lead": 2,
+      "places": {
+        "mt": {
+          "mode": "same-phase"
+        },
+        "ot": {
+          "mode": "same-phase"
+        },
+        "melee": {
+          "mode": "same-phase"
+        },
+        "ranged": {
+          "mode": "same-phase"
+        },
+        "healers": {
+          "mode": "fixed",
+          "at": [
+            -498.2,
+            2211.1
+          ]
+        },
+        "hunters": {
+          "mode": "same-phase"
+        }
+      }
+    },
+    {
+      "id": "normal",
+      "label": {
+        "enGB": "Fight",
+        "deDE": "Kampf"
+      },
+      "when": "normal",
+      "notes": {
+        "enGB": "He stands at the top of his stairs, held by the tanks; melee with him there; healers close; the ranged and the hunter spread 12 yd apart on the platform below for Blood Nova and kill the Blood Beasts.",
+        "deDE": "Er steht oben an seiner Treppe, von den Tanks gehalten; Nahkämpfer bei ihm; Heiler nah; Fernkämpfer und Jäger 12 m auseinander auf der Plattform darunter wegen der Blutnova, und sie töten die Blutbestien."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            -490.8,
+            2211.3
+          ],
+          "holdBoss": true,
+          "notes": {
+            "enGB": "At the top of his stairs, where he stands after walking out of the door: hold him there; taunt him back when the other tank gets Rune of Blood.",
+            "deDE": "Oben an seiner Treppe, wo er nach dem Gang aus der Tür steht: Halte ihn dort; spotte ihn zurück, wenn der andere Tank die Blutrune bekommt."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            -490.8,
+            2213.8
+          ],
+          "notes": {
+            "enGB": "Beside the main tank on the same side of him, so he does not turn round when you take him: taunt him when the main tank gets Rune of Blood.",
+            "deDE": "Neben dem Haupttank auf derselben Seite von ihm, damit er sich beim Übernehmen nicht umdreht: Spotte ihn, wenn der Haupttank die Blutrune bekommt."
+          }
+        },
+        "melee": {
+          "mode": "boss",
+          "distance": 3.8,
+          "angle": -176,
+          "notes": {
+            "enGB": "At his side; hit a Blood Beast only when it comes into your reach.",
+            "deDE": "An seiner Seite; schlage eine Blutbestie nur, wenn sie in deine Reichweite kommt."
+          }
+        },
+        "healers": {
+          "mode": "fixed",
+          "at": [
+            -500.2,
+            2211.3
+          ],
+          "notes": {
+            "enGB": "Close to him, inside 12 yd, so Blood Nova picks the ranged; heal the marked player.",
+            "deDE": "Nah an ihm, innerhalb von 12 m, damit die Blutnova die Fernkämpfer wählt; heile den Gezeichneten."
+          }
+        },
+        "ranged": {
+          "mode": "each",
+          "notes": {
+            "enGB": "Spread 12 yd from everyone: Blood Nova hits everyone within 12 yd of its target. Kill the Blood Beasts first.",
+            "deDE": "12 m Abstand zu allen: Die Blutnova trifft alle im Umkreis von 12 m um ihr Ziel. Töte zuerst die Blutbestien."
+          },
+          "spots": [
+            [
+              -519.6,
+              2220.3
+            ],
+            [
+              -503.3,
+              2234.9
+            ],
+            [
+              -519,
+              2199.9
+            ]
+          ]
+        },
+        "hunters": {
+          "mode": "fixed",
+          "at": [
+            -502.5,
+            2184.6
+          ],
+          "notes": {
+            "enGB": "Apart from the ranged; kill the Blood Beasts first.",
+            "deDE": "Abseits der Fernkämpfer; töte zuerst die Blutbestien."
+          }
+        }
+      }
+    }
+  ],
+  "mechanics": [
+    {
+      "id": "swap",
+      "kind": "swap-rune",
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "stacks": 1,
+      "label": {
+        "enGB": "Tank swap on Rune of Blood",
+        "deDE": "Tankwechsel bei Blutrune"
+      },
+      "notes": {
+        "enGB": "When the other tank gets Rune of Blood, taunt him at once.",
+        "deDE": "Wenn der andere Tank die Blutrune bekommt, spotte ihn sofort."
+      }
+    },
+    {
+      "id": "beasts",
+      "kind": "reach-beast",
+      "slots": [
+        "ranged",
+        "hunters"
+      ],
+      "label": {
+        "enGB": "Blood Beasts in reach",
+        "deDE": "Blutbestien in Reichweite"
+      },
+      "notes": {
+        "enGB": "A Blood Beast you cannot hit from your spot: go into range, kill it, then go back.",
+        "deDE": "Eine Blutbestie, die du von deinem Platz aus nicht triffst: Geh in Reichweite, töte sie und geh dann zurück."
+      }
+    },
+    {
+      "id": "trap",
+      "kind": "trap-beasts",
+      "slots": [
+        "hunters"
+      ],
+      "lead": 5,
+      "label": {
+        "enGB": "Frost Trap before the beasts",
+        "deDE": "Frostfalle vor den Bestien"
+      },
+      "notes": {
+        "enGB": "5 s before the Blood Beasts come: lay a Frost Trap at him so they are slowed, then Disengage back to your spot.",
+        "deDE": "5 s bevor die Blutbestien kommen: Lege eine Frostfalle an ihm, damit sie verlangsamt sind, und spring dann per Rückzug zurück auf deinen Platz."
+      }
+    },
+    {
+      "id": "taunt-beasts",
+      "kind": "taunt-beast",
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "distance": 8,
+      "label": {
+        "enGB": "Taunt beasts off the ranged",
+        "deDE": "Bestien von den Fernkämpfern wegspotten"
+      },
+      "notes": {
+        "enGB": "A Blood Beast about to reach a ranged player (8 yd): taunt it to you.",
+        "deDE": "Eine Blutbestie kurz vor einem Fernkämpfer (8 m): Spotte sie zu dir."
+      }
+    },
+    {
+      "id": "defensives",
+      "kind": "defensive-blood-power",
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "power": 70,
+      "label": {
+        "enGB": "Cooldowns at high Blood Power",
+        "deDE": "Cooldowns bei hoher Blutmacht"
+      },
+      "notes": {
+        "enGB": "From 70 Blood Power on he hits 70 % harder: while you hold him, use your next defensive cooldown (Death Knight: Vampiric Blood, then Icebound Fortitude; Paladin: Divine Protection).",
+        "deDE": "Ab 70 Blutmacht schlägt er 70 % härter: Solange du ihn hältst, zieh deinen nächsten Defensiv-Cooldown (Todesritter: Vampirblut, dann Eisige Gegenwehr; Paladin: Göttlicher Schutz)."
+      }
+    }
+  ],
+  "targets": [
+    {
+      "unit": "beast",
+      "slots": [
+        "ranged",
+        "hunters"
+      ],
+      "pick": "farthest"
+    },
+    {
+      "unit": "beast",
+      "slots": [
+        "melee"
+      ]
+    }
+  ]
+}

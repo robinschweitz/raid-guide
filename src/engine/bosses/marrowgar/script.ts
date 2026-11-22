@@ -9,7 +9,7 @@ import { is25, isHeroic } from "../../types.ts";
 import { schedule, cancel, due } from "../../timers.ts";
 import { next, shuffle } from "../../rng.ts";
 import { angleTo, dist, offset, type Vec } from "../../geometry.ts";
-import { addAura, addThreat, aggroRange, dealDamage, expireAuras, hasAura, kill, physicalTaken, removeAura, victim } from "../../combat.ts";
+import { addAura, addThreat, aggroRange, dealDamage, expireAuras, hasAura, kill, removeAura, strike, victim } from "../../combat.ts";
 import { movePoint, movement, stopMoving } from "../../movement.ts";
 import { endCast, melee, startCast, updateVictim } from "../../creature.ts";
 
@@ -274,10 +274,11 @@ function swing(world: World, boss: Unit, target: Unit): void {
     const hit = players(world).filter((p) => dist(p.pos, target.pos) <= 5).sort((a, b) => dist(a.pos, target.pos) - dist(b.pos, target.pos) || a.id - b.id).slice(0, 2);
     ai.lastSliceTargets = hit.map((p) => p.id);
     emit(world, { e: "spell", unit: boss.id, spell: S.boneSlice, target: target.id });
-    for (const p of hit) dealDamage(world, boss, p, S.boneSlice, ((MARROWGAR.weaponDamage * 2 * berserk) / hit.length) * physicalTaken(p));
+    // [I] Bone Slice rolled on the attack table like a swing (a melee spell can be dodged, parried, blocked).
+    for (const p of hit) strike(world, boss, p, (MARROWGAR.weaponDamage * 2 * berserk) / hit.length, S.boneSlice);
   } else {
     ai.lastSliceTargets = [];
-    dealDamage(world, boss, target, 0, MARROWGAR.weaponDamage * berserk * physicalTaken(target));
+    strike(world, boss, target, MARROWGAR.weaponDamage * berserk);
   }
 }
 

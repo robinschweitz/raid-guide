@@ -1,0 +1,203 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import type { Playbook } from "../src/engine/playbook.ts";
+import { buildScenario } from "../src/engine/scenario.ts";
+import { simulate } from "../src/engine/recording.ts";
+import { step, run } from "../src/engine/world.ts";
+import { eventsOf } from "../src/engine/stream.ts";
+import { armorReduction, dealDamage, hasAura, takenModifier } from "../src/engine/combat.ts";
+import { dist } from "../src/engine/geometry.ts";
+import { SAURFANG } from "../src/engine/bosses/saurfang/script.ts";
+import { ground } from "../src/engine/bosses/saurfang/ground.ts";
+
+const book = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;
+const S = SAURFANG.spells;
+const his_ = (u: { ai: unknown }) => u.ai as { timers: unknown[] };
+
+function pulled(seed = 1) {
+  const s = buildScenario({ playbook: book, seed, start: "pull", difficulty: "10n" });
+  const him = s.world.units.find((u) => u.kind === "boss")!;
+  for (let i = 0; i < 400 && !him.ai.engaged; i++) step(s.world, s.systems);
+  assert.ok(him.ai.engaged, "he is pulled");
+  return { ...s, him };
+}
+
+test("he fights at the top of his stairs (deathbringerPos, z 541.1), not inside the doorway he spawns in; east of the door it ends", () => {
+  assert.ok(Math.abs(ground(-496.3542, 2211.33, 545)! - 541.11) < 0.5);
+  assert.ok(Math.abs(ground(-461.512, 2211.11, 545)! - 541.2) < 0.5, "the doorway behind him");
+  assert.equal(ground(-440, 2211, 545), undefined);
+  const { world } = buildScenario({ playbook: book, seed: 1, start: "pull", difficulty: "10n" });
+  const him = world.units.find((u) => u.kind === "boss")!;
+  assert.ok(Math.hypot(him.pos.x + 496.35, him.pos.y - 2211.33) < 0.2, `he stands at ${him.pos.x}, ${him.pos.y}`);
+  assert.deepEqual([him.maxHp, him.power, him.maxPower], [8785350, 0, 100]);
+});
+
+test("his timers from the pull: Boiling Blood 15.5 s, Blood Nova 17 s (a 1 s cast), Rune of Blood 20 s, the beasts 30 s", () => {
+  const { world, systems } = pulled();
+  const t0 = world.time;
+  run(world, 32000, systems);
+  const at = (spell: number) => (eventsOf(world.events, "spell").find((e) => e.spell === spell)?.t ?? Infinity) - t0;
+  assert.ok(at(S.boilingBlood) >= 15500 && at(S.boilingBlood) <= 16600, `Boiling Blood at ${at(S.boilingBlood)}`);
+  const nova = eventsOf(world.events, "cast").find((e) => e.spell === S.bloodNovaCast)!;
+  assert.ok(nova.t - t0 >= 17000 && nova.t - t0 <= 18100 && nova.ms === 1000, `Blood Nova cast at ${nova.t - t0}`);
+  assert.ok(at(S.runeOfBlood) >= 20000 && at(S.runeOfBlood) <= 21100, `Rune at ${at(S.runeOfBlood)}`);
+  assert.equal(world.units.filter((u) => u.kind === "beast").length, 2, "two Blood Beasts");
+});
+
+test("Blood Power: not from his plain melee (Blood Link needs a spell, l.1710–1714); at 100 he marks a non-tank and it falls to 0", () => {
+  const { world, systems, him } = pulled();
+  his_(him).timers = []; // no Boiling Blood, Blood Nova, Rune or beasts: only his swings
+  run(world, 8000, systems);
+  assert.ok(eventsOf(world.events, "damage").some((e) => e.source === him.id && e.spell === 0), "he swings");
+  assert.equal(him.power, 0, "his melee gives none");
+  him.power = 100;
+  run(world, 2000, systems);
+  const marked = world.units.filter((u) => u.kind === "player" && hasAura(u, S.markOfTheFallenChampion));
+  assert.equal(marked.length, 1);
+  assert.ok(marked[0]!.id !== him.target, "not his tank");
+  assert.equal(him.power, 0);
+});
+
+test("the Mark: every swing hits the marked, landed or avoided (Rising Gods #17939); 4275–4725 through armour, never raised by Blood Power in normal (#17848)", () => {
+  const { world, systems, him } = pulled(5);
+  his_(him).timers = [];
+  him.power = 100;
+  run(world, 2000, systems);
+  const marked = world.units.find((u) => u.kind === "player" && hasAura(u, S.markOfTheFallenChampion))!;
+  him.power = 80;
+  const from = world.events.length;
+  run(world, 20000, systems);
+  const events = world.events.slice(from);
+  const marks = eventsOf(events, "damage").filter((e) => e.spell === S.markDamage && e.unit === marked.id);
+  // Through the marked player's armour (its sheet) and its damage taken auras.
+  const armour = (1 - armorReduction(marked, him.level)) * takenModifier(marked);
+  assert.ok(marks.length > 0);
+  for (const m of marks) assert.ok(m.amount >= Math.floor(4275 * armour) - 1 && m.amount <= Math.ceil(4725 * armour) + 1, `${m.amount} at armour ${armour}`);
+  // His swings in that time: the landed ones are damage events at his victim; the Mark comes on every swing.
+  const landed = eventsOf(events, "damage").filter((e) => e.source === him.id && e.spell === 0).length;
+  assert.ok(marks.length > landed, `${marks.length} Marks, ${landed} landed swings`);
+});
+
+test("his swings: AzerothCore's weapon damage, (177.074 + 805 / 14) × 50.5 to 1.5 times the base, raised by Blood Power, through the tank's armour; the attack table's share lands", () => {
+  const { world, systems, him } = pulled(6);
+  his_(him).timers = [];
+  him.power = 50;
+  const from = world.events.length;
+  run(world, 60000, systems);
+  const tank = world.units[him.target!]!;
+  const sheet = tank.sheet!;
+  const hits = eventsOf(world.events.slice(from), "damage").filter((e) => e.source === him.id && e.spell === 0 && e.unit === tank.id);
+  const factor = 1.5 * (1 - armorReduction(tank, him.level)) * takenModifier(tank);
+  // A normal hit lies in the weapon's range; a crit doubles it; a block takes the block value off.
+  for (const h of hits) assert.ok(h.amount >= Math.floor(11846 * factor) - sheet.blockValue - 1 && h.amount <= Math.ceil(16317 * factor * 2) + 1, `${h.amount}`);
+  // About 60 swings at 1 s: the share that lands is 1 − miss − dodge − parry − (level 83's 0.6 % off each avoidance).
+  const avoided = (5 + sheet.missFromDefense - 0.3 + sheet.realDodge - 0.6 + sheet.realParry - 0.6) / 100;
+  const expected = 60 * (1 - avoided);
+  assert.ok(Math.abs(hits.length - expected) <= 12, `${hits.length} landed, about ${expected.toFixed(1)} expected`);
+});
+
+test("Rune of Blood on his tank: the other tank taunts him off at once (the playbook's rule at 1)", () => {
+  const { world, systems, him } = pulled();
+  const first = him.target;
+  run(world, 23000, systems);
+  assert.ok(him.target !== null && him.target !== first && world.units[him.target]!.role === "tank", "the other tank has him");
+});
+
+test("Blood Nova picks among the players at least 12 yd from him, or the 4 farthest when fewer stand that far (l.1805–1858)", () => {
+  const r = simulate({ playbook: book, seed: 2, start: "pull", difficulty: "10n", seconds: 120 });
+  const frameAt = (t: number) => r.frames.reduce((best, f) => (Math.abs(f.t - t) < Math.abs(best.t - t) ? f : best));
+  const casts = eventsOf(r.events, "cast").filter((e) => e.spell === S.bloodNovaCast);
+  assert.ok(casts.length >= 3);
+  for (const c of casts) {
+    const f = frameAt(c.t), him = f.units.find((u) => u.kind === "boss")!;
+    const living = f.units.filter((u) => u.kind === "player" && u.alive).sort((a, b) => dist(b, him) - dist(a, him));
+    const far = living.filter((u) => dist(u, him) >= 11.5).length;
+    const allowed = new Set(living.slice(0, Math.max(far, Math.min(living.length, 4))).map((u) => u.id));
+    assert.ok(allowed.has(c.target!), `Blood Nova at ${f.units.find((u) => u.id === c.target)?.name}, ${far} stood 12 yd away`);
+  }
+});
+
+test("Frenzy once at 31 %", () => {
+  const { world, him } = pulled();
+  const p = world.units.find((u) => u.kind === "player")!;
+  him.hp = Math.round(him.maxHp * 0.32);
+  dealDamage(world, p, him, 0, him.maxHp * 0.02);
+  assert.ok(hasAura(him, S.frenzy));
+  assert.equal(eventsOf(world.events, "say").filter((e) => e.text === SAURFANG.texts.frenzy).length, 1);
+});
+
+test("his beasts: the hunter lays a Frost Trap at him just before they come and Disengages back; the trap slows them", () => {
+  // The run counts the 10 s pull timer: 50 s are 40 s of the fight.
+  const r = simulate({ playbook: book, seed: 1, start: "pull", difficulty: "10n", seconds: 50 });
+  const z = r.summary.engaged!;
+  const trap = eventsOf(r.events, "spell").find((e) => e.spell === 13809);
+  assert.ok(trap && trap.t - z >= 25000 && trap.t - z < 30000, `the trap at ${trap && trap.t - z}`);
+  assert.equal(r.frames[0]!.units.find((u) => u.id === trap.unit)!.slot, "hunters");
+  assert.ok(eventsOf(r.events, "spell").some((e) => e.spell === 781 && e.unit === trap.unit && e.t >= trap.t), "then Disengage");
+  const beasts = new Set(eventsOf(r.events, "spawn").filter((e) => e.kind === "beast").map((e) => e.unit));
+  assert.ok(eventsOf(r.events, "aura").some((e) => e.spell === 13810 && e.on && beasts.has(e.unit)), "a beast is slowed");
+});
+
+test("the ranged take the farthest beast (crossed); a tank taunts a beast about to reach a ranged", () => {
+  const r = simulate({ playbook: book, seed: 2, start: "pull", difficulty: "10n", seconds: 200 });
+  const frame = r.frames.find((f) => f.units.filter((u) => u.kind === "beast" && u.alive).length === 2 && f.t >= (r.summary.engaged ?? 0) + 32000)!;
+  const beasts = frame.units.filter((u) => u.kind === "beast" && u.alive);
+  const hits = eventsOf(r.events, "damage").filter((e) => e.t > frame.t && e.t <= frame.t + 250 && beasts.some((b) => b.id === e.unit));
+  for (const h of hits) {
+    const p = frame.units.find((u) => u.id === h.source)!;
+    if (p.slot !== "ranged") continue;
+    const far = beasts.reduce((a, b) => (Math.hypot(b.x - p.x, b.y - p.y) > Math.hypot(a.x - p.x, a.y - p.y) ? b : a));
+    assert.equal(h.unit, far.id, `${p.name} hits the farther beast`);
+  }
+  const beastIds = new Set(eventsOf(r.events, "spawn").filter((e) => e.kind === "beast").map((e) => e.unit));
+  assert.ok(eventsOf(r.events, "spell").some((e) => (e.spell === 56222 || e.spell === 62124) && e.target !== null && beastIds.has(e.target)), "a tank taunts a beast");
+});
+
+test("a beast a tank taunted stays his until it dies: he hits it once it reaches him, so the raid's threat cap does not freeze it", () => {
+  // The owner (22 Nov 2026): one beast always stayed alive. The main tank taunted it off a ranged, let
+  // go of it the next step while it was still running to him (out of his reach), went back to the boss,
+  // and no one could hit it any more: everyone stood at the 90 % threat cap under his taunted threat.
+  for (const seed of [2, 7]) {
+    const r = simulate({ playbook: book, seed, start: "pull", difficulty: "10n", seconds: 110 });
+    const engaged = r.summary.engaged ?? 0;
+    const wave = eventsOf(r.events, "spawn").filter((e) => e.kind === "beast" && e.t < engaged + 40000);
+    assert.equal(wave.length, 2, `seed ${seed}: two beasts in the first wave`);
+    for (const beast of wave) {
+      const death = eventsOf(r.events, "death").find((e) => e.unit === beast.unit);
+      assert.ok(death && death.t - beast.t < 30000, `seed ${seed}: beast ${beast.unit} dies within 30 s (${death ? (death.t - beast.t) / 1000 : "never"})`);
+    }
+  }
+});
+
+test("his tanks' cooldowns: the tank who holds him uses his next defensive once his Blood Power reaches the rule's 70, never two at once", async () => {
+  const { DEFENSIVE_SPELLS } = await import("../src/engine/defensives.ts");
+  const { world, systems, him } = pulled(3);
+  const used: { spell: number; tank: string; power: number }[] = [];
+  let seen = world.events.length;
+  while (world.time < 240000 && him.alive) {
+    // Who held him as the step began: the other tank may taunt him later in the same step (Rune of Blood).
+    const holder = him.target;
+    step(world, systems);
+    for (const ev of world.events.slice(seen)) {
+      if (ev.e !== "spell" || !DEFENSIVE_SPELLS.includes(ev.spell)) continue;
+      const tank = world.units[ev.unit]!;
+      assert.equal(holder, tank.id, `${tank.name} holds him when he uses ${ev.spell}`);
+      assert.ok((him.power ?? 0) >= 70, `${tank.name} uses ${ev.spell} at ${him.power} Blood Power`);
+      assert.equal(tank.auras.filter((a) => DEFENSIVE_SPELLS.includes(a.spell)).length, 1, "one of his own at a time");
+      used.push({ spell: ev.spell, tank: tank.cls ?? "", power: him.power ?? 0 });
+    }
+    seen = world.events.length;
+  }
+  assert.ok(used.some((u) => u.spell === 55233 && u.tank === "deathknight"), `the Death Knight uses Vampiric Blood: ${JSON.stringify(used)}`);
+  assert.ok(used.some((u) => u.spell === 498 && u.tank === "paladin"), `the Paladin uses Divine Protection: ${JSON.stringify(used)}`);
+});
+
+test("the Mark never goes to a tank, the one he hits nor the other (Rising Gods #16112, live 5 Nov 2015), nor to one marked already", () => {
+  const { world, systems, him } = pulled(4);
+  for (let i = 0; i < 10; i++) { him.power = 100; run(world, 2000, systems); }
+  const marked = world.units.filter((u) => u.kind === "player" && hasAura(u, S.markOfTheFallenChampion));
+  assert.deepEqual(marked.filter((u) => u.role === "tank").map((u) => u.name), [], "no tank marked");
+  const others = world.units.filter((u) => u.kind === "player" && u.role !== "tank");
+  assert.equal(marked.length, others.length, "every other player marked once");
+});

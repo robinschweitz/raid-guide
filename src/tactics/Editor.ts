@@ -11,6 +11,7 @@ import type { Labels } from "./labels.ts";
 import type { MapPoint } from "./MapSurface.ts";
 import type { WorldMap } from "./WorldMap.ts";
 import type { GameNameLookup } from "../engine/names.ts";
+import type { RaidMember } from "../engine/raid.ts";
 
 export interface GameNames extends GameNameLookup {
   boss: string;
@@ -19,6 +20,12 @@ export interface GameNames extends GameNameLookup {
   heroic: string;
   /** The names of the spells the module's pages name (names.ts spellsNamed), from Spell.dbc. */
   spells: ReadonlyMap<number, string>;
+  /** A class's localized name (ChrClasses.dbc, by the engine's class key). */
+  className(cls: string): string;
+  /** A race's localized name (ChrRaces.dbc). */
+  raceName(race: number, female: boolean): string;
+  /** A GlobalStrings.lua text by key; a missing one is an error. */
+  gameString(key: string): string;
 }
 
 export interface PageData {
@@ -63,6 +70,8 @@ export interface Editor {
   readonly rule: string | null;
   /** The kill order's entry shown instead of the slot's order, if one is picked (its index). */
   readonly target: number | null;
+  /** The raid member shown instead of the slot's order, if one is picked (its index in the raid). */
+  readonly member: number | null;
   readonly icons: Icons | undefined;
   readonly canUndo: boolean;
   readonly dirty: boolean;
@@ -80,8 +89,13 @@ export interface Editor {
   selectSlot(id: string): void;
   selectRule(id: string): void;
   selectTarget(index: number): void;
+  selectMember(index: number): void;
+  /** The raid: the playbook's own, or the ten of before. */
+  raid(): readonly RaidMember[];
+  /** The playbook's own raid, made from the ten on first use; call it inside edit(). */
+  ownRaid(): RaidMember[];
   /** The kill order: the playbook's own, or the boss module's default as slots (isDefault). */
-  targets(): { unit: string; slots: string[]; isDefault: boolean }[];
+  targets(): { unit: string; slots: string[]; pick?: "nearest" | "farthest"; isDefault: boolean }[];
   /** The playbook's own kill order, made from the default on first use; call it inside edit(). */
   ownTargets(): TargetOrder[];
   seek(t: number): void;
@@ -98,6 +112,10 @@ export interface Editor {
   place(): Placement | undefined;
   /** Where the selected slot's spot is drawn in a frame, and what it hangs on. */
   handle(frame: Frame | null): { handle: MapPoint | null; anchor: MapPoint | null };
+  /** Whether a drag of the selected order turns it into a fixed spot (its mode has no spot of its own to move). */
+  dragFixes(): boolean;
+  /** Where the slot's members stand now, a little apart where they share a spot: the start of mode "each". */
+  memberSpotsNow(): [number, number][];
   entrance(): MapPoint;
 
   num(value: number, digits?: number, fixed?: boolean): string;

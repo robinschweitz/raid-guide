@@ -35,7 +35,9 @@ body { margin: 0; background: #0b0e13; color: #dde3ea; font: 13px system-ui, san
 #tactics main { position: relative; min-width: 0; background: #0d1117; }
 #tactics main canvas[hidden], #tactics .room-toggle[hidden] { display: none; }
 #tactics main canvas.room { filter: brightness(0.62) saturate(0.85); pointer-events: none; }
-#tactics .room-toggle { position: absolute; left: 10px; top: 8px; font-size: 12px; background: rgba(13,17,23,.75); border: 1px solid #333d4b; border-radius: 5px; padding: 3px 8px; cursor: pointer; }
+#tactics .map-toggles { position: absolute; left: 10px; top: 8px; z-index: 2; display: flex; gap: 6px; }
+#tactics .map-toggles label[hidden] { display: none; }
+#tactics .room-toggle, #tactics .aura-toggle, #tactics .add-toggle { font-size: 12px; background: rgba(13,17,23,.75); border: 1px solid #333d4b; border-radius: 5px; padding: 3px 8px; cursor: pointer; }
 #tactics main canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #tactics .field { display: grid; gap: 3px; margin: 7px 0; }
 #tactics .field label { color: #9aa4b2; font-size: 11px; }
@@ -57,12 +59,49 @@ body { margin: 0; background: #0b0e13; color: #dde3ea; font: 13px system-ui, san
 #tactics .tl-head { display: flex; align-items: center; gap: 12px; }
 #tactics .bottom canvas { width: 100%; height: 64px; display: block; cursor: pointer; border-radius: 4px; }
 #tactics .time { font-variant-numeric: tabular-nums; color: #c9d2dc; }
-#tactics .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; margin: 2px 0 8px; position: sticky; top: -8px; background: #10141b; padding-top: 6px; z-index: 1; }
-#tactics .tabs button { padding: 5px 4px; position: relative; }
+#tactics .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; margin: 2px 0 8px; position: sticky; top: -8px; background: #10141b; padding-top: 6px; z-index: 1; }
+#tactics .tabs button { padding: 5px 2px; position: relative; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #tactics .tabs button.missing-dot::after { content: ""; position: absolute; top: 4px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: #ffb36b; }
 #tactics main canvas.room.mode-3d { filter: none; }
 #tactics main canvas.overlay3d { cursor: default; }
 #tactics .view-switch { position: absolute; right: 10px; top: 8px; display: flex; gap: 2px; z-index: 2; }
 #tactics .view-switch button { padding: 3px 12px; background: rgba(13,17,23,.85); }
 #tactics .hint.inactive { color: #ffcc55; }
+#tactics .meter .pair button[aria-pressed="true"] { border-color: #ffd200; color: #ffd200; }
+#tactics .meter .check-line { display: block; margin: 6px 0; font-size: 12px; }
+#tactics .meter-rows { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; }
+#tactics .meter-row { position: relative; display: flex; justify-content: space-between; gap: 8px; padding: 2px 6px; font-size: 12px; background: #161b22; border-radius: 2px; cursor: pointer; overflow: hidden; }
+#tactics .meter-row.part { cursor: default; margin-top: 2px; }
+#tactics .meter-row.selected { outline: 1px solid #ffd200; }
+#tactics .meter-row i { position: absolute; inset: 0 auto 0 0; opacity: .45; }
+#tactics .meter-row span { position: relative; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 2px #000; }
+#tactics .meter-row .v { flex: none; }
+#tactics .boss-frames { position: absolute; right: 10px; top: 40px; z-index: 2; display: flex; flex-direction: column; gap: 4px; width: 210px; pointer-events: none; font-size: 11px; }
+#tactics .boss-frame { background: rgba(13,17,23,.85); border: 1px solid #333d4b; border-radius: 3px; padding: 3px; }
+#tactics .boss-frame.boss { border-color: #8a1010; }
+#tactics .boss-frame .bar { position: relative; height: 16px; background: #000; overflow: hidden; display: flex; justify-content: space-between; align-items: center; padding: 0 4px; }
+#tactics .boss-frame .bar.power { height: 10px; margin-top: 2px; font-size: 9px; justify-content: flex-end; }
+#tactics .boss-frame .bar i { position: absolute; inset: 0 auto 0 0; }
+#tactics .boss-frame .bar.hp i { background: #b02020; }
+#tactics .boss-frame .bar.power.energy i { background: #c8c020; }
+#tactics .boss-frame .bar.power.mana i { background: #2850d0; }
+#tactics .boss-frame .bar span { position: relative; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tactics .boss-frame .auras { display: flex; gap: 2px; margin-top: 2px; }
+#tactics .boss-frame .aura { position: relative; width: 16px; height: 16px; border: 1px solid #e03030; pointer-events: auto; }
+#tactics .boss-frame .aura .icon { display: block; }
+#tactics .boss-frame .aura span { position: absolute; right: 0; bottom: -1px; font-size: 9px; font-weight: bold; color: #fff; text-shadow: 0 0 2px #000; }
+#tactics .boss-frames .more { color: #aab; padding-left: 4px; }
+#tactics .raid-frames { position: absolute; left: 10px; top: 38px; z-index: 2; display: flex; flex-direction: column; gap: 2px; pointer-events: none; font-size: 11px; }
+#tactics .raid-frames[hidden] { display: none; }
+#tactics .raid-frame { display: flex; align-items: center; gap: 4px; }
+#tactics .raid-frame .hp { position: relative; width: 104px; height: 18px; background: rgba(13,17,23,.85); border: 1px solid #333d4b; border-radius: 2px; overflow: hidden; }
+#tactics .raid-frame .hp i { position: absolute; inset: 0 auto 0 0; opacity: .75; }
+#tactics .raid-frame .hp span { position: relative; padding-left: 4px; line-height: 18px; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+#tactics .raid-frame.dead .hp span { color: #888; }
+#tactics .raid-frame .auras { display: flex; gap: 2px; }
+#tactics .raid-frame .aura { position: relative; width: 18px; height: 18px; border: 1px solid; border-radius: 2px; pointer-events: auto; }
+#tactics .raid-frame .aura.debuff { border-color: #e03030; }
+#tactics .raid-frame .aura.own { border-color: #40d040; }
+#tactics .raid-frame .aura .icon { display: block; }
+#tactics .raid-frame .aura span { position: absolute; right: 0; bottom: -1px; font-size: 10px; font-weight: bold; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
 `;
