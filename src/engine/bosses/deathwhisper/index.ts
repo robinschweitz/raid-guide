@@ -1,0 +1,139 @@
+// Lady Deathwhisper's boss module: what the engine reads about her. Her fight itself is script.ts.
+// The triggers: her Mana Barrier holds; a wave within the phase's lead; a cultist stands (any kind it
+// becomes); the barrier broke. The reflexes: Death and Decay (8 yd) and a Dark Martyrdom being cast
+// (15 yd) are burning ground; the bodies kill the cultists before her, each by the school that hurts it.
+
+import type { BossModule, Mark, Zone } from "../../boss.ts";
+import type { World } from "../../types.ts";
+import { eventsOf } from "../../stream.ts";
+import texts from "./texts.json" with { type: "json" };
+import { ground } from "./ground.ts";
+import { ADHERENTS, DEATHWHISPER, EVENT_SUMMON_WAVE_P1, FANATICS, burning, cultistsAI, damageTaken, deathwhisperAI, deathwhisperGround, engage, spawnDeathwhisper } from "./script.ts";
+
+const S = DEATHWHISPER.spells;
+const zones = (world: World): Zone[] => burning(world).map((z) => ({ ...z, facing: 0 }));
+const marks = (world: World): Mark[] => zones(world).map((z): Mark => ({ kind: "zone", id: z.id, x: z.pos.x, y: z.pos.y, radius: z.radius, spell: z.spell }));
+/** The fight's zero (her engage), ms of the run. */
+const zero = (world: World) => eventsOf(world.events, "combat").find((e) => e.on)?.t ?? 0;
+const CULTIST_KINDS: readonly string[] = [...FANATICS, ...ADHERENTS];
+const players = (world: World) => new Set(world.units.filter((u) => u.kind === "player").map((u) => u.id));
+
+export const deathwhisper: BossModule = {
+  id: "deathwhisper",
+  room: {
+    map: 631,
+    facing: DEATHWHISPER.facing,
+    // The Oratory's east door, on the landing above the stairs (where the way from Marrowgar's hall comes in).
+    entrance: { x: -512, y: 2211.9 },
+    floor: 51.6,
+    probe: 64,
+    cut: { top: 12, view: 20 },
+    lines: [],
+    castBarHeight: 4,
+    loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
+    ground,
+  },
+  // Her Berserk at 10 min (l.284): a fight still going then ends within a minute; the pull adds its countdown.
+  cap: 700,
+  show: {
+    casts: [S.shadowBolt, S.darkMartyrdomFanatic, S.darkMartyrdomAdherent, S.darkTransformation, S.darkEmpowerment, S.deathchillBolt, S.deathchillBlast, S.curseOfTorpor],
+    swings: [],
+    hud: [S.manaBarrier, S.shadowBolt, S.deathAndDecay, S.berserk, S.darkMartyrdomFanatic, S.darkMartyrdomAdherent],
+    timeline: [{ spell: S.deathAndDecay, mark: "icon", icon: "dnd" }],
+    icons: {
+      dnd: S.deathAndDecay,
+      fanatic: S.necroticStrike, deformedFanatic: S.darkTransformation, reanimatedFanatic: S.fanaticsDetermination,
+      adherent: S.deathchillBolt, empoweredAdherent: S.darkEmpowerment, reanimatedAdherent: S.adherentsDetermination,
+      fallenFanatic: S.darkMartyrdomFanatic, fallenAdherent: S.darkMartyrdomAdherent,
+    },
+    zones: [S.deathAndDecay, S.darkMartyrdomFanatic, S.darkMartyrdomAdherent],
+  },
+  checks: [
+    {
+      id: "barrier", show: "seconds", only: { start: "pull" },
+      label: { enGB: "{spell:70842}: broken after the pull", deDE: "{spell:70842}: gebrochen nach dem Pull" },
+      measure: (world) => {
+        const off = eventsOf(world.events, "aura").find((e) => e.spell === S.manaBarrier && !e.on);
+        return off ? off.t - zero(world) : null;
+      },
+    },
+    {
+      id: "cultistsKilled", show: "count", batch: "sum",
+      label: { enGB: "Cultists killed", deDE: "Kultisten getötet" },
+      measure: (world) => eventsOf(world.events, "death").filter((e) => CULTIST_KINDS.includes(world.units[e.unit]!.kind)).length,
+    },
+    {
+      id: "dndHits", show: "count", bad: 0, batch: "sum",
+      label: { enGB: "{spell:71001}: hits", deDE: "{spell:71001}: Treffer" },
+      measure: (world) => { const p = players(world); return eventsOf(world.events, "damage").filter((e) => e.spell === S.deathAndDecay && p.has(e.unit)).length; },
+    },
+    {
+      id: "martyrdomHits", show: "count", bad: 0, batch: "sum",
+      label: { enGB: "{spell:71236}: hits", deDE: "{spell:71236}: Treffer" },
+      measure: (world) => { const p = players(world); return eventsOf(world.events, "damage").filter((e) => (e.spell === S.darkMartyrdomFanatic || e.spell === S.darkMartyrdomAdherent) && p.has(e.unit)).length; },
+    },
+  ],
+  texts: { names: texts.names, yells: texts.texts },
+  spells: DEATHWHISPER.spells,
+  // creature_template entries and creature_template_model displays; a fallen cultist (feigning death
+  // after Dark Martyrdom, UNIT_FLAG_NOT_SELECTABLE) is not fought.
+  units: {
+    boss: { entry: 36855, display: 30893, attackable: true, staysDead: true },
+    fanatic: { entry: 37890, display: 30967, attackable: true, staysDead: false },
+    deformedFanatic: { entry: 38135, display: 22124, attackable: true, staysDead: false },
+    reanimatedFanatic: { entry: 38009, display: 30968, attackable: true, staysDead: false },
+    adherent: { entry: 37949, display: 30965, attackable: true, staysDead: false },
+    empoweredAdherent: { entry: 38136, display: 30965, attackable: true, staysDead: false },
+    reanimatedAdherent: { entry: 38010, display: 30966, attackable: true, staysDead: false },
+    fallenFanatic: { entry: 37890, display: 30967, attackable: false, staysDead: false },
+    fallenAdherent: { entry: 37949, display: 30965, attackable: false, staysDead: false },
+  },
+  timers: { wave: EVENT_SUMMON_WAVE_P1 },
+  counters: {},
+  spawn: (world, at, facing) => spawnDeathwhisper(world, at, facing),
+  engage: (world, boss, by) => engage(world, boss, by),
+  systems: { ai: [deathwhisperAI, cultistsAI], effects: [deathwhisperGround] },
+  hooks: { damage: damageTaken },
+  triggers: [
+    { id: "barrier", label: { enGB: "{spell:70842} holds", deDE: "{spell:70842} hält" }, when: { aura: "manaBarrier" } },
+    {
+      id: "wave-soon", lead: 5,
+      label: { enGB: "The seconds before a wave of cultists", deDE: "Die Sekunden vor einer Welle von Kultisten" },
+      when: { all: [{ aura: "manaBarrier" }, { timer: "wave", within: "lead" }] },
+    },
+    {
+      id: "adds", label: { enGB: "A cultist stands", deDE: "Ein Kultist steht" },
+      when: { any: CULTIST_KINDS.map((kind) => ({ alive: kind })) },
+    },
+    { id: "phase-two", edge: true, label: { enGB: "{spell:70842} is broken", deDE: "{spell:70842} ist gebrochen" }, when: { all: [{ engaged: true }, { not: { aura: "manaBarrier" } }] } },
+  ],
+  zones,
+  marks,
+  pursuits: () => [],
+  incapacitating: [],
+  // The default kill order (a playbook's own replaces it): every cultist before her, each by the
+  // school that hurts it (the reanimated ones' Determination); the tanks take them all.
+  targets: [
+    { unit: "reanimatedFanatic", roles: ["ranged", "tank"] },
+    { unit: "reanimatedAdherent", roles: ["melee", "hunter", "tank"] },
+    ...["adherent", "empoweredAdherent", "fanatic", "deformedFanatic"].map((unit) => ({ unit, roles: ["tank", "melee", "ranged", "hunter"] as const })),
+  ],
+  mechanics: {
+    "reach-physical": {
+      rule: "reach", units: ["fanatic", "deformedFanatic", "adherent", "empoweredAdherent", "reanimatedAdherent"],
+      label: {
+        enGB: "A cultist that physical damage hurts, out of these slots' reach from their spot: they go into reach, kill it and go back.",
+        deDE: "Ein Kultist, dem körperlicher Schaden schadet, außerhalb der Reichweite dieser Gruppen: Sie gehen in Reichweite, töten ihn und gehen zurück.",
+      },
+    },
+    "reach-magic": {
+      rule: "reach", units: ["fanatic", "deformedFanatic", "adherent", "empoweredAdherent", "reanimatedFanatic"],
+      label: {
+        enGB: "A cultist that magic hurts, out of these slots' reach from their spot: they go into reach, kill it and go back.",
+        deDE: "Ein Kultist, dem Magie schadet, außerhalb der Reichweite dieser Gruppen: Sie gehen in Reichweite, töten ihn und gehen zurück.",
+      },
+    },
+  },
+  reactions: {},
+  starts: [],
+};

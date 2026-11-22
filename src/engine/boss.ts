@@ -51,7 +51,8 @@ export interface TargetRule {
 /** A playbook rule kind as an engine rule. `reach`: into reach of the nearest such unit out of reach from the stage spot. */
 export interface MechanicDef {
   rule: "reach";
-  unit: string;
+  /** The unit kinds it moves the bot to (a creature that changes entry changes kind). */
+  units: readonly string[];
   /** Our words for the editor, with {spell:…} and {unit:…} for game names. */
   label: Words;
 }

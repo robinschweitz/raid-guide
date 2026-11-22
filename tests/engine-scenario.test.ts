@@ -75,3 +75,13 @@ test("criterion 3: rewinding 10 s replays the same future", () => {
   run(back, 10000, systems);
   assert.equal(JSON.stringify(back.events), JSON.stringify(world.events));
 });
+
+test("in a room with a floor everyone stands on it from the start; in a flat room no one has a height", () => {
+  const flat = buildScenario({ playbook: JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook, seed: 1, start: "pull", difficulty: "10n" });
+  assert.ok(flat.world.units.every((u) => u.z === undefined));
+  const book = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
+  const { world } = buildScenario({ playbook: book, seed: 1, start: "pull", difficulty: "10n" });
+  const her = world.units.find((u) => u.kind === "boss")!;
+  assert.ok(Math.abs(her.z! - 51.55) < 0.2, `she stands at ${her.z}`);
+  for (const p of world.units.filter((u) => u.kind === "player")) assert.ok(p.z !== undefined && p.z > 45 && p.z < 64, `${p.name} at ${p.z}`);
+});

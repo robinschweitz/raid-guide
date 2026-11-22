@@ -7,7 +7,7 @@
 
 import type { Unit, World } from "./types.ts";
 import type { Zone } from "./boss.ts";
-import { addThreat, dealDamage, hasAura, heal } from "./combat.ts";
+import { addThreat, dealDamage, hasAura, heal, taunt } from "./combat.ts";
 import { MODELS, inReach } from "./models.ts";
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
 import { movePoint } from "./movement.ts";
@@ -17,6 +17,10 @@ import { boss } from "./director.ts";
 import { isAttackable } from "./units.ts";
 
 export { MODELS } from "./models.ts";
+
+/** The class's taunt: Taunt, Hand of Reckoning, Dark Command, Growl (30 yd, 8 s cooldown each). */
+export const TAUNT: Record<string, number> = { warrior: 355, paladin: 62124, deathknight: 56222, druid: 6795 };
+const TAUNT_RANGE = 30, TAUNT_COOLDOWN = 8000;
 
 /** Disengage (781): a leap of about 20 yd backwards. */
 export const DISENGAGE = 781;
@@ -131,6 +135,20 @@ export const bots: System = (world) => {
     // The module's kill order before the boss: the first rule for its role with a unit in reach, the
     // nearest of them (mod-playerbots' "icc spike"). One out of reach is the playbook's to send someone
     // to (a reach rule such as far-spike).
+    // A tank takes a unit of its kill order that attacks someone who is not a tank: its class taunt
+    // within 30 yd, every 8 s (mod-playerbots' tank strategy, "taunt"). The boss is not one of them:
+    // the main tank holds him from the pull.
+    if (bot.role === "tank" && world.time >= ((bot.ai.tauntReady as number | undefined) ?? 0)) {
+      const loose = pools.filter(({ rule }) => rule.applies(bot)).flatMap(({ units }) => units)
+        .filter((u) => u.alive && u.target !== null && world.units[u.target]?.role !== "tank" && dist(u.pos, bot.pos) <= TAUNT_RANGE + u.combatReach + bot.combatReach)
+        .sort((x, y) => dist(x.pos, bot.pos) - dist(y.pos, bot.pos) || x.id - y.id)[0];
+      if (loose) {
+        const spell = TAUNT[bot.cls ?? ""] ?? 355;
+        emit(world, { e: "spell", unit: bot.id, spell, target: loose.id });
+        taunt(world, bot, loose, spell);
+        bot.ai.tauntReady = world.time + TAUNT_COOLDOWN;
+      }
+    }
     let chosen: Unit | undefined;
     for (const { rule, units } of pools) {
       if (!rule.applies(bot)) continue;

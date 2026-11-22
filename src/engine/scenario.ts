@@ -10,7 +10,7 @@ import { movementWith } from "./movement.ts";
 import { bossOf } from "./bosses/index.ts";
 import { startOf, type BossModule } from "./boss.ts";
 import { assign, boss, director, newRunState, planFor } from "./director.ts";
-import { bots } from "./bots.ts";
+import { bots, TAUNT } from "./bots.ts";
 import { abilities, DK } from "./abilities.ts";
 
 /** A run's start: "pull" (the engine's) or one of the boss module's starts. */
@@ -39,8 +39,6 @@ const ROSTER: { name: string; role: Role; cls: string; hp: number }[] = [
   { name: "Yegos", role: "ranged", cls: "druid", hp: 30000 },
 ];
 
-/** The class's taunt: Taunt, Hand of Reckoning, Dark Command, Growl. */
-const TAUNT: Record<string, number> = { warrior: 355, paladin: 62124, deathknight: 56222, druid: 6795 };
 
 const vec = (pair: [number, number]): Vec => ({ x: pair[0], y: pair[1] });
 
@@ -115,6 +113,9 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
     }
     run.countdownEnd = world.time + startDef.countdown;
   }
+  // A room with a floor (RoomDef.ground): everyone stands on it from the start, searched from above.
+  const ground = module.room.ground;
+  if (ground) for (const unit of inWorld(world)) unit.z = ground(unit.pos.x, unit.pos.y, module.room.probe) ?? module.room.floor;
   run.nextTick = 0;
   return { world, systems: systemsFor(module) };
 }

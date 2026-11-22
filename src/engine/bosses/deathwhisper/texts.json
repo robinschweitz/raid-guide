@@ -1,0 +1,201 @@
+{
+  "source": "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale)",
+  "names": {
+    "36855": {
+      "enGB": "Lady Deathwhisper",
+      "deDE": "Lady Todeswisper"
+    },
+    "37890": {
+      "enGB": "Cult Fanatic",
+      "deDE": "Fanatischer Kultist"
+    },
+    "37949": {
+      "enGB": "Cult Adherent",
+      "deDE": "Treuer Kultist"
+    },
+    "38009": {
+      "enGB": "Reanimated Fanatic",
+      "deDE": "Wiederbelebter Fanatiker"
+    },
+    "38010": {
+      "enGB": "Reanimated Adherent",
+      "deDE": "Wiederbelebter Kultist"
+    },
+    "38135": {
+      "enGB": "Deformed Fanatic",
+      "deDE": "Deformierter Fanatiker"
+    },
+    "38136": {
+      "enGB": "Empowered Adherent",
+      "deDE": "Machterfüllter Kultist"
+    },
+    "38222": {
+      "enGB": "Vengeful Shade",
+      "deDE": "Rachsüchtiger Schatten"
+    }
+  },
+  "texts": [
+    {
+      "creature": 36855,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 17272,
+      "enGB": "You have found your way here, because you are among the few gifted with true vision in a world cursed with blindness.",
+      "deDE": "Ihr fandet hierher, weil Ihr zu denen gehört, die in einer mit Blindheit gestraften Welt sehen können."
+    },
+    {
+      "creature": 36855,
+      "group": 1,
+      "id": 0,
+      "type": 14,
+      "sound": 17273,
+      "enGB": "You can see through the fog that hangs over this world like a shroud, and grasp where true power lies.",
+      "deDE": "Ihr durchblickt den Nebel, der wie ein Schleier auf dieser Welt liegt, und erkennt, wo die wahre Macht liegt."
+    },
+    {
+      "creature": 36855,
+      "group": 2,
+      "id": 0,
+      "type": 14,
+      "sound": 16878,
+      "enGB": "Fix your eyes upon your crude hands: the sinew, the soft meat, the dark blood coursing within.",
+      "deDE": "Richtet Euren Blick auf Eure plumpen Hände: Die Sehnen, das weiche Fleisch, das dunkle Blut, das sie durchströmt."
+    },
+    {
+      "creature": 36855,
+      "group": 3,
+      "id": 0,
+      "type": 14,
+      "sound": 17268,
+      "enGB": "It is a weakness; a crippling flaw....  A joke played by the Creators upon their own creations.",
+      "deDE": "Es ist eine Schwäche, ein lähmender Fehler... Ein Scherz der Schöpfer auf Kosten ihrer eigenen Schöpfungen."
+    },
+    {
+      "creature": 36855,
+      "group": 4,
+      "id": 0,
+      "type": 14,
+      "sound": 17269,
+      "enGB": "The sooner you come to accept your condition as a defect, the sooner you will find yourselves in a position to transcend it.",
+      "deDE": "Je eher Ihr Euren Zustand als Defekt anerkennt, desto eher werdet Ihr ihn überwinden können."
+    },
+    {
+      "creature": 36855,
+      "group": 5,
+      "id": 0,
+      "type": 14,
+      "sound": 17270,
+      "enGB": "Through our Master, all things are possible. His power is without limit, and his will unbending.",
+      "deDE": "Durch unseren Meister ist alles möglich. Seine Macht ist grenzenlos und sein Wille unnachgiebig."
+    },
+    {
+      "creature": 36855,
+      "group": 6,
+      "id": 0,
+      "type": 14,
+      "sound": 17271,
+      "enGB": "Those who oppose him will be destroyed utterly, and those who serve -- who serve wholly, unquestioningly, with utter devotion of mind and soul -- elevated to heights beyond your ken.",
+      "deDE": "Diejenigen, die sich ihm widersetzen, werden restlos zerstört! Diejenigen aber, die ihm dienen - ganz und bedingungslos - werden Macht jenseits Eures Horizonts erfahren."
+    },
+    {
+      "creature": 36855,
+      "group": 7,
+      "id": 0,
+      "type": 14,
+      "sound": 16868,
+      "enGB": "What is this disturbance? You dare trespass upon this hallowed ground? This shall be your final resting place!",
+      "deDE": "Was soll die Störung? Ihr wagt es, heiligen Boden zu betreten? Dies wird der Ort Eurer letzten Ruhe sein!"
+    },
+    {
+      "creature": 36855,
+      "group": 8,
+      "id": 0,
+      "type": 14,
+      "sound": 16877,
+      "enGB": "Enough! I see I must take matters into my own hands!",
+      "deDE": "Genug! Ich sehe, ich muss die Dinge selbst in die Hand nehmen!"
+    },
+    {
+      "creature": 36855,
+      "group": 9,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "%s's Mana Barrier shimmers and fades away!",
+      "deDE": "Die Manabarriere von %s schimmert und löst sich auf!"
+    },
+    {
+      "creature": 36855,
+      "group": 10,
+      "id": 0,
+      "type": 14,
+      "sound": 16876,
+      "enGB": "You are weak, powerless to resist my will!",
+      "deDE": "Ihr seid schwach, unfähig, meinem Willen zu widerstehen!"
+    },
+    {
+      "creature": 36855,
+      "group": 11,
+      "id": 0,
+      "type": 14,
+      "sound": 16873,
+      "enGB": "Take this blessing and show these intruders a taste of the Master's power!",
+      "deDE": "Nutzt diesen Segen, um den Eindringlingen die Macht des Meisters zu zeigen!"
+    },
+    {
+      "creature": 36855,
+      "group": 12,
+      "id": 0,
+      "type": 14,
+      "sound": 16874,
+      "enGB": "I release you from the curse of flesh!",
+      "deDE": "Ich erlöse Euch vom Fluch des Fleisches!"
+    },
+    {
+      "creature": 36855,
+      "group": 13,
+      "id": 0,
+      "type": 14,
+      "sound": 16875,
+      "enGB": "Arise, and exult in your pure form!",
+      "deDE": "Erhebt Euch und frohlocket ob Eurer reinen Form!"
+    },
+    {
+      "creature": 36855,
+      "group": 14,
+      "id": 0,
+      "type": 14,
+      "sound": 16869,
+      "enGB": "Do you yet grasp the futility of your actions?",
+      "deDE": "Erfasst Ihr bereits die Nutzlosigkeit Eurer Handlungen?"
+    },
+    {
+      "creature": 36855,
+      "group": 14,
+      "id": 1,
+      "type": 14,
+      "sound": 16870,
+      "enGB": "Embrace the darkness... darkness eternal.",
+      "deDE": "Umarmt die Finsternis... die ewige Finsternis."
+    },
+    {
+      "creature": 36855,
+      "group": 15,
+      "id": 0,
+      "type": 14,
+      "sound": 16872,
+      "enGB": "This charade has gone on long enough!",
+      "deDE": "Diese Farce ging lange genug!"
+    },
+    {
+      "creature": 36855,
+      "group": 16,
+      "id": 0,
+      "type": 14,
+      "sound": 16871,
+      "enGB": "All part of the Master's plan.... Your end is inevitable....",
+      "deDE": "Genau wie der Meister es plante... Euer Ende ist unausweichlich…"
+    }
+  ]
+}

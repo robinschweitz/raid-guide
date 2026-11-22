@@ -2878,3 +2878,33 @@ Not yet for characters: weapons, helms and shoulders (attached models), the helm
     The training page runs without errors.
   - Not done yet: the editor does not show or edit `targets`. It comes in D2 with her fight, the
     first playbook that needs one.
+- **Boss module, plan D2 (docs/superpowers/plans/2026-11-21-boss-module-d2.md):** Lady Deathwhisper,
+  10-player normal, phase 1 (spec step 9), from `boss_lady_deathwhisper.cpp` and Spell.dbc.
+  - Her module (`src/engine/bosses/deathwhisper/`): the Mana Barrier (every second her missing health
+    comes back from her mana; a hit at least her mana breaks it, resets threat and starts phase 2,
+    where she chases and melees), Shadow Bolt, Death and Decay, Berserk, the waves (three at
+    alternating side doors, 60 s), Empower Cultist (Dark Martyrdom with its 15 yd explosion and the
+    reanimation, Dark Transformation, Dark Empowerment), the fanatics' and adherents' spells, Shroud of
+    the Occult's absorb and the Determination auras by the source's role (decision 7). Health, mana,
+    sizes and timers from AzerothCore; weapon damage [I] as for Marrowgar.
+  - Engine, nothing of hers: units stand on the room's floor from their spawn; a tank taunts a unit of
+    its kill order that attacks someone else (Dark Command now uses the same `taunt`); a mechanic rule
+    may name several unit kinds (a cultist changes kind as it changes entry).
+  - Her playbook (`server/playbooks/deathwhisper.json`) follows the guides' consensus (Warcraft Tavern
+    Lady Deathwhisper 10, WoW.com 2010; Icy Veins refused the fetch): the raid close to her dais, one
+    tank per side taking that side's adds, everyone on the adds by the school that hurts them, back on
+    her barrier after, out of Death and Decay and away from Dark Martyrdom. Neither guide gives a kill
+    order: the nearest add, by school.
+  - Six 10N seeds: the barrier breaks at 169–186 s, she dies at 273–324 s, 9 cultists killed, the
+    tanks taunt 6–9 times, Dark Martyrdom hits no one, one death in six runs; Death and Decay still
+    lands 31–55 ticks (mostly the first tick on the target's group before they step out).
+  - Checked: tests 390 pass (2 skipped), all 36 reference runs identical, the gate passes. In the
+    browser: the editor's boss choice lists "Lady Todeswisper"; her preview runs to her death with the
+    adds' icons, her Shadow Bolt cast bar, the stages and her four checks in deDE and enGB; the
+    training page shows her, her name and cast bar, the bots on the floor (z 49.5) and her aggro yell;
+    no errors.
+  - Not modelled [I]: Necrotic Strike's healing absorb, Curse of Torpor's cooldown increase, Vampiric
+    Might's self-heal; her intro yells; Darnavan (decision 6). The engine's own result line says "Boss
+    off his spot" for her too.
+  - Plan D3: her mana bar in the HUD and the editor, the editor's kill-order list, phase 2's spells
+    (step 10).

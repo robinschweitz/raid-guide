@@ -239,11 +239,11 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
     const def = module.mechanics[rule.kind];
     if (!def) throw new Error(`boss module "${module.id}" has no mechanic rule "${rule.kind}"`);
     const far = inWorld(world)
-      .filter((u) => u.kind === def.unit && u.alive && !inReach(unit, u, order.spot))
+      .filter((u) => def.units.includes(u.kind) && u.alive && !inReach(unit, u, order.spot))
       .sort((x, y) => dist(x.pos, unit.pos) - dist(y.pos, unit.pos) || x.id - y.id)[0];
     if (!far) continue;
     const spot = offset(far.pos, angleTo(far.pos, order.spot), Math.max(1, reach(unit, far) - 3));
-    return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 1.5, why: { kind: "rule", rule: rule.id, unit: def.unit } };
+    return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 1.5, why: { kind: "rule", rule: rule.id, unit: far.kind } };
   }
   return order;
 }

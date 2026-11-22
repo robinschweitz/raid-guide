@@ -1,0 +1,466 @@
+{
+  "version": 2,
+  "boss": "deathwhisper",
+  "title": "Lady Deathwhisper",
+  "middle": [
+    -634.7,
+    2211.4
+  ],
+  "entrance": [
+    -550,
+    2211.9
+  ],
+  "sources": [
+    "https://www.warcrafttavern.com/wotlk/guides/lady-deathwhisper-10/",
+    "https://www.engadget.com/2010-06-03-wow-coms-guide-to-lady-deathwhisper.html"
+  ],
+  "allow": [
+    "avoid aoe"
+  ],
+  "slots": [
+    {
+      "id": "mt",
+      "label": {
+        "enGB": "Main tank",
+        "deDE": "Haupttank"
+      },
+      "color": "#c79c6e",
+      "who": {
+        "role": "tank",
+        "index": 1
+      }
+    },
+    {
+      "id": "ot",
+      "label": {
+        "enGB": "Off tank",
+        "deDE": "Offtank"
+      },
+      "color": "#a0784a",
+      "who": {
+        "role": "tank",
+        "index": 2
+      }
+    },
+    {
+      "id": "melee",
+      "label": {
+        "enGB": "Melee",
+        "deDE": "Nahkampf"
+      },
+      "color": "#ff7d0a",
+      "who": {
+        "role": "melee"
+      }
+    },
+    {
+      "id": "ranged",
+      "label": {
+        "enGB": "Ranged",
+        "deDE": "Fernkampf"
+      },
+      "color": "#69ccf0",
+      "who": {
+        "role": "ranged"
+      }
+    },
+    {
+      "id": "healers",
+      "label": {
+        "enGB": "Healers",
+        "deDE": "Heiler"
+      },
+      "color": "#40e040",
+      "who": {
+        "role": "healer"
+      }
+    },
+    {
+      "id": "hunters",
+      "label": {
+        "enGB": "Hunters",
+        "deDE": "Jäger"
+      },
+      "color": "#abd473",
+      "who": {
+        "role": "hunter"
+      }
+    }
+  ],
+  "phases": [
+    {
+      "id": "countdown",
+      "label": {
+        "enGB": "Pull timer",
+        "deDE": "Pull-Timer"
+      },
+      "when": "countdown",
+      "notes": {
+        "enGB": "The raid waits at the foot of the stairs; the main tank walks up to pull her.",
+        "deDE": "Der Schlachtzug wartet am Fuß der Treppe; der Haupttank geht vor und pullt sie."
+      },
+      "places": {
+        "mt": {
+          "mode": "pull",
+          "notes": {
+            "enGB": "Pull her from just outside her aggro range.",
+            "deDE": "Pulle sie von knapp außerhalb ihrer Aggroreichweite."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            -560,
+            2207
+          ]
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            -560,
+            2211
+          ]
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            -560,
+            2215
+          ]
+        },
+        "healers": {
+          "mode": "same",
+          "as": "ranged"
+        },
+        "hunters": {
+          "mode": "same",
+          "as": "ranged"
+        }
+      }
+    },
+    {
+      "id": "pull",
+      "label": {
+        "enGB": "Pull",
+        "deDE": "Pull"
+      },
+      "when": "pull",
+      "lead": 2,
+      "places": {
+        "mt": {
+          "mode": "same-phase"
+        },
+        "ot": {
+          "mode": "same-phase"
+        },
+        "melee": {
+          "mode": "same-phase"
+        },
+        "ranged": {
+          "mode": "same-phase"
+        },
+        "healers": {
+          "mode": "same-phase"
+        },
+        "hunters": {
+          "mode": "same-phase"
+        }
+      }
+    },
+    {
+      "id": "phase-two",
+      "label": {
+        "enGB": "Phase 2",
+        "deDE": "Phase 2"
+      },
+      "when": "phase-two",
+      "notes": {
+        "enGB": "The barrier is gone: she comes down to fight. Threat was reset: damage dealers wait for the main tank.",
+        "deDE": "Die Barriere ist weg: Sie kämpft selbst. Die Bedrohung wurde zurückgesetzt: Die Schadensklassen warten auf den Haupttank."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            -627,
+            2211.4
+          ],
+          "notes": {
+            "enGB": "Pick her up in front of her dais.",
+            "deDE": "Nimm sie vor ihrem Podest auf."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            -610,
+            2200
+          ],
+          "notes": {
+            "enGB": "Take any adds still standing.",
+            "deDE": "Nimm die Adds, die noch stehen."
+          }
+        },
+        "melee": {
+          "mode": "boss",
+          "distance": 7,
+          "angle": 180
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            -606,
+            2211
+          ]
+        },
+        "healers": {
+          "mode": "same",
+          "as": "ranged"
+        },
+        "hunters": {
+          "mode": "same",
+          "as": "ranged"
+        }
+      }
+    },
+    {
+      "id": "adds",
+      "label": {
+        "enGB": "Adds",
+        "deDE": "Adds"
+      },
+      "when": "adds",
+      "notes": {
+        "enGB": "Cultists stand: everyone kills them, each with the damage that hurts it, and goes back on her barrier. Out of Death and Decay and away from Dark Martyrdom.",
+        "deDE": "Kultisten stehen: Alle töten sie, jeder mit dem Schaden, der ihnen schadet, und gehen danach wieder auf ihre Barriere. Raus aus Tod und Verfall und weg vom Dunklen Martyrium."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            -610,
+            2186
+          ],
+          "notes": {
+            "enGB": "Take the adds of your side as they come through the doors, before they reach the raid, and hold them here.",
+            "deDE": "Nimm die Adds deiner Seite, wenn sie durch die Türen kommen, bevor sie den Schlachtzug erreichen, und halte sie hier."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            -610,
+            2236
+          ],
+          "notes": {
+            "enGB": "Take the adds of your side as they come through the doors, before they reach the raid, and hold them here.",
+            "deDE": "Nimm die Adds deiner Seite, wenn sie durch die Türen kommen, bevor sie den Schlachtzug erreichen, und halte sie hier."
+          }
+        },
+        "melee": {
+          "mode": "boss",
+          "distance": 7,
+          "angle": 0
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            -606,
+            2211
+          ]
+        },
+        "healers": {
+          "mode": "same",
+          "as": "ranged"
+        },
+        "hunters": {
+          "mode": "same",
+          "as": "ranged"
+        }
+      }
+    },
+    {
+      "id": "wave-soon",
+      "label": {
+        "enGB": "Before a wave",
+        "deDE": "Vor einer Welle"
+      },
+      "when": "wave-soon",
+      "lead": 5,
+      "places": {
+        "mt": {
+          "mode": "same-phase",
+          "phase": "adds"
+        },
+        "ot": {
+          "mode": "same-phase",
+          "phase": "adds"
+        },
+        "melee": {
+          "mode": "same-phase",
+          "phase": "adds"
+        },
+        "ranged": {
+          "mode": "same-phase",
+          "phase": "adds"
+        },
+        "healers": {
+          "mode": "same-phase",
+          "phase": "adds"
+        },
+        "hunters": {
+          "mode": "same-phase",
+          "phase": "adds"
+        }
+      }
+    },
+    {
+      "id": "normal",
+      "label": {
+        "enGB": "Barrier",
+        "deDE": "Barriere"
+      },
+      "when": "normal",
+      "notes": {
+        "enGB": "Her Mana Barrier holds and no cultist stands: everyone on her barrier, close to her dais.",
+        "deDE": "Ihre Manabarriere hält und kein Kultist steht: Alle auf ihre Barriere, nah an ihrem Podest."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            -612,
+            2200
+          ]
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            -612,
+            2222
+          ]
+        },
+        "melee": {
+          "mode": "boss",
+          "distance": 7,
+          "angle": 0,
+          "notes": {
+            "enGB": "In front of her dais, in reach of her.",
+            "deDE": "Vor ihrem Podest, in ihrer Reichweite."
+          }
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            -606,
+            2211
+          ],
+          "notes": {
+            "enGB": "28 yd from her: in reach of her and of both tanks' adds.",
+            "deDE": "28 m von ihr: in Reichweite von ihr und von den Adds beider Tanks."
+          }
+        },
+        "healers": {
+          "mode": "same",
+          "as": "ranged"
+        },
+        "hunters": {
+          "mode": "same",
+          "as": "ranged"
+        }
+      }
+    }
+  ],
+  "mechanics": [
+    {
+      "id": "cultists-physical",
+      "kind": "reach-physical",
+      "slots": [
+        "melee",
+        "hunters"
+      ],
+      "label": {
+        "enGB": "Cultists in reach",
+        "deDE": "Kultisten in Reichweite"
+      },
+      "notes": {
+        "enGB": "A cultist you cannot hit from your spot: go to it, kill it, then go back.",
+        "deDE": "Ein Kultist, den du von deinem Platz aus nicht triffst: Geh hin, töte ihn und geh dann zurück."
+      }
+    },
+    {
+      "id": "cultists-magic",
+      "kind": "reach-magic",
+      "slots": [
+        "ranged"
+      ],
+      "label": {
+        "enGB": "Cultists in reach",
+        "deDE": "Kultisten in Reichweite"
+      },
+      "notes": {
+        "enGB": "A cultist you cannot hit from your spot: go into range, kill it, then go back.",
+        "deDE": "Ein Kultist, den du von deinem Platz aus nicht triffst: Geh in Reichweite, töte ihn und geh dann zurück."
+      }
+    }
+  ],
+  "targets": [
+    {
+      "unit": "reanimatedFanatic",
+      "slots": [
+        "ranged",
+        "mt",
+        "ot"
+      ]
+    },
+    {
+      "unit": "reanimatedAdherent",
+      "slots": [
+        "melee",
+        "hunters",
+        "mt",
+        "ot"
+      ]
+    },
+    {
+      "unit": "adherent",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "hunters"
+      ]
+    },
+    {
+      "unit": "empoweredAdherent",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "hunters"
+      ]
+    },
+    {
+      "unit": "fanatic",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "hunters"
+      ]
+    },
+    {
+      "unit": "deformedFanatic",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "hunters"
+      ]
+    }
+  ]
+}

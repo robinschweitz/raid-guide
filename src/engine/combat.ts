@@ -83,6 +83,18 @@ export function kill(world: World, unit: Unit): void {
   for (const other of inWorld(world)) if (other.threat[unit.id] !== undefined) delete other.threat[unit.id];
 }
 
+/**
+ * A taunt (SPELL_AURA_MOD_TAUNT with the attack-me effect): the caster's threat becomes the top of the
+ * creature's list plus one and it turns on the caster at once; the aura lasts 3 s.
+ */
+export function taunt(world: World, caster: Unit, creature: Unit, spell: number): void {
+  const top = Math.max(0, ...creature.threat.filter((v) => v !== undefined));
+  creature.threat[caster.id] = top + 1;
+  creature.target = caster.id;
+  emit(world, { e: "target", unit: creature.id, target: caster.id });
+  addAura(world, creature, spell, 3000, caster);
+}
+
 export const hasAura = (unit: Unit, spell: number): boolean => unit.auras.some((aura) => aura.spell === spell);
 
 export function addAura(world: World, unit: Unit, spell: number, durationMs: number, source: Unit): void {

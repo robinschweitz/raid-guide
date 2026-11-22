@@ -154,7 +154,7 @@ export const marrowgar: BossModule = {
   targets: [{ unit: "spike", roles: ["healer", "melee", "ranged", "hunter"] }],
   mechanics: {
     "far-spike": {
-      rule: "reach", unit: "spike",
+      rule: "reach", units: ["spike"],
       label: {
         enGB: "A {unit:36619} these slots cannot hit from their spot: they go into range, kill it and go back. The rule wins over the stage.",
         deDE: "Ein {unit:36619}, den diese Gruppen von ihrem Platz aus nicht treffen: Sie gehen in Reichweite, töten ihn und gehen zurück. Die Regel geht vor der Phase.",
