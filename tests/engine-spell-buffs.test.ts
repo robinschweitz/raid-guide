@@ -46,22 +46,40 @@ test("a held aura's amount takes the caster's EFFECT1 spell mod at apply (Calcul
   assert.ok(Math.abs(spellPowerShare(mage, spellInfo(42833), 0, "direct") - before - 1174 * coefficient) <= 1);
 });
 
-test("Surge of Power 71601: Surging Power at once and every 2 s, up to 10 stacks of 105; it stays after 20 s (no link in AzerothCore)", () => {
+test("Surge of Power 71601: Surging Power at once and every 2 s, up to 10 stacks of 105; it ends with Surge of Power (SAE l.1346–1366)", () => {
   const { world, mage, systems } = lab(() => null);
   const base = spellPowerShare(mage, spellInfo(42833), 0, "direct");
   castTriggered(world, mage, mage, 71601, 0);
   assert.equal(mage.auras.find((a) => a.spell === 71600)?.stacks ?? 1, 1);
   run(world, 18_050, systems);
   assert.equal(mage.auras.find((a) => a.spell === 71600)!.stacks, 10);
-  const stacks = eventsOf(world.events, "aura").filter((e) => e.spell === 71600).map((e) => e.stacks);
+  const stacks = eventsOf(world.events, "aura").filter((e) => e.spell === 71600 && e.on).map((e) => e.stacks);
   assert.deepEqual(stacks, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "an aura event for every stack");
-  run(world, 10_000, systems);
-  assert.ok(!mage.auras.some((a) => a.spell === 71601), "Surge of Power ended");
-  assert.equal(mage.auras.find((a) => a.spell === 71600)!.stacks, 10, "Surging Power did not");
   assert.deepEqual(mage.auras.find((a) => a.spell === 71600)!.amounts, { 0: 1050, 1: 1050 }, "the amounts times the stacks (SAE l.580)");
   // 10 × 105 spell power in the share.
   const coefficient = base / Math.trunc(mage.sheet!.spellPower);
   assert.ok(Math.abs(spellPowerShare(mage, spellInfo(42833), 0, "direct") - base - 1050 * coefficient) <= 1);
+  run(world, 10_000, systems);
+  // CleanupTriggeredSpells: 71601's effect 0 triggers 71600, whose duration is unlimited, and 71601 lasts 20 s, not its
+  // amplitude of 2 s: 71600 goes with it, at the same ms (the reference capture: 42 of 43 removals within 3 ms).
+  const off = (spell: number) => eventsOf(world.events, "aura").filter((e) => e.spell === spell && !e.on).map((e) => e.t);
+  assert.ok(!mage.auras.some((a) => a.spell === 71601 || a.spell === 71600), "both ended");
+  assert.deepEqual(off(71600), off(71601));
+  assert.equal(off(71601).length, 1);
+  assert.equal(spellPowerShare(mage, spellInfo(42833), 0, "direct"), base);
+});
+
+test("CleanupTriggeredSpells' exception: a periodic trigger that lasts exactly its amplitude leaves its unlimited trigger (SAE l.1359–1362)", (t) => {
+  // Made up: Surge of Power lasting its amplitude, 2 s. The rule is AzerothCore's ("needed for spell 43680").
+  const surge = recordOf(71601)!;
+  t.after(defineSpellForTest(990021, { ...surge, cast: { ...surge.cast!, duration: 2000, maxDuration: 2000 } }));
+  POSITIVITY_CHECKED.add(990021);
+  t.after(() => { POSITIVITY_CHECKED.delete(990021); });
+  const { world, mage, systems } = lab(() => null);
+  castTriggered(world, mage, mage, 990021, 0);
+  run(world, 5_000, systems);
+  assert.ok(!mage.auras.some((a) => a.spell === 990021), "the short Surge ended");
+  assert.ok(mage.auras.some((a) => a.spell === 71600), "its Surging Power stays");
 });
 
 test("Pushing the Limit 70753: cast speed × 100 / 112 for 5 s (U l.13153–13163)", () => {

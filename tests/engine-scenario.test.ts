@@ -60,10 +60,14 @@ test("criterion 1: the same seed gives an identical log", () => {
 test("criterion 2: a 30 s scenario runs in under 0.3 s", () => {
   const { world, systems } = buildScenario({ seed: 1, start: "storm", difficulty: "10n", playbook });
   step(world, systems); // warm-up of the code paths
-  const t0 = performance.now();
+  // The process's own CPU time, not the wall clock: `npm test` runs the test files in parallel
+  // processes, and their contention made the wall time of this run jump from about 60 ms alone to over
+  // 400 ms in a full suite. The criterion is the engine's cost.
+  const t0 = process.cpuUsage();
   run(world, 30000, systems);
-  const ms = performance.now() - t0;
-  assert.ok(ms < 300, `took ${ms.toFixed(0)} ms`);
+  const used = process.cpuUsage(t0);
+  const ms = (used.user + used.system) / 1000;
+  assert.ok(ms < 300, `took ${ms.toFixed(0)} ms of CPU`);
 });
 
 test("criterion 3: rewinding 10 s replays the same future", () => {

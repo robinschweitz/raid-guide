@@ -1,0 +1,10004 @@
+{
+ "source": "AzerothCore reference server via the reference client (tools/parity-spells.ts exact)",
+ "taken": "2026-11-22T21:50:41.858Z",
+ "server": {
+  "azerothcore": "32fd3472aa74961c91cb9bc942ee3e0a44b36779",
+  "modPlayerbots": "ecc4a537a3b43056e412fae63fb4a4271849b472",
+  "modPlayerbotsPatch": "server/patches/mod-playerbots-training.patch applied (blob dd27650011c4adffc1d471b6604fee8b1caf2278)",
+  "recorded": "2026-11-23, after the capture, from the checkouts the reference server is built from (server/build.sh); not re-captured"
+ },
+ "distance": 20,
+ "names": {
+  "12051": "Hervorrufung",
+  "42833": "Feuerball",
+  "42859": "Versengen",
+  "42873": "Feuerschlag",
+  "42891": "Pyroschlag",
+  "55360": "Lebende Bombe"
+ },
+ "buffs": [
+  43046,
+  48938,
+  48470,
+  48162,
+  43002,
+  48074,
+  48942,
+  57623
+ ],
+ "buffRefreshes": [
+  {
+   "t": 1050.7151,
+   "due": [
+    43046,
+    25898,
+    48934,
+    48938,
+    48470,
+    48162,
+    43002,
+    48074,
+    48942,
+    57623
+   ]
+  },
+  {
+   "t": 1154.6493000001,
+   "due": [
+    57623
+   ]
+  },
+  {
+   "t": 1258.1675,
+   "due": [
+    57623
+   ]
+  }
+ ],
+ "casts": [
+  {
+   "spell": 42833,
+   "start": 25113,
+   "go": 24493,
+   "castMs": 2263,
+   "gcdMs": 0,
+   "clearcasting": false,
+   "max": 25113
+  },
+  {
+   "spell": 42891,
+   "start": 25113,
+   "go": 24395,
+   "castMs": 3970,
+   "gcdMs": 0,
+   "clearcasting": false,
+   "max": 25113
+  },
+  {
+   "spell": 42859,
+   "start": 25113,
+   "go": 24852,
+   "castMs": 1191,
+   "gcdMs": 1500,
+   "clearcasting": false,
+   "max": 25113
+  },
+  {
+   "spell": 42873,
+   "start": 25113,
+   "go": 24427,
+   "castMs": null,
+   "gcdMs": 1500,
+   "clearcasting": false,
+   "max": 25113
+  },
+  {
+   "spell": 55360,
+   "start": 25113,
+   "go": 24395,
+   "castMs": null,
+   "gcdMs": 1500,
+   "clearcasting": false,
+   "max": 25113
+  }
+ ],
+ "evocation": {
+  "before": 12657,
+  "max": 25113,
+  "rows": [
+   {
+    "kind": "log",
+    "t": 1795384233.825,
+    "event": "SPELL_CAST_START",
+    "source": "0x0000000000000069",
+    "dest": "0x0000000000000000",
+    "params": [
+     "12051",
+     "Hervorrufung",
+     "64"
+    ]
+   },
+   {
+    "kind": "log",
+    "t": 1795384233.826,
+    "event": "SPELL_CAST_SUCCESS",
+    "source": "0x0000000000000069",
+    "dest": "0x0000000000000069",
+    "params": [
+     "12051",
+     "Hervorrufung",
+     "64"
+    ],
+    "serverMs": 46848607
+   },
+   {
+    "kind": "succeeded",
+    "t": 1339.038,
+    "name": "Hervorrufung",
+    "gcdMs": 1500
+   },
+   {
+    "kind": "log",
+    "t": 1795384233.827,
+    "event": "SPELL_AURA_APPLIED",
+    "source": "0x0000000000000069",
+    "dest": "0x0000000000000069",
+    "params": [
+     "12051",
+     "Hervorrufung",
+     "64",
+     "BUFF"
+    ]
+   },
+   {
+    "kind": "log",
+    "t": 1795384235.126,
+    "event": "SPELL_AURA_APPLIED_DOSE",
+    "source": "0x0000000000000069",
+    "dest": "0x0000000000000069",
+    "params": [
+     "71600",
+     "Kraftsog",
+     "1",
+     "BUFF",
+     "6"
+    ]
+   },
+   {
+    "kind": "log",
+    "t": 1795384235.411,
+    "event": "SPELL_PERIODIC_ENERGIZE",
+    "source": "0x0000000000000069",
+    "dest": "0x0000000000000069",
+    "params": [
+     "12051",
+     "Hervorrufung",
+     "64",
+     "3766",
+     "0"
+    ]
+   },
+   {
+    "kind": "log",
+    "t": 1795384235.411,
+    "event": "SPELL_PERIODIC_HEAL",
+    "source": "0x0000000000000069",
+    "dest": "0x0000000000000069",
+    "params": [
+     "12051",
+     "Hervorrufung",
+     "64",
+     "0",
+     "0",
+     "0",
+     "nil"
+    ]
+   },
+   {
+    "kind": "log",
+    "t": 1795384236.99,
+    "event": "SPELL_PERIODIC_ENERGIZE",
+    "source": "0x0000000000000069",
+    "dest": "0x0000000000000069",
+    "params": [
+     "12051",
+     "Hervorrufung",
+     "64",
+     "3766",
+     "0"
+    ]
+   },
+   {
+    "kind": "log",
+    "t": 1795384236.99,
+    "event": "SPELL_PERIODIC_HEAL",
+    "source": "0x0000000000000069",
+    "dest": "0x0000000000000069",
+    "params": [
+     "12051",
+     "Hervorrufung",
+     "64",
+     "0",
+     "0",
+     "0",
+     "nil"
+    ]
+   },
+   {
+    "kind": "log",
+    "t": 1795384237.126,
+    "event": "SPELL_AURA_APPLIED_DOSE",
+    "source": "0x0000000000000069",
+    "dest": "0x0000000000000069",
+    "params": [
+     "71600",
+     "Kraftsog",
+     "1",
+     "BUFF",
+     "7"
+    ]
+   },
+   {
+    "kind": "log",
+    "t": 1795384238.587,
+    "event": "SPELL_PERIODIC_ENERGIZE",
+    "source": "0x0000000000000069",
+    "dest": "0x0000000000000069",
+    "params": [
+     "12051",
+     "Hervorrufung",
+     "64",
+     "3766",
+     "0"
+    ]
+   },
+   {
+    "kind": "log",
+    "t": 1795384238.587,
+    "event": "SPELL_PERIODIC_HEAL",
+    "source": "0x0000000000000069",
+    "dest": "0x0000000000000069",
+    "params": [
+     "12051",
+     "Hervorrufung",
+     "64",
+     "0",
+     "0",
+     "0",
+     "nil"
+    ]
+   },
+   {
+    "kind": "log",
+    "t": 1795384239.139,
+    "event": "SPELL_AURA_APPLIED_DOSE",
+    "source": "0x0000000000000069",
+    "dest": "0x0000000000000069",
+    "params": [
+     "71600",
+     "Kraftsog",
+     "1",
+     "BUFF",
+     "8"
+    ]
+   },
+   {
+    "kind": "log",
+    "t": 1795384240.189,
+    "event": "SPELL_PERIODIC_ENERGIZE",
+    "source": "0x0000000000000069",
+    "dest": "0x0000000000000069",
+    "params": [
+     "12051",
+     "Hervorrufung",
+     "64",
+     "3766",
+     "0"
+    ]
+   },
+   {
+    "kind": "log",
+    "t": 1795384240.19,
+    "event": "SPELL_PERIODIC_HEAL",
+    "source": "0x0000000000000069",
+    "dest": "0x0000000000000069",
+    "params": [
+     "12051",
+     "Hervorrufung",
+     "64",
+     "0",
+     "0",
+     "0",
+     "nil"
+    ]
+   },
+   {
+    "kind": "log",
+    "t": 1795384240.19,
+    "event": "SPELL_AURA_REMOVED",
+    "source": "0x0000000000000069",
+    "dest": "0x0000000000000069",
+    "params": [
+     "12051",
+     "Hervorrufung",
+     "64",
+     "BUFF"
+    ]
+   },
+   {
+    "kind": "log",
+    "t": 1795384241.12,
+    "event": "SPELL_AURA_APPLIED_DOSE",
+    "source": "0x0000000000000069",
+    "dest": "0x0000000000000069",
+    "params": [
+     "71600",
+     "Kraftsog",
+     "1",
+     "BUFF",
+     "9"
+    ]
+   }
+  ]
+ },
+ "rows": [
+  {
+   "kind": "log",
+   "t": 1795383951.886,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1057.1,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795383954.122,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000000",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46568890
+  },
+  {
+   "kind": "log",
+   "t": 1795383954.122,
+   "event": "SPELL_MISSED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "MISS",
+    "nil"
+   ]
+  },
+  {
+   "kind": "succeeded",
+   "t": 1059.335,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795383954.122,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71601",
+    "Kraftsog",
+    "1"
+   ],
+   "serverMs": 46568890
+  },
+  {
+   "kind": "succeeded",
+   "t": 1059.335,
+   "name": "Kraftsog",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795383954.122,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383954.123,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71601",
+    "Kraftsog",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383956.117,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "2"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383958.118,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "3"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383960.121,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "4"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383962.136,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "5"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383964.12,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "6"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383964.74,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42891",
+    "Pyroschlag",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1069.953,
+   "name": "Pyroschlag",
+   "castMs": 3970
+  },
+  {
+   "kind": "log",
+   "t": 1795383966.117,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "7"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383968.119,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "8"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383968.7,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000000",
+   "params": [
+    "42891",
+    "Pyroschlag",
+    "4"
+   ],
+   "serverMs": 46583470
+  },
+  {
+   "kind": "log",
+   "t": 1795383968.7,
+   "event": "SPELL_MISSED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42891",
+    "Pyroschlag",
+    "4",
+    "MISS",
+    "nil"
+   ]
+  },
+  {
+   "kind": "succeeded",
+   "t": 1073.913,
+   "name": "Pyroschlag",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795383970.119,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "9"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383972.118,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "10"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383974.116,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71601",
+    "Kraftsog",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383974.118,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383980.403,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42859",
+    "Versengen",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1085.616,
+   "name": "Versengen",
+   "castMs": 1191
+  },
+  {
+   "kind": "log",
+   "t": 1795383981.585,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42859",
+    "Versengen",
+    "4"
+   ],
+   "serverMs": 46596353
+  },
+  {
+   "kind": "succeeded",
+   "t": 1086.798,
+   "name": "Versengen",
+   "gcdMs": 1500
+  },
+  {
+   "kind": "log",
+   "t": 1795383981.586,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42859",
+    "Versengen",
+    "4",
+    "2198",
+    "-1",
+    "4",
+    "549",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383981.586,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "78",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383981.586,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1"
+   ],
+   "serverMs": 46596353
+  },
+  {
+   "kind": "succeeded",
+   "t": 1086.799,
+   "name": "Kampfeshitze",
+   "gcdMs": 1500
+  },
+  {
+   "kind": "log",
+   "t": 1795383981.586,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "13",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383981.587,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383981.592,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "22959",
+    "Verbessertes Versengen",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383981.772,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46596541
+  },
+  {
+   "kind": "succeeded",
+   "t": 1086.986,
+   "name": "Entzünden",
+   "gcdMs": 1500
+  },
+  {
+   "kind": "log",
+   "t": 1795383981.786,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383983.771,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "439",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383983.771,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383983.771,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71605",
+    "Entzogene Kraft",
+    "64"
+   ],
+   "serverMs": 46598533
+  },
+  {
+   "kind": "succeeded",
+   "t": 1088.984,
+   "name": "Entzogene Kraft",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795383983.772,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71605",
+    "Entzogene Kraft",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383984.875,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383985.784,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "439",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383985.784,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383985.785,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383986.135,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42873",
+    "Feuerschlag",
+    "4"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383986.136,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42873",
+    "Feuerschlag",
+    "4"
+   ],
+   "serverMs": 46600898
+  },
+  {
+   "kind": "succeeded",
+   "t": 1091.349,
+   "name": "Feuerschlag",
+   "gcdMs": 1500
+  },
+  {
+   "kind": "log",
+   "t": 1795383986.137,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42873",
+    "Feuerschlag",
+    "4",
+    "4350",
+    "-1",
+    "4",
+    "483",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383986.137,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "205",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383986.137,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "34",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383986.174,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46600945
+  },
+  {
+   "kind": "succeeded",
+   "t": 1091.388,
+   "name": "Entzünden",
+   "gcdMs": 1500
+  },
+  {
+   "kind": "log",
+   "t": 1795383986.19,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383988.187,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "870",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383988.187,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383990.174,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "870",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383990.174,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383990.174,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383994.037,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "55360",
+    "Lebende Bombe",
+    "4"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383994.037,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "55360",
+    "Lebende Bombe",
+    "4"
+   ],
+   "serverMs": 46608792
+  },
+  {
+   "kind": "succeeded",
+   "t": 1099.25,
+   "name": "Lebende Bombe",
+   "gcdMs": 1500
+  },
+  {
+   "kind": "log",
+   "t": 1795383994.038,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "55360",
+    "Lebende Bombe",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383997.037,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "55360",
+    "Lebende Bombe",
+    "4",
+    "1104",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795383997.258,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1102.471,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795383999.537,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46614290
+  },
+  {
+   "kind": "succeeded",
+   "t": 1104.75,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384000.042,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "55360",
+    "Lebende Bombe",
+    "4",
+    "994",
+    "-1",
+    "4",
+    "110",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384000.292,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "4382",
+    "-1",
+    "4",
+    "1095",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384000.97,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1106.183,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384003.02,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "55360",
+    "Lebende Bombe",
+    "4",
+    "1104",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384003.219,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46617983
+  },
+  {
+   "kind": "succeeded",
+   "t": 1108.432,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384003.771,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71605",
+    "Entzogene Kraft",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384004.02,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "9688",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384004.02,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384004.021,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384004.188,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46618950
+  },
+  {
+   "kind": "succeeded",
+   "t": 1109.401,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384004.204,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384004.576,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1109.79,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384006.022,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "55360",
+    "Lebende Bombe",
+    "4",
+    "1932",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384006.022,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "55360",
+    "Lebende Bombe",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384006.023,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "55362",
+    "Lebende Bombe",
+    "4"
+   ],
+   "serverMs": 46620776
+  },
+  {
+   "kind": "succeeded",
+   "t": 1111.236,
+   "name": "Lebende Bombe",
+   "gcdMs": 1500
+  },
+  {
+   "kind": "log",
+   "t": 1795384006.023,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "55362",
+    "Lebende Bombe",
+    "4",
+    "2411",
+    "-1",
+    "4",
+    "602",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384006.024,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "215",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384006.024,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1"
+   ],
+   "serverMs": 46620776
+  },
+  {
+   "kind": "succeeded",
+   "t": 1111.236,
+   "name": "Kampfeshitze",
+   "gcdMs": 1500
+  },
+  {
+   "kind": "log",
+   "t": 1795384006.024,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300002D1003E34",
+   "params": [
+    "55362",
+    "Lebende Bombe",
+    "4",
+    "3013",
+    "3012",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384006.035,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300002C1003DD9",
+   "params": [
+    "55362",
+    "Lebende Bombe",
+    "4",
+    "3013",
+    "2971",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384006.036,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "215",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384006.036,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1"
+   ],
+   "serverMs": 46620776
+  },
+  {
+   "kind": "succeeded",
+   "t": 1111.249,
+   "name": "Kampfeshitze",
+   "gcdMs": 1500
+  },
+  {
+   "kind": "log",
+   "t": 1795384006.037,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384006.17,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46620938
+  },
+  {
+   "kind": "succeeded",
+   "t": 1111.383,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384006.171,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46620938
+  },
+  {
+   "kind": "succeeded",
+   "t": 1111.384,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384006.82,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46621591
+  },
+  {
+   "kind": "succeeded",
+   "t": 1112.033,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384007.607,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "6415",
+    "-1",
+    "4",
+    "712",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384007.607,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64"
+   ],
+   "serverMs": 46622372
+  },
+  {
+   "kind": "succeeded",
+   "t": 1112.82,
+   "name": "Freizaubern",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384007.607,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384007.608,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384007.772,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46622542
+  },
+  {
+   "kind": "succeeded",
+   "t": 1112.985,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384008.12,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1113.333,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384009.788,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "3702",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384009.788,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384010.369,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46625137
+  },
+  {
+   "kind": "succeeded",
+   "t": 1115.582,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384010.37,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384011.138,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "7343",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384011.138,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384011.138,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1"
+   ],
+   "serverMs": 46625909
+  },
+  {
+   "kind": "succeeded",
+   "t": 1116.351,
+   "name": "Kampfeshitze",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384011.139,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384011.376,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46626147
+  },
+  {
+   "kind": "succeeded",
+   "t": 1116.589,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384011.571,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1116.784,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384011.604,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "22959",
+    "Verbessertes Versengen",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384013.373,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "3319",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384013.373,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384013.825,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46628596
+  },
+  {
+   "kind": "succeeded",
+   "t": 1119.037,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384014.604,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "3998",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384015.085,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1120.298,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384015.388,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "3319",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384015.388,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384015.388,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384017.301,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46632064
+  },
+  {
+   "kind": "succeeded",
+   "t": 1122.514,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384018.069,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "6275",
+    "-1",
+    "4",
+    "697",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384018.069,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384018.069,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384018.172,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46632937
+  },
+  {
+   "kind": "succeeded",
+   "t": 1123.385,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384018.174,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384018.489,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1123.702,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384020.204,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1255",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384020.205,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384020.739,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000000",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46635511
+  },
+  {
+   "kind": "log",
+   "t": 1795384020.739,
+   "event": "SPELL_MISSED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "MISS",
+    "nil"
+   ]
+  },
+  {
+   "kind": "succeeded",
+   "t": 1125.952,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384021.137,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384021.974,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1127.187,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384022.171,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1255",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384022.172,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384022.172,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384024.235,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46639001
+  },
+  {
+   "kind": "succeeded",
+   "t": 1129.448,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384025.003,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "3267",
+    "-1",
+    "4",
+    "816",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384025.536,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1130.749,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384027.773,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46642529
+  },
+  {
+   "kind": "succeeded",
+   "t": 1132.986,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384028.539,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "5786",
+    "-1",
+    "4",
+    "1446",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384028.539,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384028.539,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384028.571,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46643337
+  },
+  {
+   "kind": "succeeded",
+   "t": 1133.784,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384028.575,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384029.019,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1134.232,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384030.569,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1157",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384030.57,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384031.268,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46646040
+  },
+  {
+   "kind": "succeeded",
+   "t": 1136.481,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384032.041,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "4232",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384032.572,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1157",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384032.572,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384032.572,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384032.669,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1137.882,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384034.919,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46649691
+  },
+  {
+   "kind": "succeeded",
+   "t": 1140.132,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384035.705,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "4154",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384036.186,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1141.399,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384038.441,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46653210
+  },
+  {
+   "kind": "succeeded",
+   "t": 1143.654,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384038.442,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71601",
+    "Kraftsog",
+    "1"
+   ],
+   "serverMs": 46653210
+  },
+  {
+   "kind": "succeeded",
+   "t": 1143.655,
+   "name": "Kraftsog",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384038.442,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384038.443,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71601",
+    "Kraftsog",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384039.22,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "4014",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384039.768,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1144.982,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384040.436,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "2"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384042.019,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46656789
+  },
+  {
+   "kind": "succeeded",
+   "t": 1147.232,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384042.436,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "3"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384042.786,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "7738",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384042.786,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384042.787,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384042.973,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46657746
+  },
+  {
+   "kind": "succeeded",
+   "t": 1148.186,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384042.984,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384043.255,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1148.468,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384044.436,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "4"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384044.986,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1547",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384044.986,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384045.504,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46660275
+  },
+  {
+   "kind": "succeeded",
+   "t": 1150.717,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384046.276,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "8415",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384046.276,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64"
+   ],
+   "serverMs": 46661048
+  },
+  {
+   "kind": "succeeded",
+   "t": 1151.489,
+   "name": "Freizaubern",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384046.277,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384046.277,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1"
+   ],
+   "serverMs": 46661048
+  },
+  {
+   "kind": "succeeded",
+   "t": 1151.49,
+   "name": "Kampfeshitze",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384046.277,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384046.278,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384046.474,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "5"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384046.572,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46661345
+  },
+  {
+   "kind": "succeeded",
+   "t": 1151.785,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384047.491,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48938",
+    "Großer Segen der Weisheit",
+    "2",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384047.498,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48938",
+    "Großer Segen der Weisheit",
+    "2",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384048.453,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "6"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384048.57,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1965",
+    "-1",
+    "4",
+    "491",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384048.57,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384050.438,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "7"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384050.587,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "2456",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384050.588,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384050.588,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384050.776,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1155.989,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384052.453,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "8"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384053.036,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46667799
+  },
+  {
+   "kind": "succeeded",
+   "t": 1158.249,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384053.037,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384053.802,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "7524",
+    "-1",
+    "4",
+    "1880",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384053.802,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64"
+   ],
+   "serverMs": 46668569
+  },
+  {
+   "kind": "succeeded",
+   "t": 1159.015,
+   "name": "Freizaubern",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384053.802,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384053.803,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384054.169,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46668942
+  },
+  {
+   "kind": "succeeded",
+   "t": 1159.382,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384054.189,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384054.34,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1159.553,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384054.442,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "9"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384056.168,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1504",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384056.168,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384056.27,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384056.452,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "10"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384056.621,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46671388
+  },
+  {
+   "kind": "succeeded",
+   "t": 1161.834,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384056.622,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384057.403,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "5433",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384057.953,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1163.166,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384058.171,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1504",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384058.171,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384058.171,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384058.438,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71601",
+    "Kraftsog",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384058.439,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384060.209,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46674982
+  },
+  {
+   "kind": "succeeded",
+   "t": 1165.421,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384060.987,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "6426",
+    "-1",
+    "4",
+    "714",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384060.987,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384060.987,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384061.37,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46676137
+  },
+  {
+   "kind": "succeeded",
+   "t": 1166.582,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384061.372,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384061.487,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1166.7,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384063.369,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1285",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384063.37,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384063.741,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46678514
+  },
+  {
+   "kind": "succeeded",
+   "t": 1168.953,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384064.525,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "4120",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384065.089,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1170.302,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384065.372,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1028",
+    "-1",
+    "4",
+    "257",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384065.372,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384065.373,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384067.322,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46682096
+  },
+  {
+   "kind": "succeeded",
+   "t": 1172.535,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384068.105,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "4114",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384068.791,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1174.004,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384071.041,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000000",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46685816
+  },
+  {
+   "kind": "log",
+   "t": 1795384071.041,
+   "event": "SPELL_MISSED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "MISS",
+    "nil"
+   ]
+  },
+  {
+   "kind": "succeeded",
+   "t": 1176.254,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384072.405,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1177.618,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384074.658,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46689432
+  },
+  {
+   "kind": "succeeded",
+   "t": 1179.87,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384075.456,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "7158",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384075.457,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384075.457,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384075.767,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46690541
+  },
+  {
+   "kind": "succeeded",
+   "t": 1180.98,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384075.776,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384075.958,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1181.171,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384077.791,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1431",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384077.791,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384078.21,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46692984
+  },
+  {
+   "kind": "succeeded",
+   "t": 1183.423,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384078.987,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "3386",
+    "-1",
+    "4",
+    "846",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384078.987,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64"
+   ],
+   "serverMs": 46693754
+  },
+  {
+   "kind": "succeeded",
+   "t": 1184.2,
+   "name": "Freizaubern",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384078.988,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384079.469,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1184.682,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384079.771,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1431",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384079.772,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384079.772,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384081.736,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46696502
+  },
+  {
+   "kind": "succeeded",
+   "t": 1186.949,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384081.737,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384082.506,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "6903",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384082.506,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384082.507,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384082.57,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46697337
+  },
+  {
+   "kind": "succeeded",
+   "t": 1187.783,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384082.575,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384082.991,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1188.204,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384084.569,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1380",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384084.57,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384084.57,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71605",
+    "Entzogene Kraft",
+    "64"
+   ],
+   "serverMs": 46699329
+  },
+  {
+   "kind": "succeeded",
+   "t": 1189.783,
+   "name": "Entzogene Kraft",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384084.571,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71605",
+    "Entzogene Kraft",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384085.253,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000000",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46700024
+  },
+  {
+   "kind": "log",
+   "t": 1795384085.253,
+   "event": "SPELL_MISSED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "MISS",
+    "nil"
+   ]
+  },
+  {
+   "kind": "succeeded",
+   "t": 1190.466,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384086.391,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1191.604,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384086.571,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1380",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384086.571,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384086.571,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384088.655,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46703423
+  },
+  {
+   "kind": "succeeded",
+   "t": 1193.868,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384089.426,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "9863",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384089.426,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384089.426,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1"
+   ],
+   "serverMs": 46704201
+  },
+  {
+   "kind": "succeeded",
+   "t": 1194.639,
+   "name": "Kampfeshitze",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384089.438,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384089.438,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384089.79,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46704552
+  },
+  {
+   "kind": "succeeded",
+   "t": 1195.003,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384089.838,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384090.054,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1195.267,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384091.773,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1578",
+    "-1",
+    "4",
+    "394",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384091.773,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384092.303,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46707078
+  },
+  {
+   "kind": "succeeded",
+   "t": 1197.516,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384093.104,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "4957",
+    "-1",
+    "4",
+    "550",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384093.543,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1198.756,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384093.77,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1775",
+    "-1",
+    "4",
+    "197",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384093.77,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384093.771,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384095.803,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46710570
+  },
+  {
+   "kind": "succeeded",
+   "t": 1201.016,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384096.571,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "5562",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384096.571,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64"
+   ],
+   "serverMs": 46711344
+  },
+  {
+   "kind": "succeeded",
+   "t": 1201.784,
+   "name": "Freizaubern",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384096.571,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384096.925,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1202.137,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384099.192,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46713967
+  },
+  {
+   "kind": "succeeded",
+   "t": 1204.405,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384099.192,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384099.424,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384099.977,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "5554",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384100.57,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1205.783,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384102.807,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46717582
+  },
+  {
+   "kind": "succeeded",
+   "t": 1208.019,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384103.593,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "4959",
+    "-1",
+    "4",
+    "551",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384104.005,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1209.218,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384104.571,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71605",
+    "Entzogene Kraft",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384106.27,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46721045
+  },
+  {
+   "kind": "succeeded",
+   "t": 1211.482,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384107.052,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "3170",
+    "-1",
+    "4",
+    "792",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384107.475,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1212.687,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384109.737,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46724507
+  },
+  {
+   "kind": "succeeded",
+   "t": 1214.95,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384110.522,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "4088",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384110.988,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1216.202,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384113.238,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46728014
+  },
+  {
+   "kind": "succeeded",
+   "t": 1218.451,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384114.023,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "3980",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384114.574,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1219.787,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384116.835,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46731611
+  },
+  {
+   "kind": "succeeded",
+   "t": 1222.048,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384117.621,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "5704",
+    "-1",
+    "4",
+    "1425",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384117.622,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384117.622,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384117.771,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46732540
+  },
+  {
+   "kind": "succeeded",
+   "t": 1222.984,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384117.776,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384118.136,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1223.349,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384119.788,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1140",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384119.788,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384120.388,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46735164
+  },
+  {
+   "kind": "succeeded",
+   "t": 1225.6,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384121.171,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "7249",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384121.171,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64"
+   ],
+   "serverMs": 46735938
+  },
+  {
+   "kind": "succeeded",
+   "t": 1226.383,
+   "name": "Freizaubern",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384121.171,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384121.171,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1"
+   ],
+   "serverMs": 46735938
+  },
+  {
+   "kind": "succeeded",
+   "t": 1226.384,
+   "name": "Kampfeshitze",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384121.172,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384121.172,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384121.371,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46736137
+  },
+  {
+   "kind": "succeeded",
+   "t": 1226.583,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384121.642,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1226.855,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384123.371,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "2019",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384123.371,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384123.902,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46738674
+  },
+  {
+   "kind": "succeeded",
+   "t": 1229.114,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384123.902,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384124.672,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "7245",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384124.672,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384124.673,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384124.972,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46739748
+  },
+  {
+   "kind": "succeeded",
+   "t": 1230.185,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384125.159,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1230.372,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384126.969,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "2458",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384126.97,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384127.403,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46742179
+  },
+  {
+   "kind": "succeeded",
+   "t": 1232.615,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384128.189,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "7249",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384128.189,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384128.189,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1"
+   ],
+   "serverMs": 46742959
+  },
+  {
+   "kind": "succeeded",
+   "t": 1233.402,
+   "name": "Kampfeshitze",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384128.19,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384128.57,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46743343
+  },
+  {
+   "kind": "succeeded",
+   "t": 1233.783,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384128.777,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1233.989,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384130.571,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "2678",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384130.571,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384131.037,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46745808
+  },
+  {
+   "kind": "succeeded",
+   "t": 1236.25,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384131.821,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "4215",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384132.256,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1237.468,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384132.57,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "2411",
+    "-1",
+    "4",
+    "267",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384132.57,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384132.57,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384134.505,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000000",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46749278
+  },
+  {
+   "kind": "log",
+   "t": 1795384134.505,
+   "event": "SPELL_MISSED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "MISS",
+    "nil"
+   ]
+  },
+  {
+   "kind": "succeeded",
+   "t": 1239.717,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384135.806,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1241.018,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384138.069,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46752830
+  },
+  {
+   "kind": "succeeded",
+   "t": 1243.282,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384138.171,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384138.855,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "7207",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384138.855,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384138.856,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384138.975,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46753745
+  },
+  {
+   "kind": "succeeded",
+   "t": 1244.187,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384138.989,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384139.538,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1244.75,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384140.972,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1441",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384140.972,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384141.804,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46756575
+  },
+  {
+   "kind": "succeeded",
+   "t": 1247.017,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384142.574,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "4136",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384142.988,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1441",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384142.989,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384142.989,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384143.29,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1248.503,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384145.538,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46760311
+  },
+  {
+   "kind": "succeeded",
+   "t": 1250.75,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384146.32,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "6389",
+    "-1",
+    "4",
+    "709",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384146.321,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384146.321,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384146.57,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46761342
+  },
+  {
+   "kind": "succeeded",
+   "t": 1251.783,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384146.575,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384146.874,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1252.086,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384148.573,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1150",
+    "-1",
+    "4",
+    "127",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384148.573,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384149.124,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46763902
+  },
+  {
+   "kind": "succeeded",
+   "t": 1254.336,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384149.923,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "4017",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384150.573,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1277",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384150.573,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384150.573,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384151.054,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48938",
+    "Großer Segen der Weisheit",
+    "2",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384151.059,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48938",
+    "Großer Segen der Weisheit",
+    "2",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384154.261,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1259.473,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384156.522,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46771294
+  },
+  {
+   "kind": "succeeded",
+   "t": 1261.735,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384157.289,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "3794",
+    "-1",
+    "4",
+    "421",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384157.857,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1263.07,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384160.103,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46774873
+  },
+  {
+   "kind": "succeeded",
+   "t": 1265.315,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384160.103,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71601",
+    "Kraftsog",
+    "1"
+   ],
+   "serverMs": 46774873
+  },
+  {
+   "kind": "succeeded",
+   "t": 1265.316,
+   "name": "Kraftsog",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384160.104,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384160.105,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71601",
+    "Kraftsog",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384160.888,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "4046",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384161.586,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1266.799,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384162.093,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "2"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384163.855,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46778623
+  },
+  {
+   "kind": "succeeded",
+   "t": 1269.068,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384164.105,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "3"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384164.626,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "4506",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384164.626,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64"
+   ],
+   "serverMs": 46779404
+  },
+  {
+   "kind": "succeeded",
+   "t": 1269.839,
+   "name": "Freizaubern",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384164.626,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384165.123,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1270.336,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384166.087,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "4"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384167.377,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000000",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46782155
+  },
+  {
+   "kind": "log",
+   "t": 1795384167.377,
+   "event": "SPELL_MISSED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "MISS",
+    "nil"
+   ]
+  },
+  {
+   "kind": "succeeded",
+   "t": 1272.589,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384167.378,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384168.089,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "5"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384168.671,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1273.884,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384170.087,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "6"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384170.921,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46785690
+  },
+  {
+   "kind": "succeeded",
+   "t": 1276.133,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384171.694,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "5004",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384172.094,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "7"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384172.209,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1277.422,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384174.103,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "8"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384174.472,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46789241
+  },
+  {
+   "kind": "succeeded",
+   "t": 1279.685,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384175.239,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "4603",
+    "-1",
+    "4",
+    "511",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384175.838,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1281.051,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384176.091,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "9"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384178.108,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46792881
+  },
+  {
+   "kind": "succeeded",
+   "t": 1283.321,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384178.109,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "10"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384178.876,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "9397",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384178.876,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64"
+   ],
+   "serverMs": 46793654
+  },
+  {
+   "kind": "succeeded",
+   "t": 1284.089,
+   "name": "Freizaubern",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384178.877,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384178.888,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384178.992,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46793763
+  },
+  {
+   "kind": "succeeded",
+   "t": 1284.205,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384179.009,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384179.622,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1284.834,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384180.106,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71601",
+    "Kraftsog",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384180.107,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384180.97,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1879",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384180.97,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384181.905,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46796680
+  },
+  {
+   "kind": "succeeded",
+   "t": 1287.118,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384181.906,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384182.688,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "7192",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384182.688,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384182.688,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1"
+   ],
+   "serverMs": 46797466
+  },
+  {
+   "kind": "succeeded",
+   "t": 1287.9,
+   "name": "Kampfeshitze",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384182.689,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384182.689,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384182.971,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1879",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384182.971,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384182.971,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384182.973,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46797745
+  },
+  {
+   "kind": "succeeded",
+   "t": 1288.185,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384182.977,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384183.152,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1288.365,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384184.959,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "2140",
+    "-1",
+    "4",
+    "237",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384184.959,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384185.408,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46800185
+  },
+  {
+   "kind": "succeeded",
+   "t": 1290.621,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384186.187,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "7017",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384186.187,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384186.188,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384186.557,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46801337
+  },
+  {
+   "kind": "succeeded",
+   "t": 1291.77,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384186.605,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1291.818,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384188.557,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "2591",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384188.557,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384188.858,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46803638
+  },
+  {
+   "kind": "succeeded",
+   "t": 1294.071,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384189.638,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "7024",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384189.638,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384189.639,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1"
+   ],
+   "serverMs": 46804414
+  },
+  {
+   "kind": "succeeded",
+   "t": 1294.851,
+   "name": "Kampfeshitze",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384189.639,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384189.772,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46804547
+  },
+  {
+   "kind": "succeeded",
+   "t": 1294.984,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384190.289,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1295.501,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384191.773,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "2430",
+    "-1",
+    "4",
+    "269",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384191.773,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384191.773,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71605",
+    "Entzogene Kraft",
+    "64"
+   ],
+   "serverMs": 46806543
+  },
+  {
+   "kind": "succeeded",
+   "t": 1296.985,
+   "name": "Entzogene Kraft",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384191.774,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71605",
+    "Entzogene Kraft",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384192.519,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46807292
+  },
+  {
+   "kind": "succeeded",
+   "t": 1297.731,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384193.289,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "4496",
+    "-1",
+    "4",
+    "1123",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384193.773,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "2699",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384193.773,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384193.773,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384193.822,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1299.035,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384196.071,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46810847
+  },
+  {
+   "kind": "succeeded",
+   "t": 1301.284,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384196.842,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "8802",
+    "-1",
+    "4",
+    "977",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384196.842,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384196.843,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384196.958,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46811737
+  },
+  {
+   "kind": "succeeded",
+   "t": 1302.17,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384196.99,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384197.572,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1302.785,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384198.973,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1408",
+    "-1",
+    "4",
+    "352",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384198.974,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384199.64,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384199.858,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46814634
+  },
+  {
+   "kind": "succeeded",
+   "t": 1305.07,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384200.625,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "9726",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384200.625,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384200.625,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1"
+   ],
+   "serverMs": 46815405
+  },
+  {
+   "kind": "succeeded",
+   "t": 1305.838,
+   "name": "Kampfeshitze",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384200.626,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384200.626,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384200.974,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1584",
+    "-1",
+    "4",
+    "176",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384200.974,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384200.974,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384200.977,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46815745
+  },
+  {
+   "kind": "succeeded",
+   "t": 1306.189,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384200.988,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384201.189,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1306.402,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384202.97,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "2543",
+    "-1",
+    "4",
+    "282",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384202.971,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384203.44,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46818220
+  },
+  {
+   "kind": "succeeded",
+   "t": 1308.653,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384204.241,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "9898",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384204.241,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384204.241,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384204.571,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46819346
+  },
+  {
+   "kind": "succeeded",
+   "t": 1309.784,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384204.811,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1310.024,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384206.574,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "3391",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384206.574,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384207.074,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46821847
+  },
+  {
+   "kind": "succeeded",
+   "t": 1312.286,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384207.842,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "8595",
+    "-1",
+    "4",
+    "954",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384207.843,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384207.843,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1"
+   ],
+   "serverMs": 46822623
+  },
+  {
+   "kind": "succeeded",
+   "t": 1313.055,
+   "name": "Kampfeshitze",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384207.843,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384208.173,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46822952
+  },
+  {
+   "kind": "succeeded",
+   "t": 1313.386,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384208.507,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1313.719,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384210.176,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "3414",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384210.176,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384210.742,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46825522
+  },
+  {
+   "kind": "succeeded",
+   "t": 1315.954,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384211.524,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "5613",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384211.772,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71605",
+    "Entzogene Kraft",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384212.172,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1317.384,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384212.172,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "3414",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384212.173,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384212.173,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384214.42,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46829199
+  },
+  {
+   "kind": "succeeded",
+   "t": 1319.633,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384215.191,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "7344",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384215.191,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64"
+   ],
+   "serverMs": 46829970
+  },
+  {
+   "kind": "succeeded",
+   "t": 1320.403,
+   "name": "Freizaubern",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384215.191,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384215.192,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384215.389,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46830168
+  },
+  {
+   "kind": "succeeded",
+   "t": 1320.601,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384215.408,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384215.775,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1320.987,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384217.359,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1322",
+    "-1",
+    "4",
+    "146",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384217.359,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384217.839,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "48108",
+    "Kampfeshitze",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384218.055,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46832831
+  },
+  {
+   "kind": "succeeded",
+   "t": 1323.268,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384218.056,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12536",
+    "Freizaubern",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384218.827,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "4132",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384219.418,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1468",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384219.418,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384219.418,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384219.461,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1324.674,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384221.671,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46836452
+  },
+  {
+   "kind": "succeeded",
+   "t": 1326.884,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384222.455,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "4124",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384222.872,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1328.084,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384225.123,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46839902
+  },
+  {
+   "kind": "succeeded",
+   "t": 1330.335,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384225.124,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71601",
+    "Kraftsog",
+    "1"
+   ],
+   "serverMs": 46839902
+  },
+  {
+   "kind": "succeeded",
+   "t": 1330.336,
+   "name": "Kraftsog",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384225.124,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384225.125,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71601",
+    "Kraftsog",
+    "1",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384225.904,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "7283",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "true",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384225.904,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "29077",
+    "Meister der Elemente",
+    "64",
+    "186",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384225.905,
+   "event": "SPELL_DRAIN",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "44450",
+    "Ausgebrannt",
+    "4",
+    "31",
+    "0",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384226.158,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4"
+   ],
+   "serverMs": 46840939
+  },
+  {
+   "kind": "succeeded",
+   "t": 1331.37,
+   "name": "Entzünden",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384226.172,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384226.527,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ]
+  },
+  {
+   "kind": "start",
+   "t": 1331.739,
+   "name": "Feuerball",
+   "castMs": 2263
+  },
+  {
+   "kind": "log",
+   "t": 1795384227.124,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "2"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384228.173,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1165",
+    "-1",
+    "4",
+    "291",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384228.173,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384228.787,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4"
+   ],
+   "serverMs": 46843568
+  },
+  {
+   "kind": "succeeded",
+   "t": 1334,
+   "name": "Feuerball",
+   "gcdMs": 0
+  },
+  {
+   "kind": "log",
+   "t": 1795384229.191,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "3"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384229.572,
+   "event": "SPELL_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "42833",
+    "Feuerball",
+    "4",
+    "4440",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384230.16,
+   "event": "SPELL_PERIODIC_DAMAGE",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "1456",
+    "-1",
+    "4",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384230.16,
+   "event": "SPELL_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "67545",
+    "Machterfülltes Feuer",
+    "64",
+    "65",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384230.16,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0xF1300079AA006192",
+   "params": [
+    "12654",
+    "Entzünden",
+    "4",
+    "DEBUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384231.122,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "4"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384233.125,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "5"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384233.825,
+   "event": "SPELL_CAST_START",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000000",
+   "params": [
+    "12051",
+    "Hervorrufung",
+    "64"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384233.826,
+   "event": "SPELL_CAST_SUCCESS",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12051",
+    "Hervorrufung",
+    "64"
+   ],
+   "serverMs": 46848607
+  },
+  {
+   "kind": "succeeded",
+   "t": 1339.038,
+   "name": "Hervorrufung",
+   "gcdMs": 1500
+  },
+  {
+   "kind": "log",
+   "t": 1795384233.827,
+   "event": "SPELL_AURA_APPLIED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12051",
+    "Hervorrufung",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384235.126,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "6"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384235.411,
+   "event": "SPELL_PERIODIC_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12051",
+    "Hervorrufung",
+    "64",
+    "3766",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384235.411,
+   "event": "SPELL_PERIODIC_HEAL",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12051",
+    "Hervorrufung",
+    "64",
+    "0",
+    "0",
+    "0",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384236.99,
+   "event": "SPELL_PERIODIC_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12051",
+    "Hervorrufung",
+    "64",
+    "3766",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384236.99,
+   "event": "SPELL_PERIODIC_HEAL",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12051",
+    "Hervorrufung",
+    "64",
+    "0",
+    "0",
+    "0",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384237.126,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "7"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384238.587,
+   "event": "SPELL_PERIODIC_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12051",
+    "Hervorrufung",
+    "64",
+    "3766",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384238.587,
+   "event": "SPELL_PERIODIC_HEAL",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12051",
+    "Hervorrufung",
+    "64",
+    "0",
+    "0",
+    "0",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384239.139,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "8"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384240.189,
+   "event": "SPELL_PERIODIC_ENERGIZE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12051",
+    "Hervorrufung",
+    "64",
+    "3766",
+    "0"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384240.19,
+   "event": "SPELL_PERIODIC_HEAL",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12051",
+    "Hervorrufung",
+    "64",
+    "0",
+    "0",
+    "0",
+    "nil"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384240.19,
+   "event": "SPELL_AURA_REMOVED",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "12051",
+    "Hervorrufung",
+    "64",
+    "BUFF"
+   ]
+  },
+  {
+   "kind": "log",
+   "t": 1795384241.12,
+   "event": "SPELL_AURA_APPLIED_DOSE",
+   "source": "0x0000000000000069",
+   "dest": "0x0000000000000069",
+   "params": [
+    "71600",
+    "Kraftsog",
+    "1",
+    "BUFF",
+    "9"
+   ]
+  }
+ ]
+}

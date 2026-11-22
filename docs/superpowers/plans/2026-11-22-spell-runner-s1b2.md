@@ -648,6 +648,7 @@ test("Evocation: 15 % of max mana per tick", () => {
 ```
 
 Notes for the implementer:
+- **The GCD (review of Tasks 1–2, owner's reviewer):** drop the measured GCD comparison. The fixture's `gcdMs` is the FrameXML reference client's own unhasted 1500 ms gate (it starts the GCD from Spell.dbc's StartRecoveryTime when the cast is sent, src/world/Casting.ts `sent`, a known gap), not the server's. Test `gcdOf` against `Spell::TriggerGlobalCooldown` (Spell.cpp l.9264–9303: the SPELLMOD_GLOBAL_COOLDOWN mod, haste by UNIT_MOD_CAST_SPEED for category 133 at 1500 ms, clamped to 1000–1500 ms) instead. The point below on the 50 ms tolerance is superseded.
 - **The GCD's 50 ms tolerance** is the client's clock, not the rule. `GetSpellCooldown`'s duration is the client's own value (Wow.exe's formula), and the server's own GCD cannot be read. If the values are exact to the ms, tighten it to equality and say so.
 - **The cast time is exact**: it is SMSG_SPELL_START's own field.
 - **Hot Streak's instant Pyroblasts** have `castMs === null`; they are skipped by `castMs !== null`.
@@ -758,6 +759,8 @@ Run: `node --test tests/engine-spell-parity-stats.test.ts`
 Expected: all PASS.
 
 A z-score at or above 3.29 is a finding. Print the observed and expected counts, look for the rule (the hit table, the crit sum, a debuff the view misses), and report it with the AzerothCore line. Do not widen Z.
+
+**Known limits (review of S1b2).** The capture holds 1,000 casts (the owner: the n we have). At that n a crit chance 2 points off cannot be detected; that needs about 14,000 hits per spell. The creature level penalty of the crit (U l.9109–9116) rests on the source citation, not on the capture. Pyroblast's crits sit at z −2.10 (71 of the engine's 84.2): watch it in a later, larger capture.
 
 - [ ] **Step 3: The whole suite and stage**
 

@@ -3467,5 +3467,59 @@ Open: the full list stands above `checkKit` in `src/engine/spells/runner.ts`. Th
   - Held auras without an exported record are skipped as proc candidates.
   - A dead caster's damage still adds threat.
 - **Event clock.** The phase of Ignite's 400 ms slots needs measuring in S1b2.
-- **To check against Rising Gods:** Dislodged Foreign Object's Surging Power never drops (AzerothCore has no code
-  that removes it). No Rising Gods ticket was found.
+- **Corrected in S1b2:** Dislodged Foreign Object's Surging Power was said never to drop. It drops with Surge of
+  Power: AuraEffect::CleanupTriggeredSpells (SpellAuraEffects.cpp l.1346–1366, called from SpellAuras.cpp l.182)
+  removes a trigger spell of unlimited duration with its aura effect. The reference capture shows it; the runner now
+  builds it (combat.ts removeAuraEntry).
+
+## Spell runner S1b2: the Fire Mage against the reference server (23 Nov 2026)
+
+Plan `docs/superpowers/plans/2026-11-22-spell-runner-s1b2.md`.
+- **Tools:** decoders for SPELL_START, SPELL_GO, the damage, periodic, miss and energize logs and aura updates
+  (`tools/parity-spells-decode.ts`), and `tools/parity-spells.ts` (setup, probe, exact, stats, done).
+- **The run:** Paritymag cast on the AzerothCore reference server at a Heroic Training Dummy (31146, spawned with
+  `.npc add temp`, removed after), through the reference client. The fixtures are in `tests/fixtures/spells/`, with
+  the AzerothCore and mod-playerbots commits. They held only the buffs the server kept: of one caster's Greater
+  Blessings only Wisdom stays.
+- **Size, by the owner's decision:** 1000 casts for the rates, not 2000.
+
+**Exact, all matching the engine.**
+- Every direct hit is one roll of the engine's chain: 900+ hits, crits and resists included.
+- DoT ticks: 775 Living Bomb, 517 Pyroblast.
+- 817 Ignite ticks through the engine's script, 73 crits munched.
+- 576 cast times. Fireball is 2263 ms on both sides, and 2020 ms under Pushing the Limit.
+- Costs, Evocation's 3766 per tick, the GCD from `Spell::TriggerGlobalCooldown`.
+
+**Rates within binomial intervals.**
+- Hit: 94 misses of 1192.
+- Crit per spell; the largest gaps are Living Bomb ticks at z 2.31 and Pyroblast at −2.10.
+- Hot Streak: the engine's procs follow the same rows as the server's 154.
+- Clearcasting 85 against 92.
+- Resist steps 0 / 10 / 20 %: 2196 / 558 / 259 against 2196 / 545 / 272.
+- Ignite's 400 ms slots sit at one fixed phase, which fits `CalculateQueueTime`.
+
+Five deliberate engine errors each fail the tests: Ignite at 7 %, a plain +400 ms delay, Hot Streak on the third
+crit, Clearcasting's chance changed, resist off.
+
+**Engine fix found by the capture.** `AuraEffect::CleanupTriggeredSpells` (SpellAuraEffects.cpp l.1346–1366, called
+at SpellAuras.cpp l.182): when an aura effect ends, the aura of its trigger spell goes too, if that spell's duration is
+unlimited and it came from the same caster. That is why Surging Power (71600) drops when Surge of Power (71601) ends.
+42 of 43 removals fall within 5 ms of it; the earlier claim that "it never drops" was wrong and is corrected.
+
+**Perf test.** The criterion "a 30 s scenario in under 0.3 s" now measures the process's CPU time. With the many test
+files running in parallel, wall time jumped from about 60 ms to over 400 ms; the engine itself is not slower (36
+golden runs in 12 s).
+
+**Known limits.**
+- **Crit penalty:** at n = 1000 a 2-point crit bias cannot be seen; that needs about 14k hits. The −2.1 against level
+  83 rests on the source (U l.9109–9116).
+- **Early removal:** one Surging Power removal came 0.67 s early, right after the tool re-applied buffs with `.aura`.
+  It is unexplained.
+- **Gaps in the reference client** (FrameXML, retired), worked around in the tool:
+  - it casts by name at rank 1;
+  - its range check misses talent range;
+  - it logs no SPELL_MISSED;
+  - its own GCD is an unhasted 1500 ms.
+- **Event clock:** its phase was measured for one login only. The engine keeps an offset of 0.
+
+Checked: tests 632, 630 pass, 0 fail; types clean; all 36 reference runs identical.

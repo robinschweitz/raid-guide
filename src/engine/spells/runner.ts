@@ -130,8 +130,10 @@ export function enableCaster(unit: Unit, at = 0): void {
  *   hits creatures only.
  * - Area targets are ordered by unit id, not in the grid's order (cast.ts effectTargets); the order sets the rolls.
  * - Line of sight is not built (CheckCast S l.6131–6150, CheckEffectTarget S l.8417–8429): no S1 arena has walls.
- * - The event clock's phase (CasterState.eventOffset, Ignite's 400 ms munching slot) is 0 until S1b2 measures it.
- * - Dislodged Foreign Object's Surging Power never drops, as in AzerothCore; to be checked against Rising Gods.
+ * - The event clock's phase (CasterState.eventOffset, Ignite's 400 ms munching slot) stays 0: the phase is the player's
+ *   EventProcessor clock against the world's, set by when it logged in. The S1b2 capture measured one window, for one
+ *   login (Ignite's SMSG_SPELL_GO at 137–202 ms mod 400 of GameTime); another login has another. The slot rule is
+ *   checked against it (tests/engine-spell-parity.test.ts), and a 0 is as right as any phase.
  * - procs.ts candidatesOf skips a held aura without an exported record, silently: a boss module's auras and other
  *   players' auras meet this in S2, where it must become an error or an export.
  * - The proc cooldown is world time; AzerothCore's is the real clock (SA l.2216–2224), one instant per server update.

@@ -4,7 +4,8 @@ import type { Aura, Unit, World } from "./types.ts";
 import { emit, inWorld } from "./world.ts";
 import { damageHooks } from "./hooks.ts";
 import { auraScripts, castHooks, inScript, requireScript, type RemoveMode } from "./spells/hooks.ts";
-import { AURA_EFFECTS, ATTR, recordHasAttr, recordOf, scriptNamesOf } from "./spells/data.ts";
+import { AURA_EFFECTS, ATTR, recordHasAttr, recordOf, scriptNamesOf, type EffectData, type SpellRecord } from "./spells/data.ts";
+import { AURA } from "./spells/mods.ts";
 import { defensiveOfAura } from "./defensiveTable.ts";
 import { range } from "./rng.ts";
 
@@ -238,22 +239,45 @@ export function removeAuraEntry(world: World, unit: Unit, aura: Aura, mode: Remo
   unit.auras.splice(index, 1);
   if (aura.health) { unit.maxHp -= aura.health; unit.hp = Math.min(unit.hp, unit.maxHp); }
   emit(world, { e: "aura", unit: unit.id, spell: aura.spell, on: false, source: aura.source });
-  // The effects are unapplied in index order, each calling the AfterEffectRemove hooks of every script the aura
-  // loaded (U l.4669–4674 → Aura::CallScriptAfterEffectRemoveHandlers SA l.2594–2606).
-  // Only the spell runner's auras (with `since`) run AzerothCore's scripts: a boss module's aura (addAura, e.g. the
+  // The effects are unapplied in index order (U l.4669–4674 → AuraApplication::_HandleEffect SA l.175–182): each one's
+  // AfterEffectRemove hooks of every script the aura loaded (AuraEffect::HandleEffect SAE l.799–803 →
+  // Aura::CallScriptAfterEffectRemoveHandlers SA l.2594–2606), then the auras it triggered of unlimited duration
+  // (CleanupTriggeredSpells, cleanupTriggered).
+  // Only the spell runner's auras (with `since`) run AzerothCore's rules here: a boss module's aura (addAura, e.g. the
   // tanks' Vampiric Blood) is built by its module, which does what its script does (aura.health).
-  const names = aura.since === undefined ? [] : scriptNamesOf(aura.spell);
-  if (names.length === 0) return;
+  if (aura.since === undefined) return;
+  const names = scriptNamesOf(aura.spell);
   const record = recordOf(aura.spell);
   // A script name with no script built (neither its AuraScript nor a SpellScript of that name) is an error, never skipped.
   for (const name of names) requireScript("aura", aura.spell, name);
-  for (let i = 0; i < 3; i++) for (const name of names) {
-    const hook = auraScripts[name]?.afterRemove?.[i];
-    if (!hook) continue;
-    // A hook for an effect the aura does not have is a script load error in AzerothCore (_Validate).
-    if (!record?.effects.some((e) => e.i === i && AURA_EFFECTS.has(e.effect))) throw new Error(`${name}: an AfterEffectRemove hook on effect ${i}, which spell ${aura.spell} has no aura on`);
-    inScript(name, () => hook(world, unit, aura, mode, at));
+  for (let i = 0; i < 3; i++) {
+    for (const name of names) {
+      const hook = auraScripts[name]?.afterRemove?.[i];
+      if (!hook) continue;
+      // A hook for an effect the aura does not have is a script load error in AzerothCore (_Validate).
+      if (!record?.effects.some((e) => e.i === i && AURA_EFFECTS.has(e.effect))) throw new Error(`${name}: an AfterEffectRemove hook on effect ${i}, which spell ${aura.spell} has no aura on`);
+      inScript(name, () => hook(world, unit, aura, mode, at));
+    }
+    const e = record?.effects.find((x) => x.i === i && AURA_EFFECTS.has(x.effect) && x.aura);
+    if (record && e) cleanupTriggered(world, unit, aura, record, e, at);
   }
+}
+
+/**
+ * AuraEffect::CleanupTriggeredSpells (SAE l.1346–1366), called for each unapplied aura effect (SA l.181–182): the
+ * effect's TriggerSpell, when that spell's duration is unlimited (GetDuration −1), goes from the holder with every
+ * aura of it by the same caster (Unit::RemoveAurasDueToSpell, AURA_REMOVE_BY_DEFAULT): Surge of Power 71601 takes its
+ * Surging Power 71600 with it. Not for a PERIODIC_TRIGGER_SPELL whose spell lasts exactly its amplitude
+ * (uint32(GetDuration()) == Amplitude, l.1359–1362, "needed for spell 43680"). A trigger spell characters.json does not
+ * carry with its duration is an error: the rule cannot be told.
+ */
+function cleanupTriggered(world: World, unit: Unit, aura: Aura, record: SpellRecord, e: EffectData, at: number): void {
+  if (!e.trigger) return;
+  const trigger = recordOf(e.trigger);
+  if (!trigger?.cast) throw new Error(`aura ${aura.spell} effect ${e.i}: its trigger spell ${e.trigger}'s duration is not in characters.json (CleanupTriggeredSpells, SAE l.1346–1366)`);
+  if (trigger.cast.duration !== -1) return;
+  if (e.aura === AURA.PERIODIC_TRIGGER_SPELL && record.cast && record.cast.duration >>> 0 === e.amplitude) return;
+  for (const held of unit.auras.filter((a) => a.spell === e.trigger && a.source === aura.source)) removeAuraEntry(world, unit, held, "default", at);
 }
 
 /** An aura by its spell (the first entry), removed as a scripted removal (AURA_REMOVE_BY_DEFAULT). */
