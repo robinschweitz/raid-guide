@@ -71,7 +71,7 @@ export const DK_KIT: Record<string, Ability> = {
     (c.ai as { dnd?: { x: number; y: number; until: number; next: number } }).dnd = { x: t!.pos.x, y: t!.pos.y, until: w.time + 10000, next: w.time + 1000 };
   } },
   // Dark Command 56222: taunt, 30 yd, 8 s cooldown.
-  darkCommand: { spell: 56222, runes: [], rp: 0, cooldown: 8000, gcd: false, range: 30, hit: (w, c, t) => taunt(w, c, t!, 56222) },
+  darkCommand: { spell: 56222, runes: [], rp: 0, cooldown: 8000, gcd: false, range: 30, hit: (w, c, t) => { taunt(w, c, t!, 56222); } },
   // Icebound Fortitude 48792: −30 % damage taken for 12 s, 20 runic power, 2 min.
   iceboundFortitude: { spell: 48792, runes: [], rp: 20, cooldown: 120000, gcd: false, range: null, hit: (w, c) => addAura(w, c, 48792, 12000, c) },
   // Vampiric Blood 55233: +15 % maximum health and +35 % healing taken for 10 s, 1 min.

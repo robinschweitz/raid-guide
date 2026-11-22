@@ -2954,3 +2954,31 @@ Not yet for characters: weapons, helms and shoulders (attached models), the helm
   record of an aura it does not know; the state kit starts when it arrives. Test in
   tests/spell-visuals.test.ts. Checked in the browser: the bubble around her on the training page
   and in the editor's 3D view while the barrier holds; no errors. Tests pass.
+- **Boss module, plan D5 (docs/superpowers/plans/2026-11-22-boss-module-d5.md):** Lady
+  Deathwhisper in 10-player heroic (spec step 11).
+  - Her figures by difficulty: health and weapon from the heroic creature entries (her 11156 × 600),
+    spell damage from SpellDifficulty.dbc's 10H variants (Shadow Bolt 9188–11812, Frostbolt
+    50700–53300, Volley 10800–13200, Death and Decay 6000, Shadow Cleave 19000–21000, Dark Martyrdom
+    25000, …); the stream keeps the 10N ids [I]. Fixed on the way: the Empowered and Reanimated
+    Adherent are class 2 (13481 base health, not 10784), and Shadow Cleave is a 104° cone in front of
+    the fanatic (Spell.dbc implicit target 104, Spell.cpp SelectImplicitConeTargets), not a circle
+    round its victim: the [I] circle had killed the melee beside the tank.
+  - Heroic mechanics: Dominate Mind (30 s, then 40–45 s; 1 player in 10H, not her victim nor her
+    summons'), taunt immunity from the break, a phase-2 cultist at the landing every 45 s, Vengeful
+    Blast's 15 yd radius.
+  - Engine, built once: `Unit.tauntImmune` (a taunt-at-stacks rule's tanks then both play for threat:
+    the swap by threat the guides describe); charms (`BossModule.charms`: a charmed player fights for
+    the boss, the human's character too, its input ignored); the rule kind `crowd-control` with the
+    class controls from Spell.dbc, at most 10 s on a player (SpellMgr.cpp l.324–377). Marrowgar's runs
+    identical.
+  - Her playbook: crowd control by ranged and healers in heroic; the tanks at 6.8 yd from her in phase
+    2 (at 8.9 yd the off tank was out of her reach and could never build threat for the swap).
+  - Measured: 10N still wins all 18 runs (pull, wave, phase-2 starts). 10H wipes in all 18: in
+    phase 1 a wave's loose fanatics cleave the melee (the tanks take adds one by one with taunts, no
+    area threat), in phase 2 Frostbolt Volley's 12000 on everyone every 14 s outruns two healers'
+    16000 a second. Both are the [I] output models (damage, healing, health, single-target tanking),
+    not her mechanics: calibration is the owner's decision 10.
+  - Checked: tests 402 pass (2 skipped), golden identical. In the browser: the editor's heroic rule,
+    its panel and the new checks in deDE (a 10H preview: 6 players mind-controlled, 11 controls); the
+    training page in 10H: Dominate Mind on a healer, the druid's Cyclone on him, her yell; no errors.
+    Not verified in the browser: a mind-controlled human (the input gate).

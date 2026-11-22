@@ -55,7 +55,9 @@ export type MechanicDef =
   /** Its slots interrupt these casts of the boss (the module's spell names) with their class interrupt. */
   | { rule: "interrupt"; spells: readonly string[]; icon: string; label: Words }
   /** A tank of its slots taunts the boss off the other tank once that one holds the playbook's `stacks` of this aura. */
-  | { rule: "taunt-at-stacks"; aura: string; icon: string; label: Words };
+  | { rule: "taunt-at-stacks"; aura: string; icon: string; label: Words }
+  /** Its slots crowd-control a player under one of these charm auras (the module's spell names) with their class crowd control. */
+  | { rule: "crowd-control"; auras: readonly string[]; icon: string; label: Words };
 
 /** A reaction a placement can name: the capability the engine runs when a pursuit aims at the bot. */
 export interface ReactionDef {
@@ -210,6 +212,8 @@ export interface BossModule {
   checks: readonly CheckDef[];
   /** Auras whose holder cannot act (its bot does nothing). */
   incapacitating: readonly number[];
+  /** Auras that turn a player against the raid for their time (a charm: Dominate Mind). */
+  charms: readonly number[];
   /** The bodies' default kill order before the boss. */
   targets: readonly TargetRule[];
   /** The playbook's rule kinds this boss offers, by name. */

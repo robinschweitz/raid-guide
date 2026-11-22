@@ -42,6 +42,8 @@ export interface Unit {
   z?: number;
   /** It flies: a point move takes it straight to the point's height. */
   fly?: boolean;
+  /** Immune to taunts (IMMUNITY_STATE SPELL_AURA_MOD_TAUNT and the attack-me effect). */
+  tauntImmune?: boolean;
   facing: number;
   /** AzerothCore's UNIT_FIELD_COMBATREACH; a creature's object size is the same value. */
   combatReach: number;

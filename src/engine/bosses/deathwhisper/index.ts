@@ -38,10 +38,10 @@ export const deathwhisper: BossModule = {
   show: {
     casts: [S.shadowBolt, S.frostbolt, S.darkMartyrdomFanatic, S.darkMartyrdomAdherent, S.darkTransformation, S.darkEmpowerment, S.deathchillBolt, S.deathchillBlast, S.curseOfTorpor],
     swings: [],
-    hud: [S.manaBarrier, S.shadowBolt, S.deathAndDecay, S.berserk, S.darkMartyrdomFanatic, S.darkMartyrdomAdherent, S.frostbolt, S.frostboltVolley, S.touchOfInsignificance],
+    hud: [S.manaBarrier, S.shadowBolt, S.deathAndDecay, S.berserk, S.darkMartyrdomFanatic, S.darkMartyrdomAdherent, S.frostbolt, S.frostboltVolley, S.touchOfInsignificance, S.dominateMind],
     timeline: [{ spell: S.deathAndDecay, mark: "icon", icon: "dnd" }, { spell: S.frostbolt, mark: "bar", color: "#7fb6ff" }],
     icons: {
-      dnd: S.deathAndDecay, frostbolt: S.frostbolt, touch: S.touchOfInsignificance, shade: S.vengefulBlast,
+      dnd: S.deathAndDecay, frostbolt: S.frostbolt, touch: S.touchOfInsignificance, shade: S.vengefulBlast, dominateMind: S.dominateMind,
       fanatic: S.necroticStrike, deformedFanatic: S.darkTransformation, reanimatedFanatic: S.fanaticsDetermination,
       adherent: S.deathchillBolt, empoweredAdherent: S.darkEmpowerment, reanimatedAdherent: S.adherentsDetermination,
       fallenFanatic: S.darkMartyrdomFanatic, fallenAdherent: S.darkMartyrdomAdherent,
@@ -81,6 +81,19 @@ export const deathwhisper: BossModule = {
       id: "shadeHits", show: "count", bad: 0, batch: "sum",
       label: { enGB: "{spell:71544}: hits", deDE: "{spell:71544}: Treffer" },
       measure: (world) => { const p = players(world); return eventsOf(world.events, "damage").filter((e) => e.spell === S.vengefulBlast && p.has(e.unit)).length; },
+    },
+    {
+      id: "charmed", show: "count", only: { heroic: true }, batch: "sum",
+      label: { enGB: "{spell:71289}: players", deDE: "{spell:71289}: Spieler" },
+      measure: (world) => eventsOf(world.events, "aura").filter((e) => e.spell === S.dominateMind && e.on).length,
+    },
+    {
+      id: "controlled", show: "count", only: { heroic: true }, batch: "sum",
+      label: { enGB: "Mind-controlled players crowd-controlled", deDE: "Gedankenkontrollierte Spieler kontrolliert" },
+      measure: (world) => {
+        const charmed = new Set(eventsOf(world.events, "aura").filter((e) => e.spell === S.dominateMind && e.on).map((e) => e.unit));
+        return eventsOf(world.events, "aura").filter((e) => e.on && charmed.has(e.unit) && [12826, 33786, 51514, 6215, 2094].includes(e.spell)).length;
+      },
     },
     {
       id: "martyrdomHits", show: "count", bad: 0, batch: "sum",
@@ -128,6 +141,7 @@ export const deathwhisper: BossModule = {
   marks,
   pursuits: shadePursuits,
   incapacitating: [],
+  charms: [S.dominateMind],
   // The default kill order (a playbook's own replaces it): every cultist before her, each by the
   // school that hurts it (the reanimated ones' Determination); the tanks take them all.
   targets: [
@@ -143,11 +157,18 @@ export const deathwhisper: BossModule = {
         deDE: "Ihren {spell:71420} (Phase 2, auf ihren Tank) unterbrechen diese Gruppen mit ihrer Unterbrechung, wer sie zuerst bereit und in Reichweite hat.",
       },
     },
+    "control-mind": {
+      rule: "crowd-control", auras: ["dominateMind"], icon: "dominateMind",
+      label: {
+        enGB: "A player under her {spell:71289} (heroic): these slots crowd-control them with their class's control (Polymorph, Cyclone, Fear, …), never kill them.",
+        deDE: "Einen Spieler unter ihrer {spell:71289} (heroisch) kontrollieren diese Gruppen mit der Kontrolle ihrer Klasse (Verwandlung, Wirbelsturm, Furcht, …), töten ihn aber nie.",
+      },
+    },
     "swap-touch": {
       rule: "taunt-at-stacks", aura: "touchOfInsignificance", icon: "touch",
       label: {
-        enGB: "{spell:71204} on the tank who holds her: at this many stacks the other tank of these slots taunts her off.",
-        deDE: "{spell:71204} auf dem Tank, der sie hält: Ab so vielen Stapeln spottet sie der andere Tank dieser Gruppen ab.",
+        enGB: "{spell:71204} on the tank who holds her: at this many stacks the other tank of these slots taunts her off. In heroic she cannot be taunted: both tanks play for threat and she turns to the other as the stacks lower the first one's.",
+        deDE: "{spell:71204} auf dem Tank, der sie hält: Ab so vielen Stapeln spottet sie der andere Tank dieser Gruppen ab. Heroisch ist sie nicht spottbar: Beide Tanks spielen auf Bedrohung, und sie wechselt zum anderen, wenn die Stapel die Bedrohung des ersten senken.",
       },
     },
     "reach-physical": {

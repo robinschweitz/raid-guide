@@ -9,10 +9,11 @@ import type { RunState, Unit, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
 import type { BossModule, MechanicDef, Zone } from "./boss.ts";
 import type { Mechanic } from "./playbook.ts";
-import { addThreat, dealDamage, hasAura, heal, meleeRange, stacksOf, taunt } from "./combat.ts";
+import { addAura, addThreat, dealDamage, hasAura, heal, meleeRange, physicalTaken, stacksOf, taunt } from "./combat.ts";
 import { MODELS, inReach } from "./models.ts";
 import { angleTo, dist, dist3, offset, type Vec } from "./geometry.ts";
-import { movePoint } from "./movement.ts";
+import { movePoint, stopMoving } from "./movement.ts";
+import { startCast } from "./creature.ts";
 import { emit, inWorld, type System } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
 import { boss } from "./director.ts";
@@ -34,6 +35,65 @@ export const INTERRUPT: Record<string, { spell: number; range: number; cooldown:
   warlock: { spell: 19647, range: 30, cooldown: 24000 },     // Spell Lock (the felhunter's)
   shaman: { spell: 57994, range: 25, cooldown: 6000 },       // Wind Shear
 };
+/** The class crowd controls (Spell.dbc: range, cast time, cooldown; on a player at most 10 s, AzerothCore SpellMgr.cpp GetDiminishingReturnsLimitDuration l.324–377). */
+export const CROWD_CONTROL: Record<string, { spell: number; range: number; cast: number; duration: number; cooldown: number }> = {
+  mage: { spell: 12826, range: 30, cast: 1500, duration: 10000, cooldown: 0 },       // Polymorph
+  druid: { spell: 33786, range: 20, cast: 1500, duration: 6000, cooldown: 0 },       // Cyclone
+  shaman: { spell: 51514, range: 20, cast: 1500, duration: 10000, cooldown: 45000 }, // Hex
+  warlock: { spell: 6215, range: 20, cast: 1500, duration: 10000, cooldown: 0 },     // Fear
+  rogue: { spell: 2094, range: 10, cast: 0, duration: 10000, cooldown: 180000 },     // Blind
+};
+const CONTROL_SPELLS = new Set(Object.values(CROWD_CONTROL).map((c) => c.spell));
+
+/** Whether a unit is under one of the boss module's charms (it fights for the boss). */
+export const charmed = (module: BossModule, unit: Unit): boolean => module.charms.some((spell) => hasAura(unit, spell));
+const controlled = (unit: Unit): boolean => unit.auras.some((a) => CONTROL_SPELLS.has(a.spell));
+
+/**
+ * The playbook's crowd-control rules: for each charmed player not yet controlled, once its charm has
+ * been on INTERRUPT_DELAY, the first bot of the rule's slots (by unit id) with its class crowd control
+ * ready and in range casts it; when the cast ends the control holds the charmed player for its
+ * duration (or the charm's rest). One control per charmed player at a time.
+ */
+function crowdControl(world: World, run: RunState, module: BossModule): void {
+  for (const unit of inWorld(world)) {
+    if (unit.kind !== "player") continue;
+    const ai = unit.ai as { charmSeen?: number; ccPending?: { by: number; at: number; spell: number; duration: number } };
+    const charm = unit.auras.find((a) => module.charms.includes(a.spell));
+    if (!unit.alive || !charm) { delete ai.charmSeen; delete ai.ccPending; continue; }
+    ai.charmSeen ??= world.time;
+    const pending = ai.ccPending;
+    if (pending) {
+      if (world.time < pending.at) continue;
+      const caster = world.units[pending.by]!;
+      delete ai.ccPending;
+      if (!caster.alive || charmed(module, caster)) continue;
+      caster.cast = null;
+      emit(world, { e: "spell", unit: caster.id, spell: pending.spell, target: unit.id });
+      addAura(world, unit, pending.spell, Math.min(pending.duration, charm.until - world.time), caster);
+      continue;
+    }
+    if (controlled(unit) || world.time - ai.charmSeen < INTERRUPT_DELAY) continue;
+    for (const { rule, def } of rulesOf(world, module)) {
+      if (def.rule !== "crowd-control" || !def.auras.some((name) => module.spells[name] === charm.spell)) continue;
+      const bot = inWorld(world).find((b) => {
+        if (b.kind !== "player" || !b.alive || b.ai.controlled || b === unit || charmed(module, b) || !rule.slots.includes(run.slotOf[b.id] ?? "")) return false;
+        const cc = CROWD_CONTROL[b.cls ?? ""];
+        if (!cc || world.time < ((b.ai.ccReady as number | undefined) ?? 0) || world.time < ((b.ai.busyUntil as number | undefined) ?? 0)) return false;
+        return dist3(b.pos, b.z, unit.pos, unit.z) <= cc.range + b.combatReach + unit.combatReach;
+      });
+      if (!bot) continue;
+      const cc = CROWD_CONTROL[bot.cls ?? ""]!;
+      bot.ai.busyUntil = world.time + cc.cast;
+      bot.ai.ccReady = world.time + Math.max(cc.cooldown, cc.cast);
+      stopMoving(world, bot);
+      if (cc.cast > 0) startCast(world, bot, cc.spell, cc.cast, unit.id);
+      ai.ccPending = { by: bot.id, at: world.time + cc.cast, spell: cc.spell, duration: cc.duration };
+      break;
+    }
+  }
+}
+
 /** [I] How long a bot takes to react to a cast it should interrupt (ms). */
 const INTERRUPT_DELAY = 500;
 
@@ -161,9 +221,28 @@ export const bots: System = (world) => {
   const pursuits = module.pursuits(world);
   const zones = module.zones(world);
   if (fighting && b.alive) interrupts(world, run, module, b);
+  if (fighting) crowdControl(world, run, module);
   for (const bot of inWorld(world)) {
-    if (bot.kind !== "player" || !bot.alive || !bot.role || bot.ai.controlled) continue;
+    if (bot.kind !== "player" || !bot.alive || !bot.role) continue;
+    // A charmed player fights for the boss, the human's character too: its own output against the
+    // raid (Dominate Mind's +200 % damage, +500 % healing: a healer heals the boss). Under a crowd
+    // control it does nothing.
+    if (charmed(module, bot)) {
+      if (fighting && !controlled(bot)) {
+        const model = MODELS[bot.role];
+        if (model.hps > 0) { if (b.alive && dist(b.pos, bot.pos) <= model.range) heal(world, bot, b, 0, model.hps * 6 * seconds); }
+        else {
+          const victimUnit = inWorld(world).filter((u) => u.kind === "player" && u.alive && u !== bot && !charmed(module, u) && inReach(bot, u))
+            .sort((x, y) => dist(x.pos, bot.pos) - dist(y.pos, bot.pos) || x.id - y.id)[0];
+          if (victimUnit) dealDamage(world, bot, victimUnit, 0, model.dps * 3 * seconds * physicalTaken(victimUnit));
+        }
+      }
+      continue;
+    }
+    if (bot.ai.controlled) continue;
     if (module.incapacitating.some((spell) => hasAura(bot, spell))) continue;
+    // Casting a crowd control: it stands and does nothing else.
+    if (world.time < ((bot.ai.busyUntil as number | undefined) ?? 0)) continue;
     const order = run.orders[bot.id];
 
     // The reaction the placement names, once per pursuit at this bot (the module's ReactToCharge).
@@ -208,14 +287,17 @@ export const bots: System = (world) => {
     const model = MODELS[bot.role];
     if (model.hps > 0) {
       const hurt = inWorld(world)
-        .filter((u) => u.kind === "player" && u.alive && u.hp < u.maxHp && dist(u.pos, bot.pos) <= model.range)
+        .filter((u) => u.kind === "player" && u.alive && u.hp < u.maxHp && !charmed(module, u) && dist(u.pos, bot.pos) <= model.range)
         .sort((x, y) => x.hp / x.maxHp - y.hp / y.maxHp || x.id - y.id)[0];
       if (hurt) heal(world, bot, hurt, 0, model.hps * seconds);
       continue;
     }
     // The playbook's taunt-at-stacks rule: a tank of its slots taunts the boss off the other tank once
     // that one holds the rule's stacks of the aura and more than this one, and plays for threat on him.
-    if (bot.role === "tank" && b.alive && world.time >= ((bot.ai.tauntReady as number | undefined) ?? 0)) {
+    // A boss immune to taunts is swapped by threat: the rule's tanks both play for threat (threatFactor
+    // below) and the main tank is whoever he attacks.
+    if (b.tauntImmune && b.target !== null && world.units[b.target]?.role === "tank") run.mainTank = b.target;
+    if (bot.role === "tank" && b.alive && !b.tauntImmune && world.time >= ((bot.ai.tauntReady as number | undefined) ?? 0)) {
       const holder = b.target === null ? undefined : world.units[b.target];
       for (const { rule, def } of rulesOf(world, module)) {
         if (def.rule !== "taunt-at-stacks" || !rule.slots.includes(run.slotOf[bot.id] ?? "") || !holder || holder.id === bot.id || holder.role !== "tank") continue;
@@ -269,7 +351,8 @@ export const bots: System = (world) => {
     // only the main tank (the playbook's first tank slot, the raid's main-tank mark) plays for threat;
     // the off tank does not take him off it (the module's MEMBER_FLAG_MAINTANK fix).
     if (!isAttackable(world, target)) continue;
-    const threatFactor = target === b && bot.role === "tank" && bot.id !== run.mainTank ? 1 : model.threat;
+    const swapsByThreat = b.tauntImmune === true && rulesOf(world, module).some(({ rule, def }) => def.rule === "taunt-at-stacks" && rule.slots.includes(run.slotOf[bot.id] ?? ""));
+    const threatFactor = target === b && bot.role === "tank" && bot.id !== run.mainTank && !swapsByThreat ? 1 : model.threat;
     addThreat(target, bot, amount * threatFactor);
   }
 };

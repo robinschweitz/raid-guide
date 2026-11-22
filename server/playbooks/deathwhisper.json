@@ -182,7 +182,7 @@
         "mt": {
           "mode": "fixed",
           "at": [
-            -626,
+            -628,
             2210
           ],
           "notes": {
@@ -195,7 +195,7 @@
         "ot": {
           "mode": "fixed",
           "at": [
-            -626,
+            -628,
             2213
           ],
           "notes": {
@@ -444,8 +444,25 @@
         "deDE": "Tankwechsel bei Berührung"
       },
       "notes": {
-        "enGB": "At 3 stacks of Touch of Insignificance on the other tank, taunt her.",
-        "deDE": "Bei 3 Stapeln Berührung der Unbedeutsamkeit auf dem anderen Tank: Spotte sie ab."
+        "enGB": "At 3 stacks of Touch of Insignificance on the other tank, taunt her. In heroic she cannot be taunted: keep your threat close, she turns to you as his stacks grow.",
+        "deDE": "Bei 3 Stapeln Berührung der Unbedeutsamkeit auf dem anderen Tank: Spotte sie ab. Heroisch ist sie nicht spottbar: Halte deine Bedrohung nah, sie wechselt zu dir, wenn seine Stapel wachsen."
+      }
+    },
+    {
+      "id": "control",
+      "kind": "control-mind",
+      "slots": [
+        "ranged",
+        "healers"
+      ],
+      "difficulty": "heroic",
+      "label": {
+        "enGB": "Crowd-control the mind-controlled",
+        "deDE": "Gedankenkontrollierte kontrollieren"
+      },
+      "notes": {
+        "enGB": "A player under her Dominate Mind: Polymorph, Cyclone or Fear them, never kill them.",
+        "deDE": "Ein Spieler unter ihrer Gedankenkontrolle: Verwandlung, Wirbelsturm oder Furcht, niemals töten."
       }
     }
   ],

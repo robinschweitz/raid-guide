@@ -103,7 +103,7 @@ test("the phase-two start: the raid stands at the phase-two spots, and the barri
   assert.ok(!hasAura(her, S.manaBarrier));
   assert.equal(her.power, 0);
   const mt = world.units.find((u) => u.name === "Valdris")!;
-  assert.ok(Math.hypot(mt.pos.x + 626, mt.pos.y - 2210) < 3, `the main tank at ${mt.pos.x}, ${mt.pos.y}`);
+  assert.ok(Math.hypot(mt.pos.x + 628, mt.pos.y - 2210) < 3, `the main tank at ${mt.pos.x}, ${mt.pos.y}`);
 });
 
 test("her Frostbolt (10–12 s) is interrupted by a bot of the interrupt rule's slots: no Frostbolt lands", () => {
@@ -153,4 +153,65 @@ test("whole 10N runs (pull, phase-two, wave): she dies, no Frostbolt lands, the 
     assert.equal(value("frostbolts"), 0, `${start} ${seed}: Frostbolts landed`);
     assert.ok(value("shadeHits") <= 3, `${start} ${seed}: Shade hits ${value("shadeHits")}`);
   }
+});
+
+
+// Heroic (plan D5).
+function heroic(start: string, seed = 1) {
+  const s = buildScenario({ playbook: book, seed, start, difficulty: "10h" });
+  const her = s.world.units.find((u) => u.kind === "boss")!;
+  for (let i = 0; i < 400 && !her.ai.engaged; i++) step(s.world, s.systems);
+  return { ...s, her };
+}
+
+test("10H figures: her health and a fanatic's from the heroic entries; in 10N an Empowered Adherent is class 2", () => {
+  const { world, systems, her } = heroic("pull");
+  assert.equal(her.maxHp, 11156 * 600);
+  run(world, 7000, systems);
+  assert.equal(world.units.find((u) => u.kind === "fanatic")!.maxHp, 13481 * 15);
+  const bolt = eventsOf(world.events, "damage").find((e) => e.spell === S.shadowBolt);
+  assert.ok(bolt && bolt.amount >= 9188 * 0.99 && bolt.amount <= 11812, `a 10H Shadow Bolt: ${bolt?.amount}`);
+});
+
+test("10H Dominate Mind at 30 s: one player turns, and a bot of the control rule crowd-controls them", () => {
+  const { world, systems } = heroic("pull");
+  const t0 = world.time;
+  run(world, 35500, systems);
+  const charm = eventsOf(world.events, "aura").find((e) => e.spell === S.dominateMind && e.on);
+  // Due at 30 s; no event of hers runs while she casts a Shadow Bolt (2 s), so up to 32 s.
+  assert.ok(charm && charm.t - t0 >= 29900 && charm.t - t0 <= 32100, `charmed at ${charm && charm.t - t0}`);
+  const cc = eventsOf(world.events, "aura").find((e) => e.on && e.unit === charm.unit && [12826, 33786, 51514, 6215, 2094].includes(e.spell));
+  assert.ok(cc && cc.t - charm.t <= 3000, "controlled within 3 s");
+  const slot = world.run!.slotOf[cc.source];
+  assert.ok(slot === "ranged" || slot === "healers", `by slot ${slot}`);
+});
+
+test("10H phase 2: taunt-immune; the tanks swap by threat as Touch lowers the holder's; a wave cultist at the landing at 45 s", () => {
+  const { world, systems, her } = heroic("phase-two");
+  assert.equal(her.tauntImmune, true);
+  const first = her.target;
+  const t0 = world.time;
+  let swapped = false, landing = false;
+  for (let i = 0; i < 1400; i++) {
+    step(world, systems);
+    if (her.target !== null && her.target !== first && world.units[her.target]!.role === "tank") swapped = true;
+    if (!landing && world.units.some((u) => (u.kind === "fanatic" || u.kind === "adherent") && dist(u.pos, { x: -524.248, y: 2211.92 }) < 15)) {
+      landing = true;
+      assert.ok(world.time - t0 >= 44900 && world.time - t0 <= 46000, `the wave at ${world.time - t0}`);
+    }
+  }
+  assert.ok(swapped, "she turned to the other tank by threat");
+  assert.ok(landing, "a phase-2 cultist came at the landing");
+  assert.equal(eventsOf(world.events, "aura").filter((e) => e.unit === her.id && e.on && [56222, 62124].includes(e.spell)).length, 0, "no taunt took");
+});
+
+test("10H Vengeful Blast hits everyone within 15 yd of its target", () => {
+  for (const seed of [1, 2, 3, 4]) {
+    const r = simulate({ playbook: book, seed, start: "phase-two", difficulty: "10h", seconds: 120 });
+    const blasts = eventsOf(r.events, "damage").filter((e) => e.spell === S.vengefulBlast);
+    const byTime = new Map<number, number>();
+    for (const b of blasts) byTime.set(b.t, (byTime.get(b.t) ?? 0) + 1);
+    if ([...byTime.values()].some((n) => n > 1)) return;
+  }
+  assert.fail("no 10H Vengeful Blast hit more than one player in four seeds");
 });

@@ -219,6 +219,13 @@ async function boot(): Promise<void> {
       { map: module.room.map, x: me.pos.x, y: me.pos.y, z, facing: me.facing });
     const m = mover;
     driver.beforeStep = (w) => {
+      // Under a charm of the boss (Dominate Mind) the character is not the player's: no input moves it
+      // or uses its abilities; the character stays where the engine has it.
+      if (module.charms.some((spell) => me.auras.some((a) => a.spell === spell))) {
+        pressed.splice(0);
+        m.placed({ ...m.position, x: me.pos.x, y: me.pos.y });
+        return;
+      }
       me.pos = { x: m.position.x, y: m.position.y };
       me.facing = m.position.facing;
       for (const n of pressed.splice(0)) useAbility(w, me, BAR[n - 1]!);

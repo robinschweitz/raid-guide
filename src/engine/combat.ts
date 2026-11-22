@@ -92,14 +92,17 @@ export function kill(world: World, unit: Unit): void {
 
 /**
  * A taunt (SPELL_AURA_MOD_TAUNT with the attack-me effect): the caster's threat becomes the top of the
- * creature's list plus one and it turns on the caster at once; the aura lasts 3 s.
+ * creature's list plus one and it turns on the caster at once; the aura lasts 3 s. False: it is immune.
  */
-export function taunt(world: World, caster: Unit, creature: Unit, spell: number): void {
+export function taunt(world: World, caster: Unit, creature: Unit, spell: number): boolean {
+  // A creature immune to taunts ignores it (ApplySpellImmune IMMUNITY_STATE SPELL_AURA_MOD_TAUNT).
+  if (creature.tauntImmune) return false;
   const top = Math.max(0, ...creature.threat.filter((v) => v !== undefined));
   creature.threat[caster.id] = top + 1;
   creature.target = caster.id;
   emit(world, { e: "target", unit: creature.id, target: caster.id });
   addAura(world, creature, spell, 3000, caster);
+  return true;
 }
 
 /** One more application of a stacking aura (up to `max`), its duration refreshed; `threat`: its threat percent per stack. */

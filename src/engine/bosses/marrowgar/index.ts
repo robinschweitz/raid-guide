@@ -151,6 +151,7 @@ export const marrowgar: BossModule = {
     return boss && target !== null ? [{ key: stormCharges(boss), source: boss.id, target }] : [];
   },
   incapacitating: [MARROWGAR.spells.impaled],
+  charms: [],
   targets: [{ unit: "spike", roles: ["healer", "melee", "ranged", "hunter"] }],
   mechanics: {
     "far-spike": {

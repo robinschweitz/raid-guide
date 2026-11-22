@@ -25,6 +25,7 @@ const module: BossModule = {
   zones: () => [],
   pursuits: () => [],
   incapacitating: [],
+  charms: [],
   targets: [],
   mechanics: {},
   reactions: {},
