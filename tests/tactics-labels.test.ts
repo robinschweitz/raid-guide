@@ -7,11 +7,11 @@ const EN = { spell: () => "Coldflame", unit: () => "Bone Spike", rule: () => "Sp
 
 test("an order's reason reads in the page's language, with its numbers in that language's way", () => {
   const { enGB, deDE } = LABELS;
-  assert.equal(whyText(deDE, { kind: "boss", distance: 4.6, angle: 180 }, DE), "4,6 m von ihm bei 180°");
-  assert.equal(whyText(enGB, { kind: "boss", distance: 4.6, angle: 180 }, EN), "4.6 yd from him at 180°");
+  assert.equal(whyText(deDE, { kind: "boss", distance: 4.6, angle: 180 }, DE), "4,6 m vom Boss bei 180°");
+  assert.equal(whyText(enGB, { kind: "boss", distance: 4.6, angle: 180 }, EN), "4.6 yd from the boss at 180°");
   assert.equal(whyText(deDE, { kind: "fixed", x: -424.4, y: 2211.3, zone: 69146 }, DE), "fester Platz x -424,4 · y 2211,3, Eisflamme am Platz");
-  assert.equal(whyText(deDE, { kind: "pull" }, DE), "knapp außerhalb seiner Aggroreichweite");
-  assert.equal(whyText(deDE, { kind: "hold", off: 12.345 }, DE), "holt ihn auf seinen Platz zurück (12,3 m entfernt)");
+  assert.equal(whyText(deDE, { kind: "pull" }, DE), "knapp außerhalb der Aggroreichweite des Bosses");
+  assert.equal(whyText(deDE, { kind: "hold", off: 12.345 }, DE), "holt den Boss auf den Platz zurück (12,3 m entfernt)");
   assert.equal(whyText(enGB, { kind: "spread", radius: 8, place: 2, of: 3 }, EN), "spread 8 yd, place 2 of 3");
   assert.equal(whyText(deDE, { kind: "rule", rule: "far-spikes", unit: "spike" }, DE), "Regel „Stachel außerhalb des Stacks“: geht zu einem Knochenstachel, den sie von ihrem Platz aus nicht trifft");
   assert.equal(formatNumber(deDE, 47.6, 1, true), "47,6");

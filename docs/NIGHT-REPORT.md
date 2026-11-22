@@ -2908,3 +2908,17 @@ Not yet for characters: weapons, helms and shoulders (attached models), the helm
     off his spot" for her too.
   - Plan D3: her mana bar in the HUD and the editor, the editor's kill-order list, phase 2's spells
     (step 10).
+- **Boss module, plan D3 (docs/superpowers/plans/2026-11-22-boss-module-d3.md):** her mana in the
+  pages, the kill order in the editor.
+  - The training HUD shows a mana bar under the boss's (and the target's) health for a unit with
+    power, in the client's mana colour (PowerBarColor MANA, FrameXML UnitFrame.lua). Her bar falls with
+    the barrier (82 % after a minute in a watched 10N run); Marrowgar's HUD shows none.
+  - The editor's 2D map draws the boss's health and mana under his mark.
+  - The editor lists the kill order ("Tötungsreihenfolge (vor dem Boss)"): the playbook's entries, or
+    the boss's default badged "Standard". A selected entry shows its slots and Earlier/Later; the
+    first change of a default makes it the playbook's own (by the slots that take the default's
+    roles). Checked in the browser: Marrowgar's default row, its change and Undo; her six rows, a
+    move and Undo; no errors.
+  - The editor's enGB and deDE labels no longer say "his"/"ihm" for any boss ("from the boss",
+    "vom Boss").
+  - Tests 391 pass (2 skipped); all 36 reference runs identical.

@@ -5,7 +5,7 @@
 // src/engine/recording.ts), the selection and the timeline's moment. The parts render from it.
 
 import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
-import { entranceOf, type Phase, type Placement, type Playbook, type Words } from "../engine/playbook.ts";
+import { entranceOf, type Phase, type Placement, type Playbook, type TargetOrder, type Words } from "../engine/playbook.ts";
 import type { Start } from "../engine/scenario.ts";
 import type { World } from "../engine/types.ts";
 import { simulate, type Frame, type Recording, type Summary, checkValue } from "../engine/recording.ts";
@@ -19,7 +19,7 @@ import type { WorldMap } from "./WorldMap.ts";
 import { Map3D } from "./Map3D.ts";
 import { formatNumber, type Labels } from "./labels.ts";
 import { DRAG_AHEAD, type Editor, type GameNames, type PageData } from "./Editor.ts";
-import { degrees, round1, stageEntry } from "./editing.ts";
+import { defaultTargets, degrees, round1, stageEntry } from "./editing.ts";
 import { CSS } from "./styles.ts";
 import { TopBar } from "./TopBar.ts";
 import { Lists } from "./Lists.ts";
@@ -49,6 +49,7 @@ export class TacticsPage implements Editor {
   #stage: string;
   #slot: string;
   #rule: string | null = null;
+  #target: number | null = null;
   #playing = false;
   #lastTick = 0;
   #resimTimer: number | undefined;
@@ -180,6 +181,12 @@ export class TacticsPage implements Editor {
   get stage(): string { return this.#stage; }
   get slot(): string { return this.#slot; }
   get rule(): string | null { return this.#rule; }
+  get target(): number | null { return this.#target; }
+  targets(): { unit: string; slots: string[]; isDefault: boolean }[] {
+    const own = this.#book.targets;
+    return (own ?? defaultTargets(this.#book, bossOf(this.#book.boss))).map((t) => ({ unit: t.unit, slots: [...t.slots], isDefault: !own }));
+  }
+  ownTargets(): TargetOrder[] { return (this.#book.targets ??= defaultTargets(this.#book, bossOf(this.#book.boss))); }
   get icons(): Icons | undefined { return this.#icons; }
   get canUndo(): boolean { return this.#history.length > 0; }
   get dirty(): boolean { return JSON.stringify(this.#book) !== this.#saved; }
@@ -202,6 +209,7 @@ export class TacticsPage implements Editor {
     if (!phase) return;
     this.#stage = id;
     this.#rule = null;
+    this.#target = null;
     // The timeline goes to the moment nearest now at which the stage holds (stageEntry). The pull's
     // stages hold only in a run that starts with the pull, so a later start switches to it.
     let at = this.#entry(id);
@@ -215,8 +223,9 @@ export class TacticsPage implements Editor {
     this.#render();
   }
 
-  selectSlot(id: string): void { this.#slot = id; this.#rule = null; this.#render(); }
-  selectRule(id: string): void { this.#rule = id; this.#render(); }
+  selectSlot(id: string): void { this.#slot = id; this.#rule = null; this.#target = null; this.#render(); }
+  selectRule(id: string): void { this.#rule = id; this.#target = null; this.#render(); }
+  selectTarget(index: number): void { this.#target = index; this.#rule = null; this.#render(); }
 
   seek(t: number): void {
     this.#t = t;

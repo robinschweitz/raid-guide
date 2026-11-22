@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { degrees, halfMissing, round1, secondMarks, splitStages, stageBands, textsMissing } from "../src/tactics/editing.ts";
 import type { Phase, Playbook } from "../src/engine/playbook.ts";
 import type { Frame } from "../src/engine/recording.ts";
+import { readFileSync } from "node:fs";
+import { defaultTargets } from "../src/tactics/editing.ts";
+import { bossOf } from "../src/engine/bosses/index.ts";
 
 test("a dragged point keeps one decimal, an angle whole degrees in (-180, 180]", () => {
   assert.equal(round1(-424.44), -424.4);
@@ -88,4 +91,9 @@ test("the timeline shows a stage where it holds now, else up to 3 s into its nea
   assert.equal(stageEntry(frames, total, "c", 1000), 10250);
   assert.equal(stageEntry(frames, total, "b", 15000), 9750);
   assert.equal(stageEntry(frames, total, "x", 1000), null);
+});
+
+test("the module's default kill order, by role, as the slots that take those roles", () => {
+  const book = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
+  assert.deepEqual(defaultTargets(book, bossOf("marrowgar")), [{ unit: "spike", slots: ["bait1", "bait2", "melee", "ranged", "healers", "hunters"] }]);
 });

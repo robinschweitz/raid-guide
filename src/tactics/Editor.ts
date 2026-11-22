@@ -2,7 +2,7 @@
 // (TacticsPage) holds the state and implements this; each part renders from it and calls its actions.
 
 import type { ClientLocale } from "../locale/ClientLocale.ts";
-import type { Phase, Placement, Playbook } from "../engine/playbook.ts";
+import type { Phase, Placement, Playbook, TargetOrder } from "../engine/playbook.ts";
 import type { Start } from "../engine/scenario.ts";
 import type { World } from "../engine/types.ts";
 import type { Frame, Recording } from "../engine/recording.ts";
@@ -61,6 +61,8 @@ export interface Editor {
   readonly slot: string;
   /** The mechanic rule shown instead of the slot's order, if one is picked. */
   readonly rule: string | null;
+  /** The kill order's entry shown instead of the slot's order, if one is picked (its index). */
+  readonly target: number | null;
   readonly icons: Icons | undefined;
   readonly canUndo: boolean;
   readonly dirty: boolean;
@@ -77,6 +79,11 @@ export interface Editor {
   selectStage(id: string): void;
   selectSlot(id: string): void;
   selectRule(id: string): void;
+  selectTarget(index: number): void;
+  /** The kill order: the playbook's own, or the boss module's default as slots (isDefault). */
+  targets(): { unit: string; slots: string[]; isDefault: boolean }[];
+  /** The playbook's own kill order, made from the default on first use; call it inside edit(). */
+  ownTargets(): TargetOrder[];
   seek(t: number): void;
   togglePlay(): void;
   undo(): void;

@@ -116,6 +116,7 @@ export class Inspector {
 
   #renderOrder(box: HTMLElement): void {
     const e = this.#editor, l = e.l;
+    if (e.target !== null) { this.#renderTarget(box); return; }
     if (e.rule) { this.#renderRule(box); return; }
     const phase = e.phase();
     if (!phase) return;
@@ -226,6 +227,45 @@ export class Inspector {
     this.#field(box, l.ruleSlots, slots);
     this.#field(box, l.ruleDifficulty, this.#select([["", l.bothDifficulties], ["normal", l.normalOnly], ["heroic", l.heroicOnly]], rule.difficulty ?? "",
       (v) => { if (v) rule.difficulty = v as "normal" | "heroic"; else delete rule.difficulty; }));
+  }
+
+  /** An entry of the kill order: whose it is, what it means, its slots, its place in the order. */
+  #renderTarget(box: HTMLElement): void {
+    const e = this.#editor, l = e.l;
+    const index = e.target!;
+    const entry = e.targets()[index];
+    if (!entry) return;
+    const def = bossOf(e.book.boss).units[entry.unit];
+    const head = document.createElement("div"); head.className = "why";
+    head.innerHTML = "<b></b>"; head.querySelector("b")!.textContent = def ? e.names.creature(def.entry) : entry.unit;
+    if (entry.isDefault) head.append(` · ${l.targetDefault}`);
+    box.append(head);
+    const what = document.createElement("div"); what.className = "hint"; what.textContent = l.targetHint;
+    box.append(what);
+    const slots = document.createElement("div"); slots.className = "checks-list";
+    for (const slot of e.book.slots) {
+      const label = document.createElement("label");
+      const check = document.createElement("input"); check.type = "checkbox"; check.checked = entry.slots.includes(slot.id);
+      check.addEventListener("change", () => e.edit(() => {
+        const own = e.ownTargets()[index]!;
+        own.slots = e.book.slots.map((s) => s.id).filter((id) => (id === slot.id ? check.checked : own.slots.includes(id)));
+      }));
+      label.append(check, ` ${e.slotLabel(slot.id)}`);
+      slots.append(label);
+    }
+    this.#field(box, l.targetSlots, slots);
+    const moves = document.createElement("div"); moves.className = "pair";
+    const count = e.targets().length;
+    for (const [text, to] of [[l.earlier, index - 1], [l.later, index + 1]] as const) {
+      const button = document.createElement("button"); button.textContent = text;
+      button.disabled = to < 0 || to >= count;
+      button.addEventListener("click", () => {
+        e.edit(() => { const own = e.ownTargets(); [own[index], own[to]] = [own[to]!, own[index]!]; });
+        e.selectTarget(to);
+      });
+      moves.append(button);
+    }
+    box.append(moves);
   }
 
   /** The owner's texts: the player's note and the names, or the rule's name and note, in both languages. */

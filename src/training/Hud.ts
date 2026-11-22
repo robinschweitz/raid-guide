@@ -51,6 +51,8 @@ const CSS = `
 #hud .hp > i { background: linear-gradient(#3fd04a, #1f8a28); }
 #hud .enemy > i { background: linear-gradient(#e0473a, #8e1f17); }
 #hud .rp > i { background: linear-gradient(#4fb6ff, #1d5fa8); }
+/* Mana: the client's PowerBarColor["MANA"] (0, 0, 1), FrameXML UnitFrame.lua. */
+#hud .mana > i { background: linear-gradient(#3050ff, #0010c0); }
 #hud .cast > i { background: linear-gradient(#ffd34a, #c78a10); }
 #hud .runes { display: flex; gap: 4px; margin-top: 5px; }
 #hud .rune { width: 22px; height: 10px; border-radius: 5px; opacity: .25; }
@@ -109,9 +111,9 @@ export class Hud {
     const el = (cls: string, html = "") => { const e = document.createElement("div"); e.className = cls; e.innerHTML = html; root.append(e); return e; };
     this.#els.player = el("frame", `<div class="name"></div><div class="bar hp"><i></i><span></span></div><div class="bar rp" style="height:8px"><i></i></div><div class="runes"></div><div class="auras"></div>`);
     Object.assign(this.#els.player.style, { left: "14px", top: "14px", width: "230px" });
-    this.#els.target = el("frame", `<div class="name"></div><div class="bar enemy"><i></i><span></span></div><div class="auras"></div>`);
+    this.#els.target = el("frame", `<div class="name"></div><div class="bar enemy"><i></i><span></span></div><div class="bar mana" style="height:8px"><i></i><span></span></div><div class="auras"></div>`);
     Object.assign(this.#els.target.style, { left: "262px", top: "14px", width: "230px" });
-    this.#els.boss = el("frame", `<div class="name"></div><div class="bar enemy"><i></i><span></span></div><div class="bar cast" style="height:14px"><i></i><span></span></div><div class="auras"></div>`);
+    this.#els.boss = el("frame", `<div class="name"></div><div class="bar enemy"><i></i><span></span></div><div class="bar mana" style="height:8px"><i></i><span></span></div><div class="bar cast" style="height:14px"><i></i><span></span></div><div class="auras"></div>`);
     Object.assign(this.#els.boss.style, { right: "14px", top: "14px", width: "280px" });
     this.#els.raid = el("raid");
     this.#els.big = el("big");
@@ -189,6 +191,14 @@ export class Hud {
       const span = b.querySelector("span");
       if (span) span.textContent = text;
     };
+    // A unit's mana under its health, only for a unit that has some (Unit.power: her Mana Barrier).
+    const mana = (frame: HTMLElement, unit: Unit) => {
+      const el = frame.querySelector(".mana") as HTMLElement;
+      el.style.display = unit.power === undefined ? "none" : "";
+      if (unit.power === undefined) return;
+      const max = unit.maxPower ?? unit.power;
+      bar(frame, ".mana", unit.power, max, `${max > 0 ? ((unit.power / max) * 100).toFixed(1) : "0"} %`);
+    };
     const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1000)}k` : `${Math.round(n)}`);
 
     // The player.
@@ -238,6 +248,7 @@ export class Hud {
       (target.querySelector(".name") as HTMLElement).innerHTML = `<span>${this.#options.nameOf(targetUnit)}</span><span>${fmt(targetUnit.hp)}</span>`;
       this.#auras(target, targetUnit, world.time);
       bar(target, ".enemy", targetUnit.hp, targetUnit.maxHp, `${((targetUnit.hp / targetUnit.maxHp) * 100).toFixed(0)} %`);
+      mana(target, targetUnit);
     }
 
     // The boss and his cast.
@@ -246,6 +257,7 @@ export class Hud {
     (bossFrame.querySelector(".name") as HTMLElement).innerHTML = `<span>${this.#options.nameOf(boss)}</span><span style="opacity:.8">${bossTarget}</span>`;
     this.#auras(bossFrame, boss, world.time);
     bar(bossFrame, ".enemy", boss.hp, boss.maxHp, `${((boss.hp / boss.maxHp) * 100).toFixed(1)} %`);
+    mana(bossFrame, boss);
     const cast = boss.cast;
     const castBar = bossFrame.querySelector(".cast") as HTMLElement;
     castBar.style.visibility = cast ? "visible" : "hidden";

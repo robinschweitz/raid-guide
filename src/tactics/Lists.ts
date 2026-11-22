@@ -12,23 +12,27 @@ export class Lists {
   readonly #stages: HTMLElement;
   readonly #slots: HTMLElement;
   readonly #rules: HTMLElement;
+  readonly #targets: HTMLElement;
 
   constructor(root: HTMLElement, editor: Editor) {
     this.#editor = editor;
     const l = editor.l;
-    root.innerHTML = `<h3 class="h-stages"></h3><ul class="stages"></ul><h3 class="h-slots"></h3><ul class="slots"></ul><h3 class="h-rules"></h3><ul class="rules"></ul>`;
+    root.innerHTML = `<h3 class="h-stages"></h3><ul class="stages"></ul><h3 class="h-slots"></h3><ul class="slots"></ul><h3 class="h-rules"></h3><ul class="rules"></ul><h3 class="h-targets"></h3><ul class="targets"></ul>`;
     root.querySelector(".h-stages")!.textContent = l.stages;
     root.querySelector(".h-slots")!.textContent = l.slots;
     root.querySelector(".h-rules")!.textContent = l.rules;
+    root.querySelector(".h-targets")!.textContent = l.targets;
     this.#stages = root.querySelector(".stages")!;
     this.#slots = root.querySelector(".slots")!;
     this.#rules = root.querySelector(".rules")!;
+    this.#targets = root.querySelector(".targets")!;
   }
 
   render(): void {
     this.#renderStages();
     this.#renderSlots();
     this.#renderRules();
+    this.#renderTargets();
   }
 
   /** Only the active stage's marker (each moment of a playing run). */
@@ -108,6 +112,23 @@ export class Lists {
       li.addEventListener("click", () => e.selectRule(rule.id));
       ul.append(li);
     }
+  }
+
+  /** The kill order before the boss: the playbook's entries, or the boss's default (badged). */
+  #renderTargets(): void {
+    const e = this.#editor, l = e.l;
+    const ul = this.#targets;
+    ul.innerHTML = "";
+    const units = bossOf(e.book.boss).units;
+    e.targets().forEach((entry, index) => {
+      const sprite = e.icons?.spell(entry.unit);
+      const def = units[entry.unit];
+      const name = def ? e.names.creature(def.entry) : entry.unit;
+      const li = this.#row("#b0a0d0", sprite ? Icons.element(sprite, 20) : undefined, `${name} (${entry.slots.map((s) => e.slotLabel(s)).join(", ")})`, entry.isDefault ? l.targetDefault : undefined);
+      li.classList.toggle("selected", index === e.target);
+      li.addEventListener("click", () => e.selectTarget(index));
+      ul.append(li);
+    });
   }
 
   /** A group's icon: its class's when it names one or takes hunters, else its role's (LFG role icons). */

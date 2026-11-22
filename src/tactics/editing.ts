@@ -2,7 +2,8 @@
 // both languages, the stages split by the chosen difficulty, and the timeline's marks and bands.
 
 import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
-import type { Phase, Playbook, Words } from "../engine/playbook.ts";
+import type { Phase, Playbook, TargetOrder, Words } from "../engine/playbook.ts";
+import type { BossModule } from "../engine/boss.ts";
 import type { Frame } from "../engine/recording.ts";
 
 /** A dragged coordinate or distance: one decimal (a tenth of a yard). */
@@ -99,4 +100,15 @@ export function stageEntry(frames: readonly Frame[], total: number, stage: strin
   const band = stageBands(frames, total).find((b) => b.stage === stage && b.from <= at && at < b.to);
   if (band && band.from <= t && t < band.to) return t;
   return band && at === band.from ? Math.min(band.from + 3000, band.to - 250) : at;
+}
+
+/**
+ * The boss module's default kill order (BossModule.targets, by role) as a playbook's (by slot): each
+ * entry's slots are those whose `who.role` is one of its roles, in the playbook's slot order.
+ */
+export function defaultTargets(book: Playbook, module: BossModule): TargetOrder[] {
+  return module.targets.map((rule) => ({
+    unit: rule.unit,
+    slots: book.slots.filter((s) => s.who.role !== undefined && (rule.roles as readonly string[]).includes(s.who.role)).map((s) => s.id),
+  }));
 }

@@ -316,6 +316,15 @@ export class MapCanvas implements MapSurface {
         g.fillStyle = "#8a1010"; g.strokeStyle = "#ff6060"; g.lineWidth = px(2);
         g.beginPath(); g.arc(p.x, p.y, px(13), 0, Math.PI * 2); g.fill(); g.stroke();
         if (icons) Icons.draw(g, icons.raidTarget(8), p.x, p.y, px(20));
+        // His health and, when he has some, his mana (her Mana Barrier): thin bars under the mark.
+        const share = u.maxHp > 0 ? Math.max(0, u.hp / u.maxHp) : 0;
+        g.fillStyle = "#000"; g.fillRect(p.x - px(13), p.y + px(16), px(26), px(4));
+        g.fillStyle = "#e05050"; g.fillRect(p.x - px(13), p.y + px(16), px(26) * share, px(4));
+        if (u.power !== undefined) {
+          const manaShare = (u.maxPower ?? 0) > 0 ? Math.max(0, u.power / u.maxPower!) : 0;
+          g.fillStyle = "#000"; g.fillRect(p.x - px(13), p.y + px(21), px(26), px(4));
+          g.fillStyle = "#3050ff"; g.fillRect(p.x - px(13), p.y + px(21), px(26) * manaShare, px(4));
+        }
       } else if (u.kind !== "player") {
         // Any other creature of the boss: its selection circle, its icon (the module's, by unit kind) in a frame.
         const radius = this.selection?.[u.kind];
