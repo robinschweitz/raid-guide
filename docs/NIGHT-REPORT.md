@@ -3417,3 +3417,55 @@ Open:
   needs one path.
 - **The parity tool should also read `GetSpellHitModifier()`.** Today it compares the hit rating only.
 - **Charges and procs come with S1b,** together with the mage's scripts and the comparison with Paritymag.
+
+## Spell runner S1b: procs and the Fire Mage's scripts (22 Nov 2026)
+
+Plan `docs/superpowers/plans/2026-11-22-spell-runner-s1b.md`, built task by task with a review after each. The
+reference capture is the separate plan `…-s1b2.md`, not built yet. What now holds, each piece following AzerothCore
+and cited in the code:
+
+- **Data.** `spell_proc` rows, with the DBC defaults and the generated entries. Script names (a multimap), rank
+  chains (single ranks get none, SM l.1241–1252), the closure of triggered spells, and the ~47 SpellInfoCorrections
+  fixes that touch exported spells, applied in file order.
+- **Cast context.** The spell mods take the cast. Applied mods, charges, the percent crit and GCD mods that need an
+  applied mod (P l.10015–10300).
+- **Aura removal.** One path, by entry and at the exact millisecond, with a mode (expire, dispel, cancel, death,
+  default) and AfterEffectRemove hooks. Death first cancels the cast or channel (U l.11200–11205), then sweeps the
+  runner's auras.
+- **The proc engine.** Cast, hit, finish and DoT-tick phases, the spell_proc checks, chances, cooldowns, charges and
+  triggered casts. CheckCast runs for every triggered spell (S l.3655): a dead caster, the explicit target, strict
+  range. SPELL_GO is sent after the launch phase.
+- **Held buffs.** Stacks; amounts taken with the caster's spell mods at apply and at every stack change; spell power
+  and haste from held auras without double counting the sheet; periodic triggers. Built here: the mage's ICC trinkets
+  (Dislodged Foreign Object, Phylactery of the Nameless Lich) and the T10 bonuses.
+- **Fire Mage scripts** (`src/engine/spells/scripts/mage.ts`):
+  - **Ignite.** 8 % per rank after the resist, plus the rest of a running Ignite taken at the crit. It is delayed to the
+    next 400 ms slot on the caster's event clock, so crits in the same slot keep only the last. It has
+    ALLOW_CAST_WHILE_DEAD.
+  - **Empowered Fire.** Mana on Ignite ticks.
+  - **Hot Streak.** Two crits in a row from Fireball, Scorch, Fire Blast, Frostfire Bolt and Living Bomb; misses neither
+    count nor reset; Pyroblast does not count. The buff makes a Pyroblast instant but not free, and only a Pyroblast that
+    registered it uses it up, which also fires the T10 2P.
+  - **Improved Scorch.** Its debuff never misses (damage class NONE).
+  - **Other procs:** Master of Elements, Burnout, Clearcasting, Molten Armor's check.
+  - **Living Bomb's explosion.** Within 10 yd plus combat reach, on expiry or dispel only, never on refresh. It can go off
+    after the caster's death.
+  - **Evocation.** A hasted self channel (6353 ms, a tick every 1588 ms). Moving or death cancels it and keeps the
+    cooldown.
+- **Enable check.** `enableCaster` walks every spell and proc the kit can reach, plus the casts each script declares,
+  and fails naming the aura if anything is not built. A fight never meets a "not built" error later.
+
+Checked: tests 576, 574 pass, 0 fail; types clean; all 36 reference runs identical. The Saurfang and Deathwhisper sims
+(2 × 600 s) end with the boss dead and no errors, player deaths included. In the browser, Deathwhisper's preview loads
+and plays with no console errors.
+
+Open: the full list stands above `checkKit` in `src/engine/spells/runner.ts`. The ones that matter next:
+- **Bots (S1c).** S1c needs a pure `canCast` taken from `startCast`, and the decider's view must hide the launch rolls
+  of missiles in flight.
+- **Player targets (S2).**
+  - Damage taken would count its modifiers twice.
+  - Held auras without an exported record are skipped as proc candidates.
+  - A dead caster's damage still adds threat.
+- **Event clock.** The phase of Ignite's 400 ms slots needs measuring in S1b2.
+- **To check against Rising Gods:** Dislodged Foreign Object's Surging Power never drops (AzerothCore has no code
+  that removes it). No Rising Gods ticket was found.

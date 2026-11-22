@@ -7,13 +7,15 @@ import { castTimeOf, gcdOf, powerCostOf } from "../src/engine/spells/damage.ts";
 import { recordOf, spellInfo, type EffectData } from "../src/engine/spells/data.ts";
 import { expireAuras } from "../src/engine/combat.ts";
 import { eventsOf } from "../src/engine/stream.ts";
+import { mageSheet, PROC_AURAS } from "./spell-helpers.ts";
 import type { World } from "../src/engine/types.ts";
 
-function setup(decide: Decider, seed = 1) {
+function setup(decide: Decider, seed = 1, without: readonly number[] = []) {
   const world = createWorld({ seed, difficulty: "10n" });
   // A boss module for the dummy's unit definition (isAttackable); S1d's target dummy brings its own module.
   world.boss = "marrowgar";
-  const sheet = sheetOf({ cls: "mage", role: "ranged", race: 7, icc: false, enhancements: false });
+  // The premade's full sheet; a test that isolates one rule leaves procs off and says why.
+  const sheet = mageSheet(without);
   const mage = addUnit(world, { kind: "player", name: "Mage", cls: "mage", role: "ranged", pos: { x: 0, y: 0 }, maxHp: sheet.maxHealth, sheet });
   const dummy = addUnit(world, { kind: "boss", name: "Dummy", level: 83, pos: { x: 30, y: 0 }, maxHp: 50_000_000, combatReach: 3 });
   world.combatStart = 0;
@@ -29,7 +31,8 @@ test("Fireballs chain without gaps: each cast starts when the last ends (cast ti
   run(world, 30_000, systems);
   const cast = castTimeOf(mage, spellInfo(42833));
   assert.ok(cast > gcdOf(mage, spellInfo(42833)));
-  const launches = events(world, "spell").filter((x) => (x as { unit: number }).unit === mage.id).length;
+  // The Fireballs only: Arcane Concentration's triggered Clearcastings are spell events of the mage too.
+  const launches = eventsOf(world.events, "spell").filter((x) => x.unit === mage.id && x.spell === 42833).length;
   assert.equal(launches, Math.floor(30_000 / cast));
 });
 
@@ -61,7 +64,9 @@ test("mana: each Fireball costs its power cost; the caster stops when it cannot 
 test("mana regenerates every step at the rate of the five-second rule (Player::Regenerate)", () => {
   // One Fireball, then nothing: within 5 s of its spend the casting rate, after that the resting rate.
   let cast = false;
-  const { world, mage, systems } = setup((_w, unit) => (cast ? null : ((cast = true), { spell: 42833, target: unit.target! })));
+  // A crit's Master of Elements and Burnout and Ignite's ticks (Empowered Fire) change the mana: they stay off here.
+  const { world, mage, systems } = setup((_w, unit) => (cast ? null : ((cast = true), { spell: 42833, target: unit.target! })), 1,
+    [PROC_AURAS.ignite, PROC_AURAS.empoweredFire, PROC_AURAS.masterOfElements, PROC_AURAS.burnout]);
   const sheet = mage.sheet!;
   const launch = castTimeOf(mage, spellInfo(42833));
   // Far from full, so that it does not fill up; measure the casting rate for 4 s after the launch and the
@@ -97,7 +102,8 @@ test("a DoT ticks every amplitude after its apply; a reapply starts the timer ag
   run(world, 30_000, systems);
   const landed = casterState(mage)!.log[0]!.landed;
   const dot = spellInfo(42891).effects.find((e) => e.aura === 3)!;
-  const ticks = eventsOf(world.events, "damage").filter((x) => x.tick);
+  // Pyroblast's own ticks (a crit also brings Ignite's).
+  const ticks = eventsOf(world.events, "damage").filter((x) => x.tick && x.spell === 42891);
   assert.equal(ticks.length, spellInfo(42891).cast.duration / dot.amplitude);
   // Events carry the step's time: the tick at landed + k × 3000 is stamped with the step that holds it.
   ticks.forEach((t, k) => assert.equal(t.t, Math.ceil((landed + (k + 1) * dot.amplitude) / 50) * 50));
@@ -107,7 +113,7 @@ test("a DoT ticks every amplitude after its apply; a reapply starts the timer ag
   run(chain.world, 30_000, chain.systems);
   // A miss applies nothing.
   const lands = casterState(chain.mage)!.log.filter((x) => !x.miss).map((x) => x.landed);
-  const chained = eventsOf(chain.world.events, "damage").filter((x) => x.tick);
+  const chained = eventsOf(chain.world.events, "damage").filter((x) => x.tick && x.spell === 42891);
   assert.ok(chained.length > 0 && lands.length > 2);
   for (const t of chained) {
     const last = Math.max(...lands.filter((l) => l < t.t));
@@ -119,7 +125,7 @@ test("a DoT ticks every amplitude after its apply; a reapply starts the timer ag
 test("the Glyph of Fireball: Fireball's aura is put on with no duration and never ticks (SA l.1446–1451)", () => {
   const { world, dummy, systems } = setup(fireballs);
   run(world, 20_000, systems);
-  assert.equal(eventsOf(world.events, "damage").filter((x) => x.tick).length, 0);
+  assert.equal(eventsOf(world.events, "damage").filter((x) => x.tick && x.spell === 42833).length, 0);
   assert.ok(eventsOf(world.events, "aura").some((x) => x.spell === 42833 && x.on));
   assert.ok(!dummy.auras.some((a) => a.spell === 42833 && a.until > world.time));
   assert.ok(eventsOf(world.events, "damage").every((x) => x.amount > 0), "no event of 0 damage");
@@ -189,15 +195,15 @@ test("a dead caster regenerates nothing for the time it lay dead", () => {
 });
 
 test("enableCaster checks the whole kit: an effect the runner does not build is an error at enable, not at the first cast", () => {
-  // Living Bomb's explosion (a kit spell no decider has cast yet) with an effect the runner does not build: TRIGGER_SPELL 64.
+  // Living Bomb's explosion (a kit spell no decider has cast yet) with an effect the runner does not build: SCRIPT_EFFECT 77.
   const record = recordOf(55362)!;
-  const unbuilt: EffectData = { ...record.effects[0]!, i: record.effects.length, effect: 64, aura: 0 };
+  const unbuilt: EffectData = { ...record.effects[0]!, i: record.effects.length, effect: 77, aura: 0 };
   record.effects.push(unbuilt);
   try {
     const world = createWorld({ seed: 1, difficulty: "10n" });
     const sheet = sheetOf({ cls: "mage", role: "ranged", race: 7, icc: false, enhancements: false });
     const mage = addUnit(world, { kind: "player", name: "Mage", cls: "mage", role: "ranged", pos: { x: 0, y: 0 }, maxHp: sheet.maxHealth, sheet });
-    assert.throws(() => enableCaster(mage), /spell 55362 effect \d+: effect 64 aura 0 is not built in the runner/);
+    assert.throws(() => enableCaster(mage), /spell 55362 effect \d+: effect 77 aura 0 is not built in the runner/);
     assert.equal(casterState(mage), undefined);
   } finally {
     record.effects.pop();

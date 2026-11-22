@@ -12,8 +12,8 @@
 
 import type { Unit } from "../types.ts";
 import { range, type Rng } from "../rng.ts";
-import { ATTR, bonusOf, DMG_CLASS, hasAttr, threatPctOf, type EffectData, type SpellInfo } from "./data.ts";
-import { applyModF, auraEffectsOf, auraProductF, auraSum, AURA, isAffected, OP, type AuraEffectView } from "./mods.ts";
+import { ATTR, AURA_EFFECTS, bonusOf, DMG_CLASS, hasAttr, recordOf, threatPctOf, type EffectData, type SpellInfo } from "./data.ts";
+import { applyModF, auraEffectsOf, auraProductF, auraSum, AURA, heldAmount, isAffected, OP, type AuraEffectView, type CastContext } from "./mods.ts";
 
 const f = Math.fround;
 
@@ -23,11 +23,28 @@ const MOD_MECHANIC_DAMAGE_TAKEN_PERCENT = 255; // SpellAuraDefines.h l.318
 
 /**
  * The cast speed (UNIT_MOD_CAST_SPEED) as a float: from 1.0f, each haste source applies
- * `amount *= 100.0f / (100.0f + v)` (ApplyCastTimePercentMod and ApplyPercentModFloatVar, U l.13129–13163).
- * Here it is one step from the sheet's total spell haste. The server's field is the product of its sources,
- * rounded in the order they were applied and removed, so a cast time or GCD can differ from it by 1 ms.
+ * `amount *= 100.0f / (100.0f + v)`, a negative one `amount *= (100.0f - v) / 100.0f` (ApplyCastTimePercentMod
+ * U l.13153–13163 with ApplyPercentModFloatVar U l.13129–13132). The sheet's total spell haste is one step (its
+ * passive auras' MOD_CASTING_SPEED_NOT_STACK included, sheet.ts); each MOD_CASTING_SPEED_NOT_STACK aura held in the
+ * fight is another, at its amount (mods.ts heldAmount; HandleModCastingSpeed SAE l.4770–4792). An amount of 1000 or more
+ * is instant casting (SetInstantCast, not built: an error). The spell-group rule of HandleModCastingSpeed
+ * (GetHighestExclusiveSameEffectSpellGroupValue, l.4783–4788) changes nothing for the runner's: acore_world's
+ * spell_group has no row for 70753 (checked 22 Nov 2026). The server's field is the product of its sources, rounded in the order they were applied and removed,
+ * so a cast time or GCD can differ from it by 1 ms.
  */
-export const castSpeedOf = (unit: Unit): number => f(100 / f(100 + f(unit.sheet?.spellHaste ?? 0)));
+export function castSpeedOf(unit: Unit): number {
+  let speed = f(100 / f(100 + f(unit.sheet?.spellHaste ?? 0)));
+  for (const aura of unit.auras) {
+    const record = recordOf(aura.spell);
+    for (const e of record?.effects ?? []) {
+      if (e.aura !== AURA.MOD_CASTING_SPEED_NOT_STACK || !AURA_EFFECTS.has(e.effect)) continue;
+      const v = heldAmount(aura, e);
+      if (v >= 1000) throw new Error(`aura ${aura.spell}: instant casting (SetInstantCast) is not built`);
+      speed = v > 0 ? f(speed * f(100 / f(100 + v))) : f(speed * f(f(100 - v) / 100));
+    }
+  }
+  return speed;
+}
 
 /** The first school of a school mask (GetFirstSchoolInMask, SharedDefines.h): its bit. */
 const firstSchoolBit = (mask: number): number => mask & -mask;
@@ -41,9 +58,11 @@ const addPctF = (m: number, pct: number): number => f(m + f(f(m * pct) / 100));
  * exported `points` already holds the +1 for DieSides > 0), then as a float the effect modifiers
  * (Unit::ApplyEffectModifiers U l.11396: ALL_EFFECTS, then EFFECT1/2/3), returned as int32 (SI l.521).
  * No combo points (SI l.456) and no creature scaling (SI l.464, players only) in S1.
+ * `basePoints`, the cast's own amount (SPELLVALUE_BASE_POINT0…), replaces `e.points` and goes through the same
+ * roll (SpellEffectInfo::CalcBaseValue, then CalcValue SI l.409–448).
  */
-export function effectValue(caster: Unit, spell: SpellInfo, e: EffectData, rng: Rng): number {
-  let points = e.points;
+export function effectValue(caster: Unit, spell: SpellInfo, e: EffectData, rng: Rng, ctx?: CastContext, basePoints?: number): number {
+  let points = basePoints ?? e.points;
   if (e.perLevel) {
     let level = caster.level;
     if (spell.cast.maxLevel > 0 && level > spell.cast.maxLevel) level = spell.cast.maxLevel;
@@ -53,8 +72,8 @@ export function effectValue(caster: Unit, spell: SpellInfo, e: EffectData, rng: 
   }
   if (e.dieSides > 1) points += range(rng, 0, e.dieSides - 1);
   else if (e.dieSides < 0) points += range(rng, e.dieSides, 1); // irand(DieSides, 1), no +1 in `points`
-  let value = applyModF(caster, spell, OP.ALL_EFFECTS, points);
-  value = applyModF(caster, spell, [OP.EFFECT1, OP.EFFECT2, OP.EFFECT3][e.i]!, value);
+  let value = applyModF(caster, spell, OP.ALL_EFFECTS, points, ctx);
+  value = applyModF(caster, spell, [OP.EFFECT1, OP.EFFECT2, OP.EFFECT3][e.i]!, value, ctx);
   return Math.trunc(value);
 }
 
@@ -68,14 +87,30 @@ export function effectValue(caster: Unit, spell: SpellInfo, e: EffectData, rng: 
  * (U l.8238–8256; the kit's auras need no item), MOD_DAMAGE_DONE_VERSUS (creature types, U l.8259),
  * _VERSUS_AURASTATE (U l.8266), the other classes' scripted cases, Ice Lance, Torment the Weak (needs a
  * snared target, U l.8424–8428).
+ * Every one of these filters calls ValidateAttribute6SpellDamageMods (U l.8245, l.8263, l.8269, l.8278).
  */
-function pctDone(caster: Unit, victim: Unit, spell: SpellInfo): number {
+function pctDone(caster: Unit, victim: Unit, spell: SpellInfo, kind: "direct" | "dot"): number {
   if (hasAttr(spell, ATTR.IGNORE_CASTER_MODIFIERS)) return 1;
-  let mod = auraProductF(caster, AURA.MOD_DAMAGE_PERCENT_DONE, (e) => (e.misc & spell.school) !== 0);
+  // An item aura that would pass the attribute filter is not built (for a DoT with the attribute none passes).
+  if (auraEffectsOf(caster).some((e) => e.aura === AURA.MOD_DAMAGE_PERCENT_DONE && e.itemClass !== -1) && validateAttribute6(spell, kind))
+    throw new Error(`spell ${spell.id}: a MOD_DAMAGE_PERCENT_DONE aura that needs an item (U l.8238–8256) is not built`);
+  let mod = auraProductF(caster, AURA.MOD_DAMAGE_PERCENT_DONE, (e) => (e.misc & spell.school) !== 0 && validateAttribute6(spell, kind));
   const healthless35 = victim.alive && victim.hp < Math.trunc(f(f(victim.maxHp * 35) / 100));
   for (const e of auraEffectsOf(caster))
-    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 4919 || e.misc === 4920) && healthless35) mod = addPctF(mod, e.amount);
+    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 4919 || e.misc === 4920) && healthless35 && validateAttribute6(spell, kind)) mod = addPctF(mod, e.amount);
   return mod;
+}
+
+/**
+ * SpellInfo::ValidateAttribute6SpellDamageMods (SI l.1655–1677): without SPELL_ATTR6_IGNORE_CASTER_DAMAGE_MODIFIERS every
+ * done mod counts; with it a DoT takes none (l.1675–1676). A direct spell with it would need the aura's caster, family
+ * and item, which the runner's aura views do not carry: an error (no S1 spell is one), as are the special cases by id.
+ */
+function validateAttribute6(spell: SpellInfo, kind: "direct" | "dot"): boolean {
+  if (!hasAttr(spell, ATTR.IGNORE_CASTER_DAMAGE_MODIFIERS)) return true;
+  if (spell.id === 70890 || spell.id === 51460) throw new Error(`spell ${spell.id}: its special case of SI l.1662–1670 is not built`);
+  if (kind === "dot") return false;
+  throw new Error(`spell ${spell.id}: SPELL_ATTR6_IGNORE_CASTER_DAMAGE_MODIFIERS on a direct spell is not built`);
 }
 
 /**
@@ -85,14 +120,20 @@ function pctDone(caster: Unit, victim: Unit, spell: SpellInfo): number {
  * int32(spell power × coefficient × level penalty × stack) (U l.8699). The level penalty
  * (CalculateLevelPenalty) is 1 for every kit spell (all above level 20).
  */
-export function spellPowerShare(caster: Unit, spell: SpellInfo, index: number, kind: "direct" | "dot", stack = 1): number {
+export function spellPowerShare(caster: Unit, spell: SpellInfo, index: number, kind: "direct" | "dot", stack = 1, ctx?: CastContext): number {
   const row = bonusOf(spell.id);
   let coefficient = f(row ? (kind === "dot" ? row.dot : row.direct) : spell.effects.find((e) => e.i === index)?.bonusMultiplier ?? 0);
-  const power = Math.trunc(caster.sheet?.spellPower ?? 0);
+  // SpellBaseDamageBonusDone (U l.8847–8856): the sheet's spell power holds its passive auras (sheet.ts l.377); the
+  // MOD_DAMAGE_DONE auras held in the fight add theirs for the spell's school, when their spell needs no item
+  // (EquippedItemClass -1 and no inventory type).
+  const { sheet, ...fight } = caster;
+  const held = caster.auras.length === 0 ? 0 : auraSum(fight, AURA.MOD_DAMAGE_DONE,
+    (e) => (e.misc & spell.school) !== 0 && e.itemClass === -1 && recordOf(e.spell)?.itemInventoryMask === 0);
+  const power = Math.trunc(sheet?.spellPower ?? 0) + held;
   if (!coefficient || !power) return 0;
   const factorMod = f(1 * stack);
   coefficient = f(coefficient * 100);
-  coefficient = applyModF(caster, spell, OP.BONUS_MULTIPLIER, coefficient);
+  coefficient = applyModF(caster, spell, OP.BONUS_MULTIPLIER, coefficient, ctx);
   coefficient = f(coefficient / 100);
   return Math.trunc(f(f(power * coefficient) * factorMod));
 }
@@ -101,19 +142,21 @@ export function spellPowerShare(caster: Unit, spell: SpellInfo, index: number, k
  * Damage done (U l.8536–8708): IGNORE_CASTER_MODIFIERS returns the value (U l.8541); a spell of damage class
  * NONE without a bonus row gets no spell power and no DAMAGE mod (U l.8681–8686); else (value + the spell
  * power share) × the done mods, then the DAMAGE or DOT spell mod on the float, as uint32 (U l.8702–8707).
- * Not built (no kit spell has them; an error if one appears): attack power coefficients (U l.8661, 8673),
- * SPELL_ATTR6_IGNORE_CASTER_DAMAGE_MODIFIERS (U l.8569, SI l.1655). Left out: MOD_FLAT_SPELL_DAMAGE_VERSUS
- * (creature types, U l.8573) and the class-script flat bonuses (U l.8579–8636), which no Fire Mage aura has.
+ * SPELL_ATTR6_IGNORE_CASTER_DAMAGE_MODIFIERS filters the done-percent auras (pctDone, validateAttribute6) and skips the
+ * flat versus bonus (U l.8570–8576), which the runner does not build anyway; a class-NONE DoT with it and no bonus row
+ * (Ignite 12654) deals its base points (U l.8681–8686).
+ * Not built (no kit spell has them; an error if one appears): attack power coefficients (U l.8661, 8673). Left out:
+ * MOD_FLAT_SPELL_DAMAGE_VERSUS (creature types, U l.8573) and the class-script flat bonuses (U l.8579–8636), which no
+ * Fire Mage aura has.
  */
-export function damageDone(caster: Unit, victim: Unit, spell: SpellInfo, index: number, value: number, kind: "direct" | "dot", stack = 1): number {
+export function damageDone(caster: Unit, victim: Unit, spell: SpellInfo, index: number, value: number, kind: "direct" | "dot", stack = 1, ctx?: CastContext): number {
   if (hasAttr(spell, ATTR.IGNORE_CASTER_MODIFIERS)) return value;
-  if (hasAttr(spell, ATTR.IGNORE_CASTER_DAMAGE_MODIFIERS)) throw new Error(`spell ${spell.id}: SPELL_ATTR6_IGNORE_CASTER_DAMAGE_MODIFIERS is not built yet`);
   const row = bonusOf(spell.id);
   if (row && (row.ap > 0 || row.apDot > 0)) throw new Error(`spell ${spell.id}: attack power coefficients are not built yet`);
-  const done = pctDone(caster, victim, spell);
+  const done = pctDone(caster, victim, spell, kind);
   if (!row && spell.cast.dmgClass === DMG_CLASS.NONE) return Math.max(0, Math.trunc(f(f(value) * done)));
-  const total = spellPowerShare(caster, spell, index, kind, stack);
-  const damage = applyModF(caster, spell, kind === "dot" ? OP.DOT : OP.DAMAGE, f(f(value + total) * done));
+  const total = spellPowerShare(caster, spell, index, kind, stack, ctx);
+  const damage = applyModF(caster, spell, kind === "dot" ? OP.DOT : OP.DAMAGE, f(f(value + total) * done), ctx);
   return Math.max(0, Math.trunc(damage));
 }
 
@@ -140,12 +183,12 @@ export function damageTaken(caster: Unit, victim: Unit, spell: SpellInfo, damage
  * the CRIT_DAMAGE_BONUS spell mod on the bonus part alone (U l.9226–9230). Not built: MOD_CRIT_PERCENT_VERSUS
  * (creature types, U l.9221); the units carry no creature type yet.
  */
-export function critDamage(caster: Unit, _victim: Unit, spell: SpellInfo, damage: number): number {
+export function critDamage(caster: Unit, _victim: Unit, spell: SpellInfo, damage: number, ctx?: CastContext): number {
   let bonus = damage + (spell.cast.dmgClass === DMG_CLASS.MELEE || spell.cast.dmgClass === DMG_CLASS.RANGED ? damage : Math.trunc(damage / 2));
   const mod = auraSum(caster, AURA.MOD_CRIT_DAMAGE_BONUS, (e) => (e.misc & spell.school) !== 0);
   if (bonus !== 0 && mod !== 0) bonus += Math.trunc(f(f(bonus * mod) / 100));
   bonus -= damage;
-  bonus = Math.trunc(applyModF(caster, spell, OP.CRIT_DAMAGE_BONUS, bonus));
+  bonus = Math.trunc(applyModF(caster, spell, OP.CRIT_DAMAGE_BONUS, bonus, ctx));
   return bonus + damage;
 }
 
@@ -157,11 +200,11 @@ export function critDamage(caster: Unit, _victim: Unit, spell: SpellInfo, damage
  * Not built (an error): ranged-slot and ranged spells (× the ranged attack speed, O l.3532). Left out: the
  * instant-cast cheat, mounts.
  */
-export function castTimeOf(caster: Unit, spell: SpellInfo): number {
+export function castTimeOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
   if (hasAttr(spell, ATTR.USES_RANGED_SLOT)) throw new Error(`spell ${spell.id}: ranged-slot cast times are not built yet`);
   let time = spell.cast.castTime;
   if (time < 0) return 0; // O l.3504–3505, then SI l.2789
-  time = Math.trunc(applyModF(caster, spell, OP.CASTING_TIME, time));
+  time = Math.trunc(applyModF(caster, spell, OP.CASTING_TIME, time, ctx));
   const dmgClass = spell.cast.dmgClass;
   if (dmgClass === DMG_CLASS.MAGIC || (dmgClass === DMG_CLASS.NONE && hasAttr(spell, ATTR.HASTE_AFFECTS_PERIODIC))) time = Math.trunc(f(f(time) * castSpeedOf(caster)));
   else if (dmgClass === DMG_CLASS.RANGED) throw new Error(`spell ${spell.id}: ranged cast times are not built yet`);
@@ -174,11 +217,11 @@ export function castTimeOf(caster: Unit, spell: SpellInfo): number {
  * category 133 at 1500 when the spell is neither melee, ranged, a ranged-slot spell nor an ability
  * (S l.9292–9296), then stays in 1000–1500 (S l.9298–9301). Outside that range it is unmodified.
  */
-export function gcdOf(caster: Unit, spell: SpellInfo): number {
+export function gcdOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
   let gcd = spell.cast.gcd;
   if (!gcd) return 0;
   if (gcd >= 1000 && gcd <= 1500) {
-    gcd = Math.trunc(applyModF(caster, spell, OP.GLOBAL_COOLDOWN, gcd));
+    gcd = Math.trunc(applyModF(caster, spell, OP.GLOBAL_COOLDOWN, gcd, ctx));
     if (spell.cast.gcdCategory === 133 && spell.cast.gcd === 1500 && spell.cast.dmgClass !== DMG_CLASS.MELEE && spell.cast.dmgClass !== DMG_CLASS.RANGED
       && !hasAttr(spell, ATTR.USES_RANGED_SLOT) && !hasAttr(spell, ATTR.IS_ABILITY))
       gcd = Math.trunc(f(f(gcd) * castSpeedOf(caster)));
@@ -194,11 +237,11 @@ export function gcdOf(caster: Unit, spell: SpellInfo): number {
  * MOD_COOLDOWN (P l.11176–11183) applies only to spells the player knows, which the runner cannot tell yet:
  * a caster holding it is an error. Left out: item cooldowns, auto-repeat shots.
  */
-export function cooldownOf(caster: Unit, spell: SpellInfo): number {
+export function cooldownOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
   if (auraSum(caster, MOD_COOLDOWN) !== 0) throw new Error(`spell ${spell.id}: MOD_COOLDOWN on unit ${caster.id} is not built yet`);
   let rec = spell.cast.recovery, catrec = spell.cast.categoryRecovery;
-  if (rec > 0) rec = Math.trunc(applyModF(caster, spell, OP.COOLDOWN, rec));
-  if (catrec > 0 && !hasAttr(spell, ATTR.NO_CATEGORY_COOLDOWN_MODS)) catrec = Math.trunc(applyModF(caster, spell, OP.COOLDOWN, catrec));
+  if (rec > 0) rec = Math.trunc(applyModF(caster, spell, OP.COOLDOWN, rec, ctx));
+  if (catrec > 0 && !hasAttr(spell, ATTR.NO_CATEGORY_COOLDOWN_MODS)) catrec = Math.trunc(applyModF(caster, spell, OP.COOLDOWN, catrec, ctx));
   rec = Math.max(0, rec);
   catrec = Math.max(0, catrec);
   return rec || catrec;
@@ -211,13 +254,13 @@ export function cooldownOf(caster: Unit, spell: SpellInfo): number {
  * UNIT_FIELD_POWER_COST_MULTIPLIER of that school: the float sum of CalculatePct(1.0f, MOD_POWER_COST_SCHOOL_PCT),
  * SI l.2908, SAE l.5108–5119), at least 0. Mana only (an error otherwise): the kit's spells all cost mana.
  */
-export function powerCostOf(caster: Unit, spell: SpellInfo): number {
+export function powerCostOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
   if (spell.cast.powerType !== 0) throw new Error(`spell ${spell.id}: power type ${spell.cast.powerType} is not built yet`);
   const school = firstSchoolBit(spell.school);
   let cost = spell.cast.manaCost;
   if (spell.cast.manaCostPct) cost += Math.trunc(f(f((caster.sheet?.baseMana ?? 0) * spell.cast.manaCostPct) / 100));
   cost += auraSum(caster, AURA.MOD_POWER_COST_SCHOOL, (e) => (e.misc & school) !== 0);
-  cost = Math.trunc(applyModF(caster, spell, OP.COST, cost));
+  cost = Math.trunc(applyModF(caster, spell, OP.COST, cost, ctx));
   const multiplier = auraEffectsOf(caster).filter((e) => e.aura === AURA.MOD_POWER_COST_SCHOOL_PCT && (e.misc & school) !== 0).reduce((a, e) => f(a + f(e.amount / 100)), 0);
   cost = Math.trunc(f(cost * f(1 + multiplier)));
   return Math.max(0, cost);
@@ -229,10 +272,10 @@ export function powerCostOf(caster: Unit, spell: SpellInfo): number {
  * multiplied (GetTotalAuraMultiplierByMiscMask: _singleSchoolModifiers for one school, TM l.733–753 and
  * l.836–841; the same product for a mask of several schools, TM l.755–765).
  */
-export function threatOf(caster: Unit, spell: SpellInfo, damage: number): number {
+export function threatOf(caster: Unit, spell: SpellInfo, damage: number, ctx?: CastContext): number {
   let threat = f(damage);
   const pct = threatPctOf(spell.id);
   if (pct !== 1) threat = f(threat * f(pct));
-  threat = applyModF(caster, spell, OP.THREAT, threat);
+  threat = applyModF(caster, spell, OP.THREAT, threat, ctx);
   return f(threat * auraProductF(caster, AURA.MOD_THREAT, (e) => (e.misc & spell.school) !== 0));
 }

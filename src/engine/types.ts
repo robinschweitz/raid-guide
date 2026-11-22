@@ -23,14 +23,36 @@ export interface Aura {
   speed?: number;
   /** The maximum health it gave (SPELL_AURA_MOD_INCREASE_HEALTH), taken back when it ends. */
   health?: number;
+  /** Its charges (Aura::m_procCharges, SA l.1005–1046), when it uses them; 0 is spent (it goes at its event's end). */
+  charges?: number;
+  /** The ms the spell runner applied it: with holder, spell and source its identity (mods.ts auraKey). */
+  since?: number;
+  /** Effect amounts its cast gave (SPELLVALUE_BASE_POINT0…, Unit::CastCustomSpell), by effect index: they replace the base points. */
+  base?: Record<number, number>;
   /**
-   * A periodic damage effect (the spell runner's DoTs): the amount per tick after the caster's done
-   * bonuses (taken at apply, SAE l.1060–1080 and the tick at HandlePeriodicDamageAurasTick), the tick
+   * Its effects' amounts by effect index (AuraEffect::m_amount): CalcValue with the caster's spell mods, times the
+   * stacks, computed by the spell runner at apply and at every reapply (CalculateAmount SAE l.452–582, SetStackAmount
+   * SA l.1070–1072). A DoT's tick amount, after the done bonuses, is `periodic.amount`.
+   */
+  amounts?: Record<number, number>;
+  /** When its proc cooldown ends (Aura::m_procCooldown, SA l.2216–2239), world ms. */
+  procCooldown?: number;
+  /**
+   * A periodic effect the spell runner ticks: the amount per tick (for a DoT after the caster's done
+   * bonuses, taken at apply, SAE l.1060–1080 and the tick at HandlePeriodicDamageAurasTick), the tick
    * interval, the next tick's time, its effect index and its crit chance (0 unless the caster has an
    * ABILITY_PERIODIC_CRIT aura for the spell, SAE l.1060–1075).
+   * `tick`, `total`, `old`: the ticks done, the total ticks (AuraEffect::GetTotalTicks SAE l.7094–7108) and the
+   * amount before the caster's bonuses times stacks (GetOldAmount, SAE l.553). `kind`: its aura type when not
+   * PERIODIC_DAMAGE (OBS_MOD_HEALTH, OBS_MOD_POWER, PERIODIC_TRIGGER_SPELL).
    */
-  periodic?: { amount: number; every: number; next: number; effect: number; crit: number };
+  periodic?: Periodic;
+  /** Further periodic effects, each on its own timer (AuraEffect::Update SAE l.926–954). */
+  periodicAlso?: Periodic[];
 }
+
+/** One periodic effect of an aura (Aura.periodic). */
+export interface Periodic { amount: number; every: number; next: number; effect: number; crit: number; tick?: number; total?: number; old?: number; kind?: number }
 
 export type Move =
   | { kind: "none" }

@@ -6,7 +6,7 @@
 import type { Unit } from "../types.ts";
 import { next, type Rng } from "../rng.ts";
 import { ATTR, DMG_CLASS, hasAttr, type SpellInfo } from "./data.ts";
-import { applyModF, auraEffectsOf, auraSum, AURA, OP, type AuraEffectView } from "./mods.ts";
+import { applyModF, auraEffectsOf, auraSum, AURA, OP, registerApplied, type AuraEffectView, type CastContext } from "./mods.ts";
 
 const f = Math.fround;
 
@@ -27,14 +27,14 @@ const heldSum = (unit: Unit, aura: number, keep: (e: AuraEffectView) => boolean 
  * Not built: the victim's mechanic and debuff resist (O l.3638–3663), MOD_AOE_AVOIDANCE, the victim
  * player's hit-taken rating, SPELL_ATTR7_NO_ATTACK_MISS; none applies to a boss or a damage-dealing mage.
  */
-export function missChance(caster: Unit, victim: Unit, spell: SpellInfo): number {
+export function missChance(caster: Unit, victim: Unit, spell: SpellInfo, ctx?: CastContext): number {
   if (hasAttr(spell, ATTR.ALWAYS_HIT)) return 0;
   const levelDiff = victim.level - caster.level;
   const multiplier = victim.kind === "player" ? 7 : 11;
   let modHit = levelDiff < 3 ? 96 - levelDiff : 94 - (levelDiff - 2) * multiplier;
   // modHitChance is an int32 and ApplySpellMod's totalmul a float: (float(modHit) × mul + flat), truncated
   // back to the int32 (P l.10041, l.10113).
-  modHit = Math.trunc(applyModF(caster, spell, OP.RESIST_MISS_CHANCE, modHit));
+  modHit = Math.trunc(applyModF(caster, spell, OP.RESIST_MISS_CHANCE, modHit, ctx));
   modHit += auraSum(caster, AURA.MOD_INCREASES_SPELL_PCT_TO_HIT, (e) => (e.misc & spell.school) !== 0);
   modHit += auraSum(victim, AURA.MOD_ATTACKER_SPELL_HIT_CHANCE, (e) => (e.misc & spell.school) !== 0);
   // m_modSpellHitChance: the sheet's spellHit already holds the passive MOD_SPELL_HIT_CHANCE auras and the
@@ -51,7 +51,8 @@ export const rollMiss = (rng: Rng, chance: number): boolean => 1 + Math.floor(ne
  * The crit chance in percent against the victim (U l.8892–9198), for a harmful magic spell of a player.
  * Done (U l.8892–8980): a caster without a spell mod owner cannot crit (-100, l.8895); the sheet's spell crit
  * (PLAYER_SPELL_CRIT_PERCENTAGE1 + school; the sheet computes the fire school's only, so another magic
- * school throws) plus the crit auras held in the fight, then the spell mod CRITICAL_CHANCE (l.8975).
+ * school throws) plus the crit auras held in the fight, then the spell mod CRITICAL_CHANCE (l.8975); a
+ * physical-school magic spell starts from 0 (l.8910–8911) and takes the spell mod too.
  * Taken (U l.8982–9198): the victim's ATTACKER_SPELL_CRIT_CHANCE, only its largest positive and largest
  * negative value (l.9003–9004), the creature's level penalty (l.9109–9116: +2: -0.3, +3 or more:
  * -2.1 - 0.7 per level beyond 3), CRIT_CHANCE_FOR_CASTER from this caster (l.9185) and
@@ -59,10 +60,11 @@ export const rollMiss = (rng: Rng, chance: number): boolean => 1 + Math.floor(ne
  * Not built: IsCritCapable, resilience, the class scripts (Shatter, Glyph of Fire Blast, Lava Burst, ...),
  * positive spells.
  */
-export function critChance(caster: Unit, victim: Unit, spell: SpellInfo): number {
-  let chance = critDoneChance(caster, spell);
-  // The early returns of the done part end the roll there too.
-  if (!caster.sheet || hasAttr(spell, ATTR.CANT_CRIT) || spell.school & 1) return chance;
+export function critChance(caster: Unit, victim: Unit, spell: SpellInfo, ctx?: CastContext): number {
+  let chance = critDoneChance(caster, spell, ctx);
+  // The early returns of the done part end the roll there too; the taken part returns 0 for class NONE as well
+  // (U l.9178–9180). A physical-school magic spell goes on to the taken part (U l.8993–9116 has no school check).
+  if (!caster.sheet || hasAttr(spell, ATTR.CANT_CRIT) || spell.cast.dmgClass === DMG_CLASS.NONE) return chance;
   const attacker = auraEffectsOf(victim).filter((e) => e.aura === AURA.MOD_ATTACKER_SPELL_CRIT_CHANCE && (e.misc & spell.school) !== 0).map((e) => e.amount);
   chance += Math.min(0, ...attacker) + Math.max(0, ...attacker);
   if (victim.kind !== "player") {
@@ -75,24 +77,41 @@ export function critChance(caster: Unit, victim: Unit, spell: SpellInfo): number
 }
 
 /**
+ * The damage classes and schools critDoneChance does not build, in its order (a spell that cannot crit or is of damage
+ * class NONE never gets there): an error. runner.ts enableCaster runs it before a fight (cast.ts checkCastable).
+ */
+export function checkCritBuilt(spell: SpellInfo): void {
+  if (hasAttr(spell, ATTR.CANT_CRIT) || spell.cast.dmgClass === DMG_CLASS.NONE) return;
+  if (spell.cast.dmgClass !== DMG_CLASS.MAGIC) throw new Error(`spell ${spell.id}: crit of damage class ${spell.cast.dmgClass} is not built yet`);
+  if (!(spell.school & 1) && spell.school !== 4) throw new Error(`spell ${spell.id}: crit of school mask ${spell.school} is not built yet (the sheet computes the fire school's spell crit only)`);
+}
+
+/**
  * The done part of the crit chance (Unit::SpellDoneCritChance U l.8892–8980), as critChance describes it.
  * A DoT's tick uses this part alone: AuraEffect::CalcPeriodicCritChance passes no victim and the tick rolls
- * it as it is (SAE l.1060–1075, l.6390).
+ * it as it is (SAE l.1060–1075, l.6390). With `ctx` (the cast as the spell mod taking spell) the crit auras
+ * register in the cast (U l.8918–8930).
  */
-export function critDoneChance(caster: Unit, spell: SpellInfo): number {
+export function critDoneChance(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
   // A unit without a spell mod owner cannot crit (U l.8895); a player's pet will get its owner's sheet later.
   if (!caster.sheet) return -100;
+  checkCritBuilt(spell);
   if (hasAttr(spell, ATTR.CANT_CRIT)) return 0;
-  if (spell.cast.dmgClass !== DMG_CLASS.MAGIC) throw new Error(`spell ${spell.id}: crit of damage class ${spell.cast.dmgClass} is not built yet`);
-  if (spell.school & 1) return 0;
-  if (spell.school !== 4) throw new Error(`spell ${spell.id}: crit of school mask ${spell.school} is not built yet (the sheet computes the fire school's spell crit only)`);
+  if (spell.cast.dmgClass === DMG_CLASS.NONE) return 0; // U l.8966–8970
+  // A physical-school magic spell has no base crit (U l.8910–8911), but the flat CRITICAL_CHANCE spell mods still
+  // apply to its 0 (U l.8974–8976; a percent mod has no base to act on, P l.10075). No crit aura registers.
+  if (spell.school & 1) return applyModF(caster, spell, OP.CRITICAL_CHANCE, 0, ctx);
   // crit_chance is a float (U l.8906): the float field PLAYER_SPELL_CRIT_PERCENTAGE1 + school (U l.8916),
   // the int32 aura sums added in float, then ApplySpellMod's float form (U l.8976).
   let chance = f(caster.sheet?.spellCrit ?? 0);
   chance = f(chance + heldSum(caster, AURA.MOD_SPELL_CRIT_CHANCE));
   chance = f(chance + heldSum(caster, AURA.MOD_CRIT_PCT)); // Player::UpdateSpellCritChance adds it too (StatSystem.cpp l.855)
   chance = f(chance + heldSum(caster, AURA.MOD_SPELL_CRIT_CHANCE_SCHOOL, (e) => (e.misc & spell.school) !== 0));
-  return applyModF(caster, spell, OP.CRITICAL_CHANCE, chance);
+  // Registered in the cast, "needed for Arcane Potency" (U l.8918–8930): every MOD_SPELL_CRIT_CHANCE aura, and those
+  // of MOD_SPELL_CRIT_CHANCE_SCHOOL for the spell's school.
+  if (ctx) for (const e of auraEffectsOf(caster))
+    if (e.aura === AURA.MOD_SPELL_CRIT_CHANCE || (e.aura === AURA.MOD_SPELL_CRIT_CHANCE_SCHOOL && (e.misc & spell.school) !== 0)) registerApplied(ctx, e.key);
+  return applyModF(caster, spell, OP.CRITICAL_CHANCE, chance, ctx);
 }
 
 /** roll_chance_f: rand_chance() < chance, rand_chance in [0, 100) (S l.8760). */

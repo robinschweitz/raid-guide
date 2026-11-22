@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { critChance, missChance, resistTable, rollMiss, rollResist } from "../src/engine/spells/rolls.ts";
+import { critChance, critDoneChance, missChance, resistTable, rollMiss, rollResist } from "../src/engine/spells/rolls.ts";
+import { applyModF, OP } from "../src/engine/spells/mods.ts";
 import { spellInfo } from "../src/engine/spells/data.ts";
 import { sheetOf } from "../src/engine/character/sheet.ts";
 import { createRng } from "../src/engine/rng.ts";
@@ -65,6 +66,15 @@ test("a victim's ATTACKER_SPELL_CRIT_CHANCE counts its largest positive and larg
   const victim = { ...boss(), sheet: { auraEffects: [eff(5), eff(3), eff(-2), eff(-4)] } as unknown as Unit["sheet"] } as Unit;
   const m = mage();
   assert.ok(Math.abs(critChance(m, victim, spellInfo(42833)) - critChance(m, boss(), spellInfo(42833)) - (5 - 4)) < 1e-9);
+});
+
+test("a physical-school magic spell: no base crit, but the flat CRITICAL_CHANCE mods and the taken part apply (U l.8910–8911, l.8974–8976, l.9109–9116)", () => {
+  const m = mage();
+  const physical = { ...spellInfo(42833), school: 1 };
+  const mods = applyModF(m, physical, OP.CRITICAL_CHANCE, 0);
+  assert.ok(mods > 0, "World in Flames and the Glyph of Fireball are flat CRITICAL_CHANCE mods on Fireball");
+  assert.equal(critDoneChance(m, physical), mods);
+  assert.ok(Math.abs(critChance(m, boss(83), physical) - (mods - 2.1)) < 1e-9, "the level penalty of the taken part");
 });
 
 test("a caster without a sheet cannot crit (U l.8895); a school other than fire throws", () => {

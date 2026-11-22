@@ -19,6 +19,8 @@ export type StreamEvent =
   /** A spell that missed its target (the spell runner's hit roll). */
   | { t: number; e: "miss"; source: number; unit: number; spell: number }
   | { t: number; e: "heal"; source: number; unit: number; spell: number; amount: number }
+  /** A spell changed a unit's mana: a gain (SPELL_ENERGIZE, SPELL_PERIODIC_ENERGIZE) or, negative, a drain (Burnout). */
+  | { t: number; e: "power"; source: number; unit: number; spell: number; amount: number }
   | { t: number; e: "death"; unit: number }
   | { t: number; e: "target"; unit: number; target: number | null }
   | { t: number; e: "combat"; on: boolean }

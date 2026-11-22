@@ -1,8 +1,10 @@
 // Ranges, threat, damage, healing and death, after AzerothCore's rules.
 
-import type { Unit, World } from "./types.ts";
+import type { Aura, Unit, World } from "./types.ts";
 import { emit, inWorld } from "./world.ts";
 import { damageHooks } from "./hooks.ts";
+import { auraScripts, castHooks, inScript, requireScript, type RemoveMode } from "./spells/hooks.ts";
+import { AURA_EFFECTS, ATTR, recordHasAttr, recordOf, scriptNamesOf } from "./spells/data.ts";
 import { defensiveOfAura } from "./defensiveTable.ts";
 import { range } from "./rng.ts";
 
@@ -98,8 +100,12 @@ function threatFactor(unit: Unit): number {
   return factor;
 }
 
-export function addThreat(creature: Unit, unit: Unit, amount: number): void {
-  creature.threat[unit.id] = (creature.threat[unit.id] ?? 0) + amount * threatFactor(unit);
+/**
+ * Threat on a creature's list. `ignoreModifiers` is ThreatManager::AddThreat's (TM l.392, l.427): the amount as given,
+ * without the unit's threat factor (ForwardThreatForAssistingMe from EnergizeBySpell, U l.8203).
+ */
+export function addThreat(creature: Unit, unit: Unit, amount: number, opts: { ignoreModifiers?: boolean } = {}): void {
+  creature.threat[unit.id] = (creature.threat[unit.id] ?? 0) + (opts.ignoreModifiers ? amount : amount * threatFactor(unit));
 }
 
 /** The highest threat among the living (ties to the earlier unit), as ThreatManager's victim. */
@@ -155,6 +161,19 @@ export function kill(world: World, unit: Unit): void {
   unit.hp = 0;
   unit.move = { kind: "none" };
   unit.cast = null;
+  // Unit::setDeathState interrupts the casts under way (InterruptNonMeleeSpells U l.11200–11201: the spell runner's
+  // Spell::cancel, spells/cast.ts cancelCast) before it removes the auras (U l.11205).
+  castHooks.cancel?.(world, unit, world.time);
+  // Unit::RemoveAllAurasOnDeath (U l.5423–5444): the auras the spell runner put on the unit go with mode death,
+  // unless passive (without SPELL_ATTR7_DISABLE_AURA_WHILE_DEAD) or death-persistent (SPELL_ATTR3_ALLOW_AURA_WHILE_DEAD,
+  // SpellInfo::IsDeathPersistent SI l.1262–1265). Only the unit's own: the auras it cast on others stay (they are
+  // owned by their holders). The boss modules' auras on a dead unit are left as before (no `since`).
+  for (const aura of [...unit.auras]) {
+    const record = aura.since === undefined ? undefined : recordOf(aura.spell);
+    if (!record) continue;
+    if ((!recordHasAttr(record, PASSIVE) || recordHasAttr(record, DISABLE_AURA_WHILE_DEAD)) && !recordHasAttr(record, ATTR.ALLOW_AURA_WHILE_DEAD))
+      removeAuraEntry(world, unit, aura, "death");
+  }
   emit(world, { e: "death", unit: unit.id });
   for (const other of inWorld(world)) if (other.threat[unit.id] !== undefined) delete other.threat[unit.id];
 }
@@ -203,17 +222,50 @@ export function addAura(world: World, unit: Unit, spell: number, durationMs: num
   }
 }
 
-export function removeAura(world: World, unit: Unit, spell: number): void {
-  const index = unit.auras.findIndex((aura) => aura.spell === spell);
+/** SPELL_ATTR0_PASSIVE, SPELL_ATTR7_DISABLE_AURA_WHILE_DEAD (SD l.376, l.631). */
+const PASSIVE = { ex: 0, bit: 0x00000040 }, DISABLE_AURA_WHILE_DEAD = { ex: 7, bit: 0x00000004 };
+
+/**
+ * The one way an aura leaves a unit (Unit::RemoveOwnedAura U l.4763–4778 → Aura::_Remove → Unit::_UnapplyAura
+ * U l.4615–4709): this entry, by identity, at `at` (the step's time unless the caller knows the exact ms), with the
+ * remove mode its AfterEffectRemove scripts read (AuraRemoveMode, SAD l.389–397). The maximum health it gave goes
+ * with it; its health stays, up to the new maximum (Vampiric Blood). A refresh is not a removal
+ * (Aura::ModStackAmount SA l.1083–1113). An entry the unit no longer holds is left alone (already removed).
+ */
+export function removeAuraEntry(world: World, unit: Unit, aura: Aura, mode: RemoveMode, at = world.time): void {
+  const index = unit.auras.indexOf(aura);
   if (index < 0) return;
-  const [aura] = unit.auras.splice(index, 1);
-  // The maximum health it gave goes with it (Vampiric Blood); its health stays, up to the new maximum.
-  if (aura!.health) { unit.maxHp -= aura!.health; unit.hp = Math.min(unit.hp, unit.maxHp); }
-  emit(world, { e: "aura", unit: unit.id, spell, on: false, source: aura!.source });
+  unit.auras.splice(index, 1);
+  if (aura.health) { unit.maxHp -= aura.health; unit.hp = Math.min(unit.hp, unit.maxHp); }
+  emit(world, { e: "aura", unit: unit.id, spell: aura.spell, on: false, source: aura.source });
+  // The effects are unapplied in index order, each calling the AfterEffectRemove hooks of every script the aura
+  // loaded (U l.4669–4674 → Aura::CallScriptAfterEffectRemoveHandlers SA l.2594–2606).
+  // Only the spell runner's auras (with `since`) run AzerothCore's scripts: a boss module's aura (addAura, e.g. the
+  // tanks' Vampiric Blood) is built by its module, which does what its script does (aura.health).
+  const names = aura.since === undefined ? [] : scriptNamesOf(aura.spell);
+  if (names.length === 0) return;
+  const record = recordOf(aura.spell);
+  // A script name with no script built (neither its AuraScript nor a SpellScript of that name) is an error, never skipped.
+  for (const name of names) requireScript("aura", aura.spell, name);
+  for (let i = 0; i < 3; i++) for (const name of names) {
+    const hook = auraScripts[name]?.afterRemove?.[i];
+    if (!hook) continue;
+    // A hook for an effect the aura does not have is a script load error in AzerothCore (_Validate).
+    if (!record?.effects.some((e) => e.i === i && AURA_EFFECTS.has(e.effect))) throw new Error(`${name}: an AfterEffectRemove hook on effect ${i}, which spell ${aura.spell} has no aura on`);
+    inScript(name, () => hook(world, unit, aura, mode, at));
+  }
 }
 
-/** Auras run out (a duration of Infinity never does). */
+/** An aura by its spell (the first entry), removed as a scripted removal (AURA_REMOVE_BY_DEFAULT). */
+export function removeAura(world: World, unit: Unit, spell: number): void {
+  const aura = unit.auras.find((a) => a.spell === spell);
+  if (aura) removeAuraEntry(world, unit, aura, "default");
+}
+
+/**
+ * Auras run out at the step's end (a duration of Infinity never does), each entry by identity with mode expire
+ * (Unit::_UpdateSpells U l.3780–3790); the spell runner removes its own at their exact ms first.
+ */
 export function expireAuras(world: World): void {
-  for (const unit of inWorld(world))
-    for (const aura of [...unit.auras]) if (aura.until <= world.time) removeAura(world, unit, aura.spell);
+  for (const unit of inWorld(world)) for (const aura of [...unit.auras]) if (aura.until <= world.time) removeAuraEntry(world, unit, aura, "expire");
 }
