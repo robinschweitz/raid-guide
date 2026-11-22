@@ -120,3 +120,13 @@ export const SCRIPT_TRIGGERS: Readonly<Record<number, readonly number[]>> = {
 export const CLASS_PASSIVES: Readonly<Record<string, readonly number[]>> = {
   deathknight: [49410],
 };
+
+/**
+ * Each spec's castable spells for the spell runner (stage S1, docs/superpowers/specs/
+ * 2026-11-22-spell-runner-s1-design.md), at their level-80 ranks, plus the spells they trigger. The
+ * Fire Mage: Fireball 42833, Pyroblast 42891, Scorch 42859, Fire Blast 42873, Living Bomb 55360 and its
+ * explosion 55362 (the ranks spell_bonus_data names). Other specs get theirs in S2–S4.
+ */
+export const KITS: Readonly<Record<string, readonly number[]>> = {
+  "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362],
+};

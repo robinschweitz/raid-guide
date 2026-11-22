@@ -3368,3 +3368,52 @@ Not yet for characters: weapons, helms and shoulders (attached models), the helm
   - In the editor, Saurfang's page loads every new cloak through the gateway, and Valdris's sheet
     shows 46,316 health and 34,465 armour in ICC with gems and enchants.
   - Not checked: the looks of the new cloaks on the 3D models.
+
+## Spell runner S1a (22 Nov 2026)
+
+Plan `docs/superpowers/plans/2026-11-22-spell-runner-s1a.md` (spec
+`docs/superpowers/specs/2026-11-22-spell-runner-s1-design.md`), built task by task with a review after each:
+
+- **Data:** `KITS` in `specs.ts` names the Fire Mage's spells: Fireball 42833, Pyroblast 42891, Scorch 42859, Fire
+  Blast 42873, Living Bomb 55360 and its explosion 55362. `tools/character-data.ts` exports their cast fields from
+  Spell.dbc (with SpellCastTimes, SpellDuration and SpellRange), each effect's die sides, points per level and bonus
+  multiplier, and from acore_world `spell_bonus_data` and `spell_threat`. `spell_threat` has no rows for the kit.
+- **Spell modifiers** (`src/engine/spells/mods.ts`) follow `Player::ApplySpellMod`:
+  - the result is `base × mul + flat`, except for cast time, duration and cost, which take `(base + flat) × mul`;
+  - percent mods on damage and DoT multiply;
+  - a mod of family 0 affects every spell.
+
+  S0's sheet function `modded` used `(base + flat) × mul` and skipped family 0. It is fixed at its source; all 400
+  sheet combinations stay the same.
+- **Rolls** (`rolls.ts`):
+  - **Hit:** 83 % against level 83 (`MagicSpellHitResult`).
+  - **Crit:** the sheet's fire crit plus spell mods, −2.1 against level 83. A periodic crit uses the done chance only.
+  - **Partial resists:** on average 15 / 415 of the damage, in steps of 0, 10 and 20 %.
+- **Numbers** (`damage.ts`) are computed in float32 at each step, as AzerothCore does: damage done and taken, crit
+  damage, cast time, GCD, cooldown, power cost and threat. Example: Fireball with Empowered Fire at 1500 spell power
+  gives 1725, where doubles would give 1724. One known gap: the server's cast-speed field depends on the order buffs
+  were applied and removed, so a cast time can differ by 1 ms.
+- **The runner** (`runner.ts`) works in exact milliseconds inside the 50 ms step:
+  - casts chain without gaps;
+  - missile delay is `floor(max(distance − caster size, 5) / speed × 1000)`;
+  - the hit roll, the damage and the crit roll come at launch; the crit bonus and the resist come on arrival;
+  - a reapplied DoT restarts its tick timer (S l.3250);
+  - moving cancels the cast and the GCD;
+  - mana regenerates on every update (P l.1803–1852, l.1920–1930);
+  - the Glyph of Fireball removes Fireball's DoT;
+  - Living Bomb's ticks can crit through its glyph;
+  - every path that is not built throws an error.
+
+  Measured, 30 yd from the dummy: a 2263 ms Fireball cast, 13 casts in 30 s, a 1187 ms missile, Pyroblast's 4 ticks.
+- **Scenario:** the runner is in the system list before `expireAuras`. No unit casts through it yet; S1c enables the
+  Fire Mage.
+
+Checked: tests 487, 485 pass, 0 fail; types clean; all 36 reference runs identical. In the browser, Saurfang's
+preview loads and plays and the boss dies; the console shows no new errors.
+
+Open:
+- **Player targets count taken modifiers twice.** `dealDamage` applies `takenModifier`, including the sheet's
+  `physicalTaken`, on top of the runner's damage-taken step. It is harmless against bosses; a player target, from S2 on,
+  needs one path.
+- **The parity tool should also read `GetSpellHitModifier()`.** Today it compares the hit rating only.
+- **Charges and procs come with S1b,** together with the mage's scripts and the comparison with Paritymag.

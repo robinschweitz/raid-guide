@@ -23,6 +23,13 @@ export interface Aura {
   speed?: number;
   /** The maximum health it gave (SPELL_AURA_MOD_INCREASE_HEALTH), taken back when it ends. */
   health?: number;
+  /**
+   * A periodic damage effect (the spell runner's DoTs): the amount per tick after the caster's done
+   * bonuses (taken at apply, SAE l.1060–1080 and the tick at HandlePeriodicDamageAurasTick), the tick
+   * interval, the next tick's time, its effect index and its crit chance (0 unless the caster has an
+   * ABILITY_PERIODIC_CRIT aura for the spell, SAE l.1060–1075).
+   */
+  periodic?: { amount: number; every: number; next: number; effect: number; crit: number };
 }
 
 export type Move =

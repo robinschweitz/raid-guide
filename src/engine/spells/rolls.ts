@@ -1,0 +1,133 @@
+// The spell's rolls against its target: hit (WorldObject::MagicSpellHitResult, O l.3541–3660), crit
+// (Unit::SpellDoneCritChance U l.8892–8980, SpellTakenCritChance U l.8982–9198), partial resists
+// (Unit::GetEffectiveResistChance U l.2306–2342, CalcAbsorbResist U l.2344–2389). The player's rolls use
+// its own random stream (rng.ts unitRng).
+
+import type { Unit } from "../types.ts";
+import { next, type Rng } from "../rng.ts";
+import { ATTR, DMG_CLASS, hasAttr, type SpellInfo } from "./data.ts";
+import { applyModF, auraEffectsOf, auraSum, AURA, OP, type AuraEffectView } from "./mods.ts";
+
+const f = Math.fround;
+
+/**
+ * The sum over the auras the unit holds in the fight only. The sheet already counts its passive auras in
+ * spellHit and spellCrit (sheet.ts), so adding them again would count them twice.
+ */
+const withoutSheet = (unit: Unit): Unit => { const { sheet: _sheet, ...rest } = unit; return rest; };
+const heldSum = (unit: Unit, aura: number, keep: (e: AuraEffectView) => boolean = () => true): number =>
+  unit.auras.length === 0 ? 0 : auraSum(withoutSheet(unit), aura, keep);
+
+/**
+ * The chance to miss in hundredths of a percent (O l.3564–3630): a level-based hit chance (O l.3584–3586),
+ * the spell mod RESIST_MISS_CHANCE (int32, O l.3590), the caster's MOD_INCREASES_SPELL_PCT_TO_HIT (O l.3594)
+ * and the victim's MOD_ATTACKER_SPELL_HIT_CHANCE by school (O l.3601), times 100, plus the caster's
+ * m_modSpellHitChance (O l.3622: rating and MOD_SPELL_HIT_CHANCE), clamped to 100–10000 (O l.3625–3628).
+ * The multiplier is the dist config's 11 against creatures, 7 against players (O l.3573–3580).
+ * Not built: the victim's mechanic and debuff resist (O l.3638–3663), MOD_AOE_AVOIDANCE, the victim
+ * player's hit-taken rating, SPELL_ATTR7_NO_ATTACK_MISS; none applies to a boss or a damage-dealing mage.
+ */
+export function missChance(caster: Unit, victim: Unit, spell: SpellInfo): number {
+  if (hasAttr(spell, ATTR.ALWAYS_HIT)) return 0;
+  const levelDiff = victim.level - caster.level;
+  const multiplier = victim.kind === "player" ? 7 : 11;
+  let modHit = levelDiff < 3 ? 96 - levelDiff : 94 - (levelDiff - 2) * multiplier;
+  // modHitChance is an int32 and ApplySpellMod's totalmul a float: (float(modHit) × mul + flat), truncated
+  // back to the int32 (P l.10041, l.10113).
+  modHit = Math.trunc(applyModF(caster, spell, OP.RESIST_MISS_CHANCE, modHit));
+  modHit += auraSum(caster, AURA.MOD_INCREASES_SPELL_PCT_TO_HIT, (e) => (e.misc & spell.school) !== 0);
+  modHit += auraSum(victim, AURA.MOD_ATTACKER_SPELL_HIT_CHANCE, (e) => (e.misc & spell.school) !== 0);
+  // m_modSpellHitChance: the sheet's spellHit already holds the passive MOD_SPELL_HIT_CHANCE auras and the
+  // rating; the auras held in the fight come on top.
+  const spellHit = (caster.sheet?.spellHit ?? 0) + heldSum(caster, AURA.MOD_SPELL_HIT_CHANCE);
+  const hit = Math.min(10000, Math.max(100, modHit * 100 + Math.trunc(spellHit * 100)));
+  return 10000 - hit;
+}
+
+/** The hit roll: irand(1, 10000) < the miss chance is a miss (O l.3632–3635). */
+export const rollMiss = (rng: Rng, chance: number): boolean => 1 + Math.floor(next(rng) * 10000) < chance;
+
+/**
+ * The crit chance in percent against the victim (U l.8892–9198), for a harmful magic spell of a player.
+ * Done (U l.8892–8980): a caster without a spell mod owner cannot crit (-100, l.8895); the sheet's spell crit
+ * (PLAYER_SPELL_CRIT_PERCENTAGE1 + school; the sheet computes the fire school's only, so another magic
+ * school throws) plus the crit auras held in the fight, then the spell mod CRITICAL_CHANCE (l.8975).
+ * Taken (U l.8982–9198): the victim's ATTACKER_SPELL_CRIT_CHANCE, only its largest positive and largest
+ * negative value (l.9003–9004), the creature's level penalty (l.9109–9116: +2: -0.3, +3 or more:
+ * -2.1 - 0.7 per level beyond 3), CRIT_CHANCE_FOR_CASTER from this caster (l.9185) and
+ * ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE (l.9194).
+ * Not built: IsCritCapable, resilience, the class scripts (Shatter, Glyph of Fire Blast, Lava Burst, ...),
+ * positive spells.
+ */
+export function critChance(caster: Unit, victim: Unit, spell: SpellInfo): number {
+  let chance = critDoneChance(caster, spell);
+  // The early returns of the done part end the roll there too.
+  if (!caster.sheet || hasAttr(spell, ATTR.CANT_CRIT) || spell.school & 1) return chance;
+  const attacker = auraEffectsOf(victim).filter((e) => e.aura === AURA.MOD_ATTACKER_SPELL_CRIT_CHANCE && (e.misc & spell.school) !== 0).map((e) => e.amount);
+  chance += Math.min(0, ...attacker) + Math.max(0, ...attacker);
+  if (victim.kind !== "player") {
+    const diff = victim.level - caster.level;
+    if (diff === 2) chance -= 0.3; else if (diff >= 3) chance -= 2.1 + (diff - 3) * 0.7;
+  }
+  chance += auraSum(victim, AURA.MOD_CRIT_CHANCE_FOR_CASTER, (e) => e.source === caster.id);
+  chance += auraSum(victim, AURA.MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE);
+  return chance;
+}
+
+/**
+ * The done part of the crit chance (Unit::SpellDoneCritChance U l.8892–8980), as critChance describes it.
+ * A DoT's tick uses this part alone: AuraEffect::CalcPeriodicCritChance passes no victim and the tick rolls
+ * it as it is (SAE l.1060–1075, l.6390).
+ */
+export function critDoneChance(caster: Unit, spell: SpellInfo): number {
+  // A unit without a spell mod owner cannot crit (U l.8895); a player's pet will get its owner's sheet later.
+  if (!caster.sheet) return -100;
+  if (hasAttr(spell, ATTR.CANT_CRIT)) return 0;
+  if (spell.cast.dmgClass !== DMG_CLASS.MAGIC) throw new Error(`spell ${spell.id}: crit of damage class ${spell.cast.dmgClass} is not built yet`);
+  if (spell.school & 1) return 0;
+  if (spell.school !== 4) throw new Error(`spell ${spell.id}: crit of school mask ${spell.school} is not built yet (the sheet computes the fire school's spell crit only)`);
+  // crit_chance is a float (U l.8906): the float field PLAYER_SPELL_CRIT_PERCENTAGE1 + school (U l.8916),
+  // the int32 aura sums added in float, then ApplySpellMod's float form (U l.8976).
+  let chance = f(caster.sheet?.spellCrit ?? 0);
+  chance = f(chance + heldSum(caster, AURA.MOD_SPELL_CRIT_CHANCE));
+  chance = f(chance + heldSum(caster, AURA.MOD_CRIT_PCT)); // Player::UpdateSpellCritChance adds it too (StatSystem.cpp l.855)
+  chance = f(chance + heldSum(caster, AURA.MOD_SPELL_CRIT_CHANCE_SCHOOL, (e) => (e.misc & spell.school) !== 0));
+  return applyModF(caster, spell, OP.CRITICAL_CHANCE, chance);
+}
+
+/** roll_chance_f: rand_chance() < chance, rand_chance in [0, 100) (S l.8760). */
+export const rollChance = (rng: Rng, chance: number): boolean => next(rng) * 100 < Math.max(0, chance);
+
+/**
+ * The resist steps' weights, 0 % to 100 % in tenths (U l.2363–2376): the average resist is the victim's
+ * resistance plus 5 per level it has above the caster, over that plus the caster level's constant
+ * (150 + (L − 60)(L − 67.5) above 60: 400 at 80), at most 0.75 (U l.2323–2341).
+ */
+export function resistTable(casterLevel: number, victimLevel: number, resistance: number): number[] {
+  const resist = Math.max(resistance, 0) + Math.max((victimLevel - casterLevel) * 5, 0);
+  const L = casterLevel;
+  const constant = L > 60 ? 150 + (L - 60) * (L - 67.5) : L > 20 ? 50 + (L - 20) * 2.5 : 50;
+  const average = Math.min(resist / (resist + constant), 0.75);
+  const p = Array.from({ length: 11 }, (_, i) => Math.max(0, 0.5 - 2.5 * Math.abs(0.1 * i - average)));
+  if (average <= 0.1) { p[0] = 1 - 7.5 * average; p[1] = 5 * average; p[2] = 2.5 * average; }
+  return p;
+}
+
+/**
+ * The damage resisted (U l.2378–2385): a step from the table, damage × step / 10 in whole points.
+ * Left out, with reasons:
+ * - Penetration: the victim's resistance comes from the creature, and the units carry none yet (0).
+ *   Spell penetration (GetSpellPenetrationItemMod, U l.2317) is not on the sheet; the Fire Mage's gear has none.
+ * - Holy and physical: U l.2359 skips resists for spells with the physical bit and for holy against players.
+ *   The runner's spells are fire.
+ * - Binary spells: they never get a partial resist (SPELL_ATTR0_CU_BINARY_SPELL, U l.2359). Every fire
+ *   spell of the kit has a school-damage or periodic-damage effect, so none is binary (SpellMgr.cpp l.3440–3492).
+ * - Absorbs, and MOD_ABILITY_IGNORE_TARGET_RESIST (U l.2391).
+ */
+export function rollResist(rng: Rng, damage: number, casterLevel: number, victimLevel: number, resistance: number): number {
+  const p = resistTable(casterLevel, victimLevel, resistance);
+  const r = next(rng);
+  let i = 0, sum = p[0]!;
+  while (r >= sum && i < 10) sum += p[++i]!;
+  return Math.trunc((damage * i) / 10);
+}

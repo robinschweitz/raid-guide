@@ -12,6 +12,7 @@ import { startOf, type BossModule } from "./boss.ts";
 import { assign, boss, director, newRunState, planFor } from "./director.ts";
 import { bots, TAUNT } from "./bots.ts";
 import { abilities, DK } from "./abilities.ts";
+import { spellRunner } from "./spells/runner.ts";
 import { raidOf } from "./raid.ts";
 import { sheetOf } from "./character/sheet.ts";
 import { lookFor } from "../training/Looks.ts";
@@ -51,9 +52,14 @@ const starter: System = (world) => {
   addThreat(b, puller, 1000);
 };
 
-/** A run's systems in their order: the boss's AI before the bots, his effects after the abilities. */
+/**
+ * A run's systems in their order: the boss's AI before the bots, his effects after the abilities. The
+ * spell runner (S1, src/engine/spells/runner.ts) comes before expireAuras, so a DoT's last tick lands
+ * before its aura ends; no unit is enabled yet (S1c's bots enable the Fire Mage and give the rotation's
+ * decider).
+ */
 export const systemsFor = (module: BossModule): readonly System[] =>
-  [starter, director, ...module.systems.ai, bots, abilities, ...module.systems.effects, expireAuras, movementWith(module.room.ground)];
+  [starter, director, ...module.systems.ai, bots, abilities, spellRunner(() => null), ...module.systems.effects, expireAuras, movementWith(module.room.ground)];
 
 export function buildScenario(options: ScenarioOptions): { world: World; systems: readonly System[] } {
   const world = createWorld({ seed: options.seed, difficulty: options.difficulty });

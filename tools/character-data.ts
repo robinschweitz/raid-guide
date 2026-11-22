@@ -15,7 +15,7 @@ import { loadGatewayConfig } from "../src/gateway/config.ts";
 import { ClientFiles } from "../src/gateway/ClientFiles.ts";
 import { SpellRecords } from "../src/gateway/SpellRecords.ts";
 import { allSheetEntries, ENHANCEMENTS } from "../src/training/Gear.ts";
-import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, LEADER_OF_THE_PACK, RACIALS, RAID_BUFFS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
+import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, KITS, LEADER_OF_THE_PACK, RACIALS, RAID_BUFFS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
 
 const OUT = "src/generated/characters.json";
 const PREMADE = ".pb-build/modules/mod-playerbots/conf/playerbots.conf.dist";
@@ -210,6 +210,9 @@ for (const [key, e] of Object.entries(ENHANCEMENTS))
 const spellIds = new Set<number>([...RAID_BUFFS, CHILL_OF_THE_THRONE, ...Object.values(RACIALS).flat(), LEADER_OF_THE_PACK.aura, ...Object.values(SCRIPT_TRIGGERS).flat(), ...Object.values(CLASS_PASSIVES).flat(),
   ...Object.values(FORM_PASSIVES).flatMap((f) => [...f.spells, ...(f.heartOfTheWild ? [f.heartOfTheWild] : [])])]);
 for (const def of Object.values(SPECS)) for (const id of def.self) spellIds.add(id);
+// The kits' spells (stage S1): their cast fields too.
+const kitIds = new Set(Object.values(KITS).flat());
+for (const id of kitIds) spellIds.add(id);
 for (const s of Object.values(specs)) for (const id of [...s.talents, ...s.glyphs]) spellIds.add(id);
 for (const set of Object.values(itemSets)) for (const [, spell] of set.bonuses) spellIds.add(spell);
 for (const item of Object.values(items)) for (const spell of item.equip) spellIds.add(spell);
@@ -220,15 +223,26 @@ interface SpellOut {
   /** Attributes (SPELL_ATTR0), the shapeshift masks it needs and forbids, the equipped item it needs (class -1: none). */
   attributes: number; stances: number; stancesNot: number; itemClass: number; itemSubclassMask: number; itemInventoryMask: number;
   icon: number; family: number; familyFlags: [number, number, number]; school: number;
-  /** `i`: the effect's index (0–2), which spell modifiers name (SPELLMOD_EFFECT1/2/3). */
-  effects: { i: number; effect: number; aura: number; points: number; misc: number; miscB: number; trigger: number; amplitude: number; classMask: [number, number, number] }[];
+  /** `i`: the effect's index (0–2), which spell modifiers name (SPELLMOD_EFFECT1/2/3). `points` is the
+   * smallest value (BasePoints + 1 when DieSides > 0); a roll adds 0 … dieSides − 1 (SpellEffectInfo::CalcValue). */
+  effects: { i: number; effect: number; aura: number; points: number; dieSides: number; perLevel: number; bonusMultiplier: number; target: number; misc: number; miscB: number; trigger: number; amplitude: number; classMask: [number, number, number] }[];
+  /** A kit spell's cast fields (stage S1); absent for passive spells. */
+  cast?: { castTime: number; recovery: number; categoryRecovery: number; category: number; gcdCategory: number; gcd: number; duration: number; maxDuration: number;
+    powerType: number; manaCost: number; manaCostPct: number; range: number; speed: number; dmgClass: number; attributesEx: number[]; baseLevel: number; spellLevel: number; maxLevel: number; stackAmount: number };
 }
 const spells: Record<number, SpellOut> = {};
 // Spell.dbc (3.3.5a 12340): 4 Attributes, 12 Stances, 14 StancesNot, 68 EquippedItemClass, 69 its
 // subclass mask, 70 its inventory type mask, 71–73 Effect, 74–76 DieSides, 80–82 BasePoints, 95–97
 // ApplyAuraName, 98–100 Amplitude, 110–112 MiscValue, 113–115 MiscValueB, 116–118 TriggerSpell,
 // 122–130 EffectSpellClassMask, 133 SpellIconID, 208 SpellFamilyName, 209–211 SpellFamilyFlags, 225 SchoolMask.
+// For the kits (S1): 1 Category, 5–11 AttributesEx1–7, 28 CastingTimeIndex (SpellCastTimes.dbc 1: ms),
+// 29 RecoveryTime, 30 CategoryRecoveryTime, 37 maxLevel, 38 baseLevel, 39 spellLevel, 40 DurationIndex
+// (SpellDuration.dbc 1 base, 3 max), 41 powerType, 42 manaCost, 46 rangeIndex (SpellRange.dbc 3: max
+// hostile), 47 speed, 49 StackAmount, 77–79 EffectRealPointsPerLevel, 86–88 EffectImplicitTargetA, 204
+// ManaCostPercentage, 205 StartRecoveryCategory, 206 StartRecoveryTime, 213 DmgClass, 229–231
+// EffectBonusMultiplier.
 const spellDbc = dbc("Spell.dbc");
+const castTimes = dbc("SpellCastTimes.dbc"), durations = dbc("SpellDuration.dbc"), spellRanges = dbc("SpellRange.dbc");
 const names = new Map((await records.records("enGB", [...spellIds])).map((r) => [r.id, { name: r.name, rank: r.rank ?? "" }]));
 for (const id of spellIds) {
   const row = spellDbc.row(id);
@@ -238,13 +252,23 @@ for (const id of spellIds) {
   for (let e = 0; e < 3; e++) {
     if (!u(71 + e)) continue;
     // AzerothCore's amount: basePoints + 1 when dieSides is 1 (the client's DBC stores one less).
-    effects.push({ i: e, effect: u(71 + e), aura: u(95 + e), points: i32(80 + e) + (i32(74 + e) > 0 ? 1 : 0), misc: i32(110 + e), miscB: i32(113 + e), trigger: u(116 + e), amplitude: u(98 + e), classMask: [u(122 + 3 * e), u(123 + 3 * e), u(124 + 3 * e)] });
+    effects.push({ i: e, effect: u(71 + e), aura: u(95 + e), points: i32(80 + e) + (i32(74 + e) > 0 ? 1 : 0), dieSides: i32(74 + e), perLevel: spellDbc.f32(row, 77 + e),
+      bonusMultiplier: spellDbc.f32(row, 229 + e), target: u(86 + e), misc: i32(110 + e), miscB: i32(113 + e), trigger: u(116 + e), amplitude: u(98 + e), classMask: [u(122 + 3 * e), u(123 + 3 * e), u(124 + 3 * e)] });
   }
   spells[id] = {
     name: names.get(id)?.name ?? "", rank: names.get(id)?.rank ?? "",
     attributes: u(4), stances: u(12), stancesNot: u(14), itemClass: i32(68), itemSubclassMask: i32(69), itemInventoryMask: i32(70),
     icon: u(133), family: u(208), familyFlags: [u(209), u(210), u(211)], school: u(225), effects,
   };
+  if (kitIds.has(id)) {
+    const cast = castTimes.row(u(28)), duration = durations.row(u(40)), range = spellRanges.row(u(46));
+    spells[id]!.cast = {
+      castTime: cast === undefined ? 0 : castTimes.i32(cast, 1), recovery: u(29), categoryRecovery: u(30), category: u(1), gcdCategory: u(205), gcd: u(206),
+      duration: duration === undefined ? 0 : durations.i32(duration, 1), maxDuration: duration === undefined ? 0 : durations.i32(duration, 3),
+      powerType: i32(41), manaCost: u(42), manaCostPct: u(204), range: range === undefined ? 0 : spellRanges.f32(range, 3), speed: spellDbc.f32(row, 47),
+      dmgClass: u(213), attributesEx: [5, 6, 7, 8, 9, 10, 11].map(u), baseLevel: u(38), spellLevel: u(39), maxLevel: u(37), stackAmount: u(49),
+    };
+  }
 }
 // Spells only the server has (AzerothCore's spell_dbc, e.g. 72958 "Shaman T10 shoulder visual").
 const missing = [...spellIds].filter((id) => !spells[id]);
@@ -254,14 +278,22 @@ if (missing.length) {
     const n = (i: number) => Number(row[i]);
     spells[n(0)] = {
       name: row[1]!, rank: "", attributes: 0, stances: 0, stancesNot: 0, itemClass: -1, itemSubclassMask: 0, itemInventoryMask: 0, icon: 0, family: 0, familyFlags: [0, 0, 0], school: 1,
-      effects: [0, 1, 2].map((i) => ({ i, effect: n(2 + 7 * i), aura: n(3 + 7 * i), points: n(4 + 7 * i) + (n(5 + 7 * i) > 0 ? 1 : 0), misc: n(6 + 7 * i), miscB: 0, trigger: n(7 + 7 * i), amplitude: n(8 + 7 * i), classMask: [0, 0, 0] as [number, number, number] })).filter((e) => e.effect !== 0),
+      effects: [0, 1, 2].map((i) => ({ i, effect: n(2 + 7 * i), aura: n(3 + 7 * i), points: n(4 + 7 * i) + (n(5 + 7 * i) > 0 ? 1 : 0), misc: n(6 + 7 * i), miscB: 0, trigger: n(7 + 7 * i), amplitude: n(8 + 7 * i), dieSides: n(5 + 7 * i), perLevel: 0, bonusMultiplier: 1, target: 0, classMask: [0, 0, 0] as [number, number, number] })).filter((e) => e.effect !== 0),
     };
   }
 }
 for (const id of spellIds) if (!spells[id]) throw new Error(`neither Spell.dbc nor spell_dbc has ${id}`);
+// AzerothCore's coefficients and threat for the kits (U l.8628–8660: spell_bonus_data before the
+// effect's BonusMultiplier; TM l.716–727: spell_threat's pctMod).
+const kitList = [...kitIds].join(",");
+const spellBonus: Record<number, { direct: number; dot: number; ap: number; apDot: number }> = {};
+for (const [entry, direct, dot, ap, apDot] of query(`SELECT entry, direct_bonus, dot_bonus, ap_bonus, ap_dot_bonus FROM spell_bonus_data WHERE entry IN (${kitList})`))
+  spellBonus[Number(entry)] = { direct: Number(direct), dot: Number(dot), ap: Number(ap), apDot: Number(apDot) };
+const spellThreat: Record<number, number> = {};
+for (const [entry, pct] of query(`SELECT entry, pctMod FROM spell_threat WHERE entry IN (${kitList})`)) spellThreat[Number(entry)] = Number(pct);
 
 writeFileSync(OUT, `${JSON.stringify({
-  source: `node tools/character-data.ts: acore_world (player_class_stats, player_race_stats, item_template), the client's DBCs (ItemSet, TalentTab, Talent, GlyphProperties, gt*, Spell), ${PREMADE}`,
-  level: LEVEL, classes, races, specs, items, itemSets, gt, spells, enchantments, enhancements,
+  source: `node tools/character-data.ts: acore_world (player_class_stats, player_race_stats, item_template), the client's DBCs (ItemSet, TalentTab, Talent, GlyphProperties, gt*, Spell, spell_bonus_data, spell_threat), ${PREMADE}`,
+  level: LEVEL, classes, races, specs, items, itemSets, gt, spells, enchantments, enhancements, spellBonus, spellThreat,
 }, null, 1)}\n`);
 console.log(`wrote ${OUT}: ${Object.keys(classes).length} classes, ${Object.keys(specs).length} specs, ${Object.keys(items).length} items, ${Object.keys(itemSets).length} sets, ${Object.keys(spells).length} spells`);

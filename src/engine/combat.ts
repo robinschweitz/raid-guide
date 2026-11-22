@@ -123,7 +123,7 @@ export function takenModifier(unit: Unit): number {
   return factor;
 }
 
-export function dealDamage(world: World, source: Unit, unit: Unit, spell: number, amount: number): void {
+export function dealDamage(world: World, source: Unit, unit: Unit, spell: number, amount: number, extra: { crit?: true; resisted?: number; tick?: true } = {}): void {
   if (!unit.alive || amount <= 0) return;
   let landed = Math.round(amount * takenModifier(unit));
   // The boss module's DamageTaken (hooks.ts), after mitigation as in Unit::DealDamage.
@@ -131,7 +131,7 @@ export function dealDamage(world: World, source: Unit, unit: Unit, spell: number
   if (hook) landed = Math.max(0, Math.round(hook(world, source, unit, landed)));
   const dealt = Math.min(unit.hp, landed);
   unit.hp -= dealt;
-  emit(world, { e: "damage", source: source.id, unit: unit.id, spell, amount: dealt });
+  emit(world, { e: "damage", source: source.id, unit: unit.id, spell, amount: dealt, ...extra });
   if (unit.hp <= 0) kill(world, unit);
 }
 

@@ -14,7 +14,10 @@ export type StreamEvent =
   | { t: number; e: "spell"; unit: number; spell: number; target: number | null; at?: Vec }
   | { t: number; e: "aura"; unit: number; spell: number; on: boolean; source: number; stacks?: number }
   | { t: number; e: "interrupt"; unit: number; by: number; spell: number }
-  | { t: number; e: "damage"; source: number; unit: number; spell: number; amount: number }
+  /** `crit`: a critical hit; `resisted`: the points a partial resist took; `tick`: a periodic effect's tick (the spell runner's spells). */
+  | { t: number; e: "damage"; source: number; unit: number; spell: number; amount: number; crit?: true; resisted?: number; tick?: true }
+  /** A spell that missed its target (the spell runner's hit roll). */
+  | { t: number; e: "miss"; source: number; unit: number; spell: number }
   | { t: number; e: "heal"; source: number; unit: number; spell: number; amount: number }
   | { t: number; e: "death"; unit: number }
   | { t: number; e: "target"; unit: number; target: number | null }

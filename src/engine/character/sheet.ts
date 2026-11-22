@@ -8,6 +8,8 @@
 import data from "../../generated/characters.json" with { type: "json" };
 import { GEAR, JEWELRY } from "../../training/Gear.ts";
 import type { Role } from "../types.ts";
+import { AURA_EFFECTS } from "../spells/data.ts";
+import { spellMod, type SpellModView } from "../spells/mods.ts";
 import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, LEADER_OF_THE_PACK, RACIALS, RAID_BUFFS, SCRIPT_TRIGGERS, specOf } from "./specs.ts";
 
 interface SpellData {
@@ -116,6 +118,10 @@ export interface Sheet {
   magicTaken: number;
   /** The spells whose auras made it (for the editor and the checks). */
   auras: number[];
+  /** The active passive auras' effects with their amounts after spell modifiers (the runner's talent and buff source). */
+  auraEffects: { spell: number; i: number; aura: number; amount: number; misc: number; miscB: number }[];
+  /** The class's base mana at its level (GetCreateMana): a percentage power cost's base (SI l.2852–2861). */
+  baseMana: number;
 }
 
 // SpellAuraNames (SharedDefines.h): the stat-related ones.
@@ -133,8 +139,6 @@ const A = {
   MOD_ATTACK_POWER_OF_ARMOR: 285, MOD_CRIT_PCT: 290, HASTE_SPELLS: 216, MOD_MELEE_RANGED_HASTE: 192, MELEE_SLOW: 193,
   MOD_DAMAGE_PERCENT_TAKEN: 87,
 };
-// SpellEffects that put an aura on the caster (APPLY_AURA, the area auras on the caster's group).
-const AURA_EFFECTS = new Set([6, 35, 65]);
 const SPELL_ATTR0_PASSIVE = 0x40;
 // CombatRating (SharedDefines.h).
 const CR = { DEFENSE: 1, DODGE: 2, PARRY: 3, BLOCK: 4, HIT_MELEE: 5, HIT_RANGED: 6, HIT_SPELL: 7, CRIT_MELEE: 8, CRIT_RANGED: 9, CRIT_SPELL: 10, HASTE_MELEE: 17, HASTE_RANGED: 18, HASTE_SPELL: 19, EXPERTISE: 23, ARMOR_PEN: 24 } as const;
@@ -257,38 +261,32 @@ export function sheetOf(input: CharacterInput): Sheet {
   // The spell modifiers among them (SPELL_AURA_ADD_FLAT_MODIFIER 107, _PCT_MODIFIER 108), which change
   // other auras' amounts (a glyph's: Glyph of Molten Armor +20 to Molten Armor's third effect).
   const active = auras.filter((id) => fits(spellOf(id)) || buffs.includes(id) || id === CHILL_OF_THE_THRONE);
-  const mods = active.flatMap((id) => { const s = spellOf(id); return s.effects.filter((e) => AURA_EFFECTS.has(e.effect) && (e.aura === 107 || e.aura === 108)).map((e) => ({ family: s.family, e })); });
+  const mods: SpellModView[] = active.flatMap((id) => { const s = spellOf(id); return s.effects.filter((e) => AURA_EFFECTS.has(e.effect) && (e.aura === 107 || e.aura === 108)).map((e) => ({ aura: e.aura, amount: e.points, misc: e.misc, family: s.family, classMask: e.classMask })); });
   /**
    * An effect's amount after the spell modifiers on it (Unit::ApplyEffectModifiers, Unit.cpp
    * l.11396–11414: SPELLMOD_ALL_EFFECTS, then the effect's own: EFFECT1 3, EFFECT2 12, EFFECT3 23; each
-   * Player::ApplySpellMod, P l.10035: (amount + flat) × (1 + percents / 100)); a modifier affects a spell
-   * of its family whose family flags meet its class mask (SpellInfo::IsAffected, SpellInfo.cpp l.1338).
+   * Player::ApplySpellMod, P l.10035–10115, the runner's spellMod: base × (1 + Σpct) + flat, percents
+   * adding up as they do on every op but DAMAGE and DOT); a modifier affects a spell of its family whose
+   * family flags meet its class mask, and one of family 0 every spell (SpellInfo::IsAffected, SpellInfo.cpp
+   * l.1338–1350). In doubles, as the sheet computes.
    */
   const modded = (s: SpellData, index: number, amount: number): number => {
-    const apply = (op: number, value: number) => {
-      let flat = 0, mul = 1;
-      for (const { family, e } of mods) {
-        if (e.misc !== op || !family || family !== s.family) continue;
-        const mask = e.classMask;
-        if ((mask[0] | mask[1] | mask[2]) && !((mask[0] & s.familyFlags[0]) | (mask[1] & s.familyFlags[1]) | (mask[2] & s.familyFlags[2]))) continue;
-        if (e.aura === 107) flat += e.points; else if (value !== 0) mul += e.points / 100;
-      }
-      // An aura's amount is a whole number (AuraEffect's int32; ApplySpellMod's T is int32 here).
-      return Math.trunc((value + flat) * mul);
-    };
-    return apply([3, 12, 23][index] ?? -1, apply(8, amount));
+    // IGNORE_CASTER_MODIFIERS (SI l.1356–1360) is not checked: passive records carry no attributesEx.
+    const apply = (op: number, value: number) => spellMod(s, op, value, mods, (x) => x);
+    // CalcValue keeps a float through both (SI l.450–461); the aura's amount is its int32 (SAE l.456).
+    return Math.trunc(apply([3, 12, 23][index] ?? -1, apply(8, amount)));
   };
   // Effects that apply (aura effects of auras whose requirements hold), each with its amount.
-  const effects: { aura: number; amount: number; misc: number; miscB: number; spell: number }[] = [];
+  const effects: { aura: number; amount: number; misc: number; miscB: number; spell: number; i: number }[] = [];
   for (const id of active) {
     const s = spellOf(id);
-    for (const e of s.effects) if (AURA_EFFECTS.has(e.effect) && e.aura) effects.push({ aura: e.aura, amount: modded(s, e.i, e.points), misc: e.misc, miscB: e.miscB, spell: id });
+    for (const e of s.effects) if (AURA_EFFECTS.has(e.effect) && e.aura) effects.push({ aura: e.aura, amount: modded(s, e.i, e.points), misc: e.misc, miscB: e.miscB, spell: id, i: e.i });
   }
   // Heart of the Wild in cat or bear: half its intellect percentage as the form's stamina or attack power (SAE l.1504–1517).
   const hotw = form ? FORM_PASSIVES[form]?.heartOfTheWild : undefined;
   if (hotw) {
     const talent = effects.find((e) => e.aura === A.MOD_TOTAL_STAT_PERCENTAGE && e.misc === 3 && spellOf(e.spell).icon === 240);
-    if (talent) for (const e of spellOf(hotw).effects) if (AURA_EFFECTS.has(e.effect) && e.aura) effects.push({ aura: e.aura, amount: Math.trunc(talent.amount / 2), misc: e.misc, miscB: e.miscB, spell: hotw });
+    if (talent) for (const e of spellOf(hotw).effects) if (AURA_EFFECTS.has(e.effect) && e.aura) effects.push({ aura: e.aura, amount: Math.trunc(talent.amount / 2), misc: e.misc, miscB: e.miscB, spell: hotw, i: e.i });
   }
   const of = (aura: number) => effects.filter((e) => e.aura === aura);
   const sum = (aura: number, when: (e: { misc: number; miscB: number }) => boolean = () => true) => of(aura).filter(when).reduce((a, e) => a + e.amount, 0);
@@ -448,6 +446,7 @@ export function sheetOf(input: CharacterInput): Sheet {
     cls, race, spec: def.spec, level, form, stats, maxHealth, maxMana, armor, attackPower, rangedAttackPower, attackPowerFields, rangedAttackPowerFields, spellPower, healingPower,
     meleeCrit, rangedCrit, spellCrit, meleeHit, spellHit, meleeHaste, spellHaste, expertise, defense, dodge, parry, block,
     realDodge, realParry, missFromDefense, blockValue, mp5Casting, mp5Resting, ratings, auras,
+    auraEffects: effects.map(({ spell, i, aura, amount, misc, miscB }) => ({ spell, i, aura, amount, misc, miscB })), baseMana: klass.mana,
     resilience: bonus(15),
     attackerMeleeHit: sum(184),
     physicalTaken: product(A.MOD_DAMAGE_PERCENT_TAKEN, (e) => (e.misc & 1) !== 0),
