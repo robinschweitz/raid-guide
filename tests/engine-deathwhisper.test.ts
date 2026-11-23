@@ -114,8 +114,10 @@ test("her Frostbolt (10–12 s) is interrupted by a bot of the interrupt rule's 
   assert.ok(cast && cast.t - t0 >= 10000 && cast.t - t0 <= 12100, "Frostbolt is cast at 10–12 s");
   const cut = eventsOf(world.events, "interrupt").find((e) => e.spell === S.frostbolt);
   assert.ok(cut, "it is interrupted");
+  // A bot of the interrupt rule's slots, whichever the playbook names (the owner's choice, 23 Nov 2026: the tanks too).
   const slot = world.run!.slotOf[cut.by];
-  assert.ok(slot === "melee" || slot === "ranged", `by slot ${slot}`);
+  const slots = book.mechanics?.find((m) => m.kind === "interrupt-frostbolt")?.slots ?? [];
+  assert.ok(slot !== null && slot !== undefined && slots.includes(slot),`by slot ${slot}, the rule's slots are ${slots.join(", ")}`);
   assert.equal(eventsOf(world.events, "damage").filter((e) => e.spell === S.frostbolt).length, 0);
 });
 

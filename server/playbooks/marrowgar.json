@@ -669,8 +669,7 @@
           "notes": {
             "enGB": "Both tanks side by side in front of him, sharing Bone Slice.",
             "deDE": "Beide Tanks nebeneinander vor ihm, damit sie sich Knochenschlitzen teilen."
-          },
-          "holdBoss": true
+          }
         },
         "ot": {
           "mode": "same",

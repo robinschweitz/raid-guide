@@ -432,6 +432,8 @@
       "id": "interrupt",
       "kind": "interrupt-frostbolt",
       "slots": [
+        "mt",
+        "ot",
         "melee",
         "ranged",
         "hunters"
