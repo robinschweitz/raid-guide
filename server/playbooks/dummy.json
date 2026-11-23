@@ -1,0 +1,35 @@
+{
+  "version": 2,
+  "boss": "dummy",
+  "title": "Heroic Training Dummy",
+  "middle": [-401.4, 2211.1],
+  "allow": ["avoid aoe"],
+  "raid": [{ "name": "Almaamanar", "cls": "mage", "role": "ranged" }],
+  "slots": [
+    { "id": "mt", "label": { "enGB": "Main tank", "deDE": "Haupttank" }, "color": "#c79c6e", "who": { "role": "tank", "index": 1 } },
+    { "id": "ot", "label": { "enGB": "Off tank", "deDE": "Offtank" }, "color": "#a0784a", "who": { "role": "tank", "index": 2 } },
+    { "id": "melee", "label": { "enGB": "Melee", "deDE": "Nahkämpfer" }, "color": "#ff7d0a", "who": { "role": "melee" } },
+    { "id": "ranged", "label": { "enGB": "Ranged", "deDE": "Fernkämpfer" }, "color": "#69ccf0", "who": { "role": "ranged" } },
+    { "id": "healers", "label": { "enGB": "Healers", "deDE": "Heiler" }, "color": "#40c040", "who": { "role": "healer" } },
+    { "id": "hunters", "label": { "enGB": "Hunters", "deDE": "Jäger" }, "color": "#abd473", "who": { "role": "hunter" } }
+  ],
+  "phases": [
+    {
+      "id": "normal",
+      "label": { "enGB": "Lab", "deDE": "Labor" },
+      "when": "normal",
+      "notes": {
+        "enGB": "The rotation lab: everyone hits the dummy for ten minutes. It never attacks and never dies.",
+        "deDE": "Das Rotationslabor: Alle schlagen zehn Minuten auf die Attrappe. Sie greift nie an und stirbt nie."
+      },
+      "places": {
+        "mt": { "mode": "fixed", "at": [-398.4, 2211.1] },
+        "ot": { "mode": "fixed", "at": [-398.4, 2213.6] },
+        "melee": { "mode": "boss", "distance": 3, "angle": 180 },
+        "ranged": { "mode": "spread", "center": "point", "at": [-419.4, 2211.1], "radius": 5 },
+        "healers": { "mode": "fixed", "at": [-414.4, 2218.1] },
+        "hunters": { "mode": "fixed", "at": [-419.4, 2203.1] }
+      }
+    }
+  ]
+}

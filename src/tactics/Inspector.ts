@@ -11,30 +11,33 @@ import { fillNames } from "../engine/names.ts";
 import { checkValue } from "../engine/recording.ts";
 import { CLASS_ROLES } from "../engine/raid.ts";
 import type { Role } from "../engine/types.ts";
-import { meterParts, meterRows, type MeterMode } from "./meter.ts";
+import { meterParts, meterRows, meterSpellRows, type MeterMode } from "./meter.ts";
 import { CLASS_COLOR } from "../training/Looks.ts";
 import { sheetOf } from "../engine/character/sheet.ts";
 import { lookFor } from "../training/Looks.ts";
 import type { RaidMember } from "../engine/raid.ts";
+import { RotationTab } from "./RotationTab.ts";
 
 const MODES: Placement["mode"][] = ["fixed", "boss", "spread", "each", "stay", "same", "same-phase", "pull"];
 
-type Tab = "order" | "texts" | "results" | "meter";
+type Tab = "order" | "texts" | "results" | "meter" | "rotation";
 const TAB_KEY = "wotlk-tactics.tab";
 
 export class Inspector {
   readonly #editor: Editor;
   readonly #tabs: HTMLElement;
   readonly #body: HTMLElement;
+  readonly #rotation: RotationTab;
   #tab: Tab = "order";
 
   constructor(root: HTMLElement, editor: Editor) {
     this.#editor = editor;
+    this.#rotation = new RotationTab(editor);
     const l = editor.l;
-    root.innerHTML = `<div class="tabs"><button data-tab="order"></button><button data-tab="texts"></button><button data-tab="results"></button><button data-tab="meter"></button></div><div class="tab-body"></div>`;
+    root.innerHTML = `<div class="tabs"><button data-tab="order"></button><button data-tab="texts"></button><button data-tab="results"></button><button data-tab="meter"></button><button data-tab="rotation"></button></div><div class="tab-body"></div>`;
     this.#tabs = root.querySelector(".tabs")!;
     this.#body = root.querySelector(".tab-body")!;
-    const names: Record<Tab, string> = { order: l.tabOrder, texts: l.tabTexts, results: l.tabResults, meter: l.tabMeter };
+    const names: Record<Tab, string> = { order: l.tabOrder, texts: l.tabTexts, results: l.tabResults, meter: l.tabMeter, rotation: l.tabRotation };
     for (const button of this.#tabs.querySelectorAll<HTMLButtonElement>("button")) {
       const tab = button.dataset["tab"] as Tab;
       button.textContent = names[tab];
@@ -45,22 +48,33 @@ export class Inspector {
       });
     }
     // The tab chosen last in this browser; a blocked store opens on the order.
-    try { const saved = localStorage.getItem(TAB_KEY); if (saved === "order" || saved === "texts" || saved === "results" || saved === "meter") this.#tab = saved; } catch { /* default */ }
+    try { const saved = localStorage.getItem(TAB_KEY); if (saved === "order" || saved === "texts" || saved === "results" || saved === "meter" || saved === "rotation") this.#tab = saved; } catch { /* default */ }
   }
 
   render(): void {
     const e = this.#editor;
+    // The Rotation tab shows only for a member whose class and role have a rotation; otherwise the order shows. The
+    // remembered tab stays, so the next such member opens on it.
+    const rotationShown = this.#rotation.spec() !== null;
+    const tab: Tab = this.#tab === "rotation" && !rotationShown ? "order" : this.#tab;
     for (const button of this.#tabs.querySelectorAll<HTMLButtonElement>("button")) {
-      button.setAttribute("aria-pressed", String(button.dataset["tab"] === this.#tab));
+      button.setAttribute("aria-pressed", String(button.dataset["tab"] === tab));
+      if (button.dataset["tab"] === "rotation") button.hidden = !rotationShown;
       // The texts tab is marked while any text it shows lacks a language.
       if (button.dataset["tab"] === "texts") button.classList.toggle("missing-dot", textsMissing(e.book, e.stage, e.slot, e.rule));
     }
     const box = this.#body;
     box.innerHTML = "";
-    if (this.#tab === "order") this.#renderOrder(box);
-    else if (this.#tab === "texts") this.#renderTexts(box);
-    else if (this.#tab === "meter") this.renderMeter();
+    if (tab === "order") this.#renderOrder(box);
+    else if (tab === "texts") this.#renderTexts(box);
+    else if (tab === "meter") this.renderMeter();
+    else if (tab === "rotation") this.#rotation.render(box);
     else this.renderChecks();
+  }
+
+  /** The Rotation tab's trace at the timeline's moment (each moment shown). */
+  renderRotation(): void {
+    if (this.#tab === "rotation" && this.#rotation.spec() !== null) this.#rotation.renderTrace(this.#body);
   }
 
   /** A field: a label over an input, appended to a box. */
@@ -281,7 +295,8 @@ export class Inspector {
       if (why === null && value !== m.name) e.edit(() => { e.ownRaid()[index]!.name = value; });
     });
     const tanks = raid.filter((other) => other.role === "tank").length;
-    const lastTank = m.role === "tank" && tanks === 1;
+    // A lab's raid may lose its last tank (raid.ts raidProblem: a lab needs none).
+    const lastTank = bossOf(e.book.boss).lab !== true && m.role === "tank" && tanks === 1;
     // A class keeps the member's role when it can play it, else takes its first; the raid keeps a tank.
     const classes = Object.keys(CLASS_ROLES).filter((cls) => !lastTank || CLASS_ROLES[cls]!.includes("tank"));
     this.#field(box, l.raidClass, this.#select(classes.map((cls) => [cls, e.names.className(cls)] as const), m.cls, (cls) => {
@@ -497,6 +512,28 @@ export class Inspector {
     const picked = rows.find((row) => row.id === this.#meterPlayer);
     if (!picked) { const pick = document.createElement("div"); pick.className = "hint"; pick.textContent = l.meterPick; root.append(pick); return; }
     const sub = document.createElement("h3"); sub.textContent = picked.name; root.append(sub);
+    // Damage by spell (meter.ts meterSpellRows): direct and periodic lines apart, with casts, hits, crits and misses.
+    if (this.#meterMode === "done") {
+      const spells = meterSpellRows(r, upTo, picked.id);
+      const stop = spells[0]?.total ?? 0;
+      const by = document.createElement("h3"); by.textContent = l.meterBySpell; root.append(by);
+      for (const s of spells) {
+        const line = document.createElement("div"); line.className = "meter-row part";
+        line.innerHTML = `<i></i><span class="n"></span><span class="v"></span>`;
+        const bar = line.querySelector("i")!;
+        bar.style.width = `${stop > 0 ? ((s.total / stop) * 100).toFixed(1) : 0}%`;
+        bar.style.background = "#b8702a";
+        line.querySelector(".n")!.textContent = s.spell === 0 ? l.meterModel : `${e.names.spell(s.spell)}${s.periodic ? ` ${l.meterPeriodic}` : ""}`;
+        line.querySelector(".v")!.textContent = `${whole2(s.total)} (${formatNumber(l, s.share * 100, 1, true)} %)`;
+        if (s.resisted > 0) line.title = l.meterResisted.replace("{n}", whole2(s.resisted));
+        const landed = s.hits + s.crits;
+        const counts = document.createElement("div"); counts.className = "meter-counts";
+        counts.textContent = l.meterCounts.replace("{casts}", String(s.casts)).replace("{hits}", String(s.hits)).replace("{crits}", String(s.crits))
+          .replace("{rate}", formatNumber(l, landed > 0 ? (s.crits / landed) * 100 : 0, 1, true)).replace("{misses}", String(s.misses));
+        root.append(line, counts);
+      }
+      const byTarget = document.createElement("h3"); byTarget.textContent = l.meterByTarget; root.append(byTarget);
+    }
     const module = bossOf(e.book.boss);
     const kindName = (kind: string | undefined) => {
       if (kind === "player") return l.meterPlayers;

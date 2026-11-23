@@ -1,0 +1,10 @@
+{
+  "source": "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale)",
+  "names": {
+    "31146": {
+      "enGB": "Heroic Training Dummy",
+      "deDE": "Heroische Trainingsattrappe"
+    }
+  },
+  "texts": []
+}

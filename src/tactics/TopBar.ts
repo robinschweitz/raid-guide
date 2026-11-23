@@ -59,10 +59,12 @@ export class TopBar {
     group(this.#start, starts, e.start, (v) => e.setRun({ start: v as Start }));
     if (document.activeElement !== this.#seed) this.#seed.value = String(e.seed);
     this.#undo.disabled = !e.canUndo;
-    this.#save.disabled = !e.dirty;
-    this.#training.disabled = e.dirty;
-    this.#training.title = e.dirty ? l.saveFirst : "";
-    this.#status.textContent = e.dirty ? l.unsaved : e.saveStatus || `${l.simulated} ${e.num(e.simMs, 0)} ms`;
-    this.#status.classList.toggle("dirty", e.dirty);
+    this.#save.disabled = !e.dirty || e.invalid;
+    // A lab target (the dummy) has no training run (BossModule.lab); a change must be saved before the training reads it.
+    const lab = bossOf(e.book.boss).lab === true;
+    this.#training.disabled = e.dirty || lab;
+    this.#training.title = lab ? l.labNoTraining : e.dirty ? l.saveFirst : "";
+    this.#status.textContent = e.invalid ? l.rotation.invalidStatus : e.dirty ? l.unsaved : e.saveStatus || `${l.simulated} ${e.num(e.simMs, 0)} ms`;
+    this.#status.classList.toggle("dirty", e.dirty || e.invalid);
   }
 }

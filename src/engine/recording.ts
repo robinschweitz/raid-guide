@@ -2,7 +2,7 @@
 // plays a scenario far faster than real time and keeps a frame every so often, so the page can draw
 // any moment of it and scrub. The summary is the check list the editor and tools/sim.ts share.
 
-import { buildScenario, type Start } from "./scenario.ts";
+import { buildScenario, type ScenarioOptions, type Start } from "./scenario.ts";
 import { fightOver, inWorld, run } from "./world.ts";
 import { eventsOf, type StreamEvent } from "./stream.ts";
 import { bossOf } from "./bosses/index.ts";
@@ -88,6 +88,10 @@ export interface SimulateOptions {
   toEnd?: boolean;
   /** ms between frames (default 250). */
   every?: number;
+  /** The spell runner's casters (scenario.ts ScenarioOptions.casters); false: every bot on its model. */
+  casters?: boolean;
+  /** The rotations by KITS key (scenario.ts ScenarioOptions.rotations): the tactics editor's drafts; absent, the files'. */
+  rotations?: ScenarioOptions["rotations"];
 }
 
 /** How long a run goes on after the fight is over (ms): his death or the last player's is seen. */
@@ -127,7 +131,7 @@ export function summarise(world: World, playbook: Playbook, bossAt: { x: number;
 /** Plays a scenario to its end and records it. */
 export function simulate(options: SimulateOptions): Recording {
   const every = options.every ?? 250;
-  const { world, systems } = buildScenario({ seed: options.seed, start: options.start, difficulty: options.difficulty, playbook: options.playbook });
+  const { world, systems } = buildScenario({ seed: options.seed, start: options.start, difficulty: options.difficulty, playbook: options.playbook, ...(options.casters === false ? { casters: false } : {}), ...(options.rotations ? { rotations: options.rotations } : {}) });
   const frames: Frame[] = [frameOf(world)];
   let bossAt: { x: number; y: number } | null = null;
   let end = options.seconds * 1000;

@@ -28,6 +28,8 @@ import { Timeline } from "./Timeline.ts";
 import { RaidFrames } from "./RaidFrames.ts";
 import { DEFENSIVE_SPELLS } from "../engine/defensives.ts";
 import { DEFAULT_RAID, type RaidMember } from "../engine/raid.ts";
+import type { ResolvedRotation, Rotation, RotationProblem } from "../engine/rotation.ts";
+import { checkRotation } from "./rotationEdit.ts";
 import { BossFrames } from "./BossFrames.ts";
 import type { AuraShow } from "./auraIcons.ts";
 
@@ -45,6 +47,12 @@ export class TacticsPage implements Editor {
   #book: Playbook;
   readonly #history: string[] = [];
   #saved: string;
+  /** The rotation drafts (S1d) by KITS key, their saved text, their files, their problems, and the valid ones the run uses. */
+  readonly #rotations: Record<string, Rotation> = {};
+  readonly #savedRotations: Record<string, string> = {};
+  readonly #rotationFiles: Record<string, string> = {};
+  readonly #problems: Record<string, RotationProblem | null> = {};
+  readonly #used: Record<string, ResolvedRotation> = {};
   #difficulty: World["difficulty"];
   #start: Start;
   #seed: number;
@@ -86,6 +94,13 @@ export class TacticsPage implements Editor {
     this.names = data.names;
     this.#book = structuredClone(data.book);
     this.#saved = JSON.stringify(this.#book);
+    for (const { spec, file, raw } of data.rotations) {
+      this.#rotations[spec] = structuredClone(raw);
+      this.#savedRotations[spec] = JSON.stringify(raw);
+      this.#rotationFiles[spec] = file;
+      this.#check(spec);
+      if (this.#problems[spec]) throw new Error(`the rotation file ${file} is not valid: ${JSON.stringify(this.#problems[spec])}`);
+    }
     this.#difficulty = data.initial.difficulty;
     this.#start = data.initial.start;
     this.#seed = data.initial.seed;
@@ -235,7 +250,10 @@ export class TacticsPage implements Editor {
   ownTargets(): TargetOrder[] { return (this.#book.targets ??= defaultTargets(this.#book, bossOf(this.#book.boss))); }
   get icons(): Icons | undefined { return this.#icons; }
   get canUndo(): boolean { return this.#history.length > 0; }
-  get dirty(): boolean { return JSON.stringify(this.#book) !== this.#saved; }
+  get dirty(): boolean {
+    return JSON.stringify(this.#book) !== this.#saved || Object.keys(this.#rotations).some((spec) => JSON.stringify(this.#rotations[spec]) !== this.#savedRotations[spec]);
+  }
+  get invalid(): boolean { return Object.values(this.#problems).some((p) => p !== null); }
   get saveStatus(): string { return this.#saveStatus; }
   get simMs(): number { return this.#simMs; }
   get batch(): string | null { return this.#batch; }
@@ -291,15 +309,21 @@ export class TacticsPage implements Editor {
   undo(): void {
     const last = this.#history.pop();
     if (!last) return;
-    this.#book = JSON.parse(last) as Playbook;
+    const { book, rotations } = JSON.parse(last) as { book: Playbook; rotations: Record<string, Rotation> };
+    this.#book = book;
+    for (const spec of Object.keys(rotations)) { this.#rotations[spec] = rotations[spec]!; this.#check(spec); }
     this.#changed(true);
   }
 
+  /** Writes what is dirty; the saved marks take the text that was sent, so an edit made while saving stays dirty. */
   save(): void {
-    void this.#data.save(this.#book).then(() => {
-      this.#saved = JSON.stringify(this.#book);
-      this.#saveStatus = this.l.saved;
-    }, (error: unknown) => {
+    if (this.invalid) { this.#saveStatus = this.l.rotation.invalidStatus; this.#render(); return; }
+    const book = JSON.stringify(this.#book);
+    const rotations = Object.keys(this.#rotations).map((spec) => [spec, JSON.stringify(this.#rotations[spec])] as const).filter(([spec, text]) => text !== this.#savedRotations[spec]);
+    void Promise.all([
+      ...(book !== this.#saved ? [this.#data.save(JSON.parse(book) as Playbook).then(() => { this.#saved = book; })] : []),
+      ...rotations.map(([spec, text]) => this.#data.saveRotation(this.rotationFile(spec), JSON.parse(text) as Rotation).then(() => { this.#savedRotations[spec] = text; })),
+    ]).then(() => { this.#saveStatus = this.l.saved; }, (error: unknown) => {
       this.#saveStatus = `${this.l.saveFailed}: ${String(error)}`;
     }).then(() => this.#render());
   }
@@ -311,6 +335,7 @@ export class TacticsPage implements Editor {
     this.#batch = "running";
     this.#inspector.renderChecks();
     const book = structuredClone(this.#book);
+    const rotations = { ...this.#used };
     const next = () => {
       if (results.length === 10) {
         // The boss module's checks that aggregate (BossModule.checks' batch), then the deaths.
@@ -335,7 +360,7 @@ export class TacticsPage implements Editor {
         this.#inspector.renderChecks();
         return;
       }
-      results.push(simulate({ playbook: book, seed: this.#seed + results.length + 1, start: this.#start, difficulty: this.#difficulty, seconds: bossOf(this.#book.boss).cap, toEnd: true, every: 1000 }).summary);
+      results.push(simulate({ playbook: book, seed: this.#seed + results.length + 1, start: this.#start, difficulty: this.#difficulty, seconds: bossOf(this.#book.boss).cap, toEnd: true, every: 1000, rotations }).summary);
       window.setTimeout(next, 0);
     };
     window.setTimeout(next, 0);
@@ -346,6 +371,38 @@ export class TacticsPage implements Editor {
     // (training/main.ts reads `slot`; without `watch` it is played, not watched).
     const q = new URLSearchParams({ locale: this.locale, boss: this.#book.boss, start: this.#start, mode: this.#difficulty, seed: String(this.#seed), slot: this.#slot });
     window.open(`/training.html?${q.toString()}`, "_blank");
+  }
+
+  // ---- Editor: rotations (S1d) ----
+  rotation(spec: string): Rotation | undefined { return this.#rotations[spec]; }
+  rotationFile(spec: string): string {
+    const file = this.#rotationFiles[spec];
+    if (!file) throw new Error(`no rotation file for ${spec}`);
+    return file;
+  }
+  rotationProblem(spec: string): RotationProblem | null { return this.#problems[spec] ?? null; }
+  usedRotation(spec: string): ResolvedRotation | undefined { return this.#used[spec]; }
+
+  editRotation(spec: string, change: (draft: Rotation) => Rotation): void {
+    const draft = this.#rotations[spec];
+    if (!draft) return;
+    this.#remember();
+    this.#rotations[spec] = change(draft);
+    this.#check(spec);
+    // An invalid draft is shown, not run: the preview keeps the last valid rotation.
+    if (this.#problems[spec]) { this.#render(); return; }
+    this.#changed(true);
+  }
+
+  memberUnit(index: number): number | null {
+    const name = this.raid()[index]?.name;
+    return this.#recording?.frames[0]?.units.find((u) => u.kind === "player" && u.name === name)?.id ?? null;
+  }
+
+  /** A draft checked: the run's rotation when valid, its problem otherwise. */
+  #check(spec: string): void {
+    const result = checkRotation(this.#rotations[spec]!);
+    if (result.ok) { this.#used[spec] = result.rotation; this.#problems[spec] = null; } else this.#problems[spec] = result.problem;
   }
 
   // ---- Editor: reading the plan ----
@@ -474,7 +531,7 @@ export class TacticsPage implements Editor {
 
   /** Before a change: the plan as it was, for undo. */
   #remember(): void {
-    this.#history.push(JSON.stringify(this.#book));
+    this.#history.push(JSON.stringify({ book: this.#book, rotations: this.#rotations }));
     if (this.#history.length > 200) this.#history.shift();
   }
 
@@ -493,7 +550,7 @@ export class TacticsPage implements Editor {
   #simulate(ahead = false): void {
     const t0 = performance.now();
     const part = ahead && this.#span > 0 ? Math.min(bossOf(this.#book.boss).cap * 1000, this.#t + DRAG_AHEAD) : null;
-    this.#recording = simulate({ playbook: this.#book, seed: this.#seed, start: this.#start, difficulty: this.#difficulty, seconds: (part ?? bossOf(this.#book.boss).cap * 1000) / 1000, toEnd: true });
+    this.#recording = simulate({ playbook: this.#book, seed: this.#seed, start: this.#start, difficulty: this.#difficulty, seconds: (part ?? bossOf(this.#book.boss).cap * 1000) / 1000, toEnd: true, rotations: { ...this.#used } });
     this.#simMs = performance.now() - t0;
     if (part === null) this.#span = this.#recording.seconds * 1000;
     this.#t = Math.min(this.#t, this.#span);
@@ -573,6 +630,7 @@ export class TacticsPage implements Editor {
     this.#lists.markActive();
     this.#inspector.renderWhy();
     this.#inspector.renderMeter();
+    this.#inspector.renderRotation();
   }
 
   #render(): void {

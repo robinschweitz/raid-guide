@@ -3523,3 +3523,137 @@ golden runs in 12 s).
 - **Event clock:** its phase was measured for one login only. The engine keeps an offset of 0.
 
 Checked: tests 632, 630 pass, 0 fail; types clean; all 36 reference runs identical.
+
+## Spell runner S1c: rotations and the Fire Mage bot (23 Nov 2026)
+
+Plan `docs/superpowers/plans/2026-11-23-spell-runner-s1c.md`. The Fire Mage (Almaamanar) now casts through the spell
+runner in every boss run, following a rotation written as data.
+
+**`canCast`** (`src/engine/spells/castable.ts`). One pure function, asked by the runner's `startCast` and by `decide`
+through the view. Its order follows `Spell::prepare` / `CheckCast`: casting (S l.3636–3642), dead (l.5876), cooldown
+(l.5901), GCD (l.5924), target (l.6097–6113), range (l.6252), power (l.6258), then moving with
+INTERRUPT_MOVEMENT (l.3688–3698). Its answer is a `CastRefusal` or null.
+
+**The view** (`src/engine/spells/view.ts`, `casterView`). What a player can know at `at`: its own buffs, its debuffs on
+the target, cooldowns and GCDs, mana, moving, the cast under way, and the castability of the rotation's spells. It hides
+what the server rolls until it lands: a missile's hit, damage and crit, and a queued cast's amounts (only spell, target
+and time). `pending` holds debuffs on their way (cast under way, missile, queue), with the duration they will have, so
+the bot does not cast Living Bomb twice. Building it changes nothing in the world.
+
+**The format and its checks** (`src/engine/rotation.ts` `loadRotation`; `src/engine/rotations.ts`). A rotation is
+`server/rotations/<spec>.json`: spec, source (site, title, url, read), notes in enGB and deDE, and entries (id, cast,
+`when`, `off`, notes). Conditions are a closed list (buff up / remains below / stacks, debuff up / remains below,
+cooldown ready, mana below, target health below, moving). Loading, once at import, fails on an unknown field, name or
+condition, a cast outside the kit, a spell the runner does not build, duplicate ids, or missing notes or source.
+Castability is never written in a rotation; it is the view's.
+
+**`decide` and the trace.** Pure: the first entry that is not off, whose conditions hold and whose spell the view says
+may be cast. Conditions come before castability. The trace (`above`) lists every entry above the chosen one: off, the
+failed condition and its value, or the refusal.
+
+**The `decision` event** (`src/engine/stream.ts`, emitted by `casters.ts`). One per cast. While the bot waits, one when
+the reasons of the entries change (not their values). A hold (fight, busy, charmed, incapacitated, target, threat) is
+noted the same way.
+
+**The rotation and its source.** Wowhead, "Fire Mage DPS Rotation, Cooldowns, and Abilities" (WotLK Classic), read
+23 Nov 2026: Hot Streak, then Pyroblast; Living Bomb when missing; Fireball; Fire Blast when moving. Two additions by
+the owner: Evocation below 35 % mana, so the bot does not run dry; Improved Scorch is in the file but off, because the
+guide does not use it.
+
+**The bot's wiring** (`casters.ts`, `bots.ts`, `scenario.ts`).
+- Aim: `bots.ts` writes the aim every step (a target, or why it holds); the director's spots and the kill order stay as
+  they were. `scenario.ts` enables the casters (`casters`, default on) and takes `rotations`.
+- Threat share 90 %, as the other bots; mod-playerbots uses 80 % (PB ThreatStrategy.cpp l.32–34).
+- It stops for charm (CastStop, U l.14345), and for the bots' interrupts and crowd controls (U l.3911–3912).
+- Marrowgar's Impale does not stun in AzerothCore (SIC l.2778–2782). The player rides the spike instead (46598,
+  boss_lord_marrowgar.cpp l.432), and entering the vehicle interrupts the cast (U l.15346). The bot holds
+  "incapacitated".
+
+**Declared change.** `--first-diff`: all 36 runs differ first in the mage's own event. The 24 storm/spikes runs at
+t=3000 (the model hit is gone), the 12 pull runs at t=10000 (the mage's Living Bomb). The 36 hashes are renewed.
+
+Kill time in s / player deaths, 10n pull, before → after, working-tree playbooks (seeds 1, 7, 42):
+
+| Boss | Seed 1 | Seed 7 | Seed 42 |
+| --- | --- | --- | --- |
+| Marrowgar | 226.2/0 → 234.3/0 | 225.5/0 → 230.8/0 | 226.6/0 → 230.1/0 |
+| Saurfang | 307.8/0 → 308.8/0 | 320.7/0 → 332.4/0 | 305.3/0 → 332.0/0 |
+| Deathwhisper | 323.1/2 → 344.7/4 | 267.4/1 → 281.7/0 | wipes before and after |
+
+With the committed Deathwhisper playbook all three seeds die before and after (+7, +5, +3 s).
+
+**The mage's DPS.** About 3,000–4,500 against the old model's 5,000: Marrowgar 4,045 / 4,226 / 4,502, Deathwhisper
+3,246 / 3,644 / 2,868, Saurfang 3,946 / 3,322 / 3,021. About 4,800 while mana lasts; on Saurfang the mage is below
+1,000 mana at 222 s, with one Evocation. Cause: the raid around the mage is not modelled. Missing are Replenishment,
+the mana gem, Bloodlust, and the boss debuffs (+13 % spell damage taken, spell crit, hit). The mage's own mechanics
+match the reference server (S1b2). The plan's estimate of 5,500–7,500 on a target that stands still is not met. To be
+checked against Rising Gods logs.
+
+**Browser (23 Nov).**
+- The tactics previews of Marrowgar (244 s), Saurfang (338 s) and Deathwhisper (275 s) play, with no failed requests.
+  The meter shows Almaamanar at 3,950 / 3,272 / 3,387 DPS. Its breakdown is by target only; per-spell rows come in S1d.
+- enGB loads.
+- The training page plays in watch mode. Some `…_U.blp` armour textures 404 there (DK and paladin T10). That is
+  unrelated and was not investigated.
+- The mage's cast bar was not clearly seen on the small pane.
+
+**Not verified.** The interrupt's and the crowd control's cancel have no test of their own. The mage's cast bar on the
+training page was not clearly seen.
+
+**Open points for the owner.**
+- Your unstaged playbook edits (Deathwhisper: flee-shade reactions removed, OT moved, MT/OT interrupt slots; Marrowgar:
+  holdBoss removed) fail 5 tests in `engine-deathwhisper.test.ts`. One failure arises because, with untanked fanatics,
+  the mage's mana-return threat pulls a fanatic onto it. With the committed playbook all 14 pass.
+- Threat share 80 or 90 %.
+- Raid buffs and debuffs, and mana tools, for realistic caster DPS.
+
+The runner's own open points (interrupts and crowd controls, threat share, decision timing, moving, pending debuffs)
+are listed above `checkKit` in `src/engine/spells/runner.ts`.
+
+## Spell runner S1d: the lab, the meter by spell, the rotation editor (23 Nov 2026)
+
+**The dummy module.**
+- Heroic Training Dummy 31146, level 83, in Marrowgar's room.
+- `keepsHealth`: each hit is logged in full and its health never drops, as AzerothCore's `npc_training_dummy`
+  (`npcs_special.cpp` l.319-321).
+- A lab needs no tank, and the first player pulls.
+- `server/playbooks/dummy.json` holds one Fire Mage.
+- Hidden from the training page until S2.
+
+**The meter by spell.**
+- Rows per spell, with casts, hits, crits and misses.
+- Periodic rows of their own.
+- The explosion as its own row.
+
+**The Rotation tab.**
+- Read-only: the list and the trace at the cursor.
+- The full flat editor: toggle, spell, earlier/later, remove, add, and conditions from the closed list.
+- Every edit validates through `loadRotation` and replays at once.
+- Invalid drafts block saving.
+- Undo covers the drafts.
+- Saving goes through the dev server's `/__rotation/<file>` store, a Vite plugin that does not reload the page.
+
+**Timing.** A whole raid of ten over 610 s simulates in about 0.8-1.4 s per edit; the mage alone in about 0.6-1.1 s.
+
+**Browser checks by the controller, 23 Nov.**
+- The dummy page loads in deDE and enGB without errors or failed requests.
+- The mage's Rotation tab lists the six entries with notes.
+- Switching Scorch on replays, and the meter by spell then shows Scorch (24 casts) next to Fireball (153 casts,
+  59 % crit), Ignite (periodic), Pyroblast and its periodic part, and Living Bomb, periodic and explosion.
+- Undo restores it, and Save stays off.
+- Nothing was written: `server/rotations` and the dummy playbook are unchanged.
+- The training page does not list the dummy.
+
+**Over 600 s alone on the dummy:** the mage does 3,654 DPS and runs low on mana.
+
+**Not verified.**
+- Saving through the page: it was not pressed, so the real file was not rewritten; the store's rules have unit tests.
+- The trace wording, read through quickly only.
+- `tools/check-text.ts` does not apply (it walks the FrameXML client, not the tactics editor); the labels' tests
+  cover both locales.
+
+**Open points for the owner.**
+- The German condition words are the planner's.
+- The first save will reformat `fire-mage.json` once.
+- S1c and S1d are staged but not committed, because the session's commit was blocked by the permission check. The
+  owner commits.

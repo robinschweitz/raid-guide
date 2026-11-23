@@ -41,8 +41,8 @@ export const DEFAULT_RAID: readonly RaidMember[] = [
 ];
 
 
-/** Why a raid cannot be fought, or null when it can. */
-export function raidProblem(raid: readonly RaidMember[]): string | null {
+/** Why a raid cannot be fought, or null when it can; `tank: false` for a lab target (BossModule.lab), which needs none. */
+export function raidProblem(raid: readonly RaidMember[], needs: { tank: boolean } = { tank: true }): string | null {
   if (raid.length === 0) return "the raid is empty";
   if (raid.length > RAID_MAX) return `the raid holds ${raid.length}, at most ${RAID_MAX}`;
   const names = new Set<string>();
@@ -55,14 +55,14 @@ export function raidProblem(raid: readonly RaidMember[]): string | null {
     if (!roles.includes(m.role)) return `${m.name}: a ${m.cls} cannot play ${m.role}`;
     if (m.spec !== undefined && m.spec !== SPECS[`${m.cls}:${m.role}`]?.spec) return `${m.name}: no spec "${m.spec}" for a ${m.cls} playing ${m.role}`;
   }
-  if (!raid.some((m) => m.role === "tank")) return "the raid has no tank";
+  if (needs.tank && !raid.some((m) => m.role === "tank")) return "the raid has no tank";
   return null;
 }
 
 /** The playbook's raid, checked; a raid that cannot be fought is an error, never another raid. */
-export function raidOf(book: Playbook): readonly RaidMember[] {
+export function raidOf(book: Playbook, needs: { tank: boolean } = { tank: true }): readonly RaidMember[] {
   const raid = book.raid ?? DEFAULT_RAID;
-  const problem = raidProblem(raid);
+  const problem = raidProblem(raid, needs);
   if (problem) throw new Error(`playbook "${book.boss}": ${problem}`);
   return raid;
 }

@@ -204,6 +204,11 @@ export interface BossModule {
   room: RoomDef;
   /** How long a preview of his fight runs at most (s of the run): past his Berserk, the pull countdown included. */
   cap: number;
+  /**
+   * A lab target (the training dummy, S1d), not a fight: the raid need not hold a tank, its first player pulls when no
+   * tank does, and the training page does not offer it.
+   */
+  lab?: true;
   show: ShowDef;
   texts: BossTexts;
   /** The script's spell vocabulary, by name. */

@@ -1,0 +1,97 @@
+// S1d Task 5: the rotation editor's model (tactics/rotationEdit.ts): the condition form, the edit operations, checkRotation.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import type { Rotation } from "../src/engine/rotation.ts";
+import { ROTATION_SPELLS } from "../src/engine/character/specs.ts";
+import { simulate } from "../src/engine/recording.ts";
+import { eventsOf } from "../src/engine/stream.ts";
+import type { Playbook } from "../src/engine/playbook.ts";
+import {
+  FORM, addCond, addEntry, checkOf, checkRotation, condOf, formOf, moveEntry, newCond, newId, removeCond, removeEntry, setCast, setCond,
+  specSpells, toggleEntry, withForm, type FormKind,
+} from "../src/tactics/rotationEdit.ts";
+
+const base = JSON.parse(readFileSync("server/rotations/fire-mage.json", "utf8")) as Rotation;
+const spells = specSpells("mage:ranged");
+
+test("the casts are the kit's named spells; the subjects every name, the auras the rotation reads first", () => {
+  assert.deepEqual(spells.kit, ["fireball", "pyroblast", "scorch", "fireBlast", "livingBomb", "evocation"]);
+  assert.equal(spells.aura[0], "hotStreak");
+  assert.deepEqual([...spells.aura].sort(), Object.keys(ROTATION_SPELLS["mage:ranged"]!).sort());
+});
+
+test("every condition of the starting rotation reads into the form and back unchanged", () => {
+  for (const entry of base.entries) for (const c of entry.when ?? []) assert.deepEqual(condOf(formOf(c)), c);
+});
+
+test("checkOf: a condition as decide() reads it", () => {
+  const names = ROTATION_SPELLS["mage:ranged"]!;
+  assert.deepEqual(checkOf({ debuff: "livingBomb", mine: true, up: false }, names), { kind: "debuffUp", spell: 55360, arg: false });
+  assert.deepEqual(checkOf({ manaBelow: 35 }, names), { kind: "manaBelow", spell: 0, arg: 35 });
+  assert.deepEqual(checkOf({ cooldownReady: "fireBlast" }, names), { kind: "cooldownReady", spell: 42873, arg: true });
+});
+
+test("withForm: a new kind keeps a subject it can take, else takes its first; a new comparison takes its default number", () => {
+  const stacks = { kind: "buff", subject: "hotStreak", compare: "stacksAtLeast", value: 2 } as const;
+  assert.deepEqual(withForm(stacks, { kind: "debuff" }, spells), { kind: "debuff", subject: "hotStreak", compare: "up", value: null });
+  assert.deepEqual(withForm(stacks, { kind: "mana" }, spells), { kind: "mana", subject: null, compare: "below", value: 35 });
+  assert.deepEqual(withForm(stacks, { kind: "targetHp" }, spells), { kind: "targetHp", subject: null, compare: "below", value: 20 });
+  assert.deepEqual(withForm(stacks, { kind: "cooldown" }, spells), { kind: "cooldown", subject: "fireball", compare: "ready", value: null });
+  assert.deepEqual(withForm(stacks, { compare: "remainsBelow" }, spells), { kind: "buff", subject: "hotStreak", compare: "remainsBelow", value: 3 });
+  assert.deepEqual(withForm(stacks, { value: null }, spells), { ...stacks, value: null });
+  assert.deepEqual(condOf(formOf(newCond(spells))), { buff: "hotStreak", up: true });
+});
+
+test("every kind and comparison, from its defaults, makes a valid rotation", () => {
+  for (const kind of Object.keys(FORM) as FormKind[]) for (const compare of FORM[kind].compares) {
+    const form = withForm(withForm(formOf(newCond(spells)), { kind }, spells), { compare }, spells);
+    assert.equal(checkRotation(addCond(base, 4, condOf(form))).ok, true, `${kind} ${compare}`);
+  }
+});
+
+test("the entry operations: add, remove, move, toggle, set the spell; the input is never changed", () => {
+  const frozen = JSON.stringify(base);
+  const added = addEntry(base, "scorch");
+  assert.deepEqual(added.entries.at(-1), { id: "scorch", cast: "scorch" });
+  assert.equal(addEntry(added, "scorch").entries.at(-1)!.id, "scorch-2");
+  assert.equal(newId(base, "fireBlast"), "fire-blast");
+  assert.deepEqual(moveEntry(base, 4, 0).entries.map((e) => e.id), ["fireball", "hot-streak", "living-bomb", "evocation", "improved-scorch", "fire-blast-moving"]);
+  assert.equal(moveEntry(base, 0, -1), base);
+  assert.equal(moveEntry(base, 5, 6), base);
+  assert.equal(toggleEntry(base, 3).entries[3]!.off, undefined);
+  assert.equal(toggleEntry(base, 0).entries[0]!.off, true);
+  assert.deepEqual(removeEntry(base, 5).entries.map((e) => e.id), base.entries.slice(0, 5).map((e) => e.id));
+  assert.equal(setCast(base, 4, "scorch").entries[4]!.cast, "scorch");
+  assert.equal(JSON.stringify(base), frozen);
+  for (const r of [added, moveEntry(base, 4, 0), toggleEntry(base, 3), removeEntry(base, 5), setCast(base, 4, "scorch")]) assert.equal(checkRotation(r).ok, true);
+});
+
+test("the condition operations: add, set, remove; removing the last leaves no when", () => {
+  assert.equal(removeCond(base, 0, 0).entries[0]!.when, undefined);
+  assert.deepEqual(setCond(base, 2, 0, { manaBelow: 20 }).entries[2]!.when, [{ manaBelow: 20 }]);
+  assert.deepEqual(addCond(base, 4, { moving: false }).entries[4]!.when, [{ moving: false }]);
+});
+
+test("an invalid draft is a problem with its place, never a valid rotation", () => {
+  const empty = setCond(base, 2, 0, condOf(withForm(formOf(base.entries[2]!.when![0]!), { value: null }, spells)));
+  assert.deepEqual(checkRotation(empty), { ok: false, problem: { code: "percent", entry: 2, cond: 0 } });
+  assert.deepEqual(checkRotation(setCond(base, 0, 0, { buff: "hotStreak", stacksAtLeast: 0 })), { ok: false, problem: { code: "stacks", entry: 0, cond: 0 } });
+  const none = base.entries.reduce((acc) => removeEntry(acc, 0), base);
+  assert.deepEqual(checkRotation(none), { ok: false, problem: { code: "entries" } });
+});
+
+test("the preview casts by the edited rotation (simulate's rotations option)", () => {
+  const book = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8")) as Playbook;
+  const casts = (r: Rotation | null, spell: number) => {
+    const ok = r ? checkRotation(r) : null;
+    if (ok && !ok.ok) assert.fail(JSON.stringify(ok.problem));
+    const run = simulate({ playbook: book, seed: 1, start: "pull", difficulty: "10n", seconds: 90, every: 5000, ...(ok ? { rotations: { "mage:ranged": ok.rotation } } : {}) });
+    const mage = run.frames[0]!.units.find((u) => u.cls === "mage")!;
+    return eventsOf(run.events, "spell").filter((e) => e.unit === mage.id && e.spell === spell).length;
+  };
+  assert.equal(casts(null, 42859), 0, "the guide's rotation casts no Scorch");
+  assert.ok(casts(toggleEntry(base, 3), 42859) > 0, "Improved Scorch switched on: Scorch is cast");
+  assert.ok(casts(null, 42891) > 0);
+  assert.equal(casts(moveEntry(base, 4, 0), 42891), 0, "Fireball first: no Pyroblast");
+});

@@ -73,8 +73,11 @@ function blpUrl(bytes: Uint8Array, name: string): string {
 
 /** The start page; its choice goes into the address, so a run can be linked and started again. */
 async function startPage(locale: ClientLocale, readBytes: (path: string) => Promise<Uint8Array | undefined>, gateway: string, iconUrl: (icon: string) => Promise<string | undefined>, shown: () => void): Promise<void> {
-  // The boss the address names, else the registry's first: the page shows him and offers the others.
-  const module = bossOf(params.get("boss") ?? Object.keys(BOSSES)[0]!);
+  // The boss the address names, else the registry's first fight: the page shows him and offers the others. A lab target
+  // (BossModule.lab, the dummy) has no training run yet (stage S2): the page does not offer it.
+  const fights = Object.values(BOSSES).filter((each) => !each.lab);
+  const module = bossOf(params.get("boss") ?? fights[0]!.id);
+  if (module.lab) throw new Error(`${module.id} is a lab target: it has no training run (stage S2)`);
   const startSpells = module.starts.flatMap((s) => (s.label && "spell" in s.label ? [s.label.spell] : []));
   const [strings, characters, world, records] = await Promise.all([
     loadGlobalStrings(readBytes),
@@ -100,7 +103,7 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
       preset("healers", 11, 2, "HEALER", "#ff7d0a", false),
     ],
     background: loading, iconUrl,
-    bosses: Object.values(BOSSES).map((each) => ({ id: each.id, name: creatureName(each, each.units["boss"]!.entry, locale) })), boss: module.id,
+    bosses: fights.map((each) => ({ id: each.id, name: creatureName(each, each.units["boss"]!.entry, locale) })), boss: module.id,
     initial: { difficulty: (params.get("mode") as StartChoice["difficulty"] | null) ?? "10n", start: params.get("start") ?? "pull" },
   });
   if (choice.locale !== locale) { location.search = `?locale=${choice.locale}&boss=${module.id}`; return; }
@@ -147,6 +150,7 @@ async function boot(): Promise<void> {
   ]);
 
   const module = bossOf(playbook.boss);
+  if (module.lab) throw new Error(`${module.id} is a lab target: it has no training run (stage S2)`);
   requireTexts(module);
   // A start the boss does not have is an error (startOf throws), never another start.
   const start = startOf(module, params.get("start") ?? "pull").id;

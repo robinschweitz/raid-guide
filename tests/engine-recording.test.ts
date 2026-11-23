@@ -78,10 +78,16 @@ test("a run to the end stops a few seconds after his death; without it the run k
   assert.equal(fixed.summary.over, null);
 });
 
-test("a frame carries a unit's power only when it has some (her mana; no one of Marrowgar's fight)", () => {
+test("a frame carries a unit's power only when it has some (her mana, the Fire Mage's; no one else of Marrowgar's fight)", () => {
   const book = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
   const { world } = buildScenario({ playbook: book, seed: 1, start: "pull", difficulty: "10n" });
-  assert.ok(frameOf(world).units.every((u) => !("power" in u) && !("maxPower" in u)));
+  // The Fire Mage casts through the spell runner (S1c's declared change), which gives it its mana (runner.ts enableCaster).
+  const mage = world.units.find((u) => u.cls === "mage")!;
+  assert.ok(mage.power !== undefined && mage.power > 0, "the mage has mana");
+  for (const u of frameOf(world).units) {
+    if (u.id === mage.id) assert.deepEqual([u.power, u.maxPower, u.powerType], [mage.power, mage.maxPower, "mana"]);
+    else assert.ok(!("power" in u) && !("maxPower" in u), `${u.name} carries no power`);
+  }
   const boss = world.units.find((u) => u.kind === "boss")!;
   boss.power = 1200; boss.maxPower = 3000;
   const unit = frameOf(world).units.find((u) => u.id === boss.id)!;

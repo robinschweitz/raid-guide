@@ -17,11 +17,14 @@ import { BOSSES, bossOf } from "../engine/bosses/index.ts";
 import { startOf } from "../engine/boss.ts";
 import { LABELS } from "./labels.ts";
 import { castIconKey } from "./castBar.ts";
-import { creatureName, spellsNamed } from "../engine/names.ts";
+import { creatureName } from "../engine/names.ts";
 import { DEFENSIVE_SPELLS } from "../engine/defensives.ts";
 import { auraIconKey } from "./RaidFrames.ts";
+import { pageSpells, rotationSpells, spellIconKey } from "./pageSpells.ts";
 import { CharacterTables } from "../data/CharacterTables.ts";
 import { CLASS_ID } from "../training/Looks.ts";
+import { ROTATION_FILES } from "../engine/rotations.ts";
+import { loadRotation, type Rotation } from "../engine/rotation.ts";
 
 const params = new URL(location.href).searchParams;
 const status = document.getElementById("status")!;
@@ -55,8 +58,17 @@ async function boot(): Promise<void> {
     if (!r.ok) throw new Error(`the playbook: ${r.status}`);
     return requireWords((await r.json()) as Playbook);
   });
-  // His spells' names and icons (names.ts spellsNamed), and the tanks' defensives (the raid frames, the map).
-  const spellIds = [...new Set([...spellsNamed(module), ...Object.values(module.spells), ...DEFENSIVE_SPELLS])];
+  // The rotations (S1d), through the dev server's store, checked as the engine checks them; a broken file is an error.
+  const rotations = await Promise.all(Object.entries(ROTATION_FILES).map(async ([spec, file]) => {
+    const response = await fetch(`/__rotation/${file}`);
+    if (!response.ok) throw new Error(`the rotation ${file}: ${response.status}`);
+    const raw = (await response.json()) as Rotation;
+    loadRotation(raw);
+    return { spec, file, raw };
+  }));
+  // The spells' names and icons (pageSpells.ts): his (names.ts spellsNamed), the tanks' defensives (the raid frames, the
+  // map) and the rotations' (the Rotation tab, the meter's lines by spell).
+  const spellIds = pageSpells(module);
   const [strings, records, tables] = await Promise.all([
     loadGlobalStrings(readBytes),
     fetch(`${gateway}/v1/${locale}/spells?ids=${spellIds.join(",")}`).then(async (r) => {
@@ -74,7 +86,7 @@ async function boot(): Promise<void> {
   const global = (key: string) => { const text = strings.get(key); if (text === undefined) throw new Error(`GlobalStrings has no ${key}`); return text; };
   status.hidden = true;
   new TacticsPage(document.getElementById("app")!, {
-    locale, labels: LABELS[locale], book,
+    locale, labels: LABELS[locale], book, rotations,
     names: {
       boss: name(module.units["boss"]!.entry),
       normal: global("RAID_DIFFICULTY1"), heroic: global("RAID_DIFFICULTY3"),
@@ -105,6 +117,8 @@ async function boot(): Promise<void> {
       ...Object.fromEntries(module.show.casts.map((id) => [castIconKey(id), record(id).icon])),
       // The auras the raid frames show: his debuffs (his HUD's spells) and the tanks' defensives.
       ...Object.fromEntries([...module.show.hud, ...DEFENSIVE_SPELLS].map((id) => [auraIconKey(id), record(id).icon])),
+      // The rotations' spells (the Rotation tab's list).
+      ...Object.fromEntries(rotationSpells().map((id) => [spellIconKey(id), record(id).icon])),
     }),
     // The circles under a selected creature, by unit kind: its display's model box and scale
     // (Selection.ts); OBJECT_FIELD_SCALE_X is 1 (creature_template_model scale).
@@ -130,6 +144,10 @@ async function boot(): Promise<void> {
     },
     save: async (playbook) => {
       const response = await fetch(`/__playbook/${playbook.boss}`, { method: "POST", body: JSON.stringify(playbook) });
+      if (!response.ok) throw new Error(await response.text());
+    },
+    saveRotation: async (file, rotation) => {
+      const response = await fetch(`/__rotation/${file}`, { method: "POST", body: JSON.stringify(rotation) });
       if (!response.ok) throw new Error(await response.text());
     },
   });

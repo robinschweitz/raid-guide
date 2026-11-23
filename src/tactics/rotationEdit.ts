@@ -1,0 +1,144 @@
+// The Rotation tab's editor model (stage S1d; the owner's choice: a flat form, Fable's advice): one condition as a flat
+// form (kind, subject, comparison, number) that maps one to one onto rotation.ts's closed list of conditions, and the edit
+// operations on a rotation as pure functions (each returns a new rotation, never changes its input). checkRotation is
+// loadRotation on the draft as it would be saved; an invalid draft is its problem, as data, never a rotation.
+
+import { loadRotation, RotationError, type Check, type Cond, type ResolvedRotation, type Rotation, type RotationProblem } from "../engine/rotation.ts";
+import { KITS, ROTATION_SPELLS } from "../engine/character/specs.ts";
+
+export type FormKind = "buff" | "debuff" | "cooldown" | "mana" | "targetHp" | "moving";
+export type Compare = "up" | "down" | "remainsBelow" | "stacksAtLeast" | "ready" | "below" | "yes" | "no";
+/** One condition in the form: its kind, its spell name (buff, debuff, cooldown), its comparison and its number (null when empty). */
+export interface CondForm { kind: FormKind; subject: string | null; compare: Compare; value: number | null }
+
+/** Per kind: the names its subject is one of (any name a rotation reads, or the kit's casts, or none) and its comparisons, the first the default. */
+export const FORM: Readonly<Record<FormKind, { subject: "aura" | "kit" | null; compares: readonly Compare[] }>> = {
+  buff: { subject: "aura", compares: ["up", "down", "remainsBelow", "stacksAtLeast"] },
+  debuff: { subject: "aura", compares: ["up", "down", "remainsBelow"] },
+  cooldown: { subject: "kit", compares: ["ready"] },
+  mana: { subject: null, compares: ["below"] },
+  targetHp: { subject: null, compares: ["below"] },
+  moving: { subject: null, compares: ["yes", "no"] },
+};
+
+export const takesNumber = (compare: Compare): boolean => compare === "remainsBelow" || compare === "stacksAtLeast" || compare === "below";
+/** A comparison's starting number: 3 s, 1 stack, 35 % mana (the starting rotation's Evocation), 20 % health. */
+function defaultValue(kind: FormKind, compare: Compare): number | null {
+  if (compare === "remainsBelow") return 3;
+  if (compare === "stacksAtLeast") return 1;
+  if (compare === "below") return kind === "mana" ? 35 : 20;
+  return null;
+}
+
+/** A spec's names (character/specs.ts): the kit's casts in table order, and every name, those outside the kit (auras) first. */
+export interface SpecSpells { kit: string[]; aura: string[] }
+export function specSpells(spec: string): SpecSpells {
+  const names = ROTATION_SPELLS[spec], kit = KITS[spec];
+  if (!names || !kit) throw new Error(`no rotation spells for ${spec} (src/engine/character/specs.ts)`);
+  const all = Object.keys(names);
+  const casts = all.filter((n) => kit.includes(names[n]!));
+  return { kit: casts, aura: [...all.filter((n) => !casts.includes(n)), ...casts] };
+}
+
+/** A condition from the file into the form; one outside the closed list is an error (the drafts come checked). */
+export function formOf(c: Cond): CondForm {
+  const o = c as Record<string, unknown>;
+  const compare = (): Pick<CondForm, "compare" | "value"> =>
+    "up" in o ? { compare: o.up ? "up" : "down", value: null }
+    : "remainsBelow" in o ? { compare: "remainsBelow", value: o.remainsBelow as number | null }
+    : { compare: "stacksAtLeast", value: o.stacksAtLeast as number | null };
+  if ("buff" in o) return { kind: "buff", subject: o.buff as string, ...compare() };
+  if ("debuff" in o) return { kind: "debuff", subject: o.debuff as string, ...compare() };
+  if ("cooldownReady" in o) return { kind: "cooldown", subject: o.cooldownReady as string, compare: "ready", value: null };
+  if ("manaBelow" in o) return { kind: "mana", subject: null, compare: "below", value: o.manaBelow as number | null };
+  if ("targetHpBelow" in o) return { kind: "targetHp", subject: null, compare: "below", value: o.targetHpBelow as number | null };
+  if ("moving" in o) return { kind: "moving", subject: null, compare: o.moving ? "yes" : "no", value: null };
+  throw new Error(`not a condition of the closed list: ${JSON.stringify(c)}`);
+}
+
+/** The form as the file writes it (a debuff is always the caster's own, `mine`); an empty number stays empty (NaN, null in JSON). */
+export function condOf(f: CondForm): Cond {
+  const s = f.subject ?? "", n = f.value ?? Number.NaN;
+  switch (f.kind) {
+    case "buff": return f.compare === "remainsBelow" ? { buff: s, remainsBelow: n } : f.compare === "stacksAtLeast" ? { buff: s, stacksAtLeast: n } : { buff: s, up: f.compare === "up" };
+    case "debuff": return f.compare === "remainsBelow" ? { debuff: s, mine: true, remainsBelow: n } : { debuff: s, mine: true, up: f.compare === "up" };
+    case "cooldown": return { cooldownReady: s };
+    case "mana": return { manaBelow: n };
+    case "targetHp": return { targetHpBelow: n };
+    case "moving": return { moving: f.compare === "yes" };
+  }
+}
+
+/**
+ * A change to a form: a new kind keeps a subject it can take (else its first) and a comparison it has (else its first);
+ * a new kind or comparison takes its starting number, unless the change names one.
+ */
+export function withForm(form: CondForm, patch: Partial<CondForm>, spells: SpecSpells): CondForm {
+  const kind = patch.kind ?? form.kind;
+  const shape = FORM[kind];
+  const list = shape.subject ? spells[shape.subject] : [];
+  const subject = shape.subject === null ? null : patch.subject ?? (form.subject !== null && list.includes(form.subject) ? form.subject : list[0] ?? null);
+  const compare = patch.compare ?? (shape.compares.includes(form.compare) ? form.compare : shape.compares[0]!);
+  const value = "value" in patch ? patch.value ?? null : kind !== form.kind || compare !== form.compare ? defaultValue(kind, compare) : form.value;
+  return { kind, subject, compare, value };
+}
+
+/** A new condition: the first aura is up. */
+export const newCond = (spells: SpecSpells): Cond => condOf(withForm({ kind: "buff", subject: null, compare: "up", value: null }, {}, spells));
+
+/** A condition as decide() reads it (rotation.ts Check), for its words; the draft's own spell names. */
+export function checkOf(c: Cond, names: Readonly<Record<string, number>>): Check {
+  const f = formOf(c);
+  const spell = f.subject === null ? 0 : names[f.subject] ?? 0;
+  const n = f.value ?? Number.NaN;
+  switch (f.kind) {
+    case "buff": return f.compare === "remainsBelow" ? { kind: "buffRemainsBelow", spell, arg: n } : f.compare === "stacksAtLeast" ? { kind: "buffStacksAtLeast", spell, arg: n } : { kind: "buffUp", spell, arg: f.compare === "up" };
+    case "debuff": return f.compare === "remainsBelow" ? { kind: "debuffRemainsBelow", spell, arg: n } : { kind: "debuffUp", spell, arg: f.compare === "up" };
+    case "cooldown": return { kind: "cooldownReady", spell, arg: true };
+    case "mana": return { kind: "manaBelow", spell: 0, arg: n };
+    case "targetHp": return { kind: "targetHpBelow", spell: 0, arg: n };
+    case "moving": return { kind: "moving", spell: 0, arg: f.compare === "yes" };
+  }
+}
+
+const clone = (r: Rotation): Rotation => structuredClone(r);
+
+/** A new entry's id from its spell's name ("fireBlast" → "fire-blast"), numbered when taken. */
+export function newId(r: Rotation, cast: string): string {
+  const stem = cast.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+  let id = stem, n = 2;
+  while (r.entries.some((e) => e.id === id)) id = `${stem}-${n++}`;
+  return id;
+}
+export function addEntry(r: Rotation, cast: string): Rotation { const next = clone(r); next.entries.push({ id: newId(r, cast), cast }); return next; }
+export function removeEntry(r: Rotation, i: number): Rotation { const next = clone(r); next.entries.splice(i, 1); return next; }
+/** The entry at `i` moved to `to`; out of bounds, the rotation as it is. */
+export function moveEntry(r: Rotation, i: number, to: number): Rotation {
+  if (to < 0 || to >= r.entries.length || i === to) return r;
+  const next = clone(r);
+  const [entry] = next.entries.splice(i, 1);
+  next.entries.splice(to, 0, entry!);
+  return next;
+}
+export function toggleEntry(r: Rotation, i: number): Rotation {
+  const next = clone(r), entry = next.entries[i]!;
+  if (entry.off) delete entry.off; else entry.off = true;
+  return next;
+}
+export function setCast(r: Rotation, i: number, cast: string): Rotation { const next = clone(r); next.entries[i]!.cast = cast; return next; }
+export function addCond(r: Rotation, i: number, cond: Cond): Rotation { const next = clone(r); (next.entries[i]!.when ??= []).push(cond); return next; }
+export function setCond(r: Rotation, i: number, j: number, cond: Cond): Rotation { const next = clone(r); next.entries[i]!.when![j] = cond; return next; }
+export function removeCond(r: Rotation, i: number, j: number): Rotation {
+  const next = clone(r), entry = next.entries[i]!;
+  entry.when!.splice(j, 1);
+  if (!entry.when!.length) delete entry.when;
+  return next;
+}
+
+/** The draft as it would be saved (JSON: an empty number is null), through loadRotation: the rotation, or its problem. */
+export function checkRotation(r: Rotation): { ok: true; rotation: ResolvedRotation } | { ok: false; problem: RotationProblem } {
+  try { return { ok: true, rotation: loadRotation(JSON.parse(JSON.stringify(r))) }; } catch (error) {
+    if (error instanceof RotationError) return { ok: false, problem: error.problem };
+    throw error;
+  }
+}

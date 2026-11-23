@@ -137,7 +137,8 @@ export function dealDamage(world: World, source: Unit, unit: Unit, spell: number
   const hook = world.boss === undefined ? undefined : damageHooks[world.boss];
   if (hook) landed = Math.max(0, Math.round(hook(world, source, unit, landed)));
   const dealt = Math.min(unit.hp, landed);
-  unit.hp -= dealt;
+  // A unit that keeps its health (the training dummy) logs the hit, as AzerothCore's combat log does, and loses nothing.
+  if (!unit.keepsHealth) unit.hp -= dealt;
   emit(world, { e: "damage", source: source.id, unit: unit.id, spell, amount: dealt, ...extra });
   if (unit.hp <= 0) kill(world, unit);
 }

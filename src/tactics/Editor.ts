@@ -12,6 +12,7 @@ import type { MapPoint } from "./MapSurface.ts";
 import type { WorldMap } from "./WorldMap.ts";
 import type { GameNameLookup } from "../engine/names.ts";
 import type { RaidMember } from "../engine/raid.ts";
+import type { ResolvedRotation, Rotation, RotationProblem } from "../engine/rotation.ts";
 
 export interface GameNames extends GameNameLookup {
   boss: string;
@@ -34,6 +35,9 @@ export interface PageData {
   book: Playbook;
   names: GameNames;
   save(book: Playbook): Promise<void>;
+  /** The rotations (S1d) by KITS key, as their files hold them (the dev server's /__rotation/<file>). */
+  rotations: readonly { spec: string; file: string; raw: Rotation }[];
+  saveRotation(file: string, rotation: Rotation): Promise<void>;
   initial: { difficulty: World["difficulty"]; start: Start; seed: number };
   /** The hall and the 3D view's world in this canvas (under the map), once loaded. */
   world?(canvas: HTMLCanvasElement): Promise<WorldMap>;
@@ -81,6 +85,8 @@ export interface Editor {
   readonly simMs: number;
   /** The ten-seed test: null, "running", or its result line. */
   readonly batch: string | null;
+  /** Whether a rotation draft is not valid (nothing can be saved). */
+  readonly invalid: boolean;
 
   /** A change to the plan: remembered for undo, then the run is simulated again. */
   edit(apply: () => void): void;
@@ -104,6 +110,18 @@ export interface Editor {
   save(): void;
   runBatch(): void;
   playInTraining(): void;
+  /** A spec's rotation draft (KITS key), as its file would hold it; undefined when the spec has none. */
+  rotation(spec: string): Rotation | undefined;
+  /** Its file's name (server/rotations/<file>.json). */
+  rotationFile(spec: string): string;
+  /** A change to a draft: remembered for undo, checked (rotationEdit.ts checkRotation); when valid the run is simulated again. */
+  editRotation(spec: string, change: (draft: Rotation) => Rotation): void;
+  /** Why the draft is not valid, or null. */
+  rotationProblem(spec: string): RotationProblem | null;
+  /** The rotation the shown run used: the last valid draft. */
+  usedRotation(spec: string): ResolvedRotation | undefined;
+  /** A raid member's unit in the shown run (by its name), or null. */
+  memberUnit(index: number): number | null;
 
   phase(id?: string): Phase | undefined;
   /** Whether a stage applies to the chosen difficulty. */

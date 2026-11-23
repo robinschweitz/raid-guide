@@ -1,5 +1,6 @@
 // The bots' bodies: they walk to the director's order, step out of burning ground, react to a unit
-// running at them, and fight through output models (damage, healing and threat per second). The models
+// running at them, and fight through output models (damage, healing and threat per second) or, the spell
+// runner's casters (casters.ts), through their rotations. The models
 // stand in for mod-playerbots' rotations; their figures are [I] until calibrated against AzerothCore
 // runs and Rising Gods logs (docs/TRAINING-DESIGN.md §8, decision 10). What the fight holds (its
 // burning ground, its pursuits, who cannot act, what to hit before the boss, the reactions a placement
@@ -19,6 +20,9 @@ import { bossOf } from "./bosses/index.ts";
 import { boss } from "./director.ts";
 import { isAttackable } from "./units.ts";
 import { runningDefensive, useDefensive } from "./defensives.ts";
+import { casterState } from "./spells/state.ts";
+import { cancelCast } from "./spells/cast.ts";
+import { setAim } from "./casters.ts";
 
 export { MODELS } from "./models.ts";
 
@@ -85,6 +89,8 @@ function crowdControl(world: World, run: RunState, module: BossModule): void {
       });
       if (!bot) continue;
       const cc = CROWD_CONTROL[bot.cls ?? ""]!;
+      // Its crowd control ends the runner's cast under way (Unit::SetCurrentCastedSpell U l.3911–3912).
+      if (casterState(bot)?.casting) cancelCast(world, bot, world.time);
       bot.ai.busyUntil = world.time + cc.cast;
       bot.ai.ccReady = world.time + Math.max(cc.cooldown, cc.cast);
       stopMoving(world, bot);
@@ -123,6 +129,8 @@ function interrupts(world: World, run: RunState, module: BossModule, b: Unit): v
       if (!kick || world.time < ((bot.ai.interruptReady as number | undefined) ?? 0)) continue;
       const reach = kick.range <= 5 ? meleeRange(bot, b) : kick.range + bot.combatReach + b.combatReach;
       if (dist3(bot.pos, bot.z, b.pos, b.z) > reach) continue;
+      // Its interrupt ends the runner's cast under way (Unit::SetCurrentCastedSpell U l.3911–3912).
+      if (casterState(bot)?.casting) cancelCast(world, bot, world.time);
       emit(world, { e: "spell", unit: bot.id, spell: kick.spell, target: b.id });
       b.cast = null;
       emit(world, { e: "interrupt", unit: b.id, by: bot.id, spell: cast.spell });
@@ -279,10 +287,15 @@ export const bots: System = (world) => {
   if (fighting) crowdControl(world, run, module);
   for (const bot of inWorld(world)) {
     if (bot.kind !== "player" || !bot.alive || !bot.role) continue;
+    // A caster of the spell runner (casters.ts) holds unless this step finds it a target below.
+    const spells = casterState(bot);
+    if (spells) setAim(bot, { hold: fighting ? "busy" : "fight" });
     // A charmed player fights for the boss, the human's character too: its own output against the
     // raid (Dominate Mind's +200 % damage, +500 % healing: a healer heals the boss). Under a crowd
     // control it does nothing.
     if (charmed(module, bot)) {
+      // Unit::SetCharmedBy stops its casts (CastStop, U l.14345): a charmed caster does not decide.
+      if (spells) { if (spells.casting) cancelCast(world, bot, world.time); setAim(bot, { hold: "charmed" }); }
       if (fighting && !controlled(bot)) {
         const model = MODELS[bot.role];
         if (model.hps > 0) { if (b.alive && dist(b.pos, bot.pos) <= model.range) heal(world, bot, b, 0, model.hps * 6 * seconds); }
@@ -295,7 +308,13 @@ export const bots: System = (world) => {
       continue;
     }
     if (bot.ai.controlled) continue;
-    if (module.incapacitating.some((spell) => hasAura(bot, spell))) continue;
+    if (module.incapacitating.some((spell) => hasAura(bot, spell))) {
+      // Impaled 69065 does not stun: SpellInfoCorrections removes its MOD_STUN effect 0 (SIC l.2778–2782), leaving its
+      // PERIODIC_DAMAGE_PERCENT. The player rides the spike instead (Ride Vehicle 46598, boss_lord_marrowgar.cpp l.432),
+      // and entering a vehicle ends a player's casts (Unit::_EnterVehicle → InterruptNonMeleeSpells(false), U l.15346).
+      if (spells) { if (spells.casting) cancelCast(world, bot, world.time); setAim(bot, { hold: "incapacitated" }); }
+      continue;
+    }
     // A trap rule's order reached: the Frost Trap at its feet, then Disengage back towards its spot.
     const trapOrder = run.orders[bot.id];
     if (fighting && trapOrder?.cycle !== undefined && dist(bot.pos, trapOrder.spot) <= 1.5) {
@@ -439,6 +458,8 @@ export const bots: System = (world) => {
     }
     const target: Unit = chosen ?? b;
     if (target.alive) faceTo(bot, target);
+    // A caster of the spell runner casts at it through its rotation (casters.ts casterDecider), in place of its model.
+    if (spells) { setAim(bot, target.alive ? { target: target.id } : { hold: "target" }); continue; }
     if (!target.alive || !inReach(bot, target)) continue;
     const amount = model.dps * seconds;
     // Damage dealers watch their threat on their target (mod-playerbots' threat strategy): never above

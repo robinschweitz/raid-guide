@@ -2,7 +2,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { requireWords, type Playbook } from "./src/engine/playbook.ts";
 import { heightField, type HeightFieldData } from "./src/engine/heightField.ts";
-import { defineConfig, type Plugin } from "vite";
+import { rotationFile, rotationPost } from "./src/engine/rotationStore.ts";
+import { defineConfig, normalizePath, type Plugin } from "vite";
 
 /**
  * The tactics editor's store (src/browser/PlaybookEditor.ts), dev server only: GET and POST
@@ -43,6 +44,44 @@ function playbooks(): Plugin {
 }
 
 /**
+ * The rotation editor's store (src/tactics/RotationTab.ts, stage S1d), dev server only: GET and POST /__rotation/<file>
+ * read and write server/rotations/<file>.json, by src/engine/rotationStore.ts's rules. A saved rotation does not reload
+ * the open pages (handleHotUpdate): the editor holds its own drafts, and the next page load imports the new file. Vite
+ * 6.4.3 invalidates the file's modules before the plugins' handleHotUpdate runs (dep-Dm0c1Wj2.js l.38797-38800, the
+ * watcher's "change"), and an empty list sends no update (l.39429).
+ */
+function rotations(): Plugin {
+  const folder = resolve(import.meta.dirname, "server/rotations");
+  return {
+    name: "wotlk-web-rotations",
+    handleHotUpdate({ file }) {
+      if (normalizePath(file).startsWith(`${normalizePath(folder)}/`)) return [];
+    },
+    configureServer(server) {
+      server.middlewares.use("/__rotation/", (request, response) => {
+        const name = (request.url ?? "").replace(/^\//, "").split("?")[0] ?? "";
+        const known = rotationFile(name);
+        if (known.status !== 200) { response.statusCode = known.status; response.end(known.text); return; }
+        const file = resolve(folder, `${name}.json`);
+        if (request.method === "GET") {
+          readFile(file, "utf8").then((text) => { response.setHeader("content-type", "application/json"); response.end(text); },
+            () => { response.statusCode = 404; response.end("no rotation"); });
+          return;
+        }
+        if (request.method !== "POST") { response.statusCode = 405; response.end(); return; }
+        let body = "";
+        request.on("data", (chunk) => { body += chunk; if (body.length > 1_000_000) request.destroy(); });
+        request.on("end", () => {
+          const answer = rotationPost(name, body);
+          if (answer.write === undefined) { response.statusCode = answer.status; response.end(answer.text); return; }
+          writeFile(file, answer.write).then(() => response.end("ok"), (error: unknown) => { response.statusCode = 500; response.end(String(error)); });
+        });
+      });
+    },
+  };
+}
+
+/**
  * The floor bake's store (src/tactics/groundBake.ts), dev server only: POST /__ground/<boss> writes
  * src/engine/bosses/<boss>/ground.json, the height field the boss module's room stands on.
  */
@@ -75,7 +114,7 @@ function grounds(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [playbooks(), grounds()],
+  plugins: [playbooks(), rotations(), grounds()],
   server: { host: "127.0.0.1", port: 5174, strictPort: true },
   preview: { host: "127.0.0.1", port: 5174, strictPort: true },
   build: { target: "es2022" },

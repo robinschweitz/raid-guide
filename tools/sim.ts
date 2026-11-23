@@ -2,6 +2,8 @@
 // summary for comparison with AzerothCore runs (docs/NIGHT-REPORT.md).
 //   node tools/sim.ts --start pull --seed 7 --seconds 120 [--difficulty 10h] [--out run.jsonl] [--trace]
 //   node tools/sim.ts --batch 20 --start storm --seconds 40
+//   node tools/sim.ts --dps --playbook server/playbooks/saurfang.json --seconds 600 [--seeds 1,7,42] [--no-casters]:
+//     kill times and damage per second by player and spell, from the pull to the boss's death
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { buildScenario, type Start } from "../src/engine/scenario.ts";
@@ -47,6 +49,33 @@ if (batch > 0) {
   console.log(`boss off his spot after the pull: max ${Math.max(...results.map((r) => r.bossOff)).toFixed(1)} yd`);
   console.log(`player deaths: ${results.map((r) => r.deaths.length).join(" ")}`);
   console.log(`boss health left: ${results.map((r) => r.bossHp.toFixed(0)).join(" ")} %`);
+} else if (args.has("dps")) {
+  // Kill times and each player's damage per second over the fight (the pull to the boss's death), by spell: S1c's
+  // declared change (docs/superpowers/plans/2026-11-23-spell-runner-s1c.md Task 8). Spell 0 is a model's damage.
+  for (const seed of (args.get("seeds") ?? "1,7,42").split(",").map(Number)) {
+    const r = simulate({ playbook, seed, start, difficulty, seconds, toEnd: true, every: 1000, ...(args.has("no-casters") ? { casters: false } : {}) });
+    const first = r.frames[0]!.units;
+    const kindOf = new Map(first.map((u) => [u.id, u.kind]));
+    const bossId = first.find((u) => u.kind === "boss")!.id;
+    const engaged = r.summary.engaged ?? 0;
+    const death = eventsOf(r.events, "death").find((e) => e.unit === bossId);
+    const end = death?.t ?? r.seconds * 1000;
+    const fight = (end - engaged) / 1000;
+    const bySpell = new Map<number, Map<number, number>>();
+    for (const e of eventsOf(r.events, "damage")) {
+      // A player's damage to a creature (a unit spawned later, an add, is no player); charmed players' hits on players are left out.
+      if (e.t > end || kindOf.get(e.source) !== "player" || kindOf.get(e.unit) === "player") continue;
+      const spells = bySpell.get(e.source) ?? new Map<number, number>();
+      bySpell.set(e.source, spells);
+      spells.set(e.spell, (spells.get(e.spell) ?? 0) + e.amount);
+    }
+    console.log(`seed ${seed}: ${death ? `killed ${fight.toFixed(1)} s after the pull` : `not killed (${r.summary.bossHp.toFixed(0)} % left after ${fight.toFixed(0)} s)`}; player deaths ${r.summary.deaths.length}`);
+    for (const p of first.filter((u) => u.kind === "player")) {
+      const spells = [...(bySpell.get(p.id) ?? new Map<number, number>()).entries()].sort((a, b) => b[1] - a[1]);
+      const total = spells.reduce((a, [, amount]) => a + amount, 0);
+      console.log(`  ${p.name} (${p.cls ?? "?"}, ${p.slot ?? "-"}): ${(total / fight).toFixed(0)} dps  [${spells.map(([s, a]) => `${s}:${(a / fight).toFixed(0)}`).join(" ")}]`);
+    }
+  }
 } else {
   const seed = Number(args.get("seed") ?? 1);
   const { world, systems } = buildScenario({ seed, start, difficulty, playbook });

@@ -13,6 +13,8 @@ import { assign, boss, director, newRunState, planFor } from "./director.ts";
 import { bots, TAUNT } from "./bots.ts";
 import { abilities, DK } from "./abilities.ts";
 import { spellRunner } from "./spells/runner.ts";
+import { casterDecider, enableCasters } from "./casters.ts";
+import type { ResolvedRotation } from "./rotation.ts";
 import { raidOf } from "./raid.ts";
 import { sheetOf } from "./character/sheet.ts";
 import { lookFor } from "../training/Looks.ts";
@@ -27,6 +29,14 @@ export interface ScenarioOptions {
   playbook: Playbook;
   /** The slot a human plays (e.g. "mt"); its unit is moved and fought by input, not by the bots. */
   controlled?: string;
+  /**
+   * The bots that cast through the spell runner (casters.ts; S1: the Fire Mage). On unless false (S1c's declared change,
+   * docs/superpowers/plans/2026-11-23-spell-runner-s1c.md Task 8); false keeps every bot on its model, as before S1c
+   * (the reference runs' check, tools/golden.ts --no-casters).
+   */
+  casters?: boolean;
+  /** The rotations by KITS key (S1d's editor passes the one being edited); absent: rotations.ts ROTATIONS. */
+  rotations?: Readonly<Record<string, ResolvedRotation>>;
 }
 
 
@@ -47,7 +57,9 @@ const starter: System = (world) => {
   run.counting = false;
   // A human puller pulls himself: he attacks, taunts, or walks into the aggro range (marrowgarAI).
   if (!puller || puller.ai.controlled) return;
-  if (run.start === "pull") emit(world, { e: "spell", unit: puller.id, spell: TAUNT[puller.cls ?? ""] ?? 0, target: b.id });
+  // The tank's taunt at the pull; a player without one (a mage pulling the lab's dummy) simply attacks.
+  const taunt = TAUNT[puller.cls ?? ""];
+  if (run.start === "pull" && taunt !== undefined) emit(world, { e: "spell", unit: puller.id, spell: taunt, target: b.id });
   bossOf(world.boss!).engage(world, b, puller);
   addThreat(b, puller, 1000);
 };
@@ -55,11 +67,10 @@ const starter: System = (world) => {
 /**
  * A run's systems in their order: the boss's AI before the bots, his effects after the abilities. The
  * spell runner (S1, src/engine/spells/runner.ts) comes before expireAuras, so a DoT's last tick lands
- * before its aura ends; no unit is enabled yet (S1c's bots enable the Fire Mage and give the rotation's
- * decider).
+ * before its aura ends; its decider is casters.ts casterDecider, for the bots buildScenario enables.
  */
 export const systemsFor = (module: BossModule): readonly System[] =>
-  [starter, director, ...module.systems.ai, bots, abilities, spellRunner(() => null), ...module.systems.effects, expireAuras, movementWith(module.room.ground)];
+  [starter, director, ...module.systems.ai, bots, abilities, spellRunner(casterDecider), ...module.systems.effects, expireAuras, movementWith(module.room.ground)];
 
 export function buildScenario(options: ScenarioOptions): { world: World; systems: readonly System[] } {
   const world = createWorld({ seed: options.seed, difficulty: options.difficulty });
@@ -74,7 +85,7 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   const b = module.spawn(world, spot, module.room.facing);
   // The playbook's raid (raid.ts), or the ten of before; each with its character sheet (character/sheet.ts:
   // its race from its look, its gear and talents by class and role; in ICC, map 631, Chill of the Throne).
-  const players: Unit[] = raidOf(book).map((r) => {
+  const players: Unit[] = raidOf(book, { tank: module.lab !== true }).map((r) => {
     const sheet = sheetOf({ cls: r.cls, role: r.role, race: lookFor(r.name, r.cls).race, icc: module.room.map === 631 });
     return addUnit(world, { kind: "player", name: r.name, role: r.role, cls: r.cls, level: sheet.level, pos: gate, maxHp: sheet.maxHealth, sheet });
   });
@@ -83,8 +94,10 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   assign(world, book, run);
   // The puller: the first member of the first tank slot (PullTank).
   const tankSlot = book.slots.find((s) => s.who.role === "tank");
-  run.puller = tankSlot ? run.members[tankSlot.id]?.[0] ?? null : null;
-  run.mainTank = run.puller;
+  const tank = tankSlot ? run.members[tankSlot.id]?.[0] ?? null : null;
+  // A lab target (BossModule.lab) is pulled by the raid's first player when no tank is there to.
+  run.puller = tank ?? (module.lab ? players[0]?.id ?? null : null);
+  run.mainTank = tank;
   if (options.controlled) {
     const human = run.members[options.controlled]?.[0];
     if (human !== undefined) {
@@ -93,6 +106,8 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
       if (unit.cls === "deathknight") DK.state(unit);
     }
   }
+  // The spell runner's casters (casters.ts): after the human's slot is known, which is never enabled.
+  if (options.casters !== false) enableCasters(world, options.rotations);
 
   if (options.start === "pull") {
     // The raid waits at the entrance in rows of five facing him (PlaceForStart).

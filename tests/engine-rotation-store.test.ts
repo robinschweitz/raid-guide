@@ -1,0 +1,30 @@
+// S1d Task 4: the dev server's rotation store (/__rotation/<file>, src/engine/rotationStore.ts).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { rotationFile, rotationPost } from "../src/engine/rotationStore.ts";
+import { ROTATION_FILES } from "../src/engine/rotations.ts";
+
+const text = readFileSync("server/rotations/fire-mage.json", "utf8");
+
+test("the files are the rotations', by file name: fire-mage holds mage:ranged", () => {
+  assert.deepEqual(ROTATION_FILES, { "mage:ranged": "fire-mage" });
+  assert.deepEqual(rotationFile("fire-mage"), { status: 200, text: "ok", spec: "mage:ranged" });
+  assert.equal(rotationFile("Fire_Mage").status, 400);
+  assert.equal(rotationFile("frost-mage").status, 404);
+});
+
+test("a save is written as two-space JSON with a newline, only when loadRotation takes it and it is this file's spec", () => {
+  const ok = rotationPost("fire-mage", text);
+  assert.equal(ok.status, 200);
+  assert.deepEqual(JSON.parse(ok.write!), JSON.parse(text));
+  assert.ok(ok.write!.endsWith("}\n") && ok.write!.includes('\n  "spec": "mage:ranged"'));
+  assert.equal(rotationPost("fire-mage", "{ nope").status, 400);
+  assert.match(rotationPost("fire-mage", JSON.stringify({ ...JSON.parse(text), spec: "warlock:ranged" })).text, /not the rotation of mage:ranged/);
+  const bad = JSON.parse(text);
+  bad.entries[2].when[0].manaBelow = 0;
+  const refused = rotationPost("fire-mage", JSON.stringify(bad));
+  assert.deepEqual([refused.status, refused.write], [400, undefined]);
+  assert.match(refused.text, /manaBelow/);
+  assert.equal(rotationPost("frost-mage", text).status, 404);
+});

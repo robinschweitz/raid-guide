@@ -78,6 +78,13 @@ export interface Unit {
   fly?: boolean;
   /** Immune to taunts (IMMUNITY_STATE SPELL_AURA_MOD_TAUNT and the attack-me effect). */
   tauntImmune?: boolean;
+  /**
+   * Its health never moves: npc_training_dummy's DamageTaken sets each hit's damage to 0 (npcs_special.cpp l.319–321)
+   * after the combat log has it (Spell.cpp l.2949 sends the log before DealSpellDamage l.2956; SpellAuraEffects.cpp
+   * l.6452 the periodic log before DealDamage l.6454; Unit::DealDamage l.990 hands DamageTaken its own copy, l.1002).
+   * Its hits are logged in full.
+   */
+  keepsHealth?: true;
   facing: number;
   /** AzerothCore's UNIT_FIELD_COMBATREACH; a creature's object size is the same value. */
   combatReach: number;

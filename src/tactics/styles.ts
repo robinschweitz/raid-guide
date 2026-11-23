@@ -59,8 +59,22 @@ body { margin: 0; background: #0b0e13; color: #dde3ea; font: 13px system-ui, san
 #tactics .tl-head { display: flex; align-items: center; gap: 12px; }
 #tactics .bottom canvas { width: 100%; height: 64px; display: block; cursor: pointer; border-radius: 4px; }
 #tactics .time { font-variant-numeric: tabular-nums; color: #c9d2dc; }
-#tactics .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; margin: 2px 0 8px; position: sticky; top: -8px; background: #10141b; padding-top: 6px; z-index: 1; }
+#tactics .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; margin: 2px 0 8px; position: sticky; top: -8px; background: #10141b; padding-top: 6px; z-index: 1; }
 #tactics .tabs button { padding: 5px 2px; position: relative; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tactics .tabs button[hidden] { display: none; }
+#tactics ol.rotation { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+#tactics li.rotation-entry { display: block; cursor: default; background: #161b22; border: 1px solid #262e3a; border-radius: 4px; padding: 4px 6px; }
+#tactics li.rotation-entry:hover { background: #161b22; }
+#tactics li.rotation-entry.off { opacity: .55; }
+#tactics li.rotation-entry.bad, #tactics .rotation-cond.bad { border-color: #ffb36b; }
+#tactics .rotation-head { display: flex; align-items: center; gap: 6px; }
+#tactics .rotation-head .rotation-name, #tactics .rotation-head select { flex: 1; min-width: 0; }
+#tactics .rotation-words { margin: 3px 0 0; }
+#tactics .rotation-trace .why.chosen { color: #8fe39d; font-weight: 600; }
+#tactics .rotation-buttons { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+#tactics .rotation-buttons button { padding: 2px 8px; }
+#tactics .rotation-cond { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-top: 4px; padding: 4px 0 0; border-top: 1px dashed #262e3a; border-left: 2px solid transparent; }
+#tactics .rotation-cond button { padding: 2px 8px; justify-self: end; }
 #tactics .tabs button.missing-dot::after { content: ""; position: absolute; top: 4px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: #ffb36b; }
 #tactics main canvas.room.mode-3d { filter: none; }
 #tactics main canvas.overlay3d { cursor: default; }
@@ -76,6 +90,7 @@ body { margin: 0; background: #0b0e13; color: #dde3ea; font: 13px system-ui, san
 #tactics .meter-row i { position: absolute; inset: 0 auto 0 0; opacity: .45; }
 #tactics .meter-row span { position: relative; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 2px #000; }
 #tactics .meter-row .v { flex: none; }
+#tactics .meter-counts { color: #8b95a3; font-size: 11px; margin: 0 6px 4px; }
 #tactics .boss-frames { position: absolute; right: 10px; top: 40px; z-index: 2; display: flex; flex-direction: column; gap: 4px; width: 210px; pointer-events: none; font-size: 11px; }
 #tactics .boss-frame { background: rgba(13,17,23,.85); border: 1px solid #333d4b; border-radius: 3px; padding: 3px; }
 #tactics .boss-frame.boss { border-color: #8a1010; }

@@ -1,7 +1,8 @@
 // The run's meter (owner, 22 Nov 2026: "eine Auswertung des Schadens, der Heilung und des erhaltenen
 // Schadens"): from a recording's damage and heal events up to a moment, each player's total, share and
 // amount per second of fight, and a player's breakdown: damage by its target, healing by whom it
-// healed, damage taken by where it came from (the source's kind and the spell).
+// healed, damage taken by where it came from (the source's kind and the spell); and a player's damage by spell
+// (meterSpellRows).
 
 import type { Recording } from "../engine/recording.ts";
 import { eventsOf } from "../engine/stream.ts";
@@ -85,4 +86,44 @@ export function meterSpells(r: Recording): number[] {
   const ids = new Set<number>();
   for (const e of r.events) if ((e.e === "damage" || e.e === "heal") && e.spell) ids.add(e.spell);
   return [...ids];
+}
+
+/**
+ * A spell's line in a player's damage: its direct hits, or (periodic) its ticks. Casts (the player's spell events of it:
+ * for a triggered spell, the times it went off) and misses go on its direct line, or on its periodic one when it has no
+ * direct line. Hits are its non-crit damage events, crits its crit ones; resisted: the points partial resists took.
+ */
+export interface MeterSpellRow { key: string; spell: number; periodic: boolean; total: number; share: number; casts: number; hits: number; crits: number; misses: number; resisted: number }
+
+/** One player's damage by spell up to `upTo` (ms of the run), largest first: only spells that dealt damage or missed. */
+export function meterSpellRows(r: Recording, upTo: number, player: number): MeterSpellRow[] {
+  const units = unitsOf(r);
+  const onEnemy = (id: number) => units.get(id)?.kind !== "player";
+  const rows = new Map<string, MeterSpellRow>();
+  const row = (spell: number, periodic: boolean): MeterSpellRow => {
+    const key = `${spell}:${periodic ? "tick" : "hit"}`;
+    let have = rows.get(key);
+    if (!have) { have = { key, spell, periodic, total: 0, share: 0, casts: 0, hits: 0, crits: 0, misses: 0, resisted: 0 }; rows.set(key, have); }
+    return have;
+  };
+  const casts = new Map<number, number>(), misses = new Map<number, number>();
+  for (const e of r.events) {
+    if (e.t > upTo) break;
+    if (e.e === "damage" && e.source === player && onEnemy(e.unit)) {
+      const line = row(e.spell, e.tick === true);
+      line.total += e.amount;
+      if (e.crit) line.crits++; else line.hits++;
+      line.resisted += e.resisted ?? 0;
+    } else if (e.e === "miss" && e.source === player && onEnemy(e.unit)) misses.set(e.spell, (misses.get(e.spell) ?? 0) + 1);
+    else if (e.e === "spell" && e.unit === player && e.spell !== 0) casts.set(e.spell, (casts.get(e.spell) ?? 0) + 1);
+  }
+  // A spell that only missed gets a direct line.
+  for (const spell of misses.keys()) if (!rows.has(`${spell}:hit`) && !rows.has(`${spell}:tick`)) row(spell, false);
+  for (const line of rows.values()) {
+    if (line.periodic && rows.has(`${line.spell}:hit`)) continue;
+    line.casts = casts.get(line.spell) ?? 0;
+    line.misses = misses.get(line.spell) ?? 0;
+  }
+  const sum = [...rows.values()].reduce((a, x) => a + x.total, 0);
+  return [...rows.values()].map((x) => ({ ...x, share: sum > 0 ? x.total / sum : 0 })).sort((a, b) => b.total - a.total || a.key.localeCompare(b.key));
 }

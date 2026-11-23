@@ -131,3 +131,20 @@ export const CLASS_PASSIVES: Readonly<Record<string, readonly number[]>> = {
 export const KITS: Readonly<Record<string, readonly number[]>> = {
   "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051],
 };
+
+/**
+ * The names a spec's rotation uses (server/rotations/*.json, src/engine/rotation.ts), by KITS key: its casts (each a
+ * KITS spell) and the auras its conditions read. The names are ours, like a boss module's `spells`; the pages show the
+ * spells' names from Spell.dbc. Hot Streak 48108 is the talent's buff (MAGE l.1292), Improved Scorch 22959 the talent's
+ * debuff on the target (its proc row −11095, S1b), Ignite 12654 the DoT (MAGE l.753), Pushing the Limit 70753 the T10
+ * 2P haste (MAGE l.1164), Molten Armor 43046 the self buff (SPECS). Clearcasting 12536 is Arcane Concentration
+ * 12577's buff (a talent of the Fire Mage's build; its proc row, S1b; its script MAGE l.1550–1573): the next spell costs
+ * no mana. The starting rotation reads none of it; it is named so that a rotation may (for example, a Pyroblast without
+ * Hot Streak at no cost).
+ */
+export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  "mage:ranged": {
+    fireball: 42833, pyroblast: 42891, scorch: 42859, fireBlast: 42873, livingBomb: 55360, evocation: 12051,
+    hotStreak: 48108, improvedScorch: 22959, ignite: 12654, clearcasting: 12536, pushingTheLimit: 70753, moltenArmor: 43046,
+  },
+};

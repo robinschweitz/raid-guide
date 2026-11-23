@@ -49,3 +49,9 @@ test("every boss text and name the training page shows has both languages", asyn
   for (const [entry, name] of Object.entries(texts.names)) assert.ok(name.enGB && name.deDE, entry);
   for (const text of texts.texts) assert.ok(text.enGB && text.deDE, JSON.stringify(text));
 });
+
+test("the rotation's labels have every key in both languages", () => {
+  const { enGB, deDE } = LABELS;
+  const keys = (o: object): string[] => Object.entries(o).flatMap(([k, v]) => (typeof v === "object" && v !== null ? keys(v).map((x) => `${k}.${x}`) : [k])).sort();
+  assert.deepEqual(keys(deDE.rotation), keys(enGB.rotation));
+});

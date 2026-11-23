@@ -104,6 +104,20 @@ export function checkAuraBuilt(spell: SpellInfo): void {
   if (dots && spell.cast.stackAmount >= 2) throw new Error(`spell ${spell.id}: a stacking periodic-damage aura (its tick timer kept on a reapply, SAE l.656–664) is not built in the runner`);
 }
 
+/**
+ * An aura's maximum duration and its duration at the apply: CalcMaxDuration with the DURATION spell mod (int32), Infinity
+ * for an endless one; with SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC times UNIT_MOD_CAST_SPEED (S l.3307–3309); 0 for
+ * Fireball's DoT with the Glyph of Fireball's aura 56368 on the caster (applyAura's head). view.ts reads it for a debuff
+ * on its way.
+ */
+export function auraDurations(caster: Unit, spell: SpellInfo, ctx?: CastContext, casterAuras: readonly AuraEffectView[] = auraEffectsOf(caster)): { max: number; duration: number } {
+  const speed = hasAttr(spell, ATTR.HASTE_AFFECTS_PERIODIC) ? castSpeedOf(caster) : undefined;
+  let max = spell.cast.duration === -1 ? Infinity : Math.trunc(applyModF(caster, spell, OP.DURATION, spell.cast.duration, ctx));
+  if (speed !== undefined) max = Math.trunc(f(max * speed));
+  const glyph = spell.family === 3 && (spell.familyFlags[0] & 0x00000001) !== 0 && (spell.familyFlags[2] & 0x00000008) !== 0 && casterAuras.some((x) => x.spell === 56368);
+  return { max, duration: glyph ? 0 : max };
+}
+
 export function applyAura(world: World, caster: Unit, target: Unit, spell: SpellInfo, at: number, rng: Rng, opts: ApplyOptions = {}): Aura {
   const { ctx, amounts } = opts;
   const casterAuras = auraEffectsOf(caster);
@@ -116,10 +130,7 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   const speed = hasAttr(spell, ATTR.HASTE_AFFECTS_PERIODIC) ? castSpeedOf(caster) : undefined;
   const periodic = spell.effects.filter((e) => e.effect === EFFECT.APPLY_AURA && PERIODIC_KINDS.has(e.aura));
 
-  let maxDuration = spell.cast.duration === -1 ? Infinity : Math.trunc(applyModF(caster, spell, OP.DURATION, spell.cast.duration, ctx));
-  if (speed !== undefined) maxDuration = Math.trunc(f(maxDuration * speed));
-  let duration = maxDuration;
-  if (spell.family === 3 && spell.familyFlags[0] & 0x00000001 && spell.familyFlags[2] & 0x00000008 && casterAuras.some((x) => x.spell === 56368)) duration = 0;
+  const { max: maxDuration, duration } = auraDurations(caster, spell, ctx, casterAuras);
 
   let index = target.auras.findIndex((a) => a.spell === spell.id && a.source === caster.id);
   if (index >= 0 && target.auras[index]!.until <= at) {

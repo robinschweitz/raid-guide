@@ -8,6 +8,7 @@
 // - Spell::prepare (S l.3564–3826): the cost is taken now and kept (m_powerCost, S l.3659); the checks
 //   (CheckCast strict: target, cooldown, GCD S l.5924, range, power); no cast time while moving
 //   (S l.3688–3698); an instant casts at once (S l.3819); then the GCD (S l.3821).
+//   castable.ts planCast holds prepare's checks, shared with the decider's view (view.ts).
 // - Spell::_cast at the cast's end (S l.3931–4237): CheckCast again for a spell with a cast time (S l.3990,
 //   range with its tolerance S l.7377–7379, power); the targets with the hit roll and the travel time
 //   (SelectSpellTargets, AddUnitTarget S l.2460–2478); the power (TakePower S l.5504–5570); the cooldown
@@ -46,29 +47,28 @@
 // - Death cancels it in either state (Unit::setDeathState → InterruptNonMeleeSpells U l.11200–11201, before
 //   RemoveAllAurasOnDeath l.11205): combat.ts kill calls cast.ts cancelCast through spells/hooks.ts castHooks.
 
-import "./scripts/mage.ts";
+import "./scripts/index.ts";
 import type { Unit, World } from "../types.ts";
 import { emit, inWorld, type System } from "../world.ts";
 import { removeAuraEntry } from "../combat.ts";
-import { isAttackable, unitDef } from "../units.ts";
-import { AURA_EFFECTS, EFFECT, hasAttr, procOf, recordOf, scriptNameOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
+import { isAttackable } from "../units.ts";
+import { AURA_EFFECTS, EFFECT, procOf, recordOf, scriptNameOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
 import { requireScript } from "./hooks.ts";
 import { AURA, auraKey } from "./mods.ts";
 import { KITS } from "../character/specs.ts";
-import type { CastContext } from "./mods.ts";
-import { castTimeOf, gcdOf, powerCostOf } from "./damage.ts";
+import { gcdOf } from "./damage.ts";
 import { casterState, type CasterState } from "./state.ts";
-import { auraOnCaster, cancelCast, castTriggered, checkCastable, checkChannelCastTime, checkEffects, inRange, isChanneled, isMoving, land, launch, takesUnitTarget, targetKind, tick, type TriggerAura } from "./cast.ts";
+import { auraOnCaster, cancelCast, castTriggered, checkCastable, inRange, isMoving, land, launch, targetKind, tick, type TriggerAura } from "./cast.ts";
 import { canMeet, checkProcAura, procFlagsOf, scriptOf } from "./procs.ts";
 import { removeSpellMods } from "./auras.ts";
+import { planCast, type Intent } from "./castable.ts";
 
 export { casterState, type CasterState } from "./state.ts";
 
 const f = Math.fround;
 
-/** What the caster wants to cast next. */
-export interface Intent { spell: number; target: number }
-/** The caster's choice at time `at`, or null to wait (asked again next step). Pure in S1c. */
+export { canCast, planCast, type CastPlan, type CastRefusal, type Intent } from "./castable.ts";
+/** The caster's choice at time `at`, or null to wait (asked again next step). S1c's is casters.ts casterDecider, around the pure rotation.ts decide(). */
 export type Decider = (world: World, unit: Unit, at: number) => Intent | null;
 
 /**
@@ -150,6 +150,17 @@ export function enableCaster(unit: Unit, at = 0): void {
  *   when its aura goes; a new aura entry has a new key, so it only grows.
  * - stealth (procs.ts) is checked for every proc candidate in a fight, but at enable only for the auras the kit's casts
  *   can meet; an aura they never meet gets no stealth check, as it never procs.
+ * Open points S1c adds:
+ * - Interrupts and crowd controls. bots.ts's stay outside the runner: no GCD and no cost. They end the runner's cast under
+ *   way (U l.3911–3912); Counterspell itself has no GCD.
+ * - Threat share. A caster bot holds at 90 % of the holding tank's threat, bots.ts's share; mod-playerbots' is 80 % (PB
+ *   Ai/Base/Strategy/ThreatStrategy.cpp l.32–34).
+ * - Decision timing. The decider is asked only at the GCD's or a cast's end. While it waits it is asked every step, at the
+ *   step's time; a player reacts to a change at once.
+ * - Moving. Moving cancels a cast from the step's start (as built); a bot whose order moves it often loses those casts. An
+ *   Evocation cancelled by moving keeps its 4-minute cooldown.
+ * - Pending debuffs. A debuff on its way counts only its own spell's aura. A triggered debuff (Improved Scorch from
+ *   Scorch, Ignite from a crit) counts once it is queued or held: it depends on rolls a player sees only on landing.
  */
 function checkKit(unit: Unit, kit: readonly number[]): void {
   const where = (what: string, run: () => void): void => {
@@ -218,38 +229,14 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
   for (const { spell, triggered, by } of spells.values()) where(by, () => checkCastable(spell, triggered));
 }
 
-/** SPELL_INTERRUPT_FLAG_MOVEMENT (SpellDefines.h l.34), AURA_INTERRUPT_FLAG_MOVE (l.54), SPELL_ATTR5_ALLOW_ACTION_DURING_CHANNEL (SD l.555). */
-const INTERRUPT_MOVEMENT = 0x1, AURA_INTERRUPT_MOVE = 0x8, ALLOW_ACTION_DURING_CHANNEL = { ex: 5, bit: 0x00000001 };
+/** AURA_INTERRUPT_FLAG_MOVE (SpellDefines.h l.54). */
+const AURA_INTERRUPT_MOVE = 0x8;
 
-/** Spell::prepare's checks and start (S l.3564–3826); false when the cast cannot begin. */
+/** Spell::prepare's start (S l.3564–3826) of a cast castable.ts planCast allows; false when it cannot begin. */
 function startCast(world: World, caster: Unit, state: CasterState, intent: Intent, at: number): boolean {
-  const spell = spellInfo(intent.spell);
-  checkEffects(spell);
-  // InitExplicitTargets (S l.773–783): a spell without a unit in its explicit target mask (a self channel) drops the
-  // unit target; its effects take the caster, and the target checks below do not run.
-  const unitTarget = takesUnitTarget(spell);
-  const target = unitTarget ? world.units[intent.target] : caster;
-  if (!caster.alive || !target?.alive) return false;
-  if (unitTarget) {
-    // Without a unit definition isAttackable cannot answer, and the caster would retry for ever.
-    if (!unitDef(world, target)) throw new Error(`${caster.name} casts ${spell.id} at ${target.name} (kind "${target.kind}"), which has no unit definition: the world has no boss module (world.boss ${world.boss ?? "unset"}) or the target is a player`);
-    if (!isAttackable(world, target)) return false;
-  }
-  if ((state.cooldowns[spell.id] ?? 0) > at || (state.gcd[spell.cast.gcdCategory] ?? 0) > at) return false;
-  // Spell::prepare (S l.3564–3826): the cast's context; its cost (S l.3650), range, cast time (S l.3684) and GCD
-  // (S l.3821) take the spell modifiers with it.
-  const ctx: CastContext = { spell: spell.id, applied: [] };
-  if (unitTarget && !inRange(caster, target, spell, true, ctx)) return false;
-  const cost = powerCostOf(caster, spell, ctx);
-  if ((caster.power ?? 0) < cost) return false;
-  const time = castTimeOf(caster, spell, ctx);
-  ctx.castTime = time;
-  const channel = isChanneled(spell);
-  checkChannelCastTime(spell, time);
-  // Every kit spell with a cast time has SPELL_INTERRUPT_FLAG_MOVEMENT (S l.3688–3698). A channel with it does not
-  // begin while moving either, unless it allows actions during the channel (S l.3688–3698).
-  if (time > 0 && isMoving(caster)) return false;
-  if (channel && isMoving(caster) && spell.cast.interruptFlags & INTERRUPT_MOVEMENT && !hasAttr(spell, ALLOW_ACTION_DURING_CHANNEL)) return false;
+  const plan = planCast(world, caster, intent, at);
+  if (typeof plan === "string") return false;
+  const { spell, target, ctx, cost, time, channel } = plan;
   if (channel) {
     // In SPELL_STATE_PREPARING until its first spell update, 1 ms on (S l.3628, l.3817; the head of the file).
     state.casting = { spell: spell.id, target: target.id, started: at, ends: at + 1, cost, ctx, channel: "preparing" };

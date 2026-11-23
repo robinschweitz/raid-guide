@@ -2,6 +2,7 @@
 // run log, the replay, and later the client's only input. Every event carries the world time (ms).
 
 import type { Vec } from "./geometry.ts";
+import type { Hold, TraceItem } from "./rotation.ts";
 
 export type StreamEvent =
   // `z`: the height, only when the unit has one (a flat room's events are as before).
@@ -27,6 +28,12 @@ export type StreamEvent =
   | { t: number; e: "countdown"; left: number }
   /** The director's stage changed; null once the fight is over (no stage holds). */
   | { t: number; e: "stage"; stage: string | null }
+  /**
+   * A rotation's decision (casters.ts, rotation.ts decide) at `at` (exact ms; `t` is the step's): the chosen entry with
+   * its cast, or none; `hold`: why the bot did not decide; `above`: the first reason of each entry above the chosen one.
+   * One per cast; while it waits, one when the reasons change.
+   */
+  | { t: number; e: "decision"; unit: number; at: number; entry: string | null; spell?: number; target?: number; hold?: Hold; above: TraceItem[] }
   | { t: number; e: "say"; unit: number; text: number };
 
 type WithoutTime<E> = E extends unknown ? Omit<E, "t"> : never;
