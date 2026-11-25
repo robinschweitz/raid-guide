@@ -4,22 +4,24 @@
 //
 // The order is AzerothCore's: first Spell::prepare's cast in progress (IsNonMeleeSpellCast, SPELL_FAILED_SPELL_IN_PROGRESS,
 // S l.3636–3642, before CheckCast); then Spell::CheckCast(true) (S l.5873–6262): the caster's death (S l.5876–5878), the
-// spell's cooldown (S l.5901), the GCD (S l.5924), the caster aura spell (S l.6003–6004), the explicit target (CheckExplicitTarget and CheckTarget, S
-// l.6097–6113), the range (S l.6252), the power (CheckPower, S l.6258); then Spell::prepare's moving check, after the cast
+// spell's cooldown (S l.5901), the GCD (S l.5924), the form (CheckShapeshift, S l.5943–5967), the caster aura spell (S l.6003–6004), the explicit target (CheckExplicitTarget and CheckTarget, S
+// l.6097–6113), the range (S l.6252), the power (CheckPower, S l.6258), the dispel's target (S l.6289–6330); then Spell::prepare's moving check, after the cast
 // time (S l.3688–3698).
 // Not built, as in the runner: line of sight, facing, minimum ranges.
 
 import type { Unit, World } from "../types.ts";
 import { isAttackable, unitDef } from "../units.ts";
 import type { Point, Vec } from "../geometry.ts";
-import { AURA_EFFECTS, hasAttr, POWER, recordOf, spellInfo, type SpellInfo } from "./data.ts";
-import { applyModF, OP, type CastContext } from "./mods.ts";
+import { AURA_EFFECTS, AURA_STATE, formFlagsOf, hasAttr, POWER, recordOf, spellInfo, type SpellInfo } from "./data.ts";
+import { applyModF, auraEffectsOf, isAffected, OP, type CastContext } from "./mods.ts";
 import { castTimeOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState } from "./state.ts";
 import { checkRuneCost } from "./runes.ts";
-import { checkChannelCastTime, checkEffects, inRange, isChanneled, isMoving, takesUnitTarget } from "./cast.ts";
+import { checkChannelCastTime, checkEffects, explicitTargetMask, hasSwiftmendState, inRange, isAllyAreaAtTarget, isChanneled, isMoving, takesUnitTarget } from "./cast.ts";
+import { isValidAssistTarget } from "./friendly.ts";
 import { pointDistSq } from "./area.ts";
 import { holds } from "./scripts/common.ts";
+import { nothingToDispel } from "./dispel.ts";
 import { bossOf } from "../bosses/index.ts";
 
 const f = Math.fround;
@@ -36,7 +38,7 @@ export interface Intent { spell: number; target: number; dest?: Vec }
  * SPELL_FAILED_NO_POWER (CheckRuneCost S l.5658–5659, CheckPower S l.7486–7488); the client words it by the spell's power
  * type (ERR_OUT_OF_RUNES, ERR_OUT_OF_RUNIC_POWER, ERR_OUT_OF_MANA, GlobalStrings.lua), and our codes follow that split.
  */
-export type CastRefusal = "casting" | "dead" | "cooldown" | "gcd" | "aura" | "target" | "range" | "runes" | "runicPower" | "power" | "health" | "moving";
+export type CastRefusal = "casting" | "dead" | "cooldown" | "gcd" | "shapeshift" | "aura" | "target" | "range" | "runes" | "runicPower" | "power" | "health" | "dispel" | "moving";
 
 /** The refusals that are SPELL_FAILED_NO_POWER on the server (AttackerStateUpdate swings white on it, U l.2828–2832). */
 export const NO_POWER: ReadonlySet<CastRefusal> = new Set(["runes", "runicPower", "power"]);
@@ -49,6 +51,8 @@ export interface CastPlan { spell: SpellInfo; target: Unit; ctx: CastContext; co
 
 /** TARGET_FLAG_DEST_LOCATION (SpellInfo.h l.52). */
 const DEST_LOCATION = 0x40;
+/** TARGET_FLAG_UNIT_ENEMY 0x80, TARGET_FLAG_UNIT_ALLY 0x100 (SpellInfo.h l.54–55). */
+const UNIT_ENEMY = 0x80, UNIT_ALLY = 0x100;
 /** LEEWAY_BONUS_RANGE (ObjectDefines.h l.51). */
 const LEEWAY_BONUS_RANGE = f(2.66);
 /** SpellRange.dbc 4 (Medium Range): 30 yd hostile and friendly, so GetSpellMaxRangeForTarget's choice does not matter. */
@@ -104,6 +108,33 @@ function destOf(world: World, spell: SpellInfo, point: Vec, unit: Unit | undefin
 /** SPELL_INTERRUPT_FLAG_MOVEMENT (SpellDefines.h l.34), SPELL_ATTR5_ALLOW_ACTION_DURING_CHANNEL (SD l.555). */
 const INTERRUPT_MOVEMENT = 0x1, ALLOW_ACTION_DURING_CHANNEL = { ex: 5, bit: 0x00000001 };
 
+/** SPELL_ATTR0_NOT_SHAPESHIFTED 0x10000 (SD l.386), SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED 0x80000 (SD l.463). */
+const NOT_SHAPESHIFTED = { ex: 0, bit: 0x00010000 }, ALLOW_WHILE_NOT_SHAPESHIFTED = { ex: 2, bit: 0x00080000 };
+/** SpellShapeshiftForm.dbc's flags1: SHAPESHIFT_FLAG_STANCE 0x1, SHAPESHIFT_FLAG_CAN_ONLY_CAST_SHAPESHIFT_SPELLS 0x400 (UnitDefines.h l.107, l.117). */
+const SHAPESHIFT_FLAG_STANCE = 0x1, CAN_ONLY_CAST_SHAPESHIFT_SPELLS = 0x400;
+/** SPELL_AURA_MOD_IGNORE_SHAPESHIFT 275 (SpellAuraDefines.h l.338). */
+const MOD_IGNORE_SHAPESHIFT = 275;
+
+/**
+ * SpellInfo::CheckShapeshift (SI l.1468–1520) for the caster's form (Sheet.form, 0 for none): null, or "shapeshift" for both
+ * SPELL_FAILED_NOT_SHAPESHIFT and SPELL_FAILED_ONLY_SHAPESHIFT (one refusal; the HUD's line words it as NOT_SHAPESHIFT, actionBar.ts):
+ * StancesNot holding the form fails (l.1477–1478), Stances holding it passes (l.1480–1481); a form without SHAPESHIFT_FLAG_STANCE acts
+ * as shifted (l.1489–1494): SPELL_ATTR0_NOT_SHAPESHIFTED or other Stances fail (l.1496–1502); a stance or no form fails on Stances without
+ * SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED (l.1503–1508); a form with CAN_ONLY_CAST_SHAPESHIFT_SPELLS fails a spell whose Stances leave
+ * it out (l.1514–1518). The talent-learned exception (l.1471–1473) is a talent with LEARN_SPELL, which nobody casts. Tree of Life's
+ * flags1 2257 hold SHAPESHIFT_FLAG_STANCE: no kit spell is refused in it.
+ */
+export function checkShapeshift(spell: SpellInfo, form: number): "shapeshift" | null {
+  const mask = form ? 1 << (form - 1) : 0;
+  if (mask & spell.stancesNot) return "shapeshift";
+  if (mask & spell.stances) return null;
+  const flags = form ? formFlagsOf(form) : 0;
+  if (form && !(flags & SHAPESHIFT_FLAG_STANCE)) { if (hasAttr(spell, NOT_SHAPESHIFTED) || spell.stances !== 0) return "shapeshift"; }
+  else if (!hasAttr(spell, ALLOW_WHILE_NOT_SHAPESHIFTED) && spell.stances !== 0) return "shapeshift";
+  if (flags & CAN_ONLY_CAST_SHAPESHIFT_SPELLS) return "shapeshift";
+  return null;
+}
+
 /**
  * The cast as Spell::prepare would begin it at `at` (S l.3564–3826), or why it cannot. The context is the cast's own: the
  * range, the cost (S l.3650) and the cast time (S l.3684) take their spell modifiers in it, in that order, as the runner
@@ -119,16 +150,34 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number)
   // unit target; its effects take the caster, and the target checks below do not run.
   const unitTarget = takesUnitTarget(spell);
   const target = unitTarget ? world.units[intent.target] : caster;
+  // TARGET_FLAG_UNIT_ALLY (SpellInfo.h l.53): a friendly spell's target is a raid player (friendly.ts); a hostile one's needs a unit
+  // definition (isAttackable). A spell that takes both an enemy and an ally is none of the kits'.
+  const mask = explicitTargetMask(spell);
+  const ally = unitTarget && (mask & UNIT_ALLY) !== 0;
+  if (ally && mask & UNIT_ENEMY) throw new Error(`spell ${spell.id}: an explicit target of both TARGET_FLAG_UNIT_ENEMY and _ALLY (CheckExplicitTarget SI l.1884–1900) is not built`);
   // Without a unit definition isAttackable cannot answer, and the caster would retry for ever.
-  if (unitTarget && target?.alive && !unitDef(world, target)) throw new Error(`${caster.name} casts ${spell.id} at ${target.name} (kind "${target.kind}"), which has no unit definition: the world has no boss module (world.boss ${world.boss ?? "unset"}) or the target is a player`);
+  // A spell of TARGET_FLAG_UNIT alone at a player (Wild Growth) is targetFits's: a player has no unit definition, and none is needed.
+  if (unitTarget && !ally && target?.alive && ((mask & UNIT_ENEMY) !== 0 || target.kind !== "player") && !unitDef(world, target)) throw new Error(`${caster.name} casts ${spell.id} at ${target.name} (kind "${target.kind}"), which has no unit definition: the world has no boss module (world.boss ${world.boss ?? "unset"}) or the target is a player`);
   if (state.casting) return "casting";
   if (!caster.alive) return "dead";
   if ((state.cooldowns[spell.id] ?? 0) > at) return "cooldown";
   if ((state.gcd[spell.cast.gcdCategory] ?? 0) > at) return "gcd";
+  // CheckCast's form check (S l.5943–5967: strict, untriggered, after the cooldown and the GCD, before the caster aura spell), for a
+  // player's form (its sheet's). A held SPELL_AURA_MOD_IGNORE_SHAPESHIFT affecting the spell would skip it (l.5948–5955): not built.
+  if (caster.sheet) {
+    const ignore = auraEffectsOf(caster).find((e) => e.aura === MOD_IGNORE_SHAPESHIFT && isAffected(spell, e.family, e.classMask));
+    if (ignore) throw new Error(`${caster.name}: MOD_IGNORE_SHAPESHIFT of aura ${ignore.spell} (S l.5948–5955) is not built`);
+    if (checkShapeshift(spell, caster.sheet.form)) return "shapeshift";
+  }
   // CheckCast's caster aura spell (S l.5992–6006, after the cooldown and GCD checks of l.5901 and l.5924); the runner's
   // casts here are not triggered (TRIGGERED_IGNORE_CASTER_AURASTATE, l.5993).
   if (spell.cast.casterAuraSpell && !holds(caster, spell.cast.casterAuraSpell)) return "aura";
-  if (!target?.alive || (unitTarget && !isAttackable(world, target))) return "target";
+  // CheckExplicitTarget (SI l.1884–1900): an enemy for an enemy spell, an assist target for an ally spell; CheckTarget's death (SI l.1806).
+  if (!target?.alive) return "target";
+  if (unitTarget && !targetFits(world, caster, spell, target)) return "target";
+  // CheckTarget's TargetAuraState (SI l.1850–1851: SPELL_FAILED_TARGET_AURASTATE), inside the target checks (S l.6109–6113) and
+  // before the range (l.6252): Swiftmend needs a Rejuvenation or Regrowth on the target.
+  if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.SWIFTMEND && !hasSwiftmendState(caster, target, spell)) return "aura";
   const ctx: CastContext = { spell: spell.id, applied: [] };
   if (unitTarget && !inRange(caster, target, spell, true, ctx)) return "range";
   // A spell cast at a destination (TARGET_FLAG_DEST_LOCATION): its point, or the target unit's position; none is
@@ -145,6 +194,8 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number)
   // CheckPower of a health cost (S l.7463–7468): health at or below it fails (SPELL_FAILED_CASTER_AURASTATE; our label says why).
   if (spell.cast.powerType === POWER.HEALTH) { if (caster.hp <= cost) return "health"; }
   else { const short = powerRefusal(caster, state, spell, cost, at, ctx); if (short) return short; }
+  // CheckCast's dispel part after the range and the power (S l.6289–6330: SPELL_FAILED_NOTHING_TO_DISPEL), for the untriggered cast at a unit.
+  if (unitTarget && nothingToDispel(caster, target, spell)) return "dispel";
   const time = castTimeOf(caster, spell, ctx);
   ctx.castTime = time;
   const channel = isChanneled(spell);
@@ -190,6 +241,21 @@ export function checkNextMelee(world: World, caster: Unit, next: { spell: number
   if (spell.cast.casterAuraSpell && !holds(caster, spell.cast.casterAuraSpell)) return "aura";
   if (!target?.alive || !isAttackable(world, target)) return "target";
   return powerRefusal(caster, state, spell, next.cost, at, next.ctx);
+}
+
+/**
+ * CheckExplicitTarget's unit part (SI l.1884–1900) for a spell that keeps a unit target: an assist target for an ally spell
+ * (TARGET_FLAG_UNIT_ALLY, friendly.ts), else a unit the raid fights (isAttackable). planCast at the start, the runner at the cast's end
+ * (CheckCast S l.3990–4000).
+ */
+export function targetFits(world: World, caster: Unit, spell: SpellInfo, target: Unit): boolean {
+  const mask = explicitTargetMask(spell);
+  if (mask & UNIT_ALLY) return isValidAssistTarget(world, caster, target);
+  if (mask & UNIT_ENEMY) return isAttackable(world, target);
+  // TARGET_FLAG_UNIT alone (TARGET_UNIT_TARGET_ANY 25, TARGET_DEST_TARGET_ANY 63): CheckExplicitTarget takes any unit (SI l.1884–1902).
+  // An ally area at it (Wild Growth) at a raid player or a creature the raid fights; Death Coil's script refuses a friend that is not
+  // undead (spell_dk_death_coil's CheckCast, DK l.1422–1423): a creature the raid fights only.
+  return isAttackable(world, target) || (isAllyAreaAtTarget(spell) && target.kind === "player" && isValidAssistTarget(world, caster, target));
 }
 
 /** Whether the caster may begin the intent at `at`: null, or the first reason it may not (planCast). */

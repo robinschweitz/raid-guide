@@ -1,9 +1,11 @@
 // The drive both parity tools share (tools/parity-spells.ts, stage S1b2; tools/parity-dk.ts, stage S2b): the page through
 // `node tools/agent.ts` (its Lua, chat, waits and packet log) and the buffs a long capture holds. Taken out of
 // parity-spells.ts unchanged, except that the buff list and the GCD spell are the caller's (Buffs) and the packet log's
-// reads call one hook (onPackets) for a capture's merger. This module reads no configuration or credentials.
+// reads call one hook (onPackets) for a capture's merger. This module reads no credentials, and the worldserver's
+// configuration only by single keys (readConfig, moved here from parity-dk.ts in stage S3b).
 
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 /** One `node tools/agent.ts` command; its JSON answer. A failed command (non-zero exit) throws with its message. */
 export function agent(args: string[], timeoutMs = 60_000): Record<string, unknown> {
@@ -16,7 +18,7 @@ export function lua(code: string): unknown[] {
   if (!answer.ok) throw new Error(`lua failed: ${answer.error ?? "no error text"}\n${code}`);
   return answer.values ?? [];
 }
-/** `agent.ts wait` answers { ok: false } when the condition did not come true in time (Automation.ts l.471). */
+/** `agent.ts wait` answers { ok: false } when the condition did not come true in time (Automation.ts l.481). */
 export function waitFor(condition: string, timeoutMs: number): void {
   const answer = agent(["wait", condition], timeoutMs) as { ok: boolean };
   if (!answer.ok) throw new Error(`timed out after ${timeoutMs} ms waiting for: ${condition}`);
@@ -35,11 +37,14 @@ export const freeCode = (gcdSpell: number): string =>
 
 // ------------------------------------------------------------------ the page's packet log
 
-/** The page's packet log keeps this many entries (src/browser/Automation.ts l.119) and cuts each payload at 4096 bytes (l.157). */
+/**
+ * The page's packet log keeps this many entries (src/browser/Automation.ts l.127) and cuts each payload (packetKeep, l.83–89):
+ * SMSG_UPDATE_OBJECT and SMSG_COMPRESSED_UPDATE_OBJECT at 64 KiB, every other opcode at 4096 bytes.
+ */
 export const PACKET_LOG = 3000;
 
 /**
- * One entry of the page's packet log (src/browser/Automation.ts l.119, l.154–158). `t` is the page's receive time in ms
+ * One entry of the page's packet log (src/browser/Automation.ts l.127, l.157–169). `t` is the page's receive time in ms
  * (`Math.round(performance.now())`, set by Log.push, l.73, inside the session's packet observer, which runs as the packet
  * is read off the connection, before its handler, src/net/WorldSession.ts l.293–295): the parity tools' clock (parity-dk.ts ServerClock). Optional here, as S1b2's
  * code and tests do not read it.
@@ -65,7 +70,7 @@ function kept(answer: PacketAnswer, since: number, opcodes: readonly string[]): 
 /**
  * The server's packets of these opcodes from an `agent.ts packets --since <since>` answer (src/browser/Automation.ts
  * Log.since, l.77–81). Lost packets are an error, never a gap: more than PACKET_LOG since `since` (the log dropped
- * the oldest), or a payload cut at 4096 bytes (l.157).
+ * the oldest), or a payload cut by the log (packetKeep, l.83–89: 64 KiB for update objects, 4096 bytes for the rest).
  */
 export function received(answer: PacketAnswer, since: number, opcodes: readonly string[]): Received[] {
   return kept(answer, since, opcodes).map((p) => ({ opcode: p.opcode, hex: p.hex }));
@@ -134,15 +139,16 @@ export const dueOf = (ids: readonly number[], marginS: number): number[] => Stri
  * selected again after.
  *
  * `list` is the setup's buff list in its order (specOf(cls, role).self + RAID_BUFFS); `gcdSpell` the spell whose
- * cooldown shows the client's GCD (freeCode); `target` the unit's GUID (hex, no 0x) selected again after.
+ * cooldown shows the client's GCD (freeCode); `dummy` the unit's GUID (hex, no 0x) selected again after, or undefined to
+ * leave the target cleared (stage S3b: the druid targets each member before each cast, parity-druid.ts).
  */
 export class Buffs {
   held: number[] | undefined;
   readonly refreshes: { t: number; due: number[] }[] = [];
   readonly list: readonly number[];
   readonly gcdSpell: number;
-  readonly dummy: string;
-  constructor(list: readonly number[], gcdSpell: number, dummy: string) { this.list = list; this.gcdSpell = gcdSpell; this.dummy = dummy; }
+  readonly dummy: string | undefined;
+  constructor(list: readonly number[], gcdSpell: number, dummy: string | undefined) { this.list = list; this.gcdSpell = gcdSpell; this.dummy = dummy; }
   /** Ids of the list up on the player now. */
   up(): number[] { const missing = new Set(dueOf(this.list, -1e9)); return this.list.filter((id) => !missing.has(id)); }
   async keep(): Promise<void> {
@@ -158,9 +164,40 @@ export class Buffs {
     if (this.held && this.held.some((id) => !up.includes(id))) throw new Error(`after a re-apply the held buffs ${this.held.join(" ")} are not all up: ${up.join(" ")}`);
     this.held ??= up;
     this.refreshes.push({ t: Number(lua("return GetTime()")[0]), due: [...due] });
+    if (this.dummy === undefined) return;
     agent(["camera", "--at", this.dummy, "--face"]);
     agent(["click-unit", this.dummy]);
     await sleep(300);
     if (guidOf("target") !== BigInt(`0x${this.dummy}`)) throw new Error(`the dummy 0x${this.dummy} is not targeted again after the buffs`);
   }
+}
+
+// ------------------------------------------------------------------ the worldserver's configuration
+
+const CONTAINER = "wotlk-browser-ac-worldserver";
+const DIST = ".pb-build/src/server/apps/worldserver/worldserver.conf.dist";
+/**
+ * The worldserver's values a parity tool assumes, each read by its key only (never the file): `keys` maps a name to its config
+ * key. Taken out of tools/parity-dk.ts unchanged (stage S3b). AzerothCore's environment override (AC_ + the key in capitals,
+ * dots as underscores) wins over the container's worldserver.conf, and the file over the `.dist` default.
+ */
+export function readConfig<K extends string>(keys: Record<K, string>): Record<K, { value: number; from: string }> {
+  const sh = (cmd: string) => { try { return execFileSync("docker", ["exec", CONTAINER, "sh", "-c", cmd], { encoding: "utf8" }); } catch { return ""; } };
+  const dir = ["/azerothcore/env/dist/etc", "/azerothcore/etc"].find((d) => sh(`test -f ${d}/worldserver.conf && echo yes`).trim() === "yes");
+  if (!dir) throw new Error(`no worldserver.conf in ${CONTAINER} under /azerothcore/env/dist/etc or /azerothcore/etc: find the mount with docker inspect`);
+  const value = (line: string) => Number(line.split("=")[1]!.trim().replace(/^"|"$/g, ""));
+  const out = {} as Record<K, { value: number; from: string }>;
+  for (const [name, key] of Object.entries(keys) as [K, string][]) {
+    const pattern = `^${key.replace(/\./g, "\\.")} *=`;
+    // AzerothCore's environment override (AC_ + the key in capitals, dots as underscores) wins over the file.
+    const env = `AC_${key.replace(/\./g, "_").toUpperCase()}`;
+    const fromEnv = sh(`printenv ${env}`).trim();
+    if (fromEnv) { out[name] = { value: Number(fromEnv), from: env }; continue; }
+    const line = sh(`grep -E '${pattern}' ${dir}/worldserver.conf`).trim().split("\n")[0] ?? "";
+    if (line) { out[name] = { value: value(line), from: `${dir}/worldserver.conf` }; continue; }
+    const dist = readFileSync(DIST, "utf8").split("\n").find((l) => new RegExp(pattern).test(l));
+    if (!dist) throw new Error(`${key} is neither in the worldserver's config nor in ${DIST}`);
+    out[name] = { value: value(dist), from: `${DIST} (default)` };
+  }
+  return out;
 }

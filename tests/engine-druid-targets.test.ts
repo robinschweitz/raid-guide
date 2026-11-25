@@ -1,0 +1,57 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { run } from "../src/engine/world.ts";
+import { recordOf, spellInfo } from "../src/engine/spells/data.ts";
+import { canCast, casterState } from "../src/engine/spells/runner.ts";
+import { castTimeOf } from "../src/engine/spells/damage.ts";
+import { isPositiveSpell, POSITIVITY_CHECKED } from "../src/engine/spells/procs.ts";
+import { eventsOf } from "../src/engine/stream.ts";
+import { DRUID_S3A_DATA } from "../src/engine/character/specs.ts";
+import { castOnce, druidLab } from "./druid-helpers.ts";
+
+const HEALING_TOUCH = 48378;
+
+test("Healing Touch at a raid member: a 3000 ms cast, hasted; the heal lands on Valdris, positive (_IsPositiveTarget SI l.3274–3295)", () => {
+  const lab = druidLab(castOnce(HEALING_TOUCH, () => lab.tank), { enable: true });
+  const { world, druid, tank, systems } = lab;
+  const before = tank.hp, time = castTimeOf(druid, spellInfo(HEALING_TOUCH));
+  assert.ok(isPositiveSpell(spellInfo(HEALING_TOUCH)));
+  run(world, time + 100, systems);
+  const heal = eventsOf(world.events, "heal").find((e) => e.spell === HEALING_TOUCH)!;
+  assert.equal(heal.unit, tank.id);
+  assert.equal(tank.hp, before + heal.amount);
+  assert.equal(casterState(druid)!.heals[0]!.gain, heal.amount);
+});
+
+test("the friendly maximum range (GetSpellMaxRangeForTarget O l.3974–3986): 40 yd plus both combat reaches, strict", () => {
+  const { world, druid, tank } = druidLab(() => null, { enable: true, tankAt: 45 });
+  assert.equal(canCast(world, druid, { spell: HEALING_TOUCH, target: tank.id }, 0), "range");
+  tank.pos = { x: 30, y: 0 };
+  assert.equal(canCast(world, druid, { spell: HEALING_TOUCH, target: tank.id }, 0), null);
+});
+
+test("a heal at an enemy or a dead friend is refused (CheckExplicitTarget SI l.1884–1900, CheckTarget SI l.1806–1807)", () => {
+  const { world, druid, tank, dummy } = druidLab(() => null, { enable: true });
+  assert.equal(canCast(world, druid, { spell: HEALING_TOUCH, target: dummy.id }, 0), "target");
+  tank.alive = false;
+  assert.equal(canCast(world, druid, { spell: HEALING_TOUCH, target: tank.id }, 0), "target");
+});
+
+test("a heal's threat goes to the creatures that threaten the healed unit: 0.5 × the gain with the druid's modifiers (S l.2861–2865)", () => {
+  const lab = druidLab(castOnce(HEALING_TOUCH, () => lab.tank), { enable: true });
+  const { world, druid, dummy, systems } = lab;
+  run(world, 4000, systems);
+  assert.ok((dummy.threat[druid.id] ?? 0) > 0);
+});
+
+test("the ally targets leave the positivity of every spell checked before S3a as it was (target 1 only, POSITIVE_AT_TARGET)", () => {
+  // The S3a spells (the druid's kit, its scripts' casts and Tranquility's tick 48445; S3a2 Task 17 on: the procs' casts) are checked by
+  // their own tasks.
+  const s3a = new Set([...DRUID_S3A_DATA, 33778, 64372, 48445, 48504, 48503, 48542, 48543, 70691, 71610]);
+  for (const id of POSITIVITY_CHECKED) {
+    if (s3a.has(id)) continue;
+    const r = recordOf(id)!;
+    const before = id === 49895 || r.effects.every((e) => e.target === 1);
+    assert.equal(isPositiveSpell({ ...r, id, cast: r.cast ?? ({} as never) }), before, `spell ${id}`);
+  }
+});

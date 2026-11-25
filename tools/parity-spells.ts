@@ -14,7 +14,7 @@
 // What the server reported comes from two places:
 // - the Lua collector (COLLECTOR): every COMBAT_LOG_EVENT_UNFILTERED, the player's UNIT_SPELLCAST_START (the cast bar's
 //   end − start) and UNIT_SPELLCAST_SUCCEEDED (the client's GCD then), and the UI errors;
-// - the packets the page logged (`agent.ts packets`, src/browser/Automation.ts l.119, l.154–158): SMSG_SPELL_START's
+// - the packets the page logged (`agent.ts packets`, src/browser/Automation.ts l.127, l.157–169): SMSG_SPELL_START's
 //   cast time and power left, SMSG_SPELL_GO's power left, decoded by tools/parity-spells-decode.ts. A cast counts as
 //   done only when the server's SMSG_SPELL_GO of that spell by the player came.
 

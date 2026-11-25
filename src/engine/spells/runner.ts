@@ -52,23 +52,23 @@ import "./scripts/index.ts";
 import type { Unit, World } from "../types.ts";
 import { emit, inWorld, type System } from "../world.ts";
 import { removeAuraEntry } from "../combat.ts";
-import { isAttackable } from "../units.ts";
 import { AURA_EFFECTS, EFFECT, isAbsentSpell, isNextMeleeSpell, POWER, procOf, recordOf, scriptNameOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
 import { auraScripts, inScript, requireScript, takenHooks } from "./hooks.ts";
-import { AURA, auraKey, type CastContext } from "./mods.ts";
+import { AURA, auraKey, heldSum, type CastContext } from "./mods.ts";
 import { KITS, MELEE_SPECS } from "../character/specs.ts";
 import { gcdOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState } from "./state.ts";
 import { auraOnCaster, cancelCast, castTriggered, checkCastable, inRange, isMoving, land, launch, PERIODIC_AURAS, targetKind, tick, type TriggerAura } from "./cast.ts";
-import { canMeet, checkProcAura, PROC, procFlagsOf, scriptOf } from "./procs.ts";
+import { canMeet, checkProcAura, PROC, procFlagsOf, procModelVictim, scriptOf } from "./procs.ts";
 import { removeSpellMods } from "./auras.ts";
 import { exitCombat, initRunes, regenRunicPower } from "./runes.ts";
-import { canCast, lacksPower, planCast, type Intent } from "./castable.ts";
+import { canCast, lacksPower, planCast, targetFits, type Intent } from "./castable.ts";
 import { checkTimersSuspended, initMelee, runSwing, swingDue } from "./swing.ts";
 // The stamina aura held in the fight registers its aura hooks (S2c1 Task 8).
 import "./stamina.ts";
 import { EFFECT_CASTS } from "./scripts/casts.ts";
 import { removeArea, tickArea, updateTargets } from "./area.ts";
+import { ownedAreasOf, updateAreaTargets } from "./areaAura.ts";
 import { modelHeal, moduleDamage } from "./taken.ts";
 import { creatureSpellStrike, creatureSwing } from "./melee.ts";
 import { executableAt, handleAttack, handleAttackStop, handleCancelCast, handleCastRequest, processSpellQueue } from "./spellQueue.ts";
@@ -80,6 +80,7 @@ takenHooks.damage = moduleDamage;
 takenHooks.heal = modelHeal;
 takenHooks.swing = (world, attacker, victim, base, at) => creatureSwing(world, attacker, victim, base, at).outcome;
 takenHooks.meleeSpell = creatureSpellStrike;
+takenHooks.modelVictim = procModelVictim;
 
 export { casterState, type CasterState } from "./state.ts";
 
@@ -104,9 +105,9 @@ export function enableCaster(unit: Unit, at = 0): void {
   const runic = unit.cls === "deathknight";
   unit.maxPower = runic ? unit.sheet.maxRunicPower : unit.sheet.maxMana;
   unit.power = runic ? 0 : unit.sheet.maxMana;
-  const state: CasterState = { gcd: {}, cooldowns: {}, casting: null, readyAt: at, offGcdAt: Infinity, missiles: [], queue: [], eventOffset: 0, lastSpend: -1e9, regenAt: at, regenFraction: 0, log: [],
+  const state: CasterState = { gcd: {}, cooldowns: {}, casting: null, readyAt: at, offGcdAt: Infinity, missiles: [], queue: [], eventOffset: 0, lastSpend: -1e9, regenAt: at, regenFraction: 0, log: [], heals: [],
     powerType: runic ? POWER.RUNIC_POWER : POWER.MANA, runes: runic ? initRunes(at) : null, powerTickAt: at + 2000, powerFraction: 0, inCombat: false,
-    melee: initMelee(unit, at), areas: [], passiveTicks: passiveTimers(unit, at), requests: [], spellQueue: [] };
+    melee: initMelee(unit, at), areas: [], areaAuras: ownedAreasOf(unit, at), passiveTicks: passiveTimers(unit, at), requests: [], spellQueue: [] };
   unit.ai.caster = state;
 }
 
@@ -322,6 +323,36 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  * - A client's request during a channel is refused ("casting", planCast) as a bot's; AzerothCore's prepare skips channels
  *   (IsNonMeleeSpellCast(false, true, true), S l.3638) and the new cast ends the channel (U l.3911–3912). No DK kit spell channels.
  * - Category cooldowns are kept by spell, not by SpellCategory: the client's and the queue's category tests read the spell's own.
+ * Not in S3, with the reasons (docs/superpowers/plans/2026-11-25-resto-druid-s3a*.md):
+ * - Abolish Poison 2893, Rebirth 48477: the spec leaves them out (a battle res needs its own playbook rule).
+ * - The Glyphs of Unburdened Rebirth 57857, of the Wild 57855, of Dash 59219: their spells (Rebirth, Mark of the Wild, Dash) are not
+ *   cast; the sheet holds them.
+ * - Lunar Guidance, Nurturing Instinct: not in the premade (link 05320031--230033312031502431053313051).
+ * - Intensity 17108's rage on Enrage (35359): its proc entry's family mask (Enrage, 0x80000) meets no kit spell.
+ * - Natural Shapeshifter 16835, Nature's Focus 17066 (pushback: no spell pushback in the runner), Subtlety's dispel resist (SPELLMOD 28:
+ *   read by enemies' dispels only, S3a2 Task 15): spell mods without a reader in the kit's casts.
+ * - Revitalize's rage and energy 48541, 48540: no runner unit has rage or energy; the script throws for those power types.
+ * - Tree of Life 33891 as a cast: the sheet's self buff (Fable's decision 4, 25 Nov 2026).
+ * - The Balance T10 bonus 70718 (Omen of Clarity's 70721, D l.280–281): not in the premade; the script throws where it is held.
+ * Open points S3a adds (docs/superpowers/plans/2026-11-25-resto-druid-s3a1.md, -s3a2.md):
+ * - The overheal is in the caster's heal log, not on the stream's heal event (Fable's decision 1: S3c1 adds it).
+ * - Line of sight for heals (as for every target).
+ * - Spell pushback (REDUCE_PUSHBACK 149, Nature's Focus): no damage pushes a cast back in the runner; Barkskin's REDUCE_PUSHBACK is held
+ *   and read by nobody.
+ * - Barkskin's PROC_TRIGGER_SPELL of Dazed 50411: its generated entry's chance 0 (DBC procChance 0) never procs; its event path is not walked
+ *   by a test.
+ * - Raid subgroups: the raid's order, five per group (Fable's decision 2).
+ * - A model unit's MOD_HEALING_PCT: healTakenModifier takes the runner Tree aura by AzerothCore's rule and multiplies the modelled defensives'
+ *   [I] healing on top (AzerothCore would take only the largest positive, GetMaxPositiveAuraModifier U l.9497–9499).
+ * - Abomination's Might 53138 (the Death Knight's raid area aura) stays on its owner alone until the raid-buff stage (areaAura.ts
+ *   SELF_ONLY_OWN [Fable, 25 Nov 2026]: owning it changes every golden run).
+ * - A model unit's taken procs: only its runner auras raise them, on its victim side (Fable's decision 5); Revitalize at a model unit rolls
+ *   and gives nothing ([I]: a model unit keeps no power).
+ * - Procs per minute of a white swing or a melee spell read the main hand's attack time unless the event is the off hand's; a ranged
+ *   weapon spell's rate is an error. No runner unit holds such a rate yet.
+ * - A creature's cast through the runner is not built; Task 15's enemy dispel is tested through EffectDispel's handler.
+ * - A dispel's random pick (urand) and the area order by unit id (the S1b point) set the rolls.
+ * - The druid's class defensives: the runner skips Survival Instincts (feral) for the healer (Fable's decision 6).
  */
 function checkKit(unit: Unit, kit: readonly number[]): void {
   const where = (what: string, run: () => void): void => {
@@ -477,7 +508,8 @@ const MANA_RATE = 1;
  * the time since the last, PlayerUpdates.cpp l.312–316; Player::Regenerate P l.1886–2026). Not every 2 s:
  * the 2,000 ms counter (P l.1835) gates health, rage and runic power only. Mana adds
  * UNIT_FIELD_POWER_REGEN_(INTERRUPTED_)FLAT_MODIFIER (per second, StatSystem.cpp l.939–971: the sheet's
- * mp5Casting and mp5Resting over 5) × the rate × 0.001 × the elapsed ms (P l.1920–1930), the casting one
+ * mp5Casting and mp5Resting over 5; a held MOD_POWER_REGEN of POWER_MANA adds to both, l.954 with l.966–969, the sheet's passive ones
+ * being in its mp5 already) × the rate × 0.001 × the elapsed ms (P l.1920–1930), the casting one
  * while IsUnderLastManaUseEffect: less than 5,000 ms since the last spend (U l.13330–13333). The fraction
  * carries over; nothing at full mana, and a fill to the top drops the fraction (P l.1985–2020).
  */
@@ -487,7 +519,11 @@ function regenerate(caster: Unit, state: CasterState, now: number): void {
   const max = caster.maxPower ?? 0, current = caster.power ?? 0;
   if (!max || current >= max) return;
   const sheet = caster.sheet!;
-  const perSecond = f((now - state.lastSpend < 5000 ? sheet.mp5Casting : sheet.mp5Resting) / 5);
+  const mp5 = now - state.lastSpend < 5000 ? sheet.mp5Casting : sheet.mp5Resting;
+  // The runner's MOD_POWER_REGEN entries of POWER_MANA (GetTotalAuraModifierByMiscValue, StatSystem.cpp l.954); without one the figure
+  // stays the sheet's exactly (every golden run).
+  const held = caster.auras.length ? heldSum(caster, AURA.MOD_POWER_REGEN, (e) => e.misc === POWER.MANA) : 0;
+  const perSecond = f((held ? f(mp5 + held) : mp5) / 5);
   let add = f(f(f(perSecond * MANA_RATE) * f(0.001)) * elapsed);
   if (!(add > 0)) return;
   add = f(add + state.regenFraction);
@@ -591,7 +627,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider): System {
             return;
           }
           // CheckCast at the cast's end (S l.3990–4000): the target, the range with its tolerance, the power (CheckPower by type).
-          if (target?.alive && isAttackable(world, target) && inRange(unit, target, spell, false, casting.ctx) && !lacksPower(unit, state, spell, casting.cost, casting.ends, casting.ctx))
+          if (target?.alive && targetFits(world, unit, spell, target) && inRange(unit, target, spell, false, casting.ctx) && !lacksPower(unit, state, spell, casting.cost, casting.ends, casting.ctx))
             launch(world, unit, state, spell, target, casting.ends, casting.cost, casting.ctx);
           state.readyAt = Math.max(casting.ends, state.gcd[spell.cast.gcdCategory] ?? 0);
         });
@@ -604,6 +640,9 @@ export function spellRunner(decide: Decider, offGcd?: Decider): System {
           if (area.next <= area.until && area.tick < area.total) offer(area.next, TICK, unit.id, AREA_SEQ + seq, () => tickArea(world, unit, area, area.next));
           offer(area.until, EXPIRE, unit.id, AREA_SEQ + seq, () => removeArea(world, unit, state, area));
         });
+        // The unit's own area auras (areaAura.ts): each target map at its exact ms while the owner lives (the first at enableCaster's
+        // `at`, ApplyForTargets; then every 500 ms, SA l.832–835), after the persistent areas' maps.
+        if (unit.alive) state.areaAuras.forEach((area, seq) => offer(area.mapAt, AREA_MAP, unit.id, 3 * AREA_SEQ + seq, () => updateAreaTargets(world, unit, area, area.mapAt)));
         // The delayed casts (Unit::m_Events): each at its exact ms, triggered; a target gone from the world casts nothing.
         // AzerothCore runs an event at the first update of its owner whose clock has reached it (EventProcessor::Update
         // EventProcessor.cpp l.46), so up to one world tick late; the runner runs it at its exact ms.

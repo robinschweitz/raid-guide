@@ -5,7 +5,7 @@ import { emit, inWorld } from "./world.ts";
 import { attackHooks, damageHooks, deathHooks } from "./hooks.ts";
 import { auraHooks, auraScripts, castHooks, inScript, requireScript, takenHooks, type RemoveMode } from "./spells/hooks.ts";
 import { AURA_EFFECTS, ATTR, recordHasAttr, recordOf, scriptNamesOf, type EffectData, type SpellRecord } from "./spells/data.ts";
-import { AURA, auraKey } from "./spells/mods.ts";
+import { addPct, appliedEffects, AURA, auraKey, heldAmount } from "./spells/mods.ts";
 import { casterState } from "./spells/state.ts";
 import { removeRunesByAura } from "./spells/runes.ts";
 import { defensiveOfAura } from "./defensiveTable.ts";
@@ -293,12 +293,12 @@ function reselect(world: World, creature: Unit, refs: readonly ThreatRef[]): num
 
 /**
  * A runner aura (with `since`) on a model unit with an effect of that aura type: the [I] modifiers below do not read those
- * (their amounts, their schools), so the damage or heal on such a unit is an error. A runner unit takes outside damage and
+ * (their amounts, their schools), so the damage on such a unit is an error (healTakenModifier reads MOD_HEALING_PCT). A runner unit takes outside damage and
  * heals through the runner's own steps since S2c1 (spells/taken.ts); the modelled defensives (no `since`) keep defensiveModels.ts's
  * numbers.
  */
 function checkNoRunnerAura(unit: Unit, auraType: number, what: string): void {
-  const held = unit.auras.find((a) => a.since !== undefined && recordOf(a.spell)?.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === auraType));
+  const held = unit.auras.find((a) => { const r = a.since === undefined ? undefined : recordOf(a.spell); return !!r && appliedEffects(unit, a, r).some((e) => e.aura === auraType); });
   if (held) throw new Error(`${unit.name} holds the runner aura ${held.spell} (aura type ${auraType}): the models' ${what} (combat.ts) does not read it (S2c)`);
 }
 
@@ -323,8 +323,8 @@ export type DamageExtra = { crit?: true; resisted?: number; tick?: true; blocked
  * runner (cast.ts strike) and the melee code (spells/melee.ts) come here after their own damage-taken step
  * (damage.ts damageTaken, melee.ts meleeDamageTaken): one taken step per damage.
  */
-export function applyDamage(world: World, source: Unit, unit: Unit, spell: number, landed: number, extra: DamageExtra = {}): void {
-  if (!unit.alive) return;
+export function applyDamage(world: World, source: Unit, unit: Unit, spell: number, landed: number, extra: DamageExtra = {}): number {
+  if (!unit.alive) return 0;
   const hook = world.boss === undefined ? undefined : damageHooks[world.boss];
   if (hook) landed = Math.max(0, Math.round(hook(world, source, unit, landed, extra, spell)));
   const dealt = Math.min(unit.hp, landed);
@@ -332,6 +332,7 @@ export function applyDamage(world: World, source: Unit, unit: Unit, spell: numbe
   if (!unit.keepsHealth) unit.hp -= dealt;
   emit(world, { e: "damage", source: source.id, unit: unit.id, spell, amount: dealt, ...extra });
   if (unit.hp <= 0) kill(world, unit);
+  return dealt;
 }
 
 /** The module's AtTargetAttacked hook (hooks.ts attackHooks): `attacker` attacks `unit` (a swing, a spell hit or missed). */
@@ -344,12 +345,14 @@ export function attacked(world: World, attacker: Unit, unit: Unit, initialAggro:
  * [I] Damage from code outside the runner and melee.ts (the boss modules and bots.ts's models). A runner unit takes
  * it through the runner's own steps (spells/taken.ts moduleDamage: damageTaken or meleeDamageTaken, the absorbs, the taken
  * procs); a model unit's one taken step is takenModifier (the modelled defensives, the sheet's MOD_DAMAGE_PERCENT_TAKEN),
- * then applyDamage.
+ * then applyDamage, then the victim's side of the proc event for the runner auras it holds (a druid's Living Seed: spells/hooks.ts
+ * takenHooks.modelVictim, procs.ts procModelVictim; Fable's decision 5, 25 Nov 2026).
  */
 export function dealDamage(world: World, source: Unit, unit: Unit, spell: number, amount: number, extra: DamageExtra = {}): void {
   if (!unit.alive || amount <= 0) return;
   if (casterState(unit)) return requireTaken("damage")(world, source, unit, spell, amount, extra);
-  applyDamage(world, source, unit, spell, Math.round(amount * takenModifier(unit)), extra);
+  const dealt = applyDamage(world, source, unit, spell, Math.round(amount * takenModifier(unit)), extra);
+  takenHooks.modelVictim?.(world, source, unit, spell, dealt, extra, world.time);
 }
 
 /** The runner's taken path (spells/hooks.ts takenHooks, set by runner.ts); an error when a runner unit exists without it. */
@@ -359,10 +362,23 @@ function requireTaken<K extends "damage" | "heal">(kind: K): NonNullable<(typeof
   return hook as NonNullable<(typeof takenHooks)[K]>;
 }
 
-/** Healing taken modifiers on a model unit (a runner unit takes spells/taken.ts modelHeal): its defensives' (defensiveModels.ts: Vampiric Blood +35 %). */
+/**
+ * Healing taken modifiers on a model unit (a runner unit takes spells/taken.ts modelHeal):
+ * - a runner MOD_HEALING_PCT it holds (an area application of a runner druid's Tree aura 34123, S3a1 Task 9): SpellHealingBonusTaken's
+ *   part that needs no spell (U l.9487–9499), AddPct of the smallest negative then the largest positive, as spells/heal.ts
+ *   modelHealingTaken; without one the factor stays 1 exactly (every golden run);
+ * - × its modelled defensives' healing (defensiveModels.ts: Vampiric Blood +35 %). [I] AzerothCore would take only the larger positive of
+ *   the two (GetMaxPositiveAuraModifier); the modelled defensive multiplies: an open point.
+ */
 export function healTakenModifier(unit: Unit): number {
-  checkNoRunnerAura(unit, MOD_HEALING_PCT, "heal");
+  const runner = unit.auras.filter((a) => a.since !== undefined).flatMap((a) => {
+    const record = recordOf(a.spell);
+    return record ? appliedEffects(unit, a, record).filter((e) => e.aura === MOD_HEALING_PCT).map((e) => heldAmount(a, e)) : [];
+  });
   let factor = 1;
+  const lo = Math.min(0, ...runner), hi = Math.max(0, ...runner);
+  if (lo) factor = addPct(factor, lo);
+  if (hi) factor = addPct(factor, hi);
   for (const aura of unit.auras) { if (aura.since !== undefined) continue; const d = defensiveOfAura(aura.spell), healing = d && MODEL_DEFENSIVES[d.spell]?.healing; if (healing) factor *= 1 + healing / 100; }
   return factor;
 }
@@ -388,6 +404,9 @@ export function kill(world: World, unit: Unit): void {
   // RemoveAllAurasOnDeath's applied auras first (U l.5427–5434): the unit's applications of the persistent area auras
   // (spells/area.ts). The unit's own areas stay: setDeathState removes no dynamic object (area.ts head).
   castHooks.leaveAreas?.(world, unit);
+  // A runner owner's area aura applications on the others (spells/areaAura.ts): its form, and with it the form's passive (Tree of
+  // Life's 34123), goes at its death (RemoveAllAurasOnDeath; HandleShapeshiftBoosts' RemoveOwnedAura SAE l.1613–1618).
+  castHooks.leaveOwnedAreas?.(world, unit, world.time);
   // Unit::RemoveAllAurasOnDeath (U l.5423–5444): the auras the spell runner put on the unit go with mode death,
   // unless passive (without SPELL_ATTR7_DISABLE_AURA_WHILE_DEAD) or death-persistent (SPELL_ATTR3_ALLOW_AURA_WHILE_DEAD,
   // SpellInfo::IsDeathPersistent SI l.1262–1265). Only the unit's own: the auras it cast on others stay (they are

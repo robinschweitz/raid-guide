@@ -8,6 +8,12 @@ export interface Defensive {
   spell: number;
   /** The aura a script casts in its place (spell_warrior.cpp l.233–251, spell_druid.cpp l.1047–1090); else the spell's own. */
   aura?: number;
+  /**
+   * A feral talent's (Survival Instincts 61336): a runner unit whose kit lacks it skips it (defensives.ts useDefensive), as the runner
+   * uses its kit's spells only (Fable's decision 6, 25 Nov 2026: the Restoration Druid's premade has no feral talents). The models'
+   * order keeps it.
+   */
+  feral?: true;
 }
 
 export const DEFENSIVES: Readonly<Record<string, readonly Defensive[]>> = {
@@ -17,8 +23,8 @@ export const DEFENSIVES: Readonly<Record<string, readonly Defensive[]>> = {
   paladin: [{ spell: 498 }],
   // Last Stand (its script's 12976), then Shield Wall.
   warrior: [{ spell: 12975, aura: 12976 }, { spell: 871 }],
-  // Barkskin, then Survival Instincts (its aura's 50322).
-  druid: [{ spell: 22812 }, { spell: 61336, aura: 50322 }],
+  // Barkskin, then Survival Instincts (its aura's 50322; a feral talent).
+  druid: [{ spell: 22812 }, { spell: 61336, aura: 50322, feral: true }],
 };
 
 /** The aura a defensive leaves. */

@@ -39,6 +39,16 @@ export interface Aura {
    * SA l.1070–1072). A DoT's tick amount, after the done bonuses, is `periodic.amount`.
    */
   amounts?: Record<number, number>;
+  /**
+   * Its AuraScripts' own members by script name (an AuraScript object lives as long as its Aura: spell_dru_wild_growth_aura's
+   * _baseTick and _baseReduction, D l.2109–2110); a refresh keeps them, a new aura starts without.
+   */
+  scripts?: Record<string, Record<string, number>>;
+  /**
+   * A channel's aura: the channel spell's destination (AuraEffect::m_channelData, SAE l.402: the cast's m_targets dst, the caster's
+   * position at its prepare for a self channel, InitExplicitTargets S l.810–822), which its periodic trigger casts at (SAE l.6256–6259).
+   */
+  channelDest?: { x: number; y: number; z?: number };
   /** When its proc cooldown ends (Aura::m_procCooldown, SA l.2216–2239), world ms. */
   procCooldown?: number;
   /**
@@ -51,6 +61,12 @@ export interface Aura {
    * PERIODIC_DAMAGE (OBS_MOD_HEALTH, OBS_MOD_POWER, PERIODIC_TRIGGER_SPELL).
    */
   periodic?: Periodic;
+  /**
+   * An area aura's application on a unit other than its owner (UnitAura::FillTargetMap SA l.2926–2985, spells/areaAura.ts): the owner's
+   * unit id. The entry carries only the spell's area effects (35, 65; an APPLY_AURA effect goes to the owner alone, SA l.2933–2937) with
+   * the owner's amounts, and goes with the owner's target map.
+   */
+  area?: number;
   /** Further periodic effects, each on its own timer (AuraEffect::Update SAE l.926–954). */
   periodicAlso?: Periodic[];
 }
@@ -80,6 +96,8 @@ export interface Unit {
   z?: number;
   /** It flies: a point move takes it straight to the point's height. */
   fly?: boolean;
+  /** Its raid subgroup (Group::SubGroup), 1–8; absent outside a raid (scenario.ts sets it, five per group in the raid's order). */
+  group?: number;
   /** Immune to taunts (IMMUNITY_STATE SPELL_AURA_MOD_TAUNT and the attack-me effect). */
   tauntImmune?: boolean;
   /**

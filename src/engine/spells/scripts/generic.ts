@@ -1,0 +1,26 @@
+// The generic AzerothCore scripts the premades' items use (stage S3a2), from .pb-build/src/server/scripts/Spells/spell_generic.cpp (G),
+// registered by their spell_script_names names into hooks.ts.
+
+import { auraScripts } from "../hooks.ts";
+import { EFFECT } from "../data.ts";
+import { PROC } from "../procs.ts";
+import { SCRIPT_CASTS } from "./casts.ts";
+
+/** SPELL_SCHOOL_MASK_NORMAL 1; SPELLFAMILY_PRIEST 6, SPELLFAMILY_PALADIN 10 (SharedDefines.h). */
+const SCHOOL_MASK_NORMAL = 1, FAMILY_PRIEST = 6, FAMILY_PALADIN = 10;
+
+// spell_gen_allow_proc_from_spells_with_cost (G l.434–460; the Coliseum healer trinket 67698): CheckProc only.
+// - no spell: false (l.441–442);
+// - at DONE_SPELL_NONE_DMG_CLASS_NEG or _POS a spell of the physical school alone: false (l.444–446);
+// - Holy Nova (a priest spell of icon 1874): whether it has a HEAL effect (l.448–450);
+// - else a ManaCost or ManaCostPercentage above 0, or Holy Shock (a paladin spell of icon 156) (l.452–453).
+auraScripts["spell_gen_allow_proc_from_spells_with_cost"] = {
+  checkProc: (c) => {
+    const spell = c.ev.spell;
+    if (!spell) return false;
+    if ((c.ev.typeMask & (PROC.DONE_SPELL_NONE_DMG_CLASS_NEG | PROC.DONE_SPELL_NONE_DMG_CLASS_POS)) && spell.school === SCHOOL_MASK_NORMAL) return false;
+    if (spell.family === FAMILY_PRIEST && spell.icon === 1874) return spell.effects.some((e) => e.effect === EFFECT.HEAL);
+    return spell.cast.manaCost > 0 || spell.cast.manaCostPct > 0 || (spell.family === FAMILY_PALADIN && spell.icon === 156);
+  },
+  casts: SCRIPT_CASTS.spell_gen_allow_proc_from_spells_with_cost,
+};

@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chainOf, defineSpellForTest, generatedProcEntry, procOf, rankOf, recordOf, scriptNameOf, scriptNamesOf, spellInfo, type SpellRecord } from "../src/engine/spells/data.ts";
+import { chainOf, defineSpellForTest, generatedProcEntry, procConditionsOf, procOf, rankOf, recordOf, scriptNameOf, scriptNamesOf, spellInfo, type SpellRecord } from "../src/engine/spells/data.ts";
+import { checkProcAura } from "../src/engine/spells/procs.ts";
+import "../src/engine/spells/scripts/index.ts";
 
 test("Hot Streak 44448: the −44445 row with the DBC's proc flags and chance (SM l.2119–2126), and its script", () => {
   const p = procOf(44448)!;
@@ -78,8 +80,15 @@ test("defineSpellForTest: without a proc the real row is gone while defined; nes
   assert.deepEqual(procOf(44448), row);
 });
 
-test("what is not built throws: a proc with conditions (SA l.2323–2327), a spell with several scripts (ObjectMgr.cpp l.6400)", () => {
-  assert.throws(() => procOf(48545), /conditions/);
+test("what is not built throws: a proc condition other than CONDITION_AURA (SA l.2323–2327), a spell with several scripts (ObjectMgr.cpp l.6400)", () => {
+  // S3a1 Task 1: the conditions are data (procConditionsOf). S3a2 Task 17 builds CONDITION_AURA 1 of ElseGroup 0 (Revitalize's 70405 row);
+  // another type or ElseGroup throws where AzerothCore checks them.
+  assert.deepEqual(checkProcAura(48545, true, true), []);
+  const row = procConditionsOf(48545)[0]!;
+  for (const [bad, message] of [[{ ...row, type: 2 }, /proc condition type 2/], [{ ...row, elseGroup: 1 }, /ElseGroup 1/]] as const) {
+    const undo = defineSpellForTest(48545, recordOf(48545)!, procOf(48545), undefined, scriptNamesOf(48545), [bad]);
+    try { assert.throws(() => checkProcAura(48545, true, true), message); } finally { undo(); }
+  }
   assert.equal(scriptNamesOf(20911).length, 2);
   assert.throws(() => scriptNameOf(20911), /several scripts/);
 });

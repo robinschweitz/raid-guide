@@ -12,7 +12,7 @@ import { startOf, type BossModule } from "./boss.ts";
 import { assign, boss, director, newRunState, planFor } from "./director.ts";
 import { bots, TAUNT } from "./bots.ts";
 import { enableCaster, spellRunner } from "./spells/runner.ts";
-import { KITS } from "./character/specs.ts";
+import { HUMAN_SPECS, KITS } from "./character/specs.ts";
 import { casterDecider, casterOffGcdDecider, enableCasters } from "./casters.ts";
 import type { ResolvedRotation } from "./rotation.ts";
 import { raidOf } from "./raid.ts";
@@ -86,9 +86,13 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   const b = module.spawn(world, spot, module.room.facing);
   // The playbook's raid (raid.ts), or the ten of before; each with its character sheet (character/sheet.ts:
   // its race from its look, its gear and talents by class and role; in ICC, map 631, Chill of the Throne).
-  const players: Unit[] = raidOf(book, { tank: module.lab !== true }).map((r) => {
+  // Each player's raid subgroup (Group::SubGroup): five per group in the raid's order [Fable, 25 Nov 2026, decision 2]. recording.ts
+  // frameOf does not write it, so the frames stay as they were.
+  const players: Unit[] = raidOf(book, { tank: module.lab !== true }).map((r, index) => {
     const sheet = sheetOf({ cls: r.cls, role: r.role, race: lookFor(r.name, r.cls).race, icc: module.room.map === 631 });
-    return addUnit(world, { kind: "player", name: r.name, role: r.role, cls: r.cls, level: sheet.level, pos: gate, maxHp: sheet.maxHealth, sheet });
+    const unit = addUnit(world, { kind: "player", name: r.name, role: r.role, cls: r.cls, level: sheet.level, pos: gate, maxHp: sheet.maxHealth, sheet });
+    unit.group = Math.floor(index / 5) + 1;
+    return unit;
   });
   const run = newRunState(world, options.start);
   world.run = run;
@@ -106,8 +110,9 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
       unit.ai.controlled = true;
       // The human's character casts through the spell runner with its kit and no rotation (casters.ts casterDecider decides
       // nothing without one): its presses come through clientInput.ts (S2c2 Task 4). A class and role without a kit (specs.ts
-      // KITS: S2 builds the Blood Death Knight and S1 the Fire Mage) plays without spells: it moves, and nothing else.
-      if (KITS[`${unit.cls}:${unit.role}`]) enableCaster(unit, world.time);
+      // KITS: S2 builds the Blood Death Knight and S1 the Fire Mage), or whose human HUD is not built (specs.ts HUMAN_SPECS: the
+      // druid until S3c2), plays without spells: it moves, and nothing else.
+      if (KITS[`${unit.cls}:${unit.role}`] && HUMAN_SPECS.has(`${unit.cls}:${unit.role}`)) enableCaster(unit, world.time);
     }
   }
   // The spell runner's bots (casters.ts): after the human's slot is known, which enableCasters skips.

@@ -1107,7 +1107,7 @@ export class DkReplay {
       const dmg = this.#after<DamageD>(i, "SMSG_SPELLNONMELEEDAMAGELOG", spell.id, guid);
       const healLog = this.#after<HealD>(i, "SMSG_SPELLHEALLOG", spell.id, guid);
       let heal = 0;
-      for (const e of spell.effects) if ((e.effect === EFFECT.HEAL || e.effect === EFFECT.HEAL_PCT) && (mask === undefined || (mask >> e.i) & 1)) heal += launchHeal(dk, unit, spell, e, dk.rng!, ctx);
+      for (const e of spell.effects) if ((e.effect === EFFECT.HEAL || e.effect === EFFECT.HEAL_PCT) && (mask === undefined || (mask >> e.i) & 1)) heal += launchHeal(world, dk, unit, spell, e, dk.rng!, ctx, at);
       return {
         unit, miss: false, result: "hit" as const, damage: dmg ? dmg.damage + dmg.absorbed + dmg.resisted + dmg.blocked : 0, heal,
         crit: dmg ? dmg.crit : healLog ? healLog.crit : false, ...masked,

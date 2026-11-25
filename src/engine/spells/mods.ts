@@ -4,13 +4,13 @@
 // holds in the fight (Unit.auras, each effect at its base points or the amount its cast gave).
 
 import type { Aura, Unit } from "../types.ts";
-import { ATTR, AURA_EFFECTS, hasAttr, recordOf, type SpellInfo } from "./data.ts";
+import { ATTR, AURA_EFFECTS, hasAttr, recordOf, type SpellInfo, type SpellRecord } from "./data.ts";
 
 /** SpellModOp (SpellDefines.h l.82–114). */
 export const OP = {
   DAMAGE: 0, DURATION: 1, THREAT: 2, EFFECT1: 3, CHARGES: 4, RANGE: 5, RADIUS: 6, CRITICAL_CHANCE: 7, ALL_EFFECTS: 8, CASTING_TIME: 10, COOLDOWN: 11, EFFECT2: 12, IGNORE_ARMOR: 13,
   COST: 14, CRIT_DAMAGE_BONUS: 15, RESIST_MISS_CHANCE: 16, JUMP_TARGETS: 17, CHANCE_OF_SUCCESS: 18, ACTIVATION_TIME: 19, DAMAGE_MULTIPLIER: 20, GLOBAL_COOLDOWN: 21, DOT: 22, EFFECT3: 23, BONUS_MULTIPLIER: 24,
-  SPELL_COST_REFUND_ON_FAIL: 30,
+  PROC_PER_MINUTE: 26, RESIST_DISPEL_CHANCE: 28, SPELL_COST_REFUND_ON_FAIL: 30,
 } as const;
 
 /** AuraType numbers the engine reads (SpellAuraDefines.h, SAD l.73–366): the runner, melee.ts and the character sheet. */
@@ -49,7 +49,9 @@ export const AURA = {
  * `runesState`: Spell::m_runesState (S l.707, set by TakeRunePower S l.5678 and EffectActivateRune SE l.6106), the ready
  * mask before for SMSG_SPELL_GO's rune list (runes.ts emitRuneList); absent: 0.
  */
-export interface CastContext { spell: number; applied: string[]; castTime?: number; triggered?: true; triggeredBy?: number; originalCaster?: number; bloodBoilExecuted?: true; runesState?: number }
+/** `channelDest`: a channel's destination (AuraEffect::m_channelData's spellDst, SAE l.402) passed to its trigger (SetDstChannel, SAE l.6256–6259). */
+export interface CastContext { spell: number; applied: string[]; castTime?: number; triggered?: true; triggeredBy?: number; originalCaster?: number; bloodBoilExecuted?: true; runesState?: number;
+  channelDest?: { x: number; y: number; z?: number } }
 
 /**
  * AddPct (Util.h l.52–61): base + CalculatePct(base, pct), T(base × float(pct) / 100.0f) in float. `int`: an integer T (an
@@ -99,13 +101,23 @@ export function readingAuras<T>(unit: Unit, read: () => T): T {
   try { return read(); } finally { held = before; }
 }
 
+/**
+ * The aura effects a held entry applies on its holder: every aura effect of its spell, or for an area aura's application on a unit
+ * other than its owner (Aura.area) its area effects only, APPLY_AREA_AURA_PARTY 35 and _RAID 65 (FillTargetMap SA l.2933–2937: an
+ * APPLY_AURA effect goes to the owner alone).
+ */
+export function appliedEffects(unit: Unit, aura: Aura, record: SpellRecord): SpellRecord["effects"] {
+  const application = aura.area !== undefined && aura.area !== unit.id;
+  return record.effects.filter((e) => AURA_EFFECTS.has(e.effect) && (!application || e.effect === 35 || e.effect === 65));
+}
+
 /** The held auras' effects that pass `keep` (by aura type), after `out`, in auraEffectsOf's order. */
 function heldViews(unit: Unit, out: AuraEffectView[], keep: (aura: number) => boolean): AuraEffectView[] {
   for (const aura of unit.auras) {
     const record = recordOf(aura.spell);
     if (!record) continue;
     const key = auraKey(unit.id, aura);
-    for (const e of record.effects) if (AURA_EFFECTS.has(e.effect) && e.aura && keep(e.aura)) out.push({
+    for (const e of appliedEffects(unit, aura, record)) if (e.aura && keep(e.aura)) out.push({
       spell: aura.spell, aura: e.aura, amount: heldAmount(aura, e), misc: e.misc, miscB: e.miscB, source: aura.source, family: record.family,
       classMask: e.classMask, key, itemClass: record.itemClass, ...(aura.charges !== undefined ? { charges: aura.charges } : {}),
     });

@@ -11,7 +11,8 @@ for i in $(seq 1 30); do
   sleep 3
 done
 $A click "$NAME" >/dev/null
-$A click "Welt betreten" >/dev/null
+# A narrow page lays the delete button over "Welt betreten" (the click is refused): Enter does the same (CharacterSelect).
+$A click "Welt betreten" >/dev/null 2>&1 || $A key ENTER >/dev/null
 for i in $(seq 1 30); do
   $A lua "return UnitName('player')" 2>/dev/null | grep -q "\"$NAME\"" && { echo "in the world as $NAME"; exit 0; }
   sleep 3

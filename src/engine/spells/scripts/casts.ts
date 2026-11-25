@@ -55,6 +55,38 @@ export const SCRIPT_CASTS = {
   // Death Coil's damage 47632 at an enemy (DK l.1409). Its heal 47633 at a friendly undead (l.1403) is not built (the script throws
   // there), so it is not declared.
   spell_dk_death_coil: [47632],
+
+  // The Restoration Druid's scripts (spell_druid.cpp, D; enum DruidSpells l.31–105).
+  // Rejuvenation's Moonglade 2P check casts nothing (D l.1290–1342).
+  spell_dru_rejuvenation_moonglade_2_set: [],
+  // Lifebloom's expiry (D l.651–679): the mana back 64372 at the druid (l.674), then the bloom 33778 by the holder at itself (l.679).
+  spell_dru_lifebloom: [64372, 33778],
+  // Innervate's DoEffectCalcAmount casts nothing (D l.618–633).
+  spell_dru_innervate: [],
+  // Nourish's glyph only sets the hit heal (D l.2034–2070).
+  spell_dru_nourish: [],
+  // Wild Growth's target filter and its decay cast nothing (D l.1196–1236, l.2072–2111).
+  spell_dru_wild_growth: [],
+  // Barkskin's end only removes the Glyph of Barkskin's trigger 63058 (D l.337–340).
+  spell_dru_barkskin: [],
+  // Omen of Clarity's own hook casts 70721 only with the Balance T10 bonus (D l.280–281: not built, an error where held); its
+  // Clearcasting 16870 is the default PROC_TRIGGER_SPELL's.
+  spell_dru_omen_of_clarity: [],
+  // Living Seed's seed 48504 at the healed unit (D l.733); the seed's bloom 48503 by its holder at itself (D l.755).
+  spell_dru_living_seed: [48504],
+  spell_dru_living_seed_proc: [48503],
+  // Revitalize's mana 48542 and runic power 48543 (D l.1586–1604). Its rage 48541 and energy 48540 are not declared: no runner unit has
+  // rage or energy (runner.ts checkKit's "Not in S3"), and the script throws at those power types.
+  spell_dru_revitalize: [48542, 48543],
+  // The T10 4P bonus's Rejuvenation 70691, cast by the actor at no target (D l.1891); 70691's own target filter casts nothing (D l.1152–1194).
+  spell_dru_t10_restoration_4p_bonus_dummy: [70691],
+  spell_dru_t10_restoration_4p_bonus: [],
+
+  // The generic and item scripts the premades' items use (spell_generic.cpp, spell_item.cpp).
+  // The Coliseum healer trinket's CheckProc only (spell_generic.cpp l.434–460).
+  spell_gen_allow_proc_from_spells_with_cost: [],
+  // Echoes of Light's target filter casts nothing (spell_item.cpp l.1897–1918).
+  spell_item_echoes_of_light: [],
 } as const satisfies Record<string, readonly number[]>;
 
 /**

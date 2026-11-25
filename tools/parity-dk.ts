@@ -37,7 +37,7 @@ import { KITS, RAID_BUFFS, REFERENCE_SPELLS, specOf } from "../src/engine/charac
 import { recordOf } from "../src/engine/spells/data.ts";
 import { RUNE, RUNE_BASE_COOLDOWN } from "../src/engine/spells/runes.ts";
 import {
-  agent, Buffs, freeCode, guidOf, lua, markPackets, playerGuid, say, sleep, timedPacketsOf, waitFor, type TimedPacket,
+  agent, Buffs, freeCode, guidOf, lua, markPackets, playerGuid, readConfig, say, sleep, timedPacketsOf, waitFor, type TimedPacket,
 } from "./parity-drive.ts";
 import {
   decodeAddRunePower, decodeAttackerStateUpdate, decodeAttackStart, decodeAttackStop, decodeAuraUpdate, decodeCastFailed,
@@ -368,8 +368,16 @@ export function decodeKept(p: TimedPacket, mine: ReadonlySet<bigint>): { seq: nu
   return { seq: p.seq, at: p.at, opcode: p.opcode, d };
 }
 
+/** What stampClocks reads and writes of a fixture: S2b's DkFixture, S3b's DruidFixture (tools/parity-druid.ts). */
+export interface Clocked {
+  player: string;
+  packets: { at: number; serverAt: number; opcode: string; d: unknown; run?: number }[];
+  segments: { kind: string; run: number; fromAt: number; toAt: number; from: number; to: number }[];
+  clocks: { run: number; offset: number; jitter: number; driftPerHour: number }[];
+  clock: { offset: number; jitter: number };
+}
 /** The fixture's clocks from its packets (the player's goes), one per run, and every packet's serverAt from its run's. */
-export function stampClocks(fixture: DkFixture): void {
+export function stampClocks(fixture: Clocked): void {
   const clocks = new Map<number, ServerClock>();
   for (const p of fixture.packets) {
     const d = p.d as { caster?: string; time?: number };
@@ -410,8 +418,8 @@ const names = (): Record<number, string> => {
 };
 /** The buffs the setup applies, in its order: the spec's self buff (Frost Presence) and the raid buffs (Horn of Winter out if Valdris casts it). */
 const BUFFS = [...specOf("deathknight", "tank").self, ...RAID_BUFFS].filter((id) => !(DK_KIT.has(SPELL.hornOfWinter) && id === SPELL.hornOfWinter));
-const objects = () => (agent(["objects", "--limit", "500"]) as { objects: { guid: string; entry?: number; distance?: number }[] }).objects;
-const position = () => {
+export const objects = () => (agent(["objects", "--limit", "500"]) as { objects: { guid: string; entry?: number; distance?: number; at?: [number, number, number] }[] }).objects;
+export const position = () => {
   const p = (agent(["state"]) as { player?: { position?: { map: number; x: number; y: number; z: number; facing: number } } }).player?.position;
   if (!p) throw new Error("no player position in agent state");
   return p;
@@ -422,9 +430,9 @@ const position = () => {
  * press, src/browser/main.ts l.799) did not turn him in Task 7's probe, and the server refused the swings (SMSG_ATTACKSWING_BADFACING)
  * and Blood Strike (SPELL_FAILED_UNIT_NOT_INFRONT).
  */
-const goXyz = (p: { x: number; y: number; z: number }, facing?: { map: number; o: number }) =>
+export const goXyz = (p: { x: number; y: number; z: number }, facing?: { map: number; o: number }) =>
   say([`.go xyz ${p.x.toFixed(3)} ${p.y.toFixed(3)} ${p.z.toFixed(3)}${facing ? ` ${facing.map} ${facing.o.toFixed(4)}` : ""}`]);
-async function target(guid: string): Promise<void> {
+export async function target(guid: string): Promise<void> {
   // Up to five clicks: the NPC moves while it fights, and a click can miss it (Task 9's tank and wotn runs stopped so).
   for (let i = 0; i < 5; i++) {
     agent(["camera", "--at", guid, "--face"]);
@@ -437,7 +445,7 @@ async function target(guid: string): Promise<void> {
   throw new Error(`the unit 0x${guid} is not targeted`);
 }
 /** `.npc add temp` (cs_npc.cpp l.1309–1318): a TempSummon at the player's spot and facing, never saved. Its GUID (hex). */
-async function spawn(entry: number): Promise<string> {
+export async function spawn(entry: number): Promise<string> {
   const before = new Set(objects().filter((o) => o.entry === entry).map((o) => o.guid));
   say([`.npc add temp ${entry}`]);
   await sleep(2000);
@@ -625,29 +633,6 @@ function commits(): DkFixture["commits"] {
 
 /** The worldserver's values the engine assumes, each read by its key only (never the file). */
 const CONFIG_KEYS = { runicIncome: "Rate.RunicPower.Income", runicLoss: "Rate.RunicPower.Loss", mapUpdateInterval: "MapUpdateInterval", minWorldUpdateTime: "MinWorldUpdateTime", spellQueue: "SpellQueue.Enabled", spellQueueWindow: "SpellQueue.Window" } as const;
-const CONTAINER = "wotlk-browser-ac-worldserver";
-const DIST = ".pb-build/src/server/apps/worldserver/worldserver.conf.dist";
-function readConfig(): Record<keyof typeof CONFIG_KEYS, { value: number; from: string }> {
-  const sh = (cmd: string) => { try { return execFileSync("docker", ["exec", CONTAINER, "sh", "-c", cmd], { encoding: "utf8" }); } catch { return ""; } };
-  const dir = ["/azerothcore/env/dist/etc", "/azerothcore/etc"].find((d) => sh(`test -f ${d}/worldserver.conf && echo yes`).trim() === "yes");
-  if (!dir) throw new Error(`no worldserver.conf in ${CONTAINER} under /azerothcore/env/dist/etc or /azerothcore/etc: find the mount with docker inspect`);
-  const value = (line: string) => Number(line.split("=")[1]!.trim().replace(/^"|"$/g, ""));
-  const out = {} as Record<keyof typeof CONFIG_KEYS, { value: number; from: string }>;
-  for (const [name, key] of Object.entries(CONFIG_KEYS) as [keyof typeof CONFIG_KEYS, string][]) {
-    const pattern = `^${key.replace(/\./g, "\\.")} *=`;
-    // AzerothCore's environment override (AC_ + the key in capitals, dots as underscores) wins over the file.
-    const env = `AC_${key.replace(/\./g, "_").toUpperCase()}`;
-    const fromEnv = sh(`printenv ${env}`).trim();
-    if (fromEnv) { out[name] = { value: Number(fromEnv), from: env }; continue; }
-    const line = sh(`grep -E '${pattern}' ${dir}/worldserver.conf`).trim().split("\n")[0] ?? "";
-    if (line) { out[name] = { value: value(line), from: `${dir}/worldserver.conf` }; continue; }
-    const dist = readFileSync(DIST, "utf8").split("\n").find((l) => new RegExp(pattern).test(l));
-    if (!dist) throw new Error(`${key} is neither in the worldserver's config nor in ${DIST}`);
-    out[name] = { value: value(dist), from: `${DIST} (default)` };
-  }
-  return out;
-}
-
 async function probe(): Promise<void> {
   lua(collectorFor(GCD_SPELL));
   const player = playerGuid();
@@ -682,7 +667,7 @@ function loadFixture(file: string, kind: "dummy" | "npc", player: bigint, units:
     if (f.player !== guidText(player)) throw new Error(`${file} is ${f.player}'s capture, not ${guidText(player)}'s`);
     return f;
   }
-  const config = readConfig();
+  const config = readConfig(CONFIG_KEYS);
   return {
     source: `AzerothCore reference server via the reference client (tools/parity-dk.ts ${kind})`, taken: new Date().toISOString(), commits: commits(),
     config: { runicIncome: config.runicIncome.value, runicLoss: config.runicLoss.value, mapUpdateInterval: config.mapUpdateInterval.value, minWorldUpdateTime: config.minWorldUpdateTime.value },
@@ -888,7 +873,7 @@ async function done(): Promise<void> {
 }
 
 async function config(): Promise<void> {
-  console.log(JSON.stringify(readConfig(), null, 1));
+  console.log(JSON.stringify(readConfig(CONFIG_KEYS), null, 1));
 }
 
 const flag = (name: string) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1]; };

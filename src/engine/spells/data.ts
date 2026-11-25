@@ -18,7 +18,10 @@ export interface EffectData {
 }
 export interface CastData {
   castTime: number; recovery: number; categoryRecovery: number; category: number; gcdCategory: number; gcd: number; duration: number; maxDuration: number;
-  powerType: number; manaCost: number; manaCostPct: number; range: number; speed: number; dmgClass: number; attributesEx: number[];
+  powerType: number; manaCost: number; manaCostPct: number; range: number;
+  /** SpellRange.dbc's friendly maximum (field 4): GetSpellMaxRangeForTarget for a friendly target (O l.3974–3986). */
+  rangeFriendly: number;
+  speed: number; dmgClass: number; attributesEx: number[];
   baseLevel: number; spellLevel: number; maxLevel: number; stackAmount: number;
   interruptFlags: number; channelInterruptFlags: number; maxTargets: number;
   /** SpellRange.dbc's row (RangeEntry; 1 is "self only", exempt from CheckRange) and Spell.dbc's Targets (TARGET_FLAG_*). */
@@ -44,6 +47,8 @@ export interface CastData {
 }
 export interface SpellRecord {
   name: string; rank: string; attributes: number; family: number; familyFlags: [number, number, number]; school: number; effects: EffectData[]; cast?: CastData;
+  /** Spell.dbc's Stances and StancesNot (fields 12, 14): the shapeshift forms it needs and forbids, bit form − 1 (SI l.1468–1520). */
+  stances: number; stancesNot: number;
   /** AttributesEx1–7 (the same as cast.attributesEx where the spell has cast fields). */
   attributesEx: number[]; icon: number; itemClass: number;
   /** EquippedItemSubClassMask and EquippedItemInventoryTypeMask (Spell.dbc fields 69, 70). */
@@ -73,13 +78,21 @@ export interface ProcEntry {
 
 const D = data as unknown as {
   spells: Record<string, SpellRecord>; spellBonus: Record<string, SpellBonus>; spellThreat: Record<string, ThreatEntry>;
-  spellProc: Record<string, ProcEntry>; procConditioned: number[]; spellScripts: Record<string, string[]>; ranks: Record<string, number>; rankChains: Record<string, number[]>;
+  spellProc: Record<string, ProcEntry>; procConditions: Record<string, ProcCondition[]>; forms: Record<string, number>; spellScripts: Record<string, string[]>; ranks: Record<string, number>; rankChains: Record<string, number[]>;
   moduleCasts: Record<string, ModuleCast>; moduleSpells: Record<string, SpellRecord>; absentSpells: number[]; serverOnlySpells: number[];
   creatureEntries: Record<string, [number, number, number, number]>; creatureImmunities: Record<string, CreatureImmunity>;
   creatureCombat: Record<string, CreatureCombat>;
 };
-/** The spells whose proc has conditions (SA l.2323–2327). */
-const PROC_CONDITIONED: ReadonlySet<number> = new Set(D.procConditioned);
+/** A CONDITION_SOURCE_TYPE_SPELL_PROC row (ConditionMgr: ConditionTarget 0 the actor, 1 the action target, SA l.2325). */
+export interface ProcCondition { target: number; type: number; value1: number; value2: number; negative: boolean; elseGroup: number }
+/** The spell's proc conditions (SA l.2323–2327), none for most. */
+export const procConditionsOf = (id: number): readonly ProcCondition[] => D.procConditions[id] ?? [];
+/** SpellShapeshiftForm.dbc's flags1 of a form (SI l.1489–1494 reads it); a form no spec takes is an error. */
+export function formFlagsOf(form: number): number {
+  const flags = D.forms[form];
+  if (flags === undefined) throw new Error(`form ${form}: its SpellShapeshiftForm flags are not exported (tools/character-data.ts forms)`);
+  return flags;
+}
 /** The triggers neither Spell.dbc nor spell_dbc has (the export's absentSpells). */
 const ABSENT: ReadonlySet<number> = new Set(D.absentSpells);
 /** The exported spells the client's Spell.dbc lacks in enGB or deDE (the export's serverOnlySpells, from spell_dbc). */
@@ -92,7 +105,7 @@ const SERVER_ONLY: ReadonlySet<number> = (() => {
 /** SpellEffects (SharedDefines.h). */
 export const EFFECT = {
   SCHOOL_DAMAGE: 2, DUMMY: 3, APPLY_AURA: 6, HEAL: 10, PERSISTENT_AREA_AURA: 27, ENERGIZE: 30, LEARN_SPELL: 36, POWER_BURN: 62, TRIGGER_SPELL: 64,
-  INTERRUPT_CAST: 68, SCRIPT_EFFECT: 77, ATTACK_ME: 114, HEAL_PCT: 136, ACTIVATE_RUNE: 146,
+  INTERRUPT_CAST: 68, SCRIPT_EFFECT: 77, ATTACK_ME: 114, HEAL_PCT: 136, ACTIVATE_RUNE: 146, DISPEL: 38,
   WEAPON_DAMAGE_NOSCHOOL: 17, WEAPON_PERCENT_DAMAGE: 31, WEAPON_DAMAGE: 58, NORMALIZED_WEAPON_DMG: 121,
 } as const;
 /** The weapon-damage effects, all handled by Spell::EffectWeaponDmg (SpellEffects.cpp l.89, 103, 130, 193). */
@@ -112,6 +125,8 @@ export const PREVENTION = { SILENCE: 1, PACIFY: 2 } as const;
 export const AURA_EFFECTS: ReadonlySet<number> = new Set([EFFECT.APPLY_AURA, 35, 65]);
 /** SpellDmgClass. */
 export const DMG_CLASS = { NONE: 0, MAGIC: 1, MELEE: 2, RANGED: 3 } as const;
+/** AuraStateType (SharedDefines.h l.1280–1303): AURA_STATE_SWIFTMEND 15, the one the runner reads (Swiftmend's TargetAuraState). */
+export const AURA_STATE = { SWIFTMEND: 15 } as const;
 /**
  * Attribute bits read by the runner (src/server/shared/SharedDefines.h): `ex` 0 is Attributes, 1–7 are
  * AttributesEx1–7 (attributesEx[ex - 1]).
@@ -205,13 +220,17 @@ export function spellInfo(id: number): SpellInfo {
 }
 
 /** A boss module's cast as EffectInterruptCast reads it (SE l.3953–3958), from bosses/casts.ts; one not listed there is an error. */
-export interface ModuleCast { name: string; school: number; preventionType: number; interruptFlags: number; channelInterruptFlags: number }
+export interface ModuleCast { name: string; school: number; preventionType: number; interruptFlags: number; channelInterruptFlags: number;
+  /** Spell.dbc's Dispel (field 2): DISPEL_CURSE 2 for Curse of Torpor 71237. */
+  dispel: number }
 /** A boss module's damage or melee spell (bosses/casts.ts MODULE_DAMAGE) as a SpellInfo; one not listed there is an error. */
 export function moduleSpellInfo(id: number): SpellInfo {
   const record = D.moduleSpells[id];
   if (!record?.cast) throw new Error(`spell ${id}: not a module damage spell of src/engine/bosses/casts.ts MODULE_DAMAGE (run node tools/character-data.ts)`);
   return { ...record, id, cast: record.cast };
 }
+/** Whether the spell is a boss module's cast of bosses/casts.ts (moduleCastOf has its fields). */
+export const isModuleCast = (id: number): boolean => D.moduleCasts[id] !== undefined;
 export function moduleCastOf(id: number): ModuleCast {
   const c = D.moduleCasts[id];
   if (!c) throw new Error(`spell ${id}: not a module cast of src/engine/bosses/casts.ts (its interrupt fields are not exported)`);
@@ -338,11 +357,10 @@ export function generatedProcEntry(r: SpellRecord): ProcEntry | undefined {
 
 /**
  * A spell's proc entry (SpellMgr::GetSpellProcEntry): its spell_proc row with the DBC's flags, charges and chance
- * where the row has 0 (SM l.2119–2126), else the generated one, else none (it cannot proc). A spell whose proc has
- * conditions (CONDITION_SOURCE_TYPE_SPELL_PROC, SA l.2323–2327) throws: they are not built.
+ * where the row has 0 (SM l.2119–2126), else the generated one, else none (it cannot proc). Its conditions
+ * (CONDITION_SOURCE_TYPE_SPELL_PROC, SA l.2323–2327) are procConditionsOf's; procs.ts checks them where AzerothCore does.
  */
 export function procOf(id: number): ProcEntry | undefined {
-  if (PROC_CONDITIONED.has(id)) throw new Error(`spell ${id}'s proc has conditions (CONDITION_SOURCE_TYPE_SPELL_PROC, SpellAuras.cpp l.2323–2327): not built`);
   const row = D.spellProc[id], record = D.spells[id];
   if (!row) return record ? generatedProcEntry(record) : undefined;
   const charges = row.charges || record?.procCharges || 0, chance = !row.chance && !row.ppm ? record?.procChance ?? 0 : row.chance;
@@ -365,21 +383,22 @@ export const chainOf = (first: number): readonly number[] => D.rankChains[first]
 
 /** Tests only: the definitions in force per spell, newest last, and the real data under them. */
 const testLayers = new Map<number, {
-  layers: { record: SpellRecord; proc: ProcEntry | undefined; bonus: SpellBonus | undefined; scripts: readonly string[] | undefined }[];
-  record: SpellRecord | undefined; proc: ProcEntry | undefined; bonus: SpellBonus | undefined; scripts: string[] | undefined;
+  layers: { record: SpellRecord; proc: ProcEntry | undefined; bonus: SpellBonus | undefined; scripts: readonly string[] | undefined; conditions: readonly ProcCondition[] | undefined }[];
+  record: SpellRecord | undefined; proc: ProcEntry | undefined; bonus: SpellBonus | undefined; scripts: string[] | undefined; conditions: ProcCondition[] | undefined;
 }>();
 
 /**
  * Tests only: a synthetic record, proc row, spell_bonus_data row and spell_script_names in the data for the test's
  * process; returns the undo (call it in `t.after`). Without `proc` the spell has no spell_proc row while it is defined,
- * without `bonus` no spell_bonus_data row (U l.8654–8680 reads it), without `scripts` no script. Definitions of one spell nest:
+ * without `bonus` no spell_bonus_data row (U l.8654–8680 reads it), without `scripts` no script, without `conditions` no proc
+ * condition (SA l.2323–2327). Definitions of one spell nest:
  * the newest one in force is shown, and the real data comes back when the last is undone, in any order. The rule
  * under test stays AzerothCore's; only its input is made up.
  */
-export function defineSpellForTest(id: number, record: SpellRecord, proc?: ProcEntry, bonus?: SpellBonus, scripts?: readonly string[]): () => void {
+export function defineSpellForTest(id: number, record: SpellRecord, proc?: ProcEntry, bonus?: SpellBonus, scripts?: readonly string[], conditions?: readonly ProcCondition[]): () => void {
   let entry = testLayers.get(id);
-  if (!entry) testLayers.set(id, entry = { layers: [], record: D.spells[id], proc: D.spellProc[id], bonus: D.spellBonus[id], scripts: D.spellScripts[id] });
-  const layer = { record, proc, bonus, scripts };
+  if (!entry) testLayers.set(id, entry = { layers: [], record: D.spells[id], proc: D.spellProc[id], bonus: D.spellBonus[id], scripts: D.spellScripts[id], conditions: D.procConditions[id] });
+  const layer = { record, proc, bonus, scripts, conditions };
   entry.layers.push(layer);
   showTestLayer(id);
   let undone = false;
@@ -393,10 +412,11 @@ export function defineSpellForTest(id: number, record: SpellRecord, proc?: ProcE
 
 function showTestLayer(id: number): void {
   const entry = testLayers.get(id)!, top = entry.layers.at(-1);
-  const shown = top ?? { record: entry.record, proc: entry.proc, bonus: entry.bonus, scripts: entry.scripts };
+  const shown = top ?? { record: entry.record, proc: entry.proc, bonus: entry.bonus, scripts: entry.scripts, conditions: entry.conditions };
   if (shown.record) D.spells[id] = shown.record; else delete D.spells[id];
   if (shown.proc) D.spellProc[id] = shown.proc; else delete D.spellProc[id];
   if (shown.bonus) D.spellBonus[id] = shown.bonus; else delete D.spellBonus[id];
   if (shown.scripts) D.spellScripts[id] = [...shown.scripts]; else delete D.spellScripts[id];
+  if (shown.conditions) D.procConditions[id] = [...shown.conditions]; else delete D.procConditions[id];
   if (!top) testLayers.delete(id);
 }

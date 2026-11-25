@@ -1,0 +1,133 @@
+// Dispels (stage S3a2 Task 15): Unit::GetDispellableAuraList (U l.5682–5742), Spell::EffectDispel (SE l.2720–2815) with
+// Aura::CalcDispelChance (SA l.1255–1274), and Unit::RemoveAurasDueToSpellByDispel (U l.5002–5062) with the AfterDispel hook; CheckCast's
+// SPELL_FAILED_NOTHING_TO_DISPEL (S l.6289–6330) is castable.ts's, through dispelRefusal here. The random pick and the roll come from the
+// dispelling caster's unit stream (urand and roll_chance_i draw from the server's one generator; ours is per unit, as everywhere).
+
+import type { Aura, Unit, World } from "../types.ts";
+import { emit } from "../world.ts";
+import { range, type Rng } from "../rng.ts";
+import { removeAuraEntry } from "../combat.ts";
+import { EFFECT, hasAttr, isModuleCast, moduleCastOf, recordHasAttr, recordOf, scriptNamesOf, spellInfo, type EffectData, type SpellInfo } from "./data.ts";
+import { applyModF, auraSum, OP, type CastContext } from "./mods.ts";
+import { isPositiveSpell } from "./procs.ts";
+import { forwardAssistThreat, isAreaEffect } from "./cast.ts";
+import { effectValue } from "./damage.ts";
+import { isInRaidWith } from "./friendly.ts";
+import { reduceStacks } from "./auras.ts";
+import { auraScripts, inScript } from "./hooks.ts";
+import { holds } from "./scripts/common.ts";
+
+/** DispelType (SharedDefines.h l.1375–1390): MAGIC 1, DISEASE 3, ALL 7 and DISPEL_ALL_MASK; MECHANIC_BANISH 18 (SD). */
+const DISPEL_MAGIC = 1, DISPEL_DISEASE = 3, DISPEL_ALL = 7, DISPEL_ALL_MASK = (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4), MECHANIC_BANISH = 18;
+/** SPELL_AURA_MOD_DISPEL_RESIST 235 (SpellAuraDefines.h l.298); Unholy Blight's 50536 (U l.5685). */
+const MOD_DISPEL_RESIST = 235, UNHOLY_BLIGHT = 50536;
+/** SPELL_ATTR7_DISPEL_REMOVES_CHARGES (SD l.639), SPELL_ATTR0_NO_IMMUNITIES (SD l.399), SPELL_ATTR1_INITIATE_COMBAT (SD l.416). */
+const DISPEL_REMOVES_CHARGES = { ex: 7, bit: 0x00000400 }, NO_IMMUNITIES = { ex: 0, bit: 0x20000000 }, INITIATE_COMBAT = { ex: 1, bit: 0x00000200 };
+
+/** SpellInfo::GetDispelMask(type) (SI l.1980–1987). */
+export const dispelMaskOf = (type: number): number => (type === DISPEL_ALL ? DISPEL_ALL_MASK : (1 << type) >>> 0);
+
+/** An aura's Dispel: a runner aura's record's; a boss module's aura (no `since`) its module cast's (bosses/casts.ts); else none. */
+function dispelOf(aura: Aura): number {
+  if (aura.since !== undefined) return recordOf(aura.spell)?.dispel ?? 0;
+  return isModuleCast(aura.spell) ? moduleCastOf(aura.spell).dispel : 0;
+}
+
+/**
+ * GetDispellableAuraList (U l.5682–5742): the target's visible auras (a sheet's passive is not one: no passive, l.5715) the mask meets
+ * (the aura's GetDispelMask, l.5718), each with its count (its charges with SPELL_ATTR7_DISPEL_REMOVES_CHARGES, else its stacks, l.5736–5739):
+ * - the target's reaction to the caster: friendly for a raid player at a raid player (friendly.ts isInRaidWith), else hostile (l.5688–5689;
+ *   no neutral unit here);
+ * - a magic aura only when its positivity differs (l.5720–5726): a friend removes no positive magic, an enemy no negative magic; a boss
+ *   module's magic aura is an error (its positivity is not built);
+ * - a banish only for a dispel with SPELL_ATTR0_NO_IMMUNITIES (l.5729–5732);
+ * - no disease under Unholy Blight 50536 (l.5685–5686).
+ */
+export function dispellableList(caster: Unit, target: Unit, mask: number, dispel: SpellInfo): { aura: Aura; count: number }[] {
+  if (mask & (1 << DISPEL_DISEASE) && holds(target, UNHOLY_BLIGHT)) mask &= ~(1 << DISPEL_DISEASE);
+  const positive = isInRaidWith(caster, target);
+  const out: { aura: Aura; count: number }[] = [];
+  for (const aura of target.auras) {
+    if (!(dispelMaskOf(dispelOf(aura)) & mask)) continue;
+    const record = recordOf(aura.spell);
+    if (dispelOf(aura) === DISPEL_MAGIC) {
+      if (aura.since === undefined) throw new Error(`${target.name}'s module aura ${aura.spell}: a magic dispel needs its positivity, not built`);
+      if (isPositiveSpell(spellInfo(aura.spell)) === positive) continue;
+    }
+    if (record?.mechanic === MECHANIC_BANISH && !hasAttr(dispel, NO_IMMUNITIES)) continue;
+    const count = record && recordHasAttr(record, DISPEL_REMOVES_CHARGES) ? aura.charges ?? 0 : aura.stacks ?? 1;
+    if (count > 0) out.push({ aura, count });
+  }
+  return out;
+}
+
+/**
+ * CheckCast's dispel part (S l.6289–6330), for an untriggered cast at a unit: a spell whose effects are all dispels (another effect ends
+ * it), none at an area and without SPELL_ATTR1_INITIATE_COMBAT, with a dispel mask: true (SPELL_FAILED_NOTHING_TO_DISPEL) when the
+ * target's GetDispellableAuraList is empty. The sanctuary case (l.6312–6323) needs PvP: not reached.
+ */
+export function nothingToDispel(caster: Unit, target: Unit, spell: SpellInfo): boolean {
+  let mask = 0;
+  for (const e of spell.effects) {
+    if (e.effect !== EFFECT.DISPEL) return false;
+    if (isAreaEffect(e) || hasAttr(spell, INITIATE_COMBAT)) return false;
+    mask |= dispelMaskOf(e.misc);
+  }
+  return mask !== 0 && dispellableList(caster, target, mask, spell).length === 0;
+}
+
+/**
+ * Aura::CalcDispelChance (SA l.1255–1274): 100 − the aura caster's SPELLMOD_RESIST_DISPEL_CHANCE on the aura's spell (from 0; a runner caster
+ * with a sheet) − for an offensive dispel the target's SPELL_AURA_MOD_DISPEL_RESIST (GetTotalAuraModifier), the resist within 0–100.
+ */
+function dispelChance(world: World, aura: Aura, target: Unit, offensive: boolean): number {
+  let resist = 0;
+  const auraCaster = world.units[aura.source];
+  if (auraCaster?.sheet && aura.since !== undefined) resist = Math.trunc(applyModF(auraCaster, spellInfo(aura.spell), OP.RESIST_DISPEL_CHANCE, 0));
+  if (offensive) resist += auraSum(target, MOD_DISPEL_RESIST);
+  return 100 - Math.min(100, Math.max(0, resist));
+}
+
+/**
+ * Spell::EffectDispel (SE l.2720–2815) at HIT_TARGET:
+ * - its dispel mask from the effect's misc (GetDispelMask, l.2733–2734), the list (l.2736–2739);
+ * - `damage` attempts while the list lasts (l.2746): a random entry (urand, l.2749), its chance (l.2752); a chance of 0 leaves the list
+ *   without an attempt (l.2754–2757); roll_chance_i (`chance > irand(0, 99)`, Random.h): a success counts one charge for that aura, merged per
+ *   aura, and the entry's count falls (gone at 0, l.2762–2775); a failure counts too (SMSG_DISPEL_FAILED, l.2776–2786, not on our stream);
+ * - at a friend the assist threat 0 (ForwardThreatForAssistingMe, l.2792–2794);
+ * - each success: the dispel event (SMSG_SPELLDISPELLOG, l.2799–2811) and RemoveAurasDueToSpellByDispel (U l.5002–5062): OnDispel (none
+ *   built), ModCharges or ModStackAmount(−removed, AURA_REMOVE_BY_ENEMY_SPELL) (auras.ts reduceStacks; a module aura, one application, goes
+ *   whole), then AfterDispel (hooks.ts AuraScript.afterDispel); the family cases (Noxious Stings, Icy Clutch, l.5024–5051) are none of ours.
+ * A charges-based aura (DISPEL_REMOVES_CHARGES) is ModCharges: not built (an error).
+ */
+export function effectDispel(world: World, caster: Unit, target: Unit, spell: SpellInfo, e: EffectData, rng: Rng, at: number, ctx?: CastContext): void {
+  const list = dispellableList(caster, target, dispelMaskOf(e.misc), spell);
+  if (!list.length) return;
+  const friendly = isInRaidWith(caster, target);
+  const damage = effectValue(caster, spell, e, rng, ctx);
+  const success: { aura: Aura; removed: number }[] = [];
+  for (let count = 0; count < damage && list.length;) {
+    const i = range(rng, 0, list.length - 1);
+    const entry = list[i]!;
+    const chance = dispelChance(world, entry.aura, target, !friendly);
+    if (!chance) { list.splice(i, 1); continue; }
+    if (chance > range(rng, 0, 99)) {
+      const known = success.find((s) => s.aura === entry.aura);
+      if (known) known.removed++; else success.push({ aura: entry.aura, removed: 1 });
+      if (--entry.count <= 0) list.splice(i, 1);
+    }
+    count++;
+  }
+  if (friendly) forwardAssistThreat(world, caster, target, 0, spell);
+  for (const { aura, removed } of success) {
+    emit(world, { e: "dispel", source: caster.id, unit: target.id, spell: spell.id, aura: aura.spell });
+    const record = recordOf(aura.spell);
+    if (aura.since === undefined) { removeAuraEntry(world, target, aura, "enemySpell", at); continue; }
+    if (record && recordHasAttr(record, DISPEL_REMOVES_CHARGES)) throw new Error(`aura ${aura.spell}: a dispel's ModCharges (SPELL_ATTR7_DISPEL_REMOVES_CHARGES, U l.5013–5014) is not built`);
+    reduceStacks(world, target, aura, removed, at);
+    for (const name of scriptNamesOf(aura.spell)) {
+      const hook = auraScripts[name]?.afterDispel;
+      if (hook) inScript(name, () => hook(world, target, aura, removed, at));
+    }
+  }
+}

@@ -58,6 +58,15 @@ export function noInitialThreat(spell: SpellInfo): boolean {
 }
 
 /**
+ * SPELL_ATTR0_CU_DIRECT_DAMAGE's effects (SpellMgr::LoadSpellInfoCustomAttr, SpellMgr.cpp l.3380–3388): SCHOOL_DAMAGE 2, WEAPON_DAMAGE
+ * 58, WEAPON_DAMAGE_NOSCHOOL 17, NORMALIZED_WEAPON_DMG 121, WEAPON_PERCENT_DAMAGE 31, HEAL 10. spell_custom_attr's rows can set it too
+ * (l.3213–3288): none of the druid's, the Death Knight's or the Fire Mage's spells has a row (procs.ts POSITIVITY_CHECKED's notes).
+ */
+const DIRECT_DAMAGE_EFFECTS: ReadonlySet<number> = new Set([2, 58, 17, 121, 31, 10]);
+/** SpellInfo's SPELL_ATTR0_CU_DIRECT_DAMAGE (stage S3a2, Omen of Clarity's CheckProc D l.262). */
+export const directDamage = (spell: SpellInfo): boolean => spell.effects.some((e) => DIRECT_DAMAGE_EFFECTS.has(e.effect));
+
+/**
  * HandleThreatSpells' amount before the split (S l.5801–5811), a float: with a spell_threat row its apPctMod × the caster's
  * GetTotalAttackPowerValue(BASE_ATTACK) when not 0, plus its flatMod; else the spell's SpellLevel unless NO_INITIAL_THREAT.
  */

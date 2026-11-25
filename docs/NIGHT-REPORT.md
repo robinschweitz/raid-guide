@@ -4332,3 +4332,111 @@ l.640–694, now `combat.ts reselectVictim`) is unchanged; only when it runs cha
 the 30 s scenario criterion 232 ms in the full run, 82–84 ms alone. `npx tsc --noEmit -p .`: clean. `node tools/golden.ts`: all 36
 runs identical. New tests: `engine-boss-summons.test.ts` (3), `engine-threat-timer.test.ts` (4); the victim-switch tests call
 `reselectVictim` for the rule.
+
+## Restoration Druid S3a: the kit, heals, HoTs, mana, the procs, the items (25 Nov 2026)
+
+Plans `docs/superpowers/plans/2026-11-25-resto-druid-s3a1.md` (Tasks 1–9) and `...-s3a2.md` (Tasks 10–20), spec
+`docs/superpowers/specs/2026-11-25-resto-druid-s3-design.md`. Engine only: Khaonan's premade casts through the spell runner as
+AzerothCore casts it, but no fight casts it yet. Khaonan stays on the healer model until S3c1, and the human's healer stays off the
+runner until S3c2 (`HUMAN_SPECS`). Not committed; the files are staged.
+
+**Built.**
+- **The heal path** (heal.ts): one heal event with healing done (spell_bonus_data, healing power, the level penalty, the stacks),
+  healing taken (MOD_HEALING_PCT, MOD_HOT_PCT, Nourish's ×1.2), the crit and the overheal, plus the caster's heal log. HoTs
+  (PERIODIC_HEAL): the amount at apply, the done percent at each tick, no haste on ticks, the refresh, stacking (Lifebloom and its bloom).
+- **Raid targets** (friendly.ts): friendly targets, the friendly range, IsInRaidWith and IsInPartyWith, raid subgroups (`Unit.group`).
+- **Mana:** costs with the base-mana share, the five-second rule, Spirit regeneration with Intensity and Living Spirit, Innervate
+  (PERIODIC_ENERGIZE). Healing threat goes to the healed unit's enemies, with SpellLevel and Subtlety.
+- **Area auras** (areaAura.ts): owned raid and party auras on the 500 ms map (Tree of Life's 34123), and held ones (Tranquility's).
+- **The kit:** Healing Touch, Rejuvenation, Regrowth, Lifebloom, Swiftmend, Innervate, Nourish (its glyph), Wild Growth (the raid's
+  lowest, its decay, its glyph, the T10 2P), Tranquility (a channel over the caster's party), Nature's Swiftness, Barkskin and Remove
+  Curse (dispel.ts, with Lifebloom's dispel bloom). Tree of Life's form rules (CheckShapeshift) and Master Shapeshifter for all forms.
+- **The talents with a proc or a script:**
+  - Omen of Clarity with procs per minute (procs.ts `ppmChance`) and Clearcasting;
+  - Nature's Grace (16886, +20 % casting speed);
+  - Living Seed (the seed, its bloom);
+  - Revitalize (its proc condition: CONDITION_AURA is now built, procs.ts `conditionsMet`).
+- **The items:**
+  - the T10 2P and 4P (70691: a Rejuvenation at the lowest raid member without one);
+  - the relic (Soothing, +32 healing power a stack);
+  - Althor's Abacus (Echoes of Light, the lowest raid member by health percent);
+  - the Coliseum trinket (Energized, held MOD_POWER_REGEN in runner.ts regenerate);
+  - the meta gem (600 mana).
+  New script files: `scripts/generic.ts` and `scripts/items.ts`.
+- **A model unit's taken procs** (procs.ts `procModelVictim`, from combat.ts dealDamage): a model unit raises the runner auras it holds.
+- **The full premade enables**, with and without the ICC buffs and the guide's gems (tests/engine-druid-kit.test.ts). The runner druid's
+  defensive is Barkskin.
+
+**Where AzerothCore differs from the spec or the plans** (the code won).
+- Mana regenerates at every update, not on the 2 s tick (P l.1803–1813); only health, rage and runic power wait for it.
+- A HoT's MOD_HEALING_DONE_PERCENT counts at each tick, not at apply (SAE l.584–592, l.6667–6668). Master Shapeshifter's +4 % thus acts
+  on every tick of a HoT cast before it.
+- Lifebloom's recast at 3 stacks recalculates its amounts and resets its tick timer (SA l.1048–1078, SAE l.651–664). A refresh resets
+  every HoT's tick timer. So a decider that recasts Rejuvenation every GCD never sees a tick. The tests now recast only when the target
+  holds none.
+- Swiftmend takes another druid's HoT when its caster has none on the target. AURA_STATE_SWIFTMEND is not per caster
+  (SharedDefines.h l.1306–1307; SE l.1583–1605).
+- Innervate's 225 % is BasePoints 224 + 1 over 10 ticks: 786 mana a second at base mana 3496 (D l.623–628).
+- Healing threat: a HoT tick's goes with the modifiers, an energize tick's without them (SAE l.6701–6705, l.6873).
+- Vampiric Blood and the Tree aura do not stack: SpellHealingBonusTaken takes the largest positive MOD_HEALING_PCT only (U l.9497–9499).
+- Healing Touch and Nourish are castable in Tree of Life. Form 2's flags make it a stance (SI l.1489–1508), so no kit spell is
+  refused in the form.
+- The new refusals "shapeshift" and "dispel" have our own words in enGB and deDE. docs/BROWSER-TEXT.md names the client's GlobalStrings.lua
+  line each one stands for (SPELL_FAILED_NOT_SHAPESHIFT, _ONLY_SHAPESHIFT, _NOTHING_TO_DISPEL).
+- Master Shapeshifter is built for all four of its boosts (48420, 48418, 48421, 48422; SAE l.1575–1608), not only Tree of Life's.
+- Nature's Splendor 57865 is in the premade: Rejuvenation lasts 18 s with 6 ticks, Regrowth 27 s, Lifebloom 9 s.
+- Nourish's ×1.2 checks the HoT's family flags without its family (U l.9512–9529, flag96::HasFlag), as the code reads.
+- Area auras: a unit owns only its own spells (its form passives), never the raid buffs it receives (areaAura.ts RECEIVED).
+- Wild Growth's effect 1 targets TARGET_DEST_DEST 87 with 31. It keeps the destination of effect 0 and takes effect 0's list
+  (D l.1222–1225).
+- Tranquility's destination: a self channel's is the caster's position at its start (InitExplicitTargets S l.810–822). Its ticks hit
+  the party there.
+- A banish is skipped in a dispel's list, not thrown (GetDispellableAuraList U l.5729–5732, without SPELL_ATTR0_NO_IMMUNITIES).
+- Omen of Clarity's procs per minute read the spell's base cast time, with a floor of 1500 ms (SA l.2405–2421, U l.10288–10300). They
+  read it at heal events too. Nature's Swiftness does not change that cast time.
+- Living Seed's 30 is the seed's share, and its chance is the DBC's 100 (SM l.2119–2126). The seed's bloom 48503 is cast by the seeded
+  unit, with the druid as its original caster: Unit::CastSpell takes the triggering aura's caster (U l.1387–1390). The plan said
+  "no original caster".
+- Revitalize's condition aura 70405 is "Mutated Transformation", which triggers 70402. The export now adds a condition's aura before
+  the trigger closure (tools/character-data.ts).
+- The T10 4P's 70691 lasts 18 s, not 15 s. SPELLMOD_DURATION ignores SPELL_ATTR3_IGNORE_CASTER_MODIFIERS (SI l.1356–1361), so Nature's
+  Splendor counts. Its tick still takes the caster's MOD_HEALING_DONE_PERCENT (SAE l.6667–6668 reads no attribute); only its amount
+  at apply skips the done bonus.
+- A script's FinishCast in the target selection now ends a triggered cast before its launch, with nothing sent (S l.4035–4042). A
+  FinishCast in a cast of the runner's own is an error.
+- Wild Growth falls by 1.4 % a tick with the premade's T10 2P (D l.2084–2088), not 2 %.
+- The Coliseum trinket's Holy Nova exception is built as written (it returns whether the spell heals, G l.448–450), not thrown.
+
+**Decisions taken with Fable (25 Nov 2026).**
+1. The overheal stays in the caster's heal log through S3a and S3b. The stream's heal event gains it in S3c1, as a golden step.
+2. Raid subgroups: five per group, in the raid's order.
+3. The human healer stays off the runner until S3c2.
+4. Tree of Life 33891 is the sheet's self buff, not a cast.
+5. Model units raise their taken procs for the runner auras they hold. Revitalize at a model unit rolls its 15 % and then gives
+   nothing: the roll comes before the power switch (D l.1579–1580), so the random stream keeps AzerothCore's order.
+6. The runner uses kit spells only. Survival Instincts 61336 is marked feral (defensiveTable.ts), so the healer skips it and Barkskin's
+   check stays strict.
+7. Nature's Splendor 57865 is in the premade (durations above).
+Also: Abomination's Might 53138 stays on its owner alone (see the open points).
+
+**Open points.** See `runner.ts` above `checkKit` ("Not in S3" and "Open points S3a adds"). The main ones:
+- **Abomination's Might 53138** stays self-only until the raid-buff stage (areaAura.ts SELF_ONLY_OWN). Owning it would spread it to
+  the raid and change every golden run.
+- **A model unit's MOD_HEALING_PCT:** healTakenModifier multiplies the modelled defensives' [I] healing on top of the runner's Tree
+  aura. AzerothCore takes only the largest positive.
+- **Barkskin's Dazed proc:** its PROC_TRIGGER_SPELL of Dazed 50411 has chance 0 (DBC procChance 0) and never procs. No test walks its
+  event path.
+- **REDUCE_PUSHBACK** (Barkskin, Nature's Focus) is held and read by nobody: the runner has no spell pushback.
+- **Smaller ones:**
+  - procs per minute of a white swing read the main hand unless the event is the off hand's; a ranged weapon spell's rate is an error;
+  - a creature's cast through the runner is not built;
+  - the area order by unit id and a dispel's urand set the rolls.
+
+**For the owner to know.** The full druid premade now passes the kit check. S3c1 puts Khaonan on the runner. It also adds the
+overheal to the heal event and gives the bot Barkskin's trigger.
+
+**Checked.** `npm test`: 1 263 tests, 1 260 pass, 2 skipped, 1 todo (the Deathwhisper wave run), 0 fail. `npx tsc --noEmit -p .`:
+clean. `node tools/golden.ts`: all 36 runs identical after every task. `node tools/parity-mutants.ts`: 16 killed, 1 expected survivor (Spell Deflection on the dodge chance) of 17. New tests in
+S3a2's last batch: `engine-druid-procs` (6), `engine-druid-seed` (7), `engine-druid-t10` (2), `engine-druid-items` (5),
+`engine-druid-kit` (3).
+**Not looked at:** the browser (S3a is engine only), and AzerothCore reference runs for the druid (S3b captures them).

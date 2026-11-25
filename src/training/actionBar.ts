@@ -83,6 +83,9 @@ export function buttonState(view: CasterView, spell: number): ButtonState {
  * - casting: SPELL_FAILED_SPELL_IN_PROGRESS (S l.3638–3642); dead: SPELL_FAILED_CASTER_DEAD (S l.5877–5878); cooldown and gcd:
  *   SPELL_FAILED_NOT_READY (S l.5901–5925); aura: SPELL_FAILED_CASTER_AURASTATE (S l.6003–6006); health: the same (CheckPower
  *   S l.7463–7468); range: SPELL_FAILED_OUT_OF_RANGE (S l.7401); moving: SPELL_FAILED_MOVING (S l.3695).
+ * - shapeshift: SPELL_FAILED_NOT_SHAPESHIFT and SPELL_FAILED_ONLY_SHAPESHIFT (SI l.1477–1518), one refusal of ours; the line shows
+ *   NOT_SHAPESHIFT (ONLY_SHAPESHIFT's text takes the form's name, `Must be in %s`: an open point while no kit spell is refused in a form).
+ * - dispel: SPELL_FAILED_NOTHING_TO_DISPEL (S l.6326–6327).
  * - target: SPELL_FAILED_BAD_TARGETS (SI l.1780–1811). Our "target" also holds a dead target, which the server words
  *   SPELL_FAILED_TARGETS_DEAD (SI l.1807): not told apart here (an open point).
  */
@@ -90,7 +93,8 @@ export const SERVER_ERROR: Readonly<Record<CastRefusal, string>> = {
   casting: "SPELL_FAILED_SPELL_IN_PROGRESS", dead: "SPELL_FAILED_CASTER_DEAD", cooldown: "SPELL_FAILED_NOT_READY", gcd: "SPELL_FAILED_NOT_READY",
   aura: "SPELL_FAILED_CASTER_AURASTATE", target: "SPELL_FAILED_BAD_TARGETS", range: "SPELL_FAILED_OUT_OF_RANGE",
   runes: "ERR_OUT_OF_RUNES", runicPower: "ERR_OUT_OF_RUNIC_POWER", power: "ERR_OUT_OF_MANA",
-  health: "SPELL_FAILED_CASTER_AURASTATE", moving: "SPELL_FAILED_MOVING",
+  health: "SPELL_FAILED_CASTER_AURASTATE", moving: "SPELL_FAILED_MOVING", shapeshift: "SPELL_FAILED_NOT_SHAPESHIFT",
+  dispel: "SPELL_FAILED_NOTHING_TO_DISPEL",
 };
 
 /** The client's own refusals (clientInput.ts clientPress, through 0x808200) are shown by their SpellCastResult's GlobalStrings key. */

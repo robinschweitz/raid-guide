@@ -81,7 +81,7 @@ test("a spell waiting for the next swing is lit (IsCurrentSpell, 0x541500 → 0x
 });
 
 test("every refusal has the client's key; a key the locale lacks is an error, never another language", () => {
-  assert.deepEqual(Object.keys(SERVER_ERROR).sort(), ["aura", "casting", "cooldown", "dead", "gcd", "health", "moving", "power", "range", "runes", "runicPower", "target"]);
+  assert.deepEqual(Object.keys(SERVER_ERROR).sort(), ["aura", "casting", "cooldown", "dead", "dispel", "gcd", "health", "moving", "power", "range", "runes", "runicPower", "shapeshift", "target"]);
   assert.equal(SERVER_ERROR.runes, "ERR_OUT_OF_RUNES");
   assert.equal(SERVER_ERROR.runicPower, "ERR_OUT_OF_RUNIC_POWER");
   assert.equal(SERVER_ERROR.gcd, "SPELL_FAILED_NOT_READY");

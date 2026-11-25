@@ -10,7 +10,7 @@ import { GEAR, JEWELRY } from "../../training/Gear.ts";
 import type { Role } from "../types.ts";
 import { AURA_EFFECTS } from "../spells/data.ts";
 import { AURA, spellMod, type SpellModView } from "../spells/mods.ts";
-import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, LEADER_OF_THE_PACK, RACIALS, RAID_BUFFS, SCRIPT_TRIGGERS, specOf } from "./specs.ts";
+import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, SCRIPT_TRIGGERS, specOf } from "./specs.ts";
 
 interface SpellData {
   name: string; rank: string; attributes: number; stances: number; stancesNot: number;
@@ -322,6 +322,12 @@ export function sheetOf(input: CharacterInput): Sheet {
     if (e.effect === 36 && e.trigger) { const s = spellOf(e.trigger); if ((s.attributes & SPELL_ATTR0_PASSIVE) && fits(s)) add(e.trigger); }
   if (form && FORM_PASSIVES[form]) for (const id of FORM_PASSIVES[form]!.spells) if (fits(spellOf(id))) add(id);
   if (form && spec.talents.includes(LEADER_OF_THE_PACK.talent) && fits(spellOf(LEADER_OF_THE_PACK.aura))) add(LEADER_OF_THE_PACK.aura);
+  // Master Shapeshifter (HandleShapeshiftBoosts SAE l.1575–1608, specs.ts MASTER_SHAPESHIFTER): in a form, the talent's DUMMY (family 0,
+  // icon 2851, effect 0) casts the form's boost with the talent's amount as base point 0 (its effect amount below).
+  const shapeshifter = form ? auras.find((id) => { const s = spellOf(id); return s.family === MASTER_SHAPESHIFTER.family && s.icon === MASTER_SHAPESHIFTER.icon && s.effects.some((e) => e.i === 0 && e.aura === AURA.DUMMY); }) : undefined;
+  const boost = shapeshifter ? MASTER_SHAPESHIFTER.forms[form] : undefined;
+  if (shapeshifter && !boost) throw new Error(`Master Shapeshifter ${shapeshifter} in form ${form} (HandleShapeshiftBoosts SAE l.1520–1608) is not built`);
+  if (boost) add(boost);
   const buffs = input.buffs ?? RAID_BUFFS;
   for (const id of buffs) add(id);
   // Item sets: a bonus once enough of its items are worn (Item.cpp l.33).
@@ -356,7 +362,10 @@ export function sheetOf(input: CharacterInput): Sheet {
     const s = spellOf(id);
     // The amount times the buff's stacks (SAE l.580: amount *= GetStackAmount()).
     const stacks = buffs.includes(id) ? input.stacks?.[id] ?? 1 : 1;
-    for (const e of s.effects) if (AURA_EFFECTS.has(e.effect) && e.aura) effects.push({ aura: e.aura, amount: modded(s, e.i, e.points) * stacks, misc: e.misc, miscB: e.miscB, spell: id, i: e.i });
+    // Master Shapeshifter's boost: CastCustomSpell's base point 0 is the talent's amount (AuraEffect::GetAmount, its own effect after the
+    // spell mods), through the boost's CalcValue (SI l.409–470: ApplyEffectModifiers), not the DBC's.
+    const points = (e: SpellData["effects"][number]) => (id === boost && e.i === 0 ? modded(spellOf(shapeshifter!), 0, spellOf(shapeshifter!).effects.find((x) => x.i === 0)!.points) : e.points);
+    for (const e of s.effects) if (AURA_EFFECTS.has(e.effect) && e.aura) effects.push({ aura: e.aura, amount: modded(s, e.i, points(e)) * stacks, misc: e.misc, miscB: e.miscB, spell: id, i: e.i });
   }
   // Heart of the Wild in cat or bear: half its intellect percentage as the form's stamina or attack power (SAE l.1504–1517).
   const hotw = form ? FORM_PASSIVES[form]?.heartOfTheWild : undefined;

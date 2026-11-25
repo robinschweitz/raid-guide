@@ -2,7 +2,7 @@
 // SpellScriptLoader registers them (MAGE l.1641–1686). A table rather than imports, because the scripts use the
 // runner's functions and combat.ts reads the removal hooks (as src/engine/hooks.ts does for the boss modules).
 
-import type { Aura, Unit, World } from "../types.ts";
+import type { Aura, Periodic, Unit, World } from "../types.ts";
 import type { SpellInfo, SpellRecord } from "./data.ts";
 import type { ProcEvent } from "./procs.ts";
 import type { CastContext } from "./mods.ts";
@@ -16,7 +16,12 @@ export type RemoveMode = "default" | "cancel" | "enemySpell" | "expire" | "death
 export type RemoveHook = (world: World, holder: Unit, aura: Aura, mode: RemoveMode, at: number) => void;
 
 /** What a DoEffectCalcAmount hook sees: the aura's caster and holder, its spell, the effect index and the amount so far. */
-export interface AmountCall { world: World; caster: Unit; holder: Unit; spell: number; i: number; amount: number }
+/** `totalTicks`: the effect's AuraEffect::GetTotalTicks (SAE l.7094–7108), as the hook may read it (Innervate, D l.625). */
+/**
+ * `held`: the aura entry being calculated (its `since` set; a refresh's is the same entry), for the script's own members (Aura.scripts);
+ * null for a sheet's passive aura.
+ */
+export interface AmountCall { world: World; caster: Unit; holder: Unit; spell: number; i: number; amount: number; totalTicks?: number; held: Aura | null }
 /** AfterEffectApply / AfterEffectRemove of one effect (AURA_EFFECT_HANDLE_REAL). */
 export type ApplyHook = (world: World, holder: Unit, aura: Aura, at: number) => void;
 /**
@@ -60,6 +65,11 @@ export interface AuraScript {
   calcAmount?: Record<number, (c: AmountCall) => number>;
   /** AfterEffectApply by effect index (AURA_EFFECT_HANDLE_REAL: a new aura, not a refresh). */
   afterApply?: Record<number, ApplyHook>;
+  /**
+   * OnEffectUpdatePeriodic by effect index (AuraEffect::UpdatePeriodic SAE l.1057, called from AuraEffect::Update l.940–943 after
+   * ++m_tickNumber and before PeriodicTick): `p` is the effect's periodic state (its `tick` already advanced); SetAmount sets `p.amount`.
+   */
+  updatePeriodic?: Record<number, (c: PeriodicCall & { held: Aura; p: Periodic }) => void>;
   /** OnEffectPeriodic by effect index (AuraEffect::PeriodicTick SAE l.1149); "prevent" skips the default tick. */
   effectPeriodic?: Record<number, (c: PeriodicCall) => "prevent" | void>;
   /**
@@ -69,6 +79,11 @@ export interface AuraScript {
   absorb?: Record<number, (c: AbsorbCall, absorb: number) => number | "prevent">;
   /** AfterEffectAbsorb by effect index (Aura::CallScriptEffectAfterAbsorbHandlers, U l.2470): the damage left and the absorbed. */
   afterAbsorb?: Record<number, (c: AbsorbCall, absorbed: number) => void>;
+  /**
+   * AfterDispel (Aura::CallScriptAfterDispel, U l.5020): after a dispel's ModStackAmount (dispel.ts effectDispel), with the charges it removed
+   * (DispelInfo::GetRemovedCharges).
+   */
+  afterDispel?: (world: World, holder: Unit, aura: Aura, removed: number, at: number) => void;
   /** The spells its hooks cast (scripts/casts.ts SCRIPT_CASTS): enableCaster checks them; any other cast is an error. */
   casts: readonly number[];
 }
@@ -84,6 +99,18 @@ export interface SpellScript {
    * returns the new one (SetHitDamage).
    */
   onHit?(world: World, caster: Unit, target: Unit, spell: SpellInfo, damage: number, at: number): number;
+  /**
+   * OnEffectHitTarget of a heal effect by effect index (CallScriptEffectHandlers at HIT_TARGET, S l.3121–3135, in DoSpellHitOnUnit before
+   * OnHit at S l.2820): the hit heal so far in (GetHitHeal: m_healing, the launch's heal after done and taken, S l.2688–2689), the new
+   * one out (SetHitHeal); the crit bonus comes after (S l.2827–2833).
+   */
+  healHitTarget?: Record<number, (world: World, caster: Unit, target: Unit, spell: SpellInfo, heal: number, at: number) => number>;
+  /**
+   * OnObjectAreaTargetSelect by effect index (Spell::SelectImplicitAreaTargets S l.1371–1374, CallScriptObjectAreaTargetSelectHandlers):
+   * the effect's area targets in, the kept ones out; `chosen` holds the lists the earlier effects ended with, in effect order. "finish":
+   * the script's FinishCast (SpellScript.cpp l.640–644), the cast ends before its launch (cast.ts selectTargets).
+   */
+  areaTargets?: Record<number, (world: World, caster: Unit, targets: Unit[], chosen: readonly Unit[][]) => Unit[] | "finish">;
   /** AfterHit (S l.3087): after the target's damage, heal and procs. */
   afterHit?(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext, at: number): void;
   /** As AuraScript.casts. */
@@ -135,6 +162,8 @@ export const castHooks: {
   cancel?: (world: World, unit: Unit, at: number) => void;
   /** Filled by area.ts: a dying unit's applications of the persistent area auras go (RemoveAllAurasOnDeath U l.5427–5434). */
   leaveAreas?: (world: World, unit: Unit) => void;
+  /** Filled by areaAura.ts: a dying owner's area aura applications on the others go (its form and the form's passives go at its death). */
+  leaveOwnedAreas?: (world: World, unit: Unit, at: number) => void;
 } = {};
 
 /**
@@ -147,6 +176,11 @@ export const takenHooks: {
   heal?: (world: World, source: Unit, victim: Unit, spell: number, amount: number) => void;
   swing?: (world: World, attacker: Unit, victim: Unit, base: number, at: number) => MeleeOutcome;
   meleeSpell?: (world: World, attacker: Unit, victim: Unit, base: number, spell: number, at: number) => MeleeOutcome;
+  /**
+   * A model unit's taken procs (stage S3a2 Task 17, Fable's decision 5, 25 Nov 2026): combat.ts dealDamage's model branch, after the
+   * damage (procs.ts procModelVictim). `dealt`: applyDamage's.
+   */
+  modelVictim?: (world: World, source: Unit, victim: Unit, spell: number, dealt: number, extra: DamageExtra, at: number) => void;
 } = {};
 
 /** A runner aura (with `since`) came (`applied`) or went on a unit at `at`. */

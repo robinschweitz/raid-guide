@@ -48,7 +48,7 @@ function absorbersOf(world: World, victim: Unit): Absorber[] {
     let amount = e.amount;
     for (const name of scriptNamesOf(e.spell)) {
       const calc = auraScripts[name]?.calcAmount?.[e.i];
-      if (calc) amount = inScript(name, () => calc({ world, caster: victim, holder: victim, spell: e.spell, i: e.i, amount }));
+      if (calc) amount = inScript(name, () => calc({ world, caster: victim, holder: victim, spell: e.spell, i: e.i, amount, held: null }));
     }
     if (amount >= 0) throw new Error(`aura ${e.spell}: a passive absorb that counts its amount (${amount}) is not built`);
     out.push({ held: null, spell: e.spell, i: e.i, misc: e.misc, amount });

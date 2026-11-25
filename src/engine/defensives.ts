@@ -38,16 +38,18 @@ export function applyDefensive(world: World, unit: Unit, defensive: Defensive): 
 /**
  * The unit uses the first of its class's defensives it can (the class order, defensiveTable.ts): a runner unit casts it through the
  * runner (requestCast at world.time, castable.ts deciding: cooldown, GCD, power and aura are the spell's) [Fable, 23 Nov 2026]; a model
- * unit puts on the model's aura (defensiveModels.ts). Its spell, or null when none can be used. A runner unit's class defensive
- * that its kit (specs.ts KITS) lacks is an error.
+ * unit puts on the model's aura (defensiveModels.ts). Its spell, or null when none can be used. A runner unit skips a feral talent's
+ * defensive its kit (specs.ts KITS) lacks (defensiveTable.ts `feral`: Survival Instincts for the Restoration Druid, Fable's decision 6,
+ * 25 Nov 2026); any other class defensive its kit lacks is an error.
  */
 export function useDefensive(world: World, unit: Unit): number | null {
   const order = DEFENSIVES[unit.cls ?? ""] ?? [];
   if (casterState(unit)) {
     const kit = KITS[`${unit.cls}:${unit.role}`] ?? [];
-    const missing = order.find((d) => !kit.includes(d.spell));
+    const own = order.filter((d) => !d.feral || kit.includes(d.spell));
+    const missing = own.find((d) => !kit.includes(d.spell));
     if (missing) throw new Error(`${unit.name} (${unit.cls}:${unit.role}) is on the runner, but its kit (specs.ts KITS) lacks its class defensive ${missing.spell}`);
-    for (const d of order) {
+    for (const d of own) {
       const intent = { spell: d.spell, target: unit.id };
       if (canCast(world, unit, intent, world.time) !== null) continue;
       requestCast(unit, intent, world.time);

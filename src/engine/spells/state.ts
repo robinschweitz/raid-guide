@@ -7,6 +7,7 @@ import type { RuneState } from "./runes.ts";
 import type { HitResult } from "./melee.ts";
 import type { MeleeState } from "./swing.ts";
 import type { AreaAura } from "./area.ts";
+import type { OwnedArea } from "./areaAura.ts";
 import type { Intent } from "./castable.ts";
 import type { QueuedRequest } from "./spellQueue.ts";
 
@@ -67,6 +68,13 @@ export interface CasterState {
   regenFraction: number;
   /** Every launch and landing, for tests and the meter (S1d). */
   log: { spell: number; launched: number; landed: number; miss: boolean }[];
+  /**
+   * Every heal the caster's spells gave (SendHealSpellLog's fields, U l.8152–8167; a HoT tick's SPELL_PERIODIC_AURA_LOG, SAE l.6694):
+   * the heal before the overheal, the gain, the overheal, the crit, whether it is a tick. The stream's heal event carries the gain
+   * only (golden: S3a; Fable's decision 1: the event gains it in S3c1); S3b's comparisons read this log. `rolled`: a direct heal's effect
+   * values before the done bonus (the launch's, heal.ts launchHeal).
+   */
+  heals: { spell: number; target: number; at: number; heal: number; gain: number; overheal: number; crit: boolean; tick: boolean; rolled?: number }[];
   /** The unit's power type (ChrClasses.dbc's DisplayPower): runic power for a Death Knight (data.ts POWER.RUNIC_POWER), mana for the others built. */
   powerType: number;
   /** A Death Knight's runes (runes.ts), else null. */
@@ -80,6 +88,8 @@ export interface CasterState {
   melee: MeleeState;
   /** The persistent area auras the caster made (area.ts: its DynamicObjects, Unit::m_dynObj). */
   areas: AreaAura[];
+  /** The area auras the unit owns (areaAura.ts: its form passives' APPLY_AREA_AURA_RAID and _PARTY), each with its 500 ms target map. */
+  areaAuras: OwnedArea[];
   /**
    * A sheet aura's periodic effect with a script hook: its next tick (exact ms), its amplitude and its effect index, by spell
    * (AuraEffect::m_periodicTimer of a passive aura, which ticks all the time: AuraEffect::Update SAE l.926–954). A script may

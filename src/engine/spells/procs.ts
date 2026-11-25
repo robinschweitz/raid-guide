@@ -15,12 +15,16 @@
 import type { Aura, Unit, World } from "../types.ts";
 import { unitRng } from "../rng.ts";
 import { removeAuraEntry } from "../combat.ts";
-import { ATTR, AURA_EFFECTS, DMG_CLASS, EFFECT, hasAttr, procOf, recordHasAttr, recordOf, scriptNameOf, WEAPON_EFFECTS, type EffectData, type ProcEntry, type SpellInfo, type SpellRecord } from "./data.ts";
+import { ATTR, AURA_EFFECTS, DMG_CLASS, EFFECT, hasAttr, moduleSpellInfo, procConditionsOf, procOf, recordHasAttr, recordOf, scriptNameOf, WEAPON_EFFECTS, type EffectData, type ProcCondition, type ProcEntry, type SpellInfo, type SpellRecord } from "./data.ts";
 import { AURA, auraEffectsOf, auraKey, heldAmount, isAffected, OP, passiveKey, spellMod, type CastContext } from "./mods.ts";
 import { rollChance } from "./rolls.ts";
 import { inScript, outsideScripts, requireScript, type AuraScript, type ProcCall } from "./hooks.ts";
 import { castTriggered } from "./cast.ts";
 import { casterState } from "./state.ts";
+import { hasAuraEffect } from "./scripts/common.ts";
+import { isPeriodicDamage } from "./taken.ts";
+import type { DamageExtra } from "../combat.ts";
+import { getAttackTime } from "./swing.ts";
 
 const f = Math.fround;
 
@@ -53,7 +57,9 @@ export const TYPE = { DAMAGE: 1, HEAL: 2, NO_DMG_HEAL: 4, ALL: 7 } as const;
 /** ProcFlagsHit; INTERNAL_DOT is PROC_EX_INTERNAL_DOT (SMH l.224), which a DoT tick passes as its hit mask (SAE l.6438). */
 export const HIT = { NORMAL: 0x1, CRITICAL: 0x2, MISS: 0x4, FULL_RESIST: 0x8, DODGE: 0x10, PARRY: 0x20, BLOCK: 0x40, IMMUNE: 0x100, ABSORB: 0x400, FULL_BLOCK: 0x2000, INTERNAL_DOT: 0x1000000,
   /** PROC_EX_NO_OVERHEAL (SMH l.218), which a heal that healed something adds to its hit mask (S l.2869–2870). */
-  NO_OVERHEAL: 0x80000 } as const;
+  NO_OVERHEAL: 0x80000,
+  /** PROC_EX_INTERNAL_HOT (SMH l.225), which a HoT tick passes (SAE l.6731). */
+  INTERNAL_HOT: 0x2000000 } as const;
 const ATTR_P = { REQ_EXP_OR_HONOR: 0x1, TRIGGERED_CAN_PROC: 0x2, REQ_MANA_COST: 0x4, REQ_SPELLMOD: 0x8, USE_STACKS_FOR_CHARGES: 0x10, REDUCE_PROC_60: 0x80 } as const;
 
 /** SPELL_ATTR3_NO_PROC_EQUIP_REQUIREMENT, SPELL_ATTR3_INSTANT_TARGET_PROCS (SD l.482, l.500). */
@@ -102,10 +108,13 @@ export function canSpellTriggerProcOnEvent(entry: ProcEntry, ev: ProcEvent): boo
 /** An aura that may proc: a held aura, or a passive one of the sheet (its holder is its caster). */
 export interface Candidate { holder: Unit; spell: number; record: SpellRecord; held: Aura | null; key: string; entry: ProcEntry; caster: Unit }
 
-/** The holder's auras with a proc entry, in spell-id order (AuraApplicationMap, a flat_multimap, Unit.h l.679), passive ones before held ones of one id. */
-export function candidatesOf(world: World, holder: Unit): Candidate[] {
+/**
+ * The holder's auras with a proc entry, in spell-id order (AuraApplicationMap, a flat_multimap, Unit.h l.679), passive ones before held ones of one id.
+ * `heldOnly`: without the sheet's passives (a model unit's taken procs, procModelVictim).
+ */
+export function candidatesOf(world: World, holder: Unit, heldOnly = false): Candidate[] {
   const out: Candidate[] = [];
-  for (const spell of holder.sheet?.auras ?? []) {
+  for (const spell of heldOnly ? [] : holder.sheet?.auras ?? []) {
     const record = recordOf(spell), entry = record && procOf(spell);
     if (record && entry) out.push({ holder, spell, record, held: null, key: passiveKey(spell), entry, caster: holder });
   }
@@ -188,7 +197,6 @@ function checkEffectProc(c: Candidate, e: EffectData, ev: ProcEvent): boolean {
   }
 }
 
-const ppmNotBuilt = (spell: number): never => { throw new Error(`aura ${spell}: procs per minute are not built`); };
 const stacksNotBuilt = (spell: number): never => { throw new Error(`aura ${spell}: stacks as charges (SA l.2460–2463) are not built`); };
 const passiveChargesNotBuilt = (spell: number): never => { throw new Error(`aura ${spell}: a passive aura with proc charges is not built`); };
 const equipmentNotBuilt = (spell: number): never => { throw new Error(`aura ${spell}: the equipment check of a passive item aura (SA l.2349–2387) is not built`); };
@@ -196,10 +204,41 @@ const equipmentNotBuilt = (spell: number): never => { throw new Error(`aura ${sp
 const needsEquipment = (record: SpellRecord, player: boolean): boolean =>
   recordHasAttr(record, ATTR.PASSIVE) && player && record.itemClass !== -1 && !recordHasAttr(record, NO_PROC_EQUIP_REQUIREMENT);
 
+/** ITEM_SUBCLASS_MASK_WEAPON_RANGED (ItemTemplate.h l.367–369): bow 2, gun 3, thrown 16, crossbow 18. */
+const WEAPON_RANGED_MASK = (1 << 2) | (1 << 3) | (1 << 16) | (1 << 18);
+/** SpellInfo::IsRangedWeaponSpell (SI l.1321–1326). */
+const isRangedWeaponSpell = (spell: SpellInfo): boolean =>
+  (spell.family === 9 && !(spell.familyFlags[1] & 0x10000000)) || (spell.itemSubclassMask & WEAPON_RANGED_MASK) !== 0 || hasAttr(spell, ATTR.USES_RANGED_SLOT);
+
+/**
+ * Procs per minute as a chance (stage S3a2): Aura::CalcProcChance's speed (SA l.2408–2421) and Unit::GetPPMProcChance (U l.10288–10300).
+ * The speed: for an event without a spell, or of a melee or ranged-weapon spell, GetAttackTime of the damage info's attack type
+ * (`hand`: the main hand unless the event is the off hand's), a ranged one not built; else the spell's base cast time
+ * (SpellCastTimes' CastTime, which Nature's Swiftness and haste do not change), at least 1500. The rate takes the caster's
+ * SPELLMOD_PROC_PER_MINUTE on the aura's spell (U l.10294–10297; SpellInfo::IsAffectedBySpellMod SI l.1356–1360 keeps
+ * IGNORE_CASTER_MODIFIERS out); the chance is float(speed × rate / 600).
+ */
+export function ppmChance(caster: Unit, aura: number, spell: SpellInfo | null, hand: 0 | 1 = 0): number {
+  const record = recordOf(aura), entry = procOf(aura);
+  if (!record || !entry) throw new Error(`aura ${aura}: its record or proc entry is not exported`);
+  let speed: number;
+  if (!spell || spell.cast.dmgClass === DMG_CLASS.MELEE || isRangedWeaponSpell(spell)) {
+    if (spell && isRangedWeaponSpell(spell)) throw new Error(`aura ${aura}: procs per minute of a ranged weapon spell (${spell.id}, RANGED_ATTACK's attack time) are not built`);
+    speed = getAttackTime(caster, hand);
+  } else {
+    if (spell.cast.castTime < 0) throw new Error(`spell ${spell.id}: a negative base cast time (uint32 in SA l.2416) is not built`);
+    speed = Math.max(spell.cast.castTime, 1500);
+  }
+  let ppm = f(entry.ppm);
+  if (ppm <= 0) return 0;
+  if (!recordHasAttr(record, IGNORE_CASTER_MODIFIERS)) ppm = spellMod(record, OP.PROC_PER_MINUTE, ppm, auraEffectsOf(caster), f);
+  return f(f(speed * ppm) / 600);
+}
+
 /** Aura::CalcProcChance (SA l.2398–2435): procs per minute only with a damage or heal info (l.2405). */
 function procChance(c: Candidate, ev: ProcEvent): number {
   let chance = f(c.entry.chance);
-  if (ev.damage !== null && c.entry.ppm) ppmNotBuilt(c.spell);
+  if ((ev.damage !== null || ev.heal !== undefined) && c.entry.ppm) chance = ppmChance(c.caster, c.spell, ev.spell, ev.typeMask & P.DONE_OFFHAND_ATTACK ? 1 : 0);
   // Player::ApplySpellMod(GetId(), SPELLMOD_CHANCE_OF_SUCCESS) of the caster (l.2425–2427).
   if (!recordHasAttr(c.record, IGNORE_CASTER_MODIFIERS)) chance = spellMod(c.record, OP.CHANCE_OF_SUCCESS, chance, auraEffectsOf(c.caster), f);
   if ((c.entry.attributes & ATTR_P.REDUCE_PROC_60) && ev.actor.level > 60) chance = Math.max(0, f(f(1 - f(f(ev.actor.level - 60) / 30)) * chance));
@@ -224,7 +263,8 @@ function procEffectMask(world: World, c: Candidate, ev: ProcEvent): number {
   // The cast must have taken this aura's spell mod (l.2315–2321).
   if ((entry.attributes & ATTR_P.REQ_SPELLMOD) && (c.held?.charges !== undefined || (entry.attributes & ATTR_P.USE_STACKS_FOR_CHARGES)))
     if (!ev.cast || !ev.cast.applied.includes(c.key)) return 0;
-  // Conditions (l.2323–2327) throw in procOf; then the script's DoCheckProc (l.2330).
+  // Conditions (l.2323–2327): ConditionSourceInfo(actor, actionTarget). Then the script's DoCheckProc (l.2330).
+  if (!conditionsMet(c.spell, ev)) return 0;
   const script = scriptOf(c.spell);
   if (script?.checkProc && !hook(c.spell, () => script.checkProc!(callOf(world, c, ev)))) return 0;
   let mask = 0;
@@ -233,6 +273,33 @@ function procEffectMask(world: World, c: Candidate, ev: ProcEvent): number {
   if (!mask) return 0;
   if (needsEquipment(record, c.holder.kind === "player")) equipmentNotBuilt(c.spell);
   return rollChance(unitRng(world, c.holder), procChance(c, ev)) ? mask : 0;
+}
+
+/**
+ * The rows the engine builds (checkProcAura's check): ElseGroup 0 and CONDITION_AURA 1 (CM l.60–65) at the actor or the action target;
+ * anything else an error naming the aura and the row.
+ */
+function checkConditions(spell: number, rows: readonly ProcCondition[]): void {
+  for (const row of rows) {
+    if (row.elseGroup !== 0) throw new Error(`aura ${spell}: a proc condition's ElseGroup ${row.elseGroup} (ConditionMgr::IsObjectMeetToConditionList) is not built`);
+    if (row.type !== 1) throw new Error(`aura ${spell}: proc condition type ${row.type} (ConditionMgr::Condition::Meets) is not built`);
+    if (row.target !== 0 && row.target !== 1) throw new Error(`aura ${spell}: a proc condition's ConditionTarget ${row.target} is not built`);
+  }
+}
+/**
+ * Aura::GetProcEffectMask's conditions (SA l.2323–2327): every row of the spell's CONDITION_SOURCE_TYPE_SPELL_PROC list holds (one
+ * ElseGroup 0, IsObjectMeetToConditionList). CONDITION_AURA 1 (CM l.60–65): the unit (ConditionTarget 0 the actor, 1 the action target)
+ * has the aura effect (Unit::HasAuraEffect(value1, value2)); NegativeCondition flips it (Condition::Meets). A missing unit meets none.
+ */
+function conditionsMet(spell: number, ev: ProcEvent): boolean {
+  const rows = procConditionsOf(spell);
+  checkConditions(spell, rows);
+  for (const row of rows) {
+    const unit = row.target === 0 ? ev.actor : ev.target;
+    const met = !!unit && hasAuraEffect(unit, row.value1, row.value2);
+    if (met === row.negative) return false;
+  }
+  return true;
 }
 
 /**
@@ -278,10 +345,10 @@ function withCantProc(unit: Unit, apply: boolean, run: () => void): void {
   try { run(); } finally { procDeep.set(unit, procDeep.get(unit)! - 1); }
 }
 
-/** One holder's auras for one event: checked and prepared, all before any triggers (U l.12531–12566). */
-function prepare(world: World, holder: Unit, ev: ProcEvent): [number, Candidate][] {
+/** One holder's auras for one event: checked and prepared, all before any triggers (U l.12531–12566). `heldOnly`: candidatesOf's. */
+function prepare(world: World, holder: Unit, ev: ProcEvent, heldOnly = false): [number, Candidate][] {
   const out: [number, Candidate][] = [];
-  for (const c of candidatesOf(world, holder)) {
+  for (const c of candidatesOf(world, holder, heldOnly)) {
     const mask = procEffectMask(world, c, ev);
     if (!mask) {
       if (recordHasAttr(c.record, ATTR.PROC_COOLDOWN_ON_FAILURE)) setCooldown(c, ev.at);
@@ -317,9 +384,9 @@ function trigger(world: World, mask: number, c: Candidate, ev: ProcEvent): void 
 }
 
 /** Unit::TriggerAurasProcOnEvent (U l.12574–12637): the actor's auras, then the action target's. */
-function raise(world: World, actorEv: ProcEvent, targetEv: ProcEvent | null, actorSide = true): void {
+function raise(world: World, actorEv: ProcEvent, targetEv: ProcEvent | null, actorSide = true, opts: { heldOnly?: boolean } = {}): void {
   const mine = actorSide ? prepare(world, actorEv.actor, actorEv) : [];
-  const theirs = targetEv && targetEv.typeMask && targetEv.target ? prepare(world, targetEv.target, targetEv) : [];
+  const theirs = targetEv && targetEv.typeMask && targetEv.target ? prepare(world, targetEv.target, targetEv, opts.heldOnly) : [];
   // A triggered spell's event: its holders cannot proc while they trigger (IsProcDisabled, U l.12612–12615).
   const disable = actorEv.cast?.triggered === true;
   withCantProc(actorEv.actor, disable, () => { for (const [mask, c] of mine) trigger(world, mask, c, actorEv); });
@@ -328,10 +395,10 @@ function raise(world: World, actorEv: ProcEvent, targetEv: ProcEvent | null, act
 
 /**
  * What procEffectMask, prepare and trigger would throw for this aura at some event, checked without one (runner.ts
- * enableCaster), with the same errors: conditions on its proc (procOf), PROC_ATTR_REQ_EXP_OR_HONOR, stealth, its
+ * enableCaster), with the same errors: proc conditions the engine does not build (conditionsMet: CONDITION_AURA of ElseGroup 0, SA l.2323–2327), PROC_ATTR_REQ_EXP_OR_HONOR, stealth, its
  * script, each proc effect's check (CheckEffectProc) and default handler (HandleProc), the equipment check of a
- * player's passive item aura, procs per minute (refused here for every candidate, which is stricter than a fight: there
- * only an event with damage info refuses them), stacks as charges, a sheet's passive aura with charges.
+ * player's passive item aura, stacks as charges, a sheet's passive aura with charges. Procs per minute are built (S3a2 Task 16,
+ * ppmChance); a ranged weapon spell's rate is an error at its event.
  * `passive`: a sheet's aura (no entry held); `player`: its holder is a player. Returns the spells its effects' default
  * handlers cast (DUMMY and PROC_TRIGGER_SPELL, SAE l.6935–6950; PROC_TRIGGER_SPELL_WITH_VALUE, l.6952–6971); a script may prevent them, so the list may hold more
  * than a fight casts, never less. A script's own hooks are AzerothCore's code, built with it (scripts/).
@@ -341,12 +408,13 @@ export function checkProcAura(id: number, passive: boolean, player: boolean): nu
   if (!record) throw new Error(`aura ${id}: its record is not exported (node tools/character-data.ts)`);
   const entry = procOf(id);
   if (!entry) return [];
+  // Conditions (SA l.2323–2327): the rows conditionsMet builds; their auras' records are exported (tools/character-data.ts).
+  const rows = procConditionsOf(id);
+  checkConditions(id, rows);
+  for (const row of rows) if (!recordOf(row.value1)) throw new Error(`aura ${id}: its proc condition's aura ${row.value1} is not exported (node tools/character-data.ts)`);
   reqExpOrHonor(entry);
   stealth(id, record);
   scriptOf(id);
-  // Stricter than a fight, which refuses procs per minute only at an event with damage info (procChance): no candidate
-  // may have them.
-  if (entry.ppm) ppmNotBuilt(id);
   if (entry.attributes & ATTR_P.USE_STACKS_FOR_CHARGES) stacksNotBuilt(id);
   if (passive && entry.charges) passiveChargesNotBuilt(id);
   if (needsEquipment(record, player)) equipmentNotBuilt(id);
@@ -365,12 +433,14 @@ export function checkProcAura(id: number, passive: boolean, player: boolean): nu
  * The flags the proc events of this spell's cast raise, as procCast, procFinish, procHit and procPeriodic give them,
  * with their errors (a spell whose positivity is not checked, a melee or ranged spell): `done` on the caster; `taken`
  * on the hit target, with TAKEN_DAMAGE for school damage (procHit's struck target); a periodic-damage aura adds
- * DONE_PERIODIC and, on its holder, TAKEN_PERIODIC and TAKEN_DAMAGE.
+ * DONE_PERIODIC and, on its holder, TAKEN_PERIODIC and TAKEN_DAMAGE; a periodic-heal aura DONE_PERIODIC and TAKEN_PERIODIC
+ * (procPeriodicHeal).
  */
 export function procFlagsOf(spell: SpellInfo): { done: number; taken: number } {
   let [done, taken] = classFlags(spell, isPositiveSpell(spell));
   if (spell.effects.some((e) => e.effect === EFFECT.SCHOOL_DAMAGE || WEAPON_EFFECTS.has(e.effect))) taken |= P.TAKEN_DAMAGE;
   if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.PERIODIC_DAMAGE)) { done |= P.DONE_PERIODIC; taken |= P.TAKEN_PERIODIC | P.TAKEN_DAMAGE; }
+  if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === PERIODIC_HEAL)) { done |= P.DONE_PERIODIC; taken |= P.TAKEN_PERIODIC; }
   return { done, taken };
 }
 
@@ -459,21 +529,66 @@ export function canMeet(entry: ProcEntry, flags: number, spells: readonly SpellI
  *   that is not hostile; cast.ts rollHit). The one positive spell here whose target is not the caster (POSITIVE_AT_TARGET).
  * - Death Coil's damage 47632 (S2c1 Task 12, negative): its one effect SCHOOL_DAMAGE on TARGET_UNIT_TARGET_ENEMY 6 (school damage
  *   only is never positive, SI l.3086–3100); no spell_custom_attr row (checked 24 Nov 2026).
+ * - Healing Touch 48378 (S3a1 Task 3, positive): one HEAL on TARGET_UNIT_TARGET_ALLY 21, no aura, no trigger, no AURA_IS_DEBUFF
+ *   (Attributes 0x10000), no Mechanic; no spell_custom_attr row (checked 25 Nov 2026).
+ * - Rejuvenation 48441 and Regrowth 48443 (S3a1 Task 4, positive): PERIODIC_HEAL (and Regrowth's HEAL) on TARGET_UNIT_TARGET_ALLY 21
+ *   (PERIODIC_HEAL is positive, SI l.3057–3262 has no negative case for it); Attributes 0x10000, no AURA_IS_DEBUFF, no Mechanic, no
+ *   trigger; no spell_custom_attr row (checked 25 Nov 2026).
+ * - Lifebloom 48451 (S3a1 Task 5, positive): PERIODIC_HEAL and DUMMY on TARGET_UNIT_TARGET_ALLY 21; Attributes 0x10000; its bloom 33778
+ *   (one HEAL on TARGET_UNIT_CASTER 1) and its mana back 64372 (one ENERGIZE on 1), cast by its script (D l.674, l.679); no AURA_IS_DEBUFF,
+ *   no Mechanic, no spell_custom_attr row for any (checked 25 Nov 2026).
+ * - Swiftmend 18562 (S3a1 Task 6, positive): one HEAL on TARGET_UNIT_TARGET_ALLY 21; Attributes 0x10000, no AURA_IS_DEBUFF, no Mechanic,
+ *   no trigger; no spell_custom_attr row (checked 25 Nov 2026).
+ * - Innervate 29166 (S3a1 Task 7, positive): one PERIODIC_ENERGIZE on TARGET_UNIT_TARGET_ALLY 21; Attributes 0x10000, no AURA_IS_DEBUFF,
+ *   no Mechanic, no trigger; no spell_custom_attr row (checked 25 Nov 2026).
+ * - Nourish 50464 (S3a2 Task 11, positive): one HEAL on TARGET_UNIT_TARGET_ALLY 21; Attributes 0x10000, no AURA_IS_DEBUFF, no Mechanic,
+ *   no trigger; no spell_custom_attr row (checked 25 Nov 2026).
+ * - Wild Growth 53251 (S3a2 Task 12, positive): PERIODIC_HEAL at 63/31 and DUMMY at 87/31 (none of _IsPositiveTarget's enemy targets,
+ *   SI l.3274–3295); Attributes 0x10000, no AURA_IS_DEBUFF, no Mechanic, no trigger; no spell_custom_attr row (checked 25 Nov 2026).
+ * - Tranquility 48447 (S3a2 Task 13, positive): APPLY_AREA_AURA_PARTY of a DUMMY at TARGET_DEST_DYNOBJ_ALLY 29 and PERIODIC_TRIGGER_SPELL
+ *   at TARGET_UNIT_CASTER 1; its tick 48445: one HEAL at TARGET_DEST_CHANNEL_TARGET 76 with TARGET_UNIT_DEST_AREA_PARTY 34. Attributes
+ *   0x10000 and 0, no AURA_IS_DEBUFF, no Mechanic; no spell_custom_attr row (checked 25 Nov 2026).
+ * - Nature's Swiftness 17116 (S3a2 Task 14, positive): one ADD_PCT_MODIFIER (CASTING_TIME −100) on TARGET_UNIT_CASTER 1; Barkskin 22812
+ *   (positive): REDUCE_PUSHBACK, MOD_DAMAGE_PERCENT_TAKEN −20 and PROC_TRIGGER_SPELL of 50411 on 1; Dazed 50411 (negative): one
+ *   MOD_DECREASE_SPEED −50 on TARGET_UNIT_TARGET_ENEMY 6. No AURA_IS_DEBUFF on the first two, no Mechanic on any; no spell_custom_attr row
+ *   (checked 25 Nov 2026).
+ * - Remove Curse 2782 (S3a2 Task 15, positive): one DISPEL of DISPEL_CURSE on TARGET_UNIT_TARGET_ALLY 21; no aura, no trigger;
+ *   Attributes 0x10000, no Mechanic; no spell_custom_attr row (checked 25 Nov 2026).
+ * - Clearcasting 16870 (S3a2 Task 16, positive): one ADD_PCT_MODIFIER of SPELLMOD_COST −100 on TARGET_UNIT_CASTER 1 (a cost mod is
+ *   negative only above 0, SI l.3213–3230); Nature's Grace's 16886 (positive): one MOD_CASTING_SPEED_NOT_STACK +20 on 1 (no case in
+ *   _IsPositiveEffect). Attributes 0x40000 and 0, no AURA_IS_DEBUFF, no Mechanic, no trigger; no spell_custom_attr row (checked 25 Nov 2026).
+ * - Living Seed's seed 48504 (S3a2 Task 17, positive): one DUMMY on TARGET_UNIT_TARGET_ALLY 21; its bloom 48503 (positive): one HEAL on
+ *   TARGET_UNIT_CASTER 1; Revitalize's 48542 and 48543 (positive): one ENERGIZE (mana, runic power) on 21. Attributes 0x8040000 and 0x8000000
+ *   (ALLOW_WHILE_SITTING, DO_NOT_SHEATH: no AURA_IS_DEBUFF), no Mechanic, no trigger; no spell_custom_attr row (checked 25 Nov 2026).
+ * - The T10 Restoration 4P's Rejuvenation 70691 (S3a2 Task 18, positive): one PERIODIC_HEAL at TARGET_DEST_CASTER 18 with
+ *   TARGET_UNIT_DEST_AREA_ALLY 31; Attributes 0, no AURA_IS_DEBUFF, no Mechanic, no trigger; no spell_custom_attr row (checked 25 Nov 2026).
+ * - The premade's item procs (S3a2 Task 19, positive): the relic's Soothing 71184 (MOD_DAMAGE_DONE and MOD_HEALING_DONE +32, negative only below
+ *   0, SI l.3121–3129), the Coliseum trinket's Energized 67696 (MOD_POWER_REGEN +16, no case) and the meta gem's 55382 (ENERGIZE 600) on
+ *   TARGET_UNIT_CASTER 1; Althor's Abacus's Echoes of Light 71610 (HEAL at TARGET_DEST_TARGET_ANY 63 with TARGET_UNIT_DEST_AREA_ALLY 31).
+ *   Attributes 0 (67696: 0x10, IS_ABILITY), no AURA_IS_DEBUFF, no Mechanic, no trigger; no spell_custom_attr row (checked 25 Nov 2026).
  * Tasks that add spells check them and add them here.
  */
 export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 42873, 55360, 55362, 12536, 48108, 22959, 29077, 44450, 67545, 70753, 71601, 71600, 71605, 12654, 12051, 49930, 48982,
   49921, 49909, 55078, 55095, 58578, 55262, 49924, 45470, 49941, 65658, 49938, 52212,
-  56815, 56222, 56817, 71229, 55233, 48792, 48263, 61261, 64859, 47528, 45529, 47804, 70654, 47568, 50842, 43044, 71575, 49895, 47632]);
-/** The checked positive spells whose effects do not all target the caster (above: Death Coil 49895, TARGET_UNIT_TARGET_ANY). */
+  56815, 56222, 56817, 71229, 55233, 48792, 48263, 61261, 64859, 47528, 45529, 47804, 70654, 47568, 50842, 43044, 71575, 49895, 47632,
+  48378, 48441, 48443, 48451, 33778, 64372, 18562, 29166, 50464, 53251, 48447, 48445, 17116, 22812, 50411, 2782, 16870, 16886, 48504, 48503, 48542, 48543, 70691, 71184, 71610, 67696, 55382]);
+/** The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, TARGET_UNIT_TARGET_ANY). */
 const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895]);
+/**
+ * The ally targets _IsPositiveTarget lets through (SI l.3274–3295 lists only enemy targets as negative), of the kits: TARGET_UNIT_CASTER 1,
+ * TARGET_DEST_CASTER 18, TARGET_UNIT_TARGET_ALLY 21, TARGET_DEST_DYNOBJ_ALLY 29, TARGET_UNIT_DEST_AREA_ALLY 31, TARGET_UNIT_DEST_AREA_PARTY 34,
+ * TARGET_DEST_TARGET_ANY 63, TARGET_DEST_CHANNEL_TARGET 76, TARGET_DEST_DEST 87 (Wild Growth's effect 1, S3a2) (the druid kit's, S3a).
+ */
+const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 18, 21, 29, 31, 34, 63, 76, 87]);
 
 /**
- * SpellInfo::IsPositive for a checked spell: positive when every effect targets the caster, or one of POSITIVE_AT_TARGET; any
- * other spell is an error.
+ * SpellInfo::IsPositive for a checked spell: positive when every effect's targets are ally targets (ALLY_TARGETS), or one of
+ * POSITIVE_AT_TARGET; any other spell is an error. Every spell checked before S3a targets 1 or an enemy target, so its answer is
+ * the one it had (tests/engine-druid-targets.test.ts).
  */
 export function isPositiveSpell(spell: SpellInfo): boolean {
   if (!POSITIVITY_CHECKED.has(spell.id)) throw new Error(`spell ${spell.id}: its positivity (SpellInfo::_IsPositiveEffect SI l.3057–3262) is not checked; check it and add it to procs.ts POSITIVITY_CHECKED`);
-  return POSITIVE_AT_TARGET.has(spell.id) || spell.effects.every((e) => e.target === 1);
+  return POSITIVE_AT_TARGET.has(spell.id) || spell.effects.every((e) => ALLY_TARGETS.has(e.target) && (e.targetB === 0 || ALLY_TARGETS.has(e.targetB)));
 }
 
 /** The done and taken flags by damage class and positivity (S l.2789–2814, l.4113–4125). */
@@ -569,6 +684,20 @@ export function procHit(world: World, caster: Unit, target: Unit, spell: SpellIn
   raise(world, { ...base, typeMask: done }, { ...base, typeMask: taken | (struck ? P.TAKEN_DAMAGE : 0) });
 }
 
+/** SPELL_AURA_PERIODIC_HEAL 8 (SAD). */
+const PERIODIC_HEAL = 8;
+
+/**
+ * A HoT's tick (SAE l.6729–6735): DONE_PERIODIC on the caster, TAKEN_PERIODIC on the holder, phase HIT, PROC_EX_INTERNAL_HOT with
+ * CRITICAL or NORMAL; the heal info (spell type HEAL for a heal above 0, U l.6613–6614). A heal absorb's ABSORB is not built (heal.ts
+ * healBySpell throws at one).
+ */
+export function procPeriodicHeal(world: World, caster: Unit, holder: Unit, spell: SpellInfo, r: { heal: number; crit: boolean }, at: number): void {
+  const base = { actor: caster, target: holder, spellTypeMask: r.heal > 0 ? TYPE.HEAL : TYPE.NO_DMG_HEAL, phase: PHASE.HIT,
+    hitMask: HIT.INTERNAL_HOT | (r.crit ? HIT.CRITICAL : HIT.NORMAL), spell, school: spell.school, cast: null, damage: null, heal: r.heal, at };
+  raise(world, { ...base, typeMask: P.DONE_PERIODIC }, { ...base, typeMask: P.TAKEN_PERIODIC });
+}
+
 /**
  * A DoT's tick (SAE l.6436–6456): DONE_PERIODIC and TAKEN_PERIODIC, phase HIT, INTERNAL_DOT with CRITICAL or NORMAL when it
  * dealt damage (after the absorb), ABSORB when an absorb took some (l.6440–6441).
@@ -623,6 +752,30 @@ export function procModelMelee(world: World, attacker: Unit, victim: Unit, r: { 
   const base = { actor: attacker, target: victim, spellTypeMask: r.damage > 0 ? TYPE.DAMAGE : 0, phase: PHASE.HIT,
     hitMask: (r.absorbed ? HIT.ABSORB : 0) | (fullAbsorb ? 0 : HIT.NORMAL), spell: null, school: 1, cast: null, damage: r.damage, at };
   raise(world, { ...base, typeMask: done }, { ...base, typeMask: P.TAKEN_MELEE_AUTO_ATTACK | (r.damage > 0 ? P.TAKEN_DAMAGE : 0) }, actorSide);
+}
+
+/**
+ * A model unit hit by a module or a model (combat.ts dealDamage's model branch; Fable's decision 5, 25 Nov 2026): the victim's side of
+ * the proc event, for the runner auras it holds only (heldOnly: its sheet's passives are its [I] figure's and draw nothing). No actor
+ * side: a model's or a module creature's attacker procs are not built (procModelMelee's rule). The event, as procModuleHit's and
+ * procModelMelee's victim side:
+ * - a model's hit (spell 0): TAKEN_MELEE_AUTO_ATTACK, no spell, the physical school;
+ * - a module spell's tick (extra.tick, or a periodic-damage spell, taken.ts isPeriodicDamage): TAKEN_PERIODIC, INTERNAL_DOT with NORMAL
+ *   for damage;
+ * - a module spell's direct hit: its damage class's taken flag, negative (S l.2774–2787), NORMAL or CRITICAL (extra.crit);
+ * - TAKEN_DAMAGE and the spell type DAMAGE when it dealt damage, else NO_DMG_HEAL.
+ * A model unit without a held runner aura that has a proc entry returns at the first check: no golden run has one.
+ */
+export function procModelVictim(world: World, source: Unit, victim: Unit, spell: number, dealt: number, extra: DamageExtra, at: number): void {
+  if (!victim.auras.some((a) => a.since !== undefined && procOf(a.spell))) return;
+  if (!canProc(victim)) return;
+  const info = spell === 0 ? null : moduleSpellInfo(spell);
+  const periodic = !!info && (extra.tick === true || isPeriodicDamage(info));
+  const taken = info === null ? P.TAKEN_MELEE_AUTO_ATTACK : periodic ? P.TAKEN_PERIODIC : classFlags(info, false)[1];
+  const hitMask = periodic ? HIT.INTERNAL_DOT | (dealt > 0 ? HIT.NORMAL : 0) : extra.crit ? HIT.CRITICAL : HIT.NORMAL;
+  const ev: ProcEvent = { actor: source, target: victim, typeMask: taken | (dealt > 0 ? P.TAKEN_DAMAGE : 0), spellTypeMask: dealt > 0 ? TYPE.DAMAGE : TYPE.NO_DMG_HEAL,
+    phase: PHASE.HIT, hitMask, spell: info, school: info?.school ?? 1, cast: null, damage: dealt, at };
+  raise(world, ev, ev, false, { heldOnly: true });
 }
 
 /** The event's spell, for a script that reads it where AzerothCore's own check holds it: an error naming the aura when there is none (a white swing). */

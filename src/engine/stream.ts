@@ -17,6 +17,8 @@ export type StreamEvent =
   | { t: number; e: "spell"; unit: number; spell: number; target: number | null; at?: Vec; z?: number }
   | { t: number; e: "aura"; unit: number; spell: number; on: boolean; source: number; stacks?: number }
   | { t: number; e: "interrupt"; unit: number; by: number; spell: number }
+  /** A dispel's success (SMSG_SPELLDISPELLOG, SE l.2799–2811): `source` dispelled `aura` off `unit` with `spell`. */
+  | { t: number; e: "dispel"; source: number; unit: number; spell: number; aura: number }
   /**
    * `crit`: a critical hit; `resisted`: the points a partial resist took; `tick`: a periodic effect's tick (the spell
    * runner's spells); `blocked`: the points a block took off; `glancing`: a glancing blow (the melee code); `absorbed`: the
@@ -29,7 +31,8 @@ export type StreamEvent =
    * immunity (SPELL_MISS_IMMUNE, spells/immunity.ts), absent for a plain miss.
    */
   | { t: number; e: "miss"; source: number; unit: number; spell: number; outcome?: "dodge" | "parry" | "immune" }
-  | { t: number; e: "heal"; source: number; unit: number; spell: number; amount: number; crit?: true }
+  /** `tick`: a HoT's tick (SPELL_PERIODIC_AURA_LOG of a PERIODIC_HEAL, SAE l.6694; S3a1). */
+  | { t: number; e: "heal"; source: number; unit: number; spell: number; amount: number; crit?: true; tick?: true }
   /** A spell changed a unit's mana: a gain (SPELL_ENERGIZE, SPELL_PERIODIC_ENERGIZE) or, negative, a drain (Burnout). */
   | { t: number; e: "power"; source: number; unit: number; spell: number; amount: number }
   /**

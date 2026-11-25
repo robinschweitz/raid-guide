@@ -81,6 +81,14 @@ class Log<T extends object> {
   }
 }
 
+/**
+ * Payload bytes the packet log keeps: update objects whole up to 64 KiB (the parity tools read every unit's health and mana
+ * from them, tools/parity-druid.ts; a compressed one must inflate from the log), every other payload up to 4 KiB.
+ */
+function packetKeep(opcode: string): number {
+  return opcode === "SMSG_UPDATE_OBJECT" || opcode === "SMSG_COMPRESSED_UPDATE_OBJECT" ? 65_536 : 4096;
+}
+
 const MOUSE_BUTTONS = ["LeftButton", "MiddleButton", "RightButton"];
 
 /** A key by the client's name, with modifiers as in bindings ("SHIFT-B"), as browser key events. */
@@ -151,11 +159,13 @@ export class Automation {
     // The same session goes on after a logout: one observer each.
     if (this.#sessions.has(session)) return;
     this.#sessions.add(session);
-    session.packetObservers.add((dir, opcode, payload) => this.packets.push({
-      dir, opcode: opcodeName(opcode), size: payload.byteLength,
-      // Whole payloads up to 4 KiB (a compressed update object must inflate from the log).
-      hex: [...payload.subarray(0, 4096)].map((byte) => byte.toString(16).padStart(2, "0")).join(""),
-    }));
+    session.packetObservers.add((dir, opcode, payload) => {
+      const name = opcodeName(opcode);
+      this.packets.push({
+        dir, opcode: name, size: payload.byteLength,
+        hex: [...payload.subarray(0, packetKeep(name))].map((byte) => byte.toString(16).padStart(2, "0")).join(""),
+      });
+    });
   }
 
   /** One frame's work (update and draw), in ms; `parts` what each step of it took. */

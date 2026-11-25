@@ -97,6 +97,16 @@ export const FORM_PASSIVES: Readonly<Record<number, { spells: readonly number[];
   31: { spells: [24905, 69366] },                      // FORM_MOONKIN
 };
 
+/**
+ * Master Shapeshifter's boosts (HandleShapeshiftBoosts SAE l.1575–1608): in a form, the talent's DUMMY of family 0 and SpellIconID 2851
+ * at effect 0 (GetDummyAuraEffect(SPELLFAMILY_GENERIC, 2851, 0): 48411, 48412) casts the form's spell with the talent's amount as its base
+ * point 0 (CastCustomSpell; SetSpellValue's CalcBaseValue takes the DieSides 1 back off, S l.8843–8845, SI l.525–531), by the form:
+ * cat 48420 (MOD_CRIT_PERCENT, l.1570–1574), bear and dire bear 48418 (MOD_DAMAGE_PERCENT_DONE physical, l.1579–1583), moonkin 48421
+ * (MOD_DAMAGE_PERCENT_DONE nature and arcane, l.1593–1597), Tree of Life 48422 (MOD_HEALING_DONE_PERCENT, l.1602–1607). Another form is an
+ * error (sheet.ts). tools/character-data.ts exports the spells.
+ */
+export const MASTER_SHAPESHIFTER = { family: 0, icon: 2851, forms: { 1: 48420, 5: 48418, 8: 48418, 31: 48421, 2: 48422 } as Readonly<Record<number, number>> } as const;
+
 /** Leader of the Pack: the talent (17007) makes a cat or bear cast 24932 (l.1492–1497). */
 export const LEADER_OF_THE_PACK = { talent: 17007, aura: 24932 } as const;
 
@@ -160,11 +170,22 @@ export const INTERRUPT: Readonly<Record<string, { spell: number; range: number; 
  * (MOD_TOTAL_STAT_PERCENTAGE, not built: scripts/deathknight.ts spell_dk_presence). The kit check cannot see that throw (the
  * script declares no cast), so the spell stays out of the kit, and the human's HUD (S2c) does not offer it (runner.ts
  * "Not in S2").
+ * The Restoration Druid (S3a, docs/superpowers/plans/2026-11-25-resto-druid-s3a1.md and -s3a2.md): Healing Touch 48378, Rejuvenation 48441,
+ * Regrowth 48443, Lifebloom 48451, Swiftmend 18562, Innervate 29166, Nourish 50464, Wild Growth 53251, Tranquility 48447, Nature's Swiftness
+ * 17116, Barkskin 22812, Remove Curse 2782: the spec's kit. Tree of Life 33891 stays the sheet's self buff (SPECS.self, Fable's decision 4,
+ * 25 Nov 2026); Survival Instincts 61336 is feral (defensiveTable.ts, Fable's decision 6). The full premade enables (S3a2 Task 20).
  */
 export const KITS: Readonly<Record<string, readonly number[]>> = {
   "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051],
   "deathknight:tank": [49930, 48982, 49921, 49909, 55262, 49924, 49941, 49938, 56815, 56222, 55233, 48792, 47528, 45529, 47568, 50842, 49895],
+  "druid:healer": [48378, 48441, 48443, 48451, 18562, 29166, 50464, 53251, 48447, 17116, 22812, 2782],
 };
+
+/**
+ * The specs whose human plays through the spell runner (scenario.ts): the DK (S2c2) and the mage. A kit alone does not put the
+ * human on the runner: the druid's kit grows in S3a, its HUD comes with S3c2 (docs/superpowers/specs/2026-11-25-resto-druid-s3-design.md).
+ */
+export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "mage:ranged"]);
 
 /**
  * Spells the reference captures make others cast at a character (stage S2b, tools/parity-dk.ts npc): the level 83 NPC's
@@ -184,6 +205,15 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
  * Other rows fit too (57644 Shadow Bolt 283–317, 45649 the shadow twin), but each has a resist roll or a damage range.
  */
 export const REFERENCE_SPELLS: readonly number[] = [45648];
+
+/**
+ * The Restoration Druid's S3a kit (docs/superpowers/plans/2026-11-25-resto-druid-s3a2.md Task 20), exported as data only, ahead of
+ * the tasks that put each spell into KITS["druid:healer"] [Fable, 25 Nov 2026]: tools/character-data.ts gives them their records with
+ * cast fields, their spell_bonus_data and spell_threat rows and the spells they trigger, as for REFERENCE_SPELLS. This enables
+ * nothing: no kit check, no runner, no HUD reads this list. The heal path's tests (S3a1 Task 2) read Healing Touch's, Rejuvenation's
+ * and Nourish's data before their own tasks; each spell joins KITS in its own task.
+ */
+export const DRUID_S3A_DATA: readonly number[] = [48441, 48443, 48451, 53251, 50464, 48378, 18562, 48447, 17116, 29166, 22812, 2782];
 
 /**
  * The specs whose characters swing a weapon (stage S2: the Blood Death Knight). AzerothCore lets any player auto-attack

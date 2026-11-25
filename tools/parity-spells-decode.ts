@@ -24,9 +24,18 @@
 // - SMSG_ADD_RUNE_POWER: Player::AddRunePower, Player.cpp l.13812–13817 (no caller);
 // - SMSG_POWER_UPDATE: Unit::SetPower, Unit.cpp l.12105–12131;
 // - SMSG_SPELLHEALLOG: Unit::SendHealSpellLog, Unit.cpp l.8152–8167.
+// Stage S3b, the Restoration Druid's packets:
+// - SMSG_THREAT_UPDATE and SMSG_HIGHEST_THREAT_UPDATE: ThreatManager::SendThreatListToClients, Combat/ThreatManager.cpp
+//   l.888–906; SMSG_THREAT_REMOVE: SendRemoveToClients l.880–886; SMSG_THREAT_CLEAR: SendClearAllThreatToClients l.873–878;
+// - SMSG_UPDATE_OBJECT's values and create blocks: Object::BuildValuesUpdate, Entities/Object/Object.cpp l.495–519, parsed by
+//   the reference client's own parser (src/net/UpdateObject.ts parseUpdateObject); SMSG_COMPRESSED_UPDATE_OBJECT:
+//   EncryptableAndCompressiblePacket::CompressIfNeeded, Server/WorldSocket.cpp l.99–119, for every SMSG_UPDATE_OBJECT over
+//   100 bytes (WorldSocket.h l.42).
 // A packet is read to its end: a byte left over, or a flag whose data is not decoded here, is an error.
 
+import { inflateSync } from "node:zlib";
 import { PacketReader } from "../src/net/PacketReader.ts";
+import { parseUpdateObject } from "../src/net/UpdateObject.ts";
 
 /** Spells/Spell.h l.55–87. */
 const CAST_FLAG = { projectile: 0x20, powerLeftSelf: 0x800, adjustMissile: 0x20000, visualChain: 0x80000, runeList: 0x200000, unknown23: 0x400000 } as const;
@@ -372,6 +381,73 @@ export function decodeAuraUpdate(hex: string): { unit: bigint; auras: AuraSlot[]
     auras.push({ slot, spell, flags, level, stacks, caster, maxDuration, duration });
   }
   return { unit, auras };
+}
+
+export interface ThreatList { unit: bigint; highest: bigint | null; entries: { victim: bigint; threat: number }[] }
+
+/**
+ * SMSG_THREAT_UPDATE and SMSG_HIGHEST_THREAT_UPDATE (ThreatManager::SendThreatListToClients, Combat/ThreatManager.cpp
+ * l.888–906). The count is a placeholder put after the loop (l.894–895, l.905), so it counts only the references written:
+ * those with IsAvailable(), online or suppressed (l.899–900; ThreatManager.h l.277). Each `threat` is
+ * `uint32(ref->GetThreat() * 100)` (l.902), a float times 100 truncated; GetThreat is `max(_baseAmount + _tempModifier, 0)`
+ * (ThreatManager.h l.274): the temporary modifier is in it, the taunt state is not (it orders the list only).
+ */
+export function decodeThreatUpdate(hex: string, highest = false): ThreatList {
+  const r = reader(hex);
+  const unit = r.packedGuid(); // l.891: the creature whose list it is
+  const top = highest ? r.packedGuid() : null; // l.892–893: the new highest (the current victim)
+  const entries = Array.from({ length: r.u32() }, () => ({ victim: r.packedGuid(), threat: r.u32() })); // l.895–904
+  return finish(r, { unit, highest: top, entries });
+}
+export const decodeHighestThreatUpdate = (hex: string): ThreatList => decodeThreatUpdate(hex, true);
+
+/** SMSG_THREAT_REMOVE (ThreatManager::SendRemoveToClients, ThreatManager.cpp l.880–886): the owner, the victim. */
+export function decodeThreatRemove(hex: string): { unit: bigint; victim: bigint } {
+  const r = reader(hex);
+  const unit = r.packedGuid(), victim = r.packedGuid(); // l.883–884
+  return finish(r, { unit, victim });
+}
+
+/** SMSG_THREAT_CLEAR (ThreatManager::SendClearAllThreatToClients, ThreatManager.cpp l.873–878): the owner. */
+export function decodeThreatClear(hex: string): { unit: bigint } {
+  const r = reader(hex);
+  const unit = r.packedGuid(); // l.876
+  return finish(r, { unit });
+}
+
+/** Entities/Object/Updates/UpdateFields.h l.96–97, l.104–105: OBJECT_END (0x6, l.30) + 0x12, 0x13, 0x1A, 0x1B. */
+export const UNIT_FIELD = { health: 0x18, power1: 0x19, maxHealth: 0x20, maxPower1: 0x21 } as const;
+export interface UnitValues { guid: bigint; health?: number; maxHealth?: number; mana?: number; maxMana?: number }
+
+/**
+ * The health, maximum health, mana and maximum mana that SMSG_UPDATE_OBJECT (or its zlib form) sets for `guids`, from its
+ * values and create blocks (Object::BuildValuesUpdate, Object.cpp l.495–519: a u8 mask block count, the mask, one u32 per set
+ * bit in field order), read by the reference client's own parser (src/net/UpdateObject.ts parseUpdateObject). A values block
+ * holds the fields changed since the last update (`_changesMask`, l.510), a create block every visible non-zero field (l.510:
+ * a health of 0 is not in it), and either one the fields flagged for notify (`_fieldNotifyFlags`, l.509). Mana is POWER1 (power 0): another class's POWER1 is read too and ignored by the view.
+ * A unit whose block sets none of the four fields gives no entry.
+ */
+export function decodeUpdateValues(hex: string, compressed: boolean, guids: ReadonlySet<bigint>): { units: UnitValues[] } {
+  if (hex.length % 2 !== 0 || /[^0-9a-f]/i.test(hex)) throw new Error(`not a hex payload: ${hex.slice(0, 40)}`);
+  let bytes = Uint8Array.from(hex.match(/../g) ?? [], (b) => parseInt(b, 16));
+  if (compressed) {
+    // CompressIfNeeded (WorldSocket.cpp l.99–119): the plain size (l.110), then the zlib stream (l.111).
+    const size = new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true);
+    bytes = new Uint8Array(inflateSync(bytes.subarray(4)));
+    if (bytes.byteLength !== size) throw new Error(`SMSG_COMPRESSED_UPDATE_OBJECT inflated to ${bytes.byteLength} bytes, not ${size}`);
+  }
+  const units: UnitValues[] = [];
+  for (const block of parseUpdateObject(bytes)) {
+    if (!block.values || !guids.has(block.guid)) continue;
+    const v = block.values, u: UnitValues = { guid: block.guid };
+    const health = v.get(UNIT_FIELD.health), maxHealth = v.get(UNIT_FIELD.maxHealth), mana = v.get(UNIT_FIELD.power1), maxMana = v.get(UNIT_FIELD.maxPower1);
+    if (health !== undefined) u.health = health;
+    if (maxHealth !== undefined) u.maxHealth = maxHealth;
+    if (mana !== undefined) u.mana = mana;
+    if (maxMana !== undefined) u.maxMana = maxMana;
+    if (Object.keys(u).length > 1) units.push(u);
+  }
+  return { units };
 }
 
 export type Row =

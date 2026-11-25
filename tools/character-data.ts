@@ -15,7 +15,7 @@ import { loadGatewayConfig } from "../src/gateway/config.ts";
 import { ClientFiles } from "../src/gateway/ClientFiles.ts";
 import { SpellRecords } from "../src/gateway/SpellRecords.ts";
 import { allSheetEntries, ENHANCEMENTS } from "../src/training/Gear.ts";
-import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, RACIALS, RAID_BUFFS, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
+import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
 import { EFFECT_CASTS, SCRIPT_CASTS, SCRIPT_RANK_CHAINS } from "../src/engine/spells/scripts/casts.ts";
 import { MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES } from "../src/engine/bosses/entries.ts";
@@ -230,7 +230,7 @@ for (const [key, e] of Object.entries(ENHANCEMENTS))
 
 // ---- the passive spells' effects ----
 const spellIds = new Set<number>([...RAID_BUFFS, CHILL_OF_THE_THRONE, ...Object.values(RACIALS).flat(), LEADER_OF_THE_PACK.aura, ...Object.values(SCRIPT_TRIGGERS).flat(), ...Object.values(CLASS_PASSIVES).flat(),
-  ...Object.values(FORM_PASSIVES).flatMap((f) => [...f.spells, ...(f.heartOfTheWild ? [f.heartOfTheWild] : [])])]);
+  ...Object.values(FORM_PASSIVES).flatMap((f) => [...f.spells, ...(f.heartOfTheWild ? [f.heartOfTheWild] : [])]), ...Object.values(MASTER_SHAPESHIFTER.forms)]);
 for (const def of Object.values(SPECS)) for (const id of def.self) spellIds.add(id);
 // The kits' spells, the spells their scripts cast (S1b), the specs' self buffs and, below, every spell an exported spell triggers:
 // all of them get cast fields. A self buff (Frost Presence 48263, Molten Armor 43046) is a real spell: the runner refreshes it when
@@ -238,8 +238,9 @@ for (const def of Object.values(SPECS)) for (const id of def.self) spellIds.add(
 const kitIds = new Set(Object.values(KITS).flat());
 // bots.ts's class interrupts (specs.ts INTERRUPT): their records for the immunity checks of its table path (spells/immunity.ts).
 // The reference captures' spells others cast at a character (specs.ts REFERENCE_SPELLS, stage S2b): the replay names their school.
+// The druid's S3a kit as data only, ahead of its KITS tasks (specs.ts DRUID_S3A_DATA): it enables nothing.
 const castIds = new Set<number>([...kitIds, ...Object.values(SCRIPT_CASTS).flat(), ...Object.values(SPECS).flatMap((def) => def.self), ...Object.values(INTERRUPT).map((k) => k.spell),
-  ...REFERENCE_SPELLS]);
+  ...REFERENCE_SPELLS, ...DRUID_S3A_DATA]);
 for (const id of castIds) spellIds.add(id);
 for (const s of Object.values(specs)) for (const id of [...s.talents, ...s.glyphs]) spellIds.add(id);
 for (const set of Object.values(itemSets)) for (const [, spell] of set.bonuses) spellIds.add(spell);
@@ -269,7 +270,10 @@ interface SpellOut {
     mechanic?: number }[];
   /** A cast spell's cast fields (a kit's, a script's or a triggered spell); absent for passive spells. */
   cast?: { castTime: number; recovery: number; categoryRecovery: number; category: number; gcdCategory: number; gcd: number; duration: number; maxDuration: number;
-    powerType: number; manaCost: number; manaCostPct: number; range: number; speed: number; dmgClass: number; attributesEx: number[]; baseLevel: number; spellLevel: number; maxLevel: number; stackAmount: number;
+    powerType: number; manaCost: number; manaCostPct: number; range: number;
+    /** SpellRange.dbc's friendly maximum (field 4): GetSpellMaxRangeForTarget at a friendly target (O l.3974–3986). */
+    rangeFriendly: number;
+    speed: number; dmgClass: number; attributesEx: number[]; baseLevel: number; spellLevel: number; maxLevel: number; stackAmount: number;
     interruptFlags: number; channelInterruptFlags: number; maxTargets: number; rangeIndex: number; targets: number;
     /** PreventionType (field 214; EffectInterruptCast SE l.3955 reads the interrupted cast's). */
     preventionType: number;
@@ -326,6 +330,10 @@ const triggerFields = (id: number): [number, number, number][] | undefined => {
   const r = query(`SELECT ${[1, 2, 3].map((i) => `Effect_${i}, EffectAura_${i}, EffectTriggerSpell_${i}`).join(", ")} FROM spell_dbc WHERE ID = ${id}`)[0];
   return r && [0, 1, 2].map((e) => [Number(r[3 * e]), Number(r[3 * e + 1]), Number(r[3 * e + 2])]);
 };
+// The auras a proc condition names (CONDITION_SOURCE_TYPE_SPELL_PROC 24, CONDITION_AURA 1's ConditionValue1, S3a2 Task 17: Revitalize's
+// Mutated Abomination 70405): their records, so that procs.ts conditionsMet reads their effects (HasAuraEffect, U l.5745–5758), with what they trigger.
+for (const [entry, type, v1] of query("SELECT SourceEntry, ConditionTypeOrReference, ConditionValue1 FROM conditions WHERE SourceTypeOrReferenceId = 24"))
+  if (type === "1" && spellIds.has(Number(entry))) spellIds.add(Number(v1));
 const absent = new Set<number>();
 {
   const queue = [...spellIds], seen = new Set(queue);
@@ -396,7 +404,9 @@ const dbcRecord = (id: number, withCast: boolean): SpellOut | undefined => {
     s.cast = {
       castTime: cast === undefined ? 0 : castTimes.i32(cast, 1), recovery: u(29), categoryRecovery: u(30), category: u(1), gcdCategory: u(205), gcd: u(206),
       duration: duration === undefined ? 0 : durations.i32(duration, 1), maxDuration: duration === undefined ? 0 : durations.i32(duration, 3),
-      powerType: i32(41), manaCost: u(42), manaCostPct: u(204), range: range === undefined ? 0 : spellRanges.f32(range, 3), speed: spellDbc.f32(row, 47),
+      powerType: i32(41), manaCost: u(42), manaCostPct: u(204), range: range === undefined ? 0 : spellRanges.f32(range, 3),
+      // SpellRange.dbc: 1 minimum hostile, 2 minimum friendly, 3 maximum hostile, 4 maximum friendly, 5 flags.
+      rangeFriendly: range === undefined ? 0 : spellRanges.f32(range, 4), speed: spellDbc.f32(row, 47),
       dmgClass: u(213), attributesEx: [5, 6, 7, 8, 9, 10, 11].map(u), baseLevel: u(38), spellLevel: u(39), maxLevel: u(37), stackAmount: u(49),
       interruptFlags: u(31), channelInterruptFlags: u(33), maxTargets: u(212), rangeIndex: u(46), targets: u(16),
       // PreventionType (field 214; EffectInterruptCast SE l.3955 reads the interrupted cast's).
@@ -473,7 +483,8 @@ if (missing.length) {
       spells[id]!.cast = {
         castTime: cast === undefined ? 0 : castTimes.i32(cast, 1), recovery: v("RecoveryTime"), categoryRecovery: v("CategoryRecoveryTime"), category: v("Category"),
         gcdCategory: v("StartRecoveryCategory"), gcd: v("StartRecoveryTime"), duration: duration === undefined ? 0 : durations.i32(duration, 1), maxDuration: duration === undefined ? 0 : durations.i32(duration, 3),
-        powerType: v("PowerType"), manaCost: v("ManaCost"), manaCostPct: v("ManaCostPct"), range: range === undefined ? 0 : spellRanges.f32(range, 3), speed: v("Speed"), dmgClass: v("DefenseType"),
+        powerType: v("PowerType"), manaCost: v("ManaCost"), manaCostPct: v("ManaCostPct"), range: range === undefined ? 0 : spellRanges.f32(range, 3),
+        rangeFriendly: range === undefined ? 0 : spellRanges.f32(range, 4), speed: v("Speed"), dmgClass: v("DefenseType"),
         attributesEx: [...attributesEx], baseLevel: v("BaseLevel"), spellLevel: v("SpellLevel"), maxLevel: v("MaxLevel"), stackAmount: v("CumulativeAura"), interruptFlags: v("InterruptFlags"),
         channelInterruptFlags: v("ChannelInterruptFlags"), maxTargets: v("MaxTargets"), rangeIndex: v("RangeIndex"), targets: v("Targets"), rangeFlags: range === undefined ? 0 : spellRanges.u32(range, 5),
         facing: v("FacingCasterFlags"), casterAuraSpell: v("CasterAuraSpell"), preventionType: v("PreventionType"),
@@ -611,6 +622,10 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[50720], (s) => { s.family = 4; }],
   // SIC l.1235–1254: Spiritual Healing, Divine Providence, Twin Disciplines affect Prayer of Mending.
   [[14898, 15349, 15354, 15355, 15356, 47562, 47564, 47565, 47566, 47567, 47586, 47587, 47588, 52802, 52803], (s) => orClassMask(s, 0, 1, 0x20)],
+  // SIC l.1256–1261: Lifebloom's final bloom: SPELL_DAMAGE_CLASS_MAGIC, SpellLevel 0 (cast spells only), family flags (0, 0x10, 0).
+  [[33778], (s) => { if (s.cast) { s.cast.dmgClass = 1; s.cast.spellLevel = 0; } s.familyFlags = [0, 0x10, 0]; }],
+  // SIC l.1270–1274: Item T10 Restoration 4P Bonus's Rejuvenation: SPELL_ATTR3_IGNORE_CASTER_MODIFIERS 0x20000000 (SD l.510).
+  [[70691], (s) => setAttrEx(s, 3, 0x20000000)],
   // The boss modules' damage spells (moduleSpells), SIC l.2772–2876. Saber Lash (Bone Slice): effect 0 radius EFFECT_RADIUS_5_YARDS 8
   // (SpellMgr.h l.409). Impaled: effect 0 (the stun) removed. Coldflame's damage: radius EFFECT_RADIUS_3_YARDS 15 (SpellMgr.h l.416),
   // SPELL_ATTR4_NO_CAST_LOG 0x1 (SD l.518) cleared. Bone Storm's tick and Boiling Blood: radius EFFECT_RADIUS_100_YARDS 12
@@ -671,13 +686,14 @@ for (const [id, s] of Object.entries(spells)) for (const e of s.effects) {
 // The boss modules' casts (src/engine/bosses/casts.ts: MODULE_CASTS, and MODULE_INSTANTS for the school lock's check) as
 // EffectInterruptCast reads the cast it ends (SE l.3953–3958) and CheckCast the lock (S l.5913): the name
 // (field 136, enGB), SchoolMask 225, PreventionType 214, InterruptFlags 31, ChannelInterruptFlags 33. SpellInfoCorrections names
-// one of them: SIC l.2812–2831, Blood Nova 72378's effect 0 radius 100 yd (not exported); none touches these fields.
-const moduleCasts: Record<number, { name: string; school: number; preventionType: number; interruptFlags: number; channelInterruptFlags: number }> = {};
+// one of them: SIC l.2812–2831, Blood Nova 72378's effect 0 radius 100 yd (not exported); none touches these fields. Dispel (field 2):
+// the dispel type a healer's cleanse reads (Remove Curse, S3a2).
+const moduleCasts: Record<number, { name: string; school: number; preventionType: number; interruptFlags: number; channelInterruptFlags: number; dispel: number }> = {};
 for (const id of [...MODULE_CASTS, ...MODULE_INSTANTS]) {
   const row = spellDbc.row(id);
   if (row === undefined) throw new Error(`module cast ${id} (bosses/casts.ts) is not in Spell.dbc`);
   moduleCasts[id] = { name: spellDbc.localized(row, 136, "enGB"), school: spellDbc.u32(row, 225), preventionType: spellDbc.u32(row, 214),
-    interruptFlags: spellDbc.u32(row, 31), channelInterruptFlags: spellDbc.u32(row, 33) };
+    interruptFlags: spellDbc.u32(row, 31), channelInterruptFlags: spellDbc.u32(row, 33), dispel: spellDbc.u32(row, 2) };
 }
 // The boss modules' creatures (src/engine/bosses/entries.ts) and their other difficulties' entries (creature_template
 // difficulty_entry_1–3, by Difficulty RAID_DIFFICULTY_10MAN_NORMAL 0 … 25MAN_HEROIC 3; Creature::InitEntry takes the difficulty's
@@ -790,13 +806,21 @@ for (const first of SCRIPT_RANK_CHAINS) {
   if (!chain || chain[0] !== first) throw new Error(`SCRIPT_RANK_CHAINS: ${first} is not the first rank of a spell_ranks chain`);
   rankChains[first] = chain;
 }
-// Proc conditions (CONDITION_SOURCE_TYPE_SPELL_PROC 24, SA l.2323–2327) are not built: the spells that have them
-// are listed, and data.ts procOf throws for them (Revitalize 48545: not on Mutated Abomination 70405).
-const procConditioned = query("SELECT DISTINCT SourceEntry FROM conditions WHERE SourceTypeOrReferenceId = 24").map(([id]) => Number(id)).filter((id) => spells[id]);
+// CONDITION_SOURCE_TYPE_SPELL_PROC 24 (SA l.2323–2327: ConditionSourceInfo(actor, actionTarget)): each exported spell's rows. The
+// engine builds CONDITION_AURA 1 (CM l.60–65) and throws on any other type (data.ts procConditionsOf's readers).
+const procConditions: Record<number, { target: number; type: number; value1: number; value2: number; negative: boolean; elseGroup: number }[]> = {};
+for (const [entry, target, type, v1, v2, negative, elseGroup] of query("SELECT SourceEntry, ConditionTarget, ConditionTypeOrReference, ConditionValue1, ConditionValue2, NegativeCondition, ElseGroup FROM conditions WHERE SourceTypeOrReferenceId = 24"))
+  if (spells[Number(entry)]) (procConditions[Number(entry)] ??= []).push({ target: Number(target), type: Number(type), value1: Number(v1), value2: Number(v2), negative: negative === "1", elseGroup: Number(elseGroup) });
+// SpellShapeshiftForm.dbc's flags1 (field 19, DBCStructure.h l.1852–1866) of every form a spec's self buff gives: CheckShapeshift
+// reads SHAPESHIFT_FLAG_STANCE and SHAPESHIFT_FLAG_CAN_ONLY_CAST_SHAPESHIFT_SPELLS (SI l.1468–1520, UnitDefines.h l.107–117).
+const shapeshiftForms = dbc("SpellShapeshiftForm.dbc");
+const forms: Record<number, number> = {};
+for (const def of Object.values(SPECS)) for (const id of def.self) for (const e of spells[id]?.effects ?? [])
+  if (e.aura === 36) { const r = shapeshiftForms.row(e.misc); if (r === undefined) throw new Error(`form ${e.misc} of ${id}: no SpellShapeshiftForm row`); forms[e.misc] = shapeshiftForms.u32(r, 19); }
 
 writeFileSync(OUT, `${JSON.stringify({
   source: `node tools/character-data.ts: acore_world (player_class_stats, player_race_stats, item_template), the client's DBCs (ItemSet, TalentTab, Talent, GlyphProperties, gt*, Spell, SpellRadius, spell_bonus_data, spell_threat, spell_proc, spell_script_names, spell_ranks), ${PREMADE}`,
-  level: LEVEL, classes, races, specs, items, itemSets, gt, spells, enchantments, enhancements, spellBonus, spellThreat, spellProc, procConditioned, spellScripts, ranks, rankChains,
+  level: LEVEL, classes, races, specs, items, itemSets, gt, spells, enchantments, enhancements, spellBonus, spellThreat, spellProc, procConditions, forms, spellScripts, ranks, rankChains,
   moduleCasts, moduleSpells, absentSpells: [...absent].sort((a, b) => a - b), serverOnlySpells: [...new Set(serverOnly)].sort((a, b) => a - b), creatureEntries, creatureImmunities, creatureCombat,
 }, null, 1)}\n`);
 console.log(`wrote ${OUT}: ${Object.keys(classes).length} classes, ${Object.keys(specs).length} specs, ${Object.keys(items).length} items, ${Object.keys(itemSets).length} sets, ${Object.keys(spells).length} spells`);

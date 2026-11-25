@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { deflateSync } from "node:zlib";
 import {
-  decodeAddRunePower, decodeAttackerStateUpdate, decodeAttackStart, decodeAttackStop, decodeAuraUpdate, decodeCastFailed, decodeConvertRune, decodePeriodicAuraLog, decodePowerUpdate,
-  decodeResyncRunes, decodeSpellEnergizeLog, decodeSpellGo, decodeSpellHealLog, decodeSpellLogMiss, decodeSpellNonMeleeDamageLog,
-  decodeSpellStart, parseRows,
+  decodeAddRunePower, decodeAttackerStateUpdate, decodeAttackStart, decodeAttackStop, decodeAuraUpdate, decodeCastFailed, decodeConvertRune,
+  decodeHighestThreatUpdate, decodePeriodicAuraLog, decodePowerUpdate, decodeResyncRunes, decodeSpellEnergizeLog, decodeSpellGo, decodeSpellHealLog,
+  decodeSpellLogMiss, decodeSpellNonMeleeDamageLog, decodeSpellStart, decodeThreatClear, decodeThreatRemove, decodeThreatUpdate, decodeUpdateValues,
+  parseRows,
 } from "../tools/parity-spells-decode.ts";
 
 // The packets are built in AzerothCore's write order (the lines are cited at each decoder in tools/parity-spells-decode.ts).
@@ -228,4 +230,75 @@ test("live: a Fireball hit with a partial resist, a Fireball crit, an Ignite tic
   assert.deepEqual([crit.target, crit.caster, crit.spell, crit.damage, crit.resisted, crit.hitInfo, crit.crit], [LIVE_DUMMY, LIVE_PLAYER, 42833, 7847, 0, 2, true]);
   assert.deepEqual(decodePeriodicAuraLog("dbc760aa7930f101696e31000001000000030000006b080000000000000400000000000000ef00000000"),
     { target: LIVE_DUMMY, caster: LIVE_PLAYER, spell: 12654, entry: { kind: "damage", aura: 3, damage: 2155, overkill: 0, school: 4, absorbed: 0, resisted: 239, crit: false } });
+});
+
+// Stage S3b, the Restoration Druid's packets (Paritydru GUID 0x6a, a tank bot, two NPCs 32854).
+const DRUID = 0x000000000000006an, TANK = 0x0000000000000101n, MOB = 0xf130008056000042n, MOB2 = 0xf130008056000043n;
+
+test("SMSG_HIGHEST_THREAT_UPDATE and SMSG_THREAT_UPDATE: threat × 100 per available victim (TM l.888–906)", () => {
+  const highest = [...packed(MOB), ...packed(TANK), ...u32(2), ...packed(TANK), ...u32(1_234_567), ...packed(DRUID), ...u32(41_250)];
+  assert.deepEqual(decodeHighestThreatUpdate(hex(highest)), { unit: MOB, highest: TANK, entries: [{ victim: TANK, threat: 1_234_567 }, { victim: DRUID, threat: 41_250 }] });
+  const plain = [...packed(MOB2), ...u32(1), ...packed(DRUID), ...u32(500)];
+  assert.deepEqual(decodeThreatUpdate(hex(plain)), { unit: MOB2, highest: null, entries: [{ victim: DRUID, threat: 500 }] });
+  // An empty list (every reference offline, l.897–899) still writes the count 0.
+  assert.deepEqual(decodeThreatUpdate(hex([...packed(MOB), ...u32(0)])), { unit: MOB, highest: null, entries: [] });
+  assert.throws(() => decodeThreatUpdate(hex([...plain, 0])), /unread/);
+});
+
+test("SMSG_THREAT_REMOVE and SMSG_THREAT_CLEAR (TM l.873–886)", () => {
+  assert.deepEqual(decodeThreatRemove(hex([...packed(MOB), ...packed(DRUID)])), { unit: MOB, victim: DRUID });
+  assert.deepEqual(decodeThreatClear(hex(packed(MOB))), { unit: MOB });
+});
+
+/** A values block of one unit (BuildValuesUpdate): type 0, packed GUID, mask block count, mask, values in field order. */
+function valuesBlock(guid: bigint, fields: Record<number, number>): number[] {
+  const keys = Object.keys(fields).map(Number).sort((a, b) => a - b);
+  const blocks = Math.floor(Math.max(...keys) / 32) + 1, mask = new Array<number>(blocks).fill(0);
+  for (const k of keys) mask[Math.floor(k / 32)] = (mask[Math.floor(k / 32)] ?? 0) | (1 << (k % 32));
+  return [0, ...packed(guid), blocks, ...mask.flatMap((m) => u32(m >>> 0)), ...keys.flatMap((k) => u32(fields[k]!))];
+}
+
+test("SMSG_UPDATE_OBJECT values: health, maximum and mana of the capture's units only (UpdateFields.h l.96–105)", () => {
+  const payload = [...u32(2), ...valuesBlock(TANK, { 0x18: 21_000, 0x20: 40_000 }), ...valuesBlock(0x0000000000000999n, { 0x18: 5 })];
+  assert.deepEqual(decodeUpdateValues(hex(payload), false, new Set([DRUID, TANK])), { units: [{ guid: TANK, health: 21_000, maxHealth: 40_000 }] });
+  // A block of a capture unit that sets none of the four fields gives no entry.
+  assert.deepEqual(decodeUpdateValues(hex([...u32(1), ...valuesBlock(TANK, { 0x4a: 7 })]), false, new Set([TANK])), { units: [] });
+  // All four fields, and the druid's mana with its maximum.
+  assert.deepEqual(decodeUpdateValues(hex([...u32(1), ...valuesBlock(DRUID, { 0x18: 30_000, 0x19: 22_000, 0x20: 31_000, 0x21: 23_500 })]), false, new Set([DRUID])),
+    { units: [{ guid: DRUID, health: 30_000, maxHealth: 31_000, mana: 22_000, maxMana: 23_500 }] });
+});
+
+test("SMSG_COMPRESSED_UPDATE_OBJECT: the plain size, then zlib (UpdateObject.ts l.183–190; WorldSocket.cpp l.99–119)", () => {
+  const plain = Uint8Array.from([...u32(1), ...valuesBlock(DRUID, { 0x19: 15_000 })]);
+  const payload = [...u32(plain.byteLength), ...deflateSync(plain)];
+  assert.deepEqual(decodeUpdateValues(hex(payload), true, new Set([DRUID])), { units: [{ guid: DRUID, mana: 15_000 }] });
+  assert.throws(() => decodeUpdateValues(hex([...u32(plain.byteLength + 1), ...deflateSync(plain)]), true, new Set([DRUID])), /inflated to/);
+});
+
+test("the heal decoders on druid packets: a Regrowth crit with overheal, a Lifebloom tick, Innervate's tick, the bloom's mana", () => {
+  assert.deepEqual(decodeSpellHealLog(hex([...packed(TANK), ...packed(DRUID), ...u32(48443), ...u32(9000), ...u32(1200), ...u32(0), 1, 0])),
+    { target: TANK, caster: DRUID, spell: 48443, heal: 9000, overheal: 1200, absorbed: 0, crit: true });
+  assert.deepEqual(decodePeriodicAuraLog(hex([...packed(TANK), ...packed(DRUID), ...u32(48451), ...u32(1), ...u32(8), ...u32(1500), ...u32(0), ...u32(0), 0])).entry,
+    { kind: "heal", aura: 8, heal: 1500, overheal: 0, absorbed: 0, crit: false });
+  assert.deepEqual(decodePeriodicAuraLog(hex([...packed(DRUID), ...packed(DRUID), ...u32(29166), ...u32(1), ...u32(24), ...u32(0), ...u32(786)])).entry,
+    { kind: "energize", aura: 24, power: 0, amount: 786 });
+  assert.deepEqual(decodeSpellEnergizeLog(hex([...packed(DRUID), ...packed(DRUID), ...u32(64372), ...u32(0), ...u32(279)])),
+    { target: DRUID, caster: DRUID, spell: 64372, power: 0, amount: 279 });
+  assert.deepEqual(decodePowerUpdate(hex([...packed(DRUID), 0, ...u32(21_734)])), { unit: DRUID, power: 0, value: 21_734 });
+});
+
+test("SMSG_AURA_UPDATE: Lifebloom at 3 stacks on the tank, the druid as caster (SA l.189–221)", () => {
+  // Effects 0 and 1, AFLAG_POSITIVE (a friendly caster, SA l.124–150), AFLAG_DURATION (l.202–203); not AFLAG_CASTER
+  // (the caster is not the holder, l.127), so the caster is written (l.215–216). SpellAuraDefines.h l.27–34.
+  const flags = 0x01 | 0x02 | 0x10 | 0x20;
+  const bytes = [...packed(TANK), 7, ...u32(48451), flags, 80, 3, ...packed(DRUID), ...u32(9000), ...u32(8820)];
+  assert.deepEqual(decodeAuraUpdate(hex(bytes)).auras, [{ slot: 7, spell: 48451, flags, level: 80, stacks: 3, caster: DRUID, maxDuration: 9000, duration: 8820 }]);
+});
+
+test("SMSG_SPELL_START and SMSG_SPELL_GO carry the mana left (CAST_FLAG_POWER_LEFT_SELF, S l.4950–4951, l.5052–5053)", () => {
+  // CAST_FLAG_HAS_TRAJECTORY 0x2 always (S l.4895), POWER_LEFT_SELF 0x800 for a player's spell with a mana cost (l.4912–4916); Spell.h l.55–87.
+  const start = [...packed(DRUID), ...packed(DRUID), 1, ...u32(48441), ...u32(0x2 | 0x800), ...u32(0), ...u32(0x2), ...packed(TANK), ...u32(18_000)];
+  assert.equal(decodeSpellStart(hex(start)).power, 18_000);
+  const go = [...packed(DRUID), ...packed(DRUID), 1, ...u32(48441), ...u32(0x100 | 0x800), ...u32(77), 1, ...u64(TANK), 0, ...u32(0x2), ...packed(TANK), ...u32(17_260)];
+  assert.deepEqual(decodeSpellGo(hex(go)), { caster: DRUID, spell: 48441, time: 77, hits: [TANK], misses: [], power: 17_260 });
 });
