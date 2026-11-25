@@ -5,7 +5,7 @@ import { canCast, casterState } from "../src/engine/spells/runner.ts";
 import { spellInfo } from "../src/engine/spells/data.ts";
 import { startAttack } from "../src/engine/spells/swing.ts";
 import { procMelee } from "../src/engine/spells/procs.ts";
-import { victim, rollMelee } from "../src/engine/combat.ts";
+import { reselectVictim, victim, rollMelee } from "../src/engine/combat.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import { castSequence, dkLab } from "./dk-helpers.ts";
 import { avoidanceSheet } from "../src/engine/spells/avoidance.ts";
@@ -82,10 +82,12 @@ test("Dark Command: the caster's threat matched to the highest, the victim for 3
     run(world, 3200, systems);
     // The aura gone, the victim is still his: the other passes 110 % of his threat only above 5500 (ReselectVictim TM l.665–666).
     assert.equal(victim(world, dummy), dk.id, "at the aura's end the equal threat keeps him");
+    // The next reselection (its 1 s timer, ThreatManager::Update TM l.239–242) applies the rule; an ask alone keeps him (l.250).
     dummy.threat[other.id] = 5500;
-    assert.equal(victim(world, dummy), dk.id, "110 % is not past 110 %");
+    assert.equal(reselectVictim(world, dummy), dk.id, "110 % is not past 110 %");
     dummy.threat[other.id] = 5501;
-    assert.equal(victim(world, dummy), other.id, "past 110 % within melee range (TM l.671–672)");
+    assert.equal(victim(world, dummy), dk.id, "an ask does not reselect (GetCurrentVictim TM l.248–254)");
+    assert.equal(reselectVictim(world, dummy), other.id, "past 110 % within melee range (TM l.671–672)");
     return;
   }
   assert.fail("40 seeds without a hit");

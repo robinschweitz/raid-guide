@@ -75,6 +75,15 @@ export function despawn(world: World, unit: Unit): void {
   emit(world, { e: "despawn", unit: unit.id });
 }
 
+/**
+ * SummonList::DespawnAll (ScriptedCreature.cpp l.72–81), as BossAI::_JustDied calls it (l.672): every unit still in the
+ * world that `summoner` summoned into its list (Unit.summoner), alive or a corpse, leaves it now (DespawnOrUnsummon with
+ * no delay). A summon that despawned before has left the list already (SummonedCreatureDespawn, l.736–739).
+ */
+export function despawnSummons(world: World, summoner: Unit): void {
+  for (const unit of inWorld(world)) if (unit.summoner === summoner.id) despawn(world, unit);
+}
+
 export function step(world: World, systems: readonly System[]): void {
   world.time += world.step;
   for (const system of systems) system(world);

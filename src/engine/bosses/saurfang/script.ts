@@ -4,7 +4,7 @@
 // (the gunship's captains) are left out: the run starts with him engaged. Figures marked [I] are
 // inferred and wait for calibration (AzerothCore runs, Rising Gods logs).
 
-import { addUnit, despawn, emit, inWorld, type System } from "../../world.ts";
+import { addUnit, despawn, despawnSummons, emit, inWorld, type System } from "../../world.ts";
 import type { Unit, World } from "../../types.ts";
 import { isHeroic } from "../../types.ts";
 import { schedule, due, type Timer } from "../../timers.ts";
@@ -86,7 +86,6 @@ interface HisState {
   boiling: { target: number; next: number; until: number }[];
   /** The marked players whose death he has already been healed for. */
   healedFor: number[];
-  saidDeath?: boolean;
 }
 
 const his = (boss: Unit): HisState => boss.ai as unknown as HisState;
@@ -178,14 +177,17 @@ function novaTarget(world: World, boss: Unit): Unit | null {
   return count ? list[range(world.rng, 0, count - 1)]! : null;
 }
 
-/** The Blood Beasts (72172, 72173): two near him (radius 7), rooted 1.5 s, each at a random non-tank (JustSummoned l.421–428). */
+/**
+ * The Blood Beasts (72172, 72173): two near him (radius 7), rooted 1.5 s, each at a random non-tank (JustSummoned l.421–428).
+ * They are in his summons (l.461), so his death despawns them (his `died`).
+ */
 function summonBeasts(world: World, boss: Unit): void {
   emit(world, { e: "spell", unit: boss.id, spell: S.summonBloodBeast, target: null });
   for (let i = 0; i < 2; i++) {
     const at = offset(boss.pos, boss.facing + (i === 0 ? 1 : -1) * (Math.PI / 2), 7);
     const beast = addUnit(world, {
       kind: "beast", name: "Blood Beast", level: 82, pos: at, z: floor(at.x, at.y, boss.z ?? SAURFANG.z), facing: boss.facing,
-      combatReach: SAURFANG.beast.combatReach, runSpeed: SAURFANG.beast.runSpeed, maxHp: SAURFANG.beast.health,
+      combatReach: SAURFANG.beast.combatReach, runSpeed: SAURFANG.beast.runSpeed, maxHp: SAURFANG.beast.health, summoner: boss.id,
       ai: { script: "beast", rootedUntil: world.time + 1500 },
     });
     addAura(world, beast, S.resistantSkin, Infinity, beast);
@@ -280,15 +282,23 @@ function swing(world: World, boss: Unit, target: Unit): void {
   }
 }
 
+/**
+ * His JustDied (boss_deathbringer_saurfang.cpp l.402–412): BossAI::_JustDied first (l.404), whose SummonList::DespawnAll
+ * (ScriptedCreature.cpp l.672) despawns the Blood Beasts, alive or corpses (JustSummoned l.461); then his yell (l.407).
+ * Not built: the achievement cast, the Mark's removal from the players and the outro (l.405–411).
+ */
+export function died(world: World, unit: Unit): void {
+  if (unit.kind !== "boss" || unit.ai.script !== "saurfang") return;
+  despawnSummons(world, unit);
+  emit(world, { e: "say", unit: unit.id, text: SAURFANG.texts.death });
+}
+
 /** His AI (UpdateAI, l.442–508), Boiling Blood's ticks, the Mark at 100 Blood Power, and a marked death's heal. */
 export const saurfangAI: System = (world) => {
   for (const boss of inWorld(world)) {
     if (boss.kind !== "boss" || boss.ai.script !== "saurfang") continue;
     const ai = his(boss);
-    if (!boss.alive) {
-      if (!ai.saidDeath) { ai.saidDeath = true; emit(world, { e: "say", unit: boss.id, text: SAURFANG.texts.death }); }
-      continue;
-    }
+    if (!boss.alive) continue;
     if (!ai.engaged) {
       if (!world.run || world.run.counting) continue;
       const attacker = victim(world, boss);

@@ -5,7 +5,7 @@ import { addUnit, createWorld, emit, inWorld, type System } from "./world.ts";
 import type { Unit, World } from "./types.ts";
 import { entranceOf, type Playbook } from "./playbook.ts";
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
-import { addThreat, expireAuras } from "./combat.ts";
+import { addThreat, expireAuras, threatUpdates } from "./combat.ts";
 import { movementWith } from "./movement.ts";
 import { bossOf } from "./bosses/index.ts";
 import { startOf, type BossModule } from "./boss.ts";
@@ -65,12 +65,13 @@ const starter: System = (world) => {
 };
 
 /**
- * A run's systems in their order: the boss's AI before the bots, his effects after the spell runner. The
+ * A run's systems in their order: every creature's ThreatManager::Update (combat.ts threatUpdates) before the creatures' AI,
+ * as Creature::Update has it (Creature.cpp l.793, l.899); the boss's AI before the bots, his effects after the spell runner. The
  * spell runner (S1, src/engine/spells/runner.ts) comes before expireAuras, so a DoT's last tick lands
  * before its aura ends; its decider is casters.ts casterDecider, for the bots buildScenario enables.
  */
 export const systemsFor = (module: BossModule): readonly System[] =>
-  [starter, director, ...module.systems.ai, bots, spellRunner(casterDecider, casterOffGcdDecider), ...module.systems.effects, expireAuras, movementWith(module.room.ground)];
+  [starter, director, threatUpdates, ...module.systems.ai, bots, spellRunner(casterDecider, casterOffGcdDecider), ...module.systems.effects, expireAuras, movementWith(module.room.ground)];
 
 export function buildScenario(options: ScenarioOptions): { world: World; systems: readonly System[] } {
   const world = createWorld({ seed: options.seed, difficulty: options.difficulty });

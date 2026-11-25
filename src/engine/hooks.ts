@@ -23,3 +23,12 @@ export const damageHooks: Record<string, DamageHook> = {};
 export type AttackHook = (world: World, attacker: Unit, unit: Unit, initialAggro: boolean) => void;
 
 export const attackHooks: Record<string, AttackHook> = {};
+
+/**
+ * CreatureAI::JustDied (Unit::Kill, U l.13892–13896, after setDeathState): `unit` has just died (combat.ts kill, after its
+ * death event). The module acts for its own units only, BossAI::_JustDied's SummonList::DespawnAll among them
+ * (ScriptedCreature.cpp l.668–679).
+ */
+export type DeathHook = (world: World, unit: Unit) => void;
+
+export const deathHooks: Record<string, DeathHook> = {};

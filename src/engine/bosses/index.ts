@@ -5,7 +5,7 @@ import { marrowgar } from "./marrowgar/index.ts";
 import { deathwhisper } from "./deathwhisper/index.ts";
 import { saurfang } from "./saurfang/index.ts";
 import { dummy } from "./dummy/index.ts";
-import { attackHooks, damageHooks } from "../hooks.ts";
+import { attackHooks, damageHooks, deathHooks } from "../hooks.ts";
 
 export const BOSSES: Readonly<Record<string, BossModule>> = { marrowgar, deathwhisper, saurfang, dummy };
 
@@ -13,6 +13,7 @@ export const BOSSES: Readonly<Record<string, BossModule>> = { marrowgar, deathwh
 for (const module of Object.values(BOSSES)) {
   if (module.hooks?.damage) damageHooks[module.id] = module.hooks.damage;
   if (module.hooks?.attacked) attackHooks[module.id] = module.hooks.attacked;
+  if (module.hooks?.died) deathHooks[module.id] = module.hooks.died;
 }
 
 export function bossOf(id: string): BossModule {

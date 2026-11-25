@@ -2,7 +2,7 @@
 
 import type { Aura, Unit, World } from "./types.ts";
 import { emit, inWorld } from "./world.ts";
-import { attackHooks, damageHooks } from "./hooks.ts";
+import { attackHooks, damageHooks, deathHooks } from "./hooks.ts";
 import { auraHooks, auraScripts, castHooks, inScript, requireScript, takenHooks, type RemoveMode } from "./spells/hooks.ts";
 import { AURA_EFFECTS, ATTR, recordHasAttr, recordOf, scriptNamesOf, type EffectData, type SpellRecord } from "./spells/data.ts";
 import { AURA, auraKey } from "./spells/mods.ts";
@@ -192,8 +192,67 @@ function threatRefs(world: World, creature: Unit): ThreatRef[] {
 }
 
 /**
- * The creature's victim on its threat list: ThreatManager::UpdateVictim (TM l.625–638) → ReselectVictim (TM l.640–694), kept in
- * `threatVictim` (_currentVictimRef, l.630). Null when no unit on the list is available (l.642–643, l.659–660).
+ * The creature's victim on its threat list, ThreatManager::GetCurrentVictim (TM l.248–254): the kept one (`threatVictim`,
+ * _currentVictimRef), reselected now only when there is none or it is no longer available (l.250–251; ShouldBeOffline, here
+ * dead or off the list). Every ask goes through here: the module's UpdateVictim (creature.ts updateVictim → SelectVictim,
+ * U l.11313–11322), EffectTaunt (SE l.3533) and the modules' queries. The other reselections are reselectVictim's callers below.
+ */
+export function victim(world: World, creature: Unit): number | null {
+  const current = creature.threatVictim;
+  if (current !== undefined && creature.threat[current] !== undefined && world.units[current]?.alive) return current;
+  return reselectVictim(world, creature);
+}
+
+/** ThreatManager::THREAT_UPDATE_INTERVAL (TM.h l.94). */
+export const THREAT_UPDATE_INTERVAL = 1000;
+
+/**
+ * ThreatManager::Update (TM l.235–246), which Creature::Update calls for a living creature before its AI (Creature.cpp l.793,
+ * UpdateAI l.899): nothing while its threat list is empty (l.237: IsThreatListEmpty(true), offline entries included);
+ * else, when its timer is at most the step (l.239), UpdateVictim and the timer back at 1000 ms (l.241–242), otherwise the
+ * timer less the step (l.245). The timer starts at 1000 ms when the creature is made (TM l.216) and runs only while the list
+ * holds someone, so its phase is the creature's own: from its first threat, then from its last reselection by the timer
+ * or by a taunt (TauntUpdate l.557–559). The other reselections (GetCurrentVictim's, a victim's death) leave it running.
+ */
+export function threatUpdate(world: World, creature: Unit): void {
+  if (!creature.alive || creature.kind === "player" || !creature.threat.some((v) => v !== undefined)) return;
+  const timer = creature.threatTimer ?? THREAT_UPDATE_INTERVAL;
+  if (timer <= world.step) {
+    reselectVictim(world, creature);
+    creature.threatTimer = THREAT_UPDATE_INTERVAL;
+  } else creature.threatTimer = timer - world.step;
+}
+
+/** The step's ThreatManager::Update of every creature (threatUpdate), before the creatures' AI (scenario.ts systemsFor). */
+export const threatUpdates = (world: World): void => {
+  for (const unit of inWorld(world)) threatUpdate(world, unit);
+};
+
+/**
+ * ThreatManager::TauntUpdate (TM l.534–560), from AuraEffect::HandleModTaunt at a SPELL_AURA_MOD_TAUNT aura's apply and
+ * removal on a living creature (SAE l.3604–3615): the taunt states (threatRefs) are read from the auras, the victim is
+ * reselected at once and the timer starts again (l.557–559, "so taunt takes effect without waiting").
+ */
+export function tauntUpdate(world: World, creature: Unit): void {
+  if (!creature.alive || creature.kind === "player") return;
+  reselectVictim(world, creature);
+  creature.threatTimer = THREAT_UPDATE_INTERVAL;
+}
+
+/** Whether a runner aura is a SPELL_AURA_MOD_TAUNT one (Dark Command 56222's). */
+const isRunnerTaunt = (aura: Aura): boolean =>
+  aura.since !== undefined && recordOf(aura.spell)?.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === MOD_TAUNT) === true;
+
+// HandleModTaunt (SAE l.3604–3615) for the runner's taunt auras, at their apply (spells/auras.ts) and removal (removeAuraEntry).
+auraHooks.on((world, unit, aura) => { if (isRunnerTaunt(aura)) tauntUpdate(world, unit); });
+
+/**
+ * ThreatManager::UpdateVictim (TM l.625–638) → ReselectVictim (TM l.640–694): the victim chosen now, kept in `threatVictim`
+ * (_currentVictimRef, l.630). Null when no unit on the list is available (l.642–643, l.659–660). It runs on the creature's
+ * 1 s timer (threatUpdate, TM l.239–242), at a taunt's change (tauntUpdate, l.557–559), when its victim dies (combat.ts kill:
+ * RemoveMeFromThreatLists TM l.806–813 → ClearThreat l.584–590) and at an ask with no victim available (victim, l.250–251).
+ * [I] The first threat on an empty list reselects at once in AzerothCore (AddThreat l.501–502); here addThreat has no world,
+ * so it is the creature's next ask (its AI in the same step or the next) or its timer, whichever comes first.
  * - With no victim before, or one that is gone (l.652–654: offline, here dead or off the list), or the highest still the
  *   victim (l.662–663): the highest.
  * - Else the old victim stays unless the highest passes 110 % of its threat (l.665–666). Past 130 % the highest takes it
@@ -207,12 +266,8 @@ function threatRefs(world: World, creature: Unit): ThreatRef[] {
  *   ends the unit it took the creature from needs 110 % of that again (Fable's finding, 24 Nov 2026: Marrowgar went back to
  *   the mage at 28 050 ms of golden 10N spikes 1 the moment Dark Command's aura ended, though she was only marginally ahead).
  * - The fixated target (l.648–650, ThreatManager::FixateTarget): no module fixates.
- * When: AzerothCore reselects on its 1 s timer (ThreatManager::Update TM l.236–246, THREAT_UPDATE_INTERVAL TM.h l.94), at a
- * taunt's change (l.553–559), at the first threat (AddThreat l.501–502) and when its victim is gone (GetCurrentVictim
- * l.248–254, ClearThreat l.926–931). The engine reselects at every ask (each module's updateVictim, every step, and the
- * queries): [I] the 1 s timer is not built, so a switch the rule allows comes up to 1 s earlier than AzerothCore's.
  */
-export function victim(world: World, creature: Unit): number | null {
+export function reselectVictim(world: World, creature: Unit): number | null {
   const refs = threatRefs(world, creature);
   const chosen = reselect(world, creature, refs);
   if (chosen === null) delete creature.threatVictim;
@@ -344,7 +399,17 @@ export function kill(world: World, unit: Unit): void {
       removeAuraEntry(world, unit, aura, "death");
   }
   emit(world, { e: "death", unit: unit.id });
-  for (const other of inWorld(world)) if (other.threat[unit.id] !== undefined) delete other.threat[unit.id];
+  // setDeathState's CombatStop (U l.11197 → ClearInCombat U l.10469 → CombatManager::EndAllPvECombat CM l.347): the unit
+  // leaves every threat list (RemoveMeFromThreatLists TM l.806–813), and a creature whose victim it was reselects at once
+  // (ClearThreat TM l.584–590).
+  for (const other of inWorld(world)) {
+    if (other.threat[unit.id] === undefined) continue;
+    delete other.threat[unit.id];
+    if (other.threatVictim === unit.id && other.alive) reselectVictim(world, other);
+  }
+  // The module's JustDied (hooks.ts deathHooks; Unit::Kill U l.13892–13896).
+  const died = world.boss === undefined ? undefined : deathHooks[world.boss];
+  died?.(world, unit);
 }
 
 /**
@@ -356,11 +421,15 @@ export function taunt(world: World, caster: Unit, creature: Unit, spell: number)
   if (creature.tauntImmune) return false;
   const top = Math.max(0, ...creature.threat.filter((v) => v !== undefined));
   creature.threat[caster.id] = top + 1;
-  // Its own rule: the victim at once, so the list's next selection starts from the taunter (victim's old reference).
+  // Its own rule: the victim at once, so the list's next selection starts from the taunter (victim's old reference). Its
+  // aura's apply restarts the 1 s timer as TauntUpdate does (TM l.557–559), and its removal is a TauntUpdate (removeAuraEntry).
   creature.threatVictim = caster.id;
+  creature.threatTimer = THREAT_UPDATE_INTERVAL;
   creature.target = caster.id;
   emit(world, { e: "target", unit: creature.id, target: caster.id });
   addAura(world, creature, spell, 3000, caster);
+  const held = creature.auras.find((a) => a.spell === spell);
+  if (held) held.taunt = true;
   return true;
 }
 
@@ -414,8 +483,12 @@ export function removeAuraEntry(world: World, unit: Unit, aura: Aura, mode: Remo
   // Aura::CallScriptAfterEffectRemoveHandlers SA l.2594–2606), then the auras it triggered of unlimited duration
   // (CleanupTriggeredSpells, cleanupTriggered).
   // Only the spell runner's auras (with `since`) run AzerothCore's rules here: a boss module's aura (addAura, e.g. the
-  // tanks' Vampiric Blood) is built by its module, which does what its script does (aura.health).
-  if (aura.since === undefined) return;
+  // tanks' Vampiric Blood) is built by its module, which does what its script does (aura.health). A module's taunt aura
+  // (combat.ts taunt) goes as HandleModTaunt's removal (SAE l.3604–3615): a TauntUpdate.
+  if (aura.since === undefined) {
+    if (aura.taunt) tauntUpdate(world, unit);
+    return;
+  }
   // The unit's numbers its effects changed (the haste's swing timer, hooks.ts auraHooks), as _UnapplyAura's effect handlers.
   auraHooks.changed(world, unit, aura, false, at);
   const names = scriptNamesOf(aura.spell);

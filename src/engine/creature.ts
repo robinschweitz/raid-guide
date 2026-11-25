@@ -88,7 +88,10 @@ export function endCast(world: World, unit: Unit): { spell: number; target: numb
   return { spell: cast.spell, target: cast.target };
 }
 
-/** UpdateVictim (CreatureAI.cpp l.350–380): the top of its threat list, none while passive; a change is a target event. */
+/**
+ * UpdateVictim (CreatureAI.cpp l.350–380): SelectVictim's victim (U l.11313–11322), its threat list's current one (combat.ts
+ * victim, GetCurrentVictim: kept between the 1 s timer's reselections), none while passive; a change is a target event.
+ */
 export function updateVictim(world: World, unit: Unit, passive: boolean): number | null {
   const id = passive ? null : victim(world, unit);
   if (unit.target !== id) { unit.target = id; emit(world, { e: "target", unit: unit.id, target: id }); }

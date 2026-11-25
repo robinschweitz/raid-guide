@@ -3,13 +3,13 @@
 // spell data from Spell.dbc (tools/spell-dump.ts) and AzerothCore's SpellInfoCorrections.cpp.
 // Figures marked [I] are inferred and wait for calibration (AzerothCore runs, Rising Gods logs).
 
-import { addUnit, despawn, emit, inWorld, type System } from "../../world.ts";
+import { addUnit, despawn, despawnSummons, emit, inWorld, type System } from "../../world.ts";
 import type { Unit, World } from "../../types.ts";
 import { is25, isHeroic } from "../../types.ts";
 import { schedule, cancel, due } from "../../timers.ts";
 import { next, shuffle } from "../../rng.ts";
 import { angleTo, dist, offset, type Vec } from "../../geometry.ts";
-import { addAura, addThreat, aggroRange, dealDamage, expireAuras, hasAura, kill, removeAura, strike, victim } from "../../combat.ts";
+import { addAura, addThreat, aggroRange, dealDamage, expireAuras, hasAura, kill, removeAura, strike, threatUpdates, victim } from "../../combat.ts";
 import { movePoint, movement, stopMoving } from "../../movement.ts";
 import { endCast, melee, startCast, updateVictim } from "../../creature.ts";
 
@@ -148,10 +148,14 @@ function coldflameTarget(world: World, boss: Unit): Unit | null {
   return pool.length ? pool[Math.floor(next(world.rng) * pool.length)]! : null;
 }
 
-/** A Coldflame head (npc_coldflame, l.319–362): every 450 ms it leaves a burning patch and steps 5 yd; 12 s. */
+/**
+ * A Coldflame head (npc_coldflame, l.319–362): every 450 ms it leaves a burning patch and steps 5 yd; 12 s. He summons it
+ * (69138 and the storm's, SPELL_EFFECT_SUMMON 36672), so it is in his summons (BossAI::JustSummoned, ScriptedCreature.cpp
+ * l.729–733) and his death despawns it (`died`).
+ */
 function spawnColdflame(world: World, boss: Unit, at: Vec, facing: number): void {
   addUnit(world, {
-    kind: "coldflame", name: "Coldflame", pos: at, facing, maxHp: 1,
+    kind: "coldflame", name: "Coldflame", pos: at, facing, maxHp: 1, summoner: boss.id,
     ai: { head: true, born: world.time, nextStep: world.time + 450, until: world.time + 12000, source: boss.id },
   });
 }
@@ -282,6 +286,16 @@ function swing(world: World, boss: Unit, target: Unit): void {
   }
 }
 
+/**
+ * His JustDied (l.279–283): BossAI::_JustDied (l.282), whose SummonList::DespawnAll (ScriptedCreature.cpp l.672)
+ * despawns the Coldflame heads still running. Not built: his yell (l.281). The Bone Spikes are their victims' summons, not
+ * his: each lets its victim go at its next update (marrowgarHazards).
+ */
+export function died(world: World, unit: Unit): void {
+  if (unit.kind !== "boss" || unit.ai.script !== "marrowgar") return;
+  despawnSummons(world, unit);
+}
+
 /** The boss AI (UpdateAI, l.158–269). */
 export const marrowgarAI: System = (world) => {
   for (const boss of inWorld(world)) {
@@ -358,6 +372,13 @@ export const marrowgarHazards: System = (world) => {
       const ai = unit.ai as { impaled: number; nextTick: number };
       const victimUnit = world.units[ai.impaled]!;
       if (!victimUnit.alive) { kill(world, unit); continue; }
+      // npc_bone_spike UpdateAI (l.442–455, l.452): once his encounter is no longer IN_PROGRESS (BossAI::_JustDied sets DONE,
+      // ScriptedCreature.cpp l.676), DoAction(-1337) frees its victim (Impaled removed) and despawns it (l.384–406).
+      if (!inWorld(world).some((u) => u.kind === "boss" && u.ai.script === "marrowgar" && u.alive)) {
+        if (hasAura(victimUnit, S.impaled)) removeAura(world, victimUnit, S.impaled);
+        despawn(world, unit);
+        continue;
+      }
       if (world.time >= ai.nextTick) {
         ai.nextTick += 1000;
         dealDamage(world, unit, victimUnit, S.impaled, victimUnit.maxHp * 0.1);
@@ -374,4 +395,4 @@ export const marrowgarHazards: System = (world) => {
 };
 
 /** The systems a Marrowgar fight needs, in order. */
-export const marrowgarSystems: readonly System[] = [marrowgarAI, marrowgarHazards, expireAuras, movement];
+export const marrowgarSystems: readonly System[] = [threatUpdates, marrowgarAI, marrowgarHazards, expireAuras, movement];

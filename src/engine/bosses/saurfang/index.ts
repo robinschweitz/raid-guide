@@ -11,7 +11,7 @@ import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
-import { EVENT_SUMMON_BLOOD_BEAST, SAURFANG, beastsAI, damageTaken, engage, saurfangAI, spawnSaurfang } from "./script.ts";
+import { EVENT_SUMMON_BLOOD_BEAST, SAURFANG, beastsAI, damageTaken, died, engage, saurfangAI, spawnSaurfang } from "./script.ts";
 
 const S = SAURFANG.spells;
 const players = (world: World) => new Set(world.units.filter((u) => u.kind === "player").map((u) => u.id));
@@ -87,7 +87,7 @@ export const saurfang: BossModule = {
   spawn: (world, at, facing) => spawnSaurfang(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by),
   systems: { ai: [saurfangAI, beastsAI], effects: [] },
-  hooks: { damage: damageTaken },
+  hooks: { damage: damageTaken, died },
   triggers: [
     { id: "beasts", label: { enGB: "A {unit:38508} stands", deDE: "Eine {unit:38508} steht" }, when: { alive: "beast" } },
     { id: "frenzy", edge: true, label: { enGB: "He is in {spell:72737} (30 %)", deDE: "Er ist in {spell:72737} (30 %)" }, when: { aura: "frenzy" } },

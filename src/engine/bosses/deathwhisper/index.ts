@@ -8,7 +8,7 @@ import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
-import { ADHERENTS, DEATHWHISPER, EVENT_SUMMON_WAVE_P1, FANATICS, burning, cultistsAI, damageTaken, deathwhisperAI, deathwhisperGround, engage, shadePursuits, shadesAI, spawnDeathwhisper } from "./script.ts";
+import { ADHERENTS, DEATHWHISPER, EVENT_SUMMON_WAVE_P1, FANATICS, burning, cultistsAI, damageTaken, deathwhisperAI, died, deathwhisperGround, engage, shadePursuits, shadesAI, spawnDeathwhisper } from "./script.ts";
 
 const S = DEATHWHISPER.spells;
 const zones = (world: World): Zone[] => burning(world).map((z) => ({ ...z, facing: 0 }));
@@ -123,7 +123,7 @@ export const deathwhisper: BossModule = {
   spawn: (world, at, facing) => spawnDeathwhisper(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by),
   systems: { ai: [deathwhisperAI, cultistsAI, shadesAI], effects: [deathwhisperGround] },
-  hooks: { damage: damageTaken },
+  hooks: { damage: damageTaken, died },
   triggers: [
     { id: "barrier", label: { enGB: "{spell:70842} holds", deDE: "{spell:70842} hält" }, when: { aura: "manaBarrier" } },
     {

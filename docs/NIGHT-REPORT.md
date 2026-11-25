@@ -4260,3 +4260,75 @@ The owner asked to finish the DK and shut the PC down afterwards. Nothing is com
 2. **Deathwhisper playbook:** should the stack move away from reanimated fanatics, or focus them down, before Dark Martyrdom?
    Recommended: yes (Fable). The wave test stays `todo` until then.
 3. **Commit S2** (S2a–S2c2, all staged).
+
+## Engine fixes after S2: summons at the boss's death, the 1 s victim timer (25 Nov 2026)
+
+The two engine bugs S2 left open, as two steps, with the owner's approval. Not committed; the files are staged. **Not verified:**
+the browser, and both rules against an AzerothCore reference run (they are read from its source, cited below).
+
+**Step 1: a boss's summons despawn at his death.** BossAI::_JustDied calls SummonList::DespawnAll (ScriptedCreature.cpp l.668–679,
+l.672; DespawnAll l.72–81), and JustSummoned put the summons on the list (BossAI::JustSummoned l.729–733, from TempSummon::InitSummon,
+TemporarySummon.cpp l.257–266). The engine now has the module's JustDied (`hooks.ts deathHooks`, called by `combat.ts kill` after the
+death event, as Unit::Kill calls it, U l.13892–13896), `Unit.summoner` and `world.ts despawnSummons`.
+- **Deathwhisper** (boss_lady_deathwhisper.cpp JustSummoned l.465–470, JustDied l.500–543): every cultist of her waves, alive, fallen
+  or a corpse, and every Vengeful Shade. Her yell (l.502) moved into JustDied with it.
+- **Saurfang** (JustSummoned l.461, JustDied l.402–412): the Blood Beasts, before his yell (l.404, l.407).
+- **Marrowgar** had the same gap (JustDied l.279–283): his Coldflame heads (69138's SUMMON 36672) despawn. The Bone Spikes are their
+  victims' summons; each now lets go and despawns once the encounter is no longer IN_PROGRESS (npc_bone_spike UpdateAI l.442–455,
+  DoAction l.384–406; _JustDied sets DONE, l.676).
+- **Golden:** all 36 runs identical (no golden run kills him in 150 s).
+- **Sims** (kill time after the pull, s, and player deaths; seeds 1, 7, 42): Deathwhisper 10N 386.9, 393.1, 394.9 (2, 1, 1) →
+  the same times (1, 1, 1): at her death (seed 1) three Shades despawn and Kalexand lives. Deathwhisper 10H (wipes at 134, 311, 222 s),
+  Saurfang 10N (366.4, 335.9, 381.6, 0 deaths), Marrowgar 10N and 25H: identical.
+- **Found, not fixed** (it changes golden): a Coldflame patch (69146, a dynamic object of its head) outlives its head by up to 3 s.
+  In AzerothCore the head's despawn at 12 s removes its dynamic objects (Unit::RemoveFromWorld → RemoveAllDynObjects, U l.12242,
+  l.6350–6354). Marrowgar's death yell (l.281) is not built.
+
+**Step 2: the victim is reselected on AzerothCore's 1 s timer** (a declared golden step). The 110/130 rule (ReselectVictim TM
+l.640–694, now `combat.ts reselectVictim`) is unchanged; only when it runs changed (`.pb-build/src/server/game/Combat/`):
+- each creature's own timer (`Unit.threatTimer`, `threatUpdates` before the creatures' AI as Creature::Update has it, Creature.cpp
+  l.793 and l.899): ThreatManager::Update (TM l.235–246) does nothing while the list is empty (l.237), reselects when at most the step
+  is left and sets 1000 ms again (l.239–242, THREAT_UPDATE_INTERVAL TM.h l.94), else counts down (l.245); it starts at 1000 at the
+  creature's making (l.216). It runs while the creature is passive, as Creature::Update does not ask the AI's react state;
+- an ask (`victim`) is GetCurrentVictim (TM l.248–254): it reselects only with no victim or one no longer available;
+- a victim's death reselects at once: setDeathState's CombatStop (U l.11197 → ClearInCombat U l.10469 → EndAllPvECombat CM l.347 →
+  RemoveMeFromThreatLists TM l.806–813 → ClearThreat l.584–590);
+- a taunt's apply and removal (HandleModTaunt SAE l.3604–3615) are a TauntUpdate: at once, and the timer back at 1000 (TM l.557–559).
+  The runner's Dark Command through the aura hooks; the modules' and models' taunt (`combat.ts taunt`) keeps its own rule and resets the
+  timer, and its aura's removal is a TauntUpdate too;
+- [I] the first threat on an empty list (AddThreat l.501–502) reselects at the creature's next ask or tick: addThreat has no world.
+
+**First differences** (`--first-diff-from` the saved step-1 runs): 21 of 36 runs differ, 19 summaries changed.
+- 14 runs: the timer reselects during Marrowgar's passive Bone Storm, where before nothing asked. At the storm's end he turns to the
+  unit its last tick chose (10N, 10H and 25N spikes, 10N and 10H pull 42, 10H storm 42, 25H storm 1 and 7), or Bone Spike Graveyard
+  leaves out that unit (10H storm 7, 13 150 ms).
+- 7 runs: a one-step switch of before (to Durgur at 17 400 ms of 10N pull 1, back to Valdris at 17 450 ms) no longer happens or comes later
+  (10N, 10H pull 1 and 7, 25N and 25H pull 1, 25N spikes 42).
+
+**Sims** (step 1 → step 2):
+
+| | Step 1 | Step 2: the 1 s timer |
+| --- | --- | --- |
+| Marrowgar 10N | 316.8, 320.6, 328.0 (0) | 341.7, 319.3, 332.6 (0) |
+| Marrowgar 25H | wipe, 45, 44, 68 % left | wipe, 44, 44, 68 % left |
+| Deathwhisper 10N | 386.9, 393.1, 394.9 (1, 1, 1) | 325.0, 416.5, 404.4 (0, 2, 1) |
+| Deathwhisper 10H | wipe at 134, 311, 222 s | wipe at 251, 267, 332 s |
+| Saurfang 10N | 366.4, 335.9, 381.6 (0) | 381.6, 346.9, 344.4 (0) |
+| Golden deaths; runs ending with the raid dead | 45; 3 | 55; 4 |
+
+- No fight that died before stops dying. Deathwhisper 10N seed 7's two deaths are two fanatics' Dark Martyrdom (70670) in the stack at
+  143.05 s, the open playbook question.
+- **The new golden wipe, 25H storm 1** (1 → 10 deaths): during the storm the timer moved the kept victim off Valdris (9.95 s, to Teresa)
+  and to Stellena (26.95 s: 86 250 against Teresa's 72 000, past 110 % within his reach; Valdris 57 037). At the storm's end (41.2 s)
+  he turns to her, and Saber Lash kills her and Stalorent at 43.15 s, as Valdris's Dark Command goes out. Impales and Bone Storm then
+  finish the raid at 103.75–146 s. It is step A's storm-end turn again, from the open 90 % cap point.
+- **10H storm 7** (0 → 1 death): the spike leaves out the timer's victim, so it impales Ocnan, who dies in Coldflame and Bone Storm at
+  15.1 s. Open: the spike's selector leaves out `GetVictim()` (l.551), which is empty while he is passive; the engine leaves out the
+  threat list's victim (S2c2 step A).
+- No constant was retuned. The Saurfang test of the hunters' Frost Trap now checks the slow at seed 2: at seed 1 the beasts keep
+  their first targets until the tanks taunt them and miss the trap.
+
+**Checked** (after `golden --write`): `npm test`: 1 168 tests, 1 165 pass, 2 skipped, 1 todo (the Deathwhisper wave run), 0 fail;
+the 30 s scenario criterion 232 ms in the full run, 82–84 ms alone. `npx tsc --noEmit -p .`: clean. `node tools/golden.ts`: all 36
+runs identical. New tests: `engine-boss-summons.test.ts` (3), `engine-threat-timer.test.ts` (4); the victim-switch tests call
+`reselectVictim` for the rule.

@@ -4,7 +4,7 @@
 // phase 2's spells come with step 10, heroic with step 11; Darnavan is left out (decision 6).
 // Figures marked [I] are inferred and wait for calibration (AzerothCore runs, Rising Gods logs).
 
-import { addUnit, despawn, emit, inWorld, type System } from "../../world.ts";
+import { addUnit, despawn, despawnSummons, emit, inWorld, type System } from "../../world.ts";
 import type { Role, Unit, World } from "../../types.ts";
 import { is25, isHeroic } from "../../types.ts";
 import { schedule, cancel, due, type Timer } from "../../timers.ts";
@@ -151,7 +151,6 @@ interface HerState {
   /** Death and Decay on the ground: where, until when, its next tick. */
   dnd: { id: number; x: number; y: number; until: number; next: number }[];
   dndCount: number;
-  saidDeath?: boolean;
 }
 
 /** A cultist's AI state. */
@@ -218,12 +217,15 @@ function randomTarget(world: World, boss: Unit): Unit | null {
 /** Her damage, five times more under Berserk (+500 %). */
 const hers = (boss: Unit, amount: number): number => amount * (hasAura(boss, S.berserk) ? 6 : 1);
 
-/** One cultist at a door (Summon, l.608–616): it attacks a random player and the whole raid is on its list. */
+/**
+ * One cultist at a door (Summon, l.608–616): it attacks a random player and the whole raid is on its list. It is in her
+ * summons (JustSummoned l.465–470), so her death despawns it (her `died`).
+ */
 function summon(world: World, boss: Unit, kind: "fanatic" | "adherent", at: (typeof DEATHWHISPER.doors)[number]): void {
   const figures = CULTIST[kind]!;
   const unit = addUnit(world, {
     kind, name: figures.name, level: 82, pos: { x: at.x, y: at.y }, z: floor(at.x, at.y, at.z), facing: at.facing,
-    combatReach: 1.5, runSpeed: figures.speed, maxHp: figures.health[tier(world)],
+    combatReach: 1.5, runSpeed: figures.speed, maxHp: figures.health[tier(world)], summoner: boss.id,
     ai: { script: "cultist", timers: [], passive: false, shroud: 0, dots: [] },
   });
   emit(world, { e: "spell", unit: unit.id, spell: S.teleportVisual, target: null });
@@ -382,7 +384,7 @@ function execute(world: World, boss: Unit, event: number): void {
 /**
  * A Vengeful Shade where Summon Spirit lands ([I] at its target; the missile 71426 lands within 12 yd).
  * Its target (JustSummoned l.473–486): the player nearest to it who is not her victim. It despawns
- * after 30 s (l.485).
+ * after 30 s (l.485), or at her death: it is in her summons (l.470).
  */
 function summonShade(world: World, boss: Unit, at: Unit): void {
   const t = world.time;
@@ -390,7 +392,7 @@ function summonShade(world: World, boss: Unit, at: Unit): void {
   if (!target) return;
   addUnit(world, {
     kind: "shade", name: "Vengeful Shade", level: 80, pos: { ...at.pos }, ...(at.z !== undefined ? { z: at.z } : {}), facing: at.facing,
-    combatReach: 1.5, runSpeed: 7 * 0.75, maxHp: 1,
+    combatReach: 1.5, runSpeed: 7 * 0.75, maxHp: 1, summoner: boss.id,
     ai: { script: "shade", target: target.id, rootedUntil: t + 2000, swingAt: t + 2000, until: t + 30000, blasted: null },
   });
 }
@@ -428,15 +430,23 @@ export function shadePursuits(world: World): { key: number; source: number; targ
     .map((u) => ({ key: u.id, source: u.id, target: (u.ai as unknown as ShadeState).target }));
 }
 
+/**
+ * Her JustDied (l.500–543): her yell (l.502), then BossAI::_JustDied (l.542), whose SummonList::DespawnAll
+ * (ScriptedCreature.cpp l.672) despawns her summons: every cultist of her waves (SummonWaveP1 and P2), alive, fallen
+ * or a corpse, and every Vengeful Shade (JustSummoned l.465–470 lists all but Darnavan, who is not built).
+ */
+export function died(world: World, unit: Unit): void {
+  if (unit.kind !== "boss" || unit.ai.script !== "deathwhisper") return;
+  emit(world, { e: "say", unit: unit.id, text: DEATHWHISPER.texts.death });
+  despawnSummons(world, unit);
+}
+
 /** Her AI (UpdateAI, l.333–452), the barrier's ticks (l.1127–1135) and Death and Decay on the ground. */
 export const deathwhisperAI: System = (world) => {
   for (const boss of inWorld(world)) {
     if (boss.kind !== "boss" || boss.ai.script !== "deathwhisper") continue;
     const ai = her(boss);
-    if (!boss.alive) {
-      if (!ai.saidDeath) { ai.saidDeath = true; emit(world, { e: "say", unit: boss.id, text: DEATHWHISPER.texts.death }); }
-      continue;
-    }
+    if (!boss.alive) continue;
     if (!ai.engaged) {
       // Before the pull: idle through a training countdown; then engaged by whoever hurts or taunts her
       // first, or comes within her aggro range (Creature::GetAggroRange, centre to centre).

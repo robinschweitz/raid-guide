@@ -27,6 +27,8 @@ export interface Aura {
   charges?: number;
   /** The ms the spell runner applied it: with holder, spell and source its identity (mods.ts auraKey). */
   since?: number;
+  /** A boss module's or a model's taunt (combat.ts taunt): its removal is a TauntUpdate (SAE l.3604–3615). */
+  taunt?: true;
   /** Aura::m_maxDuration as applied (GetMaxDuration, with the caster's spell mods; RefreshDuration reads it). */
   max?: number;
   /** Effect amounts its cast gave (SPELLVALUE_BASE_POINT0…, Unit::CastCustomSpell), by effect index: they replace the base points. */
@@ -108,6 +110,14 @@ export interface Unit {
    * (`target`), which a passive creature clears while this one still follows the list.
    */
   threatVictim?: number;
+  /** ThreatManager::_updateTimer (TM l.216, l.239–245): the ms to its next reselection by the 1 s timer; absent is its first 1000. */
+  threatTimer?: number;
+  /**
+   * The creature whose SummonList holds it (TempSummon::InitSummon calls the summoner's JustSummoned, TemporarySummon.cpp
+   * l.257–266; BossAI::JustSummoned adds it, ScriptedCreature.cpp l.729–733): its summoner's death despawns it
+   * (world.ts despawnSummons); absent for a unit no creature summoned or whose summoner keeps no list.
+   */
+  summoner?: number;
   auras: Aura[];
   /** Its cast: the spell, when it goes off, at whom, and when it began. */
   cast: { spell: number; until: number; target: number | null; started?: number } | null;

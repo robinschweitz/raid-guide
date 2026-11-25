@@ -15,7 +15,7 @@ import { hasAura } from "../../combat.ts";
 import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import { inWorld } from "../../world.ts";
-import { EVENT_WARN_BONE_STORM, MARROWGAR, chargeTarget, engage, marrowgarAI, marrowgarHazards, spawnMarrowgar, stormCharges } from "./script.ts";
+import { EVENT_WARN_BONE_STORM, MARROWGAR, chargeTarget, died, engage, marrowgarAI, marrowgarHazards, spawnMarrowgar, stormCharges } from "./script.ts";
 
 /** His burning ground: the Coldflame patches (69146, 3 yd). */
 const zones = (world: World): Zone[] => inWorld(world)
@@ -124,6 +124,7 @@ export const marrowgar: BossModule = {
   spawn: (world, at, facing) => spawnMarrowgar(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by, world.run?.start ?? "pull"),
   systems: { ai: [marrowgarAI], effects: [marrowgarHazards] },
+  hooks: { died },
   triggers: [
     {
       id: "storm-soon", lead: 5,
