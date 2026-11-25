@@ -26,6 +26,7 @@ import { casterState } from "./spells/state.ts";
 import { cancelCast } from "./spells/cast.ts";
 import { MODELLED_CONTROL } from "./spells/mods.ts";
 import { setAim } from "./casters.ts";
+import { overThreat } from "./threatHold.ts";
 import { canCast, requestCast } from "./spells/runner.ts";
 import { INTERRUPT, KITS, MELEE_SPECS } from "./character/specs.ts";
 import { startAttack, stopAttack } from "./spells/swing.ts";
@@ -557,13 +558,10 @@ export const bots: System = (world) => {
     }
     if (!target.alive || !inReach(bot, target)) continue;
     const amount = model.dps * seconds;
-    // Damage dealers watch their threat on their target (mod-playerbots' threat strategy): never above
-    // 90 % of the tank's who holds it, so the tank keeps it and they wait a moment after the pull.
-    const holder = target.target === null ? undefined : world.units[target.target];
-    if (bot.role !== "tank" && holder?.role === "tank") {
-      const tankThreat = target.threat[holder.id] ?? 0;
-      if ((target.threat[bot.id] ?? 0) + amount * model.threat > 0.9 * tankThreat) continue;
-    }
+    // Damage dealers watch their threat on their target by the playbook's threat hold (threatHold.ts, mod-playerbots' threat
+    // strategy), this hit included, so the tank keeps it and they wait a moment after the pull. A model hits one target: no
+    // area action.
+    if (bot.role !== "tank" && overThreat(world, bot, target, false, amount * model.threat)) continue;
     dealDamage(world, bot, target, 0, amount);
     // Threat on whatever it hits that keeps a list (ThreatMgr: every creature in combat). On the boss
     // only the main tank (the playbook's first tank slot, the raid's main-tank mark) plays for threat;

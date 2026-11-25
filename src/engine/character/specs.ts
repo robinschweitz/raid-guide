@@ -203,7 +203,7 @@ export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank"]);
  * Hot Streak at no cost).
  * The Blood Death Knight (S2c1 Task 9, server/rotations/blood-dk.json): its kit's casts (KITS), and the auras: Blood Plague
  * 55078 and Frost Fever 55095, the diseases on the target (Plague Strike's and Icy Touch's, S2a1); Rune Strike's window 56817
- * (the dodge or parry proc 56816's buff, S2a2); Blade Barrier 64859, the talent's buff (its proc, scripts/deathknight.ts
+ * (the dodge or parry proc 56816's buff, S2a2; a server-only spell the pages name by Rune Strike, tactics/pageSpells.ts usableSpellOf); Blade Barrier 64859, the talent's buff (its proc, scripts/deathknight.ts
  * spell_dk_blade_barrier, DK l.2631–2650); Frost Presence 48263, the sheet's self buff (SPECS).
  */
 export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, number>>>> = {

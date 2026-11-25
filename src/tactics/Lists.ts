@@ -3,7 +3,7 @@
 
 import { Icons, type Sprite } from "./Icons.ts";
 import { stageColor, type Editor } from "./Editor.ts";
-import { splitStages } from "./editing.ts";
+import { splitStages, threatChoice } from "./editing.ts";
 import type { Phase } from "../engine/playbook.ts";
 import { bossOf } from "../engine/bosses/index.ts";
 import { CLASS_COLOR } from "../training/Looks.ts";
@@ -16,21 +16,24 @@ export class Lists {
   readonly #raid: HTMLElement;
   readonly #rules: HTMLElement;
   readonly #targets: HTMLElement;
+  readonly #threat: HTMLElement;
 
   constructor(root: HTMLElement, editor: Editor) {
     this.#editor = editor;
     const l = editor.l;
-    root.innerHTML = `<h3 class="h-stages"></h3><ul class="stages"></ul><h3 class="h-raid"></h3><ul class="raid"></ul><h3 class="h-slots"></h3><ul class="slots"></ul><h3 class="h-rules"></h3><ul class="rules"></ul><h3 class="h-targets"></h3><ul class="targets"></ul>`;
+    root.innerHTML = `<h3 class="h-stages"></h3><ul class="stages"></ul><h3 class="h-raid"></h3><ul class="raid"></ul><h3 class="h-slots"></h3><ul class="slots"></ul><h3 class="h-rules"></h3><ul class="rules"></ul><h3 class="h-targets"></h3><ul class="targets"></ul><h3 class="h-threat"></h3><ul class="threat"></ul>`;
     root.querySelector(".h-stages")!.textContent = l.stages;
     root.querySelector(".h-slots")!.textContent = l.slots;
     root.querySelector(".h-raid")!.textContent = l.raid;
     root.querySelector(".h-rules")!.textContent = l.rules;
     root.querySelector(".h-targets")!.textContent = l.targets;
+    root.querySelector(".h-threat")!.textContent = l.threat.heading;
     this.#stages = root.querySelector(".stages")!;
     this.#slots = root.querySelector(".slots")!;
     this.#raid = root.querySelector(".raid")!;
     this.#rules = root.querySelector(".rules")!;
     this.#targets = root.querySelector(".targets")!;
+    this.#threat = root.querySelector(".threat")!;
   }
 
   render(): void {
@@ -39,6 +42,7 @@ export class Lists {
     this.#renderSlots();
     this.#renderRules();
     this.#renderTargets();
+    this.#renderThreat();
   }
 
   /** Only the active stage's marker (each moment of a playing run). */
@@ -167,6 +171,17 @@ export class Lists {
     });
   }
 
+  /** The damage dealers' threat hold for this boss (the playbook's threatHold): one row, its choice and numbers. */
+  #renderThreat(): void {
+    const e = this.#editor;
+    const ul = this.#threat;
+    ul.innerHTML = "";
+    const li = this.#row("#c8a060", undefined, threatLine(e), undefined);
+    li.classList.toggle("selected", e.threat);
+    li.addEventListener("click", () => e.selectThreat());
+    ul.append(li);
+  }
+
   /** A group's icon: its class's when it names one or takes hunters, else its role's (LFG role icons). */
   #slotIcon(who: { role?: string; class?: string }): Sprite | undefined {
     const icons = this.#editor.icons;
@@ -175,4 +190,16 @@ export class Lists {
     if (who.role === "hunter") return icons.classIcon("hunter");
     return icons.role(who.role === "tank" ? "TANK" : who.role === "healer" ? "HEALER" : "DAMAGER");
   }
+}
+
+/** The threat hold's line: "classic (absent)", or the preset's name (or "own values") with its numbers. */
+export function threatLine(e: Pick<Editor, "book" | "l" | "num">): string {
+  const t = e.l.threat, choice = threatChoice(e.book);
+  if (choice === "absent") return t.absent;
+  const hold = e.book.threatHold!;
+  const name = choice === "custom" ? t.custom : t.presets[choice];
+  if ("off" in hold) return `${name} · ${t.off}`;
+  const numbers = t.summary.replace("{share}", e.num(hold.share * 100, 0)).replace("{aoe}", e.num(hold.aoeShare * 100, 0))
+    .replace("{against}", hold.against === "topTank" ? t.againstTopTank : t.againstVictim);
+  return `${name} · ${numbers}`;
 }

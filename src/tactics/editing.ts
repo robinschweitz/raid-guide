@@ -1,10 +1,11 @@
 // The tactics editor's pure helpers (no page, no DOM): rounding what a drag sets, the owner's words in
-// both languages, the stages split by the chosen difficulty, and the timeline's marks and bands.
+// both languages, the stages split by the chosen difficulty, the timeline's marks and bands, and the threat hold's choice.
 
 import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
 import type { Phase, Playbook, TargetOrder, Words } from "../engine/playbook.ts";
 import type { BossModule } from "../engine/boss.ts";
 import type { Frame } from "../engine/recording.ts";
+import { presetOf, THREAT_PRESETS, type ThreatPreset } from "../engine/threatHold.ts";
 
 /** A dragged coordinate or distance: one decimal (a tenth of a yard). */
 export const round1 = (n: number): number => Math.round(n * 10) / 10;
@@ -111,4 +112,31 @@ export function defaultTargets(book: Playbook, module: BossModule): TargetOrder[
     unit: rule.unit,
     slots: book.slots.filter((s) => s.who.role !== undefined && (rule.roles as readonly string[]).includes(s.who.role)).map((s) => s.id),
   }));
+}
+
+/** The threat hold's choice in the editor: absent (the classic rule), a preset's numbers, or the owner's own. */
+export type ThreatChoice = "absent" | ThreatPreset | "custom";
+
+/** Which choice the playbook's threatHold is. */
+export function threatChoice(book: Playbook): ThreatChoice {
+  return book.threatHold === undefined ? "absent" : presetOf(book.threatHold) ?? "custom";
+}
+
+/** Sets a preset's numbers as the playbook's threatHold (its own copy), or removes the field ("absent"). */
+export function setThreatChoice(book: Playbook, choice: "absent" | ThreatPreset): void {
+  if (choice === "absent") delete book.threatHold;
+  else book.threatHold = structuredClone(THREAT_PRESETS[choice]);
+}
+
+/** A share typed in percent as the field's fraction: whole percents from 1 to 100. */
+export const shareOfPercent = (percent: number): number => Math.max(1, Math.min(100, Math.round(percent))) / 100;
+
+/**
+ * Changes one of the hold's values; a hold that is absent or off starts from the classic numbers (what an absent field
+ * means), so the change is made to the rule the bots followed.
+ */
+export function setThreatValue(book: Playbook, change: { share?: number; aoeShare?: number; against?: "victim" | "topTank" }): void {
+  const now = book.threatHold === undefined || "off" in book.threatHold ? THREAT_PRESETS.classic : book.threatHold;
+  if ("off" in now) throw new Error("the classic threat preset is off");
+  book.threatHold = { share: change.share ?? now.share, aoeShare: change.aoeShare ?? now.aoeShare, against: change.against ?? now.against };
 }

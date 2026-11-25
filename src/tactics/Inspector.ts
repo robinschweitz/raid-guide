@@ -4,7 +4,8 @@
 import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
 import type { Placement, Words } from "../engine/playbook.ts";
 import type { Editor } from "./Editor.ts";
-import { halfMissing, textsMissing } from "./editing.ts";
+import { halfMissing, setThreatChoice, setThreatValue, shareOfPercent, textsMissing, threatChoice } from "./editing.ts";
+import { ABSENT_THREAT_PRESET, THREAT_PRESETS, type ThreatPreset } from "../engine/threatHold.ts";
 import { formatNumber, whyText } from "./labels.ts";
 import { bossOf } from "../engine/bosses/index.ts";
 import { fillNames } from "../engine/names.ts";
@@ -139,6 +140,7 @@ export class Inspector {
 
   #renderOrder(box: HTMLElement): void {
     const e = this.#editor, l = e.l;
+    if (e.threat) { this.#renderThreat(box); return; }
     if (e.member !== null) { this.#renderMember(box); return; }
     if (e.target !== null) { this.#renderTarget(box); return; }
     if (e.rule) { this.#renderRule(box); return; }
@@ -270,6 +272,30 @@ export class Inspector {
     if (def.rule === "trap") this.#field(box, l.ruleLead, this.#number(rule.lead ?? 5, (v) => { rule.lead = Math.max(0, v ?? 5); }, 1));
     if (def.rule === "taunt-near") this.#field(box, l.ruleDistance, this.#number(rule.distance ?? 8, (v) => { rule.distance = Math.max(0, v ?? 8); }, 1));
     if (def.rule === "defensive-at-power") this.#field(box, l.rulePower, this.#number(rule.power ?? 70, (v) => { rule.power = Math.max(0, Math.min(100, Math.round(v ?? 70))); }, 1));
+  }
+
+  /**
+   * The damage dealers' threat hold (the playbook's threatHold, threatHold.ts): the preset, or the owner's own numbers (the
+   * shares in percent, what they are compared with). An absent field is the classic rule; a change writes the field.
+   */
+  #renderThreat(box: HTMLElement): void {
+    const e = this.#editor, l = e.l, t = l.threat;
+    const head = document.createElement("div"); head.className = "why";
+    head.innerHTML = "<b></b>"; head.querySelector("b")!.textContent = t.heading;
+    box.append(head);
+    const what = document.createElement("div"); what.className = "hint"; what.textContent = t.hint;
+    box.append(what);
+    const choice = threatChoice(e.book);
+    const presets = Object.keys(THREAT_PRESETS) as ThreatPreset[];
+    const options: [string, string][] = [["absent", t.absent], ...presets.map((p): [string, string] => [p, t.presets[p]]), ...(choice === "custom" ? [["custom", t.custom] as [string, string]] : [])];
+    this.#field(box, t.preset, this.#select(options, choice, (v) => { if (v !== "custom") setThreatChoice(e.book, v as "absent" | ThreatPreset); }));
+    const hold = e.book.threatHold ?? THREAT_PRESETS[ABSENT_THREAT_PRESET];
+    if ("off" in hold) { const off = document.createElement("div"); off.className = "hint"; off.textContent = t.off; box.append(off); return; }
+    const percent = (value: number, set: (share: number) => void) => this.#number(Math.round(value * 100), (v) => { if (v !== undefined) set(shareOfPercent(v)); }, 1);
+    this.#field(box, t.share, percent(hold.share, (share) => setThreatValue(e.book, { share })));
+    this.#field(box, t.aoeShare, percent(hold.aoeShare, (aoeShare) => setThreatValue(e.book, { aoeShare })));
+    this.#field(box, t.against, this.#select([["victim", t.againstVictim], ["topTank", t.againstTopTank]], hold.against,
+      (v) => setThreatValue(e.book, { against: v as "victim" | "topTank" })));
   }
 
   /** An entry of the kill order: whose it is, what it means, its slots, its place in the order. */

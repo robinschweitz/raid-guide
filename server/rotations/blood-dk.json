@@ -26,15 +26,15 @@
     {
       "id": "rune-strike", "cast": "runeStrike",
       "notes": {
-        "enGB": "{spell:56815} whenever a dodge or parry allows it ({spell:56817}): the guides' runic power spender, off the global cooldown, high threat. Once queued for the next swing it waits there.",
-        "deDE": "{spell:56815}, sobald Ausweichen oder Parieren es erlaubt ({spell:56817}): der Runenmacht-Verbraucher der Leitfäden, ohne globale Abklingzeit, viel Bedrohung. Einmal für den nächsten Schlag vorgemerkt, wartet er dort."
+        "enGB": "{spell:56815} whenever a dodge or parry makes it usable: the guides' runic power spender, off the global cooldown, high threat. Once queued for the next swing it waits there.",
+        "deDE": "{spell:56815}, sobald Ausweichen oder Parieren ihn einsetzbar macht: der Runenmacht-Verbraucher der Leitfäden, ohne globale Abklingzeit, viel Bedrohung. Einmal für den nächsten Schlag vorgemerkt, wartet er dort."
       }
     },
     {
       "id": "death-coil", "cast": "deathCoil", "when": [{ "runicPowerAtLeast": 100 }, { "buff": "runeStrikeReady", "up": false }],
       "notes": {
-        "enGB": "{spell:49895} at full runic power without {spell:56817}: the guides' spender when {spell:56815} cannot take it (Wowhead, Mabrito: only when capped without a {spell:56815} proc), so no runic power is wasted.",
-        "deDE": "{spell:49895} bei voller Runenmacht ohne {spell:56817}: der Verbraucher der Leitfäden, wenn {spell:56815} sie nicht nehmen kann (Wowhead, Mabrito: nur am Maximum ohne {spell:56815}-Auslösung), damit keine Runenmacht verfällt."
+        "enGB": "{spell:49895} at full runic power while {spell:56815} is not usable: the guides' spender when {spell:56815} cannot take it (Wowhead, Mabrito: only when capped without a {spell:56815} proc), so no runic power is wasted.",
+        "deDE": "{spell:49895} bei voller Runenmacht, solange {spell:56815} nicht einsetzbar ist: der Verbraucher der Leitfäden, wenn {spell:56815} sie nicht nehmen kann (Wowhead, Mabrito: nur am Maximum ohne {spell:56815}-Auslösung), damit keine Runenmacht verfällt."
       }
     },
     {

@@ -85,8 +85,25 @@ export interface TargetOrder {
   pick?: "nearest" | "farthest";
 }
 
+/**
+ * How far the damage dealers let their threat on their target rise against the tanks' before they hold back (mod-playerbots'
+ * threat strategy, PB Ai/Base/Strategy/ThreatStrategy.cpp l.12–37). The rule lives once, in threatHold.ts overThreat:
+ * - `share`: a bot holds while its threat on its target is above this share of the reference's (0–1);
+ * - `aoeShare`: the same for an action that hits an area (a runner spell with an area target, cast.ts isAreaSpell; the models
+ *   have no area action), PB's 50 % for ActionThreatType::Aoe (l.25–30);
+ * - `against`: the reference. `"victim"`: the unit the target attacks, only while it is a tank (an area action is weighed on
+ *   the target alone). `"topTank"`: the highest threat any living tank of the raid has on the target, whatever its victim
+ *   (PB Ai/Base/Value/ThreatValues.cpp l.35–82); an area action also on every enemy in combat with the raid (the "aoe"
+ *   qualifier over the attackers, l.13–29);
+ * - `{ off: true }`: no hold at all.
+ * Absent: threatHold.ts THREAT_PRESETS.classic (90 %, 90 %, the victim), the rule before the field.
+ */
+export type ThreatHold = { share: number; aoeShare: number; against: "victim" | "topTank" } | { off: true };
+
 export interface Playbook {
   version?: number;
+  /** The damage dealers' threat hold for this boss; absent: the classic rule (see ThreatHold). */
+  threatHold?: ThreatHold;
   /** The raid's setup for this boss (raid.ts); absent: the ten of before. */
   raid?: RaidMember[];
   boss: string;

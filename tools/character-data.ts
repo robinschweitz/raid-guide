@@ -485,6 +485,14 @@ if (missing.length) {
   }
 }
 for (const id of spellIds) if (!spells[id]) throw new Error(`neither Spell.dbc nor spell_dbc has ${id}`);
+// The exported spells the client cannot name: no row in its Spell.dbc in enGB or in deDE (the records above came from
+// spell_dbc). The gateway skips such an id (SpellRecords.ts records), so a page that asks for its name gets none; the pages ask
+// for none of them (tests/pages-server-only-spells.test.ts). Rune Strike's window 56817 is one: the client shows it only as
+// Rune Strike 56815's button becoming usable (its CasterAuraSpell, S l.6003–6004).
+const deSpellBytes = (await ClientArchives.open(config.clientDirectory, "deDE")).read("DBFilesClient\\Spell.dbc");
+if (!deSpellBytes) throw new Error("the deDE client has no Spell.dbc");
+const deSpellDbc = new Dbc(deSpellBytes, "Spell.dbc");
+const serverOnly = [...spellIds, ...MODULE_DAMAGE].filter((id) => spellDbc.row(id) === undefined || deSpellDbc.row(id) === undefined);
 // SpellInfoCorrections.cpp (SpellMgr::LoadSpellInfoCorrections, SIC l.39–5430): AzerothCore changes these spells
 // when it loads Spell.dbc. Every ApplySpellFix that names an exported spell is here, then the loop over all spells
 // (SIC l.5248–5329). A correction to a field the export does not carry is listed with "(not exported)"; a field
@@ -789,6 +797,6 @@ const procConditioned = query("SELECT DISTINCT SourceEntry FROM conditions WHERE
 writeFileSync(OUT, `${JSON.stringify({
   source: `node tools/character-data.ts: acore_world (player_class_stats, player_race_stats, item_template), the client's DBCs (ItemSet, TalentTab, Talent, GlyphProperties, gt*, Spell, SpellRadius, spell_bonus_data, spell_threat, spell_proc, spell_script_names, spell_ranks), ${PREMADE}`,
   level: LEVEL, classes, races, specs, items, itemSets, gt, spells, enchantments, enhancements, spellBonus, spellThreat, spellProc, procConditioned, spellScripts, ranks, rankChains,
-  moduleCasts, moduleSpells, absentSpells: [...absent].sort((a, b) => a - b), creatureEntries, creatureImmunities, creatureCombat,
+  moduleCasts, moduleSpells, absentSpells: [...absent].sort((a, b) => a - b), serverOnlySpells: [...new Set(serverOnly)].sort((a, b) => a - b), creatureEntries, creatureImmunities, creatureCombat,
 }, null, 1)}\n`);
 console.log(`wrote ${OUT}: ${Object.keys(classes).length} classes, ${Object.keys(specs).length} specs, ${Object.keys(items).length} items, ${Object.keys(itemSets).length} sets, ${Object.keys(spells).length} spells`);

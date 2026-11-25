@@ -76,6 +76,8 @@ export interface Editor {
   readonly target: number | null;
   /** The raid member shown instead of the slot's order, if one is picked (its index in the raid). */
   readonly member: number | null;
+  /** Whether the threat hold (the playbook's threatHold) is shown instead of the slot's order. */
+  readonly threat: boolean;
   readonly icons: Icons | undefined;
   readonly canUndo: boolean;
   readonly dirty: boolean;
@@ -96,6 +98,7 @@ export interface Editor {
   selectRule(id: string): void;
   selectTarget(index: number): void;
   selectMember(index: number): void;
+  selectThreat(): void;
   /** The raid: the playbook's own, or the ten of before. */
   raid(): readonly RaidMember[];
   /** The playbook's own raid, made from the ten on first use; call it inside edit(). */

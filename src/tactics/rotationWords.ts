@@ -3,14 +3,33 @@
 
 import type { Check, Hold, ResolvedRotation, RotationProblem, TraceItem } from "../engine/rotation.ts";
 import { formatNumber, type Labels } from "./labels.ts";
+import { usableSpellOf } from "./pageSpells.ts";
 
 const fill = (template: string, values: Record<string, string>): string => template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? `{${key}}`);
 /** A condition's number; an empty or invalid one (a draft being edited) as "?". */
 const number = (l: Labels, v: number | boolean): string => (typeof v === "number" && Number.isFinite(v) ? formatNumber(l, v, 1) : "?");
 
+/**
+ * A condition's subject in the form (its select): the spell's name, or for an aura the client lacks (Rune Strike's window
+ * 56817) its client spell with our "usable" (pageSpells.ts usableSpellOf).
+ */
+export function subjectText(l: Labels, id: number, spell: (id: number) => string): string {
+  const usable = usableSpellOf(id);
+  return usable === undefined ? spell(id) : fill(l.rotation.usable, { spell: spell(usable) });
+}
+
 export function condText(l: Labels, c: Check, spell: (id: number) => string): string {
   const w = l.rotation.conds;
-  const t = (template: string) => fill(template, { spell: c.spell ? spell(c.spell) : "", n: number(l, c.arg) });
+  // A buff the client lacks reads as its client spell being usable, as the client shows it (pageSpells.ts usableSpellOf); any
+  // other condition on it names it by its subject's words.
+  const usable = c.spell ? usableSpellOf(c.spell) : undefined;
+  const t = (template: string) => fill(template, { spell: c.spell ? subjectText(l, c.spell, spell) : "", n: number(l, c.arg) });
+  const u = (template: string) => fill(template, { spell: spell(usable!), n: number(l, c.arg) });
+  if (usable !== undefined) {
+    if (c.kind === "buffUp") return u(c.arg ? w.usableUp : w.usableDown);
+    if (c.kind === "buffRemainsBelow") return u(w.usableRemainsBelow);
+    if (c.kind === "buffStacksAtLeast") return u(w.usableStacksAtLeast);
+  }
   switch (c.kind) {
     case "buffUp": return t(c.arg ? w.buffUp : w.buffDown);
     case "buffRemainsBelow": return t(w.buffRemainsBelow);
@@ -42,6 +61,7 @@ export function traceText(l: Labels, item: TraceItem, rotation: ResolvedRotation
   if ("off" in item) return w.traceOff;
   if ("refused" in item) return fill(w.traceRefused, { reason: w.refusals[item.refused] });
   if ("queued" in item) return w.traceQueued;
+  if ("held" in item) return w.traceThreat;
   const check = rotation?.entries.find((e) => e.id === item.entry)?.when[item.cond];
   if (!check) throw new Error(`the trace names condition ${item.cond} of entry "${item.entry}", which the run's rotation does not have`);
   return fill(w.traceFailed, { condition: condText(l, check, spell), value: valueText(l, check, item.value) });

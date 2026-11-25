@@ -6,6 +6,7 @@ import type { ClientLocale } from "../locale/ClientLocale.ts";
 import type { Why } from "../engine/types.ts";
 import type { Hold, RotationProblemCode } from "../engine/rotation.ts";
 import type { CastRefusal } from "../engine/spells/castable.ts";
+import type { ThreatPreset } from "../engine/threatHold.ts";
 
 const enGB = {
   title: "Tactics",
@@ -128,6 +129,22 @@ const enGB = {
   pickFarthest: "the farthest (crossed)",
   targets: "Kill order (before the boss)",
   targetDefault: "default",
+  /** The damage dealers' threat hold (the playbook's threatHold, src/engine/threatHold.ts). */
+  threat: {
+    heading: "Threat",
+    preset: "Preset",
+    presets: { "mod-playerbots": "mod-playerbots", none: "none", classic: "classic" } satisfies Record<ThreatPreset, string>,
+    absent: "classic (absent)",
+    custom: "own values",
+    share: "Hold back from (% of the tank's threat)",
+    aoeShare: "With an area spell, from (%)",
+    against: "Compared with",
+    againstVictim: "the tank the target attacks",
+    againstTopTank: "the tank with the most threat",
+    off: "no hold",
+    summary: "{share} % · area {aoe} % · {against}",
+    hint: "How close the damage dealers let their threat on their target come to the tanks' before they hold back, for this boss. mod-playerbots: 80 %, 50 % with an area spell, against the tank with the most threat on the target, whoever it attacks. Classic: 90 % of the tank the target attacks, only while it attacks a tank (the rule of a playbook without this setting).",
+  },
   raid: "Raid setup",
   raidAdd: "Add a player",
   raidRemove: "Remove",
@@ -176,6 +193,7 @@ const enGB = {
     traceFailed: "{condition}: no (seen: {value})",
     traceRefused: "cannot be cast now: {reason}",
     traceQueued: "already waiting for the next swing",
+    traceThreat: "an area spell held back: its threat is close to the tanks'",
     yes: "yes",
     no: "no",
     noEnd: "no end",
@@ -188,8 +206,13 @@ const enGB = {
     removeCond: "Remove this condition",
     problemEntry: "Entry {entry}",
     problemCond: "Entry {entry}, condition {cond}",
+    /** An aura the client lacks, by the client spell it makes usable (Rune Strike's window 56817): the form's subject. */
+    usable: "{spell} usable",
     conds: {
       buffUp: "{spell} is on me", buffDown: "{spell} is not on me",
+      usableUp: "{spell} is usable", usableDown: "{spell} is not usable",
+      usableRemainsBelow: "{spell} is not usable or stops being usable within {n} s",
+      usableStacksAtLeast: "{spell} is usable, with at least {n} stacks",
       buffRemainsBelow: "{spell} on me is missing or ends within {n} s",
       buffStacksAtLeast: "{spell} on me has at least {n} stacks",
       debuffUp: "my {spell} is on the target (or on its way)", debuffDown: "my {spell} is not on the target (and none on its way)",
@@ -333,6 +356,21 @@ const deDE: Labels = {
   pickFarthest: "die entfernteste (überkreuz)",
   targets: "Tötungsreihenfolge (vor dem Boss)",
   targetDefault: "Standard",
+  threat: {
+    heading: "Bedrohung",
+    preset: "Vorgabe",
+    presets: { "mod-playerbots": "mod-playerbots", none: "keine", classic: "klassisch" },
+    absent: "klassisch (nicht gesetzt)",
+    custom: "eigene Werte",
+    share: "Zurückhalten ab (% der Bedrohung des Tanks)",
+    aoeShare: "Mit einem Flächenzauber ab (%)",
+    against: "Verglichen mit",
+    againstVictim: "dem Tank, den das Ziel angreift",
+    againstTopTank: "dem Tank mit der meisten Bedrohung",
+    off: "kein Zurückhalten",
+    summary: "{share} % · Fläche {aoe} % · {against}",
+    hint: "Wie nahe die Schadensverursacher ihre Bedrohung auf ihrem Ziel an die der Tanks kommen lassen, bevor sie sich zurückhalten, für diesen Boss. mod-playerbots: 80 %, 50 % mit einem Flächenzauber, gegen den Tank mit der meisten Bedrohung auf dem Ziel, wen es auch angreift. Klassisch: 90 % des Tanks, den das Ziel angreift, nur solange es einen Tank angreift (die Regel eines Playbooks ohne diese Einstellung).",
+  },
   raid: "Aufstellung",
   raidAdd: "Spieler hinzufügen",
   raidRemove: "Entfernen",
@@ -379,6 +417,7 @@ const deDE: Labels = {
     traceFailed: "{condition}: nein (gesehen: {value})",
     traceRefused: "jetzt nicht wirkbar: {reason}",
     traceQueued: "wartet schon auf den nächsten Schlag",
+    traceThreat: "ein Flächenzauber zurückgehalten: seine Bedrohung ist nahe der der Tanks",
     yes: "ja",
     no: "nein",
     noEnd: "kein Ende",
@@ -391,8 +430,12 @@ const deDE: Labels = {
     removeCond: "Diese Bedingung entfernen",
     problemEntry: "Eintrag {entry}",
     problemCond: "Eintrag {entry}, Bedingung {cond}",
+    usable: "{spell} einsetzbar",
     conds: {
       buffUp: "{spell} ist auf mir", buffDown: "{spell} ist nicht auf mir",
+      usableUp: "{spell} ist einsetzbar", usableDown: "{spell} ist nicht einsetzbar",
+      usableRemainsBelow: "{spell} ist nicht einsetzbar oder in unter {n} s nicht mehr",
+      usableStacksAtLeast: "{spell} ist einsetzbar, mit mindestens {n} Stapeln",
       buffRemainsBelow: "{spell} auf mir fehlt oder endet in unter {n} s",
       buffStacksAtLeast: "{spell} auf mir hat mindestens {n} Stapel",
       debuffUp: "{spell} von mir ist auf dem Ziel (oder unterwegs)", debuffDown: "{spell} von mir ist nicht auf dem Ziel (und keiner unterwegs)",

@@ -19,6 +19,8 @@ import { decide, type Decision, type Hold, type ResolvedRotation } from "./rotat
 import { ROTATIONS } from "./rotations.ts";
 import { spellInfo } from "./spells/data.ts";
 import { casterState } from "./spells/state.ts";
+import { isAreaSpell } from "./spells/cast.ts";
+import { overThreat } from "./threatHold.ts";
 
 /** What a caster bot aims at this step, or why it holds (written by bots.ts). */
 export type Aim = { target: number } | { hold: Hold };
@@ -35,19 +37,6 @@ export function enableCasters(world: World, rotations: Readonly<Record<string, R
     unit.ai.rotation = structuredClone(rotation);
     setAim(unit, { hold: "fight" });
   }
-}
-
-/**
- * bots.ts's threat share for damage dealers (MODELS, "mod-playerbots' threat strategy"), kept for parity with the other
- * bots; an open point for the owner. mod-playerbots' own is 80 % (PB Ai/Base/Strategy/ThreatStrategy.cpp l.32–34; PB
- * Ai/Base/Value/ThreatValues.cpp l.35–82: botThreat × 100 / maxThreat).
- */
-const THREAT_SHARE = 0.9;
-/** Its threat on the target is above the share of the tank's who holds it. */
-function overThreat(world: World, unit: Unit, target: Unit): boolean {
-  const holder = target.target === null ? undefined : world.units[target.target];
-  if (holder?.role !== "tank" || holder === unit) return false;
-  return (target.threat[unit.id] ?? 0) > THREAT_SHARE * (target.threat[holder.id] ?? 0);
 }
 
 /** The runner's decider for an enabled bot: its hold, else its rotation's decision over its view; each noted in the stream. */
@@ -69,7 +58,10 @@ function decideFor(world: World, unit: Unit, at: number, duringGcd: boolean): Re
   if (!rotation) return null;
   const aim = aimOf(unit);
   const target = "target" in aim ? world.units[aim.target] : undefined;
-  const hold: Hold | undefined = "hold" in aim ? aim.hold : target && overThreat(world, unit, target) ? "threat" : undefined;
+  // The playbook's threat hold (threatHold.ts) on the target holds every spell; its area share only the rotation's area spells
+  // (cast.ts isAreaSpell), which decide() passes over as mod-playerbots' ThreatMultiplier weighs an AoE action 0 (PB
+  // Ai/Base/Strategy/ThreatStrategy.cpp l.25–30) and its engine takes the next action.
+  const hold: Hold | undefined = "hold" in aim ? aim.hold : target && overThreat(world, unit, target, false) ? "threat" : undefined;
   if (hold) { if (!duringGcd) note(world, unit, at, { entry: null, intent: null, above: [] }, hold); return null; }
   // During the GCD a spell the GCD holds is refused without its full check: planCast's order up to the GCD (S l.5901, l.5924)
   // is its cooldown, then the GCD (not casting and alive: the runner asks only then). The same answers, at a fraction of the cost.
@@ -77,9 +69,19 @@ function decideFor(world: World, unit: Unit, at: number, duringGcd: boolean): Re
   if (held && !rotation.entries.some((e) => !e.off && !held.has(e.spell))) return null;
   const view = casterView(world, unit, target ? target.id : null, at, held ? rotation.spells.filter((s) => !held.has(s)) : rotation.spells);
   if (held) for (const spell of held) view.castable[spell] = (casterState(unit)!.cooldowns[spell] ?? 0) > at ? "cooldown" : "gcd";
+  const areas = areaSpells(rotation.spells);
+  if (target && areas.length && overThreat(world, unit, target, true)) view.threatHeld = areas;
   const decision = decide(view, rotation);
   if (!duringGcd || decision.intent) note(world, unit, at, decision);
   return decision.intent;
+}
+
+/** A rotation's area spells (cast.ts isAreaSpell), kept per spell list. */
+const AREAS = new WeakMap<readonly number[], number[]>();
+function areaSpells(spells: readonly number[]): number[] {
+  let areas = AREAS.get(spells);
+  if (!areas) AREAS.set(spells, (areas = spells.filter((s) => isAreaSpell(spellInfo(s)))));
+  return areas;
 }
 
 /** The spells whose StartRecoveryCategory's GCD runs at `at` (castable.ts planCast's "gcd" test). */
@@ -90,7 +92,7 @@ function gcdHeld(unit: Unit, spells: readonly number[], at: number): Set<number>
 
 /** One decision event per cast; while it waits, one when the entries' reasons (not their values) change. */
 function note(world: World, unit: Unit, at: number, d: Decision, hold?: Hold): void {
-  const key = JSON.stringify([d.entry, hold ?? null, d.above.map((a) => [a.entry, "off" in a ? "off" : "refused" in a ? a.refused : "queued" in a ? "queued" : a.cond])]);
+  const key = JSON.stringify([d.entry, hold ?? null, d.above.map((a) => [a.entry, "off" in a ? "off" : "refused" in a ? a.refused : "queued" in a ? "queued" : "held" in a ? "held" : a.cond])]);
   if (!d.intent && unit.ai.lastDecision === key) return;
   unit.ai.lastDecision = d.intent ? null : key;
   emit(world, { e: "decision", unit: unit.id, at, entry: d.entry, ...(d.intent ? { spell: d.intent.spell, target: d.intent.target } : {}), ...(hold ? { hold } : {}), above: d.above });

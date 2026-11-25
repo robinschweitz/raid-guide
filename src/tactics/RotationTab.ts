@@ -10,7 +10,7 @@ import type { Editor } from "./Editor.ts";
 import { Icons } from "./Icons.ts";
 import { spellIconKey } from "./pageSpells.ts";
 import { FORM, addCond, addEntry, checkOf, condOf, formOf, moveEntry, newCond, removeCond, removeEntry, setCast, setCond, specSpells, takesNumber, toggleEntry, withForm, type Compare, type CondForm, type FormKind } from "./rotationEdit.ts";
-import { condText, holdText, problemText, traceText } from "./rotationWords.ts";
+import { condText, holdText, problemText, subjectText, traceText } from "./rotationWords.ts";
 import { formatNumber } from "./labels.ts";
 import { ROTATION_SPELLS } from "../engine/character/specs.ts";
 import { fillNames } from "../engine/names.ts";
@@ -129,7 +129,8 @@ export class RotationTab {
       row.className = `rotation-cond${problem?.entry === i && problem.cond === j ? " bad" : ""}`;
       row.append(this.#select((Object.keys(FORM) as FormKind[]).map((k) => [k, w.kinds[k]] as const), form.kind, (v) => set({ kind: v as FormKind })));
       const subject = FORM[form.kind].subject;
-      if (subject) row.append(this.#select(spells[subject].map((k) => [k, spellLabel(k)] as const), form.subject ?? "", (v) => set({ subject: v })));
+      // An aura the client lacks (Rune Strike's window) reads as its client spell, usable (rotationWords.ts subjectText).
+      if (subject) row.append(this.#select(spells[subject].map((k) => [k, subjectText(l, names[k]!, (id) => e.names.spell(id))] as const), form.subject ?? "", (v) => set({ subject: v })));
       if (FORM[form.kind].compares.length > 1) row.append(this.#select(FORM[form.kind].compares.map((k) => [k, w.compares[k]] as const), form.compare, (v) => set({ compare: v as Compare })));
       if (takesNumber(form.compare)) {
         const input = document.createElement("input"); input.type = "number"; input.step = form.compare === "stacksAtLeast" ? "1" : "0.5";

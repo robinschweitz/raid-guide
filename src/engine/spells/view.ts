@@ -47,6 +47,8 @@ export interface CasterView {
   castable: Record<number, CastRefusal | null>;
   /** The unit it attacks and the spell queued for its next main-hand swing (CURRENT_MELEE_SPELL). */
   attacking: number | null; nextMelee: { spell: number; target: number } | null;
+  /** The area spells the playbook's threat hold refuses now (casters.ts, threatHold.ts aoeShare); absent: none. */
+  threatHeld?: readonly number[];
 }
 
 /** The view of `unit` at `at`, aimed at `target`, with the castability of `spells` (a rotation's casts). */

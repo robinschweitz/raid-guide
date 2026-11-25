@@ -23,7 +23,7 @@ import { installControls } from "./Controls.ts";
 import { Mover } from "../world3d/Mover.ts";
 import { decodeBlp } from "../render/Blp.ts";
 import { allGearEntries } from "./Gear.ts";
-import { ACTION_BAR } from "./actionBar.ts";
+import { hudSpells } from "./actionBar.ts";
 import { applyInputs, type Input } from "./inputs.ts";
 
 /** A yell without both languages is an error, never the other language (docs/SPEC-M1.md §2). */
@@ -38,7 +38,7 @@ function requireMapName(name: string | undefined, map: number): string {
   return name;
 }
 import { Visuals } from "./Visuals.ts";
-import { creatureName, spellsNamed } from "../engine/names.ts";
+import { creatureName } from "../engine/names.ts";
 import { unitDef } from "../engine/units.ts";
 import type { BossModule } from "../engine/boss.ts";
 
@@ -179,10 +179,8 @@ async function boot(): Promise<void> {
   const overlay = new Overlay(view, world, module.room.probe, module);
   if (me) { adapter.controlled = me.id; overlay.controlled = me.id; overlay.spots = "self"; }
 
-  // Spell names and icons from the locale's Spell.dbc (game text from game data, decision 9): the bar's spells (the kit,
-  // actionBar.ts), the auras the frames show of them (the diseases Blood Plague 55078 and Frost Fever 55095, Rune Strike's
-  // window 56817, Blade Barrier 64859), and the boss's spells (names.ts spellsNamed).
-  const spellIds = [...new Set([...ACTION_BAR, 55078, 55095, 56817, 64859, ...spellsNamed(module)])];
+  // Spell names and icons from the locale's Spell.dbc (game text from game data, decision 9): actionBar.ts hudSpells.
+  const spellIds = hudSpells(module);
   const spells = new Map<number, SpellInfo>();
   const records = await fetch(`${gateway}/v1/${locale}/spells?ids=${spellIds.join(",")}`).then((r) => r.json() as Promise<{ id: number; name: string; icon: string }[]>);
   for (const record of records) spells.set(record.id, { name: record.name, icon: record.icon || undefined });

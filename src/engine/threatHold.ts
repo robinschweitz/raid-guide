@@ -1,0 +1,112 @@
+// The damage dealers' threat hold (the playbook's threatHold, playbook.ts ThreatHold): the one rule both kinds of bot follow,
+// the models (bots.ts) and the spell runner's casters (casters.ts). mod-playerbots' threat strategy: ThreatMultiplier
+// (PB Ai/Base/Strategy/ThreatStrategy.cpp l.12–37) sets an action's weight to 0 while the bot's threat value on its current
+// target is 80 or more (l.32–34), and an AoE action's while its value over the attackers is 50 or more (l.25–30); the value is
+// ThreatValue::Calculate (PB Ai/Base/Value/ThreatValues.cpp l.11–82): the bot's threat × 100 / the highest threat of a living
+// tank of its group other than itself.
+//
+// Where ours differs from ThreatValue::Calculate (our choices, each where AzerothCore's arithmetic is undefined or would stop
+// a target no tank hits):
+// - a top tank with no threat on the target (l.66–81) never holds: PB answers 100 for a bot with none either while the target
+//   is in combat (l.74–75), which would stop every bot but the first on a unit no tank hits (Marrowgar's Bone Spike), and
+//   divides by zero for a bot with threat;
+// - the value is not cut to a uint8 (l.81: a share above 255 % wraps in the conversion, undefined in C++);
+// - a fleeing target (l.69–79) does not occur in the engine.
+
+import type { Playbook, ThreatHold } from "./playbook.ts";
+import type { Unit, World } from "./types.ts";
+import { inWorld } from "./world.ts";
+import { isAttackable } from "./units.ts";
+
+/** The presets the tactics editor offers, by their names (labels.ts threat.presets words them). */
+export type ThreatPreset = "mod-playerbots" | "none" | "classic";
+export const THREAT_PRESETS: Readonly<Record<ThreatPreset, ThreatHold>> = {
+  /** mod-playerbots' own: 80 %, AoE 50 %, against the top tank (ThreatStrategy.cpp l.28, l.33; ThreatValues.cpp l.51–64). */
+  "mod-playerbots": { share: 0.8, aoeShare: 0.5, against: "topTank" },
+  none: { off: true },
+  /** The rule before the playbook field: 90 % of the tank's who the target attacks (bots.ts and casters.ts, S1c). */
+  classic: { share: 0.9, aoeShare: 0.9, against: "victim" },
+};
+/** A playbook without the field follows this preset. */
+export const ABSENT_THREAT_PRESET: ThreatPreset = "classic";
+/**
+ * A playbook the editor makes gets this preset. No page makes one yet: the tactics editor opens server/playbooks/<boss>.json
+ * and answers a missing file with an error (src/tactics/main.ts); the file's maker writes `threatHold` from it.
+ */
+export const NEW_PLAYBOOK_THREAT_PRESET: ThreatPreset = "mod-playerbots";
+
+/** The preset whose numbers a hold has, or null (its own numbers). */
+export function presetOf(hold: ThreatHold): ThreatPreset | null {
+  for (const [name, preset] of Object.entries(THREAT_PRESETS) as [ThreatPreset, ThreatHold][]) {
+    if ("off" in preset ? "off" in hold : !("off" in hold) && preset.share === hold.share && preset.aoeShare === hold.aoeShare && preset.against === hold.against) return name;
+  }
+  return null;
+}
+
+/** Why a playbook's threatHold is not valid, or null. */
+export function threatHoldProblem(hold: unknown): string | null {
+  if (typeof hold !== "object" || hold === null) return "threatHold is not an object";
+  const h = hold as Record<string, unknown>;
+  if ("off" in h) return h["off"] === true && Object.keys(h).length === 1 ? null : "threatHold's off must be true and alone";
+  const share = (key: string) => typeof h[key] === "number" && Number.isFinite(h[key]) && (h[key] as number) > 0 && (h[key] as number) <= 1;
+  if (!share("share")) return "threatHold's share must be a number above 0, at most 1";
+  if (!share("aoeShare")) return "threatHold's aoeShare must be a number above 0, at most 1";
+  if (h["against"] !== "victim" && h["against"] !== "topTank") return `threatHold's against must be "victim" or "topTank"`;
+  if (Object.keys(h).some((key) => !["share", "aoeShare", "against"].includes(key))) return "threatHold has fields other than share, aoeShare and against";
+  return null;
+}
+
+/** The playbook's hold: its own, or the classic rule when it names none (or no playbook runs). Throws on a malformed field. */
+export function threatHoldOf(book: Playbook | undefined): ThreatHold {
+  const hold = book?.threatHold;
+  if (hold === undefined) return THREAT_PRESETS[ABSENT_THREAT_PRESET];
+  const problem = threatHoldProblem(hold);
+  if (problem) throw new Error(`the playbook "${book!.boss}": ${problem}`);
+  return hold;
+}
+
+/** The highest threat on `target` of a living tank of the raid other than `unit` (ThreatValues.cpp l.51–64), or null with none. */
+function topTankThreat(world: World, unit: Unit, target: Unit): number | null {
+  let top: number | null = null;
+  for (const u of inWorld(world)) {
+    if (u === unit || u.kind !== "player" || !u.alive || u.role !== "tank") continue;
+    const threat = target.threat[u.id] ?? 0;
+    if (top === null || threat > top) top = threat;
+  }
+  return top;
+}
+
+/** ThreatValue::Calculate's share as a fraction (l.81), 0 where it does not hold (a player target, no tank, a top tank at 0). */
+function shareOfTop(world: World, unit: Unit, target: Unit, extra: number): number {
+  if (target.kind === "player") return 0; // l.40–41
+  const top = topTankThreat(world, unit, target);
+  if (top === null || top <= 0) return 0; // l.66–67; l.74–75 not followed (the header)
+  return ((target.threat[unit.id] ?? 0) + extra) / top;
+}
+
+/**
+ * Whether `unit` holds back from `target` by the playbook's threat hold: its threat on the target (plus `extra`, a model's
+ * coming hit) is over the share of the reference's. `aoe`: the chosen action hits an area (aoeShare; with topTank also over
+ * every enemy in combat with the raid, ThreatStrategy.cpp l.25–30 and ThreatValues.cpp l.13–29, besides the target's share,
+ * l.32–34). "victim" compares with `>` (the classic rule); "topTank" holds from the share on (`threat >= 80`, l.28, l.33).
+ */
+export function overThreat(world: World, unit: Unit, target: Unit, aoe: boolean, extra = 0): boolean {
+  const hold = threatHoldOf(world.playbook);
+  if ("off" in hold) return false;
+  if (hold.against === "victim") {
+    const holder = target.target === null ? undefined : world.units[target.target];
+    if (holder?.role !== "tank" || holder === unit) return false;
+    const mine = (target.threat[unit.id] ?? 0) + extra, theirs = target.threat[holder.id] ?? 0;
+    return mine > hold.share * theirs || (aoe && mine > hold.aoeShare * theirs);
+  }
+  // A tank never holds against the top tank: measured against the other tanks, the main tank itself would.
+  if (unit.role === "tank") return false;
+  if (shareOfTop(world, unit, target, extra) >= hold.share) return true;
+  if (!aoe) return false;
+  if (shareOfTop(world, unit, target, extra) >= hold.aoeShare) return true;
+  for (const enemy of inWorld(world)) {
+    if (enemy === target || !enemy.alive || enemy.kind === "player" || !isAttackable(world, enemy) || !enemy.threat.some((t) => t > 0)) continue;
+    if (shareOfTop(world, unit, enemy, 0) >= hold.aoeShare) return true;
+  }
+  return false;
+}

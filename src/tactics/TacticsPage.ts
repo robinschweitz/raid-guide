@@ -66,6 +66,7 @@ export class TacticsPage implements Editor {
   #rule: string | null = null;
   #target: number | null = null;
   #member: number | null = null;
+  #threat = false;
   #playing = false;
   #lastTick = 0;
   #resimTimer: number | undefined;
@@ -241,6 +242,7 @@ export class TacticsPage implements Editor {
   get rule(): string | null { return this.#rule; }
   get target(): number | null { return this.#target; }
   get member(): number | null { return this.#member; }
+  get threat(): boolean { return this.#threat; }
   raid(): readonly RaidMember[] { return this.#book.raid ?? DEFAULT_RAID; }
   ownRaid(): RaidMember[] { return (this.#book.raid ??= DEFAULT_RAID.map((m) => ({ ...m }))); }
   targets(): { unit: string; slots: string[]; pick?: "nearest" | "farthest"; isDefault: boolean }[] {
@@ -275,6 +277,7 @@ export class TacticsPage implements Editor {
     this.#rule = null;
     this.#target = null;
     this.#member = null;
+    this.#threat = false;
     // The timeline goes to the moment nearest now at which the stage holds (stageEntry). The pull's
     // stages hold only in a run that starts with the pull, so a later start switches to it.
     let at = this.#entry(id);
@@ -288,10 +291,11 @@ export class TacticsPage implements Editor {
     this.#render();
   }
 
-  selectSlot(id: string): void { this.#slot = id; this.#rule = null; this.#target = null; this.#member = null; this.#render(); }
-  selectRule(id: string): void { this.#rule = id; this.#target = null; this.#member = null; this.#render(); }
-  selectTarget(index: number): void { this.#target = index; this.#rule = null; this.#member = null; this.#render(); }
-  selectMember(index: number): void { this.#member = index; this.#rule = null; this.#target = null; this.#render(); }
+  selectSlot(id: string): void { this.#slot = id; this.#rule = null; this.#target = null; this.#member = null; this.#threat = false; this.#render(); }
+  selectRule(id: string): void { this.#rule = id; this.#target = null; this.#member = null; this.#threat = false; this.#render(); }
+  selectTarget(index: number): void { this.#target = index; this.#rule = null; this.#member = null; this.#threat = false; this.#render(); }
+  selectMember(index: number): void { this.#member = index; this.#rule = null; this.#target = null; this.#threat = false; this.#render(); }
+  selectThreat(): void { this.#threat = true; this.#rule = null; this.#target = null; this.#member = null; this.#render(); }
 
   seek(t: number): void {
     this.#t = t;

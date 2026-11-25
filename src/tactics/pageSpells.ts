@@ -13,13 +13,31 @@ import { KITS, MELEE_SPECS, ROTATION_SPELLS } from "../engine/character/specs.ts
 import { SCRIPT_CASTS } from "../engine/spells/scripts/casts.ts";
 import { AUTO_ATTACK } from "../engine/spells/melee.ts";
 import { ROTATION_SOURCES } from "../engine/rotations.ts";
+import { isServerOnlySpell, spellInfo } from "../engine/spells/data.ts";
 
 /** The Icons key of a spell's icon (the rotation list, the meter). */
 export const spellIconKey = (spell: number): string => `spell:${spell}`;
 
-/** Every spell the rotations and the meter's caster lines can name. */
+/**
+ * The client spell a server-only aura (data.ts isServerOnlySpell) is named by: the kit spell whose CasterAuraSpell it is
+ * (Spell::CheckCast S l.6003–6004). Rune Strike's window 56817 has no row in the client's Spell.dbc; the client shows it only
+ * as Rune Strike 56815 becoming usable, so the page names it "{Rune Strike} usable" (rotationWords.ts). Undefined for a spell
+ * the client has; an error for a server-only spell that is no kit spell's caster aura (the page has no name for it).
+ */
+export function usableSpellOf(aura: number): number | undefined {
+  if (!isServerOnlySpell(aura)) return undefined;
+  const of = [...new Set(Object.values(KITS).flat())].filter((id) => spellInfo(id).cast.casterAuraSpell === aura);
+  if (of.length !== 1) throw new Error(`the server-only spell ${aura} is the caster aura of ${of.length} kit spells; the page names it by exactly one`);
+  return of[0];
+}
+
+/**
+ * Every spell the rotations and the meter's caster lines can name. An aura a rotation reads that the client lacks (Rune
+ * Strike's window) is named by its client spell (usableSpellOf); the notes name client spells only
+ * (tests/pages-server-only-spells.test.ts).
+ */
 export function rotationSpells(): number[] {
-  const ids = new Set<number>([...Object.values(KITS).flat(), ...Object.values(ROTATION_SPELLS).flatMap((names) => Object.values(names)),
+  const ids = new Set<number>([...Object.values(KITS).flat(), ...Object.values(ROTATION_SPELLS).flatMap((names) => Object.values(names).map((id) => usableSpellOf(id) ?? id)),
     ...Object.values(SCRIPT_CASTS).flat(), ...(MELEE_SPECS.size ? [AUTO_ATTACK] : [])]);
   for (const raw of Object.values(ROTATION_SOURCES)) for (const m of JSON.stringify(raw).matchAll(/\{spell:(\d+)\}/g)) ids.add(Number(m[1]));
   return [...ids];

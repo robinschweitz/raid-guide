@@ -158,12 +158,13 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
 
 /**
  * One entry above the chosen one and its first reason: off, a failing condition (its index and value), its next-swing spell
- * already queued (`queued`), or not castable.
+ * already queued (`queued`), an area spell the threat hold refuses (`held`, view.threatHeld), or not castable.
  */
 export type TraceItem =
   | { entry: string; off: true }
   | { entry: string; cond: number; value: number | boolean | null }
   | { entry: string; queued: true }
+  | { entry: string; held: "threat" }
   | { entry: string; refused: CastRefusal };
 /** decide()'s answer: the chosen entry and its cast (or none), and the trace of the entries above it. */
 export interface Decision { entry: string | null; intent: Intent | null; above: TraceItem[] }
@@ -190,6 +191,9 @@ export function decide(view: CasterView, rotation: ResolvedRotation): Decision {
     // AzerothCore itself lets a second one replace the first (Unit::SetCurrentCastedSpell); chosen again at the same ms, the
     // decider would replace it until runner.ts's decision guard throws.
     if (view.nextMelee?.spell === entry.spell && view.attacking !== null) { above.push({ entry: entry.id, queued: true }); continue; }
+    // The threat hold's area share weighs an AoE action 0 before its castability is asked (PB Ai/Base/Strategy/ThreatStrategy.cpp
+    // l.25–30, a multiplier on the action's relevance; isPossible comes when it is executed).
+    if (view.threatHeld?.includes(entry.spell)) { above.push({ entry: entry.id, held: "threat" }); continue; }
     const refused = view.castable[entry.spell];
     if (refused === undefined) throw new Error(`decide: the view has no castability for spell ${entry.spell} (entry "${entry.id}"); view.ts casterView takes the rotation's spells`);
     if (refused !== null) { above.push({ entry: entry.id, refused }); continue; }

@@ -177,6 +177,15 @@ const chainOf = (spell: SpellInfo): number => Math.max(0, ...spell.effects.map((
  */
 const AREA_TARGETS: ReadonlySet<number> = new Set([7, 8, 15, 16, 20, 24, 30, 31, 33, 34, 37, 51, 52, 54, 56, 59, 60, 61, 93, 104, 108]);
 const isTargetingArea = (e: EffectData): boolean => AREA_TARGETS.has(e.target) || AREA_TARGETS.has(e.targetB);
+/**
+ * A spell with an effect that targets an area or a cone: the engine's ActionThreatType::Aoe for the threat hold (threatHold.ts).
+ * mod-playerbots marks its AoE actions by hand (PB Ai/Class/Mage/MageActions.h l.372–405: Blizzard, Cone of Cold,
+ * Flamestrike, Dragon's Breath, Blast Wave; Bot/Engine/Action/Action.h l.51, l.87); each of them has such an effect. Where the
+ * hand marks differ, ours follows the spell: PB leaves Blood Boil single (PB Ai/Class/Dk/DKActions.h l.222–226, a
+ * CastMeleeSpellAction) and Pestilence none (l.83–87); Death and Decay (a persistent area aura at TARGET_DEST_DYNOBJ_ENEMY 28,
+ * category DEFAULT, SI l.241) is single in both.
+ */
+export const isAreaSpell = (spell: SpellInfo): boolean => spell.effects.some(isTargetingArea);
 
 /**
  * The units a spell's effects take (Spell::SelectSpellTargets S l.869–946): the caster (TARGET_UNIT_CASTER 1), the

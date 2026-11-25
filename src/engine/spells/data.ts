@@ -74,7 +74,7 @@ export interface ProcEntry {
 const D = data as unknown as {
   spells: Record<string, SpellRecord>; spellBonus: Record<string, SpellBonus>; spellThreat: Record<string, ThreatEntry>;
   spellProc: Record<string, ProcEntry>; procConditioned: number[]; spellScripts: Record<string, string[]>; ranks: Record<string, number>; rankChains: Record<string, number[]>;
-  moduleCasts: Record<string, ModuleCast>; moduleSpells: Record<string, SpellRecord>; absentSpells: number[];
+  moduleCasts: Record<string, ModuleCast>; moduleSpells: Record<string, SpellRecord>; absentSpells: number[]; serverOnlySpells: number[];
   creatureEntries: Record<string, [number, number, number, number]>; creatureImmunities: Record<string, CreatureImmunity>;
   creatureCombat: Record<string, CreatureCombat>;
 };
@@ -82,6 +82,12 @@ const D = data as unknown as {
 const PROC_CONDITIONED: ReadonlySet<number> = new Set(D.procConditioned);
 /** The triggers neither Spell.dbc nor spell_dbc has (the export's absentSpells). */
 const ABSENT: ReadonlySet<number> = new Set(D.absentSpells);
+/** The exported spells the client's Spell.dbc lacks in enGB or deDE (the export's serverOnlySpells, from spell_dbc). */
+const SERVER_ONLY: ReadonlySet<number> = (() => {
+  // An export from before the list would pass every check against it: an error, never an empty set.
+  if (!Array.isArray(D.serverOnlySpells)) throw new Error("characters.json has no serverOnlySpells (run node tools/character-data.ts)");
+  return new Set(D.serverOnlySpells);
+})();
 
 /** SpellEffects (SharedDefines.h). */
 export const EFFECT = {
@@ -259,6 +265,12 @@ export function creatureCombatOf(entry: number, difficulty: number): CreatureCom
 
 /** A spell neither Spell.dbc nor spell_dbc has, named as a trigger by an exported spell (EffectTriggerSpell SE l.931–937: nothing). */
 export const isAbsentSpell = (id: number): boolean => ABSENT.has(id);
+
+/**
+ * An exported spell the client cannot name: its Spell.dbc has no row for it in enGB or deDE (AzerothCore's spell_dbc has one,
+ * e.g. Rune Strike's window 56817). The gateway returns no record for it, so a page never asks for its name or icon.
+ */
+export const isServerOnlySpell = (id: number): boolean => SERVER_ONLY.has(id);
 
 /** spell_bonus_data's row (Unit::SpellDamageBonusDone, U l.8654–8680), if any. */
 export const bonusOf = (id: number): SpellBonus | undefined => D.spellBonus[id];

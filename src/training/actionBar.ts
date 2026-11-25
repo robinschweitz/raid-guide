@@ -6,6 +6,8 @@ import type { CasterView } from "../engine/spells/view.ts";
 import type { CastRefusal } from "../engine/spells/castable.ts";
 import type { ClientRefusal } from "../engine/clientInput.ts";
 import { spellInfo } from "../engine/spells/data.ts";
+import { spellsNamed } from "../engine/names.ts";
+import type { BossModule } from "../engine/boss.ts";
 
 /**
  * The Blood Death Knight's bar (the kit, specs.ts KITS["deathknight:tank"]): the first row on keys, the second clicked.
@@ -20,6 +22,17 @@ export const ACTION_BAR: readonly number[] = [
   56815, 49909, 49921, 50842, 49924, 55262, 48982, 49941, 49938, 45529, 56222, 47528,
   47568, 55233, 48792, 49930, 49895,
 ];
+
+/**
+ * The spells whose names and icons the training page loads from the locale's Spell.dbc (game text from game data, decision 9):
+ * the bar's spells, the auras the frames show of them (the diseases Blood Plague 55078 and Frost Fever 55095, Blade Barrier
+ * 64859), and the boss's spells (names.ts spellsNamed, which holds the start page's spells). Rune Strike's window 56817 is not
+ * one: the client's Spell.dbc has no row for it (a server-only spell, data.ts isServerOnlySpell), so the client never shows it as
+ * an aura; it shows only as Rune Strike's button becoming usable (buttonState).
+ */
+export function hudSpells(module: BossModule): number[] {
+  return [...new Set([...ACTION_BAR, 55078, 55095, 64859, ...spellsNamed(module)])];
+}
 
 /**
  * The first row's keys: the client's default bindings, `bind 1 ACTIONBUTTON1` … `bind 0 ACTIONBUTTON10`, `bind - ACTIONBUTTON11`,
