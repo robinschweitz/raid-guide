@@ -14,5 +14,5 @@ export function unitDef(world: World, unit: Unit): UnitDef | undefined {
   return def;
 }
 
-/** A creature the raid fights (it keeps a threat list; abilities and bots hit it). */
+/** A creature the raid fights (it keeps a threat list; the spell runner's casters and the bots hit it). */
 export const isAttackable = (world: World, unit: Unit): boolean => unitDef(world, unit)?.attackable ?? false;

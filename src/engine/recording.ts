@@ -11,6 +11,8 @@ import { boss as findBoss, bossFrame } from "./director.ts";
 import type { Playbook } from "./playbook.ts";
 import type { Unit, Why, World } from "./types.ts";
 import { unitDef } from "./units.ts";
+import { casterState } from "./spells/state.ts";
+import { POWER } from "./spells/data.ts";
 import { trapMarks } from "./bots.ts";
 
 export interface FrameUnit {
@@ -26,10 +28,13 @@ export interface FrameUnit {
   facing: number;
   hp: number;
   maxHp: number;
-  /** Its power (mana, a boss's energy), only when it has some, and its kind (UnitDef.power). */
+  /**
+   * Its power (mana, a boss's energy, a runner Death Knight's runic power × 10), only when it has some, and its kind: a runner
+   * caster's power type (spells/state.ts powerType, S2c1 Task 12: Valdris's runic power is not mana), else UnitDef.power.
+   */
   power?: number;
   maxPower?: number;
-  powerType?: "mana" | "energy";
+  powerType?: "mana" | "energy" | "runicPower";
   alive: boolean;
   /** The spells of its auras (the 3D view shows their state kits, e.g. Bone Storm's whirl). */
   auras: number[];
@@ -98,6 +103,14 @@ export interface SimulateOptions {
 export const END_TAIL = 5000;
 
 
+/** A frame unit's power kind: a runner caster's own power type, else its definition's (mana when it names none). */
+function framePowerType(world: World, u: Unit): NonNullable<FrameUnit["powerType"]> {
+  const type = casterState(u)?.powerType;
+  if (type === POWER.RUNIC_POWER) return "runicPower";
+  if (type !== undefined && type !== POWER.MANA) throw new Error(`${u.name}: a frame of power type ${type} is not built`);
+  return unitDef(world, u)?.power ?? "mana";
+}
+
 export function frameOf(world: World): Frame {
   const run = world.run!;
   const boss = findBoss(world)!;
@@ -105,7 +118,7 @@ export function frameOf(world: World): Frame {
   for (const u of inWorld(world)) {
     // A creature without a display (an invisible trigger) is not drawn as a unit; what it does shows as marks.
     if (u.kind !== "player" && unitDef(world, u)?.display === undefined) continue;
-    units.push({ id: u.id, kind: u.kind, name: u.name, slot: run.slotOf[u.id] ?? null, cls: u.cls, x: u.pos.x, y: u.pos.y, ...(u.z !== undefined ? { z: u.z } : {}), facing: u.facing, hp: u.hp, maxHp: u.maxHp, ...(u.power !== undefined ? { power: u.power, maxPower: u.maxPower ?? u.power, powerType: unitDef(world, u)?.power ?? "mana" } : {}), alive: u.alive, auras: u.auras.map((a) => a.spell), auraEnds: u.auras.map((a) => (Number.isFinite(a.until) ? a.until : null)) });
+    units.push({ id: u.id, kind: u.kind, name: u.name, slot: run.slotOf[u.id] ?? null, cls: u.cls, x: u.pos.x, y: u.pos.y, ...(u.z !== undefined ? { z: u.z } : {}), facing: u.facing, hp: u.hp, maxHp: u.maxHp, ...(u.power !== undefined ? { power: u.power, maxPower: u.maxPower ?? u.power, powerType: framePowerType(world, u) } : {}), alive: u.alive, auras: u.auras.map((a) => a.spell), auraEnds: u.auras.map((a) => (Number.isFinite(a.until) ? a.until : null)) });
   }
   const orders: Frame["orders"] = {};
   for (const [id, order] of Object.entries(run.orders)) orders[Number(id)] = order ? { x: order.spot.x, y: order.spot.y, leash: order.leash, mode: order.mode, why: order.why } : null;

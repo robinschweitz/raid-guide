@@ -3657,3 +3657,606 @@ are listed above `checkKit` in `src/engine/spells/runner.ts`.
 - The first save will reformat `fire-mage.json` once.
 - S1c and S1d are staged but not committed, because the session's commit was blocked by the permission check. The
   owner commits.
+
+## Blood DK S2a1: melee, runes, runic power (23 Nov 2026)
+
+Plans `docs/superpowers/plans/2026-11-23-blood-dk-s2a1.md` and `...-part2.md`. Engine only: the Blood Death Knight can
+swing, spend runes and gain runic power in the engine, but no fight uses it yet.
+
+**Built.**
+- **One damage-taken path.** `applyDamage` and `dealDamage` share it. `dealDamage` keeps `takenModifier`, so a player's
+  defensives count once (Frost Presence: 9,200, not 8,464 from counting them twice).
+- **One outcome table.** `meleeTable.ts` serves the boss and the player; it is checked equal on 40,000 rolls.
+- **The data export and the sheet's weapons.** Valdris's weapon damage matches the reference server to the float:
+  2044.40-2445.84 with his held buffs.
+- **The player's attack table against a creature** (miss, dodge, parry, block, glancing, crit; expertise as a float).
+- **The white swing:** its damage path, its threat with Frost Presence, its procs (an event without a spell).
+- **Runes and runic power.**
+- **Melee spells:** EffectWeaponDmg, MeleeSpellHitResult, separate crit and block rolls, the AP coefficients; Blood
+  Strike is in the kit.
+- **The swing timer and the next-melee slot.**
+
+**Decision taken with Fable.** Damage on the training dummy adds no threat, as in AzerothCore (npcs_special.cpp
+l.319-321, U l.1002, l.1144-1157). Spell threat, taunts and direct AddThreat calls still land. Tank threat per second in
+the lab needs a target that takes damage: a separate decision.
+
+**Where AzerothCore differs from the plan** (the code won).
+- The rune slot order is blood, blood, unholy, unholy, frost, frost (P l.13819-13827).
+- Haste does not affect runes.
+- A block crit always rolls; a full block is marked.
+- A new attack's off hand waits half the main hand's base attack time.
+- The weapon effects at the hit do nothing.
+- Blood Strike has no effect 2, so its per-disease bonus reads 0. Heart Strike stays unchecked until S2a2.
+- Also from the plan's list: the swing reset for instants, and the SpellRuneCost column order.
+
+**Open points.**
+- HandleThreatSpells is not built.
+- Exact swing times differ from the server's update by up to one tick; S2b needs a tolerance.
+- A dual-wield off hand facing away retries every ms.
+- Runic power for other classes stays 0, while GetCreatePowers gives every class 1000.
+- The rest are listed in `runner.ts` above `checkKit` ("Open points S2a1 adds").
+
+**Checked.** `npm test`: 765 tests, 763 pass, 2 skipped, 0 fail. `npx tsc --noEmit -p .`: no errors.
+`node tools/golden.ts`: all 36 runs identical. Weapon parity against the reference server: matched (above).
+**Not looked at:** the browser. S2a1 is engine only and shows nothing new.
+
+## Blood DK S2a2: the Blood kit (23 Nov 2026)
+
+Plans `docs/superpowers/plans/2026-11-23-blood-dk-s2a2.md` and `...-part2.md`. Engine only: the Blood Death Knight's kit
+casts through the spell runner as AzerothCore casts it, but no fight casts it yet (S2c).
+
+**Built.**
+- **The kit, spell by spell:** Blood Strike, Heart Strike (its second target, its per-disease bonus), Death Strike (its heal
+  by disease count), Plague Strike and Icy Touch with Blood Plague and Frost Fever (DoTs with their AP coefficients), Blood
+  Boil (its disease bonus, its runic power), Death and Decay (a persistent area aura), Rune Strike (56816's proc, 56817's
+  charge, the next swing), Dark Command (the taunt), Rune Tap, Vampiric Blood, Icebound Fortitude.
+- **The general paths:** several targets per cast (an area at the caster, a melee chain), heals, absorbs, held melee haste
+  with the swing timer's rescale, taunts, persistent areas, the new script hooks (OnHit, AfterHit, DoEffectCalcAmount,
+  AfterEffectApply, OnEffectPeriodic, OnEffectAbsorb), a passive aura's periodic timer, script casts not triggered, and
+  Spell::HandleThreatSpells (threat.ts, tested with direct calls, not wired).
+- **The premade's talents:** Death Rune Mastery (death runes through S2a1's rune hook), Blade Barrier, Icy Talons, Spell
+  Deflection, Will of the Necropolis, and the spell mods of the others. The full premade now enables (tests/engine-dk-kit.test.ts,
+  with and without the ICC buffs), and the lab uses the full sheet.
+
+**Where AzerothCore differs from the plan or the spec** (the code won).
+- The premade lacks Butchery, Scent of Blood, Improved Blood Presence, Bloody Vengeance, Blood-Caked Blade, Reaping, Blood
+  of the North and the Glyph of Icebound Fortitude (link `0055021533303310201020131-305020510002-00522`). They are in
+  runner.ts's "Not in S2" list.
+- Heart Strike's and Blood Strike's effect 2 has no effect type but keeps its base points (10 and 25). So Heart Strike gives
+  +10 % per disease and Blood Strike +12.5 %. S2a1's "reads 0" was wrong; with no disease on the target it changed no number.
+- Heart Strike chains from the caster (SPELL_ATTR2_CHAIN_FROM_CASTER), not from its first target.
+- Rune Tap cannot crit (SPELL_ATTR2_CANT_CRIT).
+- A haste change rescales a running swing timer (U l.13136-13152). S2a1's open point saying it does not was wrong.
+- Death and Decay ticks 11 times, because of SPELL_ATTR5_EXTRA_INITIAL_PERIOD. It keeps ticking after its caster dies, as the
+  dynamic object outlives the caster.
+- Death and Decay's damage counts the Glyph of Death and Decay twice (its spell mod and the script's AddPct). The T10 2P's
+  dummy check (DK l.349) finds nothing, because 70650 is an ADD_PCT_MODIFIER (SIC l.904-908); the bonus counts once, through
+  its spell mod.
+- Rune Strike has no aura-state check (its aura states read 0); it needs 56817 through CasterAuraSpell only.
+- Absorbs come after the resist (CalcAbsorbResist U l.2414-2490).
+- Frost Presence's 61261 (MOD_TOTAL_STAT_PERCENTAGE 137, +8 % stamina) applied in the fight is not built: the sheet holds it.
+  A cast of Frost Presence while the sheet holds it refreshes that aura. A cast where the sheet does not hold it would throw
+  in the fight, and the kit check could not see that, because the script declares no cast. So **Frost Presence 48263 is out
+  of S2's castable kit**: it is always on as the sheet's self buff, and the human's HUD (S2c) will not offer it.
+- HandleThreatSpells gives every spell without a spell_threat row its SpellLevel as threat, unless
+  SPELL_ATTR0_CU_NO_INITIAL_THREAT (S l.5808-5811, SpellMgr l.3335-3341, l.3389-3399). That holds for the Fire Mage's spells
+  too (Fireball 78; Evocation is on neither list), so wiring it changes the 36 reference runs.
+- Death Strike's heal is cast not triggered (DK l.1660), so it raises its cast procs.
+- Will of the Necropolis's absorb is 52286, taught by the talent's LEARN_SPELL; the talent holds only the 35 % threshold.
+
+**Decisions taken with Fable.**
+- Damage on the training dummy adds no threat (S2a1's decision, kept for the kit). Taunts, assist threat and direct
+  AddThreat calls still land.
+- HandleThreatSpells is built and tested with direct calls, Dark Command included, but called by no cast. S2c wires it in,
+  as its own declared golden step. The reference runs stayed identical through all of S2a2.
+
+**Open points.** See `runner.ts` above `checkKit` ("Open points S2a2 adds" and "Not in S2"). The main ones: the boss modules'
+damage on the DK does not yet go through the runner's taken path (no absorbs, no taken procs). It throws while the DK holds a
+runner-cast Icebound Fortitude (combat.ts takenModifier), and a model's heal throws while the DK holds a runner-cast Vampiric
+Blood (healTakenModifier). So S2c must move the boss damage and the models' heals onto the runner path before the defensives
+become real casts. Held avoidance is an error in combat.ts rollMelee; Death Rune Mastery's 30 s timer starts at enable (our
+phase).
+
+**Checked.** `npm test`: 844 tests, 842 pass, 2 skipped, 0 fail. `npx tsc --noEmit -p .`: no errors. `node tools/golden.ts`:
+all 36 runs identical.
+**Not run:** `node tools/check-text.ts` for the refusal label "aura", because it drives the reference client, which the
+controller holds open. **Not looked at:** the browser. S2a2 is engine only; S2c shows the kit.
+
+## Blood DK S2a3: Mind Freeze, Pestilence, Blood Tap, Empower Rune Weapon (24 Nov 2026)
+
+Plan `docs/superpowers/plans/2026-11-24-blood-dk-s2a3.md`. Engine only: no fight casts the DK kit yet (S2c).
+
+**Why.** Fable's decision (24 Nov 2026): a small kit addition before S2b's reference capture, for the guide's sustained rotation
+and the playbook's interrupt rule. The guide: Wowhead, "Blood Death Knight Tank Rotation, Cooldowns, and Abilities" (WotLK
+Classic), https://www.wowhead.com/wotlk/guide/classes/death-knight/blood/tank-rotation-cooldowns-abilities-pve, read 24 Nov 2026
+(Plague Strike once, then Pestilence to refresh both diseases with the Glyph of Disease; Blood Tap and Empower Rune Weapon in the
+opener). Horn of Winter, Army of the Dead and Death Grip stay out (runner.ts "Not in S2").
+
+**Built.**
+- **Mind Freeze 47528:** SPELL_EFFECT_INTERRUPT_CAST at LAUNCH_TARGET on a module's cast under way, with its PreventionType,
+  InterruptFlags and school; the school lock (Creature::ProhibitSpellSchool, creature.ts `schoolLocked`, refused in `startCast`);
+  one interrupt path (`interruptModuleCast`) for the effect and bots.ts's table interrupts; bots.ts's interrupt rule casts it
+  through the runner (`requestCast`, run inside the loop at its exact ms) for a unit whose kit has it.
+- **Pestilence 50842:** per-effect target masks (m_UniqueTargetInfo's effectMask: cast.ts `selectTargets`, the kind "split"), the
+  SCRIPT_EFFECT with its hook, spell_dk_pestilence (the spreads, the refresh with the Glyph of Disease, Icy Talons' buff), the
+  Glyph of Pestilence's 15 yd, Aura::RefreshDuration (auras.ts `refreshDuration`, Aura.max).
+- **Blood Tap 45529:** SPELL_EFFECT_ACTIVATE_RUNE, SPELL_AURA_CONVERT_RUNE (apply and removal), the POWER_HEALTH cost and its
+  refusal "health" (enGB, deDE); the T10 tank 4P bonus 70652's Blood Armor 70654.
+- **Empower Rune Weapon 47568:** every rune readied, its 25 runic power (SpellRuneCost 1144), the absent trigger 53258.
+- **47804 Rune Test Spell**, EffectActivateRune's cast.
+- **The export:** the module casts' interrupt fields (bosses/casts.ts), PreventionType, the effect handlers' casts
+  (EFFECT_CASTS), the absent spells, base health, and creature_immunities for every module entry (bosses/entries.ts).
+- **Creature immunities** (spells/immunity.ts): a target immune to every effect is SPELL_MISS_IMMUNE; an immune effect leaves the
+  target's effect mask (AddUnitTarget S l.2413–2416) and the rest lands.
+
+**Where AzerothCore differs from the brief** (the code won).
+1. Mind Freeze costs 20 runic power, not a rune (its RuneCostID is never read for a non-rune spell), is MAGIC and can miss; a miss
+   interrupts nothing.
+2. EffectInterruptCast reads the ended cast's PreventionType, InterruptFlags and school (SE l.3953–3958): Deathwhisper's Shadow
+   Bolt 71254 (InterruptFlags 0) cannot be interrupted, her Frostbolt 71420 can.
+3. The school lock is the creature's CheckCast (S l.5913).
+4. Pestilence's three effects take three targets (6; 47; 53/16 after SIC l.840–844); effect 1 hits no unit.
+5. The premade holds both Pestilence glyphs, so the refresh is built; with Frost Fever it casts Icy Talons' 58578 (DK l.1954–1955).
+6. Blood Tap costs 6 % of base health: 487 of 8 121 (SI l.2853–2856); its rune cost is not read.
+7. Empower Rune Weapon readies every rune; its trigger 53258 is in no store (EffectTriggerSpell does nothing, SE l.931–937).
+8. EffectActivateRune casts 47804 at its end. After SIC l.778–784, 47804 is one DUMMY effect on the caster (effects 1 and 2
+   removed, RuneCostID 442: no runes, no runic power).
+9. An activated rune's grace is IsInCombat(): 1 in combat, else 0.
+- **Mind Freeze is free** with the premade's Endless Winter 2/2 (49657: SPELLMOD_COST −200 on its 200): it goes at 0 runic power,
+  and its cooldown alone refuses a second one.
+- **Silencing Shot is only partly immune** at Deathwhisper: her creature_immunities −286 hold MECHANIC_SILENCE (its effect 1), not
+  its weapon damage, so it is no SPELL_MISS_IMMUNE and no longer interrupts her (the table's hunter interrupt does nothing now).
+  Spell Lock lands its INTERRUPT_CAST, not its silence. Marrowgar's Bone Spike (−374) is immune to MECHANIC_INTERRUPT.
+- **The T10 tank 4P bonus** (spell_proc family 15, mask 0x8) procs from Blood Tap: Blood Armor 70654, −12 % damage taken for 10 s.
+- **Task 6:** AddUnitTarget's immunity mask is built with the split masks (selectTargets), so a partly immune target no longer
+  throws; an aura with only some effects in the mask, a chain, a missile or the weapon effect at a partly immune target, and a hit
+  target with no effect left remain errors.
+- **Task 7:** the hook gets the cast's explicit target (GetExplTargetUnit: the unit target InitExplicitTargets keeps, through a new
+  hitTarget argument). Ebon Plague and Crypt Fever have no exported rank, so the export now gives the chains a script asks for
+  (scripts/casts.ts SCRIPT_RANK_CHAINS: 51726, 50508; spell_ranks). Pestilence's effect 1 radius is 5 (index 52). The test reads the
+  cast's exact ms from the runner's log, as stream events carry their step's time.
+
+**Decisions taken with Fable.**
+- The school lock: `schoolLocked(world, unit, spell)` in creature.ts, called from `startCast` and before Deathwhisper's Frostbolt
+  Volley 72905; a locked volley is skipped, not delayed, and keeps its reschedule (boss_lady_deathwhisper.cpp l.430–431, S l.5913).
+  Her shadow instants and triggered casts are unaffected; the modules' other instant casts stay an open point until S2c.
+- Table interrupts lock schools: bots.ts's INTERRUPT table goes through the same interrupt path, as every interrupt does on the
+  server. Deathwhisper's runs changed by it; Marrowgar's golden runs did not.
+- Blood Tap after SIC: 47804 keeps its one DUMMY effect (doing nothing, DUMMY_NO_EFFECT); the health cost 487; the T10 4P built.
+- The creature immunity table: creature_immunities exported per module entry and difficulty (bosses/entries.ts, data.ts
+  creatureImmunityOf), checked at the runner's hits and by the table interrupts.
+
+**Open points.** See `runner.ts` above `checkKit` ("Open points S2a3 adds"). The main ones:
+- immunities from auras (an error on a creature) and from scripts (ApplySpellImmune: Deathwhisper's cultists in Dark Martyrdom,
+  her phase-two taunt immunity) are not built;
+- heroic Deathwhisper is taunt-immune from her spawn by her −287 row (ATTACK_ME 114, MOD_TAUNT 11), while the engine's
+  `tauntImmune` is phase-based: the runner's Dark Command follows the row, the models' taunts the module; S2c settles them;
+- the modules' instant casts other than the Frostbolt Volley do not check the lock; interrupts of a player's cast or a module
+  channel are errors; a request while casting is refused for a bot as for a client.
+
+**Checked.** `npm test`: 885 tests, 883 pass, 2 skipped, 0 fail. `npx tsc --noEmit -p .`: no errors. `node tools/golden.ts`:
+all 36 runs identical. The Deathwhisper sims (`node tools/sim.ts --dps --playbook server/playbooks/deathwhisper.json --seconds
+600 --seeds 1,7,42`): she dies in each (353.6 s, 282.8 s, 304.4 s after the pull; 1, 1 and 0 player deaths), no errors. **Not run:** `node tools/check-text.ts` for the refusal label "health", because it drives the
+reference client, which the controller holds open. **Not looked at:** the browser (engine only). The heroic Deathwhisper sim
+(seeds 1, 7) wipes in phase one; it was not compared with a run before S2a3.
+
+- **Heroic Deathwhisper, checked during S2a3 (24 Nov 2026).** The 10H pull still wipes in phase one with her at 100 %.
+  The cause is older than S2: HEAD 00087e0 gives byte-identical runs. Switching off S2a3's immunity row, school lock
+  and volley lock changes nothing either. Loose Cult Fanatics cleave the melee within about 20 s, as the D5 entry
+  already noted. This is a gap in the heroic tactic: the tanks must pick up each wave before it reaches the melee,
+  the melee must stay out of the cones, and loose fanatics need control after Dominate Mind. It is the owner's to
+  decide, not an engine bug.
+
+## Blood DK S2b: the Death Knight against the reference server (23 Nov 2026)
+
+Plan `docs/superpowers/plans/2026-11-24-blood-dk-s2b.md`. The Blood DK of S2a checked against the AzerothCore reference
+server. The engine's behaviour changes only where the comparison found a real mismatch (below); the 36 reference runs stay
+identical.
+
+**Built.**
+- **Stream events after AzerothCore's packets:** `runes` (SMSG_SPELL_GO's rune list), `runeType` (SMSG_CONVERT_RUNE) and
+  `powerUpdate` (SMSG_POWER_UPDATE, runic power only). Only a Death Knight on the runner emits them.
+- **A scripted random stream** (`Rng.script`), for the replays only: a test feeds the engine the rolls a logged result implies.
+- **`creatureTable`:** a creature's white swing at a player, exact, built and tested, not wired (S2c wires it).
+- **Decoders** for the melee and DK packets, each after its AzerothCore writer, and the tool `tools/parity-dk.ts` (setup, probe,
+  config, dummy, npc, done). The capture reads the server's packets, not the combat log, with a receive time per packet.
+- **The replay** `tests/parity-dk-view.ts` and the tests `engine-dk-parity.test.ts` (exact) and
+  `engine-dk-parity-stats.test.ts` (rates).
+
+**The captures.** Valdris on the reference server, with his gear and talents as S0 and S2a1 left them, the buffs by `.aura`,
+no god mode (it moves the damage into the absorb field and stops Will of the Necropolis). The fixtures are
+`tests/fixtures/spells/valdris-dummy.json` and `valdris-npc.json`.
+- **Dummies** (two Heroic Training Dummies in front): 322 swings, 336 specials, 186 death-rune conversions and their reverts,
+  2 Death and Decay segments.
+- **NPC 32854** (level 83, rank 0, weak, no script), spawned with `.npc add temp`; its spell 45648 for Spell Deflection;
+  `.damage` lowers Valdris's health for Will of the Necropolis.
+  - tank: 195 NPC swings, 77 Rune Strikes, 151 Rune Strike windows;
+  - wotn: 38 NPC swings, 20 of them absorbed;
+  - deflect: 40 spell hits, 12 with an absorb, 8 of them deflected.
+- **Blade Barrier:** 145 procs at the dummies and 49 at the NPC, each against the rune state.
+- **Server config read:** Rate.RunicPower.Income and Loss 1, MapUpdateInterval 10, SpellQueue.Window 400.
+- **Clock:** jitter per run 88 ms (dummy), 49, 24 and 37 ms (NPC). The tolerance of a time is one update plus that run's jitter.
+- **Owner's decision (23 Nov):** the statistics are a coarse check only, with n as captured ("gerne auch weniger").
+
+**Capture issues, worked around.**
+- Valdris faces the dummies through `.go xyz` with an orientation; the camera's facing did not turn him.
+- Death and Decay's ground target: at the default camera pitch (0.3) the ray met the floor out of range; the tool sets pitch
+  0.9 at 10 yd first.
+- A click on the moving NPC was lost; the tank segment was completed by script from the saved packets.
+- Valdris lacked 52286 Will of the Necropolis on the server; `.learn 52286` fixed it, and the first wotn round was dropped.
+- Vampiric Blood was active in the wotn round (max health 40326), so max health is read from the aura updates.
+
+**Engine fixes the comparison found** (golden identical).
+- ENERGIZE always emits its power event, even at full runic power (U l.8205).
+- Runic Focus 61455 is added to CLASS_PASSIVES: an Icy Touch crit is 200 % (U l.9227–9229).
+
+**Settled at their cause.**
+- The rune values ±1 are the server's update quantisation (PU l.312–316, P l.1822–1831).
+- The missing grace in packets 614 and 660: npc_training_dummy ends combat 5 s after the last direct hit (npcs_special.cpp
+  l.314–352), and AtExitCombat clears the graces (PU l.1571–1578).
+- The decay tick's phase starts at login (P l.187–188, l.1835–1849), so the replay reads it from the log.
+- Dark Command's 73 SPELL_FAILED_DONT_REPORT refusals: the caster was already the victim (SE l.3535–3539).
+- Two removals of 56817 were the tool's own CMSG_CANCEL_AURA (inferred from timing and slot).
+- A missed Rune Strike keeps 56817 and takes irand(0, cost/4) (S l.5555–5563).
+- Death Strike heals from max health including Invigorated.
+- The start healths are derived from the first overheal.
+
+**Exact, all matching the engine.**
+- Rune lists: dummy 355 (4722 slots, 21 within the tolerance), NPC 218 (2899 slots, 4 within the tolerance).
+- Rune conversions: 372 at the dummies, 240 at the NPC, slot and type in order.
+- Runic power: every SMSG_POWER_UPDATE, value for value.
+- Disease ticks: 950 at the dummies, 421 at the NPC (2 of a disease applied before its run left out).
+- Death Strike heals: 89 and 47. Will of the Necropolis's and Spell Deflection's absorbs, each hit.
+
+**Statistics (4.5 σ bands): all pass.**
+- To watch in a larger capture: the NPC's dodges of Valdris, 94 against 77.4 (z 2.2); the dummies' parries of strikes, 12
+  against 22.5 (z −2.3).
+- The NPC needs its real creature_template row (rank 0), not the dummy module's; with the dummy's data the band fails.
+
+**Mutants** (`tools/parity-mutants.ts`, about 5 min with 4 jobs): 16 of 17 killed. The expected survivor is Spell Deflection on
+the dodge chance: 0.8 σ apart at n 40; seeing it needs about 1000 spell hits.
+
+**Open for S2c.**
+- Parry haste (U l.2044–2075).
+- The dummy module's 5 s combat end in the engine.
+- Trinket 71576 and its buff 71575, not built.
+- The periodic energize path and mage.ts l.193 emit only gains; this capture does not check them.
+- Two late swings after Rune Strike (66 ms, 2389 ms), probably the range and facing retry (PU l.175–195), unproven.
+- The parity test takes about 27 s.
+
+**Not verified.** The server's own GCD (only the client's); Scent of Blood's charges (not in the premade); threat (S2c wires
+HandleThreatSpells); the browser (S2b shows nothing new).
+
+**Checked.** `npm test`: 996 tests, 994 pass, 2 skipped, 0 fail. `node tools/golden.ts`: all 36 runs identical. The parity tests
+(exact and rates): 44 pass.
+
+## Blood DK S2c1: Valdris tanks through the runner (24 Nov 2026)
+
+Plan `docs/superpowers/plans/2026-11-24-blood-dk-s2c1.md`. The engine and the bots for Valdris, the raid's Blood Death Knight
+tank: the modules' damage and the models' heals on the runner's taken path, the creatures' swings and melee spells on
+AzerothCore's tables, parry haste, the dummy's combat end, the ICC tank trinket, HandleThreatSpells wired in, the Blood tank
+rotation as data, and his defensives, taunts and interrupts as real casts. Tasks 1–11 and S2c2 Task 2 (the rune and
+runic-power refusals, which Fable moved ahead) are staged. **Task 12 is done: Valdris is on in every fight (golden step 3,
+written).** Its first attempt stopped before `golden --write` because Marrowgar 10N no longer died. Fable decided two fixes
+(24 Nov 2026), the taunt-back and Death Coil, below. With them Marrowgar dies on all three seeds with no deaths.
+**Not verified against a live Blood DK bot:** Valdris's play is checked against the guides, mod-playerbots' source and the
+engine's own runs, not against a mod-playerbots Blood DK on the reference server.
+
+**Fable's decisions (23–24 Nov 2026).**
+- Heroic Deathwhisper's taunt immunity: her creature_template row wins (creature_immunities −287, MOD_TAUNT and ATTACK_ME,
+  loaded at spawn, Creature.cpp l.700). The script's Reset (boss_lady_deathwhisper.cpp l.260–261) does not lift it. The
+  module's `tauntImmune` now comes from the row at her spawn (`spells/data.ts templateTauntImmune`), not from a flag set by
+  hand; her phase two (l.326–327) adds nothing. **Open against Rising Gods:** is heroic Deathwhisper taunt-immune from the
+  pull there?
+- The guides, re-read 23 Nov 2026: Wowhead (Mabrito, updated 2022-08-31) and Icy Veins (Sellin, updated 2023-09-24). Both are
+  recorded in `server/rotations/blood-dk.json`:
+  - Frost Presence;
+  - the opener DG > IT > PS > DS > Blood Tap > IT > Heart Strike > ERW > Pestilence > IT spam > DS;
+  - Pestilence refreshes the diseases (Glyph of Disease);
+  - Rune Strike spends runic power;
+  - Blood Boil only on 2–3 or more targets;
+  - DnD before the pull and first in AoE;
+  - Rune Tap and Vampiric Blood when needed.
+- **For the owner to confirm:** Heart Strike is the blood-rune spender in place of the guides' Blood Strike. Neither guide
+  names Heart Strike, but the premade has it. Blood Strike is an entry with `"off": true`, so the editor can switch it on.
+- Death Strike as the unconditional frost and unholy spender is our marked simplification (the guides: after taking a hit).
+- Rune Tap below 50 % health is our own number, marked as ours.
+- A boss that stops dying is reported, not tuned. Throws and real bugs are fixed at their source.
+- S2c2's points: the keys (1–0, -, =), Death and Decay at the target's feet, no added latency, Valdris in `dummy.json`.
+- **Task 12's two fixes (24 Nov 2026).**
+  - **The taunt-back, as mod-playerbots does it** (`bots.ts losesAggro`, `tauntBack`). BloodDKStrategy's trigger "lose aggro"
+    leads to "dark command" at ACTION_HIGH + 3 (PB `Ai/Class/Dk/Strategy/BloodDKStrategy.cpp` l.132–138). The trigger is
+    `!has aggro` on the current target (GenericTriggers.cpp l.109–115). HasAggroValue (AttackerCountValues.cpp l.13–32) holds
+    with no victim (Bone Storm: nothing fires), with the bot as victim, and, for a bot that is not the main tank, with any tank
+    as victim. Dark Command is a real cast through the runner: range, cooldown and the hit roll are the spell's. A target
+    immune to it is skipped, as PlayerbotAI::CanCastSpell does (l.3499). No chase was added: the playbook moves him. Only
+    runner tanks have it; the model tanks are unchanged (golden stayed identical with Valdris off). The node's alternative
+    "death grip" (l.71–81) is **not built: Death Grip is not in the kit.**
+  - **Death Coil 49895 (rank 5)** is in the kit (`specs.ts KITS`, the kit check passes) and in `blood-dk.json`. It is cast
+    only at full runic power without Rune Strike's window, the guides' rule (Wowhead, Mabrito; recorded in the entry's
+    notes). This needed:
+    - a new rotation condition, `runicPowerAtLeast` (percent of the maximum), with the editor's words in enGB and deDE;
+    - its script, `spell_dk_death_coil` (DK l.1385–1436). The heal at a friendly undead and the Sigil of the Vengeful Heart
+      are errors (not built);
+    - a triggered spell with a travel time (`cast.ts castTriggered`: Death Coil's damage 47632, speed 24), as a missile;
+    - its positivity. 49895 is positive in AzerothCore (a DUMMY at TARGET_UNIT_TARGET_ANY), yet it rolls its hit at an
+      enemy (SpellHitResult O l.3760–3766; `cast.ts rollHit` now asks hostility). 47632 always hits (SPELL_ATTR3_ALWAYS_HIT).
+  - Not touched, as Fable decided: the models' 90 % threat cap (open, below) and the off-GCD decision timing (S2c2).
+
+**Where AzerothCore differed, or the plan left a gap** (Tasks 12 and 13; Tasks 1–11 in their reports).
+- **Held avoidance** (Task 12, step 0). The Runestrike relic 71228's Precognition 71229 (MOD_RATING of dodge) is held while
+  the creatures swing, and the creature table threw on it.
+  - It is now folded into the sheet as one more buff of the same `sheetOf` (`spells/avoidance.ts`): HandleModRating
+    SAE l.4887–4900 → UpdateRating PU l.611–700 → UpdateDodgePercentage SS l.799–837, with the sheet's diminishing return.
+  - The fold keeps the aura's **stacks** (AuraEffect::CalculateAmount SAE l.580). The parity stats test folded it the same way
+    before, but without them; the capture holds two stacks (88 rating). The NPC's dodges of Valdris are 94 against the engine's
+    82.2 now, 77.4 before.
+  - The tank-bot test no longer strips 71228 from his sheet.
+- **A charmed player's [I] swing** (combat.ts `rollMelee`) reads the same folded sheet. It threw in heroic Deathwhisper once
+  Valdris was on.
+- **A charmed bot of the models hitting a runner unit** (procs.ts `procModelMelee`): a rogue's Blade Twisting 31126 on its
+  sheet threw. A MODELS attacker now raises no attacker procs: its procs are its figure's, as on every model hit. A runner or
+  creature attacker holding a done proc is still an error.
+
+**The declared golden steps.** Each step saved the runs before (`golden --save`) and compared them with `--first-diff-from`.
+The sims are 10N from the pull, seeds 1, 7 and 42: kill time in seconds, then player deaths.
+
+| Step | Golden runs | First difference | Marrowgar 10N | Deathwhisper 10N | Saurfang 10N |
+| --- | --- | --- | --- | --- | --- |
+| 1: threat (Task 5) | 0 of 36 differ | none | 234.3, 230.8, 230.1 (0) → the same | 372.3, 343.3, 301.8 (2, 2, 0) → 358.8, 283.6, 299.1 (1, 0, 1) | 308.8, 332.4, 332.0 (0) → the same |
+| 2: creature melee (Tasks 6–7) | 36 differ | Marrowgar's swing at Valdris: a `damage` of spell 0 (the model) becomes 6603 on creatureTable, at t 4000 or 11 000 | → 230.3, 233.8, 233.8 (0) | → 347.5, 388.6, 358.6 (1, 3, 1) | → 318.3, 326.4, 335.3 (0) |
+| 3: Valdris on (Task 12), first attempt | 36 differ, not written | Valdris's own in every run: his first `decision` (t 50) | → **not killed: 66, 64, 66 % left, the raid dead at 116, 133, 123 s** | → 361.6, 355.5, 528.6 (1, 1, 6) | → 342.1, 357.4, 372.4 (0) |
+| 3: Valdris on, with the taunt-back and Death Coil | 36 differ, **written** | Valdris's own in every run: his first `decision` (t 50) | → 315.5, 326.4, 337.4 (0) | → 400.9, 372.6, 382.1 (1, 1, 1) | → 356.8, 346.9, 356.4 (0) |
+
+- Heroic Deathwhisper 10H wipes in phase one in every step (S2a3's finding): 81–168 s before step 2, 129–137 s after it,
+  135–185 s with Valdris on at the first attempt, 129, 166 and 316 s now.
+- Step 2: Marrowgar 25H went from 1 to 3 wipes in the golden runs (30 to 40 deaths).
+- Step 2: the Deathwhisper wave test is `todo` (wave kills 9 → 8, pull deaths 8 → 16).
+- Step 3, first attempt: 33 of the 36 golden runs ended in a raid wipe within 150 s (3 before).
+- Step 3, written: **5 of 36 wipe (3 before), all 25H**, where the golden raid of ten was at its margin already. Two wiped
+  before as well (25H spikes 7 and 42); 25H storm 1 no longer wipes. The three new ones:
+  - 25H storm 7: at Bone Storm's end Marrowgar turns to Stellena, who passed Valdris's threat during the storm (the open cap
+    point). His Saber Lash at her, in the same step, kills the healer Stalorent beside her; Dark Command takes him back 50 ms
+    later. The raid wipes to Bone Spike impales at 117 s.
+  - 25H spikes 1: the same at the storm's end. His first swing kills Almaamanar before the taunt lands. Impales follow.
+  - 25H pull 42: six deaths before (Coldflame at 76 s, impales at 145 s). Now three impaled die together at 96 s and the raid
+    follows. The boss was loose for 50 ms at 92.7 s, harmlessly; this one is the 25H spike phase on a shifted timeline.
+- Deathwhisper and Saurfang 10N against step 2: no more deaths (Deathwhisper fewer, 1, 1, 1 against 1, 3, 1). The kills are
+  later: Deathwhisper +53.4, −16.0 and +23.5 s, Saurfang +38.5, +20.5 and +21.1 s, because Valdris's real damage is below the
+  model's (below). No constant was retuned.
+- Task 13 changed no run: golden is identical, and so is the Deathwhisper 10H sim.
+
+**Why Marrowgar 10N did not die at the first attempt, and the fix** (measured with the scratchpad's `measure.ts`,
+`timeline.ts` and `valdris.ts`).
+- Valdris's real threat is about 2 times his damage (Frost Presence and the spell threat); the model gave him about 12.5 k
+  threat per second. During Bone Storm the models pass it (the 90 % cap holds only while the boss targets a tank).
+- Marrowgar left the storm on a damage dealer, 37.8 yd from Valdris's spot. Valdris walked back to his spot and never
+  taunted; the boss was out of his reach a third of the fight, and he stood at full runic power 51–64 % of the time.
+- With the taunt-back, Marrowgar is loose for 0.10–0.15 s a fight (2 or 3 times one 50 ms step) and Valdris casts Dark
+  Command 3–4 times. Runic power is at its cap 11.8–19.3 % of the time; Death Coil is cast 13–22 times.
+- A new test pins Icy Touch's threat as the engine computes it: its damage × 7 (61261's SPELLMOD_THREAT +600 %) × Frost
+  Presence's 1.45 (48263's MOD_THREAT +45 %), plus its SpellLevel 78 from HandleThreatSpells.
+
+**Valdris's numbers** (10N, from the pull to the kill, seeds 1, 7 and 42; no raid buffs or boss debuffs, as for the mage at S1c).
+- DPS: Marrowgar 1 572–1 689 (1 152–1 316 at the first attempt; the model 2 144–2 162), Deathwhisper 870–1 133 (model
+  974–1 155), Saurfang 1 689–1 771 (model 2 500). By spell at Saurfang, seed 1: white 398, Rune Strike 377, Heart Strike 340,
+  Death Strike 246, Frost Fever 132, Blood Plague 125, Death Coil 68, Icy Touch 25, Plague Strike 25.
+- Threat per second (his threat on the boss at the end / the fight): Marrowgar 3 050–3 333, Deathwhisper 1 765–1 851,
+  Saurfang 7 629–8 180 (the swaps' taunts copy the other tank's threat).
+- The boss loose (its victim a player who is not a tank): Marrowgar 0.10–0.15 s, Saurfang 0, Deathwhisper 1.2–4.3 s (the
+  Fire Mage's damage in flight passes him under Touch of Insignificance; Dark Command's 8 s cooldown).
+- Runic power at its cap: Marrowgar 11.8–19.3 %, Deathwhisper 9.5–11.8 %, Saurfang 7.3–12.0 %.
+- Damage taken per second: Marrowgar 2 732–2 909, Saurfang 1 749–2 117, Deathwhisper 636–821.
+- The plan's public range for a Blood tank's DPS in ICC 10 was not read, so the figures stand as measured.
+- The tests that changed with him on, each with its cause confirmed in its run:
+  - golden (renewed); the lists of runner units (`engine-casters-bosses`), rotation files (`engine-rotation-store`), frame
+    powers (`engine-recording`: his frame now says `runicPower`; it said mana, a bug in `recording.ts`, fixed) and the meter's
+    spells (`pageSpells.ts` loads the scripts' casts and Auto Attack 6603: Death Coil's 47632 and his swings);
+  - Deathwhisper's 10H Shadow Bolt figure: seed 1's first bolt is his, 4708 with 3851 absorbed through his taken path; the
+    figure is now read at the first model target;
+  - Touch of Insignificance's swap: it comes at about 65 s, not within 60 s (the Fire Mage passes him under Touch, she turns
+    to the mage between his taunts, Touch falls off him); the window is 80 s;
+  - Saurfang's swing figures: they read the models' taken modifier, which does not read his Blade Barrier; the test runs
+    with Valdris on the models (his taken path is `engine-creature-swing`'s);
+  - Saurfang's tanks' cooldowns: his Dark Command lands at the runner, after the bots, so Saurfang turns at the next step's
+    victim update; the test takes the holder from that step's target event;
+  - the Deathwhisper wave `todo` (still 8 of 10 seeds; now seeds 3 and 6 wipe).
+- The 30 s scenario criterion (453 ms at the first attempt) was profiled: `auraEffectsOf` rebuilt the sheet's passive
+  effects for every spell mod. Two caches that change no event (golden's first-diff: 0 runs differ) bring it to about
+  330–440 ms of CPU alone and under 300 ms in the full suite this time (Valdris off: about 235 ms). It is close to the line.
+
+**Rune Strike's late intervals.** There are five, named in `tests/engine-dk-parity.test.ts`, and none is early:
+- the next swing 1 719 ms late (packet 106);
+- the go 160 ms late (packet 1613);
+- the next swing 2 389 ms late (packet 2015);
+- the go 1 079 ms late (packet 2418);
+- the next swing 66 ms late (packet 3865).
+
+The likely cause is the range and facing retry (PU l.175–195), but that is unproven.
+
+**Owner question.** Should the Deathwhisper playbook move the stack away from the reanimated fanatics, or focus them down,
+before Dark Martyrdom? Fable recommends yes. The playbook is the owner's file, so it is unchanged.
+
+**Open points** (runner.ts, "Open points S2c1 adds").
+- Combat per player at the dummy.
+- The modules' [I] figures and done steps.
+- A charmed player's swing, and a model attacker's procs.
+- Model heals read MOD_HEALING_PCT only.
+- The decider's Rune Strike skip is mod-playerbots' (PB SpellCastUsefulValue.cpp l.21–28).
+- The main tank moves when a taunt is requested.
+- Heroic Deathwhisper's taunt immunity, to check against Rising Gods.
+- Stamina is the only stat held in the fight.
+- Held avoidance other than ratings.
+- The models' threat cap without a victim (above): **still open** (Fable, 24 Nov 2026: not touched in Task 12). It is the
+  cause of the 25H storm-end deaths above.
+- Death Grip, the taunt-back's alternative in mod-playerbots, is not in the kit.
+- Death Coil's heal at a friendly undead and the Sigil of the Vengeful Heart are not built.
+
+Still open after S2c1: S2c2's human, input and HUD (its runic-power bar colour too: the frame names `runicPower` now);
+Horn of Winter, Dancing Rune Weapon, Army of the Dead, Death Grip; raid buffs and boss debuffs.
+
+**Not verified.** Valdris against a live Blood DK bot of mod-playerbots on the reference server; the browser (S2c2's);
+`tools/check-text.ts` (it drives the reference client); a public DPS range.
+
+**Checked** (Valdris on, after `golden --write`). `npm test`: 1 102 tests, 1 099 pass, 2 skipped, 1 todo, 0 fail.
+`npx tsc --noEmit -p .`: clean. `node tools/golden.ts`: all 36 runs identical. The parity tests (exact, rates, view): 50 pass.
+`node tools/parity-mutants.ts`: 16 of 17 killed, the 1 expected survivor.
+
+## Blood DK S2c2 so far: client input, the spell queue, the victim switch, the off-GCD decisions (24 Nov 2026)
+
+Plan `docs/superpowers/plans/2026-11-24-blood-dk-s2c2.md`. Staged, not committed. Two declared golden steps were written in this
+order: the victim switch (step A), then the off-GCD decisions on top of it (step B). **Not verified:** the browser (Task 8), and the
+victim switch against a reference run (it is read from AzerothCore's source, cited below, not captured).
+
+**Wow.exe's handling of a press** (Task 1, `src/engine/clientInput.ts`'s head; Wow.exe 12340, read 24 Nov 2026 by reverse
+engineering, no native-client session).
+- A press while its cooldown or the GCD runs is refused locally with SPELL_FAILED_NOT_READY, and nothing is sent (0x739650 →
+  0x807980, the client's spell history; ready at exactly the end).
+- The client starts the GCD at the press, right after it sends CMSG_CAST_SPELL (0x80ac90, then 0x805d70). Its length is
+  AzerothCore's rule: 1500 ms for the DK's melee strikes.
+- A press during a cast is not refused for the cast: only its GCD gates it, and the server decides.
+- 3.3.5a has no lag tolerance and no client queue window (no such string or CVar).
+- A next-swing spell pressed again is dropped, not toggled. SpellStopCasting sends CMSG_CANCEL_CAST.
+- A spell with ATTR1_INITIATE_COMBAT (the DK's strikes, Icy Touch, Rune Strike, Mind Freeze) sends CMSG_ATTACKSWING after the
+  cast when the player is not attacking.
+- Unproven, named there: the client's other local refusals (range, power, the control states: the server refuses the same casts),
+  whether SMSG_CAST_FAILED clears the client's GCD entry, and what a target change sends.
+
+**The spell queue** (Task 3, `src/engine/spells/spellQueue.ts`). AzerothCore's, with the reference server's settings
+(SpellQueue.Enabled 1, Window 400 ms). HandleCastSpellOpcode queues a request that cannot execute now, if CanRequestSpellCast allows
+it (one per Category, the GCD and the cooldown at most 400 ms away). ProcessSpellQueue runs it at the first ms it can execute. A
+cancel or a death clears it. Bots never queue: their casts are server-side.
+
+**Step A: AzerothCore's victim switch** (`combat.ts victim`, Fable's finding, 24 Nov 2026). Before, the victim was the top of the
+threat list at every step. Fable found that this lets Marrowgar turn to the mage at 28 050 ms of golden 10N spikes 1, the moment Dark
+Command's aura ended, though she was only marginally ahead. AzerothCore keeps the victim (ThreatManager::ReselectVictim, TM
+l.640–694, under `.pb-build/src/server/game/Combat/`):
+- no victim before, a victim that is gone (dead or off the list), or the highest still the victim: the highest (l.652–663);
+- otherwise the old victim stays unless the highest passes 110 % of its threat (l.665–666);
+- past 130 % the highest takes it at any range (l.668–669);
+- past 110 % it takes it only within the creature's melee range (l.671–672: IsWithinMeleeRange U l.790–805, with the leeway);
+- with a ranged highest between 110 % and 130 %, the walk down the list (l.674–690): the first melee unit past 110 % takes it; the old
+  victim reached first, or a unit at 110 % or below, keeps it.
+
+The comparison is CompareReferencesLT (l.706–714), in float32. A taunt's reference precedes every threat (l.711–712), so Dark
+Command's caster is the victim while its aura lasts. The later of two taunts leads (TauntUpdate l.534–560). EffectTaunt has already
+matched his threat to the highest (SE l.3512–3543, MatchUnitThreatToHighestThreat TM l.514–532), so when the aura ends the other
+unit needs 110 % of that again. The boss modules' own taunts (combat.ts taunt) take the victim at once, as before. The kept victim is
+`Unit.threatVictim` (_currentVictimRef). `IsWithinMeleeRange` moved to `spells/reach.ts`, which breaks an import cycle; no rule
+changed. Tests: `engine-victim-switch.test.ts` (7). The Rune Strike lab's Dark Command test now checks that the victim is kept at
+the aura's end, at 110 %, and past it.
+- **Not built:** AzerothCore reselects on its 1 s timer (ThreatManager::Update TM l.236–246), at taunt changes, at the first threat
+  and when the victim is gone. The engine reselects at every ask (each step). A switch the rule allows can therefore come up to 1 s
+  earlier than in AzerothCore. The SUPPRESSED state (an immune, confused or breakably stunned unit, l.124–134) and DETAUNT are
+  also not built; no unit on a boss's list holds one.
+
+**Step B: the off-GCD decisions** (Task 4's runner part, `runner.ts spellRunner`'s `offGcd`, `casters.ts casterOffGcdDecider`).
+While Valdris waits for the GCD that his own decision started, the runner asks again at each step for a spell off the GCD (Rune
+Strike, Blood Tap, Empower Rune Weapon). mod-playerbots works the same way: it runs its engine at each AI update
+(PlayerbotAI::UpdateAI, PB Bot/PlayerbotAI.cpp l.253–447), not at the GCD's end.
+
+**The golden steps and the sims.** Step A was measured on a copy of the tree with the off-GCD change reverted. Its golden matched
+step 3 (S2c1) before the rule. The sims are 10N (10H for Deathwhisper's second row) from the pull, seeds 1, 7 and 42: kill time in
+seconds, then player deaths.
+
+| | Golden step 3 (S2c1) | Step A: the victim switch | Step B: + off-GCD | Off-GCD alone (not written) |
+| --- | --- | --- | --- | --- |
+| Marrowgar 10N | 315.5, 326.4, 337.4 (0) | 319.4, 334.9, 334.6 (0) | 316.8, 320.6, 328.0 (0) | 317.8, 326.9, 321.6 (0) |
+| Deathwhisper 10N | 400.9, 372.6, 382.1 (1, 1, 1) | 424.6, 370.6, 373.6 (1, 1, 1) | 386.9, 393.1, 394.9 (2, 1, 1) | 363.6, 366.3, 397.9 (1, 1, 3) |
+| Deathwhisper 10H | wipe at 129, 166, 316 s | wipe at 80, 253, 212 s | wipe at 134, 311, 222 s | wipe at 128, 174, 145 s |
+| Saurfang 10N | 356.8, 346.9, 356.4 (0) | 369.7, 368.9, 371.8 (0) | 366.4, 335.9, 381.6 (0) | 332.6, 370.1, 346.9 (0) |
+| Golden deaths, wipes | 61 deaths, 6 runs wiped | 55, 5 | 45, 4 | 10N and 10H spikes 1 wiped |
+
+- **Step A's first differences:** 29 of 36 runs differ.
+  - 21 runs: a Marrowgar target event. Before, he turned to a damage dealer (the mage, the hunter or the warlock), mostly at Bone
+    Storm's end. Now he stays on Valdris, who is still the list's kept victim.
+  - 6 runs: Bone Spike Graveyard's target choice (69062), because the victim it leaves out is now the kept one while he is passive.
+  - 25H storm 1 and 7: at the storm's end he turns to another damage dealer than before.
+  - Golden 10N spikes 1 now has no turn at 24 850 ms or 28 050 ms.
+- **Step B's first differences:** every run's is Valdris's own: his off-GCD decision (Blood Tap) at 3 050 ms, or at 10 050 ms
+  from the pull start.
+- **10N and 10H spikes 1:** off-GCD alone wiped both (10 deaths). On top of the victim switch both have 0 deaths.
+- **Deathwhisper's third seed (42), 1 → 3 deaths under off-GCD alone, explained.** At 200.85 s a Deformed Fanatic turned to the mage
+  as she passed her tank. The instant switch then sent it to Durgur at 208.45 s and back to her at 208.85 s, and she died at
+  213.5 s. Teresa's death came after the kill, from a Shade (below). With the victim switch, Valdris takes the fanatic at 204.0 s
+  and keeps it: 1 death.
+- **Deathwhisper 10N seed 1 under step B (1 → 2):** the second death, Kalexand's, is at 398.6 s, 1.75 s after Deathwhisper died
+  (396.85 s). Two Vengeful Shades blasted him (71544: 18 822 and 10 689). **An engine bug, not fixed here:** AzerothCore despawns
+  her summons at her death (JustSummoned adds the Shades, boss_lady_deathwhisper.cpp l.470, and BossAI::_JustDied calls
+  summons.DespawnAll, ScriptedCreature.cpp l.672). The engine's Shades outlive her. It is open for the Deathwhisper module.
+- **Saurfang and Deathwhisper kill times:** Saurfang's are later under step A (+12.9, +22.0, +15.4 s). The tank swaps fall from
+  27 to 17 at seed 1, because the victim is kept, and the model damage dealers' damage per second is 3–6 % lower. The cause inside
+  the 90 % cap's waits was not isolated.
+- **The golden wipes that remain after step B, all 25H**, where the golden raid of ten was at its margin already:
+  - storm 7: at Bone Storm's end (41.2 s) he turns to Teresa, who passed Valdris during the storm (the open cap point). His Saber
+    Lash kills Stalorent beside her, then impales and Bone Storm kill the raid at 118–130 s;
+  - storm 42 (unchanged by both steps): Durgur is impaled at 21 s and Ocnan dies in Coldflame at 33 s; Bone Spike and Bone Storm
+    finish the raid at 122–126 s;
+  - spikes 7 (unchanged by step A): Bone Storm and Coldflame deaths at 59–79 s, impales at 134 s, then Saber Lash kills both tanks;
+  - spikes 42: Coldflame and impale deaths from 62 s, then Saber Lash kills Valdris alone at 102 s.
+  - 25H storm 1 wiped under step A, by the same storm-end turn (to Stellena, Saber Lash killing her and Stalorent). Under step B it
+    has 1 death.
+- No constant was retuned. The models' 90 % cap is untouched.
+
+**Death Grip is not in the kit.** spell_dk_death_grip's HandleBaseDummy (spell_dk.cpp l.1529–1549) returns early, with no pull and no
+interrupt, at a world boss or a dungeon boss unless its entry is in EntryCheck (the Faction Champions, l.1505–1527). So at
+Marrowgar, Deathwhisper and Saurfang it does nothing. It comes later, for the adds (Deathwhisper's cultists).
+
+**Checked** (after step B's `golden --write`). `npm test`: 1 134 tests, 1 131 pass, 2 skipped, 1 todo (the Deathwhisper wave run, as
+before), 0 fail. The 30 s scenario criterion passed. Measured alone it took 203–391 ms of CPU over five runs (203–343 before the
+switch), still close to the line. `npx tsc --noEmit -p .`: clean. `node tools/golden.ts`: all 36 runs identical. The parity tests
+are in `npm test` and pass. `node tools/parity-mutants.ts`: 16 of 17 killed, the 1 expected survivor.
+
+## Blood DK S2c2 end: the human's DK, the HUD, the lab (24 Nov 2026)
+
+The owner asked to finish the DK and shut the PC down afterwards. Nothing is committed; everything is staged.
+
+**Built** (plan docs/superpowers/plans/2026-11-24-blood-dk-s2c2.md, Tasks 4–7):
+- **The human's DK on the runner.** scenario.ts enables the human's unit with its kit and no rotation. Every press, Tab and
+  Escape goes through clientInput.ts (`src/training/inputs.ts`): first the client's gate as Wow.exe has it, then the server's
+  400 ms queue. Two more client rules were traced:
+  - Tab while attacking moves the swing to the new target (0x524bf0, stopAutoAttackOnTargetChange defaults to 0; 0x6e4950);
+  - Escape stops a cast first, otherwise it clears the target without stopping the swing (UIParent.lua l.2901–2904; 0x525fc0).
+- **The HUD** (`src/training/actionBar.ts`):
+  - a keyed row of 12 (1–0, -, =, from the client's defaultbindings.wtf l.39–50), with Dark Command in place of Empower Rune Weapon;
+  - a clicked row: Empower Rune Weapon, Vampiric Blood, Icebound Fortitude, Blood Strike, Death Coil;
+  - runes and runic power in the player frame, with the colours from RuneFrame.lua and PowerBarColor;
+  - error texts from GlobalStrings, shown for 5 s (UIErrorsFrame.xml's displayDuration, not the plan's 2 s).
+- **DK_KIT and abilities.ts are removed.** Golden is identical.
+- **Valdris is in the lab** (server/playbooks/dummy.json, which had no owner edits). The mage's lab numbers are unchanged
+  (3051.1 / 3564.5 / 3024.6 DPS). Valdris does 1530–1650 DPS on the dummy.
+
+**Checked in the browser** (training page, deDE Marrowgar 10N as the MT; then enGB with the dummy):
+- the bar shows the DBC names in both languages;
+- Tab targets; 2 casts Icy Touch (a frost rune spent, Frost Fever, +10 runic power);
+- 6 casts Heart Strike, and a second press during the GCD shows "Noch nicht erholt";
+- Rune Strike (key 1) lights up after an avoid;
+- a click on Dark Command casts 56222;
+- Vampiric Blood raises the maximum health from 47 816 to 54 988 (+15 %);
+- Escape clears the target while the swing goes on;
+- the dummy page loads in enGB with Valdris and the mage.
+
+**Not verified in the browser:**
+- The "-" key: the test browser sends it with an empty `code`, and the bar binds physical keys (code "Minus"). A click works, and a
+  real keyboard sends the code. Check it once with a real key.
+- The "Not enough runes" message, Icebound Fortitude and Death and Decay by hand.
+- In the browser pane the world ran slower than the wall clock; the pane was probably throttled in the background. Not
+  investigated.
+
+**Open points after S2:**
+- **The models' 90 % threat cap.** mod-playerbots holds at 80 % (50 % for AoE) against the highest tank, whatever the victim, but our
+  reference server never adds the "threat" strategy. Decide whether to mirror it fully or drop it. Two of the four remaining 25H
+  golden wipes come from it.
+- **Deathwhisper's Shades outlive her.** AzerothCore despawns her summons at her death (ScriptedCreature.cpp l.672). This is a
+  module bug.
+- **The victim is reselected every step.** AzerothCore does it on a 1 s timer (ThreatManager l.236–246).
+- Death Grip comes later, for adds. Death and Decay's ground cursor. The tank-defensive and taunt timing in the human's HUD has no
+  trainer hints yet.
+- Not verified against a live Blood DK bot on Marrowgar.
+
+**For the owner to decide:**
+1. **Heart Strike in place of the guides' Blood Strike.** Recommended: yes, keep it. The premade has the talent, and Blood Strike is
+   kept as an off entry in blood-dk.json.
+2. **Deathwhisper playbook:** should the stack move away from reanimated fanatics, or focus them down, before Dark Martyrdom?
+   Recommended: yes (Fable). The wave test stays `todo` until then.
+3. **Commit S2** (S2a–S2c2, all staged).

@@ -87,7 +87,12 @@ test("the playbook's kill order wins over the module's: only its slots hit the u
   const r = simulate({ playbook: rangedOnly, seed: 1, start: "pull", difficulty: "10h", seconds: 60 });
   const spikes = new Set(eventsOf(r.events, "spawn").filter((e) => e.kind === "spike").map((e) => e.unit));
   const slotOf = new Map(r.frames[0]!.units.map((u) => [u.id, u.slot]));
-  const hitters = new Set(eventsOf(r.events, "damage").filter((e) => spikes.has(e.unit)).map((e) => slotOf.get(e.source)));
+  // A splash is no choice of target: the Fire Mage's Living Bomb explodes at the boss (55362, 10 yd around him) and can catch a
+  // spike beside him, and its crit's Ignite (12654) follows on it (S2c1 Tasks 6–7: seed 1 now has a spike there at 49 s).
+  // Valdris's Pestilence (50842, spell_dk_pestilence) spreads his Blood Plague 55078 and Frost Fever 55095 from Marrowgar to the
+  // units within its radius, a spike beside him too (seed 1 since S2c2's off-GCD decisions, at 29 s).
+  const SPLASH = new Set([55362, 12654, 55078, 55095]);
+  const hitters = new Set(eventsOf(r.events, "damage").filter((e) => spikes.has(e.unit) && !SPLASH.has(e.spell)).map((e) => slotOf.get(e.source)));
   assert.ok(hitters.size > 0, "someone hits the spikes");
   assert.deepEqual([...hitters], ["ranged"]);
 });

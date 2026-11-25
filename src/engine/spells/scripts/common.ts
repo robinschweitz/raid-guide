@@ -1,0 +1,40 @@
+// The helpers the class scripts share (stage S2a2: moved from scripts/mage.ts as they were, for the Death Knight's
+// scripts too). They read AzerothCore's Unit methods over the runner's units.
+
+import type { Unit } from "../../types.ts";
+import { AURA_EFFECTS, recordOf } from "../data.ts";
+import { heldAmount } from "../mods.ts";
+
+const f = Math.fround;
+/** CalculatePct (Util.h l.52–55): T(base × float(pct) / 100.0f), here an integer T (truncated). */
+export const pctOf = (base: number, pct: number): number => Math.trunc(f(f(base * pct) / 100));
+
+/** Unit::HasAura over the sheet's passive auras and the auras held (also CheckCast's CasterAuraSpell, S l.6003: castable.ts). */
+export const holds = (unit: Unit, spell: number): boolean => (unit.sheet?.auras ?? []).includes(spell) || unit.auras.some((a) => a.spell === spell);
+/**
+ * An AuraScript's own members (spell_mage_hot_streak's _critStreak): one script object per aura, kept as plain data on
+ * the holder (unit.ai.scripts), keyed by the script's name and the aura's spell.
+ */
+export const scriptState = (unit: Unit): Record<string, number> => ((unit.ai.scripts ??= {}) as Record<string, number>);
+/**
+ * Unit::GetAuraEffect(type, family, iconId, effIndex) (U l.5597–5609): the spell of the first aura effect of that type,
+ * effect index, family and SpellIconID the unit has (its sheet's passive auras, then the auras it holds), if any.
+ */
+export function auraEffectByIcon(unit: Unit, aura: number, family: number, icon: number, index: number): number | undefined {
+  return auraEffectAmountByIcon(unit, aura, family, icon, index)?.spell;
+}
+
+/**
+ * Unit::GetAuraEffect(type, family, iconId, effIndex) (U l.5597–5609) as its spell and AuraEffect::GetAmount: the first such
+ * effect on the unit (its sheet's passive auras, then the held ones), or undefined.
+ */
+export function auraEffectAmountByIcon(unit: Unit, aura: number, family: number, icon: number, index: number): { spell: number; amount: number } | undefined {
+  const matches = (spell: number): boolean => { const r = recordOf(spell); return !!r && r.family === family && r.icon === icon; };
+  const passive = (unit.sheet?.auraEffects ?? []).find((e) => e.aura === aura && e.i === index && matches(e.spell));
+  if (passive) return { spell: passive.spell, amount: passive.amount };
+  for (const a of unit.auras) {
+    const e = matches(a.spell) ? recordOf(a.spell)!.effects.find((x) => x.i === index && x.aura === aura && AURA_EFFECTS.has(x.effect)) : undefined;
+    if (e) return { spell: a.spell, amount: heldAmount(a, e) };
+  }
+  return undefined;
+}

@@ -19,6 +19,9 @@ test("conditions in words, in each language", () => {
   assert.equal(condText(LABELS.enGB, { kind: "cooldownReady", spell: 42873, arg: true }, en), "Fire Blast is off cooldown");
   assert.equal(condText(LABELS.enGB, { kind: "manaBelow", spell: 0, arg: Number.NaN }, en), "my mana is below ? %");
   assert.equal(condText(LABELS.deDE, { kind: "moving", spell: 0, arg: true }, de), "ich bewege mich");
+  assert.equal(condText(LABELS.enGB, { kind: "healthBelow", spell: 0, arg: 50 }, en), "my health is below 50 %");
+  assert.equal(condText(LABELS.deDE, { kind: "healthBelow", spell: 0, arg: 50 }, de), "mein Leben ist unter 50 %");
+  assert.equal(valueText(LABELS.deDE, { kind: "healthBelow", spell: 0, arg: 50 }, 62.5), "62,5 %");
 });
 
 test("the seen value in the reader's way", () => {
@@ -36,6 +39,15 @@ test("trace items, holds and problems in words", () => {
   assert.equal(traceText(LABELS.deDE, { entry: "fireball", refused: "gcd" }, rotation, de), "jetzt nicht wirkbar: globale Abklingzeit");
   assert.throws(() => traceText(LABELS.enGB, { entry: "fireball", cond: 3, value: 1 }, rotation, en), /condition 3 of entry "fireball"/);
   assert.equal(holdText(LABELS.deDE, "fight"), "wartet auf den Kampf");
+  // A next-swing spell already queued (S2c1 Task 9).
+  assert.equal(traceText(LABELS.enGB, { entry: "rune-strike", queued: true }, undefined, en), "already waiting for the next swing");
+  assert.equal(traceText(LABELS.deDE, { entry: "rune-strike", queued: true }, undefined, de), "wartet schon auf den nächsten Schlag");
   assert.equal(problemText(LABELS.enGB, { code: "percent", entry: 2, cond: 0 }), "Entry 3, condition 1: a percentage above 0, at most 100");
   assert.equal(problemText(LABELS.deDE, { code: "entries" }), "mindestens ein Eintrag");
+});
+
+test("runicPowerAtLeast (S2c1 Task 12) in both locales, its value in percent", () => {
+  assert.equal(condText(LABELS.enGB, { kind: "runicPowerAtLeast", spell: 0, arg: 100 }, en), "my runic power is at least 100 %");
+  assert.equal(condText(LABELS.deDE, { kind: "runicPowerAtLeast", spell: 0, arg: 100 }, de), "meine Runenmacht ist mindestens 100 %");
+  assert.equal(valueText(LABELS.deDE, { kind: "runicPowerAtLeast", spell: 0, arg: 100 }, 64), "64,0 %");
 });

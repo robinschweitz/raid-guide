@@ -32,6 +32,8 @@ for (const { key, race } of REFERENCE) {
       ["spell power", s.spellPower, f["sp"]!], ["healing", s.healingPower, f["heal"]!], ["expertise", s.expertise, f["expertise"]!],
       // The defence rating's whole points make the skill (GetDefenseSkillValue).
       ["defence", s.defense - 400, Math.trunc(f["defenseRating"]!)],
+      // PLAYER_SHIELD_BLOCK (GetShieldBlock): Player::GetShieldBlockValue, with or without a shield (P l.5275–5282; S2c1 Task 7).
+      ["block value", s.blockValue, f["blockValue"]!],
     ];
     for (const [name, ours, theirs] of exact) assert.equal(ours, theirs, name);
     const percents: [string, number, number][] = [
@@ -42,5 +44,12 @@ for (const { key, race } of REFERENCE) {
       ...(s.maxMana > 0 ? [["mana per 5 s casting", s.mp5Casting, f["mp5Casting"]!], ["mana per 5 s resting", s.mp5Resting, f["mp5Resting"]!]] as [string, number, number][] : []),
     ];
     for (const [name, ours, theirs] of percents) assert.ok(Math.abs(ours - theirs) < 0.015, `${name}: ours ${ours}, the server's ${theirs}`);
+    // The main hand's damage range as the server sends it (UNIT_FIELD_MINDAMAGE/MAXDAMAGE, UnitDamage 0x610860), for the
+    // melee specs (S2a1); the fixture must carry it.
+    if (key === "deathknight:tank") {
+      assert.ok(f["minDamage"] !== undefined && f["maxDamage"] !== undefined, "the fixture lacks the weapon's damage: node tools/parity-character.ts read deathknight:tank");
+      assert.ok(Math.abs(s.mainHand!.minDamage - f["minDamage"]!) < 0.01, `min damage: ours ${s.mainHand!.minDamage}, the server's ${f["minDamage"]}`);
+      assert.ok(Math.abs(s.mainHand!.maxDamage - f["maxDamage"]!) < 0.01, `max damage: ours ${s.mainHand!.maxDamage}, the server's ${f["maxDamage"]}`);
+    }
   });
 }

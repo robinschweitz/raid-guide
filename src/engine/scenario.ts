@@ -11,9 +11,9 @@ import { bossOf } from "./bosses/index.ts";
 import { startOf, type BossModule } from "./boss.ts";
 import { assign, boss, director, newRunState, planFor } from "./director.ts";
 import { bots, TAUNT } from "./bots.ts";
-import { abilities, DK } from "./abilities.ts";
-import { spellRunner } from "./spells/runner.ts";
-import { casterDecider, enableCasters } from "./casters.ts";
+import { enableCaster, spellRunner } from "./spells/runner.ts";
+import { KITS } from "./character/specs.ts";
+import { casterDecider, casterOffGcdDecider, enableCasters } from "./casters.ts";
 import type { ResolvedRotation } from "./rotation.ts";
 import { raidOf } from "./raid.ts";
 import { sheetOf } from "./character/sheet.ts";
@@ -65,12 +65,12 @@ const starter: System = (world) => {
 };
 
 /**
- * A run's systems in their order: the boss's AI before the bots, his effects after the abilities. The
+ * A run's systems in their order: the boss's AI before the bots, his effects after the spell runner. The
  * spell runner (S1, src/engine/spells/runner.ts) comes before expireAuras, so a DoT's last tick lands
  * before its aura ends; its decider is casters.ts casterDecider, for the bots buildScenario enables.
  */
 export const systemsFor = (module: BossModule): readonly System[] =>
-  [starter, director, ...module.systems.ai, bots, abilities, spellRunner(casterDecider), ...module.systems.effects, expireAuras, movementWith(module.room.ground)];
+  [starter, director, ...module.systems.ai, bots, spellRunner(casterDecider, casterOffGcdDecider), ...module.systems.effects, expireAuras, movementWith(module.room.ground)];
 
 export function buildScenario(options: ScenarioOptions): { world: World; systems: readonly System[] } {
   const world = createWorld({ seed: options.seed, difficulty: options.difficulty });
@@ -103,10 +103,13 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
     if (human !== undefined) {
       const unit = world.units[human]!;
       unit.ai.controlled = true;
-      if (unit.cls === "deathknight") DK.state(unit);
+      // The human's character casts through the spell runner with its kit and no rotation (casters.ts casterDecider decides
+      // nothing without one): its presses come through clientInput.ts (S2c2 Task 4). A class and role without a kit (specs.ts
+      // KITS: S2 builds the Blood Death Knight and S1 the Fire Mage) plays without spells: it moves, and nothing else.
+      if (KITS[`${unit.cls}:${unit.role}`]) enableCaster(unit, world.time);
     }
   }
-  // The spell runner's casters (casters.ts): after the human's slot is known, which is never enabled.
+  // The spell runner's bots (casters.ts): after the human's slot is known, which enableCasters skips.
   if (options.casters !== false) enableCasters(world, options.rotations);
 
   if (options.start === "pull") {

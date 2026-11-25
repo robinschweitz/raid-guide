@@ -38,3 +38,19 @@ test("every kit spell has its cast record and a name", () => {
   }
   assert.deepEqual([42891, 42859, 42873, 55360].map((id) => D.spells[id]!.name), ["Pyroblast", "Scorch", "Fire Blast", "Living Bomb"]);
 });
+
+test("the Death Knight tank's main hand: Quel'Delar, Might of the Faithful 50048, 769–1155 physical, 3.6 s, two-handed", () => {
+  const w = (D as unknown as { items: Record<string, { damage: [number, number]; delay: number; damageType: number; damage2: [number, number]; inventoryType: number }> }).items[50048]!;
+  assert.deepEqual([w.damage, w.delay, w.damageType, w.damage2, w.inventoryType], [[769, 1155], 3600, 0, [0, 0], 17]);
+});
+
+test("Blood Strike 49930: a rune spell (PowerType 5) of one blood rune and 10 runic power, melee range, normalized weapon damage + 764, then 40 %", () => {
+  const s = (D.spells as unknown as Record<string, { name: string; effects: { effect: number; points: number }[]; cast?: { powerType: number; dmgClass: number; runeCost?: number[]; rangeFlags: number } }>)[49930]!;
+  assert.equal(s.name, "Blood Strike");
+  assert.deepEqual([s.cast!.powerType, s.cast!.dmgClass], [5, 2]);
+  // SpellRuneCost.dbc row 787 in RuneType order (blood, unholy, frost; S l.5674–5677) and the runic power × 10.
+  assert.deepEqual(s.cast!.runeCost, [1, 0, 0, 100]);
+  // SpellRange.dbc row 2 "Combat Range": SPELL_RANGE_MELEE (Spell.h l.101).
+  assert.equal(s.cast!.rangeFlags & 1, 1);
+  assert.deepEqual(s.effects.map((e) => [e.effect, e.points]), [[121, 764], [31, 40]]);
+});

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { addUnit, createWorld } from "../src/engine/world.ts";
 import { dealDamage, expireAuras, hasAura, heal } from "../src/engine/combat.ts";
 import { DEFENSIVES, useDefensive } from "../src/engine/defensives.ts";
+import { MODEL_DEFENSIVES } from "../src/engine/defensiveModels.ts";
 import type { World } from "../src/engine/types.ts";
 
 function two(cls: string): { world: World; tank: ReturnType<typeof addUnit>; boss: ReturnType<typeof addUnit> } {
@@ -13,8 +14,8 @@ function two(cls: string): { world: World; tank: ReturnType<typeof addUnit>; bos
 }
 
 test("the defensives by class, from Spell.dbc: Vampiric Blood then Icebound Fortitude; Divine Protection", () => {
-  assert.deepEqual(DEFENSIVES["deathknight"]!.map((d) => [d.spell, d.duration, d.cooldown]), [[55233, 10000, 60000], [48792, 12000, 120000]]);
-  assert.deepEqual(DEFENSIVES["paladin"]!.map((d) => [d.spell, d.duration, d.cooldown]), [[498, 12000, 180000]]);
+  assert.deepEqual(DEFENSIVES["deathknight"]!.map((d) => [d.spell, MODEL_DEFENSIVES[d.spell]!.duration, MODEL_DEFENSIVES[d.spell]!.cooldown]), [[55233, 10000, 60000], [48792, 12000, 120000]]);
+  assert.deepEqual(DEFENSIVES["paladin"]!.map((d) => [d.spell, MODEL_DEFENSIVES[d.spell]!.duration, MODEL_DEFENSIVES[d.spell]!.cooldown]), [[498, 12000, 180000]]);
 });
 
 test("Divine Protection halves the damage taken (498: aura 87, −50 %)", () => {
@@ -50,8 +51,8 @@ test("a used defensive waits for its cooldown; the next ready one of the class c
 });
 
 test("warrior and druid tanks: Last Stand then Shield Wall; Barkskin then Survival Instincts (Spell.dbc, their scripts' triggered auras)", () => {
-  assert.deepEqual(DEFENSIVES["warrior"]!.map((d) => [d.spell, d.aura ?? d.spell, d.duration, d.cooldown]), [[12975, 12976, 20000, 180000], [871, 871, 12000, 300000]]);
-  assert.deepEqual(DEFENSIVES["druid"]!.map((d) => [d.spell, d.aura ?? d.spell, d.duration, d.cooldown]), [[22812, 22812, 12000, 60000], [61336, 50322, 20000, 180000]]);
+  assert.deepEqual(DEFENSIVES["warrior"]!.map((d) => [d.spell, d.aura ?? d.spell, MODEL_DEFENSIVES[d.spell]!.duration, MODEL_DEFENSIVES[d.spell]!.cooldown]), [[12975, 12976, 20000, 180000], [871, 871, 12000, 300000]]);
+  assert.deepEqual(DEFENSIVES["druid"]!.map((d) => [d.spell, d.aura ?? d.spell, MODEL_DEFENSIVES[d.spell]!.duration, MODEL_DEFENSIVES[d.spell]!.cooldown]), [[22812, 22812, 12000, 60000], [61336, 50322, 20000, 180000]]);
   const w = two("warrior");
   assert.equal(useDefensive(w.world, w.tank), 12975);
   assert.ok(hasAura(w.tank, 12976));

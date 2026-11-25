@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { addUnit } from "../src/engine/world.ts";
 import { canCast, casterState, type CastRefusal } from "../src/engine/spells/runner.ts";
 import { lab } from "./spell-helpers.ts";
+import { dkLab } from "./dk-helpers.ts";
+import { checkNextMelee } from "../src/engine/spells/castable.ts";
 
 const FIREBALL = 42833, FIRE_BLAST = 42873, LIVING_BOMB = 55360, EVOCATION = 12051;
 const away = () => ({ kind: "point" as const, to: { x: -50, y: 0 }, speed: 7, id: 1 });
@@ -71,4 +73,21 @@ test("a target without a unit definition is an error, never a refusal", () => {
   const { world, mage } = lab(() => null);
   const other = addUnit(world, { kind: "player", name: "Other", pos: { x: 10, y: 0 } });
   assert.throws(() => canCast(world, mage, { spell: FIREBALL, target: other.id }, 0), /no unit definition/);
+});
+
+test("a rune spell without its runes is refused \"runes\", a runic power spell without it \"runicPower\", a mana spell \"power\" (all SPELL_FAILED_NO_POWER: CheckRuneCost S l.5659, CheckPower S l.7488)", () => {
+  const HEART_STRIKE = 55262, RUNE_STRIKE = 56815, RUNE_STRIKE_PROC = 56817;
+  const { world, dk, dummy } = dkLab(() => null, { enable: true });
+  // Both blood runes cooling and no death rune ready (the frost and unholy runes are not death runes at the start).
+  for (const r of casterState(dk)!.runes!.runes) if (r.base === 0) r.readyAt = 5000;
+  assert.equal(canCast(world, dk, { spell: HEART_STRIKE, target: dummy.id }, 0), "runes");
+  // Rune Strike with its 56817 up and 0 runic power.
+  dk.auras.push({ spell: RUNE_STRIKE_PROC, until: 10_000, source: dk.id, since: 0 });
+  dk.power = 0;
+  assert.equal(canCast(world, dk, { spell: RUNE_STRIKE, target: dummy.id }, 0), "runicPower");
+  // The next-melee slot's check at the swing: the same code, so AttackerStateUpdate's white swing (U l.2828–2832) still comes.
+  assert.equal(checkNextMelee(world, dk, { spell: RUNE_STRIKE, target: dummy.id, cost: 200, ctx: { spell: RUNE_STRIKE, applied: [] } }, 0), "runicPower");
+  const { world: w, mage, dummy: d } = lab(() => null);
+  mage.power = 0;
+  assert.equal(canCast(w, mage, { spell: FIREBALL, target: d.id }, 0), "power");
 });

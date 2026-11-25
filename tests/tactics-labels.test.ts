@@ -54,4 +54,15 @@ test("the rotation's labels have every key in both languages", () => {
   const { enGB, deDE } = LABELS;
   const keys = (o: object): string[] => Object.entries(o).flatMap(([k, v]) => (typeof v === "object" && v !== null ? keys(v).map((x) => `${k}.${x}`) : [k])).sort();
   assert.deepEqual(keys(deDE.rotation), keys(enGB.rotation));
+  // S2c1 Task 9: the health condition, its form kind and the queued trace item.
+  for (const l of [enGB, deDE]) for (const key of ["conds.healthBelow", "kinds.health", "traceQueued"]) assert.ok(keys(l.rotation).includes(key), key);
+  assert.deepEqual([enGB.rotation.conds.healthBelow, enGB.rotation.kinds.health, enGB.rotation.traceQueued], ["my health is below {n} %", "My health", "already waiting for the next swing"]);
+  assert.deepEqual([deDE.rotation.conds.healthBelow, deDE.rotation.kinds.health, deDE.rotation.traceQueued], ["mein Leben ist unter {n} %", "Mein Leben", "wartet schon auf den nächsten Schlag"]);
+});
+
+test("the refusals for runes and runic power have their own trace words (S2c2 Task 2); every CastRefusal has words in both locales", () => {
+  const { enGB, deDE } = LABELS;
+  assert.deepEqual(Object.keys(deDE.rotation.refusals).sort(), Object.keys(enGB.rotation.refusals).sort());
+  assert.deepEqual([enGB.rotation.refusals.runes, enGB.rotation.refusals.runicPower, enGB.rotation.refusals.power], ["not enough runes", "not enough runic power", "not enough mana"]);
+  assert.deepEqual([deDE.rotation.refusals.runes, deDE.rotation.refusals.runicPower, deDE.rotation.refusals.power], ["nicht genug Runen", "nicht genug Runenmacht", "nicht genug Mana"]);
 });

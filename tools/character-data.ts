@@ -15,8 +15,10 @@ import { loadGatewayConfig } from "../src/gateway/config.ts";
 import { ClientFiles } from "../src/gateway/ClientFiles.ts";
 import { SpellRecords } from "../src/gateway/SpellRecords.ts";
 import { allSheetEntries, ENHANCEMENTS } from "../src/training/Gear.ts";
-import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, KITS, LEADER_OF_THE_PACK, RACIALS, RAID_BUFFS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
-import { SCRIPT_CASTS } from "../src/engine/spells/scripts/casts.ts";
+import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, RACIALS, RAID_BUFFS, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
+import { EFFECT_CASTS, SCRIPT_CASTS, SCRIPT_RANK_CHAINS } from "../src/engine/spells/scripts/casts.ts";
+import { MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
+import { MODULE_ENTRIES } from "../src/engine/bosses/entries.ts";
 
 const OUT = "src/generated/characters.json";
 const PREMADE = ".pb-build/modules/mod-playerbots/conf/playerbots.conf.dist";
@@ -135,9 +137,9 @@ for (const chain of chains.values()) for (const spell of chain) chainOfSpell.set
 // ---- items (Player::_ApplyItemBonuses, Player.cpp l.6804) ----
 const entries = allSheetEntries();
 const stat = (n: number) => [`stat_type${n}`, `stat_value${n}`];
-const items: Record<number, { name: string; armor: number; block: number; stats: [number, number][]; itemset: number; equip: number[]; inventoryType: number; cls: number; subclass: number; damage: [number, number]; delay: number; sockets: number[]; socketBonus: number; bonusArmor: number }> = {};
+const items: Record<number, { name: string; armor: number; block: number; stats: [number, number][]; itemset: number; equip: number[]; inventoryType: number; cls: number; subclass: number; damage: [number, number]; delay: number; damageType: number; damage2: [number, number]; sockets: number[]; socketBonus: number; bonusArmor: number }> = {};
 const columns = ["entry", "name", "armor", "block", "itemset", "InventoryType", "class", "subclass", "dmg_min1", "dmg_max1", "delay",
-  ...Array.from({ length: 10 }, (_, i) => stat(i + 1)).flat(), ...Array.from({ length: 5 }, (_, i) => [`spellid_${i + 1}`, `spelltrigger_${i + 1}`]).flat(), "socketColor_1", "socketColor_2", "socketColor_3", "socketBonus", "ArmorDamageModifier"];
+  ...Array.from({ length: 10 }, (_, i) => stat(i + 1)).flat(), ...Array.from({ length: 5 }, (_, i) => [`spellid_${i + 1}`, `spelltrigger_${i + 1}`]).flat(), "socketColor_1", "socketColor_2", "socketColor_3", "socketBonus", "ArmorDamageModifier", "dmg_type1", "dmg_min2", "dmg_max2"];
 for (const row of query(`SELECT ${columns.join(",")} FROM item_template WHERE entry IN (${entries.join(",")})`)) {
   const v = row.map((cell) => (cell === "NULL" ? "0" : cell));
   const n = (i: number) => Number(v[i]);
@@ -146,7 +148,7 @@ for (const row of query(`SELECT ${columns.join(",")} FROM item_template WHERE en
   const equip: number[] = [];
   for (let i = 0; i < 5; i++) if (n(31 + 2 * i) && n(31 + 2 * i + 1) === 1) equip.push(n(31 + 2 * i)); // ITEM_SPELLTRIGGER_ON_EQUIP
   items[n(0)] = { name: v[1]!, armor: n(2), block: n(3), itemset: n(4), inventoryType: n(5), cls: n(6), subclass: n(7), damage: [n(8), n(9)], delay: n(10), stats, equip,
-    sockets: [n(41), n(42), n(43)].filter(Boolean), socketBonus: n(44), bonusArmor: n(45) };
+    sockets: [n(41), n(42), n(43)].filter(Boolean), socketBonus: n(44), bonusArmor: n(45), damageType: n(46), damage2: [n(47), n(48)] };
 }
 for (const entry of entries) if (!items[entry]) throw new Error(`item_template has no ${entry}`);
 
@@ -230,10 +232,14 @@ for (const [key, e] of Object.entries(ENHANCEMENTS))
 const spellIds = new Set<number>([...RAID_BUFFS, CHILL_OF_THE_THRONE, ...Object.values(RACIALS).flat(), LEADER_OF_THE_PACK.aura, ...Object.values(SCRIPT_TRIGGERS).flat(), ...Object.values(CLASS_PASSIVES).flat(),
   ...Object.values(FORM_PASSIVES).flatMap((f) => [...f.spells, ...(f.heartOfTheWild ? [f.heartOfTheWild] : [])])]);
 for (const def of Object.values(SPECS)) for (const id of def.self) spellIds.add(id);
-// The kits' spells, the spells their scripts cast (S1b) and, below, every spell an exported spell triggers:
-// all of them get cast fields.
+// The kits' spells, the spells their scripts cast (S1b), the specs' self buffs and, below, every spell an exported spell triggers:
+// all of them get cast fields. A self buff (Frost Presence 48263, Molten Armor 43046) is a real spell: the runner refreshes it when
+// cast while held (S2a2), so it carries its cast fields, but it stays out of KITS (the kit check and the human's HUD do not offer it).
 const kitIds = new Set(Object.values(KITS).flat());
-const castIds = new Set<number>([...kitIds, ...Object.values(SCRIPT_CASTS).flat()]);
+// bots.ts's class interrupts (specs.ts INTERRUPT): their records for the immunity checks of its table path (spells/immunity.ts).
+// The reference captures' spells others cast at a character (specs.ts REFERENCE_SPELLS, stage S2b): the replay names their school.
+const castIds = new Set<number>([...kitIds, ...Object.values(SCRIPT_CASTS).flat(), ...Object.values(SPECS).flatMap((def) => def.self), ...Object.values(INTERRUPT).map((k) => k.spell),
+  ...REFERENCE_SPELLS]);
 for (const id of castIds) spellIds.add(id);
 for (const s of Object.values(specs)) for (const id of [...s.talents, ...s.glyphs]) spellIds.add(id);
 for (const set of Object.values(itemSets)) for (const [, spell] of set.bonuses) spellIds.add(spell);
@@ -248,13 +254,32 @@ interface SpellOut {
   /** AttributesEx1–7 (also on passive spells, which the proc system reads), the DBC's proc defaults (SM
    * l.2119–2126), and a talent spell's rank (Talent.dbc). */
   attributesEx: number[]; procFlags: number; procChance: number; procCharges: number; talentRank?: number;
+  /** Dispel (field 2: DISPEL_DISEASE 3, which GetDiseasesByCaster reads, U l.5921–5975). */
+  dispel: number;
+  /** Mechanic (field 3), when not 0: Creature::IsImmunedToSpell reads it (CR l.2319–2320). */
+  mechanic?: number;
+  /** The effects without an Effect that hold base points (SpellEffectInfo SI l.326–352; CalcValue reads them, SI l.409–448). */
+  valueOnly?: { i: number; points: number; dieSides: number; perLevel: number }[];
   /** `i`: the effect's index (0–2), which spell modifiers name (SPELLMOD_EFFECT1/2/3). `points` is the
    * smallest value (BasePoints + 1 when DieSides > 0); a roll adds 0 … dieSides − 1 (SpellEffectInfo::CalcValue). */
-  effects: { i: number; effect: number; aura: number; points: number; dieSides: number; perLevel: number; bonusMultiplier: number; target: number; targetB: number; radius: number; misc: number; miscB: number; trigger: number; amplitude: number; classMask: [number, number, number] }[];
+  effects: { i: number; effect: number; aura: number; points: number; dieSides: number; perLevel: number; bonusMultiplier: number; target: number; targetB: number; radius: number; misc: number; miscB: number; trigger: number; amplitude: number; classMask: [number, number, number];
+    /** EffectChainTarget (fields 104–106) and EffectDamageMultiplier (fields 216–218, DBC l.1773). */
+    chain: number; damageMultiplier: number;
+    /** EffectMechanic (fields 83–85), when not 0: Creature::IsImmunedToSpellEffect reads it (CR l.2341–2345). */
+    mechanic?: number }[];
   /** A cast spell's cast fields (a kit's, a script's or a triggered spell); absent for passive spells. */
   cast?: { castTime: number; recovery: number; categoryRecovery: number; category: number; gcdCategory: number; gcd: number; duration: number; maxDuration: number;
     powerType: number; manaCost: number; manaCostPct: number; range: number; speed: number; dmgClass: number; attributesEx: number[]; baseLevel: number; spellLevel: number; maxLevel: number; stackAmount: number;
-    interruptFlags: number; channelInterruptFlags: number; maxTargets: number; rangeIndex: number; targets: number };
+    interruptFlags: number; channelInterruptFlags: number; maxTargets: number; rangeIndex: number; targets: number;
+    /** PreventionType (field 214; EffectInterruptCast SE l.3955 reads the interrupted cast's). */
+    preventionType: number;
+    runeCost?: [number, number, number, number]; rangeFlags: number; facing: number;
+    /** CasterAuraSpell (field 24; Spell::CheckCast S l.6003–6004). */
+    casterAuraSpell: number;
+    /** CasterAuraState, TargetAuraState, CasterAuraStateNot, TargetAuraStateNot (fields 20–23; CheckCast S l.5997–6001, CheckTarget). */
+    auraStates: [number, number, number, number];
+    /** SpellVisual (fields 131–132): Spell::IsNeedSendToClient (S l.8469–8476) sends no SMSG_SPELL_GO of a triggered spell without one. */
+    visual: [number, number] };
 }
 const spells: Record<number, SpellOut> = {};
 // Spell.dbc (3.3.5a 12340): 4 Attributes, 12 Stances, 14 StancesNot, 68 EquippedItemClass, 69 its
@@ -272,14 +297,26 @@ const spells: Record<number, SpellOut> = {};
 // For the procs (S1b; DBCStructure.h l.1708–1769): 31 InterruptFlags, 33 ChannelInterruptFlags, 34–36 procFlags,
 // procChance, procCharges, 89–91 EffectImplicitTargetB, 92–94 EffectRadiusIndex (SpellRadius.dbc 1 min, 2 per
 // level, 3 max: yards), 212 MaxAffectedTargets.
+// For S2a1 (melee, runes): 19 FacingCasterFlags, 226 RuneCostID (SpellRuneCost.dbc, DBC l.1840–1848: 1–3 the rune
+// costs, 4 the runic power gain; AzerothCore reads 1–3 by RuneType blood 0, unholy 1, frost 2, S l.5638–5641, which
+// the data confirms: Plague Strike 49921 [0,1,0], Icy Touch 49909 [0,0,1]; DBC l.1843's comment says frost before
+// unholy), SpellRange.dbc 5 Flags (SPELL_RANGE_MELEE 1, SPELL_RANGE_RANGED 2, Spell.h l.101–102).
+// For S2a3 (Mind Freeze): 214 PreventionType (DBC l.1771, between DmgClass 213 and StanceBarOrder 215).
 const spellDbc = dbc("Spell.dbc");
+// A talent with SPELL_EFFECT_LEARN_SPELL 36 teaches its TriggerSpell (Player::_addTalentAurasAndSpells P l.3126–3134):
+// Will of the Necropolis 50150 teaches its absorb 52286. The sheet adds a taught passive spell (sheet.ts).
+for (const s of Object.values(specs)) for (const id of s.talents) {
+  const row = spellDbc.row(id);
+  if (row === undefined) continue;
+  for (let e = 0; e < 3; e++) if (spellDbc.u32(row, 71 + e) === 36 && spellDbc.u32(row, 116 + e)) spellIds.add(spellDbc.u32(row, 116 + e));
+}
 // The closure of triggered spells: an aura effect (SpellEffectInfo::IsAura, SI l.363–366, 378–407) of
 // PROC_TRIGGER_SPELL 42 (AuraEffect::HandleProcTriggerSpellAuraProc, SAE l.6935–6950), PERIODIC_TRIGGER_SPELL 23
 // (SAE l.6032), their _WITH_VALUE forms 231 (SAE l.6952) and 227 (SAE l.6273), or the effects TRIGGER_SPELL 64
 // (Spell::EffectTriggerSpell, SpellEffects.cpp l.808), TRIGGER_MISSILE 32 (l.984), TRIGGER_SPELL_WITH_VALUE 142 and TRIGGER_MISSILE_SPELL_WITH_VALUE 148 (l.220)
 // names a spell the runner casts. A trigger id Spell.dbc does not have is nothing in AzerothCore too
 // (SAE l.6946–6949), unless the server's spell_dbc has it (Blood Presence 63611 triggers 1206 "Dummy Proc"): its
-// record comes from the spell_dbc fallback below without cast fields, so casting it throws in spellInfo(). The
+// record and cast fields come from the spell_dbc fallback below (Rune Strike's 56817 from 56816). The
 // spell_dbc spells' own triggers are followed too (72958 triggers 72957).
 const TRIGGER_AURA_EFFECTS = new Set([6, 27, 35, 65, 119, 128, 129, 143]);
 /** A spell's effects as [Effect, ApplyAuraName, TriggerSpell]: Spell.dbc's, else the server's spell_dbc, else none. */
@@ -289,17 +326,28 @@ const triggerFields = (id: number): [number, number, number][] | undefined => {
   const r = query(`SELECT ${[1, 2, 3].map((i) => `Effect_${i}, EffectAura_${i}, EffectTriggerSpell_${i}`).join(", ")} FROM spell_dbc WHERE ID = ${id}`)[0];
   return r && [0, 1, 2].map((e) => [Number(r[3 * e]), Number(r[3 * e + 1]), Number(r[3 * e + 2])]);
 };
+const absent = new Set<number>();
 {
   const queue = [...spellIds], seen = new Set(queue);
   while (queue.length) {
     for (const [effect, aura, trigger] of triggerFields(queue.shift()!) ?? []) {
       const triggers = trigger && ((TRIGGER_AURA_EFFECTS.has(effect) && [42, 23, 231, 227].includes(aura)) || [64, 32, 142, 148].includes(effect));
-      if (!triggers || castIds.has(trigger) || !triggerFields(trigger)) continue;
+      if (!triggers || castIds.has(trigger)) continue;
+      // A trigger neither Spell.dbc nor spell_dbc has: EffectTriggerSpell logs and does nothing (SE l.931–937); the runner skips
+      // exactly these (data.ts isAbsentSpell).
+      if (!triggerFields(trigger)) { absent.add(trigger); continue; }
       spellIds.add(trigger);
-      if (spellDbc.row(trigger) !== undefined) castIds.add(trigger);
+      castIds.add(trigger);
       if (!seen.has(trigger)) { seen.add(trigger); queue.push(trigger); }
     }
   }
+}
+// The spells AzerothCore's effect handlers cast by id (EFFECT_CASTS): EffectActivateRune's 47804 (SE l.6162). A cast added here
+// triggers nothing (47804's effects are DUMMYs), so it comes after the trigger closure.
+for (const id of [...castIds]) {
+  const row = spellDbc.row(id);
+  if (row === undefined) continue;
+  for (let e = 0; e < 3; e++) for (const cast of EFFECT_CASTS[spellDbc.u32(row, 71 + e)] ?? []) { spellIds.add(cast); castIds.add(cast); }
 }
 // Living Bomb's DUMMY effect names its explosion by amount, not by trigger (MAGE l.784): the kit lists it.
 const spellRadius = dbc("SpellRadius.dbc");
@@ -309,49 +357,131 @@ const radiusOf = (index: number): number => {
   return r === undefined ? 0 : Math.min(spellRadius.f32(r, 1) + spellRadius.f32(r, 2) * LEVEL, spellRadius.f32(r, 3));
 };
 const castTimes = dbc("SpellCastTimes.dbc"), durations = dbc("SpellDuration.dbc"), spellRanges = dbc("SpellRange.dbc");
+const runeCosts = dbc("SpellRuneCost.dbc");
 /** ActiveIconID (field 134), which SIC l.5297 reads. */
 const activeIcon = new Map<number, number>();
-const names = new Map((await records.records("enGB", [...spellIds])).map((r) => [r.id, { name: r.name, rank: r.rank ?? "" }]));
-for (const id of spellIds) {
+const names = new Map((await records.records("enGB", [...new Set([...spellIds, ...MODULE_DAMAGE])])).map((r) => [r.id, { name: r.name, rank: r.rank ?? "" }]));
+/** A spell's record from Spell.dbc, with its cast fields when `withCast`; undefined when Spell.dbc has no row (spell_dbc below). */
+const dbcRecord = (id: number, withCast: boolean): SpellOut | undefined => {
   const row = spellDbc.row(id);
-  if (row === undefined) continue;
+  if (row === undefined) return undefined;
   const u = (f: number) => spellDbc.u32(row, f), i32 = (f: number) => u(f) | 0;
   activeIcon.set(id, u(134));
   const effects: SpellOut["effects"] = [];
+  const valueOnly: { i: number; points: number; dieSides: number; perLevel: number }[] = [];
   for (let e = 0; e < 3; e++) {
-    if (!u(71 + e)) continue;
+    if (!u(71 + e)) {
+      // An effect without an Effect still holds its BasePoints and DieSides (SpellEffectInfo, SI l.326–352), which CalcValue
+      // reads whatever the Effect (SI l.409–448): Heart Strike's and Blood Strike's per-disease percent (SE l.3718, l.3767),
+      // Improved Death Strike's heal percent (DK l.1656).
+      if (i32(80 + e) || i32(74 + e) || spellDbc.f32(row, 77 + e)) valueOnly.push({ i: e, points: i32(80 + e) + (i32(74 + e) > 0 ? 1 : 0), dieSides: i32(74 + e), perLevel: spellDbc.f32(row, 77 + e) });
+      continue;
+    }
     // AzerothCore's amount: basePoints + 1 when dieSides is 1 (the client's DBC stores one less).
     effects.push({ i: e, effect: u(71 + e), aura: u(95 + e), points: i32(80 + e) + (i32(74 + e) > 0 ? 1 : 0), dieSides: i32(74 + e), perLevel: spellDbc.f32(row, 77 + e),
-      bonusMultiplier: spellDbc.f32(row, 229 + e), target: u(86 + e), targetB: u(89 + e), radius: radiusOf(u(92 + e)), misc: i32(110 + e), miscB: i32(113 + e), trigger: u(116 + e), amplitude: u(98 + e), classMask: [u(122 + 3 * e), u(123 + 3 * e), u(124 + 3 * e)] });
+      bonusMultiplier: spellDbc.f32(row, 229 + e), target: u(86 + e), targetB: u(89 + e), radius: radiusOf(u(92 + e)), misc: i32(110 + e), miscB: i32(113 + e), trigger: u(116 + e), amplitude: u(98 + e), classMask: [u(122 + 3 * e), u(123 + 3 * e), u(124 + 3 * e)],
+      // EffectChainTarget (DBC fields 104–106) and EffectDamageMultiplier (fields 216–218, DBC l.1773): SelectImplicitChainTargets
+      // (S l.1929–1952) and the launch's multiplier (S l.8630–8633, l.8736–8740).
+      chain: u(104 + e), damageMultiplier: spellDbc.f32(row, 216 + e), ...(u(83 + e) ? { mechanic: u(83 + e) } : {}) });
   }
-  spells[id] = {
+  const s: SpellOut = {
     name: names.get(id)?.name ?? "", rank: names.get(id)?.rank ?? "",
     attributes: u(4), stances: u(12), stancesNot: u(14), itemClass: i32(68), itemSubclassMask: i32(69), itemInventoryMask: i32(70),
     icon: u(133), family: u(208), familyFlags: [u(209), u(210), u(211)], school: u(225), effects,
     attributesEx: [5, 6, 7, 8, 9, 10, 11].map(u), procFlags: u(34), procChance: u(35), procCharges: u(36), ...(talentRank.has(id) ? { talentRank: talentRank.get(id)! } : {}),
+    dispel: u(2), ...(u(3) ? { mechanic: u(3) } : {}), ...(valueOnly.length ? { valueOnly } : {}),
   };
-  if (castIds.has(id)) {
+  if (withCast) {
     const cast = castTimes.row(u(28)), duration = durations.row(u(40)), range = spellRanges.row(u(46));
-    spells[id]!.cast = {
+    s.cast = {
       castTime: cast === undefined ? 0 : castTimes.i32(cast, 1), recovery: u(29), categoryRecovery: u(30), category: u(1), gcdCategory: u(205), gcd: u(206),
       duration: duration === undefined ? 0 : durations.i32(duration, 1), maxDuration: duration === undefined ? 0 : durations.i32(duration, 3),
       powerType: i32(41), manaCost: u(42), manaCostPct: u(204), range: range === undefined ? 0 : spellRanges.f32(range, 3), speed: spellDbc.f32(row, 47),
       dmgClass: u(213), attributesEx: [5, 6, 7, 8, 9, 10, 11].map(u), baseLevel: u(38), spellLevel: u(39), maxLevel: u(37), stackAmount: u(49),
       interruptFlags: u(31), channelInterruptFlags: u(33), maxTargets: u(212), rangeIndex: u(46), targets: u(16),
+      // PreventionType (field 214; EffectInterruptCast SE l.3955 reads the interrupted cast's).
+      preventionType: u(214),
+      rangeFlags: range === undefined ? 0 : spellRanges.u32(range, 5), facing: u(19),
+      // Spell::CheckCast S l.6003–6004: Rune Strike needs 56817.
+      casterAuraSpell: u(24),
+      // Spell::CheckCast's aura states (S l.5997–6001; Revenge 57823 reads [1, 0, 0, 0], Rune Strike 56815 [0, 0, 0, 0]).
+      auraStates: [u(20), u(21), u(22), u(23)],
+      visual: [u(131), u(132)],
+      ...(runeCosts.row(u(226)) !== undefined ? { runeCost: [1, 2, 3, 4].map((c) => runeCosts.u32(runeCosts.row(u(226))!, c)) as [number, number, number, number] } : {}),
     };
   }
+  return s;
+};
+for (const id of spellIds) { const s = dbcRecord(id, castIds.has(id)); if (s) spells[id] = s; }
+// The boss modules' damage spells (bosses/casts.ts MODULE_DAMAGE, stage S2c1) as full records with their cast fields, in a store
+// of their own: the runner's taken path (spells/taken.ts) reads their school, damage class and effects; in `spells` the runner's
+// aura readers would see the modules' auras. Their triggers are not followed (the runner casts none of them). Each is in Spell.dbc.
+const moduleSpells: Record<number, SpellOut> = {};
+for (const id of MODULE_DAMAGE) {
+  const s = dbcRecord(id, true);
+  if (!s) throw new Error(`module damage spell ${id} (bosses/casts.ts MODULE_DAMAGE) is not in Spell.dbc (a spell_dbc record is not built for it)`);
+  moduleSpells[id] = s;
 }
-// Spells only the server has (AzerothCore's spell_dbc, e.g. 72958 "Shaman T10 shoulder visual").
+// Spells only the server has (AzerothCore's spell_dbc, e.g. 72958 "Shaman T10 shoulder visual", Rune Strike's 56817). A cast
+// one (castIds) gets its cast fields from the same columns Spell.dbc's fields hold (spell_dbc names them after
+// DBCStructure.h: DefenseType is DmgClass, SpellClassSet the family, CumulativeAura the StackAmount, EffectChainAmplitude
+// the EffectDamageMultiplier, DBC l.1773).
 const missing = [...spellIds].filter((id) => !spells[id]);
 if (missing.length) {
-  const cols = [1, 2, 3].flatMap((i) => [`Effect_${i}`, `EffectAura_${i}`, `EffectBasePoints_${i}`, `EffectDieSides_${i}`, `EffectMiscValue_${i}`, `EffectTriggerSpell_${i}`, `EffectAuraPeriod_${i}`]);
-  for (const row of query(`SELECT ID, Name_Lang_enUS, ${cols.join(",")} FROM spell_dbc WHERE ID IN (${missing.join(",")})`)) {
-    const n = (i: number) => Number(row[i]);
-    spells[n(0)] = {
-      name: row[1]!, rank: "", attributes: 0, stances: 0, stancesNot: 0, itemClass: -1, itemSubclassMask: 0, itemInventoryMask: 0, icon: 0, family: 0, familyFlags: [0, 0, 0], school: 1,
-      attributesEx: [0, 0, 0, 0, 0, 0, 0], procFlags: 0, procChance: 0, procCharges: 0,
-      effects: [0, 1, 2].map((i) => ({ i, effect: n(2 + 7 * i), aura: n(3 + 7 * i), points: n(4 + 7 * i) + (n(5 + 7 * i) > 0 ? 1 : 0), misc: n(6 + 7 * i), miscB: 0, trigger: n(7 + 7 * i), amplitude: n(8 + 7 * i), dieSides: n(5 + 7 * i), perLevel: 0, bonusMultiplier: 1, target: 0, targetB: 0, radius: 0, classMask: [0, 0, 0] as [number, number, number] })).filter((e) => e.effect !== 0),
+  const perEffect = ["Effect", "EffectAura", "EffectBasePoints", "EffectDieSides", "EffectRealPointsPerLevel", "EffectMiscValue", "EffectMiscValueB", "EffectTriggerSpell", "EffectAuraPeriod",
+    "ImplicitTargetA", "ImplicitTargetB", "EffectRadiusIndex", "EffectChainTargets", "EffectChainAmplitude", "EffectBonusMultiplier", "EffectMechanic"];
+  // EffectSpellClassMask is Spell.dbc fields 122–130, effect by effect, three words each: spell_dbc names effect 1's words
+  // EffectSpellClassMaskA_1–A_3, effect 2's B_1–B_3, effect 3's C_1–C_3 (56817's A_2 is its effect 1's word 1, Rune Strike's mask).
+  const maskCols = ["A", "B", "C"].flatMap((x) => [1, 2, 3].map((w) => `EffectSpellClassMask${x}_${w}`));
+  const single = ["ID", "Name_Lang_enUS", "DispelType", "Attributes", "AttributesEx", "AttributesEx2", "AttributesEx3", "AttributesEx4", "AttributesEx5", "AttributesEx6", "AttributesEx7",
+    "ShapeshiftMask", "ShapeshiftExclude", "Targets", "FacingCasterFlags", "CasterAuraSpell", "CasterAuraState", "TargetAuraState", "ExcludeCasterAuraState", "ExcludeTargetAuraState", "CastingTimeIndex", "RecoveryTime", "CategoryRecoveryTime", "Category", "InterruptFlags",
+    "ChannelInterruptFlags", "ProcTypeMask", "ProcChance", "ProcCharges", "MaxLevel", "BaseLevel", "SpellLevel", "DurationIndex", "PowerType", "ManaCost", "RangeIndex", "Speed",
+    "CumulativeAura", "EquippedItemClass", "EquippedItemSubclass", "EquippedItemInvTypes", "SpellIconID", "ManaCostPct", "StartRecoveryCategory", "StartRecoveryTime", "SpellClassSet",
+    "SpellClassMask_1", "SpellClassMask_2", "SpellClassMask_3", "MaxTargets", "DefenseType", "SchoolMask", "RuneCostID", "PreventionType", "Mechanic",
+    "SpellVisualID_1", "SpellVisualID_2"];
+  const cols = [...single, ...[1, 2, 3].flatMap((i) => perEffect.map((c) => `${c}_${i}`)), ...maskCols];
+  for (const row of query(`SELECT ${cols.join(",")} FROM spell_dbc WHERE ID IN (${missing.join(",")})`)) {
+    // MySQL's text: Number reads the float columns (Speed, EffectRealPointsPerLevel, EffectChainAmplitude, EffectBonusMultiplier).
+    const v = (name: string): number => Number(row[cols.indexOf(name)]);
+    const id = v("ID");
+    const effects: SpellOut["effects"] = [];
+    const valueOnly: { i: number; points: number; dieSides: number; perLevel: number }[] = [];
+    for (const i of [1, 2, 3]) {
+      const ev = (c: string): number => v(`${c}_${i}`);
+      const points = ev("EffectBasePoints") + (ev("EffectDieSides") > 0 ? 1 : 0);
+      // As in the main loop: an effect without an Effect keeps its base points (SI l.326–352).
+      if (!ev("Effect")) {
+        if (ev("EffectBasePoints") || ev("EffectDieSides") || ev("EffectRealPointsPerLevel")) valueOnly.push({ i: i - 1, points, dieSides: ev("EffectDieSides"), perLevel: ev("EffectRealPointsPerLevel") });
+        continue;
+      }
+      effects.push({ i: i - 1, effect: ev("Effect"), aura: ev("EffectAura"), points, dieSides: ev("EffectDieSides"),
+        perLevel: ev("EffectRealPointsPerLevel"), bonusMultiplier: ev("EffectBonusMultiplier"), target: ev("ImplicitTargetA"), targetB: ev("ImplicitTargetB"), radius: radiusOf(ev("EffectRadiusIndex")),
+        misc: ev("EffectMiscValue"), miscB: ev("EffectMiscValueB"), trigger: ev("EffectTriggerSpell"), amplitude: ev("EffectAuraPeriod"),
+        classMask: [1, 2, 3].map((w) => v(`EffectSpellClassMask${"ABC"[i - 1]}_${w}`) >>> 0) as [number, number, number], chain: ev("EffectChainTargets"), damageMultiplier: ev("EffectChainAmplitude"),
+        ...(ev("EffectMechanic") ? { mechanic: ev("EffectMechanic") } : {}) });
+    }
+    const attributesEx = ["AttributesEx", "AttributesEx2", "AttributesEx3", "AttributesEx4", "AttributesEx5", "AttributesEx6", "AttributesEx7"].map((c) => v(c) >>> 0);
+    spells[id] = {
+      name: row[cols.indexOf("Name_Lang_enUS")]!, rank: "", attributes: v("Attributes") >>> 0, stances: v("ShapeshiftMask"), stancesNot: v("ShapeshiftExclude"), itemClass: v("EquippedItemClass"),
+      itemSubclassMask: v("EquippedItemSubclass"), itemInventoryMask: v("EquippedItemInvTypes"), icon: v("SpellIconID"), family: v("SpellClassSet"),
+      familyFlags: [v("SpellClassMask_1") >>> 0, v("SpellClassMask_2") >>> 0, v("SpellClassMask_3") >>> 0], school: v("SchoolMask"), effects, attributesEx,
+      procFlags: v("ProcTypeMask"), procChance: v("ProcChance"), procCharges: v("ProcCharges"), dispel: v("DispelType"), ...(v("Mechanic") ? { mechanic: v("Mechanic") } : {}),
+      ...(valueOnly.length ? { valueOnly } : {}),
     };
+    if (castIds.has(id)) {
+      const cast = castTimes.row(v("CastingTimeIndex")), duration = durations.row(v("DurationIndex")), range = spellRanges.row(v("RangeIndex")), runes = runeCosts.row(v("RuneCostID"));
+      spells[id]!.cast = {
+        castTime: cast === undefined ? 0 : castTimes.i32(cast, 1), recovery: v("RecoveryTime"), categoryRecovery: v("CategoryRecoveryTime"), category: v("Category"),
+        gcdCategory: v("StartRecoveryCategory"), gcd: v("StartRecoveryTime"), duration: duration === undefined ? 0 : durations.i32(duration, 1), maxDuration: duration === undefined ? 0 : durations.i32(duration, 3),
+        powerType: v("PowerType"), manaCost: v("ManaCost"), manaCostPct: v("ManaCostPct"), range: range === undefined ? 0 : spellRanges.f32(range, 3), speed: v("Speed"), dmgClass: v("DefenseType"),
+        attributesEx: [...attributesEx], baseLevel: v("BaseLevel"), spellLevel: v("SpellLevel"), maxLevel: v("MaxLevel"), stackAmount: v("CumulativeAura"), interruptFlags: v("InterruptFlags"),
+        channelInterruptFlags: v("ChannelInterruptFlags"), maxTargets: v("MaxTargets"), rangeIndex: v("RangeIndex"), targets: v("Targets"), rangeFlags: range === undefined ? 0 : spellRanges.u32(range, 5),
+        facing: v("FacingCasterFlags"), casterAuraSpell: v("CasterAuraSpell"), preventionType: v("PreventionType"),
+        auraStates: [v("CasterAuraState"), v("TargetAuraState"), v("ExcludeCasterAuraState"), v("ExcludeTargetAuraState")],
+        visual: [v("SpellVisualID_1"), v("SpellVisualID_2")],
+        ...(runes !== undefined ? { runeCost: [1, 2, 3, 4].map((c) => runeCosts.u32(runes, c)) as [number, number, number, number] } : {}),
+      };
+    }
   }
 }
 for (const id of spellIds) if (!spells[id]) throw new Error(`neither Spell.dbc nor spell_dbc has ${id}`);
@@ -364,11 +494,21 @@ const setAttrEx = (s: SpellOut, ex: number, set: number, clear = 0) => {
   s.attributesEx[ex - 1] = ((s.attributesEx[ex - 1]! | set) & ~clear) >>> 0;
   if (s.cast) s.cast.attributesEx = [...s.attributesEx];
 };
-/** Effects[i], made when Spell.dbc leaves it empty (the export drops effects whose Effect is 0). */
+/**
+ * Effects[i], made when Spell.dbc leaves it empty (the export drops effects whose Effect is 0). A fix that sets only the
+ * Effect keeps the DBC's BasePoints and DieSides (SpellEffectInfo holds them for every index, SI l.326–352): Elemental
+ * Oath's SPELLMOD_EFFECT2 is 10 (SIC l.332–339), so the effect takes its valueOnly entry's points.
+ */
 const effectOf = (s: SpellOut, i: number): SpellOut["effects"][number] => {
   let e = s.effects.find((x) => x.i === i);
   if (!e) {
-    e = { i, effect: 0, aura: 0, points: 0, dieSides: 0, perLevel: 0, bonusMultiplier: 0, target: 0, targetB: 0, radius: 0, misc: 0, miscB: 0, trigger: 0, amplitude: 0, classMask: [0, 0, 0] };
+    const held = s.valueOnly?.find((x) => x.i === i);
+    e = { i, effect: 0, aura: 0, points: held?.points ?? 0, dieSides: held?.dieSides ?? 0, perLevel: held?.perLevel ?? 0, bonusMultiplier: 0, target: 0, targetB: 0, radius: 0, misc: 0, miscB: 0, trigger: 0, amplitude: 0,
+      classMask: [0, 0, 0], chain: 0, damageMultiplier: 1 };
+    if (held) {
+      s.valueOnly = s.valueOnly!.filter((x) => x !== held);
+      if (!s.valueOnly.length) delete s.valueOnly;
+    }
     s.effects.push(e);
     s.effects.sort((a, b) => a.i - b.i);
   }
@@ -398,6 +538,8 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[51466, 51470], (s) => { const e = effectOf(s, 1); e.effect = 6; e.aura = 107; e.misc = 12; classMask(s, 1, [0, 0x00004000, 0]); }],
   // SIC l.347–351: Natural Shapeshifter's duration 21 (only cast spells carry a duration).
   [[16834, 16835], (s) => { if (s.cast) { const d = durations.row(21)!; s.cast.duration = durations.i32(d, 1); s.cast.maxDuration = durations.i32(d, 3); } }],
+  // SIC l.385–391: Wind Shear's effect 1 SPELL_EFFECT_MODIFY_THREAT_PERCENT 125, BasePoints −6.
+  [[57994], (s) => { const e = effectOf(s, 1); e.effect = 125; e.points = -6 + (e.dieSides > 0 ? 1 : 0); }],
   // SIC l.408–412: Marked for Death.
   [[53241, 53243, 53244, 53245, 53246], (s) => classMask(s, 0, [399361, 276955137, 1])],
   // SIC l.414–421: Exploit Weakness, Devious Minds: TARGET_UNIT_CASTER 1, TARGET_UNIT_PET 5 (SD l.1414, 1418).
@@ -418,6 +560,17 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[34490, 41084, 42671], (s) => { if (s.cast) s.cast.speed = 0; }],
   // SIC l.772–776: Killing Spree.
   [[51690], (s) => setAttrEx(s, 1, ATTR1_ALLOW_WHILE_STEALTHED)],
+  // SIC l.778–784: Blood Tap's visual 47804 (EffectActivateRune's cast): effects 1 and 2 removed, RuneCostID 442 (SpellRuneCost.dbc:
+  // no runes, no runic power).
+  [[47804], (s) => {
+    effectOf(s, 1).effect = 0;
+    effectOf(s, 2).effect = 0;
+    const r = runeCosts.row(442);
+    if (r === undefined) throw new Error("SIC l.778–784: SpellRuneCost.dbc has no row 442");
+    if (s.cast) s.cast.runeCost = [1, 2, 3, 4].map((c) => runeCosts.u32(r, c)) as [number, number, number, number];
+  }],
+  // SIC l.840–844: Pestilence's effect 2 TargetA TARGET_DEST_TARGET_ENEMY 53 (Spell.dbc: TARGET_DEST_DEST 87).
+  [[50842], (s) => { effectOf(s, 2).target = 53; }],
   // SIC l.846–851: Horn of Winter.
   [[57330, 57623], (s) => { effectOf(s, 1).target = 0; setAttrEx(s, 2, ATTR2_IGNORE_LINE_OF_SIGHT); }],
   // SIC l.898–902: Frost Strike.
@@ -450,6 +603,15 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[50720], (s) => { s.family = 4; }],
   // SIC l.1235–1254: Spiritual Healing, Divine Providence, Twin Disciplines affect Prayer of Mending.
   [[14898, 15349, 15354, 15355, 15356, 47562, 47564, 47565, 47566, 47567, 47586, 47587, 47588, 52802, 52803], (s) => orClassMask(s, 0, 1, 0x20)],
+  // The boss modules' damage spells (moduleSpells), SIC l.2772–2876. Saber Lash (Bone Slice): effect 0 radius EFFECT_RADIUS_5_YARDS 8
+  // (SpellMgr.h l.409). Impaled: effect 0 (the stun) removed. Coldflame's damage: radius EFFECT_RADIUS_3_YARDS 15 (SpellMgr.h l.416),
+  // SPELL_ATTR4_NO_CAST_LOG 0x1 (SD l.518) cleared. Bone Storm's tick and Boiling Blood: radius EFFECT_RADIUS_100_YARDS 12
+  // (SpellMgr.h l.413). Mark of the Fallen Champion's damage: SPELL_ATTR3_SUPPRESS_CASTER_PROCS cleared.
+  [[69055], (s) => { effectOf(s, 0).radius = radiusOf(8); }],
+  [[69065], (s) => { effectOf(s, 0).effect = 0; }],
+  [[69146], (s) => { effectOf(s, 0).radius = radiusOf(15); setAttrEx(s, 4, 0, 0x1); }],
+  [[69075, 72385], (s) => { effectOf(s, 0).radius = radiusOf(12); }],
+  [[72255], (s) => setAttrEx(s, 3, 0, ATTR3_SUPPRESS_CASTER_PROCS)],
   // SIC l.3684–3693: Bauble of True Blood, Althor's Abacus: SPELL_DAMAGE_CLASS_MAGIC, spell level 0 (cast spells only).
   [[71646, 71607, 71610, 71641], (s) => { if (s.cast) { s.cast.dmgClass = 1; s.cast.spellLevel = 0; } }],
   // SIC l.3891–3897: Light's Beacon.
@@ -470,9 +632,10 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
     const e = effectOf(s, 1); e.effect = 6; e.target = 6; e.aura = 4; e.trigger = debuff;
   }]),
 ];
-for (const [ids, fix] of CORRECTIONS) for (const id of ids) if (spells[id]) fix(spells[id]!);
+// Both stores take them: a module spell is a spell AzerothCore corrects like any other.
+for (const store of [spells, moduleSpells]) for (const [ids, fix] of CORRECTIONS) for (const id of ids) if (store[id]) fix(store[id]!);
 // SIC l.5248–5329, for every spell.
-for (const [id, s] of Object.entries(spells)) {
+for (const [id, s] of [...Object.entries(spells), ...Object.entries(moduleSpells)]) {
   for (const e of s.effects) {
     // SIC l.5258–5270: a charge or jump without speed and family moves at SPEED_CHARGE 42 (MotionMaster.h l.136).
     if ([96, 149, 41, 42, 138].includes(e.effect) && s.cast && !s.cast.speed && !s.family) s.cast.speed = 42;
@@ -487,6 +650,9 @@ for (const [id, s] of Object.entries(spells)) {
   if (s.family === 9 && s.familyFlags[0] & 0x00020000) { setAttrEx(s, 6, ATTR6_NO_CATEGORY_COOLDOWN_MODS); if (s.cast) s.cast.recovery = 10000; }
   // SIC l.5324–5328: Recklessness, Shield Wall, Retaliation (only cast spells carry a category).
   if (s.cast?.category === 132 && s.family === 4) setAttrEx(s, 6, ATTR6_NO_CATEGORY_COOLDOWN_MODS);
+  // An effect a fix made but left without an Effect gives its base points back to valueOnly (effectOf took them).
+  for (const e of s.effects) if (e.effect === 0 && (e.points || e.dieSides || e.perLevel))
+    s.valueOnly = [...(s.valueOnly ?? []), { i: e.i, points: e.points, dieSides: e.dieSides, perLevel: e.perLevel }].sort((a, b) => a.i - b.i);
   s.effects = s.effects.filter((e) => e.effect !== 0);
 }
 // The closure above read Spell.dbc before the corrections: no correction may add a trigger it did not follow.
@@ -494,14 +660,95 @@ for (const [id, s] of Object.entries(spells)) for (const e of s.effects) {
   const triggers = e.trigger && ((TRIGGER_AURA_EFFECTS.has(e.effect) && [42, 23, 231, 227].includes(e.aura)) || [64, 32, 142, 148].includes(e.effect));
   if (triggers && !spells[e.trigger] && spellDbc.row(e.trigger) !== undefined) throw new Error(`spell ${id}: a correction makes it trigger ${e.trigger}, which the closure did not export`);
 }
-// AzerothCore's coefficients and threat for the kits (U l.8628–8660: spell_bonus_data before the
-// effect's BonusMultiplier; TM l.716–727: spell_threat's pctMod).
-const kitList = [...kitIds].join(",");
+// The boss modules' casts (src/engine/bosses/casts.ts: MODULE_CASTS, and MODULE_INSTANTS for the school lock's check) as
+// EffectInterruptCast reads the cast it ends (SE l.3953–3958) and CheckCast the lock (S l.5913): the name
+// (field 136, enGB), SchoolMask 225, PreventionType 214, InterruptFlags 31, ChannelInterruptFlags 33. SpellInfoCorrections names
+// one of them: SIC l.2812–2831, Blood Nova 72378's effect 0 radius 100 yd (not exported); none touches these fields.
+const moduleCasts: Record<number, { name: string; school: number; preventionType: number; interruptFlags: number; channelInterruptFlags: number }> = {};
+for (const id of [...MODULE_CASTS, ...MODULE_INSTANTS]) {
+  const row = spellDbc.row(id);
+  if (row === undefined) throw new Error(`module cast ${id} (bosses/casts.ts) is not in Spell.dbc`);
+  moduleCasts[id] = { name: spellDbc.localized(row, 136, "enGB"), school: spellDbc.u32(row, 225), preventionType: spellDbc.u32(row, 214),
+    interruptFlags: spellDbc.u32(row, 31), channelInterruptFlags: spellDbc.u32(row, 33) };
+}
+// The boss modules' creatures (src/engine/bosses/entries.ts) and their other difficulties' entries (creature_template
+// difficulty_entry_1–3, by Difficulty RAID_DIFFICULTY_10MAN_NORMAL 0 … 25MAN_HEROIC 3; Creature::InitEntry takes the difficulty's
+// template, whose CreatureImmunitiesId LoadTemplateImmunities applies, CR l.700, l.2271–2305), each with its creature_immunities row (SpellMgr::LoadCreatureImmunities SM l.65–106: MechanicsMask is a
+// bitset of MAX_MECHANIC, bit i mechanic i; Effects and Auras comma lists; no row: no template immunity), and its type
+// (Creature::IsImmunedToSpellEffect reads CREATURE_TYPE_MECHANICAL, CR l.2347).
+const creatureEntries: Record<number, [number, number, number, number]> = {};
+const creatureImmunities: Record<number, { type: number; school: number; dispel: number; mechanic: number; effects: number[]; auras: number[]; immuneAoE: boolean; immuneChain: boolean }> = {};
+{
+  const templates = new Map(query("SELECT entry, type, CreatureImmunitiesId, difficulty_entry_1, difficulty_entry_2, difficulty_entry_3 FROM creature_template").map((r) => [Number(r[0]), r.map(Number)]));
+  const rows = new Map(query("SELECT ID, SchoolMask, DispelTypeMask, MechanicsMask, Effects, Auras, ImmuneAoE, ImmuneChain FROM creature_immunities").map((r) => [Number(r[0]), r]));
+  const list = (text: string | undefined): number[] => (text && text !== "NULL" ? text.split(",").filter((x) => x.trim()).map(Number) : []);
+  for (const entry of MODULE_ENTRIES) {
+    const t = templates.get(entry);
+    if (!t) throw new Error(`creature ${entry} (bosses/entries.ts) is not in creature_template`);
+    // Creature::InitEntry (CR l.491–515): the spawn mode's difficulty_entry, else for a raid heroic the normal of its size, else the
+    // one below: 10N the entry, 25N difficulty_entry_1, 10H difficulty_entry_2 or 10N, 25H difficulty_entry_3 or 25N.
+    const n25 = t[3]! || entry;
+    creatureEntries[entry] = [entry, n25, t[4]! || entry, t[5]! || n25];
+    for (const e of creatureEntries[entry]) {
+      const te = templates.get(e);
+      if (!te) throw new Error(`creature ${e} (a difficulty of ${entry}) is not in creature_template`);
+      const r = te[2] ? rows.get(te[2]) : undefined;
+      if (te[2] && !r) throw new Error(`creature ${e}: its CreatureImmunitiesId ${te[2]} has no creature_immunities row`);
+      // MechanicsMask is a uint64; the masks here stay below 2^53, so a Number holds them exactly.
+      if (r && BigInt(r[3]!) > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error(`creature_immunities ${te[2]}: a MechanicsMask above 2^53 is not built`);
+      creatureImmunities[e] = { type: te[1]!, school: r ? Number(r[1]) : 0, dispel: r ? Number(r[2]) : 0, mechanic: r ? Number(r[3]) : 0, effects: list(r?.[4]), auras: list(r?.[5]),
+        immuneAoE: r?.[6] === "1", immuneChain: r?.[7] === "1" };
+    }
+  }
+}
+// The same entries' combat data for the melee code (boss.ts CreatureCombat, data.ts creatureCombatOf), per difficulty entry
+// (Creature::InitEntry takes the difficulty's template, CR l.491–515):
+// - worldBoss: type_flags & CREATURE_TYPE_FLAG_BOSS_MOB 4 (Creature::isWorldBoss, Creature.h l.122–128);
+// - armor: ceil(creature_classlevelstats.BaseArmor × ArmorModifier) for the creature's level and unit_class
+//   (CreatureBaseStats::GenerateArmor CD l.327–330, Creature.cpp l.646–648); a creature whose minlevel and maxlevel differ
+//   is an error (SelectLevel would roll its level);
+// - boundingRadius: creature_model_info.BoundingRadius × creature_template_model.DisplayScale in float (Creature.cpp l.539,
+//   l.3599), of the first valid model (lowest Idx with a display, CreatureTemplate::GetFirstValidModel CR l.142–149). The
+//   server picks a creature's model at random by Probability (ObjectMgr::ChooseDisplayId); a creature whose models differ
+//   in radius takes the first one's here: the Blood Beast 38508 (models 31107, 31163, 31164: 0.9, 0.85, 0.8; an open point).
+const creatureCombat: Record<number, { worldBoss: boolean; type: number; flagsExtra: number; armor: number; boundingRadius: number }> = {};
+{
+  const f32 = Math.fround;
+  const ids = [...new Set(Object.values(creatureEntries).flat())].join(",");
+  const templates = new Map(query(`SELECT entry, type_flags, type, flags_extra, unit_class, ArmorModifier, minlevel, maxlevel FROM creature_template WHERE entry IN (${ids})`)
+    .map((r) => [Number(r[0]), r.map(Number)]));
+  const models = new Map<number, number[]>();
+  for (const r of query(`SELECT m.CreatureID, m.DisplayScale, i.BoundingRadius FROM creature_template_model m JOIN creature_model_info i ON i.DisplayID = m.CreatureDisplayID WHERE m.CreatureDisplayID <> 0 AND m.CreatureID IN (${ids}) ORDER BY m.CreatureID, m.Idx`))
+    if (!models.has(Number(r[0]))) models.set(Number(r[0]), [Number(r[1]), Number(r[2])]);
+  const armorRows = new Map(query("SELECT level, class, BaseArmor FROM creature_classlevelstats").map((r) => [`${r[0]}/${r[1]}`, Number(r[2])]));
+  for (const e of new Set(Object.values(creatureEntries).flat())) {
+    const t = templates.get(e)!;
+    const [, typeFlags, type, flagsExtra, unitClass, armorModifier, minLevel, maxLevel] = t as [number, number, number, number, number, number, number, number];
+    if (minLevel !== maxLevel) throw new Error(`creature ${e}: minlevel ${minLevel} and maxlevel ${maxLevel} differ (a rolled level is not built)`);
+    const baseArmor = armorRows.get(`${minLevel}/${unitClass}`);
+    if (baseArmor === undefined) throw new Error(`creature ${e}: no creature_classlevelstats row for level ${minLevel}, class ${unitClass}`);
+    const model = models.get(e);
+    if (!model) throw new Error(`creature ${e}: no creature_template_model with a creature_model_info row`);
+    creatureCombat[e] = { worldBoss: (typeFlags & 4) !== 0, type, flagsExtra, armor: Math.ceil(f32(baseArmor * f32(armorModifier))),
+      boundingRadius: f32(f32(model[1]!) * f32(model[0]!)) };
+  }
+}
+
+// AzerothCore's coefficients and threat for every cast spell (U l.8650–8680: spell_bonus_data before the effect's
+// BonusMultiplier; S l.5790–5845 and TM l.716–727: spell_threat's flatMod, pctMod and apPctMod). A spell without its
+// own row takes its chain's first rank's (SM l.959–988).
+const firstRankOf = (id: number): number | undefined => { const chain = chainOfSpell.get(id); return chain && chain[0] !== id ? chain[0] : undefined; };
+const bonusRows = new Map(query("SELECT entry, direct_bonus, dot_bonus, ap_bonus, ap_dot_bonus FROM spell_bonus_data").map(([entry, ...v]) => [Number(entry), v.map(Number)]));
+const threatRows = new Map(query("SELECT entry, flatMod, pctMod, apPctMod FROM spell_threat").map(([entry, ...v]) => [Number(entry), v.map(Number)]));
 const spellBonus: Record<number, { direct: number; dot: number; ap: number; apDot: number }> = {};
-for (const [entry, direct, dot, ap, apDot] of query(`SELECT entry, direct_bonus, dot_bonus, ap_bonus, ap_dot_bonus FROM spell_bonus_data WHERE entry IN (${kitList})`))
-  spellBonus[Number(entry)] = { direct: Number(direct), dot: Number(dot), ap: Number(ap), apDot: Number(apDot) };
-const spellThreat: Record<number, number> = {};
-for (const [entry, pct] of query(`SELECT entry, pctMod FROM spell_threat WHERE entry IN (${kitList})`)) spellThreat[Number(entry)] = Number(pct);
+const spellThreat: Record<number, { flat: number; pct: number; apPct: number }> = {};
+for (const id of castIds) {
+  const first = firstRankOf(id);
+  const b = bonusRows.get(id) ?? (first !== undefined ? bonusRows.get(first) : undefined);
+  if (b) spellBonus[id] = { direct: b[0]!, dot: b[1]!, ap: b[2]!, apDot: b[3]! };
+  const t = threatRows.get(id) ?? (first !== undefined ? threatRows.get(first) : undefined);
+  if (t) spellThreat[id] = { flat: t[0]!, pct: t[1]!, apPct: t[2]! };
+}
 // spell_proc (SM l.2047–2201) and spell_script_names (ObjectMgr::LoadSpellScriptNames, ObjectMgr.cpp l.6353–6403),
 // by rank: a negative id is every rank of the chain it starts; a negative id that is not a first rank is skipped
 // (SM l.2083–2090, ObjectMgr.cpp l.6391–6397).
@@ -529,6 +776,12 @@ for (const id of Object.keys(spells).map(Number)) {
   ranks[id] = chain.indexOf(id) + 1;
   rankChains[chain[0]!] = chain;
 }
+// The chains the scripts ask GetAuraOfRankedSpell for without an exported rank (scripts/casts.ts SCRIPT_RANK_CHAINS).
+for (const first of SCRIPT_RANK_CHAINS) {
+  const chain = chainOfSpell.get(first);
+  if (!chain || chain[0] !== first) throw new Error(`SCRIPT_RANK_CHAINS: ${first} is not the first rank of a spell_ranks chain`);
+  rankChains[first] = chain;
+}
 // Proc conditions (CONDITION_SOURCE_TYPE_SPELL_PROC 24, SA l.2323–2327) are not built: the spells that have them
 // are listed, and data.ts procOf throws for them (Revitalize 48545: not on Mutated Abomination 70405).
 const procConditioned = query("SELECT DISTINCT SourceEntry FROM conditions WHERE SourceTypeOrReferenceId = 24").map(([id]) => Number(id)).filter((id) => spells[id]);
@@ -536,5 +789,6 @@ const procConditioned = query("SELECT DISTINCT SourceEntry FROM conditions WHERE
 writeFileSync(OUT, `${JSON.stringify({
   source: `node tools/character-data.ts: acore_world (player_class_stats, player_race_stats, item_template), the client's DBCs (ItemSet, TalentTab, Talent, GlyphProperties, gt*, Spell, SpellRadius, spell_bonus_data, spell_threat, spell_proc, spell_script_names, spell_ranks), ${PREMADE}`,
   level: LEVEL, classes, races, specs, items, itemSets, gt, spells, enchantments, enhancements, spellBonus, spellThreat, spellProc, procConditioned, spellScripts, ranks, rankChains,
+  moduleCasts, moduleSpells, absentSpells: [...absent].sort((a, b) => a - b), creatureEntries, creatureImmunities, creatureCombat,
 }, null, 1)}\n`);
 console.log(`wrote ${OUT}: ${Object.keys(classes).length} classes, ${Object.keys(specs).length} specs, ${Object.keys(items).length} items, ${Object.keys(itemSets).length} sets, ${Object.keys(spells).length} spells`);

@@ -1,0 +1,243 @@
+// The swing timer and the next-melee slot (stage S2a1, docs/superpowers/specs/2026-11-23-blood-dk-s2-design.md "Melee"):
+// each hand's m_attackTimer as the exact ms it reaches 0, the swing in Player::Update (PU l.158–225), the reset at a
+// cast's end (S l.4095–4106, l.4179–4196), CURRENT_MELEE_SPELL (U l.2814–2840). The runner runs the swings at their exact
+// ms; a server swings at its first update past them, dropping the overshoot (U l.769–772), so S2b compares within one
+// update.
+// swing.ts, cast.ts and castable.ts import each other's functions: function declarations read only inside functions,
+// which ES modules bind before any of the files runs.
+
+import type { Aura, Unit, World } from "../types.ts";
+import { MELEE_SPECS } from "../character/specs.ts";
+import { ATTR, AURA_EFFECTS, hasAttr, recordOf, spellInfo, type SpellInfo } from "./data.ts";
+import { auraEffectsOf, heldAmount, isAffected, type CastContext } from "./mods.ts";
+import { auraHooks } from "./hooks.ts";
+import type { CasterState } from "./state.ts";
+import { checkHeldMeleeStats, creatureOf, hasInArc, swing, weaponOfHand, withinMeleeRange, type Hand } from "./melee.ts";
+import { distSq, launch } from "./cast.ts";
+import { checkNextMelee, NO_POWER } from "./castable.ts";
+
+const f = Math.fround;
+
+/** SPELL_INTERRUPT_FLAG_INTERRUPT (SpellDefines.h l.37); SPELL_AURA_IGNORE_MELEE_RESET (SAD l.335); MIN_MELEE_REACH (ObjectDefines.h l.46). */
+const INTERRUPT_FLAG_INTERRUPT = 0x8, IGNORE_MELEE_RESET = 272, MIN_MELEE_REACH = 2;
+
+/** The spell in CURRENT_MELEE_SPELL: its target, its cost as computed at its prepare (m_powerCost, taken in Spell::_cast's TakePower) and its cast's context. */
+export interface NextMelee { spell: number; target: number; cost: number; ctx: CastContext }
+
+/** A unit's melee (in CasterState.melee). */
+export interface MeleeState {
+  /** The unit it attacks (UNIT_STATE_MELEE_ATTACKING, Unit::m_attacking), or null. */
+  target: number | null;
+  /** When each hand's timer reaches 0, exact ms; `off` null without an off-hand weapon. */
+  main: number;
+  off: number | null;
+  /**
+   * The earliest ms a swing may come: after a cast's end (UNIT_STATE_CASTING blocks it, PU l.158) and the attack's start;
+   * the off hand's one ms after a main-hand swing (it swings in a later update, PU l.211–212).
+   */
+  resume: number;
+  offResume: number;
+  /** CURRENT_MELEE_SPELL. */
+  next: NextMelee | null;
+}
+
+/** The timers at 0 (U l.367–369): a fresh attack's main hand swings at once (isAttackReady, Unit.h l.895: timer ≤ 0). */
+export function initMelee(unit: Unit, at: number): MeleeState {
+  return { target: null, main: at, off: unit.sheet?.offHand ? at : null, resume: at, offResume: at, next: null };
+}
+
+const isMeleeSpec = (unit: Unit): boolean => MELEE_SPECS.has(`${unit.cls}:${unit.role}`);
+const stateOf = (unit: Unit): CasterState | undefined => unit.ai.caster as CasterState | undefined;
+
+/**
+ * Unit::Attack (U l.7109–7262) with melee: it attacks `target` from `at`; the main hand's timer keeps its value. A new
+ * attack (not attacking before, l.7162) with an off-hand weapon puts the off hand's timer at least at the main hand's +
+ * int32(CalculatePct(UNIT_FIELD_BASEATTACKTIME, 50)) (l.7254–7257; the field is the main hand's float). A switch from
+ * another target interrupts CURRENT_MELEE_SPELL (l.7187): the slot empties. Only a melee spec.
+ */
+export function startAttack(unit: Unit, target: number, at: number): void {
+  if (!isMeleeSpec(unit)) throw new Error(`${unit.name} (${unit.cls}:${unit.role}) is not a melee spec (specs.ts MELEE_SPECS)`);
+  const state = stateOf(unit);
+  if (!state) throw new Error(`${unit.name} attacks but is not a caster (enableCaster)`);
+  const m = state.melee;
+  if (m.target === null && m.off !== null) {
+    const left = (t: number): number => Math.max(0, t - at);
+    const delay = Math.trunc(f(f(weaponOfHand(unit, 0).baseAttackTime * 50) / 100));
+    m.off = at + Math.max(left(m.off), left(m.main) + delay);
+  }
+  if (m.target !== null && m.target !== target) m.next = null;
+  m.target = target;
+  m.resume = Math.max(m.resume, at);
+}
+
+/**
+ * Unit::AttackStop (U l.7270–7300): no more swings, and InterruptSpell(CURRENT_MELEE_SPELL) (l.7284) empties the slot. The
+ * spell waits in SPELL_STATE_PREPARING, whose Spell::cancel undoes no GCD (CancelGlobalCooldown only for
+ * CURRENT_GENERIC_SPELL, S l.9323) and no cost (taken in _cast).
+ */
+export function stopAttack(unit: Unit): void {
+  const state = stateOf(unit);
+  if (state) { state.melee.target = null; state.melee.next = null; }
+}
+
+/** SPELL_AURA_MOD_MELEE_HASTE 138, MOD_MELEE_RANGED_HASTE 192 (both hands), MELEE_SLOW 193 and 252 (HandleModCombatSpeedPct) (SAD l.201, 255–256, 315; SAE l.4794–4857). */
+const MELEE_HASTE = 138, MELEE_RANGED_HASTE = 192, MELEE_SLOW = 193, COMBAT_SPEED_252 = 252;
+/**
+ * The held haste auras whose exclusive same-effect spell group was checked (HandleModMeleeSpeedPct's
+ * GetHighestExclusiveSameEffectSpellGroupValue, SAE l.4849–4851; spell_group is not exported): 58578 Icy Talons has no
+ * spell_group row (checked 23 Nov 2026). Any other held one is an error until its group is checked.
+ */
+const HASTE_GROUP_CHECKED: ReadonlySet<number> = new Set([58578]);
+
+const isHaste = (aura: number): boolean => aura === MELEE_HASTE || aura === MELEE_RANGED_HASTE;
+
+/**
+ * The hand's UNIT_FIELD_BASEATTACKTIME and m_modAttackSpeedPct with the held haste auras applied in the order held
+ * (ApplyAttackTimePercentMod U l.13136–13152 with ApplyPercentModFloatVar U l.13129–13132): from the sheet's field and
+ * percent (its passive auras and rating), a positive amount × 100 / (100 + v), a negative one × (100 − v) / 100 (−v
+ * applied, l.13145–13148). The server applies and removes each as it comes, so after a removal its floats can differ from
+ * this recomputation by an ulp (a swing by 1 ms; S2b measures it). MELEE_SLOW and 252 held are not built (an error), nor
+ * a held haste aura whose spell group is not checked (HASTE_GROUP_CHECKED). `without`: an aura left out (the state before
+ * it came); `extra`: an aura added at the end (the state before it went).
+ */
+export function attackSpeedOf(unit: Unit, hand: Hand, without?: Aura, extra?: Aura): { field: number; pct: number } {
+  const w = weaponOfHand(unit, hand);
+  let field = f(w.baseAttackTime), pct = f(w.speedPct);
+  for (const aura of extra ? [...unit.auras, extra] : unit.auras) {
+    if (aura === without) continue;
+    for (const e of recordOf(aura.spell)?.effects ?? []) {
+      if (!AURA_EFFECTS.has(e.effect)) continue;
+      if (e.aura === MELEE_SLOW || e.aura === COMBAT_SPEED_252) throw new Error(`${unit.name} holds aura ${aura.spell} (type ${e.aura}): its attack speed change (HandleModCombatSpeedPct SAE l.4806–4828) is not built`);
+      if (!isHaste(e.aura)) continue;
+      if (!HASTE_GROUP_CHECKED.has(aura.spell)) throw new Error(`${unit.name} holds haste aura ${aura.spell}: its exclusive spell group (SAE l.4849–4851) is not checked (swing.ts HASTE_GROUP_CHECKED)`);
+      const v = heldAmount(aura, e);
+      const by = v > 0 ? f(100 / f(100 + v)) : f(f(100 - v) / 100);
+      field = f(field * by); pct = f(pct * by);
+    }
+  }
+  return { field, pct };
+}
+
+/** GetAttackTime (Unit.h l.923–927): uint32 of the field over the percent. */
+const attackTimeOf = (s: { field: number; pct: number }): number => Math.trunc(f(s.field / s.pct));
+
+/**
+ * The hand's swing time (resetAttackTimer U l.769–772): int32(GetAttackTime × m_modAttackSpeedPct), with the held haste
+ * (attackSpeedOf). Without any it is the sheet's `swing`, computed the same way.
+ */
+function swingOf(unit: Unit, hand: Hand): number {
+  checkHeldMeleeStats(unit);
+  const s = attackSpeedOf(unit, hand);
+  return Math.trunc(f(attackTimeOf(s) * s.pct));
+}
+/** swingOf, for the tests. */
+export const swingTime = swingOf;
+/**
+ * Unit::GetAttackTime (Unit.h l.923–927) of the hand: the field over m_modAttackSpeedPct, which is the attack time without the
+ * haste (both carry each haste aura alike, ApplyAttackTimePercentMod U l.13141–13149); parry haste reads it (melee.ts parryHaste).
+ */
+export function getAttackTime(unit: Unit, hand: Hand): number {
+  checkHeldMeleeStats(unit);
+  return attackTimeOf(attackSpeedOf(unit, hand));
+}
+
+/**
+ * ApplyAttackTimePercentMod's timer (U l.13138–13151) when a haste aura comes or goes at `at`: each hand's remaining timer
+ * keeps its share, uint32(GetAttackTime × newPct × max(timer, 0) / (GetAttackTime_old × oldPct)). Called through hooks.ts
+ * auraHooks.changed for a runner melee unit; nothing for any other unit or aura. 138 and 192 change the main and the off
+ * hand (SAE l.4794–4804, l.4842–4857; 192's ranged hand is not built: the runner has none).
+ */
+export function rescaleOnHaste(_world: World, unit: Unit, aura: Aura, applied: boolean, at: number): void {
+  const state = stateOf(unit);
+  if (!state || !isMeleeSpec(unit) || !recordOf(aura.spell)?.effects.some((e) => AURA_EFFECTS.has(e.effect) && isHaste(e.aura))) return;
+  for (const hand of [0, 1] as const) {
+    const timer = hand === 0 ? state.melee.main : state.melee.off;
+    if (timer === null) continue;
+    const now = attackSpeedOf(unit, hand), before = applied ? attackSpeedOf(unit, hand, aura) : attackSpeedOf(unit, hand, undefined, aura);
+    const remaining = f(f(Math.max(timer - at, 0)) / f(attackTimeOf(before) * before.pct));
+    const next = at + Math.trunc(f(f(attackTimeOf(now) * now.pct) * remaining));
+    if (hand === 0) state.melee.main = next; else state.melee.off = next;
+  }
+}
+auraHooks.on(rescaleOnHaste);
+
+/** The hand that swings next and when, or null: attacking a living unit, alive, not casting (PU l.158). */
+export function swingDue(world: World, unit: Unit, state: CasterState): { at: number; hand: Hand } | null {
+  const m = state.melee;
+  if (!unit.alive || m.target === null || state.casting || !world.units[m.target]?.alive) return null;
+  const main = Math.max(m.main, m.resume);
+  const off = m.off === null ? Infinity : Math.max(m.off, m.resume, m.offResume);
+  return off < main ? { at: off, hand: 1 } : { at: main, hand: 0 };
+}
+
+/**
+ * Unit::IsWithinBoundaryRadius (U l.828–836): the exact 3D distance (IsInDist, Position.h l.226–229: no object sizes)
+ * below max(the victim's UNIT_FIELD_BOUNDINGRADIUS, MIN_MELEE_REACH); a player victim is not built (creatureOf).
+ */
+function withinBoundaryRadius(world: World, unit: Unit, victim: Unit): boolean {
+  const r = f(Math.max(f(creatureOf(world, victim).boundingRadius), MIN_MELEE_REACH));
+  return distSq(unit, victim) < f(r * r);
+}
+
+/**
+ * Player::Update's melee for the hand due at `at` (PU l.158–225):
+ * - out of melee range its timer is 100 ms (l.177–184, l.215–216);
+ * - outside 120° in front, unless within the victim's boundary radius, the main hand's timer is 100 ms, for either hand
+ *   (l.186–193, l.217–218), so a failing off hand tries again in the next ms;
+ * - else AttackerStateUpdate, and the hand's timer reset; after the main hand the off hand waits for a later update
+ *   (l.211–212).
+ */
+export function runSwing(world: World, unit: Unit, state: CasterState, hand: Hand, at: number): void {
+  const m = state.melee;
+  const victim = world.units[m.target!]!;
+  if (!withinMeleeRange(unit, victim)) {
+    if (hand === 0) m.main = at + 100; else m.off = at + 100;
+    return;
+  }
+  if (!withinBoundaryRadius(world, unit, victim) && !hasInArc(unit, victim, (2 * Math.PI) / 3)) {
+    m.main = at + 100;
+    if (hand === 1) m.offResume = at + 1;
+    return;
+  }
+  attackerStateUpdate(world, unit, state, victim, hand, at);
+  if (hand === 0) { m.main = at + swingOf(unit, 0); m.offResume = at + 1; }
+  else m.off = at + swingOf(unit, 1);
+}
+
+/**
+ * AttackerStateUpdate (U l.2767–2874): on the main hand, the slot's spell in place of the white hit after its
+ * CheckCast(false); short of power (SPELL_FAILED_NO_POWER: runes, runic power or mana, castable.ts NO_POWER) the white hit anyway, any other failure no swing (l.2814–2840); else the white swing.
+ * The slot is emptied either way (finish, or cast(true)).
+ */
+function attackerStateUpdate(world: World, unit: Unit, state: CasterState, victim: Unit, hand: Hand, at: number): void {
+  const next = hand === 0 ? state.melee.next : null;
+  if (next) {
+    state.melee.next = null;
+    const refusal = checkNextMelee(world, unit, next, at);
+    if (refusal === null) { launch(world, unit, state, spellInfo(next.spell), world.units[next.target]!, at, next.cost, next.ctx); return; }
+    if (!NO_POWER.has(refusal)) return;
+  }
+  swing(world, unit, victim, hand, at);
+}
+
+/**
+ * Spell::_cast's reset of the swing timers (S l.4095–4106, l.4179–4196) with IsAutoActionResetSpell (S l.8453–8466), for a
+ * melee spec's cast: not triggered, SPELL_INTERRUPT_FLAG_INTERRUPT, not an instant with DOESNT_RESET_SWING_TIMER_IF_INSTANT,
+ * not DO_NOT_RESET_COMBAT_TIMERS, no IGNORE_MELEE_RESET aura for it, not a spell with a cast time made instant
+ * (m_casttime 0 with CalcCastTime, l.4181–4184).
+ */
+export function resetSwingOnCast(unit: Unit, state: CasterState, spell: SpellInfo, ctx: CastContext, at: number): void {
+  if (!isMeleeSpec(unit) || ctx.triggered || !(spell.cast.interruptFlags & INTERRUPT_FLAG_INTERRUPT)) return;
+  const castTime = ctx.castTime ?? 0;
+  if (!castTime && hasAttr(spell, ATTR.DOESNT_RESET_SWING_TIMER_IF_INSTANT)) return;
+  if (hasAttr(spell, ATTR.DO_NOT_RESET_COMBAT_TIMERS)) return;
+  if (auraEffectsOf(unit).some((e) => e.aura === IGNORE_MELEE_RESET && isAffected(spell, e.family, e.classMask))) return;
+  if (castTime === 0 && spell.cast.castTime > 0) return;
+  state.melee.main = at + swingOf(unit, 0);
+  if (state.melee.off !== null) state.melee.off = at + swingOf(unit, 1);
+}
+
+/** A cast with a cast time or a channel under SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS suspends the timers (U l.591–625): not built. */
+export function checkTimersSuspended(spell: SpellInfo): void {
+  if (hasAttr(spell, ATTR.DO_NOT_RESET_COMBAT_TIMERS)) throw new Error(`spell ${spell.id}: a cast that suspends the swing timers (SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS, U l.591–625) is not built`);
+}

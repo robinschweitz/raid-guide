@@ -65,6 +65,7 @@ if (command === "setup") {
     for i=1,5 do local base,stat=UnitStat('player',i) s['stat'..i]=stat end
     local _,armor=UnitArmor('player') s.armor=armor
     local b,p,n=UnitAttackPower('player') s.ap=b+p+n
+    local mn,mx=UnitDamage('player') s.minDamage=mn s.maxDamage=mx
     local rb,rp,rn=UnitRangedAttackPower('player') s.rap=rb+rp+rn
     s.sp=GetSpellBonusDamage(3) s.heal=GetSpellBonusHealing()
     s.meleeCrit=GetCritChance() s.spellCrit=GetSpellCritChance(3) s.rangedCrit=GetRangedCritChance()

@@ -5,6 +5,7 @@ import type { Playbook } from "../src/engine/playbook.ts";
 import { simulate } from "../src/engine/recording.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import { fightSeconds, meterParts, meterRows, meterSpells } from "../src/tactics/meter.ts";
+import { AUTO_ATTACK } from "../src/engine/spells/melee.ts";
 
 const book = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;
 const r = simulate({ playbook: book, seed: 7, start: "pull", difficulty: "10n", seconds: 120, every: 1000 });
@@ -39,6 +40,6 @@ test("a breakdown adds up to the player's total: damage by target kind, healing 
   }
   const tank = r.frames[0]!.units.find((u) => u.slot === "mt")!;
   const parts = meterParts(r, "taken", end, tank.id);
-  assert.ok(parts.some((p) => p.kind === "boss" && p.spell === 0), "his melee");
+  assert.ok(parts.some((p) => p.kind === "boss" && p.spell === AUTO_ATTACK), "his melee (Auto Attack 6603, melee.ts creatureSwing)");
   assert.ok(meterSpells(r).includes(72380), "Blood Nova's damage is named");
 });

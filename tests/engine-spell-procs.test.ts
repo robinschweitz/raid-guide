@@ -8,8 +8,12 @@ import { casterState } from "../src/engine/spells/runner.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import { casts, lab } from "./spell-helpers.ts";
 
-const ev = (over: Partial<ProcEvent>): ProcEvent => ({ actor: null!, target: null, typeMask: PROC.DONE_SPELL_MAGIC_DMG_CLASS_NEG, spellTypeMask: TYPE.DAMAGE,
-  phase: PHASE.HIT, hitMask: HIT.CRITICAL, spell: spellInfo(42833), cast: { spell: 42833, applied: [] }, damage: 1000, at: 0, ...over });
+// The event's school is its spell's (ProcEventInfo::GetSchoolMask, U l.315–327) unless the test gives one.
+const ev = (over: Partial<ProcEvent>): ProcEvent => {
+  const spell = over.spell === undefined ? spellInfo(42833) : over.spell;
+  return { actor: null!, target: null, typeMask: PROC.DONE_SPELL_MAGIC_DMG_CLASS_NEG, spellTypeMask: TYPE.DAMAGE,
+    phase: PHASE.HIT, hitMask: HIT.CRITICAL, spell, school: spell?.school ?? 0, cast: { spell: 42833, applied: [] }, damage: 1000, at: 0, ...over };
+};
 
 test("Hot Streak's entry (SM l.887–957): a Fireball crit or hit yes; Pyroblast, a DoT tick, a miss no", () => {
   const p = procOf(44448)!;

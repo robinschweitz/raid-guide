@@ -3,7 +3,8 @@
 //   node tools/sim.ts --start pull --seed 7 --seconds 120 [--difficulty 10h] [--out run.jsonl] [--trace]
 //   node tools/sim.ts --batch 20 --start storm --seconds 40
 //   node tools/sim.ts --dps --playbook server/playbooks/saurfang.json --seconds 600 [--seeds 1,7,42] [--no-casters]:
-//     kill times and damage per second by player and spell, from the pull to the boss's death
+//     kill times and damage per second by player and spell, from the pull to the boss's death, and each player's damage
+//     taken per second from creatures, by spell (0: the white swing)
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { buildScenario, type Start } from "../src/engine/scenario.ts";
@@ -62,6 +63,14 @@ if (batch > 0) {
     const end = death?.t ?? r.seconds * 1000;
     const fight = (end - engaged) / 1000;
     const bySpell = new Map<number, Map<number, number>>();
+    // Damage players take from creatures (S2c1 Task 7: the creatures' exact melee), by spell.
+    const takenBySpell = new Map<number, Map<number, number>>();
+    for (const e of eventsOf(r.events, "damage")) {
+      if (e.t > end || kindOf.get(e.unit) !== "player" || kindOf.get(e.source) === "player") continue;
+      const spells = takenBySpell.get(e.unit) ?? new Map<number, number>();
+      takenBySpell.set(e.unit, spells);
+      spells.set(e.spell, (spells.get(e.spell) ?? 0) + e.amount);
+    }
     for (const e of eventsOf(r.events, "damage")) {
       // A player's damage to a creature (a unit spawned later, an add, is no player); charmed players' hits on players are left out.
       if (e.t > end || kindOf.get(e.source) !== "player" || kindOf.get(e.unit) === "player") continue;
@@ -74,6 +83,9 @@ if (batch > 0) {
       const spells = [...(bySpell.get(p.id) ?? new Map<number, number>()).entries()].sort((a, b) => b[1] - a[1]);
       const total = spells.reduce((a, [, amount]) => a + amount, 0);
       console.log(`  ${p.name} (${p.cls ?? "?"}, ${p.slot ?? "-"}): ${(total / fight).toFixed(0)} dps  [${spells.map(([s, a]) => `${s}:${(a / fight).toFixed(0)}`).join(" ")}]`);
+      const taken = [...(takenBySpell.get(p.id) ?? new Map<number, number>()).entries()].sort((a, b) => b[1] - a[1]);
+      const takenTotal = taken.reduce((a, [, amount]) => a + amount, 0);
+      console.log(`    taken ${(takenTotal / fight).toFixed(0)} per s  [${taken.slice(0, 6).map(([s, a]) => `${s}:${(a / fight).toFixed(0)}`).join(" ")}]`);
     }
   }
 } else {

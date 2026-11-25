@@ -8,7 +8,7 @@ import type { Role, Unit, World } from "./types.ts";
 import type { Vec } from "./geometry.ts";
 import type { Condition } from "./conditions.ts";
 import type { Words } from "./playbook.ts";
-import type { DamageHook } from "./hooks.ts";
+import type { AttackHook, DamageHook } from "./hooks.ts";
 
 /** A phase trigger of this boss: a playbook phase whose `when` is `id` holds while `when` does. */
 export interface TriggerDef {
@@ -79,18 +79,40 @@ export interface ReactionDef {
   label: Words;
 }
 
+/** A creature's combat data from acore_world, for the melee code (spells/melee.ts). */
+export interface CreatureCombat {
+  /** creature_template.type_flags & CREATURE_TYPE_FLAG_BOSS_MOB 4 (Creature::isWorldBoss, Creature.h l.122–128). */
+  worldBoss: boolean;
+  /** creature_template.type (CREATURE_TYPE_*: 7 humanoid, 9 mechanical; GetCreatureTypeMask Unit.h l.834–838). */
+  type: number;
+  /** creature_template.flags_extra (CREATURE_FLAG_EXTRA_*, CreatureData.h l.46–77). */
+  flagsExtra: number;
+  /** ceil(creature_classlevelstats.BaseArmor × ArmorModifier) (CreatureBaseStats::GenerateArmor, CreatureData.h l.327–330; Creature.cpp l.646–648). */
+  armor: number;
+  /**
+   * UNIT_FIELD_BOUNDINGRADIUS: creature_model_info.BoundingRadius × the scale (Creature.cpp l.3599). Within
+   * max(it, MIN_MELEE_REACH) yd a player swings at it facing any way (IsWithinBoundaryRadius U l.828–836, PU l.187).
+   */
+  boundingRadius: number;
+}
+
 /** A creature kind of the fight (the key is Unit.kind). */
 export interface UnitDef {
   /** creature_template entry. */
   entry: number;
   /** creature_template_model's display; none for an invisible trigger (nothing is drawn). */
   display?: number;
-  /** A creature the raid fights: it keeps a threat list and takes the abilities' and bots' hits. */
+  /** A creature the raid fights: it keeps a threat list and takes the spell runner's and bots' hits. */
   attackable: boolean;
   /** Still drawn once dead (a boss lies dead; a spike is gone). */
   staysDead: boolean;
   /** Its power's kind (AzerothCore POWER_MANA, POWER_ENERGY) for its bar's colour; mana when absent. */
   power?: "mana" | "energy";
+  /**
+   * A test's own creature: combat data that overrides the entry's export (spells/data.ts creatureCombatOf, which every
+   * module creature has since S2c1); the modules leave it out.
+   */
+  creature?: CreatureCombat;
 }
 
 /** A yell or emote (AzerothCore's creature_text with broadcast_text in both locales; tools/boss-texts.ts). */
@@ -244,9 +266,9 @@ export interface BossModule {
   spawn(world: World, at: Vec, facing: number): Unit;
   /** The pull: he enters combat with `by`; the run's start (world.run.start) picks the start recipe. */
   engage(world: World, boss: Unit, by: Unit): void;
-  /** His systems: `ai` runs before the bots, `effects` after the abilities (the order the engine had). */
+  /** His systems: `ai` runs before the bots, `effects` after the spell runner (scenario.ts systemsFor). */
   systems: { ai: readonly System[]; effects: readonly System[] };
   /** His hooks into the engine's rules (the registry puts them in hooks.ts's tables). */
-  hooks?: { damage?: DamageHook };
+  hooks?: { damage?: DamageHook; attacked?: AttackHook };
   starts: readonly StartDef[];
 }

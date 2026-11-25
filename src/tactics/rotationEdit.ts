@@ -6,8 +6,8 @@
 import { loadRotation, RotationError, type Check, type Cond, type ResolvedRotation, type Rotation, type RotationProblem } from "../engine/rotation.ts";
 import { KITS, ROTATION_SPELLS } from "../engine/character/specs.ts";
 
-export type FormKind = "buff" | "debuff" | "cooldown" | "mana" | "targetHp" | "moving";
-export type Compare = "up" | "down" | "remainsBelow" | "stacksAtLeast" | "ready" | "below" | "yes" | "no";
+export type FormKind = "buff" | "debuff" | "cooldown" | "mana" | "targetHp" | "health" | "runicPower" | "moving";
+export type Compare = "up" | "down" | "remainsBelow" | "stacksAtLeast" | "ready" | "below" | "atLeast" | "yes" | "no";
 /** One condition in the form: its kind, its spell name (buff, debuff, cooldown), its comparison and its number (null when empty). */
 export interface CondForm { kind: FormKind; subject: string | null; compare: Compare; value: number | null }
 
@@ -18,15 +18,21 @@ export const FORM: Readonly<Record<FormKind, { subject: "aura" | "kit" | null; c
   cooldown: { subject: "kit", compares: ["ready"] },
   mana: { subject: null, compares: ["below"] },
   targetHp: { subject: null, compares: ["below"] },
+  health: { subject: null, compares: ["below"] },
+  runicPower: { subject: null, compares: ["atLeast"] },
   moving: { subject: null, compares: ["yes", "no"] },
 };
 
-export const takesNumber = (compare: Compare): boolean => compare === "remainsBelow" || compare === "stacksAtLeast" || compare === "below";
-/** A comparison's starting number: 3 s, 1 stack, 35 % mana (the starting rotation's Evocation), 20 % health. */
+export const takesNumber = (compare: Compare): boolean => compare === "remainsBelow" || compare === "stacksAtLeast" || compare === "below" || compare === "atLeast";
+/**
+ * A comparison's starting number: 3 s, 1 stack, 35 % mana (the starting rotation's Evocation), 50 % of my health (the Blood tank's
+ * Rune Tap), 20 % of the target's, 100 % runic power (the Blood tank's Death Coil, at full).
+ */
 function defaultValue(kind: FormKind, compare: Compare): number | null {
   if (compare === "remainsBelow") return 3;
   if (compare === "stacksAtLeast") return 1;
-  if (compare === "below") return kind === "mana" ? 35 : 20;
+  if (compare === "below") return kind === "mana" ? 35 : kind === "health" ? 50 : 20;
+  if (compare === "atLeast") return 100;
   return null;
 }
 
@@ -52,6 +58,8 @@ export function formOf(c: Cond): CondForm {
   if ("cooldownReady" in o) return { kind: "cooldown", subject: o.cooldownReady as string, compare: "ready", value: null };
   if ("manaBelow" in o) return { kind: "mana", subject: null, compare: "below", value: o.manaBelow as number | null };
   if ("targetHpBelow" in o) return { kind: "targetHp", subject: null, compare: "below", value: o.targetHpBelow as number | null };
+  if ("healthBelow" in o) return { kind: "health", subject: null, compare: "below", value: o.healthBelow as number | null };
+  if ("runicPowerAtLeast" in o) return { kind: "runicPower", subject: null, compare: "atLeast", value: o.runicPowerAtLeast as number | null };
   if ("moving" in o) return { kind: "moving", subject: null, compare: o.moving ? "yes" : "no", value: null };
   throw new Error(`not a condition of the closed list: ${JSON.stringify(c)}`);
 }
@@ -65,6 +73,8 @@ export function condOf(f: CondForm): Cond {
     case "cooldown": return { cooldownReady: s };
     case "mana": return { manaBelow: n };
     case "targetHp": return { targetHpBelow: n };
+    case "health": return { healthBelow: n };
+    case "runicPower": return { runicPowerAtLeast: n };
     case "moving": return { moving: f.compare === "yes" };
   }
 }
@@ -97,6 +107,8 @@ export function checkOf(c: Cond, names: Readonly<Record<string, number>>): Check
     case "cooldown": return { kind: "cooldownReady", spell, arg: true };
     case "mana": return { kind: "manaBelow", spell: 0, arg: n };
     case "targetHp": return { kind: "targetHpBelow", spell: 0, arg: n };
+    case "health": return { kind: "healthBelow", spell: 0, arg: n };
+    case "runicPower": return { kind: "runicPowerAtLeast", spell: 0, arg: n };
     case "moving": return { kind: "moving", spell: 0, arg: f.compare === "yes" };
   }
 }

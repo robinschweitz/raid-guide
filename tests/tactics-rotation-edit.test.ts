@@ -30,6 +30,16 @@ test("checkOf: a condition as decide() reads it", () => {
   assert.deepEqual(checkOf({ debuff: "livingBomb", mine: true, up: false }, names), { kind: "debuffUp", spell: 55360, arg: false });
   assert.deepEqual(checkOf({ manaBelow: 35 }, names), { kind: "manaBelow", spell: 0, arg: 35 });
   assert.deepEqual(checkOf({ cooldownReady: "fireBlast" }, names), { kind: "cooldownReady", spell: 42873, arg: true });
+  assert.deepEqual(checkOf({ healthBelow: 50 }, names), { kind: "healthBelow", spell: 0, arg: 50 });
+});
+
+test("the kind health (S2c1 Task 9) maps to and from { healthBelow: n }, starting at 50 %", () => {
+  assert.deepEqual(formOf({ healthBelow: 40 }), { kind: "health", subject: null, compare: "below", value: 40 });
+  assert.deepEqual(condOf({ kind: "health", subject: null, compare: "below", value: 40 }), { healthBelow: 40 });
+  assert.deepEqual(withForm(formOf({ manaBelow: 35 }), { kind: "health" }, spells), { kind: "health", subject: null, compare: "below", value: 50 });
+  const blood = JSON.parse(readFileSync("server/rotations/blood-dk.json", "utf8")) as Rotation;
+  for (const entry of blood.entries) for (const c of entry.when ?? []) assert.deepEqual(condOf(formOf(c)), c);
+  assert.equal(checkRotation(blood).ok, true);
 });
 
 test("withForm: a new kind keeps a subject it can take, else takes its first; a new comparison takes its default number", () => {
@@ -94,4 +104,12 @@ test("the preview casts by the edited rotation (simulate's rotations option)", (
   assert.ok(casts(toggleEntry(base, 3), 42859) > 0, "Improved Scorch switched on: Scorch is cast");
   assert.ok(casts(null, 42891) > 0);
   assert.equal(casts(moveEntry(base, 4, 0), 42891), 0, "Fireball first: no Pyroblast");
+});
+
+test("the kind runicPower (S2c1 Task 12, Death Coil) maps to and from { runicPowerAtLeast: n }, starting at 100 %", () => {
+  assert.deepEqual(formOf({ runicPowerAtLeast: 100 }), { kind: "runicPower", subject: null, compare: "atLeast", value: 100 });
+  assert.deepEqual(condOf({ kind: "runicPower", subject: null, compare: "atLeast", value: 80 }), { runicPowerAtLeast: 80 });
+  assert.deepEqual(checkOf({ runicPowerAtLeast: 100 }, ROTATION_SPELLS["deathknight:tank"]!), { kind: "runicPowerAtLeast", spell: 0, arg: 100 });
+  assert.deepEqual(withForm(formOf({ healthBelow: 50 }), { kind: "runicPower" }, specSpells("deathknight:tank")), { kind: "runicPower", subject: null, compare: "atLeast", value: 100 });
+  assert.deepEqual(FORM.runicPower, { subject: null, compares: ["atLeast"] });
 });

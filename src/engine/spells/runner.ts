@@ -20,9 +20,10 @@
 //   resist (CalculateSpellDamageTaken U l.1511–1653), dealt, threat.
 // The launch, the hits, triggered casts and DoT ticks are cast.ts's, their procs procs.ts's; this file is the loop.
 //
-// Order within one millisecond, our own deterministic choice: DoT ticks first, then aura expiry, cast ends,
-// missiles, the delayed queue, decisions; within a kind by unit id, then by the unit's own order (its auras as
-// held, its missiles as launched). Ticks first, so that a reapply landing on a tick's millisecond does not
+// Order within one millisecond, our own deterministic choice: an area's target map first (Aura::UpdateOwner updates the
+// map before the effects' ticks, SA l.829–837), DoT ticks and the areas' ticks, then aura and area expiry, cast ends,
+// missiles, the delayed queue, swings, the 2 s power tick, decisions; within a kind by unit id, then by the unit's own order (its auras as
+// held, its missiles as launched, its areas as made, after its auras). Ticks first, so that a reapply landing on a tick's millisecond does not
 // swallow that tick; expiry after them, as Unit::_UpdateSpells removes an expired aura after its update ticked it
 // (U l.3780–3790).
 // AzerothCore differs within one update: Map::Update runs the players before the creatures (Map.cpp
@@ -52,16 +53,33 @@ import type { Unit, World } from "../types.ts";
 import { emit, inWorld, type System } from "../world.ts";
 import { removeAuraEntry } from "../combat.ts";
 import { isAttackable } from "../units.ts";
-import { AURA_EFFECTS, EFFECT, procOf, recordOf, scriptNameOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
-import { requireScript } from "./hooks.ts";
-import { AURA, auraKey } from "./mods.ts";
-import { KITS } from "../character/specs.ts";
-import { gcdOf } from "./damage.ts";
+import { AURA_EFFECTS, EFFECT, isAbsentSpell, isNextMeleeSpell, POWER, procOf, recordOf, scriptNameOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
+import { auraScripts, inScript, requireScript, takenHooks } from "./hooks.ts";
+import { AURA, auraKey, type CastContext } from "./mods.ts";
+import { KITS, MELEE_SPECS } from "../character/specs.ts";
+import { gcdOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState } from "./state.ts";
-import { auraOnCaster, cancelCast, castTriggered, checkCastable, inRange, isMoving, land, launch, targetKind, tick, type TriggerAura } from "./cast.ts";
-import { canMeet, checkProcAura, procFlagsOf, scriptOf } from "./procs.ts";
+import { auraOnCaster, cancelCast, castTriggered, checkCastable, inRange, isMoving, land, launch, PERIODIC_AURAS, targetKind, tick, type TriggerAura } from "./cast.ts";
+import { canMeet, checkProcAura, PROC, procFlagsOf, scriptOf } from "./procs.ts";
 import { removeSpellMods } from "./auras.ts";
-import { planCast, type Intent } from "./castable.ts";
+import { exitCombat, initRunes, regenRunicPower } from "./runes.ts";
+import { canCast, lacksPower, planCast, type Intent } from "./castable.ts";
+import { checkTimersSuspended, initMelee, runSwing, swingDue } from "./swing.ts";
+// The stamina aura held in the fight registers its aura hooks (S2c1 Task 8).
+import "./stamina.ts";
+import { EFFECT_CASTS } from "./scripts/casts.ts";
+import { removeArea, tickArea, updateTargets } from "./area.ts";
+import { modelHeal, moduleDamage } from "./taken.ts";
+import { creatureSpellStrike, creatureSwing } from "./melee.ts";
+import { executableAt, handleAttack, handleAttackStop, handleCancelCast, handleCastRequest, processSpellQueue } from "./spellQueue.ts";
+
+// The runner's taken path for damage and heals from outside it (spells/taken.ts, stage S2c1): combat.ts dealDamage and heal
+// branch on a runner unit through these; combat.ts strike reaches the creatures' exact melee at players (melee.ts) through the
+// other two (S2c1 Tasks 6 and 7).
+takenHooks.damage = moduleDamage;
+takenHooks.heal = modelHeal;
+takenHooks.swing = (world, attacker, victim, base, at) => creatureSwing(world, attacker, victim, base, at).outcome;
+takenHooks.meleeSpell = creatureSpellStrike;
 
 export { casterState, type CasterState } from "./state.ts";
 
@@ -81,18 +99,39 @@ export function enableCaster(unit: Unit, at = 0): void {
   const kit = KITS[`${unit.cls}:${unit.role}`];
   if (!kit) throw new Error(`${unit.name} (${unit.cls}:${unit.role}) has no kit in src/engine/character/specs.ts KITS; the runner cannot cast for it`);
   checkKit(unit, kit);
-  unit.maxPower = unit.sheet.maxMana;
-  unit.power = unit.sheet.maxMana;
-  const state: CasterState = { gcd: {}, cooldowns: {}, casting: null, readyAt: at, missiles: [], queue: [], eventOffset: 0, lastSpend: -1e9, regenAt: at, regenFraction: 0, log: [] };
+  // The power by class (ChrClasses.dbc DisplayPower): a Death Knight's runic power starts at 0 (P l.13829 InitRunes; its
+  // maximum the sheet's), the others' mana full. Rage and energy are not built.
+  const runic = unit.cls === "deathknight";
+  unit.maxPower = runic ? unit.sheet.maxRunicPower : unit.sheet.maxMana;
+  unit.power = runic ? 0 : unit.sheet.maxMana;
+  const state: CasterState = { gcd: {}, cooldowns: {}, casting: null, readyAt: at, offGcdAt: Infinity, missiles: [], queue: [], eventOffset: 0, lastSpend: -1e9, regenAt: at, regenFraction: 0, log: [],
+    powerType: runic ? POWER.RUNIC_POWER : POWER.MANA, runes: runic ? initRunes(at) : null, powerTickAt: at + 2000, powerFraction: 0, inCombat: false,
+    melee: initMelee(unit, at), areas: [], passiveTicks: passiveTimers(unit, at), requests: [], spellQueue: [] };
   unit.ai.caster = state;
 }
+
+/**
+ * The sheet's passive auras' periodic effects (AuraEffect::Update SAE l.926–954: a passive aura ticks all the time) whose
+ * script has an OnEffectPeriodic hook (checkKit refuses one without): each timer from `at` (our own phase, as eventOffset)
+ * plus its amplitude. No kit aura has SPELL_ATTR5_START_PERIODIC_AT_APPLY or an ACTIVATION_TIME mod on its amplitude.
+ */
+function passiveTimers(unit: Unit, at: number): CasterState["passiveTicks"] {
+  const out: CasterState["passiveTicks"] = {};
+  for (const id of unit.sheet!.auras) for (const e of passivePeriodicEffects(id)) out[id] = { next: at + e.amplitude, every: e.amplitude, effect: e.i };
+  return out;
+}
+
+/** A sheet aura's periodic aura effects (cast.ts PERIODIC_AURAS). */
+const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).filter((e) => AURA_EFFECTS.has(e.effect) && PERIODIC_AURAS.has(e.aura));
 
 /**
  * The kit's check at enable (S1b Task 10): what a fight would find not built is an error now, naming the aura or the
  * spell, not at the first proc of a rare aura. It walks what the caster can cast:
  * - the kit's spells, cast by the decider; the spells the scripts of every spell and aura below declare they cast
  *   (hooks.ts AuraScript.casts and SpellScript.casts, scripts/casts.ts), triggered; the triggers of all of them
- *   (TRIGGER_SPELL effects, PERIODIC_TRIGGER_SPELL auras), triggered;
+ *   (TRIGGER_SPELL effects, PERIODIC_TRIGGER_SPELL auras), triggered; EFFECT_CASTS' spells are added for a spell with that
+ *   effect (47804 for ACTIVATE_RUNE); an absent trigger (data.ts isAbsentSpell) is skipped, as EffectTriggerSpell does nothing
+ *   for it (SE l.931–937);
  * - the auras that can proc from them (procs.ts canMeet): the sheet's passive auras and the auras of those spells, with
  *   a proc entry whose flags meet the flags their events raise on that holder (procFlagsOf: done on the caster, taken on
  *   the caster for its self spells and on the target for the rest), of a school and family one of the spells has. Their
@@ -126,8 +165,8 @@ export function enableCaster(unit: Unit, at = 0): void {
  * - A channel whose aura went with more than 300 ms left would be a finish() at that update (S l.4620–4626); the runner
  *   throws instead (not built).
  * - Only the MOVE channel interrupt (AURA_INTERRUPT_FLAG_MOVE) is raised; the decider is not asked during a channel.
- * - Damage on a player target would count the taken modifiers twice (combat.ts dealDamage after damageTaken); the kit
- *   hits creatures only.
+ * - Damage on a player target holding a modelled defensive (defensiveTable.ts, no `since`) is an error (damage.ts
+ *   damageTaken): only combat.ts dealDamage's takenModifier counts those, until S2c casts them for real.
  * - Area targets are ordered by unit id, not in the grid's order (cast.ts effectTargets); the order sets the rolls.
  * - Line of sight is not built (CheckCast S l.6131–6150, CheckEffectTarget S l.8417–8429): no S1 arena has walls.
  * - The event clock's phase (CasterState.eventOffset, Ignite's 400 ms munching slot) stays 0: the phase is the player's
@@ -151,16 +190,138 @@ export function enableCaster(unit: Unit, at = 0): void {
  * - stealth (procs.ts) is checked for every proc candidate in a fight, but at enable only for the auras the kit's casts
  *   can meet; an aura they never meet gets no stealth check, as it never procs.
  * Open points S1c adds:
- * - Interrupts and crowd controls. bots.ts's stay outside the runner: no GCD and no cost. They end the runner's cast under
- *   way (U l.3911–3912); Counterspell itself has no GCD.
+ * - Interrupts and crowd controls. bots.ts's crowd controls, and its table interrupts, stay outside the runner: no GCD and no
+ *   cost. They end the runner's cast under way (U l.3911–3912); Counterspell itself has no GCD. A unit whose kit has its
+ *   class interrupt casts it through the runner (S2a3, requestCast). A request while the unit casts is refused ("casting",
+ *   as a client's cast is, S l.3638–3642), where a bot's server-side cast without m_cast_count would end the cast under way
+ *   (U l.3911–3912): no DK kit spell has a cast time or a channel, so a DK never casts when asked.
  * - Threat share. A caster bot holds at 90 % of the holding tank's threat, bots.ts's share; mod-playerbots' is 80 % (PB
  *   Ai/Base/Strategy/ThreatStrategy.cpp l.32–34).
- * - Decision timing. The decider is asked only at the GCD's or a cast's end. While it waits it is asked every step, at the
- *   step's time; a player reacts to a change at once.
+ * - Decision timing. The decider is asked at the GCD's or a cast's end; while it waits it is asked every step, at the step's
+ *   time; a player reacts to a change at once. Since S2c2, while it waits for the GCD its decision started, the runner's offGcd
+ *   decider (casters.ts casterOffGcdDecider) is asked at each step's time for a spell the GCD does not hold, as mod-playerbots'
+ *   engine runs at each AI update (PB Bot/PlayerbotAI.cpp l.253–447). mod-playerbots' cadence is its react delay (YieldThread
+ *   l.446; GetReactDelay l.6879–6932: 100 ms with a real player as master, 5 × 100 ms in combat otherwise, Playerbots.ReactDelay
+ *   100 and DynamicReactDelay 1, playerbots.conf.dist l.390–393); ours is the 50 ms step. Not during a cast or a channel:
+ *   mod-playerbots waits for a cast in PREPARING (l.312–394).
  * - Moving. Moving cancels a cast from the step's start (as built); a bot whose order moves it often loses those casts. An
  *   Evocation cancelled by moving keeps its 4-minute cooldown.
  * - Pending debuffs. A debuff on its way counts only its own spell's aura. A triggered debuff (Improved Scorch from
  *   Scorch, Ignite from a crit) counts once it is queued or held: it depends on rolls a player sees only on landing.
+ * Open points S2a1 adds:
+ * - Spell facing. FacingCasterFlags (S l.7398–7400) is exported but not checked: a mage bot's facing is not kept towards its
+ *   target, and the check would change the reference runs. S2c builds it with the renewal. The swing's facing (PU
+ *   l.186–193) is built.
+ * - The boundary radius. The facing exemption within it (PU l.186–187) is built (swing.ts withinBoundaryRadius, the
+ *   creature's BoundingRadius against the minimum melee reach).
+ * - Combat. "In combat" is the fight's (world.combatStart), not Unit::IsInCombat per unit: a rune's grace and runic power's
+ *   decay follow the fight.
+ * - Server ticks. Runes, grace, runic power's 2 s ticks and the swings are exact ms. The server's come at its updates: the
+ *   2 s counter's phase is 0 here (the login's there), a swing up to one update later, the overshoot dropped. S2b measures
+ *   them. A dead unit's clocks are shifted by whole steps, not from the death's ms.
+ * - Haste. A haste change rescales a running swing timer (U l.13136–13152, built in S2a2); the attack speed is recomputed from
+ *   the sheet at each change, so a float can differ from the server's incremental one by an ulp. The sheet applies the haste
+ *   rating as one value, while the server applies each item's change, so a swing can differ by 1 ms.
+ * - Creatures' auras without a record are not seen by the melee code (no armour debuffs yet) and are skipped as proc
+ *   candidates (the S1b point).
+ * - Not built (errors where met): unarmed swings, a weapon's second damage, ranged weapons and spells, a complete block,
+ *   item-dependent armour penetration and damage percent held in the fight, the class scripts of MeleeDamageBonusDone,
+ *   removing a spent SPELL_AURA_CONVERT_RUNE aura (RestoreBaseRune P l.13780–13787; the death-rune script converts with a
+ *   passive aura), PvP.
+ * - Damage on the training dummy adds no threat, as in AzerothCore (npcs_special.cpp l.319–321, U l.1002, l.1144–1157; Fable,
+ *   23 Nov 2026); a heal's and an energize's assist threat, taunts and direct AddThreat calls still land.
+ * - A dual-wield off hand facing away retries every ms.
+ * - Runic power for other classes stays 0, while GetCreatePowers gives every class 1000.
+ * Not in S2, with the reasons (docs/superpowers/plans/2026-11-23-blood-dk-s2a2*.md):
+ * - Butchery, Scent of Blood, Improved Blood Presence, Bloody Vengeance, Blood-Caked Blade, Reaping, Blood of the North, the
+ *   Glyph of Icebound Fortitude: not in the premade's talents and glyphs (link 0055021533303310201020131-305020510002-00522).
+ *   spell_dk_death_rune serves Reaping and Blood of the North as written; Icebound Fortitude's script throws for the glyph.
+ * - Frost Presence 48263 as a cast: out of the kit (specs.ts KITS). The sheet holds it as its self buff (SPECS.self); a cast
+ *   where the sheet does not hold it would apply it in the fight, and spell_dk_presence's AfterEffectApply casts 61261, whose
+ *   MOD_TOTAL_STAT_PERCENTAGE 137 held in the fight is not built. The script declares no cast, so this check cannot see that
+ *   throw; out of the kit, no decider casts it and the human's HUD (S2c) does not offer it. Switching presences is S4's.
+ * - Mark of Blood 49005, Hysteria 49016, Lichborne 49039: active talents outside the kit. Mark of Blood heals from the marked
+ *   enemy's attacks, which need the boss's melee as proc events (S2c). Hysteria is cast on another player (a second caster).
+ *   Lichborne's immunities meet no runner effect.
+ * - The T10 tank 4P bonus 70652: its proc (spell_proc family 15 mask0 0x8, positive done flags) meets Blood Tap 45529 from
+ *   S2a3: checked, its Blood Armor 70654 (MOD_DAMAGE_PERCENT_TAKEN −12) held as Icebound Fortitude's (the S2a2 point below).
+ * - Dancing Rune Weapon and Army of the Dead: pets (S4).
+ * - Horn of Winter 57623: with the raid buffs (its own stage); the sheet holds the static 57623 it would refresh [Fable, 24 Nov 2026].
+ * - Death Grip 49576: pull positioning, later [Fable, 24 Nov 2026].
+ * - The Glyph of Blood Tap: not in the premade's glyphs (63334, 60200, 58613, 58680, 59309, 58629).
+ * - Pestilence's refresh of Ebon Plague and Crypt Fever (DK l.1958–1961): Unholy talents, not in the premade; the script throws.
+ * Open points S2a3 adds (docs/superpowers/plans/2026-11-24-blood-dk-s2a3.md):
+ * - The school lock and the modules' instant casts [Fable, 24 Nov 2026]: creature.ts schoolLocked refuses a locked school in
+ *   startCast and before Deathwhisper's Frostbolt Volley 72905 (skipped, its reschedule kept: boss_lady_deathwhisper.cpp
+ *   l.430–431, S l.5913). Her shadow instants and triggered casts are unaffected; the modules' other instant casts (the
+ *   Adherent's Frost Fever and the like) are not checked until S2c, nor the module casts whose state assumes the cast completes.
+ * - Table interrupts lock schools: bots.ts's INTERRUPT table goes through creature.ts's one interrupt path, as every interrupt
+ *   does on the server; Deathwhisper's runs changed by it (Marrowgar's golden runs did not).
+ * - Immunities: creature_immunities are exported for the modules' entries (bosses/entries.ts) and checked at every runner hit
+ *   (spells/immunity.ts) and by the table interrupts; an immune effect leaves the target's effect mask (cast.ts selectTargets).
+ *   Not built: immunities from auras (an error on a creature; on a player Icebound Fortitude's, the S2a2 point) and from scripts
+ *   (ApplySpellImmune: Deathwhisper's cultists in Dark Martyrdom). Her taunt immunity: the S2c1 point below.
+ * - Partial masks: an aura with only some of its effects in a target's mask, a chain, a missile or weapon damage at a partly
+ *   immune target, and a hit target with no effect left are errors (not built).
+ * - Interrupts of a player's cast or a module channel: not built (errors).
+ * - Requests and SPELL_IN_PROGRESS: a request while casting is refused ("casting") for a bot as for a client; AzerothCore lets a
+ *   bot's server-side cast end the cast under way (S l.3638, U l.3911–3912). No DK kit spell has a cast time.
+ * - A runner unit's interrupt in bots.ts retries the next step after a miss, with whoever is ready (mod-playerbots' action
+ *   loop is not modelled).
+ * - Blood Tap's health cost logs nothing (AzerothCore sends no combat log line); frames carry the health.
+ * - Rune activation's time: exact ms; the server's rune update follows at its next tick (S2b's tolerance covers it).
+ * - Pestilence's spreads take the area's units by id order (the S1b area point); RefreshDuration logs nothing (no refresh event
+ *   in our stream).
+ * Open points S2a2 adds:
+ * - Frost Fever's slow on a creature: held (MOD_MELEE_HASTE −15, MOD_RANGED_HASTE −15); the boss modules' swing timers do not
+ *   read it (the boss debuffs stage). Its spell group 1059 (exclusive slows) is not built.
+ * - Icebound Fortitude's stun immunity (MECHANIC_IMMUNITY): held; nothing in the runner stuns, and the modules' stuns do not
+ *   read it.
+ * - Frost Presence stays the sheet's passive self buff; a cast refreshes it (cast.ts hitTarget, tested, but out of the kit).
+ *   Its 61261 (MOD_TOTAL_STAT_PERCENTAGE) applied in the fight is not built.
+ * - Absorb order. Spell Deflection and Will of the Necropolis absorb in the sheet's order (AbsorbAuraOrderPred leaves them
+ *   equal; std::sort is not stable). Absorbs come after the resist (CalcAbsorbResist), as AzerothCore orders them.
+ * - Areas. A persistent area aura's units hold no aura entry (the area's list; the aura events on and off); its target map
+ *   is exact ms, the server's at its updates; the dynamic object's size is DEFAULT_WORLD_OBJECT_SIZE. Death and Decay ticks
+ *   11 times (the extra initial period) and keeps ticking after its caster dies, as the dynamic object outlives it.
+ * - Death runes. Death Rune Mastery's 30 s timer (passiveTicks) starts at enableCaster (our phase); its first proc resets it.
+ *   A passive aura's periodic effect without a script hook is an error at enable.
+ * - Chains. Only a melee chain is built (Heart Strike, chained from the caster's position); bouncing chains and chain heals
+ *   are errors.
+ * - Script casts not triggered. Built for a spell without cost, cooldown, GCD or cast time (Death Strike's heal).
+ * - Heals. Healing power shares, MOD_HEALING, MOD_HEALING_RECEIVED and heal absorbs are errors where met (no DK heal meets
+ *   them). Rune Tap never crits (SPELL_ATTR2_CANT_CRIT).
+ * Open points S2c1 adds (docs/superpowers/plans/2026-11-24-blood-dk-s2c1.md):
+ * - Combat at the dummy: the dummy module ends the fight's combat 5 s after the last direct hit, not each player's
+ *   (npcs_special.cpp l.335–352 keeps a timer per attacker).
+ * - Model done steps: the modules' damage figures are [I]; a creature's done steps (MeleeDamageBonusDone, SpellDamageBonusDone)
+ *   are the figures', and a creature holding a runner done aura is an error (melee.ts checkCreatureDone).
+ * - A charmed player's swing keeps combat.ts rollMelee's [I] chances (PvP not built); it reads the victim's held ratings
+ *   (spells/avoidance.ts). A charmed bot of the models raises no attacker procs on its hit (procs.ts procModelMelee: its procs
+ *   are its figure's, as on every model hit); a runner or creature attacker holding a done proc is an error.
+ * - The model heals read MOD_HEALING_PCT only; a model heal on a unit holding MOD_HEALING or MOD_HEALING_RECEIVED is an error
+ *   (spells/taken.ts modelHeal).
+ * - Rune Strike queued is passed over by the decider (PB Ai/Base/Value/SpellCastUsefulValue.cpp l.21–28), not by AzerothCore.
+ * - Main tank on a taunt request: run.mainTank moves when a runner tank's taunt is requested, not when it lands (bots.ts).
+ * - Heroic Deathwhisper's taunt immunity [Fable, 23 Nov 2026]: her creature_immunities row −287 (ATTACK_ME, MOD_TAUNT) holds it
+ *   from her spawn (Creature.cpp l.700); the module's tauntImmune is derived from it (spells/data.ts templateTauntImmune),
+ *   no second flag; her script's Reset (boss_lady_deathwhisper.cpp l.260–261) does not lift it. Open against Rising Gods.
+ * - Stamina is held in the fight (spells/stamina.ts); other stats held in the fight (agility, all stats) are errors.
+ * - Held avoidance: a rating aura held in the fight (MOD_RATING of defence, dodge, parry, block, melee crit taken: the Runestrike
+ *   relic's Precognition 71229) is folded into the sheet as a buff with its stacks (spells/avoidance.ts, sheetOf's own
+ *   StatSystem formula); MOD_DODGE_PERCENT, MOD_PARRY_PERCENT, MOD_BLOCK_PERCENT, Defense skill, agility and
+ *   MOD_RATING_FROM_STAT held in the fight are errors.
+ * - The models' threat cap (bots.ts, 90 % of the holder's) applies only while the boss targets a tank; mod-playerbots compares
+ *   with the group's highest tank threat whatever the boss's victim (PB Ai/Base/Value/ThreatValues.cpp ThreatValue::Calculate).
+ *   During Marrowgar's Bone Storm (no victim) the model damage dealers pass a runner tank's threat (S2c1 Task 12's finding).
+ * Open points S2c2 adds (docs/superpowers/plans/2026-11-24-blood-dk-s2c2.md):
+ * - A client's requests (clientInput.ts, spellQueue.ts) run at their exact ms, and the spell queue's front at the first ms it can
+ *   execute; the server reads packets and runs ProcessSpellQueue at its updates (PU l.75). No latency between the client and the
+ *   server (Fable, 23 Nov 2026): the client's GCD (from the press, Wow.exe 0x805d70) and the server's start at the same ms, so the
+ *   queue meets only what the client lets through (a press during a cast longer than its GCD, an off-GCD spell).
+ * - A client's request during a channel is refused ("casting", planCast) as a bot's; AzerothCore's prepare skips channels
+ *   (IsNonMeleeSpellCast(false, true, true), S l.3638) and the new cast ends the channel (U l.3911–3912). No DK kit spell channels.
+ * - Category cooldowns are kept by spell, not by SpellCategory: the client's and the queue's category tests read the spell's own.
  */
 function checkKit(unit: Unit, kit: readonly number[]): void {
   const where = (what: string, run: () => void): void => {
@@ -178,7 +339,11 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     spells.set(id, { spell, triggered, by });
     addScriptCasts("spell", id, `spell ${named(id)}`);
     for (const e of spell.effects) {
+      // The spells an effect handler casts by id (scripts/casts.ts EFFECT_CASTS: EffectActivateRune's 47804, SE l.6161).
+      for (const cast of EFFECT_CASTS[e.effect] ?? []) add(cast, true, `spell ${named(id)} effect ${e.i} casts ${cast} (its effect handler)`);
       if (!e.trigger) continue;
+      // A trigger no store has (Empower Rune Weapon's 53258): EffectTriggerSpell logs and does nothing (SE l.931–937).
+      if (e.effect === EFFECT.TRIGGER_SPELL && isAbsentSpell(e.trigger)) continue;
       if (e.effect === EFFECT.TRIGGER_SPELL || (AURA_EFFECTS.has(e.effect) && e.aura === AURA.PERIODIC_TRIGGER_SPELL)) add(e.trigger, true, `spell ${named(id)} effect ${e.i} casts ${e.trigger}`);
     }
   };
@@ -191,7 +356,15 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     }
   };
   for (const id of kit) add(id, false, `kit spell ${id}`);
-  for (const id of unit.sheet!.auras) where(`aura ${named(id)}`, () => { if (scriptNameOf(id) !== undefined) scriptOf(id); });
+  for (const id of unit.sheet!.auras) where(`aura ${named(id)}`, () => {
+    if (scriptNameOf(id) !== undefined) scriptOf(id);
+    // A passive aura's periodic effect ticks only through its script's OnEffectPeriodic (passiveTimers): one without that
+    // hook, or two such effects on one aura, is not built.
+    const periodic = passivePeriodicEffects(id);
+    if (periodic.length > 1) throw new Error(`the passive aura's ${periodic.length} periodic effects: more than one on a passive aura is not built`);
+    for (const e of periodic) if (!scriptNamesOf(id).some((name) => auraScripts[name]?.effectPeriodic?.[e.i]))
+      throw new Error(`its periodic effect ${e.i} (aura type ${e.aura}) has no script hook: a passive periodic aura is not built`);
+  });
 
   const checked = new Set<string>();
   for (let grew = true; grew;) {
@@ -204,6 +377,12 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
       if (targetKind(spell) === "caster") onCaster |= flags.taken; else onTarget |= flags.taken;
     });
     const spellInfos = all.map((x) => x.spell);
+    // A melee spec's white swings (stage S2a1, procs.ts procMelee): DONE_MELEE_AUTO_ATTACK with the hand's flag on the
+    // caster, TAKEN_MELEE_AUTO_ATTACK and TAKEN_DAMAGE on the target.
+    if (MELEE_SPECS.has(`${unit.cls}:${unit.role}`)) {
+      onCaster |= PROC.DONE_MELEE_AUTO_ATTACK | PROC.DONE_MAINHAND_ATTACK | (unit.sheet!.offHand ? PROC.DONE_OFFHAND_ATTACK : 0);
+      onTarget |= PROC.TAKEN_MELEE_AUTO_ATTACK | PROC.TAKEN_DAMAGE;
+    }
     // The candidates: the sheet's passive auras on the caster, and each cast spell's aura on its holder.
     const candidates: { id: number; passive: boolean; holder: "caster" | "target"; holderIsPlayer: boolean }[] = unit.sheet!.auras.map((id) => ({ id, passive: true, holder: "caster", holderIsPlayer: player }));
     for (const { spell } of all) {
@@ -229,14 +408,29 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
   for (const { spell, triggered, by } of spells.values()) where(by, () => checkCastable(spell, triggered));
 }
 
+/**
+ * A bot's cast asked from outside the decider at `at` (bots.ts's class interrupts, defensives.ts; a client's goes through
+ * spellQueue.ts serverCastRequest): Spell::prepare at that ms inside
+ * the loop, after the unit's own decision of the same ms (REQUEST, our own order). Refused (castable.ts), it is dropped: AzerothCore
+ * answers the client with SMSG_CAST_FAILED and logs nothing. It does not move the decider's wait: an off-GCD cast leaves readyAt
+ * as it was; a GCD or a cast time it starts can only push it later.
+ */
+export function requestCast(unit: Unit, intent: Intent, at: number): void {
+  const state = casterState(unit);
+  if (!state) throw new Error(`${unit.name} asks to cast spell ${intent.spell} but is not a caster (enableCaster)`);
+  state.requests.push({ kind: "cast", intent, at, origin: "bot" });
+}
+
 /** AURA_INTERRUPT_FLAG_MOVE (SpellDefines.h l.54). */
 const AURA_INTERRUPT_MOVE = 0x8;
 
 /** Spell::prepare's start (S l.3564–3826) of a cast castable.ts planCast allows; false when it cannot begin. */
 function startCast(world: World, caster: Unit, state: CasterState, intent: Intent, at: number): boolean {
+  if (isNextMeleeSpell(spellInfo(intent.spell))) return queueNextMelee(world, caster, state, intent, at);
   const plan = planCast(world, caster, intent, at);
   if (typeof plan === "string") return false;
-  const { spell, target, ctx, cost, time, channel } = plan;
+  const { spell, target, ctx, cost, time, channel, dest } = plan;
+  if (time > 0 || channel) checkTimersSuspended(spell);
   if (channel) {
     // In SPELL_STATE_PREPARING until its first spell update, 1 ms on (S l.3628, l.3817; the head of the file).
     state.casting = { spell: spell.id, target: target.id, started: at, ends: at + 1, cost, ctx, channel: "preparing" };
@@ -244,12 +438,33 @@ function startCast(world: World, caster: Unit, state: CasterState, intent: Inten
     state.casting = { spell: spell.id, target: target.id, started: at, ends: at + time, cost, ctx };
     caster.cast = { spell: spell.id, until: at + time, target: target.id, started: at };
     emit(world, { e: "cast", unit: caster.id, spell: spell.id, target: target.id, ms: time });
-  } else launch(world, caster, state, spell, target, at, cost, ctx);
+  } else launch(world, caster, state, spell, target, at, cost, ctx, dest);
   // TriggerGlobalCooldown (S l.3821, l.9264–9305).
   const gcd = gcdOf(caster, spell, ctx);
   if (gcd) state.gcd[spell.cast.gcdCategory] = at + gcd;
   // A cast under way asks again at its end (runner's CAST_END).
   state.readyAt = channel ? at + 1 : time > 0 ? at + time : Math.max(state.gcd[spell.cast.gcdCategory] ?? 0, at);
+  return true;
+}
+
+/**
+ * Spell::prepare of a next-swing spell (S l.3564–3826): its CheckCast, where out of range does not stop it (l.3668–3675);
+ * it waits in CURRENT_MELEE_SPELL (S l.8298–8308) with its cost computed now (m_powerCost, l.3647) and taken when it
+ * swings (Spell::_cast's TakePower), with no cast bar and no cast time; the GCD as any spell (l.3821). A second one
+ * replaces it (Unit::SetCurrentCastedSpell). A next-swing spell with a cast time is not built.
+ */
+function queueNextMelee(world: World, caster: Unit, state: CasterState, intent: Intent, at: number): boolean {
+  const spell = spellInfo(intent.spell);
+  if (spell.cast.castTime > 0) throw new Error(`spell ${spell.id}: a next-swing spell with a cast time is not built`);
+  const plan = planCast(world, caster, intent, at);
+  let ctx: CastContext, cost: number;
+  if (plan === "range") { ctx = { spell: spell.id, applied: [], castTime: 0 }; cost = powerCostOf(caster, spell, ctx); }
+  else if (typeof plan === "string") return false;
+  else ({ ctx, cost } = plan);
+  state.melee.next = { spell: spell.id, target: intent.target, cost, ctx };
+  const gcd = gcdOf(caster, spell, ctx);
+  if (gcd) state.gcd[spell.cast.gcdCategory] = at + gcd;
+  state.readyAt = Math.max(state.gcd[spell.cast.gcdCategory] ?? 0, at);
   return true;
 }
 
@@ -281,14 +496,28 @@ function regenerate(caster: Unit, state: CasterState, now: number): void {
   else { caster.power = current + whole; state.regenFraction = f(add - whole); }
 }
 
-/** Kinds of due work, in their order within one millisecond (see the head of the file). */
-const TICK = 0, EXPIRE = 1, CAST_END = 2, MISSILE = 3, QUEUE = 4, DECISION = 5;
+/**
+ * Kinds of due work, in their order within one millisecond (see the head of the file); a request after the unit's decision at that
+ * ms, the spell queue's front after the requests (our own order: ProcessSpellQueue runs at the start of Player::Update, PU l.75,
+ * the packets in the session's update before it).
+ */
+const AREA_MAP = 0, TICK = 1, EXPIRE = 2, CAST_END = 3, MISSILE = 4, QUEUE = 5, SWING = 6, POWER_TICK = 7, DECISION = 8, REQUEST = 9, SPELL_QUEUE = 10;
+/** An area's place in its caster's own order, after the auras it holds (seq is the aura's index there). */
+const AREA_SEQ = 10_000;
 /** More decisions than this for one unit at one millisecond means a decider that never waits. */
 const MAX_DECISIONS_AT_ONCE = 16;
 
 /** The runner as a system: everything due up to world.time, in time order, at its exact ms; then mana. */
-export function spellRunner(decide: Decider): System {
+export function spellRunner(decide: Decider, offGcd?: Decider): System {
   return (world) => {
+    // Leaving the fight clears every rune's grace (Player::AtExitCombat PU l.1571–1578).
+    const fighting = world.combatStart !== null;
+    for (const unit of inWorld(world)) {
+      const state = casterState(unit);
+      if (!state) continue;
+      if (state.inCombat && !fighting && state.runes) exitCombat(state.runes, world.time);
+      state.inCombat = fighting;
+    }
     // Moving cancels a cast under way (cast.ts cancelCast: Spell::cancel S l.3829–3911, no cost; a cast with a cast time
     // loses its GCD, a channel keeps it). The movement is seen in this step, so it counts from the step's start: no
     // cast under way then reaches its end. Death cancels through combat.ts kill, at the death's time.
@@ -346,6 +575,8 @@ export function spellRunner(decide: Decider): System {
         if (casting) offer(casting.ends, CAST_END, unit.id, 0, () => {
           state.casting = null;
           unit.cast = null;
+          // UNIT_STATE_CASTING ends: the swing may come again from the cast's end (PU l.158).
+          state.melee.resume = Math.max(state.melee.resume, casting.ends);
           const spell = spellInfo(casting.spell);
           const target = world.units[casting.target];
           if (casting.channel === "preparing") {
@@ -359,12 +590,20 @@ export function spellRunner(decide: Decider): System {
             state.readyAt = Math.max(casting.ends, state.gcd[spell.cast.gcdCategory] ?? 0);
             return;
           }
-          // CheckCast at the cast's end (S l.3990–4000): the target, the range with its tolerance, the power.
-          if (target?.alive && isAttackable(world, target) && inRange(unit, target, spell, false, casting.ctx) && (unit.power ?? 0) >= casting.cost)
+          // CheckCast at the cast's end (S l.3990–4000): the target, the range with its tolerance, the power (CheckPower by type).
+          if (target?.alive && isAttackable(world, target) && inRange(unit, target, spell, false, casting.ctx) && !lacksPower(unit, state, spell, casting.cost, casting.ends, casting.ctx))
             launch(world, unit, state, spell, target, casting.ends, casting.cost, casting.ctx);
           state.readyAt = Math.max(casting.ends, state.gcd[spell.cast.gcdCategory] ?? 0);
         });
         state.missiles.forEach((missile, seq) => offer(missile.lands, MISSILE, unit.id, seq, () => { state.missiles.splice(seq, 1); land(world, unit, state, missile); }));
+        // The persistent area auras (area.ts), alive caster or dead (the area outlives its caster, area.ts head): the target
+        // map, the ticks while the duration lasts and below the total (SAE l.928–938), the end at the duration's end
+        // (DynamicObject::Update l.142–160, after that ms's map and tick).
+        state.areas.forEach((area, seq) => {
+          offer(area.mapAt, AREA_MAP, unit.id, AREA_SEQ + seq, () => updateTargets(world, unit, area, area.mapAt));
+          if (area.next <= area.until && area.tick < area.total) offer(area.next, TICK, unit.id, AREA_SEQ + seq, () => tickArea(world, unit, area, area.next));
+          offer(area.until, EXPIRE, unit.id, AREA_SEQ + seq, () => removeArea(world, unit, state, area));
+        });
         // The delayed casts (Unit::m_Events): each at its exact ms, triggered; a target gone from the world casts nothing.
         // AzerothCore runs an event at the first update of its owner whose clock has reached it (EventProcessor::Update
         // EventProcessor.cpp l.46), so up to one world tick late; the runner runs it at its exact ms.
@@ -383,14 +622,68 @@ export function spellRunner(decide: Decider): System {
           }
           castTriggered(world, unit, target, item.spell, item.at, { ...(item.amounts ? { amounts: item.amounts } : {}), ...(triggeredBy !== undefined ? { triggeredBy } : {}), ...(byAura ? { byAura } : {}) });
         }));
+        // The swing (PU l.158–225) at its exact ms; the hand as the unit's own order (main 0, off 1).
+        const due = swingDue(world, unit, state);
+        if (due) offer(due.at, SWING, unit.id, due.hand, () => runSwing(world, unit, state, due.hand, due.at));
+        // The sheet's passive auras' periodic effects (passiveTimers): the script's OnEffectPeriodic at its exact ms, after the
+        // unit's held auras' ticks (the AREA_SEQ offset past its areas).
+        if (unit.alive) for (const [id, p] of Object.entries(state.passiveTicks)) offer(p.next, TICK, unit.id, 2 * AREA_SEQ + Number(id), () => {
+          const at = p.next;
+          p.next += p.every;
+          for (const name of scriptNamesOf(Number(id))) {
+            const hook = auraScripts[name]?.effectPeriodic?.[p.effect];
+            if (hook) inScript(name, () => hook({ world, caster: unit, holder: unit, held: null, spell: Number(id), i: p.effect, at }));
+          }
+        });
+        // Runic power's 2 s tick (P l.1835–1848) at its exact ms.
+        if (state.powerType === POWER.RUNIC_POWER && unit.alive) offer(state.powerTickAt, POWER_TICK, unit.id, 0, () => { regenRunicPower(world, unit, state, state.powerTickAt); state.powerTickAt += 2000; });
         if (!casting && unit.alive) offer(state.readyAt, DECISION, unit.id, 0, () => {
           const at = state.readyAt;
           if (decided === unit.id && decidedAt === at) { if (++decisions > MAX_DECISIONS_AT_ONCE) throw new Error(`${unit.name}'s decider casts without end at ${at} ms`); }
           else { decided = unit.id; decidedAt = at; decisions = 1; }
           const intent = decide(world, unit, at);
           // Waiting, or a cast that cannot begin: asked again at the next step's time.
-          if (!intent || !startCast(world, unit, state, intent, at)) state.readyAt = world.time + world.step;
+          if (!intent || !startCast(world, unit, state, intent, at)) { state.readyAt = world.time + world.step; state.offGcdAt = Infinity; }
+          // A cast: while its GCD runs, the off-GCD ask comes at the next step's time.
+          else state.offGcdAt = world.time + world.step;
         });
+        // The off-GCD ask (Decision timing, head of the file): at a step's time before the decider's next ask, never earlier
+        // than the step's own time (the runner's work of this step is past). A cast it starts does not move readyAt earlier.
+        const offAt = Math.max(state.offGcdAt, world.time);
+        if (offGcd && !casting && unit.alive && offAt < state.readyAt) offer(offAt, DECISION, unit.id, 1, () => {
+          state.offGcdAt = world.time + world.step;
+          const intent = offGcd(world, unit, offAt);
+          if (!intent) return;
+          const wait = state.readyAt;
+          if (!startCast(world, unit, state, intent, offAt)) throw new Error(`${unit.name}: spell ${intent.spell}, chosen during the GCD at ${offAt}, did not begin`);
+          state.readyAt = Math.max(state.readyAt, wait);
+        });
+        // A request begins as Spell::prepare without moving the decider's wait earlier (requestCast).
+        const begin = (intent: Intent, at: number): boolean => {
+          const wait = state.readyAt;
+          if (!startCast(world, unit, state, intent, at)) return false;
+          state.readyAt = Math.max(state.readyAt, wait);
+          return true;
+        };
+        // The requests, each at its ms, in the order they came. A bot's (requestCast) refused is dropped (a dead unit's: canCast's
+        // "dead"); a client's goes through AzerothCore's handlers (spellQueue.ts).
+        state.requests.forEach((r, seq) => offer(r.at, REQUEST, unit.id, seq, () => {
+          state.requests.splice(seq, 1);
+          if (r.kind === "cancel") return handleCancelCast(world, unit, state, r.spell, r.at);
+          if (r.kind === "attack") return handleAttack(world, unit, r.target, r.at);
+          if (r.kind === "stop") return handleAttackStop(unit);
+          if (r.origin === "client") return handleCastRequest(world, unit, state, r.intent, r.at, begin);
+          if (canCast(world, unit, r.intent, r.at) !== null) return;
+          if (!begin(r.intent, r.at)) throw new Error(`${unit.name}: spell ${r.intent.spell} passed canCast at ${r.at} but did not begin`);
+        }));
+        // The spell queue's front at the first ms it can execute (ProcessSpellQueue, spellQueue.ts); a death clears it
+        // (Player.cpp l.1092–1093).
+        if (!unit.alive) state.spellQueue.length = 0;
+        const front = state.spellQueue[0];
+        if (front) {
+          const at = executableAt(state, spellInfo(front.spell), front.at);
+          offer(at, SPELL_QUEUE, unit.id, 0, () => processSpellQueue(world, unit, state, at, begin));
+        }
       }
       if (!best) break;
       (best as { run: () => void }).run();
@@ -401,8 +694,14 @@ export function spellRunner(decide: Decider): System {
     for (const unit of inWorld(world)) {
       const state = casterState(unit);
       if (!state) continue;
-      if (unit.alive) regenerate(unit, state, world.time);
-      else state.regenAt = world.time;
+      if (unit.alive) { if (state.powerType === POWER.MANA) regenerate(unit, state, world.time); }
+      else {
+        // RegenerateAll runs only while alive (PU l.312–316): the 2 s clock and the cooling runes stand still.
+        state.regenAt = world.time;
+        state.powerTickAt += world.step;
+        for (const p of Object.values(state.passiveTicks)) p.next += world.step;
+        for (const r of state.runes?.runes ?? []) if (r.readyAt > world.time - world.step) r.readyAt += world.step;
+      }
     }
   };
 }

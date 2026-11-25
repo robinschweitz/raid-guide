@@ -77,11 +77,14 @@ test("a physical-school magic spell: no base crit, but the flat CRITICAL_CHANCE 
   assert.ok(Math.abs(critChance(m, boss(83), physical) - (mods - 2.1)) < 1e-9, "the level penalty of the taken part");
 });
 
-test("a caster without a sheet cannot crit (U l.8895); a school other than fire throws", () => {
+test("a caster without a sheet cannot crit (U l.8895); every magic school is built, a ranged damage class throws", () => {
   const { sheet: _sheet, ...bare } = mage();
   assert.equal(critChance(bare as Unit, boss(), spellInfo(42833)), -100);
+  // S2a2 Task 2: the sheet computes every school's PLAYER_SPELL_CRIT_PERCENTAGE1 + school (sheet.ts spellCritBySchool).
   const frost = { ...spellInfo(42833), school: 16 };
-  assert.throws(() => critChance(mage(), boss(), frost), /not built yet/);
+  assert.doesNotThrow(() => critChance(mage(), boss(), frost));
+  const ranged = { ...spellInfo(42833), cast: { ...spellInfo(42833).cast, dmgClass: 3 } };
+  assert.throws(() => critChance(mage(), boss(), ranged), /not built yet/);
 });
 
 test("rollMiss: irand(1, 10000) < chance (O l.3632–3635): 0 never misses, 10001 always, 10000 misses unless the draw is 10000", () => {

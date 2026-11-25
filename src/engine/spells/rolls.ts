@@ -6,17 +6,9 @@
 import type { Unit } from "../types.ts";
 import { next, type Rng } from "../rng.ts";
 import { ATTR, DMG_CLASS, hasAttr, type SpellInfo } from "./data.ts";
-import { applyModF, auraEffectsOf, auraSum, AURA, OP, registerApplied, type AuraEffectView, type CastContext } from "./mods.ts";
+import { applyModF, auraEffectsOf, auraSum, AURA, heldSum, OP, registerApplied, type CastContext } from "./mods.ts";
 
 const f = Math.fround;
-
-/**
- * The sum over the auras the unit holds in the fight only. The sheet already counts its passive auras in
- * spellHit and spellCrit (sheet.ts), so adding them again would count them twice.
- */
-const withoutSheet = (unit: Unit): Unit => { const { sheet: _sheet, ...rest } = unit; return rest; };
-const heldSum = (unit: Unit, aura: number, keep: (e: AuraEffectView) => boolean = () => true): number =>
-  unit.auras.length === 0 ? 0 : auraSum(withoutSheet(unit), aura, keep);
 
 /**
  * The chance to miss in hundredths of a percent (O l.3564–3630): a level-based hit chance (O l.3584–3586),
@@ -50,40 +42,43 @@ export const rollMiss = (rng: Rng, chance: number): boolean => 1 + Math.floor(ne
 /**
  * The crit chance in percent against the victim (U l.8892–9198), for a harmful magic spell of a player.
  * Done (U l.8892–8980): a caster without a spell mod owner cannot crit (-100, l.8895); the sheet's spell crit
- * (PLAYER_SPELL_CRIT_PERCENTAGE1 + school; the sheet computes the fire school's only, so another magic
- * school throws) plus the crit auras held in the fight, then the spell mod CRITICAL_CHANCE (l.8975); a
+ * (PLAYER_SPELL_CRIT_PERCENTAGE1 + school; the sheet computes every school's field, sheet.ts spellCritBySchool)
+ * plus the crit auras held in the fight, then the spell mod CRITICAL_CHANCE (l.8975); a
  * physical-school magic spell starts from 0 (l.8910–8911) and takes the spell mod too.
  * Taken (U l.8982–9198): the victim's ATTACKER_SPELL_CRIT_CHANCE, only its largest positive and largest
  * negative value (l.9003–9004), the creature's level penalty (l.9109–9116: +2: -0.3, +3 or more:
  * -2.1 - 0.7 per level beyond 3), CRIT_CHANCE_FOR_CASTER from this caster (l.9185) and
  * ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE (l.9194).
- * Not built: IsCritCapable, resilience, the class scripts (Shatter, Glyph of Fire Blast, Lava Burst, ...),
- * positive spells.
+ * `positive` (SpellInfo::IsPositive, a heal's): the victim's ATTACKER_SPELL_CRIT_CHANCE and resilience (l.8995–9008), the level
+ * penalty (l.9109) and ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE (l.9193–9194) are a harmful spell's only.
+ * Not built: IsCritCapable, resilience, the class scripts (Shatter, Glyph of Fire Blast, Renewed Hope, Lava Burst, ...).
  */
-export function critChance(caster: Unit, victim: Unit, spell: SpellInfo, ctx?: CastContext): number {
+export function critChance(caster: Unit, victim: Unit, spell: SpellInfo, ctx?: CastContext, positive = false): number {
   let chance = critDoneChance(caster, spell, ctx);
   // The early returns of the done part end the roll there too; the taken part returns 0 for class NONE as well
   // (U l.9178–9180). A physical-school magic spell goes on to the taken part (U l.8993–9116 has no school check).
   if (!caster.sheet || hasAttr(spell, ATTR.CANT_CRIT) || spell.cast.dmgClass === DMG_CLASS.NONE) return chance;
-  const attacker = auraEffectsOf(victim).filter((e) => e.aura === AURA.MOD_ATTACKER_SPELL_CRIT_CHANCE && (e.misc & spell.school) !== 0).map((e) => e.amount);
-  chance += Math.min(0, ...attacker) + Math.max(0, ...attacker);
-  if (victim.kind !== "player") {
+  if (!positive) {
+    const attacker = auraEffectsOf(victim).filter((e) => e.aura === AURA.MOD_ATTACKER_SPELL_CRIT_CHANCE && (e.misc & spell.school) !== 0).map((e) => e.amount);
+    chance += Math.min(0, ...attacker) + Math.max(0, ...attacker);
+  }
+  if (victim.kind !== "player" && !positive) {
     const diff = victim.level - caster.level;
     if (diff === 2) chance -= 0.3; else if (diff >= 3) chance -= 2.1 + (diff - 3) * 0.7;
   }
   chance += auraSum(victim, AURA.MOD_CRIT_CHANCE_FOR_CASTER, (e) => e.source === caster.id);
-  chance += auraSum(victim, AURA.MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE);
+  if (!positive) chance += auraSum(victim, AURA.MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE);
   return chance;
 }
 
 /**
- * The damage classes and schools critDoneChance does not build, in its order (a spell that cannot crit or is of damage
+ * The damage classes critDoneChance does not build, in its order (a spell that cannot crit or is of damage
  * class NONE never gets there): an error. runner.ts enableCaster runs it before a fight (cast.ts checkCastable).
  */
 export function checkCritBuilt(spell: SpellInfo): void {
   if (hasAttr(spell, ATTR.CANT_CRIT) || spell.cast.dmgClass === DMG_CLASS.NONE) return;
+  if (spell.cast.dmgClass === DMG_CLASS.MELEE) return; // melee.ts meleeSpellCritChance
   if (spell.cast.dmgClass !== DMG_CLASS.MAGIC) throw new Error(`spell ${spell.id}: crit of damage class ${spell.cast.dmgClass} is not built yet`);
-  if (!(spell.school & 1) && spell.school !== 4) throw new Error(`spell ${spell.id}: crit of school mask ${spell.school} is not built yet (the sheet computes the fire school's spell crit only)`);
 }
 
 /**
@@ -103,7 +98,10 @@ export function critDoneChance(caster: Unit, spell: SpellInfo, ctx?: CastContext
   if (spell.school & 1) return applyModF(caster, spell, OP.CRITICAL_CHANCE, 0, ctx);
   // crit_chance is a float (U l.8906): the float field PLAYER_SPELL_CRIT_PERCENTAGE1 + school (U l.8916),
   // the int32 aura sums added in float, then ApplySpellMod's float form (U l.8976).
-  let chance = f(caster.sheet?.spellCrit ?? 0);
+  // PLAYER_SPELL_CRIT_PERCENTAGE1 + GetFirstSchoolInMask (U l.8916, SharedDefines.h l.306–313): the sheet's field of the
+  // spell's lowest school bit (physical returned above).
+  const school = 31 - Math.clz32(spell.school & -spell.school);
+  let chance = f(caster.sheet.spellCritBySchool[school] ?? 0);
   chance = f(chance + heldSum(caster, AURA.MOD_SPELL_CRIT_CHANCE));
   chance = f(chance + heldSum(caster, AURA.MOD_CRIT_PCT)); // Player::UpdateSpellCritChance adds it too (StatSystem.cpp l.855)
   chance = f(chance + heldSum(caster, AURA.MOD_SPELL_CRIT_CHANCE_SCHOOL, (e) => (e.misc & spell.school) !== 0));

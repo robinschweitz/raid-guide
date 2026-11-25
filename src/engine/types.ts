@@ -27,6 +27,8 @@ export interface Aura {
   charges?: number;
   /** The ms the spell runner applied it: with holder, spell and source its identity (mods.ts auraKey). */
   since?: number;
+  /** Aura::m_maxDuration as applied (GetMaxDuration, with the caster's spell mods; RefreshDuration reads it). */
+  max?: number;
   /** Effect amounts its cast gave (SPELLVALUE_BASE_POINT0…, Unit::CastCustomSpell), by effect index: they replace the base points. */
   base?: Record<number, number>;
   /**
@@ -100,11 +102,24 @@ export interface Unit {
   move: Move;
   /** A creature's threat by unit id (index = id); empty for players. */
   threat: number[];
+  /**
+   * ThreatManager::_currentVictimRef (TM l.630): the unit its threat list last selected (combat.ts victim), which the next
+   * selection keeps unless another passes 110 % or 130 % of its threat; absent before the first. Not its attack target
+   * (`target`), which a passive creature clears while this one still follows the list.
+   */
+  threatVictim?: number;
   auras: Aura[];
   /** Its cast: the spell, when it goes off, at whom, and when it began. */
   cast: { spell: number; until: number; target: number | null; started?: number } | null;
+  /** Creature::m_ProhibitSchoolTime by school index (0 physical … 6 arcane): the ms until which a school is locked (CR l.2970–2979); absent: none. */
+  prohibited?: number[];
   /** The world time of its next melee swing. */
   swingAt: number;
+  /**
+   * A creature's attack time, ms (Unit::GetAttackTime of BASE_ATTACK): the interval of its module's last melee call
+   * (creature.ts melee), which parry haste reads (spells/melee.ts parryHaste); absent before its first.
+   */
+  attackTime?: number;
   /** A player's character sheet (character/sheet.ts): its stats, armour and avoidance. */
   sheet?: Sheet;
   /** Its own random stream for its own rolls (rng.ts unitRng), made on first use. */

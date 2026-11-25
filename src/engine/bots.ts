@@ -10,11 +10,13 @@ import type { RunState, Unit, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
 import type { BossModule, MechanicDef, Zone } from "./boss.ts";
 import type { Mechanic } from "./playbook.ts";
-import { addAura, addThreat, dealDamage, hasAura, heal, meleeRange, stacksOf, strike, taunt } from "./combat.ts";
+import { addAura, addDamageThreat, dealDamage, hasAura, heal, meleeRange, stacksOf, strike, taunt } from "./combat.ts";
 import { MODELS, inReach } from "./models.ts";
 import { angleTo, dist, dist3, offset, type Vec } from "./geometry.ts";
 import { movePoint, stopMoving } from "./movement.ts";
-import { startCast } from "./creature.ts";
+import { interruptCastEffect, interruptModuleCast, startCast } from "./creature.ts";
+import { AURA_EFFECTS, EFFECT, moduleCastOf, PREVENTION, spellInfo } from "./spells/data.ts";
+import { isImmuneToEffect, isImmuneToSpell } from "./spells/immunity.ts";
 import { emit, inWorld, type System } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
 import { boss } from "./director.ts";
@@ -22,7 +24,11 @@ import { isAttackable } from "./units.ts";
 import { runningDefensive, useDefensive } from "./defensives.ts";
 import { casterState } from "./spells/state.ts";
 import { cancelCast } from "./spells/cast.ts";
+import { MODELLED_CONTROL } from "./spells/mods.ts";
 import { setAim } from "./casters.ts";
+import { canCast, requestCast } from "./spells/runner.ts";
+import { INTERRUPT, KITS, MELEE_SPECS } from "./character/specs.ts";
+import { startAttack, stopAttack } from "./spells/swing.ts";
 
 export { MODELS } from "./models.ts";
 
@@ -30,16 +36,72 @@ export { MODELS } from "./models.ts";
 export const TAUNT: Record<string, number> = { warrior: 355, paladin: 62124, deathknight: 56222, druid: 6795 };
 const TAUNT_RANGE = 30, TAUNT_COOLDOWN = 8000;
 
-/** The class interrupts (Spell.dbc: range, and the cooldown from RecoveryTime or CategoryRecoveryTime). */
-export const INTERRUPT: Record<string, { spell: number; range: number; cooldown: number }> = {
-  deathknight: { spell: 47528, range: 5, cooldown: 10000 },  // Mind Freeze
-  rogue: { spell: 1766, range: 5, cooldown: 10000 },         // Kick
-  warrior: { spell: 6552, range: 5, cooldown: 10000 },       // Pummel
-  mage: { spell: 2139, range: 30, cooldown: 24000 },         // Counterspell
-  hunter: { spell: 34490, range: 35, cooldown: 20000 },      // Silencing Shot
-  warlock: { spell: 19647, range: 30, cooldown: 24000 },     // Spell Lock (the felhunter's)
-  shaman: { spell: 57994, range: 25, cooldown: 6000 },       // Wind Shear
-};
+/** A runner unit whose kit (specs.ts KITS) has its class taunt: it taunts through the runner. */
+const runnerTaunts = (bot: Unit): boolean => casterState(bot) !== undefined && KITS[`${bot.cls}:${bot.role}`]?.includes(TAUNT[bot.cls ?? ""] ?? 355) === true;
+
+/**
+ * A tank's class taunt (TAUNT) at `target` (S2c1 Task 11): a runner unit whose kit has it requests it through the runner
+ * (spells/runner.ts requestCast; castable.ts decides: cooldown, range, target; the hit and the creature's taunt immunity are
+ * the spell's, spells/immunity.ts) and reports whether it asked; its cooldown is the spell's, so no tauntReady is kept. A model
+ * unit taunts as before (combat.ts taunt: the module's tauntImmune, the [I] 8 s) and reports whether it took.
+ */
+function tauntWith(world: World, bot: Unit, target: Unit): boolean {
+  const spell = TAUNT[bot.cls ?? ""] ?? 355;
+  if (runnerTaunts(bot)) {
+    const intent = { spell, target: target.id };
+    if (canCast(world, bot, intent, world.time) !== null) return false;
+    requestCast(bot, intent, world.time);
+    return true;
+  }
+  emit(world, { e: "spell", unit: bot.id, spell, target: target.id });
+  const took = taunt(world, bot, target, spell);
+  bot.ai.tauntReady = world.time + TAUNT_COOLDOWN;
+  return took;
+}
+
+/**
+ * Whether the boss ignores a taunt-at-stacks rule's taunt from this tank: the module's tauntImmune, which holds the creature's
+ * template row from its spawn (spells/data.ts templateTauntImmune: heroic Deathwhisper's creature_immunities −287, ATTACK_ME
+ * and MOD_TAUNT; Fable, 23 Nov 2026: the row wins for every tank) and a script's own (boss_lady_deathwhisper.cpp l.326–327); a
+ * runner tank's Dark Command asks the template as well (isImmuneToSpell), which then agrees.
+ */
+function ignoresTaunt(world: World, bot: Unit, b: Unit): boolean {
+  if (b.tauntImmune) return true;
+  return runnerTaunts(bot) && isImmuneToSpell(world, b, spellInfo(TAUNT[bot.cls ?? ""]!));
+}
+
+/**
+ * mod-playerbots' LoseAggroTrigger on the bot's current target (PB Ai/Base/Trigger/GenericTriggers.cpp l.109–115): never at a
+ * player (no threat list), else !HasAggroValue (PB Ai/Base/Value/AttackerCountValues.cpp l.13–32). HasAggro holds without a
+ * victim (Marrowgar's Bone Storm: nothing fires), when the victim is the bot, and, for a bot that is not the explicit main tank
+ * (PlayerbotAI::IsExplicitMainTank, PB Bot/PlayerbotAI.cpp l.2555–2567: the raid's MEMBER_FLAG_MAINTANK, here run.mainTank),
+ * when the victim is any tank; for the main tank only himself counts.
+ */
+export function losesAggro(world: World, run: RunState, bot: Unit, target: Unit): boolean {
+  if (target.kind === "player") return false;
+  if (target.target === null) return false;
+  const victim = world.units[target.target];
+  if (!victim) return false;
+  if (victim.id === bot.id) return false;
+  return !(bot.id !== run.mainTank && victim.kind === "player" && victim.role === "tank");
+}
+
+/**
+ * The trigger's action for a runner tank (S2c1 Task 12 [Fable, 24 Nov 2026]): BloodDKStrategy's "lose aggro" → "dark command" at
+ * ACTION_HIGH + 3 (PB Ai/Class/Dk/Strategy/BloodDKStrategy.cpp l.132–138), its class taunt (TAUNT) as a request through the runner:
+ * castable.ts decides range and cooldown, the spell its hit roll. The node's alternative "death grip" (l.71–81) is not in the
+ * kit (specs.ts KITS), so a Dark Command that cannot be cast is nothing. PlayerbotAI::CanCastSpell refuses a target immune to
+ * the spell (PB Bot/PlayerbotAI.cpp l.3499), as the module's tauntImmune does. No chase: where he stands is the playbook's.
+ * The model tanks keep their own rules above (no taunt-back).
+ */
+function tauntBack(world: World, bot: Unit, target: Unit): void {
+  const intent = { spell: TAUNT[bot.cls ?? ""]!, target: target.id };
+  if (target.tauntImmune || isImmuneToSpell(world, target, spellInfo(intent.spell))) return;
+  if (canCast(world, bot, intent, world.time) !== null) return;
+  requestCast(bot, intent, world.time);
+}
+
+export { INTERRUPT } from "./character/specs.ts";
 /** The class crowd controls (Spell.dbc: range, cast time, cooldown; on a player at most 10 s, AzerothCore SpellMgr.cpp GetDiminishingReturnsLimitDuration l.324–377). */
 export const CROWD_CONTROL: Record<string, { spell: number; range: number; cast: number; duration: number; cooldown: number }> = {
   mage: { spell: 12826, range: 30, cast: 1500, duration: 10000, cooldown: 0 },       // Polymorph
@@ -49,6 +111,8 @@ export const CROWD_CONTROL: Record<string, { spell: number; range: number; cast:
   rogue: { spell: 2094, range: 10, cast: 0, duration: 10000, cooldown: 180000 },     // Blind
 };
 const CONTROL_SPELLS = new Set(Object.values(CROWD_CONTROL).map((c) => c.spell));
+// mods.ts isControlled sees these auras (they have no record) only through MODELLED_CONTROL: one missing there is an error.
+for (const spell of CONTROL_SPELLS) if (MODELLED_CONTROL[spell] === undefined) throw new Error(`crowd control ${spell}: whether it makes UNIT_STATE_CONTROLLED is not in mods.ts MODELLED_CONTROL`);
 
 /** Whether a unit is under one of the boss module's charms (it fights for the boss). */
 export const charmed = (module: BossModule, unit: Unit): boolean => module.charms.some((spell) => hasAura(unit, spell));
@@ -101,6 +165,9 @@ function crowdControl(world: World, run: RunState, module: BossModule): void {
   }
 }
 
+/** SPELL_AURA_MOD_SILENCE (SAD l.90). */
+const MOD_SILENCE = 27;
+
 /** [I] How long a bot takes to react to a cast it should interrupt (ms). */
 const INTERRUPT_DELAY = 500;
 
@@ -116,6 +183,8 @@ function rulesOf(world: World, module: BossModule): { rule: Mechanic; def: Mecha
  * The playbook's interrupt rules: once the boss's cast of one of the rule's spells has run
  * INTERRUPT_DELAY, the first bot of its slots (by unit id) whose class interrupt is ready and in reach
  * interrupts it (mod-playerbots' interrupt actions). One interrupt per cast.
+ * A runner unit's interrupt is a request (spells/runner.ts requestCast); it may miss (a magic hit roll), and the next step tries
+ * again with whoever is ready.
  */
 function interrupts(world: World, run: RunState, module: BossModule, b: Unit): void {
   const cast = b.cast;
@@ -126,15 +195,34 @@ function interrupts(world: World, run: RunState, module: BossModule, b: Unit): v
       if (bot.kind !== "player" || !bot.alive || bot.ai.controlled || !rule.slots.includes(run.slotOf[bot.id] ?? "")) continue;
       if (module.incapacitating.some((spell) => hasAura(bot, spell))) continue;
       const kick = INTERRUPT[bot.cls ?? ""];
-      if (!kick || world.time < ((bot.ai.interruptReady as number | undefined) ?? 0)) continue;
+      if (!kick) continue;
+      // A unit on the runner whose kit has its class interrupt casts it through the runner (Mind Freeze 47528: cost, cooldown, range and
+      // its INTERRUPT_CAST effect are the spell's, spells/cast.ts); the table's numbers stay for the others (mod-playerbots' interrupt actions).
+      if (casterState(bot) && KITS[`${bot.cls}:${bot.role}`]?.includes(kick.spell)) {
+        const intent = { spell: kick.spell, target: b.id };
+        if (canCast(world, bot, intent, world.time) !== null) continue;
+        requestCast(bot, intent, world.time);
+        return;
+      }
+      if (world.time < ((bot.ai.interruptReady as number | undefined) ?? 0)) continue;
       const reach = kick.range <= 5 ? meleeRange(bot, b) : kick.range + bot.combatReach + b.combatReach;
       if (dist3(bot.pos, bot.z, b.pos, b.z) > reach) continue;
       // Its interrupt ends the runner's cast under way (Unit::SetCurrentCastedSpell U l.3911–3912).
       if (casterState(bot)?.casting) cancelCast(world, bot, world.time);
       emit(world, { e: "spell", unit: bot.id, spell: kick.spell, target: b.id });
-      b.cast = null;
-      emit(world, { e: "interrupt", unit: b.id, by: bot.id, spell: cast.spell });
       bot.ai.interruptReady = world.time + kick.cooldown;
+      // Its target's template immunities (spells/immunity.ts): immune to the whole spell, SPELL_MISS_IMMUNE (SpellHitResult
+      // O l.3755–3772); immune to the effect that interrupts (AddUnitTarget drops it, S l.2414–2416), the rest lands and nothing is
+      // cut: Deathwhisper's creature_immunities −286 holds MECHANIC_SILENCE, Silencing Shot's effect 1 (its weapon damage is the
+      // model's). The hit roll stays the table's: none.
+      const spell = spellInfo(kick.spell);
+      if (isImmuneToSpell(world, b, spell)) { emit(world, { e: "miss", source: bot.id, unit: b.id, spell: kick.spell, outcome: "immune" }); return; }
+      const effect = spell.effects.find((e) => (kick.lock !== null ? e.effect === EFFECT.INTERRUPT_CAST : e.aura === MOD_SILENCE && AURA_EFFECTS.has(e.effect)));
+      if (!effect) throw new Error(`class interrupt ${kick.spell}: no ${kick.lock !== null ? "INTERRUPT_CAST effect" : "SPELL_AURA_MOD_SILENCE effect"} in its record`);
+      if (isImmuneToEffect(world, b, spell, effect)) return;
+      // The one interrupt path (creature.ts), which locks the school as every INTERRUPT_CAST does [Fable, 24 Nov 2026].
+      if (kick.lock !== null) interruptCastEffect(world, b, bot, kick.lock, world.time);
+      else if (moduleCastOf(cast.spell).preventionType === PREVENTION.SILENCE) interruptModuleCast(world, b, bot);
       return;
     }
   }
@@ -273,7 +361,9 @@ export const bots: System = (world) => {
   if (!run || !b || !world.boss) return;
   const module = bossOf(world.boss);
   const seconds = world.step / 1000;
-  const fighting = world.combatStart !== null && !run.counting;
+  // A lab target's attackers (BossModule.lab, the training dummy) keep attacking after its combat ends, as a player does: auto
+  // attack stays on, the bot keeps its target and casts, and its next attack engages the dummy again (bosses/dummy attackedBy).
+  const fighting = !run.counting && (world.combatStart !== null || module.lab === true);
   // The same for every bot this step (bots only walk and hit; a unit they kill stays in its pool and
   // is skipped below, as before): the kill order's candidates, the pursuits, the burning ground.
   // The kill order: the playbook's (by slot) when it names one, else the module's (by role).
@@ -295,7 +385,8 @@ export const bots: System = (world) => {
     // control it does nothing.
     if (charmed(module, bot)) {
       // Unit::SetCharmedBy stops its casts (CastStop, U l.14345): a charmed caster does not decide.
-      if (spells) { if (spells.casting) cancelCast(world, bot, world.time); setAim(bot, { hold: "charmed" }); }
+      // AttackStop too (U l.14346): its runner swing ends; it attacks again once the charm is gone and a target is chosen below.
+      if (spells) { if (spells.casting) cancelCast(world, bot, world.time); stopAttack(bot); setAim(bot, { hold: "charmed" }); }
       if (fighting && !controlled(bot)) {
         const model = MODELS[bot.role];
         if (model.hps > 0) { if (b.alive && dist(b.pos, bot.pos) <= model.range) heal(world, bot, b, 0, model.hps * 6 * seconds); }
@@ -312,6 +403,8 @@ export const bots: System = (world) => {
       // Impaled 69065 does not stun: SpellInfoCorrections removes its MOD_STUN effect 0 (SIC l.2778–2782), leaving its
       // PERIODIC_DAMAGE_PERCENT. The player rides the spike instead (Ride Vehicle 46598, boss_lord_marrowgar.cpp l.432),
       // and entering a vehicle ends a player's casts (Unit::_EnterVehicle → InterruptNonMeleeSpells(false), U l.15346).
+      // _EnterVehicle calls no AttackStop (U l.15338–15350), and Player::Update keeps a passenger's swing, gated only by its
+      // range and facing (PU l.158–193): a runner melee unit's swing goes on (swing.ts runSwing checks both).
       if (spells) { if (spells.casting) cancelCast(world, bot, world.time); setAim(bot, { hold: "incapacitated" }); }
       continue;
     }
@@ -364,7 +457,8 @@ export const bots: System = (world) => {
       if (!heading || dist(heading, to) > 0.5) movePoint(world, bot, to, RUN, 1);
     }
 
-    if (!fighting) continue;
+    // Out of the fight its runner swing ends (the victim's death or the evade: the attackers' AttackStop, U l.7269–7300).
+    if (!fighting) { if (spells) stopAttack(bot); continue; }
     const model = MODELS[bot.role];
     if (model.hps > 0) {
       const hurt = inWorld(world)
@@ -388,7 +482,7 @@ export const bots: System = (world) => {
     // A boss immune to taunts is swapped by threat: the rule's tanks both play for threat (threatFactor
     // below) and the main tank is whoever he attacks.
     if (b.tauntImmune && b.target !== null && world.units[b.target]?.role === "tank") run.mainTank = b.target;
-    if (bot.role === "tank" && b.alive && !b.tauntImmune && world.time >= ((bot.ai.tauntReady as number | undefined) ?? 0)) {
+    if (bot.role === "tank" && b.alive && !ignoresTaunt(world, bot, b) && world.time >= ((bot.ai.tauntReady as number | undefined) ?? 0)) {
       const holder = b.target === null ? undefined : world.units[b.target];
       for (const { rule, def } of rulesOf(world, module)) {
         if (def.rule !== "taunt-at-stacks" || !rule.slots.includes(run.slotOf[bot.id] ?? "") || !holder || holder.id === bot.id || holder.role !== "tank") continue;
@@ -396,11 +490,9 @@ export const bots: System = (world) => {
         if (aura === undefined) throw new Error(`boss module "${module.id}" has no spell "${def.aura}"`);
         const held = stacksOf(holder, aura);
         if (held < (rule.stacks ?? 3) || stacksOf(bot, aura) >= held || dist(b.pos, bot.pos) > TAUNT_RANGE + b.combatReach + bot.combatReach) continue;
-        const spell = TAUNT[bot.cls ?? ""] ?? 355;
-        emit(world, { e: "spell", unit: bot.id, spell, target: b.id });
-        taunt(world, bot, b, spell);
+        // The main tank moves when a runner tank's taunt is requested, not when it lands (S2c1 Task 13's open point).
+        if (!tauntWith(world, bot, b)) continue;
         run.mainTank = bot.id;
-        bot.ai.tauntReady = world.time + TAUNT_COOLDOWN;
         break;
       }
     }
@@ -417,10 +509,7 @@ export const bots: System = (world) => {
             && dist(u.pos, bot.pos) <= TAUNT_RANGE + u.combatReach + bot.combatReach;
         }).sort((x, y) => dist(x.pos, bot.pos) - dist(y.pos, bot.pos) || x.id - y.id)[0];
         if (!close) continue;
-        const spell = TAUNT[bot.cls ?? ""] ?? 355;
-        emit(world, { e: "spell", unit: bot.id, spell, target: close.id });
-        if (taunt(world, bot, close, spell)) bot.ai.holding = close.id;
-        bot.ai.tauntReady = world.time + TAUNT_COOLDOWN;
+        if (tauntWith(world, bot, close)) bot.ai.holding = close.id;
         break;
       }
     }
@@ -431,12 +520,7 @@ export const bots: System = (world) => {
       const loose = pools.filter(({ rule }) => rule.applies(bot)).flatMap(({ units }) => units)
         .filter((u) => u.alive && u.target !== null && world.units[u.target]?.role !== "tank" && dist(u.pos, bot.pos) <= TAUNT_RANGE + u.combatReach + bot.combatReach)
         .sort((x, y) => dist(x.pos, bot.pos) - dist(y.pos, bot.pos) || x.id - y.id)[0];
-      if (loose) {
-        const spell = TAUNT[bot.cls ?? ""] ?? 355;
-        emit(world, { e: "spell", unit: bot.id, spell, target: loose.id });
-        taunt(world, bot, loose, spell);
-        bot.ai.tauntReady = world.time + TAUNT_COOLDOWN;
-      }
+      if (loose) tauntWith(world, bot, loose);
     }
     // The kill order before the boss: the first rule for this bot with a unit in reach, the nearest of
     // them (mod-playerbots' "icc spike"). One out of reach is the playbook's to send someone to (a reach
@@ -458,8 +542,19 @@ export const bots: System = (world) => {
     }
     const target: Unit = chosen ?? b;
     if (target.alive) faceTo(bot, target);
-    // A caster of the spell runner casts at it through its rotation (casters.ts casterDecider), in place of its model.
-    if (spells) { setAim(bot, target.alive ? { target: target.id } : { hold: "target" }); continue; }
+    // A caster of the spell runner casts at it through its rotation (casters.ts casterDecider), in place of its model. A melee spec
+    // also swings at it: mod-playerbots' attack action (PB Ai/Base/Actions/AttackAction.cpp l.193–199: SetFacingTo, then
+    // bot->Attack) is Unit::Attack (U l.7109–7262, swing.ts startAttack), at a new target only; with none alive, AttackStop
+    // (U l.7269–7300).
+    if (spells) {
+      setAim(bot, target.alive ? { target: target.id } : { hold: "target" });
+      if (MELEE_SPECS.has(`${bot.cls}:${bot.role}`)) {
+        if (!target.alive) stopAttack(bot);
+        else if (spells.melee.target !== target.id) startAttack(bot, target.id, world.time);
+      }
+      if (bot.role === "tank" && target.alive && runnerTaunts(bot) && losesAggro(world, run, bot, target)) tauntBack(world, bot, target);
+      continue;
+    }
     if (!target.alive || !inReach(bot, target)) continue;
     const amount = model.dps * seconds;
     // Damage dealers watch their threat on their target (mod-playerbots' threat strategy): never above
@@ -476,6 +571,6 @@ export const bots: System = (world) => {
     if (!isAttackable(world, target)) continue;
     const swapsByThreat = b.tauntImmune === true && rulesOf(world, module).some(({ rule, def }) => def.rule === "taunt-at-stacks" && rule.slots.includes(run.slotOf[bot.id] ?? ""));
     const threatFactor = target === b && bot.role === "tank" && bot.id !== run.mainTank && !swapsByThreat ? 1 : model.threat;
-    addThreat(target, bot, amount * threatFactor);
+    addDamageThreat(target, bot, amount * threatFactor);
   }
 };

@@ -12,8 +12,9 @@ import { next, pick, range, shuffle } from "../../rng.ts";
 import { angleTo, dist, type Vec } from "../../geometry.ts";
 import { addAura, addStack, addThreat, aggroRange, dealDamage, hasAura, removeAura, strike, victim } from "../../combat.ts";
 import { stopMoving } from "../../movement.ts";
-import { endCast, melee, startCast, updateVictim } from "../../creature.ts";
+import { endCast, melee, schoolLocked, startCast, updateVictim } from "../../creature.ts";
 import { ground } from "./ground.ts";
+import { templateTauntImmune } from "../../spells/data.ts";
 
 export const DEATHWHISPER = {
   entry: 36855,
@@ -177,6 +178,8 @@ export function spawnDeathwhisper(world: World, at: Vec = DEATHWHISPER.home, fac
     kind: "boss", name: "Lady Deathwhisper", level: DEATHWHISPER.level, pos: at, z: floor(at.x, at.y, DEATHWHISPER.z), facing,
     combatReach: DEATHWHISPER.combatReach, runSpeed: DEATHWHISPER.runSpeed, maxHp: DEATHWHISPER.health[tier(world)],
     power: DEATHWHISPER.mana, maxPower: DEATHWHISPER.mana,
+    // Her template's taunt immunity, from her spawn (heroic's row −287, Creature.cpp l.700; spells/data.ts) [Fable].
+    ...(templateTauntImmune(DEATHWHISPER.entry, world.difficulty) ? { tauntImmune: true } : {}),
     ai: { script: "deathwhisper", engaged: false, timers: [], phase: 1, waves: 0, barrierAt: 0, dnd: [], dndCount: 0 },
   });
 }
@@ -283,9 +286,10 @@ function breakBarrier(world: World, boss: Unit): void {
   schedule(ai.timers, rng, t, EVENT_FROSTBOLT_VOLLEY, 19000, 21000);
   schedule(ai.timers, rng, t, EVENT_TOUCH_OF_INSIGNIFICANCE, 6000, 9000);
   schedule(ai.timers, rng, t, EVENT_SUMMON_SHADE, 12000, 15000);
-  // Heroic: immune to taunts from now on, and waves in phase 2 (l.324–328).
+  // Heroic: the script's taunt immunity from now on (l.326–327), and waves in phase 2 (l.324–328). Her template row has held
+  // it since her spawn (spawnDeathwhisper): the script's adds nothing to it, so no second flag is set here.
   if (isHeroic(world)) {
-    boss.tauntImmune = true;
+    if (!boss.tauntImmune) throw new Error("heroic Lady Deathwhisper without her template's taunt immunity (spells/data.ts templateTauntImmune)");
     schedule(ai.timers, rng, t, EVENT_SUMMON_WAVE_P2, 45000);
   }
 }
@@ -345,8 +349,12 @@ function execute(world: World, boss: Unit, event: number): void {
       break;
     }
     case EVENT_FROSTBOLT_VOLLEY: // l.437–440: everyone within 200 yd
-      emit(world, { e: "spell", unit: boss.id, spell: S.frostboltVolley, target: null });
-      for (const p of players(world)) if (dist(p.pos, boss.pos) <= 200) dealDamage(world, boss, p, S.frostboltVolley, hers(boss, roll(world, S.frostboltVolley)));
+      // CastSpell(nullptr, 72905, false) is not triggered (boss_lady_deathwhisper.cpp l.429–431): with her frost school locked
+      // by an interrupt, CheckCast fails it (S l.5913); it is skipped, not delayed, and keeps its reschedule [Fable, 24 Nov 2026].
+      if (!schoolLocked(world, boss, S.frostboltVolley)) {
+        emit(world, { e: "spell", unit: boss.id, spell: S.frostboltVolley, target: null });
+        for (const p of players(world)) if (dist(p.pos, boss.pos) <= 200) dealDamage(world, boss, p, S.frostboltVolley, hers(boss, roll(world, S.frostboltVolley)));
+      }
       schedule(ai.timers, rng, t, EVENT_FROSTBOLT_VOLLEY, 13000, 15000);
       break;
     case EVENT_TOUCH_OF_INSIGNIFICANCE: { // l.441–444: on her victim, a stack more
@@ -541,7 +549,13 @@ function executeCultist(world: World, unit: Unit, event: number, target: Unit | 
   const empowered = unit.kind === "empoweredAdherent";
   switch (event) {
     case EVENT_NECROTIC_STRIKE: // l.715–718: 70 % weapon damage
-      if (target) { emit(world, { e: "spell", unit: unit.id, spell: S.necroticStrike, target: target.id }); strike(world, unit, target, swingOf(world, unit) * 0.7, S.necroticStrike); addAura(world, target, S.necroticStrike, 20000, unit); }
+      if (target) {
+        emit(world, { e: "spell", unit: unit.id, spell: S.necroticStrike, target: target.id });
+        // AzerothCore casts 70659 alone (boss_lady_deathwhisper.cpp l.736): its heal absorb is the spell's own aura effect, which
+        // a missed, dodged or parried target never takes (DoAllEffectOnTarget S l.2771–2787 returns before DoSpellHitOnUnit).
+        const outcome = strike(world, unit, target, swingOf(world, unit) * 0.7, S.necroticStrike);
+        if (outcome !== "miss" && outcome !== "dodge" && outcome !== "parry") addAura(world, target, S.necroticStrike, 20000, unit);
+      }
       schedule(ai.timers, rng, t, EVENT_NECROTIC_STRIKE, 11000, 13000);
       break;
     case EVENT_SHADOW_CLEAVE: // l.719–722, at its victim

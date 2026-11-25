@@ -20,13 +20,16 @@ import "./spells/scripts/index.ts";
 export type Cond =
   | { buff: string; up: boolean } | { buff: string; remainsBelow: number } | { buff: string; stacksAtLeast: number }
   | { debuff: string; mine?: true; up: boolean } | { debuff: string; mine?: true; remainsBelow: number }
-  | { cooldownReady: string } | { manaBelow: number } | { targetHpBelow: number } | { moving: boolean };
+  | { cooldownReady: string } | { manaBelow: number } | { targetHpBelow: number } | { healthBelow: number } | { runicPowerAtLeast: number } | { moving: boolean };
 export interface Entry { id: string; cast: string; when?: Cond[]; off?: true; notes?: Words }
-/** The guide a rotation follows (the owner's process: training follows established guides). */
-export interface RotationSource { site: string; title: string; url: string; read: string }
-export interface Rotation { spec: string; source: RotationSource; notes?: Words; entries: Entry[] }
+/**
+ * The guide a rotation follows (the owner's process: training follows established guides): its site, title, address and the date
+ * we read it; its author and its own last update where it states them. A rotation that follows two guides lists both.
+ */
+export interface RotationSource { site: string; title: string; url: string; read: string; author?: string; updated?: string }
+export interface Rotation { spec: string; source: RotationSource | RotationSource[]; notes?: Words; entries: Entry[] }
 
-export type CondKind = "buffUp" | "buffRemainsBelow" | "buffStacksAtLeast" | "debuffUp" | "debuffRemainsBelow" | "cooldownReady" | "manaBelow" | "targetHpBelow" | "moving";
+export type CondKind = "buffUp" | "buffRemainsBelow" | "buffStacksAtLeast" | "debuffUp" | "debuffRemainsBelow" | "cooldownReady" | "manaBelow" | "targetHpBelow" | "healthBelow" | "runicPowerAtLeast" | "moving";
 /** A condition resolved: its kind, its spell (0 for none) and its argument (true for cooldownReady). */
 export interface Check { kind: CondKind; spell: number; arg: number | boolean }
 export interface ResolvedEntry { id: string; spell: number; off: boolean; when: Check[] }
@@ -47,6 +50,8 @@ const SHAPES: readonly (readonly [CondKind, Shape])[] = [
   ["cooldownReady", { name: "cooldownReady", type: "none" }],
   ["manaBelow", { arg: "manaBelow", type: "percent" }],
   ["targetHpBelow", { arg: "targetHpBelow", type: "percent" }],
+  ["healthBelow", { arg: "healthBelow", type: "percent" }],
+  ["runicPowerAtLeast", { arg: "runicPowerAtLeast", type: "percent" }],
   ["moving", { arg: "moving", type: "boolean" }],
 ];
 const ROTATION_KEYS = ["spec", "source", "notes", "entries"], ENTRY_KEYS = ["id", "cast", "when", "off", "notes"];
@@ -82,8 +87,12 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
   const kit = tables.kits[spec]!;
   const names = tables.names[spec];
   if (!names) throw err("spec", `no spell names for ${spec} (src/engine/character/specs.ts ROTATION_SPELLS)`);
-  const s = r.source as Record<string, unknown> | undefined;
-  if (!s || typeof s !== "object" || !["site", "title", "url", "read"].every((k) => typeof s[k] === "string" && (s[k] as string).length > 0))
+  // One source, or a list of them (a rotation that follows two guides); each with its site, title, url and reading date.
+  const sources = (Array.isArray(r.source) ? r.source : [r.source]) as unknown[];
+  const isSource = (s: unknown): boolean => !!s && typeof s === "object" && !Array.isArray(s)
+    && ["site", "title", "url", "read"].every((k) => typeof (s as Record<string, unknown>)[k] === "string" && ((s as Record<string, string>)[k]!).length > 0)
+    && ["author", "updated"].every((k) => (s as Record<string, unknown>)[k] === undefined || typeof (s as Record<string, unknown>)[k] === "string");
+  if (!sources.length || !sources.every(isSource))
     throw err("source", "its source (site, title, url, read: the guide it follows) is missing");
   const words = (w: unknown, path: string, at: At = {}): void => {
     if (w === undefined) return;
@@ -106,7 +115,7 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
     const c = rawCond as Record<string, unknown>;
     const keys = Object.keys(c).filter((k) => k !== "mine").sort().join(",");
     const found = SHAPES.find(([, shape]) => [shape.name, shape.arg].filter((k) => k !== undefined).sort().join(",") === keys);
-    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast, debuff up / remainsBelow, cooldownReady, manaBelow, targetHpBelow, moving)`, at);
+    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast, debuff up / remainsBelow, cooldownReady, manaBelow, targetHpBelow, healthBelow, runicPowerAtLeast, moving)`, at);
     const [kind, shape] = found;
     if ("mine" in c && (shape.name !== "debuff" || c.mine !== true)) throw err("shape", `${path}: "mine" can only be true, on a debuff (a debuff condition reads this caster's own debuffs)`, at);
     const spell = shape.name === "cooldownReady" ? kitSpell(c.cooldownReady, path, at) : shape.name ? spellOf(c[shape.name], path, at) : 0;
@@ -147,10 +156,14 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
   return { spec, entries, spells };
 }
 
-/** One entry above the chosen one and its first reason: off, a failing condition (its index and value), or not castable. */
+/**
+ * One entry above the chosen one and its first reason: off, a failing condition (its index and value), its next-swing spell
+ * already queued (`queued`), or not castable.
+ */
 export type TraceItem =
   | { entry: string; off: true }
   | { entry: string; cond: number; value: number | boolean | null }
+  | { entry: string; queued: true }
   | { entry: string; refused: CastRefusal };
 /** decide()'s answer: the chosen entry and its cast (or none), and the trace of the entries above it. */
 export interface Decision { entry: string | null; intent: Intent | null; above: TraceItem[] }
@@ -172,6 +185,11 @@ export function decide(view: CasterView, rotation: ResolvedRotation): Decision {
     if (entry.off) { above.push({ entry: entry.id, off: true }); continue; }
     const failed = firstFailing(view, entry.when);
     if (failed) { above.push({ entry: entry.id, cond: failed.index, value: failed.value }); continue; }
+    // A next-swing spell (Rune Strike) already waiting in CURRENT_MELEE_SPELL is passed over, as mod-playerbots does ("spell
+    // cast useful": the same next-swing spell queued while melee attacking, PB Ai/Base/Value/SpellCastUsefulValue.cpp l.21–28).
+    // AzerothCore itself lets a second one replace the first (Unit::SetCurrentCastedSpell); chosen again at the same ms, the
+    // decider would replace it until runner.ts's decision guard throws.
+    if (view.nextMelee?.spell === entry.spell && view.attacking !== null) { above.push({ entry: entry.id, queued: true }); continue; }
     const refused = view.castable[entry.spell];
     if (refused === undefined) throw new Error(`decide: the view has no castability for spell ${entry.spell} (entry "${entry.id}"); view.ts casterView takes the rotation's spells`);
     if (refused !== null) { above.push({ entry: entry.id, refused }); continue; }
@@ -204,7 +222,9 @@ const seconds = (ms: number | null): number | null => (ms === null ? null : ms /
 /**
  * One condition over the view: whether it holds, and the value it saw. remainsBelow: seconds left, 0 when absent (absent
  * counts as ending, so "missing or ending" is one condition), null for no end (which never holds); stacksAtLeast: the
- * stacks, 0 when absent; cooldownReady: seconds left; manaBelow and targetHpBelow: percent (null without a target); up and
+ * stacks, 0 when absent; cooldownReady: seconds left; manaBelow, healthBelow (the caster's own) and targetHpBelow: percent
+ * (targetHpBelow null without a target); runicPowerAtLeast: the caster's runic power in percent of its maximum (Death Coil's
+ * "at full runic power", S2c1 Task 12), 0 for a caster without it; up and
  * moving: the boolean seen. A debuff condition counts `pending` as held.
  */
 export function evaluate(view: CasterView, c: Check): { holds: boolean; value: number | boolean | null } {
@@ -219,6 +239,8 @@ export function evaluate(view: CasterView, c: Check): { holds: boolean; value: n
     case "cooldownReady": { const left = view.cooldowns[c.spell] ?? 0; return { holds: left <= 0, value: left / 1000 }; }
     case "manaBelow": { const pct = view.maxMana > 0 ? (view.mana / view.maxMana) * 100 : 0; return { holds: pct < n, value: pct }; }
     case "targetHpBelow": return { holds: view.targetHp !== null && view.targetHp < n, value: view.targetHp };
+    case "healthBelow": return { holds: view.hp < n, value: view.hp };
+    case "runicPowerAtLeast": { const pct = view.maxRunicPower > 0 ? (view.runicPower / view.maxRunicPower) * 100 : 0; return { holds: pct >= n, value: pct }; }
     case "moving": return { holds: view.moving === c.arg, value: view.moving };
   }
 }

@@ -2,12 +2,18 @@
 
 import type { Aura, Unit, World } from "./types.ts";
 import { emit, inWorld } from "./world.ts";
-import { damageHooks } from "./hooks.ts";
-import { auraScripts, castHooks, inScript, requireScript, type RemoveMode } from "./spells/hooks.ts";
+import { attackHooks, damageHooks } from "./hooks.ts";
+import { auraHooks, auraScripts, castHooks, inScript, requireScript, takenHooks, type RemoveMode } from "./spells/hooks.ts";
 import { AURA_EFFECTS, ATTR, recordHasAttr, recordOf, scriptNamesOf, type EffectData, type SpellRecord } from "./spells/data.ts";
-import { AURA } from "./spells/mods.ts";
+import { AURA, auraKey } from "./spells/mods.ts";
+import { casterState } from "./spells/state.ts";
+import { removeRunesByAura } from "./spells/runes.ts";
 import { defensiveOfAura } from "./defensiveTable.ts";
+import { MODEL_DEFENSIVES } from "./defensiveModels.ts";
 import { range } from "./rng.ts";
+import { meleeOutcome, type MeleeOutcome } from "./spells/meleeTable.ts";
+import { avoidanceSheet } from "./spells/avoidance.ts";
+import { withinMeleeRange } from "./spells/reach.ts";
 
 /** Unit::GetMeleeRange: the sum of the combat reaches plus 4/3, at least NOMINAL_MELEE_RANGE (5 yd). */
 export const meleeRange = (a: Unit, b: Unit): number => Math.max(a.combatReach + b.combatReach + 4 / 3, 5);
@@ -39,48 +45,63 @@ export function armorReduction(victim: Unit, attackerLevel: number): number {
   return Math.max(0, Math.min(0.75, tmp / (1 + tmp)));
 }
 
-export type MeleeOutcome = "miss" | "dodge" | "parry" | "block" | "crushing" | "crit" | "normal";
+export type { MeleeOutcome };
 
 /**
- * A creature's melee swing at a player rolled on the attack table (Unit::RollMeleeOutcomeAgainst,
- * Unit.cpp l.2990–3170, with MeleeSpellMissChance l.14949, GetUnitMissChance, GetUnitDodgeChance,
- * GetUnitParryChance, GetUnitBlockChance, GetUnitCriticalChance l.3547–3690): one roll of 0–10 000
- * through miss, dodge, parry, block, crushing (only 4 levels above) and crit. Its weapon skill is its
- * level × 5; the player's sheet gives the rest. A unit without a sheet is hit normally (a creature).
- * [I] Facing and casting (no dodge or parry from behind or while casting) are not checked yet.
+ * A charmed player's [I] swing at a player (bots.ts; PvP is not built exactly), and any hit on a player without a sheet (a
+ * module test's bare unit: "normal"), rolled on the attack table
+ * (Unit::RollMeleeOutcomeAgainst, Unit.cpp l.2990–3189, with MeleeSpellMissChance l.14949, GetUnitMissChance,
+ * GetUnitDodgeChance, GetUnitParryChance, GetUnitBlockChance, GetUnitCriticalChance l.3547–3690): one roll of 0–10 000
+ * through miss, dodge, parry, block, crushing (only 4 levels above) and crit. Its weapon skill is its level × 5; the
+ * victim's sheet gives the rest; a victim without a sheet is hit normally. Its chances are the [I] model's (doubles; facing
+ * and a casting victim not checked); it rolls them through melee.ts meleeOutcome. A creature's swing and melee spell at a
+ * player are melee.ts's exact ones (creatureSwing, creatureSpellStrike) since S2c1 Tasks 6 and 7.
  */
 export function rollMelee(world: World, attacker: Unit, victim: Unit): MeleeOutcome {
-  const sheet = victim.sheet;
+  // The victim's defence, dodge, parry and block come from its sheet with the rating auras it holds in the fight
+  // (spells/avoidance.ts avoidanceSheet, which refuses the other held auras that would change them); the chances are [I].
+  const sheet = victim.sheet ? avoidanceSheet(victim) : undefined;
   if (!sheet) return "normal";
   const attackerSkill = attacker.level * 5, victimMax = sheet.level * 5;
   const skillDiff = attackerSkill - victimMax;
   const diff = -skillDiff;
   // GetUnitMissChance: 5 % + defence's share, less the victim's MOD_ATTACKER_MELEE_HIT_CHANCE (Quickness −2: +2 %).
   const miss = 5 + sheet.missFromDefense - sheet.attackerMeleeHit + (diff > 0 ? diff * 0.04 : diff * 0.02);
-  const skillBonus = 4 * skillDiff; // in hundredths of a percent
-  const roll = range(world.rng, 0, 10000);
-  let sum = 0;
-  const step = (chance: number) => chance > 0 && roll < (sum += chance);
-  if (step(Math.trunc(miss * 100))) return "miss";
-  if (step(Math.trunc(sheet.realDodge * 100) - skillBonus)) return "dodge";
-  if (step(Math.trunc(sheet.realParry * 100) - skillBonus)) return "parry";
-  if (sheet.block > 0 && step(Math.trunc(sheet.block * 100) - skillBonus)) return "block";
+  let crushing: number | null = null;
   if (attacker.level >= sheet.level + 4) {
     const gap = attackerSkill - Math.min(sheet.defense, victimMax);
-    if (gap >= 15 && step(gap * 200 - 1500)) return "crushing";
+    if (gap >= 15) crushing = gap * 200 - 1500;
   }
   // A creature's crit: 5 %, less resilience, less 0.04 % a defence point above its own skill (GetCritChanceFromSkillDiff l.3693).
   const crit = Math.max(0, 5 - sheet.resilience - (sheet.defense - attackerSkill) * 0.04);
-  if (step(Math.trunc(crit * 100))) return "crit";
-  return "normal";
+  return meleeOutcome(range(world.rng, 0, 10000), {
+    miss: Math.trunc(miss * 100), dodge: Math.trunc(sheet.realDodge * 100), parry: Math.trunc(sheet.realParry * 100),
+    block: sheet.block > 0 ? Math.trunc(sheet.block * 100) : 0, glancing: null, crushing, crit: Math.trunc(crit * 100), skillBonus: 4 * skillDiff,
+  });
 }
 
 /**
- * A creature's melee hit on a unit: rolled (rollMelee), armour taken off, a crit doubled, a crushing blow
- * ×1.5, a block taking the shield's block value (Unit::CalculateMeleeDamage). Returns the outcome; an
- * avoided swing deals nothing.
+ * A melee hit of a boss module or a bot model; `amount` is the module's figure (CalculateDamage's urand):
+ * - a creature at a player with a sheet: its white swing (spell 0) on creatureTable, melee.ts creatureSwing (CalculateMeleeDamage
+ *   U l.1684–2022, AttackerStateUpdate U l.2842–2874), or its melee spell on the two-roll spell table, melee.ts
+ *   creatureSpellStrike (MeleeSpellHitResult U l.3359–3528, CalculateSpellDamageTaken U l.1511–1641), through spells/hooks.ts
+ *   takenHooks (set by runner.ts);
+ * - a charmed player's swing at a player (bots.ts, PvP): rollMelee's [I] model, armour, a crit doubled, a crushing blow ×1.5, a
+ *   block taking the shield's block value, then dealDamage;
+ * - a player without a sheet (a module test's bare unit; every player of a fight has one): rollMelee's "normal", the amount
+ *   through dealDamage, as before S2c1 ([I]).
+ * A creature at a creature and a player's melee spell here are not built: errors. Returns the outcome; an avoided hit deals
+ * nothing.
  */
 export function strike(world: World, attacker: Unit, victim: Unit, amount: number, spell = 0): MeleeOutcome {
+  if (attacker.kind !== "player") {
+    if (victim.kind !== "player") throw new Error(`${attacker.name}'s melee at ${victim.name}: a creature's melee at a creature is not built`);
+    if (victim.sheet) {
+      const swingHook = takenHooks.swing, spellHook = takenHooks.meleeSpell;
+      if (!swingHook || !spellHook) throw new Error(`${attacker.name}'s melee at ${victim.name} without runner.ts loaded (spells/hooks.ts takenHooks.swing and meleeSpell are not set)`);
+      return spell === 0 ? swingHook(world, attacker, victim, amount, world.time) : spellHook(world, attacker, victim, amount, spell, world.time);
+    }
+  } else if (spell !== 0) throw new Error(`${attacker.name}: a player's melee spell ${spell} through combat.ts strike is not built`);
   const outcome = rollMelee(world, attacker, victim);
   if (outcome === "miss" || outcome === "dodge" || outcome === "parry") return outcome;
   let damage = amount * (1 - armorReduction(victim, attacker.level));
@@ -109,33 +130,148 @@ export function addThreat(creature: Unit, unit: Unit, amount: number, opts: { ig
   creature.threat[unit.id] = (creature.threat[unit.id] ?? 0) + (opts.ignoreModifiers ? amount : amount * threatFactor(unit));
 }
 
-/** The highest threat among the living (ties to the earlier unit), as ThreatManager's victim. */
-export function victim(world: World, creature: Unit): number | null {
-  let best: number | null = null, bestThreat = -1;
+/**
+ * The threat of damage dealt: Unit::DealDamage's AddThreat (U l.1277–1280), for every damage path (the runner's
+ * strike, the white swing, the boss modules' and bots.ts's models). A unit that keeps its health (the training dummy) gets
+ * none: npc_training_dummy::DamageTaken sets the damage to 0 (npcs_special.cpp l.319–321), which DealDamage calls at
+ * U l.1002 and then returns for (l.1144–1157), before the AddThreat. Threat from other sources (taunts, the dummy's own
+ * engage, ForwardThreatForAssistingMe, Spell::HandleThreatSpells S l.5789–5845: spells/threat.ts threatSpells, which
+ * the runner calls at every launch) goes through addThreat and still lands.
+ */
+export function addDamageThreat(creature: Unit, unit: Unit, amount: number): void {
+  if (creature.keepsHealth) return;
+  addThreat(creature, unit, amount);
+}
+
+/** SPELL_AURA_MOD_TAUNT (SAD l.74), SPELL_AURA_MOD_HEALING_PCT (SAD l.181). */
+const MOD_TAUNT = 11, MOD_HEALING_PCT = 118;
+
+/** The weights of ThreatManager::ReselectVictim (TM l.665, l.668, l.682), AzerothCore's floats. */
+const SWITCH_ANY = Math.fround(1.1), SWITCH_RANGED = Math.fround(1.3);
+
+/** A threat list reference as ReselectVictim orders them: its unit, its taunt state (TM.h l.269: 1 none, 2 and up taunting), its threat. */
+interface ThreatRef { id: number; taunt: number; threat: number }
+/** ThreatReference::TauntState (ThreatManager.h l.269). */
+const TAUNT_STATE_NONE = 1, TAUNT_STATE_TAUNT = 2;
+
+/**
+ * ThreatManager::CompareReferencesLT (TM l.706–714): whether `a` is lower on the list than `b` with `a`'s threat × `weight`.
+ * The online state comes first (l.709–710): every reference here is online (below). Then the taunt state (l.711–712), then
+ * the threat (l.713), in AzerothCore's floats: the threats as float32 (ThreatReference's float), their product with the weight too
+ * (1000 × 1.3f is 1300 exactly in float32, not past 1300).
+ */
+const lowerThan = (a: ThreatRef, b: ThreatRef, weight: number): boolean =>
+  (a.taunt !== b.taunt ? a.taunt < b.taunt : Math.fround(Math.fround(a.threat) * weight) < Math.fround(b.threat));
+
+/**
+ * The threat list's available references in ThreatManager's order (its heap by CompareReferencesLT, TM l.706–714), highest first,
+ * ties to the earlier unit.
+ * - Available (ThreatReference::IsAvailable, TM.h l.277): a unit on the list that is alive. ShouldBeOffline (TM l.113–123) is
+ *   only death here; the SUPPRESSED state (ShouldBeSuppressed l.124–134: immune to the creature's melee school, confused, a
+ *   breakable stun) is not built: no unit on a boss's list holds one of those in the engine's fights.
+ * - The taunt states (ThreatManager::TauntUpdate TM l.534–560): each SPELL_AURA_MOD_TAUNT aura on the creature, in the order
+ *   applied, gives its caster TAUNT_STATE_TAUNT + its place (l.538–542), a later one of the same caster replacing it; every
+ *   other reference is TAUNT_STATE_NONE (l.550). Only the runner's taunts (Dark Command 56222, an aura with `since`) count. The
+ *   boss modules' taunts (combat.ts taunt, no `since`) keep their own rule: they take the victim at once. SPELL_AURA_MOD_DETAUNT
+ *   (l.138–140) is held by no spell the engine casts.
+ */
+function threatRefs(world: World, creature: Unit): ThreatRef[] {
+  const taunts = new Map<number, number>();
+  let state = TAUNT_STATE_TAUNT;
+  for (const a of creature.auras) {
+    if (a.since === undefined || !recordOf(a.spell)?.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === MOD_TAUNT)) continue;
+    taunts.set(a.source, state++);
+  }
+  const refs: ThreatRef[] = [];
   for (let id = 0; id < creature.threat.length; id++) {
     const threat = creature.threat[id];
     if (threat === undefined || !world.units[id]?.alive) continue;
-    if (threat > bestThreat) { best = id; bestThreat = threat; }
+    refs.push({ id, taunt: taunts.get(id) ?? TAUNT_STATE_NONE, threat });
   }
-  return best;
+  return refs.sort((a, b) => (lowerThan(b, a, 1) ? -1 : lowerThan(a, b, 1) ? 1 : a.id - b.id));
 }
 
-/** [I] Damage taken modifiers on the unit: its defensives' (defensiveTable.ts: Icebound Fortitude −30 %,
- * Divine Protection −50 %, Shield Wall −60 %, Barkskin −20 %) and its sheet's (SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN). */
+/**
+ * The creature's victim on its threat list: ThreatManager::UpdateVictim (TM l.625–638) → ReselectVictim (TM l.640–694), kept in
+ * `threatVictim` (_currentVictimRef, l.630). Null when no unit on the list is available (l.642–643, l.659–660).
+ * - With no victim before, or one that is gone (l.652–654: offline, here dead or off the list), or the highest still the
+ *   victim (l.662–663): the highest.
+ * - Else the old victim stays unless the highest passes 110 % of its threat (l.665–666). Past 130 % the highest takes it
+ *   whatever its range (l.668–669); past 110 % only within the creature's melee range (l.671–672: Unit::IsWithinMeleeRange,
+ *   U l.790–805, melee.ts withinMeleeRange with the leeway).
+ * - A ranged highest between 110 % and 130 %: down the list (l.674–690) the first unit within melee range above 110 % takes
+ *   it; the old victim reached first, or one at 110 % or below, keeps it.
+ * - A taunt: the taunter's reference precedes every other (CompareReferencesLT l.711–712), so it passes both tests at once and
+ *   is the victim while the aura lasts; TauntUpdate reselects at once (l.553–558). Its EffectTaunt (spells/threat.ts taunt,
+ *   SE l.3512–3543) raised its threat to the highest before (MatchUnitThreatToHighestThreat TM l.514–532), so when the aura
+ *   ends the unit it took the creature from needs 110 % of that again (Fable's finding, 24 Nov 2026: Marrowgar went back to
+ *   the mage at 28 050 ms of golden 10N spikes 1 the moment Dark Command's aura ended, though she was only marginally ahead).
+ * - The fixated target (l.648–650, ThreatManager::FixateTarget): no module fixates.
+ * When: AzerothCore reselects on its 1 s timer (ThreatManager::Update TM l.236–246, THREAT_UPDATE_INTERVAL TM.h l.94), at a
+ * taunt's change (l.553–559), at the first threat (AddThreat l.501–502) and when its victim is gone (GetCurrentVictim
+ * l.248–254, ClearThreat l.926–931). The engine reselects at every ask (each module's updateVictim, every step, and the
+ * queries): [I] the 1 s timer is not built, so a switch the rule allows comes up to 1 s earlier than AzerothCore's.
+ */
+export function victim(world: World, creature: Unit): number | null {
+  const refs = threatRefs(world, creature);
+  const chosen = reselect(world, creature, refs);
+  if (chosen === null) delete creature.threatVictim;
+  else creature.threatVictim = chosen;
+  return chosen;
+}
+
+function reselect(world: World, creature: Unit, refs: readonly ThreatRef[]): number | null {
+  const highest = refs[0];
+  if (!highest) return null;
+  const old = creature.threatVictim === undefined ? undefined : refs.find((r) => r.id === creature.threatVictim);
+  if (!old || old === highest) return highest.id;
+  if (!lowerThan(old, highest, SWITCH_ANY)) return old.id;
+  if (lowerThan(old, highest, SWITCH_RANGED)) return highest.id;
+  if (withinMeleeRange(creature, world.units[highest.id]!)) return highest.id;
+  for (const next of refs) {
+    if (next === old) return old.id;
+    if (!lowerThan(old, next, SWITCH_ANY)) return old.id;
+    if (withinMeleeRange(creature, world.units[next.id]!)) return next.id;
+  }
+  throw new Error(`${creature.name}'s victim ${old.id} is not on its own threat list (ReselectVictim's desync, TM l.691–692)`);
+}
+
+/**
+ * A runner aura (with `since`) on a model unit with an effect of that aura type: the [I] modifiers below do not read those
+ * (their amounts, their schools), so the damage or heal on such a unit is an error. A runner unit takes outside damage and
+ * heals through the runner's own steps since S2c1 (spells/taken.ts); the modelled defensives (no `since`) keep defensiveModels.ts's
+ * numbers.
+ */
+function checkNoRunnerAura(unit: Unit, auraType: number, what: string): void {
+  const held = unit.auras.find((a) => a.since !== undefined && recordOf(a.spell)?.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === auraType));
+  if (held) throw new Error(`${unit.name} holds the runner aura ${held.spell} (aura type ${auraType}): the models' ${what} (combat.ts) does not read it (S2c)`);
+}
+
+/** [I] Damage taken modifiers on a model unit (a runner unit takes spells/taken.ts's steps): its defensives' (defensiveModels.ts:
+ * Icebound Fortitude −30 %, Divine Protection −50 %, Shield Wall −60 %, Barkskin −20 %) and its sheet's
+ * (SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN). */
 export function takenModifier(unit: Unit): number {
+  checkNoRunnerAura(unit, AURA.MOD_DAMAGE_PERCENT_TAKEN, "damage");
   let factor = 1;
-  for (const aura of unit.auras) { const taken = defensiveOfAura(aura.spell)?.taken; if (taken) factor *= 1 + taken / 100; }
+  for (const aura of unit.auras) { if (aura.since !== undefined) continue; const d = defensiveOfAura(aura.spell), taken = d && MODEL_DEFENSIVES[d.spell]?.taken; if (taken) factor *= 1 + taken / 100; }
   // The sheet's passive auras (presences, stances, forms: Frost Presence −8 %, Defensive Stance −10 % …).
   if (unit.sheet) factor *= unit.sheet.physicalTaken;
   return factor;
 }
 
-export function dealDamage(world: World, source: Unit, unit: Unit, spell: number, amount: number, extra: { crit?: true; resisted?: number; tick?: true } = {}): void {
-  if (!unit.alive || amount <= 0) return;
-  let landed = Math.round(amount * takenModifier(unit));
-  // The boss module's DamageTaken (hooks.ts), after mitigation as in Unit::DealDamage.
+/** The extra fields of a damage event (stream.ts); `absorbed`: the points an absorb took (spells/absorb.ts). */
+export type DamageExtra = { crit?: true; resisted?: number; tick?: true; blocked?: number; glancing?: true; absorbed?: number };
+
+/**
+ * Unit::DealDamage (U l.990–1280) of damage already mitigated: the boss module's DamageTaken hook (hooks.ts, after
+ * mitigation as there), the health, the damage event, the death. A landed 0 still sends its event, as before. The spell
+ * runner (cast.ts strike) and the melee code (spells/melee.ts) come here after their own damage-taken step
+ * (damage.ts damageTaken, melee.ts meleeDamageTaken): one taken step per damage.
+ */
+export function applyDamage(world: World, source: Unit, unit: Unit, spell: number, landed: number, extra: DamageExtra = {}): void {
+  if (!unit.alive) return;
   const hook = world.boss === undefined ? undefined : damageHooks[world.boss];
-  if (hook) landed = Math.max(0, Math.round(hook(world, source, unit, landed)));
+  if (hook) landed = Math.max(0, Math.round(hook(world, source, unit, landed, extra, spell)));
   const dealt = Math.min(unit.hp, landed);
   // A unit that keeps its health (the training dummy) logs the hit, as AzerothCore's combat log does, and loses nothing.
   if (!unit.keepsHealth) unit.hp -= dealt;
@@ -143,15 +279,43 @@ export function dealDamage(world: World, source: Unit, unit: Unit, spell: number
   if (unit.hp <= 0) kill(world, unit);
 }
 
-/** Healing taken modifiers on the unit: its defensives' (defensiveTable.ts: Vampiric Blood +35 %). */
+/** The module's AtTargetAttacked hook (hooks.ts attackHooks): `attacker` attacks `unit` (a swing, a spell hit or missed). */
+export function attacked(world: World, attacker: Unit, unit: Unit, initialAggro: boolean): void {
+  const hook = world.boss === undefined ? undefined : attackHooks[world.boss];
+  if (hook && unit.alive) hook(world, attacker, unit, initialAggro);
+}
+
+/**
+ * [I] Damage from code outside the runner and melee.ts (the boss modules and bots.ts's models). A runner unit takes
+ * it through the runner's own steps (spells/taken.ts moduleDamage: damageTaken or meleeDamageTaken, the absorbs, the taken
+ * procs); a model unit's one taken step is takenModifier (the modelled defensives, the sheet's MOD_DAMAGE_PERCENT_TAKEN),
+ * then applyDamage.
+ */
+export function dealDamage(world: World, source: Unit, unit: Unit, spell: number, amount: number, extra: DamageExtra = {}): void {
+  if (!unit.alive || amount <= 0) return;
+  if (casterState(unit)) return requireTaken("damage")(world, source, unit, spell, amount, extra);
+  applyDamage(world, source, unit, spell, Math.round(amount * takenModifier(unit)), extra);
+}
+
+/** The runner's taken path (spells/hooks.ts takenHooks, set by runner.ts); an error when a runner unit exists without it. */
+function requireTaken<K extends "damage" | "heal">(kind: K): NonNullable<(typeof takenHooks)[K]> {
+  const hook = takenHooks[kind];
+  if (!hook) throw new Error(`a runner unit takes outside ${kind} without runner.ts loaded (spells/hooks.ts takenHooks.${kind} is not set)`);
+  return hook as NonNullable<(typeof takenHooks)[K]>;
+}
+
+/** Healing taken modifiers on a model unit (a runner unit takes spells/taken.ts modelHeal): its defensives' (defensiveModels.ts: Vampiric Blood +35 %). */
 export function healTakenModifier(unit: Unit): number {
+  checkNoRunnerAura(unit, MOD_HEALING_PCT, "heal");
   let factor = 1;
-  for (const aura of unit.auras) { const healing = defensiveOfAura(aura.spell)?.healing; if (healing) factor *= 1 + healing / 100; }
+  for (const aura of unit.auras) { if (aura.since !== undefined) continue; const d = defensiveOfAura(aura.spell), healing = d && MODEL_DEFENSIVES[d.spell]?.healing; if (healing) factor *= 1 + healing / 100; }
   return factor;
 }
 
 export function heal(world: World, source: Unit, unit: Unit, spell: number, amount: number): void {
   if (!unit.alive || amount <= 0) return;
+  // A runner unit takes outside heals through the runner's steps (spells/taken.ts modelHeal); a model unit through healTakenModifier.
+  if (casterState(unit)) return requireTaken("heal")(world, source, unit, spell, amount);
   const healed = Math.min(unit.maxHp - unit.hp, Math.round(amount * healTakenModifier(unit)));
   if (healed <= 0) return;
   unit.hp += healed;
@@ -166,6 +330,9 @@ export function kill(world: World, unit: Unit): void {
   // Unit::setDeathState interrupts the casts under way (InterruptNonMeleeSpells U l.11200–11201: the spell runner's
   // Spell::cancel, spells/cast.ts cancelCast) before it removes the auras (U l.11205).
   castHooks.cancel?.(world, unit, world.time);
+  // RemoveAllAurasOnDeath's applied auras first (U l.5427–5434): the unit's applications of the persistent area auras
+  // (spells/area.ts). The unit's own areas stay: setDeathState removes no dynamic object (area.ts head).
+  castHooks.leaveAreas?.(world, unit);
   // Unit::RemoveAllAurasOnDeath (U l.5423–5444): the auras the spell runner put on the unit go with mode death,
   // unless passive (without SPELL_ATTR7_DISABLE_AURA_WHILE_DEAD) or death-persistent (SPELL_ATTR3_ALLOW_AURA_WHILE_DEAD,
   // SpellInfo::IsDeathPersistent SI l.1262–1265). Only the unit's own: the auras it cast on others stay (they are
@@ -189,6 +356,8 @@ export function taunt(world: World, caster: Unit, creature: Unit, spell: number)
   if (creature.tauntImmune) return false;
   const top = Math.max(0, ...creature.threat.filter((v) => v !== undefined));
   creature.threat[caster.id] = top + 1;
+  // Its own rule: the victim at once, so the list's next selection starts from the taunter (victim's old reference).
+  creature.threatVictim = caster.id;
   creature.target = caster.id;
   emit(world, { e: "target", unit: creature.id, target: caster.id });
   addAura(world, creature, spell, 3000, caster);
@@ -247,11 +416,24 @@ export function removeAuraEntry(world: World, unit: Unit, aura: Aura, mode: Remo
   // Only the spell runner's auras (with `since`) run AzerothCore's rules here: a boss module's aura (addAura, e.g. the
   // tanks' Vampiric Blood) is built by its module, which does what its script does (aura.health).
   if (aura.since === undefined) return;
+  // The unit's numbers its effects changed (the haste's swing timer, hooks.ts auraHooks), as _UnapplyAura's effect handlers.
+  auraHooks.changed(world, unit, aura, false, at);
   const names = scriptNamesOf(aura.spell);
   const record = recordOf(aura.spell);
   // A script name with no script built (neither its AuraScript nor a SpellScript of that name) is an error, never skipped.
   for (const name of names) requireScript("aura", aura.spell, name);
   for (let i = 0; i < 3; i++) {
+    // The effect's handler first (AuraEffect::HandleEffect SAE l.786–803): HandleAuraModIncreaseHealth's removal (SAE
+    // l.4498–4508): alive, the health − the amount when above it, else 1; then the maximum − the amount.
+    const health = record?.effects.find((x) => x.i === i && AURA_EFFECTS.has(x.effect) && x.aura === AURA.MOD_INCREASE_HEALTH);
+    if (health) {
+      const amount = aura.amounts?.[i] ?? 0;
+      if (unit.alive) unit.hp = unit.hp > amount ? unit.hp - amount : 1;
+      unit.maxHp -= amount;
+    }
+    // HandleAuraConvertRune's removal (SAE l.5828–5829): Player::RemoveRunesByAuraEffect (P l.13759–13769) for a unit with runes.
+    const runes = casterState(unit)?.runes;
+    if (runes && record?.effects.some((x) => x.i === i && AURA_EFFECTS.has(x.effect) && x.aura === AURA.CONVERT_RUNE)) removeRunesByAura(world, unit, runes, auraKey(unit.id, aura));
     for (const name of names) {
       const hook = auraScripts[name]?.afterRemove?.[i];
       if (!hook) continue;

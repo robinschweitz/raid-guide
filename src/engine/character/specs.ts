@@ -115,10 +115,33 @@ export const SCRIPT_TRIGGERS: Readonly<Record<number, readonly number[]>> = {
 /**
  * A class's own passive spells that change a sheet (learnt with the class, not talents), found by the
  * parity check against the reference server: the Death Knight's Forceful Deflection (49410: a quarter
- * of strength as parry rating). [I] Others are added as the check finds them.
+ * of strength as parry rating). Rune Strike's enabling aura 56816 (SkillLineAbility.dbc row 19641: skill
+ * line 771, AcquireMethod 2, learned with the skill line as 49410's row 17035 is): it procs 56817 on a dodge
+ * or a parry (spell_proc HitMask 48). Runic Focus 61455 (S2b, the spell parity at the dummies: an Icy Touch crit of 200 %):
+ * ADD_PCT_MODIFIER SPELLMOD_CRIT_DAMAGE_BONUS +100 % for its class mask, "a Death Knight's spells cause double damage on
+ * critical hits" (Unit::SpellCriticalDamageBonus U l.9199–9235 applies the mod to the 50 % bonus, l.9227–9229). [I] Others are
+ * added as the check finds them.
  */
 export const CLASS_PASSIVES: Readonly<Record<string, readonly number[]>> = {
-  deathknight: [49410],
+  deathknight: [49410, 56816, 61455],
+};
+
+/**
+ * The class interrupts (Spell.dbc: range, and the cooldown from RecoveryTime or CategoryRecoveryTime). `lock`: the school
+ * lock of its SPELL_EFFECT_INTERRUPT_CAST, the spell's duration (Spell.dbc DurationIndex, read 24 Nov 2026; EffectInterruptCast
+ * SE l.3961–3964: ModSpellDuration changes it only by a mechanic or dispel duration aura on the target, which no module unit
+ * holds). Silencing Shot has no INTERRUPT_CAST (effects 31, 6): its SPELL_AURA_MOD_SILENCE ends a cast with PreventionType
+ * SILENCE (HandleAuraModSilence SAE l.3167–3184) and locks no school: `lock` null. bots.ts casts them (its table path, or the
+ * runner for a kit that holds one); tools/character-data.ts exports their records for the immunity checks (spells/immunity.ts).
+ */
+export const INTERRUPT: Readonly<Record<string, { spell: number; range: number; cooldown: number; lock: number | null }>> = {
+  deathknight: { spell: 47528, range: 5, cooldown: 10000, lock: 4000 },  // Mind Freeze (SpellDuration 35)
+  rogue: { spell: 1766, range: 5, cooldown: 10000, lock: 5000 },         // Kick (28)
+  warrior: { spell: 6552, range: 5, cooldown: 10000, lock: 4000 },       // Pummel (35)
+  mage: { spell: 2139, range: 30, cooldown: 24000, lock: 8000 },         // Counterspell (31)
+  hunter: { spell: 34490, range: 35, cooldown: 20000, lock: null },      // Silencing Shot (its silence: 3 s, 27)
+  warlock: { spell: 19647, range: 30, cooldown: 24000, lock: 6000 },     // Spell Lock (the felhunter's; 32)
+  shaman: { spell: 57994, range: 25, cooldown: 6000, lock: 2000 },       // Wind Shear (39)
 };
 
 /**
@@ -126,11 +149,48 @@ export const CLASS_PASSIVES: Readonly<Record<string, readonly number[]>> = {
  * 2026-11-22-spell-runner-s1-design.md), at their level-80 ranks, plus the spells they trigger. The
  * Fire Mage: Fireball 42833, Pyroblast 42891, Scorch 42859, Fire Blast 42873, Living Bomb 55360 and its
  * explosion 55362 (the ranks spell_bonus_data names); Evocation 12051 (a self channel, the rotation's mana; S1b).
- * Other specs get theirs in S2–S4.
+ * The Blood Death Knight (S2a1–S2a2): Blood Strike 49930, Rune Tap 48982, Plague Strike 49921, Icy Touch 49909, Heart
+ * Strike 55262, Death Strike 49924, Blood Boil 49941, Death and Decay 49938, Rune Strike 56815, Dark Command 56222, Vampiric
+ * Blood 55233, Icebound Fortitude 48792; S2a3 [Fable, 24 Nov 2026], for the guide's sustained rotation and the playbook's
+ * interrupt rule: Mind Freeze 47528, Pestilence 50842, Blood Tap 45529, Empower Rune Weapon 47568; S2c1 Task 12 [Fable, 24 Nov 2026],
+ * the guides' spender at full runic power without a Rune Strike: Death Coil 49895 (rank 5; its damage 47632 is its script's,
+ * scripts/deathknight.ts spell_dk_death_coil). Frost Presence 48263 is
+ * not castable in S2: the sheet holds it as its self buff
+ * (SPECS.self), and a cast where the sheet does not hold it would apply it in the fight, whose AfterEffectApply casts 61261
+ * (MOD_TOTAL_STAT_PERCENTAGE, not built: scripts/deathknight.ts spell_dk_presence). The kit check cannot see that throw (the
+ * script declares no cast), so the spell stays out of the kit, and the human's HUD (S2c) does not offer it (runner.ts
+ * "Not in S2").
  */
 export const KITS: Readonly<Record<string, readonly number[]>> = {
   "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051],
+  "deathknight:tank": [49930, 48982, 49921, 49909, 55262, 49924, 49941, 49938, 56815, 56222, 55233, 48792, 47528, 45529, 47568, 50842, 49895],
 };
+
+/**
+ * Spells the reference captures make others cast at a character (stage S2b, tools/parity-dk.ts npc): the level 83 NPC's
+ * direct-damage spell for Spell Deflection (spell_dk.cpp l.2308–2344: a SPELL_DIRECT_DAMAGE hit is absorbed by a part with
+ * the parry chance; 49497's SCHOOL_ABSORB covers misc 126, every magic school), cast by `.cast target` (cs_cast.cpp
+ * l.187–216: the selected creature casts at its victim). Exported with cast fields so the replay can name its school.
+ *
+ * 45648 "QA Debug Holy Spell - 1000 Damage" (Spell.dbc, enGB), chosen from every row by S2b's criteria:
+ * - one effect, SPELL_EFFECT_SCHOOL_DAMAGE at TARGET_UNIT_TARGET_ENEMY; no aura, no trigger, no mechanic; DmgClass 1;
+ * - holy (school mask 2): a player takes no partial resist of a holy spell (Unit::CalcAbsorbResist, Unit.cpp l.2359:
+ *   resists only for a non-holy school or a creature victim), so the damage before the absorb is the same every hit;
+ * - a fixed 1000 damage (no die roll, no points per level, spell level 0), which Valdris outheals with the kit;
+ * - no power cost (the warrior-class NPC has no mana), no cooldown;
+ * - a 2 s cast (SpellCastTimes 5), interruptible: InterruptFlags 11 holds SPELL_INTERRUPT_FLAG_INTERRUPT and PreventionType
+ *   is SILENCE (Spell::EffectInterruptCast, SpellEffects.cpp l.3957–3958), so Mind Freeze has a cast to interrupt;
+ * - 30 yd range.
+ * Other rows fit too (57644 Shadow Bolt 283–317, 45649 the shadow twin), but each has a resist roll or a damage range.
+ */
+export const REFERENCE_SPELLS: readonly number[] = [45648];
+
+/**
+ * The specs whose characters swing a weapon (stage S2: the Blood Death Knight). AzerothCore lets any player auto-attack
+ * (CMSG_ATTACKSWING); the runner's kit check (runner.ts checkKit) adds the white swing's proc flags for these, and
+ * swing.ts startAttack refuses the others, so a caster that never swings is not checked for melee procs.
+ */
+export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank"]);
 
 /**
  * The names a spec's rotation uses (server/rotations/*.json, src/engine/rotation.ts), by KITS key: its casts (each a
@@ -141,10 +201,20 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
  * 12577's buff (a talent of the Fire Mage's build; its proc row, S1b; its script MAGE l.1550–1573): the next spell costs
  * no mana. The starting rotation reads none of it; it is named so that a rotation may (for example, a Pyroblast without
  * Hot Streak at no cost).
+ * The Blood Death Knight (S2c1 Task 9, server/rotations/blood-dk.json): its kit's casts (KITS), and the auras: Blood Plague
+ * 55078 and Frost Fever 55095, the diseases on the target (Plague Strike's and Icy Touch's, S2a1); Rune Strike's window 56817
+ * (the dodge or parry proc 56816's buff, S2a2); Blade Barrier 64859, the talent's buff (its proc, scripts/deathknight.ts
+ * spell_dk_blade_barrier, DK l.2631–2650); Frost Presence 48263, the sheet's self buff (SPECS).
  */
 export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   "mage:ranged": {
     fireball: 42833, pyroblast: 42891, scorch: 42859, fireBlast: 42873, livingBomb: 55360, evocation: 12051,
     hotStreak: 48108, improvedScorch: 22959, ignite: 12654, clearcasting: 12536, pushingTheLimit: 70753, moltenArmor: 43046,
+  },
+  "deathknight:tank": {
+    bloodStrike: 49930, runeTap: 48982, plagueStrike: 49921, icyTouch: 49909, heartStrike: 55262, deathStrike: 49924, bloodBoil: 49941,
+    deathAndDecay: 49938, runeStrike: 56815, darkCommand: 56222, vampiricBlood: 55233, iceboundFortitude: 48792, mindFreeze: 47528,
+    bloodTap: 45529, empowerRuneWeapon: 47568, pestilence: 50842, deathCoil: 49895,
+    bloodPlague: 55078, frostFever: 55095, runeStrikeReady: 56817, bladeBarrier: 64859, frostPresence: 48263,
   },
 };

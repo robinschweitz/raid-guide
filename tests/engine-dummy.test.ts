@@ -14,6 +14,8 @@ import { lookFor } from "../src/training/Looks.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 
 const book = (): Playbook => JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8")) as Playbook;
+/** The stored lab with its mage only (S1d's lab, before Valdris joined it in S2c2 Task 7). */
+const mageOnly = (): Playbook => ({ ...book(), raid: book().raid!.filter((m) => m.cls === "mage") });
 const LAB = bossOf("dummy").cap;
 
 test("the dummy is creature 31146: level 83, its health from creature_classlevelstats, its name from creature_template_locale", () => {
@@ -45,7 +47,7 @@ test("it stands in Lord Marrowgar's room; the sheets there have Chill of the Thr
 });
 
 test("a mage alone: it pulls (no tank needed), the dummy never attacks or casts, and stands with its full health after ten minutes", () => {
-  const r = simulate({ playbook: book(), seed: 1, start: "pull", difficulty: "10n", seconds: LAB, toEnd: true, every: 5000 });
+  const r = simulate({ playbook: mageOnly(), seed: 1, start: "pull", difficulty: "10n", seconds: LAB, toEnd: true, every: 5000 });
   const first = r.frames[0]!.units;
   const dummy = first.find((u) => u.kind === "boss")!, mage = first.find((u) => u.cls === "mage")!;
   assert.equal(first.filter((u) => u.kind === "player").length, 1);
@@ -61,6 +63,33 @@ test("a mage alone: it pulls (no tank needed), the dummy never attacks or casts,
   const hits = eventsOf(r.events, "damage").filter((e) => e.source === mage.id && e.unit === dummy.id);
   assert.ok(hits.length > 300 && hits.every((e) => e.amount > 0), `${hits.length} hits, each logged in full`);
   assert.equal(eventsOf(r.events, "spell").filter((e) => e.spell === 0).length, 0, "a mage who pulls casts no taunt");
+});
+
+test("the stored lab holds the mage and Valdris (S2c2 Task 7, Fable): Valdris in the main tank's slot", () => {
+  assert.deepEqual(book().raid, [{ name: "Almaamanar", cls: "mage", role: "ranged" }, { name: "Valdris", cls: "deathknight", role: "tank" }]);
+  const { world } = buildScenario({ playbook: book(), seed: 1, start: "pull", difficulty: "10n", controlled: "mt" });
+  const human = world.units.find((u) => u.ai.controlled)!;
+  assert.equal(human.name, "Valdris");
+  assert.equal(world.run!.slotOf[human.id], "mt");
+});
+
+test("the dummy with Valdris: he pulls as the raid's tank, both cast through the runner; the dummy never attacks or casts", () => {
+  const r = simulate({ playbook: book(), seed: 1, start: "pull", difficulty: "10n", seconds: 60, toEnd: true, every: 5000 });
+  const first = r.frames[0]!.units;
+  const dummy = first.find((u) => u.kind === "boss")!, valdris = first.find((u) => u.name === "Valdris")!, mage = first.find((u) => u.cls === "mage")!;
+  const { world } = buildScenario({ playbook: book(), seed: 1, start: "pull", difficulty: "10n" });
+  assert.equal(world.run!.puller, valdris.id, "the first tank slot's member pulls (PullTank)");
+  assert.ok(eventsOf(r.events, "spell").some((e) => e.unit === valdris.id && e.spell === 56222), "his taunt at the pull (bots.ts TAUNT)");
+  for (const ev of r.events) {
+    if ((ev.e === "damage" || ev.e === "miss") && ev.source === dummy.id) assert.fail(`it attacked: ${JSON.stringify(ev)}`);
+    if ((ev.e === "cast" || ev.e === "spell") && ev.unit === dummy.id) assert.fail(`it cast: ${JSON.stringify(ev)}`);
+  }
+  const spellsOf = (unit: number) => new Set(eventsOf(r.events, "damage").filter((e) => e.source === unit && e.unit === dummy.id).map((e) => e.spell));
+  for (const spell of [6603, 55262, 49909]) assert.ok(spellsOf(valdris.id).has(spell), `Valdris's ${spell}`);
+  assert.ok(spellsOf(mage.id).has(42833), "the mage's Fireball");
+  assert.ok(eventsOf(r.events, "decision").some((e) => e.unit === valdris.id && e.spell !== undefined), "his rotation decides");
+  const end = r.frames.at(-1)!.units.find((u) => u.id === dummy.id)!;
+  assert.deepEqual([end.alive, end.hp], [true, end.maxHp]);
 });
 
 test("a whole raid: the dummy still stands with its full health after ten minutes", () => {

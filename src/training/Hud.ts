@@ -1,13 +1,18 @@
 // Our own HUD (decision 7), drawn in the DOM over the 3D view: the player's frame with runes and
 // runic power, the target, the boss with his cast bar, the raid, the action bar with the spells' own
-// icons and cooldowns, the countdown, the boss's warnings, and the player's order from the plan.
-// Game text (spell and unit names) comes from the game data; our own labels are in both locales.
+// icons and cooldowns, the client's error line, the countdown, the boss's warnings, and the player's
+// order from the plan. Game text (spell and unit names, the errors) comes from the game data; our own
+// labels are in both locales. The player's frame and bar read the runner's view of the character
+// (spells/view.ts casterView, the one the bots decide over; S2c2 Task 5).
 
 import { inWorld } from "../engine/world.ts";
 import type { World, Unit } from "../engine/types.ts";
 import type { ClientLocale } from "../locale/ClientLocale.ts";
-import { DK } from "../engine/abilities.ts";
 import { eventsOf } from "../engine/stream.ts";
+import { casterView, type CasterView } from "../engine/spells/view.ts";
+import { casterState } from "../engine/spells/state.ts";
+import { RUNE_BASE_COOLDOWN, type RuneType } from "../engine/spells/runes.ts";
+import { ACTION_BAR, BAR_KEYS, buttonState, errorText, SERVER_ERROR } from "./actionBar.ts";
 import { dist } from "../engine/geometry.ts";
 import { CLASS_COLOR } from "./Looks.ts";
 import type { BossText } from "../engine/boss.ts";
@@ -40,8 +45,17 @@ export interface HudOptions {
   sound?: { on: boolean; set(on: boolean): void };
 }
 
-/** The action bar: key 1–9 → ability id in the Death Knight kit. */
-export const BAR = ["plagueStrike", "icyTouch", "heartStrike", "deathStrike", "runeStrike", "deathAndDecay", "darkCommand", "iceboundFortitude", "vampiricBlood"];
+/**
+ * The runes' colours by type (RuneFrame.lua l.21–26, read as data: runeColors by RUNETYPE_BLOOD 1, UNHOLY 2, FROST 3, DEATH 4,
+ * which are runes.ts RUNE + 1).
+ */
+const RUNE_COLOR: Readonly<Record<RuneType, string>> = { 0: "rgb(255,0,0)", 1: "rgb(0,128,0)", 2: "rgb(0,255,255)", 3: "rgb(204,26,255)" };
+/**
+ * UIErrorsFrame (UIErrorsFrame.xml l.4–21, UIErrorsFrame.lua l.13–14, read as data): a MessageFrame at the screen's top, 122 px
+ * down, 512 × 60, insertMode TOP (the newest on top), displayDuration 5 s; UI_ERROR_MESSAGE in (1.0, 0.1, 0.1). At most three
+ * lines: what its 60 px hold of ErrorFont (our reading of the size, not traced).
+ */
+const ERROR_LINE = { duration: 5000, lines: 3 };
 
 const CSS = `
 #hud .frame { position: absolute; background: rgba(10,12,16,.78); border: 1px solid #3a3f4a; border-radius: 6px; padding: 6px 8px; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
@@ -51,17 +65,21 @@ const CSS = `
 #hud .bar > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; text-shadow: 0 1px 2px #000; }
 #hud .hp > i { background: linear-gradient(#3fd04a, #1f8a28); }
 #hud .enemy > i { background: linear-gradient(#e0473a, #8e1f17); }
-#hud .rp > i { background: linear-gradient(#4fb6ff, #1d5fa8); }
+/* Runic power in PowerBarColor["RUNIC_POWER"] (0.00, 0.82, 1.00), FrameXML UnitFrame.lua l.9. */
+#hud .rp > i { background: linear-gradient(rgb(0,209,255), rgb(0,120,150)); }
 /* A unit's power bar in the client's PowerBarColor (FrameXML UnitFrame.lua): MANA (0, 0, 1), ENERGY (1, 1, 0). */
 #hud .mana > i { background: linear-gradient(#3050ff, #0010c0); }
 #hud .mana.energy > i { background: linear-gradient(#ffff50, #b8b800); }
 #hud .cast > i { background: linear-gradient(#ffd34a, #c78a10); }
 #hud .runes { display: flex; gap: 4px; margin-top: 5px; }
-#hud .rune { width: 22px; height: 10px; border-radius: 5px; opacity: .25; }
-#hud .rune.ready { opacity: 1; box-shadow: 0 0 6px currentColor; }
-#hud .rune.blood { background: #d23b3b; color: #d23b3b; } #hud .rune.frost { background: #4ab3ff; color: #4ab3ff; } #hud .rune.unholy { background: #4fd04f; color: #4fd04f; }
-#hud .actions { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; background: rgba(10,12,16,.7); border: 1px solid #3a3f4a; border-radius: 8px; }
-#hud .action { position: relative; width: 46px; height: 46px; border-radius: 5px; border: 1px solid #555; background: #222 center/cover no-repeat; overflow: hidden; }
+#hud .rune { position: relative; width: 30px; height: 10px; border-radius: 5px; background: #222; overflow: hidden; }
+#hud .rune > i { position: absolute; inset: 0 auto 0 0; display: block; background: currentColor; opacity: .45; }
+#hud .rune.ready > i { opacity: 1; }
+#hud .rune.ready { box-shadow: 0 0 6px currentColor; }
+#hud .actions { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; padding: 6px; background: rgba(10,12,16,.7); border: 1px solid #3a3f4a; border-radius: 8px; }
+#hud .actions .row { display: flex; gap: 6px; }
+#hud .action { position: relative; width: 46px; height: 46px; border-radius: 5px; border: 1px solid #555; background: #222 center/cover no-repeat; overflow: hidden; cursor: pointer; }
+#hud .action.lit { outline: 2px solid #fff6a0; box-shadow: 0 0 8px #fff6a0; }
 #hud .action .cd { position: absolute; inset: 0; background: conic-gradient(rgba(0,0,0,.72) var(--cd, 0deg), transparent 0); }
 #hud .action .key { position: absolute; top: 1px; right: 3px; font-size: 11px; font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 #hud .action .left { position: absolute; bottom: 1px; left: 0; right: 0; text-align: center; font-size: 13px; font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; }
@@ -85,7 +103,9 @@ const CSS = `
 #hud .chat div { font-size: 17px; font-weight: 600; text-shadow: 0 0 6px #000, 0 1px 2px #000; transition: opacity .6s; }
 #hud .chat .yell { color: #ff4040; } #hud .chat .emote { color: #ffb34a; }
 #hud .sound { position: absolute; right: 14px; bottom: 14px; display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 8px; background: rgba(10,12,16,.7); border: 1px solid #3a3f4a; border-radius: 6px; pointer-events: auto; cursor: pointer; }
-#hud .order { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); background: rgba(10,30,14,.78); border: 1px solid #3c8a46; border-radius: 6px; padding: 5px 12px; font-size: 13px; max-width: 640px; text-align: center; }
+#hud .errors { position: absolute; left: 50%; top: 122px; transform: translateX(-50%); width: 512px; max-width: 90vw; text-align: center; display: flex; flex-direction: column; }
+#hud .errors div { font-size: 16px; font-weight: 600; color: rgb(255,26,26); text-shadow: 0 0 4px #000, 0 1px 2px #000; transition: opacity .6s; }
+#hud .order { position: absolute; left: 50%; bottom: 136px; transform: translateX(-50%); background: rgba(10,30,14,.78); border: 1px solid #3c8a46; border-radius: 6px; padding: 5px 12px; font-size: 13px; max-width: 640px; text-align: center; }
 `;
 
 export class Hud {
@@ -96,6 +116,9 @@ export class Hud {
   #lastWarning = 0;
   #warningUntil = 0;
   #flash = new Map<number, number>();
+  #errors: { el: HTMLElement; until: number }[] = [];
+  /** A button clicked (1-based, as its key's number): main.ts's press (the controls are visual, not keys only). */
+  onAction: ((n: number) => void) | undefined;
 
   readonly #options: HudOptions;
   readonly #iconCache = new Map<string, Promise<string | undefined>>();
@@ -111,7 +134,7 @@ export class Hud {
     style.textContent = CSS;
     document.head.append(style);
     const el = (cls: string, html = "") => { const e = document.createElement("div"); e.className = cls; e.innerHTML = html; root.append(e); return e; };
-    this.#els.player = el("frame", `<div class="name"></div><div class="bar hp"><i></i><span></span></div><div class="bar rp" style="height:8px"><i></i></div><div class="runes"></div><div class="auras"></div>`);
+    this.#els.player = el("frame", `<div class="name"></div><div class="bar hp"><i></i><span></span></div><div class="bar rp" style="height:12px"><i></i><span></span></div><div class="runes"></div><div class="auras"></div>`);
     Object.assign(this.#els.player.style, { left: "14px", top: "14px", width: "230px" });
     this.#els.target = el("frame", `<div class="name"></div><div class="bar enemy"><i></i><span></span></div><div class="bar mana" style="height:8px"><i></i><span></span></div><div class="auras"></div>`);
     Object.assign(this.#els.target.style, { left: "262px", top: "14px", width: "230px" });
@@ -135,20 +158,35 @@ export class Hud {
       root.append(label);
     }
     this.#els.order = el("order");
+    this.#els.errors = el("errors");
+    // The bar (actionBar.ts): the clicked second row above the keyed first, as the client's bottom bars sit over its main bar.
     const bar = el("actions interactive");
-    BAR.forEach((id, i) => {
+    const keyed = document.createElement("div"), clicked = document.createElement("div");
+    keyed.className = clicked.className = "row";
+    bar.append(clicked, keyed);
+    ACTION_BAR.forEach((spell, i) => {
       const button = document.createElement("div");
       button.className = "action";
-      button.innerHTML = `<div class="cd"></div><div class="key">${i + 1}</div><div class="left"></div>`;
-      const spell = DK.kit[id]!.spell;
-      button.title = spells.get(spell)?.name ?? id;
-      const icon = spells.get(spell)?.icon;
-      if (icon) void iconUrl(icon).then((url) => { if (url) button.style.backgroundImage = `url(${url})`; });
-      bar.append(button);
+      button.innerHTML = `<div class="cd"></div><div class="key">${BAR_KEYS[i]?.label ?? ""}</div><div class="left"></div>`;
+      const record = spells.get(spell);
+      if (!record) throw new Error(`the action bar's spell ${spell} has no Spell.dbc record`);
+      button.title = record.name;
+      if (record.icon) void iconUrl(record.icon).then((url) => { if (url) button.style.backgroundImage = `url(${url})`; });
+      button.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); this.onAction?.(i + 1); });
+      (i < BAR_KEYS.length ? keyed : clicked).append(button);
       this.#actions.push(button);
     });
     const runes = this.#els.player.querySelector(".runes")!;
-    for (const kind of DK.runeKinds) { const r = document.createElement("div"); r.className = `rune ${kind}`; runes.append(r); }
+    for (let i = 0; i < 6; i++) { const r = document.createElement("div"); r.className = "rune"; r.innerHTML = "<i></i>"; runes.append(r); }
+  }
+
+  /** The client's error line (UIErrorsFrame): the text of a GlobalStrings key, the newest on top; a missing key is an error. */
+  error(key: string, now: number): void {
+    const div = document.createElement("div");
+    div.textContent = errorText(this.#options.strings, key);
+    this.#els.errors!.prepend(div);
+    this.#errors.unshift({ el: div, until: now + ERROR_LINE.duration });
+    for (const old of this.#errors.splice(ERROR_LINE.lines)) old.el.remove();
   }
 
   #setIcon(el: HTMLElement, spell: number): void {
@@ -208,27 +246,13 @@ export class Hud {
     const player = this.#els.player!;
     player.hidden = !me;
     if (me) {
-      const s = DK.state(me);
       (player.querySelector(".name") as HTMLElement).innerHTML = `<span style="color:${CLASS_COLOR[me.cls ?? ""]}">${me.name}</span><span>${fmt(me.hp)}</span>`;
       bar(player, ".hp", me.hp, me.maxHp, `${Math.round((me.hp / me.maxHp) * 100)} %`);
-      bar(player, ".rp", s.rp, 100, "");
-      player.querySelectorAll(".rune").forEach((r, i) => r.classList.toggle("ready", s.runes[i]! <= world.time));
       this.#auras(player, me, world.time);
-      // The action bar.
-      BAR.forEach((id, i) => {
-        const button = this.#actions[i]!;
-        const ability = DK.kit[id]!;
-        const cd = Math.max(s.cooldowns[id] ?? 0, ability.gcd ? s.gcdUntil : 0) - world.time;
-        const total = (s.cooldowns[id] ?? 0) - world.time > 0 ? ability.cooldown : 1500;
-        (button.querySelector(".cd") as HTMLElement).style.setProperty("--cd", `${cd > 0 ? (cd / total) * 360 : 0}deg`);
-        (button.querySelector(".left") as HTMLElement).textContent = (s.cooldowns[id] ?? 0) - world.time > 1500 ? `${Math.ceil(((s.cooldowns[id] ?? 0) - world.time) / 1000)}` : "";
-        const runesOk = ability.runes.every((kind) => DK.runeKinds.some((k, j) => k === kind && s.runes[j]! <= world.time));
-        button.classList.toggle("unusable", !runesOk || (ability.rp > 0 && s.rp < ability.rp));
-        const target = me.target === null ? undefined : world.units[me.target];
-        const far = ability.range !== null && target ? dist(me.pos, target.pos) > (ability.range === 0 ? me.combatReach + target.combatReach + 4 / 3 : ability.range + me.combatReach + target.combatReach) : false;
-        button.classList.toggle("far", far);
-        button.classList.toggle("flash", (this.#flash.get(i + 1) ?? 0) > now);
-      });
+      // A character without a kit (scenario.ts) has no runner state: no power, runes or bar to show.
+      const view = casterState(me) ? casterView(world, me, me.target, world.time, ACTION_BAR) : null;
+      this.#power(player, view, bar);
+      this.#bar(view, now);
       // The player's order from the plan: where to stand, and the owner's note.
       const order = world.run?.orders[me.id];
       const order_ = this.#els.order!;
@@ -308,6 +332,8 @@ export class Hud {
     const events = world.events;
     for (; this.#seenEvents < events.length; this.#seenEvents++) {
       const event = events[this.#seenEvents]!;
+      // The server's refusal of the player's cast (SMSG_CAST_FAILED), shown as the client words it.
+      if (event.e === "castFailed" && event.unit === me?.id) { this.error(SERVER_ERROR[event.reason], now); continue; }
       if (event.e !== "say") continue;
       const speaking = world.units[event.unit];
       const entry = speaking && this.#options.entryOf(speaking);
@@ -326,5 +352,40 @@ export class Hud {
     }
     for (const line of this.#chat) if (now > line.until) { line.el.style.opacity = "0"; if (now > line.until + 700) line.el.remove(); }
     this.#chat = this.#chat.filter((line) => now <= line.until + 700);
+    for (const line of this.#errors) if (now > line.until) { line.el.style.opacity = "0"; if (now > line.until + 700) line.el.remove(); }
+    this.#errors = this.#errors.filter((line) => now <= line.until + 700);
+  }
+
+  /**
+   * Runic power (stored × 10, UNIT_FIELD_POWER7: shown ÷ 10, with its number) and the six runes in slot order (blood, blood,
+   * unholy, unholy, frost, frost: Player::InitRunes P l.13819–13827): each in its current type's colour, filled by the time to
+   * ready over the base 10 s (RUNE_BASE_COOLDOWN).
+   */
+  #power(player: HTMLElement, view: CasterView | null, bar: (frame: HTMLElement, selector: string, value: number, max: number, text: string) => void): void {
+    const rp = player.querySelector(".rp") as HTMLElement, runes = player.querySelector(".runes") as HTMLElement;
+    rp.style.display = view && view.maxRunicPower > 0 ? "" : "none";
+    runes.style.display = view?.runes ? "" : "none";
+    if (!view) return;
+    if (view.maxRunicPower > 0) bar(player, ".rp", view.runicPower / 10, view.maxRunicPower / 10, `${Math.floor(view.runicPower / 10)} / ${Math.floor(view.maxRunicPower / 10)}`);
+    view.runes?.forEach((rune, i) => {
+      const el = runes.children[i] as HTMLElement;
+      el.style.color = RUNE_COLOR[rune.type];
+      el.classList.toggle("ready", rune.remains === 0);
+      (el.firstElementChild as HTMLElement).style.width = `${Math.max(0, Math.min(1, 1 - rune.remains / RUNE_BASE_COOLDOWN)) * 100}%`;
+    });
+  }
+
+  /** The bar's buttons from the view (actionBar.ts buttonState): the sweep, the seconds of a cooldown past the GCD, dim, far, lit. */
+  #bar(view: CasterView | null, now: number): void {
+    ACTION_BAR.forEach((spell, i) => {
+      const button = this.#actions[i]!;
+      const state = view ? buttonState(view, spell) : { left: 0, total: 0, unusable: true, far: false, lit: false };
+      (button.querySelector(".cd") as HTMLElement).style.setProperty("--cd", `${state.left > 0 ? (state.left / state.total) * 360 : 0}deg`);
+      (button.querySelector(".left") as HTMLElement).textContent = state.left > 1500 ? `${Math.ceil(state.left / 1000)}` : "";
+      button.classList.toggle("unusable", state.unusable);
+      button.classList.toggle("far", state.far);
+      button.classList.toggle("lit", state.lit);
+      button.classList.toggle("flash", (this.#flash.get(i + 1) ?? 0) > now);
+    });
   }
 }

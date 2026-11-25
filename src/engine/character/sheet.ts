@@ -9,16 +9,20 @@ import data from "../../generated/characters.json" with { type: "json" };
 import { GEAR, JEWELRY } from "../../training/Gear.ts";
 import type { Role } from "../types.ts";
 import { AURA_EFFECTS } from "../spells/data.ts";
-import { spellMod, type SpellModView } from "../spells/mods.ts";
+import { AURA, spellMod, type SpellModView } from "../spells/mods.ts";
 import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, LEADER_OF_THE_PACK, RACIALS, RAID_BUFFS, SCRIPT_TRIGGERS, specOf } from "./specs.ts";
 
 interface SpellData {
   name: string; rank: string; attributes: number; stances: number; stancesNot: number;
   itemClass: number; itemSubclassMask: number; itemInventoryMask: number; icon: number;
   family: number; familyFlags: [number, number, number];
-  effects: { i: number; effect: number; aura: number; points: number; misc: number; miscB: number; classMask: [number, number, number] }[];
+  effects: { i: number; effect: number; aura: number; points: number; misc: number; miscB: number; trigger: number; classMask: [number, number, number] }[];
 }
-interface ItemData { armor: number; block: number; stats: [number, number][]; itemset: number; equip: number[]; inventoryType: number; cls: number; subclass: number; sockets: number[]; socketBonus: number; bonusArmor: number }
+interface ItemData {
+  armor: number; block: number; stats: [number, number][]; itemset: number; equip: number[]; inventoryType: number; cls: number; subclass: number; sockets: number[]; socketBonus: number; bonusArmor: number;
+  /** item_template dmg_min1/dmg_max1, delay (ms), dmg_type1 (a school, not a mask), dmg_min2/dmg_max2. */
+  damage: [number, number]; delay: number; damageType: number; damage2: [number, number];
+}
 interface Gem { enchant: number; color: number }
 const D = data as unknown as {
   level: number;
@@ -42,6 +46,11 @@ export interface CharacterInput {
   icc: boolean;
   /** The raid's buffs on it (default: RAID_BUFFS); the parity check gives the reference character's own. */
   buffs?: readonly number[];
+  /**
+   * A buff's stack amount by spell (default 1): each of its effects' amounts times it (AuraEffect::CalculateAmount, SAE l.580).
+   * spells/avoidance.ts folds a stacked rating aura held in the fight with it.
+   */
+  stacks?: Readonly<Record<number, number>>;
   /** With the guide's gems and enchants (default); the parity check's reference character has none. */
   enhancements?: boolean;
 }
@@ -69,12 +78,66 @@ export function shownAttackPower(fields: AttackPowerFields): number {
   return shown(fields.base) + shown(fields.mods);
 }
 
+/**
+ * A hand's weapon as the server holds it (stage S2a1), for the melee code (spells/melee.ts):
+ * - the item: item_template dmg_min1, dmg_max1, delay (ms), dmg_type1 as a school mask (Player::GetMeleeDamageSchoolMask
+ *   P l.7341–7349), dmg_min2/max2 (`second`), InventoryType, subclass;
+ * - UNIT_MOD_DAMAGE_MAINHAND/_OFFHAND's TOTAL_VALUE and TOTAL_PCT as floats (U l.11772–11844, P l.5171–5224, the off
+ *   hand's 0.5 U l.11822–11826);
+ * - its speed: m_modAttackSpeedPct, UNIT_FIELD_BASEATTACKTIME as the float AzerothCore stores in it (`baseAttackTime`,
+ *   SetFloatValue in ApplyAttackTimePercentMod U l.13134–13150; Unit::Attack reads it, U l.7257), GetAttackTime
+ *   (UNIT_FIELD_BASEATTACKTIME / m_modAttackSpeedPct, Unit.h l.923–927) and the swing, int32(GetAttackTime ×
+ *   m_modAttackSpeedPct) (resetAttackTimer U l.769–772);
+ * - UNIT_FIELD_MINDAMAGE/MAXDAMAGE (or the off hand's) with the sheet's attack power (UpdateDamagePhysical SS l.60–90:
+ *   damage index 0's range plus index 1's, the item's second damage unmodified, SS l.547–559).
+ */
+export interface Weapon {
+  entry: number; min: number; max: number; delay: number; school: number; second: [number, number]; inventoryType: number; subclass: number;
+  totalValue: number; totalPct: number; speedPct: number; baseAttackTime: number; attackTime: number; swing: number; minDamage: number; maxDamage: number;
+}
+
+/** Unit::GetTotalAttackPowerValue (U l.11969–11994), melee: (UNIT_FIELD_ATTACK_POWER + _MODS) × (1 + the multiplier), a float; 0 below 0. */
+export function totalAttackPower(sheet: Pick<Sheet, "attackPowerFields">): number {
+  const f = Math.fround;
+  const ap = sheet.attackPowerFields.base + sheet.attackPowerFields.mods;
+  return ap < 0 ? 0 : f(ap * f(1 + f(sheet.attackPowerFields.multiplier)));
+}
+
+/**
+ * Player::CalculateMinMaxDamage (SS l.544–618) for damage index 0, in float: AP / 14 × `attackSpeedMod` (GetAPMultiplier,
+ * U l.13305–13328) on the weapon's range, × BASE_PCT 1, + TOTAL_VALUE, × TOTAL_PCT when `addTotalPct`; out of 0 …
+ * 1e9 is 0, and min at most max (l.617–622). Feral forms and disarms (l.587–604) are not built.
+ */
+export function weaponDamageRange(sheet: Pick<Sheet, "attackPowerFields">, w: Weapon, attackSpeedMod: number, addTotalPct: boolean): [number, number] {
+  const f = Math.fround;
+  const baseValue = f(f(totalAttackPower(sheet) / 14) * attackSpeedMod);
+  const pct = addTotalPct ? w.totalPct : 1;
+  const of = (weapon: number): number => { const v = f(f(f(f(weapon + baseValue) * 1) + w.totalValue) * pct); return v < 0 || v > 1e9 ? 0 : v; };
+  let min = of(w.min);
+  const max = of(w.max);
+  if (min > max) min = max;
+  return [min, max];
+}
+
 export interface Sheet {
   cls: string; race: number; spec: string; level: number;
+  /**
+   * What it was made of, its buffs resolved (RAID_BUFFS when the input gave none): spells/avoidance.ts makes the sheet with a
+   * rating aura held in the fight from it (the same sheetOf, the aura as one more buff).
+   */
+  input: CharacterInput;
   /** Shapeshift form or stance (SPELL_AURA_MOD_SHAPESHIFT's misc value), 0 for none. */
   form: number;
   stats: number[];
   maxHealth: number;
+  /**
+   * Stamina's UnitMods parts, as maxHealth used them (Unit::GetTotalStatValue: ((create + base) × basePct + total) × totalPct):
+   * create (the class's and race's), base (the items' BASE_VALUE), basePct, total (TOTAL_VALUE: enchants, MOD_STAT), totalPct.
+   * spells/stamina.ts maxHealthWith adds a stamina aura held in the fight to `total` (S2c1 Task 8).
+   */
+  staminaParts: { create: number; base: number; basePct: number; total: number; totalPct: number };
+  /** UNIT_MOD_HEALTH's parts (Player::UpdateMaxHealth SS l.313–324): base (BASE_VALUE), classHp (GetCreateHealth), basePct, total, totalPct. */
+  healthParts: { base: number; classHp: number; basePct: number; total: number; totalPct: number };
   maxMana: number;
   armor: number;
   /** The server's attack power, GetTotalAttackPowerValue: (base + mods) × (1 + multiplier). */
@@ -88,6 +151,8 @@ export interface Sheet {
   meleeCrit: number;
   rangedCrit: number;
   spellCrit: number;
+  /** PLAYER_SPELL_CRIT_PERCENTAGE1 + school by SpellSchools (0 physical … 6 arcane); [2] is spellCrit. */
+  spellCritBySchool: number[];
   /** Hit chance bonuses in percent (from rating and auras). */
   meleeHit: number;
   spellHit: number;
@@ -122,23 +187,28 @@ export interface Sheet {
   auraEffects: { spell: number; i: number; aura: number; amount: number; misc: number; miscB: number }[];
   /** The class's base mana at its level (GetCreateMana): a percentage power cost's base (SI l.2852–2861). */
   baseMana: number;
+  /** GetCreateHealth: player_class_stats' basehealth (P l.2530); POWER_HEALTH costs read it (SI l.2853–2856). */
+  baseHealth: number;
+  /** The main hand's weapon; the off hand's when it holds a weapon (HasOffhandWeaponForAttack: item class 2), else null. */
+  mainHand: Weapon | null;
+  offHand: Weapon | null;
+  /** m_Expertise and m_OffhandExpertise (Player::UpdateExpertise SS l.895–925), floats; `expertise` is PLAYER_EXPERTISE, the int32. */
+  meleeExpertise: [number, number];
+  /**
+   * GetWeaponSkillValue (U l.3707–3745) per hand: the weapon's skill at its level-80 maximum (.maxskill) plus
+   * CR_WEAPON_SKILL and the hand's rating, uint32 each; an empty off hand is 0 (l.3714–3716).
+   */
+  weaponSkill: [number, number];
+  /** GetRatingBonusValue(CR_ARMOR_PENETRATION) (P l.5387–5390), a float percent (CalcArmorReducedDamage U l.2282). */
+  armorPenetration: number;
+  /**
+   * A Death Knight's maximum runic power × 10 (Player::UpdateMaxPower SS l.326–339; GetCreatePowers 1000, U l.12202–12203);
+   * 0 for other classes. The server sets the field for every player (GetCreatePowers has no class check), but only a
+   * Death Knight gains runic power.
+   */
+  maxRunicPower: number;
 }
 
-// SpellAuraNames (SharedDefines.h): the stat-related ones.
-const A = {
-  MOD_RESISTANCE: 22, MOD_STAT: 29, MOD_SKILL: 30, MOD_INCREASE_HEALTH: 34, MOD_INCREASE_ENERGY: 35, MOD_SHAPESHIFT: 36,
-  MOD_PARRY_PERCENT: 47, MOD_DODGE_PERCENT: 49, MOD_BLOCK_PERCENT: 51, MOD_WEAPON_CRIT_PERCENT: 52, MOD_HIT_CHANCE: 54,
-  MOD_SPELL_HIT_CHANCE: 55, MOD_SPELL_CRIT_CHANCE: 57, MOD_CASTING_SPEED_NOT_STACK: 65, MOD_SPELL_CRIT_CHANCE_SCHOOL: 71,
-  MOD_POWER_REGEN: 85, MOD_DAMAGE_DONE: 13, MOD_ATTACK_POWER: 99, MOD_RESISTANCE_PCT: 101, MOD_POWER_REGEN_PERCENT: 110,
-  MOD_RANGED_ATTACK_POWER: 124, MOD_INCREASE_ENERGY_PERCENT: 132, MOD_INCREASE_HEALTH_PERCENT: 133, MOD_MANA_REGEN_INTERRUPT: 134,
-  MOD_HEALING_DONE: 135, MOD_TOTAL_STAT_PERCENTAGE: 137, MOD_MELEE_HASTE: 138, MOD_RANGED_HASTE: 140, MOD_BASE_RESISTANCE_PCT: 142,
-  MOD_SHIELD_BLOCKVALUE_PCT: 150, MOD_SHIELD_BLOCKVALUE: 158, MOD_ATTACK_POWER_PCT: 166, MOD_RANGED_ATTACK_POWER_PCT: 167,
-  MOD_SPELL_DAMAGE_OF_STAT_PERCENT: 174, MOD_SPELL_HEALING_OF_STAT_PERCENT: 175, MOD_RATING: 189, MOD_MANA_REGEN_FROM_STAT: 219,
-  MOD_RATING_FROM_STAT: 220, MOD_RANGED_ATTACK_POWER_OF_STAT_PERCENT: 212, MOD_SPELL_DAMAGE_OF_ATTACK_POWER: 237,
-  MOD_SPELL_HEALING_OF_ATTACK_POWER: 238, MOD_EXPERTISE: 240, MOD_PERCENT_STAT: 80, MOD_ATTACK_POWER_OF_STAT_PERCENT: 268,
-  MOD_ATTACK_POWER_OF_ARMOR: 285, MOD_CRIT_PCT: 290, HASTE_SPELLS: 216, MOD_MELEE_RANGED_HASTE: 192, MELEE_SLOW: 193,
-  MOD_DAMAGE_PERCENT_TAKEN: 87,
-};
 const SPELL_ATTR0_PASSIVE = 0x40;
 // CombatRating (SharedDefines.h).
 const CR = { DEFENSE: 1, DODGE: 2, PARRY: 3, BLOCK: 4, HIT_MELEE: 5, HIT_RANGED: 6, HIT_SPELL: 7, CRIT_MELEE: 8, CRIT_RANGED: 9, CRIT_SPELL: 10, HASTE_MELEE: 17, HASTE_RANGED: 18, HASTE_SPELL: 19, EXPERTISE: 23, ARMOR_PEN: 24 } as const;
@@ -241,11 +311,15 @@ export function sheetOf(input: CharacterInput): Sheet {
   for (const id of RACIALS[race] ?? []) add(id);
   for (const id of CLASS_PASSIVES[cls] ?? []) add(id);
   for (const id of def.self) { add(id); for (const t of SCRIPT_TRIGGERS[id] ?? []) add(t); }
-  const form = auras.flatMap((id) => spellOf(id).effects).find((e) => e.aura === A.MOD_SHAPESHIFT)?.misc ?? 0;
+  const form = auras.flatMap((id) => spellOf(id).effects).find((e) => e.aura === AURA.MOD_SHAPESHIFT)?.misc ?? 0;
   const fits = (s: SpellData) => (!s.stances || (form > 0 && (s.stances & (1 << (form - 1))) !== 0)) && !(form > 0 && (s.stancesNot & (1 << (form - 1))))
     && itemFits(s, items);
   // Talents and glyphs: the passive ones, those tied to a form only in it (HandleShapeshiftBoosts, SAE l.1460–1490).
   for (const id of [...spec.talents, ...spec.glyphs]) { const s = spellOf(id); if ((s.attributes & SPELL_ATTR0_PASSIVE) && fits(s)) add(id); }
+  // A talent's LEARN_SPELL teaches a spell (Player::_addTalentAurasAndSpells P l.3126–3134), cast as a passive when it is one
+  // (P l.3335–3339): Will of the Necropolis 50150 teaches its absorb 52286 (the talent itself is not passive).
+  for (const id of spec.talents) for (const e of spellOf(id).effects)
+    if (e.effect === 36 && e.trigger) { const s = spellOf(e.trigger); if ((s.attributes & SPELL_ATTR0_PASSIVE) && fits(s)) add(e.trigger); }
   if (form && FORM_PASSIVES[form]) for (const id of FORM_PASSIVES[form]!.spells) if (fits(spellOf(id))) add(id);
   if (form && spec.talents.includes(LEADER_OF_THE_PACK.talent) && fits(spellOf(LEADER_OF_THE_PACK.aura))) add(LEADER_OF_THE_PACK.aura);
   const buffs = input.buffs ?? RAID_BUFFS;
@@ -280,12 +354,14 @@ export function sheetOf(input: CharacterInput): Sheet {
   const effects: { aura: number; amount: number; misc: number; miscB: number; spell: number; i: number }[] = [];
   for (const id of active) {
     const s = spellOf(id);
-    for (const e of s.effects) if (AURA_EFFECTS.has(e.effect) && e.aura) effects.push({ aura: e.aura, amount: modded(s, e.i, e.points), misc: e.misc, miscB: e.miscB, spell: id, i: e.i });
+    // The amount times the buff's stacks (SAE l.580: amount *= GetStackAmount()).
+    const stacks = buffs.includes(id) ? input.stacks?.[id] ?? 1 : 1;
+    for (const e of s.effects) if (AURA_EFFECTS.has(e.effect) && e.aura) effects.push({ aura: e.aura, amount: modded(s, e.i, e.points) * stacks, misc: e.misc, miscB: e.miscB, spell: id, i: e.i });
   }
   // Heart of the Wild in cat or bear: half its intellect percentage as the form's stamina or attack power (SAE l.1504–1517).
   const hotw = form ? FORM_PASSIVES[form]?.heartOfTheWild : undefined;
   if (hotw) {
-    const talent = effects.find((e) => e.aura === A.MOD_TOTAL_STAT_PERCENTAGE && e.misc === 3 && spellOf(e.spell).icon === 240);
+    const talent = effects.find((e) => e.aura === AURA.MOD_TOTAL_STAT_PERCENTAGE && e.misc === 3 && spellOf(e.spell).icon === 240);
     if (talent) for (const e of spellOf(hotw).effects) if (AURA_EFFECTS.has(e.effect) && e.aura) effects.push({ aura: e.aura, amount: Math.trunc(talent.amount / 2), misc: e.misc, miscB: e.miscB, spell: hotw, i: e.i });
   }
   const of = (aura: number) => effects.filter((e) => e.aura === aura);
@@ -298,9 +374,9 @@ export function sheetOf(input: CharacterInput): Sheet {
   for (let i = 0; i < 5; i++) {
     const m = statMods[i]!;
     // MOD_STAT: TOTAL_VALUE, misc −1 all (SAE l.4225); MOD_PERCENT_STAT: BASE_PCT (l.4257); MOD_TOTAL_STAT_PERCENTAGE: TOTAL_PCT (l.4366).
-    m.total += sum(A.MOD_STAT, (e) => e.misc < 0 || e.misc === i);
-    m.basePct *= product(A.MOD_PERCENT_STAT, (e) => e.misc === -1 || e.misc === i);
-    m.totalPct *= product(A.MOD_TOTAL_STAT_PERCENTAGE, (e) => e.misc === -1 || e.misc === i);
+    m.total += sum(AURA.MOD_STAT, (e) => e.misc < 0 || e.misc === i);
+    m.basePct *= product(AURA.MOD_PERCENT_STAT, (e) => e.misc === -1 || e.misc === i);
+    m.totalPct *= product(AURA.MOD_TOTAL_STAT_PERCENTAGE, (e) => e.misc === -1 || e.misc === i);
   }
   const create = klass.stats.map((v, i) => v + raceStats[i]!);
   const stats = statMods.map((m, i) => Math.trunc(((create[i]! + m.base) * m.basePct + m.total) * m.totalPct));
@@ -309,23 +385,23 @@ export function sheetOf(input: CharacterInput): Sheet {
   // ---- ratings ----
   const ratings = new Array<number>(32).fill(0);
   for (const b of statBonuses) for (const cr of ITEM_RATINGS[b.type] ?? []) ratings[cr]! += b.value;
-  for (const e of of(A.MOD_RATING)) for (let cr = 0; cr < 32; cr++) if (e.misc & (1 << cr)) ratings[cr]! += e.amount;
-  for (const e of of(A.MOD_RATING_FROM_STAT)) for (let cr = 0; cr < 32; cr++) if (e.misc & (1 << cr)) ratings[cr]! += Math.trunc(pct(stats[e.miscB]!, e.amount));
+  for (const e of of(AURA.MOD_RATING)) for (let cr = 0; cr < 32; cr++) if (e.misc & (1 << cr)) ratings[cr]! += e.amount;
+  for (const e of of(AURA.MOD_RATING_FROM_STAT)) for (let cr = 0; cr < 32; cr++) if (e.misc & (1 << cr)) ratings[cr]! += Math.trunc(pct(stats[e.miscB]!, e.amount));
   /** Player::GetRatingBonusValue (P l.5387): rating × the class scalar / gtCombatRatings at level 80. */
   const bonus = (cr: number) => ratings[cr]! * (D.gt.ratingScalar[klass.id]![cr]! / D.gt.combatRatings[cr]!);
 
   // ---- health and mana (SS l.293–339) ----
   const health = new Mod();
   health.base += bonusOf(1);
-  health.total += sum(A.MOD_INCREASE_HEALTH);
-  health.totalPct *= product(A.MOD_INCREASE_HEALTH_PERCENT);
+  health.total += sum(AURA.MOD_INCREASE_HEALTH);
+  health.totalPct *= product(AURA.MOD_INCREASE_HEALTH_PERCENT);
   const stamina = stats[2]!, intellect = stats[3]!;
   const healthFromStamina = Math.min(stamina, 20) + Math.max(0, stamina - 20) * 10;
   const maxHealth = Math.trunc(((health.base + klass.hp) * health.basePct + health.total + healthFromStamina) * health.totalPct);
   const mana = new Mod();
   mana.base += bonusOf(2);
-  mana.total += sum(A.MOD_INCREASE_ENERGY, (e) => e.misc === 0);
-  mana.totalPct *= product(A.MOD_INCREASE_ENERGY_PERCENT, (e) => e.misc === 0);
+  mana.total += sum(AURA.MOD_INCREASE_ENERGY, (e) => e.misc === 0);
+  mana.totalPct *= product(AURA.MOD_INCREASE_ENERGY_PERCENT, (e) => e.misc === 0);
   const manaFromIntellect = klass.mana > 0 ? Math.min(intellect, 20) + Math.max(0, intellect - 20) * 15 : 0;
   const maxMana = klass.mana > 0 ? Math.trunc(((mana.base + klass.mana) * mana.basePct + mana.total + manaFromIntellect) * mana.totalPct) : 0;
 
@@ -343,9 +419,9 @@ export function sheetOf(input: CharacterInput): Sheet {
   }
   // An enchant's armour (type 4, school 0) is TOTAL_VALUE.
   armorMod.total += enchantEffects.filter((x) => x.type === 4 && x.arg === 0).reduce((a, x) => a + x.amount, 0);
-  armorMod.basePct *= product(A.MOD_BASE_RESISTANCE_PCT, (e) => (e.misc & 1) !== 0);
-  armorMod.total += sum(A.MOD_RESISTANCE, (e) => (e.misc & 1) !== 0);
-  armorMod.totalPct *= product(A.MOD_RESISTANCE_PCT, (e) => (e.misc & 1) !== 0);
+  armorMod.basePct *= product(AURA.MOD_BASE_RESISTANCE_PCT, (e) => (e.misc & 1) !== 0);
+  armorMod.total += sum(AURA.MOD_RESISTANCE, (e) => (e.misc & 1) !== 0);
+  armorMod.totalPct *= product(AURA.MOD_RESISTANCE_PCT, (e) => (e.misc & 1) !== 0);
   const armor = Math.trunc((armorMod.base * armorMod.basePct + stats[1]! * 2 + armorMod.total) * armorMod.totalPct);
 
   // ---- attack power (SS l.347–538) ----
@@ -360,47 +436,52 @@ export function sheetOf(input: CharacterInput): Sheet {
   const itemAp = bonusOf(38);
   // UNIT_FIELD_ATTACK_POWER (BASE_VALUE × BASE_PCT) and _MODS (TOTAL_VALUE: auras and items, plus AP of a
   // stat or of armour), as whole numbers; the total is their sum × TOTAL_PCT (GetTotalAttackPowerValue).
-  const apMod = sum(A.MOD_ATTACK_POWER) + itemAp
-    + of(A.MOD_ATTACK_POWER_OF_STAT_PERCENT).reduce((a, e) => a + pct(stats[e.misc]!, e.amount), 0)
-    + of(A.MOD_ATTACK_POWER_OF_ARMOR).reduce((a, e) => a + Math.trunc(armor / e.amount), 0);
-  const meleePct = product(A.MOD_ATTACK_POWER_PCT);
+  const apMod = sum(AURA.MOD_ATTACK_POWER) + itemAp
+    + of(AURA.MOD_ATTACK_POWER_OF_STAT_PERCENT).reduce((a, e) => a + pct(stats[e.misc]!, e.amount), 0)
+    + of(AURA.MOD_ATTACK_POWER_OF_ARMOR).reduce((a, e) => a + Math.trunc(armor / e.amount), 0);
+  const meleePct = product(AURA.MOD_ATTACK_POWER_PCT);
   const attackPowerFields = { base: Math.trunc(meleeBase), mods: Math.trunc(apMod), multiplier: meleePct - 1 };
   const attackPower = Math.trunc((attackPowerFields.base + attackPowerFields.mods) * meleePct);
-  const rapMod = sum(A.MOD_RANGED_ATTACK_POWER) + itemAp + of(A.MOD_RANGED_ATTACK_POWER_OF_STAT_PERCENT).reduce((a, e) => a + pct(stats[e.misc]!, e.amount), 0);
-  const rangedPct = product(A.MOD_RANGED_ATTACK_POWER_PCT);
+  const rapMod = sum(AURA.MOD_RANGED_ATTACK_POWER) + itemAp + of(AURA.MOD_RANGED_ATTACK_POWER_OF_STAT_PERCENT).reduce((a, e) => a + pct(stats[e.misc]!, e.amount), 0);
+  const rangedPct = product(AURA.MOD_RANGED_ATTACK_POWER_PCT);
   const rangedAttackPowerFields = { base: Math.trunc(rangedBase), mods: Math.trunc(rapMod), multiplier: rangedPct - 1 };
   const rangedAttackPower = Math.trunc((rangedAttackPowerFields.base + rangedAttackPowerFields.mods) * rangedPct);
 
   // ---- spell power (Unit::SpellBaseDamageBonusDone, Unit.cpp l.8847; healing l.9614) ----
   const itemSpellPower = bonusOf(45);
   const ALL_MAGIC = 126;
-  const spellPower = Math.trunc(itemSpellPower + sum(A.MOD_DAMAGE_DONE, (e) => (e.misc & ALL_MAGIC) !== 0)
-    + of(A.MOD_SPELL_DAMAGE_OF_STAT_PERCENT).filter((e) => e.misc & ALL_MAGIC).reduce((a, e) => a + Math.trunc(pct(stats[e.miscB]!, e.amount)), 0)
-    + Math.trunc(pct(attackPower, sum(A.MOD_SPELL_DAMAGE_OF_ATTACK_POWER, (e) => (e.misc & ALL_MAGIC) !== 0))));
-  const healingPower = Math.trunc(itemSpellPower + sum(A.MOD_HEALING_DONE)
-    + of(A.MOD_SPELL_HEALING_OF_STAT_PERCENT).reduce((a, e) => a + Math.trunc(pct(stats[e.misc]!, e.amount)), 0)
-    + Math.trunc(pct(attackPower, sum(A.MOD_SPELL_HEALING_OF_ATTACK_POWER))));
+  const spellPower = Math.trunc(itemSpellPower + sum(AURA.MOD_DAMAGE_DONE, (e) => (e.misc & ALL_MAGIC) !== 0)
+    + of(AURA.MOD_SPELL_DAMAGE_OF_STAT_PERCENT).filter((e) => e.misc & ALL_MAGIC).reduce((a, e) => a + Math.trunc(pct(stats[e.miscB]!, e.amount)), 0)
+    + Math.trunc(pct(attackPower, sum(AURA.MOD_SPELL_DAMAGE_OF_ATTACK_POWER, (e) => (e.misc & ALL_MAGIC) !== 0))));
+  const healingPower = Math.trunc(itemSpellPower + sum(AURA.MOD_HEALING_DONE)
+    + of(AURA.MOD_SPELL_HEALING_OF_STAT_PERCENT).reduce((a, e) => a + Math.trunc(pct(stats[e.misc]!, e.amount)), 0)
+    + Math.trunc(pct(attackPower, sum(AURA.MOD_SPELL_HEALING_OF_ATTACK_POWER))));
 
   // ---- crit (P l.5284, l.5354; SS l.658–725, l.840–863) ----
   const meleeCritFromAgi = (D.gt.meleeCritBase[klass.id]! + agi * D.gt.meleeCrit[klass.id]!) * 100;
-  const weaponCrit = sum(A.MOD_WEAPON_CRIT_PERCENT) + sum(A.MOD_CRIT_PCT);
+  const weaponCrit = sum(AURA.MOD_WEAPON_CRIT_PERCENT) + sum(AURA.MOD_CRIT_PCT);
   const meleeCrit = Math.max(0, meleeCritFromAgi + weaponCrit + bonus(CR.CRIT_MELEE));
   // Without a ranged weapon the ranged weapon skill is 0 (Unit::GetWeaponSkillValue): 400 points short, −16 % (SS l.692).
   const RANGED_WEAPONS = new Set([15, 25, 26]); // INVTYPE_RANGED, _THROWN, _RANGEDRIGHT
   const rangedCrit = Math.max(0, meleeCritFromAgi + weaponCrit + bonus(CR.CRIT_RANGED) - (items.some((i) => RANGED_WEAPONS.has(i.inventoryType)) ? 0 : MAX_SKILL * 0.04));
-  const spellCrit = (D.gt.spellCritBase[klass.id]! + intellect * D.gt.spellCrit[klass.id]!) * 100 + sum(A.MOD_SPELL_CRIT_CHANCE) + sum(A.MOD_CRIT_PCT)
-    + sum(A.MOD_SPELL_CRIT_CHANCE_SCHOOL, (e) => (e.misc & 4) !== 0) /* fire, the school the sheet shows */ + bonus(CR.CRIT_SPELL);
+  // PLAYER_SPELL_CRIT_PERCENTAGE1 + school (Player::UpdateSpellCritChance SS l.840–863): 0 for physical; else from intellect,
+  // + MOD_SPELL_CRIT_CHANCE, + MOD_CRIT_PCT, + MOD_SPELL_CRIT_CHANCE_SCHOOL of that school, + the rating. The fire one is the
+  // sheet's spellCrit, in the order it had.
+  const spellCritBySchool = [0, 1, 2, 3, 4, 5, 6].map((school) => school === 0 ? 0
+    : (D.gt.spellCritBase[klass.id]! + intellect * D.gt.spellCrit[klass.id]!) * 100 + sum(AURA.MOD_SPELL_CRIT_CHANCE) + sum(AURA.MOD_CRIT_PCT)
+      + sum(AURA.MOD_SPELL_CRIT_CHANCE_SCHOOL, (e) => (e.misc & (1 << school)) !== 0) + bonus(CR.CRIT_SPELL));
+  const spellCrit = spellCritBySchool[2]!;
 
   // ---- hit, haste, expertise (SS l.871–926) ----
-  const meleeHit = sum(A.MOD_HIT_CHANCE) + bonus(CR.HIT_MELEE);
-  const spellHit = sum(A.MOD_SPELL_HIT_CHANCE) + bonus(CR.HIT_SPELL);
-  const meleeHaste = ((1 + bonus(CR.HASTE_MELEE) / 100) * product(A.MOD_MELEE_HASTE) * product(A.MOD_MELEE_RANGED_HASTE) - 1) * 100;
-  const spellHaste = ((1 + bonus(CR.HASTE_SPELL) / 100) * product(A.HASTE_SPELLS) * product(A.MOD_CASTING_SPEED_NOT_STACK) - 1) * 100;
-  const expertise = Math.max(0, Math.trunc(bonus(CR.EXPERTISE) + sum(A.MOD_EXPERTISE)));
+  const meleeHit = sum(AURA.MOD_HIT_CHANCE) + bonus(CR.HIT_MELEE);
+  const spellHit = sum(AURA.MOD_SPELL_HIT_CHANCE) + bonus(CR.HIT_SPELL);
+  const meleeHaste = ((1 + bonus(CR.HASTE_MELEE) / 100) * product(AURA.MOD_MELEE_HASTE) * product(AURA.MOD_MELEE_RANGED_HASTE) - 1) * 100;
+  const spellHaste = ((1 + bonus(CR.HASTE_SPELL) / 100) * product(AURA.HASTE_SPELLS) * product(AURA.MOD_CASTING_SPEED_NOT_STACK) - 1) * 100;
+  const expertise = Math.max(0, Math.trunc(bonus(CR.EXPERTISE) + sum(AURA.MOD_EXPERTISE)));
 
   // ---- defence, dodge, parry, block (SS l.626–838) ----
   const defenseFromRating = Math.trunc(bonus(CR.DEFENSE));
-  const defense = MAX_SKILL + sum(A.MOD_SKILL, (e) => e.misc === 95) + defenseFromRating;
+  const defense = MAX_SKILL + sum(AURA.MOD_SKILL, (e) => e.misc === 95) + defenseFromRating;
   const skillDiff = (defense - defenseFromRating) - MAX_SKILL; // GetSkillValue(SKILL_DEFENSE) − max (the rating's part is "diminishing")
   const defenseDiminishing = defenseFromRating * 0.04;
   const k = DIMINISHING_K[classIndex]!;
@@ -410,7 +491,7 @@ export function sheetOf(input: CharacterInput): Sheet {
   const baseAgi = baseStat(1);
   let dodgeDim = 100 * (agi - baseAgi) * ratio * CRIT_TO_DODGE[classIndex]!;
   let dodgeNon = 100 * (DODGE_BASE[classIndex]! + baseAgi * ratio * CRIT_TO_DODGE[classIndex]!);
-  dodgeNon += skillDiff * 0.04 + sum(A.MOD_DODGE_PERCENT);
+  dodgeNon += skillDiff * 0.04 + sum(AURA.MOD_DODGE_PERCENT);
   dodgeDim += defenseDiminishing + bonus(CR.DODGE);
   const realDodge = Math.max(0, dodgeNon + dodgeDim * DODGE_CAP[classIndex]! / (dodgeDim + DODGE_CAP[classIndex]! * k));
   const dodge = Math.max(0, dodgeDim + dodgeNon);
@@ -419,7 +500,7 @@ export function sheetOf(input: CharacterInput): Sheet {
   const canParry = PARRY_CAP[classIndex]! > 0 && !(cls === "shaman" && role !== "melee");
   let realParry = 0, parry = 0;
   if (canParry) {
-    const parryNon = 5 + skillDiff * 0.04 + sum(A.MOD_PARRY_PERCENT);
+    const parryNon = 5 + skillDiff * 0.04 + sum(AURA.MOD_PARRY_PERCENT);
     const parryDim = bonus(CR.PARRY) + defenseDiminishing;
     realParry = Math.max(0, parryNon + parryDim * PARRY_CAP[classIndex]! / (parryDim + PARRY_CAP[classIndex]! * k));
     parry = Math.max(0, parryDim + parryNon);
@@ -427,30 +508,111 @@ export function sheetOf(input: CharacterInput): Sheet {
   // Blocking needs a shield (CanBlock): an off-hand of item class 4 (armour), subclass 6.
   const shield = items.find((i) => i.cls === 4 && i.subclass === 6);
   // UpdateBlockPercentage (SS l.633): the whole defence skill counts (GetDefenseSkillValue: skill and rating).
-  const block = shield ? Math.max(0, 5 + (defense - MAX_SKILL) * 0.04 + sum(A.MOD_BLOCK_PERCENT) + bonus(CR.BLOCK)) : 0;
+  const block = shield ? Math.max(0, 5 + (defense - MAX_SKILL) * 0.04 + sum(AURA.MOD_BLOCK_PERCENT) + bonus(CR.BLOCK)) : 0;
   let itemBlockValue = 0;
   for (const item of items) itemBlockValue += item.block;
   itemBlockValue += bonusOf(48);
-  const blockValue = shield ? Math.trunc((itemBlockValue + sum(A.MOD_SHIELD_BLOCKVALUE) + str * 0.5 - 10) * product(A.MOD_SHIELD_BLOCKVALUE_PCT)) : 0;
+  // Player::GetShieldBlockValue (P l.5275–5282), PLAYER_SHIELD_BLOCK (UpdateShieldBlockValue SS l.539–542): no shield check, so
+  // a player without one has its strength's part too (the reference server's fields: the premade DK 761, the druid 138, the
+  // mage 101, tests/fixtures/sheets). A melee spell can be blocked without a shield (isSpellBlocked U l.3305–3329: the skill
+  // difference's 0.04 a point), and then takes this off (CalculateSpellDamageTaken U l.1599–1608).
+  const blockValue = Math.max(0, Math.trunc((itemBlockValue + sum(AURA.MOD_SHIELD_BLOCKVALUE) + str * 0.5 - 10) * product(AURA.MOD_SHIELD_BLOCKVALUE_PCT)));
 
   // ---- mana regeneration (SS l.939–971) ----
   const itemMp5 = bonusOf(43);
-  const spiritRegen = Math.sqrt(intellect) * stats[4]! * D.gt.regenMPPerSpt[klass.id]! * product(A.MOD_POWER_REGEN_PERCENT, (e) => e.misc === 0);
-  const flatMp5 = (sum(A.MOD_POWER_REGEN, (e) => e.misc === 0) + itemMp5) / 5
-    + of(A.MOD_MANA_REGEN_FROM_STAT).reduce((a, e) => a + stats[e.misc]! * e.amount / 500, 0);
-  const interrupt = Math.min(100, sum(A.MOD_MANA_REGEN_INTERRUPT));
+  const spiritRegen = Math.sqrt(intellect) * stats[4]! * D.gt.regenMPPerSpt[klass.id]! * product(AURA.MOD_POWER_REGEN_PERCENT, (e) => e.misc === 0);
+  const flatMp5 = (sum(AURA.MOD_POWER_REGEN, (e) => e.misc === 0) + itemMp5) / 5
+    + of(AURA.MOD_MANA_REGEN_FROM_STAT).reduce((a, e) => a + stats[e.misc]! * e.amount / 500, 0);
+  const interrupt = Math.min(100, sum(AURA.MOD_MANA_REGEN_INTERRUPT));
   const mp5Casting = klass.mana > 0 ? (flatMp5 + pct(spiritRegen, interrupt)) * 5 : 0;
   const mp5Resting = klass.mana > 0 ? (flatMp5 + spiritRegen) * 5 : 0;
 
+  // ---- weapons, expertise, weapon skill, armour penetration, runic power (stage S2a1) ----
+  const f = Math.fround;
+  /** GetRatingBonusValue (P l.5371–5390) in float: rating × (class scalar / gtCombatRatings). */
+  const ratingF = (cr: number) => f(ratings[cr]! * f(f(D.gt.ratingScalar[klass.id]![cr]!) / f(D.gt.combatRatings[cr]!)));
+  /** GetTotalAuraMultiplier (U l.6026–6051): AddPct per effect in float, from 1. */
+  const productF = (list: readonly { amount: number }[]) => list.reduce((m, e) => f(m + f(f(m * e.amount) / 100)), f(1));
+  // ApplyAttackTimePercentMod (U l.13134–13151) for the haste rating (P l.5453–5468: both hands) and each aura that calls
+  // it (SAE l.4794–4857): MOD_MELEE_HASTE 138 on both hands, MOD_MELEE_RANGED_HASTE 192, MELEE_SLOW 193 and 252 on all,
+  // MOD_ATTACKSPEED 9 on the main hand only; 100 / (100 + v) for a positive v, (100 − v) / 100 for a negative one
+  // (ApplyPercentModFloatVar U l.13129–13132). The server applies the rating as each item changes it and the auras as
+  // they come; the one final value here can differ by an ulp, a swing by 1 ms (S2b's capture measures it). The
+  // exclusive same-effect spell groups (SAE l.4811–4822, 4845–4855) are not built, as for the sheet's other auras.
+  const hasteBoth = [ratingF(CR.HASTE_MELEE), ...[AURA.MOD_MELEE_HASTE, AURA.MOD_MELEE_RANGED_HASTE, AURA.MELEE_SLOW, AURA.MOD_COMBAT_SPEED_252].flatMap((a) => of(a).map((e) => e.amount))];
+  const hasteMain = of(AURA.MOD_ATTACKSPEED).map((e) => e.amount);
+  const enchantOfSlot = (slot: number): number => {
+    if (input.enhancements === false) return 0;
+    const id = D.enhancements[`${cls}:${role}`]?.enchants[slot];
+    // ITEM_ENCHANTMENT_TYPE_DAMAGE 2 adds to the hand's TOTAL_VALUE (P l.5207–5211); _TOTEM 6 is the shaman's (not built).
+    const list = id ? D.enchantments[id]?.effects ?? [] : [];
+    if (list.some((x) => x.type === 6)) throw new Error(`enchant ${id}: ITEM_ENCHANTMENT_TYPE_TOTEM (P l.5212–5215) is not built`);
+    return list.filter((x) => x.type === 2).reduce((a, x) => a + x.amount, 0);
+  };
+  const weaponOf = (slot: 16 | 17): Weapon | null => {
+    const entry = (GEAR[`${cls}:${role}`] as Readonly<Record<number, number>>)[slot];
+    if (entry === undefined) return null;
+    const item = D.items[entry];
+    if (!item || item.cls !== 2) return null;
+    const off = slot === 17;
+    // Player::CheckAttackFitToAuraRequirement (P l.7328–7339): an aura of no item class, or one the hand's weapon fits.
+    const fit = (e: { spell: number }) => itemFits(spellOf(e.spell), [item]);
+    // UpdateDamagePctDoneMods (U l.11808–11844): the hand's factor (1, the off hand's 0.5) × the physical
+    // MOD_DAMAGE_PERCENT_DONE multiplier, then × MOD_OFFHAND_DAMAGE_PCT's for the off hand.
+    let totalPct = f((off ? 0.5 : 1) * productF(of(AURA.MOD_DAMAGE_PERCENT_DONE).filter((e) => (e.misc & 1) !== 0 && fit(e))));
+    if (off) totalPct = f(totalPct * productF(of(AURA.MOD_OFFHAND_DAMAGE_PCT).filter(fit)));
+    // UpdateDamageDoneMods (U l.11772–11800, P l.5171–5224): the physical MOD_DAMAGE_DONE auras, then the enchants' damage.
+    const totalValue = f(f(of(AURA.MOD_DAMAGE_DONE).filter((e) => (e.misc & 1) !== 0 && fit(e)).reduce((a, e) => a + e.amount, 0)) + enchantOfSlot(slot));
+    let speedPct = f(1), field = f(item.delay);
+    for (const v of off ? hasteBoth : [...hasteBoth, ...hasteMain]) {
+      if (!v) continue;
+      const k = v > 0 ? f(100 / f(100 + v)) : f(f(100 - v) / 100);
+      speedPct = f(speedPct * k);
+      field = f(field * k);
+    }
+    const attackTime = Math.trunc(f(field / speedPct));
+    return {
+      entry, min: item.damage[0], max: item.damage[1], delay: item.delay, school: 1 << item.damageType, second: item.damage2, inventoryType: item.inventoryType,
+      subclass: item.subclass, totalValue, totalPct, speedPct, baseAttackTime: field, attackTime, swing: Math.trunc(f(attackTime * speedPct)), minDamage: 0, maxDamage: 0,
+    };
+  };
+  const mainHand = weaponOf(16), offHand = weaponOf(17);
+  // UpdateDamagePhysical (SS l.60–90): damage index 0's range plus index 1's, the item's second damage as it is (SS l.547–559).
+  for (const w of [mainHand, offHand]) {
+    if (!w) continue;
+    const [min, max] = weaponDamageRange({ attackPowerFields }, w, f(w.attackTime / 1000), true);
+    w.minDamage = f(min + w.second[0]);
+    w.maxDamage = f(max + w.second[1]);
+  }
+  // UpdateExpertise (SS l.895–925): the rating plus MOD_EXPERTISE of no item class or fit to the hand's weapon, at least 0.
+  const expertiseOf = (w: Weapon | null): number => {
+    const item = w ? D.items[w.entry]! : undefined;
+    const total = of(AURA.MOD_EXPERTISE).filter((e) => spellOf(e.spell).itemClass < 0 || (item !== undefined && itemFits(spellOf(e.spell), [item]))).reduce((a, e) => a + e.amount, 0);
+    return Math.max(0, f(ratingF(CR.EXPERTISE) + total));
+  };
+  const meleeExpertise: [number, number] = [expertiseOf(mainHand), expertiseOf(offHand)];
+  // GetWeaponSkillValue (U l.3707–3745): GetSkillValue(the weapon's skill) at MAX_SKILL, + uint32 of CR_WEAPON_SKILL 0, +
+  // the hand's CR_WEAPON_SKILL_MAINHAND 20 or _OFFHAND 21; an off hand without a weapon is 0 (l.3714–3716). A skill bonus
+  // aura on a weapon skill (MOD_SKILL 30, MOD_SKILL_TALENT 98, other than defence 95) would add to GetSkillValue: not built.
+  const skillAura = [...of(AURA.MOD_SKILL), ...of(AURA.MOD_SKILL_TALENT)].find((e) => e.misc !== 95);
+  if (skillAura && (mainHand || offHand)) throw new Error(`spell ${skillAura.spell}: a skill bonus on skill ${skillAura.misc} (GetSkillValue in GetWeaponSkillValue, U l.3727–3729) is not built`);
+  const weaponSkill: [number, number] = [MAX_SKILL + Math.trunc(ratingF(0)) + Math.trunc(ratingF(20)), offHand ? MAX_SKILL + Math.trunc(ratingF(0)) + Math.trunc(ratingF(21)) : 0];
+  const maxRunicPower = cls === "deathknight"
+    ? Math.trunc(f(f(1000 + sum(AURA.MOD_INCREASE_ENERGY, (e) => e.misc === 6)) * f(product(AURA.MOD_INCREASE_ENERGY_PERCENT, (e) => e.misc === 6)))) : 0;
+
   return {
-    cls, race, spec: def.spec, level, form, stats, maxHealth, maxMana, armor, attackPower, rangedAttackPower, attackPowerFields, rangedAttackPowerFields, spellPower, healingPower,
-    meleeCrit, rangedCrit, spellCrit, meleeHit, spellHit, meleeHaste, spellHaste, expertise, defense, dodge, parry, block,
+    cls, race, spec: def.spec, level, input: { ...input, buffs: [...buffs] }, form, stats, maxHealth,
+    staminaParts: { create: create[2]!, base: statMods[2]!.base, basePct: statMods[2]!.basePct, total: statMods[2]!.total, totalPct: statMods[2]!.totalPct },
+    healthParts: { base: health.base, classHp: klass.hp, basePct: health.basePct, total: health.total, totalPct: health.totalPct },
+    maxMana, armor, attackPower, rangedAttackPower, attackPowerFields, rangedAttackPowerFields, spellPower, healingPower,
+    meleeCrit, rangedCrit, spellCrit, spellCritBySchool, meleeHit, spellHit, meleeHaste, spellHaste, expertise, defense, dodge, parry, block,
     realDodge, realParry, missFromDefense, blockValue, mp5Casting, mp5Resting, ratings, auras,
-    auraEffects: effects.map(({ spell, i, aura, amount, misc, miscB }) => ({ spell, i, aura, amount, misc, miscB })), baseMana: klass.mana,
+    auraEffects: effects.map(({ spell, i, aura, amount, misc, miscB }) => ({ spell, i, aura, amount, misc, miscB })), baseMana: klass.mana, baseHealth: klass.hp,
+    mainHand, offHand, meleeExpertise, weaponSkill, armorPenetration: ratingF(CR.ARMOR_PEN), maxRunicPower,
     resilience: bonus(15),
     attackerMeleeHit: sum(184),
-    physicalTaken: product(A.MOD_DAMAGE_PERCENT_TAKEN, (e) => (e.misc & 1) !== 0),
-    magicTaken: product(A.MOD_DAMAGE_PERCENT_TAKEN, (e) => (e.misc & 126) !== 0),
+    physicalTaken: product(AURA.MOD_DAMAGE_PERCENT_TAKEN, (e) => (e.misc & 1) !== 0),
+    magicTaken: product(AURA.MOD_DAMAGE_PERCENT_TAKEN, (e) => (e.misc & 126) !== 0),
   };
 }
 

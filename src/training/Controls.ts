@@ -1,19 +1,23 @@
 // Keys and mouse as WoW's defaults: W/S forward and back, A/D turn, Q/E strafe, Space jump; the left
 // mouse button turns the camera, the right turns the character with it, both run; the wheel zooms;
-// 1–9 the action bar; Tab the nearest enemy; Escape clears the target.
+// the action bar's first row on 1–0, - and = (the client's ACTIONBUTTON1–12, WTF\defaultbindings.wtf l.39–50; actionBar.ts
+// BAR_KEYS), its buttons also by click (Hud.ts); Tab the nearest enemy (TARGETNEARESTENEMY, l.81); Escape (TOGGLEGAMEMENU, l.126)
+// stops a cast, else clears the target (clientInput.ts clientEscape).
 
 import type { Mover } from "../world3d/Mover.ts";
 import type { Camera } from "../world3d/Camera.ts";
+import { buttonOfKey } from "./actionBar.ts";
 
 export interface ControlsHost {
   mover: Mover;
   camera: Camera;
   canvas: HTMLCanvasElement;
-  /** Presses action bar button `n` (1–9). */
+  /** Presses action bar button `n` (1-based; keys 1–12). */
   action(n: number): void;
   /** Tab: the next enemy as the target. */
   tab(): void;
-  clearTarget(): void;
+  /** Escape. */
+  escape(): void;
 }
 
 const MOVES: Record<string, "forward" | "backward" | "strafeLeft" | "strafeRight" | "turnLeft" | "turnRight"> = {
@@ -38,8 +42,11 @@ export function installControls(host: ControlsHost): () => void {
     if (!down) return;
     if (event.code === "Space") { host.mover.jump(); event.preventDefault(); }
     else if (event.code === "Tab") { host.tab(); event.preventDefault(); }
-    else if (event.code === "Escape") host.clearTarget();
-    else if (/^Digit[1-9]$/.test(event.code)) host.action(Number(event.code.slice(5)));
+    else if (event.code === "Escape") host.escape();
+    else {
+      const n = buttonOfKey(event.code);
+      if (n !== undefined) { host.action(n); event.preventDefault(); }
+    }
   };
   const keyDown = onKey(true), keyUp = onKey(false);
   const mouseDown = (event: MouseEvent) => {

@@ -1,0 +1,127 @@
+{
+  "spec": "deathknight:tank",
+  "source": [
+    {
+      "site": "Wowhead",
+      "title": "Blood Death Knight Tank Rotation, Cooldowns, and Abilities (Wrath of the Lich King Classic)",
+      "url": "https://www.wowhead.com/wotlk/guide/classes/death-knight/blood/tank-rotation-cooldowns-abilities-pve",
+      "author": "Mabrito",
+      "updated": "2022-08-31",
+      "read": "2026-11-23"
+    },
+    {
+      "site": "Icy Veins",
+      "title": "WotLK Classic Blood Death Knight Rotation, Cooldowns, and Abilities",
+      "url": "https://www.icy-veins.com/wotlk-classic/blood-death-knight-tank-pve-rotation-cooldowns-abilities",
+      "author": "Sellin",
+      "updated": "2023-09-24",
+      "read": "2026-11-23"
+    }
+  ],
+  "notes": {
+    "enGB": "The two guides' single-target priority for a Blood tank in {spell:48263}: {spell:56815} as the runic power spender, {spell:55095} and {spell:55078} applied once, {spell:50842} refreshing both (Glyph of Disease), {spell:49924} for the frost and unholy runes, the blood runes on a strike, {spell:45529} and {spell:47568} in the opening. Three choices are ours, not the guides': {spell:55262} in place of {spell:49930} (both guides name {spell:49930}; the premade has {spell:55262}), {spell:48982} below 50 % health, and {spell:49924} whenever its runes allow (the guides: after taking a hit). {spell:49895} only at full runic power without a {spell:56815} (Wowhead, Mabrito). Not in this kit yet: Horn of Winter, Death Grip. {spell:49938} and {spell:49941} are for several targets (off). Dark Command, Mind Freeze, Vampiric Blood and Icebound Fortitude belong to the tactics (taunt, interrupt and defensive rules), not to the rotation.",
+    "deDE": "Die Einzelziel-Priorität beider Leitfäden für einen Blut-Tank in {spell:48263}: {spell:56815} verbraucht die Runenmacht, {spell:55095} und {spell:55078} einmal aufbringen, {spell:50842} frischt beide auf (Glyphe der Krankheit), {spell:49924} für die Frost- und Unheilig-Runen, die Blutrunen für einen Stoß, {spell:45529} und {spell:47568} zum Eröffnen. Drei Entscheidungen sind unsere, nicht die der Leitfäden: {spell:55262} statt {spell:49930} (beide Leitfäden nennen {spell:49930}; die Vorlage hat {spell:55262}), {spell:48982} unter 50 % Leben und {spell:49924}, sobald seine Runen es erlauben (die Leitfäden: nach einem erlittenen Treffer). {spell:49895} nur bei voller Runenmacht ohne {spell:56815} (Wowhead, Mabrito). Noch nicht im Kit: Horn des Winters, Todesgriff. {spell:49938} und {spell:49941} sind für mehrere Ziele (aus). Dunkler Befehl, Gedankenfrost, Vampirblut und Eisige Gegenwehr gehören zur Taktik (Spott-, Unterbrechungs- und Verteidigungsregeln), nicht zur Rotation."
+  },
+  "entries": [
+    {
+      "id": "rune-strike", "cast": "runeStrike",
+      "notes": {
+        "enGB": "{spell:56815} whenever a dodge or parry allows it ({spell:56817}): the guides' runic power spender, off the global cooldown, high threat. Once queued for the next swing it waits there.",
+        "deDE": "{spell:56815}, sobald Ausweichen oder Parieren es erlaubt ({spell:56817}): der Runenmacht-Verbraucher der Leitfäden, ohne globale Abklingzeit, viel Bedrohung. Einmal für den nächsten Schlag vorgemerkt, wartet er dort."
+      }
+    },
+    {
+      "id": "death-coil", "cast": "deathCoil", "when": [{ "runicPowerAtLeast": 100 }, { "buff": "runeStrikeReady", "up": false }],
+      "notes": {
+        "enGB": "{spell:49895} at full runic power without {spell:56817}: the guides' spender when {spell:56815} cannot take it (Wowhead, Mabrito: only when capped without a {spell:56815} proc), so no runic power is wasted.",
+        "deDE": "{spell:49895} bei voller Runenmacht ohne {spell:56817}: der Verbraucher der Leitfäden, wenn {spell:56815} sie nicht nehmen kann (Wowhead, Mabrito: nur am Maximum ohne {spell:56815}-Auslösung), damit keine Runenmacht verfällt."
+      }
+    },
+    {
+      "id": "icy-touch", "cast": "icyTouch", "when": [{ "debuff": "frostFever", "mine": true, "up": false }],
+      "notes": {
+        "enGB": "{spell:55095} missing: {spell:49909} (the guides' first strike; also their snap threat).",
+        "deDE": "{spell:55095} fehlt: {spell:49909} (der erste Stoß der Leitfäden; auch ihre schnelle Bedrohung)."
+      }
+    },
+    {
+      "id": "plague-strike", "cast": "plagueStrike", "when": [{ "debuff": "bloodPlague", "mine": true, "up": false }],
+      "notes": {
+        "enGB": "{spell:55078} missing: {spell:49921}. The guides use it for the first application only; {spell:50842} keeps it.",
+        "deDE": "{spell:55078} fehlt: {spell:49921}. Die Leitfäden nutzen ihn nur zum ersten Aufbringen; {spell:50842} hält sie."
+      }
+    },
+    {
+      "id": "pestilence-refresh", "cast": "pestilence",
+      "when": [{ "debuff": "bloodPlague", "mine": true, "up": true }, { "debuff": "frostFever", "mine": true, "up": true }, { "debuff": "bloodPlague", "mine": true, "remainsBelow": 3 }],
+      "notes": {
+        "enGB": "Both diseases up, {spell:55078} ending within 3 s: {spell:50842} refreshes both (Glyph of Disease), for one blood rune.",
+        "deDE": "Beide Krankheiten aktiv, {spell:55078} endet in 3 s: {spell:50842} frischt beide auf (Glyphe der Krankheit), für eine Blutrune."
+      }
+    },
+    {
+      "id": "pestilence-refresh-fever", "cast": "pestilence",
+      "when": [{ "debuff": "bloodPlague", "mine": true, "up": true }, { "debuff": "frostFever", "mine": true, "up": true }, { "debuff": "frostFever", "mine": true, "remainsBelow": 3 }],
+      "notes": {
+        "enGB": "The same with {spell:55095} ending first ({spell:49909} goes before {spell:49921}, so its disease ends first until the first refresh).",
+        "deDE": "Dasselbe, wenn {spell:55095} zuerst endet ({spell:49909} kommt vor {spell:49921}, seine Krankheit endet bis zum ersten Auffrischen zuerst)."
+      }
+    },
+    {
+      "id": "rune-tap", "cast": "runeTap", "when": [{ "healthBelow": 50 }],
+      "notes": {
+        "enGB": "Our choice: below 50 % health, {spell:48982}. The guides use it \"when you need it\" and give no number.",
+        "deDE": "Unsere Wahl: unter 50 % Leben {spell:48982}. Die Leitfäden nutzen sie „wenn man sie braucht“ und nennen keine Zahl."
+      }
+    },
+    {
+      "id": "death-strike", "cast": "deathStrike",
+      "notes": {
+        "enGB": "Our simplification: {spell:49924} whenever its frost and unholy (or death) runes are ready. The guides time it after taking a hit; its heal grows with the diseases.",
+        "deDE": "Unsere Vereinfachung: {spell:49924}, sobald seine Frost- und Unheilig-Runen (oder Todesrunen) bereit sind. Die Leitfäden setzen ihn nach einem erlittenen Treffer; seine Heilung wächst mit den Krankheiten."
+      }
+    },
+    {
+      "id": "heart-strike", "cast": "heartStrike",
+      "notes": {
+        "enGB": "Our choice: {spell:55262} with the blood and death runes, in place of the guides' {spell:49930} (the premade has {spell:55262}; both guides name {spell:49930}).",
+        "deDE": "Unsere Wahl: {spell:55262} mit den Blut- und Todesrunen, statt {spell:49930} der Leitfäden (die Vorlage hat {spell:55262}; beide Leitfäden nennen {spell:49930})."
+      }
+    },
+    {
+      "id": "blood-strike", "cast": "bloodStrike", "off": true,
+      "notes": {
+        "enGB": "Off: the guides' blood rune spender. Switch it on (and {spell:55262} off) to play it as they write it.",
+        "deDE": "Aus: der Blutrunen-Verbraucher der Leitfäden. Einschalten (und {spell:55262} aus), um wie dort beschrieben zu spielen."
+      }
+    },
+    {
+      "id": "blood-tap", "cast": "bloodTap",
+      "notes": {
+        "enGB": "{spell:45529} when nothing above can be cast: one blood rune back, as a death rune (the guides: early in the opening, then on cooldown).",
+        "deDE": "{spell:45529}, wenn nichts darüber wirkbar ist: eine Blutrune zurück, als Todesrune (die Leitfäden: früh beim Eröffnen, dann nach Abklingzeit)."
+      }
+    },
+    {
+      "id": "death-and-decay", "cast": "deathAndDecay", "off": true,
+      "notes": {
+        "enGB": "Off: the guides cast it before the pull and first against several targets. Switch it on for adds.",
+        "deDE": "Aus: die Leitfäden wirken ihn vor dem Pull und zuerst gegen mehrere Ziele. Für Adds einschalten."
+      }
+    },
+    {
+      "id": "blood-boil", "cast": "bloodBoil", "off": true,
+      "notes": {
+        "enGB": "Off: the guides' blood rune spender against several targets (Wowhead: 3 or more). A rotation cannot count targets yet; switch it on for adds.",
+        "deDE": "Aus: der Blutrunen-Verbraucher der Leitfäden gegen mehrere Ziele (Wowhead: 3 oder mehr). Eine Rotation kann noch keine Ziele zählen; für Adds einschalten."
+      }
+    },
+    {
+      "id": "empower-rune-weapon", "cast": "empowerRuneWeapon",
+      "notes": {
+        "enGB": "{spell:47568} when every rune is spent and nothing above can be cast: the guides' opening (Wowhead: no better time than the start), then on cooldown.",
+        "deDE": "{spell:47568}, wenn alle Runen verbraucht sind und nichts darüber wirkbar ist: das Eröffnen der Leitfäden (Wowhead: keine bessere Zeit als der Anfang), dann nach Abklingzeit."
+      }
+    }
+  ]
+}

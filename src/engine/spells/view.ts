@@ -9,11 +9,13 @@
 // debuff is on the target in the step it lands. Building the view changes nothing in the world.
 
 import type { Aura, Unit, World } from "../types.ts";
-import { EFFECT, spellInfo } from "./data.ts";
+import { EFFECT, POWER, spellInfo } from "./data.ts";
+import type { RuneType } from "./runes.ts";
 import { auraDurations } from "./auras.ts";
 import { auraOnCaster, isMoving, travelTime } from "./cast.ts";
 import { canCast, type CastRefusal } from "./castable.ts";
 import { casterState } from "./state.ts";
+import { readingAuras } from "./mods.ts";
 
 /** An aura as a player sees it: its spell, the ms it has left (null: no end) and its stacks. */
 export interface HeldView { spell: number; remains: number | null; stacks: number }
@@ -23,6 +25,8 @@ export interface CasterView {
   at: number; unit: number; target: number | null;
   /** The target's health in percent, null without a target. */
   targetHp: number | null;
+  /** The caster's own health in percent (Rune Tap's condition, healthBelow). */
+  hp: number;
   /** Its own auras: the held ones and the sheet's passive ones (no end). */
   buffs: HeldView[];
   /** The target's auras from this caster. */
@@ -32,11 +36,17 @@ export interface CasterView {
   /** The ms left of each running cooldown by spell, and of each running GCD by category. */
   cooldowns: Record<number, number>; gcd: Record<number, number>;
   mana: number; maxMana: number; moving: boolean;
+  /** A Death Knight's runes as the client shows them (SMSG_RESYNC_RUNES, SMSG_CONVERT_RUNE): by slot its base and current type and the ms until ready (0: ready); null for others. */
+  runes: { base: RuneType; type: RuneType; remains: number }[] | null;
+  /** Runic power × 10 (UNIT_FIELD_POWER7) and its maximum; 0 for others. */
+  runicPower: number; maxRunicPower: number;
   casting: { spell: number; target: number; ends: number } | null;
   missiles: { spell: number; target: number; lands: number }[];
   queued: { spell: number; target: number; at: number }[];
   /** For each spell asked: null when it may be cast at the target now, else castable.ts's first reason. */
   castable: Record<number, CastRefusal | null>;
+  /** The unit it attacks and the spell queued for its next main-hand swing (CURRENT_MELEE_SPELL). */
+  attacking: number | null; nextMelee: { spell: number; target: number } | null;
 }
 
 /** The view of `unit` at `at`, aimed at `target`, with the castability of `spells` (a rotation's casts). */
@@ -70,10 +80,14 @@ export function casterView(world: World, unit: Unit, target: number | null, at: 
   };
   const castable: Record<number, CastRefusal | null> = {};
   // Without a target a unit spell is refused for its target (no unit -1); a self spell ignores it.
-  for (const spell of spells) castable[spell] = canCast(world, unit, { spell, target: target ?? -1 }, at);
+  readingAuras(unit, () => { for (const spell of spells) castable[spell] = canCast(world, unit, { spell, target: target ?? -1 }, at); });
   return {
-    at, unit: unit.id, target, targetHp: on ? (on.hp / on.maxHp) * 100 : null,
+    at, unit: unit.id, target, targetHp: on ? (on.hp / on.maxHp) * 100 : null, hp: (unit.hp / unit.maxHp) * 100,
     buffs, debuffs, pending, cooldowns: left(state.cooldowns), gcd: left(state.gcd),
-    mana: unit.power ?? 0, maxMana: unit.maxPower ?? 0, moving: isMoving(unit), casting, missiles, queued, castable,
+    mana: state.powerType === POWER.MANA ? unit.power ?? 0 : 0, maxMana: state.powerType === POWER.MANA ? unit.maxPower ?? 0 : 0,
+    runicPower: state.powerType === POWER.RUNIC_POWER ? unit.power ?? 0 : 0, maxRunicPower: state.powerType === POWER.RUNIC_POWER ? unit.maxPower ?? 0 : 0,
+    runes: state.runes ? state.runes.runes.map((r) => ({ base: r.base, type: r.type, remains: Math.max(0, r.readyAt - at) })) : null,
+    moving: isMoving(unit), casting, missiles, queued, castable,
+    attacking: state.melee.target, nextMelee: state.melee.next ? { spell: state.melee.next.spell, target: state.melee.next.target } : null,
   };
 }

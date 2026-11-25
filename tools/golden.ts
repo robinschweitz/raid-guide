@@ -6,10 +6,15 @@
 //   node tools/golden.ts --write   stores the current hashes
 //   node tools/golden.ts --no-casters   compares the runs without the spell runner's casters (before S1c's declared change)
 //   node tools/golden.ts --first-diff   checks that each run with casters differs first in a caster's own event
+//   node tools/golden.ts --save <dir>   writes each run's events (one JSON line each, decisions included) to <dir>/<run>.jsonl
+//                                       and its summary to <dir>/<run>.summary.json, before a declared change
+//   node tools/golden.ts --first-diff-from <dir>   replays each run and prints the first event that differs from the saved
+//                                       one (both lines, 200 characters each) and whether the summary changed, or `same`
+// <dir> is under the scratchpad or .golden-before/ (git-ignored).
 // The plan is frozen (tests/golden/marrowgar.playbook.json) so the owner's editing never moves them.
 
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { simulate } from "../src/engine/recording.ts";
 import { buildScenario } from "../src/engine/scenario.ts";
 import type { StreamEvent } from "../src/engine/stream.ts";
@@ -66,8 +71,55 @@ export function firstDifferences(playbook: Playbook): { run: string; ok: boolean
   return out;
 }
 
+/** Each reference run's events as JSON lines, and its summary, for --save and --first-diff-from. */
+function* runEvents(playbook: Playbook): Generator<{ key: string; lines: string[]; summary: string }> {
+  for (const { key, difficulty, start, seed } of goldenRuns()) {
+    const r = simulate({ playbook, start, difficulty, seed, seconds: 150 });
+    yield { key, lines: r.events.map((e) => JSON.stringify(e)), summary: JSON.stringify(r.summary) };
+  }
+}
+const runFile = (dir: string, key: string): string => `${dir}/${key.replaceAll(" ", "_")}`;
+
+/** The first differing event of each run against the saved runs in `dir`, and whether its summary changed. */
+export function firstDiffsFrom(playbook: Playbook, dir: string): { run: string; index: number | null; before?: string; after?: string; summaryChanged: boolean }[] {
+  const out: { run: string; index: number | null; before?: string; after?: string; summaryChanged: boolean }[] = [];
+  for (const { key, lines, summary } of runEvents(playbook)) {
+    const saved = readFileSync(`${runFile(dir, key)}.jsonl`, "utf8").split("\n");
+    const summaryChanged = readFileSync(`${runFile(dir, key)}.summary.json`, "utf8") !== summary;
+    let i = 0;
+    while (i < saved.length && i < lines.length && saved[i] === lines[i]) i++;
+    out.push(i === saved.length && i === lines.length ? { run: key, index: null, summaryChanged }
+      : { run: key, index: i, before: saved[i] ?? "(none)", after: lines[i] ?? "(none)", summaryChanged });
+  }
+  return out;
+}
+
+const argAfter = (flag: string): string => {
+  const dir = process.argv[process.argv.indexOf(flag) + 1];
+  if (!dir || dir.startsWith("--")) throw new Error(`${flag} needs a directory`);
+  return dir;
+};
+
 if (process.argv[1]?.replaceAll("\\", "/").endsWith("tools/golden.ts")) {
-  if (process.argv.includes("--first-diff")) {
+  if (process.argv.includes("--save")) {
+    const dir = argAfter("--save");
+    mkdirSync(dir, { recursive: true });
+    let n = 0;
+    for (const { key, lines, summary } of runEvents(goldenPlaybook())) {
+      writeFileSync(`${runFile(dir, key)}.jsonl`, lines.join("\n"));
+      writeFileSync(`${runFile(dir, key)}.summary.json`, summary);
+      n++;
+    }
+    console.log(`saved ${n} runs to ${dir}`);
+  } else if (process.argv.includes("--first-diff-from")) {
+    const diffs = firstDiffsFrom(goldenPlaybook(), argAfter("--first-diff-from"));
+    for (const d of diffs) {
+      const summary = d.summaryChanged ? " (summary changed)" : "";
+      if (d.index === null) console.log(`${d.run}: same${summary}`);
+      else console.log(`${d.run}: event ${d.index}${summary}\n  before ${d.before!.slice(0, 200)}\n  after  ${d.after!.slice(0, 200)}`);
+    }
+    console.log(`${diffs.filter((d) => d.index !== null).length} runs differ, ${diffs.filter((d) => d.summaryChanged).length} summaries changed`);
+  } else if (process.argv.includes("--first-diff")) {
     const diffs = firstDifferences(goldenPlaybook());
     for (const d of diffs) console.log(`${d.ok ? "ok " : "NOT"} ${d.run}: event ${d.index}: ${d.event.slice(0, 200)}`);
     const bad = diffs.filter((d) => !d.ok).length;

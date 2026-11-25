@@ -3,6 +3,7 @@
 
 import type { Vec } from "./geometry.ts";
 import type { Hold, TraceItem } from "./rotation.ts";
+import type { CastRefusal } from "./spells/castable.ts";
 
 export type StreamEvent =
   // `z`: the height, only when the unit has one (a flat room's events are as before).
@@ -12,16 +13,39 @@ export type StreamEvent =
   | { t: number; e: "stop"; unit: number; pos: Vec; z?: number }
   | { t: number; e: "face"; unit: number; facing: number }
   | { t: number; e: "cast"; unit: number; spell: number; target: number | null; ms: number }
-  | { t: number; e: "spell"; unit: number; spell: number; target: number | null; at?: Vec }
+  // `at`: a spell cast at a destination names its point, `z` its height in a room with a floor (castable.ts planCast).
+  | { t: number; e: "spell"; unit: number; spell: number; target: number | null; at?: Vec; z?: number }
   | { t: number; e: "aura"; unit: number; spell: number; on: boolean; source: number; stacks?: number }
   | { t: number; e: "interrupt"; unit: number; by: number; spell: number }
-  /** `crit`: a critical hit; `resisted`: the points a partial resist took; `tick`: a periodic effect's tick (the spell runner's spells). */
-  | { t: number; e: "damage"; source: number; unit: number; spell: number; amount: number; crit?: true; resisted?: number; tick?: true }
-  /** A spell that missed its target (the spell runner's hit roll). */
-  | { t: number; e: "miss"; source: number; unit: number; spell: number }
-  | { t: number; e: "heal"; source: number; unit: number; spell: number; amount: number }
+  /**
+   * `crit`: a critical hit; `resisted`: the points a partial resist took; `tick`: a periodic effect's tick (the spell
+   * runner's spells); `blocked`: the points a block took off; `glancing`: a glancing blow (the melee code); `absorbed`: the
+   * points an absorb took (CalcAbsorbResist; a fully absorbed hit logs an amount of 0); `crushing`: a creature's crushing blow
+   * (HITINFO_CRUSHING, U l.1941). A creature's white swing is spell 6603, as a player's.
+   */
+  | { t: number; e: "damage"; source: number; unit: number; spell: number; amount: number; crit?: true; resisted?: number; tick?: true; blocked?: number; glancing?: true; absorbed?: number; crushing?: true }
+  /**
+   * A spell or swing that missed its target (the spell runner's hit roll, the melee table); `outcome`: a dodge or parry, or the target's
+   * immunity (SPELL_MISS_IMMUNE, spells/immunity.ts), absent for a plain miss.
+   */
+  | { t: number; e: "miss"; source: number; unit: number; spell: number; outcome?: "dodge" | "parry" | "immune" }
+  | { t: number; e: "heal"; source: number; unit: number; spell: number; amount: number; crit?: true }
   /** A spell changed a unit's mana: a gain (SPELL_ENERGIZE, SPELL_PERIODIC_ENERGIZE) or, negative, a drain (Burnout). */
   | { t: number; e: "power"; source: number; unit: number; spell: number; amount: number }
+  /**
+   * A cast's runes, as SMSG_SPELL_GO's CAST_FLAG_RUNE_LIST carries them (Spell.cpp l.5006–5015, l.5055–5076; runes.ts
+   * emitRuneList), just before the cast's `spell` event: the ready mask Spell::m_runesState held (bit i: slot i had no
+   * cooldown; 0 for a cast that took no runes) and the mask now, and for each slot that went on cooldown, in slot order, the
+   * share of its base cooldown (without grace) already passed, × 255 (a grace or a miss's 1500 ms shows here).
+   */
+  | { t: number; e: "runes"; unit: number; spell: number; before: number; after: number; passed: { rune: number; value: number }[] }
+  /** A rune slot's new type (SMSG_CONVERT_RUNE, Player::ConvertRune P l.13790–13798). */
+  | { t: number; e: "runeType"; unit: number; index: number; type: number }
+  /**
+   * A power's new value (SMSG_POWER_UPDATE, Unit::SetPower U l.12105–12131). Runic power only (power 6): the mana's would
+   * change every reference run (S2b's rule), and nothing compares it yet.
+   */
+  | { t: number; e: "powerUpdate"; unit: number; power: number; value: number }
   | { t: number; e: "death"; unit: number }
   | { t: number; e: "target"; unit: number; target: number | null }
   | { t: number; e: "combat"; on: boolean }
@@ -34,7 +58,12 @@ export type StreamEvent =
    * One per cast; while it waits, one when the reasons change.
    */
   | { t: number; e: "decision"; unit: number; at: number; entry: string | null; spell?: number; target?: number; hold?: Hold; above: TraceItem[] }
-  | { t: number; e: "say"; unit: number; text: number };
+  | { t: number; e: "say"; unit: number; text: number }
+  /**
+   * A client's cast request the server refused (SMSG_CAST_FAILED, Spell::SendCastResult; spells/spellQueue.ts): its spell and
+   * castable.ts's reason. A bot's refused request logs nothing (no client to answer).
+   */
+  | { t: number; e: "castFailed"; unit: number; spell: number; reason: CastRefusal };
 
 type WithoutTime<E> = E extends unknown ? Omit<E, "t"> : never;
 export type StreamEventBody = WithoutTime<StreamEvent>;

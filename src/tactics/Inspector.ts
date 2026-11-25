@@ -17,6 +17,7 @@ import { sheetOf } from "../engine/character/sheet.ts";
 import { lookFor } from "../training/Looks.ts";
 import type { RaidMember } from "../engine/raid.ts";
 import { RotationTab } from "./RotationTab.ts";
+import { AUTO_ATTACK } from "../engine/spells/melee.ts";
 
 const MODES: Placement["mode"][] = ["fixed", "boss", "spread", "each", "stay", "same", "same-phase", "pull"];
 
@@ -547,7 +548,8 @@ export class Inspector {
     for (const p of parts) {
       const label = p.unit !== undefined ? (units.get(p.unit) ?? kindName(undefined))
         : p.spell === undefined ? kindName(p.kind)
-        : `${kindName(p.kind)}: ${p.spell === 0 ? (p.kind === "player" ? l.meterModel : l.meterMelee) : (e.names.spells.get(p.spell) ?? String(p.spell))}`;
+        // A creature's white swing is Auto Attack 6603 since S2c1 Task 6 (melee.ts creatureSwing), as a player's: its melee line.
+        : `${kindName(p.kind)}: ${p.spell === 0 ? (p.kind === "player" ? l.meterModel : l.meterMelee) : p.spell === AUTO_ATTACK && p.kind !== "player" ? l.meterMelee : (e.names.spells.get(p.spell) ?? String(p.spell))}`;
       const line = document.createElement("div"); line.className = "meter-row part";
       line.innerHTML = `<i></i><span class="n"></span><span class="v"></span>`;
       const bar = line.querySelector("i")!;

@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  decodeAuraUpdate, decodePeriodicAuraLog, decodeSpellEnergizeLog, decodeSpellGo, decodeSpellLogMiss, decodeSpellNonMeleeDamageLog,
+  decodeAddRunePower, decodeAttackerStateUpdate, decodeAttackStart, decodeAttackStop, decodeAuraUpdate, decodeCastFailed, decodeConvertRune, decodePeriodicAuraLog, decodePowerUpdate,
+  decodeResyncRunes, decodeSpellEnergizeLog, decodeSpellGo, decodeSpellHealLog, decodeSpellLogMiss, decodeSpellNonMeleeDamageLog,
   decodeSpellStart, parseRows,
 } from "../tools/parity-spells-decode.ts";
 
@@ -43,9 +44,105 @@ test("SMSG_SPELL_GO: a miss, a reflect with its result byte, a destination targe
   assert.deepEqual(decodeSpellGo(hex(bytes)), { caster: PLAYER, spell: 42859, time: 9, hits: [], misses: [{ guid: DUMMY, reason: 1 }, { guid: OTHER, reason: 11 }], power: null });
 });
 
-test("SMSG_SPELL_GO: the rune list is not decoded and says so", () => {
-  const bytes = [...packed(PLAYER), ...packed(PLAYER), 0, ...u32(49998), ...u32(0x100 | 0x200000), ...u32(9), 0, 0, ...u32(0)];
+const VALDRIS = 0x0000000000000051n, NPC = 0xf130008056000042n;
+
+test("SMSG_SPELL_GO: a Blood Strike's rune list after the power left (S l.4988–4992, l.5006–5012, l.5052–5076)", () => {
+  // A player DK's rune spell: CAST_FLAG_UNKNOWN_9 always (l.4977), POWER_LEFT_SELF for POWER_RUNE (l.4988–4992),
+  // NO_GCD and RUNE_LIST (l.5010–5011); the rune power left (l.5052–5053), then the two masks and one u8 per slot
+  // that was ready before and is not now (l.5063–5073).
+  const bytes = [...packed(VALDRIS), ...packed(VALDRIS), 0, ...u32(49930), ...u32(0x100 | 0x800 | 0x40000 | 0x200000), ...u32(123_456),
+    1, ...u64(NPC), 0, ...u32(0x2), ...packed(NPC), ...u32(0), 0b111111, 0b111110, 24];
+  const go = decodeSpellGo(hex(bytes));
+  assert.deepEqual(go.runes, { before: 0b111111, after: 0b111110, passed: [{ rune: 0, value: 24 }] });
+  assert.deepEqual([go.spell, go.power, go.hits], [49930, 0, [NPC]]);
+});
+
+test("SMSG_SPELL_GO: two runes spent, one slot read per rune in index order (l.5065–5073)", () => {
+  const bytes = [...packed(VALDRIS), ...packed(VALDRIS), 0, ...u32(49924), ...u32(0x100 | 0x800 | 0x40000 | 0x200000), ...u32(9),
+    1, ...u64(NPC), 0, ...u32(0x2), ...packed(NPC), ...u32(0), 0b111110, 0b100010, 0, 255, 128];
+  assert.deepEqual(decodeSpellGo(hex(bytes)).runes, { before: 0b111110, after: 0b100010, passed: [{ rune: 2, value: 0 }, { rune: 3, value: 255 }, { rune: 4, value: 128 }] });
+});
+
+test("SMSG_SPELL_GO without the rune flag keeps S1b2's shape (no runes key)", () => {
+  const bytes = [...packed(VALDRIS), ...packed(VALDRIS), 1, ...u32(42873), ...u32(0x100), ...u32(1), 1, ...u64(NPC), 0, ...u32(0x2), ...packed(NPC)];
+  assert.equal("runes" in decodeSpellGo(hex(bytes)), false);
+});
+
+test("SMSG_SPELL_GO: the rune flag with no list (a creature caster, l.5057–5060) is an error, not an empty list", () => {
+  const bytes = [...packed(NPC), ...packed(NPC), 0, ...u32(1), ...u32(0x100 | 0x200000), ...u32(9), 0, 0, ...u32(0)];
   assert.throws(() => decodeSpellGo(hex(bytes)), /rune list/);
+});
+
+test("SMSG_ATTACKERSTATEUPDATE: a glancing white swing with a partial absorb (U l.6726–6762)", () => {
+  const hit = 0x2 | 0x40 | 0x10000;
+  const bytes = [...u32(hit), ...packed(VALDRIS), ...packed(NPC), ...u32(1500), ...u32(0), 1,
+    ...u32(1), ...f32(1500), ...u32(1500), ...u32(120), 1, ...u32(0), ...u32(0)];
+  assert.deepEqual(decodeAttackerStateUpdate(hex(bytes)), {
+    hitInfo: hit, attacker: VALDRIS, target: NPC, damage: 1500, overkill: 0,
+    parts: [{ school: 1, damage: 1500, absorbed: 120, resisted: 0 }], state: 1, blocked: 0,
+    outcome: "glancing", absorbed: 120, resisted: 0,
+  });
+});
+
+test("SMSG_ATTACKERSTATEUPDATE: a parry, a block with its amount, a crit, a crushing blow (victim state and hit info)", () => {
+  const parry = [...u32(0x2), ...packed(NPC), ...packed(VALDRIS), ...u32(0), ...u32(0), 1, ...u32(1), ...f32(0), ...u32(0), 3, ...u32(0), ...u32(0)];
+  assert.equal(decodeAttackerStateUpdate(hex(parry)).outcome, "parry");
+  const block = [...u32(0x2 | 0x2000), ...packed(VALDRIS), ...packed(NPC), ...u32(900), ...u32(0), 1, ...u32(1), ...f32(900), ...u32(900), 1, ...u32(0), ...u32(0), ...u32(41)];
+  assert.deepEqual([decodeAttackerStateUpdate(hex(block)).outcome, decodeAttackerStateUpdate(hex(block)).blocked], ["block", 41]);
+  // A full block: VICTIMSTATE_BLOCKS (U l.1911–1915), still HITINFO_BLOCK.
+  const full = [...u32(0x2 | 0x2000), ...packed(NPC), ...packed(VALDRIS), ...u32(0), ...u32(0), 1, ...u32(1), ...f32(0), ...u32(0), 5, ...u32(0), ...u32(0), ...u32(300)];
+  assert.deepEqual([decodeAttackerStateUpdate(hex(full)).outcome, decodeAttackerStateUpdate(hex(full)).blocked], ["block", 300]);
+  const crit = [...u32(0x2 | 0x200), ...packed(VALDRIS), ...packed(NPC), ...u32(4000), ...u32(0), 1, ...u32(1), ...f32(4000), ...u32(4000), 1, ...u32(0), ...u32(0)];
+  assert.equal(decodeAttackerStateUpdate(hex(crit)).outcome, "crit");
+  const crushing = [...u32(0x2 | 0x20000), ...packed(NPC), ...packed(VALDRIS), ...u32(150), ...u32(0), 1, ...u32(1), ...f32(150), ...u32(150), 1, ...u32(0), ...u32(0)];
+  assert.equal(decodeAttackerStateUpdate(hex(crushing)).outcome, "crushing");
+  const normal = [...u32(0x2), ...packed(VALDRIS), ...packed(NPC), ...u32(2000), ...u32(0), 1, ...u32(1), ...f32(2000), ...u32(2000), 1, ...u32(0), ...u32(0)];
+  assert.equal(decodeAttackerStateUpdate(hex(normal)).outcome, "normal");
+});
+
+test("SMSG_ATTACKERSTATEUPDATE: a miss, an evade (HITINFO_MISS too, U l.1803–1805), an immune swing (l.1743–1747)", () => {
+  const miss = [...u32(0x10), ...packed(VALDRIS), ...packed(NPC), ...u32(0), ...u32(0), 1, ...u32(1), ...f32(0), ...u32(0), 0, ...u32(0), ...u32(0)];
+  assert.equal(decodeAttackerStateUpdate(hex(miss)).outcome, "miss");
+  const evade = [...u32(0x10 | 0x200000), ...packed(VALDRIS), ...packed(NPC), ...u32(0), ...u32(0), 1, ...u32(1), ...f32(0), ...u32(0), 6, ...u32(0), ...u32(0)];
+  assert.equal(decodeAttackerStateUpdate(hex(evade)).outcome, "evade");
+  const immune = [...u32(0), ...packed(VALDRIS), ...packed(NPC), ...u32(0), ...u32(0), 1, ...u32(1), ...f32(0), ...u32(0), 7, ...u32(0), ...u32(0)];
+  assert.equal(decodeAttackerStateUpdate(hex(immune)).outcome, "immune");
+});
+
+test("SMSG_ATTACKERSTATEUPDATE: two parts with absorb and resist, and the rage gain's u32 (U l.6718–6755, l.6764–6765)", () => {
+  const hit = 0x2 | 0x40 | 0x100 | 0x800000;
+  const bytes = [...u32(hit), ...packed(VALDRIS), ...packed(NPC), ...u32(1300), ...u32(0), 2,
+    ...u32(1), ...f32(1000), ...u32(1000), ...u32(16), ...f32(300), ...u32(300),
+    ...u32(50), ...u32(0), ...u32(0), ...u32(40), 1, ...u32(0), ...u32(0), ...u32(0)];
+  const log = decodeAttackerStateUpdate(hex(bytes));
+  assert.deepEqual(log.parts, [{ school: 1, damage: 1000, absorbed: 50, resisted: 0 }, { school: 16, damage: 300, absorbed: 0, resisted: 40 }]);
+  assert.deepEqual([log.absorbed, log.resisted, log.outcome], [50, 40, "normal"]);
+});
+
+test("SMSG_ATTACKERSTATEUPDATE with debug data is refused (U l.6768–6782 not decoded)", () => {
+  const bytes = [...u32(0x1 | 0x2), ...packed(VALDRIS), ...packed(NPC), ...u32(0), ...u32(0), 1, ...u32(1), ...f32(0), ...u32(0), 1, ...u32(0), ...u32(0)];
+  assert.throws(() => decodeAttackerStateUpdate(hex(bytes)), /HITINFO_DEBUG/);
+});
+
+test("SMSG_CONVERT_RUNE, SMSG_RESYNC_RUNES, SMSG_ADD_RUNE_POWER (P l.13790–13817)", () => {
+  assert.deepEqual(decodeConvertRune(hex([4, 3])), { index: 4, type: 3 });
+  assert.deepEqual(decodeResyncRunes(hex([...u32(2), 0, 255, 3, 51])), { runes: [{ type: 0, passed: 255 }, { type: 3, passed: 51 }] });
+  assert.deepEqual(decodeAddRunePower(hex(u32(0b100))), { mask: 0b100 });
+  assert.throws(() => decodeConvertRune(hex([4, 3, 0])), /unread/);
+});
+
+test("SMSG_ATTACKSTART, SMSG_ATTACKSTOP, SMSG_CAST_FAILED (U l.3269–3297, CombatPackets.cpp l.25–33, S l.4726–4730)", () => {
+  assert.deepEqual(decodeAttackStart(hex([...u64(NPC), ...u64(VALDRIS)])), { attacker: NPC, victim: VALDRIS });
+  assert.deepEqual(decodeAttackStop(hex([...packed(VALDRIS), ...packed(0n), ...u32(0)])), { attacker: VALDRIS, victim: 0n, nowDead: false });
+  // SPELL_FAILED_NO_POWER (0x55) without extra data; a SPELL_FAILED_REQUIRES_SPELL_FOCUS (0x66) keeps its focus id as hex.
+  assert.deepEqual(decodeCastFailed(hex([2, ...u32(49930), 0x55])), { castCount: 2, spell: 49930, result: 0x55, extra: "" });
+  assert.deepEqual(decodeCastFailed(hex([0, ...u32(1), 0x66, ...u32(7)])).extra, "07000000");
+});
+
+test("SMSG_POWER_UPDATE (U l.12126–12130) and SMSG_SPELLHEALLOG (U l.8158–8165)", () => {
+  assert.deepEqual(decodePowerUpdate(hex([...packed(VALDRIS), 6, ...u32(250)])), { unit: VALDRIS, power: 6, value: 250 });
+  assert.deepEqual(decodeSpellHealLog(hex([...packed(VALDRIS), ...packed(VALDRIS), ...u32(45470), ...u32(5200), ...u32(1200), ...u32(0), 1, 0])),
+    { target: VALDRIS, caster: VALDRIS, spell: 45470, heal: 5200, overheal: 1200, absorbed: 0, crit: true });
 });
 
 test("a byte left over is an error, not ignored", () => {

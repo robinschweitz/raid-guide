@@ -12,14 +12,18 @@
 
 import type { Unit } from "../types.ts";
 import { range, type Rng } from "../rng.ts";
-import { ATTR, AURA_EFFECTS, bonusOf, DMG_CLASS, hasAttr, recordOf, threatPctOf, type EffectData, type SpellInfo } from "./data.ts";
-import { applyModF, auraEffectsOf, auraProductF, auraSum, AURA, heldAmount, isAffected, OP, type AuraEffectView, type CastContext } from "./mods.ts";
+import { ATTR, AURA_EFFECTS, bonusOf, DISPEL, DMG_CLASS, effectPoints, hasAttr, POWER, recordHasAttr, recordOf, threatPctOf, type EffectData, type SpellInfo, type SpellRecord } from "./data.ts";
+import { addPct, applyModF, auraEffectsOf, auraProductF, auraSum, AURA, heldAmount, isAffected, OP, spellMod, type AuraEffectView, type CastContext } from "./mods.ts";
+import { defensiveOfAura } from "../defensiveTable.ts";
+import { MODEL_DEFENSIVES } from "../defensiveModels.ts";
+import { totalAttackPower } from "../character/sheet.ts";
 
 const f = Math.fround;
 
 /** AuraType numbers only these rules read (SpellAuraDefines.h). */
 const MOD_COOLDOWN = 196; // SpellAuraDefines.h l.259
 const MOD_MECHANIC_DAMAGE_TAKEN_PERCENT = 255; // SpellAuraDefines.h l.318
+const MELEE_ATTACK_POWER_ATTACKER_BONUS = 165; // SpellAuraDefines.h l.228
 
 /**
  * The cast speed (UNIT_MOD_CAST_SPEED) as a float: from 1.0f, each haste source applies
@@ -49,8 +53,6 @@ export function castSpeedOf(unit: Unit): number {
 /** The first school of a school mask (GetFirstSchoolInMask, SharedDefines.h): its bit. */
 const firstSchoolBit = (mask: number): number => mask & -mask;
 
-/** AddPct on a float (Util.h l.52–61): m + CalculatePct(m, pct). */
-const addPctF = (m: number, pct: number): number => f(m + f(f(m * pct) / 100));
 
 /**
  * An effect's value (SpellEffectInfo::CalcValue, SI l.409–522): base points, + int32(level × the float
@@ -78,27 +80,107 @@ export function effectValue(caster: Unit, spell: SpellInfo, e: EffectData, rng: 
 }
 
 /**
+ * SpellEffectInfo::CalcValue (SI l.409–522) of effect `i` of any record, an effect without an Effect too (its BasePoints and
+ * DieSides, data.ts effectPoints):
+ * - without a caster (`Effects[i].CalcValue()`, SE l.3718): the base points and the roll only (l.418–430 and l.453–458 need
+ *   the caster);
+ * - with a caster: the per-level part between the spell's levels (a record without cast fields has none: an error when its
+ *   effect has points per level), then ApplyEffectModifiers (U l.11396: ALL_EFFECTS, then EFFECT1/2/3) with the caster's
+ *   spell mods, unless SPELL_ATTR3_IGNORE_CASTER_MODIFIERS (SI l.1356–1360);
+ * int32 of the float (SI l.521). No combo points and no creature scaling (players only), as effectValue.
+ */
+export function calcValue(caster: Unit | null, record: SpellRecord & { id: number }, i: number, rng: Rng, ctx?: CastContext): number {
+  const { points: base, dieSides, perLevel } = effectPoints(record, i);
+  let points = base;
+  if (caster && perLevel) {
+    if (!record.cast) throw new Error(`spell ${record.id} effect ${i}: points per level without the spell's levels (no cast fields) are not built`);
+    let level = caster.level;
+    if (record.cast.maxLevel > 0 && level > record.cast.maxLevel) level = record.cast.maxLevel;
+    else if (level < record.cast.baseLevel) level = record.cast.baseLevel;
+    level -= Math.max(record.cast.baseLevel, record.cast.spellLevel);
+    points += Math.trunc(f(level * f(perLevel)));
+  }
+  // `points` holds the +1 for DieSides > 0 already (data.ts effectPoints), as effectValue's.
+  if (dieSides > 1) points += range(rng, 0, dieSides - 1);
+  else if (dieSides < 0) points += range(rng, dieSides, 1);
+  if (!caster || recordHasAttr(record, ATTR.IGNORE_CASTER_MODIFIERS)) return Math.trunc(f(points));
+  const mods = auraEffectsOf(caster);
+  let value = spellMod(record, OP.ALL_EFFECTS, f(points), mods, f, ctx);
+  value = spellMod(record, [OP.EFFECT1, OP.EFFECT2, OP.EFFECT3][i]!, value, mods, f, ctx);
+  return Math.trunc(value);
+}
+
+/**
  * SpellPctDamageModsDone (U l.8208–8534) for a player's spell, as a float: MOD_DAMAGE_PERCENT_DONE by school
  * (U l.8235), and Molten Fury (OVERRIDE_CLASS_SCRIPTS 4919/4920, AddPct of its amount against a target with
  * AURA_STATE_HEALTHLESS_35_PERCENT, U l.8281–8287: alive and health below CountPctFromMaxHealth(35), the
  * uint32 of maxHp × 35.0f / 100.0f, U l.639, Unit.h l.1130 and l.1135). IGNORE_CASTER_MODIFIERS gives 1
  * (U l.8214).
- * Not built, as no S1 spell or aura meets them: the equipped-item filters of MOD_DAMAGE_PERCENT_DONE
- * (U l.8238–8256; the kit's auras need no item), MOD_DAMAGE_DONE_VERSUS (creature types, U l.8259),
+ * The equipped-item filter of MOD_DAMAGE_PERCENT_DONE (U l.8238–8256) is built for the sheet's passive auras (below).
+ * The Death Knight's Improved Icy Touch (U l.8519–8524) is built; Glacier Rot (l.8526–8529) is an error.
+ * Not built, as no kit spell or aura meets them: MOD_DAMAGE_DONE_VERSUS (creature types, U l.8259),
  * _VERSUS_AURASTATE (U l.8266), the other classes' scripted cases, Ice Lance, Torment the Weak (needs a
  * snared target, U l.8424–8428).
  * Every one of these filters calls ValidateAttribute6SpellDamageMods (U l.8245, l.8263, l.8269, l.8278).
  */
 function pctDone(caster: Unit, victim: Unit, spell: SpellInfo, kind: "direct" | "dot"): number {
   if (hasAttr(spell, ATTR.IGNORE_CASTER_MODIFIERS)) return 1;
-  // An item aura that would pass the attribute filter is not built (for a DoT with the attribute none passes).
-  if (auraEffectsOf(caster).some((e) => e.aura === AURA.MOD_DAMAGE_PERCENT_DONE && e.itemClass !== -1) && validateAttribute6(spell, kind))
-    throw new Error(`spell ${spell.id}: a MOD_DAMAGE_PERCENT_DONE aura that needs an item (U l.8238–8256) is not built`);
-  let mod = auraProductF(caster, AURA.MOD_DAMAGE_PERCENT_DONE, (e) => (e.misc & spell.school) !== 0 && validateAttribute6(spell, kind));
+  // An aura needing an item (U l.8238–8256): none for a spell needing none when the aura is physical and lacks
+  // SPELL_ATTR5_AURA_AFFECTS_NOT_JUST_REQ_EQUIPPED_ITEM (Two-Handed Weapon Specialization on a spell, l.8239–8243);
+  // else it counts when an equipped item fits, which the sheet's passive auras do (sheet.ts makes them active only so);
+  // a held one is not built.
+  const keep = (e: AuraEffectView): boolean => {
+    if (e.itemClass !== -1 && spell.itemClass === -1 && e.misc === 1 && !recordHasAttr(recordOf(e.spell)!, ATTR.AURA_AFFECTS_NOT_JUST_REQ_EQUIPPED_ITEM)) return false;
+    if (!validateAttribute6(spell, kind) || !(e.misc & spell.school)) return false;
+    if (e.itemClass !== -1 && !e.key.startsWith("p:")) throw new Error(`spell ${spell.id}: a held MOD_DAMAGE_PERCENT_DONE aura that needs an item (U l.8248–8255) is not built`);
+    return true;
+  };
+  let mod = auraProductF(caster, AURA.MOD_DAMAGE_PERCENT_DONE, keep);
   const healthless35 = victim.alive && victim.hp < Math.trunc(f(f(victim.maxHp * 35) / 100));
   for (const e of auraEffectsOf(caster))
-    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 4919 || e.misc === 4920) && healthless35 && validateAttribute6(spell, kind)) mod = addPctF(mod, e.amount);
+    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 4919 || e.misc === 4920) && healthless35 && validateAttribute6(spell, kind)) mod = addPct(mod, e.amount);
+  // The Death Knight's cases (U l.8519–8530): Improved Icy Touch, GetDummyAuraEffect(SPELLFAMILY_DEATHKNIGHT, icon 2721,
+  // effect 0) (U l.5597–5609 over the DUMMY auras), AddPct of its amount for Icy Touch (family flag[0] 0x2): the sheet's passive
+  // talent or a held aura alike (auraEffectsOf). Glacier Rot (icon 196) is not in the premade's talents (S4's Frost DK): an error.
+  if (spell.family === 15) {
+    // GetAuraEffect(SPELL_AURA_DUMMY, family 15, icon, effect 0): the sheet's passive effects, then the held auras' (by their record's effect index).
+    const isDk = (spell: number, icon: number): boolean => recordOf(spell)?.family === 15 && recordOf(spell)?.icon === icon;
+    const dummyOf = (icon: number): { spell: number; amount: number } | undefined => {
+      const passive = caster.sheet?.auraEffects.find((e) => e.aura === AURA.DUMMY && e.i === 0 && isDk(e.spell, icon));
+      if (passive) return passive;
+      for (const a of caster.auras) {
+        const e = isDk(a.spell, icon) ? recordOf(a.spell)!.effects.find((x) => x.i === 0 && AURA_EFFECTS.has(x.effect) && x.aura === AURA.DUMMY) : undefined;
+        if (e) return { spell: a.spell, amount: heldAmount(a, e) };
+      }
+      return undefined;
+    };
+    if (spell.familyFlags[0] & 0x2) {
+      const iit = dummyOf(2721);
+      if (iit) mod = addPct(mod, iit.amount);
+    }
+    if ((spell.familyFlags[0] & 0x2 || spell.familyFlags[1] & 0x6) && dummyOf(196))
+      throw new Error(`spell ${spell.id}: Glacier Rot (U l.8526–8529) is not built (S4's Frost DK)`);
+  }
   return mod;
+}
+
+/** SPELL_AURA_LINKED 284 (SAD l.347): Crypt Fever and Ebon Plague. */
+const AURA_LINKED = 284;
+
+/**
+ * Unit::GetDiseasesByCaster (U l.5921–5975), mode 0: the target's PERIODIC_DAMAGE, then SPELL_AURA_LINKED aura effects of a
+ * DISPEL_DISEASE spell cast by `caster`, each counted (an aura with both would count twice; no kit disease has). The Dancing
+ * Rune Weapon's diseases (l.5933–5934, l.5942) are S4's.
+ */
+export function diseasesByCaster(target: Unit, caster: Unit): number {
+  let count = 0;
+  for (const type of [AURA.PERIODIC_DAMAGE, AURA_LINKED])
+    for (const a of target.auras) {
+      const record = recordOf(a.spell);
+      if (!record || a.source !== caster.id || (record.dispel ?? 0) !== DISPEL.DISEASE) continue;
+      count += record.effects.filter((e) => AURA_EFFECTS.has(e.effect) && e.aura === type).length;
+    }
+  return count;
 }
 
 /**
@@ -106,7 +188,7 @@ function pctDone(caster: Unit, victim: Unit, spell: SpellInfo, kind: "direct" | 
  * done mod counts; with it a DoT takes none (l.1675–1676). A direct spell with it would need the aura's caster, family
  * and item, which the runner's aura views do not carry: an error (no S1 spell is one), as are the special cases by id.
  */
-function validateAttribute6(spell: SpellInfo, kind: "direct" | "dot"): boolean {
+export function validateAttribute6(spell: SpellInfo, kind: "direct" | "dot"): boolean {
   if (!hasAttr(spell, ATTR.IGNORE_CASTER_DAMAGE_MODIFIERS)) return true;
   if (spell.id === 70890 || spell.id === 51460) throw new Error(`spell ${spell.id}: its special case of SI l.1662–1670 is not built`);
   if (kind === "dot") return false;
@@ -145,19 +227,50 @@ export function spellPowerShare(caster: Unit, spell: SpellInfo, index: number, k
  * SPELL_ATTR6_IGNORE_CASTER_DAMAGE_MODIFIERS filters the done-percent auras (pctDone, validateAttribute6) and skips the
  * flat versus bonus (U l.8570–8576), which the runner does not build anyway; a class-NONE DoT with it and no bonus row
  * (Ignite 12654) deals its base points (U l.8681–8686).
- * Not built (no kit spell has them; an error if one appears): attack power coefficients (U l.8661, 8673). Left out:
- * MOD_FLAT_SPELL_DAMAGE_VERSUS (creature types, U l.8573) and the class-script flat bonuses (U l.8579–8636), which no
- * Fire Mage aura has.
+ * The attack-power coefficients are built (U l.8654–8680, apCoeffMod). Left out: MOD_FLAT_SPELL_DAMAGE_VERSUS (creature
+ * types, U l.8573) and the class-script flat bonuses (U l.8579–8600), which no kit aura has.
  */
 export function damageDone(caster: Unit, victim: Unit, spell: SpellInfo, index: number, value: number, kind: "direct" | "dot", stack = 1, ctx?: CastContext): number {
   if (hasAttr(spell, ATTR.IGNORE_CASTER_MODIFIERS)) return value;
   const row = bonusOf(spell.id);
-  if (row && (row.ap > 0 || row.apDot > 0)) throw new Error(`spell ${spell.id}: attack power coefficients are not built yet`);
+  // spell_bonus_data's attack-power coefficients (U l.8654–8680): int32(coefficient × stack × ApCoeffMod × (the victim's
+  // MELEE_ATTACK_POWER_ATTACKER_BONUS + the total attack power)), for the main hand (a ranged spell is not built).
+  const apCoefficient = row ? (kind === "dot" ? row.apDot : row.ap) : 0;
+  let apShare = 0;
+  // ApCoeffMod and the class scripts' DoneTotal (U l.8562, l.8620–8642), read before the coefficients (Blood Boil's + 95).
+  const scripted = apCoeffMod(caster, spell, victim);
+  if (apCoefficient > 0) {
+    if (!caster.sheet) throw new Error(`spell ${spell.id}: an attack-power coefficient needs the caster's sheet`);
+    if (spell.cast.dmgClass === DMG_CLASS.RANGED) throw new Error(`spell ${spell.id}: a ranged spell's attack-power coefficient is not built`);
+    const ap = f(auraSum(victim, MELEE_ATTACK_POWER_ATTACKER_BONUS) + totalAttackPower(caster.sheet));
+    apShare = Math.trunc(f(f(f(f(apCoefficient) * stack) * scripted.mod) * ap));
+  }
   const done = pctDone(caster, victim, spell, kind);
-  if (!row && spell.cast.dmgClass === DMG_CLASS.NONE) return Math.max(0, Math.trunc(f(f(value) * done)));
-  const total = spellPowerShare(caster, spell, index, kind, stack, ctx);
+  // A class-NONE spell without a row (U l.8682–8684): (pdamage + DoneTotal) × DoneTotalMod.
+  if (!row && spell.cast.dmgClass === DMG_CLASS.NONE) return Math.max(0, Math.trunc(f(f(value + scripted.flat) * done)));
+  // DoneTotal: the scripts' flat part (l.8639), the AP share (l.8673–8676) and the spell power share (l.8699), int32 sums.
+  const total = scripted.flat + apShare + spellPowerShare(caster, spell, index, kind, stack, ctx);
   const damage = applyModF(caster, spell, kind === "dot" ? OP.DOT : OP.DAMAGE, f(f(value + total) * done), ctx);
   return Math.max(0, Math.trunc(damage));
+}
+
+/**
+ * The Death Knight's case of SpellDamageBonusDone (U l.8620–8642): ApCoeffMod (`mod`: 1, + Impurity, the DUMMY of icon 1986,
+ * effect 0: AddPct) and DoneTotal's flat part (`flat`). The Sigil of the Vengeful Heart (l.8622–8628) is an error. Blood
+ * Boil (family flag [0] 0x40000) on a victim with a PERIODIC_DAMAGE of family 15 and flag [2] 0x2 from this caster
+ * (GetAuraEffect(type, family, 0, 0, 0x2, caster) U l.5611–5625: either disease, Spell.dbc 55078 and 55095 [0, …, 2]):
+ * DoneTotal + 95 and ApCoeffMod 1.5835, which replaces Impurity's, set just above it (l.8636–8641).
+ */
+function apCoeffMod(caster: Unit, spell: SpellInfo, victim: Unit): { mod: number; flat: number } {
+  if (spell.family !== 15) return { mod: 1, flat: 0 };
+  if (spell.familyFlags[0] & 0x2000 && auraEffectsOf(caster).some((e) => e.spell === 64962)) throw new Error(`spell ${spell.id}: the Sigil of the Vengeful Heart (U l.8622–8628) is not built`);
+  const impurity = caster.sheet?.auraEffects.find((e) => e.aura === AURA.DUMMY && e.i === 0 && recordOf(e.spell)?.family === 15 && recordOf(e.spell)?.icon === 1986);
+  let mod = impurity ? f(1 + f(f(impurity.amount) / 100)) : 1, flat = 0;
+  if (spell.familyFlags[0] & 0x00040000 && auraEffectsOf(victim).some((e) => e.aura === AURA.PERIODIC_DAMAGE && e.family === 15 && e.source === caster.id && (recordOf(e.spell)!.familyFlags[2] & 0x2) !== 0)) {
+    flat = 95;
+    mod = f(1.5835);
+  }
+  return { mod, flat };
 }
 
 /**
@@ -172,6 +285,11 @@ export function damageDone(caster: Unit, victim: Unit, spell: SpellInfo, index: 
 export function damageTaken(caster: Unit, victim: Unit, spell: SpellInfo, damage: number, _kind: "direct" | "dot"): number {
   if (auraEffectsOf(victim).some((e) => e.aura === MOD_MECHANIC_DAMAGE_TAKEN_PERCENT))
     throw new Error(`spell ${spell.id}: mechanic damage taken (MOD_MECHANIC_DAMAGE_TAKEN_PERCENT on unit ${victim.id}) is not built yet`);
+  // The modelled defensives (defensiveModels.ts, put on without the runner: no `since`) count only in combat.ts
+  // dealDamage's takenModifier. The runner's taken step cannot see them: an error. A runner unit casts its defensives through
+  // the runner (defensives.ts useDefensive, S2c1 Task 10); only a model unit puts a modelled one on.
+  const modelled = victim.auras.find((a) => a.since === undefined && MODEL_DEFENSIVES[defensiveOfAura(a.spell)?.spell ?? -1]?.taken);
+  if (modelled) throw new Error(`spell ${spell.id}: unit ${victim.id} holds the modelled defensive ${modelled.spell} (defensiveModels.ts), which only combat.ts dealDamage counts; the runner's damage on it is not built`);
   let mod = auraProductF(victim, AURA.MOD_DAMAGE_PERCENT_TAKEN, (e) => (e.misc & spell.school) !== 0);
   mod = f(mod * auraProductF(victim, AURA.MOD_DAMAGE_FROM_CASTER, (e: AuraEffectView) => e.source === caster.id && isAffected(spell, e.family, e.classMask)));
   return Math.max(0, Math.trunc(f(f(damage) * mod)));
@@ -252,17 +370,30 @@ export function cooldownOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): n
  * GetCreateMana), + UNIT_FIELD_POWER_COST_MODIFIER of the mask's first school (MOD_POWER_COST_SCHOOL,
  * SI l.2868–2871, SAE l.5121–5131), the COST spell mod (SI l.2891–2893, int32), × (1 +
  * UNIT_FIELD_POWER_COST_MULTIPLIER of that school: the float sum of CalculatePct(1.0f, MOD_POWER_COST_SCHOOL_PCT),
- * SI l.2908, SAE l.5108–5119), at least 0. Mana only (an error otherwise): the kit's spells all cost mana.
+ * SI l.2908, SAE l.5108–5119), at least 0. Mana, runes (cost 0: the runes are runes.ts's) and runic power (ManaCost × 10
+ * in Spell.dbc); another power type with a cost of 0 costs 0 (Dark Command's rage), with a cost it is an error.
+ * A health cost (POWER_HEALTH, Blood Tap): its percentage of GetCreateHealth (SI l.2853–2856, the sheet's baseHealth); the
+ * school's flat mod, the COST spell mod and the multiplier as for mana (SI l.2868–2908: none asks the power type, and
+ * HandleModPowerCost and HandleModPowerCostPCT SAE l.5108–5131 set them by school only).
  */
 export function powerCostOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
-  if (spell.cast.powerType !== 0) throw new Error(`spell ${spell.id}: power type ${spell.cast.powerType} is not built yet`);
+  // Rage, energy and the others are not built; a cost of 0 in them is 0 (Dark Command's rage), which CheckPower passes and
+  // TakePower skips (S l.7484–7487, l.5543–5544).
+  const known = spell.cast.powerType === POWER.MANA || spell.cast.powerType === POWER.RUNE || spell.cast.powerType === POWER.RUNIC_POWER || spell.cast.powerType === POWER.HEALTH;
+  if (spell.cast.powerType === POWER.RUNE && spell.cast.manaCost) throw new Error(`spell ${spell.id}: a rune spell with a ManaCost (GetPower(POWER_RUNE), S l.7484–7487) is not built`);
   const school = firstSchoolBit(spell.school);
   let cost = spell.cast.manaCost;
-  if (spell.cast.manaCostPct) cost += Math.trunc(f(f((caster.sheet?.baseMana ?? 0) * spell.cast.manaCostPct) / 100));
+  // The percentage for mana and health (runes and runic power: "Not implemented yet", SI l.2868–2871).
+  if (spell.cast.manaCostPct && spell.cast.powerType === POWER.MANA) cost += Math.trunc(f(f((caster.sheet?.baseMana ?? 0) * spell.cast.manaCostPct) / 100));
+  if (spell.cast.manaCostPct && spell.cast.powerType === POWER.HEALTH) {
+    if (!caster.sheet) throw new Error(`spell ${spell.id}: a health cost needs ${caster.name}'s base health (GetCreateHealth, the sheet's)`);
+    cost += Math.trunc(f(f(caster.sheet.baseHealth * spell.cast.manaCostPct) / 100));
+  }
   cost += auraSum(caster, AURA.MOD_POWER_COST_SCHOOL, (e) => (e.misc & school) !== 0);
   cost = Math.trunc(applyModF(caster, spell, OP.COST, cost, ctx));
   const multiplier = auraEffectsOf(caster).filter((e) => e.aura === AURA.MOD_POWER_COST_SCHOOL_PCT && (e.misc & school) !== 0).reduce((a, e) => f(a + f(e.amount / 100)), 0);
   cost = Math.trunc(f(cost * f(1 + multiplier)));
+  if (!known && (cost > 0 || spell.cast.manaCostPct)) throw new Error(`spell ${spell.id}: power type ${spell.cast.powerType} is not built yet`);
   return Math.max(0, cost);
 }
 

@@ -14,6 +14,16 @@
 // - SMSG_AURA_UPDATE and SMSG_AURA_UPDATE_ALL: AuraApplication::ClientUpdate, Spells/Auras/SpellAuras.cpp l.230,
 //   and Player::GetAurasForTarget, Entities/Player/Player.cpp l.12365–12371, each aura
 //   AuraApplication::BuildUpdatePacket, SpellAuras.cpp l.189–221.
+// Stage S2b, the Death Knight's packets:
+// - SMSG_ATTACKERSTATEUPDATE: Unit::SendAttackStateUpdate, Unit.cpp l.6700–6785; its hit info and victim state per
+//   outcome Unit::CalculateMeleeDamage, Unit.cpp l.1684–2020;
+// - SMSG_SPELL_GO's rune list (CAST_FLAG_RUNE_LIST): Spell.cpp l.5055–5076, the flag set at l.5006–5015;
+// - SMSG_CONVERT_RUNE: Player::ConvertRune, Entities/Player/Player.cpp l.13790–13798;
+// - SMSG_RESYNC_RUNES: Player::ResyncRunes, Player.cpp l.13800–13810 (no caller: the one call, SpellEffects.cpp l.6161,
+//   is commented out);
+// - SMSG_ADD_RUNE_POWER: Player::AddRunePower, Player.cpp l.13812–13817 (no caller);
+// - SMSG_POWER_UPDATE: Unit::SetPower, Unit.cpp l.12105–12131;
+// - SMSG_SPELLHEALLOG: Unit::SendHealSpellLog, Unit.cpp l.8152–8167.
 // A packet is read to its end: a byte left over, or a flag whose data is not decoded here, is an error.
 
 import { PacketReader } from "../src/net/PacketReader.ts";
@@ -79,8 +89,20 @@ export function decodeSpellStart(hex: string): { caster: bigint; spell: number; 
   return finish(r, { caster, spell, castMs, power });
 }
 
+export interface RuneList {
+  /** The ready runes before the cast (Spell::m_runesState, taken where TakeRunePower starts) and after it (GetRunesState), bit i = slot i. */
+  before: number; after: number;
+  /** Per slot ready before and not after, in index order: `(baseCd − cooldown) / baseCd × 255` (l.5070–5071), the part of the base cooldown passed. */
+  passed: { rune: number; value: number }[];
+}
+
+export interface SpellGo {
+  caster: bigint; spell: number; time: number; hits: bigint[]; misses: { guid: bigint; reason: number }[]; power: number | null;
+  runes?: RuneList;
+}
+
 /** SMSG_SPELL_GO (Spell::SendSpellGo, Spell.cpp l.5035–5094; WriteSpellGoTargets l.5186–5244). */
-export function decodeSpellGo(hex: string): { caster: bigint; spell: number; time: number; hits: bigint[]; misses: { guid: bigint; reason: number }[]; power: number | null } {
+export function decodeSpellGo(hex: string): SpellGo {
   const r = reader(hex);
   r.packedGuid(); // l.5037–5040: the cast item's packed GUID, else the caster's
   const caster = r.packedGuid(); // l.5042
@@ -96,13 +118,21 @@ export function decodeSpellGo(hex: string): { caster: bigint; spell: number; tim
   });
   const mask = skipTargets(r); // l.5050
   const power = flags & CAST_FLAG.powerLeftSelf ? r.u32() : null; // l.5052–5053: the power left
-  // l.5055–5076: the rune states and cooldowns (a Death Knight's runes, SPELL_EFFECT_ACTIVATE_RUNE).
-  if (flags & CAST_FLAG.runeList) throw new Error(`spell ${spell}: SMSG_SPELL_GO's rune list (CAST_FLAG_RUNE_LIST) is not decoded`);
+  let runes: RuneList | undefined;
+  if (flags & CAST_FLAG.runeList) {
+    // l.5055–5076: written for a player caster only (l.5059–5060); for a creature caster the flag has no data after it
+    // (the TODO at l.5057–5058). That case cannot be told apart from the packet alone, so it is an error here.
+    if (r.remaining < 2) throw new Error(`spell ${spell}: SMSG_SPELL_GO's rune list flag without the list (a creature caster, Spell.cpp l.5057–5060)`);
+    const before = r.u8(), after = r.u8(); // l.5063–5064
+    const passed: { rune: number; value: number }[] = [];
+    for (let i = 0; i < 6; i++) if ((before & (1 << i)) && !(after & (1 << i))) passed.push({ rune: i, value: r.u8() }); // l.5065–5073, MAX_RUNES 6
+    runes = { before, after, passed };
+  }
   if (flags & CAST_FLAG.adjustMissile) { r.f32(); r.u32(); } // l.5077–5081: elevation, delay
   if (flags & CAST_FLAG.projectile) skipAmmo(r); // l.5083–5084
   if (flags & CAST_FLAG.visualChain) { r.u32(); r.u32(); } // l.5086–5090
   if (mask & TARGET_FLAG.destLocation) r.u8(); // l.5092–5095
-  return finish(r, { caster, spell, time, hits, misses, power });
+  return finish(r, { caster, spell, time, hits, misses, power, ...(runes ? { runes } : {}) });
 }
 
 export interface SpellDamageLog {
@@ -183,6 +213,137 @@ export function decodeSpellEnergizeLog(hex: string): { target: bigint; caster: b
   const power = r.u32(); // l.8191: the power type
   const amount = r.u32(); // l.8192
   return finish(r, { target, caster, spell, power, amount });
+}
+
+/** HitInfo (Entities/Unit/Unit.h l.97–127). */
+const HITINFO = {
+  debug: 0x1, miss: 0x10, fullAbsorb: 0x20, partialAbsorb: 0x40, fullResist: 0x80, partialResist: 0x100, crit: 0x200, block: 0x2000,
+  glancing: 0x10000, crushing: 0x20000, rageGain: 0x800000,
+} as const;
+/** VictimState (Unit.h l.84–95). */
+const VICTIM = { intact: 0, hit: 1, dodge: 2, parry: 3, interrupt: 4, blocks: 5, evades: 6, immune: 7, deflects: 8 } as const;
+
+export type SwingOutcome = "miss" | "dodge" | "parry" | "evade" | "immune" | "deflect" | "block" | "glancing" | "crushing" | "crit" | "normal";
+export interface MeleeLog {
+  hitInfo: number; attacker: bigint; target: bigint;
+  /** The damage after absorbs and resists (CalcAbsorbResist, U l.1983–1996), both parts. */
+  damage: number; overkill: number;
+  parts: { school: number; damage: number; absorbed: number; resisted: number }[]; state: number; blocked: number;
+  /** The table's outcome as the packet shows it (see decodeAttackerStateUpdate). */
+  outcome: SwingOutcome; absorbed: number; resisted: number;
+}
+
+/**
+ * SMSG_ATTACKERSTATEUPDATE (Unit::SendAttackStateUpdate, Unit.cpp l.6700–6785). One part, or two when the second has
+ * damage, absorb or resist (l.6718–6722). The outcome follows what Unit::CalculateMeleeDamage writes per MeleeHitOutcome:
+ * - EVADE: HITINFO_MISS and VICTIMSTATE_EVADES (l.1803–1805), so the evade state is read before the miss bit;
+ * - MISS: HITINFO_MISS, VICTIMSTATE_INTACT (l.1814–1816);
+ * - immune: VICTIMSTATE_IS_IMMUNE, no other bit (l.1743–1747);
+ * - PARRY, DODGE: VICTIMSTATE_PARRY, _DODGE (l.1861–1862, l.1871–1872);
+ * - BLOCK: HITINFO_BLOCK with VICTIMSTATE_HIT, or VICTIMSTATE_BLOCKS on a full block (l.1881–1915); no crit bit;
+ * - GLANCING, CRUSHING, CRIT: HITINFO_GLANCING, _CRUSHING, _CRITICALHIT with VICTIMSTATE_HIT (l.1918–1947, l.1827–1830);
+ * - NORMAL: VICTIMSTATE_HIT alone (l.1824–1825).
+ * Each outcome sets one of these bits only, so the order below matters only for the evade. VICTIMSTATE_DEFLECTS is not
+ * set by the melee table (kept for completeness).
+ */
+export function decodeAttackerStateUpdate(hex: string): MeleeLog {
+  const r = reader(hex);
+  const hitInfo = r.u32(); // l.6726
+  if (hitInfo & HITINFO.debug) throw new Error("SMSG_ATTACKERSTATEUPDATE with HITINFO_DEBUG: its data (Unit.cpp l.6768–6782) is not decoded");
+  const attacker = r.packedGuid(), target = r.packedGuid(); // l.6727–6728
+  const damage = r.u32(), overkill = r.u32(); // l.6729–6731
+  const parts = Array.from({ length: r.u8() }, () => { // l.6732–6739: school mask, damage as float, damage as u32
+    const school = r.u32(); r.f32();
+    return { school, damage: r.u32(), absorbed: 0, resisted: 0 };
+  });
+  if (hitInfo & (HITINFO.fullAbsorb | HITINFO.partialAbsorb)) for (const p of parts) p.absorbed = r.u32(); // l.6741–6747
+  if (hitInfo & (HITINFO.fullResist | HITINFO.partialResist)) for (const p of parts) p.resisted = r.u32(); // l.6749–6755
+  const state = r.u8(); // l.6757
+  r.u32(); r.u32(); // l.6758–6759: 0, the melee spell 0
+  const blocked = hitInfo & HITINFO.block ? r.u32() : 0; // l.6761–6762
+  if (hitInfo & HITINFO.rageGain) r.u32(); // l.6764–6765
+  const outcome: SwingOutcome = state === VICTIM.evades ? "evade" : hitInfo & HITINFO.miss ? "miss"
+    : state === VICTIM.immune ? "immune" : state === VICTIM.dodge ? "dodge" : state === VICTIM.parry ? "parry"
+    : state === VICTIM.deflects ? "deflect" : hitInfo & HITINFO.block || state === VICTIM.blocks ? "block"
+    : hitInfo & HITINFO.glancing ? "glancing" : hitInfo & HITINFO.crushing ? "crushing" : hitInfo & HITINFO.crit ? "crit" : "normal";
+  return finish(r, {
+    hitInfo, attacker, target, damage, overkill, parts, state, blocked, outcome,
+    absorbed: parts.reduce((a, p) => a + p.absorbed, 0), resisted: parts.reduce((a, p) => a + p.resisted, 0),
+  });
+}
+
+/** SMSG_CONVERT_RUNE (Player::ConvertRune, Player.cpp l.13790–13798): the slot and its new RuneType. */
+export function decodeConvertRune(hex: string): { index: number; type: number } {
+  const r = reader(hex);
+  const index = r.u8(), type = r.u8(); // l.13795–13796
+  return finish(r, { index, type });
+}
+
+/**
+ * SMSG_RESYNC_RUNES (Player::ResyncRunes, Player.cpp l.13800–13810): per rune its type and `255 − cooldown × 51` as u8.
+ * AzerothCore never sends it (its one call, SpellEffects.cpp l.6161, is commented out): one arriving means the reading is wrong.
+ */
+export function decodeResyncRunes(hex: string): { runes: { type: number; passed: number }[] } {
+  const r = reader(hex);
+  const runes = Array.from({ length: r.u32() }, () => ({ type: r.u8(), passed: r.u8() })); // l.13803–13808
+  return finish(r, { runes });
+}
+
+/** SMSG_ADD_RUNE_POWER (Player::AddRunePower, Player.cpp l.13812–13817): `1 << index`. AzerothCore never calls it. */
+export function decodeAddRunePower(hex: string): { mask: number } {
+  const r = reader(hex);
+  const mask = r.u32(); // l.13815
+  return finish(r, { mask });
+}
+
+/** SMSG_POWER_UPDATE (Unit::SetPower, Unit.cpp l.12124–12131): the unit, the power type, the new value (runic power ×10). */
+export function decodePowerUpdate(hex: string): { unit: bigint; power: number; value: number } {
+  const r = reader(hex);
+  const unit = r.packedGuid(); // l.12127
+  const power = r.u8(); // l.12128
+  const value = r.u32(); // l.12129
+  return finish(r, { unit, power, value });
+}
+
+/** SMSG_SPELLHEALLOG (Unit::SendHealSpellLog, Unit.cpp l.8152–8167). `heal` is the whole heal, overheal included (l.8154). */
+export function decodeSpellHealLog(hex: string): { target: bigint; caster: bigint; spell: number; heal: number; overheal: number; absorbed: number; crit: boolean } {
+  const r = reader(hex);
+  const target = r.packedGuid(); // l.8158
+  const caster = r.packedGuid(); // l.8159
+  const spell = r.u32(); // l.8160
+  const heal = r.u32(); // l.8161
+  const overheal = r.u32(); // l.8162
+  const absorbed = r.u32(); // l.8163
+  const crit = r.u8() !== 0; // l.8164
+  r.u8(); // l.8165: unused
+  return finish(r, { target, caster, spell, heal, overheal, absorbed, crit });
+}
+
+/** SMSG_ATTACKSTART (Unit::SendMeleeAttackStart, Unit.cpp l.3269–3279): attacker and victim as full GUIDs. */
+export function decodeAttackStart(hex: string): { attacker: bigint; victim: bigint } {
+  const r = reader(hex);
+  const attacker = r.u64(), victim = r.u64(); // l.3272–3273
+  return finish(r, { attacker, victim });
+}
+
+/** SMSG_ATTACKSTOP (Unit::SendMeleeAttackStop, Unit.cpp l.3285–3297; SAttackStop::Write, Server/Packets/CombatPackets.cpp l.25–33). */
+export function decodeAttackStop(hex: string): { attacker: bigint; victim: bigint; nowDead: boolean } {
+  const r = reader(hex);
+  const attacker = r.packedGuid(), victim = r.packedGuid(); // l.29–30: the victim 0 when none
+  const nowDead = r.u32() !== 0; // l.31
+  return finish(r, { attacker, victim, nowDead });
+}
+
+/**
+ * SMSG_CAST_FAILED (Spell::SendCastResult, Spell.cpp l.4831–4840; Spell::WriteCastResultInfo l.4726–4829): the cast count,
+ * the spell and the SpellCastResult, then data that depends on the result (l.4731–4828: a focus, an area, totems, an item
+ * class, …). That data is kept as hex (`extra`), not decoded: none of the kit's refusals (no runes, no runic power, not
+ * ready, out of range) writes any (the switch's default, l.4826–4827).
+ */
+export function decodeCastFailed(hex: string): { castCount: number; spell: number; result: number; extra: string } {
+  const r = reader(hex);
+  const castCount = r.u8(), spell = r.u32(), result = r.u8(); // l.4728–4730
+  return { castCount, spell, result, extra: hex.slice(r.offset * 2) };
 }
 
 export type AuraSlot =

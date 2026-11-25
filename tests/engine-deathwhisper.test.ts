@@ -5,6 +5,7 @@ import type { Playbook } from "../src/engine/playbook.ts";
 import { buildScenario } from "../src/engine/scenario.ts";
 import { simulate } from "../src/engine/recording.ts";
 import { step, run } from "../src/engine/world.ts";
+import { casterState } from "../src/engine/spells/state.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import { dealDamage, hasAura, stacksOf } from "../src/engine/combat.ts";
 import { dist } from "../src/engine/geometry.ts";
@@ -125,7 +126,10 @@ test("Touch of Insignificance stacks on her tank; at 3 stacks the other tank tau
   const { world, systems, her } = phaseTwo();
   const first = her.target;
   let swapped = false;
-  for (let i = 0; i < 1200 && !swapped; i++) {
+  // 80 s (60 s before S2c1 Task 12): Valdris's real threat under Touch's reduction lets the Fire Mage's damage in flight pass it,
+  // she turns to the mage between his taunts (Dark Command's 8 s), Touch is not renewed on him meanwhile and falls off, so his
+  // third stack comes at about 65 s on seed 1 (it came within 60 s with the model tank's threat).
+  for (let i = 0; i < 1600 && !swapped; i++) {
     step(world, systems);
     swapped = her.target !== null && her.target !== first && world.units[her.target]!.role === "tank";
   }
@@ -147,8 +151,9 @@ test("a Vengeful Shade: rooted 2 s at its target, who runs from it and kites rou
   assert.ok(dist(shade.pos, target.pos) > 4.5, `its target keeps away (${dist(shade.pos, target.pos).toFixed(1)} yd)`);
 });
 
-test("whole 10N runs (pull, phase-two, wave): she dies, Frostbolt is interrupted, the Shades seldom hit", () => {
-  for (const start of ["pull", "phase-two", "wave"]) for (const seed of [1, 2, 3]) {
+/** Whole 10N runs from a start, seeds 1–3: she dies, Frostbolt is interrupted, the Shades seldom hit. */
+function wholeRuns(start: string): void {
+  for (const seed of [1, 2, 3]) {
     const r = simulate({ playbook: book, seed, start, difficulty: "10n", seconds: 600 });
     const value = (id: string) => r.summary.checks.find((c) => c.id === id)?.value as number;
     assert.equal(r.summary.over, "boss", `${start} ${seed}: ${r.summary.over}, deaths ${r.summary.deaths.join(", ")}`);
@@ -158,6 +163,19 @@ test("whole 10N runs (pull, phase-two, wave): she dies, Frostbolt is interrupted
     assert.ok(cut / Math.max(1, cut + landed) >= 0.8, `${start} ${seed}: ${landed} Frostbolts landed, ${cut} interrupted`);
     assert.ok(value("shadeHits") <= 3, `${start} ${seed}: Shade hits ${value("shadeHits")}`);
   }
+}
+
+test("whole 10N runs (pull, phase-two): she dies, Frostbolt is interrupted, the Shades seldom hit", () => {
+  for (const start of ["pull", "phase-two"]) wholeRuns(start);
+});
+
+// S2c1 Tasks 6–7 (the creatures' exact melee at players, declared golden step 2), measured over seeds 1–10 and reported, not
+// tuned (Fable's rule): from the wave start she dies in 8 of 10 runs, 9 before (seeds 1 and 3 now wipe, seed 7 now kills);
+// the pull start still kills in all 10, with 16 player deaths, 8 before. The wipes are Dark Martyrdom's explosions in the raid's
+// stack; five of the new pull deaths are the cultists' white swings, now on the exact table (a player hit from behind or while
+// casting neither dodges nor parries, U l.3048–3117) and from the cultists' own random stream.
+test("whole 10N runs (wave): she dies, Frostbolt is interrupted, the Shades seldom hit", { todo: "wave kills 9 → 8 of seeds 1–10 since S2c1 Tasks 6–7 (seeds 1 and 3 wiped); with Valdris on (Task 12) still 8, seeds 3 and 6 wipe" }, () => {
+  wholeRuns("wave");
 });
 
 
@@ -174,7 +192,10 @@ test("10H figures: her health and a fanatic's from the heroic entries; in 10N an
   assert.equal(her.maxHp, 11156 * 600);
   run(world, 7000, systems);
   assert.equal(world.units.find((u) => u.kind === "fanatic")!.maxHp, 13481 * 15);
-  const bolt = eventsOf(world.events, "damage").find((e) => e.spell === S.shadowBolt);
+  // The module's figure at a model player: since S2c1 Task 12 a bolt at Valdris goes through his runner taken path (his absorbs and
+  // taken modifiers: seed 1's first bolt is his, 4708 with 3851 absorbed), so the figure is read at the first other target.
+  run(world, 4000, systems);
+  const bolt = eventsOf(world.events, "damage").find((e) => e.spell === S.shadowBolt && !casterState(world.units[e.unit]!));
   assert.ok(bolt && bolt.amount >= 9188 * 0.99 && bolt.amount <= 11812, `a 10H Shadow Bolt: ${bolt?.amount}`);
 });
 

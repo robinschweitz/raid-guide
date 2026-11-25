@@ -22,8 +22,8 @@ const R = loadRotation(RAW);
 const FREE: Record<number, CastRefusal | null> = { [F]: null, [P]: null, [S]: null, [FB]: null, [LB]: null, [E]: null };
 function view(over: Partial<CasterView> = {}): CasterView {
   return {
-    at: 10_000, unit: 1, target: 0, targetHp: 80, buffs: [], debuffs: [], pending: [], cooldowns: {}, gcd: {},
-    mana: 20_000, maxMana: 25_000, moving: false, casting: null, missiles: [], queued: [], ...over, castable: { ...FREE, ...over.castable },
+    at: 10_000, unit: 1, target: 0, targetHp: 80, hp: 100, buffs: [], debuffs: [], pending: [], cooldowns: {}, gcd: {},
+    mana: 20_000, maxMana: 25_000, runes: null, runicPower: 0, maxRunicPower: 0, moving: false, casting: null, missiles: [], queued: [], attacking: null, nextMelee: null, ...over, castable: { ...FREE, ...over.castable },
   };
 }
 const bomb = { spell: LB, remains: 6000, stacks: 1 };

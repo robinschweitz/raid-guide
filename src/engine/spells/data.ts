@@ -3,12 +3,18 @@
 // spell_bonus_data, spell_threat, spell_proc, spell_script_names and the rank chains.
 
 import data from "../../generated/characters.json" with { type: "json" };
+import type { CreatureCombat } from "../boss.ts";
+import type { World } from "../types.ts";
 
 export interface EffectData {
   i: number; effect: number; aura: number; points: number; dieSides: number; perLevel: number; bonusMultiplier: number; target: number;
   /** EffectImplicitTargetB, and the effect's radius in yards for a level-80 caster (SI l.554–571, before SPELLMOD_RADIUS). */
   targetB: number; radius: number;
   misc: number; miscB: number; trigger: number; amplitude: number; classMask: [number, number, number];
+  /** EffectChainTarget (S l.1929–1952) and EffectDamageMultiplier (S l.8630–8633); absent in a test's made-up record: 0 and 1. */
+  chain?: number; damageMultiplier?: number;
+  /** EffectMechanic (Spell.dbc fields 83–85); absent: none (Creature::IsImmunedToSpellEffect CR l.2341–2345). */
+  mechanic?: number;
 }
 export interface CastData {
   castTime: number; recovery: number; categoryRecovery: number; category: number; gcdCategory: number; gcd: number; duration: number; maxDuration: number;
@@ -17,6 +23,24 @@ export interface CastData {
   interruptFlags: number; channelInterruptFlags: number; maxTargets: number;
   /** SpellRange.dbc's row (RangeEntry; 1 is "self only", exempt from CheckRange) and Spell.dbc's Targets (TARGET_FLAG_*). */
   rangeIndex: number; targets: number;
+  /** SpellRange.dbc's Flags (SPELL_RANGE_MELEE 1, SPELL_RANGE_RANGED 2) and Spell.dbc's FacingCasterFlags (read in S2c). */
+  rangeFlags: number; facing: number;
+  /** SpellRuneCost.dbc's row: the blood, unholy and frost runes (RuneType order, S l.5674–5677) and the runic power × 10 it gives. */
+  runeCost?: [number, number, number, number];
+  /** CasterAuraSpell (Spell.dbc field 24; CheckCast S l.6003–6004); absent: 0. */
+  casterAuraSpell?: number;
+  /**
+   * CasterAuraState, TargetAuraState, CasterAuraStateNot, TargetAuraStateNot (Spell.dbc fields 20–23; CheckCast S l.5997–6001,
+   * SpellInfo::CheckTarget); absent: none. The runner builds none of them (cast.ts checkAuraStates).
+   */
+  auraStates?: [number, number, number, number];
+  /** PreventionType (Spell.dbc field 214: SPELL_PREVENTION_TYPE_SILENCE 1, _PACIFY 2); absent in a test's made-up record: 0. */
+  preventionType?: number;
+  /**
+   * SpellVisual (Spell.dbc fields 131–132), for the reference replay (stage S2b): Spell::IsNeedSendToClient (S l.8469–8476)
+   * sends no SMSG_SPELL_GO of a triggered spell without a visual, a channel or a speed. Absent in a test's made-up record.
+   */
+  visual?: [number, number];
 }
 export interface SpellRecord {
   name: string; rank: string; attributes: number; family: number; familyFlags: [number, number, number]; school: number; effects: EffectData[]; cast?: CastData;
@@ -28,6 +52,12 @@ export interface SpellRecord {
   procFlags: number; procChance: number; procCharges: number;
   /** A talent spell's rank (Talent.dbc). */
   talentRank?: number;
+  /** Spell.dbc's Dispel (DISPEL_DISEASE 3, U l.5921–5975); absent in a made-up record: 0. */
+  dispel?: number;
+  /** Spell.dbc's Mechanic (field 3); absent: none (Creature::IsImmunedToSpell CR l.2319–2320). */
+  mechanic?: number;
+  /** The effects without an Effect that hold base points (SI l.326–352, l.409–448). */
+  valueOnly?: { i: number; points: number; dieSides: number; perLevel: number }[];
 }
 /** A castable spell: its record with its cast fields, and its id. */
 export type SpellInfo = SpellRecord & { id: number; cast: CastData };
@@ -42,14 +72,32 @@ export interface ProcEntry {
 }
 
 const D = data as unknown as {
-  spells: Record<string, SpellRecord>; spellBonus: Record<string, SpellBonus>; spellThreat: Record<string, number>;
+  spells: Record<string, SpellRecord>; spellBonus: Record<string, SpellBonus>; spellThreat: Record<string, ThreatEntry>;
   spellProc: Record<string, ProcEntry>; procConditioned: number[]; spellScripts: Record<string, string[]>; ranks: Record<string, number>; rankChains: Record<string, number[]>;
+  moduleCasts: Record<string, ModuleCast>; moduleSpells: Record<string, SpellRecord>; absentSpells: number[];
+  creatureEntries: Record<string, [number, number, number, number]>; creatureImmunities: Record<string, CreatureImmunity>;
+  creatureCombat: Record<string, CreatureCombat>;
 };
 /** The spells whose proc has conditions (SA l.2323–2327). */
 const PROC_CONDITIONED: ReadonlySet<number> = new Set(D.procConditioned);
+/** The triggers neither Spell.dbc nor spell_dbc has (the export's absentSpells). */
+const ABSENT: ReadonlySet<number> = new Set(D.absentSpells);
 
 /** SpellEffects (SharedDefines.h). */
-export const EFFECT = { SCHOOL_DAMAGE: 2, DUMMY: 3, APPLY_AURA: 6, ENERGIZE: 30, POWER_BURN: 62, TRIGGER_SPELL: 64 } as const;
+export const EFFECT = {
+  SCHOOL_DAMAGE: 2, DUMMY: 3, APPLY_AURA: 6, HEAL: 10, PERSISTENT_AREA_AURA: 27, ENERGIZE: 30, LEARN_SPELL: 36, POWER_BURN: 62, TRIGGER_SPELL: 64,
+  INTERRUPT_CAST: 68, SCRIPT_EFFECT: 77, ATTACK_ME: 114, HEAL_PCT: 136, ACTIVATE_RUNE: 146,
+  WEAPON_DAMAGE_NOSCHOOL: 17, WEAPON_PERCENT_DAMAGE: 31, WEAPON_DAMAGE: 58, NORMALIZED_WEAPON_DMG: 121,
+} as const;
+/** The weapon-damage effects, all handled by Spell::EffectWeaponDmg (SpellEffects.cpp l.89, 103, 130, 193). */
+export const WEAPON_EFFECTS: ReadonlySet<number> = new Set([EFFECT.WEAPON_DAMAGE_NOSCHOOL, EFFECT.WEAPON_PERCENT_DAMAGE, EFFECT.WEAPON_DAMAGE, EFFECT.NORMALIZED_WEAPON_DMG]);
+/**
+ * Powers (SharedDefines.h l.257–266): what Spell.dbc's PowerType names; a Death Knight's unit power is its runic power.
+ * POWER_HEALTH 0xFFFFFFFE (−2): the health is the cost (SI l.2853–2856).
+ */
+export const POWER = { MANA: 0, RUNE: 5, RUNIC_POWER: 6, HEALTH: -2 } as const;
+/** SpellPreventionType (SharedDefines.h l.1555–1560). */
+export const PREVENTION = { SILENCE: 1, PACIFY: 2 } as const;
 /**
  * SpellEffects that put an aura on the unit: APPLY_AURA 6 and the area auras on the caster's group,
  * APPLY_AREA_AURA_PARTY 35 and _RAID 65: the part of SpellEffectInfo::IsUnitOwnedAuraEffect (SI l.378–388,
@@ -69,6 +117,8 @@ export const ATTR = {
   USES_RANGED_SLOT: { ex: 0, bit: 0x00000002 },
   /** Attributes 0x00000010 SPELL_ATTR0_IS_ABILITY (SharedDefines.h l.374). */
   IS_ABILITY: { ex: 0, bit: 0x00000010 },
+  /** AttributesEx1 0x00000400 SPELL_ATTR1_NO_THREAT (SharedDefines.h l.417). */
+  NO_THREAT: { ex: 1, bit: 0x00000400 },
   /** AttributesEx2 0x20000000 SPELL_ATTR2_CANT_CRIT (SharedDefines.h l.473). */
   CANT_CRIT: { ex: 2, bit: 0x20000000 },
   /** AttributesEx3 0x00040000 SPELL_ATTR3_ALWAYS_HIT (SharedDefines.h l.499). */
@@ -99,10 +149,40 @@ export const ATTR = {
   CAN_PROC_FROM_PROCS: { ex: 3, bit: 0x04000000 },
   /** AttributesEx6 0x00000020 SPELL_ATTR6_DO_NOT_CONSUME_RESOURCES (SharedDefines.h l.597). */
   DO_NOT_CONSUME_RESOURCES: { ex: 6, bit: 0x00000020 },
+  /** Attributes 0x00000004 SPELL_ATTR0_ON_NEXT_SWING_NO_DAMAGE (SharedDefines.h l.372). */
+  ON_NEXT_SWING_NO_DAMAGE: { ex: 0, bit: 0x00000004 },
+  /** Attributes 0x00000400 SPELL_ATTR0_ON_NEXT_SWING (SharedDefines.h l.380). */
+  ON_NEXT_SWING: { ex: 0, bit: 0x00000400 },
+  /** Attributes 0x00200000 SPELL_ATTR0_NO_ACTIVE_DEFENSE (SharedDefines.h l.391). */
+  NO_ACTIVE_DEFENSE: { ex: 0, bit: 0x00200000 },
+  /** AttributesEx2 0x00020000 SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS (SharedDefines.h l.461). */
+  DO_NOT_RESET_COMBAT_TIMERS: { ex: 2, bit: 0x00020000 },
+  /** AttributesEx3 0x00000008 SPELL_ATTR3_COMPLETELY_BLOCKED (SharedDefines.h l.484). */
+  COMPLETELY_BLOCKED: { ex: 3, bit: 0x00000008 },
+  /** AttributesEx3 0x01000000 SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON (SharedDefines.h l.505). */
+  REQUIRES_OFF_HAND_WEAPON: { ex: 3, bit: 0x01000000 },
+  /** AttributesEx4 0x00000100 SPELL_ATTR4_IGNORE_DAMAGE_TAKEN_MODIFIERS (SharedDefines.h l.526). */
+  IGNORE_DAMAGE_TAKEN_MODIFIERS: { ex: 4, bit: 0x00000100 },
+  /** AttributesEx5 0x00010000 SPELL_ATTR5_AURA_AFFECTS_NOT_JUST_REQ_EQUIPPED_ITEM (SharedDefines.h l.571). */
+  AURA_AFFECTS_NOT_JUST_REQ_EQUIPPED_ITEM: { ex: 5, bit: 0x00010000 },
+  /** AttributesEx6 0x02000000 SPELL_ATTR6_DOESNT_RESET_SWING_TIMER_IF_INSTANT (SharedDefines.h l.617). */
+  DOESNT_RESET_SWING_TIMER_IF_INSTANT: { ex: 6, bit: 0x02000000 },
+  /** AttributesEx7 0x00800000 SPELL_ATTR7_NO_ATTACK_DODGE (SharedDefines.h l.652). */
+  NO_ATTACK_DODGE: { ex: 7, bit: 0x00800000 },
+  /** AttributesEx7 0x01000000 SPELL_ATTR7_NO_ATTACK_PARRY (SharedDefines.h l.653). */
+  NO_ATTACK_PARRY: { ex: 7, bit: 0x01000000 },
+  /** AttributesEx7 0x02000000 SPELL_ATTR7_NO_ATTACK_MISS (SharedDefines.h l.654). */
+  NO_ATTACK_MISS: { ex: 7, bit: 0x02000000 },
 } as const;
 
 export const hasAttr = (spell: SpellInfo, attr: { ex: number; bit: number }): boolean =>
   ((attr.ex === 0 ? spell.attributes : spell.cast.attributesEx[attr.ex - 1] ?? 0) & attr.bit) !== 0;
+
+/**
+ * Spell::IsNextMeleeSwingSpell (Spell.cpp l.8443–8446; GetCurrentContainer l.8297–8307 puts such a spell in
+ * CURRENT_MELEE_SPELL): AzerothCore reads SPELL_ATTR0_ON_NEXT_SWING_NO_DAMAGE only, not SPELL_ATTR0_ON_NEXT_SWING.
+ */
+export const isNextMeleeSpell = (spell: SpellInfo): boolean => hasAttr(spell, ATTR.ON_NEXT_SWING_NO_DAMAGE);
 
 /** hasAttr for any exported record (a talent has no cast fields). */
 export const recordHasAttr = (record: SpellRecord, attr: { ex: number; bit: number }): boolean =>
@@ -118,10 +198,86 @@ export function spellInfo(id: number): SpellInfo {
   return { ...record, id, cast: record.cast };
 }
 
+/** A boss module's cast as EffectInterruptCast reads it (SE l.3953–3958), from bosses/casts.ts; one not listed there is an error. */
+export interface ModuleCast { name: string; school: number; preventionType: number; interruptFlags: number; channelInterruptFlags: number }
+/** A boss module's damage or melee spell (bosses/casts.ts MODULE_DAMAGE) as a SpellInfo; one not listed there is an error. */
+export function moduleSpellInfo(id: number): SpellInfo {
+  const record = D.moduleSpells[id];
+  if (!record?.cast) throw new Error(`spell ${id}: not a module damage spell of src/engine/bosses/casts.ts MODULE_DAMAGE (run node tools/character-data.ts)`);
+  return { ...record, id, cast: record.cast };
+}
+export function moduleCastOf(id: number): ModuleCast {
+  const c = D.moduleCasts[id];
+  if (!c) throw new Error(`spell ${id}: not a module cast of src/engine/bosses/casts.ts (its interrupt fields are not exported)`);
+  return c;
+}
+/**
+ * A creature's template immunities (creature_immunities, SpellMgr::LoadCreatureImmunities SM l.65–106; Creature::LoadTemplateImmunities
+ * CR l.2271–2305) and its creature type: SchoolMask, DispelTypeMask, MechanicsMask (bit i is mechanic i), the effect and aura types,
+ * ImmuneAoE and ImmuneChain. An entry without a row has all of them empty.
+ */
+export interface CreatureImmunity { type: number; school: number; dispel: number; mechanic: number; effects: number[]; auras: number[]; immuneAoE: boolean; immuneChain: boolean }
+/**
+ * The template immunities of a module creature (bosses/entries.ts) at a difficulty index (0 10N, 1 25N, 2 10H, 3 25H: the
+ * difficulty_entry the map's difficulty selects, Creature::InitEntry); an entry not exported is an error.
+ */
+export function creatureImmunityOf(entry: number, difficulty: number): CreatureImmunity {
+  const entries = D.creatureEntries[entry];
+  if (!entries) throw new Error(`creature ${entry}: not in src/engine/bosses/entries.ts (its creature_immunities are not exported; run node tools/character-data.ts)`);
+  return D.creatureImmunities[entries[difficulty]!]!;
+}
+/** The map's difficulty (Difficulty: RAID_DIFFICULTY_10MAN_NORMAL 0, 25MAN_NORMAL 1, 10MAN_HEROIC 2, 25MAN_HEROIC 3). */
+export const DIFFICULTY: Readonly<Record<World["difficulty"], number>> = { "10n": 0, "25n": 1, "10h": 2, "25h": 3 };
+/** SPELL_AURA_MOD_TAUNT 11 (SpellAuraDefines.h), SPELL_EFFECT_ATTACK_ME 114 (SharedDefines.h). */
+const MOD_TAUNT = 11, ATTACK_ME = 114;
+/**
+ * Whether a module creature's template is immune to taunts at the world's difficulty: its creature_immunities row holds the aura
+ * MOD_TAUNT or the effect ATTACK_ME (Creature::LoadTemplateImmunities, Creature.cpp l.2271–2305, applied at spawn, l.700). Of the
+ * modules' entries only heroic Lady Deathwhisper's has it (38296 and 38297, row −287); a boss script's ApplySpellImmune (her
+ * phase two, boss_lady_deathwhisper.cpp l.326–327) and its Reset (l.260–261) are the script's own and do not lift it [Fable,
+ * 23 Nov 2026]. The module's tauntImmune is set from it at spawn, so the model taunts (bots.ts, combat.ts taunt) and the runner's
+ * Dark Command (isImmuneToSpell) agree for every tank. Open against Rising Gods: whether its heroic Deathwhisper is taunt-immune
+ * from the pull.
+ */
+export function templateTauntImmune(entry: number, difficulty: World["difficulty"]): boolean {
+  const t = creatureImmunityOf(entry, DIFFICULTY[difficulty]);
+  return t.auras.includes(MOD_TAUNT) || t.effects.includes(ATTACK_ME);
+}
+
+/**
+ * A module creature's combat data at a difficulty index (0 10N, 1 25N, 2 10H, 3 25H), exported from creature_template
+ * (type_flags BOSS_MOB, type, flags_extra), ceil(creature_classlevelstats.BaseArmor × ArmorModifier) (CD l.327–330) and
+ * creature_model_info.BoundingRadius × the scale (Creature.cpp l.3599); an entry not exported is an error.
+ */
+export function creatureCombatOf(entry: number, difficulty: number): CreatureCombat {
+  const entries = D.creatureEntries[entry];
+  if (!entries) throw new Error(`creature ${entry}: not in src/engine/bosses/entries.ts (its combat data is not exported; run node tools/character-data.ts)`);
+  const c = D.creatureCombat[entries[difficulty]!];
+  if (!c) throw new Error(`creature ${entry} difficulty ${difficulty}: no combat data in characters.json (node tools/character-data.ts)`);
+  return c;
+}
+
+/** A spell neither Spell.dbc nor spell_dbc has, named as a trigger by an exported spell (EffectTriggerSpell SE l.931–937: nothing). */
+export const isAbsentSpell = (id: number): boolean => ABSENT.has(id);
+
 /** spell_bonus_data's row (Unit::SpellDamageBonusDone, U l.8654–8680), if any. */
 export const bonusOf = (id: number): SpellBonus | undefined => D.spellBonus[id];
+/** spell_threat's row (SpellThreatEntry): flatMod, pctMod, apPctMod (S l.5800–5807, TM l.721–723). */
+export interface ThreatEntry { flat: number; pct: number; apPct: number }
+/** spell_threat's row, with its first rank's fallback applied by the export (SM l.975–988), if any. */
+export const threatEntryOf = (id: number): ThreatEntry | undefined => D.spellThreat[id];
 /** spell_threat's pctMod (TM l.721–723), 1 without a row. */
-export const threatPctOf = (id: number): number => D.spellThreat[id] ?? 1;
+export const threatPctOf = (id: number): number => D.spellThreat[id]?.pct ?? 1;
+/** DispelType (SharedDefines.h l.1374–1378). */
+export const DISPEL = { MAGIC: 1, DISEASE: 3 } as const;
+/**
+ * Effect `i`'s BasePoints (+1 for DieSides > 0, as exported), DieSides and RealPointsPerLevel, also of an effect without an
+ * Effect (valueOnly); zeros for an index with nothing.
+ */
+export function effectPoints(record: SpellRecord, i: number): { points: number; dieSides: number; perLevel: number } {
+  const e = record.effects.find((x) => x.i === i) ?? record.valueOnly?.find((x) => x.i === i);
+  return e ? { points: e.points, dieSides: e.dieSides, perLevel: e.perLevel } : { points: 0, dieSides: 0, perLevel: 0 };
+}
 
 /** Aura types that can proc (isTriggerAura, SM l.1994–2025). */
 const TRIGGER_AURAS: ReadonlySet<number> = new Set([4, 5, 10, 12, 13, 14, 22, 16, 7, 26, 56, 28, 40, 42, 43, 65, 72, 73, 74, 87, 99, 111, 112, 138, 184, 223, 225, 231, 57, 107, 108, 262]);
@@ -196,18 +352,22 @@ export const rankOf = (id: number): number => D.ranks[id] ?? 0;
 export const chainOf = (first: number): readonly number[] => D.rankChains[first] ?? [];
 
 /** Tests only: the definitions in force per spell, newest last, and the real data under them. */
-const testLayers = new Map<number, { layers: { record: SpellRecord; proc: ProcEntry | undefined }[]; record: SpellRecord | undefined; proc: ProcEntry | undefined }>();
+const testLayers = new Map<number, {
+  layers: { record: SpellRecord; proc: ProcEntry | undefined; bonus: SpellBonus | undefined; scripts: readonly string[] | undefined }[];
+  record: SpellRecord | undefined; proc: ProcEntry | undefined; bonus: SpellBonus | undefined; scripts: string[] | undefined;
+}>();
 
 /**
- * Tests only: a synthetic record and proc row in the data for the test's process; returns the undo (call it in
- * `t.after`). Without `proc` the spell has no spell_proc row while it is defined. Definitions of one spell nest:
+ * Tests only: a synthetic record, proc row, spell_bonus_data row and spell_script_names in the data for the test's
+ * process; returns the undo (call it in `t.after`). Without `proc` the spell has no spell_proc row while it is defined,
+ * without `bonus` no spell_bonus_data row (U l.8654–8680 reads it), without `scripts` no script. Definitions of one spell nest:
  * the newest one in force is shown, and the real data comes back when the last is undone, in any order. The rule
  * under test stays AzerothCore's; only its input is made up.
  */
-export function defineSpellForTest(id: number, record: SpellRecord, proc?: ProcEntry): () => void {
+export function defineSpellForTest(id: number, record: SpellRecord, proc?: ProcEntry, bonus?: SpellBonus, scripts?: readonly string[]): () => void {
   let entry = testLayers.get(id);
-  if (!entry) testLayers.set(id, entry = { layers: [], record: D.spells[id], proc: D.spellProc[id] });
-  const layer = { record, proc };
+  if (!entry) testLayers.set(id, entry = { layers: [], record: D.spells[id], proc: D.spellProc[id], bonus: D.spellBonus[id], scripts: D.spellScripts[id] });
+  const layer = { record, proc, bonus, scripts };
   entry.layers.push(layer);
   showTestLayer(id);
   let undone = false;
@@ -221,8 +381,10 @@ export function defineSpellForTest(id: number, record: SpellRecord, proc?: ProcE
 
 function showTestLayer(id: number): void {
   const entry = testLayers.get(id)!, top = entry.layers.at(-1);
-  const shown = top ?? { record: entry.record, proc: entry.proc };
+  const shown = top ?? { record: entry.record, proc: entry.proc, bonus: entry.bonus, scripts: entry.scripts };
   if (shown.record) D.spells[id] = shown.record; else delete D.spells[id];
   if (shown.proc) D.spellProc[id] = shown.proc; else delete D.spellProc[id];
+  if (shown.bonus) D.spellBonus[id] = shown.bonus; else delete D.spellBonus[id];
+  if (shown.scripts) D.spellScripts[id] = [...shown.scripts]; else delete D.spellScripts[id];
   if (!top) testLayers.delete(id);
 }

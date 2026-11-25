@@ -3,7 +3,6 @@
 //   /training.html?locale=deDE&boss=<id>&start=<start>[&mode=10n|10h][&seed=7][&watch]  (without boss or start: the start page)
 
 import { inWorld } from "../engine/world.ts";
-import { isAttackable } from "../engine/units.ts";
 import { isClientLocale, requireClientLocale, type ClientLocale } from "../locale/ClientLocale.ts";
 import { CharacterTables } from "../data/CharacterTables.ts";
 import { loadGlobalStrings } from "./GlobalStrings.ts";
@@ -19,13 +18,13 @@ import type { World } from "../engine/types.ts";
 import { Driver } from "./Driver.ts";
 import { Adapter } from "./Adapter.ts";
 import { Overlay } from "./Overlay.ts";
-import { Hud, BAR, type SpellInfo } from "./Hud.ts";
+import { Hud, type SpellInfo } from "./Hud.ts";
 import { installControls } from "./Controls.ts";
 import { Mover } from "../world3d/Mover.ts";
 import { decodeBlp } from "../render/Blp.ts";
-import { useAbility, DK } from "../engine/abilities.ts";
-import { dist } from "../engine/geometry.ts";
 import { allGearEntries } from "./Gear.ts";
+import { ACTION_BAR } from "./actionBar.ts";
+import { applyInputs, type Input } from "./inputs.ts";
 
 /** A yell without both languages is an error, never the other language (docs/SPEC-M1.md §2). */
 function requireTexts(module: BossModule): void {
@@ -73,11 +72,11 @@ function blpUrl(bytes: Uint8Array, name: string): string {
 
 /** The start page; its choice goes into the address, so a run can be linked and started again. */
 async function startPage(locale: ClientLocale, readBytes: (path: string) => Promise<Uint8Array | undefined>, gateway: string, iconUrl: (icon: string) => Promise<string | undefined>, shown: () => void): Promise<void> {
-  // The boss the address names, else the registry's first fight: the page shows him and offers the others. A lab target
-  // (BossModule.lab, the dummy) has no training run yet (stage S2): the page does not offer it.
-  const fights = Object.values(BOSSES).filter((each) => !each.lab);
+  // The boss the address names, else the registry's first fight: the page shows him and offers the others, the lab's dummy
+  // (BossModule.lab) too since S2c2 Task 7, where the human practises the Blood DK's rotation as Valdris the bot does in the
+  // lab. A lab target has no start but its pull (its module.starts is empty), so the page offers the pull only.
+  const fights = Object.values(BOSSES);
   const module = bossOf(params.get("boss") ?? fights[0]!.id);
-  if (module.lab) throw new Error(`${module.id} is a lab target: it has no training run (stage S2)`);
   const startSpells = module.starts.flatMap((s) => (s.label && "spell" in s.label ? [s.label.spell] : []));
   const [strings, characters, world, records] = await Promise.all([
     loadGlobalStrings(readBytes),
@@ -150,7 +149,6 @@ async function boot(): Promise<void> {
   ]);
 
   const module = bossOf(playbook.boss);
-  if (module.lab) throw new Error(`${module.id} is a lab target: it has no training run (stage S2)`);
   requireTexts(module);
   // A start the boss does not have is an error (startOf throws), never another start.
   const start = startOf(module, params.get("start") ?? "pull").id;
@@ -181,10 +179,10 @@ async function boot(): Promise<void> {
   const overlay = new Overlay(view, world, module.room.probe, module);
   if (me) { adapter.controlled = me.id; overlay.controlled = me.id; overlay.spots = "self"; }
 
-  // Spell names and icons from the locale's Spell.dbc (game text from game data, decision 9).
-  // The kit, his casts, and the auras the frames show (diseases, cooldowns, Impaled, Bone Storm, Berserk).
-  // The character's kit and its diseases (Blood Plague 55078, Frost Fever 55095), and his spells (names.ts spellsNamed).
-  const spellIds = [...new Set([...Object.values(DK.kit).map((a) => a.spell), 55078, 55095, ...spellsNamed(module)])];
+  // Spell names and icons from the locale's Spell.dbc (game text from game data, decision 9): the bar's spells (the kit,
+  // actionBar.ts), the auras the frames show of them (the diseases Blood Plague 55078 and Frost Fever 55095, Rune Strike's
+  // window 56817, Blade Barrier 64859), and the boss's spells (names.ts spellsNamed).
+  const spellIds = [...new Set([...ACTION_BAR, 55078, 55095, 56817, 64859, ...spellsNamed(module)])];
   const spells = new Map<number, SpellInfo>();
   const records = await fetch(`${gateway}/v1/${locale}/spells?ids=${spellIds.join(",")}`).then((r) => r.json() as Promise<{ id: number; name: string; icon: string }[]>);
   for (const record of records) spells.set(record.id, { name: record.name, icon: record.icon || undefined });
@@ -214,9 +212,9 @@ async function boot(): Promise<void> {
   view.place({ map: module.room.map, x: me?.pos.x ?? spot.x, y: me?.pos.y ?? spot.y, z: module.room.floor, facing: view.camera.yaw }, false);
 
   // Playing: the Mover moves the character (Wow.exe's movement); the engine reads its place each step,
-  // and the action bar's presses are used in the step they fall in, so a run stays seed plus inputs.
+  // and the inputs (the bar's presses, Tab, Escape) are used in the step they fall in, so a run stays seed plus inputs.
   let mover: Mover | undefined;
-  const pressed: number[] = [];
+  const inputs: Input[] = [];
   if (me) {
     const z = view.groundAt(me.pos.x, me.pos.y, module.room.probe) ?? module.room.floor;
     mover = new Mover({ guid: 0x1000n + BigInt(me.id), send: () => {}, ground: (x, y, zz) => view.groundAt(x, y, zz), blocked: (a, b) => view.blocked(a, b), now: () => performance.now() },
@@ -224,26 +222,23 @@ async function boot(): Promise<void> {
     const m = mover;
     driver.beforeStep = (w) => {
       // Under a charm of the boss (Dominate Mind) the character is not the player's: no input moves it
-      // or uses its abilities; the character stays where the engine has it.
+      // or casts its spells; the character stays where the engine has it.
       if (module.charms.some((spell) => me.auras.some((a) => a.spell === spell))) {
-        pressed.splice(0);
+        inputs.splice(0);
         m.placed({ ...m.position, x: me.pos.x, y: me.pos.y });
         return;
       }
       me.pos = { x: m.position.x, y: m.position.y };
       me.facing = m.position.facing;
-      for (const n of pressed.splice(0)) useAbility(w, me, BAR[n - 1]!);
+      // Through the client's handling (clientInput.ts); its own refusals go to the error line, the server's come as castFailed.
+      for (const key of applyInputs(w, me, inputs.splice(0), module.charms)) hud.error(key, performance.now());
     };
+    const action = (n: number) => { inputs.push({ kind: "action", n }); hud.pressed(n, performance.now()); };
+    hud.onAction = action;
     installControls({
-      mover: m, camera: view.camera, canvas,
-      action: (n) => { pressed.push(n); hud.pressed(n, performance.now()); },
-      tab: () => {
-        // The nearest living enemy that is not the current target (Bone Spikes first when one stands).
-        const enemies = inWorld(world).filter((u) => u.alive && isAttackable(world, u)).sort((a, b) => dist(a.pos, me.pos) - dist(b.pos, me.pos));
-        const next = enemies.find((u) => u.id !== me.target) ?? enemies[0];
-        me.target = next?.id ?? null;
-      },
-      clearTarget: () => { me.target = null; },
+      mover: m, camera: view.camera, canvas, action,
+      tab: () => inputs.push({ kind: "tab" }),
+      escape: () => inputs.push({ kind: "escape" }),
     });
     me.target = 0;
   }

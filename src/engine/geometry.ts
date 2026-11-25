@@ -3,6 +3,9 @@
 
 export interface Vec { x: number; y: number }
 
+/** A point with its height (feet of the map) as Unit.z has one: when the room has a floor; absent in a flat room. */
+export interface Point extends Vec { z?: number }
+
 export const dist = (a: Vec, b: Vec): number => Math.hypot(b.x - a.x, b.y - a.y);
 
 export const angleTo = (from: Vec, to: Vec): number => Math.atan2(to.y - from.y, to.x - from.x);

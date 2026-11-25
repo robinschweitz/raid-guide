@@ -3,9 +3,27 @@
 
 import type { Unit } from "../types.ts";
 import type { CastContext } from "./mods.ts";
+import type { RuneState } from "./runes.ts";
+import type { HitResult } from "./melee.ts";
+import type { MeleeState } from "./swing.ts";
+import type { AreaAura } from "./area.ts";
+import type { Intent } from "./castable.ts";
+import type { QueuedRequest } from "./spellQueue.ts";
 
-/** A spell on its way: the launch's rolls and its damage after done and taken (S l.8696–8770), and its cast's context. */
-export interface Missile { spell: number; target: number; launched: number; lands: number; miss: boolean; damage: number; crit: boolean; ctx: CastContext }
+/**
+ * Work asked from outside the decider, each at its ms (runner.ts REQUEST): a cast (runner.ts requestCast for a bot, origin "bot";
+ * a client's CMSG_CAST_SPELL, origin "client", spellQueue.ts serverCastRequest), and a client's CMSG_CANCEL_CAST, CMSG_ATTACKSWING
+ * and CMSG_ATTACKSTOP (spellQueue.ts), in the order they came.
+ */
+export type Request =
+  | { kind: "cast"; intent: Intent; at: number; origin: "bot" | "client" }
+  | { kind: "cancel"; spell: number; at: number }
+  | { kind: "attack"; target: number; at: number }
+  | { kind: "stop"; at: number };
+
+/** A spell on its way: the launch's rolls (its hit result) and its damage after done and taken (S l.8696–8770), and its cast's context. */
+/** A spell in flight; `amounts`: a triggered cast's own (CastCustomSpell's base points, cast.ts castTriggered). */
+export interface Missile { spell: number; target: number; launched: number; lands: number; miss: boolean; result: HitResult; damage: number; crit: boolean; ctx: CastContext; amounts?: Record<number, number> }
 
 /**
  * A cast waiting on the caster's event queue (Unit::m_Events, a BasicEvent such as AuraMunchingQueue U l.15896–15933).
@@ -27,6 +45,11 @@ export interface CasterState {
   casting: { spell: number; target: number; started: number; ends: number; cost: number; ctx: CastContext; channel?: "preparing" | "casting" } | null;
   /** When to ask the decider next (exact ms). */
   readyAt: number;
+  /**
+   * While it waits for the GCD its own decision started: the next step's time to ask for a spell the GCD does not hold (runner.ts
+   * spellRunner's offGcd); Infinity when it does not wait for one.
+   */
+  offGcdAt: number;
   missiles: Missile[];
   /** The delayed casts (Task 4). */
   queue: Queued[];
@@ -44,6 +67,29 @@ export interface CasterState {
   regenFraction: number;
   /** Every launch and landing, for tests and the meter (S1d). */
   log: { spell: number; launched: number; landed: number; miss: boolean }[];
+  /** The unit's power type (ChrClasses.dbc's DisplayPower): runic power for a Death Knight (data.ts POWER.RUNIC_POWER), mana for the others built. */
+  powerType: number;
+  /** A Death Knight's runes (runes.ts), else null. */
+  runes: RuneState | null;
+  /** The next tick of the 2 s regeneration counter (m_regenTimerCount, P l.1835–1848), exact ms from enableCaster on (the login), and runic power's fraction (m_powerFraction). */
+  powerTickAt: number;
+  powerFraction: number;
+  /** Whether the fight was on at the last step (AtExitCombat's grace reset, PU l.1571–1578). */
+  inCombat: boolean;
+  /** The swing timers and the next-melee slot (swing.ts). */
+  melee: MeleeState;
+  /** The persistent area auras the caster made (area.ts: its DynamicObjects, Unit::m_dynObj). */
+  areas: AreaAura[];
+  /**
+   * A sheet aura's periodic effect with a script hook: its next tick (exact ms), its amplitude and its effect index, by spell
+   * (AuraEffect::m_periodicTimer of a passive aura, which ticks all the time: AuraEffect::Update SAE l.926–954). A script may
+   * reset it (spell_dk_death_rune's ResetPeriodic).
+   */
+  passiveTicks: Record<number, { next: number; every: number; effect: number }>;
+  /** Work asked from outside the decider (Request), each at its ms. */
+  requests: Request[];
+  /** AzerothCore's spell queue of a client's requests (Player::SpellQueue, spellQueue.ts). */
+  spellQueue: QueuedRequest[];
 }
 
 /** The runner's state of a unit, if it is enabled. */

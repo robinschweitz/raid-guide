@@ -46,7 +46,7 @@ test("a cast and a cooldownReady must be spells of the kit", () => {
 
 test("a condition is one of the closed list, with its argument's type", () => {
   assert.throws(() => loadRotation(withCond({ buff: "hotStreak", up: true, stacksAtLeast: 2 })), /is not one of the conditions/);
-  assert.throws(() => loadRotation(withCond({ hp: 20 })), /is not one of the conditions/);
+  assert.throws(() => loadRotation(withCond({ hp: 20 })), /is not one of the conditions.*healthBelow/);
   assert.throws(() => loadRotation(withCond({ moving: "yes" })), /"moving" needs a boolean/);
   assert.throws(() => loadRotation(withCond({ manaBelow: 140 })), /between 0 and 100/);
   assert.throws(() => loadRotation(withCond({ buff: "hotStreak", stacksAtLeast: 1.5 })), /whole number of stacks/);
@@ -72,6 +72,11 @@ test("the rotation: a spec with a kit, its source, no unknown field", () => {
   assert.throws(() => loadRotation({ ...RAW, spec: "mage:healer" }), /has no kit/);
   assert.throws(() => loadRotation({ spec: RAW.spec, entries: RAW.entries }), /source/);
   assert.throws(() => loadRotation({ ...RAW, extra: 1 }), /unknown field "extra"/);
+  // Two guides (S2c1 Task 9, blood-dk.json): a list of sources, each complete; its author and update optional, as text.
+  assert.doesNotThrow(() => loadRotation({ ...RAW, source: [SOURCE, { ...SOURCE, site: "Icy Veins", author: "Sellin", updated: "2023-09-24" }] }));
+  assert.throws(() => loadRotation({ ...RAW, source: [] }), /source/);
+  assert.throws(() => loadRotation({ ...RAW, source: [SOURCE, { ...SOURCE, url: "" }] }), /source/);
+  assert.throws(() => loadRotation({ ...RAW, source: { ...SOURCE, author: 3 } }), /source/);
 });
 
 test("a cast spell the runner does not build is an error at load (cast.ts checkCastable)", (t) => {
@@ -98,4 +103,17 @@ test("a refused rotation's error carries its problem as data: the code, the entr
   assert.deepEqual(problem((r) => { r.entries = []; }), { code: "entries" });
   assert.deepEqual(problem((r) => { delete r.source; }), { code: "source" });
   assert.equal(problem(() => {}), null);
+});
+
+test("healthBelow (S2c1 Task 9): the caster's own health in percent", () => {
+  const r = loadRotation(withCond({ healthBelow: 50 }));
+  assert.deepEqual(r.entries[0]!.when, [{ kind: "healthBelow", spell: 0, arg: 50 }]);
+  assert.throws(() => loadRotation(withCond({ healthBelow: 0 })), (e: unknown) => e instanceof RotationError && e.problem.code === "percent");
+  assert.throws(() => loadRotation(withCond({ healthBelow: 101 })), /between 0 and 100/);
+});
+
+test("the Blood tank's rotation loads (server/rotations/blood-dk.json)", () => {
+  const r = loadRotation(JSON.parse(readFileSync("server/rotations/blood-dk.json", "utf8")));
+  assert.equal(r.spec, "deathknight:tank");
+  assert.deepEqual(r.entries.filter((e) => e.off).map((e) => e.id), ["blood-strike", "death-and-decay", "blood-boil"]);
 });

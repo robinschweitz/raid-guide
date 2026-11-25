@@ -3,3 +3,4 @@
 // scripts/casts.ts holds each script's declared casts and imports nothing; it is not a script file.
 
 import "./mage.ts";
+import "./deathknight.ts";

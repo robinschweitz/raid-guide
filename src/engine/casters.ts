@@ -1,13 +1,15 @@
 // The bots that cast through the spell runner (stage S1c, docs/superpowers/specs/2026-11-22-spell-runner-s1-design.md
 // "In the fight"): a player of the raid whose class and role have a kit (character/specs.ts KITS) and a rotation
-// (rotations.ts) is enabled at the scenario's start; S1's is the Fire Mage (mage:ranged). Its decider is the rotation's
+// (rotations.ts) is enabled at the scenario's start: S1's Fire Mage (mage:ranged) and, since S2c1, S2's Valdris
+// (deathknight:tank, server/rotations/blood-dk.json); Durgur and the other bots stay on MODELS. Its decider is the rotation's
 // decide() over its view (spells/view.ts). Where it stands and what it attacks stay the director's and bots.ts's (the
 // playbook's spots, the kill order): bots.ts writes its aim every step (setAim), the target or why it holds. The human's
 // character (unit.ai.controlled) is never enabled; every other bot fights by MODELS.
 //
-// Not built (S2 on): bots.ts's interrupts and crowd controls stay outside the runner (no GCD, no cost); they end the
-// runner's cast under way, as a new cast does (Unit::SetCurrentCastedSpell U l.3911–3912). Facing and line of sight are
-// not checked, as in the runner.
+// Not built (S2 on): bots.ts's crowd controls stay outside the runner (no GCD, no cost); they end the runner's cast under
+// way, as a new cast does (Unit::SetCurrentCastedSpell U l.3911–3912). Its interrupts go through the runner for a unit whose
+// kit has the class interrupt (S2a3, runner.ts requestCast); the table's stay outside for the others. Facing and line of
+// sight are not checked, as in the runner.
 
 import type { Unit, World } from "./types.ts";
 import { emit, inWorld } from "./world.ts";
@@ -15,6 +17,8 @@ import { enableCaster, type Decider } from "./spells/runner.ts";
 import { casterView } from "./spells/view.ts";
 import { decide, type Decision, type Hold, type ResolvedRotation } from "./rotation.ts";
 import { ROTATIONS } from "./rotations.ts";
+import { spellInfo } from "./spells/data.ts";
+import { casterState } from "./spells/state.ts";
 
 /** What a caster bot aims at this step, or why it holds (written by bots.ts). */
 export type Aim = { target: number } | { hold: Hold };
@@ -47,21 +51,46 @@ function overThreat(world: World, unit: Unit, target: Unit): boolean {
 }
 
 /** The runner's decider for an enabled bot: its hold, else its rotation's decision over its view; each noted in the stream. */
-export const casterDecider: Decider = (world, unit, at) => {
+export const casterDecider: Decider = (world, unit, at) => decideFor(world, unit, at, false);
+
+/**
+ * The runner's ask during the GCD (runner.ts spellRunner's offGcd): the same decision over the same view, in which the GCD's
+ * spells are refused ("gcd") and a spell off the GCD may be chosen. mod-playerbots runs its engine at each AI update, not at the
+ * GCD's end (PlayerbotAI::UpdateAI PB Bot/PlayerbotAI.cpp l.253–447, its next update after YieldThread's react delay, l.446): an
+ * action is possible when CastSpellAction's CanCastSpell passes Spell::CheckCast(true) (PB Bot/PlayerbotAI.cpp l.3534), whose GCD
+ * test reads the spell's StartRecoveryCategory (S l.5924, GlobalCooldownMgr::HasGlobalCooldown CharmInfo.cpp l.397–401), so Rune
+ * Strike, Blood Tap and Empower Rune Weapon (category 0) pass during the GCD. Only a cast is noted: an ask that chooses nothing
+ * writes no decision event (the waiting trace stays the GCD's end's).
+ */
+export const casterOffGcdDecider: Decider = (world, unit, at) => decideFor(world, unit, at, true);
+
+function decideFor(world: World, unit: Unit, at: number, duringGcd: boolean): ReturnType<Decider> {
   const rotation = unit.ai.rotation as ResolvedRotation | undefined;
   if (!rotation) return null;
   const aim = aimOf(unit);
   const target = "target" in aim ? world.units[aim.target] : undefined;
   const hold: Hold | undefined = "hold" in aim ? aim.hold : target && overThreat(world, unit, target) ? "threat" : undefined;
-  if (hold) { note(world, unit, at, { entry: null, intent: null, above: [] }, hold); return null; }
-  const decision = decide(casterView(world, unit, target ? target.id : null, at, rotation.spells), rotation);
-  note(world, unit, at, decision);
+  if (hold) { if (!duringGcd) note(world, unit, at, { entry: null, intent: null, above: [] }, hold); return null; }
+  // During the GCD a spell the GCD holds is refused without its full check: planCast's order up to the GCD (S l.5901, l.5924)
+  // is its cooldown, then the GCD (not casting and alive: the runner asks only then). The same answers, at a fraction of the cost.
+  const held = duringGcd ? gcdHeld(unit, rotation.spells, at) : null;
+  if (held && !rotation.entries.some((e) => !e.off && !held.has(e.spell))) return null;
+  const view = casterView(world, unit, target ? target.id : null, at, held ? rotation.spells.filter((s) => !held.has(s)) : rotation.spells);
+  if (held) for (const spell of held) view.castable[spell] = (casterState(unit)!.cooldowns[spell] ?? 0) > at ? "cooldown" : "gcd";
+  const decision = decide(view, rotation);
+  if (!duringGcd || decision.intent) note(world, unit, at, decision);
   return decision.intent;
-};
+}
+
+/** The spells whose StartRecoveryCategory's GCD runs at `at` (castable.ts planCast's "gcd" test). */
+function gcdHeld(unit: Unit, spells: readonly number[], at: number): Set<number> {
+  const gcd = casterState(unit)!.gcd;
+  return new Set(spells.filter((s) => (gcd[spellInfo(s).cast.gcdCategory] ?? 0) > at));
+}
 
 /** One decision event per cast; while it waits, one when the entries' reasons (not their values) change. */
 function note(world: World, unit: Unit, at: number, d: Decision, hold?: Hold): void {
-  const key = JSON.stringify([d.entry, hold ?? null, d.above.map((a) => [a.entry, "off" in a ? "off" : "refused" in a ? a.refused : a.cond])]);
+  const key = JSON.stringify([d.entry, hold ?? null, d.above.map((a) => [a.entry, "off" in a ? "off" : "refused" in a ? a.refused : "queued" in a ? "queued" : a.cond])]);
   if (!d.intent && unit.ai.lastDecision === key) return;
   unit.ai.lastDecision = d.intent ? null : key;
   emit(world, { e: "decision", unit: unit.id, at, entry: d.entry, ...(d.intent ? { spell: d.intent.spell, target: d.intent.target } : {}), ...(hold ? { hold } : {}), above: d.above });

@@ -2,7 +2,12 @@
 // snapshot carries it and the same seed replays the same run (docs/TRAINING-DESIGN.md §8, decision 8:
 // a seeded random source from day one). Nothing in src/engine may call Math.random.
 
-export interface Rng { s: number }
+/**
+ * The run's random state. `script`, for the reference replays only (tests/parity-dk-view.ts, tests/scripted-rng.ts): draws
+ * handed out in order in place of the generator's, so that a test runs the engine's own damage and outcome code on the rolls
+ * a logged result implies. A spent script, or a draw outside [0, 1), is an error, never a fallback. No engine code sets it.
+ */
+export interface Rng { s: number; script?: number[] }
 
 export function createRng(seed: number): Rng {
   return { s: seed >>> 0 };
@@ -10,6 +15,12 @@ export function createRng(seed: number): Rng {
 
 /** A float in [0, 1). */
 export function next(rng: Rng): number {
+  if (rng.script) {
+    const draw = rng.script.shift();
+    if (draw === undefined) throw new Error("the scripted random stream is spent: the engine drew more rolls than the test gave");
+    if (!(draw >= 0 && draw < 1)) throw new Error(`the scripted draw ${draw} is outside [0, 1)`);
+    return draw;
+  }
   rng.s = (rng.s + 0x6d2b79f5) >>> 0;
   let t = rng.s;
   t = Math.imul(t ^ (t >>> 15), t | 1);

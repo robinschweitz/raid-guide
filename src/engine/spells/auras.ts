@@ -7,11 +7,13 @@ import type { Aura, Periodic, Unit, World } from "../types.ts";
 import { emit } from "../world.ts";
 import type { Rng } from "../rng.ts";
 import { removeAuraEntry } from "../combat.ts";
-import { ATTR, AURA_EFFECTS, EFFECT, hasAttr, procOf, recordOf, type EffectData, type SpellInfo } from "./data.ts";
+import { ATTR, AURA_EFFECTS, EFFECT, hasAttr, procOf, recordOf, scriptNamesOf, type EffectData, type SpellInfo } from "./data.ts";
 import { applyModF, auraEffectsOf, auraKey, AURA, isAffected, OP, type AuraEffectView, type CastContext } from "./mods.ts";
 import { critDoneChance } from "./rolls.ts";
 import { castSpeedOf, damageDone, effectValue } from "./damage.ts";
-import type { RemoveMode } from "./hooks.ts";
+import { auraHooks, auraScripts, inScript, type RemoveMode } from "./hooks.ts";
+import { casterState } from "./state.ts";
+import { convertRunesByAura } from "./runes.ts";
 
 const f = Math.fround;
 
@@ -34,6 +36,18 @@ export interface ApplyOptions {
  * first periodic damage, heal, leech or trigger-from-client effect with one; 6 when there is none. An infinite
  * duration (-1) gives 0, as the int32 division does.
  */
+/**
+ * Aura::RefreshDuration(false) (SA l.931–960; the header's default, SpellAuras.h l.137): nothing without its caster (l.935–936); the
+ * duration back to its maximum (l.951); each effect's ResetTicks (l.956–959: the tick count 0; the periodic timer runs on). No mana
+ * per second here. No event: our stream logs no refresh (applyAura's refresh emits none either).
+ */
+export function refreshDuration(world: World, holder: Unit, held: Aura, at: number): void {
+  if (!world.units[held.source]) return;
+  if (held.max === undefined) throw new Error(`aura ${held.spell} on ${holder.name}: not a runner aura (no maximum duration)`);
+  held.until = at + held.max;
+  for (const p of held.periodic ? [held.periodic, ...(held.periodicAlso ?? [])] : held.periodicAlso ?? []) p.tick = 0;
+}
+
 export function maxTicks(spell: SpellInfo): number {
   const duration = Math.min(spell.cast.duration, 30_000);
   if (duration === 0) return 1;
@@ -140,6 +154,7 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   }
   const held: Aura = index >= 0 ? target.auras[index]! : { spell: spell.id, until: at + duration, source: caster.id, since: at };
   held.until = at + duration;
+  held.max = maxDuration;
   // The cast's amounts become the aura's base points, on a refresh too (U l.4447–4454: a refresh without them takes the DBC's).
   if (amounts) held.base = { ...amounts }; else delete held.base;
   // Charges, reset on a refresh (SA l.1104–1105); an aura without them does not use them (Aura::SetCharges SA l.1004–1011).
@@ -154,6 +169,19 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   // (SAE l.580).
   const values: Record<number, number> = {};
   for (const e of spell.effects) if (AURA_EFFECTS.has(e.effect) && e.aura) values[e.i] = effectValue(caster, spell, e, rng, ctx, amounts?.[e.i]);
+  // DoEffectCalcAmount (SAE l.578) of each script the aura loaded, after the default amount (a DoT's done bonus is applied in
+  // periodicOf, so a hook on a periodic effect is not built), before the stacks (l.580).
+  for (const name of scriptNamesOf(spell.id)) {
+    const calc = auraScripts[name]?.calcAmount;
+    if (!calc) continue;
+    for (const [k, hook] of Object.entries(calc)) {
+      const i = Number(k);
+      if (values[i] === undefined) throw new Error(`${name}: a DoEffectCalcAmount hook on effect ${i}, which spell ${spell.id} has no aura on`);
+      if (periodic.some((e) => e.i === i)) throw new Error(`${name}: DoEffectCalcAmount on a periodic effect is not built`);
+      values[i] = inScript(name, () => hook({ world, caster, holder: target, spell: spell.id, i, amount: values[i]! }));
+    }
+  }
+  const amountsBefore = held.amounts;
   held.amounts = Object.fromEntries(Object.entries(values).map(([i, v]) => [i, v * stacks]));
   const timers = periodic.map((e) => periodicOf(caster, target, spell, e, at, maxDuration, stacks, values[e.i]!, casterAuras, speed, ctx));
   if (timers[0]) held.periodic = timers[0]; else delete held.periodic;
@@ -161,8 +189,46 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   if (index < 0) {
     target.auras.push(held);
     emit(world, { e: "aura", unit: target.id, spell: spell.id, on: true, source: caster.id, ...(stackMax >= 2 ? { stacks } : {}) });
-  } else if (stackMax >= 2 && held.stacks !== stacksBefore) emit(world, { e: "aura", unit: target.id, spell: spell.id, on: true, source: caster.id, stacks });
+    // The unit's numbers its effects change at the apply (the haste's swing timer, hooks.ts auraHooks). A refresh changes no
+    // haste amount (58578 does not stack).
+    auraHooks.changed(world, target, held, true, at);
+    // AfterEffectApply (AURA_EFFECT_HANDLE_REAL) of a new aura, effect by effect (AuraEffect::HandleEffect SAE l.799–801,
+    // Aura::CallScriptAfterEffectApplyHandlers SA l.2580–2592); a refresh runs none.
+    // Effect by effect (AuraEffect::HandleEffect SAE l.786–801): the handler, then the AfterEffectApply hooks.
+    for (const e of spell.effects) {
+      if (AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_INCREASE_HEALTH) applyIncreaseHealth(target, held.amounts![e.i]!);
+      // HandleAuraConvertRune's apply (SAE l.5798–5827): a player Death Knight's runes; another holder nothing (l.5805–5811).
+      if (AURA_EFFECTS.has(e.effect) && e.aura === AURA.CONVERT_RUNE) {
+        const runes = casterState(target)?.runes;
+        if (target.kind === "player" && target.cls === "deathknight" && runes) convertRunesByAura(world, target, runes, auraKey(target.id, held), false, e, held.amounts![e.i]!, at);
+      }
+      for (const name of scriptNamesOf(spell.id)) {
+        const hook = auraScripts[name]?.afterApply?.[e.i];
+        if (hook) inScript(name, () => hook(world, target, held, at));
+      }
+    }
+  } else if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_INCREASE_HEALTH)) {
+    // A reapply changes the amount through AURA_EFFECT_HANDLE_CHANGE_AMOUNT (the handler unapplies the old amount and applies the
+    // new one, SAE l.4484–4509 with SetAmount → ChangeAmount): not built.
+    throw new Error(`spell ${spell.id}: the refresh of a held MOD_INCREASE_HEALTH aura (AURA_EFFECT_HANDLE_CHANGE_AMOUNT) is not built`);
+  } else if (stackMax >= 2 && held.stacks !== stacksBefore) {
+    emit(world, { e: "aura", unit: target.id, spell: spell.id, on: true, source: caster.id, stacks });
+    // Aura::SetStackAmount (SA l.1048–1076) → AuraEffect::ChangeAmount (SAE l.713–745): each effect's handler unapplied with the
+    // old amount, then applied with the new one (the stamina's maximum health, stamina.ts).
+    auraHooks.restacked(world, target, held, amountsBefore ?? {}, at);
+  }
   return held;
+}
+
+/**
+ * HandleAuraModIncreaseHealth's apply (SAE l.4484–4497): the maximum health + the amount (HandleStatFlatModifier of UNIT_MOD_HEALTH
+ * TOTAL_VALUE; a holder with MOD_INCREASE_HEALTH_PERCENT would scale it by TOTAL_PCT: not built), and the health + the amount when
+ * alive.
+ */
+function applyIncreaseHealth(target: Unit, amount: number): void {
+  if (auraEffectsOf(target).some((x) => x.aura === AURA.MOD_INCREASE_HEALTH_PERCENT)) throw new Error(`${target.name}: MOD_INCREASE_HEALTH with MOD_INCREASE_HEALTH_PERCENT (UNIT_MOD_HEALTH TOTAL_PCT) is not built`);
+  target.maxHp += amount;
+  if (target.alive) target.hp += amount;
 }
 
 /** The aura types whose periodic effects the runner ticks (cast.ts tick). */

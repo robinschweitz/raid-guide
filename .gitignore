@@ -35,3 +35,6 @@ src/generated/
 server/backup/
 server/runtime/
 .pb-build/
+
+# tools/golden.ts --save before a declared change
+.golden-before/

@@ -1,0 +1,36 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { BOSSES } from "../src/engine/bosses/index.ts";
+import { MODULE_CASTS } from "../src/engine/bosses/casts.ts";
+import { EFFECT, POWER, PREVENTION, moduleCastOf, spellInfo } from "../src/engine/spells/data.ts";
+import { sheetOf } from "../src/engine/character/sheet.ts";
+
+test("MODULE_CASTS is every boss module's cast list (show.casts), no more", () => {
+  const all = new Set(Object.values(BOSSES).flatMap((m) => m.show.casts));
+  assert.deepEqual([...MODULE_CASTS].sort((a, b) => a - b), [...all].sort((a, b) => a - b));
+});
+
+test("a module cast's interrupt fields come from Spell.dbc (EffectInterruptCast SE l.3953–3958 reads them)", () => {
+  // Deathwhisper's Frostbolt: PreventionType SILENCE, InterruptFlags 0x0F (SPELL_INTERRUPT_FLAG_INTERRUPT 0x8 among them), frost.
+  assert.deepEqual(moduleCastOf(71420), { name: "Frostbolt", school: 16, preventionType: PREVENTION.SILENCE, interruptFlags: 15, channelInterruptFlags: 0 });
+  // Her Shadow Bolt is not interruptible: InterruptFlags 0.
+  assert.equal(moduleCastOf(71254).interruptFlags, 0);
+  assert.throws(() => moduleCastOf(1), /bosses\/casts\.ts/);
+  // An instant cast that checks the school lock (MODULE_INSTANTS): Deathwhisper's Frostbolt Volley, frost.
+  assert.equal(moduleCastOf(72905).school, 16);
+});
+
+test("the cast fields carry PreventionType (Spell.dbc field 214)", () => {
+  // Read 24 Nov 2026: Blood Strike PACIFY 2 (a melee spell), Fireball SILENCE 1.
+  assert.equal(spellInfo(49930).cast.preventionType, PREVENTION.PACIFY);
+  assert.equal(spellInfo(42833).cast.preventionType, PREVENTION.SILENCE);
+});
+
+test("the new ids: INTERRUPT_CAST 68, SCRIPT_EFFECT 77, ACTIVATE_RUNE 146 (SharedDefines.h), POWER_HEALTH −2", () => {
+  assert.deepEqual([EFFECT.INTERRUPT_CAST, EFFECT.SCRIPT_EFFECT, EFFECT.ACTIVATE_RUNE, POWER.HEALTH], [68, 77, 146, -2]);
+});
+
+test("the sheet's base health is GetCreateHealth: player_class_stats' basehealth (8 121 for a level-80 Death Knight)", () => {
+  assert.equal(sheetOf({ cls: "deathknight", role: "tank", race: 1, icc: false }).baseHealth, 8121);
+});
+

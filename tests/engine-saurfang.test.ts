@@ -10,13 +10,16 @@ import { armorReduction, dealDamage, hasAura, takenModifier } from "../src/engin
 import { dist } from "../src/engine/geometry.ts";
 import { SAURFANG } from "../src/engine/bosses/saurfang/script.ts";
 import { ground } from "../src/engine/bosses/saurfang/ground.ts";
+import { AUTO_ATTACK } from "../src/engine/spells/melee.ts";
+import { ROTATIONS } from "../src/engine/rotations.ts";
 
 const book = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;
 const S = SAURFANG.spells;
 const his_ = (u: { ai: unknown }) => u.ai as { timers: unknown[] };
 
-function pulled(seed = 1) {
-  const s = buildScenario({ playbook: book, seed, start: "pull", difficulty: "10n" });
+/** Pulled; `valdris` false: Valdris on MODELS (no rotation for deathknight:tank), the Fire Mage still on the runner. */
+function pulled(seed = 1, valdris = true) {
+  const s = buildScenario({ playbook: book, seed, start: "pull", difficulty: "10n", ...(valdris ? {} : { rotations: { "mage:ranged": ROTATIONS["mage:ranged"]! } }) });
   const him = s.world.units.find((u) => u.kind === "boss")!;
   for (let i = 0; i < 400 && !him.ai.engaged; i++) step(s.world, s.systems);
   assert.ok(him.ai.engaged, "he is pulled");
@@ -49,7 +52,7 @@ test("Blood Power: not from his plain melee (Blood Link needs a spell, l.1710–
   const { world, systems, him } = pulled();
   his_(him).timers = []; // no Boiling Blood, Blood Nova, Rune or beasts: only his swings
   run(world, 8000, systems);
-  assert.ok(eventsOf(world.events, "damage").some((e) => e.source === him.id && e.spell === 0), "he swings");
+  assert.ok(eventsOf(world.events, "damage").some((e) => e.source === him.id && e.spell === AUTO_ATTACK), "he swings");
   assert.equal(him.power, 0, "his melee gives none");
   him.power = 100;
   run(world, 2000, systems);
@@ -75,19 +78,21 @@ test("the Mark: every swing hits the marked, landed or avoided (Rising Gods #179
   assert.ok(marks.length > 0);
   for (const m of marks) assert.ok(m.amount >= Math.floor(4275 * armour) - 1 && m.amount <= Math.ceil(4725 * armour) + 1, `${m.amount} at armour ${armour}`);
   // His swings in that time: the landed ones are damage events at his victim; the Mark comes on every swing.
-  const landed = eventsOf(events, "damage").filter((e) => e.source === him.id && e.spell === 0).length;
+  const landed = eventsOf(events, "damage").filter((e) => e.source === him.id && e.spell === AUTO_ATTACK).length;
   assert.ok(marks.length > landed, `${marks.length} Marks, ${landed} landed swings`);
 });
 
 test("his swings: AzerothCore's weapon damage, (177.074 + 805 / 14) × 50.5 to 1.5 times the base, raised by Blood Power, through the tank's armour; the attack table's share lands", () => {
-  const { world, systems, him } = pulled(6);
+  // At model tanks (combat.ts takenModifier): since S2c1 Task 12 Valdris is a runner unit, whose held auras (Blade Barrier 64859's
+  // MOD_DAMAGE_PERCENT_TAKEN) the models' taken modifier does not read; his taken path is tests/engine-creature-swing.test.ts's.
+  const { world, systems, him } = pulled(6, false);
   his_(him).timers = [];
   him.power = 50;
   const from = world.events.length;
   run(world, 60000, systems);
   const tank = world.units[him.target!]!;
   const sheet = tank.sheet!;
-  const hits = eventsOf(world.events.slice(from), "damage").filter((e) => e.source === him.id && e.spell === 0 && e.unit === tank.id);
+  const hits = eventsOf(world.events.slice(from), "damage").filter((e) => e.source === him.id && e.spell === AUTO_ATTACK && e.unit === tank.id);
   const factor = 1.5 * (1 - armorReduction(tank, him.level)) * takenModifier(tank);
   // A normal hit lies in the weapon's range; a crit doubles it; a block takes the block value off.
   for (const h of hits) assert.ok(h.amount >= Math.floor(11846 * factor) - sheet.blockValue - 1 && h.amount <= Math.ceil(16317 * factor * 2) + 1, `${h.amount}`);
@@ -176,10 +181,13 @@ test("his tanks' cooldowns: the tank who holds him uses his next defensive once 
   const used: { spell: number; tank: string; power: number }[] = [];
   let seen = world.events.length;
   while (world.time < 240000 && him.alive) {
-    // Who held him as the step began: the other tank may taunt him later in the same step (Rune of Blood).
-    const holder = him.target;
+    // Who held him as the step began: the other tank may taunt him later in the same step (Rune of Blood). A runner tank's Dark
+    // Command (S2c1 Task 12, Valdris on) lands at the runner, after the bots, and he turns at the next step's victim update, before
+    // the bots: that step's target event names the holder when the bots use a defensive.
+    let holder = him.target;
     step(world, systems);
     for (const ev of world.events.slice(seen)) {
+      if (ev.e === "target" && ev.unit === him.id) { holder = ev.target; continue; }
       if (ev.e !== "spell" || !DEFENSIVE_SPELLS.includes(ev.spell)) continue;
       const tank = world.units[ev.unit]!;
       assert.equal(holder, tank.id, `${tank.name} holds him when he uses ${ev.spell}`);

@@ -5,11 +5,32 @@
 import type { Aura, Unit, World } from "../types.ts";
 import type { SpellInfo, SpellRecord } from "./data.ts";
 import type { ProcEvent } from "./procs.ts";
+import type { CastContext } from "./mods.ts";
+import type { AreaAura } from "./area.ts";
+import type { DamageExtra } from "../combat.ts";
+import type { MeleeOutcome } from "./meleeTable.ts";
 
 /** AuraRemoveMode (SAD l.389–397); AURA_REMOVE_NONE is an aura still held. */
 export type RemoveMode = "default" | "cancel" | "enemySpell" | "expire" | "death";
 /** AfterEffectRemove (AURA_EFFECT_HANDLE_REAL) of one effect: the holder, the aura, the mode, the exact ms. */
 export type RemoveHook = (world: World, holder: Unit, aura: Aura, mode: RemoveMode, at: number) => void;
+
+/** What a DoEffectCalcAmount hook sees: the aura's caster and holder, its spell, the effect index and the amount so far. */
+export interface AmountCall { world: World; caster: Unit; holder: Unit; spell: number; i: number; amount: number }
+/** AfterEffectApply / AfterEffectRemove of one effect (AURA_EFFECT_HANDLE_REAL). */
+export type ApplyHook = (world: World, holder: Unit, aura: Aura, at: number) => void;
+/**
+ * What an OnEffectPeriodic hook sees: the aura's caster (GetCaster), the holder, the aura entry (null for a sheet's passive
+ * aura or an area's unit), its spell, the effect, the tick's ms; for a persistent area aura's tick its area (area.ts: the
+ * aura effect's amount, GetAmount).
+ */
+/**
+ * What an absorb hook sees (AuraScript's OnEffectAbsorb / AfterEffectAbsorb with its DamageInfo): the holder, its aura (null
+ * for a sheet's passive), the spell, the effect, the damage left, its school mask, spell, type (DamageEffectType:
+ * SPELL_DIRECT_DAMAGE "direct", DOT "dot", the white swing's DIRECT_DAMAGE "melee") and attacker, the exact ms.
+ */
+export interface AbsorbCall { world: World; holder: Unit; held: Aura | null; spell: number; i: number; damage: number; school: number; source: SpellInfo | null; kind: "direct" | "dot" | "melee"; attacker: Unit | null; at: number }
+export interface PeriodicCall { world: World; caster: Unit; holder: Unit; held: Aura | null; spell: number; i: number; at: number; area?: AreaAura }
 
 /** What a proc script sees (an AuraScript's GetTarget, GetSpellInfo, aurEff->GetAmount, ProcEventInfo). */
 export interface ProcCall {
@@ -35,13 +56,36 @@ export interface AuraScript {
   effectProc?: Record<number, (c: ProcCall) => "prevent" | void>;
   /** AfterEffectRemove by effect index (Aura::CallScriptAfterEffectRemoveHandlers SA l.2594–2606). */
   afterRemove?: Record<number, RemoveHook>;
+  /** DoEffectCalcAmount by effect index (AuraEffect::CalculateAmount SAE l.578): the amount after the default, before the stacks. */
+  calcAmount?: Record<number, (c: AmountCall) => number>;
+  /** AfterEffectApply by effect index (AURA_EFFECT_HANDLE_REAL: a new aura, not a refresh). */
+  afterApply?: Record<number, ApplyHook>;
+  /** OnEffectPeriodic by effect index (AuraEffect::PeriodicTick SAE l.1149); "prevent" skips the default tick. */
+  effectPeriodic?: Record<number, (c: PeriodicCall) => "prevent" | void>;
+  /**
+   * OnEffectAbsorb by effect index (Aura::CallScriptEffectAbsorbHandlers, U l.2457): from the absorb so far (the default:
+   * the amount, 0 for an unlimited one), the absorb; "prevent" (PreventDefaultAction) skips this aura's absorb.
+   */
+  absorb?: Record<number, (c: AbsorbCall, absorb: number) => number | "prevent">;
+  /** AfterEffectAbsorb by effect index (Aura::CallScriptEffectAfterAbsorbHandlers, U l.2470): the damage left and the absorbed. */
+  afterAbsorb?: Record<number, (c: AbsorbCall, absorbed: number) => void>;
   /** The spells its hooks cast (scripts/casts.ts SCRIPT_CASTS): enableCaster checks them; any other cast is an error. */
   casts: readonly number[];
 }
 
-/** A SpellScript's hooks: OnEffectHitTarget by effect index, with the effect's value; "prevent" is PreventHitDefaultEffect. */
+/**
+ * A SpellScript's hooks: OnEffectHitTarget by effect index, with the effect's value and the cast's explicit unit target
+ * (GetExplTargetUnit, Pestilence's); "prevent" is PreventHitDefaultEffect.
+ */
 export interface SpellScript {
-  effectHitTarget?: Record<number, (world: World, caster: Unit, target: Unit, spell: SpellInfo, value: number, at: number) => "prevent" | void>;
+  effectHitTarget?: Record<number, (world: World, caster: Unit, target: Unit, spell: SpellInfo, value: number, at: number, explicit: Unit | null) => "prevent" | void>;
+  /**
+   * OnHit (Spell::CallScriptOnHitHandlers S l.2820): the hit damage after the launch, before the crit and the taken steps;
+   * returns the new one (SetHitDamage).
+   */
+  onHit?(world: World, caster: Unit, target: Unit, spell: SpellInfo, damage: number, at: number): number;
+  /** AfterHit (S l.3087): after the target's damage, heal and procs. */
+  afterHit?(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext, at: number): void;
   /** As AuraScript.casts. */
   casts: readonly number[];
 }
@@ -87,4 +131,40 @@ export function checkScriptCast(id: number): void {
  * death removals, as Unit::setDeathState interrupts the casts (U l.11200–11201) before RemoveAllAurasOnDeath (l.11205).
  * A slot rather than an import, so that combat.ts and cast.ts do not import each other.
  */
-export const castHooks: { cancel?: (world: World, unit: Unit, at: number) => void } = {};
+export const castHooks: {
+  cancel?: (world: World, unit: Unit, at: number) => void;
+  /** Filled by area.ts: a dying unit's applications of the persistent area auras go (RemoveAllAurasOnDeath U l.5427–5434). */
+  leaveAreas?: (world: World, unit: Unit) => void;
+} = {};
+
+/**
+ * The runner's taken path for outside damage and heals (spells/taken.ts moduleDamage, modelHeal), set by runner.ts: combat.ts
+ * reaches it without an import cycle. `swing` and `meleeSpell`: a creature's white swing and a module's melee spell at a player
+ * (melee.ts creatureSwing and creatureSpellStrike, S2c1 Tasks 6 and 7), for a runner victim and a model one alike.
+ */
+export const takenHooks: {
+  damage?: (world: World, source: Unit, victim: Unit, spell: number, amount: number, extra: DamageExtra) => void;
+  heal?: (world: World, source: Unit, victim: Unit, spell: number, amount: number) => void;
+  swing?: (world: World, attacker: Unit, victim: Unit, base: number, at: number) => MeleeOutcome;
+  meleeSpell?: (world: World, attacker: Unit, victim: Unit, base: number, spell: number, at: number) => MeleeOutcome;
+} = {};
+
+/** A runner aura (with `since`) came (`applied`) or went on a unit at `at`. */
+export type AuraChanged = (world: World, unit: Unit, aura: Aura, applied: boolean, at: number) => void;
+/** A held runner aura's stacks changed on a reapply: its amounts before (the new ones are the aura's). */
+export type AuraRestacked = (world: World, unit: Unit, aura: Aura, before: Readonly<Record<number, number>>, at: number) => void;
+const changedListeners: AuraChanged[] = [];
+const restackedListeners: AuraRestacked[] = [];
+/**
+ * The spell code's handlers that change a unit's numbers when a runner aura (with `since`) comes or goes (AuraApplication's
+ * apply and unapply): ApplyAttackTimePercentMod's timer (swing.ts rescaleOnHaste), HandleAuraModStat's stamina (stamina.ts,
+ * S2c1 Task 8). `restacked`: a held aura's stacks changed on a reapply, which changes its amounts through
+ * AuraEffect::ChangeAmount (SAE l.713–745: the effect's handler unapplied, then applied with the new amount). Listeners rather
+ * than imports, so that combat.ts and swing.ts do not import each other; each module registers with `on` / `onRestack`.
+ */
+export const auraHooks = {
+  changed(world: World, unit: Unit, aura: Aura, applied: boolean, at: number): void { for (const l of changedListeners) l(world, unit, aura, applied, at); },
+  restacked(world: World, unit: Unit, aura: Aura, before: Readonly<Record<number, number>>, at: number): void { for (const l of restackedListeners) l(world, unit, aura, before, at); },
+  on(listener: AuraChanged): void { if (!changedListeners.includes(listener)) changedListeners.push(listener); },
+  onRestack(listener: AuraRestacked): void { if (!restackedListeners.includes(listener)) restackedListeners.push(listener); },
+};

@@ -3,10 +3,11 @@
 // an unknown name, a cast outside its kit or a spell the runner does not build is an error before any fight.
 
 import fireMage from "../../server/rotations/fire-mage.json" with { type: "json" };
+import bloodDk from "../../server/rotations/blood-dk.json" with { type: "json" };
 import { loadRotation, type ResolvedRotation } from "./rotation.ts";
 
 /** The rotation files as written (server/rotations/<file>.json), by file name. */
-export const ROTATION_SOURCES: Readonly<Record<string, unknown>> = { "fire-mage": fireMage };
+export const ROTATION_SOURCES: Readonly<Record<string, unknown>> = { "fire-mage": fireMage, "blood-dk": bloodDk };
 
 const loaded = Object.entries(ROTATION_SOURCES).map(([file, raw]) => ({ file, rotation: loadRotation(raw) }));
 

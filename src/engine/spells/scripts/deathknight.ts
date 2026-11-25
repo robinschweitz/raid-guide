@@ -1,0 +1,325 @@
+// The Death Knight's AzerothCore scripts (stage S2a2), from .pb-build/src/server/scripts/Spells/spell_dk.cpp (DK), registered
+// by their spell_script_names names into hooks.ts. Each cites its class and lines.
+
+import type { Aura, Unit } from "../../types.ts";
+import { unitRng } from "../../rng.ts";
+import { aoeDamageReduction, castTriggered } from "../cast.ts";
+import { chainOf, rankOf, recordOf } from "../data.ts";
+import { calcValue, diseasesByCaster } from "../damage.ts";
+import { pctOfMaxHealth } from "../heal.ts";
+import { addPct, AURA, auraEffectsOf, isControlled, passiveKey } from "../mods.ts";
+import { auraScripts, spellScripts } from "../hooks.ts";
+import { isCasting } from "../melee.ts";
+import { avoidanceSheet } from "../avoidance.ts";
+import { rollChance } from "../rolls.ts";
+import { auraEffectAmountByIcon, holds, pctOf } from "./common.ts";
+import { removeAuraEntry } from "../../combat.ts";
+import { refreshDuration } from "../auras.ts";
+import { convertRune, removeRunesByAura, RUNE, runeJustUsed } from "../runes.ts";
+import { casterState } from "../state.ts";
+import { SCRIPT_CASTS } from "./casts.ts";
+
+/** SPELLFAMILY_DEATHKNIGHT; DK_ICON_ID_IMPROVED_DEATH_STRIKE (DK l.114); SPELL_DK_DEATH_STRIKE_HEAL (DK l.52). */
+const FAMILY_DK = 15, ICON_IMPROVED_DEATH_STRIKE = 2751, DEATH_STRIKE_HEAL = 45470;
+
+// -49998 Death Strike (DK l.1638–1665): OnEffectHitTarget on effect 2, SPELL_EFFECT_DUMMY (l.1663).
+spellScripts["spell_dk_death_strike"] = {
+  casts: SCRIPT_CASTS.spell_dk_death_strike,
+  effectHitTarget: {
+    2: (world, caster: Unit, target: Unit, spell, _value, at) => {
+      // count × CountPctFromMaxHealth(int32(Effects[EFFECT_0].DamageMultiplier)), int32 (l.1652–1653).
+      const count = diseasesByCaster(target, caster);
+      let bp = Math.trunc(count * pctOfMaxHealth(caster, Math.trunc(spell.effects.find((e) => e.i === 0)!.damageMultiplier ?? 1)));
+      // Improved Death Strike: GetAuraEffect(SPELL_AURA_ADD_PCT_MODIFIER, SPELLFAMILY_DEATHKNIGHT, 2751, 0), AddPct of
+      // CalculateSpellDamage(caster, its spell, 2): its empty effect 2 with the caster (l.1654–1656).
+      const ids = auraEffectAmountByIcon(caster, AURA.ADD_PCT_MODIFIER, FAMILY_DK, ICON_IMPROVED_DEATH_STRIKE, 0);
+      if (ids) bp = addPct(bp, calcValue(caster, { ...recordOf(ids.spell)!, id: ids.spell }, 2, unitRng(world, caster)), true);
+      // CastCustomSpell(caster, 45470, &bp, …, false): at itself, not triggered (l.1657).
+      castTriggered(world, caster, caster, DEATH_STRIKE_HEAL, at, { amounts: { 0: bp }, notTriggered: true });
+    },
+  },
+};
+
+/** SPELL_DK_BLOOD_BOIL_TRIGGERED, SPELL_DK_DEATH_AND_DECAY_TRIGGER (DK enum l.34–110); the T10 tank 2P 70650; the Glyph of Death and Decay 58629. */
+const BLOOD_BOIL_TRIGGERED = 65658, DEATH_AND_DECAY_TRIGGER = 52212, T10_TANK_2P = 70650, GLYPH_OF_DEATH_AND_DECAY = 58629;
+// -48721 Blood Boil (DK l.1181–1211): Load (a player Death Knight, l.1192–1196); AfterHit once per cast, at the first unit it
+// hit (l.1198–1205; AfterHit runs for hit targets only, inside DoAllEffectOnTarget's spellHitTarget block S l.3064–3088).
+spellScripts["spell_dk_blood_boil"] = {
+  casts: SCRIPT_CASTS.spell_dk_blood_boil,
+  afterHit: (world, caster, _target, _spell, ctx, at) => {
+    // SpellScript::_executed: one script object per cast (a Spell), its member a flag on the cast's context (mods.ts).
+    if (caster.kind !== "player" || caster.cls !== "deathknight" || ctx.bloodBoilExecuted) return;
+    ctx.bloodBoilExecuted = true;
+    // CastSpell(caster, 65658, true): 10 runic power (ENERGIZE 100 of power 6).
+    castTriggered(world, caster, caster, BLOOD_BOIL_TRIGGERED, at);
+  },
+};
+
+// -43265 and 52212 Death and Decay (DK l.338–390): a SpellScript for 52212 (OnHit, l.363–367) and an AuraScript for the
+// others (its periodic dummy, l.383–387), registered as a pair under one name (l.3011).
+spellScripts["spell_dk_death_and_decay"] = {
+  casts: SCRIPT_CASTS.spell_dk_death_and_decay,
+  // RecalculateDamage (l.343–361): SetHitDamage after the AddPcts and the AoE reduction.
+  onHit: (_world, caster, target, spell, damage) => {
+    if (spell.id !== DEATH_AND_DECAY_TRIGGER) return damage;
+    // GetAuraEffectDummy(70650) (l.349–350) reads DUMMY effects only, and SIC l.904–908 made 70650 an ADD_PCT_MODIFIER:
+    // never found (part 1's header, point 7).
+    if (auraEffectsOf(caster).some((e) => e.spell === T10_TANK_2P && e.aura === AURA.DUMMY)) throw new Error("70650 as a DUMMY: SIC l.904–908 no longer holds");
+    // GetAuraEffect(58629, EFFECT_0) (l.352–353): the glyph is a sheet's passive aura; held in the fight it is not built.
+    if (caster.auras.some((a) => a.spell === GLYPH_OF_DEATH_AND_DECAY)) throw new Error(`spell ${spell.id}: the Glyph of Death and Decay held as a fight aura is not built`);
+    const glyph = caster.sheet?.auraEffects.find((e) => e.spell === GLYPH_OF_DEATH_AND_DECAY && e.i === 0);
+    if (glyph) damage = addPct(damage, glyph.amount, true);
+    // CalculateAOEDamageReduction(damage, school, false) (l.356–357): not an NPC's AoE.
+    return aoeDamageReduction(target, damage, spell.school);
+  },
+};
+auraScripts["spell_dk_death_and_decay"] = {
+  casts: SCRIPT_CASTS.spell_dk_death_and_decay,
+  effectPeriodic: {
+    0: (c) => {
+      // Registered for every spell of the name but 52212 (l.385).
+      if (c.spell === DEATH_AND_DECAY_TRIGGER) return;
+      // HandlePeriodic (l.374–381): PreventDefaultAction; CastCustomSpell(GetTarget(), 52212, &amount, …, true, 0, aurEff)
+      // by the aura's caster, with the aura effect's amount as base point 0.
+      if (!c.area) throw new Error(`aura ${c.spell}: Death and Decay's tick without its area (area.ts)`);
+      castTriggered(c.world, c.caster, c.holder, DEATH_AND_DECAY_TRIGGER, c.at, { amounts: { 0: c.area.amount }, triggeredBy: c.spell, byAura: { holder: c.holder, held: null, effect: c.i, area: c.area } });
+      return "prevent";
+    },
+  },
+};
+
+// -49145 Spell Deflection (DK l.2308–2344).
+auraScripts["spell_dk_spell_deflection"] = {
+  casts: SCRIPT_CASTS.spell_dk_spell_deflection,
+  // CalculateAmount (l.2320–2324): unlimited.
+  calcAmount: { 0: () => -1 },
+  absorb: {
+    0: (c, absorb) => {
+      // Load (l.2314–2318): absorbPct = Effects[EFFECT_0].CalcValue(GetCaster()); the holder is its caster (a passive talent).
+      const absorbPct = calcValue(c.holder, { ...recordOf(c.spell)!, id: c.spell }, 0, unitRng(c.world, c.holder));
+      // GetUnitParryChance of a player (U l.3564–3579): GetRealParry with a usable main-hand or off-hand weapon, else 0; 0 while
+      // casting (IsNonMeleeSpellCast(false, false, true)) or controlled (l.2328–2330).
+      if (c.holder.kind !== "player") throw new Error(`aura ${c.spell}: GetUnitParryChance of a creature holder is not built here`);
+      const sheet = c.holder.sheet ? avoidanceSheet(c.holder) : undefined; // with its held ratings (spells/avoidance.ts)
+      let chance = sheet && (sheet.mainHand || sheet.offHand) ? sheet.realParry : 0;
+      if (isCasting(c.holder) || isControlled(c.holder)) chance = 0;
+      // roll_chance_f only for SPELL_DIRECT_DAMAGE (l.2332: the && is evaluated left to right; no roll otherwise).
+      if (c.kind === "direct" && rollChance(unitRng(c.world, c.holder), chance)) return pctOf(c.damage, absorbPct);
+      return absorb;
+    },
+  },
+};
+
+/** SPELL_DK_WILL_OF_THE_NECROPOLIS_TALENT_R1 (DK enum l.34–110). */
+const WOTN_TALENT_R1 = 49189;
+
+// -52284 Will of the Necropolis (DK l.2361–2416).
+auraScripts["spell_dk_will_of_the_necropolis"] = {
+  casts: SCRIPT_CASTS.spell_dk_will_of_the_necropolis,
+  // CalculateAmount (l.2389–2393): unlimited.
+  calcAmount: { 0: () => -1 },
+  absorb: {
+    0: (c, absorb) => {
+      const rng = unitRng(c.world, c.holder);
+      // Load (l.2383–2387): absorbPct = Effects[EFFECT_0].CalcValue(GetCaster()).
+      const absorbPct = calcValue(c.holder, { ...recordOf(c.spell)!, id: c.spell }, 0, rng);
+      // The talent of the same rank (GetSpellWithRank(49189, GetRank()), l.2398–2399) holds the threshold in its effect 0.
+      const talent = chainOf(WOTN_TALENT_R1)[rankOf(c.spell) - 1];
+      if (talent === undefined || !recordOf(talent)) throw new Error(`aura ${c.spell}: its talent of rank ${rankOf(c.spell)} (chain ${WOTN_TALENT_R1}) is not exported`);
+      // int32(GetHealth() − damage) (uint32 arithmetic, then int32: a negative result stays negative) against
+      // int32(CountPctFromMaxHealth(…)) (l.2401–2402).
+      const remaining = c.holder.hp - c.damage;
+      const minHp = pctOfMaxHealth(c.holder, calcValue(c.holder, { ...recordOf(talent)!, id: talent }, 0, rng));
+      return remaining < minHp ? pctOf(c.damage, absorbPct) : absorb;
+    },
+  },
+};
+
+/** SPELL_DK_FROST_PRESENCE, _FROST_PRESENCE_TRIGGERED, SPELL_DK_GLYPH_OF_ICEBOUND_FORTITUDE (DK enum l.34–110). */
+const FROST_PRESENCE = 48263, FROST_PRESENCE_TRIGGERED = 61261, GLYPH_OF_ICEBOUND_FORTITUDE = 58625;
+/** The presences' triggered auras that spell_dk_presence's HandleEffectRemove takes away (DK l.2036–2043). */
+const PRESENCE_TRIGGERED = [63611, 63622, 61261, 49772];
+/** The Improved presence talents that spell_dk_presence's hooks read (GetAuraEffectOfRankedSpell, DK l.1996–2034), by name. */
+const IMPROVED_PRESENCES: ReadonlySet<string> = new Set(["Improved Blood Presence", "Improved Frost Presence", "Improved Unholy Presence"]);
+
+// 55233 Vampiric Blood (DK l.2345–2359): DoEffectCalcAmount on effect 1 (MOD_INCREASE_HEALTH): CountPctFromMaxHealth(amount) of
+// the aura's owner.
+auraScripts["spell_dk_vampiric_blood"] = { casts: SCRIPT_CASTS.spell_dk_vampiric_blood, calcAmount: { 1: (c) => pctOfMaxHealth(c.holder, c.amount) } };
+
+// 48792 Icebound Fortitude (DK l.1749–1784): DoEffectCalcAmount on effect 2 (MOD_DAMAGE_PERCENT_TAKEN). Load (l.1755–1759): the
+// script loads only for a player caster; else the default amount stays.
+auraScripts["spell_dk_icebound_fortitude"] = {
+  casts: SCRIPT_CASTS.spell_dk_icebound_fortitude,
+  calcAmount: {
+    2: (c) => {
+      if (c.caster.kind !== "player") return c.amount;
+      if (!c.caster.sheet) throw new Error(`aura ${c.spell}: a player caster without a sheet has no defense (DK l.1765)`);
+      let value = c.amount;
+      // uint32(GetSkillValue(SKILL_DEFENSE) + GetRatingBonusValue(CR_DEFENSE_SKILL)) (l.1765): the sheet's defense; the
+      // double (defValue − 400) × 0.15 to int32 (l.1767–1768).
+      const defense = Math.trunc(avoidanceSheet(c.caster).defense); // with its held ratings (spells/avoidance.ts)
+      if (defense > 400) value -= Math.trunc((defense - 400) * 0.15);
+      // The Glyph of Icebound Fortitude caps it (l.1770–1775): not in the premade (part 1's header, point 1).
+      if (holds(c.caster, GLYPH_OF_ICEBOUND_FORTITUDE)) throw new Error("the Glyph of Icebound Fortitude (DK l.1770–1775) is not in the premade: not built");
+      return value;
+    },
+  },
+};
+
+// 48266, 48263, 48265 the presences (DK l.1974–2053). Frost Presence is the sheet's self buff (SPECS.self): a cast of it while
+// held refreshes that aura and runs no REAL hook (cast.ts hitTarget). These hooks run for a presence applied in the fight (S4's
+// switches).
+auraScripts["spell_dk_presence"] = {
+  casts: SCRIPT_CASTS.spell_dk_presence,
+  afterApply: {
+    0: (_world, holder, aura) => {
+      // The three AfterEffectApply hooks on effect 0 in their order (l.2047–2049). Blood and Unholy Presence and the Improved
+      // presence talents (l.1996–2006, l.2019–2034) are not in S2: an error.
+      if (aura.spell !== FROST_PRESENCE) throw new Error(`aura ${aura.spell}: spell_dk_presence for another presence than Frost Presence is not in S2`);
+      const improved = [...(holder.sheet?.auras ?? []), ...holder.auras.map((a) => a.spell)].find((id) => IMPROVED_PRESENCES.has(recordOf(id)?.name ?? ""));
+      if (improved !== undefined) throw new Error(`aura ${aura.spell}: the Improved presence talent ${improved} (DK l.1996–2034) is not in S2`);
+      // HandleImprovedFrostPresence (l.2008–2017): CastSpell(target, 61261, true). 61261's MOD_TOTAL_STAT_PERCENTAGE 137 (+8 %
+      // stamina, so the maximum health) applied in the fight is not built: the sheet holds 61261 with Frost Presence, and S2 never
+      // applies the presence in the fight (its cast refreshes the sheet's, cast.ts hitTarget). S4's switches build it.
+      throw new Error(`aura ${aura.spell}: Frost Presence applied in the fight casts ${FROST_PRESENCE_TRIGGERED}, whose MOD_TOTAL_STAT_PERCENTAGE (the stamina) is not built (S4)`);
+    },
+  },
+  afterRemove: {
+    // HandleEffectRemove (l.2036–2043): RemoveAura of each triggered presence aura (AURA_REMOVE_BY_DEFAULT), whoever cast it.
+    0: (world, holder, _aura, _mode, at) => {
+      for (const spell of PRESENCE_TRIGGERED) for (const held of holder.auras.filter((a) => a.spell === spell)) removeAuraEntry(world, holder, held, "default", at);
+    },
+  },
+};
+
+// -49182 Blade Barrier (DK l.2631–2650): CheckProc (l.2635–2643): the event has a spell, its actor is a player Death Knight, and
+// IsBaseRuneSlotsOnCooldown(RUNE_BLOOD) (P l.13853–13860): no slot of base blood with a cooldown of 0.
+auraScripts["spell_dk_blade_barrier"] = {
+  casts: SCRIPT_CASTS.spell_dk_blade_barrier,
+  checkProc: (c) => {
+    const actor = c.ev.actor;
+    if (!c.ev.spell || actor.kind !== "player" || actor.cls !== "deathknight") return false;
+    const runes = casterState(actor)?.runes;
+    if (!runes) throw new Error(`aura ${c.spell}: a Death Knight without the runner's runes (IsBaseRuneSlotsOnCooldown P l.13853–13860)`);
+    return runes.runes.every((r) => r.base !== RUNE.BLOOD || r.readyAt > c.ev.at);
+  },
+};
+
+/** Death Rune Mastery's SpellIconID (DK l.2685–2686). */
+const ICON_DEATH_RUNE_MASTERY = 2622;
+/** Load (DK l.2657–2660): the script loads for a player Death Knight owner only; another owner's aura would run without it. */
+const deathRuneLoads = (holder: Unit): void => {
+  if (holder.kind !== "player" || holder.cls !== "deathknight") throw new Error(`spell_dk_death_rune on ${holder.name}: an owner the script does not load for (DK l.2657–2660) is not built`);
+};
+
+// -49208 Reaping, -49467 Death Rune Mastery, -54639 Blood of the North (DK l.2652–2723). Held as a sheet's passive aura; its
+// periodic timer is the runner's (CasterState.passiveTicks).
+auraScripts["spell_dk_death_rune"] = {
+  casts: SCRIPT_CASTS.spell_dk_death_rune,
+  // CheckProc (l.2662–2673): a player Death Knight acts.
+  checkProc: (c) => {
+    deathRuneLoads(c.holder);
+    return c.ev.actor.kind === "player" && c.ev.actor.cls === "deathknight";
+  },
+  // HandleProc (l.2675–2711), OnProc: the timer reset, then the runes that just went on cooldown.
+  proc: (c) => {
+    const state = casterState(c.ev.actor);
+    if (!state?.runes) throw new Error(`aura ${c.spell}: its actor has no runes`);
+    const timer = state.passiveTicks[c.spell];
+    if (!timer || c.held) throw new Error(`aura ${c.spell}: only the sheet's passive death-rune aura is built (its periodic timer, runner.ts passiveTimers)`);
+    // aurEff->ResetPeriodic(true) (l.2683; SpellAuraEffects.h l.89): the tick count 0, the timer at a full amplitude.
+    timer.next = c.ev.at + timer.every;
+    const mastery = c.record.icon === ICON_DEATH_RUNE_MASTERY;
+    let left = mastery ? 2 : 1;
+    for (let i = 0; i < 6 && left; i++) {
+      const r = state.runes.runes[i]!;
+      // Death Rune Mastery skips the base blood slots, the others take only them (l.2691–2702).
+      if (mastery ? r.base === RUNE.BLOOD : r.base !== RUNE.BLOOD) continue;
+      // GetRuneCooldown(i) == GetRuneBaseCooldown(i, false): it went on cooldown at this ms (l.2704–2707).
+      if (!runeJustUsed(c.world, c.ev.actor, state.runes, i, c.ev.at)) continue;
+      left--;
+      // AddRuneByAuraEffect(i, RUNE_DEATH, aurEff) (l.2709): a passive aura, not SPELL_AURA_CONVERT_RUNE.
+      convertRune(c.world, c.ev.actor, state.runes, i, RUNE.DEATH, { key: passiveKey(c.spell), passive: true, convertRune: false });
+    }
+  },
+  // PeriodicTick (l.2713–2716): RemoveRunesByAuraEffect.
+  effectPeriodic: {
+    0: (c) => {
+      deathRuneLoads(c.holder);
+      const runes = casterState(c.holder)?.runes;
+      if (!runes) throw new Error(`aura ${c.spell}: its holder has no runes`);
+      removeRunesByAura(c.world, c.holder, runes, passiveKey(c.spell));
+    },
+  },
+};
+
+/** SPELL_DK_GLYPH_OF_DISEASE, _BLOOD_PLAGUE, _FROST_FEVER, _ICY_TALONS_TALENT_R1, _CRYPT_FEVER_R1, _EBON_PLAGUE_R1 (DK l.53–79). */
+const GLYPH_OF_DISEASE = 63334, BLOOD_PLAGUE = 55078, FROST_FEVER = 55095, ICY_TALONS_R1 = 50880, CRYPT_FEVER_R1 = 50508, EBON_PLAGUE_R1 = 51726;
+
+/** Unit::GetAura(spell, casterGUID): the aura of that spell the caster put on the unit. */
+const auraBy = (unit: Unit, spell: number, caster: Unit): Aura | undefined => unit.auras.find((a) => a.spell === spell && a.source === caster.id);
+/**
+ * Unit::GetAuraOfRankedSpell: an aura of any rank of the chain (by the caster, when given), its spell id; without a caster also the
+ * unit's sheet passives (its own talents, which the sheet holds).
+ */
+const rankedOn = (unit: Unit, first: number, caster?: Unit): number | undefined => {
+  const chain = chainOf(first);
+  if (!chain.length) throw new Error(`spell ${first}: no rank chain exported (data.ts chainOf)`);
+  return unit.auras.find((a) => chain.includes(a.spell) && (!caster || a.source === caster.id))?.spell
+    ?? (caster ? undefined : (unit.sheet?.auras ?? []).find((id) => chain.includes(id)));
+};
+
+// 50842 Pestilence (DK l.1909–1969): OnEffectHitTarget on effect 2, SPELL_EFFECT_SCRIPT_EFFECT (l.1967), at each unit of the area
+// around the explicit target, the explicit target among them (cast.ts selectTargets).
+spellScripts["spell_dk_pestilence"] = {
+  casts: SCRIPT_CASTS.spell_dk_pestilence,
+  effectHitTarget: {
+    2: (world, caster, hitUnit, _spell, _value, at, explicit) => {
+      // GetExplTargetUnit (l.1928–1930).
+      const target = explicit;
+      if (!target) return;
+      if (target !== hitUnit) {
+        // Spread on others (l.1933–1942): CastSpell(hitUnit, disease, true) for each the caster put on the explicit target.
+        if (auraBy(target, BLOOD_PLAGUE, caster)) castTriggered(world, caster, hitUnit, BLOOD_PLAGUE, at);
+        if (auraBy(target, FROST_FEVER, caster)) castTriggered(world, caster, hitUnit, FROST_FEVER, at);
+        return;
+      }
+      // Refresh on the target with the Glyph of Disease (l.1944–1962): caster->GetAura(63334), the sheet's glyph aura.
+      if (!holds(caster, GLYPH_OF_DISEASE)) return;
+      const plague = auraBy(target, BLOOD_PLAGUE, caster);
+      if (plague) refreshDuration(world, target, plague, at);
+      const fever = auraBy(target, FROST_FEVER, caster);
+      if (fever) {
+        refreshDuration(world, target, fever, at);
+        // GetAuraOfRankedSpell(ICY_TALONS_R1) on the caster, then CastSpell(caster, its Effects[EFFECT_0].TriggerSpell, true) with that
+        // spell's own base points (l.1954–1955): the premade's 50887 triggers 58578.
+        const talons = rankedOn(caster, ICY_TALONS_R1);
+        if (talons !== undefined) castTriggered(world, caster, caster, recordOf(talons)!.effects.find((e) => e.i === 0)!.trigger, at);
+      }
+      if (rankedOn(target, EBON_PLAGUE_R1, caster) !== undefined || rankedOn(target, CRYPT_FEVER_R1, caster) !== undefined)
+        throw new Error("Pestilence's refresh of Ebon Plague or Crypt Fever (DK l.1958–1961): not in the premade, not built");
+    },
+  },
+};
+
+/** SPELL_DK_DEATH_COIL_DAMAGE, SPELL_DK_ITEM_SIGIL_VENGEFUL_HEART (DK enum l.50, l.65). */
+const DEATH_COIL_DAMAGE = 47632, SIGIL_OF_THE_VENGEFUL_HEART = 64962;
+// -47541 Death Coil (DK l.1385–1436; spell_script_names −47541, the kit's rank 5 49895): OnEffectHitTarget on effect 0,
+// SPELL_EFFECT_DUMMY (l.1434). Its CheckCast (l.1414–1429) asks that an enemy be in front (facing is not built in the runner,
+// castable.ts; the bots face their target) and that a friendly target be undead.
+spellScripts["spell_dk_death_coil"] = {
+  casts: SCRIPT_CASTS.spell_dk_death_coil,
+  effectHitTarget: {
+    0: (world, caster, target, _spell, value, at) => {
+      // int32 damage = GetEffectValue() (l.1396).
+      let damage = value;
+      // IsFriendlyTo (l.1400): in the fights a player is the caster's friend, a creature its enemy. The heal at a friendly undead,
+      // CastCustomSpell(47633, damage × 1.5) (l.1402–1403), has no target in S2: not built.
+      if (target.kind === "player") throw new Error(`Death Coil at ${target.name}: its heal 47633 at a friendly undead (DK l.1400–1404) is not built`);
+      // The Sigil of the Vengeful Heart's effect 1 base amount (l.1407–1408): not the premade's relic (71228), not built.
+      if (holds(caster, SIGIL_OF_THE_VENGEFUL_HEART)) throw new Error("Death Coil with the Sigil of the Vengeful Heart 64962 (DK l.1407–1408) is not built");
+      // CastCustomSpell(target, 47632, &damage, nullptr, nullptr, true): triggered, the damage its base point 0 (l.1409).
+      castTriggered(world, caster, target, DEATH_COIL_DAMAGE, at, { amounts: { 0: damage } });
+    },
+  },
+};

@@ -1,7 +1,7 @@
 // The Fire Mage's AzerothCore scripts (stage S1b), from .pb-build/src/server/scripts/Spells/spell_mage.cpp (MAGE),
 // registered by their spell_script_names names into hooks.ts. Each cites its class and lines.
 
-import type { Aura, Unit } from "../../types.ts";
+import type { Aura } from "../../types.ts";
 import { emit } from "../../world.ts";
 import { unitRng } from "../../rng.ts";
 import { castTriggered, queueCast, queueTime } from "../cast.ts";
@@ -10,14 +10,11 @@ import { maxTicks } from "../auras.ts";
 import { AURA, auraKey, heldAmount, passiveKey } from "../mods.ts";
 import { powerCostOf } from "../damage.ts";
 import { rollChance } from "../rolls.ts";
-import { HIT, PROC } from "../procs.ts";
+import { eventSpell, HIT, PROC } from "../procs.ts";
 import { casterState } from "../state.ts";
 import { auraScripts, spellScripts } from "../hooks.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
-
-const f = Math.fround;
-/** CalculatePct (Util.h l.52–55): T(base × float(pct) / 100.0f), here an integer T (truncated). */
-const pctOf = (base: number, pct: number): number => Math.trunc(f(f(base * pct) / 100));
+import { auraEffectByIcon, holds, pctOf, scriptState } from "./common.ts";
 
 const MISSILE_BARRAGE_PROC = 44401, IGNITE = 12654, EMPOWERED_FIRE_PROC = 67545;
 const HOT_STREAK_PROC = 48108, T8_4P = 64869, T10_2P = 70752, T10_2P_EFFECT = 70753;
@@ -27,35 +24,19 @@ const FAMILY_MAGE = 3, ICON_MOLTEN_SHIELDS = 16;
 /** The munching delay of CastDelayedSpellWithPeriodicAmount (U l.15957–15959), MunchingBlizzlike.Enabled = 1 (worldserver.conf.dist l.4806). */
 const MUNCHING_DELAY = 400;
 
-/** Unit::HasAura over the sheet's passive auras and the auras held. */
-const holds = (unit: Unit, spell: number): boolean => (unit.sheet?.auras ?? []).includes(spell) || unit.auras.some((a) => a.spell === spell);
-/**
- * An AuraScript's own members (spell_mage_hot_streak's _critStreak): one script object per aura, kept as plain data on
- * the holder (unit.ai.scripts), keyed by the script's name and the aura's spell.
- */
-const scriptState = (unit: Unit): Record<string, number> => ((unit.ai.scripts ??= {}) as Record<string, number>);
-/**
- * Unit::GetAuraEffect(type, family, iconId, effIndex) (U l.5597–5609): the spell of the first aura effect of that type,
- * effect index, family and SpellIconID the unit has (its sheet's passive auras, then the auras it holds), if any.
- */
-function auraEffectByIcon(unit: Unit, aura: number, family: number, icon: number, index: number): number | undefined {
-  const matches = (spell: number): boolean => { const r = recordOf(spell); return !!r && r.family === family && r.icon === icon; };
-  const passive = (unit.sheet?.auraEffects ?? []).find((e) => e.aura === aura && e.i === index && matches(e.spell));
-  if (passive) return passive.spell;
-  return unit.auras.find((a) => matches(a.spell) && recordOf(a.spell)!.effects.some((e) => e.i === index && e.aura === aura))?.spell;
-}
 
 // 12536 Clearcasting (MAGE l.1550–1573): Missile Barrage has priority for Arcane Missiles.
 auraScripts["spell_mage_clearcasting"] = {
   casts: SCRIPT_CASTS.spell_mage_clearcasting,
-  checkProc: (c) => !(c.ev.spell.family === FAMILY_MAGE && (c.ev.spell.familyFlags[0] & 0x800) && holds(c.holder, MISSILE_BARRAGE_PROC)),
+  // CheckProc (l.1554–1567): no spell (a white swing) procs it.
+  checkProc: (c) => !c.ev.spell || !(c.ev.spell.family === FAMILY_MAGE && (c.ev.spell.familyFlags[0] & 0x800) && holds(c.holder, MISSILE_BARRAGE_PROC)),
 };
 
 // -11119 Ignite (MAGE l.709–763).
 auraScripts["spell_mage_ignite"] = {
   casts: SCRIPT_CASTS.spell_mage_ignite,
   // CheckProc (l.719–741): an actor and a proc target, a damage info with a spell, not Molten Armor's damage.
-  checkProc: (c) => c.ev.target !== null && c.ev.damage !== null && !(c.ev.spell.familyFlags[1] & 0x8),
+  checkProc: (c) => c.ev.target !== null && c.ev.damage !== null && c.ev.spell !== null && !(c.ev.spell.familyFlags[1] & 0x8),
   effectProc: {
     0: (c) => {
       // HandleProc (l.743–756): 8 % per rank (SpellInfo::GetRank, 1 outside a chain, SI l.2927–2932) of the damage info's
@@ -98,8 +79,8 @@ auraScripts["spell_mage_ignite"] = {
 // -31656 Empowered Fire (MAGE l.1086–1122): on Ignite's ticks, 2 % of base mana (67545 effect 0's value) through 67545.
 auraScripts["spell_mage_empowered_fire"] = {
   casts: SCRIPT_CASTS.spell_mage_empowered_fire,
-  // CheckProc (l.1096–1104): only Ignite.
-  checkProc: (c) => c.ev.spell.id === IGNITE,
+  // CheckProc (l.1096–1104): a spell, and only Ignite.
+  checkProc: (c) => c.ev.spell?.id === IGNITE,
   effectProc: {
     0: (c) => {
       // HandleProc (l.1106–1115): CalcValue of 67545 effect 0 without a caster (its base points with the roll of DieSides 1),
@@ -158,11 +139,11 @@ auraScripts["spell_mage_gen_extra_effects"] = {
 // CRITICAL), cooldown 8 ms.
 auraScripts["spell_mage_master_of_elements"] = {
   casts: SCRIPT_CASTS.spell_mage_master_of_elements,
-  // CheckProc (l.831–838): a damage info with a spell (none at CAST and FINISH).
-  checkProc: (c) => c.ev.damage !== null,
+  // CheckProc (l.831–838): a damage info with a spell (none at CAST and FINISH, no spell for a white swing).
+  checkProc: (c) => c.ev.damage !== null && c.ev.spell !== null,
   effectProc: {
     0: (c) => {
-      let spell = c.ev.spell;
+      let spell = eventSpell(c);
       // Living Bomb's explosion costs nothing: Living Bomb's own cost of the same rank (l.846–856).
       if (spell.family === FAMILY_MAGE && spell.icon === ICON_LIVING_BOMB && !spell.cast.manaCost && !spell.cast.manaCostPct) {
         const chain = chainOf(LIVING_BOMB_R1);
@@ -185,8 +166,8 @@ auraScripts["spell_mage_master_of_elements"] = {
 // -44449 Burnout (MAGE l.209–238): its spell_proc row takes the crits of its spells, direct and periodic, cooldown 8 ms.
 auraScripts["spell_mage_burnout"] = {
   casts: SCRIPT_CASTS.spell_mage_burnout,
-  // CheckProc (l.218–221): a spell info, which every event here has.
-  checkProc: () => true,
+  // CheckProc (l.218–221): a spell info (a white swing has none).
+  checkProc: (c) => c.ev.spell !== null,
   effectProc: {
     1: (c) => {
       // HandleProc (l.223–231): int32(CalcPowerCost(GetTarget(), the event's school mask)) now, without a Spell, so
@@ -194,7 +175,7 @@ auraScripts["spell_mage_burnout"] = {
       // CalculatePct with effect 1's amount (an int32 base), drained through 44450 with this aura as the trigger.
       // eventInfo.GetSchoolMask() is the proc spell's school mask, else the damage info's (U l.315–327), and both are
       // the event spell's here, which is the mask powerCostOf reads (spell.school): the same school.
-      const mana = pctOf(Math.trunc(powerCostOf(c.holder, c.ev.spell, c.ev.cast ?? undefined)), c.amount(1));
+      const mana = pctOf(Math.trunc(powerCostOf(c.holder, eventSpell(c), c.ev.cast ?? undefined)), c.amount(1));
       castTriggered(c.world, c.holder, c.holder, BURNOUT_TRIGGER, c.ev.at, { amounts: { 0: mana }, triggeredBy: c.spell });
       return "prevent";
     },

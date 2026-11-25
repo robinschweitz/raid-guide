@@ -20,6 +20,8 @@ export function condText(l: Labels, c: Check, spell: (id: number) => string): st
     case "cooldownReady": return t(w.cooldownReady);
     case "manaBelow": return t(w.manaBelow);
     case "targetHpBelow": return t(w.targetHpBelow);
+    case "healthBelow": return t(w.healthBelow);
+    case "runicPowerAtLeast": return t(w.runicPowerAtLeast);
     case "moving": return t(c.arg ? w.moving : w.standing);
   }
 }
@@ -30,7 +32,7 @@ export function valueText(l: Labels, c: Check, value: number | boolean | null): 
   if (typeof value === "boolean") return value ? w.yes : w.no;
   if (value === null) return c.kind === "targetHpBelow" ? w.noTarget : w.noEnd;
   if (c.kind === "buffStacksAtLeast") return formatNumber(l, value, 0);
-  if (c.kind === "manaBelow" || c.kind === "targetHpBelow") return `${formatNumber(l, value, 1, true)} %`;
+  if (c.kind === "manaBelow" || c.kind === "targetHpBelow" || c.kind === "healthBelow" || c.kind === "runicPowerAtLeast") return `${formatNumber(l, value, 1, true)} %`;
   return `${formatNumber(l, value, 1, true)} s`;
 }
 
@@ -39,6 +41,7 @@ export function traceText(l: Labels, item: TraceItem, rotation: ResolvedRotation
   const w = l.rotation;
   if ("off" in item) return w.traceOff;
   if ("refused" in item) return fill(w.traceRefused, { reason: w.refusals[item.refused] });
+  if ("queued" in item) return w.traceQueued;
   const check = rotation?.entries.find((e) => e.id === item.entry)?.when[item.cond];
   if (!check) throw new Error(`the trace names condition ${item.cond} of entry "${item.entry}", which the run's rotation does not have`);
   return fill(w.traceFailed, { condition: condText(l, check, spell), value: valueText(l, check, item.value) });

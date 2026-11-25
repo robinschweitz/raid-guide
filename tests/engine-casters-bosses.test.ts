@@ -28,11 +28,13 @@ test("with casters false nobody casts through the runner", () => {
   assert.ok(world.units.every((u) => !casterState(u)));
 });
 
-test("with casters, the Fire Mage casts through the runner at the kill order's target, the others keep their models", () => {
+test("with casters, the Fire Mage casts through the runner at the kill order's target, Valdris too (S2c1 Task 12), the others keep their models", () => {
   const { world, systems } = buildScenario({ playbook: book("marrowgar"), seed: 1, start: "pull", difficulty: "10n", casters: true });
   const mage = mageOf(world);
   assert.ok(casterState(mage) && mage.ai.rotation, "the mage is enabled");
-  assert.ok(world.units.filter((u) => u.kind === "player" && u !== mage).every((u) => !casterState(u)), "nobody else is");
+  const valdris = world.units.find((u) => u.name === "Valdris")!;
+  assert.ok(casterState(valdris) && valdris.ai.rotation, "Valdris is enabled (deathknight:tank, blood-dk.json)");
+  assert.ok(world.units.filter((u) => u.kind === "player" && u !== mage && u !== valdris).every((u) => !casterState(u)), "nobody else is");
   run(world, 40_000, systems);
   const mine = eventsOf(world.events, "damage").filter((e) => e.source === mage.id);
   assert.ok(mine.length > 0 && mine.every((e) => e.spell !== 0), "the mage's damage is its spells', never the model's");
@@ -42,11 +44,12 @@ test("with casters, the Fire Mage casts through the runner at the kill order's t
   if ("target" in aim) assert.ok(world.units[aim.target]!.alive);
 });
 
-test("the human's character is never enabled", () => {
+test("the human's character casts through the runner with its kit but no rotation: never decided for (S2c2 Task 4)", () => {
   const { world } = buildScenario({ playbook: book("deathwhisper"), seed: 1, start: "pull", difficulty: "10n", casters: true, controlled: "ranged" });
   const mage = mageOf(world);
   assert.equal(mage.ai.controlled, true, "the ranged slot's first member is the mage (DEFAULT_RAID)");
-  assert.equal(casterState(mage), undefined);
+  assert.ok(casterState(mage));
+  assert.equal(mage.ai.rotation, undefined);
 });
 
 /** Runs until the mage has a cast with a cast time under way (at most 60 s). */

@@ -18,10 +18,12 @@
 //   cast time and power left, SMSG_SPELL_GO's power left, decoded by tools/parity-spells-decode.ts. A cast counts as
 //   done only when the server's SMSG_SPELL_GO of that spell by the player came.
 
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { PacketReader } from "../src/net/PacketReader.ts";
 import { RAID_BUFFS, specOf } from "../src/engine/character/specs.ts";
+import {
+  agent, Buffs, freeCode, guidOf, lua, markPackets, onPackets, packetsOf, playerGuid, received, say, sleep, waitFor, type Received,
+} from "./parity-drive.ts";
 import {
   decodeSpellGo, decodeSpellLogMiss, decodeSpellNonMeleeDamageLog, decodeSpellStart, parseRows, type Row,
 } from "./parity-spells-decode.ts";
@@ -41,8 +43,8 @@ export const DUMMY_ENTRY = 31146;
  * 20 yd is in range for both on the row's range alone, whatever the reaches.
  */
 export const DISTANCE = 20;
-/** The page's packet log keeps this many entries (src/browser/Automation.ts l.119) and cuts each payload at 4096 bytes (l.157). */
-export const PACKET_LOG = 3000;
+// The drive's parts S1b2's tests import from here (moved to tools/parity-drive.ts in S2b).
+export { buffsDue, PACKET_LOG, received, type PacketEntry, type Received } from "./parity-drive.ts";
 const OUT = "tests/fixtures/spells";
 
 // ------------------------------------------------------------------ the Lua the tool runs in the interface
@@ -54,9 +56,10 @@ const OUT = "tests/fixtures/spells";
  * - S: the player's cast that went off, with the GCD's duration in ms the client shows then (GetSpellCooldown).
  * UI errors (UI_ERROR_MESSAGE, how the client reports SMSG_CAST_FAILED, src/world/Spells.ts l.128–136) are kept apart.
  * `ParitySpells.has(unit, id, mine)`: an aura on the unit (UnitBuff for the player, UnitDebuff else), by spell ID,
- * cast by the player when `mine`.
+ * cast by the player when `mine`. `gcdSpell`: the spell whose cooldown shows the GCD in the S rows (S2b's Death Knight
+ * passes Blood Strike); COLLECTOR is the mage's.
  */
-export const COLLECTOR = `if not ParitySpells then
+export const collectorFor = (gcdSpell: number): string => `if not ParitySpells then
   ParitySpells = { rows = {}, errors = {} }
   function ParitySpells.has(unit, id, mine)
     local query = unit == "player" and UnitBuff or UnitDebuff
@@ -83,11 +86,12 @@ export const COLLECTOR = `if not ParitySpells then
       local _, _, _, _, s, e = UnitCastingInfo("player")
       P.rows[#P.rows + 1] = table.concat({ "C", string.format("%.3f", GetTime()), tostring((select(2, ...))), tostring(s and e and e - s) }, "\\t")
     elseif (...) == "player" then
-      local _, d = GetSpellCooldown((GetSpellInfo(${KIT.fireball})))
+      local _, d = GetSpellCooldown((GetSpellInfo(${gcdSpell})))
       P.rows[#P.rows + 1] = table.concat({ "S", string.format("%.3f", GetTime()), tostring((select(2, ...))), tostring(math.floor((d or 0) * 1000 + 0.5)) }, "\\t")
     end
   end)
 end`;
+export const COLLECTOR = collectorFor(KIT.fireball);
 /** The collector's rows since the last drain. */
 export const DRAIN = "local P = ParitySpells local r = P.rows P.rows = {} return table.concat(r, '\\n')";
 /** The UI errors since the last drain. */
@@ -100,7 +104,7 @@ export const DRAIN_ERRORS = "local P = ParitySpells local e = P.errors P.errors 
  */
 export const castCode = (id: number): string => `ParitySpells.errors = {} CastSpellByID(${id})`;
 /** No cast, no channel, no GCD (the client's: it starts when the cast is sent, src/world/Casting.ts `sent`). */
-export const FREE = `not UnitCastingInfo('player') and not UnitChannelInfo('player') and select(2, GetSpellCooldown((GetSpellInfo(${KIT.fireball})))) == 0`;
+export const FREE = freeCode(KIT.fireball);
 /** What the program decides on, as `nextSpell` reads it (one call). */
 export const PROGRAM_STATE = `local P = ParitySpells return P.has('player', ${AURA.hotStreak}), P.has('target', ${AURA.livingBomb}, true), P.has('target', ${AURA.improvedScorch}), select(2, GetSpellCooldown((GetSpellInfo(${KIT.fireBlast})))) == 0`;
 /**
@@ -108,10 +112,11 @@ export const PROGRAM_STATE = `local P = ParitySpells return P.has('player', ${AU
  * src/world/SpellApi.ts spellAt l.49–61: the first known spell of that name), as "id=known=resolved". Only the name
  * lookups (GetSpellCooldown of a name) use the resolution; the casts go by ID (castCode).
  */
-export const KIT_CHECK = `local out = {} for _, id in ipairs({ ${Object.values(KIT).join(", ")} }) do
+export const kitCheckFor = (ids: readonly number[]): string => `local out = {} for _, id in ipairs({ ${ids.join(", ")} }) do
   local name = GetSpellInfo(id) local link = name and GetSpellLink(name)
   out[#out + 1] = id .. "=" .. (IsSpellKnown(id) and 1 or 0) .. "=" .. tostring(link and link:match("Hspell:(%d+)"))
 end return table.concat(out, " ")`;
+export const KIT_CHECK = kitCheckFor(Object.values(KIT));
 
 /** The kit spells the character cannot cast, from KIT_CHECK's answer: those it does not know. */
 export function kitGaps(answer: string): string[] {
@@ -150,25 +155,6 @@ export function behind(p: { x: number; y: number; z: number; facing: number }, d
 }
 
 // ------------------------------------------------------------------ the page's packet log
-
-export interface PacketEntry { seq: number; dir: "in" | "out"; opcode: string; size: number; hex: string }
-export interface Received { opcode: string; hex: string }
-
-/**
- * The server's packets of these opcodes from an `agent.ts packets --since <since>` answer (src/browser/Automation.ts
- * Log.since, l.77–81). Lost packets are an error, never a gap: more than PACKET_LOG since `since` (the log dropped
- * the oldest), or a payload cut at 4096 bytes (l.157).
- */
-export function received(answer: { last: number; entries: PacketEntry[] }, since: number, opcodes: readonly string[]): Received[] {
-  if (answer.last - since > PACKET_LOG) throw new Error(`${answer.last - since} packets since ${since}: the page's log keeps ${PACKET_LOG}, some are lost`);
-  const out: Received[] = [];
-  for (const p of answer.entries) {
-    if (p.seq <= since || p.dir !== "in" || !opcodes.includes(p.opcode)) continue;
-    if (p.hex.length !== p.size * 2) throw new Error(`${p.opcode} #${p.seq}: ${p.size} bytes, the log kept ${p.hex.length / 2}`);
-    out.push({ opcode: p.opcode, hex: p.hex });
-  }
-  return out;
-}
 
 /** The caster of SMSG_SPELL_START or SMSG_SPELL_GO: the second packed GUID (Spell.cpp l.4942, l.5042). */
 export function casterOf(hex: string): bigint {
@@ -256,24 +242,6 @@ const DAMAGE_OPCODES = ["SMSG_SPELLNONMELEEDAMAGELOG", "SMSG_SPELLLOGMISS"] as c
 
 // ------------------------------------------------------------------ the drive
 
-/** One `node tools/agent.ts` command; its JSON answer. A failed command (non-zero exit) throws with its message. */
-function agent(args: string[], timeoutMs = 60_000): Record<string, unknown> {
-  // The process gets its own limit beyond the gateway's (agent.ts waits timeoutMs + 5 s): a hung agent must not hang the tool.
-  const out = execFileSync("node", ["tools/agent.ts", ...args, "--timeout", String(timeoutMs)], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: timeoutMs + 30_000 });
-  return JSON.parse(out) as Record<string, unknown>;
-}
-function lua(code: string): unknown[] {
-  const answer = agent(["lua", code]) as { ok: boolean; values?: unknown[]; error?: string };
-  if (!answer.ok) throw new Error(`lua failed: ${answer.error ?? "no error text"}\n${code}`);
-  return answer.values ?? [];
-}
-/** `agent.ts wait` answers { ok: false } when the condition did not come true in time (Automation.ts l.471). */
-function waitFor(condition: string, timeoutMs: number): void {
-  const answer = agent(["wait", condition], timeoutMs) as { ok: boolean };
-  if (!answer.ok) throw new Error(`timed out after ${timeoutMs} ms waiting for: ${condition}`);
-}
-const say = (commands: string[]) => lua(commands.map((c) => `SendChatMessage(${JSON.stringify(c)}, "SAY")`).join(" "));
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const drain = (): Row[] => parseRows(String(lua(DRAIN)[0] ?? ""));
 const waitFree = (timeoutMs = 15_000) => waitFor(FREE, timeoutMs);
 const names = (): Record<number, string> => {
@@ -283,24 +251,10 @@ const names = (): Record<number, string> => {
 };
 const mana = (): [number, number] => lua("return UnitPower('player', 0), UnitPowerMax('player', 0)") as [number, number];
 const has = (unit: "player" | "target", id: number, mine = false): boolean => lua(`return ParitySpells.has('${unit}', ${id}, ${mine})`)[0] === true;
-const guidOf = (unit: string): bigint | undefined => { const g = lua(`return UnitGUID('${unit}')`)[0]; return typeof g === "string" ? BigInt(g) : undefined; };
 
-let packetsSince = 0;
-/** The packet log's position now: what comes after it belongs to the next cast. */
-function markPackets(): void {
-  const state = agent(["state"]) as { logs?: { packets?: number } };
-  if (typeof state.logs?.packets !== "number") throw new Error("agent state has no packet log position");
-  packetsSince = state.logs.packets;
-}
 /** The capture's merger (GoMerger): while one runs, every packet read feeds it its SMSG_SPELL_GOs, whatever the caller asked. */
 let merger: GoMerger | undefined;
-function packetsOf(opcodes: readonly string[]): Received[] {
-  const answer = agent(["packets", "--since", String(packetsSince), "--limit", String(PACKET_LOG)]) as unknown as { last: number; entries: PacketEntry[] };
-  const out = received(answer, packetsSince, opcodes);
-  merger?.received(received(answer, packetsSince, ["SMSG_SPELL_GO"]));
-  packetsSince = answer.last;
-  return out;
-}
+onPackets((answer, since) => merger?.received(received(answer, since, ["SMSG_SPELL_GO"])));
 /**
  * The start of a capture: quiet first (no cast, no GCD, then 3 s for the last crit's Ignite apply, which comes up to
  * 400 ms + a projectile's flight after the hit), then the packet log's position and an empty collector, then the merger.
@@ -324,53 +278,7 @@ function take(): Row[] {
 
 /** The buffs the setup applies, in its order (tools/parity-character.ts setup). */
 const BUFFS = [...specOf("mage", "ranged").self, ...RAID_BUFFS];
-/** Lua: the ids among `ids` that are missing on the player or end within `marginS` seconds (a permanent one, duration 0, never ends). */
-export const buffsDue = (ids: readonly number[], marginS: number): string => `local due = {} for _, want in ipairs({ ${ids.join(", ")} }) do
-  local ok = false
-  for i = 1, 40 do
-    local name, _, _, _, _, d, x, _, _, _, id = UnitBuff('player', i)
-    if not name then break end
-    if id == want then ok = d == 0 or x - GetTime() > ${marginS} break end
-  end
-  if not ok then due[#due + 1] = want end
-end return table.concat(due, ' ')`;
-const dueOf = (ids: readonly number[], marginS: number): number[] => String(lua(buffsDue(ids, marginS))[0] ?? "").split(" ").filter(Boolean).map(Number);
-/** Ids of BUFFS up on the player now. */
-const buffsUp = (): number[] => { const missing = new Set(dueOf(BUFFS, -1e9)); return BUFFS.filter((id) => !missing.has(id)); };
-
-/**
- * The buffs held through a long capture. `.aura` gives a buff its full duration (Aura::TryRefreshStackOrCreate,
- * cs_misc.cpp l.651–672), so a short one runs out: Horn of Winter 57623 lasts 2 min. Not every buff of the list is held:
- * all are applied with the player as caster, and one caster's Greater Blessings replace each other (the setup's last,
- * Wisdom 48938, stays; seen live: no 25898, no 48934). So the held set is what a full re-apply leaves, read after the
- * first one; whenever one of it is missing or ends within 20 s, the whole list is applied again in the setup's order
- * (the same end state). `.aura` acts on the selection (getSelectedUnit), so the dummy is unselected for it and
- * selected again after.
- */
-class Buffs {
-  held: number[] | undefined;
-  readonly refreshes: { t: number; due: number[] }[] = [];
-  readonly dummy: string;
-  constructor(dummy: string) { this.dummy = dummy; }
-  async keep(): Promise<void> {
-    const due = this.held ? dueOf(this.held, 20) : BUFFS;
-    if (due.length === 0) return;
-    waitFree();
-    lua("ClearTarget()");
-    await sleep(300);
-    if (guidOf("target") !== undefined) throw new Error("the target did not clear: .aura would not land on the player");
-    say(BUFFS.map((id) => `.aura ${id}`));
-    await sleep(1500);
-    const up = buffsUp();
-    if (this.held && this.held.some((id) => !up.includes(id))) throw new Error(`after a re-apply the held buffs ${this.held.join(" ")} are not all up: ${up.join(" ")}`);
-    this.held ??= up;
-    this.refreshes.push({ t: Number(lua("return GetTime()")[0]), due: [...due] });
-    agent(["camera", "--at", this.dummy, "--face"]);
-    agent(["click-unit", this.dummy]);
-    await sleep(300);
-    if (guidOf("target") !== BigInt(`0x${this.dummy}`)) throw new Error(`the dummy 0x${this.dummy} is not targeted again after the buffs`);
-  }
-}
+const mageBuffs = (dummy: string) => new Buffs(BUFFS, KIT.fireball, dummy);
 function setupDummy(): string {
   const dummy = lua("return ParitySpells and ParitySpells.dummy")[0];
   if (typeof dummy !== "string") throw new Error("no dummy of this setup is known (was the page reloaded?): run setup again");
@@ -393,11 +301,6 @@ function mustCast(id: number, player: bigint, freeMs?: number): ReturnType<typeo
   const cast = castAndWait(id, player, freeMs);
   if (!cast.go) throw new Error(`spell ${id} did not go off (no SMSG_SPELL_GO); UI errors: ${cast.errors.join("; ") || "none"}`);
   return cast;
-}
-function playerGuid(): bigint {
-  const guid = guidOf("player");
-  if (guid === undefined) throw new Error("UnitGUID('player') is nil: not in the world");
-  return guid;
 }
 
 async function setup(): Promise<void> {
@@ -462,7 +365,7 @@ async function probe(): Promise<void> {
 async function exact(): Promise<void> {
   lua(COLLECTOR);
   const player = playerGuid();
-  const buffs = new Buffs(setupDummy());
+  const buffs = mageBuffs(setupDummy());
   say([".cheat power off"]);
   const spellNames = names();
   await buffs.keep();
@@ -537,7 +440,7 @@ async function stats(): Promise<void> {
 }
 
 async function statsRun(file: string, fixture: StatsFixture, target: number, player: bigint): Promise<void> {
-  const buffs = new Buffs(setupDummy());
+  const buffs = mageBuffs(setupDummy());
   await sleep(1000);
   await buffs.keep();
   fixture.buffs ??= buffs.held!;

@@ -7,8 +7,8 @@ import { ROTATION_FILES } from "../src/engine/rotations.ts";
 
 const text = readFileSync("server/rotations/fire-mage.json", "utf8");
 
-test("the files are the rotations', by file name: fire-mage holds mage:ranged", () => {
-  assert.deepEqual(ROTATION_FILES, { "mage:ranged": "fire-mage" });
+test("the files are the rotations', by file name: fire-mage holds mage:ranged, blood-dk deathknight:tank (S2c1 Task 12)", () => {
+  assert.deepEqual(ROTATION_FILES, { "mage:ranged": "fire-mage", "deathknight:tank": "blood-dk" });
   assert.deepEqual(rotationFile("fire-mage"), { status: 200, text: "ok", spec: "mage:ranged" });
   assert.equal(rotationFile("Fire_Mage").status, 400);
   assert.equal(rotationFile("frost-mage").status, 404);
