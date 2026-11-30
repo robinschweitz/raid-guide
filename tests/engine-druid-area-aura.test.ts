@@ -4,14 +4,15 @@ import { run } from "../src/engine/world.ts";
 import { spellInfo } from "../src/engine/spells/data.ts";
 import { healingTaken } from "../src/engine/spells/heal.ts";
 import { casterState, enableCaster } from "../src/engine/spells/runner.ts";
-import { heal, kill } from "../src/engine/combat.ts";
-import { isInPartyWith } from "../src/engine/spells/friendly.ts";
+import { addAura, heal, kill } from "../src/engine/combat.ts";
+import { updateAreaTargets } from "../src/engine/spells/areaAura.ts";
+import { isInPartyWith, isValidAssistTarget } from "../src/engine/spells/friendly.ts";
 import { buildScenario } from "../src/engine/scenario.ts";
 import { goldenPlaybook } from "../tools/golden.ts";
 import { druidLab } from "./druid-helpers.ts";
 
 const f = Math.fround;
-const TREE_AURA = 34123, DEVOTION_AURA = 48942, ABOMINATIONS_MIGHT = 53138;
+const TREE_AURA = 34123, DEVOTION_AURA = 48942, ABOMINATIONS_MIGHT = 53138, DOMINATE_MIND = 71289;
 
 test("Tree of Life's 34123: the raid within 100 yd holds it from the first map (ApplyForTargets), +6 % healing taken (GetMaxPositiveAuraModifier)", () => {
   const { world, druid, tank, mage, systems } = druidLab(() => null, { enable: true });
@@ -64,4 +65,35 @@ test("raid subgroups: five per group in the raid's order (scenario.ts); IsInPart
   const players = world.units.filter((u) => u.kind === "player");
   assert.deepEqual(players.map((u) => u.group), [1, 1, 1, 1, 1, 2, 2, 2, 2, 2]);
   assert.ok(isInPartyWith(players[0]!, players[4]!) && !isInPartyWith(players[4]!, players[5]!));
+});
+
+test("a player under Dominate Mind is out of the map: its charmer, Lady Deathwhisper, is not in raid with the owner (IsInRaidWith U l.14758–14778, AnyGroupedUnitInObjectRangeCheck GN l.1034–1052)", () => {
+  const { world, druid, tank, mage, dummy, systems } = druidLab(() => null, { enable: true });
+  run(world, 50, systems);
+  const area = casterState(druid)!.areaAuras[0]!;
+  world.boss = "deathwhisper"; // its module's charm, Dominate Mind 71289 (BossModule.charms); the dummy stands in for her as the charmer
+  addAura(world, mage, DOMINATE_MIND, 12000, dummy);
+  updateAreaTargets(world, druid, area, world.time);
+  assert.ok(!mage.auras.some((a) => a.spell === TREE_AURA), "the charmed mage leaves the map");
+  assert.ok(tank.auras.some((a) => a.spell === TREE_AURA), "the tank stays");
+  // Both under the same charmer: GetCharmerOrOwnerOrSelf is the same unit (l.14765), and neither is hostile to the other.
+  addAura(world, druid, DOMINATE_MIND, 12000, dummy);
+  updateAreaTargets(world, druid, area, world.time);
+  assert.ok(mage.auras.some((a) => a.spell === TREE_AURA), "the mage, charmed by the same charmer, is in the charmed owner's map");
+  assert.ok(!tank.auras.some((a) => a.spell === TREE_AURA), "the tank is not");
+});
+
+test("IsValidAssistTarget with a charm: a charmed player is hostile to the raid, friendly to its charmer and to those under the same charmer (U l.6894–6902, l.10742–10745)", () => {
+  const { world, druid, tank, mage, dummy } = druidLab(() => null, { enable: true });
+  world.boss = "deathwhisper";
+  assert.equal(isValidAssistTarget(world, druid, mage), true);
+  addAura(world, mage, DOMINATE_MIND, 12000, dummy);
+  assert.equal(isValidAssistTarget(world, druid, mage), false);
+  assert.equal(isValidAssistTarget(world, mage, druid), false);
+  assert.equal(isValidAssistTarget(world, mage, mage), true);
+  assert.equal(isValidAssistTarget(world, mage, dummy), true, "its charmer");
+  assert.equal(isValidAssistTarget(world, druid, tank), true);
+  addAura(world, druid, DOMINATE_MIND, 12000, dummy);
+  assert.equal(isValidAssistTarget(world, druid, mage), true, "the same charmer");
+  assert.equal(isValidAssistTarget(world, druid, tank), false);
 });

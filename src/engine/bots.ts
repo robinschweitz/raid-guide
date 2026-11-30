@@ -30,6 +30,7 @@ import { overThreat } from "./threatHold.ts";
 import { canCast, requestCast } from "./spells/runner.ts";
 import { INTERRUPT, KITS, MELEE_SPECS } from "./character/specs.ts";
 import { startAttack, stopAttack } from "./spells/swing.ts";
+import { healTarget } from "./healTarget.ts";
 
 export { MODELS } from "./models.ts";
 
@@ -460,6 +461,17 @@ export const bots: System = (world) => {
 
     // Out of the fight its runner swing ends (the victim's death or the evade: the attackers' AttackStop, U l.7269–7300).
     if (!fighting) { if (spells) stopAttack(bot); continue; }
+    // A healer of the spell runner (S3c1) heals through its rotation (casters.ts casterDecider): each entry names its target, the
+    // chooser's pick inside the slot's pool among them (healTarget.ts). It faces the pick, as the healer model faces whom it heals.
+    // The playbook moves it: PB's "reach party member to heal" (PB Ai/Class/Druid/Strategy/RestoDruidStrategy.cpp l.22–24) is not
+    // followed (AGENTS.md: during a run only the plan moves a bot). A charmed runner healer keeps the model's heal at the boss above,
+    // as a charmed runner tank keeps the model's swing.
+    if (spells && bot.role === "healer") {
+      const pick = healTarget(world, bot);
+      if (pick && pick !== bot) faceTo(bot, pick);
+      setAim(bot, { heal: true });
+      continue;
+    }
     const model = MODELS[bot.role];
     if (model.hps > 0) {
       const hurt = inWorld(world)

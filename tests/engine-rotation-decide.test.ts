@@ -1,7 +1,7 @@
 // S1c Task 4: decide(view, rotation) is pure; it returns the chosen entry and, per entry above it, why not.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decide, loadRotation, type Rotation } from "../src/engine/rotation.ts";
+import { decide, loadRotation, type EntryTarget, type Rotation } from "../src/engine/rotation.ts";
 import type { CastRefusal } from "../src/engine/spells/castable.ts";
 import type { CasterView } from "../src/engine/spells/view.ts";
 
@@ -119,4 +119,50 @@ test("a view without the castability of an entry's spell is an error", () => {
   const v = view({ debuffs: [bomb] });
   delete v.castable[F];
   assert.throws(() => decide(v, R), /no castability for spell 42833/);
+});
+
+// S3c1 Task 3: one view per entry target, the healing profiles, the HoT and count conditions.
+const HEALER = loadRotation({ spec: "druid:healer", source: SOURCE, entries: [
+  { id: "lb-mt", cast: "lifebloom", target: "mainTank", profile: "tank", when: [{ hot: "lifebloom", stacksBelow: 3 }] },
+  { id: "rejuv", cast: "rejuvenation", target: "heal", when: [{ hot: "rejuvenation", up: false }] },
+  { id: "nourish", cast: "nourish", target: "heal", when: [{ targetHpBelow: 85 }] },
+  { id: "bark", cast: "barkskin", target: "self", when: [{ healthBelow: 50 }] },
+] });
+const FREE_DRUID = Object.fromEntries(HEALER.spells.map((s) => [s, null])) as Record<number, CastRefusal | null>;
+/** One view per entry target: the main tank 1, the pick 2, the caster 4. */
+const views = (by: Partial<Record<EntryTarget, Partial<CasterView>>> = {}) => (kind: EntryTarget): CasterView =>
+  view({ unit: 4, target: kind === "heal" ? 2 : kind === "mainTank" ? 1 : kind === "self" ? 4 : null, castable: FREE_DRUID, ...by[kind] });
+
+test("each entry reads and aims at its own target's view", () => {
+  const d = decide(views({ heal: { targetHp: 60, debuffs: [{ spell: 48441, remains: 9000, stacks: 1 }] } }), HEALER, "raid");
+  assert.deepEqual(d, { entry: "nourish", intent: { spell: 50464, target: 2 }, above: [{ entry: "rejuv", cond: 0, value: true }] });
+});
+
+test("the other profile's entries are passed over without a trace; tank: Lifebloom at the main tank below 3 stacks", () => {
+  assert.equal(decide(views(), HEALER, "raid").entry, "rejuv");
+  const d = decide(views({ mainTank: { debuffs: [{ spell: 48451, remains: 5000, stacks: 2 }] } }), HEALER, "tank");
+  assert.deepEqual(d.intent, { spell: 48451, target: 1 });
+  const full = decide(views({ mainTank: { debuffs: [{ spell: 48451, remains: 5000, stacks: 3 }] } }), HEALER, "tank");
+  assert.deepEqual(full.above[0], { entry: "lb-mt", cond: 0, value: 3 });
+});
+
+test("a HoT on its way counts as up (the cast under way, view.pending)", () => {
+  const d = decide(views({ heal: { pending: [{ spell: 48441, remains: 15000, stacks: 1 }], targetHp: 90 } }), HEALER, "raid");
+  assert.equal(d.entry, null);
+});
+
+test("the count condition reads view.poolHp, at or below (AoeHealValues.cpp l.38–40)", () => {
+  const WG = loadRotation({ spec: "druid:healer", source: SOURCE, entries: [{ id: "wg", cast: "wildGrowth", target: "heal", when: [{ membersBelow: 85, count: 3 }] }] });
+  const free = Object.fromEntries(WG.spells.map((s) => [s, null])) as Record<number, CastRefusal | null>;
+  assert.equal(decide(view({ castable: free, poolHp: [85, 80, 40, 100] }), WG).entry, "wg");
+  assert.deepEqual(decide(view({ castable: free, poolHp: [86, 80, 40] }), WG).above, [{ entry: "wg", cond: 0, value: 2 }]);
+  assert.deepEqual(decide(view({ castable: free }), WG).above, [{ entry: "wg", cond: 0, value: 0 }]);
+});
+
+test("a rotation with profiles needs one", () => {
+  assert.throws(() => decide(views(), HEALER), /profile/);
+});
+
+test("one view as before: every entry without a target reads it (the Fire Mage's rotation unchanged)", () => {
+  assert.equal(decide(view(), R).entry, "living-bomb");
 });

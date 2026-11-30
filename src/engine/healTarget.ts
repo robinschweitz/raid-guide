@@ -1,0 +1,183 @@
+// Whom a healer bot of the spell runner heals (stage S3c1, docs/superpowers/specs/2026-11-25-resto-druid-s3-design.md "Whom to heal",
+// "The pool"): the healer slot's pool (playbook.ts Slot.healPool), and inside it mod-playerbots' chooser (healTarget). The pool
+// also names the rotation's healing profile: a pool of tanks only heals as the guide's tank healer, any other as its raid healer
+// (Fable's decision 1, 30 Nov 2026: our reading of "chosen by the fight's damage pattern", the owner's pool being that choice).
+
+import type { HealPoolMember, Playbook, Slot } from "./playbook.ts";
+import type { Aura, Unit, World } from "./types.ts";
+import { inWorld } from "./world.ts";
+import { bossOf } from "./bosses/index.ts";
+import { hasAura } from "./combat.ts";
+import { dispelOf } from "./spells/dispel.ts";
+import { ATTR, recordHasAttr, recordOf, spellInfo } from "./spells/data.ts";
+import { isPositiveSpell } from "./spells/procs.ts";
+import { isInRaidWith } from "./spells/friendly.ts";
+
+export const HEAL_POOL_MEMBERS: readonly HealPoolMember[] = ["mainTank", "tanks", "raid", "group:1", "group:2", "group:3", "group:4", "group:5"];
+/** A slot without the field: the whole raid, mod-playerbots' raid branch (PB Ai/Base/Value/PartyMemberToHeal.cpp l.77–135). */
+export const ABSENT_HEAL_POOL: readonly HealPoolMember[] = ["raid"];
+/** The rotation's healing profiles (rotation.ts Entry.profile). */
+export type HealProfile = "raid" | "tank";
+
+/** Why a healPool is not valid, or null. */
+export function healPoolProblem(pool: unknown): string | null {
+  if (!Array.isArray(pool)) return "healPool is not a list";
+  if (pool.length === 0) return "healPool is empty";
+  for (const m of pool) if (!HEAL_POOL_MEMBERS.includes(m as HealPoolMember)) return `healPool's ${JSON.stringify(m)} is not mainTank, tanks, raid or group:1 to group:5`;
+  if (new Set(pool).size !== pool.length) return "healPool names a member twice";
+  return null;
+}
+
+/** Throws on a malformed pool, or a pool on a slot whose `who` is not a healer (buildScenario, before any bot reads it). */
+export function checkHealPools(book: Playbook): void {
+  for (const slot of book.slots) {
+    if (slot.healPool === undefined) continue;
+    if (slot.who.role !== "healer") throw new Error(`the playbook "${book.boss}": slot ${slot.id} has a healPool but is not a healer slot`);
+    const problem = healPoolProblem(slot.healPool);
+    if (problem) throw new Error(`the playbook "${book.boss}": slot ${slot.id}: ${problem}`);
+  }
+}
+
+/** A slot's pool, or the whole raid without the field (or without a slot). */
+export const healPoolOf = (slot: Slot | undefined): readonly HealPoolMember[] => slot?.healPool ?? ABSENT_HEAL_POOL;
+
+/** A unit's pool: its own slot's (RunState.slotOf), or the whole raid without a run or a slot. */
+export function poolOfUnit(world: World, unit: Unit): readonly HealPoolMember[] {
+  const slotId = world.run?.slotOf[unit.id] ?? null;
+  return healPoolOf(slotId === null ? undefined : world.playbook?.slots.find((s) => s.id === slotId));
+}
+
+/** The healing profile a pool implies: tanks only (mainTank, tanks) is tank healing, anything else raid healing (Fable's decision 1). */
+export const healProfileOf = (pool: readonly HealPoolMember[]): HealProfile => (pool.every((m) => m === "mainTank" || m === "tanks") ? "tank" : "raid");
+
+/** Whether a raid player is in the pool's union. `group:N` reads Unit.group (scenario.ts: five per group in the raid's order). */
+export function inPool(world: World, unit: Unit, pool: readonly HealPoolMember[]): boolean {
+  return pool.some((m) => m === "raid" || (m === "tanks" && unit.role === "tank") || (m === "mainTank" && world.run?.mainTank === unit.id)
+    || (m.startsWith("group:") && unit.group === Number(m.slice(6))));
+}
+
+const f = Math.fround;
+/** Playerbots.HealDistance (PBC l.422; PB PlayerbotAIConfig.cpp l.114). */
+export const HEAL_DISTANCE = 38.5;
+/**
+ * The party-member health triggers' maxima (PBC l.445–448: CriticalHealth, LowHealth, MediumHealth, AlmostFullHealth), each with
+ * minValue 0 (PB Ai/Base/Trigger/HealthTriggers.h l.87–127): nested, a member at 20 % meets all four.
+ */
+export const HEALTH_TIERS = { critical: 25, low: 45, medium: 65, almostFull: 85 } as const;
+
+/**
+ * WorldObject::GetDistance2d(obj) (O l.1322–1326): the 2D distance less both objects' sizes (GetObjectSize, UNIT_FIELD_COMBATREACH,
+ * O l.2904–2907), at least 0; floats.
+ */
+export function distance2d(a: Unit, b: Unit): number {
+  const d = f(f(f(Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y)) - a.combatReach) - b.combatReach);
+  return d > 0 ? d : 0;
+}
+
+/** The boss module's charms (BossModule.charms): a charmed member is no friend (Unit::IsCharmed). */
+const charmsOf = (world: World): readonly number[] => (world.boss ? bossOf(world.boss).charms : []);
+
+/**
+ * PartyMemberToHeal::Calculate (PB Ai/Base/Value/PartyMemberToHeal.cpp l.77–136), the raid branch (l.85: in a raid every living
+ * member counts), over the healer's pool (poolOfUnit) in the raid's order (unit ids; scenario.ts adds the raid in order):
+ * - value = health percent + distance / 10, or health percent + 30 beyond HEAL_DISTANCE (l.87–95), in floats (GetHealthPct);
+ * - the lowest below 100 wins (MinValueCalculator calc(100), l.45; `probeValue < calc.minValue`, l.103: a tie keeps the first);
+ * - Check (l.139–146): not charmed (the boss module's charms), within HEAL_DISTANCE × 2.
+ * Not built, declared: line of sight (the runner checks none for any target, casters.ts); pets and charms of the members (l.108–134,
+ * none in the engine); the party branch's IsTargetOfSpellCast (a group of five or fewer is no raid group, l.85); the Warsong flag
+ * carrier (l.96–101). PB's focus branch (l.47–75) walks its focus list; ours walks the raid's order over the pool's union.
+ * Null: nobody to heal.
+ */
+export function healTarget(world: World, healer: Unit): Unit | null {
+  const pool = poolOfUnit(world, healer);
+  const charms = charmsOf(world);
+  let best: Unit | null = null, min = 100;
+  for (const u of inWorld(world)) {
+    if (u.kind !== "player" || !u.alive || !inPool(world, u, pool)) continue;
+    const health = f((100 * u.hp) / u.maxHp);
+    const d = distance2d(u, healer);
+    const value = d > HEAL_DISTANCE ? f(health + 30) : f(health + f(d / 10));
+    if (value >= min) continue;
+    if (charms.some((spell) => hasAura(u, spell)) || d >= HEAL_DISTANCE * 2) continue;
+    min = value;
+    best = u;
+  }
+  return best;
+}
+
+/** Playerbots.SightDistance (PBC l.419): AoeHealValue's reach (PB Ai/Base/Value/AoeHealValues.cpp l.35). */
+export const SIGHT_DISTANCE = 100;
+/** Playerbots.SpellDistance (PBC l.420): PartyMemberValue::Check's reach is twice it (PB Ai/Base/Value/PartyMemberValue.cpp l.112). */
+export const SPELL_DISTANCE = 28.5;
+/** Playerbots.DispelAuraDuration (PBC l.387): an aura ending sooner is not dispelled (PB Bot/PlayerbotAI.cpp l.4498–4500). */
+export const DISPEL_AURA_DURATION = 700;
+
+/**
+ * AoeHealValue (PB Ai/Base/Value/AoeHealValues.cpp l.11–43) over the pool: the health percent of each living pool member closer than
+ * SIGHT_DISTANCE (l.32–36), as `(float)health / maxHealth * 100` (l.38), for the rotation's count condition (rotation.ts membersBelow:
+ * at or below, l.39). Ours: the pool's members, not the group's (Fable, 30 Nov 2026); the distance 2D (GetDistance is 3D, declared).
+ */
+export function poolHealth(world: World, healer: Unit): number[] {
+  const pool = poolOfUnit(world, healer);
+  return inWorld(world).filter((u) => u.kind === "player" && u.alive && inPool(world, u, pool) && distance2d(healer, u) < SIGHT_DISTANCE)
+    .map((u) => f(f(f(u.hp) / f(u.maxHp)) * 100));
+}
+
+/**
+ * SpellInfo::IsPositive of an aura on a raid player, as HasAuraToDispel asks it (PlayerbotAI.cpp l.4506): a runner aura's spell
+ * (procs.ts isPositiveSpell); a boss module's aura (no `since`) cast by an enemy is a debuff (ours, the plan's: the module's spells
+ * have no SpellInfo here, and every module aura a creature puts on a player is one of its attacks). A module aura from a friend is
+ * not built: an error.
+ */
+function positiveOn(world: World, holder: Unit, aura: Aura): boolean {
+  if (aura.since !== undefined) return isPositiveSpell(spellInfo(aura.spell));
+  const source = world.units[aura.source];
+  if (source && !isInRaidWith(source, holder)) return false;
+  throw new Error(`${holder.name}'s module aura ${aura.spell} from a friend: its positivity (SpellInfo::IsPositive) is not built`);
+}
+
+/**
+ * PlayerbotAI::HasAuraToDispel (PB Bot/PlayerbotAI.cpp l.4475–4516) at a friend, for one dispel type:
+ * - a visible aura, not passive (l.4495; SPELL_ATTR0_PASSIVE);
+ * - `GetDuration() && GetDuration() < DispelAuraDuration` passes it over (l.4498–4500): an aura ending within 700 ms, and a permanent one
+ *   too (its duration is −1, below 700), so only an aura with 700 ms or more left (or exactly 0) counts;
+ * - at a friend a negative spell's only (l.4506–4508);
+ * - canDispel (l.4530–4554): the spell's Dispel is the type. Its name exceptions (Demon Skin, Mage Armor, Frost Armor, Wavering Will,
+ *   Chilled, Ice Armor, the configured whitelist) are none of the engine's curses: not built.
+ */
+function hasAuraToDispel(world: World, unit: Unit, dispelType: number): boolean {
+  return unit.auras.some((a) => {
+    if (dispelOf(a) !== dispelType) return false;
+    const record = recordOf(a.spell);
+    if (record && recordHasAttr(record, ATTR.PASSIVE)) return false;
+    const left = a.until - world.time;
+    if (left !== 0 && (left < DISPEL_AURA_DURATION || left === Infinity)) return false;
+    return !positiveOn(world, unit, a);
+  });
+}
+
+/**
+ * PartyMemberToDispel (PB Ai/Base/Value/PartyMemberToDispel.cpp l.10–30) over the pool, FindPartyMember (PB Ai/Base/Value/
+ * PartyMemberValue.cpp l.30–104):
+ * - the order: the group's members (the raid's order), the healer's own subgroup pushed to the front one by one, so reversed (l.40–50),
+ *   the others appended; then healers, tanks and the others (Unit.role for IsHeal and IsTank), each list in that order (l.67–101). No
+ *   master in the engine (l.71–72);
+ * - the predicate (l.18): alive and HasAuraToDispel (hasAuraToDispel). A charmed member is no friend (IsFriendlyTo), so a negative aura
+ *   on it does not count (l.4510): it is never chosen;
+ * - Check (PartyMemberValue.cpp l.106–114): closer than SPELL_DISTANCE × 2 (GetDistance is 3D; ours distance2d, declared).
+ * Ours: the search runs over the pool's members, as the heal pick does (Fable, 30 Nov 2026). Not built, declared: line of sight
+ * (l.113); pets. Null: nobody to cure.
+ */
+export function cureTarget(world: World, healer: Unit, dispelType: number): Unit | null {
+  const pool = poolOfUnit(world, healer);
+  const charms = charmsOf(world);
+  const members = inWorld(world).filter((u) => u.kind === "player" && inPool(world, u, pool));
+  const ordered = [...members.filter((u) => u.group === healer.group).reverse(), ...members.filter((u) => u.group !== healer.group)];
+  const lists = [ordered.filter((u) => u.role === "healer"), ordered.filter((u) => u.role === "tank"), ordered.filter((u) => u.role !== "healer" && u.role !== "tank")];
+  for (const list of lists) for (const u of list) {
+    if (!u.alive || charms.some((spell) => hasAura(u, spell)) || !hasAuraToDispel(world, u, dispelType)) continue;
+    if (distance2d(healer, u) >= SPELL_DISTANCE * 2) continue;
+    return u;
+  }
+  return null;
+}

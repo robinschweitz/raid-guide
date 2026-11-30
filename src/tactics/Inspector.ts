@@ -2,10 +2,11 @@
 // owner's texts in both languages, the bots' reasons at this moment, and what the bots did in the run.
 
 import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
-import type { Placement, Words } from "../engine/playbook.ts";
+import type { Placement, Slot, Words } from "../engine/playbook.ts";
 import type { Editor } from "./Editor.ts";
-import { halfMissing, setThreatChoice, setThreatValue, shareOfPercent, textsMissing, threatChoice } from "./editing.ts";
+import { halfMissing, healPoolChoice, setHealPoolMember, setThreatChoice, setThreatValue, shareOfPercent, textsMissing, threatChoice } from "./editing.ts";
 import { ABSENT_THREAT_PRESET, THREAT_PRESETS, type ThreatPreset } from "../engine/threatHold.ts";
+import { HEAL_POOL_MEMBERS } from "../engine/healTarget.ts";
 import { formatNumber, whyText } from "./labels.ts";
 import { bossOf } from "../engine/bosses/index.ts";
 import { fillNames } from "../engine/names.ts";
@@ -152,6 +153,9 @@ export class Inspector {
     head.querySelector("b")!.textContent = e.slotLabel(e.slot);
     head.querySelector("span")!.textContent = e.stageLabel(phase.id);
     box.append(head);
+    // A healer slot's pool holds in every stage (the playbook's healPool, S3c1).
+    const slot = e.book.slots.find((s) => s.id === e.slot);
+    if (slot?.who.role === "healer") this.#renderHealPool(box, slot);
     const field = (label: string, input: HTMLElement) => this.#field(box, label, input);
     const number = (value: number | undefined, set: (v: number | undefined) => void, step = 0.1) => this.#number(value, set, step);
     const select = (options: readonly (readonly [string, string])[], value: string, set: (v: string) => void) => this.#select(options, value, set);
@@ -216,6 +220,36 @@ export class Inspector {
     why.className = "whys";
     box.append(why);
     this.renderWhy();
+  }
+
+  /**
+   * A healer slot's pool (the playbook's healPool, healTarget.ts): a checkbox per member set, the profile it implies, the hint. A
+   * refused change (the last member unchecked) is tried on a copy first, so it records no undo step and runs nothing (Editor.edit
+   * always remembers and runs again).
+   */
+  #renderHealPool(box: HTMLElement, slot: Slot): void {
+    const e = this.#editor, w = e.l.healPool;
+    const choice = healPoolChoice(slot);
+    const list = document.createElement("div"); list.className = "checks-list";
+    const refused = document.createElement("div"); refused.className = "missing"; refused.hidden = true; refused.textContent = w.lastStays;
+    for (const member of HEAL_POOL_MEMBERS) {
+      const label = document.createElement("label");
+      const check = document.createElement("input"); check.type = "checkbox"; check.checked = choice.members.includes(member);
+      check.addEventListener("change", () => {
+        if (!setHealPoolMember(structuredClone(slot), member, check.checked)) { check.checked = true; refused.hidden = false; return; }
+        e.edit(() => { setHealPoolMember(slot, member, check.checked); });
+      });
+      const words = member.startsWith("group:") ? w.members.group.replace("{n}", member.slice(6)) : w.members[member as "mainTank" | "tanks" | "raid"];
+      label.append(check, ` ${words}`);
+      list.append(label);
+    }
+    const field = this.#field(box, choice.absent ? `${w.field} ${w.notSet}` : w.field, list);
+    field.append(refused);
+    const profile = document.createElement("div"); profile.className = "hint";
+    profile.textContent = w.profile.replace("{profile}", e.l.rotation.profiles[choice.profile]);
+    box.append(profile);
+    const hint = document.createElement("div"); hint.className = "hint"; hint.textContent = w.hint;
+    box.append(hint);
   }
 
   /** What dragging does for this order, and the entrance's numbers where an order hangs on it. */

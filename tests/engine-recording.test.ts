@@ -78,7 +78,7 @@ test("a run to the end stops a few seconds after his death; without it the run k
   assert.equal(fixed.summary.over, null);
 });
 
-test("a frame carries a unit's power only when it has some (her mana, the Fire Mage's, Valdris's runic power; no one else of Marrowgar's fight)", () => {
+test("a frame carries a unit's power only when it has some (her mana, the Fire Mage's and Khaonan's, Valdris's runic power; no one else of Marrowgar's fight)", () => {
   const book = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
   const { world } = buildScenario({ playbook: book, seed: 1, start: "pull", difficulty: "10n" });
   // The Fire Mage casts through the spell runner (S1c's declared change), which gives it its mana (runner.ts enableCaster).
@@ -86,8 +86,12 @@ test("a frame carries a unit's power only when it has some (her mana, the Fire M
   assert.ok(mage.power !== undefined && mage.power > 0, "the mage has mana");
   // Valdris casts through the runner since S2c1 Task 12: his runic power (0 at the start, its maximum from the sheet) is no mana.
   const valdris = world.units.find((u) => u.name === "Valdris")!;
+  // Khaonan heals through the runner since S3c1 Task 11: his mana too.
+  const khaonan = world.units.find((u) => u.name === "Khaonan")!;
+  assert.ok(khaonan.power !== undefined && khaonan.power > 0, "Khaonan has mana");
   for (const u of frameOf(world).units) {
     if (u.id === mage.id) assert.deepEqual([u.power, u.maxPower, u.powerType], [mage.power, mage.maxPower, "mana"]);
+    else if (u.id === khaonan.id) assert.deepEqual([u.power, u.maxPower, u.powerType], [khaonan.power, khaonan.maxPower, "mana"]);
     else if (u.id === valdris.id) assert.deepEqual([u.power, u.maxPower, u.powerType], [valdris.power, valdris.maxPower, "runicPower"]);
     else assert.ok(!("power" in u) && !("maxPower" in u), `${u.name} carries no power`);
   }

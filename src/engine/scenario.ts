@@ -16,6 +16,7 @@ import { HUMAN_SPECS, KITS } from "./character/specs.ts";
 import { casterDecider, casterOffGcdDecider, enableCasters } from "./casters.ts";
 import type { ResolvedRotation } from "./rotation.ts";
 import { raidOf } from "./raid.ts";
+import { checkHealPools } from "./healTarget.ts";
 import { sheetOf } from "./character/sheet.ts";
 import { lookFor } from "../training/Looks.ts";
 
@@ -77,6 +78,8 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   const world = createWorld({ seed: options.seed, difficulty: options.difficulty });
   const book = structuredClone(options.playbook);
   world.playbook = book;
+  // The healer slots' pools (healTarget.ts): a malformed one is the playbook's error before any bot reads it.
+  checkHealPools(book);
   world.boss = book.boss;
   const module = bossOf(book.boss);
   const startDef = startOf(module, options.start);

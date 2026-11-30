@@ -1,7 +1,7 @@
 // A rotation in words (stage S1d): conditions, the values decide() saw, trace items, holds and problems, in our own labels
 // (labels.ts rotation, enGB and deDE) with the spells' names from Spell.dbc, which the page passes as `spell`.
 
-import type { Check, Hold, ResolvedRotation, RotationProblem, TraceItem } from "../engine/rotation.ts";
+import type { Check, EntryTarget, Hold, ResolvedRotation, RotationProblem, TraceItem } from "../engine/rotation.ts";
 import { formatNumber, type Labels } from "./labels.ts";
 import { usableSpellOf } from "./pageSpells.ts";
 
@@ -42,6 +42,10 @@ export function condText(l: Labels, c: Check, spell: (id: number) => string): st
     case "healthBelow": return t(w.healthBelow);
     case "runicPowerAtLeast": return t(w.runicPowerAtLeast);
     case "moving": return t(c.arg ? w.moving : w.standing);
+    case "hotUp": return t(c.arg ? w.hotUp : w.hotDown);
+    case "hotRemainsBelow": return t(w.hotRemainsBelow);
+    case "hotStacksBelow": return t(w.hotStacksBelow);
+    case "membersBelow": return fill(w.membersBelow, { n: number(l, c.arg), count: c.count === undefined ? "?" : number(l, c.count) });
   }
 }
 
@@ -50,7 +54,7 @@ export function valueText(l: Labels, c: Check, value: number | boolean | null): 
   const w = l.rotation;
   if (typeof value === "boolean") return value ? w.yes : w.no;
   if (value === null) return c.kind === "targetHpBelow" ? w.noTarget : w.noEnd;
-  if (c.kind === "buffStacksAtLeast") return formatNumber(l, value, 0);
+  if (c.kind === "buffStacksAtLeast" || c.kind === "hotStacksBelow" || c.kind === "membersBelow") return formatNumber(l, value, 0);
   if (c.kind === "manaBelow" || c.kind === "targetHpBelow" || c.kind === "healthBelow" || c.kind === "runicPowerAtLeast") return `${formatNumber(l, value, 1, true)} %`;
   return `${formatNumber(l, value, 1, true)} s`;
 }
@@ -68,6 +72,9 @@ export function traceText(l: Labels, item: TraceItem, rotation: ResolvedRotation
 }
 
 export const holdText = (l: Labels, hold: Hold): string => l.rotation.holds[hold];
+
+/** Whom an entry casts at (rotation.ts EntryTarget, S3c1), in words. */
+export const targetText = (l: Labels, target: EntryTarget): string => l.rotation.targets[target];
 
 /** A problem with its place, counted from 1 for the reader. */
 export function problemText(l: Labels, p: RotationProblem): string {

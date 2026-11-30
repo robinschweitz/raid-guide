@@ -4,9 +4,10 @@
 
 import type { ClientLocale } from "../locale/ClientLocale.ts";
 import type { Why } from "../engine/types.ts";
-import type { Hold, RotationProblemCode } from "../engine/rotation.ts";
+import type { EntryTarget, Hold, RotationProblemCode } from "../engine/rotation.ts";
 import type { CastRefusal } from "../engine/spells/castable.ts";
 import type { ThreatPreset } from "../engine/threatHold.ts";
+import type { HealProfile } from "../engine/healTarget.ts";
 
 const enGB = {
   title: "Tactics",
@@ -145,6 +146,15 @@ const enGB = {
     summary: "{share} % · area {aoe} % · {against}",
     hint: "How close the damage dealers let their threat on their target come to the tanks' before they hold back, for this boss. mod-playerbots: 80 %, 50 % with an area spell, against the tank with the most threat on the target, whoever it attacks. Classic: 90 % of the tank the target attacks, only while it attacks a tank (the rule of a playbook without this setting).",
   },
+  /** A healer slot's heal pool (the playbook's healPool, src/engine/healTarget.ts): our own words, no client source. */
+  healPool: {
+    field: "Heals",
+    notSet: "(not set: the whole raid)",
+    members: { mainTank: "the main tank", tanks: "the tanks", raid: "the whole raid", group: "group {n}" },
+    profile: "Profile of the rotation: {profile}",
+    lastStays: "At least one must stay.",
+    hint: "Whom a healer bot of this group heals, in every stage: the members of these sets, the one with the lowest health first, nearer ones before farther ones (mod-playerbots' choice). Only tanks: the rotation's tank healing; otherwise its raid healing. Not set: the whole raid.",
+  },
   raid: "Raid setup",
   raidAdd: "Add a player",
   raidRemove: "Remove",
@@ -221,16 +231,29 @@ const enGB = {
       manaBelow: "my mana is below {n} %", targetHpBelow: "the target's health is below {n} %", healthBelow: "my health is below {n} %",
       runicPowerAtLeast: "my runic power is at least {n} %",
       moving: "I am moving", standing: "I am standing still",
+      hotUp: "my {spell} is on the target (or on its way)", hotDown: "my {spell} is not on the target (and none on its way)",
+      hotRemainsBelow: "my {spell} on the target is missing or ends within {n} s",
+      hotStacksBelow: "my {spell} on the target has fewer than {n} stacks",
+      membersBelow: "at least {count} members of my pool are at or below {n} %",
     },
-    kinds: { buff: "Buff on me", debuff: "My debuff on the target", cooldown: "Cooldown", mana: "My mana", targetHp: "Target's health", health: "My health", runicPower: "My runic power", moving: "Moving" },
-    compares: { up: "is up", down: "is not up", remainsBelow: "missing or ends within (s)", stacksAtLeast: "stacks at least", ready: "is ready", below: "below (%)", atLeast: "at least (%)", yes: "yes", no: "no" },
+    kinds: { buff: "Buff on me", debuff: "My debuff on the target", hot: "My HoT on the target", cooldown: "Cooldown", mana: "My mana", targetHp: "Target's health", health: "My health", runicPower: "My runic power", members: "Members of my pool", moving: "Moving" },
+    /** The members kind's second number (S3c1). */
+    countField: "how many, at least",
+    /** Whom an entry casts at (rotation.ts EntryTarget, S3c1). */
+    targets: { aim: "my target", heal: "the member to heal", mainTank: "the main tank", self: "myself", cure: "a member to cure" } satisfies Record<EntryTarget, string>,
+    at: "at {target}",
+    /** An entry's healing profile (rotation.ts Entry.profile; a healer slot's pool implies one, healTarget.ts healProfileOf). */
+    profiles: { both: "both profiles", raid: "raid healing", tank: "tank healing" } satisfies Record<HealProfile | "both", string>,
+    compares: { up: "is up", down: "is not up", remainsBelow: "missing or ends within (s)", stacksAtLeast: "stacks at least", stacksBelow: "fewer stacks than", ready: "is ready", below: "below (%)", atLeast: "at least (%)", yes: "yes", no: "no" },
     refusals: { casting: "a cast is under way", dead: "dead", cooldown: "on cooldown", gcd: "global cooldown", shapeshift: "not in this form", aura: "a required aura is missing", target: "no valid target", range: "out of range", runes: "not enough runes", runicPower: "not enough runic power", power: "not enough mana", health: "not enough health", dispel: "nothing to dispel", moving: "moving" } satisfies Record<CastRefusal, string>,
     holds: { fight: "waits for the fight", busy: "busy with another order (crowd control, trap, flight)", charmed: "charmed", incapacitated: "cannot act", target: "no living target", threat: "holds back: its threat is close to the tank's" } satisfies Record<Hold, string>,
     problems: {
       shape: "not a rotation's structure", spec: "no spells for this class and role", source: "the guide it follows is missing",
       words: "a note lacks a language", spell: "an unknown spell", kit: "not one of the class's spells", id: "the entry's name is taken or not valid",
-      boolean: "yes or no", seconds: "seconds, 0 or more", stacks: "a whole number of stacks, 1 or more", percent: "a percentage above 0, at most 100",
+      boolean: "yes or no", seconds: "seconds, 0 or more", stacks: "a whole number of stacks, 1 or more", count: "a whole number of members, 1 or more", percent: "a percentage above 0, at most 100",
       entries: "at least one entry", castable: "the engine cannot cast this spell yet",
+      target: "not one of the targets (the member to heal, the main tank, myself, a member to cure with one kind of dispel)",
+      profile: "not a healing profile (raid or tank)",
     } satisfies Record<RotationProblemCode, string>,
   },
   editTactics: "Edit tactics",
@@ -371,6 +394,14 @@ const deDE: Labels = {
     summary: "{share} % · Fläche {aoe} % · {against}",
     hint: "Wie nahe die Schadensverursacher ihre Bedrohung auf ihrem Ziel an die der Tanks kommen lassen, bevor sie sich zurückhalten, für diesen Boss. mod-playerbots: 80 %, 50 % mit einem Flächenzauber, gegen den Tank mit der meisten Bedrohung auf dem Ziel, wen es auch angreift. Klassisch: 90 % des Tanks, den das Ziel angreift, nur solange es einen Tank angreift (die Regel eines Playbooks ohne diese Einstellung).",
   },
+  healPool: {
+    field: "Heilt",
+    notSet: "(nicht gesetzt: der ganze Schlachtzug)",
+    members: { mainTank: "den Haupttank", tanks: "die Tanks", raid: "den ganzen Schlachtzug", group: "Gruppe {n}" },
+    profile: "Profil der Rotation: {profile}",
+    lastStays: "Mindestens eines muss bleiben.",
+    hint: "Wen ein Heiler-Bot dieser Gruppe heilt, in jeder Phase: die Mitglieder dieser Mengen, das mit dem wenigsten Leben zuerst, nähere vor ferneren (die Wahl von mod-playerbots). Nur Tanks: die Tankheilung der Rotation; sonst ihre Schlachtzugsheilung. Nicht gesetzt: der ganze Schlachtzug.",
+  },
   raid: "Aufstellung",
   raidAdd: "Spieler hinzufügen",
   raidRemove: "Entfernen",
@@ -444,16 +475,26 @@ const deDE: Labels = {
       manaBelow: "mein Mana ist unter {n} %", targetHpBelow: "das Leben des Ziels ist unter {n} %", healthBelow: "mein Leben ist unter {n} %",
       runicPowerAtLeast: "meine Runenmacht ist mindestens {n} %",
       moving: "ich bewege mich", standing: "ich stehe still",
+      hotUp: "{spell} von mir ist auf dem Ziel (oder unterwegs)", hotDown: "{spell} von mir ist nicht auf dem Ziel (und keiner unterwegs)",
+      hotRemainsBelow: "{spell} von mir auf dem Ziel fehlt oder endet in unter {n} s",
+      hotStacksBelow: "{spell} von mir auf dem Ziel hat weniger als {n} Stapel",
+      membersBelow: "mindestens {count} Mitglieder meines Pools sind bei höchstens {n} %",
     },
-    kinds: { buff: "Stärkung auf mir", debuff: "Meine Schwächung auf dem Ziel", cooldown: "Abklingzeit", mana: "Mein Mana", targetHp: "Leben des Ziels", health: "Mein Leben", runicPower: "Meine Runenmacht", moving: "Bewegung" },
-    compares: { up: "ist aktiv", down: "ist nicht aktiv", remainsBelow: "fehlt oder endet in unter (s)", stacksAtLeast: "Stapel mindestens", ready: "ist bereit", below: "unter (%)", atLeast: "mindestens (%)", yes: "ja", no: "nein" },
+    kinds: { buff: "Stärkung auf mir", debuff: "Meine Schwächung auf dem Ziel", hot: "Meine Heilung über Zeit auf dem Ziel", cooldown: "Abklingzeit", mana: "Mein Mana", targetHp: "Leben des Ziels", health: "Mein Leben", runicPower: "Meine Runenmacht", members: "Mitglieder meines Pools", moving: "Bewegung" },
+    countField: "wie viele, mindestens",
+    targets: { aim: "mein Ziel", heal: "das zu heilende Mitglied", mainTank: "der Haupttank", self: "ich selbst", cure: "ein zu reinigendes Mitglied" },
+    at: "auf {target}",
+    profiles: { both: "beide Profile", raid: "Schlachtzugsheilung", tank: "Tankheilung" },
+    compares: { up: "ist aktiv", down: "ist nicht aktiv", remainsBelow: "fehlt oder endet in unter (s)", stacksAtLeast: "Stapel mindestens", stacksBelow: "weniger Stapel als", ready: "ist bereit", below: "unter (%)", atLeast: "mindestens (%)", yes: "ja", no: "nein" },
     refusals: { casting: "ein Zauber läuft", dead: "tot", cooldown: "Abklingzeit", gcd: "globale Abklingzeit", shapeshift: "nicht in dieser Gestalt", aura: "eine benötigte Aura fehlt", target: "kein gültiges Ziel", range: "außer Reichweite", runes: "nicht genug Runen", runicPower: "nicht genug Runenmacht", power: "nicht genug Mana", health: "nicht genug Gesundheit", dispel: "nichts zu bannen", moving: "in Bewegung" },
     holds: { fight: "wartet auf den Kampf", busy: "mit einer anderen Anweisung beschäftigt (Kontrolle, Falle, Flucht)", charmed: "beherrscht", incapacitated: "handlungsunfähig", target: "kein lebendes Ziel", threat: "hält sich zurück: seine Bedrohung ist nahe der des Tanks" },
     problems: {
       shape: "keine Rotationsstruktur", spec: "keine Zauber für diese Klasse und Rolle", source: "der Leitfaden, dem sie folgt, fehlt",
       words: "einer Notiz fehlt eine Sprache", spell: "ein unbekannter Zauber", kit: "keiner der Zauber der Klasse", id: "der Name des Eintrags ist vergeben oder ungültig",
-      boolean: "ja oder nein", seconds: "Sekunden, 0 oder mehr", stacks: "eine ganze Zahl Stapel, 1 oder mehr", percent: "ein Prozentwert über 0, höchstens 100",
+      boolean: "ja oder nein", seconds: "Sekunden, 0 oder mehr", stacks: "eine ganze Zahl Stapel, 1 oder mehr", count: "eine ganze Zahl Mitglieder, 1 oder mehr", percent: "ein Prozentwert über 0, höchstens 100",
       entries: "mindestens ein Eintrag", castable: "die Engine kann diesen Zauber noch nicht wirken",
+      target: "keines der Ziele (das zu heilende Mitglied, der Haupttank, ich selbst, ein zu reinigendes Mitglied mit einer Art Reinigung)",
+      profile: "kein Heilprofil (Schlachtzug oder Tank)",
     },
   },
   editTactics: "Taktik bearbeiten",

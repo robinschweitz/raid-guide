@@ -29,9 +29,9 @@ export interface CasterView {
   hp: number;
   /** Its own auras: the held ones and the sheet's passive ones (no end). */
   buffs: HeldView[];
-  /** The target's auras from this caster. */
+  /** The target's auras from this caster: debuffs on an enemy, HoTs on a friend. */
   debuffs: HeldView[];
-  /** Debuffs from this caster on their way to the target: the cast under way, a missile in flight, a queued cast. */
+  /** This caster's auras on their way to the target (debuffs or HoTs): the cast under way, a missile in flight, a queued cast. */
   pending: HeldView[];
   /** The ms left of each running cooldown by spell, and of each running GCD by category. */
   cooldowns: Record<number, number>; gcd: Record<number, number>;
@@ -45,24 +45,73 @@ export interface CasterView {
   queued: { spell: number; target: number; at: number }[];
   /** For each spell asked: null when it may be cast at the target now, else castable.ts's first reason. */
   castable: Record<number, CastRefusal | null>;
+  /**
+   * A lazy view's ask (casterView `lazy`): the castability of a spell of its list not yet in `castable` (rotation.ts decide stores it
+   * there), undefined for a spell outside the list; absent on an eager view.
+   */
+  ask?: (spell: number) => CastRefusal | null | undefined;
   /** The unit it attacks and the spell queued for its next main-hand swing (CURRENT_MELEE_SPELL). */
   attacking: number | null; nextMelee: { spell: number; target: number } | null;
   /** The area spells the playbook's threat hold refuses now (casters.ts, threatHold.ts aoeShare); absent: none. */
   threatHeld?: readonly number[];
+  /**
+   * The health percents of the caster's heal pool within 100 yd (healTarget.ts poolHealth), for the rotation's membersBelow; casters.ts
+   * fills it for a rotation that reads it; absent: none.
+   */
+  poolHp?: readonly number[];
 }
 
-/** The view of `unit` at `at`, aimed at `target`, with the castability of `spells` (a rotation's casts). */
-export function casterView(world: World, unit: Unit, target: number | null, at: number, spells: readonly number[]): CasterView {
+/** The caster's own part of a view, the same whatever its target. */
+export type CasterPart = Pick<CasterView, "at" | "unit" | "hp" | "buffs" | "cooldowns" | "gcd" | "mana" | "maxMana" | "runicPower" | "maxRunicPower"
+  | "runes" | "moving" | "casting" | "missiles" | "queued" | "attacking" | "nextMelee">;
+
+/** A sheet's passive auras as held views, each spell once in the sheet's order, built once per list (frozen: readers only read). */
+const PASSIVE_BUFFS = new WeakMap<readonly number[], readonly HeldView[]>();
+function passiveBuffs(auras: readonly number[]): readonly HeldView[] {
+  let views = PASSIVE_BUFFS.get(auras);
+  if (!views) PASSIVE_BUFFS.set(auras, (views = [...new Set(auras)].map((spell) => Object.freeze({ spell, remains: null, stacks: 1 }))));
+  return views;
+}
+
+function casterPart(unit: Unit, state: NonNullable<ReturnType<typeof casterState>>, at: number): CasterPart {
+  // The held auras, then the sheet's passive ones not held (each spell once).
+  const buffs = unit.auras.filter((a) => a.until > at).map((a) => heldAt(a, at));
+  const listed = new Set(buffs.map((b) => b.spell));
+  for (const b of unit.sheet ? passiveBuffs(unit.sheet.auras) : []) if (!listed.has(b.spell)) buffs.push(b);
+  const left = (ends: Record<number, number>): Record<number, number> => {
+    const out: Record<number, number> = {};
+    for (const id in ends) { const end = ends[id]!; if (end > at) out[Number(id)] = end - at; }
+    return out;
+  };
+  return {
+    at, unit: unit.id, hp: (unit.hp / unit.maxHp) * 100, buffs, cooldowns: left(state.cooldowns), gcd: left(state.gcd),
+    mana: state.powerType === POWER.MANA ? unit.power ?? 0 : 0, maxMana: state.powerType === POWER.MANA ? unit.maxPower ?? 0 : 0,
+    runicPower: state.powerType === POWER.RUNIC_POWER ? unit.power ?? 0 : 0, maxRunicPower: state.powerType === POWER.RUNIC_POWER ? unit.maxPower ?? 0 : 0,
+    runes: state.runes ? state.runes.runes.map((r) => ({ base: r.base, type: r.type, remains: Math.max(0, r.readyAt - at) })) : null,
+    moving: isMoving(unit),
+    casting: state.casting ? { spell: state.casting.spell, target: state.casting.target, ends: state.casting.ends } : null,
+    missiles: state.missiles.map((m) => ({ spell: m.spell, target: m.target, lands: m.lands })),
+    queued: state.queue.map((q) => ({ spell: q.spell, target: q.target, at: q.at })),
+    attacking: state.melee.target, nextMelee: state.melee.next ? { spell: state.melee.next.spell, target: state.melee.next.target } : null,
+  };
+}
+
+const heldAt = (a: Aura, at: number): HeldView => ({ spell: a.spell, remains: a.until === Infinity ? null : Math.max(0, a.until - at), stacks: a.stacks ?? 1 });
+
+/**
+ * The view of `unit` at `at`, aimed at `target`, with the castability of `spells` (a rotation's casts). For casters.ts decideFor's views,
+ * read at once before anything changes the world (S3c1, the 30 s criterion with a view per entry target):
+ * - `lazy`: `castable` starts empty and `ask` answers a spell of the list when decide first reads it (the rotation asks it only for
+ *   entries whose conditions hold; canCast changes nothing, so the order of the asks does not matter);
+ * - `shared`: the caster's own part, built by the first view of the decision and kept by the others (the same object: readers only read).
+ */
+export function casterView(world: World, unit: Unit, target: number | null, at: number, spells: readonly number[], opts: { lazy?: boolean; shared?: { part?: CasterPart } } = {}): CasterView {
   const state = casterState(unit);
   if (!state) throw new Error(`${unit.name} has no caster state (enableCaster); its view cannot be built`);
+  const part = opts.shared?.part ?? casterPart(unit, state, at);
+  if (opts.shared) opts.shared.part = part;
   const on = target === null ? undefined : world.units[target];
-  const held = (a: Aura): HeldView => ({ spell: a.spell, remains: a.until === Infinity ? null : Math.max(0, a.until - at), stacks: a.stacks ?? 1 });
-  const buffs = unit.auras.filter((a) => a.until > at).map(held);
-  for (const spell of unit.sheet?.auras ?? []) if (!buffs.some((b) => b.spell === spell)) buffs.push({ spell, remains: null, stacks: 1 });
-  const debuffs = on ? on.auras.filter((a) => a.source === unit.id && a.until > at).map(held) : [];
-  const casting = state.casting ? { spell: state.casting.spell, target: state.casting.target, ends: state.casting.ends } : null;
-  const missiles = state.missiles.map((m) => ({ spell: m.spell, target: m.target, lands: m.lands }));
-  const queued = state.queue.map((q) => ({ spell: q.spell, target: q.target, at: q.at }));
+  const debuffs = on ? on.auras.filter((a) => a.source === unit.id && a.until > at).map((a) => heldAt(a, at)) : [];
   const pending: HeldView[] = [];
   // A spell whose aura goes on the target (cast.ts auraOnCaster), arriving at `arrives`.
   const onItsWay = (spell: number, to: number, arrives: number): void => {
@@ -72,24 +121,14 @@ export function casterView(world: World, unit: Unit, target: number | null, at: 
     const { duration } = auraDurations(unit, info);
     pending.push({ spell, remains: duration === Infinity ? null : Math.max(0, arrives - at) + duration, stacks: 1 });
   };
-  if (casting && on) onItsWay(casting.spell, casting.target, casting.ends + travelTime(unit, on, spellInfo(casting.spell)));
-  for (const m of missiles) onItsWay(m.spell, m.target, m.lands);
-  for (const q of queued) onItsWay(q.spell, q.target, q.at);
-  const left = (ends: Record<number, number>): Record<number, number> => {
-    const out: Record<number, number> = {};
-    for (const [id, end] of Object.entries(ends)) if (end > at) out[Number(id)] = end - at;
-    return out;
-  };
+  if (part.casting && on) onItsWay(part.casting.spell, part.casting.target, part.casting.ends + travelTime(unit, on, spellInfo(part.casting.spell)));
+  for (const m of part.missiles) onItsWay(m.spell, m.target, m.lands);
+  for (const q of part.queued) onItsWay(q.spell, q.target, q.at);
   const castable: Record<number, CastRefusal | null> = {};
   // Without a target a unit spell is refused for its target (no unit -1); a self spell ignores it.
-  readingAuras(unit, () => { for (const spell of spells) castable[spell] = canCast(world, unit, { spell, target: target ?? -1 }, at); });
-  return {
-    at, unit: unit.id, target, targetHp: on ? (on.hp / on.maxHp) * 100 : null, hp: (unit.hp / unit.maxHp) * 100,
-    buffs, debuffs, pending, cooldowns: left(state.cooldowns), gcd: left(state.gcd),
-    mana: state.powerType === POWER.MANA ? unit.power ?? 0 : 0, maxMana: state.powerType === POWER.MANA ? unit.maxPower ?? 0 : 0,
-    runicPower: state.powerType === POWER.RUNIC_POWER ? unit.power ?? 0 : 0, maxRunicPower: state.powerType === POWER.RUNIC_POWER ? unit.maxPower ?? 0 : 0,
-    runes: state.runes ? state.runes.runes.map((r) => ({ base: r.base, type: r.type, remains: Math.max(0, r.readyAt - at) })) : null,
-    moving: isMoving(unit), casting, missiles, queued, castable,
-    attacking: state.melee.target, nextMelee: state.melee.next ? { spell: state.melee.next.spell, target: state.melee.next.target } : null,
-  };
+  const ask = (spell: number): CastRefusal | null => canCast(world, unit, { spell, target: target ?? -1 }, at);
+  const view: CasterView = { ...part, target, targetHp: on ? (on.hp / on.maxHp) * 100 : null, debuffs, pending, castable };
+  if (opts.lazy) view.ask = (spell) => (spells.includes(spell) ? readingAuras(unit, () => ask(spell)) : undefined);
+  else readingAuras(unit, () => { for (const spell of spells) castable[spell] = ask(spell); });
+  return view;
 }

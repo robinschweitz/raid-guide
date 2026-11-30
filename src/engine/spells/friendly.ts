@@ -23,13 +23,35 @@ export function isInPartyWith(a: Unit, b: Unit): boolean {
 }
 
 /**
- * WorldObject::IsValidAssistTarget for the runner: a raid player. No PvP and no duels here; a player under one of the boss module's
- * charms (BossModule.charms: Deathwhisper's Dominate Mind) fights for the boss and is hostile, which is not built: an error.
+ * WorldObject::IsValidAssistTarget for the runner: a raid player. No PvP and no duels here. A charm (charmerOf below) on either side
+ * (S3c1, reached by Wild Growth in heroic Deathwhisper): Unit::_IsValidAssistTarget (U l.10692–10745) refuses a target when both
+ * reactions are below neutral (l.10742–10745; the caster is a player, not a TREAT_AS_RAID_UNIT creature). GetReactionTo (U l.6894–7012)
+ * is friendly between units of the same GetCharmerOrOwnerOrSelf (l.6901: a player and its charmer, two under the same charmer); else a
+ * charmed player has the charmer's faction (SetCharmedBy l.14378) and no affecting player (GetAffectingPlayer l.7541–7550: its charmer
+ * is a creature), so the reaction is the factions' (GetFactionReactionTo l.7014–7056): Lady Deathwhisper's faction template 21 (Scourge,
+ * acore_world 30 Nov 2026) is hostile to the raid's players both ways. So a charmed player assists only its charmer and those it charms.
  */
 export function isValidAssistTarget(world: World, caster: Unit, target: Unit): boolean {
-  if (world.boss && target.kind === "player" && bossOf(world.boss).charms.some((spell) => target.auras.some((a) => a.spell === spell)))
-    throw new Error(`${target.name} is charmed: assisting a charmed player (IsValidAssistTarget) is not built`);
+  const a = charmerOf(world, caster), b = charmerOf(world, target);
+  // A charmed unit with itself: the same unit (l.10697).
+  if (a !== null || b !== null) return (a ?? caster.id) === (b ?? target.id);
   return isInRaidWith(caster, target);
+}
+
+/**
+ * Unit::GetCharmerOrOwnerOrSelf of a raid player under a boss module's charm (BossModule.charms: Deathwhisper's Dominate Mind): the charm
+ * aura's source, else null (not charmed). IsInRaidWith (U l.14758–14778) and IsInPartyWith (l.14735–14756) compare these units: a player
+ * and a creature are in raid only when the creature has CREATURE_TYPE_FLAG_TREAT_AS_RAID_UNIT 0x04000000 (l.14773–14775), which no module's
+ * charmer has (Lady Deathwhisper 36855, 38106, 38296, 38297: type_flags 76, read from acore_world 30 Nov 2026). So a charmed player is
+ * in raid with no other raid player, and two under the same charmer are (u1 == u2, l.14765). A charm without a source is an error.
+ */
+export function charmerOf(world: World, unit: Unit): number | null {
+  if (!world.boss || unit.kind !== "player") return null;
+  const charms = bossOf(world.boss).charms;
+  const charm = unit.auras.find((a) => charms.includes(a.spell));
+  if (!charm) return null;
+  if (charm.source === undefined) throw new Error(`${unit.name}: the charm ${charm.spell} has no source (its charmer, GetCharmerOrOwnerOrSelf)`);
+  return charm.source;
 }
 
 /** GetSpellMaxRangeForTarget (O l.3974–3986): the friendly maximum at a friendly target (not hostile: a raid player), else the hostile one. */

@@ -3,13 +3,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Rotation } from "../src/engine/rotation.ts";
+import type { Words } from "../src/engine/playbook.ts";
 import { ROTATION_SPELLS } from "../src/engine/character/specs.ts";
 import { simulate } from "../src/engine/recording.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import {
   FORM, addCond, addEntry, checkOf, checkRotation, condOf, formOf, moveEntry, newCond, newId, removeCond, removeEntry, setCast, setCond,
-  specSpells, toggleEntry, withForm, type FormKind,
+  setProfile, setTarget, specSpells, toggleEntry, withForm, type FormKind,
 } from "../src/tactics/rotationEdit.ts";
 
 const base = JSON.parse(readFileSync("server/rotations/fire-mage.json", "utf8")) as Rotation;
@@ -112,4 +113,55 @@ test("the kind runicPower (S2c1 Task 12, Death Coil) maps to and from { runicPow
   assert.deepEqual(checkOf({ runicPowerAtLeast: 100 }, ROTATION_SPELLS["deathknight:tank"]!), { kind: "runicPowerAtLeast", spell: 0, arg: 100 });
   assert.deepEqual(withForm(formOf({ healthBelow: 50 }), { kind: "runicPower" }, specSpells("deathknight:tank")), { kind: "runicPower", subject: null, compare: "atLeast", value: 100 });
   assert.deepEqual(FORM.runicPower, { subject: null, compares: ["atLeast"] });
+});
+
+// S3c1 Task 6: the HoT and members kinds, an entry's target and profile.
+const SOURCE = { site: "Wowhead", title: "t", url: "https://example.invalid", read: "2026-11-30" } as unknown as Rotation["source"];
+
+test("the HoT kind maps to and from { hot, up | remainsBelow | stacksBelow }; stacksBelow starts at 3 (Lifebloom's)", () => {
+  assert.deepEqual(formOf({ hot: "lifebloom", stacksBelow: 3 }), { kind: "hot", subject: "lifebloom", compare: "stacksBelow", value: 3 });
+  assert.deepEqual(condOf({ kind: "hot", subject: "rejuvenation", compare: "down", value: null }), { hot: "rejuvenation", up: false });
+  const spells = specSpells("druid:healer");
+  assert.deepEqual(withForm(formOf({ hot: "lifebloom", up: true }), { compare: "stacksBelow" }, spells).value, 3);
+  assert.deepEqual(checkOf({ hot: "regrowth", remainsBelow: 2 }, ROTATION_SPELLS["druid:healer"]!), { kind: "hotRemainsBelow", spell: 48443, arg: 2 });
+  for (const c of [{ hot: "lifebloom", up: true }, { hot: "regrowth", remainsBelow: 2 }, { hot: "lifebloom", stacksBelow: 3 }]) assert.deepEqual(condOf(formOf(c)), c);
+});
+
+test("the members kind maps to and from { membersBelow, count }; it starts at 85 % and 3 (the raid profile's Wild Growth)", () => {
+  assert.deepEqual(formOf({ membersBelow: 85, count: 3 }), { kind: "members", subject: null, compare: "below", value: 85, count: 3 });
+  assert.deepEqual(condOf({ kind: "members", subject: null, compare: "below", value: 70, count: 2 }), { membersBelow: 70, count: 2 });
+  const spells = specSpells("druid:healer");
+  assert.deepEqual(withForm(formOf({ manaBelow: 35 }), { kind: "members" }, spells), { kind: "members", subject: null, compare: "below", value: 85, count: 3 });
+  assert.equal(withForm(formOf({ membersBelow: 85, count: 3 }), { count: 4 }, spells).count, 4, "a patched count is kept");
+  assert.deepEqual(withForm(formOf({ membersBelow: 85, count: 3 }), { kind: "mana" }, spells), { kind: "mana", subject: null, compare: "below", value: 35 }, "other kinds have no count");
+  assert.deepEqual(checkOf({ membersBelow: 85, count: 3 }, ROTATION_SPELLS["druid:healer"]!), { kind: "membersBelow", spell: 0, arg: 85, count: 3 });
+});
+
+test("an entry's target and profile: set, and removed for the aim and for both", () => {
+  const r: Rotation = { spec: "druid:healer", source: SOURCE, entries: [{ id: "a", cast: "rejuvenation" }] };
+  const t = setTarget(r, 0, "heal");
+  assert.equal(t.entries[0]!.target, "heal");
+  assert.equal(setTarget(t, 0, "aim").entries[0]!.target, undefined);
+  const p = setProfile(r, 0, "tank");
+  assert.equal(p.entries[0]!.profile, "tank");
+  assert.equal(setProfile(p, 0, null).entries[0]!.profile, undefined);
+  assert.equal(r.entries[0]!.target, undefined, "the input is not changed");
+});
+
+test("a druid draft takes every new kind and comparison from its defaults; an empty count is the count problem", () => {
+  const spells = specSpells("druid:healer");
+  const notes: Words = { enGB: "n", deDE: "n" };
+  const druid: Rotation = { spec: "druid:healer", source: SOURCE, entries: [{ id: "a", cast: "rejuvenation", target: "heal", profile: "raid", notes }] };
+  for (const kind of ["hot", "members"] as FormKind[]) for (const compare of FORM[kind].compares) {
+    const form = withForm(withForm(formOf(newCond(spells)), { kind }, spells), { compare }, spells);
+    assert.equal(checkRotation(addCond(druid, 0, condOf(form))).ok, true, `${kind} ${compare}`);
+  }
+  const empty = checkRotation(addCond(druid, 0, condOf({ kind: "members", subject: null, compare: "below", value: 85, count: null })));
+  assert.deepEqual(empty, { ok: false, problem: { code: "count", entry: 0, cond: 0 } });
+});
+
+test("the druid's rotation (S3c1 Task 7) reads into the form and back unchanged, and checks as valid", () => {
+  const druid = JSON.parse(readFileSync("server/rotations/resto-druid.json", "utf8")) as Rotation;
+  for (const entry of druid.entries) for (const c of entry.when ?? []) assert.deepEqual(condOf(formOf(c)), c);
+  assert.equal(checkRotation(druid).ok, true);
 });

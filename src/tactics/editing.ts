@@ -1,11 +1,13 @@
 // The tactics editor's pure helpers (no page, no DOM): rounding what a drag sets, the owner's words in
-// both languages, the stages split by the chosen difficulty, the timeline's marks and bands, and the threat hold's choice.
+// both languages, the stages split by the chosen difficulty, the timeline's marks and bands, the threat hold's choice and a healer
+// slot's heal pool.
 
 import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
-import type { Phase, Playbook, TargetOrder, Words } from "../engine/playbook.ts";
+import type { HealPoolMember, Phase, Playbook, Slot, TargetOrder, Words } from "../engine/playbook.ts";
 import type { BossModule } from "../engine/boss.ts";
 import type { Frame } from "../engine/recording.ts";
 import { presetOf, THREAT_PRESETS, type ThreatPreset } from "../engine/threatHold.ts";
+import { HEAL_POOL_MEMBERS, healPoolOf, healProfileOf, type HealProfile } from "../engine/healTarget.ts";
 
 /** A dragged coordinate or distance: one decimal (a tenth of a yard). */
 export const round1 = (n: number): number => Math.round(n * 10) / 10;
@@ -139,4 +141,23 @@ export function setThreatValue(book: Playbook, change: { share?: number; aoeShar
   const now = book.threatHold === undefined || "off" in book.threatHold ? THREAT_PRESETS.classic : book.threatHold;
   if ("off" in now) throw new Error("the classic threat preset is off");
   book.threatHold = { share: change.share ?? now.share, aoeShare: change.aoeShare ?? now.aoeShare, against: change.against ?? now.against };
+}
+
+/** The heal pool as the editor shows it: its members (absent: the whole raid), whether the field is absent, and the profile it implies. */
+export function healPoolChoice(slot: Slot): { members: HealPoolMember[]; absent: boolean; profile: HealProfile } {
+  const members = [...healPoolOf(slot)];
+  return { members, absent: slot.healPool === undefined, profile: healProfileOf(members) };
+}
+
+/**
+ * Checks or unchecks one member; false when it would leave the pool empty (nothing changes). The pool keeps HEAL_POOL_MEMBERS' order;
+ * exactly the whole raid is written as the absent field (the same rule, healTarget.ts ABSENT_HEAL_POOL).
+ */
+export function setHealPoolMember(slot: Slot, member: HealPoolMember, on: boolean): boolean {
+  const now = healPoolOf(slot);
+  const next = HEAL_POOL_MEMBERS.filter((m) => (m === member ? on : now.includes(m)));
+  if (next.length === 0) return false;
+  if (next.length === 1 && next[0] === "raid") delete slot.healPool;
+  else slot.healPool = next;
+  return true;
 }

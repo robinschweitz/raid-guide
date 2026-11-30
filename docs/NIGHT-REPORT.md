@@ -4576,3 +4576,142 @@ unchanged.
 - The regeneration of the passive bots (read, not compared).
 
 **Checked.** `npm test`: 1 328 tests, 1 325 pass, 2 skipped, 1 todo, 0 fail. `npx tsc --noEmit -p .` clean. `node tools/golden.ts`: all 36 runs identical. The druid parity tests: exact 16, statistics 6 and view 3, all pass.
+
+## Resto Druid S3c1: Khaonan heals through the runner (30 Nov 2026)
+
+Plan `docs/superpowers/plans/2026-11-30-resto-druid-s3c1.md`. Khaonan, the raid's Restoration Druid, now heals every fight through the
+spell runner with a rotation written as data, as Valdris tanks since S2c1. Tasks 1–11 are staged. **Khaonan is on in every fight
+(the declared golden step, written).** Task 12's browser check is not done yet.
+
+**What was built.**
+- Tasks 1–2b: the healer slot's `healPool` (`mainTank`, `tanks`, `raid`, `group:N`; absent: the whole raid), mod-playerbots' chooser
+  inside it (`healTarget.ts`, PartyMemberToHeal's raid branch), the member to cure (PartyMemberToDispel) and the pool's count of hurt
+  members (AoeHealValue).
+- Tasks 3–4: a target and a profile per rotation entry (`heal`, `mainTank`, `self`, `cure`; `raid`, `tank`), the HoT conditions and
+  the count condition; one view per entry target in `casters.ts decideFor`; the threat hold never holds a heal on a friend.
+- Tasks 5–6: the editor for the pool, the entry's target and profile, and the new conditions, in enGB and deDE.
+- Task 7: `server/rotations/resto-druid.json`, both profiles. Task 8: Khaonan in the three 10N fights with the rotation passed in.
+- Task 9: the mana test, `tools/healer-mana.ts`. Task 10: `tools/golden.ts --ignore <field>` and `--own <name>`.
+- Task 11: the heal event's `overheal`, then Khaonan on (`rotations.ts` loads resto-druid.json).
+
+**The guide.** Wowhead's "Restoration Druid Healer Rotation, Cooldowns, and Abilities", WotLK Classic (Frankensteak, updated
+2022-11-21, read 2026-11-30), recorded as the rotation's source. Icy Veins refused automated reading (30 Nov 2026). Where Wowhead
+names no threshold, mod-playerbots' health tiers (25, 45, 65, 85 %) are used, marked ours.
+
+**Fable's decisions (30 Nov 2026).**
+- The profile comes from the pool: tanks only (`mainTank`, `tanks`) is tank healing, anything else raid healing.
+- Wild Growth in raid healing when at least 3 pool members are at or below 85 % (ours; mod-playerbots counts 2, AoeHealTrigger,
+  TriggerContext.h l.274–286). The tank profile keeps "the pick below 85 %".
+- Lifebloom on Clearcasting comes after the needed heals (Regrowth on the badly hurt, below 45 %) and before Rejuvenation and
+  Nourish. mod-playerbots ranks it 13, below the medium and low tiers.
+- Remove Curse goes through the cure target (the `cure` entry target, after mod-playerbots' "party member to dispel").
+- Regrowth is kept up on the main tank in the tank profile, as the guide says.
+- Barkskin below 85 % of his own health, ours.
+- **A deviation from the guide:** "Rejuvenation on the hurt" (`rejuvenation-hurt`, mod-playerbots' RestoDruidStrategy l.73–79) and on
+  the main tank, not the guide's blanket of Rejuvenation on the whole raid (its raid rule 1). mod-playerbots has blanketing only as an
+  opt-in strategy that AiFactory does not set. **To follow after the mana buffs.**
+- If the mana test failed, the plan would stop and the overheal would stay open. It passed.
+
+**The mana test** (`node tools/healer-mana.ts`; 10N, pull; at every 50 ms step from the pull to the kill, while he lives, his mana
+against the cheapest of Healing Touch, Rejuvenation, Regrowth, Lifebloom, Nourish and Wild Growth at its cost then). **All nine pass;**
+he never ran short. His maximum mana is 24 906.
+
+| Run | Kill | Deaths | Lowest margin (at) | Innervate | HPS | Overheal |
+| --- | --- | --- | --- | --- | --- | --- |
+| Marrowgar 1 | 315.9 s | 0 | 21 770 (149.5 s) | none | 1 660 | 64.9 % |
+| Marrowgar 7 | 312.2 s | 0 | 20 267 (256.6 s) | none | 1 629 | 69.9 % |
+| Marrowgar 42 | 313.6 s | 0 | 20 788 (166.2 s) | none | 1 729 | 67.1 % |
+| Deathwhisper 1 | 295.4 s | 0 | 10 553 (207.3 s) | none | 1 502 | 80.3 % |
+| Deathwhisper 7 | 427.6 s | 2 (Teresa, Kalexand) | 11 010 (176.2 s) | none | 1 557 | 76.3 % |
+| Deathwhisper 42 | 301.1 s | 0 | 11 901 (200.7 s) | none | 2 098 | 75.2 % |
+| Saurfang 1 | 358.1 s | 0 | 10 121 (357.6 s) | none | 2 188 | 65.1 % |
+| Saurfang 7 | 344.9 s | 0 | 9 457 (339.4 s) | 339.4 s | 2 245 | 62.2 % |
+| Saurfang 42 | 368.8 s | 0 | 9 202 (323.6 s) | 324.6 s | 3 415 | 54.1 % |
+
+- Casts are mostly Rejuvenation (66–102 a fight), then Nourish (22–71), Lifebloom (7–20) and Wild Growth (2–15). Healing Touch with
+  Nature's Swiftness came once (Saurfang 42).
+- His healing is 1 500–3 400 per second, against the healer model's 8 000 per second (`models.ts` l.12) that he replaced.
+- The overheal is high (54–80 %): Rejuvenation ticks land on members already full.
+
+**Remove Curse in the fights.** In Deathwhisper 10N the adherents' Curse of Torpor 71237 lands rarely before the cultists die: none in
+seeds 1 and 42, one in seed 7 (removed after 0.9 s) and one in seed 10 (0.5 s). Khaonan removed each.
+
+**The declared golden step**, in two parts, against the runs saved before (`.golden-before/khaonan`).
+- Part 1, the overheal on the heal event (`healBySpell`; SendHealSpellLog U l.8152–8167; absent at 0, runner heals only), Khaonan
+  still off. With `--ignore overheal`: **0 runs differ, 0 summaries changed.** Without it all 36 runs differ first at the same event:
+  Valdris's Death Strike heal 45470 gaining `overheal`.
+- Part 2, Khaonan on: `--ignore overheal --own Khaonan`: **36 runs differ, all 36 own** (first difference: his Tree of Life area
+  aura 34123 on Valdris at 50 ms).
+- The golden runs' deaths and wipes (150 s each):
+  - no run wipes that did not before;
+  - two 25H storm runs that wiped before (seeds 1 and 7) no longer wipe;
+  - four runs gain one death, each Ocnan (10H spikes 7, 25N pull 1, 25N spikes 7, 25H pull 1). He was impaled (Impaled 69065) and
+    stood in Coldflame 69146. Before, both healer models healed him 400 per step each. Now Stalorent's model heals him and Khaonan's
+    Regrowth was still in its cast when he died (25N pull 1, 51.15 s and 52.3 s).
+- The sims (`tools/sim.ts --dps`, pull, 600 s, seeds 1, 7, 42), before and after:
+
+| Fight | Before | After |
+| --- | --- | --- |
+| Marrowgar 10N | killed 341.7 / 319.3 / 332.6 s, 0 deaths | killed 315.9 / 312.2 / 313.6 s, 0 deaths |
+| Marrowgar 25H | wipe (44 / 44 / 68 % left) | wipe (58 / 26 / 68 % left) |
+| Deathwhisper 10N | killed 325.0 / 416.5 / 404.4 s; 0, 2, 1 deaths | killed 295.4 / 427.6 / 301.1 s; 0, 2, 0 deaths |
+| Deathwhisper 10H | wipe (100 % left, all three) | wipe (100 % left, all three) |
+| Saurfang 10N | killed 381.6 / 346.9 / 344.4 s, 0 deaths | killed 358.1 / 344.9 / 368.8 s, 0 deaths |
+
+  - No fight that died before stops dying. No constant was retuned.
+  - The tanks' damage taken per second barely moves (Marrowgar 10N Valdris 2 749–2 827 before, 2 764–2 830 after).
+- `node tools/golden.ts --write`, then `all 36 runs identical`.
+
+**Where AzerothCore differed, or a gap was reached** (Task 11).
+- **A charmed player in heroic Deathwhisper** threw twice once Khaonan was on: in Tree of Life's area map, then in Wild Growth's
+  target list. Both are now built (`spells/friendly.ts charmerOf`, `isValidAssistTarget`; `areaAura.ts inMap`):
+  - IsInRaidWith and IsInPartyWith compare GetCharmerOrOwnerOrSelf (U l.14735–14778). A creature charmer is in raid with a player only
+    with CREATURE_TYPE_FLAG_TREAT_AS_RAID_UNIT. Lady Deathwhisper (36855, 38106, 38296, 38297) has type_flags 76, without it
+    (acore_world, read 30 Nov 2026).
+  - _IsValidAssistTarget refuses when both reactions are below neutral (U l.10742–10745). GetReactionTo is friendly between units
+    under the same charmer (l.6901). Otherwise the charmed player has her faction (SetCharmedBy l.14378) and no affecting player
+    (l.7541–7550), so the factions decide. Her faction template is 21 (Scourge), hostile to the raid. That FactionTemplate.dbc 21
+    is hostile both ways is read from its name, not traced in the DBC: **open.**
+- **The 30 s criterion** (`tests/engine-scenario.test.ts`). Khaonan's views cost time, so they were profiled and made cheaper, with
+  no event changed (golden identical after; `--first-diff-from` 0 runs differ):
+  - `decideFor` reads his auras once per decision (nested `readingAuras` reuses the outer read);
+  - the caster's own part of a view is shared between the views of one decision;
+  - the castability of a spell is asked only when `decide` reaches its entry (`view.ask`);
+  - the sheet's passive buffs are built once per sheet.
+
+  Alone the test passes (125–175 ms of CPU). In the full parallel suite it took 359 ms and failed. It had failed in the suite at
+  S3c1's start too (406 ms, HEAD 2d053fc), before any S3c1 change: contention between the test processes. **Open.**
+
+**Open points S3c1 adds** (also for `runner.ts`, Task 12).
+- Line of sight for the chooser, the cure target and the heals: not built (PB PartyMemberToHeal.cpp l.145; the runner checks none).
+- A raid of five or fewer is a party in mod-playerbots, and its IsTargetOfSpellCast branch (l.85) is not built.
+- Pets and charms among the members (l.108–134): the engine has none.
+- Ties follow the raid's order. mod-playerbots' focus branch walks its focus list (l.53).
+- Reaching the pick ("reach party member to heal") is not followed: the playbook moves the bots.
+- The blanket of Rejuvenation: after the mana buffs (above).
+- The count condition counts the pool, not the group (AoeHealValues.cpp l.28–41), with a 2D distance.
+- The member to cure: line of sight, pets and GetDistance's 3D are not built.
+- A charmed runner healer heals the boss through the model (bots.ts's charmed branch).
+- The model heals carry no overheal on their heal event.
+- The mana buffs (Replenishment, Blessing of Wisdom, Mana Spring) are still missing. They come with the raid-buff stage.
+
+**Not verified.**
+- Khaonan against a live mod-playerbots Restoration Druid on the reference server.
+- Line of sight.
+- The browser (Task 12: the pool's editor, the Rotation tab's targets and profiles, a Remove Curse in the trace).
+- `tools/check-text.ts` (it drives the reference client).
+- The human's druid (S3c2).
+
+**Checked.** `npm test`: 1 417 tests, 1 413 pass, 2 skipped, 1 todo, 1 fail (the 30 s criterion in the suite, above).
+`npx tsc --noEmit -p .` clean. `node tools/golden.ts`: all 36 runs identical. The parity tests: 215 pass. `node tools/parity-mutants.ts`: druid 20 of 20
+killed; DK 16 killed and the 1 expected survivor.
+
+**S3c1, checked in the browser (30 Nov 2026, deDE):**
+- **The healer slot's pool** (tactics, Marrowgar):
+  - the "Heilt" boxes show, with "den ganzen Schlachtzug" checked by default and the profile line "Schlachtzugsheilung";
+  - unchecking the last box is refused with "Mindestens eines muss bleiben.";
+  - tanks only switches the profile line to "Tankheilung";
+  - undo brings back the saved state, and nothing was saved.
+- **Khaonan's Rotation tab:** the druid's entries with their target select ("das zu heilende Mitglied", "ein zu reinigendes Mitglied") and profile select, and the words line ("auf das zu heilende Mitglied · …").
+- **The console:** no errors.
+- **Not checked in the browser:** a full fight with Khaonan on the training page; the human druid's HUD is S3c2.

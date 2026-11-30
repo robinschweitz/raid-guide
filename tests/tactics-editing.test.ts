@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { degrees, halfMissing, round1, secondMarks, splitStages, stageBands, textsMissing } from "../src/tactics/editing.ts";
-import type { Phase, Playbook } from "../src/engine/playbook.ts";
+import type { Phase, Playbook, Slot } from "../src/engine/playbook.ts";
+import { healPoolChoice, setHealPoolMember } from "../src/tactics/editing.ts";
 import type { Frame } from "../src/engine/recording.ts";
 import { readFileSync } from "node:fs";
 import { defaultTargets } from "../src/tactics/editing.ts";
@@ -96,4 +97,25 @@ test("the timeline shows a stage where it holds now, else up to 3 s into its nea
 test("the module's default kill order, by role, as the slots that take those roles", () => {
   const book = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
   assert.deepEqual(defaultTargets(book, bossOf("marrowgar")), [{ unit: "spike", slots: ["bait1", "bait2", "melee", "ranged", "healers", "hunters"] }]);
+});
+
+// S3c1 Task 5: the heal pool's editor (playbook.ts Slot.healPool, healTarget.ts).
+test("the heal pool in the editor: absent shows the whole raid; ['raid'] is written as absent; the last member stays", () => {
+  const slot: Slot = { id: "healers", who: { role: "healer" } };
+  assert.deepEqual(healPoolChoice(slot), { members: ["raid"], absent: true, profile: "raid" });
+  assert.equal(setHealPoolMember(slot, "mainTank", true), true);
+  assert.deepEqual(slot.healPool, ["mainTank", "raid"]);
+  assert.equal(setHealPoolMember(slot, "raid", false), true);
+  assert.deepEqual(healPoolChoice(slot), { members: ["mainTank"], absent: false, profile: "tank" });
+  assert.equal(setHealPoolMember(slot, "mainTank", false), false, "the last member stays");
+  assert.deepEqual(slot.healPool, ["mainTank"]);
+  setHealPoolMember(slot, "raid", true);
+  setHealPoolMember(slot, "mainTank", false);
+  assert.equal(slot.healPool, undefined, "['raid'] is the absent field");
+});
+
+test("the pool keeps HEAL_POOL_MEMBERS' order", () => {
+  const slot: Slot = { id: "healers", who: { role: "healer" }, healPool: ["group:3"] };
+  setHealPoolMember(slot, "tanks", true);
+  assert.deepEqual(slot.healPool, ["tanks", "group:3"]);
 });

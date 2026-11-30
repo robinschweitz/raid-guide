@@ -264,8 +264,9 @@ export function critHeal(caster: Unit, spell: SpellInfo, heal: number, ctx?: Cas
 
 /**
  * HealBySpell (U l.8169–8183): a heal absorb is an error (CalcHealAbsorb U l.2704); DealHeal (U l.7873–7905): ModifyHealth up to the
- * maximum; the heal event with the gain (the stream's, unchanged in S3a); the caster's heal log with the heal, the gain and the
- * overheal (SendHealSpellLog U l.8152–8167: overheal = heal − gain). Returns the gain.
+ * maximum; the heal event with the gain and, above 0, the overheal (SendHealSpellLog U l.8152–8167: overheal = heal − gain; S3c1, after
+ * Fable's decision 1 of 25 Nov 2026 kept it in the heal log until then, S3a2's handover note 1); the caster's heal log with the heal,
+ * the gain and the overheal. Returns the gain.
  */
 export function healBySpell(world: World, healer: Unit, target: Unit, spell: SpellInfo, heal: number, crit: boolean, opts: { at: number; tick?: boolean; rolled?: number }): number {
   if (auraEffectsOf(target).some((e) => e.aura === SCHOOL_HEAL_ABSORB && (e.misc & spell.school) !== 0)) throw new Error(`${target.name}: heal absorbs (CalcHealAbsorb U l.2704) are not built`);
@@ -273,7 +274,7 @@ export function healBySpell(world: World, healer: Unit, target: Unit, spell: Spe
   const gain = Math.min(heal, target.maxHp - target.hp);
   target.hp += gain;
   // A HoT tick's SPELL_PERIODIC_AURA_LOG (SAE l.6694) carries `tick` (S3a1 Task 4: no golden run has a PERIODIC_HEAL).
-  emit(world, { e: "heal", source: healer.id, unit: target.id, spell: spell.id, amount: gain, ...(crit ? { crit: true as const } : {}), ...(opts.tick ? { tick: true as const } : {}) });
+  emit(world, { e: "heal", source: healer.id, unit: target.id, spell: spell.id, amount: gain, ...(heal - gain > 0 ? { overheal: heal - gain } : {}), ...(crit ? { crit: true as const } : {}), ...(opts.tick ? { tick: true as const } : {}) });
   casterState(healer)?.heals.push({ spell: spell.id, target: target.id, at: opts.at, heal, gain, overheal: heal - gain, crit, tick: opts.tick ?? false,
     ...(opts.rolled !== undefined ? { rolled: opts.rolled } : {}) });
   return gain;
@@ -303,5 +304,5 @@ export function healTick(world: World, caster: Unit, holder: Unit, held: Aura, p
   }
   const gain = healBySpell(world, caster, holder, spell, heal, crit, { at, tick: true });
   forwardAssistThreat(world, caster, holder, f(f(gain * 0.5) * (caster.cls === "paladin" ? 0.5 : 1)), spell, { modifiers: true });
-  procPeriodicHeal(world, caster, holder, spell, { heal, crit }, at);
+  procPeriodicHeal(world, caster, holder, spell, { heal, crit, gain }, at);
 }

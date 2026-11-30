@@ -87,6 +87,10 @@ export const SCRIPT_CASTS = {
   spell_gen_allow_proc_from_spells_with_cost: [],
   // Echoes of Light's target filter casts nothing (spell_item.cpp l.1897–1918).
   spell_item_echoes_of_light: [],
+
+  // The paladin's scripts the model paladins reach (spell_paladin.cpp, PAL; S3c1). Spiritual Attunement's mana 31786 (PAL l.1441) is not
+  // declared: a model unit keeps no power, and the script throws for a runner paladin (no paladin kit).
+  spell_pal_spiritual_attunement: [],
 } as const satisfies Record<string, readonly number[]>;
 
 /**

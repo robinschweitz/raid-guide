@@ -28,7 +28,7 @@ const DISPEL_REMOVES_CHARGES = { ex: 7, bit: 0x00000400 }, NO_IMMUNITIES = { ex:
 export const dispelMaskOf = (type: number): number => (type === DISPEL_ALL ? DISPEL_ALL_MASK : (1 << type) >>> 0);
 
 /** An aura's Dispel: a runner aura's record's; a boss module's aura (no `since`) its module cast's (bosses/casts.ts); else none. */
-function dispelOf(aura: Aura): number {
+export function dispelOf(aura: Aura): number {
   if (aura.since !== undefined) return recordOf(aura.spell)?.dispel ?? 0;
   return isModuleCast(aura.spell) ? moduleCastOf(aura.spell).dispel : 0;
 }

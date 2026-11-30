@@ -12,7 +12,23 @@ import type { RaidMember } from "./raid.ts";
 export type Words = Record<ClientLocale, string>;
 
 export interface Who { role?: string; index?: number; class?: string; name?: string }
-export interface Slot { id: string; label?: Words; /** The editor's colour for the slot. */ color?: string; who: Who }
+
+/**
+ * A member set of a healer slot's pool (S3c1, docs/superpowers/specs/2026-11-25-resto-druid-s3-design.md "The pool"): the run's main tank
+ * (RunState.mainTank, the raid's MEMBER_FLAG_MAINTANK), every tank, the whole raid, or raid subgroup N (Unit.group). The pool mirrors
+ * mod-playerbots' "focus heal targets" (PB Ai/Base/Value/PartyMemberToHeal.cpp l.47–75): a set, not a ranking.
+ */
+export type HealPoolMember = "mainTank" | "tanks" | "raid" | `group:${1 | 2 | 3 | 4 | 5}`;
+
+export interface Slot {
+  id: string;
+  label?: Words;
+  /** The editor's colour for the slot. */
+  color?: string;
+  who: Who;
+  /** Whom a healer bot of the slot heals (healTarget.ts); absent: the whole raid. */
+  healPool?: HealPoolMember[];
+}
 
 export interface Placement {
   mode: "fixed" | "boss" | "spread" | "stay" | "same" | "same-phase" | "pull" | "each";

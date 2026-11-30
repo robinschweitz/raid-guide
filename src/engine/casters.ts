@@ -5,6 +5,10 @@
 // decide() over its view (spells/view.ts). Where it stands and what it attacks stay the director's and bots.ts's (the
 // playbook's spots, the kill order): bots.ts writes its aim every step (setAim), the target or why it holds. The human's
 // character (unit.ai.controlled) is never enabled; every other bot fights by MODELS.
+// S3's Khaonan (druid:healer, server/rotations/resto-druid.json, since S3c1) heals through the runner; Stalorent and the other healers
+// stay on MODELS. bots.ts aims him at healing
+// (`{ heal: true }`), and each of his entries names its own target (rotation.ts EntryTarget): the chooser's pick inside his slot's
+// pool (healTarget.ts), the run's main tank, himself, or the member to cure. decideFor builds one view per target, lazily.
 //
 // Not built (S2 on): bots.ts's crowd controls stay outside the runner (no GCD, no cost); they end the runner's cast under
 // way, as a new cast does (Unit::SetCurrentCastedSpell U l.3911–3912). Its interrupts go through the runner for a unit whose
@@ -14,16 +18,21 @@
 import type { Unit, World } from "./types.ts";
 import { emit, inWorld } from "./world.ts";
 import { enableCaster, type Decider } from "./spells/runner.ts";
-import { casterView } from "./spells/view.ts";
-import { decide, type Decision, type Hold, type ResolvedRotation } from "./rotation.ts";
+import { casterView, type CasterPart, type CasterView } from "./spells/view.ts";
+import { decide, type Decision, type EntryTarget, type Hold, type ResolvedRotation, type ViewOf } from "./rotation.ts";
 import { ROTATIONS } from "./rotations.ts";
 import { spellInfo } from "./spells/data.ts";
 import { casterState } from "./spells/state.ts";
+import { readingAuras } from "./spells/mods.ts";
 import { isAreaSpell } from "./spells/cast.ts";
 import { overThreat } from "./threatHold.ts";
+import { cureTarget, healProfileOf, healTarget, poolHealth, poolOfUnit } from "./healTarget.ts";
 
-/** What a caster bot aims at this step, or why it holds (written by bots.ts). */
-export type Aim = { target: number } | { hold: Hold };
+/**
+ * What a caster bot aims at this step, or why it holds (written by bots.ts). `heal`: a healer that fights; its entries name their
+ * own targets (rotation.ts EntryTarget), and an entry at the aim has none.
+ */
+export type Aim = { target: number } | { hold: Hold } | { heal: true };
 export const setAim = (unit: Unit, aim: Aim): void => { unit.ai.aim = aim; };
 export const aimOf = (unit: Unit): Aim => (unit.ai.aim as Aim | undefined) ?? { hold: "fight" };
 
@@ -57,21 +66,44 @@ function decideFor(world: World, unit: Unit, at: number, duringGcd: boolean): Re
   const rotation = unit.ai.rotation as ResolvedRotation | undefined;
   if (!rotation) return null;
   const aim = aimOf(unit);
-  const target = "target" in aim ? world.units[aim.target] : undefined;
-  // The playbook's threat hold (threatHold.ts) on the target holds every spell; its area share only the rotation's area spells
-  // (cast.ts isAreaSpell), which decide() passes over as mod-playerbots' ThreatMultiplier weighs an AoE action 0 (PB
-  // Ai/Base/Strategy/ThreatStrategy.cpp l.25–30) and its engine takes the next action.
-  const hold: Hold | undefined = "hold" in aim ? aim.hold : target && overThreat(world, unit, target, false) ? "threat" : undefined;
+  const aimed = "target" in aim ? world.units[aim.target] : undefined;
+  // The playbook's threat hold (threatHold.ts) reads the aim's target only, an enemy: it holds every spell at it; its area share
+  // the rotation's area spells (cast.ts isAreaSpell), which decide() passes over as mod-playerbots' ThreatMultiplier weighs an AoE
+  // action 0 (PB Ai/Base/Strategy/ThreatStrategy.cpp l.25–30) and its engine takes the next action. A heal at a friend is never
+  // held (S3c1): ThreatMultiplier weighs the bot's threat on its current target, an enemy (l.12–37), and a healer's aim names none.
+  const hold: Hold | undefined = "hold" in aim ? aim.hold : aimed && overThreat(world, unit, aimed, false) ? "threat" : undefined;
   if (hold) { if (!duringGcd) note(world, unit, at, { entry: null, intent: null, above: [] }, hold); return null; }
   // During the GCD a spell the GCD holds is refused without its full check: planCast's order up to the GCD (S l.5901, l.5924)
   // is its cooldown, then the GCD (not casting and alive: the runner asks only then). The same answers, at a fraction of the cost.
   const held = duringGcd ? gcdHeld(unit, rotation.spells, at) : null;
   if (held && !rotation.entries.some((e) => !e.off && !held.has(e.spell))) return null;
-  const view = casterView(world, unit, target ? target.id : null, at, held ? rotation.spells.filter((s) => !held.has(s)) : rotation.spells);
-  if (held) for (const spell of held) view.castable[spell] = (casterState(unit)!.cooldowns[spell] ?? 0) > at ? "cooldown" : "gcd";
+  const targetOf = (kind: EntryTarget): number | null =>
+    kind === "aim" ? aimed?.id ?? null
+      : kind === "self" ? unit.id
+        : kind === "mainTank" ? world.run?.mainTank ?? null
+          : kind === "cure" ? cureTarget(world, unit, rotation.cureType!)?.id ?? null
+            : healTarget(world, unit)?.id ?? null;
   const areas = areaSpells(rotation.spells);
-  if (target && areas.length && overThreat(world, unit, target, true)) view.threatHeld = areas;
-  const decision = decide(view, rotation);
+  // The pool's health for the count condition, once per decision and only for a rotation that reads it.
+  const poolHp = rotation.entries.some((e) => e.when.some((c) => c.kind === "membersBelow")) ? poolHealth(world, unit) : undefined;
+  // One view per entry target, built when an entry first reads it (a view changes nothing in the world, view.ts), with the
+  // castability of that target's own spells. A rotation without targets reads one view, the aim's, as before S3c1.
+  const views = new Map<EntryTarget, CasterView>();
+  const shared: { part?: CasterPart } = {};
+  const viewOf: ViewOf = (kind) => {
+    let view = views.get(kind);
+    if (view) return view;
+    const spells = rotation.spellsByTarget[kind];
+    view = casterView(world, unit, targetOf(kind), at, held ? spells.filter((s) => !held.has(s)) : spells, { lazy: true, shared });
+    if (held) for (const spell of spells) if (held.has(spell)) view.castable[spell] = (casterState(unit)!.cooldowns[spell] ?? 0) > at ? "cooldown" : "gcd";
+    if (kind === "aim" && aimed && areas.length && overThreat(world, unit, aimed, true)) view.threatHeld = areas;
+    if (poolHp) view.poolHp = poolHp;
+    views.set(kind, view);
+    return view;
+  };
+  // One read of his aura effects for every view and condition (mods.ts readingAuras: nothing here changes the world; S3c1, the 30 s
+  // criterion with Khaonan's views).
+  const decision = readingAuras(unit, () => decide(viewOf, rotation, rotation.profiled ? healProfileOf(poolOfUnit(world, unit)) : undefined));
   if (!duringGcd || decision.intent) note(world, unit, at, decision);
   return decision.intent;
 }

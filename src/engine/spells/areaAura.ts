@@ -21,7 +21,7 @@ import { recordOf } from "./data.ts";
 import { AURA, auraEffectsOf, isAffected, OP } from "./mods.ts";
 import { auraHooks, castHooks } from "./hooks.ts";
 import { pointDistSq } from "./area.ts";
-import { isInPartyWith, isValidAssistTarget } from "./friendly.ts";
+import { charmerOf, isInPartyWith, isValidAssistTarget } from "./friendly.ts";
 import { FORM_PASSIVES, RAID_BUFFS } from "../character/specs.ts";
 import { casterState } from "./state.ts";
 
@@ -81,10 +81,17 @@ export function ownedAreasOf(unit: Unit, at: number): OwnedArea[] {
   return out;
 }
 
-/** AnyGroupedUnitInObjectRangeCheck (GN l.1038–1052) of `u` against the owner, without the owner itself. */
+/**
+ * AnyGroupedUnitInObjectRangeCheck (GN l.1038–1052) of `u` against the owner, without the owner itself. A charm on either (friendly.ts
+ * charmerOf): IsInRaidWith / IsInPartyWith compare the charmers (U l.14735–14778), so only two under the same charmer are grouped, and
+ * those are not hostile to each other (both its faction, !IsHostileTo l.1050).
+ */
 function inMap(world: World, owner: Unit, area: OwnedArea, u: Unit): boolean {
   if (u === owner || !u.alive) return false;
-  if (area.raid ? !isValidAssistTarget(world, owner, u) : !(isInPartyWith(owner, u) && isValidAssistTarget(world, owner, u))) return false;
+  const ownerCharmer = charmerOf(world, owner), charmer = charmerOf(world, u);
+  if (ownerCharmer !== null || charmer !== null) {
+    if (ownerCharmer !== charmer) return false;
+  } else if (area.raid ? !isValidAssistTarget(world, owner, u) : !(isInPartyWith(owner, u) && isValidAssistTarget(world, owner, u))) return false;
   const max = f(f(f(area.radius) + f(owner.combatReach)) + f(u.combatReach));
   const from = { x: owner.pos.x, y: owner.pos.y, ...(owner.z !== undefined ? { z: owner.z } : {}) };
   return pointDistSq(from, u.pos, u.z, `area aura ${area.spell} of ${owner.name} and ${u.name}`) < f(max * max);

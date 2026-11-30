@@ -3,38 +3,49 @@
 // operations on a rotation as pure functions (each returns a new rotation, never changes its input). checkRotation is
 // loadRotation on the draft as it would be saved; an invalid draft is its problem, as data, never a rotation.
 
-import { loadRotation, RotationError, type Check, type Cond, type ResolvedRotation, type Rotation, type RotationProblem } from "../engine/rotation.ts";
+import { loadRotation, RotationError, type Check, type Cond, type EntryTarget, type ResolvedRotation, type Rotation, type RotationProblem } from "../engine/rotation.ts";
+import type { HealProfile } from "../engine/healTarget.ts";
 import { KITS, ROTATION_SPELLS } from "../engine/character/specs.ts";
 
-export type FormKind = "buff" | "debuff" | "cooldown" | "mana" | "targetHp" | "health" | "runicPower" | "moving";
-export type Compare = "up" | "down" | "remainsBelow" | "stacksAtLeast" | "ready" | "below" | "atLeast" | "yes" | "no";
-/** One condition in the form: its kind, its spell name (buff, debuff, cooldown), its comparison and its number (null when empty). */
-export interface CondForm { kind: FormKind; subject: string | null; compare: Compare; value: number | null }
+export type FormKind = "buff" | "debuff" | "hot" | "cooldown" | "mana" | "targetHp" | "health" | "runicPower" | "members" | "moving";
+export type Compare = "up" | "down" | "remainsBelow" | "stacksAtLeast" | "stacksBelow" | "ready" | "below" | "atLeast" | "yes" | "no";
+/**
+ * One condition in the form: its kind, its spell name (buff, debuff, hot, cooldown), its comparison and its number (null when empty);
+ * the members kind (S3c1) also its count, the other kinds leave it out.
+ */
+export interface CondForm { kind: FormKind; subject: string | null; compare: Compare; value: number | null; count?: number | null }
 
 /** Per kind: the names its subject is one of (any name a rotation reads, or the kit's casts, or none) and its comparisons, the first the default. */
 export const FORM: Readonly<Record<FormKind, { subject: "aura" | "kit" | null; compares: readonly Compare[] }>> = {
   buff: { subject: "aura", compares: ["up", "down", "remainsBelow", "stacksAtLeast"] },
   debuff: { subject: "aura", compares: ["up", "down", "remainsBelow"] },
+  hot: { subject: "aura", compares: ["up", "down", "remainsBelow", "stacksBelow"] },
   cooldown: { subject: "kit", compares: ["ready"] },
   mana: { subject: null, compares: ["below"] },
   targetHp: { subject: null, compares: ["below"] },
   health: { subject: null, compares: ["below"] },
   runicPower: { subject: null, compares: ["atLeast"] },
+  members: { subject: null, compares: ["below"] },
   moving: { subject: null, compares: ["yes", "no"] },
 };
 
-export const takesNumber = (compare: Compare): boolean => compare === "remainsBelow" || compare === "stacksAtLeast" || compare === "below" || compare === "atLeast";
+export const takesNumber = (compare: Compare): boolean =>
+  compare === "remainsBelow" || compare === "stacksAtLeast" || compare === "stacksBelow" || compare === "below" || compare === "atLeast";
 /**
- * A comparison's starting number: 3 s, 1 stack, 35 % mana (the starting rotation's Evocation), 50 % of my health (the Blood tank's
- * Rune Tap), 20 % of the target's, 100 % runic power (the Blood tank's Death Coil, at full).
+ * A comparison's starting number: 3 s, 1 stack, fewer than 3 stacks (Lifebloom's three, the guide's), 35 % mana (the starting
+ * rotation's Evocation), 50 % of my health (the Blood tank's Rune Tap), 85 % of the pool's members (the raid profile's Wild Growth,
+ * ours), 20 % of the target's, 100 % runic power (the Blood tank's Death Coil, at full).
  */
 function defaultValue(kind: FormKind, compare: Compare): number | null {
   if (compare === "remainsBelow") return 3;
   if (compare === "stacksAtLeast") return 1;
-  if (compare === "below") return kind === "mana" ? 35 : kind === "health" ? 50 : 20;
+  if (compare === "stacksBelow") return 3;
+  if (compare === "below") return kind === "mana" ? 35 : kind === "health" ? 50 : kind === "members" ? 85 : 20;
   if (compare === "atLeast") return 100;
   return null;
 }
+/** The members kind's starting count: at least 3 (the raid profile's Wild Growth, ours; mod-playerbots counts 2). */
+const DEFAULT_COUNT = 3;
 
 /** A spec's names (character/specs.ts): the kit's casts in table order, and every name, those outside the kit (auras) first. */
 export interface SpecSpells { kit: string[]; aura: string[] }
@@ -52,14 +63,17 @@ export function formOf(c: Cond): CondForm {
   const compare = (): Pick<CondForm, "compare" | "value"> =>
     "up" in o ? { compare: o.up ? "up" : "down", value: null }
     : "remainsBelow" in o ? { compare: "remainsBelow", value: o.remainsBelow as number | null }
+    : "stacksBelow" in o ? { compare: "stacksBelow", value: o.stacksBelow as number | null }
     : { compare: "stacksAtLeast", value: o.stacksAtLeast as number | null };
   if ("buff" in o) return { kind: "buff", subject: o.buff as string, ...compare() };
   if ("debuff" in o) return { kind: "debuff", subject: o.debuff as string, ...compare() };
+  if ("hot" in o) return { kind: "hot", subject: o.hot as string, ...compare() };
   if ("cooldownReady" in o) return { kind: "cooldown", subject: o.cooldownReady as string, compare: "ready", value: null };
   if ("manaBelow" in o) return { kind: "mana", subject: null, compare: "below", value: o.manaBelow as number | null };
   if ("targetHpBelow" in o) return { kind: "targetHp", subject: null, compare: "below", value: o.targetHpBelow as number | null };
   if ("healthBelow" in o) return { kind: "health", subject: null, compare: "below", value: o.healthBelow as number | null };
   if ("runicPowerAtLeast" in o) return { kind: "runicPower", subject: null, compare: "atLeast", value: o.runicPowerAtLeast as number | null };
+  if ("membersBelow" in o) return { kind: "members", subject: null, compare: "below", value: o.membersBelow as number | null, count: o.count as number | null };
   if ("moving" in o) return { kind: "moving", subject: null, compare: o.moving ? "yes" : "no", value: null };
   throw new Error(`not a condition of the closed list: ${JSON.stringify(c)}`);
 }
@@ -70,18 +84,21 @@ export function condOf(f: CondForm): Cond {
   switch (f.kind) {
     case "buff": return f.compare === "remainsBelow" ? { buff: s, remainsBelow: n } : f.compare === "stacksAtLeast" ? { buff: s, stacksAtLeast: n } : { buff: s, up: f.compare === "up" };
     case "debuff": return f.compare === "remainsBelow" ? { debuff: s, mine: true, remainsBelow: n } : { debuff: s, mine: true, up: f.compare === "up" };
+    case "hot": return f.compare === "remainsBelow" ? { hot: s, remainsBelow: n } : f.compare === "stacksBelow" ? { hot: s, stacksBelow: n } : { hot: s, up: f.compare === "up" };
     case "cooldown": return { cooldownReady: s };
     case "mana": return { manaBelow: n };
     case "targetHp": return { targetHpBelow: n };
     case "health": return { healthBelow: n };
     case "runicPower": return { runicPowerAtLeast: n };
+    case "members": return { membersBelow: n, count: f.count ?? Number.NaN };
     case "moving": return { moving: f.compare === "yes" };
   }
 }
 
 /**
  * A change to a form: a new kind keeps a subject it can take (else its first) and a comparison it has (else its first);
- * a new kind or comparison takes its starting number, unless the change names one.
+ * a new kind or comparison takes its starting number, unless the change names one. The members kind keeps its count (or a patched
+ * one) and starts at DEFAULT_COUNT; the other kinds have none.
  */
 export function withForm(form: CondForm, patch: Partial<CondForm>, spells: SpecSpells): CondForm {
   const kind = patch.kind ?? form.kind;
@@ -90,7 +107,9 @@ export function withForm(form: CondForm, patch: Partial<CondForm>, spells: SpecS
   const subject = shape.subject === null ? null : patch.subject ?? (form.subject !== null && list.includes(form.subject) ? form.subject : list[0] ?? null);
   const compare = patch.compare ?? (shape.compares.includes(form.compare) ? form.compare : shape.compares[0]!);
   const value = "value" in patch ? patch.value ?? null : kind !== form.kind || compare !== form.compare ? defaultValue(kind, compare) : form.value;
-  return { kind, subject, compare, value };
+  if (kind !== "members") return { kind, subject, compare, value };
+  const count = "count" in patch ? patch.count ?? null : kind !== form.kind ? DEFAULT_COUNT : form.count ?? null;
+  return { kind, subject, compare, value, count };
 }
 
 /** A new condition: the first aura is up. */
@@ -104,11 +123,13 @@ export function checkOf(c: Cond, names: Readonly<Record<string, number>>): Check
   switch (f.kind) {
     case "buff": return f.compare === "remainsBelow" ? { kind: "buffRemainsBelow", spell, arg: n } : f.compare === "stacksAtLeast" ? { kind: "buffStacksAtLeast", spell, arg: n } : { kind: "buffUp", spell, arg: f.compare === "up" };
     case "debuff": return f.compare === "remainsBelow" ? { kind: "debuffRemainsBelow", spell, arg: n } : { kind: "debuffUp", spell, arg: f.compare === "up" };
+    case "hot": return f.compare === "remainsBelow" ? { kind: "hotRemainsBelow", spell, arg: n } : f.compare === "stacksBelow" ? { kind: "hotStacksBelow", spell, arg: n } : { kind: "hotUp", spell, arg: f.compare === "up" };
     case "cooldown": return { kind: "cooldownReady", spell, arg: true };
     case "mana": return { kind: "manaBelow", spell: 0, arg: n };
     case "targetHp": return { kind: "targetHpBelow", spell: 0, arg: n };
     case "health": return { kind: "healthBelow", spell: 0, arg: n };
     case "runicPower": return { kind: "runicPowerAtLeast", spell: 0, arg: n };
+    case "members": return { kind: "membersBelow", spell: 0, arg: n, count: f.count ?? Number.NaN };
     case "moving": return { kind: "moving", spell: 0, arg: f.compare === "yes" };
   }
 }
@@ -138,6 +159,18 @@ export function toggleEntry(r: Rotation, i: number): Rotation {
   return next;
 }
 export function setCast(r: Rotation, i: number, cast: string): Rotation { const next = clone(r); next.entries[i]!.cast = cast; return next; }
+/** The entry's target (rotation.ts EntryTarget); the aim is the absent field. */
+export function setTarget(r: Rotation, i: number, target: EntryTarget): Rotation {
+  const next = clone(r), entry = next.entries[i]!;
+  if (target === "aim") delete entry.target; else entry.target = target;
+  return next;
+}
+/** The entry's healing profile; null (both) is the absent field. */
+export function setProfile(r: Rotation, i: number, profile: HealProfile | null): Rotation {
+  const next = clone(r), entry = next.entries[i]!;
+  if (profile === null) delete entry.profile; else entry.profile = profile;
+  return next;
+}
 export function addCond(r: Rotation, i: number, cond: Cond): Rotation { const next = clone(r); (next.entries[i]!.when ??= []).push(cond); return next; }
 export function setCond(r: Rotation, i: number, j: number, cond: Cond): Rotation { const next = clone(r); next.entries[i]!.when![j] = cond; return next; }
 export function removeCond(r: Rotation, i: number, j: number): Rotation {

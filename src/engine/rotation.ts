@@ -4,14 +4,18 @@
 // kit (character/specs.ts ROTATION_SPELLS and KITS), and an unknown one is an error at load. Castability (cooldown, GCD,
 // mana, range, moving, target) is never written: it is the view's (spells/castable.ts canCast). "Or" is two entries.
 // Times are in seconds, mana and health in percent.
+// S3c1 (the Restoration Druid): an entry names its target (`target`: the healer's pick, the run's main tank, the caster, the member
+// to cure; absent: the aim, an enemy, as every rotation before S3c1) and its healing profile (`profile`: raid or tank; absent: both).
+// An entry's conditions read the view of its own target; decide() takes one view per target (casters.ts builds them lazily).
 
 import { CLIENT_LOCALES } from "../locale/ClientLocale.ts";
 import type { Words } from "./playbook.ts";
 import { KITS, ROTATION_SPELLS } from "./character/specs.ts";
-import { spellInfo } from "./spells/data.ts";
+import { EFFECT, spellInfo } from "./spells/data.ts";
 import { checkCastable } from "./spells/cast.ts";
 import type { CastRefusal, Intent } from "./spells/castable.ts";
 import type { CasterView, HeldView } from "./spells/view.ts";
+import type { HealProfile } from "./healTarget.ts";
 // checkCastable's checkScript reads the registered scripts (hooks.ts requireScript); they register at import, as runner.ts
 // imports them. Without it Living Bomb's spell_mage_living_bomb reads as not built.
 import "./spells/scripts/index.ts";
@@ -20,8 +24,29 @@ import "./spells/scripts/index.ts";
 export type Cond =
   | { buff: string; up: boolean } | { buff: string; remainsBelow: number } | { buff: string; stacksAtLeast: number }
   | { debuff: string; mine?: true; up: boolean } | { debuff: string; mine?: true; remainsBelow: number }
-  | { cooldownReady: string } | { manaBelow: number } | { targetHpBelow: number } | { healthBelow: number } | { runicPowerAtLeast: number } | { moving: boolean };
-export interface Entry { id: string; cast: string; when?: Cond[]; off?: true; notes?: Words }
+  | { cooldownReady: string } | { manaBelow: number } | { targetHpBelow: number } | { healthBelow: number } | { runicPowerAtLeast: number } | { moving: boolean }
+  | { hot: string; up: boolean } | { hot: string; remainsBelow: number } | { hot: string; stacksBelow: number }
+  | { membersBelow: number; count: number };
+
+/**
+ * Whom an entry casts at (S3c1): the aim (bots.ts's target, an enemy; absent in the file), the healer's pick (healTarget.ts healTarget),
+ * the run's main tank, the caster, the member to cure (healTarget.ts cureTarget, with the rotation's cureType).
+ */
+export type EntryTarget = "aim" | "heal" | "mainTank" | "self" | "cure";
+export const ENTRY_TARGETS: readonly Exclude<EntryTarget, "aim">[] = ["heal", "mainTank", "self", "cure"];
+export const HEAL_PROFILES: readonly HealProfile[] = ["raid", "tank"];
+
+export interface Entry {
+  id: string;
+  cast: string;
+  /** Whom it casts at; absent: the aim. */
+  target?: Exclude<EntryTarget, "aim">;
+  /** The healing profile it belongs to (healTarget.ts healProfileOf); absent: both. */
+  profile?: HealProfile;
+  when?: Cond[];
+  off?: true;
+  notes?: Words;
+}
 /**
  * The guide a rotation follows (the owner's process: training follows established guides): its site, title, address and the date
  * we read it; its author and its own last update where it states them. A rotation that follows two guides lists both.
@@ -29,17 +54,35 @@ export interface Entry { id: string; cast: string; when?: Cond[]; off?: true; no
 export interface RotationSource { site: string; title: string; url: string; read: string; author?: string; updated?: string }
 export interface Rotation { spec: string; source: RotationSource | RotationSource[]; notes?: Words; entries: Entry[] }
 
-export type CondKind = "buffUp" | "buffRemainsBelow" | "buffStacksAtLeast" | "debuffUp" | "debuffRemainsBelow" | "cooldownReady" | "manaBelow" | "targetHpBelow" | "healthBelow" | "runicPowerAtLeast" | "moving";
-/** A condition resolved: its kind, its spell (0 for none) and its argument (true for cooldownReady). */
-export interface Check { kind: CondKind; spell: number; arg: number | boolean }
-export interface ResolvedEntry { id: string; spell: number; off: boolean; when: Check[] }
-/** A rotation as decide() reads it: plain data (it rides in unit.ai), with its cast spells in entry order. */
-export interface ResolvedRotation { spec: string; entries: ResolvedEntry[]; spells: number[] }
+export type CondKind = "buffUp" | "buffRemainsBelow" | "buffStacksAtLeast" | "debuffUp" | "debuffRemainsBelow" | "cooldownReady" | "manaBelow" | "targetHpBelow" | "healthBelow" | "runicPowerAtLeast" | "moving"
+  | "hotUp" | "hotRemainsBelow" | "hotStacksBelow" | "membersBelow";
+/** A condition resolved: its kind, its spell (0 for none), its argument (true for cooldownReady) and, for membersBelow, its count. */
+export interface Check { kind: CondKind; spell: number; arg: number | boolean; count?: number }
+export interface ResolvedEntry { id: string; spell: number; off: boolean; when: Check[]; target: EntryTarget; profile: HealProfile | null }
+/**
+ * A rotation as decide() reads it: plain data (it rides in unit.ai), with its cast spells in entry order; each entry target's cast
+ * spells in entry order (casters.ts asks each target's view only its own); whether an entry names a profile; and the `cure` entries'
+ * dispel type (null without one).
+ */
+export interface ResolvedRotation {
+  spec: string;
+  entries: ResolvedEntry[];
+  spells: number[];
+  spellsByTarget: Record<EntryTarget, number[]>;
+  profiled: boolean;
+  cureType: number | null;
+}
 
 /** The spell tables a rotation resolves against (tests pass their own). */
 export interface RotationTables { kits: Readonly<Record<string, readonly number[]>>; names: Readonly<Record<string, Readonly<Record<string, number>>>> }
 
-interface Shape { name?: "buff" | "debuff" | "cooldownReady"; arg?: string; type: "boolean" | "seconds" | "stacks" | "percent" | "none" }
+interface Shape {
+  name?: "buff" | "debuff" | "hot" | "cooldownReady";
+  arg?: string;
+  type: "boolean" | "seconds" | "stacks" | "percent" | "none";
+  /** A `count` beside the argument: a whole number, 1 or more. */
+  count?: true;
+}
 /** Each condition's keys (`name`: the key naming a spell; `arg`: its argument's) and its argument's type. */
 const SHAPES: readonly (readonly [CondKind, Shape])[] = [
   ["buffUp", { name: "buff", arg: "up", type: "boolean" }],
@@ -53,11 +96,15 @@ const SHAPES: readonly (readonly [CondKind, Shape])[] = [
   ["healthBelow", { arg: "healthBelow", type: "percent" }],
   ["runicPowerAtLeast", { arg: "runicPowerAtLeast", type: "percent" }],
   ["moving", { arg: "moving", type: "boolean" }],
+  ["hotUp", { name: "hot", arg: "up", type: "boolean" }],
+  ["hotRemainsBelow", { name: "hot", arg: "remainsBelow", type: "seconds" }],
+  ["hotStacksBelow", { name: "hot", arg: "stacksBelow", type: "stacks" }],
+  ["membersBelow", { arg: "membersBelow", type: "percent", count: true }],
 ];
-const ROTATION_KEYS = ["spec", "source", "notes", "entries"], ENTRY_KEYS = ["id", "cast", "when", "off", "notes"];
+const ROTATION_KEYS = ["spec", "source", "notes", "entries"], ENTRY_KEYS = ["id", "cast", "target", "profile", "when", "off", "notes"];
 
 /** What is wrong with a rotation, as data for the pages (tactics/rotationWords.ts): a code and where (0-based). */
-export type RotationProblemCode = "shape" | "spec" | "source" | "words" | "spell" | "kit" | "id" | "boolean" | "seconds" | "stacks" | "percent" | "entries" | "castable";
+export type RotationProblemCode = "shape" | "spec" | "source" | "words" | "spell" | "kit" | "id" | "boolean" | "seconds" | "stacks" | "count" | "percent" | "entries" | "castable" | "target" | "profile";
 export interface RotationProblem { code: RotationProblemCode; entry?: number; cond?: number }
 /** loadRotation's error: its message names the rotation and the entry (the tools'); `problem` says the same as data. */
 export class RotationError extends Error {
@@ -114,8 +161,8 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
     if (typeof rawCond !== "object" || rawCond === null || Array.isArray(rawCond)) throw err("shape", `${path}: a condition is an object`, at);
     const c = rawCond as Record<string, unknown>;
     const keys = Object.keys(c).filter((k) => k !== "mine").sort().join(",");
-    const found = SHAPES.find(([, shape]) => [shape.name, shape.arg].filter((k) => k !== undefined).sort().join(",") === keys);
-    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast, debuff up / remainsBelow, cooldownReady, manaBelow, targetHpBelow, healthBelow, runicPowerAtLeast, moving)`, at);
+    const found = SHAPES.find(([, shape]) => [shape.name, shape.arg, shape.count ? "count" : undefined].filter((k) => k !== undefined).sort().join(",") === keys);
+    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast, debuff up / remainsBelow, hot up / remainsBelow / stacksBelow, cooldownReady, manaBelow, targetHpBelow, healthBelow, runicPowerAtLeast, moving, membersBelow with count)`, at);
     const [kind, shape] = found;
     if ("mine" in c && (shape.name !== "debuff" || c.mine !== true)) throw err("shape", `${path}: "mine" can only be true, on a debuff (a debuff condition reads this caster's own debuffs)`, at);
     const spell = shape.name === "cooldownReady" ? kitSpell(c.cooldownReady, path, at) : shape.name ? spellOf(c[shape.name], path, at) : 0;
@@ -126,6 +173,10 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
       case "stacks": if (typeof value !== "number" || !Number.isInteger(value) || value < 1) throw err("stacks", `${path}: "${shape.arg}" needs a whole number of stacks, 1 or more`, at); break;
       case "percent": if (typeof value !== "number" || !(value > 0 && value <= 100)) throw err("percent", `${path}: "${shape.arg}" needs a percentage between 0 and 100`, at); break;
       case "none": break;
+    }
+    if (shape.count) {
+      if (typeof c.count !== "number" || !Number.isInteger(c.count) || c.count < 1) throw err("count", `${path}: "count" needs a whole number of members, 1 or more`, at);
+      return { kind, spell, arg: value as number, count: c.count };
     }
     return { kind, spell, arg: value as number | boolean };
   };
@@ -144,8 +195,26 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
     if (e.when !== undefined && !Array.isArray(e.when)) throw err("shape", `${where}: "when" is a list of conditions`, at);
     words(e.notes, `${where}'s notes`, at);
     const when = ((e.when ?? []) as unknown[]).map((c, i) => check(c, `${where} condition ${i}`, { entry: n, cond: i }));
-    return { id: e.id, spell: kitSpell(e.cast, `${where} cast`, at), off: e.off === true, when };
+    if (e.target !== undefined && !ENTRY_TARGETS.includes(e.target as never)) throw err("target", `${where}: "target" is heal, mainTank, self or cure (absent: the aim)`, at);
+    if (e.profile !== undefined && !HEAL_PROFILES.includes(e.profile as never)) throw err("profile", `${where}: "profile" is raid or tank (absent: both)`, at);
+    return {
+      id: e.id, spell: kitSpell(e.cast, `${where} cast`, at), off: e.off === true, when,
+      target: (e.target as EntryTarget | undefined) ?? "aim", profile: (e.profile as HealProfile | undefined) ?? null,
+    };
   });
+  // The `cure` entries' dispel type: each spell's one SPELL_EFFECT_DISPEL's MiscValue (Remove Curse 2782: DISPEL_CURSE 2; the same
+  // MiscValue dispel.ts effectDispel reads), all the same.
+  const cureTypeOf = (list: readonly ResolvedEntry[]): number | null => {
+    let type: number | null = null;
+    list.forEach((e, n) => {
+      if (e.target !== "cure") return;
+      const dispels = spellInfo(e.spell).effects.filter((x) => x.effect === EFFECT.DISPEL);
+      if (dispels.length !== 1) throw err("target", `entry "${e.id}": a cure entry's spell needs one dispel effect`, { entry: n });
+      if (type !== null && dispels[0]!.misc !== type) throw err("target", `entry "${e.id}": cure entries of two dispel types are not built`, { entry: n });
+      type = dispels[0]!.misc;
+    });
+    return type;
+  };
   const spells = [...new Set(entries.map((e) => e.spell))];
   for (const id of spells) {
     try { checkCastable(spellInfo(id), false); } catch (error) {
@@ -153,7 +222,9 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
       throw err("castable", `${name} (${id}): ${(error as Error).message}`, { entry: entries.findIndex((e) => e.spell === id) });
     }
   }
-  return { spec, entries, spells };
+  const spellsByTarget: Record<EntryTarget, number[]> = { aim: [], heal: [], mainTank: [], self: [], cure: [] };
+  for (const e of entries) if (!spellsByTarget[e.target].includes(e.spell)) spellsByTarget[e.target].push(e.spell);
+  return { spec, entries, spells, spellsByTarget, profiled: entries.some((e) => e.profile !== null), cureType: cureTypeOf(entries) };
 }
 
 /**
@@ -174,30 +245,41 @@ export interface Decision { entry: string | null; intent: Intent | null; above: 
  */
 export type Hold = "fight" | "busy" | "charmed" | "incapacitated" | "target" | "threat";
 
+/** The view of an entry's target (casters.ts builds each one lazily). */
+export type ViewOf = (target: EntryTarget) => CasterView;
+
 /**
- * The rotation's choice over the view (pure: no world, no random numbers): the first entry not off whose conditions all
- * hold and whose spell the view says may be cast now. The conditions come before the castability, so the trace answers
- * "was it wanted" before "could it be cast". A self spell's intent names the view's target (or the caster); castable.ts
- * ignores it (InitExplicitTargets S l.773–783).
+ * The rotation's choice (pure: no world, no random numbers): the first entry of the bot's profile (an entry of the other profile
+ * is not in this bot's list: passed over without a trace), not off, whose conditions all hold over the view of its own target
+ * and whose spell that view says may be cast now. The conditions come before the castability, so the trace answers "was it
+ * wanted" before "could it be cast". A self spell's intent names the view's target (or the caster); castable.ts ignores it
+ * (InitExplicitTargets S l.773–783). `view`: one view for every entry, or a view per entry target. `profile`: the bot's healing
+ * profile (healTarget.ts healProfileOf); a rotation with profiles needs one.
  */
-export function decide(view: CasterView, rotation: ResolvedRotation): Decision {
+export function decide(view: CasterView | ViewOf, rotation: ResolvedRotation, profile?: HealProfile): Decision {
+  if (rotation.profiled && profile === undefined) throw new Error(`decide: the rotation "${rotation.spec}" has healing profiles and no profile was given`);
+  const viewOf: ViewOf = typeof view === "function" ? view : () => view;
   const above: TraceItem[] = [];
   for (const entry of rotation.entries) {
+    if (entry.profile !== null && entry.profile !== profile) continue;
     if (entry.off) { above.push({ entry: entry.id, off: true }); continue; }
-    const failed = firstFailing(view, entry.when);
+    const v = viewOf(entry.target);
+    const failed = firstFailing(v, entry.when);
     if (failed) { above.push({ entry: entry.id, cond: failed.index, value: failed.value }); continue; }
     // A next-swing spell (Rune Strike) already waiting in CURRENT_MELEE_SPELL is passed over, as mod-playerbots does ("spell
     // cast useful": the same next-swing spell queued while melee attacking, PB Ai/Base/Value/SpellCastUsefulValue.cpp l.21–28).
     // AzerothCore itself lets a second one replace the first (Unit::SetCurrentCastedSpell); chosen again at the same ms, the
     // decider would replace it until runner.ts's decision guard throws.
-    if (view.nextMelee?.spell === entry.spell && view.attacking !== null) { above.push({ entry: entry.id, queued: true }); continue; }
+    if (v.nextMelee?.spell === entry.spell && v.attacking !== null) { above.push({ entry: entry.id, queued: true }); continue; }
     // The threat hold's area share weighs an AoE action 0 before its castability is asked (PB Ai/Base/Strategy/ThreatStrategy.cpp
     // l.25–30, a multiplier on the action's relevance; isPossible comes when it is executed).
-    if (view.threatHeld?.includes(entry.spell)) { above.push({ entry: entry.id, held: "threat" }); continue; }
-    const refused = view.castable[entry.spell];
+    if (v.threatHeld?.includes(entry.spell)) { above.push({ entry: entry.id, held: "threat" }); continue; }
+    let refused = v.castable[entry.spell];
+    // A lazy view (view.ts casterView `lazy`) answers on the first read, and keeps the answer.
+    if (refused === undefined && v.ask) { refused = v.ask(entry.spell); if (refused !== undefined) v.castable[entry.spell] = refused; }
     if (refused === undefined) throw new Error(`decide: the view has no castability for spell ${entry.spell} (entry "${entry.id}"); view.ts casterView takes the rotation's spells`);
     if (refused !== null) { above.push({ entry: entry.id, refused }); continue; }
-    return { entry: entry.id, intent: { spell: entry.spell, target: view.target ?? view.unit }, above };
+    return { entry: entry.id, intent: { spell: entry.spell, target: v.target ?? v.unit }, above };
   }
   return { entry: null, intent: null, above };
 }
@@ -229,7 +311,9 @@ const seconds = (ms: number | null): number | null => (ms === null ? null : ms /
  * stacks, 0 when absent; cooldownReady: seconds left; manaBelow, healthBelow (the caster's own) and targetHpBelow: percent
  * (targetHpBelow null without a target); runicPowerAtLeast: the caster's runic power in percent of its maximum (Death Coil's
  * "at full runic power", S2c1 Task 12), 0 for a caster without it; up and
- * moving: the boolean seen. A debuff condition counts `pending` as held.
+ * moving: the boolean seen. A debuff condition counts `pending` as held. The HoT conditions (S3c1) read the caster's own aura on
+ * the entry's target as the debuff ones do, `pending` counted (a Regrowth being cast); stacksBelow: the stacks, 0 when absent.
+ * membersBelow: how many of the pool's members (view.poolHp, none when absent) are at or below the percent.
  */
 export function evaluate(view: CasterView, c: Check): { holds: boolean; value: number | boolean | null } {
   const n = c.arg as number;
@@ -246,5 +330,14 @@ export function evaluate(view: CasterView, c: Check): { holds: boolean; value: n
     case "healthBelow": return { holds: view.hp < n, value: view.hp };
     case "runicPowerAtLeast": { const pct = view.maxRunicPower > 0 ? (view.runicPower / view.maxRunicPower) * 100 : 0; return { holds: pct >= n, value: pct }; }
     case "moving": return { holds: view.moving === c.arg, value: view.moving };
+    // The caster's own HoT on the entry's target (S3c1): CastAuraSpellAction::isUseful is false while the bot's own aura is on the
+    // target (PB Ai/Base/Actions/GenericSpellActions.cpp l.276–283); Lifebloom's own isUseful reads its stacks and duration
+    // (PB Ai/Class/Druid/Action/DruidActions.cpp l.45–53).
+    case "hotUp": { const h = heldOf([view.debuffs, view.pending], c.spell); return { holds: h.up === c.arg, value: h.up }; }
+    case "hotRemainsBelow": { const h = heldOf([view.debuffs, view.pending], c.spell); return { holds: h.remains !== null && h.remains < n * 1000, value: seconds(h.remains) }; }
+    case "hotStacksBelow": { const h = heldOf([view.debuffs, view.pending], c.spell); return { holds: h.stacks < n, value: h.stacks }; }
+    // At least `count` pool members at or below n % (PB AoeHealValue, Ai/Base/Value/AoeHealValues.cpp l.38–40; AoeHealTrigger,
+    // Ai/Base/Trigger/HealthTriggers.cpp l.23).
+    case "membersBelow": { const hurt = (view.poolHp ?? []).filter((h) => h <= n).length; return { holds: hurt >= c.count!, value: hurt }; }
   }
 }

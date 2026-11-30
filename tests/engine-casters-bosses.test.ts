@@ -28,13 +28,15 @@ test("with casters false nobody casts through the runner", () => {
   assert.ok(world.units.every((u) => !casterState(u)));
 });
 
-test("with casters, the Fire Mage casts through the runner at the kill order's target, Valdris too (S2c1 Task 12), the others keep their models", () => {
+test("with casters, the Fire Mage casts through the runner at the kill order's target, Valdris and Khaonan too (S2c1 Task 12, S3c1 Task 11), the others keep their models", () => {
   const { world, systems } = buildScenario({ playbook: book("marrowgar"), seed: 1, start: "pull", difficulty: "10n", casters: true });
   const mage = mageOf(world);
   assert.ok(casterState(mage) && mage.ai.rotation, "the mage is enabled");
   const valdris = world.units.find((u) => u.name === "Valdris")!;
   assert.ok(casterState(valdris) && valdris.ai.rotation, "Valdris is enabled (deathknight:tank, blood-dk.json)");
-  assert.ok(world.units.filter((u) => u.kind === "player" && u !== mage && u !== valdris).every((u) => !casterState(u)), "nobody else is");
+  const khaonan = world.units.find((u) => u.name === "Khaonan")!;
+  assert.ok(casterState(khaonan) && khaonan.ai.rotation, "Khaonan is enabled (druid:healer, resto-druid.json)");
+  assert.ok(world.units.filter((u) => u.kind === "player" && u !== mage && u !== valdris && u !== khaonan).every((u) => !casterState(u)), "nobody else is");
   run(world, 40_000, systems);
   const mine = eventsOf(world.events, "damage").filter((e) => e.source === mage.id);
   assert.ok(mine.length > 0 && mine.every((e) => e.spell !== 0), "the mage's damage is its spells', never the model's");

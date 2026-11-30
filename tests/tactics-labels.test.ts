@@ -66,3 +66,29 @@ test("the refusals for runes and runic power have their own trace words (S2c2 Ta
   assert.deepEqual([enGB.rotation.refusals.runes, enGB.rotation.refusals.runicPower, enGB.rotation.refusals.power], ["not enough runes", "not enough runic power", "not enough mana"]);
   assert.deepEqual([deDE.rotation.refusals.runes, deDE.rotation.refusals.runicPower, deDE.rotation.refusals.power], ["nicht genug Runen", "nicht genug Runenmacht", "nicht genug Mana"]);
 });
+
+// S3c1 Task 5: the heal pool's words, a word for each member set (the groups through {n}) in both languages.
+test("the heal pool's labels name every member set in both languages", async () => {
+  const { HEAL_POOL_MEMBERS } = await import("../src/engine/healTarget.ts");
+  for (const l of [LABELS.enGB, LABELS.deDE]) {
+    for (const member of HEAL_POOL_MEMBERS) {
+      const word = member.startsWith("group:") ? l.healPool.members.group.replace("{n}", member.slice(6)) : l.healPool.members[member as "mainTank" | "tanks" | "raid"];
+      assert.ok(word && !word.includes("{"), member);
+    }
+    for (const key of ["field", "notSet", "profile", "lastStays", "hint"] as const) assert.ok(l.healPool[key], key);
+    assert.ok(l.healPool.members.group.includes("{n}") && l.healPool.profile.includes("{profile}"));
+  }
+  assert.deepEqual(Object.keys(LABELS.deDE.healPool.members).sort(), Object.keys(LABELS.enGB.healPool.members).sort());
+});
+
+// S3c1 Task 6: the editor's words for the entry's target and profile, the HoT and members kinds.
+test("the rotation's target, profile and HoT words in both languages", async () => {
+  const { ENTRY_TARGETS } = await import("../src/engine/rotation.ts");
+  for (const l of [LABELS.enGB, LABELS.deDE]) {
+    for (const t of ["aim", ...ENTRY_TARGETS] as const) assert.ok(l.rotation.targets[t], t);
+    for (const p of ["both", "raid", "tank"] as const) assert.ok(l.rotation.profiles[p], p);
+    assert.ok(l.rotation.kinds.hot && l.rotation.kinds.members && l.rotation.compares.stacksBelow && l.rotation.countField && l.rotation.at.includes("{target}"));
+    assert.ok(l.rotation.problems.count);
+  }
+  assert.deepEqual([LABELS.enGB.rotation.kinds.hot, LABELS.enGB.rotation.at, LABELS.deDE.rotation.compares.stacksBelow], ["My HoT on the target", "at {target}", "weniger Stapel als"]);
+});

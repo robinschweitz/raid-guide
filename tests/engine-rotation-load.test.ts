@@ -117,3 +117,45 @@ test("the Blood tank's rotation loads (server/rotations/blood-dk.json)", () => {
   assert.equal(r.spec, "deathknight:tank");
   assert.deepEqual(r.entries.filter((e) => e.off).map((e) => e.id), ["blood-strike", "death-and-decay", "blood-boil"]);
 });
+
+// S3c1 Task 3: the druid's entries name their target and profile; the HoT and the count conditions.
+const DRUID = (entries: unknown[]) => ({ spec: "druid:healer", source: SOURCE, entries });
+
+test("an entry's target: heal, mainTank or self; absent is the aim", () => {
+  const r = loadRotation(DRUID([{ id: "a", cast: "rejuvenation", target: "heal" }, { id: "b", cast: "lifebloom", target: "mainTank" }, { id: "c", cast: "barkskin", target: "self" }, { id: "d", cast: "nourish" }]));
+  assert.deepEqual(r.entries.map((e) => e.target), ["heal", "mainTank", "self", "aim"]);
+  assert.deepEqual(r.spellsByTarget, { aim: [50464], heal: [48441], mainTank: [48451], self: [22812], cure: [] });
+  assert.equal(r.cureType, null);
+  assert.throws(() => loadRotation(DRUID([{ id: "a", cast: "rejuvenation", target: "focus" }])), (e: RotationError) => e.problem.code === "target" && e.problem.entry === 0);
+});
+
+test("an entry's profile: raid or tank; absent is both; a rotation with one is `profiled`", () => {
+  const r = loadRotation(DRUID([{ id: "a", cast: "rejuvenation", target: "heal", profile: "raid" }, { id: "b", cast: "nourish", target: "heal" }]));
+  assert.deepEqual(r.entries.map((e) => e.profile), ["raid", null]);
+  assert.equal(r.profiled, true);
+  assert.equal(loadRotation(RAW).profiled, false);
+  assert.throws(() => loadRotation(DRUID([{ id: "a", cast: "rejuvenation", profile: "dps" }])), (e: RotationError) => e.problem.code === "profile");
+});
+
+test("the HoT condition: up, remainsBelow, stacksBelow; its words name it in the shape error", () => {
+  const r = loadRotation(DRUID([{ id: "a", cast: "lifebloom", target: "mainTank", when: [{ hot: "lifebloom", stacksBelow: 3 }, { hot: "rejuvenation", up: true }, { hot: "regrowth", remainsBelow: 2 }] }]));
+  assert.deepEqual(r.entries[0]!.when, [{ kind: "hotStacksBelow", spell: 48451, arg: 3 }, { kind: "hotUp", spell: 48441, arg: true }, { kind: "hotRemainsBelow", spell: 48443, arg: 2 }]);
+  assert.throws(() => loadRotation(DRUID([{ id: "a", cast: "lifebloom", when: [{ hot: "lifebloom", stacksBelow: 0 }] }])), (e: RotationError) => e.problem.code === "stacks");
+  assert.throws(() => loadRotation(DRUID([{ id: "a", cast: "lifebloom", when: [{ hot: "lifebloom", mine: true, up: true }] }])), /mine/);
+  assert.throws(() => loadRotation(DRUID([{ id: "a", cast: "lifebloom", when: [{ hot: "lifebloom" }] }])), /hot up \/ remainsBelow \/ stacksBelow/);
+});
+
+test("the count condition: membersBelow (percent) with count (whole, 1 or more)", () => {
+  const r = loadRotation(DRUID([{ id: "a", cast: "wildGrowth", target: "heal", when: [{ membersBelow: 85, count: 3 }] }]));
+  assert.deepEqual(r.entries[0]!.when, [{ kind: "membersBelow", spell: 0, arg: 85, count: 3 }]);
+  assert.throws(() => loadRotation(DRUID([{ id: "a", cast: "wildGrowth", when: [{ membersBelow: 85, count: 0 }] }])), (e: RotationError) => e.problem.code === "count");
+  assert.throws(() => loadRotation(DRUID([{ id: "a", cast: "wildGrowth", when: [{ membersBelow: 85 }] }])), /membersBelow with count/);
+  assert.throws(() => loadRotation(DRUID([{ id: "a", cast: "wildGrowth", when: [{ membersBelow: 0, count: 2 }] }])), (e: RotationError) => e.problem.code === "percent");
+});
+
+test("a cure entry: its spell's dispel type is the rotation's cureType; a spell without a dispel effect is a target problem", () => {
+  const r = loadRotation(DRUID([{ id: "a", cast: "removeCurse", target: "cure" }]));
+  assert.equal(r.cureType, 2);
+  assert.deepEqual(r.spellsByTarget.cure, [2782]);
+  assert.throws(() => loadRotation(DRUID([{ id: "a", cast: "rejuvenation", target: "cure" }])), (e: RotationError) => e.problem.code === "target" && e.problem.entry === 0);
+});

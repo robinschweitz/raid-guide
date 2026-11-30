@@ -1,0 +1,44 @@
+// S3c1 Task 8: Khaonan heals the three 10N fights through the runner (the druid's rotation passed in; ROTATIONS still has none).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { simulate } from "../src/engine/recording.ts";
+import { eventsOf } from "../src/engine/stream.ts";
+import { loadRotation } from "../src/engine/rotation.ts";
+import { ROTATIONS } from "../src/engine/rotations.ts";
+import type { Playbook } from "../src/engine/playbook.ts";
+
+const rotations = { ...ROTATIONS, "druid:healer": loadRotation(JSON.parse(readFileSync("server/rotations/resto-druid.json", "utf8"))) };
+
+for (const boss of ["marrowgar", "deathwhisper", "saurfang"]) {
+  test(`${boss} 10n, pull, seed 1, 90 s: Khaonan casts his rotation at raid members; no model heal from him`, () => {
+    const playbook = JSON.parse(readFileSync(`server/playbooks/${boss}.json`, "utf8")) as Playbook;
+    const r = simulate({ playbook, seed: 1, start: "pull", difficulty: "10n", seconds: 90, every: 1000, rotations });
+    const khaonan = r.frames[0]!.units.find((u) => u.name === "Khaonan")!;
+    const players = new Set(r.frames[0]!.units.filter((u) => u.kind === "player").map((u) => u.id));
+    const casts = eventsOf(r.events, "decision").filter((d) => d.unit === khaonan.id && d.spell !== undefined);
+    assert.ok(casts.length >= 20, `${casts.length} casts`);
+    assert.ok(casts.every((d) => players.has(d.target!)), "every cast at a raid member");
+    const heals = eventsOf(r.events, "heal").filter((e) => e.source === khaonan.id);
+    assert.ok(heals.length > 0 && heals.every((e) => e.spell !== 0));
+  });
+}
+
+// Seed 10, not 1: in seeds 1–10 the adherents curse a member within 180 s only in seeds 4 and 10 (measured 30 Nov 2026: the cultists
+// die before their first Curse of Torpor, 14–16 s after they come, script.ts l.516); seed 10 has no deaths.
+test("deathwhisper 10n, pull, seed 10 (seed 1 curses nobody), 180 s: a cursed member is decursed by Khaonan (Curse of Torpor 71237, Remove Curse 2782)", () => {
+  const playbook = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
+  const r = simulate({ playbook, seed: 10, start: "pull", difficulty: "10n", seconds: 180, every: 1000, rotations });
+  const khaonan = r.frames[0]!.units.find((u) => u.name === "Khaonan")!;
+  const cursed = eventsOf(r.events, "aura").filter((e) => e.spell === 71237 && e.on);
+  assert.ok(cursed.length > 0, "the adherents cursed someone (else pick a seed where they do, and say so)");
+  const decurses = eventsOf(r.events, "decision").filter((d) => d.unit === khaonan.id && d.spell === 2782);
+  assert.ok(decurses.length > 0, "Khaonan chose Remove Curse");
+  // The dispel event (stream.ts l.21): Khaonan removed Curse of Torpor from a member, before its 15 s ran out.
+  const removed = eventsOf(r.events, "dispel").filter((e) => e.source === khaonan.id && e.aura === 71237);
+  assert.ok(removed.length > 0, "a curse dispelled by Khaonan");
+  for (const d of removed) {
+    const on = cursed.filter((c) => c.unit === d.unit && c.t <= d.t).at(-1)!;
+    assert.ok(d.t - on.t < 15000, "before the curse's end");
+  }
+});

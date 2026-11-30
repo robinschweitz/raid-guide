@@ -83,6 +83,8 @@ export interface ProcEvent {
   damage: number | null;
   /** HealInfo::GetHeal of a heal's event (the heal after absorbs, before the overheal). */
   heal?: number;
+  /** HealInfo::GetEffectiveHeal of a heal's event: the gain, set by Unit::HealBySpell (U l.8178–8179); absent where not given. */
+  gain?: number;
   at: number;
 }
 
@@ -671,7 +673,7 @@ export function procHit(world: World, caster: Unit, target: Unit, spell: SpellIn
     // the overheal: U l.6613–6614), no damage info, no TAKEN_DAMAGE.
     const [done, taken] = classFlags(spell, true);
     const base = { actor: caster, target, spellTypeMask: r.heal > 0 ? TYPE.HEAL : TYPE.NO_DMG_HEAL, phase: PHASE.HIT,
-      hitMask: (r.crit ? HIT.CRITICAL : HIT.NORMAL) | (r.gain ? HIT.NO_OVERHEAL : 0), spell, school: spell.school, cast: ctx, damage: null, heal: r.heal, at };
+      hitMask: (r.crit ? HIT.CRITICAL : HIT.NORMAL) | (r.gain ? HIT.NO_OVERHEAL : 0), spell, school: spell.school, cast: ctx, damage: null, heal: r.heal, ...(r.gain !== undefined ? { gain: r.gain } : {}), at };
     raise(world, { ...base, typeMask: done }, { ...base, typeMask: taken });
     return;
   }
@@ -692,9 +694,10 @@ const PERIODIC_HEAL = 8;
  * CRITICAL or NORMAL; the heal info (spell type HEAL for a heal above 0, U l.6613–6614). A heal absorb's ABSORB is not built (heal.ts
  * healBySpell throws at one).
  */
-export function procPeriodicHeal(world: World, caster: Unit, holder: Unit, spell: SpellInfo, r: { heal: number; crit: boolean }, at: number): void {
+export function procPeriodicHeal(world: World, caster: Unit, holder: Unit, spell: SpellInfo, r: { heal: number; crit: boolean; gain?: number }, at: number): void {
   const base = { actor: caster, target: holder, spellTypeMask: r.heal > 0 ? TYPE.HEAL : TYPE.NO_DMG_HEAL, phase: PHASE.HIT,
-    hitMask: HIT.INTERNAL_HOT | (r.crit ? HIT.CRITICAL : HIT.NORMAL), spell, school: spell.school, cast: null, damage: null, heal: r.heal, at };
+    hitMask: HIT.INTERNAL_HOT | (r.crit ? HIT.CRITICAL : HIT.NORMAL), spell, school: spell.school, cast: null, damage: null, heal: r.heal,
+    ...(r.gain !== undefined ? { gain: r.gain } : {}), at };
   raise(world, { ...base, typeMask: P.DONE_PERIODIC }, { ...base, typeMask: P.TAKEN_PERIODIC });
 }
 

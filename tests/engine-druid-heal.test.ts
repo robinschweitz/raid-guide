@@ -6,6 +6,7 @@ import { critHeal, healBySpell, healingDone, healingTaken, levelPenalty } from "
 import { addAura } from "../src/engine/combat.ts";
 import { casterState } from "../src/engine/spells/runner.ts";
 import { druidLab } from "./druid-helpers.ts";
+import { eventsOf } from "../src/engine/stream.ts";
 
 const f = Math.fround;
 const HEALING_TOUCH = 48378, REJUVENATION = 48441, NOURISH = 50464;
@@ -57,10 +58,16 @@ test("a heal's crit: +50 % for a magic heal, then MOD_CRITICAL_HEALING_AMOUNT (U
   assert.equal(critHeal(druid, spellInfo(HEALING_TOUCH), 5000), 7500);
 });
 
-test("the heal log keeps the overheal; the stream's heal event the gain (DealHeal U l.7873–7905, SendHealSpellLog U l.8152–8167)", () => {
+test("the heal log and the stream's heal event carry the overheal (DealHeal U l.7873–7905, SendHealSpellLog U l.8152–8167)", () => {
   const { world, druid, tank } = druidLab(() => null, { enable: true });
   tank.hp = tank.maxHp - 100;
   const gain = healBySpell(world, druid, tank, spellInfo(HEALING_TOUCH), 1000, false, { at: 0 });
   assert.equal(gain, 100);
   assert.deepEqual(casterState(druid)!.heals.at(-1), { spell: HEALING_TOUCH, target: tank.id, at: 0, heal: 1000, gain: 100, overheal: 900, crit: false, tick: false });
+  const event = eventsOf(world.events, "heal").at(-1)!;
+  assert.equal(event.amount, 100);
+  assert.equal(event.overheal, 900);
+  tank.hp = 0 + 1;
+  healBySpell(world, druid, tank, spellInfo(HEALING_TOUCH), 500, false, { at: 0 });
+  assert.equal(eventsOf(world.events, "heal").at(-1)!.overheal, undefined, "no overheal: no field");
 });

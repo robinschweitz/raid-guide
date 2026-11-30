@@ -235,6 +235,9 @@ export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank"]);
  * 55078 and Frost Fever 55095, the diseases on the target (Plague Strike's and Icy Touch's, S2a1); Rune Strike's window 56817
  * (the dodge or parry proc 56816's buff, S2a2; a server-only spell the pages name by Rune Strike, tactics/pageSpells.ts usableSpellOf); Blade Barrier 64859, the talent's buff (its proc, scripts/deathknight.ts
  * spell_dk_blade_barrier, DK l.2631–2650); Frost Presence 48263, the sheet's self buff (SPECS).
+ * The Restoration Druid (S3c1, server/rotations/resto-druid.json): its kit's casts (KITS), and the auras: Clearcasting 16870, Omen
+ * of Clarity's buff (scripts/druid.ts); Nature's Swiftness's aura 17116 on the caster (the cast's own, its kit spell); Tree of Life
+ * 33891, the sheet's self buff (SPECS).
  */
 export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   "mage:ranged": {
@@ -246,5 +249,10 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     deathAndDecay: 49938, runeStrike: 56815, darkCommand: 56222, vampiricBlood: 55233, iceboundFortitude: 48792, mindFreeze: 47528,
     bloodTap: 45529, empowerRuneWeapon: 47568, pestilence: 50842, deathCoil: 49895,
     bloodPlague: 55078, frostFever: 55095, runeStrikeReady: 56817, bladeBarrier: 64859, frostPresence: 48263,
+  },
+  "druid:healer": {
+    healingTouch: 48378, rejuvenation: 48441, regrowth: 48443, lifebloom: 48451, swiftmend: 18562, innervate: 29166, nourish: 50464,
+    wildGrowth: 53251, tranquility: 48447, naturesSwiftness: 17116, barkskin: 22812, removeCurse: 2782,
+    clearcasting: 16870, treeOfLife: 33891,
   },
 };

@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { LABELS } from "../src/tactics/labels.ts";
 import { loadRotation } from "../src/engine/rotation.ts";
-import { condText, holdText, problemText, traceText, valueText } from "../src/tactics/rotationWords.ts";
+import { condText, holdText, problemText, targetText, traceText, valueText } from "../src/tactics/rotationWords.ts";
+import { ENTRY_TARGETS } from "../src/engine/rotation.ts";
 
 const EN: Record<number, string> = { 48108: "Hot Streak", 55360: "Living Bomb", 22959: "Improved Scorch", 42873: "Fire Blast" };
 const DE: Record<number, string> = { 48108: "Kampfeshitze", 55360: "Lebende Bombe", 22959: "Verbessertes Versengen", 42873: "Feuerschlag" };
@@ -50,4 +51,35 @@ test("runicPowerAtLeast (S2c1 Task 12) in both locales, its value in percent", (
   assert.equal(condText(LABELS.enGB, { kind: "runicPowerAtLeast", spell: 0, arg: 100 }, en), "my runic power is at least 100 %");
   assert.equal(condText(LABELS.deDE, { kind: "runicPowerAtLeast", spell: 0, arg: 100 }, de), "meine Runenmacht ist mindestens 100 %");
   assert.equal(valueText(LABELS.deDE, { kind: "runicPowerAtLeast", spell: 0, arg: 100 }, 64), "64,0 %");
+});
+
+// S3c1 Task 6: the HoT and members conditions, the entry's target, the target, profile and count problems.
+const DRUID_EN: Record<number, string> = { 48451: "Lifebloom", 48441: "Rejuvenation", 48443: "Regrowth" };
+const DRUID_DE: Record<number, string> = { 48451: "Blühendes Leben", 48441: "Verjüngung", 48443: "Nachwachsen" };
+const den = (id: number) => DRUID_EN[id]!, dde = (id: number) => DRUID_DE[id]!;
+
+test("the HoT and members conditions in both languages; stacks and members as whole numbers", () => {
+  assert.equal(condText(LABELS.enGB, { kind: "hotUp", spell: 48441, arg: true }, den), "my Rejuvenation is on the target (or on its way)");
+  assert.equal(condText(LABELS.deDE, { kind: "hotUp", spell: 48441, arg: false }, dde), "Verjüngung von mir ist nicht auf dem Ziel (und keiner unterwegs)");
+  assert.equal(condText(LABELS.enGB, { kind: "hotRemainsBelow", spell: 48451, arg: 2 }, den), "my Lifebloom on the target is missing or ends within 2 s");
+  assert.equal(condText(LABELS.deDE, { kind: "hotRemainsBelow", spell: 48451, arg: 2 }, dde), "Blühendes Leben von mir auf dem Ziel fehlt oder endet in unter 2 s");
+  assert.equal(condText(LABELS.enGB, { kind: "hotStacksBelow", spell: 48451, arg: 3 }, den), "my Lifebloom on the target has fewer than 3 stacks");
+  assert.equal(condText(LABELS.deDE, { kind: "hotStacksBelow", spell: 48451, arg: 3 }, dde), "Blühendes Leben von mir auf dem Ziel hat weniger als 3 Stapel");
+  assert.equal(condText(LABELS.enGB, { kind: "membersBelow", spell: 0, arg: 85, count: 3 }, den), "at least 3 members of my pool are at or below 85 %");
+  assert.equal(condText(LABELS.deDE, { kind: "membersBelow", spell: 0, arg: 85, count: 3 }, dde), "mindestens 3 Mitglieder meines Pools sind bei höchstens 85 %");
+  assert.equal(valueText(LABELS.enGB, { kind: "hotStacksBelow", spell: 48451, arg: 3 }, 2), "2");
+  assert.equal(valueText(LABELS.deDE, { kind: "membersBelow", spell: 0, arg: 85, count: 3 }, 1), "1");
+});
+
+test("an entry's target in words, all five, in both languages", () => {
+  const targets = ["aim", ...ENTRY_TARGETS] as const;
+  assert.deepEqual(targets.map((t) => targetText(LABELS.enGB, t)), ["my target", "the member to heal", "the main tank", "myself", "a member to cure"]);
+  assert.deepEqual(targets.map((t) => targetText(LABELS.deDE, t)), ["mein Ziel", "das zu heilende Mitglied", "der Haupttank", "ich selbst", "ein zu reinigendes Mitglied"]);
+});
+
+test("the target, profile and count problems in words", () => {
+  assert.equal(problemText(LABELS.enGB, { code: "profile", entry: 0 }), "Entry 1: not a healing profile (raid or tank)");
+  assert.equal(problemText(LABELS.deDE, { code: "target", entry: 1 }), "Eintrag 2: keines der Ziele (das zu heilende Mitglied, der Haupttank, ich selbst, ein zu reinigendes Mitglied mit einer Art Reinigung)");
+  assert.equal(problemText(LABELS.enGB, { code: "count", entry: 0, cond: 0 }), "Entry 1, condition 1: a whole number of members, 1 or more");
+  assert.equal(problemText(LABELS.deDE, { code: "count", entry: 0, cond: 0 }), "Eintrag 1, Bedingung 1: eine ganze Zahl Mitglieder, 1 oder mehr");
 });

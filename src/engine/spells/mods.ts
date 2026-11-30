@@ -92,10 +92,13 @@ export function auraEffectsOf(unit: Unit): AuraEffectView[] {
 
 /**
  * Runs `read` with the unit's aura effects built once (S2c1 Task 12, the 30 s criterion): for code that only reads the world, as
- * spells/view.ts casterView's castable checks do (canCast changes nothing), so every call inside sees the views it would build.
+ * spells/view.ts casterView's castable checks do (canCast changes nothing), so every call inside sees the views it would build. A read
+ * of the same unit inside one keeps the outer views (S3c1: casters.ts decideFor reads one view per entry target inside one read); the
+ * outer read's promise, nothing changes, covers it.
  */
 let held: { unit: Unit; all: readonly AuraEffectView[]; mods: AuraEffectView[] } | null = null;
 export function readingAuras<T>(unit: Unit, read: () => T): T {
+  if (held?.unit === unit) return read();
   const before = held;
   held = { unit, all: heldViews(unit, [...passiveViews(unit).all], () => true), mods: heldViews(unit, [...passiveViews(unit).mods], isSpellModAura) };
   try { return read(); } finally { held = before; }
