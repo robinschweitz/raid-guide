@@ -9,7 +9,7 @@
 //   node tools/parity-druid.ts config       the server's rates and update interval, by key
 //   node tools/parity-druid.ts raid [--minutes 18] [--resume]    the raid capture → paritydru-raid.json
 //   node tools/parity-druid.ts mana [--minutes 12] [--resume]    the mana capture → paritydru-mana.json (its fight segments delete the NPCs)
-//   node tools/parity-druid.ts done         the NPCs go, the bots active again, the warrior's Vigilance learnt again
+//   node tools/parity-druid.ts done         the NPCs go, every bot passive, the warrior's Vigilance learnt again
 // One browser tab, in the world as Paritydru (GM level 3), with the preview servers gateway (--test-login --agent) and web. Everything
 // goes through `node tools/agent.ts` (tools/parity-drive.ts); this tool reads no configuration file or credentials (`config` greps
 // single keys, parity-drive.ts readConfig).
@@ -36,7 +36,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import data from "../src/generated/characters.json" with { type: "json" };
 import { KITS, MASTER_SHAPESHIFTER, RAID_BUFFS, specOf } from "../src/engine/character/specs.ts";
 import { Buffs, freeCode, guidOf, lua, markPackets, playerGuid, readConfig, say, sleep, timedPacketsOf, type TimedPacket } from "./parity-drive.ts";
-import { KEPT as DK_KEPT, guidText, jsonable, objects, position, goXyz, ServerClock, SIZE_CHOICE, spawn, stampClocks, target as clickTarget } from "./parity-dk.ts";
+import { KEPT as DK_KEPT, guidText, jsonable, objects, position, goXyz, ServerClock, SIZE_CHOICE, spawn, stampClocks } from "./parity-dk.ts";
 import {
   decodeAttackerStateUpdate, decodeAttackStart, decodeAttackStop, decodeAuraUpdate, decodeCastFailed, decodeHighestThreatUpdate,
   decodePeriodicAuraLog, decodePowerUpdate, decodeSpellEnergizeLog, decodeSpellGo, decodeSpellHealLog, decodeSpellLogMiss,
@@ -58,7 +58,9 @@ export const LOGGED = {
   lifebloomBloom: 33778, lifebloomMana: 64372,
   /**
    * Living Seed (D l.52–53): the druid's talent casts the seed 48504 at the healed member on a crit (D l.723–734), the seed's holder
-   * casts the bloom 48503 at itself when hit (D l.752–756), so the bloom's heal log names the holder as caster.
+   * casts the bloom 48503 at itself when hit (D l.752–756) with the druid as its original caster (the triggering aura's caster, U
+   * l.1387–1390), so the bloom's heal log names the druid as caster: the heal is the original caster's (DoAllEffectOnTarget S l.2679,
+   * HealInfo S l.2835), as Lifebloom's bloom (seen in both captures, S3b Task 10 (c) and (i)).
    */
   livingSeed: 48504, livingSeedBloom: 48503,
   /** Clearcasting, Omen of Clarity's proc (characters.json "Clearcasting"). */
@@ -115,8 +117,10 @@ export function nourishWith(count: 0 | 1 | 2 | 3 | 4): Cast[] {
     case 0: return [{ spell: SPELL.nourish, at: "bare" }];
     case 1: return [{ spell: SPELL.rejuvenation, at: "group2" }, { spell: SPELL.nourish, at: "group2" }];
     case 2: return [{ spell: SPELL.rejuvenation, at: "group1" }, { spell: SPELL.regrowth, at: "group1" }, { spell: SPELL.nourish, at: "group1" }];
-    case 3: return [{ spell: SPELL.rejuvenation, at: "tank" }, { spell: SPELL.regrowth, at: "tank" }, { spell: SPELL.nourish, at: "tank" }];
-    case 4: return [{ spell: SPELL.rejuvenation, at: "tank" }, { spell: SPELL.regrowth, at: "tank" }, { spell: SPELL.wildGrowth, at: "tank" }, { spell: SPELL.nourish, at: "tank" }];
+    // Regrowth (27 s) before Rejuvenation (18 s): seen live (25 Nov), with the Lifeblooms and Wild Growth between, the tool's
+    // casts took about 20 s from the first preparation to the Nourish, and a Rejuvenation cast first had expired.
+    case 3: return [{ spell: SPELL.regrowth, at: "tank" }, { spell: SPELL.rejuvenation, at: "tank" }, { spell: SPELL.nourish, at: "tank" }];
+    case 4: return [{ spell: SPELL.regrowth, at: "tank" }, { spell: SPELL.rejuvenation, at: "tank" }, { spell: SPELL.wildGrowth, at: "tank" }, { spell: SPELL.nourish, at: "tank" }];
   }
 }
 
@@ -195,6 +199,8 @@ export interface DruidFixture {
   player: string;
   members: { guid: string; name: string; cls: string; group: 1 | 2; role: Role }[];
   npcs: string[];
+  /** The members the tool brought back to the stack by `.summon` at a round's start (placedPositions). */
+  recalls?: (Stamped & { members: string[] })[];
   /** Positions at each round's start (agent.ts objects: x, y, z), for the replay's ranges. */
   positions: (Stamped & { at: Record<string, { x: number; y: number; z: number }> })[];
   clock: { offset: number; jitter: number }; clocks: { run: number; offset: number; jitter: number; driftPerHour: number }[];
@@ -294,7 +300,7 @@ export function countOf(f: Pick<DruidFixture, "packets" | "player">): DruidFixtu
     threatUpdates: of("SMSG_THREAT_UPDATE").length + of("SMSG_HIGHEST_THREAT_UPDATE").length,
     updateValues: of("SMSG_UPDATE_OBJECT").length + of("SMSG_COMPRESSED_UPDATE_OBJECT").length,
     seeds,
-    // The bloom's caster is the seed's holder (LOGGED), so every 48503 heal counts.
+    // The bloom's caster is the druid, its original caster (LOGGED), and only the druid's seeds bloom 48503 here: every one counts.
     seedBlooms: of("SMSG_SPELLHEALLOG").filter((p) => (p.d as { spell: number }).spell === LOGGED.livingSeedBloom).length,
   };
 }
@@ -370,7 +376,22 @@ const buffIds = (guid: string): number[] => String(lua(`return ParityDruid.buffs
 const hotsOn = (guid: string): number => Number(lua(`return ParityDruid.hots("${luaGuid(guid)}")`)[0]);
 const shareOf = (guid: string): number => Number(lua(`return ParityDruid.share("${luaGuid(guid)}")`)[0]);
 const manaShare = (): number => { const [p, m] = lua("return UnitPower('player', 0), UnitPowerMax('player', 0)") as [number, number]; return p / m; };
-const whisper = (name: string, texts: string[]) => lua(texts.map((t) => `SendChatMessage(${JSON.stringify(t)}, "WHISPER", nil, ${JSON.stringify(name)})`).join(" "));
+/**
+ * Whispers to a bot, one text at a time: seen live (25 Nov), of three whispers sent in one Lua call a bot took only the last
+ * ("co +passive", "nc +passive", "stay": only "stay" answered, no passive strategy).
+ */
+async function whisper(name: string, texts: string[]): Promise<void> {
+  for (const t of texts) { lua(`SendChatMessage(${JSON.stringify(t)}, "WHISPER", nil, ${JSON.stringify(name)})`); await sleep(700); }
+}
+/** The chat frame's last lines (the bots' answers). */
+const chatLines = (n: number): string[] => String(lua(`local f = DEFAULT_CHAT_FRAME local out = {} for i = math.max(1, f:GetNumMessages() - ${n - 1}), f:GetNumMessages() do out[#out+1] = (f:GetMessageInfo(i)) end return table.concat(out, '\\n')`)[0] ?? "").split("\n");
+/** A bot's strategies of one engine ("co" or "nc"), from its answer to "co ?" (PB: "Strategies: a, b, …"). */
+async function strategiesOf(name: string, engine: "co" | "nc"): Promise<string[] | undefined> {
+  await whisper(name, [`${engine} ?`]);
+  await sleep(1500);
+  const line = chatLines(12).reverse().find((l) => l.includes(`[${name}]`) && l.includes("Strategies:"));
+  return line?.split("Strategies:")[1]!.split(",").map((x) => x.trim());
+}
 /** Lua: the spell's own cooldown is over (the GCD left aside), as S2b's STATE_CODE reads it. */
 const cooldownFree = (spell: number): string =>
   `(function() local s, d = GetSpellCooldown(${spell}) return (not d) or d == 0 or d <= 1.5 or s + d <= GetTime() end)()`;
@@ -399,6 +420,20 @@ async function targetMember(guid: string): Promise<void> {
   }
   throw new Error(`the member ${guid} is not targeted (UnitGUID('target') is ${String(guidOf("target"))})`);
 }
+/**
+ * An NPC as the target by tab targeting (TargetNearestEnemy, Wow.exe 0x525a90 on, src/world/TabTarget.ts), checked by UnitGUID:
+ * a click (parity-dk.ts target) at the stack lands on a member standing in front of the NPC. The NPCs are the only enemies there.
+ * `guid` as the fixture writes it, or hex without 0x.
+ */
+async function npcTarget(guid: string): Promise<void> {
+  const want = guid.startsWith("0x") ? BigInt(guid) : BigInt(`0x${guid}`);
+  for (let i = 0; i < 8; i++) {
+    lua("TargetNearestEnemy()");
+    await sleep(300);
+    if (guidOf("target") === want) return;
+  }
+  throw new Error(`the NPC ${guid} is not targeted by TargetNearestEnemy (UnitGUID('target') is ${String(guidOf("target"))})`);
+}
 /** GM commands on Paritydru himself: the target cleared first (getSelectedPlayer and -Unit then answer the player). */
 async function selfSay(commands: string[]): Promise<void> { await clearTarget(); say(commands); await sleep(500); }
 /** GM commands on a member: it targeted first. */
@@ -422,6 +457,7 @@ class DruidCapture {
   readonly hurtSkips: { pageAt: number; member: string; share: number; health: number; max: number }[] = [];
   readonly nourishes: { pageAt: number; target: string; wanted: number; seen: number; refreshed: boolean; sinceBloom: number }[] = [];
   readonly positions: { pageAt: number; at: Record<string, { x: number; y: number; z: number }> }[] = [];
+  readonly recalls: { pageAt: number; members: string[] }[] = [];
   readonly run: number;
   lastSeq = 0;
   lastRead = 0;
@@ -476,7 +512,8 @@ class DruidCapture {
   async until(condition: string, timeoutMs: number, what: string): Promise<void> {
     const end = Date.now() + timeoutMs;
     for (;;) {
-      if (lua(`return ${condition}`)[0] === true) return;
+      // As a boolean: the client's UnitAffectingCombat answers 1 or nil, as the real one (seen live, 25 Nov).
+      if (lua(`return (${condition}) and true or false`)[0] === true) return;
       if (Date.now() - this.lastRead >= 1000) { this.read(); this.check(); }
       if (Date.now() > end) throw new Error(`timed out after ${timeoutMs} ms waiting for ${what}`);
       await sleep(100);
@@ -484,6 +521,8 @@ class DruidCapture {
   }
 }
 
+/** The spells the tool's `.cooldown` clears before their casts (playRound, noglyph, mana). */
+const CLEARED: ReadonlySet<number> = new Set([SPELL.tranquility, SPELL.naturesSwiftness, SPELL.innervate]);
 /**
  * One cast through the reference client's real path: the GCD and the spell's own cooldown over, the member targeted
  * (TargetUnit), CastSpellByID (it casts at the current target, src/world/SpellApi.ts l.170), then its SMSG_SPELL_GO or a refusal.
@@ -491,7 +530,10 @@ class DruidCapture {
  */
 async function castAt(c: DruidCapture, spell: number, guid: string): Promise<boolean> {
   await c.until(freeCode(GCD_SPELL), 20_000, "the GCD, the cast and the channel");
-  await c.until(cooldownFree(spell), 60_000, `spell ${spell}'s cooldown`);
+  // The spells whose cooldown the tool clears with `.cooldown` are not waited for: the reference client keeps showing their
+  // cooldown after the server's SMSG_CLEAR_COOLDOWN (seen live, 25 Nov: GetSpellCooldown(48447) still 480 s; its CastSpellByID
+  // does not refuse on it, and the server casts). The server's refusal, if any, comes as SMSG_CAST_FAILED.
+  if (!CLEARED.has(spell)) await c.until(cooldownFree(spell), 60_000, `spell ${spell}'s cooldown`);
   await targetMember(guid);
   const sentAt = pageNow();
   lua(`ParitySpells.errors = {} CastSpellByID(${spell})`);
@@ -526,7 +568,39 @@ async function hurt(c: DruidCapture, s: SetupState, round: number): Promise<void
   c.read();
 }
 
+/** One member `.damage`d down to `share` of its maximum (as hurt), recorded; skipped and recorded when already below. */
+async function hurtTo(c: DruidCapture, guid: string, share: number): Promise<void> {
+  const [health, max] = lua(`return ParityDruid.health("${luaGuid(guid)}")`) as [number, number];
+  const amount = health - Math.round(share * max);
+  if (amount <= 0) { c.hurtSkips.push({ pageAt: pageNow(), member: guid, share, health, max }); return; }
+  await targetMember(guid);
+  say([`.damage ${amount}`]);
+  c.damages.push({ pageAt: pageNow(), member: guid, amount });
+  await sleep(300);
+}
+
 /** Positions of every member and NPC now (agent.ts objects; Paritydru from agent state); the capture stops if one is off the stack. */
+/**
+ * The positions at a round's start (recordPositions), with one recall first: a member off the stack (seen live, 25 Nov: the
+ * passive hunter walked 19 yd off once) is brought back by `.summon` (a short near teleport works, unlike the long one of the
+ * setup), and the recall is recorded; the capture stops only if it is still away.
+ */
+async function placedPositions(c: DruidCapture, s: SetupState): Promise<void> {
+  const off = farMembers(s);
+  if (off.length > 0) {
+    await selfSay(off.map((m) => `.summon ${m.name}`));
+    await sleep(2500);
+    c.recalls.push({ pageAt: pageNow(), members: off.map((m) => m.name) });
+  }
+  recordPositions(c, s);
+}
+function farMembers(s: SetupState): DruidFixture["members"] {
+  const objs = objects(), me = position();
+  const at = (g: string) => (g === s.player ? { x: me.x, y: me.y } : (() => { const o = objs.find((x) => x.guid === hexOf(g)); return o?.at ? { x: o.at[0], y: o.at[1] } : undefined; })());
+  const ps = s.members.map((m) => at(m.guid)).filter((p): p is { x: number; y: number } => !!p);
+  const mid = { x: ps.reduce((a, p) => a + p.x, 0) / ps.length, y: ps.reduce((a, p) => a + p.y, 0) / ps.length };
+  return s.members.filter((m) => { const p = at(m.guid); return m.role !== "druid" && (!p || Math.hypot(p.x - mid.x, p.y - mid.y) > 10); });
+}
 function recordPositions(c: DruidCapture, s: SetupState): void {
   const objs = objects(), me = position();
   const at: Record<string, { x: number; y: number; z: number }> = {};
@@ -565,7 +639,7 @@ function resolver(s: SetupState, round: number): (at: At) => string {
 /** One round of the program (nextRound): the hurt plan, the cooldowns cleared, the casts, then the wait for the Lifebloom's bloom. */
 async function playRound(c: DruidCapture, s: SetupState, round: number): Promise<DruidSegment> {
   const fromAt = pageNow();
-  recordPositions(c, s);
+  await placedPositions(c, s);
   c.check();
   const buffs = buffIds(s.player);
   const program = nextRound(round);
@@ -576,8 +650,13 @@ async function playRound(c: DruidCapture, s: SetupState, round: number): Promise
   let bloomAt = -Infinity;
   for (const cast of program.casts) {
     const guid = who(cast.at);
+    // Seen live (25 Nov, round 2): the 4-HoT preparation's Regrowth, Rejuvenation and Lifeblooms heal the tank above the others,
+    // and Wild Growth's health-percent sort (D l.1216–1217) left him out. So he is hurt again to the lowest share just before it.
+    if (cast.spell === SPELL.wildGrowth && cast.at === "tank") await hurtTo(c, tankOf(s), SHARES[0] - 0.05);
     if (cast.spell === SPELL.nourish) {
       const wanted = program.nourishHots[nourish++]!;
+      // The page's count after the GCD, so that the last preparation's aura update is in (it comes after its SMSG_SPELL_GO).
+      await c.until(freeCode(GCD_SPELL), 20_000, "the GCD before a Nourish");
       // The controller's rule (25 Nov 2026): a 3- or 4-HoT Nourish more than 6 s after the last Lifebloom gets one more first,
       // so that the Lifebloom (9 s) has not bloomed; the refresh is recorded with the Nourish.
       let refreshed = false;
@@ -668,10 +747,11 @@ function save(file: string, f: DruidFixture, c: DruidCapture): void {
   f.hurtSkips.push(...c.hurtSkips.splice(0).map((x) => ({ ...x, run, serverAt: 0 })));
   f.nourishes.push(...c.nourishes.splice(0).map((x) => ({ ...x, run, serverAt: 0 })));
   f.positions.push(...c.positions.splice(0).map((x) => ({ ...x, run, serverAt: 0 })));
+  (f.recalls ??= []).push(...c.recalls.splice(0).map((x) => ({ ...x, run, serverAt: 0 })));
   f.rows.push(...drain());
   stampClocks(f);
   const offset = new Map(f.clocks.map((k) => [k.run, k.offset]));
-  for (const x of [...f.refusals, ...f.damages, ...f.hurtSkips, ...f.nourishes, ...f.positions]) x.serverAt = x.pageAt - (offset.get(x.run) ?? NaN);
+  for (const x of [...f.refusals, ...f.damages, ...f.hurtSkips, ...f.nourishes, ...f.positions, ...(f.recalls ?? [])]) x.serverAt = x.pageAt - (offset.get(x.run) ?? NaN);
   f.counts = countOf(f);
   writeFileSync(file, `${JSON.stringify(f)}\n`);
 }
@@ -721,7 +801,7 @@ async function setup(): Promise<void> {
     await sleep(2000);
   }
   const bots = roster().filter((m) => BigInt(m.guid) !== BigInt(player));
-  for (const b of bots) whisper(b.name, ["summon"]);
+  for (const b of bots) await whisper(b.name, ["summon"]);
   await sleep(20_000);
   const near = () => new Set(objects().filter((o) => (o.distance ?? Infinity) <= 30).map((o) => o.guid));
   const away = bots.filter((b) => !near().has(BigInt(b.guid).toString(16)));
@@ -729,6 +809,20 @@ async function setup(): Promise<void> {
     // `.summon <name>` (CM l.931) for a bot the whisper did not bring.
     await selfSay(away.map((b) => `.summon ${b.name}`));
     await sleep(5000);
+    // Seen live (25 Nov): a bot far away on the same map (Teldrassil to GM Island, both map 1) does not move on a summon, the
+    // bot's near teleport (Player::TeleportTo l.1502–1548, its ack by PB PlayerbotAI::HandleTeleportAck l.914–937) clears its
+    // semaphore and leaves the position; a far teleport (another map) works. So the bots go by Ironforge (map 0): Paritydru
+    // there, `.summon` each, back to GM Island, `.summon` each again.
+    if (bots.some((b) => !near().has(BigInt(b.guid).toString(16)))) {
+      for (const place of ["Ironforge", "GMIsland"]) {
+        await selfSay([`.tele ${place}`]);
+        await sleep(10_000);
+        await selfSay(bots.map((b) => `.summon ${b.name}`));
+        await sleep(10_000);
+      }
+      const server = await serverPosition();
+      if (!server || Math.hypot(server.x - 16226, server.y - 16257) > 200) throw new Error(`not on GM Island after the Ironforge hop (.gps ${server ? `${server.x}, ${server.y}` : "unknown"})`);
+    }
     const still = bots.filter((b) => !near().has(BigInt(b.guid).toString(16)));
     if (still.length > 0) throw new Error(`bots not at the stack after .summon: ${still.map((b) => b.name).join(", ")}`);
   }
@@ -758,9 +852,16 @@ async function setup(): Promise<void> {
   const warrior = members.find((m) => m.role === "tank");
   if (!warrior) throw new Error("no warrior bot in the raid");
   // 6. Passive bots (PB PassiveStrategy, PassiveMultiplier.cpp l.13–31: follow, stay and chat only); the warrior keeps fighting.
-  for (const m of members.filter((x) => x.role === "other")) whisper(m.name, ["co +passive", "nc +passive", "stay"]);
-  whisper(warrior.name, ["stay"]);
+  for (const m of members.filter((x) => x.role === "other")) await whisper(m.name, ["co +passive", "nc +passive", "stay"]);
+  await whisper(warrior.name, ["stay"]);
   await sleep(2000);
+  for (const m of members.filter((x) => x.role === "other")) {
+    for (const engine of ["co", "nc"] as const) {
+      let list = await strategiesOf(m.name, engine);
+      if (!list?.includes("passive")) { await whisper(m.name, [`${engine} +passive`]); list = await strategiesOf(m.name, engine); }
+      if (!list?.includes("passive")) throw new Error(`${m.name} has no passive ${engine} strategy: ${list?.join(", ") ?? "no answer"}`);
+    }
+  }
   // 7. No Vigilance: unlearnt on the warrior, its aura off every member (it must never sit on Paritydru).
   await memberSay(warrior.guid, [`.unlearn ${VIGILANCE}`]);
   lua(`ParityDruid.guids = { ${members.map((m) => `"${luaGuid(m.guid)}"`).join(", ")} }`);
@@ -781,8 +882,8 @@ async function setup(): Promise<void> {
   goXyz({ x: p.x + 2 * Math.cos(p.facing + Math.PI / 2), y: p.y + 2 * Math.sin(p.facing + Math.PI / 2), z: p.z });
   await sleep(2500);
   for (const npc of npcs) {
-    await clickTarget(npc);
-    whisper(warrior.name, ["attack"]); // PB "attack my target" (ChatCommandHandlerStrategy.cpp l.49)
+    await npcTarget(npc);
+    await whisper(warrior.name, ["attack"]); // PB "attack my target" (ChatCommandHandlerStrategy.cpp l.49)
     await sleep(1500);
   }
   await clearTarget();
@@ -870,11 +971,12 @@ async function mana(): Promise<void> {
     const has = (kind: DruidSegmentKind) => f.segments.some((x) => x.kind === kind);
     const tank = tankOf(s);
     let hurtRound = f.segments.length;
-    /** Healing Touch on the lowest member until the mana is below `share` (the members hurt again when none is below 90 %). */
+    /** Healing Touch on the lowest member until the mana is below `share` (overheal or not). */
     const spendTo = async (share: number) => {
       for (let guard = 0; manaShare() >= share; guard++) {
         if (guard > 60) throw new Error(`the mana stays at or above ${share * 100} % after 60 Healing Touches`);
-        if (s.members.filter((m) => m.role !== "druid").every((m) => shareOf(m.guid) >= 0.9)) await hurt(c, s, hurtRound++);
+        // No hurt plan here: seen live (25 Nov), the members out of combat regenerate (and the bots eat) to full within the ~12 s
+        // that hurting nine of them takes, and the mana rose. Overhealing costs the same mana; the heals are logged as they are.
         await castAt(c, SPELL.healingTouch, resolver(s, 0)("lowest"));
       }
     };
@@ -911,7 +1013,7 @@ async function mana(): Promise<void> {
     if (s.npcs.length > 0) {
       // The NPCs go (`.npc delete` with each selected, S2b's done), then `.combatstop` (CM l.3272) and out of combat.
       c.dropNpcs();
-      for (const npc of s.npcs) { await clickTarget(hexOf(npc)); say([".npc delete"]); await sleep(500); }
+      for (const npc of s.npcs) { await npcTarget(npc); say([".npc delete"]); await sleep(500); }
       s.npcs = [];
       storeState(s);
       await selfSay([".combatstop"]);
@@ -942,8 +1044,10 @@ async function mana(): Promise<void> {
 async function done(): Promise<void> {
   install();
   const s = loadState();
-  for (const npc of s.npcs) { await clickTarget(hexOf(npc)); say([".npc delete"]); await sleep(500); }
-  for (const m of s.members.filter((x) => x.role === "other")) whisper(m.name, ["co -passive", "nc -passive"]);
+  for (const npc of s.npcs) { await npcTarget(npc); say([".npc delete"]); await sleep(500); }
+  // Every bot passive, the warrior too (controller, 25 Nov 2026: nothing left fighting or buffing after a capture; the plan's
+  // `co -passive` would wake them on GM Island with nobody to watch them).
+  for (const m of s.members.filter((x) => x.role !== "druid")) await whisper(m.name, ["co +passive", "nc +passive"]);
   const warrior = s.members.find((m) => m.role === "tank");
   if (warrior) await memberSay(warrior.guid, [`.learn ${VIGILANCE}`]);
   await clearTarget();

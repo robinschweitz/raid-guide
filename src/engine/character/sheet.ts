@@ -53,6 +53,13 @@ export interface CharacterInput {
   stacks?: Readonly<Record<number, number>>;
   /** With the guide's gems and enchants (default); the parity check's reference character has none. */
   enhancements?: boolean;
+  /**
+   * Spells the character does not hold although the premade would give them (default none): a reference character the server could
+   * not give them (S3b: Paritydru lacks Tree of Life's passive 5420, Player::LearnSpell refusing the talent 65139, P l.3327–3333), the
+   * caster-form segment (without the form 33891, so without what the form brings: FORM_PASSIVES, the stance-bound talents), a glyph
+   * taken off. Each is left out wherever the sheet would add it.
+   */
+  without?: readonly number[];
 }
 
 export const STAT_NAMES = ["strength", "agility", "stamina", "intellect", "spirit"] as const;
@@ -307,10 +314,11 @@ export function sheetOf(input: CharacterInput): Sheet {
 
   // ---- the auras on it ----
   const auras: number[] = [];
-  const add = (id: number) => { if (!auras.includes(id)) auras.push(id); };
+  const without = new Set(input.without ?? []);
+  const add = (id: number) => { if (!without.has(id) && !auras.includes(id)) auras.push(id); };
   for (const id of RACIALS[race] ?? []) add(id);
   for (const id of CLASS_PASSIVES[cls] ?? []) add(id);
-  for (const id of def.self) { add(id); for (const t of SCRIPT_TRIGGERS[id] ?? []) add(t); }
+  for (const id of def.self) { if (without.has(id)) continue; add(id); for (const t of SCRIPT_TRIGGERS[id] ?? []) add(t); }
   const form = auras.flatMap((id) => spellOf(id).effects).find((e) => e.aura === AURA.MOD_SHAPESHIFT)?.misc ?? 0;
   const fits = (s: SpellData) => (!s.stances || (form > 0 && (s.stances & (1 << (form - 1))) !== 0)) && !(form > 0 && (s.stancesNot & (1 << (form - 1))))
     && itemFits(s, items);

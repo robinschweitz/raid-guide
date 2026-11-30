@@ -127,7 +127,9 @@ function threatFactor(unit: Unit): number {
  * without the unit's threat factor (ForwardThreatForAssistingMe from EnergizeBySpell, U l.8203).
  */
 export function addThreat(creature: Unit, unit: Unit, amount: number, opts: { ignoreModifiers?: boolean } = {}): void {
-  creature.threat[unit.id] = (creature.threat[unit.id] ?? 0) + (opts.ignoreModifiers ? amount : amount * threatFactor(unit));
+  // ThreatReference::_baseAmount is a float, and each add a float sum (TM l.51–55; ThreatManager.h l.314).
+  const f = Math.fround;
+  creature.threat[unit.id] = f(f(creature.threat[unit.id] ?? 0) + f(opts.ignoreModifiers ? amount : amount * threatFactor(unit)));
 }
 
 /**

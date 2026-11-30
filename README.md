@@ -29,6 +29,16 @@ rules the bots follow. Every change is simulated at once, along the timeline at 
 
 <img src="docs/images/tactics.png" alt="The tactics editor for Lord Marrowgar: stages, raid setup, the room map and a slot's spot" width="100%">
 
+**The same in 3D:** the room from the client's own map files, with the boss's model and each slot's ring, to check spots
+against the pillars and the edge of the platform.
+
+<img src="docs/images/tactics-3d.png" alt="The tactics editor's 3D view of Lord Marrowgar's room" width="100%">
+
+**The meter:** damage, healing and damage taken per player over the simulated fight or up to the timeline's position. Click a
+player for the breakdown by spell.
+
+<img src="docs/images/tactics-meter.png" alt="The tactics editor's meter: damage per player over the whole simulated fight" width="100%">
+
 **Check the result:** what the bots did in the simulated run, such as Bone Storm charges, Coldflame hits on the stack, Bone
 Spikes killed, deaths and the boss's health left. "Test 10 seeds" runs it ten times.
 

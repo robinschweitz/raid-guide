@@ -43,7 +43,7 @@ test("each round's casts: Nourish with 0 to 4 of the druid's HoTs over three rou
 });
 
 test("Nourish's preparations: 3 and 4 HoTs only on the tank, the only Lifebloom holder; 0 first in its round, on a bare member", () => {
-  assert.deepEqual(nourishWith(4).map((c) => [c.spell, c.at]), [[SPELL.rejuvenation, "tank"], [SPELL.regrowth, "tank"], [SPELL.wildGrowth, "tank"], [SPELL.nourish, "tank"]]);
+  assert.deepEqual(nourishWith(4).map((c) => [c.spell, c.at]), [[SPELL.regrowth, "tank"], [SPELL.rejuvenation, "tank"], [SPELL.wildGrowth, "tank"], [SPELL.nourish, "tank"]]);
   assert.deepEqual(nourishWith(3).map((c) => c.at), ["tank", "tank", "tank"]);
   assert.deepEqual(nourishWith(0), [{ spell: SPELL.nourish, at: "bare" }]);
   for (let r = 0; r < 3; r++) {

@@ -4440,3 +4440,139 @@ clean. `node tools/golden.ts`: all 36 runs identical after every task. `node too
 S3a2's last batch: `engine-druid-procs` (6), `engine-druid-seed` (7), `engine-druid-t10` (2), `engine-druid-items` (5),
 `engine-druid-kit` (3).
 **Not looked at:** the browser (S3a is engine only), and AzerothCore reference runs for the druid (S3b captures them).
+
+## Resto Druid S3b, live captures (26 Nov 2026)
+
+Tasks 5–8 of docs/superpowers/plans/2026-11-25-resto-druid-s3b.md ran live; the comparisons (Tasks 9–13) follow below, under
+"The comparisons". Both fixtures are staged and not committed.
+
+**Setup:** Paritydru on GM Island, with a bot raid in two groups of five. Group 1: Paritydru, Zalnatol (warrior, the only
+active bot, tanking), Durgur, Stalorent, Almaamanar. Group 2: Ocnan, Teresa, Stellena, Kalexand, Yegos. Two NPCs 32854 stand
+at the stack. Vigilance was unlearnt on the warrior and never appeared.
+
+**Config:** Rate.Mana 1, Rate.Health 1, MapUpdateInterval 10, MinWorldUpdateTime 1, SpellQueue on, with a 400 ms window.
+
+**Captures:**
+- **Raid:** tests/fixtures/spells/paritydru-raid.json, 21.2 min, 28 617 packets.
+  - 248 casts, 516 heal logs, 1 652 ticks, 2 412 threat updates.
+  - Living Seed: 39 seeds, 10 blooms.
+  - Lifebloom blooms at 1/2/3 stacks: 6/6/5.
+  - Swiftmend: 17 with the glyph and 6 without (3 Rejuvenation and 3 Regrowth consumed).
+  - Nourish with 0–4 HoTs: 11/6/6/7/4.
+  - 22 Wild Growths and 17 Tranquilities.
+- **Mana:** tests/fixtures/spells/paritydru-mana.json, 16.8 min, 12 572 packets.
+- **Jitter:** 39 ms (probe), 117 ms (raid), 46 ms (mana).
+
+**Found while capturing, to settle in the comparisons:**
+- Lifebloom's bloom (33778) and Living Seed's bloom (48503) name Paritydru as their caster, not the holder.
+- Tranquility healed group 1 only. Wild Growth always hit 6 targets. In 18 of 22 casts these were exactly the six lowest; the
+  other 4 differ only among members at full health.
+- Spell costs are the same in caster form and in Tree (Rejuvenation 572, Wild Growth 804; an earlier draft named the 804
+  Healing Touch's, which costs 1 049). Tree of Life 5420's −20 % shows in neither form. Check this against the engine.
+- Mana regeneration while resting is 167.8/s, matching mp5Resting/5 (167.7). Calm segments show only 121.9/s. Check this.
+- Innervate: 10 ticks of 786.
+- `.learn 65139` is refused: AzerothCore refuses spells with a LEARN_SPELL effect (Player.cpp l.3327–3333). The capture
+  learnt 33891 instead.
+- The reference client keeps a cooldown after SMSG_CLEAR_COOLDOWN (src/world/Casting.ts; a reference-client bug, not fixed).
+
+### The comparisons (Tasks 9–13, 27 Nov 2026)
+
+The Restoration Druid of S3a checked against the two captures. The engine's behaviour changed in one place (threat sums in
+float, below); the 36 reference runs stay identical.
+
+**Built.**
+- **The replay** `tests/parity-druid-view.ts`: Paritydru's sheet as the server held it, a unit per raid member with the health
+  of every update value, the two NPCs with the server's threat. The engine's runner runs in 1 ms steps, and the druid's logged
+  casts launch at their go's server time. Each draw is given the logged decision. Its self-check runs the engine's own round
+  through the same replay (`tests/parity-druid-view.test.ts`).
+- **The exact comparisons** `tests/engine-druid-parity.test.ts` (16 tests) and **the coarse statistics**
+  `tests/engine-druid-parity-stats.test.ts` (6 tests).
+- **Mutants:** `tools/parity-mutants.ts` has a suite per class (`--suite dk|druid`). Each mutant runs only its own suite's
+  three files.
+
+**Tolerances.** A time is allowed one update plus that run's jitter: 127 ms in the raid capture and 56 ms in the mana capture
+(MapUpdateInterval 10, jitter 117 and 46). Mana is allowed that tolerance's regeneration: 26 and 12. Every amount must match
+exactly.
+
+**Exact, all matching the engine.**
+- **Direct heals** (each roll found, crit and overheal): raid 465 (48 crits; 1 overheal ambiguous because of an unlogged
+  health change in the same update), mana 161.
+- **HoT ticks:** raid 1 652, mana 63. Two ticks were delivered late (a stall), and one ran before a recast in its update.
+- **Lifebloom's bloom:** 17 at 1/2/3 stacks: 6/6/5. The 17 mana backs (489, 978, 1 468) also match.
+- **Swiftmend:** 23 heals. Without the glyph, 3 Rejuvenations and 3 Regrowths were consumed, the engine's and the log's.
+- **Nourish** by 0–4 HoTs on the target: 11/6/6/6/5, each count the engine's.
+- **Wild Growth:** 22 casts. 19 hit the engine's six targets; 3 are ties at full health. All 132 seven-tick series decay at 1.4
+  a tick, from the T10 2P (D l.2082–2086).
+- **Tranquility:** 17 channels with 340 ticks, all on group 1, while every group-2 member was hurt.
+- **The Tree aura:** 2 107 heals in the rounds with 34123 and 19 in the caster segment without it.
+- **Living Seed:** 63 seeds, one on each crit, and 25 blooms.
+- **Mana:**
+  - raid: 130 instant costs, 74 cast-time go values and 813 regeneration windows (145 exact);
+  - mana: 11 instant costs, 127 go values, 634 windows (247 exact) and Innervate's 10 ticks of 786.
+- **Threat:**
+  - raid: 2 410 values (1 574 exact, 35 at an update's edge) and 2 402 of 2 408 additions;
+  - mana: 1 145 of 1 146 values and all 1 144 additions.
+  - Heals of passive members only add nothing (166 updates).
+
+**Settled at their cause (the capture's findings).**
+- **Costs equal in both forms:** the server's Paritydru lacks Tree of Life's passive 5420. `.learn 65139` is refused because
+  the talent has a LEARN_SPELL effect (Player::_addSpell P l.3327–3333). The talent itself would teach 5420 in every form
+  (P l.3126–3137; Stances 0, IsNeedCastPassiveSpellAtLearn P l.3419–3426).
+  - The view's sheet leaves 5420 out (`sheetOf`'s new `without` option).
+  - A test holds the engine's premade to the −20 %: Rejuvenation 446 and Wild Growth 643, against the server's 572 and 804.
+  - The "Healing Touch 804" above was Wild Growth's cost. Healing Touch costs 1 049.
+- **The calm segments' 121.9/s** is a mean over casting and resting. Every window matches the engine's rule: the casting rate
+  below 5 000 ms after the last spend (U l.13330–13333), the resting rate after it, and no combat term (P l.1920–1930).
+  - The replay follows the server's order: a spend's power update comes just before its go (S l.4072, l.4093).
+  - A cast takes the cost of its start (S l.3659): a Clearcasting that procs during a cast belongs to the next cast.
+- **The blooms name Paritydru** because the heal is the original caster's (S l.2679, l.2835). The engine does the same.
+- **Wild Growth's ties at equal health** follow the server's grid search order (Unit.h l.2315–2327, S l.2179). The engine cannot
+  know that order, so the test counts the ties and the replay goes on with the log's choice.
+- **Tranquility heals the party area only:** 48445 is TARGET_UNIT_CASTER_AREA_PARTY at the channel.
+
+**Engine fix:** `addThreat` sums in float, as ThreatReference::_baseAmount does (TM l.51–55; ThreatManager.h l.314). Golden is
+unchanged.
+
+**Statistics (4.5 σ bands, the owner's coarse check): all pass.**
+- **Crits:**
+  - The direct heals: 87 of n 626 against the engine's 78.0 (z 1.2).
+  - Per spell: Healing Touch 46 of 193 (z 0.2), Nourish 16 of 35 (z 0.3), Swiftmend 4 of 23 (z −0.2), Echoes of Light 6 of 40
+    (z −0.7).
+  - Tranquility and Living Seed's bloom cannot crit, in the engine and on the server: 0 logged crits of 340 and 25.
+- **Omen of Clarity:** raid 67 of n 986 against 67.9 (z −0.1); mana 36 of n 243 against 32.0 (z 0.8).
+  - The chances come from the engine's procHit for each event, cross-checked with ppmChance.
+  - Omen procs from triggered spells too (SPELL_ATTR3_CAN_PROC_FROM_PROCS), on Tranquility's ticks (48445 has NOT_A_PROC,
+    SA l.2277–2287), and not on the bloom 33778 (SUPPRESS_CASTER_PROCS). 32 of the raid's 67 Clearcasting gos follow a 48445
+    heal.
+- **Revitalize:** 15 % on the Rejuvenation, Wild Growth and T10 Rejuvenation ticks, none on the others. Raid 192 of 1 652
+  ticks against 176.5 (z 1.3); mana 9 against 8.1 (z 0.3).
+- **To watch in a larger capture:**
+  - the bloom 33778's crits, 8 of 17 against 3.3 (z 2.9);
+  - Regrowth's crits, 21 of 35 against 13.7 (z 2.5). The premade's Nature's Bounty 17077 is rank 4 (+20 %), the same as the
+    server character's.
+- **Counted, not tested:** the T10 4P Rejuvenation 5 + 1 and Echoes of Light 24 + 16.
+- **Limits:** the pooled crit band is about ±5 points; per spell it is ±14 to ±37 points. Omen's band is about ±50–70 % of its
+  expected count, and Revitalize's about ±30 %.
+
+**Mutants** (`node tools/parity-mutants.ts`, 4 jobs):
+- **Druid:** 20 of 20 killed: the 17 of the plan, plus Revitalize at 30 % and Omen at 7 a minute (both caught by the
+  statistics) and Living Seed on every heal (caught by (i)). About 40 s each.
+- **DK:** 16 killed and 1 expected survivor (Spell Deflection on the dodge chance), as in S2b.
+
+**Open.**
+- Six raid threat additions are off:
+  - the relic's Soothing 71184, whose cast threat lands between updates;
+  - Shockwave stun edges at update granularity.
+- Fel Intelligence 57567 is listed as inert from evidence only: Arcane Brilliance and Prayer of Spirit suppress it, and the
+  maximum mana and resting rate are the same with and without it.
+- The check "the druid's first threat entry comes with the first tank heal" cannot be observed in these captures.
+- The reference client keeps a cooldown after SMSG_CLEAR_COOLDOWN (above, not fixed).
+
+**Not verified.**
+- Remove Curse and its dispel bloom (not captured).
+- Range and line of sight (the raid stood stacked).
+- The browser (S3b shows nothing new).
+- The T10 4P and Echoes of Light rates (n small).
+- The regeneration of the passive bots (read, not compared).
+
+**Checked.** `npm test`: 1 328 tests, 1 325 pass, 2 skipped, 1 todo, 0 fail. `npx tsc --noEmit -p .` clean. `node tools/golden.ts`: all 36 runs identical. The druid parity tests: exact 16, statistics 6 and view 3, all pass.

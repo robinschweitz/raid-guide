@@ -49,7 +49,8 @@ test("a swing that lands sends its damage event (Auto Attack 6603) and threat ×
   const { world, dk } = dkLab();
   // A creature that does not keep its health (the dummy's creature data, without keepsHealth): its damage adds threat.
   const target = addUnit(world, { kind: "boss", name: "Target", level: 83, pos: { x: 3, y: 0 }, facing: Math.PI, combatReach: 2.5, maxHp: 1_000_000_000 });
-  // MOD_THREAT +45 of Frost Presence, as GetTotalAuraMultiplier's AddPct gives it in float; addThreat sums in doubles.
+  // MOD_THREAT +45 of Frost Presence, as GetTotalAuraMultiplier's AddPct gives it in float; addThreat sums in float, as
+  // ThreatReference::AddThreat's float _baseAmount (TM l.51–55; S3b Task 10 (k)).
   const presence = f(1 + f(f(45) / 100));
   let threat = 0;
   for (let t = 0; t < 400_000; t += 4000) {
@@ -57,7 +58,7 @@ test("a swing that lands sends its damage event (Auto Attack 6603) and threat ×
     const r = swing(world, dk, target, 0, t);
     const ev = world.events.slice(before);
     if (r.damage > 0) {
-      threat += f(f(r.damage) * presence);
+      threat = f(threat + f(f(r.damage) * presence));
       assert.ok(ev.some((e) => e.e === "damage" && e.spell === AUTO_ATTACK && e.amount === r.damage));
     }
     if (r.outcome === "dodge" || r.outcome === "parry") assert.ok(ev.some((e) => e.e === "miss" && e.spell === AUTO_ATTACK && e.outcome === r.outcome));
