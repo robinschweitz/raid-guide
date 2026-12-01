@@ -11,7 +11,8 @@
 //   node tools/parity-mutants.ts [--suite dk|druid] [--only <name part>] [--jobs n]
 // Prints one line per mutant and exits non-zero if a mutant survives (every parity test of its suite still passes), is broken (its
 // replacement does not parse, or a test file does not load), is not caught by a file its `fails` names, or is an expected
-// survivor that the tests now catch (the list must say so). A clean baseline run of the suites measured comes first in each copy:
+// survivor that the tests now catch (the list must say so). An expected survivor with `killedBy` also runs that unit test file, which
+// must fail. A clean baseline run of the suites measured comes first in each copy:
 // if it fails, nothing is measured.
 //
 // The texts were checked against the source: tests/parity-mutants.test.ts asserts each `find` occurs exactly once in its file.
@@ -34,6 +35,11 @@ export interface Mutant {
   fails: string[];
   /** Set only when the captures cannot see the rule: why. The runner then expects every parity test to pass. */
   expectedSurvivor?: string;
+  /**
+   * For an expected survivor: the unit test file (not a parity file) that sees the rule the captures cannot. It must fail with the
+   * mutant, or the mutant counts as survived.
+   */
+  killedBy?: string;
 }
 
 export const EXACT = "tests/engine-dk-parity.test.ts", STATS = "tests/engine-dk-parity-stats.test.ts", VIEW = "tests/parity-dk-view.test.ts";
@@ -100,6 +106,13 @@ export const MUTANTS: readonly Mutant[] = [
   // Living Seed's proc entry asks for a crit (spell_proc l.123: HitMask 2); the canSpellTriggerProcOnEvent hit check waived for its
   // entry alone (family 7, mask 0x60 and 0x2000002).
   { suite: "druid", name: "Living Seed on every heal", file: PROCS, find: "if (!(ev.hitMask & hitMask)) return false;", replace: "if (!(ev.hitMask & hitMask) && !(entry.family === 7 && entry.familyMask[0] === 96)) return false;", fails: [D_EXACT] },
+  // The S3c2 finding (night report "Wild Growth at its target"): without 63's TARGET_FLAG_UNIT (SI l.276) the runner drops Wild Growth's
+  // unit target and centres it on the caster. The raid capture cannot see it: at each of its 22 Wild Growths every member stood within
+  // 6.8 yd of Paritydru (its 17 position records, one per round), inside the 15 yd radius around him and around any target, so both
+  // centres give the same six; and the replay hands the go's first hit to selectTargets and launch itself, not planCast's target.
+  { suite: "druid", name: "Wild Growth centred on the caster", file: CAST, find: "[63, TF.UNIT], ", replace: "", fails: [],
+    expectedSurvivor: "every member within 6.8 yd of Paritydru at all 22 captured Wild Growths: the caster's and the target's 15 yd give the same six",
+    killedBy: "tests/engine-druid-wild-growth.test.ts" },
 ];
 
 /** The mutated text of a file: `find` must occur exactly once. */
@@ -133,13 +146,14 @@ const LOAD_ERROR = /SyntaxError|ERR_MODULE_NOT_FOUND|does not provide an export 
 type Verdict = "killed" | "survived" | "broken" | "miscaught" | "expected survivor" | "expected survivor killed";
 interface Result { m: Mutant; verdict: Verdict; runs: FileRun[]; note: string }
 
-function judge(m: Mutant, runs: FileRun[]): Result {
+function judge(m: Mutant, runs: FileRun[], unit?: FileRun): Result {
   const failing = runs.filter((r) => !r.passed);
-  const loadFail = failing.find((r) => LOAD_ERROR.test(r.output));
+  const loadFail = [...failing, ...(unit && !unit.passed ? [unit] : [])].find((r) => LOAD_ERROR.test(r.output));
   if (loadFail) return { m, verdict: "broken", runs, note: `${loadFail.file} did not load: ${(LOAD_ERROR.exec(loadFail.output) ?? [""])[0]}` };
   if (m.expectedSurvivor !== undefined) {
-    return failing.length ? { m, verdict: "expected survivor killed", runs, note: `listed as a survivor (${m.expectedSurvivor}), but ${failing.map((r) => r.file).join(", ")} fail` }
-      : { m, verdict: "expected survivor", runs, note: m.expectedSurvivor };
+    if (failing.length) return { m, verdict: "expected survivor killed", runs, note: `listed as a survivor (${m.expectedSurvivor}), but ${failing.map((r) => r.file).join(", ")} fail` };
+    if (unit?.passed) return { m, verdict: "survived", runs, note: `${unit.file} passes as well (its killedBy)` };
+    return { m, verdict: "expected survivor", runs, note: `${m.expectedSurvivor}${unit ? `; ${unit.file} fails (${unit.failed.filter((n) => !n.endsWith(".test.ts")).length} failing)` : ""}` };
   }
   if (!failing.length) return { m, verdict: "survived", runs, note: "every parity test passes" };
   const missing = m.fails.filter((f) => !failing.some((r) => r.file === f));
@@ -212,7 +226,8 @@ async function main(): Promise<number> {
         let r: Result;
         try {
           writeFileSync(path, applyMutant(original, m));
-          r = judge(m, await runSuite(copy, m.suite));
+          const [suiteRuns, unit] = await Promise.all([runSuite(copy, m.suite), m.killedBy ? runFile(copy, m.killedBy) : Promise.resolve(undefined)]);
+          r = judge(m, suiteRuns, unit);
         } finally {
           writeFileSync(path, original);
         }

@@ -1,3 +1,6 @@
+// Moved from src/world/ in S3c2 (Fable, 30 Nov 2026): the client's own rules, used by the engine's
+// clientInput.ts and by the reference client.
+//
 // Whether a spell can reach a unit, as Wow.exe 12340 answers IsSpellInRange (0x541c60) and
 // IsActionInRange (0x5a9d50 -> 0x5a94c0): both ask 0x809610, which first decides whether the unit is
 // a target the spell can take at all (else the answer is nil), then measures (0x803850).
@@ -13,6 +16,13 @@
 // - then it is taken when: 8 and a friendly party member, 4 and a friendly raid member, 0x100 and
 //   friendly, 0x80 and attackable, 2 and not UNIT_FIELD_FLAGS 0x100; else with 0x8000 a dead
 //   friendly player; else with 0x200 a dead player who is not friendly.
+// - S3c2 Task 1 (read 30 Nov 2026) confirmed these in 0x809610 and corrected one: the 0x100 test asks
+//   0x7293d0 with AttributesEx6 >> 3 & 1 (0x80983b–0x80984b), SPELL_ATTR6_CAN_ASSIST_IMMUNE_PC, which skips
+//   the immunity flags (assistIgnoringImmune). Party is 8: 0x718ca0 asks 0x5129f0 → 0x52c680, the party list
+//   (0xbd1948, four GUIDs, and the player); raid is 4: 0x718d70 asks 0x512a00, the party list or the raid's
+//   (0x5726f0), so a party member is in the raid's test too. SpellInfo.h's TARGET_FLAG_UNIT_RAID 0x4 and
+//   _PARTY 0x8 say the same.
+// - A press does not use this test: the client's cast fills its target with 0x80bc80 (clientInput.ts).
 //
 // The range (0x7ff480, the min and max; SpellRange.dbc: 1-2 min hostile/friendly, 3-4 max, 5 flags):
 // - Attributes (field 4) 0x404 (next swing): 0 to 100 yards (0xa42178).
@@ -53,7 +63,14 @@ export interface RangeTarget extends RangeUnit {
   unitFlags: number;
   creatureType: number;
   isPlayer: boolean;
+  /** UnitCanAssist's test 0x7293d0(unit, 0). */
   friendly: boolean;
+  /**
+   * 0x7293d0(unit, 1): the same test without UNIT_FLAG_IMMUNE_TO_PC 0x100 / _NPC 0x200 (0x7293f8–0x729425), which 0x809610's
+   * 0x100 test asks for a spell with SPELL_ATTR6_CAN_ASSIST_IMMUNE_PC 0x8 (0x80983b–0x80984b). Absent: `friendly` (S3c2 Task 1, read
+   * 30 Nov 2026; the reference client's callers do not set it, their units differ only with those flags).
+   */
+  assistIgnoringImmune?: boolean;
   attackable: boolean;
   inParty: boolean;
   inRaid: boolean;
@@ -90,7 +107,8 @@ export function canTarget(spell: RangeSpell, target: Omit<RangeTarget, "x" | "y"
     if ((target.dynamicFlags & 0x20) === 0 && (mask & 0x8600) === 0 && (spell.attributesEx2 & 1) === 0) return false;
   } else if ((mask & 0x400) !== 0) return false;
   if (((mask & 8) !== 0 && target.inParty && target.friendly) || ((mask & 4) !== 0 && target.inRaid && target.friendly)
-    || ((mask & 0x100) !== 0 && target.friendly) || ((mask & 0x80) !== 0 && target.attackable)
+    || ((mask & 0x100) !== 0 && ((spell.attributesEx6 & 0x8) !== 0 ? target.assistIgnoringImmune ?? target.friendly : target.friendly))
+    || ((mask & 0x80) !== 0 && target.attackable)
     || ((mask & 2) !== 0 && (target.unitFlags & 0x100) === 0)) return true;
   if ((mask & 0x8000) !== 0 && dead && target.isPlayer) return target.friendly;
   return (mask & 0x200) !== 0 && dead && target.isPlayer && !target.friendly;

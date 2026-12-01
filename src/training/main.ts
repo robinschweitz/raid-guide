@@ -1,6 +1,7 @@
 // The training page (decision 7: browser only, our own HUD): the engine runs a boss fight in the page,
 // the client's 3D renderer draws the ICC room, the units and our marks on the floor; the HUD goes on top.
-//   /training.html?locale=deDE&boss=<id>&start=<start>[&mode=10n|10h][&seed=7][&watch]  (without boss or start: the start page)
+//   /training.html?locale=deDE&boss=<id>&start=<start>[&mode=10n|10h][&seed=7][&watch | &slot=<slot>[&cls=<class>]]
+//   (without boss or start: the start page; cls: the human's class in a slot shared by classes, scenario.ts controlledClass)
 
 import { inWorld } from "../engine/world.ts";
 import { isClientLocale, requireClientLocale, type ClientLocale } from "../locale/ClientLocale.ts";
@@ -23,7 +24,8 @@ import { installControls } from "./Controls.ts";
 import { Mover } from "../world3d/Mover.ts";
 import { decodeBlp } from "../render/Blp.ts";
 import { allGearEntries } from "./Gear.ts";
-import { hudSpells } from "./actionBar.ts";
+import { barOf, hudSpells } from "./actionBar.ts";
+import { casterState } from "../engine/spells/state.ts";
 import { applyInputs, type Input } from "./inputs.ts";
 
 /** A yell without both languages is an error, never the other language (docs/SPEC-M1.md §2). */
@@ -87,9 +89,11 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
   const spellName = (id: number) => { const r = records.find((each) => each.id === id); if (!r) throw new Error(`no spell record ${id}`); return r.name; };
   const classes = characters.classes(0);
   // The owner's first characters (decision 5): class and spec names and icons from the DBCs.
-  const preset = (slot: string, classId: number, tab: number, role: string, color: string, playable: boolean): StartCharacter => {
+  // `cls`: the engine's class key; the address carries slot and class (scenario.ts controlledClass: the healers slot holds a priest
+  // and the druid). The healer is playable since S3c2; the mage has no bar yet (actionBar.ts barOf) and stays "soon".
+  const preset = (slot: string, cls: string, classId: number, tab: number, role: string, color: string, playable: boolean): StartCharacter => {
     const spec = world.talentTabs(classId).find((t) => t.order === tab);
-    return { slot, className: classes.find((c) => c.id === classId)?.name ?? "", spec: spec?.name ?? "", icon: spec?.icon, role: strings.get(role) ?? role, color, playable };
+    return { slot, cls, className: classes.find((c) => c.id === classId)?.name ?? "", spec: spec?.name ?? "", icon: spec?.icon, role: strings.get(role) ?? role, color, playable };
   };
   const loading = await readBytes(`${module.room.loadingScreen}.blp`).then((bytes) => (bytes ? blpUrl(bytes, module.room.loadingScreen.split("\\").at(-1)!) : undefined), () => undefined);
   shown();
@@ -97,18 +101,21 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
     locale, strings, raidName: requireMapName(world.mapName(module.room.map), module.room.map), bossName: creatureName(module, module.units["boss"]!.entry, locale),
     starts: module.starts.map((s) => ({ id: s.id, name: !s.label ? s.id : "spell" in s.label ? spellName(s.label.spell) : s.label.words[locale] })),
     characters: [
-      preset("mt", 6, 0, "TANK", "#c41f3b", true),
-      preset("bait2", 8, 1, "DAMAGER", "#69ccf0", false),
-      preset("healers", 11, 2, "HEALER", "#ff7d0a", false),
+      preset("mt", "deathknight", 6, 0, "TANK", "#c41f3b", true),
+      preset("bait2", "mage", 8, 1, "DAMAGER", "#69ccf0", false),
+      preset("healers", "druid", 11, 2, "HEALER", "#ff7d0a", true),
     ],
     background: loading, iconUrl,
     bosses: fights.map((each) => ({ id: each.id, name: creatureName(each, each.units["boss"]!.entry, locale) })), boss: module.id,
-    initial: { difficulty: (params.get("mode") as StartChoice["difficulty"] | null) ?? "10n", start: params.get("start") ?? "pull" },
+    initial: {
+      difficulty: (params.get("mode") as StartChoice["difficulty"] | null) ?? "10n", start: params.get("start") ?? "pull",
+      ...(params.get("slot") ? { slot: params.get("slot")! } : {}), ...(params.get("cls") ? { cls: params.get("cls")! } : {}),
+    },
   });
   if (choice.locale !== locale) { location.search = `?locale=${choice.locale}&boss=${module.id}`; return; }
   if (choice.boss !== module.id) { location.search = `?locale=${locale}&boss=${choice.boss}`; return; }
   const next = new URLSearchParams({ locale, boss: choice.boss, start: choice.start, mode: choice.difficulty });
-  if (choice.mode === "watch") next.set("watch", "1"); else next.set("slot", choice.slot);
+  if (choice.mode === "watch") next.set("watch", "1"); else { next.set("slot", choice.slot); next.set("cls", choice.cls); }
   location.search = `?${next.toString()}`;
 }
 
@@ -155,8 +162,13 @@ async function boot(): Promise<void> {
   const difficulty = (params.get("mode") ?? "10n") as World["difficulty"];
   const seed = Number(params.get("seed") ?? Math.floor(Math.random() * 1e9));
   const watch = params.has("watch");
-  const { world, systems } = buildScenario({ seed, start, difficulty, playbook, ...(watch ? {} : { controlled: params.get("slot") ?? "mt" }) });
+  const cls = params.get("cls");
+  const { world, systems } = buildScenario({ seed, start, difficulty, playbook, ...(watch ? {} : { controlled: params.get("slot") ?? "mt", ...(cls ? { controlledClass: cls } : {}) }) });
   const me = inWorld(world).find((u) => u.ai.controlled);
+  // The human's bar by his spec (actionBar.ts barOf; a spec without one is an error): none for a watcher, nor for a character
+  // without a runner state (scenario.ts: no kit), who moves and nothing else.
+  const spec = me && casterState(me) ? `${me.cls}:${me.role}` : null;
+  const bar = spec === null ? null : barOf(spec);
   const driver = new Driver(world, systems);
   const adapter = new Adapter();
   const visuals = new Visuals(world, module, readBytes, async (ids) => {
@@ -180,7 +192,7 @@ async function boot(): Promise<void> {
   if (me) { adapter.controlled = me.id; overlay.controlled = me.id; overlay.spots = "self"; }
 
   // Spell names and icons from the locale's Spell.dbc (game text from game data, decision 9): actionBar.ts hudSpells.
-  const spellIds = hudSpells(module);
+  const spellIds = hudSpells(module, spec);
   const spells = new Map<number, SpellInfo>();
   const records = await fetch(`${gateway}/v1/${locale}/spells?ids=${spellIds.join(",")}`).then((r) => r.json() as Promise<{ id: number; name: string; icon: string }[]>);
   for (const record of records) spells.set(record.id, { name: record.name, icon: record.icon || undefined });
@@ -192,8 +204,11 @@ async function boot(): Promise<void> {
     .catch((error: unknown) => { log("voice", error); return undefined; });
   const SOUND_KEY = "wotlk-training.sound";
   if (voice) voice.enabled = storedSound(SOUND_KEY);
+  // Targeting mode's cursor (Hud.ts): cursor 0x1c of the client's table, Interface\Cursor\UnableCast.blp (0x80d7fc, 0x6163f0).
+  const targetingCursor = bar ? await iconUrlOf("Interface\\Cursor\\UnableCast") : undefined;
+  if (bar && !targetingCursor) throw new Error("the client's archives have no Interface\\Cursor\\UnableCast.blp (targeting mode's cursor)");
   const hud = new Hud(document.getElementById("hud")!, {
-    locale, spells, iconUrl, strings, texts: module.texts.yells,
+    locale, spells, iconUrl, strings, texts: module.texts.yells, bar, ...(targetingCursor ? { targetingCursor } : {}),
     entryOf: (unit) => unitDef(world, unit)?.entry,
     nameOf: (unit) => { const def = unitDef(world, unit); return def ? creatureName(module, def.entry, locale) : unit.name; },
     ...(voice ? {
@@ -229,10 +244,15 @@ async function boot(): Promise<void> {
       me.pos = { x: m.position.x, y: m.position.y };
       me.facing = m.position.facing;
       // Through the client's handling (clientInput.ts); its own refusals go to the error line, the server's come as castFailed.
-      for (const key of applyInputs(w, me, inputs.splice(0), module.charms)) hud.error(key, performance.now());
+      // A character without a bar has no presses, targets or Escape of the client's built (they need its runner state).
+      const step = inputs.splice(0);
+      if (!bar) { if (step.length) throw new Error(`${me.name} plays without a runner state (no kit): his inputs (${step[0]!.kind}) are not built`); return; }
+      for (const key of applyInputs(w, me, bar, step, module.charms)) hud.error(key, performance.now());
     };
     const action = (n: number) => { inputs.push({ kind: "action", n }); hud.pressed(n, performance.now()); };
     hud.onAction = action;
+    // A raid frame's click (SecureTemplates.lua SECURE_ACTIONS.target): the member as an input of the step (inputs.ts).
+    hud.onMember = (unit) => { inputs.push({ kind: "target", unit }); };
     installControls({
       mover: m, camera: view.camera, canvas, action,
       tab: () => inputs.push({ kind: "tab" }),

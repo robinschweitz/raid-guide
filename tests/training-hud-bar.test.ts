@@ -1,17 +1,25 @@
 // S2c2 Task 5: the human's action bar as data (src/training/actionBar.ts), the pure parts of the HUD: the bar's spells against
 // the kit, its keys from the client's default bindings, a button's look from hand-built views, and the error line's words from
-// the client's GlobalStrings.lua in both locales.
+// the client's GlobalStrings.lua in both locales. S3c2 Task 4: one bar per spec (the druid's), the server refusal's text by the
+// spell's record, and the buttons read at the target each press would take.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { KITS } from "../src/engine/character/specs.ts";
 import type { CastRefusal } from "../src/engine/spells/castable.ts";
 import type { CasterView } from "../src/engine/spells/view.ts";
-import { ACTION_BAR, BAR_KEYS, buttonOfKey, buttonState, errorText, SERVER_ERROR } from "../src/training/actionBar.ts";
+import { ACTION_BARS, BAR_KEYS, barOf, buttonOfKey, buttonState, buttonStates, errorText, SERVER_ERROR, serverError } from "../src/training/actionBar.ts";
 import { parseGlobalStrings } from "../src/training/GlobalStrings.ts";
 import { ClientArchives } from "../src/gateway/ClientArchives.ts";
+import { isServerOnlySpell, spellInfo, type SpellInfo } from "../src/engine/spells/data.ts";
+import { clientMask } from "../src/engine/clientTargets.ts";
+import { takesUnitTarget } from "../src/engine/spells/cast.ts";
+import { run } from "../src/engine/world.ts";
+import { castOnce, druidLab } from "./druid-helpers.ts";
 
 const RS = 56815, HS = 55262, RT = 48982, DC = 56222, ERW = 47568, BS = 49930, DCOIL = 49895, DND = 49938;
+const ACTION_BAR = barOf("deathknight:tank").spells;
+const REJUVENATION = 48441, SWIFTMEND = 18562, NOURISH = 50464, BARKSKIN = 22812;
 const CLIENT_DIR = process.env["CLIENT_DIR"] ?? "F:/Wow/wow_second";
 const withClient = { skip: existsSync(`${CLIENT_DIR}/Data`) ? false : `no client at ${CLIENT_DIR}` };
 
@@ -99,4 +107,80 @@ test("the real client's GlobalStrings.lua holds every error key, in both locales
       else assert.equal(errorText(strings, "ERR_OUT_OF_RUNES"), "Not enough runes");
     } finally { chain.close(); }
   }
+});
+
+test("the druid's bar is his kit, every spell once, in the rotation's order of first entries (resto-druid.json, 30 Nov 2026)", () => {
+  const bar = barOf("druid:healer");
+  assert.deepEqual([...bar.spells].sort((a, b) => a - b), [...KITS["druid:healer"]!].sort((a, b) => a - b));
+  assert.deepEqual(bar.spells, [48378, 2782, 18562, 17116, 29166, 22812, 48441, 53251, 48443, 48451, 50464, 48447]);
+  assert.equal(bar.spells.length, BAR_KEYS.length, "all on keys");
+});
+
+test("the DK's bar is unchanged (S2c2); a spec without a bar is an error naming it", () => {
+  assert.deepEqual(barOf("deathknight:tank").spells, [56815, 49909, 49921, 50842, 49924, 55262, 48982, 49941, 49938, 45529, 56222, 47528, 47568, 55233, 48792, 49930, 49895]);
+  assert.deepEqual(barOf("deathknight:tank").auras, [55078, 55095, 64859]);
+  assert.throws(() => barOf("mage:ranged"), /mage:ranged.*no action bar/);
+});
+
+test("the druid's frames show Tree of Life, Clearcasting, Living Seed and Nature's Grace, each a client spell (Spell.dbc has a row)", () => {
+  assert.deepEqual(barOf("druid:healer").auras, [33891, 16870, 48504, 16886]);
+  for (const id of barOf("druid:healer").auras) assert.ok(!isServerOnlySpell(id), String(id));
+});
+
+test("a server refusal's text: Swiftmend's \"aura\" is its target's aura state, Rune Strike's the caster's (CheckTarget SI l.1850–1851, S l.6003–6006)", () => {
+  assert.equal(serverError("aura", SWIFTMEND), "SPELL_FAILED_TARGET_AURASTATE");
+  assert.equal(serverError("aura", 56815), "SPELL_FAILED_CASTER_AURASTATE");
+  assert.equal(serverError("power", REJUVENATION), "ERR_OUT_OF_MANA");
+  assert.equal(serverError("range", REJUVENATION), "SPELL_FAILED_OUT_OF_RANGE");
+});
+
+test("serverError throws for a spell with both CasterAuraSpell and a TargetAuraState: \"aura\" cannot be told apart [Fable]", () => {
+  const base = spellInfo(SWIFTMEND);
+  const made: SpellInfo = { ...base, cast: { ...base.cast, casterAuraSpell: 56817 } };
+  assert.throws(() => serverError("aura", made), /18562.*CasterAuraSpell.*TargetAuraState/);
+  assert.equal(serverError("power", made), "ERR_OUT_OF_MANA", "only \"aura\" is ambiguous");
+});
+
+test("every bar spell sends no unit exactly when the runner drops it (clientMask 0 ⟺ !takesUnitTarget), over ACTION_BARS", () => {
+  // Death and Decay disagrees, as tests/engine-client-targets.test.ts asserts: a ground spell (Targets 0x40), whose targeting mode is
+  // not built (clientInput.ts clientCastTarget: S2c2's rule, the target's feet).
+  const disagree = new Set([49938]);
+  for (const [spec, bar] of Object.entries(ACTION_BARS)) for (const id of bar.spells)
+    assert.equal((clientMask(spellInfo(id)) === 0) === !takesUnitTarget(spellInfo(id)), !disagree.has(id), `${spec} ${id}`);
+});
+
+test("every key the druid's HUD can show is in GlobalStrings.lua in both locales", withClient, async () => {
+  const keys = [...new Set([...Object.values(SERVER_ERROR), serverError("aura", SWIFTMEND), "SPELL_FAILED_NOT_READY", "SPELL_FAILED_CASTER_DEAD",
+    "SPELL_FAILED_OUT_OF_RANGE", "SPELL_FAILED_TOO_CLOSE", "SPELL_FAILED_BAD_TARGETS", "SPELL_FAILED_BAD_IMPLICIT_TARGETS"])];
+  for (const locale of ["enGB", "deDE"] as const) {
+    const chain = await ClientArchives.open(CLIENT_DIR, locale);
+    try {
+      const strings = parseGlobalStrings(new TextDecoder().decode(chain.read("Interface\\FrameXML\\GlobalStrings.lua")));
+      for (const key of keys) assert.ok(errorText(strings, key).length > 0, `${locale} ${key}`);
+    } finally { chain.close(); }
+  }
+});
+
+test("a heal's button with the dummy selected is read at the player (0x80b5d0 at 0x80b9d0): not far, Swiftmend dim without his own Rejuvenation", () => {
+  const { world, druid, dummy, systems } = druidLab(castOnce(REJUVENATION, () => druid), { enable: true });
+  druid.target = dummy.id;
+  const bar = barOf("druid:healer");
+  const before = buttonStates(world, druid, bar, world.time);
+  const at = (states: typeof before, id: number) => states[bar.spells.indexOf(id)]!;
+  assert.equal(before.length, bar.spells.length);
+  assert.deepEqual([at(before, REJUVENATION).far, at(before, REJUVENATION).unusable], [false, false]);
+  assert.equal(at(before, SWIFTMEND).unusable, true, "no Rejuvenation or Regrowth of his on himself");
+  run(world, 100, systems);
+  const after = buttonStates(world, druid, bar, world.time);
+  assert.ok(druid.auras.some((a) => a.spell === REJUVENATION && a.source === druid.id));
+  assert.equal(at(after, SWIFTMEND).unusable, false, "his own Rejuvenation on himself: usable with the dummy selected");
+  assert.ok(at(after, NOURISH).left > 0, "the GCD sweeps");
+});
+
+test("a friend selected out of range: the heals are far (IsActionInRange 0x5a9d50 → 0x809610 at the selection); a self spell is not", () => {
+  const { world, druid } = druidLab(() => null, { enable: true, tankAt: 60 });
+  const bar = barOf("druid:healer");
+  const states = buttonStates(world, druid, bar, world.time);
+  assert.equal(states[bar.spells.indexOf(REJUVENATION)]!.far, true);
+  assert.equal(states[bar.spells.indexOf(BARKSKIN)]!.far, false);
 });

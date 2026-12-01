@@ -11,12 +11,13 @@ import { clientEscape, clientPress, clientTarget } from "../src/engine/clientInp
 import { addAura } from "../src/engine/combat.ts";
 import { offset } from "../src/engine/geometry.ts";
 import { applyInputs } from "../src/training/inputs.ts";
-import { ACTION_BAR } from "../src/training/actionBar.ts";
+import { barOf } from "../src/training/actionBar.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import { dkLab, secondDummy } from "./dk-helpers.ts";
 
 const marrowgar = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
 const ICY_TOUCH = 49909, HEART_STRIKE = 55262, DOMINATE_MIND = 71289;
+const BAR = barOf("deathknight:tank"), ACTION_BAR = BAR.spells;
 
 /** Marrowgar 10N with the human as "mt", run to the pull's end (its 10 s countdown), the human 4 yd in front of the boss. */
 function atThePull() {
@@ -71,16 +72,16 @@ test("a press the server refuses emits castFailed with its reason: a third Heart
 test("the page's inputs: a key press casts the bar's spell; a press in the GCD is the client's SPELL_FAILED_NOT_READY", () => {
   const { world, systems, me } = atThePull();
   const icyTouch = ACTION_BAR.indexOf(ICY_TOUCH) + 1;
-  assert.deepEqual(applyInputs(world, me, [{ kind: "action", n: icyTouch }], []), []);
+  assert.deepEqual(applyInputs(world, me, BAR, [{ kind: "action", n: icyTouch }], []), []);
   run(world, 50, systems);
-  assert.deepEqual(applyInputs(world, me, [{ kind: "action", n: icyTouch }], []), ["SPELL_FAILED_NOT_READY"]);
-  assert.throws(() => applyInputs(world, me, [{ kind: "action", n: ACTION_BAR.length + 1 }], []), /no button/);
+  assert.deepEqual(applyInputs(world, me, BAR, [{ kind: "action", n: icyTouch }], []), ["SPELL_FAILED_NOT_READY"]);
+  assert.throws(() => applyInputs(world, me, BAR, [{ kind: "action", n: ACTION_BAR.length + 1 }], []), /no button/);
 });
 
 test("charmed (Dominate Mind), presses are dropped (main.ts beforeStep's rule, unchanged)", () => {
   const { world, systems, me, boss } = atThePull();
   addAura(world, me, DOMINATE_MIND, 12000, boss);
-  assert.deepEqual(applyInputs(world, me, [{ kind: "action", n: ACTION_BAR.indexOf(ICY_TOUCH) + 1 }, { kind: "tab" }, { kind: "escape" }], [DOMINATE_MIND]), []);
+  assert.deepEqual(applyInputs(world, me, BAR, [{ kind: "action", n: ACTION_BAR.indexOf(ICY_TOUCH) + 1 }, { kind: "tab" }, { kind: "escape" }], [DOMINATE_MIND]), []);
   assert.equal(casterState(me)!.requests.length, 0, "nothing sent");
   assert.equal(me.target, boss.id, "the target kept");
   run(world, 50, systems);
@@ -101,7 +102,7 @@ test("a target change while attacking moves the attack to the new target (the ta
   assert.equal(casterState(dk)!.melee.target, other.id);
 });
 
-test("Escape: SpellStopCasting first, else ClearTarget, which sends no CMSG_ATTACKSTOP (UIParent.lua l.2901–2904, 0x525fc0)", () => {
+test("Escape: SpellStopCasting first, else ClearTarget, which sends no CMSG_ATTACKSTOP (UIParent.lua l.2893 and l.2896, 0x525fc0)", () => {
   const { world, dk, dummy, systems } = dkLab(() => null, { enable: true });
   clientPress(world, dk, { spell: ICY_TOUCH, target: dummy.id }, 0);
   run(world, 50, systems);

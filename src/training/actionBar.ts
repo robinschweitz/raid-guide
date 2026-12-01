@@ -1,37 +1,86 @@
-// The human's action bar as data (stage S2c2 Tasks 4–5, docs/superpowers/plans/2026-11-24-blood-dk-s2c2.md): its spells in
-// their order, the keys of its first row, a button's look from the caster's view (spells/view.ts casterView, the same view the
-// bots decide over) and the client's error text for a refused press. Pure: the HUD (Hud.ts) draws it, the tests read it.
+// The human's action bar as data (stage S2c2 Tasks 4–5, docs/superpowers/plans/2026-11-24-blood-dk-s2c2.md; one bar per spec since
+// S3c2 Task 4, docs/superpowers/plans/2026-11-30-resto-druid-s3c2.md): its spells in their order, the keys of its first row, a button's
+// look from the caster's view (spells/view.ts casterView, the same view the bots decide over) at the target the press would take, and
+// the client's error text for a refused press. Pure: the HUD (Hud.ts) draws it, the tests read it.
 
-import type { CasterView } from "../engine/spells/view.ts";
+import type { Unit, World } from "../engine/types.ts";
+import { casterView, type CasterPart, type CasterView } from "../engine/spells/view.ts";
 import type { CastRefusal } from "../engine/spells/castable.ts";
-import type { ClientRefusal } from "../engine/clientInput.ts";
-import { spellInfo } from "../engine/spells/data.ts";
+import { clientCastTarget, clientRangeRefusal, type ClientRefusal } from "../engine/clientInput.ts";
+import { spellInfo, type SpellInfo } from "../engine/spells/data.ts";
 import { spellsNamed } from "../engine/names.ts";
 import type { BossModule } from "../engine/boss.ts";
 
+/** A human spec's bar: its spells (the first BAR_KEYS.length on the keys, the rest clicked) and the auras its frames show. */
+export interface ActionBar { spells: readonly number[]; auras: readonly number[] }
+
 /**
- * The Blood Death Knight's bar (the kit, specs.ts KITS["deathknight:tank"]): the first row on keys, the second clicked.
+ * The bars by KITS key (specs.ts).
+ *
+ * The Blood Death Knight's (S2c2, unchanged; the kit, KITS["deathknight:tank"]): the first row on keys, the second clicked.
  * - The first row (ACTIONBUTTON1–12) holds the guide's spells (server/rotations/blood-dk.json, S2c1 Task 9) and, in Empower
  *   Rune Weapon's place, Dark Command (Fable, 24 Nov 2026): Rune Strike, Icy Touch, Plague Strike, Pestilence, Death Strike,
  *   Heart Strike, Rune Tap, Blood Boil, Death and Decay, Blood Tap, Dark Command, Mind Freeze.
  * - The second row, clicks only until the owner binds them: Empower Rune Weapon, Vampiric Blood, Icebound Fortitude, Blood Strike
  *   (an `off` entry of the rotation: the guides' blood-rune spender, which the owner may switch to) and Death Coil.
- * Frost Presence 48263 is the sheet's self buff, not a kit spell (runner.ts "Not in S2").
+ * Frost Presence 48263 is the sheet's self buff, not a kit spell (runner.ts "Not in S2"). Its auras: the diseases Blood Plague 55078
+ * and Frost Fever 55095, Blade Barrier 64859. Rune Strike's window 56817 is not one: the client's Spell.dbc has no row for it (a
+ * server-only spell, data.ts isServerOnlySpell), so the client never shows it as an aura; it shows only as Rune Strike's button
+ * becoming usable (buttonState).
+ *
+ * The Restoration Druid's (S3c2; our layout after the rotation's priority [Owner]): the kit's twelve spells in the order of their
+ * first entry in server/rotations/resto-druid.json (read 30 Nov 2026), all on the keyed row, no second row. Fixed data: a later
+ * change of the rotation does not move the keys.
+ *
+ * | Key | Spell | First entry |
+ * | --- | --- | --- |
+ * | 1 | Healing Touch 48378 | healing-touch-swiftness |
+ * | 2 | Remove Curse 2782 | remove-curse |
+ * | 3 | Swiftmend 18562 | swiftmend |
+ * | 4 | Nature's Swiftness 17116 | natures-swiftness |
+ * | 5 | Innervate 29166 | innervate |
+ * | 6 | Barkskin 22812 | barkskin |
+ * | 7 | Rejuvenation 48441 | rejuvenation-main-tank |
+ * | 8 | Wild Growth 53251 | wild-growth-raid |
+ * | 9 | Regrowth 48443 | regrowth-raid |
+ * | 0 | Lifebloom 48451 | lifebloom-clearcasting |
+ * | - | Nourish 50464 | nourish-raid |
+ * | = | Tranquility 48447 | tranquility (an `off` entry) |
+ *
+ * Its auras, each the buff the client shows and a row of the client's Spell.dbc (checked 1 Dec 2026: characters.json, not
+ * serverOnlySpells): Tree of Life 33891 (the sheet's self buff, specs.ts SPECS), Clearcasting 16870 (Omen of Clarity's proc,
+ * scripts/druid.ts), Living Seed 48504 (the seed on the healed member, scripts/druid.ts), Nature's Grace 16886 (the haste buff,
+ * MOD_CASTING_SPEED_NOT_STACK; procs.ts).
  */
-export const ACTION_BAR: readonly number[] = [
-  56815, 49909, 49921, 50842, 49924, 55262, 48982, 49941, 49938, 45529, 56222, 47528,
-  47568, 55233, 48792, 49930, 49895,
-];
+export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
+  "deathknight:tank": {
+    spells: [56815, 49909, 49921, 50842, 49924, 55262, 48982, 49941, 49938, 45529, 56222, 47528, 47568, 55233, 48792, 49930, 49895],
+    auras: [55078, 55095, 64859],
+  },
+  "druid:healer": {
+    spells: [48378, 2782, 18562, 17116, 29166, 22812, 48441, 53251, 48443, 48451, 50464, 48447],
+    auras: [33891, 16870, 48504, 16886],
+  },
+};
 
 /**
- * The spells whose names and icons the training page loads from the locale's Spell.dbc (game text from game data, decision 9):
- * the bar's spells, the auras the frames show of them (the diseases Blood Plague 55078 and Frost Fever 55095, Blade Barrier
- * 64859), and the boss's spells (names.ts spellsNamed, which holds the start page's spells). Rune Strike's window 56817 is not
- * one: the client's Spell.dbc has no row for it (a server-only spell, data.ts isServerOnlySpell), so the client never shows it as
- * an aura; it shows only as Rune Strike's button becoming usable (buttonState).
+ * A spec's bar. A spec without one is an error naming it: its human would play without a HUD, which is not built (the mage is in
+ * HUMAN_SPECS without a bar; the start page keeps him "soon").
  */
-export function hudSpells(module: BossModule): number[] {
-  return [...new Set([...ACTION_BAR, 55078, 55095, 64859, ...spellsNamed(module)])];
+export function barOf(spec: string): ActionBar {
+  const bar = ACTION_BARS[spec];
+  if (!bar) throw new Error(`the spec ${spec} has no action bar (actionBar.ts ACTION_BARS): its human HUD is not built`);
+  return bar;
+}
+
+/**
+ * The spells whose names and icons the training page loads from the locale's Spell.dbc (game text from game data, decision 9): the
+ * human's bar's spells and the auras its frames show (none for a watcher, `spec` null), and the boss's spells (names.ts spellsNamed,
+ * which holds the start page's spells).
+ */
+export function hudSpells(module: BossModule, spec: string | null): number[] {
+  const bar = spec === null ? null : barOf(spec);
+  return [...new Set([...(bar?.spells ?? []), ...(bar?.auras ?? []), ...spellsNamed(module)])];
 }
 
 /**
@@ -96,6 +145,48 @@ export const SERVER_ERROR: Readonly<Record<CastRefusal, string>> = {
   health: "SPELL_FAILED_CASTER_AURASTATE", moving: "SPELL_FAILED_MOVING", shapeshift: "SPELL_FAILED_NOT_SHAPESHIFT",
   dispel: "SPELL_FAILED_NOTHING_TO_DISPEL",
 };
+
+/**
+ * The GlobalStrings key for the server's refusal `reason` of `spell` (S3c2 Task 4): SERVER_ERROR's, except "aura", which is CheckCast's
+ * caster aura spell (S l.6003–6006: SPELL_FAILED_CASTER_AURASTATE) or CheckTarget's TargetAuraState (SI l.1850–1851:
+ * SPELL_FAILED_TARGET_AURASTATE; castable.ts returns "aura" at the target test only for a spell with a TargetAuraState, auraStates[1],
+ * Swiftmend's). The record says which; a spell with both CasterAuraSpell and a TargetAuraState throws, as the two cannot be told apart
+ * [Fable, 30 Nov 2026, decision 3]. Mapped here, not split in castable.ts, because golden hashes the decision events with their reasons.
+ */
+export function serverError(reason: CastRefusal, spell: number | SpellInfo): string {
+  if (reason !== "aura") return SERVER_ERROR[reason];
+  const info = typeof spell === "number" ? spellInfo(spell) : spell;
+  const casterAura = (info.cast.casterAuraSpell ?? 0) !== 0, targetAura = (info.cast.auraStates?.[1] ?? 0) !== 0;
+  if (casterAura && targetAura) throw new Error(`spell ${info.id}: "aura" with both a CasterAuraSpell and a TargetAuraState cannot be told apart (serverError)`);
+  return targetAura ? "SPELL_FAILED_TARGET_AURASTATE" : SERVER_ERROR.aura;
+}
+
+/**
+ * The buttons' looks (buttonState), each spell read at the target its press would take (S3c2 Task 1 Step 5, clientInput.ts's head):
+ * - far is IsActionInRange's (0x5a9d50 → 0x5a94c0 → 0x809610 without errors): the selection only, measured when 0x809610 can take
+ *   it (clientRangeRefusal), never the self-cast unit; an ally spell with an enemy selected is not far;
+ * - the rest is IsUsableAction's cache (0x5a9e20 → 0x80b5d0 at 0x5aa1f7, unit 0), whose target aura tests read the player under
+ *   autoSelfCast (0x80b9d0–0x80ba1c): the view of the spell's press target (clientCastTarget, 0x80c790): the chosen unit, the player
+ *   for a spell without a unit, and the selection for a press refused locally (its range included) or entering targeting mode, whose
+ *   buttons the client draws usable and, unless the selection is out of range, not far.
+ * One casterView per target; the views share the caster's part.
+ */
+export function buttonStates(world: World, me: Unit, bar: ActionBar, at: number): ButtonState[] {
+  const shared: { part?: CasterPart } = {};
+  const targets = bar.spells.map((id) => {
+    const spell = spellInfo(id);
+    const far = clientRangeRefusal(world, me, spell, undefined) !== null;
+    if (far) return { far, target: me.target };
+    const choice = clientCastTarget(world, me, spell, undefined);
+    const target = "send" in choice ? (choice.send === null ? me.id : choice.send < 0 ? null : choice.send) : me.target;
+    return { far, target };
+  });
+  const views = new Map<number | null, CasterView>();
+  for (const t of new Set(targets.map((t) => t.target))) {
+    views.set(t, casterView(world, me, t, at, bar.spells.filter((_, i) => targets[i]!.target === t), { shared }));
+  }
+  return bar.spells.map((id, i) => ({ ...buttonState(views.get(targets[i]!.target)!, id), far: targets[i]!.far }));
+}
 
 /** The client's own refusals (clientInput.ts clientPress, through 0x808200) are shown by their SpellCastResult's GlobalStrings key. */
 export const clientError = (refusal: ClientRefusal): string => refusal;

@@ -31,6 +31,12 @@ export interface ScenarioOptions {
   /** The slot a human plays (e.g. "mt"); its unit is moved and fought by input, not by the bots. */
   controlled?: string;
   /**
+   * The human's class within the slot (a slot shared by classes: healers holds Stalorent the priest and Khaonan the druid), S3c2
+   * [Fable, 30 Nov 2026, decision 2]: the slot's first member of that class. Absent: the slot's first member (S2c2). A class the slot
+   * does not hold is an error naming slot and class.
+   */
+  controlledClass?: string;
+  /**
    * The bots that cast through the spell runner (casters.ts; S1: the Fire Mage). On unless false (S1c's declared change,
    * docs/superpowers/plans/2026-11-23-spell-runner-s1c.md Task 8); false keeps every bot on its model, as before S1c
    * (the reference runs' check, tools/golden.ts --no-casters).
@@ -107,14 +113,17 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   run.puller = tank ?? (module.lab ? players[0]?.id ?? null : null);
   run.mainTank = tank;
   if (options.controlled) {
-    const human = run.members[options.controlled]?.[0];
+    const members = run.members[options.controlled] ?? [];
+    const cls = options.controlledClass;
+    const human = cls === undefined ? members[0] : members.find((id) => world.units[id]!.cls === cls);
+    if (cls !== undefined && human === undefined) throw new Error(`the slot ${options.controlled} holds no ${cls} for the human (controlledClass)`);
     if (human !== undefined) {
       const unit = world.units[human]!;
       unit.ai.controlled = true;
       // The human's character casts through the spell runner with its kit and no rotation (casters.ts casterDecider decides
       // nothing without one): its presses come through clientInput.ts (S2c2 Task 4). A class and role without a kit (specs.ts
-      // KITS: S2 builds the Blood Death Knight and S1 the Fire Mage), or whose human HUD is not built (specs.ts HUMAN_SPECS: the
-      // druid until S3c2), plays without spells: it moves, and nothing else.
+      // KITS: S2 builds the Blood Death Knight, S1 the Fire Mage, S3 the Restoration Druid), or whose human HUD is not built (specs.ts
+      // HUMAN_SPECS), plays without spells: it moves, and nothing else.
       if (KITS[`${unit.cls}:${unit.role}`] && HUMAN_SPECS.has(`${unit.cls}:${unit.role}`)) enableCaster(unit, world.time);
     }
   }

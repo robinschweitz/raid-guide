@@ -4715,3 +4715,217 @@ killed; DK 16 killed and the 1 expected survivor.
 - **Khaonan's Rotation tab:** the druid's entries with their target select ("das zu heilende Mitglied", "ein zu reinigendes Mitglied") and profile select, and the words line ("auf das zu heilende Mitglied · …").
 - **The console:** no errors.
 - **Not checked in the browser:** a full fight with Khaonan on the training page; the human druid's HUD is S3c2.
+
+## Wild Growth at its target, and the 30 s criterion (30 Nov 2026, after S3c2 Task 2)
+
+**The bug.** S3c2's Wow.exe work found that the client sends Wild Growth's unit (A[0] 63, mask 2 at 0x80c790), and the runner
+dropped it. The engine's `explicitTargetMask` (cast.ts) knew 6, 21, 25 and 53, not 63 TARGET_DEST_TARGET_ANY. AzerothCore's row is
+reference TARGET, check DEFAULT, so GetExplicitTargetMask gives TARGET_FLAG_UNIT (SpellInfo.cpp l.127–185, the table l.276).
+- Without the flag, planCast took the caster as the target (InitExplicitTargets S l.773–783).
+- Wild Growth at Valdris 35 yd away healed Khaonan and the mage.
+- **Fixed at the source:** `TARGET_REFERENCE_FLAGS` holds every reference-TARGET row of AzerothCore's table (SI l.211–326) with its
+  flag, and `explicitTargetMask` reads it.
+- Of all 225 exported records, three change: Wild Growth 53251, Echoes of Light 71610 (both 63/31) and Blood Nova 72380. Blood Nova
+  is a module spell that never reaches the mask.
+- **New test** (`engine-druid-wild-growth`): Wild Growth at a member 35 yd away heals only those within 15 yd of that member.
+- `engine-client-targets`: Wild Growth is no longer a known disagreement; Death and Decay stays one.
+
+**Why parity missed it.**
+- At all 22 Wild Growths of the raid capture, every member stood within 6.8 yd of Paritydru (its 17 position records). Within the
+  15 yd radius, centring on the caster or on the target chooses the same six.
+- The replay also hands the go's first hit to `selectTargets` and `launch` itself, not planCast's target.
+- So no capture assertion can show the bug. Instead the mutant "Wild Growth centred on the caster" was added: an expected survivor of
+  the parity files, and the new unit test must kill it. `parity-mutants.ts` gained `killedBy` for that.
+
+**The declared golden step.**
+- Saved to `.golden-before/wild-growth`. `--first-diff-from … --own Khaonan`: 35 runs differ, all 35 own. Every first difference is
+  Khaonan's Wild Growth `spell` event, its target changed from himself (4) to the member he picked.
+- Golden deaths: no new wipe and no new death. 25H spikes 7 no longer wipes (9 deaths, not 10).
+- The sims (`tools/sim.ts --dps`, pull, 600 s, seeds 1 / 7 / 42), before and after:
+
+| Fight | Before | After |
+| --- | --- | --- |
+| Marrowgar 10N | killed 315.9 / 312.2 / 313.6 s, 0 deaths | killed 315.9 / 304.6 / 313.6 s, 0 deaths |
+| Marrowgar 25H | wipe (58 / 26 / 68 % left) | wipe (62 / 26 / 68 % left) |
+| Deathwhisper 10N | killed 295.4 / 427.6 / 301.1 s; 0, 2, 0 deaths | killed 324.4 / 423.9 s; 0, 2 deaths; **seed 42 wipes (93 % left)** |
+| Deathwhisper 10H | wipe (100 % left, all three) | wipe (100 % left, all three) |
+| Saurfang 10N | killed 358.1 / 344.9 / 368.8 s, 0 deaths | killed 358.1 / 343.4 / 368.8 s, 0 deaths |
+
+**Deathwhisper 10N seed 42 stops dying.** I stopped before `--write` and reported. Fable traced the wipe (logs `dw42-before.jsonl`,
+`dw42-after.jsonl`), found no further engine bug, and decided to write golden and record the wipe (1 Dec 2026). Log times:
+- The first difference is at 21.35 s: Khaonan's Wild Growth targets Stellena (8), not himself (4).
+- The tank swap comes from the taunt cooldown, not from the 110/130 rule:
+  - Before: Adherent 14 jumps to Khaonan at 86.15 s, and Durgur spends Hand of Reckoning 62124 on it (86.6 s). Valdris takes the
+    Reanimated Fanatic with Dark Command at 92.15 s, at −618/2199, and its cleave hits only him.
+  - After: the Adherent stays on Valdris. Durgur still has his taunt and takes the fanatic at 91.3 s, on his own spot at −618/2223.
+- The trigger: Death and Decay 71001 at 91.7 s falls on Almaamanar, not Teresa. The ranged stack dodges to −618/2221, 2 yd in front
+  of Durgur.
+- The fanatic's Shadow Cleave 70670 at 100.05 s hits seven players for 14 353–16 213.
+- Stalorent dies at 100.1 s. The killing blow in the log is Shadow Bolt 71254; Fable's trace said Frostbolt. Khaonan dies at
+  152.8 s, and the raid by 235.4 s.
+- Nothing was tuned. `node tools/golden.ts --write`, then `all 36 runs identical`.
+
+**Open, for the owner (a playbook question):** in Deathwhisper the ranged stack's spot for dodging Death and Decay (−618/2221) lies
+2 yd in front of the off tank's add spot (−618/2223). An add the off tank holds there cleaves the ranged stack.
+
+**The 30 s criterion** (`engine-scenario.test.ts`). It failed in the parallel suite (500–870 ms; 312 ms as the minimum of three
+process-CPU runs) and passed alone. Measured alone over six runs:
+- the process's CPU was 235–770 ms;
+- the engine's thread took 125–330 ms;
+- the wall clock was 131–337 ms.
+
+V8's concurrent GC and JIT threads count in the process's time. Under load even one thread's time grows. The test now takes the
+minimum of three runs of the thread's own CPU time (`process.threadCpuUsage`); the limit stays 0.3 s. It passed in two full suites,
+one with extra load.
+
+**Checked.**
+- After `--write`: `npm test` 1 446 tests, 1 443 pass, 0 fail, 2 skipped, 1 todo; `node tools/golden.ts` all 36 runs identical.
+- `npx tsc --noEmit -p .` clean.
+- The parity tests: 216 pass.
+- `node tools/parity-mutants.ts`: DK 16 killed and 1 expected survivor of 17. Druid 20 killed and 1 expected survivor of 21: the new
+  mutant, which the new unit test kills.
+
+**Not verified:** the browser, and Wild Growth at its target against the reference server with a spread raid.
+
+## Resto Druid S3c2: the human's druid (30 Nov – 1 Dec 2026)
+
+Plan `docs/superpowers/plans/2026-11-30-resto-druid-s3c2.md`. The human plays Khaonan, the Restoration Druid, on the training page
+through the same spell runner as the bot. Tasks 0–8 are staged, nothing is committed. Task 9 (the browser) is the controller's.
+
+**Wow.exe's findings (Task 1; the table in `src/engine/clientInput.ts`'s head, read 30 Nov 2026).**
+- **autoSelfCast:** registered at 0x51dbf8, default "1" (0x9e1464), the object at 0xbd0920 (value +0x30). Its only readers are
+  0x80cbd1 (the press's target choice 0x80c790) and 0x80b9d0 (the usable test 0x80b5d0). Only the default is built.
+- **A key press** is UseAction 0x5ac000 → 0x5abbc0 → 0x80da80 → 0x80da40 → 0x80cce0, with the selection as the unit.
+- **The press's mask** is Targets adjusted by EffectImplicitTargetA[0] alone (0x80c790's switch at 0x80c7c5). It differs from
+  0x809610's loop over all three, so the press has its own (`clientTargets.ts clientMask`). A mask of 0 is sent with no unit
+  (0x80ac90(0)).
+- **The try 0x80bc80** differs from 0x809610 (`spellRange.ts canTarget`) as well: the press has `pressTargetFits`. 8 is party and 4
+  is raid, as AzerothCore's flags (0x718ca0, 0x718d70). The planner's note had them the other way round.
+- **Range comes before the cooldown:** 0x80cce0 calls 0x809610 at 0x80d6ad, before 0x739650 at 0x80d6d1. A friend out of range is
+  refused with SPELL_FAILED_OUT_OF_RANGE (0x61). There is no self-cast and no targeting mode for him.
+- **Self-cast (0x80cbd1):** with no unit, or a unit 0x7293d0 does not assist, the player is tried with the same 0x80bc80. An enemy
+  selected, or none, puts a heal on the player.
+- **Targeting mode:** a dead friend fails 0x80bc80's dead test silently and still counts as assisted. 0x80c790 returns 0 and the cast
+  waits at 0xd3f4e4 (0x80d7f1). An enemy spell is refused instead: BAD_TARGETS with a selection, BAD_IMPLICIT_TARGETS without
+  (0x80d7a6–0x80d7ea). The mode ends at the send, at a local refusal of the waiting cast, at SpellStopTargeting (0x809e30), and at
+  the same key pressed again (0x80da80).
+- **SpellTargetUnit (0x80dc00)** tries the waiting spell at the unit with 0x80bc80, without 0x809610 and without the cooldown test.
+  **TargetUnit** is 0x525a30 → 0x524bf0.
+- **Raid frame clicks:** SecureTemplates.lua SECURE_ACTIONS.target (l.402–415): in targeting mode SpellTargetUnit, else TargetUnit.
+- **Escape:** ToggleGameMenu: SpellStopCasting l.2893, SpellStopTargeting l.2894, ClearTarget l.2896 (UIParent.lua, both locales).
+- **The bar's state:**
+  - IsActionInRange (0x5a9d50 → 0x5a94c0 → 0x809610) measures the selection only.
+  - IsUsableAction reads a cache that 0x80b5d0 writes. Its target aura tests read the player under autoSelfCast (0x80b9d0–0x80ba1c).
+- **The dead flag:** a dead raid player has no UNIT_DYNFLAG_DEAD. AzerothCore sets the flag only for Feign Death
+  (SpellAuraEffects.cpp l.3053).
+- **Targeting mode's cursor (Task 6):** 0x80cce0 sets cursor 0x1c (0x80d7fc → 0x616800). The client's cursor table at 0xad2808,
+  loaded by 0x6163f0 into `Interface\Cursor\%s.blp`, names it **UnableCast**. The file is 32 × 32 in both locales.
+
+**What was built.**
+- **Task 3:**
+  - `HUMAN_SPECS` holds `druid:healer`.
+  - `buildScenario`'s `controlledClass` picks the slot's first member of that class [Fable 2]. Without it, the slot's first member is
+    picked, as before. A class the slot lacks is an error.
+- **Task 4:**
+  - `actionBar.ts` has `ACTION_BARS` by spec. `barOf` throws for a spec without a bar.
+  - `hudSpells(module, spec)` loads the bar's spells and auras.
+  - `serverError` words Swiftmend's "aura" as SPELL_FAILED_TARGET_AURASTATE. It throws for a spell with both a CasterAuraSpell and a
+    TargetAuraState [Fable 3].
+  - `buttonStates` reads each button at the target its press would take: far is IsActionInRange's, at the selection; the rest is the
+    view at clientCastTarget's unit.
+- **The druid's bar** is our layout after the rotation's priority [Owner]. It holds the kit in the order of the first entries of
+  `resto-druid.json` (read 30 Nov 2026), all on keys:
+
+  | Keys | Spells |
+  | --- | --- |
+  | 1–4 | Healing Touch, Remove Curse, Swiftmend, Nature's Swiftness |
+  | 5–8 | Innervate, Barkskin, Rejuvenation, Wild Growth |
+  | 9, 0, -, = | Regrowth, Lifebloom, Nourish, Tranquility |
+
+  - The keys are fixed data.
+  - Its frame auras are Tree of Life 33891, Clearcasting 16870, Living Seed 48504 and Nature's Grace 16886. Each has a row in the
+    client's Spell.dbc.
+- **Task 5:**
+  - `inputs.ts` has the input `target` (a raid frame's click) and takes the bar.
+  - A bar press is sent with no unit, so the client takes the selection.
+  - Targeting mode shows no error.
+  - `main.ts` reads `slot` and `cls` from the address and builds the bar from the human's spec.
+- **Task 6:**
+  - `raidFrames.ts ownHots`: the human's own HoTs on a member. These are APPLY_AURA effects of PERIODIC_HEAL, so Tree of Life's
+    area aura is not one.
+  - The HUD's raid rows are clickable and outline the selection. Each row shows its HoTs' icons with whole seconds and Lifebloom's
+    stacks. The 3.3.5a default frames show none: this is our ElvUI-like choice.
+  - The player frame shows mana as `{now} / {max}`; runes and runic power are hidden for him.
+  - A friendly target's health bar is green, and a player target's mana shows only for a mana user.
+  - In targeting mode the page shows UnableCast as the cursor, and the waiting spell's button is lit [Owner].
+  - The error line words server refusals with `serverError`.
+- **Task 7:** the start page's healer is playable and carries `&slot=healers&cls=druid`. The mage stays "soon". The words are
+  recorded in `docs/BROWSER-TEXT.md`: there are no new labels of our own, and the seven error keys were read 1 Dec 2026 from both
+  locales' GlobalStrings.lua.
+
+**Deviations from the plan.**
+- The heal event's fields are `source` and `unit`, not `unit` and `target`.
+- `buttonStates` takes far from the client's 0x809610 at the selection, not from the server's "range".
+- Death and Decay stays a known disagreement in the bar test, which pairs clientMask 0 with !takesUnitTarget.
+- A character without a kit (the priest, by `slot=healers` without `cls`) gets no bar, and `main.ts` throws on his inputs, naming
+  the gap. Before, his press threw in `clientPress`.
+- `hudSpells(module, null)` (a watcher) loads no bar spells. Before, it loaded the DK's.
+- Tasks 4–6 were checked together: removing `ACTION_BAR` touches the HUD, `inputs.ts` and `main.ts`.
+
+**Golden:** `all 36 runs identical` after every task. No golden run has a controlled unit, the client's code runs only on presses,
+and the HUD's mapping is the page's [Fable].
+
+**Answers used.**
+- The owner's:
+  - targeting mode built, with autoSelfCast on;
+  - Alt self-cast later;
+  - no druid in the lab.
+- Fable's:
+  - the engine imports nothing from `src/world/`;
+  - slot plus class;
+  - Swiftmend's text in the HUD;
+  - the targeting state in CasterState;
+  - the range edge open.
+
+**Open points:** listed in `runner.ts` above `checkKit` ("Open points S3c2 adds").
+- The client's power test 0x8091d0 is not built.
+- SPELLMOD_RANGE refuses.
+- The reaction table 0x7251c0, the pet and game-object branches, and the ground cursor are open.
+- Targeting mode's cursor switch over a valid unit, and its hot spot, are not traced.
+
+**Not verified:**
+- the browser (Task 9: the controller's steps below);
+- the HUD has no DOM test;
+- `tools/check-text.ts` drives the reference client, not the training page.
+
+**Browser steps for the controller (Task 9), deDE then enGB:**
+- **The lab:** `tactics.html?locale=deDE&boss=dummy`, then `&boss=marrowgar`.
+- **The start page:** `training.html?locale=deDE&boss=marrowgar`.
+  - The healer reads "Wiederherstellung – Druide" with "Heiler", and Start adds `&slot=healers&cls=druid`.
+  - The mage shows "bald".
+- **The training page as the healer:**
+  - Mana shows as numbers, and runes are hidden.
+  - The twelve buttons sit on keys 1 to =.
+  - A click on Valdris's row turns the target frame green.
+  - Key 7 puts a HoT icon on his row, and key 0 three times shows 3 stacks.
+  - Tab to Marrowgar, then key 7, heals Khaonan.
+  - Swiftmend shows "Das könnt Ihr noch nicht.", a member out of range "Außer Reichweite", a press in the GCD "Noch nicht erholt".
+  - A dead member and a heal show the UnableCast cursor. A row click casts there, and Escape ends the mode.
+  - Innervate raises mana.
+- **The console:** no errors.
+
+**S3c2, checked in the browser (1 Dec 2026).** The browser pane reported the page hidden, so the world did not step there.
+The checks ran in a headless Chromium driven by real mouse and key events through the DevTools protocol.
+- **The start page:**
+  - deDE: "Wiederherst. – Druide · Heiler", selectable, Start adds `&slot=healers&cls=druid`;
+  - enGB: "Restoration – Druid · Healer";
+  - the mage still shows "soon".
+- **The training page as the healer (deDE):**
+  - mana shows as 24906 / 24906, the bar has twelve buttons;
+  - a click on Valdris's raid row selects him, outlines the row, and turns the target frame green;
+  - at 44 yd a press shows "Außer Reichweite", and the buttons are tinted;
+  - in range, Rejuvenation and three Lifeblooms land on Valdris: his row and the target frame show the HoTs with seconds left and the stacks, and mana falls to 22957;
+  - with Marrowgar selected, Rejuvenation lands on Khaonan himself (autoSelfCast).
+- **The DK while auto-attacking:** a click on Durgur's row selects him, and the page keeps running (the throw is gone).
+- **Not checked by hand:** the targeting hand with a dead member, Swiftmend's error text, and Innervate on the bar.
+- **Open:** 0x6e2610 sends ATTACKSWING only under +0xa2c / +0xa20 / +0xa28 (0x6e27b5–0x6e27d2). This may contradict S2c2's reading that Tab during an attack swings at the new target; not re-traced.

@@ -1,8 +1,8 @@
-// The spell range test (src/world/SpellRange.ts) as Wow.exe 0x809610 / 0x7ff480 / 0x803850 decide it.
+// The spell range test (src/engine/spellRange.ts, moved from src/world/ in S3c2) as Wow.exe 0x809610 / 0x7ff480 / 0x803850 decide it.
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canTarget, inSpellRange, spellRange, type RangeSpell, type RangeTarget } from "../src/world/SpellRange.ts";
+import { canTarget, inSpellRange, spellRange, type RangeSpell, type RangeTarget } from "../src/engine/spellRange.ts";
 
 const spell = (over: Partial<RangeSpell>): RangeSpell => ({
   attributes: 0, attributesEx2: 0, attributesEx6: 0, targets: 0, targetCreatureType: 0, implicitTargets: [0, 0, 0], range: undefined, ...over,
@@ -53,8 +53,22 @@ test("next-swing spells reach 100 yards; who a spell can take decides nil", () =
   assert.equal(canTarget(party, wolf(1, { friendly: true, attackable: false, inParty: true })), true);
 });
 
+test("an ally spell with SPELL_ATTR6_CAN_ASSIST_IMMUNE_PC 0x8 assists past the immunity flags (0x809610 at 0x80983b–0x80984b: 0x7293d0's second argument)", () => {
+  // UnitCanAssist's test 0x7293d0 with its second argument 0 refuses a unit with UNIT_FLAG_IMMUNE_TO_PC 0x100 (or _NPC 0x200) by the
+  // caster's UNIT_FLAG_PLAYER_CONTROLLED (0x7293f8–0x729425); 0x809610 passes AttributesEx6 >> 3 & 1 for the 0x100 test only.
+  const immune = wolf(10, { friendly: false, assistIgnoringImmune: true, attackable: false });
+  const heal = spell({ implicitTargets: [21, 0, 0], range: LONG });
+  assert.equal(canTarget(heal, immune), false);
+  assert.equal(canTarget({ ...heal, attributesEx6: 0x8 }, immune), true);
+  // Absent, the field is `friendly` (the reference client's callers: their units have no immunity flags the test reads).
+  assert.equal(canTarget({ ...heal, attributesEx6: 0x8 }, wolf(10, { friendly: true, attackable: false })), true);
+  // The party and raid tests pass 0 (0x8097fb, 0x80981e), whatever the attribute.
+  const party = spell({ implicitTargets: [35, 0, 0], attributesEx6: 0x8, range: LONG });
+  assert.equal(canTarget(party, { ...immune, inParty: true }), false);
+});
+
 test("the cast's error names too far from too close (0x809610's errors 0x61 / 0x80)", async () => {
-  const { spellReach } = await import("../src/world/SpellRange.ts");
+  const { spellReach } = await import("../src/engine/spellRange.ts");
   const charge = spell({ implicitTargets: [6, 0, 0], range: CHARGE });
   assert.deepEqual([wolf(5), wolf(20), wolf(40)].map((w) => spellReach(charge, player, w)), ["close", "in", "far"]);
   assert.equal(spellReach(spell({ implicitTargets: [21, 0, 0], range: LONG }), player, wolf(5)), undefined);

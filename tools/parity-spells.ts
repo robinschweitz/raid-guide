@@ -37,8 +37,8 @@ export const DUMMY_ENTRY = 31146;
  * - the server: Fire Blast's 20 yd (SpellRange.dbc, the kit's `cast.range`), 26 with Flame Throwing (12353, +6 yd, its
  *   class mask holds Fire Blast's family flag 0x2), plus both combat reaches (Spell::CheckRange, Spell.cpp
  *   l.7347–7404, Unit.cpp l.774–787);
- * - the reference client checks the range before it sends the cast (src/world/Spells.ts l.300–309, SpellRange.ts):
- *   the row's 20 yd plus both combat reaches, without talents' SPELLMOD_RANGE (SpellRange.ts "Not built"). At 25 yd it
+ * - the reference client checks the range before it sends the cast (src/world/Spells.ts l.300–309, src/engine/spellRange.ts):
+ *   the row's 20 yd plus both combat reaches, without talents' SPELLMOD_RANGE (src/engine/spellRange.ts "Not built"). At 25 yd it
  *   refused Fire Blast with SPELL_FAILED_OUT_OF_RANGE (the live probe of Task 3).
  * 20 yd is in range for both on the row's range alone, whatever the reaches.
  */

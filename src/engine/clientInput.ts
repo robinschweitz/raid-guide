@@ -23,21 +23,62 @@
 // | IsCurrentSpell (0x541500), the button's lit state | 0x806030: the spell in the client's list of casts (0x805f30), or Auto Attack (effect ATTACK 78) while attacking (+0xa20), or an auto-repeat or tradeskill state | 0x806030 |
 // | Auto attack on a melee ability | Sent after the cast: CMSG_ATTACKSWING 0x141 at the cast's target, when the spell has ATTR0 0x404 or ATTR1_INITIATE_COMBAT 0x200 (0x7fcc70 tests 0x404, 0x200 and ATTR2 0x100000), not ATTR2_INITIATE_COMBAT_POST_CAST 0x100000, and the player does not attack already (+0xa20, 0x71af90) | 0x80cce0: the test at 0x80d62d/0x80d648, after the send 0x80d940 calls 0x6e2610, which writes 0x141 (push at 0x6e27dc) and sends it (0x6e2806) for a valid target when not attacking. The DK's strikes, Icy Touch, Rune Strike and Mind Freeze have ATTR1 0x200. |
 // | A target change during an attack | At the CVar stopAutoAttackOnTargetChange's default 0 ("Whether to stop attacking when changing targets", registered at 0x51dc1b, default "0" at 0x9e14a0): the attack follows the new target, CMSG_ATTACKSWING at it (Task 4, clientTarget) | The target setter 0x524bf0 reads the CVar (0xbd0924 +0x30 at 0x524f59) and, attacking, calls 0x6e4950 (0x524f98) → 0x6e2610 (0x6e4a99). 0x6e4950's distance test (0x6e4a1a–0x6e4a34) is not traced. |
-// | Clearing the target (Escape) | No CMSG_ATTACKSTOP: the attack goes on (Task 4, clientClearTarget) | ClearTarget 0x525fc0 cancels only an auto-repeat spell (0x807560 at 0x526010, CMSG_CANCEL_AUTO_REPEAT_SPELL 0x26D). Escape is FrameXML's ToggleGameMenu: SpellStopCasting first, then ClearTarget (UIParent.lua l.2901, l.2904). |
+// | Clearing the target (Escape) | No CMSG_ATTACKSTOP: the attack goes on (Task 4, clientClearTarget) | ClearTarget 0x525fc0 cancels only an auto-repeat spell (0x807560 at 0x526010, CMSG_CANCEL_AUTO_REPEAT_SPELL 0x26D). Escape is FrameXML's ToggleGameMenu: SpellStopCasting, then SpellStopTargeting, then ClearTarget (UIParent.lua l.2893, l.2894, l.2896 in both locales, re-read 30 Nov 2026; S2c2 cited l.2901 and l.2904). |
 //
-// Unproven, named: the client's other local refusals in 0x80cce0's path (its range and target test 0x809610, its power and reagent tests
-// 0x8091d0 and 0x8093d0, and 0x739650's other codes: charmed, stunned, silenced, pacified, shapeshift) are not built here: the server's
-// CheckCast refuses the same casts (castFailed), with the server's code, after the packet. Whether SMSG_CAST_FAILED clears the client's
-// GCD entry (0x7fecc0 sends the failure events; no history write was found) is not traced; with no latency the server's GCD is the
-// same as the client's. That the list of casts keeps a next-swing spell until its swing's SMSG_SPELL_GO is read from 0x805100's
-// removal at a cast's end (0x8054f0), not traced from the SPELL_GO handler (0x80fee0). Where WoWee or benilla-wotlk state these rules
-// was not compared.
+// S3c2 Task 1 (docs/superpowers/plans/2026-11-30-resto-druid-s3c2.md, read 30 Nov 2026): the press's target, autoSelfCast and
+// targeting mode. A key press is UseAction; its cast is 0x80cce0's, and the target choice is 0x80c790 (call at 0x80d727) with its try
+// 0x80bc80. The record as above; EffectImplicitTargetA[0] at +0x158, Targets +0x40, AttributesEx5 +0x24, Ex6 +0x28.
+//
+// | Question | Answer | Where it shows (Wow.exe 12340) |
+// | --- | --- | --- |
+// | The CVar autoSelfCast | "Whether spells should automatically be cast on you if you don't have a valid target", default "1", flags 0x20; built at its default | Registered by 0x767fc0 at 0x51dbf8 (name 0xa025e4 pushed at 0x51dbee, help 0xa025f8, default 0x9e1464 = "1"); the object stored at 0xbd0920 (0x51dc02); the value at +0x30 (as stopAutoAttackOnTargetChange's, 0x524f61). Readers: 0x80cbd1 (in 0x80c790) and 0x80b9d0 (in 0x80b5d0), no other. |
+// | (a) The press's mask | Targets adjusted by EffectImplicitTargetA[0] alone, one switch; 0x809610's loop over all three differs, so the press has its own (clientTargets.ts clientMask) | 0x80c790 reads +0x158 (0x80c79f) and +0x40 (0x80c7a5), switch at 0x80c7c5 (table 0x80cc44), the mask kept at 0xd3f4e0. Beside 0x809610's cases: 16 skips the unit (to targeting mode), 89 and 90. |
+// | (b) A mask of 0 | Sent at once with no unit; the server takes the caster | 0x80ac90(0) at 0x80c8a3. Kits: Rune Tap, Blood Boil, Vampiric Blood, Icebound Fortitude, Blood Tap, Empower Rune Weapon; Tranquility, Nature's Swiftness, Barkskin. Innervate (A[0] 21) takes a unit, Death Coil (25) and Wild Growth (63) any unit (2); Death and Decay has Targets 0x40 (a ground spell). |
+// | (c) The unit tried | The press's unit; 0 takes the selection; -1/-1 and -2/-1 skip the unit | 0x80c790, the selection 0xbd07b0 at 0x80cb48. UseAction and CastSpellByID pass the selection themselves when no unit is named (0x60abf0: 0x60ac17 → 0x60b029). |
+// | (d) The try 0x80bc80 | By the mask: 8 party and assisted, 4 raid and assisted, 0x100 assisted, 0x80 attackable, 2 any, 0x8000/0x200 dead players; a dead unit (+0x48 below 1) only with UNIT_DYNFLAG_DEAD (+0x124 bit 0x20), the mask 0x8600 or AttributesEx2 0x1; the unit that fits is measured (squared 3D distance, inclusive at both ends) and refused with 0x61 SPELL_FAILED_OUT_OF_RANGE (0x803850's far flag) or 0x80 SPELL_FAILED_TOO_CLOSE | 0x80bc80: the dead test 0x80be2f–0x80be78, the mask tests 0x80be8e–0x80c136, 0x803850 at 0x80c2b1 (its flag in [ebp+0xb]), 0x808200 at 0x80c2de; 0x803850 compares min² and max² (decompiled). clientTargets.ts pressTargetFits. |
+// | (e) The self-cast at 0x80cbd1 | When the try fails, autoSelfCast is set, and there is no unit, or the unit is a unit (OBJECT_FIELD_TYPE bit 0x8) that 0x7293d0(unit, 0) does not assist: the active player (0x4038f0) is tried with the same 0x80bc80, so its range always fits and a spell that cannot take the player still fails; then, the caster being the active player, 0 | 0x80cbd1–0x80cc00, 0x80bc80 at 0x80cc0c; 0x4cee50 (ecx = the caster: the active player?) at 0x80cc21 → 0 at 0x80cc3b; another caster (a pet) tries itself (0x80cc2c): not built. A named unit the client does not know, with a maximum above 100 yd, is sent untested (0x80cb6c–0x80cbab): not built. |
+// | (f) A friend out of range | SPELL_FAILED_OUT_OF_RANGE (or TOO_CLOSE) locally, nothing sent, no self-cast, no targeting mode; before the cooldown test | 0x80cce0 calls 0x809610 with errors on the press's unit at 0x80d6ad, before 0x739650 at 0x80d6d1: a unit 0x809610 can take and 0x803850 refuses ends the press (0x80d6bd → 0x80d249); 0x61 at 0x8098fa, 0x80 at 0x8099c7. A unit 0x809610 cannot take goes on unmeasured. |
+// | (g) A dead friend | Targeting mode, nothing sent | 0x809610 cannot take it (no UNIT_DYNFLAG_DEAD, below); 0x80bc80 fails at its dead test without an error (0x80be5a); 0x7293d0 reads no health and still assists: no self-cast; 0x80c790 returns 0 and the mask has no 0x80: 0x80d7f1. |
+// | (h) An enemy targeted, an ally spell | The player | 0x80bc80 fails (0x100 and 0x7293d0 false); 0x7293d0 false at 0x80cbf9 → the player at 0x80cc0c. |
+// | (i) No target, an ally spell | The player | 0x80cbdd: no unit → 0x80cc02. |
+// | (j) autoSelfCast 0 (not offered) | (h) and (i) enter targeting mode | 0x80cbd7 → 0x80cc3b → 0, then 0x80d7ad. |
+// | (k) Party and raid | 8 is party, 4 is raid, as SpellInfo.h's TARGET_FLAG_UNIT_PARTY 0x8 and _RAID 0x4 and spellRange.ts; the planner's note (8 raid) was wrong | 0x718ca0 (mask 8, at 0x80be8e and 0x8097f2) asks 0x5129f0 → 0x52c680: the player or the four party GUIDs at 0xbd1948; 0x718d70 (mask 4, at 0x80beed and 0x809815) asks 0x512a00: 0x52c680 or the raid roster 0x5726f0. |
+// | (l) 0x80bc80 beside 0x809610 (spellRange.ts canTarget) | Different: the press has its own test (clientTargets.ts pressTargetFits); canTarget stays 0x809610's, for the press's range test and the buttons | Only 0x80bc80: the self test with AttributesEx1 0x80000 EXCLUDE_CASTER (0x80bda9–0x80bdc8); the mask 2 also with AttributesEx3 0x10000000 or Ex5 0x200000 (0x80bfae); 0x10000 a creature of type 12; 0x100 with AttributesEx6 0x200 (0x4f5f00 at 0x80c122); the mask from A[0] alone. Only 0x809610: the pet (implicit 5) as the unit. The same: UNIT_FLAG 0x10000 against Ex6 0x1000000 (0x80bddd), TargetCreatureType, the dead test, 8, 4, 0x100 with Ex6 >> 3 & 1 (0x80bf38, 0x80984b: spellRange.ts corrected), 0x80, 0x8000, 0x200. The plan's "shapeshift fields" are the creature-type test. |
+// | (m) UseAction | The bar's key: UseAction 0x5ac000 → 0x5abbc0 (0x5ac05f) → 0x80da80 (0x5abe54) → 0x80da40 (0x80dba8) → 0x80cce0 with the selection as the unit. 0x80da80 adds before the cast: the spell waiting for a unit, pressed again, only ends targeting mode; a spell with ActiveIconID or a MOUNTED aura whose own aura the player holds is cancelled instead (none in the kits, read from Spell.dbc; tests/engine-client-targets.test.ts); the auto-ranged and auto-repeat spells toggle (none built) | 0x60abf0 with no unit token writes the selection (0x60b029); 0x80da80: 0x802cb0 at 0x80dae0 (0x8009b0: field 134, effect 28 or aura 78; then 0x802f80), 0x6d71e0, 0xd397d0, 0x7fd630 at 0x80db7a → 0x809a60 at 0x80db83. |
+// | Targeting mode | 0x80c790's 0 in 0x80cce0: a unit -2/-1 is SPELL_FAILED_BAD_IMPLICIT_TARGETS 0xB; Attributes 0x200 without a main hand 0x32; a mask without 0x80 (or a unit -1/-1, or Ex5 0x800 with 0x10c) keeps the cast waiting for a unit; else 0xC SPELL_FAILED_BAD_TARGETS with a selection, 0xB without | 0x80d72f–0x80d7ea; 0xd3f4e4 = the cast at 0x80d7f1, the cursor 0x616270(2), 0x616800(0x1c). It ends at the send (0x80b4f6), at any local refusal of the waiting cast (0x808200 → 0x7fecc0 at 0x808b75; 0x7fee74–0x7fee85 clears 0xd3f4e4, 0xd3f4e0 and the cursor), at SpellStopTargeting, and at every later press that passes the dead test and the pending next-swing test (0x809a60 at 0x80d3ce). SpellIsTargeting 0x7fdcd0: 0xd3f4e4 set. |
+// | SpellTargetUnit (0x80dc00) | The waiting spell tried at the unit with 0x80bc80: it fits and is sent (the mode ends), or is refused for its range (the error ends the mode), or does not fit (nothing; the mode stays). No 0x809610 and no cooldown test; a token naming no unit: 0x61 | 0x5191c0(2) and 0xd3f4e4; 0x80dbd0 → 0x80bc80(unit, 0 → 0xd3f4e4); 0x808200 with 0x61 for no unit. SpellCanTargetUnit 0x804190 → 0x803a50: not traced (not used). |
+// | SpellStopTargeting (0x809e30) | Ends the mode; nothing is sent for the waiting cast | 0x806200(0xd3f4e4, 1, 1, 0x1b): CMSG_CANCEL_CAST only for a cast other than 0xd3f4e4; 0x7fecc0 at 0x806358 clears it. ToggleGameMenu calls it after SpellStopCasting (UIParent.lua l.2894); SECURE_ACTIONS.stop (SecureTemplates.lua l.395–400). |
+// | A raid frame's click | SECURE_ACTIONS.target: in targeting mode SpellTargetUnit(unit), else TargetUnit(unit) | SecureTemplates.lua l.402–415 (enGB and deDE, read through ClientArchives 30 Nov 2026): "none" ClearTarget, SpellIsTargeting → SpellTargetUnit, CursorHasItem → DropItemOnUnit, else TargetUnit. |
+// | TargetUnit (0x525a30) | Sets the selection through the target setter | 0x520190 (the token) → 0x5259e0 → 0x524bf0 at 0x525a20 (a known object, a party member 0x52d310 or a raid member 0x573200). |
+// | A target change to a unit the player cannot attack, while attacking | The attack stops: CMSG_ATTACKSTOP 0x142, then CMSG_CANCEL_CAST 0x12F for a pending next-swing spell (Attributes 0x404); the selection stays on the new unit (clientTarget) | 0x524bf0 → 0x6e4950(sel, 0, 0) (0x524f98) → 0x6e2610 (0x6e4a99, without an auto-ranged spell). 0x6e2610 asks 0x729a70 (0x6e26a8): a player not mounted (+0x9c0, UNIT_FIELD_MOUNTDISPLAYID copied from descriptor +0xfc at 0x73fde8; tests 0x729ace–0x729b00) is answered by the target's health or UNIT_DYNFLAG_DEAD (0x729b02–0x729b1c) and then UnitCanAttack 0x729740 (0x729b21; Lua UnitCanAttack 0x60d730 calls it at 0x60d786). Failing it while attacking (0x71af90 at 0x6e26b3) → 0x6e1660 (0x6e26c2): attacking (or a swing sent, +0xa28) → 0x7559e0 (0x6e1690), which writes 0x142 (push 0x7559ec) and sends it (0x6b0b50 at 0x755a1a); then 0x806480 (0x6e1695) walks the list of casts (0xaf5254) and calls 0x806200(cast, 0, 1, 0x1b) for each with Attributes 0x404, which sends 0x12F (push 0x8062bb). The rest of 0x6e1660 is the auto-repeat spell (0x7fe180, 0x807560: none built), local flags (+0x1858) and a tutorial (0x530840(0x37), level above 1): no packet. 0x6e4950's distance test (ERR_OUT_OF_RANGE 0x86, 0x6e49a9–0x6e4a34) runs only mounted, without +0xa30 0x10000000 or a vehicle seat that can attack (0x715f70): no mount in the training. |
+// | The bar's range (IsActionInRange 0x5a9d50) | The selection only, by 0x809610 without errors: an ally spell with an enemy selected is nil (not drawn far); no self-cast | 0x5a9d50 → 0x5a94c0 (unit 0 unless named) → 0x809610 (errors off), which takes the selection for 0. |
+// | The bar's usable state (IsUsableAction 0x5a7e60) | A cache written by the bar's update: 0x5a9e20 calls 0x80b5d0 (at 0x5aa1f7) with unit 0; 0x80b5d0's target aura tests (TargetAuraState and the others) read the player when autoSelfCast is set and there is no selection, or A[0] is 21, 35, 57 or 61 and the selection is not assisted | Writes at 0x5aa3c4 and 0x5aa3cb (0xc1ded8, 0xc1dc98), read at 0x5a7e96; 0x80b9d0–0x80ba1c. Swiftmend with the dummy selected is usable by the player's own aura state. |
+// | The dead player's dynamic flags | A dead raid player has no UNIT_DYNFLAG_DEAD 0x20: AzerothCore sets it only in HandleFeignDeath | SpellAuraEffects.cpp l.3053, cleared l.3070; Player.cpp l.4672 clears all (grep of .pb-build/src/server/game, 30 Nov 2026). clientTargets.ts rangeTargetOf: dynamicFlags 0. |
+//
+// The reference client's earlier reading (src/world/Spells.ts cast(), l.279–321) says the same for the mask-0 send, the range refusal
+// before the choice (0x809610), the self-cast and the enemy spell's two refusals. It differs, and is left so: it takes 0x80bc80 as
+// 0x809610's test (canTarget), its mask from all three implicit targets, and a ground spell straight into targeting mode.
+//
+// Unproven, named: the client's other local refusals in 0x80cce0's path (its power and reagent tests 0x8091d0 and 0x8093d0, which stand
+// before the range test, and 0x739650's other codes: charmed, stunned, silenced, pacified, shapeshift) are not built here: the server's
+// CheckCast refuses the same casts (castFailed), with the server's code, after the packet; so a press without mana at a friend out of
+// range shows OUT_OF_RANGE where the client shows the power error. The range and target tests are traced (S3c2 Task 1), with these
+// left: SPELLMOD_RANGE in the client's range (0x7fd970(record, 5)), which clientTargets.ts refuses; the reaction table of 0x7251c0 that
+// UnitCanAssist reads (the engine's isValidAssistTarget stands for it); the pet and game-object branches; the ground cursor of a spell
+// with Targets 0x40 (Death and Decay keeps S2c2's rule, the target's feet). Whether SMSG_CAST_FAILED clears the client's GCD entry
+// (0x7fecc0 sends the failure events; no history write was found) is not traced; with no latency the server's GCD is the same as the
+// client's. That the list of casts keeps a next-swing spell until its swing's SMSG_SPELL_GO is read from 0x805100's removal at a cast's
+// end (0x8054f0), not traced from the SPELL_GO handler (0x80fee0). Where WoWee or benilla-wotlk state these rules was not compared.
 
 import type { Unit, World } from "./types.ts";
 import { hasAttr, spellInfo, type SpellInfo } from "./spells/data.ts";
 import type { Intent } from "./spells/castable.ts";
 import { casterState } from "./spells/state.ts";
 import { serverAttack, serverAttackStop, serverCancelCast, serverCastRequest } from "./spells/spellQueue.ts";
+import { spellReach } from "./spellRange.ts";
+import { clientMask, pressTargetFits, rangeSpellOf, rangeTargetOf, rangeUnitOf } from "./clientTargets.ts";
+import { isValidAssistTarget } from "./spells/friendly.ts";
+import { isAttackable } from "./units.ts";
 
 /** Attributes 0x4 | 0x400 (ON_NEXT_SWING_NO_DAMAGE, ON_NEXT_SWING); AttributesEx1 0x200 INITIATE_COMBAT; AttributesEx2 0x100000 INITIATE_COMBAT_POST_CAST (SharedDefines.h l.372, 380, 416, 464). */
 const NEXT_SWING = { ex: 0, bit: 0x404 }, INITIATE_COMBAT = { ex: 1, bit: 0x200 }, INITIATE_COMBAT_POST_CAST = { ex: 2, bit: 0x100000 };
@@ -45,9 +86,74 @@ const NEXT_SWING = { ex: 0, bit: 0x404 }, INITIATE_COMBAT = { ex: 1, bit: 0x200 
 const ALLOW_CAST_WHILE_DEAD = { ex: 0, bit: 0x800000 };
 
 /** The client's local refusals that are built, by their SpellCastResult names (src/generated/protocol.ts). */
-export type ClientRefusal = "SPELL_FAILED_CASTER_DEAD" | "SPELL_FAILED_NOT_READY";
-/** A press's outcome: sent (and whether an attack swing followed), refused locally with the client's error, or dropped without a word. */
-export type PressResult = { sent: true; attack: boolean } | { sent: false; refused: ClientRefusal } | { sent: false; dropped: "pending" };
+export type ClientRefusal = "SPELL_FAILED_CASTER_DEAD" | "SPELL_FAILED_NOT_READY" | "SPELL_FAILED_OUT_OF_RANGE" | "SPELL_FAILED_TOO_CLOSE"
+  | "SPELL_FAILED_BAD_TARGETS" | "SPELL_FAILED_BAD_IMPLICIT_TARGETS";
+/**
+ * A press's outcome: sent (and whether an attack swing followed), refused locally with the client's error, dropped without a word (the
+ * pending next-swing spell; the spell waiting for a unit pressed again, which only ends targeting mode), or waiting for a unit
+ * (targeting mode).
+ */
+export type PressResult = { sent: true; attack: boolean } | { sent: false; refused: ClientRefusal } | { sent: false; dropped: "pending" | "stopTargeting" }
+  | { sent: false; targeting: true };
+/** A press: its spell and, when it names one, its unit (UseAction's or CastSpellByID's unit argument); none takes the selection. */
+export type PressIntent = Omit<Intent, "target"> & { target?: number };
+
+/** CVar autoSelfCast (registered at 0x51dbee, default "1" at 0x9e1464, its object at 0xbd0920, value +0x30). Only its default is built. */
+const AUTO_SELF_CAST = true;
+/** Targets 0x40 TARGET_FLAG_DEST_LOCATION (SpellInfo.h): a ground spell. */
+const DEST_LOCATION = 0x40;
+
+/** A unit of the world by id; one the world does not hold is an error (0x80c790's unknown-object send, 0x80cb6c–0x80cbab, is not built). */
+function unitOf(world: World, id: number): Unit {
+  const u = world.units[id];
+  if (!u) throw new Error(`the client names unit ${id}, which the world does not hold (0x80c790 at 0x80cb6c: not built)`);
+  return u;
+}
+
+/**
+ * The press's range test (0x80cce0 → 0x809610 with errors, at 0x80d6ad, before the cooldown test at 0x80d6d1): the press's unit, else
+ * the selection, measured when 0x809610 can take it (spellRange.ts canTarget, 0x7ff480, 0x803850): SPELL_FAILED_OUT_OF_RANGE 0x61
+ * (0x8098fa) or SPELL_FAILED_TOO_CLOSE 0x80, and the press ends (0x80d6bd). A unit it cannot take is not measured: null.
+ */
+export function clientRangeRefusal(world: World, unit: Unit, spell: SpellInfo, named: number | undefined): ClientRefusal | null {
+  const id = named ?? unit.target;
+  if (id === null) return null;
+  const reach = spellReach(rangeSpellOf(spell, unit), rangeUnitOf(unit), rangeTargetOf(world, unit, unitOf(world, id)));
+  return reach === "far" ? "SPELL_FAILED_OUT_OF_RANGE" : reach === "close" ? "SPELL_FAILED_TOO_CLOSE" : null;
+}
+
+/**
+ * The press's target (0x80c790 at 0x80d727, and 0x80cce0's answer to its 0 at 0x80d72f–0x80d7ea; S3c2 Task 1): `{ send: id }`
+ * (CMSG_CAST_SPELL with TARGET_FLAG_UNIT), `{ send: null }` (no unit: a mask of 0, 0x80ac90(0) at 0x80c8a3), a local refusal, or
+ * targeting mode. `named`: UseAction's or CastSpellByID's unit; undefined takes the selection (0xbd07b0 at 0x80cb48). In its order:
+ * - the mask (clientMask: Targets with EffectImplicitTargetA[0]); 0 sends no unit;
+ * - a ground spell (Targets 0x40): its targeting mode (the ground cursor) is not built; S2c2's rule stands: the target's feet, the
+ *   named unit or the selection (-1 without one: the server refuses);
+ * - 0x80bc80 at the unit (clientTargets.ts pressTargetFits) at 0x80cbc1: it fits, sent there. Its own range refusal (0x80c2de) is not
+ *   reached for the kits, as 0x809610 measured the same unit with the same mask before (clientRangeRefusal): an error if it is;
+ * - autoSelfCast (0x80cbd1): no unit, or a unit 0x7293d0 does not assist (isValidAssistTarget): the player tried the same way
+ *   (0x80cc0c); else, the caster being the active player, 0 (0x80cc3b);
+ * - 0x80cce0 on 0: a mask without 0x80 waits for a unit (0x80d7ad → 0x80d7f1); else SPELL_FAILED_BAD_TARGETS with a selection
+ *   (0x80d7e1), SPELL_FAILED_BAD_IMPLICIT_TARGETS without (0x80d74b).
+ * Pure: it reads, the caller acts.
+ */
+export function clientCastTarget(world: World, unit: Unit, spell: SpellInfo, named: number | undefined):
+  { send: number | null } | { refused: ClientRefusal } | { targeting: true } {
+  const mask = clientMask(spell);
+  if (mask === 0) return { send: null };
+  if (mask & DEST_LOCATION) return { send: named ?? unit.target ?? -1 };
+  const id = named ?? unit.target;
+  const target = id === null ? undefined : unitOf(world, id);
+  const tried = (u: Unit): boolean => {
+    const fit = pressTargetFits(world, unit, spell, mask, u);
+    if (fit === "far" || fit === "close") throw new Error(`spell ${spell.id} at ${u.name}: 0x80bc80's own range refusal (0x80c2de) after 0x809610 passed is not built`);
+    return fit === "fits";
+  };
+  if (target && tried(target)) return { send: target.id };
+  if (AUTO_SELF_CAST && (!target || !isValidAssistTarget(world, unit, target)) && tried(unit)) return { send: unit.id };
+  if ((mask & 0x80) === 0) return { targeting: true };
+  return { refused: unit.target !== null ? "SPELL_FAILED_BAD_TARGETS" : "SPELL_FAILED_BAD_IMPLICIT_TARGETS" };
+}
 
 /**
  * The client's cooldown test (0x807980 through 0x809000): the spell's own cooldown, or the GCD of its StartRecoveryCategory, ends
@@ -62,25 +168,80 @@ function onCooldown(unit: Unit, spell: SpellInfo, at: number): boolean {
 }
 
 /**
- * A press of `intent.spell` at `at` (CastSpellByID 0x53e060 → 0x80cce0): the client's gate in 0x80cce0's order, then what it sends.
+ * A press of `intent.spell` at `at`, the bar's key (UseAction 0x5ac000 → 0x80da80 → 0x80cce0; S3c2 Task 1 (m)): the client's gate in
+ * that order, then what it sends. `intent.target` is the press's unit; absent (or -1, the S2c2 page's "no selection"), the selection.
+ * - The spell waiting for a unit pressed again: targeting mode ends, nothing else (0x80da80: 0x7fd630 at 0x80db7a, 0x809a60).
  * - Dead without SPELL_ATTR0_ALLOW_CAST_WHILE_DEAD: SPELL_FAILED_CASTER_DEAD (0x808200 at 0x80d1d8), nothing sent.
  * - The same next-swing spell still waiting (CURRENT_MELEE_SPELL, the client's pending cast): dropped (0x80d34b–0x80d3b2).
- * - Its cooldown or GCD running: SPELL_FAILED_NOT_READY (0x73978c), nothing sent.
- * - Else CMSG_CAST_SPELL (0x80b4ee) to the server (spellQueue.ts serverCastRequest), then, for a spell that starts the attack and a
- *   player not attacking, CMSG_ATTACKSWING at the cast's target (0x80d940 → 0x6e2610).
+ * - A spell waiting for a unit ends (0x809a60 at 0x80d3ce).
+ * - The range of the press's unit (clientRangeRefusal, 0x809610 at 0x80d6ad): SPELL_FAILED_OUT_OF_RANGE or _TOO_CLOSE, nothing sent.
+ * - Its cooldown or GCD running: SPELL_FAILED_NOT_READY (0x739650 at 0x80d6d1, 0x73978c), nothing sent.
+ * - The target (clientCastTarget, 0x80c790 at 0x80d727): a local refusal; targeting mode (the spell kept, CasterState.client, as at
+ *   0xd3f4e4); or CMSG_CAST_SPELL (0x80b4ee) to the server (spellQueue.ts serverCastRequest) at the chosen unit, -1 for none (planCast
+ *   takes the caster for a spell without a unit), then, for a spell that starts the attack and a player not attacking, CMSG_ATTACKSWING
+ *   at the cast's target (0x80d940 → 0x6e2610).
  */
-export function clientPress(world: World, unit: Unit, intent: Intent, at: number): PressResult {
+export function clientPress(world: World, unit: Unit, intent: PressIntent, at: number): PressResult {
   const state = casterState(unit);
   if (!state) throw new Error(`${unit.name} presses spell ${intent.spell} but is not a caster (enableCaster)`);
   const spell = spellInfo(intent.spell);
+  if (state.client.targeting === spell.id) {
+    state.client.targeting = null;
+    return { sent: false, dropped: "stopTargeting" };
+  }
   if (!unit.alive && !hasAttr(spell, ALLOW_CAST_WHILE_DEAD)) return { sent: false, refused: "SPELL_FAILED_CASTER_DEAD" };
   if (hasAttr(spell, NEXT_SWING) && state.melee.next?.spell === spell.id) return { sent: false, dropped: "pending" };
+  state.client.targeting = null;
+  const named = intent.target !== undefined && intent.target >= 0 ? intent.target : undefined;
+  const far = clientRangeRefusal(world, unit, spell, named);
+  if (far) return { sent: false, refused: far };
   if (onCooldown(unit, spell, at)) return { sent: false, refused: "SPELL_FAILED_NOT_READY" };
-  serverCastRequest(world, unit, intent, at);
+  const choice = clientCastTarget(world, unit, spell, named);
+  if ("refused" in choice) return { sent: false, refused: choice.refused };
+  if ("targeting" in choice) {
+    state.client.targeting = spell.id;
+    return { sent: false, targeting: true };
+  }
+  const target = choice.send ?? -1;
+  serverCastRequest(world, unit, { ...intent, spell: spell.id, target }, at);
   const startsAttack = (hasAttr(spell, NEXT_SWING) || hasAttr(spell, INITIATE_COMBAT)) && !hasAttr(spell, INITIATE_COMBAT_POST_CAST);
-  if (!startsAttack || state.melee.target !== null || intent.target === unit.id) return { sent: true, attack: false };
-  serverAttack(world, unit, intent.target, at);
+  if (!startsAttack || state.melee.target !== null || target === unit.id) return { sent: true, attack: false };
+  if (target < 0) throw new Error(`spell ${spell.id} starts the attack but is sent without a unit (0x80d940's target): not built`);
+  serverAttack(world, unit, target, at);
   return { sent: true, attack: true };
+}
+
+/**
+ * SpellTargetUnit (Lua 0x80dc00, a raid frame's click in targeting mode: SecureTemplates.lua l.407–408): the waiting spell tried at
+ * `target` by 0x80bc80 (0x80dbd0): it fits and is sent, and the mode ends (0x80b4f6); out of its range the client refuses with 0x61 or
+ * 0x80 (0x80c2de) and the refusal ends the mode (0x808200 → 0x7fecc0, 0x7fee85); a unit it cannot take changes nothing (the mode
+ * stays). No range test of 0x809610 and no cooldown test: the press made them. Null when no spell waits (0x80dc00 does nothing).
+ */
+export function clientSpellTargetUnit(world: World, unit: Unit, target: number, at: number): PressResult | null {
+  const state = casterState(unit);
+  if (!state) throw new Error(`${unit.name} targets a spell but is not a caster (enableCaster)`);
+  const waiting = state.client.targeting;
+  if (waiting === null) return null;
+  const spell = spellInfo(waiting);
+  const fit = pressTargetFits(world, unit, spell, clientMask(spell), unitOf(world, target));
+  if (fit === "no") return { sent: false, targeting: true };
+  state.client.targeting = null;
+  if (fit === "far") return { sent: false, refused: "SPELL_FAILED_OUT_OF_RANGE" };
+  if (fit === "close") return { sent: false, refused: "SPELL_FAILED_TOO_CLOSE" };
+  serverCastRequest(world, unit, { spell: waiting, target }, at);
+  return { sent: true, attack: false };
+}
+
+/**
+ * SpellStopTargeting (Lua 0x809e30): the waiting spell is dropped (0x806200(0xd3f4e4, 1, 1, 0x1b), then 0x7fecc0 clears 0xd3f4e4);
+ * nothing is sent for it (CMSG_CANCEL_CAST only for another cast). Returns whether a spell was waiting.
+ */
+export function clientStopTargeting(unit: Unit): boolean {
+  const state = casterState(unit);
+  if (!state) throw new Error(`${unit.name} stops targeting but is not a caster (enableCaster)`);
+  if (state.client.targeting === null) return false;
+  state.client.targeting = null;
+  return true;
 }
 
 /**
@@ -122,8 +283,14 @@ const STOP_AUTO_ATTACK_ON_TARGET_CHANGE = false;
  * - with stopAutoAttackOnTargetChange set (0x524f59–0x524f65), only an auto-repeat spell is cancelled (0x807560: none is built);
  * - at its default 0, a player who attacks (0x5140e0 → 0x71af90, at 0x524f02) attacks the new target: 0x6e4950 at it (call at
  *   0x524f98), which sends CMSG_ATTACKSWING through 0x6e2610 (call at 0x6e4a99, push 0x141 at 0x6e27dc).
- * Not traced: 0x6e4950's distance test (ERR_OUT_OF_RANGE 0x86 at 0x6e4a2f) and its branch on the CVar at 0xbd091c (+0x30,
- * 0x6e4995); the engine sends the swing for every new target, and the server's HandleAttackSwingOpcode decides (spellQueue.ts).
+ * - 0x6e2610 sends the swing only at a unit 0x729a70 lets the player attack (0x6e26a8): alive (health, descriptor +0x48, above 0, or
+ *   UNIT_DYNFLAG_DEAD, which AzerothCore sets only for Feign Death) and UnitCanAttack (0x729740; the engine's isAttackable stands for
+ *   it). Any other unit, while attacking, stops the attack through 0x6e1660 (call at 0x6e26c2; S3c2 follow-up, read 1 Dec 2026):
+ *   CMSG_ATTACKSTOP (0x7559e0 at 0x6e1690, push 0x142 at 0x7559ec), then CMSG_CANCEL_CAST for the pending next-swing spell (0x806480 at
+ *   0x6e1695 → 0x806200, push 0x12F at 0x8062bb). The selection stays on the new unit.
+ * 0x6e4950's distance test (ERR_OUT_OF_RANGE 0x86 at 0x6e4a2f) runs only for a mounted player (+0x9c0 at 0x6e49a9,
+ * UNIT_FIELD_MOUNTDISPLAYID): not in the training. Not traced: its branch on the CVar at 0xbd091c (+0x30, 0x6e4995, an auto-ranged spell);
+ * the engine sends the swing for every new target it can attack, and the server's HandleAttackSwingOpcode decides (spellQueue.ts).
  * Returns whether an attack swing was sent.
  */
 export function clientTarget(world: World, unit: Unit, target: number, at: number): boolean {
@@ -132,7 +299,12 @@ export function clientTarget(world: World, unit: Unit, target: number, at: numbe
   const attacking = state.melee.target !== null;
   unit.target = target;
   if (STOP_AUTO_ATTACK_ON_TARGET_CHANGE || !attacking) return false;
-  return clientAttack(world, unit, target, at);
+  const victim = unitOf(world, target);
+  if (victim.alive && isAttackable(world, victim)) return clientAttack(world, unit, target, at);
+  serverAttackStop(world, unit, at);
+  const next = state.melee.next?.spell;
+  if (next !== undefined && hasAttr(spellInfo(next), NEXT_SWING)) serverCancelCast(world, unit, next, at);
+  return false;
 }
 
 /**
@@ -148,11 +320,23 @@ export function clientClearTarget(unit: Unit): boolean {
 
 /**
  * Escape (ESCAPE TOGGLEGAMEMENU, WTF\defaultbindings.wtf l.126; Bindings.xml l.670–672): FrameXML's ToggleGameMenu
- * (Interface\FrameXML\UIParent.lua l.2876–2911, read as data) tries in order, and stops at the first that acts: SpellStopCasting
- * (l.2901, clientCancel), then ClearTarget (l.2904, clientClearTarget). The menus and windows it closes before (l.2877–2900) and
- * the game menu it opens last (l.2908–2909) are not in the training page.
+ * (Interface\FrameXML\UIParent.lua l.2868–2903 in enGB and deDE, read as data 30 Nov 2026; S2c2 cited it 8 lines later) tries in order,
+ * and stops at the first that acts: SpellStopCasting (l.2893, clientCancel), SpellStopTargeting (l.2894, clientStopTargeting), then
+ * ClearTarget (l.2896, clientClearTarget). The menus and windows it closes before (l.2869–2892), CloseAllWindows (l.2895) and the
+ * game menu it opens last (l.2898–2902) are not in the training page.
  */
-export function clientEscape(world: World, unit: Unit, at: number): "cancel" | "clear" | null {
+export function clientEscape(world: World, unit: Unit, at: number): "cancel" | "stopTargeting" | "clear" | null {
   if (clientCancel(world, unit, at)) return "cancel";
+  if (clientStopTargeting(unit)) return "stopTargeting";
   return clientClearTarget(unit) ? "clear" : null;
+}
+
+/**
+ * TargetUnit (Lua 0x525a30, a raid frame's click out of targeting mode: SecureTemplates.lua l.412): the token's unit (0x520190) to the
+ * target setter 0x524bf0 (0x5259e0, call at 0x525a20); the same setter as Tab's, so clientTarget: a unit the player cannot attack
+ * (a raid member) while he attacks stops the attack (0x6e2610 → 0x729a70 false → 0x6e1660). Returns whether an attack swing was sent.
+ */
+export function clientTargetUnit(world: World, unit: Unit, target: number, at: number): boolean {
+  if (!casterState(unit)) throw new Error(`${unit.name} targets a unit but is not a caster (enableCaster)`);
+  return clientTarget(world, unit, target, at);
 }

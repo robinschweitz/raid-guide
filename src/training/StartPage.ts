@@ -7,10 +7,13 @@
 import type { ClientLocale } from "../locale/ClientLocale.ts";
 import type { Strings } from "./GlobalStrings.ts";
 
-export interface StartChoice { boss: string; mode: "play" | "watch"; slot: string; difficulty: "10n" | "10h"; start: string; locale: ClientLocale }
+/** `slot` and `cls`: the human's character, by the playbook's slot and the engine's class key (scenario.ts controlledClass). */
+export interface StartChoice { boss: string; mode: "play" | "watch"; slot: string; cls: string; difficulty: "10n" | "10h"; start: string; locale: ClientLocale }
 
 export interface StartCharacter {
   slot: string;
+  /** The engine's class key (Unit.cls: deathknight, mage, druid): a slot may hold several classes (healers: priest and druid). */
+  cls: string;
   /** Localized class and spec names (ChrClasses.dbc, TalentTab.dbc) and the spec's icon. */
   className: string;
   spec: string;
@@ -70,9 +73,12 @@ export function showStartPage(root: HTMLElement, data: StartPageData): Promise<S
   const own = OWN[data.locale];
   // GlobalStrings' text; a missing one is an error, never its key (decision 10).
   const g = (key: string) => { const text = data.strings.get(key); if (text === undefined) throw new Error(`GlobalStrings has no ${key}`); return text; };
+  const slot = data.initial.slot ?? "mt";
+  const first = data.characters.find((c) => c.slot === slot && (data.initial.cls === undefined || c.cls === data.initial.cls));
+  if (!first) throw new Error(`the start page has no character for slot ${slot}${data.initial.cls ? ` and class ${data.initial.cls}` : ""}`);
   const choice: StartChoice = {
     boss: data.boss,
-    mode: data.initial.mode ?? "play", slot: data.initial.slot ?? "mt", difficulty: data.initial.difficulty ?? "10n",
+    mode: data.initial.mode ?? "play", slot, cls: first.cls, difficulty: data.initial.difficulty ?? "10n",
     start: data.initial.start ?? "pull", locale: data.locale,
   };
   const style = document.createElement("style");
@@ -114,7 +120,7 @@ export function showStartPage(root: HTMLElement, data: StartPageData): Promise<S
       if (choice.mode === "play") {
         const characters = section(`${g("CHARACTER")} · ${g("ROLE")}`);
         for (const c of data.characters)
-          button(characters, `${c.spec} – ${c.className}`, choice.slot === c.slot, () => { choice.slot = c.slot; }, c.playable ? c.role : `${c.role} (${own.soon})`, c.icon, !c.playable);
+          button(characters, `${c.spec} – ${c.className}`, choice.slot === c.slot && choice.cls === c.cls, () => { choice.slot = c.slot; choice.cls = c.cls; }, c.playable ? c.role : `${c.role} (${own.soon})`, c.icon, !c.playable);
       }
       const difficulty = section(g("RAID_DIFFICULTY"));
       button(difficulty, g("RAID_DIFFICULTY1"), choice.difficulty === "10n", () => { choice.difficulty = "10n"; });

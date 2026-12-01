@@ -107,7 +107,7 @@ export function enableCaster(unit: Unit, at = 0): void {
   unit.power = runic ? 0 : unit.sheet.maxMana;
   const state: CasterState = { gcd: {}, cooldowns: {}, casting: null, readyAt: at, offGcdAt: Infinity, missiles: [], queue: [], eventOffset: 0, lastSpend: -1e9, regenAt: at, regenFraction: 0, log: [], heals: [],
     powerType: runic ? POWER.RUNIC_POWER : POWER.MANA, runes: runic ? initRunes(at) : null, powerTickAt: at + 2000, powerFraction: 0, inCombat: false,
-    melee: initMelee(unit, at), areas: [], areaAuras: ownedAreasOf(unit, at), passiveTicks: passiveTimers(unit, at), requests: [], spellQueue: [] };
+    melee: initMelee(unit, at), areas: [], areaAuras: ownedAreasOf(unit, at), passiveTicks: passiveTimers(unit, at), requests: [], spellQueue: [], client: { targeting: null } };
   unit.ai.caster = state;
 }
 
@@ -353,6 +353,29 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  * - A creature's cast through the runner is not built; Task 15's enemy dispel is tested through EffectDispel's handler.
  * - A dispel's random pick (urand) and the area order by unit id (the S1b point) set the rolls.
  * - The druid's class defensives: the runner skips Survival Instincts (feral) for the healer (Fable's decision 6).
+ * Open points S3c2 adds (docs/superpowers/plans/2026-11-30-resto-druid-s3c2.md; the client's findings in clientInput.ts's head):
+ * - Only the CVars' defaults are built, autoSelfCast "1" (0x9e1464) and stopAutoAttackOnTargetChange "0": no options page.
+ * - Mouseover casting and the Alt self-cast modifier (FrameXML's SELFCAST) are not built [Owner: later, with DBM].
+ * - The client's power and reagent tests (0x8091d0, 0x8093d0), which stand before its range test in 0x80cce0, and 0x739650's other
+ *   codes (charmed, stunned, silenced, pacified, shapeshift) are not built: the server refuses the same casts after the packet, so a
+ *   press without mana at a friend out of range shows OUT_OF_RANGE where the client shows the power error.
+ * - The client's range test is inclusive at the maximum (0x803850, squared 3D distance) and the server's strict (CheckRange, cast.ts
+ *   inRange): a press at the exact edge is sent and the server refuses it ("range") [Fable, decision 5].
+ * - SPELLMOD_RANGE in the client's range (0x7fd970(record, 5)) is not built in spellRange.ts: clientTargets.ts rangeSpellOf throws when a
+ *   range mod touches a pressed spell, as it does for a TargetCreatureType or a minimum range (none in the human kits).
+ * - Unproven in Wow.exe: the reaction table 0x7251c0 that UnitCanAssist (0x7293d0) reads (the engine's isValidAssistTarget stands for
+ *   it); the pet, game-object and corpse branches of 0x80c790 and 0x80bc80; a named unit the client does not know (0x80cb6c–0x80cbab);
+ *   0x80bc80's own range refusal after 0x809610 passed (clientCastTarget throws); 0x80bc80's branch for SPELL_ATTR6_ALLOW_ON_CHARMED
+ *   (0x4f5f00); a ground spell's targeting mode (Targets 0x40: Death and Decay keeps S2c2's rule, the target's feet);
+ *   SpellCanTargetUnit (0x804190); whether SMSG_CAST_FAILED clears the client's GCD entry.
+ * - A target change to a unit the player cannot attack while he attacks (0x524bf0 → 0x6e4950 → 0x6e2610 → 0x729a70 false → 0x6e1660)
+ *   stops the attack: CMSG_ATTACKSTOP, then CMSG_CANCEL_CAST for a pending next-swing spell (clientInput.ts clientTarget).
+ * - Targeting mode's cursor is cursor 0x1c, Interface\Cursor\UnableCast.blp (0x80d7fc; the table at 0xad2808). Its switch to another
+ *   cursor over a unit the spell can take (the mode 2 at 0xc25de4, set at 0x80d7f7, read at 0x616260 and 0x616920) and the cursor's
+ *   hot spot are not traced: the page keeps UnableCast with the hot spot at its top left. That the waiting spell's button is lit is the
+ *   owner's call; whether IsCurrentSpell (0x806030) counts 0xd3f4e4 is not traced.
+ * - spellRange.ts moved from src/world/ (S3c2 Task 0); Task 1 corrected its 0x100 test (AttributesEx6 >> 3 & 1, 0x80bf38, 0x80984b).
+ * - The mage is in HUMAN_SPECS without a bar: choosing him throws (actionBar.ts barOf), and the start page keeps him "soon".
  */
 function checkKit(unit: Unit, kit: readonly number[]): void {
   const where = (what: string, run: () => void): void => {

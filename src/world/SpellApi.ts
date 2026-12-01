@@ -6,7 +6,7 @@ import { macroIcon } from "./MacroApi.ts";
 import { LuaType, type Lua } from "../lua/Lua.ts";
 import type { UiRuntime } from "../ui/UiRuntime.ts";
 import type { SpellRecord } from "../gateway/SpellRecords.ts";
-import { inSpellRange, type RangeTarget, type RangeUnit } from "./SpellRange.ts";
+import { inSpellRange, type RangeTarget, type RangeUnit } from "../engine/spellRange.ts";
 import { ACTION_TYPE, AUTO_ATTACK, type Spells } from "./Spells.ts";
 import type { Items } from "./Items.ts";
 
@@ -33,7 +33,7 @@ export interface SpellApiHost {
   cursorSpell?(): number | undefined;
   holdSpell?(id: number): void;
   clearCursor?(): void;
-  /** The player and a unit for the range test (SpellRange.ts); no token: the target. Undefined when unknown. */
+  /** The player and a unit for the range test (src/engine/spellRange.ts); no token: the target. Undefined when unknown. */
   rangeCaster?(): RangeUnit | undefined;
   rangeTarget?(token: string | undefined): RangeTarget | undefined;
   /** The spell the player repeats automatically (Shoot, Auto Shot), when it does. */
@@ -131,7 +131,7 @@ export function installSpellApi(runtime: UiRuntime, spells: Spells, items: Items
   });
   fn("IsSelectedSpell", (vm) => { vm.pushNil(); return 1; });
   // IsSpellInRange(spell[, book], unit) (0x541c60) and IsActionInRange(slot[, unit]) (0x5a9d50 -> 0x5a94c0):
-  // 1, 0, or nil when the spell cannot take the unit (0x809610, SpellRange.ts). IsSpellInRange needs a
+  // 1, 0, or nil when the spell cannot take the unit (0x809610, src/engine/spellRange.ts). IsSpellInRange needs a
   // unit token; IsActionInRange without one measures to the target. Items' actions: nil (not built).
   const rangeAnswer = (vm: Lua, record: SpellRecord | undefined, token: string | undefined) => {
     const caster = host.rangeCaster?.();

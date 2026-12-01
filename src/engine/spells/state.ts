@@ -100,6 +100,12 @@ export interface CasterState {
   requests: Request[];
   /** AzerothCore's spell queue of a client's requests (Player::SpellQueue, spellQueue.ts). */
   spellQueue: QueuedRequest[];
+  /**
+   * The client's own state for a human's presses (clientInput.ts, S3c2 Task 2): `targeting`, the spell waiting for a unit (Wow.exe's
+   * targeting mode, the cast kept at 0xd3f4e4 by 0x80cce0 at 0x80d7f1), else null. Held with the caster's state so that a run stays
+   * seed plus inputs [Fable, 30 Nov 2026]; the frames (recording.ts) do not serialise CasterState, so golden does not see it.
+   */
+  client: { targeting: number | null };
 }
 
 /** The runner's state of a unit, if it is enabled. */

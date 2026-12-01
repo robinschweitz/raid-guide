@@ -4,10 +4,10 @@ import { formFlagsOf, moduleCastOf, procConditionsOf, recordOf, spellInfo } from
 import { DRUID_S3A_DATA, HUMAN_SPECS, KITS } from "../src/engine/character/specs.ts";
 import { druidLab } from "./druid-helpers.ts";
 
-test("the druid's kit key exists and grows task by task from the S3a kit's data; the human plays through the runner only as the DK or the mage until S3c2", () => {
+test("the druid's kit key exists and grows task by task from the S3a kit's data; the human plays through the runner as the DK, the mage, and the druid since S3c2", () => {
   // Empty at Task 1; each task adds its spells, all of them from DRUID_S3A_DATA (exported ahead as data only).
   assert.ok(KITS["druid:healer"]!.every((id) => DRUID_S3A_DATA.includes(id)));
-  assert.deepEqual([...HUMAN_SPECS].sort(), ["deathknight:tank", "mage:ranged"]);
+  assert.deepEqual([...HUMAN_SPECS].sort(), ["deathknight:tank", "druid:healer", "mage:ranged"]);
 });
 
 test("a cast record carries its friendly maximum range (SpellRange.dbc field 4, GetSpellMaxRangeForTarget O l.3974–3986)", () => {

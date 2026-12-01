@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { BOSSES } from "../src/engine/bosses/index.ts";
 import { isServerOnlySpell } from "../src/engine/spells/data.ts";
 import { pageSpells, rotationSpells, usableSpellOf } from "../src/tactics/pageSpells.ts";
-import { hudSpells } from "../src/training/actionBar.ts";
+import { ACTION_BARS, hudSpells } from "../src/training/actionBar.ts";
 import { condText, subjectText } from "../src/tactics/rotationWords.ts";
 import { LABELS } from "../src/tactics/labels.ts";
 
@@ -19,8 +19,9 @@ test("the export lists Rune Strike's window 56817 as server-only, Rune Strike 56
 test("no page requests a server-only spell: the tactics page and the lab (pageSpells), the training HUD and its start page (hudSpells)", () => {
   for (const module of Object.values(BOSSES)) {
     // The training start page asks for its starts' spells, which spellsNamed holds (names.ts), so hudSpells covers them.
-    for (const [page, ids] of [["tactics", pageSpells(module)], ["training", hudSpells(module)]] as const)
-      assert.deepEqual(ids.filter(isServerOnlySpell), [], `${page} page, ${module.id}`);
+    const pages: [string, number[]][] = [["tactics", pageSpells(module)], ["training as a watcher", hudSpells(module, null)]];
+    for (const spec of Object.keys(ACTION_BARS)) pages.push([`training as ${spec}`, hudSpells(module, spec)]);
+    for (const [page, ids] of pages) assert.deepEqual(ids.filter(isServerOnlySpell), [], `${page} page, ${module.id}`);
   }
 });
 

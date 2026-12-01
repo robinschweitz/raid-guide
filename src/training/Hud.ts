@@ -1,9 +1,12 @@
 // Our own HUD (decision 7), drawn in the DOM over the 3D view: the player's frame with runes and
-// runic power, the target, the boss with his cast bar, the raid, the action bar with the spells' own
+// runic power, or mana, the target, the boss with his cast bar, the raid, the action bar with the spells' own
 // icons and cooldowns, the client's error line, the countdown, the boss's warnings, and the player's
 // order from the plan. Game text (spell and unit names, the errors) comes from the game data; our own
 // labels are in both locales. The player's frame and bar read the runner's view of the character
-// (spells/view.ts casterView, the one the bots decide over; S2c2 Task 5).
+// (spells/view.ts casterView, the one the bots decide over; S2c2 Task 5). S3c2 Task 6: the bar is the
+// human's spec's (actionBar.ts barOf); the raid rows are clickable (a raid frame's click, inputs.ts), mark the
+// selection and show the human's own HoTs (raidFrames.ts); a friendly target's frame is green; targeting mode
+// shows the client's targeting cursor.
 
 import { inWorld } from "../engine/world.ts";
 import type { World, Unit } from "../engine/types.ts";
@@ -12,7 +15,10 @@ import { eventsOf } from "../engine/stream.ts";
 import { casterView, type CasterView } from "../engine/spells/view.ts";
 import { casterState } from "../engine/spells/state.ts";
 import { RUNE_BASE_COOLDOWN, type RuneType } from "../engine/spells/runes.ts";
-import { ACTION_BAR, BAR_KEYS, buttonState, errorText, SERVER_ERROR } from "./actionBar.ts";
+import { BAR_KEYS, buttonStates, errorText, serverError, type ActionBar, type ButtonState } from "./actionBar.ts";
+import { ownHots } from "./raidFrames.ts";
+import { isValidAssistTarget } from "../engine/spells/friendly.ts";
+import { POWER } from "../engine/spells/data.ts";
 import { dist } from "../engine/geometry.ts";
 import { CLASS_COLOR } from "./Looks.ts";
 import type { BossText } from "../engine/boss.ts";
@@ -43,6 +49,14 @@ export interface HudOptions {
   voice?(sound: number): void;
   /** The sound switch (labelled ENABLE_SOUND, GlobalStrings): its state and a change. */
   sound?: { on: boolean; set(on: boolean): void };
+  /** The human's bar (actionBar.ts barOf): its buttons, and the order of his HoTs on the raid frames; null for a watcher. */
+  bar: ActionBar | null;
+  /**
+   * The client's cursor while a spell waits for a unit (targeting mode), as a CSS image URL: 0x80cce0 sets cursor 0x1c at 0x80d7fc
+   * (0x616800), which the client's cursor table (0xad2808, read by 0x6163f0 into "Interface\Cursor\%s.blp") names UnableCast.
+   * Required with a bar.
+   */
+  targetingCursor?: string;
 }
 
 /**
@@ -92,6 +106,16 @@ const CSS = `
 #hud .member > span { position: absolute; inset: 0 6px; display: flex; align-items: center; justify-content: space-between; font-size: 11px; text-shadow: 0 1px 2px #000; }
 #hud .member.dead { filter: grayscale(1); opacity: .5; }
 #hud .member.aggro { border-color: #ff3b3b; }
+#hud .raid.interactive .member { cursor: pointer; }
+#hud .member.selected { outline: 2px solid #f2f2f2; outline-offset: -1px; }
+#hud .raid.hots-on .member { width: 240px; }
+#hud .raid.hots-on .member > span { right: 94px; }
+#hud .raid.hots-on .member .mark { right: 124px; }
+#hud .member .hots { position: absolute; right: 2px; top: 2px; display: flex; gap: 2px; }
+#hud .member .hot { position: relative; width: 20px; height: 20px; border-radius: 3px; border: 1px solid #000; background: #222 center/cover; }
+#hud .member .hot > span { position: absolute; bottom: -2px; right: 0; font-size: 10px; font-weight: 700; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+#hud .member .hot > b { position: absolute; top: -2px; left: 1px; font-size: 10px; font-weight: 700; color: #9f9; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+body.targeting, body.targeting * { cursor: var(--targeting-cursor) !important; }
 #hud .big { position: absolute; left: 0; right: 0; top: 22%; text-align: center; font-size: 72px; font-weight: 800; color: #ffd200; text-shadow: 0 0 12px #000, 0 2px 4px #000; }
 #hud .warn { position: absolute; left: 0; right: 0; top: 14%; text-align: center; font-size: 26px; font-weight: 700; color: #ff5a3a; text-shadow: 0 0 8px #000, 0 2px 3px #000; }
 #hud .auras { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 5px; }
@@ -119,6 +143,9 @@ export class Hud {
   #errors: { el: HTMLElement; until: number }[] = [];
   /** A button clicked (1-based, as its key's number): main.ts's press (the controls are visual, not keys only). */
   onAction: ((n: number) => void) | undefined;
+  /** A raid row clicked: its member's unit (main.ts's input "target"). */
+  onMember: ((unit: number) => void) | undefined;
+  readonly #bar: ActionBar | null;
 
   readonly #options: HudOptions;
   readonly #iconCache = new Map<string, Promise<string | undefined>>();
@@ -130,17 +157,21 @@ export class Hud {
     this.#options = options;
     this.#labels = LABELS[locale];
     this.#spells = spells;
+    this.#bar = options.bar;
+    if (options.bar && !options.targetingCursor) throw new Error("the HUD with a bar needs the client's targeting cursor (Interface\\Cursor\\UnableCast.blp)");
+    if (options.targetingCursor) document.body.style.setProperty("--targeting-cursor", `url(${options.targetingCursor}) 0 0, crosshair`);
     const style = document.createElement("style");
     style.textContent = CSS;
     document.head.append(style);
     const el = (cls: string, html = "") => { const e = document.createElement("div"); e.className = cls; e.innerHTML = html; root.append(e); return e; };
-    this.#els.player = el("frame", `<div class="name"></div><div class="bar hp"><i></i><span></span></div><div class="bar rp" style="height:12px"><i></i><span></span></div><div class="runes"></div><div class="auras"></div>`);
+    this.#els.player = el("frame", `<div class="name"></div><div class="bar hp"><i></i><span></span></div><div class="bar mana pmana" style="height:12px"><i></i><span></span></div><div class="bar rp" style="height:12px"><i></i><span></span></div><div class="runes"></div><div class="auras"></div>`);
     Object.assign(this.#els.player.style, { left: "14px", top: "14px", width: "230px" });
     this.#els.target = el("frame", `<div class="name"></div><div class="bar enemy"><i></i><span></span></div><div class="bar mana" style="height:8px"><i></i><span></span></div><div class="auras"></div>`);
     Object.assign(this.#els.target.style, { left: "262px", top: "14px", width: "230px" });
     this.#els.boss = el("frame", `<div class="name"></div><div class="bar enemy"><i></i><span></span></div><div class="bar mana" style="height:8px"><i></i><span></span></div><div class="bar cast" style="height:14px"><i></i><span></span></div><div class="auras"></div>`);
     Object.assign(this.#els.boss.style, { right: "14px", top: "14px", width: "280px" });
-    this.#els.raid = el("raid");
+    // The raid rows take clicks (and show the HoTs) only for a human with a bar; a watcher's clicks go to the 3D view.
+    this.#els.raid = el(options.bar ? "raid interactive hots-on" : "raid");
     this.#els.big = el("big");
     this.#els.warn = el("warn");
     this.#els.chat = el("chat");
@@ -164,7 +195,7 @@ export class Hud {
     const keyed = document.createElement("div"), clicked = document.createElement("div");
     keyed.className = clicked.className = "row";
     bar.append(clicked, keyed);
-    ACTION_BAR.forEach((spell, i) => {
+    (options.bar?.spells ?? []).forEach((spell, i) => {
       const button = document.createElement("div");
       button.className = "action";
       button.innerHTML = `<div class="cd"></div><div class="key">${BAR_KEYS[i]?.label ?? ""}</div><div class="left"></div>`;
@@ -231,12 +262,14 @@ export class Hud {
       const span = b.querySelector("span");
       if (span) span.textContent = text;
     };
-    // A unit's mana under its health, only for a unit that has some (Unit.power: her Mana Barrier).
+    // A unit's mana under its health, only for a unit that has some (Unit.power: her Mana Barrier). A player's Unit.power is the
+    // power of his runner state's type (a DK's runic power): shown only for a mana user.
     const mana = (frame: HTMLElement, unit: Unit) => {
       const el = frame.querySelector(".mana") as HTMLElement;
-      el.classList.toggle("energy", unitDef(world, unit)?.power === "energy");
-      el.style.display = unit.power === undefined ? "none" : "";
-      if (unit.power === undefined) return;
+      el.classList.toggle("energy", unit.kind !== "player" && unitDef(world, unit)?.power === "energy");
+      const has = unit.power !== undefined && (unit.kind !== "player" || casterState(unit)?.powerType === POWER.MANA);
+      el.style.display = has ? "" : "none";
+      if (!has || unit.power === undefined) return;
       const max = unit.maxPower ?? unit.power;
       bar(frame, ".mana", unit.power, max, `${max > 0 ? ((unit.power / max) * 100).toFixed(1) : "0"} %`);
     };
@@ -249,10 +282,13 @@ export class Hud {
       (player.querySelector(".name") as HTMLElement).innerHTML = `<span style="color:${CLASS_COLOR[me.cls ?? ""]}">${me.name}</span><span>${fmt(me.hp)}</span>`;
       bar(player, ".hp", me.hp, me.maxHp, `${Math.round((me.hp / me.maxHp) * 100)} %`);
       this.#auras(player, me, world.time);
-      // A character without a kit (scenario.ts) has no runner state: no power, runes or bar to show.
-      const view = casterState(me) ? casterView(world, me, me.target, world.time, ACTION_BAR) : null;
+      // A character without a kit (scenario.ts) has no runner state: no power, runes or bar to show. The power from the caster's
+      // part (casterView without spells); the buttons each at the target its press would take (actionBar.ts buttonStates).
+      const state = casterState(me);
+      const view = state ? casterView(world, me, me.target, world.time, []) : null;
       this.#power(player, view, bar);
-      this.#bar(view, now);
+      this.#buttons(state && this.#bar ? buttonStates(world, me, this.#bar, world.time) : null, state?.client.targeting ?? null, now);
+      document.body.classList.toggle("targeting", (state?.client.targeting ?? null) !== null);
       // The player's order from the plan: where to stand, and the owner's note.
       const order = world.run?.orders[me.id];
       const order_ = this.#els.order!;
@@ -274,7 +310,12 @@ export class Hud {
     if (targetUnit) {
       (target.querySelector(".name") as HTMLElement).innerHTML = `<span>${this.#options.nameOf(targetUnit)}</span><span>${fmt(targetUnit.hp)}</span>`;
       this.#auras(target, targetUnit, world.time);
-      bar(target, ".enemy", targetUnit.hp, targetUnit.maxHp, `${((targetUnit.hp / targetUnit.maxHp) * 100).toFixed(0)} %`);
+      // A friendly target (UnitCanAssist, 0x7293d0: the engine's isValidAssistTarget) has the green health bar, an enemy the red.
+      const health = target.querySelector(".bar") as HTMLElement;
+      const friendly = isValidAssistTarget(world, me!, targetUnit);
+      health.classList.toggle("hp", friendly);
+      health.classList.toggle("enemy", !friendly);
+      bar(target, ".bar", targetUnit.hp, targetUnit.maxHp, `${((targetUnit.hp / targetUnit.maxHp) * 100).toFixed(0)} %`);
       mana(target, targetUnit);
     }
 
@@ -296,12 +337,22 @@ export class Hud {
     // The raid.
     const raid = this.#els.raid!;
     const members = inWorld(world).filter((u) => u.kind === "player");
-    if (raid.childElementCount !== members.length) {
+    if (raid.childElementCount !== members.length || members.some((m, i) => (raid.children[i] as HTMLElement).dataset.unit !== String(m.id))) {
       raid.innerHTML = "";
-      for (const m of members) { const e = document.createElement("div"); e.className = "member"; e.innerHTML = `<i style="background:${CLASS_COLOR[m.cls ?? ""]}"></i><span><b></b><em></em></span>`; raid.append(e); }
+      for (const m of members) {
+        const e = document.createElement("div");
+        e.className = "member";
+        e.dataset.unit = String(m.id);
+        e.innerHTML = `<i style="background:${CLASS_COLOR[m.cls ?? ""]}"></i><span><b></b><em></em></span><div class="hots"></div>`;
+        // A raid frame's click (SecureTemplates.lua SECURE_ACTIONS.target): TargetUnit, or SpellTargetUnit in targeting mode (inputs.ts).
+        if (this.#bar) e.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); this.onMember?.(m.id); });
+        raid.append(e);
+      }
     }
     members.forEach((m, i) => {
       const e = raid.children[i] as HTMLElement;
+      e.classList.toggle("selected", me?.target === m.id);
+      if (me && this.#bar) this.#hots(e.querySelector(".hots") as HTMLElement, ownHots(m, me.id, world.time, this.#bar.spells));
       (e.firstElementChild as HTMLElement).style.width = `${(m.hp / m.maxHp) * 100}%`;
       (e.querySelector("b") as HTMLElement).textContent = m.name + (m.id === me?.id ? " ★" : "");
       (e.querySelector("em") as HTMLElement).textContent = m.alive ? `${Math.round((m.hp / m.maxHp) * 100)}%` : "†";
@@ -333,7 +384,7 @@ export class Hud {
     for (; this.#seenEvents < events.length; this.#seenEvents++) {
       const event = events[this.#seenEvents]!;
       // The server's refusal of the player's cast (SMSG_CAST_FAILED), shown as the client words it.
-      if (event.e === "castFailed" && event.unit === me?.id) { this.error(SERVER_ERROR[event.reason], now); continue; }
+      if (event.e === "castFailed" && event.unit === me?.id) { this.error(serverError(event.reason, event.spell), now); continue; }
       if (event.e !== "say") continue;
       const speaking = world.units[event.unit];
       const entry = speaking && this.#options.entryOf(speaking);
@@ -356,6 +407,26 @@ export class Hud {
     this.#errors = this.#errors.filter((line) => now <= line.until + 700);
   }
 
+  /** A raid row's HoTs (raidFrames.ts ownHots): each spell's icon, its whole seconds left (Math.ceil), its stacks above 1. */
+  #hots(box: HTMLElement, hots: readonly { spell: number; left: number; stacks: number }[]): void {
+    while (box.childElementCount > hots.length) box.lastElementChild!.remove();
+    hots.forEach((hot, i) => {
+      let el = box.children[i] as HTMLElement | undefined;
+      if (!el || el.dataset.spell !== String(hot.spell)) {
+        const fresh = document.createElement("div");
+        fresh.className = "hot";
+        fresh.dataset.spell = String(hot.spell);
+        fresh.title = this.#options.spells.get(hot.spell)?.name ?? "";
+        fresh.innerHTML = "<b></b><span></span>";
+        this.#setIcon(fresh, hot.spell);
+        if (el) el.replaceWith(fresh); else box.append(fresh);
+        el = fresh;
+      }
+      (el.querySelector("span") as HTMLElement).textContent = String(Math.ceil(hot.left / 1000));
+      (el.querySelector("b") as HTMLElement).textContent = hot.stacks > 1 ? String(hot.stacks) : "";
+    });
+  }
+
   /**
    * Runic power (stored × 10, UNIT_FIELD_POWER7: shown ÷ 10, with its number) and the six runes in slot order (blood, blood,
    * unholy, unholy, frost, frost: Player::InitRunes P l.13819–13827): each in its current type's colour, filled by the time to
@@ -363,9 +434,13 @@ export class Hud {
    */
   #power(player: HTMLElement, view: CasterView | null, bar: (frame: HTMLElement, selector: string, value: number, max: number, text: string) => void): void {
     const rp = player.querySelector(".rp") as HTMLElement, runes = player.querySelector(".runes") as HTMLElement;
+    const mana = player.querySelector(".pmana") as HTMLElement;
     rp.style.display = view && view.maxRunicPower > 0 ? "" : "none";
     runes.style.display = view?.runes ? "" : "none";
+    // A mana user's mana (S3c2): {now} / {max} as numbers, in PowerBarColor MANA; runic power and runes stay hidden for him.
+    mana.style.display = view && view.maxMana > 0 ? "" : "none";
     if (!view) return;
+    if (view.maxMana > 0) bar(player, ".pmana", view.mana, view.maxMana, `${Math.floor(view.mana)} / ${Math.floor(view.maxMana)}`);
     if (view.maxRunicPower > 0) bar(player, ".rp", view.runicPower / 10, view.maxRunicPower / 10, `${Math.floor(view.runicPower / 10)} / ${Math.floor(view.maxRunicPower / 10)}`);
     view.runes?.forEach((rune, i) => {
       const el = runes.children[i] as HTMLElement;
@@ -375,16 +450,19 @@ export class Hud {
     });
   }
 
-  /** The bar's buttons from the view (actionBar.ts buttonState): the sweep, the seconds of a cooldown past the GCD, dim, far, lit. */
-  #bar(view: CasterView | null, now: number): void {
-    ACTION_BAR.forEach((spell, i) => {
+  /**
+   * The bar's buttons (actionBar.ts buttonStates): the sweep, the seconds of a cooldown past the GCD, dim, far, lit. The spell waiting
+   * for a unit (targeting mode, `targeting`) is lit [Owner, 30 Nov 2026].
+   */
+  #buttons(states: ButtonState[] | null, targeting: number | null, now: number): void {
+    (this.#bar?.spells ?? []).forEach((spell, i) => {
       const button = this.#actions[i]!;
-      const state = view ? buttonState(view, spell) : { left: 0, total: 0, unusable: true, far: false, lit: false };
+      const state = states?.[i] ?? { left: 0, total: 0, unusable: true, far: false, lit: false };
       (button.querySelector(".cd") as HTMLElement).style.setProperty("--cd", `${state.left > 0 ? (state.left / state.total) * 360 : 0}deg`);
       (button.querySelector(".left") as HTMLElement).textContent = state.left > 1500 ? `${Math.ceil(state.left / 1000)}` : "";
       button.classList.toggle("unusable", state.unusable);
       button.classList.toggle("far", state.far);
-      button.classList.toggle("lit", state.lit);
+      button.classList.toggle("lit", state.lit || targeting === spell);
       button.classList.toggle("flash", (this.#flash.get(i + 1) ?? 0) > now);
     });
   }

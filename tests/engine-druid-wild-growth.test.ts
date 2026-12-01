@@ -43,6 +43,26 @@ test("Wild Growth takes the 6 lowest health percent of the raid within 15 yd of 
   for (const id of holders) assert.equal(lab.world.units[id]!.auras.filter((a) => a.spell === WILD_GROWTH).length, 1);
 });
 
+test("Wild Growth at a member 35 yd away takes those within 15 yd of that member, not of the caster (63 TARGET_DEST_TARGET_ANY: TARGET_FLAG_UNIT, SI l.127–185, l.276)", () => {
+  // InitExplicitTargets (S l.773–783) keeps the unit target only when the explicit target mask has a unit flag; 63 is reference TARGET,
+  // check DEFAULT, so it gives TARGET_FLAG_UNIT, and the destination is the target's position (S l.1781–1789). The S3c2 finding: without
+  // it the runner took the caster as the target, and the heal went to Khaonan and the mage.
+  const lab = druidLab(castOnce(WILD_GROWTH, () => lab.tank), { enable: true, tankAt: 35 });
+  const near = [0, 1].map((i) => {
+    const sheet = sheetOf({ cls: "rogue", role: "melee", race: 1, icc: false, enhancements: false });
+    const u = addUnit(lab.world, { kind: "player", name: `R${i}`, cls: "rogue", role: "melee", pos: { x: 35 - 4 * i, y: 5 + 3 * i }, facing: 0, maxHp: sheet.maxHealth, sheet });
+    u.hp = Math.trunc(u.maxHp * 0.6);
+    return u;
+  });
+  run(lab.world, 200, lab.systems);
+  const holders = lab.world.units.filter((u) => u.auras.some((a) => a.spell === WILD_GROWTH)).map((u) => u.name).sort();
+  assert.deepEqual(holders, [lab.tank, ...near].map((u) => u.name).sort());
+  for (const u of lab.world.units.filter((x) => x.auras.some((a) => a.spell === WILD_GROWTH)))
+    assert.ok(Math.hypot(u.pos.x - lab.tank.pos.x, u.pos.y - lab.tank.pos.y) <= 15, `${u.name} within 15 yd of Valdris`);
+  // Khaonan and the mage stand 35 yd from Valdris: neither is healed.
+  assert.ok(!lab.druid.auras.some((a) => a.spell === WILD_GROWTH) && !lab.mage.auras.some((a) => a.spell === WILD_GROWTH));
+});
+
 test("Wild Growth at five raid members or fewer takes them all, the dummy never (RaidCheck, D l.1210)", () => {
   const lab = druidLab(castOnce(WILD_GROWTH, () => lab.tank), { enable: true });
   run(lab.world, 200, lab.systems);

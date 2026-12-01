@@ -182,10 +182,11 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
 };
 
 /**
- * The specs whose human plays through the spell runner (scenario.ts): the DK (S2c2) and the mage. A kit alone does not put the
- * human on the runner: the druid's kit grows in S3a, its HUD comes with S3c2 (docs/superpowers/specs/2026-11-25-resto-druid-s3-design.md).
+ * The specs whose human plays through the spell runner (scenario.ts): the DK (S2c2), the mage, and the Restoration Druid, whose HUD
+ * (the bar, raid-frame targeting, HoTs on the frames, his mana) came with S3c2 (docs/superpowers/plans/2026-11-30-resto-druid-s3c2.md).
+ * A kit alone does not put the human on the runner.
  */
-export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "mage:ranged"]);
+export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "mage:ranged", "druid:healer"]);
 
 /**
  * Spells the reference captures make others cast at a character (stage S2b, tools/parity-dk.ts npc): the level 83 NPC's

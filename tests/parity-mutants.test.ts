@@ -17,6 +17,11 @@ for (const m of MUTANTS) {
       assert.ok(SUITES[m.suite].includes(f), `${f} is one of the parity files its suite (${m.suite}) runs`);
       assert.ok(existsSync(f), f);
     }
+    // killedBy: a unit test file for a rule the captures cannot see, so only with an expected survivor, and no parity file.
+    if (m.killedBy !== undefined) {
+      assert.ok(m.expectedSurvivor !== undefined, "killedBy belongs to an expected survivor");
+      assert.ok(existsSync(m.killedBy) && !Object.values(SUITES).flat().includes(m.killedBy), m.killedBy);
+    }
   });
 }
 
@@ -29,5 +34,5 @@ test("every suite's parity files exist, and each suite has its mutants", () => {
     for (const f of files) assert.ok(existsSync(f), f);
     assert.ok(MUTANTS.some((m) => m.suite === suite), suite);
   }
-  assert.equal(MUTANTS.filter((m) => m.suite === "druid").length, 20);
+  assert.equal(MUTANTS.filter((m) => m.suite === "druid").length, 21);
 });

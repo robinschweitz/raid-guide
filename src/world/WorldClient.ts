@@ -42,7 +42,7 @@ import { Instances } from "./Instances.ts";
 import { accountDataOf, ACCOUNT_DATA_TYPE } from "./AccountData.ts";
 import { macroIdOf, Macros } from "./Macros.ts";
 import { PetBar } from "./PetBar.ts";
-import { canTarget, spellReach, type RangeTarget } from "./SpellRange.ts";
+import { canTarget, spellReach, type RangeTarget } from "../engine/spellRange.ts";
 import { inventoryAlerts } from "./InventoryAlerts.ts";
 import { ActionCountWatch, type ActionCountHost } from "./ActionCounts.ts";
 import { Group, type MemberStats } from "./Group.ts";

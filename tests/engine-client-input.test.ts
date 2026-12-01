@@ -1,12 +1,14 @@
-// S2c2 Tasks 1 and 3: the 3.3.5a client's gate on a press, as Wow.exe 12340 shows it (src/engine/clientInput.ts, its head's table),
+// S2c2 Tasks 1 and 3, S3c2 Task 2: the 3.3.5a client's gate on a press, as Wow.exe 12340 shows it (src/engine/clientInput.ts, its head's table),
 // and what it sends to AzerothCore's handlers (spells/spellQueue.ts). One test per finding, with its address.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { run } from "../src/engine/world.ts";
 import { eventsOf } from "../src/engine/stream.ts";
-import { clientAttack, clientCancel, clientPress, clientStopAttack } from "../src/engine/clientInput.ts";
+import { clientAttack, clientCancel, clientEscape, clientPress, clientSpellTargetUnit, clientStopAttack, clientStopTargeting, clientTargetUnit } from "../src/engine/clientInput.ts";
 import { casterState } from "../src/engine/spells/state.ts";
-import { dkLab } from "./dk-helpers.ts";
+import type { Unit } from "../src/engine/types.ts";
+import { dkLab, secondDummy } from "./dk-helpers.ts";
+import { druidLab } from "./druid-helpers.ts";
 
 const ICY_TOUCH = 49909, PLAGUE_STRIKE = 49921, BLOOD_TAP = 45529, RUNE_STRIKE = 56815, DARK_COMMAND = 56222, BLOOD_BOIL = 49941;
 
@@ -104,6 +106,196 @@ test("StopAttack sends CMSG_ATTACKSTOP: the attack ends", () => {
   clientAttack(world, dk, dummy.id, 0);
   run(world, 50, systems);
   clientStopAttack(world, dk, 50);
+  run(world, 50, systems);
+  assert.equal(casterState(dk)!.melee.target, null);
+});
+
+// S3c2 Task 2: the press's target (Wow.exe 0x80cce0 → 0x80c790, 0x80bc80, the CVar autoSelfCast), the local refusals for the target
+// and targeting mode (0xd3f4e4), as S3c2 Task 1 read them (clientInput.ts, the head's table). The druid's lab: Khaonan at (0, 0),
+// Valdris 10 yd away (the selection), the mage at (0, 8), the dummy at 13 yd.
+const REJUVENATION = 48441, HEALING_TOUCH = 48378, BARKSKIN = 22812, INNERVATE = 29166, NOURISH = 50464;
+const castsOf = (unit: Unit) => casterState(unit)!.requests.flatMap((r) => (r.kind === "cast" ? [r.intent] : []));
+
+test("a heal with the dummy targeted goes to the player: autoSelfCast's default 1 (0x9e1464) at 0x80cbd1, 0x7293d0 not assisting", () => {
+  const { world, druid, dummy, systems } = druidLab(() => null, { enable: true });
+  druid.target = dummy.id;
+  assert.deepEqual(clientPress(world, druid, { spell: REJUVENATION }, 0), { sent: true, attack: false });
+  assert.deepEqual(castsOf(druid), [{ spell: REJUVENATION, target: druid.id }]);
+  run(world, 50, systems);
+  assert.ok(druid.auras.some((a) => a.spell === REJUVENATION && a.source === druid.id));
+});
+
+test("a heal with no target goes to the player (0x80cbdd: no unit)", () => {
+  const { world, druid } = druidLab(() => null, { enable: true });
+  druid.target = null;
+  assert.deepEqual(clientPress(world, druid, { spell: HEALING_TOUCH }, 0), { sent: true, attack: false });
+  assert.deepEqual(castsOf(druid), [{ spell: HEALING_TOUCH, target: druid.id }]);
+});
+
+test("a heal with a member targeted goes to the member (0x80bc80: mask 0x100 and 0x7293d0)", () => {
+  const { world, druid, tank, systems } = druidLab(() => null, { enable: true });
+  assert.equal(druid.target, tank.id);
+  assert.equal(clientPress(world, druid, { spell: REJUVENATION }, 0).sent, true);
+  assert.deepEqual(castsOf(druid), [{ spell: REJUVENATION, target: tank.id }]);
+  run(world, 50, systems);
+  assert.ok(tank.auras.some((a) => a.spell === REJUVENATION && a.source === druid.id));
+});
+
+test("a press's own unit beats the selection (0x80c790: the unit argument; none takes the selection 0xbd07b0)", () => {
+  const { world, druid, mage } = druidLab(() => null, { enable: true });
+  assert.equal(clientPress(world, druid, { spell: REJUVENATION, target: mage.id }, 0).sent, true);
+  assert.deepEqual(castsOf(druid), [{ spell: REJUVENATION, target: mage.id }]);
+});
+
+test("a self spell is sent without a unit (mask 0: 0x80ac90(0)); the server takes the caster", () => {
+  const { world, druid, dummy, systems } = druidLab(() => null, { enable: true });
+  druid.target = dummy.id;
+  assert.deepEqual(clientPress(world, druid, { spell: BARKSKIN }, 0), { sent: true, attack: false });
+  assert.deepEqual(castsOf(druid), [{ spell: BARKSKIN, target: -1 }]);
+  run(world, 50, systems);
+  assert.ok(druid.auras.some((a) => a.spell === BARKSKIN));
+});
+
+test("Innervate with the dummy targeted goes to the player; with a member targeted, to the member", () => {
+  const lab = druidLab(() => null, { enable: true });
+  lab.druid.target = lab.dummy.id;
+  clientPress(lab.world, lab.druid, { spell: INNERVATE }, 0);
+  assert.deepEqual(castsOf(lab.druid), [{ spell: INNERVATE, target: lab.druid.id }]);
+  const other = druidLab(() => null, { enable: true });
+  other.druid.target = other.mage.id;
+  clientPress(other.world, other.druid, { spell: INNERVATE }, 0);
+  assert.deepEqual(castsOf(other.druid), [{ spell: INNERVATE, target: other.mage.id }]);
+});
+
+test("a member out of range: SPELL_FAILED_OUT_OF_RANGE locally, nothing sent, no self-cast (0x809610 at 0x80d6ad, 0x61 at 0x8098fa)", () => {
+  const { world, druid, tank } = druidLab(() => null, { enable: true, tankAt: 50 });
+  assert.equal(druid.target, tank.id);
+  assert.deepEqual(clientPress(world, druid, { spell: REJUVENATION }, 0), { sent: false, refused: "SPELL_FAILED_OUT_OF_RANGE" });
+  assert.equal(casterState(druid)!.requests.length, 0);
+  assert.equal(casterState(druid)!.client.targeting, null, "the press ends (0x80d249): no targeting mode");
+});
+
+test("the range refusal comes before the cooldown test: in the GCD a far member is OUT_OF_RANGE (0x80d6ad before 0x739650 at 0x80d6d1)", () => {
+  const { world, druid, tank, mage, systems } = druidLab(() => null, { enable: true, tankAt: 50 });
+  assert.equal(clientPress(world, druid, { spell: REJUVENATION, target: mage.id }, 0).sent, true);
+  run(world, 50, systems);
+  assert.deepEqual(clientPress(world, druid, { spell: NOURISH, target: tank.id }, 50), { sent: false, refused: "SPELL_FAILED_OUT_OF_RANGE" });
+  assert.deepEqual(clientPress(world, druid, { spell: NOURISH, target: mage.id }, 50), { sent: false, refused: "SPELL_FAILED_NOT_READY" });
+});
+
+test("a dead member targeted: targeting mode, nothing sent (0x80bc80's dead test; 0x7293d0 still assists; 0x80d7f1)", () => {
+  const { world, druid, tank } = druidLab(() => null, { enable: true });
+  tank.alive = false; tank.hp = 0;
+  assert.deepEqual(clientPress(world, druid, { spell: REJUVENATION }, 0), { sent: false, targeting: true });
+  assert.equal(casterState(druid)!.requests.length, 0);
+  assert.equal(casterState(druid)!.client.targeting, REJUVENATION);
+});
+
+test("in targeting mode, SpellTargetUnit at a living member casts there and ends the mode (0x80dc00 → 0x80dbd0 → 0x80bc80; 0x80b4f6)", () => {
+  const { world, druid, tank, mage, dummy, systems } = druidLab(() => null, { enable: true });
+  tank.alive = false; tank.hp = 0;
+  clientPress(world, druid, { spell: REJUVENATION }, 0);
+  // A unit the waiting spell cannot take: nothing, the mode stays (0x80bc80 false, no error).
+  assert.deepEqual(clientSpellTargetUnit(world, druid, dummy.id, 0), { sent: false, targeting: true });
+  assert.equal(casterState(druid)!.client.targeting, REJUVENATION);
+  assert.deepEqual(clientSpellTargetUnit(world, druid, mage.id, 0), { sent: true, attack: false });
+  assert.equal(casterState(druid)!.client.targeting, null);
+  assert.deepEqual(castsOf(druid), [{ spell: REJUVENATION, target: mage.id }]);
+  run(world, 50, systems);
+  assert.ok(mage.auras.some((a) => a.spell === REJUVENATION && a.source === druid.id));
+  assert.equal(clientSpellTargetUnit(world, druid, mage.id, 50), null, "no spell waiting: SpellTargetUnit does nothing (0x80dc00)");
+});
+
+test("in targeting mode, a member out of range: OUT_OF_RANGE, and the refusal ends the mode (0x808200 → 0x7fecc0 at 0x808b75, 0x7fee85)", () => {
+  const { world, druid, tank, mage } = druidLab(() => null, { enable: true });
+  tank.alive = false; tank.hp = 0;
+  clientPress(world, druid, { spell: REJUVENATION }, 0);
+  mage.pos = { x: 0, y: 60 };
+  assert.deepEqual(clientSpellTargetUnit(world, druid, mage.id, 0), { sent: false, refused: "SPELL_FAILED_OUT_OF_RANGE" });
+  assert.equal(casterState(druid)!.client.targeting, null);
+  assert.equal(casterState(druid)!.requests.length, 0);
+});
+
+test("SpellStopTargeting ends the mode, nothing sent (0x809e30 → 0x806200: no CMSG_CANCEL_CAST for the waiting cast)", () => {
+  const { world, druid, tank } = druidLab(() => null, { enable: true });
+  tank.alive = false; tank.hp = 0;
+  assert.equal(clientStopTargeting(druid), false);
+  clientPress(world, druid, { spell: REJUVENATION }, 0);
+  assert.equal(clientStopTargeting(druid), true);
+  assert.equal(casterState(druid)!.client.targeting, null);
+  assert.equal(casterState(druid)!.requests.length, 0);
+});
+
+test("Escape stops targeting after a cast and before the target (UIParent.lua ToggleGameMenu l.2893, 2894, 2896)", () => {
+  const { world, druid, tank } = druidLab(() => null, { enable: true });
+  tank.alive = false; tank.hp = 0;
+  clientPress(world, druid, { spell: REJUVENATION }, 0);
+  assert.equal(clientEscape(world, druid, 0), "stopTargeting");
+  assert.equal(druid.target, tank.id, "the target stays");
+  assert.equal(clientEscape(world, druid, 0), "clear");
+  assert.equal(clientEscape(world, druid, 0), null);
+});
+
+test("a new press ends the waiting spell first (0x809a60 at 0x80d3ce); the waiting spell pressed again only ends it (UseAction: 0x7fd630 at 0x80db7a)", () => {
+  const { world, druid, tank, dummy } = druidLab(() => null, { enable: true });
+  tank.alive = false; tank.hp = 0;
+  clientPress(world, druid, { spell: REJUVENATION }, 0);
+  assert.deepEqual(clientPress(world, druid, { spell: REJUVENATION }, 0), { sent: false, dropped: "stopTargeting" });
+  assert.equal(casterState(druid)!.client.targeting, null);
+  assert.equal(casterState(druid)!.requests.length, 0);
+  clientPress(world, druid, { spell: REJUVENATION }, 0);
+  druid.target = dummy.id;
+  assert.deepEqual(clientPress(world, druid, { spell: HEALING_TOUCH }, 0), { sent: true, attack: false }, "at the player: autoSelfCast");
+  assert.equal(casterState(druid)!.client.targeting, null);
+});
+
+test("an enemy spell with a friend targeted: SPELL_FAILED_BAD_TARGETS; with none: SPELL_FAILED_BAD_IMPLICIT_TARGETS (0x80d7ad–0x80d7e1, 0x80d74b)", () => {
+  const { world, dk } = dkLab(() => null, { enable: true });
+  dk.target = dk.id;
+  assert.deepEqual(clientPress(world, dk, { spell: ICY_TOUCH }, 0), { sent: false, refused: "SPELL_FAILED_BAD_TARGETS" });
+  dk.target = null;
+  assert.deepEqual(clientPress(world, dk, { spell: ICY_TOUCH }, 0), { sent: false, refused: "SPELL_FAILED_BAD_IMPLICIT_TARGETS" });
+  assert.equal(casterState(dk)!.requests.length, 0);
+  assert.equal(casterState(dk)!.client.targeting, null);
+});
+
+test("TargetUnit sets the selection (0x525a30 → 0x5259e0 → 0x524bf0 at 0x525a20); a player who does not attack sends nothing", () => {
+  const { world, druid, mage } = druidLab(() => null, { enable: true });
+  assert.equal(clientTargetUnit(world, druid, mage.id, 0), false);
+  assert.equal(druid.target, mage.id);
+  assert.equal(casterState(druid)!.requests.length, 0);
+});
+
+test("TargetUnit at a unit the player cannot attack, while attacking: CMSG_ATTACKSTOP, then CMSG_CANCEL_CAST for the pending next-swing spell (0x6e2610: 0x729a70 false at 0x6e26a8 → 0x6e1660 → 0x7559e0, 0x806480)", () => {
+  const { world, dk, dummy, systems } = dkLab(() => null, { enable: true });
+  clientAttack(world, dk, dummy.id, 0);
+  run(world, 50, systems);
+  const state = casterState(dk)!;
+  state.melee.next = { spell: RUNE_STRIKE, target: dummy.id, cost: 200, ctx: { spell: RUNE_STRIKE, applied: [] } };
+  assert.equal(clientTargetUnit(world, dk, dk.id, 50), false, "no swing");
+  assert.equal(dk.target, dk.id, "the selection is the new unit (0x524bf0 wrote it before 0x6e4950)");
+  assert.deepEqual(state.requests.map((r) => r.kind === "cancel" ? `cancel ${r.spell}` : r.kind), ["stop", `cancel ${RUNE_STRIKE}`]);
+  run(world, 50, systems);
+  assert.equal(state.melee.target, null, "the attack ended");
+  assert.equal(state.melee.next, null);
+});
+
+test("TargetUnit at a unit the player cannot attack, while attacking, with no next-swing spell: only CMSG_ATTACKSTOP (0x806480 finds no cast with Attributes 0x404)", () => {
+  const { world, dk, dummy, systems } = dkLab(() => null, { enable: true });
+  clientAttack(world, dk, dummy.id, 0);
+  run(world, 50, systems);
+  clientTargetUnit(world, dk, dk.id, 50);
+  assert.deepEqual(casterState(dk)!.requests.map((r) => r.kind), ["stop"]);
+});
+
+test("a target change to a dead enemy while attacking stops the attack: 0x729a70's health test (0x729b02–0x729b1c) fails before UnitCanAttack", () => {
+  const { world, dk, dummy, systems } = dkLab(() => null, { enable: true });
+  const other = secondDummy(world, { x: 0, y: 3 });
+  other.alive = false; other.hp = 0;
+  clientAttack(world, dk, dummy.id, 0);
+  run(world, 50, systems);
+  assert.equal(clientTargetUnit(world, dk, other.id, 50), false);
+  assert.deepEqual(casterState(dk)!.requests.map((r) => r.kind), ["stop"]);
   run(world, 50, systems);
   assert.equal(casterState(dk)!.melee.target, null);
 });

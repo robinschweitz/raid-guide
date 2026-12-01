@@ -16,7 +16,7 @@
 import { OPCODES, SPELL_CAST_RESULTS } from "../generated/protocol.ts";
 import { PacketReader } from "../net/PacketReader.ts";
 import { PacketWriter } from "../net/PacketWriter.ts";
-import { targetMask } from "./SpellRange.ts";
+import { targetMask } from "../engine/spellRange.ts";
 import type { SessionPort } from "../net/WorldSession.ts";
 import type { SpellRecord } from "../gateway/SpellRecords.ts";
 import { referencedSpells } from "./SpellText.ts";

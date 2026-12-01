@@ -50,7 +50,7 @@ export interface SpellRecord {
   castTime: number;
   minRange: number;
   maxRange: number;
-  /** What the range test reads (src/world/SpellRange.ts): AttributesEx2 / Ex6 (fields 6, 10), Targets (16),
+  /** What the range test reads (src/engine/spellRange.ts): AttributesEx2 / Ex6 (fields 6, 10), Targets (16),
    * TargetCreatureType (17), EffectImplicitTargetA (86-88), and SpellRange.dbc's row (1-4 min/max
    * hostile/friendly, 5 flags). */
   /** Reagent (52-59) and ReagentCount (60-67): the items a cast uses up (an id 0 or -2 and counts below 1 skipped). */

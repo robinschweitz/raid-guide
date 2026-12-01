@@ -1374,19 +1374,28 @@ const PASSIVE = ATTR.PASSIVE, ALLOW_CAST_WHILE_DEAD = { ex: 0, bit: 0x00800000 }
 const TF = { UNIT: 0x2, UNIT_ENEMY: 0x80, UNIT_ALLY: 0x100, UNIT_MASK: 0x2 | 0x4 | 0x8 | 0x80 | 0x100 | 0x400 | 0x10000 | 0x100000, DEAD: 0x200 | 0x400 | 0x8000,
   NOT_BUILT: 0x4 | 0x8 | 0x10000 | 0x100000 } as const;
 /**
- * SpellInfo::GetExplicitTargetMask (_InitializeExplicitTargetMask SI l.3029–3055) for the implicit targets the runner
- * builds: Spell.dbc's Targets, UNIT_ENEMY for reference TARGET with check ENEMY (6, 53; SI l.151–166), UNIT_ALLY for check ALLY
- * (21, SI l.168–170), UNIT for 25;
- * 1 (the caster), 16 (the destination's area), 28 and 87 (destinations, reference DEST) add no unit flag. EFFECT_IMPLICIT_TARGET_EXPLICIT effects without targets
+ * The flag SpellImplicitTargetInfo::GetExplicitTargetMask gives each implicit target of reference TARGET (SI l.151–185), by its row of
+ * SpellImplicitTargetInfo::_data (SI l.211–326, target k at l.213 + k): object GOBJ → TARGET_FLAG_GAMEOBJECT, GOBJ_ITEM →
+ * _GAMEOBJECT_ITEM; object UNIT, UNIT_AND_DEST or DEST by the check: ENEMY → UNIT_ENEMY, ALLY → UNIT_ALLY, PARTY → UNIT_PARTY, RAID →
+ * UNIT_RAID, PASSENGER → UNIT_PASSENGER, RAID_CLASS and DEFAULT → UNIT. A destination at the target gives a unit flag too: 63
+ * TARGET_DEST_TARGET_ANY (l.276, Wild Growth's, Echoes of Light's) is TARGET_FLAG_UNIT, so the unit target stays (InitExplicitTargets
+ * S l.773–783) and the destination is its position (S l.1781–1789).
+ */
+const TARGET_REFERENCE_FLAGS: ReadonlyMap<number, number> = new Map([
+  [6, TF.UNIT_ENEMY], [21, TF.UNIT_ALLY], [23, 0x800], [25, TF.UNIT], [26, 0x4000], [35, 0x8], [45, TF.UNIT_ALLY], [53, TF.UNIT_ENEMY],
+  [57, 0x4], [61, TF.UNIT], [63, TF.UNIT], [64, TF.UNIT], [65, TF.UNIT], [66, TF.UNIT], [67, TF.UNIT], [68, TF.UNIT], [69, TF.UNIT],
+  [70, TF.UNIT], [71, TF.UNIT], [74, TF.UNIT], [75, TF.UNIT], [90, TF.UNIT], [95, 0x100000],
+]);
+/**
+ * SpellInfo::GetExplicitTargetMask (_InitializeExplicitTargetMask SI l.3029–3055): Spell.dbc's Targets, and each effect's TargetA and
+ * TargetB of reference TARGET (TARGET_REFERENCE_FLAGS). The other references add no unit flag: the caster (1), a destination's area
+ * (16, 31, 34), destinations at the caster or a destination (18, 28, 29, 47, 76, 87); the location flags those add (SOURCE_LOCATION,
+ * DEST_LOCATION, SI l.130–150) are not built, as no rule here reads them. EFFECT_IMPLICIT_TARGET_EXPLICIT effects without targets
  * (l.3042–3052) are not built (effectTargets throws on target 0).
  */
 export function explicitTargetMask(spell: SpellInfo): number {
   let mask = spell.cast.targets ?? 0;
-  for (const e of spell.effects) for (const k of [e.target, e.targetB]) {
-    if (k === 6 || k === 53) mask |= TF.UNIT_ENEMY;
-    else if (k === 21) mask |= TF.UNIT_ALLY;
-    else if (k === 25) mask |= TF.UNIT;
-  }
+  for (const e of spell.effects) for (const k of [e.target, e.targetB]) mask |= TARGET_REFERENCE_FLAGS.get(k) ?? 0;
   return mask;
 }
 /**

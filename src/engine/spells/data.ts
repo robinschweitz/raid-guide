@@ -44,6 +44,16 @@ export interface CastData {
    * sends no SMSG_SPELL_GO of a triggered spell without a visual, a channel or a speed. Absent in a test's made-up record.
    */
   visual?: [number, number];
+  /**
+   * TargetCreatureType (Spell.dbc field 17) and SpellRange.dbc's minimum hostile and friendly range (fields 1–2); absent: 0. Only the
+   * client's tests read them (clientTargets.ts, which refuses them: Wow.exe 0x809610, 0x80bc80, 0x7ff480; S3c2 Task 2).
+   */
+  targetCreatureType?: number; minRange?: number; minRangeFriendly?: number;
+  /**
+   * EffectImplicitTargetA 1–3 as Spell.dbc has them (fields 86–88), before AzerothCore's corrections and for effects without an Effect
+   * too, which `effects` drops: the client's tests read them (clientTargets.ts; Heart Strike's third is 25). Absent in a made-up record.
+   */
+  implicitTargetsA?: [number, number, number];
 }
 export interface SpellRecord {
   name: string; rank: string; attributes: number; family: number; familyFlags: [number, number, number]; school: number; effects: EffectData[]; cast?: CastData;

@@ -283,7 +283,18 @@ interface SpellOut {
     /** CasterAuraState, TargetAuraState, CasterAuraStateNot, TargetAuraStateNot (fields 20–23; CheckCast S l.5997–6001, CheckTarget). */
     auraStates: [number, number, number, number];
     /** SpellVisual (fields 131–132): Spell::IsNeedSendToClient (S l.8469–8476) sends no SMSG_SPELL_GO of a triggered spell without one. */
-    visual: [number, number] };
+    visual: [number, number];
+    /**
+     * TargetCreatureType (field 17) and SpellRange.dbc's minimum hostile and friendly range (fields 1–2), omitted when 0: the client's
+     * target and range tests read them (Wow.exe 0x809610, 0x80bc80, 0x7ff480); the engine's adapter (clientTargets.ts) refuses them
+     * (S3c2 Task 2).
+     */
+    targetCreatureType?: number; minRange?: number; minRangeFriendly?: number;
+    /**
+     * EffectImplicitTargetA 1–3 as Spell.dbc has them (fields 86–88): before AzerothCore's corrections, and for effects without an
+     * Effect too (Heart Strike's third, 25), as the client's tests read them (0x80c790 the first, 0x809610 all three; S3c2 Task 2).
+     */
+    implicitTargetsA: [number, number, number] };
 }
 const spells: Record<number, SpellOut> = {};
 // Spell.dbc (3.3.5a 12340): 4 Attributes, 12 Stances, 14 StancesNot, 68 EquippedItemClass, 69 its
@@ -417,6 +428,10 @@ const dbcRecord = (id: number, withCast: boolean): SpellOut | undefined => {
       // Spell::CheckCast's aura states (S l.5997–6001; Revenge 57823 reads [1, 0, 0, 0], Rune Strike 56815 [0, 0, 0, 0]).
       auraStates: [u(20), u(21), u(22), u(23)],
       visual: [u(131), u(132)],
+      implicitTargetsA: [u(86), u(87), u(88)],
+      ...(u(17) ? { targetCreatureType: u(17) } : {}),
+      ...(range !== undefined && spellRanges.f32(range, 1) ? { minRange: spellRanges.f32(range, 1) } : {}),
+      ...(range !== undefined && spellRanges.f32(range, 2) ? { minRangeFriendly: spellRanges.f32(range, 2) } : {}),
       ...(runeCosts.row(u(226)) !== undefined ? { runeCost: [1, 2, 3, 4].map((c) => runeCosts.u32(runeCosts.row(u(226))!, c)) as [number, number, number, number] } : {}),
     };
   }
@@ -490,6 +505,7 @@ if (missing.length) {
         facing: v("FacingCasterFlags"), casterAuraSpell: v("CasterAuraSpell"), preventionType: v("PreventionType"),
         auraStates: [v("CasterAuraState"), v("TargetAuraState"), v("ExcludeCasterAuraState"), v("ExcludeTargetAuraState")],
         visual: [v("SpellVisualID_1"), v("SpellVisualID_2")],
+        implicitTargetsA: [v("ImplicitTargetA_1"), v("ImplicitTargetA_2"), v("ImplicitTargetA_3")],
         ...(runes !== undefined ? { runeCost: [1, 2, 3, 4].map((c) => runeCosts.u32(runes, c)) as [number, number, number, number] } : {}),
       };
     }
