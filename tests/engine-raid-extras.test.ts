@@ -1,4 +1,4 @@
-// S5b Tasks 27–29: Focus Magic, Renewed Hope, Inspiration, Fel Intelligence in the default raid (behind s5b: ["extras"] until Task 32).
+// S5b Tasks 27–29: Focus Magic, Renewed Hope, Inspiration, Fel Intelligence in the default raid (on since Task 32's declared golden step).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -11,7 +11,7 @@ import type { World } from "../src/engine/types.ts";
 import type { System } from "../src/engine/world.ts";
 
 const golden = () => JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
-const build = (book: Playbook) => buildScenario({ playbook: book, start: "pull", difficulty: "10n", seed: 1, s5b: ["extras"] });
+const build = (book: Playbook) => buildScenario({ playbook: book, start: "pull", difficulty: "10n", seed: 1 });
 const unit = (world: World, name: string) => world.units.find((u) => u.name === name)!;
 /** Runs until the boss is engaged, then `ms` more. */
 const afterPull = (world: World, systems: readonly System[], ms: number) => {
@@ -28,13 +28,12 @@ test("Focus Magic's default target is mod-playerbots' (MageActions.cpp l.113–1
   assert.equal(focusMagicTargetOf(noCaster, "Almaamanar"), "Stalorent", "else the first healer");
 });
 
-test("without the option nobody holds Focus Magic", () => {
-  const { world } = buildScenario({ playbook: golden(), start: "pull", difficulty: "10n", seed: 1 });
-  assert.ok(!world.units.some((u) => u.received?.some((r) => r.spell === 54646)));
-});
-
 test("Stellena holds 54646 from Almaamanar (+3 % spell crit in her sheet); nobody else does", () => {
-  const plain = buildScenario({ playbook: golden(), start: "pull", difficulty: "10n", seed: 1 }).world;
+  // Her sheet without it: the playbook puts Almaamanar's Focus Magic on Yegos.
+  const elsewhere = golden();
+  elsewhere.buffs = { focusMagic: { Almaamanar: "Yegos" } };
+  const plain = build(elsewhere).world;
+  assert.ok(!unit(plain, "Stellena").received!.some((r) => r.spell === 54646));
   const { world } = build(golden());
   const al = unit(world, "Almaamanar");
   for (const u of world.units.filter((x) => x.kind === "player")) assert.equal(u.received!.some((r) => r.spell === 54646 && r.from === al.id), u.name === "Stellena", u.name);
@@ -118,8 +117,6 @@ test("Fel Intelligence from Stellena's felhunter [I at her place]: the raid with
   const st = unit(world, "Stellena");
   for (const u of world.units.filter((x) => x.kind === "player"))
     assert.equal(u.received!.some((r) => r.spell === 57567 && r.from === st.id), dist3(u.pos, u.z, st.pos, st.z) <= 100, u.name);
-  const plain = buildScenario({ playbook: golden(), start: "pull", difficulty: "10n", seed: 1 }).world;
-  assert.ok(!plain.units.some((u) => u.received?.some((r) => r.spell === 57567)), "without the option: none");
   kill(world, st);
   run(world, 600, systems);
   assert.ok(!world.units.some((u) => u.received?.some((r) => r.spell === 57567)));

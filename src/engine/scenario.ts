@@ -49,12 +49,6 @@ export interface ScenarioOptions {
   casters?: boolean;
   /** The rotations by KITS key (S1d's editor passes the one being edited); absent: rotations.ts ROTATIONS. */
   rotations?: Readonly<Record<string, ResolvedRotation>>;
-  /**
-   * S5b's changes of the default raid before their declared golden steps (docs/superpowers/plans/2026-12-05-raid-buffs-s5b.md Tasks 31,
-   * 32): "judgements" (each paladin's judgement), "extras" (Renewed Hope, Inspiration, Focus Magic, Fel Intelligence). Absent: neither.
-   * The declared steps remove the option.
-   */
-  s5b?: readonly ("judgements" | "extras")[];
 }
 
 
@@ -186,7 +180,7 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   if (ground) for (const unit of inWorld(world)) unit.z = ground(unit.pos.x, unit.pos.y, module.room.probe) ?? module.room.floor;
   // The raid's buffs and their area auras, and the boss debuffs, from its composition (raidBuffs.ts, S5a3–S5a4): health and mana full
   // after them.
-  initRaidBuffs(world, options.s5b ?? []);
+  initRaidBuffs(world);
   run.nextTick = 0;
   return { world, systems: systemsFor(module) };
 }

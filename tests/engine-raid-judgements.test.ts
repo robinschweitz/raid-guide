@@ -12,12 +12,7 @@ import { DEFAULT_RAID } from "../src/engine/raid.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 
 const golden = () => JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
-const build = (book: Playbook, s5b: ("judgements" | "extras")[] = ["judgements"]) => buildScenario({ playbook: book, start: "pull", difficulty: "10n", seed: 1, s5b });
-
-test("without the option nothing changes: no judgement debuff on the boss", () => {
-  const { world } = build(golden(), []);
-  assert.ok(!world.units.find((u) => u.kind === "boss")!.auras.some((a) => a.spell === 20186 || a.spell === 20185));
-});
+const build = (book: Playbook) => buildScenario({ playbook: book, start: "pull", difficulty: "10n", seed: 1 });
 
 test("default: Durgur's Judgement of Wisdom on the boss from the build, beside Judgements of the Just", () => {
   const { world } = build(golden());

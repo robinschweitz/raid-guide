@@ -37,7 +37,11 @@ test("only a paladin tank gets Sanctuary under Renewed Hope; with it 67480 from 
   const durgur = world.units.find((u) => u.name === "Durgur")!;
   const spells = durgur.received!.map((r) => `${r.spell}/${r.from}`);
   assert.ok(spells.includes(`25899/${durgur.id}`) && spells.includes(`67480/${durgur.id}`) && spells.includes(`68066/${durgur.id}`), spells.join(" "));
-  for (const u of world.units.filter((x) => x.kind === "player" && x !== durgur)) assert.ok(!u.received!.some((r) => r.spell === 67480 || r.spell === 68066), u.name);
+  // The others: no 67480; their 68066 is Renewed Hope's (63944 beside it, S5b Task 32), not Sanctuary's.
+  for (const u of world.units.filter((x) => x.kind === "player" && x !== durgur)) {
+    assert.ok(!u.received!.some((r) => r.spell === 67480), u.name);
+    assert.equal(u.received!.some((r) => r.spell === 68066), u.received!.some((r) => r.spell === 63944), u.name);
+  }
 });
 
 test("no paladin, no blessing", () => {

@@ -1,0 +1,37 @@
+// Criterion 2 (the training design's engine criteria): a 30 s scenario runs in under 0.3 s.
+//
+// The measure is the engine's cost: the CPU time of the thread that runs it (process.threadCpuUsage, which leaves out V8's helper
+// threads, its concurrent GC and compiler), the least of five runs of the same scenario after a warm-up step. The limit stays 0.3 s.
+//
+// It runs alone, after the parallel suite (`npm test`: `node --test --test-concurrency=1 "tests/**/*.perf.ts"`), because no measure taken
+// inside the parallel suite was robust. Measured 5 Dec 2026 on the 6-core, 12-thread machine, HEAD of S5b:
+// - alone, the thread's CPU per run falls from about 300 ms (cold) through 220 to a steady 140–170 ms (the JIT's tiers);
+// - with `npm test` running beside it (node --test starts availableParallelism − 1 = 11 test processes), the same thread took a steady
+//   330–410 ms per run even after six runs: 2.3 times as much CPU for the same work. Every logical CPU is busy, so the engine's thread
+//   shares its core with a hyper-threaded sibling (each runs at roughly half to two thirds of a core), the cores run at the lower all-core
+//   clock, and the other processes evict its caches; V8's compiler threads, starved too, deliver optimised code later. All of this lands
+//   in the thread's own CPU time, so neither the thread clock nor the minimum of repeated runs removes it (the minimum only removes
+//   bursts, and this load is sustained). Wall time and event-loop utilisation see the same slowdown and the waiting besides.
+// Windows charges thread time in clock ticks of 15.6 ms, so a single run reads to within one tick.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { buildScenario } from "../src/engine/scenario.ts";
+import { run, step } from "../src/engine/world.ts";
+import type { Playbook } from "../src/engine/playbook.ts";
+
+const playbook: Playbook = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8"));
+
+test("criterion 2: a 30 s scenario runs in under 0.3 s", () => {
+  const runs: number[] = [];
+  for (let k = 0; k < 5; k++) {
+    const { world, systems } = buildScenario({ seed: 1, start: "storm", difficulty: "10n", playbook });
+    step(world, systems); // warm-up of the code paths
+    const t0 = process.threadCpuUsage();
+    run(world, 30000, systems);
+    const used = process.threadCpuUsage(t0);
+    runs.push((used.user + used.system) / 1000);
+  }
+  const ms = Math.min(...runs);
+  assert.ok(ms < 300, `took ${ms.toFixed(0)} ms of the thread's CPU at least (runs: ${runs.map((x) => x.toFixed(0)).join(", ")} ms)`);
+});

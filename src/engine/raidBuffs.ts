@@ -50,18 +50,16 @@ export interface RaidProvision extends Provision { owner: number; amounts: Recor
  *   named in FIXED_SHARE (an unnamed one is an error in the data).
  * A model member gives all of its provisions. Amounts: each as its owner casts it (castAmounts: its spell mods, a debuff's per-level part).
  * What a member would bring that S5a does not build is not here: missingProvisions.
- * S5b (`s5b`, ScenarioOptions.s5b until the declared golden steps): "judgements" adds each paladin's judgement debuff, "extras" a mage's
- * Focus Magic, a model priest's Renewed Hope and Inspiration, a warlock's Fel Intelligence.
+ * S5b's provisions: each paladin's judgement debuff, a mage's Focus Magic, a model priest's Renewed Hope and Inspiration, a warlock's Fel
+ * Intelligence (on since the declared golden steps, docs/superpowers/plans/2026-12-05-raid-buffs-s5b.md Tasks 31 and 32).
  */
-export function raidProvisions(world: World, s5b: readonly string[] = []): RaidProvision[] {
+export function raidProvisions(world: World): RaidProvision[] {
   const out: RaidProvision[] = [];
   for (const u of inWorld(world)) {
     if (u.kind !== "player" || !u.cls || !u.role || !u.sheet) continue;
     const key = `${u.cls}:${u.role}`;
     const runner = casterState(u) !== undefined;
     for (const p of providersOf(key)) {
-      // Fel Intelligence (S5b Task 29): the table holds it; the default raid gives it with "extras" until the declared golden step.
-      if (p.spell === FEL_INTELLIGENCE && !s5b.includes("extras")) continue;
       let fixed = false;
       if (runner && p.kind !== "area") {
         if (p.source === "proc" || p.source === "hand") continue;
@@ -73,20 +71,20 @@ export function raidProvisions(world: World, s5b: readonly string[] = []): RaidP
     }
     // The playbook's judgement [Fable, S5b]: one debuff per paladin, kept on the boss and the adds as the table's debuffs (keepDebuff).
     // No paladin runs on the spell runner (KITS), so a judgement is never a runner's fixed share.
-    if (s5b.includes("judgements") && u.cls === "paladin") {
+    if (u.cls === "paladin") {
       if (runner) throw new Error(`${u.name}: a runner paladin's judgement is not built (no paladin kit)`);
       const j = JUDGEMENT_DEBUFFS[world.playbook?.buffs?.judgements?.[u.name] ?? DEFAULT_JUDGEMENT];
       out.push({ spell: j.debuff, via: j.judgement, kind: "debuff", reach: "enemy", effects: [{ i: 0, radius: 0 }], duration: recordOf(j.debuff)!.cast!.duration,
         source: "hand", script: j.script, owner: u.id, amounts: castAmounts(u.sheet, j.debuff), fixed: false });
     }
-    // A mage's Focus Magic (S5b Task 27, with "extras"): a single cast buff on the playbook's target (initRaidBuffs). Almaamanar's kit
+    // A mage's Focus Magic (S5b Task 27): a single cast buff on the playbook's target (initRaidBuffs). Almaamanar's kit
     // does not cast it and the provision is the playbook's, so it is no runner's fixed share.
-    if (s5b.includes("extras") && deferredOf(key).some((d) => d.spell === FOCUS_MAGIC)) {
+    if (deferredOf(key).some((d) => d.spell === FOCUS_MAGIC)) {
       out.push({ spell: FOCUS_MAGIC, via: FOCUS_MAGIC, kind: "cast", reach: "raid", effects: [{ i: 0, radius: 0 }], duration: recordOf(FOCUS_MAGIC)!.cast!.duration,
         source: "hand", script: "spell_mage_focus_magic (MAG l.581–622)", single: true, owner: u.id, amounts: castAmounts(u.sheet, FOCUS_MAGIC), fixed: false });
     }
     // Renewed Hope's raid cast and Inspiration's single one, from a model priest (modelProcs.ts) [Fable, 2 Dec 2026; 5 Dec 2026].
-    if (s5b.includes("extras")) for (const d of deferredOf(key).filter((x) => x.spell === RENEWED_HOPE_BUFF || x.spell === INSPIRATION)) {
+    for (const d of deferredOf(key).filter((x) => x.spell === RENEWED_HOPE_BUFF || x.spell === INSPIRATION)) {
       if (runner) throw new Error(`${u.name}: a runner priest's ${d.spell} is not built (no priest kit)`);
       const rec = recordOf(d.spell)!;
       out.push({ spell: d.spell, via: d.via, kind: "cast", reach: "raid", effects: rec.effects.map((e) => ({ i: e.i, radius: e.radius })), duration: rec.cast!.duration,
@@ -138,8 +136,6 @@ const ownPassives = (unit: Unit): number[] => (unit.sheet?.auras ?? []).filter((
 const isCast = (p: Provision): boolean => p.kind === "cast" || p.kind === "blessing";
 /** Cast buffs that do not arrive at the build (initRaidBuffs): their own moment gives them (Heroism: the playbook's rule, heroism.ts). */
 const LATER: ReadonlySet<number> = new Set([HEROISM, RENEWED_HOPE_BUFF]);
-/** Fel Intelligence, the felhunter's raid aura (providers.ts HAND_PROVIDERS, S5b Task 29). */
-const FEL_INTELLIGENCE = 57567;
 /** A spell of the chain whose first rank is `first` (a provision's `requires` is a first rank, any rank satisfies it). */
 const ofChain = (spell: number, first: number): boolean => firstRankOf(spell) === first;
 
@@ -317,12 +313,12 @@ export function assignBlessings(world: World, provisions: readonly RaidProvision
  * (mapDebuffs, S5a4); health and mana full (the raid buffed before the pull). What a member would bring that S5a does not build is a `notBuilt` event each; the run goes on [Fable,
  * 2 Dec 2026].
  */
-export function initRaidBuffs(world: World, s5b: readonly string[] = []): void {
+export function initRaidBuffs(world: World): void {
   const run = world.run!;
   const players = inWorld(world).filter((u) => u.kind === "player");
   // Each sheet its own (no received set): own passives are what it holds without received buffs (resolveReceived reads them).
   for (const u of players) setReceived(world, u, [], world.time);
-  const provisions = raidProvisions(world, s5b);
+  const provisions = raidProvisions(world);
   const cast: Record<number, CastHeld[]> = {};
   for (const u of players) cast[u.id] = provisions.filter((p) => p.kind === "cast" && !p.single && !LATER.has(p.spell) && (p.reach === "raid" || world.units[p.owner]!.group === u.group))
     .map((p) => ({ spell: p.spell, from: p.owner, at: world.time }));
@@ -335,7 +331,7 @@ export function initRaidBuffs(world: World, s5b: readonly string[] = []): void {
     const target = players.find((u) => u.name === name);
     if (target) (cast[target.id] ??= []).push({ spell: FOCUS_MAGIC, from: mage.id, at: world.time });
   }
-  run.buffs = { provisions, cast, mapAt: world.time + UPDATE_TARGET_MAP_INTERVAL, s5b };
+  run.buffs = { provisions, cast, mapAt: world.time + UPDATE_TARGET_MAP_INTERVAL };
   // Renewed Hope from each priest that gives it (S5b Task 28): the raid is shielded before the pull (spec "They are up from the pull").
   for (const p of provisions.filter((x) => x.spell === RENEWED_HOPE_BUFF)) renewedHopeFrom(world, world.units[p.owner]!);
   for (const m of missingProvisions(world)) emit(world, { e: "notBuilt", unit: m.owner, spell: m.spell, why: m.why });
@@ -353,7 +349,7 @@ export const raidBuffs: System = (world) => {
   const b = world.run?.buffs;
   if (!b) return;
   // The model rates of S5b's extras (modelProcs.ts [I]) first: they change held auras and cast lists (`dirty`).
-  if (b.s5b.includes("extras")) { focusMagicRate(world); priestRates(world); }
+  focusMagicRate(world); priestRates(world);
   let changed = false;
   for (const [id, list] of Object.entries(b.cast)) {
     const kept = list.filter((r) => r.until === undefined || r.until > world.time);

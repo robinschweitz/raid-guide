@@ -5058,3 +5058,78 @@ is Valdris's damage: the white swing 1216 → 1402 (Expose Armor and Faerie Fire
 - Checked in the browser (training page, Marrowgar 10N, enGB and deDE): the boss and target frames list Heart of the Crusader,
   Vindication, Judgements of the Just, Expose Armor, Savage Combat, Shadow Mastery, Faerie Fire and Earth and Moon (deDE: Herz des
   Kreuzfahrers … Erde und Mond). Not checked in the browser: the fight's later debuffs on adds (the tests and sims cover them).
+
+## Raid buffs S5b: the playbook's choices, Heroism, the model procs (5 Dec 2026)
+
+Plan `docs/superpowers/plans/2026-12-05-raid-buffs-s5b.md`. Tasks 21–30 are committed (460792a); Task 34 completes this section.
+
+### The declared golden steps (Tasks 31–32)
+
+Both steps are written; no boss that died stopped dying, and every first difference has its category. Everyone starts at full health
+and mana in all 15 sim builds after each step. The working files are in `.golden-before/s5b1` and `s5b2` (git-ignored).
+
+**Task 31: the judgements are on.** `raidProvisions` gives every paladin's judgement; the option keeps only `extras`. The first
+difference of all 36 runs is (a): Durgur's 20186 on Marrowgar at the build. With the judgement events set aside, the next difference is:
+- (b) in 24 runs (seeds 1 and 7, and pull seed 42): Almaamanar's first 20268 energize (65 mana, 2 % of his base mana), at 6.55 s or
+  11.15 s;
+- (d) "random draws of proc rolls" [Fable, 5 Dec 2026] in 12 runs (pull seed 7, storm and spikes seed 42): Marrowgar's swing at Valdris
+  turns from a hit into a miss, at 7.6 s or 14.6 s. Almaamanar's Fireball and Living Bomb hits that do not proc still roll 20186's
+  chance on the holder's stream (procs.ts l.295, `unitRng` of the boss), which his own swings also use (melee.ts l.692). Valdris's hits
+  draw nothing: the script's check refuses runic power before the roll.
+
+| Fight (seeds 1 / 7 / 42) | Before | After |
+| --- | --- | --- |
+| Marrowgar 10N | 279.6 / 299.8 / 291.3 s | 294.8 / 285.6 / 300.3 s |
+| Marrowgar 25H | wipe at 76 / 66 / 66 % | wipe at 51 / 61 / 66 % |
+| Deathwhisper 10N | 298.4 / 341.2 (2 deaths) / 291.1 s | 302.4 / 281.7 / 304.2 s |
+| Deathwhisper 10H | wipe at 100 % (296 / 314 / 143 s) | wipe at 100 % (96 / 283 / 186 s) |
+| Saurfang 10N | 332.6 / 342.3 / 308.7 s | 335.2 / 327.4 / 333.8 s |
+
+- Almaamanar gets 13–95 energizes a fight (845–6175 mana, 265–1300 a minute). Deathwhisper 10N: he spent 96 / 83 / 16 s under 10 %
+  mana before, 1 / 16 / 0 s after. Saurfang still runs him dry (94–149 s under 10 %). Marrowgar never did (lowest 30 %).
+- The other changes come from (d): the boss's stream moves from the first unproc'd hit on. Deathwhisper 10H seed 1 wipes at 96 s, not
+  296 s: Dominate Mind's second target is Durgur, not Yegos, and a Deformed Fanatic's 70670 hits kill Stalorent, Almaamanar, Ocnan and Stellena at 77–78 s. Before, the
+  first deaths were Teresa and Kalexand at 124.5 s.
+
+**Task 32: Renewed Hope, Inspiration, Focus Magic and Fel Intelligence are on.** The `s5b` option and `RunState.buffs.s5b` are removed.
+The first difference of all 36 runs is (a): 63944 on Valdris at the build. With the build's `received` events set aside, the next one is:
+- (b) in 24 runs: Marrowgar's swing at Valdris 3 % lower (5167 → 5012, 5354 → 5194; 68066);
+- (c) in 12 runs (seed 1): Almaamanar's 54648 from Stellena (the model rate) at 3.25 s or 10.25 s.
+
+| Fight (seeds 1 / 7 / 42) | Before | After |
+| --- | --- | --- |
+| Marrowgar 10N | 294.8 / 285.6 / 300.3 s | 286.0 / 254.8 / 287.8 s |
+| Marrowgar 25H | wipe at 51 / 61 / 66 % | wipe at 43 / 64 / 66 % |
+| Deathwhisper 10N | 302.4 / 281.7 / 304.2 s | 275.1 / 386.0 (2 deaths) / 315.3 s |
+| Deathwhisper 10H | wipe at 100 % (96 / 283 / 186 s) | wipe at 100 % (96 / 282 / 301 s) |
+| Saurfang 10N | 335.2 / 327.4 / 333.8 s | 302.0 / 309.8 / 330.1 s |
+
+- Focus Magic's return keeps 54648 on Almaamanar 81–84 % of the fight. In Saurfang seed 1 his crits went from 33 % to 39 %, his Master of
+  Elements mana from 14 577 to 16 943, and his Evocation from half (8320) to full (16 640). He spent 72 s under 10 % mana, not 149 s, and
+  his damage rose from 4748 to 6592 dps.
+- Marrowgar 10N seed 7 (−31 s): the models deal the same damage per active second. They stood idle 21 s, not 50 s, after the Bone Storms
+  (Ocnan: 80–94, 175–196, 269–286 s before; 80–88, 175–190 s after), and the third storm ended with the kill. This follows from
+  the shifted streams; no buff reaches a model's output.
+- Deathwhisper 10N seed 7 (+104 s, 2 deaths): Teresa and Kalexand die at 153.1 s to a Cult Fanatic's two 70670 hits. They died the same
+  way at HEAD before Task 31 (341.2 s). The hits are now 3 % lower (15 494 → 15 029), which is still not enough. With two fewer damage dealers,
+  Almaamanar spends 238 s under 10 % mana.
+- Two tests followed the default raid:
+  - `engine-raid-blessings` now allows Renewed Hope's 68066 beside 63944 on the other members (67480 is still Durgur's alone);
+  - `engine-saurfang`'s swing range spans Inspiration's −10 %: the test read the last sheet, and a crit landed while Valdris did not hold
+    it.
+
+**Criterion 2 (a 30 s scenario in under 0.3 s) runs alone after the parallel suite.** It is now `tests/engine-speed.perf.ts`;
+`npm test` runs `node --test --test-concurrency=1 "tests/**/*.perf.ts"` after the main suite. Why the thread's minimum of three runs still
+failed under load (measured 5 Dec 2026):
+- Alone, the thread's CPU per run falls from about 300 ms (cold) through 220 ms to a steady 140–170 ms. That is up from 82–98 ms in
+  November, as the engine has grown (S5's raid buffs, the runners).
+- With `npm test` beside it (11 test processes on 6 cores and 12 threads), the same thread took a steady 330–410 ms per run, even after
+  six runs:
+  - each runner shares its core with a hyper-threaded sibling;
+  - the cores drop to the all-core clock;
+  - the other processes evict its caches;
+  - V8's starved compiler threads deliver optimised code later.
+
+  All of this is the thread's own CPU time. The minimum removes bursts, but not this sustained load. Wall time and event-loop
+  utilisation measure the same slowdown and add the waiting.
+- The limit stays 0.3 s; the test now takes the minimum of five runs. In the full run it passes alone (1.34 s for five runs).

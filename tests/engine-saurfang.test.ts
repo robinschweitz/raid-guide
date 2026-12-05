@@ -12,6 +12,7 @@ import { SAURFANG } from "../src/engine/bosses/saurfang/script.ts";
 import { ground } from "../src/engine/bosses/saurfang/ground.ts";
 import { AUTO_ATTACK } from "../src/engine/spells/melee.ts";
 import { ROTATIONS } from "../src/engine/rotations.ts";
+import { recordOf } from "../src/engine/spells/data.ts";
 
 const book = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;
 const S = SAURFANG.spells;
@@ -93,9 +94,13 @@ test("his swings: AzerothCore's weapon damage, (177.074 + 805 / 14) × 50.5 to 1
   const tank = world.units[him.target!]!;
   const sheet = tank.sheet!;
   const hits = eventsOf(world.events.slice(from), "damage").filter((e) => e.source === him.id && e.spell === AUTO_ATTACK && e.unit === tank.id);
-  const factor = 1.5 * (1 - armorReduction(tank, him.level)) * takenModifier(tank);
+  // Inspiration 15359 (MOD_DAMAGE_PERCENT_TAKEN physical, −10 %: a healer's crit, 15 s; in the default raid since S5b Task 32) comes and
+  // goes, and the sheet read here is the last one: the range spans the factor with and without it.
+  const inspiration = 1 + recordOf(15359)!.effects[0]!.points / 100;
+  const held = tank.received?.some((r) => r.spell === 15359) ?? false;
+  const factor = 1.5 * (1 - armorReduction(tank, him.level)) * takenModifier(tank) / (held ? inspiration : 1);
   // A normal hit lies in the weapon's range; a crit doubles it; a block takes the block value off.
-  for (const h of hits) assert.ok(h.amount >= Math.floor(11846 * factor) - sheet.blockValue - 1 && h.amount <= Math.ceil(16317 * factor * 2) + 1, `${h.amount}`);
+  for (const h of hits) assert.ok(h.amount >= Math.floor(11846 * factor * inspiration) - sheet.blockValue - 1 && h.amount <= Math.ceil(16317 * factor * 2) + 1, `${h.amount}`);
   // About 60 swings at 1 s: the share that lands is 1 − miss − dodge − parry − (level 83's 0.6 % off each avoidance).
   const avoided = (5 + sheet.missFromDefense - 0.3 + sheet.realDodge - 0.6 + sheet.realParry - 0.6) / 100;
   const expected = 60 * (1 - avoided);

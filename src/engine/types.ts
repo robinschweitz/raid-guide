@@ -245,8 +245,6 @@ export interface RunState {
   renewedHopeReady?: Record<number, number>;
   buffs?: {
     provisions: import("./raidBuffs.ts").RaidProvision[]; cast: Record<number, CastHeld[]>; mapAt: number;
-    /** S5b's options of this run (ScenarioOptions.s5b) until their declared golden steps. */
-    s5b: readonly string[];
     /** A cast list changed outside the system's own loop (modelProcs.ts's rates, S5b): the next step remaps. */
     dirty?: boolean;
   };

@@ -76,11 +76,11 @@ export function priestRates(world: World): void {
 /**
  * [I] A model healer's heal step at `target` (bots.ts) [Fable, 5 Dec 2026, question 4]: Inspiration (15363) on the healed target at the
  * cast rate times its spell crit, min(1, seconds × 1000 / MODEL_CAST_MS) × spell crit / 100; a crit gives the target 15359 from the
- * healer for its 15 s, replacing the healer's older one (a cast buff with `until`). Only with S5b's "extras".
+ * healer for its 15 s, replacing the healer's older one (a cast buff with `until`).
  */
 export function modelHeal(world: World, healer: Unit, target: Unit, seconds: number): void {
   const b = world.run?.buffs;
-  if (!b?.s5b.includes("extras") || !healer.sheet!.auras.includes(INSPIRATION_TALENT)) return;
+  if (!b || !healer.sheet!.auras.includes(INSPIRATION_TALENT)) return;
   if (!b.provisions.some((p) => p.owner === healer.id && p.spell === INSPIRATION)) return;
   if (next(unitRng(world, healer)) >= Math.min(1, (seconds * 1000) / MODEL_CAST_MS) * (healer.sheet!.spellCrit / 100)) return;
   const rec = recordOf(INSPIRATION)!;
