@@ -1,0 +1,106 @@
+// The provider table's rules and its hand-named parts (stage S5a1, docs/superpowers/specs/2026-12-02-raid-buffs-s5-design.md "How").
+// A leaf (no JSON import): tools/character-data.ts derives the table with these; the engine reads the result from characters.json
+// (data.ts providersOf). The derived table is checked against Fable's list (2 Dec 2026), which is its expected result, not its input.
+
+/** What a member brings: an area aura, a cast buff, a blessing (Greater by class, small as an override, S5a3), a debuff on the enemy. */
+export type ProvisionKind = "area" | "cast" | "blessing" | "debuff";
+export interface Provision {
+  /** The aura the receiver holds. */
+  spell: number;
+  /** The spell the member has that gives it (a talent, a known trainer spell, a form, a proc's talent). */
+  via: number;
+  kind: ProvisionKind;
+  /** Who receives it: the raid (65, 56, 61), the party (35; 20, 33, 37), the enemy (6). */
+  reach: "raid" | "party" | "enemy";
+  /** Its effects that reach others, each with its radius (yd; SpellEffectInfo::CalcRadius); a debuff's radius 0. A cast buff's effect
+   * without a target reaches only its caster and is left out (Horn of Winter's agility, Spell.cpp l.2077–2133). */
+  effects: { i: number; radius: number }[];
+  /** Its duration (SpellDuration.dbc, ms; −1 infinite): a finite cast buff runs out after its provider's death (S5a3). */
+  duration: number;
+  /** How it was found. */
+  source: "talent" | "glyph" | "trainer" | "form" | "proc" | "linked" | "hand";
+  /** An aura the receiver must hold from the same owner, any rank (a script's CheckAreaTarget, GetAuraOfRankedSpell). */
+  requires?: number;
+  /** A hand-named provider's AzerothCore script, file and lines. */
+  script?: string;
+  /** A small blessing (TARGET_UNIT_TARGET_ALLY 21): one member, a Greater Blessing's override (S5a3). */
+  single?: true;
+}
+/** A spell the derivation names but does not provide: S5b's (deferred) or what S5a does not build (notBuilt), with the reason. */
+export interface ProvisionNote { spell: number; via: number; why: string }
+/** One spell per SpellSpecific-per-caster kind (SI l.1447–1466), until S5b's playbook chooses. */
+export interface ProvisionChoice { specific: string; spells: number[]; chosen: number | null }
+
+/**
+ * The aura types a raid buff may carry that the sheet or the runner reads (SAD): MOD_DAMAGE_DONE 13, MOD_RESISTANCE 22, MOD_STAT 29,
+ * MOD_INCREASE_HEALTH 34, MOD_WEAPON_CRIT_PERCENT 52, MOD_SPELL_CRIT_CHANCE 57, HASTE_SPELLS 65, MOD_DAMAGE_PERCENT_DONE 79,
+ * MOD_POWER_REGEN 85, MOD_DAMAGE_PERCENT_TAKEN 87, MOD_ATTACK_POWER 99, MOD_RESISTANCE_PCT 101, MOD_POWER_REGEN_PERCENT 110,
+ * MOD_HEALING_PCT 118, MOD_RANGED_ATTACK_POWER 124, MOD_HEALING_DONE 135, MOD_HEALING_DONE_PERCENT 136, MOD_TOTAL_STAT_PERCENTAGE 137,
+ * MOD_MELEE_HASTE 138, MOD_BASE_RESISTANCE_PCT 142, MOD_RESISTANCE_EXCLUSIVE 143, MOD_ATTACK_POWER_PCT 166, MOD_RANGED_ATTACK_POWER_PCT
+ * 167, MOD_RATING 189, MOD_MELEE_RANGED_HASTE 192, MELEE_SLOW 193, MOD_CASTING_SPEED_NOT_STACK 216, MOD_CRIT_PCT 290.
+ */
+export const BUFF_AURAS: ReadonlySet<number> = new Set([13, 22, 29, 34, 52, 57, 65, 79, 85, 87, 99, 101, 110, 118, 124, 135, 136, 137, 138, 142, 143, 166, 167, 189, 192, 193, 216, 290]);
+/**
+ * The aura types a boss debuff may carry, with the sign that harms the target: armour (22, 101) and hit (MOD_HIT_CHANCE 54), attack power
+ * (99), attack and cast speed (138, 140 MOD_RANGED_HASTE, 192, 193, 216), healing taken (118) lower; damage taken (87), the attackers'
+ * spell crit (MOD_ATTACKER_SPELL_CRIT_CHANCE 179), their spell and weapon crit (197) and their spell hit (MOD_ATTACKER_SPELL_HIT_CHANCE
+ * 186) higher. One effect with a harmful sign and a base other than 0 makes a debuff; a base of 0 counts for 186 (Faerie Fire's, which a
+ * talent's spell mod sets) and for 138 (Judgements of the Just's, likewise).
+ */
+export const DEBUFF_AURAS: Readonly<Record<number, -1 | 1>> = { 22: -1, 101: -1, 54: -1, 99: -1, 138: -1, 140: -1, 192: -1, 193: -1, 216: -1, 118: -1, 87: 1, 179: 1, 197: 1, 186: 1 };
+/** Effects that make a spell more than a debuff (it deals or heals): SCHOOL_DAMAGE 2, HEALTH_LEECH 9, HEAL 10, WEAPON_DAMAGE_NOSCHOOL 17, WEAPON_PERCENT_DAMAGE 31, WEAPON_DAMAGE 58, NORMALIZED_WEAPON_DMG 121 (SD). */
+export const DAMAGE_EFFECTS: ReadonlySet<number> = new Set([2, 9, 10, 17, 31, 58, 121]);
+/** The periodic damage and leech auras: PERIODIC_DAMAGE 3, PERIODIC_LEECH 53, PERIODIC_DAMAGE_PERCENT 89 (SAD). */
+export const DAMAGE_AURAS: ReadonlySet<number> = new Set([3, 53, 89]);
+/**
+ * [I] Control auras: a spell carrying one is crowd control, not a raid debuff (SAD): MOD_POSSESS 2, MOD_CONFUSE 5, MOD_CHARM 6, MOD_FEAR 7,
+ * MOD_STUN 12, MOD_PACIFY 25, MOD_ROOT 26, MOD_SILENCE 27, SCHOOL_IMMUNITY 39, TRANSFORM 56, MOD_PACIFY_SILENCE 60, MOD_POSSESS_PET 128,
+ * AOE_CHARM 177.
+ */
+export const CONTROL_AURAS: ReadonlySet<number> = new Set([2, 5, 6, 7, 12, 25, 26, 27, 39, 56, 60, 128, 177]);
+/** Ally area targets (SD; SpellInfo.cpp's target table): the raid TARGET_UNIT_CASTER_AREA_RAID 56; the party 20, 33, 37; Greater Blessings 61. */
+export const RAID_TARGETS: ReadonlySet<number> = new Set([56]);
+export const PARTY_TARGETS: ReadonlySet<number> = new Set([20, 33, 37]);
+export const BLESSING_TARGET = 61, SINGLE_ALLY_TARGET = 21, ENEMY_TARGET = 6;
+/** [I] A cast buff kept up through a fight lasts at least this long (ms): Horn of Winter's 2 min is the shortest raid buff [Fable, 2 Dec 2026]. */
+export const CAST_BUFF_MIN_MS = 120000;
+/** SPELL_EFFECT_SUMMON 28 (SD), PERIODIC_ENERGIZE 24 (SAD): a totem; Replenishment's mana. */
+export const SUMMON = 28, PERIODIC_ENERGIZE = 24;
+
+/** Providers no effect shows, with their scripts (the talent's own effects are spell mods or dummies). */
+export const HAND_PROVIDERS: readonly (Provision & { script: string })[] = [
+  { spell: 68055, via: 53696, kind: "debuff", reach: "enemy", effects: [{ i: 0, radius: 0 }], duration: 20000, source: "hand",
+    script: "spell_pal_judgements_of_the_just (spell_paladin.cpp l.1844–1864, -53695) and a judgement's hit (l.991–994)" },
+  { spell: 63514, via: 20140, kind: "area", reach: "raid", effects: [{ i: 0, radius: 40 }], duration: -1, source: "hand", requires: 465,
+    script: "spell_pal_improved_devotion_aura (spell_paladin.cpp l.2097–2145, l.2331) casts 63514; its spell_pal_improved_devotion_aura_effect CheckAreaTarget (l.2146–2171, l.2335) needs the caster's Devotion Aura" },
+];
+
+/** Spells S5b brings, by spell, with the reason (the derivation lists them as deferred, never as providers). */
+export const DEFERRED: Readonly<Record<number, string>> = {
+  54646: "Focus Magic: its target is the playbook's (S5b)",
+  53338: "Hunter's Mark: S5b",
+  63944: "Renewed Hope: a model healer's proc rate (S5b with the judgements) [Fable, 2 Dec 2026]",
+  15359: "Inspiration: a model healer's proc rate (S5b) [Fable, 2 Dec 2026]",
+};
+
+/**
+ * One spell per SpellSpecific-per-caster kind (SI l.1447–1466) until S5b's playbook chooses [Fable, 2 Dec 2026: yes, with ASPECT]; the
+ * source is Fable's list of 2 Dec 2026. A hunter's aspect is the self aspect he wears (specs.ts SPECS self): Aspect of the Dragonhawk.
+ */
+export const CHOICE_DEFAULTS: Readonly<Record<string, Readonly<Record<string, number | null>>>> = {
+  paladin: { aura: 48942 },                 // Devotion Aura
+  warlock: { curse: null },                 // none: the default raid's 13 % spell damage taken is Earth and Moon's
+  hunter: { sting: null, aspect: 61847 },   // no sting; Aspect of the Dragonhawk (self), so Aspect of the Wild is no provider
+};
+
+/**
+ * [I] The runner characters' buffs and debuffs their kits do not cast yet (spec "Later classes take theirs over"), by KITS key: up from the
+ * pull while the runner lives, as a model provider's are. Each goes when its spell joins the kit. A runner's area auras (Abomination's
+ * Might, Tree of Life) are owned through areaAura.ts and its procs come from its talents (S5a3): neither is fixed share. The test derives
+ * the same list from the provider table (cast and non-proc, non-hand debuff provisions whose `via` the kit lacks).
+ */
+export const FIXED_SHARE: Readonly<Record<string, readonly number[]>> = {
+  "deathknight:tank": [57623],      // Horn of Winter (Valdris)
+  "druid:healer": [48470],          // Gift of the Wild (Khaonan; Faerie Fire's StancesNot holds Tree of Life)
+  "mage:ranged": [43002],           // Arcane Brilliance (Almaamanar)
+};

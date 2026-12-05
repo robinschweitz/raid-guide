@@ -5,6 +5,7 @@
 import data from "../../generated/characters.json" with { type: "json" };
 import type { CreatureCombat } from "../boss.ts";
 import type { World } from "../types.ts";
+import type { Provision, ProvisionChoice, ProvisionNote } from "../character/providers.ts";
 
 export interface EffectData {
   i: number; effect: number; aura: number; points: number; dieSides: number; perLevel: number; bonusMultiplier: number; target: number;
@@ -92,6 +93,12 @@ const D = data as unknown as {
   moduleCasts: Record<string, ModuleCast>; moduleSpells: Record<string, SpellRecord>; absentSpells: number[]; serverOnlySpells: number[];
   creatureEntries: Record<string, [number, number, number, number]>; creatureImmunities: Record<string, CreatureImmunity>;
   creatureCombat: Record<string, CreatureCombat>;
+  /** Stage S5a1: spell_group and spell_group_stack_rules as SpellMgr keeps them, the same-effect groups' aura types and shared (aura, misc)
+   * pairs, and each exported higher rank's first rank. */
+  spellGroups?: Record<string, number[]>; spellGroupRules?: Record<string, number>; sameEffectAuras?: Record<string, number[]>;
+  sameEffectSharedMisc?: Record<string, [number, number][]>; sameEffectTies?: Record<string, Record<string, [number, number][]>>; firstRanks?: Record<string, number>;
+  /** Stage S5a1 Task 4: the provider table by "class:role" (tools/character-data.ts). */
+  providers?: Record<string, Provision[]>; deferred?: Record<string, ProvisionNote[]>; notBuilt?: Record<string, ProvisionNote[]>; choices?: Record<string, ProvisionChoice[]>;
 };
 /** A CONDITION_SOURCE_TYPE_SPELL_PROC row (ConditionMgr: ConditionTarget 0 the actor, 1 the action target, SA l.2325). */
 export interface ProcCondition { target: number; type: number; value1: number; value2: number; negative: boolean; elseGroup: number }
@@ -390,6 +397,45 @@ export function scriptNameOf(id: number): string | undefined {
 export const rankOf = (id: number): number => D.ranks[id] ?? 0;
 /** A chain by its first rank (SpellMgr::GetSpellWithRank reads it). */
 export const chainOf = (first: number): readonly number[] => D.rankChains[first] ?? [];
+
+/**
+ * SpellInfo::GetFirstRankSpell (SpellMgr::GetFirstSpellInChain): the chain's first rank, an exported spell outside a chain itself. A spell
+ * the export does not carry is an error (its chain is unknown here), as is an export without the map.
+ */
+export function firstRankOf(id: number): number {
+  if (!D.firstRanks) throw new Error("characters.json has no firstRanks (run node tools/character-data.ts)");
+  const first = D.firstRanks[id];
+  if (first !== undefined) return first;
+  if (!D.spells[id]) throw new Error(`spell ${id} is not exported: its first rank is unknown (tools/character-data.ts)`);
+  return id;
+}
+/** The provider table by "class:role" (tools/character-data.ts, S5a1); a key without an entry, or an export without the table, is an error. */
+export function providersOf(key: string): readonly Provision[] {
+  const list = D.providers?.[key];
+  if (!list) throw new Error(`no providers for ${key} in characters.json (run node tools/character-data.ts)`);
+  return list;
+}
+const tableOf = <T>(table: Record<string, T[]> | undefined, name: string, key: string): readonly T[] => {
+  if (!table) throw new Error(`characters.json has no ${name} (run node tools/character-data.ts)`);
+  if (!D.providers?.[key]) throw new Error(`no providers for ${key} in characters.json (run node tools/character-data.ts)`);
+  return table[key] ?? [];
+};
+/** The spells S5b brings for a class and role, with the reason (providers.ts DEFERRED). */
+export const deferredOf = (key: string): readonly ProvisionNote[] => tableOf(D.deferred, "deferred", key);
+/** What a class and role would bring that S5a does not build (totems, an area aura of finite duration, ...): a run logs each (S5a3). */
+export const notBuiltOf = (key: string): readonly ProvisionNote[] => tableOf(D.notBuilt, "notBuilt", key);
+/** One spell per SpellSpecific-per-caster kind (a paladin's aura, a curse, a sting, an aspect), with its default until S5b. */
+export const choicesOf = (key: string): readonly ProvisionChoice[] => tableOf(D.choices, "choices", key);
+/** spell_group and spell_group_stack_rules as SpellMgr loads them (stacking.ts reads them; SM l.1712–1968). */
+export function spellGroupData(): {
+  groups: Readonly<Record<number, readonly number[]>>; rules: Readonly<Record<number, number>>;
+  sameEffect: Readonly<Record<number, readonly number[]>>; sharedMisc: Readonly<Record<number, readonly (readonly [number, number])[]>>;
+  /** The rule-3 groups whose aura-type guess ties (SM l.1890–1899: the hash order decides): each tied aura type with its shared pairs. */
+  ties: Readonly<Record<number, Readonly<Record<number, readonly (readonly [number, number])[]>>>>;
+} {
+  if (!D.spellGroups || !D.spellGroupRules || !D.sameEffectAuras || !D.sameEffectSharedMisc || !D.sameEffectTies) throw new Error("characters.json has no spell groups (run node tools/character-data.ts)");
+  return { groups: D.spellGroups, rules: D.spellGroupRules, sameEffect: D.sameEffectAuras, sharedMisc: D.sameEffectSharedMisc, ties: D.sameEffectTies };
+}
 
 /** Tests only: the definitions in force per spell, newest last, and the real data under them. */
 const testLayers = new Map<number, {

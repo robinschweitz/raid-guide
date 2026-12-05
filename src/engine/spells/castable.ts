@@ -17,6 +17,7 @@ import { applyModF, auraEffectsOf, isAffected, OP, type CastContext } from "./mo
 import { castTimeOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState } from "./state.ts";
 import { checkRuneCost } from "./runes.ts";
+import { checkShapeshiftWith } from "./shapeshift.ts";
 import { checkChannelCastTime, checkEffects, explicitTargetMask, hasSwiftmendState, inRange, isAllyAreaAtTarget, isChanneled, isMoving, takesUnitTarget } from "./cast.ts";
 import { isValidAssistTarget } from "./friendly.ts";
 import { pointDistSq } from "./area.ts";
@@ -108,10 +109,6 @@ function destOf(world: World, spell: SpellInfo, point: Vec, unit: Unit | undefin
 /** SPELL_INTERRUPT_FLAG_MOVEMENT (SpellDefines.h l.34), SPELL_ATTR5_ALLOW_ACTION_DURING_CHANNEL (SD l.555). */
 const INTERRUPT_MOVEMENT = 0x1, ALLOW_ACTION_DURING_CHANNEL = { ex: 5, bit: 0x00000001 };
 
-/** SPELL_ATTR0_NOT_SHAPESHIFTED 0x10000 (SD l.386), SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED 0x80000 (SD l.463). */
-const NOT_SHAPESHIFTED = { ex: 0, bit: 0x00010000 }, ALLOW_WHILE_NOT_SHAPESHIFTED = { ex: 2, bit: 0x00080000 };
-/** SpellShapeshiftForm.dbc's flags1: SHAPESHIFT_FLAG_STANCE 0x1, SHAPESHIFT_FLAG_CAN_ONLY_CAST_SHAPESHIFT_SPELLS 0x400 (UnitDefines.h l.107, l.117). */
-const SHAPESHIFT_FLAG_STANCE = 0x1, CAN_ONLY_CAST_SHAPESHIFT_SPELLS = 0x400;
 /** SPELL_AURA_MOD_IGNORE_SHAPESHIFT 275 (SpellAuraDefines.h l.338). */
 const MOD_IGNORE_SHAPESHIFT = 275;
 
@@ -125,14 +122,12 @@ const MOD_IGNORE_SHAPESHIFT = 275;
  * flags1 2257 hold SHAPESHIFT_FLAG_STANCE: no kit spell is refused in it.
  */
 export function checkShapeshift(spell: SpellInfo, form: number): "shapeshift" | null {
+  // The body is spells/shapeshift.ts's (one check with tools/character-data.ts's provider table, stage S5a1). formFlagsOf throws for a
+  // form no spec takes, so it is read only for a form the Stances masks leave undecided, as before.
   const mask = form ? 1 << (form - 1) : 0;
   if (mask & spell.stancesNot) return "shapeshift";
   if (mask & spell.stances) return null;
-  const flags = form ? formFlagsOf(form) : 0;
-  if (form && !(flags & SHAPESHIFT_FLAG_STANCE)) { if (hasAttr(spell, NOT_SHAPESHIFTED) || spell.stances !== 0) return "shapeshift"; }
-  else if (!hasAttr(spell, ALLOW_WHILE_NOT_SHAPESHIFTED) && spell.stances !== 0) return "shapeshift";
-  if (flags & CAN_ONLY_CAST_SHAPESHIFT_SPELLS) return "shapeshift";
-  return null;
+  return checkShapeshiftWith({ stances: spell.stances, stancesNot: spell.stancesNot, attributes: spell.attributes, attributesEx: spell.cast.attributesEx }, form, form ? formFlagsOf(form) : 0);
 }
 
 /**

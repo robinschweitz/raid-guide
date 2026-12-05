@@ -15,10 +15,15 @@ import { loadGatewayConfig } from "../src/gateway/config.ts";
 import { ClientFiles } from "../src/gateway/ClientFiles.ts";
 import { SpellRecords } from "../src/gateway/SpellRecords.ts";
 import { allSheetEntries, ENHANCEMENTS } from "../src/training/Gear.ts";
+import { CLASS_RACES } from "../src/training/Looks.ts";
 import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
 import { EFFECT_CASTS, SCRIPT_CASTS, SCRIPT_RANK_CHAINS } from "../src/engine/spells/scripts/casts.ts";
 import { MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES } from "../src/engine/bosses/entries.ts";
+import { BLESSING_TARGET, BUFF_AURAS, CAST_BUFF_MIN_MS, CHOICE_DEFAULTS, DAMAGE_AURAS, DAMAGE_EFFECTS, DEBUFF_AURAS, DEFERRED, ENEMY_TARGET, HAND_PROVIDERS, PARTY_TARGETS,
+  CONTROL_AURAS, PERIODIC_ENERGIZE, RAID_TARGETS, SINGLE_ALLY_TARGET, SUMMON, type Provision, type ProvisionChoice, type ProvisionNote } from "../src/engine/character/providers.ts";
+import { SPELL_SPECIFIC, spellSpecificOf } from "../src/engine/spells/spellSpecific.ts";
+import { checkShapeshiftWith } from "../src/engine/spells/shapeshift.ts";
 
 const OUT = "src/generated/characters.json";
 const PREMADE = ".pb-build/modules/mod-playerbots/conf/playerbots.conf.dist";
@@ -74,7 +79,7 @@ function talentPages(classId: number): { ranks: number[] }[][] {
 }
 // A glyph item teaches a spell whose effect 74 (APPLY_GLYPH) names the GlyphProperties row.
 const glyphItems = new Map<number, number>();
-const specs: Record<string, { name: string; link: string; talents: number[]; glyphs: number[] }> = {};
+const specs: Record<string, { name: string; link: string; talents: number[]; glyphs: number[]; known?: number[] }> = {};
 const allGlyphItems = new Set<number>();
 for (const [key, def] of Object.entries(SPECS)) {
   const classId = CLASS_IDS[key.split(":")[0]!]!;
@@ -232,6 +237,9 @@ for (const [key, e] of Object.entries(ENHANCEMENTS))
 const spellIds = new Set<number>([...RAID_BUFFS, CHILL_OF_THE_THRONE, ...Object.values(RACIALS).flat(), LEADER_OF_THE_PACK.aura, ...Object.values(SCRIPT_TRIGGERS).flat(), ...Object.values(CLASS_PASSIVES).flat(),
   ...Object.values(FORM_PASSIVES).flatMap((f) => [...f.spells, ...(f.heartOfTheWild ? [f.heartOfTheWild] : [])]), ...Object.values(MASTER_SHAPESHIFTER.forms)]);
 for (const def of Object.values(SPECS)) for (const id of def.self) spellIds.add(id);
+// S5a1 Task 2's stacking tests: a second paladin aura (48943) and Improved Devotion Aura's healing aura (63514), which Task 4's provider
+// table exports for good.
+for (const id of [48943, 63514]) spellIds.add(id);
 // The kits' spells, the spells their scripts cast (S1b), the specs' self buffs and, below, every spell an exported spell triggers:
 // all of them get cast fields. A self buff (Frost Presence 48263, Molten Armor 43046) is a real spell: the runner refreshes it when
 // cast while held (S2a2), so it carries its cast fields, but it stays out of KITS (the kit check and the human's HUD do not offer it).
@@ -324,6 +332,107 @@ for (const s of Object.values(specs)) for (const id of s.talents) {
   const row = spellDbc.row(id);
   if (row === undefined) continue;
   for (let e = 0; e < 3; e++) if (spellDbc.u32(row, 71 + e) === 36 && spellDbc.u32(row, 116 + e)) spellIds.add(spellDbc.u32(row, 116 + e));
+}
+
+// ---- the class spells a premade knows (stage S5a1 Task 3) ----
+// mod-playerbots teaches a bot every class trainer's spell (PB Bot/Factory/PlayerbotFactory.cpp l.3549–3597 InitAvailableSpells: the
+// trainers of TRAINER_TYPE_CLASS whose Requirement is the class, Trainer::IsTrainerValidForPlayer TR l.223–233) that
+// Trainer::CanTeachSpell allows (TR l.140–159), in the trainer's row order. The class's main trainer is listed once per trainer creature
+// (trainerIdCache, PB l.3551–3571: 15 to 36 creatures), and InitAvailableSpells runs before and after the talents (PB l.900, l.923), so its
+// rows pass many times: the fixed point below. GetDefaultSpellState (TR l.168–221):
+// - known (HasSpell) is skipped;
+// - IsSpellFitByClassAndRace (Player.cpp l.12660–12687, with SkillLineAbility.dbc and SkillRaceClassInfo.dbc, DBCStores.cpp l.440–445,
+//   l.912–931) for every Alliance race the class may have (Looks.ts CLASS_RACES); a row that fits some of them but not all is an error,
+//   since `known` is the spec's, not a member's;
+// - ReqSkillLine: riding only (762), from the conf's mount levels (InitSkills PB l.3384–3391 learns 33388, 33391, 34090, 34091: 75, 150, 225,
+//   300; seeded, since trainer rows need them: Flight Form);
+// - ReqAbility1–3 known; ReqLevel ≤ 80;
+// - the ranks: a spell with SPELL_EFFECT_LEARN_SPELL 36 is known once all its learned spells are, and each learned spell's previous rank
+//   must be known; any other spell's previous rank must be known (GetPrevSpellInChain);
+// - spell_required's spells (GetSpellsRequiredForSpellBounds) known.
+// A spell with LEARN_SPELL is cast and teaches its triggers (TR l.28–31, PB l.3591–3594); any other is learnt, with its own LEARN_SPELL
+// triggers. The seeds: the premade's talents and glyphs, the talents' LEARN_SPELL triggers (P l.3126–3134) and InitClassSpells' spells
+// (PB l.3599–3694, at level 80). [I] The spells a new character learns with its skills (Player::learnSkillRewardedSpells, Player.cpp
+// l.12281–) are not seeded. Each chain keeps its highest known rank.
+const clientFiles = new ClientFiles(config.clientDirectory);
+const clientDbc = async (file: string): Promise<Dbc> => {
+  const bytes = await clientFiles.read("enGB", `DBFilesClient\\${file}`);
+  if (!bytes) throw new Error(`the client has no ${file}`);
+  return new Dbc(bytes, file);
+};
+{
+  const skillLineAbility = await clientDbc("SkillLineAbility.dbc"), skillRaceClass = await clientDbc("SkillRaceClassInfo.dbc"), skillLine = dbc("SkillLine.dbc");
+  /** SkillLineAbility.dbc by spell: [SkillLine, RaceMask, ClassMask] (fields 1, 3, 4; DBCStructure.h l.1633–1648). */
+  const abilitiesOf = new Map<number, [number, number, number][]>();
+  for (let r = 0; r < skillLineAbility.recordCount; r++) {
+    const spell = skillLineAbility.u32(r, 2), l = abilitiesOf.get(spell) ?? [];
+    l.push([skillLineAbility.u32(r, 1), skillLineAbility.u32(r, 3), skillLineAbility.u32(r, 4)]);
+    abilitiesOf.set(spell, l);
+  }
+  /** SkillRaceClassInfo.dbc by skill: [RaceMask, ClassMask] (fields 1–3), of skills SkillLine.dbc has (DBCStores.cpp l.440–445). */
+  const raceClassOf = new Map<number, [number, number][]>();
+  for (let r = 0; r < skillRaceClass.recordCount; r++) {
+    const skill = skillRaceClass.u32(r, 1);
+    if (skillLine.row(skill) === undefined) continue;
+    const l = raceClassOf.get(skill) ?? [];
+    l.push([skillRaceClass.u32(r, 2), skillRaceClass.u32(r, 3)]);
+    raceClassOf.set(skill, l);
+  }
+  const fits = (spell: number, race: number, classId: number): boolean => {
+    const entries = abilitiesOf.get(spell);
+    if (!entries) return true;
+    return entries.some(([skill, raceMask, classMask]) => (!raceMask || (raceMask & (1 << (race - 1))) !== 0) && (!classMask || (classMask & (1 << (classId - 1))) !== 0)
+      && (raceClassOf.get(skill) ?? []).some(([rm, cm]) => (!rm || (rm & (1 << (race - 1))) !== 0) && (!cm || (cm & (1 << (classId - 1))) !== 0)));
+  };
+  const RIDING = 762;
+  const ridingSteps = ([["UseGroundMountAtMinLevel", 33388, 75], ["UseFastGroundMountAtMinLevel", 33391, 150], ["UseFlyMountAtMinLevel", 34090, 225], ["UseFastFlyMountAtMinLevel", 34091, 300]] as const)
+    .filter(([key]) => LEVEL >= Number(option(key)));
+  const riding = Math.max(0, ...ridingSteps.map(([, , value]) => value)), ridingSpells = ridingSteps.map(([, spell]) => spell);
+  /** InitClassSpells (PB l.3599–3694) at level 80, by class id. */
+  const INIT_CLASS_SPELLS: Record<number, number[]> = {
+    1: [78, 2457, 71, 355, 7386, 2458], 2: [21084, 635, 7328, 5502], 4: [1752, 2098], 6: [45477, 47541, 45462, 45902, 53428, 50977, 49142, 48778],
+    3: [2973, 75, 883, 1515, 6991, 982, 2641], 5: [585, 2050], 8: [133, 168], 9: [687, 686, 688, 697, 712, 691], 11: [5176, 5185, 5487, 6795, 6807],
+    7: [403, 331, 8071, 3599, 5394],
+  };
+  const learns = (id: number): number[] => { const row = spellDbc.row(id); return row === undefined ? [] : [0, 1, 2].filter((e) => spellDbc.u32(row, 71 + e) === 36 && spellDbc.u32(row, 116 + e)).map((e) => spellDbc.u32(row, 116 + e)); };
+  const prevRank = (id: number): number | undefined => { const chain = chainOfSpell.get(id); const i = chain ? chain.indexOf(id) : -1; return i > 0 ? chain![i - 1] : undefined; };
+  const required = new Map<number, number[]>();
+  for (const [spell, req] of query("SELECT spell_id, req_spell FROM spell_required")) required.set(Number(spell), [...(required.get(Number(spell)) ?? []), Number(req)]);
+  const trainerRows = query("SELECT t.Requirement, s.SpellId, s.ReqLevel, s.ReqAbility1, s.ReqAbility2, s.ReqAbility3, s.ReqSkillLine, s.ReqSkillRank FROM trainer t JOIN trainer_spell s ON s.TrainerId = t.Id WHERE t.Type = 0 ORDER BY t.Id, s.SpellId")
+    .map((r) => r.map(Number));
+  for (const [key, s] of Object.entries(specs)) {
+    const cls = key.split(":")[0]!, classId = CLASS_IDS[cls]!, races = CLASS_RACES[cls];
+    if (!races) throw new Error(`${key}: no Alliance races (Looks.ts CLASS_RACES)`);
+    const known = new Set<number>([...s.talents, ...s.glyphs, ...(INIT_CLASS_SPELLS[classId] ?? []), ...ridingSpells]);
+    const learn = (id: number) => { known.add(id); for (const t of learns(id)) known.add(t); };
+    for (const id of [...known]) for (const t of learns(id)) known.add(t);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const [requirement, spell, level, r1, r2, r3, skill, skillRank] of trainerRows) {
+        if (requirement !== classId || known.has(spell!)) continue;
+        const fit = races.filter((race) => fits(spell!, race, classId));
+        if (!fit.length) continue;
+        if (fit.length !== races.length) throw new Error(`${key}: trainer spell ${spell} fits races ${fit.join(", ")} of ${races.join(", ")}: a known spell per race is not built`);
+        if (skill) {
+          if (skill !== RIDING) throw new Error(`${key}: trainer spell ${spell} needs skill line ${skill} (TR l.178–179): not built`);
+          if (riding < skillRank!) continue;
+        }
+        if ([r1, r2, r3].some((r) => r && !known.has(r))) continue;
+        if (level! > LEVEL) continue;
+        const taught = learns(spell!);
+        if (taught.length) {
+          if (taught.every((t) => known.has(t))) continue;
+          if (taught.some((t) => { const p = prevRank(t); return p !== undefined && !known.has(p); })) continue;
+        } else { const p = prevRank(spell!); if (p !== undefined && !known.has(p)) continue; }
+        if ((required.get(spell!) ?? []).some((r) => !known.has(r))) continue;
+        if (taught.length) for (const t of taught) learn(t); else learn(spell!);
+        grew = true;
+      }
+    }
+    // The bot holds every rank; its casts take the highest (PlayerbotAI::CanCastSpell by name): each chain's highest known rank.
+    s.known = [...known].filter((id) => { const chain = chainOfSpell.get(id); return !chain || !chain.slice(chain.indexOf(id) + 1).some((x) => known.has(x)); })
+      .filter((id) => !s.talents.includes(id) && !s.glyphs.includes(id)).sort((a, b) => a - b);
+  }
 }
 // The closure of triggered spells: an aura effect (SpellEffectInfo::IsAura, SI l.363–366, 378–407) of
 // PROC_TRIGGER_SPELL 42 (AuraEffect::HandleProcTriggerSpellAuraProc, SAE l.6935–6950), PERIODIC_TRIGGER_SPELL 23
@@ -618,6 +727,25 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[55166, 55198], (s) => { if (s.cast) { const d = durations.row(18)!; s.cast.duration = durations.i32(d, 1); s.cast.maxDuration = durations.i32(d, 3); } s.procCharges = 0; }],
   // SIC l.948–952: Stormstrike.
   [[17364], (s) => setAttrEx(s, 3, ATTR3_DOT_STACKING_RULE)],
+  // SIC l.353–359: Ebon Plague: family flags word 2 0x10, effect 1 SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN 87, SPELL_ATTR3_DOT_STACKING_RULE
+  // (spell group 1101's same-effect guess reads it, stage S5a1).
+  [[51735, 51734, 51726], (s) => { s.familyFlags[2] = 0x10; effectOf(s, 1).aura = 87; setAttrEx(s, 3, ATTR3_DOT_STACKING_RULE); }],
+  // SIC l.495–499: Improved Devotion Aura's healing aura 63514: family flags word 0 0, word 2 0x2000000.
+  [[63514], (s) => { s.familyFlags[0] = 0; s.familyFlags[2] = 0x2000000; }],
+  // SIC l.567–581: the judgements and Judgements of the Just: SPELL_ATTR3_SUPPRESS_CASTER_PROCS.
+  [[20184, 20185, 20186, 20267, 20268, 68055], (s) => setAttrEx(s, 3, ATTR3_SUPPRESS_CASTER_PROCS)],
+  // SIC l.989–1001: Heroism, Bloodlust: SPELL_ATTR2_IGNORE_LINE_OF_SIGHT; ExcludeTargetAuraSpell Exhaustion 57723, Sated 57724 (not exported).
+  [[32182, 2825], (s) => setAttrEx(s, 2, ATTR2_IGNORE_LINE_OF_SIGHT)],
+  // SIC l.1136–1140: Chilled (Frost Armor, Ice Armor): SPELL_PREVENTION_TYPE_NONE (cast spells only).
+  [[6136, 7321], (s) => { if (s.cast) s.cast.preventionType = 0; }],
+  // SIC l.1276–1282: Faerie Fire, Faerie Fire (Feral): SPELL_ATTR1_IMMUNITY_TO_HOSTILE_AND_FRIENDLY_EFFECTS 0x10000 (SD l.423) cleared.
+  [[770, 16857], (s) => setAttrEx(s, 1, 0, 0x00010000)],
+  // SIC l.501–505: Sanctified Retribution 63531: family flags word 0 0, word 2 0x8000000.
+  [[63531], (s) => { s.familyFlags[0] = 0; s.familyFlags[2] = 0x8000000; }],
+  // SIC l.4507–4511: Battle Shout; l.4543–4547: Prayer of Shadow Protection: SPELL_ATTR2_IGNORE_LINE_OF_SIGHT (provider spells, S5a1).
+  [[2048, 5242, 6192, 6673, 11549, 11550, 11551, 25289, 47436, 27683, 39374, 48170], (s) => setAttrEx(s, 2, ATTR2_IGNORE_LINE_OF_SIGHT)],
+  // SIC l.4579–4583: Dalaran Brilliance: SPELL_ATTR2_IGNORE_LINE_OF_SIGHT.
+  [[61316], (s) => setAttrEx(s, 2, ATTR2_IGNORE_LINE_OF_SIGHT)],
   // SIC l.1031–1035: Everlasting Affliction adds Corruption; l.1037–1041: Death's Embrace adds Drain Soul.
   [[47201, 47202, 47203, 47204, 47205], (s) => orClassMask(s, 1, 0, 2)],
   [[47198, 47199, 47200], (s) => orClassMask(s, 1, 0, 0x4000)],
@@ -673,8 +801,8 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
 ];
 // Both stores take them: a module spell is a spell AzerothCore corrects like any other.
 for (const store of [spells, moduleSpells]) for (const [ids, fix] of CORRECTIONS) for (const id of ids) if (store[id]) fix(store[id]!);
-// SIC l.5248–5329, for every spell.
-for (const [id, s] of [...Object.entries(spells), ...Object.entries(moduleSpells)]) {
+/** SIC l.5248–5329, for every spell (the loop below; the spell groups' and the providers' records take it too, stage S5a1). */
+function applyGeneralFixes(id: string, s: SpellOut): void {
   for (const e of s.effects) {
     // SIC l.5258–5270: a charge or jump without speed and family moves at SPEED_CHARGE 42 (MotionMaster.h l.136).
     if ([96, 149, 41, 42, 138].includes(e.effect) && s.cast && !s.cast.speed && !s.family) s.cast.speed = 42;
@@ -694,10 +822,260 @@ for (const [id, s] of [...Object.entries(spells), ...Object.entries(moduleSpells
     s.valueOnly = [...(s.valueOnly ?? []), { i: e.i, points: e.points, dieSides: e.dieSides, perLevel: e.perLevel }].sort((a, b) => a.i - b.i);
   s.effects = s.effects.filter((e) => e.effect !== 0);
 }
+for (const [id, s] of [...Object.entries(spells), ...Object.entries(moduleSpells)]) applyGeneralFixes(id, s);
 // The closure above read Spell.dbc before the corrections: no correction may add a trigger it did not follow.
 for (const [id, s] of Object.entries(spells)) for (const e of s.effects) {
   const triggers = e.trigger && ((TRIGGER_AURA_EFFECTS.has(e.effect) && [42, 23, 231, 227].includes(e.aura)) || [64, 32, 142, 148].includes(e.effect));
   if (triggers && !spells[e.trigger] && spellDbc.row(e.trigger) !== undefined) throw new Error(`spell ${id}: a correction makes it trigger ${e.trigger}, which the closure did not export`);
+}
+/**
+ * A spell's record as AzerothCore holds it after SpellInfoCorrections (CORRECTIONS, then the general fixes), in a store of its own and
+ * without cast fields: what the spell groups' guess (S5a1 Task 1) and the provider table (Task 4) read. Undefined outside Spell.dbc.
+ */
+const correctedStore: Record<number, SpellOut> = {};
+const corrected = (id: number): SpellOut | undefined => {
+  if (correctedStore[id]) return correctedStore[id];
+  const s = dbcRecord(id, false);
+  if (!s) return undefined;
+  for (const [ids, fix] of CORRECTIONS) if (ids.includes(id)) fix(s);
+  applyGeneralFixes(String(id), s);
+  return (correctedStore[id] = s);
+};
+// Every spell SpellInfoCorrections.cpp names in an ApplySpellFix (SIC l.24; comments stripped): a spell the groups or the providers read
+// whose fix CORRECTIONS lacks would be read uncorrected, an error.
+const SIC_IDS: ReadonlySet<number> = (() => {
+  const text = readFileSync(".pb-build/src/server/game/Spells/SpellInfoCorrections.cpp", "utf8").replace(/\/\/[^\n]*/g, "");
+  const out = new Set<number>();
+  for (const m of text.matchAll(/ApplySpellFix\(\{([^}]*)\}/g)) for (const n of m[1]!.match(/\d+/g) ?? []) out.add(Number(n));
+  return out;
+})();
+const CORRECTED_IDS: ReadonlySet<number> = new Set(CORRECTIONS.flatMap(([ids]) => ids));
+const assertCorrected = (id: number, why: string): void => {
+  if (SIC_IDS.has(id) && !CORRECTED_IDS.has(id)) throw new Error(`spell ${id} (${why}): SpellInfoCorrections.cpp fixes it, CORRECTIONS lacks the fix`);
+};
+
+// ---- spell groups and their stack rules (stage S5a1: SpellMgr::LoadSpellGroups SM l.1712–1791, LoadSpellGroupStackRules l.1793–1968) ----
+// The rows as LoadSpellGroups keeps them: a positive id is a first-rank spell, a negative one a nested group. A group id in the core range
+// (3 … 1000, SM l.1735–1739, SMH l.335, l.350) is skipped; a nested group no row has, a spell SpellInfo lacks (Spell.dbc and spell_dbc)
+// and a spell above its chain's first rank are dropped (SM l.1748–1773). The database holds the updates 2026_02_25_14 and 2026_10_26_00
+// (its `updates` table, checked 2 Dec 2026).
+const spellDbcIds = new Set(query("SELECT ID FROM spell_dbc").map(([id]) => Number(id)));
+const spellGroups: Record<number, number[]> = {};
+{
+  const raw = query("SELECT id, spell_id FROM spell_group ORDER BY id, spell_id").map(([id, spell]) => [Number(id), Number(spell)] as const)
+    .filter(([id]) => !(id <= 1000 && id >= 3));
+  const ids = new Set(raw.map(([id]) => id));
+  for (const [id, spell] of raw) {
+    if (spell < 0 ? !ids.has(-spell) : (spellDbc.row(spell) === undefined && !spellDbcIds.has(spell)) || (chainOfSpell.get(spell)?.indexOf(spell) ?? 0) > 0) continue;
+    (spellGroups[id] ??= []).push(spell);
+  }
+}
+const spellGroupRules: Record<number, number> = {};
+for (const [id, rule] of query("SELECT group_id, stack_rule FROM spell_group_stack_rules")) {
+  // SM l.1818–1830: a rule beyond SPELL_GROUP_STACK_RULE_MAX 5 (SMH l.367) or a group without spells is skipped (logged).
+  if (Number(rule) >= 5 || Number(rule) < 0 || !spellGroups[Number(id)]) continue;
+  spellGroupRules[Number(id)] = Number(rule);
+}
+/** GetSetOfSpellsInSpellGroup (SM l.750–774). */
+const groupSpells = (group: number, used = new Set<number>()): Set<number> => {
+  const out = new Set<number>();
+  if (used.has(group)) return out;
+  used.add(group);
+  for (const x of spellGroups[group] ?? []) if (x < 0) for (const s of groupSpells(-x, used)) out.add(s); else out.add(x);
+  return out;
+};
+const IS_AURA_EFFECT = new Set([6, 27, 35, 65, 119, 128, 129, 143]); // SpellEffectInfo::IsAura (SI l.363–366, l.378–407)
+/** A rule-3 member's aura effects as (ApplyAuraName, MiscValue), from its corrected record (AssertSpellInfo, SM l.1864, l.1940). */
+const auraEffectsOf = (id: number, group: number): [number, number][] => {
+  assertCorrected(id, `a member of same-effect group ${group}`);
+  const s = corrected(id);
+  if (!s) throw new Error(`spell_group ${group}: member ${id} is not in Spell.dbc (a spell_dbc member's effects are not read: not built)`);
+  return s.effects.filter((e) => IS_AURA_EFFECT.has(e.effect) && e.aura).map((e) => [e.aura, e.misc]);
+};
+// SM l.1847–1966: each rule-3 group's aura types (the most frequent aura among its spells' effects; the haste subgroup counts as its first,
+// l.1857–1885, and gives all three, l.1901–1911) and the (aura, misc) pairs at least two of its spells carry over their rank chains from the
+// listed rank on (GetNextRankSpell, l.1940–1963).
+const HASTE_SUBGROUP = [138, 192, 140]; // SPELL_AURA_MOD_MELEE_HASTE, _MOD_MELEE_RANGED_HASTE, _MOD_RANGED_HASTE (SAD)
+const sameEffectAuras: Record<number, number[]> = {}, sameEffectSharedMisc: Record<number, [number, number][]> = {};
+/**
+ * The rule-3 groups whose guess ties, with each candidate's shared (aura, misc) pairs: stacking.ts resolves an effect's group under every
+ * candidate and accepts only one answer (Fable, 5 Dec 2026).
+ */
+const sameEffectTies: Record<number, Record<number, [number, number][]>> = {};
+/** mSpellSameEffectSharedMisc's pairs of a group whose aura types are `auras` (SM l.1940–1963). */
+const sharedPairs = (g: number, members: number[], auras: number[]): [number, number][] => {
+  const pairs = new Map<string, number>();
+  for (const id of members) {
+    const chain = chainOfSpell.get(id) ?? [id], seen = new Set<string>();
+    for (const rank of chain.slice(chain.indexOf(id))) {
+      if (rank !== id && spellDbc.row(rank) === undefined) throw new Error(`spell group ${g}: rank ${rank} of ${id} is not in Spell.dbc (not built)`);
+      for (const [aura, misc] of auraEffectsOf(rank, g)) if (auras.includes(aura)) seen.add(`${aura}/${misc}`);
+    }
+    for (const k of seen) pairs.set(k, (pairs.get(k) ?? 0) + 1);
+  }
+  return [...pairs].filter(([, n]) => n >= 2).map(([k]) => k.split("/").map(Number) as [number, number]);
+};
+const aurasOf = (winner: number): number[] => winner === HASTE_SUBGROUP[0] ? [...HASTE_SUBGROUP] : [winner];
+for (const [group, rule] of Object.entries(spellGroupRules)) {
+  if (rule !== 3) continue;
+  const g = Number(group), members = [...groupSpells(g)].sort((a, b) => a - b);
+  const count = new Map<number, number>();
+  for (const id of members) for (const [aura] of auraEffectsOf(id, g)) { const a = HASTE_SUBGROUP.includes(aura) ? HASTE_SUBGROUP[0]! : aura; count.set(a, (count.get(a) ?? 0) + 1); }
+  if (!count.size) throw new Error(`spell group ${g}: no aura effect among its spells (SM l.1890–1899 would guess aura 0)`);
+  const top = Math.max(...count.values());
+  const winners = [...count].filter(([, n]) => n === top).map(([a]) => a).sort((a, b) => a - b);
+  // An unordered multiset's iteration decides a tie in AzerothCore (SM l.1890–1899): the standard library's hash order, not the data. The
+  // group keeps every candidate, never a guess (group 1016 Faerie Fire: 770 and 16857 each carry MOD_RESISTANCE_PCT 101 and
+  // MOD_ATTACKER_SPELL_HIT_CHANCE 186).
+  if (winners.length !== 1) { sameEffectTies[g] = Object.fromEntries(winners.map((w) => [w, sharedPairs(g, members, aurasOf(w))])); continue; }
+  sameEffectAuras[g] = aurasOf(winners[0]!);
+  sameEffectSharedMisc[g] = sharedPairs(g, members, sameEffectAuras[g]!);
+}
+
+// ---- raid buffs and boss debuffs: the providers (stage S5a1 Task 4, docs/superpowers/specs/2026-12-02-raid-buffs-s5-design.md "How") ----
+// Per spec: its known trainer spells, talents and glyphs, its self buffs and their form's passives (FORM_PASSIVES); of each, a
+// TRIGGER_SPELL 64 effect's spell (Moonkin Form → Moonkin Aura), a PROC_TRIGGER_SPELL 42 aura's or a DUMMY's at an enemy with a trigger
+// (Heart of the Crusader after SIC l.4946–4970) (a proc), and spell_linked_spell's aura links (type 2, SPELL_LINK_AURA). Each is classified
+// by its effects as AzerothCore holds them after SpellInfoCorrections (`corrected`). Hand-named only what no effect shows
+// (providers.ts HAND_PROVIDERS). What S5a does not build is listed (notBuilt), never dropped; S5b's spells are deferred.
+const linked = new Map<number, number[]>();
+for (const [trigger, effect] of query("SELECT spell_trigger, spell_effect FROM spell_linked_spell WHERE type = 2")) {
+  // A negative effect removes an aura (SpellMgr::LoadSpellLinked): not a provision.
+  if (Number(trigger) > 0 && Number(effect) > 0) linked.set(Number(trigger), [...(linked.get(Number(trigger)) ?? []), Number(effect)]);
+}
+const durationMs = (id: number): number => { const row = spellDbc.row(id)!; const d = durations.row(spellDbc.u32(row, 40)); return d === undefined ? -1 : durations.i32(d, 1); };
+const formOf = (key: string): number => SPECS[key]!.self.flatMap((id) => corrected(id)?.effects ?? []).find((e) => e.aura === 36)?.misc ?? 0;
+// SpellShapeshiftForm.dbc flags1 (field 19), as the `forms` export below reads it; the one CheckShapeshift (spells/shapeshift.ts).
+const shapeshiftDbc = dbc("SpellShapeshiftForm.dbc");
+const formFlags = (form: number): number => { if (!form) return 0; const r = shapeshiftDbc.row(form); if (r === undefined) throw new Error(`form ${form}: no SpellShapeshiftForm row`); return shapeshiftDbc.u32(r, 19); };
+const castableIn = (t: SpellOut, form: number): boolean => checkShapeshiftWith(t, form, formFlags(form)) === null;
+// A totem: SPELL_EFFECT_SUMMON into a totem slot (SummonProperties.dbc field 4 Slot, DBCStructure.h SummonPropertiesEntry; SUMMON_SLOT_TOTEM
+// 1–4, SharedDefines.h).
+const summonProperties = dbc("SummonProperties.dbc");
+const isTotem = (t: SpellOut): boolean => t.effects.some((e) => { if (e.effect !== SUMMON) return false; const r = summonProperties.row(e.miscB); if (r === undefined) return false; const slot = summonProperties.u32(r, 4); return slot >= 1 && slot <= 4; });
+const PASSIVE_ATTR = 0x40;
+// Spell group 1010 (Blessings, rule 2: one per paladin and member), by first rank.
+const BLESSINGS = groupSpells(1010);
+const firstOf = (id: number): number => chainOfSpell.get(id)?.[0] ?? id;
+const specificOfRecord = (id: number, t: SpellOut): number => spellSpecificOf({ id, firstRank: firstOf(id), family: t.family, familyFlags: t.familyFlags, dispel: t.dispel, attributesEx: t.attributesEx, effects: t.effects });
+const providers: Record<string, Provision[]> = {}, deferred: Record<string, ProvisionNote[]> = {}, notBuilt: Record<string, ProvisionNote[]> = {};
+const choices: Record<string, ProvisionChoice[]> = {};
+for (const [key, s] of Object.entries(specs)) {
+  const cls = key.split(":")[0]!, form = formOf(key);
+  const out: Provision[] = [], later: ProvisionNote[] = [], unbuilt: ProvisionNote[] = [];
+  const add = (p: Provision) => { if (!out.some((x) => x.spell === p.spell && x.kind === p.kind)) out.push(p); };
+  const note = (list: ProvisionNote[], n: ProvisionNote) => { if (!list.some((x) => x.spell === n.spell)) list.push(n); };
+  const choiceOf = (kind: string): ProvisionChoice => {
+    const list = choices[key] ??= [];
+    let c = list.find((x) => x.specific === kind);
+    if (!c) list.push(c = { specific: kind, spells: [], chosen: CHOICE_DEFAULTS[cls]?.[kind] ?? null });
+    return c;
+  };
+  type Source = Provision["source"];
+  const has: [number, Source][] = [
+    ...(s.known ?? []).map((id): [number, Source] => [id, "trainer"]), ...s.talents.map((id): [number, Source] => [id, "talent"]),
+    ...s.glyphs.map((id): [number, Source] => [id, "glyph"]), ...SPECS[key]!.self.map((id): [number, Source] => [id, "form"]),
+    ...(FORM_PASSIVES[form]?.spells ?? []).map((id): [number, Source] => [id, "form"])];
+  for (const [via, source] of has) {
+    const r = corrected(via);
+    if (!r) continue;
+    const followed: [number, Source][] = [[via, source]];
+    // A proc is followed only from what the member holds (talents, glyphs, its self buffs and form): a known trainer spell's proc aura
+    // exists only while that spell is up (Frost Armor's Chilled while the mage wears Molten Armor: none).
+    for (const e of r.effects) if (e.trigger && (e.effect === 64 || (source !== "trainer" && e.effect === 6 && (e.aura === 42 || (e.aura === 4 && e.target === ENEMY_TARGET))))) followed.push([e.trigger, e.effect === 64 ? source : "proc"]);
+    for (const l of linked.get(via) ?? []) followed.push([l, "linked"]);
+    for (const [id, how] of followed) {
+      // S5b's spells are listed as deferred whatever their effects (Focus Magic's single target, Hunter's Mark's aura type).
+      if (DEFERRED[id]) { note(later, { spell: id, via, why: DEFERRED[id]! }); continue; }
+      const t = corrected(id);
+      if (!t) continue;
+      if (how === "trainer" && isTotem(t)) { note(unbuilt, { spell: id, via, why: "a totem (SPELL_EFFECT_SUMMON into a totem slot: its aura is the totem's): not built" }); continue; }
+      const passive = (t.attributes & PASSIVE_ATTR) !== 0, duration = passive ? -1 : durationMs(id);
+      const areaEffects = t.effects.filter((e) => (e.effect === 65 || e.effect === 35) && BUFF_AURAS.has(e.aura));
+      const auraEffects = t.effects.filter((e) => e.effect === 6);
+      // An aura effect without an implicit target (TargetA 0) goes to the explicit target, the caster of a self cast (Spell.cpp
+      // l.2077–2133, EFFECT_IMPLICIT_TARGET_EXPLICIT): Horn of Winter's agility after SIC l.846–851. The others reach the raid or the party.
+      const reaching = auraEffects.filter((e) => e.target !== 0);
+      const allyRaid = reaching.length > 0 && reaching.every((e) => RAID_TARGETS.has(e.target));
+      const allyParty = reaching.length > 0 && reaching.every((e) => PARTY_TARGETS.has(e.target));
+      const allyBuff = (allyRaid || allyParty) && reaching.some((e) => BUFF_AURAS.has(e.aura) || e.aura === PERIODIC_ENERGIZE);
+      // A proc's raid or party buff (Replenishment and the like): seconds long, proc-driven: not built.
+      if (how === "proc" && (areaEffects.length || allyBuff)) { note(unbuilt, { spell: id, via, why: `a proc's raid or party buff (${duration} ms): not built` }); continue; }
+      // An area aura: a passive, a form's, a linked one, or a self-cast one of infinite duration (Devotion Aura, Trueshot Aura).
+      if (areaEffects.length) {
+        if (!(passive || how !== "trainer" || duration === -1)) { note(unbuilt, { spell: id, via, why: `an area aura of finite duration (${duration} ms) from a cast: not built` }); continue; }
+        const reach = areaEffects.every((e) => e.effect === 65) ? "raid" : areaEffects.every((e) => e.effect === 35) ? "party" : null;
+        if (!reach) throw new Error(`${key}: area aura ${id} mixes party and raid effects: not built`);
+        add({ spell: id, via, kind: "area", reach, effects: areaEffects.map((e) => ({ i: e.i, radius: e.radius })), duration, source: how });
+        continue;
+      }
+      // A cast buff: every aura effect at the raid or party around the caster, a buff aura among them, lasting CAST_BUFF_MIN_MS or more.
+      if (allyBuff && how === "trainer" && (duration === -1 || duration >= CAST_BUFF_MIN_MS)) {
+        add({ spell: id, via, kind: "cast", reach: allyRaid ? "raid" : "party", effects: reaching.map((e) => ({ i: e.i, radius: e.radius })), duration, source: how });
+        continue;
+      }
+      // A blessing: a member of spell group 1010 by its first rank. A Greater Blessing (TARGET_UNIT_TARGET_AREA_RAID_CLASS 61) reaches the
+      // target's class in the raid (TARGET_CHECK_RAID_CLASS, Spell.cpp l.9432–9434); a small one (TARGET_UNIT_TARGET_ALLY 21) one member,
+      // the override (S5a3) [Fable, 2 Dec 2026].
+      if ((how === "trainer" || how === "talent") && auraEffects.length && BLESSINGS.has(firstOf(id))) {
+        const single = auraEffects.every((e) => e.target === SINGLE_ALLY_TARGET);
+        if (!single && !auraEffects.every((e) => e.target === BLESSING_TARGET)) throw new Error(`${key}: blessing ${id} at targets ${auraEffects.map((e) => e.target).join(", ")}: not built`);
+        add({ spell: id, via, kind: "blessing", reach: "raid", effects: auraEffects.map((e) => ({ i: e.i, radius: e.radius })), duration, source: how, ...(single ? { single: true as const } : {}) });
+        continue;
+      }
+      // A debuff: an APPLY_AURA at the enemy with a harmful debuff aura, and nothing that deals or heals; castable in the member's form.
+      const harmful = auraEffects.filter((e) => e.target === ENEMY_TARGET && DEBUFF_AURAS[e.aura] !== undefined && (e.points !== 0 || e.aura === 186) && Math.sign(e.points || 1) === DEBUFF_AURAS[e.aura]);
+      // [I] Crowd control (a control aura: Mind Control, Banish, Cyclone, Enslave Demon) is no fight-long boss debuff.
+      const damages = t.effects.some((e) => DAMAGE_EFFECTS.has(e.effect) || DAMAGE_AURAS.has(e.aura) || CONTROL_AURAS.has(e.aura));
+      if (harmful.length && !damages && (how === "proc" || castableIn(t, form))) {
+        const specific = specificOfRecord(id, t);
+        // One curse or sting per caster (SI l.1447–1466): a choice, never a provision, until S5b.
+        if (specific === SPELL_SPECIFIC.CURSE || specific === SPELL_SPECIFIC.STING) {
+          const c = choiceOf(specific === SPELL_SPECIFIC.CURSE ? "curse" : "sting");
+          if (!c.spells.includes(id)) c.spells.push(id);
+          continue;
+        }
+        add({ spell: id, via, kind: "debuff", reach: "enemy", effects: harmful.map((e) => ({ i: e.i, radius: 0 })), duration, source: how });
+        continue;
+      }
+      // [I] A debuff on an area of enemies (Demoralizing Roar, Thunder Clap: an enemy area target, not TARGET_UNIT_TARGET_ENEMY 6): not built.
+      const areaHarmful = auraEffects.some((e) => e.target !== ENEMY_TARGET && e.target !== 1 && DEBUFF_AURAS[e.aura] !== undefined && e.points !== 0 && Math.sign(e.points) === DEBUFF_AURAS[e.aura]);
+      if (areaHarmful && !damages && how === "trainer" && castableIn(t, form)) note(unbuilt, { spell: id, via, why: "a debuff on an area of enemies: not built" });
+    }
+  }
+  // SpellSpecific per caster among the area auras (SI l.1447–1466): a paladin's aura, a hunter's aspect: one, the choice's default (the
+  // hunter's is his self aspect, no provision); the others are the choice's alternatives.
+  for (const [kind, specific] of [["aura", SPELL_SPECIFIC.AURA], ["aspect", SPELL_SPECIFIC.ASPECT]] as const) {
+    const list = out.filter((p) => p.kind === "area" && specificOfRecord(p.spell, corrected(p.spell)!) === specific);
+    if (!list.length) continue;
+    const c = choiceOf(kind);
+    for (const p of list) if (!c.spells.includes(p.spell)) c.spells.push(p.spell);
+    for (const p of list) if (p.spell !== c.chosen) out.splice(out.indexOf(p), 1);
+  }
+  for (const h of HAND_PROVIDERS) if (s.talents.includes(h.via)) {
+    // Improved Devotion Aura's needs the caster's Devotion Aura (its CheckAreaTarget): only with Devotion as the paladin's chosen aura.
+    if (h.requires !== undefined && !out.some((p) => firstOf(p.spell) === h.requires)) { note(unbuilt, { spell: h.spell, via: h.via, why: `needs aura ${h.requires} from the same paladin, which the raid's choice does not hold` }); continue; }
+    add({ ...h, effects: h.effects.map((e) => ({ ...e })) });
+  }
+  providers[key] = out;
+  deferred[key] = later;
+  notBuilt[key] = unbuilt;
+}
+// The provider spells' records, corrected as the others: a new one without cast fields (the runner's casts are S5a3's and S5a4's), named.
+{
+  const added = [...new Set(Object.values(providers).flat().map((p) => p.spell))].filter((id) => !spells[id]);
+  for (const id of added) assertCorrected(id, "a provider spell");
+  const named = new Map((await records.records("enGB", added)).map((r) => [r.id, { name: r.name, rank: r.rank ?? "" }]));
+  for (const id of added) {
+    const s = dbcRecord(id, false);
+    if (!s) throw new Error(`provider spell ${id} is not in Spell.dbc (a spell_dbc provider is not built)`);
+    for (const [ids, fix] of CORRECTIONS) if (ids.includes(id)) fix(s);
+    applyGeneralFixes(String(id), s);
+    for (const e of s.effects) if (e.trigger && !spells[e.trigger] && spellDbc.row(e.trigger) !== undefined && ((TRIGGER_AURA_EFFECTS.has(e.effect) && [42, 23, 231, 227].includes(e.aura)) || [64, 32, 142, 148].includes(e.effect)))
+      throw new Error(`provider spell ${id} triggers ${e.trigger}, which is not exported: not built`);
+    s.name = named.get(id)?.name ?? ""; s.rank = named.get(id)?.rank ?? "";
+    spells[id] = s;
+  }
 }
 // The boss modules' casts (src/engine/bosses/casts.ts: MODULE_CASTS, and MODULE_INSTANTS for the school lock's check) as
 // EffectInterruptCast reads the cast it ends (SE l.3953–3958) and CheckCast the lock (S l.5913): the name
@@ -829,14 +1207,21 @@ for (const [entry, target, type, v1, v2, negative, elseGroup] of query("SELECT S
   if (spells[Number(entry)]) (procConditions[Number(entry)] ??= []).push({ target: Number(target), type: Number(type), value1: Number(v1), value2: Number(v2), negative: negative === "1", elseGroup: Number(elseGroup) });
 // SpellShapeshiftForm.dbc's flags1 (field 19, DBCStructure.h l.1852–1866) of every form a spec's self buff gives: CheckShapeshift
 // reads SHAPESHIFT_FLAG_STANCE and SHAPESHIFT_FLAG_CAN_ONLY_CAST_SHAPESHIFT_SPELLS (SI l.1468–1520, UnitDefines.h l.107–117).
-const shapeshiftForms = dbc("SpellShapeshiftForm.dbc");
+const shapeshiftForms = shapeshiftDbc;
 const forms: Record<number, number> = {};
 for (const def of Object.values(SPECS)) for (const id of def.self) for (const e of spells[id]?.effects ?? [])
   if (e.aura === 36) { const r = shapeshiftForms.row(e.misc); if (r === undefined) throw new Error(`form ${e.misc} of ${id}: no SpellShapeshiftForm row`); forms[e.misc] = shapeshiftForms.u32(r, 19); }
 
+// GetFirstRankSpell (SpellMgr::GetFirstSpellInChain) of every exported spell above its chain's first rank (stage S5a1: the stack rules read
+// a spell's groups by its first rank, SM l.728–732); data.ts firstRankOf gives an exported spell outside this map itself.
+const firstRanks: Record<number, number> = {};
+for (const id of Object.keys(spells).map(Number)) { const chain = chainOfSpell.get(id); if (chain && chain[0] !== id) firstRanks[id] = chain[0]!; }
+
 writeFileSync(OUT, `${JSON.stringify({
   source: `node tools/character-data.ts: acore_world (player_class_stats, player_race_stats, item_template), the client's DBCs (ItemSet, TalentTab, Talent, GlyphProperties, gt*, Spell, SpellRadius, spell_bonus_data, spell_threat, spell_proc, spell_script_names, spell_ranks), ${PREMADE}`,
   level: LEVEL, classes, races, specs, items, itemSets, gt, spells, enchantments, enhancements, spellBonus, spellThreat, spellProc, procConditions, forms, spellScripts, ranks, rankChains,
+  spellGroups, spellGroupRules, sameEffectAuras, sameEffectSharedMisc, sameEffectTies, firstRanks,
+  providers, deferred, notBuilt, choices,
   moduleCasts, moduleSpells, absentSpells: [...absent].sort((a, b) => a - b), serverOnlySpells: [...new Set(serverOnly)].sort((a, b) => a - b), creatureEntries, creatureImmunities, creatureCombat,
 }, null, 1)}\n`);
 console.log(`wrote ${OUT}: ${Object.keys(classes).length} classes, ${Object.keys(specs).length} specs, ${Object.keys(items).length} items, ${Object.keys(itemSets).length} sets, ${Object.keys(spells).length} spells`);
