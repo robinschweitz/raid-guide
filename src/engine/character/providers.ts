@@ -25,6 +25,8 @@ export interface Provision {
   script?: string;
   /** A small blessing (TARGET_UNIT_TARGET_ALLY 21): one member, a Greater Blessing's override (S5a3). */
   single?: true;
+  /** A hand provider of these specs only (KITS keys), not by a talent (S5b Task 29: Fel Intelligence). */
+  keys?: string[];
 }
 /** A spell the derivation names but does not provide: S5b's (deferred) or what S5a does not build (notBuilt), with the reason. */
 export interface ProvisionNote { spell: number; via: number; why: string }
@@ -73,14 +75,47 @@ export const HAND_PROVIDERS: readonly (Provision & { script: string })[] = [
     script: "spell_pal_judgements_of_the_just (spell_paladin.cpp l.1844–1864, -53695) and a judgement's hit (l.991–994)" },
   { spell: 63514, via: 20140, kind: "area", reach: "raid", effects: [{ i: 0, radius: 40 }], duration: -1, source: "hand", requires: 465,
     script: "spell_pal_improved_devotion_aura (spell_paladin.cpp l.2097–2145, l.2331) casts 63514; its spell_pal_improved_devotion_aura_effect CheckAreaTarget (l.2146–2171, l.2335) needs the caster's Devotion Aura" },
+  // S5b Task 29: Fel Intelligence 57567 (Spell.dbc read 5 Dec 2026: two APPLY_AREA_AURA_RAID 65, MOD_STAT intellect +48 and spirit +64,
+  // 100 yd; spell groups 1124 with Arcane Brilliance and 1125 with Divine Spirit, rule 3), the felhunter's.
+  { spell: 57567, via: 691, kind: "area", reach: "raid", effects: [{ i: 0, radius: 100 }, { i: 1, radius: 100 }], duration: -1, source: "hand", keys: ["warlock:ranged"],
+    script: "the felhunter's raid aura (an affliction bot summons it, PB Bot/Factory/AiFactory.cpp l.559–560; PlayerbotFactory.cpp l.3668 teaches 691); [I] at its warlock's place; RemovePet at the owner's death (Player.cpp l.1103)" },
 ];
+
+/**
+ * The judgements a paladin keeps on the boss (S5b [Fable]: the playbook's choice per paladin, default Wisdom: the default raid has no
+ * Replenishment): the judgement spell it knows (a trainer spell) and the debuff its hit casts (spell_pal_judgement PAL l.953â€“1010, l.982).
+ * One per paladin (SPELL_SPECIFIC_JUDGEMENT SI l.2198â€“2199, per caster l.1454â€“1461). Justice 20184 is not offered: its only effect
+ * (no fleeing) does nothing against these bosses [Fable, 5 Dec 2026, question 6].
+ */
+export const JUDGEMENT_DEBUFFS: Readonly<Record<"wisdom" | "light", { judgement: number; debuff: number; script: string }>> = {
+  wisdom: { judgement: 53408, debuff: 20186, script: "spell_pal_judgement (PAL l.953â€“1010) casts 20186; spell_pal_judgement_of_wisdom_mana (PAL l.1365â€“1398)" },
+  light: { judgement: 20271, debuff: 20185, script: "spell_pal_judgement (PAL l.953â€“1010) casts 20185; spell_pal_judgement_of_light_heal (PAL l.1337â€“1363)" },
+};
+export const DEFAULT_JUDGEMENT = "wisdom" as const;
+
+/**
+ * Heroism 32182, Exhaustion 57723 and Sated 57724 (SPELL_SHAMAN_* in spell_shaman.cpp's enum, SHA l.43, l.60): the playbook's heroism
+ * rule casts Heroism (heroism.ts, S5b Task 24); spell_sha_heroism (SHA l.881–907) removes the targets holding Exhaustion or Sated and
+ * has each target hit cast Exhaustion at itself.
+ */
+export const HEROISM = 32182, EXHAUSTION = 57723, SATED = 57724;
+/** Focus Magic 54646 on its target and its return 54648 on the mage (spell_mage_focus_magic MAG l.581–622; S5b Task 27). */
+export const FOCUS_MAGIC = 54646, FOCUS_MAGIC_PROC = 54648;
+/**
+ * Renewed Hope's raid buff 63944 (57472's PROC_TRIGGER_SPELL on Power Word: Shield; 60 s, TARGET_UNIT_CASTER_AREA_RAID within 100 yd,
+ * spell_gen_damage_reduction_aura GEN l.2706–2745) and Inspiration 15359 (15363's on a critical heal; MOD_DAMAGE_PERCENT_TAKEN −10
+ * physical, 15 s, the healed target): a model priest's (modelProcs.ts, S5b Task 28).
+ */
+export const RENEWED_HOPE_BUFF = 63944, INSPIRATION = 15359;
+/** The talents that give them (Stalorent's premade holds these ranks, characters.json read 5 Dec 2026). */
+export const RENEWED_HOPE_TALENT = 57472, INSPIRATION_TALENT = 15363;
 
 /** Spells S5b brings, by spell, with the reason (the derivation lists them as deferred, never as providers). */
 export const DEFERRED: Readonly<Record<number, string>> = {
-  54646: "Focus Magic: its target is the playbook's (S5b)",
+  54646: "Focus Magic: the playbook's target (raidBuffs.ts, S5b Task 27)",
   53338: "Hunter's Mark: S5b",
-  63944: "Renewed Hope: a model healer's proc rate (S5b with the judgements) [Fable, 2 Dec 2026]",
-  15359: "Inspiration: a model healer's proc rate (S5b) [Fable, 2 Dec 2026]",
+  63944: "Renewed Hope: a model priest's renewal every 15 s while he lives (modelProcs.ts, S5b Task 28) [Fable, 2 Dec 2026; 5 Dec 2026]",
+  15359: "Inspiration: a model priest's proc rate (modelProcs.ts, S5b Task 28) [Fable, 2 Dec 2026]",
 };
 
 /**

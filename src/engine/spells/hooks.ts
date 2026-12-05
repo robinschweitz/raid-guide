@@ -42,6 +42,8 @@ export interface ProcCall {
   world: World;
   /** The aura's holder (GetTarget). */
   holder: Unit;
+  /** Aura::GetCaster: the held aura's source, a received buff's provider, else the holder (procs.ts candidatesOf, S5b Task 25). */
+  caster: Unit;
   spell: number;
   record: SpellRecord;
   /** The held aura, or null for a sheet's passive aura (a talent). */

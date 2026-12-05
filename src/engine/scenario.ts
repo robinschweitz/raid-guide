@@ -19,6 +19,8 @@ import { casterDecider, casterOffGcdDecider, enableCasters } from "./casters.ts"
 import type { ResolvedRotation } from "./rotation.ts";
 import { raidOf } from "./raid.ts";
 import { checkHealPools } from "./healTarget.ts";
+import { checkRaidBuffs } from "./raidChoices.ts";
+import { checkHeroismRules } from "./heroism.ts";
 import { sheetMemo } from "./character/sheet.ts";
 import { receivedInput } from "./character/received.ts";
 import { lookFor } from "../training/Looks.ts";
@@ -47,6 +49,12 @@ export interface ScenarioOptions {
   casters?: boolean;
   /** The rotations by KITS key (S1d's editor passes the one being edited); absent: rotations.ts ROTATIONS. */
   rotations?: Readonly<Record<string, ResolvedRotation>>;
+  /**
+   * S5b's changes of the default raid before their declared golden steps (docs/superpowers/plans/2026-12-05-raid-buffs-s5b.md Tasks 31,
+   * 32): "judgements" (each paladin's judgement), "extras" (Renewed Hope, Inspiration, Focus Magic, Fel Intelligence). Absent: neither.
+   * The declared steps remove the option.
+   */
+  s5b?: readonly ("judgements" | "extras")[];
 }
 
 
@@ -90,6 +98,10 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   world.playbook = book;
   // The healer slots' pools (healTarget.ts): a malformed one is the playbook's error before any bot reads it.
   checkHealPools(book);
+  // The playbook's raid buff choices (raidChoices.ts, S5b): a name or choice this raid cannot make is the playbook's error.
+  checkRaidBuffs(book);
+  // The playbook's heroism rules (heroism.ts, S5b): an unknown stage or a health outside 1–99 is the playbook's error.
+  checkHeroismRules(book);
   world.boss = book.boss;
   const module = bossOf(book.boss);
   const startDef = startOf(module, options.start);
@@ -174,7 +186,7 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   if (ground) for (const unit of inWorld(world)) unit.z = ground(unit.pos.x, unit.pos.y, module.room.probe) ?? module.room.floor;
   // The raid's buffs and their area auras, and the boss debuffs, from its composition (raidBuffs.ts, S5a3–S5a4): health and mana full
   // after them.
-  initRaidBuffs(world);
+  initRaidBuffs(world, options.s5b ?? []);
   run.nextTick = 0;
   return { world, systems: systemsFor(module) };
 }

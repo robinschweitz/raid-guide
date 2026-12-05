@@ -20,7 +20,7 @@ import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PA
 import { EFFECT_CASTS, SCRIPT_CASTS, SCRIPT_RANK_CHAINS } from "../src/engine/spells/scripts/casts.ts";
 import { MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES } from "../src/engine/bosses/entries.ts";
-import { BLESSING_TARGET, BUFF_AURAS, CAST_BUFF_MIN_MS, CHOICE_DEFAULTS, DAMAGE_AURAS, DAMAGE_EFFECTS, DEBUFF_AURAS, DEFERRED, ENEMY_TARGET, HAND_PROVIDERS, PARTY_TARGETS,
+import { BLESSING_TARGET, BUFF_AURAS, CAST_BUFF_MIN_MS, CHOICE_DEFAULTS, DAMAGE_AURAS, DAMAGE_EFFECTS, DEBUFF_AURAS, DEFERRED, ENEMY_TARGET, HAND_PROVIDERS, JUDGEMENT_DEBUFFS, PARTY_TARGETS, HEROISM, EXHAUSTION, SATED, FOCUS_MAGIC,
   CONTROL_AURAS, PERIODIC_ENERGIZE, RAID_TARGETS, SINGLE_ALLY_TARGET, SUMMON, type Provision, type ProvisionChoice, type ProvisionNote } from "../src/engine/character/providers.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "../src/engine/spells/spellSpecific.ts";
 import { checkShapeshiftWith } from "../src/engine/spells/shapeshift.ts";
@@ -256,6 +256,14 @@ const kitIds = new Set(Object.values(KITS).flat());
 // The druid's S3a kit as data only, ahead of its KITS tasks (specs.ts DRUID_S3A_DATA): it enables nothing.
 const castIds = new Set<number>([...kitIds, ...Object.values(SCRIPT_CASTS).flat(), ...Object.values(SPECS).flatMap((def) => def.self), ...Object.values(INTERRUPT).map((k) => k.spell),
   ...REFERENCE_SPELLS, ...DRUID_S3A_DATA]);
+// S5b Task 23: the judgements' debuffs (providers.ts JUDGEMENT_DEBUFFS), cast by keepDebuff; their procs' casts come through SCRIPT_CASTS.
+for (const j of Object.values(JUDGEMENT_DEBUFFS)) castIds.add(j.debuff);
+// S5b Task 24: Heroism's rule casts them (heroism.ts).
+for (const id of [HEROISM, EXHAUSTION, SATED]) castIds.add(id);
+// S5b Task 27: Focus Magic, a cast buff of the playbook's target (raidBuffs.ts); its return 54648 comes through SCRIPT_CASTS.
+castIds.add(FOCUS_MAGIC);
+// S5b Task 29: Fel Intelligence's amounts have a per-level part (castAmounts needs the spell's levels).
+castIds.add(57567);
 for (const id of castIds) spellIds.add(id);
 for (const s of Object.values(specs)) for (const id of [...s.talents, ...s.glyphs]) spellIds.add(id);
 for (const set of Object.values(itemSets)) for (const [, spell] of set.bonuses) spellIds.add(spell);
@@ -1059,7 +1067,8 @@ for (const [key, s] of Object.entries(specs)) {
     for (const p of list) if (!c.spells.includes(p.spell)) c.spells.push(p.spell);
     for (const p of list) if (p.spell !== c.chosen) out.splice(out.indexOf(p), 1);
   }
-  for (const h of HAND_PROVIDERS) if (s.talents.includes(h.via)) {
+  // A hand provider by its spec keys (S5b Task 29: the felhunter's Fel Intelligence), else by the talent it comes from.
+  for (const h of HAND_PROVIDERS) if (h.keys ? h.keys.includes(key) : s.talents.includes(h.via)) {
     // Improved Devotion Aura's needs the caster's Devotion Aura (its CheckAreaTarget): only with Devotion as the paladin's chosen aura.
     if (h.requires !== undefined && !out.some((p) => firstOf(p.spell) === h.requires)) { note(unbuilt, { spell: h.spell, via: h.via, why: `needs aura ${h.requires} from the same paladin, which the raid's choice does not hold` }); continue; }
     add({ ...h, effects: h.effects.map((e) => ({ ...e })) });

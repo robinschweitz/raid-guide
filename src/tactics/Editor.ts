@@ -52,6 +52,9 @@ export const DRAG_AHEAD = 15000;
 export const STAGE_COLORS = ["#4c78a8", "#e45756", "#f58518", "#54a24b", "#b279a2", "#72b7b2", "#eeca3b", "#9d755d", "#ff9da6"];
 export const stageColor = (index: number): string => STAGE_COLORS[index % STAGE_COLORS.length]!;
 
+/** The raid buffs' views (the playbook's `buffs`, S5b): the blessings, the judgements, Focus Magic. */
+export type BuffsPart = "blessings" | "judgements" | "focusMagic";
+
 export interface Editor {
   readonly locale: ClientLocale;
   readonly l: Labels;
@@ -78,6 +81,8 @@ export interface Editor {
   readonly member: number | null;
   /** Whether the threat hold (the playbook's threatHold) is shown instead of the slot's order. */
   readonly threat: boolean;
+  /** The raid buffs' view shown instead of the slot's order (the playbook's `buffs`, S5b), if one is picked. */
+  readonly buffs: BuffsPart | null;
   readonly icons: Icons | undefined;
   readonly canUndo: boolean;
   readonly dirty: boolean;
@@ -99,6 +104,7 @@ export interface Editor {
   selectTarget(index: number): void;
   selectMember(index: number): void;
   selectThreat(): void;
+  selectBuffs(part: BuffsPart): void;
   /** The raid: the playbook's own, or the ten of before. */
   raid(): readonly RaidMember[];
   /** The playbook's own raid, made from the ten on first use; call it inside edit(). */

@@ -5,7 +5,7 @@
 import data from "../../generated/characters.json" with { type: "json" };
 import type { CreatureCombat } from "../boss.ts";
 import type { World } from "../types.ts";
-import type { Provision, ProvisionChoice, ProvisionNote } from "../character/providers.ts";
+import { JUDGEMENT_DEBUFFS, type Provision, type ProvisionChoice, type ProvisionNote } from "../character/providers.ts";
 
 export interface EffectData {
   i: number; effect: number; aura: number; points: number; dieSides: number; perLevel: number; bonusMultiplier: number; target: number;
@@ -99,6 +99,8 @@ const D = data as unknown as {
   sameEffectSharedMisc?: Record<string, [number, number][]>; sameEffectTies?: Record<string, Record<string, [number, number][]>>; firstRanks?: Record<string, number>;
   /** Stage S5a1 Task 4: the provider table by "class:role" (tools/character-data.ts). */
   providers?: Record<string, Provision[]>; deferred?: Record<string, ProvisionNote[]>; notBuilt?: Record<string, ProvisionNote[]>; choices?: Record<string, ProvisionChoice[]>;
+  /** The premades' talents and glyphs by "class:role" (sheet.ts reads the same). */
+  specs: Record<string, { talents: number[]; glyphs: number[] }>;
 };
 /** A CONDITION_SOURCE_TYPE_SPELL_PROC row (ConditionMgr: ConditionTarget 0 the actor, 1 the action target, SA l.2325). */
 export interface ProcCondition { target: number; type: number; value1: number; value2: number; negative: boolean; elseGroup: number }
@@ -122,7 +124,7 @@ const SERVER_ONLY: ReadonlySet<number> = (() => {
 /** SpellEffects (SharedDefines.h). */
 export const EFFECT = {
   SCHOOL_DAMAGE: 2, DUMMY: 3, APPLY_AURA: 6, HEAL: 10, PERSISTENT_AREA_AURA: 27, ENERGIZE: 30, LEARN_SPELL: 36, POWER_BURN: 62, TRIGGER_SPELL: 64,
-  INTERRUPT_CAST: 68, SCRIPT_EFFECT: 77, ATTACK_ME: 114, HEAL_PCT: 136, ACTIVATE_RUNE: 146, DISPEL: 38,
+  INTERRUPT_CAST: 68, SCRIPT_EFFECT: 77, ATTACK_ME: 114, HEAL_PCT: 136, ENERGIZE_PCT: 137, ACTIVATE_RUNE: 146, DISPEL: 38,
   WEAPON_DAMAGE_NOSCHOOL: 17, WEAPON_PERCENT_DAMAGE: 31, WEAPON_DAMAGE: 58, NORMALIZED_WEAPON_DMG: 121,
 } as const;
 /** The weapon-damage effects, all handled by Spell::EffectWeaponDmg (SpellEffects.cpp l.89, 103, 130, 193). */
@@ -415,11 +417,19 @@ export function providersOf(key: string): readonly Provision[] {
   if (!list) throw new Error(`no providers for ${key} in characters.json (run node tools/character-data.ts)`);
   return list;
 }
+/** A spec's talent spells (characters.json specs[key].talents, the premade's link; sheet.ts reads the same list). S5b Task 21. */
+export const specTalentsOf = (key: string): readonly number[] => {
+  const s = D.specs[key];
+  if (!s) throw new Error(`no spec ${key} in characters.json (run node tools/character-data.ts)`);
+  return s.talents;
+};
 /**
  * Every provider debuff's spell: the provider table's debuffs of every class and role (S5a4). Here beside providersOf, not in
  * raidBuffs.ts, because combat.ts reads it (takenModifier) and data.ts imports nothing that imports combat.ts.
  */
-const PROVIDER_DEBUFFS: ReadonlySet<number> = new Set(Object.values(D.providers ?? {}).flatMap((list) => list.filter((p) => p.kind === "debuff").map((p) => p.spell)));
+const PROVIDER_DEBUFFS: ReadonlySet<number> = new Set([...Object.values(D.providers ?? {}).flatMap((list) => list.filter((p) => p.kind === "debuff").map((p) => p.spell)),
+  // S5b Task 23: the playbook's judgements (raidBuffs.ts raidProvisions), not in the provider table (a judgement is the playbook's choice).
+  ...Object.values(JUDGEMENT_DEBUFFS).map((j) => j.debuff)]);
 /** Whether the spell is a provider debuff (a boss debuff the raid's composition puts on the boss and the adds, raidBuffs.ts). */
 export const isProviderDebuff = (spell: number): boolean => PROVIDER_DEBUFFS.has(spell);
 /** Every provider debuff's spell, in the table's order (the training HUD loads their names and icons). */

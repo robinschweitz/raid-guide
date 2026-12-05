@@ -234,3 +234,21 @@ auraScripts["spell_mage_molten_armor"] = {
     return rollChance(unitRng(c.world, c.holder), (rankOf(shields) || 1) * 50);
   },
 };
+
+/** SPELL_MAGE_FOCUS_MAGIC_PROC (MAGE enum): Focus Magic's return on the mage. */
+const FOCUS_MAGIC_PROC = 54648;
+// 54646 Focus Magic on its target (spell_mage_focus_magic MAG l.581–622; S5b Task 27). spell_proc (update 2026_02_18_01 l.871, l.1582):
+// SpellTypeMask DAMAGE, phase HIT, hit mask CRITICAL on the DBC's procFlags 0x15400 (DONE_SPELL_NONE_DMG_CLASS_POS, DONE_SPELL_MAGIC_DMG_
+// CLASS_POS and _NEG): a magic spell's critical damage, never a heal.
+// - CheckProc (l.597–606): its caster (the mage, the received buff's provider: procs.ts candidatesOf) is alive;
+// - HandleProc (l.608–616): PreventDefaultAction; the target casts 54648 at the mage, triggered, with the aura effect.
+auraScripts["spell_mage_focus_magic"] = {
+  checkProc: (c) => c.caster !== c.holder && c.caster.alive,
+  effectProc: {
+    0: (c) => {
+      castTriggered(c.world, c.holder, c.caster, FOCUS_MAGIC_PROC, c.ev.at, { triggeredBy: c.spell, byAura: { holder: c.holder, held: c.held, effect: 0 } });
+      return "prevent";
+    },
+  },
+  casts: SCRIPT_CASTS.spell_mage_focus_magic,
+};

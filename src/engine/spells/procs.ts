@@ -107,7 +107,7 @@ export function canSpellTriggerProcOnEvent(entry: ProcEntry, ev: ProcEvent): boo
   return true;
 }
 
-/** An aura that may proc: a held aura, or a passive one of the sheet (its holder is its caster). */
+/** An aura that may proc: a held aura (its source the caster), or a passive one of the sheet (its holder the caster; a received buff's, its provider). */
 export interface Candidate { holder: Unit; spell: number; record: SpellRecord; held: Aura | null; key: string; entry: ProcEntry; caster: Unit }
 
 /**
@@ -118,7 +118,12 @@ export function candidatesOf(world: World, holder: Unit, heldOnly = false): Cand
   const out: Candidate[] = [];
   for (const spell of heldOnly ? [] : holder.sheet?.auras ?? []) {
     const record = recordOf(spell), entry = record && procOf(spell);
-    if (record && entry) out.push({ holder, spell, record, held: null, key: passiveKey(spell), entry, caster: holder });
+    // A received buff (character/received.ts) is its provider's aura on the holder: Aura::GetCaster is the provider (S5b Task 25; the S5a3
+    // gap: Focus Magic's script reads it, MAG l.597–606). A provider gone from the world is an error (a received buff keeps its unit id).
+    const from = holder.received?.find((r) => r.spell === spell)?.from;
+    const caster = from == null ? holder : world.units[from];
+    if (!caster) throw new Error(`${holder.name}: received buff ${spell} from unit ${from}, which is not in the world`);
+    if (record && entry) out.push({ holder, spell, record, held: null, key: passiveKey(spell), entry, caster });
   }
   for (const held of holder.auras) {
     const record = recordOf(held.spell), entry = record && procOf(held.spell);
@@ -165,7 +170,7 @@ function setCooldown(c: Candidate, at: number): void {
 
 function callOf(world: World, c: Candidate, ev: ProcEvent): ProcCall {
   return {
-    world, holder: c.holder, spell: c.spell, record: c.record, held: c.held, ev,
+    world, holder: c.holder, caster: c.caster, spell: c.spell, record: c.record, held: c.held, ev,
     amount: (i) => {
       if (c.held) { const e = c.record.effects.find((x) => x.i === i); return e ? heldAmount(c.held, e) : 0; }
       return c.holder.sheet?.auraEffects.find((e) => e.spell === c.spell && e.i === i)?.amount ?? 0;
@@ -581,14 +586,25 @@ export function canMeet(entry: ProcEntry, flags: number, spells: readonly SpellI
  *   0, SI l.3121–3129), the Coliseum trinket's Energized 67696 (MOD_POWER_REGEN +16, no case) and the meta gem's 55382 (ENERGIZE 600) on
  *   TARGET_UNIT_CASTER 1; Althor's Abacus's Echoes of Light 71610 (HEAL at TARGET_DEST_TARGET_ANY 63 with TARGET_UNIT_DEST_AREA_ALLY 31).
  *   Attributes 0 (67696: 0x10, IS_ABILITY), no AURA_IS_DEBUFF, no Mechanic, no trigger; no spell_custom_attr row (checked 25 Nov 2026).
+ * - The judgements' procs (S5b Task 23, positive): Judgement of Wisdom's mana 20268 (one ENERGIZE of mana) and Judgement of Light's heal
+ *   20267 (one HEAL) on TARGET_UNIT_CASTER 1, cast by the attacker at itself (PAL l.1389–1390, l.1355–1356); Attributes 0x40000 and
+ *   0x20040010 (DO_NOT_SHEATH; IS_ABILITY, NO_IMMUNITIES: no AURA_IS_DEBUFF), no Mechanic, no trigger; no spell_custom_attr row (checked
+ *   5 Dec 2026).
+ * - Focus Magic's return 54648 (S5b Task 27, positive): one MOD_SPELL_CRIT_CHANCE +3 on TARGET_UNIT_TARGET_ANY 25, which _IsPositiveTarget
+ *   (SI l.3274–3295) does not list (as Death Coil's), cast by Focus Magic's holder at the mage (MAG l.615); Attributes 0, AttributesEx2 0x4,
+ *   no AURA_IS_DEBUFF, no Mechanic, no trigger; no spell_custom_attr row (checked 5 Dec 2026).
+ * - Blessing of Sanctuary's energize 57319 (S5b Task 26, positive): one ENERGIZE_PCT of mana on TARGET_UNIT_CASTER 1, cast by the holder
+ *   at itself (PAL l.593–594); Attributes 0x20040000 (DO_NOT_SHEATH, NO_IMMUNITIES: no AURA_IS_DEBUFF), no Mechanic, no trigger; no
+ *   spell_custom_attr row (checked 5 Dec 2026).
  * Tasks that add spells check them and add them here.
  */
 export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 42873, 55360, 55362, 12536, 48108, 22959, 29077, 44450, 67545, 70753, 71601, 71600, 71605, 12654, 12051, 49930, 48982,
   49921, 49909, 55078, 55095, 58578, 55262, 49924, 45470, 49941, 65658, 49938, 52212,
   56815, 56222, 56817, 71229, 55233, 48792, 48263, 61261, 64859, 47528, 45529, 47804, 70654, 47568, 50842, 43044, 71575, 49895, 47632,
-  48378, 48441, 48443, 48451, 33778, 64372, 18562, 29166, 50464, 53251, 48447, 48445, 17116, 22812, 50411, 2782, 16870, 16886, 48504, 48503, 48542, 48543, 70691, 71184, 71610, 67696, 55382]);
-/** The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, TARGET_UNIT_TARGET_ANY). */
-const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895]);
+  48378, 48441, 48443, 48451, 33778, 64372, 18562, 29166, 50464, 53251, 48447, 48445, 17116, 22812, 50411, 2782, 16870, 16886, 48504, 48503, 48542, 48543, 70691, 71184, 71610, 67696, 55382,
+  20268, 20267, 57319, 54648]);
+/** The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648: TARGET_UNIT_TARGET_ANY). */
+const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648]);
 /**
  * The ally targets _IsPositiveTarget lets through (SI l.3274–3295 lists only enemy targets as negative), of the kits: TARGET_UNIT_CASTER 1,
  * TARGET_DEST_CASTER 18, TARGET_UNIT_TARGET_ALLY 21, TARGET_DEST_DYNOBJ_ALLY 29, TARGET_UNIT_DEST_AREA_ALLY 31, TARGET_UNIT_DEST_AREA_PARTY 34,

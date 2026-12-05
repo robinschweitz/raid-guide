@@ -245,6 +245,8 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
     if (!slot || !rule.slots.includes(slot) || (rule.difficulty && (rule.difficulty === "heroic") !== heroic)) continue;
     const def = module.mechanics[rule.kind];
     if (!def) throw new Error(`boss module "${module.id}" has no mechanic rule "${rule.kind}"`);
+    // Heroism is cast by the raid buff system (heroism.ts); it moves nobody.
+    if (def.rule === "heroism") continue;
     if (def.rule === "trap") {
       // The trap: the rule's lead before the boss's timer fires, once a cycle, while the trap is ready:
       // to the boss, a yard beyond his hitbox on the bot's side.

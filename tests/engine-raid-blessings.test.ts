@@ -64,10 +64,11 @@ test("three paladins without a priest: Sanctuary reaches the runner Valdris; its
   assert.doesNotThrow(() => run(world, 30000, systems));
 });
 
-test("a mana runner receiving Sanctuary is not built (its energize 57319): an error naming it", () => {
+test("a mana runner receiving Sanctuary is built since S5b Task 26 (its energize 57319, tests/engine-sanctuary-energize.test.ts)", () => {
   const book = withRaid({
     Stalorent: { name: "Stalorent", cls: "paladin", role: "healer" },
     Almaamanar: { name: "Almaamanar", cls: "paladin", role: "melee" },
   });
-  assert.throws(() => build(book), /Khaonan.*57319/);
+  const khaonan = build(book).world.units.find((u) => u.name === "Khaonan")!;
+  assert.ok(khaonan.received!.some((r) => r.spell === 25899 || r.spell === 20911), "Khaonan holds a Sanctuary");
 });

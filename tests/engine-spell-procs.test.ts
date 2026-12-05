@@ -63,11 +63,14 @@ test("a triggered cast procs only auras that can proc from procs (SA l.2275–22
 });
 
 test("an aura whose AzerothCore script is not built is an error when it would proc", () => {
-  // Focus Magic 54646 (spell_mage_focus_magic, not built) held by the mage: its spell_proc row takes its holder's
-  // magic crits (procFlags 0x15400, HitMask CRITICAL).
-  const { world, mage, systems } = lab(casts(42833));
-  mage.auras.push({ spell: 54646, until: Infinity, source: mage.id, since: 0 });
-  assert.throws(() => run(world, 60_000, systems), /spell_mage_focus_magic is not built/);
+  // Focus Magic 54646's record and spell_proc row (its holder's magic crits: procFlags 0x15400, HitMask CRITICAL) under a script that is
+  // not built (spell_mage_focus_magic itself is built since S5b Task 27, scripts/mage.ts).
+  const undo = defineSpellForTest(54646, recordOf(54646)!, procOf(54646), undefined, ["spell_test_not_built"]);
+  try {
+    const { world, mage, systems } = lab(casts(42833));
+    mage.auras.push({ spell: 54646, until: Infinity, source: mage.id, since: 0 });
+    assert.throws(() => run(world, 60_000, systems), /spell_test_not_built is not built/);
+  } finally { undo(); }
 });
 
 test("a triggered energize gives the mana and half the amount as threat on the creatures the mage threatens (EffectEnergize, EnergizeBySpell U l.8196–8206)", () => {

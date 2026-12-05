@@ -101,7 +101,7 @@ test("Revitalize at a model unit (Fable's decision 5): the 15 % roll is drawn, t
   const before = { ...druid.rng! };
   for (let i = 0; i < 20; i++) {
     const ev = { actor: druid, target: mage, typeMask: 0x40000, spellTypeMask: 2, phase: 2, hitMask: 0x2000001, spell: null, school: 8, cast: null, damage: null, heal: 100, at: 0 };
-    assert.equal(hook({ world, holder: druid, spell: 48545, record, held: null, ev, amount: () => 15 }), "prevent");
+    assert.equal(hook({ world, holder: druid, caster: druid, spell: 48545, record, held: null, ev, amount: () => 15 }), "prevent");
   }
   // One draw a call: druid.rng advanced exactly as 20 next() calls advance it.
   const once = { ...before };

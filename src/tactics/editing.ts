@@ -1,13 +1,18 @@
 // The tactics editor's pure helpers (no page, no DOM): rounding what a drag sets, the owner's words in
-// both languages, the stages split by the chosen difficulty, the timeline's marks and bands, the threat hold's choice and a healer
-// slot's heal pool.
+// both languages, the stages split by the chosen difficulty, the timeline's marks and bands, the threat hold's choice, a healer
+// slot's heal pool, and the raid's buffs (the playbook's `buffs`, S5b) and the Heroism rule.
 
 import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
-import type { HealPoolMember, Phase, Playbook, Slot, TargetOrder, Words } from "../engine/playbook.ts";
+import type { BlessingName, HealPoolMember, JudgementName, Phase, Playbook, Slot, TargetOrder, Words } from "../engine/playbook.ts";
 import type { BossModule } from "../engine/boss.ts";
 import type { Frame } from "../engine/recording.ts";
 import { presetOf, THREAT_PRESETS, type ThreatPreset } from "../engine/threatHold.ts";
 import { HEAL_POOL_MEMBERS, healPoolOf, healProfileOf, type HealProfile } from "../engine/healTarget.ts";
+import { planBlessings, planInputOf } from "../engine/blessingPlan.ts";
+import { BLESSING_BY_NAME, focusMagicTargetOf } from "../engine/raidChoices.ts";
+import { BLESSING_SPELLS, DEFAULT_JUDGEMENT, type BlessingCategory } from "../engine/character/providers.ts";
+import { firstRankOf } from "../engine/spells/data.ts";
+import { DEFAULT_RAID } from "../engine/raid.ts";
 
 /** A dragged coordinate or distance: one decimal (a tenth of a yard). */
 export const round1 = (n: number): number => Math.round(n * 10) / 10;
@@ -161,3 +166,124 @@ export function setHealPoolMember(slot: Slot, member: HealPoolMember, on: boolea
   else slot.healPool = next;
   return true;
 }
+
+// ---- The raid's buffs (the playbook's `buffs`, src/engine/raidChoices.ts; S5b Task 30) ----
+
+const NAME_OF: Readonly<Record<number, BlessingName>> = Object.fromEntries(Object.entries(BLESSING_BY_NAME).map(([n, c]) => [c, n])) as Record<number, BlessingName>;
+/** A blessing spell's category (providers.ts BLESSING_SPELLS by its first rank). */
+const categoryOf = (spell: number): BlessingCategory => {
+  const first = firstRankOf(spell);
+  const found = Object.entries(BLESSING_SPELLS).find(([, s]) => s.greater === first || s.small === first);
+  if (!found) throw new Error(`spell ${spell} is no blessing (providers.ts BLESSING_SPELLS)`);
+  return Number(found[0]) as BlessingCategory;
+};
+
+/** One paladin's blessing for a class (its Greater one) or a member (its small one): the planner's and the owner's. */
+export interface BlessingChoice { paladin: string; planner: BlessingName | "none"; own: BlessingName | "none" | undefined }
+/**
+ * The blessings as the editor shows them [Fable, 3 Dec 2026]: each class of the raid with its members under it, per paladin the planner's
+ * choice (mod-playerbots' planner without the playbook, blessingPlan.ts) and the owner's (the playbook's field).
+ */
+export function blessingView(book: Playbook): { paladins: string[]; classes: { cls: string; greater: BlessingChoice[]; members: { name: string; small: BlessingChoice[] }[] }[] } {
+  const raid = book.raid ?? DEFAULT_RAID;
+  const { members, paladins, renewedHope } = planInputOf(raid);
+  const plan = planBlessings(members, paladins, renewedHope);
+  const own = book.buffs?.blessings;
+  const classes = [...new Set(raid.map((m) => m.cls))].map((cls) => ({
+    cls,
+    greater: paladins.map((p): BlessingChoice => {
+      const a = plan.find((x) => x.greater && x.paladin === p.id && members[x.member]!.cls === cls);
+      return { paladin: p.name, planner: a ? NAME_OF[categoryOf(a.spell)]! : "none", own: own?.greater?.[p.name]?.[cls] };
+    }),
+    members: members.filter((m) => m.cls === cls).map((m) => ({ name: m.name, small: paladins.map((p): BlessingChoice => {
+      const a = plan.find((x) => !x.greater && x.paladin === p.id && x.member === m.id);
+      return { paladin: p.name, planner: a ? NAME_OF[categoryOf(a.spell)]! : "none", own: own?.small?.[m.name]?.[p.name] };
+    }) })),
+  }));
+  return { paladins: paladins.map((p) => p.name), classes };
+}
+
+/** Removes empty objects up to `book.buffs` itself (an absent field is the default). */
+function prune(book: Playbook): void {
+  const b = book.buffs;
+  if (!b) return;
+  for (const part of ["greater", "small"] as const) {
+    const map = b.blessings?.[part] as Record<string, Record<string, unknown>> | undefined;
+    if (!map) continue;
+    for (const k of Object.keys(map)) if (!Object.keys(map[k]!).length) delete map[k];
+    if (!Object.keys(map).length) delete b.blessings![part];
+  }
+  if (b.blessings && !Object.keys(b.blessings).length) delete b.blessings;
+  for (const k of ["judgements", "focusMagic"] as const) if (b[k] && !Object.keys(b[k]!).length) delete b[k];
+  if (!Object.keys(b).length) delete book.buffs;
+}
+
+/** The Greater Blessing `paladin` gives `cls`; undefined takes the owner's back (the planner's). */
+export function setGreater(book: Playbook, paladin: string, cls: string, name: BlessingName | undefined): void {
+  const g = (((book.buffs ??= {}).blessings ??= {}).greater ??= {});
+  if (name === undefined) delete g[paladin]?.[cls]; else (g[paladin] ??= {})[cls] = name;
+  prune(book);
+}
+/** The small blessing `member` gets from `paladin` (or none); undefined takes the owner's back. */
+export function setSmall(book: Playbook, member: string, paladin: string, name: BlessingName | "none" | undefined): void {
+  const s = (((book.buffs ??= {}).blessings ??= {}).small ??= {});
+  if (name === undefined) delete s[member]?.[paladin]; else (s[member] ??= {})[paladin] = name;
+  prune(book);
+}
+/** A paladin's judgement; Wisdom (the default) is written as absent. */
+export function setJudgement(book: Playbook, paladin: string, name: JudgementName): void {
+  const j = ((book.buffs ??= {}).judgements ??= {});
+  if (name === DEFAULT_JUDGEMENT) delete j[paladin]; else j[paladin] = name;
+  prune(book);
+}
+/** A mage's Focus Magic target; mod-playerbots' own (raidChoices.ts focusMagicTargetOf) is written as absent. */
+export function setFocusMagic(book: Playbook, mage: string, target: string): void {
+  const f = ((book.buffs ??= {}).focusMagic ??= {});
+  if (target === focusMagicTargetOf(book.raid ?? DEFAULT_RAID, mage)) delete f[mage]; else f[mage] = target;
+  prune(book);
+}
+const renameKey = <T>(map: Record<string, T> | undefined, from: string, to: string): void => {
+  if (!map || !(from in map)) return;
+  map[to] = map[from]!;
+  delete map[from];
+};
+/** A member renamed (the raid view): its name in every entry of `buffs`, as a key at each level and as Focus Magic's target. */
+export function renameInBuffs(book: Playbook, from: string, to: string): void {
+  const b = book.buffs;
+  if (!b) return;
+  renameKey(b.blessings?.greater, from, to);
+  renameKey(b.blessings?.small, from, to);
+  for (const byPaladin of Object.values(b.blessings?.small ?? {})) renameKey(byPaladin, from, to);
+  renameKey(b.judgements, from, to);
+  renameKey(b.focusMagic, from, to);
+  for (const [mage, target] of Object.entries(b.focusMagic ?? {})) if (target === from) b.focusMagic![mage] = to;
+}
+/** After a raid change: drops the entries raidChoices.ts raidBuffsProblem would refuse for this raid, then the empty objects. */
+export function tidyBuffs(book: Playbook): void {
+  const b = book.buffs;
+  if (!b) return;
+  const raid = book.raid ?? DEFAULT_RAID;
+  const cls = (name: string) => raid.find((m) => m.name === name)?.cls;
+  const classes = new Set(raid.map((m) => m.cls));
+  for (const [p, byClass] of Object.entries(b.blessings?.greater ?? {})) {
+    if (cls(p) !== "paladin") { delete b.blessings!.greater![p]; continue; }
+    for (const c of Object.keys(byClass)) if (!classes.has(c)) delete byClass[c];
+  }
+  for (const [m, byPaladin] of Object.entries(b.blessings?.small ?? {})) {
+    if (cls(m) === undefined) { delete b.blessings!.small![m]; continue; }
+    for (const p of Object.keys(byPaladin)) if (cls(p) !== "paladin") delete byPaladin[p];
+  }
+  for (const p of Object.keys(b.judgements ?? {})) if (cls(p) !== "paladin") delete b.judgements![p];
+  for (const [mage, target] of Object.entries(b.focusMagic ?? {})) if (cls(mage) !== "mage" || cls(target) === undefined || target === mage) delete b.focusMagic![mage];
+  prune(book);
+}
+/** Adds the Heroism rule (heroism.ts) with every slot [Fable, 5 Dec 2026]; one per playbook in the editor. Returns its id. */
+export function addHeroismRule(book: Playbook): string {
+  if (book.mechanics?.some((m) => m.kind === "heroism")) throw new Error("the playbook already has a heroism rule");
+  let id = "heroism", n = 2;
+  while (book.mechanics?.some((m) => m.id === id)) id = `heroism-${n++}`;
+  (book.mechanics ??= []).push({ id, kind: "heroism", slots: book.slots.map((s) => s.id) });
+  return id;
+}
+/** Removes a mechanic rule by id. */
+export function removeRule(book: Playbook, id: string): void { book.mechanics = (book.mechanics ?? []).filter((m) => m.id !== id); }

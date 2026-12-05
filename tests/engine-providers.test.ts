@@ -76,7 +76,14 @@ test("boss debuffs: Faerie Fire, Expose Armor; procs Earth and Moon, Savage Comb
 });
 
 test("the hand-named providers are in the table with their scripts", () => {
-  for (const h of HAND_PROVIDERS) assert.ok(providersOf("paladin:tank").some((p) => p.spell === h.spell && p.source === "hand" && p.script === h.script), `${h.spell}`);
+  for (const h of HAND_PROVIDERS) for (const key of h.keys ?? ["paladin:tank"])
+    assert.ok(providersOf(key).some((p) => p.spell === h.spell && p.source === "hand" && p.script === h.script), `${key} ${h.spell}`);
+});
+
+test("Fel Intelligence is the affliction warlock's by its spec (S5b Task 29): a raid area aura of 100 yd, hand-named", () => {
+  const fi = providersOf("warlock:ranged").find((p) => p.spell === 57567)!;
+  assert.deepEqual({ kind: fi.kind, reach: fi.reach, source: fi.source, effects: fi.effects }, { kind: "area", reach: "raid", source: "hand", effects: [{ i: 0, radius: 100 }, { i: 1, radius: 100 }] });
+  for (const key of RAID.filter((k) => k !== "warlock:ranged")) assert.ok(!providersOf(key).some((p) => p.spell === 57567), key);
 });
 
 test("S5b's spells are deferred with a reason, never providers", () => {
@@ -91,8 +98,9 @@ test("what S5a does not build is listed, never dropped: the shaman's totems; a p
 
 test("the default raid's union against Fable's list (2 Dec 2026): what the derivation finds beyond it or lacks is printed for the report", () => {
   const found = new Set(RAID.flatMap((k) => providersOf(k).map((p) => p.spell)));
-  // Fable's list: buffs (Renewed Hope, Inspiration, Focus Magic, Fel Intelligence are S5b's) and debuffs.
-  const fable = [48470, 48162, 48074, 43002, 57623, 48942, 63514, 53138, 19506, 55610, 24907, 50172, 34123, 770, 60433, 22959, 17800, 54499, 58683, 68055, 26017];
+  // Fable's list: buffs (Renewed Hope, Inspiration, Focus Magic are S5b's, deferred; Fel Intelligence 57567 is in the table since S5b Task
+  // 29) and debuffs.
+  const fable = [48470, 48162, 48074, 43002, 57623, 48942, 63514, 53138, 19506, 55610, 24907, 50172, 34123, 770, 60433, 22959, 17800, 54499, 58683, 68055, 26017, 57567];
   const lacks = fable.filter((s) => !found.has(s)), beyond = [...found].filter((s) => !fable.includes(s));
   console.log(`providers: Fable's list lacks in the derivation [${lacks.join(", ")}], the derivation adds [${beyond.join(", ")}]`);
   for (const key of RAID) if (notBuiltOf(key).length) console.log(`not built for ${key}: ${notBuiltOf(key).map((n) => `${n.spell} (${n.why})`).join("; ")}`);

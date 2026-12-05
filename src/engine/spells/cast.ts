@@ -85,8 +85,8 @@ const MOD_TAUNT = 11, AVOIDANCE_RATINGS = (1 << 1) | (1 << 2) | (1 << 3) | (1 <<
 /** The effect types the runner builds (S1b: + ENERGIZE, TRIGGER_SPELL; POWER_BURN through its script). */
 /** (S2a1: + the weapon-damage effects, SE l.3545–3897; S2a2: + HEAL and HEAL_PCT, heal.ts; PERSISTENT_AREA_AURA, area.ts; ATTACK_ME, threat.ts.) */
 /** (S2a3: + INTERRUPT_CAST, interruptCast below and creature.ts interruptCastEffect; ACTIVATE_RUNE, activateRuneEffect and runes.ts.) */
-/** (S3a2: + DISPEL, dispel.ts effectDispel.) */
-export const EFFECTS_BUILT: Set<number> = new Set([EFFECT.SCHOOL_DAMAGE, EFFECT.APPLY_AURA, EFFECT.ENERGIZE, EFFECT.POWER_BURN, EFFECT.TRIGGER_SPELL,
+/** (S3a2: + DISPEL, dispel.ts effectDispel. S5b Task 26: + ENERGIZE_PCT, Blessing of Sanctuary's 57319.) */
+export const EFFECTS_BUILT: Set<number> = new Set([EFFECT.SCHOOL_DAMAGE, EFFECT.APPLY_AURA, EFFECT.ENERGIZE, EFFECT.ENERGIZE_PCT, EFFECT.POWER_BURN, EFFECT.TRIGGER_SPELL,
   EFFECT.WEAPON_DAMAGE_NOSCHOOL, EFFECT.WEAPON_PERCENT_DAMAGE, EFFECT.WEAPON_DAMAGE, EFFECT.NORMALIZED_WEAPON_DMG, EFFECT.HEAL, EFFECT.HEAL_PCT,
   EFFECT.PERSISTENT_AREA_AURA, EFFECT.ATTACK_ME, EFFECT.INTERRUPT_CAST, EFFECT.ACTIVATE_RUNE, EFFECT.DISPEL]);
 /** Revitalize's mana (EffectEnergize's case, SE l.2029–2030); the ids of EffectEnergize's other cases (SE l.2010–2037), not built. */
@@ -127,11 +127,13 @@ const ONLY_IN_SPELLBOOK_UNTIL_LEARNED = { ex: 7, bit: 0x00010000 };
  * 0, SM l.2324) never procs.
  * MOD_POWER_REGEN 85 (S3a2 Task 19, the Coliseum trinket's Energized 67696): runner.ts regenerate, of mana (misc POWER_MANA) on a mana
  * unit (Player::UpdateManaRegen, StatSystem.cpp l.954); of runic power runes.ts; another power is an error (checkEffects).
+ * MOD_SPELL_CRIT_CHANCE 57 (S5b Task 27, Focus Magic's 54648 on the mage): rolls.ts spellCritChance's held sum (U l.8918–8930).
  */
 export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMMY, AURA.ADD_FLAT_MODIFIER, AURA.ADD_PCT_MODIFIER, AURA.MOD_ATTACKER_SPELL_CRIT_CHANCE,
   AURA.MOD_DAMAGE_DONE, AURA.OBS_MOD_HEALTH, AURA.OBS_MOD_POWER, AURA.PERIODIC_TRIGGER_SPELL, AURA.MOD_CASTING_SPEED_NOT_STACK, AURA.MOD_DAMAGE_PERCENT_DONE,
   AURA.MOD_HEALING_DONE, 138, 140, MOD_TAUNT, AURA.MOD_RATING, AURA.MOD_INCREASE_HEALTH, 118, AURA.MOD_DAMAGE_PERCENT_TAKEN, 77, AURA.MOD_THREAT,
-  AURA.MOD_BASE_RESISTANCE_PCT, AURA.CONVERT_RUNE, AURA.MOD_STAT, PERIODIC_HEAL, PERIODIC_ENERGIZE, REDUCE_PUSHBACK, AURA.PROC_TRIGGER_SPELL, AURA.MOD_POWER_REGEN]);
+  AURA.MOD_BASE_RESISTANCE_PCT, AURA.CONVERT_RUNE, AURA.MOD_STAT, PERIODIC_HEAL, PERIODIC_ENERGIZE, REDUCE_PUSHBACK, AURA.PROC_TRIGGER_SPELL, AURA.MOD_POWER_REGEN,
+  AURA.MOD_SPELL_CRIT_CHANCE]);
 /** STAT_STAMINA (SharedDefines.h): the one stat a MOD_STAT held in the fight may change (stamina.ts). */
 const STAT_STAMINA = 2;
 
@@ -1137,6 +1139,23 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
       // Blood Tap and Blood Boil at full runic power). Mana as before (no event of its value).
       if (e.misc === POWER.RUNIC_POWER) modifyRunicPower(world, unit, amount, false);
       else unit.power = Math.min(unit.maxPower, before + amount);
+      emit(world, { e: "power", source: caster.id, unit: unit.id, spell: spell.id, amount });
+      forwardAssistThreat(world, caster, unit, f(amount / 2), spell);
+      return;
+    }
+    case EFFECT.ENERGIZE_PCT: {
+      // Spell::EffectEnergizePct (SE l.2087–2121; S5b Task 26, Blessing of Sanctuary's 57319): at HIT_TARGET, a living target (l.2098);
+      // UNIT_STATE_ISOLATED (l.2101–2105) is not built (no unit here is isolated); a player without that active power gains nothing
+      // (l.2112; SPELL_ATTR7_ONLY_IN_SPELLBOOK_UNTIL_LEARNED is not built: an error), nor a unit whose maximum of it is 0 (l.2116); the
+      // gain uint32 CalculatePct(GetMaxPower, the amount) (l.2119) through EnergizeBySpell (U l.8196–8206) as above. Mana only.
+      if (e.misc !== POWER.MANA) throw new Error(`spell ${spell.id}: an energize by percent of power ${e.misc} is not built`);
+      if (hasAttr(spell, ONLY_IN_SPELLBOOK_UNTIL_LEARNED)) throw new Error(`spell ${spell.id}: SPELL_ATTR7_ONLY_IN_SPELLBOOK_UNTIL_LEARNED in EffectEnergizePct (SE l.2112) is not built`);
+      if (!unit.alive) return;
+      const active = casterState(unit)?.powerType;
+      if (unit.kind !== "player" || active === undefined) throw new Error(`spell ${spell.id}: energize of ${unit.name}, which is not a runner caster, is not built`);
+      if (active !== POWER.MANA || !unit.maxPower) return;
+      const amount = Math.trunc(f(f(unit.maxPower * value) / 100));
+      unit.power = Math.min(unit.maxPower, (unit.power ?? 0) + amount);
       emit(world, { e: "power", source: caster.id, unit: unit.id, spell: spell.id, amount });
       forwardAssistThreat(world, caster, unit, f(amount / 2), spell);
       return;

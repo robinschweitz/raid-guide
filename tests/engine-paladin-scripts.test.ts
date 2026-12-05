@@ -25,7 +25,7 @@ function paladin(world: ReturnType<typeof druidLab>["world"]): Unit {
 
 function call(holder: Unit, world: ProcCall["world"], ev: Partial<ProcEvent>, amount = 5): ProcCall {
   const base: ProcEvent = { actor: holder, target: holder, typeMask: 0, spellTypeMask: 1, phase: 2, hitMask: 1, spell: spellInfo(HEALING_TOUCH), school: 8, cast: null, damage: null, at: 0 };
-  return { world, holder, spell: ATTUNEMENT, record: recordOf(ATTUNEMENT)!, held: null, ev: { ...base, ...ev }, amount: () => amount };
+  return { world, holder, caster: holder, spell: ATTUNEMENT, record: recordOf(ATTUNEMENT)!, held: null, ev: { ...base, ...ev }, amount: () => amount };
 }
 
 test("Spiritual Attunement's CheckProc (PAL l.1410–1426): another's positive heal with an effective heal above 0", () => {

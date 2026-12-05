@@ -238,7 +238,18 @@ export interface RunState {
    * The raid's buffs from its composition (raidBuffs.ts, S5a3): the provisions; each unit's cast buffs, each with the world ms it runs out
    * at (set at its provider's death for a finite one); the next map.
    */
-  buffs?: { provisions: import("./raidBuffs.ts").RaidProvision[]; cast: Record<number, CastHeld[]>; mapAt: number };
+  /** The heroism rules fired (rule id → ms) and each shaman's next ready Heroism (heroism.ts, S5b). */
+  heroism?: Record<string, number>;
+  heroismReady?: Record<number, number>;
+  /** Each model priest's next Renewed Hope renewal (modelProcs.ts priestRates, S5b). */
+  renewedHopeReady?: Record<number, number>;
+  buffs?: {
+    provisions: import("./raidBuffs.ts").RaidProvision[]; cast: Record<number, CastHeld[]>; mapAt: number;
+    /** S5b's options of this run (ScenarioOptions.s5b) until their declared golden steps. */
+    s5b: readonly string[];
+    /** A cast list changed outside the system's own loop (modelProcs.ts's rates, S5b): the next step remaps. */
+    dirty?: boolean;
+  };
 }
 
 /** A cast buff a unit holds (raidBuffs.ts): its spell, its provider, the ms it was cast (rule 1's arrival), the ms it runs out (finite, after its provider's death). */

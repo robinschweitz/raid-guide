@@ -4,7 +4,11 @@
 import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
 import type { Placement, Slot, Words } from "../engine/playbook.ts";
 import type { Editor } from "./Editor.ts";
-import { halfMissing, healPoolChoice, setHealPoolMember, setThreatChoice, setThreatValue, shareOfPercent, textsMissing, threatChoice } from "./editing.ts";
+import { blessingView, halfMissing, healPoolChoice, removeRule, renameInBuffs, setFocusMagic, setGreater, setHealPoolMember, setJudgement, setSmall, setThreatChoice, setThreatValue,
+  shareOfPercent, textsMissing, threatChoice, tidyBuffs } from "./editing.ts";
+import { BLESSING_SPELLS, DEFAULT_JUDGEMENT, FOCUS_MAGIC, JUDGEMENT_DEBUFFS } from "../engine/character/providers.ts";
+import { BLESSING_BY_NAME, BLESSING_NAMES, focusMagicTargetOf, JUDGEMENT_NAMES } from "../engine/raidChoices.ts";
+import type { BlessingName, JudgementName } from "../engine/playbook.ts";
 import { ABSENT_THREAT_PRESET, THREAT_PRESETS, type ThreatPreset } from "../engine/threatHold.ts";
 import { HEAL_POOL_MEMBERS } from "../engine/healTarget.ts";
 import { formatNumber, whyText } from "./labels.ts";
@@ -141,6 +145,7 @@ export class Inspector {
 
   #renderOrder(box: HTMLElement): void {
     const e = this.#editor, l = e.l;
+    if (e.buffs) { this.#renderBuffs(box); return; }
     if (e.threat) { this.#renderThreat(box); return; }
     if (e.member !== null) { this.#renderMember(box); return; }
     if (e.target !== null) { this.#renderTarget(box); return; }
@@ -306,6 +311,77 @@ export class Inspector {
     if (def.rule === "trap") this.#field(box, l.ruleLead, this.#number(rule.lead ?? 5, (v) => { rule.lead = Math.max(0, v ?? 5); }, 1));
     if (def.rule === "taunt-near") this.#field(box, l.ruleDistance, this.#number(rule.distance ?? 8, (v) => { rule.distance = Math.max(0, v ?? 8); }, 1));
     if (def.rule === "defensive-at-power") this.#field(box, l.rulePower, this.#number(rule.power ?? 70, (v) => { rule.power = Math.max(0, Math.min(100, Math.round(v ?? 70))); }, 1));
+    if (def.rule === "heroism") {
+      // Its moment (heroism.ts): at the pull, or at a stage's first moment; from a boss health on (1–99 %, empty: none).
+      const b = l.buffs;
+      this.#field(box, b.ruleStage, this.#select([["", b.atPull], ...e.book.phases.map((p): [string, string] => [p.id, e.stageLabel(p.id)])], rule.stage ?? "",
+        (v) => { if (v) rule.stage = v; else delete rule.stage; }));
+      this.#field(box, b.ruleHealth, this.#number(rule.health, (v) => { if (v === undefined) delete rule.health; else rule.health = Math.max(1, Math.min(99, Math.round(v))); }, 1));
+      if (!e.raid().some((m) => m.cls === "shaman")) { const note = document.createElement("div"); note.className = "hint"; note.textContent = b.noShaman; box.append(note); }
+      const remove = document.createElement("button"); remove.textContent = b.removeRule;
+      remove.addEventListener("click", () => { e.edit(() => removeRule(e.book, rule.id)); e.selectSlot(e.slot); });
+      box.append(remove);
+    }
+  }
+
+  /**
+   * The raid's buffs the playbook chooses (its `buffs`, src/engine/raidChoices.ts; S5b): the blessings by class with its members under it
+   * [Fable, 3 Dec 2026], each paladin's judgement, each mage's Focus Magic target. A select's first entry is mod-playerbots' choice (or the
+   * default), which writes the field as absent. Spell and class names are Spell.dbc's and ChrClasses.dbc's.
+   */
+  #renderBuffs(box: HTMLElement): void {
+    const e = this.#editor, l = e.l.buffs;
+    const spell = (id: number) => e.names.spells.get(id) ?? String(id);
+    const head = document.createElement("div"); head.className = "why";
+    head.innerHTML = "<b></b>";
+    head.querySelector("b")!.textContent = e.buffs === "blessings" ? l.blessings : e.buffs === "judgements" ? l.judgements : spell(FOCUS_MAGIC);
+    box.append(head);
+    const hint = (text: string) => { const h = document.createElement("div"); h.className = "hint"; h.textContent = text; box.append(h); };
+    const raid = e.raid();
+    if (e.buffs === "blessings") {
+      hint(l.blessingsHint);
+      const view = blessingView(e.book);
+      if (!view.paladins.length) { hint(l.noPaladin); return; }
+      const nameOf = (n: BlessingName, greater: boolean) => spell(BLESSING_SPELLS[BLESSING_BY_NAME[n]][greater ? "greater" : "small"]);
+      const plannerWord = (n: BlessingName | "none", greater: boolean) => `${n === "none" ? l.noSmall : nameOf(n, greater)} (${l.planner})`;
+      for (const c of view.classes) {
+        const title = document.createElement("h3"); title.textContent = e.names.className(c.cls);
+        box.append(title);
+        for (const g of c.greater) {
+          const options: [string, string][] = [["", plannerWord(g.planner, true)], ...BLESSING_NAMES.map((n): [string, string] => [n, nameOf(n, true)])];
+          this.#field(box, l.greaterFrom.replace("{paladin}", g.paladin), this.#select(options, g.own ?? "",
+            (v) => setGreater(e.book, g.paladin, c.cls, v ? v as BlessingName : undefined)));
+        }
+        for (const m of c.members) {
+          const who = document.createElement("div"); who.className = "hint"; who.textContent = m.name;
+          box.append(who);
+          for (const s of m.small) {
+            const options: [string, string][] = [["", plannerWord(s.planner, false)], ["none", l.noSmall], ...BLESSING_NAMES.map((n): [string, string] => [n, nameOf(n, false)])];
+            this.#field(box, l.smallFrom.replace("{paladin}", s.paladin), this.#select(options, s.own ?? "",
+              (v) => setSmall(e.book, m.name, s.paladin, v ? v as BlessingName | "none" : undefined)));
+          }
+        }
+      }
+      return;
+    }
+    if (e.buffs === "judgements") {
+      hint(l.judgementsHint);
+      const paladins = raid.filter((m) => m.cls === "paladin");
+      if (!paladins.length) { hint(l.noPaladin); return; }
+      for (const p of paladins) {
+        const options = JUDGEMENT_NAMES.map((n): [string, string] => [n, `${spell(JUDGEMENT_DEBUFFS[n].debuff)}${n === DEFAULT_JUDGEMENT ? ` (${l.default})` : ""}`]);
+        this.#field(box, p.name, this.#select(options, e.book.buffs?.judgements?.[p.name] ?? DEFAULT_JUDGEMENT, (v) => setJudgement(e.book, p.name, v as JudgementName)));
+      }
+      return;
+    }
+    hint(l.focusMagicHint.replace("{spell}", spell(FOCUS_MAGIC)));
+    const mages = raid.filter((m) => m.cls === "mage");
+    if (!mages.length) { hint(l.noMage); return; }
+    for (const mage of mages) {
+      const planner = focusMagicTargetOf(raid, mage.name);
+      const options = raid.filter((m) => m.name !== mage.name).map((m): [string, string] => [m.name, m.name === planner ? `${m.name} (${l.planner})` : m.name]);
+      this.#field(box, mage.name, this.#select(options, e.book.buffs?.focusMagic?.[mage.name] ?? planner ?? "", (v) => setFocusMagic(e.book, mage.name, v)));
+    }
   }
 
   /**
@@ -353,7 +429,8 @@ export class Inspector {
       const value = name.value.trim();
       const why = !value ? l.raidNameEmpty : raid.some((other, i) => i !== index && other.name === value) ? l.raidNameTaken : null;
       problem.hidden = why === null; problem.textContent = why ?? "";
-      if (why === null && value !== m.name) e.edit(() => { e.ownRaid()[index]!.name = value; });
+      // The playbook's raid buffs follow the name (S5b).
+      if (why === null && value !== m.name) e.edit(() => { renameInBuffs(e.book, m.name, value); e.ownRaid()[index]!.name = value; });
     });
     const tanks = raid.filter((other) => other.role === "tank").length;
     // A lab's raid may lose its last tank (raid.ts raidProblem: a lab needs none).
@@ -365,6 +442,7 @@ export class Inspector {
       own.cls = cls;
       const roles = CLASS_ROLES[cls]!;
       if (!roles.includes(own.role)) own.role = roles[0]!;
+      tidyBuffs(e.book);
     }));
     const roles = CLASS_ROLES[m.cls]!.filter((role) => !lastTank || role === "tank");
     this.#field(box, l.raidRole, this.#select(roles.map((role) => [role, l.roles[role] ?? role] as const), m.role, (role) => { e.ownRaid()[index]!.role = role as Role; }));
@@ -372,7 +450,7 @@ export class Inspector {
     remove.disabled = lastTank || raid.length <= 1;
     if (lastTank) remove.title = l.raidLastTank;
     remove.addEventListener("click", () => {
-      e.edit(() => { e.ownRaid().splice(index, 1); });
+      e.edit(() => { e.ownRaid().splice(index, 1); tidyBuffs(e.book); });
       e.selectSlot(e.slot);
     });
     box.append(remove);

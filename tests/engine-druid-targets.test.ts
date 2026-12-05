@@ -47,7 +47,8 @@ test("a heal's threat goes to the creatures that threaten the healed unit: 0.5 Ã
 test("the ally targets leave the positivity of every spell checked before S3a as it was (target 1 only, POSITIVE_AT_TARGET)", () => {
   // The S3a spells (the druid's kit, its scripts' casts and Tranquility's tick 48445; S3a2 Task 17 on: the procs' casts) are checked by
   // their own tasks.
-  const s3a = new Set([...DRUID_S3A_DATA, 33778, 64372, 48445, 48504, 48503, 48542, 48543, 70691, 71610]);
+  // S5b Task 27: Focus Magic's 54648 (TARGET_UNIT_TARGET_ANY 25, POSITIVE_AT_TARGET) is checked by its own task too.
+  const s3a = new Set([...DRUID_S3A_DATA, 33778, 64372, 48445, 48504, 48503, 48542, 48543, 70691, 71610, 54648]);
   for (const id of POSITIVITY_CHECKED) {
     if (s3a.has(id)) continue;
     const r = recordOf(id)!;

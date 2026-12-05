@@ -40,7 +40,7 @@ test("Omen of Clarity over about 400 Rejuvenations: the Clearcasting rate within
 test("Omen of Clarity's CheckProc (D l.240–275): energize spells, shapeshifts and Revitalize's icon do not proc it", () => {
   const { world, druid } = druidLab(() => null, { enable: true, keep: [OMEN] });
   const check = auraScripts["spell_dru_omen_of_clarity"]!.checkProc!;
-  const call = (spell: ReturnType<typeof spellInfo> | null) => check({ world, holder: druid, spell: OMEN, record: recordOf(OMEN)!, held: null, amount: () => 0,
+  const call = (spell: ReturnType<typeof spellInfo> | null) => check({ world, holder: druid, caster: druid, spell: OMEN, record: recordOf(OMEN)!, held: null, amount: () => 0,
     ev: { actor: druid, target: druid, typeMask: 0x4000, spellTypeMask: 2, phase: 2, hitMask: 1, spell, school: spell?.school ?? 1, cast: null, damage: 0, at: 0 } });
   assert.equal(call(null), true, "no spell");
   assert.equal(call(spellInfo(HEALING_TOUCH)), true, "a heal: SPELL_ATTR0_CU_DIRECT_DAMAGE");

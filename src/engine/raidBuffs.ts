@@ -8,9 +8,14 @@
 import type { Aura, CastHeld, Unit, World } from "./types.ts";
 import { emit, inWorld, type System } from "./world.ts";
 import { castAmounts } from "./character/sheet.ts";
-import { BLESSING, BLESSING_PRIORITIES, BLESSING_SPELLS, blessingRole, FIXED_SHARE, RENEWED_HOPE, type BlessingCategory, type Provision } from "./character/providers.ts";
+import { BLESSING, BLESSING_SPELLS, DEFAULT_JUDGEMENT, FIXED_SHARE, FOCUS_MAGIC, HEROISM, INSPIRATION, JUDGEMENT_DEBUFFS, RENEWED_HOPE, RENEWED_HOPE_BUFF, type Provision } from "./character/providers.ts";
+import { heroismRules } from "./heroism.ts";
+import { focusMagicTargetOf } from "./raidChoices.ts";
+import { focusMagicRate, priestRates } from "./modelProcs.ts";
+import { dist3 } from "./geometry.ts";
+import { planBlessings } from "./blessingPlan.ts";
 import { KITS } from "./character/specs.ts";
-import { AURA_EFFECTS, firstRankOf, notBuiltOf, providersOf, recordOf } from "./spells/data.ts";
+import { AURA_EFFECTS, deferredOf, firstRankOf, notBuiltOf, providersOf, recordOf } from "./spells/data.ts";
 import { casterState } from "./spells/state.ts";
 import { canStackWith, checkSpellGroupStackRules, highestExclusive, STACK_RULE } from "./spells/stacking.ts";
 import { setReceived, type Received } from "./character/received.ts";
@@ -45,14 +50,18 @@ export interface RaidProvision extends Provision { owner: number; amounts: Recor
  *   named in FIXED_SHARE (an unnamed one is an error in the data).
  * A model member gives all of its provisions. Amounts: each as its owner casts it (castAmounts: its spell mods, a debuff's per-level part).
  * What a member would bring that S5a does not build is not here: missingProvisions.
+ * S5b (`s5b`, ScenarioOptions.s5b until the declared golden steps): "judgements" adds each paladin's judgement debuff, "extras" a mage's
+ * Focus Magic, a model priest's Renewed Hope and Inspiration, a warlock's Fel Intelligence.
  */
-export function raidProvisions(world: World): RaidProvision[] {
+export function raidProvisions(world: World, s5b: readonly string[] = []): RaidProvision[] {
   const out: RaidProvision[] = [];
   for (const u of inWorld(world)) {
     if (u.kind !== "player" || !u.cls || !u.role || !u.sheet) continue;
     const key = `${u.cls}:${u.role}`;
     const runner = casterState(u) !== undefined;
     for (const p of providersOf(key)) {
+      // Fel Intelligence (S5b Task 29): the table holds it; the default raid gives it with "extras" until the declared golden step.
+      if (p.spell === FEL_INTELLIGENCE && !s5b.includes("extras")) continue;
       let fixed = false;
       if (runner && p.kind !== "area") {
         if (p.source === "proc" || p.source === "hand") continue;
@@ -61,6 +70,35 @@ export function raidProvisions(world: World): RaidProvision[] {
         fixed = true;
       }
       out.push({ ...p, effects: p.effects.map((e) => ({ ...e })), owner: u.id, amounts: castAmounts(u.sheet, p.spell), fixed });
+    }
+    // The playbook's judgement [Fable, S5b]: one debuff per paladin, kept on the boss and the adds as the table's debuffs (keepDebuff).
+    // No paladin runs on the spell runner (KITS), so a judgement is never a runner's fixed share.
+    if (s5b.includes("judgements") && u.cls === "paladin") {
+      if (runner) throw new Error(`${u.name}: a runner paladin's judgement is not built (no paladin kit)`);
+      const j = JUDGEMENT_DEBUFFS[world.playbook?.buffs?.judgements?.[u.name] ?? DEFAULT_JUDGEMENT];
+      out.push({ spell: j.debuff, via: j.judgement, kind: "debuff", reach: "enemy", effects: [{ i: 0, radius: 0 }], duration: recordOf(j.debuff)!.cast!.duration,
+        source: "hand", script: j.script, owner: u.id, amounts: castAmounts(u.sheet, j.debuff), fixed: false });
+    }
+    // A mage's Focus Magic (S5b Task 27, with "extras"): a single cast buff on the playbook's target (initRaidBuffs). Almaamanar's kit
+    // does not cast it and the provision is the playbook's, so it is no runner's fixed share.
+    if (s5b.includes("extras") && deferredOf(key).some((d) => d.spell === FOCUS_MAGIC)) {
+      out.push({ spell: FOCUS_MAGIC, via: FOCUS_MAGIC, kind: "cast", reach: "raid", effects: [{ i: 0, radius: 0 }], duration: recordOf(FOCUS_MAGIC)!.cast!.duration,
+        source: "hand", script: "spell_mage_focus_magic (MAG l.581–622)", single: true, owner: u.id, amounts: castAmounts(u.sheet, FOCUS_MAGIC), fixed: false });
+    }
+    // Renewed Hope's raid cast and Inspiration's single one, from a model priest (modelProcs.ts) [Fable, 2 Dec 2026; 5 Dec 2026].
+    if (s5b.includes("extras")) for (const d of deferredOf(key).filter((x) => x.spell === RENEWED_HOPE_BUFF || x.spell === INSPIRATION)) {
+      if (runner) throw new Error(`${u.name}: a runner priest's ${d.spell} is not built (no priest kit)`);
+      const rec = recordOf(d.spell)!;
+      out.push({ spell: d.spell, via: d.via, kind: "cast", reach: "raid", effects: rec.effects.map((e) => ({ i: e.i, radius: e.radius })), duration: rec.cast!.duration,
+        source: "proc", owner: u.id, amounts: castAmounts(u.sheet, d.spell), fixed: false, ...(d.spell === INSPIRATION ? { single: true as const } : {}) });
+    }
+    // A shaman's Heroism (S5b Task 24): the playbook's heroism rule casts it (heroism.ts), so its offers find the provision. A shaman is
+    // never a runner (no KITS entry).
+    if (u.cls === "shaman") {
+      if (runner) throw new Error(`${u.name}: a runner shaman's Heroism is not built (no shaman kit)`);
+      const rec = recordOf(HEROISM)!;
+      out.push({ spell: HEROISM, via: HEROISM, kind: "cast", reach: "raid", effects: rec.effects.map((e) => ({ i: e.i, radius: e.radius })), duration: rec.cast!.duration,
+        source: "hand", script: "spell_sha_heroism (SHA l.881–907): the playbook's heroism rule (heroism.ts)", owner: u.id, amounts: castAmounts(u.sheet, HEROISM), fixed: false });
     }
   }
   return out;
@@ -98,6 +136,10 @@ export const reachMask = (p: Provision): number => p.effects.reduce((m, e) => m 
 export const recordMask = (spell: number): number => (recordOf(spell)?.effects ?? []).filter((e) => AURA_EFFECTS.has(e.effect) && e.aura).reduce((m, e) => m | (1 << e.i), 0);
 const ownPassives = (unit: Unit): number[] => (unit.sheet?.auras ?? []).filter((id) => !unit.received?.some((r) => r.spell === id));
 const isCast = (p: Provision): boolean => p.kind === "cast" || p.kind === "blessing";
+/** Cast buffs that do not arrive at the build (initRaidBuffs): their own moment gives them (Heroism: the playbook's rule, heroism.ts). */
+const LATER: ReadonlySet<number> = new Set([HEROISM, RENEWED_HOPE_BUFF]);
+/** Fel Intelligence, the felhunter's raid aura (providers.ts HAND_PROVIDERS, S5b Task 29). */
+const FEL_INTELLIGENCE = 57567;
 /** A spell of the chain whose first rank is `first` (a provision's `requires` is a first rank, any rank satisfies it). */
 const ofChain = (spell: number, first: number): boolean => firstRankOf(spell) === first;
 
@@ -204,14 +246,14 @@ function offersTo(world: World, u: Unit): Offer[] {
  */
 const resolved = new WeakMap<Unit, { offers: string; received: readonly Received[]; list: Received[] }>();
 
-/** Each player's received set from its offers now (resolveReceived) with Sanctuary's companions, into its sheet (setReceived). */
+/** Each player's received set from its offers now (resolveReceived) with Damage Reduction's companions, into its sheet (setReceived). */
 function remap(world: World, at: number): void {
   for (const u of inWorld(world)) {
     if (u.kind !== "player" || !u.sheet) continue;
     const offers = offersTo(world, u);
     const key = offers.map((o) => `${o.provision.owner}/${o.provision.spell}/${o.mask}`).join(";");
     const last = resolved.get(u);
-    const list = last && last.offers === key && last.received === u.received ? last.list : sanctuaryCompanions(world, u, resolveReceived(u, offers, u.received ?? []));
+    const list = last && last.offers === key && last.received === u.received ? last.list : damageReductionOf(world, u, resolveReceived(u, offers, u.received ?? []));
     setReceived(world, u, list, at);
     resolved.set(u, { offers: key, received: u.received!, list });
   }
@@ -222,129 +264,80 @@ const SANCTUARY: ReadonlySet<number> = new Set([BLESSING_SPELLS[BLESSING.SANCTUA
 const SANCTUARY_BUFF = 67480, DAMAGE_REDUCTION = 68066;
 
 /**
- * What a received Blessing of Sanctuary brings with it, after it in the set [Fable, 5 Dec 2026]:
- * - 67480 (strength and stamina +10 %) from its caster: spell_pal_blessing_of_sanctuary's AfterEffectApply casts it on the target and its
- *   AfterEffectRemove removes the caster's (PAL l.573–584), so it lasts as the blessing does; the caster's amounts;
- * - Damage Reduction 68066 (damage taken −3 %) from the receiver itself: spell_gen_damage_reduction_aura's OnEffectApply (GEN l.2724–2728)
- *   has the target cast it; OnEffectRemove (l.2730–2740) removes it when no Sanctuary (nor Renewed Hope, Vigilance) is left.
+ * What a received Blessing of Sanctuary or Renewed Hope brings with it, after it in the set [Fable, 5 Dec 2026]:
+ * - 67480 (strength and stamina +10 %) from a Sanctuary's caster: spell_pal_blessing_of_sanctuary's AfterEffectApply casts it on the
+ *   target and its AfterEffectRemove removes the caster's (PAL l.573–584), so it lasts as the blessing does; the caster's amounts;
+ * - Damage Reduction 68066 (damage taken −3 %) from the receiver itself, one at a time: spell_gen_damage_reduction_aura (on both, GEN
+ *   l.2706–2745; Renewed Hope 63944 since S5b Task 28) has the target cast it in OnEffectApply (l.2724–2728); OnEffectRemove (l.2730–2740)
+ *   removes it when no Sanctuary, Renewed Hope or Vigilance is left.
  */
-function sanctuaryCompanions(world: World, unit: Unit, list: Received[]): Received[] {
+function damageReductionOf(world: World, unit: Unit, list: Received[]): Received[] {
   const out: Received[] = [];
   for (const r of list) {
     out.push(r);
-    if (r.from === null || !SANCTUARY.has(firstRankOf(r.spell))) continue;
-    out.push({ spell: SANCTUARY_BUFF, from: r.from, amounts: castAmounts(world.units[r.from]!.sheet!, SANCTUARY_BUFF), ...(r.since !== undefined ? { since: r.since } : {}) });
+    if (r.from === null) continue;
+    const sanctuary = SANCTUARY.has(firstRankOf(r.spell));
+    if (!sanctuary && r.spell !== RENEWED_HOPE_BUFF) continue;
+    if (sanctuary) out.push({ spell: SANCTUARY_BUFF, from: r.from, amounts: castAmounts(world.units[r.from]!.sheet!, SANCTUARY_BUFF), ...(r.since !== undefined ? { since: r.since } : {}) });
     if (!out.some((x) => x.spell === DAMAGE_REDUCTION)) out.push({ spell: DAMAGE_REDUCTION, from: unit.id, ...(r.since !== undefined ? { since: r.since } : {}) });
   }
   return out;
 }
 
 /**
- * The blessings at the build: mod-playerbots' planner [Fable, 5 Dec 2026] (providers.ts BLESSING_PRIORITIES), without its human, forced
- * and strength branches; the raid's paladins in the raid's order (PB sorts them by GUID). Per class (PaladinBlessingPlanner::PlanClass,
- * PaladinBlessingAction.cpp l.200–290; pets are not modelled):
- * - each member wants its profile's categories in order, as many as there are paladins, skipping one no paladin can cast and Sanctuary
- *   under Renewed Hope but for a paladin tank (l.236–258); each want adds its weight to the class's demand (RoleWeight);
- * - AssignClassGreaters (PaladinBlessingPlan.h l.119–245): the categories with demand that a paladin can cast, by demand (a tie to the
- *   lower category), as many as there are paladins; Sanctuary to the first paladin with its talent, Might and Wisdom to the first free one
- *   that knows them, the rest in that order;
- * - each paladin's Greater Blessing reaches the whole class (TARGET_CHECK_RAID_CLASS, Spell.cpp l.9432–9434); a member that does not
- *   want it gets the small blessing of ResolveExceptionCategory (PaladinBlessingPlan.h l.251–284) from that paladin after it: group 1010
- *   (rule 2, same caster) keeps the newer (resolveReceived). Its 10 minutes count as held while its paladin lives [I].
- * The cast list's order is the blessings' arrival order (seq).
+ * A priest's Renewed Hope cast (57472's trigger 63944): the living raid members within its radius (TARGET_UNIT_CASTER_AREA_RAID, 3D) get
+ * it for its 60 s, replacing his older one; a member out of range keeps the older until it runs out (S5b Task 28).
  */
-export function assignBlessings(world: World, provisions: readonly RaidProvision[], cast: Record<number, CastHeld[]>): void {
-  const paladins = [...new Set(provisions.filter((p) => p.kind === "blessing").map((p) => p.owner))].sort((a, b) => a - b);
-  if (!paladins.length) return;
-  const spellOf = (owner: number, cat: BlessingCategory, greater: boolean): number | undefined =>
-    provisions.find((p) => p.owner === owner && p.kind === "blessing" && firstRankOf(p.spell) === BLESSING_SPELLS[cat][greater ? "greater" : "small"])?.spell;
-  // PaladinCanCast (PaladinBlessingPlan.h l.62–72): Kings and Sanctuary by the small blessing's spell (HasSpell), Might and Wisdom by any.
-  const canCast = (owner: number, cat: BlessingCategory): boolean =>
-    cat === BLESSING.KINGS || cat === BLESSING.SANCTUARY ? spellOf(owner, cat, false) !== undefined : (spellOf(owner, cat, true) ?? spellOf(owner, cat, false)) !== undefined;
-  const players = inWorld(world).filter((u) => u.kind === "player" && u.cls && u.role);
-  const renewedHope = players.some((u) => u.cls === "priest" && u.sheet!.auras.some((a) => RENEWED_HOPE.includes(a)));
-  const ALL: readonly BlessingCategory[] = [BLESSING.MIGHT, BLESSING.WISDOM, BLESSING.KINGS, BLESSING.SANCTUARY];
-  const botCanCast = new Map(ALL.map((c) => [c, paladins.some((p) => canCast(p, c))]));
-  for (const cls of [...new Set(players.map((u) => u.cls!))]) {
-    const members = players.filter((u) => u.cls === cls);
-    const roles = members.map((u) => blessingRole(u.cls!, u.role!));
-    const wanted = members.map(() => new Set<BlessingCategory>());
-    const demand = new Map<BlessingCategory, number>(ALL.map((c) => [c, 0]));
-    members.forEach((_, k) => {
-      const list = BLESSING_PRIORITIES[roles[k]!];
-      let taken = 0;
-      for (const [i, cat] of list.entries()) {
-        if (renewedHope && cat === BLESSING.SANCTUARY && roles[k] !== "paladinTank") continue;
-        if (!botCanCast.get(cat)) continue;
-        wanted[k]!.add(cat);
-        demand.set(cat, demand.get(cat)! + (4 - i));
-        if (++taken === paladins.length) break;
-      }
-    });
-    // AssignClassGreaters, step 2: the categories by demand, a tie to the lower; at most one per paladin.
-    const ranked = ALL.filter((c) => demand.get(c)! > 0 && botCanCast.get(c)).sort((a, b) => demand.get(b)! - demand.get(a)! || a - b).slice(0, paladins.length);
-    const greaters: (BlessingCategory | 0)[] = paladins.map(() => 0);
-    const claim = (cat: BlessingCategory) => {
-      if (!ranked.includes(cat) || greaters.includes(cat)) return;
-      const i = paladins.findIndex((p, n) => greaters[n] === 0 && canCast(p, cat));
-      if (i >= 0) greaters[i] = cat;
-    };
-    // Step 3: Sanctuary to a talented paladin, then Might and Wisdom (the strongest: equal strengths without PB's strength branch).
-    claim(BLESSING.SANCTUARY); claim(BLESSING.MIGHT); claim(BLESSING.WISDOM);
-    // Step 4: the free paladins take the rest, in demand order.
-    paladins.forEach((p, i) => { if (greaters[i] === 0) { const c = ranked.find((x) => !greaters.includes(x) && canCast(p, x)); if (c !== undefined) greaters[i] = c; } });
-    const covered = new Set(greaters.filter((g): g is BlessingCategory => g !== 0));
-    paladins.forEach((owner, i) => {
-      const greater = greaters[i]!;
-      if (greater === 0) return;
-      const spell = spellOf(owner, greater, true);
-      if (spell === undefined) throw new Error(`${world.units[owner]!.name}: the Greater Blessing of category ${greater} is not known (a small blessing class-wide is not built)`);
-      for (const u of members) (cast[u.id] ??= []).push({ spell, from: owner, at: world.time });
-      members.forEach((u, k) => {
-        if (wanted[k]!.has(greater)) return;
-        const want = exceptionOf(roles[k]!, wanted[k]!, covered, greaters, i, (n, c) => canCast(paladins[n]!, c));
-        if (want === 0) return;
-        const small = spellOf(owner, want, false);
-        if (small === undefined) throw new Error(`${world.units[owner]!.name}: the small blessing of category ${want} is not known`);
-        cast[u.id]!.push({ spell: small, from: owner, at: world.time });
-      });
-    });
+export function renewedHopeFrom(world: World, priest: Unit): void {
+  const b = world.run!.buffs!, rec = recordOf(RENEWED_HOPE_BUFF)!;
+  for (const u of inWorld(world)) {
+    if (u.kind !== "player" || !u.alive || dist3(u.pos, u.z, priest.pos, priest.z) > rec.effects[0]!.radius) continue;
+    b.cast[u.id] = [...(b.cast[u.id] ?? []).filter((r) => !(r.spell === RENEWED_HOPE_BUFF && r.from === priest.id)),
+      { spell: RENEWED_HOPE_BUFF, from: priest.id, at: world.time, until: world.time + rec.cast!.duration }];
   }
+  b.dirty = true;
 }
 
-/** ResolveExceptionCategory (PaladinBlessingPlan.h l.251–284): the small blessing paladin `self` gives a member its Greater one is useless to. */
-function exceptionOf(role: keyof typeof BLESSING_PRIORITIES, wanted: ReadonlySet<BlessingCategory>, covered: ReadonlySet<BlessingCategory>,
-  greaters: readonly (BlessingCategory | 0)[], self: number, canCast: (paladin: number, cat: BlessingCategory) => boolean): BlessingCategory | 0 {
-  const uncovered = BLESSING_PRIORITIES[role].filter((c) => wanted.has(c) && !covered.has(c));
-  const useless = greaters.flatMap((g, i) => (g !== 0 && !wanted.has(g) ? [i] : []));
-  const taken = useless.map(() => false);
-  for (const want of uncovered)
-    for (let j = 0; j < useless.length; j++) {
-      if (taken[j] || !canCast(useless[j]!, want)) continue;
-      taken[j] = true;
-      if (useless[j] === self) return want;
-      break;
-    }
-  return 0;
+/**
+ * The blessings at the build: mod-playerbots' planner (blessingPlan.ts planBlessings) over the raid's units, with the playbook's overrides
+ * (`buffs.blessings`, S5b); each into the member's cast list in its order.
+ */
+export function assignBlessings(world: World, provisions: readonly RaidProvision[], cast: Record<number, CastHeld[]>): void {
+  const players = inWorld(world).filter((u) => u.kind === "player" && u.cls && u.role);
+  const paladins = [...new Set(provisions.filter((p) => p.kind === "blessing").map((p) => p.owner))].sort((a, b) => a - b)
+    .map((id) => ({ id, name: world.units[id]!.name, spells: provisions.filter((p) => p.owner === id && p.kind === "blessing").map((p) => p.spell) }));
+  const renewedHope = players.some((u) => u.cls === "priest" && u.sheet!.auras.some((a) => RENEWED_HOPE.includes(a)));
+  const members = players.map((u) => ({ id: u.id, name: u.name, cls: u.cls!, role: u.role! as string }));
+  for (const a of planBlessings(members, paladins, renewedHope, world.playbook?.buffs?.blessings)) (cast[a.member] ??= []).push({ spell: a.spell, from: a.paladin, at: world.time });
 }
 
 /**
  * The build's buffs (buildScenario, after everyone stands where the start has them): the provisions, each unit's cast buffs (raid reach:
- * the raid; party reach: its subgroup, IsInPartyWith), the blessings (assignBlessings, Task 15), the first map, the boss's debuffs
+ * the raid; party reach: its subgroup, IsInPartyWith), the blessings (assignBlessings, Task 15; blessingPlan.ts, S5b Task 21), the first map, the boss's debuffs
  * (mapDebuffs, S5a4); health and mana full (the raid buffed before the pull). What a member would bring that S5a does not build is a `notBuilt` event each; the run goes on [Fable,
  * 2 Dec 2026].
  */
-export function initRaidBuffs(world: World): void {
+export function initRaidBuffs(world: World, s5b: readonly string[] = []): void {
   const run = world.run!;
   const players = inWorld(world).filter((u) => u.kind === "player");
   // Each sheet its own (no received set): own passives are what it holds without received buffs (resolveReceived reads them).
   for (const u of players) setReceived(world, u, [], world.time);
-  const provisions = raidProvisions(world);
+  const provisions = raidProvisions(world, s5b);
   const cast: Record<number, CastHeld[]> = {};
-  for (const u of players) cast[u.id] = provisions.filter((p) => p.kind === "cast" && (p.reach === "raid" || world.units[p.owner]!.group === u.group))
+  for (const u of players) cast[u.id] = provisions.filter((p) => p.kind === "cast" && !p.single && !LATER.has(p.spell) && (p.reach === "raid" || world.units[p.owner]!.group === u.group))
     .map((p) => ({ spell: p.spell, from: p.owner, at: world.time }));
   assignBlessings(world, provisions, cast);
-  run.buffs = { provisions, cast, mapAt: world.time + UPDATE_TARGET_MAP_INTERVAL };
+  // Focus Magic on its target (S5b Task 27): the playbook's, else mod-playerbots' choice (raidChoices.ts focusMagicTargetOf) in the raid's order.
+  const raid = players.map((u) => ({ name: u.name, cls: u.cls!, role: u.role! }));
+  for (const p of provisions.filter((x) => x.spell === FOCUS_MAGIC)) {
+    const mage = world.units[p.owner]!;
+    const name = world.playbook?.buffs?.focusMagic?.[mage.name] ?? focusMagicTargetOf(raid, mage.name);
+    const target = players.find((u) => u.name === name);
+    if (target) (cast[target.id] ??= []).push({ spell: FOCUS_MAGIC, from: mage.id, at: world.time });
+  }
+  run.buffs = { provisions, cast, mapAt: world.time + UPDATE_TARGET_MAP_INTERVAL, s5b };
+  // Renewed Hope from each priest that gives it (S5b Task 28): the raid is shielded before the pull (spec "They are up from the pull").
+  for (const p of provisions.filter((x) => x.spell === RENEWED_HOPE_BUFF)) renewedHopeFrom(world, world.units[p.owner]!);
   for (const m of missingProvisions(world)) emit(world, { e: "notBuilt", unit: m.owner, spell: m.spell, why: m.why });
   remap(world, world.time);
   // The debuffs lie from the pull on (spec "They are up from the pull"): at the build the boss holds them already.
@@ -359,11 +352,16 @@ export function initRaidBuffs(world: World): void {
 export const raidBuffs: System = (world) => {
   const b = world.run?.buffs;
   if (!b) return;
+  // The model rates of S5b's extras (modelProcs.ts [I]) first: they change held auras and cast lists (`dirty`).
+  if (b.s5b.includes("extras")) { focusMagicRate(world); priestRates(world); }
   let changed = false;
   for (const [id, list] of Object.entries(b.cast)) {
     const kept = list.filter((r) => r.until === undefined || r.until > world.time);
     if (kept.length !== list.length) { b.cast[Number(id)] = kept; changed = true; }
   }
+  // The playbook's heroism rules (heroism.ts, S5b); a cast list changed elsewhere (`dirty`: modelProcs.ts's rates) remaps too.
+  if (heroismRules(world)) changed = true;
+  if (b.dirty) { changed = true; b.dirty = false; }
   if (!changed && world.time < b.mapAt) return;
   const map = world.time >= b.mapAt;
   if (map) b.mapAt = world.time + UPDATE_TARGET_MAP_INTERVAL;
@@ -384,7 +382,8 @@ function unitDied(world: World, unit: Unit, at: number): void {
   if (!b) return;
   if (unit.kind === "player" && unit.sheet) { b.cast[unit.id] = []; setReceived(world, unit, [], at); }
   for (const list of Object.values(b.cast)) for (const r of list) {
-    if (r.from !== unit.id || r.until !== undefined) continue;
+    // Renewed Hope's 60 s run from its priest's death [Fable, 5 Dec 2026] (no more shields: the renewal's `until` is replaced).
+    if (r.from !== unit.id || (r.until !== undefined && r.spell !== RENEWED_HOPE_BUFF)) continue;
     const p = b.provisions.find((x) => x.owner === r.from && x.spell === r.spell)!;
     if (p.duration !== -1) r.until = at + p.duration;
   }

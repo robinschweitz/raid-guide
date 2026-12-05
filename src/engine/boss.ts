@@ -69,7 +69,12 @@ export type MechanicDef =
    * A tank of its slots who holds the boss uses his next ready defensive cooldown (defensives.ts) once
    * the boss's power reaches the playbook's `power`, never while one of his own still runs.
    */
-  | { rule: "defensive-at-power"; icon: string; label: Words };
+  | { rule: "defensive-at-power"; icon: string; label: Words }
+  /**
+   * Heroism (heroism.ts, S5b): engine-wide, merged into every module (bosses/index.ts); a living shaman of its slots casts it once per
+   * attempt at the pull, or at the playbook's `stage` or the boss's `health`.
+   */
+  | { rule: "heroism"; icon: string; label: Words };
 
 /** A reaction a placement can name: the capability the engine runs when a pursuit aims at the bot. */
 export interface ReactionDef {

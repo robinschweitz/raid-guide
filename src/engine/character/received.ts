@@ -8,7 +8,7 @@ import type { Unit, World } from "../types.ts";
 import { sheetMemo, type CharacterInput, type Sheet } from "./sheet.ts";
 import { maxHealthAfter } from "../spells/stamina.ts";
 import { casterState } from "../spells/state.ts";
-import { AURA_EFFECTS, POWER, procOf, recordOf, scriptNamesOf } from "../spells/data.ts";
+import { AURA_EFFECTS, procOf, recordOf, scriptNamesOf } from "../spells/data.ts";
 import { PERIODIC_AURAS } from "../spells/cast.ts";
 import { rescaleOnSheet } from "../spells/swing.ts";
 import { emit } from "../world.ts";
@@ -41,18 +41,25 @@ const same = (a: readonly Received[], b: readonly Received[]): boolean => JSON.s
 const BUILT_SCRIPTS: Readonly<Record<string, string>> = {
   spell_pal_improved_devotion_aura_effect: "CheckAreaTarget: providers.ts `requires`, raidBuffs.ts resolveReceived",
   // Blessing of Sanctuary (S5a3 [Fable, 5 Dec 2026]): its apply and remove are raidBuffs.ts's companions (67480 from the caster,
-  // 68066 the receiver's own); its proc is scripts/paladin.ts's, which never fires without mana (PAL l.586–589): PROC_BUILT.
+  // 68066 the receiver's own); its proc is scripts/paladin.ts's (the energize 57319 for a mana runner, S5b Task 26): PROC_BUILT.
   spell_pal_blessing_of_sanctuary: "AfterEffectApply/Remove: raidBuffs.ts sanctuaryCompanions; CheckProc and HandleProc: scripts/paladin.ts",
   spell_gen_damage_reduction_aura: "OnEffectApply/Remove: raidBuffs.ts sanctuaryCompanions (68066)",
+  // Heroism (S5b Task 24): its target filter and AfterHit's Exhaustion are the playbook's heroism rule's.
+  spell_sha_heroism: "OnObjectAreaTargetSelect and AfterHit: heroism.ts heroismRules (the targets, Exhaustion)",
+  // Focus Magic (S5b Task 27): CheckProc and HandleProc, scripts/mage.ts (the caster through procs.ts candidatesOf): PROC_BUILT.
+  spell_mage_focus_magic: "CheckProc and HandleProc: scripts/mage.ts",
 };
 
 /**
- * A received buff whose proc is built for some receivers: the reason it is not for this one, or null. Blessing of Sanctuary's CheckProc
- * needs the target's active power type to be mana (PAL l.586–589): a Death Knight runner's proc never fires; a mana runner's would cast
- * the energize 57319 (l.591–595), which is not built [Fable, 5 Dec 2026: a gap, reported].
+ * A received buff whose proc is built (its script, procs.ts candidatesOf with the provider as caster): the reason it is not for this
+ * receiver, or null. Blessing of Sanctuary's proc (PAL l.586–595) is built for every receiver since S5b Task 26 (the energize 57319 of a
+ * mana runner; CheckProc keeps a Death Knight's out); Focus Magic's since Task 27.
  */
-const PROC_BUILT: Readonly<Record<number, (unit: Unit) => string | null>> = Object.fromEntries([20911, 25899].map((id) => [id,
-  (unit: Unit) => (casterState(unit)?.powerType === POWER.MANA ? "Blessing of Sanctuary's energize 57319 on a mana runner (PAL l.591–595)" : null)]));
+const PROC_BUILT: Readonly<Record<number, (unit: Unit) => string | null>> = {
+  ...Object.fromEntries([20911, 25899].map((id) => [id, () => null])),
+  // Focus Magic (S5b Task 27): its script (scripts/mage.ts), its caster the provider (procs.ts candidatesOf).
+  54646: () => null,
+};
 
 /**
  * A proc entry that never fires: Aura::CalcProcChance (SA l.2398–2435) gives 0 without procs per minute and without a CHANCE_OF_SUCCESS

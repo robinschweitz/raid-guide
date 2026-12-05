@@ -27,6 +27,8 @@ export const SCRIPT_CASTS = {
   spell_mage_living_bomb: [55362],
   // MAGE l.160–186: a check only.
   spell_mage_molten_armor: [],
+  // Focus Magic's return 54648, cast by its target at the mage (MAG l.608–616; S5b Task 27).
+  spell_mage_focus_magic: [54648],
 
   // The Death Knight's scripts (spell_dk.cpp, DK; enum DeathKnightSpells l.34–110).
   // Death Strike's heal 45470 (DK l.1660), cast not triggered.
@@ -91,11 +93,15 @@ export const SCRIPT_CASTS = {
   // The paladin's scripts the model paladins reach (spell_paladin.cpp, PAL; S3c1). Spiritual Attunement's mana 31786 (PAL l.1441) is not
   // declared: a model unit keeps no power, and the script throws for a runner paladin (no paladin kit).
   spell_pal_spiritual_attunement: [],
-  // Blessing of Sanctuary's proc (PAL l.586–595, S5a3): its energize 57319 is not built; the script throws before it for a mana
-  // runner, and a model unit keeps no power. Its apply and remove (67480, PAL l.573–584) are raidBuffs.ts's received companions.
-  spell_pal_blessing_of_sanctuary: [],
+  // Blessing of Sanctuary's proc (PAL l.586–595, S5a3): its energize 57319 at a mana runner (PAL l.593–594, S5b Task 26); a model unit
+  // keeps no power. Its apply and remove (67480, PAL l.573–584) are raidBuffs.ts's received companions.
+  spell_pal_blessing_of_sanctuary: [57319],
   // Damage Reduction 68066 from the target itself (GEN l.2724–2740): raidBuffs.ts's received companion; no proc hook.
   spell_gen_damage_reduction_aura: [],
+  // The judgements' debuffs on their target (S5b Task 23): Wisdom's mana 20268 cast by the attacker at itself (PAL l.1380â€“1391), Light's
+  // heal 20267 likewise (PAL l.1347â€“1357).
+  spell_pal_judgement_of_wisdom_mana: [20268],
+  spell_pal_judgement_of_light_heal: [20267],
   // Improved Devotion Aura's CheckAreaTarget (PAL l.2158–2161) casts nothing.
   spell_pal_improved_devotion_aura_effect: [],
   // Savage Combat's periodic check (ROG l.69–93, S5a4) casts nothing: raidBuffs.ts KEPT_BY_PROVIDER ends it after its rogue's death.

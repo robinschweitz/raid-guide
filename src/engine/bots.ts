@@ -31,6 +31,7 @@ import { canCast, requestCast } from "./spells/runner.ts";
 import { INTERRUPT, KITS, MELEE_SPECS } from "./character/specs.ts";
 import { startAttack, stopAttack } from "./spells/swing.ts";
 import { healTarget } from "./healTarget.ts";
+import { modelHeal, modelHit } from "./modelProcs.ts";
 
 export { MODELS } from "./models.ts";
 
@@ -480,6 +481,8 @@ export const bots: System = (world) => {
       if (hurt) {
         faceTo(bot, hurt);
         heal(world, bot, hurt, 0, model.hps * seconds);
+        // A proc a model's heal stands for (modelProcs.ts [I], S5b: Inspiration).
+        modelHeal(world, bot, hurt, seconds);
       }
       continue;
     }
@@ -575,6 +578,8 @@ export const bots: System = (world) => {
     // area action.
     if (bot.role !== "tank" && overThreat(world, bot, target, false, amount * model.threat)) continue;
     dealDamage(world, bot, target, 0, amount);
+    // A proc of the target's that a model's hit stands for (modelProcs.ts [I], S5b: Judgement of Light).
+    modelHit(world, bot, target, seconds);
     // Threat on whatever it hits that keeps a list (ThreatMgr: every creature in combat). On the boss
     // only the main tank (the playbook's first tank slot, the raid's main-tank mark) plays for threat;
     // the off tank does not take him off it (the module's MEMBER_FLAG_MAINTANK fix).

@@ -84,6 +84,10 @@ export interface Mechanic {
   distance?: number;
   /** defensive-at-power: from this much of the boss's power on, his tank uses a defensive cooldown. */
   power?: number;
+  /** heroism: the stage at whose first moment it is cast; absent: the pull. */
+  stage?: string;
+  /** heroism: cast once the boss's health is at or below this percent (1–99); absent: no health condition. */
+  health?: number;
   label?: Words;
   /** Shown to a player whom the rule moves. */
   notes?: Words;
@@ -116,10 +120,32 @@ export interface TargetOrder {
  */
 export type ThreatHold = { share: number; aoeShare: number; against: "victim" | "topTank" } | { off: true };
 
+/** A blessing by its category (providers.ts BLESSING): the Greater or the small one of it. */
+export type BlessingName = "might" | "wisdom" | "kings" | "sanctuary";
+/** The judgement a paladin keeps on the boss (providers.ts JUDGEMENT_DEBUFFS); absent: Wisdom [Fable, S5b]. */
+export type JudgementName = "wisdom" | "light";
+/**
+ * The raid's buffs the playbook chooses (stage S5b, docs/superpowers/specs/2026-12-02-raid-buffs-s5-design.md "S5b"), by raid member name:
+ * - `blessings.greater[paladin][class]`: the Greater Blessing that paladin gives the class (TARGET_CHECK_RAID_CLASS, Spell.cpp
+ *   l.9432–9434); a class absent: mod-playerbots' planner's (blessingPlan.ts);
+ * - `blessings.small[member][paladin]`: the small blessing over that paladin's Greater one (group 1010, rule 2: the newer), or `none`
+ *   (no small one, the planner's exception off); absent: the planner's;
+ * - `judgements[paladin]`: its judgement; absent: Wisdom;
+ * - `focusMagic[mage]`: the member its Focus Magic is on; absent: mod-playerbots' choice (raidChoices.ts focusMagicTargetOf).
+ * Checked at the build (raidChoices.ts checkRaidBuffs).
+ */
+export interface RaidBuffPlan {
+  blessings?: { greater?: Record<string, Record<string, BlessingName>>; small?: Record<string, Record<string, BlessingName | "none">> };
+  judgements?: Record<string, JudgementName>;
+  focusMagic?: Record<string, string>;
+}
+
 export interface Playbook {
   version?: number;
   /** The damage dealers' threat hold for this boss; absent: the classic rule (see ThreatHold). */
   threatHold?: ThreatHold;
+  /** The raid's buffs the playbook chooses (RaidBuffPlan); absent: the defaults. */
+  buffs?: RaidBuffPlan;
   /** The raid's setup for this boss (raid.ts); absent: the ten of before. */
   raid?: RaidMember[];
   boss: string;

@@ -1,9 +1,11 @@
 // The left column: the stages (first match wins), the groups with their members, the rules over every
-// stage. A click selects; the stage active at the timeline's moment is marked.
+// stage, the kill order, the threat hold and the raid's buffs (S5b). A click selects; the stage active at the timeline's moment is marked.
 
 import { Icons, type Sprite } from "./Icons.ts";
 import { stageColor, type Editor } from "./Editor.ts";
-import { splitStages, threatChoice } from "./editing.ts";
+import { addHeroismRule, splitStages, threatChoice } from "./editing.ts";
+import { FOCUS_MAGIC, HEROISM } from "../engine/character/providers.ts";
+import type { BuffsPart } from "./Editor.ts";
 import type { Phase } from "../engine/playbook.ts";
 import { bossOf } from "../engine/bosses/index.ts";
 import { CLASS_COLOR } from "../training/Looks.ts";
@@ -17,23 +19,26 @@ export class Lists {
   readonly #rules: HTMLElement;
   readonly #targets: HTMLElement;
   readonly #threat: HTMLElement;
+  readonly #buffs: HTMLElement;
 
   constructor(root: HTMLElement, editor: Editor) {
     this.#editor = editor;
     const l = editor.l;
-    root.innerHTML = `<h3 class="h-stages"></h3><ul class="stages"></ul><h3 class="h-raid"></h3><ul class="raid"></ul><h3 class="h-slots"></h3><ul class="slots"></ul><h3 class="h-rules"></h3><ul class="rules"></ul><h3 class="h-targets"></h3><ul class="targets"></ul><h3 class="h-threat"></h3><ul class="threat"></ul>`;
+    root.innerHTML = `<h3 class="h-stages"></h3><ul class="stages"></ul><h3 class="h-raid"></h3><ul class="raid"></ul><h3 class="h-slots"></h3><ul class="slots"></ul><h3 class="h-rules"></h3><ul class="rules"></ul><h3 class="h-targets"></h3><ul class="targets"></ul><h3 class="h-threat"></h3><ul class="threat"></ul><h3 class="h-buffs"></h3><ul class="buffs"></ul>`;
     root.querySelector(".h-stages")!.textContent = l.stages;
     root.querySelector(".h-slots")!.textContent = l.slots;
     root.querySelector(".h-raid")!.textContent = l.raid;
     root.querySelector(".h-rules")!.textContent = l.rules;
     root.querySelector(".h-targets")!.textContent = l.targets;
     root.querySelector(".h-threat")!.textContent = l.threat.heading;
+    root.querySelector(".h-buffs")!.textContent = l.buffs.heading;
     this.#stages = root.querySelector(".stages")!;
     this.#slots = root.querySelector(".slots")!;
     this.#raid = root.querySelector(".raid")!;
     this.#rules = root.querySelector(".rules")!;
     this.#targets = root.querySelector(".targets")!;
     this.#threat = root.querySelector(".threat")!;
+    this.#buffs = root.querySelector(".buffs")!;
   }
 
   render(): void {
@@ -43,6 +48,7 @@ export class Lists {
     this.#renderRules();
     this.#renderTargets();
     this.#renderThreat();
+    this.#renderBuffs();
   }
 
   /** Only the active stage's marker (each moment of a playing run). */
@@ -152,6 +158,18 @@ export class Lists {
       li.addEventListener("click", () => e.selectRule(rule.id));
       ul.append(li);
     }
+    // The Heroism rule (heroism.ts, S5b): added while the raid holds a shaman and the playbook has none, with every slot.
+    if (e.raid().some((m) => m.cls === "shaman") && !(e.book.mechanics ?? []).some((m) => m.kind === "heroism")) {
+      const add = document.createElement("button");
+      add.className = "add"; add.textContent = l.buffs.addHeroism.replace("{spell}", e.names.spells.get(HEROISM) ?? "");
+      add.addEventListener("click", () => {
+        let id = "";
+        e.edit(() => { id = addHeroismRule(e.book); });
+        e.selectRule(id);
+      });
+      const li = document.createElement("li"); li.style.display = "block"; li.style.cursor = "default"; li.append(add);
+      ul.append(li);
+    }
   }
 
   /** The kill order before the boss: the playbook's entries, or the boss's default (badged). */
@@ -180,6 +198,29 @@ export class Lists {
     li.classList.toggle("selected", e.threat);
     li.addEventListener("click", () => e.selectThreat());
     ul.append(li);
+  }
+
+  /**
+   * The raid's buffs the playbook chooses (its `buffs`, src/engine/raidChoices.ts; S5b): the blessings, the judgements and Focus Magic,
+   * each with whose choice it is (mod-playerbots', the default, the owner's) or that the raid has nobody to give it.
+   */
+  #renderBuffs(): void {
+    const e = this.#editor, l = e.l.buffs;
+    const ul = this.#buffs;
+    ul.innerHTML = "";
+    const raid = e.raid(), b = e.book.buffs;
+    const paladins = raid.some((m) => m.cls === "paladin"), mages = raid.some((m) => m.cls === "mage");
+    const rows: [BuffsPart, string, string][] = [
+      ["blessings", l.blessings, !paladins ? l.none : b?.blessings ? l.own : l.planner],
+      ["judgements", l.judgements, !paladins ? l.none : b?.judgements ? l.own : l.default],
+      ["focusMagic", e.names.spells.get(FOCUS_MAGIC) ?? "", !mages ? l.none : b?.focusMagic ? l.own : l.planner],
+    ];
+    for (const [part, name, summary] of rows) {
+      const li = this.#row("#90b8c8", undefined, `${name} · ${summary}`, undefined);
+      li.classList.toggle("selected", e.buffs === part);
+      li.addEventListener("click", () => e.selectBuffs(part));
+      ul.append(li);
+    }
   }
 
   /** A group's icon: its class's when it names one or takes hunters, else its role's (LFG role icons). */
