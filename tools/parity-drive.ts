@@ -201,3 +201,92 @@ export function readConfig<K extends string>(keys: Record<K, string>): Record<K,
   }
   return out;
 }
+
+// ------------------------------------------------------------------ the sheet's reader (moved from parity-character.ts, stage S5b Task 33)
+
+/**
+ * The stats the server sends (UnitStat, UnitArmor, …; CR_ constants of the client's Lua) and the buffs the player holds as read (the
+ * sheet is compared with exactly these). Taken out of tools/parity-character.ts's `read` unchanged (S5b Task 33 Step 2).
+ */
+export function readSheetStats(): { buffs: number[]; stats: Record<string, number> } {
+  const values = lua(`local s={}
+    s.level=UnitLevel('player') s.health=UnitHealthMax('player') s.mana=UnitPowerMax('player',0)
+    for i=1,5 do local base,stat=UnitStat('player',i) s['stat'..i]=stat end
+    local _,armor=UnitArmor('player') s.armor=armor
+    local b,p,n=UnitAttackPower('player') s.ap=b+p+n
+    local mn,mx=UnitDamage('player') s.minDamage=mn s.maxDamage=mx
+    local rb,rp,rn=UnitRangedAttackPower('player') s.rap=rb+rp+rn
+    s.sp=GetSpellBonusDamage(3) s.heal=GetSpellBonusHealing()
+    s.meleeCrit=GetCritChance() s.spellCrit=GetSpellCritChance(3) s.rangedCrit=GetRangedCritChance()
+    s.meleeHit=GetCombatRatingBonus(CR_HIT_MELEE) s.spellHit=GetCombatRatingBonus(CR_HIT_SPELL)
+    s.expertise=GetExpertise() if UnitDefense then local db,dm=UnitDefense('player') s.defense=db+dm end s.defenseRating=GetCombatRatingBonus(CR_DEFENSE_SKILL)
+    s.dodge=GetDodgeChance() s.parry=GetParryChance() s.block=GetBlockChance() if GetShieldBlock then s.blockValue=GetShieldBlock() end
+    if GetManaRegen then local r1,r2=GetManaRegen() s.mp5Resting=r1*5 s.mp5Casting=r2*5 end
+    local o={} for k,v in pairs(s) do o[#o+1]=k..'='..tostring(v) end return table.concat(o,';')`)[0] as string;
+  const buffs = String(lua("local t={} for i=1,40 do local n,_,_,_,_,_,_,_,_,_,id=UnitBuff('player',i) if n then t[#t+1]=id end end return table.concat(t,',')")[0]).split(",").filter(Boolean).map(Number);
+  const stats: Record<string, number> = {};
+  for (const pair of values.split(";")) { const [k, v] = pair.split("="); stats[k!] = Number(v); }
+  return { buffs, stats };
+}
+
+// ------------------------------------------------------------------ a dummy ahead (moved from parity-spells.ts, stage S5b Task 33)
+
+/**
+ * Where the player goes so that a unit at its spot is `distance` yd straight ahead: back along its facing (WoW's
+ * orientation, forward is (cos o, sin o)). `.go xyz` with three values keeps the orientation (cs_go.cpp l.479).
+ */
+export function behind(p: { x: number; y: number; z: number; facing: number }, distance: number): { x: number; y: number; z: number } {
+  return { x: p.x - distance * Math.cos(p.facing), y: p.y - distance * Math.sin(p.facing), z: p.z };
+}
+
+/**
+ * A creature `entry` placed `distance` yd straight ahead of the player, faced and targeted; its GUID (hex, no 0x) and the camera's
+ * distance to it. Taken out of tools/parity-spells.ts's setup unchanged (S5b Task 33): `.npc add temp` (cs_npc.cpp l.1309–1318) is a
+ * TempSummon at the player's spot, never saved to acore_world.creature, unlike .npc add (l.217 on, SaveToDB); the player then steps back.
+ */
+export async function placeDummy(entry: number, distance: number): Promise<{ guid: string; distance: number | undefined }> {
+  const state = agent(["state"]) as { player?: { position?: { x: number; y: number; z: number; facing: number } } };
+  const p = state.player?.position;
+  if (!p) throw new Error("no player position in agent state");
+  const dummies = () => new Set(((agent(["objects", "--limit", "500"]) as { objects: { guid: string; entry?: number }[] }).objects)
+    .filter((o) => o.entry === entry).map((o) => o.guid));
+  const before = dummies();
+  say([`.npc add temp ${entry}`]);
+  await sleep(2000);
+  const fresh = [...dummies()].filter((g) => !before.has(g));
+  if (fresh.length !== 1) throw new Error(`expected one new creature ${entry} after .npc add temp, saw ${fresh.length}`);
+  const dummy = fresh[0]!;
+  const to = behind(p, distance);
+  say([`.go xyz ${to.x.toFixed(3)} ${to.y.toFixed(3)} ${to.z.toFixed(3)}`]);
+  await sleep(2500);
+  const aimed = (agent(["camera", "--at", dummy, "--face"]) as { aimed?: { distance: number } }).aimed;
+  await sleep(500);
+  if (!await clickUnit(dummy)) throw new Error(`the target is not the new creature 0x${dummy}`);
+  return { guid: dummy, distance: aimed?.distance };
+}
+
+/**
+ * A unit (hex GUID, no 0x) targeted by a click, the camera on it first; a lost click is tried again, up to five times (NIGHT-REPORT
+ * S2b: a click was lost). True when UnitGUID('target') is the unit.
+ */
+export async function clickUnit(guid: string): Promise<boolean> {
+  for (let i = 0; i < 5; i++) {
+    agent(["camera", "--at", guid]);
+    try { agent(["click-unit", guid]); } catch { /* "not on the screen": the camera again */ }
+    await sleep(400);
+    if (guidOf("target") === BigInt(`0x${guid}`)) return true;
+    await sleep(400);
+  }
+  return false;
+}
+
+/**
+ * The dummy `guid` (hex, no 0x) selected and deleted. `.npc delete` removes the selected creature from the world database when it is a
+ * saved one (cs_npc.cpp l.440–462, Creature::DeleteFromDB): only a dummy placeDummy made is ever selected for it. For that temp summon
+ * (spawnId 0) DeleteFromDB returns at once (Creature.cpp l.1853–1857, an error line in the server log) and AddObjectToRemoveList takes it
+ * out of the world. Taken out of tools/parity-spells.ts's done unchanged (S5b Task 33).
+ */
+export async function removeDummy(guid: string): Promise<void> {
+  if (!await clickUnit(guid)) throw new Error(`the target is not the dummy 0x${guid}: not deleting`);
+  say([".npc delete"]);
+}

@@ -6,10 +6,10 @@ import { deathwhisper } from "./deathwhisper/index.ts";
 import { saurfang } from "./saurfang/index.ts";
 import { dummy } from "./dummy/index.ts";
 import { attackHooks, damageHooks, deathHooks } from "../hooks.ts";
-import { RAID_MECHANICS } from "../heroism.ts";
+import { RAID_MECHANICS } from "../raidMechanics.ts";
 import { HEROISM } from "../character/providers.ts";
 
-/** Every module carries the engine-wide mechanic kinds (heroism.ts RAID_MECHANICS, S5b) and Heroism's icon; a module's own kind of the same id wins. */
+/** Every module carries the engine-wide mechanic kinds (raidMechanics.ts RAID_MECHANICS, S5b) and Heroism's icon; a module's own kind of the same id wins. */
 const withRaidRules = (m: BossModule): BossModule => ({ ...m, mechanics: { ...RAID_MECHANICS, ...m.mechanics }, show: { ...m.show, icons: { heroism: HEROISM, ...m.show.icons } } });
 export const BOSSES: Readonly<Record<string, BossModule>> = Object.fromEntries(Object.entries({ marrowgar, deathwhisper, saurfang, dummy }).map(([k, m]) => [k, withRaidRules(m)]));
 

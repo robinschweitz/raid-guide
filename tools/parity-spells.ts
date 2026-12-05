@@ -22,7 +22,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { PacketReader } from "../src/net/PacketReader.ts";
 import { RAID_BUFFS, specOf } from "../src/engine/character/specs.ts";
 import {
-  agent, Buffs, freeCode, guidOf, lua, markPackets, onPackets, packetsOf, playerGuid, received, say, sleep, waitFor, type Received,
+  Buffs, freeCode, guidOf, lua, markPackets, onPackets, packetsOf, placeDummy, playerGuid, received, removeDummy, say, sleep, waitFor, type Received,
 } from "./parity-drive.ts";
 import {
   decodeSpellGo, decodeSpellLogMiss, decodeSpellNonMeleeDamageLog, decodeSpellStart, parseRows, type Row,
@@ -146,13 +146,8 @@ export function nextSpell(step: number, s: ProgramState): number {
   return KIT.fireball;
 }
 
-/**
- * Where the player goes so that a unit at its spot is `distance` yd straight ahead: back along its facing (WoW's
- * orientation, forward is (cos o, sin o)). `.go xyz` with three values keeps the orientation (cs_go.cpp l.479).
- */
-export function behind(p: { x: number; y: number; z: number; facing: number }, distance: number): { x: number; y: number; z: number } {
-  return { x: p.x - distance * Math.cos(p.facing), y: p.y - distance * Math.sin(p.facing), z: p.z };
-}
+// `behind` moved to tools/parity-drive.ts (S5b Task 33); re-exported for this tool's callers.
+export { behind } from "./parity-drive.ts";
 
 // ------------------------------------------------------------------ the page's packet log
 
@@ -321,29 +316,10 @@ async function setup(): Promise<void> {
   // The buffs as S0's setup gives them (tools/parity-character.ts setup).
   say([...specOf("mage", "ranged").self, ...RAID_BUFFS].map((s) => `.aura ${s}`));
   await sleep(1500);
-  const state = agent(["state"]) as { player?: { position?: { x: number; y: number; z: number; facing: number } } };
-  const p = state.player?.position;
-  if (!p) throw new Error("no player position in agent state");
-  const dummies = () => new Set(((agent(["objects", "--limit", "500"]) as { objects: { guid: string; entry?: number }[] }).objects)
-    .filter((o) => o.entry === DUMMY_ENTRY).map((o) => o.guid));
-  const before = dummies();
-  // .npc add temp (cs_npc.cpp l.1309–1318): a TempSummon at the player's spot, never saved to acore_world.creature,
-  // unlike .npc add (l.217 on, SaveToDB).
-  say([`.npc add temp ${DUMMY_ENTRY}`]);
-  await sleep(2000);
-  const fresh = [...dummies()].filter((g) => !before.has(g));
-  if (fresh.length !== 1) throw new Error(`expected one new dummy ${DUMMY_ENTRY} after .npc add temp, saw ${fresh.length}`);
-  const dummy = fresh[0]!;
-  const to = behind(p, DISTANCE);
-  say([`.go xyz ${to.x.toFixed(3)} ${to.y.toFixed(3)} ${to.z.toFixed(3)}`]);
-  await sleep(2500);
-  const aimed = (agent(["camera", "--at", dummy, "--face"]) as { aimed?: { distance: number } }).aimed;
-  await sleep(500);
-  agent(["click-unit", dummy]);
-  await sleep(500);
-  if (guidOf("target") !== BigInt(`0x${dummy}`)) throw new Error(`the target is not the new dummy 0x${dummy}`);
+  // The dummy DISTANCE yd ahead, faced and targeted (tools/parity-drive.ts placeDummy, moved from here in S5b Task 33).
+  const { guid: dummy, distance } = await placeDummy(DUMMY_ENTRY, DISTANCE);
   lua(`ParitySpells.dummy = "${dummy}"`);
-  console.log(JSON.stringify({ target: lua("return UnitName('target'), UnitLevel('target')"), dummy, distance: aimed?.distance, names: names() }));
+  console.log(JSON.stringify({ target: lua("return UnitName('target'), UnitLevel('target')"), dummy, distance, names: names() }));
 }
 
 async function probe(): Promise<void> {
@@ -476,17 +452,11 @@ async function statsRun(file: string, fixture: StatsFixture, target: number, pla
 }
 
 async function done(): Promise<void> {
-  // .npc delete removes the selected creature from the world database when it is a saved one (cs_npc.cpp l.440–462,
-  // Creature::DeleteFromDB): only the dummy this setup made is ever selected for it. For that temp summon (spawnId 0)
-  // DeleteFromDB returns at once (Creature.cpp l.1853–1857, an error line in the server log) and AddObjectToRemoveList
-  // takes it out of the world.
+  // The dummy goes (tools/parity-drive.ts removeDummy, moved from here in S5b Task 33).
   const dummy = lua("return ParitySpells and ParitySpells.dummy")[0];
   if (typeof dummy !== "string") throw new Error("no dummy of this setup is known (was the page reloaded?): select it and type .npc delete in chat yourself");
-  agent(["camera", "--at", dummy]);
-  agent(["click-unit", dummy]);
-  await sleep(500);
-  if (guidOf("target") !== BigInt(`0x${dummy}`)) throw new Error(`the target is not the setup's dummy 0x${dummy}: not deleting`);
-  say([".npc delete", ".cheat power off"]);
+  await removeDummy(dummy);
+  say([".cheat power off"]);
   lua("ParitySpells.dummy = nil");
 }
 

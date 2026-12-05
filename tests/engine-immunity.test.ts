@@ -58,9 +58,10 @@ test("Marrowgar's Bone Spike (−374, MECHANIC_INTERRUPT): Mind Freeze and Count
 
 test("the table's Silencing Shot no longer cuts her Frostbolt: the shot is cast, the cast goes on", () => {
   // The first of these seeds in which the hunter gets an interrupt before the others (S2c1 Task 5: since the runner's spell
-  // threat, the cultists turn to the mage earlier and seeds 1 and 2 give the hunter no turn).
+  // threat, the cultists turn to the mage earlier and seeds 1 and 2 give the hunter no turn). Since S5b's Horn of Winter step (5 Dec
+  // 2026: the received Horn's agility moves Valdris's rolls) seed 42 gives her no turn either; seeds 6–8 do.
   let found: ReturnType<typeof buildScenario> | null = null;
-  for (const seed of [1, 2, 3, 42]) {
+  for (const seed of [1, 2, 3, 42, 6, 7, 8]) {
     const s = buildScenario({ playbook: book("deathwhisper"), seed, start: "pull", difficulty: "10n" });
     const boss = s.world.units.find((u) => u.kind === "boss")!;
     while (s.world.time < 600_000 && boss.alive) step(s.world, s.systems);

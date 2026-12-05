@@ -21,7 +21,11 @@ test("the blessings by class, each with its members, the planner's choice and th
   assert.deepEqual(dk.members[1]!.small, [{ paladin: "Durgur", planner: "none", own: undefined }]);
   setGreater(book, "Durgur", "deathknight", "kings");
   assert.deepEqual(book.buffs, { blessings: { greater: { Durgur: { deathknight: "kings" } } } });
-  assert.equal(blessingView(book).classes.find((c) => c.cls === "deathknight")!.greater[0]!.own, "kings");
+  const kings = blessingView(book).classes.find((c) => c.cls === "deathknight")!;
+  assert.deepEqual(kings.greater, [{ paladin: "Durgur", planner: "might", own: "kings" }], "the Greater's planner stays mod-playerbots' own");
+  // The planner's exceptions follow the owner's Greater (planBlessings), as the engine gives them: Valdris holds Kings already, Kalexand
+  // gets the small Might (the browser check, 5 Dec 2026: the view showed the exceptions of the planner's Greater Might).
+  assert.deepEqual(kings.members.map((m) => m.small[0]!.planner), ["none", "might"]);
   setGreater(book, "Durgur", "deathknight", undefined);
   assert.equal(book.buffs, undefined, "taking the last override back removes the field");
   setSmall(book, "Valdris", "Durgur", "none");

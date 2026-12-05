@@ -213,7 +213,7 @@ export function resolveReceived(unit: Unit, offers: readonly Offer[], current: r
 /**
  * The offers to `u` now: its cast buffs (not run out), and each living owner's area provision with the effects whose radius reaches it
  * (areaAura.ts inMap per effect: UnitAura::FillTargetMap SA l.2926–2985). An owner holds the whole of its own spell (its effects on the
- * caster too, SA l.2933–2937: Horn of Winter's agility, Improved Icy Talons' MOD_MELEE_RANGED_HASTE).
+ * caster too, SA l.2933–2937: Abomination's Might's effect 1, Improved Icy Talons' MOD_MELEE_RANGED_HASTE).
  */
 function offersTo(world: World, u: Unit): Offer[] {
   const b = world.run!.buffs!;

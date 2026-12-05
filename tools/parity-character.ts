@@ -14,6 +14,7 @@ import data from "../src/generated/characters.json" with { type: "json" };
 import { GEAR, JEWELRY } from "../src/training/Gear.ts";
 import { RAID_BUFFS, specOf } from "../src/engine/character/specs.ts";
 import type { Role } from "../src/engine/types.ts";
+import { readSheetStats } from "./parity-drive.ts";
 
 const [command, key] = process.argv.slice(2);
 if (!command || !key) throw new Error("usage: node tools/parity-character.ts setup|read <class:role>");
@@ -59,25 +60,8 @@ if (command === "setup") {
   await sleep(1500);
   console.log(JSON.stringify(lua("local t={} for s=1,19 do local id=GetInventoryItemID('player',s) if id then t[#t+1]=s..':'..id end end return table.concat(t,' ')")));
 } else if (command === "read") {
-  // The stats the server sends (UnitStat, UnitArmor, …; CR_ constants of the client's Lua).
-  const values = lua(`local s={}
-    s.level=UnitLevel('player') s.health=UnitHealthMax('player') s.mana=UnitPowerMax('player',0)
-    for i=1,5 do local base,stat=UnitStat('player',i) s['stat'..i]=stat end
-    local _,armor=UnitArmor('player') s.armor=armor
-    local b,p,n=UnitAttackPower('player') s.ap=b+p+n
-    local mn,mx=UnitDamage('player') s.minDamage=mn s.maxDamage=mx
-    local rb,rp,rn=UnitRangedAttackPower('player') s.rap=rb+rp+rn
-    s.sp=GetSpellBonusDamage(3) s.heal=GetSpellBonusHealing()
-    s.meleeCrit=GetCritChance() s.spellCrit=GetSpellCritChance(3) s.rangedCrit=GetRangedCritChance()
-    s.meleeHit=GetCombatRatingBonus(CR_HIT_MELEE) s.spellHit=GetCombatRatingBonus(CR_HIT_SPELL)
-    s.expertise=GetExpertise() if UnitDefense then local db,dm=UnitDefense('player') s.defense=db+dm end s.defenseRating=GetCombatRatingBonus(CR_DEFENSE_SKILL)
-    s.dodge=GetDodgeChance() s.parry=GetParryChance() s.block=GetBlockChance() if GetShieldBlock then s.blockValue=GetShieldBlock() end
-    if GetManaRegen then local r1,r2=GetManaRegen() s.mp5Resting=r1*5 s.mp5Casting=r2*5 end
-    local o={} for k,v in pairs(s) do o[#o+1]=k..'='..tostring(v) end return table.concat(o,';')`)[0] as string;
-  // The buffs it holds as read (the sheet is compared with exactly these).
-  const buffs = String(lua("local t={} for i=1,40 do local n,_,_,_,_,_,_,_,_,_,id=UnitBuff('player',i) if n then t[#t+1]=id end end return table.concat(t,',')")[0]).split(",").filter(Boolean).map(Number);
-  const stats: Record<string, number> = {};
-  for (const pair of values.split(";")) { const [k, v] = pair.split("="); stats[k!] = Number(v); }
+  // The stats the server sends and the buffs it holds as read (tools/parity-drive.ts readSheetStats, moved from here in S5b Task 33).
+  const { buffs, stats } = readSheetStats();
   mkdirSync("tests/fixtures/sheets", { recursive: true });
   const file = `tests/fixtures/sheets/${key.replace(":", "-")}.json`;
   writeFileSync(file, `${JSON.stringify({ key, source: "AzerothCore reference server via the reference client (tools/parity-character.ts), without gems and enchants", read: new Date().toISOString().slice(0, 10), buffs, stats }, null, 1)}\n`);

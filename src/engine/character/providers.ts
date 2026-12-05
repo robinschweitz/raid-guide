@@ -13,7 +13,8 @@ export interface Provision {
   /** Who receives it: the raid (65, 56, 61), the party (35; 20, 33, 37), the enemy (6). */
   reach: "raid" | "party" | "enemy";
   /** Its effects that reach others, each with its radius (yd; SpellEffectInfo::CalcRadius); a debuff's radius 0. A cast buff's effect
-   * without a target reaches only its caster and is left out (Horn of Winter's agility, Spell.cpp l.2077–2133). */
+   * with neither TargetA nor TargetB reaches only its caster and is left out (SelectEffectTypeImplicitTargets, Spell.cpp l.2077–2133);
+   * one with only a TargetB reaches by it (Spell.cpp l.889–890: Horn of Winter's agility after SIC l.846–851, TargetB 56). */
   effects: { i: number; radius: number }[];
   /** Its duration (SpellDuration.dbc, ms; −1 infinite): a finite cast buff runs out after its provider's death (S5a3). */
   duration: number;

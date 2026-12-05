@@ -5133,3 +5133,157 @@ failed under load (measured 5 Dec 2026):
   All of this is the thread's own CPU time. The minimum removes bursts, but not this sustained load. Wall time and event-loop
   utilisation measure the same slowdown and add the waiting.
 - The limit stays 0.3 s; the test now takes the minimum of five runs. In the full run it passes alone (1.34 s for five runs).
+
+### What S5b built (Tasks 21–30, committed 460792a)
+
+- Task 21: mod-playerbots' blessing planner as a pure function (`blessingPlan.ts` `planBlessings`), shared by the engine and the editor.
+- Task 22: `Playbook.buffs.blessings`: a Greater Blessing per paladin and class, a small one per member (or `none`); the planner's
+  exceptions follow the owner's Greater ones. Checked at the build (`raidChoices.ts` `checkRaidBuffs`).
+- Task 23: the judgements per paladin, default Wisdom [Fable]; a runner attacker gets the real proc, a model unit Judgement of Light's
+  heal at 15 PPM per second of hitting [I] and nothing for Wisdom (a model keeps no mana; question 1).
+- Task 24: Heroism 32182 as a playbook rule (once per attempt, a living shaman of its slots, no Exhaustion 57723 or Sated 57724, group
+  1122), tested with a test raid that holds a shaman.
+- Task 25: a received buff's proc takes its provider as caster. Task 26: Blessing of Sanctuary's energize 57319 for a mana runner.
+- Tasks 27–29: Focus Magic (its target in the playbook; on a model target a crit every `MODEL_CAST_MS` 2.5 s at its sheet crit [I],
+  question 2), Renewed Hope (renewed every 15 s while its priest lives, 60 s left after his death [Fable, question 4 changed]),
+  Inspiration (a model healer's heal at its sheet crit [I]), Fel Intelligence (the affliction warlock's felhunter, hand-named).
+- Task 30: the tactics editor's "Raid buffs" section and the Heroism rule's fields, enGB and deDE (docs/BROWSER-TEXT.md).
+
+### Task 33: a buffed Valdris against the reference server (5 Dec 2026)
+
+`tools/parity-buffs.ts` → `tests/fixtures/spells/valdris-buffs.json`; the test is `tests/engine-raid-buffs-parity.test.ts` (17 tests
+pass). Each set was put on Valdris with his own `.aura`, so the engine side uses his own cast amounts.
+- **Rule 4 (the larger):** Blessing of Might 48932 and Battle Shout 47436 alone and together: attack power 5106 in all three; the server
+  keeps Might and refuses the Shout (a tie at 550 goes to the longer duration). Strength, agility, stamina, intellect, spirit, health,
+  armour and attack power equal the engine's in every set.
+- **Rule 3 (the highest counts):** Arcane Brilliance with Fel Intelligence: intellect 233 (Brilliance's alone), spirit 126 (Fel's);
+  Prayer of Spirit with Fel Intelligence: spirit 143 (Prayer's alone), intellect 221 (Fel's). Both auras are held.
+- **The full default-raid set** (16 spells) matches the engine to the point. The reference client rounds a tie of the attack power up
+  (1028.5 → 1029); Wow.exe rounds it to even (1028). The test checks both.
+- **Faerie Fire with Misery (group 1051), Fable's cap method:** the dummy 31146 is level 83 (creature_template). Icy Touch, 300 casts
+  per set, both debuffs checked with UnitDebuff before each batch:
+
+  | Set | Misses / 300 | Rate | Standard error | Engine |
+  | --- | --- | --- | --- | --- |
+  | none | 18 | 6.0 % | 1.4 % | 5.6 % |
+  | Misery 33198 | 6 | 2.0 % | 0.8 % | 2.6 % |
+  | Misery and Faerie Fire 770 | 7 | 2.3 % | 0.9 % | 2.6 % |
+  | Faerie Fire alone (with Balance of Power) | 0 | 0 % | | 0 % |
+
+  Misses still appear under both debuffs, so the two do not add: adding them would reach the 100 % cap. Rule 3 holds, and so does S5a4's
+  group order [I] for 1051. Every count lies within 4.5 standard errors of the engine's chance.
+- **Horn of Winter from a party member:** a mod-playerbots Death Knight (Kalexand) cast it. Valdris's strength rose 1502 → 1676 (+174)
+  and his agility 112 → 267 (+155). The engine gave the raid the strength only: see the next part.
+
+### Horn of Winter's agility reaches the raid (a declared golden step, 5 Dec 2026)
+
+**Why S5a1's reading was wrong.** SpellInfoCorrections l.846–851 sets effect 1's `TargetA` to 0 (and adds IGNORE_LINE_OF_SIGHT). It
+leaves `TargetB`, and in Spell.dbc effect 1's TargetB is 56 (TARGET_UNIT_CASTER_AREA_RAID). Spell::SelectSpellTargets selects TargetA
+and TargetB both (Spell.cpp l.889–890), so effect 1 still finds the raid in 30 yd through TargetB. Only an effect with neither target
+falls to SelectEffectTypeImplicitTargets (l.2077–2133), which gives the explicit target or the caster. S5a1 read `TargetA 0` alone as
+"no target". The correction does not narrow the targets. It splits effect 1's selection from effect 0's: the merge in
+SelectEffectImplicitTargets needs equal TargetA.
+
+**The fix, at the derivation.** `tools/character-data.ts` reads an aura effect's targets from TargetA and TargetB. Horn of Winter
+57623 is the only provider that changes: its effects are now [0, 1] for `deathknight:tank` and `deathknight:melee`. The comments in
+providers.ts and raidBuffs.ts follow. The Task 33 `todo` test now passes; `engine-providers` and `engine-raid-provisions` asserted the
+old reading and now assert the new one. The second uses Abomination's Might, whose effect 1 is at the caster (TARGET_UNIT_CASTER), as
+its example of a partial mask.
+
+**First differences** (`.golden-before/s5b-horn`): in all 36 runs, Valdris's first hit on Marrowgar is 1–2 higher. That is his white
+swing at 3.0 s (1394 → 1396, 1402 → 1403, 1211 → 1212, 1218 → 1220) or his Icy Touch at 3.0 s or 10.0 s (947 → 948, 1066 → 1068,
+1068 → 1070, 1072 → 1073). Since the change, every raid member holds Kalexand's Horn with its agility (the `received` events are
+unchanged: they carry no mask). Valdris gains 155 agility. That gives him 310 armour, and his talent Bladed Armor 49393 turns it into
+attack power (about +10 on the sheet). He also gains 2.5 % melee crit and 1.8 % dodge. There is only one category.
+
+**The sims** (pull, 600 s):
+
+| Fight (seeds 1 / 7 / 42) | Before | After |
+| --- | --- | --- |
+| Marrowgar 10N | 286.0 / 254.8 / 287.8 s | 292.1 / 279.3 / 290.0 s |
+| Marrowgar 25H | wipe at 43 / 64 / 66 % | wipe at 44 / 61 / 63 % |
+| Deathwhisper 10N | 275.1 / 386.0 (2 deaths) / 315.3 s | 303.1 / 395.9 (2 deaths) / 287.6 s |
+| Deathwhisper 10H | wipe at 100 % (96 / 282 / 301 s) | wipe at 100 / 59 / 100 % (228 / 586 / 331 s) |
+| Saurfang 10N | 302.0 / 309.8 / 330.1 s | 308.6 / 307.9 / 304.5 s |
+
+Every boss that died still dies, with no new deaths. The changes come from Valdris's new sheet:
+- his rolls give other outcomes from the first swing on (the same draws against new crit and dodge chances), and every stream shifts;
+- his threat moves, and the classic threat hold idles the models after each Bone Storm. Marrowgar 10N seed 7: Valdris 2064 → 1926 dps
+  (Rune Strike 574 → 442), kill +24.5 s;
+- he takes less damage. Saurfang seed 42: 1724 → 1571 taken per second, kill −25.6 s. Deathwhisper 10H: the raid lives longer (seed 7
+  wipes at 586 s, with 59 % left, not at 282 s).
+
+`node tools/golden.ts --write`; `all 36 runs identical`. One seed-bound test followed: `engine-immunity`'s Silencing Shot test.
+Seed 42 no longer gives the hunter a shot at Deathwhisper, so seeds 6–8 are added (6 does).
+
+**Gates after the step:**
+- `npm test`: 1623 pass, and the speed criterion passes after the suite;
+- `npx tsc --noEmit -p .` is clean;
+- golden: identical;
+- `node tools/parity-mutants.ts`: dk 16 killed plus 1 expected survivor, druid 20 plus 1, buffs 2 of 2 killed.
+
+### The import cycle
+
+Importing `raidBuffs.ts` first failed: `RAID_MECHANICS` was read before it was set. heroism.ts imports the spell system (spells/auras.ts
+→ heal.ts → cast.ts → units.ts), which loads the boss registry (bosses/index.ts). The registry reads heroism.ts's `RAID_MECHANICS` while
+heroism.ts is still loading. The fix puts the table, which is pure data, in its own module `src/engine/raidMechanics.ts` (type imports
+only); the registry reads it from there, and heroism.ts keeps the firing. Every module under src/engine now loads on its own, and the
+parity test no longer needs to import the registry first.
+
+### The browser check (Task 34, 5 Dec 2026)
+
+The headless Chromium (the controller's shoot.mjs) ran against the running `web` server: the tactics page for Marrowgar 10N, enGB and
+deDE. No playbook was saved.
+- **Raid buffs:** the section has three rows: Blessings · mod-playerbots' choice, Judgements · default, Focus Magic · mod-playerbots'
+  choice (deDE: Segen · Wahl von mod-playerbots, Richturteile · Standard, Magie fokussieren · Wahl von mod-playerbots).
+- **Blessings view:** each class (Spell.dbc / ChrClasses names, e.g. TODESRITTER) lists its members (Valdris, Kalexand). The planner's
+  choice is marked in each select: Greater Blessing of Might for the Death Knights, Sanctuary for the paladin, Kings for the casters,
+  Valdris's small Kings (deDE "Großer Segen der Macht (Wahl von mod-playerbots)").
+- **An override re-runs the fight:**
+  - Valdris's small blessing set to "no small blessing": the row turns to "Blessings · own" and the status to "Unsaved changes". The
+    meter's whole fight goes from 283 s to 282 s, Valdris 548 669 → 539 258 damage.
+  - deDE, Durgur's judgement set to Light: "Richturteile · eigene", 283 s → 286 s.
+  - Undo restores the planner's choice.
+- **A bug found and fixed:** with the Death Knights' Greater Blessing set to Kings, the view still showed the small blessings that follow
+  the planner's Might (Valdris Kings, Kalexand none). The engine gives Valdris none and Kalexand Might. `blessingView` now plans the
+  small ones with the owner's Greater Blessings, as `planBlessings` does; the Greater's own planner entry stays mod-playerbots'. A test
+  was added in `tactics-raid-buffs`. Checked again in the browser: Valdris "no small blessing (mod-playerbots' choice)", Kalexand
+  "Blessing of Might (mod-playerbots' choice)".
+- **Judgements view:** Durgur, Judgement of Wisdom (default) / Judgement of Light (deDE Richturteil der Weisheit (Standard) /
+  Richturteil des Lichts).
+- **Focus Magic view:** Almaamanar → Stellena (mod-playerbots' choice), the other nine selectable.
+- **Heroism, with Stellena made a shaman (unsaved):**
+  - before the change there is no "Add Heroism" button; after it, "Add Heroism" (deDE "Heldentum hinzufügen") adds the rule with every
+    slot and selects it;
+  - "When" offers "at the pull" and the stages. Setting it to Bone Storm and the health to 35 holds after the re-run;
+  - "Remove rule" (deDE "Regel entfernen") takes it away, and the button comes back.
+- **The training page** (Marrowgar 10N, seed 1, as the main tank): the boss frame and the target frame list Judgement of Wisdom beside
+  S5a4's eight debuffs (deDE Richturteil der Weisheit, Herz des Kreuzfahrers … Erde und Mond).
+- `node tools/check-text.ts --here` on the reference client's open page (deDE, in the world): no enGB text. The full walk (it logs out
+  and back in) was not run.
+- **Not checked in the browser:**
+  - the player and raid frames of the training page show no raid buffs: received buffs are not among the HUD's spells
+    (actionBar.ts `hudSpells`), a gap;
+  - Heroism firing in a played run (the tests cover it);
+  - the Focus Magic and Greater Blessing overrides' effect on the meter (Kalexand is a model: his output reads no buff, so the Greater
+    Kings run equals the default run, as the engine says).
+
+### Gaps
+
+- Model units ignore haste (Heroism changes only the runners' numbers; seven of ten in the default raid gain nothing), crit (Focus
+  Magic's own +3 % on a model target does nothing but the return) and mana (Judgement of Wisdom gives them nothing).
+- Hunter's Mark is still deferred (question 5: only a runner hunter would read it).
+- Not in S5: a runner priest's Renewed Hope and Inspiration, Bloodlust (Horde), Power Infusion, the other later playbook steps.
+- The training HUD's player and raid frames do not show received buffs (above).
+- The default raid has no shaman, and no playbook holds a Heroism rule, so Heroism never fires in the golden runs or the sims.
+
+### Owner questions
+
+1. **Marrowgar's threat hold.** `server/playbooks/marrowgar.json` has no `threatHold`, so the classic rule applies (90 % of the
+   victim's threat). The ranged models stand idle 8–15 s after each Bone Storm while Valdris rebuilds threat. Seed 7, 10N, measured
+   by the controller before the Horn step: classic 254.8 s, topTank 80 % 318.8 s, topTank 90 % 290.1 s, off 222.7 s (Valdris re-taunts
+   four times). Measured again after the Horn step: classic 279.3 s, topTank 80 % (mod-playerbots' preset) 330.9 s, topTank 90 %
+   (AoE 50 %) 278.4 s, off 222.8 s. **Recommendation:** "off", as Fable's diagnosis says. It is your file.
+2. **Heroism's moment.** No playbook has a Heroism rule, and the default raid has no shaman. **Recommendation:** leave it until a
+   shaman joins a raid setup. Then the rule goes at the pull, unless your recording shows another moment.
+3. **The judgement default.** Wisdom [Fable] (the default raid has no Replenishment). **Recommendation:** keep it.

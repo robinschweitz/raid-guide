@@ -37,8 +37,8 @@ test("a paladin's aura is a choice: Devotion Aura provides, the other auras are 
   for (const s of c.spells) if (s !== 48942) assert.ok(!providersOf("paladin:tank").some((p) => p.spell === s), `${s}`);
 });
 
-test("Horn of Winter reaches the raid with its strength only: its agility effect has no target after SIC l.846–851 (Spell.cpp l.2077–2133)", () => {
-  assert.deepEqual(providersOf("deathknight:tank").find((p) => p.spell === 57623)!.effects, [{ i: 0, radius: 30 }]);
+test("Horn of Winter reaches the raid with its strength and its agility: SIC l.846–851 clears effect 1's TargetA, its TargetB 56 stays (Spell.cpp l.889–890 selects both; the reference server, S5b Task 33)", () => {
+  assert.deepEqual(providersOf("deathknight:tank").find((p) => p.spell === 57623)!.effects, [{ i: 0, radius: 30 }, { i: 1, radius: 30 }]);
 });
 
 test("procs come only from what a member holds; crowd control is no debuff: no Chilled (Frost Armor), Mind Control, Banish, Cyclone", () => {

@@ -8,7 +8,7 @@
 // os.tmpdir(). In a copy the mutant's one text is replaced in its file, its suite's parity test files run there (each its own
 // `node --test`), and the file is restored from the original text, in a finally, before the copy takes its next mutant. The
 // copies are removed at the end, also after a crash or Ctrl+C.
-//   node tools/parity-mutants.ts [--suite dk|druid] [--only <name part>] [--jobs n]
+//   node tools/parity-mutants.ts [--suite dk|druid|buffs] [--only <name part>] [--jobs n]
 // Prints one line per mutant and exits non-zero if a mutant survives (every parity test of its suite still passes), is broken (its
 // replacement does not parse, or a test file does not load), is not caught by a file its `fails` names, or is an expected
 // survivor that the tests now catch (the list must say so). An expected survivor with `killedBy` also runs that unit test file, which
@@ -22,7 +22,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export type Suite = "dk" | "druid";
+export type Suite = "dk" | "druid" | "buffs";
 
 export interface Mutant {
   /** The class whose parity files run it. */
@@ -45,11 +45,12 @@ export interface Mutant {
 export const EXACT = "tests/engine-dk-parity.test.ts", STATS = "tests/engine-dk-parity-stats.test.ts", VIEW = "tests/parity-dk-view.test.ts";
 export const D_EXACT = "tests/engine-druid-parity.test.ts", D_STATS = "tests/engine-druid-parity-stats.test.ts", D_VIEW = "tests/parity-druid-view.test.ts";
 /** The parity test files of each class: a mutant runs its suite's. */
-export const SUITES: Readonly<Record<Suite, readonly string[]>> = { dk: [EXACT, STATS, VIEW], druid: [D_EXACT, D_STATS, D_VIEW] };
+export const B_PARITY = "tests/engine-raid-buffs-parity.test.ts";
+export const SUITES: Readonly<Record<Suite, readonly string[]>> = { dk: [EXACT, STATS, VIEW], druid: [D_EXACT, D_STATS, D_VIEW], buffs: [B_PARITY] };
 
 const RUNES = "src/engine/spells/runes.ts", MELEE = "src/engine/spells/melee.ts", DK = "src/engine/spells/scripts/deathknight.ts", PROCS = "src/engine/spells/procs.ts";
 const HEAL = "src/engine/spells/heal.ts", DRUID = "src/engine/spells/scripts/druid.ts", CAST = "src/engine/spells/cast.ts", AURAS = "src/engine/spells/auras.ts",
-  THREAT = "src/engine/spells/threat.ts", DAMAGE = "src/engine/spells/damage.ts", RUNNER = "src/engine/spells/runner.ts";
+  THREAT = "src/engine/spells/threat.ts", DAMAGE = "src/engine/spells/damage.ts", RUNNER = "src/engine/spells/runner.ts", STACKING = "src/engine/spells/stacking.ts";
 
 export const MUTANTS: readonly Mutant[] = [
   { suite: "dk", name: "rune base cooldown 10 100 ms", file: RUNES, find: "RUNE_BASE_COOLDOWN = 10000", replace: "RUNE_BASE_COOLDOWN = 10100", fails: [EXACT] },
@@ -113,6 +114,9 @@ export const MUTANTS: readonly Mutant[] = [
   { suite: "druid", name: "Wild Growth centred on the caster", file: CAST, find: "[63, TF.UNIT], ", replace: "", fails: [],
     expectedSurvivor: "every member within 6.8 yd of Paritydru at all 22 captured Wild Growths: the caster's and the target's 15 yd give the same six",
     killedBy: "tests/engine-druid-wild-growth.test.ts" },
+  // S5b Task 33: the stack rules against the buffed Valdris (tests/fixtures/spells/valdris-buffs.json).
+  { suite: "buffs", name: "rule 3 summed (the same-effect groups not counted once)", file: STACKING, find: "for (const a of splitGroups(effects, (x) => { sum += x; })) sum += a;", replace: "for (const e of effects) sum += e.amount;", fails: [B_PARITY] },
+  { suite: "buffs", name: "rule 4 summed (the highest exclusive keeps both)", file: STACKING, find: "return diff > 0 ? \"remove\" : diff < 0 ? \"refuse\" : \"keep\";", replace: "return \"keep\";", fails: [B_PARITY] },
 ];
 
 /** The mutated text of a file: `find` must occur exactly once. */

@@ -98,13 +98,16 @@ test("Improved Devotion Aura only with the same paladin's Devotion Aura, any ran
   assert.deepEqual(resolveReceived(teresa, [{ provision: dev, mask: 0b1, at: 0 }, { provision: imp, mask: 0b1, at: 0 }], []).map((r) => r.spell), [48942, 63514]);
 });
 
-test("a receiver holds only the effects that reach it: the mask is kept against the record's effects (Horn of Winter's strength only)", () => {
+test("a receiver holds only the effects that reach it: the mask is kept against the record's effects (Abomination's Might without its caster-only effect 1)", () => {
   const w = world();
   const valdris = unit(w, "Valdris"), teresa = unit(w, "Teresa");
-  const how = raidProvisions(w).find((x) => x.owner === valdris.id && x.spell === 57623)!;
-  assert.deepEqual(how.effects.map((e) => e.i), [0]);
-  const got = resolveReceived(teresa, [{ provision: how, mask: 0b1, at: 0 }], []);
-  assert.equal(got[0]!.mask, 0b1, "effect 1 (agility, no target A) is the caster's alone");
+  const am = raidProvisions(w).find((x) => x.owner === valdris.id && x.spell === 53138)!;
+  assert.deepEqual(am.effects.map((e) => e.i), [0, 2]);
+  const got = resolveReceived(teresa, [{ provision: am, mask: 0b101, at: 0 }], []);
+  assert.equal(got[0]!.mask, 0b101, "effect 1 (an APPLY_AURA at the caster, TARGET_UNIT_CASTER) is the owner's alone");
+  // Horn of Winter reaches with both effects (its agility by TargetB 56): its received mask is the record's, so none is kept.
+  const horn = raidProvisions(w).find((x) => x.owner === valdris.id && x.spell === 57623)!;
+  assert.equal(resolveReceived(teresa, [{ provision: horn, mask: 0b11, at: 0 }], [])[0]!.mask, undefined);
 });
 
 test("a unit's own area aura its sheet does not hold is on it first and never refused (SA l.709–722 spares the owner): Ocnan keeps Trueshot Aura", () => {

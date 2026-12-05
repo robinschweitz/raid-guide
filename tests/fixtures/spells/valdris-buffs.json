@@ -1,0 +1,588 @@
+{
+ "key": "deathknight:tank",
+ "source": "AzerothCore reference server via the reference client (tools/parity-buffs.ts), without gems and enchants",
+ "sheets": {
+  "might": {
+   "set": [
+    48932
+   ],
+   "buffs": [
+    53138,
+    48263,
+    57340,
+    61261,
+    48932,
+    51915
+   ],
+   "stats": {
+    "minDamage": 2164.9245605469,
+    "mana": 0,
+    "mp5Casting": 54.000000953674,
+    "mp5Resting": 54.000000953674,
+    "blockValue": 741,
+    "stat2": 112,
+    "block": 0,
+    "dodge": 23.854335784912,
+    "armor": 31276,
+    "level": 80,
+    "sp": 191,
+    "meleeHit": 5.9164398381097,
+    "rangedCrit": 0,
+    "defenseRating": 103.28356257267,
+    "expertise": 17,
+    "maxDamage": 2566.3645019531,
+    "spellCrit": 8.7032203674316,
+    "spellHit": 7.3955494749955,
+    "heal": 191,
+    "parry": 21.827127456665,
+    "stat5": 60,
+    "stat3": 2418,
+    "health": 32121,
+    "meleeCrit": 13.684320449829,
+    "stat4": 173,
+    "rap": 717,
+    "stat1": 1502,
+    "ap": 5106
+   }
+  },
+  "shout": {
+   "set": [
+    47436
+   ],
+   "buffs": [
+    53138,
+    48263,
+    57340,
+    61261,
+    47436,
+    51915
+   ],
+   "stats": {
+    "minDamage": 2164.9245605469,
+    "mana": 0,
+    "mp5Casting": 54.000000953674,
+    "mp5Resting": 54.000000953674,
+    "blockValue": 741,
+    "stat2": 112,
+    "block": 0,
+    "dodge": 23.854335784912,
+    "armor": 31276,
+    "level": 80,
+    "sp": 191,
+    "meleeHit": 5.9164398381097,
+    "rangedCrit": 0,
+    "defenseRating": 103.28356257267,
+    "expertise": 17,
+    "maxDamage": 2566.3645019531,
+    "spellCrit": 8.7032203674316,
+    "spellHit": 7.3955494749955,
+    "heal": 191,
+    "parry": 21.827127456665,
+    "stat5": 60,
+    "stat3": 2418,
+    "health": 32121,
+    "meleeCrit": 13.684320449829,
+    "stat4": 173,
+    "rap": 717,
+    "stat1": 1502,
+    "ap": 5106
+   }
+  },
+  "might+shout": {
+   "set": [
+    48932,
+    47436
+   ],
+   "buffs": [
+    53138,
+    48263,
+    57340,
+    61261,
+    48932,
+    51915
+   ],
+   "stats": {
+    "minDamage": 2164.9245605469,
+    "mana": 0,
+    "mp5Casting": 54.000000953674,
+    "mp5Resting": 54.000000953674,
+    "blockValue": 741,
+    "stat2": 112,
+    "block": 0,
+    "dodge": 23.854335784912,
+    "armor": 31276,
+    "level": 80,
+    "sp": 191,
+    "meleeHit": 5.9164398381097,
+    "rangedCrit": 0,
+    "defenseRating": 103.28356257267,
+    "expertise": 17,
+    "maxDamage": 2566.3645019531,
+    "spellCrit": 8.7032203674316,
+    "spellHit": 7.3955494749955,
+    "heal": 191,
+    "parry": 21.827127456665,
+    "stat5": 60,
+    "stat3": 2418,
+    "health": 32121,
+    "meleeCrit": 13.684320449829,
+    "stat4": 173,
+    "rap": 717,
+    "stat1": 1502,
+    "ap": 5106
+   }
+  },
+  "brilliance": {
+   "set": [
+    43002
+   ],
+   "buffs": [
+    53138,
+    48263,
+    57340,
+    61261,
+    43002,
+    51915
+   ],
+   "stats": {
+    "minDamage": 2003.1751708984,
+    "mana": 0,
+    "mp5Casting": 54.000000953674,
+    "mp5Resting": 54.000000953674,
+    "blockValue": 741,
+    "stat2": 112,
+    "block": 0,
+    "dodge": 23.854335784912,
+    "armor": 31276,
+    "level": 80,
+    "sp": 191,
+    "meleeHit": 5.9164398381097,
+    "rangedCrit": 0,
+    "defenseRating": 103.28356257267,
+    "expertise": 17,
+    "maxDamage": 2404.6149902344,
+    "spellCrit": 8.7032203674316,
+    "spellHit": 7.3955494749955,
+    "heal": 191,
+    "parry": 21.827127456665,
+    "stat5": 60,
+    "stat3": 2418,
+    "health": 32121,
+    "meleeCrit": 13.684320449829,
+    "stat4": 233,
+    "rap": 112,
+    "stat1": 1502,
+    "ap": 4501
+   }
+  },
+  "fel": {
+   "set": [
+    57567
+   ],
+   "buffs": [
+    53138,
+    48263,
+    57340,
+    61261,
+    57567,
+    51915
+   ],
+   "stats": {
+    "minDamage": 2003.1751708984,
+    "mana": 0,
+    "mp5Casting": 54.000000953674,
+    "mp5Resting": 54.000000953674,
+    "blockValue": 741,
+    "stat2": 112,
+    "block": 0,
+    "dodge": 23.854335784912,
+    "armor": 31276,
+    "level": 80,
+    "sp": 191,
+    "meleeHit": 5.9164398381097,
+    "rangedCrit": 0,
+    "defenseRating": 103.28356257267,
+    "expertise": 17,
+    "maxDamage": 2404.6149902344,
+    "spellCrit": 8.7032203674316,
+    "spellHit": 7.3955494749955,
+    "heal": 191,
+    "parry": 21.827127456665,
+    "stat5": 126,
+    "stat3": 2418,
+    "health": 32121,
+    "meleeCrit": 13.684320449829,
+    "stat4": 221,
+    "rap": 112,
+    "stat1": 1502,
+    "ap": 4501
+   }
+  },
+  "brilliance+fel": {
+   "set": [
+    43002,
+    57567
+   ],
+   "buffs": [
+    53138,
+    48263,
+    57340,
+    61261,
+    43002,
+    51915,
+    57567
+   ],
+   "stats": {
+    "minDamage": 2003.1751708984,
+    "mana": 0,
+    "mp5Casting": 54.000000953674,
+    "mp5Resting": 54.000000953674,
+    "blockValue": 741,
+    "stat2": 112,
+    "block": 0,
+    "dodge": 23.854335784912,
+    "armor": 31276,
+    "level": 80,
+    "sp": 191,
+    "meleeHit": 5.9164398381097,
+    "rangedCrit": 0,
+    "defenseRating": 103.28356257267,
+    "expertise": 17,
+    "maxDamage": 2404.6149902344,
+    "spellCrit": 8.7032203674316,
+    "spellHit": 7.3955494749955,
+    "heal": 191,
+    "parry": 21.827127456665,
+    "stat5": 126,
+    "stat3": 2418,
+    "health": 32121,
+    "meleeCrit": 13.684320449829,
+    "stat4": 233,
+    "rap": 112,
+    "stat1": 1502,
+    "ap": 4501
+   }
+  },
+  "spirit": {
+   "set": [
+    48074
+   ],
+   "buffs": [
+    53138,
+    48263,
+    57340,
+    61261,
+    48074,
+    51915
+   ],
+   "stats": {
+    "minDamage": 2003.1751708984,
+    "mana": 0,
+    "mp5Casting": 54.000000953674,
+    "mp5Resting": 54.000000953674,
+    "blockValue": 741,
+    "stat2": 112,
+    "block": 0,
+    "dodge": 23.854335784912,
+    "armor": 31276,
+    "level": 80,
+    "sp": 191,
+    "meleeHit": 5.9164398381097,
+    "rangedCrit": 0,
+    "defenseRating": 103.28356257267,
+    "expertise": 17,
+    "maxDamage": 2404.6149902344,
+    "spellCrit": 8.7032203674316,
+    "spellHit": 7.3955494749955,
+    "heal": 191,
+    "parry": 21.827127456665,
+    "stat5": 143,
+    "stat3": 2418,
+    "health": 32121,
+    "meleeCrit": 13.684320449829,
+    "stat4": 173,
+    "rap": 112,
+    "stat1": 1502,
+    "ap": 4501
+   }
+  },
+  "spirit+fel": {
+   "set": [
+    48074,
+    57567
+   ],
+   "buffs": [
+    53138,
+    48263,
+    57340,
+    61261,
+    48074,
+    51915,
+    57567
+   ],
+   "stats": {
+    "minDamage": 2003.1751708984,
+    "mana": 0,
+    "mp5Casting": 54.000000953674,
+    "mp5Resting": 54.000000953674,
+    "blockValue": 741,
+    "stat2": 112,
+    "block": 0,
+    "dodge": 23.854335784912,
+    "armor": 31276,
+    "level": 80,
+    "sp": 191,
+    "meleeHit": 5.9164398381097,
+    "rangedCrit": 0,
+    "defenseRating": 103.28356257267,
+    "expertise": 17,
+    "maxDamage": 2404.6149902344,
+    "spellCrit": 8.7032203674316,
+    "spellHit": 7.3955494749955,
+    "heal": 191,
+    "parry": 21.827127456665,
+    "stat5": 143,
+    "stat3": 2418,
+    "health": 32121,
+    "meleeCrit": 13.684320449829,
+    "stat4": 221,
+    "rap": 112,
+    "stat1": 1502,
+    "ap": 4501
+   }
+  },
+  "full": {
+   "set": [
+    48074,
+    48162,
+    48170,
+    43002,
+    57623,
+    48470,
+    20217,
+    63944,
+    68066,
+    48942,
+    63514,
+    34123,
+    57567,
+    55610,
+    24907,
+    50172
+   ],
+   "buffs": [
+    53138,
+    48263,
+    57340,
+    61261,
+    48074,
+    51915,
+    48162,
+    48170,
+    43002,
+    57623,
+    48470,
+    20217,
+    63944,
+    68066,
+    48942,
+    63514,
+    34123,
+    57567,
+    55610,
+    24907,
+    50172
+   ],
+   "stats": {
+    "minDamage": 2250.5046386719,
+    "mana": 0,
+    "mp5Casting": 54.000000953674,
+    "mp5Resting": 54.000000953674,
+    "blockValue": 934,
+    "stat2": 334,
+    "block": 0,
+    "dodge": 26.479726791382,
+    "armor": 33675,
+    "level": 80,
+    "sp": 191,
+    "meleeHit": 5.9164398381097,
+    "rangedCrit": 0,
+    "defenseRating": 103.28356257267,
+    "expertise": 17,
+    "maxDamage": 2651.9445800781,
+    "spellCrit": 13.703220367432,
+    "spellHit": 7.3955494749955,
+    "heal": 191,
+    "parry": 23.970764160156,
+    "stat5": 199,
+    "stat3": 2907,
+    "health": 37011,
+    "meleeCrit": 17.236318588257,
+    "stat4": 297,
+    "rap": 356,
+    "stat1": 1889,
+    "ap": 5427
+   }
+  }
+ },
+ "read": "2026-12-05",
+ "hit": {
+  "none": {
+   "auras": "capped",
+   "debuffs": [],
+   "hits": 282,
+   "misses": 18,
+   "otherMisses": {},
+   "debuffChecks": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    []
+   ]
+  },
+  "misery": {
+   "auras": "capped",
+   "debuffs": [
+    33198
+   ],
+   "hits": 294,
+   "misses": 6,
+   "otherMisses": {},
+   "debuffChecks": [
+    [
+     33198
+    ],
+    [
+     33198
+    ],
+    [
+     33198
+    ],
+    [
+     33198
+    ],
+    [
+     33198
+    ],
+    [
+     33198
+    ]
+   ]
+  },
+  "both": {
+   "auras": "capped",
+   "debuffs": [
+    33198,
+    770
+   ],
+   "hits": 293,
+   "misses": 7,
+   "otherMisses": {},
+   "debuffChecks": [
+    [
+     33198,
+     770
+    ],
+    [
+     33198,
+     770
+    ],
+    [
+     33198,
+     770
+    ],
+    [
+     33198,
+     770
+    ],
+    [
+     33198,
+     770
+    ],
+    [
+     33198,
+     770
+    ]
+   ]
+  },
+  "faerie": {
+   "auras": "faerie",
+   "debuffs": [
+    770
+   ],
+   "hits": 300,
+   "misses": 0,
+   "otherMisses": {},
+   "debuffChecks": [
+    [
+     770
+    ],
+    [
+     770
+    ],
+    [
+     770
+    ],
+    [
+     770
+    ],
+    [
+     770
+    ],
+    [
+     770
+    ]
+   ]
+  },
+  "level": 83,
+  "spellHitRating": 7.3955494749955,
+  "hitAuras": {
+   "capped": {
+    "learn": [
+     49568
+    ],
+    "aura": [
+     28878
+    ]
+   },
+   "faerie": {
+    "learn": [
+     49568,
+     33596
+    ],
+    "aura": []
+   }
+  },
+  "levelSource": "creature_template 31146: minlevel = maxlevel 83, rank 3 (the client's UnitLevel shows -1, ??)",
+  "castsPerSet": 300
+ },
+ "horn": {
+  "bot": "Kalexand",
+  "botHolds": true,
+  "held": true,
+  "caster": null,
+  "strengthBefore": 1502,
+  "strengthAfter": 1676,
+  "agilityBefore": 112,
+  "agilityAfter": 267,
+  "buffsBefore": [
+   53138,
+   48263,
+   57340,
+   61261,
+   55610,
+   51915
+  ],
+  "buffsAfter": [
+   53138,
+   48263,
+   57340,
+   61261,
+   55610,
+   51915,
+   57623
+  ]
+ }
+}

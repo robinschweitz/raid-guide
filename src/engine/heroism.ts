@@ -7,7 +7,6 @@
 // Bloodlust. Spell group 1122 with Bloodlust and Power Infusion, rule 3: the sheet's haste handlers keep the highest (stacking.ts
 // handlerApplied). Model units hold it in their sheets; their output models do not read haste [Fable, 5 Dec 2026, question 3].
 
-import type { MechanicDef } from "./boss.ts";
 import type { Mechanic, Playbook } from "./playbook.ts";
 import type { Unit, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
@@ -17,17 +16,6 @@ import { applyAura } from "./spells/auras.ts";
 import { spellInfo } from "./spells/data.ts";
 import { unitRng } from "./rng.ts";
 import { dist3 } from "./geometry.ts";
-
-/** The engine-wide mechanic kinds every boss module carries (bosses/index.ts): Heroism. A module's own kind of the same id wins. */
-export const RAID_MECHANICS: Readonly<Record<string, MechanicDef>> = {
-  heroism: {
-    rule: "heroism", icon: "heroism",
-    label: {
-      enGB: "{spell:32182}: a living shaman of these slots casts it once per attempt, at the pull or at the rule's stage or boss health, on every raid member within 100 yd without {spell:57723}.",
-      deDE: "{spell:32182}: Ein lebender Schamane dieser Gruppen wirkt ihn einmal pro Versuch, beim Pull oder in der Phase oder ab den Lebenspunkten des Bosses der Regel, auf jedes Schlachtzugsmitglied in 100 m ohne {spell:57723}.",
-    },
-  },
-};
 
 /** Throws on a heroism rule that cannot fire as written: a stage the playbook lacks, a health outside 1–99 (buildScenario). */
 export function checkHeroismRules(book: Playbook): void {

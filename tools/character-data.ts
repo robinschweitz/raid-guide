@@ -1008,11 +1008,14 @@ for (const [key, s] of Object.entries(specs)) {
       const passive = (t.attributes & PASSIVE_ATTR) !== 0, duration = passive ? -1 : durationMs(id);
       const areaEffects = t.effects.filter((e) => (e.effect === 65 || e.effect === 35) && BUFF_AURAS.has(e.aura));
       const auraEffects = t.effects.filter((e) => e.effect === 6);
-      // An aura effect without an implicit target (TargetA 0) goes to the explicit target, the caster of a self cast (Spell.cpp
-      // l.2077–2133, EFFECT_IMPLICIT_TARGET_EXPLICIT): Horn of Winter's agility after SIC l.846–851. The others reach the raid or the party.
-      const reaching = auraEffects.filter((e) => e.target !== 0);
-      const allyRaid = reaching.length > 0 && reaching.every((e) => RAID_TARGETS.has(e.target));
-      const allyParty = reaching.length > 0 && reaching.every((e) => PARTY_TARGETS.has(e.target));
+      // An effect's targets are those of its TargetA and its TargetB: Spell::SelectSpellTargets (Spell.cpp l.889–890) selects both. Only an
+      // effect with neither falls to its type's implicit target, the explicit target or the caster (SelectEffectTypeImplicitTargets,
+      // l.2077–2133). Horn of Winter's agility after SIC l.846–851 has TargetA 0 but keeps TargetB 56 (TARGET_UNIT_CASTER_AREA_RAID), so it
+      // reaches the raid as the strength does (the reference server, tests/fixtures/spells/valdris-buffs.json "horn": +155 agility).
+      const targetsOf = (e: { target: number; targetB: number }) => [e.target, e.targetB].filter((t) => t !== 0);
+      const reaching = auraEffects.filter((e) => targetsOf(e).length > 0);
+      const allyRaid = reaching.length > 0 && reaching.every((e) => targetsOf(e).some((t) => RAID_TARGETS.has(t)));
+      const allyParty = reaching.length > 0 && reaching.every((e) => targetsOf(e).some((t) => PARTY_TARGETS.has(t)));
       const allyBuff = (allyRaid || allyParty) && reaching.some((e) => BUFF_AURAS.has(e.aura) || e.aura === PERIODIC_ENERGIZE);
       // A proc's raid or party buff (Replenishment and the like): seconds long, proc-driven: not built.
       if (how === "proc" && (areaEffects.length || allyBuff)) { note(unbuilt, { spell: id, via, why: `a proc's raid or party buff (${duration} ms): not built` }); continue; }

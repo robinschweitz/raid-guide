@@ -187,8 +187,11 @@ export interface BlessingChoice { paladin: string; planner: BlessingName | "none
 export function blessingView(book: Playbook): { paladins: string[]; classes: { cls: string; greater: BlessingChoice[]; members: { name: string; small: BlessingChoice[] }[] }[] } {
   const raid = book.raid ?? DEFAULT_RAID;
   const { members, paladins, renewedHope } = planInputOf(raid);
-  const plan = planBlessings(members, paladins, renewedHope);
   const own = book.buffs?.blessings;
+  // A Greater's planner choice is mod-playerbots' own; a small one's follows the owner's Greater Blessings, as the engine's planner's
+  // exceptions do (planBlessings with the playbook's greater), without the owner's small ones.
+  const plan = planBlessings(members, paladins, renewedHope);
+  const exceptions = own?.greater ? planBlessings(members, paladins, renewedHope, { greater: own.greater }) : plan;
   const classes = [...new Set(raid.map((m) => m.cls))].map((cls) => ({
     cls,
     greater: paladins.map((p): BlessingChoice => {
@@ -196,7 +199,7 @@ export function blessingView(book: Playbook): { paladins: string[]; classes: { c
       return { paladin: p.name, planner: a ? NAME_OF[categoryOf(a.spell)]! : "none", own: own?.greater?.[p.name]?.[cls] };
     }),
     members: members.filter((m) => m.cls === cls).map((m) => ({ name: m.name, small: paladins.map((p): BlessingChoice => {
-      const a = plan.find((x) => !x.greater && x.paladin === p.id && x.member === m.id);
+      const a = exceptions.find((x) => !x.greater && x.paladin === p.id && x.member === m.id);
       return { paladin: p.name, planner: a ? NAME_OF[categoryOf(a.spell)]! : "none", own: own?.small?.[m.name]?.[p.name] };
     }) })),
   }));
