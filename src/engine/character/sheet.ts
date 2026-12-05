@@ -10,7 +10,7 @@ import { GEAR, JEWELRY } from "../../training/Gear.ts";
 import type { Role } from "../types.ts";
 import { ATTR, AURA_EFFECTS, recordHasAttr, recordOf } from "../spells/data.ts";
 import { AURA, spellMod, type SpellModView } from "../spells/mods.ts";
-import { totalModifier, totalMultiplier } from "../spells/stacking.ts";
+import { handlerApplied, totalModifier, totalMultiplier } from "../spells/stacking.ts";
 import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, SCRIPT_TRIGGERS, specOf } from "./specs.ts";
 
 interface SpellData {
@@ -509,8 +509,15 @@ export function sheetOf(input: CharacterInput): Sheet {
   // ---- hit, haste, expertise (SS l.871–926) ----
   const meleeHit = sum(AURA.MOD_HIT_CHANCE) + bonus(CR.HIT_MELEE);
   const spellHit = sum(AURA.MOD_SPELL_HIT_CHANCE) + bonus(CR.HIT_SPELL);
-  const meleeHaste = ((1 + bonus(CR.HASTE_MELEE) / 100) * product(AURA.MOD_MELEE_HASTE) * product(AURA.MOD_MELEE_RANGED_HASTE) - 1) * 100;
-  const spellHaste = ((1 + bonus(CR.HASTE_SPELL) / 100) * product(AURA.HASTE_SPELLS) * product(AURA.MOD_CASTING_SPEED_NOT_STACK) - 1) * 100;
+  // The haste handlers apply each aura over its group's value (GetHighestExclusiveSameEffectSpellGroupValue U l.4333–4355; stacking.ts
+  // handlerApplied): HandleModCastingSpeed for MOD_CASTING_SPEED_NOT_STACK 65 and HASTE_SPELLS 216 (SAE l.4770–4792, by its own aura
+  // type, l.4784), HandleModMeleeSpeedPct for MOD_MELEE_HASTE 138 (l.4840–4857), HandleModCombatSpeedPct for MELEE_SLOW 193 (l.4806–4828:
+  // the cast time and every attack time alike). HandleModMeleeRangedSpeedPct (MOD_MELEE_RANGED_HASTE 192, l.4794–4804) reads no group
+  // value: each of its auras applies.
+  const hasteOf = (aura: number) => handlerApplied(of(aura)).reduce((m, e) => m * (1 + e.amount / 100), 1);
+  const eachOf = (aura: number) => of(aura).reduce((m, e) => m * (1 + e.amount / 100), 1);
+  const meleeHaste = ((1 + bonus(CR.HASTE_MELEE) / 100) * hasteOf(AURA.MOD_MELEE_HASTE) * eachOf(AURA.MOD_MELEE_RANGED_HASTE) * hasteOf(AURA.MELEE_SLOW) - 1) * 100;
+  const spellHaste = ((1 + bonus(CR.HASTE_SPELL) / 100) * hasteOf(AURA.HASTE_SPELLS) * hasteOf(AURA.MOD_CASTING_SPEED_NOT_STACK) * hasteOf(AURA.MELEE_SLOW) - 1) * 100;
   const expertise = Math.max(0, Math.trunc(bonus(CR.EXPERTISE) + sum(AURA.MOD_EXPERTISE)));
 
   // ---- defence, dodge, parry, block (SS l.626–838) ----
@@ -571,10 +578,12 @@ export function sheetOf(input: CharacterInput): Sheet {
   // it (SAE l.4794–4857): MOD_MELEE_HASTE 138 on both hands, MOD_MELEE_RANGED_HASTE 192, MELEE_SLOW 193 and 252 on all,
   // MOD_ATTACKSPEED 9 on the main hand only; 100 / (100 + v) for a positive v, (100 − v) / 100 for a negative one
   // (ApplyPercentModFloatVar U l.13129–13132). The server applies the rating as each item changes it and the auras as
-  // they come; the one final value here can differ by an ulp, a swing by 1 ms (S2b's capture measures it). The
-  // exclusive same-effect spell groups of these handlers (SAE l.4811–4822, 4845–4855: stacking.ts handlerGroupValue) are not
-  // built here yet (S5a3 Task 10); the sheet's sums and products count rule 3 (S5a2).
-  const hasteBoth = [ratingF(CR.HASTE_MELEE), ...[AURA.MOD_MELEE_HASTE, AURA.MOD_MELEE_RANGED_HASTE, AURA.MELEE_SLOW, AURA.MOD_COMBAT_SPEED_252].flatMap((a) => of(a).map((e) => e.amount))];
+  // they come; the one final value here can differ by an ulp, a swing by 1 ms (S2b's capture measures it). 138 and 193 apply
+  // over their exclusive same-effect group's value (SAE l.4811–4823, 4845–4855: stacking.ts handlerApplied, S5a3); 192 reads none
+  // (l.4794–4804). 252 (HandleModCombatSpeedPct, the group value of the MELEE_SLOW auras, l.4812) applies each: no premade or
+  // provider holds one.
+  const hasteBoth = [ratingF(CR.HASTE_MELEE), ...handlerApplied(of(AURA.MOD_MELEE_HASTE)).map((e) => e.amount), ...of(AURA.MOD_MELEE_RANGED_HASTE).map((e) => e.amount),
+    ...handlerApplied(of(AURA.MELEE_SLOW)).map((e) => e.amount), ...of(AURA.MOD_COMBAT_SPEED_252).map((e) => e.amount)];
   const hasteMain = of(AURA.MOD_ATTACKSPEED).map((e) => e.amount);
   const enchantOfSlot = (slot: number): number => {
     if (input.enhancements === false) return 0;

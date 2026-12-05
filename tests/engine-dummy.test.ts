@@ -9,6 +9,7 @@ import { simulate } from "../src/engine/recording.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import { isAttackable, unitDef } from "../src/engine/units.ts";
 import { DEFAULT_RAID, raidProblem } from "../src/engine/raid.ts";
+import { receivedInput } from "../src/engine/character/received.ts";
 import { sheetOf } from "../src/engine/character/sheet.ts";
 import { lookFor } from "../src/training/Looks.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
@@ -40,7 +41,8 @@ test("it stands in Lord Marrowgar's room; the sheets there have Chill of the Thr
   assert.deepEqual(module.room.lines, []);
   const { world } = buildScenario({ playbook: book(), seed: 1, start: "pull", difficulty: "10n" });
   const mage = world.units.find((u) => u.cls === "mage")!;
-  assert.deepEqual(mage.sheet, sheetOf({ cls: "mage", role: "ranged", race: lookFor(mage.name, "mage").race, icc: true }));
+  // S5a3: the sheet is its own (ICC's) with the buffs its raid's composition gives it (raidBuffs.ts).
+  assert.deepEqual(mage.sheet, sheetOf(receivedInput({ cls: "mage", role: "ranged", race: lookFor(mage.name, "mage").race, icc: true }, mage.received!)));
   const tank = (icc: boolean) => sheetOf({ cls: "deathknight", role: "tank", race: 1, icc });
   assert.notEqual(tank(true).realDodge, tank(false).realDodge);
   for (const key of ["spellCrit", "spellHit", "spellHaste", "meleeCrit", "maxHealth", "maxMana"] as const) assert.equal(tank(true)[key], tank(false)[key], key);

@@ -2,7 +2,8 @@
 // module's (names.ts spellsNamed and its vocabulary), the tanks' defensives, and the rotations' (S1d): every kit spell,
 // every name a rotation may use (character/specs.ts KITS, ROTATION_SPELLS) and every {spell:…} in the rotations' notes; for
 // the meter, the spells the kits' scripts cast (scripts/casts.ts SCRIPT_CASTS: Death Coil's damage 47632) and a melee spec's
-// white swing, Auto Attack 6603 (S2c1 Task 12: Valdris's).
+// white swing, Auto Attack 6603 (S2c1 Task 12: Valdris's); what any class and role would bring that S5a does not build (S5a3: the
+// results' `Not built` line).
 // A name not loaded is an error in the page (decision 10), so tests/tactics-meter-spells.test.ts checks that every spell a
 // player's damage names is here.
 
@@ -13,7 +14,8 @@ import { KITS, MELEE_SPECS, ROTATION_SPELLS } from "../engine/character/specs.ts
 import { SCRIPT_CASTS } from "../engine/spells/scripts/casts.ts";
 import { AUTO_ATTACK } from "../engine/spells/melee.ts";
 import { ROTATION_SOURCES } from "../engine/rotations.ts";
-import { isServerOnlySpell, spellInfo } from "../engine/spells/data.ts";
+import { isServerOnlySpell, notBuiltOf, spellInfo } from "../engine/spells/data.ts";
+import { CLASS_ROLES } from "../engine/raid.ts";
 
 /** The Icons key of a spell's icon (the rotation list, the meter). */
 export const spellIconKey = (spell: number): string => `spell:${spell}`;
@@ -43,7 +45,10 @@ export function rotationSpells(): number[] {
   return [...ids];
 }
 
+/** What any class and role would bring that S5a does not build (data.ts notBuiltOf): the batch line names them (S5a3 Task 14). */
+export const notBuiltSpells = (): number[] => Object.entries(CLASS_ROLES).flatMap(([cls, roles]) => roles.flatMap((role) => notBuiltOf(`${cls}:${role}`).map((n) => n.spell)));
+
 /** Every spell the page names for this boss. */
 export function pageSpells(module: BossModule): number[] {
-  return [...new Set([...spellsNamed(module), ...Object.values(module.spells), ...DEFENSIVE_SPELLS, ...rotationSpells()])];
+  return [...new Set([...spellsNamed(module), ...Object.values(module.spells), ...DEFENSIVE_SPELLS, ...rotationSpells(), ...notBuiltSpells()])];
 }

@@ -7,6 +7,7 @@ import { isPositiveSpell } from "../procs.ts";
 import { casterState } from "../state.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
 import { pctOf } from "./common.ts";
+import { POWER } from "../data.ts";
 
 /** SPELL_PALADIN_SPIRITUAL_ATTUNEMENT_MANA (PAL l.136). */
 const SPIRITUAL_ATTUNEMENT_MANA = 31786;
@@ -35,3 +36,30 @@ auraScripts["spell_pal_spiritual_attunement"] = {
   },
   casts: SCRIPT_CASTS.spell_pal_spiritual_attunement,
 };
+
+// 20911 Blessing of Sanctuary, 25899 Greater Blessing of Sanctuary (spell_pal_blessing_of_sanctuary, PAL l.562–602; S5a3):
+// - AfterEffectApply / AfterEffectRemove (l.573–578, l.580–584): the caster casts 67480 (strength and stamina +10 %) on the target, removed with it:
+//   raidBuffs.ts gives it with the blessing as a received buff from the same provider (a sheet input, no aura hooks run on it);
+// - CheckProc (l.586–589): the target's active power type is mana (Unit::HasActivePowerType). A Death Knight's is runic power: it never
+//   fires for Valdris. A model unit's: its class's (no mana for a Death Knight, a rogue or a warrior);
+// - HandleProc (l.591–595): PreventDefaultAction; the target casts the energize 57319 at itself. A model unit keeps no power (Fable's
+//   decision 5, 25 Nov 2026): nothing. A mana runner is refused at its receipt (character/received.ts): the energize is not built.
+const NO_MANA: ReadonlySet<string> = new Set(["deathknight", "rogue", "warrior"]);
+auraScripts["spell_pal_blessing_of_sanctuary"] = {
+  checkProc: (c) => {
+    const state = casterState(c.holder);
+    return state ? state.powerType === POWER.MANA : !NO_MANA.has(c.holder.cls ?? "");
+  },
+  effectProc: {
+    0: (c) => {
+      if (casterState(c.holder) === undefined) return "prevent";
+      throw new Error(`${c.holder.name}: Blessing of Sanctuary's energize 57319 on a mana runner is not built (PAL l.591–595)`);
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pal_blessing_of_sanctuary,
+};
+
+// 63514 Improved Devotion Aura's healing aura (spell_pal_improved_aura_effect as spell_pal_improved_devotion_aura_effect, PAL l.2144–2170,
+// l.2335): its only hook, CheckAreaTarget (l.2158–2161), is the provision's `requires` (raidBuffs.ts resolveReceived, S5a3): registered
+// without hooks so that a runner holding it as a received buff passes the kit check.
+auraScripts["spell_pal_improved_devotion_aura_effect"] = { casts: SCRIPT_CASTS.spell_pal_improved_devotion_aura_effect };

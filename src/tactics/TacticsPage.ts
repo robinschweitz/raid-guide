@@ -360,7 +360,11 @@ export class TacticsPage implements Editor {
           }
         }
         const deaths = results.reduce((a, r) => a + r.deaths.length, 0);
-        this.#batch = `${l.batchResult}: ${[...parts, `${l.deaths} ${deaths}`].join(" · ")}`;
+        parts.push(`${l.deaths} ${deaths}`);
+        // What the raid's members would bring that S5a does not build (Summary.notBuilt, the same for every seed) [Fable, 2 Dec 2026].
+        const missing = results[0]?.notBuilt ?? [];
+        if (missing.length) parts.push(`${l.notBuilt}: ${missing.map((m) => `${m.unit} ${this.names.spells.get(m.spell) ?? ""}`).join(", ")}`);
+        this.#batch = `${l.batchResult}: ${parts.join(" · ")}`;
         this.#inspector.renderChecks();
         return;
       }

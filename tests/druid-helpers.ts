@@ -9,6 +9,8 @@ import { enableCaster, spellRunner, type Decider } from "../src/engine/spells/ru
 import { addThreat, expireAuras } from "../src/engine/combat.ts";
 import { procOf, procConditionsOf, scriptNamesOf } from "../src/engine/spells/data.ts";
 import { dummy as dummyModule } from "../src/engine/bosses/dummy/index.ts";
+import { areaOf, type OwnedArea } from "../src/engine/spells/areaAura.ts";
+import { casterState } from "../src/engine/spells/state.ts";
 import { dkSheet } from "./dk-helpers.ts";
 import { mageSheet } from "./spell-helpers.ts";
 
@@ -38,7 +40,7 @@ export function druidLab(decide: Decider = () => null, opts: { seed?: number; en
   addThreat(dummy, tank, 1000, { ignoreModifiers: true });
   tank.hp = Math.trunc(tank.maxHp / 2);
   mage.hp = Math.trunc(mage.maxHp / 2);
-  if (opts.enable) enableCaster(druid);
+  if (opts.enable) { enableCaster(druid); casterState(druid)!.areaAuras = formAreasOf(druid, 0); }
   druid.target = tank.id;
   return { world, druid, tank, mage, dummy, systems: [spellRunner(decide), expireAuras] };
 }
@@ -58,4 +60,18 @@ export function threeLifeblooms(): Decider {
 /** The sheet with every school's spell crit at 100 (a copy; rolls.ts critDoneChance reads the sheet's field), so that every heal crits. */
 export function alwaysCrit(sheet: Sheet): Sheet {
   return { ...sheet, spellCritBySchool: sheet.spellCritBySchool.map((c, i) => (i === 0 ? c : 100)) };
+}
+
+/**
+ * A lab druid's form area aura (Tree of Life's 34123, HandleShapeshiftBoosts SAE l.1380–1381) as the runner maps an owned area
+ * (areaAura.ts updateAreaTargets), with its sheet's amounts, mapped at once: a lab or a capture's world has no raid, so no raid buff system
+ * (raidBuffs.ts, S5a3) gives it; the tests and the druid's parity replay own it here as areaAura.ts's sheet areas did before S5a3.
+ */
+export function formAreasOf(druid: Unit, at: number): OwnedArea[] {
+  const TREE_AURA = 34123;
+  if (!druid.sheet!.auras.includes(TREE_AURA)) return [];
+  const area = areaOf(TREE_AURA)!;
+  const amounts: Record<number, number> = {};
+  for (const i of area.effects) amounts[i] = druid.sheet!.auraEffects.find((e) => e.spell === TREE_AURA && e.i === i)!.amount;
+  return [{ spell: TREE_AURA, raid: area.raid, radius: area.radius, amounts, mapAt: at, until: Infinity }];
 }

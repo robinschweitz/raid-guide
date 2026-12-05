@@ -16,6 +16,10 @@ export type StreamEvent =
   // `at`: a spell cast at a destination names its point, `z` its height in a room with a floor (castable.ts planCast).
   | { t: number; e: "spell"; unit: number; spell: number; target: number | null; at?: Vec; z?: number }
   | { t: number; e: "aura"; unit: number; spell: number; on: boolean; source: number; stacks?: number }
+  /** A unit's received buff came or went (S5a3, character/received.ts setReceived): its spell, its provider (null: a fixed set). */
+  | { t: number; e: "received"; unit: number; spell: number; from: number | null; on: boolean }
+  /** A provision a member would bring that S5a does not build (S5a3, raidBuffs.ts missingProvisions): the member, the spell, why. */
+  | { t: number; e: "notBuilt"; unit: number; spell: number; why: string }
   | { t: number; e: "interrupt"; unit: number; by: number; spell: number }
   /** A dispel's success (SMSG_SPELLDISPELLOG, SE l.2799–2811): `source` dispelled `aura` off `unit` with `spell`. */
   | { t: number; e: "dispel"; source: number; unit: number; spell: number; aura: number }

@@ -62,8 +62,9 @@ export const RACIALS: Readonly<Record<number, readonly number[]>> = {
 };
 
 /**
- * [I] A standard 10-player raid's buffs on everyone (S0 cut: fixed, not from the raid's classes),
- * highest ranks; checked by name in Spell.dbc when the data is made.
+ * [I] The S0 set: a standard 10-player raid's buffs, fixed, highest ranks; checked by name in Spell.dbc when the data is made. Since
+ * S5a3 a run's buffs come from its raid's composition (raidBuffs.ts); this set is only sheetOf's default outside a raid (the tests and
+ * the parity tools, whose reference characters were captured with it).
  */
 export const RAID_BUFFS: readonly number[] = [
   25898, // Greater Blessing of Kings

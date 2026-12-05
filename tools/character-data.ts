@@ -244,6 +244,9 @@ for (const id of [48943, 63514]) spellIds.add(id);
 spellIds.add(57567);
 // S5a2 Task 6's test: Curse of the Elements' first rank 1490, Earth and Moon's partner in the rule-3 group 1101.
 spellIds.add(1490);
+// S5a3 Task 15: what Blessing of Sanctuary brings with it: the caster's 67480 (spell_pal_blessing_of_sanctuary PAL l.573–578) and the
+// target's own Damage Reduction 68066 (spell_gen_damage_reduction_aura GEN l.2724–2728).
+for (const id of [67480, 68066]) spellIds.add(id);
 // The kits' spells, the spells their scripts cast (S1b), the specs' self buffs and, below, every spell an exported spell triggers:
 // all of them get cast fields. A self buff (Frost Presence 48263, Molten Armor 43046) is a real spell: the runner refreshes it when
 // cast while held (S2a2), so it carries its cast fields, but it stays out of KITS (the kit check and the human's HUD do not offer it).
@@ -1071,7 +1074,9 @@ for (const [key, s] of Object.entries(specs)) {
   for (const id of added) assertCorrected(id, "a provider spell");
   const named = new Map((await records.records("enGB", added)).map((r) => [r.id, { name: r.name, rank: r.rank ?? "" }]));
   for (const id of added) {
-    const s = dbcRecord(id, false);
+    // A per-level part needs the spell's levels (castAmounts SI l.418–427): such a provider gets its cast fields (S5a3: Battle Shout 47436).
+    const bare = dbcRecord(id, false);
+    const s = bare && (bare.effects as { perLevel?: number }[]).some((e) => e.perLevel) ? dbcRecord(id, true) : bare;
     if (!s) throw new Error(`provider spell ${id} is not in Spell.dbc (a spell_dbc provider is not built)`);
     for (const [ids, fix] of CORRECTIONS) if (ids.includes(id)) fix(s);
     applyGeneralFixes(String(id), s);

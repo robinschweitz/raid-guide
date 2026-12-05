@@ -91,6 +91,13 @@ export const SCRIPT_CASTS = {
   // The paladin's scripts the model paladins reach (spell_paladin.cpp, PAL; S3c1). Spiritual Attunement's mana 31786 (PAL l.1441) is not
   // declared: a model unit keeps no power, and the script throws for a runner paladin (no paladin kit).
   spell_pal_spiritual_attunement: [],
+  // Blessing of Sanctuary's proc (PAL l.586–595, S5a3): its energize 57319 is not built; the script throws before it for a mana
+  // runner, and a model unit keeps no power. Its apply and remove (67480, PAL l.573–584) are raidBuffs.ts's received companions.
+  spell_pal_blessing_of_sanctuary: [],
+  // Damage Reduction 68066 from the target itself (GEN l.2724–2740): raidBuffs.ts's received companion; no proc hook.
+  spell_gen_damage_reduction_aura: [],
+  // Improved Devotion Aura's CheckAreaTarget (PAL l.2158–2161) casts nothing.
+  spell_pal_improved_devotion_aura_effect: [],
 } as const satisfies Record<string, readonly number[]>;
 
 /**

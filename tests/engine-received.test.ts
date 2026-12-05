@@ -93,25 +93,25 @@ test("a received buff on a unit without a sheet is an error", () => {
   assert.throws(() => setReceived(world, unit, [{ spell: 48162, from: null }], 0), /sheet/);
 });
 
-// S5a2 Task 9: the scenario's sheets through the received path, fed with RAID_BUFFS.
+// S5a3 Task 16: the scenario's sheets through the received path, from the raid's composition.
 import { readFileSync } from "node:fs";
 import { buildScenario } from "../src/engine/scenario.ts";
-import { RAID_BUFFS } from "../src/engine/character/specs.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 
-test("S5a2: every player receives the old fixed set through the received path, provider null; the same sheet as before", () => {
+test("S5a3: every player's received set is its composition's: one blessing each from Durgur (PB's planner); Gift of the Wild from Yegos (Khaonan's is the fixed share, last)", () => {
   const playbook = JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
   const { world } = buildScenario({ playbook, start: "pull", difficulty: "10n", seed: 1 });
   const players = world.units.filter((x) => x.kind === "player");
   assert.equal(players.length, 10);
+  const durgur = players.find((u) => u.name === "Durgur")!, yegos = players.find((u) => u.name === "Yegos")!;
+  const BLESSINGS = [25898, 25899, 48934, 48938, 20217, 20911, 48932, 48936];
   for (const u of players) {
-    assert.deepEqual(u.received!.map((r) => r.spell), [...RAID_BUFFS], u.name);
-    assert.ok(u.received!.every((r) => r.from === null));
-    assert.deepEqual(u.sheet!.input.buffs, [...RAID_BUFFS], u.name);
-    const old = sheetOf({ cls: u.cls!, role: u.role!, race: u.sheet!.race, icc: true });
-    assert.equal(u.sheet!.maxHealth, old.maxHealth, u.name);
-    assert.equal(u.maxHp, old.maxHealth, u.name);
-    assert.deepEqual(u.sheet!.auraEffects, old.auraEffects, u.name);
-    assert.deepEqual({ ...u.sheet!, input: null, spellMods: null }, { ...old, input: null, spellMods: null }, u.name);
+    const blessings = u.received!.filter((r) => BLESSINGS.includes(r.spell));
+    assert.equal(blessings.length, 1, u.name);
+    assert.equal(blessings[0]!.from, durgur.id, u.name);
+    assert.equal(u.received!.find((r) => r.spell === 48470)!.from, yegos.id, u.name);
+    assert.deepEqual(u.sheet!.input.buffs, u.received!.map((r) => r.spell), u.name);
+    assert.equal(u.maxHp, u.sheet!.maxHealth, u.name);
+    assert.equal(u.hp, u.maxHp, u.name);
   }
 });

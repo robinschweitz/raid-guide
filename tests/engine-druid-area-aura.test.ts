@@ -3,13 +3,15 @@ import assert from "node:assert/strict";
 import { run } from "../src/engine/world.ts";
 import { spellInfo } from "../src/engine/spells/data.ts";
 import { healingTaken } from "../src/engine/spells/heal.ts";
-import { casterState, enableCaster } from "../src/engine/spells/runner.ts";
+import { casterState } from "../src/engine/spells/runner.ts";
 import { addAura, heal, kill } from "../src/engine/combat.ts";
 import { updateAreaTargets } from "../src/engine/spells/areaAura.ts";
 import { isInPartyWith, isValidAssistTarget } from "../src/engine/spells/friendly.ts";
 import { buildScenario } from "../src/engine/scenario.ts";
 import { goldenPlaybook } from "../tools/golden.ts";
 import { druidLab } from "./druid-helpers.ts";
+// The labs (druidLab) have no raid: their druid owns its form's Tree aura through druid-helpers.ts formAreasOf, as the runner did
+// before S5a3; in a training run the raid buff system gives it (raidBuffs.ts), as the S5a3 test below reads.
 
 const f = Math.fround;
 const TREE_AURA = 34123, DEVOTION_AURA = 48942, ABOMINATIONS_MIGHT = 53138, DOMINATE_MIND = 71289;
@@ -22,14 +24,21 @@ test("Tree of Life's 34123: the raid within 100 yd holds it from the first map (
   assert.equal(healingTaken(druid, mage, spellInfo(48378), 10_000), Math.trunc(f(10_000 * f(1.06))));
 });
 
-test("owned areas are the unit's own spells only: the received Devotion Aura (RAID_BUFFS) and Valdris's Abomination's Might stay self-only", () => {
-  const { world, druid, tank, mage, systems } = druidLab(() => null, { enable: true });
-  enableCaster(tank);
-  assert.ok(druid.sheet!.auras.includes(DEVOTION_AURA) && tank.sheet!.auras.includes(ABOMINATIONS_MIGHT));
-  assert.deepEqual(casterState(druid)!.areaAuras.map((a) => a.spell), [TREE_AURA]);
-  assert.deepEqual(casterState(tank)!.areaAuras, []);
+test("S5a3: Abomination's Might is Valdris's owned raid aura, Devotion Aura Durgur's, Tree of Life Khaonan's: in the others' received sets, from their owner", () => {
+  const { world, systems } = buildScenario({ playbook: goldenPlaybook(), start: "pull", difficulty: "10n", seed: 1 });
   run(world, 600, systems);
-  for (const u of [druid, tank, mage]) assert.ok(!u.auras.some((a) => a.spell === DEVOTION_AURA || a.spell === ABOMINATIONS_MIGHT), u.name);
+  const named = (n: string) => world.units.find((u) => u.name === n)!;
+  const valdris = named("Valdris"), durgur = named("Durgur"), khaonan = named("Khaonan"), mage = named("Almaamanar");
+  const from = (u: typeof mage, spell: number) => u.received!.find((r) => r.spell === spell)?.from;
+  assert.equal(from(mage, ABOMINATIONS_MIGHT), valdris.id);
+  assert.equal(from(mage, DEVOTION_AURA), durgur.id);
+  assert.equal(from(mage, TREE_AURA), khaonan.id);
+  assert.ok(!mage.auras.some((a) => a.spell === TREE_AURA), "no Aura application: the receiver's sheet holds it");
+  assert.ok(!from(khaonan, TREE_AURA) && khaonan.sheet!.auras.includes(TREE_AURA), "the owner holds its own as its passive");
+  assert.deepEqual(casterState(khaonan)!.areaAuras, [], "the runner owns no sheet area (raidBuffs.ts maps it)");
+  mage.hp = 1000;
+  heal(world, durgur, mage, 0, 1000);
+  assert.equal(mage.hp, 1000 + Math.round(1000 * 1.06), "+6 % healing taken (group 1094 with Improved Devotion Aura: the largest once)");
 });
 
 test("out of range at a map rebuild (every 500 ms, SA l.832–835), the application goes; back in range it comes again", () => {

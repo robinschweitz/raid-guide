@@ -58,7 +58,7 @@ import { expireAuras, removeAuraEntry } from "../src/engine/combat.ts";
 import { casterState, enableCaster, planCast, spellRunner } from "../src/engine/spells/runner.ts";
 import { castTriggered, forwardAssistThreat, launch, selectTargets, tick } from "../src/engine/spells/cast.ts";
 import { procMelee } from "../src/engine/spells/procs.ts";
-import { ownedAreasOf } from "../src/engine/spells/areaAura.ts";
+import { formAreasOf } from "./druid-helpers.ts";
 import { recordOf, spellInfo } from "../src/engine/spells/data.ts";
 import { dummy as dummyModule } from "../src/engine/bosses/dummy/index.ts";
 import { DRUID_KIT, GLYPH_OF_SWIFTMEND, LOGGED, TREE, VIGILANCE, type DruidFixture, type DruidPacket, type DruidSegment } from "../tools/parity-druid.ts";
@@ -497,6 +497,7 @@ export class DruidReplay {
     this.druidId = this.#ids.get(capture.player)!;
     const druid = this.druid;
     enableCaster(druid, 0);
+    casterState(druid)!.areaAuras = formAreasOf(druid, 0);
     world.combatStart = 0;
     const firstMana = capture.packets.find((p) => p.opcode === "SMSG_POWER_UPDATE" && (p.d as PowerD).unit === capture.player && (p.d as PowerD).power === 0);
     druid.power = firstMana ? (firstMana.d as PowerD).value : druid.maxPower!;
@@ -971,7 +972,7 @@ export class DruidReplay {
     druid.sheet = sheet;
     const state = casterState(druid)!;
     for (const u of inWorld(this.world)) for (const a of [...u.auras]) if (a.spell === TREE.aura && a.source === druid.id && u.id !== druid.id) removeAuraEntry(this.world, u, a, "default", at);
-    state.areaAuras = ownedAreasOf(druid, at);
+    state.areaAuras = formAreasOf(druid, at);
   }
 
   /**

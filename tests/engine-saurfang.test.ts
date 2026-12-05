@@ -194,6 +194,9 @@ test("his tanks' cooldowns: the tank who holds him uses his next defensive once 
       if (ev.e === "target" && ev.unit === him.id) { holder = ev.target; continue; }
       if (ev.e !== "spell" || !DEFENSIVE_SPELLS.includes(ev.spell)) continue;
       const tank = world.units[ev.unit]!;
+      // A healer's own Barkskin (Khaonan's rotation below 85 % of his health, server/rotations/resto-druid.json) is not the tanks' rule:
+      // since S5a3's raid buffs (no Kings' stamina on him) it comes in this run.
+      if (tank.role !== "tank") continue;
       assert.equal(holder, tank.id, `${tank.name} holds him when he uses ${ev.spell}`);
       assert.ok((him.power ?? 0) >= 70, `${tank.name} uses ${ev.spell} at ${him.power} Blood Power`);
       assert.equal(tank.auras.filter((a) => DEFENSIVE_SPELLS.includes(a.spell)).length, 1, "one of his own at a time");

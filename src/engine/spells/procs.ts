@@ -15,7 +15,7 @@
 import type { Aura, Unit, World } from "../types.ts";
 import { unitRng } from "../rng.ts";
 import { removeAuraEntry } from "../combat.ts";
-import { ATTR, AURA_EFFECTS, DMG_CLASS, EFFECT, hasAttr, moduleSpellInfo, procConditionsOf, procOf, recordHasAttr, recordOf, scriptNameOf, WEAPON_EFFECTS, type EffectData, type ProcCondition, type ProcEntry, type SpellInfo, type SpellRecord } from "./data.ts";
+import { ATTR, AURA_EFFECTS, DMG_CLASS, EFFECT, hasAttr, moduleSpellInfo, procConditionsOf, procOf, recordHasAttr, recordOf, scriptNamesOf, WEAPON_EFFECTS, type EffectData, type ProcCondition, type ProcEntry, type SpellInfo, type SpellRecord } from "./data.ts";
 import { AURA, auraEffectsOf, auraKey, heldAmount, isAffected, OP, passiveKey, spellMod, type CastContext } from "./mods.ts";
 import { rollChance } from "./rolls.ts";
 import { inScript, outsideScripts, requireScript, type AuraScript, type ProcCall } from "./hooks.ts";
@@ -128,13 +128,26 @@ export function candidatesOf(world: World, holder: Unit, heldOnly = false): Cand
   return out.sort((a, b) => a.spell - b.spell);
 }
 
-/** The aura's AzerothCore script, if it has one; an error when it has one that is not built. */
+/**
+ * The aura's AzerothCore script for its procs, if it has one; an error when one of its scripts is not built. An aura with several
+ * scripts (spell_script_names is a multimap, ObjectMgr.cpp l.6400: Blessing of Sanctuary's two) runs all of their hooks
+ * (Aura::CallScriptCheckProcHandlers SA l.2330 and the proc handlers); at most one of them with proc hooks is built: two are an error.
+ */
 export function scriptOf(spell: number): AuraScript | undefined {
-  const name = scriptNameOf(spell);
+  const name = procScriptName(spell);
   return name === undefined ? undefined : (requireScript("aura", spell, name, "aura") as AuraScript);
 }
+/** The name of the aura's script with proc hooks (the only script when it has one); every script of the aura must be built. */
+function procScriptName(spell: number): string | undefined {
+  const names = scriptNamesOf(spell);
+  if (names.length < 2) return names[0];
+  const scripts = names.map((n) => [n, requireScript("aura", spell, n, "aura") as AuraScript] as const);
+  const withProc = scripts.filter(([, x]) => x.checkProc || x.proc || x.effectProc);
+  if (withProc.length > 1) throw new Error(`aura ${spell}: several scripts with proc hooks (${withProc.map(([n]) => n).join(", ")}) are not built`);
+  return (withProc[0] ?? scripts[0]!)[0];
+}
 /** A hook of the aura's script, run as that script (hooks.ts inScript: its casts must be declared). */
-const hook = <T>(spell: number, run: () => T): T => inScript(scriptNameOf(spell)!, run);
+const hook = <T>(spell: number, run: () => T): T => inScript(procScriptName(spell)!, run);
 
 const cooldownStore = (c: Candidate): Record<number, number> => ((c.holder.ai.procCooldown ??= {}) as Record<number, number>);
 const cooldownOf = (c: Candidate): number => (c.held ? c.held.procCooldown ?? -Infinity : cooldownStore(c)[c.spell] ?? -Infinity);

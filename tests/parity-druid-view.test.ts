@@ -16,6 +16,7 @@ import { dummy as dummyModule } from "../src/engine/bosses/dummy/index.ts";
 import { GLYPHS, SPELL, TREE, type DruidFixture, type DruidPacket } from "../tools/parity-druid.ts";
 import { guidText } from "../tools/parity-dk.ts";
 import { DruidReplay, DruidView, MANA, RAID, SHEET_BUFFS, toleranceOf, manaToleranceOf, TREE_PASSIVE } from "./parity-druid-view.ts";
+import { formAreasOf } from "./druid-helpers.ts";
 
 /** The converted capture's server time of the lab's 0 ms (any value: the replay works on differences). */
 const BASE = 40_000_000;
@@ -91,6 +92,7 @@ function labCapture(): { fixture: DruidFixture; heals: CasterState["heals"]; man
   const npcs = NPCS.map(() => { const n = dummyModule.spawn(world, { x: 0.5, y: 0.5 }, 0); n.ai["script"] = "replay"; return n; });
   const druid = units[0]!;
   enableCaster(druid, 0);
+  casterState(druid)!.areaAuras = formAreasOf(druid, 0);
   world.combatStart = 0;
   for (const n of npcs) addThreat(n, units[1]!, 5000, { ignoreModifiers: true });
   const systems = [spellRunner(sequence(PROGRAM)), expireAuras];

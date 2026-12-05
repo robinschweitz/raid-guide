@@ -68,6 +68,11 @@ export interface Summary {
   engaged: number | null;
   /** The boss module's checks (BossModule.checks), in its order. */
   checks: { id: string; value: CheckValue }[];
+  /**
+   * What the raid's members would bring that S5a does not build (the run's `notBuilt` events, raidBuffs.ts missingProvisions): each
+   * member by name, the spell, why [Fable, 2 Dec 2026]. Only when there is one.
+   */
+  notBuilt?: { unit: string; spell: number; why: string }[];
 }
 
 /** A check's value from a summary (undefined when the boss has no such check). */
@@ -138,7 +143,14 @@ export function summarise(world: World, playbook: Playbook, bossAt: { x: number;
     bossHp: (boss.hp / boss.maxHp) * 100,
     engaged,
     checks: bossOf(world.boss!).checks.map((c) => ({ id: c.id, value: c.measure(world) })),
+    ...notBuiltOf(world),
   };
+}
+
+/** The run's `notBuilt` events as the summary's field, absent when there is none (the reference runs have none). */
+function notBuiltOf(world: World): { notBuilt?: NonNullable<Summary["notBuilt"]> } {
+  const list = eventsOf(world.events, "notBuilt").map((e) => ({ unit: world.units[e.unit]!.name, spell: e.spell, why: e.why }));
+  return list.length ? { notBuilt: list } : {};
 }
 
 /** Plays a scenario to its end and records it. */

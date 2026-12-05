@@ -4929,3 +4929,71 @@ The checks ran in a headless Chromium driven by real mouse and key events throug
 - **The DK while auto-attacking:** a click on Durgur's row selects him, and the page keeps running (the throw is gone).
 - **Not checked by hand:** the targeting hand with a dead member, Swiftmend's error text, and Innervate on the bar.
 - **Open:** 0x6e2610 sends ATTACKSWING only under +0xa2c / +0xa20 / +0xa28 (0x6e27b5–0x6e27d2). This may contradict S2c2's reading that Tab during an attack swings at the new target; not re-traced.
+
+## Raid buffs S5a3: buffs from the composition (5 Dec 2026)
+
+Plan `docs/superpowers/plans/2026-12-02-raid-buffs-s5a3-s5a4.md`, Tasks 10–16; spec `docs/superpowers/specs/2026-12-02-raid-buffs-s5-design.md`.
+Every member's raid buffs now come from who is in the raid, through the one sheet path of S5a2. **The declared golden step is written.**
+The browser check of the editor's new results line is not done yet (Task 20).
+
+**What was built.**
+- Task 10: the haste handlers' group value (`stacking.ts handlerApplied`, SAE l.4770–4857, U l.4333–4355); MELEE_SLOW (Improved Moonkin
+  Form) in the sheet's cast and attack speed. swing.ts reads the held haste auras' spell groups from the data.
+- Task 11: `raidBuffs.ts`: the provisions per member (a runner's kit, its fixed share), the holder order and the received set's
+  resolution by the stack rules (rule 4 the larger, rule 1 the existing area application or the newer cast buff, rule 3 both). An owner
+  keeps its own area aura (SA l.709–722 spares the owner: Ocnan's Trueshot Aura); a receiver holds only the effects that reach it.
+- Task 12: the system (maps every 500 ms, SA l.45), the lifetimes (an area aura ends with its owner's death or range; a finite cast
+  buff runs out with its own duration after its provider's death; all end with the receiver's death), the typed `received` and
+  `notBuilt` events. A runner's sheet swap mid-fight rescales its swing timers (ApplyAttackTimePercentMod U l.13138–13151) and sets its
+  maximum mana (SetMaxPower U l.12158–12185).
+- Task 13: a model unit's healing taken reads its sheet's MOD_HEALING_PCT (U l.9487–9499).
+- Task 14: `tools/raid-buffs.ts`; the run summary's `notBuilt`; the editor's `Not built` / `Nicht gebaut` line.
+- Task 15: the blessings and Blessing of Sanctuary (below).
+- Task 16: the composition is the only path; areaAura.ts's sheet-owned areas are gone (the labs and the druid's parity replay own their
+  Tree aura in the tests' `formAreasOf`).
+
+**Fable's decisions (5 Dec 2026).**
+- **The blessings' default is mod-playerbots' own assignment,** what the reference bots do (`Playerbots.AutoGreaterBlessings = 2`,
+  playerbots.conf l.512): the role priorities (PaladinBlessingTypes.h l.75–89), the demand per class (PaladinBlessingAction.cpp
+  l.236–260), one Greater Blessing per class and paladin (PaladinBlessingPlan.h l.119–245, a tie to the lower category), the small
+  blessing as a member's exception (l.251–284). Its human, forced and strength branches are left out; pets are not modelled. **A
+  deviation from the plan's "guides' default":** the guides read (Warcraft Tavern's WotLK protection paladin guide, warcraft.wiki.gg's
+  Greater Blessing pages; Icy Veins and Wowhead refused or were gone, 5 Dec 2026) give no assignment per class. With Durgur alone:
+  Valdris the small Kings over his class's Greater Might (a 4:4 tie), Kalexand, Ocnan and Teresa Might, the casters Kings, Durgur
+  Greater Sanctuary (Renewed Hope keeps Sanctuary from everyone but a paladin tank).
+- **Blessing of Sanctuary now, without its energize:** 67480 from the caster (PAL l.573–584) and Damage Reduction 68066 the receiver's
+  own (GEN l.2724–2740) come with it. Its proc needs mana (PAL l.586–589), so it never fires for a Death Knight.
+- The own-id quirk of the S5a1–S5a2 plan does not exist (GetSpellSpellGroupMapBounds takes the first rank, SM l.728–743).
+
+**The declared golden step,** against `.golden-before/s5a3`. All 36 runs differ. With the `received` events taken out and the spawn's
+`hp` ignored, the first difference of every run is Valdris's damage (his white swing 1282 → 1209, Icy Touch 1011 → 946): his attack
+power 6055 → 5507 (Might gone, the small Kings kept), his swing 3415 → 2763 ms (Improved Icy Talons +20 %, Improved Moonkin Form +3 %).
+The Tree of Life's `aura` events (9–18 a run) are now `received` events. In the 150 s runs 25H storm 1, pull 42 and spikes 7 now wipe;
+25H spikes 42 no longer does. The sims (pull, 600 s, seeds 1 / 7 / 42):
+
+| Fight | Before | After |
+| --- | --- | --- |
+| Marrowgar 10N | 315.9 / 304.6 / 313.6 s | 318.6 / 327.1 / 311.9 s |
+| Marrowgar 25H | wipe at 62 / 26 / 68 % | wipe at 28 / 27 / 72 % |
+| Deathwhisper 10N | 324.4 / 423.9 s / wipe at 93 % | 316.8 / 383.4 / 360.9 s |
+| Deathwhisper 10H | wipe at 100 % (all three) | wipe at 100 % (all three) |
+| Saurfang 10N | 358.1 / 343.4 / 368.8 s | 361.6 / 350.1 / 371.4 s |
+
+- Slower Marrowgar and Saurfang kills: Valdris's lower threat makes Almaamanar hold back more (seed 1: 20 threat holds instead of 8,
+  63 Fireballs instead of 68, about 5 % less damage). The models' damage does not change (their output models).
+- Deathwhisper 10N seed 42 now kills: Stalorent no longer dies at 100 s to a Shadow Bolt (Improved Fortitude and Mark of the Wild,
+  the improved Devotion Aura's armour, +6 % healing taken).
+- Marrowgar 25H seed 1 lasts longer: Ocnan's death in Coldflame at 52 s is gone. 10H Deathwhisper still wipes to Shadow Bolt and
+  Shadow Cleave.
+- Everyone starts every start at full buffed health and mana: `initRaidBuffs` sets the received sets and then health and mana full,
+  before time runs.
+
+**Gaps.**
+- A mana runner receiving Blessing of Sanctuary is not built (its energize 57319): an error. With one paladin it reaches no runner.
+- The spawn event's `hp` is the member's own sheet; its received set and full health follow at the build, which no event records.
+- A received buff's proc on a runner takes the holder as its caster (procs.ts candidatesOf): Moonkin Aura's never fires (chance 0).
+- [I] Two area auras of one rule-1 group arriving at the same map: the lower unit id first (Abomination's Might before Trueshot Aura).
+- [I] The small blessing's 10 minutes count as held while its paladin lives (no rebuff).
+- Horn of Winter's agility reaches its caster only (S5a1's reading of Spell.cpp l.2077–2133), so the raid lost 155 agility: to
+  check against the reference server.
+- Renewed Hope, Inspiration, Focus Magic, judgements and Heroism: S5b.

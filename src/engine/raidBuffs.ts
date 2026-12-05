@@ -1,0 +1,372 @@
+// The raid's buffs and boss debuffs from its composition (stage S5a3–S5a4, docs/superpowers/specs/2026-12-02-raid-buffs-s5-design.md):
+// each member brings what the provider table (character/providers.ts, tools/character-data.ts) gives its class and role; a runner gives
+// its kit's through the runner and the rest through the fixed share (providers.ts FIXED_SHARE). The received set is resolved by
+// AzerothCore's stack rules (spells/stacking.ts) and fed to the sheet (character/received.ts). This file: the provisions and the
+// resolution (Task 11), the system and the lifetimes (Task 12), the blessings and Sanctuary's companions (Task 15).
+
+import type { CastHeld, Unit, World } from "./types.ts";
+import { emit, inWorld, type System } from "./world.ts";
+import { castAmounts } from "./character/sheet.ts";
+import { BLESSING, BLESSING_PRIORITIES, BLESSING_SPELLS, blessingRole, FIXED_SHARE, RENEWED_HOPE, type BlessingCategory, type Provision } from "./character/providers.ts";
+import { KITS } from "./character/specs.ts";
+import { AURA_EFFECTS, firstRankOf, notBuiltOf, providersOf, recordOf } from "./spells/data.ts";
+import { casterState } from "./spells/state.ts";
+import { canStackWith, checkSpellGroupStackRules, highestExclusive, STACK_RULE } from "./spells/stacking.ts";
+import { setReceived, type Received } from "./character/received.ts";
+import { inMap, UPDATE_TARGET_MAP_INTERVAL } from "./spells/areaAura.ts";
+import { castHooks } from "./spells/hooks.ts";
+
+/** A member's provision in a run: the provider table's entry, its owner, the owner's amounts, whether it is a runner's fixed share. */
+export interface RaidProvision extends Provision { owner: number; amounts: Record<number, number>; fixed: boolean }
+
+/**
+ * The raid's provisions in the raid's order (unit id), each member's in the table's order. A runner (a unit with casterState) gives:
+ * - its area auras (owned, as a model's);
+ * - not its procs and hand-named ones: its runner procs and scripts give them (Improved Scorch through Almaamanar's Scorch);
+ * - its cast buffs and debuffs whose `via` its kit casts: none today (they would be its own casts); the others are its fixed share, each
+ *   named in FIXED_SHARE (an unnamed one is an error in the data).
+ * A model member gives all of its provisions. Amounts: each as its owner casts it (castAmounts: its spell mods, a debuff's per-level part).
+ * What a member would bring that S5a does not build is not here: missingProvisions.
+ */
+export function raidProvisions(world: World): RaidProvision[] {
+  const out: RaidProvision[] = [];
+  for (const u of inWorld(world)) {
+    if (u.kind !== "player" || !u.cls || !u.role || !u.sheet) continue;
+    const key = `${u.cls}:${u.role}`;
+    const runner = casterState(u) !== undefined;
+    for (const p of providersOf(key)) {
+      let fixed = false;
+      if (runner && p.kind !== "area") {
+        if (p.source === "proc" || p.source === "hand") continue;
+        if (KITS[key]?.includes(p.via)) continue;
+        if (!FIXED_SHARE[key]?.includes(p.spell)) throw new Error(`${u.name}: ${p.spell} is neither cast by its kit nor named in FIXED_SHARE (providers.ts)`);
+        fixed = true;
+      }
+      out.push({ ...p, effects: p.effects.map((e) => ({ ...e })), owner: u.id, amounts: castAmounts(u.sheet, p.spell), fixed });
+    }
+  }
+  return out;
+}
+
+/**
+ * What the raid's members would bring that S5a does not build (providers' notBuilt: totems, a proc's raid buff, an area debuff), by
+ * member [Fable, 2 Dec 2026: the run starts; Task 12 logs each as a `notBuilt` event, Task 14 lists them in the editor and the tool].
+ */
+export function missingProvisions(world: World): { owner: number; spell: number; why: string }[] {
+  return inWorld(world).filter((u) => u.kind === "player" && u.cls && u.role)
+    .flatMap((u) => notBuiltOf(`${u.cls}:${u.role}`).map((n) => ({ owner: u.id, spell: n.spell, why: n.why })));
+}
+
+/** A provision's strength: the sum of its amounts' absolute values (the talents' mods included). */
+export const strength = (p: RaidProvision): number => Object.values(p.amounts).reduce((a, x) => a + Math.abs(x), 0);
+
+/**
+ * Who of several providers of one spell holds it [Fable, 2 Dec 2026]: a runner's fixed share last, then the strongest application (its
+ * amounts after the talents' mods), then the raid's order. For the same cast buff from several providers and for the boss debuffs only.
+ */
+export function byHolderOrder<T extends { provision: RaidProvision }>(offers: readonly T[]): T[] {
+  return [...offers].sort((a, b) => Number(a.provision.fixed) - Number(b.provision.fixed) || strength(b.provision) - strength(a.provision) || a.provision.owner - b.provision.owner);
+}
+
+/**
+ * One offer to a receiver: a provision, the effects of it that reach the receiver (a bit mask by effect index), the ms its buff arrived
+ * (a cast buff's from the cast list; an area application's now, unless held), and its place in the receiver's cast list (ties).
+ */
+export interface Offer { provision: RaidProvision; mask: number; at: number; seq?: number }
+
+/** The effects of a provision that reach others (a bit mask). */
+export const reachMask = (p: Provision): number => p.effects.reduce((m, e) => m | (1 << e.i), 0);
+/** Every aura effect of the spell's record (a bit mask): what its owner holds of it. */
+export const recordMask = (spell: number): number => (recordOf(spell)?.effects ?? []).filter((e) => AURA_EFFECTS.has(e.effect) && e.aura).reduce((m, e) => m | (1 << e.i), 0);
+const ownPassives = (unit: Unit): number[] => (unit.sheet?.auras ?? []).filter((id) => !unit.received?.some((r) => r.spell === id));
+const isCast = (p: Provision): boolean => p.kind === "cast" || p.kind === "blessing";
+/** A spell of the chain whose first rank is `first` (a provision's `requires` is a first rank, any rank satisfies it). */
+const ofChain = (spell: number, first: number): boolean => firstRankOf(spell) === first;
+
+/**
+ * The buffs `unit` holds of those offered, by AzerothCore's stack rules, `current` being what it holds now:
+ * - its own passives are there first; an offer of one of them is its own effect (the owner holds its own area aura, SA l.2933–2937);
+ * - its own area auras that its sheet does not hold (a cast aura: Trueshot Aura, Devotion Aura) come next and are never refused (SA
+ *   l.709–722 spares the owner); an area application they exclude is refused, a cast buff they exclude is not built (an error);
+ * - the same cast buff (one rank chain) from several providers: the held one while offered, else the first in holder order (byHolderOrder)
+ *   [Fable, 3 Dec 2026]; the others are not offered;
+ * - the rest in arrival order (a held one at its `since`, a new one at its offer's `at`; ties by `seq`, then the owner), each against what
+ *   is kept (canStackWith, SA l.2061–2213): rule 4 (EXCLUSIVE_HIGHEST) the larger amount (IsHighestExclusiveAuraEffect U l.4367–4411);
+ *   any other refusal: an area application is refused, the one there stays (Aura::UpdateTargetMap SA l.709–722); a cast buff, the newer,
+ *   replaces the kept one (_RemoveNoStackAurasDueToAura U l.4742–4751); rule 3 refuses nothing (both stay);
+ * - a cast buff against an own passive is not built (an error);
+ * - a provision that `requires` an aura keeps only with that aura, any rank, from the same owner (spell_pal_improved_devotion_aura_effect
+ *   CheckAreaTarget, PAL l.2146–2170: GetAuraOfRankedSpell).
+ * The received mask is kept against the record's effects (recordMask): a receiver holds only the effects that reach it.
+ */
+export function resolveReceived(unit: Unit, offers: readonly Offer[], current: readonly Received[]): Received[] {
+  const own = ownPassives(unit);
+  const heldOf = (o: Offer) => current.find((r) => r.spell === o.provision.spell && r.from === o.provision.owner);
+  // The exception: one holder per cast buff offered by several.
+  const chosen: Offer[] = [];
+  const byChain = new Map<number, Offer[]>();
+  for (const o of offers) {
+    if (!isCast(o.provision)) { chosen.push(o); continue; }
+    const k = firstRankOf(o.provision.spell);
+    byChain.set(k, [...(byChain.get(k) ?? []), o]);
+  }
+  for (const list of byChain.values()) chosen.push(list.find((o) => heldOf(o)) ?? byHolderOrder(list)[0]!);
+  const arrival = (o: Offer) => heldOf(o)?.since ?? o.at;
+  // The unit's own area aura (its own cast or form: Ocnan's Trueshot Aura, Durgur's Devotion Aura) is on it first and is never refused:
+  // Aura::UpdateTargetMap's refusal spares the owner (SA l.709–722: `aurApp->GetTarget() != GetOwner()`).
+  const selfArea = (o: Offer) => o.provision.owner === unit.id && o.provision.kind === "area";
+  const ordered = [...chosen].sort((a, b) => Number(selfArea(b)) - Number(selfArea(a)) || arrival(a) - arrival(b) || (a.seq ?? Infinity) - (b.seq ?? Infinity) || a.provision.owner - b.provision.owner);
+  const kept: Offer[] = [];
+  const amountOf = (o: Offer) => { const i = o.provision.effects[0]!.i; return o.provision.amounts[i] ?? recordOf(o.provision.spell)!.effects.find((e) => e.i === i)!.points; };
+  for (const o of ordered) {
+    const p = o.provision;
+    if (own.includes(p.spell)) continue;
+    const next = { spell: p.spell, caster: p.owner, area: p.kind === "area" };
+    if (own.some((s) => !canStackWith(next, { spell: s, caster: unit.id, area: false }))) {
+      if (isCast(p)) throw new Error(`${unit.name}: cast buff ${p.spell} from unit ${p.owner} against its own passive is not built`);
+      continue;
+    }
+    let refuse = false;
+    for (const k of [...kept]) {
+      const kp = k.provision;
+      if (canStackWith(next, { spell: kp.spell, caster: kp.owner, area: kp.kind === "area" })) continue;
+      if (selfArea(k)) {
+        if (isCast(p)) throw new Error(`${unit.name}: cast buff ${p.spell} from unit ${p.owner} against its own area aura ${kp.spell} is not built`);
+        refuse = true;
+        continue;
+      }
+      if (checkSpellGroupStackRules(p.spell, kp.spell) === STACK_RULE.EXCLUSIVE_HIGHEST) {
+        const r = highestExclusive({ spell: p.spell, amount: amountOf(o), mask: o.mask, maxDuration: p.duration }, { spell: kp.spell, amount: amountOf(k), mask: k.mask, maxDuration: kp.duration });
+        if (r === "remove") kept.splice(kept.indexOf(k), 1); else if (r === "refuse") refuse = true;
+        continue;
+      }
+      if (p.kind === "area") refuse = true; else kept.splice(kept.indexOf(k), 1);
+    }
+    if (!refuse) kept.push(o);
+  }
+  const result = kept.filter((o) => {
+    const need = o.provision.requires;
+    if (need === undefined) return true;
+    return kept.some((k) => ofChain(k.provision.spell, need) && k.provision.owner === o.provision.owner)
+      || (o.provision.owner === unit.id && own.some((s) => ofChain(s, need)));
+  });
+  return result.map((o) => ({ spell: o.provision.spell, from: o.provision.owner, amounts: { ...o.provision.amounts }, since: arrival(o),
+    ...(o.mask !== recordMask(o.provision.spell) ? { mask: o.mask } : {}) }));
+}
+
+/**
+ * The offers to `u` now: its cast buffs (not run out), and each living owner's area provision with the effects whose radius reaches it
+ * (areaAura.ts inMap per effect: UnitAura::FillTargetMap SA l.2926–2985). An owner holds the whole of its own spell (its effects on the
+ * caster too, SA l.2933–2937: Horn of Winter's agility, Improved Icy Talons' MOD_MELEE_RANGED_HASTE).
+ */
+function offersTo(world: World, u: Unit): Offer[] {
+  const b = world.run!.buffs!;
+  if (!u.alive) return [];
+  const out: Offer[] = [];
+  (b.cast[u.id] ?? []).forEach((r, seq) => {
+    const p = b.provisions.find((x) => x.spell === r.spell && x.owner === r.from && isCast(x));
+    if (!p) throw new Error(`${u.name}: cast buff ${r.spell} from unit ${r.from} has no provision`);
+    out.push({ provision: p, mask: p.owner === u.id ? recordMask(p.spell) : reachMask(p), at: r.at, seq });
+  });
+  for (const p of b.provisions) {
+    if (p.kind !== "area") continue;
+    const owner = world.units[p.owner]!;
+    if (!owner.alive) continue;
+    let mask = 0;
+    if (owner === u) mask = recordMask(p.spell);
+    else for (const e of p.effects) if (inMap(world, owner, { spell: p.spell, raid: p.reach === "raid", radius: e.radius }, u)) mask |= 1 << e.i;
+    if (mask) out.push({ provision: p, mask, at: world.time });
+  }
+  return out;
+}
+
+/**
+ * The last resolution per unit, a cache that changes no result: the same offers (by provider, spell and mask) against the set they gave
+ * resolve to that set again (a held buff keeps its `since`, a refused area application arrives last again), so they are not resolved anew.
+ */
+const resolved = new WeakMap<Unit, { offers: string; received: readonly Received[]; list: Received[] }>();
+
+/** Each player's received set from its offers now (resolveReceived) with Sanctuary's companions, into its sheet (setReceived). */
+function remap(world: World, at: number): void {
+  for (const u of inWorld(world)) {
+    if (u.kind !== "player" || !u.sheet) continue;
+    const offers = offersTo(world, u);
+    const key = offers.map((o) => `${o.provision.owner}/${o.provision.spell}/${o.mask}`).join(";");
+    const last = resolved.get(u);
+    const list = last && last.offers === key && last.received === u.received ? last.list : sanctuaryCompanions(world, u, resolveReceived(u, offers, u.received ?? []));
+    setReceived(world, u, list, at);
+    resolved.set(u, { offers: key, received: u.received!, list });
+  }
+}
+
+/** Blessing of Sanctuary's and Greater Blessing of Sanctuary's first ranks; the caster's 67480 and the target's Damage Reduction 68066. */
+const SANCTUARY: ReadonlySet<number> = new Set([BLESSING_SPELLS[BLESSING.SANCTUARY].greater, BLESSING_SPELLS[BLESSING.SANCTUARY].small]);
+const SANCTUARY_BUFF = 67480, DAMAGE_REDUCTION = 68066;
+
+/**
+ * What a received Blessing of Sanctuary brings with it, after it in the set [Fable, 5 Dec 2026]:
+ * - 67480 (strength and stamina +10 %) from its caster: spell_pal_blessing_of_sanctuary's AfterEffectApply casts it on the target and its
+ *   AfterEffectRemove removes the caster's (PAL l.573–584), so it lasts as the blessing does; the caster's amounts;
+ * - Damage Reduction 68066 (damage taken −3 %) from the receiver itself: spell_gen_damage_reduction_aura's OnEffectApply (GEN l.2724–2728)
+ *   has the target cast it; OnEffectRemove (l.2730–2740) removes it when no Sanctuary (nor Renewed Hope, Vigilance) is left.
+ */
+function sanctuaryCompanions(world: World, unit: Unit, list: Received[]): Received[] {
+  const out: Received[] = [];
+  for (const r of list) {
+    out.push(r);
+    if (r.from === null || !SANCTUARY.has(firstRankOf(r.spell))) continue;
+    out.push({ spell: SANCTUARY_BUFF, from: r.from, amounts: castAmounts(world.units[r.from]!.sheet!, SANCTUARY_BUFF), ...(r.since !== undefined ? { since: r.since } : {}) });
+    if (!out.some((x) => x.spell === DAMAGE_REDUCTION)) out.push({ spell: DAMAGE_REDUCTION, from: unit.id, ...(r.since !== undefined ? { since: r.since } : {}) });
+  }
+  return out;
+}
+
+/**
+ * The blessings at the build: mod-playerbots' planner [Fable, 5 Dec 2026] (providers.ts BLESSING_PRIORITIES), without its human, forced
+ * and strength branches; the raid's paladins in the raid's order (PB sorts them by GUID). Per class (PaladinBlessingPlanner::PlanClass,
+ * PaladinBlessingAction.cpp l.200–290; pets are not modelled):
+ * - each member wants its profile's categories in order, as many as there are paladins, skipping one no paladin can cast and Sanctuary
+ *   under Renewed Hope but for a paladin tank (l.236–258); each want adds its weight to the class's demand (RoleWeight);
+ * - AssignClassGreaters (PaladinBlessingPlan.h l.119–245): the categories with demand that a paladin can cast, by demand (a tie to the
+ *   lower category), as many as there are paladins; Sanctuary to the first paladin with its talent, Might and Wisdom to the first free one
+ *   that knows them, the rest in that order;
+ * - each paladin's Greater Blessing reaches the whole class (TARGET_CHECK_RAID_CLASS, Spell.cpp l.9432–9434); a member that does not
+ *   want it gets the small blessing of ResolveExceptionCategory (PaladinBlessingPlan.h l.251–284) from that paladin after it: group 1010
+ *   (rule 2, same caster) keeps the newer (resolveReceived). Its 10 minutes count as held while its paladin lives [I].
+ * The cast list's order is the blessings' arrival order (seq).
+ */
+export function assignBlessings(world: World, provisions: readonly RaidProvision[], cast: Record<number, CastHeld[]>): void {
+  const paladins = [...new Set(provisions.filter((p) => p.kind === "blessing").map((p) => p.owner))].sort((a, b) => a - b);
+  if (!paladins.length) return;
+  const spellOf = (owner: number, cat: BlessingCategory, greater: boolean): number | undefined =>
+    provisions.find((p) => p.owner === owner && p.kind === "blessing" && firstRankOf(p.spell) === BLESSING_SPELLS[cat][greater ? "greater" : "small"])?.spell;
+  // PaladinCanCast (PaladinBlessingPlan.h l.62–72): Kings and Sanctuary by the small blessing's spell (HasSpell), Might and Wisdom by any.
+  const canCast = (owner: number, cat: BlessingCategory): boolean =>
+    cat === BLESSING.KINGS || cat === BLESSING.SANCTUARY ? spellOf(owner, cat, false) !== undefined : (spellOf(owner, cat, true) ?? spellOf(owner, cat, false)) !== undefined;
+  const players = inWorld(world).filter((u) => u.kind === "player" && u.cls && u.role);
+  const renewedHope = players.some((u) => u.cls === "priest" && u.sheet!.auras.some((a) => RENEWED_HOPE.includes(a)));
+  const ALL: readonly BlessingCategory[] = [BLESSING.MIGHT, BLESSING.WISDOM, BLESSING.KINGS, BLESSING.SANCTUARY];
+  const botCanCast = new Map(ALL.map((c) => [c, paladins.some((p) => canCast(p, c))]));
+  for (const cls of [...new Set(players.map((u) => u.cls!))]) {
+    const members = players.filter((u) => u.cls === cls);
+    const roles = members.map((u) => blessingRole(u.cls!, u.role!));
+    const wanted = members.map(() => new Set<BlessingCategory>());
+    const demand = new Map<BlessingCategory, number>(ALL.map((c) => [c, 0]));
+    members.forEach((_, k) => {
+      const list = BLESSING_PRIORITIES[roles[k]!];
+      let taken = 0;
+      for (const [i, cat] of list.entries()) {
+        if (renewedHope && cat === BLESSING.SANCTUARY && roles[k] !== "paladinTank") continue;
+        if (!botCanCast.get(cat)) continue;
+        wanted[k]!.add(cat);
+        demand.set(cat, demand.get(cat)! + (4 - i));
+        if (++taken === paladins.length) break;
+      }
+    });
+    // AssignClassGreaters, step 2: the categories by demand, a tie to the lower; at most one per paladin.
+    const ranked = ALL.filter((c) => demand.get(c)! > 0 && botCanCast.get(c)).sort((a, b) => demand.get(b)! - demand.get(a)! || a - b).slice(0, paladins.length);
+    const greaters: (BlessingCategory | 0)[] = paladins.map(() => 0);
+    const claim = (cat: BlessingCategory) => {
+      if (!ranked.includes(cat) || greaters.includes(cat)) return;
+      const i = paladins.findIndex((p, n) => greaters[n] === 0 && canCast(p, cat));
+      if (i >= 0) greaters[i] = cat;
+    };
+    // Step 3: Sanctuary to a talented paladin, then Might and Wisdom (the strongest: equal strengths without PB's strength branch).
+    claim(BLESSING.SANCTUARY); claim(BLESSING.MIGHT); claim(BLESSING.WISDOM);
+    // Step 4: the free paladins take the rest, in demand order.
+    paladins.forEach((p, i) => { if (greaters[i] === 0) { const c = ranked.find((x) => !greaters.includes(x) && canCast(p, x)); if (c !== undefined) greaters[i] = c; } });
+    const covered = new Set(greaters.filter((g): g is BlessingCategory => g !== 0));
+    paladins.forEach((owner, i) => {
+      const greater = greaters[i]!;
+      if (greater === 0) return;
+      const spell = spellOf(owner, greater, true);
+      if (spell === undefined) throw new Error(`${world.units[owner]!.name}: the Greater Blessing of category ${greater} is not known (a small blessing class-wide is not built)`);
+      for (const u of members) (cast[u.id] ??= []).push({ spell, from: owner, at: world.time });
+      members.forEach((u, k) => {
+        if (wanted[k]!.has(greater)) return;
+        const want = exceptionOf(roles[k]!, wanted[k]!, covered, greaters, i, (n, c) => canCast(paladins[n]!, c));
+        if (want === 0) return;
+        const small = spellOf(owner, want, false);
+        if (small === undefined) throw new Error(`${world.units[owner]!.name}: the small blessing of category ${want} is not known`);
+        cast[u.id]!.push({ spell: small, from: owner, at: world.time });
+      });
+    });
+  }
+}
+
+/** ResolveExceptionCategory (PaladinBlessingPlan.h l.251–284): the small blessing paladin `self` gives a member its Greater one is useless to. */
+function exceptionOf(role: keyof typeof BLESSING_PRIORITIES, wanted: ReadonlySet<BlessingCategory>, covered: ReadonlySet<BlessingCategory>,
+  greaters: readonly (BlessingCategory | 0)[], self: number, canCast: (paladin: number, cat: BlessingCategory) => boolean): BlessingCategory | 0 {
+  const uncovered = BLESSING_PRIORITIES[role].filter((c) => wanted.has(c) && !covered.has(c));
+  const useless = greaters.flatMap((g, i) => (g !== 0 && !wanted.has(g) ? [i] : []));
+  const taken = useless.map(() => false);
+  for (const want of uncovered)
+    for (let j = 0; j < useless.length; j++) {
+      if (taken[j] || !canCast(useless[j]!, want)) continue;
+      taken[j] = true;
+      if (useless[j] === self) return want;
+      break;
+    }
+  return 0;
+}
+
+/**
+ * The build's buffs (buildScenario, after everyone stands where the start has them): the provisions, each unit's cast buffs (raid reach:
+ * the raid; party reach: its subgroup, IsInPartyWith), the blessings (assignBlessings, Task 15), the first map; health and mana full (the
+ * raid buffed before the pull). What a member would bring that S5a does not build is a `notBuilt` event each; the run goes on [Fable,
+ * 2 Dec 2026].
+ */
+export function initRaidBuffs(world: World): void {
+  const run = world.run!;
+  const players = inWorld(world).filter((u) => u.kind === "player");
+  // Each sheet its own (no received set): own passives are what it holds without received buffs (resolveReceived reads them).
+  for (const u of players) setReceived(world, u, [], world.time);
+  const provisions = raidProvisions(world);
+  const cast: Record<number, CastHeld[]> = {};
+  for (const u of players) cast[u.id] = provisions.filter((p) => p.kind === "cast" && (p.reach === "raid" || world.units[p.owner]!.group === u.group))
+    .map((p) => ({ spell: p.spell, from: p.owner, at: world.time }));
+  assignBlessings(world, provisions, cast);
+  run.buffs = { provisions, cast, mapAt: world.time + UPDATE_TARGET_MAP_INTERVAL };
+  for (const m of missingProvisions(world)) emit(world, { e: "notBuilt", unit: m.owner, spell: m.spell, why: m.why });
+  remap(world, world.time);
+  for (const u of players) { u.hp = u.maxHp; if (u.maxPower !== undefined && u.cls !== "deathknight") u.power = u.maxPower; }
+}
+
+/**
+ * The system: a cast buff that ran out (its dead provider's duration, providerGone) leaves the lists and the sets at once; a map every
+ * 500 ms (UPDATE_TARGET_MAP_INTERVAL SA l.45; out of range at the next map, SA l.832–835).
+ */
+export const raidBuffs: System = (world) => {
+  const b = world.run?.buffs;
+  if (!b) return;
+  let changed = false;
+  for (const [id, list] of Object.entries(b.cast)) {
+    const kept = list.filter((r) => r.until === undefined || r.until > world.time);
+    if (kept.length !== list.length) { b.cast[Number(id)] = kept; changed = true; }
+  }
+  if (!changed && world.time < b.mapAt) return;
+  if (world.time >= b.mapAt) b.mapAt = world.time + UPDATE_TARGET_MAP_INTERVAL;
+  remap(world, world.time);
+};
+
+/**
+ * A unit's death (the kill hook, RemoveAllAurasOnDeath U l.5423–5444):
+ * - as a receiver, its cast buffs and its area applications go at once (not death-persistent, U l.5427–5434);
+ * - as a provider, its area auras' applications go at once (the owner's aura and its applications); its finite cast buffs on each
+ *   receiver run out with their own duration from now [Fable, 2 Dec 2026: Horn of Winter's 120 s would otherwise outlive it]; an
+ *   infinite one stays.
+ * areaAura.ts's held areas go as before.
+ */
+function unitDied(world: World, unit: Unit, at: number): void {
+  const b = world.run?.buffs;
+  if (!b) return;
+  if (unit.kind === "player" && unit.sheet) { b.cast[unit.id] = []; setReceived(world, unit, [], at); }
+  for (const list of Object.values(b.cast)) for (const r of list) {
+    if (r.from !== unit.id || r.until !== undefined) continue;
+    const p = b.provisions.find((x) => x.owner === r.from && x.spell === r.spell)!;
+    if (p.duration !== -1) r.until = at + p.duration;
+  }
+  if (b.provisions.some((p) => p.owner === unit.id && p.kind === "area")) remap(world, at);
+}
+const leaveHeld = castHooks.leaveOwnedAreas;
+castHooks.leaveOwnedAreas = (world, unit, at) => { leaveHeld?.(world, unit, at); unitDied(world, unit, at); };

@@ -115,6 +115,14 @@ const targetsArea = (effects: readonly EffectData[], i: number): boolean => { co
  * item is not passed (none of the raid's buffs has one, l.2081–2087, l.2205–2207); two vehicle auras are not built (an error).
  */
 export function canStackWith(next: StackAura, existing: StackAura): boolean {
+  // A pure function of the spells, whether the casters are the same, and the area flags (the fixed data): kept.
+  const key = `${next.spell}:${existing.spell}:${next.caster === existing.caster ? 1 : 0}:${next.area ? 1 : 0}`;
+  let hit = STACK_MEMO.get(key);
+  if (hit === undefined) { hit = canStackWithUncached(next, existing); STACK_MEMO.set(key, hit); }
+  return hit;
+}
+const STACK_MEMO = new Map<string, boolean>();
+function canStackWithUncached(next: StackAura, existing: StackAura): boolean {
   const a = recordFor(next.spell), b = recordFor(existing.spell);
   const sameCaster = next.caster === existing.caster;
   if ((a.attributes & PASSIVE) && sameCaster && isRankOf(next.spell, existing.spell)) return false;            // SA l.2080–2088
@@ -227,4 +235,26 @@ export function handlerGroupValue(effect: { spell: number; aura: number; misc: n
     }
   }
   return val;
+}
+
+/**
+ * The effects a group-value handler leaves applied, the auras arriving in the list's order (HandleModCastingSpeed SAE l.4770–4792 for
+ * MOD_CASTING_SPEED_NOT_STACK 65 and HASTE_SPELLS 216; HandleModCombatSpeedPct l.4806–4828 for MELEE_SLOW 193; HandleModMeleeSpeedPct
+ * l.4840–4857 for MOD_MELEE_HASTE 138; HandleAuraModStat l.4237 by stat): one whose group value (handlerGroupValue over all those before
+ * it, held or not, as GetAuraEffectsByType reads every aura of the type) is at least its amount by absolute value adds nothing; else the
+ * group value's share is taken off (the applied effect of that amount leaves the list) and its own is added. `checkMisc` for MOD_STAT.
+ */
+export function handlerApplied<T extends GroupedEffect>(effects: readonly T[], checkMisc = false): T[] {
+  const applied: T[] = [];
+  effects.forEach((e, n) => {
+    const v = handlerGroupValue(e, effects.slice(0, n), checkMisc);
+    if (v !== 0 && Math.abs(v) >= Math.abs(e.amount)) return;
+    if (v !== 0) {
+      const shares = (x: T) => groupsOf(e.spell).some((g) => groupRule(g) === STACK_RULE.EXCLUSIVE_SAME_EFFECT && isMember(x.spell, g));
+      const k = applied.findIndex((x) => x.amount === v && x.aura === e.aura && (!checkMisc || x.misc === e.misc) && shares(x));
+      if (k >= 0) applied.splice(k, 1);
+    }
+    applied.push(e);
+  });
+  return applied;
 }

@@ -7,11 +7,9 @@
 // application entry (Aura.area) with the area effects only (an APPLY_AURA effect goes to the owner alone, SA l.2933–2937) and the owner's
 // amounts.
 //
-// Which area auras a unit owns [Fable, 25 Nov 2026]: only its own spells. The sheet's RAID_BUFFS are buffs received from casters who are
-// not in the engine (specs.ts), never owned: Devotion Aura 48942 stays on its holder alone. S3a builds the form passives
-// (specs.ts FORM_PASSIVES: Tree of Life's 34123, HandleShapeshiftBoosts SAE l.1380–1381) and, from S3a2 Task 13, a held aura of the
-// unit's own cast whose area effect is on the caster (cast.ts casterAreaAura: Tranquility 48447's party DUMMY): its owned area lasts
-// while the aura does (heldAreaChanged).
+// Which area auras a unit owns: a sheet's (talents, forms) are the provider table's and the raid buff system's (raidBuffs.ts, S5a3:
+// Abomination's Might, Tree of Life, the models' auras); this file keeps the held ones of a runner's own cast (Tranquility's party DUMMY,
+// cast.ts casterAreaAura, heldAreaChanged): its owned area lasts while the aura does.
 // Not built: the BANISHED state (SA l.2942), vehicles (GN l.1040), an area aura of a creature, a RADIUS spell mod on one.
 
 import type { Aura, Unit, World } from "../types.ts";
@@ -22,7 +20,6 @@ import { AURA, auraEffectsOf, isAffected, OP } from "./mods.ts";
 import { auraHooks, castHooks } from "./hooks.ts";
 import { pointDistSq } from "./area.ts";
 import { charmerOf, isInPartyWith, isValidAssistTarget } from "./friendly.ts";
-import { FORM_PASSIVES, RAID_BUFFS } from "../character/specs.ts";
 import { casterState } from "./state.ts";
 
 const f = Math.fround;
@@ -30,16 +27,6 @@ const f = Math.fround;
 export const UPDATE_TARGET_MAP_INTERVAL = 500;
 /** SPELL_EFFECT_APPLY_AREA_AURA_PARTY 35, _RAID 65 (SharedDefines.h). */
 const AREA_PARTY = 35, AREA_RAID = 65;
-
-/**
- * The unit's own sheet area auras kept on the owner alone, a known deviation [Fable, 25 Nov 2026]: Abomination's Might 53138, the Death
- * Knight's talent (effects 0 and 2 APPLY_AREA_AURA_RAID, 100 yd), would spread to the raid in AzerothCore. Owning it changes every golden
- * run (Valdris is on the runner there): open for the raid-buff golden step.
- */
-const SELF_ONLY_OWN: ReadonlySet<number> = new Set([53138]);
-/** The form passives (FORM_PASSIVES' spells): the unit's own auras its form casts on it. */
-const FORM_SPELLS: ReadonlySet<number> = new Set(Object.values(FORM_PASSIVES).flatMap((p) => p.spells));
-const RECEIVED: ReadonlySet<number> = new Set(RAID_BUFFS);
 
 /**
  * An owned area aura: its spell, its kind (65 raid, 35 party), radius, area effects with the owner's amounts, the next map, its end;
@@ -56,37 +43,12 @@ export function areaOf(spell: number): { raid: boolean; radius: number; effects:
 }
 
 /**
- * The area auras a runner unit owns from its sheet at `at` (enableCaster): its form passives with an area effect, each mapped at once.
- * A received buff (RAID_BUFFS) and SELF_ONLY_OWN stay the owner's own effect; any other sheet area aura is not sorted: an error.
+ * AnyGroupedUnitInObjectRangeCheck (GN l.1038–1052) of `u` against the owner (a runner or a model unit: no casterState needed, S5a3's
+ * raidBuffs.ts maps the provider table's areas through it), without the owner itself. A charm on either (friendly.ts charmerOf):
+ * IsInRaidWith / IsInPartyWith compare the charmers (U l.14735–14778), so only two under the same charmer are grouped, and those are not
+ * hostile to each other (both its faction, !IsHostileTo l.1050).
  */
-export function ownedAreasOf(unit: Unit, at: number): OwnedArea[] {
-  const out: OwnedArea[] = [];
-  for (const id of unit.sheet?.auras ?? []) {
-    const area = areaOf(id);
-    if (!area || RECEIVED.has(id) || SELF_ONLY_OWN.has(id)) continue;
-    if (!FORM_SPELLS.has(id)) throw new Error(`${unit.name}: the sheet's area aura ${id} is neither a form passive, a received raid buff nor a known self-only one (areaAura.ts)`);
-    const record = recordOf(id)!;
-    // SpellEffectInfo::CalcRadius (SI l.554–571): the export's radius (SpellRadius 12: 100 yd, no per-level part); the caster's
-    // SPELLMOD_RADIUS on it (l.566–567) is not built.
-    const mod = auraEffectsOf(unit).find((e) => (e.aura === AURA.ADD_FLAT_MODIFIER || e.aura === AURA.ADD_PCT_MODIFIER) && e.misc === OP.RADIUS && isAffected(record, e.family, e.classMask));
-    if (mod) throw new Error(`${unit.name}: the RADIUS spell mod of aura ${mod.spell} on area aura ${id} is not built`);
-    const amounts: Record<number, number> = {};
-    for (const i of area.effects) {
-      const held = unit.sheet!.auraEffects.find((e) => e.spell === id && e.i === i);
-      if (!held) throw new Error(`${unit.name}: area aura ${id} effect ${i} is not active on its sheet (sheet.auraEffects)`);
-      amounts[i] = held.amount;
-    }
-    out.push({ spell: id, raid: area.raid, radius: area.radius, amounts, mapAt: at, until: Infinity });
-  }
-  return out;
-}
-
-/**
- * AnyGroupedUnitInObjectRangeCheck (GN l.1038–1052) of `u` against the owner, without the owner itself. A charm on either (friendly.ts
- * charmerOf): IsInRaidWith / IsInPartyWith compare the charmers (U l.14735–14778), so only two under the same charmer are grouped, and
- * those are not hostile to each other (both its faction, !IsHostileTo l.1050).
- */
-function inMap(world: World, owner: Unit, area: OwnedArea, u: Unit): boolean {
+export function inMap(world: World, owner: Unit, area: { spell: number; raid: boolean; radius: number }, u: Unit): boolean {
   if (u === owner || !u.alive) return false;
   const ownerCharmer = charmerOf(world, owner), charmer = charmerOf(world, u);
   if (ownerCharmer !== null || charmer !== null) {

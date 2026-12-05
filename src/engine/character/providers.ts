@@ -104,3 +104,45 @@ export const FIXED_SHARE: Readonly<Record<string, readonly number[]>> = {
   "druid:healer": [48470],          // Gift of the Wild (Khaonan; Faerie Fire's StancesNot holds Tree of Life)
   "mage:ranged": [43002],           // Arcane Brilliance (Almaamanar)
 };
+
+/**
+ * The blessings' default (S5a3 [Fable, 5 Dec 2026]: the spec's "guides' default" for an absent playbook field is mod-playerbots' own
+ * assignment, what the reference bots do with Playerbots.AutoGreaterBlessings = 2, server/runtime/etc/modules/playerbots.conf l.512).
+ * The guides read 5 Dec 2026 (Warcraft Tavern's WotLK protection paladin guide; warcraft.wiki.gg's Greater Blessing pages) give no
+ * assignment per class: this is a deviation from the plan's "guides' default", replaced by PB's planner. The categories as PB numbers
+ * them (PaladinBlessingTypes.h l.52–59: Might 1 < Wisdom 2 < Kings 3 < Sanctuary 4; a tie goes to the lower, PaladinBlessingPlan.h
+ * l.163–168), each with its Greater and small blessing's first ranks (l.22–29).
+ */
+export const BLESSING = { MIGHT: 1, WISDOM: 2, KINGS: 3, SANCTUARY: 4 } as const;
+export type BlessingCategory = (typeof BLESSING)[keyof typeof BLESSING];
+export const BLESSING_SPELLS: Readonly<Record<BlessingCategory, { greater: number; small: number }>> = {
+  1: { greater: 25782, small: 19740 }, 2: { greater: 25894, small: 19742 }, 3: { greater: 25898, small: 20217 }, 4: { greater: 25899, small: 20911 },
+};
+/** PB's role profiles (PaladinBlessingTypes.h l.36–45). */
+export type BlessingRole = "caster" | "physical" | "hybrid" | "druidTank" | "warriorDkTank" | "paladinTank";
+/** Each profile's wants in order (BASE_BLESSING_PRIORITIES, PaladinBlessingTypes.h l.75–89); a want's weight is 4 less its place (RoleWeight, PaladinBlessingPlan.h l.52–60). */
+export const BLESSING_PRIORITIES: Readonly<Record<BlessingRole, readonly BlessingCategory[]>> = {
+  caster: [3, 2, 4, 1],
+  physical: [1, 3, 4],
+  hybrid: [1, 3, 2, 4],
+  druidTank: [3, 1, 4, 2],
+  warriorDkTank: [3, 1, 4],
+  paladinTank: [4, 1, 2, 3],
+};
+/**
+ * ResolveRoleProfile (PaladinBlessingAction.cpp l.29–58) by our class and role, the spec tab read from the role: a shaman melee is
+ * enhancement, a paladin healer holy, a druid tank or melee feral; a hunter is hybrid; a mage, a priest, a warlock a caster.
+ */
+export function blessingRole(cls: string, role: string): BlessingRole {
+  switch (cls) {
+    case "warrior": case "deathknight": return role === "tank" ? "warriorDkTank" : "physical";
+    case "rogue": return "physical";
+    case "hunter": return "hybrid";
+    case "shaman": return role === "melee" ? "hybrid" : "caster";
+    case "paladin": return role === "tank" ? "paladinTank" : role === "healer" ? "caster" : "hybrid";
+    case "druid": return role === "tank" ? "druidTank" : role === "melee" ? "hybrid" : "caster";
+    default: return "caster";
+  }
+}
+/** Renewed Hope's talent ranks a priest holds (PaladinBlessingHelper.h l.25–26): Sanctuary is not wanted then, but by a paladin tank (PaladinBlessingAction.cpp l.120–122, l.246–247). */
+export const RENEWED_HOPE: readonly number[] = [57470, 57472];

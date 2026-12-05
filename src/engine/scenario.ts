@@ -12,13 +12,15 @@ import { startOf, type BossModule } from "./boss.ts";
 import { assign, boss, director, newRunState, planFor } from "./director.ts";
 import { bots, TAUNT } from "./bots.ts";
 import { enableCaster, spellRunner } from "./spells/runner.ts";
-import { HUMAN_SPECS, KITS, RAID_BUFFS } from "./character/specs.ts";
+// After the runner (areaAura.ts's kill hook first): the raid buff system wraps it (raidBuffs.ts unitDied).
+import { initRaidBuffs, raidBuffs } from "./raidBuffs.ts";
+import { HUMAN_SPECS, KITS } from "./character/specs.ts";
 import { casterDecider, casterOffGcdDecider, enableCasters } from "./casters.ts";
 import type { ResolvedRotation } from "./rotation.ts";
 import { raidOf } from "./raid.ts";
 import { checkHealPools } from "./healTarget.ts";
 import { sheetMemo } from "./character/sheet.ts";
-import { receivedInput, type Received } from "./character/received.ts";
+import { receivedInput } from "./character/received.ts";
 import { lookFor } from "../training/Looks.ts";
 
 /** A run's start: "pull" (the engine's) or one of the boss module's starts. */
@@ -76,10 +78,11 @@ const starter: System = (world) => {
  * A run's systems in their order: every creature's ThreatManager::Update (combat.ts threatUpdates) before the creatures' AI,
  * as Creature::Update has it (Creature.cpp l.793, l.899); the boss's AI before the bots, his effects after the spell runner. The
  * spell runner (S1, src/engine/spells/runner.ts) comes before expireAuras, so a DoT's last tick lands
- * before its aura ends; its decider is casters.ts casterDecider, for the bots buildScenario enables.
+ * before its aura ends; its decider is casters.ts casterDecider, for the bots buildScenario enables. The raid's buffs (raidBuffs.ts,
+ * S5a3) map after the runner, as an aura's UpdateTargetMap runs in its owner's update.
  */
 export const systemsFor = (module: BossModule): readonly System[] =>
-  [starter, director, threatUpdates, ...module.systems.ai, bots, spellRunner(casterDecider, casterOffGcdDecider), ...module.systems.effects, expireAuras, movementWith(module.room.ground)];
+  [starter, director, threatUpdates, ...module.systems.ai, bots, spellRunner(casterDecider, casterOffGcdDecider), raidBuffs, ...module.systems.effects, expireAuras, movementWith(module.room.ground)];
 
 export function buildScenario(options: ScenarioOptions): { world: World; systems: readonly System[] } {
   const world = createWorld({ seed: options.seed, difficulty: options.difficulty });
@@ -98,14 +101,13 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   // its race from its look, its gear and talents by class and role; in ICC, map 631, Chill of the Throne).
   // Each player's raid subgroup (Group::SubGroup): five per group in the raid's order [Fable, 25 Nov 2026, decision 2]. recording.ts
   // frameOf does not write it, so the frames stay as they were.
-  // S5a2: the received buffs are an input of the sheet (character/received.ts); until S5a3 every player receives the old fixed set
-  // (specs.ts RAID_BUFFS, provider null), which gives the sheet it had.
-  const fixed: Received[] = RAID_BUFFS.map((spell) => ({ spell, from: null }));
+  // The received buffs are an input of the sheet (character/received.ts, S5a2): every player starts from its own sheet; the raid's
+  // composition gives the received sets once everyone stands where the start has them (raidBuffs.ts initRaidBuffs, S5a3).
   const players: Unit[] = raidOf(book, { tank: module.lab !== true }).map((r, index) => {
-    const sheet = sheetMemo(receivedInput({ cls: r.cls, role: r.role, race: lookFor(r.name, r.cls).race, icc: module.room.map === 631 }, fixed));
+    const sheet = sheetMemo(receivedInput({ cls: r.cls, role: r.role, race: lookFor(r.name, r.cls).race, icc: module.room.map === 631 }, []));
     const unit = addUnit(world, { kind: "player", name: r.name, role: r.role, cls: r.cls, level: sheet.level, pos: gate, maxHp: sheet.maxHealth, sheet });
     unit.group = Math.floor(index / 5) + 1;
-    unit.received = fixed.map((x) => ({ ...x }));
+    unit.received = [];
     return unit;
   });
   const run = newRunState(world, options.start);
@@ -170,6 +172,8 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   // A room with a floor (RoomDef.ground): everyone stands on it from the start, searched from above.
   const ground = module.room.ground;
   if (ground) for (const unit of inWorld(world)) unit.z = ground(unit.pos.x, unit.pos.y, module.room.probe) ?? module.room.floor;
+  // The raid's buffs and their area auras from its composition (raidBuffs.ts, S5a3): health and mana full after them.
+  initRaidBuffs(world);
   run.nextTick = 0;
   return { world, systems: systemsFor(module) };
 }

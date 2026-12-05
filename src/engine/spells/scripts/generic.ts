@@ -24,3 +24,8 @@ auraScripts["spell_gen_allow_proc_from_spells_with_cost"] = {
   },
   casts: SCRIPT_CASTS.spell_gen_allow_proc_from_spells_with_cost,
 };
+
+// spell_gen_damage_reduction_aura (G l.2703–2746: Blessing of Sanctuary 20911, Greater Blessing of Sanctuary 25899, Renewed Hope 63944):
+// OnEffectApply (l.2724–2728) the target casts Damage Reduction 68066 on itself; OnEffectRemove (l.2730–2740) removes it when none of the
+// four is left. raidBuffs.ts gives 68066 with a received Sanctuary as the receiver's own (S5a3); no proc hook.
+auraScripts["spell_gen_damage_reduction_aura"] = { casts: SCRIPT_CASTS.spell_gen_damage_reduction_aura };

@@ -8,11 +8,20 @@ import type { Unit, World } from "../types.ts";
 import { sheetMemo, type CharacterInput, type Sheet } from "./sheet.ts";
 import { maxHealthAfter } from "../spells/stamina.ts";
 import { casterState } from "../spells/state.ts";
-import { AURA_EFFECTS, procOf, recordOf, scriptNamesOf } from "../spells/data.ts";
+import { AURA_EFFECTS, POWER, procOf, recordOf, scriptNamesOf } from "../spells/data.ts";
 import { PERIODIC_AURAS } from "../spells/cast.ts";
+import { rescaleOnSheet } from "../spells/swing.ts";
+import { emit } from "../world.ts";
 
 /** One received buff: its spell, its provider (a unit id; null: a fixed set), its caster's amounts by effect, the area effects in range (a bit mask). */
-export interface Received { spell: number; from: number | null; amounts?: Readonly<Record<number, number>>; mask?: number }
+export interface Received {
+  spell: number;
+  from: number | null;
+  amounts?: Readonly<Record<number, number>>;
+  mask?: number;
+  /** The ms it arrived: S5a3's resolution (raidBuffs.ts resolveReceived) reads it for rule 1's newer cast buff; receivedInput does not. */
+  since?: number;
+}
 
 /** The unit's own input with this received set: the buffs in the set's order, the caster's amounts and masks where given. */
 export function receivedInput(base: CharacterInput, list: readonly Received[]): CharacterInput {
@@ -25,17 +34,52 @@ export function receivedInput(base: CharacterInput, list: readonly Received[]): 
 const same = (a: readonly Received[], b: readonly Received[]): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * What a received spell would need that the runner does not build on a received buff: a proc entry or a proc trigger aura, a periodic
- * effect (the passives' ticks are set once at enableCaster, runner.ts passiveTimers), a script. An error naming the spell. A model unit
- * (no caster state) reads only its sheet's numbers, so it takes any received spell with a record.
+ * The scripts of a received buff whose every hook is built elsewhere, with where: Improved Devotion Aura's 63514 registers only a
+ * CheckAreaTarget (spell_pal_improved_aura_effect, PAL l.2146–2170: GetAuraOfRankedSpell of the caster's Devotion Aura), which the
+ * provision's `requires` is (raidBuffs.ts resolveReceived).
+ */
+const BUILT_SCRIPTS: Readonly<Record<string, string>> = {
+  spell_pal_improved_devotion_aura_effect: "CheckAreaTarget: providers.ts `requires`, raidBuffs.ts resolveReceived",
+  // Blessing of Sanctuary (S5a3 [Fable, 5 Dec 2026]): its apply and remove are raidBuffs.ts's companions (67480 from the caster,
+  // 68066 the receiver's own); its proc is scripts/paladin.ts's, which never fires without mana (PAL l.586–589): PROC_BUILT.
+  spell_pal_blessing_of_sanctuary: "AfterEffectApply/Remove: raidBuffs.ts sanctuaryCompanions; CheckProc and HandleProc: scripts/paladin.ts",
+  spell_gen_damage_reduction_aura: "OnEffectApply/Remove: raidBuffs.ts sanctuaryCompanions (68066)",
+};
+
+/**
+ * A received buff whose proc is built for some receivers: the reason it is not for this one, or null. Blessing of Sanctuary's CheckProc
+ * needs the target's active power type to be mana (PAL l.586–589): a Death Knight runner's proc never fires; a mana runner's would cast
+ * the energize 57319 (l.591–595), which is not built [Fable, 5 Dec 2026: a gap, reported].
+ */
+const PROC_BUILT: Readonly<Record<number, (unit: Unit) => string | null>> = Object.fromEntries([20911, 25899].map((id) => [id,
+  (unit: Unit) => (casterState(unit)?.powerType === POWER.MANA ? "Blessing of Sanctuary's energize 57319 on a mana runner (PAL l.591–595)" : null)]));
+
+/**
+ * A proc entry that never fires: Aura::CalcProcChance (SA l.2398–2435) gives 0 without procs per minute and without a CHANCE_OF_SUCCESS
+ * spell mod (none of the premades has one: checked 5 Dec 2026), so roll_chance_f (SA l.2390) never passes; no charges, no cooldown to
+ * spend. Moonkin Aura 24907's generated entry (procFlags 0x10000, its ProcChance 0, SM's generated entries take the DBC's chance). The
+ * runner still rolls it (procs.ts procMask), as the server does, with the holder as its caster (procs.ts candidatesOf: a sheet aura's).
+ */
+const neverFires = (spell: number): boolean => { const e = procOf(spell); return !!e && e.chance === 0 && e.ppm === 0 && e.charges === 0 && e.cooldown === 0; };
+
+/**
+ * What a received spell would need that the runner does not build on a received buff: a proc entry or a proc trigger aura that can fire,
+ * a periodic effect (the passives' ticks are set once at enableCaster, runner.ts passiveTimers), a script whose hooks are not built
+ * elsewhere (BUILT_SCRIPTS). An error naming the spell. A model unit (no caster state) reads only its sheet's numbers, so it takes any
+ * received spell with a record.
  */
 function checkReceivable(unit: Unit, spell: number): void {
   const record = recordOf(spell);
   if (!record) throw new Error(`${unit.name}: received buff ${spell} has no record (tools/character-data.ts)`);
   if (!casterState(unit)) return;
-  if (procOf(spell) || record.procFlags) throw new Error(`${unit.name}: received buff ${spell} has a proc entry: a proc on a received buff is not built`);
+  if ((procOf(spell) || record.procFlags) && !neverFires(spell)) {
+    const built = PROC_BUILT[spell];
+    if (!built) throw new Error(`${unit.name}: received buff ${spell} has a proc entry: a proc on a received buff is not built`);
+    const gap = built(unit);
+    if (gap) throw new Error(`${unit.name}: received buff ${spell}: ${gap} is not built`);
+  }
   if (record.effects.some((e) => AURA_EFFECTS.has(e.effect) && PERIODIC_AURAS.has(e.aura))) throw new Error(`${unit.name}: received buff ${spell} has a periodic effect: not built`);
-  const scripts = scriptNamesOf(spell);
+  const scripts = scriptNamesOf(spell).filter((n) => !BUILT_SCRIPTS[n]);
   if (scripts.length) throw new Error(`${unit.name}: received buff ${spell} has a script (${scripts.join(", ")}): not built`);
 }
 
@@ -43,8 +87,18 @@ function checkReceivable(unit: Unit, spell: number): void {
  * The unit receives `list` from `at` on: its sheet made again from its own input with the set; the maximum health moved (maxHealthAfter:
  * the fight parts held), the health cut to a lower one; a runner's maximum mana set to the sheet's, its mana cut to a lower one. The same
  * set again does nothing. A Death Knight's maximum runic power that moves is not built: an error (no provider's buff moves it).
+ * Each change by spell and provider is a `received` event (S5a3 [Fable, 2 Dec 2026]: the stream is the run log), those that go first; a
+ * change of amounts or mask alone emits nothing (the same buff from the same provider).
+ *
+ * What the runner took from the sheet at enableCaster (runner.ts) follows the swap as AzerothCore's handlers do:
+ * - the maximum mana: SetMaxPower (U l.12158–12185), here; the runic power's maximum: the error above;
+ * - the swing timers: a haste that moves rescales each hand's remaining timer (ApplyAttackTimePercentMod U l.13138–13151;
+ *   swing.ts rescaleOnSheet); the off hand's timer exists by the weapon alone (initMelee), which no buff changes;
+ * - the passives' ticks (passiveTimers), the kit check's proc auras and the owned areas (areaAuras) are the unit's own passives, which
+ *   a received set does not change: a received buff with a periodic effect, a proc or a script is refused (checkReceivable), so none of
+ *   them needs to follow.
  */
-export function setReceived(_world: World, unit: Unit, list: readonly Received[], _at: number): void {
+export function setReceived(world: World, unit: Unit, list: readonly Received[], at: number): void {
   if (!unit.sheet) throw new Error(`${unit.name}: received buffs need a sheet`);
   if (unit.received && same(unit.received, list)) return;
   for (const r of list) if (!unit.received?.some((x) => x.spell === r.spell)) checkReceivable(unit, r.spell);
@@ -53,11 +107,15 @@ export function setReceived(_world: World, unit: Unit, list: readonly Received[]
   const state = casterState(unit);
   if (state && unit.cls === "deathknight" && after.maxRunicPower !== before.maxRunicPower)
     throw new Error(`${unit.name}: a received buff that moves the maximum runic power (${before.maxRunicPower} to ${after.maxRunicPower}) is not built`);
+  const key = (r: Received) => `${r.spell}/${r.from}`;
+  const had = new Set((unit.received ?? []).map(key)), has = new Set(list.map(key));
+  for (const r of unit.received ?? []) if (!has.has(key(r))) emit(world, { e: "received", unit: unit.id, spell: r.spell, from: r.from, on: false });
+  for (const r of list) if (!had.has(key(r))) emit(world, { e: "received", unit: unit.id, spell: r.spell, from: r.from, on: true });
   unit.received = list.map((r) => ({ ...r }));
   if (after === before) return;
   unit.maxHp = maxHealthAfter(unit, before, after);
   if (unit.hp > unit.maxHp) unit.hp = unit.maxHp;
-  unit.sheet = after;
+  rescaleOnSheet(unit, () => { unit.sheet = after; }, at);
   if (state && unit.cls !== "deathknight") {
     unit.maxPower = after.maxMana;
     if ((unit.power ?? 0) > unit.maxPower) unit.power = unit.maxPower;

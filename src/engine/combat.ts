@@ -366,9 +366,11 @@ function requireTaken<K extends "damage" | "heal">(kind: K): NonNullable<(typeof
 
 /**
  * Healing taken modifiers on a model unit (a runner unit takes spells/taken.ts modelHeal):
- * - a runner MOD_HEALING_PCT it holds (an area application of a runner druid's Tree aura 34123, S3a1 Task 9): SpellHealingBonusTaken's
- *   part that needs no spell (U l.9487–9499), AddPct of the smallest negative then the largest positive, as spells/heal.ts
- *   modelHealingTaken; without one the factor stays 1 exactly (every golden run);
+ * - the sheet's and the held runner auras' MOD_HEALING_PCT as one list (S5a3: the sheet's passives and its received buffs, Tree of Life's
+ *   34123 and Improved Devotion Aura's 63514, group 1094; an area application of a runner druid's Tree aura before, S3a1 Task 9):
+ *   SpellHealingBonusTaken's part that needs no spell (U l.9487–9499), AddPct of the smallest negative then the largest positive
+ *   (GetMaxNegativeAuraModifier, GetMaxPositiveAuraModifier read all of a unit's auras, so rule 3 changes nothing here), as
+ *   spells/heal.ts modelHealingTaken; without one the factor stays 1 exactly. A boss module's aura (no `since`) is not read, as before;
  * - × its modelled defensives' healing (defensiveModels.ts: Vampiric Blood +35 %). [I] AzerothCore would take only the larger positive of
  *   the two (GetMaxPositiveAuraModifier); the modelled defensive multiplies: an open point.
  */
@@ -377,6 +379,7 @@ export function healTakenModifier(unit: Unit): number {
     const record = recordOf(a.spell);
     return record ? appliedEffects(unit, a, record).filter((e) => e.aura === MOD_HEALING_PCT).map((e) => heldAmount(a, e)) : [];
   });
+  for (const e of unit.sheet?.auraEffects ?? []) if (e.aura === MOD_HEALING_PCT) runner.push(e.amount);
   let factor = 1;
   const lo = Math.min(0, ...runner), hi = Math.max(0, ...runner);
   if (lo) factor = addPct(factor, lo);

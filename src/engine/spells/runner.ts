@@ -52,7 +52,7 @@ import "./scripts/index.ts";
 import type { Unit, World } from "../types.ts";
 import { emit, inWorld, type System } from "../world.ts";
 import { removeAuraEntry } from "../combat.ts";
-import { AURA_EFFECTS, EFFECT, isAbsentSpell, isNextMeleeSpell, POWER, procOf, recordOf, scriptNameOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
+import { AURA_EFFECTS, EFFECT, isAbsentSpell, isNextMeleeSpell, POWER, procOf, recordOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
 import { auraScripts, inScript, requireScript, takenHooks } from "./hooks.ts";
 import { AURA, auraKey, heldSum, type CastContext } from "./mods.ts";
 import { KITS, MELEE_SPECS } from "../character/specs.ts";
@@ -68,7 +68,7 @@ import { checkTimersSuspended, initMelee, runSwing, swingDue } from "./swing.ts"
 import "./stamina.ts";
 import { EFFECT_CASTS } from "./scripts/casts.ts";
 import { removeArea, tickArea, updateTargets } from "./area.ts";
-import { ownedAreasOf, updateAreaTargets } from "./areaAura.ts";
+import { updateAreaTargets } from "./areaAura.ts";
 import { modelHeal, moduleDamage } from "./taken.ts";
 import { creatureSpellStrike, creatureSwing } from "./melee.ts";
 import { executableAt, handleAttack, handleAttackStop, handleCancelCast, handleCastRequest, processSpellQueue } from "./spellQueue.ts";
@@ -107,7 +107,7 @@ export function enableCaster(unit: Unit, at = 0): void {
   unit.power = runic ? 0 : unit.sheet.maxMana;
   const state: CasterState = { gcd: {}, cooldowns: {}, casting: null, readyAt: at, offGcdAt: Infinity, missiles: [], queue: [], eventOffset: 0, lastSpend: -1e9, regenAt: at, regenFraction: 0, log: [], heals: [],
     powerType: runic ? POWER.RUNIC_POWER : POWER.MANA, runes: runic ? initRunes(at) : null, powerTickAt: at + 2000, powerFraction: 0, inCombat: false,
-    melee: initMelee(unit, at), areas: [], areaAuras: ownedAreasOf(unit, at), passiveTicks: passiveTimers(unit, at), requests: [], spellQueue: [], client: { targeting: null } };
+    melee: initMelee(unit, at), areas: [], areaAuras: [], passiveTicks: passiveTimers(unit, at), requests: [], spellQueue: [], client: { targeting: null } };
   unit.ai.caster = state;
 }
 
@@ -411,7 +411,7 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
   };
   for (const id of kit) add(id, false, `kit spell ${id}`);
   for (const id of unit.sheet!.auras) where(`aura ${named(id)}`, () => {
-    if (scriptNameOf(id) !== undefined) scriptOf(id);
+    if (scriptNamesOf(id).length) scriptOf(id);
     // A passive aura's periodic effect ticks only through its script's OnEffectPeriodic (passiveTimers): one without that
     // hook, or two such effects on one aura, is not built.
     const periodic = passivePeriodicEffects(id);

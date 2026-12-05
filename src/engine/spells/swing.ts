@@ -15,6 +15,7 @@ import type { CasterState } from "./state.ts";
 import { checkHeldMeleeStats, creatureOf, hasInArc, swing, weaponOfHand, withinMeleeRange, type Hand } from "./melee.ts";
 import { distSq, launch } from "./cast.ts";
 import { checkNextMelee, NO_POWER } from "./castable.ts";
+import { groupRule, groupsOf, STACK_RULE } from "./stacking.ts";
 
 const f = Math.fround;
 
@@ -83,11 +84,11 @@ export function stopAttack(unit: Unit): void {
 /** SPELL_AURA_MOD_MELEE_HASTE 138, MOD_MELEE_RANGED_HASTE 192 (both hands), MELEE_SLOW 193 and 252 (HandleModCombatSpeedPct) (SAD l.201, 255–256, 315; SAE l.4794–4857). */
 const MELEE_HASTE = 138, MELEE_RANGED_HASTE = 192, MELEE_SLOW = 193, COMBAT_SPEED_252 = 252;
 /**
- * The held haste auras whose exclusive same-effect spell group was checked (HandleModMeleeSpeedPct's
- * GetHighestExclusiveSameEffectSpellGroupValue, SAE l.4849–4851; spell_group is not exported): 58578 Icy Talons has no
- * spell_group row (checked 23 Nov 2026). Any other held one is an error until its group is checked.
+ * A held haste aura in an exclusive same-effect group (rule 3, from spell_group: stacking.ts) would need HandleModMeleeSpeedPct's group
+ * value (GetHighestExclusiveSameEffectSpellGroupValue, SAE l.4849–4851) across the sheet and the held auras: not built (S5a3). Icy Talons
+ * 58578 has no group (S5a1's export).
  */
-const HASTE_GROUP_CHECKED: ReadonlySet<number> = new Set([58578]);
+const inSameEffectGroup = (spell: number): boolean => groupsOf(spell).some((g) => groupRule(g) === STACK_RULE.EXCLUSIVE_SAME_EFFECT);
 
 const isHaste = (aura: number): boolean => aura === MELEE_HASTE || aura === MELEE_RANGED_HASTE;
 
@@ -97,7 +98,7 @@ const isHaste = (aura: number): boolean => aura === MELEE_HASTE || aura === MELE
  * percent (its passive auras and rating), a positive amount × 100 / (100 + v), a negative one × (100 − v) / 100 (−v
  * applied, l.13145–13148). The server applies and removes each as it comes, so after a removal its floats can differ from
  * this recomputation by an ulp (a swing by 1 ms; S2b measures it). MELEE_SLOW and 252 held are not built (an error), nor
- * a held haste aura whose spell group is not checked (HASTE_GROUP_CHECKED). `without`: an aura left out (the state before
+ * a held haste aura in an exclusive same-effect group (inSameEffectGroup). `without`: an aura left out (the state before
  * it came); `extra`: an aura added at the end (the state before it went).
  */
 export function attackSpeedOf(unit: Unit, hand: Hand, without?: Aura, extra?: Aura): { field: number; pct: number } {
@@ -109,7 +110,7 @@ export function attackSpeedOf(unit: Unit, hand: Hand, without?: Aura, extra?: Au
       if (!AURA_EFFECTS.has(e.effect)) continue;
       if (e.aura === MELEE_SLOW || e.aura === COMBAT_SPEED_252) throw new Error(`${unit.name} holds aura ${aura.spell} (type ${e.aura}): its attack speed change (HandleModCombatSpeedPct SAE l.4806–4828) is not built`);
       if (!isHaste(e.aura)) continue;
-      if (!HASTE_GROUP_CHECKED.has(aura.spell)) throw new Error(`${unit.name} holds haste aura ${aura.spell}: its exclusive spell group (SAE l.4849–4851) is not checked (swing.ts HASTE_GROUP_CHECKED)`);
+      if (inSameEffectGroup(aura.spell)) throw new Error(`${unit.name} holds haste aura ${aura.spell}: its exclusive same-effect group across the sheet and the held auras (SAE l.4849–4851) is not built`);
       const v = heldAmount(aura, e);
       const by = v > 0 ? f(100 / f(100 + v)) : f(f(100 - v) / 100);
       field = f(field * by); pct = f(pct * by);
@@ -160,6 +161,28 @@ export function rescaleOnHaste(_world: World, unit: Unit, aura: Aura, applied: b
   }
 }
 auraHooks.on(rescaleOnHaste);
+
+/**
+ * ApplyAttackTimePercentMod's timer (U l.13138–13151) when the sheet's haste moves: a received buff that came or went (character/received.ts
+ * setReceived) changes the hand's field and m_modAttackSpeedPct as its handler does (HandleModMeleeSpeedPct SAE l.4840–4857,
+ * HandleModCombatSpeedPct l.4806–4828), and each hand's remaining timer keeps its share. `swap` puts the new sheet in place; nothing for a
+ * unit that is not a runner melee unit. The server applies each aura on its own; the ratio of the two sheets can differ by an ulp.
+ */
+export function rescaleOnSheet(unit: Unit, swap: () => void, at: number): void {
+  const state = stateOf(unit);
+  if (!state || !isMeleeSpec(unit)) { swap(); return; }
+  const hands = ([0, 1] as const).filter((h) => (h === 0 ? state.melee.main : state.melee.off) !== null);
+  const before = hands.map((h) => attackSpeedOf(unit, h));
+  swap();
+  hands.forEach((hand, n) => {
+    const timer = hand === 0 ? state.melee.main : state.melee.off!;
+    const was = before[n]!, now = attackSpeedOf(unit, hand);
+    if (was.field === now.field && was.pct === now.pct) return;
+    const remaining = f(f(Math.max(timer - at, 0)) / f(attackTimeOf(was) * was.pct));
+    const next = at + Math.trunc(f(f(attackTimeOf(now) * now.pct) * remaining));
+    if (hand === 0) state.melee.main = next; else state.melee.off = next;
+  });
+}
 
 /** The hand that swings next and when, or null: attacking a living unit, alive, not casting (PU l.158). */
 export function swingDue(world: World, unit: Unit, state: CasterState): { at: number; hand: Hand } | null {

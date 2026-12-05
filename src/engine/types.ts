@@ -231,7 +231,15 @@ export interface RunState {
   trapped: (number | null)[];
   /** Extra waiting at 0 for the puller to reach its spot (ms; at most 3 s). */
   waited: number;
+  /**
+   * The raid's buffs from its composition (raidBuffs.ts, S5a3): the provisions; each unit's cast buffs, each with the world ms it runs out
+   * at (set at its provider's death for a finite one); the next map.
+   */
+  buffs?: { provisions: import("./raidBuffs.ts").RaidProvision[]; cast: Record<number, CastHeld[]>; mapAt: number };
 }
+
+/** A cast buff a unit holds (raidBuffs.ts): its spell, its provider, the ms it was cast (rule 1's arrival), the ms it runs out (finite, after its provider's death). */
+export interface CastHeld { spell: number; from: number; at: number; until?: number }
 
 export interface World {
   /** Milliseconds since the world was created. */
