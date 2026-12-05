@@ -6,6 +6,8 @@ import type { Unit, World } from "./types.ts";
 import { CONTACT_DISTANCE, meleeRange } from "./combat.ts";
 import { emit, inWorld, type System } from "./world.ts";
 import type { RoomDef } from "./boss.ts";
+import { AURA_EFFECTS, recordOf } from "./spells/data.ts";
+import { heldAmount } from "./spells/mods.ts";
 
 /** A new chase path when the target has moved this far from where the last one headed. */
 const REPATH = 1;
@@ -48,8 +50,21 @@ export function movementWith(ground: RoomDef["ground"]): System {
 /** The movement system without a floor (a flat room). */
 export const movement: System = movementWith(undefined);
 
-/** A unit's pace from its speed auras (SPELL_AURA_MOD_DECREASE_SPEED): 1 without any. */
-const pace = (unit: Unit): number => unit.auras.reduce((f, a) => (a.speed === undefined ? f : f * Math.max(0, 1 + a.speed / 100)), 1);
+/**
+ * A unit's pace from its speed auras (SPELL_AURA_MOD_DECREASE_SPEED): 1 without any. A model aura's `speed` multiplies; the runner's held
+ * MOD_DECREASE_SPEED auras (Avenger's Shield's daze, S6a Task 7) count their strongest slow alone (Unit::UpdateSpeed's
+ * GetMaxNegativeAuraModifier, U l.11092–11095), times the model ones.
+ */
+const pace = (unit: Unit): number => {
+  let runner = 0;
+  for (const a of unit.auras) {
+    if (a.since === undefined) continue;
+    for (const e of recordOf(a.spell)?.effects ?? []) if (AURA_EFFECTS.has(e.effect) && e.aura === MOD_DECREASE_SPEED) runner = Math.min(runner, heldAmount(a, e));
+  }
+  return unit.auras.reduce((f, a) => (a.speed === undefined ? f : f * Math.max(0, 1 + a.speed / 100)), Math.max(0, 1 + runner / 100));
+};
+/** SPELL_AURA_MOD_DECREASE_SPEED (SAD). */
+const MOD_DECREASE_SPEED = 33;
 
 function moveAll(world: World, ground: RoomDef["ground"]): void {
   const seconds = world.step / 1000;

@@ -104,6 +104,21 @@ export const SCRIPT_CASTS = {
   spell_pal_judgement_of_light_heal: [20267],
   // Improved Devotion Aura's CheckAreaTarget (PAL l.2158–2161) casts nothing.
   spell_pal_improved_devotion_aura_effect: [],
+  // Seal of Vengeance (spell_pal_seal_of_vengeance_aura, PAL l.1908–2001; S6a Task 4): the seal's damage 42463 (HandleSeal l.1966–1990)
+  // and Holy Vengeance 31803 (HandleApplyDoT l.1946–1960). The Horde's Seal of Corruption (53736, 53742, 53739) is not reached.
+  spell_pal_seal_of_vengeance: [42463, 31803],
+  // The judgement (spell_pal_judgement, PAL l.954–1022): its debuff (the registered _spellId, l.2304–2306), the seal's judgement (the
+  // seal's EFFECT_2 DUMMY amount: Seal of Vengeance's 31804; else 54158), JotJ's 68055 (l.991–994). The T5 holy 2P branch (l.984–988)
+  // and the Seal of Command cleave (l.996–1010) are not reached: errors in the script.
+  spell_pal_judgement_of_wisdom: [20186, 31804, 54158, 68055],
+  spell_pal_judgement_of_light: [20185, 31804, 54158, 68055],
+  spell_pal_judgement_of_justice: [20184, 31804, 54158, 68055],
+  // Judgements of the Just (PAL l.1844–1865): 68055 at the action target.
+  spell_pal_judgements_of_the_just: [68055],
+  // Heart of the Crusader (PAL l.1797–1820): the effect of the talent's rank in 21183's chain (54499 at rank 3).
+  spell_pal_heart_of_the_crusader: [21183, 54498, 54499],
+  // Righteous Defense (PAL l.1127–1176): effect 1's trigger cast at the hit unit as 31790 (l.1158–1163).
+  spell_pal_righteous_defense: [31790],
   // Savage Combat's periodic check (ROG l.69–93, S5a4) casts nothing: raidBuffs.ts KEPT_BY_PROVIDER ends it after its rogue's death.
   spell_rog_savage_combat: [],
 } as const satisfies Record<string, readonly number[]>;
@@ -119,4 +134,5 @@ export const SCRIPT_RANK_CHAINS: readonly number[] = [51726, 50508];
  * The spells AzerothCore's effect handlers cast by id, by the effect (SpellEffects): EffectActivateRune casts 47804 "Rune Test
  * Spell" at its end (SE l.6162). runner.ts checkKit adds them for a spell with that effect; the export gives them cast fields.
  */
-export const EFFECT_CASTS: Readonly<Record<number, readonly number[]>> = { 146: [47804] };
+// EffectTaunt casts 67485 for Hand of Reckoning 62124 (SE l.3524–3526; S6a Task 8).
+export const EFFECT_CASTS: Readonly<Record<number, readonly number[]>> = { 146: [47804], 114: [67485] };

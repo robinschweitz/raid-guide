@@ -44,6 +44,16 @@ export function templateOf(world: World, unit: Unit): CreatureImmunity | null {
   return t;
 }
 
+/**
+ * Unit::IsImmunedToDamage(caster, spellInfo) (U l.9712–9766): the school and damage immunities (m_spellImmune IMMUNITY_SCHOOL and
+ * IMMUNITY_DAMAGE). A template's school immunity and an immunity aura are templateOf's errors, so a template here holds none: false.
+ * Players have none. (S6a Task 5: HandleProcTriggerDamageAuraProc's check, SAE l.6980.)
+ */
+export function isImmuneToDamage(world: World, unit: Unit, _spell: SpellInfo): boolean {
+  templateOf(world, unit);
+  return false;
+}
+
 const holdsMechanic = (t: CreatureImmunity, mechanic: number | undefined): boolean => mechanic !== undefined && mechanic > 0 && Math.floor(t.mechanic / 2 ** mechanic) % 2 === 1;
 
 /** Creature::IsImmunedToSpellEffect (CR l.2338–2350, U l.9898–9954) of the template for effect `e`. */

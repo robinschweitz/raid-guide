@@ -13,13 +13,15 @@
 // either file runs, and neither calls the other's at load.
 
 import type { Aura, Unit, World } from "../types.ts";
+import { emit } from "../world.ts";
 import { unitRng } from "../rng.ts";
 import { removeAuraEntry } from "../combat.ts";
-import { ATTR, AURA_EFFECTS, DMG_CLASS, EFFECT, hasAttr, moduleSpellInfo, procConditionsOf, procOf, recordHasAttr, recordOf, scriptNamesOf, WEAPON_EFFECTS, type EffectData, type ProcCondition, type ProcEntry, type SpellInfo, type SpellRecord } from "./data.ts";
+import { ATTR, AURA_EFFECTS, DMG_CLASS, EFFECT, hasAttr, moduleSpellInfo, procConditionsOf, procOf, recordHasAttr, recordOf, scriptNamesOf, spellInfo, WEAPON_EFFECTS, type EffectData, type ProcCondition, type ProcEntry, type SpellInfo, type SpellRecord } from "./data.ts";
 import { AURA, auraEffectsOf, auraKey, heldAmount, isAffected, OP, passiveKey, spellMod, type CastContext } from "./mods.ts";
 import { rollChance } from "./rolls.ts";
 import { inScript, outsideScripts, requireScript, type AuraScript, type ProcCall } from "./hooks.ts";
-import { castTriggered } from "./cast.ts";
+import { castTriggered, procTriggerDamage } from "./cast.ts";
+import { isImmuneToDamage } from "./immunity.ts";
 import { casterState } from "./state.ts";
 import { hasAuraEffect } from "./scripts/common.ts";
 import { isPeriodicDamage } from "./taken.ts";
@@ -180,8 +182,13 @@ function callOf(world: World, c: Candidate, ev: ProcEvent): ProcCall {
 
 /** The aura types whose case in AuraEffect::CheckEffectProc (SAE l.1220–1302) is not built: the crowd controls, mechanic immunities and resistances, spell magnet and spell reflection. */
 const CHECK_NOT_BUILT: ReadonlySet<number> = new Set([5, 7, 12, 26, 56, 77, 117, 96, 74]);
-/** The aura types whose own AuraEffect::HandleProc branch (SAE l.1316–1335) is not built: breakable crowd control, PROC_TRIGGER_DAMAGE, the raid procs from charges. */
-const HANDLE_NOT_BUILT: ReadonlySet<number> = new Set([5, 7, 12, 26, 56, 43, 223, 225]);
+/**
+ * The aura types whose own AuraEffect::HandleProc branch (SAE l.1316–1335) is not built: breakable crowd control, the raid procs from
+ * charges. PROC_TRIGGER_DAMAGE 43 is built (S6a Task 5, defaultProc).
+ */
+const HANDLE_NOT_BUILT: ReadonlySet<number> = new Set([5, 7, 12, 26, 56, 223, 225]);
+/** SPELL_AURA_PROC_TRIGGER_DAMAGE (SAD l.106). */
+const PROC_TRIGGER_DAMAGE = 43;
 /** SPELL_AURA_PROC_TRIGGER_SPELL_WITH_VALUE (SAD l.294). */
 const PROC_TRIGGER_SPELL_WITH_VALUE = 231;
 
@@ -324,7 +331,8 @@ function conditionsMet(spell: number, ev: ProcEvent): boolean {
 
 /**
  * HandleProcTriggerSpellAuraProc (SAE l.6935–6950) for DUMMY and PROC_TRIGGER_SPELL, HandleProcTriggerSpellWithValueAuraProc
- * (SAE l.6952–6971) for PROC_TRIGGER_SPELL_WITH_VALUE; nothing for the rest that AzerothCore leaves alone.
+ * (SAE l.6952–6971) for PROC_TRIGGER_SPELL_WITH_VALUE, HandleProcTriggerDamageAuraProc (SAE l.6973–6994) for PROC_TRIGGER_DAMAGE; nothing
+ * for the rest that AzerothCore leaves alone.
  */
 function defaultProc(world: World, c: Candidate, e: EffectData, ev: ProcEvent): void {
   switch (e.aura) {
@@ -343,6 +351,17 @@ function defaultProc(world: World, c: Candidate, e: EffectData, ev: ProcEvent): 
       const amount = callOf(world, c, ev).amount(e.i);
       castTriggered(world, c.holder, c.holder === ev.actor ? ev.target : ev.actor, e.trigger, ev.at,
         { amounts: { 0: amount }, triggeredBy: c.spell, originalCaster: c.caster.id, byAura: { holder: c.holder, held: c.held, effect: e.i } });
+      return;
+    }
+    case PROC_TRIGGER_DAMAGE: {
+      // At the action target when the holder is the actor, else at the actor (l.6976); none: nothing (l.6977–6978). Immune to the
+      // spell's damage: the tick immune and nothing (l.6980–6984). Else the aura effect's amount dealt as the aura's spell (cast.ts
+      // procTriggerDamage, l.6986–6993).
+      const target = c.holder === ev.actor ? ev.target : ev.actor;
+      if (!target) return;
+      const info = spellInfo(c.spell);
+      if (isImmuneToDamage(world, target, info)) { emit(world, { e: "miss", source: c.holder.id, unit: target.id, spell: c.spell, outcome: "immune" }); return; }
+      procTriggerDamage(world, c.holder, target, info, e.i, callOf(world, c, ev).amount(e.i), ev.at);
       return;
     }
     default:
@@ -596,13 +615,32 @@ export function canMeet(entry: ProcEntry, flags: number, spells: readonly SpellI
  * - Blessing of Sanctuary's energize 57319 (S5b Task 26, positive): one ENERGIZE_PCT of mana on TARGET_UNIT_CASTER 1, cast by the holder
  *   at itself (PAL l.593–594); Attributes 0x20040000 (DO_NOT_SHEATH, NO_IMMUNITIES: no AURA_IS_DEBUFF), no Mechanic, no trigger; no
  *   spell_custom_attr row (checked 5 Dec 2026).
+ * - The Protection Paladin's seal and judgements (S6a Task 4, negative): the judgements 53408, 20271, 53407 (one SCRIPT_EFFECT), their debuffs
+ *   20184, 20185, 20186, Judgement of Vengeance 31804 and Judgement 54158 (SCHOOL_DAMAGE), Judgements of the Just 68055 (HASTE_MELEE),
+ *   Heart of the Crusader 21183, 54498, 54499 (MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE), the seal's damage 42463 (WEAPON_PERCENT_DAMAGE),
+ *   Holy Vengeance 31803 (PERIODIC_DAMAGE), Vindication 26017 (MOD_ATTACK_POWER −46): every effect at TARGET_UNIT_TARGET_ENEMY 6, which
+ *   _IsPositiveTarget (SI l.3274–3295) makes negative; no Mechanic; no spell_custom_attr row (checked 5 Dec 2026).
+ * - Holy Shield 48952 (S6a Task 5, positive): MOD_BLOCK_PERCENT +30, PROC_TRIGGER_DAMAGE and MOD_RATING 0 at TARGET_UNIT_CASTER 1; Redoubt's
+ *   20132 (positive): MOD_BLOCK_PERCENT +30 at 1. No sign case of _IsPositiveEffect (SI l.3118–3133) for these aura types; Attributes
+ *   0x50000 and 0x9000000, no AURA_IS_DEBUFF, no Mechanic, no trigger; no spell_custom_attr row (checked 5 Dec 2026).
+ * - Shield of Righteousness 61411 and Hammer of the Righteous 53595 (S6a Task 6, negative): one SCHOOL_DAMAGE at TARGET_UNIT_TARGET_ENEMY 6;
+ *   no Mechanic; no spell_custom_attr row (checked 5 Dec 2026).
+ * - The paladin's other damage spells (S6a Task 7, negative): Consecration 48819 (PERSISTENT_AREA_AURA of PERIODIC_DAMAGE at TARGET_DEST_CASTER
+ *   18 with TARGET_UNIT_DEST_AREA_ENEMY 16), Avenger's Shield 48827 (SCHOOL_DAMAGE and MOD_DECREASE_SPEED −50 at 6), Exorcism 48801, Hammer
+ *   of Wrath 48806 (SCHOOL_DAMAGE at 6), Holy Wrath 48817 (SCHOOL_DAMAGE and MOD_STUN at TARGET_UNIT_SRC_AREA_ENEMY 15), Shield of the
+ *   Templar's silence 63529 (MOD_SILENCE at 6): enemy targets (_IsPositiveTarget SI l.3274–3295); no spell_custom_attr row (checked 5 Dec 2026).
+ * - The taunts (S6a Task 8): Hand of Reckoning 62124 (negative: ATTACK_ME and MOD_TAUNT at 6), its damage 67485 (negative: SCHOOL_DAMAGE at
+ *   6), Righteous Defense's taunt 31790 (negative: ATTACK_ME and MOD_TAUNT at 6); Righteous Defense 31789 (**positive**: a DUMMY at
+ *   TARGET_UNIT_TARGET_ALLY 21 and a TRIGGER_SPELL at TARGET_UNIT_CASTER 1); its trigger 31980 (negative: a DUMMY at TARGET_UNIT_SRC_AREA_ENEMY
+ *   15). No Mechanic; no spell_custom_attr row (checked 6 Dec 2026).
  * Tasks that add spells check them and add them here.
  */
 export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 42873, 55360, 55362, 12536, 48108, 22959, 29077, 44450, 67545, 70753, 71601, 71600, 71605, 12654, 12051, 49930, 48982,
   49921, 49909, 55078, 55095, 58578, 55262, 49924, 45470, 49941, 65658, 49938, 52212,
   56815, 56222, 56817, 71229, 55233, 48792, 48263, 61261, 64859, 47528, 45529, 47804, 70654, 47568, 50842, 43044, 71575, 49895, 47632,
   48378, 48441, 48443, 48451, 33778, 64372, 18562, 29166, 50464, 53251, 48447, 48445, 17116, 22812, 50411, 2782, 16870, 16886, 48504, 48503, 48542, 48543, 70691, 71184, 71610, 67696, 55382,
-  20268, 20267, 57319, 54648]);
+  20268, 20267, 57319, 54648,
+  53408, 20271, 53407, 20184, 20185, 20186, 31804, 54158, 68055, 21183, 54498, 54499, 42463, 31803, 26017, 48952, 20132, 61411, 53595, 48819, 48827, 48801, 48817, 48806, 63529, 62124, 67485, 31790, 31789, 31980]);
 /** The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648: TARGET_UNIT_TARGET_ANY). */
 const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648]);
 /**

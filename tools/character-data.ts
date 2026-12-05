@@ -16,7 +16,7 @@ import { ClientFiles } from "../src/gateway/ClientFiles.ts";
 import { SpellRecords } from "../src/gateway/SpellRecords.ts";
 import { allSheetEntries, ENHANCEMENTS } from "../src/training/Gear.ts";
 import { CLASS_RACES } from "../src/training/Looks.ts";
-import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
+import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, PALADIN_S6A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
 import { EFFECT_CASTS, SCRIPT_CASTS, SCRIPT_RANK_CHAINS } from "../src/engine/spells/scripts/casts.ts";
 import { MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES } from "../src/engine/bosses/entries.ts";
@@ -253,9 +253,10 @@ for (const id of [67480, 68066]) spellIds.add(id);
 const kitIds = new Set(Object.values(KITS).flat());
 // bots.ts's class interrupts (specs.ts INTERRUPT): their records for the immunity checks of its table path (spells/immunity.ts).
 // The reference captures' spells others cast at a character (specs.ts REFERENCE_SPELLS, stage S2b): the replay names their school.
-// The druid's S3a kit as data only, ahead of its KITS tasks (specs.ts DRUID_S3A_DATA): it enables nothing.
+// The druid's S3a kit as data only, ahead of its KITS tasks (specs.ts DRUID_S3A_DATA): it enables nothing. The paladin's S6a likewise
+// (specs.ts PALADIN_S6A_DATA).
 const castIds = new Set<number>([...kitIds, ...Object.values(SCRIPT_CASTS).flat(), ...Object.values(SPECS).flatMap((def) => def.self), ...Object.values(INTERRUPT).map((k) => k.spell),
-  ...REFERENCE_SPELLS, ...DRUID_S3A_DATA]);
+  ...REFERENCE_SPELLS, ...DRUID_S3A_DATA, ...PALADIN_S6A_DATA]);
 // S5b Task 23: the judgements' debuffs (providers.ts JUDGEMENT_DEBUFFS), cast by keepDebuff; their procs' casts come through SCRIPT_CASTS.
 for (const j of Object.values(JUDGEMENT_DEBUFFS)) castIds.add(j.debuff);
 // S5b Task 24: Heroism's rule casts them (heroism.ts).

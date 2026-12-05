@@ -12,13 +12,14 @@
 import type { Unit, World } from "../types.ts";
 import { isAttackable, unitDef } from "../units.ts";
 import type { Point, Vec } from "../geometry.ts";
-import { AURA_EFFECTS, AURA_STATE, formFlagsOf, hasAttr, POWER, recordOf, spellInfo, type SpellInfo } from "./data.ts";
+import { AURA_EFFECTS, AURA_STATE, formFlagsOf, hasAttr, POWER, recordOf, scriptNameOf, spellInfo, type SpellInfo } from "./data.ts";
+import { spellScripts } from "./hooks.ts";
 import { applyModF, auraEffectsOf, isAffected, OP, type CastContext } from "./mods.ts";
 import { castTimeOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState } from "./state.ts";
 import { checkRuneCost } from "./runes.ts";
 import { checkShapeshiftWith } from "./shapeshift.ts";
-import { checkChannelCastTime, checkEffects, explicitTargetMask, hasSwiftmendState, inRange, isAllyAreaAtTarget, isChanneled, isMoving, takesUnitTarget } from "./cast.ts";
+import { checkChannelCastTime, checkEffects, explicitTargetMask, hasHealthless20State, hasJudgementState, hasSwiftmendState, inRange, isAllyAreaAtTarget, isChanneled, isMoving, takesUnitTarget } from "./cast.ts";
 import { isValidAssistTarget } from "./friendly.ts";
 import { pointDistSq } from "./area.ts";
 import { holds } from "./scripts/common.ts";
@@ -164,8 +165,10 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number)
     if (ignore) throw new Error(`${caster.name}: MOD_IGNORE_SHAPESHIFT of aura ${ignore.spell} (S l.5948–5955) is not built`);
     if (checkShapeshift(spell, caster.sheet.form)) return "shapeshift";
   }
-  // CheckCast's caster aura spell (S l.5992–6006, after the cooldown and GCD checks of l.5901 and l.5924); the runner's
-  // casts here are not triggered (TRIGGERED_IGNORE_CASTER_AURASTATE, l.5993).
+  // CheckCast's caster aura state (S l.5994–5998: SPELL_FAILED_CASTER_AURASTATE), then its caster aura spell (S l.6003–6006), after the
+  // cooldown and GCD checks of l.5901 and l.5924; the runner's casts here are not triggered (TRIGGERED_IGNORE_CASTER_AURASTATE, l.5993).
+  // The judgements need a seal (AURA_STATE_JUDGEMENT, S6a Task 4).
+  if (spell.cast.auraStates?.[0] === AURA_STATE.JUDGEMENT && !hasJudgementState(caster, spell)) return "aura";
   if (spell.cast.casterAuraSpell && !holds(caster, spell.cast.casterAuraSpell)) return "aura";
   // CheckExplicitTarget (SI l.1884–1900): an enemy for an enemy spell, an assist target for an ally spell; CheckTarget's death (SI l.1806).
   if (!target?.alive) return "target";
@@ -173,6 +176,8 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number)
   // CheckTarget's TargetAuraState (SI l.1850–1851: SPELL_FAILED_TARGET_AURASTATE), inside the target checks (S l.6109–6113) and
   // before the range (l.6252): Swiftmend needs a Rejuvenation or Regrowth on the target.
   if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.SWIFTMEND && !hasSwiftmendState(caster, target, spell)) return "aura";
+  // Hammer of Wrath needs the target at or below 20 % health (AURA_STATE_HEALTHLESS_20_PERCENT, S6a Task 7).
+  if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.HEALTHLESS_20_PERCENT && !hasHealthless20State(caster, target, spell)) return "aura";
   const ctx: CastContext = { spell: spell.id, applied: [] };
   if (unitTarget && !inRange(caster, target, spell, true, ctx)) return "range";
   // A spell cast at a destination (TARGET_FLAG_DEST_LOCATION): its point, or the target unit's position; none is
@@ -189,6 +194,10 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number)
   // CheckPower of a health cost (S l.7463–7468): health at or below it fails (SPELL_FAILED_CASTER_AURASTATE; our label says why).
   if (spell.cast.powerType === POWER.HEALTH) { if (caster.hp <= cost) return "health"; }
   else { const short = powerRefusal(caster, state, spell, cost, at, ctx); if (short) return short; }
+  // CheckCast's script hook (CallScriptCheckCastHandlers S l.6286, before the dispel part): Righteous Defense's (S6a Task 8).
+  const scriptName = scriptNameOf(spell.id);
+  const scriptCheck = scriptName !== undefined ? spellScripts[scriptName]?.checkCast : undefined;
+  if (scriptCheck) { const refusal = scriptCheck(world, caster, unitTarget ? target : null); if (refusal) return refusal; }
   // CheckCast's dispel part after the range and the power (S l.6289–6330: SPELL_FAILED_NOTHING_TO_DISPEL), for the untriggered cast at a unit.
   if (unitTarget && nothingToDispel(caster, target, spell)) return "dispel";
   const time = castTimeOf(caster, spell, ctx);

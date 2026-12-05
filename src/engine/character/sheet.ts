@@ -68,6 +68,13 @@ export interface CharacterInput {
    * taken off. Each is left out wherever the sheet would add it.
    */
   without?: readonly number[];
+  /**
+   * A runner's held auras that move its sheet in the fight (character/held.ts, S6a Task 2): each effect whose bit is in `mask`, at the
+   * held amount (its caster's amount times its stacks, SAE l.580). They join the aura effects the sheet's formulas read; they never
+   * join `auras` (the proc candidates: procs.ts reads the held aura itself) nor the sheet's `auraEffects` (mods.ts auraEffectsOf
+   * reads the held aura itself, so they would count twice).
+   */
+  held?: readonly { spell: number; mask: number; amounts: Readonly<Record<number, number>> }[];
 }
 
 export const STAT_NAMES = ["strength", "agility", "stamina", "intellect", "spirit"] as const;
@@ -170,6 +177,8 @@ export interface Sheet {
   spellCritBySchool: number[];
   /** Hit chance bonuses in percent (from rating and auras). */
   meleeHit: number;
+  /** m_modRangedHitChance (Player::UpdateRangedHitChances SS l.877–881): MOD_HIT_CHANCE + the CR_HIT_RANGED bonus (S6a Task 4: the judgements' roll). */
+  rangedHit: number;
   spellHit: number;
   /** Haste in percent (rating and auras). */
   meleeHaste: number;
@@ -397,6 +406,20 @@ export function sheetOf(input: CharacterInput): Sheet {
     const talent = effects.find((e) => e.aura === AURA.MOD_TOTAL_STAT_PERCENTAGE && e.misc === 3 && spellOf(e.spell).icon === 240);
     if (talent) for (const e of spellOf(hotw).effects) if (AURA_EFFECTS.has(e.effect) && e.aura) effects.push({ aura: e.aura, amount: Math.trunc(talent.amount / 2), misc: e.misc, miscB: e.miscB, spell: hotw, i: e.i });
   }
+  // The held auras' effects (CharacterInput.held): the handlers recompute these very numbers (HandleAuraModStat SAE l.4225–4255 →
+  // UpdateStats SS l.97–119; UpdateBlockPercentage SS l.633–656; UpdateDodgePercentage SS l.799–837; UpdateShieldBlockValue
+  // SS l.539–542), so they join the formulas' list; the sheet's own `auraEffects` stays without them (see the field).
+  const ownEffects = effects.length;
+  for (const h of input.held ?? []) {
+    const record = recordOf(h.spell);
+    if (!record) throw new Error(`held aura ${h.spell} has no record (tools/character-data.ts)`);
+    for (const e of record.effects) {
+      if (!(h.mask & (1 << e.i)) || !AURA_EFFECTS.has(e.effect)) continue;
+      const amount = h.amounts[e.i];
+      if (amount === undefined) throw new Error(`held aura ${h.spell} effect ${e.i}: no held amount`);
+      effects.push({ aura: e.aura, amount, misc: e.misc, miscB: e.miscB, spell: h.spell, i: e.i });
+    }
+  }
   const of = (aura: number) => effects.filter((e) => e.aura === aura);
   // Unit::GetTotalAuraModifier and GetTotalAuraMultiplier (U l.5998–6051): rule 3's groups count their largest amount once (stacking.ts).
   const sum = (aura: number, when: (e: { misc: number; miscB: number }) => boolean = () => true) => totalModifier(of(aura).filter(when));
@@ -508,6 +531,7 @@ export function sheetOf(input: CharacterInput): Sheet {
 
   // ---- hit, haste, expertise (SS l.871–926) ----
   const meleeHit = sum(AURA.MOD_HIT_CHANCE) + bonus(CR.HIT_MELEE);
+  const rangedHit = sum(AURA.MOD_HIT_CHANCE) + bonus(CR.HIT_RANGED);
   const spellHit = sum(AURA.MOD_SPELL_HIT_CHANCE) + bonus(CR.HIT_SPELL);
   // The haste handlers apply each aura over its group's value (GetHighestExclusiveSameEffectSpellGroupValue U l.4333–4355; stacking.ts
   // handlerApplied): HandleModCastingSpeed for MOD_CASTING_SPEED_NOT_STACK 65 and HASTE_SPELLS 216 (SAE l.4770–4792, by its own aura
@@ -649,9 +673,9 @@ export function sheetOf(input: CharacterInput): Sheet {
     staminaParts: { create: create[2]!, base: statMods[2]!.base, basePct: statMods[2]!.basePct, total: statMods[2]!.total, totalPct: statMods[2]!.totalPct },
     healthParts: { base: health.base, classHp: klass.hp, basePct: health.basePct, total: health.total, totalPct: health.totalPct },
     maxMana, armor, attackPower, rangedAttackPower, attackPowerFields, rangedAttackPowerFields, spellPower, healingPower,
-    meleeCrit, rangedCrit, spellCrit, spellCritBySchool, meleeHit, spellHit, meleeHaste, spellHaste, expertise, defense, dodge, parry, block,
+    meleeCrit, rangedCrit, spellCrit, spellCritBySchool, meleeHit, rangedHit, spellHit, meleeHaste, spellHaste, expertise, defense, dodge, parry, block,
     realDodge, realParry, missFromDefense, blockValue, mp5Casting, mp5Resting, ratings, auras,
-    auraEffects: effects.map(({ spell, i, aura, amount, misc, miscB }) => ({ spell, i, aura, amount, misc, miscB })), spellMods: mods, baseMana: klass.mana, baseHealth: klass.hp,
+    auraEffects: effects.slice(0, ownEffects).map(({ spell, i, aura, amount, misc, miscB }) => ({ spell, i, aura, amount, misc, miscB })), spellMods: mods, baseMana: klass.mana, baseHealth: klass.hp,
     mainHand, offHand, meleeExpertise, weaponSkill, armorPenetration: ratingF(CR.ARMOR_PEN), maxRunicPower,
     resilience: bonus(15),
     attackerMeleeHit: sum(184),

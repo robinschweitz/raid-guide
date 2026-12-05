@@ -9,9 +9,16 @@ import { ATTR, hasAttr, threatEntryOf, type SpellInfo } from "./data.ts";
 import type { CastContext } from "./mods.ts";
 import { totalAttackPower } from "../character/sheet.ts";
 import { isPositiveSpell } from "./procs.ts";
-import { forwardAssistThreat } from "./cast.ts";
+import { castTriggered, forwardAssistThreat } from "./cast.ts";
+import { EFFECT_CASTS } from "./scripts/casts.ts";
+
+/** Hand of Reckoning and the damage EffectTaunt casts for it (SE l.3524–3526; scripts/casts.ts EFFECT_CASTS[114]). */
+const HAND_OF_RECKONING = 62124, HAND_OF_RECKONING_DAMAGE = EFFECT_CASTS[114]![0]!;
 
 const f = Math.fround;
+
+/** The school threat factor every threat path takes (damage.ts threatOf, melee.ts meleeThreat; S6a Task 3): mods.ts's, see there. */
+export { schoolThreatFactor } from "./mods.ts";
 
 /**
  * EffectTaunt at its hit target (HANDLE_HIT_TARGET):
@@ -21,9 +28,11 @@ const f = Math.fround;
  *   highest available reference's, AddThreat(caster, highest − own, nullptr, ignoreModifiers, ignoreRedirects). The
  *   ordered list's first reference is the taunter's when one taunts, and the next is taken when its threat is higher
  *   (l.523–528): either way the highest threat among the living on the list (available: alive, not offline).
- * Hand of Reckoning's case (l.3524–3526) is a paladin's: not reached.
+ * - Hand of Reckoning (l.3524–3526, "cast before checking canhavethreatlist"; S6a Task 8): 62124 casts 67485 at a target whose victim is
+ *   not the caster, first.
  */
-export function taunt(world: World, caster: Unit, target: Unit): void {
+export function taunt(world: World, caster: Unit, target: Unit, spell = 0, at = world.time): void {
+  if (spell === HAND_OF_RECKONING && victim(world, target) !== caster.id) castTriggered(world, caster, target, HAND_OF_RECKONING_DAMAGE, at);
   if (target.kind === "player") return;
   if (victim(world, target) === caster.id) return;
   const threats: number[] = [];

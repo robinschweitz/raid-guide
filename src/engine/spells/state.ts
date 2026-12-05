@@ -24,7 +24,17 @@ export type Request =
 
 /** A spell on its way: the launch's rolls (its hit result) and its damage after done and taken (S l.8696–8770), and its cast's context. */
 /** A spell in flight; `amounts`: a triggered cast's own (CastCustomSpell's base points, cast.ts castTriggered). */
-export interface Missile { spell: number; target: number; launched: number; lands: number; miss: boolean; result: HitResult; damage: number; crit: boolean; ctx: CastContext; amounts?: Record<number, number> }
+export interface Missile {
+  spell: number; target: number; launched: number; lands: number; miss: boolean; result: HitResult; damage: number; crit: boolean; ctx: CastContext; amounts?: Record<number, number>;
+  /**
+   * One of a missile cast's several targets (S6a Task 6: Hammer of the Righteous's chain; Spell::handle_delayed S l.4310–4385): `threat`
+   * on the one that lands first holds every target with its miss (_handle_immediate_phase's HandleThreatSpells at the first delayed
+   * handling); `finish` on the one that lands last holds whether any target was hit by a crit (_handle_finish_phase's FINISH procs, then
+   * finish's RemoveSpellMods). A single target's missile has no group and does all three at its landing. `explicit`: the cast's unit
+   * target (GetExplTargetUnit, for the scripts).
+   */
+  group?: { explicit: number; threat?: { unit: number; miss: boolean }[]; finish?: { crit: boolean } };
+}
 
 /**
  * A cast waiting on the caster's event queue (Unit::m_Events, a BasicEvent such as AuraMunchingQueue U l.15896–15933).

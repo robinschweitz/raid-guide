@@ -26,7 +26,7 @@ export interface SpecDef {
 export const SPECS: Readonly<Record<string, SpecDef>> = {
   "warrior:tank": { spec: "protection", premade: 2, self: [71] },          // Defensive Stance
   "warrior:melee": { spec: "fury", premade: 1, self: [2458] },             // Berserker Stance
-  "paladin:tank": { spec: "protection", premade: 1, self: [25780] },       // Righteous Fury
+  "paladin:tank": { spec: "protection", premade: 1, self: [25780, 31801, 5502] }, // Righteous Fury, Seal of Vengeance, Sense Undead [Fable, 5 Dec 2026]
   "paladin:healer": { spec: "holy", premade: 0, self: [] },
   "paladin:melee": { spec: "retribution", premade: 2, self: [] },
   "hunter:hunter": { spec: "marksmanship", premade: 1, self: [61847] },    // Aspect of the Dragonhawk
@@ -180,6 +180,12 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051],
   "deathknight:tank": [49930, 48982, 49921, 49909, 55262, 49924, 49941, 49938, 56815, 56222, 55233, 48792, 47528, 45529, 47568, 50842, 49895],
   "druid:healer": [48378, 48441, 48443, 48451, 18562, 29166, 50464, 53251, 48447, 17116, 22812, 2782],
+  // The Protection Paladin (S6a, docs/superpowers/plans/2026-12-05-prot-paladin-s6a.md), grown task by task: the judgements of Wisdom
+  // 53408, Light 20271 and Justice 53407 (spell_pal_judgement, PAL l.954–1022; Task 4); Holy Shield 48952 (Task 5); Shield of
+  // Righteousness 61411 and Hammer of the Righteous 53595 (Task 6); Consecration 48819, Avenger's Shield 48827, Exorcism 48801, Holy
+  // Wrath 48817, Hammer of Wrath 48806 (Task 7); the taunts Hand of Reckoning 62124 and Righteous Defense 31789 (Task 8). No fight enables
+  // him before S6c1 (casters.ts enableCasters reads the rotations, and he has none; HUMAN_SPECS lacks him).
+  "paladin:tank": [53408, 20271, 53407, 48952, 61411, 53595, 48819, 48827, 48801, 48817, 48806, 62124, 31789],
 };
 
 /**
@@ -218,11 +224,19 @@ export const REFERENCE_SPELLS: readonly number[] = [45648];
 export const DRUID_S3A_DATA: readonly number[] = [48441, 48443, 48451, 53251, 50464, 48378, 18562, 48447, 17116, 29166, 22812, 2782];
 
 /**
+ * The Protection Paladin's S6a spells exported as data only, ahead of the tasks that put them into KITS["paladin:tank"] or SCRIPT_CASTS
+ * (docs/superpowers/plans/2026-12-05-prot-paladin-s6a.md, as DRUID_S3A_DATA): tools/character-data.ts gives them their records with cast
+ * fields. This enables nothing. Each leaves the list when its task declares it: Consecration 48819 (Task 3's threat test) went into KITS in
+ * Task 7.
+ */
+export const PALADIN_S6A_DATA: readonly number[] = [];
+
+/**
  * The specs whose characters swing a weapon (stage S2: the Blood Death Knight). AzerothCore lets any player auto-attack
  * (CMSG_ATTACKSWING); the runner's kit check (runner.ts checkKit) adds the white swing's proc flags for these, and
  * swing.ts startAttack refuses the others, so a caster that never swings is not checked for melee procs.
  */
-export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank"]);
+export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "paladin:tank"]);
 
 /**
  * The names a spec's rotation uses (server/rotations/*.json, src/engine/rotation.ts), by KITS key: its casts (each a

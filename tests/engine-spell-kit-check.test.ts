@@ -57,20 +57,20 @@ test("a triggered spell whose positivity is not checked is an error at enable, n
   finally { POSITIVITY_CHECKED.add(12536); }
 });
 
-test("an unbuilt proc type on an aura the kit's casts reach is an error at enable (PROC_TRIGGER_DAMAGE 43)", (t) => {
-  const sheet = withMadeUpAura(t, { procFlags: 0x10000, aura: 43 });
-  assert.throws(() => enableCaster(mage(sheet)), /990101.*proc of aura type 43 is not built/);
+test("an unbuilt proc type on an aura the kit's casts reach is an error at enable (RAID_PROC_FROM_CHARGE 223; PROC_TRIGGER_DAMAGE 43 is built since S6a Task 5)", (t) => {
+  const sheet = withMadeUpAura(t, { procFlags: 0x10000, aura: 223 });
+  assert.throws(() => enableCaster(mage(sheet)), /990101.*proc of aura type 223 is not built/);
 });
 
 test("an aura whose proc flags the kit never raises is not a candidate: taken melee hits (as Molten Armor's) enable", (t) => {
   // TAKEN_MELEE_AUTO_ATTACK 0x8: the runner raises it nowhere, so the unbuilt type cannot be reached.
-  const sheet = withMadeUpAura(t, { procFlags: 0x8, aura: 43 });
+  const sheet = withMadeUpAura(t, { procFlags: 0x8, aura: 223 });
   enableCaster(mage(sheet));
 });
 
 test("an aura whose family mask no spell the kit casts meets is not a candidate (the T10 4P bonus 70748: Mirror Image only)", (t) => {
   const record = recordOf(ARCANE_CONCENTRATION)!;
-  const effects = record.effects.map((e) => ({ ...e, aura: 43 }));
+  const effects = record.effects.map((e) => ({ ...e, aura: 223 }));
   t.after(defineSpellForTest(MADE_UP, { ...record, effects }, { ...procOf(70748)!, procFlags: 0x10000 }));
   const sheet = premade();
   enableCaster(mage({ ...sheet, auras: [...sheet.auras, MADE_UP] }));

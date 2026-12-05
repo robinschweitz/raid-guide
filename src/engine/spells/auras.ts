@@ -91,6 +91,9 @@ function maxCharges(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
  * - Stacks (Aura::ModStackAmount SA l.1083–1113): a reapply of an aura with StackAmount 2 or more adds one, up to
  *   StackAmount; at the top too the timers and charges refresh (l.1101–1110), and the amounts are the base times
  *   the stacks (CalculateAmount SAE l.580; mods.ts auraEffectsOf). Each change of the stacks sends the aura event.
+ *   A stacking periodic-damage effect (Holy Vengeance 31803, S6a Task 4): its amount is the done bonus with stack 1, times the stacks
+ *   (SAE l.559–580); its reapply passes no periodicReset (S l.3250: StackAmount ≥ 2), so RefreshTimers → CalculatePeriodic(create
+ *   false) keeps its tick timer and sets the tick number to 0 (SAE l.659–668), the total from the new duration.
  * - The periodic kinds the runner ticks (cast.ts tick): PERIODIC_DAMAGE, OBS_MOD_HEALTH, OBS_MOD_POWER and
  *   PERIODIC_TRIGGER_SPELL, and PERIODIC_HEAL (S3a1). The first is `periodic`, any further one `periodicAlso`, each on its own timer
  *   (AuraEffect::Update SAE l.926–954). PERIODIC_DAMAGE and PERIODIC_HEAL take the done bonuses (SAE l.556–575); the others'
@@ -103,14 +106,13 @@ function maxCharges(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
  *   ACTIVATION_TIME mod) times the aura caster's UNIT_MOD_CAST_SPEED, each as int32 of the float product.
  * Not built (an error): AURA_UNIQUE, EXTRA_INITIAL_PERIOD, the PERIODIC_HASTE aura, an endless aura with the haste
  * attribute (int32(-1 × speed) is 0 there), two
- * periodic-damage effects in one spell, a stacking periodic-damage aura (a reapply keeps its tick timer, SAE
- * l.656–664). Left out: diminishing returns and the target's duration mods (Unit::ModSpellDuration), which a boss
+ * periodic-damage effects in one spell. Left out: diminishing returns and the target's duration mods (Unit::ModSpellDuration), which a boss
  * does not have against these spells.
  * `ctx` is the cast whose hit applies it (the spell mod taking spell through handle_delayed, S l.4320–4367).
  */
 /**
  * What applyAura does not build for the spell alone: AURA_UNIQUE, EXTRA_INITIAL_PERIOD, an endless aura with the haste
- * attribute, two periodic-damage effects, a stacking periodic-damage aura. The caster's PERIODIC_HASTE aura is checked
+ * attribute, two periodic-damage effects. The caster's PERIODIC_HASTE aura is checked
  * at the apply. runner.ts enableCaster runs this before a fight (cast.ts checkCastable).
  */
 export function checkAuraBuilt(spell: SpellInfo): void {
@@ -118,7 +120,6 @@ export function checkAuraBuilt(spell: SpellInfo): void {
   if (hasAttr(spell, ATTR.HASTE_AFFECTS_PERIODIC) && spell.cast.duration === -1) throw new Error(`spell ${spell.id}: an endless aura with SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC is not built in the runner`);
   const dots = spell.effects.filter((e) => e.effect === EFFECT.APPLY_AURA && e.aura === AURA.PERIODIC_DAMAGE).length;
   if (dots > 1) throw new Error(`spell ${spell.id}: two periodic-damage effects are not built in the runner`);
-  if (dots && spell.cast.stackAmount >= 2) throw new Error(`spell ${spell.id}: a stacking periodic-damage aura (its tick timer kept on a reapply, SAE l.656–664) is not built in the runner`);
 }
 
 /**
@@ -140,6 +141,8 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   const casterAuras = auraEffectsOf(caster);
   const stackMax = spell.cast.stackAmount;
   checkAuraBuilt(spell);
+  // A stun that lands (MOD_STUN 12: Holy Wrath's at a unit not immune to it; S6a Task 7): a stunned unit's AI, swings and casts are not built.
+  if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === 12)) throw new Error(`spell ${spell.id}: a stun on ${target.name} (MOD_STUN, UNIT_STATE_STUNNED) is not built`);
   if (casterAuras.some((x) => x.aura === PERIODIC_HASTE && isAffected(spell, x.family, x.classMask)))
     throw new Error(`spell ${spell.id}: the PERIODIC_HASTE aura (S l.3308, SAE l.650) is not built in the runner`);
   // SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC: the duration (S l.3307–3309) and each amplitude (SAE l.645–653) times
@@ -169,7 +172,14 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   if (stackMax >= 2) held.stacks = Math.min(stackMax, index >= 0 ? (held.stacks ?? 1) + 1 : 1);
   const stacks = held.stacks ?? 1;
   const amountsBefore = held.amounts;
+  const timersBefore = [held.periodic, ...(held.periodicAlso ?? [])].filter((p): p is Periodic => !!p);
   const { amounts: computed, timers } = calculateAmounts(world, caster, target, spell, held, at, rng, maxDuration, stacks, casterAuras, speed, ctx, amounts);
+  // A stacking aura's reapply (no periodicReset, S l.3250): a periodic-damage effect keeps its tick timer (CalculatePeriodic SAE l.665–668).
+  if (index >= 0 && stackMax >= 2)
+    for (const t of timers) {
+      const before = timersBefore.find((p) => p.effect === t.effect);
+      if (before && (t.kind === undefined || t.kind === AURA.PERIODIC_DAMAGE)) t.next = before.next;
+    }
   held.amounts = computed;
   if (timers[0]) held.periodic = timers[0]; else delete held.periodic;
   if (timers.length > 1) held.periodicAlso = timers.slice(1); else delete held.periodicAlso;
@@ -324,9 +334,10 @@ function periodicOf(caster: Unit, target: Unit, spell: SpellInfo, e: EffectData,
     return { amount, every, next: at + every, effect: e.i, crit, tick: 0, total, old: value * stacks, kind: PERIODIC_HEAL };
   }
   if (e.aura !== AURA.PERIODIC_DAMAGE) return { amount: value * stacks, every, next: at + every, effect: e.i, crit: 0, tick: 0, total, old: value * stacks, kind: e.aura };
-  const amount = damageDone(caster, target, spell, e.i, value, "dot", 1, ctx);
+  // SpellDamageBonusDone with stack 1, then × the stacks (SAE l.559–580); SetOldAmount(amount × stacks) before the bonus (l.553).
+  const amount = damageDone(caster, target, spell, e.i, value, "dot", 1, ctx) * stacks;
   const crit = casterAuras.some((x) => x.aura === AURA.ABILITY_PERIODIC_CRIT && isAffected(spell, x.family, x.classMask)) ? critDoneChance(caster, spell, ctx) : 0;
-  return { amount, every, next: at + every, effect: e.i, crit, tick: 0, total, old: value };
+  return { amount, every, next: at + every, effect: e.i, crit, tick: 0, total, old: value * stacks };
 }
 
 /** Aura::DropCharge → ModCharges(-1, mode) (SA l.1026–1046): its last charge takes it away. */

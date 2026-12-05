@@ -15,14 +15,14 @@ import type { Unit, World } from "../types.ts";
 import type { CreatureCombat } from "../boss.ts";
 import { isAttackable, unitDef } from "../units.ts";
 import { emit } from "../world.ts";
-import { range, unitRng, type Rng } from "../rng.ts";
+import { createRng, range, unitRng, type Rng } from "../rng.ts";
 import { addDamageThreat, applyDamage, attacked, takenModifier, type DamageExtra } from "../combat.ts";
 import { defensiveOfAura } from "../defensiveTable.ts";
 import { MODEL_DEFENSIVES } from "../defensiveModels.ts";
 import { totalAttackPower, weaponDamageRange, type Sheet, type Weapon } from "../character/sheet.ts";
-import { ATTR, creatureCombatOf, DMG_CLASS, EFFECT, hasAttr, moduleSpellInfo, recordOf, WEAPON_EFFECTS, type SpellInfo } from "./data.ts";
+import { ATTR, creatureCombatOf, DMG_CLASS, EFFECT, effectPoints, hasAttr, moduleSpellInfo, recordOf, WEAPON_EFFECTS, type SpellInfo } from "./data.ts";
 import { DIFFICULTY } from "./immunity.ts";
-import { addPct, applyModF, AURA, auraEffectsOf, auraProductF, auraSum, heldAmount, heldSum, isAffected, isControlled, OP, type CastContext } from "./mods.ts";
+import { addPct, applyModF, AURA, auraEffectsOf, auraProductF, auraSum, heldAmount, heldSum, isAffected, isControlled, OP, schoolThreatFactor, type CastContext } from "./mods.ts";
 import { calcValue, diseasesByCaster, effectValue, validateAttribute6 } from "./damage.ts";
 import { rollChance } from "./rolls.ts";
 import { absorbDamage } from "./absorb.ts";
@@ -92,30 +92,32 @@ export const isCasting = (unit: Unit): boolean => unit.cast !== null || !!caster
 
 /** m_modMeleeHitChance: a player's MOD_HIT_CHANCE and melee hit rating (the sheet's meleeHit) plus the held MOD_HIT_CHANCE; a creature's MOD_HIT_CHANCE. */
 const meleeHitOf = (unit: Unit): number => (unit.sheet ? f(f(unit.sheet.meleeHit) + heldSum(unit, AURA.MOD_HIT_CHANCE)) : auraSum(unit, AURA.MOD_HIT_CHANCE));
+/** m_modRangedHitChance (SS l.877–881): the sheet's, with the held MOD_HIT_CHANCE (as meleeHitOf). */
+const rangedHitOf = (unit: Unit): number => (unit.sheet ? f(f(unit.sheet.rangedHit) + heldSum(unit, AURA.MOD_HIT_CHANCE)) : auraSum(unit, AURA.MOD_HIT_CHANCE));
 
 /** Whether CURRENT_MELEE_SPELL holds a next-swing spell (U l.14958; swing.ts MeleeState.next). */
 const nextMeleeHeld = (unit: Unit): boolean => !!casterState(unit)?.melee.next;
 
 /**
  * Unit::MeleeSpellMissChance (U l.14949–14996) in percent, a float:
- * - the victim's GetUnitMissChance (U l.3591–3604): 5, less its MOD_ATTACKER_MELEE_HIT_CHANCE;
+ * - the victim's GetUnitMissChance (U l.3591–3604): 5, less its MOD_ATTACKER_MELEE_HIT_CHANCE (_RANGED_ for RANGED_ATTACK);
  * - + 19 for a white swing of a dual-wielder, unless the next-swing slot is full (l.14958–14961);
  * - the skill difference against a creature: 0.1 a point, past 10 points 1 + 0.4 each (l.14967–14970);
  * - the RESIST_MISS_CHANCE spell mod on 100, for a spell (l.14975–14982);
- * - less the attacker's m_modMeleeHitChance; 0 … 60.
- * SPELL_ATTR7_NO_ATTACK_MISS is 0.
+ * - less the attacker's m_modMeleeHitChance (m_modRangedHitChance for RANGED_ATTACK, l.14986–14989); 0 … 60.
+ * SPELL_ATTR7_NO_ATTACK_MISS is 0. `ranged`: RANGED_ATTACK (a ranged-class spell, the judgements; S6a Task 4).
  */
-export function meleeMissChance(_world: World, attacker: Unit, victim: Unit, _hand: Hand, skillDiff: number, spell?: SpellInfo, ctx?: CastContext): number {
+export function meleeMissChance(_world: World, attacker: Unit, victim: Unit, _hand: Hand, skillDiff: number, spell?: SpellInfo, ctx?: CastContext, ranged = false): number {
   creatureVictim(victim);
   if (spell && hasAttr(spell, ATTR.NO_ATTACK_MISS)) return 0;
-  let miss = f(5 - auraSum(victim, AURA.MOD_ATTACKER_MELEE_HIT_CHANCE));
-  if (!spell && attacker.sheet?.offHand && !nextMeleeHeld(attacker)) miss = f(miss + 19);
+  let miss = f(5 - auraSum(victim, ranged ? AURA_MOD_ATTACKER_RANGED_HIT_CHANCE : AURA.MOD_ATTACKER_MELEE_HIT_CHANCE));
+  if (!spell && !ranged && attacker.sheet?.offHand && !nextMeleeHeld(attacker)) miss = f(miss + 19);
   const diff = -skillDiff;
   miss = f(miss + (diff > 10 ? f(1 + f((diff - 10) * f(0.4))) : f(diff * f(0.1))));
   let hit = f(100);
   if (spell) hit = applyModF(attacker, spell, OP.RESIST_MISS_CHANCE, hit, ctx);
   miss = f(miss - f(hit - 100));
-  miss = f(miss - meleeHitOf(attacker));
+  miss = f(miss - (ranged ? rangedHitOf(attacker) : meleeHitOf(attacker)));
   return miss < 0 ? 0 : miss > 60 ? 60 : miss;
 }
 
@@ -440,7 +442,7 @@ const recordIcon = (spell: number): number | undefined => recordOf(spell)?.icon;
  * The class scripts count only for a spell: IsAffectedOnSpell(nullptr) is false (l.10061, SAE l.1093–1096), so a white
  * swing skips them.
  * Not built (errors when met): MOD_DAMAGE_DONE_VERSUS_AURASTATE (aura states), the class scripts above, Glacier Rot
- * (S4's Frost DK), an item-dependent percent aura on a non-physical school.
+ * (S4's Frost DK), a held item-dependent percent aura on a non-physical school (the sheet's passive ones count: their item fits).
  */
 export function meleeDamageDone(world: World, attacker: Unit, victim: Unit, damage: number, hand: Hand, spell: SpellInfo | null, school: number, ctx?: CastContext): number {
   if (!damage) return 0;
@@ -452,7 +454,9 @@ export function meleeDamageDone(world: World, attacker: Unit, victim: Unit, dama
   let mod = f(1);
   if (!(school & 1)) {
     const pct = auras.filter((e) => e.aura === AURA.MOD_DAMAGE_PERCENT_DONE && (e.misc & school) !== 0 && (!spell || validateAttribute6(spell, "direct")));
-    if (pct.some((e) => e.itemClass !== -1)) throw new Error(`${attacker.name}: an item-dependent MOD_DAMAGE_PERCENT_DONE on a non-physical melee hit (U l.10024–10035) is not built`);
+    // An item-dependent aura (U l.10030–10035) counts when its item fits, which the sheet's passive auras do (sheet.ts makes them active
+    // only so: One-Handed Weapon Specialization 20198 on Seal of Vengeance's holy 42463, S6a Task 4); a held one is not built.
+    if (pct.some((e) => e.itemClass !== -1 && !e.key.startsWith("p:"))) throw new Error(`${attacker.name}: a held item-dependent MOD_DAMAGE_PERCENT_DONE on a non-physical melee hit (U l.10024–10035) is not built`);
     mod = f(mod * pct.reduce((m, e) => f(m + f(f(m * e.amount) / 100)), f(1)));
   }
   mod = f(mod * auraProductF(attacker, AURA.MOD_DAMAGE_DONE_VERSUS, (e) => (e.misc & typeMask) !== 0 && (!spell || validateAttribute6(spell, "direct"))));
@@ -564,8 +568,8 @@ export function calculateSwing(world: World, attacker: Unit, victim: Unit, hand:
   return { outcome, damage: Math.max(0, damage), blocked, fullBlock };
 }
 
-/** ThreatManager::CalculateModifiedThreat without a spell (TM l.716–768): the damage × the attacker's MOD_THREAT for physical. */
-const meleeThreat = (attacker: Unit, damage: number, school: number): number => f(f(damage) * auraProductF(attacker, AURA.MOD_THREAT, (e) => (e.misc & school) !== 0));
+/** ThreatManager::CalculateModifiedThreat without a spell (TM l.716–768): the damage × the attacker's MOD_THREAT for the swing's school (mods.ts schoolThreatFactor). */
+const meleeThreat = (attacker: Unit, damage: number, school: number): number => f(f(damage) * schoolThreatFactor(attacker, school));
 
 /**
  * AttackerStateUpdate's white swing (U l.2842–2874): CalculateMeleeDamage, whose end absorbs a hit's damage above 0
@@ -796,7 +800,7 @@ function effectAmount(unit: Unit, spell: number, i: number): number | undefined 
  * - **the bonuses**: MeleeDamageBonusDone and MeleeDamageBonusTaken with the spell (l.3895–3896).
  * The weapon's second damage, Dancing Rune Weapon and SPELL_ATTR0_CU_SHARE_DAMAGE are not built.
  */
-export function weaponEffectDamage(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext, rng: Rng): number {
+export function weaponEffectDamage(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext, rng: Rng, amounts?: Readonly<Record<number, number>>): number {
   const hand = attackTypeOf(spell);
   const sheet = caster.sheet!;
   const w = weaponOfHand(caster, hand);
@@ -824,12 +828,19 @@ export function weaponEffectDamage(world: World, caster: Unit, target: Unit, spe
     else if (spell.icon === 1736) throw new Error(`spell ${spell.id}: Blood-Caked Strike (SE l.3759–3763) is not built (Blood-Caked Blade is not in the premade)`);
     else if (f0 & 0x1000000) totalPct = addPct(totalPct, diseasePct(false));
     else if (f1 & 0x20000000) spellBonus += Math.trunc(f(f(0.15) * totalAttackPower(sheet)));
-  } else if ([4, 7, 8, 9, 10, 11].includes(spell.family)) throw new Error(`spell ${spell.id}: EffectWeaponDmg's cases of family ${spell.family} (SE l.3594–3705) are not built`);
+  } else if (spell.family === 10) {
+    // The paladin's cases (SE l.3655–3669): Seal of Command Unleashed 20467's bonus (not reached in S6: no Seal of Command is held) and
+    // Divine Storm 53385's normalized damage; no other paladin spell has one.
+    if (spell.id === 20467) throw new Error(`spell ${spell.id}: Seal of Command Unleashed's bonus (SE l.3659–3662) is not built`);
+    if (spell.id === 53385) normalized = true;
+  } else if ([4, 7, 8, 9, 11].includes(spell.family)) throw new Error(`spell ${spell.id}: EffectWeaponDmg's cases of family ${spell.family} (SE l.3594–3705) are not built`);
   let weaponPct = f(100), fixed = 0;
+  // The cast's own base points (CastCustomSpell's SPELLVALUE_BASE_POINTn, CalcBaseValue SI l.525–531: CalcValue gives them back): Seal of
+  // Vengeance's 42463 (PAL l.1988).
   for (const e of spell.effects) {
-    if (e.effect === EFFECT.WEAPON_DAMAGE || e.effect === EFFECT.WEAPON_DAMAGE_NOSCHOOL) fixed += effectValue(caster, spell, e, rng, ctx);
-    else if (e.effect === EFFECT.NORMALIZED_WEAPON_DMG) { fixed += effectValue(caster, spell, e, rng, ctx); normalized = true; }
-    else if (e.effect === EFFECT.WEAPON_PERCENT_DAMAGE) weaponPct = f(f(weaponPct * effectValue(caster, spell, e, rng, ctx)) / 100);
+    if (e.effect === EFFECT.WEAPON_DAMAGE || e.effect === EFFECT.WEAPON_DAMAGE_NOSCHOOL) fixed += effectValue(caster, spell, e, rng, ctx, amounts?.[e.i]);
+    else if (e.effect === EFFECT.NORMALIZED_WEAPON_DMG) { fixed += effectValue(caster, spell, e, rng, ctx, amounts?.[e.i]); normalized = true; }
+    else if (e.effect === EFFECT.WEAPON_PERCENT_DAMAGE) weaponPct = f(f(weaponPct * effectValue(caster, spell, e, rng, ctx, amounts?.[e.i])) / 100);
   }
   const physical = (spell.school & 1) !== 0;
   if (physical && (fixed || spellBonus)) {
@@ -850,11 +861,66 @@ export function weaponEffectDamage(world: World, caster: Unit, target: Unit, spe
   return meleeDamageTaken(world, caster, target, damage, hand, spell, spell.school);
 }
 
+/**
+ * SpellTakenCritChance's early returns that set the chance outright (U l.9079–9093): Exorcism (SPELLFAMILY_PALADIN, Category 19, a magic
+ * spell) at a demon or undead victim (CREATURE_TYPEMASK_DEMON_OR_UNDEAD) is 100 (S6a Task 7); null otherwise. Flash of Light's Sacred
+ * Shield bonus (l.9080–9086) is a heal's.
+ */
+export function takenCritOverride(world: World, victim: Unit, spell: SpellInfo): number | null {
+  if (spell.family !== 10 || spell.cast.dmgClass !== DMG_CLASS.MAGIC || spell.cast.category !== 19 || (spell.familyFlags[0]! & 0x40000000)) return null;
+  return creatureTypeMask(world, victim) & ((1 << 2) | (1 << 5)) ? 100 : null;
+}
+
+/** Unit::GetShieldBlockValue(soft_cap, hard_cap) (Unit.h l.1190–1201), uint32: at or above the hard cap the mean of both caps; above the soft cap half the excess. */
+export function blockValueCapped(value: number, soft: number, hard: number): number {
+  if (value >= hard) return Math.trunc((soft + hard) / 2);
+  if (value > soft) return soft + Math.trunc((value - soft) / 2);
+  return value;
+}
+
+/**
+ * Shield of Righteousness's addition in EffectSchoolDMG (SE l.663–671; S6a Task 6), before the done bonus (l.677–684): CalculatePct(the
+ * block value capped at uint32(level × 29.5f) and uint32(level × 34.5f), Effects[EFFECT_1].CalcValue() without a caster: no spell mods)
+ * (Util.h l.52–55: T(base × float(pct) / 100.0f)). The block value is the sheet's with the held auras (avoidanceSheet). 64882's +225
+ * (the T8 protection 4P) is not in the premade: an error if held.
+ */
+export function shieldOfRighteousnessBonus(caster: Unit, spell: SpellInfo): number {
+  if (auraEffectsOf(caster).some((e) => e.spell === 64882 && e.i === 0)) throw new Error(`${caster.name}: 64882's +225 block value (SE l.668–669) is not built`);
+  const level = caster.level;
+  const bv = blockValueCapped(avoidanceSheet(caster).blockValue, Math.trunc(f(level * 29.5)), Math.trunc(f(level * 34.5)));
+  return Math.trunc(f(f(bv * fixedValue(null, spell, 1)) / 100));
+}
+
+/**
+ * Hammer of the Righteous's addition in EffectSchoolDMG (SE l.641–660; S6a Task 6), a player's, before the done bonus: the main hand's
+ * CalculateMinMaxDamage(BASE_ATTACK, normalized false, addTotalPct false) summed over the item's damage slots (SS l.544–559: slot 1 the
+ * item's second damage, unmodified), `average` their float mean, `count` CalculateSpellDamage of effect 2 (CalcValue with the caster's
+ * spell mods), then count × int32(average × 1000) / GetAttackTime(BASE_ATTACK), integer division.
+ */
+export function hammerOfTheRighteousBonus(caster: Unit, spell: SpellInfo): number {
+  if (caster.kind !== "player") return 0;
+  const w = weaponOfHand(caster, 0);
+  const [min, max] = weaponDamageRange(caster.sheet!, w, apMultiplier(w, false), false);
+  const minTotal = f(f(0 + min) + w.second[0]), maxTotal = f(f(0 + max) + w.second[1]);
+  const average = f(f(minTotal + maxTotal) / 2);
+  const count = fixedValue(caster, spell, 2);
+  return Math.trunc((count * Math.trunc(f(average * 1000))) / getAttackTime(caster, 0));
+}
+/** CalcValue of an effect without a roll (DieSides 0 or 1: calcValue draws nothing); a rolled one is not built here (whose stream). */
+function fixedValue(caster: Unit | null, spell: SpellInfo, i: number): number {
+  if (effectPoints(spell, i).dieSides > 1) throw new Error(`spell ${spell.id} effect ${i}: a rolled CalcValue in a paladin strike's addition is not built`);
+  return calcValue(caster, spell, i, createRng(0));
+}
+
 /** The result of a spell's hit roll at a target (SpellMissInfo): the S2a1 ones. */
 export type HitResult = "hit" | "miss" | "dodge" | "parry" | "immune";
 const WEAPON_EFFECT_IDS: ReadonlySet<number> = new Set([17, 31, 58, 121]);
 /** SPELL_ATTR0_CU_DIRECT_DAMAGE (SM l.3380–3388): a school-damage, weapon-damage or heal effect. */
 const isDirectDamage = (spell: SpellInfo): boolean => spell.effects.some((e) => e.effect === EFFECT.SCHOOL_DAMAGE || e.effect === 10 || WEAPON_EFFECT_IDS.has(e.effect));
+/** SPELL_AURA_MOD_ATTACKER_RANGED_HIT_CHANCE 185, SPELL_AURA_DEFLECT_SPELLS 287 (SpellAuraDefines.h l.248, l.350). */
+const AURA_MOD_ATTACKER_RANGED_HIT_CHANCE = 185, AURA_DEFLECT_SPELLS = 287;
+/** ITEM_SUBCLASS_MASK_WEAPON_RANGED (ItemTemplate.h l.367–369): bow 2, gun 3, thrown 16, crossbow 18. */
+const RANGED_WEAPON_SUBCLASSES = (1 << 2) | (1 << 3) | (1 << 16) | (1 << 18);
 /** MeleeHitOutcome's DODGE and PARRY (Unit.h l.297–301), which IGNORE_COMBAT_RESULT's misc names. */
 const MELEE_HIT_DODGE = 2, MELEE_HIT_PARRY = 4;
 
@@ -867,17 +933,28 @@ const MELEE_HIT_DODGE = 2, MELEE_HIT_PARRY = 4;
  * or the attacker's IGNORE_COMBAT_RESULT for the spell; nothing for SPELL_ATTR0_NO_ACTIVE_DEFENSE (l.3394–3396); a hit
  * for ALWAYS_HIT.
  * Not built (errors): a complete block (l.3392, no weapon spell has one), the victim's mechanic resist (l.3398–3401).
+ * A ranged-class spell (the judgements, S6a Task 4) rolls RANGED_ATTACK (l.3368–3371): its skill the level × 5 when it is not a ranged
+ * weapon spell (l.3374–3376), the ranged miss chance; then only the victim's DEFLECT_SPELLS in front (l.3404–3417), never a dodge or a
+ * parry. A ranged weapon spell (SpellInfo::IsRangedWeaponSpell SI l.1321–1326) is not built.
  */
 export function meleeSpellHit(world: World, rng: Rng, attacker: Unit, victim: Unit, spell: SpellInfo, ctx?: CastContext): HitResult {
   if (hasAttr(spell, ATTR.ALWAYS_HIT)) return "hit";
   creatureVictim(victim);
-  const skillDiff = weaponSkillOf(world, attacker, 0, victim) - levelForTarget(world, victim, attacker) * 5;
+  const ranged = spell.cast.dmgClass === 3;
+  if (ranged && (spell.family === 9 || (spell.itemSubclassMask & RANGED_WEAPON_SUBCLASSES) || hasAttr(spell, ATTR.USES_RANGED_SLOT)))
+    throw new Error(`spell ${spell.id}: a ranged weapon spell's hit roll (U l.3374–3378) is not built`);
+  const skillDiff = (ranged ? attacker.level * 5 : weaponSkillOf(world, attacker, 0, victim)) - levelForTarget(world, victim, attacker) * 5;
   const roll = range(rng, 0, 10000);
-  let tmp = Math.trunc(f(meleeMissChance(world, attacker, victim, 0, skillDiff, spell, ctx) * 100));
+  let tmp = Math.trunc(f(meleeMissChance(world, attacker, victim, 0, skillDiff, spell, ctx, ranged) * 100));
   if (roll < tmp) return "miss";
   if (hasAttr(spell, ATTR.COMPLETELY_BLOCKED) && !isDirectDamage(spell)) throw new Error(`spell ${spell.id}: a complete block (SPELL_MISS_BLOCK, U l.3392) is not built`);
   if (hasAttr(spell, ATTR.NO_ACTIVE_DEFENSE)) return "hit";
   if (auraEffectsOf(victim).some((e) => e.aura === AURA.MECHANIC_RESISTANCE)) throw new Error(`${victim.name}: the mechanic resist (U l.3398–3401) is not built`);
+  if (ranged) {
+    // In front and not stunned (l.3407): DEFLECT_SPELLS (none on the bosses: an error where held); then no dodge or parry (l.3416–3417).
+    if (auraEffectsOf(victim).some((e) => e.aura === AURA_DEFLECT_SPELLS)) throw new Error(`${victim.name}: DEFLECT_SPELLS (U l.3407–3414) is not built`);
+    return "hit";
+  }
   let canDodge = !hasAttr(spell, ATTR.NO_ATTACK_DODGE), canParry = !hasAttr(spell, ATTR.NO_ATTACK_PARRY);
   if (!hasInArc(victim, attacker, Math.PI)) canParry = false;
   const c = creatureOf(world, victim);

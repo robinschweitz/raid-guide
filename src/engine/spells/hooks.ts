@@ -9,6 +9,7 @@ import type { CastContext } from "./mods.ts";
 import type { AreaAura } from "./area.ts";
 import type { DamageExtra } from "../combat.ts";
 import type { MeleeOutcome } from "./meleeTable.ts";
+import type { CastRefusal } from "./castable.ts";
 
 /** AuraRemoveMode (SAD l.389–397); AURA_REMOVE_NONE is an aura still held. */
 export type RemoveMode = "default" | "cancel" | "enemySpell" | "expire" | "death";
@@ -95,6 +96,11 @@ export interface AuraScript {
  * (GetExplTargetUnit, Pestilence's); "prevent" is PreventHitDefaultEffect.
  */
 export interface SpellScript {
+  /**
+   * OnCheckCast (Spell::CallScriptCheckCastHandlers S l.6286, after the caster aura checks, before the dispel part): a refusal or null.
+   * `explicit`: GetExplTargetUnit. Righteous Defense's (PAL l.1137–1150; S6a Task 8).
+   */
+  checkCast?(world: World, caster: Unit, explicit: Unit | null): CastRefusal | null;
   effectHitTarget?: Record<number, (world: World, caster: Unit, target: Unit, spell: SpellInfo, value: number, at: number, explicit: Unit | null) => "prevent" | void>;
   /**
    * OnHit (Spell::CallScriptOnHitHandlers S l.2820): the hit damage after the launch, before the crit and the taken steps;
@@ -166,6 +172,8 @@ export const castHooks: {
   leaveAreas?: (world: World, unit: Unit) => void;
   /** Filled by areaAura.ts: a dying owner's area aura applications on the others go (its form and the form's passives go at its death). */
   leaveOwnedAreas?: (world: World, unit: Unit, at: number) => void;
+  /** Filled by cast.ts: a persistent area's PERIODIC_DAMAGE tick on one unit (area.ts tickArea; cast.ts areaDamageTick, S6a Task 7). */
+  areaDamageTick?: (world: World, caster: Unit, target: Unit, area: AreaAura, at: number) => void;
 } = {};
 
 /**

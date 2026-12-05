@@ -84,7 +84,8 @@ export function registerApplied(ctx: CastContext, key: string): void {
  * charges when the aura uses them, its spell's EquippedItemClass.
  */
 export interface AuraEffectView {
-  spell: number; aura: number; amount: number; misc: number; miscB: number; source: number; family: number; classMask: [number, number, number];
+  /** `i`: the effect's index in its spell (AuraEffect::GetEffIndex; S6a Task 4: the paladin scripts' GetAuraEffect(…, EFFECT_n)). */
+  spell: number; i: number; aura: number; amount: number; misc: number; miscB: number; source: number; family: number; classMask: [number, number, number];
   key: string; charges?: number; itemClass: number;
 }
 
@@ -129,7 +130,7 @@ function heldViews(unit: Unit, out: AuraEffectView[], keep: (aura: number) => bo
     if (!record) continue;
     const key = auraKey(unit.id, aura);
     for (const e of appliedEffects(unit, aura, record)) if (e.aura && keep(e.aura)) out.push({
-      spell: aura.spell, aura: e.aura, amount: heldAmount(aura, e), misc: e.misc, miscB: e.miscB, source: aura.source, family: record.family,
+      spell: aura.spell, i: e.i, aura: e.aura, amount: heldAmount(aura, e), misc: e.misc, miscB: e.miscB, source: aura.source, family: record.family,
       classMask: e.classMask, key, itemClass: record.itemClass, ...(aura.charges !== undefined ? { charges: aura.charges } : {}),
     });
   }
@@ -214,6 +215,16 @@ export const heldSum = (unit: Unit, aura: number, keep: (e: AuraEffectView) => b
  */
 export const auraProductF = (unit: Unit, aura: number, keep: (e: AuraEffectView) => boolean = () => true): number =>
   totalMultiplier(auraEffectsOf(unit).filter((e) => e.aura === aura && keep(e)), (m, a) => addPct(m, a), 1);
+
+/**
+ * The threatening unit's threat modifier for a school mask (ThreatManager::CalculateModifiedThreat TM l.729–766): one school reads
+ * _singleSchoolModifiers, built from GetTotalAuraMultiplierByMiscMask(SPELL_AURA_MOD_THREAT, 1 << school) (UpdateMySpellSchoolModifiers
+ * l.836–841); several schools the same multiplier for the mask (l.755–765); no spell, SPELL_SCHOOL_MASK_NORMAL (l.731). Each MOD_THREAT
+ * aura whose misc shares a bit with the mask multiplies (100 + amount) / 100 in float (AddPct on a float 1.0f). Righteous Fury 25780's
+ * +80 holy (S6a Task 3). Here beside auraProductF and re-exported by threat.ts [Fable, 5 Dec 2026: the school threat in threat.ts],
+ * because damage.ts importing threat.ts would close a load cycle (threat.ts → cast.ts → damage.ts).
+ */
+export const schoolThreatFactor = (unit: Unit, school: number): number => auraProductF(unit, AURA.MOD_THREAT, (e) => (e.misc & school) !== 0);
 
 /** SpellInfo::IsAffected (SI l.1338–1350): family 0 affects all; else the family and, when set, the mask. */
 export function isAffected(spell: { family: number; familyFlags: [number, number, number] }, family: number, mask: [number, number, number]): boolean {

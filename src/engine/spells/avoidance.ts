@@ -8,7 +8,8 @@
 //   same StatSystem lines): the held aura is folded into the sheet as one more of its buffs, with its stacks (SAE l.580),
 //   sheetOf of the sheet's own input, the way tests/engine-dk-parity-stats.test.ts folded it before. One formula, not a second.
 // What the creature table and the class scripts read of a player's avoidance (realDodge, realParry, missFromDefense, block,
-// defense, resilience) comes from avoidanceSheet. The other held auras that would change those numbers are not built: errors.
+// defense, resilience) comes from avoidanceSheet. The held percents and stats are character/held.ts's (S6a Task 2); the other held
+// auras that would change those numbers are not built: errors.
 
 import type { Aura, Unit } from "../types.ts";
 import { sheetMemo, type CharacterInput, type Sheet } from "../character/sheet.ts";
@@ -42,19 +43,23 @@ const AVOIDANCE = ["realDodge", "realParry", "missFromDefense", "block", "defens
  * - a held aura the sheet already holds as a passive (it would count twice);
  * - a held amount other than the sheet's for that effect times its stacks (a caster's spell mods: not built);
  * - a sheet that is not its input's on these numbers (a test's or a view's changed sheet would be lost);
- * - the other held auras that would change them: MOD_PARRY_PERCENT, MOD_DODGE_PERCENT, MOD_BLOCK_PERCENT, MOD_SKILL and
- *   MOD_SKILL_TALENT of Defense, the agility auras (dodge from agility, Player::GetDodgeFromAgility P l.5301) and
- *   MOD_RATING_FROM_STAT.
+ * - the other held auras that would change them and that character/held.ts has not folded into the sheet's input (S6a Task 2:
+ *   MOD_PARRY_PERCENT, MOD_DODGE_PERCENT, MOD_BLOCK_PERCENT and a MOD_STAT of agility are folded there): MOD_SKILL and
+ *   MOD_SKILL_TALENT of Defense, MOD_PERCENT_STAT and MOD_TOTAL_STAT_PERCENTAGE of agility (dodge from agility,
+ *   Player::GetDodgeFromAgility P l.5301), MOD_STAT of all stats, and MOD_RATING_FROM_STAT.
  */
 export function avoidanceSheet(unit: Unit): Sheet {
   const sheet = unit.sheet;
   if (!sheet) throw new Error(`${unit.name}: a player's avoidance without a sheet is not built`);
   const { sheet: _sheet, ...held } = unit;
-  const hit = auraEffectsOf(held).find((e) =>
+  // What character/held.ts folded is in the sheet's input already (S6a Task 2): the held block, dodge and parry percents, and a held
+  // MOD_STAT of one stat (agility's dodge through the same sheet).
+  const heldFolded = new Set((sheet.input.held ?? []).map((h) => h.spell));
+  const hit = auraEffectsOf(held).find((e) => !heldFolded.has(e.spell) && (
     e.aura === AURA.MOD_PARRY_PERCENT || e.aura === AURA.MOD_DODGE_PERCENT || e.aura === AURA.MOD_BLOCK_PERCENT
     || ((e.aura === AURA.MOD_SKILL || e.aura === AURA.MOD_SKILL_TALENT) && e.misc === SKILL_DEFENSE)
     || ((e.aura === AURA.MOD_STAT || e.aura === AURA.MOD_PERCENT_STAT || e.aura === AURA.MOD_TOTAL_STAT_PERCENTAGE) && (e.misc === STAT_AGILITY || e.misc === -1))
-    || e.aura === AURA.MOD_RATING_FROM_STAT);
+    || e.aura === AURA.MOD_RATING_FROM_STAT));
   if (hit) throw new Error(`${unit.name} holds aura ${hit.spell} (aura type ${hit.aura}), which changes its avoidance in the fight: not built (spells/avoidance.ts folds held ratings only)`);
   const fold = unit.auras.filter((a) => ratingEffects(a).length > 0);
   if (!fold.length) return sheet;

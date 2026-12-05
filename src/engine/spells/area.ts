@@ -15,7 +15,7 @@ import type { Unit, World } from "../types.ts";
 import type { Point } from "../geometry.ts";
 import { emit, inWorld } from "../world.ts";
 import { isAttackable } from "../units.ts";
-import { hasAttr, scriptNamesOf, type EffectData, type SpellInfo } from "./data.ts";
+import { hasAttr, scriptNamesOf, spellInfo, type EffectData, type SpellInfo } from "./data.ts";
 import { applyModF, auraEffectsOf, isAffected, OP, type CastContext } from "./mods.ts";
 import { calcValue } from "./damage.ts";
 import { auraDurations, PERIODIC_HASTE } from "./auras.ts";
@@ -25,7 +25,7 @@ import { casterState, type CasterState } from "./state.ts";
 
 const f = Math.fround;
 /** UPDATE_TARGET_MAP_INTERVAL (SA l.45); SPELL_AURA_PERIODIC_DUMMY 226 (SAD). */
-const MAP_INTERVAL = 500, PERIODIC_DUMMY = 226;
+const MAP_INTERVAL = 500, PERIODIC_DUMMY = 226, PERIODIC_DAMAGE = 3;
 /** AttributesEx5 SPELL_ATTR5_EXTRA_INITIAL_PERIOD (SharedDefines.h l.564): Death and Decay 49938 has it (Ex5 0x200, read 23 Nov 2026). */
 const EXTRA_INITIAL_PERIOD = { ex: 5, bit: 0x00000200 }, HASTE_AFFECTS_PERIODIC = { ex: 5, bit: 0x00002000 };
 
@@ -40,10 +40,17 @@ export interface AreaAura {
   targets: number[]; mapAt: number;
 }
 
-/** What the runner does not build for a persistent area aura: an aura type other than PERIODIC_DUMMY, or one without a script's OnEffectPeriodic. */
+/**
+ * What the runner does not build for a persistent area aura: an aura type other than PERIODIC_DUMMY (with a script's OnEffectPeriodic) and
+ * PERIODIC_DAMAGE (Consecration 48819, S6a Task 7: HandlePeriodicDamageAurasTick, cast.ts areaDamageTick; a script on it is not built).
+ */
 export function checkAreaBuilt(spell: SpellInfo, e: EffectData): void {
-  if (e.aura !== PERIODIC_DUMMY) throw new Error(`spell ${spell.id}: a persistent area aura of type ${e.aura} is not built`);
-  if (!scriptNamesOf(spell.id).some((name) => auraScripts[name]?.effectPeriodic?.[e.i])) throw new Error(`spell ${spell.id}: a persistent area aura's PERIODIC_DUMMY without a script's OnEffectPeriodic is not built`);
+  if (e.aura === PERIODIC_DAMAGE) {
+    if (scriptNamesOf(spell.id).length) throw new Error(`spell ${spell.id}: a script on a persistent area's PERIODIC_DAMAGE is not built`);
+  } else {
+    if (e.aura !== PERIODIC_DUMMY) throw new Error(`spell ${spell.id}: a persistent area aura of type ${e.aura} is not built`);
+    if (!scriptNamesOf(spell.id).some((name) => auraScripts[name]?.effectPeriodic?.[e.i])) throw new Error(`spell ${spell.id}: a persistent area aura's PERIODIC_DUMMY without a script's OnEffectPeriodic is not built`);
+  }
   if (spell.effects.filter((x) => x.effect === e.effect).length !== 1) throw new Error(`spell ${spell.id}: a persistent area aura with more than one effect is not built`);
   if (hasAttr(spell, HASTE_AFFECTS_PERIODIC)) throw new Error(`spell ${spell.id}: a persistent area aura with SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC is not built`);
 }
@@ -128,6 +135,11 @@ export function tickArea(world: World, caster: Unit, area: AreaAura, at: number)
     // A despawned unit (out of the world, alive false) is skipped until the next map update drops it.
     const unit = world.units[id];
     if (!unit?.alive) continue;
+    if (spellInfo(area.spell).effects.find((e) => e.i === area.effect)!.aura === PERIODIC_DAMAGE) {
+      if (!castHooks.areaDamageTick) throw new Error(`area ${area.spell}: cast.ts's areaDamageTick is not registered`);
+      castHooks.areaDamageTick(world, caster, unit, area, at);
+      continue;
+    }
     for (const name of scriptNamesOf(area.spell)) {
       const hook = auraScripts[name]?.effectPeriodic?.[area.effect];
       // The default tick (HandlePeriodicDummyAuraTick's by-id cases) is not built: the hook must prevent it.

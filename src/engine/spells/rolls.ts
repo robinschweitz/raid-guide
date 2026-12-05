@@ -71,6 +71,8 @@ export function critChance(caster: Unit, victim: Unit, spell: SpellInfo, ctx?: C
   return chance;
 }
 
+/** ITEM_SUBCLASS_MASK_WEAPON_RANGED (ItemTemplate.h l.367–369). */
+const RANGED_WEAPONS = (1 << 2) | (1 << 3) | (1 << 16) | (1 << 18);
 /**
  * The damage classes critDoneChance does not build, in its order (a spell that cannot crit or is of damage
  * class NONE never gets there): an error. runner.ts enableCaster runs it before a fight (cast.ts checkCastable).
@@ -78,6 +80,8 @@ export function critChance(caster: Unit, victim: Unit, spell: SpellInfo, ctx?: C
 export function checkCritBuilt(spell: SpellInfo): void {
   if (hasAttr(spell, ATTR.CANT_CRIT) || spell.cast.dmgClass === DMG_CLASS.NONE) return;
   if (spell.cast.dmgClass === DMG_CLASS.MELEE) return; // melee.ts meleeSpellCritChance
+  // A ranged-class spell that is not a ranged weapon spell rolls the melee crit (BASE_ATTACK, S l.636–638; S6a Task 7): meleeSpellCritChance.
+  if (spell.cast.dmgClass === DMG_CLASS.RANGED && !(spell.family === 9 || (spell.itemSubclassMask & RANGED_WEAPONS) || hasAttr(spell, ATTR.USES_RANGED_SLOT))) return;
   if (spell.cast.dmgClass !== DMG_CLASS.MAGIC) throw new Error(`spell ${spell.id}: crit of damage class ${spell.cast.dmgClass} is not built yet`);
 }
 
@@ -92,6 +96,8 @@ export function critDoneChance(caster: Unit, spell: SpellInfo, ctx?: CastContext
   if (!caster.sheet) return -100;
   checkCritBuilt(spell);
   if (hasAttr(spell, ATTR.CANT_CRIT)) return 0;
+  // A ranged-class spell's crit is the melee one (BASE_ATTACK): melee.ts meleeSpellCritChance, never this magic part.
+  if (spell.cast.dmgClass === DMG_CLASS.RANGED) throw new Error(`spell ${spell.id}: crit of damage class 3 in the magic part is not built yet (melee.ts meleeSpellCritChance)`);
   if (spell.cast.dmgClass === DMG_CLASS.NONE) return 0; // U l.8966–8970
   // A physical-school magic spell has no base crit (U l.8910–8911), but the flat CRITICAL_CHANCE spell mods still
   // apply to its 0 (U l.8974–8976; a percent mod has no base to act on, P l.10075). No crit aura registers.

@@ -53,15 +53,16 @@ function heldHealth(unit: Unit): number {
 }
 
 /**
- * The checks of a MOD_STAT aura that comes, goes or restacks on `unit`: a sheet unit, stamina only. Another stat (or misc −1,
- * all of them) changes the attack power, the dodge, the crit or the mana in the fight: not built, an error. So is a stamina
- * aura the sheet already holds as a passive (it would count twice).
+ * The checks of a MOD_STAT aura that comes, goes or restacks on `unit`: a sheet unit, stamina. Another single stat is
+ * character/held.ts's (S6a Task 2: the sheet made again with it); all stats at once (misc −1) is not built, an error. So is a
+ * stamina aura the sheet already holds as a passive (it would count twice).
  */
 function staminaAura(unit: Unit, aura: Aura): boolean {
   const effects = modStats(aura);
   if (!effects.length) return false;
   for (const e of effects)
-    if (e.misc !== STAT_STAMINA) throw new Error(`${unit.name}: aura ${aura.spell}'s MOD_STAT of stat ${e.misc} held in the fight is not built (only stamina, spells/stamina.ts)`);
+    if (e.misc === -1) throw new Error(`${unit.name}: aura ${aura.spell}: a held MOD_STAT of all stats is not built (spells/stamina.ts, character/held.ts)`);
+  if (!effects.some((e) => e.misc === STAT_STAMINA)) return false;
   if (!unit.sheet) throw new Error(`${unit.name}: aura ${aura.spell}'s MOD_STAT of stamina on a unit without a sheet is not built`);
   if (unit.sheet.auras.includes(aura.spell)) throw new Error(`${unit.name}: aura ${aura.spell} is a sheet passive and a fight aura at once: its stamina would count twice`);
   return true;

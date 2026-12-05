@@ -10,11 +10,12 @@ import type { Role } from "../src/engine/types.ts";
 // talents and glyphs, the gear, the buffs it then held), read through the reference client. Gems and
 // enchants cannot be put on by command, so both sides go without them. The characters: Valdris (Human
 // Death Knight, as in the raid), Paritymag (Gnome Mage, like Almaamanar) and Paritydru (Night Elf Druid,
-// like Khaonan): the owner's first characters.
+// like Khaonan): the owner's first characters; Paritypal (Dwarf Paladin, like Durgur; S6a Task 1).
 const REFERENCE: readonly { key: string; race: number }[] = [
   { key: "deathknight:tank", race: 1 },
   { key: "mage:ranged", race: 7 },
   { key: "druid:healer", race: 4 },
+  { key: "paladin:tank", race: 3 }, // Paritypal: a Dwarf, like Durgur (training/Looks.ts)
 ];
 const spells = (data as unknown as { spells: Record<string, unknown> }).spells;
 
@@ -46,8 +47,11 @@ for (const { key, race } of REFERENCE) {
     for (const [name, ours, theirs] of percents) assert.ok(Math.abs(ours - theirs) < 0.015, `${name}: ours ${ours}, the server's ${theirs}`);
     // The main hand's damage range as the server sends it (UNIT_FIELD_MINDAMAGE/MAXDAMAGE, UnitDamage 0x610860), for the
     // melee specs (S2a1); the fixture must carry it.
+    // Not yet the paladin's: the server's range is 0.3 lower, its GetAPMultiplier reading GetAttackTime 2599 (Unit.h l.923–927: the
+    // hasted field over m_modAttackSpeedPct, both moved by each haste rating update's ApplyPercentModFloatVar, U l.13129–13149, as the
+    // items went on one by one), where the sheet's single application gives 2600 (S6a Task 1; an open point for S6b).
     if (key === "deathknight:tank") {
-      assert.ok(f["minDamage"] !== undefined && f["maxDamage"] !== undefined, "the fixture lacks the weapon's damage: node tools/parity-character.ts read deathknight:tank");
+      assert.ok(f["minDamage"] !== undefined && f["maxDamage"] !== undefined, "the fixture lacks the weapon's damage: node tools/parity-character.ts read " + key);
       assert.ok(Math.abs(s.mainHand!.minDamage - f["minDamage"]!) < 0.01, `min damage: ours ${s.mainHand!.minDamage}, the server's ${f["minDamage"]}`);
       assert.ok(Math.abs(s.mainHand!.maxDamage - f["maxDamage"]!) < 0.01, `max damage: ours ${s.mainHand!.maxDamage}, the server's ${f["maxDamage"]}`);
     }

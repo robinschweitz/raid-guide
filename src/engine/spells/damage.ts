@@ -13,7 +13,7 @@
 import type { Unit } from "../types.ts";
 import { range, type Rng } from "../rng.ts";
 import { ATTR, AURA_EFFECTS, bonusOf, DISPEL, DMG_CLASS, effectPoints, hasAttr, POWER, recordHasAttr, recordOf, threatPctOf, type EffectData, type SpellInfo, type SpellRecord } from "./data.ts";
-import { addPct, applyModF, auraEffectsOf, auraProductF, auraSum, AURA, heldAmount, isAffected, OP, spellMod, type AuraEffectView, type CastContext } from "./mods.ts";
+import { addPct, applyModF, auraEffectsOf, auraProductF, auraSum, AURA, heldAmount, isAffected, OP, schoolThreatFactor, spellMod, type AuraEffectView, type CastContext } from "./mods.ts";
 import { defensiveOfAura } from "../defensiveTable.ts";
 import { MODEL_DEFENSIVES } from "../defensiveModels.ts";
 import { totalAttackPower } from "../character/sheet.ts";
@@ -117,7 +117,8 @@ export function calcValue(caster: Unit | null, record: SpellRecord & { id: numbe
  * uint32 of maxHp × 35.0f / 100.0f, U l.639, Unit.h l.1130 and l.1135). IGNORE_CASTER_MODIFIERS gives 1
  * (U l.8214).
  * The equipped-item filter of MOD_DAMAGE_PERCENT_DONE (U l.8238–8256) is built for the sheet's passive auras (below).
- * The Death Knight's Improved Icy Touch (U l.8519–8524) is built; Glacier Rot (l.8526–8529) is an error.
+ * The Death Knight's Improved Icy Touch (U l.8519–8524) is built; Glacier Rot (l.8526–8529) is an error. The paladin's Judgement of
+ * Vengeance (l.8463–8479) is built (S6a Task 4).
  * Not built, as no kit spell or aura meets them: MOD_DAMAGE_DONE_VERSUS (creature types, U l.8259),
  * _VERSUS_AURASTATE (U l.8266), the other classes' scripted cases, Ice Lance, Torment the Weak (needs a
  * snared target, U l.8424–8428).
@@ -160,6 +161,13 @@ function pctDone(caster: Unit, victim: Unit, spell: SpellInfo, kind: "direct" | 
     }
     if ((spell.familyFlags[0] & 0x2 || spell.familyFlags[1] & 0x6) && dummyOf(196))
       throw new Error(`spell ${spell.id}: Glacier Rot (U l.8526–8529) is not built (S4's Frost DK)`);
+  }
+  // Judgement of Vengeance / of Corruption (U l.8463–8479, S6a Task 4): SPELLFAMILY_PALADIN, flags[1] 0x400000 and SpellIconID 2292: the
+  // stacks of the first of the victim's PERIODIC_DAMAGE effects that is Holy Vengeance 31803 or Blood Corruption 53742 cast by the caster,
+  // AddPct(DoneTotalMod, 10 × stacks).
+  if (spell.family === 10 && (spell.familyFlags[1]! & 0x400000) && spell.icon === 2292) {
+    const dot = victim.auras.find((a) => (a.spell === 31803 || a.spell === 53742) && a.source === caster.id && recordOf(a.spell)?.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.PERIODIC_DAMAGE));
+    if (dot) mod = addPct(mod, 10 * (dot.stacks ?? 1));
   }
   return mod;
 }
@@ -241,7 +249,10 @@ export function damageDone(caster: Unit, victim: Unit, spell: SpellInfo, index: 
   const scripted = apCoeffMod(caster, spell, victim);
   if (apCoefficient > 0) {
     if (!caster.sheet) throw new Error(`spell ${spell.id}: an attack-power coefficient needs the caster's sheet`);
-    if (spell.cast.dmgClass === DMG_CLASS.RANGED) throw new Error(`spell ${spell.id}: a ranged spell's attack-power coefficient is not built`);
+    // RANGED_ATTACK only for a ranged weapon spell that is not melee (U l.8661, l.8673); a ranged-class spell otherwise reads BASE_ATTACK
+    // (Avenger's Shield, Hammer of Wrath: S6a Task 7).
+    if (spell.cast.dmgClass === DMG_CLASS.RANGED && (spell.family === 9 || (spell.itemSubclassMask & ((1 << 2) | (1 << 3) | (1 << 16) | (1 << 18))) || hasAttr(spell, ATTR.USES_RANGED_SLOT)))
+      throw new Error(`spell ${spell.id}: a ranged weapon spell's attack-power coefficient (RANGED_ATTACK, U l.8661) is not built`);
     const ap = f(auraSum(victim, MELEE_ATTACK_POWER_ATTACKER_BONUS) + totalAttackPower(caster.sheet));
     apShare = Math.trunc(f(f(f(f(apCoefficient) * stack) * scripted.mod) * ap));
   }
@@ -315,7 +326,7 @@ export function critDamage(caster: Unit, _victim: Unit, spell: SpellInfo, damage
  * not auto-repeat, the CASTING_TIME spell mod (int32), then int32(float(time) × UNIT_MOD_CAST_SPEED) for
  * magic spells and for class NONE with SPELL_HASTE_AFFECTS_PERIODIC; at least 0. The cast speed's float is
  * castSpeedOf's (a 1 ms difference from the server is possible there).
- * Not built (an error): ranged-slot and ranged spells (× the ranged attack speed, O l.3532). Left out: the
+ * Not built (an error): ranged-slot spells, and ranged spells with a cast time (× the ranged attack speed, O l.3532). Left out: the
  * instant-cast cheat, mounts.
  */
 export function castTimeOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
@@ -325,7 +336,9 @@ export function castTimeOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): n
   time = Math.trunc(applyModF(caster, spell, OP.CASTING_TIME, time, ctx));
   const dmgClass = spell.cast.dmgClass;
   if (dmgClass === DMG_CLASS.MAGIC || (dmgClass === DMG_CLASS.NONE && hasAttr(spell, ATTR.HASTE_AFFECTS_PERIODIC))) time = Math.trunc(f(f(time) * castSpeedOf(caster)));
-  else if (dmgClass === DMG_CLASS.RANGED) throw new Error(`spell ${spell.id}: ranged cast times are not built yet`);
+  // A ranged spell's time × m_modAttackSpeedPct[RANGED_ATTACK] (O l.3532–3534): an instant stays 0 (the judgements, S6a Task 4); a
+  // ranged spell with a cast time is not built (the ranged attack speed).
+  else if (dmgClass === DMG_CLASS.RANGED && time !== 0) throw new Error(`spell ${spell.id}: ranged cast times are not built yet`);
   return Math.max(0, time);
 }
 
@@ -408,5 +421,5 @@ export function threatOf(caster: Unit, spell: SpellInfo, damage: number, ctx?: C
   const pct = threatPctOf(spell.id);
   if (pct !== 1) threat = f(threat * f(pct));
   threat = applyModF(caster, spell, OP.THREAT, threat, ctx);
-  return f(threat * auraProductF(caster, AURA.MOD_THREAT, (e) => (e.misc & spell.school) !== 0));
+  return f(threat * schoolThreatFactor(caster, spell.school));
 }

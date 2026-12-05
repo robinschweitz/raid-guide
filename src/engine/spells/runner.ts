@@ -66,6 +66,8 @@ import { canCast, lacksPower, planCast, targetFits, type Intent } from "./castab
 import { checkTimersSuspended, initMelee, runSwing, swingDue } from "./swing.ts";
 // The stamina aura held in the fight registers its aura hooks (S2c1 Task 8).
 import "./stamina.ts";
+// The held auras that move a runner's sheet (S6a Task 2): its listener registers at import.
+import "../character/held.ts";
 import { EFFECT_CASTS } from "./scripts/casts.ts";
 import { removeArea, tickArea, updateTargets } from "./area.ts";
 import { updateAreaTargets } from "./areaAura.ts";
@@ -307,11 +309,13 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  * - Heroic Deathwhisper's taunt immunity [Fable, 23 Nov 2026]: her creature_immunities row −287 (ATTACK_ME, MOD_TAUNT) holds it
  *   from her spawn (Creature.cpp l.700); the module's tauntImmune is derived from it (spells/data.ts templateTauntImmune),
  *   no second flag; her script's Reset (boss_lady_deathwhisper.cpp l.260–261) does not lift it. Open against Rising Gods.
- * - Stamina is held in the fight (spells/stamina.ts); other stats held in the fight (agility, all stats) are errors.
+ * - Stamina is held in the fight (spells/stamina.ts); one other stat held in the fight moves the sheet (character/held.ts, S6a
+ *   Task 2); all stats held at once (misc −1) are an error.
  * - Held avoidance: a rating aura held in the fight (MOD_RATING of defence, dodge, parry, block, melee crit taken: the Runestrike
  *   relic's Precognition 71229) is folded into the sheet as a buff with its stacks (spells/avoidance.ts, sheetOf's own
- *   StatSystem formula); MOD_DODGE_PERCENT, MOD_PARRY_PERCENT, MOD_BLOCK_PERCENT, Defense skill, agility and
- *   MOD_RATING_FROM_STAT held in the fight are errors.
+ *   StatSystem formula); MOD_DODGE_PERCENT, MOD_PARRY_PERCENT, MOD_BLOCK_PERCENT and MOD_STAT held in the fight are folded into
+ *   the sheet's input (character/held.ts, S6a Task 2); Defense skill, agility percents and MOD_RATING_FROM_STAT held in the fight
+ *   are errors.
  * - The models' threat cap (bots.ts, 90 % of the holder's) applies only while the boss targets a tank; mod-playerbots compares
  *   with the group's highest tank threat whatever the boss's victim (PB Ai/Base/Value/ThreatValues.cpp ThreatValue::Calculate).
  *   During Marrowgar's Bone Storm (no victim) the model damage dealers pass a runner tank's threat (S2c1 Task 12's finding).
@@ -376,6 +380,16 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  *   owner's call; whether IsCurrentSpell (0x806030) counts 0xd3f4e4 is not traced.
  * - spellRange.ts moved from src/world/ (S3c2 Task 0); Task 1 corrected its 0x100 test (AttributesEx6 >> 3 & 1, 0x80bf38, 0x80984b).
  * - The mage is in HUMAN_SPECS without a bar: choosing him throws (actionBar.ts barOf), and the start page keeps him "soon".
+ * Not in S6, with the reasons (docs/superpowers/specs/2026-12-05-prot-paladin-s6-design.md, plan -s6a.md):
+ * - Seal of Command and its cleave: the talent 20375 teaches the seal, which Durgur does not wear (he wears Seal of Vengeance), so
+ *   spell_pal_seal_of_command_aura (PAL l.178–229) and the JotJ cleave (PAL l.996–1010) are not reached; the judgement script throws if
+ *   a Seal of Command is held. A deviation from the guide's AoE part.
+ * Open points S6a adds:
+ * - Vindication 26017 comes through its own proc (spell_proc −9452, PPM 3) and as Hand of Reckoning's precast aura (S l.9183–9202,
+ *   l.3363–3376, cast.ts doTriggersOnSpellHit; Task 8). The precast's spell is chosen at the hit, not at the cast's prepare (l.4047): the
+ *   same unless the caster's procs change between them.
+ * - MELEE_SPECS holds paladin:tank from Task 4 (the seal's white swings in the lab), not S6c1 as the spec has it: it changes no fight,
+ *   because only enabled bots swing (bots.ts) and Durgur has no rotation before S6c1.
  */
 function checkKit(unit: Unit, kit: readonly number[]): void {
   const where = (what: string, run: () => void): void => {
