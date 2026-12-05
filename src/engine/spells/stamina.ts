@@ -80,6 +80,16 @@ function setMaxHealth(unit: Unit, before: number, stamina: number): void {
 }
 
 /**
+ * The unit's maximum after its sheet changes from `before` to `after` (a received buff came or went, character/received.ts): the
+ * difference the two sheets give with the unit's held stamina and other fight parts (heldStamina, heldHealth), so a module's modelled
+ * health stays (as setMaxHealth does).
+ */
+export function maxHealthAfter(unit: Unit, before: Sheet, after: Sheet): number {
+  const stamina = heldStamina(unit), other = heldHealth(unit);
+  return Math.max(1, unit.maxHp + maxHealthWith(after, stamina, other) - maxHealthWith(before, stamina, other));
+}
+
+/**
  * A runner aura with MOD_STAT of stamina applied or removed on a sheet unit (auraHooks.changed, after the aura joined or left the
  * unit's list): the maximum from the sum of every held one; the health stays, cut to a lower maximum (U l.12069).
  */

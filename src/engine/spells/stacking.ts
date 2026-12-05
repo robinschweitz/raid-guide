@@ -163,3 +163,68 @@ export function highestExclusive(next: ExclusiveEffect, held: ExclusiveEffect): 
   }
   return diff > 0 ? "remove" : diff < 0 ? "refuse" : "keep";
 }
+
+/** One effect for the totals: its spell (the group lookup's), aura type, misc value and amount. */
+export interface GroupedEffect { spell: number; aura: number; misc: number; amount: number }
+
+/** sameEffectGroup by (spell, aura, misc), kept: a pure function of the fixed data, read on every aura sum of the runner. */
+const GROUP_MEMO = new Map<string, number | null>();
+function groupOfEffect(e: GroupedEffect): number | null {
+  const key = `${e.spell}:${e.aura}:${e.misc}`;
+  let g = GROUP_MEMO.get(key);
+  if (g === undefined) { g = sameEffectGroup(e.spell, e.aura, e.misc); GROUP_MEMO.set(key, g); }
+  return g;
+}
+
+/**
+ * AddSameEffectStackRuleSpellGroups' accumulation (SM l.806–818): per group the largest amount by absolute value, the first on a tie;
+ * the ungrouped effects go to `each` in their order. The groups come back ascending (std::map<SpellGroup, int32>, U l.6003, l.6032).
+ */
+function splitGroups(effects: readonly GroupedEffect[], each: (amount: number) => void): number[] {
+  const best = new Map<number, number>();
+  for (const e of effects) {
+    const g = groupOfEffect(e);
+    if (g === null) { each(e.amount); continue; }
+    const cur = best.get(g);
+    if (cur === undefined || Math.abs(cur) < Math.abs(e.amount)) best.set(g, e.amount);
+  }
+  return [...best].sort((x, y) => x[0] - y[0]).map(([, a]) => a);
+}
+
+/** GetTotalAuraModifier (U l.5998–6024): the ungrouped amounts, plus each same-effect group's largest by absolute value (the first on a tie). */
+export function totalModifier(effects: readonly GroupedEffect[]): number {
+  let sum = 0;
+  for (const a of splitGroups(effects, (x) => { sum += x; })) sum += a;
+  return sum;
+}
+
+/** GetTotalAuraMultiplier (U l.6026–6051) with the caller's AddPct (the runner's float addPct, the sheet's doubles), from `start`. */
+export function totalMultiplier(effects: readonly GroupedEffect[], addPct: (m: number, pct: number) => number, start = 1): number {
+  let m = start;
+  for (const a of splitGroups(effects, (x) => { m = addPct(m, x); })) m = addPct(m, a);
+  return m;
+}
+
+/**
+ * GetHighestExclusiveSameEffectSpellGroupValue (U l.4333–4355) for one effect against the others held: in each of the effect's rule-3
+ * groups (its first rank's, l.4336), the largest amount by absolute value among the other effects of that aura type (and misc, for
+ * MOD_STAT: checkMiscValue, SAE l.4237) that are members (U l.4345). HandleAuraModStat, HandleModCastingSpeed, HandleModCombatSpeedPct
+ * and HandleModMeleeSpeedPct (SAE l.4237, 4784, 4812, 4847) add only what exceeds it.
+ *
+ * U l.4345 passes the other aura's own id to IsSpellMemberOfSpellGroup, but that goes through GetSpellSpellGroupMapBounds, which takes
+ * GetFirstSpellInChain (SM l.728–743): a higher rank of a member is found, as in CheckSpellGroupStackRules. (The plan's "own-id quirk",
+ * S5a1–S5a2 plan finding 2, does not hold; S5a2 Task 6 reports it.) "Itself" is skipped by spell, aura and misc: AzerothCore compares the
+ * AuraEffect pointer; no provider spell has two effects of one aura type and misc (Task 6 Step 1's script).
+ */
+export function handlerGroupValue(effect: { spell: number; aura: number; misc: number }, others: readonly GroupedEffect[], checkMisc = false): number {
+  let val = 0;
+  for (const g of groupsOf(effect.spell)) {
+    if (groupRule(g) !== STACK_RULE.EXCLUSIVE_SAME_EFFECT) continue;
+    for (const o of others) {
+      if (o.spell === effect.spell && o.aura === effect.aura && o.misc === effect.misc) continue;
+      if (o.aura !== effect.aura || (checkMisc && o.misc !== effect.misc) || !isMember(o.spell, g)) continue;
+      if (Math.abs(val) < Math.abs(o.amount)) val = o.amount;
+    }
+  }
+  return val;
+}

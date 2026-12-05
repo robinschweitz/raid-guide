@@ -5,6 +5,7 @@
 
 import type { Aura, Unit } from "../types.ts";
 import { ATTR, AURA_EFFECTS, hasAttr, recordOf, type SpellInfo, type SpellRecord } from "./data.ts";
+import { totalModifier, totalMultiplier } from "./stacking.ts";
 
 /** SpellModOp (SpellDefines.h l.82–114). */
 export const OP = {
@@ -181,9 +182,12 @@ export const MODELLED_CONTROL: Readonly<Record<number, boolean>> = { 12826: true
 export const isControlled = (unit: Unit): boolean =>
   unit.auras.some((a) => MODELLED_CONTROL[a.spell] === true) || auraEffectsOf(unit).some((e) => CONTROL_AURAS.has(e.aura));
 
-/** Sum of the amounts of one aura type that pass the filter (Unit::GetTotalAuraModifier). */
+/**
+ * Sum of the amounts of one aura type that pass the filter (Unit::GetTotalAuraModifier, U l.5998–6024): a same-effect group's (rule 3)
+ * largest amount once (stacking.ts totalModifier).
+ */
 export const auraSum = (unit: Unit, aura: number, keep: (e: AuraEffectView) => boolean = () => true): number =>
-  auraEffectsOf(unit).filter((e) => e.aura === aura && keep(e)).reduce((a, e) => a + e.amount, 0);
+  totalModifier(auraEffectsOf(unit).filter((e) => e.aura === aura && keep(e)));
 
 /**
  * auraSum over the auras the unit holds in the fight only. A sheet's numbers (spellHit, spellCrit, meleeHit, meleeCrit:
@@ -198,11 +202,11 @@ export const heldSum = (unit: Unit, aura: number, keep: (e: AuraEffectView) => b
 /**
  * The product of (100 + amount) / 100 of one aura type in float32 (Unit::GetTotalAuraMultiplier
  * U l.6026–6051): AddPct(multiplier, amount) per effect, multiplier + CalculatePct(multiplier, amount)
- * (Util.h l.52–61), in the order the unit holds them. Not built: the spell-group stack rule (U l.6041),
- * which no kit aura has.
+ * (Util.h l.52–61), in the order the unit holds them; a same-effect group's (rule 3, U l.6041) largest amount
+ * once, after the others, the groups ascending (stacking.ts totalMultiplier).
  */
 export const auraProductF = (unit: Unit, aura: number, keep: (e: AuraEffectView) => boolean = () => true): number =>
-  auraEffectsOf(unit).filter((e) => e.aura === aura && keep(e)).reduce((m, e) => addPct(m, e.amount), 1);
+  totalMultiplier(auraEffectsOf(unit).filter((e) => e.aura === aura && keep(e)), (m, a) => addPct(m, a), 1);
 
 /** SpellInfo::IsAffected (SI l.1338–1350): family 0 affects all; else the family and, when set, the mask. */
 export function isAffected(spell: { family: number; familyFlags: [number, number, number] }, family: number, mask: [number, number, number]): boolean {

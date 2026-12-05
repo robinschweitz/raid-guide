@@ -12,12 +12,13 @@ import { startOf, type BossModule } from "./boss.ts";
 import { assign, boss, director, newRunState, planFor } from "./director.ts";
 import { bots, TAUNT } from "./bots.ts";
 import { enableCaster, spellRunner } from "./spells/runner.ts";
-import { HUMAN_SPECS, KITS } from "./character/specs.ts";
+import { HUMAN_SPECS, KITS, RAID_BUFFS } from "./character/specs.ts";
 import { casterDecider, casterOffGcdDecider, enableCasters } from "./casters.ts";
 import type { ResolvedRotation } from "./rotation.ts";
 import { raidOf } from "./raid.ts";
 import { checkHealPools } from "./healTarget.ts";
-import { sheetOf } from "./character/sheet.ts";
+import { sheetMemo } from "./character/sheet.ts";
+import { receivedInput, type Received } from "./character/received.ts";
 import { lookFor } from "../training/Looks.ts";
 
 /** A run's start: "pull" (the engine's) or one of the boss module's starts. */
@@ -97,10 +98,14 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   // its race from its look, its gear and talents by class and role; in ICC, map 631, Chill of the Throne).
   // Each player's raid subgroup (Group::SubGroup): five per group in the raid's order [Fable, 25 Nov 2026, decision 2]. recording.ts
   // frameOf does not write it, so the frames stay as they were.
+  // S5a2: the received buffs are an input of the sheet (character/received.ts); until S5a3 every player receives the old fixed set
+  // (specs.ts RAID_BUFFS, provider null), which gives the sheet it had.
+  const fixed: Received[] = RAID_BUFFS.map((spell) => ({ spell, from: null }));
   const players: Unit[] = raidOf(book, { tank: module.lab !== true }).map((r, index) => {
-    const sheet = sheetOf({ cls: r.cls, role: r.role, race: lookFor(r.name, r.cls).race, icc: module.room.map === 631 });
+    const sheet = sheetMemo(receivedInput({ cls: r.cls, role: r.role, race: lookFor(r.name, r.cls).race, icc: module.room.map === 631 }, fixed));
     const unit = addUnit(world, { kind: "player", name: r.name, role: r.role, cls: r.cls, level: sheet.level, pos: gate, maxHp: sheet.maxHealth, sheet });
     unit.group = Math.floor(index / 5) + 1;
+    unit.received = fixed.map((x) => ({ ...x }));
     return unit;
   });
   const run = newRunState(world, options.start);

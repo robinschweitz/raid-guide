@@ -6,6 +6,7 @@ import type { Vec } from "./geometry.ts";
 import type { StreamEvent } from "./stream.ts";
 import type { Timer } from "./timers.ts";
 import type { Sheet } from "./character/sheet.ts";
+import type { Received } from "./character/received.ts";
 
 export type Role = "tank" | "healer" | "melee" | "ranged" | "hunter";
 /** "player" and "boss" are the engine's; a boss module names its other creatures (BossModule.units). */
@@ -150,6 +151,11 @@ export interface Unit {
   attackTime?: number;
   /** A player's character sheet (character/sheet.ts): its stats, armour and avoidance. */
   sheet?: Sheet;
+  /**
+   * The buffs it receives from others (stage S5): spell, provider (a unit id; null for the old fixed set), the caster's amounts, the area
+   * effects in range. Its sheet is made from them (character/received.ts setReceived); recording.ts does not write it.
+   */
+  received?: Received[];
   /** Its own random stream for its own rolls (rng.ts unitRng), made on first use. */
   rng?: Rng;
   /** Its AI's own state (timers, flags, the director's order), plain data. */

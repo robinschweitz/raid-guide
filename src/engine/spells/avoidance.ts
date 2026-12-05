@@ -11,7 +11,7 @@
 // defense, resilience) comes from avoidanceSheet. The other held auras that would change those numbers are not built: errors.
 
 import type { Aura, Unit } from "../types.ts";
-import { sheetOf, type CharacterInput, type Sheet } from "../character/sheet.ts";
+import { sheetMemo, type CharacterInput, type Sheet } from "../character/sheet.ts";
 import { AURA_EFFECTS, recordOf } from "./data.ts";
 import { AURA, auraEffectsOf, heldAmount } from "./mods.ts";
 
@@ -25,17 +25,11 @@ const SKILL_DEFENSE = 95;
 /** A held aura's MOD_RATING effects of a rating the victim's avoidance reads. */
 const ratingEffects = (aura: Aura) => (recordOf(aura.spell)?.effects ?? []).filter((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_RATING && (e.misc & VICTIM_RATINGS) !== 0);
 
-/** The sheets made with held rating auras, by input and auras (a pure function of both: sheetOf). */
-const FOLDED = new Map<string, Sheet>();
+/** The sheet with held rating auras folded in as buffs, through the one memo by input (sheet.ts sheetMemo: sheetOf is pure). */
 function sheetWith(input: CharacterInput, extra: readonly Aura[]): Sheet {
-  const key = `${JSON.stringify(input)}|${extra.map((a) => `${a.spell}x${a.stacks ?? 1}`).join(",")}`;
-  let sheet = FOLDED.get(key);
-  if (!sheet) {
-    const stacks = Object.fromEntries(extra.filter((a) => (a.stacks ?? 1) > 1).map((a) => [a.spell, a.stacks!]));
-    sheet = sheetOf(extra.length ? { ...input, buffs: [...(input.buffs ?? []), ...extra.map((a) => a.spell)], stacks: { ...input.stacks, ...stacks } } : input);
-    FOLDED.set(key, sheet);
-  }
-  return sheet;
+  if (!extra.length) return sheetMemo(input);
+  const stacks = Object.fromEntries(extra.filter((a) => (a.stacks ?? 1) > 1).map((a) => [a.spell, a.stacks!]));
+  return sheetMemo({ ...input, buffs: [...(input.buffs ?? []), ...extra.map((a) => a.spell)], stacks: { ...input.stacks, ...stacks } });
 }
 
 /** The avoidance numbers of a sheet that the folded sheet replaces. */

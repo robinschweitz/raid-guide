@@ -240,6 +240,10 @@ for (const def of Object.values(SPECS)) for (const id of def.self) spellIds.add(
 // S5a1 Task 2's stacking tests: a second paladin aura (48943) and Improved Devotion Aura's healing aura (63514), which Task 4's provider
 // table exports for good.
 for (const id of [48943, 63514]) spellIds.add(id);
+// S5a2 Task 6's test; S5b's provider: Fel Intelligence 57567 (spell group 1124 with Arcane Brilliance, rule 3).
+spellIds.add(57567);
+// S5a2 Task 6's test: Curse of the Elements' first rank 1490, Earth and Moon's partner in the rule-3 group 1101.
+spellIds.add(1490);
 // The kits' spells, the spells their scripts cast (S1b), the specs' self buffs and, below, every spell an exported spell triggers:
 // all of them get cast fields. A self buff (Frost Presence 48263, Molten Armor 43046) is a real spell: the runner refreshes it when
 // cast while held (S2a2), so it carries its cast fields, but it stays out of KITS (the kit check and the human's HUD do not offer it).

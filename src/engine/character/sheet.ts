@@ -8,8 +8,9 @@
 import data from "../../generated/characters.json" with { type: "json" };
 import { GEAR, JEWELRY } from "../../training/Gear.ts";
 import type { Role } from "../types.ts";
-import { AURA_EFFECTS } from "../spells/data.ts";
+import { ATTR, AURA_EFFECTS, recordHasAttr, recordOf } from "../spells/data.ts";
 import { AURA, spellMod, type SpellModView } from "../spells/mods.ts";
+import { totalModifier, totalMultiplier } from "../spells/stacking.ts";
 import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, SCRIPT_TRIGGERS, specOf } from "./specs.ts";
 
 interface SpellData {
@@ -51,6 +52,13 @@ export interface CharacterInput {
    * spells/avoidance.ts folds a stacked rating aura held in the fight with it.
    */
   stacks?: Readonly<Record<number, number>>;
+  /**
+   * A received buff's amounts by effect, as its caster computed them (CalcValue with the caster's spell mods, SI l.409–470; S5a2): they
+   * replace the receiver's own modded amount; the stacks still multiply. Absent: the receiver's mods, as RAID_BUFFS had them.
+   */
+  buffAmounts?: Readonly<Record<number, Readonly<Record<number, number>>>>;
+  /** A received area aura's effects in range, as a bit mask by effect index (UnitAura::FillTargetMap per effect, SA l.2926–2985); absent: all. */
+  buffMasks?: Readonly<Record<number, number>>;
   /** With the guide's gems and enchants (default); the parity check's reference character has none. */
   enhancements?: boolean;
   /**
@@ -192,6 +200,8 @@ export interface Sheet {
   auras: number[];
   /** The active passive auras' effects with their amounts after spell modifiers (the runner's talent and buff source). */
   auraEffects: { spell: number; i: number; aura: number; amount: number; misc: number; miscB: number }[];
+  /** The ADD_FLAT/PCT_MODIFIER views its active auras give (castAmounts reads a caster's). */
+  spellMods: readonly SpellModView[];
   /** The class's base mana at its level (GetCreateMana): a percentage power cost's base (SI l.2852–2861). */
   baseMana: number;
   /** GetCreateHealth: player_class_stats' basehealth (P l.2530); POWER_HEALTH costs read it (SI l.2853–2856). */
@@ -349,7 +359,10 @@ export function sheetOf(input: CharacterInput): Sheet {
   // The spell modifiers among them (SPELL_AURA_ADD_FLAT_MODIFIER 107, _PCT_MODIFIER 108), which change
   // other auras' amounts (a glyph's: Glyph of Molten Armor +20 to Molten Armor's third effect).
   const active = auras.filter((id) => fits(spellOf(id)) || buffs.includes(id) || id === CHILL_OF_THE_THRONE);
-  const mods: SpellModView[] = active.flatMap((id) => { const s = spellOf(id); return s.effects.filter((e) => AURA_EFFECTS.has(e.effect) && (e.aura === 107 || e.aura === 108)).map((e) => ({ aura: e.aura, amount: e.points, misc: e.misc, family: s.family, classMask: e.classMask })); });
+  // A received buff's effects out of range are not on the receiver (buffMasks); its caster's amounts replace the receiver's (buffAmounts).
+  const inRange = (id: number, i: number) => { const mask = buffs.includes(id) ? input.buffMasks?.[id] : undefined; return mask === undefined || (mask & (1 << i)) !== 0; };
+  const givenOf = (id: number, i: number) => (buffs.includes(id) ? input.buffAmounts?.[id]?.[i] : undefined);
+  const mods: SpellModView[] = active.flatMap((id) => { const s = spellOf(id); return s.effects.filter((e) => AURA_EFFECTS.has(e.effect) && (e.aura === 107 || e.aura === 108) && inRange(id, e.i)).map((e) => ({ aura: e.aura, amount: givenOf(id, e.i) ?? e.points, misc: e.misc, family: s.family, classMask: e.classMask })); });
   /**
    * An effect's amount after the spell modifiers on it (Unit::ApplyEffectModifiers, Unit.cpp
    * l.11396–11414: SPELLMOD_ALL_EFFECTS, then the effect's own: EFFECT1 3, EFFECT2 12, EFFECT3 23; each
@@ -373,7 +386,10 @@ export function sheetOf(input: CharacterInput): Sheet {
     // Master Shapeshifter's boost: CastCustomSpell's base point 0 is the talent's amount (AuraEffect::GetAmount, its own effect after the
     // spell mods), through the boost's CalcValue (SI l.409–470: ApplyEffectModifiers), not the DBC's.
     const points = (e: SpellData["effects"][number]) => (id === boost && e.i === 0 ? modded(spellOf(shapeshifter!), 0, spellOf(shapeshifter!).effects.find((x) => x.i === 0)!.points) : e.points);
-    for (const e of s.effects) if (AURA_EFFECTS.has(e.effect) && e.aura) effects.push({ aura: e.aura, amount: modded(s, e.i, points(e)) * stacks, misc: e.misc, miscB: e.miscB, spell: id, i: e.i });
+    for (const e of s.effects) {
+      if (!AURA_EFFECTS.has(e.effect) || !e.aura || !inRange(id, e.i)) continue;
+      effects.push({ aura: e.aura, amount: (givenOf(id, e.i) ?? modded(s, e.i, points(e))) * stacks, misc: e.misc, miscB: e.miscB, spell: id, i: e.i });
+    }
   }
   // Heart of the Wild in cat or bear: half its intellect percentage as the form's stamina or attack power (SAE l.1504–1517).
   const hotw = form ? FORM_PASSIVES[form]?.heartOfTheWild : undefined;
@@ -382,8 +398,9 @@ export function sheetOf(input: CharacterInput): Sheet {
     if (talent) for (const e of spellOf(hotw).effects) if (AURA_EFFECTS.has(e.effect) && e.aura) effects.push({ aura: e.aura, amount: Math.trunc(talent.amount / 2), misc: e.misc, miscB: e.miscB, spell: hotw, i: e.i });
   }
   const of = (aura: number) => effects.filter((e) => e.aura === aura);
-  const sum = (aura: number, when: (e: { misc: number; miscB: number }) => boolean = () => true) => of(aura).filter(when).reduce((a, e) => a + e.amount, 0);
-  const product = (aura: number, when: (e: { misc: number }) => boolean = () => true) => of(aura).filter(when).reduce((a, e) => a * (1 + e.amount / 100), 1);
+  // Unit::GetTotalAuraModifier and GetTotalAuraMultiplier (U l.5998–6051): rule 3's groups count their largest amount once (stacking.ts).
+  const sum = (aura: number, when: (e: { misc: number; miscB: number }) => boolean = () => true) => totalModifier(of(aura).filter(when));
+  const product = (aura: number, when: (e: { misc: number }) => boolean = () => true) => totalMultiplier(of(aura).filter(when), (m, a) => m * (1 + a / 100));
 
   // ---- stats (Unit::GetTotalStatValue; items to BASE_VALUE, P l.6868–6892) ----
   const statMods = STAT_NAMES.map(() => new Mod());
@@ -548,14 +565,15 @@ export function sheetOf(input: CharacterInput): Sheet {
   const f = Math.fround;
   /** GetRatingBonusValue (P l.5371–5390) in float: rating × (class scalar / gtCombatRatings). */
   const ratingF = (cr: number) => f(ratings[cr]! * f(f(D.gt.ratingScalar[klass.id]![cr]!) / f(D.gt.combatRatings[cr]!)));
-  /** GetTotalAuraMultiplier (U l.6026–6051): AddPct per effect in float, from 1. */
-  const productF = (list: readonly { amount: number }[]) => list.reduce((m, e) => f(m + f(f(m * e.amount) / 100)), f(1));
+  /** GetTotalAuraMultiplier (U l.6026–6051): AddPct per effect in float, from 1; rule 3's groups their largest once, after the others. */
+  const productF = (list: readonly { spell: number; aura: number; misc: number; amount: number }[]) => totalMultiplier(list, (m, a) => f(m + f(f(m * a) / 100)), f(1));
   // ApplyAttackTimePercentMod (U l.13134–13151) for the haste rating (P l.5453–5468: both hands) and each aura that calls
   // it (SAE l.4794–4857): MOD_MELEE_HASTE 138 on both hands, MOD_MELEE_RANGED_HASTE 192, MELEE_SLOW 193 and 252 on all,
   // MOD_ATTACKSPEED 9 on the main hand only; 100 / (100 + v) for a positive v, (100 − v) / 100 for a negative one
   // (ApplyPercentModFloatVar U l.13129–13132). The server applies the rating as each item changes it and the auras as
   // they come; the one final value here can differ by an ulp, a swing by 1 ms (S2b's capture measures it). The
-  // exclusive same-effect spell groups (SAE l.4811–4822, 4845–4855) are not built, as for the sheet's other auras.
+  // exclusive same-effect spell groups of these handlers (SAE l.4811–4822, 4845–4855: stacking.ts handlerGroupValue) are not
+  // built here yet (S5a3 Task 10); the sheet's sums and products count rule 3 (S5a2).
   const hasteBoth = [ratingF(CR.HASTE_MELEE), ...[AURA.MOD_MELEE_HASTE, AURA.MOD_MELEE_RANGED_HASTE, AURA.MELEE_SLOW, AURA.MOD_COMBAT_SPEED_252].flatMap((a) => of(a).map((e) => e.amount))];
   const hasteMain = of(AURA.MOD_ATTACKSPEED).map((e) => e.amount);
   const enchantOfSlot = (slot: number): number => {
@@ -624,13 +642,62 @@ export function sheetOf(input: CharacterInput): Sheet {
     maxMana, armor, attackPower, rangedAttackPower, attackPowerFields, rangedAttackPowerFields, spellPower, healingPower,
     meleeCrit, rangedCrit, spellCrit, spellCritBySchool, meleeHit, spellHit, meleeHaste, spellHaste, expertise, defense, dodge, parry, block,
     realDodge, realParry, missFromDefense, blockValue, mp5Casting, mp5Resting, ratings, auras,
-    auraEffects: effects.map(({ spell, i, aura, amount, misc, miscB }) => ({ spell, i, aura, amount, misc, miscB })), baseMana: klass.mana, baseHealth: klass.hp,
+    auraEffects: effects.map(({ spell, i, aura, amount, misc, miscB }) => ({ spell, i, aura, amount, misc, miscB })), spellMods: mods, baseMana: klass.mana, baseHealth: klass.hp,
     mainHand, offHand, meleeExpertise, weaponSkill, armorPenetration: ratingF(CR.ARMOR_PEN), maxRunicPower,
     resilience: bonus(15),
     attackerMeleeHit: sum(184),
     physicalTaken: product(AURA.MOD_DAMAGE_PERCENT_TAKEN, (e) => (e.misc & 1) !== 0),
     magicTaken: product(AURA.MOD_DAMAGE_PERCENT_TAKEN, (e) => (e.misc & 126) !== 0),
   };
+}
+
+/**
+ * The sheets made so far by input (sheetOf is a pure function of it): the received path (character/received.ts) and the held avoidance
+ * (spells/avoidance.ts sheetWith) share them, so a set seen before gives the same sheet object.
+ */
+const MEMO = new Map<string, Sheet>();
+export function sheetMemo(input: CharacterInput): Sheet {
+  const key = JSON.stringify(input);
+  let sheet = MEMO.get(key);
+  // Shared by every unit and run with this input: frozen, so that no reader changes a shared one in place (a test's changed sheet is a copy).
+  if (!sheet) { sheet = Object.freeze(sheetOf(input)); MEMO.set(key, sheet); }
+  return sheet;
+}
+
+/**
+ * A buff's or debuff's amounts by effect as `caster` casts it: SpellEffectInfo::CalcValue (SI l.409–470) with the caster's spell mods.
+ * - The per-level part (SI l.418–427): the caster's level clamped to MaxLevel (when set) and BaseLevel, less max(BaseLevel, SpellLevel),
+ *   `int32(level × RealPointsPerLevel)` in float; it needs the record's cast fields (a debuff provision's, S5a1 Task 4).
+ * - DieSides 1 adds 1 (SI l.431–436; the export's points hold it); a roll (DieSides > 1) is not built: an error.
+ * - Unit::ApplyEffectModifiers (U l.11396–11414): SPELLMOD_ALL_EFFECTS, then the effect's own, then the int32 (SAE l.456). This is the
+ *   same arithmetic as sheetOf's `modded`, over the caster's Sheet.spellMods; skipped for SPELL_ATTR3_IGNORE_CASTER_MODIFIERS.
+ * The raid buff system compares a debuff's providers by these amounts (the strongest application, S5a3–S5a4 plan Task 18).
+ */
+export function castAmounts(caster: Sheet, spell: number): Record<number, number> {
+  const s = spellOf(spell);
+  const raw = D.spells[spell] as unknown as { effects: { i: number; perLevel?: number; dieSides?: number }[]; cast?: { baseLevel: number; spellLevel: number; maxLevel: number } };
+  const record = recordOf(spell);
+  const ignoresMods = !!record && recordHasAttr(record, ATTR.IGNORE_CASTER_MODIFIERS);
+  const out: Record<number, number> = {};
+  for (const e of s.effects) {
+    if (!AURA_EFFECTS.has(e.effect) || !e.aura) continue;
+    const r = raw.effects.find((x) => x.i === e.i)!;
+    if ((r.dieSides ?? 0) > 1) throw new Error(`spell ${spell} effect ${e.i}: a roll in a received buff's or a debuff's amount (SI l.437–444) is not built`);
+    let points = e.points;
+    if (r.perLevel) {
+      if (!raw.cast) throw new Error(`spell ${spell} effect ${e.i}: a per-level part needs the spell's levels (its cast fields: tools/character-data.ts castIds)`);
+      const c = raw.cast;
+      let level = caster.level;
+      if (c.maxLevel > 0 && level > c.maxLevel) level = c.maxLevel; else if (level < c.baseLevel) level = c.baseLevel;
+      level -= Math.max(c.baseLevel, c.spellLevel);
+      points += Math.trunc(Math.fround(level * Math.fround(r.perLevel)));
+    }
+    // SPELL_ATTR3_IGNORE_CASTER_MODIFIERS: no spell mod applies (IsAffectedBySpellMod SI l.1352–1362); none of the providers has it.
+    if (ignoresMods) { out[e.i] = points; continue; }
+    const apply = (op: number, value: number) => spellMod(s, op, value, caster.spellMods, (x) => x);
+    out[e.i] = Math.trunc(apply([3, 12, 23][e.i] ?? -1, apply(8, points)));
+  }
+  return out;
 }
 
 export { CLASS_IDS };
