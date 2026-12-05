@@ -11,9 +11,11 @@ import type { Playbook } from "../src/engine/playbook.ts";
 const rotations = { ...ROTATIONS, "druid:healer": loadRotation(JSON.parse(readFileSync("server/rotations/resto-druid.json", "utf8"))) };
 
 for (const boss of ["marrowgar", "deathwhisper", "saurfang"]) {
-  test(`${boss} 10n, pull, seed 1, 90 s: Khaonan casts his rotation at raid members; no model heal from him`, () => {
+  // 120 s, not 90 (S5a4, 5 Dec 2026): with the boss debuffs Judgements of the Just and Frost Fever slow the boss's swing (creature.ts
+  // creatureAttackTime), the raid takes less, and Khaonan made 19 casts in Saurfang's first 90 s (33 and 47 at the others); 25 in 120 s.
+  test(`${boss} 10n, pull, seed 1, 120 s: Khaonan casts his rotation at raid members; no model heal from him`, () => {
     const playbook = JSON.parse(readFileSync(`server/playbooks/${boss}.json`, "utf8")) as Playbook;
-    const r = simulate({ playbook, seed: 1, start: "pull", difficulty: "10n", seconds: 90, every: 1000, rotations });
+    const r = simulate({ playbook, seed: 1, start: "pull", difficulty: "10n", seconds: 120, every: 1000, rotations });
     const khaonan = r.frames[0]!.units.find((u) => u.name === "Khaonan")!;
     const players = new Set(r.frames[0]!.units.filter((u) => u.kind === "player").map((u) => u.id));
     const casts = eventsOf(r.events, "decision").filter((d) => d.unit === khaonan.id && d.spell !== undefined);

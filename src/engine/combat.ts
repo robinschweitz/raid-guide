@@ -4,7 +4,7 @@ import type { Aura, Unit, World } from "./types.ts";
 import { emit, inWorld } from "./world.ts";
 import { attackHooks, damageHooks, deathHooks } from "./hooks.ts";
 import { auraHooks, auraScripts, castHooks, inScript, requireScript, takenHooks, type RemoveMode } from "./spells/hooks.ts";
-import { AURA_EFFECTS, ATTR, recordHasAttr, recordOf, scriptNamesOf, type EffectData, type SpellRecord } from "./spells/data.ts";
+import { AURA_EFFECTS, ATTR, isProviderDebuff, recordHasAttr, recordOf, scriptNamesOf, type EffectData, type SpellRecord } from "./spells/data.ts";
 import { addPct, appliedEffects, AURA, auraKey, heldAmount } from "./spells/mods.ts";
 import { casterState } from "./spells/state.ts";
 import { removeRunesByAura } from "./spells/runes.ts";
@@ -297,10 +297,15 @@ function reselect(world: World, creature: Unit, refs: readonly ThreatRef[]): num
  * A runner aura (with `since`) on a model unit with an effect of that aura type: the [I] modifiers below do not read those
  * (their amounts, their schools), so the damage on such a unit is an error (healTakenModifier reads MOD_HEALING_PCT). A runner unit takes outside damage and
  * heals through the runner's own steps since S2c1 (spells/taken.ts); the modelled defensives (no `since`) keep defensiveModels.ts's
- * numbers.
+ * numbers. A provider debuff on a creature is skipped (S5a4): the models' damage does not read the boss's debuffs (spec "Model bots keep
+ * their output models; … their numbers move only where a model reads a stat"); the runner's damage reads them.
  */
 function checkNoRunnerAura(unit: Unit, auraType: number, what: string): void {
-  const held = unit.auras.find((a) => { const r = a.since === undefined ? undefined : recordOf(a.spell); return !!r && appliedEffects(unit, a, r).some((e) => e.aura === auraType); });
+  const held = unit.auras.find((a) => {
+    if (unit.kind !== "player" && isProviderDebuff(a.spell)) return false;
+    const r = a.since === undefined ? undefined : recordOf(a.spell);
+    return !!r && appliedEffects(unit, a, r).some((e) => e.aura === auraType);
+  });
   if (held) throw new Error(`${unit.name} holds the runner aura ${held.spell} (aura type ${auraType}): the models' ${what} (combat.ts) does not read it (S2c)`);
 }
 

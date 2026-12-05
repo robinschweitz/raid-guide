@@ -1085,6 +1085,16 @@ for (const [key, s] of Object.entries(specs)) {
     s.name = named.get(id)?.name ?? ""; s.rank = named.get(id)?.rank ?? "";
     spells[id] = s;
   }
+  // A debuff provision's spell gets its cast fields (S5a4): the raid's debuffs are applied through the runner's applyAura with the
+  // provider as caster (raidBuffs.ts keepDebuff), which reads the spell's duration, stack amount and attributes. The fields come from the
+  // same corrected record; a record exported before without them (a talent's or a known spell's: Faerie Fire 770) keeps its other fields.
+  for (const id of new Set(Object.values(providers).flat().filter((p) => p.kind === "debuff").map((p) => p.spell))) {
+    if (spells[id]!.cast) continue;
+    const s = dbcRecord(id, true)!;
+    for (const [ids, fix] of CORRECTIONS) if (ids.includes(id)) fix(s);
+    applyGeneralFixes(String(id), s);
+    spells[id]!.cast = s.cast!;
+  }
 }
 // The boss modules' casts (src/engine/bosses/casts.ts: MODULE_CASTS, and MODULE_INSTANTS for the school lock's check) as
 // EffectInterruptCast reads the cast it ends (SE l.3953–3958) and CheckCast the lock (S l.5913): the name

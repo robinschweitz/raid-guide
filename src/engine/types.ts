@@ -145,10 +145,13 @@ export interface Unit {
   /** The world time of its next melee swing. */
   swingAt: number;
   /**
-   * A creature's attack time, ms (Unit::GetAttackTime of BASE_ATTACK): the interval of its module's last melee call
-   * (creature.ts melee), which parry haste reads (spells/melee.ts parryHaste); absent before its first.
+   * A creature's attack time, ms (Unit::GetAttackTime of BASE_ATTACK: the field over m_modAttackSpeedPct, the time without its haste
+   * and slow auras): from the interval of its module's last melee call (creature.ts melee, creatureAttackTime), which parry haste reads
+   * (spells/melee.ts parryHaste); absent before its first.
    */
   attackTime?: number;
+  /** A creature's base attack time, ms (its template's BaseAttackTime): the interval of its module's last melee call (creature.ts melee). */
+  attackBase?: number;
   /** A player's character sheet (character/sheet.ts): its stats, armour and avoidance. */
   sheet?: Sheet;
   /**

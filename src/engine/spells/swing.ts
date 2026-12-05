@@ -9,7 +9,7 @@
 import type { Aura, Unit, World } from "../types.ts";
 import { MELEE_SPECS } from "../character/specs.ts";
 import { ATTR, AURA_EFFECTS, hasAttr, recordOf, spellInfo, type SpellInfo } from "./data.ts";
-import { auraEffectsOf, heldAmount, isAffected, type CastContext } from "./mods.ts";
+import { auraEffectsOf, hasteFactor, heldAmount, isAffected, type CastContext } from "./mods.ts";
 import { auraHooks } from "./hooks.ts";
 import type { CasterState } from "./state.ts";
 import { checkHeldMeleeStats, creatureOf, hasInArc, swing, weaponOfHand, withinMeleeRange, type Hand } from "./melee.ts";
@@ -111,8 +111,7 @@ export function attackSpeedOf(unit: Unit, hand: Hand, without?: Aura, extra?: Au
       if (e.aura === MELEE_SLOW || e.aura === COMBAT_SPEED_252) throw new Error(`${unit.name} holds aura ${aura.spell} (type ${e.aura}): its attack speed change (HandleModCombatSpeedPct SAE l.4806–4828) is not built`);
       if (!isHaste(e.aura)) continue;
       if (inSameEffectGroup(aura.spell)) throw new Error(`${unit.name} holds haste aura ${aura.spell}: its exclusive same-effect group across the sheet and the held auras (SAE l.4849–4851) is not built`);
-      const v = heldAmount(aura, e);
-      const by = v > 0 ? f(100 / f(100 + v)) : f(f(100 - v) / 100);
+      const by = hasteFactor(heldAmount(aura, e));
       field = f(field * by); pct = f(pct * by);
     }
   }

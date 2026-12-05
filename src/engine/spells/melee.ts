@@ -348,8 +348,8 @@ export function apMultiplier(w: Weapon, normalized: boolean): number {
 const ARMOR_AURAS: ReadonlySet<number> = new Set([AURA.MOD_RESISTANCE, AURA.MOD_RESISTANCE_PCT, AURA.MOD_BASE_RESISTANCE_PCT, AURA.MOD_RESISTANCE_EXCLUSIVE]);
 
 /**
- * The victim's armour (UNIT_FIELD_RESISTANCES): a player's from its sheet (its passive auras in it), a creature's from its data;
- * an armour aura held on either in the fight is not built (an error).
+ * The victim's armour (UNIT_FIELD_RESISTANCES): a player's from its sheet (its passive auras in it; an armour aura held on it in the fight
+ * is not built, an error), a creature's with its armour auras (creatureArmor, S5a4).
  */
 function armorOf(world: World, victim: Unit): number {
   if (victim.kind === "player") {
@@ -359,10 +359,31 @@ function armorOf(world: World, victim: Unit): number {
     if (e) throw new Error(`${victim.name} holds armour aura ${e.spell} (type ${e.aura}) in the fight: the sheet holds passives only, not built`);
     return sheet.armor;
   }
+  return creatureArmor(world, victim);
+}
+
+/**
+ * A creature's armour (S5a4): Creature::UpdateArmor (SS l.1064–1068), int32 of GetTotalAuraModValue(UNIT_MOD_ARMOR) (U l.11868–11884) in
+ * float: 0 when TOTAL_PCT ≤ 0 (l.11876); else the template's armour (BASE_VALUE) × BASE_PCT, + TOTAL_VALUE, × TOTAL_PCT, for the physical
+ * school (misc bit 0):
+ * - BASE_PCT: MOD_BASE_RESISTANCE_PCT through GetTotalAuraMultiplierByMiscMask (HandleAuraModBaseResistancePCT SAE l.4145–4164, its
+ *   recomputation at a removal; an apply multiplies AddPct by AddPct, the same product without a rule-3 group);
+ * - TOTAL_VALUE: each MOD_RESISTANCE effect's amount added (HandleAuraModResistance SAE l.4127–4143: HandleStatFlatModifier, no group);
+ * - TOTAL_PCT: MOD_RESISTANCE_PCT through GetTotalAuraMultiplierByMiscMask (HandleModResistancePercent SAE l.4166–4185), rule 3 included
+ *   (U l.6026–6051, mods.ts auraProductF): Expose Armor (1015), Faerie Fire's armour (1019 with Sting, Curse of Weakness, Spore Cloud).
+ * MOD_RESISTANCE_EXCLUSIVE 143 on a creature's armour is not built (an error).
+ */
+export function creatureArmor(world: World, victim: Unit): number {
   creatureVictim(victim);
-  const e = auraEffectsOf(victim).find((x) => ARMOR_AURAS.has(x.aura) && (x.misc & 1) !== 0);
-  if (e) throw new Error(`${victim.name} holds armour aura ${e.spell} (type ${e.aura}): armour changes on a target are not built`);
-  return creatureOf(world, victim).armor;
+  const phys = (e: { misc: number }) => (e.misc & 1) !== 0;
+  const effects = auraEffectsOf(victim);
+  const exclusive = effects.find((x) => x.aura === AURA.MOD_RESISTANCE_EXCLUSIVE && phys(x));
+  if (exclusive) throw new Error(`${victim.name} holds armour aura ${exclusive.spell} (MOD_RESISTANCE_EXCLUSIVE): a creature's exclusive armour is not built`);
+  const totalPct = auraProductF(victim, AURA.MOD_RESISTANCE_PCT, phys);
+  if (totalPct <= 0) return 0;
+  let value = f(f(creatureOf(world, victim).armor) * auraProductF(victim, AURA.MOD_BASE_RESISTANCE_PCT, phys));
+  for (const e of effects) if (e.aura === AURA.MOD_RESISTANCE && phys(e)) value = f(value + e.amount);
+  return Math.trunc(f(value * totalPct));
 }
 
 /**

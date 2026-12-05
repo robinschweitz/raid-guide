@@ -4997,3 +4997,64 @@ The Tree of Life's `aura` events (9–18 a run) are now `received` events. In th
 - Horn of Winter's agility reaches its caster only (S5a1's reading of Spell.cpp l.2077–2133), so the raid lost 155 agility: to
   check against the reference server.
 - Renewed Hope, Inspiration, Focus Magic, judgements and Heroism: S5b.
+
+## Raid buffs S5a4: boss debuffs from the composition (5 Dec 2026)
+
+Plan `docs/superpowers/plans/2026-12-02-raid-buffs-s5a3-s5a4.md`, Tasks 17–20. The raid's boss debuffs now come from who is in the raid and
+lie on the boss and the kill order's adds from the pull. **The declared golden step is written.**
+
+**What was built.**
+- Task 17: a creature's armour with its armour auras (melee.ts `creatureArmor`, Creature::UpdateArmor SS l.1064–1068, U l.11868–11884;
+  rule 3 through `auraProductF`); the models' damage skips a provider debuff on a creature (combat.ts `checkNoRunnerAura`, spec "Model
+  bots keep their output models"); `isProviderDebuff`, `UNREAD_ON_CREATURES`. The debuff spells get their cast fields in
+  `tools/character-data.ts`.
+- Task 18: raidBuffs.ts `keepDebuff` / `mapDebuffs` / `providerDied`: each debuff through the runner's `applyAura` with its provider
+  as caster (Improved Faerie Fire, the paladin's talents), after the target's immunities and the stack rules (SpellSpecific per caster
+  included); the holder is the living provider with the strongest application, then raid order, a runner's fixed share last [Fable,
+  decision 7]. A dead provider's debuff runs its own duration (Expose Armor at five combo points, CalcSpellDuration O l.3383–3399 [I];
+  Savage Combat, kept by its script while the rogue's poisons last, 12 s, Deadly Poison IX's [I]). The rogue's `spell_rog_savage_combat`
+  is registered (scripts/rogue.ts, no hook). Sunder Armor would lie at five stacks (no warrior in the default raid).
+- Task 19: a creature's swing reads its haste and slow auras (creature.ts `creatureAttackTime`, ApplyAttackTimePercentMod U
+  l.13134–13151 with HandleModMeleeSpeedPct's group value), and a slow that comes mid-swing stretches the remaining time as the server
+  does (l.13138–13151).
+- Task 20: the training HUD loads the debuffs' names and icons (actionBar.ts `hudSpells`): the boss and target frames list them.
+
+**Faerie Fire's group tie [Fable, 5 Dec 2026]:** both candidates agree: its armour (101) counts in 1019 with Sting, Curse of Weakness
+and Spore Cloud, its spell hit (186) in 1051 with Misery. It rests on libstdc++'s order, unverified [I].
+
+**The declared golden step.** Part 1 (the attack time) against `.golden-before/s5a4`: in all 36 runs the first difference is
+Marrowgar's swing 200 ms later, after Valdris's Frost Fever (55095) on him: a 1000 ms remainder stretched by his Improved Icy Touch −20 %.
+Part 2 (the debuffs) against the part-1 runs: with the debuffs' `aura` events (at the build) set aside, the first difference of every run
+is Valdris's damage: the white swing 1216 → 1402 (Expose Armor and Faerie Fire's armour, Savage Combat +4 %), Icy Touch 946 → 1068
+(Earth and Moon +13 %). The sims (pull, 600 s, seeds 1 / 7 / 42):
+
+| Fight | Before | After |
+| --- | --- | --- |
+| Marrowgar 10N | 318.6 / 327.1 / 311.9 s | 279.6 / 299.8 / 291.3 s |
+| Marrowgar 25H | wipe at 28 / 27 / 72 % | wipe at 76 / 66 / 66 % |
+| Deathwhisper 10N | 316.8 / 383.4 / 360.9 s | 298.4 / 341.2 / 291.1 s |
+| Deathwhisper 10H | wipe at 100 % (all three) | wipe at 100 % (all three) |
+| Saurfang 10N | 361.6 / 350.1 / 371.4 s | 332.6 / 342.3 / 308.7 s |
+
+- Faster kills: Valdris's and Almaamanar's damage read the debuffs (Marrowgar 10N seed 1: 1594 → 1877 and 3493 → 4151 dps). The models'
+  damage per step is unchanged, but Valdris's higher threat lets them hit more under the 90 % hold: Teresa, Marrowgar 10N seed 1, held
+  462 → 207 of 2801 steps in 150 s. Part 1 alone went the other way (fewer swings at Valdris, fewer Rune Strikes, less threat).
+- Marrowgar 25H wipes earlier in seeds 1 and 7: seed 1, Almaamanar passes 110 % of Valdris's threat at 31 s in melee reach (82 617
+  against 73 994) and Saber Lash on him kills Stalorent; the other deaths are Coldflame in Bone Storm and Bone Spikes as before, at other
+  times (part 1 alone already gave 60 % and 58 % at 210 s for seeds 1 and 7). No boss stops dying.
+- Everyone starts full; the boss holds the eight debuffs at the build.
+
+**Deviations and gaps.**
+- **Vindication is applied and read nowhere [Fable, decision 6]:** a module's melee damage is its own figure, so the boss's melee is
+  slightly too high (`UNREAD_ON_CREATURES`).
+- The models' damage reads no debuff (spec); a debuff application causes no threat; a creature's MELEE_SLOW (cast time) is not built.
+- The tactics editor's boss frames show only the module's auras, not the raid's debuffs.
+- Not built per class and role: the shaman's totems (20–21 each); a warrior's and a druid tank's area debuffs (Thunder Clap,
+  Demoralizing Roar). The editor's `Not built` / `Nicht gebaut` line was checked in the browser (5 Dec 2026) with Stellena made a shaman,
+  unsaved: the totems named from Spell.dbc in enGB and deDE. Deferred to S5b: Hunter's Mark, Renewed Hope, Inspiration, Focus Magic.
+- The blessings' default stays mod-playerbots' planner (S5a3); the fixed share stays Horn of Winter, Gift of the Wild, Arcane Brilliance.
+- Two seed-bound tests followed the runs: Saurfang's Frost Trap test takes seed 13 (seed 2's beast no longer crosses it), Khaonan's
+  rotation test runs 120 s (19 casts in Saurfang's first 90 s; the boss's slower swing).
+- Checked in the browser (training page, Marrowgar 10N, enGB and deDE): the boss and target frames list Heart of the Crusader,
+  Vindication, Judgements of the Just, Expose Armor, Savage Combat, Shadow Mastery, Faerie Fire and Earth and Moon (deDE: Herz des
+  Kreuzfahrers … Erde und Mond). Not checked in the browser: the fight's later debuffs on adds (the tests and sims cover them).

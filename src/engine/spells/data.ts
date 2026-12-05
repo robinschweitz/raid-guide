@@ -415,6 +415,15 @@ export function providersOf(key: string): readonly Provision[] {
   if (!list) throw new Error(`no providers for ${key} in characters.json (run node tools/character-data.ts)`);
   return list;
 }
+/**
+ * Every provider debuff's spell: the provider table's debuffs of every class and role (S5a4). Here beside providersOf, not in
+ * raidBuffs.ts, because combat.ts reads it (takenModifier) and data.ts imports nothing that imports combat.ts.
+ */
+const PROVIDER_DEBUFFS: ReadonlySet<number> = new Set(Object.values(D.providers ?? {}).flatMap((list) => list.filter((p) => p.kind === "debuff").map((p) => p.spell)));
+/** Whether the spell is a provider debuff (a boss debuff the raid's composition puts on the boss and the adds, raidBuffs.ts). */
+export const isProviderDebuff = (spell: number): boolean => PROVIDER_DEBUFFS.has(spell);
+/** Every provider debuff's spell, in the table's order (the training HUD loads their names and icons). */
+export const providerDebuffSpells = (): number[] => [...PROVIDER_DEBUFFS];
 const tableOf = <T>(table: Record<string, T[]> | undefined, name: string, key: string): readonly T[] => {
   if (!table) throw new Error(`characters.json has no ${name} (run node tools/character-data.ts)`);
   if (!D.providers?.[key]) throw new Error(`no providers for ${key} in characters.json (run node tools/character-data.ts)`);

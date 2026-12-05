@@ -172,7 +172,8 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   // A room with a floor (RoomDef.ground): everyone stands on it from the start, searched from above.
   const ground = module.room.ground;
   if (ground) for (const unit of inWorld(world)) unit.z = ground(unit.pos.x, unit.pos.y, module.room.probe) ?? module.room.floor;
-  // The raid's buffs and their area auras from its composition (raidBuffs.ts, S5a3): health and mana full after them.
+  // The raid's buffs and their area auras, and the boss debuffs, from its composition (raidBuffs.ts, S5a3–S5a4): health and mana full
+  // after them.
   initRaidBuffs(world);
   run.nextTick = 0;
   return { world, systems: systemsFor(module) };

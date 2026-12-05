@@ -7,7 +7,7 @@ import type { Unit, World } from "../engine/types.ts";
 import { casterView, type CasterPart, type CasterView } from "../engine/spells/view.ts";
 import type { CastRefusal } from "../engine/spells/castable.ts";
 import { clientCastTarget, clientRangeRefusal, type ClientRefusal } from "../engine/clientInput.ts";
-import { spellInfo, type SpellInfo } from "../engine/spells/data.ts";
+import { providerDebuffSpells, spellInfo, type SpellInfo } from "../engine/spells/data.ts";
 import { spellsNamed } from "../engine/names.ts";
 import type { BossModule } from "../engine/boss.ts";
 
@@ -75,12 +75,13 @@ export function barOf(spec: string): ActionBar {
 
 /**
  * The spells whose names and icons the training page loads from the locale's Spell.dbc (game text from game data, decision 9): the
- * human's bar's spells and the auras its frames show (none for a watcher, `spec` null), and the boss's spells (names.ts spellsNamed,
- * which holds the start page's spells).
+ * human's bar's spells and the auras its frames show (none for a watcher, `spec` null), the boss's spells (names.ts spellsNamed,
+ * which holds the start page's spells), and the raid's boss debuffs (S5a4: the provider table's, data.ts providerDebuffSpells), which
+ * the boss and target frames show (Hud.ts shows an aura whose spell is loaded).
  */
 export function hudSpells(module: BossModule, spec: string | null): number[] {
   const bar = spec === null ? null : barOf(spec);
-  return [...new Set([...(bar?.spells ?? []), ...(bar?.auras ?? []), ...spellsNamed(module)])];
+  return [...new Set([...(bar?.spells ?? []), ...(bar?.auras ?? []), ...spellsNamed(module), ...providerDebuffSpells()])];
 }
 
 /**

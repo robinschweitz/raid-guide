@@ -2,9 +2,10 @@
 // each member brings what the provider table (character/providers.ts, tools/character-data.ts) gives its class and role; a runner gives
 // its kit's through the runner and the rest through the fixed share (providers.ts FIXED_SHARE). The received set is resolved by
 // AzerothCore's stack rules (spells/stacking.ts) and fed to the sheet (character/received.ts). This file: the provisions and the
-// resolution (Task 11), the system and the lifetimes (Task 12), the blessings and Sanctuary's companions (Task 15).
+// resolution (Task 11), the system and the lifetimes (Task 12), the blessings and Sanctuary's companions (Task 15), the debuffs on the
+// boss and the kill order's adds (S5a4, Task 18).
 
-import type { CastHeld, Unit, World } from "./types.ts";
+import type { Aura, CastHeld, Unit, World } from "./types.ts";
 import { emit, inWorld, type System } from "./world.ts";
 import { castAmounts } from "./character/sheet.ts";
 import { BLESSING, BLESSING_PRIORITIES, BLESSING_SPELLS, blessingRole, FIXED_SHARE, RENEWED_HOPE, type BlessingCategory, type Provision } from "./character/providers.ts";
@@ -15,6 +16,23 @@ import { canStackWith, checkSpellGroupStackRules, highestExclusive, STACK_RULE }
 import { setReceived, type Received } from "./character/received.ts";
 import { inMap, UPDATE_TARGET_MAP_INTERVAL } from "./spells/areaAura.ts";
 import { castHooks } from "./spells/hooks.ts";
+import { applyAura } from "./spells/auras.ts";
+import { hasAttr, isProviderDebuff, spellInfo } from "./spells/data.ts";
+import { isImmuneToEffect, isImmuneToSpell } from "./spells/immunity.ts";
+import { heldAmount } from "./spells/mods.ts";
+import { removeAuraEntry } from "./combat.ts";
+import { isAttackable } from "./units.ts";
+import { unitRng } from "./rng.ts";
+import { bossOf } from "./bosses/index.ts";
+
+export { isProviderDebuff };
+/**
+ * The provider debuffs' aura types on a creature that nothing reads, with the reason [Fable, 2 Dec 2026, decision 6: yes; named in the
+ * night report as a deviation]: such a debuff is applied (the frames and the HUD show it) and read nowhere. MOD_ATTACK_POWER 99
+ * (Vindication 26017): a boss module's melee damage is its own figure, not AzerothCore's attack power, so the boss's melee stays slightly
+ * too high.
+ */
+export const UNREAD_ON_CREATURES: Readonly<Record<number, string>> = { 99: "a creature's damage is its module's figure; its attack power is not read" };
 
 /** A member's provision in a run: the provider table's entry, its owner, the owner's amounts, whether it is a runner's fixed share. */
 export interface RaidProvision extends Provision { owner: number; amounts: Record<number, number>; fixed: boolean }
@@ -312,8 +330,8 @@ function exceptionOf(role: keyof typeof BLESSING_PRIORITIES, wanted: ReadonlySet
 
 /**
  * The build's buffs (buildScenario, after everyone stands where the start has them): the provisions, each unit's cast buffs (raid reach:
- * the raid; party reach: its subgroup, IsInPartyWith), the blessings (assignBlessings, Task 15), the first map; health and mana full (the
- * raid buffed before the pull). What a member would bring that S5a does not build is a `notBuilt` event each; the run goes on [Fable,
+ * the raid; party reach: its subgroup, IsInPartyWith), the blessings (assignBlessings, Task 15), the first map, the boss's debuffs
+ * (mapDebuffs, S5a4); health and mana full (the raid buffed before the pull). What a member would bring that S5a does not build is a `notBuilt` event each; the run goes on [Fable,
  * 2 Dec 2026].
  */
 export function initRaidBuffs(world: World): void {
@@ -329,12 +347,14 @@ export function initRaidBuffs(world: World): void {
   run.buffs = { provisions, cast, mapAt: world.time + UPDATE_TARGET_MAP_INTERVAL };
   for (const m of missingProvisions(world)) emit(world, { e: "notBuilt", unit: m.owner, spell: m.spell, why: m.why });
   remap(world, world.time);
+  // The debuffs lie from the pull on (spec "They are up from the pull"): at the build the boss holds them already.
+  mapDebuffs(world, world.time);
   for (const u of players) { u.hp = u.maxHp; if (u.maxPower !== undefined && u.cls !== "deathknight") u.power = u.maxPower; }
 }
 
 /**
  * The system: a cast buff that ran out (its dead provider's duration, providerGone) leaves the lists and the sets at once; a map every
- * 500 ms (UPDATE_TARGET_MAP_INTERVAL SA l.45; out of range at the next map, SA l.832–835).
+ * 500 ms (UPDATE_TARGET_MAP_INTERVAL SA l.45; out of range at the next map, SA l.832–835), the debuffs' with it (mapDebuffs).
  */
 export const raidBuffs: System = (world) => {
   const b = world.run?.buffs;
@@ -345,8 +365,10 @@ export const raidBuffs: System = (world) => {
     if (kept.length !== list.length) { b.cast[Number(id)] = kept; changed = true; }
   }
   if (!changed && world.time < b.mapAt) return;
-  if (world.time >= b.mapAt) b.mapAt = world.time + UPDATE_TARGET_MAP_INTERVAL;
+  const map = world.time >= b.mapAt;
+  if (map) b.mapAt = world.time + UPDATE_TARGET_MAP_INTERVAL;
   remap(world, world.time);
+  if (map) mapDebuffs(world, world.time);
 };
 
 /**
@@ -367,6 +389,98 @@ function unitDied(world: World, unit: Unit, at: number): void {
     if (p.duration !== -1) r.until = at + p.duration;
   }
   if (b.provisions.some((p) => p.owner === unit.id && p.kind === "area")) remap(world, at);
+  providerDied(world, unit, at);
 }
 const leaveHeld = castHooks.leaveOwnedAreas;
 castHooks.leaveOwnedAreas = (world, unit, at) => { leaveHeld?.(world, unit, at); unitDied(world, unit, at); };
+
+// ---- The boss debuffs (S5a4 Task 18) ----
+
+/** The debuffs' targets: the boss and the attackable living units of the raid's kill order (the playbook's, else the module's, bots.ts). */
+function debuffTargets(world: World): Unit[] {
+  const kinds = new Set((world.playbook?.targets ?? bossOf(world.boss!).targets).map((t) => t.unit));
+  return inWorld(world).filter((u) => u.alive && u.kind !== "player" && (u.kind === "boss" || kinds.has(u.kind)) && isAttackable(world, u));
+}
+
+/** SPELL_ATTR1_FINISHING_MOVE_DAMAGE and _DURATION (SD l.427, 429): SpellInfo::NeedsComboPoints (SI l.1311–1314). */
+const FINISHING_MOVE = { ex: 1, bit: 0x00100000 | 0x00400000 };
+/**
+ * [I] An infinite debuff a script keeps up while its provider's own auras are on the target: Savage Combat 58683 goes within 1 s of the
+ * rogue's last poison on the target (spell_rog_savage_combat, spell_rogue.cpp l.69–93). The rogue's poisons are not modelled: at her
+ * death it lasts Deadly Poison IX 57970's 12 s (Spell.dbc, read 5 Dec 2026 with tools/spell-dump.ts), as her last poison would.
+ */
+const KEPT_BY_PROVIDER: Readonly<Record<number, number>> = { 58683: 12000 };
+
+/** A held aura's first aura effect's amount (the stack rule's comparison, as resolveReceived's amountOf). */
+function firstAmount(spell: number, amounts: Record<number, number> | undefined, aura?: Aura): number {
+  const e = recordOf(spell)!.effects.find((x) => AURA_EFFECTS.has(x.effect) && x.aura)!;
+  return aura ? heldAmount(aura, e) : amounts?.[e.i] ?? e.points;
+}
+
+/**
+ * One debuff provision on one target, through the runner's applyAura with the provider as caster (its spell mods: Improved Faerie Fire,
+ * Improved Icy Touch, the paladin's talents) [Fable, 2 Dec 2026, decision 5]:
+ * - held from a living provider: kept up (`until` Infinity; the build-up at the pull, such as Sunder Armor's stacks, is not modelled, spec
+ *   [I]); held from a dead one: its own duration runs (providerDied), and when it has run out the next map applies it from the next;
+ * - absent: from the first living provider in holder order (byHolderOrder: the strongest application, then the raid's order, a runner's
+ *   fixed share last) [Fable, 2 Dec 2026, decision 7], after the target's immunities (SpellHitResult O l.3750–3772: an immune target takes
+ *   nothing; some immune effects only is not built, as in cast.ts) and the stack rules against what it holds (Aura::CanStackWith SA
+ *   l.2061–2213, SpellSpecific per caster included: a curse, a sting, a judgement): rule 4 the larger (IsHighestExclusiveAura U
+ *   l.4357–4365); any other refusal, the newer replaces the older (_RemoveNoStackAurasDueToAura U l.4742–4751); rule 3 both.
+ * A runner's aura it would replace is not built (an error): the runner's own applications do not run the stack rules, so the pair would
+ * not stay as the server has it. A spell that stacks (StackAmount ≥ 2) is put on at its full stacks [I].
+ */
+function keepDebuff(world: World, target: Unit, providers: readonly RaidProvision[], at: number): void {
+  const spell = providers[0]!.spell;
+  const held = target.auras.find((a) => a.spell === spell);
+  if (held) { if (world.units[held.source]!.alive) held.until = Infinity; return; }
+  const first = byHolderOrder(providers.filter((p) => world.units[p.owner]!.alive).map((provision) => ({ provision })))[0];
+  if (!first) return;
+  const owner = world.units[first.provision.owner]!;
+  const info = spellInfo(spell);
+  if (isImmuneToSpell(world, target, info)) return;
+  const auraEffects = info.effects.filter((e) => AURA_EFFECTS.has(e.effect));
+  if (auraEffects.some((e) => isImmuneToEffect(world, target, info, e))) throw new Error(`${target.name}: debuff ${spell} with some of its effects immune (an aura with some of its effects only) is not built`);
+  const next = { spell, caster: owner.id, area: false };
+  for (const a of [...target.auras]) {
+    if (a.since === undefined || !recordOf(a.spell)) continue;
+    if (canStackWith(next, { spell: a.spell, caster: a.source, area: false })) continue;
+    if (checkSpellGroupStackRules(spell, a.spell) === STACK_RULE.EXCLUSIVE_HIGHEST) {
+      const r = highestExclusive({ spell, amount: firstAmount(spell, first.provision.amounts), mask: recordMask(spell), maxDuration: info.cast.maxDuration },
+        { spell: a.spell, amount: firstAmount(a.spell, undefined, a), mask: recordMask(a.spell), maxDuration: a.max === Infinity ? -1 : a.max ?? -1 });
+      if (r === "refuse") return;
+      if (r === "keep") continue;
+    }
+    if (casterState(world.units[a.source]!)) throw new Error(`${target.name}: debuff ${spell} from ${owner.name} would replace runner aura ${a.spell} of unit ${a.source}: not built`);
+    removeAuraEntry(world, target, a, "default", at);
+  }
+  const rng = unitRng(world, owner);
+  let aura = applyAura(world, owner, target, info, at, rng);
+  while ((aura.stacks ?? 1) < info.cast.stackAmount) aura = applyAura(world, owner, target, info, at, rng);
+  aura.until = Infinity;
+  // CalcSpellDuration (O l.3383–3399): a finisher's duration grows with the combo points, the provider's at five [I].
+  if (hasAttr(info, FINISHING_MOVE)) aura.max = info.cast.maxDuration;
+}
+
+/** The debuffs at a map: each spell's providers (raid order), on each target. */
+function mapDebuffs(world: World, at: number): void {
+  const b = world.run!.buffs!;
+  const bySpell = new Map<number, RaidProvision[]>();
+  for (const p of b.provisions) if (p.kind === "debuff") { const l = bySpell.get(p.spell) ?? []; l.push(p); bySpell.set(p.spell, l); }
+  if (!bySpell.size) return;
+  for (const target of debuffTargets(world)) for (const providers of bySpell.values()) keepDebuff(world, target, providers, at);
+}
+
+/**
+ * A provider's death: its debuffs on the targets run their own duration from now (spec: "a debuff by its own duration"; an aura outlives
+ * its caster, RemoveAllAurasOnDeath U l.5423–5444 removes the dead unit's own); an infinite one kept by a script, KEPT_BY_PROVIDER's
+ * time; any other infinite one is not built (an error).
+ */
+function providerDied(world: World, unit: Unit, at: number): void {
+  for (const t of inWorld(world)) for (const a of t.auras) {
+    if (a.source !== unit.id || a.until !== Infinity || !isProviderDebuff(a.spell) || t.kind === "player") continue;
+    const own = a.max === undefined || a.max === Infinity ? KEPT_BY_PROVIDER[a.spell] : a.max;
+    if (own === undefined) throw new Error(`${t.name}: debuff ${a.spell} of infinite duration from dead ${unit.name}: its end is not built`);
+    a.until = at + own;
+  }
+}

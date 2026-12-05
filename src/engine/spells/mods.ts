@@ -55,6 +55,13 @@ export interface CastContext { spell: number; applied: string[]; castTime?: numb
   channelDest?: { x: number; y: number; z?: number } }
 
 /**
+ * ApplyAttackTimePercentMod's factor for one amount (U l.13134–13151 with ApplyPercentModFloatVar l.13129–13132): a positive amount
+ * × 100 / (100 + v), a negative one × (100 − v) / 100 (−v applied), in float. The runner's swing (swing.ts attackSpeedOf) and a
+ * creature's (creature.ts creatureAttackTime) read it; here, in a leaf, so that creature.ts need not import the runner.
+ */
+export const hasteFactor = (v: number): number => (v > 0 ? Math.fround(100 / Math.fround(100 + v)) : Math.fround(Math.fround(100 - v) / 100));
+
+/**
  * AddPct (Util.h l.52–61): base + CalculatePct(base, pct), T(base × float(pct) / 100.0f) in float. `int`: an integer T (an
  * int32, the percent truncated); else a float T.
  */

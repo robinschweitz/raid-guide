@@ -142,8 +142,9 @@ test("his beasts: the hunter lays a Frost Trap at him just before they come and 
   assert.ok(eventsOf(r.events, "spell").some((e) => e.spell === 781 && e.unit === trap.unit && e.t >= trap.t), "then Disengage");
   // Whether a beast runs through the trap depends on whom it chases. Since the victim is reselected on the 1 s timer
   // (ThreatManager::Update TM l.239–242), seed 1's beasts keep their first targets until the tanks taunt them and miss the
-  // trap; seed 2's second beast crosses it.
-  const r2 = simulate({ playbook: book, seed: 2, start: "pull", difficulty: "10n", seconds: 50 });
+  // trap. Seed 2's second beast crossed it until S5a4 (5 Dec 2026): the boss debuffs and Frost Fever's slow on him change whom
+  // the beasts chase; of seeds 1–60 a beast now crosses the trap within the 50 s in 13, 21, 34, 45, 50 and 58.
+  const r2 = simulate({ playbook: book, seed: 13, start: "pull", difficulty: "10n", seconds: 50 });
   const beasts = new Set(eventsOf(r2.events, "spawn").filter((e) => e.kind === "beast").map((e) => e.unit));
   assert.ok(eventsOf(r2.events, "aura").some((e) => e.spell === 13810 && e.on && beasts.has(e.unit)), "a beast is slowed");
 });

@@ -2,12 +2,15 @@
 // its threat list, a cast with a cast time and its go, and melee (chase, swing on its timer). Boss
 // scripts (src/engine/bosses/<id>/script.ts) build their fights on these.
 
-import type { Unit, World } from "./types.ts";
+import type { Aura, Unit, World } from "./types.ts";
 import { emit } from "./world.ts";
 import { meleeRange, victim } from "./combat.ts";
 import { dist } from "./geometry.ts";
 import { chase } from "./movement.ts";
-import { moduleCastOf, PREVENTION } from "./spells/data.ts";
+import { moduleCastOf, PREVENTION, recordOf } from "./spells/data.ts";
+import { appliedEffects, hasteFactor, heldAmount } from "./spells/mods.ts";
+import { handlerApplied } from "./spells/stacking.ts";
+import { auraHooks } from "./spells/hooks.ts";
 
 /**
  * A cast with a cast time (SMSG_SPELL_START): the unit casts until `ms` have passed; false when it cannot begin.
@@ -98,12 +101,66 @@ export function updateVictim(world: World, unit: Unit, passive: boolean): number
   return id;
 }
 
-/** Melee: it chases the target and swings when the swing is due and the target in reach (true), then waits `interval` ms. */
+/** SPELL_AURA_MOD_MELEE_HASTE 138, MOD_MELEE_RANGED_HASTE 192, MELEE_SLOW 193, 252 (HandleModCombatSpeedPct) (SAD). */
+const MELEE_HASTE = 138, MELEE_RANGED_HASTE = 192, MELEE_SLOW = 193, COMBAT_SPEED_252 = 252;
+
+/**
+ * A creature's swing time and GetAttackTime from its base attack time with its held haste and slow auras (S5a4): each applied effect,
+ * in the order held, multiplies UNIT_FIELD_BASEATTACKTIME and m_modAttackSpeedPct alike by its factor (ApplyAttackTimePercentMod
+ * U l.13134–13151, mods.ts hasteFactor); MOD_MELEE_HASTE through its handler's group value (HandleModMeleeSpeedPct SAE l.4840–4857:
+ * a rule-3 group's larger only, stacking.ts handlerApplied), MOD_MELEE_RANGED_HASTE as it is (HandleModMeleeRangedSpeedPct
+ * l.4794–4804). GetAttackTime is uint32 of the field over the percent (Unit.h l.923–927), the swing int32 of that × the percent
+ * (resetAttackTimer U l.769–772). MELEE_SLOW and 252 on a creature (their cast time part, HandleModCombatSpeedPct l.4806–4828) are not
+ * built (an error). `without`: an aura left out (the state before it came); `extra`: an aura added at the end (the state before it went).
+ */
+export function creatureAttackTime(unit: Unit, base: number, without?: Aura, extra?: Aura): { swing: number; attackTime: number; pct: number } {
+  const f = Math.fround;
+  const effects: { spell: number; aura: number; misc: number; amount: number }[] = [];
+  for (const aura of extra ? [...unit.auras, extra] : unit.auras) {
+    if (aura === without) continue;
+    const record = recordOf(aura.spell);
+    if (!record) continue;
+    for (const e of appliedEffects(unit, aura, record)) {
+      if (e.aura === MELEE_SLOW || e.aura === COMBAT_SPEED_252) throw new Error(`${unit.name} holds aura ${aura.spell} (type ${e.aura}): a creature's combat speed (HandleModCombatSpeedPct SAE l.4806–4828) is not built`);
+      if (e.aura === MELEE_HASTE || e.aura === MELEE_RANGED_HASTE) effects.push({ spell: aura.spell, aura: e.aura, misc: e.misc, amount: heldAmount(aura, e) });
+    }
+  }
+  const applied = new Set([...handlerApplied(effects.filter((e) => e.aura === MELEE_HASTE)), ...effects.filter((e) => e.aura === MELEE_RANGED_HASTE)]);
+  let field = f(base), pct = f(1);
+  for (const e of effects) if (applied.has(e)) { const by = hasteFactor(e.amount); field = f(field * by); pct = f(pct * by); }
+  const attackTime = Math.trunc(f(field / pct));
+  return { swing: Math.trunc(f(attackTime * pct)), attackTime, pct };
+}
+
+/**
+ * ApplyAttackTimePercentMod's timer (U l.13138–13151) when a haste or slow aura comes or goes on a creature that swings (attackBase set
+ * by melee): its remaining time keeps its share, uint32(GetAttackTime × m_modAttackSpeedPct after × max(timer, 0) / (GetAttackTime ×
+ * m_modAttackSpeedPct before)), in float. swing.ts rescaleOnHaste does the same for a runner's hands. The server applies and removes each
+ * factor as it comes; this recomputes from the held auras, so after a removal its floats can differ by an ulp (a swing by 1 ms).
+ */
+function rescaleCreatureSwing(_world: World, unit: Unit, aura: Aura, applied: boolean, at: number): void {
+  if (unit.kind === "player" || unit.attackBase === undefined) return;
+  if (!recordOf(aura.spell)?.effects.some((e) => e.aura === MELEE_HASTE || e.aura === MELEE_RANGED_HASTE)) return;
+  const f = Math.fround;
+  const now = creatureAttackTime(unit, unit.attackBase), before = applied ? creatureAttackTime(unit, unit.attackBase, aura) : creatureAttackTime(unit, unit.attackBase, undefined, aura);
+  if (now.swing === before.swing) return;
+  const remaining = f(f(Math.max(unit.swingAt - at, 0)) / f(before.attackTime * before.pct));
+  unit.swingAt = at + Math.trunc(f(f(now.attackTime * now.pct) * remaining));
+  unit.attackTime = now.attackTime;
+}
+auraHooks.on(rescaleCreatureSwing);
+
+/**
+ * Melee: it chases the target and swings when the swing is due and the target in reach (true), then waits its swing time: the module's
+ * `interval` (its template's attack time) with its haste and slow auras (creatureAttackTime, S5a4).
+ */
 export function melee(world: World, unit: Unit, target: Unit, interval: number): boolean {
-  // Its attack time (GetAttackTime), for parry haste (spells/melee.ts parryHaste).
-  unit.attackTime = interval;
+  // Its base and its attack time (GetAttackTime), for parry haste (spells/melee.ts parryHaste) and the rescale above.
+  unit.attackBase = interval;
+  const time = creatureAttackTime(unit, interval);
+  unit.attackTime = time.attackTime;
   chase(unit, target);
   if (world.time < unit.swingAt || dist(unit.pos, target.pos) > meleeRange(unit, target)) return false;
-  unit.swingAt = world.time + interval;
+  unit.swingAt = world.time + time.swing;
   return true;
 }

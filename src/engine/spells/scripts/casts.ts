@@ -98,6 +98,8 @@ export const SCRIPT_CASTS = {
   spell_gen_damage_reduction_aura: [],
   // Improved Devotion Aura's CheckAreaTarget (PAL l.2158–2161) casts nothing.
   spell_pal_improved_devotion_aura_effect: [],
+  // Savage Combat's periodic check (ROG l.69–93, S5a4) casts nothing: raidBuffs.ts KEPT_BY_PROVIDER ends it after its rogue's death.
+  spell_rog_savage_combat: [],
 } as const satisfies Record<string, readonly number[]>;
 
 /**
