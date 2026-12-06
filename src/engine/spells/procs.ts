@@ -776,9 +776,11 @@ const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52
  * TARGET_DEST_CASTER 18, TARGET_UNIT_TARGET_ALLY 21, TARGET_DEST_DYNOBJ_ALLY 29, TARGET_UNIT_DEST_AREA_ALLY 31, TARGET_UNIT_DEST_AREA_PARTY 34,
  * TARGET_DEST_TARGET_ANY 63, TARGET_DEST_CHANNEL_TARGET 76, TARGET_DEST_DEST 87 (Wild Growth's effect 1, S3a2) (the druid kit's, S3a);
  * TARGET_UNIT_TARGET_RAID 57 (S7a2 Task 2: Prayer of Mending; no spell checked before targets it); TARGET_SRC_CASTER 22 and
- * TARGET_UNIT_SRC_AREA_ALLY 30 (S7a2 Task 6: Divine Hymn's tick 64844).
+ * TARGET_UNIT_SRC_AREA_ALLY 30 (S7a2 Task 6: Divine Hymn's tick 64844); TARGET_UNIT_LASTTARGET_AREA_PARTY 37 (S7b: Prayer of Healing
+ * 48072's effects 21/37, which AzerothCore counts positive, so its HandleThreatSpells forwards its SpellLevel (S l.5830–5832) and its
+ * procs take the POS flags: seen in the raid capture's threat updates, her 76 split over the NPCs listing her).
  */
-const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 18, 21, 22, 29, 30, 31, 34, 57, 63, 76, 87]);
+const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 18, 21, 22, 29, 30, 31, 34, 37, 57, 63, 76, 87]);
 
 /**
  * SpellInfo::IsPositive for a checked spell: positive when every effect's targets are ally targets (ALLY_TARGETS), or one of

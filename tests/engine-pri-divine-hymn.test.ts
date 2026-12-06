@@ -54,3 +54,17 @@ test("three or fewer in range: all of them, no sort", () => {
   run(l.world, 2100, l.systems);
   assert.equal(eventsOf(l.world.events.slice(from), "heal").filter((e) => e.spell === HYMN_TICK).length, 3, "her, Valdris, Teresa");
 });
+
+test("by health percent, not by health missing: Valdris at 72 % misses more than her at 70 %, and she is healed, not he", () => {
+  const l = hymnLab();
+  l.priest.hp = Math.trunc(l.priest.maxHp * 0.7);
+  l.tank.hp = Math.trunc(l.tank.maxHp * 0.72);
+  l.model.hp = Math.trunc(l.model.maxHp * 0.4);
+  l.fourth.hp = Math.trunc(l.fourth.maxHp * 0.5);
+  // The case only tells the two orders apart while his missing health is the larger.
+  assert.ok(l.tank.maxHp - l.tank.hp > l.priest.maxHp - l.priest.hp, "Valdris misses more health than she does");
+  const from = l.world.events.length;
+  run(l.world, 2100, l.systems);
+  const first = eventsOf(l.world.events.slice(from), "heal").filter((e) => e.spell === HYMN_TICK);
+  assert.deepEqual(first.map((e) => e.unit).sort(), [l.priest.id, l.model.id, l.fourth.id].sort());
+});

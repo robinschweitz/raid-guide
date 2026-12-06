@@ -417,6 +417,43 @@ export function decodeThreatClear(hex: string): { unit: bigint } {
 
 /** Entities/Object/Updates/UpdateFields.h l.96–97, l.104–105: OBJECT_END (0x6, l.30) + 0x12, 0x13, 0x1A, 0x1B. */
 export const UNIT_FIELD = { health: 0x18, power1: 0x19, maxHealth: 0x20, maxPower1: 0x21 } as const;
+/** MSG_CHANNEL_START (Spell::SendChannelStart, Spell.cpp l.5383–5405, SendMessageToSet): the caster, the spell, the duration in ms. */
+export function decodeChannelStart(hex: string): { caster: bigint; spell: number; duration: number } {
+  const r = reader(hex);
+  const caster = r.packedGuid(), spell = r.u32(), duration = r.u32(); // l.5395–5397
+  return finish(r, { caster, spell, duration });
+}
+/** MSG_CHANNEL_UPDATE (Spell::SendChannelUpdate, l.5364–5381): the caster, the time left in ms; 0 ends the channel (l.5370–5374). */
+export function decodeChannelUpdate(hex: string): { caster: bigint; left: number } {
+  const r = reader(hex);
+  const caster = r.packedGuid(), left = r.u32(); // l.5377–5378
+  return finish(r, { caster, left });
+}
+/** SMSG_COOLDOWN_EVENT (Player::SendCooldownEvent, Player.cpp l.11309–11320): the spell, the player's full GUID (not packed). */
+export function decodeCooldownEvent(hex: string): { spell: number; unit: bigint } {
+  const r = reader(hex);
+  const spell = r.u32(), unit = r.u64(); // l.11317–11318
+  return finish(r, { spell, unit });
+}
+/** SMSG_SPELLDISPELLOG (Spell::EffectDispel, SpellEffects.cpp l.2806–2816): victim and caster packed, the dispel spell, a 0 byte,
+ *  then each removed aura's spell and a byte (0 dispelled, otherwise cleansed). */
+export function decodeSpellDispelLog(hex: string): { target: bigint; caster: bigint; spell: number; removed: { spell: number; cleansed: boolean }[] } {
+  const r = reader(hex);
+  const target = r.packedGuid(), caster = r.packedGuid(), spell = r.u32(); // l.2808–2810
+  r.u8(); // l.2811: not used
+  const removed = Array.from({ length: r.u32() }, () => ({ spell: r.u32(), cleansed: r.u8() !== 0 })); // l.2812–2816
+  return finish(r, { target, caster, spell, removed });
+}
+/** SMSG_DISPEL_FAILED (SpellEffects.cpp l.2745, l.2783–2794): caster and victim as full GUIDs, the dispel spell, then each aura
+ *  that resisted. Its length is the payload's: the count is not written. */
+export function decodeDispelFailed(hex: string): { caster: bigint; target: bigint; spell: number; failed: number[] } {
+  const r = reader(hex);
+  const caster = r.u64(), target = r.u64(), spell = r.u32(); // l.2785–2787
+  const failed: number[] = [];
+  while (r.remaining > 0) failed.push(r.u32()); // l.2790
+  return { caster, target, spell, failed };
+}
+
 export interface UnitValues { guid: bigint; health?: number; maxHealth?: number; mana?: number; maxMana?: number }
 
 /**

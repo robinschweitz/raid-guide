@@ -5,7 +5,7 @@ import {
   decodeAddRunePower, decodeAttackerStateUpdate, decodeAttackStart, decodeAttackStop, decodeAuraUpdate, decodeCastFailed, decodeConvertRune,
   decodeHighestThreatUpdate, decodePeriodicAuraLog, decodePowerUpdate, decodeResyncRunes, decodeSpellEnergizeLog, decodeSpellGo, decodeSpellHealLog,
   decodeSpellLogMiss, decodeSpellNonMeleeDamageLog, decodeSpellStart, decodeThreatClear, decodeThreatRemove, decodeThreatUpdate, decodeUpdateValues,
-  parseRows,
+  parseRows, decodeChannelStart, decodeChannelUpdate, decodeCooldownEvent, decodeSpellDispelLog, decodeDispelFailed,
 } from "../tools/parity-spells-decode.ts";
 
 // The packets are built in AzerothCore's write order (the lines are cited at each decoder in tools/parity-spells-decode.ts).
@@ -347,4 +347,49 @@ test("SMSG_SPELLENERGIZELOG and SMSG_SPELLHEALLOG: Spiritual Attunement's mana, 
   assert.deepEqual(decodeSpellEnergizeLog(hex([...packed(PAL), ...packed(PAL), ...u32(31786), ...u32(0), ...u32(212)])), { target: PAL, caster: PAL, spell: 31786, power: 0, amount: 212 });
   assert.deepEqual(decodeSpellHealLog(hex([...packed(PAL), ...packed(PAL), ...u32(66235), ...u32(10_651), ...u32(0), ...u32(0), 0, 0])),
     { target: PAL, caster: PAL, spell: 66235, heal: 10_651, overheal: 0, absorbed: 0, crit: false });
+});
+
+// Stage S7b Task 2: the priest's packets (docs/superpowers/plans/2026-12-07-disc-priest-s7b.md): the new decoders of the
+// channels, the cooldown event and the dispels, and the existing decoders on priest-shaped packets.
+const PRI = 0x000000000000006cn, BOT = 0x00000000000000f1n, PRI_NPC = 0xf130006ea2000201n;
+
+test("MSG_CHANNEL_START: Penance's heal channel 52988, 2000 ms (Spell.cpp l.5394–5397)", () => {
+  assert.deepEqual(decodeChannelStart(hex([...packed(PRI), ...u32(52988), ...u32(2000)])), { caster: PRI, spell: 52988, duration: 2000 });
+});
+test("MSG_CHANNEL_UPDATE: the time left; 0 ends it (Spell.cpp l.5370–5378)", () => {
+  assert.deepEqual(decodeChannelUpdate(hex([...packed(PRI), ...u32(0)])), { caster: PRI, left: 0 });
+  assert.deepEqual(decodeChannelUpdate(hex([...packed(PRI), ...u32(1250)])), { caster: PRI, left: 1250 });
+});
+test("SMSG_COOLDOWN_EVENT: Inner Focus 14751 and the full GUID (Player.cpp l.11317–11318)", () => {
+  assert.deepEqual(decodeCooldownEvent(hex([...u32(14751), ...u64(PRI)])), { spell: 14751, unit: PRI });
+});
+test("SMSG_SPELLDISPELLOG: Abolish Disease removes Frost Fever (SpellEffects.cpp l.2806–2816)", () => {
+  const bytes = [...packed(BOT), ...packed(PRI), ...u32(552), 0, ...u32(1), ...u32(67767), 0];
+  assert.deepEqual(decodeSpellDispelLog(hex(bytes)), { target: BOT, caster: PRI, spell: 552, removed: [{ spell: 67767, cleansed: false }] });
+});
+test("SMSG_DISPEL_FAILED: full GUIDs, then the failed auras (SpellEffects.cpp l.2783–2794)", () => {
+  const bytes = [...u64(PRI), ...u64(PRI_NPC), ...u32(988), ...u32(48161), ...u32(48073)];
+  assert.deepEqual(decodeDispelFailed(hex(bytes)), { caster: PRI, target: PRI_NPC, spell: 988, failed: [48161, 48073] });
+});
+test("SMSG_AURA_UPDATE: PoM's 48111 charges and Inner Fire's charges share the stack byte (SA l.211–213)", () => {
+  const flags = 0x01 | 0x20; // effect 0, AFLAG_DURATION; the caster written (not the holder)
+  const pom = [...packed(BOT), 7, ...u32(48111), flags, 80, 4, ...packed(PRI), ...u32(30_000), ...u32(29_500)];
+  assert.equal((decodeAuraUpdate(hex(pom)).auras[0] as { stacks: number }).stacks, 4);
+  const innerFire = [...packed(PRI), 2, ...u32(48168), 0x01 | 0x08 | 0x20, 80, 20, ...u32(1_800_000), ...u32(1_799_000)];
+  assert.deepEqual(decodeAuraUpdate(hex(innerFire)).auras, [{ slot: 2, spell: 48168, flags: 0x29, level: 80, stacks: 20, caster: PRI, maxDuration: 1_800_000, duration: 1_799_000 }]);
+});
+test("SMSG_CAST_FAILED: TARGET_AURASTATE 111 and AURA_BOUNCED 9 for PW:S (SD l.946, l.1048)", () => {
+  assert.equal(decodeCastFailed(hex([1, ...u32(48066), 111])).result, 111);
+  assert.equal(decodeCastFailed(hex([2, ...u32(48066), 9])).result, 9);
+});
+test("SMSG_ATTACKERSTATEUPDATE: a Reaver swing fully absorbed by PW:S (HITINFO_FULL_ABSORB, U l.1989, l.2002–2005, l.6741–6747)", () => {
+  // CalculateMeleeDamage: the part's damage after the absorb is 0, its absorb the whole swing, HITINFO_FULL_ABSORB 0x20; the
+  // victim state stays VICTIMSTATE_HIT of the normal outcome. Written: damage 0, one part (school 1, f32 0, u32 0), absorbed 2900.
+  const bytes = [...u32(0x2 | 0x20), ...packed(PRI_NPC), ...packed(BOT), ...u32(0), ...u32(0), 1, ...u32(1), ...f32(0), ...u32(0), ...u32(2900), 1, ...u32(0), ...u32(0)];
+  const d = decodeAttackerStateUpdate(hex(bytes));
+  assert.deepEqual([d.outcome, d.damage, d.absorbed, d.state, d.attacker, d.target], ["normal", 0, 2900, 1, PRI_NPC, BOT]);
+  // Partly absorbed (the shield's last 700 of a 2900 swing): HITINFO_PARTIAL_ABSORB 0x40, damage 2200, absorbed 700.
+  const partial = [...u32(0x2 | 0x40), ...packed(PRI_NPC), ...packed(BOT), ...u32(2200), ...u32(0), 1, ...u32(1), ...f32(2200), ...u32(2200), ...u32(700), 1, ...u32(0), ...u32(0)];
+  const q = decodeAttackerStateUpdate(hex(partial));
+  assert.deepEqual([q.outcome, q.damage, q.absorbed], ["normal", 2200, 700]);
 });

@@ -24,7 +24,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Fire Mage (Almaamanar) | done (S1a, S1b) | done (S1b2) | done (S1c) | missing (no bar; start page "soon") |
 | Resto Druid (Khaonan) | done (S3a1, S3a2) | done (S3b) | done (S3c1) | done (S3c2) |
 | Prot Paladin (Durgur) | done (S6a) | done (S6b) | done (S6c1) | done (S6c2) |
-| Disc Priest (Stalorent) | done (S7a1, S7a2) | in progress (S7b, uncommitted) | missing (S7c1, plan written) | missing (S7c2) |
+| Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | missing (S7c1, plan written) | missing (S7c2) |
 | MM Hunter (Ocnan) | missing (S8a1, S8a2; spec approved) | missing (S8b) | missing (S8c1); model | missing (S8c2) |
 | Rogue (Teresa) | missing (no stage) | missing | missing; model | missing |
 | Warlock (Stellena) | missing (no stage) | missing | missing; model | missing |
@@ -191,6 +191,9 @@ deathknight-melee (branch frost-dk). Shared stages not yet built: charmed runner
 - **Hymn of Hope's targets and mana; PoM chains in shields; Focused Will's rate** — not checked (the bots' mana spread
   failed; the segment did not finish; n too small) — NR S7b "Open", "Not verified".
 - **Prayer of Healing heals pets on the reference** — not modelled (a run has no pets) — RT S7b.
+- **T9 healer 2P 67201** — not modelled (error where reached) — scripts/priest.ts — PRI l.790–793; NR S7b "Gaps".
+- **Twin Disciplines twice on PoM's 33110; Penance's cooldown 7600 against the spec's 8000** — not checked against Rising
+  Gods (the reference agrees with AzerothCore: (e), ≤7981–8261 ms) — P l.10109–10112; NR S7b.
 
 ## Marksmanship Hunter (Ocnan)
 

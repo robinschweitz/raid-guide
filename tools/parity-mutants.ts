@@ -8,7 +8,7 @@
 // os.tmpdir(). In a copy the mutant's one text is replaced in its file, its suite's parity test files run there (each its own
 // `node --test`), and the file is restored from the original text, in a finally, before the copy takes its next mutant. The
 // copies are removed at the end, also after a crash or Ctrl+C.
-//   node tools/parity-mutants.ts [--suite dk|druid|buffs|paladin] [--only <name part>] [--jobs n]
+//   node tools/parity-mutants.ts [--suite dk|druid|buffs|paladin|priest] [--only <name part>] [--jobs n]
 // Prints one line per mutant and exits non-zero if a mutant survives (every parity test of its suite still passes), is broken (its
 // replacement does not parse, or a test file does not load), is not caught by a file its `fails` names, or is an expected
 // survivor that the tests now catch (the list must say so). An expected survivor with `killedBy` also runs that unit test file, which
@@ -22,7 +22,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export type Suite = "dk" | "druid" | "buffs" | "paladin";
+export type Suite = "dk" | "druid" | "buffs" | "paladin" | "priest";
 
 export interface Mutant {
   /** The class whose parity files run it. */
@@ -47,12 +47,15 @@ export const D_EXACT = "tests/engine-druid-parity.test.ts", D_STATS = "tests/eng
 /** The parity test files of each class: a mutant runs its suite's. */
 export const B_PARITY = "tests/engine-raid-buffs-parity.test.ts";
 export const P_EXACT = "tests/engine-pal-parity.test.ts", P_STATS = "tests/engine-pal-parity-stats.test.ts", P_VIEW = "tests/parity-paladin-view.test.ts";
-export const SUITES: Readonly<Record<Suite, readonly string[]>> = { dk: [EXACT, STATS, VIEW], druid: [D_EXACT, D_STATS, D_VIEW], buffs: [B_PARITY], paladin: [P_EXACT, P_STATS, P_VIEW] };
+export const R_EXACT = "tests/engine-pri-parity.test.ts", R_STATS = "tests/engine-pri-parity-stats.test.ts", R_VIEW = "tests/parity-priest-view.test.ts";
+export const SUITES: Readonly<Record<Suite, readonly string[]>> = { dk: [EXACT, STATS, VIEW], druid: [D_EXACT, D_STATS, D_VIEW], buffs: [B_PARITY], paladin: [P_EXACT, P_STATS, P_VIEW],
+  priest: [R_EXACT, R_STATS, R_VIEW] };
 
 const RUNES = "src/engine/spells/runes.ts", MELEE = "src/engine/spells/melee.ts", DK = "src/engine/spells/scripts/deathknight.ts", PROCS = "src/engine/spells/procs.ts";
 const HEAL = "src/engine/spells/heal.ts", DRUID = "src/engine/spells/scripts/druid.ts", CAST = "src/engine/spells/cast.ts", AURAS = "src/engine/spells/auras.ts",
   THREAT = "src/engine/spells/threat.ts", DAMAGE = "src/engine/spells/damage.ts", RUNNER = "src/engine/spells/runner.ts", STACKING = "src/engine/spells/stacking.ts";
 const MODS = "src/engine/spells/mods.ts", PALADIN = "src/engine/spells/scripts/paladin.ts", GENERATED = "src/generated/characters.json";
+const PRIEST = "src/engine/spells/scripts/priest.ts", SPECIFIC = "src/engine/spells/specificMods.ts", FRIENDLY = "src/engine/spells/friendly.ts";
 
 /** Seal of Vengeance's proc (PAL l.1946–1997): HandleSeal's block (its aura lookup first), then HandleApplyDoT's; the mutant swaps them. */
 const SEAL_LOOKUP = "      // HandleSeal: GetAuraEffect(SPELL_AURA_PERIODIC_DAMAGE, SPELLFAMILY_PALADIN, 0, 0x800, 0, the caster) on the target; none: nothing.\n      const dot = target.auras.find((a) => a.source === caster.id && recordOf(a.spell)?.family === FAMILY_PALADIN && (recordOf(a.spell)!.familyFlags[1]! & 0x800) !== 0\n        && recordOf(a.spell)!.effects.some((e) => e.aura === AURA.PERIODIC_DAMAGE));\n";
@@ -148,6 +151,35 @@ export const MUTANTS: readonly Mutant[] = [
   { suite: "paladin", name: "Sacred Shield's 75 % as 70 %", file: PALADIN, find: "healingPowerOf(c.caster, spell) * 75)", replace: "healingPowerOf(c.caster, spell) * 70)", fails: [],
     expectedSurvivor: "no shield of the NPC capture was used up (its swings are mostly blocked to 0): each shield's absorbs only bound its amount from below",
     killedBy: "tests/engine-pal-absorbs.test.ts" },
+  // S7b (docs/superpowers/plans/2026-12-07-disc-priest-s7b.md Task 17): the Discipline Priest against the reference captures.
+  { suite: "priest", name: "PW:S without Borrowed Time's 40 %", file: PRIEST, find: "if (borrowed) bonus = f(bonus + f(f(1 * borrowed.amount) / 100));", replace: "", fails: [R_EXACT] },
+  { suite: "priest", name: "no Weakened Soul after PW:S", file: CAST, find: "if (!isPositiveSpell(spellInfo(ex))) precast = ex;", replace: "", fails: [R_EXACT, R_VIEW] },
+  { suite: "priest", name: "Divine Aegis from the effective heal", file: PRIEST, find: "Math.trunc(c.ev.heal ?? 0) * f(c.amount(0))", replace: "Math.trunc(c.ev.gain ?? 0) * f(c.amount(0))", fails: [R_EXACT] },
+  { suite: "priest", name: "Divine Aegis without its cap", file: PRIEST, find: "absorb = Math.min(absorb, target.level * DIVINE_AEGIS_CAP_PER_LEVEL);", replace: "", fails: [],
+    expectedSurvivor: "no Divine Aegis of the captures reached 10 000 ((k): 0 additions at the cap; the aegis segment's estimates stayed below)", killedBy: "tests/engine-pri-divine-aegis.test.ts" },
+  { suite: "priest", name: "Rapture without its 500 ms window", file: SPECIFIC, find: "if (end - at <= RAPTURE_WINDOW_DELAY) return;", replace: "return;", fails: [],
+    expectedSurvivor: "no shield of the captures broke within 500 ms of a Rapture (the window segment's area spell 62465 broke none; (m): 0 in the window)", killedBy: "tests/engine-pri-rapture.test.ts" },
+  { suite: "priest", name: "Rapture without its cooldown", file: SPECIFIC, find: "} else state.cooldowns[rank] = at + RAPTURE_COOLDOWN;", replace: "}", fails: [],
+    expectedSurvivor: "no shield of the captures broke within 12 s of a Rapture ((m): 0 refused by the cooldown)", killedBy: "tests/engine-pri-rapture.test.ts" },
+  { suite: "priest", name: "Rapture's holder gets 2.5 %", file: SPECIFIC, find: "Math.fround((holder.maxPower ?? 0) * 2) / 100", replace: "Math.fround((holder.maxPower ?? 0) * 2.5) / 100", fails: [R_EXACT] },
+  { suite: "priest", name: "PoM jumps to the lowest health percent", file: FRIENDLY, find: "const missing = u.maxHp - u.hp;", replace: "const missing = (u.maxHp - u.hp) / u.maxHp;", fails: [R_EXACT] },
+  { suite: "priest", name: "Twin Disciplines once on PoM", file: PRIEST, find: "for (const first of [TWIN_DISCIPLINES_R1, SPIRITUAL_HEALING_R1, DIVINE_PROVIDENCE_R1])", replace: "for (const first of [SPIRITUAL_HEALING_R1, DIVINE_PROVIDENCE_R1])", fails: [R_EXACT] },
+  // Penance's mutant is the tick count, auras.ts periodicOf's `initial` (l.414): the aura's own `initial` (l.326) does not drive the
+  // ticks, so mutating it left tests/engine-pri-penance.test.ts at three heals (checked 6 Dec 2026; at l.414 it gives two).
+  { suite: "priest", name: "Penance with two heals", file: AURAS, find: "\n  const initial = hasAttr(spell, EXTRA_INITIAL_PERIOD);", replace: "\n  const initial = false;", fails: [R_EXACT] },
+  { suite: "priest", name: "Divine Hymn by missing health", file: PRIEST, find: "[...kept].sort(byHealthPct).slice(0, DIVINE_HYMN_TARGETS)", replace: "[...kept].sort((a, b) => (b.maxHp - b.hp) - (a.maxHp - a.hp)).slice(0, DIVINE_HYMN_TARGETS)", fails: [],
+    expectedSurvivor: "in the raid capture's 8 Divine Hymn ticks the three lowest by health percent are also the three most missing, ties aside ((g))", killedBy: "tests/engine-pri-divine-hymn.test.ts" },
+  { suite: "priest", name: "the glyph's heal at 25 %", file: SPECIFIC, find: "const heal = Math.trunc((glyph.amount * aura.amounts[0]) / 100);", replace: "const heal = Math.trunc(((glyph.amount + 5) * aura.amounts[0]) / 100);", fails: [R_EXACT] },
+  { suite: "priest", name: "Pain Suppression's 44416 takes 5 % threat", file: AURAS, find: "    if (!linked.effects.some((e) => AURA_EFFECTS.has(e.effect))) continue;", replace: "    if (!linked.effects.some((e) => AURA_EFFECTS.has(e.effect))) { if (link === 44416) for (const u of Object.values(world.units)) if (u.threat?.[target.id] !== undefined) u.threat[target.id] = Math.fround(u.threat[target.id]! * 0.95); continue; }", fails: [R_EXACT] },
+  { suite: "priest", name: "Inner Focus's cooldown from the cast", file: CAST, find: "if (cooldown && !hasAttr(spell, COOLDOWN_ON_EVENT)) state.cooldowns[spell.id] = at + cooldown;", replace: "if (cooldown) state.cooldowns[spell.id] = at + cooldown;", fails: [],
+    expectedSurvivor: "equivalent: the COOLDOWN_ON_EVENT listener (specificMods.ts) sets Infinity at the aura's apply and the real cooldown at its removal, after the cast's own; no run can tell (checked 6 Dec 2026)" },
+  // Inner Focus's cooldown where it is decided: the listener's removal (the (r) part's lab cooldown from the aura's removal).
+  { suite: "priest", name: "Inner Focus's cooldown from its apply", file: SPECIFIC, find: "state.cooldowns[aura.spell] = apply ? Infinity : at + cooldownOf(caster, spell);", replace: "if (apply) state.cooldowns[aura.spell] = at + cooldownOf(caster, spell);", fails: [R_EXACT] },
+  { suite: "priest", name: "Blessed Healing over 4 ticks", file: PRIEST, find: "const BLESSED_HEALING = 70772, BLESSED_HEALING_TICKS = 3;", replace: "const BLESSED_HEALING = 70772, BLESSED_HEALING_TICKS = 4;", fails: [R_EXACT] },
+  { suite: "priest", name: "Grace counted on another healer's heals", file: HEAL, find: "(e) => e.source === caster.id && isAffected(spell, e.family, e.classMask)", replace: "(e) => isAffected(spell, e.family, e.classMask)", fails: [],
+    expectedSurvivor: "no other healer heals in the captures: every bot but the warrior is passive", killedBy: "tests/engine-pri-heals.test.ts" },
+  // Task 18's finding: Prayer of Healing 48072 (targets 21/37) is positive, so its SpellLevel threat is forwarded (S l.5830–5832).
+  { suite: "priest", name: "Prayer of Healing negative (target 37 not an ally target)", file: PROCS, find: "new Set([1, 18, 21, 22, 29, 30, 31, 34, 37, 57, 63, 76, 87])", replace: "new Set([1, 18, 21, 22, 29, 30, 31, 34, 57, 63, 76, 87])", fails: [R_EXACT] },
 ];
 
 /** The mutated text of a file: `find` must occur exactly once. */
