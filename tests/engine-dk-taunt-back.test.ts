@@ -59,7 +59,12 @@ test("Marrowgar 10n: a damage dealer above Valdris's threat; Valdris casts Dark 
   assert.equal(casts.length, 1, "one Dark Command (its 8 s cooldown)");
   assert.equal(casts[0]!.target, boss.id);
   assert.ok((casterState(valdris)!.cooldowns[DARK_COMMAND] ?? 0) > world.time, "its cooldown is the runner's");
-  assert.equal(boss.target, valdris.id, "the taunt landed: Marrowgar is back on Valdris");
+  // Since S6c1 Task 9 Durgur is a runner off tank with the same taunt-back (TankPaladinStrategy's "lose aggro" → Hand of Reckoning,
+  // l.115–122; losesAggro counts a damage dealer for the off tank too): both taunt in the same ms, and the later in unit order
+  // (Durgur's) holds Marrowgar. The boss is back on a tank.
+  const durgur = world.units.find((u) => u.name === "Durgur")!;
+  assert.ok(eventsOf(world.events.slice(from), "spell").some((e) => e.unit === durgur.id && e.spell === 62124), "Durgur's Hand of Reckoning too");
+  assert.ok(boss.target === valdris.id || boss.target === durgur.id, "the taunts landed: Marrowgar is back on a tank");
 });
 
 test("an immune target (the module's tauntImmune): no Dark Command is asked", () => {

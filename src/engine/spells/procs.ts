@@ -19,7 +19,7 @@ import { removeAuraEntry } from "../combat.ts";
 import { ATTR, AURA_EFFECTS, DMG_CLASS, EFFECT, hasAttr, moduleSpellInfo, procConditionsOf, procOf, recordHasAttr, recordOf, scriptNamesOf, spellInfo, WEAPON_EFFECTS, type EffectData, type ProcCondition, type ProcEntry, type SpellInfo, type SpellRecord } from "./data.ts";
 import { AURA, auraEffectsOf, auraKey, heldAmount, isAffected, OP, passiveKey, spellMod, type CastContext } from "./mods.ts";
 import { rollChance } from "./rolls.ts";
-import { inScript, outsideScripts, requireScript, type AuraScript, type ProcCall } from "./hooks.ts";
+import { inScript, outsideScripts, requireScript, type AuraScript, type HitOpts, type ProcCall } from "./hooks.ts";
 import { castTriggered, procTriggerDamage } from "./cast.ts";
 import { isImmuneToDamage } from "./immunity.ts";
 import { casterState } from "./state.ts";
@@ -828,13 +828,18 @@ export function procMelee(world: World, attacker: Unit, victim: Unit, hand: 0 | 
  * - a runner attacker or a creature holding a proc aura those flags meet is an error (not built);
  * - a MODELS attacker (a charmed bot of the models, bots.ts) has none: its procs are its [I] figure's, as on every model hit
  *   (combat.ts dealDamage runs no attacker procs for a model), so its sheet's passives (a rogue's Blade Twisting 31126) are
- *   not raised. An open point (runner.ts, S2c1).
+ *   not raised. An open point (runner.ts, S2c1);
+ * - bots.ts's charmed hit (`opts.charmedStandIn`, combat.ts strike) raises no attacker side either, a runner's included: the hit is a
+ *   stand-in (MODELS[role].dps × 3 s), not his own swing, so his procs (a paladin's 26016, 31801, 53585, 64571) are not raised
+ *   [Fable, 6 Dec 2026, S6c1 Q3 answer B], a recorded deviation. AzerothCore's charmed player swings itself (SimpleCharmedAI,
+ *   UnitAI.cpp l.471–493: AttackStart only), with its procs: the later stage "charmed runners". Only that call site is exempt.
  */
-export function procModelMelee(world: World, attacker: Unit, victim: Unit, r: { damage: number; absorbed: number }, at: number): void {
+export function procModelMelee(world: World, attacker: Unit, victim: Unit, r: { damage: number; absorbed: number }, at: number, opts: HitOpts = {}): void {
   if (!canProc(victim)) return;
   const done = P.DONE_MELEE_AUTO_ATTACK | P.DONE_MAINHAND_ATTACK;
   // A MODELS player (a charmed bot) raises no attacker side; a runner unit or a creature does, and its done procs are not built.
-  const actorSide = attacker.kind !== "player" || casterState(attacker) !== undefined;
+  if (opts.charmedStandIn && attacker.kind !== "player") throw new Error(`${attacker.name}: a charmed stand-in hit from a creature`);
+  const actorSide = !opts.charmedStandIn && (attacker.kind !== "player" || casterState(attacker) !== undefined);
   const actor = actorSide ? candidatesOf(world, attacker).find((c) => (c.entry.procFlags || c.record.procFlags) & done) : undefined;
   if (actor) throw new Error(`${attacker.name} holds the proc aura ${actor.spell}: the attacker's procs of a model's melee hit are not built`);
   const fullAbsorb = r.absorbed > 0 && r.damage === 0;

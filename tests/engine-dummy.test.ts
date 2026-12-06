@@ -67,8 +67,8 @@ test("a mage alone: it pulls (no tank needed), the dummy never attacks or casts,
   assert.equal(eventsOf(r.events, "spell").filter((e) => e.spell === 0).length, 0, "a mage who pulls casts no taunt");
 });
 
-test("the stored lab holds the mage and Valdris (S2c2 Task 7, Fable): Valdris in the main tank's slot", () => {
-  assert.deepEqual(book().raid, [{ name: "Almaamanar", cls: "mage", role: "ranged" }, { name: "Valdris", cls: "deathknight", role: "tank" }]);
+test("the stored lab holds the mage, Valdris (S2c2 Task 7, Fable) and Durgur (S6c1 Task 10): Valdris in the main tank's slot", () => {
+  assert.deepEqual(book().raid, [{ name: "Almaamanar", cls: "mage", role: "ranged" }, { name: "Valdris", cls: "deathknight", role: "tank" }, { name: "Durgur", cls: "paladin", role: "tank" }]);
   const { world } = buildScenario({ playbook: book(), seed: 1, start: "pull", difficulty: "10n", controlled: "mt" });
   const human = world.units.find((u) => u.ai.controlled)!;
   assert.equal(human.name, "Valdris");

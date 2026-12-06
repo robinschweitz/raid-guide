@@ -311,13 +311,14 @@ export class Inspector {
     if (def.rule === "trap") this.#field(box, l.ruleLead, this.#number(rule.lead ?? 5, (v) => { rule.lead = Math.max(0, v ?? 5); }, 1));
     if (def.rule === "taunt-near") this.#field(box, l.ruleDistance, this.#number(rule.distance ?? 8, (v) => { rule.distance = Math.max(0, v ?? 8); }, 1));
     if (def.rule === "defensive-at-power") this.#field(box, l.rulePower, this.#number(rule.power ?? 70, (v) => { rule.power = Math.max(0, Math.min(100, Math.round(v ?? 70))); }, 1));
-    if (def.rule === "heroism") {
-      // Its moment (heroism.ts): at the pull, or at a stage's first moment; from a boss health on (1–99 %, empty: none).
+    if (def.rule === "heroism" || def.rule === "divine-sacrifice") {
+      // Its moment (heroism.ts, divineSacrifice.ts): at the pull, or at a stage's first moment; from a boss health on (1–99 %, empty: none).
       const b = l.buffs;
       this.#field(box, b.ruleStage, this.#select([["", b.atPull], ...e.book.phases.map((p): [string, string] => [p.id, e.stageLabel(p.id)])], rule.stage ?? "",
         (v) => { if (v) rule.stage = v; else delete rule.stage; }));
       this.#field(box, b.ruleHealth, this.#number(rule.health, (v) => { if (v === undefined) delete rule.health; else rule.health = Math.max(1, Math.min(99, Math.round(v))); }, 1));
-      if (!e.raid().some((m) => m.cls === "shaman")) { const note = document.createElement("div"); note.className = "hint"; note.textContent = b.noShaman; box.append(note); }
+      const caster = def.rule === "heroism" ? e.raid().some((m) => m.cls === "shaman") : e.raid().some((m) => m.cls === "paladin" && m.role === "tank");
+      if (!caster) { const note = document.createElement("div"); note.className = "hint"; note.textContent = def.rule === "heroism" ? b.noShaman : b.noPaladinTank; box.append(note); }
       const remove = document.createElement("button"); remove.textContent = b.removeRule;
       remove.addEventListener("click", () => { e.edit(() => removeRule(e.book, rule.id)); e.selectSlot(e.slot); });
       box.append(remove);

@@ -241,6 +241,10 @@ export interface RunState {
   /** The heroism rules fired (rule id → ms) and each shaman's next ready Heroism (heroism.ts, S5b). */
   heroism?: Record<string, number>;
   heroismReady?: Record<number, number>;
+  /** The divine-sacrifice rules spent this attempt (divineSacrifice.ts, S6c1): the ms its cast launched, by rule id. */
+  divineSacrifice?: Record<string, number>;
+  /** Each divine-sacrifice rule's first request (ms), while its cast has not launched (divineSacrifice.ts). */
+  divineSacrificeAsked?: Record<string, number>;
   /** Each model priest's next Renewed Hope renewal (modelProcs.ts priestRates, S5b). */
   renewedHopeReady?: Record<number, number>;
   buffs?: {

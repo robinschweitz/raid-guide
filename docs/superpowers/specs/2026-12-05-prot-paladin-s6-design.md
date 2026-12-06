@@ -390,6 +390,42 @@ packets are captured. The owner's rule holds: statistics are coarse checks only.
   - The 30 s speed criterion (`tests/engine-speed.perf.ts`) still passes.
 - **Durgur is in the lab** (`server/playbooks/dummy.json`), beside Valdris.
 
+**Fable's decisions on S6c1's two questions (6 Dec 2026).** The first mana test failed in Deathwhisper 10N: Consecration was cast into
+an empty room at 20 yd.
+1. **Consecration's melee gate:** a rotation condition, "my target is within melee range" [Fable, 6 Dec 2026].
+   - Its editor words come in enGB and deDE, with a row in BROWSER-TEXT.md.
+   - It goes on the Consecration entry and on Holy Wrath's off entry.
+   - Its note says the gate is mod-playerbots', not the guide's:
+     - PaladinActions.h l.42 and l.145–148;
+     - the MELEE_ACTION macro, AiObject.h l.252–257;
+     - CastMeleeSpellAction::isUseful, GenericSpellActions.cpp l.251–258.
+   - It reads the engine's existing melee test, the one auto attack uses (reach.ts `withinMeleeRange`), not a new distance.
+   - Avenger's Shield, Exorcism, Holy Shield, Shield of Righteousness, Hammer of the Righteous and the judgement get no condition.
+   - Why a condition and not a decider rule: tactics stay data, visible and removable in the editor, and reusable. Warrior's
+     Thunder Clap and Heroic Strike are MELEE_ACTIONs too.
+   - Then the mana test runs again on all three seeds of the three 10N fights.
+2. **Divine Sacrifice on models:** the model side is built, bounded, as its own task after the golden step and before the lab
+   [Fable, 6 Dec 2026]. Golden must stay identical, since no playbook holds the rule.
+   1. Divine Guardian's 70940 on models first: a damage-taken modifier in combat.ts `takenModifier`, 6 s, with its school mask
+      confirmed in the DBC.
+   2. The split on model victims: 30 % of the model's damage after its own mitigation goes to the paladin, through his real taken
+      path, with the existing caps.
+   3. The school of model damage is required data on each damage source. A missing school is a load error, never a default and never
+      a throw mid-run.
+   4. No general CalcAbsorbResist for models; only what these two auras need.
+
+   The pinned throw test gives way to tests of both auras on a mixed raid. If giving every model damage source a school turns out
+   large, step 1 lands alone, and buildScenario refuses the split at load rather than at fire time; that is reported.
+
+   **As built (6 Dec 2026):** all four steps. The split of a magic school needs the paladin's partial resist (CalcAbsorbResist
+   U l.2357), and no sheet carries player resistances. So a Divine Sacrifice rule in a fight whose module deals a magic school is
+   refused at the build: Marrowgar (Coldflame 69146 is fire) and Deathwhisper refuse it, and Saurfang allows it.
+3. **A charmed runner's melee procs** [Fable, 6 Dec 2026, Q3]: B now, a recorded deviation. bots.ts's charmed hit is a stand-in
+   (MODELS[role].dps × 3 s), so it raises none of the runner's attacker procs (26016, 31801, 53585, 64571). Only that call site is
+   exempt. AzerothCore's SimpleCharmedAI (UnitAI.cpp l.471–493) swings the player's own white swing.
+   - That is the later stage "charmed runners": all charmed runners at once, before the next melee class goes on the runner.
+   - Fable's note for it: "a charmed healer heals the boss" looks like a deviation too (not checked).
+
 ## S6c2: the human's Protection Paladin
 
 - **The human's spec:**

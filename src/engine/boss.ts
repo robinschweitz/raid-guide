@@ -74,7 +74,12 @@ export type MechanicDef =
    * Heroism (heroism.ts, S5b): engine-wide, merged into every module (bosses/index.ts); a living shaman of its slots casts it once per
    * attempt at the pull, or at the playbook's `stage` or the boss's `health`.
    */
-  | { rule: "heroism"; icon: string; label: Words };
+  | { rule: "heroism"; icon: string; label: Words }
+  /**
+   * Divine Sacrifice (divineSacrifice.ts, S6c1 [Fable, 5 Dec 2026, answer 5]): engine-wide as Heroism's; a living runner paladin of its
+   * slots whose kit holds it casts it once per attempt, at the pull or at its stage or boss health. Without the rule, no bot casts it.
+   */
+  | { rule: "divine-sacrifice"; icon: string; label: Words };
 
 /** A reaction a placement can name: the capability the engine runs when a pursuit aims at the bot. */
 export interface ReactionDef {

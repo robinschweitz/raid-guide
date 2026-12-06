@@ -7,7 +7,7 @@ import { loadRotation, RotationError, type Check, type Cond, type EntryTarget, t
 import type { HealProfile } from "../engine/healTarget.ts";
 import { KITS, ROTATION_SPELLS } from "../engine/character/specs.ts";
 
-export type FormKind = "buff" | "debuff" | "hot" | "cooldown" | "mana" | "targetHp" | "health" | "runicPower" | "members" | "moving";
+export type FormKind = "buff" | "debuff" | "hot" | "cooldown" | "mana" | "targetHp" | "health" | "runicPower" | "members" | "moving" | "lastCast" | "targetInMelee";
 export type Compare = "up" | "down" | "remainsBelow" | "stacksAtLeast" | "stacksBelow" | "ready" | "below" | "atLeast" | "yes" | "no";
 /**
  * One condition in the form: its kind, its spell name (buff, debuff, hot, cooldown), its comparison and its number (null when empty);
@@ -27,6 +27,10 @@ export const FORM: Readonly<Record<FormKind, { subject: "aura" | "kit" | null; c
   runicPower: { subject: null, compares: ["atLeast"] },
   members: { subject: null, compares: ["below"] },
   moving: { subject: null, compares: ["yes", "no"] },
+  // S6c1: my last spell on the global cooldown (rotation.ts lastCast, the 969's): "no" first, as the 6s use it.
+  lastCast: { subject: "kit", compares: ["no", "yes"] },
+  // S6c1: my target is within melee range (rotation.ts targetInMeleeRange, mod-playerbots' melee gate): "yes" first, as Consecration uses it.
+  targetInMelee: { subject: null, compares: ["yes", "no"] },
 };
 
 export const takesNumber = (compare: Compare): boolean =>
@@ -75,6 +79,8 @@ export function formOf(c: Cond): CondForm {
   if ("runicPowerAtLeast" in o) return { kind: "runicPower", subject: null, compare: "atLeast", value: o.runicPowerAtLeast as number | null };
   if ("membersBelow" in o) return { kind: "members", subject: null, compare: "below", value: o.membersBelow as number | null, count: o.count as number | null };
   if ("moving" in o) return { kind: "moving", subject: null, compare: o.moving ? "yes" : "no", value: null };
+  if ("lastCast" in o) return { kind: "lastCast", subject: o.lastCast as string, compare: o.is ? "yes" : "no", value: null };
+  if ("targetInMeleeRange" in o) return { kind: "targetInMelee", subject: null, compare: o.targetInMeleeRange ? "yes" : "no", value: null };
   throw new Error(`not a condition of the closed list: ${JSON.stringify(c)}`);
 }
 
@@ -92,6 +98,8 @@ export function condOf(f: CondForm): Cond {
     case "runicPower": return { runicPowerAtLeast: n };
     case "members": return { membersBelow: n, count: f.count ?? Number.NaN };
     case "moving": return { moving: f.compare === "yes" };
+    case "lastCast": return { lastCast: s, is: f.compare === "yes" };
+    case "targetInMelee": return { targetInMeleeRange: f.compare === "yes" };
   }
 }
 
@@ -131,6 +139,8 @@ export function checkOf(c: Cond, names: Readonly<Record<string, number>>): Check
     case "runicPower": return { kind: "runicPowerAtLeast", spell: 0, arg: n };
     case "members": return { kind: "membersBelow", spell: 0, arg: n, count: f.count ?? Number.NaN };
     case "moving": return { kind: "moving", spell: 0, arg: f.compare === "yes" };
+    case "lastCast": return { kind: "lastCast", spell, arg: f.compare === "yes" };
+    case "targetInMelee": return { kind: "targetInMeleeRange", spell: 0, arg: f.compare === "yes" };
   }
 }
 

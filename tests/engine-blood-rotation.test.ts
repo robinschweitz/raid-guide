@@ -17,7 +17,7 @@ function view(over: Partial<CasterView> = {}, refused: Record<number, CastRefusa
   const castable = Object.fromEntries(rotation.spells.map((s) => [s, refused[s] ?? null]));
   return {
     at: 0, unit: 0, target: 1, targetHp: 100, hp: 100, buffs: [], debuffs: [], pending: [], cooldowns: {}, gcd: {}, mana: 0, maxMana: 0, moving: false,
-    runes: null, runicPower: 0, maxRunicPower: 1300, casting: null, missiles: [], queued: [], attacking: 1, nextMelee: null, ...over, castable,
+    runes: null, runicPower: 0, maxRunicPower: 1300, casting: null, missiles: [], queued: [], attacking: 1, nextMelee: null, lastGcd: null, targetInMelee: true, ...over, castable,
   };
 }
 /** Rune Strike without its window (CasterAuraSpell 56817): refused "aura". */

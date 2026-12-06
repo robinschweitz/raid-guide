@@ -1,10 +1,12 @@
 // Ranges, threat, damage, healing and death, after AzerothCore's rules.
 
 import type { Aura, Unit, World } from "./types.ts";
+import type { BossModule } from "./boss.ts";
+import { MODULE_DAMAGE } from "./bosses/casts.ts";
 import { emit, inWorld } from "./world.ts";
 import { attackHooks, damageHooks, deathHooks } from "./hooks.ts";
-import { auraHooks, auraScripts, castHooks, inScript, requireScript, takenHooks, type RemoveMode } from "./spells/hooks.ts";
-import { AURA_EFFECTS, ATTR, auraLinksOf, removeLinksOf, isProviderDebuff, recordHasAttr, recordOf, scriptNamesOf, type EffectData, type SpellRecord } from "./spells/data.ts";
+import { auraHooks, auraScripts, castHooks, inScript, requireScript, takenHooks, type HitOpts, type RemoveMode } from "./spells/hooks.ts";
+import { AURA_EFFECTS, ATTR, auraLinksOf, removeLinksOf, isProviderDebuff, moduleSpellInfo, recordHasAttr, recordOf, scriptNamesOf, type EffectData, type SpellRecord } from "./spells/data.ts";
 import { addPct, appliedEffects, AURA, auraKey, heldAmount } from "./spells/mods.ts";
 import { casterState } from "./spells/state.ts";
 import { removeRunesByAura } from "./spells/runes.ts";
@@ -93,7 +95,13 @@ export function rollMelee(world: World, attacker: Unit, victim: Unit): MeleeOutc
  * A creature at a creature and a player's melee spell here are not built: errors. Returns the outcome; an avoided hit deals
  * nothing.
  */
-export function strike(world: World, attacker: Unit, victim: Unit, amount: number, spell = 0): MeleeOutcome {
+/**
+ * `charmedStandIn`: only bots.ts's charmed hit sets it (MODELS[role].dps × 3 s, a stand-in, not the charmed player's own swing), so
+ * a charmed runner raises none of its attacker procs (procs.ts procModelMelee) [Fable, 6 Dec 2026, S6c1 Q3 answer B]: a recorded
+ * deviation. AzerothCore's charmed player runs SimpleCharmedAI (UnitAI.cpp l.471–493, AttackStart only): its own white swing with
+ * its procs, the later stage "charmed runners".
+ */
+export function strike(world: World, attacker: Unit, victim: Unit, amount: number, spell = 0, opts: HitOpts = {}): MeleeOutcome {
   if (attacker.kind !== "player") {
     if (victim.kind !== "player") throw new Error(`${attacker.name}'s melee at ${victim.name}: a creature's melee at a creature is not built`);
     if (victim.sheet) {
@@ -108,7 +116,7 @@ export function strike(world: World, attacker: Unit, victim: Unit, amount: numbe
   if (outcome === "crit") damage *= 2;
   else if (outcome === "crushing") damage *= 1.5;
   else if (outcome === "block") damage = Math.max(0, damage - (victim.sheet?.blockValue ?? 0));
-  dealDamage(world, attacker, victim, spell, damage);
+  dealDamage(world, attacker, victim, spell, damage, {}, opts);
   return outcome;
 }
 
@@ -300,24 +308,59 @@ function reselect(world: World, creature: Unit, refs: readonly ThreatRef[]): num
  * numbers. A provider debuff on a creature is skipped (S5a4): the models' damage does not read the boss's debuffs (spec "Model bots keep
  * their output models; … their numbers move only where a model reads a stat"); the runner's damage reads them.
  */
-function checkNoRunnerAura(unit: Unit, auraType: number, what: string): void {
+function checkNoRunnerAura(unit: Unit, auraType: number, what: string, read: ReadonlySet<number> = new Set()): void {
   const held = unit.auras.find((a) => {
     if (unit.kind !== "player" && isProviderDebuff(a.spell)) return false;
+    if (read.has(a.spell)) return false;
     const r = a.since === undefined ? undefined : recordOf(a.spell);
     return !!r && appliedEffects(unit, a, r).some((e) => e.aura === auraType);
   });
   if (held) throw new Error(`${unit.name} holds the runner aura ${held.spell} (aura type ${auraType}): the models' ${what} (combat.ts) does not read it (S2c)`);
 }
 
-/** [I] Damage taken modifiers on a model unit (a runner unit takes spells/taken.ts's steps): its defensives' (defensiveModels.ts:
- * Icebound Fortitude −30 %, Divine Protection −50 %, Shield Wall −60 %, Barkskin −20 %) and its sheet's
- * (SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN). */
-export function takenModifier(unit: Unit): number {
-  checkNoRunnerAura(unit, AURA.MOD_DAMAGE_PERCENT_TAKEN, "damage");
-  // A runner paladin's Divine Sacrifice on a model (SPLIT_DAMAGE_PCT 81, S6a Task 10): the models' damage has no CalcAbsorbResist (absorb.ts
-  // splitDamage is the runner's), so it does not split: an error, never dropped.
-  checkNoRunnerAura(unit, 81, "damage");
+/**
+ * The runner auras of MOD_DAMAGE_PERCENT_TAKEN a model's damage reads (S6c1 Task 9b [Fable, 6 Dec 2026]): Divine Guardian's 70940 from a
+ * runner paladin's Divine Sacrifice (APPLY_AREA_AURA_RAID, misc 127: every school, Spell.dbc read 6 Dec 2026; 6 s). Any other is an error.
+ */
+const MODEL_TAKEN_AURAS: ReadonlySet<number> = new Set([70940]);
+
+/**
+ * The school mask of a model hit (S6c1 Task 9b): a module spell's own (its record, bosses/casts.ts MODULE_DAMAGE; scenario.ts checks every
+ * one of the fight's at the build), a model's or a charmed player's [I] hit (spell 0) the white swing's SPELL_SCHOOL_MASK_NORMAL, as
+ * spells/taken.ts moduleDamage reads it.
+ */
+export const modelDamageSchool = (spell: number): number => (spell === 0 ? 1 : moduleSpellInfo(spell).school);
+
+/**
+ * The school masks of a boss module's damage spells: those of its `spells` in bosses/casts.ts MODULE_DAMAGE (every damage spell a module
+ * deals is there: tests/engine-divine-sacrifice-models.test.ts walks the 10N runs), each from its exported record. A spell without a record
+ * or a school is an error: buildScenario calls this, so a model hit never meets a missing school mid-run (S6c1 Task 9b [Fable, 6 Dec 2026]).
+ */
+export function moduleDamageSchools(module: Pick<BossModule, "spells">): ReadonlyMap<number, number> {
+  const out = new Map<number, number>();
+  for (const id of Object.values(module.spells)) {
+    if (!MODULE_DAMAGE.includes(id)) continue;
+    const school = moduleSpellInfo(id).school;
+    if (!(school > 0)) throw new Error(`spell ${id}: a module damage spell without a school (characters.json moduleSpells; run node tools/character-data.ts)`);
+    out.set(id, school);
+  }
+  return out;
+}
+
+/** [I] Damage taken modifiers on a model unit (a runner unit takes spells/taken.ts's steps) for a hit of school mask `school`: its
+ * defensives' (defensiveModels.ts: Icebound Fortitude −30 %, Divine Protection −50 %, Shield Wall −60 %, Barkskin −20 %), its sheet's
+ * (SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN) and, since S6c1, a runner's Divine Guardian 70940 (MODEL_TAKEN_AURAS): AddPct of its held
+ * amount for each effect whose misc holds the school, as SpellDamageBonusTaken's GetTotalAuraMultiplierByMiscMask (U l.8720) reads it.
+ * A runner's Divine Sacrifice split (SPLIT_DAMAGE_PCT) is the hit's next step (spells/absorb.ts splitModelDamage), not a modifier.
+ * `school` may be a function, read only when such an aura is held (a hit on a creature names no module spell). */
+export function takenModifier(unit: Unit, school: number | (() => number)): number {
+  checkNoRunnerAura(unit, AURA.MOD_DAMAGE_PERCENT_TAKEN, "damage", MODEL_TAKEN_AURAS);
   let factor = 1;
+  for (const aura of unit.auras) {
+    if (aura.since === undefined || !MODEL_TAKEN_AURAS.has(aura.spell)) continue;
+    const mask = typeof school === "number" ? school : school();
+    for (const e of appliedEffects(unit, aura, recordOf(aura.spell)!)) if (e.aura === AURA.MOD_DAMAGE_PERCENT_TAKEN && (e.misc & mask)) factor *= addPct(1, heldAmount(aura, e));
+  }
   for (const aura of unit.auras) { if (aura.since !== undefined) continue; const d = defensiveOfAura(aura.spell), taken = d && MODEL_DEFENSIVES[d.spell]?.taken; if (taken) factor *= 1 + taken / 100; }
   // The sheet's passive auras (presences, stances, forms: Frost Presence −8 %, Defensive Stance −10 % …).
   if (unit.sheet) factor *= unit.sheet.physicalTaken;
@@ -358,15 +401,37 @@ export function attacked(world: World, attacker: Unit, unit: Unit, initialAggro:
  * then applyDamage, then the victim's side of the proc event for the runner auras it holds (a druid's Living Seed: spells/hooks.ts
  * takenHooks.modelVictim, procs.ts procModelVictim; Fable's decision 5, 25 Nov 2026).
  */
-export function dealDamage(world: World, source: Unit, unit: Unit, spell: number, amount: number, extra: DamageExtra = {}): void {
+export function dealDamage(world: World, source: Unit, unit: Unit, spell: number, amount: number, extra: DamageExtra = {}, opts: HitOpts = {}): void {
   if (!unit.alive || amount <= 0) return;
-  if (casterState(unit)) return requireTaken("damage")(world, source, unit, spell, amount, extra);
-  const dealt = applyDamage(world, source, unit, spell, Math.round(amount * takenModifier(unit)), extra);
+  if (casterState(unit)) return requireTaken("damage")(world, source, unit, spell, amount, extra, opts);
+  // The hit's school only where a held runner aura reads it (a model player's: Divine Guardian, Divine Sacrifice; S6c1 Task 9b).
+  const school = () => modelDamageSchool(spell);
+  let landed = Math.round(amount * takenModifier(unit, school));
+  // A runner paladin's Divine Sacrifice on the model (S6c1 Task 9b): its share to him (spells/absorb.ts splitModelDamage, set by runner.ts).
+  if (landed > 0 && holdsSplit(unit)) {
+    const r = requireTaken("modelSplit")(world, source, unit, landed, school(), spell, world.time);
+    landed = r.damage;
+    if (r.absorbed) extra = { ...extra, absorbed: (extra.absorbed ?? 0) + r.absorbed };
+  }
+  const dealt = applyDamage(world, source, unit, spell, landed, extra);
   takenHooks.modelVictim?.(world, source, unit, spell, dealt, extra, world.time);
 }
 
+/** SPELL_AURA_SPLIT_DAMAGE_PCT (SAD l.84). */
+const SPLIT_DAMAGE_PCT = 81;
+const SPLITS = new Map<number, boolean>();
+/** Whether a model unit holds a runner aura with a SPLIT_DAMAGE_PCT effect (a runner paladin's Divine Sacrifice 64205), by spell, cached. */
+export function holdsSplit(unit: Unit): boolean {
+  return unit.auras.some((a) => {
+    if (a.since === undefined) return false;
+    let has = SPLITS.get(a.spell);
+    if (has === undefined) SPLITS.set(a.spell, (has = (recordOf(a.spell)?.effects ?? []).some((e) => AURA_EFFECTS.has(e.effect) && e.aura === SPLIT_DAMAGE_PCT)));
+    return has;
+  });
+}
+
 /** The runner's taken path (spells/hooks.ts takenHooks, set by runner.ts); an error when a runner unit exists without it. */
-function requireTaken<K extends "damage" | "heal">(kind: K): NonNullable<(typeof takenHooks)[K]> {
+function requireTaken<K extends "damage" | "heal" | "modelSplit">(kind: K): NonNullable<(typeof takenHooks)[K]> {
   const hook = takenHooks[kind];
   if (!hook) throw new Error(`a runner unit takes outside ${kind} without runner.ts loaded (spells/hooks.ts takenHooks.${kind} is not set)`);
   return hook as NonNullable<(typeof takenHooks)[K]>;

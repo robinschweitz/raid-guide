@@ -165,3 +165,36 @@ test("the druid's rotation (S3c1 Task 7) reads into the form and back unchanged,
   for (const entry of druid.entries) for (const c of entry.when ?? []) assert.deepEqual(condOf(formOf(c)), c);
   assert.equal(checkRotation(druid).ok, true);
 });
+
+// S6c1 Task 2: the lastCast kind (the 969's condition): a kit spell, yes or no.
+test("the lastCast kind maps to and from { lastCast, is }; its subject is a kit cast, its comparisons yes and no", () => {
+  const pal = specSpells("paladin:tank");
+  assert.deepEqual(FORM.lastCast, { subject: "kit", compares: ["no", "yes"] });
+  assert.deepEqual(formOf({ lastCast: "shieldOfRighteousness", is: false }), { kind: "lastCast", subject: "shieldOfRighteousness", compare: "no", value: null });
+  assert.deepEqual(condOf({ kind: "lastCast", subject: "hammerOfTheRighteous", compare: "yes", value: null }), { lastCast: "hammerOfTheRighteous", is: true });
+  const form = withForm(formOf({ manaBelow: 35 }), { kind: "lastCast" }, pal);
+  assert.equal(form.compare, "no");
+  assert.ok(pal.kit.includes(form.subject!), "a kit cast");
+  assert.deepEqual(checkOf({ lastCast: "shieldOfRighteousness", is: false }, ROTATION_SPELLS["paladin:tank"]!), { kind: "lastCast", spell: 61411, arg: false });
+  const r: Rotation = { spec: "paladin:tank", source: SOURCE, entries: [{ id: "a", cast: "shieldOfRighteousness" }] };
+  for (const compare of FORM.lastCast.compares) assert.equal(checkRotation(addCond(r, 0, condOf({ ...form, compare }))).ok, true, compare);
+});
+
+// S6c1 Task 7b: the targetInMeleeRange kind (mod-playerbots' melee gate) [Fable, 6 Dec 2026]: no subject, yes or no.
+test("the targetInMeleeRange kind maps to and from { targetInMeleeRange }; no subject, its comparisons yes and no", () => {
+  const pal = specSpells("paladin:tank");
+  assert.deepEqual(FORM.targetInMelee, { subject: null, compares: ["yes", "no"] });
+  assert.deepEqual(formOf({ targetInMeleeRange: true }), { kind: "targetInMelee", subject: null, compare: "yes", value: null });
+  assert.deepEqual(condOf({ kind: "targetInMelee", subject: null, compare: "no", value: null }), { targetInMeleeRange: false });
+  const form = withForm(formOf({ manaBelow: 35 }), { kind: "targetInMelee" }, pal);
+  assert.deepEqual(form, { kind: "targetInMelee", subject: null, compare: "yes", value: null });
+  assert.deepEqual(checkOf({ targetInMeleeRange: true }, ROTATION_SPELLS["paladin:tank"]!), { kind: "targetInMeleeRange", spell: 0, arg: true });
+  const r: Rotation = { spec: "paladin:tank", source: SOURCE, entries: [{ id: "a", cast: "consecration" }] };
+  for (const compare of FORM.targetInMelee.compares) assert.equal(checkRotation(addCond(r, 0, condOf({ ...form, compare }))).ok, true, compare);
+});
+
+test("the paladin's rotation reads into the form and back unchanged, and checks as valid", () => {
+  const pal = JSON.parse(readFileSync("server/rotations/prot-paladin.json", "utf8")) as Rotation;
+  for (const entry of pal.entries) for (const c of entry.when ?? []) assert.deepEqual(condOf(formOf(c)), c);
+  assert.equal(checkRotation(pal).ok, true);
+});

@@ -248,6 +248,12 @@ export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "pa
  * The Restoration Druid (S3c1, server/rotations/resto-druid.json): its kit's casts (KITS), and the auras: Clearcasting 16870, Omen
  * of Clarity's buff (scripts/druid.ts); Nature's Swiftness's aura 17116 on the caster (the cast's own, its kit spell); Tree of Life
  * 33891, the sheet's self buff (SPECS).
+ * The Protection Paladin (S6c1, server/rotations/prot-paladin.json): its kit's casts (KITS) in the guide's order, the 6s, the 9s, the
+ * spells the guide keeps for AoE and the pull, then the tactics' (taunts, defensives); `judgement` is Judgement of Wisdom 53408 and stands
+ * for the playbook's judgement (rotation.ts PLAYBOOK_JUDGEMENT: casters.ts enableCasters swaps it for the unit's choice, providers.ts
+ * JUDGEMENT_DEBUFFS; Wisdom by default), so Wisdom has no name of its own. The auras: Righteous Fury 25780 and Seal of Vengeance 31801, the
+ * sheet's self buffs (SPECS), Holy Vengeance 31803 (the seal's DoT on the target), Forbearance 25771 (Lay on Hands' and Divine
+ * Protection's, PAL l.1099–1105), Divine Plea's aura 54428 and Sacred Shield's 53601 are their kit spells.
  */
 export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   "mage:ranged": {
@@ -264,5 +270,11 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     healingTouch: 48378, rejuvenation: 48441, regrowth: 48443, lifebloom: 48451, swiftmend: 18562, innervate: 29166, nourish: 50464,
     wildGrowth: 53251, tranquility: 48447, naturesSwiftness: 17116, barkskin: 22812, removeCurse: 2782,
     clearcasting: 16870, treeOfLife: 33891,
+  },
+  "paladin:tank": {
+    shieldOfRighteousness: 61411, hammerOfTheRighteous: 53595, holyShield: 48952, sacredShield: 53601, divinePlea: 54428, consecration: 48819,
+    hammerOfWrath: 48806, judgement: 53408, judgementOfLight: 20271, judgementOfJustice: 53407, avengersShield: 48827, holyWrath: 48817,
+    exorcism: 48801, layOnHands: 48788, handOfReckoning: 62124, righteousDefense: 31789, divineProtection: 498, divineSacrifice: 64205,
+    righteousFury: 25780, sealOfVengeance: 31801, holyVengeance: 31803, forbearance: 25771,
   },
 };

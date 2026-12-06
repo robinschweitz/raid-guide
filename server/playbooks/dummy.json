@@ -4,7 +4,7 @@
   "title": "Heroic Training Dummy",
   "middle": [-401.4, 2211.1],
   "allow": ["avoid aoe"],
-  "raid": [{ "name": "Almaamanar", "cls": "mage", "role": "ranged" }, { "name": "Valdris", "cls": "deathknight", "role": "tank" }],
+  "raid": [{ "name": "Almaamanar", "cls": "mage", "role": "ranged" }, { "name": "Valdris", "cls": "deathknight", "role": "tank" }, { "name": "Durgur", "cls": "paladin", "role": "tank" }],
   "slots": [
     { "id": "mt", "label": { "enGB": "Main tank", "deDE": "Haupttank" }, "color": "#c79c6e", "who": { "role": "tank", "index": 1 } },
     { "id": "ot", "label": { "enGB": "Off tank", "deDE": "Offtank" }, "color": "#a0784a", "who": { "role": "tank", "index": 2 } },

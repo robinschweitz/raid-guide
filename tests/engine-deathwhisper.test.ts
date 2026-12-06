@@ -218,7 +218,9 @@ test("10H phase 2: taunt-immune; the tanks swap by threat as Touch lowers the ho
   const first = her.target;
   const t0 = world.time;
   let swapped = false, landing = false;
-  for (let i = 0; i < 1400; i++) {
+  // 200 s: since S6c1 Task 9 Durgur's threat is his real casts' (the model's outran Valdris's at 5 s, before any Touch). Seed 1 swaps at
+  // 136.9 s, when Valdris's five stacks of Touch have stopped his threat gain and Durgur, back from the adds, passes 110 % of it.
+  for (let i = 0; i < 4000; i++) {
     step(world, systems);
     if (her.target !== null && her.target !== first && world.units[her.target]!.role === "tank") swapped = true;
     if (!landing && world.units.some((u) => (u.kind === "fanatic" || u.kind === "adherent") && dist(u.pos, { x: -524.248, y: 2211.92 }) < 15)) {

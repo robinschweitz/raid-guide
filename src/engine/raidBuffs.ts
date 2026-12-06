@@ -69,10 +69,10 @@ export function raidProvisions(world: World): RaidProvision[] {
       }
       out.push({ ...p, effects: p.effects.map((e) => ({ ...e })), owner: u.id, amounts: castAmounts(u.sheet, p.spell), fixed });
     }
-    // The playbook's judgement [Fable, S5b]: one debuff per paladin, kept on the boss and the adds as the table's debuffs (keepDebuff).
-    // No paladin runs on the spell runner (KITS), so a judgement is never a runner's fixed share.
-    if (u.cls === "paladin") {
-      if (runner) throw new Error(`${u.name}: a runner paladin's judgement is not built (no paladin kit)`);
+    // The playbook's judgement [Fable, S5b]: one debuff per model paladin, kept on the boss and the adds as the table's debuffs (keepDebuff).
+    // A runner paladin (S6c1, Durgur) has none: his judgement debuff comes from his own judgements, on what he judges, from his first
+    // judgement after the pull [Fable, 5 Dec 2026, answer 3], so the provision goes away entirely (no double count).
+    if (u.cls === "paladin" && !runner) {
       const j = JUDGEMENT_DEBUFFS[world.playbook?.buffs?.judgements?.[u.name] ?? DEFAULT_JUDGEMENT];
       out.push({ spell: j.debuff, via: j.judgement, kind: "debuff", reach: "enemy", effects: [{ i: 0, radius: 0 }], duration: recordOf(j.debuff)!.cast!.duration,
         source: "hand", script: j.script, owner: u.id, amounts: castAmounts(u.sheet, j.debuff), fixed: false });
@@ -422,13 +422,15 @@ function firstAmount(spell: number, amounts: Record<number, number> | undefined,
  *   nothing; some immune effects only is not built, as in cast.ts) and the stack rules against what it holds (Aura::CanStackWith SA
  *   l.2061–2213, SpellSpecific per caster included: a curse, a sting, a judgement): rule 4 the larger (IsHighestExclusiveAura U
  *   l.4357–4365); any other refusal, the newer replaces the older (_RemoveNoStackAurasDueToAura U l.4742–4751); rule 3 both.
- * A runner's aura it would replace is not built (an error): the runner's own applications do not run the stack rules, so the pair would
+ * A runner's held debuff is never extended (S6c1). A runner's aura it would replace is not built (an error): the runner's own applications do not run the stack rules, so the pair would
  * not stay as the server has it. A spell that stacks (StackAmount ≥ 2) is put on at its full stacks [I].
  */
 function keepDebuff(world: World, target: Unit, providers: readonly RaidProvision[], at: number): void {
   const spell = providers[0]!.spell;
   const held = target.auras.find((a) => a.spell === spell);
-  if (held) { if (world.units[held.source]!.alive) held.until = Infinity; return; }
+  // A runner's held debuff (S6c1: Durgur's judgement, 54499, 26017, 68055 from his own hits) keeps its own end: the runner refreshes it
+  // with its casts, so keeping it up here would count it twice and make it last forever [Fable, 5 Dec 2026].
+  if (held) { const source = world.units[held.source]!; if (source.alive && !casterState(source)) held.until = Infinity; return; }
   const first = byHolderOrder(providers.filter((p) => world.units[p.owner]!.alive).map((provision) => ({ provision })))[0];
   if (!first) return;
   const owner = world.units[first.provision.owner]!;

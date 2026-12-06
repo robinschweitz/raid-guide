@@ -11,6 +11,7 @@ import { pctOf } from "./scripts/common.ts";
 import { isValidAssistTarget } from "./friendly.ts";
 import { AURA, auraEffectsOf, heldAmount } from "./mods.ts";
 import { auraScripts, inScript, type AbsorbCall } from "./hooks.ts";
+import { casterState } from "./state.ts";
 
 /** SPELL_AURA_MOD_TARGET_ABSORB_SCHOOL 194, MOD_TARGET_ABILITY_ABSORB_SCHOOL 195, SPLIT_DAMAGE_PCT 81, SPLIT_DAMAGE_FLAT 153 (SAD). */
 const TARGET_ABSORB = 194, TARGET_ABILITY_ABSORB = 195, SPLIT_PCT = 81, SPLIT_FLAT = 153;
@@ -123,6 +124,17 @@ export function absorbDamage(world: World, attacker: Unit | null, victim: Unit, 
     }
   }
   return splits ? splitDamage(world, attacker, victim, left, absorbed, school, source, kind, at) : { damage: left, absorbed };
+}
+
+/**
+ * A model victim's Divine Sacrifice split (S6c1 Task 9b [Fable, 6 Dec 2026]): only CalcAbsorbResist's SPLIT_DAMAGE_PCT part (splitDamage)
+ * on the damage after the model's own taken step (combat.ts takenModifier); the model's own absorbs, resists and mana shields stay unbuilt
+ * (no general CalcAbsorbResist for models). The caster's part takes his real path (his absorbs, the damage event) with the script's caps.
+ * `spell` 0 is a model's or a charmed player's [I] hit (no spell, the white swing's kind); a module spell its record (moduleSpellInfo).
+ */
+export function splitModelDamage(world: World, attacker: Unit, victim: Unit, damage: number, school: number, source: SpellInfo | null, kind: DamageKind, at: number): { damage: number; absorbed: number } {
+  if (casterState(victim)) throw new Error(`${victim.name} is a runner unit: its split is absorbDamage's (CalcAbsorbResist), not a model's`);
+  return damage > 0 ? splitDamage(world, attacker, victim, damage, 0, school, source, kind, at) : { damage, absorbed: 0 };
 }
 
 /**

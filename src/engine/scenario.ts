@@ -21,6 +21,8 @@ import { raidOf } from "./raid.ts";
 import { checkHealPools } from "./healTarget.ts";
 import { checkRaidBuffs } from "./raidChoices.ts";
 import { checkHeroismRules } from "./heroism.ts";
+import { checkDivineSacrificeRules } from "./divineSacrifice.ts";
+import { moduleDamageSchools } from "./combat.ts";
 import { sheetMemo } from "./character/sheet.ts";
 import { receivedInput } from "./character/received.ts";
 import { lookFor } from "../training/Looks.ts";
@@ -98,6 +100,11 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   checkHeroismRules(book);
   world.boss = book.boss;
   const module = bossOf(book.boss);
+  // The school of every damage spell of the fight's module, a model hit's data (combat.ts moduleDamageSchools, S6c1 Task 9b): a missing
+  // one is an error here, never at the hit.
+  const schools = moduleDamageSchools(module);
+  // The playbook's Divine Sacrifice rules (divineSacrifice.ts, S6c1): the same checks, and a fight whose module deals a magic school.
+  checkDivineSacrificeRules(book, schools);
   const startDef = startOf(module, options.start);
   const spot = vec(book.middle), gate = entranceOf(book, module.room);
   // He faces his spawn's way, whatever entrance the playbook names: the entrance only says where the

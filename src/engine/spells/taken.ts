@@ -22,6 +22,7 @@ import { meleeDamageTaken } from "./melee.ts";
 import { absorbDamage, type DamageKind } from "./absorb.ts";
 import { modelHealingTaken } from "./heal.ts";
 import { procModelMelee, procModuleHit } from "./procs.ts";
+import type { HitOpts } from "./hooks.ts";
 
 /** SPELL_AURA_PERIODIC_DAMAGE 3, PERIODIC_LEECH 53, PERIODIC_DAMAGE_PERCENT 89 (SAD l.66, 116, 152). */
 const PERIODIC_DAMAGE_AURAS: ReadonlySet<number> = new Set([3, 53, 89]);
@@ -36,7 +37,7 @@ export function isPeriodicDamage(info: SpellInfo): boolean {
 }
 
 /** Damage from a module (a spell of MODULE_DAMAGE, or 0 for a model's or a charmed player's [I] hit) on a runner unit. */
-export function moduleDamage(world: World, source: Unit, victim: Unit, spell: number, amount: number, extra: DamageExtra): void {
+export function moduleDamage(world: World, source: Unit, victim: Unit, spell: number, amount: number, extra: DamageExtra, opts: HitOpts = {}): void {
   if (!victim.alive) return;
   const base = Math.round(amount);
   if (base <= 0) return;
@@ -52,7 +53,7 @@ export function moduleDamage(world: World, source: Unit, victim: Unit, spell: nu
   applyDamage(world, source, victim, spell, ab.damage, { ...extra, ...(ab.absorbed ? { absorbed: ab.absorbed } : {}) });
   if (info) procModuleHit(world, source, victim, info, { damage: ab.damage, absorbed: ab.absorbed, periodic: kind === "dot" }, world.time);
   // A model's landed hit: the victim's white-swing taken procs (procs.ts procModelMelee).
-  else if (ab.damage > 0 || ab.absorbed) procModelMelee(world, source, victim, { damage: ab.damage, absorbed: ab.absorbed }, world.time);
+  else if (ab.damage > 0 || ab.absorbed) procModelMelee(world, source, victim, { damage: ab.damage, absorbed: ab.absorbed }, world.time, opts);
 }
 
 /** A model's heal (spell 0, bots.ts) on a runner unit: SpellHealingBonusTaken's part that needs no spell (heal.ts modelHealingTaken). */

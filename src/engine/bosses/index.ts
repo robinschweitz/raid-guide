@@ -7,10 +7,10 @@ import { saurfang } from "./saurfang/index.ts";
 import { dummy } from "./dummy/index.ts";
 import { attackHooks, damageHooks, deathHooks } from "../hooks.ts";
 import { RAID_MECHANICS } from "../raidMechanics.ts";
-import { HEROISM } from "../character/providers.ts";
+import { DIVINE_SACRIFICE, HEROISM } from "../character/providers.ts";
 
-/** Every module carries the engine-wide mechanic kinds (raidMechanics.ts RAID_MECHANICS, S5b) and Heroism's icon; a module's own kind of the same id wins. */
-const withRaidRules = (m: BossModule): BossModule => ({ ...m, mechanics: { ...RAID_MECHANICS, ...m.mechanics }, show: { ...m.show, icons: { heroism: HEROISM, ...m.show.icons } } });
+/** Every module carries the engine-wide mechanic kinds (raidMechanics.ts RAID_MECHANICS, S5b) and their icons (Heroism, Divine Sacrifice); a module's own kind of the same id wins. */
+const withRaidRules = (m: BossModule): BossModule => ({ ...m, mechanics: { ...RAID_MECHANICS, ...m.mechanics }, show: { ...m.show, icons: { heroism: HEROISM, divineSacrifice: DIVINE_SACRIFICE, ...m.show.icons } } });
 export const BOSSES: Readonly<Record<string, BossModule>> = Object.fromEntries(Object.entries({ marrowgar, deathwhisper, saurfang, dummy }).map(([k, m]) => [k, withRaidRules(m)]));
 
 // Their hooks into the engine's rules (hooks.ts): set once, as the registry is loaded.

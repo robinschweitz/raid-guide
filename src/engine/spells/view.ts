@@ -14,6 +14,7 @@ import type { RuneType } from "./runes.ts";
 import { auraDurations } from "./auras.ts";
 import { auraOnCaster, isMoving, travelTime } from "./cast.ts";
 import { canCast, type CastRefusal } from "./castable.ts";
+import { withinMeleeRange } from "./reach.ts";
 import { casterState } from "./state.ts";
 import { readingAuras } from "./mods.ts";
 
@@ -25,6 +26,12 @@ export interface CasterView {
   at: number; unit: number; target: number | null;
   /** The target's health in percent, null without a target. */
   targetHp: number | null;
+  /**
+   * Whether the target is within melee range, by reach.ts withinMeleeRange (Unit::IsWithinMeleeRange, U l.789–805), the test auto
+   * attack uses (swing.ts); null without a target. S6c1's targetInMeleeRange reads it: mod-playerbots' melee gate (CastMeleeSpellAction::
+   * isUseful, PB Ai/Base/Actions/GenericSpellActions.cpp l.251–258).
+   */
+  targetInMelee: boolean | null;
   /** The caster's own health in percent (Rune Tap's condition, healthBelow). */
   hp: number;
   /** Its own auras: the held ones and the sheet's passive ones (no end). */
@@ -52,6 +59,11 @@ export interface CasterView {
   ask?: (spell: number) => CastRefusal | null | undefined;
   /** The unit it attacks and the spell queued for its next main-hand swing (CURRENT_MELEE_SPELL). */
   attacking: number | null; nextMelee: { spell: number; target: number } | null;
+  /**
+   * Its last cast that triggered the global cooldown and the ms until that lapses (state.ts CasterState.lastGcd, S6c1's `lastCast`);
+   * null before any and once lapsed (an empty GCD followed it).
+   */
+  lastGcd: { spell: number; remains: number } | null;
   /** The area spells the playbook's threat hold refuses now (casters.ts, threatHold.ts aoeShare); absent: none. */
   threatHeld?: readonly number[];
   /**
@@ -63,7 +75,7 @@ export interface CasterView {
 
 /** The caster's own part of a view, the same whatever its target. */
 export type CasterPart = Pick<CasterView, "at" | "unit" | "hp" | "buffs" | "cooldowns" | "gcd" | "mana" | "maxMana" | "runicPower" | "maxRunicPower"
-  | "runes" | "moving" | "casting" | "missiles" | "queued" | "attacking" | "nextMelee">;
+  | "runes" | "moving" | "casting" | "missiles" | "queued" | "attacking" | "nextMelee" | "lastGcd">;
 
 /** A sheet's passive auras as held views, each spell once in the sheet's order, built once per list (frozen: readers only read). */
 const PASSIVE_BUFFS = new WeakMap<readonly number[], readonly HeldView[]>();
@@ -93,6 +105,7 @@ function casterPart(unit: Unit, state: NonNullable<ReturnType<typeof casterState
     missiles: state.missiles.map((m) => ({ spell: m.spell, target: m.target, lands: m.lands })),
     queued: state.queue.map((q) => ({ spell: q.spell, target: q.target, at: q.at })),
     attacking: state.melee.target, nextMelee: state.melee.next ? { spell: state.melee.next.spell, target: state.melee.next.target } : null,
+    lastGcd: state.lastGcd && state.lastGcd.lapses > at ? { spell: state.lastGcd.spell, remains: state.lastGcd.lapses - at } : null,
   };
 }
 
@@ -127,7 +140,7 @@ export function casterView(world: World, unit: Unit, target: number | null, at: 
   const castable: Record<number, CastRefusal | null> = {};
   // Without a target a unit spell is refused for its target (no unit -1); a self spell ignores it.
   const ask = (spell: number): CastRefusal | null => canCast(world, unit, { spell, target: target ?? -1 }, at);
-  const view: CasterView = { ...part, target, targetHp: on ? (on.hp / on.maxHp) * 100 : null, debuffs, pending, castable };
+  const view: CasterView = { ...part, target, targetHp: on ? (on.hp / on.maxHp) * 100 : null, targetInMelee: on ? withinMeleeRange(unit, on) : null, debuffs, pending, castable };
   if (opts.lazy) view.ask = (spell) => (spells.includes(spell) ? readingAuras(unit, () => ask(spell)) : undefined);
   else readingAuras(unit, () => { for (const spell of spells) castable[spell] = ask(spell); });
   return view;

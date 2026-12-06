@@ -5528,3 +5528,385 @@ The paladin suite was run in full for the first time:
   - druid: 20 killed and 1 expected survivor of 21;
   - buffs: 2 of 2 killed;
   - paladin: 15 killed and 2 expected survivors of 17, each expected survivor killed by its unit test.
+
+## Protection Paladin S6c1: Durgur on the runner, and the fights (6 Dec 2026) — done; golden written
+
+*The first part below is the stop at the mana test; "S6c1 continued" at the end is the current state.*
+
+Plan: `docs/superpowers/plans/2026-12-06-prot-paladin-s6c1.md`. Tasks 1–7 are built and tested. **The mana test failed in Deathwhisper
+10N (all three seeds)**, so the stage stopped before the declared golden step, as the spec demands [Fable, 5 Dec 2026, answer 8]. Durgur is
+not in `rotations.ts ROTATIONS` and no fight enables him: golden is identical (`all 36 runs identical`), and Tasks 8–10 (the sims with him
+on, the golden step, the lab) wait for Fable's answer below.
+
+**Built:**
+- **Task 1, `lastCast`** (the 969's condition, Fable's answer 1). `CasterState.lastGcd` holds the spell of the last cast that triggered the
+  global cooldown, written beside TriggerGlobalCooldown in runner.ts `startCast` and `queueNextMelee` (S l.3821, l.9264–9305), so a
+  decision, a request and a client cast count alike. It lapses one GCD length after that GCD's end ("an empty GCD"). The view carries it as
+  `lastGcd`, and rotation.ts evaluates `{ lastCast: <kit spell>, is: <boolean> }`. Plain data on the caster.
+- **Task 2, its editor words**, enGB and deDE (the kind `My last spell on the global cooldown` / `Mein letzter Zauber mit globaler
+  Abklingzeit`, its two conditions), and docs/BROWSER-TEXT.md.
+- **Task 3, `server/rotations/prot-paladin.json`** (Wowhead, WaltherLeopold, updated 2023-02-22, read 2026-12-05) and
+  `ROTATION_SPELLS["paladin:tank"]`:
+  - Lay on Hands on himself below 25 % (mod-playerbots' critical health; ours);
+  - the 6s, Shield of Righteousness and Hammer of the Righteous, each with "my last GCD spell was not a 6";
+  - the 9s: Holy Shield > Sacred Shield on himself when missing > Divine Plea on cooldown (ours: the T10 4P) > Consecration > Hammer of
+    Wrath below 20 % > the judgement;
+  - off: Avenger's Shield, Holy Wrath, Exorcism;
+  - the notes name the potion, the Hands and Seal of Command's AoE (the deviation) as not built.
+  - **The playbook's judgement:** the name `judgement` loads as Judgement of Wisdom 53408 and is flagged on the resolved entry;
+    `casters.ts enableCasters` swaps it for the unit's `buffs.judgements` choice (rotation.ts `withJudgement`).
+  - In the lab (the dummy, Durgur added by the test, 90 s) the casts go 6, 9, 6, 9; no 6 ever follows a 6.
+- **Task 4, his buffs and debuffs from his real spells, no double count.**
+  - `FIXED_SHARE["paladin:tank"]`: the eight blessing providers [Fable, answer 4]. engine-providers' derivation now counts blessings as
+    cast provisions, as raidBuffs.ts does.
+  - raidBuffs.ts: a runner paladin has no judgement provision (the throw went). His 20186, 68055 and 54499 arrive with his first judgement,
+    each with its own end.
+  - `keepDebuff` never extends a runner's held debuff. The test: a second, model paladin dies and his 20186 runs out, so keepDebuff then
+    finds Durgur's first. Without the guard, Durgur's 20186 became infinite at 35 s.
+  - Devotion Aura and Improved Devotion Aura stay his owned area auras.
+- **Task 5, the off tank.** `bots.ts tauntBack` gains TankPaladinStrategy's node alternative (l.52–60): when Hand of Reckoning cannot be
+  cast, Righteous Defense at the target's victim (CastRighteousDefenseAction::GetTarget, PaladinActions.cpp l.65–72), through the runner.
+  The tests also show, with the rotation passed as a test rotation:
+  - Saurfang's rune swap goes through Hand of Reckoning on the runner;
+  - Divine Protection comes from the defensive-blood-power rule;
+  - he taunts Deathwhisper's adds.
+- **Task 6, the Divine Sacrifice rule** [Fable, answer 5]: an engine-wide kind `divine-sacrifice` (raidMechanics.ts), fired from bots.ts by
+  `divineSacrifice.ts`.
+  - The first living runner paladin of its slots whose kit holds 64205 requests it once per attempt, at the pull, the rule's stage or its
+    boss health.
+  - The runner takes a request after the unit's own decision of the same ms and drops it when refused (that decision's GCD), so the rule
+    asks again each step until his runner log shows the launch.
+  - The editor: `Add {spell}` while the raid holds a paladin tank, Heroism's moment fields, a hint without a paladin tank, and the rule
+    named by Spell.dbc.
+- **Task 7, the mana test:** `tools/healer-mana.ts --unit Durgur` (MANA_UNITS: his spec, rotation file and cheapest spells: Shield of
+  Righteousness, Hammer of the Righteous, Holy Shield, Consecration, Judgement of Wisdom; ours).
+
+**The mana test** (`node tools/healer-mana.ts --unit Durgur --rotations-only`, 10N, pull, 600 s; margin = mana − the cheapest cost):
+
+| Run | Result | Kill | Lowest margin | Short of mana |
+| --- | --- | --- | --- | --- |
+| Marrowgar 1 / 7 / 42 | PASS | 229.6 / 233.3 / 228.0 s | 6315 / 6315 / 6297 | 0 s |
+| Deathwhisper 1 | FAIL | 318.6 s (Kalexand died) | −219 at 140.7 s | 42.4 s, from 123.0 s |
+| Deathwhisper 7 | FAIL | 326.1 s | −219 at 201.3 s | 34.6 s, from 110.1 s |
+| Deathwhisper 42 | FAIL | 300.2 s | −218 at 155.8 s | 52.7 s, from 92.6 s |
+| Saurfang 1 / 7 / 42 | PASS | 301.7 / 307.0 / 308.9 s | 6571 / 6701 / 6558 | 0 s |
+
+Before Durgur (the committed engine): Marrowgar 236.6 / 222.8 / 222.4 s; Deathwhisper 311.9 / 385.5 (2 deaths) / 267.3 s; Saurfang 305.1 /
+316.4 / 310.4 s. Every boss still died with him on the runner. This is the test rotation, not a golden step.
+
+**Why Deathwhisper (not an engine bug).**
+- In phase one Durgur stands at his playbook spot, 20.3 yd from her. Nothing is within 8 yd, and nothing hits him, except when an add
+  reaches him (seed 42, read every 10 s from 20 s to 160 s).
+- His aim is the boss, out of melee reach, so the 6s and the judgement cannot be cast. The rotation then casts Holy Shield and
+  Consecration on cooldown into the empty room (seed 42, 60–160 s: 11 Consecrations, 13 Holy Shields, 2 Divine Pleas, 4 Shields of
+  Righteousness).
+- His mana income needs hits:
+  - Guarded by the Light's refresh of Divine Plea needs his melee hits;
+  - Judgement of Wisdom needs his hits;
+  - Sanctuary needs blocks, dodges and parries;
+  - Spiritual Attunement needs heals on him.
+  So only Divine Plea's own casts come in.
+- **An experiment** (not kept): with Consecration switched off, the three Deathwhisper runs keep margins of 6907 / 7186 / 6763, and she
+  dies at 305 / 345 / 289 s.
+- mod-playerbots casts Consecration only with the target in melee range. CastConsecrationAction is a MELEE_ACTION (PB
+  Ai/Class/Paladin/Actions/PaladinActions.h l.42), and CastMeleeSpellAction::isUseful (PB Ai/Base/Actions/GenericSpellActions.cpp l.251–258)
+  needs `bot->IsWithinMeleeRange(target)`.
+- Holy Shield is PB's BuffTrigger (PaladinTriggers.cpp l.12–13), cast in combat whether or not an enemy is near. PB pays its cost too.
+
+**Question for Fable (the stage waits on it):** how should Consecration follow mod-playerbots' melee gate?
+- **A (recommended):** a new rotation condition "my target is within melee range" (Unit::IsWithinMeleeRange, our words in both locales).
+  It goes on the Consecration entry, marked as mod-playerbots' (CastMeleeSpellAction::isUseful). This keeps tactics as data, and the
+  owner sees it in the editor.
+- **B:** a decider rule that passes over a spell mod-playerbots casts as a MELEE_ACTION while the aim is out of melee reach, built like the
+  queued Rune Strike rule.
+Either way no constant is retuned. After the answer: rerun the mana test, then the declared golden step (Task 9) and the lab (Task 10).
+
+**Where the code differed from the plan:**
+- Divine Sacrifice's rule fires only in an all-runner raid. On models, Divine Guardian's 70940 (MOD_DAMAGE_PERCENT_TAKEN) and the split
+  (SPLIT_DAMAGE_PCT) are not built (combat.ts takenModifier, S6a's open point). So the rule throws in the default raid once it fires, and
+  never silently. Its firing is tested in the lab (Almaamanar, Valdris, Durgur, all runners); a Marrowgar test pins the throw. No
+  playbook holds the rule. **A second question for Fable:** build the models' side (70940 is all schools and simple; the split needs a
+  school on the models' damage), or keep it as an error until then.
+- The rule retries until his cast launches, because a request that loses to the same ms's decision is dropped.
+- The lab test of Righteous Defense needed the creature's threat list (the script's getAttackers reads combat.ts victim).
+
+**Fable decisions used:** answers 1 (lastCast on the 6s, lapsing after an empty GCD), 3 (debuffs from his hits only), 4 (the blessings as
+fixed share), 5 (Divine Sacrifice by rule), 6 (Righteous Defense as the alternative) and 8 (stop when the mana test fails).
+
+**Open points** (runner.ts "Open points S6c1 adds"):
+- `lastCast` is our bookkeeping, not a server field.
+- The editor names the `judgement` entry by Wisdom's spell.
+- The Divine Sacrifice rule on models.
+- Consecration's melee gate (the question above).
+
+**Not verified:**
+- The browser: Durgur is not on the runner in any page, and the lab waits for Task 10.
+- The golden step and the 25H and 10H sims with him on.
+- tests/engine-speed.perf.ts with Durgur on.
+
+**Checks (6 Dec 2026):**
+- `npm test`: 1822 tests, 1819 pass, 0 fail, 2 skipped, 1 todo (the known Deathwhisper wave test).
+- `tsc --noEmit`: clean.
+- Golden: all 36 runs identical. Nothing was written, since Durgur is not in ROTATIONS.
+- Mutant suites:
+  - dk: 16 killed, 1 expected survivor of 17.
+  - druid: 20 killed, 1 expected survivor of 21.
+  - buffs: 2 of 2 killed.
+  - paladin: 15 killed, 2 expected survivors of 17.
+
+**Fable's answers (6 Dec 2026), S6c1 continued:**
+1. **Consecration's melee gate: A** [Fable].
+   - A rotation condition, "my target is within melee range", on Consecration and on Holy Wrath's off entry.
+   - It reads the melee test auto attack uses; its note names mod-playerbots' gate, not the guide.
+   - No other entry gets it.
+   - Then the mana test runs again.
+2. **Divine Sacrifice on models: build the model side, bounded** [Fable]:
+   - 70940 in `takenModifier`;
+   - the 30 % split after the model's mitigation, through the paladin's real taken path;
+   - a school as required data on every model damage source, a load error when missing;
+   - no general CalcAbsorbResist;
+   - its own task after the golden step, with golden staying identical.
+
+### S6c1 continued (6 Dec 2026): the melee gate, Durgur on, the model side, the lab
+
+**Status at first: built and tested; golden not written** (settled below, "Fable's answer to Q3"). With Durgur on, one sim throws (Deathwhisper 10H, seed 42; see the question
+below), so not everything holds, and the declared golden step stopped before `--write`. The tree matches the saved Durgur-on snapshot
+`.golden-before/durgur-on` (`0 runs differ`), ready to write once the question is settled.
+
+**Task 7b, the melee gate** [Fable, Q1 answer A]:
+- The rotation condition `{ "targetInMeleeRange": true }`. The view's `targetInMelee` reads reach.ts `withinMeleeRange`, the same test the
+  auto attack uses, and is null without a target.
+- Its editor words: "my target is within melee range / out of melee range" (kind "My target in melee range"); deDE "mein Ziel ist in
+  Nahkampfreichweite / außerhalb der Nahkampfreichweite" (kind "Mein Ziel in Nahkampfreichweite"). docs/BROWSER-TEXT.md has the row.
+- It is on Consecration and on Holy Wrath's off entry only. Their notes name mod-playerbots' gate: PaladinActions.h l.42 and l.145–148,
+  the MELEE_ACTION macro AiObject.h l.252–257, and CastMeleeSpellAction::isUseful GenericSpellActions.cpp l.251–258.
+- Tests: tests/engine-melee-gate.test.ts (4), plus editor and words tests.
+
+**The mana test again** (`tools/healer-mana.ts --unit Durgur --rotations-only`, 10N, 600 s): **all PASS**.
+
+| Fight | Kill (seeds 1 / 7 / 42) | Lowest margin |
+| --- | --- | --- |
+| Marrowgar | 226.8 / 237.6 / 227.5 s | 6315 / 6315 / 6518 |
+| Deathwhisper | 317.7 (Kalexand died) / 306.2 / 302.9 s | 5353 / 6597 / 5653 |
+| Saurfang | 322.3 / 308.8 / 305.8 s | 6894 / 6894 / 6807 |
+
+**Task 9, Durgur on the runner** (`rotations.ts` ROTATION_SOURCES has `prot-paladin`).
+
+The first diff against the committed golden: all 36 runs differ, all "own". The first event is the same in every run: at t = 0 the
+models' provision of 54499 from Durgur (source 2) is gone. His 20186, 68055 and 54499 now come from his own judgement and hits (S6c1
+Task 4).
+
+The sims (`tools/sim.ts --dps`, seeds 1, 7, 42), before → after:
+
+| Fight | Before | After | Durgur dps before → after |
+| --- | --- | --- | --- |
+| Marrowgar 10N | 236.6 / 222.8 / 222.4 s | 226.8 / 237.6 / 227.5 s | 1999 / 2004 / 1995 (model) → 1922 / 1867 / 1926 |
+| Marrowgar 25H | wipe at 23 / 60 / 62 % | wipe at 25 / 45 / 63 % | 1666 / 1637 / 1447 → 1747 / 1787 / 1592 |
+| Deathwhisper 10N | 311.9 / 385.5 (2 deaths) / 267.3 s | 317.7 (1 death) / 306.2 / 302.9 s | 853 / 896 / 971 → 1116 / 1295 / 1113 |
+| Deathwhisper 10H | wipe at 100 / 95 / 75 % | wipe at 100 / 71 % / **throws** | 583 / 678 / 1030 → 832 / 2382 / — |
+| Saurfang 10N | 305.1 / 316.4 / 310.4 s | 322.3 / 308.8 / 305.8 s | 2425 / 2428 / 2427 → 2694 / 2741 / 2750 |
+
+- The 10H and 25H wipes are not new: they were wipes before too.
+- tests/engine-speed.perf.ts passes with him on.
+- The sims ran before Task 9b. Task 9b changes no run, because golden stays identical and no playbook holds the rule.
+
+**Tests changed by Durgur on, each with its cause:**
+- engine-bots: SPLASH gains Hammer of the Righteous's chain (53595) and Holy Vengeance (31803).
+- engine-casters-bosses: Durgur is enabled.
+- engine-rotation-store: the file list has paladin:tank → prot-paladin.
+- engine-recording: Durgur carries mana.
+- engine-raid-judgements:
+  - his 20186 and 68055 arrive after his first judgement (`untilJudged`);
+  - Light gives 20185 from his cast;
+  - the model paladin Teresa keeps the build-time 20186.
+- engine-raid-debuffs:
+  - the build holds [770, 60433, 58683, 8647, 17800];
+  - a new test checks his 54499, 26017 and 68055 from his hits (68055 is −20);
+  - the Frost Fever test waits for his judgement.
+- engine-dk-taunt-back: Durgur also casts Hand of Reckoning in the same ms and wins by unit order. The boss still goes back to a tank.
+- engine-deathwhisper 10H phase 2: the swap comes at 136.9 s, not 5 s, so the loop runs to 4000 steps.
+- engine-raid-extras: the first Focus Magic proc is at 182.6 s, so the window is 220 s.
+- engine-creature-swing and engine-saurfang: `takenModifier` now takes the school.
+- New: tests/engine-pal-kills.test.ts. Each 10N boss dies on seed 1, and Durgur has ≥ 50 casts and real white swings (6603, no spell 0).
+- The meter names Vindication 26017 in a miss: `pageSpells` adds `providerDebuffSpells()`.
+
+**Task 9b, Divine Sacrifice on models, bounded** [Fable, Q2]:
+1. **70940 on models:** in combat.ts `takenModifier`, by the hit's school (misc 127, amount −20, 6 s; Spell.dbc read 6 Dec 2026).
+   `takenModifier` now requires the school.
+2. **The split on a model victim:** 30 % of the damage after the model's own taken step goes to the paladin. It goes through absorb.ts
+   `splitDamage` (his absorbs; 64205's damage event from the attacker), with the script's caps. It is built:
+   - in dealDamage (takenHooks.modelSplit);
+   - in melee.ts creatureSwing and creatureSpellStrike.
+3. **The school is data.**
+   - `combat.ts moduleDamageSchools(module)` reads each module damage spell's school from bosses/casts.ts MODULE_DAMAGE / moduleSpellInfo.
+     A missing one is a load error.
+   - The white swing is physical.
+   - A test checks that every creature hit on a player in the three 10N fights names such a spell.
+4. **No general CalcAbsorbResist for models.**
+
+The split of a magic school needs the paladin's partial resist (CalcAbsorbResist, U l.2357), and no sheet carries player resistances.
+So `checkDivineSacrificeRules` refuses the rule **at the build** in a fight whose module deals a magic school:
+- Marrowgar: Coldflame 69146 is fire;
+- Deathwhisper: refused;
+- Saurfang: physical only, so allowed.
+
+The pinned throw test is replaced by tests on a mixed raid (tests/engine-divine-sacrifice-models.test.ts, 7 tests; Saurfang 10N with
+the default raid gets 70940 on models and splits on Durgur). Golden is identical after 9b.
+
+**The request priority (found in 9b).** The rule's request lost to the unit's own decision of the same ms and was dropped, so the cast
+launched 16 s late. `requestCast(…, { first: true })` is now offered at the new order REQUEST_FIRST, before DECISION. The rule asks at
+`max(now, readyAt)` and only while no 64205 request is pending. The cast now launches at the pull.
+
+**Task 10, the lab.** server/playbooks/dummy.json's raid gains Durgur (tank). The lab tests no longer add him themselves. Lab sim, seed
+1, 590 s, before → after:
+- Almaamanar: 2792 → 3245 dps;
+- Valdris: 1413 → 1515 dps;
+- Durgur: 2210 dps.
+The rise comes from his blessings and judgement debuffs.
+
+**The browser check** (headless Chromium, shoot.mjs, against the running `web` server; tactics page, boss=dummy, seed 7, deDE then
+enGB). No playbook was saved.
+- The raid setup lists "Durgur · Tank" (Off tank (Durgur)). "Add Divine Sacrifice" shows under the rules.
+- **The meter, whole fight 600 s:**
+  - Almaamanar 3411, Durgur 2155, Valdris 1529 dps;
+  - Durgur's spells: Hammer of the Righteous, Seal of Vengeance, Auto Attack, Shield of Righteousness, Holy Vengeance (periodic),
+    Consecration (periodic), Judgement of Vengeance, Vindication, Judgement of Wisdom;
+  - deDE names: Hammer der Rechtschaffenen … Rechtschaffene Schwächung, Richturteil der Weisheit.
+- **The Rotation tab** (Rotation · Paladin (Tank)):
+  - the condition kinds list "My last spell on the global cooldown" and "My target in melee range" (deDE "Mein letzter Zauber mit
+    globaler Abklingzeit", "Mein Ziel in Nahkampfreichweite");
+  - two entries hold the melee condition, with the summary "at my target · my target is within melee range" (deDE "auf mein Ziel · mein
+    Ziel ist in Nahkampfreichweite");
+  - the 6s read "my last spell on the global cooldown was not Shield of Righteousness (or an empty global cooldown followed it) and …".
+
+**Question for Fable (golden waits on it): a charmed runner paladin's melee procs.**
+
+Deathwhisper 10H, seed 42, throws: "Durgur holds the proc aura 26016: the attacker's procs of a model's melee hit are not built". The
+path:
+- under Dominate Mind, bots.ts (l.413) makes a charmed bot hit the nearest raid member with a model strike (MODELS[role].dps × 3 s);
+- procs.ts `procModelMelee` throws when the attacker holds done-melee proc auras. Durgur holds 26016, 31801, 53585 and 64571;
+- Valdris holds none, and Khaonan heals the boss when charmed, so only the paladin shows it.
+
+In AzerothCore a charmed player runs SimpleCharmedAI (UnitAI.cpp l.471–493): `AttackStart` on the charmer's nearest target, then his own
+white swing in Player::Update, which carries his procs (Seal of Vengeance, Vindication…).
+- **A (recommended):** a charmed runner swings with its own runner swing at the victim bots.ts picks, as SimpleCharmedAI does, so its
+  procs come from the real path. This needs the runner swing against a player victim (the player's avoidance and block as the victim).
+  It is its own task.
+- **B:** keep the model strike for a charmed runner and raise none of its attacker procs, as for model members. A recorded deviation,
+  smaller, but it patches the stand-in.
+
+Either way, after the answer: rerun the Deathwhisper 10H sims, then the golden step (`--write`).
+
+**Not verified:**
+- Golden is not written (the throw above).
+- The browser check covered only the tactics page: no training page as Durgur, and no human paladin (S6c2).
+- The magic-school split (refused at the build).
+- A Divine Sacrifice rule in any owner playbook: none holds one.
+
+**Checks (6 Dec 2026, S6c1 continued):**
+- `npm test`: 1840 tests, 1836 pass, 1 fail, 2 skipped, 1 todo (the known Deathwhisper wave test).
+  - The one failure is engine-golden: Durgur on changes all 36 runs, and golden is not written.
+- `tsc --noEmit`: clean.
+- `node tools/golden.ts --first-diff-from .golden-before/durgur-on`: 0 runs differ.
+- tests/engine-speed.perf.ts: passes.
+- Mutant suites:
+  - dk: 16 killed, 1 expected survivor of 17.
+  - druid: 20 killed, 1 expected survivor of 21.
+  - buffs: 2 of 2 killed.
+  - paladin: 15 killed, 2 expected survivors of 17.
+
+### Fable's answer to Q3 (6 Dec 2026): the charmed runner, and the golden step written
+
+**B now, inside S6c1, as a recorded deviation; A becomes its own later stage, "charmed runners"** [Fable]. The charm is not refused at
+load. Fable confirmed the citation: SimpleCharmedAI::UpdateAI (UnitAI.cpp l.471–493) only calls AttackStart, so in AzerothCore the
+damage is his own white swing.
+
+Why B: the charmed hit in bots.ts is already a stand-in (MODELS[role].dps × 3 s). Raising real procs from it would mix two models;
+raising none is consistent.
+
+**Built:**
+- bots.ts's charmed hit calls `strike(…, 0, { charmedStandIn: true })`.
+- The mark goes through combat.ts `dealDamage` and the taken hook (spells/hooks.ts `HitOpts`, not in the damage event) to taken.ts
+  `moduleDamage` and procs.ts `procModelMelee`, which raises no attacker side for it.
+- Only that call site is exempt. Every other model melee hit by a holder of a done-melee proc aura still throws.
+- tests/engine-charmed-stand-in.test.ts (3 tests):
+  - the unmarked hit still throws;
+  - the marked hits land on Valdris with no proc damage and no proc aura;
+  - a Durgur charmed through bots.ts strikes a runner unit with no throw and no proc.
+
+**Recorded deviation** (runner.ts open points): "charmed runner: stand-in hit, no procs (26016, 31801, 53585, 64571)".
+- **The later stage "charmed runners"** builds the real path for all charmed runners at once: the runner swing against a player victim,
+  with avoidance, block and armour, for every class. It is scheduled before the next melee class goes on the runner.
+- **Fable's observation for that stage:** under SimpleCharmedAI a charmed player only melee-swings. So bots.ts's "a charmed healer heals
+  the boss" looks like a deviation too. This is not checked against Deathwhisper's script or Rising Gods.
+
+**The numbers:**
+- Deathwhisper 10H rerun (seeds 1 / 7 / 42):
+  - seeds 1 and 7 are unchanged: wipe at 100 % after 200 s, and at 71 % after 590 s;
+  - seed 42 no longer throws: a wipe at 77 % after 396 s, Durgur 1835 dps. Before Durgur it was a wipe at 75 % after 397 s.
+- Deathwhisper 10H was never killed before Durgur either.
+- No other sim run reaches the change: only Deathwhisper 10H and 25 charm, and the rest of the sim set has no charm.
+- Deathwhisper 25N and 25H were added to the sims because they charm too. Their "before" figures come from the committed tree
+  (HEAD e599262, exported to the scratchpad).
+  - Both run without a throw with Durgur on, and 25N still dies on all three seeds.
+  - 25H wiped at 100 % before Durgur and still does, but sooner (118–245 s against 188–314 s). It never got past the mana barrier
+    either way, so no boss stops dying. Why it wipes sooner is explained below (Dominate Mind's targets).
+- The golden runs (Marrowgar, no charm) still match `.golden-before/durgur-on` (0 runs differ).
+- With everything explained and every boss that died still dying, `node tools/golden.ts --write` wrote 36 hashes
+  (tests/golden/marrowgar.json).
+
+**The final sims table** (seeds 1 / 7 / 42, before Durgur → with Durgur on):
+
+| Fight | Before | After | Durgur dps before (model) → after |
+| --- | --- | --- | --- |
+| Marrowgar 10N | 236.6 / 222.8 / 222.4 s | 226.8 / 237.6 / 227.5 s | 1999 / 2004 / 1995 → 1922 / 1867 / 1926 |
+| Marrowgar 25H | wipe at 23 / 60 / 62 % | wipe at 25 / 45 / 63 % | 1666 / 1637 / 1447 → 1747 / 1787 / 1592 |
+| Deathwhisper 10N | 311.9 / 385.5 (2 deaths) / 267.3 s | 317.7 (1 death) / 306.2 / 302.9 s | 853 / 896 / 971 → 1116 / 1295 / 1113 |
+| Deathwhisper 10H | wipe at 100 / 95 / 75 % | wipe at 100 / 71 / 77 % | 583 / 678 / 1030 → 832 / 2382 / 1835 |
+| Saurfang 10N | 305.1 / 316.4 / 310.4 s | 322.3 / 308.8 / 305.8 s | 2425 / 2428 / 2427 → 2694 / 2741 / 2750 |
+| Deathwhisper 25N (added for the charm) | 294.2 / 325.0 / 317.9 s (2 deaths) | 301.4 / 315.2 / 319.9 s | 945 / 804 / 980 → 1163 / 1136 / 1236 |
+| Deathwhisper 25H (added for the charm) | wipe at 100 % after 314 / 188 / 228 s | wipe at 100 % after 245 / 138 / 118 s | 711 / 528 / 424 → 1436 / 849 / 1090 |
+| Lab (dummy, seed 1, 590 s) | Almaamanar 2792, Valdris 1413 | Almaamanar 3245, Valdris 1515, Durgur 2210 | — |
+
+**Still not verified:**
+- No training page as Durgur, and no human paladin (S6c2).
+- The magic-school split (refused at the build).
+- A Divine Sacrifice rule in an owner playbook (none holds one).
+
+**End checks (6 Dec 2026, after Q3 and the golden write):**
+- `npm test`: 1843 tests, 1840 pass, 0 fail, 2 skipped, 1 todo (the known Deathwhisper wave test).
+  - This includes engine-golden with the written hashes.
+  - The perf test (tests/engine-speed.perf.ts) passes.
+- `tsc --noEmit`: clean.
+- Mutant suites:
+  - dk: 16 killed, 1 expected survivor of 17.
+  - druid: 20 killed, 1 expected survivor of 21.
+  - buffs: 2 of 2 killed.
+  - paladin: 15 killed, 2 expected survivors of 17.
+- Nothing is committed or pushed.
+
+**Why Deathwhisper 25H wipes sooner with Durgur on (6 Dec 2026, engine only; no engine bug found).**
+
+The cause is a different choice of Dominate Mind's targets; no rule broke. In 25H she charms three players about every 42 s. The script
+(script.ts l.329–336, boss_lady_deathwhisper.cpp l.379–411) shuffles the players in range with the seeded random source, leaving out
+her victim and every player an add is attacking.
+- With Durgur on the runner, the adds attack other players (his real threat and taunts) and the random draws come in another order.
+  So from the second or third cast on, other players are charmed.
+- When the charm lands on the healers, or on casters standing beside them, the charmed players' stand-in hits kill both healers within
+  seconds. The raid then dies to Shadow Bolt 71254, Death and Decay 71001 and the Deformed Fanatics' hits.
+- Durgur's position is the same before and after (−617, 2223 from 30 s). He takes more from her Shadow Bolts and less from the adds.
+- The off-tank and taunt rules run as before.
+- The charmed stand-in is only marginally involved: Durgur was charmed once (seed 1 at 31.3 s, no throw, no proc), and nobody died of
+  his hits.
+
+Per seed (before → after):
+- **Seed 1:** the first two casts are the same; the third differs (115.3 s: Valdris, Teresa, Ocnan → Stellena, Stalorent, Almaamanar).
+  The charmed Stellena kills Khaonan (118.0 s), and the charmed Almaamanar kills Ocnan (124.5 s).
+- **Seed 7:** the second cast differs (75.4 s: Teresa, Kalexand, Durgur → Stellena, Almaamanar, Stalorent). Those two charmed casters
+  kill Khaonan (77.0 s), so both healers are out. Before, the first death was Stalorent at 121.6 s.
+- **Seed 42:** the first cast already differs (31.3 s: Stalorent, Stellena, Durgur → Ocnan, Stalorent, Khaonan), with both healers
+  charmed at once. The charmed Ocnan kills Almaamanar (34.4 s) and Stellena (41.8 s), and the healers die at 73.9 / 75.0 s.
+  Before, the first death was at 77.1 s.
+
+The wipe is a property of the charm on healers, and of a raid that does not crowd-control them in time. The boss never passed the mana
+barrier before or after.

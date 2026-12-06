@@ -83,7 +83,7 @@ test("a model victim keeps combat.ts takenModifier at MeleeDamageBonusTaken's pl
   assert.equal(casterState(dk), undefined);
   dummy.rng = scripted([tableDraw(bands(creatureTable(world, dummy, dk, 0)).normal)]);
   const r = creatureSwing(world, dummy, dk, 10_000, world.time);
-  const expected = armorReduced(world, dummy, dk, Math.trunc(f(10_000 * takenModifier(dk))));
+  const expected = armorReduced(world, dummy, dk, Math.trunc(f(10_000 * takenModifier(dk, 1))));
   assert.deepEqual([r.outcome, r.damage], ["normal", expected]);
   assert.equal(eventsOf(world.events, "damage").at(-1)!.amount, expected);
 });
@@ -105,7 +105,7 @@ test("a block takes the player's shield block value (GetShieldBlockValue P l.527
   const blockAt = t.miss + t.dodge - t.skillBonus + t.parry - t.skillBonus;
   dummy.rng = scripted([tableDraw(blockAt), drawFor(0, 99, 99)]);
   const r = calculateCreatureSwing(world, dummy, pal, 10_000, dummy.rng);
-  const full = armorReduced(world, dummy, pal, Math.trunc(f(10_000 * takenModifier(pal))));
+  const full = armorReduced(world, dummy, pal, Math.trunc(f(10_000 * takenModifier(pal, 1))));
   assert.deepEqual([r.outcome, r.blocked, r.damage, r.fullBlock], ["block", Math.min(sheet.blockValue, full), full - Math.min(sheet.blockValue, full), sheet.blockValue > full]);
   assert.deepEqual(dummy.rng.script, []);
 });

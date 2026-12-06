@@ -26,7 +26,9 @@ export type Cond =
   | { debuff: string; mine?: true; up: boolean } | { debuff: string; mine?: true; remainsBelow: number }
   | { cooldownReady: string } | { manaBelow: number } | { targetHpBelow: number } | { healthBelow: number } | { runicPowerAtLeast: number } | { moving: boolean }
   | { hot: string; up: boolean } | { hot: string; remainsBelow: number } | { hot: string; stacksBelow: number }
-  | { membersBelow: number; count: number };
+  | { membersBelow: number; count: number }
+  | { lastCast: string; is: boolean }
+  | { targetInMeleeRange: boolean };
 
 /**
  * Whom an entry casts at (S3c1): the aim (bots.ts's target, an enemy; absent in the file), the healer's pick (healTarget.ts healTarget),
@@ -55,10 +57,29 @@ export interface RotationSource { site: string; title: string; url: string; read
 export interface Rotation { spec: string; source: RotationSource | RotationSource[]; notes?: Words; entries: Entry[] }
 
 export type CondKind = "buffUp" | "buffRemainsBelow" | "buffStacksAtLeast" | "debuffUp" | "debuffRemainsBelow" | "cooldownReady" | "manaBelow" | "targetHpBelow" | "healthBelow" | "runicPowerAtLeast" | "moving"
-  | "hotUp" | "hotRemainsBelow" | "hotStacksBelow" | "membersBelow";
+  | "hotUp" | "hotRemainsBelow" | "hotStacksBelow" | "membersBelow" | "lastCast" | "targetInMeleeRange";
 /** A condition resolved: its kind, its spell (0 for none), its argument (true for cooldownReady) and, for membersBelow, its count. */
 export interface Check { kind: CondKind; spell: number; arg: number | boolean; count?: number }
-export interface ResolvedEntry { id: string; spell: number; off: boolean; when: Check[]; target: EntryTarget; profile: HealProfile | null }
+/** `judgement` (S6c1): the entry casts the playbook's judgement (PLAYBOOK_JUDGEMENT); absent otherwise. */
+export interface ResolvedEntry { id: string; spell: number; off: boolean; when: Check[]; target: EntryTarget; profile: HealProfile | null; judgement?: true }
+
+/**
+ * The rotation name that stands for the playbook's judgement (S6c1, the spec's "the judgement entry resolves through the playbook's
+ * judgement choice"): it loads as its ROTATION_SPELLS id (Judgement of Wisdom 53408, the playbook's default, providers.ts
+ * DEFAULT_JUDGEMENT), and casters.ts enableCasters swaps it for the unit's choice (withJudgement).
+ */
+export const PLAYBOOK_JUDGEMENT = "judgement";
+
+/** The rotation with its playbook-judgement entries casting `spell` (a copy; the input is unchanged). */
+export function withJudgement(rotation: ResolvedRotation, spell: number): ResolvedRotation {
+  const from = rotation.entries.find((e) => e.judgement)?.spell;
+  if (from === undefined || from === spell) return rotation;
+  const swap = (list: readonly number[]): number[] => [...new Set(list.map((s) => (s === from ? spell : s)))];
+  const entries = rotation.entries.map((e) => (e.judgement ? { ...e, spell } : e));
+  if (entries.some((e) => !e.judgement && e.spell === from)) throw new Error(`rotation "${rotation.spec}": spell ${from} is cast by the playbook's judgement and by another entry; the swap is not built`);
+  const spellsByTarget = Object.fromEntries(Object.entries(rotation.spellsByTarget).map(([k, v]) => [k, swap(v)])) as Record<EntryTarget, number[]>;
+  return { ...rotation, entries, spells: swap(rotation.spells), spellsByTarget };
+}
 /**
  * A rotation as decide() reads it: plain data (it rides in unit.ai), with its cast spells in entry order; each entry target's cast
  * spells in entry order (casters.ts asks each target's view only its own); whether an entry names a profile; and the `cure` entries'
@@ -77,7 +98,7 @@ export interface ResolvedRotation {
 export interface RotationTables { kits: Readonly<Record<string, readonly number[]>>; names: Readonly<Record<string, Readonly<Record<string, number>>>> }
 
 interface Shape {
-  name?: "buff" | "debuff" | "hot" | "cooldownReady";
+  name?: "buff" | "debuff" | "hot" | "cooldownReady" | "lastCast";
   arg?: string;
   type: "boolean" | "seconds" | "stacks" | "percent" | "none";
   /** A `count` beside the argument: a whole number, 1 or more. */
@@ -100,6 +121,8 @@ const SHAPES: readonly (readonly [CondKind, Shape])[] = [
   ["hotRemainsBelow", { name: "hot", arg: "remainsBelow", type: "seconds" }],
   ["hotStacksBelow", { name: "hot", arg: "stacksBelow", type: "stacks" }],
   ["membersBelow", { arg: "membersBelow", type: "percent", count: true }],
+  ["lastCast", { name: "lastCast", arg: "is", type: "boolean" }],
+  ["targetInMeleeRange", { arg: "targetInMeleeRange", type: "boolean" }],
 ];
 const ROTATION_KEYS = ["spec", "source", "notes", "entries"], ENTRY_KEYS = ["id", "cast", "target", "profile", "when", "off", "notes"];
 
@@ -162,10 +185,10 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
     const c = rawCond as Record<string, unknown>;
     const keys = Object.keys(c).filter((k) => k !== "mine").sort().join(",");
     const found = SHAPES.find(([, shape]) => [shape.name, shape.arg, shape.count ? "count" : undefined].filter((k) => k !== undefined).sort().join(",") === keys);
-    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast, debuff up / remainsBelow, hot up / remainsBelow / stacksBelow, cooldownReady, manaBelow, targetHpBelow, healthBelow, runicPowerAtLeast, moving, membersBelow with count)`, at);
+    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast, debuff up / remainsBelow, hot up / remainsBelow / stacksBelow, cooldownReady, manaBelow, targetHpBelow, healthBelow, runicPowerAtLeast, moving, membersBelow with count, lastCast with is, targetInMeleeRange)`, at);
     const [kind, shape] = found;
     if ("mine" in c && (shape.name !== "debuff" || c.mine !== true)) throw err("shape", `${path}: "mine" can only be true, on a debuff (a debuff condition reads this caster's own debuffs)`, at);
-    const spell = shape.name === "cooldownReady" ? kitSpell(c.cooldownReady, path, at) : shape.name ? spellOf(c[shape.name], path, at) : 0;
+    const spell = shape.name === "cooldownReady" || shape.name === "lastCast" ? kitSpell(c[shape.name], path, at) : shape.name ? spellOf(c[shape.name], path, at) : 0;
     const value = shape.arg === undefined ? true : c[shape.arg];
     switch (shape.type) {
       case "boolean": if (typeof value !== "boolean") throw err("boolean", `${path}: "${shape.arg}" needs a boolean`, at); break;
@@ -200,6 +223,7 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
     return {
       id: e.id, spell: kitSpell(e.cast, `${where} cast`, at), off: e.off === true, when,
       target: (e.target as EntryTarget | undefined) ?? "aim", profile: (e.profile as HealProfile | undefined) ?? null,
+      ...(e.cast === PLAYBOOK_JUDGEMENT ? { judgement: true as const } : {}),
     };
   });
   // The `cure` entries' dispel type: each spell's one SPELL_EFFECT_DISPEL's MiscValue (Remove Curse 2782: DISPEL_CURSE 2; the same
@@ -314,6 +338,8 @@ const seconds = (ms: number | null): number | null => (ms === null ? null : ms /
  * moving: the boolean seen. A debuff condition counts `pending` as held. The HoT conditions (S3c1) read the caster's own aura on
  * the entry's target as the debuff ones do, `pending` counted (a Regrowth being cast); stacksBelow: the stacks, 0 when absent.
  * membersBelow: how many of the pool's members (view.poolHp, none when absent) are at or below the percent.
+ * lastCast (S6c1): whether the caster's last GCD cast was the spell (none once lapsed), the boolean seen. targetInMeleeRange (S6c1):
+ * whether the target is within melee range (view.targetInMelee), null without a target (which never holds).
  */
 export function evaluate(view: CasterView, c: Check): { holds: boolean; value: number | boolean | null } {
   const n = c.arg as number;
@@ -339,5 +365,11 @@ export function evaluate(view: CasterView, c: Check): { holds: boolean; value: n
     // At least `count` pool members at or below n % (PB AoeHealValue, Ai/Base/Value/AoeHealValues.cpp l.38–40; AoeHealTrigger,
     // Ai/Base/Trigger/HealthTriggers.cpp l.23).
     case "membersBelow": { const hurt = (view.poolHp ?? []).filter((h) => h <= n).length; return { holds: hurt >= c.count!, value: hurt }; }
+    // S6c1, the guide's 969 (never two 6 s spells in a row): whether the caster's last GCD cast was this spell (view.lastGcd, none once an
+    // empty GCD followed it, Fable's answer 1).
+    case "lastCast": { const was = view.lastGcd?.spell === c.spell; return { holds: was === c.arg, value: was }; }
+    // S6c1, mod-playerbots' melee gate [Fable, 6 Dec 2026]: a MELEE_ACTION (PB Ai/Base/AiObject.h l.252–257) is a CastMeleeSpellAction,
+    // useful only with bot->IsWithinMeleeRange(target) (PB Ai/Base/Actions/GenericSpellActions.cpp l.251–258). Without a target: neither.
+    case "targetInMeleeRange": return { holds: view.targetInMelee !== null && view.targetInMelee === c.arg, value: view.targetInMelee };
   }
 }

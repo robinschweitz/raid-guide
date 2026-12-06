@@ -1,9 +1,10 @@
 // S5b Task 30: the editor's raid buff helpers (editing.ts): the view by class with members, the owner's overrides written and taken back,
 // the field kept tidy when the raid changes, the Heroism rule added and removed.
+import { LABELS } from "../src/tactics/labels.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { addHeroismRule, blessingView, removeRule, renameInBuffs, setGreater, setJudgement, setSmall, setFocusMagic, tidyBuffs } from "../src/tactics/editing.ts";
+import { addDivineSacrificeRule, addHeroismRule, blessingView, removeRule, renameInBuffs, setGreater, setJudgement, setSmall, setFocusMagic, tidyBuffs } from "../src/tactics/editing.ts";
 import { DEFAULT_RAID } from "../src/engine/raid.ts";
 import { raidBuffsProblem } from "../src/engine/raidChoices.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
@@ -76,4 +77,16 @@ test("the Heroism rule: added once with every slot, removed again", () => {
   assert.throws(() => addHeroismRule(book), /already/);
   removeRule(book, id);
   assert.ok(!book.mechanics!.some((m) => m.kind === "heroism"));
+});
+
+// S6c1 Task 6: the Divine Sacrifice rule in the editor (divineSacrifice.ts), shaped like Heroism's [Fable, 5 Dec 2026, answer 5].
+test("the Divine Sacrifice rule: added once with every slot, removed again; its words in both languages", () => {
+  const book = golden();
+  const id = addDivineSacrificeRule(book);
+  assert.deepEqual(book.mechanics!.find((m) => m.id === id), { id, kind: "divine-sacrifice", slots: book.slots.map((s) => s.id) });
+  assert.throws(() => addDivineSacrificeRule(book), /already/);
+  removeRule(book, id);
+  assert.ok(!book.mechanics!.some((m) => m.kind === "divine-sacrifice"));
+  assert.equal(LABELS.enGB.buffs.noPaladinTank, "No paladin tank in the raid: the rule does nothing.");
+  assert.equal(LABELS.deDE.buffs.noPaladinTank, "Kein Paladin-Tank im Schlachtzug: die Regel tut nichts.");
 });

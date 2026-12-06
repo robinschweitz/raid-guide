@@ -12,7 +12,7 @@ const MT = 1, PICK = 2, ME = 4, CURSED = 7;
 const free = (): Record<number, CastRefusal | null> => Object.fromEntries(rotation.spells.map((s) => [s, null]));
 function view(target: number | null, over: Partial<CasterView> = {}): CasterView {
   return { at: 0, unit: ME, target, targetHp: 100, hp: 100, buffs: [], debuffs: [], pending: [], cooldowns: {}, gcd: {}, mana: 30000, maxMana: 30000,
-    moving: false, runes: null, runicPower: 0, maxRunicPower: 0, casting: null, missiles: [], queued: [], castable: free(), attacking: null, nextMelee: null, ...over };
+    moving: false, runes: null, runicPower: 0, maxRunicPower: 0, casting: null, missiles: [], queued: [], castable: free(), attacking: null, nextMelee: null, lastGcd: null, targetInMelee: true, ...over };
 }
 type Over = { heal?: Partial<CasterView>; mt?: Partial<CasterView>; self?: Partial<CasterView>; cure?: Partial<CasterView>; all?: Partial<CasterView> };
 /**

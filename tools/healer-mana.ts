@@ -1,9 +1,11 @@
 // The mana test of S3c1 (docs/superpowers/specs/2026-11-25-resto-druid-s3-design.md "Mana" [Owner: "A"]): Khaonan on the runner in the
 // 10N sims; at every step from the pull to the boss's death, while he lives, his mana against his cheapest heal's cost now.
-//   node tools/healer-mana.ts [--bosses marrowgar,deathwhisper,saurfang] [--seeds 1,7,42] [--rotations-only]
-// `--rotations-only` passes resto-druid.json as a test rotation (before S3c1 Task 11 puts it in ROTATIONS); without it ROTATIONS is used.
+// S6c1 generalises it to any mana runner (the spec's "S3c1's tools/healer-mana.ts generalised to any mana runner"): Durgur, the Protection
+// Paladin, against his cheapest rotation spell without a precondition.
+//   node tools/healer-mana.ts [--unit Khaonan|Durgur] [--bosses marrowgar,deathwhisper,saurfang] [--seeds 1,7,42] [--rotations-only]
+// `--rotations-only` passes the unit's rotation file as a test rotation (before it is in ROTATIONS); without it ROTATIONS is used.
 // Prints per run: the kill time or the wipe, deaths, the lowest margin and when, the time with a negative margin, his mana every 30 s,
-// Innervate's casts, his healing done, overheal and casts by spell, and PASS or FAIL. Exit code 1 on any FAIL.
+// Innervate's casts (the druid), his healing done, overheal and casts by spell, and PASS or FAIL. Exit code 1 on any FAIL.
 
 import { readFileSync } from "node:fs";
 import { buildScenario } from "../src/engine/scenario.ts";
@@ -24,9 +26,19 @@ import type { Unit } from "../src/engine/types.ts";
 export const CHEAPEST_OF: readonly number[] = [48378, 48441, 48443, 48451, 50464, 53251];
 const INNERVATE = 29166;
 
-/** The cheapest of CHEAPEST_OF at its cost now (damage.ts powerCostOf with the unit's auras as they stand: Clearcasting, Tree of Life). */
-export function cheapestHeal(unit: Unit): { spell: number; cost: number; margin: number } {
-  const costs = readingAuras(unit, () => CHEAPEST_OF.map((spell) => ({ spell, cost: powerCostOf(unit, spellInfo(spell)) })));
+/**
+ * The mana runners the test knows, by name: the spec, the rotation file, and the spells it measures (ours: the rotation's spells without a
+ * precondition). Durgur (S6c1): Shield of Righteousness, Hammer of the Righteous, Holy Shield, Consecration and Judgement of Wisdom (the
+ * playbook's default judgement); not Sacred Shield, Divine Plea or Lay on Hands (conditions or long cooldowns).
+ */
+export const MANA_UNITS: Readonly<Record<string, { spec: string; file: string; cheapest: readonly number[] }>> = {
+  Khaonan: { spec: "druid:healer", file: "server/rotations/resto-druid.json", cheapest: CHEAPEST_OF },
+  Durgur: { spec: "paladin:tank", file: "server/rotations/prot-paladin.json", cheapest: [61411, 53595, 48952, 48819, 53408] },
+};
+
+/** The cheapest of `of` (CHEAPEST_OF: the druid's) at its cost now (damage.ts powerCostOf with the unit's auras as they stand: Clearcasting, Tree of Life). */
+export function cheapestHeal(unit: Unit, of: readonly number[] = CHEAPEST_OF): { spell: number; cost: number; margin: number } {
+  const costs = readingAuras(unit, () => of.map((spell) => ({ spell, cost: powerCostOf(unit, spellInfo(spell)) })));
   const best = costs.reduce((a, b) => (b.cost < a.cost ? b : a));
   return { ...best, margin: (unit.power ?? 0) - best.cost };
 }
@@ -39,12 +51,14 @@ export interface ManaRun {
   innervates: number[]; healing: number; overheal: number; casts: Record<number, number>; pass: boolean;
 }
 
-export function manaRun(bossId: string, seed: number, rotationsOnly: boolean): ManaRun {
+export function manaRun(bossId: string, seed: number, rotationsOnly: boolean, name = "Khaonan"): ManaRun {
+  const who = MANA_UNITS[name];
+  if (!who) throw new Error(`healer-mana: no mana runner "${name}" (${Object.keys(MANA_UNITS).join(", ")})`);
   const playbook = JSON.parse(readFileSync(`server/playbooks/${bossId}.json`, "utf8")) as Playbook;
-  const rotations = rotationsOnly ? { ...ROTATIONS, "druid:healer": loadRotation(JSON.parse(readFileSync("server/rotations/resto-druid.json", "utf8"))) } : ROTATIONS;
+  const rotations = rotationsOnly ? { ...ROTATIONS, [who.spec]: loadRotation(JSON.parse(readFileSync(who.file, "utf8"))) } : ROTATIONS;
   const { world, systems } = buildScenario({ seed, start: "pull", difficulty: "10n", playbook, rotations });
-  const khaonan = world.units.find((u) => u.name === "Khaonan")!;
-  if (!casterState(khaonan)) throw new Error("Khaonan is not on the runner: no druid:healer rotation");
+  const khaonan = world.units.find((u) => u.name === name)!;
+  if (!casterState(khaonan)) throw new Error(`${name} is not on the runner: no ${who.spec} rotation`);
   let lowest = { margin: Infinity, at: 0, spell: 0 }, shortMs = 0, firstShortAt: number | null = null, nextSample = 0;
   const samples: [number, number][] = [];
   while (world.time < 600_000 && !fightOver(world)) {
@@ -52,7 +66,7 @@ export function manaRun(bossId: string, seed: number, rotationsOnly: boolean): M
     if (world.combatStart === null || !khaonan.alive) continue;
     const at = world.time - world.combatStart;
     if (at >= nextSample) { samples.push([nextSample / 1000, khaonan.power ?? 0]); nextSample += 30_000; }
-    const c = cheapestHeal(khaonan);
+    const c = cheapestHeal(khaonan, who.cheapest);
     if (c.margin < lowest.margin) lowest = { margin: c.margin, at, spell: c.spell };
     if (c.margin < 0) { shortMs += world.step; firstShortAt ??= at; }
   }
@@ -77,9 +91,10 @@ if (process.argv[1]?.replaceAll("\\", "/").endsWith("tools/healer-mana.ts")) {
   const bosses = (arg("bosses") ?? "marrowgar,deathwhisper,saurfang").split(",");
   const seeds = (arg("seeds") ?? "1,7,42").split(",").map(Number);
   const rotationsOnly = process.argv.includes("--rotations-only");
+  const unit = arg("unit") ?? "Khaonan";
   let fails = 0;
   for (const bossId of bosses) for (const seed of seeds) {
-    const r = manaRun(bossId, seed, rotationsOnly);
+    const r = manaRun(bossId, seed, rotationsOnly, unit);
     if (!r.pass) fails++;
     const end = r.killed ? `killed ${r.seconds.toFixed(1)} s` : `NOT killed (${r.seconds.toFixed(1)} s)`;
     console.log(`${r.pass ? "PASS" : "FAIL"} ${bossId} seed ${seed}: ${end}; deaths ${r.deaths.length ? r.deaths.join(", ") : "none"}; `

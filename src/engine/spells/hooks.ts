@@ -182,12 +182,18 @@ export const castHooks: {
 } = {};
 
 /**
+ * How an outside hit reached the taken path, beyond its event: `charmedStandIn` marks bots.ts's charmed hit (combat.ts strike), whose
+ * attacker procs are not raised (procs.ts procModelMelee) [Fable, 6 Dec 2026, S6c1 Q3 answer B]. Not in the damage event.
+ */
+export interface HitOpts { readonly charmedStandIn?: true }
+
+/**
  * The runner's taken path for outside damage and heals (spells/taken.ts moduleDamage, modelHeal), set by runner.ts: combat.ts
  * reaches it without an import cycle. `swing` and `meleeSpell`: a creature's white swing and a module's melee spell at a player
  * (melee.ts creatureSwing and creatureSpellStrike, S2c1 Tasks 6 and 7), for a runner victim and a model one alike.
  */
 export const takenHooks: {
-  damage?: (world: World, source: Unit, victim: Unit, spell: number, amount: number, extra: DamageExtra) => void;
+  damage?: (world: World, source: Unit, victim: Unit, spell: number, amount: number, extra: DamageExtra, opts?: HitOpts) => void;
   heal?: (world: World, source: Unit, victim: Unit, spell: number, amount: number) => void;
   swing?: (world: World, attacker: Unit, victim: Unit, base: number, at: number) => MeleeOutcome;
   meleeSpell?: (world: World, attacker: Unit, victim: Unit, base: number, spell: number, at: number) => MeleeOutcome;
@@ -196,6 +202,11 @@ export const takenHooks: {
    * damage (procs.ts procModelVictim). `dealt`: applyDamage's.
    */
   modelVictim?: (world: World, source: Unit, victim: Unit, spell: number, dealt: number, extra: DamageExtra, at: number) => void;
+  /**
+   * A runner paladin's Divine Sacrifice on a model unit (S6c1 Task 9b): combat.ts dealDamage's model branch, after its taken step and
+   * before the damage (absorb.ts splitModelDamage). Returns the model's damage left and the split (counted as absorbed).
+   */
+  modelSplit?: (world: World, source: Unit, victim: Unit, damage: number, school: number, spell: number, at: number) => { damage: number; absorbed: number };
 } = {};
 
 /** A runner aura (with `since`) came (`applied`) or went on a unit at `at`. */

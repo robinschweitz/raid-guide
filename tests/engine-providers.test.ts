@@ -112,10 +112,13 @@ test("the default raid's union against Fable's list (2 Dec 2026): what the deriv
 
 test("the fixed share is each runner's cast buffs and debuffs its kit does not cast, named per spell", () => {
   for (const key of Object.keys(KITS)) {
-    const derived = providersOf(key).filter((p) => (p.kind === "cast" || (p.kind === "debuff" && p.source !== "proc" && p.source !== "hand")) && !KITS[key]!.includes(p.via)).map((p) => p.spell).sort((a, b) => a - b);
+    // A blessing is a cast provision too (raidBuffs.ts raidProvisions: every kind but the area auras), S6c1's paladin's eight.
+    const derived = providersOf(key).filter((p) => (p.kind === "cast" || p.kind === "blessing" || (p.kind === "debuff" && p.source !== "proc" && p.source !== "hand")) && !KITS[key]!.includes(p.via)).map((p) => p.spell).sort((a, b) => a - b);
     assert.deepEqual([...(FIXED_SHARE[key] ?? [])].sort((a, b) => a - b), derived, key);
   }
   assert.deepEqual([...FIXED_SHARE["deathknight:tank"]!], [57623]);                        // Horn of Winter
   assert.deepEqual([...FIXED_SHARE["druid:healer"]!], [48470]);                            // Gift of the Wild
   assert.deepEqual([...FIXED_SHARE["mage:ranged"]!], [43002]);                              // Arcane Brilliance
+  // The blessings, the planner's at the build as Durgur's named fixed share [Fable, 5 Dec 2026, answer 4] (S6c1).
+  assert.deepEqual([...FIXED_SHARE["paladin:tank"]!], [20217, 25898, 25899, 48932, 48934, 48936, 48938, 20911]);
 });

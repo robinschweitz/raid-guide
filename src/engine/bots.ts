@@ -22,6 +22,7 @@ import { bossOf } from "./bosses/index.ts";
 import { boss } from "./director.ts";
 import { isAttackable } from "./units.ts";
 import { runningDefensive, useDefensive } from "./defensives.ts";
+import { divineSacrificeRules } from "./divineSacrifice.ts";
 import { casterState } from "./spells/state.ts";
 import { cancelCast } from "./spells/cast.ts";
 import { MODELLED_CONTROL } from "./spells/mods.ts";
@@ -89,6 +90,9 @@ export function losesAggro(world: World, run: RunState, bot: Unit, target: Unit)
   return !(bot.id !== run.mainTank && victim.kind === "player" && victim.role === "tank");
 }
 
+/** Righteous Defense 31789: TankPaladinStrategy's "hand of reckoning" node's alternative (S6c1). */
+const RIGHTEOUS_DEFENSE = 31789;
+
 /**
  * The trigger's action for a runner tank (S2c1 Task 12 [Fable, 24 Nov 2026]): BloodDKStrategy's "lose aggro" → "dark command" at
  * ACTION_HIGH + 3 (PB Ai/Class/Dk/Strategy/BloodDKStrategy.cpp l.132–138), its class taunt (TAUNT) as a request through the runner:
@@ -96,12 +100,20 @@ export function losesAggro(world: World, run: RunState, bot: Unit, target: Unit)
  * kit (specs.ts KITS), so a Dark Command that cannot be cast is nothing. PlayerbotAI::CanCastSpell refuses a target immune to
  * the spell (PB Bot/PlayerbotAI.cpp l.3499), as the module's tauntImmune does. No chase: where he stands is the playbook's.
  * The model tanks keep their own rules above (no taunt-back).
+ * The paladin (S6c1): TankPaladinStrategy's "lose aggro" → "hand of reckoning" at ACTION_HIGH + 7 (PB Ai/Class/Paladin/Strategy/
+ * TankPaladinStrategy.cpp l.115–122); when Hand of Reckoning cannot be cast, its node's alternative "righteous defense" (l.52–60)
+ * [Fable, 5 Dec 2026, answer 6] at the current target's victim (CastRighteousDefenseAction::GetTarget, PB Ai/Class/Paladin/Actions/
+ * PaladinActions.cpp l.65–72), a friend, through the runner (its attackers are the spell's: SE l.738–766, the caster's random stream).
+ * Exported for the tests.
  */
-function tauntBack(world: World, bot: Unit, target: Unit): void {
+export function tauntBack(world: World, bot: Unit, target: Unit): void {
   const intent = { spell: TAUNT[bot.cls ?? ""]!, target: target.id };
   if (target.tauntImmune || isImmuneToSpell(world, target, spellInfo(intent.spell))) return;
-  if (canCast(world, bot, intent, world.time) !== null) return;
-  requestCast(bot, intent, world.time);
+  if (canCast(world, bot, intent, world.time) === null) { requestCast(bot, intent, world.time); return; }
+  const victim = target.target === null ? undefined : world.units[target.target];
+  if (!victim || victim.kind !== "player" || !KITS[`${bot.cls}:${bot.role}`]?.includes(RIGHTEOUS_DEFENSE)) return;
+  const alternative = { spell: RIGHTEOUS_DEFENSE, target: victim.id };
+  if (canCast(world, bot, alternative, world.time) === null) requestCast(bot, alternative, world.time);
 }
 
 export { INTERRUPT } from "./character/specs.ts";
@@ -376,6 +388,8 @@ export const bots: System = (world) => {
   const pursuits = module.pursuits(world);
   const zones = module.zones(world);
   if (fighting && b.alive) interrupts(world, run, module, b);
+  // The playbook's Divine Sacrifice rules (divineSacrifice.ts, S6c1): a runner paladin's cast at the rule's moment.
+  if (fighting) divineSacrificeRules(world);
   if (fighting) traps(world, run, b);
   if (fighting) crowdControl(world, run, module);
   for (const bot of inWorld(world)) {
@@ -396,7 +410,8 @@ export const bots: System = (world) => {
         else {
           const victimUnit = inWorld(world).filter((u) => u.kind === "player" && u.alive && u !== bot && !charmed(module, u) && inReach(bot, u))
             .sort((x, y) => dist(x.pos, bot.pos) - dist(y.pos, bot.pos) || x.id - y.id)[0];
-          if (victimUnit) strike(world, bot, victimUnit, model.dps * 3 * seconds);
+          // The stand-in hit: no attacker procs, a runner's included (combat.ts strike's charmedStandIn) [Fable, 6 Dec 2026, S6c1 Q3 B].
+          if (victimUnit) strike(world, bot, victimUnit, model.dps * 3 * seconds, 0, { charmedStandIn: true });
         }
       }
       continue;

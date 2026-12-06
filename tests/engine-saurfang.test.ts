@@ -75,7 +75,7 @@ test("the Mark: every swing hits the marked, landed or avoided (Rising Gods #179
   const events = world.events.slice(from);
   const marks = eventsOf(events, "damage").filter((e) => e.spell === S.markDamage && e.unit === marked.id);
   // Through the marked player's armour (its sheet) and its damage taken auras.
-  const armour = (1 - armorReduction(marked, him.level)) * takenModifier(marked);
+  const armour = (1 - armorReduction(marked, him.level)) * takenModifier(marked, 1);
   assert.ok(marks.length > 0);
   for (const m of marks) assert.ok(m.amount >= Math.floor(4275 * armour) - 1 && m.amount <= Math.ceil(4725 * armour) + 1, `${m.amount} at armour ${armour}`);
   // His swings in that time: the landed ones are damage events at his victim; the Mark comes on every swing.
@@ -98,7 +98,7 @@ test("his swings: AzerothCore's weapon damage, (177.074 + 805 / 14) × 50.5 to 1
   // goes, and the sheet read here is the last one: the range spans the factor with and without it.
   const inspiration = 1 + recordOf(15359)!.effects[0]!.points / 100;
   const held = tank.received?.some((r) => r.spell === 15359) ?? false;
-  const factor = 1.5 * (1 - armorReduction(tank, him.level)) * takenModifier(tank) / (held ? inspiration : 1);
+  const factor = 1.5 * (1 - armorReduction(tank, him.level)) * takenModifier(tank, 1) / (held ? inspiration : 1);
   // A normal hit lies in the weapon's range; a crit doubles it; a block takes the block value off.
   for (const h of hits) assert.ok(h.amount >= Math.floor(11846 * factor * inspiration) - sheet.blockValue - 1 && h.amount <= Math.ceil(16317 * factor * 2) + 1, `${h.amount}`);
   // About 60 swings at 1 s: the share that lands is 1 − miss − dodge − parry − (level 83's 0.6 % off each avoidance).

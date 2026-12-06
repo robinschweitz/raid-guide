@@ -23,7 +23,7 @@ const FREE: Record<number, CastRefusal | null> = { [F]: null, [P]: null, [S]: nu
 function view(over: Partial<CasterView> = {}): CasterView {
   return {
     at: 10_000, unit: 1, target: 0, targetHp: 80, hp: 100, buffs: [], debuffs: [], pending: [], cooldowns: {}, gcd: {},
-    mana: 20_000, maxMana: 25_000, runes: null, runicPower: 0, maxRunicPower: 0, moving: false, casting: null, missiles: [], queued: [], attacking: null, nextMelee: null, ...over, castable: { ...FREE, ...over.castable },
+    mana: 20_000, maxMana: 25_000, runes: null, runicPower: 0, maxRunicPower: 0, moving: false, casting: null, missiles: [], queued: [], attacking: null, nextMelee: null, lastGcd: null, targetInMelee: true, ...over, castable: { ...FREE, ...over.castable },
   };
 }
 const bomb = { spell: LB, remains: 6000, stacks: 1 };

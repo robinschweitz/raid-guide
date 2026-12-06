@@ -91,7 +91,9 @@ test("the playbook's kill order wins over the module's: only its slots hit the u
   // spike beside him, and its crit's Ignite (12654) follows on it (S2c1 Tasks 6–7: seed 1 now has a spike there at 49 s).
   // Valdris's Pestilence (50842, spell_dk_pestilence) spreads his Blood Plague 55078 and Frost Fever 55095 from Marrowgar to the
   // units within its radius, a spike beside him too (seed 1 since S2c2's off-GCD decisions, at 29 s).
-  const SPLASH = new Set([55362, 12654, 55078, 55095]);
+  // Durgur's Hammer of the Righteous (53595) chains to two more targets beside his aim (ChainTarget 3), a spike beside Marrowgar too,
+  // and the hit carries Seal of Vengeance's Holy Vengeance (31803, HandleApplyDoT on Hammer's icon 3023) onto it (S6c1, seed 1 at 31 s).
+  const SPLASH = new Set([55362, 12654, 55078, 55095, 53595, 31803]);
   const hitters = new Set(eventsOf(r.events, "damage").filter((e) => spikes.has(e.unit) && !SPLASH.has(e.spell)).map((e) => slotOf.get(e.source)));
   assert.ok(hitters.size > 0, "someone hits the spikes");
   assert.deepEqual([...hitters], ["ranged"]);

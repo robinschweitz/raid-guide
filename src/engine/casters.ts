@@ -1,7 +1,8 @@
 // The bots that cast through the spell runner (stage S1c, docs/superpowers/specs/2026-11-22-spell-runner-s1-design.md
 // "In the fight"): a player of the raid whose class and role have a kit (character/specs.ts KITS) and a rotation
 // (rotations.ts) is enabled at the scenario's start: S1's Fire Mage (mage:ranged) and, since S2c1, S2's Valdris
-// (deathknight:tank, server/rotations/blood-dk.json); Durgur and the other bots stay on MODELS. Its decider is the rotation's
+// (deathknight:tank, server/rotations/blood-dk.json) and, since S6c1, S6's Durgur (paladin:tank, server/rotations/prot-paladin.json, the
+// guide's 969); the other bots stay on MODELS. Its decider is the rotation's
 // decide() over its view (spells/view.ts). Where it stands and what it attacks stay the director's and bots.ts's (the
 // playbook's spots, the kill order): bots.ts writes its aim every step (setAim), the target or why it holds. The human's
 // character (unit.ai.controlled) is never enabled; every other bot fights by MODELS.
@@ -19,7 +20,8 @@ import type { Unit, World } from "./types.ts";
 import { emit, inWorld } from "./world.ts";
 import { enableCaster, type Decider } from "./spells/runner.ts";
 import { casterView, type CasterPart, type CasterView } from "./spells/view.ts";
-import { decide, type Decision, type EntryTarget, type Hold, type ResolvedRotation, type ViewOf } from "./rotation.ts";
+import { decide, withJudgement, type Decision, type EntryTarget, type Hold, type ResolvedRotation, type ViewOf } from "./rotation.ts";
+import { DEFAULT_JUDGEMENT, JUDGEMENT_DEBUFFS } from "./character/providers.ts";
 import { ROTATIONS } from "./rotations.ts";
 import { spellInfo } from "./spells/data.ts";
 import { casterState } from "./spells/state.ts";
@@ -36,14 +38,18 @@ export type Aim = { target: number } | { hold: Hold } | { heal: true };
 export const setAim = (unit: Unit, aim: Aim): void => { unit.ai.aim = aim; };
 export const aimOf = (unit: Unit): Aim => (unit.ai.aim as Aim | undefined) ?? { hold: "fight" };
 
-/** Enables every bot whose class and role have a rotation (runner.ts enableCaster checks its kit) and gives it its own copy. */
+/**
+ * Enables every bot whose class and role have a rotation (runner.ts enableCaster checks its kit) and gives it its own copy; a rotation's
+ * playbook-judgement entry (rotation.ts PLAYBOOK_JUDGEMENT, S6c1) casts the unit's judgement from the playbook's buffs (Wisdom by default).
+ */
 export function enableCasters(world: World, rotations: Readonly<Record<string, ResolvedRotation>> = ROTATIONS): void {
   for (const unit of inWorld(world)) {
     if (unit.kind !== "player" || unit.ai.controlled || !unit.cls || !unit.role) continue;
     const rotation = rotations[`${unit.cls}:${unit.role}`];
     if (!rotation) continue;
     enableCaster(unit, world.time);
-    unit.ai.rotation = structuredClone(rotation);
+    const judgement = JUDGEMENT_DEBUFFS[world.playbook?.buffs?.judgements?.[unit.name] ?? DEFAULT_JUDGEMENT].judgement;
+    unit.ai.rotation = structuredClone(withJudgement(rotation, judgement));
     setAim(unit, { hold: "fight" });
   }
 }

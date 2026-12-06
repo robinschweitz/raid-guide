@@ -145,7 +145,8 @@ const ONLY_IN_SPELLBOOK_UNTIL_LEARNED = { ex: 7, bit: 0x00010000 };
  * MOD_SILENCE 27 (Shield of the Templar's 63529, S6a Task 11): the bosses are immune to MECHANIC_SILENCE; a silence that lands on any unit is
  * not built (auras.ts applyAura).
  * SCHOOL_ABSORB 69 held (S6a Task 10, Sacred Shield's 58597): absorb.ts absorbDamage, with its amount counted down. SPLIT_DAMAGE_PCT 81 (Divine
- * Sacrifice's party application): absorb.ts splitDamage on a runner victim; a model victim's taken path refuses it (combat.ts takenModifier).
+ * Sacrifice's party application): absorb.ts splitDamage on a runner victim, splitModelDamage on a model victim's damage after its taken step
+ * (combat.ts dealDamage, melee.ts creatureSwing and creatureSpellStrike; S6c1 Task 9b).
  */
 export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMMY, AURA.ADD_FLAT_MODIFIER, AURA.ADD_PCT_MODIFIER, AURA.MOD_ATTACKER_SPELL_CRIT_CHANCE,
   AURA.MOD_DAMAGE_DONE, AURA.OBS_MOD_HEALTH, AURA.OBS_MOD_POWER, AURA.PERIODIC_TRIGGER_SPELL, AURA.MOD_CASTING_SPEED_NOT_STACK, AURA.MOD_DAMAGE_PERCENT_DONE,

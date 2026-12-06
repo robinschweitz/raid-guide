@@ -84,9 +84,9 @@ export interface Mechanic {
   distance?: number;
   /** defensive-at-power: from this much of the boss's power on, his tank uses a defensive cooldown. */
   power?: number;
-  /** heroism: the stage at whose first moment it is cast; absent: the pull. */
+  /** heroism, divine-sacrifice: the stage at whose first moment it is cast; absent: the pull. */
   stage?: string;
-  /** heroism: cast once the boss's health is at or below this percent (1–99); absent: no health condition. */
+  /** heroism, divine-sacrifice: cast once the boss's health is at or below this percent (1–99); absent: no health condition. */
   health?: number;
   label?: Words;
   /** Shown to a player whom the rule moves. */

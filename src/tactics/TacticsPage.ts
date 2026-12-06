@@ -19,7 +19,7 @@ import type { WorldMap } from "./WorldMap.ts";
 import { Map3D } from "./Map3D.ts";
 import { formatNumber, type Labels } from "./labels.ts";
 import { DRAG_AHEAD, type BuffsPart, type Editor, type GameNames, type PageData } from "./Editor.ts";
-import { HEROISM } from "../engine/character/providers.ts";
+import { DIVINE_SACRIFICE, HEROISM } from "../engine/character/providers.ts";
 import { defaultTargets, degrees, round1, stageEntry } from "./editing.ts";
 import { CSS } from "./styles.ts";
 import { TopBar } from "./TopBar.ts";
@@ -485,8 +485,9 @@ export class TacticsPage implements Editor {
   slotLabel(id: string): string { return this.#words(this.#book.slots.find((s) => s.id === id)?.label) ?? id; }
   ruleLabel(id: string): string {
     const rule = this.#book.mechanics?.find((m) => m.id === id);
-    // A heroism rule without the owner's name is named by Heroism's Spell.dbc name (heroism.ts, S5b).
-    return this.#words(rule?.label) ?? (rule?.kind === "heroism" ? this.names.spells.get(HEROISM) : undefined) ?? id;
+    // A heroism or divine-sacrifice rule without the owner's name is named by its spell's Spell.dbc name (heroism.ts, S5b; divineSacrifice.ts, S6c1).
+    const spell = rule?.kind === "heroism" ? HEROISM : rule?.kind === "divine-sacrifice" ? DIVINE_SACRIFICE : undefined;
+    return this.#words(rule?.label) ?? (spell === undefined ? undefined : this.names.spells.get(spell)) ?? id;
   }
   languages(): ClientLocale[] { return [this.locale, ...CLIENT_LOCALES.filter((other) => other !== this.locale)]; }
 

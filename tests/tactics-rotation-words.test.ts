@@ -83,3 +83,30 @@ test("the target, profile and count problems in words", () => {
   assert.equal(problemText(LABELS.enGB, { code: "count", entry: 0, cond: 0 }), "Entry 1, condition 1: a whole number of members, 1 or more");
   assert.equal(problemText(LABELS.deDE, { code: "count", entry: 0, cond: 0 }), "Eintrag 1, Bedingung 1: eine ganze Zahl Mitglieder, 1 oder mehr");
 });
+
+// S6c1 Task 2: the lastCast condition (the 969's) in both languages.
+test("the lastCast condition in both languages", () => {
+  const pen = (id: number) => ({ 61411: "Shield of Righteousness" } as Record<number, string>)[id]!;
+  const pde = (id: number) => ({ 61411: "Schild der Rechtschaffenheit" } as Record<number, string>)[id]!;
+  assert.equal(condText(LABELS.enGB, { kind: "lastCast", spell: 61411, arg: true }, pen), "my last spell on the global cooldown was Shield of Righteousness");
+  assert.equal(condText(LABELS.enGB, { kind: "lastCast", spell: 61411, arg: false }, pen),
+    "my last spell on the global cooldown was not Shield of Righteousness (or an empty global cooldown followed it)");
+  assert.equal(condText(LABELS.deDE, { kind: "lastCast", spell: 61411, arg: false }, pde),
+    "mein letzter Zauber mit globaler Abklingzeit war nicht Schild der Rechtschaffenheit (oder eine leere globale Abklingzeit folgte ihm)");
+  assert.equal(valueText(LABELS.deDE, { kind: "lastCast", spell: 61411, arg: false }, true), "ja");
+  assert.equal(LABELS.enGB.rotation.kinds.lastCast, "My last spell on the global cooldown");
+  assert.equal(LABELS.deDE.rotation.kinds.lastCast, "Mein letzter Zauber mit globaler Abklingzeit");
+});
+
+// S6c1 Task 7b: the targetInMeleeRange condition in both languages.
+test("the targetInMeleeRange condition in both languages", () => {
+  const none = (id: number) => String(id);
+  assert.equal(condText(LABELS.enGB, { kind: "targetInMeleeRange", spell: 0, arg: true }, none), "my target is within melee range");
+  assert.equal(condText(LABELS.enGB, { kind: "targetInMeleeRange", spell: 0, arg: false }, none), "my target is out of melee range");
+  assert.equal(condText(LABELS.deDE, { kind: "targetInMeleeRange", spell: 0, arg: true }, none), "mein Ziel ist in Nahkampfreichweite");
+  assert.equal(condText(LABELS.deDE, { kind: "targetInMeleeRange", spell: 0, arg: false }, none), "mein Ziel ist außerhalb der Nahkampfreichweite");
+  assert.equal(valueText(LABELS.enGB, { kind: "targetInMeleeRange", spell: 0, arg: true }, null), "no target");
+  assert.equal(valueText(LABELS.deDE, { kind: "targetInMeleeRange", spell: 0, arg: true }, false), "nein");
+  assert.equal(LABELS.enGB.rotation.kinds.targetInMelee, "My target in melee range");
+  assert.equal(LABELS.deDE.rotation.kinds.targetInMelee, "Mein Ziel in Nahkampfreichweite");
+});

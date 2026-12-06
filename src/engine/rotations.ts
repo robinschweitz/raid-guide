@@ -5,10 +5,11 @@
 import fireMage from "../../server/rotations/fire-mage.json" with { type: "json" };
 import bloodDk from "../../server/rotations/blood-dk.json" with { type: "json" };
 import restoDruid from "../../server/rotations/resto-druid.json" with { type: "json" };
+import protPaladin from "../../server/rotations/prot-paladin.json" with { type: "json" };
 import { loadRotation, type ResolvedRotation } from "./rotation.ts";
 
 /** The rotation files as written (server/rotations/<file>.json), by file name. */
-export const ROTATION_SOURCES: Readonly<Record<string, unknown>> = { "fire-mage": fireMage, "blood-dk": bloodDk, "resto-druid": restoDruid };
+export const ROTATION_SOURCES: Readonly<Record<string, unknown>> = { "fire-mage": fireMage, "blood-dk": bloodDk, "resto-druid": restoDruid, "prot-paladin": protPaladin };
 
 const loaded = Object.entries(ROTATION_SOURCES).map(([file, raw]) => ({ file, rotation: loadRotation(raw) }));
 

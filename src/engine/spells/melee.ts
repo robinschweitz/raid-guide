@@ -16,7 +16,7 @@ import type { CreatureCombat } from "../boss.ts";
 import { isAttackable, unitDef } from "../units.ts";
 import { emit } from "../world.ts";
 import { createRng, range, unitRng, type Rng } from "../rng.ts";
-import { addDamageThreat, applyDamage, attacked, takenModifier, type DamageExtra } from "../combat.ts";
+import { addDamageThreat, applyDamage, attacked, holdsSplit, takenModifier, type DamageExtra } from "../combat.ts";
 import { defensiveOfAura } from "../defensiveTable.ts";
 import { MODEL_DEFENSIVES } from "../defensiveModels.ts";
 import { totalAttackPower, weaponDamageRange, type Sheet, type Weapon } from "../character/sheet.ts";
@@ -25,7 +25,7 @@ import { DIFFICULTY } from "./immunity.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, auraProductF, auraSum, heldAmount, heldSum, isAffected, isControlled, OP, schoolThreatFactor, type CastContext } from "./mods.ts";
 import { calcValue, diseasesByCaster, effectValue, validateAttribute6 } from "./damage.ts";
 import { rollChance } from "./rolls.ts";
-import { absorbDamage } from "./absorb.ts";
+import { absorbDamage, splitModelDamage } from "./absorb.ts";
 import { isPositiveSpell, procMelee, procModuleHit } from "./procs.ts";
 import { leewayOf, withinMeleeRange } from "./reach.ts";
 import { casterState } from "./state.ts";
@@ -624,7 +624,7 @@ function checkCreatureDone(attacker: Unit, victim: Unit): void {
  */
 function creatureHitTaken(world: World, attacker: Unit, victim: Unit, damage: number, spell: SpellInfo | null): number {
   if (casterState(victim)) return meleeDamageTaken(world, attacker, victim, damage, 0, spell, spell?.school ?? 1);
-  return damage ? Math.trunc(f(damage * takenModifier(victim))) : 0;
+  return damage ? Math.trunc(f(damage * takenModifier(victim, spell?.school ?? 1))) : 0;
 }
 
 /** A creature's melee at a player (creatureTable's, the spell table's): the pair it is built for; the player's avoidance sheet (avoidance.ts). */
@@ -698,6 +698,10 @@ export function creatureSwing(world: World, attacker: Unit, victim: Unit, base: 
   if (runner && r.damage > 0) {
     const ab = absorbDamage(world, attacker, victim, r.damage, 1, null, "melee", at);
     if (ab.absorbed) r = { ...r, damage: ab.damage, absorbed: ab.absorbed };
+  } else if (r.damage > 0 && holdsSplit(victim)) {
+    // A model victim: only a runner paladin's Divine Sacrifice split (S6c1 Task 9b; absorb.ts splitModelDamage), no absorbs of its own.
+    const sp = splitModelDamage(world, attacker, victim, r.damage, 1, null, "melee", at);
+    if (sp.absorbed) r = { ...r, damage: sp.damage, absorbed: sp.absorbed };
   }
   if (r.outcome === "miss" || r.outcome === "dodge" || r.outcome === "parry") {
     emit(world, { e: "miss", source: attacker.id, unit: victim.id, spell: AUTO_ATTACK, ...(r.outcome !== "miss" ? { outcome: r.outcome } : {}) });
@@ -1264,6 +1268,7 @@ export function creatureSpellStrike(world: World, attacker: Unit, victim: Unit, 
   const taken = creatureSpellDamageTaken(world, attacker, victim, spell, launched, crit, rng);
   let damage = taken.damage, absorbed = 0;
   if (runner && damage > 0) ({ damage, absorbed } = absorbDamage(world, attacker, victim, damage, spell.school, spell, "direct", at));
+  else if (damage > 0 && holdsSplit(victim)) ({ damage, absorbed } = splitModelDamage(world, attacker, victim, damage, spell.school, spell, "direct", at));
   applyDamage(world, attacker, victim, spellId, damage, { ...(crit ? { crit: true as const } : {}), ...(taken.blocked ? { blocked: taken.blocked } : {}), ...(absorbed ? { absorbed } : {}) });
   if (runner) procModuleHit(world, attacker, victim, spell, { damage, absorbed, periodic: false, result: "hit", crit, blocked: taken.blocked, launched }, at);
   return crit ? "crit" : taken.blocked ? "block" : "normal";

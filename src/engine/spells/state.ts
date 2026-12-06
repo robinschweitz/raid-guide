@@ -17,7 +17,7 @@ import type { QueuedRequest } from "./spellQueue.ts";
  * and CMSG_ATTACKSTOP (spellQueue.ts), in the order they came.
  */
 export type Request =
-  | { kind: "cast"; intent: Intent; at: number; origin: "bot" | "client" }
+  | { kind: "cast"; intent: Intent; at: number; origin: "bot" | "client"; first?: true }
   | { kind: "cancel"; spell: number; at: number }
   | { kind: "attack"; target: number; at: number }
   | { kind: "stop"; at: number };
@@ -54,6 +54,13 @@ export interface CasterState {
    * while it channels (`ends` is the channel's end). See runner.ts.
    */
   casting: { spell: number; target: number; started: number; ends: number; cost: number; ctx: CastContext; channel?: "preparing" | "casting" } | null;
+  /**
+   * The last cast that triggered the global cooldown (TriggerGlobalCooldown S l.3821, l.9264–9305: runner.ts startCast and queueNextMelee,
+   * a decision, a request or a client's cast alike): its spell, and when it lapses, one GCD length after the GCD it started ended (S6c1,
+   * the 969's `lastCast` condition: "it lapses after an empty GCD", Fable's answer 1, 5 Dec 2026). Our own bookkeeping, not AzerothCore's:
+   * the server keeps no such field; mod-playerbots' 969 is the guide's rhythm, which the condition expresses. Null before any.
+   */
+  lastGcd: { spell: number; lapses: number } | null;
   /** When to ask the decider next (exact ms). */
   readyAt: number;
   /**

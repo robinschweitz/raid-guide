@@ -13,20 +13,38 @@ const golden = () => JSON.parse(readFileSync("tests/golden/marrowgar.playbook.js
 const built = () => buildScenario({ playbook: golden(), start: "pull", difficulty: "10n", seed: 1 });
 const named = (world: World, name: string) => world.units.find((u) => u.name === name)!;
 const bossOf = (world: World) => world.units.find((u) => u.kind === "boss")!;
+/** Runs until Durgur's first judgement (the guide's weakest 9: it may wait) has landed, at most 120 s more. */
+function untilJudged(world: World, systems: Parameters<typeof run>[2]) {
+  const durgur = named(world, "Durgur");
+  for (let t = 0; t < 120 && !world.events.some((e) => e.e === "decision" && e.unit === durgur.id && e.spell === 53408); t++) run(world, 1000, systems);
+  run(world, 1000, systems);
+}
 
 test("at the build the boss holds the raid's debuffs, each from its provider, kept up while it lives", () => {
   const { world } = built();
   const boss = bossOf(world);
   const src = (spell: number) => world.units[boss.auras.find((a) => a.spell === spell)!.source]!.name;
-  // Faerie Fire, Earth and Moon (Yegos); Savage Combat, Expose Armor (Teresa); Shadow Mastery (Stellena); Heart of the Crusader,
-  // Vindication, Judgements of the Just (Durgur).
-  for (const spell of [770, 60433, 58683, 8647, 17800, 54499, 26017, 68055]) assert.ok(boss.auras.some((a) => a.spell === spell), `${spell}`);
+  // Faerie Fire, Earth and Moon (Yegos); Savage Combat, Expose Armor (Teresa); Shadow Mastery (Stellena). Since S6c1 Task 9 Durgur is a
+  // runner: his Heart of the Crusader, Vindication and Judgements of the Just come from his hits, never at the build (the test below).
+  for (const spell of [770, 60433, 58683, 8647, 17800]) assert.ok(boss.auras.some((a) => a.spell === spell), `${spell}`);
+  for (const spell of [54499, 26017, 68055]) assert.ok(!boss.auras.some((a) => a.spell === spell), `${spell}: Durgur's hits'`);
   assert.equal(src(60433), "Yegos");
   assert.equal(src(770), "Yegos", "Faerie Fire: Yegos holds it (his Improved Faerie Fire); Khaonan does not provide it in Tree of Life");
   assert.equal(boss.auras.filter((a) => a.spell === 770).length, 1);
   for (const a of boss.auras) if (a.since !== undefined) assert.equal(a.until, Infinity, `${a.spell}`);
-  // The provider's own amounts (its talents' spell mods): Improved Faerie Fire's +3 % spell hit taken, Judgements of the Just's −20 %.
+  // The provider's own amounts (its talents' spell mods): Improved Faerie Fire's +3 % spell hit taken.
   assert.equal(boss.auras.find((a) => a.spell === 770)!.amounts![2], 3);
+});
+
+test("Durgur's debuffs (a runner since S6c1): Heart of the Crusader, Vindication and Judgements of the Just arrive from his hits, with their own end", () => {
+  const { world, systems } = built();
+  untilJudged(world, systems);
+  const boss = bossOf(world), durgur = named(world, "Durgur");
+  for (const spell of [54499, 26017, 68055]) {
+    const a = boss.auras.find((x) => x.spell === spell);
+    assert.ok(a && a.source === durgur.id && Number.isFinite(a.until), `${spell} from Durgur, with its own end`);
+  }
+  // His own amount (his talents' spell mods): Judgements of the Just's −20 % attack speed.
   assert.equal(boss.auras.find((a) => a.spell === 68055)!.amounts![1], -20);
 });
 
@@ -68,6 +86,7 @@ test("Expose Armor at its rogue's death: the five-point duration (CalcSpellDurat
 test("Frost Fever (Valdris's kit) and Judgements of the Just (group 1059, rule 3) both stay on the boss", () => {
   const { world, systems } = built();
   run(world, 20000, systems);
+  untilJudged(world, systems);
   const boss = bossOf(world);
   assert.ok(boss.auras.some((a) => a.spell === 68055));
   assert.ok(boss.auras.some((a) => a.spell === 55095), "Valdris's Frost Fever is up after 20 s");

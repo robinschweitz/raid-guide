@@ -14,7 +14,7 @@ import { KITS, MELEE_SPECS, ROTATION_SPELLS } from "../engine/character/specs.ts
 import { SCRIPT_CASTS } from "../engine/spells/scripts/casts.ts";
 import { AUTO_ATTACK } from "../engine/spells/melee.ts";
 import { ROTATION_SOURCES } from "../engine/rotations.ts";
-import { isServerOnlySpell, notBuiltOf, spellInfo } from "../engine/spells/data.ts";
+import { isServerOnlySpell, notBuiltOf, providerDebuffSpells, spellInfo } from "../engine/spells/data.ts";
 import { CLASS_ROLES } from "../engine/raid.ts";
 import { BLESSING_SPELLS, EXHAUSTION, FOCUS_MAGIC, HEROISM, JUDGEMENT_DEBUFFS } from "../engine/character/providers.ts";
 
@@ -67,7 +67,12 @@ export const notBuiltSpells = (): number[] => Object.entries(CLASS_ROLES).flatMa
 export const raidBuffSpells = (): number[] => [...Object.values(BLESSING_SPELLS).flatMap((b) => [b.greater, b.small]), ...Object.values(JUDGEMENT_DEBUFFS).map((j) => j.debuff),
   FOCUS_MAGIC, HEROISM, EXHAUSTION];
 
-/** Every spell the page names for this boss. */
+/**
+ * Every spell the page names for this boss. The provider debuffs (data.ts providerDebuffSpells, as the HUD's actionBar.ts hudSpells):
+ * since S6c1 a runner paladin's real hits bring his (Vindication 26017, Heart of the Crusader, Judgements of the Just), so the meter's
+ * miss line can name one.
+ */
 export function pageSpells(module: BossModule): number[] {
-  return [...new Set([...spellsNamed(module), ...Object.values(module.spells), ...DEFENSIVE_SPELLS, ...rotationSpells(), ...notBuiltSpells(), ...raidBuffSpells()])];
+  return [...new Set([...spellsNamed(module), ...Object.values(module.spells), ...DEFENSIVE_SPELLS, ...rotationSpells(), ...notBuiltSpells(), ...raidBuffSpells(),
+    ...providerDebuffSpells()])];
 }

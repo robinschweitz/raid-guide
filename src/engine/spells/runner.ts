@@ -52,7 +52,7 @@ import "./scripts/index.ts";
 import type { Unit, World } from "../types.ts";
 import { emit, inWorld, type System } from "../world.ts";
 import { removeAuraEntry } from "../combat.ts";
-import { AURA_EFFECTS, EFFECT, isAbsentSpell, isNextMeleeSpell, POWER, procOf, recordOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
+import { AURA_EFFECTS, EFFECT, isAbsentSpell, isNextMeleeSpell, moduleSpellInfo, POWER, procOf, recordOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
 import { auraScripts, inScript, requireScript, takenHooks } from "./hooks.ts";
 import { AURA, auraKey, heldSum, type CastContext } from "./mods.ts";
 import { KITS, MELEE_SPECS } from "../character/specs.ts";
@@ -71,7 +71,8 @@ import "../character/held.ts";
 import { EFFECT_CASTS } from "./scripts/casts.ts";
 import { removeArea, tickArea, updateTargets } from "./area.ts";
 import { updateAreaTargets } from "./areaAura.ts";
-import { modelHeal, moduleDamage } from "./taken.ts";
+import { isPeriodicDamage, modelHeal, moduleDamage } from "./taken.ts";
+import { splitModelDamage } from "./absorb.ts";
 import { creatureSpellStrike, creatureSwing } from "./melee.ts";
 import { executableAt, handleAttack, handleAttackStop, handleCancelCast, handleCastRequest, processSpellQueue } from "./spellQueue.ts";
 
@@ -83,6 +84,11 @@ takenHooks.heal = modelHeal;
 takenHooks.swing = (world, attacker, victim, base, at) => creatureSwing(world, attacker, victim, base, at).outcome;
 takenHooks.meleeSpell = creatureSpellStrike;
 takenHooks.modelVictim = procModelVictim;
+// A model's hit (spell 0) is the white swing's kind; a module spell's as taken.ts moduleDamage reads it (a periodic aura's tick: DOT).
+takenHooks.modelSplit = (world, source, victim, damage, school, spell, at) => {
+  const info = spell === 0 ? null : moduleSpellInfo(spell);
+  return splitModelDamage(world, source, victim, damage, school, info, info === null ? "melee" : isPeriodicDamage(info) ? "dot" : "direct", at);
+};
 
 export { casterState, type CasterState } from "./state.ts";
 
@@ -107,7 +113,7 @@ export function enableCaster(unit: Unit, at = 0): void {
   const runic = unit.cls === "deathknight";
   unit.maxPower = runic ? unit.sheet.maxRunicPower : unit.sheet.maxMana;
   unit.power = runic ? 0 : unit.sheet.maxMana;
-  const state: CasterState = { gcd: {}, cooldowns: {}, casting: null, readyAt: at, offGcdAt: Infinity, missiles: [], queue: [], eventOffset: 0, lastSpend: -1e9, regenAt: at, regenFraction: 0, log: [], heals: [],
+  const state: CasterState = { gcd: {}, cooldowns: {}, casting: null, lastGcd: null, readyAt: at, offGcdAt: Infinity, missiles: [], queue: [], eventOffset: 0, lastSpend: -1e9, regenAt: at, regenFraction: 0, log: [], heals: [],
     powerType: runic ? POWER.RUNIC_POWER : POWER.MANA, runes: runic ? initRunes(at) : null, powerTickAt: at + 2000, powerFraction: 0, inCombat: false,
     melee: initMelee(unit, at), areas: [], areaAuras: [], passiveTicks: passiveTimers(unit, at), requests: [], spellQueue: [], client: { targeting: null } };
   unit.ai.caster = state;
@@ -301,7 +307,8 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  *   are the figures', and a creature holding a runner done aura is an error (melee.ts checkCreatureDone).
  * - A charmed player's swing keeps combat.ts rollMelee's [I] chances (PvP not built); it reads the victim's held ratings
  *   (spells/avoidance.ts). A charmed bot of the models raises no attacker procs on its hit (procs.ts procModelMelee: its procs
- *   are its figure's, as on every model hit); a runner or creature attacker holding a done proc is an error.
+ *   are its figure's, as on every model hit), nor does a charmed runner's stand-in hit (below, S6c1); any other runner or creature
+ *   attacker holding a done proc is an error.
  * - The model heals read MOD_HEALING_PCT only; a model heal on a unit holding MOD_HEALING or MOD_HEALING_RECEIVED is an error
  *   (spells/taken.ts modelHeal).
  * - Rune Strike queued is passed over by the decider (PB Ai/Base/Value/SpellCastUsefulValue.cpp l.21–28), not by AzerothCore.
@@ -400,13 +407,35 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  *   because only enabled bots swing (bots.ts) and Durgur has no rotation before S6c1.
  * - Righteous Defense's attackers in unit id order (AzerothCore's std::set by pointer) [I].
  * - Divine Sacrifice's group size is the players in a group (Group::GetMembersCount) [I]; its split onto the paladin of a magic school's
- *   damage (the partial resist on him, U l.2357) and the split of a model victim's damage (the models' taken path has no CalcAbsorbResist)
- *   are errors. Divine Guardian's 70940 on a model is an error of the models' damage too (MOD_DAMAGE_PERCENT_TAKEN, combat.ts takenModifier).
+ *   damage (the partial resist on him, U l.2357) is not built: since S6c1 a rule in a fight whose module deals a magic school is refused
+ *   at the build (divineSacrifice.ts). The models' side is built since S6c1 Task 9b (below).
  * - Glyph of the Wise 57954 lowers Seal of Wisdom's cost (its class mask), not the judgements' as the plan had it; Durgur uses no Seal of Wisdom.
  * - Blood Draining's script casts its heal twice under 35 % (I l.1234–1245, as written) [I]: open against Rising Gods.
  * - Improved Devotion Aura's talent hooks (PAL l.2117–2133) are the provider table's 63514 (S5a3); a runner paladin's own is S6c1's.
  * - A silence that lands on an add (Shield of the Templar's 63529) is an error, as Holy Wrath's stun (auras.ts applyAura).
  * - Sacred Shield's cooldown is world time, not steady_clock [Fable, 5 Dec 2026]; Divine Guardian's EFFECT1 makes it 7 s.
+ * Open points S6c1 adds (docs/superpowers/plans/2026-12-06-prot-paladin-s6c1.md):
+ * - `lastCast` (state.ts lastGcd) is our bookkeeping beside TriggerGlobalCooldown, not a server field; it lapses one GCD length after the
+ *   GCD's end ("an empty GCD", Fable's answer 1).
+ * - The rotation's `judgement` entry loads as Judgement of Wisdom's id and is swapped for the playbook's choice at enableCasters
+ *   (rotation.ts withJudgement); the lab editor names it by Wisdom's spell whatever the playbook chooses.
+ * - Divine Sacrifice on model members (Task 9b [Fable, 6 Dec 2026]): Divine Guardian's 70940 is the one runner MOD_DAMAGE_PERCENT_TAKEN aura
+ *   the models' taken step reads (combat.ts takenModifier, by the hit's school); the split takes the model's damage after that step
+ *   (absorb.ts splitModelDamage), with no other absorb of the model's (no general CalcAbsorbResist for models). A model hit's school is its
+ *   module spell's record, a model's own hit the white swing's physical (combat.ts modelDamageSchool), checked at the build.
+ * - The Divine Sacrifice rule's request comes before the caster's own decision of that ms (requestCast `first`), timed at his next
+ *   decision: mod-playerbots' trigger priority ACTION_HIGH + 5 above the rotation's defaults. Asked after the decision, it waited for a
+ *   moment the rotation had nothing to cast (16 s in the lab).
+ * - Consecration and Holy Wrath carry mod-playerbots' melee gate as the rotation's targetInMeleeRange condition [Fable, 6 Dec 2026]
+ *   (PaladinActions.h l.42, l.145–148; CastMeleeSpellAction::isUseful, GenericSpellActions.cpp l.251–258), not the guide's.
+ * - Charmed runner: stand-in hit, no procs (26016, 31801, 53585, 64571) [Fable, 6 Dec 2026, S6c1 Q3 answer B], a recorded deviation.
+ *   Under Deathwhisper's Dominate Mind (10H and 25) a charmed runner strikes the raid through bots.ts's stand-in (MODELS[role].dps × 3 s,
+ *   combat.ts strike's charmedStandIn), which raises none of its attacker procs; every other model melee hit by a holder of such a proc
+ *   aura still throws (procs.ts procModelMelee). AzerothCore: SimpleCharmedAI (UnitAI.cpp l.471–493, AttackStart only), so the damage
+ *   is the charmed player's own white swing with its procs. The later stage "charmed runners" builds that for all charmed runners at
+ *   once (the runner swing against a player victim: avoidance, block, armour), scheduled before the next melee class goes on the
+ *   runner. Fable's observation for it: under SimpleCharmedAI a charmed player only melee-swings, so bots.ts's "a charmed healer heals
+ *   the boss" looks like a deviation too (not checked against Deathwhisper's script or Rising Gods).
  */
 function checkKit(unit: Unit, kit: readonly number[]): void {
   const where = (what: string, run: () => void): void => {
@@ -499,15 +528,26 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
  * the loop, after the unit's own decision of the same ms (REQUEST, our own order). Refused (castable.ts), it is dropped: AzerothCore
  * answers the client with SMSG_CAST_FAILED and logs nothing. It does not move the decider's wait: an off-GCD cast leaves readyAt
  * as it was; a GCD or a cast time it starts can only push it later.
+ * `first` (S6c1): before the unit's own decision of the same ms (REQUEST_FIRST), as a mod-playerbots trigger whose action priority is
+ * above the rotation's defaults takes the GCD first (Divine Sacrifice at ACTION_HIGH + 5, PB TankPaladinStrategy.cpp l.155–161; the
+ * defaults at ACTION_NORMAL, l.68–76). Asked at the decider's next ask (CasterState.readyAt), a GCD spell then wins that GCD.
  */
-export function requestCast(unit: Unit, intent: Intent, at: number): void {
+export function requestCast(unit: Unit, intent: Intent, at: number, opts: { first?: boolean } = {}): void {
   const state = casterState(unit);
   if (!state) throw new Error(`${unit.name} asks to cast spell ${intent.spell} but is not a caster (enableCaster)`);
-  state.requests.push({ kind: "cast", intent, at, origin: "bot" });
+  state.requests.push({ kind: "cast", intent, at, origin: "bot", ...(opts.first ? { first: true as const } : {}) });
 }
 
 /** AURA_INTERRUPT_FLAG_MOVE (SpellDefines.h l.54). */
 const AURA_INTERRUPT_MOVE = 0x8;
+
+/**
+ * The last GCD cast for the rotation's `lastCast` (state.ts CasterState.lastGcd, S6c1): it lapses one GCD length after its GCD's end, at
+ * `at + 2 × gcd` ("an empty GCD", Fable's answer 1). Our own bookkeeping beside TriggerGlobalCooldown; it changes nothing the server does.
+ */
+function rememberGcd(state: CasterState, spell: number, at: number, gcd: number): void {
+  state.lastGcd = { spell, lapses: at + 2 * gcd };
+}
 
 /** Spell::prepare's start (S l.3564–3826) of a cast castable.ts planCast allows; false when it cannot begin. */
 function startCast(world: World, caster: Unit, state: CasterState, intent: Intent, at: number): boolean {
@@ -526,7 +566,7 @@ function startCast(world: World, caster: Unit, state: CasterState, intent: Inten
   } else launch(world, caster, state, spell, target, at, cost, ctx, dest);
   // TriggerGlobalCooldown (S l.3821, l.9264–9305).
   const gcd = gcdOf(caster, spell, ctx);
-  if (gcd) state.gcd[spell.cast.gcdCategory] = at + gcd;
+  if (gcd) { state.gcd[spell.cast.gcdCategory] = at + gcd; rememberGcd(state, spell.id, at, gcd); }
   // A cast under way asks again at its end (runner's CAST_END).
   state.readyAt = channel ? at + 1 : time > 0 ? at + time : Math.max(state.gcd[spell.cast.gcdCategory] ?? 0, at);
   return true;
@@ -548,7 +588,7 @@ function queueNextMelee(world: World, caster: Unit, state: CasterState, intent: 
   else ({ ctx, cost } = plan);
   state.melee.next = { spell: spell.id, target: intent.target, cost, ctx };
   const gcd = gcdOf(caster, spell, ctx);
-  if (gcd) state.gcd[spell.cast.gcdCategory] = at + gcd;
+  if (gcd) { state.gcd[spell.cast.gcdCategory] = at + gcd; rememberGcd(state, spell.id, at, gcd); }
   state.readyAt = Math.max(state.gcd[spell.cast.gcdCategory] ?? 0, at);
   return true;
 }
@@ -589,9 +629,10 @@ function regenerate(caster: Unit, state: CasterState, now: number): void {
 /**
  * Kinds of due work, in their order within one millisecond (see the head of the file); a request after the unit's decision at that
  * ms, the spell queue's front after the requests (our own order: ProcessSpellQueue runs at the start of Player::Update, PU l.75,
- * the packets in the session's update before it).
+ * the packets in the session's update before it). A bot's request `first` (requestCast) comes before the decision (S6c1: a
+ * mod-playerbots trigger above the rotation's defaults).
  */
-const AREA_MAP = 0, TICK = 1, EXPIRE = 2, CAST_END = 3, MISSILE = 4, QUEUE = 5, SWING = 6, POWER_TICK = 7, DECISION = 8, REQUEST = 9, SPELL_QUEUE = 10;
+const AREA_MAP = 0, TICK = 1, EXPIRE = 2, CAST_END = 3, MISSILE = 4, QUEUE = 5, SWING = 6, POWER_TICK = 7, REQUEST_FIRST = 8, DECISION = 9, REQUEST = 10, SPELL_QUEUE = 11;
 /** An area's place in its caster's own order, after the auras it holds (seq is the aura's index there). */
 const AREA_SEQ = 10_000;
 /** More decisions than this for one unit at one millisecond means a decider that never waits. */
@@ -760,7 +801,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider): System {
         };
         // The requests, each at its ms, in the order they came. A bot's (requestCast) refused is dropped (a dead unit's: canCast's
         // "dead"); a client's goes through AzerothCore's handlers (spellQueue.ts).
-        state.requests.forEach((r, seq) => offer(r.at, REQUEST, unit.id, seq, () => {
+        state.requests.forEach((r, seq) => offer(r.at, r.kind === "cast" && r.first ? REQUEST_FIRST : REQUEST, unit.id, seq, () => {
           state.requests.splice(seq, 1);
           if (r.kind === "cancel") return handleCancelCast(world, unit, state, r.spell, r.at);
           if (r.kind === "attack") return handleAttack(world, unit, r.target, r.at);

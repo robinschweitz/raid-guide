@@ -100,6 +100,11 @@ export const DEFAULT_JUDGEMENT = "wisdom" as const;
  * has each target hit cast Exhaustion at itself.
  */
 export const HEROISM = 32182, EXHAUSTION = 57723, SATED = 57724;
+/**
+ * Divine Sacrifice 64205 and Divine Guardian's raid aura 70940 (spell_pal_divine_sacrifice PAL l.604–647; S6a Task 10): the playbook's
+ * divine-sacrifice rule casts it (divineSacrifice.ts, S6c1 [Fable, 5 Dec 2026, answer 5]).
+ */
+export const DIVINE_SACRIFICE = 64205, DIVINE_GUARDIAN_AURA = 70940;
 /** Focus Magic 54646 on its target and its return 54648 on the mage (spell_mage_focus_magic MAG l.581–622; S5b Task 27). */
 export const FOCUS_MAGIC = 54646, FOCUS_MAGIC_PROC = 54648;
 /**
@@ -139,6 +144,10 @@ export const FIXED_SHARE: Readonly<Record<string, readonly number[]>> = {
   "deathknight:tank": [57623],      // Horn of Winter (Valdris)
   "druid:healer": [48470],          // Gift of the Wild (Khaonan; Faerie Fire's StancesNot holds Tree of Life)
   "mage:ranged": [43002],           // Arcane Brilliance (Almaamanar)
+  // The blessings stay the planner's at the build (blessingPlan.ts), as Durgur's named fixed share [Fable, 5 Dec 2026, answer 4]:
+  // Blessing of Kings 20217 and its Greater 25898, Greater Blessing of Sanctuary 25899, Blessing and Greater Blessing of Might 48932 and
+  // 48934, of Wisdom 48936 and 48938, and Blessing of Sanctuary 20911 (the talent's), every blessing provision of the table (S6c1).
+  "paladin:tank": [20217, 25898, 25899, 48932, 48934, 48936, 48938, 20911],
 };
 
 /**

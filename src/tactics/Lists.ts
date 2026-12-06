@@ -3,8 +3,8 @@
 
 import { Icons, type Sprite } from "./Icons.ts";
 import { stageColor, type Editor } from "./Editor.ts";
-import { addHeroismRule, splitStages, threatChoice } from "./editing.ts";
-import { FOCUS_MAGIC, HEROISM } from "../engine/character/providers.ts";
+import { addDivineSacrificeRule, addHeroismRule, splitStages, threatChoice } from "./editing.ts";
+import { DIVINE_SACRIFICE, FOCUS_MAGIC, HEROISM } from "../engine/character/providers.ts";
 import type { BuffsPart } from "./Editor.ts";
 import type { Phase } from "../engine/playbook.ts";
 import { bossOf } from "../engine/bosses/index.ts";
@@ -165,6 +165,18 @@ export class Lists {
       add.addEventListener("click", () => {
         let id = "";
         e.edit(() => { id = addHeroismRule(e.book); });
+        e.selectRule(id);
+      });
+      const li = document.createElement("li"); li.style.display = "block"; li.style.cursor = "default"; li.append(add);
+      ul.append(li);
+    }
+    // The Divine Sacrifice rule (divineSacrifice.ts, S6c1): added while the raid holds a paladin tank and the playbook has none, with every slot.
+    if (e.raid().some((m) => m.cls === "paladin" && m.role === "tank") && !(e.book.mechanics ?? []).some((m) => m.kind === "divine-sacrifice")) {
+      const add = document.createElement("button");
+      add.className = "add"; add.textContent = l.buffs.addHeroism.replace("{spell}", e.names.spells.get(DIVINE_SACRIFICE) ?? "");
+      add.addEventListener("click", () => {
+        let id = "";
+        e.edit(() => { id = addDivineSacrificeRule(e.book); });
         e.selectRule(id);
       });
       const li = document.createElement("li"); li.style.display = "block"; li.style.cursor = "default"; li.append(add);

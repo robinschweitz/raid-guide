@@ -46,6 +46,8 @@ export function condText(l: Labels, c: Check, spell: (id: number) => string): st
     case "hotRemainsBelow": return t(w.hotRemainsBelow);
     case "hotStacksBelow": return t(w.hotStacksBelow);
     case "membersBelow": return fill(w.membersBelow, { n: number(l, c.arg), count: c.count === undefined ? "?" : number(l, c.count) });
+    case "lastCast": return t(c.arg ? w.lastCastIs : w.lastCastIsNot);
+    case "targetInMeleeRange": return t(c.arg ? w.targetInMelee : w.targetOutOfMelee);
   }
 }
 
@@ -53,7 +55,7 @@ export function condText(l: Labels, c: Check, spell: (id: number) => string): st
 export function valueText(l: Labels, c: Check, value: number | boolean | null): string {
   const w = l.rotation;
   if (typeof value === "boolean") return value ? w.yes : w.no;
-  if (value === null) return c.kind === "targetHpBelow" ? w.noTarget : w.noEnd;
+  if (value === null) return c.kind === "targetHpBelow" || c.kind === "targetInMeleeRange" ? w.noTarget : w.noEnd;
   if (c.kind === "buffStacksAtLeast" || c.kind === "hotStacksBelow" || c.kind === "membersBelow") return formatNumber(l, value, 0);
   if (c.kind === "manaBelow" || c.kind === "targetHpBelow" || c.kind === "healthBelow" || c.kind === "runicPowerAtLeast") return `${formatNumber(l, value, 1, true)} %`;
   return `${formatNumber(l, value, 1, true)} s`;

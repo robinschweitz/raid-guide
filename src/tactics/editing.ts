@@ -288,5 +288,16 @@ export function addHeroismRule(book: Playbook): string {
   (book.mechanics ??= []).push({ id, kind: "heroism", slots: book.slots.map((s) => s.id) });
   return id;
 }
+/**
+ * Adds the Divine Sacrifice rule (divineSacrifice.ts, S6c1 [Fable, 5 Dec 2026, answer 5]) with every slot, as Heroism's; one per playbook in
+ * the editor. Returns its id.
+ */
+export function addDivineSacrificeRule(book: Playbook): string {
+  if (book.mechanics?.some((m) => m.kind === "divine-sacrifice")) throw new Error("the playbook already has a divine-sacrifice rule");
+  let id = "divine-sacrifice", n = 2;
+  while (book.mechanics?.some((m) => m.id === id)) id = `divine-sacrifice-${n++}`;
+  (book.mechanics ??= []).push({ id, kind: "divine-sacrifice", slots: book.slots.map((s) => s.id) });
+  return id;
+}
 /** Removes a mechanic rule by id. */
 export function removeRule(book: Playbook, id: string): void { book.mechanics = (book.mechanics ?? []).filter((m) => m.id !== id); }

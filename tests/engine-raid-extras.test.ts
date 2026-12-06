@@ -58,7 +58,8 @@ test("the playbook's target: a runner (Valdris) procs it for real by his magic c
   const { world, systems } = build(book);
   const al = unit(world, "Almaamanar"), valdris = unit(world, "Valdris");
   assert.ok(valdris.received!.some((r) => r.spell === 54646 && r.from === al.id));
-  afterPull(world, systems, 180000);
+  // His magic crits are rare (Icy Touch and Death Coil): since S6c1 Task 9 (Durgur's real play) seed 1's first is at 182.6 s after the pull.
+  afterPull(world, systems, 220000);
   assert.ok(world.events.some((e) => e.e === "aura" && e.spell === 54648 && e.unit === al.id && e.source === valdris.id), "Valdris's critical spells");
 });
 
