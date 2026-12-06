@@ -153,7 +153,7 @@ export const FIXED_SHARE: Readonly<Record<string, readonly number[]>> = {
   // until S7c1, so it is read only then.
   "priest:healer": [48074, 48162, 48170],
   // Horn of Winter 57623 (Kalexand): named since his kit exists (S12a1 Task 1), as Stalorent's; he stays on the model until S12c1, so it is
-  // read only then. It goes when Horn of Winter joins his kit (S12a1 Task 10).
+  // read only then. It goes when Horn of Winter joins his kit by the provision route (S12c1, Fable 6 Dec 2026).
   "deathknight:melee": [57623],
 };
 
