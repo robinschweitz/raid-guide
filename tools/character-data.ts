@@ -142,9 +142,12 @@ for (const chain of chains.values()) for (const spell of chain) chainOfSpell.set
 // ---- items (Player::_ApplyItemBonuses, Player.cpp l.6804) ----
 const entries = allSheetEntries();
 const stat = (n: number) => [`stat_type${n}`, `stat_value${n}`];
-const items: Record<number, { name: string; armor: number; block: number; stats: [number, number][]; itemset: number; equip: number[]; inventoryType: number; cls: number; subclass: number; damage: [number, number]; delay: number; damageType: number; damage2: [number, number]; sockets: number[]; socketBonus: number; bonusArmor: number }> = {};
+const items: Record<number, { name: string; armor: number; block: number; stats: [number, number][]; itemset: number; equip: number[]; inventoryType: number; cls: number; subclass: number; damage: [number, number]; delay: number; damageType: number; damage2: [number, number]; sockets: number[]; socketBonus: number; bonusArmor: number; flags: number; maxCount: number; itemLimitCategory: number }> = {};
 const columns = ["entry", "name", "armor", "block", "itemset", "InventoryType", "class", "subclass", "dmg_min1", "dmg_max1", "delay",
-  ...Array.from({ length: 10 }, (_, i) => stat(i + 1)).flat(), ...Array.from({ length: 5 }, (_, i) => [`spellid_${i + 1}`, `spelltrigger_${i + 1}`]).flat(), "socketColor_1", "socketColor_2", "socketColor_3", "socketBonus", "ArmorDamageModifier", "dmg_type1", "dmg_min2", "dmg_max2"];
+  ...Array.from({ length: 10 }, (_, i) => stat(i + 1)).flat(), ...Array.from({ length: 5 }, (_, i) => [`spellid_${i + 1}`, `spelltrigger_${i + 1}`]).flat(), "socketColor_1", "socketColor_2", "socketColor_3", "socketBonus", "ArmorDamageModifier", "dmg_type1", "dmg_min2", "dmg_max2",
+  // For the premades' unique-equip check (tests/gear-unique.test.ts): Player::CanEquipUniqueItem (Player.cpp l.14202 the flag, l.14210
+  // the limit category) and Player::CanTakeMoreSimilarItems (PlayerStorage.cpp l.818–828, maxcount).
+  "Flags", "maxcount", "ItemLimitCategory"];
 for (const row of query(`SELECT ${columns.join(",")} FROM item_template WHERE entry IN (${entries.join(",")})`)) {
   const v = row.map((cell) => (cell === "NULL" ? "0" : cell));
   const n = (i: number) => Number(v[i]);
@@ -153,7 +156,8 @@ for (const row of query(`SELECT ${columns.join(",")} FROM item_template WHERE en
   const equip: number[] = [];
   for (let i = 0; i < 5; i++) if (n(31 + 2 * i) && n(31 + 2 * i + 1) === 1) equip.push(n(31 + 2 * i)); // ITEM_SPELLTRIGGER_ON_EQUIP
   items[n(0)] = { name: v[1]!, armor: n(2), block: n(3), itemset: n(4), inventoryType: n(5), cls: n(6), subclass: n(7), damage: [n(8), n(9)], delay: n(10), stats, equip,
-    sockets: [n(41), n(42), n(43)].filter(Boolean), socketBonus: n(44), bonusArmor: n(45), damageType: n(46), damage2: [n(47), n(48)] };
+    sockets: [n(41), n(42), n(43)].filter(Boolean), socketBonus: n(44), bonusArmor: n(45), damageType: n(46), damage2: [n(47), n(48)],
+    flags: n(49), maxCount: n(50), itemLimitCategory: n(51) };
 }
 for (const entry of entries) if (!items[entry]) throw new Error(`item_template has no ${entry}`);
 

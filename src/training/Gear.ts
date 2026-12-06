@@ -55,9 +55,16 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   // shadow set, before 22 Nov 2026), Abracadaver; Crimson Acolyte's Regalia (886, shadow), with a wand.
   "priest:healer": { ...set(50765, 50767, 50768, 50769, 50766), ...CLOTH, 15: CLOAKS.caster, 16: STAFF },
   "priest:ranged": { ...set(50392, 50396, 50394, 50393, 50391), ...CLOTH, 15: CLOAKS.caster, 16: STAFF, 18: 50033 },
-  // Scourgelord's Plate (898, tank), the Enforcer's sword; Scourgelord's Battlegear (897), two Quel'Delars.
+  // Scourgelord's Plate (898, tank), the Enforcer's sword; Scourgelord's Battlegear (897), two Havoc's Calls, Blade of Lordaeron
+  // Kings: the main- and off-hand best in slot of Wowhead's "Frost Death Knight DPS Phase 4 Best in Slot Gear" (Deance, updated
+  // 2024-01-16, read 6 Dec 2026), in its lowest version, 50012 (271, The Lich King 25N; item_template base l.44190; Flags 0,
+  // maxcount 0, so two can be worn). They replace two Quel'Delar, Cunning of the Shadows 50046 (Fable, 6 Dec 2026, Q1), which is
+  // unique-equippable (Flags 0x80000, l.44220; Player.cpp l.14202 refuses the second) and has armour penetration where 50012 has
+  // haste. Havoc's Call is an agility weapon too: ICC has no strength one-hander for this role, and the guide's ICC one-handers
+  // (Bloodvenom Blade, Gutbuster, Frost Giant's Cleaver) are agility as well. The enchants stay (enhancements.json: Razorice on 16,
+  // Fallen Crusader on 17).
   "deathknight:tank": { ...set(50855, 50853, 50857, 50854, 50856), ...PLATE, 15: CLOAKS.tank, 16: GREATSWORD },
-  "deathknight:melee": { ...set(50096, 50098, 50094, 50097, 50095), ...PLATE, 15: CLOAKS.frost, 16: 50046, 17: 50046 },
+  "deathknight:melee": { ...set(50096, 50098, 50094, 50097, 50095), ...PLATE, 15: CLOAKS.frost, 16: 50012, 17: 50012 },
   // Frost Witch's Garb (892, restoration), mace and shield; Battlegear (894, enhancement), two maces;
   // Regalia (893, elemental), Abracadaver.
   "shaman:healer": { ...set(50837, 50839, 50835, 50838, 50836), ...MAIL, 15: CLOAKS.caster, 16: MACE, 17: SHIELD },

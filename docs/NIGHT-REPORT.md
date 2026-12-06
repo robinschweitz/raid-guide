@@ -6251,3 +6251,42 @@ Golden stayed identical after every task, so nothing was written.
 - New test files: penance, mending, pain-suppression, power-infusion, inner-focus, divine-hymn, hymn-of-hope, cures,
   deathwhisper-frost-fever, inner-fire, focused-will, mana, provisions, items (tests/engine-pri-*.test.ts and
   tests/engine-deathwhisper-frost-fever.test.ts).
+
+## Kalexand's weapons (6 Dec 2026) — committed
+
+**Why** [Fable, 6 Dec 2026, Q1 of the Frost DK S12 design]: Gear.ts gave the Frost DK premade (`deathknight:melee`, Kalexand) two
+Quel'Delar, Cunning of the Shadows 50046. It is unique-equippable (item_template base l.44220, Flags 524288 = 0x80000,
+ItemTemplate.h l.166), and Player::CanEquipUniqueItem refuses the second copy (Player.cpp l.14202), so the reference server could not
+wear the pair and S12b could not capture this premade.
+
+**The change:** both hands are now Havoc's Call, Blade of Lordaeron Kings in its lowest version, 50012 (item level 271, The Lich King
+25N; item_template base l.44190: Flags 0, maxcount 0, ItemLimitCategory 0; 435–809, speed 2.60, +74 agility, +74 stamina, +99 AP,
++49 crit, +49 haste). Source: Wowhead, "Frost Death Knight DPS Phase 4 Best in Slot Gear" (Deance, updated 2024-01-16, read 6 Dec
+2026), the first row of both the main- and the off-hand tables (its 25H version 50737). The enchants stay: Rune of Razorice on 16,
+Rune of the Fallen Crusader on 17 (enhancements.json), as the guide names them.
+
+**Agility:** Havoc's Call is an agility weapon too, as are the guide's other ICC one-handers (Bloodvenom Blade, Gutbuster, Frost
+Giant's Cleaver). ICC has no strength one-hander for this role. The fault was the unique-equip flag (and armour penetration where
+Havoc's Call has haste), not agility.
+
+**The check:** tests/gear-unique.test.ts fails when a premade (GEAR and JEWELRY by slot) wears an item twice that is
+unique-equippable, over its maxcount (PlayerStorage.cpp l.818–828) or limited by an ItemLimitCategory (Player.cpp l.14210).
+tools/character-data.ts now exports `flags`, `maxCount` and `itemLimitCategory` per item. The test failed on the old ids, for
+`deathknight:melee` and also for **`shaman:melee`**: its two MACE 50050 are Cudgel of Furious Justice (Flags 0x80000; Gear.ts's
+comment calls it the Bonebreaker Scepter). No raid or golden run has that premade. It stays a named open fault in the test (which fails
+once it is fixed, so the entry is removed), for Fable to decide.
+
+**The golden step (declared, written):** all 36 runs changed; `--first-diff-from --own Kalexand`: 36 own, 0 NOT own. In every run the
+first difference is Kalexand's spawn health, 24811 → 25211: +400 = +40 stamina (2 × 74 against 2 × 54) × 10. The next differences
+are his too, from that health: a model healer's heal target (29 runs; his health percent is now higher, so another member is the
+lowest), Impaled 69065 on him, 10 % of his maximum health (5 runs: 2397 → 2432, 2664 → 2703), and Khaonan's Rejuvenation target (2
+runs). Kalexand is a model: his melee does not read the sheet's weapons, so his own damage events are unchanged until those
+differences. None of the 36 runs kills Marrowgar in its 150 s (boss health at the end moves by −3.6 to +2.0 points); raid deaths
+are unchanged except 25h storm 1 (2 → 1) and 25n spikes 7 (1 → 0).
+
+**Sims** (`node tools/sim.ts --dps --playbook server/playbooks/<boss>.json --seconds 600 --seeds 1,7,42`, pull, 10N), kill times
+before → after: Marrowgar 226.8 → 223.6 s, 237.6 → 237.6 s, 227.5 → 228.6 s, no deaths; Deathwhisper 317.7 → 303.4 s (player deaths
+1 → 0), 306.2 → 311.2 s, 302.9 → 304.6 s.
+
+**Not verified:** the live reference character wearing two 50012 (no capture); Havoc's Call's look in the browser (Item.dbc display
+64480 through the gateway).
