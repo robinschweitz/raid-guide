@@ -202,6 +202,12 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Power Infusion 10060 (Task 4), Inner Focus 14751 (Task 5), Divine Hymn 64843 (Task 6), Hymn of Hope 64901 (Task 7),
   // Dispel Magic 988 and Abolish Disease 552 (Task 8), Inner Fire 48168 (Task 10: recast when gone, S7c1).
   "priest:healer": [48066, 48071, 48063, 48120, 48173, 48068, 48072, 53007, 48113, 33206, 10060, 14751, 64843, 64901, 988, 552, 48168],
+  // The Frost Death Knight (S12a1, docs/superpowers/plans/2026-12-07-frost-dk-s12a1.md), grown task by task: Obliterate 51425 (Task 2);
+  // Icy Touch 49909, Plague Strike 49921, Blood Strike 49930 and Frost Strike 55268 (Task 3: Glacier Rot's melee case is Frost Strike's;
+  // Task 5 tests its strike); Howling Blast 51411 (Task 6);
+  // Pestilence 50842, Blood Tap 45529, Empower Rune Weapon 47568, Mind Freeze 47528, Death and Decay 49938 (Task 9); Horn of Winter
+  // 57623 (Task 10). Unbreakable Armor 51271 is S12a2's (held 101 and 137). Kalexand stays on the model until S12c1.
+  "deathknight:melee": [51425, 49909, 49921, 49930, 55268, 51411, 50842, 45529, 47568, 47528, 49938],
 };
 
 /**
@@ -245,7 +251,9 @@ export const DRUID_S3A_DATA: readonly number[] = [48441, 48443, 48451, 53251, 50
  * (CMSG_ATTACKSWING); the runner's kit check (runner.ts checkKit) adds the white swing's proc flags for these, and
  * swing.ts startAttack refuses the others, so a caster that never swings is not checked for melee procs.
  */
-export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "paladin:tank"]);
+// deathknight:melee from S12a1 Task 7 (the lab's white swings for Killing Machine), not S12c1: it changes no fight, as paladin:tank in
+// S6a (only enabled bots swing, bots.ts).
+export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "paladin:tank", "deathknight:melee"]);
 
 /**
  * The names a spec's rotation uses (server/rotations/*.json, src/engine/rotation.ts), by KITS key: its casts (each a

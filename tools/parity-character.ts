@@ -50,8 +50,9 @@ if (command === "setup") {
   // the rings, 13/14 the trinkets): pick it up from the bags, put it on the slot (PickupContainerItem,
   // EquipCursorItem).
   for (const [slot, id] of Object.entries({ ...(GEAR[key] ?? {}), ...(JEWELRY[key] ?? {}) })) {
-    // A second ring or trinket needs its slot; anything else is put on where it goes (AutoEquipCursorItem).
-    const put = Number(slot) >= 11 && Number(slot) <= 14 ? `EquipCursorItem(${slot})` : "AutoEquipCursorItem()";
+    // A second ring or trinket, and a dual wielder's two one-handers, need their slot; anything else is put on where it goes
+    // (AutoEquipCursorItem puts a second one-hander into the main hand again; S12a1 Task 1).
+    const put = (Number(slot) >= 11 && Number(slot) <= 14) || Number(slot) === 16 || Number(slot) === 17 ? `EquipCursorItem(${slot})` : "AutoEquipCursorItem()";
     lua(`ClearCursor() for b=0,4 do for s=1,GetContainerNumSlots(b) do if GetContainerItemID(b,s)==${id} then PickupContainerItem(b,s) ${put} return end end end`);
     await sleep(600);
   }

@@ -187,8 +187,20 @@ export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMM
  * - Prayer of Mending's visual 41637 effect 0 (family 0, DUMMY at TARGET_UNIT_TARGET_ANY 25, a missile at speed 40: no generic case for its id,
  *   SE l.705–736; no spell_scripts, spell_script_names or spell_pet_auras row, read 6 Dec 2026; its targets are raid players, never a creature
  *   for OnDummyEffect; S7a2 Task 2).
+ * - Obliterate 51425 effect 2 (DUMMY 25 at TARGET_UNIT_TARGET_ENEMY 6): EffectDummy (SE l.691–806) has no Death Knight case, and no
+ *   spell_scripts or spell_script_names row names it (read 6 Dec 2026); EffectWeaponDmg reads its base points for the disease bonus
+ *   (SE l.3751, melee.ts obliterateDiseasePct; S12a1 Task 2).
+ * - The off-hand Obliterate 66974 effect 2 (Threat of Thassarian's, the same DUMMY 25 at 6 and family flag 0x20000 in [1]): no EffectDummy case,
+ *   no spell_scripts or spell_script_names row for 66974 or its chain 66198 (read 6 Dec 2026); EffectWeaponDmg's Obliterate branch reads it
+ *   as it reads 51425's (SE l.3741–3757; S12a1 Task 4).
+ * - The off-hand Death Strike 66953 effect 2 (DUMMY 3 at 6, Threat of Thassarian's): the main hand's heal is spell_dk_death_strike's, named only
+ *   for the chain -49998 (spell_script_names base l.84); no row names 66953 or its chain 66188, and EffectDummy has no case for it (read
+ *   6 Dec 2026), so the off-hand strike heals nothing (S12a1 Task 4). The Frost kit casts no Death Strike; the script's cast list holds it.
+ * - Howling Blast 51411 effect 0 (DUMMY 150 at TARGET_UNIT_TARGET_ENEMY 6): no handler in SpellEffects or spell_dk.cpp (a grep of 51411 and
+ *   SPELL_DK_HOWLING_BLAST finds only Rime's cooldown reset of the chain 49184, DK l.2742), no spell_scripts or spell_script_names row for
+ *   51411 or 49184 (read 6 Dec 2026; S12a1 Task 6).
  */
-const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["64859:1", "47804:0", "50842:0", "50842:1", "31980:0", "41637:0"]);
+const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["64859:1", "47804:0", "50842:0", "50842:1", "31980:0", "41637:0", "51425:2", "66974:2", "66953:2", "51411:0"]);
 /** The DUMMY effects whose Spell::EffectDummy case is built (effectHit): Righteous Defense's step 1 (SE l.738–766; S6a Task 8). */
 const DUMMY_BUILT: ReadonlySet<string> = new Set(["31789:0"]);
 
@@ -677,7 +689,7 @@ export function targetKind(spell: SpellInfo): "caster" | "explicit" | "chain" | 
   // selection only with the same target pair and radius, l.995–1007), merged per unit with an effect mask (AddUnitTarget
   // S l.2395–2459, selectTargets). Built for: the explicit target (6, 25), a destination effect that hits no unit (47 with no
   // TargetB, a DUMMY: EffectDummy returns outside HIT_TARGET, SE l.694), and an area at the explicit target (53 with 16). Only
-  // DUMMY and SCRIPT_EFFECT effects (no damage, aura, heal or trigger: their launch and hit paths take every target).
+  // DUMMY and SCRIPT_EFFECT effects, and the ones below whose launch and hit paths read the target's mask.
   // Righteous Defense 31789 (S6a Task 8): a DUMMY at the friend (21) and, at the caster (1), a TRIGGER_SPELL of 31980 whose hit its script
   // hooks (spell_pal_righteous_defense, PAL l.1153–1167). The trigger itself is cast once at LAUNCH (launchTargets), at no unit of the split.
   const scriptedAbsentTrigger = (e: EffectData): boolean => e.effect === EFFECT.TRIGGER_SPELL && dummyHook(spell, e.i);
@@ -688,7 +700,10 @@ export function targetKind(spell: SpellInfo): "caster" | "explicit" | "chain" | 
     // holder's aura holds its own effects (AddUnitTarget's mask, S l.2395–2459; BuildEffectMaskForOwner SA l.242–282; hitTarget), and a cancel
     // removes it from every holder (Spell::cancel S l.3854–3878, cancelCast).
     const channelAura = (e: EffectData): boolean => e.effect === EFFECT.APPLY_AURA && isChanneled(spell);
-    if (!spell.effects.every((e) => e.effect === EFFECT.DUMMY || e.effect === EFFECT.SCRIPT_EFFECT || e.effect === EFFECT.HEAL || scriptedAbsentTrigger(e) || channelAura(e))) throw new Error(`spell ${spell.id}: effects with their own targets other than DUMMY, SCRIPT_EFFECT, HEAL and a channel's APPLY_AURA are not built`);
+    // SCHOOL_DAMAGE (Howling Blast 51411: effect 0 a DUMMY at the enemy 6, effect 1 at the area 53/16 around it; S12a1 Task 6): launchDamage
+    // adds only the effects of the target's mask (DoAllEffectOnLaunchTarget S l.8710–8714, EffectSchoolDMG per target) and the hit deals the
+    // target's launched damage; its AoE reduction is the area effect's (isTargetingArea).
+    if (!spell.effects.every((e) => e.effect === EFFECT.DUMMY || e.effect === EFFECT.SCRIPT_EFFECT || e.effect === EFFECT.HEAL || e.effect === EFFECT.SCHOOL_DAMAGE || scriptedAbsentTrigger(e) || channelAura(e))) throw new Error(`spell ${spell.id}: effects with their own targets other than DUMMY, SCRIPT_EFFECT, HEAL, SCHOOL_DAMAGE and a channel's APPLY_AURA are not built`);
     if (spell.cast.maxTargets > 0 || spell.effects.some((e) => (e.chain ?? 0) > 1)) throw new Error(`spell ${spell.id}: MaxAffectedTargets or a chain with split targets is not built`);
     return "split";
   }
