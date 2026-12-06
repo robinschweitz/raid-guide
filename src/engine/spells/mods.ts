@@ -4,7 +4,8 @@
 // holds in the fight (Unit.auras, each effect at its base points or the amount its cast gave).
 
 import type { Aura, Unit } from "../types.ts";
-import { ATTR, AURA_EFFECTS, hasAttr, recordOf, type SpellInfo, type SpellRecord } from "./data.ts";
+import { ATTR, AURA_EFFECTS, hasAttr, recordOf, scriptNamesOf, type SpellInfo, type SpellRecord } from "./data.ts";
+import { auraScripts, inScript } from "./hooks.ts";
 import { totalModifier, totalMultiplier } from "./stacking.ts";
 
 /** SpellModOp (SpellDefines.h l.82–114). */
@@ -133,7 +134,7 @@ function heldViews(unit: Unit, out: AuraEffectView[], keep: (aura: number) => bo
     const key = auraKey(unit.id, aura);
     for (const e of appliedEffects(unit, aura, record)) if (e.aura && keep(e.aura)) out.push({
       spell: aura.spell, i: e.i, aura: e.aura, amount: heldAmount(aura, e), misc: e.misc, miscB: e.miscB, source: aura.source, family: record.family,
-      classMask: e.classMask, key, itemClass: record.itemClass, ...(aura.charges !== undefined ? { charges: aura.charges } : {}),
+      classMask: isSpellModAura(e.aura) ? spellModMask(aura.spell, e.i, e.classMask) : e.classMask, key, itemClass: record.itemClass, ...(aura.charges !== undefined ? { charges: aura.charges } : {}),
     });
   }
   return out;
@@ -158,13 +159,29 @@ function passiveViews(unit: Unit): PassiveViews {
     // A mod whose spell is not found affects nothing (SI l.1364–1367); no fallback to family 0.
     const record = recordOf(e.spell);
     if (!record) continue;
-    views.push(Object.freeze({ ...e, source: unit.id, family: record.family, classMask: record.effects.find((x) => x.i === e.i)?.classMask ?? [0, 0, 0], key: passiveKey(e.spell), itemClass: record.itemClass } as AuraEffectView));
+    const classMask: [number, number, number] = record.effects.find((x) => x.i === e.i)?.classMask ?? [0, 0, 0];
+    views.push(Object.freeze({ ...e, source: unit.id, family: record.family, classMask: isSpellModAura(e.aura) ? spellModMask(e.spell, e.i, classMask) : classMask, key: passiveKey(e.spell), itemClass: record.itemClass } as AuraEffectView));
   }
   const entry = { unit: unit.id, all: views, mods: views.filter((e) => isSpellModAura(e.aura)) };
   passiveCache.set(effects, entry);
   return entry;
 }
 const isSpellModAura = (aura: number): boolean => aura === AURA.ADD_FLAT_MODIFIER || aura === AURA.ADD_PCT_MODIFIER;
+/**
+ * A spell mod's mask (AuraEffect::CalculateSpellMod SAE l.690–711): the effect's SpellClassMask (l.703), then each built script's
+ * DoEffectCalcSpellMod of that effect (l.710, inScript). Only Killing Machine's is built (spell_dk_killing_machine, DK l.2758–2776);
+ * AzerothCore's other four (spell_dru_idol_lifebloom, spell_pal_exorcism_and_holy_wrath_damage, spell_warl_improved_demonic_tactics,
+ * spell_warr_glyph_of_sunder_armor) make a mod from a DUMMY aura, which mods.ts does not read: none is held. A spell_script_names name
+ * without a built script is left to the callers that require it (requireScript); here it gives no hook.
+ */
+function spellModMask(spell: number, i: number, classMask: [number, number, number]): [number, number, number] {
+  let mask = classMask;
+  for (const name of scriptNamesOf(spell)) {
+    const hook = auraScripts[name]?.calcSpellMod?.[i];
+    if (hook) mask = inScript(name, () => hook({ spell, i, classMask: mask }));
+  }
+  return mask;
+}
 /** auraEffectsOf's ADD_FLAT/PCT_MODIFIER effects only, in its order: the only ones spellMod reads (so its result is the same). */
 const spellModsOf = (unit: Unit): readonly AuraEffectView[] => (held?.unit === unit ? held.mods : heldViews(unit, [...passiveViews(unit).mods], isSpellModAura));
 

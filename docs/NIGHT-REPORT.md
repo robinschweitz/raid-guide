@@ -6290,3 +6290,92 @@ before → after: Marrowgar 226.8 → 223.6 s, 237.6 → 237.6 s, 227.5 → 228.
 
 **Not verified:** the live reference character wearing two 50012 (no capture); Havoc's Call's look in the browser (Item.dbc display
 64480 through the gateway).
+
+## Discipline Priest S7b: parity with the reference server (6 Dec 2026)
+
+Paritypri (guid 108), the reference Discipline Priest, against the AzerothCore reference server (commit 32fd347, playerbots ecc4a53):
+four captures, exact tests, coarse rate tests and a priest mutant suite. Engine differences are fixed at their source.
+
+- The captures are `tests/fixtures/spells/paritypri-{raid,shields,cooldowns,cures}.json`, made by `tools/parity-priest.ts`.
+- The view is `tests/parity-priest-view.ts`; the folds are `tools/parity-priest-folds.ts`.
+- The tests are `tests/engine-pri-parity.test.ts` (exact) and `tests/engine-pri-parity-stats.test.ts` (4.5 σ bands).
+- The server: MapUpdateInterval 10, MinWorldUpdateTime 1, Rate.Mana 1, the spell queue on (400 ms). The bots passive (`co +passive`)
+  except the fighting warrior; `.gm off`; `.cheat power` only in flash50. The reference lock was held for every capture.
+
+**The captures:**
+
+| Capture | Packets | Runs (jitter, ms) | Content |
+| --- | --- | --- | --- |
+| raid | 69 310 | 0 (582) | 18 min: 10 rounds of the kit at the members brought down by `.damage` in two groups, the bounce, flash50 (400 Flash Heals) |
+| shields | 10 279 | 0–6 (5–44) | Risen Reavers 28242 breaking shields; the aegis, window and self segments (11 Shoots after a PW:S) |
+| cooldowns | 102 726 | 0–3 (1–97) | two NPCs 32854 on the warrior: Pain Suppression, Power Infusion, Inner Focus, the probes, Hymn of Hope, regen |
+| cures | 1 015 | 0, 1 (6–14) | Abolish Disease at Frost Fever 67767, Dispel Magic at magic debuffs, Dispel Magic at an NPC |
+
+The tolerance of a capture is its runs' largest (captureTolerance): run 1 of cooldowns has 77 ms where run 0 has 1.
+
+**What matched (exact, every amount equal):**
+- (a) direct heals: raid 578, shields 138, cooldowns 218, each one roll of the engine's chain; 56160 (the glyph) through the engine's
+  apply hook (raid 22, shields 52, cooldowns 3); (c) overheals 569 + 69 + 218 equal (10 ambiguous, 69 with a member maximum unknown).
+- (b) Renew and Blessed Healing: 396 Blessed Healing ticks equal the engine's T10 2P proc and tick.
+- (d) Prayer of Healing: the target's group; (e) PoM's 33110 takes Twin Disciplines twice (3490, once would be about 3324).
+- (f) Penance: 16 channels, three heals each, at the engine's ticks (+0/750/1550 ms in a lab with her sheet; channel 1593 ms).
+- (g) Divine Hymn: 8 ticks at the engine's three lowest by health percent (3 ties at the third, the grid's order [I]).
+- (h) 15 shields used up by hits alone at powerWordShieldAmount (Borrowed Time's +40 % in it); (j) 78 PW:S, 78 Weakened Souls.
+- (k) 354 crit heals, each with Divine Aegis; Echoes of Light 71610 crits proc it too (no family mask); 4 lives used up by hits alone
+  follow the engine's proc ledger; (l) 23 hits with both shields absorb as absorbDamage, Divine Aegis first.
+- (m) Rapture: 24 breaks, 24 × 47755 at 2.5 %, 15 holder 63654 compared through the engine's hook.
+- (n) 9 PoM jumps at the engine's mostHpMissingInRaid; (o) Borrowed Time on each PW:S, taken by the next cast-time spell.
+- (p) Inner Fire: 101 charge steps; 81 fully absorbed swings took no charge.
+- (q) instant costs; (i) refusals 111 and 9; (w) 552 and 10872 one each, 988 two each (16), Dispel Magic at the NPC refused 86 × 6.
+- (r) cooldowns: Pain Suppression ≤ 146 357 against 144 000; Power Infusion ≤ 96 974 against 96 000; Inner Focus ≤ 144 995 from its
+  event, which comes at its aura's end, as the engine's listener; Penance ≤ 7981–8261 against 7600.
+- (s) threat: raid 6334, shields 81, cooldowns 808 updates exact, 0 off. (t) 4 Pain Suppressions: held swings 77–112 against 110–191
+  (the engine's 0.6); the warrior's threat never fell (8 checks). (u) Renewed Hope follows PW:S. (x) Grace and Inspiration.
+- Coarse (4.5 σ): heal crits raid 190/556 (z 1.47), shields 26/86 (z −0.30), cooldowns 76/215 (z 1.08); T10 2P, Althor's Abacus and
+  Purified Lunar Dust within their bands (the largest |z| 2.63, shields' Abacus 13/79); flash50 137/388 at z 1.72 against the engine's
+  chance without Improved Flash Heal's crit part.
+
+**What the captures showed about AzerothCore:** PoM's 33110 heals as the holder's cast for the priest (S l.2679); Penance's channel starts 1–22 ms after
+its go; Shoot does not take Borrowed Time (its 59891 lives end at its 6 s, SAE l.1249–1253); Inner Focus's cooldown event comes at the
+aura's end; 44416 lowers no threat (SA l.242–282); a fully absorbed swing takes no Inner Fire charge; Prayer of Healing also heals the
+members' pets (10 hits in raid; a run has no pets); Blessed Healing 70772 has SpellLevel 20 and no go, so it adds its threat silently.
+
+**Engine fix:** Prayer of Healing 48072 is positive (SI l.3274–3295 lists only enemy targets as negative): `procs.ts ALLY_TARGETS`
+takes target 37, so its SpellLevel threat is forwarded (S l.5830–5832). Before it, 1520 of the raid capture's threat updates were off.
+Golden stayed `all 36 runs identical`; the Deathwhisper and Marrowgar sims (seeds 1, 7, 42) are byte-identical before and after.
+
+**Test-side findings (no engine change):** the ghost auras 8326/20584 and the fighters' own auras are not hers; Shoot's threat and
+SMSG_THREAT_CLEAR/REMOVE are folded into (s); Damage Reduction and Borrowed Time are not logged at their holder (a 1000 ms freshness
+window [I]); a life of a stopped run no longer carries into the next (absorbHits); the members' maxima are recorded by the tool.
+
+**The mutants (priest):** 18; 12 killed, 6 expected survivors, each with its reason:
+- Divine Aegis's cap (no capture reached 10 000), Rapture's 500 ms window and its 12 s cooldown (no break fell in them): killed by
+  `engine-pri-divine-aegis` and `engine-pri-rapture`;
+- Divine Hymn by missing health: the captured ticks agree under both orders; killed by a new `engine-pri-divine-hymn` test;
+- Grace on another healer's heals: no other healer heals; killed by `engine-pri-heals`;
+- Inner Focus's cooldown from the cast is equivalent (the listener sets Infinity at the apply, the real cooldown at the removal); the
+  added mutant "from its apply" is killed by (r).
+The comparisons that restated a rule now run the engine's own code on the view (sandboxed: the glyph hook, the Divine Aegis and T10
+procs, Rapture's hook, mostHpMissingInRaid; labs for Penance's ticks, Weakened Soul, Inner Focus's cooldown and 44416).
+
+**Open:**
+- [I] the ties: PoM by raid order, the hymns by unit id; the 1000 ms freshness window of unlogged auras.
+- Against Rising Gods, whatever the reference showed: 44416 and Improved Flash Heal's crit part [Fable, 6 Dec 2026, S7b review].
+- Focused Will: 6 crits taken, 4 45242 updates (shields 5/3, cures 1/1): too few for a rate.
+
+**Not verified:**
+- the 500 ms window was not verified by one damage source;
+- Rapture's 12 s refusal (no break within 12 s); Divine Aegis at its cap;
+- Hymn of Hope's targets and mana (the bots' mana spread failed; never cast);
+- PoM chains in shields (the mending segment did not finish); Focused Will's rate; the shields capture's first runs have no member maxima;
+- Rapture's rage and energy (not built); Holy and Shadow; Rising Gods; the browser (S7b shows nothing new); the grid's order for ties.
+
+**Restores:** after shields, cooldowns and cures each `differences []`; the final restore run twice, the second "nothing to restore";
+the lock released. Parityfdk (S12b) untouched.
+
+**Checks:**
+- `npm test`: 2170 pass, 0 fail, 2 skipped, 1 todo.
+- `npx tsc --noEmit -p .`: clean.
+- `node tools/golden.ts`: `all 36 runs identical` (after the fix and after the test changes); no declared golden step.
+- Parity mutants, all suites, exit 0: dk 16 killed + 1 expected survivor of 17; druid 20 + 1 of 21; buffs 2 of 2; paladin 15 + 2 of
+  17; priest 12 + 6 of 18.

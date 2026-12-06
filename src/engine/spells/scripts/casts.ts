@@ -57,6 +57,14 @@ export const SCRIPT_CASTS = {
   // Death Coil's damage 47632 at an enemy (DK l.1409). Its heal 47633 at a friendly undead (l.1403) is not built (the script throws
   // there), so it is not declared.
   spell_dk_death_coil: [47632],
+  // The off-hand strikes by GetSpellWithRank of the strike's rank (DK l.2849–2876; SM l.645–655; spell_ranks base l.3512–3537): Obliterate r4
+  // 66974, Frost Strike r6 66962, Blood Strike r6 66979, Death Strike r5 66953, Rune Strike 66217 (no chain), and Plague Strike's 66216, which
+  // is in no chain, so every rank casts it [Fable, 6 Dec 2026, Q4].
+  spell_dk_threat_of_thassarian: [66974, 66962, 66979, 66953, 66217, 66216],
+  // Killing Machine's buff 51124 (DK l.2758–2776): its spell mod's mask only, no cast (S12a1 Task 7).
+  spell_dk_killing_machine: [],
+  // -49188 Rime (DK l.2726–2756): a cooldown reset, no cast; its Freezing Fog 59052 is the default trigger (S12a1 Task 8).
+  spell_dk_rime: [],
 
   // The Restoration Druid's scripts (spell_druid.cpp, D; enum DruidSpells l.31–105).
   // Rejuvenation's Moonglade 2P check casts nothing (D l.1290–1342).
@@ -112,6 +120,8 @@ export const SCRIPT_CASTS = {
   spell_pal_blessing_of_sanctuary: [57319],
   // Damage Reduction 68066 from the target itself (GEN l.2724–2740): raidBuffs.ts's received companion; no proc hook.
   spell_gen_damage_reduction_aura: [],
+  // -51123 Killing Machine, -49188 Rime (GEN l.817–830): a check only (S12a1 Task 7).
+  spell_gen_no_offhand_proc: [],
   // The judgements' debuffs on their target (S5b Task 23): Wisdom's mana 20268 cast by the attacker at itself (PAL l.1380â€“1391), Light's
   // heal 20267 likewise (PAL l.1347â€“1357).
   spell_pal_judgement_of_wisdom_mana: [20268],
@@ -165,8 +175,10 @@ export const SCRIPT_CASTS = {
  * export gives their chains (data.ts chainOf), so that the script can see an aura of one. Pestilence's Ebon Plague R1 51726 and
  * Crypt Fever R1 50508 (DK l.1958–1961; spell_ranks: 51726, 51734, 51735 and 50508, 50509, 50510, read 24 Nov 2026). Prayer of
  * Mending's heal's Spiritual Healing R1 14898 and Divine Providence R1 47562 (PRI l.799–806, GetAuraEffectOfRankedSpell; S7a2 Task 2).
+ * Threat of Thassarian's off-hand chains by their first ranks (DK l.2875, GetSpellWithRank; spell_ranks base l.3512–3537): Obliterate
+ * 66198 (→ 66974 r4), Frost Strike 66196 (→ 66962 r6), Blood Strike 66215 (→ 66979 r6), Death Strike 66188 (→ 66953 r5) (S12a1 Task 4).
  */
-export const SCRIPT_RANK_CHAINS: readonly number[] = [51726, 50508, 14898, 47562];
+export const SCRIPT_RANK_CHAINS: readonly number[] = [51726, 50508, 14898, 47562, 66198, 66196, 66215, 66188];
 
 /**
  * The spells AzerothCore's effect handlers cast by id, by the effect (SpellEffects): EffectActivateRune casts 47804 "Rune Test

@@ -29,3 +29,10 @@ auraScripts["spell_gen_allow_proc_from_spells_with_cost"] = {
 // OnEffectApply (l.2724–2728) the target casts Damage Reduction 68066 on itself; OnEffectRemove (l.2730–2740) removes it when none of the
 // four is left. raidBuffs.ts gives 68066 with a received Sanctuary as the receiver's own (S5a3); no proc hook.
 auraScripts["spell_gen_damage_reduction_aura"] = { casts: SCRIPT_CASTS.spell_gen_damage_reduction_aura };
+
+// spell_gen_no_offhand_proc (G l.817–830; spell_script_names base l.78 -51123 Killing Machine, l.92 -49188 Rime): CheckProc refuses an
+// event of the off hand's attack (PROC_FLAG_DONE_OFFHAND_ATTACK).
+auraScripts["spell_gen_no_offhand_proc"] = {
+  casts: SCRIPT_CASTS.spell_gen_no_offhand_proc,
+  checkProc: (c) => !(c.ev.typeMask & PROC.DONE_OFFHAND_ATTACK),
+};

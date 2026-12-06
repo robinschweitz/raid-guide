@@ -66,6 +66,12 @@ export interface AuraScript {
   afterRemove?: Record<number, RemoveHook>;
   /** DoEffectCalcAmount by effect index (AuraEffect::CalculateAmount SAE l.578): the amount after the default, before the stacks. */
   calcAmount?: Record<number, (c: AmountCall) => number>;
+  /**
+   * DoEffectCalcSpellMod by effect index (Aura::CallScriptEffectCalcSpellModHandlers, called from AuraEffect::CalculateSpellMod SAE
+   * l.690–711 after the default mod is built from the effect's SpellClassMask): the spell mod's mask. Only an ADD_FLAT_MODIFIER or
+   * ADD_PCT_MODIFIER effect has a mod for it (l.694–706; mods.ts spellModMask).
+   */
+  calcSpellMod?: Record<number, (c: { spell: number; i: number; classMask: readonly [number, number, number] }) => [number, number, number]>;
   /** AfterEffectApply by effect index (AURA_EFFECT_HANDLE_REAL: a new aura, not a refresh). */
   afterApply?: Record<number, ApplyHook>;
   /**

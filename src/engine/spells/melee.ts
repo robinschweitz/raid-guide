@@ -23,7 +23,7 @@ import { totalAttackPower, weaponDamageRange, type Sheet, type Weapon } from "..
 import { ATTR, creatureCombatOf, DMG_CLASS, EFFECT, effectPoints, hasAttr, moduleSpellInfo, recordOf, WEAPON_EFFECTS, type SpellInfo } from "./data.ts";
 import { DIFFICULTY } from "./immunity.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, auraProductF, auraSum, heldAmount, heldSum, isAffected, isControlled, OP, schoolThreatFactor, type CastContext } from "./mods.ts";
-import { calcValue, diseasesByCaster, effectValue, validateAttribute6 } from "./damage.ts";
+import { calcValue, classScript7277, diseasesByCaster, dkDummyAmount, effectValue, validateAttribute6 } from "./damage.ts";
 import { rollChance } from "./rolls.ts";
 import { absorbDamage } from "./absorb.ts";
 import { isPositiveSpell, procMelee, procModuleHit } from "./procs.ts";
@@ -350,14 +350,19 @@ export function apMultiplier(w: Weapon, normalized: boolean): number {
 const ARMOR_AURAS: ReadonlySet<number> = new Set([AURA.MOD_RESISTANCE, AURA.MOD_RESISTANCE_PCT, AURA.MOD_BASE_RESISTANCE_PCT, AURA.MOD_RESISTANCE_EXCLUSIVE]);
 
 /**
- * The victim's armour (UNIT_FIELD_RESISTANCES): a player's from its sheet (its passive auras in it; an armour aura held on it in the fight
- * is not built, an error), a creature's with its armour auras (creatureArmor, S5a4).
+ * The victim's armour (UNIT_FIELD_RESISTANCES): a player's from its sheet (its passive auras in it, and the held armour auras
+ * character/held.ts folded into its input; any other armour aura held on it in the fight is not built, an error), a creature's with its
+ * armour auras (creatureArmor, S5a4).
  */
 function armorOf(world: World, victim: Unit): number {
   if (victim.kind === "player") {
     if (!victim.sheet) throw new Error(`${victim.name}: a player's armour without a sheet is not built`);
     const { sheet, ...held } = victim;
-    const e = auraEffectsOf(held).find((x) => ARMOR_AURAS.has(x.aura) && (x.misc & 1) !== 0);
+    // What character/held.ts folded into the sheet's input is in sheet.armor already (Inner Fire's MOD_RESISTANCE, S7a2 Task 10;
+    // Unbreakable Armor's MOD_RESISTANCE_PCT, S12a2 Task 1): UpdateArmor (SS l.269–291) recomputes UNIT_FIELD_RESISTANCES from those
+    // very mods. Any other held armour aura is not built.
+    const folded = new Set((sheet.input.held ?? []).map((h) => h.spell));
+    const e = auraEffectsOf(held).find((x) => ARMOR_AURAS.has(x.aura) && (x.misc & 1) !== 0 && !folded.has(x.spell));
     if (e) throw new Error(`${victim.name} holds armour aura ${e.spell} (type ${e.aura}) in the fight: the sheet holds passives only, not built`);
     return sheet.armor;
   }
@@ -428,8 +433,11 @@ export function armorReduced(world: World, attacker: Unit, victim: Unit, damage:
   return Math.ceil(Math.max(f(damage * f(1 - tmp)), 0));
 }
 
-/** The OVERRIDE_CLASS_SCRIPTS cases of MeleeDamageBonusDone (U l.10054–10107), not built: Merciless Combat, Tundra Stalker, Rage of Rivendare, Marked for Death, Dirty Deeds. */
-const DONE_SCRIPTS_NOT_BUILT: ReadonlySet<number> = new Set([7277, 7293, 7598, 7599, 7600, 7601, 7602, 6427, 6428]);
+/**
+ * The OVERRIDE_CLASS_SCRIPTS cases of MeleeDamageBonusDone (U l.10068–10119), not built: Rage of Rivendare, Marked for Death, Dirty Deeds.
+ * Merciless Combat and Tundra Stalker's 7277 are built (S12a1 Task 3, damage.ts classScript7277).
+ */
+const DONE_SCRIPTS_NOT_BUILT: ReadonlySet<number> = new Set([7293, 7598, 7599, 7600, 7601, 7602, 6427, 6428]);
 
 const recordIcon = (spell: number): number | undefined => recordOf(spell)?.icon;
 
@@ -441,8 +449,9 @@ const recordIcon = (spell: number): number | undefined => recordOf(spell)?.icon;
  * IGNORE_CASTER_MODIFIERS drops the flat and the percent (l.10127–10133).
  * The class scripts count only for a spell: IsAffectedOnSpell(nullptr) is false (l.10061, SAE l.1093–1096), so a white
  * swing skips them.
- * Not built (errors when met): MOD_DAMAGE_DONE_VERSUS_AURASTATE (aura states), the class scripts above, Glacier Rot
- * (S4's Frost DK), a held item-dependent percent aura on a non-physical school (the sheet's passive ones count: their item fits).
+ * Merciless Combat and Tundra Stalker (7277) and Glacier Rot are built (S12a1 Task 3).
+ * Not built (errors when met): MOD_DAMAGE_DONE_VERSUS_AURASTATE (aura states), the class scripts above, a held item-dependent percent
+ * aura on a non-physical school (the sheet's passive ones count: their item fits).
  */
 export function meleeDamageDone(world: World, attacker: Unit, victim: Unit, damage: number, hand: Hand, spell: SpellInfo | null, school: number, ctx?: CastContext): number {
   if (!damage) return 0;
@@ -462,9 +471,18 @@ export function meleeDamageDone(world: World, attacker: Unit, victim: Unit, dama
   mod = f(mod * auraProductF(attacker, AURA.MOD_DAMAGE_DONE_VERSUS, (e) => (e.misc & typeMask) !== 0 && (!spell || validateAttribute6(spell, "direct"))));
   if (auras.some((e) => e.aura === AURA.MOD_DAMAGE_DONE_VERSUS_AURASTATE)) throw new Error(`${attacker.name}: MOD_DAMAGE_DONE_VERSUS_AURASTATE (U l.10045–10049) is not built`);
   if (spell) for (const e of auras) if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && DONE_SCRIPTS_NOT_BUILT.has(e.misc) && isAffected(spell, e.family, e.classMask))
-    throw new Error(`${attacker.name}: the class script ${e.misc} of MeleeDamageBonusDone (U l.10054–10107) is not built`);
-  if (spell && spell.family === 15 && ((spell.familyFlags[0] & 0x2) || (spell.familyFlags[1] & 0x6)) && auras.some((e) => e.aura === AURA.DUMMY && e.family === 15 && recordIcon(e.spell) === 196))
-    throw new Error(`spell ${spell.id}: Glacier Rot (U l.10112–10119) is not built (S4's Frost DK)`);
+    throw new Error(`${attacker.name}: the class script ${e.misc} of MeleeDamageBonusDone (U l.10068–10119) is not built`);
+  // OVERRIDE_CLASS_SCRIPTS 7277 (U l.10072–10088), in the attacker's list order (l.10059–10066: ValidateAttribute6SpellDamageMods, then
+  // IsAffectedOnSpell, which is false for a white swing): Merciless Combat + its amount at !HealthAbovePct(35); else Tundra Stalker + its
+  // amount while the victim holds Frost Fever 55095 of any caster (damage.ts classScript7277).
+  if (spell) for (const e of auras) if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && e.misc === 7277 && validateAttribute6(spell, "direct") && isAffected(spell, e.family, e.classMask))
+    mod = addPct(mod, classScript7277(victim, e, null));
+  // Glacier Rot (U l.10122–10133): SPELLFAMILY_DEATHKNIGHT, w0 0x2 or w1 0x6, GetDummyAuraEffect(SPELLFAMILY_DEATHKNIGHT, icon 196, 0),
+  // AddPct of its amount when the victim holds a disease of this caster (GetDiseasesByCaster(owner) > 0).
+  if (spell && spell.family === 15 && ((spell.familyFlags[0] & 0x2) || (spell.familyFlags[1] & 0x6))) {
+    const rot = dkDummyAmount(attacker, 196);
+    if (rot !== undefined && diseasesByCaster(victim, attacker) > 0) mod = addPct(mod, rot);
+  }
   if (spell && hasAttr(spell, ATTR.IGNORE_CASTER_MODIFIERS)) { flat = 0; mod = f(1); }
   let tmp = f(f(damage + flat) * mod);
   if (spell) tmp = applyModF(attacker, spell, OP.DAMAGE, tmp, ctx);
@@ -828,7 +846,7 @@ export function weaponEffectDamage(world: World, caster: Unit, target: Unit, spe
     if (f0 & 0x1) { const glyph = effectAmount(caster, 58657, 0); if (glyph !== undefined) totalPct = addPct(totalPct, glyph); }
     else if (f0 & 0x400000) { totalPct = addPct(totalPct, diseasePct(true)); if (holds(59332)) throw new Error(`spell ${spell.id}: the Glyph of Blood Strike (SE l.3726–3729) is not built`); }
     else if (f0 & 0x10) { if (holds(59336)) throw new Error(`spell ${spell.id}: the Glyph of Death Strike (SE l.3735–3739) is not built`); }
-    else if (f1 & 0x20000) throw new Error(`spell ${spell.id}: Obliterate (SE l.3741–3757) is not built (S4's Frost DK)`);
+    else if (f1 & 0x20000) totalPct = addPct(totalPct, obliterateDiseasePct(world, caster, target, spell, rng));
     else if (spell.icon === 1736) throw new Error(`spell ${spell.id}: Blood-Caked Strike (SE l.3759–3763) is not built (Blood-Caked Blade is not in the premade)`);
     else if (f0 & 0x1000000) totalPct = addPct(totalPct, diseasePct(false));
     else if (f1 & 0x20000000) spellBonus += Math.trunc(f(f(0.15) * totalAttackPower(sheet)));
@@ -863,6 +881,22 @@ export function weaponEffectDamage(world: World, caster: Unit, target: Unit, spe
   let damage = Math.max(weapon, 0);
   damage = meleeDamageDone(world, caster, target, damage, hand, spell, spell.school, ctx);
   return meleeDamageTaken(world, caster, target, damage, hand, spell, spell.school);
+}
+
+/**
+ * Obliterate's disease bonus (SE l.3741–3757): consumeDiseases unless roll_chance_i(Annihilation's e0) (GetDummyAuraEffect
+ * (SPELLFAMILY_DEATHKNIGHT, icon 2710, EFFECT_0): the sheet's passive talent or a held aura). The roll draws only when the talent is
+ * there, and draws at 100 too (rolls.ts rollChance). Then disease_amt = Effects[EFFECT_2].CalcValue() without a caster (no spell mods),
+ * + the T8 4P 64736 (not held: an error), and AddPct(totalDamagePercentMod, disease_amt × GetDiseasesByCaster(caster, consume) / 2.0f):
+ * the removal of mode 1 happens here, before the strike's done bonuses (Tundra Stalker then no longer sees a consumed Frost Fever).
+ */
+function obliterateDiseasePct(world: World, caster: Unit, target: Unit, spell: SpellInfo, rng: Rng): number {
+  const annihilation = dkDummyAmount(caster, 2710);
+  const consume = annihilation === undefined ? true : !rollChance(rng, annihilation);
+  const amount = f(calcValue(null, spell, 2, rng));
+  if (effectAmount(caster, 64736, 0) !== undefined) throw new Error(`spell ${spell.id}: the Death Knight T8 Melee 4P bonus (SE l.3752–3754) is not built`);
+  const count = diseasesByCaster(target, caster, consume ? { world, at: world.time } : undefined);
+  return f(f(amount * count) / 2);
 }
 
 /**

@@ -60,7 +60,7 @@ import { unitRng } from "../rng.ts";
 import { gcdOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState, type Missile } from "./state.ts";
 import { auraOnCaster, cancelCast, castTriggered, checkCastable, inRange, isChanneled, isMoving, isTriggerEffect, land, launch, PERIODIC_AURAS, targetKind, tick, type TriggerAura } from "./cast.ts";
-import { canMeet, checkProcAura, PROC, procFlagsOf, procModelVictim, scriptOf } from "./procs.ts";
+import { canMeet, checkProcAura, PROC, procFlagsOf, procModelVictim } from "./procs.ts";
 import { applyAura, removeSpellMods } from "./auras.ts";
 import { exitCombat, initRunes, regenRunicPower } from "./runes.ts";
 import { canCast, lacksPower, planCast, targetFits, type Intent } from "./castable.ts";
@@ -474,7 +474,8 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  * Open points S7a1 and S7a2 add (docs/superpowers/plans/2026-12-06-disc-priest-s7a1.md and -s7a2.md; Stalorent stays on the model in
  * the fights until S7c1). S7a1's:
  * - Borrowed Time's 59891 is not consumed by an instant: AuraEffect::CheckEffectProc skips a proc spell without cast time for
- *   MOD_CASTING_SPEED_NOT_STACK (SAE l.1249–1253), against the spec's reading "an instant included". S7b checks it on the reference.
+ *   MOD_CASTING_SPEED_NOT_STACK (SAE l.1249–1253), against the spec's reading "an instant included". S7b saw it on the reference (paritypri-shields.json, the self segment): 11 Shoots
+ *   after a PW:S took no 59891; each of its lives ended at its 6 s (about 5997 ms).
  * - Renewed Hope's crit part (rolls.ts classScriptCrit) reaches Greater Heal and Penance's heals by 57472's class mask, not Flash Heal.
  * - Rapture's roll_chance_i draws from the priest's own stream [I], as every roll here (the server has one generator).
  * - Prayer of Healing's party after its target in unit id order [I] (AzerothCore's is the grid's): it orders the crit rolls.
@@ -485,10 +486,12 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  * - canCast does not ask whether the spell is in the caster's kit: one spellRunner decides for every runner caster, so a test's cast
  *   sequence reaches Valdris too (tests/priest-helpers.ts byPriest). A fight's deciders are per unit (rotations), so no fight is moved.
  * - The glyph's 56160 and Blessed Healing 70772 have no spell_bonus_data: 56160 takes its effect's BonusMultiplier (0), 70772 (class NONE)
- *   none (heal.ts healingDone, U l.9414–9452); their numbers wait for S7b's captures.
+ *   none (heal.ts healingDone, U l.9414–9452). S7b: every logged 56160 (raid 22, shields 52, cooldowns 3) and every 70772 tick equals
+ *   the engine's (engine-pri-parity.test.ts (a), (b)).
  * S7a2's:
  * - Pain Suppression's link 44416 (MODIFY_THREAT_PERCENT −5 %) does nothing, as in AzerothCore: TryRefreshStackOrCreate builds no aura
- *   without a unit aura effect (SA l.242–282) [Fable, 6 Dec 2026, Q1]. Open against Rising Gods; S7b reads the tank's threat.
+ *   without a unit aura effect (SA l.242–282) [Fable, 6 Dec 2026, Q1]. S7b (paritypri-cooldowns.json, (t)): across 4 Pain Suppressions
+ *   the warrior's threat on the NPCs never fell (8 checks), as AzerothCore's code has it. Still open against Rising Gods.
  * - Power Infusion on a model is held and inert (a model's output reads no haste, S5 question 3) [Fable, 6 Dec 2026, Q2]; the raid
  *   frame's display is S7c2's.
  * - Ties [I]: Prayer of Mending's jump among equal candidates by raid order; Divine Hymn's and Hymn of Hope's selections by unit id
@@ -502,8 +505,23 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  * - Penance's cooldown is 7600 ms (12 000 × 0.8 Aspiration − 2000 the glyph: ApplySpellMod base × mul + flat, P l.10109–10112).
  * - SPELL_ATTR0_COOLDOWN_ON_EVENT is general (Inner Focus): Nature's Swiftness 17116 also starts its cooldown at its aura's removal.
  * - castable.ts targetFits: TARGET_UNIT_TARGET_ANY takes any unit (SI l.1884–1902); Death Coil 49895 stays enemy-only (its script).
+ *
+ * Open points S7b adds (docs/superpowers/plans/2026-12-07-disc-priest-s7b.md; the captures tests/fixtures/spells/paritypri-*.json):
+ * - Fixed: Prayer of Healing 48072 (targets 21/37) is positive, as SpellInfo::_IsPositiveTarget lists only enemy targets (SI l.3274–3295):
+ *   procs.ts ALLY_TARGETS takes 37, so its SpellLevel threat is forwarded (S l.5830–5832). The raid capture's threat updates showed it.
+ * - Prayer of Healing also heals the members' pets on the reference (paritypri-raid.json: 10 hits); a run has no pets, so nothing differs.
+ * - Rapture: the 500 ms window was not verified by one damage source (paritypri-shields.json's window segment: 62465 broke no shield),
+ *   and no break fell in its 12 s cooldown; its gain was (24 breaks, 24 × 47755 at 2.5 %, 24 holder gains).
+ * - Hymn of Hope's targets and its 3 % of the raised maximum are not verified: the bots' mana spread failed (paritypri-cooldowns.json).
+ * - Focused Will 45242: 5 crits taken and 3 updates in paritypri-shields.json, 1 and 1 in paritypri-cures.json; n too small for a rate.
+ * - Improved Flash Heal's crit part, inert as AzerothCore has it: flash50's 137 crits of 388 lie at z 1.72 of the engine's chance without
+ *   it (coarse). Still open against Rising Gods.
  */
 function checkKit(unit: Unit, kit: readonly number[]): void {
+  // Player::CastItemCombatSpell (P l.7430–7604): the weapons' type-1 enchants proc from white swings and melee spells. Not built before S12a2
+  // [Fable, 6 Dec 2026, the S12 design's Q3 and the S12a1 plan's Q1]: a runner holding one is refused. S12a2 removes this refusal in the
+  // task that builds CastItemCombatSpell.
+  if (unit.sheet!.weaponEnchantProcs.length) throw new Error(`${unit.name}: the weapon enchant procs ${unit.sheet!.weaponEnchantProcs.map((p) => p.spell).join(", ")} (Player::CastItemCombatSpell, P l.7430–7604) are not built (S12a2)`);
   const where = (what: string, run: () => void): void => {
     try { run(); } catch (error) { throw new Error(`${unit.name} (${unit.cls}:${unit.role}): ${what}: ${(error as Error).message}`); }
   };
@@ -543,7 +561,7 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
   };
   for (const id of kit) add(id, false, `kit spell ${id}`);
   for (const id of unit.sheet!.auras) where(`aura ${named(id)}`, () => {
-    if (scriptNamesOf(id).length) scriptOf(id);
+    for (const name of scriptNamesOf(id)) requireScript("aura", id, name, "aura");
     // A passive aura's periodic effect ticks only through its script's OnEffectPeriodic (passiveTimers): one without that
     // hook, or two such effects on one aura, is not built.
     const periodic = passivePeriodicEffects(id);

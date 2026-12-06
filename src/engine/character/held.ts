@@ -12,7 +12,13 @@
 //   mana to a lower one (SetMaxPower U l.12183–12184; a raised maximum leaves the mana as it is);
 // - MOD_RESISTANCE 22 of armour (misc SPELL_SCHOOL_MASK_NORMAL 1; Inner Fire 48168 held on a runner, S7a2 Task 10): HandleAuraModResistance
 //   (SAE l.4127–4143) → UNIT_MOD_ARMOR's TOTAL_VALUE → UpdateArmor; the sheet's armour reads it. Another school is refused (cast.ts
-//   checkEffects).
+//   checkEffects);
+// - MOD_RESISTANCE_PCT 101 of armour (misc 1; Unbreakable Armor 51271, S12a2 Task 1): HandleModResistancePercent (SAE l.4166–4186) →
+//   UNIT_MOD_ARMOR's TOTAL_PCT → UpdateArmor; the sheet's armour reads it (and the attack power from armour). Another school is refused
+//   (cast.ts checkEffects);
+// - MOD_TOTAL_STAT_PERCENTAGE 137 of one stat other than stamina (Unbreakable Armor, Unholy Strength 53365): HandleModTotalPercentStat
+//   (SAE l.4366–4400) → the stat's TOTAL_PCT → UpdateStatBuffMod; stamina and all stats are refused (cast.ts checkEffects).
+// melee.ts armorOf reads the folded armour from the sheet (S12a2 Task 1).
 // MOD_RATING stays avoidance.ts's read-time fold (S2c1): its numbers are those of the same sheet.
 
 import type { Aura, Unit, World } from "../types.ts";
@@ -28,7 +34,7 @@ import { rescaleOnSheet } from "../spells/swing.ts";
 const STAT_STAMINA = 2;
 /** The aura types held.ts folds. */
 const HELD: ReadonlySet<number> = new Set([AURA.MOD_STAT, AURA.MOD_BLOCK_PERCENT, AURA.MOD_DODGE_PERCENT, AURA.MOD_PARRY_PERCENT, AURA.MOD_SHIELD_BLOCKVALUE, AURA.MOD_SHIELD_BLOCKVALUE_PCT,
-  AURA.MOD_INCREASE_ENERGY_PERCENT, AURA.MOD_RESISTANCE]);
+  AURA.MOD_INCREASE_ENERGY_PERCENT, AURA.MOD_RESISTANCE, AURA.MOD_RESISTANCE_PCT, AURA.MOD_TOTAL_STAT_PERCENTAGE]);
 
 /** The sheet's numbers a held aura moves, which the sheet being replaced must hold as its input makes them. */
 const SWAPPED = ["stats", "attackPower", "attackPowerFields", "spellPower", "healingPower", "block", "blockValue", "dodge", "parry", "realDodge", "realParry", "maxMana", "maxHealth", "armor"] as const;
@@ -39,8 +45,9 @@ export function heldMask(aura: Aura): number {
   let mask = 0;
   for (const e of recordOf(aura.spell)?.effects ?? []) {
     if (!AURA_EFFECTS.has(e.effect) || !HELD.has(e.aura)) continue;
-    // Stamina is stamina.ts's; all stats (−1) is refused there.
-    if (e.aura === AURA.MOD_STAT && (e.misc === STAT_STAMINA || e.misc === -1)) continue;
+    // Stamina is stamina.ts's; all stats (−1) is refused there. MOD_TOTAL_STAT_PERCENTAGE of stamina or all stats is refused
+    // (cast.ts checkEffects) and never folded.
+    if ((e.aura === AURA.MOD_STAT || e.aura === AURA.MOD_TOTAL_STAT_PERCENTAGE) && (e.misc === STAT_STAMINA || e.misc === -1)) continue;
     mask |= 1 << e.i;
   }
   return mask;

@@ -7,6 +7,9 @@ import { run } from "../src/engine/world.ts";
 import { spellRunner } from "../src/engine/spells/runner.ts";
 import { spellInfo, threatPctOf } from "../src/engine/spells/data.ts";
 import { powerCostOf, threatOf } from "../src/engine/spells/damage.ts";
+import { healingTaken } from "../src/engine/spells/heal.ts";
+import { isPositiveSpell } from "../src/engine/spells/procs.ts";
+import { addUnit } from "../src/engine/world.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import { castSequence } from "./dk-helpers.ts";
 import { byPriest, heldOf, neverCrit, priestLab, priestSheet } from "./priest-helpers.ts";
@@ -96,6 +99,19 @@ test("Grace is single-target (SPELL_ATTR5_LIMIT_N, U l.4488–4510): a Flash Hea
   assert.equal(heldOf(l.tank, GRACE, l.priest), undefined, "gone from Valdris");
 });
 
+test("Grace's +3 % a stack is the caster's own (U l.9578–9584: MOD_HEALING_RECEIVED of this caster): a second priest's Flash Heal gets none of it", () => {
+  const l = priestLab(() => null, { enable: true, keep: [GRACE_TALENT], sheet: neverCrit(priestSheet([GRACE_TALENT])) });
+  const sheet = neverCrit(priestSheet([GRACE_TALENT]));
+  const other = addUnit(l.world, { kind: "player", name: "Paritypri", cls: "priest", role: "healer", pos: { x: 0, y: 4 }, facing: 0, maxHp: sheet.maxHealth, sheet, group: 0 });
+  const fh = spellInfo(FLASH_HEAL);
+  const before = healingTaken(other, l.tank, fh, 10_000);
+  l.systems[0] = spellRunner(castSequence([FLASH_HEAL, FLASH_HEAL, FLASH_HEAL].map((spell) => ({ spell, target: l.tank.id }))));
+  run(l.world, 5000, l.systems);
+  assert.equal(heldOf(l.tank, GRACE, l.priest)?.stacks, 3);
+  assert.ok(healingTaken(l.priest, l.tank, fh, 10_000) > before, "her own heals take her Grace");
+  assert.equal(healingTaken(other, l.tank, fh, 10_000), before, "another priest's heal takes none of it");
+});
+
 test("the T10 2P: a Flash Heal's 33 % proc casts 70772 at the target: CalculatePct(heal, 33) / 3 a tick, 9 s", () => {
   for (let seed = 1; seed < 200; seed++) {
     const l = priestLab(() => null, { seed, enable: true, keep: [T10_2P], sheet: neverCrit(priestSheet([T10_2P])) });
@@ -110,4 +126,8 @@ test("the T10 2P: a Flash Heal's 33 % proc casts 70772 at the target: CalculateP
     return;
   }
   assert.fail("no proc in 200 seeds");
+});
+
+test("Prayer of Healing 48072 is positive: TARGET_UNIT_LASTTARGET_AREA_PARTY 37 is no enemy target (SI l.3274–3295; the raid capture's PoH threat)", () => {
+  assert.equal(isPositiveSpell(spellInfo(48072)), true);
 });

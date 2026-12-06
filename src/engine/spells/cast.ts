@@ -163,6 +163,9 @@ const ONLY_IN_SPELLBOOK_UNTIL_LEARNED = { ex: 7, bit: 0x00010000 };
  * maximum mana at TOTAL_PCT, HandleAuraModIncreaseEnergyPercent SAE l.4554–4580); of another power not built (checkEffects).
  * MOD_RESISTANCE 22 (Inner Fire's armour, S7a2 Task 10): of armour (misc 1) on a runner, character/held.ts (the sheet's armour at TOTAL_VALUE,
  * HandleAuraModResistance SAE l.4127–4143); another school not built (checkEffects).
+ * MOD_RESISTANCE_PCT 101 and MOD_TOTAL_STAT_PERCENTAGE 137 (Unbreakable Armor 51271, S12a2 Task 1): held.ts folds them, of armour (the
+ * sheet's armour at TOTAL_PCT, HandleModResistancePercent SAE l.4166–4186) and of one stat other than stamina (the stat's TOTAL_PCT,
+ * HandleModTotalPercentStat SAE l.4366–4400); another school, stamina or all stats not built (checkEffects).
  */
 export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMMY, AURA.ADD_FLAT_MODIFIER, AURA.ADD_PCT_MODIFIER, AURA.MOD_ATTACKER_SPELL_CRIT_CHANCE,
   AURA.MOD_DAMAGE_DONE, AURA.OBS_MOD_HEALTH, AURA.OBS_MOD_POWER, AURA.PERIODIC_TRIGGER_SPELL, AURA.MOD_CASTING_SPEED_NOT_STACK, AURA.MOD_DAMAGE_PERCENT_DONE,
@@ -170,7 +173,9 @@ export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMM
   AURA.MOD_BASE_RESISTANCE_PCT, AURA.CONVERT_RUNE, AURA.MOD_STAT, PERIODIC_HEAL, PERIODIC_ENERGIZE, REDUCE_PUSHBACK, AURA.PROC_TRIGGER_SPELL, AURA.MOD_POWER_REGEN,
   AURA.MOD_SPELL_CRIT_CHANCE, AURA.MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE, 92, 191, 99,
   AURA.MOD_BLOCK_PERCENT, AURA.MOD_DODGE_PERCENT, AURA.MOD_PARRY_PERCENT, AURA.MOD_SHIELD_BLOCKVALUE, AURA.MOD_SHIELD_BLOCKVALUE_PCT, 43, 33, 12, AURA.SCHOOL_ABSORB, 81, 27, 283, 225, 235, AURA.MOD_POWER_COST_SCHOOL_PCT,
-  AURA.MOD_INCREASE_ENERGY_PERCENT, AURA.MOD_RESISTANCE]);
+  AURA.MOD_INCREASE_ENERGY_PERCENT, AURA.MOD_RESISTANCE,
+  // held.ts folds them, S12a2 Task 1.
+  AURA.MOD_RESISTANCE_PCT, AURA.MOD_TOTAL_STAT_PERCENTAGE]);
 
 /**
  * The DUMMY effects whose Spell::EffectDummy (SE l.691–806) does nothing, by "spell:index", each checked: no case of its family
@@ -187,8 +192,20 @@ export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMM
  * - Prayer of Mending's visual 41637 effect 0 (family 0, DUMMY at TARGET_UNIT_TARGET_ANY 25, a missile at speed 40: no generic case for its id,
  *   SE l.705–736; no spell_scripts, spell_script_names or spell_pet_auras row, read 6 Dec 2026; its targets are raid players, never a creature
  *   for OnDummyEffect; S7a2 Task 2).
+ * - Obliterate 51425 effect 2 (DUMMY 25 at TARGET_UNIT_TARGET_ENEMY 6): EffectDummy (SE l.691–806) has no Death Knight case, and no
+ *   spell_scripts or spell_script_names row names it (read 6 Dec 2026); EffectWeaponDmg reads its base points for the disease bonus
+ *   (SE l.3751, melee.ts obliterateDiseasePct; S12a1 Task 2).
+ * - The off-hand Obliterate 66974 effect 2 (Threat of Thassarian's, the same DUMMY 25 at 6 and family flag 0x20000 in [1]): no EffectDummy case,
+ *   no spell_scripts or spell_script_names row for 66974 or its chain 66198 (read 6 Dec 2026); EffectWeaponDmg's Obliterate branch reads it
+ *   as it reads 51425's (SE l.3741–3757; S12a1 Task 4).
+ * - The off-hand Death Strike 66953 effect 2 (DUMMY 3 at 6, Threat of Thassarian's): the main hand's heal is spell_dk_death_strike's, named only
+ *   for the chain -49998 (spell_script_names base l.84); no row names 66953 or its chain 66188, and EffectDummy has no case for it (read
+ *   6 Dec 2026), so the off-hand strike heals nothing (S12a1 Task 4). The Frost kit casts no Death Strike; the script's cast list holds it.
+ * - Howling Blast 51411 effect 0 (DUMMY 150 at TARGET_UNIT_TARGET_ENEMY 6): no handler in SpellEffects or spell_dk.cpp (a grep of 51411 and
+ *   SPELL_DK_HOWLING_BLAST finds only Rime's cooldown reset of the chain 49184, DK l.2742), no spell_scripts or spell_script_names row for
+ *   51411 or 49184 (read 6 Dec 2026; S12a1 Task 6).
  */
-const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["64859:1", "47804:0", "50842:0", "50842:1", "31980:0", "41637:0"]);
+const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["64859:1", "47804:0", "50842:0", "50842:1", "31980:0", "41637:0", "51425:2", "66974:2", "66953:2", "51411:0"]);
 /** The DUMMY effects whose Spell::EffectDummy case is built (effectHit): Righteous Defense's step 1 (SE l.738–766; S6a Task 8). */
 const DUMMY_BUILT: ReadonlySet<string> = new Set(["31789:0"]);
 
@@ -222,6 +239,11 @@ export function checkEffects(spell: SpellInfo): void {
     // MOD_RESISTANCE of armour (SPELL_SCHOOL_MASK_NORMAL): character/held.ts; of another school (the resistances, SAE l.4127–4143) not built.
     if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_RESISTANCE && e.misc !== 1)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_RESISTANCE of school mask ${e.misc} held in the fight is not built in the runner`);
+    // MOD_RESISTANCE_PCT held in the fight: only of armour (held.ts); MOD_TOTAL_STAT_PERCENTAGE: one stat other than stamina (held.ts).
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_RESISTANCE_PCT && e.misc !== 1)
+      throw new Error(`spell ${spell.id} effect ${e.i}: MOD_RESISTANCE_PCT of the schools ${e.misc} held in the fight is not built in the runner (character/held.ts)`);
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_TOTAL_STAT_PERCENTAGE && (e.misc === 2 || e.misc === -1))
+      throw new Error(`spell ${spell.id} effect ${e.i}: MOD_TOTAL_STAT_PERCENTAGE of ${e.misc === 2 ? "stamina" : "all stats"} held in the fight is not built in the runner (character/held.ts)`);
     // MOD_INCREASE_ENERGY_PERCENT of mana: character/held.ts; of another power (UNIT_MOD_POWER_START + misc, SAE l.4569) not built.
     if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_INCREASE_ENERGY_PERCENT && e.misc !== POWER.MANA)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_INCREASE_ENERGY_PERCENT of power ${e.misc} held in the fight is not built in the runner`);
@@ -677,7 +699,7 @@ export function targetKind(spell: SpellInfo): "caster" | "explicit" | "chain" | 
   // selection only with the same target pair and radius, l.995–1007), merged per unit with an effect mask (AddUnitTarget
   // S l.2395–2459, selectTargets). Built for: the explicit target (6, 25), a destination effect that hits no unit (47 with no
   // TargetB, a DUMMY: EffectDummy returns outside HIT_TARGET, SE l.694), and an area at the explicit target (53 with 16). Only
-  // DUMMY and SCRIPT_EFFECT effects (no damage, aura, heal or trigger: their launch and hit paths take every target).
+  // DUMMY and SCRIPT_EFFECT effects, and the ones below whose launch and hit paths read the target's mask.
   // Righteous Defense 31789 (S6a Task 8): a DUMMY at the friend (21) and, at the caster (1), a TRIGGER_SPELL of 31980 whose hit its script
   // hooks (spell_pal_righteous_defense, PAL l.1153–1167). The trigger itself is cast once at LAUNCH (launchTargets), at no unit of the split.
   const scriptedAbsentTrigger = (e: EffectData): boolean => e.effect === EFFECT.TRIGGER_SPELL && dummyHook(spell, e.i);
@@ -688,7 +710,10 @@ export function targetKind(spell: SpellInfo): "caster" | "explicit" | "chain" | 
     // holder's aura holds its own effects (AddUnitTarget's mask, S l.2395–2459; BuildEffectMaskForOwner SA l.242–282; hitTarget), and a cancel
     // removes it from every holder (Spell::cancel S l.3854–3878, cancelCast).
     const channelAura = (e: EffectData): boolean => e.effect === EFFECT.APPLY_AURA && isChanneled(spell);
-    if (!spell.effects.every((e) => e.effect === EFFECT.DUMMY || e.effect === EFFECT.SCRIPT_EFFECT || e.effect === EFFECT.HEAL || scriptedAbsentTrigger(e) || channelAura(e))) throw new Error(`spell ${spell.id}: effects with their own targets other than DUMMY, SCRIPT_EFFECT, HEAL and a channel's APPLY_AURA are not built`);
+    // SCHOOL_DAMAGE (Howling Blast 51411: effect 0 a DUMMY at the enemy 6, effect 1 at the area 53/16 around it; S12a1 Task 6): launchDamage
+    // adds only the effects of the target's mask (DoAllEffectOnLaunchTarget S l.8710–8714, EffectSchoolDMG per target) and the hit deals the
+    // target's launched damage; its AoE reduction is the area effect's (isTargetingArea).
+    if (!spell.effects.every((e) => e.effect === EFFECT.DUMMY || e.effect === EFFECT.SCRIPT_EFFECT || e.effect === EFFECT.HEAL || e.effect === EFFECT.SCHOOL_DAMAGE || scriptedAbsentTrigger(e) || channelAura(e))) throw new Error(`spell ${spell.id}: effects with their own targets other than DUMMY, SCRIPT_EFFECT, HEAL, SCHOOL_DAMAGE and a channel's APPLY_AURA are not built`);
     if (spell.cast.maxTargets > 0 || spell.effects.some((e) => (e.chain ?? 0) > 1)) throw new Error(`spell ${spell.id}: MaxAffectedTargets or a chain with split targets is not built`);
     return "split";
   }

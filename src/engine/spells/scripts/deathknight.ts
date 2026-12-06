@@ -323,3 +323,66 @@ spellScripts["spell_dk_death_coil"] = {
     },
   },
 };
+
+/** SPELL_DK_*_OFF_HAND_R1 (DK l.103–108 of the enum): Plague, Death, Blood, Frost Strike, Obliterate, Rune Strike. */
+const OH_PLAGUE_R1 = 66216, OH_DEATH_R1 = 66188, OH_BLOOD_R1 = 66215, OH_FROST_R1 = 66196, OH_OBLITERATE_R1 = 66198, OH_RUNE_STRIKE_R1 = 66217;
+
+/**
+ * SpellMgr::GetSpellWithRank (SM l.645–655), not strict: the chain's spell of that rank, the id itself outside a chain. Plague Strike's
+ * off-hand R1 66216 is in no chain (spell_ranks has 59133 … 66992 for it instead), so every Plague Strike rank casts 66216 itself, rank
+ * 1, as AzerothCore writes it [Fable, 6 Dec 2026, S12 Q4]; open against Rising Gods.
+ */
+function spellWithRank(id: number, rank: number): number {
+  // The ids above are their chains' first ranks (spell_ranks base l.3512–3537), so the chain is the one they start (SCRIPT_RANK_CHAINS).
+  const chain = chainOf(id);
+  return chain.length && rank >= 1 && rank <= chain.length ? chain[rank - 1]! : id;
+}
+
+// -65661 Threat of Thassarian (DK l.2816–2883; spell_proc −65661 final, SP 2026_02_25_03 l.3–5 then 2026_02_25_05 l.6–8: phase hit,
+// HitMask 0x477, so a main-hand miss, dodge or parry procs it too). OnEffectProc on effect 0 (l.2881).
+auraScripts["spell_dk_threat_of_thassarian"] = {
+  casts: SCRIPT_CASTS.spell_dk_threat_of_thassarian,
+  effectProc: {
+    0: (c) => {
+      // PreventDefaultAction (l.2835), then roll_chance_i(amount) first: it draws at 100 too (l.2837–2838).
+      if (!rollChance(unitRng(c.world, c.holder), c.amount(0))) return "prevent";
+      const spell = c.ev.spell;
+      if (!spell) return "prevent";
+      const caster = c.ev.actor;
+      // haveOffhandWeapon (U l.648–654): a player's off-hand weapon usable for attack (the sheet's offHand: a weapon, item class 2).
+      if (!caster.sheet?.offHand) return "prevent";
+      const [f0, f1] = spell.familyFlags;
+      const id = f0 & 0x1 ? OH_PLAGUE_R1 : f0 & 0x10 ? OH_DEATH_R1 : f0 & 0x400000 ? OH_BLOOD_R1 : f1 & 0x4 ? OH_FROST_R1 : f1 & 0x20000 ? OH_OBLITERATE_R1 : f1 & 0x20000000 ? OH_RUNE_STRIKE_R1 : 0;
+      const target = c.ev.target;
+      if (!id || !target) return "prevent";
+      // CastSpell(target, GetSpellWithRank(id, GetRank()), true, nullptr, aurEff) (l.2875–2876).
+      castTriggered(c.world, caster, target, spellWithRank(id, rankOf(spell.id)), c.ev.at, { triggeredBy: c.spell, byAura: { holder: c.holder, held: c.held, effect: 0 } });
+      return "prevent";
+    },
+  },
+};
+
+// 51124 Killing Machine (DK l.2758–2776; spell_script_names base l.1463): DoEffectCalcSpellMod on effect 0 (ADD_FLAT_MODIFIER) sets the mod's
+// mask to flag96(2, 6, 0): Icy Touch (w0 2), Frost Strike (w1 4), Howling Blast (w1 2) (mods.ts spellModMask).
+auraScripts["spell_dk_killing_machine"] = {
+  casts: SCRIPT_CASTS.spell_dk_killing_machine,
+  calcSpellMod: { 0: () => [2, 6, 0] },
+};
+
+/** SPELL_DK_HOWLING_BLAST_R1 (DK l.102). */
+const HOWLING_BLAST_R1 = 49184;
+
+// -49188 Rime (DK l.2726–2756; spell_script_names base l.92 beside spell_gen_no_offhand_proc): CheckProc GetTarget()->IsPlayer(); on
+// effect 1's proc (PROC_TRIGGER_SPELL), Player::RemoveSpellCooldown(id, true) of every Howling Blast rank from 49184 (P l.3705–3711: the
+// spell's entry only, no category); no PreventDefaultAction, so the default trigger of Freezing Fog 59052 follows.
+auraScripts["spell_dk_rime"] = {
+  casts: SCRIPT_CASTS.spell_dk_rime,
+  checkProc: (c) => c.holder.kind === "player",
+  effectProc: {
+    1: (c) => {
+      const state = casterState(c.holder);
+      if (!state) return;
+      for (const id of chainOf(HOWLING_BLAST_R1)) delete state.cooldowns[id];
+    },
+  },
+};

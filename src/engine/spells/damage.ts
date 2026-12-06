@@ -18,6 +18,7 @@ import { defensiveOfAura } from "../defensiveTable.ts";
 import { MODEL_DEFENSIVES } from "../defensiveModels.ts";
 import { totalAttackPower } from "../character/sheet.ts";
 import { creatureTypeMask } from "./melee.ts";
+import { removeAuraEntry } from "../combat.ts";
 import { handlerApplied, type GroupedEffect } from "./stacking.ts";
 
 const f = Math.fround;
@@ -123,7 +124,8 @@ export function calcValue(caster: Unit | null, record: SpellRecord & { id: numbe
  * uint32 of maxHp × 35.0f / 100.0f, U l.639, Unit.h l.1130 and l.1135). IGNORE_CASTER_MODIFIERS gives 1
  * (U l.8214).
  * The equipped-item filter of MOD_DAMAGE_PERCENT_DONE (U l.8238–8256) is built for the sheet's passive auras (below).
- * The Death Knight's Improved Icy Touch (U l.8519–8524) is built; Glacier Rot (l.8526–8529) is an error. The paladin's Judgement of
+ * The Death Knight's Improved Icy Touch (U l.8519–8524), Glacier Rot (l.8525–8529) and the class script 7277 (Merciless Combat, Tundra
+ * Stalker, l.8345–8362) are built (S12a1 Task 3). The paladin's Judgement of
  * Vengeance (l.8463–8479) is built (S6a Task 4).
  * MOD_DAMAGE_DONE_VERSUS (U l.8258–8262): the product of the caster's auras whose creature-type mask holds the victim's type
  * (Crusade's +3 % against humanoids, demons, undead and elementals, Spell.dbc 31868 effect 0 misc 108; S6b found it missing: every holy
@@ -153,27 +155,25 @@ function pctDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, kin
   const healthless35 = victim.alive && victim.hp < Math.trunc(f(f(victim.maxHp * 35) / 100));
   for (const e of auraEffectsOf(caster))
     if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 4919 || e.misc === 4920) && healthless35 && validateAttribute6(spell, kind)) mod = addPct(mod, e.amount);
+  // The class scripts after IsAffectedOnSpell (U l.8291–8292): Merciless Combat and Tundra Stalker's 7277 (l.8345–8362). No caster holds
+  // both a Molten Fury and a 7277 effect, so their order inside the server's one loop (Molten Fury first, per aura) cannot differ.
+  for (const e of auraEffectsOf(caster))
+    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && e.misc === 7277 && validateAttribute6(spell, kind) && isAffected(spell, e.family, e.classMask))
+      mod = addPct(mod, classScript7277(victim, e, spell));
   // The Death Knight's cases (U l.8519–8530): Improved Icy Touch, GetDummyAuraEffect(SPELLFAMILY_DEATHKNIGHT, icon 2721,
   // effect 0) (U l.5597–5609 over the DUMMY auras), AddPct of its amount for Icy Touch (family flag[0] 0x2): the sheet's passive
   // talent or a held aura alike (auraEffectsOf). Glacier Rot (icon 196) is not in the premade's talents (S4's Frost DK): an error.
   if (spell.family === 15) {
-    // GetAuraEffect(SPELL_AURA_DUMMY, family 15, icon, effect 0): the sheet's passive effects, then the held auras' (by their record's effect index).
-    const isDk = (spell: number, icon: number): boolean => recordOf(spell)?.family === 15 && recordOf(spell)?.icon === icon;
-    const dummyOf = (icon: number): { spell: number; amount: number } | undefined => {
-      const passive = caster.sheet?.auraEffects.find((e) => e.aura === AURA.DUMMY && e.i === 0 && isDk(e.spell, icon));
-      if (passive) return passive;
-      for (const a of caster.auras) {
-        const e = isDk(a.spell, icon) ? recordOf(a.spell)!.effects.find((x) => x.i === 0 && AURA_EFFECTS.has(x.effect) && x.aura === AURA.DUMMY) : undefined;
-        if (e) return { spell: a.spell, amount: heldAmount(a, e) };
-      }
-      return undefined;
-    };
     if (spell.familyFlags[0] & 0x2) {
-      const iit = dummyOf(2721);
-      if (iit) mod = addPct(mod, iit.amount);
+      const iit = dkDummyAmount(caster, 2721);
+      if (iit !== undefined) mod = addPct(mod, iit);
     }
-    if ((spell.familyFlags[0] & 0x2 || spell.familyFlags[1] & 0x6) && dummyOf(196))
-      throw new Error(`spell ${spell.id}: Glacier Rot (U l.8526–8529) is not built (S4's Frost DK)`);
+    // Glacier Rot (U l.8525–8529): w0 0x2 or w1 0x6, GetDummyAuraEffect(SPELLFAMILY_DEATHKNIGHT, icon 196, 0), AddPct of its amount when
+    // the victim holds a disease of this caster (GetDiseasesByCaster(owner) > 0). As the melee path (melee.ts meleeDamageDone).
+    if (spell.familyFlags[0] & 0x2 || spell.familyFlags[1] & 0x6) {
+      const rot = dkDummyAmount(caster, 196);
+      if (rot !== undefined && diseasesByCaster(victim, caster) > 0) mod = addPct(mod, rot);
+    }
   }
   // Judgement of Vengeance / of Corruption (U l.8463–8479, S6a Task 4): SPELLFAMILY_PALADIN, flags[1] 0x400000 and SpellIconID 2292: the
   // stacks of the first of the victim's PERIODIC_DAMAGE effects that is Holy Vengeance 31803 or Blood Corruption 53742 cast by the caster,
@@ -185,23 +185,61 @@ function pctDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, kin
   return mod;
 }
 
+/**
+ * OVERRIDE_CLASS_SCRIPTS 7277's percent, or 0 (U l.10072–10088 melee, l.8345–8362 spell): Merciless Combat (SpellIconID 2656) at
+ * !HealthAbovePct(35) (health ≤ CountPctFromMaxHealth(35): uint32(maxHealth × 35.0f / 100.0f), Unit.h l.1132–1135), on the spell path
+ * only for w0 0x2 or w1 0x2 (Icy Touch, Howling Blast; l.8350); Tundra Stalker while the victim holds Frost Fever 55095 of any caster
+ * (HasAura(55095)). The melee path passes no `spell`: it has no family test (l.10075–10079). The caller has checked IsAffectedOnSpell.
+ */
+export function classScript7277(victim: Unit, e: { spell: number; amount: number }, spell: SpellInfo | null): number {
+  if (recordOf(e.spell)?.icon === 2656) {
+    if (spell && !((spell.familyFlags[0] & 0x2) || (spell.familyFlags[1] & 0x2))) return 0;
+    return victim.hp <= Math.trunc(f(f(victim.maxHp * 35) / 100)) ? e.amount : 0;
+  }
+  return victim.auras.some((a) => a.spell === 55095) ? e.amount : 0;
+}
+
 /** SPELL_AURA_LINKED 284 (SAD l.347): Crypt Fever and Ebon Plague. */
 const AURA_LINKED = 284;
 
 /**
- * Unit::GetDiseasesByCaster (U l.5921–5975), mode 0: the target's PERIODIC_DAMAGE, then SPELL_AURA_LINKED aura effects of a
- * DISPEL_DISEASE spell cast by `caster`, each counted (an aura with both would count twice; no kit disease has). The Dancing
- * Rune Weapon's diseases (l.5933–5934, l.5942) are S4's.
+ * Unit::GetDiseasesByCaster (U l.5921–5975): the target's PERIODIC_DAMAGE, then SPELL_AURA_LINKED aura effects of a DISPEL_DISEASE
+ * spell cast by `caster`, each counted (an aura with both would count twice; no kit disease has). `consume` is mode 1 (l.5945–5950,
+ * Obliterate without Annihilation's luck): each counted aura is removed by its id and caster (RemoveAura(id, casterGUID): every aura of
+ * that id from that caster, AURA_REMOVE_BY_DEFAULT) and the walk of that aura type starts again; a removed aura's other effects leave the
+ * lists with it, so mode 1 counts one per removed aura (no kit disease has two effects of one counted type). The Dancing Rune Weapon's
+ * diseases (l.5933–5934, l.5942) are S4's.
  */
-export function diseasesByCaster(target: Unit, caster: Unit): number {
+export function diseasesByCaster(target: Unit, caster: Unit, consume?: { world: World; at: number }): number {
   let count = 0;
   for (const type of [AURA.PERIODIC_DAMAGE, AURA_LINKED])
-    for (const a of target.auras) {
+    for (let i = 0; i < target.auras.length; i++) {
+      const a = target.auras[i]!;
       const record = recordOf(a.spell);
       if (!record || a.source !== caster.id || (record.dispel ?? 0) !== DISPEL.DISEASE) continue;
-      count += record.effects.filter((e) => AURA_EFFECTS.has(e.effect) && e.aura === type).length;
+      const n = record.effects.filter((e) => AURA_EFFECTS.has(e.effect) && e.aura === type).length;
+      if (!n) continue;
+      if (!consume) { count += n; continue; }
+      count += 1;
+      for (const same of target.auras.filter((x) => x.spell === a.spell && x.source === caster.id)) removeAuraEntry(consume.world, target, same, "default", consume.at);
+      i = -1;
     }
   return count;
+}
+
+/**
+ * Unit::GetDummyAuraEffect(SPELLFAMILY_DEATHKNIGHT, icon, EFFECT_0) (Unit.h l.1454: GetAuraEffect over the DUMMY auras, U l.5597–5609): the sheet's passive effect,
+ * then a held aura's (by its record's effect index); its amount, or undefined. Annihilation 2710, Improved Icy Touch 2721, Glacier Rot 196.
+ */
+export function dkDummyAmount(caster: Unit, icon: number): number | undefined {
+  const isDk = (spell: number): boolean => recordOf(spell)?.family === 15 && recordOf(spell)?.icon === icon;
+  const passive = caster.sheet?.auraEffects.find((e) => e.aura === AURA.DUMMY && e.i === 0 && isDk(e.spell));
+  if (passive) return passive.amount;
+  for (const a of caster.auras) {
+    const e = isDk(a.spell) ? recordOf(a.spell)!.effects.find((x) => x.i === 0 && AURA_EFFECTS.has(x.effect) && x.aura === AURA.DUMMY) : undefined;
+    if (e) return heldAmount(a, e);
+  }
+  return undefined;
 }
 
 /**

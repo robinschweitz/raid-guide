@@ -214,12 +214,12 @@ export function readSheetStats(): { buffs: number[]; stats: Record<string, numbe
     for i=1,5 do local base,stat=UnitStat('player',i) s['stat'..i]=stat end
     local _,armor=UnitArmor('player') s.armor=armor
     local b,p,n=UnitAttackPower('player') s.ap=b+p+n
-    local mn,mx=UnitDamage('player') s.minDamage=mn s.maxDamage=mx
+    local mn,mx,omn,omx=UnitDamage('player') s.minDamage=mn s.maxDamage=mx if omx and omx>0 then s.minOffDamage=omn s.maxOffDamage=omx end
     local rb,rp,rn=UnitRangedAttackPower('player') s.rap=rb+rp+rn
     s.sp=GetSpellBonusDamage(3) s.heal=GetSpellBonusHealing()
     s.meleeCrit=GetCritChance() s.spellCrit=GetSpellCritChance(3) s.rangedCrit=GetRangedCritChance()
     s.meleeHit=GetCombatRatingBonus(CR_HIT_MELEE) s.spellHit=GetCombatRatingBonus(CR_HIT_SPELL)
-    s.expertise=GetExpertise() if UnitDefense then local db,dm=UnitDefense('player') s.defense=db+dm end s.defenseRating=GetCombatRatingBonus(CR_DEFENSE_SKILL)
+    local e1,e2=GetExpertise() s.expertise=e1 if omx and omx>0 and e2 then s.offExpertise=e2 end if UnitDefense then local db,dm=UnitDefense('player') s.defense=db+dm end s.defenseRating=GetCombatRatingBonus(CR_DEFENSE_SKILL)
     s.dodge=GetDodgeChance() s.parry=GetParryChance() s.block=GetBlockChance() if GetShieldBlock then s.blockValue=GetShieldBlock() end
     if GetManaRegen then local r1,r2=GetManaRegen() s.mp5Resting=r1*5 s.mp5Casting=r2*5 end
     local o={} for k,v in pairs(s) do o[#o+1]=k..'='..tostring(v) end return table.concat(o,';')`)[0] as string;
