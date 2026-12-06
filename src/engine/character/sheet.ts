@@ -237,6 +237,27 @@ export interface Sheet {
    * Death Knight gains runic power.
    */
   maxRunicPower: number;
+  /**
+   * The weapons' ITEM_ENCHANTMENT_TYPE_COMBAT_SPELL 1 spells per hand (Player::CastItemCombatSpell, P l.7430–7604, reads them: the main
+   * hand's on BASE_ATTACK, the off hand's on OFF_ATTACK; S12a2 builds it). Empty without the enhancements. Models ignore it; the runner
+   * refuses a caster holding one until S12a2 (runner.ts checkKit).
+   */
+  weaponEnchantProcs: readonly WeaponEnchantProc[];
+}
+
+/** One type-1 enchant spell of a weapon (ITEM_ENCHANTMENT_TYPE_COMBAT_SPELL): its hand (0 main, 1 off), the enchant, the spell and its amount (the chance; 0: spell_enchant_proc_data's PPM). */
+export interface WeaponEnchantProc { hand: 0 | 1; enchant: number; spell: number; amount: number }
+
+/**
+ * The enchant types the sheet reads (Player::ApplyEnchantment, PlayerStorage.cpp l.4414–4784, its switch from l.4460): 0 none, 2 damage on a weapon slot (enchantOfSlot), 3 an
+ * equip spell, 4 resistance of armour (arg 0), 5 a stat; 1 (COMBAT_SPELL) on a weapon is carried per hand for Player::CastItemCombatSpell
+ * (P l.7430–7604; S12a2). Any other type, or one of these elsewhere, is an error naming the premade, the enchant and the type
+ * (correction 2 of the S12 design: every premade was checked on 6 Dec 2026; none holds one).
+ */
+function checkEnchantType(key: string, slot: number | "gem" | "socket", enchant: number, x: { type: number; arg: number }): void {
+  const weapon = slot === 16 || slot === 17, ranged = slot === 18;
+  const ok = x.type === 0 || x.type === 5 || x.type === 3 || (x.type === 4 && x.arg === 0) || (x.type === 2 && (weapon || ranged)) || (x.type === 1 && weapon);
+  if (!ok) throw new Error(`${key}: enchant ${enchant} on ${slot} has type ${x.type} (arg ${x.arg}), which the sheet does not read`);
 }
 
 const SPELL_ATTR0_PASSIVE = 0x40;
@@ -288,17 +309,21 @@ function enchantmentsOf(key: string, items: readonly [number, ItemData][]): numb
   const e = D.enhancements[key];
   if (!e) throw new Error(`no gems and enchants for ${key}`);
   const out: number[] = [];
+  const push = (slot: number | "gem" | "socket", id: number) => {
+    for (const x of D.enchantments[id]?.effects ?? []) checkEnchantType(key, slot, id, x);
+    out.push(id);
+  };
   for (const [slot, item] of items) {
     const enchant = e.enchants[slot];
-    if (enchant) out.push(enchant);
+    if (enchant) push(slot, enchant);
     if (!item.sockets.length) continue;
     let matched = true;
     for (const color of item.sockets) {
       const gem = color === 1 ? e.meta : e.gem;
-      out.push(gem.enchant);
+      push("gem", gem.enchant);
       if (!(gem.color & color)) matched = false;
     }
-    if (matched && item.socketBonus) out.push(item.socketBonus);
+    if (matched && item.socketBonus) push("socket", item.socketBonus);
   }
   return out;
 }
@@ -702,6 +727,14 @@ export function sheetOf(input: CharacterInput): Sheet {
   const skillAura = [...of(AURA.MOD_SKILL), ...of(AURA.MOD_SKILL_TALENT)].find((e) => e.misc !== 95);
   if (skillAura && (mainHand || offHand)) throw new Error(`spell ${skillAura.spell}: a skill bonus on skill ${skillAura.misc} (GetSkillValue in GetWeaponSkillValue, U l.3727–3729) is not built`);
   const weaponSkill: [number, number] = [MAX_SKILL + Math.trunc(ratingF(0)) + Math.trunc(ratingF(20)), offHand ? MAX_SKILL + Math.trunc(ratingF(0)) + Math.trunc(ratingF(21)) : 0];
+  // ITEM_ENCHANTMENT_TYPE_COMBAT_SPELL on the weapons (P l.7522–7604 reads it per hand: the main hand's on BASE_ATTACK, the off hand's on
+  // OFF_ATTACK).
+  const weaponEnchantProcs: WeaponEnchantProc[] = [];
+  if (input.enhancements !== false)
+    for (const [slot, hand] of [[16, 0], [17, 1]] as const) {
+      const id = D.enhancements[`${cls}:${role}`]?.enchants[slot];
+      for (const x of id ? D.enchantments[id]?.effects ?? [] : []) if (x.type === 1) weaponEnchantProcs.push({ hand, enchant: id!, spell: x.arg, amount: x.amount });
+    }
   const maxRunicPower = cls === "deathknight"
     ? Math.trunc(f(f(1000 + sum(AURA.MOD_INCREASE_ENERGY, (e) => e.misc === 6)) * f(product(AURA.MOD_INCREASE_ENERGY_PERCENT, (e) => e.misc === 6)))) : 0;
 
@@ -713,7 +746,7 @@ export function sheetOf(input: CharacterInput): Sheet {
     meleeCrit, rangedCrit, spellCrit, spellCritBySchool, meleeHit, rangedHit, spellHit, meleeHaste, spellHaste, expertise, defense, dodge, parry, block,
     realDodge, realParry, missFromDefense, blockValue, mp5Casting, mp5Resting, ratings, auras,
     auraEffects: effects.slice(0, ownEffects).map(({ spell, i, aura, amount, misc, miscB }) => ({ spell, i, aura, amount, misc, miscB })), spellMods: mods, baseMana: klass.mana, baseHealth: klass.hp,
-    mainHand, offHand, meleeExpertise, weaponSkill, armorPenetration: ratingF(CR.ARMOR_PEN), maxRunicPower,
+    mainHand, offHand, meleeExpertise, weaponSkill, armorPenetration: ratingF(CR.ARMOR_PEN), maxRunicPower, weaponEnchantProcs,
     resilience: bonus(15),
     attackerMeleeHit: sum(184),
     physicalTaken: product(AURA.MOD_DAMAGE_PERCENT_TAKEN, (e) => (e.misc & 1) !== 0),

@@ -63,9 +63,10 @@ if (command === "setup") {
     say([`.additem ${item}`]);
     await sleep(1200);
     // Equip it into its slot (the visible slot numbers are inventory slots: 1 head … 18 ranged; 11/12 the rings, 13/14 the
-    // trinkets): pick it up from the bags and put it on (PickupContainerItem, EquipCursorItem). A second ring or trinket needs
-    // its slot; anything else is put on where it goes (AutoEquipCursorItem).
-    const put = slot >= 11 && slot <= 14 ? `EquipCursorItem(${slot})` : "AutoEquipCursorItem()";
+    // trinkets): pick it up from the bags and put it on (PickupContainerItem, EquipCursorItem). A second ring or trinket, and a
+    // dual wielder's two one-handers, need their slot (AutoEquipCursorItem puts a second one-hander into the main hand again;
+    // S12a1 Task 1); anything else is put on where it goes (AutoEquipCursorItem).
+    const put = (slot >= 11 && slot <= 14) || slot === 16 || slot === 17 ? `EquipCursorItem(${slot})` : "AutoEquipCursorItem()";
     lua(`ClearCursor() for b=0,4 do for s=1,GetContainerNumSlots(b) do if GetContainerItemID(b,s)==${item} then PickupContainerItem(b,s) ${put} return end end end`);
     await sleep(600);
   }

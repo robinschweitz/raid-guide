@@ -16,15 +16,20 @@ import { procConditionsOf, procOf, scriptNamesOf, spellInfo } from "../src/engin
 // enchants cannot be put on by command, so both sides go without them. The characters: Valdris (Human
 // Death Knight, as in the raid), Paritymag (Gnome Mage, like Almaamanar) and Paritydru (Night Elf Druid,
 // like Khaonan): the owner's first characters; Paritypal (Dwarf Paladin, like Durgur; S6a Task 1); Paritypri (Human
-// Priest, like Stalorent; S7a1 Task 1).
+// Priest, like Stalorent; S7a1 Task 1); Parityfdk (Draenei Death Knight, like Kalexand; S12a1 Task 1, read 6 Dec 2026 with both hands
+// Havoc's Call 50012). The server gave Parityfdk Heroic Presence 6562, not RACIALS' 28878: the two have the same two effects (MOD_HIT_CHANCE
+// and MOD_SPELL_HIT_CHANCE +1, area auras of 30 yd), so the numbers agree.
 const REFERENCE: readonly { key: string; race: number }[] = [
   { key: "deathknight:tank", race: 1 },
   { key: "mage:ranged", race: 7 },
   { key: "druid:healer", race: 4 },
   { key: "paladin:tank", race: 3 }, // Paritypal: a Dwarf, like Durgur (training/Looks.ts)
   { key: "priest:healer", race: 1 }, // Paritypri: a Human, like Stalorent (training/Looks.ts; S7a1 Task 1)
+  { key: "deathknight:melee", race: 11 }, // Parityfdk: a Draenei, like Kalexand (training/Looks.ts; S12a1 Task 1)
 ];
 const spells = (data as unknown as { spells: Record<string, unknown> }).spells;
+/** The sum of the sheet's active aura effects of one aura type. */
+const auraSum = (s: { auraEffects: readonly { aura: number; amount: number }[] }, aura: number) => s.auraEffects.filter((e) => e.aura === aura).reduce((a, e) => a + e.amount, 0);
 
 for (const { key, race } of REFERENCE) {
   test(`the ${key} sheet equals the reference server's character (tests/fixtures/sheets)`, () => {
@@ -46,7 +51,10 @@ for (const { key, race } of REFERENCE) {
     for (const [name, ours, theirs] of exact) assert.equal(ours, theirs, name);
     const percents: [string, number, number][] = [
       ["melee crit", s.meleeCrit, f["meleeCrit"]!], ["spell crit", s.spellCrit, f["spellCrit"]!], ["ranged crit", s.rangedCrit, f["rangedCrit"]!],
-      ["melee hit", s.meleeHit, f["meleeHit"]!], ["spell hit", s.spellHit, f["spellHit"]!],
+      // GetCombatRatingBonus(CR_HIT_MELEE / CR_HIT_SPELL) is the rating's part only; the sheet's hit adds the MOD_HIT_CHANCE 54 and
+      // MOD_SPELL_HIT_CHANCE 55 auras (Player::UpdateMeleeHitChances / UpdateSpellHitChances, SS l.871–888), which the client does not
+      // show there. The first premade with such auras is the Frost DK's (S12a1 Task 1: Nerves of Cold Steel, Virulence, Heroic Presence).
+      ["melee hit", s.meleeHit - auraSum(s, 54), f["meleeHit"]!], ["spell hit", s.spellHit - auraSum(s, 55), f["spellHit"]!],
       ["dodge", s.dodge, f["dodge"]!], ["parry", s.parry, f["parry"]!], ["block", s.block, f["block"]!],
       // Mana regeneration only for a character with mana (the client's GetManaRegen reads it for anyone).
       ...(s.maxMana > 0 ? [["mana per 5 s casting", s.mp5Casting, f["mp5Casting"]!], ["mana per 5 s resting", s.mp5Resting, f["mp5Resting"]!]] as [string, number, number][] : []),
@@ -74,10 +82,19 @@ for (const { key, race } of REFERENCE) {
     // GetAttackTime 2599: the hasted field over m_modAttackSpeedPct, Unit.h l.923–927, both moved by each haste rating update's
     // ApplyPercentModFloatVar, U l.13129–13149, in that session's equip order). After a fresh login the Player applies his items in slot
     // order (_ApplyAllItemMods P l.7792–7839) and the server's range is the sheet's to the float (2600; re-read 6 Dec 2026).
-    if (MELEE_SPECS.has(key)) {
+    // deathknight:melee joins MELEE_SPECS only in S12a1 Task 7, so the fixture's range also asks for the check.
+    if (MELEE_SPECS.has(key) || f["minDamage"] !== undefined) {
       assert.ok(f["minDamage"] !== undefined && f["maxDamage"] !== undefined, "the fixture lacks the weapon's damage: node tools/parity-character.ts read " + key);
       assert.ok(Math.abs(s.mainHand!.minDamage - f["minDamage"]!) < 0.01, `min damage: ours ${s.mainHand!.minDamage}, the server's ${f["minDamage"]}`);
       assert.ok(Math.abs(s.mainHand!.maxDamage - f["maxDamage"]!) < 0.01, `max damage: ours ${s.mainHand!.maxDamage}, the server's ${f["maxDamage"]}`);
+    }
+    // A dual wielder's off hand (UnitDamage's third and fourth values, UNIT_FIELD_MINOFFHANDDAMAGE/MAXOFFHANDDAMAGE; S12a1 Task 1) and its
+    // expertise (GetExpertise's second value, PLAYER_OFFHAND_EXPERTISE; SS l.895–925 per hand).
+    if (f["minOffDamage"] !== undefined) {
+      assert.ok(s.offHand, "the fixture has an off hand, the sheet none");
+      assert.ok(Math.abs(s.offHand.minDamage - f["minOffDamage"]!) < 0.01, `off-hand min damage: ours ${s.offHand.minDamage}, the server's ${f["minOffDamage"]}`);
+      assert.ok(Math.abs(s.offHand.maxDamage - f["maxOffDamage"]!) < 0.01, `off-hand max damage: ours ${s.offHand.maxDamage}, the server's ${f["maxOffDamage"]}`);
+      assert.equal(Math.trunc(s.meleeExpertise[1]), f["offExpertise"], "off-hand expertise");
     }
   });
 }

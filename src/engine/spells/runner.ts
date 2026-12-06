@@ -60,7 +60,7 @@ import { unitRng } from "../rng.ts";
 import { gcdOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState, type Missile } from "./state.ts";
 import { auraOnCaster, cancelCast, castTriggered, checkCastable, inRange, isChanneled, isMoving, isTriggerEffect, land, launch, PERIODIC_AURAS, targetKind, tick, type TriggerAura } from "./cast.ts";
-import { canMeet, checkProcAura, PROC, procFlagsOf, procModelVictim, scriptOf } from "./procs.ts";
+import { canMeet, checkProcAura, PROC, procFlagsOf, procModelVictim } from "./procs.ts";
 import { applyAura, removeSpellMods } from "./auras.ts";
 import { exitCombat, initRunes, regenRunicPower } from "./runes.ts";
 import { canCast, lacksPower, planCast, targetFits, type Intent } from "./castable.ts";
@@ -518,6 +518,10 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  *   it (coarse). Still open against Rising Gods.
  */
 function checkKit(unit: Unit, kit: readonly number[]): void {
+  // Player::CastItemCombatSpell (P l.7430–7604): the weapons' type-1 enchants proc from white swings and melee spells. Not built before S12a2
+  // [Fable, 6 Dec 2026, the S12 design's Q3 and the S12a1 plan's Q1]: a runner holding one is refused. S12a2 removes this refusal in the
+  // task that builds CastItemCombatSpell.
+  if (unit.sheet!.weaponEnchantProcs.length) throw new Error(`${unit.name}: the weapon enchant procs ${unit.sheet!.weaponEnchantProcs.map((p) => p.spell).join(", ")} (Player::CastItemCombatSpell, P l.7430–7604) are not built (S12a2)`);
   const where = (what: string, run: () => void): void => {
     try { run(); } catch (error) { throw new Error(`${unit.name} (${unit.cls}:${unit.role}): ${what}: ${(error as Error).message}`); }
   };
@@ -557,7 +561,7 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
   };
   for (const id of kit) add(id, false, `kit spell ${id}`);
   for (const id of unit.sheet!.auras) where(`aura ${named(id)}`, () => {
-    if (scriptNamesOf(id).length) scriptOf(id);
+    for (const name of scriptNamesOf(id)) requireScript("aura", id, name, "aura");
     // A passive aura's periodic effect ticks only through its script's OnEffectPeriodic (passiveTimers): one without that
     // hook, or two such effects on one aura, is not built.
     const periodic = passivePeriodicEffects(id);

@@ -84,6 +84,8 @@ export interface ProcEvent {
   cast: CastContext | null;
   /** DamageInfo::GetDamage, or null without damage info (CAST, FINISH, a heal). */
   damage: number | null;
+  /** A white swing's hand (CalcDamageInfo::attackType: 0 the main hand, 1 the off hand); absent for a spell's event. */
+  hand?: 0 | 1;
   /** HealInfo::GetHeal of a heal's event (the heal after absorbs, before the overheal). */
   heal?: number;
   /** HealInfo::GetEffectiveHeal of a heal's event: the gain, set by Unit::HealBySpell (U l.8178–8179); absent where not given. */
@@ -137,25 +139,43 @@ export function candidatesOf(world: World, holder: Unit, heldOnly = false): Cand
 }
 
 /**
- * The aura's AzerothCore script for its procs, if it has one; an error when one of its scripts is not built. An aura with several
- * scripts (spell_script_names is a multimap, ObjectMgr.cpp l.6400: Blessing of Sanctuary's two) runs all of their hooks
- * (Aura::CallScriptCheckProcHandlers SA l.2330 and the proc handlers); at most one of them with proc hooks is built: two are an error.
+ * Every built script's proc hooks of one kind on the aura (S12a1 Task 8; Fable, 6 Dec 2026, the S12a1 plan's Q3): "check" is DoCheckProc,
+ * "proc" OnProc, a number OnEffectProc of that effect. Each runs inside its own script (hooks.ts inScript: its casts must be declared).
+ * spell_script_names is a multimap (ObjectMgr.cpp l.6400): Blessing of Sanctuary's two scripts, Rime's spell_dk_rime and
+ * spell_gen_no_offhand_proc.
+ * - Aura::CallScriptCheckProcHandlers (SA l.2758–2772) calls every loaded script's DoCheckProc and ANDs them without a short cut: each is
+ *   called even after one returned false, so a hook that draws from a random stream still draws. The result: whether all passed.
+ * - Every script's OnProc (CallScriptProcHandlers SA l.2810–2825, from TriggerProcOnEvent l.2439) and every script's OnEffectProc of the
+ *   effect (CallScriptEffectProcHandlers l.2840–2857, from AuraEffect::HandleProc SAE l.1310–1312) run; a PreventDefaultAction of any
+ *   prevents the default. The result: whether one prevented.
+ * - The order is spell_script_names' as exported [I]: the server loads one aura's scripts from an unordered query. It matters only when two
+ *   scripts both draw from a random stream, or both prevent, within one kind of hook: an error until such a pair is met, never an order
+ *   picked silently.
+ * Every script of the aura must be built (requireScript), with proc hooks or not.
  */
-export function scriptOf(spell: number): AuraScript | undefined {
-  const name = procScriptName(spell);
-  return name === undefined ? undefined : (requireScript("aura", spell, name, "aura") as AuraScript);
+function runProcScripts(world: World, c: Candidate, ev: ProcEvent, kind: "check" | "proc" | number): boolean {
+  const hooks: (readonly [string, (call: ProcCall) => unknown])[] = [];
+  for (const name of scriptNamesOf(c.spell)) {
+    const s = requireScript("aura", c.spell, name, "aura") as AuraScript;
+    const h = kind === "check" ? s.checkProc : kind === "proc" ? s.proc : s.effectProc?.[kind];
+    if (h) hooks.push([name, h as (call: ProcCall) => unknown]);
+  }
+  if (!hooks.length) return kind === "check";
+  const call = callOf(world, c, ev);
+  // The random streams a hook can draw from: the world's and every unit's (made on first use: a new one counts as a draw).
+  const streams = (): string => [world.rng, ...world.units.map((u) => u.rng)].map((r) => (r ? `${r.s}:${r.script?.length ?? ""}` : "-")).join(",");
+  let drew = 0, prevented = 0, pass = true;
+  for (const [name, h] of hooks) {
+    const before = hooks.length > 1 ? streams() : "";
+    const out = inScript(name, () => h(call));
+    if (hooks.length > 1 && streams() !== before) drew++;
+    if (kind === "check") { if (!out) pass = false; }
+    else if (out === "prevent") prevented++;
+  }
+  if (drew > 1 || prevented > 1)
+    throw new Error(`aura ${c.spell}: ${drew > 1 ? "two of its scripts draw" : "two of its scripts prevent the default"} in one hook (${hooks.map(([n]) => n).join(", ")}); the order of one aura's scripts (an unordered query on the server) is not built [I]`);
+  return kind === "check" ? pass : prevented > 0;
 }
-/** The name of the aura's script with proc hooks (the only script when it has one); every script of the aura must be built. */
-function procScriptName(spell: number): string | undefined {
-  const names = scriptNamesOf(spell);
-  if (names.length < 2) return names[0];
-  const scripts = names.map((n) => [n, requireScript("aura", spell, n, "aura") as AuraScript] as const);
-  const withProc = scripts.filter(([, x]) => x.checkProc || x.proc || x.effectProc);
-  if (withProc.length > 1) throw new Error(`aura ${spell}: several scripts with proc hooks (${withProc.map(([n]) => n).join(", ")}) are not built`);
-  return (withProc[0] ?? scripts[0]!)[0];
-}
-/** A hook of the aura's script, run as that script (hooks.ts inScript: its casts must be declared). */
-const hook = <T>(spell: number, run: () => T): T => inScript(procScriptName(spell)!, run);
 
 const cooldownStore = (c: Candidate): Record<number, number> => ((c.holder.ai.procCooldown ??= {}) as Record<number, number>);
 const cooldownOf = (c: Candidate): number => (c.held ? c.held.procCooldown ?? -Infinity : cooldownStore(c)[c.spell] ?? -Infinity);
@@ -231,10 +251,77 @@ function checkEffectProc(c: Candidate, e: EffectData, ev: ProcEvent): boolean {
 
 const stacksNotBuilt = (spell: number): never => { throw new Error(`aura ${spell}: stacks as charges (SA l.2460–2463) are not built`); };
 const passiveChargesNotBuilt = (spell: number): never => { throw new Error(`aura ${spell}: a passive aura with proc charges is not built`); };
-const equipmentNotBuilt = (spell: number): never => { throw new Error(`aura ${spell}: the equipment check of a passive item aura (SA l.2349–2387) is not built`); };
 /** The equipment check (SA l.2349–2387) applies: a player's passive item aura without SPELL_ATTR3_NO_PROC_EQUIP_REQUIREMENT. */
 const needsEquipment = (record: SpellRecord, player: boolean): boolean =>
   recordHasAttr(record, ATTR.PASSIVE) && player && record.itemClass !== -1 && !recordHasAttr(record, NO_PROC_EQUIP_REQUIREMENT);
+/** ITEM_CLASS_WEAPON 2, ITEM_CLASS_ARMOR 4 (ItemTemplate.h). */
+const ITEM_CLASS = { WEAPON: 2, ARMOR: 4 } as const;
+/** An armor-class equipment check (the off hand's shield, SA l.2377–2381) is not built: no runner's proc aura asks for one. */
+const shieldCheckNotBuilt = (spell: number): never => { throw new Error(`aura ${spell}: the shield check of a passive armor-class proc aura (SA l.2377–2381) is not built`); };
+/** Player::IsInFeralForm (Unit.h l.1982–1986): cat 1, bear 5, dire bear 8, ghost wolf 16 (UnitDefines.h l.73–88). */
+const FERAL_FORMS: ReadonlySet<number> = new Set([1, 5, 8, 16]);
+/** INVTYPE_WEAPON 13, INVTYPE_WEAPONMAINHAND 21, INVTYPE_WEAPONOFFHAND 22 (ItemTemplate.h). */
+const INVTYPE = { WEAPON: 13, WEAPONMAINHAND: 21, WEAPONOFFHAND: 22 } as const;
+
+/**
+ * DamageInfo::GetAttackType of the event (0 BASE_ATTACK, 1 OFF_ATTACK, 2 RANGED_ATTACK), or null without a DamageInfo (CAST and
+ * FINISH phases, a heal: `damage` null):
+ * - a white swing: its hand (DamageInfo(CalcDamageInfo), U l.126–128, dmgInfo.attackType);
+ * - a DoT tick (no cast): BASE_ATTACK (DamageInfo's first constructor, U l.106–108);
+ * - a cast's damage: Spell::m_attackType (S l.629–647, passed at S l.2964, l.2985): melee the off hand with
+ *   SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON, else the main hand; ranged RANGED_ATTACK for a ranged weapon spell, else BASE_ATTACK;
+ *   any other class RANGED_ATTACK with SPELL_ATTR2_AUTO_REPEAT (wands), else BASE_ATTACK.
+ */
+function eventAttackType(ev: ProcEvent): 0 | 1 | 2 | null {
+  if (ev.damage === null) return null;
+  if (!ev.spell) {
+    if (ev.hand === undefined) throw new Error(`a white swing's proc event without its hand (procMelee, procModelMelee)`);
+    return ev.hand;
+  }
+  if (!ev.cast) return 0;
+  const spell = ev.spell;
+  if (spell.cast.dmgClass === DMG_CLASS.MELEE) return hasAttr(spell, ATTR.REQUIRES_OFF_HAND_WEAPON) ? 1 : 0;
+  if (spell.cast.dmgClass === DMG_CLASS.RANGED) return isRangedWeaponSpell(spell) ? 2 : 0;
+  return hasAttr(spell, AUTO_REPEAT) ? 2 : 0;
+}
+
+/**
+ * Item::IsFitToSpellRequirements (Item.cpp l.878–912) for an equipped weapon: the class, the subclass mask (0 any), the inventory
+ * type mask (0 any), INVTYPE_WEAPON accepted for a main- or off-hand mask (l.902–906). The vellum case (l.884–888) is for
+ * enchanting spells only, never a proc aura's.
+ */
+function weaponFits(record: SpellRecord, w: { subclass: number; inventoryType: number }): boolean {
+  if (record.itemClass !== -1) {
+    if (record.itemClass !== ITEM_CLASS.WEAPON) return false;
+    if (record.itemSubclassMask !== 0 && (record.itemSubclassMask & (1 << w.subclass)) === 0) return false;
+  }
+  if (record.itemInventoryMask !== 0) {
+    if (w.inventoryType === INVTYPE.WEAPON && (record.itemInventoryMask & ((1 << INVTYPE.WEAPONMAINHAND) | (1 << INVTYPE.WEAPONOFFHAND)))) return true;
+    if ((record.itemInventoryMask & (1 << w.inventoryType)) === 0) return false;
+  }
+  return true;
+}
+
+/**
+ * Aura::GetProcEffectMask's equipment check (SA l.2349–2387) for a player's passive item aura (needsEquipment): a weapon-class
+ * aura never procs in a feral form (l.2360–2361); else its item is the weapon of the event's attack type (eventAttackType: the main
+ * hand, the off hand, or the ranged slot, l.2363–2376), none without a DamageInfo; an armor-class aura's the off hand's shield
+ * (l.2377–2381, not built); any other class has no item. No item, or one that does not fit the aura's requirements
+ * (Item::IsFitToSpellRequirements), and the aura does not proc (l.2383–2384). The sheet's weapons are usable and never broken
+ * (GetUseableItemByPos, Item::IsBroken: the engine has no durability). A ranged weapon (RANGED_ATTACK) is not built.
+ */
+function equipmentFits(c: Candidate, ev: ProcEvent): boolean {
+  const sheet = c.holder.sheet;
+  if (!sheet) throw new Error(`${c.holder.name}: aura ${c.spell}'s equipment check needs the holder's sheet`);
+  if (c.record.itemClass === ITEM_CLASS.ARMOR) shieldCheckNotBuilt(c.spell);
+  if (c.record.itemClass !== ITEM_CLASS.WEAPON) return false;
+  if (FERAL_FORMS.has(sheet.form)) return false;
+  const type = eventAttackType(ev);
+  if (type === null) return false;
+  if (type === 2) throw new Error(`aura ${c.spell}: the equipment check at a ranged attack (the ranged slot's weapon, SA l.2371–2373) is not built`);
+  const weapon = type === 0 ? sheet.mainHand : sheet.offHand;
+  return weapon !== null && weaponFits(c.record, weapon);
+}
 
 /** ITEM_SUBCLASS_MASK_WEAPON_RANGED (ItemTemplate.h l.367–369): bow 2, gun 3, thrown 16, crossbow 18. */
 const WEAPON_RANGED_MASK = (1 << 2) | (1 << 3) | (1 << 16) | (1 << 18);
@@ -297,13 +384,13 @@ function procEffectMask(world: World, c: Candidate, ev: ProcEvent): number {
     if (!ev.cast || !ev.cast.applied.includes(c.key)) return 0;
   // Conditions (l.2323–2327): ConditionSourceInfo(actor, actionTarget). Then the script's DoCheckProc (l.2330).
   if (!conditionsMet(c.spell, ev)) return 0;
-  const script = scriptOf(c.spell);
-  if (script?.checkProc && !hook(c.spell, () => script.checkProc!(callOf(world, c, ev)))) return 0;
+  if (!runProcScripts(world, c, ev, "check")) return 0;
   let mask = 0;
   for (const e of record.effects)
     if (AURA_EFFECTS.has(e.effect) && e.aura && !(entry.disableEffects & (1 << e.i)) && checkEffectProc(c, e, ev)) mask |= 1 << e.i;
   if (!mask) return 0;
-  if (needsEquipment(record, c.holder.kind === "player")) equipmentNotBuilt(c.spell);
+  // The equipment check (l.2349–2387).
+  if (needsEquipment(record, c.holder.kind === "player") && !equipmentFits(c, ev)) return 0;
   return rollChance(unitRng(world, c.holder), procChance(c, ev)) ? mask : 0;
 }
 
@@ -449,12 +536,10 @@ function trigger(world: World, mask: number, c: Candidate, ev: ProcEvent): void 
   // Removed since it was prepared (U l.12619–12620).
   if (c.held && !c.holder.auras.includes(c.held)) return;
   withCantProc(c.holder, recordHasAttr(c.record, INSTANT_TARGET_PROCS), () => {
-    const script = scriptOf(c.spell), call = callOf(world, c, ev);
-    if ((script?.proc ? hook(c.spell, () => script.proc!(call)) : undefined) !== "prevent")
+    if (!runProcScripts(world, c, ev, "proc"))
       for (const e of c.record.effects) {
         if (!(mask & (1 << e.i))) continue;
-        const effectProc = script?.effectProc?.[e.i];
-        if (effectProc && hook(c.spell, () => effectProc(call)) === "prevent") continue;
+        if (runProcScripts(world, c, ev, e.i)) continue;
         outsideScripts(() => defaultProc(world, c, e, ev));
       }
     // ConsumeProcCharges: the last charge spent removes it (Aura::Remove, AURA_REMOVE_BY_DEFAULT).
@@ -493,10 +578,10 @@ export function checkProcAura(id: number, passive: boolean, player: boolean): nu
   for (const row of rows) if (!recordOf(row.value1)) throw new Error(`aura ${id}: its proc condition's aura ${row.value1} is not exported (node tools/character-data.ts)`);
   reqExpOrHonor(entry);
   stealth(id, record);
-  scriptOf(id);
+  for (const n of scriptNamesOf(id)) requireScript("aura", id, n, "aura");
   if (entry.attributes & ATTR_P.USE_STACKS_FOR_CHARGES) stacksNotBuilt(id);
   if (passive && entry.charges) passiveChargesNotBuilt(id);
-  if (needsEquipment(record, player)) equipmentNotBuilt(id);
+  if (needsEquipment(record, player) && record.itemClass === ITEM_CLASS.ARMOR) shieldCheckNotBuilt(id);
   const triggers: number[] = [];
   for (const e of record.effects) {
     if (!AURA_EFFECTS.has(e.effect) || !e.aura || entry.disableEffects & (1 << e.i)) continue;
@@ -765,7 +850,19 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 428
   53408, 20271, 53407, 20184, 20185, 20186, 31804, 54158, 68055, 21183, 54498, 54499, 42463, 31803, 26017, 48952, 20132, 61411, 53595, 48819, 48827, 48801, 48817, 48806, 63529, 62124, 67485, 31790, 31789, 31980, 54428, 31786, 63521,
   53601, 58597, 64205, 48788, 498, 66235, 66233, 25771, 61987, 61988, 70940, 70760, 67371, 64568, 64569,
   48066, 6788, 48071, 48063, 59891, 56160, 47755, 63654, 63653, 63655, 63652, 48120, 48173, 48068, 48072, 47930, 70772, 47753,
-  53007, 52988, 52985, 53003, 53000, 48113, 48111, 33110, 41637, 33206, 10060, 14751, 64843, 64844, 64901, 64904, 988, 552, 10872, 48168, 45242, 71584]);
+  53007, 52988, 52985, 53003, 53000, 48113, 48111, 33110, 41637, 33206, 10060, 14751, 64843, 64844, 64901, 64904, 988, 552, 10872, 48168, 45242, 71584,
+  // The Frost DK (S12a1), each checked against its effects' targets: Obliterate 51425 (e0–e2 at TARGET_UNIT_TARGET_ENEMY 6: negative),
+  // Frost Strike 55268 (e0, e1 at 6: negative); Threat of Thassarian's off-hand strikes (spell_dk_threat_of_thassarian, every effect at 6:
+  // negative): Obliterate 66974 (e0–e2), Frost Strike 66962 (e0, e1), Blood Strike 66979 (e0, e1), Death Strike 66953 (e0–e2), Rune Strike
+  // 66217 (e0 WEAPON_PERCENT_DAMAGE, e1), Plague Strike 66216 (e0, e1); Howling Blast 51411 (e0 DUMMY at 6, e1 SCHOOL_DAMAGE at
+  // TARGET_DEST_TARGET_ENEMY 53 / TARGET_UNIT_DEST_AREA_ENEMY 16: negative); Killing Machine's buff 51124 (e0 ADD_FLAT_MODIFIER at the
+  // caster 1: positive), Chill of the Grave's 50480 (e0 ENERGIZE at the caster 1: positive), Freezing Fog 59052 (e0 ADD_PCT_MODIFIER at the
+  // caster 1: positive).
+  51425, 55268, 66974, 66962, 66979, 66953, 66217, 66216, 51411, 51124, 50480, 59052,
+  // S12a2 Task 1: Unbreakable Armor 51271 (e0 MOD_RESISTANCE_PCT 101 +25 and e1 MOD_TOTAL_STAT_PERCENTAGE 137 +20, both at TARGET_UNIT_CASTER 1,
+  // read from the export; neither aura is in the switch, SI l.3113–3260): positive. Attributes 0x40010 (no AURA_IS_DEBUFF), no Mechanic; no
+  // spell_custom_attr row (checked 6 Dec 2026).
+  51271]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).
@@ -929,7 +1026,7 @@ export function procMelee(world: World, attacker: Unit, victim: Unit, hand: 0 | 
   const fullAbsorb = !!r.absorbed && r.damage === 0;
   const hitMask = (r.blocked ? HIT.BLOCK : 0) | (r.fullBlock ? HIT.FULL_BLOCK : 0) | (r.absorbed ? HIT.ABSORB : 0) | (r.outcome === "miss" ? HIT.MISS : r.outcome === "dodge" ? HIT.DODGE : r.outcome === "parry" ? HIT.PARRY
     : r.fullBlock || fullAbsorb ? 0 : r.outcome === "crit" ? HIT.CRITICAL : HIT.NORMAL);
-  const base = { actor: attacker, target: victim, spellTypeMask: r.damage > 0 ? TYPE.DAMAGE : 0, phase: PHASE.HIT, hitMask, spell: null, school, cast: null, damage: r.damage, at };
+  const base = { actor: attacker, target: victim, spellTypeMask: r.damage > 0 ? TYPE.DAMAGE : 0, phase: PHASE.HIT, hitMask, spell: null, school, cast: null, damage: r.damage, hand, at };
   raise(world, { ...base, typeMask: P.DONE_MELEE_AUTO_ATTACK | (hand ? P.DONE_OFFHAND_ATTACK : P.DONE_MAINHAND_ATTACK) },
     { ...base, typeMask: P.TAKEN_MELEE_AUTO_ATTACK | (r.damage > 0 ? P.TAKEN_DAMAGE : 0) });
 }
@@ -961,7 +1058,7 @@ export function procModelMelee(world: World, attacker: Unit, victim: Unit, r: { 
   const fullAbsorb = r.absorbed > 0 && r.damage === 0;
   const base = { actor: attacker, target: victim, spellTypeMask: r.damage > 0 ? TYPE.DAMAGE : 0, phase: PHASE.HIT,
     // MELEE_HIT_CRIT gives CRITICAL in place of NORMAL, neither when the damage is nullified (a full absorb) (DamageInfo U l.150–177).
-    hitMask: (r.absorbed ? HIT.ABSORB : 0) | (fullAbsorb ? 0 : r.crit ? HIT.CRITICAL : HIT.NORMAL), spell: null, school: 1, cast: null, damage: r.damage, at };
+    hitMask: (r.absorbed ? HIT.ABSORB : 0) | (fullAbsorb ? 0 : r.crit ? HIT.CRITICAL : HIT.NORMAL), spell: null, school: 1, cast: null, damage: r.damage, hand: 0 as const, at };
   raise(world, { ...base, typeMask: done }, { ...base, typeMask: P.TAKEN_MELEE_AUTO_ATTACK | (r.damage > 0 ? P.TAKEN_DAMAGE : 0) }, actorSide);
 }
 
