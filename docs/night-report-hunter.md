@@ -39,7 +39,7 @@ commits S8a1.
   attackPowerFields, spellPower, healingPower, block, blockValue, dodge, parry, realDodge, realParry, maxMana, maxHealth, armor.
 - `castItemCombatSpell` is not merged either (S12a2's later tasks); the premade's item procs stay in LATER (Q5).
 
-## S8a1: what was built (Tasks 1–14, 16; Task 15 blocked)
+## S8a1: what was built (Tasks 1–16)
 
 One line per task; the tests are `tests/engine-hun-*.test.ts`.
 
@@ -69,7 +69,10 @@ One line per task; the tests are `tests/engine-hun-*.test.ts`.
 13. **Wild Quiver, Improved Steady Shot** (engine-hun-quiver): nothing unbuilt beyond positivity entries.
 14. **Chimera Shot** (engine-hun-chimera): spell_hun_chimera_shot's Serpent branch; auras.ts `recalculateEffect` (ChangeAmount of a
     PERIODIC_DAMAGE effect); Viper and Scorpid branches throw [Q6].
-15. **Track Undead — not done (blocked).** See "Open points".
+15. **Track Undead and Improved Tracking** (engine-hun-tracking; 7 Dec 2026, after Docker Desktop came back): 19884 held from the build
+    (specs.ts `self` and `held` [61847, 19884], KITS += 19884); AURAS_BUILT += TRACK_CREATURES 44 (inert: the client's tracking) and
+    MOD_DAMAGE_DONE_VERSUS 168 (already read by melee.ts meleeDamageDone and damage.ts pctDone); POSITIVITY_CHECKED += 19884 (positive);
+    Aimed Shot at Marrowgar 3045, at the dummy 2900.
 16. **The kit** (engine-hun-kit): `LATER` in tests/hunter-helpers.ts; the kit enables with the whole sheet but LATER; each LATER aura but
     61848 is refused on its own.
 
@@ -110,15 +113,15 @@ One line per task; the tests are `tests/engine-hun-*.test.ts`.
 - **Task 16:** LATER gains the Glyph of Mend Pet 57870 (spell_hun_glyph_of_mend_pet, HUN l.1475–1499: a pet's Mend Pet ticks, casting
   57894; the plan's Gap 11). 61848 is not on a runner's sheet (dropped with its held Dragonhawk) but is held through 61847: the kit test
   excludes it from the "refused alone" check.
+- **Task 15:** Track Undead's MOD_DAMAGE_DONE_VERSUS has MiscValue **127** in Spell.dbc (types 1–7, read with tools/spell-dump.ts), not
+  the undead bit alone as the plan says: Improved Tracking's +5 % applies to every trained creature of types 1–7 (the humanoid Cult
+  Fanatics and Adherents too, the beast Blood Beasts too), never to the mechanical dummy (type 9) or Coldflame (10). The test's Marrowgar
+  is read with `world.boss = "marrowgar"`: both he and the dummy are of unit kind "boss", so the world's module picks the creature data.
 
 ## Open points
 
-1. **Task 15 (Track Undead 19884, Improved Tracking) is not done.** `node tools/character-data.ts` needs the AzerothCore database container
-   and Docker Desktop was not running on this machine (the engine pipe was missing); I did not start it (shared machine, other agents,
-   reference containers). 19884 is not in characters.json, so it cannot be held or put in the kit. What it needs: specs.ts
-   `held: [61847, 19884]`, `self: [61847, 19884]`, KITS += 19884; cast.ts AURAS_BUILT += TRACK_CREATURES 44 ("inert: the client's
-   tracking"); procs.ts POSITIVITY_CHECKED += 19884; character-data; then the test below; then the kit test's list gains 19884. The export
-   already gives the creature types (below), and melee.ts `creatureTypeMask` reads them.
+1. Task 15 was blocked on 6 Dec (Docker Desktop not running, so no `node tools/character-data.ts`); finished on 7 Dec once the database
+   container was back.
 2. The retry interval after a failed Auto Shot check: the engine step, 50 ms [Q1, I]; S8b decides.
 3. The shot after a blocking cast at the same ms: the cast's end first [Q7, ours].
 4. The hunter's melee timers: written (Auto Shot resets BASE and OFF), never read.
@@ -148,8 +151,7 @@ One line per task; the tests are `tests/engine-hun-*.test.ts`.
 | 38508 | Blood Beast | 1 (beast) | no |
 | 28242 | Risen Reaver (reference capture) | 6 | yes (flags_extra 64: NO_XP, so no Rapid Killing) |
 
-Task 15's test, as drafted (`tests/engine-hun-tracking.test.ts`): Track Undead held, its effect 1 = 0 + 5 with misc 1 << 5; Aimed Shot at
-Marrowgar with k = 2162 → int32(2590 × 1.05 × 1.12) = 3045, at the dummy 2900; creatureTypeMask 1 << 5 and 1 << 8.
+Track Undead's +5 % (misc 127, types 1–7) therefore reaches every row above but the dummy (9) and Coldflame (10).
 
 ## Gaps (the plan's list, updated by the tasks)
 
@@ -170,10 +172,6 @@ Kind / where it would be added / source.
 10. The hunter's charm row — spec "The hunter's charm row"; P l.15893–16004, U l.1371–1376, PAI l.493–560.
 11. Mend Pet, Call Pet, Revive Pet and their glyphs; **the Glyph of Mend Pet 57870 is now in LATER** (spell_hun_glyph_of_mend_pet, HUN
     l.1475–1499, casting 57894); the Glyph of Feign Death 57903.
-
-**Deferred to S8a1's own end (new):**
-- **Track Undead 19884 and Improved Tracking (Task 15)** — specs.ts held/self/KITS, cast.ts AURAS_BUILT 44, procs.ts positivity, the test;
-  needs `node tools/character-data.ts` with the database (Open point 1).
 
 **Deferred to S8b:**
 12. The whole ranged path against the reference server — S8b captures 1, 2.
@@ -206,8 +204,17 @@ Kind / where it would be added / source.
 ## Checks (final, 7 Dec 2026)
 
 - `npx tsc --noEmit -p .`: exit 0.
-- `node tools/golden.ts`: `all 36 runs identical` (after every task: 1–14 and 16).
-- `npm test`: 2297 tests, 2294 pass, 0 fail (2 skipped, 1 todo); the perf file (criterion 2, a 30 s scenario under 0.3 s) passed in this run.
+- `node tools/golden.ts`: `all 36 runs identical` (after every task, 1–16).
+- `npm test` (6 Dec, Tasks 0–14 and 16): 2297 tests, 2294 pass, 0 fail (2 skipped, 1 todo); the perf file passed.
+- Task 15 (7 Dec): see "Task 15 checks" below.
   Earlier runs under load failed it only (Tasks 1–3: 2891, 9471, 15522 ms; Task 11: 3507 ms).
 - Line endings: every staged file is LF.
-- Not verified: anything against the reference server (S8b); the running browser (Ocnan stays a model until S8c1); Task 15.
+- Not verified: anything against the reference server (S8b); the running browser (Ocnan stays a model until S8c1).
+
+## Task 15 checks (7 Dec 2026)
+
+- `node tools/character-data.ts` (with .env.example's variables for that command): 999 spells.
+- `npx tsc --noEmit -p .`: exit 0. `node tools/golden.ts`: `all 36 runs identical`.
+- `npm test`: 2299 tests, 2296 pass, 0 fail (2 skipped, 1 todo); the perf file failed alone under the machine's load (criterion 2: 6673 ms
+  for the 30 s scenario, limit 0.3 s), not chased.
+- Line endings: every staged file is LF.

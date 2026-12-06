@@ -1,12 +1,11 @@
 // S8a1 Task 16: the S8a1 kit enables with every proc and script aura of the premade's sheet but the S8a2 ones (LATER) [Q 5].
-// Track Undead 19884 (Task 15) is not in it yet: Task 15 waits for tools/character-data.ts (docs/night-report-hunter.md).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { KITS } from "../src/engine/character/specs.ts";
 import { hunterLab, hunterSheet, LATER } from "./hunter-helpers.ts";
 
 test("the kit is S8a1's", () => {
-  assert.deepEqual([...KITS["hunter:hunter"]!].sort((a, b) => a - b), [75, 3045, 23989, 34074, 49001, 49045, 49048, 49050, 49052, 53209, 53338, 61006, 61847].sort((a, b) => a - b));
+  assert.deepEqual([...KITS["hunter:hunter"]!].sort((a, b) => a - b), [75, 3045, 19884, 23989, 34074, 49001, 49045, 49048, 49050, 49052, 53209, 53338, 61006, 61847].sort((a, b) => a - b));
 });
 
 test("enableCaster's kit check passes with the whole sheet but LATER", () => {

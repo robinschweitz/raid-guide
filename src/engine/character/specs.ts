@@ -35,8 +35,9 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   "paladin:tank": { spec: "protection", premade: 1, self: [25780, 31801, 5502] }, // Righteous Fury, Seal of Vengeance, Sense Undead [Fable, 5 Dec 2026]
   "paladin:healer": { spec: "holy", premade: 0, self: [] },
   "paladin:melee": { spec: "retribution", premade: 2, self: [] },
-  // Aspect of the Dragonhawk, held on a runner (S8a1 Task 10, Inner Fire's pattern): Viper can replace it and it can come back.
-  "hunter:hunter": { spec: "marksmanship", premade: 1, self: [61847], held: [61847] },
+  // Aspect of the Dragonhawk, held on a runner (S8a1 Task 10, Inner Fire's pattern): Viper can replace it and it can come back. Track
+  // Undead, held from the build too (S8a1 Task 15) [Fable, 6 Dec 2026, Q13]: every trained boss is undead (creature_template type 6).
+  "hunter:hunter": { spec: "marksmanship", premade: 1, self: [61847, 19884], held: [61847, 19884] },
   "rogue:melee": { spec: "combat", premade: 1, self: [] },
   "priest:healer": { spec: "discipline", premade: 0, self: [48168], held: [48168] }, // Inner Fire, held on a runner (S7a2 Task 10)
   "priest:ranged": { spec: "shadow", premade: 2, self: [48168, 15473] },   // Inner Fire, Shadowform
@@ -213,8 +214,8 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // The Marksmanship Hunter (S8a1, docs/superpowers/plans/2026-12-07-hunter-s8a1.md), grown task by task: Auto Shot 75 (Task 1), Aimed Shot 49050 (Task 3), Steady Shot 49052
   // (Task 4), Arcane Shot 49045, Multi-Shot 49048, Kill Shot 61006 (Task 6), Serpent Sting 49001 (Task 8), Hunter's Mark 53338 (Task 9),
   // Aspect of the Dragonhawk 61847 and Aspect of the Viper 34074 (Task 10), Rapid Fire 3045 and Readiness 23989 (Task 11), Chimera Shot
-  // 53209 (Task 14). Ocnan stays on the model until S8c1.
-  "hunter:hunter": [75, 49050, 49052, 49045, 49048, 61006, 49001, 53338, 61847, 34074, 3045, 23989, 53209],
+  // 53209 (Task 14), Track Undead 19884 (Task 15). Ocnan stays on the model until S8c1.
+  "hunter:hunter": [75, 49050, 49052, 49045, 49048, 61006, 49001, 53338, 61847, 34074, 3045, 23989, 53209, 19884],
 };
 
 /**

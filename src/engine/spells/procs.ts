@@ -904,7 +904,9 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 428
   // S8a1 Task 14: Chimera Shot 53209 (e0 SCRIPT_EFFECT, e1 NORMALIZED_WEAPON_DMG, e2 WEAPON_PERCENT_DAMAGE, all at TARGET_UNIT_TARGET_ENEMY 6;
   // attributes 0x10002) and Chimera Shot - Serpent 53353 (e0 SCHOOL_DAMAGE at 6; attributes 0x10000): no AURA_IS_DEBUFF, no Mechanic, no
   // spell_custom_attr row (read 6 Dec 2026): negative.
-  49050, 75, 49052, 49045, 49048, 61006, 49001, 53338, 61847, 34074, 34075, 6150, 3045, 23989, 35099, 63468, 53254, 53220, 53209, 53353]);
+  // S8a1 Task 15: Track Undead 19884 (e0 TRACK_CREATURES 44 misc 6, e1 MOD_DAMAGE_DONE_VERSUS 168 at 0, both at TARGET_UNIT_CASTER 1;
+  // attributes 0x9040010, no AURA_IS_DEBUFF, no Mechanic; no spell_custom_attr row, read 7 Dec 2026): positive.
+  49050, 75, 49052, 49045, 49048, 61006, 49001, 53338, 61847, 34074, 34075, 6150, 3045, 23989, 35099, 63468, 53254, 53220, 53209, 53353, 19884]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).

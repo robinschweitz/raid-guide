@@ -202,7 +202,11 @@ export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMM
   AURA.MOD_STALKED, AURA.RANGED_ATTACK_POWER_ATTACKER_BONUS,
   // MOD_RANGED_ATTACK_POWER 124 (Aspect of the Dragonhawk 61847 held, S8a1 Task 10): folded by character/held.ts (SAE l.4932–4943). MOD_RANGED_HASTE
   // 140 (above) is read by the ranged timer (swing.ts attackSpeedOf) and the ranged cast time (damage.ts castTimeOf) too (Quick Shots 6150).
-  AURA.MOD_RANGED_ATTACK_POWER]);
+  AURA.MOD_RANGED_ATTACK_POWER,
+  // Track Undead 19884 held (S8a1 Task 15): TRACK_CREATURES 44 is inert here (HandleAuraTrackCreatures SAE: the client's minimap tracking,
+  // PLAYER_TRACK_CREATURES), and MOD_DAMAGE_DONE_VERSUS 168 is read by melee.ts meleeDamageDone (MeleeDamageBonusDone U l.10046–10050) and
+  // damage.ts pctDone (SpellDamageBonusDone U l.8261–8265) against the victim's creature type mask.
+  44, AURA.MOD_DAMAGE_DONE_VERSUS]);
 
 /**
  * The DUMMY effects whose Spell::EffectDummy (SE l.691–806) does nothing, by "spell:index", each checked: no case of its family
