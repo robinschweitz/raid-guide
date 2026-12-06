@@ -144,7 +144,7 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
       // nothing without one): its presses come through clientInput.ts (S2c2 Task 4). A class and role without a kit (specs.ts
       // KITS: S2 builds the Blood Death Knight, S1 the Fire Mage, S3 the Restoration Druid), or whose human HUD is not built (specs.ts
       // HUMAN_SPECS), plays without spells: it moves, and nothing else.
-      if (KITS[`${unit.cls}:${unit.role}`] && HUMAN_SPECS.has(`${unit.cls}:${unit.role}`)) enableCaster(unit, world.time);
+      if (KITS[`${unit.cls}:${unit.role}`] && HUMAN_SPECS.has(`${unit.cls}:${unit.role}`)) enableCaster(unit, world.time, world);
     }
   }
   // The spell runner's bots (casters.ts): after the human's slot is known, which enableCasters skips.

@@ -52,23 +52,24 @@ import "./scripts/index.ts";
 import type { Unit, World } from "../types.ts";
 import { emit, inWorld, type System } from "../world.ts";
 import { removeAuraEntry } from "../combat.ts";
-import { AURA_EFFECTS, EFFECT, isAbsentSpell, isNextMeleeSpell, moduleSpellInfo, POWER, procOf, recordOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
-import { auraScripts, inScript, requireScript, takenHooks } from "./hooks.ts";
+import { AURA_EFFECTS, isAbsentSpell, isNextMeleeSpell, moduleSpellInfo, POWER, procOf, recordOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
+import { auraScripts, inScript, provisionHooks, requireScript, takenHooks } from "./hooks.ts";
 import { AURA, auraKey, heldSum, type CastContext } from "./mods.ts";
-import { KITS, MELEE_SPECS } from "../character/specs.ts";
+import { KITS, MELEE_SPECS, SPECS } from "../character/specs.ts";
+import { unitRng } from "../rng.ts";
 import { gcdOf, powerCostOf } from "./damage.ts";
-import { casterState, type CasterState } from "./state.ts";
-import { auraOnCaster, cancelCast, castTriggered, checkCastable, inRange, isMoving, land, launch, PERIODIC_AURAS, targetKind, tick, type TriggerAura } from "./cast.ts";
+import { casterState, type CasterState, type Missile } from "./state.ts";
+import { auraOnCaster, cancelCast, castTriggered, checkCastable, inRange, isChanneled, isMoving, isTriggerEffect, land, launch, PERIODIC_AURAS, targetKind, tick, type TriggerAura } from "./cast.ts";
 import { canMeet, checkProcAura, PROC, procFlagsOf, procModelVictim, scriptOf } from "./procs.ts";
-import { removeSpellMods } from "./auras.ts";
+import { applyAura, removeSpellMods } from "./auras.ts";
 import { exitCombat, initRunes, regenRunicPower } from "./runes.ts";
 import { canCast, lacksPower, planCast, targetFits, type Intent } from "./castable.ts";
 import { checkTimersSuspended, initMelee, runSwing, swingDue } from "./swing.ts";
 // The stamina aura held in the fight registers its aura hooks (S2c1 Task 8).
 import "./stamina.ts";
 // The held auras that move a runner's sheet (S6a Task 2): its listener registers at import.
-import "../character/held.ts";
-import { EFFECT_CASTS, SPECIFIC_MOD_CASTS } from "./scripts/casts.ts";
+import { refreshHeld, remadeSheet } from "../character/held.ts";
+import { AURA_CASTS, EFFECT_CASTS, SPECIFIC_MOD_CASTS } from "./scripts/casts.ts";
 // Aura::HandleAuraSpecificMods' cases (S7a1 Task 5): its listener registers at import.
 import "./specificMods.ts";
 import { removeArea, tickArea, updateTargets } from "./area.ts";
@@ -77,6 +78,8 @@ import { isPeriodicDamage, modelHeal, moduleDamage } from "./taken.ts";
 import { absorbDamage } from "./absorb.ts";
 import { creatureSpellStrike, creatureSwing } from "./melee.ts";
 import { executableAt, handleAttack, handleAttackStop, handleCancelCast, handleCastRequest, processSpellQueue } from "./spellQueue.ts";
+// The S5 provision hooks (raidBuffs.ts registers provisionHooks, S7a2 Task 13): loaded wherever a runner can proc.
+import "../raidBuffs.ts";
 
 // The runner's taken path for damage and heals from outside it (spells/taken.ts, stage S2c1): combat.ts dealDamage and heal
 // branch on a runner unit through these; combat.ts strike reaches the creatures' exact melee at players (melee.ts) through the
@@ -105,11 +108,20 @@ export type Decider = (world: World, unit: Unit, at: number) => Intent | null;
  * Gives a player the runner's state and its mana (the sheet's), so it casts from `at` on. Its kit (KITS by
  * class and role) is checked here: a kit spell with an effect the runner does not build is an error now,
  * not at its first cast.
+ * A spec with `held` self buffs (specs.ts SpecDef.held; Inner Fire 48168, S7a2 Task 10 [Fable, 6 Dec 2026, Q5]) needs the world: its sheet
+ * becomes the runner's (CharacterInput.runner: without them; the candidate list keeps the old sheet's filter, a lab's `keep`, as
+ * refreshHeld keeps `auras`), then each is applied as her own aura from the build (auras.ts applyAura: its amounts, charges and duration
+ * from her spell mods, as a cast's) and the held effects fold into the sheet (character/held.ts refreshHeld).
  */
-export function enableCaster(unit: Unit, at = 0): void {
+export function enableCaster(unit: Unit, at = 0, world?: World): void {
   if (!unit.sheet) throw new Error(`${unit.name} has no sheet; the runner needs one`);
   const kit = KITS[`${unit.cls}:${unit.role}`];
   if (!kit) throw new Error(`${unit.name} (${unit.cls}:${unit.role}) has no kit in src/engine/character/specs.ts KITS; the runner cannot cast for it`);
+  const held = unit.role ? SPECS[`${unit.cls}:${unit.role}`]?.held ?? [] : [];
+  if (held.length) {
+    if (!world) throw new Error(`enableCaster(${unit.name}): the held self buffs need the world`);
+    unit.sheet = remadeSheet(unit.name, unit.sheet, { ...unit.sheet.input, runner: true });
+  }
   checkKit(unit, kit);
   // The power by class (ChrClasses.dbc DisplayPower): a Death Knight's runic power starts at 0 (P l.13829 InitRunes; its
   // maximum the sheet's), the others' mana full. Rage and energy are not built.
@@ -120,6 +132,8 @@ export function enableCaster(unit: Unit, at = 0): void {
     powerType: runic ? POWER.RUNIC_POWER : POWER.MANA, runes: runic ? initRunes(at) : null, powerTickAt: at + 2000, powerFraction: 0, inCombat: false,
     melee: initMelee(unit, at), areas: [], areaAuras: [], passiveTicks: passiveTimers(unit, at), requests: [], spellQueue: [], client: { targeting: null } };
   unit.ai.caster = state;
+  for (const id of held) applyAura(world!, unit, unit, spellInfo(id), at, unitRng(world!, unit));
+  if (held.length) refreshHeld(world!, unit, at);
 }
 
 /**
@@ -457,7 +471,8 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  * - Holy Wrath's TargetCreatureType 36 is left out of the client's range test, as 0x809610 never measures a unit for a spell whose mask
  *   takes none (clientTargets.ts rangeSpellOf); the creature types stay unfed for every other spell.
  *
- * Open points S7a1 adds (docs/superpowers/plans/2026-12-06-disc-priest-s7a1.md; Stalorent stays on the model until S7c1):
+ * Open points S7a1 and S7a2 add (docs/superpowers/plans/2026-12-06-disc-priest-s7a1.md and -s7a2.md; Stalorent stays on the model in
+ * the fights until S7c1). S7a1's:
  * - Borrowed Time's 59891 is not consumed by an instant: AuraEffect::CheckEffectProc skips a proc spell without cast time for
  *   MOD_CASTING_SPEED_NOT_STACK (SAE l.1249–1253), against the spec's reading "an instant included". S7b checks it on the reference.
  * - Renewed Hope's crit part (rolls.ts classScriptCrit) reaches Greater Heal and Penance's heals by 57472's class mask, not Flash Heal.
@@ -471,6 +486,22 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  *   sequence reaches Valdris too (tests/priest-helpers.ts byPriest). A fight's deciders are per unit (rotations), so no fight is moved.
  * - The glyph's 56160 and Blessed Healing 70772 have no spell_bonus_data: 56160 takes its effect's BonusMultiplier (0), 70772 (class NONE)
  *   none (heal.ts healingDone, U l.9414–9452); their numbers wait for S7b's captures.
+ * S7a2's:
+ * - Pain Suppression's link 44416 (MODIFY_THREAT_PERCENT −5 %) does nothing, as in AzerothCore: TryRefreshStackOrCreate builds no aura
+ *   without a unit aura effect (SA l.242–282) [Fable, 6 Dec 2026, Q1]. Open against Rising Gods; S7b reads the tank's threat.
+ * - Power Infusion on a model is held and inert (a model's output reads no haste, S5 question 3) [Fable, 6 Dec 2026, Q2]; the raid
+ *   frame's display is S7c2's.
+ * - Ties [I]: Prayer of Mending's jump among equal candidates by raid order; Divine Hymn's and Hymn of Hope's selections by unit id
+ *   (AzerothCore's is the grid's). ImplicitTargetConditions is not exported: a shared selection compares target pair, radius and hook.
+ * - Hymn of Hope: a model holds no mana, so it is never chosen [I] [Fable, 6 Dec 2026, Q4].
+ * - Renewed Hope 63944 and Inspiration 15359 from a runner's procs write S5's cast list (hooks.ts provisionHooks) [Q6]; in a world
+ *   without S5's raid buffs (a lab) they write nothing and are not cast (ours).
+ * - A heal's and a HoT's effect value is computed with the original caster; AzerothCore's m_caster is the holder (PoM's 33110). No
+ *   number differs today: the priest has no EFFECT or ALL_EFFECTS mod on 33110.
+ * - Penance out of the front is refused as "target" (SPELL_FAILED_UNIT_NOT_INFRONT); the HUD's own text is S7c2's.
+ * - Penance's cooldown is 7600 ms (12 000 × 0.8 Aspiration − 2000 the glyph: ApplySpellMod base × mul + flat, P l.10109–10112).
+ * - SPELL_ATTR0_COOLDOWN_ON_EVENT is general (Inner Focus): Nature's Swiftness 17116 also starts its cooldown at its aura's removal.
+ * - castable.ts targetFits: TARGET_UNIT_TARGET_ANY takes any unit (SI l.1884–1902); Death Coil 49895 stays enemy-only (its script).
  */
 function checkKit(unit: Unit, kit: readonly number[]): void {
   const where = (what: string, run: () => void): void => {
@@ -492,10 +523,12 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     for (const e of spell.effects) {
       // The spells an effect handler casts by id (scripts/casts.ts EFFECT_CASTS: EffectActivateRune's 47804, SE l.6161).
       for (const cast of EFFECT_CASTS[e.effect] ?? []) add(cast, true, `spell ${named(id)} effect ${e.i} casts ${cast} (its effect handler)`);
+      // The spells an aura type's proc handler casts by id (scripts/casts.ts AURA_CASTS: aura 225's 41637 and 33110, SAE l.7044–7090).
+      if (AURA_EFFECTS.has(e.effect)) for (const cast of AURA_CASTS[e.aura] ?? []) add(cast, true, `spell ${named(id)} effect ${e.i} casts ${cast} (its aura's proc handler)`);
       if (!e.trigger) continue;
       // A trigger no store has (Empower Rune Weapon's 53258): EffectTriggerSpell logs and does nothing (SE l.931–937).
-      if (e.effect === EFFECT.TRIGGER_SPELL && isAbsentSpell(e.trigger)) continue;
-      if (e.effect === EFFECT.TRIGGER_SPELL || (AURA_EFFECTS.has(e.effect) && e.aura === AURA.PERIODIC_TRIGGER_SPELL)) add(e.trigger, true, `spell ${named(id)} effect ${e.i} casts ${e.trigger}`);
+      if (isTriggerEffect(e) && isAbsentSpell(e.trigger)) continue;
+      if (isTriggerEffect(e) || (AURA_EFFECTS.has(e.effect) && e.aura === AURA.PERIODIC_TRIGGER_SPELL)) add(e.trigger, true, `spell ${named(id)} effect ${e.i} casts ${e.trigger}`);
     }
   };
   // The spells a spell's or an aura's scripts declare they cast (a hook that casts another is an error at that cast).
@@ -503,7 +536,9 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     for (const name of scriptNamesOf(id)) {
       let casts: readonly number[] = [];
       where(what, () => { casts = requireScript(kind, id, name).casts; });
-      for (const cast of casts) add(cast, true, `${what}'s script ${name} casts ${cast}`);
+      // A script's channel is cast not triggered (cast.ts castTriggered's channel, S7a2 Task 1: spell_pri_penance's 52988 and 53003, PRI
+      // l.626–629): checked as a cast of the caster's own; a triggered channel stays an error at its cast (cast.ts checkTriggered).
+      for (const cast of casts) { let channel = false; where(what, () => { channel = isChanneled(spellInfo(cast)); }); add(cast, !channel, `${what}'s script ${name} casts ${cast}`); }
     }
   };
   for (const id of kit) add(id, false, `kit spell ${id}`);
@@ -552,7 +587,9 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
       grew = true;
       let triggers: number[] = [];
       where(`aura ${named(c.id)}, which can proc from the kit's casts`, () => { triggers = checkProcAura(c.id, c.passive, c.holderIsPlayer); });
-      for (const t of triggers) add(t, true, `aura ${named(c.id)} casts ${t}`);
+      // A trigger that is an S5 provision (hooks.ts provisionHooks: Renewed Hope 63944, Inspiration 15359) is never cast: defaultProc
+      // writes the raid buffs' cast list instead (S7a2 Task 13), so its castability is not asked.
+      for (const t of triggers) if (!provisionHooks.has(t)) add(t, true, `aura ${named(c.id)} casts ${t}`);
       addScriptCasts("aura", c.id, `aura ${named(c.id)}`);
     }
   }
@@ -738,7 +775,12 @@ export function spellRunner(decide: Decider, offGcd?: Decider): System {
           if (held.since !== undefined && held.until <= world.time) offer(held.until, EXPIRE, unit.id, seq, () => removeAuraEntry(world, unit, held, "expire", held.until));
         });
         const state = casterState(unit);
-        if (!state) continue;
+        if (!state) {
+          // A model unit's missiles (state.ts missilesOf: Prayer of Mending's visual from a model holder, S7a2 Task 2), landed as a runner's.
+          const own = unit.ai.missiles as Missile[] | undefined;
+          own?.forEach((missile, seq) => offer(missile.lands, MISSILE, unit.id, seq, () => { own.splice(seq, 1); land(world, unit, undefined, missile); }));
+          continue;
+        }
         const casting = state.casting;
         if (casting) offer(casting.ends, CAST_END, unit.id, 0, () => {
           state.casting = null;

@@ -5,8 +5,12 @@
 import type { Unit } from "../../types.ts";
 import { auraScripts, spellScripts } from "../hooks.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
-import { auraEffectAmountByIcon, holds } from "./common.ts";
-import { recordOf, spellInfo, type SpellInfo } from "../data.ts";
+import { auraEffectAmountByIcon, byHealthPct, holds } from "./common.ts";
+import { chainOf, POWER, rankOf, recordOf, spellInfo, type SpellInfo } from "../data.ts";
+import { casterState } from "../state.ts";
+import { isInRaidWith } from "../friendly.ts";
+import { hasInArc } from "../meleeTable.ts";
+import { isAttackable } from "../../units.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, heldAmount, OP } from "../mods.ts";
 import { healingPowerOf, levelPenalty } from "../heal.ts";
 import { effectValue } from "../damage.ts";
@@ -161,6 +165,124 @@ auraScripts["spell_pri_divine_aegis"] = {
     },
   },
   casts: SCRIPT_CASTS.spell_pri_divine_aegis,
+};
+
+/** SPELL_PRIEST_PENANCE_R1_HEAL, SPELL_PRIEST_PENANCE_R1_DAMAGE (PRI enum): the channels' first ranks (spell_ranks l.2609, l.2610). */
+const PENANCE_HEAL_R1 = 47757, PENANCE_DAMAGE_R1 = 47758;
+
+// -47540 Penance (spell_pri_penance, PRI l.588–656; spell_script_names −47540, the kit's rank 4 53007) [Fable, 6 Dec 2026, Q8]:
+// - Load (l.593–596): a player caster; another is an error here (no creature casts it).
+// - CheckCast (l.634–652): no explicit target is SPELL_FAILED_BAD_TARGETS; at a target the caster is not friendly to (IsFriendlyTo: in the
+//   fights a player is the caster's friend, friendly.ts isInRaidWith; a creature its enemy), one that is not a valid attack target
+//   (units.ts isAttackable) is BAD_TARGETS, and one not in front (isInFront, HasInArc(M_PI) O l.1557–1560, Position.cpp l.148–181) is
+//   SPELL_FAILED_UNIT_NOT_INFRONT. Both are our refusal "target": the HUD's distinction of the second is S7c2's (as PW:S's two "aura").
+// - HandleDummy, OnEffectHitTarget of effect 0 (l.617–632): at a living hit unit, the caster casts GetSpellWithRank(47757 or 47758, the
+//   rank) at it, not triggered (CastSpell(…, false)): the heal channel at a friend, the damage channel else (cast.ts castTriggered's
+//   channel, prepared until its first update).
+spellScripts["spell_pri_penance"] = {
+  checkCast: (world, caster, explicit) => {
+    if (caster.kind !== "player") throw new Error(`${caster.name}: spell_pri_penance's Load wants a player caster (PRI l.593–596)`);
+    if (!explicit) return "target";
+    if (!isInRaidWith(caster, explicit)) {
+      if (!isAttackable(world, explicit)) return "target";
+      if (!hasInArc(caster, explicit, Math.PI)) return "target";
+    }
+    return null;
+  },
+  checkCastResults: { target: "SPELL_FAILED_BAD_TARGETS" },
+  effectHitTarget: {
+    0: (world, caster, target, spell, _value, at) => {
+      if (!target.alive) return;
+      const first = isInRaidWith(caster, target) ? PENANCE_HEAL_R1 : PENANCE_DAMAGE_R1;
+      const id = chainOf(first)[rankOf(spell.id) - 1];
+      if (id === undefined) throw new Error(`spell ${spell.id}: GetSpellWithRank(${first}, ${rankOf(spell.id)}) has no spell (spell_ranks)`);
+      castTriggered(world, caster, target, id, at, { notTriggered: true });
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pri_penance,
+};
+
+/** SPELL_PRIEST_T9_HEALING_2P, _TWIN_DISCIPLINE_R1, _SPIRITUAL_HEALING_R1, _DIVINE_PROVIDENCE_R1 (PRI enum l.48–58). */
+const T9_HEALING_2P = 67201, TWIN_DISCIPLINES_R1 = 47586, SPIRITUAL_HEALING_R1 = 14898, DIVINE_PROVIDENCE_R1 = 47562;
+
+/**
+ * Unit::GetAuraEffectOfRankedSpell(first, i) (U l.5652–5663 via GetAuraEffect per rank): the amount of effect `i` of the unit's aura of any
+ * rank of the chain (data.ts chainOf: the export's chains, scripts/casts.ts SCRIPT_RANK_CHAINS), held or the sheet's; none: undefined. A
+ * chain the export lacks is an error.
+ */
+function rankedEffectAmount(unit: Unit, first: number, i: number): number | undefined {
+  const chain = chainOf(first);
+  if (!chain.length) throw new Error(`the rank chain of ${first} is not exported (scripts/casts.ts SCRIPT_RANK_CHAINS)`);
+  return auraEffectsOf(unit).find((e) => chain.includes(e.spell) && e.i === i)?.amount;
+}
+
+// 33110 Prayer of Mending's heal (PRI l.769–817): OnEffectLaunchTarget on effect 0 (HEAL), with the original caster (the priest whose aura
+// jumped; procs.ts aura 225): AddPct of the T9 2P 67201's effect 0, Twin Disciplines', Spiritual Healing's and Divine Providence's (the
+// ranked talents' effect 0), in that order (l.788–806); SetEffectValue. SpellInfoCorrections adds PoM to Twin Disciplines' and Spiritual
+// Healing's masks (SIC l.1235–1246), so their SPELLMOD_DAMAGE counts again in the done bonus: AzerothCore applies them twice as written,
+// and S7a follows it (spec, Prayer of Mending). No original caster: the value stays (l.786).
+spellScripts["spell_pri_prayer_of_mending_heal"] = {
+  casts: SCRIPT_CASTS.spell_pri_prayer_of_mending_heal,
+  launchTarget: {
+    0: (_world, _caster, original, _target, _spell, value) => {
+      if (!original) return value;
+      // The T9 2P is not worn by any premade: its aura is not exported (an error if held).
+      if (holds(original, T9_HEALING_2P)) throw new Error(`${original.name}: the T9 2P bonus 67201 (PRI l.790–793) is not built`);
+      let heal = value;
+      for (const first of [TWIN_DISCIPLINES_R1, SPIRITUAL_HEALING_R1, DIVINE_PROVIDENCE_R1]) {
+        const amount = rankedEffectAmount(original, first, 0);
+        // AddPct on int32 (Util.h l.52–61): value + int32(value × float(pct) / 100).
+        if (amount !== undefined) heal = addPct(heal, amount, true);
+      }
+      return heal;
+    },
+  },
+};
+
+/** Divine Hymn's target cap (PRI l.247: maxTargets). */
+const DIVINE_HYMN_TARGETS = 3;
+
+/**
+ * 64844 Divine Hymn's tick (spell_pri_divine_hymn PRI l.239–261): OnObjectAreaTargetSelect on EFFECT_ALL at TARGET_UNIT_SRC_AREA_ALLY:
+ * - RaidCheck(GetCaster(), false) removes those not in the caster's raid (GN l.1750–1762: IsInRaidWith);
+ * - with more than 3 left, HealthPctOrderPred ascending (UH l.2315–2327; common.ts byHealthPct, float health over float maximum) with
+ *   std::list::sort, stable, then resize(3).
+ * The hook is one function at both effects (EFFECT_ALL), so the two effects share one selection and one call (cast.ts allyAreaLists,
+ * S l.988–1007). The order before the sort is the area search's: unit id in the engine (the grid's order is not modelled [I]).
+ */
+const divineHymnTargets = (_world: unknown, caster: Unit, targets: Unit[]): Unit[] => {
+  const kept = targets.filter((u) => isInRaidWith(u, caster));
+  return kept.length > DIVINE_HYMN_TARGETS ? [...kept].sort(byHealthPct).slice(0, DIVINE_HYMN_TARGETS) : kept;
+};
+spellScripts["spell_pri_divine_hymn"] = {
+  casts: SCRIPT_CASTS.spell_pri_divine_hymn,
+  areaTargets: { 0: divineHymnTargets, 1: divineHymnTargets, 2: divineHymnTargets },
+};
+
+/** Hymn of Hope's target cap (PRI l.347: maxTargets). */
+const HYMN_OF_HOPE_TARGETS = 3;
+/**
+ * Acore::PowerPctOrderPred(POWER_MANA) (UH l.2288–2300), ascending: float(power) / float(maximum), 0 for no maximum; with std::list::sort,
+ * stable, as Array.prototype.sort.
+ */
+const manaPct = (u: Unit): number => (u.maxPower ? f(f(u.power ?? 0) / f(u.maxPower)) : 0);
+
+/**
+ * 64904 Hymn of Hope's tick (spell_pri_hymn_of_hope PRI l.338–368) [Fable, 6 Dec 2026, Q4]: OnObjectAreaTargetSelect on EFFECT_ALL at
+ * TARGET_UNIT_SRC_AREA_ALLY, so for each of its two selections (effect 1 at 22/30, effect 2 at 30 after SIC l.1215–1226: different pairs,
+ * S l.988–1007):
+ * - PowerCheck(POWER_MANA, false) removes those whose power type is not mana (GN l.1736–1748): a runner by its caster state's power type;
+ *   a model unit holds no mana [I] [Fable, 6 Dec 2026, Q4];
+ * - RaidCheck(GetCaster(), false) removes those not in her raid (GN l.1750–1762);
+ * - with more than 3 left, the 3 lowest by mana percent (manaPct), resize(3).
+ */
+const hymnOfHopeTargets = (_world: unknown, caster: Unit, targets: Unit[]): Unit[] => {
+  const kept = targets.filter((u) => casterState(u)?.powerType === POWER.MANA).filter((u) => isInRaidWith(u, caster));
+  return kept.length > HYMN_OF_HOPE_TARGETS ? [...kept].sort((a, b) => manaPct(a) - manaPct(b)).slice(0, HYMN_OF_HOPE_TARGETS) : kept;
+};
+spellScripts["spell_pri_hymn_of_hope"] = {
+  casts: SCRIPT_CASTS.spell_pri_hymn_of_hope,
+  areaTargets: { 0: hymnOfHopeTargets, 1: hymnOfHopeTargets, 2: hymnOfHopeTargets },
 };
 
 /** ProcEventInfo::GetProcTarget: the action target in the actor's event (U l.12577), the actor in the action target's (l.12593). */

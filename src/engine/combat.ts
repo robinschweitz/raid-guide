@@ -322,7 +322,8 @@ function checkNoRunnerAura(unit: Unit, auraType: number, what: string, read: Rea
  * The runner auras of MOD_DAMAGE_PERCENT_TAKEN a model's damage reads (S6c1 Task 9b [Fable, 6 Dec 2026]): Divine Guardian's 70940 from a
  * runner paladin's Divine Sacrifice (APPLY_AREA_AURA_RAID, misc 127: every school, Spell.dbc read 6 Dec 2026; 6 s). Any other is an error.
  */
-const MODEL_TAKEN_AURAS: ReadonlySet<number> = new Set([70940]);
+// Pain Suppression 33206 (S7a2 Task 3): AddPct of its held −40 % (misc 127) in takenModifier, as Divine Guardian.
+const MODEL_TAKEN_AURAS: ReadonlySet<number> = new Set([70940, 33206]);
 
 /**
  * The school mask of a model hit (S6c1 Task 9b): a module spell's own (its record, bosses/casts.ts MODULE_DAMAGE; scenario.ts checks every
@@ -555,6 +556,20 @@ export const stacksOf = (unit: Unit, spell: number): number => {
 };
 
 export const hasAura = (unit: Unit, spell: number): boolean => unit.auras.some((aura) => aura.spell === spell);
+
+/**
+ * A module's aura of one caster (Aura::CanStackWith SA l.2061–2155: the same spell from another caster with a non-area PERIODIC_DAMAGE
+ * effect stacks, l.2122–2151): refreshes `source`'s own, else adds one beside the others' (S7a2 Task 9, Deathwhisper's Frost Fever 67767).
+ * addAura, which merges by spell whatever the source, stays for every other caller.
+ */
+export function addAuraFrom(world: World, unit: Unit, spell: number, durationMs: number, source: Unit): void {
+  const existing = unit.auras.find((aura) => aura.spell === spell && aura.source === source.id);
+  if (existing) existing.until = world.time + durationMs;
+  else {
+    unit.auras.push({ spell, until: world.time + durationMs, source: source.id });
+    emit(world, { e: "aura", unit: unit.id, spell, on: true, source: source.id });
+  }
+}
 
 export function addAura(world: World, unit: Unit, spell: number, durationMs: number, source: Unit): void {
   const existing = unit.auras.find((aura) => aura.spell === spell);

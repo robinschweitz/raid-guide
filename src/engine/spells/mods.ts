@@ -116,11 +116,13 @@ export function readingAuras<T>(unit: Unit, read: () => T): T {
 /**
  * The aura effects a held entry applies on its holder: every aura effect of its spell, or for an area aura's application on a unit
  * other than its owner (Aura.area) its area effects only, APPLY_AREA_AURA_PARTY 35 and _RAID 65 (FillTargetMap SA l.2933–2937: an
- * APPLY_AURA effect goes to the owner alone).
+ * APPLY_AURA effect goes to the owner alone); of a channel's aura on one of its two holders, the effects of its mask (Aura.effects: the aura's
+ * effect mask, SA l.242–282; S7a2 Task 1).
  */
 export function appliedEffects(unit: Unit, aura: Aura, record: SpellRecord): SpellRecord["effects"] {
   const application = aura.area !== undefined && aura.area !== unit.id;
-  return record.effects.filter((e) => AURA_EFFECTS.has(e.effect) && (!application || e.effect === 35 || e.effect === 65));
+  return record.effects.filter((e) => AURA_EFFECTS.has(e.effect) && (!application || e.effect === 35 || e.effect === 65)
+    && (aura.effects === undefined || ((aura.effects >> e.i) & 1) === 1));
 }
 
 /** The held auras' effects that pass `keep` (by aura type), after `out`, in auraEffectsOf's order. */

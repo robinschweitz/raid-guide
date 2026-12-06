@@ -47,7 +47,7 @@ export function enableCasters(world: World, rotations: Readonly<Record<string, R
     if (unit.kind !== "player" || unit.ai.controlled || !unit.cls || !unit.role) continue;
     const rotation = rotations[`${unit.cls}:${unit.role}`];
     if (!rotation) continue;
-    enableCaster(unit, world.time);
+    enableCaster(unit, world.time, world);
     const judgement = JUDGEMENT_DEBUFFS[world.playbook?.buffs?.judgements?.[unit.name] ?? DEFAULT_JUDGEMENT].judgement;
     unit.ai.rotation = structuredClone(withJudgement(rotation, judgement));
     setAim(unit, { hold: "fight" });

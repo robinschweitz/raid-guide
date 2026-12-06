@@ -5,13 +5,16 @@
 // - the apply part's Power Word: Shield case (SAU l.1549–1558; S7a1 Task 5): the Glyph of Power Word: Shield;
 // - the removal part's Power Word: Shield case (SAU l.1773–1832; S7a1 Task 6): Rapture.
 // Every other case of the switch is not built; the auras the runners apply reach none of them (the families' cases name their spells).
+// Registered here too, at the same apply and removal points: the cooldown that starts on the aura's event (Aura::_ApplyForTarget and
+// _UnapplyForTarget, SAU l.458–469, l.494–528; S7a2 Task 5: Inner Focus).
 
 import type { Aura, Unit, World } from "../types.ts";
 import { auraHooks, type RemoveMode } from "./hooks.ts";
-import { castTriggered } from "./cast.ts";
-import { chainOf, POWER, recordOf } from "./data.ts";
+import { castTriggered, COOLDOWN_ON_EVENT } from "./cast.ts";
+import { chainOf, POWER, recordHasAttr, recordOf, spellInfo } from "./data.ts";
 import { auraEffectsOf } from "./mods.ts";
 import { casterState } from "./state.ts";
+import { cooldownOf } from "./damage.ts";
 import { range, unitRng } from "../rng.ts";
 
 /** SPELLFAMILY_PRIEST (SharedDefines.h). */
@@ -97,4 +100,22 @@ auraHooks.onSpecificMods((world, caster, holder, aura, apply, _onReapply, at, mo
   if (!caster) return;
   if (apply) powerWordShield(world, caster, holder, aura, at);
   else if (mode) rapture(world, caster, holder, aura, mode, at);
+});
+
+/**
+ * The cooldown on the event (IsCooldownStartedOnEvent, SI l.1257–1260; cast.ts launch sets none for it, S l.4537–4542), for an aura of a
+ * player caster still in the world (GetCaster) and not from an item (the kits cast none):
+ * - a new application (Aura::_ApplyForTarget, SAU l.458–469; not a refresh): AddSpellAndCategoryCooldowns with the infinite cooldown;
+ * - its removal (_UnapplyForTarget, SAU l.494–501 and l.522–528, both SendCooldownEvent → AddSpellAndCategoryCooldowns, P l.11309–11313,
+ *   the second the same): the real cooldown from now, with the COOLDOWN spell mod and no spell (damage.ts cooldownOf without a ctx).
+ * A player caster without a runner's state is an error.
+ */
+auraHooks.onSpecificMods((_world, caster, _holder, aura, apply, onReapply, at) => {
+  if (!caster || caster.kind !== "player" || aura.since === undefined) return;
+  const record = recordOf(aura.spell);
+  if (!record || !recordHasAttr(record, COOLDOWN_ON_EVENT) || (apply && onReapply)) return;
+  const spell = spellInfo(aura.spell);
+  const state = casterState(caster);
+  if (!state) throw new Error(`aura ${aura.spell}: its cooldown on the event for ${caster.name}, who is not a runner caster, is not built`);
+  state.cooldowns[aura.spell] = apply ? Infinity : at + cooldownOf(caster, spell);
 });

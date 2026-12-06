@@ -6,11 +6,17 @@
 //   stamina stays stamina.ts's (its own maximum-health path, S2c1 Task 8); all stats at once (misc −1) is not built;
 // - MOD_BLOCK_PERCENT 51 → UpdateBlockPercentage (SS l.633–656); MOD_DODGE_PERCENT 49 → UpdateDodgePercentage (SS l.799–837);
 //   MOD_PARRY_PERCENT 47 → UpdateParryPercentage (SS l.753–797);
-// - MOD_SHIELD_BLOCKVALUE 158 and _PCT 150 → UpdateShieldBlockValue (SS l.539–542).
+// - MOD_SHIELD_BLOCKVALUE 158 and _PCT 150 → UpdateShieldBlockValue (SS l.539–542);
+// - MOD_INCREASE_ENERGY_PERCENT 132 of mana (misc POWER_MANA; Hymn of Hope's 64904, S7a2 Task 7): HandleAuraModIncreaseEnergyPercent
+//   (SAE l.4554–4580) → the mana's TOTAL_PCT → UpdateMaxPower; the sheet's maxMana reads it, refreshHeld sets the maximum and cuts the
+//   mana to a lower one (SetMaxPower U l.12183–12184; a raised maximum leaves the mana as it is);
+// - MOD_RESISTANCE 22 of armour (misc SPELL_SCHOOL_MASK_NORMAL 1; Inner Fire 48168 held on a runner, S7a2 Task 10): HandleAuraModResistance
+//   (SAE l.4127–4143) → UNIT_MOD_ARMOR's TOTAL_VALUE → UpdateArmor; the sheet's armour reads it. Another school is refused (cast.ts
+//   checkEffects).
 // MOD_RATING stays avoidance.ts's read-time fold (S2c1): its numbers are those of the same sheet.
 
 import type { Aura, Unit, World } from "../types.ts";
-import { sheetMemo, type CharacterInput } from "./sheet.ts";
+import { sheetMemo, type CharacterInput, type Sheet } from "./sheet.ts";
 import { AURA_EFFECTS, recordOf } from "../spells/data.ts";
 import { AURA, heldAmount } from "../spells/mods.ts";
 import { auraHooks } from "../spells/hooks.ts";
@@ -21,10 +27,11 @@ import { rescaleOnSheet } from "../spells/swing.ts";
 /** STAT_STAMINA (SharedDefines.h). */
 const STAT_STAMINA = 2;
 /** The aura types held.ts folds. */
-const HELD: ReadonlySet<number> = new Set([AURA.MOD_STAT, AURA.MOD_BLOCK_PERCENT, AURA.MOD_DODGE_PERCENT, AURA.MOD_PARRY_PERCENT, AURA.MOD_SHIELD_BLOCKVALUE, AURA.MOD_SHIELD_BLOCKVALUE_PCT]);
+const HELD: ReadonlySet<number> = new Set([AURA.MOD_STAT, AURA.MOD_BLOCK_PERCENT, AURA.MOD_DODGE_PERCENT, AURA.MOD_PARRY_PERCENT, AURA.MOD_SHIELD_BLOCKVALUE, AURA.MOD_SHIELD_BLOCKVALUE_PCT,
+  AURA.MOD_INCREASE_ENERGY_PERCENT, AURA.MOD_RESISTANCE]);
 
 /** The sheet's numbers a held aura moves, which the sheet being replaced must hold as its input makes them. */
-const SWAPPED = ["stats", "attackPower", "attackPowerFields", "spellPower", "healingPower", "block", "blockValue", "dodge", "parry", "realDodge", "realParry", "maxMana", "maxHealth"] as const;
+const SWAPPED = ["stats", "attackPower", "attackPowerFields", "spellPower", "healingPower", "block", "blockValue", "dodge", "parry", "realDodge", "realParry", "maxMana", "maxHealth", "armor"] as const;
 
 /** The held effects of a runner aura (with `since`) that held.ts folds, as a bit mask by effect index. */
 export function heldMask(aura: Aura): number {
@@ -49,6 +56,25 @@ function heldInput(unit: Unit): NonNullable<CharacterInput["held"]> {
 }
 
 /**
+ * The sheet made from `input` in place of `before`, keeping what a view or a test changed on `before` (its fields that are not its own
+ * input's: a lab's `keep` filter of the candidate list, tests/paladin-helpers.ts palSheet; tests/priest-helpers.ts alwaysCrit's spell crit):
+ * - a change to a number held moves (SWAPPED) would be lost: an error;
+ * - the candidate list is the new sheet's, filtered as `before`'s (held never adds a candidate; a runner's sheet drops its held self buffs,
+ *   runner.ts enableCaster);
+ * - the other changed fields stay as `before` has them (S7a2 Task 10: a runner priest's held Inner Fire refreshes a test's changed sheet).
+ * An unchanged sheet (its input's own) gives the new one as it is.
+ */
+export function remadeSheet(name: string, before: Sheet, input: CharacterInput): Sheet {
+  const made = sheetMemo(input), own = sheetMemo(before.input);
+  if (before === own) return made;
+  for (const k of SWAPPED) if (JSON.stringify(own[k]) !== JSON.stringify(before[k])) throw new Error(`${name}: its sheet's ${k} is not its input's: a held aura cannot be folded into it`);
+  const kept: Record<string, unknown> = {};
+  for (const k of Object.keys(before) as (keyof Sheet)[])
+    if (k !== "auras" && before[k] !== own[k] && JSON.stringify(before[k]) !== JSON.stringify(own[k])) kept[k] = before[k];
+  return Object.freeze({ ...made, ...kept, auras: made.auras.filter((id) => before.auras.includes(id)) });
+}
+
+/**
  * The sheet made again with the unit's held auras now, as received.ts's setReceived swaps it: the maximum health moved
  * (maxHealthAfter), the health cut to a lower maximum (SetMaxHealth U l.12103–12104); the swing timers rescaled (rescaleOnSheet); a
  * mana unit's maximum mana set, its mana cut to a lower one (SetMaxPower U l.12183–12184). Errors: a held aura the sheet holds as a
@@ -60,12 +86,7 @@ export function refreshHeld(_world: World, unit: Unit, at: number): void {
   for (const a of unit.auras) if (heldMask(a) && before.auras.includes(a.spell)) throw new Error(`${unit.name}: aura ${a.spell} is a sheet passive and a held aura at once: it would count twice`);
   const held = heldInput(unit);
   const { held: _h, ...base } = before.input;
-  const made = sheetMemo(held.length ? { ...base, held } : base);
-  // A sheet that is not its input's on the numbers held moves (a view's or a test's changed sheet) would be lost: an error. Its
-  // candidate list (auras) stays, because held never changes it (a lab's `keep` filter, tests/paladin-helpers.ts palSheet).
-  const own = sheetMemo(before.input);
-  for (const k of SWAPPED) if (JSON.stringify(own[k]) !== JSON.stringify(before[k])) throw new Error(`${unit.name}: its sheet's ${k} is not its input's: a held aura cannot be folded into it`);
-  const after = made.auras === before.auras ? made : Object.freeze({ ...made, auras: before.auras });
+  const after = remadeSheet(unit.name, before, held.length ? { ...base, held } : base);
   if (after === before) return;
   unit.maxHp = maxHealthAfter(unit, before, after);
   if (unit.hp > unit.maxHp) unit.hp = unit.maxHp;

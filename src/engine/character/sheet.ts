@@ -77,6 +77,8 @@ export interface CharacterInput {
    * reads the held aura itself, so they would count twice).
    */
   held?: readonly { spell: number; mask: number; amounts: Readonly<Record<number, number>> }[];
+  /** A runner's sheet (S7a2 Task 10): the spec's `held` self buffs are left out of `self`; enableCaster applies them as held auras. */
+  runner?: true;
 }
 
 export const STAT_NAMES = ["strength", "agility", "stamina", "intellect", "spirit"] as const;
@@ -341,7 +343,11 @@ export function sheetOf(input: CharacterInput): Sheet {
   const add = (id: number) => { if (!without.has(id) && !auras.includes(id)) auras.push(id); };
   for (const id of RACIALS[race] ?? []) add(id);
   for (const id of CLASS_PASSIVES[cls] ?? []) add(id);
-  for (const id of def.self) { if (without.has(id)) continue; add(id); for (const t of SCRIPT_TRIGGERS[id] ?? []) add(t); }
+  for (const id of def.self) {
+    if (without.has(id) || (input.runner && def.held?.includes(id))) continue;
+    add(id);
+    for (const t of SCRIPT_TRIGGERS[id] ?? []) add(t);
+  }
   const form = auras.flatMap((id) => spellOf(id).effects).find((e) => e.aura === AURA.MOD_SHAPESHIFT)?.misc ?? 0;
   // A stance requirement holds in one of its forms, or in none when the spell has SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED
   // (Player::IsNeedCastPassiveSpellAtLearn P l.3418–3424; for a cast self buff Aura::IsRemovedOnShapeLost SA l.1158–1161 and

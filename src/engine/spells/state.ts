@@ -26,6 +26,8 @@ export type Request =
 /** A spell in flight; `amounts`: a triggered cast's own (CastCustomSpell's base points, cast.ts castTriggered). */
 export interface Missile {
   spell: number; target: number; launched: number; lands: number; miss: boolean; result: HitResult; damage: number; crit: boolean; ctx: CastContext; amounts?: Record<number, number>;
+  /** The heal launched with it (TargetInfo's damage below 0, S l.2688–2689), applied at the landing (S7a2 Task 1: Penance's 52985); 0 for none. */
+  heal: number;
   /**
    * One of a missile cast's several targets (S6a Task 6: Hammer of the Righteous's chain; Spell::handle_delayed S l.4310–4385): `threat`
    * on the one that lands first holds every target with its miss (_handle_immediate_phase's HandleThreatSpells at the first delayed
@@ -127,3 +129,8 @@ export interface CasterState {
 
 /** The runner's state of a unit, if it is enabled. */
 export const casterState = (unit: Unit): CasterState | undefined => unit.ai.caster as CasterState | undefined;
+/**
+ * The missiles a unit has in flight: a runner caster's (CasterState.missiles), else a model unit's own list beside it in `ai` (a triggered
+ * missile from a model: Prayer of Mending's visual 41637 from a model holder, procs.ts aura 225; S7a2 Task 2). runner.ts lands both.
+ */
+export const missilesOf = (unit: Unit): Missile[] => casterState(unit)?.missiles ?? ((unit.ai.missiles ??= []) as Missile[]);

@@ -4,7 +4,11 @@ import { readFileSync } from "node:fs";
 import data from "../src/generated/characters.json" with { type: "json" };
 import { sheetOf, shownAttackPower } from "../src/engine/character/sheet.ts";
 import type { Role } from "../src/engine/types.ts";
-import { MELEE_SPECS } from "../src/engine/character/specs.ts";
+import { MELEE_SPECS, SPECS } from "../src/engine/character/specs.ts";
+import { addUnit, createWorld } from "../src/engine/world.ts";
+import { enableCaster } from "../src/engine/spells/runner.ts";
+import { healingPowerOf } from "../src/engine/spells/heal.ts";
+import { procConditionsOf, procOf, scriptNamesOf, spellInfo } from "../src/engine/spells/data.ts";
 
 // The sheets against the AzerothCore reference server (stage S0's parity check): the reference
 // characters, made like our sheet assumes them (tools/parity-character.ts: level 80, the spec's
@@ -48,6 +52,22 @@ for (const { key, race } of REFERENCE) {
       ...(s.maxMana > 0 ? [["mana per 5 s casting", s.mp5Casting, f["mp5Casting"]!], ["mana per 5 s resting", s.mp5Resting, f["mp5Resting"]!]] as [string, number, number][] : []),
     ];
     for (const [name, ours, theirs] of percents) assert.ok(Math.abs(ours - theirs) < 0.015, `${name}: ours ${ours}, the server's ${theirs}`);
+    // A spec with held self buffs (S7a2 Task 10: the priest's Inner Fire): the runner's sheet after enableCaster, without them, with the held
+    // aura folded in (armour) or read at use (healing power), equals the reference too.
+    if (SPECS[key]?.held?.length) {
+      const world = createWorld({ seed: 1, difficulty: "10n" });
+      // The candidates without the proc and script auras, as priestSheet([]) (tests/priest-helpers.ts: S7a2 builds some later, Task 15 enables
+      // the full premade); the numbers stay.
+      // The reference character's buffs list its own Inner Fire: the runner holds it from the build instead.
+      const held = SPECS[key]!.held!;
+      const base = sheetOf({ cls, role, race, icc: false, enhancements: false, buffs: fixture.buffs.filter((id) => spells[id] && !held.includes(id)) });
+      const candidates = { ...base, auras: base.auras.filter((id) => !procOf(id) && scriptNamesOf(id).length === 0 && procConditionsOf(id).length === 0) };
+      const u = addUnit(world, { kind: "player", name: "Parity", cls, role, pos: { x: 0, y: 0 }, facing: 0, maxHp: s.maxHealth, sheet: candidates, group: 0 });
+      enableCaster(u, 0, world);
+      assert.notEqual(u.sheet, candidates, "the runner's sheet");
+      assert.equal(u.sheet!.armor, f["armor"]!, "the runner's armour");
+      assert.equal(healingPowerOf(u, spellInfo(48071)), f["heal"]!, "the runner's healing power (Flash Heal's school)");
+    }
     // The main hand's damage range as the server sends it (UNIT_FIELD_MINDAMAGE/MAXDAMAGE, UnitDamage 0x610860), for the
     // melee specs (S2a1); the fixture must carry it.
     // The paladin's too since S6b Task 4: S6a's fixture, read in the session that had put the items on one by one, was 0.3 lower (its

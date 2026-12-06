@@ -51,9 +51,12 @@ export function moduleDamage(world: World, source: Unit, victim: Unit, spell: nu
       : damageTaken(source, victim, info, base, kind === "dot" ? "dot" : "direct");
   const ab = damage > 0 ? absorbDamage(world, source, victim, damage, school, info, kind, world.time) : { damage, absorbed: 0 };
   applyDamage(world, source, victim, spell, ab.damage, { ...extra, ...(ab.absorbed ? { absorbed: ab.absorbed } : {}) });
-  if (info) procModuleHit(world, source, victim, info, { damage: ab.damage, absorbed: ab.absorbed, periodic: kind === "dot" }, world.time);
+  // The module's crit (extra.crit) is the hit's: PROC_HIT_CRITICAL in place of NORMAL (DamageInfo U l.174–177 for a melee hit, l.250–253 for
+  // a spell's; S7a2 Task 11: Focused Will's crit taken).
+  const crit = extra.crit === true;
+  if (info) procModuleHit(world, source, victim, info, { damage: ab.damage, absorbed: ab.absorbed, periodic: kind === "dot", crit }, world.time);
   // A model's landed hit: the victim's white-swing taken procs (procs.ts procModelMelee).
-  else if (ab.damage > 0 || ab.absorbed) procModelMelee(world, source, victim, { damage: ab.damage, absorbed: ab.absorbed }, world.time, opts);
+  else if (ab.damage > 0 || ab.absorbed) procModelMelee(world, source, victim, { damage: ab.damage, absorbed: ab.absorbed, crit }, world.time, opts);
 }
 
 /** A model's heal (spell 0, bots.ts) on a runner unit: SpellHealingBonusTaken's part that needs no spell (heal.ts modelHealingTaken). */

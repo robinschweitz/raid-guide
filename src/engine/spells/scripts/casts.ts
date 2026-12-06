@@ -149,14 +149,24 @@ export const SCRIPT_CASTS = {
   spell_pri_t10_heal_2p_bonus: [70772],
   // Divine Aegis's absorb 47753 (PRI l.229).
   spell_pri_divine_aegis: [47753],
+  // Penance's channels at rank 4 (PRI l.617–632: GetSpellWithRank(47757 or 47758, rank)): the heal 52988, the damage 53003 (spell_ranks
+  // l.3106, l.3112).
+  spell_pri_penance: [52988, 53003],
+  // Prayer of Mending's heal 33110 only sets its value (PRI l.784–811).
+  spell_pri_prayer_of_mending_heal: [],
+  // Divine Hymn's tick 64844 only filters its targets (PRI l.239–261).
+  spell_pri_divine_hymn: [],
+  // Hymn of Hope's tick 64904 only filters its targets (PRI l.338–368).
+  spell_pri_hymn_of_hope: [],
 } as const satisfies Record<string, readonly number[]>;
 
 /**
  * The rank chains a script asks Unit::GetAuraOfRankedSpell for whose spells no export holds (spell_ranks by its first rank): the
  * export gives their chains (data.ts chainOf), so that the script can see an aura of one. Pestilence's Ebon Plague R1 51726 and
- * Crypt Fever R1 50508 (DK l.1958–1961; spell_ranks: 51726, 51734, 51735 and 50508, 50509, 50510, read 24 Nov 2026).
+ * Crypt Fever R1 50508 (DK l.1958–1961; spell_ranks: 51726, 51734, 51735 and 50508, 50509, 50510, read 24 Nov 2026). Prayer of
+ * Mending's heal's Spiritual Healing R1 14898 and Divine Providence R1 47562 (PRI l.799–806, GetAuraEffectOfRankedSpell; S7a2 Task 2).
  */
-export const SCRIPT_RANK_CHAINS: readonly number[] = [51726, 50508];
+export const SCRIPT_RANK_CHAINS: readonly number[] = [51726, 50508, 14898, 47562];
 
 /**
  * The spells AzerothCore's effect handlers cast by id, by the effect (SpellEffects): EffectActivateRune casts 47804 "Rune Test
@@ -164,6 +174,13 @@ export const SCRIPT_RANK_CHAINS: readonly number[] = [51726, 50508];
  */
 // EffectTaunt casts 67485 for Hand of Reckoning 62124 (SE l.3524–3526; S6a Task 8).
 export const EFFECT_CASTS: Readonly<Record<number, readonly number[]>> = { 146: [47804], 114: [67485] };
+
+/**
+ * The spells an aura type's own proc handler casts by id (AuraEffect::HandleProc's branches, SAE l.1316–1340), by the aura type: runner.ts
+ * checkKit adds them for a spell applying that aura; the export gives them cast fields. HandleRaidProcFromChargeWithValueAuraProc (225,
+ * SAE l.7044–7090; S7a2 Task 2): Prayer of Mending's visual 41637 and heal 33110 (its recast of the aura itself is the aura's own spell).
+ */
+export const AURA_CASTS: Readonly<Record<number, readonly number[]>> = { 225: [41637, 33110] };
 
 /**
  * The spells Aura::HandleAuraSpecificMods casts by id (SAU l.1339–1925; spells/specificMods.ts), by the applied aura's spell: runner.ts checkKit

@@ -13,13 +13,14 @@
 // either file runs, and neither calls the other's at load.
 
 import type { Aura, Unit, World } from "../types.ts";
-import { emit } from "../world.ts";
+import { emit, inWorld } from "../world.ts";
 import { unitRng } from "../rng.ts";
 import { removeAuraEntry } from "../combat.ts";
 import { ATTR, AURA_EFFECTS, DMG_CLASS, EFFECT, hasAttr, moduleSpellInfo, procConditionsOf, procOf, recordHasAttr, recordOf, scriptNamesOf, spellInfo, WEAPON_EFFECTS, type EffectData, type ProcCondition, type ProcEntry, type SpellInfo, type SpellRecord } from "./data.ts";
-import { AURA, auraEffectsOf, auraKey, heldAmount, isAffected, OP, passiveKey, spellMod, type CastContext } from "./mods.ts";
+import { applyModF, AURA, auraEffectsOf, auraKey, heldAmount, isAffected, OP, passiveKey, spellMod, type CastContext } from "./mods.ts";
+import { mostHpMissingInRaid } from "./friendly.ts";
 import { rollChance } from "./rolls.ts";
-import { inScript, outsideScripts, requireScript, type AuraScript, type HitOpts, type ProcCall } from "./hooks.ts";
+import { inScript, outsideScripts, provisionHooks, requireScript, type AuraScript, type HitOpts, type ProcCall } from "./hooks.ts";
 import { castTriggered, procTriggerDamage } from "./cast.ts";
 import { isImmuneToDamage } from "./immunity.ts";
 import { casterState } from "./state.ts";
@@ -183,10 +184,14 @@ function callOf(world: World, c: Candidate, ev: ProcEvent): ProcCall {
 /** The aura types whose case in AuraEffect::CheckEffectProc (SAE l.1220–1302) is not built: the crowd controls, mechanic immunities and resistances, spell magnet and spell reflection. */
 const CHECK_NOT_BUILT: ReadonlySet<number> = new Set([5, 7, 12, 26, 56, 77, 117, 96, 74]);
 /**
- * The aura types whose own AuraEffect::HandleProc branch (SAE l.1316–1335) is not built: breakable crowd control, the raid procs from
- * charges. PROC_TRIGGER_DAMAGE 43 is built (S6a Task 5, defaultProc).
+ * The aura types whose own AuraEffect::HandleProc branch (SAE l.1316–1335) is not built: breakable crowd control, the raid proc from
+ * charges 223. PROC_TRIGGER_DAMAGE 43 is built (S6a Task 5, defaultProc), RAID_PROC_FROM_CHARGE_WITH_VALUE 225 too (S7a2 Task 2).
  */
-const HANDLE_NOT_BUILT: ReadonlySet<number> = new Set([5, 7, 12, 26, 56, 223, 225]);
+const HANDLE_NOT_BUILT: ReadonlySet<number> = new Set([5, 7, 12, 26, 56, 223]);
+/** SPELL_AURA_RAID_PROC_FROM_CHARGE_WITH_VALUE (SAD l.288). */
+const RAID_PROC_FROM_CHARGE_WITH_VALUE = 225;
+/** HandleRaidProcFromChargeWithValueAuraProc's spells (SAE l.7046–7050): Prayer of Mending's heal and visual. */
+const PRAYER_OF_MENDING_HEAL = 33110, PRAYER_OF_MENDING_VISUAL = 41637;
 /** SPELL_AURA_PROC_TRIGGER_DAMAGE (SAD l.106). */
 const PROC_TRIGGER_DAMAGE = 43;
 /** SPELL_AURA_PROC_TRIGGER_SPELL_WITH_VALUE (SAD l.294). */
@@ -339,6 +344,10 @@ function defaultProc(world: World, c: Candidate, e: EffectData, ev: ProcEvent): 
     case AURA.DUMMY: case AURA.PROC_TRIGGER_SPELL:
       // A trigger without a Spell.dbc entry is left (l.6946–6949); one the export lacks is an error in spellInfo.
       if (!e.trigger) return;
+      // A trigger that is an S5 provision (hooks.ts provisionHooks, S7a2 Task 13) [Fable, 6 Dec 2026, Q6]: the raid buffs' cast list
+      // is written instead of the cast (Renewed Hope 63944, Inspiration 15359); the proc itself, its chance and cooldown, ran as above.
+      const provision = provisionHooks.get(e.trigger);
+      if (provision) { provision(world, c.holder, c.holder === ev.actor ? ev.target : ev.actor, ev.at); return; }
       // Cast with the triggering aura: its caster is the original caster (Unit::CastSpell U l.1387–1389).
       castTriggered(world, c.holder, c.holder === ev.actor ? ev.target : ev.actor, e.trigger, ev.at, { triggeredBy: c.spell, originalCaster: c.caster.id, byAura: { holder: c.holder, held: c.held, effect: e.i } });
       return;
@@ -362,6 +371,37 @@ function defaultProc(world: World, c: Candidate, e: EffectData, ev: ProcEvent): 
       const info = spellInfo(c.spell);
       if (isImmuneToDamage(world, target, info)) { emit(world, { e: "miss", source: c.holder.id, unit: target.id, spell: c.spell, outcome: "immune" }); return; }
       procTriggerDamage(world, c.holder, target, info, e.i, callOf(world, c, ev).amount(e.i), ev.at);
+      return;
+    }
+    case RAID_PROC_FROM_CHARGE_WITH_VALUE: {
+      // HandleRaidProcFromChargeWithValueAuraProc (SAE l.7044–7090; S7a2 Task 2). Only Prayer of Mending: priest family, flags[1] & 0x20
+      // (l.7054–7059; another spell logs and does nothing there, which no exported aura reaches: an error here).
+      const info = spellInfo(c.spell);
+      if (info.family !== 6 || !(info.familyFlags[1]! & 0x20)) throw new Error(`aura ${c.spell}: aura 225 of a spell other than Prayer of Mending (SAE l.7054–7059) is not built`);
+      const held = c.held;
+      if (!held) throw new Error(`aura ${c.spell}: aura 225 as a sheet's passive is not built`);
+      // value = GetAmount(); jumps = GetCharges(), after PrepareProcToTrigger took one (SA l.2241–2260) (l.7061–7063); SetCharges(0) and
+      // SetUsingCharges: this aura ends after the proc (l.7066–7067; trigger's ConsumeProcCharges, SA l.2459–2470).
+      const value = callOf(world, c, ev).amount(e.i);
+      const jumps = held.charges ?? 0;
+      held.charges = 0;
+      // GetCaster(): the aura's caster while in the world, alive or not (l.7072); gone: no jump, the heal still (l.7089).
+      const caster = world.units[held.source];
+      if (jumps > 0 && caster && inWorld(world).includes(caster)) {
+        // CalcRadius(caster) (l.7074; SI l.554–571): the effect's radius with the caster's SPELLMOD_RADIUS.
+        const radius = applyModF(caster, info, OP.RADIUS, Math.fround(e.radius));
+        const next = mostHpMissingInRaid(world, c.holder, radius, 0);
+        if (next) {
+          // The visual from the holder, triggered (l.7083); the aura recast with the value, by this aura effect, the priest the original
+          // caster (l.7084); the new aura's charges set to the jumps (l.7085–7086).
+          castTriggered(world, c.holder, next, PRAYER_OF_MENDING_VISUAL, ev.at);
+          castTriggered(world, c.holder, next, c.spell, ev.at, { amounts: { 0: value }, triggeredBy: c.spell, originalCaster: caster.id, byAura: { holder: c.holder, held, effect: e.i } });
+          const moved = next.auras.find((a) => a.spell === c.spell && a.source === caster.id);
+          if (moved) moved.charges = jumps;
+        }
+      }
+      // The heal at the holder with the value, by this aura effect, the aura's caster the original caster (l.7089).
+      castTriggered(world, c.holder, c.holder, PRAYER_OF_MENDING_HEAL, ev.at, { amounts: { 0: value }, triggeredBy: c.spell, originalCaster: held.source, byAura: { holder: c.holder, held, effect: e.i } });
       return;
     }
     default:
@@ -671,6 +711,50 @@ export function canMeet(entry: ProcEntry, flags: number, spells: readonly SpellI
  *   Mechanic; no spell_custom_attr row for any (checked 6 Dec 2026).
  * - Divine Aegis's absorb 47753 (S7a1 Task 8, positive): one SCHOOL_ABSORB at TARGET_UNIT_TARGET_ALLY 21; Attributes 0x50000, no Mechanic; no
  *   spell_custom_attr row (checked 6 Dec 2026).
+ * - Penance (S7a2 Task 1): 53007 (DUMMY at TARGET_UNIT_TARGET_ANY 25: positive, not an enemy target of _IsPositiveTarget SI l.3274–3295;
+ *   POSITIVE_AT_TARGET), its heal channel 52988 (APPLY_AURA DUMMY at 21, PERIODIC_TRIGGER_SPELL at 1 of 52985, whose HEAL is always positive,
+ *   SI l.3081, so the deep check at l.3141–3159 passes: positive), the heal 52985 (HEAL at TARGET_UNIT_CHANNEL_TARGET 77: positive;
+ *   POSITIVE_AT_TARGET), the damage channel 53003 (APPLY_AURA DUMMY at TARGET_UNIT_TARGET_ENEMY 6: negative) and its damage 53000 (only
+ *   SCHOOL_DAMAGE, never positive, SI l.3091–3104; at 77, not an ally target here: negative). Attributes 0x20010100 and 0x10000 (no
+ *   AURA_IS_DEBUFF), no Mechanic; no spell_custom_attr row for any (checked 6 Dec 2026).
+ * - Prayer of Mending (S7a2 Task 2, positive): 48113 (TRIGGER_SPELL_WITH_VALUE of 48111 and TRIGGER_SPELL of 41637 at TARGET_UNIT_TARGET_RAID
+ *   57, not an enemy target; both triggers positive, so the deep check at l.3254–3259 passes), its aura 48111 (RAID_PROC_FROM_CHARGE_WITH_VALUE
+ *   225 at 57: not in the aura switch, SI l.3119–3244), its heal 33110 (HEAL at 1: always positive, l.3081), its visual 41637 (DUMMY at
+ *   TARGET_UNIT_TARGET_ANY 25; POSITIVE_AT_TARGET). Attributes 0x10000, 0x10000, 0x8040000, 0x28000000 (no AURA_IS_DEBUFF), no Mechanic; no
+ *   spell_custom_attr row for any (checked 6 Dec 2026).
+ * - Pain Suppression 33206 (S7a2 Task 3, positive): MOD_DAMAGE_PERCENT_TAKEN 87 −40 and MOD_DISPEL_RESIST 235 +65 at TARGET_UNIT_TARGET_ALLY 21
+ *   (neither aura in the switch, SI l.3119–3244: 87 is not MOD_DAMAGE_TAKEN 14); Attributes 0x50000 (no AURA_IS_DEBUFF), no Mechanic; no
+ *   spell_custom_attr row (checked 6 Dec 2026).
+ * - Power Infusion 10060 (S7a2 Task 4, positive): MOD_CASTING_SPEED_NOT_STACK 65 +20 and MOD_POWER_COST_SCHOOL_PCT 72 −20 at
+ *   TARGET_UNIT_TARGET_ALLY 21 (neither aura in the switch, SI l.3119–3244); Attributes 0x50000 (no AURA_IS_DEBUFF), no Mechanic; no
+ *   spell_custom_attr row (checked 6 Dec 2026).
+ * - Inner Focus 14751 (S7a2 Task 5, positive): ADD_PCT_MODIFIER of SPELLMOD_COST −100 (a negative COST value is positive, SI l.3214–3231)
+ *   and ADD_FLAT_MODIFIER of SPELLMOD_CRITICAL_CHANCE +25 at TARGET_UNIT_CASTER 1; Attributes 0x2050000 (no AURA_IS_DEBUFF), no Mechanic;
+ *   no spell_custom_attr row (checked 6 Dec 2026).
+ * - Divine Hymn (S7a2 Task 6, positive): 64843 (PERIODIC_TRIGGER_SPELL 23 of 64844 and a DUMMY aura at TARGET_UNIT_CASTER 1; the trigger's
+ *   effects at positive targets are positive in the deep check, SI l.3141–3160, so the main cast stays positive) and its tick 64844 (HEAL,
+ *   always positive, l.3081; MOD_HEALING_PCT 118 +10, not below 0, l.3124–3128; both at TARGET_SRC_CASTER 22 with TARGET_UNIT_SRC_AREA_ALLY
+ *   30, not enemy targets, l.3274–3295). Attributes 0x10000 and 0 (no AURA_IS_DEBUFF), no Mechanic; spell_custom_attr: 64844 has
+ *   SPELL_ATTR0_CU_POSITIVE_EFF0 | _EFF1 (0x6000000, SpellInfo.h l.202–203; IsPositiveEffect SI l.1284–1297), the same answer; 64843 no row
+ *   (checked 6 Dec 2026).
+ * - Hymn of Hope (S7a2 Task 7, positive): 64901 (PERIODIC_TRIGGER_SPELL 23 of 64904 and a DUMMY aura at TARGET_UNIT_CASTER 1; the
+ *   trigger's effects positive in the deep check, SI l.3141–3160) and its tick 64904 after SIC l.1215–1226 (effect 0 empty, skipped;
+ *   MOD_INCREASE_ENERGY_PERCENT 132 +20 at 22/30, not in the aura switch, SI l.3119–3244; ENERGIZE_PCT 137 at 30, always positive,
+ *   l.3084). Attributes 0x10000 and 0 (no AURA_IS_DEBUFF), no Mechanic; spell_custom_attr: 64904 has SPELL_ATTR0_CU_POSITIVE_EFF1 | _EFF2
+ *   (0xC000000), the same answer; 64901 no row (checked 6 Dec 2026).
+ * - The cures (S7a2 Task 8, positive): Dispel Magic 988 (DISPEL 38 at TARGET_UNIT_TARGET_ANY 25: not in the effect switch, SI l.3077–3111,
+ *   and 25 is not an enemy target, l.3274–3295; POSITIVE_AT_TARGET, at a friend and an enemy alike), Abolish Disease 552 (PERIODIC_TRIGGER_SPELL
+ *   of 10872, whose DISPEL at 21 is positive in the deep check, SI l.3141–3160, and DISPEL at TARGET_UNIT_TARGET_ALLY 21) and its tick 10872
+ *   (DISPEL at 21). Attributes 0x10000, 0x50800, 0 (no AURA_IS_DEBUFF), no Mechanic; no spell_custom_attr row (checked 6 Dec 2026).
+ * - Inner Fire 48168 (S7a2 Task 10, positive): MOD_RESISTANCE 22 +2440 (not in the aura switch), MOD_HEALING_DONE 135 +120 and
+ *   MOD_DAMAGE_DONE 13 +120 (negative only below 0, SI l.3121–3129), all at TARGET_UNIT_CASTER 1; Attributes 0x10000 (no AURA_IS_DEBUFF),
+ *   no Mechanic; no spell_custom_attr row (checked 6 Dec 2026).
+ * - Focused Will's buff 45242 (S7a2 Task 11, positive): MOD_DAMAGE_PERCENT_TAKEN 87 −4 (not in the aura switch: 87 is not MOD_DAMAGE_TAKEN
+ *   14) and MOD_HEALING_PCT 118 +5 (negative only below 0, SI l.3124–3128), at TARGET_UNIT_CASTER 1; Attributes 0x1000000 (no
+ *   AURA_IS_DEBUFF), no Mechanic; no spell_custom_attr row (checked 6 Dec 2026).
+ * - Revitalized 71584 (S7a2 Task 14, positive; Purified Lunar Dust 71585's trigger): MOD_POWER_REGEN 85 +304 at TARGET_UNIT_CASTER 1
+ *   (85 is not in the aura switch, SI l.3113–3260; SpellInfo.cpp names it only in the food and drink check, l.2104), Attributes 0, no
+ *   Mechanic; no spell_custom_attr row (checked 6 Dec 2026).
  * Tasks that add spells check them and add them here.
  */
 export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 42873, 55360, 55362, 12536, 48108, 22959, 29077, 44450, 67545, 70753, 71601, 71600, 71605, 12654, 12051, 49930, 48982,
@@ -680,15 +764,21 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 428
   20268, 20267, 57319, 54648,
   53408, 20271, 53407, 20184, 20185, 20186, 31804, 54158, 68055, 21183, 54498, 54499, 42463, 31803, 26017, 48952, 20132, 61411, 53595, 48819, 48827, 48801, 48817, 48806, 63529, 62124, 67485, 31790, 31789, 31980, 54428, 31786, 63521,
   53601, 58597, 64205, 48788, 498, 66235, 66233, 25771, 61987, 61988, 70940, 70760, 67371, 64568, 64569,
-  48066, 6788, 48071, 48063, 59891, 56160, 47755, 63654, 63653, 63655, 63652, 48120, 48173, 48068, 48072, 47930, 70772, 47753]);
-/** The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648: TARGET_UNIT_TARGET_ANY). */
-const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648]);
+  48066, 6788, 48071, 48063, 59891, 56160, 47755, 63654, 63653, 63655, 63652, 48120, 48173, 48068, 48072, 47930, 70772, 47753,
+  53007, 52988, 52985, 53003, 53000, 48113, 48111, 33110, 41637, 33206, 10060, 14751, 64843, 64844, 64901, 64904, 988, 552, 10872, 48168, 45242, 71584]);
+/**
+ * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
+ * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).
+ */
+const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52985, 41637, 988]);
 /**
  * The ally targets _IsPositiveTarget lets through (SI l.3274–3295 lists only enemy targets as negative), of the kits: TARGET_UNIT_CASTER 1,
  * TARGET_DEST_CASTER 18, TARGET_UNIT_TARGET_ALLY 21, TARGET_DEST_DYNOBJ_ALLY 29, TARGET_UNIT_DEST_AREA_ALLY 31, TARGET_UNIT_DEST_AREA_PARTY 34,
- * TARGET_DEST_TARGET_ANY 63, TARGET_DEST_CHANNEL_TARGET 76, TARGET_DEST_DEST 87 (Wild Growth's effect 1, S3a2) (the druid kit's, S3a).
+ * TARGET_DEST_TARGET_ANY 63, TARGET_DEST_CHANNEL_TARGET 76, TARGET_DEST_DEST 87 (Wild Growth's effect 1, S3a2) (the druid kit's, S3a);
+ * TARGET_UNIT_TARGET_RAID 57 (S7a2 Task 2: Prayer of Mending; no spell checked before targets it); TARGET_SRC_CASTER 22 and
+ * TARGET_UNIT_SRC_AREA_ALLY 30 (S7a2 Task 6: Divine Hymn's tick 64844).
  */
-const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 18, 21, 29, 31, 34, 63, 76, 87]);
+const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 18, 21, 22, 29, 30, 31, 34, 57, 63, 76, 87]);
 
 /**
  * SpellInfo::IsPositive for a checked spell: positive when every effect's targets are ally targets (ALLY_TARGETS), or one of
@@ -858,7 +948,7 @@ export function procMelee(world: World, attacker: Unit, victim: Unit, hand: 0 | 
  *   [Fable, 6 Dec 2026, S6c1 Q3 answer B], a recorded deviation. AzerothCore's charmed player swings itself (SimpleCharmedAI,
  *   UnitAI.cpp l.471–493: AttackStart only), with its procs: the later stage "charmed runners". Only that call site is exempt.
  */
-export function procModelMelee(world: World, attacker: Unit, victim: Unit, r: { damage: number; absorbed: number }, at: number, opts: HitOpts = {}): void {
+export function procModelMelee(world: World, attacker: Unit, victim: Unit, r: { damage: number; absorbed: number; crit?: boolean }, at: number, opts: HitOpts = {}): void {
   if (!canProc(victim)) return;
   const done = P.DONE_MELEE_AUTO_ATTACK | P.DONE_MAINHAND_ATTACK;
   // A MODELS player (a charmed bot) raises no attacker side; a runner unit or a creature does, and its done procs are not built.
@@ -868,7 +958,8 @@ export function procModelMelee(world: World, attacker: Unit, victim: Unit, r: { 
   if (actor) throw new Error(`${attacker.name} holds the proc aura ${actor.spell}: the attacker's procs of a model's melee hit are not built`);
   const fullAbsorb = r.absorbed > 0 && r.damage === 0;
   const base = { actor: attacker, target: victim, spellTypeMask: r.damage > 0 ? TYPE.DAMAGE : 0, phase: PHASE.HIT,
-    hitMask: (r.absorbed ? HIT.ABSORB : 0) | (fullAbsorb ? 0 : HIT.NORMAL), spell: null, school: 1, cast: null, damage: r.damage, at };
+    // MELEE_HIT_CRIT gives CRITICAL in place of NORMAL, neither when the damage is nullified (a full absorb) (DamageInfo U l.150–177).
+    hitMask: (r.absorbed ? HIT.ABSORB : 0) | (fullAbsorb ? 0 : r.crit ? HIT.CRITICAL : HIT.NORMAL), spell: null, school: 1, cast: null, damage: r.damage, at };
   raise(world, { ...base, typeMask: done }, { ...base, typeMask: P.TAKEN_MELEE_AUTO_ATTACK | (r.damage > 0 ? P.TAKEN_DAMAGE : 0) }, actorSide);
 }
 

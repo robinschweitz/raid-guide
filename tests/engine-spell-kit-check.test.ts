@@ -112,8 +112,9 @@ test("the static throws of a cast are errors at enable: two DoTs, a health tick,
     // at enable by the ranged procs' check, and engine-spell-rolls.test.ts tests it.)
     // Pushing the Limit as a health tick of 5 % (cast.ts checkHealthTick).
     [70753, (r) => ({ ...r, effects: r.effects.map((e) => ({ ...e, aura: 20, points: 5, amplitude: 1000 })) }), /health ticks/],
-    // Scorch with a unit target flag the runner does not build (cast.ts checkTargetFlags): TARGET_FLAG_UNIT_RAID.
-    [42859, (r) => ({ ...r, cast: { ...r.cast!, targets: 0x4 } }), /target flags/],
+    // Scorch with a unit target flag the runner does not build (cast.ts checkTargetFlags): TARGET_FLAG_UNIT_PARTY (TARGET_FLAG_UNIT_RAID is
+    // built since S7a2 Task 2).
+    [42859, (r) => ({ ...r, cast: { ...r.cast!, targets: 0x8 } }), /target flags/],
   ];
   cases.forEach(([base, over, error], n) => {
     const id = 990210 + n;

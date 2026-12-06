@@ -17,7 +17,7 @@ import { SpellRecords } from "../src/gateway/SpellRecords.ts";
 import { allSheetEntries, ENHANCEMENTS } from "../src/training/Gear.ts";
 import { CLASS_RACES } from "../src/training/Looks.ts";
 import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
-import { EFFECT_CASTS, SCRIPT_CASTS, SCRIPT_RANK_CHAINS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
+import { AURA_CASTS, EFFECT_CASTS, SCRIPT_CASTS, SCRIPT_RANK_CHAINS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
 import { MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES, REFERENCE_ENTRIES } from "../src/engine/bosses/entries.ts";
 import { BLESSING_TARGET, BUFF_AURAS, CAST_BUFF_MIN_MS, CHOICE_DEFAULTS, DAMAGE_AURAS, DAMAGE_EFFECTS, DEBUFF_AURAS, DEFERRED, ENEMY_TARGET, HAND_PROVIDERS, JUDGEMENT_DEBUFFS, PARTY_TARGETS, HEROISM, EXHAUSTION, SATED, FOCUS_MAGIC,
@@ -527,6 +527,13 @@ const absent = new Set<number>();
       if (!seen.has(ex)) { seen.add(ex); queue.push(ex); }
     }
     for (const [effect, aura, trigger] of triggerFields(queue.shift()!) ?? []) {
+      // The spells an aura type's proc handler casts by id (AURA_CASTS: aura 225's 41637 and 33110, SAE l.7044–7090; S7a2 Task 2).
+      if (TRIGGER_AURA_EFFECTS.has(effect)) for (const cast of AURA_CASTS[aura] ?? []) {
+        if (castIds.has(cast)) continue;
+        spellIds.add(cast);
+        castIds.add(cast);
+        if (!seen.has(cast)) { seen.add(cast); queue.push(cast); }
+      }
       const triggers = trigger && ((TRIGGER_AURA_EFFECTS.has(effect) && [42, 23, 231, 227].includes(aura)) || [64, 32, 142, 148].includes(effect));
       if (!triggers || castIds.has(trigger)) continue;
       // A trigger neither Spell.dbc nor spell_dbc has: EffectTriggerSpell logs and does nothing (SE l.931–937); the runner skips
@@ -837,6 +844,21 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[58375], (s) => { effectOf(s, 0).trigger = 58374; }],
   // SIC l.1194–1199: Vigilance: SPELLFAMILY_WARRIOR 4 (SD l.3788).
   [[50720], (s) => { s.family = 4; }],
+  // SIC l.1215–1226: Hymn of Hope's tick 64904: effect 1 SPELL_AURA_MOD_INCREASE_ENERGY_PERCENT 132; effect 2 takes effect 0's Effect
+  // (SPELL_EFFECT_ENERGIZE_PCT 137), DieSides, BasePoints, RadiusEntry and, as its TargetA, effect 0's TargetB; effect 0 emptied (its
+  // Effect 0: the export drops it). Effect 2's MiscValue and TargetB stay its own (Spell.dbc: 0, POWER_MANA, and none).
+  [[64904], (s) => {
+    const e0 = effectOf(s, 0), e1 = effectOf(s, 1), e2 = effectOf(s, 2);
+    e1.aura = 132;
+    e2.effect = e0.effect;
+    e0.effect = 0;
+    e2.dieSides = e0.dieSides;
+    e2.target = e0.targetB;
+    e2.radius = e0.radius;
+    e2.points = e0.points;
+  }],
+  // SIC l.1228–1233: Divine Hymn's heal 64844: SPELL_DAMAGE_CLASS_MAGIC, SpellLevel 0 (cast spells only).
+  [[64844], (s) => { if (s.cast) { s.cast.dmgClass = 1; s.cast.spellLevel = 0; } }],
   // SIC l.1235–1254: Spiritual Healing, Divine Providence, Twin Disciplines affect Prayer of Mending.
   [[14898, 15349, 15354, 15355, 15356, 47562, 47564, 47565, 47566, 47567, 47586, 47587, 47588, 52802, 52803], (s) => orClassMask(s, 0, 1, 0x20)],
   // SIC l.1256–1261: Lifebloom's final bloom: SPELL_DAMAGE_CLASS_MAGIC, SpellLevel 0 (cast spells only), family flags (0, 0x10, 0).

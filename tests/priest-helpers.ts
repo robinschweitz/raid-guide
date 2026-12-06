@@ -15,14 +15,10 @@ import { dkSheet } from "./dk-helpers.ts";
 /** Stalorent's race (training/Looks.ts: race 1, a Human). */
 export const HUMAN = 1;
 
-/** The procs no S7a1 lab holds (the plan's rules): Renewed Hope, Inspiration, Focused Will, Inner Fire. */
-export const LATER = [57472, 15363, 45244, 48168] as const;
-
 /** Stalorent's premade sheet; `keep` as dkSheet's: the proc and script auras leave the candidates unless named (their mods stay). */
 export function priestSheet(keep?: readonly number[], opts: { icc?: boolean; enhancements?: boolean } = {}): Sheet {
   const sheet = sheetOf({ cls: "priest", role: "healer", race: HUMAN, icc: opts.icc ?? false, enhancements: opts.enhancements ?? false });
   if (!keep) return sheet;
-  for (const id of keep) if ((LATER as readonly number[]).includes(id)) throw new Error(`priestSheet: ${id} is S7a2's`);
   return { ...sheet, auras: sheet.auras.filter((id) => keep.includes(id) || (!procOf(id) && scriptNamesOf(id).length === 0 && procConditionsOf(id).length === 0)) };
 }
 
@@ -42,8 +38,8 @@ export function priestLab(decide: Decider = () => null, opts: { seed?: number; e
   addThreat(dummy, tank, 1000, { ignoreModifiers: true });
   tank.hp = Math.trunc(tank.maxHp / 2);
   model.hp = Math.trunc(model.maxHp / 2);
-  if (opts.runnerTank) enableCaster(tank);
-  if (opts.enable) enableCaster(priest);
+  if (opts.runnerTank) enableCaster(tank, 0, world);
+  if (opts.enable) enableCaster(priest, 0, world);
   priest.target = tank.id;
   return { world, priest, tank, model, dummy, systems: [spellRunner(decide), expireAuras] };
 }

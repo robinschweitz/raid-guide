@@ -116,6 +116,12 @@ export interface SpellScript {
   checkCastResults?: Partial<Record<CastRefusal, string>>;
   effectHitTarget?: Record<number, (world: World, caster: Unit, target: Unit, spell: SpellInfo, value: number, at: number, explicit: Unit | null) => "prevent" | void>;
   /**
+   * OnEffectLaunchTarget of a heal effect by effect index (CallScriptEffectHandlers at LAUNCH_TARGET, S l.8710–8714 → HandleEffects): the
+   * effect's value in (GetEffectValue: `damage`), the new one out (SetEffectValue), before EffectHeal's done bonus (heal.ts launchHeal).
+   * `caster` is the casting unit, `originalCaster` GetOriginalCaster (Prayer of Mending's heal, PRI l.784–811; S7a2 Task 2).
+   */
+  launchTarget?: Record<number, (world: World, caster: Unit, originalCaster: Unit | null, target: Unit, spell: SpellInfo, value: number) => number>;
+  /**
    * OnHit (Spell::CallScriptOnHitHandlers S l.2820): the hit damage after the launch, before the crit and the taken steps;
    * returns the new one (SetHitDamage).
    */
@@ -188,6 +194,13 @@ export const castHooks: {
   /** Filled by cast.ts: a persistent area's PERIODIC_DAMAGE tick on one unit (area.ts tickArea; cast.ts areaDamageTick, S6a Task 7). */
   areaDamageTick?: (world: World, caster: Unit, target: Unit, area: AreaAura, at: number) => void;
 } = {};
+
+/**
+ * The S5 provisions a runner's real proc gives (S7a2 Task 13) [Fable, 6 Dec 2026, Q6]: where defaultProc would cast the trigger
+ * (procs.ts, PROC_TRIGGER_SPELL), the raid buffs' cast list is written instead; raidBuffs.ts registers them (Renewed Hope 63944,
+ * Inspiration 15359). Ours: the provision model of S5 stands for the aura. The target is the proc's (the healed unit), null for none.
+ */
+export const provisionHooks = new Map<number, (world: World, holder: Unit, target: Unit | null, at: number) => void>();
 
 /**
  * How an outside hit reached the taken path, beyond its event: `charmedStandIn` marks bots.ts's charmed hit (combat.ts strike), whose

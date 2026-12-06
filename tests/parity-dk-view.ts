@@ -1125,7 +1125,7 @@ export class DkReplay {
       if (hits.length !== 1 || hits[0]!.heal > 0 || hits[0]!.mask !== undefined) throw new Error(`spell ${spell.id}: a missile with ${hits.length} targets, a heal or an effect mask is not built in the replay`);
       const hit = hits[0]!;
       removeSpellMods(world, dk, ctx, at);
-      state.missiles.push({ spell: spell.id, target: hit.unit.id, launched: at, lands: at + travelTime(dk, hit.unit, spell), miss: hit.miss, result: hit.result, damage: hit.damage, crit: hit.crit, ctx });
+      state.missiles.push({ spell: spell.id, target: hit.unit.id, launched: at, lands: at + travelTime(dk, hit.unit, spell), miss: hit.miss, result: hit.result, damage: hit.damage, heal: 0, crit: hit.crit, ctx });
       return;
     }
     // landAll (l.640–651): the persistent area at its destination (the first unit's place, the head), each target, the FINISH procs.

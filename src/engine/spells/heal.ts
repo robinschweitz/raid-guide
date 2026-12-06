@@ -201,13 +201,15 @@ export function modelHealingTaken(victim: Unit, amount: number): number {
  * the done bonus (the heal log's `rolled`, for the tests and S3b's comparisons).
  */
 export function launchHeal(world: World, healer: Unit, target: Unit, spell: SpellInfo, e: EffectData, rng: Rng, ctx: CastContext, at: number,
-  amounts?: Record<number, number>, unitCaster: Unit = healer, out?: { rolled?: number }): number {
+  amounts?: Record<number, number>, unitCaster: Unit = healer, out?: { rolled?: number }, launchTarget?: (value: number) => number): number {
   if (e.effect === EFFECT.HEAL && (spell.id === 45064 || (spell.family === FAMILY_DEATHKNIGHT && spell.familyFlags[0] & 0x00080000)))
     throw new Error(`spell ${spell.id}: EffectHeal's case for it (SE l.1564–1645) is not built`);
   if (e.effect === EFFECT.HEAL && healer.auras.some((a) => a.spell === 23401)) throw new Error(`${healer.name}: Corrupted Healing 23401 (SE l.1653–1661) is not built`);
   if (!target.alive) return 0;
   if (e.effect === EFFECT.HEAL && spell.id === LIFEBLOOM_BLOOM) return Math.max(0, effectValue(unitCaster, spell, e, rng, ctx, amounts?.[e.i]));
-  const value = effectValue(healer, spell, e, rng, ctx, amounts?.[e.i]);
+  let value = effectValue(healer, spell, e, rng, ctx, amounts?.[e.i]);
+  // The script's OnEffectLaunchTarget (SetEffectValue) before the default handler (S7a2 Task 2: Prayer of Mending's heal).
+  if (launchTarget) value = launchTarget(value);
   if (out) out.rolled = (out.rolled ?? 0) + value;
   if (value < 0) return 0;
   // Swiftmend's case (SE l.1577–1635) needs the state at the launch too (HasAuraState, l.1578); without it the default path below.

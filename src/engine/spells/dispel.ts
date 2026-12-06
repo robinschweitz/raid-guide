@@ -7,7 +7,7 @@ import type { Aura, Unit, World } from "../types.ts";
 import { emit } from "../world.ts";
 import { range, type Rng } from "../rng.ts";
 import { removeAuraEntry } from "../combat.ts";
-import { EFFECT, hasAttr, isModuleCast, moduleCastOf, recordHasAttr, recordOf, scriptNamesOf, spellInfo, type EffectData, type SpellInfo } from "./data.ts";
+import { EFFECT, hasAttr, isModuleCast, isModuleSpell, moduleCastOf, moduleSpellInfo, recordHasAttr, recordOf, scriptNamesOf, spellInfo, type EffectData, type SpellInfo } from "./data.ts";
 import { applyModF, auraSum, OP, type CastContext } from "./mods.ts";
 import { isPositiveSpell } from "./procs.ts";
 import { forwardAssistThreat, isAreaEffect } from "./cast.ts";
@@ -27,10 +27,15 @@ const DISPEL_REMOVES_CHARGES = { ex: 7, bit: 0x00000400 }, NO_IMMUNITIES = { ex:
 /** SpellInfo::GetDispelMask(type) (SI l.1980–1987). */
 export const dispelMaskOf = (type: number): number => (type === DISPEL_ALL ? DISPEL_ALL_MASK : (1 << type) >>> 0);
 
-/** An aura's Dispel: a runner aura's record's; a boss module's aura (no `since`) its module cast's (bosses/casts.ts); else none. */
+/**
+ * An aura's Dispel (Spell.dbc field 2, SpellInfo::Dispel): a runner aura's record's; a boss module's aura (no `since`) its module cast's or,
+ * for a module damage spell's aura, its record's (bosses/casts.ts MODULE_CASTS, MODULE_DAMAGE: Deathwhisper's Frost Fever 67767, a disease,
+ * which an Abolish Disease removes; S7a2 Task 8); else none.
+ */
 export function dispelOf(aura: Aura): number {
   if (aura.since !== undefined) return recordOf(aura.spell)?.dispel ?? 0;
-  return isModuleCast(aura.spell) ? moduleCastOf(aura.spell).dispel : 0;
+  if (isModuleCast(aura.spell)) return moduleCastOf(aura.spell).dispel;
+  return isModuleSpell(aura.spell) ? moduleSpellInfo(aura.spell).dispel ?? 0 : 0;
 }
 
 /**

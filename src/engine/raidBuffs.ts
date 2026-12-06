@@ -20,7 +20,7 @@ import { casterState } from "./spells/state.ts";
 import { canStackWith, checkSpellGroupStackRules, highestExclusive, STACK_RULE } from "./spells/stacking.ts";
 import { setReceived, type Received } from "./character/received.ts";
 import { inMap, UPDATE_TARGET_MAP_INTERVAL } from "./spells/areaAura.ts";
-import { castHooks } from "./spells/hooks.ts";
+import { castHooks, provisionHooks } from "./spells/hooks.ts";
 import { applyAura } from "./spells/auras.ts";
 import { hasAttr, isProviderDebuff, spellInfo } from "./spells/data.ts";
 import { isImmuneToEffect, isImmuneToSpell } from "./spells/immunity.ts";
@@ -83,9 +83,11 @@ export function raidProvisions(world: World): RaidProvision[] {
       out.push({ spell: FOCUS_MAGIC, via: FOCUS_MAGIC, kind: "cast", reach: "raid", effects: [{ i: 0, radius: 0 }], duration: recordOf(FOCUS_MAGIC)!.cast!.duration,
         source: "hand", script: "spell_mage_focus_magic (MAG l.581–622)", single: true, owner: u.id, amounts: castAmounts(u.sheet, FOCUS_MAGIC), fixed: false });
     }
-    // Renewed Hope's raid cast and Inspiration's single one, from a model priest (modelProcs.ts) [Fable, 2 Dec 2026; 5 Dec 2026].
+    // Renewed Hope's raid cast and Inspiration's single one [Fable, 2 Dec 2026; 5 Dec 2026]: from a model priest through modelProcs.ts
+    // (priestRates' 15 s renewal, modelHeal's roll), from a runner priest through her real procs 57472 and 15363 (procs.ts defaultProc
+    // asks provisionHooks, registered below) [Fable, 6 Dec 2026, S7a2 Q6]. The same provision either way, so byHolderOrder and the S5
+    // resolution read it unchanged.
     for (const d of deferredOf(key).filter((x) => x.spell === RENEWED_HOPE_BUFF || x.spell === INSPIRATION)) {
-      if (runner) throw new Error(`${u.name}: a runner priest's ${d.spell} is not built (no priest kit)`);
       const rec = recordOf(d.spell)!;
       out.push({ spell: d.spell, via: d.via, kind: "cast", reach: "raid", effects: rec.effects.map((e) => ({ i: e.i, radius: e.radius })), duration: rec.cast!.duration,
         source: "proc", owner: u.id, amounts: castAmounts(u.sheet, d.spell), fixed: false, ...(d.spell === INSPIRATION ? { single: true as const } : {}) });
@@ -293,6 +295,28 @@ export function renewedHopeFrom(world: World, priest: Unit): void {
   }
   b.dirty = true;
 }
+
+/**
+ * Inspiration 15359 from `healer` on `target` (15363's trigger): the target's cast list holds it from the healer for its 15 s, replacing
+ * the healer's older one (a cast buff with `until`). A model healer's roll (modelProcs.ts modelHeal) and a runner's real proc (the
+ * provision hook below) both write it here.
+ */
+export function inspirationOn(world: World, healer: Unit, target: Unit): void {
+  const b = world.run!.buffs!, rec = recordOf(INSPIRATION)!;
+  b.cast[target.id] = [...(b.cast[target.id] ?? []).filter((r) => !(r.spell === INSPIRATION && r.from === healer.id)),
+    { spell: INSPIRATION, from: healer.id, at: world.time, until: world.time + rec.cast!.duration }];
+  b.dirty = true;
+}
+
+/**
+ * A runner priest's procs into the cast list (S7a2 Task 13) [Fable, 6 Dec 2026, Q6]: 57472's trigger 63944 renews her Renewed Hope as
+ * priestRates does a model's (renewedHopeFrom), 15363's trigger 15359 writes Inspiration on the proc's target. Ours: a world without
+ * S5's raid buffs (`world.run?.buffs` absent, a lab) has no cast list, so the hook writes nothing there, and the trigger is not cast
+ * either (no aura stands in for the provision anywhere). Registered here, beside the cast list; runner.ts imports this module so that
+ * the hooks exist wherever a runner priest procs.
+ */
+provisionHooks.set(RENEWED_HOPE_BUFF, (w, priest) => { if (w.run?.buffs) renewedHopeFrom(w, priest); });
+provisionHooks.set(INSPIRATION, (w, healer, target) => { if (w.run?.buffs && target) inspirationOn(w, healer, target); });
 
 /**
  * The blessings at the build: mod-playerbots' planner (blessingPlan.ts planBlessings) over the raid's units, with the playbook's overrides

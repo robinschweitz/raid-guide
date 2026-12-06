@@ -33,6 +33,11 @@ export interface ApplyOptions {
   ctx?: CastContext;
   /** The cast's own amounts by effect index (CastCustomSpell's SPELLVALUE_BASE_POINT0…). */
   amounts?: Record<number, number>;
+  /**
+   * The target's effect mask (AddUnitTarget S l.2395–2459; TryRefreshStackOrCreate with effectMask, S l.3252): an aura of some of its
+   * effects only holds those (Aura.effects; BuildEffectMaskForOwner SA l.242–282). cast.ts passes it for a channel only (S7a2 Task 1).
+   */
+  mask?: number;
 }
 
 /**
@@ -105,19 +110,22 @@ function maxCharges(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
  * - SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC (Evocation): the max duration (S l.3307–3309, after CalcMaxDuration's
  *   DURATION mod; GetTotalTicks reads the hasted one, SAE l.7094–7108) and each amplitude (SAE l.645–653, after the
  *   ACTIVATION_TIME mod) times the aura caster's UNIT_MOD_CAST_SPEED, each as int32 of the float product.
- * Not built (an error): AURA_UNIQUE, EXTRA_INITIAL_PERIOD, the PERIODIC_HASTE aura, an endless aura with the haste
+ * - SPELL_ATTR5_EXTRA_INITIAL_PERIOD (S7a2 Task 1, Penance's 52988): the periodic timer starts at 0 (CalculatePeriodic SAE l.662–685), so
+ *   the first tick comes at the aura's first update, here the creation's ms (the runner's exact-ms rule, as area.ts), and GetTotalTicks
+ *   counts one more (SAE l.7094–7108).
+ * Not built (an error): AURA_UNIQUE, the PERIODIC_HASTE aura, an endless aura with the haste
  * attribute (int32(-1 × speed) is 0 there), two
  * periodic-damage effects in one spell. Left out: diminishing returns and the target's duration mods (Unit::ModSpellDuration), which a boss
  * does not have against these spells.
  * `ctx` is the cast whose hit applies it (the spell mod taking spell through handle_delayed, S l.4320–4367).
  */
 /**
- * What applyAura does not build for the spell alone: AURA_UNIQUE, EXTRA_INITIAL_PERIOD, an endless aura with the haste
+ * What applyAura does not build for the spell alone: AURA_UNIQUE, an endless aura with the haste
  * attribute, two periodic-damage effects. The caster's PERIODIC_HASTE aura is checked
  * at the apply. runner.ts enableCaster runs this before a fight (cast.ts checkCastable).
  */
 export function checkAuraBuilt(spell: SpellInfo): void {
-  if (hasAttr(spell, AURA_UNIQUE) || hasAttr(spell, EXTRA_INITIAL_PERIOD)) throw new Error(`spell ${spell.id}: AURA_UNIQUE and EXTRA_INITIAL_PERIOD are not built in the runner`);
+  if (hasAttr(spell, AURA_UNIQUE)) throw new Error(`spell ${spell.id}: AURA_UNIQUE is not built in the runner`);
   if (hasAttr(spell, ATTR.HASTE_AFFECTS_PERIODIC) && spell.cast.duration === -1) throw new Error(`spell ${spell.id}: an endless aura with SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC is not built in the runner`);
   const dots = spell.effects.filter((e) => e.effect === EFFECT.APPLY_AURA && e.aura === AURA.PERIODIC_DAMAGE).length;
   if (dots > 1) throw new Error(`spell ${spell.id}: two periodic-damage effects are not built in the runner`);
@@ -142,6 +150,10 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   const casterAuras = auraEffectsOf(caster);
   const stackMax = spell.cast.stackAmount;
   checkAuraBuilt(spell);
+  // The holder's effects (Aura.effects): the mask's aura effects, when not all of them (S7a2 Task 1).
+  const auraBits = spell.effects.reduce((m, e) => (AURA_EFFECTS.has(e.effect) ? m | (1 << e.i) : m), 0);
+  const effectMask = opts.mask !== undefined && (opts.mask & auraBits) !== auraBits ? opts.mask & auraBits : undefined;
+  if (effectMask === 0) throw new Error(`spell ${spell.id}: an aura on ${target.name} with none of its effects in the mask`);
   // A stun that lands (MOD_STUN 12: Holy Wrath's at a unit not immune to it; S6a Task 7): a stunned unit's AI, swings and casts are not built.
   if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === 12)) throw new Error(`spell ${spell.id}: a stun on ${target.name} (MOD_STUN, UNIT_STATE_STUNNED) is not built`);
   // A silence that lands (MOD_SILENCE 27: Shield of the Templar's 63529 at a unit not immune to it; S6a Task 11): a silenced unit's casts
@@ -161,7 +173,9 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
     removeAuraEntry(world, target, target.auras[index]!, "expire", at);
     index = -1;
   }
-  const held: Aura = index >= 0 ? target.auras[index]! : { spell: spell.id, until: at + duration, source: caster.id, since: at };
+  const held: Aura = index >= 0 ? target.auras[index]! : { spell: spell.id, until: at + duration, source: caster.id, since: at, ...(effectMask !== undefined ? { effects: effectMask } : {}) };
+  // A refresh with another effect mask (TryRefreshStackOrCreate's refresh of an aura whose effects differ) is not built.
+  if (held.effects !== effectMask) throw new Error(`spell ${spell.id}: a refresh on ${target.name} with effect mask ${effectMask} over ${held.effects} is not built`);
   held.until = at + duration;
   held.max = maxDuration;
   // The cast's amounts become the aura's base points, on a refresh too (U l.4447–4454: a refresh without them takes the DBC's).
@@ -202,6 +216,7 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
     // Aura::CallScriptAfterEffectApplyHandlers SA l.2580–2592); a refresh runs none.
     // Effect by effect (AuraEffect::HandleEffect SAE l.786–801): the handler, then the AfterEffectApply hooks.
     for (const e of spell.effects) {
+      if (!inEffects(held, e)) continue;
       if (AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_INCREASE_HEALTH) applyIncreaseHealth(target, held.amounts![e.i]!);
       // HandleAuraConvertRune's apply (SAE l.5798–5827): a player Death Knight's runes; another holder nothing (l.5805–5811).
       if (AURA_EFFECTS.has(e.effect) && e.aura === AURA.CONVERT_RUNE) {
@@ -263,7 +278,7 @@ function removeSingleTargetAuras(world: World, caster: Unit, spell: SpellInfo, a
 }
 
 /**
- * spell_linked_spell's aura links at a new aura's apply (data.ts auraLinksOf): Unit::_ApplyAura calls Aura::HandleAuraSpecificMods before it
+ * spell_linked_spell's aura links at a new aura's apply (data.ts auraLinksOf; a link without an aura effect creates nothing, below): Unit::_ApplyAura calls Aura::HandleAuraSpecificMods before it
  * applies the aura's own effects (U l.4602, l.4604–4609), and not on a refresh (`onReapply`, SA l.1365): the caster adds each linked aura
  * to the holder (SA l.1370–1377 → Unit::AddAura U l.14824–14858; a passive linked aura without a duration entry lasts forever there,
  * Aura::CalcMaxDuration SA l.908–909: not built). An immunity link (a negative id, ApplySpellImmune IMMUNITY_ID, l.1374–1375) is not built.
@@ -273,6 +288,10 @@ function applyAuraLinks(world: World, caster: Unit, target: Unit, spell: SpellIn
   for (const link of auraLinksOf(spell.id)) {
     if (link < 0) throw new Error(`spell ${spell.id}: its spell_linked_spell immunity to spell ${-link} on ${target.name} (SA l.1374–1375) is not built`);
     const linked = spellInfo(link);
+    // A linked spell without a unit-owned aura effect: Unit::AddAura's TryRefreshStackOrCreate finds an empty effect mask
+    // (BuildEffectMaskForOwner SA l.242–262, IsUnitOwnedAuraEffect SI l.404–407) and creates nothing (SA l.278–280). Pain Suppression's
+    // 44416 (MODIFY_THREAT_PERCENT 125 only): its −5 % threat does nothing in AzerothCore as written (S7a2 Task 3 [Fable, 6 Dec 2026, Q1]).
+    if (!linked.effects.some((e) => AURA_EFFECTS.has(e.effect))) continue;
     if (linked.cast.duration === 0 && (linked.attributes & 0x40)) throw new Error(`spell ${spell.id}: its linked passive aura ${link} without a duration (Aura::CalcMaxDuration SA l.908–909) is not built`);
     applyAura(world, caster, target, linked, at, rng);
   }
@@ -286,9 +305,10 @@ function applyAuraLinks(world: World, caster: Unit, target: Unit, spell: SpellIn
  */
 function calculateAmounts(world: World, caster: Unit, target: Unit, spell: SpellInfo, held: Aura, at: number, rng: Rng, maxDuration: number, stacks: number,
   casterAuras: readonly AuraEffectView[], speed: number | undefined, ctx: CastContext | undefined, amounts: Record<number, number> | undefined): { amounts: Record<number, number>; timers: Periodic[] } {
-  const periodic = spell.effects.filter((e) => e.effect === EFFECT.APPLY_AURA && PERIODIC_KINDS.has(e.aura));
+  // Only the holder's effects (Aura.effects): the AuraEffects BuildEffectMaskForOwner keeps (SA l.242–282) are the ones created.
+  const periodic = spell.effects.filter((e) => e.effect === EFFECT.APPLY_AURA && PERIODIC_KINDS.has(e.aura) && inEffects(held, e));
   const values: Record<number, number> = {};
-  for (const e of spell.effects) if (AURA_EFFECTS.has(e.effect) && e.aura) values[e.i] = effectValue(caster, spell, e, rng, ctx, amounts?.[e.i]);
+  for (const e of spell.effects) if (AURA_EFFECTS.has(e.effect) && e.aura && inEffects(held, e)) values[e.i] = effectValue(caster, spell, e, rng, ctx, amounts?.[e.i]);
   // DoEffectCalcAmount (SAE l.578) of each script the aura loaded, after the default amount, before the stacks (l.580). A HoT's done
   // bonus comes before it (SAE l.566–569): its hook runs in periodicOf on the amount after healingDone (Wild Growth's SetTickHeal,
   // D l.2081–2087); a DoT's is not built; on a periodic energize (Innervate) the hook's result is the amount (periodicOf's generic
@@ -303,7 +323,8 @@ function calculateAmounts(world: World, caster: Unit, target: Unit, spell: Spell
       if (values[i] === undefined) throw new Error(`${name}: a DoEffectCalcAmount hook on effect ${i}, which spell ${spell.id} has no aura on`);
       const e = spell.effects.find((x) => x.i === i)!;
       if (periodic.includes(e) && e.aura !== PERIODIC_ENERGIZE && e.aura !== PERIODIC_HEAL) throw new Error(`${name}: DoEffectCalcAmount on a periodic effect of aura type ${e.aura} is not built`);
-      const totalTicks = periodic.includes(e) ? totalTicksOf(maxDuration, amplitudeOf(caster, spell, e, speed, ctx)) : e.amplitude ? totalTicksOf(maxDuration, e.amplitude) : 1;
+      const initial = hasAttr(spell, EXTRA_INITIAL_PERIOD);
+      const totalTicks = periodic.includes(e) ? totalTicksOf(maxDuration, amplitudeOf(caster, spell, e, speed, ctx), initial) : e.amplitude ? totalTicksOf(maxDuration, e.amplitude, initial) : 1;
       if (e.aura === PERIODIC_HEAL && periodic.includes(e)) {
         const before = healCalc[i];
         healCalc[i] = (amount) => inScript(name, () => hook({ world, caster, holder: target, spell: spell.id, i, amount: before ? before(amount) : amount, totalTicks, held }));
@@ -355,6 +376,9 @@ function applyIncreaseHealth(target: Unit, amount: number): void {
   if (target.alive) target.hp += amount;
 }
 
+/** Whether the held aura has effect `e` (Aura.effects, the holder's effect mask; absent: all). */
+const inEffects = (held: Aura, e: EffectData): boolean => held.effects === undefined || ((held.effects >> e.i) & 1) === 1;
+
 /** The aura types whose periodic effects the runner ticks (cast.ts tick); PERIODIC_HEAL from S3a1 (heal.ts healTick). */
 const PERIODIC_KINDS: ReadonlySet<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.OBS_MOD_HEALTH, AURA.OBS_MOD_POWER, AURA.PERIODIC_TRIGGER_SPELL, PERIODIC_HEAL,
   PERIODIC_ENERGIZE]);
@@ -370,20 +394,27 @@ function amplitudeOf(caster: Unit, spell: SpellInfo, e: EffectData, speed: numbe
   return every;
 }
 
-/** AuraEffect::GetTotalTicks (SAE l.7094–7108): GetMaxDuration() / m_amplitude in int32 (EXTRA_INITIAL_PERIOD is checkAuraBuilt's error); an endless aura's −1 gives 0. */
-export const totalTicksOf = (maxDuration: number, amplitude: number): number => (maxDuration === Infinity ? 0 : Math.trunc(maxDuration / amplitude));
+/**
+ * AuraEffect::GetTotalTicks (SAE l.7094–7108): GetMaxDuration() / m_amplitude in int32, one more with SPELL_ATTR5_EXTRA_INITIAL_PERIOD
+ * (`initial`); an endless aura's −1 gives 0 (and 1 with the attribute: no endless aura here has it).
+ */
+export const totalTicksOf = (maxDuration: number, amplitude: number, initial = false): number => (maxDuration === Infinity ? 0 : Math.trunc(maxDuration / amplitude)) + (initial ? 1 : 0);
 
 /**
  * One periodic effect at apply (AuraEffect::CalculatePeriodic SAE l.598–664, CalculateAmount l.452–582), from the
  * effect's value (CalcValue, computed once in applyAura): the amplitude (0 or less is 1000, l.605–609 and l.633–635) with the ACTIVATION_TIME spell mod,
  * then times `speed` for the haste attribute (l.645–653); a DoT's amount after
  * damage done (l.556–575) and its crit chance; any other kind's amount is the effect's value times the stacks
- * (l.580). The first tick one amplitude on.
+ * (l.580). The first tick one amplitude on; with SPELL_ATTR5_EXTRA_INITIAL_PERIOD at `at` itself, and one tick more in the total (SAE
+ * l.662–685, l.7094–7108). The runner's TICK at that ms comes before a channel's CAST_END and the aura's EXPIRE (runner.ts's kinds).
  */
 function periodicOf(world: World, caster: Unit, target: Unit, spell: SpellInfo, e: EffectData, at: number, maxDuration: number, stacks: number, value: number,
   casterAuras: readonly AuraEffectView[], speed: number | undefined, ctx?: CastContext, calc?: (amount: number) => number): Periodic {
   const every = amplitudeOf(caster, spell, e, speed, ctx);
-  const total = totalTicksOf(maxDuration, every);
+  const initial = hasAttr(spell, EXTRA_INITIAL_PERIOD);
+  if (initial && maxDuration === Infinity) throw new Error(`spell ${spell.id}: an endless aura with SPELL_ATTR5_EXTRA_INITIAL_PERIOD is not built`);
+  const total = totalTicksOf(maxDuration, every, initial);
+  const first = initial ? at : at + every;
   if (e.aura === PERIODIC_HEAL) {
     // CalculateAmount (SAE l.566–569): SpellHealingBonusDone(…, DOT, index, m_pctMods, 1) over the effect's value; m_pctMods without
     // MOD_HEALING_DONE_PERCENT (CalculatePeriodicData SAE l.584–592), which the tick adds (l.6667–6668); × the stacks (l.580). The crit
@@ -392,13 +423,13 @@ function periodicOf(world: World, caster: Unit, target: Unit, spell: SpellInfo, 
     const done = healingDone(caster, target, spell, e.i, value, ctx, { kind: "dot", includeDonePct: false });
     const amount = (calc ? calc(done) : done) * stacks;
     const crit = casterAuras.some((x) => x.aura === AURA.ABILITY_PERIODIC_CRIT && isAffected(spell, x.family, x.classMask)) ? critDoneChance(caster, spell, ctx) : 0;
-    return { amount, every, next: at + every, effect: e.i, crit, tick: 0, total, old: value * stacks, kind: PERIODIC_HEAL };
+    return { amount, every, next: first, effect: e.i, crit, tick: 0, total, old: value * stacks, kind: PERIODIC_HEAL };
   }
-  if (e.aura !== AURA.PERIODIC_DAMAGE) return { amount: value * stacks, every, next: at + every, effect: e.i, crit: 0, tick: 0, total, old: value * stacks, kind: e.aura };
+  if (e.aura !== AURA.PERIODIC_DAMAGE) return { amount: value * stacks, every, next: first, effect: e.i, crit: 0, tick: 0, total, old: value * stacks, kind: e.aura };
   // SpellDamageBonusDone with stack 1, then × the stacks (SAE l.559–580); SetOldAmount(amount × stacks) before the bonus (l.553).
   const amount = damageDone(world, caster, target, spell, e.i, value, "dot", 1, ctx) * stacks;
   const crit = casterAuras.some((x) => x.aura === AURA.ABILITY_PERIODIC_CRIT && isAffected(spell, x.family, x.classMask)) ? critDoneChance(caster, spell, ctx) : 0;
-  return { amount, every, next: at + every, effect: e.i, crit, tick: 0, total, old: value * stacks };
+  return { amount, every, next: first, effect: e.i, crit, tick: 0, total, old: value * stacks };
 }
 
 /** Aura::DropCharge → ModCharges(-1, mode) (SA l.1026–1046): its last charge takes it away. */

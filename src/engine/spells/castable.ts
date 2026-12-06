@@ -19,8 +19,8 @@ import { castTimeOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState } from "./state.ts";
 import { checkRuneCost } from "./runes.ts";
 import { checkShapeshiftWith } from "./shapeshift.ts";
-import { checkChannelCastTime, checkEffects, explicitTargetMask, hasHealthless20State, hasJudgementState, hasSwiftmendState, inRange, isAllyAreaAtTarget, isChanneled, isMoving, takesUnitTarget } from "./cast.ts";
-import { isValidAssistTarget } from "./friendly.ts";
+import { checkChannelCastTime, checkEffects, explicitTargetMask, hasHealthless20State, hasJudgementState, hasSwiftmendState, inRange, isChanneled, isMoving, takesUnitTarget } from "./cast.ts";
+import { isInRaidWith, isValidAssistTarget } from "./friendly.ts";
 import { pointDistSq } from "./area.ts";
 import { holds } from "./scripts/common.ts";
 import { nothingToDispel } from "./dispel.ts";
@@ -55,6 +55,8 @@ export interface CastPlan { spell: SpellInfo; target: Unit; ctx: CastContext; co
 const DEST_LOCATION = 0x40;
 /** TARGET_FLAG_UNIT_ENEMY 0x80, TARGET_FLAG_UNIT_ALLY 0x100 (SpellInfo.h l.54–55). */
 const UNIT_ENEMY = 0x80, UNIT_ALLY = 0x100;
+/** TARGET_FLAG_UNIT_RAID (SpellInfo.h l.48): TARGET_UNIT_TARGET_RAID 57's (S7a2 Task 2: Prayer of Mending). */
+const UNIT_RAID = 0x4;
 /** LEEWAY_BONUS_RANGE (ObjectDefines.h l.51). */
 const LEEWAY_BONUS_RANGE = f(2.66);
 /** SpellRange.dbc 4 (Medium Range): 30 yd hostile and friendly, so GetSpellMaxRangeForTarget's choice does not matter. */
@@ -256,18 +258,25 @@ export function checkNextMelee(world: World, caster: Unit, next: { spell: number
 
 /**
  * CheckExplicitTarget's unit part (SI l.1884–1900) for a spell that keeps a unit target: an assist target for an ally spell
- * (TARGET_FLAG_UNIT_ALLY, friendly.ts), else a unit the raid fights (isAttackable). planCast at the start, the runner at the cast's end
+ * (TARGET_FLAG_UNIT_ALLY, friendly.ts), or for a raid spell one in the caster's raid (TARGET_FLAG_UNIT_RAID: IsInRaidWith, SI l.1889–1891;
+ * S7a2 Task 2), else a unit the raid fights (isAttackable). planCast at the start, the runner at the cast's end
  * (CheckCast S l.3990–4000).
  */
 export function targetFits(world: World, caster: Unit, spell: SpellInfo, target: Unit): boolean {
   const mask = explicitTargetMask(spell);
   if (mask & UNIT_ALLY) return isValidAssistTarget(world, caster, target);
+  if (mask & UNIT_RAID) return isInRaidWith(caster, target) && isValidAssistTarget(world, caster, target);
   if (mask & UNIT_ENEMY) return isAttackable(world, target);
-  // TARGET_FLAG_UNIT alone (TARGET_UNIT_TARGET_ANY 25, TARGET_DEST_TARGET_ANY 63): CheckExplicitTarget takes any unit (SI l.1884–1902).
-  // An ally area at it (Wild Growth) at a raid player or a creature the raid fights; Death Coil's script refuses a friend that is not
-  // undead (spell_dk_death_coil's CheckCast, DK l.1422–1423): a creature the raid fights only.
-  return isAttackable(world, target) || (isAllyAreaAtTarget(spell) && target.kind === "player" && isValidAssistTarget(world, caster, target));
+  // TARGET_FLAG_UNIT alone (TARGET_UNIT_TARGET_ANY 25, TARGET_DEST_TARGET_ANY 63): CheckExplicitTarget takes any unit (SI l.1884–1902):
+  // a raid player or a creature the raid fights. The kits' such spells: Wild Growth (an ally area at it), Penance 53007 (S7a2 Task 1; its
+  // script's CheckCast judges an enemy, PRI l.634–652), Dispel Magic 988 (S7a2 Task 8: a friend's harmful magic, an enemy's beneficial).
+  // Death Coil's script refuses a friend that is not undead (spell_dk_death_coil's CheckCast, DK l.1422–1423, not built: no raid player is
+  // undead): a creature the raid fights only.
+  return isAttackable(world, target) || (spell.id !== DEATH_COIL && target.kind === "player" && isValidAssistTarget(world, caster, target));
 }
+
+/** Death Coil (rank 6), whose script refuses a friend that is not undead (targetFits). */
+const DEATH_COIL = 49895;
 
 /** Whether the caster may begin the intent at `at`: null, or the first reason it may not (planCast). */
 export function canCast(world: World, caster: Unit, intent: Intent, at: number): CastRefusal | null {

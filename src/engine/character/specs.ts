@@ -20,6 +20,12 @@ export interface SpecDef {
   premade: number;
   /** Buffs the character keeps on itself (presence, stance, form, armour spell), highest ranks. */
   self: readonly number[];
+  /**
+   * The self buffs a runner holds as an aura from the build (ours, S7a2 Task 10 [Fable, 6 Dec 2026, Q5]): a buff with charges or one the
+   * fight takes away (Inner Fire 48168: charges spent by hits taken). A runner's sheet leaves them out (CharacterInput.runner) and
+   * enableCaster applies each as her own cast aura; a model's sheet keeps them in `self` as before.
+   */
+  held?: readonly number[];
 }
 
 /** Each class and role's spec (raid.ts CLASS_ROLES has the pairs). */
@@ -31,7 +37,7 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   "paladin:melee": { spec: "retribution", premade: 2, self: [] },
   "hunter:hunter": { spec: "marksmanship", premade: 1, self: [61847] },    // Aspect of the Dragonhawk
   "rogue:melee": { spec: "combat", premade: 1, self: [] },
-  "priest:healer": { spec: "discipline", premade: 0, self: [48168] },      // Inner Fire
+  "priest:healer": { spec: "discipline", premade: 0, self: [48168], held: [48168] }, // Inner Fire, held on a runner (S7a2 Task 10)
   "priest:ranged": { spec: "shadow", premade: 2, self: [48168, 15473] },   // Inner Fire, Shadowform
   "deathknight:tank": { spec: "blood", premade: 0, self: [48263] },        // Frost Presence (3.3.5's tank presence)
   "deathknight:melee": { spec: "frost", premade: 1, self: [48266] },       // Blood Presence
@@ -191,8 +197,11 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // The Discipline Priest (S7a, docs/superpowers/plans/2026-12-06-disc-priest-s7a1.md), grown task by task: Power Word: Shield 48066 (Task 3);
   // the records of Flash Heal 48071 and Greater Heal 48063 (Task 4, for Renewed Hope's crit); the direct heals Binding Heal 48120,
   // Desperate Prayer 48173, Renew 48068 and Prayer of Healing 48072 (Task 7, with Flash Heal and Greater Heal cast). Stalorent stays on
-  // the model until S7c1.
-  "priest:healer": [48066, 48071, 48063, 48120, 48173, 48068, 48072],
+  // the model until S7c1. S7a2 (docs/superpowers/plans/2026-12-06-disc-priest-s7a2.md): Penance 53007 (Task 1), Prayer of
+  // Mending 48113 (Task 2), Pain Suppression 33206 (Task 3),
+  // Power Infusion 10060 (Task 4), Inner Focus 14751 (Task 5), Divine Hymn 64843 (Task 6), Hymn of Hope 64901 (Task 7),
+  // Dispel Magic 988 and Abolish Disease 552 (Task 8), Inner Fire 48168 (Task 10: recast when gone, S7c1).
+  "priest:healer": [48066, 48071, 48063, 48120, 48173, 48068, 48072, 53007, 48113, 33206, 10060, 14751, 64843, 64901, 988, 552, 48168],
 };
 
 /**

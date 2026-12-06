@@ -6156,3 +6156,98 @@ identical after every task, so nothing was written.
 - Sims (`node tools/sim.ts --dps --playbook server/playbooks/<boss>.json --start pull --difficulty 10n --seconds 600 --seeds 1,7,42`),
   before (a worktree at 4a2e952, code as 60b0940) and after: Deathwhisper and Marrowgar byte-identical. Deathwhisper was killed at
   317.7 s, 306.2 s and 302.9 s.
+
+## Discipline Priest S7a2: Penance, PoM, the cooldowns, the hymns, the cures, Inner Fire, her mana and procs (6 Dec 2026) — committed
+
+Plan `docs/superpowers/plans/2026-12-06-disc-priest-s7a2.md`, spec `docs/superpowers/specs/2026-12-06-disc-priest-s7-design.md`
+(Fable-approved). Tasks 1–16 are built and staged for the controller's commit. Stalorent stays on the model in the fights until S7c1.
+Golden stayed identical after every task, so nothing was written.
+
+**Built:**
+- **Task 1, Penance, both branches** [Q8]: spell_pri_penance casts the heal channel 52988 (ticking 52985) at a friend and the damage
+  channel 53003 (ticking 53000) at an enemy. 53007 is a duration-0 channel that finishes at once; the script's channel is cast, not
+  triggered. targetFits takes a raid player for a unit-only target mask.
+- **Task 2, Prayer of Mending and aura 225** (SAE l.7044–7090): the charge heal 33110, the jump with its visual 41637 (a missile at
+  speed 40, from a model holder too), Twin Disciplines on the heal. New: the AURA_CASTS table, the launchTarget hook, model missiles.
+- **Task 3, Pain Suppression** with its link 44416 inert, as AzerothCore leaves it [Q1].
+- **Task 4, Power Infusion** (aura 72's cost cut by school mask; the haste in its spell group against Heroism). Held and inert on a
+  model [Q2].
+- **Task 5, Inner Focus**: SPELL_ATTR0_COOLDOWN_ON_EVENT built (the cooldown starts at the aura's removal, Aspiration's −20 % applied).
+- **Task 6, Divine Hymn**: the three lowest-health raid members in 40 yd, one selection shared by its effects (S l.988–1007).
+- **Task 7, Hymn of Hope** [Q4]: the three lowest-mana mana users; the +20 % maximum before the 3 % energize; the cut at its end.
+- **Task 8, the cures**: Dispel Magic (at a friend and an enemy) and Abolish Disease with its tick 10872.
+- **Task 9, the Frost Fever fix** [Q11, correction 11]: Deathwhisper's cultists' Frost Fever refreshes only its own source's aura
+  (combat.ts addAuraFrom), and a dispelled fever stops ticking.
+- **Task 10, Inner Fire held** [Q5]: a held self buff from enableCaster (SpecDef.held), its armour (MOD_RESISTANCE 22) and spell power
+  in the sheet, its charges lost to hits. held.ts remadeSheet swaps the sheet.
+- **Task 11, Focused Will**: a module hit's crit reaches the taken procs.
+- **Task 12, her mana**: the costs and the five-second rule, tested; no code change.
+- **Task 13, Renewed Hope and Inspiration from her real procs** [Q6]: hooks.ts provisionHooks; defaultProc writes S5's cast list
+  instead of casting 63944 or 15359; raidBuffs.ts inspirationOn shared with modelHeal, which now throws for a runner healer.
+- **Task 14, the items and glyphs**: Revitalized 71584 and Echoes of Light 71610 proc on the runner.
+- **Task 15**: the full premade enables on the runner with and without the ICC buffs; the S7a1 kit test's exceptions and LATER are gone.
+
+**Where AzerothCore differed from the plan (the code won):**
+- Penance 53007 is a duration-0 channel (S l.3810–3812, l.4243–4307): no channel of its own, it finishes at once. Its cooldown is 7600
+  ms, not 8000 (the glyph's −2 s and Aspiration's −20 % in ApplySpellMod's base × mul + flat, P l.10109–10112).
+- Prayer of Mending jumps whenever its caster is in the world, alive or dead (GetCaster, SAE l.7072); the plan said alive.
+- Aura 225's casts are a table by aura type (AURA_CASTS), not a script's casts list.
+- Divine Hymn's and Hymn of Hope's effects share one target selection (S l.988–1007, CheckScriptEffectImplicitTargets S l.9127–9148),
+  built in general; the old "sharing is an error" throw is gone. TARGET_UNIT_SRC_AREA_ALLY 30 has no leeway (S l.1396–1404). Divine
+  Hymn's tests ran 100 ms in the plan, but 64843 has no initial tick: its first tick is at 2 s.
+- Divine Hymn's heal 64844: spell_bonus_data gives 0.5362; SpellInfoCorrections set its damage class and level (SIC l.1228–1233).
+  Hymn of Hope 64904 has SIC l.1215–1226's correction (effect 0 moved to effect 2, aura 132), now in the exporter.
+- Frost Fever 67767 is a module damage spell, not a module cast: dispelOf could not see its Dispel, so no cure could remove it. Fixed at
+  the source (dispelOf reads a module spell's record).
+- TARGET_UNIT_TARGET_ANY takes any unit (SI l.1884–1902): castable.ts targetFits takes a friend for it, Death Coil the one exception
+  (its script). This replaces Task 1's Penance special case.
+- The plan's harmful test aura 45524 is not exported; the tests use Judgement of Justice 20184.
+- Inner Fire's held sheet: refreshHeld used to drop a test's or view's changed sheet fields; remadeSheet keeps them (only a swapped
+  field that changed is an error).
+- Focused Will: a module hit on a runner always had the hit mask NORMAL; the crit now passes as CRITICAL (DamageInfo U l.150–177,
+  l.250–253).
+- Echoes of Light 71610 is a heal (HEAL 10 at TARGET_DEST_TARGET_ANY 63 and UNIT_DEST_AREA_ALLY 31), not an aura: the test reads its heal.
+- Revitalized 71584's positivity was needed for the scenario's runner priest in Task 13, not only in Task 14.
+- Power Infusion: castSpeedOf multiplied every held aura 65 (Heroism + PI = 1.56); it now takes the spell group's rule (SAE
+  l.4783–4788).
+- Inner Focus: the COOLDOWN_ON_EVENT rule is general, so Nature's Swiftness 17116 (the druid runner's kit) now starts its cooldown at
+  its aura's removal too; golden stayed identical.
+
+**Fable's decisions used:**
+- Q1: Pain Suppression's 44416 is inert as in AzerothCore, open against Rising Gods;
+- Q2: Power Infusion on a model is held and inert, not an error;
+- Q4: Hymn of Hope is built; models hold no mana [I];
+- Q5: Inner Fire is a held aura from the build for a runner priest;
+- Q6: Renewed Hope and Inspiration go through S5's cast list, one path each;
+- Q8: Penance has both branches;
+- Q11 and correction 11: the Frost Fever fix at its source;
+- the notes on the "code differs from spec" list (Hymn of Hope's order and cut, Aspiration on Inner Focus, PI's school mask, Inner
+  Fire's damage on Penance's damage branch).
+
+**Open points** (runner.ts's "Open points S7a1 and S7a2 add"):
+- 44416's −5 % threat does nothing (AzerothCore), open against Rising Gods; S7b reads the tank's threat.
+- Power Infusion on a model does nothing; the raid-frame display is S7c2's.
+- PoM's ties by raid order [I]; Divine Hymn's and Hymn of Hope's ties by unit id [I]; ImplicitTargetConditions is not exported [I].
+- Models hold no mana for Hymn of Hope [I].
+- In a lab without S5's raid buffs, Renewed Hope and Inspiration write nothing and are not cast (ours).
+- A heal's or HoT's value uses the original caster; AzerothCore uses m_caster (the holder). No difference today (PoM's 33110).
+- Penance's refusal for a target out of the front reads "target"; the HUD distinction is S7c2's.
+
+**Not verified:**
+- No reference run (S7b): Penance's timing, PoM with Twin Disciplines twice, Divine Hymn's targets, Hymn of Hope's mana, Pain
+  Suppression's threat, Inner Focus's cooldown.
+- No browser check: S7a2 changes no HUD.
+- Rising Gods.
+
+**Checks:**
+- `npm test`: 1987 tests, 1984 pass, 0 fail (the rest skipped or todo, as in S7a1: 2 skipped, 1 todo).
+- `npx tsc --noEmit -p .`: clean.
+- `node tools/golden.ts`: `all 36 runs identical` after every task.
+- Parity mutants (`node tools/parity-mutants.ts --suite …`), all exit 0: dk 16 killed and 1 expected survivor of 17; druid 20 killed and
+  1 expected survivor of 21; buffs 2 killed of 2; paladin 15 killed and 2 expected survivors of 17 (as in S7a1).
+- Sims (`node tools/sim.ts --dps --playbook server/playbooks/<boss>.json --start pull --difficulty 10n --seconds 600 --seeds 1,7,42`),
+  base (a worktree at 8ac48a9) and after: Deathwhisper and Marrowgar byte-identical, also after Task 9's Frost Fever fix. Deathwhisper
+  was killed at 317.7 s, 306.2 s and 302.9 s.
+- New test files: penance, mending, pain-suppression, power-infusion, inner-focus, divine-hymn, hymn-of-hope, cures,
+  deathwhisper-frost-fever, inner-fire, focused-will, mana, provisions, items (tests/engine-pri-*.test.ts and
+  tests/engine-deathwhisper-frost-fever.test.ts).

@@ -55,8 +55,14 @@ test("the ally targets leave the positivity of every spell checked before S3a as
   // Flash Heal 48071 and Greater Heal 48063 (HEAL at 21) by theirs; Task 5: the Glyph of PW:S's heal 56160 (HEAL at 21); Task 6:
   // Rapture's gains for the holder 63652–63655 (ENERGIZE at 21); Task 7: Binding Heal 48120, Renew 48068, Prayer of Healing 48072, Grace
   // 47930 and Blessed Healing 70772 (at 21); Task 8: Divine Aegis's 47753 (at 21) (procs.ts's notes).
+  // S7a2 Task 1: Penance 53007 (at 25), its channels 52988 (at 21 and 1) and 53003 (at 6 and 1), their ticks 52985 and 53000 (at 77)
+  // (tests/engine-pri-penance.test.ts, procs.ts's notes); Task 2: Prayer of Mending 48113, 48111 (at 57), its heal 33110 (at 1) and visual
+  // 41637 (at 25) (tests/engine-pri-mending.test.ts); Task 3: Pain Suppression 33206 (at 21); Task 4: Power Infusion 10060 (at 21); Task 5: Inner Focus 14751 (at 1);
+  // Task 6: Divine Hymn 64843 (at 1, positive through its trigger) and its tick 64844 (at 22 with 30) (tests/engine-pri-divine-hymn.test.ts);
+  // Task 7: Hymn of Hope 64901 (at 1) and its tick 64904 (at 22 with 30, and 30) (tests/engine-pri-hymn-of-hope.test.ts);
+  // Task 8: Dispel Magic 988 (at 25), Abolish Disease 552 and its tick 10872 (at 21) (tests/engine-pri-cures.test.ts).
   const s3a = new Set([...DRUID_S3A_DATA, 33778, 64372, 48445, 48504, 48503, 48542, 48543, 70691, 71610, 54648, 31789, 53601, 58597, 48788, 66233, 48066, 48071, 48063, 56160,
-    63652, 63653, 63654, 63655, 48120, 48068, 48072, 47930, 70772, 47753]);
+    63652, 63653, 63654, 63655, 48120, 48068, 48072, 47930, 70772, 47753, 53007, 52988, 52985, 53003, 53000, 48113, 48111, 33110, 41637, 33206, 10060, 14751, 64843, 64844, 64901, 64904, 988, 552, 10872]);
   for (const id of POSITIVITY_CHECKED) {
     if (s3a.has(id)) continue;
     const r = recordOf(id)!;

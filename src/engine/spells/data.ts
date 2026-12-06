@@ -262,6 +262,8 @@ export function moduleSpellInfo(id: number): SpellInfo {
   if (!record?.cast) throw new Error(`spell ${id}: not a module damage spell of src/engine/bosses/casts.ts MODULE_DAMAGE (run node tools/character-data.ts)`);
   return { ...record, id, cast: record.cast };
 }
+/** Whether the spell is a boss module's damage spell of bosses/casts.ts MODULE_DAMAGE (moduleSpellInfo has its record). */
+export const isModuleSpell = (id: number): boolean => D.moduleSpells[id] !== undefined;
 /** Whether the spell is a boss module's cast of bosses/casts.ts (moduleCastOf has its fields). */
 export const isModuleCast = (id: number): boolean => D.moduleCasts[id] !== undefined;
 export function moduleCastOf(id: number): ModuleCast {

@@ -50,6 +50,18 @@ export interface Aura {
    * position at its prepare for a self channel, InitExplicitTargets S l.810–822), which its periodic trigger casts at (SAE l.6256–6259).
    */
   channelDest?: { x: number; y: number; z?: number };
+  /**
+   * A channel's aura: the caster's channel object at the aura's creation (AuraEffect::m_channelData, SAE l.398–401: UNIT_FIELD_CHANNEL_OBJECT,
+   * which SendChannelStart sets to the cast's unit target, S l.5383–5404), the unit TARGET_UNIT_CHANNEL_TARGET 77 gives its periodic trigger
+   * (SelectImplicitChannelTargets S l.1104–1120; S7a2 Task 1, Penance's 52985 and 53000).
+   */
+  channelTarget?: number;
+  /**
+   * The effect indices this holder's aura has, as a bit mask (bit i effect i): AddUnitTarget's effect mask (S l.2395–2459) and the aura's
+   * (Aura::BuildEffectMaskForOwner and TryRefreshStackOrCreate, SA l.242–282) keep only the effects aimed at this holder (S7a2 Task 1: Penance's
+   * channel 52988, effect 0 on the friend, effect 1 on the caster). Absent: every aura effect of the spell.
+   */
+  effects?: number;
   /** When its proc cooldown ends (Aura::m_procCooldown, SA l.2216–2239), world ms. */
   procCooldown?: number;
   /**

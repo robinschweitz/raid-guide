@@ -18,6 +18,7 @@ import { defensiveOfAura } from "../defensiveTable.ts";
 import { MODEL_DEFENSIVES } from "../defensiveModels.ts";
 import { totalAttackPower } from "../character/sheet.ts";
 import { creatureTypeMask } from "./melee.ts";
+import { handlerApplied, type GroupedEffect } from "./stacking.ts";
 
 const f = Math.fround;
 
@@ -33,20 +34,24 @@ const MELEE_ATTACK_POWER_ATTACKER_BONUS = 165; // SpellAuraDefines.h l.228
  * passive auras' MOD_CASTING_SPEED_NOT_STACK included, sheet.ts); each MOD_CASTING_SPEED_NOT_STACK aura held in the
  * fight is another, at its amount (mods.ts heldAmount; HandleModCastingSpeed SAE l.4770–4792). An amount of 1000 or more
  * is instant casting (SetInstantCast, not built: an error). The spell-group rule of HandleModCastingSpeed
- * (GetHighestExclusiveSameEffectSpellGroupValue, l.4783–4788) changes nothing for the runner's: acore_world's
- * spell_group has no row for 70753 (checked 22 Nov 2026). The server's field is the product of its sources, rounded in the order they were applied and removed,
- * so a cast time or GCD can differ from it by 1 ms.
+ * (GetHighestExclusiveSameEffectSpellGroupValue, l.4783–4788) over the held ones in the order they came (stacking.ts handlerApplied):
+ * Power Infusion 10060 and Heroism 32182 share rule-3 group 1122, so only the larger counts (S7a2 Task 4); an ungrouped aura (Borrowed
+ * Time's 59891, Pushing the Limit's 70753) always applies. The server's field is the product of its sources, rounded in the order they
+ * were applied and removed, so a cast time or GCD can differ from it by 1 ms.
  */
 export function castSpeedOf(unit: Unit): number {
   let speed = f(100 / f(100 + f(unit.sheet?.spellHaste ?? 0)));
+  const held: GroupedEffect[] = [];
   for (const aura of unit.auras) {
     const record = recordOf(aura.spell);
     for (const e of record?.effects ?? []) {
       if (e.aura !== AURA.MOD_CASTING_SPEED_NOT_STACK || !AURA_EFFECTS.has(e.effect)) continue;
-      const v = heldAmount(aura, e);
-      if (v >= 1000) throw new Error(`aura ${aura.spell}: instant casting (SetInstantCast) is not built`);
-      speed = v > 0 ? f(speed * f(100 / f(100 + v))) : f(speed * f(f(100 - v) / 100));
+      held.push({ spell: aura.spell, aura: e.aura, misc: e.misc, amount: heldAmount(aura, e) });
     }
+  }
+  for (const { spell, amount: v } of held.length > 1 ? handlerApplied(held) : held) {
+    if (v >= 1000) throw new Error(`aura ${spell}: instant casting (SetInstantCast) is not built`);
+    speed = v > 0 ? f(speed * f(100 / f(100 + v))) : f(speed * f(f(100 - v) / 100));
   }
   return speed;
 }

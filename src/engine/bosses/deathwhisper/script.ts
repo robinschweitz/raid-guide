@@ -10,7 +10,7 @@ import { is25, isHeroic } from "../../types.ts";
 import { schedule, cancel, due, type Timer } from "../../timers.ts";
 import { next, pick, range, shuffle } from "../../rng.ts";
 import { angleTo, dist, type Vec } from "../../geometry.ts";
-import { addAura, addStack, addThreat, aggroRange, dealDamage, hasAura, removeAura, strike, victim } from "../../combat.ts";
+import { addAura, addAuraFrom, addStack, addThreat, aggroRange, dealDamage, hasAura, removeAura, strike, victim } from "../../combat.ts";
 import { stopMoving } from "../../movement.ts";
 import { endCast, melee, schoolLocked, startCast, updateVictim } from "../../creature.ts";
 import { ground } from "./ground.ts";
@@ -591,7 +591,9 @@ function executeCultist(world: World, unit: Unit, event: number, target: Unit | 
     case EVENT_FROST_FEVER: // l.830–833
       if (target) {
         emit(world, { e: "spell", unit: unit.id, spell: S.frostFever, target: target.id });
-        addAura(world, target, S.frostFever, 15000, unit);
+        // One aura per cultist on a target, refreshed by its own caster (combat.ts addAuraFrom; Aura::CanStackWith SA l.2122–2151: a
+        // non-area PERIODIC_DAMAGE from another caster stacks) [Fable, 6 Dec 2026, Q11; correction 11].
+        addAuraFrom(world, target, S.frostFever, 15000, unit);
         ai.dots = ai.dots.filter((d) => d.target !== target.id);
         ai.dots.push({ target: target.id, next: t + 3000, until: t + 15000 });
       }
@@ -654,6 +656,10 @@ export const cultistsAI: System = (world) => {
       if (world.time < d.next || d.next > d.until) continue;
       d.next += 3000;
       const target = world.units[d.target]!;
+      // The tick is the aura's (AuraEffect::PeriodicTick → HandlePeriodicDamageAurasTick): a cured or gone aura ticks no more, its entry
+      // dropped (S7a2 Task 9). The aura's last tick at `until` still finds it: the module's AI runs before expireAuras (scenario.ts
+      // systemsFor l.88–89).
+      if (!target.auras.some((a) => a.spell === S.frostFever && a.source === unit.id)) { d.until = -1; continue; }
       if (target.alive) dealDamage(world, unit, target, S.frostFever, roll(world, S.frostFever));
     }
     ai.dots = ai.dots.filter((d) => d.until > world.time);

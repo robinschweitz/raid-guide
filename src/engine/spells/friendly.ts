@@ -7,6 +7,9 @@ import type { Unit, World } from "../types.ts";
 import type { SpellInfo } from "./data.ts";
 import { bossOf } from "../bosses/index.ts";
 import { inWorld } from "../world.ts";
+import { pointDistSq } from "./area.ts";
+
+const f = Math.fround;
 
 /** Unit::IsInRaidWith: both players of the world's one raid (a unit with itself too). */
 export const isInRaidWith = (a: Unit, b: Unit): boolean => a.kind === "player" && b.kind === "player";
@@ -57,3 +60,25 @@ export function charmerOf(world: World, unit: Unit): number | null {
 /** GetSpellMaxRangeForTarget (O l.3974–3986): the friendly maximum at a friendly target (not hostile: a raid player), else the hostile one. */
 export const maxRangeFor = (caster: Unit, target: Unit, spell: SpellInfo): number =>
   isInRaidWith(caster, target) && caster !== target ? spell.cast.rangeFriendly : spell.cast.range;
+
+/**
+ * Acore::MostHPMissingGroupInRange (GN l.1538–1586) with UnitLastSearcher, for HandleRaidProcFromChargeWithValueAuraProc's jump (SAE l.7073–7076;
+ * S7a2 Task 2): not `obj`; a player (a player's pet: none in a run) in its group (Group::IsMember, l.1568–1569: the whole raid, isInRaidWith
+ * [Fable, 6 Dec 2026, correction 2]); alive, not hostile (IsHostileTo: among the raid's players the charm's reaction, as isValidAssistTarget
+ * reads it), within IsWithinDistInMap(u, range) (O l.1386–1389 with its defaults: 3D, both object sizes, the combat reaches, strictly below,
+ * l.1261–1293); missing at least `hp` and at least the best so far (`>=`, l.1572–1576), so among equals the last in raid order (unit id)
+ * wins [I]: the grid's visiting order is not modelled.
+ */
+export function mostHpMissingInRaid(world: World, obj: Unit, range: number, hp: number): Unit | null {
+  let best: Unit | null = null, bestMissing = hp;
+  const from = { x: obj.pos.x, y: obj.pos.y, ...(obj.z !== undefined ? { z: obj.z } : {}) };
+  for (const u of inWorld(world)) {
+    if (u === obj || u.kind !== "player" || !isInRaidWith(obj, u)) continue;
+    if (!u.alive || !isValidAssistTarget(world, obj, u)) continue;
+    const max = f(f(f(range) + f(obj.combatReach)) + f(u.combatReach));
+    if (!(pointDistSq(from, u.pos, u.z, `${obj.name} and ${u.name}`) < f(max * max))) continue;
+    const missing = u.maxHp - u.hp;
+    if (missing >= bestMissing) { best = u; bestMissing = missing; }
+  }
+  return best;
+}

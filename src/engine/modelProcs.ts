@@ -12,7 +12,7 @@ import { inWorld } from "./world.ts";
 import { casterState } from "./spells/state.ts";
 import { applyAura } from "./spells/auras.ts";
 import { FOCUS_MAGIC, FOCUS_MAGIC_PROC, INSPIRATION, INSPIRATION_TALENT, RENEWED_HOPE_BUFF, RENEWED_HOPE_TALENT } from "./character/providers.ts";
-import { renewedHopeFrom } from "./raidBuffs.ts";
+import { inspirationOn, renewedHopeFrom } from "./raidBuffs.ts";
 
 /** Judgement of Light 20185 and its heal 20267 (PAL enum). */
 const JUDGEMENT_OF_LIGHT = 20185, JOL_HEAL = 20267;
@@ -79,12 +79,11 @@ export function priestRates(world: World): void {
  * healer for its 15 s, replacing the healer's older one (a cast buff with `until`).
  */
 export function modelHeal(world: World, healer: Unit, target: Unit, seconds: number): void {
+  // A runner healer's Inspiration is her real proc 15363 (raidBuffs.ts provisionHooks, S7a2 Task 13): no model roll for her.
+  if (casterState(healer)) throw new Error(`${healer.name} is a runner healer: modelHeal is a model's`);
   const b = world.run?.buffs;
   if (!b || !healer.sheet!.auras.includes(INSPIRATION_TALENT)) return;
   if (!b.provisions.some((p) => p.owner === healer.id && p.spell === INSPIRATION)) return;
   if (next(unitRng(world, healer)) >= Math.min(1, (seconds * 1000) / MODEL_CAST_MS) * (healer.sheet!.spellCrit / 100)) return;
-  const rec = recordOf(INSPIRATION)!;
-  b.cast[target.id] = [...(b.cast[target.id] ?? []).filter((r) => !(r.spell === INSPIRATION && r.from === healer.id)),
-    { spell: INSPIRATION, from: healer.id, at: world.time, until: world.time + rec.cast!.duration }];
-  b.dirty = true;
+  inspirationOn(world, healer, target);
 }
