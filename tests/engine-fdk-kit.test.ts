@@ -6,7 +6,7 @@ import { frostLab, frostSheet } from "./frost-helpers.ts";
 
 // Horn of Winter 57623 is not in it: Task 10 stopped at a design question (docs/night-report-frost-dk.md); it stays in FIXED_SHARE.
 test("the kit of S12a1", () => {
-  assert.deepEqual([...KITS["deathknight:melee"]!].sort(), [45529, 47528, 47568, 49909, 49921, 49930, 49938, 50842, 51411, 51425, 55268].sort());
+  assert.deepEqual([...KITS["deathknight:melee"]!].sort(), [45529, 47528, 47568, 49909, 49921, 49930, 49938, 50842, 51271, 51411, 51425, 55268].sort());
 });
 
 // The first refusal met is Improved Blood Presence's 63611 (spell_dk_improved_blood_presence_triggered, DK l.499–528: a heal of 4 % of the

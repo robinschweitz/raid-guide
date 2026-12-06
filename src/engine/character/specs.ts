@@ -206,8 +206,9 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Icy Touch 49909, Plague Strike 49921, Blood Strike 49930 and Frost Strike 55268 (Task 3: Glacier Rot's melee case is Frost Strike's;
   // Task 5 tests its strike); Howling Blast 51411 (Task 6);
   // Pestilence 50842, Blood Tap 45529, Empower Rune Weapon 47568, Mind Freeze 47528, Death and Decay 49938 (Task 9); Horn of Winter
-  // 57623 (Task 10). Unbreakable Armor 51271 is S12a2's (held 101 and 137). Kalexand stays on the model until S12c1.
-  "deathknight:melee": [51425, 49909, 49921, 49930, 55268, 51411, 50842, 45529, 47568, 47528, 49938],
+  // 57623 (Task 10, left out: Fable, S12c1). S12a2 (docs/superpowers/plans/2026-12-07-frost-dk-s12a2.md): Unbreakable Armor 51271
+  // (Task 1: held 101 and 137, character/held.ts). Kalexand stays on the model until S12c1.
+  "deathknight:melee": [51425, 49909, 49921, 49930, 55268, 51411, 50842, 45529, 47568, 47528, 49938, 51271],
 };
 
 /**

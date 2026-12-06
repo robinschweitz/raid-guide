@@ -163,6 +163,9 @@ const ONLY_IN_SPELLBOOK_UNTIL_LEARNED = { ex: 7, bit: 0x00010000 };
  * maximum mana at TOTAL_PCT, HandleAuraModIncreaseEnergyPercent SAE l.4554–4580); of another power not built (checkEffects).
  * MOD_RESISTANCE 22 (Inner Fire's armour, S7a2 Task 10): of armour (misc 1) on a runner, character/held.ts (the sheet's armour at TOTAL_VALUE,
  * HandleAuraModResistance SAE l.4127–4143); another school not built (checkEffects).
+ * MOD_RESISTANCE_PCT 101 and MOD_TOTAL_STAT_PERCENTAGE 137 (Unbreakable Armor 51271, S12a2 Task 1): held.ts folds them, of armour (the
+ * sheet's armour at TOTAL_PCT, HandleModResistancePercent SAE l.4166–4186) and of one stat other than stamina (the stat's TOTAL_PCT,
+ * HandleModTotalPercentStat SAE l.4366–4400); another school, stamina or all stats not built (checkEffects).
  */
 export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMMY, AURA.ADD_FLAT_MODIFIER, AURA.ADD_PCT_MODIFIER, AURA.MOD_ATTACKER_SPELL_CRIT_CHANCE,
   AURA.MOD_DAMAGE_DONE, AURA.OBS_MOD_HEALTH, AURA.OBS_MOD_POWER, AURA.PERIODIC_TRIGGER_SPELL, AURA.MOD_CASTING_SPEED_NOT_STACK, AURA.MOD_DAMAGE_PERCENT_DONE,
@@ -170,7 +173,9 @@ export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMM
   AURA.MOD_BASE_RESISTANCE_PCT, AURA.CONVERT_RUNE, AURA.MOD_STAT, PERIODIC_HEAL, PERIODIC_ENERGIZE, REDUCE_PUSHBACK, AURA.PROC_TRIGGER_SPELL, AURA.MOD_POWER_REGEN,
   AURA.MOD_SPELL_CRIT_CHANCE, AURA.MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE, 92, 191, 99,
   AURA.MOD_BLOCK_PERCENT, AURA.MOD_DODGE_PERCENT, AURA.MOD_PARRY_PERCENT, AURA.MOD_SHIELD_BLOCKVALUE, AURA.MOD_SHIELD_BLOCKVALUE_PCT, 43, 33, 12, AURA.SCHOOL_ABSORB, 81, 27, 283, 225, 235, AURA.MOD_POWER_COST_SCHOOL_PCT,
-  AURA.MOD_INCREASE_ENERGY_PERCENT, AURA.MOD_RESISTANCE]);
+  AURA.MOD_INCREASE_ENERGY_PERCENT, AURA.MOD_RESISTANCE,
+  // held.ts folds them, S12a2 Task 1.
+  AURA.MOD_RESISTANCE_PCT, AURA.MOD_TOTAL_STAT_PERCENTAGE]);
 
 /**
  * The DUMMY effects whose Spell::EffectDummy (SE l.691–806) does nothing, by "spell:index", each checked: no case of its family
@@ -234,6 +239,11 @@ export function checkEffects(spell: SpellInfo): void {
     // MOD_RESISTANCE of armour (SPELL_SCHOOL_MASK_NORMAL): character/held.ts; of another school (the resistances, SAE l.4127–4143) not built.
     if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_RESISTANCE && e.misc !== 1)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_RESISTANCE of school mask ${e.misc} held in the fight is not built in the runner`);
+    // MOD_RESISTANCE_PCT held in the fight: only of armour (held.ts); MOD_TOTAL_STAT_PERCENTAGE: one stat other than stamina (held.ts).
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_RESISTANCE_PCT && e.misc !== 1)
+      throw new Error(`spell ${spell.id} effect ${e.i}: MOD_RESISTANCE_PCT of the schools ${e.misc} held in the fight is not built in the runner (character/held.ts)`);
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_TOTAL_STAT_PERCENTAGE && (e.misc === 2 || e.misc === -1))
+      throw new Error(`spell ${spell.id} effect ${e.i}: MOD_TOTAL_STAT_PERCENTAGE of ${e.misc === 2 ? "stamina" : "all stats"} held in the fight is not built in the runner (character/held.ts)`);
     // MOD_INCREASE_ENERGY_PERCENT of mana: character/held.ts; of another power (UNIT_MOD_POWER_START + misc, SAE l.4569) not built.
     if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_INCREASE_ENERGY_PERCENT && e.misc !== POWER.MANA)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_INCREASE_ENERGY_PERCENT of power ${e.misc} held in the fight is not built in the runner`);

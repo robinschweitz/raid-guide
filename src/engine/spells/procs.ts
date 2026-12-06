@@ -858,7 +858,11 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 428
   // TARGET_DEST_TARGET_ENEMY 53 / TARGET_UNIT_DEST_AREA_ENEMY 16: negative); Killing Machine's buff 51124 (e0 ADD_FLAT_MODIFIER at the
   // caster 1: positive), Chill of the Grave's 50480 (e0 ENERGIZE at the caster 1: positive), Freezing Fog 59052 (e0 ADD_PCT_MODIFIER at the
   // caster 1: positive).
-  51425, 55268, 66974, 66962, 66979, 66953, 66217, 66216, 51411, 51124, 50480, 59052]);
+  51425, 55268, 66974, 66962, 66979, 66953, 66217, 66216, 51411, 51124, 50480, 59052,
+  // S12a2 Task 1: Unbreakable Armor 51271 (e0 MOD_RESISTANCE_PCT 101 +25 and e1 MOD_TOTAL_STAT_PERCENTAGE 137 +20, both at TARGET_UNIT_CASTER 1,
+  // read from the export; neither aura is in the switch, SI l.3113–3260): positive. Attributes 0x40010 (no AURA_IS_DEBUFF), no Mechanic; no
+  // spell_custom_attr row (checked 6 Dec 2026).
+  51271]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).

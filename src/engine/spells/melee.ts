@@ -350,14 +350,19 @@ export function apMultiplier(w: Weapon, normalized: boolean): number {
 const ARMOR_AURAS: ReadonlySet<number> = new Set([AURA.MOD_RESISTANCE, AURA.MOD_RESISTANCE_PCT, AURA.MOD_BASE_RESISTANCE_PCT, AURA.MOD_RESISTANCE_EXCLUSIVE]);
 
 /**
- * The victim's armour (UNIT_FIELD_RESISTANCES): a player's from its sheet (its passive auras in it; an armour aura held on it in the fight
- * is not built, an error), a creature's with its armour auras (creatureArmor, S5a4).
+ * The victim's armour (UNIT_FIELD_RESISTANCES): a player's from its sheet (its passive auras in it, and the held armour auras
+ * character/held.ts folded into its input; any other armour aura held on it in the fight is not built, an error), a creature's with its
+ * armour auras (creatureArmor, S5a4).
  */
 function armorOf(world: World, victim: Unit): number {
   if (victim.kind === "player") {
     if (!victim.sheet) throw new Error(`${victim.name}: a player's armour without a sheet is not built`);
     const { sheet, ...held } = victim;
-    const e = auraEffectsOf(held).find((x) => ARMOR_AURAS.has(x.aura) && (x.misc & 1) !== 0);
+    // What character/held.ts folded into the sheet's input is in sheet.armor already (Inner Fire's MOD_RESISTANCE, S7a2 Task 10;
+    // Unbreakable Armor's MOD_RESISTANCE_PCT, S12a2 Task 1): UpdateArmor (SS l.269–291) recomputes UNIT_FIELD_RESISTANCES from those
+    // very mods. Any other held armour aura is not built.
+    const folded = new Set((sheet.input.held ?? []).map((h) => h.spell));
+    const e = auraEffectsOf(held).find((x) => ARMOR_AURAS.has(x.aura) && (x.misc & 1) !== 0 && !folded.has(x.spell));
     if (e) throw new Error(`${victim.name} holds armour aura ${e.spell} (type ${e.aura}) in the fight: the sheet holds passives only, not built`);
     return sheet.armor;
   }
