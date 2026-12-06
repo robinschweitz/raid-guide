@@ -544,10 +544,10 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  *   with the stunned-only absorb throwing (not built), as a PW:S on Yegos reads his passive absorbs.
  */
 function checkKit(unit: Unit, kit: readonly number[]): void {
-  // Player::CastItemCombatSpell (P l.7430–7604): the weapons' type-1 enchants proc from white swings and melee spells. Not built before S12a2
-  // [Fable, 6 Dec 2026, the S12 design's Q3 and the S12a1 plan's Q1]: a runner holding one is refused. S12a2 removes this refusal in the
-  // task that builds CastItemCombatSpell.
-  if (unit.sheet!.weaponEnchantProcs.length) throw new Error(`${unit.name}: the weapon enchant procs ${unit.sheet!.weaponEnchantProcs.map((p) => p.spell).join(", ")} (Player::CastItemCombatSpell, P l.7430–7604) are not built (S12a2)`);
+  // An item's own chance-on-hit spell (Player::CastItemCombatSpell P l.7476–7519) is not built: a runner wearing one is refused [S12a2 Q3,
+  // Fable 6 Dec 2026]. The weapons' type-1 enchants are built (procs.ts castItemCombatSpell, S12a2 Task 5).
+  const onHit = unit.sheet!.itemOnHitSpells;
+  if (onHit.length) throw new Error(`${unit.name}: the items' chance-on-hit spells ${onHit.map((x) => `${x.spell} (slot ${x.slot})`).join(", ")} (ITEM_SPELLTRIGGER_CHANCE_ON_HIT, Player::CastItemCombatSpell P l.7476–7519) are not built`);
   const where = (what: string, run: () => void): void => {
     try { run(); } catch (error) { throw new Error(`${unit.name} (${unit.cls}:${unit.role}): ${what}: ${(error as Error).message}`); }
   };
@@ -586,6 +586,14 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     }
   };
   for (const id of kit) add(id, false, `kit spell ${id}`);
+  // The weapons' type-1 enchant spells, cast triggered by procs.ts castItemCombatSpell (P l.7521–7604; S12a2 Task 5). That cast keeps the
+  // spell's own cooldowns (TRIGGERED_FULL_MASK & ~TRIGGERED_IGNORE_SPELL_AND_CATEGORY_CD, l.7602), which castTriggered ignores: one with a
+  // cooldown is not built.
+  for (const p of unit.sheet!.weaponEnchantProcs) {
+    add(p.spell, true, `weapon enchant ${p.enchant}'s combat spell ${named(p.spell)} (Player::CastItemCombatSpell)`);
+    const s = spells.get(p.spell)!.spell;
+    if (s.cast.recovery || s.cast.categoryRecovery) where(`weapon enchant ${p.enchant}`, () => { throw new Error(`spell ${p.spell}'s cooldown on an item cast (P l.7602) is not built`); });
+  }
   for (const id of unit.sheet!.auras) where(`aura ${named(id)}`, () => {
     for (const name of scriptNamesOf(id)) requireScript("aura", id, name, "aura");
     // A passive aura's periodic effect ticks only through its script's OnEffectPeriodic (passiveTimers): one without that

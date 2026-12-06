@@ -16,11 +16,11 @@ import type { Aura, Unit, World } from "../types.ts";
 import { emit, inWorld } from "../world.ts";
 import { unitRng } from "../rng.ts";
 import { removeAuraEntry } from "../combat.ts";
-import { ATTR, AURA_EFFECTS, DMG_CLASS, EFFECT, hasAttr, moduleSpellInfo, procConditionsOf, procOf, recordHasAttr, recordOf, scriptNamesOf, spellInfo, WEAPON_EFFECTS, type EffectData, type ProcCondition, type ProcEntry, type SpellInfo, type SpellRecord } from "./data.ts";
+import { ATTR, AURA_EFFECTS, DMG_CLASS, EFFECT, enchantProcOf, hasAttr, moduleSpellInfo, procConditionsOf, procOf, recordHasAttr, recordOf, scriptNamesOf, spellInfo, WEAPON_EFFECTS, type EffectData, type EnchantProcEntry, type ProcCondition, type ProcEntry, type SpellInfo, type SpellRecord } from "./data.ts";
 import { applyModF, AURA, auraEffectsOf, auraKey, heldAmount, isAffected, OP, passiveKey, spellMod, type CastContext } from "./mods.ts";
 import { mostHpMissingInRaid } from "./friendly.ts";
 import { rollChance } from "./rolls.ts";
-import { inScript, outsideScripts, provisionHooks, requireScript, type AuraScript, type HitOpts, type ProcCall } from "./hooks.ts";
+import { auraScripts, inScript, outsideScripts, provisionHooks, requireScript, type AuraScript, type HitOpts, type ProcCall } from "./hooks.ts";
 import { castTriggered, procTriggerDamage } from "./cast.ts";
 import { isImmuneToDamage } from "./immunity.ts";
 import { casterState } from "./state.ts";
@@ -28,6 +28,7 @@ import { hasAuraEffect } from "./scripts/common.ts";
 import { isPeriodicDamage } from "./taken.ts";
 import type { DamageExtra } from "../combat.ts";
 import { getAttackTime } from "./swing.ts";
+import { creatureOf } from "./melee.ts";
 
 const f = Math.fround;
 
@@ -93,10 +94,43 @@ export interface ProcEvent {
   at: number;
 }
 
-/** SpellMgr::CanSpellTriggerProcOnEvent (SM l.887–957). */
-export function canSpellTriggerProcOnEvent(entry: ProcEntry, ev: ProcEvent): boolean {
+/** Acore::XP::GetGrayLevel (Formulas l.46–61), in uint8 arithmetic (integer division). */
+export function grayLevel(level: number): number {
+  if (level <= 5) return 0;
+  if (level <= 39) return level - 5 - Math.floor(level / 10);
+  if (level <= 59) return level - 1 - Math.floor(level / 5);
+  return level - 9;
+}
+
+/** CREATURE_TYPE_CRITTER (SD), CREATURE_FLAG_EXTRA_NO_XP (CreatureData.h l.46–77). */
+const CREATURE_TYPE_CRITTER = 8, FLAG_EXTRA_NO_XP = 0x40;
+
+/**
+ * Player::isHonorOrXPTarget (P l.13006–13020) by numbers: false at or below the actor's gray level; for a creature also false for a critter
+ * or a NO_XP creature. IsTotem and IsPet are false for every unit the engine has (module creatures and players) [I].
+ */
+export function xpOrHonorTarget(actorLevel: number, victimLevel: number, creature: { type: number; flagsExtra: number } | null): boolean {
+  if (victimLevel <= grayLevel(actorLevel)) return false;
+  if (creature && (creature.type === CREATURE_TYPE_CRITTER || (creature.flagsExtra & FLAG_EXTRA_NO_XP) !== 0)) return false;
+  return true;
+}
+
+/** The same for units: the victim's own level (GetLevel), its creature data (melee.ts creatureOf) unless it is a player. */
+export function isHonorOrXPTarget(world: World, actor: Unit, victim: Unit): boolean {
+  return xpOrHonorTarget(actor.level, victim.level, victim.kind === "player" ? null : creatureOf(world, victim));
+}
+
+/**
+ * SpellMgr::CanSpellTriggerProcOnEvent (SM l.887–957). `world` is needed for an entry with PROC_ATTR_REQ_EXP_OR_HONOR (the victim's
+ * creature data); without it such an entry is an error.
+ */
+export function canSpellTriggerProcOnEvent(entry: ProcEntry, ev: ProcEvent, world?: World): boolean {
   if (!(ev.typeMask & entry.procFlags)) return false;
-  reqExpOrHonor(entry);
+  // PROC_ATTR_REQ_EXP_OR_HONOR (SM l.893–897): a player actor's action target must give experience or honour.
+  if ((entry.attributes & ATTR_P.REQ_EXP_OR_HONOR) && ev.actor.kind === "player" && ev.target) {
+    if (!world) throw new Error("PROC_ATTR_REQ_EXP_OR_HONOR needs the world (the victim's creature data)");
+    if (!isHonorOrXPTarget(world, ev.actor, ev.target)) return false;
+  }
   if ((entry.attributes & ATTR_P.REQ_MANA_COST) && (!ev.spell || (!ev.spell.cast.manaCost && !ev.spell.cast.manaCostPct))) return false;
   if (ev.typeMask & (P.KILLED | P.KILL | P.DEATH)) return true;
   // ProcEventInfo::GetSchoolMask: the proc spell's, else the damage info's (U l.315–327).
@@ -227,9 +261,6 @@ const checkNotBuilt = (spell: number, e: EffectData): void => {
 const handleNotBuilt = (spell: number, e: EffectData): void => {
   if (HANDLE_NOT_BUILT.has(e.aura)) throw new Error(`aura ${spell} effect ${e.i}: the proc of aura type ${e.aura} is not built`);
 };
-const reqExpOrHonor = (entry: ProcEntry): void => {
-  if (entry.attributes & ATTR_P.REQ_EXP_OR_HONOR) throw new Error("PROC_ATTR_REQ_EXP_OR_HONOR is not built (no S1 aura has it)");
-};
 const stealth = (spell: number, record: SpellRecord): void => {
   if (record.effects.some((e) => e.aura === 16)) throw new Error(`aura ${spell}: stealth procs are not built`);
 };
@@ -279,7 +310,11 @@ function eventAttackType(ev: ProcEvent): 0 | 1 | 2 | null {
     return ev.hand;
   }
   if (!ev.cast) return 0;
-  const spell = ev.spell;
+  return spellAttackType(ev.spell);
+}
+
+/** Spell::m_attackType (S l.629–647). */
+export function spellAttackType(spell: SpellInfo): 0 | 1 | 2 {
   if (spell.cast.dmgClass === DMG_CLASS.MELEE) return hasAttr(spell, ATTR.REQUIRES_OFF_HAND_WEAPON) ? 1 : 0;
   if (spell.cast.dmgClass === DMG_CLASS.RANGED) return isRangedWeaponSpell(spell) ? 2 : 0;
   return hasAttr(spell, AUTO_REPEAT) ? 2 : 0;
@@ -348,7 +383,15 @@ export function ppmChance(caster: Unit, aura: number, spell: SpellInfo | null, h
     if (spell.cast.castTime < 0) throw new Error(`spell ${spell.id}: a negative base cast time (uint32 in SA l.2416) is not built`);
     speed = Math.max(spell.cast.castTime, 1500);
   }
-  let ppm = f(entry.ppm);
+  return ppmOfSpeed(caster, record, speed, entry.ppm);
+}
+
+/**
+ * Unit::GetPPMProcChance (U l.10288–10300): the rate with the caster's SPELLMOD_PROC_PER_MINUTE on the spell (not for IGNORE_CASTER_MODIFIERS,
+ * SI l.1356–1360), then float(speed × rate / 600); 0 for a rate at or below 0.
+ */
+export function ppmOfSpeed(caster: Unit, record: SpellRecord, speed: number, rate: number): number {
+  let ppm = f(rate);
   if (ppm <= 0) return 0;
   if (!recordHasAttr(record, IGNORE_CASTER_MODIFIERS)) ppm = spellMod(record, OP.PROC_PER_MINUTE, ppm, auraEffectsOf(caster), f);
   return f(f(speed * ppm) / 600);
@@ -378,7 +421,7 @@ function procEffectMask(world: World, c: Candidate, ev: ProcEvent): number {
   stealth(c.spell, record);
   if (c.held?.charges === 0) return 0;
   if (cooldownOf(c) > ev.at) return 0;
-  if (!canSpellTriggerProcOnEvent(entry, ev)) return 0;
+  if (!canSpellTriggerProcOnEvent(entry, ev, world)) return 0;
   // The cast must have taken this aura's spell mod (l.2315–2321).
   if ((entry.attributes & ATTR_P.REQ_SPELLMOD) && (c.held?.charges !== undefined || (entry.attributes & ATTR_P.USE_STACKS_FOR_CHARGES)))
     if (!ev.cast || !ev.cast.applied.includes(c.key)) return 0;
@@ -559,13 +602,13 @@ function raise(world: World, actorEv: ProcEvent, targetEv: ProcEvent | null, act
 
 /**
  * What procEffectMask, prepare and trigger would throw for this aura at some event, checked without one (runner.ts
- * enableCaster), with the same errors: proc conditions the engine does not build (conditionsMet: CONDITION_AURA of ElseGroup 0, SA l.2323–2327), PROC_ATTR_REQ_EXP_OR_HONOR, stealth, its
+ * enableCaster), with the same errors: proc conditions the engine does not build (conditionsMet: CONDITION_AURA of ElseGroup 0, SA l.2323–2327), stealth, its
  * script, each proc effect's check (CheckEffectProc) and default handler (HandleProc), the equipment check of a
  * player's passive item aura, stacks as charges, a sheet's passive aura with charges. Procs per minute are built (S3a2 Task 16,
  * ppmChance); a ranged weapon spell's rate is an error at its event.
  * `passive`: a sheet's aura (no entry held); `player`: its holder is a player. Returns the spells its effects' default
  * handlers cast (DUMMY and PROC_TRIGGER_SPELL, SAE l.6935–6950; PROC_TRIGGER_SPELL_WITH_VALUE, l.6952–6971); a script may prevent them, so the list may hold more
- * than a fight casts, never less. A script's own hooks are AzerothCore's code, built with it (scripts/).
+ * than a fight casts, never less. An effect a script prevents on every path (AuraScript `prevents`) casts nothing and is left out. A script's own hooks are AzerothCore's code, built with it (scripts/).
  */
 export function checkProcAura(id: number, passive: boolean, player: boolean): number[] {
   const record = recordOf(id);
@@ -576,17 +619,19 @@ export function checkProcAura(id: number, passive: boolean, player: boolean): nu
   const rows = procConditionsOf(id);
   checkConditions(id, rows);
   for (const row of rows) if (!recordOf(row.value1)) throw new Error(`aura ${id}: its proc condition's aura ${row.value1} is not exported (node tools/character-data.ts)`);
-  reqExpOrHonor(entry);
   stealth(id, record);
   for (const n of scriptNamesOf(id)) requireScript("aura", id, n, "aura");
   if (entry.attributes & ATTR_P.USE_STACKS_FOR_CHARGES) stacksNotBuilt(id);
   if (passive && entry.charges) passiveChargesNotBuilt(id);
   if (needsEquipment(record, player) && record.itemClass === ITEM_CLASS.ARMOR) shieldCheckNotBuilt(id);
   const triggers: number[] = [];
+  // The effects whose default its scripts always prevent (AuraScript `prevents`): their triggers are never cast.
+  const prevented = new Set(scriptNamesOf(id).flatMap((n) => auraScripts[n]?.prevents ?? []));
   for (const e of record.effects) {
     if (!AURA_EFFECTS.has(e.effect) || !e.aura || entry.disableEffects & (1 << e.i)) continue;
     checkNotBuilt(id, e);
     handleNotBuilt(id, e);
+    if (prevented.has(e.i)) continue;
     if (e.aura === AURA.PROC_TRIGGER_SPELL || e.aura === PROC_TRIGGER_SPELL_WITH_VALUE) checkExtraAttacks(id, e);
     if ((e.aura === AURA.DUMMY || e.aura === AURA.PROC_TRIGGER_SPELL || e.aura === PROC_TRIGGER_SPELL_WITH_VALUE) && e.trigger) triggers.push(e.trigger);
   }
@@ -862,7 +907,30 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 428
   // S12a2 Task 1: Unbreakable Armor 51271 (e0 MOD_RESISTANCE_PCT 101 +25 and e1 MOD_TOTAL_STAT_PERCENTAGE 137 +20, both at TARGET_UNIT_CASTER 1,
   // read from the export; neither aura is in the switch, SI l.3113–3260): positive. Attributes 0x40010 (no AURA_IS_DEBUFF), no Mechanic; no
   // spell_custom_attr row (checked 6 Dec 2026).
-  51271]);
+  51271,
+  // S12a2 Task 2: Blood Presence's heal 50475 (e0 HEAL at TARGET_UNIT_CASTER 1, read from the export; HEAL is always positive, SI l.3081):
+  // positive. Attributes 0x40010 (no AURA_IS_DEBUFF), no Mechanic; no spell_custom_attr row (checked 6 Dec 2026).
+  50475,
+  // S12a2 Task 3: Necrosis 51460 (e0 SCHOOL_DAMAGE at TARGET_UNIT_TARGET_ENEMY 6, read from the export): negative.
+  51460,
+  // S12a2 Task 4: Blood-Caked Strike 50463 (e0 WEAPON_PERCENT_DAMAGE 31, e1 WEAPON_DAMAGE 58 at TARGET_UNIT_TARGET_ENEMY 6, read from the
+  // export): negative.
+  50463,
+  // S12a2 Task 5, the weapon enchants' spells, read from the export: Razor Frost 50401 (e0 WEAPON_PERCENT_DAMAGE at TARGET_UNIT_TARGET_ENEMY 6:
+  // negative), Frost Vulnerability 51714 (e0 MOD_DAMAGE_FROM_CASTER 271 at 6: negative), Unholy Strength 53365 (e0 MOD_TOTAL_STAT_PERCENTAGE
+  // 137 +15 and e1 HEAL_PCT 136 at TARGET_UNIT_CASTER 1: positive; 137 is not in the aura switch, SI l.3113–3260; Attributes 0, no Mechanic).
+  // No spell_custom_attr row for any (checked 6 Dec 2026).
+  50401, 51714, 53365,
+  // S12a2 Task 7: Advantage 70657 (e0 MOD_DAMAGE_PERCENT_DONE 79 +3 of misc 127 and e1 DUMMY at TARGET_UNIT_CASTER 1 [I: as read]: positive).
+  70657,
+  // S12a2 Task 8: Indomitable 71227 (e0 MOD_STAT 29 of strength +73 at TARGET_UNIT_CASTER 1, Attributes 0, no Mechanic [I: as read]: positive).
+  71227,
+  // S12a2 Task 9: Paragon 67708 and 67703 (e0 MOD_STAT 29 of strength or agility +450 at TARGET_UNIT_CASTER 1, Attributes 0x50000, no
+  // Mechanic [I: as read]: positive).
+  67708, 67703,
+  // S12a2 Task 10: Deathbringer's Will's buffs 71484, 71491, 71492 (e0 TRANSFORM 56 and e1 MOD_STAT or MOD_RATING at TARGET_UNIT_CASTER 1
+  // [I: as read]: positive).
+  71484, 71491, 71492]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).
@@ -1023,9 +1091,7 @@ export function procPeriodic(world: World, caster: Unit, holder: Unit, spell: Sp
  * No spell: the school is the weapon's.
  */
 export function procMelee(world: World, attacker: Unit, victim: Unit, hand: 0 | 1, r: { outcome: string; damage: number; blocked: number; fullBlock?: boolean; absorbed?: number }, school: number, at: number): void {
-  const fullAbsorb = !!r.absorbed && r.damage === 0;
-  const hitMask = (r.blocked ? HIT.BLOCK : 0) | (r.fullBlock ? HIT.FULL_BLOCK : 0) | (r.absorbed ? HIT.ABSORB : 0) | (r.outcome === "miss" ? HIT.MISS : r.outcome === "dodge" ? HIT.DODGE : r.outcome === "parry" ? HIT.PARRY
-    : r.fullBlock || fullAbsorb ? 0 : r.outcome === "crit" ? HIT.CRITICAL : HIT.NORMAL);
+  const hitMask = meleeHitMask(r);
   const base = { actor: attacker, target: victim, spellTypeMask: r.damage > 0 ? TYPE.DAMAGE : 0, phase: PHASE.HIT, hitMask, spell: null, school, cast: null, damage: r.damage, hand, at };
   raise(world, { ...base, typeMask: P.DONE_MELEE_AUTO_ATTACK | (hand ? P.DONE_OFFHAND_ATTACK : P.DONE_MAINHAND_ATTACK) },
     { ...base, typeMask: P.TAKEN_MELEE_AUTO_ATTACK | (r.damage > 0 ? P.TAKEN_DAMAGE : 0) });
@@ -1090,4 +1156,84 @@ export function procModelVictim(world: World, source: Unit, victim: Unit, spell:
 export function eventSpell(c: ProcCall): SpellInfo {
   if (!c.ev.spell) throw new Error(`aura ${c.spell}: its script reads the event's spell, and a white swing has none`);
   return c.ev.spell;
+}
+
+/**
+ * A white swing's DamageInfo hit mask (U l.115–180): BLOCK, FULL_BLOCK, ABSORB, then MISS, DODGE or PARRY, else CRITICAL or NORMAL unless a
+ * full block or a full absorb nullifies it (l.150–151).
+ */
+export function meleeHitMask(r: { outcome: string; damage: number; blocked: number; fullBlock?: boolean; absorbed?: number }): number {
+  const fullAbsorb = !!r.absorbed && r.damage === 0;
+  return (r.blocked ? HIT.BLOCK : 0) | (r.fullBlock ? HIT.FULL_BLOCK : 0) | (r.absorbed ? HIT.ABSORB : 0) | (r.outcome === "miss" ? HIT.MISS : r.outcome === "dodge" ? HIT.DODGE : r.outcome === "parry" ? HIT.PARRY
+    : r.fullBlock || fullAbsorb ? 0 : r.outcome === "crit" ? HIT.CRITICAL : HIT.NORMAL);
+}
+
+/** ENCHANT_PROC_ATTR_EXCLUSIVE, ENCHANT_PROC_ATTR_WHITE_HIT (SMH l.306–307). */
+const ENCHANT_ATTR = { EXCLUSIVE: 0x1, WHITE_HIT: 0x2 } as const;
+/** FORM_GHOSTWOLF (UnitDefines.h l.88). */
+const FORM_GHOST_WOLF = 0x10;
+/** SPELL_ATTR0_CANCELS_AUTO_ATTACK_COMBAT (SD l.390), SPELL_ATTR4_SUPPRESS_WEAPON_PROCS (SD l.541). */
+const CANCELS_AUTO_ATTACK_COMBAT = { ex: 0, bit: 0x00100000 }, SUPPRESS_WEAPON_PROCS = { ex: 4, bit: 0x00800000 };
+
+/**
+ * One type-1 enchant's hit test (P l.7535–7550): the row's procEx against the hit mask, else TAKEN_DAMAGE in procVictim; with
+ * ENCHANT_PROC_ATTR_WHITE_HIT not from a spell (procVictim within SPELL_PROC_FLAG_MASK, SMH l.159–169, procs.ts SPELL_FLAGS).
+ */
+export function enchantProcApplies(entry: EnchantProcEntry | undefined, procVictim: number, hitMask: number): boolean {
+  if (entry && entry.procEx) { if (!(entry.procEx & hitMask)) return false; }
+  else if (!(procVictim & P.TAKEN_DAMAGE)) return false;
+  return !(entry && (entry.attributes & ENCHANT_ATTR.WHITE_HIT) && (procVictim & SPELL_FLAGS));
+}
+
+/**
+ * Player::CastItemCombatSpell (P l.7430–7604) for a runner player (models have no runner state) [Fable, 6 Dec 2026, S12 Q3]:
+ * - nothing for a target dead or the player itself, a hand the player cannot use (no weapon; disarms are not built) or Ghost Wolf
+ *   (l.7432–7438); nothing drawn for a sheet without enchant spells (every runner in the fights before S12c1);
+ * - an item's own chance-on-hit spell (l.7476–7519) is refused at enable (runner.ts checkKit), so never met here;
+ * - each type-1 enchant spell of the hand's weapon (the main hand's on BASE_ATTACK, the off hand's on OFF_ATTACK; l.7448–7468; the sheet
+ *   carries type 1 on the two weapon slots only, sheet.ts, so RANGED_ATTACK has none), in the sheet's order (the enchant's effects,
+ *   l.7522–7531): enchantProcApplies; EXCLUSIVE: not while the cast's unit (the player for a positive spell) holds it from the player
+ *   (l.7561–7568); the chance: the amount, else GetWeaponProcChance (not built: an error), replaced by the row's PPM on the hand's attack
+ *   time (GetPPMProcChance) or its custom chance (l.7570–7578); then SPELLMOD_CHANCE_OF_SUCCESS (l.7581); Shiv (l.7584–7586) and charges
+ *   (l.7590–7600) belong to temporary enchants, which the sheet does not carry; roll_chance_f (one draw from the player's stream); the cast
+ *   at the player for a positive spell, else the target, TRIGGERED_FULL_MASK & ~TRIGGERED_IGNORE_SPELL_AND_CATEGORY_CD (l.7601–7602):
+ *   castTriggered, whose ignored cooldowns no enchant spell has (checkKit refuses one with a cooldown).
+ */
+export function castItemCombatSpell(world: World, player: Unit, target: Unit, hand: 0 | 1 | 2, procVictim: number, hitMask: number, at: number): void {
+  const sheet = player.sheet;
+  if (player.kind !== "player" || !sheet || !casterState(player) || !sheet.weaponEnchantProcs.length) return;
+  if (!target.alive || target === player || hand === 2) return;
+  if (!(hand === 0 ? sheet.mainHand : sheet.offHand) || sheet.form === FORM_GHOST_WOLF) return;
+  for (const p of sheet.weaponEnchantProcs) {
+    if (p.hand !== hand) continue;
+    const entry = enchantProcOf(p.enchant);
+    if (!enchantProcApplies(entry, procVictim, hitMask)) continue;
+    const spell = spellInfo(p.spell), record = recordOf(p.spell)!;
+    const on = isPositiveSpell(spell) ? player : target;
+    if (entry && (entry.attributes & ENCHANT_ATTR.EXCLUSIVE) && on.auras.some((a) => a.spell === p.spell && a.source === player.id)) continue;
+    if (!p.amount && !entry?.ppm && !entry?.customChance)
+      throw new Error(`enchant ${p.enchant}: spell ${p.spell} without an amount or a spell_enchant_proc_data chance takes GetWeaponProcChance (U l.10277–10286): not built`);
+    let chance = f(p.amount);
+    if (entry?.ppm) chance = ppmOfSpeed(player, record, getAttackTime(player, hand), entry.ppm);
+    else if (entry?.customChance) chance = f(entry.customChance);
+    if (!recordHasAttr(record, IGNORE_CASTER_MODIFIERS)) chance = spellMod(record, OP.CHANCE_OF_SUCCESS, chance, auraEffectsOf(player), f);
+    if (!rollChance(unitRng(world, player), chance)) continue;
+    castTriggered(world, player, on, p.spell, at);
+  }
+}
+
+/**
+ * The callers in a spell's hit (S l.2969–2971 with damage, S l.2990–2994 without): a player caster's melee- or ranged-class spell
+ * without SPELL_ATTR0_CANCELS_AUTO_ATTACK_COMBAT or SPELL_ATTR4_SUPPRESS_WEAPON_PROCS, inside canEffectTrigger (procHit's guard, S l.2703),
+ * after the HIT procs, for a hit (a launch with damage: TAKEN_DAMAGE set at S l.2954; without: NORMAL or CRITICAL only, every hit
+ * here, with TAKEN_DAMAGE added at S l.2994); the procVictim as procHit's, the hit mask as the damage info's (U l.195–255).
+ */
+export function itemProcsOfSpell(world: World, caster: Unit, target: Unit, spell: SpellInfo, r: { struck: boolean; crit: boolean; blocked: number; absorbed: number }, at: number): void {
+  if (caster.kind !== "player" || !caster.sheet?.weaponEnchantProcs.length) return;
+  if (hasAttr(spell, ATTR.SUPPRESS_CASTER_PROCS) || !canProc(target)) return;
+  if (hasAttr(spell, CANCELS_AUTO_ATTACK_COMBAT) || hasAttr(spell, SUPPRESS_WEAPON_PROCS)) return;
+  if (spell.cast.dmgClass !== DMG_CLASS.MELEE && spell.cast.dmgClass !== DMG_CLASS.RANGED) return;
+  const taken = classFlags(spell, !r.struck && isPositiveSpell(spell))[1];
+  const hitMask = (r.struck && r.crit ? HIT.CRITICAL : HIT.NORMAL) | (r.blocked ? HIT.BLOCK : 0) | (r.absorbed ? HIT.ABSORB : 0);
+  castItemCombatSpell(world, caster, target, spellAttackType(spell), taken | P.TAKEN_DAMAGE, hitMask, at);
 }

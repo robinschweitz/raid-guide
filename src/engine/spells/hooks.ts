@@ -100,6 +100,11 @@ export interface AuraScript {
   afterDispel?: (world: World, holder: Unit, aura: Aura, removed: number, at: number) => void;
   /** The spells its hooks cast (scripts/casts.ts SCRIPT_CASTS): enableCaster checks them; any other cast is an error. */
   casts: readonly number[];
+  /**
+   * The effect indexes whose default proc action the script prevents on every path (PreventDefaultAction in its OnEffectProc before any
+   * branch): their triggers are never cast, so the kit check does not ask for them (procs.ts checkProcAura). A test pins each one.
+   */
+  prevents?: readonly number[];
 }
 
 /**
@@ -132,6 +137,11 @@ export interface SpellScript {
    * returns the new one (SetHitDamage).
    */
   onHit?(world: World, caster: Unit, target: Unit, spell: SpellInfo, damage: number, at: number): number;
+  /**
+   * OnHit (S l.2820) setting a target's TargetInfo crit (spell_dk_rune_of_the_fallen_crusader, DK l.569–587): the crit so far in, the new one
+   * out; read by cast.ts hitTarget before the heal or the damage reads it (S l.2829) [S12a2 Q1, Fable 6 Dec 2026].
+   */
+  onHitCrit?(world: World, caster: Unit, target: Unit, spell: SpellInfo, crit: boolean, at: number): boolean;
   /**
    * OnEffectHitTarget of a heal effect by effect index (CallScriptEffectHandlers at HIT_TARGET, S l.3121–3135, in DoSpellHitOnUnit before
    * OnHit at S l.2820): the hit heal so far in (GetHitHeal: m_healing, the launch's heal after done and taken, S l.2688–2689), the new

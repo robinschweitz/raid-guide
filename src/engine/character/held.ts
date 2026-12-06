@@ -19,7 +19,14 @@
 // - MOD_TOTAL_STAT_PERCENTAGE 137 of one stat other than stamina (Unbreakable Armor, Unholy Strength 53365): HandleModTotalPercentStat
 //   (SAE l.4366–4400) → the stat's TOTAL_PCT → UpdateStatBuffMod; stamina and all stats are refused (cast.ts checkEffects).
 // melee.ts armorOf reads the folded armour from the sheet (S12a2 Task 1).
-// MOD_RATING stays avoidance.ts's read-time fold (S2c1): its numbers are those of the same sheet.
+// - MOD_DAMAGE_PERCENT_DONE 79 with the physical school (Advantage 70657, S12a2 Task 7): HandleModDamagePercentDone (SAE l.5037–5059) →
+//   UpdateAllDamagePctDoneMods → each weapon's TOTAL_PCT (U l.11808–11844, the item filter as sheet.ts reads it); its other schools are read
+//   where every held aura is (damage.ts pctDone, melee.ts meleeDamageDone).
+// - MOD_RATING 189 of crit (misc bits 8–10) and haste (17–19) (Deathbringer's Will's 71491, 71492, S12a2 Task 10): HandleModRating
+//   (SAE l.4887–4905) → Player::ApplyRatingMod (P l.5448–5477: the haste ratings move the attack and cast times) → UpdateRating
+//   (the crit percentages); the sheet's ratings read them, its weapons' speed and its crit with them.
+// The avoidance ratings (defence, dodge, parry, block) stay avoidance.ts's read-time fold (S2c1): its numbers are those of the same sheet.
+// A spell's own crit or haste that a test changed on a sheet (tests/priest-helpers.ts alwaysCrit's spell crit) stays as it set it.
 
 import type { Aura, Unit, World } from "../types.ts";
 import { sheetMemo, type CharacterInput, type Sheet } from "./sheet.ts";
@@ -34,10 +41,12 @@ import { rescaleOnSheet } from "../spells/swing.ts";
 const STAT_STAMINA = 2;
 /** The aura types held.ts folds. */
 const HELD: ReadonlySet<number> = new Set([AURA.MOD_STAT, AURA.MOD_BLOCK_PERCENT, AURA.MOD_DODGE_PERCENT, AURA.MOD_PARRY_PERCENT, AURA.MOD_SHIELD_BLOCKVALUE, AURA.MOD_SHIELD_BLOCKVALUE_PCT,
-  AURA.MOD_INCREASE_ENERGY_PERCENT, AURA.MOD_RESISTANCE, AURA.MOD_RESISTANCE_PCT, AURA.MOD_TOTAL_STAT_PERCENTAGE]);
+  AURA.MOD_INCREASE_ENERGY_PERCENT, AURA.MOD_RESISTANCE, AURA.MOD_RESISTANCE_PCT, AURA.MOD_TOTAL_STAT_PERCENTAGE, AURA.MOD_DAMAGE_PERCENT_DONE, AURA.MOD_RATING]);
+/** CR_CRIT_MELEE 8, _RANGED 9, _SPELL 10, CR_HASTE_MELEE 17, _RANGED 18, _SPELL 19 (Unit.h l.232–255) as MOD_RATING's misc bits. */
+const FOLDED_RATINGS = (0b111 << 8) | (0b111 << 17);
 
 /** The sheet's numbers a held aura moves, which the sheet being replaced must hold as its input makes them. */
-const SWAPPED = ["stats", "attackPower", "attackPowerFields", "spellPower", "healingPower", "block", "blockValue", "dodge", "parry", "realDodge", "realParry", "maxMana", "maxHealth", "armor"] as const;
+const SWAPPED = ["stats", "attackPower", "attackPowerFields", "spellPower", "healingPower", "block", "blockValue", "dodge", "parry", "realDodge", "realParry", "maxMana", "maxHealth", "armor", "mainHand", "offHand", "meleeCrit", "meleeHaste", "ratings"] as const;
 
 /** The held effects of a runner aura (with `since`) that held.ts folds, as a bit mask by effect index. */
 export function heldMask(aura: Aura): number {
@@ -48,6 +57,11 @@ export function heldMask(aura: Aura): number {
     // Stamina is stamina.ts's; all stats (−1) is refused there. MOD_TOTAL_STAT_PERCENTAGE of stamina or all stats is refused
     // (cast.ts checkEffects) and never folded.
     if ((e.aura === AURA.MOD_STAT || e.aura === AURA.MOD_TOTAL_STAT_PERCENTAGE) && (e.misc === STAT_STAMINA || e.misc === -1)) continue;
+    // MOD_DAMAGE_PERCENT_DONE: its physical part is the weapons' TOTAL_PCT (UpdateDamagePctDoneMods U l.11808–11844); the other schools stay
+    // the done mods' reading (damage.ts pctDone, melee.ts meleeDamageDone), which read held auras already.
+    if (e.aura === AURA.MOD_DAMAGE_PERCENT_DONE && (e.misc & 1) === 0) continue;
+    // MOD_RATING: crit and haste only (the avoidance ratings stay avoidance.ts's read-time fold; cast.ts refuses a mix).
+    if (e.aura === AURA.MOD_RATING && (e.misc & ~FOLDED_RATINGS) !== 0) continue;
     mask |= 1 << e.i;
   }
   return mask;

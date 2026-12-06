@@ -26,7 +26,7 @@ import { addPct, applyModF, AURA, auraEffectsOf, auraProductF, auraSum, heldAmou
 import { calcValue, classScript7277, diseasesByCaster, dkDummyAmount, effectValue, validateAttribute6 } from "./damage.ts";
 import { rollChance } from "./rolls.ts";
 import { absorbDamage } from "./absorb.ts";
-import { isPositiveSpell, procMelee, procModuleHit } from "./procs.ts";
+import { castItemCombatSpell, isPositiveSpell, meleeHitMask, PROC, procMelee, procModuleHit } from "./procs.ts";
 import { leewayOf, withinMeleeRange } from "./reach.ts";
 import { casterState } from "./state.ts";
 import { getAttackTime } from "./swing.ts";
@@ -159,10 +159,16 @@ function critFromSkillDiff(world: World, attacker: Unit, victim: Unit): number {
  * MOD_CRIT_CHANCE_FOR_CASTER from this attacker, the skill difference, the victim's
  * MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE; at least 0.
  */
+/**
+ * PLAYER_CRIT_PERCENTAGE (Player::UpdateCritPercentage, SS l.658–725): the sheet's melee crit with the held MOD_WEAPON_CRIT_PERCENT and
+ * MOD_CRIT_PCT, as meleeCritChance reads it (S12a2 Task 6: spell_dk_rune_of_the_fallen_crusader).
+ */
+export const playerCritPercentage = (unit: Unit): number =>
+  f(f(f(unit.sheet!.meleeCrit) + heldSum(unit, AURA.MOD_WEAPON_CRIT_PERCENT)) + heldSum(unit, AURA.MOD_CRIT_PCT));
+
 export function meleeCritChance(world: World, attacker: Unit, victim: Unit, _hand: Hand): number {
   creatureVictim(victim);
-  const sheet = attacker.sheet;
-  let crit = sheet ? f(f(f(sheet.meleeCrit) + heldSum(attacker, AURA.MOD_WEAPON_CRIT_PERCENT)) + heldSum(attacker, AURA.MOD_CRIT_PCT))
+  let crit = attacker.sheet ? playerCritPercentage(attacker)
     : f(f(5 + auraSum(attacker, AURA.MOD_WEAPON_CRIT_PERCENT)) + auraSum(attacker, AURA.MOD_CRIT_PCT));
   crit = f(crit + auraSum(victim, AURA.MOD_ATTACKER_MELEE_CRIT_CHANCE));
   crit = f(crit + auraSum(victim, AURA.MOD_CRIT_CHANCE_FOR_CASTER, (e) => e.source === attacker.id));
@@ -615,6 +621,9 @@ export function swing(world: World, attacker: Unit, victim: Unit, hand: Hand, at
     applyDamage(world, attacker, victim, AUTO_ATTACK, r.damage, extra);
     if (r.damage > 0 && isAttackable(world, victim)) addDamageThreat(victim, attacker, meleeThreat(attacker, r.damage, school));
   }
+  // DealMeleeDamage's Player::CastItemCombatSpell (U l.2138–2141), before AttackerStateUpdate's procs (U l.2862–2863): procVictim
+  // TAKEN_MELEE_AUTO_ATTACK, with TAKEN_DAMAGE for damage before absorbs (U l.1974–1978), the swing's hit mask (S12a2 Task 5).
+  castItemCombatSpell(world, attacker, victim, hand, PROC.TAKEN_MELEE_AUTO_ATTACK | (r.damage + (r.absorbed ?? 0) > 0 ? PROC.TAKEN_DAMAGE : 0), meleeHitMask(r), at);
   procMelee(world, attacker, victim, hand, r, school, at);
   return r;
 }
@@ -779,8 +788,11 @@ export { leewayOf, withinMeleeRange };
 const HELD_MELEE_STATS: ReadonlySet<number> = new Set([99, 166, AURA.MOD_DAMAGE_DONE, AURA.MOD_DAMAGE_PERCENT_DONE]);
 /** An error when the unit holds, in the fight, an aura that changes its weapon's numbers (the sheet holds only its passive ones). */
 export function checkHeldMeleeStats(unit: Unit): void {
+  // A physical MOD_DAMAGE_PERCENT_DONE that character/held.ts folded into the sheet's weapons (S12a2 Task 7) is in their numbers already.
+  const folded = new Set((unit.sheet?.input.held ?? []).map((h) => h.spell));
   for (const aura of unit.auras) for (const e of recordOf(aura.spell)?.effects ?? [])
-    if (HELD_MELEE_STATS.has(e.aura) && ((e.aura !== AURA.MOD_DAMAGE_DONE && e.aura !== AURA.MOD_DAMAGE_PERCENT_DONE) || (e.misc & 1) !== 0))
+    if (HELD_MELEE_STATS.has(e.aura) && ((e.aura !== AURA.MOD_DAMAGE_DONE && e.aura !== AURA.MOD_DAMAGE_PERCENT_DONE) || (e.misc & 1) !== 0)
+      && !(e.aura === AURA.MOD_DAMAGE_PERCENT_DONE && folded.has(aura.spell)))
       throw new Error(`${unit.name} holds aura ${aura.spell} (type ${e.aura}), which changes its weapon's numbers in the fight: not built`);
 }
 
@@ -847,7 +859,8 @@ export function weaponEffectDamage(world: World, caster: Unit, target: Unit, spe
     else if (f0 & 0x400000) { totalPct = addPct(totalPct, diseasePct(true)); if (holds(59332)) throw new Error(`spell ${spell.id}: the Glyph of Blood Strike (SE l.3726–3729) is not built`); }
     else if (f0 & 0x10) { if (holds(59336)) throw new Error(`spell ${spell.id}: the Glyph of Death Strike (SE l.3735–3739) is not built`); }
     else if (f1 & 0x20000) totalPct = addPct(totalPct, obliterateDiseasePct(world, caster, target, spell, rng));
-    else if (spell.icon === 1736) throw new Error(`spell ${spell.id}: Blood-Caked Strike (SE l.3759–3763) is not built (Blood-Caked Blade is not in the premade)`);
+    // Blood-Caked Strike (SE l.3758–3763): AddPct(totalDamagePercentMod, GetDiseasesByCaster × 50.0f); one bonus [Fable, 6 Dec 2026].
+    else if (spell.icon === 1736) totalPct = addPct(totalPct, f(diseasesByCaster(target, caster) * 50));
     else if (f0 & 0x1000000) totalPct = addPct(totalPct, diseasePct(false));
     else if (f1 & 0x20000000) spellBonus += Math.trunc(f(f(0.15) * totalAttackPower(sheet)));
   } else if (spell.family === 10) {

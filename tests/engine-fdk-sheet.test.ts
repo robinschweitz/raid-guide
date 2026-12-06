@@ -1,14 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import data from "../src/generated/characters.json" with { type: "json" };
-import { addUnit, createWorld } from "../src/engine/world.ts";
-import { enableCaster } from "../src/engine/spells/runner.ts";
 import { sheetOf } from "../src/engine/character/sheet.ts";
 import { SPECS } from "../src/engine/character/specs.ts";
 import type { Role } from "../src/engine/types.ts";
 import { frostSheet } from "./frost-helpers.ts";
 
-// S12a1 Task 1: Kalexand's premade sheet, its enchants and the runner's refusal of the weapon enchant procs.
+// S12a1 Task 1: Kalexand's premade sheet and its enchants.
 
 const ITEMS = (data as unknown as { items: Record<string, { flags: number }> }).items;
 /** ITEM_FLAG_UNIQUE_EQUIPPABLE (ItemTemplate.h l.166). */
@@ -51,11 +49,4 @@ test("every premade's sheet builds with its gems and enchants, with and without 
     assert.ok(RACE[cls], `a race for ${cls}`);
     for (const icc of [false, true]) assert.doesNotThrow(() => sheetOf({ cls, role, race: RACE[cls]!, icc, enhancements: true }), `${key}, icc ${icc}`);
   }
-});
-
-test("a runner holding the list is refused at enable with the S12a2 message (Player::CastItemCombatSpell; Fable Q1)", () => {
-  const sheet = frostSheet([], { enhancements: true });
-  const world = createWorld({ seed: 1, difficulty: "10n" });
-  const dk = addUnit(world, { kind: "player", name: "Kalexand", cls: "deathknight", role: "melee", pos: { x: 0, y: 0 }, maxHp: sheet.maxHealth, sheet });
-  assert.throws(() => enableCaster(dk), /50401, 51714, 53365 \(Player::CastItemCombatSpell, P l\.7430–7604\) are not built \(S12a2\)/);
 });

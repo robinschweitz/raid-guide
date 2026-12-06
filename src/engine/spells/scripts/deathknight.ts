@@ -9,7 +9,7 @@ import { calcValue, diseasesByCaster } from "../damage.ts";
 import { pctOfMaxHealth } from "../heal.ts";
 import { addPct, AURA, auraEffectsOf, isControlled, passiveKey } from "../mods.ts";
 import { auraScripts, spellScripts } from "../hooks.ts";
-import { isCasting } from "../melee.ts";
+import { isCasting, playerCritPercentage } from "../melee.ts";
 import { avoidanceSheet } from "../avoidance.ts";
 import { rollChance } from "../rolls.ts";
 import { auraEffectAmountByIcon, holds, pctOf } from "./common.ts";
@@ -384,5 +384,93 @@ auraScripts["spell_dk_rime"] = {
       if (!state) return;
       for (const id of chainOf(HOWLING_BLAST_R1)) delete state.cooldowns[id];
     },
+  },
+};
+
+/** SPELL_DK_IMPROVED_BLOOD_PRESENCE_HEAL (DK enum). */
+const BLOOD_PRESENCE_HEAL = 50475;
+// 63611 Blood Presence's heal aura (spell_dk_improved_blood_presence_triggered, DK l.499–528; spell_script_names base l.2033, renamed SP
+// 2026_02_19_06 l.3; spell_proc 63611 base l.782, deleted SP 2026_02_18_01 l.503, final l.967: SpellTypeMask DAMAGE, phase HIT,
+// PROC_ATTR_REQ_EXP_OR_HONOR, procs.ts canSpellTriggerProcOnEvent). CheckProc: the actor is a player (l.508–511). OnEffectProc on effect 1
+// (PROC_TRIGGER_SPELL): PreventDefaultAction first (1206 is never cast); with a damage info, the actor casts 50475 at itself, triggered,
+// BASE_POINT0 = CalculatePct(int32 damage, amount), with this aura effect (l.513–520). S12a2 Task 2.
+auraScripts["spell_dk_improved_blood_presence_triggered"] = {
+  casts: SCRIPT_CASTS.spell_dk_improved_blood_presence_triggered,
+  prevents: [1],
+  checkProc: (c) => c.ev.actor.kind === "player",
+  effectProc: {
+    1: (c) => {
+      if (c.ev.damage === null) return "prevent";
+      const actor = c.ev.actor;
+      castTriggered(c.world, actor, actor, BLOOD_PRESENCE_HEAL, c.ev.at,
+        { amounts: { 0: pctOf(c.ev.damage, c.amount(1)) }, triggeredBy: c.spell, byAura: { holder: c.holder, held: c.held, effect: 1 } });
+      return "prevent";
+    },
+  },
+};
+
+/** SPELL_DK_NECROSIS_DAMAGE (DK enum). */
+const NECROSIS_DAMAGE = 51460;
+// -51459 Necrosis (DK l.2598–2629; spell_script_names base l.77, deleted and inserted again SP 2026_02_18_01 l.310 and l.1076; spell_proc
+// −51459 base l.103, deleted SP 2026_02_18_01 l.29, final l.74: ProcFlags 4, every white swing of either hand). CheckProc: a damage info
+// with damage (l.2608–2612). OnEffectProc on effect 0 (DUMMY): PreventDefaultAction first; the holder casts 51460 at the action target,
+// triggered, BASE_POINT0 = CalculatePct(int32 damage, amount), with this aura effect (l.2614–2622). S12a2 Task 3.
+auraScripts["spell_dk_necrosis"] = {
+  casts: SCRIPT_CASTS.spell_dk_necrosis,
+  prevents: [0],
+  checkProc: (c) => c.ev.damage !== null && c.ev.damage > 0,
+  effectProc: {
+    0: (c) => {
+      const target = c.ev.target;
+      if (!target) throw new Error(`aura ${c.spell}: Necrosis without an action target (the server dereferences it, DK l.2617–2621)`);
+      castTriggered(c.world, c.holder, target, NECROSIS_DAMAGE, c.ev.at,
+        { amounts: { 0: pctOf(c.ev.damage!, c.amount(0)) }, triggeredBy: c.spell, byAura: { holder: c.holder, held: c.held, effect: 0 } });
+      return "prevent";
+    },
+  },
+};
+
+/** The Shadowmourne aura the script's branch reads (DK l.623). */
+const SHADOWMOURNE = 71903;
+// -49219 Blood-Caked Blade (DK l.608–646; spell_script_names base l.87; spell_proc −49219 base l.107, deleted SP 2026_02_18_01 l.503, final
+// l.534: ProcFlags 4, the DBC's chance 30). CheckProc: an action target, alive, and an actor (l.612–615). OnEffectProc on effect 0 (DUMMY):
+// PreventDefaultAction; the actor casts Effects[0].TriggerSpell (50463) at the action target, triggered, with this aura effect (l.619–620);
+// then the Shadowmourne condition draws roll_chance_i(75) first, on every proc (l.623; a battleground is never the engine's map). Its branch
+// (Soul Fragments, l.625–636) is not built: an error when the actor holds Shadowmourne's 71903 and the roll passes. No `prevents`: the
+// script casts the trigger itself, so 50463 stays in the kit check. S12a2 Task 4.
+auraScripts["spell_dk_blood_caked_blade"] = {
+  casts: SCRIPT_CASTS.spell_dk_blood_caked_blade,
+  checkProc: (c) => c.ev.target !== null && c.ev.target.alive,
+  effectProc: {
+    0: (c) => {
+      const trigger = c.record.effects.find((e) => e.i === 0)!.trigger;
+      castTriggered(c.world, c.ev.actor, c.ev.target!, trigger, c.ev.at, { triggeredBy: c.spell, byAura: { holder: c.holder, held: c.held, effect: 0 } });
+      if (rollChance(unitRng(c.world, c.ev.actor), 75) && holds(c.ev.actor, SHADOWMOURNE))
+        throw new Error(`aura ${c.spell}: the Shadowmourne branch of spell_dk_blood_caked_blade (DK l.623–636) is not built`);
+      return "prevent";
+    },
+  },
+};
+
+// 53365 Unholy Strength (spell_dk_rune_of_the_fallen_crusader, DK l.569–587; spell_script_names base l.1566): OnHit sets the caster's own
+// TargetInfo crit to roll_chance_f(PLAYER_CRIT_PERCENTAGE), always one draw from its stream, after the launch's own crit draw (S l.8760); an
+// entry whose target is not the caster keeps its crit and draws nothing [Fable, 6 Dec 2026, Q1]. S12a2 Task 6.
+spellScripts["spell_dk_rune_of_the_fallen_crusader"] = {
+  casts: SCRIPT_CASTS.spell_dk_rune_of_the_fallen_crusader,
+  onHitCrit: (world, caster, target, _spell, crit) => (target === caster ? rollChance(unitRng(world, caster), playerCritPercentage(caster)) : crit),
+};
+
+// 70656 Item - Death Knight T10 Melee 4P Bonus (spell_dk_advantage_t10_4p, DK l.1009–1041; spell_script_names base l.2435, deleted SP
+// 2026_02_18_04 l.25, final l.27; spell_proc 70656 base l.856, deleted SP 2026_02_18_01 l.1297, final l.1351: family 15, phase CAST).
+// CheckProc (l.1019–1035): the actor is a player Death Knight and no rune has a cooldown of 0 (GetRuneCooldown, l.1027–1029); the
+// default trigger casts Advantage 70657. S12a2 Task 7.
+auraScripts["spell_dk_advantage_t10_4p"] = {
+  casts: SCRIPT_CASTS.spell_dk_advantage_t10_4p,
+  checkProc: (c) => {
+    const actor = c.ev.actor;
+    if (actor.kind !== "player" || actor.cls !== "deathknight") return false;
+    const runes = casterState(actor)?.runes;
+    if (!runes) throw new Error(`aura ${c.spell}: a Death Knight without the runner's runes (GetRuneCooldown, DK l.1028)`);
+    return runes.runes.every((r) => r.readyAt > c.ev.at);
   },
 };
