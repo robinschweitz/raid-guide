@@ -103,7 +103,7 @@ S7a re-checks only the talents' order in the DBC, as Fable decided for the palad
 passives (specs.ts RACIALS 1).
 
 **The kit, at level-80 ranks** (KITS `"priest:healer"`; the ids come from the premade's `known` list and the talents):
-- **Shields and heals:** Power Word: Shield 48066, Penance 53007 (its heal channel 52988 → 52985, its damage channel 53001 → 53000),
+- **Shields and heals:** Power Word: Shield 48066, Penance 53007 (its heal channel 52988 → 52985, its damage channel 53003 → 53000 [Fable, 6 Dec 2026: spell_ranks.sql l.3110–3112]),
   Prayer of Mending 48113 (→ 48111, heal 33110), Flash Heal 48071, Binding Heal 48120, Greater Heal 48063, Renew 48068, Prayer of
   Healing 48072, Desperate Prayer 48173, Divine Hymn 64843 (→ 64844).
 - **Cooldowns:** Pain Suppression 33206 (linked 44416), Power Infusion 10060, Inner Focus 14751, Hymn of Hope 64901 (→ 64904)
@@ -292,7 +292,7 @@ spell_pri_penance (PRI l.589–655):
 - 53007 is an instant DUMMY at TARGET_UNIT_TARGET_ANY 25 (30 yd, category 1230, 12 s category cooldown, GCD 1.5 s).
 - **CheckCast** (l.634–652): no explicit target refuses BAD_TARGETS; a hostile target must be a valid attack target and in front.
 - **HandleDummy** (l.617–632, OnEffectHitTarget): at a living hit unit, the caster casts the rank's heal channel 52988 at a friend, the
-  damage channel 53001 at an enemy, **not triggered** (`CastSpell(..., false)`): a real cast through the checks, with the channel's
+  damage channel 53003 at an enemy, **not triggered** (`CastSpell(..., false)`): a real cast through the checks, with the channel's
   own cost 0 and no GCD.
 - **The channel** (52988: 2 s, effect 0 DUMMY at TARGET_UNIT_TARGET_ALLY 21, effect 1 PERIODIC_TRIGGER_SPELL 23 at the caster, every
   1000 ms, of 52985 at TARGET_UNIT_CHANNEL_TARGET 77): the guide's and the tooltip's "instantly and every 1 sec for 2 sec", three heals.
