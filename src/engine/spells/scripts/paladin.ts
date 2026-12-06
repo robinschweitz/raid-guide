@@ -431,6 +431,7 @@ spellScripts["spell_pal_lay_on_hands"] = {
     if (explicit === caster && [FORBEARANCE, AVENGING_WRATH_MARKER, IMMUNE_SHIELD_MARKER].some((id) => holds(caster, id))) return "aura";
     return null;
   },
+  checkCastResults: { aura: "SPELL_FAILED_TARGET_AURASTATE" },
   healHitTarget: {
     0: (_world, caster, target, spell) => healingTaken(caster, target, spell, caster.maxHp) - caster.maxHp,
   },
@@ -451,6 +452,7 @@ spellScripts["spell_pal_immunities"] = {
     const target = explicit ?? caster;
     return holds(target, FORBEARANCE) || holds(target, AVENGING_WRATH_MARKER) ? "aura" : null;
   },
+  checkCastResults: { aura: "SPELL_FAILED_TARGET_AURASTATE" },
   afterHit: (world, caster, target, _spell, _ctx, at) => {
     for (const id of [FORBEARANCE, AVENGING_WRATH_MARKER, IMMUNE_SHIELD_MARKER]) applyAura(world, caster, target, spellInfo(id), at, unitRng(world, caster));
   },

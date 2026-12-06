@@ -106,6 +106,13 @@ export interface SpellScript {
    * `explicit`: GetExplTargetUnit. Righteous Defense's (PAL l.1137–1150; S6a Task 8).
    */
   checkCast?(world: World, caster: Unit, explicit: Unit | null): CastRefusal | null;
+  /**
+   * The SpellCastResult behind a checkCast refusal of ours where the refusal's usual one (actionBar.ts SERVER_ERROR) is not the script's:
+   * the client's error text is the result's GlobalStrings key. Read only by the HUD (actionBar.ts serverError), never by the engine: golden
+   * hashes our refusal words. Lay on Hands' and Divine Protection's "aura" is SPELL_FAILED_TARGET_AURASTATE (PAL l.1081–1095, l.2060–2076;
+   * S6c2 Task 4).
+   */
+  checkCastResults?: Partial<Record<CastRefusal, string>>;
   effectHitTarget?: Record<number, (world: World, caster: Unit, target: Unit, spell: SpellInfo, value: number, at: number, explicit: Unit | null) => "prevent" | void>;
   /**
    * OnHit (Spell::CallScriptOnHitHandlers S l.2820): the hit damage after the launch, before the crit and the taken steps;

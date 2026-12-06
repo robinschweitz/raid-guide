@@ -7,7 +7,8 @@ import type { Unit, World } from "../engine/types.ts";
 import { casterView, type CasterPart, type CasterView } from "../engine/spells/view.ts";
 import type { CastRefusal } from "../engine/spells/castable.ts";
 import { clientCastTarget, clientRangeRefusal, type ClientRefusal } from "../engine/clientInput.ts";
-import { providerDebuffSpells, spellInfo, type SpellInfo } from "../engine/spells/data.ts";
+import { providerDebuffSpells, scriptNameOf, spellInfo, type SpellInfo } from "../engine/spells/data.ts";
+import { spellScripts } from "../engine/spells/hooks.ts";
 import { spellsNamed } from "../engine/names.ts";
 import type { BossModule } from "../engine/boss.ts";
 
@@ -51,6 +52,33 @@ export interface ActionBar { spells: readonly number[]; auras: readonly number[]
  * serverOnlySpells): Tree of Life 33891 (the sheet's self buff, specs.ts SPECS), Clearcasting 16870 (Omen of Clarity's proc,
  * scripts/druid.ts), Living Seed 48504 (the seed on the healed member, scripts/druid.ts), Nature's Grace 16886 (the haste buff,
  * MOD_CASTING_SPEED_NOT_STACK; procs.ts).
+ *
+ * The Protection Paladin's (S6c2; our layout after the rotation's priority, as the druid's): the keyed row holds the entries of
+ * server/rotations/prot-paladin.json in their order (read 6 Dec 2026), the judgement as Judgement of Wisdom (the playbook's default
+ * choice; the key does not follow a playbook's other choice), without Lay on Hands, an emergency with an 11 min cooldown that leaves
+ * the keyed row as Empower Rune Weapon left the DK's, and with Hand of Reckoning on `=`, as Fable put the DK's taunt on the keyed row
+ * (24 Nov 2026; taken by analogy, ours). The second row is clicked. Fixed data, as the druid's.
+ *
+ * | Key | Spell | Entry |
+ * | --- | --- | --- |
+ * | 1 | Shield of Righteousness 61411 | shield-of-righteousness (a 6) |
+ * | 2 | Hammer of the Righteous 53595 | hammer-of-the-righteous (a 6) |
+ * | 3 | Holy Shield 48952 | holy-shield (a 9) |
+ * | 4 | Sacred Shield 53601 | sacred-shield |
+ * | 5 | Divine Plea 54428 | divine-plea |
+ * | 6 | Consecration 48819 | consecration (a 9) |
+ * | 7 | Hammer of Wrath 48806 | hammer-of-wrath |
+ * | 8 | Judgement of Wisdom 53408 | judgement (a 9) |
+ * | 9 | Avenger's Shield 48827 | avengers-shield (off) |
+ * | 0 | Holy Wrath 48817 | holy-wrath (off) |
+ * | - | Exorcism 48801 | exorcism (off) |
+ * | = | Hand of Reckoning 62124 | the taunt (the tactics') |
+ * | clicked | Lay on Hands 48788, Righteous Defense 31789, Divine Protection 498, Divine Sacrifice 64205, Judgement of Light 20271, Judgement of Justice 53407 | |
+ *
+ * Its auras, each a row of the client's Spell.dbc (not serverOnlySpells): the player frame's Redoubt 20132, Sacred Shield's absorb
+ * 58597, Seal of Vengeance 31801, Righteous Fury 25780 (both held on the sheet, specs.ts SPECS.self: unitFrames.ts shows them), and
+ * Forbearance 25771; the target frame's Holy Vengeance 31803 and the judgements of Wisdom 20186, Light 20185 and Justice 20184. Holy
+ * Shield 48952 and Divine Plea 54428 are bar spells, loaded anyway.
  */
 export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   "deathknight:tank": {
@@ -60,6 +88,10 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   "druid:healer": {
     spells: [48378, 2782, 18562, 17116, 29166, 22812, 48441, 53251, 48443, 48451, 50464, 48447],
     auras: [33891, 16870, 48504, 16886],
+  },
+  "paladin:tank": {
+    spells: [61411, 53595, 48952, 53601, 54428, 48819, 48806, 53408, 48827, 48817, 48801, 62124, 48788, 31789, 498, 64205, 20271, 53407],
+    auras: [20132, 58597, 31801, 25780, 25771, 31803, 20186, 20185, 20184],
   },
 };
 
@@ -153,11 +185,22 @@ export const SERVER_ERROR: Readonly<Record<CastRefusal, string>> = {
  * SPELL_FAILED_TARGET_AURASTATE; castable.ts returns "aura" at the target test only for a spell with a TargetAuraState, auraStates[1],
  * Swiftmend's). The record says which; a spell with both CasterAuraSpell and a TargetAuraState throws, as the two cannot be told apart
  * [Fable, 30 Nov 2026, decision 3]. Mapped here, not split in castable.ts, because golden hashes the decision events with their reasons.
+ * A script's CheckCast refusal says its own result where the script declares one (hooks.ts SpellScript.checkCastResults, S6c2 Task 4:
+ * Lay on Hands' and Divine Protection's TARGET_AURASTATE); one whose record can refuse "aura" by itself too (a CasterAuraSpell or an
+ * aura state) throws, by the same rule.
  */
 export function serverError(reason: CastRefusal, spell: number | SpellInfo): string {
-  if (reason !== "aura") return SERVER_ERROR[reason];
   const info = typeof spell === "number" ? spellInfo(spell) : spell;
   const casterAura = (info.cast.casterAuraSpell ?? 0) !== 0, targetAura = (info.cast.auraStates?.[1] ?? 0) !== 0;
+  const script = scriptNameOf(info.id);
+  const declared = script === undefined ? undefined : spellScripts[script]?.checkCastResults?.[reason];
+  if (declared !== undefined) {
+    if (reason === "aura" && (casterAura || targetAura || (info.cast.auraStates?.[0] ?? 0) !== 0)) {
+      throw new Error(`spell ${info.id}: "aura" from its script ${script} and from its record cannot be told apart (serverError)`);
+    }
+    return declared;
+  }
+  if (reason !== "aura") return SERVER_ERROR[reason];
   if (casterAura && targetAura) throw new Error(`spell ${info.id}: "aura" with both a CasterAuraSpell and a TargetAuraState cannot be told apart (serverError)`);
   return targetAura ? "SPELL_FAILED_TARGET_AURASTATE" : SERVER_ERROR.aura;
 }

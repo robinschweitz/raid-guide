@@ -17,6 +17,7 @@ import { casterState } from "../engine/spells/state.ts";
 import { RUNE_BASE_COOLDOWN, type RuneType } from "../engine/spells/runes.ts";
 import { BAR_KEYS, buttonStates, errorText, serverError, type ActionBar, type ButtonState } from "./actionBar.ts";
 import { ownHots } from "./raidFrames.ts";
+import { frameAuras } from "./unitFrames.ts";
 import { isValidAssistTarget } from "../engine/spells/friendly.ts";
 import { POWER } from "../engine/spells/data.ts";
 import { dist } from "../engine/geometry.ts";
@@ -122,6 +123,7 @@ body.targeting, body.targeting * { cursor: var(--targeting-cursor) !important; }
 #hud .aura { position: relative; width: 26px; height: 26px; border-radius: 4px; border: 1px solid #000; background: #222 center/cover; }
 #hud .aura.debuff { box-shadow: 0 0 0 1px #c22; }
 #hud .aura span { position: absolute; bottom: -1px; right: 1px; font-size: 10px; font-weight: 700; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+#hud .aura b { position: absolute; top: -2px; left: 1px; font-size: 11px; font-weight: 700; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
 #hud .member .mark { position: absolute; right: 30px; top: 3px; width: 18px; height: 18px; border-radius: 3px; background: center/cover; }
 #hud .chat { position: absolute; left: 50%; top: 31%; transform: translateX(-50%); width: min(820px, 90vw); text-align: center; display: flex; flex-direction: column; gap: 4px; }
 #hud .chat div { font-size: 17px; font-weight: 600; text-shadow: 0 0 6px #000, 0 1px 2px #000; transition: opacity .6s; }
@@ -228,10 +230,13 @@ export class Hud {
     void url.then((u) => { if (u) el.style.backgroundImage = `url(${u})`; });
   }
 
-  /** A frame's auras as their spells' icons with the seconds left; an enemy's outlined red. */
+  /**
+   * A frame's auras (unitFrames.ts frameAuras: his own, and his spec's self buffs held on his sheet) as their spells' icons with the
+   * seconds left and, above 1, the count at the top left (auraCount: stacks or charges, S6c2); an enemy's outlined red.
+   */
   #auras(frame: HTMLElement, unit: Unit, time: number): void {
     const row = frame.querySelector(".auras") as HTMLElement;
-    const shown = unit.auras.filter((a) => this.#options.spells.has(a.spell));
+    const shown = frameAuras(unit, time, (spell) => this.#options.spells.has(spell));
     while (row.childElementCount > shown.length) row.lastElementChild!.remove();
     shown.forEach((aura, i) => {
       let el = row.children[i] as HTMLElement | undefined;
@@ -240,14 +245,14 @@ export class Hud {
         fresh.className = "aura";
         fresh.dataset.spell = String(aura.spell);
         fresh.title = this.#options.spells.get(aura.spell)?.name ?? "";
-        fresh.innerHTML = "<span></span>";
+        fresh.innerHTML = "<b></b><span></span>";
         this.#setIcon(fresh, aura.spell);
         if (el) el.replaceWith(fresh); else row.append(fresh);
         el = fresh;
       }
-      el.classList.toggle("debuff", unit.kind !== "player");
-      const left = aura.until - time;
-      (el.firstElementChild as HTMLElement).textContent = Number.isFinite(left) && left < 60000 ? String(Math.ceil(left / 1000)) : "";
+      el.classList.toggle("debuff", aura.debuff);
+      (el.querySelector("span") as HTMLElement).textContent = aura.left === null ? "" : String(Math.ceil(aura.left / 1000));
+      (el.querySelector("b") as HTMLElement).textContent = aura.count > 1 ? String(aura.count) : "";
     });
   }
 

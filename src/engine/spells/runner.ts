@@ -436,6 +436,22 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  *   once (the runner swing against a player victim: avoidance, block, armour), scheduled before the next melee class goes on the
  *   runner. Fable's observation for it: under SimpleCharmedAI a charmed player only melee-swings, so bots.ts's "a charmed healer heals
  *   the boss" looks like a deviation too (not checked against Deathwhisper's script or Rising Gods).
+ *
+ * Open points S6c2 adds (docs/superpowers/plans/2026-12-06-prot-paladin-s6c2.md):
+ * - SPELL_ATTR5_IMPLIED_TARGETING (0x7ffc40, clientTargets.ts impliedTarget) is built for the client's press and range test only; Righteous
+ *   Defense is the one kit spell with it. SpellCanTargetUnit's caller 0x803a50 (0x803b1f) is not traced: nothing of ours calls it.
+ * - Righteous Defense with the boss selected: Wow.exe sends it at the boss's victim when that is a friend, and enters targeting mode when
+ *   the boss attacks the paladin himself or nobody (clientInput.ts's head, S6c2 Task 1); the binary's, not the first spec text [Fable,
+ *   6 Dec 2026, (a)]. The server's acceptance stays spell_pal_righteous_defense's.
+ * - The human tank's accepted taunt at the boss moves run.mainTank to him (bots.ts, an auraHooks listener) [Fable, 6 Dec 2026, Q4]: when it
+ *   lands, not when it is pressed, where a bot's taunt-at-stacks request moves it at the request.
+ * - The bar's layout is ours (actionBar.ts ACTION_BARS), confirmed [Fable, 6 Dec 2026, (b)]; the judgement key is fixed at Judgement of
+ *   Wisdom whatever the playbook's choice.
+ * - The frames' counts (unitFrames.ts auraCount) are our reading of SMSG_AURA_UPDATE and FrameXML; the spec's self buffs held on the sheet
+ *   (Righteous Fury, Seal of Vengeance; also Frost Presence and Tree of Life where loaded) are shown without time from the sheet, not as
+ *   fight auras.
+ * - Holy Wrath's TargetCreatureType 36 is left out of the client's range test, as 0x809610 never measures a unit for a spell whose mask
+ *   takes none (clientTargets.ts rangeSpellOf); the creature types stay unfed for every other spell.
  */
 function checkKit(unit: Unit, kit: readonly number[]): void {
   const where = (what: string, run: () => void): void => {

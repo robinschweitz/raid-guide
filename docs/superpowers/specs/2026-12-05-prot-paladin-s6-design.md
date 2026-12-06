@@ -439,8 +439,21 @@ an empty room at 20 yd.
   - the seal on the player frame;
   - Holy Vengeance's stacks and the judgement debuffs on the target frame.
 - **Targeting:**
-  - Righteous Defense and Sacred Shield go through the friendly targeting and autoSelfCast of S3c2: with the boss selected, they
-    land on the paladin himself (0x80cbd1).
+  - Sacred Shield goes through the friendly targeting and autoSelfCast of S3c2: with the boss selected, it lands on the paladin
+    himself (0x80cbd1).
+  - Righteous Defense follows Wow.exe's implied targeting (SPELL_ATTR5_IMPLIED_TARGETING, AttributesEx5 0x800; 0x7ffc40, called at
+    0x80973f, 0x80c8f0 and 0x80bd73) [Fable, 6 Dec 2026, (a)]: with the boss selected and attacking a friend, it is sent at that friend;
+    with the boss attacking the paladin himself (EXCLUDE_CASTER, 0x80bdbe) or nobody (the mask gains 0x80 at 0x80c90b–0x80c92d), the
+    client enters targeting mode (0x80d7b7–0x80d7c8); a friend selected, at the friend. The first draft had it land on himself; the
+    binary wins for client-side behaviour. Whether the server accepts the cast stays AzerothCore's spell_pal_righteous_defense (PAL
+    l.1137–1150).
+- **The human tank's taunt** [Fable, 6 Dec 2026, Q4]: a taunt by a human tank at the boss that the server accepts (his class taunt, or
+  Righteous Defense's 31790 when it pulls the boss) moves run.mainTank to him; the bot takes the boss back only through the playbook's
+  swap rules (a bot's taunt-at-stacks request). mod-playerbots makes no human/bot difference (HasAggroValue::Calculate,
+  AttackerCountValues.cpp l.13–32; IsExplicitMainTank, PlayerbotAI.cpp l.2555–2567; LoseAggroTrigger, GenericTriggers.cpp l.109–115);
+  without a chat or raid-frame flag the accepted taunt is the assignment. Only a human with role tank; a missed, immune or refused cast
+  changes nothing; no automatic taunt-back at a human who holds it. It also settles the human DK main tank against the runner Durgur.
+- **The bar's layout** as listed in actionBar.ts is confirmed [Fable, 6 Dec 2026, (b)].
   - Hand of Reckoning goes at the selection.
 - **The client:** any press rule not yet in clientInput.ts's table is traced from Wow.exe with the addresses cited. None is
   expected.

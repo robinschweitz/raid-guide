@@ -10,6 +10,7 @@ import { expireAuras } from "../src/engine/combat.ts";
 import { procOf, procConditionsOf, scriptNamesOf } from "../src/engine/spells/data.ts";
 import { dummy as dummyModule } from "../src/engine/bosses/dummy/index.ts";
 import { creatureSwing } from "../src/engine/spells/melee.ts";
+import { dkSheet } from "./dk-helpers.ts";
 
 /** Durgur's race (training/Looks.ts: Durgur race 3, a Dwarf). */
 export const DWARF = 3;
@@ -21,7 +22,11 @@ export function palSheet(keep?: readonly number[], opts: { icc?: boolean; enhanc
   return { ...sheet, auras: sheet.auras.filter((id) => keep.includes(id) || (!procOf(id) && scriptNamesOf(id).length === 0 && procConditionsOf(id).length === 0)) };
 }
 
-export function palLab(decide: Decider = () => null, opts: { seed?: number; distance?: number; enable?: boolean; keep?: readonly number[]; sheet?: Sheet } = {}) {
+/**
+ * `friendAt` (S6c2): Valdris, a raid friend (Blood DK sheet), at (friendAt, 4), and the dummy attacking him (its target, UNIT_FIELD_TARGET,
+ * which the client's implied targeting reads: clientTargets.ts impliedTarget).
+ */
+export function palLab(decide: Decider = () => null, opts: { seed?: number; distance?: number; enable?: boolean; keep?: readonly number[]; sheet?: Sheet; friendAt?: number } = {}) {
   const world = createWorld({ seed: opts.seed ?? 1, difficulty: "10n" });
   world.boss = "dummy";
   const sheet = opts.sheet ?? palSheet(opts.keep ?? []);
@@ -33,7 +38,14 @@ export function palLab(decide: Decider = () => null, opts: { seed?: number; dist
   dummy.ai["combatTimers"] = { [pal.id]: 5000 };
   if (opts.enable) enableCaster(pal);
   pal.target = dummy.id;
-  return { world, pal, dummy, systems: [spellRunner(decide), expireAuras] };
+  let friend: Unit | undefined;
+  if (opts.friendAt !== undefined) {
+    const s = dkSheet([]);
+    friend = addUnit(world, { kind: "player", name: "Valdris", cls: "deathknight", role: "tank", pos: { x: opts.friendAt, y: 4 }, facing: 0, maxHp: s.maxHealth, sheet: s });
+    pal.group = friend.group = 1;
+    dummy.target = friend.id;
+  }
+  return { world, pal, dummy, friend, systems: [spellRunner(decide), expireAuras] };
 }
 
 /** `n` swings of `attacker` at `victim` (base damage 10 000, the creature table's path), one each 100 ms of the world's clock. */

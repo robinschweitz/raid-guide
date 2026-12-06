@@ -250,7 +250,7 @@ export function tauntUpdate(world: World, creature: Unit): void {
 }
 
 /** Whether a runner aura is a SPELL_AURA_MOD_TAUNT one (Dark Command 56222's). */
-const isRunnerTaunt = (aura: Aura): boolean =>
+export const isRunnerTaunt = (aura: Aura): boolean =>
   aura.since !== undefined && recordOf(aura.spell)?.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === MOD_TAUNT) === true;
 
 // HandleModTaunt (SAE l.3604–3615) for the runner's taunt auras, at their apply (spells/auras.ts) and removal (removeAuraEntry).

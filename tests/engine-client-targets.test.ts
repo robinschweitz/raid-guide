@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { spellInfo, type SpellInfo } from "../src/engine/spells/data.ts";
-import { clientMask, pressTargetFits, rangeSpellOf, rangeTargetOf } from "../src/engine/clientTargets.ts";
+import { clientMask, impliedTarget, pressTargetFits, rangeSpellOf, rangeTargetOf } from "../src/engine/clientTargets.ts";
 import { targetMask } from "../src/engine/spellRange.ts";
 import { takesUnitTarget } from "../src/engine/spells/cast.ts";
 import { KITS } from "../src/engine/character/specs.ts";
@@ -13,6 +13,7 @@ import { ACTION_BARS } from "../src/training/actionBar.ts";
 import { ClientArchives } from "../src/gateway/ClientArchives.ts";
 import { Dbc } from "../src/data/Dbc.ts";
 import { druidLab } from "./druid-helpers.ts";
+import { palLab } from "./paladin-helpers.ts";
 
 const REJUVENATION = 48441, BARKSKIN = 22812, INNERVATE = 29166, TRANQUILITY = 48447, WILD_GROWTH = 53251, DEATH_AND_DECAY = 49938;
 const NATURES_REACH = 16820;
@@ -103,11 +104,19 @@ test("0x80bc80's measure is 0x803850's, inclusive at the maximum: 40 yd + both c
   assert.equal(pressTargetFits(world, druid, rejuvenation, clientMask(rejuvenation), tank), "far");
 });
 
-test("the cast records carry TargetCreatureType and the minimum ranges (characters.json), 0 for the human kits", () => {
+// Holy Wrath 48817 has TargetCreatureType 36 (demons and undead), but its targets are the caster's area (mask 0): 0x809610 never measures
+// a unit for it, whatever the type (clientTargets.ts rangeSpellOf, S6c2 Task 4).
+const TYPED_WITHOUT_UNIT: ReadonlyMap<number, number> = new Map([[48817, 36]]);
+
+test("the cast records carry TargetCreatureType and the minimum ranges (characters.json), 0 for the human kits but Holy Wrath's type", () => {
   for (const spec of BAR_SPECS) for (const id of KITS[spec]!) {
     const c = spellInfo(id).cast;
-    assert.deepEqual([c.targetCreatureType ?? 0, c.minRange ?? 0, c.minRangeFriendly ?? 0], [0, 0, 0], `${spec} ${id}`);
+    assert.deepEqual([c.targetCreatureType ?? 0, c.minRange ?? 0, c.minRangeFriendly ?? 0], [TYPED_WITHOUT_UNIT.get(id) ?? 0, 0, 0], `${spec} ${id}`);
   }
+  const holyWrath = spellInfo(48817);
+  assert.equal(clientMask(holyWrath), 0);
+  assert.doesNotThrow(() => rangeSpellOf(holyWrath, druidLab().druid), "no mask bit takes a unit: the type is never read");
+  assert.throws(() => rangeSpellOf({ ...holyWrath, cast: { ...holyWrath.cast, implicitTargetsA: [6, 0, 0] } }, druidLab().druid), /48817.*TargetCreatureType/);
   // Exported where Spell.dbc has them: Lifebloom's bloom 33778 (TargetCreatureType 767), Feral Charge's effect 19675 (8–8 yd).
   assert.equal(spellInfo(33778).cast.targetCreatureType, 767);
   assert.deepEqual([spellInfo(19675).cast.minRange, spellInfo(19675).cast.minRangeFriendly], [8, 8]);
@@ -127,10 +136,49 @@ test("the client's DBCs agree: the kits' Targets and implicit targets are the DB
     const info = spellInfo(id);
     assert.equal(info.cast.targets, u(16), `${spec} ${id}: Targets`);
     assert.deepEqual(info.cast.implicitTargetsA, [u(86), u(87), u(88)], `${spec} ${id}: EffectImplicitTargetA`);
-    assert.equal(u(17), 0, `${spec} ${id}: TargetCreatureType`);
+    assert.equal(u(17), TYPED_WITHOUT_UNIT.get(id) ?? 0, `${spec} ${id}: TargetCreatureType`);
     const r = ranges.row(u(46))!;
     assert.deepEqual([ranges.f32(r, 1), ranges.f32(r, 2)], [0, 0], `${spec} ${id}: minimum range`);
     assert.equal(u(134), 0, `${spec} ${id}: ActiveIconID`);
     assert.ok(![95, 96, 97].some((f) => u(f) === 78), `${spec} ${id}: a MOUNTED aura`);
   }
+});
+
+// S6c2 Task 2: SPELL_ATTR5_IMPLIED_TARGETING (AttributesEx5 0x800), Wow.exe 0x7ffc40 (S6c2 Task 1, clientInput.ts's head). Righteous
+// Defense 31789 carries it; the paladin's lab with Valdris at (8, 4) and the dummy attacking him.
+const RIGHTEOUS_DEFENSE = 31789, SACRED_SHIELD = 53601, HAND_OF_RECKONING = 62124;
+
+test("Righteous Defense's mask is 0x100 (A[0] 21), and clientMask takes its IMPLIED_TARGETING (Ex5 0x800) without throwing", () => {
+  const rd = spellInfo(RIGHTEOUS_DEFENSE);
+  assert.equal(rd.attributesEx[4]! & 0x800, 0x800);
+  assert.equal(clientMask(rd), 0x100);
+});
+
+test("impliedTarget, 0x7ffc40 with an ally mask: an enemy gives way to its target if assisted (0x7ffc5a, 0x7ffcae); a friend stays; an enemy without a target is null", () => {
+  const { world, pal, dummy, friend } = palLab(() => null, { friendAt: 8 });
+  const rd = spellInfo(RIGHTEOUS_DEFENSE);
+  assert.equal(impliedTarget(world, pal, rd, 0x100, dummy), friend);
+  assert.equal(impliedTarget(world, pal, rd, 0x100, friend!), friend, "a unit the caster cannot attack stays (0x7ffd56)");
+  assert.equal(impliedTarget(world, pal, rd, 0x100, pal), pal);
+  dummy.target = pal.id;
+  assert.equal(impliedTarget(world, pal, rd, 0x100, dummy), pal, "the boss's target himself: he assists himself");
+  dummy.target = null;
+  assert.equal(impliedTarget(world, pal, rd, 0x100, dummy), null, "no target (0x4d4db0 → 0, 0x7ffce5)");
+});
+
+test("impliedTarget with an enemy mask (0x80, none of 0x10c): a friend gives way to its target if attackable; an enemy stays (0x7ffced–0x7ffd56)", () => {
+  const { world, pal, dummy, friend } = palLab(() => null, { friendAt: 8 });
+  const hor = spellInfo(HAND_OF_RECKONING);
+  friend!.target = dummy.id;
+  assert.equal(impliedTarget(world, pal, hor, 0x80, friend!), dummy);
+  friend!.target = pal.id;
+  assert.equal(impliedTarget(world, pal, hor, 0x80, friend!), null, "a friend's friendly target: 0");
+  assert.equal(impliedTarget(world, pal, hor, 0x80, dummy), dummy);
+  assert.equal(impliedTarget(world, pal, spellInfo(SACRED_SHIELD), 0x200, dummy), dummy, "another mask: the unit");
+});
+
+test("the paladin's kit has no other flag the client's press refuses: clientMask over every kit spell does not throw", () => {
+  for (const id of KITS["paladin:tank"]!) assert.doesNotThrow(() => clientMask(spellInfo(id)), String(id));
+  const implied = KITS["paladin:tank"]!.filter((id) => (spellInfo(id).attributesEx[4]! & 0x800) !== 0);
+  assert.deepEqual(implied, [RIGHTEOUS_DEFENSE]);
 });

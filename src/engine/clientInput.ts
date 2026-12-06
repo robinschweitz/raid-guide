@@ -55,6 +55,23 @@
 // | The bar's usable state (IsUsableAction 0x5a7e60) | A cache written by the bar's update: 0x5a9e20 calls 0x80b5d0 (at 0x5aa1f7) with unit 0; 0x80b5d0's target aura tests (TargetAuraState and the others) read the player when autoSelfCast is set and there is no selection, or A[0] is 21, 35, 57 or 61 and the selection is not assisted | Writes at 0x5aa3c4 and 0x5aa3cb (0xc1ded8, 0xc1dc98), read at 0x5a7e96; 0x80b9d0–0x80ba1c. Swiftmend with the dummy selected is usable by the player's own aura state. |
 // | The dead player's dynamic flags | A dead raid player has no UNIT_DYNFLAG_DEAD 0x20: AzerothCore sets it only in HandleFeignDeath | SpellAuraEffects.cpp l.3053, cleared l.3070; Player.cpp l.4672 clears all (grep of .pb-build/src/server/game, 30 Nov 2026). clientTargets.ts rangeTargetOf: dynamicFlags 0. |
 //
+// S6c2 Task 1 (docs/superpowers/plans/2026-12-06-prot-paladin-s6c2.md, read 6 Dec 2026): the Protection Paladin's presses. One rule was
+// not built: Righteous Defense 31789 carries AttributesEx5 0x800 SPELL_ATTR5_IMPLIED_TARGETING (record +0x24; SharedDefines.h l.566,
+// "client only"), which clientMask refused until now. The descriptor pointer at unit +0xd0 points past the six object fields, so +0x30
+// is UNIT_FIELD_TARGET (index 0x12), as +0x48 is the health (0x18) and +0xd4 UNIT_FIELD_FLAGS (0x3b).
+//
+// | Question | Answer | Where it shows (Wow.exe 12340) |
+// | --- | --- | --- |
+// | 0x7ffc40, the implied target (ECX the unit, EBX the needed-target mask, EAX the record, the stack argument the caster) | A mask with 0x10c (ally, party, raid): a unit the caster can attack gives way to its UNIT_FIELD_TARGET, if the caster assists that one and it passes the mask (8 a party member, 4 a raid member, or 0x100), else 0; a unit it cannot attack stays. A mask with 0x80 and none of 0x10c: a unit the caster assists gives way to its target if the caster can attack that one, else 0; any other unit stays. Any other mask: the unit | 0x7ffc44 tests 0x10c; UnitCanAttack 0x729740 at 0x7ffc5a; the target's GUID from +0xd0 → +0x30/+0x34, looked up by 0x4d4db0 at 0x7ffc81 (0x7ffd34); UnitCanAssist 0x7293d0 at 0x7ffcae (with AttributesEx6 >> 3 & 1, 0x7ffc8f–0x7ffc97) and 0x7ffd11; 0x718ca0 at 0x7ffcbf, 0x718d70 at 0x7ffcd4, 0x100 at 0x7ffcdd; 0 at 0x7ffce5 and 0x7ffd4e; the unit at 0x7ffd56. Its callers (xref.py calls 7ffc40): 0x80973f, 0x80c8f0, 0x80bd73 and 0x803b1f (SpellCanTargetUnit's 0x803a50, not used). clientTargets.ts impliedTarget. |
+// | The range test 0x809610 | For a unit and a spell with Ex5 0x800 the unit becomes 0x7ffc40's (with the 16-bit mask); 0 ends the test unmeasured, so no range refusal | 0x809730 tests +0x24 0x800; 0x7ffc40 at 0x80973f; 0 → 0x8099be (return 0); else edi = the new unit (0x809752) |
+// | The target choice 0x80c790 | Before the try: the press's unit (UseAction's selection) looked up and given to 0x7ffc40; another unit answered is taken (its GUID); no unit, or 0, adds 0x80 to the mask. `(mask & 8) \| 0x104` (0x80c912–0x80c915) is never 0, so the 0x80 always comes and the 0x100 branch at 0x80c924 is dead | 0x80c8b4 (+0x24 0x800), 0x4d4db0 at 0x80c8d1, 0x7ffc40 at 0x80c8f0, 0x80c901–0x80c909, 0x80c90b–0x80c92d |
+// | The try 0x80bc80 | The unit becomes 0x7ffc40's (0 fails silently); the mask (the global 0xd3f4e0, so the later self-cast try and 0x80cce0's answer see it) loses 0x80 if it has 0x10c, else 0x100 if it has 0x80; the fit writes the new unit into the cast's target, so the send goes there | 0x80bd52 (+0x24 0x800), 0x7ffc40 at 0x80bd73, 0 → 0x80c2f5 (return 0); 0x80bd83–0x80bda4; the target written at 0x80c143–0x80c15f (and the other fits) from edi = the new unit (0x80bd86) |
+// | 0x80cce0 on 0 for an implied spell | A mask with 0x80 waits for a unit (targeting mode) instead of BAD_TARGETS when the spell has Ex5 0x800 and the mask 0x10c | 0x80d7b7–0x80d7c8 (as the targeting-mode row above) |
+// | Righteous Defense (mask 0x100, Ex1 0x80000 EXCLUDE_CASTER, A [21, 1, 0], range 40) | The boss selected and attacking a friend: sent at the friend. The boss attacking the paladin himself: the try at himself fails (EXCLUDE_CASTER), he assists himself so no self-cast, targeting mode. The boss without a target, or nothing selected: the mask 0x180, the try fails, the self-cast try at himself takes the 0x80 off again (0x80bd94) and fails; targeting mode. A friend selected: at the friend (the server refuses a friend without attackers, BAD_TARGETS). Himself selected: targeting mode. The spec (S6 design, S6c2) has him land on himself with the boss selected: the binary differs, and wins | the rows above; EXCLUDE_CASTER at 0x80bdbe; the self-cast at 0x80cbd1 |
+// | The rest of the kit (characters.json, 6 Dec 2026) | No other new rule. Mask 0, sent with no unit: Holy Shield (A[0] 1), Consecration (18), Holy Wrath (22), Divine Plea (1), Divine Sacrifice (1), Divine Protection (0). The selection (0x80): the three judgements, Shield of Righteousness, Hammer of the Righteous, Avenger's Shield, Exorcism, Hammer of Wrath, Hand of Reckoning (6). An ally (0x100): Sacred Shield and Lay on Hands (21), self-cast with an enemy selected (0x80cbd1). Only Righteous Defense has Ex5 0x800 or Ex1 0x80000 | 0x80c790's switch (0x80c7c5) as clientMask |
+// Unproven, named: 0x803a50 (SpellCanTargetUnit's use of 0x7ffc40); 0x7ffc40's lookup of a target the client does not hold (0x4d4db0 → 0:
+// the engine's units are all known).
+//
 // The reference client's earlier reading (src/world/Spells.ts cast(), l.279–321) says the same for the mask-0 send, the range refusal
 // before the choice (0x809610), the self-cast and the enemy spell's two refusals. It differs, and is left so: it takes 0x80bc80 as
 // 0x809610's test (canTarget), its mask from all three implicit targets, and a ground spell straight into targeting mode.
@@ -75,8 +92,8 @@ import { hasAttr, spellInfo, type SpellInfo } from "./spells/data.ts";
 import type { Intent } from "./spells/castable.ts";
 import { casterState } from "./spells/state.ts";
 import { serverAttack, serverAttackStop, serverCancelCast, serverCastRequest } from "./spells/spellQueue.ts";
-import { spellReach } from "./spellRange.ts";
-import { clientMask, pressTargetFits, rangeSpellOf, rangeTargetOf, rangeUnitOf } from "./clientTargets.ts";
+import { spellReach, targetMask } from "./spellRange.ts";
+import { clientMask, impliedTarget, isImpliedTargeting, pressTargetFits, rangeSpellOf, rangeTargetOf, rangeUnitOf } from "./clientTargets.ts";
 import { isValidAssistTarget } from "./spells/friendly.ts";
 import { isAttackable } from "./units.ts";
 
@@ -113,12 +130,18 @@ function unitOf(world: World, id: number): Unit {
 /**
  * The press's range test (0x80cce0 → 0x809610 with errors, at 0x80d6ad, before the cooldown test at 0x80d6d1): the press's unit, else
  * the selection, measured when 0x809610 can take it (spellRange.ts canTarget, 0x7ff480, 0x803850): SPELL_FAILED_OUT_OF_RANGE 0x61
- * (0x8098fa) or SPELL_FAILED_TOO_CLOSE 0x80, and the press ends (0x80d6bd). A unit it cannot take is not measured: null.
+ * (0x8098fa) or SPELL_FAILED_TOO_CLOSE 0x80, and the press ends (0x80d6bd). A unit it cannot take is not measured: null. For a spell with
+ * SPELL_ATTR5_IMPLIED_TARGETING (0x809730) the unit measured is 0x7ffc40's with 0x809610's own 16-bit mask (0x80973f); none ends the
+ * test unmeasured (0x8099be) (S6c2 Task 1).
  */
 export function clientRangeRefusal(world: World, unit: Unit, spell: SpellInfo, named: number | undefined): ClientRefusal | null {
   const id = named ?? unit.target;
   if (id === null) return null;
-  const reach = spellReach(rangeSpellOf(spell, unit), rangeUnitOf(unit), rangeTargetOf(world, unit, unitOf(world, id)));
+  const range = rangeSpellOf(spell, unit);
+  let measured: Unit | null = unitOf(world, id);
+  if (isImpliedTargeting(spell)) measured = impliedTarget(world, unit, spell, targetMask(range).mask & 0xffff, measured);
+  if (!measured) return null;
+  const reach = spellReach(range, rangeUnitOf(unit), rangeTargetOf(world, unit, measured));
   return reach === "far" ? "SPELL_FAILED_OUT_OF_RANGE" : reach === "close" ? "SPELL_FAILED_TOO_CLOSE" : null;
 }
 
@@ -135,23 +158,47 @@ export function clientRangeRefusal(world: World, unit: Unit, spell: SpellInfo, n
  *   (0x80cc0c); else, the caster being the active player, 0 (0x80cc3b);
  * - 0x80cce0 on 0: a mask without 0x80 waits for a unit (0x80d7ad → 0x80d7f1); else SPELL_FAILED_BAD_TARGETS with a selection
  *   (0x80d7e1), SPELL_FAILED_BAD_IMPLICIT_TARGETS without (0x80d74b).
+ * SPELL_ATTR5_IMPLIED_TARGETING (S6c2 Task 1; Righteous Defense): before the try, the unit becomes 0x7ffc40's (0x80c8b4–0x80c909), and no
+ * unit or no answer adds 0x80 to the mask (0x80c90b–0x80c92d: `(mask & 8) | 0x104` is never 0); in each try the unit becomes 0x7ffc40's
+ * again (none fails, 0x80bd7d) and the mask loses 0x80 if it has 0x10c, else 0x100 if it has 0x80 (0x80bd88–0x80bda4). The mask is the
+ * client's global 0xd3f4e0, so the self-cast try and the answer on 0 read it as the tries left it; an implied spell whose mask has 0x10c
+ * waits for a unit instead of a refusal (0x80d7b7–0x80d7c8).
  * Pure: it reads, the caller acts.
  */
 export function clientCastTarget(world: World, unit: Unit, spell: SpellInfo, named: number | undefined):
   { send: number | null } | { refused: ClientRefusal } | { targeting: true } {
-  const mask = clientMask(spell);
+  let mask = clientMask(spell);
   if (mask === 0) return { send: null };
   if (mask & DEST_LOCATION) return { send: named ?? unit.target ?? -1 };
-  const id = named ?? unit.target;
+  const implied = isImpliedTargeting(spell);
+  let id = named ?? unit.target;
+  if (implied) {
+    const answer = id === null ? null : impliedTarget(world, unit, spell, mask, unitOf(world, id));
+    if (answer === null) mask |= 0x80;
+    else id = answer.id;
+  }
   const target = id === null ? undefined : unitOf(world, id);
-  const tried = (u: Unit): boolean => {
-    const fit = pressTargetFits(world, unit, spell, mask, u);
-    if (fit === "far" || fit === "close") throw new Error(`spell ${spell.id} at ${u.name}: 0x80bc80's own range refusal (0x80c2de) after 0x809610 passed is not built`);
-    return fit === "fits";
+  /** 0x80bc80: the unit the press is sent at, or null. */
+  const tried = (u: Unit): Unit | null => {
+    let at = u;
+    if (implied) {
+      const answer = impliedTarget(world, unit, spell, mask, u);
+      if (answer === null) return null;
+      at = answer;
+      if (mask & 0x10c) mask &= ~0x80;
+      else if (mask & 0x80) mask &= ~0x100;
+    }
+    const fit = pressTargetFits(world, unit, spell, mask, at);
+    if (fit === "far" || fit === "close") throw new Error(`spell ${spell.id} at ${at.name}: 0x80bc80's own range refusal (0x80c2de) after 0x809610 passed is not built`);
+    return fit === "fits" ? at : null;
   };
-  if (target && tried(target)) return { send: target.id };
-  if (AUTO_SELF_CAST && (!target || !isValidAssistTarget(world, unit, target)) && tried(unit)) return { send: unit.id };
-  if ((mask & 0x80) === 0) return { targeting: true };
+  const sent = target ? tried(target) : null;
+  if (sent) return { send: sent.id };
+  if (AUTO_SELF_CAST && (!target || !isValidAssistTarget(world, unit, target))) {
+    const self = tried(unit);
+    if (self) return { send: self.id };
+  }
+  if ((mask & 0x80) === 0 || (implied && mask & 0x10c)) return { targeting: true };
   return { refused: unit.target !== null ? "SPELL_FAILED_BAD_TARGETS" : "SPELL_FAILED_BAD_IMPLICIT_TARGETS" };
 }
 
@@ -216,6 +263,8 @@ export function clientPress(world: World, unit: Unit, intent: PressIntent, at: n
  * `target` by 0x80bc80 (0x80dbd0): it fits and is sent, and the mode ends (0x80b4f6); out of its range the client refuses with 0x61 or
  * 0x80 (0x80c2de) and the refusal ends the mode (0x808200 → 0x7fecc0, 0x7fee85); a unit it cannot take changes nothing (the mode
  * stays). No range test of 0x809610 and no cooldown test: the press made them. Null when no spell waits (0x80dc00 does nothing).
+ * An implied spell (S6c2: Righteous Defense) is tried at 0x7ffc40's unit (0x80bd73; none: the mode stays) and sent there. The mask is
+ * the press's as clientMask gives it: on every path where Righteous Defense waits, the press left 0xd3f4e0 at its 0x100 (S6c2 Task 1).
  */
 export function clientSpellTargetUnit(world: World, unit: Unit, target: number, at: number): PressResult | null {
   const state = casterState(unit);
@@ -223,12 +272,15 @@ export function clientSpellTargetUnit(world: World, unit: Unit, target: number, 
   const waiting = state.client.targeting;
   if (waiting === null) return null;
   const spell = spellInfo(waiting);
-  const fit = pressTargetFits(world, unit, spell, clientMask(spell), unitOf(world, target));
+  const mask = clientMask(spell);
+  const tried = isImpliedTargeting(spell) ? impliedTarget(world, unit, spell, mask, unitOf(world, target)) : unitOf(world, target);
+  if (!tried) return { sent: false, targeting: true };
+  const fit = pressTargetFits(world, unit, spell, mask, tried);
   if (fit === "no") return { sent: false, targeting: true };
   state.client.targeting = null;
   if (fit === "far") return { sent: false, refused: "SPELL_FAILED_OUT_OF_RANGE" };
   if (fit === "close") return { sent: false, refused: "SPELL_FAILED_TOO_CLOSE" };
-  serverCastRequest(world, unit, { spell: waiting, target }, at);
+  serverCastRequest(world, unit, { spell: waiting, target: tried.id }, at);
   return { sent: true, attack: false };
 }
 

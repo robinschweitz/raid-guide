@@ -5910,3 +5910,161 @@ Per seed (before → after):
 
 The wipe is a property of the charm on healers, and of a raid that does not crowd-control them in time. The boss never passed the mana
 barrier before or after.
+
+## Protection Paladin S6c2: the human's paladin (6 Dec 2026) — done (Fable's Q4 built)
+
+Plan: `docs/superpowers/plans/2026-12-06-prot-paladin-s6c2.md`. Nothing is committed or pushed.
+
+**Built:**
+- **Wow.exe, the paladin's presses (Task 1).** Righteous Defense 31789 carries SPELL_ATTR5_IMPLIED_TARGETING (AttributesEx5 0x800), a press
+  rule clientInput.ts did not have. Traced: 0x7ffc40 (the implied target) and its callers 0x80973f (the range test 0x809610), 0x80c8f0
+  (the target choice 0x80c790), 0x80bd73 (the try 0x80bc80); 0x803b1f (0x803a50) is not used. The rows are in clientInput.ts's head.
+  The rest of the kit needs no new rule.
+- **Implied targeting (Task 2):** clientTargets.ts `impliedTarget`, `isImpliedTargeting`; clientInput.ts's range test, target choice and
+  targeting-mode answer take it.
+- **The human's paladin (Task 3):** `HUMAN_SPECS` holds `paladin:tank`; scenario `controlled: "ot", controlledClass: "paladin"` is Durgur on
+  the runner without a rotation; nothing casts for him.
+- **The bar (Task 4):** `ACTION_BARS["paladin:tank"]`, our layout after prot-paladin.json's order (table in actionBar.ts): keys 1–= are
+  Shield of Righteousness, Hammer of the Righteous, Holy Shield, Sacred Shield, Divine Plea, Consecration, Hammer of Wrath, Judgement of
+  Wisdom, Avenger's Shield, Holy Wrath, Exorcism, Hand of Reckoning; clicked: Lay on Hands, Righteous Defense, Divine Protection, Divine
+  Sacrifice, Judgement of Light, Judgement of Justice. Its auras: Redoubt, Sacred Shield's absorb 58597, Seal of Vengeance, Righteous Fury,
+  Forbearance, Holy Vengeance, the three judgements.
+- **The error texts:** `SpellScript.checkCastResults` (hooks.ts), read only by the HUD's `serverError`: Lay on Hands' and Divine
+  Protection's "aura" is SPELL_FAILED_TARGET_AURASTATE (PAL l.1081–1095, l.2060–2076); Righteous Defense's "target" stays BAD_TARGETS.
+- **The frames (Task 5):** src/training/unitFrames.ts — `auraCount` (StackAmount ? stacks : charges, SpellAuras.cpp l.211–213; drawn above 1
+  as FrameXML does) and `frameAuras`, which adds the spec's self buffs held on the sheet (Righteous Fury and the seal) without time.
+  Hud.ts draws the count at the icon's top left.
+- **The start page (Task 6):** the off tank `Protection – Paladin` / `Schutz – Paladin` is playable (`&slot=ot&cls=paladin`);
+  docs/BROWSER-TEXT.md has the rows.
+
+**Where the code differed from the plan:**
+- **Righteous Defense with the boss selected** goes to the boss's victim when that is a friend, and into targeting mode when the boss
+  attacks the paladin himself or nobody. The S6 design said "lands on himself" (0x80cbd1); the binary differs (EXCLUDE_CASTER at 0x80bdbe,
+  the implied-target mask at 0x80c90b–0x80c92d), and wins.
+- **Holy Wrath's TargetCreatureType 36** made `rangeSpellOf` throw for every button state. 0x809610 tests the type before the mask, but a
+  spell whose mask takes no unit is never measured either way, so the type is now left out for such a spell (clientTargets.ts); it still
+  throws for any spell whose mask takes a unit.
+- **Self buffs** (SPECS.self) are on the sheet, not in `unit.auras`; the frame adds them. This also shows the druid's Tree of Life on his
+  player frame, which S3c2 listed but never drew.
+- The human tests place him 3 yd in front of the boss, facing him (Durgur starts 44 yd away at Saurfang).
+
+**Question for the controller (NEEDS_CONTEXT): the human's taunt and run.mainTank.** The bot main tank answers the human off tank's
+taunt with his own taunt straight away. bots.ts `losesAggro`/`tauntBack` (mod-playerbots' "lose aggro"; for the explicit main tank only
+he himself counts), and run.mainTank moves only on a bot's taunt-at-stacks request. In the browser (Saurfang 10N, enGB): Hand of
+Reckoning at 52.45 s, the boss on Durgur at 52.5 s, Valdris's Dark Command back at 54.25 s. Valdris then holds the Rune of Blood, and
+Durgur holds one too. The owner's playbook note tells the off tank to "taunt him when the main tank gets Rune of Blood", which the human
+cannot do. The same holds since S6c1 for the human DK main tank against the runner Durgur: probe, seed 1, Durgur taunts back within
+50 ms from 85 s on.
+Recommendation: a taunt of the human's (his class taunt, or Righteous Defense) at the boss that the server accepts moves run.mainTank to
+him, the same rule as a bot's request (S2c1 Task 13). Its two tests are `todo` in tests/engine-human-paladin.test.ts.
+
+**Fable decisions used:** 24 Nov 2026, the DK's taunt on the keyed row (taken by analogy for Hand of Reckoning on `=` and Lay on Hands
+clicked; ours, for confirmation); 30 Nov 2026, decision 3 (an ambiguous "aura" throws), applied to scripts' declared results; 5 Dec
+2026, answer 2 (Seal of Vengeance in SPECS.self).
+
+**Open points** (runner.ts "Open points S6c2 adds"): implied targeting only for the press and range test (0x803a50 untraced); the bar's
+layout ours; the judgement key fixed at Wisdom; the counts our reading; the self buffs from the sheet; Holy Wrath's creature type left out.
+
+**Not verified:**
+- Holy Shield's charges falling, and a taunt swap that holds. Both wait on the question above: the boss is on Durgur for under 2 s.
+- The Hammer of Wrath button under 20 % in the browser.
+- Righteous Defense's targeting mode in the browser (the tests cover it).
+- `tools/check-text.ts` in the world in enGB. The enGB run covered the login screen only (below).
+
+**Browser checks** (headless Chromium, shoot.mjs, `web` 5174; screenshots in the session scratchpad `s6c2shots\`):
+- **Lab** (`tactics.html?boss=dummy`), deDE and enGB: it loads and simulates, and Durgur is in the raid setup (`deDE-lab.png`,
+  `enGB-lab.png`).
+- **Start page**, deDE and enGB: `Schutz – Paladin · Schutz` / `Protection – Paladin · Tank` is enabled; the mage stays `(bald)`/`(soon)`
+  (`*-start-page.png`). Choosing it and pressing Start boots `?…&slot=ot&cls=paladin` as Durgur (paladin, tank).
+- **Training page as the off tank**, Saurfang 10N, deDE then enGB:
+  - the player frame shows mana `9364 / 9364`, no runes, and Righteous Fury and the seal (`*-1-start.png`);
+  - with the boss selected, the presses run in a 969 order: in enGB, SoR 37.6 s, Holy Shield 39.4, HotR 41.2, Consecration 43.0, SoR 44.75,
+    Judgement of Wisdom 46.5, HotR 48.25, Sacred Shield 50.0;
+  - the target frame shows Holy Vengeance with `5` at the top left, and Judgement of Wisdom and Heart of the Crusader with their seconds
+    (`*-2-969.png`, `enGB-3-taunt-target-zoom.png`);
+  - the Hand of Reckoning swap, and its loss (`*-3-taunt.png`, above);
+  - Divine Plea from half mana: 4684 → 5297 in 3.6 s (`*-4-plea.png`);
+  - `=` with no selection while it is on cooldown shows `Noch nicht erholt` / `Not yet recovered` (`*-5-error.png`).
+- **`node tools/check-text.ts --here`** on the reference client page:
+  - deDE, in the world: 16 client texts, no enGB text;
+  - enGB, login screen (after `locale enGB`): 14 client texts, no deDE text;
+  - deDE, login screen: no enGB text.
+  The page did not log back in after the language switch (`enter-world` timed out; the pane is hidden, so the tab is throttled). The
+  reference page now stands at the deDE login screen.
+
+**Checks (6 Dec 2026):**
+- `npm test`: 1876 tests, 1871 pass, 0 fail, 2 skipped, 3 todo: the known Deathwhisper wave test and the two swap tests waiting on the
+  question above. The perf test passes.
+- `tsc --noEmit`: clean.
+- `node tools/golden.ts`: all 36 runs identical.
+- Mutant suites:
+  - dk: 16 killed, 1 expected survivor of 17;
+  - druid: 20 killed, 1 expected survivor of 21;
+  - buffs: 2 of 2 killed;
+  - paladin: 15 killed, 2 expected survivors of 17.
+- check-text: as above (deDE in the world; enGB and deDE on the login screen).
+
+### S6c2 continued (6 Dec 2026): Fable's decisions, the swap
+
+**Fable's decisions (6 Dec 2026):**
+- **Q4** [Fable]: yes. A taunt by a human tank at the boss that the server accepts moves run.mainTank to him, and the bot takes the boss
+  back only through the playbook's swap rules.
+  - Why: mod-playerbots makes no human/bot difference (HasAggroValue::Calculate, AttackerCountValues.cpp l.13–32; IsExplicitMainTank,
+    PlayerbotAI.cpp l.2555–2567; LoseAggroTrigger, GenericTriggers.cpp l.109–115), and without a chat or raid-frame flag, the accepted
+    taunt is the assignment.
+  - Bounds: it counts only for a human whose role is tank, and only for a taunt that is accepted (a missed, immune or refused cast moves
+    nothing). Nothing takes the boss back from him automatically. The ruling also settles the human DK main tank against the runner
+    Durgur.
+- **(a)** [Fable]: Righteous Defense's targeting follows the binary. The spec text is corrected with the addresses (0x7ffc40;
+  0x80973f, 0x80c8f0, 0x80bd73; 0x80bdbe; 0x80c90b–0x80c92d; 0x80d7b7–0x80d7c8). Whether the server accepts the cast stays
+  spell_pal_righteous_defense's.
+- **(b)** [Fable]: the bar's layout is confirmed as listed.
+
+**Built:**
+- **The rule:** a bots.ts `auraHooks` listener. When a runner SPELL_AURA_MOD_TAUNT aura is applied on the boss, and its source is a
+  controlled player whose role is tank, run.mainTank moves to him.
+  - It covers Hand of Reckoning, Dark Command, and Righteous Defense's 31790 when it pulls the boss.
+  - It fires when the aura lands, where a bot's taunt-at-stacks request moves run.mainTank at the request.
+  - combat.ts exports `isRunnerTaunt`.
+  - With run.mainTank his, `losesAggro` keeps the bot that is not the main tank from taunting.
+- **The tests (tests/engine-human-paladin.test.ts):** the two `todo` tests are real tests now, with a helper that tanks as the human
+  would (in front of the boss, the 969 presses). New tests:
+  - the way back: at the Rune of Blood on Durgur, Valdris's taunt-at-stacks takes the boss and the main tank;
+  - a taunt refused by the client (out of range) moves nothing;
+  - Righteous Defense at Valdris pulls the boss with 31790 and moves the main tank;
+  - the human DK main tank, at the next Rune of Blood on Durgur, takes the boss and the main tank back from the runner Durgur, who
+    then stays off;
+  - bound 1: a taunt aura from the human druid healer, or from a bot, moves nothing.
+
+**Where the code differed:**
+- **The human must build threat after his taunt.** A bare Hand of Reckoning lost the boss when the taunt aura ended (28.0 s), because
+  Valdris's threat was above 110 % at the 1 s reselection (29.0 s). That is ThreatManager's rule; the tests now tank after the taunt.
+- **The human DK must taunt at the Rune of Blood on Durgur.** If he taunts while the Rune of Blood is still on himself, the playbook's
+  taunt-at-stacks rule has Durgur take the boss off him again, which is correct under bound 3.
+
+**Browser, Saurfang 10N, as the off tank** (`*-7-swap-shield.png`, `*-8-swap-held.png`, `*-9-later.png`, `deDE-7-swap-shield-frames-zoom.png`):
+- **deDE:**
+  - Hand of Reckoning at 45.6 s, and the boss is on Durgur from 45.65 s, with run.mainTank Durgur.
+  - Holy Shield's charges fall from 8 to 5 by 48.6 s; the player frame shows `5` at the icon.
+  - Redoubt is up with its charges.
+  - At 54.1 s the Rune of Blood lands on Durgur and Valdris's swap rule takes the boss back (the playbook's way back).
+- **enGB:** the boss is on Durgur from 45.85 s to 54.45 s (the Rune of Blood on Durgur), and Holy Shield goes from 8 to 7 by 48.85 s.
+
+**check-text in enGB in the world, and the reference page: not possible here.**
+- The reference page (the Browser pane's `seed` tab, `localhost:5174`) no longer logs in.
+- After `reload --search "?locale=enGB&autologin"` with the tab in front and the pane shown, the login screen holds WEBTEST and sends
+  no packets in 60 s. There is no console error, the gateway logs nothing, and the AzerothCore containers are up.
+- The page is back on `?locale=deDE&autologin`, still at the login screen.
+- I loaded the pane's other tab (tab-2, origin 8092, which had been unloaded to save memory) at `localhost:8092/?locale=enGB&autologin`,
+  which is a 404. Its earlier page is not known.
+
+**Checks (6 Dec 2026, end):**
+- `npm test`: 1881 tests, 1878 pass, 0 fail, 2 skipped, 1 todo (the known Deathwhisper wave test). The perf test passes.
+- `tsc --noEmit`: clean.
+- `node tools/golden.ts`: all 36 runs identical.
+- Mutant suites:
+  - dk: 16 killed, 1 expected survivor of 17;
+  - druid: 20 killed, 1 expected survivor of 21;
+  - buffs: 2 of 2 killed;
+  - paladin: 15 killed, 2 expected survivors of 17.
+- Nothing is committed or pushed.

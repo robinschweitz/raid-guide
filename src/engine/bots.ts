@@ -10,7 +10,8 @@ import type { RunState, Unit, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
 import type { BossModule, MechanicDef, Zone } from "./boss.ts";
 import type { Mechanic } from "./playbook.ts";
-import { addAura, addDamageThreat, dealDamage, hasAura, heal, meleeRange, stacksOf, strike, taunt } from "./combat.ts";
+import { addAura, addDamageThreat, dealDamage, hasAura, heal, isRunnerTaunt, meleeRange, stacksOf, strike, taunt } from "./combat.ts";
+import { auraHooks } from "./spells/hooks.ts";
 import { MODELS, inReach } from "./models.ts";
 import { angleTo, dist, dist3, offset, type Vec } from "./geometry.ts";
 import { movePoint, stopMoving } from "./movement.ts";
@@ -115,6 +116,24 @@ export function tauntBack(world: World, bot: Unit, target: Unit): void {
   const alternative = { spell: RIGHTEOUS_DEFENSE, target: victim.id };
   if (canCast(world, bot, alternative, world.time) === null) requestCast(bot, alternative, world.time);
 }
+
+/**
+ * The human tank's accepted taunt at the boss moves the main tank to him (S6c2 [Fable, 6 Dec 2026, Q4]). mod-playerbots makes no human/bot
+ * difference: HasAggroValue::Calculate (PB Ai/Base/Value/AttackerCountValues.cpp l.13–32) lets the explicit main tank (IsExplicitMainTank,
+ * PB Bot/PlayerbotAI.cpp l.2555–2567, MEMBER_FLAG_MAINTANK) count only himself as the victim, and LoseAggroTrigger (PB Ai/Base/Trigger/
+ * GenericTriggers.cpp l.109–115) taunts back; a human there would move the main-tank flag, and our controls have no chat or raid-frame flag,
+ * so the accepted taunt is that assignment, the same rule as a bot's taunt-at-stacks request. Bounds [Fable]:
+ * - a controlled player whose role is tank only; any other's taunt leaves it, and the main tank taunts back as before;
+ * - only a taunt the server accepted at the boss: a runner SPELL_AURA_MOD_TAUNT aura of his applied on the boss (Hand of Reckoning, Dark
+ *   Command, or Righteous Defense's 31790 when it pulls the boss); a missed, immune or refused cast applies none and changes nothing;
+ * - the way back is only the playbook's swap rules (a bot's taunt-at-stacks request, below); losesAggro keeps a bot that is not the main
+ *   tank from taunting a tank victim, so nothing takes the boss off the human automatically.
+ */
+auraHooks.on((world, unit, aura, applied) => {
+  if (!applied || unit.kind !== "boss" || !world.run || !isRunnerTaunt(aura)) return;
+  const source = world.units[aura.source];
+  if (source?.kind === "player" && source.ai.controlled && source.role === "tank") world.run.mainTank = source.id;
+});
 
 export { INTERRUPT } from "./character/specs.ts";
 /** The class crowd controls (Spell.dbc: range, cast time, cooldown; on a player at most 10 s, AzerothCore SpellMgr.cpp GetDiminishingReturnsLimitDuration l.324–377). */

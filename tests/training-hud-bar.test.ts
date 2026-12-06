@@ -16,6 +16,7 @@ import { clientMask } from "../src/engine/clientTargets.ts";
 import { takesUnitTarget } from "../src/engine/spells/cast.ts";
 import { run } from "../src/engine/world.ts";
 import { castOnce, druidLab } from "./druid-helpers.ts";
+import { palLab } from "./paladin-helpers.ts";
 
 const RS = 56815, HS = 55262, RT = 48982, DC = 56222, ERW = 47568, BS = 49930, DCOIL = 49895, DND = 49938;
 const ACTION_BAR = barOf("deathknight:tank").spells;
@@ -183,4 +184,62 @@ test("a friend selected out of range: the heals are far (IsActionInRange 0x5a9d5
   const states = buttonStates(world, druid, bar, world.time);
   assert.equal(states[bar.spells.indexOf(REJUVENATION)]!.far, true);
   assert.equal(states[bar.spells.indexOf(BARKSKIN)]!.far, false);
+});
+
+// S6c2 Task 4: the Protection Paladin's bar (actionBar.ts ACTION_BARS, its table), its auras, and the server's error texts.
+const PAL_BAR = [61411, 53595, 48952, 53601, 54428, 48819, 48806, 53408, 48827, 48817, 48801, 62124, 48788, 31789, 498, 64205, 20271, 53407];
+const LAY_ON_HANDS = 48788, DIVINE_PROTECTION = 498, RIGHTEOUS_DEFENSE = 31789, SACRED_SHIELD = 53601, HAND_OF_RECKONING = 62124;
+
+test("the paladin's bar is his kit, every spell once, in the table's order: twelve on keys, Hand of Reckoning on =, Lay on Hands clicked", () => {
+  const bar = barOf("paladin:tank");
+  assert.deepEqual([...bar.spells].sort((a, b) => a - b), [...KITS["paladin:tank"]!].sort((a, b) => a - b));
+  assert.equal(new Set(bar.spells).size, bar.spells.length);
+  assert.deepEqual(bar.spells, PAL_BAR);
+  assert.equal(bar.spells[BAR_KEYS.length - 1], HAND_OF_RECKONING);
+  assert.ok(bar.spells.indexOf(LAY_ON_HANDS) >= BAR_KEYS.length);
+  for (const id of [48827, 48817, 48801]) assert.ok(bar.spells.indexOf(id) < BAR_KEYS.length, `${id} on a key (the spec)`);
+});
+
+test("the paladin's frames: Redoubt, Sacred Shield's absorb, the seal, Righteous Fury, Forbearance, Holy Vengeance and the judgements, each a client spell", () => {
+  assert.deepEqual(barOf("paladin:tank").auras, [20132, 58597, 31801, 25780, 25771, 31803, 20186, 20185, 20184]);
+  for (const id of [...barOf("paladin:tank").auras, ...PAL_BAR]) assert.ok(!isServerOnlySpell(id), String(id));
+});
+
+test("the paladin's server refusals: Lay on Hands' and Divine Protection's \"aura\" is the target's aura state (their scripts' CheckCast, PAL l.1081–1095, l.2060–2076)", () => {
+  assert.equal(serverError("aura", LAY_ON_HANDS), "SPELL_FAILED_TARGET_AURASTATE");
+  assert.equal(serverError("aura", DIVINE_PROTECTION), "SPELL_FAILED_TARGET_AURASTATE");
+  assert.equal(serverError("target", RIGHTEOUS_DEFENSE), "SPELL_FAILED_BAD_TARGETS", "PAL l.1139–1146");
+  assert.equal(serverError("aura", 53408), "SPELL_FAILED_CASTER_AURASTATE", "Judgement's caster aura state (the seal)");
+  assert.equal(serverError("aura", 48806), "SPELL_FAILED_TARGET_AURASTATE", "Hammer of Wrath's target below 20 %");
+  assert.equal(serverError("power", LAY_ON_HANDS), "ERR_OUT_OF_MANA", "only the declared refusal is the script's");
+});
+
+test("a script's declared result on a spell whose record can refuse \"aura\" itself throws (serverError)", () => {
+  const base = spellInfo(LAY_ON_HANDS);
+  const made: SpellInfo = { ...base, cast: { ...base.cast, casterAuraSpell: 25771 } };
+  assert.throws(() => serverError("aura", made), /48788.*spell_pal_lay_on_hands.*cannot be told apart/);
+});
+
+test("every key the paladin's HUD can show is in GlobalStrings.lua in both locales", withClient, async () => {
+  const keys = ["SPELL_FAILED_TARGET_AURASTATE", "SPELL_FAILED_CASTER_AURASTATE", "SPELL_FAILED_BAD_TARGETS", "SPELL_FAILED_BAD_IMPLICIT_TARGETS",
+    "SPELL_FAILED_OUT_OF_RANGE", "SPELL_FAILED_NOT_READY", "ERR_OUT_OF_MANA"];
+  for (const locale of ["enGB", "deDE"] as const) {
+    const chain = await ClientArchives.open(CLIENT_DIR, locale);
+    try {
+      const strings = parseGlobalStrings(new TextDecoder().decode(chain.read("Interface\\FrameXML\\GlobalStrings.lua")));
+      for (const key of keys) assert.ok(errorText(strings, key).length > 0, `${locale} ${key}`);
+    } finally { chain.close(); }
+  }
+});
+
+test("the paladin's buttons with the dummy selected: Righteous Defense not far, Sacred Shield read at himself (0x80cbd1), Hand of Reckoning at the dummy", () => {
+  const { world, pal, dummy } = palLab(() => null, { enable: true });
+  pal.target = dummy.id;
+  const bar = barOf("paladin:tank");
+  const states = buttonStates(world, pal, bar, world.time);
+  const at = (id: number) => states[bar.spells.indexOf(id)]!;
+  assert.equal(states.length, bar.spells.length);
+  assert.equal(at(RIGHTEOUS_DEFENSE).far, false);
+  assert.deepEqual([at(SACRED_SHIELD).far, at(SACRED_SHIELD).unusable], [false, false]);
+  assert.deepEqual([at(HAND_OF_RECKONING).far, at(HAND_OF_RECKONING).unusable], [false, false]);
 });

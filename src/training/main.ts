@@ -90,7 +90,8 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
   const classes = characters.classes(0);
   // The owner's first characters (decision 5): class and spec names and icons from the DBCs.
   // `cls`: the engine's class key; the address carries slot and class (scenario.ts controlledClass: the healers slot holds a priest
-  // and the druid). The healer is playable since S3c2; the mage has no bar yet (actionBar.ts barOf) and stays "soon".
+  // and the druid). The healer is playable since S3c2, the off tank (the Protection Paladin, Durgur) since S6c2; the mage has no bar
+  // yet (actionBar.ts barOf) and stays "soon".
   const preset = (slot: string, cls: string, classId: number, tab: number, role: string, color: string, playable: boolean): StartCharacter => {
     const spec = world.talentTabs(classId).find((t) => t.order === tab);
     return { slot, cls, className: classes.find((c) => c.id === classId)?.name ?? "", spec: spec?.name ?? "", icon: spec?.icon, role: strings.get(role) ?? role, color, playable };
@@ -102,6 +103,7 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
     starts: module.starts.map((s) => ({ id: s.id, name: !s.label ? s.id : "spell" in s.label ? spellName(s.label.spell) : s.label.words[locale] })),
     characters: [
       preset("mt", "deathknight", 6, 0, "TANK", "#c41f3b", true),
+      preset("ot", "paladin", 2, 1, "TANK", "#f58cba", true),
       preset("bait2", "mage", 8, 1, "DAMAGER", "#69ccf0", false),
       preset("healers", "druid", 11, 2, "HEALER", "#ff7d0a", true),
     ],

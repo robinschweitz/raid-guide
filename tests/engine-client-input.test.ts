@@ -9,6 +9,7 @@ import { casterState } from "../src/engine/spells/state.ts";
 import type { Unit } from "../src/engine/types.ts";
 import { dkLab, secondDummy } from "./dk-helpers.ts";
 import { druidLab } from "./druid-helpers.ts";
+import { palLab } from "./paladin-helpers.ts";
 
 const ICY_TOUCH = 49909, PLAGUE_STRIKE = 49921, BLOOD_TAP = 45529, RUNE_STRIKE = 56815, DARK_COMMAND = 56222, BLOOD_BOIL = 49941;
 
@@ -298,4 +299,80 @@ test("a target change to a dead enemy while attacking stops the attack: 0x729a70
   assert.deepEqual(casterState(dk)!.requests.map((r) => r.kind), ["stop"]);
   run(world, 50, systems);
   assert.equal(casterState(dk)!.melee.target, null);
+});
+
+// S6c2 Task 2: the paladin's presses (S6c2 Task 1, clientInput.ts's head). Righteous Defense 31789: an ally spell (0x100) with
+// SPELL_ATTR5_IMPLIED_TARGETING (0x7ffc40) and SPELL_ATTR1_EXCLUDE_CASTER. The paladin's lab: Durgur at (0, 0), the dummy at 3 yd (the
+// selection), Valdris at (8, 4) with the dummy attacking him.
+const RIGHTEOUS_DEFENSE = 31789, SACRED_SHIELD = 53601, HAND_OF_RECKONING = 62124, LAY_ON_HANDS = 48788;
+
+test("Righteous Defense with the boss selected and attacking Valdris: sent at Valdris (0x80c8f0 → 0x7ffc40; 0x80bd73; the fit's target 0x80c143)", () => {
+  const { world, pal, friend } = palLab(() => null, { enable: true, friendAt: 8 });
+  assert.deepEqual(clientPress(world, pal, { spell: RIGHTEOUS_DEFENSE }, 0), { sent: true, attack: false });
+  assert.deepEqual(castsOf(pal), [{ spell: RIGHTEOUS_DEFENSE, target: friend!.id }]);
+});
+
+test("Righteous Defense with the boss on the paladin himself: targeting mode, nothing sent (EXCLUDE_CASTER 0x80bdbe; he assists himself, no self-cast; 0x80d7b7)", () => {
+  const { world, pal, dummy } = palLab(() => null, { enable: true, friendAt: 8 });
+  dummy.target = pal.id;
+  assert.deepEqual(clientPress(world, pal, { spell: RIGHTEOUS_DEFENSE }, 0), { sent: false, targeting: true });
+  assert.deepEqual(castsOf(pal), []);
+  assert.equal(casterState(pal)!.client.targeting, RIGHTEOUS_DEFENSE);
+});
+
+test("Righteous Defense with the boss without a target, or nothing selected: targeting mode (0x80c91d adds 0x80; the self-cast try takes it off, 0x80bd94; 0x80d7b7)", () => {
+  const { world, pal, dummy } = palLab(() => null, { enable: true, friendAt: 8 });
+  dummy.target = null;
+  assert.deepEqual(clientPress(world, pal, { spell: RIGHTEOUS_DEFENSE }, 0), { sent: false, targeting: true });
+  clientStopTargeting(pal);
+  pal.target = null;
+  assert.deepEqual(clientPress(world, pal, { spell: RIGHTEOUS_DEFENSE }, 0), { sent: false, targeting: true });
+  assert.deepEqual(castsOf(pal), []);
+});
+
+test("Righteous Defense with Valdris selected goes to Valdris; himself selected: targeting mode", () => {
+  const { world, pal, friend } = palLab(() => null, { enable: true, friendAt: 8 });
+  pal.target = friend!.id;
+  assert.deepEqual(clientPress(world, pal, { spell: RIGHTEOUS_DEFENSE }, 0), { sent: true, attack: false });
+  assert.deepEqual(castsOf(pal), [{ spell: RIGHTEOUS_DEFENSE, target: friend!.id }]);
+  const second = palLab(() => null, { enable: true, friendAt: 8 });
+  second.pal.target = second.pal.id;
+  assert.deepEqual(clientPress(second.world, second.pal, { spell: RIGHTEOUS_DEFENSE }, 0), { sent: false, targeting: true });
+});
+
+test("the range test measures the implied unit: the boss selected, Valdris 60 yd away: SPELL_FAILED_OUT_OF_RANGE, nothing sent (0x809610: 0x7ffc40 at 0x80973f)", () => {
+  const { world, pal } = palLab(() => null, { enable: true, friendAt: 60 });
+  assert.deepEqual(clientPress(world, pal, { spell: RIGHTEOUS_DEFENSE }, 0), { sent: false, refused: "SPELL_FAILED_OUT_OF_RANGE" });
+  assert.deepEqual(castsOf(pal), []);
+});
+
+test("in targeting mode, SpellTargetUnit at Valdris sends Righteous Defense there and ends the mode (0x80dc00 → 0x80bc80 → 0x7ffc40)", () => {
+  const { world, pal, dummy, friend } = palLab(() => null, { enable: true, friendAt: 8 });
+  dummy.target = pal.id;
+  clientPress(world, pal, { spell: RIGHTEOUS_DEFENSE }, 0);
+  assert.deepEqual(clientSpellTargetUnit(world, pal, pal.id, 0), { sent: false, targeting: true }, "himself: EXCLUDE_CASTER, the mode stays");
+  assert.deepEqual(clientSpellTargetUnit(world, pal, friend!.id, 0), { sent: true, attack: false });
+  assert.deepEqual(castsOf(pal), [{ spell: RIGHTEOUS_DEFENSE, target: friend!.id }]);
+  assert.equal(casterState(pal)!.client.targeting, null);
+});
+
+test("Sacred Shield and Lay on Hands with the boss selected land on the paladin (0x80cbd1); with Valdris selected on Valdris", () => {
+  const { world, pal, friend } = palLab(() => null, { enable: true, friendAt: 8 });
+  assert.deepEqual(clientPress(world, pal, { spell: SACRED_SHIELD }, 0), { sent: true, attack: false });
+  assert.deepEqual(castsOf(pal), [{ spell: SACRED_SHIELD, target: pal.id }]);
+  const second = palLab(() => null, { enable: true, friendAt: 8 });
+  second.pal.target = second.friend!.id;
+  assert.deepEqual(clientPress(second.world, second.pal, { spell: LAY_ON_HANDS }, 0), { sent: true, attack: false });
+  assert.deepEqual(castsOf(second.pal), [{ spell: LAY_ON_HANDS, target: second.friend!.id }]);
+  void friend;
+});
+
+test("Hand of Reckoning goes at the selection; a friend selected is SPELL_FAILED_BAD_TARGETS locally (0x80d7e1)", () => {
+  const { world, pal, dummy, friend } = palLab(() => null, { enable: true, friendAt: 8 });
+  assert.deepEqual(clientPress(world, pal, { spell: HAND_OF_RECKONING }, 0), { sent: true, attack: false });
+  assert.deepEqual(castsOf(pal), [{ spell: HAND_OF_RECKONING, target: dummy.id }]);
+  const second = palLab(() => null, { enable: true, friendAt: 8 });
+  second.pal.target = second.friend!.id;
+  assert.deepEqual(clientPress(second.world, second.pal, { spell: HAND_OF_RECKONING }, 0), { sent: false, refused: "SPELL_FAILED_BAD_TARGETS" });
+  void friend;
 });

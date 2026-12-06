@@ -9,7 +9,7 @@
 
 import type { Unit, World } from "./types.ts";
 import type { SpellInfo } from "./spells/data.ts";
-import { spellRange, type RangeSpell, type RangeTarget, type RangeUnit } from "./spellRange.ts";
+import { spellRange, targetMask, type RangeSpell, type RangeTarget, type RangeUnit } from "./spellRange.ts";
 import { isAttackable } from "./units.ts";
 import { isInPartyWith, isInRaidWith, isValidAssistTarget } from "./spells/friendly.ts";
 import { isMoving } from "./spells/reach.ts";
@@ -21,8 +21,13 @@ const ex = (spell: SpellInfo, n: number): number => spell.attributesEx[n - 1] ??
 const HELD_ITEM_ONLY = 0x200;
 /** AttributesEx1 0x80000 SPELL_ATTR1_EXCLUDE_CASTER (SharedDefines.h l.426): 0x80bc80's self test (0x80bda9–0x80bdc8). */
 const EXCLUDE_CASTER = 0x80000;
-/** AttributesEx5 0x800 SPELL_ATTR5_IMPLIED_TARGETING (SharedDefines.h l.566): the target of target (0x7ffc40), not built. */
+/**
+ * AttributesEx5 0x800 SPELL_ATTR5_IMPLIED_TARGETING (SharedDefines.h l.566, "client only"): the target of target, 0x7ffc40 (S6c2 Task 1),
+ * which the press's range test, target choice and try call (clientInput.ts). Righteous Defense 31789 carries it.
+ */
 const IMPLIED_TARGETING = 0x800;
+/** Whether the spell has SPELL_ATTR5_IMPLIED_TARGETING (record +0x24 & 0x800: 0x809730, 0x80c8b4, 0x80bd52). */
+export const isImpliedTargeting = (spell: SpellInfo): boolean => (ex(spell, 5) & IMPLIED_TARGETING) !== 0;
 /** AttributesEx6 0x200 SPELL_ATTR6_ALLOW_ON_CHARMED_TARGETS (SharedDefines.h l.601): 0x80bc80's last 0x100 branch (0x4f5f00), not built. */
 const ALLOW_ON_CHARMED = 0x200;
 
@@ -41,8 +46,8 @@ function implicitTargetsA(spell: SpellInfo): readonly [number, number, number] {
  * +0x158, read at 0x80c79f; the DBC's value), over the whole Targets word (+0x40, 0x80c7a5; 0x809610 keeps 16 bits). 1 clears 0x400;
  * 5 clears 0x8000; 6 and 53 add 0x80 (UNIT_ENEMY); 21 and 45 add 0x100 (UNIT_ALLY); 23 adds 0x800; 25, 63–71, 74 and 75 add 2 (UNIT); 26 adds 0x4000; 35 adds 8 (party); 57 and 61
  * add 4 (raid); 90 adds 0x10000. Not built, each an error: 16 (the unit path skipped), 89 (Targets 0x40 cleared by an item), Targets
- * 0x2000 (a string, 0x80c84d), AttributesEx5 IMPLIED_TARGETING (0x80c8b4 → 0x7ffc40) and Attributes HELD_ITEM_ONLY (0x80c96f,
- * 0x80d771).
+ * 0x2000 (a string, 0x80c84d) and Attributes HELD_ITEM_ONLY (0x80c96f, 0x80d771). AttributesEx5 IMPLIED_TARGETING is the callers'
+ * (0x80c8b4 → 0x7ffc40, after this switch: clientInput.ts clientCastTarget, S6c2).
  */
 export function clientMask(spell: SpellInfo): number {
   let mask = spell.cast.targets >>> 0;
@@ -59,7 +64,6 @@ export function clientMask(spell: SpellInfo): number {
   else if (a === 0x39 || a === 0x3d) mask |= 4;
   else if (a === 0x5a) mask |= 0x10000;
   if (mask & 0x2000) throw new Error(`spell ${spell.id}: Targets 0x2000 (TARGET_FLAG_STRING) in the client's press (0x80c790) is not built`);
-  if (mask !== 0 && ex(spell, 5) & IMPLIED_TARGETING) throw new Error(`spell ${spell.id}: SPELL_ATTR5_IMPLIED_TARGETING (0x80c790 → 0x7ffc40) is not built`);
   if (mask !== 0 && spell.attributes & HELD_ITEM_ONLY) throw new Error(`spell ${spell.id}: SPELL_ATTR0_HELD_ITEM_ONLY (0x80c790's item branch, 0x80d771) is not built`);
   return mask >>> 0;
 }
@@ -67,21 +71,27 @@ export function clientMask(spell: SpellInfo): number {
 /**
  * The record as RangeSpell for `caster`: Attributes, AttributesEx2 and Ex6, Targets, the three implicit targets (0x809610's loop), the
  * SpellRange row. The implicit targets are the DBC's (Heart Strike's third, 25, on an effect without an Effect, makes 0x809610 take any
- * unit). Throws, naming the spell and the gap, for a TargetCreatureType, a minimum range or a range mod on the caster that
- * touches the spell.
+ * unit). Throws, naming the spell and the gap, for a TargetCreatureType on a spell whose mask takes a unit, a minimum range or a range
+ * mod on the caster that touches the spell.
  */
 export function rangeSpellOf(spell: SpellInfo, caster: Unit): RangeSpell {
   const c = spell.cast;
-  if (c.targetCreatureType) throw new Error(`spell ${spell.id}: TargetCreatureType ${c.targetCreatureType} in the client's target test (0x809610, 0x80bc80) is not fed (the engine's units have no creature type)`);
+  const range: RangeSpell = {
+    attributes: spell.attributes, attributesEx2: ex(spell, 2), attributesEx6: ex(spell, 6), targets: c.targets, targetCreatureType: 0,
+    implicitTargets: [...implicitTargetsA(spell)],
+    range: c.rangeIndex > 0 ? { minHostile: 0, minFriendly: 0, maxHostile: c.range, maxFriendly: c.rangeFriendly, flags: c.rangeFlags } : undefined,
+  };
+  // 0x809610 tests TargetCreatureType (record +0x44, 0x71f300) before the mask; a unit of the type then needs a mask bit that takes it
+  // (8, 4, 0x100, 0x80, 2, or the dead player's 0x8000 and 0x200: the tests after it), and without one the answer is 0 either way. So a
+  // spell whose mask has none (Holy Wrath 48817, TargetCreatureType 36, its targets the caster's area: S6c2 Task 4) is never measured,
+  // whatever the unit's type, and its type is left out. Any other is not fed: the engine's units have no creature type.
+  const takesUnit = (targetMask(range).mask & (8 | 4 | 0x100 | 0x80 | 2 | 0x8000 | 0x200)) !== 0;
+  if (c.targetCreatureType && takesUnit) throw new Error(`spell ${spell.id}: TargetCreatureType ${c.targetCreatureType} in the client's target test (0x809610, 0x80bc80) is not fed (the engine's units have no creature type)`);
   if (c.minRange || c.minRangeFriendly) throw new Error(`spell ${spell.id}: a minimum range (${c.minRange ?? 0}/${c.minRangeFriendly ?? 0}, SpellRange.dbc fields 1–2) in the client's range (0x7ff480) is not built`);
   for (const base of [c.range, c.rangeFriendly]) {
     if (applyModF(caster, spell, OP.RANGE, base) !== Math.fround(base)) throw new Error(`spell ${spell.id}: a SPELLMOD_RANGE on ${caster.name} touches it; the client's range mod (0x7fd970(record, 5)) is not built in spellRange.ts`);
   }
-  const implicitTargets = [...implicitTargetsA(spell)];
-  return {
-    attributes: spell.attributes, attributesEx2: ex(spell, 2), attributesEx6: ex(spell, 6), targets: c.targets, targetCreatureType: 0, implicitTargets,
-    range: c.rangeIndex > 0 ? { minHostile: 0, minFriendly: 0, maxHostile: c.range, maxFriendly: c.rangeFriendly, flags: c.rangeFlags } : undefined,
-  };
+  return range;
 }
 
 /** A unit's position, combat reach and movement (MOVEMENTFLAG 0x100d: the engine's moving units) for 0x7ff480 and 0x803850. */
@@ -146,4 +156,40 @@ export function pressTargetFits(world: World, caster: Unit, spell: SpellInfo, ma
     return "no";
   }
   return reach(world, caster, spell, target);
+}
+
+/**
+ * 0x7ffc40, SPELL_ATTR5_IMPLIED_TARGETING's unit (S6c2 Task 1; ECX the unit, EBX the needed-target mask, the stack argument the caster):
+ * - a mask with 0x10c (ally, party, raid; 0x7ffc44): a unit the caster can attack (UnitCanAttack 0x729740 at 0x7ffc5a: isAttackable)
+ *   gives way to its UNIT_FIELD_TARGET (+0xd0 → +0x30, looked up by 0x4d4db0 at 0x7ffc81), if the caster assists that one (0x7293d0 at
+ *   0x7ffcae: isValidAssistTarget) and it passes the mask: 8 a party member (0x718ca0 at 0x7ffcbf), 4 a raid member (0x718d70 at
+ *   0x7ffcd4), or 0x100 (0x7ffcdd); else null (0x7ffce5). A unit it cannot attack stays (0x7ffd56);
+ * - a mask with 0x80 and none of 0x10c (0x7ffced): a unit the caster assists (0x7293d0 at 0x7ffd11) gives way to its target if the caster
+ *   can attack that one (0x729740 at 0x7ffd45), else null (0x7ffd4e); a unit it does not assist stays;
+ * - any other mask: the unit.
+ * UNIT_FIELD_TARGET is the engine's Unit.target: a creature's victim (creature.ts updateVictim, combat.ts taunt), a player's selection.
+ * A target the world does not hold is an error (the client's lookup gives 0 for an object it does not know; the engine knows all).
+ * The record gives 0x7293d0 its AttributesEx6 >> 3 & 1 (0x7ffc8f–0x7ffc97), the immunity flags, which the engine's isValidAssistTarget
+ * does not tell apart (as rangeTargetOf's assistIgnoringImmune).
+ */
+export function impliedTarget(world: World, caster: Unit, _spell: SpellInfo, mask: number, unit: Unit): Unit | null {
+  const targetOf = (u: Unit): Unit | null => {
+    if (u.target === null) return null;
+    const t = world.units[u.target];
+    if (!t) throw new Error(`${u.name}'s target ${u.target} is not in the world (0x7ffc40's lookup 0x4d4db0)`);
+    return t;
+  };
+  if (mask & 0x10c) {
+    if (!isAttackable(world, unit)) return unit;
+    const t = targetOf(unit);
+    if (!t || !isValidAssistTarget(world, caster, t)) return null;
+    if ((mask & 8 && isInPartyWith(caster, t)) || (mask & 4 && isInRaidWith(caster, t)) || mask & 0x100) return t;
+    return null;
+  }
+  if (mask & 0x80) {
+    if (!isValidAssistTarget(world, caster, unit)) return unit;
+    const t = targetOf(unit);
+    return t && isAttackable(world, t) ? t : null;
+  }
+  return unit;
 }

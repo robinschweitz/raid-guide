@@ -185,17 +185,18 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Righteousness 61411 and Hammer of the Righteous 53595 (Task 6); Consecration 48819, Avenger's Shield 48827, Exorcism 48801, Holy
   // Wrath 48817, Hammer of Wrath 48806 (Task 7); the taunts Hand of Reckoning 62124 and Righteous Defense 31789 (Task 8); Divine Plea 54428
   // (Task 9); Sacred Shield 53601, Divine Sacrifice 64205, Lay on Hands 48788 and Divine Protection 498 (Task 10). The full premade enables
-  // with it (Task 11; PALADIN_S6A_DATA, the data-only list ahead of the tasks, is gone). No fight enables him before S6c1 (casters.ts
-  // enableCasters reads the rotations, and he has none; HUMAN_SPECS lacks him).
+  // with it (Task 11; PALADIN_S6A_DATA, the data-only list ahead of the tasks, is gone). The bot Durgur is on the runner since S6c1
+  // (server/rotations/prot-paladin.json), the human since S6c2 (HUMAN_SPECS).
   "paladin:tank": [53408, 20271, 53407, 48952, 61411, 53595, 48819, 48827, 48801, 48817, 48806, 62124, 31789, 54428, 53601, 64205, 48788, 498],
 };
 
 /**
- * The specs whose human plays through the spell runner (scenario.ts): the DK (S2c2), the mage, and the Restoration Druid, whose HUD
- * (the bar, raid-frame targeting, HoTs on the frames, his mana) came with S3c2 (docs/superpowers/plans/2026-11-30-resto-druid-s3c2.md).
+ * The specs whose human plays through the spell runner (scenario.ts): the DK (S2c2), the mage, the Restoration Druid, whose HUD
+ * (the bar, raid-frame targeting, HoTs on the frames, his mana) came with S3c2 (docs/superpowers/plans/2026-11-30-resto-druid-s3c2.md),
+ * and the Protection Paladin, the off tank, whose bar and frames came with S6c2 (docs/superpowers/plans/2026-12-06-prot-paladin-s6c2.md).
  * A kit alone does not put the human on the runner.
  */
-export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "mage:ranged", "druid:healer"]);
+export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "mage:ranged", "druid:healer", "paladin:tank"]);
 
 /**
  * Spells the reference captures make others cast at a character (stage S2b, tools/parity-dk.ts npc): the level 83 NPC's
