@@ -15,3 +15,8 @@ export const MODULE_ENTRIES: readonly number[] = [
   // The rotation lab's Heroic Training Dummy.
   31146,
 ];
+
+// The reference captures' creatures that no module spawns (the parity views make them units of the dummy module): the Unkillable
+// Test Dummy 83 Warrior 32854 (the NPC and defense captures, S2b, S6b) and the Risen Reaver 28242 (S6b's undead capture). The export
+// gives them the same immunity and combat rows; tests/engine-immunity.test.ts keeps MODULE_ENTRIES the modules' alone.
+export const REFERENCE_ENTRIES: readonly number[] = [32854, 28242];

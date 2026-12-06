@@ -42,7 +42,7 @@ test("through the runner: 40 runic power, the SPELL_GO of 49895 and 47632, then 
     // GetEffectValue of 49895's effect 0 becomes 47632's base point 0 (CastCustomSpell, l.1409), then 47632's done steps.
     const value = effectValue(dk, spellInfo(DEATH_COIL), spellInfo(DEATH_COIL).effects[0]!, unitRng(world, dk));
     const base = effectValue(dk, spellInfo(DEATH_COIL_DAMAGE), spellInfo(DEATH_COIL_DAMAGE).effects[0]!, unitRng(world, dk), undefined, value);
-    assert.equal(hit.amount, damageDone(dk, dummy, spellInfo(DEATH_COIL_DAMAGE), 0, base, "direct"));
+    assert.equal(hit.amount, damageDone(world, dk, dummy, spellInfo(DEATH_COIL_DAMAGE), 0, base, "direct"));
     assert.equal(eventsOf(world.events, "damage").filter((e) => e.spell === DEATH_COIL).length, 0, "49895 deals nothing itself");
     return;
   }

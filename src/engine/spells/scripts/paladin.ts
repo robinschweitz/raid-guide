@@ -257,15 +257,15 @@ auraScripts["spell_pal_heart_of_the_crusader"] = {
   casts: SCRIPT_CASTS.spell_pal_heart_of_the_crusader,
 };
 
-/** SPELL_PALADIN_RIGHTEOUS_DEFENSE_TAUNT (PAL enum). */
-const RIGHTEOUS_DEFENSE_TAUNT = 31790;
 // 31789 Righteous Defense (spell_pal_righteous_defense, PAL l.1127–1176; S6a Task 8):
 // - CheckCast (l.1137–1150): a player caster (the runner's casters are); an explicit target friendly to the caster with attackers (getAttackers:
 //   the creatures whose victim it is), else SPELL_FAILED_BAD_TARGETS ("target", actionBar.ts's BAD_TARGETS).
 // - Effect 1's TRIGGER_SPELL (of the absent 31980, at TARGET_UNIT_CASTER): prevented at the launch (l.1153–1156; an absent trigger does
-//   nothing there anyway, SE l.931–937) and at the hit cast as 31790 at the hit unit (l.1158–1163): the caster himself. 31790 at a friendly
-//   player: EffectTaunt does nothing (CanHaveThreatList, SE l.3528–3532), and MOD_TAUNT's handler does nothing on a player (HandleModTaunt
-//   SAE l.3604–3620): its aura is held 3 s and changes nothing.
+//   nothing there anyway, SE l.931–937) and at the hit cast as 31790 at the hit unit (l.1158–1163): the caster himself. That cast fails:
+//   it is not triggered by an aura, so Spell::CheckCast checks its explicit target (S l.6097–6106), and 31790's TARGET_UNIT_TARGET_ENEMY
+//   needs a valid attack target (SpellInfo::CheckExplicitTarget, SpellInfo.cpp l.1884–1900: SPELL_FAILED_BAD_TARGETS, reported as
+//   DONT_REPORT under TRIGGERED_DONT_REPORT_CAST_ERROR, S l.4857–4858). The reference capture shows it so (S6b, paritypal-defense.json:
+//   SMSG_CAST_FAILED 31790 result 27 after each Righteous Defense, and no 31790 on him). Nothing happens.
 // - Effect 0's DUMMY is EffectDummy's family case (SE l.738–766, cast.ts effectHit): 31790 at up to 3 attackers.
 spellScripts["spell_pal_righteous_defense"] = {
   checkCast: (world, caster, explicit) => {
@@ -274,9 +274,8 @@ spellScripts["spell_pal_righteous_defense"] = {
     return null;
   },
   effectHitTarget: {
-    1: (world, caster, target, _spell, _value, at) => {
+    1: (_world, caster, target) => {
       if (target !== caster) throw new Error(`Righteous Defense's effect 1 at ${target.name}, not its caster: not built`);
-      applyAura(world, caster, caster, spellInfo(RIGHTEOUS_DEFENSE_TAUNT), at, unitRng(world, caster));
       return "prevent";
     },
   },

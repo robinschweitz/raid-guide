@@ -5401,3 +5401,130 @@ act on Lay on Hands; the Libram's 8 s; Ardent Defender's death check first; the 
 **Checks:** `npm test`: 1692 pass, 0 fail, 2 skipped. `npx tsc --noEmit -p .`: clean. `node tools/golden.ts`: `all 36 runs
 identical` after each of Tasks 9–11 (written only once, at the declared 57340 step above). Parity mutants: dk 16 killed and 1 expected
 survivor of 17, druid 20 killed and 1 expected survivor of 21, buffs 2 of 2 killed.
+
+## Protection Paladin S6b: parity with the reference server (6 Dec 2026)
+
+Paritypal, the reference paladin, against the AzerothCore reference server: four captures, exact tests, coarse rate tests and a
+paladin mutant suite. Engine differences are fixed at their source.
+
+- The captures are `tests/fixtures/spells/paritypal-{dummy,npc,undead,defense}.json`, made by `tools/parity-paladin.ts`.
+- The view is `tests/parity-paladin-view.ts`.
+- The tests are `tests/engine-pal-parity.test.ts` (exact) and `tests/engine-pal-parity-stats.test.ts` (4.5 σ bands).
+
+**The captures:**
+
+| Capture | Packets | Runs | Content |
+| --- | --- | --- | --- |
+| dummy | 8 851 | 0, 1 | the program at two 31146 |
+| npc | 9 838 | 0, 1, 4, 5 | the NPC 32854: tank, attune, ardent and threat segments; the bot priest |
+| undead | 2 202 | 0 | about twelve Risen Reavers 28242, one after another: 14 Exorcisms, 10 Hammers of Wrath, 9 Holy Wraths |
+| defense | 2 642 | 0 | eight rounds: two 32854 on the bot, Righteous Defense at the bot, Hand of Reckoning at an NPC on him and at one on the bot |
+
+The undead entry is 28242, not 16026: 16026 cannot be targeted.
+
+**Engine fixes (each cites the source in its comment):**
+- **The judgements' threat.** Judgement of Light, Wisdom and Justice (20271, 57774, 20425, 32220, 53407, 53408, 53725) lose
+  SPELL_ATTR3_SUPPRESS_TARGET_PROCS, as SpellInfoCorrections does (SIC l.3991–4001).
+  - This is a correction in the export, `tools/character-data.ts`.
+  - With it, they add their SpellLevel threat and proc on their target. The reference threat updates count that threat.
+- **Crusade's MOD_DAMAGE_DONE_VERSUS on spells** (U l.8258–8262), in `damage.ts pctDone`. Every holy hit at the humanoid NPC was 3 %
+  low.
+  - The creature type is read only for a caster that holds such an aura.
+  - `damageDone` takes the world, so the call sites in `auras.ts` and `cast.ts` changed with it.
+- **Righteous Defense's effect 1.** The script's CastSpell of 31790 at the paladin himself (PAL l.1158–1163) fails:
+  - The cast is not triggered by an aura, so Spell::CheckCast checks its explicit target (S l.6097–6106).
+  - 31790's TARGET_UNIT_TARGET_ENEMY rejects a friend: SpellInfo.cpp l.1884–1900 gives SPELL_FAILED_BAD_TARGETS, reported as 27 under
+    TRIGGERED_DONT_REPORT_CAST_ERROR (S l.4857–4858).
+  - The defense capture shows SMSG_CAST_FAILED 31790 27 once per Righteous Defense, and never a 31790 on him.
+  - The engine used to apply a 3 s 31790 aura to him. Now it applies nothing (`scripts/paladin.ts`). `tests/engine-pal-taunts.test.ts`
+    was corrected to match.
+  - Golden stayed identical: no simulation casts Righteous Defense.
+- **The reference creatures' immunity rows.** `bosses/entries.ts REFERENCE_ENTRIES [32854, 28242]` gives the export the immunity rows
+  of the creatures that no module spawns. `characters.json` was regenerated.
+
+**What S6a left to S6b, settled:**
+- **The weapon range's 0.3.** S6a's fixture was read in a session that had put the items on one at a time (GetAttackTime 2599).
+  After a fresh login the server applies the items in slot order (P l.7792–7839), and its range equals the sheet's to the float. The
+  paladin fixture was re-read, and `tests/engine-sheet-parity.test.ts` now checks every melee spec's range.
+- **Righteous Defense.**
+  - 31790 reaches the attackers through 31789's DUMMY alone (SE l.738–766): one go per attacker, each attacker once, 16 in 8 casts.
+    No creature got a second 31790 from the trigger, and the engine's count is the same.
+  - The 31789 go hits the friend and Paritypal (effect targets 21 and 1).
+  - The trigger path's 31790 at himself fails (above).
+  - One of the 16 taunts missed (SPELL_MISS_MISS).
+  - Which attackers are picked is the caster's random stream, and their order stays [I] (unit id order).
+- **Taunt copies.**
+  - Each taunt that landed (15 from Righteous Defense, 8 from Hand of Reckoning at an NPC on the bot) left his threat equal to the
+    highest other entry (MatchUnitThreatToHighestThreat, TM l.514–532). The engine's `taunt` gives the same on the logged list.
+  - The NPC capture's attune run has one more copy, from Hand of Reckoning. It is checked in (n) through the engine's taunt, with his
+    threat before it.
+- **Hand of Reckoning's 67485** came at exactly the 8 NPCs whose victim was the bot, as in the engine (SE l.3524–3526). The 8 casts at
+  an NPC already on him brought EffectTaunt's SMSG_CAST_FAILED 62124 27 (SE l.3535–3539), and so did the dummy capture's 4.
+- **Ardent Defender's 66235 and Lay on Hands under Divine Plea.** Neither feels the −50 %, as the engine has it (the (k) and (l)
+  tests).
+  - Lay on Hands also takes Improved Devotion Aura's 63514 +6 % healing taken (×1.06).
+  - 66235's own HandleThreatSpells (SpellLevel 40, forwarded with modifiers) lands with each heal log. The server sends 66235 no go:
+    it is triggered and has no visual, so IsNeedSendToClient is false (S l.8469–8476).
+- **Vindication 26017** comes from its own proc (PPM 3, in a band) and as Hand of Reckoning's precast on the target.
+- **Blood Draining's double heal** is not verified: no GM command puts the enchant on (see below).
+
+**Test-side findings (the logs read correctly; no engine change):**
+- **SMSG_THREAT_CLEAR** (ClearAllThreat, TM l.592–601, sent by l.873–878; at death, CombatManager.cpp l.348). A dead Reaver no longer
+  shares his assist threat.
+- **A stunned unit takes no assist threat** (UNIT_STATE_CONTROLLED, ForwardThreatForAssistingMe TM l.772–798). The (n) comparison now
+  gives the units their auras at the moment, such as Holy Wrath's stun while Holy Strength's 67371 went.
+- **A target outside the capture still counts in HandleThreatSpells' split** (S l.5817). Hammer of the Righteous also hit a critter
+  (entry 721), so its 50 threat went 25 to each target.
+- **Three or more energizes in one threat window** (Divine Plea's ticks) are solved as one whole-number total.
+- **SPELL_MISS_EVADE** (a Reaver walking home) is no roll: SpellHitResult returns it first (Object.cpp l.3784–3789).
+- **The undead capture judges nothing,** so its Judgement of Wisdom band is not run.
+- **The silence 63529 (Shield of the Templar) is not a threat source.** Its SpellLevel is 0, and it has no spell_threat row. The
+  +102.98 that looked like it in the NPC capture was 66235's 40 × 2.574.
+
+**The tool (`tools/parity-paladin.ts`):**
+- The undead loop selects the NPC again when `.modify hp` or a death took the target. A dead Reaver is replaced at the fixed spawn
+  spot while Paritypal stays at his fixed spot, and the fixture is saved at each respawn.
+- The Keeper selects its unit again only while the unit exists.
+- The Browser pane was hidden, so the page drew no frames, and `click-unit` and TargetNearestEnemy found nothing. Forced frames (a
+  screenshot every 3 s) carried the undead and defense captures. A capture spot in the open (−6250, 300) avoids the tower and the
+  water.
+
+**Parity mutants: paladin.** Five mutants were added:
+- Righteous Defense at one attacker only;
+- its 31790 on the paladin himself;
+- a taunt adding the highest threat instead of matching it;
+- Hand of Reckoning's 67485 at its own victim too;
+- the seal-order mutant, which now also moves HandleSeal's aura lookup. Moving only its cast left the engine unchanged, because the
+  lookup came first.
+
+The paladin suite was run in full for the first time:
+- "The block value uncapped" is an expected survivor. Paritypal's block value is 1493, below Shield of Righteousness' soft cap
+  (2360). `tests/engine-pal-strikes.test.ts` kills it.
+- "Sacred Shield's 75 % as 70 %" stays an expected survivor (killed by `engine-pal-absorbs`).
+- The seal order is now killed by a new (e) test: a hit that lands the first Holy Vengeance brings no 42463, in the log and in the
+  engine.
+
+**Open points:**
+- Righteous Defense's attackers are picked in unit id order [I]. The captures cannot show the order: the pick is random.
+- Blood Draining casts its heal twice under 35 % [I], as AzerothCore's script is written. It is still open against Rising Gods.
+- Two temporary creatures from earlier captures were too far to select and are still in Dun Morogh: a 32854 (…40ab) and a Reaver
+  (…4773). They are TempSummons, which are not saved and go at the next world server restart. The defense units were deleted, and the
+  bot was removed.
+
+**Not verified:**
+- **Shield of Righteousness at the block value cap.** Paritypal's block value (1493) stays below the soft cap, so the captures cannot
+  reach the cap. Only the unit test checks it.
+- **Blood Draining's double heal.** No GM command puts the enchant on the reference character.
+- **The browser.** S6b is engine and tests only: Durgur stays on the model until S6c1.
+
+**Checks:**
+- `npm test`: 1790 pass, 0 fail, 2 skipped, 1 todo (the known Deathwhisper wave test).
+- `npx tsc --noEmit -p .`: clean.
+- `node tools/golden.ts`: `all 36 runs identical`.
+  - It was checked before the Righteous Defense fix, with `--save` beforehand, and after it.
+  - No declared golden step was needed: no simulation casts Righteous Defense.
+- Parity mutants:
+  - dk: 16 killed and 1 expected survivor of 17;
+  - druid: 20 killed and 1 expected survivor of 21;
+  - buffs: 2 of 2 killed;
+  - paladin: 15 killed and 2 expected survivors of 17, each expected survivor killed by its unit test.

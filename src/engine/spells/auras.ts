@@ -274,7 +274,7 @@ function calculateAmounts(world: World, caster: Unit, target: Unit, spell: Spell
     }
   }
   const computed = Object.fromEntries(Object.entries(values).map(([i, v]) => [i, v * stacks]));
-  const timers = periodic.map((e) => periodicOf(caster, target, spell, e, at, maxDuration, stacks, values[e.i]!, casterAuras, speed, ctx, healCalc[e.i]));
+  const timers = periodic.map((e) => periodicOf(world, caster, target, spell, e, at, maxDuration, stacks, values[e.i]!, casterAuras, speed, ctx, healCalc[e.i]));
   return { amounts: computed, timers };
 }
 
@@ -341,7 +341,7 @@ export const totalTicksOf = (maxDuration: number, amplitude: number): number => 
  * damage done (l.556–575) and its crit chance; any other kind's amount is the effect's value times the stacks
  * (l.580). The first tick one amplitude on.
  */
-function periodicOf(caster: Unit, target: Unit, spell: SpellInfo, e: EffectData, at: number, maxDuration: number, stacks: number, value: number,
+function periodicOf(world: World, caster: Unit, target: Unit, spell: SpellInfo, e: EffectData, at: number, maxDuration: number, stacks: number, value: number,
   casterAuras: readonly AuraEffectView[], speed: number | undefined, ctx?: CastContext, calc?: (amount: number) => number): Periodic {
   const every = amplitudeOf(caster, spell, e, speed, ctx);
   const total = totalTicksOf(maxDuration, every);
@@ -357,7 +357,7 @@ function periodicOf(caster: Unit, target: Unit, spell: SpellInfo, e: EffectData,
   }
   if (e.aura !== AURA.PERIODIC_DAMAGE) return { amount: value * stacks, every, next: at + every, effect: e.i, crit: 0, tick: 0, total, old: value * stacks, kind: e.aura };
   // SpellDamageBonusDone with stack 1, then × the stacks (SAE l.559–580); SetOldAmount(amount × stacks) before the bonus (l.553).
-  const amount = damageDone(caster, target, spell, e.i, value, "dot", 1, ctx) * stacks;
+  const amount = damageDone(world, caster, target, spell, e.i, value, "dot", 1, ctx) * stacks;
   const crit = casterAuras.some((x) => x.aura === AURA.ABILITY_PERIODIC_CRIT && isAffected(spell, x.family, x.classMask)) ? critDoneChance(caster, spell, ctx) : 0;
   return { amount, every, next: at + every, effect: e.i, crit, tick: 0, total, old: value * stacks };
 }

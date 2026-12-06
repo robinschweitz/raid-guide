@@ -54,11 +54,11 @@ test("Vindication's precast (S l.9183–9202) is reached by Hand of Reckoning al
 });
 
 test("Judgement of Vengeance: + 10 % per Holy Vengeance stack of the caster's (U l.8463–8479)", () => {
-  const { pal, dummy } = palLab(() => null, { keep: KEEP });
+  const { world, pal, dummy } = palLab(() => null, { keep: KEEP });
   const info = spellInfo(JUDGEMENT_OF_VENGEANCE);
-  const none = damageDone(pal, dummy, info, 0, 1000, "direct");
+  const none = damageDone(world, pal, dummy, info, 0, 1000, "direct");
   dummy.auras.push({ spell: HOLY_VENGEANCE, until: 15_000, source: pal.id, since: 0, stacks: 3, amounts: { 0: 10 } });
-  const three = damageDone(pal, dummy, info, 0, 1000, "direct");
+  const three = damageDone(world, pal, dummy, info, 0, 1000, "direct");
   assert.ok(Math.abs(three / none - 1.3) < 0.002, `${three / none}`);
 });
 

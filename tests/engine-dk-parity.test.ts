@@ -334,10 +334,10 @@ function schoolDamage(spell: SpellInfo) {
   return effects[0]!;
 }
 /** A spell hit before the crit bonus and the resist for a roll `points` (cast.ts launchDamage: effectValue, damage done and taken, with the AP coefficients of spell_bonus_data). */
-function spellHitOf(dk: Unit, target: Unit, spell: SpellInfo, points: number): number {
+function spellHitOf(world: World, dk: Unit, target: Unit, spell: SpellInfo, points: number): number {
   const e = schoolDamage(spell);
   const value = effectValue(dk, spell, { ...e, dieSides: 0 }, createRng(1), undefined, points);
-  return damageTaken(dk, target, spell, damageDone(dk, target, spell, e.i, Math.max(0, value), "direct"), "direct");
+  return damageTaken(dk, target, spell, damageDone(world, dk, target, spell, e.i, Math.max(0, value), "direct"), "direct");
 }
 
 const SPELL_HITS: [string, number, Record<string, number>][] = [["Icy Touch", SPELL.icyTouch, { dummy: 25, npc: 30 }], ["Blood Boil", SPELL.bloodBoil, { dummy: 15, npc: 4 }]];
@@ -353,7 +353,7 @@ for (const c of CASES) {
       for (const { i, d } of logs) {
         const launch = launchOf(c, i, spell), dk = view.dkAt(launch), target = view.targetAt(d.target, launch);
         const value = d.damage + d.absorbed + d.resisted;
-        const fn = d.crit ? (p: number) => critDamage(dk, target, s, spellHitOf(dk, target, s, p)) : (p: number) => spellHitOf(dk, target, s, p);
+        const fn = d.crit ? (p: number) => critDamage(dk, target, s, spellHitOf(view.world, dk, target, s, p)) : (p: number) => spellHitOf(view.world, dk, target, s, p);
         const rolls = rollsGiving(fn, lo, hi, value);
         assert.ok(rolls, `${name} packet ${i}${d.crit ? " (crit)" : ""}: ${value} is no roll of ${fn(lo)}–${fn(hi)}`);
         assert.ok([...Array(11).keys()].some((k) => d.resisted === Math.trunc((value * k) / 10)), `${name} packet ${i}: resisted ${d.resisted} of ${value}`);

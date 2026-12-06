@@ -21,7 +21,7 @@ test("Blood Boil hits every enemy within 10 yd; a diseased one takes + 95 and th
   dummy.auras.push({ spell: BLOOD_PLAGUE, until: 15_000, source: dk.id, since: 0, amounts: { 0: 100 } });
   const clean = secondDummy(world, { x: -6, y: 0 });
   const bb = spellInfo(BLOOD_BOIL);
-  const diseased = damageDone(dk, dummy, bb, 0, 200, "direct"), plain = damageDone(dk, clean, bb, 0, 200, "direct");
+  const diseased = damageDone(world, dk, dummy, bb, 0, 200, "direct"), plain = damageDone(world, dk, clean, bb, 0, 200, "direct");
   assert.ok(diseased > plain + 95, `${diseased} vs ${plain}`);
 });
 

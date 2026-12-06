@@ -8,7 +8,7 @@
 // os.tmpdir(). In a copy the mutant's one text is replaced in its file, its suite's parity test files run there (each its own
 // `node --test`), and the file is restored from the original text, in a finally, before the copy takes its next mutant. The
 // copies are removed at the end, also after a crash or Ctrl+C.
-//   node tools/parity-mutants.ts [--suite dk|druid|buffs] [--only <name part>] [--jobs n]
+//   node tools/parity-mutants.ts [--suite dk|druid|buffs|paladin] [--only <name part>] [--jobs n]
 // Prints one line per mutant and exits non-zero if a mutant survives (every parity test of its suite still passes), is broken (its
 // replacement does not parse, or a test file does not load), is not caught by a file its `fails` names, or is an expected
 // survivor that the tests now catch (the list must say so). An expected survivor with `killedBy` also runs that unit test file, which
@@ -22,7 +22,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export type Suite = "dk" | "druid" | "buffs";
+export type Suite = "dk" | "druid" | "buffs" | "paladin";
 
 export interface Mutant {
   /** The class whose parity files run it. */
@@ -46,11 +46,18 @@ export const EXACT = "tests/engine-dk-parity.test.ts", STATS = "tests/engine-dk-
 export const D_EXACT = "tests/engine-druid-parity.test.ts", D_STATS = "tests/engine-druid-parity-stats.test.ts", D_VIEW = "tests/parity-druid-view.test.ts";
 /** The parity test files of each class: a mutant runs its suite's. */
 export const B_PARITY = "tests/engine-raid-buffs-parity.test.ts";
-export const SUITES: Readonly<Record<Suite, readonly string[]>> = { dk: [EXACT, STATS, VIEW], druid: [D_EXACT, D_STATS, D_VIEW], buffs: [B_PARITY] };
+export const P_EXACT = "tests/engine-pal-parity.test.ts", P_STATS = "tests/engine-pal-parity-stats.test.ts", P_VIEW = "tests/parity-paladin-view.test.ts";
+export const SUITES: Readonly<Record<Suite, readonly string[]>> = { dk: [EXACT, STATS, VIEW], druid: [D_EXACT, D_STATS, D_VIEW], buffs: [B_PARITY], paladin: [P_EXACT, P_STATS, P_VIEW] };
 
 const RUNES = "src/engine/spells/runes.ts", MELEE = "src/engine/spells/melee.ts", DK = "src/engine/spells/scripts/deathknight.ts", PROCS = "src/engine/spells/procs.ts";
 const HEAL = "src/engine/spells/heal.ts", DRUID = "src/engine/spells/scripts/druid.ts", CAST = "src/engine/spells/cast.ts", AURAS = "src/engine/spells/auras.ts",
   THREAT = "src/engine/spells/threat.ts", DAMAGE = "src/engine/spells/damage.ts", RUNNER = "src/engine/spells/runner.ts", STACKING = "src/engine/spells/stacking.ts";
+const MODS = "src/engine/spells/mods.ts", PALADIN = "src/engine/spells/scripts/paladin.ts", GENERATED = "src/generated/characters.json";
+
+/** Seal of Vengeance's proc (PAL l.1946–1997): HandleSeal's block (its aura lookup first), then HandleApplyDoT's; the mutant swaps them. */
+const SEAL_LOOKUP = "      // HandleSeal: GetAuraEffect(SPELL_AURA_PERIODIC_DAMAGE, SPELLFAMILY_PALADIN, 0, 0x800, 0, the caster) on the target; none: nothing.\n      const dot = target.auras.find((a) => a.source === caster.id && recordOf(a.spell)?.family === FAMILY_PALADIN && (recordOf(a.spell)!.familyFlags[1]! & 0x800) !== 0\n        && recordOf(a.spell)!.effects.some((e) => e.aura === AURA.PERIODIC_DAMAGE));\n";
+const FIND_SEAL = "      if (dot) {\n        // amount = Effects[EFFECT_0].CalcValue() (no caster: no spell mods; DieSides 1, so no roll) \u00d7 stacks / StackAmount, int32 (l.1983\u20131986);\n        // CastCustomSpell with BASE_POINT0 = amount (l.1988).\n        const record = spellInfo(SEAL_OF_VENGEANCE_EFFECT), dotRecord = spellInfo(dot.spell);\n        const e0 = record.effects.find((e) => e.i === 0)!;\n        if (e0.dieSides > 1) throw new Error(`spell ${SEAL_OF_VENGEANCE_EFFECT}: a rolled CalcValue in HandleSeal is not built`);\n        const amount = Math.trunc((e0.points * (dot.stacks ?? 1)) / dotRecord.cast.stackAmount);\n        castTriggered(c.world, caster, target, SEAL_OF_VENGEANCE_EFFECT, c.ev.at, { amounts: { 0: amount }, triggeredBy: c.spell, byAura });\n      }\n      // HandleApplyDoT: a white swing (PROC_FLAG_DONE_MELEE_AUTO_ATTACK) or Hammer of the Righteous (SpellIconID 3023) only.\n      if ((c.ev.typeMask & PROC.DONE_MELEE_AUTO_ATTACK) || c.ev.spell?.icon === HAMMER_OF_THE_RIGHTEOUS_ICON)\n        castTriggered(c.world, caster, target, HOLY_VENGEANCE, c.ev.at, { triggeredBy: c.spell, byAura });\n";
+const REPLACE_SEAL = "      // HandleApplyDoT: a white swing (PROC_FLAG_DONE_MELEE_AUTO_ATTACK) or Hammer of the Righteous (SpellIconID 3023) only.\n      if ((c.ev.typeMask & PROC.DONE_MELEE_AUTO_ATTACK) || c.ev.spell?.icon === HAMMER_OF_THE_RIGHTEOUS_ICON)\n        castTriggered(c.world, caster, target, HOLY_VENGEANCE, c.ev.at, { triggeredBy: c.spell, byAura });\n      if (dot) {\n        // amount = Effects[EFFECT_0].CalcValue() (no caster: no spell mods; DieSides 1, so no roll) \u00d7 stacks / StackAmount, int32 (l.1983\u20131986);\n        // CastCustomSpell with BASE_POINT0 = amount (l.1988).\n        const record = spellInfo(SEAL_OF_VENGEANCE_EFFECT), dotRecord = spellInfo(dot.spell);\n        const e0 = record.effects.find((e) => e.i === 0)!;\n        if (e0.dieSides > 1) throw new Error(`spell ${SEAL_OF_VENGEANCE_EFFECT}: a rolled CalcValue in HandleSeal is not built`);\n        const amount = Math.trunc((e0.points * (dot.stacks ?? 1)) / dotRecord.cast.stackAmount);\n        castTriggered(c.world, caster, target, SEAL_OF_VENGEANCE_EFFECT, c.ev.at, { amounts: { 0: amount }, triggeredBy: c.spell, byAura });\n      }\n";
 
 export const MUTANTS: readonly Mutant[] = [
   { suite: "dk", name: "rune base cooldown 10 100 ms", file: RUNES, find: "RUNE_BASE_COOLDOWN = 10000", replace: "RUNE_BASE_COOLDOWN = 10100", fails: [EXACT] },
@@ -117,6 +124,30 @@ export const MUTANTS: readonly Mutant[] = [
   // S5b Task 33: the stack rules against the buffed Valdris (tests/fixtures/spells/valdris-buffs.json).
   { suite: "buffs", name: "rule 3 summed (the same-effect groups not counted once)", file: STACKING, find: "for (const a of splitGroups(effects, (x) => { sum += x; })) sum += a;", replace: "for (const e of effects) sum += e.amount;", fails: [B_PARITY] },
   { suite: "buffs", name: "rule 4 summed (the highest exclusive keeps both)", file: STACKING, find: "return diff > 0 ? \"remove\" : diff < 0 ? \"refuse\" : \"keep\";", replace: "return \"keep\";", fails: [B_PARITY] },
+  // S6b Task 14: the Protection Paladin against paritypal-dummy.json and paritypal-npc.json (and the undead and defense captures).
+  { suite: "paladin", name: "Righteous Fury on every school", file: MODS, find: "auraProductF(unit, AURA.MOD_THREAT, (e) => (e.misc & school) !== 0)", replace: "auraProductF(unit, AURA.MOD_THREAT, () => true)", fails: [P_EXACT] },
+  { suite: "paladin", name: "the block value uncapped", file: MELEE, find: "  if (value >= hard) return Math.trunc((soft + hard) / 2);\n  if (value > soft) return soft + Math.trunc((value - soft) / 2);\n", replace: "", fails: [],
+    expectedSurvivor: "Paritypal's block value is 1493 in every capture, below Shield of Righteousness' soft cap (80 × 29.5 = 2360): the caps change nothing there",
+    killedBy: "tests/engine-pal-strikes.test.ts" },
+  { suite: "paladin", name: "a charge kept after its proc", file: PROCS, find: "!(ev.spell && hasAttr(ev.spell, ATTR.DO_NOT_CONSUME_RESOURCES))) c.held.charges--;", replace: "!(ev.spell && hasAttr(ev.spell, ATTR.DO_NOT_CONSUME_RESOURCES))) c.held.charges -= 0;", fails: [P_EXACT] },
+  { suite: "paladin", name: "HandleApplyDoT before HandleSeal", file: PALADIN, find: SEAL_LOOKUP + FIND_SEAL, replace: REPLACE_SEAL.replace("      if (dot) {", () => `${SEAL_LOOKUP}      if (dot) {`), fails: [P_EXACT] },
+  { suite: "paladin", name: "Judgement of Vengeance without its stacks", file: DAMAGE, find: "if (dot) mod = addPct(mod, 10 * (dot.stacks ?? 1));", replace: "if (dot) mod = addPct(mod, 10);", fails: [P_EXACT] },
+  // spell_bonus_data's rows as the export wrote them (src/generated/characters.json, its spellBonus).
+  { suite: "paladin", name: "Holy Shield's coefficient 0.1", file: GENERATED, find: "\"48952\": {\n   \"direct\": 0.09,", replace: "\"48952\": {\n   \"direct\": 0.1,", fails: [P_EXACT] },
+  { suite: "paladin", name: "Holy Vengeance's coefficient 0.014", file: GENERATED, find: "\"31803\": {\n   \"direct\": 0,\n   \"dot\": 0.013,", replace: "\"31803\": {\n   \"direct\": 0,\n   \"dot\": 0.014,", fails: [P_EXACT] },
+  { suite: "paladin", name: "Spiritual Attunement 10 %", file: PALADIN, find: "const bp = pctOf(c.ev.gain!, c.amount(0));", replace: "const bp = pctOf(c.ev.gain!, 10);", fails: [P_EXACT] },
+  { suite: "paladin", name: "Hammer of the Righteous' weapon count 3", file: MELEE, find: "const count = fixedValue(caster, spell, 2);", replace: "const count = fixedValue(caster, spell, 2) - 1;", fails: [P_EXACT] },
+  // S6b's finding: Crusade's MOD_DAMAGE_DONE_VERSUS on spells (U l.8258–8262).
+  { suite: "paladin", name: "Crusade's creature types ignored on spells", file: DAMAGE, find: "mod = f(mod * auraProductF(caster, AURA.MOD_DAMAGE_DONE_VERSUS, (e) => (e.misc & typeMask) !== 0 && validateAttribute6(spell, kind)));", replace: "mod = f(mod * 1);", fails: [P_EXACT] },
+  { suite: "paladin", name: "Ardent Defender absorbs 25 %", file: PALADIN, find: "pctOf(victim.hp < allowed ? c.damage : allowed - remaining, absorbPct)", replace: "pctOf(victim.hp < allowed ? c.damage : allowed - remaining, absorbPct + 5)", fails: [P_EXACT] },
+  { suite: "paladin", name: "Exorcism without its sure crit at undead and demons", file: MELEE, find: "return creatureTypeMask(world, victim) & ((1 << 2) | (1 << 5)) ? 100 : null;", replace: "return null;", fails: [P_EXACT] },
+  { suite: "paladin", name: "Righteous Defense at one attacker only", file: CAST, find: "for (let n = Math.min(3, attackers.length); n > 0; n--) {", replace: "for (let n = Math.min(1, attackers.length); n > 0; n--) {", fails: [P_EXACT] },
+  { suite: "paladin", name: "Righteous Defense's 31790 on the paladin himself", file: PALADIN, find: "    1: (_world, caster, target) => {\n      if (target !== caster) throw new Error(`Righteous Defense's effect 1 at ${target.name}, not its caster: not built`);\n      return \"prevent\";", replace: "    1: (_world, caster, target, _spell, _value, at) => {\n      if (target !== caster) throw new Error(`Righteous Defense's effect 1 at ${target.name}, not its caster: not built`);\n      applyAura(_world, caster, caster, spellInfo(31790), at, unitRng(_world, caster));\n      return \"prevent\";", fails: [P_EXACT] },
+  { suite: "paladin", name: "a taunt adding the highest threat instead of matching it", file: THREAT, find: "addThreat(target, caster, highest - (target.threat[caster.id] ?? 0), { ignoreModifiers: true });", replace: "addThreat(target, caster, highest, { ignoreModifiers: true });", fails: [P_EXACT] },
+  { suite: "paladin", name: "Hand of Reckoning's 67485 at its own victim too", file: THREAT, find: "if (spell === HAND_OF_RECKONING && victim(world, target) !== caster.id)", replace: "if (spell === HAND_OF_RECKONING)", fails: [P_EXACT] },
+  { suite: "paladin", name: "Sacred Shield's 75 % as 70 %", file: PALADIN, find: "healingPowerOf(c.caster, spell) * 75)", replace: "healingPowerOf(c.caster, spell) * 70)", fails: [],
+    expectedSurvivor: "no shield of the NPC capture was used up (its swings are mostly blocked to 0): each shield's absorbs only bound its amount from below",
+    killedBy: "tests/engine-pal-absorbs.test.ts" },
 ];
 
 /** The mutated text of a file: `find` must occur exactly once. */

@@ -19,7 +19,7 @@ import { CLASS_RACES } from "../src/training/Looks.ts";
 import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
 import { EFFECT_CASTS, SCRIPT_CASTS, SCRIPT_RANK_CHAINS } from "../src/engine/spells/scripts/casts.ts";
 import { MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
-import { MODULE_ENTRIES } from "../src/engine/bosses/entries.ts";
+import { MODULE_ENTRIES, REFERENCE_ENTRIES } from "../src/engine/bosses/entries.ts";
 import { BLESSING_TARGET, BUFF_AURAS, CAST_BUFF_MIN_MS, CHOICE_DEFAULTS, DAMAGE_AURAS, DAMAGE_EFFECTS, DEBUFF_AURAS, DEFERRED, ENEMY_TARGET, HAND_PROVIDERS, JUDGEMENT_DEBUFFS, PARTY_TARGETS, HEROISM, EXHAUSTION, SATED, FOCUS_MAGIC,
   CONTROL_AURAS, PERIODIC_ENERGIZE, RAID_TARGETS, SINGLE_ALLY_TARGET, SUMMON, type Provision, type ProvisionChoice, type ProvisionNote } from "../src/engine/character/providers.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "../src/engine/spells/spellSpecific.ts";
@@ -831,6 +831,9 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[53651], (s) => { setAttrEx(s, 1, ATTR1_NO_THREAT); setAttrEx(s, 2, ATTR2_IGNORE_LINE_OF_SIGHT); setAttrEx(s, 3, ATTR3_DOT_STACKING_RULE); }],
   // SIC l.3969–3974: Mortal Shots: effect 2 removed.
   [[19485, 19487, 19488, 19489, 19490], (s) => { orClassMask(s, 0, 0, 0x00004000); effectOf(s, 1).effect = 0; }],
+  // SIC l.3991–4001: the judgements lose SPELL_ATTR3_SUPPRESS_TARGET_PROCS, so they add threat and combat (HandleThreatSpells,
+  // S l.5794–5795) and proc on their target (S6b: the reference server's threat updates count their SpellLevel threat).
+  [[20271, 57774, 20425, 32220, 53407, 53408, 53725], (s) => setAttrEx(s, 3, 0, ATTR3_SUPPRESS_TARGET_PROCS)],
   // SIC l.4111–4115: Everlasting Affliction's trigger: SPELL_SCHOOL_MASK_SHADOW 32.
   [[47422], (s) => { s.school = 32; }],
   // SIC l.4177–4181: Elemental Mastery.
@@ -1162,7 +1165,7 @@ const creatureImmunities: Record<number, { type: number; school: number; dispel:
   const templates = new Map(query("SELECT entry, type, CreatureImmunitiesId, difficulty_entry_1, difficulty_entry_2, difficulty_entry_3 FROM creature_template").map((r) => [Number(r[0]), r.map(Number)]));
   const rows = new Map(query("SELECT ID, SchoolMask, DispelTypeMask, MechanicsMask, Effects, Auras, ImmuneAoE, ImmuneChain FROM creature_immunities").map((r) => [Number(r[0]), r]));
   const list = (text: string | undefined): number[] => (text && text !== "NULL" ? text.split(",").filter((x) => x.trim()).map(Number) : []);
-  for (const entry of MODULE_ENTRIES) {
+  for (const entry of [...MODULE_ENTRIES, ...REFERENCE_ENTRIES]) {
     const t = templates.get(entry);
     if (!t) throw new Error(`creature ${entry} (bosses/entries.ts) is not in creature_template`);
     // Creature::InitEntry (CR l.491–515): the spawn mode's difficulty_entry, else for a raid heroic the normal of its size, else the

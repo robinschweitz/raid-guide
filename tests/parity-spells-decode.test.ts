@@ -302,3 +302,49 @@ test("SMSG_SPELL_START and SMSG_SPELL_GO carry the mana left (CAST_FLAG_POWER_LE
   const go = [...packed(DRUID), ...packed(DRUID), 1, ...u32(48441), ...u32(0x100 | 0x800), ...u32(77), 1, ...u64(TANK), 0, ...u32(0x2), ...packed(TANK), ...u32(17_260)];
   assert.deepEqual(decodeSpellGo(hex(go)), { caster: DRUID, spell: 48441, time: 77, hits: [TANK], misses: [], power: 17_260 });
 });
+
+// Stage S6b Task 1: the existing decoders on the Protection Paladin's packets (docs/superpowers/plans/2026-12-06-prot-paladin-s6b.md).
+const PAL = 0x000000000000006bn, PAL_DUMMY = 0xf130007a9a000101n, PAL_NPC = 0xf130008056000102n;
+
+test("SMSG_ATTACKERSTATEUPDATE: the NPC's swing at the paladin, partly blocked (HITINFO_BLOCK, VICTIMSTATE_HIT; U l.6757–6762, l.1881–1915)", () => {
+  // hit info NORMALSWING2 0x2 | BLOCK, attacker, target, damage, overkill 0, one part (school 1, f32, u32), state HIT, 0, 0, blocked
+  const bytes = [...u32(0x2 | 0x2000), ...packed(PAL_NPC), ...packed(PAL), ...u32(57), ...u32(0), 1, ...u32(1), ...f32(57), ...u32(57), 1, ...u32(0), ...u32(0), ...u32(130)];
+  const d = decodeAttackerStateUpdate(hex(bytes));
+  assert.deepEqual([d.outcome, d.damage, d.blocked, d.absorbed, d.attacker, d.target], ["block", 57, 130, 0, PAL_NPC, PAL]);
+});
+
+test("SMSG_ATTACKERSTATEUPDATE: a full block (VICTIMSTATE_BLOCKS, damage 0) and a block with Ardent Defender's absorb (HITINFO_PARTIAL_ABSORB)", () => {
+  const full = [...u32(0x2 | 0x2000), ...packed(PAL_NPC), ...packed(PAL), ...u32(0), ...u32(0), 1, ...u32(1), ...f32(0), ...u32(0), 5, ...u32(0), ...u32(0), ...u32(187)];
+  const f = decodeAttackerStateUpdate(hex(full));
+  assert.deepEqual([f.outcome, f.damage, f.blocked], ["block", 0, 187]);
+  const absorbed = [...u32(0x2 | 0x40 | 0x2000), ...packed(PAL_NPC), ...packed(PAL), ...u32(40), ...u32(0), 1, ...u32(1), ...f32(40), ...u32(40), ...u32(10), 1, ...u32(0), ...u32(0), ...u32(120)];
+  const a = decodeAttackerStateUpdate(hex(absorbed));
+  assert.deepEqual([a.outcome, a.damage, a.absorbed, a.blocked], ["block", 40, 10, 120]);
+});
+
+test("SMSG_AURA_UPDATE: Holy Shield's charges and Holy Vengeance's stacks share the one byte (SA l.211–213)", () => {
+  const shield = [...packed(PAL), 3, ...u32(48952), 0x01 | 0x08 | 0x20, 80, 7, ...u32(10_000), ...u32(9_800)];
+  assert.deepEqual(decodeAuraUpdate(hex(shield)).auras, [{ slot: 3, spell: 48952, flags: 0x29, level: 80, stacks: 7, caster: PAL, maxDuration: 10_000, duration: 9_800 }]);
+  const vengeance = [...packed(PAL_DUMMY), 9, ...u32(31803), 0x01 | 0x20, 80, 4, ...packed(PAL), ...u32(15_000), ...u32(15_000)];
+  assert.deepEqual(decodeAuraUpdate(hex(vengeance)).auras, [{ slot: 9, spell: 31803, flags: 0x21, level: 80, stacks: 4, caster: PAL, maxDuration: 15_000, duration: 15_000 }]);
+});
+
+test("SMSG_SPELLNONMELEEDAMAGELOG: Shield of Righteousness blocked, and a seal crit (U l.6534–6547)", () => {
+  const sor = [...packed(PAL_NPC), ...packed(PAL), ...u32(61411), ...u32(2100), ...u32(0), 2, ...u32(0), ...u32(0), 0, 0, ...u32(160), ...u32(0x0), 0];
+  assert.deepEqual(decodeSpellNonMeleeDamageLog(hex(sor)), { target: PAL_NPC, caster: PAL, spell: 61411, damage: 2100, overkill: 0, school: 2, absorbed: 0, resisted: 0, physical: 0, blocked: 160, hitInfo: 0, crit: false });
+  const seal = [...packed(PAL_DUMMY), ...packed(PAL), ...u32(42463), ...u32(880), ...u32(0), 2, ...u32(0), ...u32(0), 0, 0, ...u32(0), ...u32(0x2), 0];
+  assert.equal(decodeSpellNonMeleeDamageLog(hex(seal)).crit, true);
+});
+
+test("SMSG_PERIODICAURALOG: a Holy Vengeance tick and Divine Plea's OBS_MOD_POWER mana (U l.6647–6666)", () => {
+  const tick = [...packed(PAL_DUMMY), ...packed(PAL), ...u32(31803), ...u32(1), ...u32(3), ...u32(410), ...u32(0), ...u32(2), ...u32(0), ...u32(0), 0];
+  assert.deepEqual(decodePeriodicAuraLog(hex(tick)).entry, { kind: "damage", aura: 3, damage: 410, overkill: 0, school: 2, absorbed: 0, resisted: 0, crit: false });
+  const plea = [...packed(PAL), ...packed(PAL), ...u32(54428), ...u32(1), ...u32(21), ...u32(0), ...u32(454)];
+  assert.deepEqual(decodePeriodicAuraLog(hex(plea)).entry, { kind: "energize", aura: 21, power: 0, amount: 454 });
+});
+
+test("SMSG_SPELLENERGIZELOG and SMSG_SPELLHEALLOG: Spiritual Attunement's mana, Ardent Defender's heal (U l.8152–8167, l.8188–8192)", () => {
+  assert.deepEqual(decodeSpellEnergizeLog(hex([...packed(PAL), ...packed(PAL), ...u32(31786), ...u32(0), ...u32(212)])), { target: PAL, caster: PAL, spell: 31786, power: 0, amount: 212 });
+  assert.deepEqual(decodeSpellHealLog(hex([...packed(PAL), ...packed(PAL), ...u32(66235), ...u32(10_651), ...u32(0), ...u32(0), 0, 0])),
+    { target: PAL, caster: PAL, spell: 66235, heal: 10_651, overheal: 0, absorbed: 0, crit: false });
+});

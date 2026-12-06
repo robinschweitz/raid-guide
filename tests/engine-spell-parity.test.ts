@@ -4,6 +4,7 @@ import { castSpeedOf, castTimeOf, critDamage, damageDone, damageTaken, effectVal
 import { EFFECT, spellInfo, type SpellInfo } from "../src/engine/spells/data.ts";
 import { AURA } from "../src/engine/spells/mods.ts";
 import { createRng } from "../src/engine/rng.ts";
+import { createWorld } from "../src/engine/world.ts";
 import { castTriggered, queueTime, tick } from "../src/engine/spells/cast.ts";
 import { casterState } from "../src/engine/spells/runner.ts";
 import type { Unit } from "../src/engine/types.ts";
@@ -14,6 +15,8 @@ import { beforeResist, damageOf, EXACT, logRows, num, Replay, spellOf, STATS, Vi
 // check is exact; the one statistical part is whether the rolls reached the ends of a range.
 
 const stats = new View(STATS);
+/** The damage done reads a world only for the victim's creature type (MOD_DAMAGE_DONE_VERSUS), which no aura of the mage has. */
+const WORLD = createWorld({ seed: 1, difficulty: "10n" });
 const exact = new View(EXACT);
 const f = Math.fround;
 const KIT_DIRECT = [42833, 42891, 42859, 42873, 55362] as const;
@@ -33,7 +36,7 @@ function schoolDamage(spell: SpellInfo) {
 function hitOf(mage: Unit, dummy: Unit, spell: SpellInfo, points: number): number {
   const e = schoolDamage(spell);
   const value = effectValue(mage, spell, { ...e, dieSides: 0 }, createRng(1), undefined, points);
-  return damageTaken(mage, dummy, spell, damageDone(mage, dummy, spell, e.i, Math.max(0, value), "direct"), "direct");
+  return damageTaken(mage, dummy, spell, damageDone(WORLD, mage, dummy, spell, e.i, Math.max(0, value), "direct"), "direct");
 }
 /** The rolls of a spell: base points … base points + DieSides − 1 (characters.json's points hold the +1, SI l.433–448). */
 function rollsOf(spell: SpellInfo): [number, number] {
@@ -85,7 +88,7 @@ for (const spell of KIT_DIRECT) {
 function tickOf(mage: Unit, dummy: Unit, spell: SpellInfo, crit: boolean): number {
   const e = spell.effects.find((x) => x.aura === AURA.PERIODIC_DAMAGE)!;
   const value = effectValue(mage, spell, { ...e, dieSides: 0 }, createRng(1), undefined, e.points);
-  const tick = damageTaken(mage, dummy, spell, damageDone(mage, dummy, spell, e.i, value, "dot"), "dot");
+  const tick = damageTaken(mage, dummy, spell, damageDone(WORLD, mage, dummy, spell, e.i, value, "dot"), "dot");
   return crit ? critDamage(mage, dummy, spell, tick) : tick;
 }
 

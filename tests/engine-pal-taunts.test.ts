@@ -56,7 +56,7 @@ test("Righteous Defense: refused at a friend no creature attacks (PAL l.1145–1
   assert.equal(canCast(world, pal, { spell: RIGHTEOUS_DEFENSE, target: friend.id }, 0), "target");
 });
 
-test("Righteous Defense: 31790 at 3 of the friend's 4 attackers, picked from the caster's stream (SE l.738–766); effect 1's on the paladin himself (PAL l.1158–1163)", () => {
+test("Righteous Defense: 31790 at 3 of the friend's 4 attackers, picked from the caster's stream (SE l.738–766); effect 1's cast at the paladin himself fails (PAL l.1158–1163, S l.6097–6106)", () => {
   const { world, pal, dummy, friend, systems } = labWith((id) => [{ spell: RIGHTEOUS_DEFENSE, target: id }], 1);
   const others = [secondDummy(world, { x: 3, y: 4 }), secondDummy(world, { x: 3, y: 6 }), secondDummy(world, { x: 3, y: 8 })];
   for (const c of [dummy, ...others]) addThreat(c, friend, 1000, { ignoreModifiers: true });
@@ -65,5 +65,8 @@ test("Righteous Defense: 31790 at 3 of the friend's 4 attackers, picked from the
   const creatures = new Set([dummy, ...others].map((c) => c.id));
   const tried = eventsOf(world.events, "spell").filter((e) => e.spell === RD_TAUNT && creatures.has(e.target!)).map((e) => e.target);
   assert.equal(new Set(tried).size, 3);
-  assert.ok(pal.auras.some((a) => a.spell === RD_TAUNT), "effect 1's 31790 on the paladin");
+  // Effect 1's CastSpell of 31790 at himself fails its explicit target check (an enemy spell at a friend; S6b's defense capture: SMSG_CAST_FAILED
+  // 31790 result 27 and no aura on him).
+  assert.ok(!pal.auras.some((a) => a.spell === RD_TAUNT), "no 31790 on the paladin");
+  assert.ok(!eventsOf(world.events, "spell").some((e) => e.spell === RD_TAUNT && e.target === pal.id), "no 31790 cast at the paladin");
 });

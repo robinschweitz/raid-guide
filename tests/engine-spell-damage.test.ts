@@ -5,11 +5,14 @@ import { spellInfo, type SpellInfo } from "../src/engine/spells/data.ts";
 import { applyModF, OP } from "../src/engine/spells/mods.ts";
 import { sheetOf } from "../src/engine/character/sheet.ts";
 import { createRng } from "../src/engine/rng.ts";
+import { createWorld } from "../src/engine/world.ts";
 import type { Unit } from "../src/engine/types.ts";
 
 const f = Math.fround;
 const base = { pos: { x: 0, y: 0 }, facing: 0, combatReach: 1.5, runSpeed: 7, hp: 1000000, maxHp: 1000000, alive: true, target: null, move: { kind: "none" as const }, threat: [], auras: [], cast: null, swingAt: 0, ai: {} };
 const mage = (): Unit => ({ ...base, id: 0, kind: "player", name: "M", cls: "mage", role: "ranged", level: 80, sheet: sheetOf({ cls: "mage", role: "ranged", race: 7, icc: false, enhancements: false }) });
+/** The damage done reads a world only for the victim's creature type (MOD_DAMAGE_DONE_VERSUS), which no aura of the mage has. */
+const WORLD = createWorld({ seed: 1, difficulty: "10n" });
 const boss = (): Unit => ({ ...base, id: 1, kind: "boss", name: "Dummy", level: 83 });
 /** Fireball with changed fields, as a spell the data does not have. */
 const fireballWith = (id: number, cast: Partial<SpellInfo["cast"]>, attributes?: number): SpellInfo => {
@@ -52,25 +55,25 @@ test("damage done (U l.8536–8708): (value + the spell power share) × done mod
   const share = spellPowerShare(m, s, 0, "direct");
   // Playing with Fire: MOD_DAMAGE_PERCENT_DONE +3 % on all magic schools; Molten Fury only below 35 %.
   const expected = Math.trunc(applyModF(m, s, OP.DAMAGE, f(f(1000 + share) * PLAYING_WITH_FIRE)));
-  assert.equal(damageDone(m, boss(), s, 0, 1000, "direct"), expected);
+  assert.equal(damageDone(WORLD, m, boss(), s, 0, 1000, "direct"), expected);
 });
 
 test("Molten Fury: +12 % below CountPctFromMaxHealth(35) (U l.8281–8287, Unit.h l.1130)", () => {
-  const m = mage(), s = spellInfo(42833), full = damageDone(m, boss(), s, 0, 1000, "direct");
-  assert.ok(Math.abs(damageDone(m, { ...boss(), hp: 300000 }, s, 0, 1000, "direct") / full - 1.12) < 0.002);
-  assert.equal(damageDone(m, { ...boss(), hp: 350000 }, s, 0, 1000, "direct"), full, "350000 of 1000000 is not below 35 %");
-  assert.ok(damageDone(m, { ...boss(), hp: 349999 }, s, 0, 1000, "direct") > full);
+  const m = mage(), s = spellInfo(42833), full = damageDone(WORLD, m, boss(), s, 0, 1000, "direct");
+  assert.ok(Math.abs(damageDone(WORLD, m, { ...boss(), hp: 300000 }, s, 0, 1000, "direct") / full - 1.12) < 0.002);
+  assert.equal(damageDone(WORLD, m, { ...boss(), hp: 350000 }, s, 0, 1000, "direct"), full, "350000 of 1000000 is not below 35 %");
+  assert.ok(damageDone(WORLD, m, { ...boss(), hp: 349999 }, s, 0, 1000, "direct") > full);
 });
 
 test("IGNORE_CASTER_MODIFIERS: no done mods, no spell power, no spell mods (U l.8541, SI l.1356)", () => {
   const m = mage(), s = fireballWith(42833, { attributesEx: ex(3, 0x20000000) });
-  assert.equal(damageDone(m, boss(), s, 0, 1000, "direct"), 1000);
+  assert.equal(damageDone(WORLD, m, boss(), s, 0, 1000, "direct"), 1000);
   assert.equal(castTimeOf(m, s), Math.trunc(f(3500 * castSpeedOf(m))));
 });
 
 test("a spell of damage class NONE without a bonus row: value × done mods only (U l.8681–8686)", () => {
   const s = fireballWith(1, { dmgClass: 0 });
-  assert.equal(damageDone(mage(), boss(), s, 0, 1000, "direct"), Math.trunc(f(1000 * PLAYING_WITH_FIRE)));
+  assert.equal(damageDone(WORLD, mage(), boss(), s, 0, 1000, "direct"), Math.trunc(f(1000 * PLAYING_WITH_FIRE)));
 });
 
 test("damage taken on a dummy without auras is the damage (U l.8710–8810)", () => {
@@ -126,7 +129,7 @@ test("not built yet: each is an error, not a silent skip", () => {
   assert.throws(() => castTimeOf(m, fireballWith(42833, {}, fb.attributes | 0x2)), /ranged-slot/);
   assert.throws(() => castTimeOf(m, fireballWith(42833, { dmgClass: 3 })), /ranged cast times/);
   assert.throws(() => powerCostOf(m, fireballWith(42833, { powerType: 1 })), /power type 1/);
-  assert.throws(() => damageDone(m, boss(), fireballWith(42833, { attributesEx: ex(6, 0x20000000) }), 0, 1000, "direct"), /IGNORE_CASTER_DAMAGE_MODIFIERS/);
+  assert.throws(() => damageDone(WORLD, m, boss(), fireballWith(42833, { attributesEx: ex(6, 0x20000000) }), 0, 1000, "direct"), /IGNORE_CASTER_DAMAGE_MODIFIERS/);
   // MOD_COOLDOWN (aura 196, P l.11176) on the caster.
   const cd = mage();
   cd.sheet!.auraEffects.push({ spell: 42833, i: 0, aura: 196, amount: -1, misc: 0, miscB: 0 });

@@ -10,13 +10,14 @@
 // server has a float can move a truncation by one point (Fireball's spell power share at 1500: 1724 in
 // doubles, the server's 1725).
 
-import type { Unit } from "../types.ts";
+import type { Unit, World } from "../types.ts";
 import { range, type Rng } from "../rng.ts";
 import { ATTR, AURA_EFFECTS, bonusOf, DISPEL, DMG_CLASS, effectPoints, hasAttr, POWER, recordHasAttr, recordOf, threatPctOf, type EffectData, type SpellInfo, type SpellRecord } from "./data.ts";
 import { addPct, applyModF, auraEffectsOf, auraProductF, auraSum, AURA, heldAmount, isAffected, OP, schoolThreatFactor, spellMod, type AuraEffectView, type CastContext } from "./mods.ts";
 import { defensiveOfAura } from "../defensiveTable.ts";
 import { MODEL_DEFENSIVES } from "../defensiveModels.ts";
 import { totalAttackPower } from "../character/sheet.ts";
+import { creatureTypeMask } from "./melee.ts";
 
 const f = Math.fround;
 
@@ -119,12 +120,14 @@ export function calcValue(caster: Unit | null, record: SpellRecord & { id: numbe
  * The equipped-item filter of MOD_DAMAGE_PERCENT_DONE (U l.8238–8256) is built for the sheet's passive auras (below).
  * The Death Knight's Improved Icy Touch (U l.8519–8524) is built; Glacier Rot (l.8526–8529) is an error. The paladin's Judgement of
  * Vengeance (l.8463–8479) is built (S6a Task 4).
- * Not built, as no kit spell or aura meets them: MOD_DAMAGE_DONE_VERSUS (creature types, U l.8259),
- * _VERSUS_AURASTATE (U l.8266), the other classes' scripted cases, Ice Lance, Torment the Weak (needs a
- * snared target, U l.8424–8428).
+ * MOD_DAMAGE_DONE_VERSUS (U l.8258–8262): the product of the caster's auras whose creature-type mask holds the victim's type
+ * (Crusade's +3 % against humanoids, demons, undead and elementals, Spell.dbc 31868 effect 0 misc 108; S6b found it missing: every holy
+ * hit at the humanoid NPC 32854 3 % low), after MOD_DAMAGE_PERCENT_DONE.
+ * Not built, as no kit spell or aura meets them: _VERSUS_AURASTATE (U l.8266), the other classes' scripted cases, Ice Lance, Torment
+ * the Weak (needs a snared target, U l.8424–8428).
  * Every one of these filters calls ValidateAttribute6SpellDamageMods (U l.8245, l.8263, l.8269, l.8278).
  */
-function pctDone(caster: Unit, victim: Unit, spell: SpellInfo, kind: "direct" | "dot"): number {
+function pctDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, kind: "direct" | "dot"): number {
   if (hasAttr(spell, ATTR.IGNORE_CASTER_MODIFIERS)) return 1;
   // An aura needing an item (U l.8238–8256): none for a spell needing none when the aura is physical and lacks
   // SPELL_ATTR5_AURA_AFFECTS_NOT_JUST_REQ_EQUIPPED_ITEM (Two-Handed Weapon Specialization on a spell, l.8239–8243);
@@ -137,6 +140,11 @@ function pctDone(caster: Unit, victim: Unit, spell: SpellInfo, kind: "direct" | 
     return true;
   };
   let mod = auraProductF(caster, AURA.MOD_DAMAGE_PERCENT_DONE, keep);
+  // The victim's type is read only for a caster with such an aura (the product of none is 1).
+  if (auraEffectsOf(caster).some((e) => e.aura === AURA.MOD_DAMAGE_DONE_VERSUS)) {
+    const typeMask = creatureTypeMask(world, victim);
+    mod = f(mod * auraProductF(caster, AURA.MOD_DAMAGE_DONE_VERSUS, (e) => (e.misc & typeMask) !== 0 && validateAttribute6(spell, kind)));
+  }
   const healthless35 = victim.alive && victim.hp < Math.trunc(f(f(victim.maxHp * 35) / 100));
   for (const e of auraEffectsOf(caster))
     if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 4919 || e.misc === 4920) && healthless35 && validateAttribute6(spell, kind)) mod = addPct(mod, e.amount);
@@ -238,7 +246,7 @@ export function spellPowerShare(caster: Unit, spell: SpellInfo, index: number, k
  * The attack-power coefficients are built (U l.8654–8680, apCoeffMod). Left out: MOD_FLAT_SPELL_DAMAGE_VERSUS (creature
  * types, U l.8573) and the class-script flat bonuses (U l.8579–8600), which no kit aura has.
  */
-export function damageDone(caster: Unit, victim: Unit, spell: SpellInfo, index: number, value: number, kind: "direct" | "dot", stack = 1, ctx?: CastContext): number {
+export function damageDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, index: number, value: number, kind: "direct" | "dot", stack = 1, ctx?: CastContext): number {
   if (hasAttr(spell, ATTR.IGNORE_CASTER_MODIFIERS)) return value;
   const row = bonusOf(spell.id);
   // spell_bonus_data's attack-power coefficients (U l.8654–8680): int32(coefficient × stack × ApCoeffMod × (the victim's
@@ -256,7 +264,7 @@ export function damageDone(caster: Unit, victim: Unit, spell: SpellInfo, index: 
     const ap = f(auraSum(victim, MELEE_ATTACK_POWER_ATTACKER_BONUS) + totalAttackPower(caster.sheet));
     apShare = Math.trunc(f(f(f(f(apCoefficient) * stack) * scripted.mod) * ap));
   }
-  const done = pctDone(caster, victim, spell, kind);
+  const done = pctDone(world, caster, victim, spell, kind);
   // A class-NONE spell without a row (U l.8682–8684): (pdamage + DoneTotal) × DoneTotalMod.
   if (!row && spell.cast.dmgClass === DMG_CLASS.NONE) return Math.max(0, Math.trunc(f(f(value + scripted.flat) * done)));
   // DoneTotal: the scripts' flat part (l.8639), the AP share (l.8673–8676) and the spell power share (l.8699), int32 sums.

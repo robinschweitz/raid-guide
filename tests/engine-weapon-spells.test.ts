@@ -71,7 +71,7 @@ test("the melee spell's crit: PLAYER_CRIT_PERCENTAGE + school crit, the CRITICAL
 });
 
 test("the AP coefficient: spell_bonus_data's ap_bonus × the total attack power, int32, before the done percent (U l.8665–8673)", (t) => {
-  const { dk, dummy } = dkLab(() => null, { enable: true });
+  const { world, dk, dummy } = dkLab(() => null, { enable: true });
   // A frost-school spell of family 15 with Icy Touch's row (ap_bonus 0.1) and one without a coefficient.
   const fireball = recordOf(42833)!;
   for (const [id, ap] of [[990801, 0.1], [990802, 0]] as const) {
@@ -80,8 +80,8 @@ test("the AP coefficient: spell_bonus_data's ap_bonus × the total attack power,
   const share = Math.trunc(f(f(f(0.1 * 1) * 1) * totalAttackPower(dk.sheet!)));
   // Black Ice 49661 (MOD_DAMAGE_PERCENT_DONE +4, frost and shadow) is the premade's only frost done percent.
   const done = f(1 + f(f(4) / 100));
-  assert.equal(damageDone(dk, dummy, spellInfo(990801), 0, 1000, "direct"), Math.trunc(applyModF(dk, spellInfo(990801), OP.DAMAGE, f(f(1000 + share) * done))));
-  assert.equal(damageDone(dk, dummy, spellInfo(990802), 0, 1000, "direct"), Math.trunc(applyModF(dk, spellInfo(990802), OP.DAMAGE, f(1000 * done))));
+  assert.equal(damageDone(world, dk, dummy, spellInfo(990801), 0, 1000, "direct"), Math.trunc(applyModF(dk, spellInfo(990801), OP.DAMAGE, f(f(1000 + share) * done))));
+  assert.equal(damageDone(world, dk, dummy, spellInfo(990802), 0, 1000, "direct"), Math.trunc(applyModF(dk, spellInfo(990802), OP.DAMAGE, f(1000 * done))));
   assert.equal(bonusOf(990801)!.ap, 0.1);
 });
 

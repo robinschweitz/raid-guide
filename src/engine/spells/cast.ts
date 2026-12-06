@@ -625,7 +625,7 @@ export function targetKind(spell: SpellInfo): "caster" | "explicit" | "chain" | 
  * immune to some effects only has lost them from its effect mask (selectTargets, AddUnitTarget S l.2413–2416) and rolls as any.
  * Evade and reflection are not built (no target here has them).
  */
-function rollHit(world: World, rng: Rng, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext): HitResult {
+export function rollHit(world: World, rng: Rng, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext): HitResult {
   if (isImmuneToSpell(world, target, spell)) return "immune";
   if (target === caster || (isPositiveSpell(spell) && !isAttackable(world, target))) return "hit";
   switch (spell.cast.dmgClass) {
@@ -669,7 +669,7 @@ const inMask = (mask: number | undefined, e: EffectData): boolean => mask === un
  * then the crit roll, for every hit target (l.8761–8766), at chance 0 for a spell that cannot crit (U l.8903, l.8989); a
  * melee spell's chance is melee.ts meleeSpellCritChance. The area auras (IsAreaAuraEffect) are not built (checkEffects).
  */
-function launchDamage(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext, rng: Rng, amounts: Record<number, number> | undefined,
+export function launchDamage(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext, rng: Rng, amounts: Record<number, number> | undefined,
   launched: number, targets: number, multipliers: Record<number, number> | null, at: number, mask?: number): { damage: number; heal: number; crit: boolean; rolled?: number } {
   let damage = 0, heal = 0;
   const out: { rolled?: number } = {};
@@ -689,7 +689,7 @@ function launchDamage(world: World, caster: Unit, target: Unit, spell: SpellInfo
       // EffectSchoolDMG's paladin family additions, before the done bonus (SE l.636–671, l.677–684; S6a Task 6).
       if (spell.family === 10 && (spell.familyFlags[1]! & 0x00040000)) value += hammerOfTheRighteousBonus(caster, spell);
       else if (spell.family === 10 && (spell.familyFlags[1]! & 0x00100000)) value += shieldOfRighteousnessBonus(caster, spell);
-      const done = damageDone(caster, target, spell, e.i, Math.max(0, value), "direct", 1, ctx);
+      const done = damageDone(world, caster, target, spell, e.i, Math.max(0, value), "direct", 1, ctx);
       d = damageTaken(caster, target, spell, done, "direct");
     } else if (e.i === lastWeapon) d = weaponEffectDamage(world, caster, target, spell, ctx, rng, amounts);
     if (d > 0 && (isTargetingArea(e) || ((e.chain ?? 0) > 1 && spell.cast.dmgClass !== DMG_CLASS.MAGIC))) {
@@ -1405,7 +1405,7 @@ export function procTriggerDamage(world: World, holder: Unit, target: Unit, spel
   if ((spell.school & 1) && (spell.cast.dmgClass === DMG_CLASS.MELEE || spell.cast.dmgClass === DMG_CLASS.RANGED))
     throw new Error(`spell ${spell.id}: a physical PROC_TRIGGER_DAMAGE (its armour and block, U l.1532–1552) is not built`);
   const rng = unitRng(world, holder);
-  const done = damageDone(holder, target, spell, i, amount, "direct");
+  const done = damageDone(world, holder, target, spell, i, amount, "direct");
   const damage = damageTaken(holder, target, spell, done, "direct");
   if (damage <= 0) return;
   const resisted = rollResist(rng, damage, holder.level, target.level, 0);
@@ -1596,7 +1596,7 @@ function areaDamageTick(world: World, caster: Unit, target: Unit, area: AreaAura
   const ctx: CastContext = { spell: spell.id, applied: [] };
   if (rollHit(world, rng, caster, target, spell, ctx) !== "hit") return;
   if (spell.school & 1) throw new Error(`spell ${spell.id}: a physical persistent area's tick (its armour, SAE l.6378–6383) is not built`);
-  let damage = damageTaken(caster, target, spell, damageDone(caster, target, spell, area.effect, Math.max(0, area.amount), "dot", 1), "dot");
+  let damage = damageTaken(caster, target, spell, damageDone(world, caster, target, spell, area.effect, Math.max(0, area.amount), "dot", 1), "dot");
   const critPct = auraEffectsOf(caster).some((x) => x.aura === AURA.ABILITY_PERIODIC_CRIT && isAffected(spell, x.family, x.classMask)) ? critDoneChance(caster, spell) : 0;
   const crit = rollChance(rng, critPct);
   if (crit) damage = critDamage(caster, target, spell, damage);

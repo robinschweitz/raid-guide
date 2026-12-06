@@ -36,7 +36,7 @@ test("a disease's tick: its base (level × RealPointsPerLevel) + ap_dot_bonus 0.
   const e = spellInfo(BLOOD_PLAGUE).effects[0]!;
   const value = effectValue(dk, spellInfo(BLOOD_PLAGUE), e, unitRng(world, dk));
   assert.equal(value, Math.trunc(f(79 * f(0.394))));
-  assert.equal(plague.periodic!.amount, damageDone(dk, dummy, spellInfo(BLOOD_PLAGUE), 0, value, "dot"));
+  assert.equal(plague.periodic!.amount, damageDone(world, dk, dummy, spellInfo(BLOOD_PLAGUE), 0, value, "dot"));
   // Epidemic's +6 s: 21 s, 7 ticks of 3 s.
   assert.deepEqual([plague.until - plague.since!, plague.periodic!.every, plague.periodic!.total], [21_000, 3000, 7]);
 });
@@ -47,11 +47,11 @@ test("Icy Touch: 227–245 + 0.1 × AP, Improved Icy Touch's +15 % (U l.8519–8
   assert.ok(hit.amount > 0);
   // A plain hit (no crit, no partial resist) lies between the smallest and the largest roll, done and taken.
   const spell = spellInfo(ICY_TOUCH);
-  const [min, max] = [227, 245].map((v) => damageTaken(dk, dummy, spell, damageDone(dk, dummy, spell, 0, v, "direct"), "direct"));
+  const [min, max] = [227, 245].map((v) => damageTaken(dk, dummy, spell, damageDone(world, dk, dummy, spell, 0, v, "direct"), "direct"));
   void hit;
   // The done percent: the sheet's frost MOD_DAMAGE_PERCENT_DONE (Black Ice) × Improved Icy Touch's 1.15.
   const blackIce = dk.sheet!.auraEffects.filter((e) => e.aura === 79 && (e.misc & 16) !== 0).reduce((m, e) => m * (1 + e.amount / 100), 1);
-  const slope = (damageDone(dk, dummy, spell, 0, 100_000, "direct") - damageDone(dk, dummy, spell, 0, 0, "direct")) / 100_000;
+  const slope = (damageDone(world, dk, dummy, spell, 0, 100_000, "direct") - damageDone(world, dk, dummy, spell, 0, 0, "direct")) / 100_000;
   assert.ok(Math.abs(slope - blackIce * 1.15) < 1e-4, `${slope} against ${blackIce} × 1.15`);
   for (let seed = 1; seed <= 60; seed++) {
     const lab = dkLab(castSequence([ICY_TOUCH]), { seed, enable: true });
