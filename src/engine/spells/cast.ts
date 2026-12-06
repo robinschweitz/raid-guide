@@ -28,7 +28,7 @@ import { checkCritBuilt, critChance, critDoneChance, missChance, rollChance, rol
 import { castSpeedOf, cooldownOf, critDamage, damageDone, damageTaken, effectValue, threatOf } from "./damage.ts";
 import { applyAura, checkAuraBuilt, PERIODIC_HASTE, removeSpellMods } from "./auras.ts";
 import { critHeal, healBySpell, healTick, launchHeal } from "./heal.ts";
-import { isPositiveSpell, procCast, procFinish, procFlagsOf, procHit, procPeriodic } from "./procs.ts";
+import { isPositiveSpell, itemProcsOfSpell, procCast, procFinish, procFlagsOf, procHit, procPeriodic } from "./procs.ts";
 import { auraScripts, castHooks, checkScriptCast, inScript, outsideScripts, requireScript, spellScripts } from "./hooks.ts";
 import { casterState, missilesOf, type CasterState, type Missile, type Queued } from "./state.ts";
 import { hasInArc } from "./meleeTable.ts";
@@ -82,6 +82,8 @@ export function travelTime(caster: Unit, target: Unit, spell: SpellInfo): number
 
 /** SPELL_AURA_MOD_TAUNT (SAD l.74); CR_DEFENSE_SKILL, CR_DODGE, CR_PARRY, CR_BLOCK (Unit.h l.232–235) as MOD_RATING's misc bits. */
 const MOD_TAUNT = 11, AVOIDANCE_RATINGS = (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4);
+/** CR_CRIT_MELEE, _RANGED, _SPELL 8–10 and CR_HASTE_MELEE, _RANGED, _SPELL 17–19 (Unit.h l.232–255): the ratings character/held.ts folds. */
+const HELD_RATINGS = (0b111 << 8) | (0b111 << 17);
 
 /** The effect types the runner builds (S1b: + ENERGIZE, TRIGGER_SPELL; POWER_BURN through its script). */
 /** (S2a1: + the weapon-damage effects, SE l.3545–3897; S2a2: + HEAL and HEAL_PCT, heal.ts; PERSISTENT_AREA_AURA, area.ts; ATTACK_ME, threat.ts.) */
@@ -114,6 +116,10 @@ const ONLY_IN_SPELLBOOK_UNTIL_LEARNED = { ex: 7, bit: 0x00010000 };
  * MOD_RATING 189 (S2a2, the relic's Precognition 71229): held, only of the defence, dodge, parry and block ratings
  * (AVOIDANCE_RATINGS, checkEffects), which only combat.ts rollMelee would read in a fight, from the sheet: its guard
  * throws while one is held (S2c's exact chances read them). The sheet holds the passive ratings.
+ * MOD_RATING of crit and haste (HELD_RATINGS; Deathbringer's Will's 71491, 71492, S12a2 Task 10): folded into the sheet by
+ * character/held.ts.
+ * TRANSFORM 56 (Deathbringer's Will's buffs, S12a2 Task 10): HandleAuraTransform (SAE l.2311) changes the display only: display-only
+ * on the server too, so held and inert in the engine, not built behaviour [Fable, 6 Dec 2026, Q2].
  * S2a2's defensives (Task 11):
  * - MOD_INCREASE_HEALTH 34 (Vampiric Blood): auras.ts applyAura and combat.ts removeAuraEntry (HandleAuraModIncreaseHealth
  *   SAE l.4484–4509);
@@ -169,13 +175,17 @@ const ONLY_IN_SPELLBOOK_UNTIL_LEARNED = { ex: 7, bit: 0x00010000 };
  */
 export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMMY, AURA.ADD_FLAT_MODIFIER, AURA.ADD_PCT_MODIFIER, AURA.MOD_ATTACKER_SPELL_CRIT_CHANCE,
   AURA.MOD_DAMAGE_DONE, AURA.OBS_MOD_HEALTH, AURA.OBS_MOD_POWER, AURA.PERIODIC_TRIGGER_SPELL, AURA.MOD_CASTING_SPEED_NOT_STACK, AURA.MOD_DAMAGE_PERCENT_DONE,
-  AURA.MOD_HEALING_DONE, 138, 140, MOD_TAUNT, AURA.MOD_RATING, AURA.MOD_INCREASE_HEALTH, 118, AURA.MOD_DAMAGE_PERCENT_TAKEN, 77, AURA.MOD_THREAT,
+  AURA.MOD_HEALING_DONE, 138, 140, MOD_TAUNT, AURA.MOD_RATING, 56, AURA.MOD_INCREASE_HEALTH, 118, AURA.MOD_DAMAGE_PERCENT_TAKEN, 77, AURA.MOD_THREAT,
   AURA.MOD_BASE_RESISTANCE_PCT, AURA.CONVERT_RUNE, AURA.MOD_STAT, PERIODIC_HEAL, PERIODIC_ENERGIZE, REDUCE_PUSHBACK, AURA.PROC_TRIGGER_SPELL, AURA.MOD_POWER_REGEN,
   AURA.MOD_SPELL_CRIT_CHANCE, AURA.MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE, 92, 191, 99,
   AURA.MOD_BLOCK_PERCENT, AURA.MOD_DODGE_PERCENT, AURA.MOD_PARRY_PERCENT, AURA.MOD_SHIELD_BLOCKVALUE, AURA.MOD_SHIELD_BLOCKVALUE_PCT, 43, 33, 12, AURA.SCHOOL_ABSORB, 81, 27, 283, 225, 235, AURA.MOD_POWER_COST_SCHOOL_PCT,
   AURA.MOD_INCREASE_ENERGY_PERCENT, AURA.MOD_RESISTANCE,
   // held.ts folds them, S12a2 Task 1.
-  AURA.MOD_RESISTANCE_PCT, AURA.MOD_TOTAL_STAT_PERCENTAGE]);
+  AURA.MOD_RESISTANCE_PCT, AURA.MOD_TOTAL_STAT_PERCENTAGE,
+  // MOD_DAMAGE_FROM_CASTER 271 (Frost Vulnerability 51714, S12a2 Task 5): HandleNoImmediateEffect (SAE l.336); read at the victim from this
+  // caster on the spell's family and class mask by damage.ts damageTaken (SpellDamageBonusTaken U l.8725–8733) and melee.ts
+  // (MeleeDamageBonusTaken U l.10176–10181).
+  AURA.MOD_DAMAGE_FROM_CASTER]);
 
 /**
  * The DUMMY effects whose Spell::EffectDummy (SE l.691–806) does nothing, by "spell:index", each checked: no case of its family
@@ -204,8 +214,11 @@ export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMM
  * - Howling Blast 51411 effect 0 (DUMMY 150 at TARGET_UNIT_TARGET_ENEMY 6): no handler in SpellEffects or spell_dk.cpp (a grep of 51411 and
  *   SPELL_DK_HOWLING_BLAST finds only Rime's cooldown reset of the chain 49184, DK l.2742), no spell_scripts or spell_script_names row for
  *   51411 or 49184 (read 6 Dec 2026; S12a1 Task 6).
+ * - Advantage 70657 effect 1 (DUMMY 6 at TARGET_UNIT_CASTER, the tooltip's number): EffectDummy has no case for it, and a grep of 70657 in
+ *   the server's source finds only the enum SPELL_DK_ADVANTAGE_T10_4P_MELEE, read by the T10 4P's Validate (DK l.91, l.1016; read 6 Dec 2026;
+ *   S12a2 Task 7).
  */
-const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["64859:1", "47804:0", "50842:0", "50842:1", "31980:0", "41637:0", "51425:2", "66974:2", "66953:2", "51411:0"]);
+const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["64859:1", "47804:0", "50842:0", "50842:1", "31980:0", "41637:0", "51425:2", "66974:2", "66953:2", "51411:0", "70657:1"]);
 /** The DUMMY effects whose Spell::EffectDummy case is built (effectHit): Righteous Defense's step 1 (SE l.738–766; S6a Task 8). */
 const DUMMY_BUILT: ReadonlySet<string> = new Set(["31789:0"]);
 
@@ -226,9 +239,10 @@ export function checkEffects(spell: SpellInfo): void {
     && !(states[0] === AURA_STATE.JUDGEMENT && states[1] === 0 && states[2] === 0 && states[3] === 0))
     throw new Error(`spell ${spell.id}: aura states ${states.join(", ")} (CheckCast S l.5997–6001) are not built in the runner`);
   for (const e of spell.effects) {
-    // A held rating other than an avoidance one would change the holder's own rolls, which read the sheet: not built.
-    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_RATING && (e.misc & ~AVOIDANCE_RATINGS) !== 0)
-      throw new Error(`spell ${spell.id} effect ${e.i}: MOD_RATING of the ratings ${e.misc} held in the fight is not built in the runner (the rolls read the sheet)`);
+    // A held rating: the avoidance ones (avoidance.ts) or crit and haste (character/held.ts), not both in one effect; any other is not built.
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_RATING
+      && !((e.misc & ~AVOIDANCE_RATINGS) === 0 || (e.misc & ~HELD_RATINGS) === 0))
+      throw new Error(`spell ${spell.id} effect ${e.i}: MOD_RATING of the ratings ${e.misc} held in the fight is not built in the runner (avoidance.ts, character/held.ts)`);
     // MOD_STAT of one stat is held in the fight: stamina by stamina.ts, the others by character/held.ts (S6a Task 2); all stats at
     // once (−1) is not built.
     if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_STAT && e.misc === -1)
@@ -771,7 +785,7 @@ const inMask = (mask: number | undefined, e: EffectData): boolean => mask === un
  *   effect): int32(m_damage × m_damageMultipliers[i]), whose float starts at 1 and takes × the multiplier after each
  *   target launched before (l.8736–8740). `launched` counts those: a missed target returns before (l.8698–8706), so
  *   it advances no multiplier;
- * then the crit roll, for every hit target (l.8761–8766), at chance 0 for a spell that cannot crit (U l.8903, l.8989); a
+ * then the crit roll, for every hit target (S l.8757–8760: a draw on every launch), at chance 0 for a spell that cannot crit (U l.8903, l.8989); a
  * melee spell's chance is melee.ts meleeSpellCritChance. The area auras (IsAreaAuraEffect) are not built (checkEffects).
  */
 export function launchDamage(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext, rng: Rng, amounts: Record<number, number> | undefined,
@@ -1296,6 +1310,10 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
   // sees it for a spell without damage too.
   const onHit = name !== undefined ? spellScripts[name]?.onHit : undefined;
   const afterHit = name !== undefined ? spellScripts[name]?.afterHit : undefined;
+  // OnHit's crit (S l.2820; SpellScript.onHitCrit): the target's TargetInfo crit, which the heal and the damage read after it (S l.2829); the
+  // launch's own crit roll (launchDamage, S l.8760) stays drawn before it [S12a2 Q1, Fable 6 Dec 2026].
+  const critHook = name !== undefined ? spellScripts[name]?.onHitCrit : undefined;
+  const crit = critHook ? inScript(name!, () => critHook(world, caster, target, spell, t.crit, at)) : t.crit;
   // AfterHit (S l.3087), after the heal or the damage.
   const afterHitHook = (): void => {
     doTriggersOnSpellHit(world, caster, target, spell, at, rng);
@@ -1307,10 +1325,10 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
   if (launchedHeal > 0) {
     if (onHit) throw new Error(`spell ${spell.id}: OnHit of a heal (SetHitHeal) is not built`);
     const healer = auraCaster;
-    const heal = t.crit ? critHeal(healer, spell, launchedHeal, ctx) : launchedHeal;
-    const gain = healBySpell(world, healer, target, spell, heal, t.crit, { at, ...(t.rolled !== undefined ? { rolled: t.rolled } : {}) });
+    const heal = crit ? critHeal(healer, spell, launchedHeal, ctx) : launchedHeal;
+    const gain = healBySpell(world, healer, target, spell, heal, crit, { at, ...(t.rolled !== undefined ? { rolled: t.rolled } : {}) });
     forwardAssistThreat(world, healer, target, f(f(gain * 0.5) * (healer.cls === "paladin" ? 0.5 : 1)), spell, { modifiers: true });
-    procHit(world, healer, target, spell, ctx, { damage: 0, heal, gain, crit: t.crit, miss: false, result: "hit" }, at);
+    procHit(world, healer, target, spell, ctx, { damage: 0, heal, gain, crit, miss: false, result: "hit" }, at);
     afterHitHook();
     return;
   }
@@ -1322,17 +1340,20 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
     let damage: number;
     if (spell.cast.dmgClass === DMG_CLASS.MELEE || spell.cast.dmgClass === DMG_CLASS.RANGED) {
       // The melee and ranged part (melee.ts, U l.1511–1641: CalculateSpellDamageTaken's case for both classes, l.1544–1545).
-      const r = meleeSpellDamageTaken(world, caster, target, spell, launched, t.crit, rng, ctx);
+      const r = meleeSpellDamageTaken(world, caster, target, spell, launched, crit, rng, ctx);
       blocked = r.blocked;
       damage = r.damage;
-    } else damage = t.crit ? critDamage(caster, target, spell, launched, ctx) : launched;
+    } else damage = crit ? critDamage(caster, target, spell, launched, ctx) : launched;
     const resisted = damage > 0 && !(spell.cast.dmgClass === DMG_CLASS.MELEE && spell.school & 1) ? rollResist(rng, damage, caster.level, target.level, 0) : 0;
     const ab = absorbDamage(world, caster, target, damage - resisted, spell.school, spell, "direct", at);
     dealt = ab.damage;
     absorbed = ab.absorbed;
-    strike(world, caster, target, spell, dealt, { ...(t.crit ? { crit: true as const } : {}), ...(resisted ? { resisted } : {}), ...(blocked ? { blocked } : {}), ...(absorbed ? { absorbed } : {}) }, ctx);
+    strike(world, caster, target, spell, dealt, { ...(crit ? { crit: true as const } : {}), ...(resisted ? { resisted } : {}), ...(blocked ? { blocked } : {}), ...(absorbed ? { absorbed } : {}) }, ctx);
   }
-  procHit(world, caster, target, spell, ctx, { damage: dealt, crit: t.crit, miss: false, launched, result: "hit", ...(blocked ? { blocked } : {}), ...(absorbed ? { absorbed } : {}) }, at);
+  procHit(world, caster, target, spell, ctx, { damage: dealt, crit, miss: false, launched, result: "hit", ...(blocked ? { blocked } : {}), ...(absorbed ? { absorbed } : {}) }, at);
+  // Player::CastItemCombatSpell after the HIT procs (S l.2969–2971 with damage, l.2990–2994 without; S12a2 Task 5). The miss and heal paths
+  // call nothing: a miss's hit mask is not NORMAL or CRITICAL, a heal is not this branch.
+  itemProcsOfSpell(world, caster, target, spell, { struck: launched > 0, crit, blocked, absorbed }, at);
   afterHitHook();
 }
 
