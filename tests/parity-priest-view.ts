@@ -235,7 +235,7 @@ type Values = { i: number; health?: number; max?: number; power?: number; maxPow
 function memberState(unit: Unit, powerType: number): CasterState {
   return { gcd: {}, cooldowns: {}, casting: null, lastGcd: null, readyAt: 0, offGcdAt: Infinity, missiles: [], queue: [], eventOffset: 0, lastSpend: -1e9,
     regenAt: 0, regenFraction: 0, log: [], heals: [], powerType, runes: null, powerTickAt: 2000, powerFraction: 0, inCombat: false,
-    melee: initMelee(unit, 0), areas: [], areaAuras: [], passiveTicks: {}, requests: [], spellQueue: [], client: { targeting: null } };
+    melee: initMelee(unit, 0), areas: [], areaAuras: [], passiveTicks: {}, requests: [], spellQueue: [], client: { targeting: null }, autoRepeat: null };
 }
 
 export class PriView {

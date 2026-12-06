@@ -17,7 +17,8 @@ import { addPct, applyModF, auraEffectsOf, auraProductF, auraSum, AURA, heldAmou
 import { defensiveOfAura } from "../defensiveTable.ts";
 import { MODEL_DEFENSIVES } from "../defensiveModels.ts";
 import { totalAttackPower } from "../character/sheet.ts";
-import { creatureTypeMask } from "./melee.ts";
+import { creatureTypeMask, isRangedWeaponSpell, markedForDeath } from "./melee.ts";
+import { attackSpeedOf } from "./swing.ts";
 import { removeAuraEntry } from "../combat.ts";
 import { handlerApplied, type GroupedEffect } from "./stacking.ts";
 
@@ -27,6 +28,7 @@ const f = Math.fround;
 const MOD_COOLDOWN = 196; // SpellAuraDefines.h l.259
 const MOD_MECHANIC_DAMAGE_TAKEN_PERCENT = 255; // SpellAuraDefines.h l.318
 const MELEE_ATTACK_POWER_ATTACKER_BONUS = 165; // SpellAuraDefines.h l.228
+const RANGED_ATTACK_POWER_ATTACKER_BONUS = 127; // SpellAuraDefines.h l.190
 
 /**
  * The cast speed (UNIT_MOD_CAST_SPEED) as a float: from 1.0f, each haste source applies
@@ -157,9 +159,12 @@ function pctDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, kin
     if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 4919 || e.misc === 4920) && healthless35 && validateAttribute6(spell, kind)) mod = addPct(mod, e.amount);
   // The class scripts after IsAffectedOnSpell (U l.8291–8292): Merciless Combat and Tundra Stalker's 7277 (l.8345–8362). No caster holds
   // both a Molten Fury and a 7277 effect, so their order inside the server's one loop (Molten Fury first, per aura) cannot differ.
+  // Marked for Death's 7598–7602 (l.8379–8388; S8a1 Task 4): + its amount while the victim holds a Hunter's Mark (melee.ts markedForDeath).
   for (const e of auraEffectsOf(caster))
-    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && e.misc === 7277 && validateAttribute6(spell, kind) && isAffected(spell, e.family, e.classMask))
-      mod = addPct(mod, classScript7277(victim, e, spell));
+    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 7277 || (e.misc >= 7598 && e.misc <= 7602)) && validateAttribute6(spell, kind) && isAffected(spell, e.family, e.classMask)) {
+      if (e.misc === 7277) mod = addPct(mod, classScript7277(victim, e, spell));
+      else if (markedForDeath(victim)) mod = addPct(mod, e.amount);
+    }
   // The Death Knight's cases (U l.8519–8530): Improved Icy Touch, GetDummyAuraEffect(SPELLFAMILY_DEATHKNIGHT, icon 2721,
   // effect 0) (U l.5597–5609 over the DUMMY auras), AddPct of its amount for Icy Touch (family flag[0] 0x2): the sheet's passive
   // talent or a held aura alike (auraEffectsOf). Glacier Rot (icon 196) is not in the premade's talents (S4's Frost DK): an error.
@@ -182,8 +187,20 @@ function pctDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, kin
     const dot = victim.auras.find((a) => (a.spell === 31803 || a.spell === 53742) && a.source === caster.id && recordOf(a.spell)?.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.PERIODIC_DAMAGE));
     if (dot) mod = addPct(mod, 10 * (dot.stacks ?? 1));
   }
+  // The hunter's case (U l.8512–8517; S8a1 Task 8): Steady Shot (SPELLFAMILY_HUNTER, flags[1] 0x1) with the caster's Glyph of Steady Shot
+  // 56826 (GetAuraEffect(56826, 0): the sheet's passive glyph or a held one alike) gains AddPct of its amount while the victim holds a
+  // PERIODIC_DAMAGE of the hunter's family with flags[0] 0x4000 (Serpent Sting) from this caster (GetAuraEffect(type, family, flags, …,
+  // casterGUID), the spell's family flags).
+  if (spell.family === 9 && (spell.familyFlags[1]! & 0x1)) {
+    const glyph = auraEffectsOf(caster).find((e) => e.spell === GLYPH_OF_STEADY_SHOT && e.i === 0);
+    if (glyph && auraEffectsOf(victim).some((e) => e.aura === AURA.PERIODIC_DAMAGE && e.source === caster.id && e.family === 9 && (recordOf(e.spell)!.familyFlags[0] & 0x4000) !== 0))
+      mod = addPct(mod, glyph.amount);
+  }
   return mod;
 }
+
+/** The Glyph of Steady Shot (U l.8515). */
+const GLYPH_OF_STEADY_SHOT = 56826;
 
 /**
  * OVERRIDE_CLASS_SCRIPTS 7277's percent, or 0 (U l.10072–10088 melee, l.8345–8362 spell): Merciless Combat (SpellIconID 2656) at
@@ -300,11 +317,12 @@ export function damageDone(world: World, caster: Unit, victim: Unit, spell: Spel
   const scripted = apCoeffMod(caster, spell, victim);
   if (apCoefficient > 0) {
     if (!caster.sheet) throw new Error(`spell ${spell.id}: an attack-power coefficient needs the caster's sheet`);
-    // RANGED_ATTACK only for a ranged weapon spell that is not melee (U l.8661, l.8673); a ranged-class spell otherwise reads BASE_ATTACK
-    // (Avenger's Shield, Hammer of Wrath: S6a Task 7).
-    if (spell.cast.dmgClass === DMG_CLASS.RANGED && (spell.family === 9 || (spell.itemSubclassMask & ((1 << 2) | (1 << 3) | (1 << 16) | (1 << 18))) || hasAttr(spell, ATTR.USES_RANGED_SLOT)))
-      throw new Error(`spell ${spell.id}: a ranged weapon spell's attack-power coefficient (RANGED_ATTACK, U l.8661) is not built`);
-    const ap = f(auraSum(victim, MELEE_ATTACK_POWER_ATTACKER_BONUS) + totalAttackPower(caster.sheet));
+    // RANGED_ATTACK for a ranged weapon spell that is not melee (U l.8661, l.8673; S8a1 Task 4): the victim's RANGED_ATTACK_POWER_ATTACKER_BONUS
+    // 127 + the total ranged attack power (GetTotalAttackPowerValue(RANGED_ATTACK) U l.11969–11994); a ranged-class spell otherwise reads
+    // BASE_ATTACK (Avenger's Shield, Hammer of Wrath: S6a Task 7).
+    const ap = spell.cast.dmgClass !== DMG_CLASS.MELEE && isRangedWeaponSpell(spell)
+      ? f(auraSum(victim, RANGED_ATTACK_POWER_ATTACKER_BONUS) + totalAttackPower({ attackPowerFields: caster.sheet.rangedAttackPowerFields }))
+      : f(auraSum(victim, MELEE_ATTACK_POWER_ATTACKER_BONUS) + totalAttackPower(caster.sheet));
     apShare = Math.trunc(f(f(f(f(apCoefficient) * stack) * scripted.mod) * ap));
   }
   const done = pctDone(world, caster, victim, spell, kind);
@@ -373,23 +391,25 @@ export function critDamage(caster: Unit, _victim: Unit, spell: SpellInfo, damage
 }
 
 /**
- * Cast time in whole ms (SI l.2777–2790, O l.3502–3538): the base, +500 for a ranged-slot spell that does
- * not auto-repeat, the CASTING_TIME spell mod (int32), then int32(float(time) × UNIT_MOD_CAST_SPEED) for
- * magic spells and for class NONE with SPELL_HASTE_AFFECTS_PERIODIC; at least 0. The cast speed's float is
- * castSpeedOf's (a 1 ms difference from the server is possible there).
- * Not built (an error): ranged-slot spells, and ranged spells with a cast time (× the ranged attack speed, O l.3532). Left out: the
- * instant-cast cheat, mounts.
+ * Cast time in whole ms (SpellInfo::CalcCastTime SI l.2777–2792, WorldObject::ModSpellCastTime O l.3502–3538): the SpellCastTimes base, +500
+ * for SPELL_ATTR0_USES_RANGED_SLOT unless auto-repeat (SI l.2785–2786); a negative time is not modified (O l.3504–3505); the CASTING_TIME
+ * spell mod (int32); int32(float(time) × UNIT_MOD_CAST_SPEED) for magic spells and for class NONE with SPELL_HASTE_AFFECTS_PERIODIC;
+ * int32(float(time) × m_modAttackSpeedPct[RANGED_ATTACK]) for ranged ones (O l.3532–3534: swing.ts attackSpeedOf's ranged percent, the held
+ * haste included; S8a1 Task 4); at least 0. The cast speed's float is castSpeedOf's (a 1 ms difference from the server is possible there).
+ * A ranged spell with a cast time from a unit without a ranged weapon is not built (an error); an instant stays 0 (the judgements). Left
+ * out: the instant-cast cheat, mounts.
  */
 export function castTimeOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
-  if (hasAttr(spell, ATTR.USES_RANGED_SLOT)) throw new Error(`spell ${spell.id}: ranged-slot cast times are not built yet`);
   let time = spell.cast.castTime;
-  if (time < 0) return 0; // O l.3504–3505, then SI l.2789
+  if (hasAttr(spell, ATTR.USES_RANGED_SLOT) && !hasAttr(spell, ATTR.AUTO_REPEAT)) time += 500;
+  if (time < 0) return 0; // O l.3504–3505, then SI l.2791
   time = Math.trunc(applyModF(caster, spell, OP.CASTING_TIME, time, ctx));
   const dmgClass = spell.cast.dmgClass;
   if (dmgClass === DMG_CLASS.MAGIC || (dmgClass === DMG_CLASS.NONE && hasAttr(spell, ATTR.HASTE_AFFECTS_PERIODIC))) time = Math.trunc(f(f(time) * castSpeedOf(caster)));
-  // A ranged spell's time × m_modAttackSpeedPct[RANGED_ATTACK] (O l.3532–3534): an instant stays 0 (the judgements, S6a Task 4); a
-  // ranged spell with a cast time is not built (the ranged attack speed).
-  else if (dmgClass === DMG_CLASS.RANGED && time !== 0) throw new Error(`spell ${spell.id}: ranged cast times are not built yet`);
+  else if (dmgClass === DMG_CLASS.RANGED && time !== 0) {
+    if (!caster.sheet?.ranged) throw new Error(`spell ${spell.id}: a ranged cast time without a ranged weapon (m_modAttackSpeedPct[RANGED_ATTACK] from the rating and auras alone) is not built`);
+    time = Math.trunc(f(f(time) * attackSpeedOf(caster, 2).pct));
+  }
   return Math.max(0, time);
 }
 

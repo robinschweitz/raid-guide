@@ -6,8 +6,8 @@
 // S l.3636–3642, before CheckCast); then Spell::CheckCast(true) (S l.5873–6262): the caster's death (S l.5876–5878), the
 // spell's cooldown (S l.5901), the GCD (S l.5924), the form (CheckShapeshift, S l.5943–5967), the caster aura spell (S l.6003–6004), the explicit target (CheckExplicitTarget and CheckTarget, S
 // l.6097–6113), the range (S l.6252), the power (CheckPower, S l.6258), the dispel's target (S l.6289–6330); then Spell::prepare's moving check, after the cast
-// time (S l.3688–3698).
-// Not built, as in the runner: line of sight, facing, minimum ranges.
+// time (S l.3688–3698). The minimum range (CheckRange S l.7413–7421, cast.ts tooClose) after the maximum (S8a1 Task 5).
+// Not built, as in the runner: line of sight, facing.
 
 import type { Unit, World } from "../types.ts";
 import { isAttackable, unitDef } from "../units.ts";
@@ -19,7 +19,7 @@ import { castTimeOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState } from "./state.ts";
 import { checkRuneCost } from "./runes.ts";
 import { checkShapeshiftWith } from "./shapeshift.ts";
-import { checkChannelCastTime, checkEffects, explicitTargetMask, hasHealthless20State, hasJudgementState, hasSwiftmendState, inRange, isChanneled, isMoving, takesUnitTarget } from "./cast.ts";
+import { checkChannelCastTime, checkEffects, explicitTargetMask, hasHealthless20State, hasJudgementState, hasSwiftmendState, inRange, isChanneled, isMoving, takesUnitTarget, tooClose } from "./cast.ts";
 import { isInRaidWith, isValidAssistTarget } from "./friendly.ts";
 import { pointDistSq } from "./area.ts";
 import { holds } from "./scripts/common.ts";
@@ -40,7 +40,7 @@ export interface Intent { spell: number; target: number; dest?: Vec }
  * SPELL_FAILED_NO_POWER (CheckRuneCost S l.5658–5659, CheckPower S l.7486–7488); the client words it by the spell's power
  * type (ERR_OUT_OF_RUNES, ERR_OUT_OF_RUNIC_POWER, ERR_OUT_OF_MANA, GlobalStrings.lua), and our codes follow that split.
  */
-export type CastRefusal = "casting" | "dead" | "cooldown" | "gcd" | "shapeshift" | "aura" | "target" | "range" | "runes" | "runicPower" | "power" | "health" | "dispel" | "moving";
+export type CastRefusal = "casting" | "dead" | "cooldown" | "gcd" | "shapeshift" | "aura" | "target" | "range" | "tooClose" | "runes" | "runicPower" | "power" | "health" | "dispel" | "moving";
 
 /** The refusals that are SPELL_FAILED_NO_POWER on the server (AttackerStateUpdate swings white on it, U l.2828–2832). */
 export const NO_POWER: ReadonlySet<CastRefusal> = new Set(["runes", "runicPower", "power"]);
@@ -188,6 +188,8 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number)
   if (unitTarget && spell.cast.excludeTargetAuraSpell && holds(target, spell.cast.excludeTargetAuraSpell)) return "aura";
   const ctx: CastContext = { spell: spell.id, applied: [] };
   if (unitTarget && !inRange(caster, target, spell, true, ctx)) return "range";
+  // CheckRange's minimum after the maximum (S l.7413–7421: SPELL_FAILED_TOO_CLOSE; S8a1 Task 5).
+  if (unitTarget && tooClose(caster, target, spell)) return "tooClose";
   // A spell cast at a destination (TARGET_FLAG_DEST_LOCATION): its point, or the target unit's position; none is
   // "target"; CheckRange's destination part (destInRange) after the unit's (S l.7433–7439).
   let dest: Point | undefined;
@@ -277,6 +279,21 @@ export function targetFits(world: World, caster: Unit, spell: SpellInfo, target:
 
 /** Death Coil (rank 6), whose script refuses a friend that is not undead (targetFits). */
 const DEATH_COIL = 49895;
+
+/**
+ * The held auto-repeat spell's CheckCast(true) at its shot (U l.3857; autoRepeat.ts, S8a1 Task 5): the caster alive (S l.5877), the target there,
+ * alive and fitting (CheckExplicitTarget, CheckTarget), the strict range and the minimum range (CheckRange(true), S l.7347–7421). Auto Shot has no
+ * cost, cooldown or GCD; moving does not stop it (U l.3838).
+ */
+export function checkAutoRepeat(world: World, caster: Unit, spellId: number, targetId: number, _at: number): CastRefusal | null {
+  const spell = spellInfo(spellId);
+  const target = world.units[targetId];
+  if (!caster.alive) return "dead";
+  if (!target?.alive || !targetFits(world, caster, spell, target)) return "target";
+  if (!inRange(caster, target, spell, true)) return "range";
+  if (tooClose(caster, target, spell)) return "tooClose";
+  return null;
+}
 
 /** Whether the caster may begin the intent at `at`: null, or the first reason it may not (planCast). */
 export function canCast(world: World, caster: Unit, intent: Intent, at: number): CastRefusal | null {

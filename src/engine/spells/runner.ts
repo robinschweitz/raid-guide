@@ -52,19 +52,20 @@ import "./scripts/index.ts";
 import type { Unit, World } from "../types.ts";
 import { emit, inWorld, type System } from "../world.ts";
 import { removeAuraEntry } from "../combat.ts";
-import { AURA_EFFECTS, isAbsentSpell, isNextMeleeSpell, moduleSpellInfo, POWER, procOf, recordOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
+import { ATTR, AURA_EFFECTS, hasAttr, isAbsentSpell, isNextMeleeSpell, moduleSpellInfo, POWER, procOf, recordOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
 import { auraScripts, inScript, provisionHooks, requireScript, takenHooks } from "./hooks.ts";
 import { AURA, auraKey, heldSum, type CastContext } from "./mods.ts";
 import { KITS, MELEE_SPECS, SPECS } from "../character/specs.ts";
 import { unitRng } from "../rng.ts";
 import { gcdOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState, type Missile } from "./state.ts";
-import { auraOnCaster, cancelCast, castTriggered, checkCastable, inRange, isChanneled, isMoving, isTriggerEffect, land, launch, PERIODIC_AURAS, targetKind, tick, type TriggerAura } from "./cast.ts";
+import { auraOnCaster, cancelCast, castTriggered, checkCastable, inRange, isChanneled, isMoving, isTriggerEffect, land, launch, PERIODIC_AURAS, targetKind, tick, tooClose, type TriggerAura } from "./cast.ts";
 import { canMeet, checkProcAura, PROC, procFlagsOf, procModelVictim } from "./procs.ts";
 import { applyAura, removeSpellMods } from "./auras.ts";
 import { exitCombat, initRunes, regenRunicPower } from "./runes.ts";
 import { canCast, lacksPower, planCast, targetFits, type Intent } from "./castable.ts";
-import { checkTimersSuspended, initMelee, runSwing, swingDue } from "./swing.ts";
+import { checkCombatTimers, initMelee, runSwing, swingDue } from "./swing.ts";
+import { autoShotDue, runAutoShot, startAutoRepeat } from "./autoRepeat.ts";
 // The stamina aura held in the fight registers its aura hooks (S2c1 Task 8).
 import "./stamina.ts";
 // The held auras that move a runner's sheet (S6a Task 2): its listener registers at import.
@@ -130,7 +131,7 @@ export function enableCaster(unit: Unit, at = 0, world?: World): void {
   unit.power = runic ? 0 : unit.sheet.maxMana;
   const state: CasterState = { gcd: {}, cooldowns: {}, casting: null, lastGcd: null, readyAt: at, offGcdAt: Infinity, missiles: [], queue: [], eventOffset: 0, lastSpend: -1e9, regenAt: at, regenFraction: 0, log: [], heals: [],
     powerType: runic ? POWER.RUNIC_POWER : POWER.MANA, runes: runic ? initRunes(at) : null, powerTickAt: at + 2000, powerFraction: 0, inCombat: false,
-    melee: initMelee(unit, at), areas: [], areaAuras: [], passiveTicks: passiveTimers(unit, at), requests: [], spellQueue: [], client: { targeting: null } };
+    melee: initMelee(unit, at), areas: [], areaAuras: [], passiveTicks: passiveTimers(unit, at), requests: [], spellQueue: [], client: { targeting: null }, autoRepeat: null };
   unit.ai.caster = state;
   for (const id of held) applyAura(world!, unit, unit, spellInfo(id), at, unitRng(world!, unit));
   if (held.length) refreshHeld(world!, unit, at);
@@ -581,6 +582,9 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
       if (targetKind(spell) === "caster") onCaster |= flags.taken; else onTarget |= flags.taken;
     });
     const spellInfos = all.map((x) => x.spell);
+    // Every player runner can land a killing blow: Unit::Kill's PROC_FLAG_KILL on the killer (U l.13760–13778, procs.ts procKill; S8a1
+    // Task 11). The export's KILL auras are Spirit Tap 15336 (a model's sheet) and Rapid Killing 34949 (the hunter's).
+    if (player) onCaster |= PROC.KILL;
     // A melee spec's white swings (stage S2a1, procs.ts procMelee): DONE_MELEE_AUTO_ATTACK with the hand's flag on the
     // caster, TAKEN_MELEE_AUTO_ATTACK and TAKEN_DAMAGE on the target.
     if (MELEE_SPECS.has(`${unit.cls}:${unit.role}`)) {
@@ -647,7 +651,7 @@ function startCast(world: World, caster: Unit, state: CasterState, intent: Inten
   const plan = planCast(world, caster, intent, at);
   if (typeof plan === "string") return false;
   const { spell, target, ctx, cost, time, channel, dest } = plan;
-  if (time > 0 || channel) checkTimersSuspended(spell);
+  if (time > 0 || channel) checkCombatTimers(caster, spell, !!channel);
   if (channel) {
     // In SPELL_STATE_PREPARING until its first spell update, 1 ms on (S l.3628, l.3817; the head of the file).
     state.casting = { spell: spell.id, target: target.id, started: at, ends: at + 1, cost, ctx, channel: "preparing" };
@@ -655,6 +659,11 @@ function startCast(world: World, caster: Unit, state: CasterState, intent: Inten
     state.casting = { spell: spell.id, target: target.id, started: at, ends: at + time, cost, ctx };
     caster.cast = { spell: spell.id, until: at + time, target: target.id, started: at };
     emit(world, { e: "cast", unit: caster.id, spell: spell.id, target: target.id, ms: time });
+  } else if (hasAttr(spell, ATTR.AUTO_REPEAT)) {
+    // An auto-repeat spell is held, not cast (Spell::prepare S l.3655–3656, Spell::update S l.4588): autoRepeat.ts shoots (S8a1 Task 5).
+    // Prepare's own CheckCast failure still holds it there (S l.3655 before the result is sent); the runner starts it only when planCast
+    // allows [I].
+    startAutoRepeat(state, spell.id, target.id, at);
   } else launch(world, caster, state, spell, target, at, cost, ctx, dest);
   // TriggerGlobalCooldown (S l.3821, l.9264–9305).
   const gcd = gcdOf(caster, spell, ctx);
@@ -818,8 +827,9 @@ export function spellRunner(decide: Decider, offGcd?: Decider): System {
             state.readyAt = Math.max(casting.ends, state.gcd[spell.cast.gcdCategory] ?? 0);
             return;
           }
-          // CheckCast at the cast's end (S l.3990–4000): the target, the range with its tolerance, the power (CheckPower by type).
-          if (target?.alive && targetFits(world, unit, spell, target) && inRange(unit, target, spell, false, casting.ctx) && !lacksPower(unit, state, spell, casting.cost, casting.ends, casting.ctx))
+          // CheckCast at the cast's end (S l.3990–4000): the target, the range with its tolerance and the minimum range (CheckRange S l.7413–7421),
+          // the power (CheckPower by type).
+          if (target?.alive && targetFits(world, unit, spell, target) && inRange(unit, target, spell, false, casting.ctx) && !tooClose(unit, target, spell) && !lacksPower(unit, state, spell, casting.cost, casting.ends, casting.ctx))
             launch(world, unit, state, spell, target, casting.ends, casting.cost, casting.ctx);
           state.readyAt = Math.max(casting.ends, state.gcd[spell.cast.gcdCategory] ?? 0);
         });
@@ -856,6 +866,10 @@ export function spellRunner(decide: Decider, offGcd?: Decider): System {
         // The swing (PU l.158–225) at its exact ms; the hand as the unit's own order (main 0, off 1).
         const due = swingDue(world, unit, state);
         if (due) offer(due.at, SWING, unit.id, due.hand, () => runSwing(world, unit, state, due.hand, due.at));
+        // The ranged timer's Auto Shot (autoRepeat.ts, U l.3822–3879) as the hand after the melee ones (seq 2); a cast's end at the same ms
+        // comes first (CAST_END before SWING) [Q 7].
+        const shot = autoShotDue(world, unit, state);
+        if (shot !== null) offer(shot, SWING, unit.id, 2, () => runAutoShot(world, unit, state, shot));
         // The sheet's passive auras' periodic effects (passiveTimers): the script's OnEffectPeriodic at its exact ms, after the
         // unit's held auras' ticks (the AREA_SEQ offset past its areas).
         if (unit.alive) for (const [id, p] of Object.entries(state.passiveTicks)) offer(p.next, TICK, unit.id, 2 * AREA_SEQ + Number(id), () => {

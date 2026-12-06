@@ -126,8 +126,11 @@ test("threat: damage × spell_threat × the THREAT mod × MOD_THREAT by school (
 
 test("not built yet: each is an error, not a silent skip", () => {
   const m = mage(), fb = spellInfo(42833);
-  assert.throws(() => castTimeOf(m, fireballWith(42833, {}, fb.attributes | 0x2)), /ranged-slot/);
-  assert.throws(() => castTimeOf(m, fireballWith(42833, { dmgClass: 3 })), /ranged cast times/);
+  // Built in S8a1 Task 4: a ranged-slot spell's 500 ms (SI l.2777–2792) comes before the haste, as a 500 ms longer cast would.
+  assert.equal(castTimeOf(m, fireballWith(42833, {}, fb.attributes | 0x2)), castTimeOf(m, fireballWith(42833, { castTime: fb.cast!.castTime + 500 })));
+  const unarmed = mage();
+  unarmed.sheet = { ...unarmed.sheet!, ranged: null };
+  assert.throws(() => castTimeOf(unarmed, fireballWith(42833, { dmgClass: 3 })), /ranged cast time without a ranged weapon/);
   assert.throws(() => powerCostOf(m, fireballWith(42833, { powerType: 1 })), /power type 1/);
   assert.throws(() => damageDone(WORLD, m, boss(), fireballWith(42833, { attributesEx: ex(6, 0x20000000) }), 0, 1000, "direct"), /IGNORE_CASTER_DAMAGE_MODIFIERS/);
   // MOD_COOLDOWN (aura 196, P l.11176) on the caster.

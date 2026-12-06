@@ -1,28 +1,25 @@
 // The Fire Mage's AzerothCore scripts (stage S1b), from .pb-build/src/server/scripts/Spells/spell_mage.cpp (MAGE),
 // registered by their spell_script_names names into hooks.ts. Each cites its class and lines.
 
-import type { Aura } from "../../types.ts";
 import { emit } from "../../world.ts";
 import { unitRng } from "../../rng.ts";
-import { castTriggered, queueCast, queueTime } from "../cast.ts";
+import { castTriggered } from "../cast.ts";
 import { chainOf, rankOf, recordOf, spellInfo } from "../data.ts";
 import { maxTicks } from "../auras.ts";
 import { AURA, auraKey, heldAmount, passiveKey } from "../mods.ts";
 import { powerCostOf } from "../damage.ts";
 import { rollChance } from "../rolls.ts";
 import { eventSpell, HIT, PROC } from "../procs.ts";
-import { casterState } from "../state.ts";
 import { auraScripts, spellScripts } from "../hooks.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
 import { auraEffectByIcon, holds, pctOf, scriptState } from "./common.ts";
+import { castDelayedWithPeriodicAmount } from "./delayedPeriodic.ts";
 
 const MISSILE_BARRAGE_PROC = 44401, IGNITE = 12654, EMPOWERED_FIRE_PROC = 67545;
 const HOT_STREAK_PROC = 48108, T8_4P = 64869, T10_2P = 70752, T10_2P_EFFECT = 70753;
 const MOE_ENERGIZE = 29077, BURNOUT_TRIGGER = 44450, LIVING_BOMB_R1 = 44457, ICON_LIVING_BOMB = 3000;
 /** SPELLFAMILY_MAGE, and Molten Shields' SpellIconID (MAGE l.176). */
 const FAMILY_MAGE = 3, ICON_MOLTEN_SHIELDS = 16;
-/** The munching delay of CastDelayedSpellWithPeriodicAmount (U l.15957–15959), MunchingBlizzlike.Enabled = 1 (worldserver.conf.dist l.4806). */
-const MUNCHING_DELAY = 400;
 
 
 // 12536 Clearcasting (MAGE l.1550–1573): Missile Barrage has priority for Arcane Missiles.
@@ -42,35 +39,9 @@ auraScripts["spell_mage_ignite"] = {
       // HandleProc (l.743–756): 8 % per rank (SpellInfo::GetRank, 1 outside a chain, SI l.2927–2932) of the damage info's
       // damage (after the partial resist), over Ignite's ticks, in uint32.
       const target = c.ev.target!, actor = c.ev.actor;
-      let amount = Math.trunc(pctOf(c.ev.damage!, 8 * (rankOf(c.spell) || 1)) / maxTicks(spellInfo(IGNITE)));
-      // Unit::CastDelayedSpellWithPeriodicAmount (U l.15935–15960), on the proc target with the actor as caster. Its loop
-      // over the target's PERIODIC_DAMAGE effects (in the order applied, U l.15938–15947) stops at the actor's Ignite
-      // effect 0 with total ticks, which adds its unticked rest now, at the proc: GetOldAmount × max(total − ticks done,
-      // 0) / total in int32 (l.15945; the old amount is the base points times the stacks, SetOldAmount SAE l.553).
-      // Without one the loop ends on the last effect it saw, which becomes the cast's triggering aura (l.15958).
-      let trigger: Aura | null = null, triggerEffect = 0;
-      search: for (const a of target.auras)
-        for (const p of [a.periodic, ...(a.periodicAlso ?? [])]) {
-          if (!p || (p.kind ?? AURA.PERIODIC_DAMAGE) !== AURA.PERIODIC_DAMAGE) continue;
-          trigger = a;
-          triggerEffect = p.effect;
-          if (a.spell !== IGNITE || a.source !== actor.id || p.effect !== 0 || !p.total) continue;
-          amount += Math.trunc((p.old! * Math.max(p.total - (p.tick ?? 0), 0)) / p.total);
-          break search;
-        }
-      // TRIGGERED_FULL_MASK without NO_PERIODIC_RESET (l.15949–15950): the refresh restarts the tick timer (S l.3251).
-      // The queued cast looks for the triggering aura entry again when it runs (runner.ts, U l.15907–15917).
-      const triggeredBy = trigger ? { triggeredBy: trigger.spell } : {};
-      if (target === actor) castTriggered(c.world, actor, target, IGNITE, c.ev.at, { amounts: { 0: amount }, ...triggeredBy, ...(trigger ? { byAura: { holder: target, held: trigger, effect: triggerEffect } } : {}) });
-      else {
-        // MunchingBlizzlike: an AuraMunchingQueue event on the actor's queue at CalculateQueueTime(400), the next 400 ms
-        // slot of its event clock (U l.15957–15959, EventProcessor.cpp l.164–167). Crits in one slot all take the rest
-        // of the same old Ignite; the casts run in order, and the last one's amount is the one held.
-        const state = casterState(actor);
-        if (!state) throw new Error(`${actor.name}'s Ignite needs its event queue (enableCaster)`);
-        queueCast(actor, { at: queueTime(state, MUNCHING_DELAY, c.ev.at), spell: IGNITE, target: target.id, amounts: { 0: amount }, ...triggeredBy,
-          ...(trigger ? { trigger: { holder: target.id, key: auraKey(target.id, trigger), effect: triggerEffect } } : {}) });
-      }
+      const amount = Math.trunc(pctOf(c.ev.damage!, 8 * (rankOf(c.spell) || 1)) / maxTicks(spellInfo(IGNITE)));
+      // Unit::CastDelayedSpellWithPeriodicAmount (U l.15935–15960), on the proc target with the actor as caster (scripts/delayedPeriodic.ts).
+      castDelayedWithPeriodicAmount(c.world, target, actor, IGNITE, amount, c.ev.at);
       return "prevent";
     },
   },

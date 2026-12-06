@@ -42,7 +42,7 @@ test("expertise: m_Expertise is a float (rating + MOD_EXPERTISE that fits the we
 test("weapon skill 400 at level 80 (0 for the empty off hand), armour penetration from the rating, runic power ×10 up to 1000", () => {
   const s = dk();
   // GetWeaponSkillValue returns 0 for an off hand without a weapon (U l.3714–3716): the two-hander leaves it empty.
-  assert.deepEqual(s.weaponSkill, [400, 0]);
+  assert.deepEqual(s.weaponSkill, [400, 0, 0]);
   assert.ok(s.armorPenetration >= 0);
   assert.equal(s.maxRunicPower, 1000);
   assert.equal(sheetOf({ cls: "mage", role: "ranged", race: 7, icc: false }).maxRunicPower, 0);

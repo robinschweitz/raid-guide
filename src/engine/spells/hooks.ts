@@ -197,6 +197,8 @@ export const castHooks: {
   leaveAreas?: (world: World, unit: Unit) => void;
   /** Filled by areaAura.ts: a dying owner's area aura applications on the others go (its form and the form's passives go at its death). */
   leaveOwnedAreas?: (world: World, unit: Unit, at: number) => void;
+  /** Filled by procs.ts: Unit::Kill's KILL proc of the killer (U l.13760–13778; procs.ts procKill, S8a1 Task 11), before the death. */
+  procKill?: (world: World, killer: Unit, victim: Unit, at: number) => void;
   /** Filled by cast.ts: a persistent area's PERIODIC_DAMAGE tick on one unit (area.ts tickArea; cast.ts areaDamageTick, S6a Task 7). */
   areaDamageTick?: (world: World, caster: Unit, target: Unit, area: AreaAura, at: number) => void;
 } = {};

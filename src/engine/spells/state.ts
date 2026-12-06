@@ -125,7 +125,15 @@ export interface CasterState {
    * seed plus inputs [Fable, 30 Nov 2026]; the frames (recording.ts) do not serialise CasterState, so golden does not see it.
    */
   client: { targeting: number | null };
+  /** CURRENT_AUTOREPEAT_SPELL (autoRepeat.ts), or null (S8a1 Task 5). */
+  autoRepeat: AutoRepeat | null;
 }
+
+/**
+ * CURRENT_AUTOREPEAT_SPELL (U l.3822–3879; autoRepeat.ts): the held spell (Auto Shot) and its target; `firstCast` is m_AutoRepeatFirstCast;
+ * `retryAt` the next check after a failed one (the engine's next step, [Q 1]), else null.
+ */
+export interface AutoRepeat { spell: number; target: number; firstCast: boolean; retryAt: number | null }
 
 /** The runner's state of a unit, if it is enabled. */
 export const casterState = (unit: Unit): CasterState | undefined => unit.ai.caster as CasterState | undefined;

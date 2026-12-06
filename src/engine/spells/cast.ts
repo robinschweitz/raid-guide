@@ -32,8 +32,8 @@ import { isPositiveSpell, procCast, procFinish, procFlagsOf, procHit, procPeriod
 import { auraScripts, castHooks, checkScriptCast, inScript, outsideScripts, requireScript, spellScripts } from "./hooks.ts";
 import { casterState, missilesOf, type CasterState, type Missile, type Queued } from "./state.ts";
 import { hasInArc } from "./meleeTable.ts";
-import { creatureTypeMask, hammerOfTheRighteousBonus, meleeSpellCritChance, shieldOfRighteousnessBonus, takenCritOverride, meleeSpellDamageTaken, meleeSpellHit, weaponEffectDamage, type HitResult } from "./melee.ts";
-import { leewayOf, withinMeleeRange } from "./reach.ts";
+import { creatureTypeMask, hammerOfTheRighteousBonus, meleeSpellCritChance, shieldOfRighteousnessBonus, steadyShotBonus, takenCritOverride, meleeSpellDamageTaken, meleeSpellHit, weaponEffectDamage, type HitResult } from "./melee.ts";
+import { leewayOf, meleeRangeF, withinMeleeRange } from "./reach.ts";
 import { activateRunes, emitRuneList, modifyRunicPower, runesState, sendsRuneList, takeRunePower } from "./runes.ts";
 import { EFFECT_CASTS } from "./scripts/casts.ts";
 import { resetSwingOnCast } from "./swing.ts";
@@ -42,7 +42,7 @@ import { taunt, threatSpells } from "./threat.ts";
 import { absorbDamage } from "./absorb.ts";
 import { interruptCastEffect } from "../creature.ts";
 import { distSq, isMoving } from "./reach.ts";
-import { isInPartyWith, isInRaidWith, isValidAssistTarget, maxRangeFor } from "./friendly.ts";
+import { isInPartyWith, isInRaidWith, isValidAssistTarget, maxRangeFor, minRangeFor } from "./friendly.ts";
 import { isImmuneToDamage, isImmuneToEffect, isImmuneToSpell } from "./immunity.ts";
 import { effectDispel } from "./dispel.ts";
 
@@ -55,7 +55,7 @@ export { distSq, isMoving };
  * Spell::CheckRange (S l.7347–7404): the RANGE spell mod on the maximum (a float), after the cast bar 10 %
  * more but at most 3 yd (not strict, S l.7377–7379), then Unit::IsWithinCombatRange (U l.774–787):
  * distance² < (range + both combat reaches)²; a melee-range spell through Unit::IsWithinMeleeRange (melee.ts).
- * Not built: minimum ranges (no kit spell has one), facing (S2c). The RANGE mod takes the cast (S l.7375). The base maximum is
+ * The minimum range is tooClose's (S8a1 Task 5). Not built: facing (S2c). The RANGE mod takes the cast (S l.7375). The base maximum is
  * GetSpellMaxRangeForTarget's (O l.3974–3986, friendly.ts maxRangeFor): the friendly one at a raid member (S3a1).
  */
 export function inRange(caster: Unit, target: Unit, spell: SpellInfo, strict: boolean, ctx?: CastContext): boolean {
@@ -65,6 +65,23 @@ export function inRange(caster: Unit, target: Unit, spell: SpellInfo, strict: bo
   if (spell.cast.rangeFlags & 1) return withinMeleeRange(caster, target, Math.max(f(max - (leewayOf(caster, target) > 0 ? 2 : 4)), 0));
   if (!strict) max = f(max + Math.min(3, f(max * f(0.1))));
   const reach = f(max + f(f(caster.combatReach) + f(target.combatReach)));
+  return distSq(caster, target) < f(reach * reach);
+}
+
+/**
+ * CheckRange's minimum range (S l.7413–7421; S8a1 Task 5): SPELL_FAILED_TOO_CLOSE. A ranged spell (SPELL_RANGE_RANGED) at or inside its minimum
+ * plus Unit::GetMeleeRange (U l.807–811: both combat reaches + 4/3, at least 5; no leeway) by Unit::IsWithinRange (U l.813–825: distance² ≤);
+ * another spell with a minimum inside Unit::IsWithinCombatRange of it (U l.774–787). The minimum is GetSpellMinRangeForTarget's (O l.3988–3997,
+ * friendly.ts minRangeFor). Strict or not alike (CheckRange's instant exemption, l.7351, is the caller's).
+ */
+export function tooClose(caster: Unit, target: Unit, spell: SpellInfo): boolean {
+  const min = minRangeFor(caster, target, spell);
+  if (spell.cast.rangeFlags & 2) {
+    const combined = f(min + meleeRangeF(caster, target));
+    return distSq(caster, target) <= f(combined * combined);
+  }
+  if (!(min > 0)) return false;
+  const reach = f(min + f(f(caster.combatReach) + f(target.combatReach)));
   return distSq(caster, target) < f(reach * reach);
 }
 
@@ -175,7 +192,17 @@ export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMM
   AURA.MOD_BLOCK_PERCENT, AURA.MOD_DODGE_PERCENT, AURA.MOD_PARRY_PERCENT, AURA.MOD_SHIELD_BLOCKVALUE, AURA.MOD_SHIELD_BLOCKVALUE_PCT, 43, 33, 12, AURA.SCHOOL_ABSORB, 81, 27, 283, 225, 235, AURA.MOD_POWER_COST_SCHOOL_PCT,
   AURA.MOD_INCREASE_ENERGY_PERCENT, AURA.MOD_RESISTANCE,
   // held.ts folds them, S12a2 Task 1.
-  AURA.MOD_RESISTANCE_PCT, AURA.MOD_TOTAL_STAT_PERCENTAGE]);
+  AURA.MOD_RESISTANCE_PCT, AURA.MOD_TOTAL_STAT_PERCENTAGE,
+  // MOD_DAMAGE_FROM_CASTER 271 (Serpent Sting's effect 1, base 0; S8a1 Task 8): read on the victim by damage.ts damageTaken (SpellDamageBonusTaken
+  // U l.8725–8733) and melee.ts meleeDamageTaken (MeleeDamageBonusTaken l.10175–10182), this caster's on the spell's family and mask.
+  AURA.MOD_DAMAGE_FROM_CASTER,
+  // Hunter's Mark 53338 (S8a1 Task 9): MOD_STALKED 68, the hunter's tracking state, which Marked for Death reads (melee.ts markedForDeath:
+  // U l.10096–10106, l.8379–8388); RANGED_ATTACK_POWER_ATTACKER_BONUS 127, read on the victim by a ranged attacker (melee.ts meleeDamageDone
+  // U l.9993–9999, damage.ts damageDone U l.8661–8676).
+  AURA.MOD_STALKED, AURA.RANGED_ATTACK_POWER_ATTACKER_BONUS,
+  // MOD_RANGED_ATTACK_POWER 124 (Aspect of the Dragonhawk 61847 held, S8a1 Task 10): folded by character/held.ts (SAE l.4932–4943). MOD_RANGED_HASTE
+  // 140 (above) is read by the ranged timer (swing.ts attackSpeedOf) and the ranged cast time (damage.ts castTimeOf) too (Quick Shots 6150).
+  AURA.MOD_RANGED_ATTACK_POWER]);
 
 /**
  * The DUMMY effects whose Spell::EffectDummy (SE l.691–806) does nothing, by "spell:index", each checked: no case of its family
@@ -204,8 +231,11 @@ export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMM
  * - Howling Blast 51411 effect 0 (DUMMY 150 at TARGET_UNIT_TARGET_ENEMY 6): no handler in SpellEffects or spell_dk.cpp (a grep of 51411 and
  *   SPELL_DK_HOWLING_BLAST finds only Rime's cooldown reset of the chain 49184, DK l.2742), no spell_scripts or spell_script_names row for
  *   51411 or 49184 (read 6 Dec 2026; S12a1 Task 6).
+ * - Steady Shot 49052 effect 1 (DUMMY 175, no implicit target: it hits nobody, cast.ts hasNoTarget): EffectSchoolDMG reads its value for a
+ *   dazed target (SE l.611–612); no EffectDummy case, no script in spell_hunter.cpp or spell_script_names for 49052 or its first rank 56641
+ *   (a grep of both, 6 Dec 2026; S8a1 Task 4).
  */
-const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["64859:1", "47804:0", "50842:0", "50842:1", "31980:0", "41637:0", "51425:2", "66974:2", "66953:2", "51411:0"]);
+const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["64859:1", "47804:0", "50842:0", "50842:1", "31980:0", "41637:0", "51425:2", "66974:2", "66953:2", "51411:0", "49052:1"]);
 /** The DUMMY effects whose Spell::EffectDummy case is built (effectHit): Righteous Defense's step 1 (SE l.738–766; S6a Task 8). */
 const DUMMY_BUILT: ReadonlySet<string> = new Set(["31789:0"]);
 
@@ -273,6 +303,12 @@ export function casterAreaAura(spell: SpellInfo, e: EffectData): boolean {
 }
 /** An effect's unit target type: the caster's 1 for casterAreaAura, else its TargetA. */
 const unitTargetOf = (spell: SpellInfo, e: EffectData): number => (casterAreaAura(spell, e) ? 1 : e.target);
+/**
+ * A DUMMY effect without implicit targets (TargetA and TargetB 0): its implicit target type is EFFECT_IMPLICIT_TARGET_NONE (SI l.626), so
+ * SelectEffectTypeImplicitTargets adds nobody (S l.2076–2078) and it takes no part in the targets (S8a1 Task 4: Steady Shot's effect 1, the
+ * dazed bonus EffectSchoolDMG reads, SE l.611–612).
+ */
+const hasNoTarget = (e: EffectData): boolean => e.effect === EFFECT.DUMMY && e.target === 0 && e.targetB === 0;
 
 /** SPELL_AURA_ABILITY_IGNORE_AURASTATE 262 (SpellAuraDefines.h). */
 const ABILITY_IGNORE_AURASTATE = 262;
@@ -652,7 +688,7 @@ const SPLIT_PAIRS: ReadonlySet<string> = new Set(["6/0", "25/0", "47/0", "53/16"
 
 /** The kind of targets effectTargets (selectTargets for "split") selects for the spell; the kinds and areas it does not build are an error. */
 export function targetKind(spell: SpellInfo): "caster" | "explicit" | "chain" | "area" | "casterArea" | "allyArea" | "allyCasterArea" | "partyAreaAtChannel" | "partyAreaAtTarget" | "dest" | "split" {
-  const kinds = new Set(spell.effects.map((e) => unitTargetOf(spell, e)));
+  const kinds = new Set(spell.effects.filter((e) => !hasNoTarget(e)).map((e) => unitTargetOf(spell, e)));
   if (kinds.size === 1 && kinds.has(1)) return "caster";
   if (isPartyAreaAtTarget(spell)) {
     if (spell.cast.maxTargets > 0) throw new Error(`spell ${spell.id}: MaxAffectedTargets (a random pick, S l.1413–1418) is not built`);
@@ -799,6 +835,8 @@ export function launchDamage(world: World, caster: Unit, target: Unit, spell: Sp
       // EffectSchoolDMG's paladin family additions, before the done bonus (SE l.636–671, l.677–684; S6a Task 6).
       if (spell.family === 10 && (spell.familyFlags[1]! & 0x00040000)) value += hammerOfTheRighteousBonus(caster, spell);
       else if (spell.family === 10 && (spell.familyFlags[1]! & 0x00100000)) value += shieldOfRighteousnessBonus(caster, spell);
+      // The hunter's Steady Shot (SE l.593–632, family 9 flag [1] 0x1; S8a1 Task 4).
+      else if (spell.family === 9 && (spell.familyFlags[1]! & 0x1)) value += steadyShotBonus(caster, target, spell, rng);
       const done = damageDone(world, caster, target, spell, e.i, Math.max(0, value), "direct", 1, ctx);
       d = damageTaken(caster, target, spell, done, "direct");
     } else if (e.i === lastWeapon) d = weaponEffectDamage(world, caster, target, spell, ctx, rng, amounts);
@@ -1326,7 +1364,10 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
       blocked = r.blocked;
       damage = r.damage;
     } else damage = t.crit ? critDamage(caster, target, spell, launched, ctx) : launched;
-    const resisted = damage > 0 && !(spell.cast.dmgClass === DMG_CLASS.MELEE && spell.school & 1) ? rollResist(rng, damage, caster.level, target.level, 0) : 0;
+    // CalcAbsorbResist's partial resist (U l.2356–2358): never for a physical school. The melee and ranged classes' physical spells skip it
+    // (the ranged class too since S8a1 Task 3: a hunter's shot); a physical spell of another class is left as it was (golden: not met).
+    const physicalWeapon = (spell.cast.dmgClass === DMG_CLASS.MELEE || spell.cast.dmgClass === DMG_CLASS.RANGED) && (spell.school & 1) !== 0;
+    const resisted = damage > 0 && !physicalWeapon ? rollResist(rng, damage, caster.level, target.level, 0) : 0;
     const ab = absorbDamage(world, caster, target, damage - resisted, spell.school, spell, "direct", at);
     dealt = ab.damage;
     absorbed = ab.absorbed;

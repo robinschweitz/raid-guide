@@ -10,11 +10,12 @@ export const SPELL_SPECIFIC = {
 } as const;
 
 /**
- * What LoadSpellSpecific reads of a spell: its family and flags, Dispel, AttributesEx1–7 (SPELL_ATTR1_NO_THREAT), its effects, and its first
- * rank (the scrolls are named by it, SI l.2123–2133; a family-0 spell without it is an error).
+ * What LoadSpellSpecific reads of a spell: its family and flags, Dispel, AuraInterruptFlags (absent: 0), AttributesEx1–7
+ * (SPELL_ATTR1_NO_THREAT), its effects, and its first rank (the scrolls are named by it, SI l.2123–2133; a family-0 spell without
+ * AURA_INTERRUPT_FLAG_NOT_SEATED and without it is an error).
  */
 export interface SpecificInput {
-  id: number; family: number; familyFlags: readonly number[]; dispel?: number; attributesEx: readonly number[];
+  id: number; family: number; familyFlags: readonly number[]; dispel?: number; auraInterruptFlags?: number; attributesEx: readonly number[];
   effects: readonly { i: number; effect: number; aura: number }[];
   firstRank?: number;
 }
@@ -22,24 +23,33 @@ export interface SpecificInput {
 const DISPEL_CURSE = 2, DISPEL_POISON = 4;                                   // SD l.1377, l.1379
 const FAMILY = { GENERIC: 0, MAGE: 3, WARLOCK: 5, PRIEST: 6, HUNTER: 9, PALADIN: 10, SHAMAN: 11, DEATHKNIGHT: 15 } as const; // SD l.3784–3799
 const ATTR1_NO_THREAT = 0x400;                                               // SD l.417
+/** AURA_INTERRUPT_FLAG_NOT_SEATED (SpellDefines.h l.69). */
+const AURA_INTERRUPT_NOT_SEATED = 0x00040000;
 /** SpellEffectInfo::IsAura (SI l.363–366, l.378–407). */
 const IS_AURA_EFFECT: ReadonlySet<number> = new Set([6, 27, 35, 65, 119, 128, 129, 143]);
 /** SPELL_AURA_MOD_REGEN 84, OBS_MOD_HEALTH 20 (food); MOD_POWER_REGEN 85, OBS_MOD_POWER 21 (drink) (SAD). */
-const REGEN_AURAS: ReadonlySet<number> = new Set([84, 20, 85, 21]);
+const FOOD_AURAS: ReadonlySet<number> = new Set([84, 20]);
+const DRINK_AURAS: ReadonlySet<number> = new Set([85, 21]);
 /** The scrolls' first ranks (SI l.2126–2131). */
 const SCROLLS: ReadonlySet<number> = new Set([8118, 8099, 8112, 8096, 8115, 8091]);
 
-/** LoadSpellSpecific (SI l.2080–2253). The family-0 food, drink and scroll branch reads AuraInterruptFlags, which is not exported: an error. */
+/** LoadSpellSpecific (SI l.2080–2253). */
 export function spellSpecificOf(s: SpecificInput): number {
   const [f0 = 0, f1 = 0, f2 = 0] = s.familyFlags;
   switch (s.family) {
     case FAMILY.GENERIC: {
-      // SI l.2084–2135: with AURA_INTERRUPT_FLAG_NOT_SEATED a regen aura makes food or drink (else nothing); without it the scrolls by
-      // first rank. Without the flag both are unknown; any other family-0 spell is NORMAL either way.
-      if (s.effects.some((e) => IS_AURA_EFFECT.has(e.effect) && REGEN_AURAS.has(e.aura)))
-        throw new Error(`spell ${s.id}: SpellSpecific of a family-0 regen aura needs AuraInterruptFlags (SI l.2088–2117), not exported`);
+      // SI l.2084–2117: with AURA_INTERRUPT_FLAG_NOT_SEATED the regen auras make food, drink or both (else nothing, NORMAL below).
+      if (((s.auraInterruptFlags ?? 0) & AURA_INTERRUPT_NOT_SEATED) !== 0) {
+        const auras = s.effects.filter((e) => IS_AURA_EFFECT.has(e.effect)).map((e) => e.aura);
+        const food = auras.some((a) => FOOD_AURAS.has(a)), drink = auras.some((a) => DRINK_AURAS.has(a));
+        if (food && drink) return SPELL_SPECIFIC.FOOD_AND_DRINK;
+        if (food) return SPELL_SPECIFIC.FOOD;
+        if (drink) return SPELL_SPECIFIC.DRINK;
+        break;
+      }
+      // SI l.2119–2133: without it, the scrolls by first rank.
       if (s.firstRank === undefined) throw new Error(`spell ${s.id}: SpellSpecific of a family-0 spell needs its first rank (the scrolls, SI l.2123–2133)`);
-      if (SCROLLS.has(s.firstRank)) throw new Error(`spell ${s.id}: a scroll's SpellSpecific needs AuraInterruptFlags (SI l.2088, l.2120–2133), not exported`);
+      if (SCROLLS.has(s.firstRank)) return SPELL_SPECIFIC.SCROLL;
       break;
     }
     case FAMILY.MAGE:

@@ -16,6 +16,7 @@ import { healingDone } from "./heal.ts";
 import { auraHooks, auraScripts, inScript, type RemoveMode } from "./hooks.ts";
 import { casterState } from "./state.ts";
 import { convertRunesByAura } from "./runes.ts";
+import { canStackWith, checkSpellGroupStackRules, STACK_RULE } from "./stacking.ts";
 
 const f = Math.fround;
 
@@ -202,6 +203,7 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   if (timers[0]) held.periodic = timers[0]; else delete held.periodic;
   if (timers.length > 1) held.periodicAlso = timers.slice(1); else delete held.periodicAlso;
   if (index < 0) {
+    removeNoStackAuras(world, caster, target, spell, at);
     removeSingleTargetAuras(world, caster, spell, at);
     applyAuraLinks(world, caster, target, spell, at, rng);
     // The rest of Aura::HandleAuraSpecificMods' apply (SAU l.1418–1658, specificMods.ts), in the same call as the links and before the
@@ -245,6 +247,25 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   // AURA_REMOVE_BY_ENEMY_SPELL.
   if (index >= 0) auraHooks.specificMods(world, caster, target, held, true, true, at);
   return held;
+}
+
+/**
+ * Unit::_RemoveNoStackAurasDueToAura (U l.4731–4752), called first in _AddAura (l.4483) for a new aura: every runner aura on the target that
+ * the new one cannot stack with (Aura::CanStackWith SA l.2061–2213, stacking.ts canStackWith) goes (Aura::Remove, AURA_REMOVE_BY_DEFAULT):
+ * one aspect per caster (SPELL_SPECIFIC_ASPECT; S8a1 Task 10: Viper replaces Dragonhawk), one sting per caster, a same-caster spell group.
+ * The new aura arrives whole (IsHighestExclusiveAura, l.4742–4746, for SPELL_GROUP_STACK_RULE_EXCLUSIVE_HIGHEST, is not built: an error where
+ * it would decide). A unit aura is never an area's here (`area` false; the area auras are areaAura.ts's). Left out, [I]: the model's auras
+ * (no `since`: the providers' buffs and debuffs, raidBuffs.ts keeps their own stacking) and auras without an exported record (a boss
+ * module's mechanics).
+ */
+function removeNoStackAuras(world: World, caster: Unit, target: Unit, spell: SpellInfo, at: number): void {
+  for (const a of [...target.auras]) {
+    if (a.since === undefined || !recordOf(a.spell) || (a.spell === spell.id && a.source === caster.id)) continue;
+    if (canStackWith({ spell: spell.id, caster: caster.id, area: false }, { spell: a.spell, caster: a.source, area: false })) continue;
+    if (checkSpellGroupStackRules(spell.id, a.spell) === STACK_RULE.EXCLUSIVE_HIGHEST)
+      throw new Error(`spell ${spell.id} on ${target.name}: IsHighestExclusiveAura against ${a.spell} (U l.4742–4746) is not built`);
+    removeAuraEntry(world, target, a, "default", at);
+  }
 }
 
 /** SPELL_ATTR5_LIMIT_N (SharedDefines.h l.560): SpellInfo::IsSingleTarget (SI l.1397–1404). */
@@ -363,6 +384,27 @@ export function reduceStacks(world: World, holder: Unit, aura: Aura, removed: nu
   timers.forEach((t, k) => { const p = held[k]; if (p) { p.amount = t.amount; if (t.old !== undefined) p.old = t.old; } });
   emit(world, { e: "aura", unit: holder.id, spell: aura.spell, on: true, source: caster.id, stacks: left });
   auraHooks.restacked(world, holder, aura, before, at);
+}
+
+/**
+ * AuraEffect::ChangeAmount(CalculateAmount(caster), false) of one PERIODIC_DAMAGE effect (SAE l.713–745, l.452–582; S8a1 Task 14, Chimera
+ * Shot's HUN l.519–520): its amount and old amount recalculated with the caster now, as reduceStacks does for every effect (the timer, the
+ * tick count and the crit chance kept). The handler's unapply and reapply change nothing else for that type; another type is not built.
+ */
+export function recalculateEffect(world: World, holder: Unit, aura: Aura, i: number, at: number): void {
+  const caster = world.units[aura.source];
+  if (!caster) throw new Error(`aura ${aura.spell} on ${holder.name}: CalculateAmount without its caster is not built`);
+  if (aura.max === undefined) throw new Error(`aura ${aura.spell} on ${holder.name}: not a runner aura (no maximum duration)`);
+  const spell = spellInfo(aura.spell);
+  const e = spell.effects.find((x) => x.i === i);
+  if (!e || !AURA_EFFECTS.has(e.effect) || e.aura !== AURA.PERIODIC_DAMAGE) throw new Error(`aura ${aura.spell} effect ${i}: ChangeAmount of a non-PERIODIC_DAMAGE effect is not built`);
+  const speed = hasAttr(spell, ATTR.HASTE_AFFECTS_PERIODIC) ? castSpeedOf(caster) : undefined;
+  const { amounts, timers } = calculateAmounts(world, caster, holder, spell, aura, at, unitRng(world, caster), aura.max, aura.stacks ?? 1, auraEffectsOf(caster), speed, undefined, aura.base);
+  aura.amounts = { ...(aura.amounts ?? {}), [i]: amounts[i]! };
+  const p = [aura.periodic, ...(aura.periodicAlso ?? [])].find((x) => x?.effect === i), t = timers.find((x) => x.effect === i);
+  if (!p || !t) throw new Error(`aura ${aura.spell} effect ${i}: no periodic timer to recalculate`);
+  p.amount = t.amount;
+  if (t.old !== undefined) p.old = t.old;
 }
 
 /**
