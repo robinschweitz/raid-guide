@@ -11,12 +11,14 @@ import { MELEE_SPECS } from "../src/engine/character/specs.ts";
 // talents and glyphs, the gear, the buffs it then held), read through the reference client. Gems and
 // enchants cannot be put on by command, so both sides go without them. The characters: Valdris (Human
 // Death Knight, as in the raid), Paritymag (Gnome Mage, like Almaamanar) and Paritydru (Night Elf Druid,
-// like Khaonan): the owner's first characters; Paritypal (Dwarf Paladin, like Durgur; S6a Task 1).
+// like Khaonan): the owner's first characters; Paritypal (Dwarf Paladin, like Durgur; S6a Task 1); Paritypri (Human
+// Priest, like Stalorent; S7a1 Task 1).
 const REFERENCE: readonly { key: string; race: number }[] = [
   { key: "deathknight:tank", race: 1 },
   { key: "mage:ranged", race: 7 },
   { key: "druid:healer", race: 4 },
   { key: "paladin:tank", race: 3 }, // Paritypal: a Dwarf, like Durgur (training/Looks.ts)
+  { key: "priest:healer", race: 1 }, // Paritypri: a Human, like Stalorent (training/Looks.ts; S7a1 Task 1)
 ];
 const spells = (data as unknown as { spells: Record<string, unknown> }).spells;
 

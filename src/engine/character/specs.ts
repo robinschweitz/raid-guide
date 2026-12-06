@@ -188,6 +188,11 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // with it (Task 11; PALADIN_S6A_DATA, the data-only list ahead of the tasks, is gone). The bot Durgur is on the runner since S6c1
   // (server/rotations/prot-paladin.json), the human since S6c2 (HUMAN_SPECS).
   "paladin:tank": [53408, 20271, 53407, 48952, 61411, 53595, 48819, 48827, 48801, 48817, 48806, 62124, 31789, 54428, 53601, 64205, 48788, 498],
+  // The Discipline Priest (S7a, docs/superpowers/plans/2026-12-06-disc-priest-s7a1.md), grown task by task: Power Word: Shield 48066 (Task 3);
+  // the records of Flash Heal 48071 and Greater Heal 48063 (Task 4, for Renewed Hope's crit); the direct heals Binding Heal 48120,
+  // Desperate Prayer 48173, Renew 48068 and Prayer of Healing 48072 (Task 7, with Flash Heal and Greater Heal cast). Stalorent stays on
+  // the model until S7c1.
+  "priest:healer": [48066, 48071, 48063, 48120, 48173, 48068, 48072],
 };
 
 /**

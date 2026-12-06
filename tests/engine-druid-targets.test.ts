@@ -51,7 +51,12 @@ test("the ally targets leave the positivity of every spell checked before S3a as
   // S6a Task 8: Righteous Defense 31789 (TARGET_UNIT_TARGET_ALLY 21 and the caster) is checked by its own task.
   // S6a Task 10: Sacred Shield 53601 and 58597 and Lay on Hands 48788 (at 21), Ardent Defender's debuff 66233 (AURA_IS_DEBUFF at the caster)
   // are checked by their own task (tests/engine-pal-absorbs.test.ts, procs.ts's notes).
-  const s3a = new Set([...DRUID_S3A_DATA, 33778, 64372, 48445, 48504, 48503, 48542, 48543, 70691, 71610, 54648, 31789, 53601, 58597, 48788, 66233]);
+  // S7a1 Task 3: Power Word: Shield 48066 (TARGET_UNIT_TARGET_ALLY 21) is checked by its own task (tests/engine-pri-shield.test.ts); Task 4:
+  // Flash Heal 48071 and Greater Heal 48063 (HEAL at 21) by theirs; Task 5: the Glyph of PW:S's heal 56160 (HEAL at 21); Task 6:
+  // Rapture's gains for the holder 63652–63655 (ENERGIZE at 21); Task 7: Binding Heal 48120, Renew 48068, Prayer of Healing 48072, Grace
+  // 47930 and Blessed Healing 70772 (at 21); Task 8: Divine Aegis's 47753 (at 21) (procs.ts's notes).
+  const s3a = new Set([...DRUID_S3A_DATA, 33778, 64372, 48445, 48504, 48503, 48542, 48543, 70691, 71610, 54648, 31789, 53601, 58597, 48788, 66233, 48066, 48071, 48063, 56160,
+    63652, 63653, 63654, 63655, 48120, 48068, 48072, 47930, 70772, 47753]);
   for (const id of POSITIVITY_CHECKED) {
     if (s3a.has(id)) continue;
     const r = recordOf(id)!;

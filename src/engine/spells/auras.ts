@@ -7,7 +7,8 @@ import type { Aura, Periodic, Unit, World } from "../types.ts";
 import { emit } from "../world.ts";
 import { unitRng, type Rng } from "../rng.ts";
 import { removeAuraEntry } from "../combat.ts";
-import { ATTR, AURA_EFFECTS, auraLinksOf, EFFECT, hasAttr, procOf, recordOf, scriptNamesOf, spellInfo, type EffectData, type SpellInfo } from "./data.ts";
+import { ATTR, AURA_EFFECTS, auraLinksOf, EFFECT, firstRankOf, hasAttr, procOf, recordOf, scriptNamesOf, spellInfo, type EffectData, type SpellInfo } from "./data.ts";
+import { SPELL_SPECIFIC, spellSpecificOf } from "./spellSpecific.ts";
 import { applyModF, auraEffectsOf, auraKey, AURA, isAffected, OP, type AuraEffectView, type CastContext } from "./mods.ts";
 import { critDoneChance } from "./rolls.ts";
 import { castSpeedOf, damageDone, effectValue } from "./damage.ts";
@@ -187,7 +188,11 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   if (timers[0]) held.periodic = timers[0]; else delete held.periodic;
   if (timers.length > 1) held.periodicAlso = timers.slice(1); else delete held.periodicAlso;
   if (index < 0) {
+    removeSingleTargetAuras(world, caster, spell, at);
     applyAuraLinks(world, caster, target, spell, at, rng);
+    // The rest of Aura::HandleAuraSpecificMods' apply (SAU l.1418–1658, specificMods.ts), in the same call as the links and before the
+    // aura's effects apply (U l.4602–4609): a heal it casts lands, and an absorb that heal's procs bring registers, before this aura's.
+    auraHooks.specificMods(world, caster, target, held, true, false, at);
     target.auras.push(held);
     emit(world, { e: "aura", unit: target.id, spell: spell.id, on: true, source: caster.id, ...(stackMax >= 2 ? { stacks } : {}) });
     // The unit's numbers its effects change at the apply (the haste's swing timer, hooks.ts auraHooks). A refresh changes no
@@ -220,7 +225,41 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
     // old amount, then applied with the new one (the stamina's maximum health, stamina.ts).
     auraHooks.restacked(world, target, held, amountsBefore ?? {}, at);
   }
+  // A refresh: ModStackAmount → SetStackAmount's HandleAuraSpecificMods(apply, onReapply) after the amounts' recalculation (SA l.1076–1078;
+  // specificMods.ts). Its unapply half before them (l.1068–1070, remove mode none) reaches no built case: Rapture's needs
+  // AURA_REMOVE_BY_ENEMY_SPELL.
+  if (index >= 0) auraHooks.specificMods(world, caster, target, held, true, true, at);
   return held;
+}
+
+/** SPELL_ATTR5_LIMIT_N (SharedDefines.h l.560): SpellInfo::IsSingleTarget (SI l.1397–1404). */
+const LIMIT_N = { ex: 5, bit: 0x00000020 };
+/** SPELL_AURA_CONTROL_VEHICLE 236 (SAD): a single-target aura too (U l.4488); not built. */
+const CONTROL_VEHICLE = 236;
+const singleTargetSpecific = (id: number): number | null => {
+  const r = recordOf(id)!;
+  const spec = spellSpecificOf({ ...r, id });
+  return spec === SPELL_SPECIFIC.JUDGEMENT || spec === SPELL_SPECIFIC.MAGE_POLYMORPH ? spec : null;
+};
+/**
+ * Unit::_AddAura's single-target rule (U l.4488–4510; S7a1 Task 7, Grace 47930): a new aura of a spell with SPELL_ATTR5_LIMIT_N is
+ * registered in its caster's single-cast list, and every other aura there that IsSingleTargetWith it (SA l.1215–1238: a rank of the same
+ * spell, or both of the JUDGEMENT or MAGE_POLYMORPH spell specific) goes (Aura::Remove, AURA_REMOVE_BY_DEFAULT): the caster's earlier
+ * application on another unit. Only auras of LIMIT_N spells are in that list. At creation, before the new aura is applied (_AddAura
+ * precedes _ApplyAura). A CONTROL_VEHICLE aura is not built.
+ */
+function removeSingleTargetAuras(world: World, caster: Unit, spell: SpellInfo, at: number): void {
+  if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === CONTROL_VEHICLE)) throw new Error(`spell ${spell.id}: a CONTROL_VEHICLE aura (U l.4488) is not built`);
+  if (!hasAttr(spell, LIMIT_N)) return;
+  const first = firstRankOf(spell.id), spec = singleTargetSpecific(spell.id);
+  for (const unit of world.units) {
+    if (!unit) continue;
+    for (const a of unit.auras.filter((x) => x.source === caster.id && x.since !== undefined)) {
+      const r = recordOf(a.spell);
+      if (!r || !((r.attributesEx[4] ?? 0) & LIMIT_N.bit)) continue;
+      if (firstRankOf(a.spell) === first || (spec !== null && singleTargetSpecific(a.spell) === spec)) removeAuraEntry(world, unit, a, "default", at);
+    }
+  }
 }
 
 /**

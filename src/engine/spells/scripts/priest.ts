@@ -1,0 +1,169 @@
+// The priest's AzerothCore scripts, from .pb-build/src/server/scripts/Spells/spell_priest.cpp (PRI), registered by their
+// spell_script_names names into hooks.ts: the Discipline Priest's on the runner (stage S7a,
+// docs/superpowers/plans/2026-12-06-disc-priest-s7a1.md; spec docs/superpowers/specs/2026-12-06-disc-priest-s7-design.md).
+
+import type { Unit } from "../../types.ts";
+import { auraScripts, spellScripts } from "../hooks.ts";
+import { SCRIPT_CASTS } from "./casts.ts";
+import { auraEffectAmountByIcon, holds } from "./common.ts";
+import { recordOf, spellInfo, type SpellInfo } from "../data.ts";
+import { addPct, applyModF, AURA, auraEffectsOf, heldAmount, OP } from "../mods.ts";
+import { healingPowerOf, levelPenalty } from "../heal.ts";
+import { effectValue } from "../damage.ts";
+import { castTriggered } from "../cast.ts";
+import { unitRng } from "../../rng.ts";
+
+const f = Math.fround;
+
+/** PRIEST_ICON_ID_BORROWED_TIME (PRI enum): Borrowed Time 52800's icon, read through its effect 1 DUMMY. */
+const ICON_BORROWED_TIME = 2899;
+/** SPELL_PRIEST_REFLECTIVE_SHIELD_R1 (PRI enum) and its rank 2 (the talent's chain, Talent.dbc). */
+const REFLECTIVE_SHIELD_RANKS = [33201, 33202] as const;
+/** SPELLFAMILY_PRIEST (SharedDefines.h). */
+const FAMILY_PRIEST = 6;
+/** PRIEST_ICON_ID_EMPOWERED_RENEW_TALENT (PRI enum): Empowered Renew's icon, read through its effect 1 DUMMY. */
+const ICON_EMPOWERED_RENEW = 3021;
+/** SPELL_PRIEST_BLESSED_HEALING (PRI enum): the T10 2P's HoT; its GetMaxTicks, 9 s over 3 s (Spell.dbc read 6 Dec 2026). */
+const BLESSED_HEALING = 70772, BLESSED_HEALING_TICKS = 3;
+/** SPELL_PRIEST_DIVINE_AEGIS (PRI enum): the absorb; its cap is the target's level × 125 (PRI l.227). */
+const DIVINE_AEGIS = 47753, DIVINE_AEGIS_CAP_PER_LEVEL = 125;
+/** SPELL_AURA_MOD_HEALING_DONE_PERCENT 136 (SAD). */
+const MOD_HEALING_DONE_PERCENT = 136;
+
+/**
+ * CalculateSpellAmount (PRI l.660–699), Power Word: Shield's amount from `amount` (its effect 0's CalcValue: the base already holds Improved
+ * PW:S and the T10 4P through ApplyEffectModifiers, the comment at l.672–673), for the effect `i` (aurEff->GetEffIndex()):
+ * - bonus = 0.8068f, + CalculatePct(1.0f, Borrowed Time's amount) from the caster's DUMMY of the priest family at icon 2899, effect 1
+ *   (GetDummyAuraEffect, l.666–668: the talent 52800's own 40, so always on with the talent);
+ * - × SpellBaseHealingBonusDone of the school (l.670: heal.ts healingPowerOf);
+ * - ApplyEffectModifiers on the bonus only (l.674: ALL_EFFECTS, then EFFECT1 for effect 0; U l.11396–11414);
+ * - × CalculateLevelPenalty (l.675);
+ * - amount += int32(bonus) (l.677);
+ * - AddPct of Twin Disciplines: the caster's own ADD_PCT_MODIFIER aura of the priest family whose family flags hold 0x400000 (GetAuraEffect by
+ *   the aura spell's flags, l.680–681; 52803's own flags are [0x400000, 0, 0]);
+ * - AddPct of the largest positive MOD_HEALING_DONE_PERCENT (GetMaxPositiveAuraModifier, l.683–685: Focused Power's 4);
+ * - the arena and battleground dampening (l.687–696) are never held here.
+ */
+export function powerWordShieldAmount(caster: Unit, amount: number, spell: SpellInfo, i: number): number {
+  let bonus = f(0.8068);
+  const borrowed = auraEffectAmountByIcon(caster, AURA.DUMMY, FAMILY_PRIEST, ICON_BORROWED_TIME, 1);
+  if (borrowed) bonus = f(bonus + f(f(1 * borrowed.amount) / 100));
+  bonus = f(bonus * healingPowerOf(caster, spell));
+  bonus = applyModF(caster, spell, [OP.EFFECT1, OP.EFFECT2, OP.EFFECT3][i]!, applyModF(caster, spell, OP.ALL_EFFECTS, bonus));
+  bonus = f(bonus * levelPenalty(caster, spell));
+  let out = amount + Math.trunc(bonus);
+  const views = auraEffectsOf(caster);
+  const twin = views.find((e) => e.aura === AURA.ADD_PCT_MODIFIER && e.family === FAMILY_PRIEST && e.source === caster.id && (recordOf(e.spell)!.familyFlags[0] & 0x400000) !== 0);
+  if (twin) out = addPct(out, twin.amount, true);
+  const healModifier = views.filter((e) => e.aura === MOD_HEALING_DONE_PERCENT && e.amount > 0).reduce((m, e) => Math.max(m, e.amount), 0);
+  if (healModifier) out = addPct(out, healModifier, true);
+  return out;
+}
+
+// -17 Power Word: Shield, the AuraScript (spell_pri_power_word_shield_aura, PRI l.701–738), registered under the spell script's name
+// (RegisterSpellAndAuraScriptPair, PRI l.1444):
+// - CalculateAmount, DoEffectCalcAmount of effect 0 (SCHOOL_ABSORB), with a caster: CalculateSpellAmount (above);
+// - ReflectDamage, AfterEffectAbsorb of effect 0 (l.717–732): nothing for damage from the holder itself; else the holder's (GetUnitOwner)
+//   Reflective Shield rank (GetAuraEffectOfRankedSpell 33201) reflects a share. No unit of the raid takes the talent (Stalorent's premade
+//   lacks it): a holder with it is an error.
+auraScripts["spell_pri_power_word_shield"] = {
+  calcAmount: { 0: (c) => powerWordShieldAmount(c.caster, c.amount, spellInfo(c.spell), c.i) },
+  afterAbsorb: {
+    0: (c) => {
+      if (c.attacker === c.holder) return;
+      const rank = REFLECTIVE_SHIELD_RANKS.find((id) => holds(c.holder, id));
+      if (rank !== undefined) throw new Error(`${c.holder.name}: Reflective Shield ${rank} (PRI l.722–731) is not built`);
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pri_power_word_shield,
+};
+
+// -17 Power Word: Shield, the SpellScript (spell_pri_power_word_shield, PRI l.740–768): CheckCast (l.744–760):
+// - no explicit target: SPELL_FAILED_BAD_TARGETS ("target");
+// - the target's SCHOOL_ABSORB effect 0 of an aura of PW:S's family and icon (GetAuraEffect by family and icon, any caster: the first in
+//   the holder's order) whose amount (counted down as it absorbs: absorb.ts) is above the new one, CalculateSpellAmount of Effects[0]'s
+//   CalcValue(caster) (effect 0's index): SPELL_FAILED_AURA_BOUNCED ("aura"; equal does not bounce).
+spellScripts["spell_pri_power_word_shield"] = {
+  checkCast: (world, caster, explicit, spell) => {
+    if (!explicit) return "target";
+    const icon = recordOf(spell.id)!.icon;
+    for (const a of explicit.auras) {
+      const r = recordOf(a.spell);
+      if (!r || r.family !== spell.family || r.icon !== icon) continue;
+      const e = r.effects.find((x) => x.i === 0 && x.aura === AURA.SCHOOL_ABSORB);
+      if (!e) continue;
+      const e0 = spell.effects.find((x) => x.i === 0)!;
+      const fresh = powerWordShieldAmount(caster, effectValue(caster, spell, e0, unitRng(world, caster)), spell, 0);
+      return heldAmount(a, e) > fresh ? "aura" : null;
+    }
+    return null;
+  },
+  checkCastResults: { aura: "SPELL_FAILED_AURA_BOUNCED" },
+  casts: SCRIPT_CASTS.spell_pri_power_word_shield,
+};
+
+// -139 Renew (spell_pri_renew, PRI l.819–854): Load wants a player caster; OnEffectApply of effect 0 (PERIODIC_HEAL, REAL_OR_REAPPLY): with
+// Empowered Renew (the caster's DUMMY of the priest family at icon 3021, effect 1) the caster casts 63544 with a share of the ticks.
+// Stalorent's premade lacks the talent, so the branch is never taken; a caster with it is an error at the first apply (a reapply always
+// follows one, and the sheet does not change in a fight).
+auraScripts["spell_pri_renew"] = {
+  afterApply: {
+    0: (world, _holder, aura) => {
+      const caster = world.units[aura.source];
+      if (!caster || caster.kind !== "player") return;
+      const empowered = auraEffectAmountByIcon(caster, AURA.DUMMY, FAMILY_PRIEST, ICON_EMPOWERED_RENEW, 1);
+      if (empowered) throw new Error(`${caster.name}: Empowered Renew ${empowered.spell} (spell_pri_renew, PRI l.835–845) is not built`);
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pri_renew,
+};
+
+// 70770 Item - Priest T10 Healer 2P Bonus (spell_pri_t10_heal_2p_bonus, PRI l.1337–1374):
+// - CheckProc: a heal info with a heal above 0 (l.1346–1350);
+// - HandleProc of effect 0 (DUMMY), PreventDefaultAction: amount = CalculatePct(int32(GetHeal()), the effect's amount) (a float pct,
+//   truncated), / 70772's GetMaxTicks (3), cast by the actor at the action target, triggered, with that base point (l.1352–1365).
+auraScripts["spell_pri_t10_heal_2p_bonus"] = {
+  checkProc: (c) => (c.ev.heal ?? 0) > 0,
+  effectProc: {
+    0: (c) => {
+      const heal = c.ev.heal!;
+      let amount = Math.trunc(f(f(heal * f(c.amount(0))) / 100));
+      amount = Math.trunc(amount / BLESSED_HEALING_TICKS);
+      castTriggered(c.world, c.ev.actor, c.ev.target, BLESSED_HEALING, c.ev.at, { amounts: { 0: amount }, triggeredBy: c.spell });
+      return "prevent";
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pri_t10_heal_2p_bonus,
+};
+
+// -47509 Divine Aegis (spell_pri_divine_aegis, PRI l.202–237) on the talent 47515. Its spell_proc row −47509: base l.128, rewritten by
+// 2026_02_18_01 l.545 and again by l.1407, the final one: SpellTypeMask 2 (heal), SpellPhaseMask 2 (hit), HitMask 2 (critical); ProcFlags 0
+// takes the DBC's.
+// - CheckProc: a proc target (l.211–214);
+// - HandleProc of effect 0 (DUMMY), PreventDefaultAction: absorb = CalculatePct(int32(GetHeal()), the effect's amount) (the full heal, the
+//   overheal included: procs.ts carries healBySpell's heal); + the proc target's GetAuraEffect(47753, 0) amount, any caster's, the first
+//   held (counted down as it absorbs); at most the proc target's level × 125; the holder casts 47753 at the proc target, triggered, with
+//   that base point (l.216–231). absorb.ts orders 47753 before PW:S.
+auraScripts["spell_pri_divine_aegis"] = {
+  checkProc: (c) => procTargetOf(c.holder, c.ev) !== null,
+  effectProc: {
+    0: (c) => {
+      const target = procTargetOf(c.holder, c.ev)!;
+      let absorb = Math.trunc(f(f(Math.trunc(c.ev.heal ?? 0) * f(c.amount(0))) / 100));
+      const held = target.auras.find((a) => a.spell === DIVINE_AEGIS);
+      if (held) {
+        const e = recordOf(DIVINE_AEGIS)!.effects.find((x) => x.i === 0)!;
+        absorb += heldAmount(held, e);
+      }
+      absorb = Math.min(absorb, target.level * DIVINE_AEGIS_CAP_PER_LEVEL);
+      castTriggered(c.world, c.holder, target, DIVINE_AEGIS, c.ev.at, { amounts: { 0: absorb }, triggeredBy: c.spell });
+      return "prevent";
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pri_divine_aegis,
+};
+
+/** ProcEventInfo::GetProcTarget: the action target in the actor's event (U l.12577), the actor in the action target's (l.12593). */
+function procTargetOf(holder: Unit, ev: { actor: Unit; target: Unit | null }): Unit | null {
+  return holder === ev.actor ? ev.target : ev.actor;
+}

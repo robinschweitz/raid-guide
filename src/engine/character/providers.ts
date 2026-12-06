@@ -148,6 +148,10 @@ export const FIXED_SHARE: Readonly<Record<string, readonly number[]>> = {
   // Blessing of Kings 20217 and its Greater 25898, Greater Blessing of Sanctuary 25899, Blessing and Greater Blessing of Might 48932 and
   // 48934, of Wisdom 48936 and 48938, and Blessing of Sanctuary 20911 (the talent's), every blessing provision of the table (S6c1).
   "paladin:tank": [20217, 25898, 25899, 48932, 48934, 48936, 48938, 20911],
+  // Prayer of Spirit 48074, Prayer of Fortitude 48162 and Prayer of Shadow Protection 48170 (Stalorent): her kit does not cast them
+  // (the S7 spec, "The provisions of S5, moved onto real spells"). Named since her kit exists (S7a1 Task 3); she stays on the model
+  // until S7c1, so it is read only then.
+  "priest:healer": [48074, 48162, 48170],
 };
 
 /**

@@ -6,7 +6,7 @@
 // 3. the school of a model hit is data: a module spell's record (bosses/casts.ts MODULE_DAMAGE), the white swing's physical; checked at the
 //    build. The split's caster part of a magic school needs his partial resist (CalcAbsorbResist U l.2357), not built: a rule in a fight
 //    whose module deals a magic school is refused at the build, never at the hit;
-// 4. no general CalcAbsorbResist for models: a model victim's own absorbs stay unbuilt.
+// 4. the model's absorbs: absorb.ts absorbDamage, one function (S7a1 Task 2 [Fable, 6 Dec 2026, Q1]; tests/engine-pri-model-absorb.test.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

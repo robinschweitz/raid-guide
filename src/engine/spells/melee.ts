@@ -16,7 +16,7 @@ import type { CreatureCombat } from "../boss.ts";
 import { isAttackable, unitDef } from "../units.ts";
 import { emit } from "../world.ts";
 import { createRng, range, unitRng, type Rng } from "../rng.ts";
-import { addDamageThreat, applyDamage, attacked, holdsSplit, takenModifier, type DamageExtra } from "../combat.ts";
+import { addDamageThreat, applyDamage, attacked, holdsAbsorb, takenModifier, type DamageExtra } from "../combat.ts";
 import { defensiveOfAura } from "../defensiveTable.ts";
 import { MODEL_DEFENSIVES } from "../defensiveModels.ts";
 import { totalAttackPower, weaponDamageRange, type Sheet, type Weapon } from "../character/sheet.ts";
@@ -25,7 +25,7 @@ import { DIFFICULTY } from "./immunity.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, auraProductF, auraSum, heldAmount, heldSum, isAffected, isControlled, OP, schoolThreatFactor, type CastContext } from "./mods.ts";
 import { calcValue, diseasesByCaster, effectValue, validateAttribute6 } from "./damage.ts";
 import { rollChance } from "./rolls.ts";
-import { absorbDamage, splitModelDamage } from "./absorb.ts";
+import { absorbDamage } from "./absorb.ts";
 import { isPositiveSpell, procMelee, procModuleHit } from "./procs.ts";
 import { leewayOf, withinMeleeRange } from "./reach.ts";
 import { casterState } from "./state.ts";
@@ -684,7 +684,7 @@ export function calculateCreatureSwing(world: World, attacker: Unit, victim: Uni
 /**
  * AttackerStateUpdate's white swing of a creature at a player (U l.2766–2874): AtTargetAttacked (l.2790), CalculateMeleeDamage
  * (calculateCreatureSwing, from the creature's own stream), whose end absorbs a hit's damage above 0 for a runner victim
- * (CalcAbsorbResist with DIRECT_DAMAGE, l.1977–1997: absorb.ts; a model victim has no absorbs); then DealMeleeDamage
+ * (CalcAbsorbResist with DIRECT_DAMAGE, l.1977–1997: absorb.ts; a model victim's only while it holds a runner's absorb or split); then DealMeleeDamage
  * (U l.2024–2200): parry haste for a parried swing (parryHaste, l.2044–2075), else the damage through applyDamage (Auto Attack
  * 6603 with crit, crushing, blocked or absorbed); a miss event with its outcome for an avoided swing; no threat (a player has no
  * threat list). Then the procs (ProcSkillsAndAuras l.2864, procMelee) for a runner victim; a model victim's procs are not
@@ -698,9 +698,9 @@ export function creatureSwing(world: World, attacker: Unit, victim: Unit, base: 
   if (runner && r.damage > 0) {
     const ab = absorbDamage(world, attacker, victim, r.damage, 1, null, "melee", at);
     if (ab.absorbed) r = { ...r, damage: ab.damage, absorbed: ab.absorbed };
-  } else if (r.damage > 0 && holdsSplit(victim)) {
-    // A model victim: only a runner paladin's Divine Sacrifice split (S6c1 Task 9b; absorb.ts splitModelDamage), no absorbs of its own.
-    const sp = splitModelDamage(world, attacker, victim, r.damage, 1, null, "melee", at);
+  } else if (r.damage > 0 && holdsAbsorb(victim)) {
+    // A model victim holding a runner's absorb or split: the same absorb function (S7a1 Task 2 [Fable, 6 Dec 2026, Q1]).
+    const sp = absorbDamage(world, attacker, victim, r.damage, 1, null, "melee", at);
     if (sp.absorbed) r = { ...r, damage: sp.damage, absorbed: sp.absorbed };
   }
   if (r.outcome === "miss" || r.outcome === "dodge" || r.outcome === "parry") {
@@ -1268,7 +1268,7 @@ export function creatureSpellStrike(world: World, attacker: Unit, victim: Unit, 
   const taken = creatureSpellDamageTaken(world, attacker, victim, spell, launched, crit, rng);
   let damage = taken.damage, absorbed = 0;
   if (runner && damage > 0) ({ damage, absorbed } = absorbDamage(world, attacker, victim, damage, spell.school, spell, "direct", at));
-  else if (damage > 0 && holdsSplit(victim)) ({ damage, absorbed } = splitModelDamage(world, attacker, victim, damage, spell.school, spell, "direct", at));
+  else if (damage > 0 && holdsAbsorb(victim)) ({ damage, absorbed } = absorbDamage(world, attacker, victim, damage, spell.school, spell, "direct", at));
   applyDamage(world, attacker, victim, spellId, damage, { ...(crit ? { crit: true as const } : {}), ...(taken.blocked ? { blocked: taken.blocked } : {}), ...(absorbed ? { absorbed } : {}) });
   if (runner) procModuleHit(world, attacker, victim, spell, { damage, absorbed, periodic: false, result: "hit", crit, blocked: taken.blocked, launched }, at);
   return crit ? "crit" : taken.blocked ? "block" : "normal";

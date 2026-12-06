@@ -68,11 +68,13 @@ import { checkTimersSuspended, initMelee, runSwing, swingDue } from "./swing.ts"
 import "./stamina.ts";
 // The held auras that move a runner's sheet (S6a Task 2): its listener registers at import.
 import "../character/held.ts";
-import { EFFECT_CASTS } from "./scripts/casts.ts";
+import { EFFECT_CASTS, SPECIFIC_MOD_CASTS } from "./scripts/casts.ts";
+// Aura::HandleAuraSpecificMods' cases (S7a1 Task 5): its listener registers at import.
+import "./specificMods.ts";
 import { removeArea, tickArea, updateTargets } from "./area.ts";
 import { updateAreaTargets } from "./areaAura.ts";
 import { isPeriodicDamage, modelHeal, moduleDamage } from "./taken.ts";
-import { splitModelDamage } from "./absorb.ts";
+import { absorbDamage } from "./absorb.ts";
 import { creatureSpellStrike, creatureSwing } from "./melee.ts";
 import { executableAt, handleAttack, handleAttackStop, handleCancelCast, handleCastRequest, processSpellQueue } from "./spellQueue.ts";
 
@@ -84,10 +86,11 @@ takenHooks.heal = modelHeal;
 takenHooks.swing = (world, attacker, victim, base, at) => creatureSwing(world, attacker, victim, base, at).outcome;
 takenHooks.meleeSpell = creatureSpellStrike;
 takenHooks.modelVictim = procModelVictim;
-// A model's hit (spell 0) is the white swing's kind; a module spell's as taken.ts moduleDamage reads it (a periodic aura's tick: DOT).
-takenHooks.modelSplit = (world, source, victim, damage, school, spell, at) => {
+// A model's hit after its taken step through the one absorb function [Fable, 6 Dec 2026, Q1]. A model's hit (spell 0) is the white swing's
+// kind; a module spell's as taken.ts moduleDamage reads it (a periodic aura's tick: DOT).
+takenHooks.modelAbsorb = (world, source, victim, damage, school, spell, at) => {
   const info = spell === 0 ? null : moduleSpellInfo(spell);
-  return splitModelDamage(world, source, victim, damage, school, info, info === null ? "melee" : isPeriodicDamage(info) ? "dot" : "direct", at);
+  return absorbDamage(world, source, victim, damage, school, info, info === null ? "melee" : isPeriodicDamage(info) ? "dot" : "direct", at);
 };
 
 export { casterState, type CasterState } from "./state.ts";
@@ -420,8 +423,9 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  * - The rotation's `judgement` entry loads as Judgement of Wisdom's id and is swapped for the playbook's choice at enableCasters
  *   (rotation.ts withJudgement); the lab editor names it by Wisdom's spell whatever the playbook chooses.
  * - Divine Sacrifice on model members (Task 9b [Fable, 6 Dec 2026]): Divine Guardian's 70940 is the one runner MOD_DAMAGE_PERCENT_TAKEN aura
- *   the models' taken step reads (combat.ts takenModifier, by the hit's school); the split takes the model's damage after that step
- *   (absorb.ts splitModelDamage), with no other absorb of the model's (no general CalcAbsorbResist for models). A model hit's school is its
+ *   the models' taken step reads (combat.ts takenModifier, by the hit's school); the split takes the model's damage after that step. Since
+ *   S7a1 Task 2 [Fable, 6 Dec 2026, Q1] that is absorb.ts absorbDamage, the runner victims' function: the model's absorbs, then the split
+ *   (CalcAbsorbResist's order); its resist part and mana shields stay unbuilt for models. A model hit's school is its
  *   module spell's record, a model's own hit the white swing's physical (combat.ts modelDamageSchool), checked at the build.
  * - The Divine Sacrifice rule's request comes before the caster's own decision of that ms (requestCast `first`), timed at his next
  *   decision: mod-playerbots' trigger priority ACTION_HIGH + 5 above the rotation's defaults. Asked after the decision, it waited for a
@@ -452,6 +456,21 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  *   fight auras.
  * - Holy Wrath's TargetCreatureType 36 is left out of the client's range test, as 0x809610 never measures a unit for a spell whose mask
  *   takes none (clientTargets.ts rangeSpellOf); the creature types stay unfed for every other spell.
+ *
+ * Open points S7a1 adds (docs/superpowers/plans/2026-12-06-disc-priest-s7a1.md; Stalorent stays on the model until S7c1):
+ * - Borrowed Time's 59891 is not consumed by an instant: AuraEffect::CheckEffectProc skips a proc spell without cast time for
+ *   MOD_CASTING_SPEED_NOT_STACK (SAE l.1249–1253), against the spec's reading "an instant included". S7b checks it on the reference.
+ * - Renewed Hope's crit part (rolls.ts classScriptCrit) reaches Greater Heal and Penance's heals by 57472's class mask, not Flash Heal.
+ * - Rapture's roll_chance_i draws from the priest's own stream [I], as every roll here (the server has one generator).
+ * - Prayer of Healing's party after its target in unit id order [I] (AzerothCore's is the grid's): it orders the crit rolls.
+ * - Grace 47930 is single-target (SPELL_ATTR5_LIMIT_N): auras.ts removeSingleTargetAuras builds Unit::_AddAura's rule for every LIMIT_N
+ *   aura of a runner caster (also Sacred Shield 53601, Focus Magic 54646; golden stayed identical).
+ * - Not built, an error where reached: Reflective Shield (PRI l.722–731), Empowered Renew (PRI l.835–845), Rapture's rage and energy gains
+ *   63653 and 63655 at a runner holder (cast.ts EffectEnergize builds mana and runic power), a CONTROL_VEHICLE aura.
+ * - canCast does not ask whether the spell is in the caster's kit: one spellRunner decides for every runner caster, so a test's cast
+ *   sequence reaches Valdris too (tests/priest-helpers.ts byPriest). A fight's deciders are per unit (rotations), so no fight is moved.
+ * - The glyph's 56160 and Blessed Healing 70772 have no spell_bonus_data: 56160 takes its effect's BonusMultiplier (0), 70772 (class NONE)
+ *   none (heal.ts healingDone, U l.9414–9452); their numbers wait for S7b's captures.
  */
 function checkKit(unit: Unit, kit: readonly number[]): void {
   const where = (what: string, run: () => void): void => {
@@ -468,6 +487,8 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     where(by, () => { spell = spellInfo(id); });
     spells.set(id, { spell, triggered, by });
     addScriptCasts("spell", id, `spell ${named(id)}`);
+    // The spells its aura's specific mods cast (scripts/casts.ts SPECIFIC_MOD_CASTS: the Glyph of PW:S's 56160, SAU l.1549–1558).
+    for (const cast of SPECIFIC_MOD_CASTS[id] ?? []) add(cast, true, `spell ${named(id)}'s aura casts ${cast} (Aura::HandleAuraSpecificMods)`);
     for (const e of spell.effects) {
       // The spells an effect handler casts by id (scripts/casts.ts EFFECT_CASTS: EffectActivateRune's 47804, SE l.6161).
       for (const cast of EFFECT_CASTS[e.effect] ?? []) add(cast, true, `spell ${named(id)} effect ${e.i} casts ${cast} (its effect handler)`);

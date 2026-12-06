@@ -145,15 +145,17 @@ const ONLY_IN_SPELLBOOK_UNTIL_LEARNED = { ex: 7, bit: 0x00010000 };
  * MOD_SILENCE 27 (Shield of the Templar's 63529, S6a Task 11): the bosses are immune to MECHANIC_SILENCE; a silence that lands on any unit is
  * not built (auras.ts applyAura).
  * SCHOOL_ABSORB 69 held (S6a Task 10, Sacred Shield's 58597): absorb.ts absorbDamage, with its amount counted down. SPLIT_DAMAGE_PCT 81 (Divine
- * Sacrifice's party application): absorb.ts splitDamage on a runner victim, splitModelDamage on a model victim's damage after its taken step
- * (combat.ts dealDamage, melee.ts creatureSwing and creatureSpellStrike; S6c1 Task 9b).
+ * Sacrifice's party application): absorb.ts absorbDamage's split part, on a runner victim and on a model victim's damage after its taken step
+ * (combat.ts dealDamage, melee.ts creatureSwing and creatureSpellStrike; S6c1 Task 9b; one function since S7a1 Task 2 [Fable, 6 Dec 2026, Q1]).
+ * MOD_HEALING_RECEIVED 283 (Grace 47930, S7a1 Task 7): heal.ts healingTaken reads it from the healing caster on its class mask (U
+ * l.9578–9584), for a runner healer's heals at runner and model targets alike.
  */
 export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMMY, AURA.ADD_FLAT_MODIFIER, AURA.ADD_PCT_MODIFIER, AURA.MOD_ATTACKER_SPELL_CRIT_CHANCE,
   AURA.MOD_DAMAGE_DONE, AURA.OBS_MOD_HEALTH, AURA.OBS_MOD_POWER, AURA.PERIODIC_TRIGGER_SPELL, AURA.MOD_CASTING_SPEED_NOT_STACK, AURA.MOD_DAMAGE_PERCENT_DONE,
   AURA.MOD_HEALING_DONE, 138, 140, MOD_TAUNT, AURA.MOD_RATING, AURA.MOD_INCREASE_HEALTH, 118, AURA.MOD_DAMAGE_PERCENT_TAKEN, 77, AURA.MOD_THREAT,
   AURA.MOD_BASE_RESISTANCE_PCT, AURA.CONVERT_RUNE, AURA.MOD_STAT, PERIODIC_HEAL, PERIODIC_ENERGIZE, REDUCE_PUSHBACK, AURA.PROC_TRIGGER_SPELL, AURA.MOD_POWER_REGEN,
   AURA.MOD_SPELL_CRIT_CHANCE, AURA.MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE, 92, 191, 99,
-  AURA.MOD_BLOCK_PERCENT, AURA.MOD_DODGE_PERCENT, AURA.MOD_PARRY_PERCENT, AURA.MOD_SHIELD_BLOCKVALUE, AURA.MOD_SHIELD_BLOCKVALUE_PCT, 43, 33, 12, AURA.SCHOOL_ABSORB, 81, 27]);
+  AURA.MOD_BLOCK_PERCENT, AURA.MOD_DODGE_PERCENT, AURA.MOD_PARRY_PERCENT, AURA.MOD_SHIELD_BLOCKVALUE, AURA.MOD_SHIELD_BLOCKVALUE_PCT, 43, 33, 12, AURA.SCHOOL_ABSORB, 81, 27, 283]);
 
 /**
  * The DUMMY effects whose Spell::EffectDummy (SE l.691–806) does nothing, by "spell:index", each checked: no case of its family
@@ -311,6 +313,12 @@ export const isCasterArea = (spell: SpellInfo): boolean => spell.effects.length 
  * destination (SelectImplicitChannelTargets S l.1121–1123: the channel's spellDst).
  */
 export const isPartyAreaAtChannel = (spell: SpellInfo): boolean => spell.effects.length > 0 && spell.effects.every((e) => e.target === 76 && e.targetB === 34);
+/**
+ * Every effect TARGET_UNIT_TARGET_ALLY 21 with TARGET_UNIT_LASTTARGET_AREA_PARTY 37 (Prayer of Healing 48072, Spell.dbc read 6 Dec 2026; S7a1
+ * Task 7): the explicit target (TargetA), then the party of the last target added for the effect around it (TargetB: reference LAST,
+ * SelectImplicitAreaTargets S l.1354–1365, the centre that unit, l.1384–1386).
+ */
+export const isPartyAreaAtTarget = (spell: SpellInfo): boolean => spell.effects.length > 0 && spell.effects.every((e) => e.target === 21 && e.targetB === 37);
 export const isAllyAreaAtTarget = (spell: SpellInfo): boolean => spell.effects.length > 0 && spell.effects[0]!.target === 63
   && spell.effects.every((e) => (e.target === 63 || e.target === 87) && e.targetB === 31);
 /**
@@ -387,6 +395,18 @@ export function effectTargets(world: World, caster: Unit, explicit: Unit | null,
     const radius = applyModF(caster, spell, OP.RADIUS, spell.effects[0]!.radius, ctx);
     return inWorld(world).filter((u) => u.alive && isValidAssistTarget(world, caster, u) && isInPartyWith(caster, u)
       && f(Math.sqrt(pointDistSq(dest, u.pos, u.z, `spell ${spell.id}'s channel destination and ${u.name}`))) <= radius);
+  }
+  if (kind === "partyAreaAtTarget") {
+    // TargetA adds the explicit target (S l.1700–1712); TargetB's area (SelectImplicitAreaTargets S l.1341–1424) is around it, the referer
+    // the last unit added for the effect (that target): TARGET_CHECK_PARTY (S l.9425–9432), IsValidAssistTarget from the caster and the
+    // referer's IsInPartyWith (friendly.ts), alive; the exact 3D distance to it at most the radius with SPELLMOD_RADIUS (no reach bonus
+    // between players, S l.9503–9519; no leeway for 37, l.1394–1404). The explicit target first (AddUnitTarget merges it), then by unit id.
+    if (!explicit) throw new Error(`spell ${spell.id}: a party area at a target, cast without a target`);
+    const radius = applyModF(caster, spell, OP.RADIUS, spell.effects[0]!.radius, ctx);
+    const centre = { x: explicit.pos.x, y: explicit.pos.y, ...(explicit.z !== undefined ? { z: explicit.z } : {}) };
+    const party = inWorld(world).filter((u) => u !== explicit && u.alive && isValidAssistTarget(world, caster, u) && isInPartyWith(explicit, u)
+      && f(Math.sqrt(pointDistSq(centre, u.pos, u.z, `spell ${spell.id}'s target ${explicit.name} and ${u.name}`))) <= radius);
+    return [explicit, ...party.sort((a, b) => a.id - b.id)];
   }
   if (kind === "allyArea" || kind === "allyCasterArea") {
     const lists = allyAreaLists(world, caster, allyAreaCentre(caster, explicit, spell, kind), spell, ctx);
@@ -567,9 +587,15 @@ const DEST_TARGETS: ReadonlySet<number> = new Set([28, 87]);
 const SPLIT_PAIRS: ReadonlySet<string> = new Set(["6/0", "25/0", "47/0", "53/16", "21/0", "1/0"]);
 
 /** The kind of targets effectTargets (selectTargets for "split") selects for the spell; the kinds and areas it does not build are an error. */
-export function targetKind(spell: SpellInfo): "caster" | "explicit" | "chain" | "area" | "casterArea" | "allyArea" | "allyCasterArea" | "partyAreaAtChannel" | "dest" | "split" {
+export function targetKind(spell: SpellInfo): "caster" | "explicit" | "chain" | "area" | "casterArea" | "allyArea" | "allyCasterArea" | "partyAreaAtChannel" | "partyAreaAtTarget" | "dest" | "split" {
   const kinds = new Set(spell.effects.map((e) => unitTargetOf(spell, e)));
   if (kinds.size === 1 && kinds.has(1)) return "caster";
+  if (isPartyAreaAtTarget(spell)) {
+    if (spell.cast.maxTargets > 0) throw new Error(`spell ${spell.id}: MaxAffectedTargets (a random pick, S l.1413–1418) is not built`);
+    if (spell.effects.some((e) => (e.chain ?? 0) > 1)) throw new Error(`spell ${spell.id}: a chain from an area target (S l.1929–1952) is not built`);
+    if (new Set(spell.effects.map((e) => e.radius)).size !== 1) throw new Error(`spell ${spell.id}: area effects with different radii (S l.995–1007) are not built`);
+    return "partyAreaAtTarget";
+  }
   if (isPartyAreaAtChannel(spell)) {
     if (spell.cast.maxTargets > 0) throw new Error(`spell ${spell.id}: MaxAffectedTargets (a random pick, S l.1413–1418) is not built`);
     if (spell.effects.some((e) => (e.chain ?? 0) > 1)) throw new Error(`spell ${spell.id}: a chain from an area target (S l.1929–1952) is not built`);
@@ -609,7 +635,9 @@ export function targetKind(spell: SpellInfo): "caster" | "explicit" | "chain" | 
   // hooks (spell_pal_righteous_defense, PAL l.1153–1167). The trigger itself is cast once at LAUNCH (launchTargets), at no unit of the split.
   const scriptedAbsentTrigger = (e: EffectData): boolean => e.effect === EFFECT.TRIGGER_SPELL && dummyHook(spell, e.i);
   if (spell.effects.every((e) => SPLIT_PAIRS.has(`${e.target}/${e.targetB}`) && (e.target !== 47 || e.effect === EFFECT.DUMMY)) && spell.effects.some((e) => EXPLICIT_TARGETS.has(e.target))) {
-    if (!spell.effects.every((e) => e.effect === EFFECT.DUMMY || e.effect === EFFECT.SCRIPT_EFFECT || scriptedAbsentTrigger(e))) throw new Error(`spell ${spell.id}: effects with their own targets other than DUMMY and SCRIPT_EFFECT are not built`);
+    // HEAL (Binding Heal 48120: effect 0 at the friend 21, effect 1 at the caster 1; S7a1 Task 7): launchDamage heals by the target's mask and
+    // the hit applies the target's launched heal.
+    if (!spell.effects.every((e) => e.effect === EFFECT.DUMMY || e.effect === EFFECT.SCRIPT_EFFECT || e.effect === EFFECT.HEAL || scriptedAbsentTrigger(e))) throw new Error(`spell ${spell.id}: effects with their own targets other than DUMMY, SCRIPT_EFFECT and HEAL are not built`);
     if (spell.cast.maxTargets > 0 || spell.effects.some((e) => (e.chain ?? 0) > 1)) throw new Error(`spell ${spell.id}: MaxAffectedTargets or a chain with split targets is not built`);
     return "split";
   }
@@ -1191,14 +1219,26 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
 }
 
 /**
- * Spell::PrepareTriggersExecutedOnHit's paladin case (S l.9183–9202): a SPELLFAMILY_PALADIN spell with family flags[1] 0x40000000 (Hand of
- * Reckoning 62124, S6a Task 8) sets m_preCastSpell from the caster's PROC_TRIGGER_SPELL effects in order: 26017 (Vindication 26016) ends the
- * search, 67 is kept and the search goes on. ExcludeCaster/TargetAuraSpell's precast (S l.9172–9180) is not built (no kit spell's record
- * carries them in the export).
+ * Spell::PrepareTriggersExecutedOnHit (S l.9167–9202), m_preCastSpell:
+ * - first, for a spell of a family (S l.9172–9180; S7a1 Task 3): a negative ExcludeCasterAuraSpell, then a negative ExcludeTargetAuraSpell,
+ *   which wins (Power Word: Shield 48066's Weakened Soul 6788). A positive one makes none (Divine Protection 498's 61988). An exclude id
+ *   without a record (GetSpellInfo null) makes none on the server; here a missing record is an error (tools/character-data.ts exports the
+ *   cast spells' exclude auras), and an unchecked positivity too (procs.ts isPositiveSpell);
+ * - then the paladin case (S l.9183–9202), which overrides it: a SPELLFAMILY_PALADIN spell with family flags[1] 0x40000000 (Hand of
+ *   Reckoning 62124, S6a Task 8) sets it from the caster's PROC_TRIGGER_SPELL effects in order: 26017 (Vindication 26016) ends the search,
+ *   67 is kept and the search goes on.
  */
 function preCastSpell(caster: Unit, spell: SpellInfo): number | null {
-  if (spell.family !== 10 || !(spell.familyFlags[1]! & 0x40000000)) return null;
-  let found: number | null = null;
+  let precast: number | null = null;
+  if (spell.family) {
+    for (const ex of [spell.cast.excludeCasterAuraSpell, spell.cast.excludeTargetAuraSpell]) {
+      if (!ex) continue;
+      if (!recordOf(ex)) throw new Error(`spell ${spell.id}: its exclude aura ${ex} has no record (tools/character-data.ts)`);
+      if (!isPositiveSpell(spellInfo(ex))) precast = ex;
+    }
+  }
+  if (spell.family !== 10 || !(spell.familyFlags[1]! & 0x40000000)) return precast;
+  let found: number | null = precast;
   for (const e of auraEffectsOf(caster)) {
     if (e.aura !== AURA.PROC_TRIGGER_SPELL) continue;
     const trigger = recordOf(e.spell)?.effects.find((x) => x.i === 0)?.trigger;
@@ -1707,6 +1747,9 @@ function checkCast(world: World, caster: Unit, explicit: Unit | null, spell: Spe
   // CheckTarget's TargetAuraState (SI l.1850–1851), triggered or not: Swiftmend's, Hammer of Wrath's.
   if (spell.cast.auraStates?.[1] === AURA_STATE.SWIFTMEND && !hasSwiftmendState(caster, unit, spell)) return false;
   if (spell.cast.auraStates?.[1] === AURA_STATE.HEALTHLESS_20_PERCENT && !hasHealthless20State(caster, unit, spell)) return false;
+  // CheckTarget's ExcludeTargetAuraSpell (SI l.1860–1861), triggered or not (S7a1 Task 3).
+  const exclude = spell.cast.excludeTargetAuraSpell;
+  if (exclude && (unit.auras.some((a) => a.spell === exclude) || (unit.sheet?.auras ?? []).includes(exclude))) return false;
   if (unit !== caster && spell.cast.rangeIndex !== 1 && !inRange(caster, unit, spell, true, ctx)) return false;
   return true;
 }

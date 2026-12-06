@@ -14,7 +14,7 @@ import { isPositiveSpell, PROC } from "../procs.ts";
 import { casterState } from "../state.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
 import { auraEffectAmountByIcon, holds, pctOf, scriptState } from "./common.ts";
-import { chainOf, effectPoints, POWER, rankOf, recordOf, spellInfo, type SpellInfo } from "../data.ts";
+import { chainOf, plainValue, POWER, rankOf, recordOf, spellInfo, type SpellInfo } from "../data.ts";
 import { castTriggered } from "../cast.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, OP } from "../mods.ts";
 import { healingPowerOf, healingTaken, levelPenalty, pctOfMaxHealth } from "../heal.ts";
@@ -301,12 +301,6 @@ spellScripts["spell_pal_guarded_by_the_light"] = {
 
 /** PAL_SPELL_ARDENT_DEFENDER_DEBUFF, _HEAL (PAL l.335–339). */
 const ARDENT_DEFENDER_DEBUFF = 66233, ARDENT_DEFENDER_HEAL = 66235;
-/** An effect's CalcValue without a caster (Load's GetSpellInfo()->Effects[i].CalcValue(), no spell mods): its points; a roll or a per-level part is not built. */
-function plainValue(spell: number, i: number): number {
-  const { points, dieSides, perLevel } = effectPoints(recordOf(spell)!, i);
-  if (dieSides > 1 || perLevel) throw new Error(`spell ${spell} effect ${i}: a rolled or per-level CalcValue in a script's Load is not built`);
-  return points;
-}
 
 // -31850 Ardent Defender (spell_pal_ardent_defender, PAL l.320–397; Durgur's rank 3 is 31852; S6a Task 10). [Fable's reading, 5 Dec 2026]
 // - Load (l.357–362): healPct = Effects[EFFECT_1].CalcValue(), absorbPct = Effects[EFFECT_0].CalcValue() (no caster: no spell mods); a

@@ -2,7 +2,8 @@
 // spell hit (CalculateSpellDamageTaken U l.1651: SPELL_DIRECT_DAMAGE), a melee swing (CalculateMeleeDamage U l.1983: the
 // white swing's DIRECT_DAMAGE) and a DoT tick (HandlePeriodicDamageAurasTick SAE l.6425: DOT). SPELL_AURA_SCHOOL_ABSORB with
 // its scripts' DoEffectCalcAmount, OnEffectAbsorb and AfterEffectAbsorb; SPLIT_DAMAGE_PCT (S6a Task 10, U l.2620–2690: Divine
-// Sacrifice); the rest of the function (the mana shields, the flat split, the attacker's absorb-ignoring auras) is an error where met.
+// Sacrifice); for runner and model victims (S7a1 Task 2 [Fable, 6 Dec 2026, Q1]); the rest of the function (the mana shields,
+// the flat split, the attacker's absorb-ignoring auras) is an error where met.
 
 import type { Aura, Unit, World } from "../types.ts";
 import { applyDamage, attacked, removeAuraEntry } from "../combat.ts";
@@ -11,7 +12,6 @@ import { pctOf } from "./scripts/common.ts";
 import { isValidAssistTarget } from "./friendly.ts";
 import { AURA, auraEffectsOf, heldAmount } from "./mods.ts";
 import { auraScripts, inScript, type AbsorbCall } from "./hooks.ts";
-import { casterState } from "./state.ts";
 
 /** SPELL_AURA_MOD_TARGET_ABSORB_SCHOOL 194, MOD_TARGET_ABILITY_ABSORB_SCHOOL 195, SPLIT_DAMAGE_PCT 81, SPLIT_DAMAGE_FLAT 153 (SAD). */
 const TARGET_ABSORB = 194, TARGET_ABILITY_ABSORB = 195, SPLIT_PCT = 81, SPLIT_FLAT = 153;
@@ -82,6 +82,10 @@ function absorbersOf(world: World, victim: Unit): Absorber[] {
  * - an aura that counts its amount (≥ 0) loses it, and at 0 goes by AURA_REMOVE_BY_ENEMY_SPELL (l.2474–2482).
  * The mana shields (MANA_SHIELD, l.2492–2540) and the flat split (l.2551–2618) are errors; the percent split follows (splitDamage), unless
  * this is a split's own part (`split`, CalcAbsorbResist's Splited: not split again, l.2550).
+ * The victim is a runner unit or a model unit, one function for both [Fable, 6 Dec 2026, Q1] (S7a1 Task 2; S6c1's splitModelDamage
+ * retired into it). For a model the caller has applied its taken step (combat.ts takenModifier: dealDamage, melee.ts creatureSwing and
+ * creatureSpellStrike) and calls it only while the model holds a runner's absorb or split (combat.ts holdsAbsorb); the model's resist part
+ * and mana shields stay unbuilt. A model's sheet passives are read as for a runner (absorbersOf).
  */
 export function absorbDamage(world: World, attacker: Unit | null, victim: Unit, damage: number, school: number, source: SpellInfo | null, kind: DamageKind, at: number, split = false): { damage: number; absorbed: number } {
   if (!victim.alive || damage <= 0) return { damage, absorbed: 0 };
@@ -124,17 +128,6 @@ export function absorbDamage(world: World, attacker: Unit | null, victim: Unit, 
     }
   }
   return splits ? splitDamage(world, attacker, victim, left, absorbed, school, source, kind, at) : { damage: left, absorbed };
-}
-
-/**
- * A model victim's Divine Sacrifice split (S6c1 Task 9b [Fable, 6 Dec 2026]): only CalcAbsorbResist's SPLIT_DAMAGE_PCT part (splitDamage)
- * on the damage after the model's own taken step (combat.ts takenModifier); the model's own absorbs, resists and mana shields stay unbuilt
- * (no general CalcAbsorbResist for models). The caster's part takes his real path (his absorbs, the damage event) with the script's caps.
- * `spell` 0 is a model's or a charmed player's [I] hit (no spell, the white swing's kind); a module spell its record (moduleSpellInfo).
- */
-export function splitModelDamage(world: World, attacker: Unit, victim: Unit, damage: number, school: number, source: SpellInfo | null, kind: DamageKind, at: number): { damage: number; absorbed: number } {
-  if (casterState(victim)) throw new Error(`${victim.name} is a runner unit: its split is absorbDamage's (CalcAbsorbResist), not a model's`);
-  return damage > 0 ? splitDamage(world, attacker, victim, damage, 0, school, source, kind, at) : { damage, absorbed: 0 };
 }
 
 /**

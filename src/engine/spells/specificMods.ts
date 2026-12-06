@@ -1,0 +1,100 @@
+// Aura::HandleAuraSpecificMods (.pb-build/src/server/game/Spells/Auras/SpellAuras.cpp, SAU l.1339–1925): the cases the runner builds, as a
+// hooks.ts auraHooks.onSpecificMods listener registered at import (runner.ts imports this module). The spell_linked_spell part is auras.ts
+// applyAuraLinks. Each case casts only the spells scripts/casts.ts SPECIFIC_MOD_CASTS declares for its aura (runner.ts checkKit).
+// Built:
+// - the apply part's Power Word: Shield case (SAU l.1549–1558; S7a1 Task 5): the Glyph of Power Word: Shield;
+// - the removal part's Power Word: Shield case (SAU l.1773–1832; S7a1 Task 6): Rapture.
+// Every other case of the switch is not built; the auras the runners apply reach none of them (the families' cases name their spells).
+
+import type { Aura, Unit, World } from "../types.ts";
+import { auraHooks, type RemoveMode } from "./hooks.ts";
+import { castTriggered } from "./cast.ts";
+import { chainOf, POWER, recordOf } from "./data.ts";
+import { auraEffectsOf } from "./mods.ts";
+import { casterState } from "./state.ts";
+import { range, unitRng } from "../rng.ts";
+
+/** SPELLFAMILY_PRIEST (SharedDefines.h). */
+const FAMILY_PRIEST = 6;
+/** The Glyph of Power Word: Shield (its DUMMY effect 0 holds the percentage) and its heal. */
+const GLYPH_OF_PWS = 55672, GLYPH_HEAL = 56160;
+
+/**
+ * The apply part's SPELLFAMILY_PRIEST case for Power Word: Shield (SAU l.1549–1558), with a caster (l.1531–1532): an aura of the priest
+ * family whose family flags hold [0] 0x1 and [2] 0x400, with an effect 0; the caster's 55672 effect 0 (GetAuraEffect(55672, 0), any
+ * source: the glyph is the caster's own) gives heal = int32(glyph amount × the shield's effect 0 amount / 100), and the caster casts 56160
+ * at the aura's owner (GetUnitOwner), triggered, with that base point and the shield's effect 0 as the triggering aura
+ * (CastCustomSpell(…, true, 0, GetEffect(0))). At a new application and at every reapply (`apply` with `onReapply` too).
+ */
+function powerWordShield(world: World, caster: Unit, holder: Unit, aura: Aura, at: number): void {
+  const record = recordOf(aura.spell);
+  if (!record || record.family !== FAMILY_PRIEST || !(record.familyFlags[0] & 0x1) || !(record.familyFlags[2] & 0x400)) return;
+  if (!record.effects.some((e) => e.i === 0) || aura.amounts?.[0] === undefined) return;
+  const glyph = auraEffectsOf(caster).find((e) => e.spell === GLYPH_OF_PWS && e.i === 0);
+  if (!glyph) return;
+  const heal = Math.trunc((glyph.amount * aura.amounts[0]) / 100);
+  castTriggered(world, caster, holder, GLYPH_HEAL, at, { amounts: { 0: heal }, triggeredBy: aura.spell, byAura: { holder, held: aura, effect: 0 } });
+}
+
+/** Rapture's ranks (spell_ranks from 47535) and its spells: the caster's mana, the holder's mana, rage, energy and runic power. */
+const RAPTURE_R1 = 47535, RAPTURE_R3 = 47537;
+const RAPTURE_SELF = 47755, RAPTURE_MANA = 63654, RAPTURE_RAGE = 63653, RAPTURE_ENERGY = 63655, RAPTURE_RUNIC_POWER = 63652;
+/** POWER_RAGE 1, POWER_ENERGY 3 (SharedDefines.h); data.ts POWER has the others. */
+const POWER_RAGE = 1, POWER_ENERGY = 3;
+/** 70405: the energy holder's exception (SAU l.1822: no 63655 while it holds it). */
+const NO_RAPTURE_ENERGY = 70405;
+/** Rapture's cooldown (AddSpellCooldown(…, 12 * IN_MILLISECONDS), SAU l.1789) and the delay at or below which a running one refuses (l.1785). */
+const RAPTURE_COOLDOWN = 12_000, RAPTURE_WINDOW_DELAY = 11_500;
+
+/**
+ * The removal part's SPELLFAMILY_PRIEST case for Power Word: Shield (SAU l.1773–1832), with a caster: an aura of the priest family whose
+ * family flags hold [0] 0x1, removed by AURA_REMOVE_BY_ENEMY_SPELL (absorb.ts: the absorb used up), whose caster holds a rank of Rapture
+ * (GetAuraOfRankedSpell(47535): the sheet's passive talent):
+ * - a player caster: a running cooldown on the rank refuses when GetSpellCooldownDelay (its end − now) is at most 11500 ms (the first
+ *   500 ms let every shield one hit breaks give mana, l.1780–1787); none running, it is added for 12 s (l.1788–1789);
+ * - the caster's mana: 47755 at herself with int32(CalculatePct(GetMaxPower(POWER_MANA), effect 0's amount − 0.5 for rank 1, + 0.5 for
+ *   rank 3)), the pct a float (l.1793–1803);
+ * - the holder: roll_chance_i(effect 1's amount) (`amount > irand(0, 99)`, from the caster's stream), then by the holder's power type: mana
+ *   63654 with int32(CalculatePct(its max mana, 2)); rage 63653; energy 63655 unless it holds 70405; runic power 63652; each cast by the
+ *   priest at the holder, triggered (l.1806–1830). A model holder has no power type here (decision 5, 25 Nov 2026): the roll is drawn,
+ *   nothing cast.
+ */
+function rapture(world: World, caster: Unit, holder: Unit, aura: Aura, mode: RemoveMode, at: number): void {
+  const record = recordOf(aura.spell);
+  if (!record || record.family !== FAMILY_PRIEST || !(record.familyFlags[0] & 0x1) || mode !== "enemySpell") return;
+  const rank = chainOf(RAPTURE_R1).find((id) => caster.sheet?.auras.includes(id) || caster.auras.some((a) => a.spell === id));
+  if (rank === undefined) return;
+  const state = casterState(caster);
+  if (!state) throw new Error(`${caster.name}: Rapture (SAU l.1773) for a caster without the runner's state (a model priest casts no PW:S) is not built`);
+  if (caster.kind === "player") {
+    const end = state.cooldowns[rank];
+    if (end !== undefined && end > at) {
+      if (end - at <= RAPTURE_WINDOW_DELAY) return;
+    } else state.cooldowns[rank] = at + RAPTURE_COOLDOWN;
+  }
+  const effects = auraEffectsOf(caster).filter((e) => e.spell === rank);
+  const e0 = effects.find((e) => e.i === 0), e1 = effects.find((e) => e.i === 1);
+  if (e0) {
+    let multiplier = Math.fround(e0.amount);
+    if (rank === RAPTURE_R1) multiplier = Math.fround(multiplier - 0.5); else if (rank === RAPTURE_R3) multiplier = Math.fround(multiplier + 0.5);
+    if (state.powerType !== POWER.MANA) throw new Error(`${caster.name}: Rapture's GetMaxPower(POWER_MANA) of a caster without mana is not built`);
+    const mana = Math.trunc(Math.fround(Math.fround((caster.maxPower ?? 0) * multiplier) / 100));
+    castTriggered(world, caster, caster, RAPTURE_SELF, at, { amounts: { 0: mana } });
+  }
+  if (!e1) return;
+  if (!(e1.amount > range(unitRng(world, caster), 0, 99))) return;
+  const power = casterState(holder)?.powerType;
+  if (power === undefined) return;
+  if (power === POWER.MANA) {
+    const gain = Math.trunc(Math.fround(Math.fround((holder.maxPower ?? 0) * 2) / 100));
+    castTriggered(world, caster, holder, RAPTURE_MANA, at, { amounts: { 0: gain } });
+  } else if (power === POWER_RAGE) castTriggered(world, caster, holder, RAPTURE_RAGE, at);
+  else if (power === POWER_ENERGY) { if (!holder.auras.some((a) => a.spell === NO_RAPTURE_ENERGY)) castTriggered(world, caster, holder, RAPTURE_ENERGY, at); }
+  else if (power === POWER.RUNIC_POWER) castTriggered(world, caster, holder, RAPTURE_RUNIC_POWER, at);
+}
+
+auraHooks.onSpecificMods((world, caster, holder, aura, apply, _onReapply, at, mode) => {
+  if (!caster) return;
+  if (apply) powerWordShield(world, caster, holder, aura, at);
+  else if (mode) rapture(world, caster, holder, aura, mode, at);
+});

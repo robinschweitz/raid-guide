@@ -137,6 +137,18 @@ export const SCRIPT_CASTS = {
   spell_pal_righteous_defense: [31790],
   // Savage Combat's periodic check (ROG l.69–93, S5a4) casts nothing: raidBuffs.ts KEPT_BY_PROVIDER ends it after its rogue's death.
   spell_rog_savage_combat: [],
+
+  // The priest's scripts (spell_priest.cpp, PRI; stage S7a).
+  // Power Word: Shield (PRI l.660–768, one name for the SpellScript and the AuraScript, RegisterSpellAndAuraScriptPair l.1444): the
+  // amount, the bounce check and the Reflective Shield branch (which throws: no holder takes the talent) cast nothing. Weakened Soul 6788
+  // is the spell's precast (cast.ts preCastSpell), not the script's.
+  spell_pri_power_word_shield: [],
+  // Renew's Empowered Renew branch (PRI l.835–845) needs the talent, which no unit takes: it is an error there, so 63544 is not declared.
+  spell_pri_renew: [],
+  // The T10 2P's Blessed Healing 70772 (PRI l.1361).
+  spell_pri_t10_heal_2p_bonus: [70772],
+  // Divine Aegis's absorb 47753 (PRI l.229).
+  spell_pri_divine_aegis: [47753],
 } as const satisfies Record<string, readonly number[]>;
 
 /**
@@ -152,3 +164,12 @@ export const SCRIPT_RANK_CHAINS: readonly number[] = [51726, 50508];
  */
 // EffectTaunt casts 67485 for Hand of Reckoning 62124 (SE l.3524–3526; S6a Task 8).
 export const EFFECT_CASTS: Readonly<Record<number, readonly number[]>> = { 146: [47804], 114: [67485] };
+
+/**
+ * The spells Aura::HandleAuraSpecificMods casts by id (SAU l.1339–1925; spells/specificMods.ts), by the applied aura's spell: runner.ts checkKit
+ * adds them for that spell (the caster may lack the condition, so the list holds more than a fight casts, never less); the export gives
+ * them cast fields. For Power Word: Shield 48066: the Glyph of Power Word: Shield's heal 56160 at its apply (SAU l.1549–1558; S7a1 Task 5);
+ * Rapture's mana 47755 for the caster and its gains for the holder by power type, 63654 mana, 63653 rage, 63655 energy, 63652 runic power,
+ * at its removal by an enemy spell (SAU l.1773–1832; S7a1 Task 6).
+ */
+export const SPECIFIC_MOD_CASTS: Readonly<Record<number, readonly number[]>> = { 48066: [56160, 47755, 63654, 63653, 63655, 63652] };

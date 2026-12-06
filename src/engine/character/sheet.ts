@@ -15,6 +15,8 @@ import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, LEADER_O
 
 interface SpellData {
   name: string; rank: string; attributes: number; stances: number; stancesNot: number;
+  /** AttributesEx … AttributesEx7 (tools/character-data.ts): [1] is AttributesEx2. */
+  attributesEx: number[];
   itemClass: number; itemSubclassMask: number; itemInventoryMask: number; icon: number;
   family: number; familyFlags: [number, number, number];
   effects: { i: number; effect: number; aura: number; points: number; misc: number; miscB: number; trigger: number; classMask: [number, number, number] }[];
@@ -236,6 +238,8 @@ export interface Sheet {
 }
 
 const SPELL_ATTR0_PASSIVE = 0x40;
+/** SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED (SharedDefines.h; AttributesEx2, the record's attributesEx[1]). */
+const SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED = 0x80000;
 // CombatRating (SharedDefines.h).
 const CR = { DEFENSE: 1, DODGE: 2, PARRY: 3, BLOCK: 4, HIT_MELEE: 5, HIT_RANGED: 6, HIT_SPELL: 7, CRIT_MELEE: 8, CRIT_RANGED: 9, CRIT_SPELL: 10, HASTE_MELEE: 17, HASTE_RANGED: 18, HASTE_SPELL: 19, EXPERTISE: 23, ARMOR_PEN: 24 } as const;
 /** ItemModType → combat ratings (Player::_ApplyItemBonuses, P l.6804). */
@@ -339,8 +343,11 @@ export function sheetOf(input: CharacterInput): Sheet {
   for (const id of CLASS_PASSIVES[cls] ?? []) add(id);
   for (const id of def.self) { if (without.has(id)) continue; add(id); for (const t of SCRIPT_TRIGGERS[id] ?? []) add(t); }
   const form = auras.flatMap((id) => spellOf(id).effects).find((e) => e.aura === AURA.MOD_SHAPESHIFT)?.misc ?? 0;
-  const fits = (s: SpellData) => (!s.stances || (form > 0 && (s.stances & (1 << (form - 1))) !== 0)) && !(form > 0 && (s.stancesNot & (1 << (form - 1))))
-    && itemFits(s, items);
+  // A stance requirement holds in one of its forms, or in none when the spell has SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED
+  // (Player::IsNeedCastPassiveSpellAtLearn P l.3418–3424; for a cast self buff Aura::IsRemovedOnShapeLost SA l.1158–1161 and
+  // SpellInfo::CheckShapeshift SI l.1504–1508): Inner Fire 48168 lists Shadowform and carries the attribute (S7a1 Task 1).
+  const fits = (s: SpellData) => (!s.stances || (form > 0 && (s.stances & (1 << (form - 1))) !== 0) || (form === 0 && (s.attributesEx[1]! & SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED) !== 0))
+    && !(form > 0 && (s.stancesNot & (1 << (form - 1)))) && itemFits(s, items);
   // Talents and glyphs: the passive ones, those tied to a form only in it (HandleShapeshiftBoosts, SAE l.1460–1490).
   for (const id of [...spec.talents, ...spec.glyphs]) { const s = spellOf(id); if ((s.attributes & SPELL_ATTR0_PASSIVE) && fits(s)) add(id); }
   // A talent's LEARN_SPELL teaches a spell (Player::_addTalentAurasAndSpells P l.3126–3134), cast as a passive when it is one

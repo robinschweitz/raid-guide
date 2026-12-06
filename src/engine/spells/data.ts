@@ -34,6 +34,12 @@ export interface CastData {
   /** CasterAuraSpell (Spell.dbc field 24; CheckCast S l.6003–6004); absent: 0. */
   casterAuraSpell?: number;
   /**
+   * ExcludeCasterAuraSpell and ExcludeTargetAuraSpell (Spell.dbc fields 26 and 27; S7a1 Task 3): a caster or target holding it refuses
+   * (Spell::CheckCast S l.6005–6006, SpellInfo::CheckTarget SI l.1860–1861: castable.ts), and a negative one is the spell's precast
+   * (Spell::PrepareTriggersExecutedOnHit S l.9172–9180: cast.ts preCastSpell). Power Word: Shield's Weakened Soul 6788; absent: 0.
+   */
+  excludeCasterAuraSpell?: number; excludeTargetAuraSpell?: number;
+  /**
    * CasterAuraState, TargetAuraState, CasterAuraStateNot, TargetAuraStateNot (Spell.dbc fields 20–23; CheckCast S l.5997–6001,
    * SpellInfo::CheckTarget); absent: none. The runner builds none of them (cast.ts checkAuraStates).
    */
@@ -335,6 +341,16 @@ export const DISPEL = { MAGIC: 1, DISEASE: 3 } as const;
 export function effectPoints(record: SpellRecord, i: number): { points: number; dieSides: number; perLevel: number } {
   const e = record.effects.find((x) => x.i === i) ?? record.valueOnly?.find((x) => x.i === i);
   return e ? { points: e.points, dieSides: e.dieSides, perLevel: e.perLevel } : { points: 0, dieSides: 0, perLevel: 0 };
+}
+
+/**
+ * An effect's CalcValue without a caster (a script's Load: GetSpellInfo()->Effects[i].CalcValue(), no spell mods): its points; a roll or a
+ * per-level part is not built (moved from scripts/paladin.ts in S7a1 Task 3).
+ */
+export function plainValue(spell: number, i: number): number {
+  const { points, dieSides, perLevel } = effectPoints(recordOf(spell)!, i);
+  if (dieSides > 1 || perLevel) throw new Error(`spell ${spell} effect ${i}: a rolled or per-level CalcValue in a script's Load is not built`);
+  return points;
 }
 
 /** Aura types that can proc (isTriggerAura, SM l.1994–2025). */

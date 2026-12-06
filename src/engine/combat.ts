@@ -351,7 +351,7 @@ export function moduleDamageSchools(module: Pick<BossModule, "spells">): Readonl
  * defensives' (defensiveModels.ts: Icebound Fortitude −30 %, Divine Protection −50 %, Shield Wall −60 %, Barkskin −20 %), its sheet's
  * (SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN) and, since S6c1, a runner's Divine Guardian 70940 (MODEL_TAKEN_AURAS): AddPct of its held
  * amount for each effect whose misc holds the school, as SpellDamageBonusTaken's GetTotalAuraMultiplierByMiscMask (U l.8720) reads it.
- * A runner's Divine Sacrifice split (SPLIT_DAMAGE_PCT) is the hit's next step (spells/absorb.ts splitModelDamage), not a modifier.
+ * A runner's absorb or Divine Sacrifice split on the model is the hit's next step (spells/absorb.ts absorbDamage), not a modifier.
  * `school` may be a function, read only when such an aura is held (a hit on a creature names no module spell). */
 export function takenModifier(unit: Unit, school: number | (() => number)): number {
   checkNoRunnerAura(unit, AURA.MOD_DAMAGE_PERCENT_TAKEN, "damage", MODEL_TAKEN_AURAS);
@@ -407,9 +407,11 @@ export function dealDamage(world: World, source: Unit, unit: Unit, spell: number
   // The hit's school only where a held runner aura reads it (a model player's: Divine Guardian, Divine Sacrifice; S6c1 Task 9b).
   const school = () => modelDamageSchool(spell);
   let landed = Math.round(amount * takenModifier(unit, school));
-  // A runner paladin's Divine Sacrifice on the model (S6c1 Task 9b): its share to him (spells/absorb.ts splitModelDamage, set by runner.ts).
-  if (landed > 0 && holdsSplit(unit)) {
-    const r = requireTaken("modelSplit")(world, source, unit, landed, school(), spell, world.time);
+  // A runner's absorb (a priest's Power Word: Shield) or Divine Sacrifice split on the model: CalcAbsorbResist's order, the taken step
+  // above, then SCHOOL_ABSORB (U l.2414–2490), then SPLIT_DAMAGE_PCT (U l.2620–2690), through the one absorb function for runner and model
+  // victims (spells/absorb.ts absorbDamage, set by runner.ts) [Fable, 6 Dec 2026, Q1]. A model without such an aura takes the old path.
+  if (landed > 0 && holdsAbsorb(unit)) {
+    const r = requireTaken("modelAbsorb")(world, source, unit, landed, school(), spell, world.time);
     landed = r.damage;
     if (r.absorbed) extra = { ...extra, absorbed: (extra.absorbed ?? 0) + r.absorbed };
   }
@@ -419,19 +421,23 @@ export function dealDamage(world: World, source: Unit, unit: Unit, spell: number
 
 /** SPELL_AURA_SPLIT_DAMAGE_PCT (SAD l.84). */
 const SPLIT_DAMAGE_PCT = 81;
-const SPLITS = new Map<number, boolean>();
-/** Whether a model unit holds a runner aura with a SPLIT_DAMAGE_PCT effect (a runner paladin's Divine Sacrifice 64205), by spell, cached. */
-export function holdsSplit(unit: Unit): boolean {
+const ABSORBING = new Map<number, boolean>();
+/**
+ * Whether a model unit holds a runner aura (with `since`) with a SCHOOL_ABSORB or SPLIT_DAMAGE_PCT effect (a runner priest's Power Word:
+ * Shield, a runner paladin's Sacred Shield or Divine Sacrifice 64205), by spell, cached: the gate of the model's CalcAbsorbResist part
+ * (S7a1 Task 2 [Fable, 6 Dec 2026, Q1]; S6c1 Task 9b's holdsSplit before).
+ */
+export function holdsAbsorb(unit: Unit): boolean {
   return unit.auras.some((a) => {
     if (a.since === undefined) return false;
-    let has = SPLITS.get(a.spell);
-    if (has === undefined) SPLITS.set(a.spell, (has = (recordOf(a.spell)?.effects ?? []).some((e) => AURA_EFFECTS.has(e.effect) && e.aura === SPLIT_DAMAGE_PCT)));
+    let has = ABSORBING.get(a.spell);
+    if (has === undefined) ABSORBING.set(a.spell, (has = (recordOf(a.spell)?.effects ?? []).some((e) => AURA_EFFECTS.has(e.effect) && (e.aura === AURA.SCHOOL_ABSORB || e.aura === SPLIT_DAMAGE_PCT))));
     return has;
   });
 }
 
 /** The runner's taken path (spells/hooks.ts takenHooks, set by runner.ts); an error when a runner unit exists without it. */
-function requireTaken<K extends "damage" | "heal" | "modelSplit">(kind: K): NonNullable<(typeof takenHooks)[K]> {
+function requireTaken<K extends "damage" | "heal" | "modelAbsorb">(kind: K): NonNullable<(typeof takenHooks)[K]> {
   const hook = takenHooks[kind];
   if (!hook) throw new Error(`a runner unit takes outside ${kind} without runner.ts loaded (spells/hooks.ts takenHooks.${kind} is not set)`);
   return hook as NonNullable<(typeof takenHooks)[K]>;
@@ -627,6 +633,9 @@ export function removeAuraEntry(world: World, unit: Unit, aura: Aura, mode: Remo
     if (link < 0) throw new Error(`aura ${aura.spell}: its spell_linked_spell immunity to spell ${-link} on ${unit.name} (SA l.1398–1399) is not built`);
     for (const linked of unit.auras.filter((a) => a.spell === link && a.source === aura.source)) removeAuraEntry(world, unit, linked, mode, at);
   }
+  // Then the class cases of the removal part (SAU l.1659–1925; spells/specificMods.ts: Rapture), with the remove mode; the caster is the
+  // aura's (Aura::GetCaster), null when it is gone from the world.
+  auraHooks.specificMods(world, world.units[aura.source] ?? null, unit, aura, false, false, at, mode);
 }
 
 /**

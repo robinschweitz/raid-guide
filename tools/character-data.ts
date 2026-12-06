@@ -17,7 +17,7 @@ import { SpellRecords } from "../src/gateway/SpellRecords.ts";
 import { allSheetEntries, ENHANCEMENTS } from "../src/training/Gear.ts";
 import { CLASS_RACES } from "../src/training/Looks.ts";
 import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
-import { EFFECT_CASTS, SCRIPT_CASTS, SCRIPT_RANK_CHAINS } from "../src/engine/spells/scripts/casts.ts";
+import { EFFECT_CASTS, SCRIPT_CASTS, SCRIPT_RANK_CHAINS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
 import { MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES, REFERENCE_ENTRIES } from "../src/engine/bosses/entries.ts";
 import { BLESSING_TARGET, BUFF_AURAS, CAST_BUFF_MIN_MS, CHOICE_DEFAULTS, DAMAGE_AURAS, DAMAGE_EFFECTS, DEBUFF_AURAS, DEFERRED, ENEMY_TARGET, HAND_PROVIDERS, JUDGEMENT_DEBUFFS, PARTY_TARGETS, HEROISM, EXHAUSTION, SATED, FOCUS_MAGIC,
@@ -265,6 +265,8 @@ for (const id of [HEROISM, EXHAUSTION, SATED]) castIds.add(id);
 castIds.add(FOCUS_MAGIC);
 // S5b Task 29: Fel Intelligence's amounts have a per-level part (castAmounts needs the spell's levels).
 castIds.add(57567);
+// S7a1 Task 5: the spells Aura::HandleAuraSpecificMods casts (casts.ts SPECIFIC_MOD_CASTS: the Glyph of PW:S's heal 56160).
+for (const id of Object.values(SPECIFIC_MOD_CASTS).flat()) castIds.add(id);
 for (const id of castIds) spellIds.add(id);
 for (const s of Object.values(specs)) for (const id of [...s.talents, ...s.glyphs]) spellIds.add(id);
 for (const set of Object.values(itemSets)) for (const [, spell] of set.bonuses) spellIds.add(spell);
@@ -304,6 +306,11 @@ interface SpellOut {
     runeCost?: [number, number, number, number]; rangeFlags: number; facing: number;
     /** CasterAuraSpell (field 24; Spell::CheckCast S l.6003–6004). */
     casterAuraSpell: number;
+    /**
+     * ExcludeCasterAuraSpell and ExcludeTargetAuraSpell (fields 26 and 27; Spell::CheckCast S l.6005–6006, SpellInfo::CheckTarget
+     * SI l.1860–1861, Spell::PrepareTriggersExecutedOnHit S l.9172–9180; S7a1 Task 3): Power Word: Shield's Weakened Soul 6788.
+     */
+    excludeCasterAuraSpell: number; excludeTargetAuraSpell: number;
     /** CasterAuraState, TargetAuraState, CasterAuraStateNot, TargetAuraStateNot (fields 20–23; CheckCast S l.5997–6001, CheckTarget). */
     auraStates: [number, number, number, number];
     /** SpellVisual (fields 131–132): Spell::IsNeedSendToClient (S l.8469–8476) sends no SMSG_SPELL_GO of a triggered spell without one. */
@@ -466,6 +473,13 @@ const triggerFields = (id: number): [number, number, number][] | undefined => {
   const r = query(`SELECT ${[1, 2, 3].map((i) => `Effect_${i}, EffectAura_${i}, EffectTriggerSpell_${i}`).join(", ")} FROM spell_dbc WHERE ID = ${id}`)[0];
   return r && [0, 1, 2].map((e) => [Number(r[3 * e]), Number(r[3 * e + 1]), Number(r[3 * e + 2])]);
 };
+/** ExcludeCasterAuraSpell and ExcludeTargetAuraSpell (Spell.dbc fields 26 and 27, else spell_dbc's columns of the same names). */
+const excludeFields = (id: number): [number, number] => {
+  const row = spellDbc.row(id);
+  if (row !== undefined) return [spellDbc.u32(row, 26), spellDbc.u32(row, 27)];
+  const r = query(`SELECT ExcludeCasterAuraSpell, ExcludeTargetAuraSpell FROM spell_dbc WHERE ID = ${id}`)[0];
+  return r ? [Number(r[0]), Number(r[1])] : [0, 0];
+};
 // The auras a proc condition names (CONDITION_SOURCE_TYPE_SPELL_PROC 24, CONDITION_AURA 1's ConditionValue1, S3a2 Task 17: Revitalize's
 // Mutated Abomination 70405): their records, so that procs.ts conditionsMet reads their effects (HasAuraEffect, U l.5745–5758), with what they trigger.
 for (const [entry, type, v1] of query("SELECT SourceEntry, ConditionTypeOrReference, ConditionValue1 FROM conditions WHERE SourceTypeOrReferenceId = 24"))
@@ -503,6 +517,14 @@ const absent = new Set<number>();
       spellIds.add(link);
       castIds.add(link);
       if (!seen.has(link)) { seen.add(link); queue.push(link); }
+    }
+    // A cast spell's negative exclude aura becomes its precast (Spell::PrepareTriggersExecutedOnHit S l.9172–9180, S7a1 Task 3): Power
+    // Word: Shield's Weakened Soul 6788. Both fields join with their cast fields (procs.ts isPositiveSpell decides, cast.ts preCastSpell).
+    if (castIds.has(id)) for (const ex of excludeFields(id)) {
+      if (!ex || castIds.has(ex) || !triggerFields(ex)) continue;
+      spellIds.add(ex);
+      castIds.add(ex);
+      if (!seen.has(ex)) { seen.add(ex); queue.push(ex); }
     }
     for (const [effect, aura, trigger] of triggerFields(queue.shift()!) ?? []) {
       const triggers = trigger && ((TRIGGER_AURA_EFFECTS.has(effect) && [42, 23, 231, 227].includes(aura)) || [64, 32, 142, 148].includes(effect));
@@ -580,6 +602,8 @@ const dbcRecord = (id: number, withCast: boolean): SpellOut | undefined => {
       rangeFlags: range === undefined ? 0 : spellRanges.u32(range, 5), facing: u(19),
       // Spell::CheckCast S l.6003–6004: Rune Strike needs 56817.
       casterAuraSpell: u(24),
+      // S l.6005–6006, SI l.1860–1861, S l.9172–9180: Power Word: Shield 48066 excludes Weakened Soul 6788 at its target (S7a1 Task 3).
+      excludeCasterAuraSpell: u(26), excludeTargetAuraSpell: u(27),
       // Spell::CheckCast's aura states (S l.5997–6001; Revenge 57823 reads [1, 0, 0, 0], Rune Strike 56815 [0, 0, 0, 0]).
       auraStates: [u(20), u(21), u(22), u(23)],
       visual: [u(131), u(132)],
@@ -614,7 +638,7 @@ if (missing.length) {
   // EffectSpellClassMaskA_1–A_3, effect 2's B_1–B_3, effect 3's C_1–C_3 (56817's A_2 is its effect 1's word 1, Rune Strike's mask).
   const maskCols = ["A", "B", "C"].flatMap((x) => [1, 2, 3].map((w) => `EffectSpellClassMask${x}_${w}`));
   const single = ["ID", "Name_Lang_enUS", "DispelType", "Attributes", "AttributesEx", "AttributesEx2", "AttributesEx3", "AttributesEx4", "AttributesEx5", "AttributesEx6", "AttributesEx7",
-    "ShapeshiftMask", "ShapeshiftExclude", "Targets", "FacingCasterFlags", "CasterAuraSpell", "CasterAuraState", "TargetAuraState", "ExcludeCasterAuraState", "ExcludeTargetAuraState", "CastingTimeIndex", "RecoveryTime", "CategoryRecoveryTime", "Category", "InterruptFlags",
+    "ShapeshiftMask", "ShapeshiftExclude", "Targets", "FacingCasterFlags", "CasterAuraSpell", "ExcludeCasterAuraSpell", "ExcludeTargetAuraSpell", "CasterAuraState", "TargetAuraState", "ExcludeCasterAuraState", "ExcludeTargetAuraState", "CastingTimeIndex", "RecoveryTime", "CategoryRecoveryTime", "Category", "InterruptFlags",
     "ChannelInterruptFlags", "ProcTypeMask", "ProcChance", "ProcCharges", "MaxLevel", "BaseLevel", "SpellLevel", "DurationIndex", "PowerType", "ManaCost", "RangeIndex", "Speed",
     "CumulativeAura", "EquippedItemClass", "EquippedItemSubclass", "EquippedItemInvTypes", "SpellIconID", "ManaCostPct", "StartRecoveryCategory", "StartRecoveryTime", "SpellClassSet",
     "SpellClassMask_1", "SpellClassMask_2", "SpellClassMask_3", "MaxTargets", "DefenseType", "SchoolMask", "RuneCostID", "PreventionType", "Mechanic",
@@ -657,7 +681,8 @@ if (missing.length) {
         rangeFriendly: range === undefined ? 0 : spellRanges.f32(range, 4), speed: v("Speed"), dmgClass: v("DefenseType"),
         attributesEx: [...attributesEx], baseLevel: v("BaseLevel"), spellLevel: v("SpellLevel"), maxLevel: v("MaxLevel"), stackAmount: v("CumulativeAura"), interruptFlags: v("InterruptFlags"),
         channelInterruptFlags: v("ChannelInterruptFlags"), maxTargets: v("MaxTargets"), rangeIndex: v("RangeIndex"), targets: v("Targets"), rangeFlags: range === undefined ? 0 : spellRanges.u32(range, 5),
-        facing: v("FacingCasterFlags"), casterAuraSpell: v("CasterAuraSpell"), preventionType: v("PreventionType"),
+        facing: v("FacingCasterFlags"), casterAuraSpell: v("CasterAuraSpell"), excludeCasterAuraSpell: v("ExcludeCasterAuraSpell"),
+        excludeTargetAuraSpell: v("ExcludeTargetAuraSpell"), preventionType: v("PreventionType"),
         auraStates: [v("CasterAuraState"), v("TargetAuraState"), v("ExcludeCasterAuraState"), v("ExcludeTargetAuraState")],
         visual: [v("SpellVisualID_1"), v("SpellVisualID_2")],
         implicitTargetsA: [v("ImplicitTargetA_1"), v("ImplicitTargetA_2"), v("ImplicitTargetA_3")],
@@ -780,8 +805,10 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[63514], (s) => { s.familyFlags[0] = 0; s.familyFlags[2] = 0x2000000; }],
   // SIC l.567–581: the judgements and Judgements of the Just: SPELL_ATTR3_SUPPRESS_CASTER_PROCS.
   [[20184, 20185, 20186, 20267, 20268, 68055], (s) => setAttrEx(s, 3, ATTR3_SUPPRESS_CASTER_PROCS)],
-  // SIC l.989–1001: Heroism, Bloodlust: SPELL_ATTR2_IGNORE_LINE_OF_SIGHT; ExcludeTargetAuraSpell Exhaustion 57723, Sated 57724 (not exported).
-  [[32182, 2825], (s) => setAttrEx(s, 2, ATTR2_IGNORE_LINE_OF_SIGHT)],
+  // SIC l.989–1001: Heroism, Bloodlust: SPELL_ATTR2_IGNORE_LINE_OF_SIGHT; ExcludeTargetAuraSpell Exhaustion 57723, Sated 57724 (cast spells
+  // only; S7a1 Task 3). heroism.ts applies them itself and does not cast Heroism through the runner, so no precast reads them.
+  [[32182], (s) => { setAttrEx(s, 2, ATTR2_IGNORE_LINE_OF_SIGHT); if (s.cast) s.cast.excludeTargetAuraSpell = 57723; }],
+  [[2825], (s) => { setAttrEx(s, 2, ATTR2_IGNORE_LINE_OF_SIGHT); if (s.cast) s.cast.excludeTargetAuraSpell = 57724; }],
   // SIC l.1136–1140: Chilled (Frost Armor, Ice Armor): SPELL_PREVENTION_TYPE_NONE (cast spells only).
   [[6136, 7321], (s) => { if (s.cast) s.cast.preventionType = 0; }],
   // SIC l.1276–1282: Faerie Fire, Faerie Fire (Feral): SPELL_ATTR1_IMMUNITY_TO_HOSTILE_AND_FRIENDLY_EFFECTS 0x10000 (SD l.423) cleared.

@@ -170,6 +170,9 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number)
   // The judgements need a seal (AURA_STATE_JUDGEMENT, S6a Task 4).
   if (spell.cast.auraStates?.[0] === AURA_STATE.JUDGEMENT && !hasJudgementState(caster, spell)) return "aura";
   if (spell.cast.casterAuraSpell && !holds(caster, spell.cast.casterAuraSpell)) return "aura";
+  // Its ExcludeCasterAuraSpell (S l.6005–6006: SPELL_FAILED_CASTER_AURASTATE; S7a1 Task 3): Divine Protection 498 under 61988. Both read
+  // GetSpellIdForDifficulty's id, the id itself for these player spells (no spelldifficulty_dbc row, read 6 Dec 2026).
+  if (spell.cast.excludeCasterAuraSpell && holds(caster, spell.cast.excludeCasterAuraSpell)) return "aura";
   // CheckExplicitTarget (SI l.1884–1900): an enemy for an enemy spell, an assist target for an ally spell; CheckTarget's death (SI l.1806).
   if (!target?.alive) return "target";
   if (unitTarget && !targetFits(world, caster, spell, target)) return "target";
@@ -178,6 +181,9 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number)
   if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.SWIFTMEND && !hasSwiftmendState(caster, target, spell)) return "aura";
   // Hammer of Wrath needs the target at or below 20 % health (AURA_STATE_HEALTHLESS_20_PERCENT, S6a Task 7).
   if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.HEALTHLESS_20_PERCENT && !hasHealthless20State(caster, target, spell)) return "aura";
+  // CheckTarget's ExcludeTargetAuraSpell (SI l.1860–1861: SPELL_FAILED_TARGET_AURASTATE; S7a1 Task 3): Power Word: Shield at a holder of
+  // Weakened Soul 6788, from any caster.
+  if (unitTarget && spell.cast.excludeTargetAuraSpell && holds(target, spell.cast.excludeTargetAuraSpell)) return "aura";
   const ctx: CastContext = { spell: spell.id, applied: [] };
   if (unitTarget && !inRange(caster, target, spell, true, ctx)) return "range";
   // A spell cast at a destination (TARGET_FLAG_DEST_LOCATION): its point, or the target unit's position; none is
@@ -197,7 +203,7 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number)
   // CheckCast's script hook (CallScriptCheckCastHandlers S l.6286, before the dispel part): Righteous Defense's (S6a Task 8).
   const scriptName = scriptNameOf(spell.id);
   const scriptCheck = scriptName !== undefined ? spellScripts[scriptName]?.checkCast : undefined;
-  if (scriptCheck) { const refusal = scriptCheck(world, caster, unitTarget ? target : null); if (refusal) return refusal; }
+  if (scriptCheck) { const refusal = scriptCheck(world, caster, unitTarget ? target : null, spell); if (refusal) return refusal; }
   // CheckCast's dispel part after the range and the power (S l.6289–6330: SPELL_FAILED_NOTHING_TO_DISPEL), for the untriggered cast at a unit.
   if (unitTarget && nothingToDispel(caster, target, spell)) return "dispel";
   const time = castTimeOf(caster, spell, ctx);
@@ -232,7 +238,7 @@ export function lacksPower(caster: Unit, state: CasterState, spell: SpellInfo, c
 
 /**
  * Spell::CheckCast(false) of the slot's spell when the swing comes (U l.2819): the caster alive (S l.5877), its cooldown
- * (S l.5901), its caster aura spell (S l.6003–6004: Rune Strike's 56817; a failure that is not SPELL_FAILED_NO_POWER, so
+ * (S l.5901), its caster aura spell and exclude caster aura spell (S l.6003–6006: Rune Strike's 56817; a failure that is not SPELL_FAILED_NO_POWER, so
  * the swing is lost, U l.2821–2836), the target alive and attackable, the power against the cost taken at its prepare (CheckPower S l.7444–7490).
  * The GCD is checked only when strict (S l.5924), the range not for an instant when not strict (CheckRange S l.7350–7352).
  */
@@ -243,6 +249,7 @@ export function checkNextMelee(world: World, caster: Unit, next: { spell: number
   if (!caster.alive) return "dead";
   if ((state.cooldowns[spell.id] ?? 0) > at) return "cooldown";
   if (spell.cast.casterAuraSpell && !holds(caster, spell.cast.casterAuraSpell)) return "aura";
+  if (spell.cast.excludeCasterAuraSpell && holds(caster, spell.cast.excludeCasterAuraSpell)) return "aura";
   if (!target?.alive || !isAttackable(world, target)) return "target";
   return powerRefusal(caster, state, spell, next.cost, at, next.ctx);
 }

@@ -6068,3 +6068,91 @@ layout ours; the judgement key fixed at Wisdom; the counts our reading; the self
   - buffs: 2 of 2 killed;
   - paladin: 15 killed, 2 expected survivors of 17.
 - Nothing is committed or pushed.
+
+## Discipline Priest S7a1: the premade, PW:S, the absorbs, the heals and their talents (6 Dec 2026) — committed
+
+Plan `docs/superpowers/plans/2026-12-06-disc-priest-s7a1.md`, spec `docs/superpowers/specs/2026-12-06-disc-priest-s7-design.md`
+(Fable-approved). Tasks 1–9 are built and staged for the controller's commit. Stalorent stays on the model until S7c1; golden stayed
+identical after every task, so nothing was written.
+
+**Built:**
+- **Task 1, the premade.** Stalorent's sheet against the reference character Paritypri (Human priest, created with
+  `tools/create-test-character.ts`, set up and read with `tools/parity-character.ts` on 6 Dec 2026: fixture `tests/fixtures/sheets/priest-healer.json`; spell power 2608, mana 27643, health
+  21730, armour 8105). Sheet parity passes. `tests/priest-helpers.ts` is the S7 lab.
+- **Task 2, one absorb function** [Fable, 6 Dec 2026, Q1]: absorb.ts absorbDamage takes a model victim's hit too (combat.ts dealDamage's
+  model branch, melee.ts creatureSwing and creatureSpellStrike, gated by combat.ts holdsAbsorb): the taken step, the absorbs, then the
+  split, as CalcAbsorbResist. `splitModelDamage` is gone; `takenHooks.modelAbsorb` replaces `modelSplit`.
+- **Task 3, PW:S.** The exclude-aura fields are exported (ExcludeCasterAuraSpell S l.6005–6006, skipped for triggered casts;
+  ExcludeTargetAuraSpell SI l.1860–1861, also for triggered casts) with SIC l.989–1001's corrections. Weakened Soul 6788 comes as the
+  precast (S l.9172–9180). spell_pri_power_word_shield: CalculateSpellAmount (PRI l.660–699), the bounce (CheckCast, PRI l.744–760,
+  SPELL_FAILED_AURA_BOUNCED) and AfterEffectAbsorb (Reflective Shield: an error where held; nobody holds it).
+- **Task 4, Borrowed Time and Renewed Hope's crit.** rolls.ts classScriptCrit: the caster's OVERRIDE_CLASS_SCRIPTS in the magic taken
+  part (U l.9007–9043), cases 7997/7998 built.
+- **Task 5, the glyph and the T10 4P.** specificMods.ts holds Aura::HandleAuraSpecificMods' cases behind one hook (hooks.ts
+  auraHooks.specificMods: apply, reapply, removal with its mode). The Glyph of PW:S casts 56160 (SAU l.1549–1558). The T10 4P's +5 % is
+  pinned.
+- **Task 6, Rapture** (SAU l.1773–1832): 47755 for her, the holder's gain by power type, the 12 s cooldown on 47537 with the 500 ms
+  window [Fable, Q2].
+- **Task 7, the direct heals.** Flash Heal, Greater Heal, Binding Heal, Desperate Prayer, Renew (spell_pri_renew), Prayer of Healing,
+  Grace, the T10 2P (spell_pri_t10_heal_2p_bonus). New in the engine: HEAL effects in split targets (Binding Heal), the party area at the
+  target (TARGET_UNIT_LASTTARGET_AREA_PARTY 37), MOD_HEALING_RECEIVED 283 as a built aura, and Unit::_AddAura's single-target rule.
+- **Task 8, Divine Aegis** (PRI l.202–237): 30 % of the full heal on a crit, stacked onto the held 47753, capped at level × 125.
+- **Task 9:** the kit test (`tests/engine-pri-kit.test.ts`); the full premade still stops at a record S7a2 builds (the test accepts 57472, 15363, 45244 or 48168).
+
+**Where AzerothCore differed from the plan (the code won):**
+- The talent walk has 27 talents (22 Discipline, 5 Holy), not 28; every rank matches the link.
+- Inner Fire lists Shadowform among its stances. SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED (0x80000) allows it without a form
+  (CheckShapeshift SI l.1504–1508; P l.3418–3424), so sheet.ts `fits` now honours it. Inner Fire's effects reached the sheet.
+- PW:S has one script name for its spell and aura scripts (RegisterSpellAndAuraScriptPair, PRI l.1444), not a separate `_aura`.
+- A triggered cast also refuses a target holding ExcludeTargetAuraSpell (CheckTarget, SI l.1860–1861, is not skipped for triggered casts).
+- SpellScript.checkCast now receives the spell. data.ts plainValue moved there from paladin.ts. PW:S has a per-level part (9 a level),
+  so the test computes the base by hand.
+- **Borrowed Time is not consumed by an instant.** AuraEffect::CheckEffectProc skips a proc spell without cast time for
+  MOD_CASTING_SPEED_NOT_STACK (SAE l.1249–1253). The spec read "an instant included"; Fable's answer (Q10) was to follow AzerothCore,
+  and the code says this. The test pins it: an instant PW:S refreshes 59891, a cast-time magic spell consumes it.
+- **Renewed Hope's crit is not Flash Heal's.** 57472's class mask [0x1000, 0x10000, 0] holds Greater Heal (0x1000) and Penance's heals
+  (0x10000 in word 1). Flash Heal is 0x800. No correction exists. The test uses Greater Heal, so its record joined KITS in Task 4.
+- The class scripts' other cases do nothing, as the switch's default (l.9042–9043). Only Shatter and the Glyph of Shadowburn are errors.
+- The Glyph of PW:S heals again at a refresh: SetStackAmount runs HandleAuraSpecificMods with onReapply after every refresh (SA
+  l.1066–1078). Its heal is cast before the shield's application, as U l.4602 orders, so an absorb from that heal's crit (Divine Aegis)
+  registers first.
+- Grace 47930 has SPELL_ATTR5_LIMIT_N: one target at a time. The caster's earlier application goes (U l.4488–4510, AURA_REMOVE_BY_DEFAULT).
+  The rule is general, so it also applies to Sacred Shield 53601 and Focus Magic 54646; golden stayed identical.
+- The T10 2P procs on any Flash Heal (hit mask 0, chance 33), not only on crits. Divine Aegis's 0x4400 has no periodic flag, so Renew's
+  ticks do not proc it; the glyph's 56160 does.
+- `FIXED_SHARE["priest:healer"] = [48074, 48162, 48170]` is named now, with the spec's value. The providers test asks for it as soon as
+  her kit exists. It is read only when she is a runner (S7c1).
+
+**Fable's decisions used:**
+- Q1: one absorb function;
+- Q2: Rapture's cooldown;
+- Q9 and correction 5: Improved Flash Heal's crit part is inert in AzerothCore (only case 7997/7998 is built); open against Rising Gods;
+- Q10: follow AzerothCore on Borrowed Time;
+- corrections 1 (Borrowed Time's proc row −59887), 3 (Rapture's tests), 4 (Divine Aegis's proc rows) and 9 (the controller commits);
+- decision 5 of 25 Nov (a model has no power).
+
+**Open points** (runner.ts's "Open points S7a1 adds"):
+- Rapture's roll comes from the priest's own stream [I].
+- Prayer of Healing's party is in unit id order [I].
+- canCast does not check the kit: one spellRunner decides for every runner. The tests gate it with `byPriest`; a fight's deciders are
+  per unit.
+- 56160 and 70772 have no spell_bonus_data (heal.ts's fallback, U l.9414–9452).
+- Not built (an error where reached): Reflective Shield, Empowered Renew, Rapture's rage and energy gains, CONTROL_VEHICLE.
+- PW:S's two refusals share the word "aura"; the HUD distinction is S7c2's.
+
+**Not verified:**
+- The browser: S7a1 is engine only.
+- The reference runs (S7b): the heals, absorbs, Borrowed Time with an instant, and 56160's and 70772's numbers.
+- Rising Gods.
+- `parity-character.ts setup` did not equip the wand 50033 on Paritypri and did not throw. I added and equipped it by hand before
+  `read`; the tool's gap is open.
+
+**Checks:**
+- `npm test`: 1924 pass, 0 fail, 2 skipped, 1 todo (the known Deathwhisper wave test).
+- `npx tsc --noEmit -p .`: clean.
+- `node tools/golden.ts`: `all 36 runs identical` after every task.
+- Parity mutants (`node tools/parity-mutants.ts --suite …`): dk 16 killed and 1 expected survivor of 17; druid 20 killed and 1 expected
+  survivor of 21; buffs 2 killed of 2; paladin 15 killed and 2 expected survivors of 17.
+- Sims (`node tools/sim.ts --dps --playbook server/playbooks/<boss>.json --start pull --difficulty 10n --seconds 600 --seeds 1,7,42`),
+  before (a worktree at 4a2e952, code as 60b0940) and after: Deathwhisper and Marrowgar byte-identical. Deathwhisper was killed at
+  317.7 s, 306.2 s and 302.9 s.

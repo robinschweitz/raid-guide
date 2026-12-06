@@ -648,6 +648,29 @@ export function canMeet(entry: ProcEntry, flags: number, spells: readonly SpellI
  *   (MOD_STAT of strength +200), Blood Draining's Blood Reserve 64568 (PROC_TRIGGER_SPELL) and its heal 64569 (HEAL): every effect at
  *   TARGET_UNIT_CASTER 1; Attributes 0, 0, 0 and 0x9000000 (no AURA_IS_DEBUFF), no Mechanic, no trigger; no spell_custom_attr row (checked
  *   6 Dec 2026).
+ * - Power Word: Shield 48066 (S7a1 Task 3, positive): one SCHOOL_ABSORB at TARGET_UNIT_TARGET_ALLY 21; Attributes 0x50000 (no
+ *   AURA_IS_DEBUFF); its Mechanic MECHANIC_SHIELD 19 is not one _IsPositiveEffect reads (only MECHANIC_IMMUNE_SHIELD, SI l.3063–3069); no
+ *   spell_custom_attr row (checked 6 Dec 2026).
+ * - Weakened Soul 6788 (S7a1 Task 3, **negative**): MECHANIC_IMMUNITY 77 of MECHANIC_SHIELD 19 at TARGET_UNIT_TARGET_ANY 25 (a non-positive
+ *   immunity, SI l.3193–3204); Attributes 0x24000000, with SPELL_ATTR0_AURA_IS_DEBUFF (SI l.3059–3061). It is Power Word: Shield's
+ *   ExcludeTargetAuraSpell, so its precast (Spell::PrepareTriggersExecutedOnHit S l.9172–9180). No spell_custom_attr row (checked 6 Dec 2026).
+ * - Flash Heal 48071 and Greater Heal 48063 (S7a1 Task 4, their records for Renewed Hope's crit; cast from Task 7; positive): one HEAL at
+ *   TARGET_UNIT_TARGET_ALLY 21; Attributes 0x10000 (no AURA_IS_DEBUFF), no Mechanic; Borrowed Time's buff 59891 (S7a1 Task 4, positive):
+ *   one MOD_CASTING_SPEED_NOT_STACK at TARGET_UNIT_CASTER 1; Attributes 0x50000, no Mechanic. No spell_custom_attr row for any (checked
+ *   6 Dec 2026).
+ * - The Glyph of Power Word: Shield's heal 56160 (S7a1 Task 5, positive): one HEAL at TARGET_UNIT_TARGET_ALLY 21; Attributes 0x9010000 (no
+ *   AURA_IS_DEBUFF), no Mechanic; no spell_custom_attr row (checked 6 Dec 2026).
+ * - Rapture's spells (S7a1 Task 6, positive): 47755 (ENERGIZE of mana at TARGET_UNIT_CASTER 1; Attributes 0x28040000) and 63654, 63653,
+ *   63655, 63652 (ENERGIZE of mana, rage, energy and runic power at TARGET_UNIT_TARGET_ALLY 21; Attributes 0x8000000): ENERGIZE is not in
+ *   the effect switch (SI l.3078–3245), the targets are positive (_IsPositiveTarget, l.3248–3249), no trigger, no AURA_IS_DEBUFF, no
+ *   Mechanic; no spell_custom_attr row (checked 6 Dec 2026).
+ * - The direct heals (S7a1 Task 7, positive): Binding Heal 48120 (HEAL at TARGET_UNIT_TARGET_ALLY 21 and at TARGET_UNIT_CASTER 1), Desperate
+ *   Prayer 48173 (HEAL at 1), Renew 48068 (PERIODIC_HEAL at 21), Prayer of Healing 48072 (HEAL at 21 with TARGET_UNIT_LASTTARGET_AREA_PARTY 37):
+ *   Attributes 0x10000; Grace 47930 (MOD_HEALING_RECEIVED 283 of +3 at 21; Attributes 0x50000) and the T10 2P's Blessed Healing 70772
+ *   (PERIODIC_HEAL at 21; 0x50010): neither aura is in the aura switch (SI l.3119–3244), the targets are positive, no AURA_IS_DEBUFF, no
+ *   Mechanic; no spell_custom_attr row for any (checked 6 Dec 2026).
+ * - Divine Aegis's absorb 47753 (S7a1 Task 8, positive): one SCHOOL_ABSORB at TARGET_UNIT_TARGET_ALLY 21; Attributes 0x50000, no Mechanic; no
+ *   spell_custom_attr row (checked 6 Dec 2026).
  * Tasks that add spells check them and add them here.
  */
 export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 42873, 55360, 55362, 12536, 48108, 22959, 29077, 44450, 67545, 70753, 71601, 71600, 71605, 12654, 12051, 49930, 48982,
@@ -656,7 +679,8 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 428
   48378, 48441, 48443, 48451, 33778, 64372, 18562, 29166, 50464, 53251, 48447, 48445, 17116, 22812, 50411, 2782, 16870, 16886, 48504, 48503, 48542, 48543, 70691, 71184, 71610, 67696, 55382,
   20268, 20267, 57319, 54648,
   53408, 20271, 53407, 20184, 20185, 20186, 31804, 54158, 68055, 21183, 54498, 54499, 42463, 31803, 26017, 48952, 20132, 61411, 53595, 48819, 48827, 48801, 48817, 48806, 63529, 62124, 67485, 31790, 31789, 31980, 54428, 31786, 63521,
-  53601, 58597, 64205, 48788, 498, 66235, 66233, 25771, 61987, 61988, 70940, 70760, 67371, 64568, 64569]);
+  53601, 58597, 64205, 48788, 498, 66235, 66233, 25771, 61987, 61988, 70940, 70760, 67371, 64568, 64569,
+  48066, 6788, 48071, 48063, 59891, 56160, 47755, 63654, 63653, 63655, 63652, 48120, 48173, 48068, 48072, 47930, 70772, 47753]);
 /** The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648: TARGET_UNIT_TARGET_ANY). */
 const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648]);
 /**

@@ -103,9 +103,10 @@ export interface AuraScript {
 export interface SpellScript {
   /**
    * OnCheckCast (Spell::CallScriptCheckCastHandlers S l.6286, after the caster aura checks, before the dispel part): a refusal or null.
-   * `explicit`: GetExplTargetUnit. Righteous Defense's (PAL l.1137–1150; S6a Task 8).
+   * `explicit`: GetExplTargetUnit; `spell`: GetSpellInfo (S7a1 Task 3: Power Word: Shield's rank). Righteous Defense's (PAL l.1137–1150;
+   * S6a Task 8).
    */
-  checkCast?(world: World, caster: Unit, explicit: Unit | null): CastRefusal | null;
+  checkCast?(world: World, caster: Unit, explicit: Unit | null, spell: SpellInfo): CastRefusal | null;
   /**
    * The SpellCastResult behind a checkCast refusal of ours where the refusal's usual one (actionBar.ts SERVER_ERROR) is not the script's:
    * the client's error text is the result's GlobalStrings key. Read only by the HUD (actionBar.ts serverError), never by the engine: golden
@@ -210,16 +211,26 @@ export const takenHooks: {
    */
   modelVictim?: (world: World, source: Unit, victim: Unit, spell: number, dealt: number, extra: DamageExtra, at: number) => void;
   /**
-   * A runner paladin's Divine Sacrifice on a model unit (S6c1 Task 9b): combat.ts dealDamage's model branch, after its taken step and
-   * before the damage (absorb.ts splitModelDamage). Returns the model's damage left and the split (counted as absorbed).
+   * The model's damage after its taken step through absorb.ts absorbDamage (CalcAbsorbResist's absorb and split parts) [Fable, 6 Dec 2026,
+   * Q1]: combat.ts dealDamage's model branch, for a model holding a runner's absorb or split (combat.ts holdsAbsorb), before the damage.
+   * Returns the model's damage left and the absorbed (the split counted as absorbed).
    */
-  modelSplit?: (world: World, source: Unit, victim: Unit, damage: number, school: number, spell: number, at: number) => { damage: number; absorbed: number };
+  modelAbsorb?: (world: World, source: Unit, victim: Unit, damage: number, school: number, spell: number, at: number) => { damage: number; absorbed: number };
 } = {};
 
 /** A runner aura (with `since`) came (`applied`) or went on a unit at `at`. */
 export type AuraChanged = (world: World, unit: Unit, aura: Aura, applied: boolean, at: number) => void;
 /** A held runner aura's stacks changed on a reapply: its amounts before (the new ones are the aura's). */
 export type AuraRestacked = (world: World, unit: Unit, aura: Aura, before: Readonly<Record<number, number>>, at: number) => void;
+/**
+ * Aura::HandleAuraSpecificMods (SAU l.1339–1925) for a runner aura: `apply` at a new application (Unit::_ApplyAura U l.4602, before the
+ * aura's effects apply) and at a reapply (`onReapply`: Aura::SetStackAmount SA l.1066–1078, from every ModStackAmount refresh, after the
+ * effects' amounts are recalculated); and not `apply` at a removal (Unit::_UnapplyAura U l.4698, after the effects' removal and their
+ * AfterEffectRemove hooks; combat.ts removeAuraEntry), with its `mode` (AuraApplication::GetRemoveMode; null for an application still held).
+ * `caster` is the aura's (Aura::GetCaster), null when it is gone.
+ */
+export type AuraSpecificMods = (world: World, caster: Unit | null, holder: Unit, aura: Aura, apply: boolean, onReapply: boolean, at: number, mode: RemoveMode | null) => void;
+const specificModsListeners: AuraSpecificMods[] = [];
 const changedListeners: AuraChanged[] = [];
 const restackedListeners: AuraRestacked[] = [];
 /**
@@ -234,4 +245,8 @@ export const auraHooks = {
   restacked(world: World, unit: Unit, aura: Aura, before: Readonly<Record<number, number>>, at: number): void { for (const l of restackedListeners) l(world, unit, aura, before, at); },
   on(listener: AuraChanged): void { if (!changedListeners.includes(listener)) changedListeners.push(listener); },
   onRestack(listener: AuraRestacked): void { if (!restackedListeners.includes(listener)) restackedListeners.push(listener); },
+  specificMods(world: World, caster: Unit | null, holder: Unit, aura: Aura, apply: boolean, onReapply: boolean, at: number, mode: RemoveMode | null = null): void {
+    for (const l of specificModsListeners) l(world, caster, holder, aura, apply, onReapply, at, mode);
+  },
+  onSpecificMods(listener: AuraSpecificMods): void { if (!specificModsListeners.includes(listener)) specificModsListeners.push(listener); },
 };
