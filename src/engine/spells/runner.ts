@@ -59,7 +59,7 @@ import { KITS, MELEE_SPECS, SPECS } from "../character/specs.ts";
 import { unitRng } from "../rng.ts";
 import { gcdOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState, type Missile } from "./state.ts";
-import { auraOnCaster, cancelCast, castTriggered, checkCastable, inRange, isChanneled, isMoving, isTriggerEffect, land, launch, PERIODIC_AURAS, targetKind, tick, type TriggerAura } from "./cast.ts";
+import { auraOnCaster, cancelCast, castTriggered, finishLostChannel, checkCastable, inRange, isChanneled, isMoving, isTriggerEffect, land, launch, PERIODIC_AURAS, targetKind, tick, type TriggerAura } from "./cast.ts";
 import { canMeet, checkProcAura, PROC, procFlagsOf, procModelVictim } from "./procs.ts";
 import { applyAura, removeSpellMods } from "./auras.ts";
 import { exitCombat, initRunes, regenRunicPower } from "./runes.ts";
@@ -188,8 +188,8 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  *   (SI l.3057–3262); a spell not on it is an error, here at enable.
  * - A dead caster's damage (its DoTs, Living Bomb's explosion) still adds threat; AzerothCore skips the combat of an
  *   aura applied before the death unless the caster is already engaged (S l.3616–3621, U l.1011, l.1277).
- * - A channel whose aura went with more than 300 ms left would be a finish() at that update (S l.4620–4626); the runner
- *   throws instead (not built).
+ * - A channel whose aura went with more than 300 ms left is a finish() at the next step's start (S l.4620–4626, cast.ts
+ *   finishLostChannel, S7c1); its range part (S l.3526–3531) is not built.
  * - Only the MOVE channel interrupt (AURA_INTERRUPT_FLAG_MOVE) is raised; the decider is not asked during a channel.
  * - Damage on a player target holding a modelled defensive (defensiveTable.ts, no `since`) is an error (damage.ts
  *   damageTaken): only combat.ts dealDamage's takenModifier counts those, until S2c casts them for real.
@@ -516,6 +516,32 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  * - Focused Will 45242: 5 crits taken and 3 updates in paritypri-shields.json, 1 and 1 in paritypri-cures.json; n too small for a rate.
  * - Improved Flash Heal's crit part, inert as AzerothCore has it: flash50's 137 crits of 388 lie at z 1.72 of the engine's chance without
  *   it (coarse). Still open against Rising Gods.
+ *
+ * Open points S7c1 adds (docs/superpowers/plans/2026-12-07-disc-priest-s7c1.md; Stalorent on the runner, server/rotations/disc-priest.json):
+ * - `shield` is PB's chooser inside the pool (healTarget.ts shieldTarget, PriestActions.cpp l.83–107); ties go to the later member
+ *   (MinValueCalculator `>=`); charmed members are not skipped, and castability refuses them.
+ * - `noTanks` leaves every role tank out, the off tank included (ours, accepted by Fable). A priest rule's target is a slot's first living
+ *   member in raid order (the raid order ours), waiting while that member cannot be targeted, the next living one when it is dead
+ *   [Fable, 6 Dec 2026, answer 2].
+ * - "Weakened Soul down" reads only her own Weakened Soul (the `debuff` condition); another priest's is refused by castability. Revisit it
+ *   when a second priest can be in a raid [Fable, 6 Dec 2026, answer 4].
+ * - The `group` flag reads the target's subgroup within 100 yd (mod-playerbots' AoeHealValue, AoeHealValues.cpp l.32–36); that the slot's
+ *   pool is not applied is ours [Fable, 6 Dec 2026, answer 5].
+ * - The priest rules fire once per rule per attempt; a second moment is a second rule [Fable, 6 Dec 2026, answer 1].
+ * - Mana-test runs in which she died early are "not verified" after her death [Fable, 6 Dec 2026, answer 3]. Deathwhisper 10H is open:
+ *   she runs short of mana in all three seeds (tools/healer-mana.ts; docs/NIGHT-REPORT.md S7c1), with no retuning [Fable, 6 Dec 2026].
+ * - The raid profile's binding-heal and flash-heal answer below 65 %, mod-playerbots' medium health tier (DiscPriestStrategy.cpp
+ *   l.72–81, Playerbots.MediumHealth 65); the guide names no number [Fable, 6 Dec 2026]. Between 65 and 85 % only Penance and the shields
+ *   answer, so she still stands idle with a member hurt (docs/NIGHT-REPORT.md S7c1, her time use); Renew stays off. At 65 % she runs out
+ *   of mana in Deathwhisper 25N seed 1 (she dies 4.3 s before the kill; at 45 % she did not run out) and dies of it in 10H seed 7 (at
+ *   45 % she ran short there too but lived).
+ * - Inner Focus can be spent by a higher entry between its cast and Divine Hymn (ours, as written).
+ * - Deathwhisper 25N seed 42 no longer dies with her on the runner: a charmed model's stand-in hits (bots.ts) kill her at 119.7 s. An
+ *   accepted exception to the S7 criterion "every boss that died before still dies" [Fable, 6 Dec 2026]; it closes with the charmed
+ *   runners' stage.
+ * - No pre-pull casts; no Shadowfiend 34433 (and its glyph 58228) until the pet unit exists (hunter S8a2).
+ * - Moonkin Form's passive absorb 69366 (spell_dru_moonkin_form_passive, D l.764–795) is built for a shielded model moonkin: −1 (unlimited)
+ *   with the stunned-only absorb throwing (not built), as a PW:S on Yegos reads his passive absorbs.
  */
 function checkKit(unit: Unit, kit: readonly number[]): void {
   // Player::CastItemCombatSpell (P l.7430–7604): the weapons' type-1 enchants proc from white swings and melee spells. Not built before S12a2
@@ -755,9 +781,9 @@ export function spellRunner(decide: Decider, offGcd?: Decider): System {
       if (casting.channel === "casting") {
         const spell = spellInfo(casting.spell);
         const held = world.units[casting.target]?.auras.find((a) => a.spell === casting.spell && a.source === unit.id);
-        // UpdateChanneledTargetList (S l.4620–4626, l.3475–3562): a channel whose aura went (dispelled, cancelled) with
-        // more than 300 ms left ends. When built, that is a finish() (S l.4620–4626) at that update, not a cancel.
-        if (!held && casting.ends - since > 300) throw new Error(`${unit.name}'s channel ${casting.spell} lost its aura: UpdateChanneledTargetList's end (S l.4620–4626) is not built in the runner`);
+        // UpdateChanneledTargetList (S l.4620–4626, l.3475–3562): a channel whose aura went (dispelled, its holder dead) with
+        // more than 300 ms left finishes at the spell's next update (cast.ts finishLostChannel), the step's start here.
+        if (!held && casting.ends - since > 300) { finishLostChannel(world, unit, since); continue; }
         if (!isMoving(unit) || !(spell.cast.channelInterruptFlags & AURA_INTERRUPT_MOVE)) continue;
       } else if (!isMoving(unit)) continue;
       cancelCast(world, unit, since);

@@ -22,6 +22,7 @@ import { checkHealPools } from "./healTarget.ts";
 import { checkRaidBuffs } from "./raidChoices.ts";
 import { checkHeroismRules } from "./heroism.ts";
 import { checkDivineSacrificeRules } from "./divineSacrifice.ts";
+import { checkPriestRules } from "./priestRules.ts";
 import { moduleDamageSchools } from "./combat.ts";
 import { sheetMemo } from "./character/sheet.ts";
 import { receivedInput } from "./character/received.ts";
@@ -98,6 +99,8 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   checkRaidBuffs(book);
   // The playbook's heroism rules (heroism.ts, S5b): an unknown stage or a health outside 1–99 is the playbook's error.
   checkHeroismRules(book);
+  // The playbook's Power Infusion and Pain Suppression rules (priestRules.ts, S7c1): the same checks, and a target that is a slot or mainTank.
+  checkPriestRules(book);
   world.boss = book.boss;
   const module = bossOf(book.boss);
   // The school of every damage spell of the fight's module, a model hit's data (combat.ts moduleDamageSchools, S6c1 Task 9b): a missing

@@ -7,13 +7,13 @@ import { loadRotation, RotationError, type Check, type Cond, type EntryTarget, t
 import type { HealProfile } from "../engine/healTarget.ts";
 import { KITS, ROTATION_SPELLS } from "../engine/character/specs.ts";
 
-export type FormKind = "buff" | "debuff" | "hot" | "cooldown" | "mana" | "targetHp" | "health" | "runicPower" | "members" | "moving" | "lastCast" | "targetInMelee";
+export type FormKind = "buff" | "debuff" | "hot" | "cooldown" | "mana" | "targetHp" | "health" | "runicPower" | "members" | "moving" | "lastCast" | "targetInMelee" | "cooldownRunning";
 export type Compare = "up" | "down" | "remainsBelow" | "stacksAtLeast" | "stacksBelow" | "ready" | "below" | "atLeast" | "yes" | "no";
 /**
  * One condition in the form: its kind, its spell name (buff, debuff, hot, cooldown), its comparison and its number (null when empty);
- * the members kind (S3c1) also its count, the other kinds leave it out.
+ * the members kind (S3c1) also its count and (S7c1) its `group` flag (the target's group instead of my pool), the other kinds leave both out.
  */
-export interface CondForm { kind: FormKind; subject: string | null; compare: Compare; value: number | null; count?: number | null }
+export interface CondForm { kind: FormKind; subject: string | null; compare: Compare; value: number | null; count?: number | null; group?: boolean }
 
 /** Per kind: the names its subject is one of (any name a rotation reads, or the kit's casts, or none) and its comparisons, the first the default. */
 export const FORM: Readonly<Record<FormKind, { subject: "aura" | "kit" | null; compares: readonly Compare[] }>> = {
@@ -31,6 +31,9 @@ export const FORM: Readonly<Record<FormKind, { subject: "aura" | "kit" | null; c
   lastCast: { subject: "kit", compares: ["no", "yes"] },
   // S6c1: my target is within melee range (rotation.ts targetInMeleeRange, mod-playerbots' melee gate): "yes" first, as Consecration uses it.
   targetInMelee: { subject: null, compares: ["yes", "no"] },
+  // S7c1 (decision (a), accepted by Fable): a cooldown running on a spell (rotation.ts cooldownRunning): any name a rotation reads (a
+  // talent's own, Rapture 47537), "yes" first, as the shield at the tank uses it.
+  cooldownRunning: { subject: "aura", compares: ["yes", "no"] },
 };
 
 export const takesNumber = (compare: Compare): boolean =>
@@ -77,10 +80,11 @@ export function formOf(c: Cond): CondForm {
   if ("targetHpBelow" in o) return { kind: "targetHp", subject: null, compare: "below", value: o.targetHpBelow as number | null };
   if ("healthBelow" in o) return { kind: "health", subject: null, compare: "below", value: o.healthBelow as number | null };
   if ("runicPowerAtLeast" in o) return { kind: "runicPower", subject: null, compare: "atLeast", value: o.runicPowerAtLeast as number | null };
-  if ("membersBelow" in o) return { kind: "members", subject: null, compare: "below", value: o.membersBelow as number | null, count: o.count as number | null };
+  if ("membersBelow" in o) return { kind: "members", subject: null, compare: "below", value: o.membersBelow as number | null, count: o.count as number | null, ...(o.group === true ? { group: true } : {}) };
   if ("moving" in o) return { kind: "moving", subject: null, compare: o.moving ? "yes" : "no", value: null };
   if ("lastCast" in o) return { kind: "lastCast", subject: o.lastCast as string, compare: o.is ? "yes" : "no", value: null };
   if ("targetInMeleeRange" in o) return { kind: "targetInMelee", subject: null, compare: o.targetInMeleeRange ? "yes" : "no", value: null };
+  if ("cooldownRunning" in o) return { kind: "cooldownRunning", subject: o.cooldownRunning as string, compare: o.is ? "yes" : "no", value: null };
   throw new Error(`not a condition of the closed list: ${JSON.stringify(c)}`);
 }
 
@@ -96,17 +100,18 @@ export function condOf(f: CondForm): Cond {
     case "targetHp": return { targetHpBelow: n };
     case "health": return { healthBelow: n };
     case "runicPower": return { runicPowerAtLeast: n };
-    case "members": return { membersBelow: n, count: f.count ?? Number.NaN };
+    case "members": return { membersBelow: n, count: f.count ?? Number.NaN, ...(f.group ? { group: true as const } : {}) };
     case "moving": return { moving: f.compare === "yes" };
     case "lastCast": return { lastCast: s, is: f.compare === "yes" };
     case "targetInMelee": return { targetInMeleeRange: f.compare === "yes" };
+    case "cooldownRunning": return { cooldownRunning: s, is: f.compare === "yes" };
   }
 }
 
 /**
  * A change to a form: a new kind keeps a subject it can take (else its first) and a comparison it has (else its first);
  * a new kind or comparison takes its starting number, unless the change names one. The members kind keeps its count (or a patched
- * one) and starts at DEFAULT_COUNT; the other kinds have none.
+ * one) and starts at DEFAULT_COUNT, and keeps its group flag (S7c1; or a patched one), off by default; the other kinds have neither.
  */
 export function withForm(form: CondForm, patch: Partial<CondForm>, spells: SpecSpells): CondForm {
   const kind = patch.kind ?? form.kind;
@@ -117,7 +122,8 @@ export function withForm(form: CondForm, patch: Partial<CondForm>, spells: SpecS
   const value = "value" in patch ? patch.value ?? null : kind !== form.kind || compare !== form.compare ? defaultValue(kind, compare) : form.value;
   if (kind !== "members") return { kind, subject, compare, value };
   const count = "count" in patch ? patch.count ?? null : kind !== form.kind ? DEFAULT_COUNT : form.count ?? null;
-  return { kind, subject, compare, value, count };
+  const group = "group" in patch ? patch.group === true : kind === form.kind && form.group === true;
+  return { kind, subject, compare, value, count, ...(group ? { group: true } : {}) };
 }
 
 /** A new condition: the first aura is up. */
@@ -137,10 +143,11 @@ export function checkOf(c: Cond, names: Readonly<Record<string, number>>): Check
     case "targetHp": return { kind: "targetHpBelow", spell: 0, arg: n };
     case "health": return { kind: "healthBelow", spell: 0, arg: n };
     case "runicPower": return { kind: "runicPowerAtLeast", spell: 0, arg: n };
-    case "members": return { kind: "membersBelow", spell: 0, arg: n, count: f.count ?? Number.NaN };
+    case "members": return { kind: "membersBelow", spell: 0, arg: n, count: f.count ?? Number.NaN, ...(f.group ? { group: true as const } : {}) };
     case "moving": return { kind: "moving", spell: 0, arg: f.compare === "yes" };
     case "lastCast": return { kind: "lastCast", spell, arg: f.compare === "yes" };
     case "targetInMelee": return { kind: "targetInMeleeRange", spell: 0, arg: f.compare === "yes" };
+    case "cooldownRunning": return { kind: "cooldownRunning", spell, arg: f.compare === "yes" };
   }
 }
 
@@ -169,10 +176,17 @@ export function toggleEntry(r: Rotation, i: number): Rotation {
   return next;
 }
 export function setCast(r: Rotation, i: number, cast: string): Rotation { const next = clone(r); next.entries[i]!.cast = cast; return next; }
-/** The entry's target (rotation.ts EntryTarget); the aim is the absent field. */
+/** The entry's target (rotation.ts EntryTarget); the aim is the absent field. Away from `shield` the entry's noTanks goes (S7c1). */
 export function setTarget(r: Rotation, i: number, target: EntryTarget): Rotation {
   const next = clone(r), entry = next.entries[i]!;
   if (target === "aim") delete entry.target; else entry.target = target;
+  if (target !== "shield") delete entry.noTanks;
+  return next;
+}
+/** S7c1: a `shield` entry's "leave the tanks out" option; off is the absent field. */
+export function setNoTanks(r: Rotation, i: number, on: boolean): Rotation {
+  const next = clone(r), entry = next.entries[i]!;
+  if (on) entry.noTanks = true; else delete entry.noTanks;
   return next;
 }
 /** The entry's healing profile; null (both) is the absent field. */

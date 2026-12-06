@@ -1215,6 +1215,33 @@ export function cancelCast(world: World, caster: Unit, at: number): void {
 castHooks.cancel = cancelCast;
 
 /**
+ * A channel whose aura went with more than 300 ms left (dispelled, or its holder died): Spell::update's UpdateChanneledTargetList
+ * (S l.4620–4626, l.3475–3562). A target without the channel's aura application, or no longer a valid target (dead), keeps its effect in
+ * the "need alive" mask (S l.3518–3541); with an effect uncovered, every remaining target's application goes (RemoveAura, the default
+ * mode, S l.3545–3556: Penance's periodic aura on the caster) and the update finishes the spell (finish(), S l.4624–4625): not a
+ * cancel. finish(true) takes the cast's spell mods as the timer's end does (S l.4713–4716); the channel kept its GCD.
+ * Not built: the range part (S l.3526–3531: a holder beyond the spell's range + min(3, 10 %) loses its application); a runner's channel
+ * target that walks away keeps it.
+ */
+export function finishLostChannel(world: World, caster: Unit, at: number): void {
+  const state = casterState(caster);
+  const casting = state?.casting;
+  if (!state || !casting || casting.channel !== "casting") throw new Error(`${caster.name}: finishLostChannel without a channel under way`);
+  const spell = spellInfo(casting.spell);
+  state.casting = null;
+  caster.cast = null;
+  const target = world.units[casting.target];
+  const holders = targetKind(spell) === "split" && target !== caster ? [target, caster] : [target];
+  for (const holder of holders) {
+    const held = holder?.auras.find((a) => a.spell === casting.spell && a.source === caster.id);
+    if (held) removeAuraEntry(world, holder!, held, "default", at);
+  }
+  removeSpellMods(world, caster, casting.ctx, at);
+  state.melee.resume = Math.max(state.melee.resume, at);
+  state.readyAt = Math.max(at, state.gcd[spell.cast.gcdCategory] ?? 0);
+}
+
+/**
  * One target's part (DoAllEffectOnTarget S l.2623–3090): a dead target takes nothing (S l.2663); a miss sends its
  * miss and its HIT procs; else the aura (DoSpellHitOnUnit S l.3191–3332), each effect's hit handler, the SpellScript's
  * OnHit (S l.2820: it may set the hit damage), then the heal (S l.2827–2878) or the damage (crit bonus, resist, dealt,

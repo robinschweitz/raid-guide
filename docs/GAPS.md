@@ -24,7 +24,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Fire Mage (Almaamanar) | done (S1a, S1b) | done (S1b2) | done (S1c) | missing (no bar; start page "soon") |
 | Resto Druid (Khaonan) | done (S3a1, S3a2) | done (S3b) | done (S3c1) | done (S3c2) |
 | Prot Paladin (Durgur) | done (S6a) | done (S6b) | done (S6c1) | done (S6c2) |
-| Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | missing (S7c1, plan written) | missing (S7c2) |
+| Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1) | missing (S7c2) |
 | MM Hunter (Ocnan) | missing (S8a1, S8a2; spec approved) | missing (S8b) | missing (S8c1); model | missing (S8c2) |
 | Rogue (Teresa) | missing (no stage) | missing | missing; model | missing |
 | Warlock (Stellena) | missing (no stage) | missing | missing; model | missing |
@@ -191,6 +191,19 @@ deathknight-melee (branch frost-dk). Shared stages not yet built: charmed runner
 - **Hymn of Hope's targets and mana; PoM chains in shields; Focused Will's rate** — not checked (the bots' mana spread
   failed; the segment did not finish; n too small) — NR S7b "Open", "Not verified".
 - **Prayer of Healing heals pets on the reference** — not modelled (a run has no pets) — RT S7b.
+- **Deathwhisper 10H: she runs short of mana on seeds 1, 7, 42** — open (Hymn of Hope fired before each shortfall) — rerun
+  `node tools/healer-mana.ts --unit Stalorent --rotations-only --bosses deathwhisper --difficulty 10h` once (a) the pet unit
+  is merged (S8a2) so Shadowfiend 34433 and glyph 58228 join her kit — NR S7c1 "Deathwhisper 10H record".
+- **At the 65 % raid heals she runs out of mana in DW 25N seed 1 (dies 4.3 s before the kill; fine at 45 %) and dies of it
+  in DW 10H seed 7** — open (rotation question: keep 65 %, or a mana condition on Flash Heal) — disc-priest.json — NR S7c1.
+- **Hymn of Hope's mana did not reach her in DW 10H seed 42 (65 %) and DW 25N seed 1 (45 %)** — not checked (target pick
+  not investigated) — scripts/priest.ts — PRI l.340–360; NR S7c1.
+- **She is still idle about a third of the time when anyone is hurt (the 65–85 % band: only Penance and shields)** —
+  open (the guide's style, Fable 6 Dec 2026) — disc-priest.json — NR S7c1 time-use table.
+- **Her effective healing is about half the model's; Marrowgar 25H and Deathwhisper 10N seed 1 are worse with her** — cause
+  not yet separated (kit weaker than the guess, or the rotation idles; see S7c1's time-use breakdown) — disc-priest.json —
+  NR S7c1 [Fable, 6 Dec 2026].
+- **UpdateChanneledTargetList's range part** — not modelled — cast.ts finishLostChannel — S l.3526–3531.
 - **T9 healer 2P 67201** — not modelled (error where reached) — scripts/priest.ts — PRI l.790–793; NR S7b "Gaps".
 - **Twin Disciplines twice on PoM's 33110; Penance's cooldown 7600 against the spec's 8000** — not checked against Rising
   Gods (the reference agrees with AzerothCore: (e), ≤7981–8261 ms) — P l.10109–10112; NR S7b.
@@ -352,6 +365,10 @@ deathknight-melee (branch frost-dk). Shared stages not yet built: charmed runner
 
 ### Runner and bots
 
+- **Deathwhisper 25N seed 42 no longer dies with Stalorent on (accepted exception to the S7 golden-step criterion)** — known
+  wrong: a charmed model hits the nearest player at 3× its model damage, Dominate Mind on Yegos kills her at 119.7 s — bots.ts
+  l.425–437; closes with the charmed-runners stage — NR S7c1.
+- **Deathwhisper 10H is not killed by the raid at all (before S7 too)** — open — sims before S7c1 (seed 7: 73 % left at 590 s).
 - **Decision cadence: the 50 ms step, not mod-playerbots' react delay** — simplified — casters.ts — RT S1c (PB
   PlayerbotAI.cpp l.253–447, l.6879–6932).
 - **Interrupts and crowd controls from bots.ts's table** — simplified (no GCD, no cost; retry next step with whoever is

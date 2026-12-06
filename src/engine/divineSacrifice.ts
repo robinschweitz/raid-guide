@@ -10,12 +10,14 @@
 
 import type { Mechanic, Playbook } from "./playbook.ts";
 import type { Unit, World } from "./types.ts";
-import { isHeroic } from "./types.ts";
 import { inWorld } from "./world.ts";
 import { DIVINE_SACRIFICE } from "./character/providers.ts";
 import { KITS } from "./character/specs.ts";
 import { casterState } from "./spells/state.ts";
-import { canCast, requestCast } from "./spells/runner.ts";
+import { canCast } from "./spells/runner.ts";
+import { askRuleCast, ruleMomentHolds, ruleSpent, type RuleKeys } from "./ruleCast.ts";
+
+const KEYS: RuleKeys = { spent: "divineSacrifice", asked: "divineSacrificeAsked" };
 
 export const DIVINE_SACRIFICE_RULE = "divine-sacrifice";
 
@@ -52,30 +54,17 @@ function casterOf(world: World, rule: Mechanic): Unit | undefined {
  * runner at his next decision (CasterState.readyAt: the end of his GCD or cast), before that decision (requestCast `first`, the trigger's
  * priority above the rotation's); refused there it is dropped, and the rule asks again at a later step while none is pending, until the
  * caster's Divine Sacrifice has launched (its runner log, from the first ask on): only then is it spent. While no caster may cast it (a
- * cooldown, no runner paladin in its slots) it waits.
+ * cooldown, no runner paladin in its slots) it waits. The firing is ruleCast.ts's (S7c1: shared with the priest rules), in the same order:
+ * spent, then the moment, then the caster, then the ask.
  */
 export function divineSacrificeRules(world: World): void {
   const run = world.run;
   if (!run || world.combatStart === null) return;
   const boss = inWorld(world).find((u) => u.kind === "boss");
   if (!boss?.alive) return;
-  const heroic = isHeroic(world);
   for (const rule of world.playbook?.mechanics ?? []) {
-    if (rule.kind !== DIVINE_SACRIFICE_RULE || run.divineSacrifice?.[rule.id] !== undefined) continue;
-    const asked = run.divineSacrificeAsked?.[rule.id];
-    if (asked !== undefined) {
-      const launch = inWorld(world).flatMap((u) => (rule.slots.includes(run.slotOf[u.id] ?? "") ? casterState(u)?.log ?? [] : []))
-        .find((l) => l.spell === DIVINE_SACRIFICE && l.launched >= asked);
-      if (launch) { (run.divineSacrifice ??= {})[rule.id] = launch.launched; continue; }
-    }
-    if (rule.difficulty && (rule.difficulty === "heroic") !== heroic) continue;
-    if (rule.stage !== undefined && run.stage !== rule.stage) continue;
-    if (rule.health !== undefined && boss.hp * 100 > rule.health * boss.maxHp) continue;
+    if (rule.kind !== DIVINE_SACRIFICE_RULE || ruleSpent(world, rule, DIVINE_SACRIFICE, KEYS) || !ruleMomentHolds(world, rule, boss)) continue;
     const caster = casterOf(world, rule);
-    if (!caster) continue;
-    const state = casterState(caster)!;
-    if (!state.requests.some((r) => r.kind === "cast" && r.intent.spell === DIVINE_SACRIFICE))
-      requestCast(caster, { spell: DIVINE_SACRIFICE, target: caster.id }, Math.max(world.time, state.readyAt), { first: true });
-    (run.divineSacrificeAsked ??= {})[rule.id] ??= world.time;
+    if (caster) askRuleCast(world, rule, caster, { spell: DIVINE_SACRIFICE, target: caster.id }, KEYS);
   }
 }

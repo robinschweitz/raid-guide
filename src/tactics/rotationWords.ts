@@ -45,9 +45,10 @@ export function condText(l: Labels, c: Check, spell: (id: number) => string): st
     case "hotUp": return t(c.arg ? w.hotUp : w.hotDown);
     case "hotRemainsBelow": return t(w.hotRemainsBelow);
     case "hotStacksBelow": return t(w.hotStacksBelow);
-    case "membersBelow": return fill(w.membersBelow, { n: number(l, c.arg), count: c.count === undefined ? "?" : number(l, c.count) });
+    case "membersBelow": return fill(c.group ? w.membersBelowGroup : w.membersBelow, { n: number(l, c.arg), count: c.count === undefined ? "?" : number(l, c.count) });
     case "lastCast": return t(c.arg ? w.lastCastIs : w.lastCastIsNot);
     case "targetInMeleeRange": return t(c.arg ? w.targetInMelee : w.targetOutOfMelee);
+    case "cooldownRunning": return t(c.arg ? w.cooldownRunningIs : w.cooldownRunningIsNot);
   }
 }
 
@@ -77,6 +78,10 @@ export const holdText = (l: Labels, hold: Hold): string => l.rotation.holds[hold
 
 /** Whom an entry casts at (rotation.ts EntryTarget, S3c1), in words. */
 export const targetText = (l: Labels, target: EntryTarget): string => l.rotation.targets[target];
+
+/** An entry's target in its summary (`at {target}`), with S7c1's "leave the tanks out" on a shield entry. */
+export const entryTargetText = (l: Labels, entry: { target?: EntryTarget; noTanks?: true }): string =>
+  l.rotation.at.replace("{target}", targetText(l, entry.target ?? "aim")) + (entry.noTanks ? l.rotation.noTanksSuffix : "");
 
 /** A problem with its place, counted from 1 for the reader. */
 export function problemText(l: Labels, p: RotationProblem): string {

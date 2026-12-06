@@ -91,6 +91,8 @@ export const SCRIPT_CASTS = {
   // The T10 4P bonus's Rejuvenation 70691, cast by the actor at no target (D l.1891); 70691's own target filter casts nothing (D l.1152–1194).
   spell_dru_t10_restoration_4p_bonus_dummy: [70691],
   spell_dru_t10_restoration_4p_bonus: [],
+  // Moonkin Form (Passive)'s absorb casts nothing (D l.764–795; S7c1: a model Balance druid holding a runner priest's shield).
+  spell_dru_moonkin_form_passive: [],
 
   // The generic and item scripts the premades' items use (spell_generic.cpp, spell_item.cpp).
   // The Coliseum healer trinket's CheckProc only (spell_generic.cpp l.434–460).

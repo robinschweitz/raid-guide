@@ -24,6 +24,7 @@ import { boss } from "./director.ts";
 import { isAttackable } from "./units.ts";
 import { runningDefensive, useDefensive } from "./defensives.ts";
 import { divineSacrificeRules } from "./divineSacrifice.ts";
+import { priestRules } from "./priestRules.ts";
 import { casterState } from "./spells/state.ts";
 import { cancelCast } from "./spells/cast.ts";
 import { MODELLED_CONTROL } from "./spells/mods.ts";
@@ -409,6 +410,8 @@ export const bots: System = (world) => {
   if (fighting && b.alive) interrupts(world, run, module, b);
   // The playbook's Divine Sacrifice rules (divineSacrifice.ts, S6c1): a runner paladin's cast at the rule's moment.
   if (fighting) divineSacrificeRules(world);
+  // The playbook's Power Infusion and Pain Suppression rules (priestRules.ts, S7c1): a runner priest's cast at the rule's target.
+  if (fighting) priestRules(world);
   if (fighting) traps(world, run, b);
   if (fighting) crowdControl(world, run, module);
   for (const bot of inWorld(world)) {

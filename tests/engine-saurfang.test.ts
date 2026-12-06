@@ -71,13 +71,22 @@ test("the Mark: every swing hits the marked, landed or avoided (Rising Gods #179
   const marked = world.units.find((u) => u.kind === "player" && hasAura(u, S.markOfTheFallenChampion))!;
   him.power = 80;
   const from = world.events.length;
-  run(world, 20000, systems);
+  // Through the marked player's armour (its sheet) and its damage taken auras, read at each step's start: since S7c1 Task 13 Stalorent's
+  // procs change them in the fight (Inspiration 15359 +25 % armour, Grace 47930 −3 % damage taken from her heals' target).
+  const factorAt = new Map<number, number>();
+  for (const end = world.time + 20000; world.time < end;) {
+    const armour = (1 - armorReduction(marked, him.level)) * takenModifier(marked, 1);
+    step(world, systems);
+    factorAt.set(world.time, armour);
+  }
   const events = world.events.slice(from);
   const marks = eventsOf(events, "damage").filter((e) => e.spell === S.markDamage && e.unit === marked.id);
-  // Through the marked player's armour (its sheet) and its damage taken auras.
-  const armour = (1 - armorReduction(marked, him.level)) * takenModifier(marked, 1);
   assert.ok(marks.length > 0);
-  for (const m of marks) assert.ok(m.amount >= Math.floor(4275 * armour) - 1 && m.amount <= Math.ceil(4725 * armour) + 1, `${m.amount} at armour ${armour}`);
+  // Before absorbs: her Power Word: Shield may take a Mark (the event's `absorbed`).
+  for (const m of marks) {
+    const hit = m.amount + (m.absorbed ?? 0), armour = factorAt.get(m.t)!;
+    assert.ok(hit >= Math.floor(4275 * armour) - 1 && hit <= Math.ceil(4725 * armour) + 1, `${hit} (${m.absorbed ?? 0} absorbed) at armour ${armour}`);
+  }
   // His swings in that time: the landed ones are damage events at his victim; the Mark comes on every swing.
   const landed = eventsOf(events, "damage").filter((e) => e.source === him.id && e.spell === AUTO_ATTACK).length;
   assert.ok(marks.length > landed, `${marks.length} Marks, ${landed} landed swings`);

@@ -90,3 +90,26 @@ test("the Divine Sacrifice rule: added once with every slot, removed again; its 
   assert.equal(LABELS.enGB.buffs.noPaladinTank, "No paladin tank in the raid: the rule does nothing.");
   assert.equal(LABELS.deDE.buffs.noPaladinTank, "Kein Paladin-Tank im Schlachtzug: die Regel tut nichts.");
 });
+
+// S7c1 Task 9: the Power Infusion and Pain Suppression rules in the editor (priestRules.ts) [Fable, 6 Dec 2026, answer 1].
+test("the priest rules: added with every slot and a default target; a second rule of a kind gets -2; their words in both languages", async () => {
+  const { addPriestRule } = await import("../src/tactics/editing.ts");
+  const book = golden();
+  const pi = addPriestRule(book, "power-infusion");
+  const ranged = book.slots.find((s) => s.who.role === "ranged")?.id ?? "mainTank";
+  assert.deepEqual(book.mechanics!.find((m) => m.id === pi), { id: "power-infusion", kind: "power-infusion", slots: book.slots.map((s) => s.id), target: ranged });
+  const ps = addPriestRule(book, "pain-suppression");
+  assert.deepEqual(book.mechanics!.find((m) => m.id === ps), { id: "pain-suppression", kind: "pain-suppression", slots: book.slots.map((s) => s.id), target: "mainTank" });
+  assert.equal(addPriestRule(book, "power-infusion"), "power-infusion-2", "a second moment is a second rule");
+  // A playbook without a ranged slot: Power Infusion at the main tank.
+  const noRanged = golden();
+  noRanged.slots = noRanged.slots.filter((s) => s.who.role !== "ranged");
+  assert.equal(noRanged.mechanics?.find((m) => m.id === addPriestRule(noRanged, "power-infusion"))?.target ?? "mainTank", "mainTank");
+  removeRule(book, pi);
+  assert.ok(!book.mechanics!.some((m) => m.id === pi));
+  assert.deepEqual([LABELS.enGB.buffs.ruleTarget, LABELS.deDE.buffs.ruleTarget], ["At", "Auf"]);
+  assert.equal(LABELS.enGB.buffs.noPriestHealer, "No priest healer in the raid: the rule does nothing.");
+  assert.equal(LABELS.deDE.buffs.noPriestHealer, "Kein Priester-Heiler im Schlachtzug: die Regel tut nichts.");
+  assert.equal(LABELS.enGB.buffs.modelHaste, "A model member's output ignores haste.");
+  assert.equal(LABELS.deDE.buffs.modelHaste, "Die Leistung eines nachgebildeten Mitglieds liest kein Tempo.");
+});

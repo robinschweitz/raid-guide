@@ -197,6 +197,24 @@ auraScripts["spell_dru_barkskin"] = {
   casts: SCRIPT_CASTS.spell_dru_barkskin,
 };
 
+/** SPELL_AURA_MOD_STUN 12 (SAD). */
+const AURA_MOD_STUN = 12;
+
+// 69366 Moonkin Form (Passive) (D l.764–795), a sheet passive of the Balance druid (a model member, Yegos): its SCHOOL_ABSORB effect 0 is
+// unlimited (CalculateAmount l.778–782: amount = −1), and its OnEffectAbsorb (l.784–789) absorbs CalculatePct(damage, absorbPct) only while
+// the holder is stunned (UNIT_FLAG_STUNNED and an aura of MECHANIC_STUN); otherwise nothing. S7c1: a runner priest's Power Word: Shield on
+// the model makes absorb.ts read the model's passives (absorbersOf), and this one threw as "a passive absorb that counts its amount".
+// A stun on a player is not built (auras.ts applyAura throws at a landing MOD_STUN), so a holder with a MOD_STUN effect is an error here.
+auraScripts["spell_dru_moonkin_form_passive"] = {
+  casts: SCRIPT_CASTS.spell_dru_moonkin_form_passive,
+  calcAmount: { 0: () => -1 },
+  absorb: {
+    0: (c, absorb) => {
+      if (auraEffectsOf(c.holder).some((e) => e.aura === AURA_MOD_STUN)) throw new Error(`aura ${c.spell}: ${c.holder.name} is stunned; Moonkin Form's stunned absorb (D l.784–789, HasAuraWithMechanic) is not built`);
+      return absorb;
+    },
+  },
+};
 /** SPELL_DRUID_BALANCE_T10_BONUS, its proc (D l.90–91); SPELL_ICON_REVITALIZE (D l.108); SPELLFAMILY_DRUID 7; SPELL_EFFECT_CREATE_ITEM 24. */
 const BALANCE_T10_BONUS = 70718, ICON_REVITALIZE = 2862, FAMILY_DRUID = 7, CREATE_ITEM = 24;
 /** SPELL_ATTR0_ON_NEXT_SWING_NO_DAMAGE 0x4 and SPELL_ATTR0_ON_NEXT_SWING 0x400 (SharedDefines.h l.372, l.380). */

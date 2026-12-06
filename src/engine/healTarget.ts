@@ -123,6 +123,50 @@ export function poolHealth(world: World, healer: Unit): number[] {
     .map((u) => f(f(f(u.hp) / f(u.maxHp)) * 100));
 }
 
+/** The aura names PB's HasAnyAuraOf compares for the shield (SpellName[0], lower case; PB Bot/PlayerbotAI.cpp l.3246–3300, l.3384–3405). */
+const SHIELD_BLOCKERS: readonly string[] = ["weakened soul", "power word: shield"];
+
+/**
+ * CastPowerWordShieldOnNotFullAction::GetTarget (PB Ai/Class/Priest/PriestActions.cpp l.83–107) over the healer's pool (S7c1, the spec's
+ * `shield` [Fable, 6 Dec 2026, Q2]), in the raid's order (ours, as healTarget: PB walks the bot's group, a raid group being the whole raid):
+ * - alive and not at full health (l.92–95; Unit::IsFullHealth, Unit.h l.1128: health == max health);
+ * - within SPELL_DISTANCE 28.5 yd (l.96–99; PBC l.420; GetDistance2d less both sizes, distance2d);
+ * - holding no aura named "weakened soul" or "power word: shield" (l.100–103: HasAnyAuraOf, any caster, any rank);
+ * - the lowest health percent (GetHealthPct), a tie to the later member (MinValueCalculator::probe, PB Bot/PlayerbotAI.h l.107–114:
+ *   `!param || minValue >= value`, unlike PartyMemberToHeal's `<`).
+ * A charmed member is not skipped (PB does not); castability refuses a hostile target, and the trace says so.
+ * `noTanks` (ours, the guide's "tanks avoided", the entry's visible option [Fable, 6 Dec 2026, (b)]): every role tank is left out, the
+ * off tank included. Null: nobody to shield.
+ */
+export function shieldTarget(world: World, healer: Unit, opts: { noTanks?: boolean } = {}): Unit | null {
+  const pool = poolOfUnit(world, healer);
+  let best: Unit | null = null, min = 100;
+  for (const u of inWorld(world)) {
+    if (u.kind !== "player" || !inPool(world, u, pool)) continue;
+    if (!u.alive || u.hp === u.maxHp) continue;
+    if (opts.noTanks && u.role === "tank") continue;
+    if (distance2d(u, healer) > SPELL_DISTANCE) continue;
+    if (u.auras.some((a) => SHIELD_BLOCKERS.includes(recordOf(a.spell)?.name.toLowerCase() ?? ""))) continue;
+    const pct = f((100 * u.hp) / u.maxHp);
+    if (best !== null && !(min >= pct)) continue;
+    min = pct;
+    best = u;
+  }
+  return best;
+}
+
+/**
+ * The health of the target's raid subgroup for a group count (S7c1, the spec's Prayer of Healing [Fable, 6 Dec 2026, Q12; answer 5]):
+ * the living players of `target`'s Unit.group within SIGHT_DISTANCE (100 yd) of the healer, as mod-playerbots' AoeHealValue reads its
+ * members (PB Ai/Base/Value/AoeHealValues.cpp l.32–36; the percent l.38). Ours: the slot's pool is not applied (Prayer of Healing heals
+ * the target's party, not the pool). None without a target.
+ */
+export function groupHealth(world: World, healer: Unit, target: Unit | null): number[] {
+  if (!target) return [];
+  return inWorld(world).filter((u) => u.kind === "player" && u.alive && u.group === target.group && distance2d(healer, u) < SIGHT_DISTANCE)
+    .map((u) => f(f(f(u.hp) / f(u.maxHp)) * 100));
+}
+
 /**
  * SpellInfo::IsPositive of an aura on a raid player, as HasAuraToDispel asks it (PlayerbotAI.cpp l.4506): a runner aura's spell
  * (procs.ts isPositiveSpell); a boss module's aura (no `since`) cast by an enemy is a debuff (ours, the plan's: the module's spells

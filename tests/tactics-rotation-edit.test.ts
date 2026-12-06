@@ -198,3 +198,49 @@ test("the paladin's rotation reads into the form and back unchanged, and checks 
   for (const entry of pal.entries) for (const c of entry.when ?? []) assert.deepEqual(condOf(formOf(c)), c);
   assert.equal(checkRotation(pal).ok, true);
 });
+
+// S7c1 Task 5: the cooldownRunning kind (decision (a), accepted by Fable), the members kind's group flag, the shield entry's noTanks.
+test("the cooldownRunning kind maps to and from { cooldownRunning, is }; its subject is any name; its comparisons yes and no", () => {
+  assert.deepEqual(FORM.cooldownRunning, { subject: "aura", compares: ["yes", "no"] });
+  const cond = { cooldownRunning: "evocation", is: true };
+  assert.deepEqual(formOf(cond), { kind: "cooldownRunning", subject: "evocation", compare: "yes", value: null });
+  assert.deepEqual(condOf(formOf(cond)), cond);
+  assert.deepEqual(condOf(formOf({ cooldownRunning: "hotStreak", is: false })), { cooldownRunning: "hotStreak", is: false });
+  assert.deepEqual(checkOf(cond, ROTATION_SPELLS["mage:ranged"]!), { kind: "cooldownRunning", spell: 12051, arg: true });
+  const form = withForm(formOf({ manaBelow: 35 }), { kind: "cooldownRunning" }, spells);
+  assert.equal(form.compare, "yes");
+  assert.equal(form.subject, spells.aura[0]);
+  for (const compare of FORM.cooldownRunning.compares) assert.equal(checkRotation(addCond(base, 0, condOf({ ...form, compare }))).ok, true, compare);
+  // From cooldownRunning to the members kind and back: the members kind starts with its count and without the group flag.
+  const members = withForm(form, { kind: "members" }, spells);
+  assert.equal(members.count, 3);
+  assert.equal(members.group, undefined);
+});
+
+test("the members kind's group flag: { membersBelow, count, group: true } ↔ form ↔ cond; withForm keeps count and group", () => {
+  const cond = { membersBelow: 65, count: 3, group: true as const };
+  const form = formOf(cond);
+  assert.deepEqual(form, { kind: "members", subject: null, compare: "below", value: 65, count: 3, group: true });
+  assert.deepEqual(condOf(form), cond);
+  assert.deepEqual(checkOf(cond, {}), { kind: "membersBelow", spell: 0, arg: 65, count: 3, group: true });
+  assert.deepEqual(withForm(form, { value: 50 }, spells), { ...form, value: 50 });
+  assert.deepEqual(withForm(form, { group: false }, spells), { kind: "members", subject: null, compare: "below", value: 65, count: 3 });
+  assert.deepEqual(condOf(withForm(formOf({ membersBelow: 65, count: 3 }), { group: true }, spells)), cond);
+  // Away to another kind and back: the flag goes with the kind.
+  const away = withForm(form, { kind: "mana" }, spells);
+  assert.equal("group" in away, false);
+  assert.equal(withForm(away, { kind: "members" }, spells).group, undefined);
+});
+
+test("setTarget to shield keeps noTanks off; setNoTanks sets it; setTarget away from shield deletes it", async () => {
+  const { setNoTanks } = await import("../src/tactics/rotationEdit.ts");
+  const r: Rotation = { spec: "mage:ranged", source: SOURCE, entries: [{ id: "a", cast: "fireball" }] };
+  const shield = setTarget(r, 0, "shield");
+  assert.deepEqual(shield.entries[0], { id: "a", cast: "fireball", target: "shield" });
+  const on = setNoTanks(shield, 0, true);
+  assert.equal(on.entries[0]!.noTanks, true);
+  assert.equal(shield.entries[0]!.noTanks, undefined, "the input is unchanged");
+  assert.equal(setNoTanks(on, 0, false).entries[0]!.noTanks, undefined);
+  assert.deepEqual(setTarget(on, 0, "heal").entries[0], { id: "a", cast: "fireball", target: "heal" });
+  assert.deepEqual(setTarget(on, 0, "shield").entries[0], { id: "a", cast: "fireball", target: "shield", noTanks: true });
+});

@@ -24,7 +24,7 @@ function asHealer() {
   return { world, systems, me };
 }
 
-test("controlled healers + druid is Khaonan: a runner caster without a rotation; nothing casts for him; Stalorent stays on the model", () => {
+test("controlled healers + druid is Khaonan: a runner caster without a rotation; nothing casts for him; Stalorent the bot casts her rotation (S7c1)", () => {
   const { world, systems, me } = asHealer();
   assert.equal(me.name, "Khaonan");
   assert.ok(casterState(me));
@@ -33,7 +33,7 @@ test("controlled healers + druid is Khaonan: a runner caster without a rotation;
   assert.equal(eventsOf(world.events, "decision").filter((d) => d.unit === me.id).length, 0);
   assert.equal(eventsOf(world.events, "spell").filter((e) => e.unit === me.id).length, 0, "no spell of his without a press");
   const stalorent = inWorld(world).find((u) => u.name === "Stalorent")!;
-  assert.equal(casterState(stalorent), undefined);
+  assert.ok(casterState(stalorent) && stalorent.ai.rotation, "Stalorent is a runner bot with her rotation");
 });
 
 test("a raid frame's target and a press: Rejuvenation lands on Valdris, his HoT ticks from Khaonan", () => {

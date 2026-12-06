@@ -196,8 +196,8 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   "paladin:tank": [53408, 20271, 53407, 48952, 61411, 53595, 48819, 48827, 48801, 48817, 48806, 62124, 31789, 54428, 53601, 64205, 48788, 498],
   // The Discipline Priest (S7a, docs/superpowers/plans/2026-12-06-disc-priest-s7a1.md), grown task by task: Power Word: Shield 48066 (Task 3);
   // the records of Flash Heal 48071 and Greater Heal 48063 (Task 4, for Renewed Hope's crit); the direct heals Binding Heal 48120,
-  // Desperate Prayer 48173, Renew 48068 and Prayer of Healing 48072 (Task 7, with Flash Heal and Greater Heal cast). Stalorent stays on
-  // the model until S7c1. S7a2 (docs/superpowers/plans/2026-12-06-disc-priest-s7a2.md): Penance 53007 (Task 1), Prayer of
+  // Desperate Prayer 48173, Renew 48068 and Prayer of Healing 48072 (Task 7, with Flash Heal and Greater Heal cast). The bot Stalorent is
+  // on the runner since S7c1 (server/rotations/disc-priest.json, Wowhead's guide). S7a2 (docs/superpowers/plans/2026-12-06-disc-priest-s7a2.md): Penance 53007 (Task 1), Prayer of
   // Mending 48113 (Task 2), Pain Suppression 33206 (Task 3),
   // Power Infusion 10060 (Task 4), Inner Focus 14751 (Task 5), Divine Hymn 64843 (Task 6), Hymn of Hope 64901 (Task 7),
   // Dispel Magic 988 and Abolish Disease 552 (Task 8), Inner Fire 48168 (Task 10: recast when gone, S7c1).
@@ -278,6 +278,10 @@ export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "pa
  * JUDGEMENT_DEBUFFS; Wisdom by default), so Wisdom has no name of its own. The auras: Righteous Fury 25780 and Seal of Vengeance 31801, the
  * sheet's self buffs (SPECS), Holy Vengeance 31803 (the seal's DoT on the target), Forbearance 25771 (Lay on Hands' and Divine
  * Protection's, PAL l.1099–1105), Divine Plea's aura 54428 and Sacred Shield's 53601 are their kit spells.
+ * The Discipline Priest (S7c1, server/rotations/disc-priest.json): its kit's casts (KITS), and the auras: Weakened Soul 6788 (PW:S's
+ * ExcludeTargetAuraSpell, S7a1), Rapture 47537 (the premade's rank 3; its 12 s cooldown held on the rank, specificMods.ts rapture, read by
+ * the `cooldownRunning` condition), Borrowed Time 59891 (the talent's buff; named for the off Greater Heal); Inner Focus 14751 and Inner
+ * Fire 48168 are their kit spells' auras.
  */
 export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   "mage:ranged": {
@@ -300,5 +304,11 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     hammerOfWrath: 48806, judgement: 53408, judgementOfLight: 20271, judgementOfJustice: 53407, avengersShield: 48827, holyWrath: 48817,
     exorcism: 48801, layOnHands: 48788, handOfReckoning: 62124, righteousDefense: 31789, divineProtection: 498, divineSacrifice: 64205,
     righteousFury: 25780, sealOfVengeance: 31801, holyVengeance: 31803, forbearance: 25771,
+  },
+  "priest:healer": {
+    powerWordShield: 48066, penance: 53007, prayerOfMending: 48113, flashHeal: 48071, bindingHeal: 48120, greaterHeal: 48063, renew: 48068,
+    prayerOfHealing: 48072, desperatePrayer: 48173, divineHymn: 64843, painSuppression: 33206, powerInfusion: 10060, innerFocus: 14751,
+    hymnOfHope: 64901, dispelMagic: 988, abolishDisease: 552, innerFire: 48168,
+    weakenedSoul: 6788, rapture: 47537, borrowedTime: 59891,
   },
 };

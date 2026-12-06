@@ -71,15 +71,15 @@ test("the HoT and members conditions in both languages; stacks and members as wh
   assert.equal(valueText(LABELS.deDE, { kind: "membersBelow", spell: 0, arg: 85, count: 3 }, 1), "1");
 });
 
-test("an entry's target in words, all five, in both languages", () => {
+test("an entry's target in words, all six (S7c1: the member to shield), in both languages", () => {
   const targets = ["aim", ...ENTRY_TARGETS] as const;
-  assert.deepEqual(targets.map((t) => targetText(LABELS.enGB, t)), ["my target", "the member to heal", "the main tank", "myself", "a member to cure"]);
-  assert.deepEqual(targets.map((t) => targetText(LABELS.deDE, t)), ["mein Ziel", "das zu heilende Mitglied", "der Haupttank", "ich selbst", "ein zu reinigendes Mitglied"]);
+  assert.deepEqual(targets.map((t) => targetText(LABELS.enGB, t)), ["my target", "the member to heal", "the main tank", "myself", "a member to cure", "the member to shield"]);
+  assert.deepEqual(targets.map((t) => targetText(LABELS.deDE, t)), ["mein Ziel", "das zu heilende Mitglied", "der Haupttank", "ich selbst", "ein zu reinigendes Mitglied", "das abzuschirmende Mitglied"]);
 });
 
 test("the target, profile and count problems in words", () => {
   assert.equal(problemText(LABELS.enGB, { code: "profile", entry: 0 }), "Entry 1: not a healing profile (raid or tank)");
-  assert.equal(problemText(LABELS.deDE, { code: "target", entry: 1 }), "Eintrag 2: keines der Ziele (das zu heilende Mitglied, der Haupttank, ich selbst, ein zu reinigendes Mitglied mit einer Art Reinigung)");
+  assert.equal(problemText(LABELS.deDE, { code: "target", entry: 1 }), "Eintrag 2: keines der Ziele (das zu heilende Mitglied, der Haupttank, ich selbst, ein zu reinigendes Mitglied, das abzuschirmende Mitglied); Tanks auslassen nur beim abzuschirmenden Mitglied");
   assert.equal(problemText(LABELS.enGB, { code: "count", entry: 0, cond: 0 }), "Entry 1, condition 1: a whole number of members, 1 or more");
   assert.equal(problemText(LABELS.deDE, { code: "count", entry: 0, cond: 0 }), "Eintrag 1, Bedingung 1: eine ganze Zahl Mitglieder, 1 oder mehr");
 });
@@ -109,4 +109,30 @@ test("the targetInMeleeRange condition in both languages", () => {
   assert.equal(valueText(LABELS.deDE, { kind: "targetInMeleeRange", spell: 0, arg: true }, false), "nein");
   assert.equal(LABELS.enGB.rotation.kinds.targetInMelee, "My target in melee range");
   assert.equal(LABELS.deDE.rotation.kinds.targetInMelee, "Mein Ziel in Nahkampfreichweite");
+});
+
+// S7c1 Task 5: the new target, option, condition and flag in both locales.
+test("S7c1: the member to shield, the tanks left out, the cooldown running and the target's group in both locales", async () => {
+  const { entryTargetText } = await import("../src/tactics/rotationWords.ts");
+  const RAPTURE = { en: (id: number) => (id === 47537 ? "Rapture" : "?"), de: (id: number) => (id === 47537 ? "Euphorie" : "?") };
+  assert.equal(targetText(LABELS.enGB, "shield"), "the member to shield");
+  assert.equal(targetText(LABELS.deDE, "shield"), "das abzuschirmende Mitglied");
+  assert.equal(entryTargetText(LABELS.enGB, { target: "shield", noTanks: true }), "at the member to shield (tanks left out)");
+  assert.equal(entryTargetText(LABELS.deDE, { target: "shield", noTanks: true }), "auf das abzuschirmende Mitglied (ohne Tanks)");
+  assert.equal(entryTargetText(LABELS.enGB, { target: "shield" }), "at the member to shield");
+  assert.equal(entryTargetText(LABELS.enGB, {}), "at my target");
+  assert.equal(LABELS.enGB.rotation.noTanks, "leave the tanks out");
+  assert.equal(LABELS.deDE.rotation.noTanks, "Tanks auslassen");
+  const on = { kind: "cooldownRunning" as const, spell: 47537, arg: true }, off = { ...on, arg: false };
+  assert.equal(condText(LABELS.enGB, on, RAPTURE.en), "Rapture is on its cooldown");
+  assert.equal(condText(LABELS.enGB, off, RAPTURE.en), "Rapture is not on its cooldown");
+  assert.equal(condText(LABELS.deDE, on, RAPTURE.de), "Euphorie hat Abklingzeit");
+  assert.equal(condText(LABELS.deDE, off, RAPTURE.de), "Euphorie hat keine Abklingzeit");
+  assert.equal(valueText(LABELS.enGB, on, true), "yes");
+  assert.deepEqual([LABELS.enGB.rotation.kinds.cooldownRunning, LABELS.deDE.rotation.kinds.cooldownRunning], ["Cooldown running", "Laufende Abklingzeit"]);
+  const group = { kind: "membersBelow" as const, spell: 0, arg: 65, count: 3, group: true as const };
+  assert.equal(condText(LABELS.enGB, group, en), "at least 3 members of the target's group are at or below 65 %");
+  assert.equal(condText(LABELS.deDE, group, de), "mindestens 3 Mitglieder der Gruppe des Ziels sind bei höchstens 65 %");
+  assert.deepEqual([LABELS.enGB.rotation.groupField, LABELS.deDE.rotation.groupField], ["of the target's group", "der Gruppe des Ziels"]);
+  assert.equal(problemText(LABELS.enGB, { code: "target", entry: 0 }), "Entry 1: not one of the targets (the member to heal, the main tank, myself, a member to cure, the member to shield); leaving the tanks out only for the member to shield");
 });

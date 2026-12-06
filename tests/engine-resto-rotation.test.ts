@@ -37,7 +37,7 @@ test("the file loads: its source is Wowhead's guide (Frankensteak, 2022-11-21, r
   assert.equal(sources[0].updated, "2022-11-21");
   assert.equal(sources[0].read, "2026-11-30");
   assert.ok(rotation.profiled);
-  assert.equal(rotation.cureType, 2);
+  assert.deepEqual(rotation.cureTypes, [2]);
 });
 
 for (const profile of ["raid", "tank"] as const) {

@@ -257,6 +257,10 @@ export interface RunState {
   divineSacrifice?: Record<string, number>;
   /** Each divine-sacrifice rule's first request (ms), while its cast has not launched (divineSacrifice.ts). */
   divineSacrificeAsked?: Record<string, number>;
+  /** The priest rules spent this attempt (priestRules.ts, S7c1): the ms its cast launched, by rule id. */
+  priestRules?: Record<string, number>;
+  /** Each priest rule's first request (ms), while its cast has not launched (priestRules.ts, through ruleCast.ts). */
+  priestRulesAsked?: Record<string, number>;
   /** Each model priest's next Renewed Hope renewal (modelProcs.ts priestRates, S5b). */
   renewedHopeReady?: Record<number, number>;
   buffs?: {
