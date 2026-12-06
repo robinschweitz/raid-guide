@@ -182,9 +182,12 @@ As S6a did:
       deletes 59888–59891 ("Borrowed Time ranks"). So in the final state only −59887 is left. characters.json's 59891 (phase 1,
       ProcFlags 0) confirms this.
     - S7a's test pins the export's row. If a later update brings the positive row back, the duplicate rule decides.
-  - **The guide says** only cast-time spells consume it. **AzerothCore as written** consumes it at the cast phase of the next magic
-    spell, an instant included. S7a follows AzerothCore [Fable, 6 Dec 2026, Q10]. S7b checks it on the reference with an instant
-    PW:S after a PW:S, then a Flash Heal, and also with one non-magic instant, which must not consume it.
+  - **The guide says** only cast-time spells consume it. **AzerothCore as written** agrees: the next magic spell consumes it at its
+    cast phase, but an instant does not, because AuraEffect::CheckEffectProc skips instants for MOD_CASTING_SPEED_NOT_STACK
+    (SpellAuraEffects.cpp l.1249–1253). An earlier version of this text said "an instant included"; that was wrong [Fable,
+    6 Dec 2026, S7b review]. S7a follows AzerothCore [Fable, 6 Dec 2026, Q10]. S7b checks it on the reference with an instant
+    PW:S after a PW:S (not consumed), then a Flash Heal (consumed), and also with non-magic instants, which must not consume it
+    either.
 
 ### Absorbs on every raid member
 
@@ -463,8 +466,8 @@ holds: statistics are coarse checks only. The sheet was checked in S7a.
 - the absorb order (Divine Aegis before PW:S) and each shield's countdown;
 - Rapture's mana on the priest and on the target (2 % mana, runic power for a DK), its cooldown and its window;
 - Prayer of Mending's jump target per bounce (the most health missing within 20 yd) and its charges;
-- Borrowed Time's consumption: by an instant magic spell after PW:S (AzerothCore as written), and not by a non-magic instant
-  [Fable, 6 Dec 2026, Q10; correction 1];
+- Borrowed Time's consumption: by the next cast-time magic spell after PW:S, not by an instant magic spell (SpellAuraEffects.cpp
+  l.1249–1253) [Fable, 6 Dec 2026, S7b review], and not by a non-magic instant [Fable, 6 Dec 2026, Q10; correction 1];
 - the mana costs (Mental Agility, Soul Warding, Improved Flash Heal, the glyph, Inner Focus, Power Infusion), regeneration with Meditation
   in and out of the five-second rule, Rapture, Revitalized, Hymn of Hope, with the S3b tolerances;
 - the cooldowns: PW:S 0 s, Penance 8 s, Power Infusion 96 s, Pain Suppression 144 s, Inner Focus 144 s;
@@ -630,14 +633,15 @@ The summary is in scratchpad/guide-disc-priest.md.
 - **Cooldowns:** Power Infusion on the DPS that gains most (not with Arcane Power; its haste not with Heroism); Pain Suppression for
   predicted bursts, else emergencies; Inner Focus on Divine Hymn; Shadowfiend at or below 45 % mana; Hymn of Hope with Shadowfiend;
   Divine Hymn as an emergency (3 lowest per tick).
-- **Procs:** Rapture 2.5 % per proc, several at once, then a 12 s cooldown; Borrowed Time consumed only by cast-time spells (we
-  follow AzerothCore instead, Q10); Grace on one target only; Divine Aegis stacks to 10 000, smaller shields first.
+- **Procs:** Rapture 2.5 % per proc, several at once, then a 12 s cooldown; Borrowed Time consumed only by cast-time spells (AzerothCore
+  agrees, SpellAuraEffects.cpp l.1249–1253 [Fable, 6 Dec 2026, S7b review]); Grace on one target only; Divine Aegis stacks to 10 000, smaller shields first.
 - **Utility:** Inner Fire always up; Desperate Prayer as a free healthstone.
 
 **The rotation for S7c1:** the list under S7c1. **Deviations from the guide,** recorded in the rotation's notes:
 - no pre-pull casts, deferred to a cross-class stage [Fable, 6 Dec 2026, Q7];
 - no Shadowfiend unless the mana test needs it [Fable, 6 Dec 2026, Q4];
-- Borrowed Time is consumed as AzerothCore consumes it, not as the guide says [Fable, 6 Dec 2026, Q10];
+- (no longer a deviation) Borrowed Time is consumed as AzerothCore consumes it [Fable, 6 Dec 2026, Q10], and that is what the guide
+  says: only cast-time spells consume it [Fable, 6 Dec 2026, S7b review];
 - the shield chooser is PB's, inside the pool (the guide names no chooser);
 - Inspiration on the tank is not pursued (the guide calls it optional);
 - Power Infusion and planned Pain Suppression are the owner's playbook rules, not the rotation's.
@@ -683,6 +687,8 @@ Each question as put, with Fable's answer. All are applied in the sections above
 8. **Penance's and Dispel Magic's enemy branches.** Both are built.
 9. **Improved Flash Heal's crit part.** We follow AzerothCore; the point is open against Rising Gods.
 10. **Borrowed Time.** We follow AzerothCore and check it in S7b, also with a non-magic instant.
+    - Correction [Fable, 6 Dec 2026, S7b review]: AzerothCore does not let an instant consume it (AuraEffect::CheckEffectProc skips
+      instants for MOD_CASTING_SPEED_NOT_STACK, SpellAuraEffects.cpp l.1249–1253), which matches the guide.
 11. **The Frost Fever fix.** In S7a, with tests. The Deathwhisper sims must stay identical after the fix, because nothing dispels
     yet.
 12. **Prayer of Healing.** A `group` flag on membersBelow.
