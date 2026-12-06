@@ -41,9 +41,20 @@ export function usableSpellOf(aura: number): number | undefined {
  */
 export function rotationSpells(): number[] {
   const ids = new Set<number>([...Object.values(KITS).flat(), ...Object.values(ROTATION_SPELLS).flatMap((names) => Object.values(names).map((id) => usableSpellOf(id) ?? id)),
-    ...Object.values(SCRIPT_CASTS).flat(), ...(MELEE_SPECS.size ? [AUTO_ATTACK] : [])]);
+    ...Object.values(SCRIPT_CASTS).flat().filter(meterNames), ...(MELEE_SPECS.size ? [AUTO_ATTACK] : [])]);
   for (const raw of Object.values(ROTATION_SOURCES)) for (const m of JSON.stringify(raw).matchAll(/\{spell:(\d+)\}/g)) ids.add(Number(m[1]));
   return [...ids];
+}
+
+/**
+ * Whether the meter may name a script's cast: a client spell, or a server-only one (no client record) that neither damages nor heals, which
+ * the meter never shows (the immune shield marker 61988, PAL l.1102–1104, S6a Task 10); a server-only cast that damages or heals has no name
+ * to show: an error.
+ */
+function meterNames(id: number): boolean {
+  if (!isServerOnlySpell(id)) return true;
+  if (spellInfo(id).effects.some((e) => [2, 9, 10, 17, 31, 58, 67, 121, 136].includes(e.effect))) throw new Error(`the script cast ${id} is server-only and damages or heals: the meter has no client name for it`);
+  return false;
 }
 
 /** What any class and role would bring that S5a does not build (data.ts notBuiltOf): the batch line names them (S5a3 Task 14). */

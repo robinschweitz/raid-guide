@@ -4,7 +4,7 @@ import type { Aura, Unit, World } from "./types.ts";
 import { emit, inWorld } from "./world.ts";
 import { attackHooks, damageHooks, deathHooks } from "./hooks.ts";
 import { auraHooks, auraScripts, castHooks, inScript, requireScript, takenHooks, type RemoveMode } from "./spells/hooks.ts";
-import { AURA_EFFECTS, ATTR, isProviderDebuff, recordHasAttr, recordOf, scriptNamesOf, type EffectData, type SpellRecord } from "./spells/data.ts";
+import { AURA_EFFECTS, ATTR, auraLinksOf, removeLinksOf, isProviderDebuff, recordHasAttr, recordOf, scriptNamesOf, type EffectData, type SpellRecord } from "./spells/data.ts";
 import { addPct, appliedEffects, AURA, auraKey, heldAmount } from "./spells/mods.ts";
 import { casterState } from "./spells/state.ts";
 import { removeRunesByAura } from "./spells/runes.ts";
@@ -314,6 +314,9 @@ function checkNoRunnerAura(unit: Unit, auraType: number, what: string): void {
  * (SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN). */
 export function takenModifier(unit: Unit): number {
   checkNoRunnerAura(unit, AURA.MOD_DAMAGE_PERCENT_TAKEN, "damage");
+  // A runner paladin's Divine Sacrifice on a model (SPLIT_DAMAGE_PCT 81, S6a Task 10): the models' damage has no CalcAbsorbResist (absorb.ts
+  // splitDamage is the runner's), so it does not split: an error, never dropped.
+  checkNoRunnerAura(unit, 81, "damage");
   let factor = 1;
   for (const aura of unit.auras) { if (aura.since !== undefined) continue; const d = defensiveOfAura(aura.spell), taken = d && MODEL_DEFENSIVES[d.spell]?.taken; if (taken) factor *= 1 + taken / 100; }
   // The sheet's passive auras (presences, stances, forms: Frost Presence −8 %, Defensive Stance −10 % …).
@@ -545,6 +548,19 @@ export function removeAuraEntry(world: World, unit: Unit, aura: Aura, mode: Remo
     }
     const e = record?.effects.find((x) => x.i === i && AURA_EFFECTS.has(x.effect) && x.aura);
     if (record && e) cleanupTriggered(world, unit, aura, record, e, at);
+  }
+  // spell_linked_spell after the effects (U l.4698 → Aura::HandleAuraSpecificMods): first the remove links (data.ts removeLinksOf, SA
+  // l.1384–1392): a negative id's auras leave the holder whoever cast them (RemoveAurasDueToSpell, AURA_REMOVE_BY_DEFAULT); a positive one
+  // the holder casts at itself, triggered, with the aura's caster as the original caster, unless the aura went by death: not built.
+  for (const link of removeLinksOf(aura.spell)) {
+    if (link > 0) { if (mode !== "death") throw new Error(`aura ${aura.spell}: its spell_linked_spell remove cast of ${link} (SA l.1389–1390) is not built`); continue; }
+    for (const linked of unit.auras.filter((a) => a.spell === -link)) removeAuraEntry(world, unit, linked, "default", at);
+  }
+  // Then the aura links (data.ts auraLinksOf, SA l.1394–1402): Unit::RemoveAura(link, casterGUID, 0, removeMode) takes every aura of the
+  // linked spell by the same caster, with this remove mode. An immunity link (a negative id, ApplySpellImmune's removal) is not built.
+  for (const link of auraLinksOf(aura.spell)) {
+    if (link < 0) throw new Error(`aura ${aura.spell}: its spell_linked_spell immunity to spell ${-link} on ${unit.name} (SA l.1398–1399) is not built`);
+    for (const linked of unit.auras.filter((a) => a.spell === link && a.source === aura.source)) removeAuraEntry(world, unit, linked, mode, at);
   }
 }
 

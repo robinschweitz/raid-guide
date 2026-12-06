@@ -7,7 +7,7 @@ import type { Aura, Periodic, Unit, World } from "../types.ts";
 import { emit } from "../world.ts";
 import { unitRng, type Rng } from "../rng.ts";
 import { removeAuraEntry } from "../combat.ts";
-import { ATTR, AURA_EFFECTS, EFFECT, hasAttr, procOf, recordOf, scriptNamesOf, spellInfo, type EffectData, type SpellInfo } from "./data.ts";
+import { ATTR, AURA_EFFECTS, auraLinksOf, EFFECT, hasAttr, procOf, recordOf, scriptNamesOf, spellInfo, type EffectData, type SpellInfo } from "./data.ts";
 import { applyModF, auraEffectsOf, auraKey, AURA, isAffected, OP, type AuraEffectView, type CastContext } from "./mods.ts";
 import { critDoneChance } from "./rolls.ts";
 import { castSpeedOf, damageDone, effectValue } from "./damage.ts";
@@ -143,6 +143,9 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   checkAuraBuilt(spell);
   // A stun that lands (MOD_STUN 12: Holy Wrath's at a unit not immune to it; S6a Task 7): a stunned unit's AI, swings and casts are not built.
   if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === 12)) throw new Error(`spell ${spell.id}: a stun on ${target.name} (MOD_STUN, UNIT_STATE_STUNNED) is not built`);
+  // A silence that lands (MOD_SILENCE 27: Shield of the Templar's 63529 at a unit not immune to it; S6a Task 11): a silenced unit's casts
+  // (UNIT_FLAG_SILENCED, HandleAuraModSilence SAE l.3167) are not built in the boss modules' AIs. The bosses are immune (Task 7).
+  if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === 27)) throw new Error(`spell ${spell.id}: a silence on ${target.name} (MOD_SILENCE, UNIT_FLAG_SILENCED) is not built`);
   if (casterAuras.some((x) => x.aura === PERIODIC_HASTE && isAffected(spell, x.family, x.classMask)))
     throw new Error(`spell ${spell.id}: the PERIODIC_HASTE aura (S l.3308, SAE l.650) is not built in the runner`);
   // SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC: the duration (S l.3307–3309) and each amplitude (SAE l.645–653) times
@@ -184,6 +187,7 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   if (timers[0]) held.periodic = timers[0]; else delete held.periodic;
   if (timers.length > 1) held.periodicAlso = timers.slice(1); else delete held.periodicAlso;
   if (index < 0) {
+    applyAuraLinks(world, caster, target, spell, at, rng);
     target.auras.push(held);
     emit(world, { e: "aura", unit: target.id, spell: spell.id, on: true, source: caster.id, ...(stackMax >= 2 ? { stacks } : {}) });
     // The unit's numbers its effects change at the apply (the haste's swing timer, hooks.ts auraHooks). A refresh changes no
@@ -209,12 +213,30 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
     // new one, SAE l.4484–4509 with SetAmount → ChangeAmount): not built.
     throw new Error(`spell ${spell.id}: the refresh of a held MOD_INCREASE_HEALTH aura (AURA_EFFECT_HANDLE_CHANGE_AMOUNT) is not built`);
   } else if (stackMax >= 2 && held.stacks !== stacksBefore) {
+    // SetStackAmount's HandleAuraSpecificMods(onReapply) moves a linked aura's stacks along (SA l.1066–1078, l.1404–1413): not built.
+    if (auraLinksOf(spell.id).length) throw new Error(`spell ${spell.id}: the stacks of its spell_linked_spell aura links (SA l.1404–1413) are not built`);
     emit(world, { e: "aura", unit: target.id, spell: spell.id, on: true, source: caster.id, stacks });
     // Aura::SetStackAmount (SA l.1048–1076) → AuraEffect::ChangeAmount (SAE l.713–745): each effect's handler unapplied with the
     // old amount, then applied with the new one (the stamina's maximum health, stamina.ts).
     auraHooks.restacked(world, target, held, amountsBefore ?? {}, at);
   }
   return held;
+}
+
+/**
+ * spell_linked_spell's aura links at a new aura's apply (data.ts auraLinksOf): Unit::_ApplyAura calls Aura::HandleAuraSpecificMods before it
+ * applies the aura's own effects (U l.4602, l.4604–4609), and not on a refresh (`onReapply`, SA l.1365): the caster adds each linked aura
+ * to the holder (SA l.1370–1377 → Unit::AddAura U l.14824–14858; a passive linked aura without a duration entry lasts forever there,
+ * Aura::CalcMaxDuration SA l.908–909: not built). An immunity link (a negative id, ApplySpellImmune IMMUNITY_ID, l.1374–1375) is not built.
+ * Righteous Fury 25780 and Frost Presence 48263 bring "Tank Class Passive Threat" 57340; the removal is combat.ts removeAuraEntry's.
+ */
+function applyAuraLinks(world: World, caster: Unit, target: Unit, spell: SpellInfo, at: number, rng: Rng): void {
+  for (const link of auraLinksOf(spell.id)) {
+    if (link < 0) throw new Error(`spell ${spell.id}: its spell_linked_spell immunity to spell ${-link} on ${target.name} (SA l.1374–1375) is not built`);
+    const linked = spellInfo(link);
+    if (linked.cast.duration === 0 && (linked.attributes & 0x40)) throw new Error(`spell ${spell.id}: its linked passive aura ${link} without a duration (Aura::CalcMaxDuration SA l.908–909) is not built`);
+    applyAura(world, caster, target, linked, at, rng);
+  }
 }
 
 /**

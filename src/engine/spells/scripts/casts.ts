@@ -89,10 +89,24 @@ export const SCRIPT_CASTS = {
   spell_gen_allow_proc_from_spells_with_cost: [],
   // Echoes of Light's target filter casts nothing (spell_item.cpp l.1897–1918).
   spell_item_echoes_of_light: [],
+  // Blood Draining's Blood Reserve (spell_item.cpp l.1221–1250, S6a Task 11): its heal 64569 at the struck holder under 35 %.
+  spell_item_blood_draining_enchant: [64569],
 
-  // The paladin's scripts the model paladins reach (spell_paladin.cpp, PAL; S3c1). Spiritual Attunement's mana 31786 (PAL l.1441) is not
-  // declared: a model unit keeps no power, and the script throws for a runner paladin (no paladin kit).
-  spell_pal_spiritual_attunement: [],
+  // The paladin's scripts the model paladins reach (spell_paladin.cpp, PAL; S3c1). Spiritual Attunement's mana 31786 (PAL l.1439–1440) at
+  // a runner paladin (S6a Task 9); a model unit keeps no power.
+  spell_pal_spiritual_attunement: [31786],
+  // Guarded by the Light's 63521 (PAL l.793–815, S6a Task 9) refreshes Divine Plea and casts nothing.
+  spell_pal_guarded_by_the_light: [],
+  // The absorbs, the split and the heals (S6a Task 10): Ardent Defender's cheat-death heal 66235 (PAL l.376–377; its 66233 comes through
+  // spell_linked_spell type 0, S l.4204–4215); Sacred Shield's absorb 58597 from the dummy (PAL l.1897); the absorb's own script and Divine
+  // Sacrifice's split cast nothing; Lay on Hands' and Divine Protection's Forbearance and markers (PAL l.1099–1105, l.2083–2085). Glyph of
+  // Divinity's 54986 (PAL l.1106–1113) is not held: the branch throws.
+  spell_pal_ardent_defender: [66235],
+  spell_pal_sacred_shield_dummy: [58597],
+  spell_pal_sacred_shield: [],
+  spell_pal_divine_sacrifice: [],
+  spell_pal_lay_on_hands: [25771, 61987, 61988],
+  spell_pal_immunities: [25771, 61987, 61988],
   // Blessing of Sanctuary's proc (PAL l.586–595, S5a3): its energize 57319 at a mana runner (PAL l.593–594, S5b Task 26); a model unit
   // keeps no power. Its apply and remove (67480, PAL l.573–584) are raidBuffs.ts's received companions.
   spell_pal_blessing_of_sanctuary: [57319],
@@ -104,6 +118,8 @@ export const SCRIPT_CASTS = {
   spell_pal_judgement_of_light_heal: [20267],
   // Improved Devotion Aura's CheckAreaTarget (PAL l.2158–2161) casts nothing.
   spell_pal_improved_devotion_aura_effect: [],
+  // The talent's apply and remove of 63514 (PAL l.2117–2133) are the provider table's (S5a3): no hook runs, nothing is cast (S6a Task 11).
+  spell_pal_improved_devotion_aura: [],
   // Seal of Vengeance (spell_pal_seal_of_vengeance_aura, PAL l.1908–2001; S6a Task 4): the seal's damage 42463 (HandleSeal l.1966–1990)
   // and Holy Vengeance 31803 (HandleApplyDoT l.1946–1960). The Horde's Seal of Corruption (53736, 53742, 53739) is not reached.
   spell_pal_seal_of_vengeance: [42463, 31803],

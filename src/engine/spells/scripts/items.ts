@@ -1,13 +1,47 @@
 // The item scripts the premades' trinkets use (stage S3a2), from .pb-build/src/server/scripts/Spells/spell_item.cpp (I), registered by
 // their spell_script_names names into hooks.ts.
 
-import { spellScripts } from "../hooks.ts";
+import { auraScripts, spellScripts } from "../hooks.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
 import { byHealthPct } from "./common.ts";
+import { recordOf } from "../data.ts";
+import { calcValue } from "../damage.ts";
+import { castTriggered } from "../cast.ts";
+import { removeAuraEntry } from "../../combat.ts";
+import { unitRng } from "../../rng.ts";
+import { pctOfMaxHealth } from "../heal.ts";
 
 // 71610, 71641 Echoes of Light (Althor's Abacus, I l.1897–1918): OnObjectAreaTargetSelect of effect 0 (TARGET_UNIT_DEST_AREA_ALLY):
 // with two targets or more, the first by HealthPctOrderPred (ascending) alone.
 spellScripts["spell_item_echoes_of_light"] = {
   areaTargets: { 0: (_world, _caster, targets) => (targets.length < 2 ? targets : [[...targets].sort(byHealthPct)[0]!]) },
   casts: SCRIPT_CASTS.spell_item_echoes_of_light,
+};
+
+/** SPELL_BLOOD_RESERVE (I l.1236): Blood Reserve's heal. */
+const BLOOD_RESERVE_HEAL = 64569;
+// 64568 Blood Reserve (spell_item_blood_draining_enchant, I l.1221–1250), the stacks the weapon enchant Blood Draining 3870's 64571 procs (S6a
+// Task 11: Durgur's mace). OnEffectProc of effect 0 (PROC_TRIGGER_SPELL, no trigger spell): PreventDefaultAction; without an action target or
+// damage, or when GetHealth() − the damage is at or above CountPctFromMaxHealth(35) (uint32 arithmetic: a hit above the health wraps around and
+// is "above"), nothing (l.1228–1232). Else, twice as the script is written (l.1234–1245; the first block's GetSpellInfo is never null): the
+// action target casts 64569 at itself, triggered, with BASE_POINT0 = Effects[EFFECT_0].CalcValue() (no caster: its roll, the target's stream)
+// × the stacks, and loses every Blood Reserve (RemoveAurasDueToSpell, AURA_REMOVE_BY_DEFAULT). [I] Two heals per trigger, AzerothCore's
+// as written: open against Rising Gods.
+auraScripts["spell_item_blood_draining_enchant"] = {
+  effectProc: {
+    0: (c) => {
+      const target = c.ev.target, damage = c.ev.damage;
+      if (!target || !damage) return "prevent";
+      const left = target.hp - damage;
+      if (left < 0 || left >= pctOfMaxHealth(target, 35)) return "prevent";
+      const stacks = c.held?.stacks ?? 1;
+      for (let k = 0; k < 2; k++) {
+        const bp = calcValue(null, { ...recordOf(BLOOD_RESERVE_HEAL)!, id: BLOOD_RESERVE_HEAL } as never, 0, unitRng(c.world, target)) * stacks;
+        castTriggered(c.world, target, target, BLOOD_RESERVE_HEAL, c.ev.at, { amounts: { 0: bp } });
+        for (const a of target.auras.filter((x) => x.spell === c.spell)) removeAuraEntry(c.world, target, a, "default", c.ev.at);
+      }
+      return "prevent";
+    },
+  },
+  casts: SCRIPT_CASTS.spell_item_blood_draining_enchant,
 };

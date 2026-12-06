@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import { spellInfo } from "../src/engine/spells/data.ts";
 import { threatSpells, initialThreat } from "../src/engine/spells/threat.ts";
 import { threatOf } from "../src/engine/spells/damage.ts";
-import { applyModF, isControlled, MODELLED_CONTROL, OP } from "../src/engine/spells/mods.ts";
+import { applyModF, isControlled, MODELLED_CONTROL, OP, addPct } from "../src/engine/spells/mods.ts";
 import { CROWD_CONTROL } from "../src/engine/bots.ts";
 import { dkLab, secondDummy } from "./dk-helpers.ts";
 
 const f = Math.fround;
+/** The DK's MOD_THREAT product: 57340's +43 % (Frost Presence's spell_linked_spell aura link, applied first: U l.4602), then Frost Presence's +45 %. */
+const PRESENCE = addPct(addPct(1, 43), 45);
 
 test("HandleThreatSpells' amounts for the kit: SpellLevel, spell_threat's flat and AP share, or nothing (S l.5800–5811)", () => {
   const { dk } = dkLab(() => null, { enable: true });
@@ -42,17 +44,17 @@ test("a positive spell's threat is forwarded with the modifiers to the creatures
   const { world, dk, dummy } = dkLab(() => null, { enable: true });
   dummy.threat[dk.id] = 0;
   threatSpells(world, dk, spellInfo(48792), [{ unit: dk, miss: false }]);
-  // 62 × the THREAT spell mods (none on 48792) × MOD_THREAT for its school (Frost Presence's +45 %).
+  // 62 × the THREAT spell mods (none on 48792) × MOD_THREAT for its school (57340's +43 % and Frost Presence's +45 %).
   assert.equal(dummy.threat[dk.id], threatOf(dk, spellInfo(48792), 62));
-  assert.equal(dummy.threat[dk.id], f(62 * f(1.45)));
+  assert.equal(dummy.threat[dk.id], f(62 * PRESENCE));
 });
 
-test("Frost Presence's threat on damage: Icy Touch × 7 (61261's SPELLMOD_THREAT +600) × 1.45 (MOD_THREAT); Rune Strike × 1.75 first", () => {
+test("Frost Presence's threat on damage: Icy Touch × 7 (61261's SPELLMOD_THREAT +600) × 2.0735 (MOD_THREAT: 57340 and the presence); Rune Strike × 1.75 first", () => {
   const { dk } = dkLab(() => null, { enable: true });
   const it = spellInfo(49909);
   assert.equal(applyModF(dk, it, OP.THREAT, 1000), f(7000));
-  assert.equal(threatOf(dk, it, 1000), f(f(7000) * f(1.45)));
-  assert.equal(threatOf(dk, spellInfo(56815), 1000), f(f(f(1000) * f(1.75)) * f(1.45)));
+  assert.equal(threatOf(dk, it, 1000), f(f(7000) * PRESENCE));
+  assert.equal(threatOf(dk, spellInfo(56815), 1000), f(f(f(1000) * f(1.75)) * PRESENCE));
 });
 
 test("a crowd-controlled creature takes no assist threat: the others split it, it gets 0 (TM l.779–797; mods.ts isControlled)", () => {

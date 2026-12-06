@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { addPct } from "../src/engine/spells/mods.ts";
 import assert from "node:assert/strict";
 import { armorReduced, AUTO_ATTACK, calculateSwing, swing, type MeleeOutcome } from "../src/engine/spells/melee.ts";
 import { weaponDamageRange } from "../src/engine/character/sheet.ts";
@@ -45,13 +46,14 @@ test("2 000 swings at the dummy: each outcome's damage as CalculateMeleeDamage g
   assert.ok(Math.abs((count.glancing ?? 0) / 2000 - 0.24) < 0.04, `glancing ${count.glancing}`);
 });
 
-test("a swing that lands sends its damage event (Auto Attack 6603) and threat × Frost Presence's 1.45; an avoided one a miss event with its outcome", () => {
+test("a swing that lands sends its damage event (Auto Attack 6603) and threat × 57340's 1.43 and Frost Presence's 1.45; an avoided one a miss event with its outcome", () => {
   const { world, dk } = dkLab();
   // A creature that does not keep its health (the dummy's creature data, without keepsHealth): its damage adds threat.
   const target = addUnit(world, { kind: "boss", name: "Target", level: 83, pos: { x: 3, y: 0 }, facing: Math.PI, combatReach: 2.5, maxHp: 1_000_000_000 });
-  // MOD_THREAT +45 of Frost Presence, as GetTotalAuraMultiplier's AddPct gives it in float; addThreat sums in float, as
-  // ThreatReference::AddThreat's float _baseAmount (TM l.51–55; S3b Task 10 (k)).
-  const presence = f(1 + f(f(45) / 100));
+  // MOD_THREAT +43 of 57340 (Frost Presence's spell_linked_spell aura link, applied first: U l.4602), then +45 of Frost Presence, as
+  // GetTotalAuraMultiplier's AddPct gives it in float; addThreat sums in float, as ThreatReference::AddThreat's float _baseAmount
+  // (TM l.51–55; S3b Task 10 (k)).
+  const presence = addPct(addPct(1, 43), 45);
   let threat = 0;
   for (let t = 0; t < 400_000; t += 4000) {
     const before = world.events.length;

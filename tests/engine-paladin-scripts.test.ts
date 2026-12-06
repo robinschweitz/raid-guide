@@ -41,14 +41,18 @@ test("Spiritual Attunement's CheckProc (PAL l.1410–1426): another's positive h
   assert.throws(() => check(call(pal, world, { actor: druid, heal: 1000 })), /without the effective heal/, "a heal event without the gain is a gap");
 });
 
-test("Spiritual Attunement's HandleProc (PAL l.1428–1442): PreventDefaultAction; a model unit gains nothing; a runner's mana is not built", () => {
+test("Spiritual Attunement's HandleProc (PAL l.1428–1442): PreventDefaultAction; a model unit gains nothing; a runner holder casts 31786 (S6a Task 9)", () => {
   const { world, druid } = druidLab(() => null, { enable: true });
   const pal = paladin(world);
   const proc = script.effectProc![0]!;
   assert.equal(proc(call(pal, world, { actor: druid, heal: 1000, gain: 800 })), "prevent", "a model unit keeps no power (Fable's decision 5)");
   // CalculatePct(5, 5) = 0.25, int32 0: no cast (l.1440), even on a runner holder.
   assert.equal(proc(call(druid, world, { actor: pal, heal: 10, gain: 5 })), "prevent", "bp 0: nothing cast");
-  assert.throws(() => proc(call(druid, world, { actor: pal, heal: 1000, gain: 800 })), /Spiritual Attunement's mana 31786 on a runner paladin is not built/);
+  // A runner holder: CalculatePct(800, 5) = 40 as 31786's BASE_POINT0, cast at itself (l.1438–1440).
+  druid.power = 0;
+  assert.equal(proc(call(druid, world, { actor: pal, heal: 1000, gain: 800 })), "prevent");
+  const mana = world.events.find((e) => e.e === "power" && e.spell === 31786);
+  assert.ok(mana && mana.e === "power" && mana.unit === druid.id && mana.amount === 40, JSON.stringify(mana));
 });
 
 test("a runner druid's Healing Touch on a model paladin procs Spiritual Attunement once, with the effective heal, and gives nothing", () => {

@@ -1,12 +1,14 @@
 // Absorbs (stage S2a2): the absorb part of Unit::CalcAbsorbResist (U l.2414–2490), after the caller's resist, for a direct
 // spell hit (CalculateSpellDamageTaken U l.1651: SPELL_DIRECT_DAMAGE), a melee swing (CalculateMeleeDamage U l.1983: the
 // white swing's DIRECT_DAMAGE) and a DoT tick (HandlePeriodicDamageAurasTick SAE l.6425: DOT). SPELL_AURA_SCHOOL_ABSORB with
-// its scripts' DoEffectCalcAmount, OnEffectAbsorb and AfterEffectAbsorb; the rest of the function (the mana shields, the
-// split damage, the attacker's absorb-ignoring auras) is an error where met.
+// its scripts' DoEffectCalcAmount, OnEffectAbsorb and AfterEffectAbsorb; SPLIT_DAMAGE_PCT (S6a Task 10, U l.2620–2690: Divine
+// Sacrifice); the rest of the function (the mana shields, the flat split, the attacker's absorb-ignoring auras) is an error where met.
 
 import type { Aura, Unit, World } from "../types.ts";
-import { removeAuraEntry } from "../combat.ts";
-import { AURA_EFFECTS, recordOf, scriptNamesOf, type SpellInfo } from "./data.ts";
+import { applyDamage, attacked, removeAuraEntry } from "../combat.ts";
+import { ATTR, AURA_EFFECTS, hasAttr, recordOf, scriptNamesOf, type SpellInfo } from "./data.ts";
+import { pctOf } from "./scripts/common.ts";
+import { isValidAssistTarget } from "./friendly.ts";
 import { AURA, auraEffectsOf, heldAmount } from "./mods.ts";
 import { auraScripts, inScript, type AbsorbCall } from "./hooks.ts";
 
@@ -17,17 +19,22 @@ const TARGET_ABSORB = 194, TARGET_ABILITY_ABSORB = 195, SPLIT_PCT = 81, SPLIT_FL
 export type DamageKind = "direct" | "dot" | "melee";
 
 /**
- * AbsorbAuraOrderPred's special auras (SpellAuraEffects.h l.351–404: the wards, Sacred Shield, Fel Blossom, Divine Aegis, Ice
- * Barrier, Sacrifice), which go first: not built. Every other absorb keeps the holder's order (std::sort is not stable; our
- * own choice).
+ * AbsorbAuraOrderPred (SpellAuraEffects.h l.351–404; the sort at U l.2438), as a rank: the wards (a mage's or a warlock's category 56) 0,
+ * Sacred Shield 58597 1, Fel Blossom 28527 2, Divine Aegis 47753 3, Ice Barrier (category 471) 4, Sacrifice (a warlock's icon 693) 5, every
+ * other absorb 6. The sort keeps the holder's order among equal ranks (std::sort is not stable; our own choice, as before S6a).
  */
-function checkOrder(spell: number): void {
+function orderRank(spell: number): number {
   const r = recordOf(spell)!;
   const category = r.cast?.category;
   if (category === undefined && (r.family === 3 || r.family === 5))
     throw new Error(`aura ${spell}: its category (AbsorbAuraOrderPred's wards, SpellAuraEffects.h l.360–367) is not in characters.json`);
-  if (((r.family === 3 || r.family === 5) && category === 56) || spell === 58597 || spell === 28527 || spell === 47753 || category === 471 || (r.family === 5 && r.icon === 693))
-    throw new Error(`aura ${spell}: its place in AbsorbAuraOrderPred (SpellAuraEffects.h l.351–404) is not built`);
+  if ((r.family === 3 || r.family === 5) && category === 56) return 0;
+  if (spell === 58597) return 1;
+  if (spell === 28527) return 2;
+  if (spell === 47753) return 3;
+  if (category === 471) return 4;
+  if (r.family === 5 && r.icon === 693) return 5;
+  return 6;
 }
 
 /** One SCHOOL_ABSORB effect on the victim: its aura (null for a sheet's passive), the spell, the effect index, its school mask and amount. */
@@ -58,8 +65,8 @@ function absorbersOf(world: World, victim: Unit): Absorber[] {
       if (AURA_EFFECTS.has(e.effect) && e.aura === AURA.SCHOOL_ABSORB) out.push({ held: a, spell: a.spell, i: e.i, misc: e.misc, amount: heldAmount(a, e) });
     }
   }
-  for (const x of out) checkOrder(x.spell);
-  return out;
+  const rank = new Map(out.map((x) => [x, orderRank(x.spell)]));
+  return out.map((x, k) => ({ x, k })).sort((a, b) => rank.get(a.x)! - rank.get(b.x)! || a.k - b.k).map(({ x }) => x);
 }
 
 /**
@@ -72,16 +79,18 @@ function absorbersOf(world: World, victim: Unit): Absorber[] {
  *   an attacker holding MOD_TARGET_ABSORB_SCHOOL or MOD_TARGET_ABILITY_ABSORB_SCHOOL is an error);
  * - the damage less it, then AfterEffectAbsorb (l.2469–2472);
  * - an aura that counts its amount (≥ 0) loses it, and at 0 goes by AURA_REMOVE_BY_ENEMY_SPELL (l.2474–2482).
- * The mana shields (MANA_SHIELD, l.2492–2540) and the split damage (l.2542–2690) are errors.
+ * The mana shields (MANA_SHIELD, l.2492–2540) and the flat split (l.2551–2618) are errors; the percent split follows (splitDamage), unless
+ * this is a split's own part (`split`, CalcAbsorbResist's Splited: not split again, l.2550).
  */
-export function absorbDamage(world: World, attacker: Unit | null, victim: Unit, damage: number, school: number, source: SpellInfo | null, kind: DamageKind, at: number): { damage: number; absorbed: number } {
+export function absorbDamage(world: World, attacker: Unit | null, victim: Unit, damage: number, school: number, source: SpellInfo | null, kind: DamageKind, at: number, split = false): { damage: number; absorbed: number } {
   if (!victim.alive || damage <= 0) return { damage, absorbed: 0 };
   const victimAuras = auraEffectsOf(victim);
-  const unbuilt = victimAuras.find((e) => e.aura === AURA.MANA_SHIELD || e.aura === SPLIT_PCT || e.aura === SPLIT_FLAT);
-  if (unbuilt) throw new Error(`${victim.name} holds aura ${unbuilt.spell}: mana shields and split damage (CalcAbsorbResist U l.2492–2690) are not built`);
+  const unbuilt = victimAuras.find((e) => e.aura === AURA.MANA_SHIELD || e.aura === SPLIT_FLAT);
+  if (unbuilt) throw new Error(`${victim.name} holds aura ${unbuilt.spell}: mana shields and the flat split (CalcAbsorbResist U l.2492–2618) are not built`);
   const ignoring = attacker ? auraEffectsOf(attacker).find((e) => e.aura === TARGET_ABSORB || e.aura === TARGET_ABILITY_ABSORB) : undefined;
   if (ignoring) throw new Error(`${attacker!.name} holds aura ${ignoring.spell}: ignoring absorbs (U l.2414–2428) is not built`);
-  if (!victimAuras.some((e) => e.aura === AURA.SCHOOL_ABSORB)) return { damage, absorbed: 0 };
+  const splits = !split && victimAuras.some((e) => e.aura === SPLIT_PCT);
+  if (!victimAuras.some((e) => e.aura === AURA.SCHOOL_ABSORB)) return splits ? splitDamage(world, attacker, victim, damage, 0, school, source, kind, at) : { damage, absorbed: 0 };
   let left = damage, absorbed = 0;
   for (const x of absorbersOf(world, victim)) {
     if (left <= 0) break;
@@ -113,5 +122,54 @@ export function absorbDamage(world: World, attacker: Unit | null, victim: Unit, 
       }
     }
   }
+  return splits ? splitDamage(world, attacker, victim, left, absorbed, school, source, kind, at) : { damage: left, absorbed };
+}
+
+/**
+ * CalcAbsorbResist's SPLIT_DAMAGE_PCT part (U l.2620–2690), after the absorbs, while damage is left, for each effect in the holder's order:
+ * - an application gone meanwhile, another school, or a caster who is the victim, not in the world or dead: skipped (l.2624–2637);
+ * - CalculatePct(the damage, its amount) (l.2639), the scripts' OnEffectSplit (l.2642), kept within 0 and the damage (l.2645);
+ * - the victim's damage less it, counted as absorbed (DamageInfo::AbsorbDamage, l.2649); Roar of Sacrifice 53480's exception (l.2648–2651)
+ *   is not reached: an error;
+ * - the caster's part: an immune caster (IsImmunedToDamageOrSchool, l.2659–2663) is not built; else its own absorbs, not split again
+ *   (CalcAbsorbResist(…, true), l.2666); a magic school's partial resist on it (U l.2357) is not built: an error;
+ * - ProcSkillsAndReactives on the caster (l.2679) updates skills and reactive states only: no aura procs;
+ * - the attacker's log of the split spell at the caster (l.2683), AtTargetAttacked for a hostile attacker (l.2690–2691: the module's
+ *   attack hook), DealDamage (l.2693): a damage event of the split spell from the attacker.
+ * A split without an attacker is not built.
+ */
+function splitDamage(world: World, attacker: Unit | null, victim: Unit, damage: number, absorbed: number, school: number, source: SpellInfo | null, kind: DamageKind, at: number): { damage: number; absorbed: number } {
+  let left = damage;
+  const entries: { held: Aura; i: number; misc: number }[] = [];
+  if ((victim.sheet?.auraEffects ?? []).some((e) => e.aura === SPLIT_PCT)) throw new Error(`${victim.name}: a passive SPLIT_DAMAGE_PCT (U l.2620) is not built`);
+  for (const a of victim.auras) for (const e of recordOf(a.spell)?.effects ?? []) if (AURA_EFFECTS.has(e.effect) && e.aura === SPLIT_PCT) entries.push({ held: a, i: e.i, misc: e.misc });
+  for (const { held, i, misc } of entries) {
+    if (left <= 0) break;
+    if (!victim.auras.includes(held) || !(misc & school)) continue;
+    const caster = world.units[held.source];
+    if (!caster || caster === victim || !caster.alive) continue;
+    if (held.spell === 53480) throw new Error(`aura 53480: Roar of Sacrifice's split (U l.2648–2651) is not built`);
+    if (!attacker) throw new Error(`aura ${held.spell} on ${victim.name}: a split without an attacker is not built`);
+    const e = recordOf(held.spell)!.effects.find((x) => x.i === i)!;
+    let split = pctOf(left, heldAmount(held, e));
+    for (const name of scriptNamesOf(held.spell)) {
+      const hook = auraScripts[name]?.split?.[i];
+      if (hook) split = inScript(name, () => hook({ world, holder: victim, held, spell: held.spell, i, damage: left, school, source, kind, attacker, at, caster }, split));
+    }
+    split = Math.min(Math.max(Math.trunc(split), 0), left);
+    left -= split;
+    absorbed += split;
+    if (auraEffectsOf(caster).some((x) => x.aura === 39 || x.aura === 40)) throw new Error(`${caster.name}: a split onto an immune caster (IsImmunedToDamageOrSchool, U l.2659–2663) is not built`);
+    if (!(school & 1)) throw new Error(`aura ${held.spell}: the split's partial resist of school ${school} on ${caster.name} (CalcAbsorbResist U l.2357) is not built`);
+    const part = absorbDamage(world, attacker, caster, split, school, source, kind, at, true);
+    if (split && isValidAttackTarget(world, attacker, caster)) attacked(world, attacker, caster, !source || (!hasAttr(source, ATTR.NO_THREAT) && !hasAttr(source, ATTR.SUPPRESS_TARGET_PROCS)));
+    applyDamage(world, attacker, caster, held.spell, part.damage, part.absorbed ? { absorbed: part.absorbed } : {});
+  }
   return { damage: left, absorbed };
 }
+
+/**
+ * !attacker->IsFriendlyTo(caster) (U l.2690): not an assist target of the attacker (friendly.ts). HasInitialAggro (SI l.1333–1336): neither
+ * SPELL_ATTR1_NO_THREAT nor SPELL_ATTR3_SUPPRESS_TARGET_PROCS; a white swing (no spell) has it.
+ */
+const isValidAttackTarget = (world: World, attacker: Unit, caster: Unit): boolean => !isValidAssistTarget(world, attacker, caster);

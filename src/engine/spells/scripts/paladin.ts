@@ -5,18 +5,20 @@
 
 import type { Unit } from "../../types.ts";
 import { inWorld } from "../../world.ts";
-import { victim } from "../../combat.ts";
+import { removeAuraEntry, victim } from "../../combat.ts";
 import { isValidAssistTarget } from "../friendly.ts";
 import { unitRng } from "../../rng.ts";
-import { applyAura } from "../auras.ts";
+import { applyAura, refreshDuration } from "../auras.ts";
 import { auraScripts, spellScripts } from "../hooks.ts";
 import { isPositiveSpell, PROC } from "../procs.ts";
 import { casterState } from "../state.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
-import { pctOf } from "./common.ts";
-import { chainOf, POWER, rankOf, recordOf, spellInfo, type SpellInfo } from "../data.ts";
+import { auraEffectAmountByIcon, holds, pctOf, scriptState } from "./common.ts";
+import { chainOf, effectPoints, POWER, rankOf, recordOf, spellInfo, type SpellInfo } from "../data.ts";
 import { castTriggered } from "../cast.ts";
-import { AURA, auraEffectsOf } from "../mods.ts";
+import { addPct, applyModF, AURA, auraEffectsOf, OP } from "../mods.ts";
+import { healingPowerOf, healingTaken, levelPenalty, pctOfMaxHealth } from "../heal.ts";
+import { avoidanceSheet } from "../avoidance.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "../spellSpecific.ts";
 
 /** SPELL_PALADIN_SPIRITUAL_ATTUNEMENT_MANA (PAL l.136). */
@@ -27,8 +29,8 @@ const SPIRITUAL_ATTUNEMENT_MANA = 31786;
 //   effective heal (HealInfo::GetEffectiveHeal, the gain: procs.ts ProcEvent.gain) above 0.
 // - HandleProc of effect 0 (l.1428–1442): PreventDefaultAction; the holder casts 31786 at itself with BASE_POINT0 = CalculatePct(the
 //   effective heal, the effect's amount), triggered, with the aura effect, when that is not 0.
-// - A model unit keeps no power (Fable's decision 5, 25 Nov 2026, as Revitalize's): nothing is given. A runner paladin's mana is not
-//   built (no paladin kit): an error.
+// - A model unit keeps no power (Fable's decision 5, 25 Nov 2026, as Revitalize's): nothing is given. A runner paladin gets the mana
+//   (S6a Task 9; the throw went [Fable, 5 Dec 2026]).
 auraScripts["spell_pal_spiritual_attunement"] = {
   checkProc: (c) => {
     if (c.ev.actor === c.holder) return false;
@@ -39,9 +41,12 @@ auraScripts["spell_pal_spiritual_attunement"] = {
   },
   effectProc: {
     0: (c) => {
+      // int32(CalculatePct(effectiveHeal, aurEff->GetAmount())) (l.1438); not 0: CastCustomSpell(31786, BASE_POINT0 bp, the holder,
+      // triggered, the aura effect) (l.1439–1440).
       const bp = pctOf(c.ev.gain!, c.amount(0));
-      if (!bp || casterState(c.holder) === undefined) return "prevent";
-      throw new Error(`${c.holder.name}: Spiritual Attunement's mana ${SPIRITUAL_ATTUNEMENT_MANA} on a runner paladin is not built (PAL l.1441)`);
+      if (bp && casterState(c.holder) !== undefined)
+        castTriggered(c.world, c.holder, c.holder, SPIRITUAL_ATTUNEMENT_MANA, c.ev.at, { amounts: { 0: bp }, triggeredBy: c.spell, byAura: { holder: c.holder, held: c.held, effect: 0 } });
+      return "prevent";
     },
   },
   casts: SCRIPT_CASTS.spell_pal_spiritual_attunement,
@@ -117,6 +122,12 @@ auraScripts["spell_pal_judgement_of_light_heal"] = {
 // l.2335): its only hook, CheckAreaTarget (l.2158–2161), is the provision's `requires` (raidBuffs.ts resolveReceived, S5a3): registered
 // without hooks so that a runner holding it as a received buff passes the kit check.
 auraScripts["spell_pal_improved_devotion_aura_effect"] = { casts: SCRIPT_CASTS.spell_pal_improved_devotion_aura_effect };
+// -20138 Improved Devotion Aura, the talent (spell_pal_improved_aura as spell_pal_improved_devotion_aura, PAL l.2100–2143, l.2331; S6a Task
+// 11): its AfterEffectApply and AfterEffectRemove of the first ADD_FLAT_MODIFIER (REAL) cast 63514 at the holder and remove it. The talent
+// is the sheet's passive, applied before any fight, and 63514 is the provider table's owned area aura of the paladin (S5a3, raidBuffs.ts):
+// the build gives it to him and his raid, as the apply would. Registered without hooks, so that the runner paladin passes the kit check;
+// his own 63514 as a runner is S6c1's (the spec: "a runner paladin now reaches them as the provider").
+auraScripts["spell_pal_improved_devotion_aura"] = { casts: SCRIPT_CASTS.spell_pal_improved_devotion_aura };
 
 /** SPELLFAMILY_PALADIN (SharedDefines.h). */
 const FAMILY_PALADIN = 10;
@@ -270,4 +281,179 @@ spellScripts["spell_pal_righteous_defense"] = {
     },
   },
   casts: SCRIPT_CASTS.spell_pal_righteous_defense,
+};
+
+/** SPELL_PALADIN_DIVINE_PLEA (PAL enum). */
+const DIVINE_PLEA = 54428;
+// 63521 Guarded by the Light (spell_pal_guarded_by_the_light, PAL l.793–815; S6a Task 9): the talent 53585's PROC_TRIGGER_SPELL (its effect
+// 2; spell_proc 53585: SpellTypeMask 1, SpellPhaseMask 2, the DBC's procFlags) casts it on his melee hits. OnEffectHitTarget of effect 0
+// (SCRIPT_EFFECT), HandleScriptEffect (l.802–807): the caster's Divine Plea, if held (GetAura by id, any caster: his own), has
+// Aura::RefreshDuration (auras.ts refreshDuration: back to its maximum, the tick timer running on). It prevents nothing; EffectScriptEffect
+// has no case for 63521 (SE l.4024 on). Divine Plea thus runs permanently on a tank who keeps hitting [Fable, 5 Dec 2026, answer 8].
+spellScripts["spell_pal_guarded_by_the_light"] = {
+  effectHitTarget: {
+    0: (world, caster, _target, _spell, _value, at) => {
+      const plea = caster.auras.find((a) => a.spell === DIVINE_PLEA);
+      if (plea) refreshDuration(world, caster, plea, at);
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pal_guarded_by_the_light,
+};
+
+/** PAL_SPELL_ARDENT_DEFENDER_DEBUFF, _HEAL (PAL l.335–339). */
+const ARDENT_DEFENDER_DEBUFF = 66233, ARDENT_DEFENDER_HEAL = 66235;
+/** An effect's CalcValue without a caster (Load's GetSpellInfo()->Effects[i].CalcValue(), no spell mods): its points; a roll or a per-level part is not built. */
+function plainValue(spell: number, i: number): number {
+  const { points, dieSides, perLevel } = effectPoints(recordOf(spell)!, i);
+  if (dieSides > 1 || perLevel) throw new Error(`spell ${spell} effect ${i}: a rolled or per-level CalcValue in a script's Load is not built`);
+  return points;
+}
+
+// -31850 Ardent Defender (spell_pal_ardent_defender, PAL l.320–397; Durgur's rank 3 is 31852; S6a Task 10). [Fable's reading, 5 Dec 2026]
+// - Load (l.357–362): healPct = Effects[EFFECT_1].CalcValue(), absorbPct = Effects[EFFECT_0].CalcValue() (no caster: no spell mods); a
+//   player owner only.
+// - CalculateAmount (l.364–368): unlimited (−1).
+// - Absorb (l.370–389): remainingHealth = int32(GetHealth() − damage); allowedHealth = CountPctFromMaxHealth(35). A killing hit without
+//   66233 is absorbed whole and 66235 heals CountPctFromMaxHealth(uint32(healPct × pctFromDefense)), pctFromDefense = 1 at or above
+//   level × 5 + 140 defense (GetDefenseSkillValue: the skill with the rating's, avoidance.ts), else float(defense) / float(required), cast
+//   with the aura effect (l.374–381); its 66233 is spell_linked_spell's cast link of 66235 (type 0, S l.4204–4215; cast.ts castLinks).
+//   Else below 35 %: CalculatePct(the part under 35 %, all of it when already under, absorbPct) (l.382–388).
+auraScripts["spell_pal_ardent_defender"] = {
+  calcAmount: { 0: () => -1 },
+  absorb: {
+    0: (c, absorb) => {
+      const victim = c.holder;
+      if (victim.kind !== "player") return absorb; // Load returns false for a creature owner: no script.
+      const healPct = plainValue(c.spell, 1), absorbPct = plainValue(c.spell, 0);
+      const remaining = victim.hp - c.damage;
+      const allowed = pctOfMaxHealth(victim, 35);
+      if (remaining <= 0 && !holds(victim, ARDENT_DEFENDER_DEBUFF)) {
+        const defense = Math.trunc(avoidanceSheet(victim).defense);
+        const required = victim.level * 5 + 140;
+        const share = defense >= required ? 1 : Math.fround(defense / required);
+        const heal = pctOfMaxHealth(victim, Math.trunc(Math.fround(healPct * share)));
+        castTriggered(c.world, victim, victim, ARDENT_DEFENDER_HEAL, c.at, { amounts: { 0: heal }, triggeredBy: c.spell, ...(c.held ? { byAura: { holder: victim, held: c.held, effect: 0 } } : {}) });
+        return c.damage;
+      }
+      if (remaining < allowed) return pctOf(victim.hp < allowed ? c.damage : allowed - remaining, absorbPct);
+      return absorb;
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pal_ardent_defender,
+};
+
+/** SPELL_PALADIN_SACRED_SHIELD_TRIGGER, SPELL_PALADIN_T8_HOLY_4P_BONUS (PAL l.160–161); the ICC buffs' icons (PAL enum). */
+const SACRED_SHIELD_TRIGGER = 58597, T8_HOLY_4P = 64895, ICON_STRENGTH_OF_WRYNN = 1704, ICON_HELLSCREAMS_WARSONG = 937;
+// 53601 Sacred Shield on its target (spell_pal_sacred_shield_dummy, PAL l.1866–1906; S6a Task 10): OnEffectProc of effect 0 (DUMMY; spell_proc
+// 53601: TAKEN_DAMAGE): PreventDefaultAction; no caster in the world: nothing; while its cooldown runs: nothing; else the cooldown is the
+// effect's amount in seconds (Divine Guardian's EFFECT1 +20 % makes 7), the T8 holy 4P's instead (not held: an error), and the caster casts
+// 58597 at the target with the aura effect. The cooldown is the aura's own member (std::chrono::steady_clock in AzerothCore; world time
+// here [Fable, 5 Dec 2026]), in Aura.scripts.
+auraScripts["spell_pal_sacred_shield_dummy"] = {
+  effectProc: {
+    0: (c) => {
+      if (!c.world.units[c.held?.source ?? c.holder.id]) return "prevent";
+      const caster = c.caster;
+      const state = c.held ? ((c.held.scripts ??= {})["spell_pal_sacred_shield_dummy"] ??= {}) : scriptState(c.holder);
+      if ((state["cooldownEnd"] ?? -1) > c.ev.at) return "prevent";
+      if (auraEffectsOf(caster).some((e) => e.spell === T8_HOLY_4P && e.i === 0 && e.source === caster.id)) throw new Error(`${caster.name}: the T8 holy 4P's Sacred Shield cooldown (PAL l.1892–1893) is not built`);
+      state["cooldownEnd"] = c.ev.at + c.amount(0) * 1000;
+      castTriggered(c.world, caster, c.holder, SACRED_SHIELD_TRIGGER, c.ev.at, { triggeredBy: c.spell, ...(c.held ? { byAura: { holder: c.holder, held: c.held, effect: 0 } } : {}) });
+      return "prevent";
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pal_sacred_shield_dummy,
+};
+// 58597 Sacred Shield's absorb (spell_pal_sacred_shield, PAL l.281–318): DoEffectCalcAmount of effect 0 (SCHOOL_ABSORB), with a caster:
+// bonus = CalculatePct(SpellBaseHealingBonusDone(school), 75.0f) in float (l.289); ApplyEffectModifiers (ALL_EFFECTS, then EFFECT1:
+// Divine Guardian's +20 %, U l.11396–11414) on it (l.292); × CalculateLevelPenalty (l.293); amount += int32(bonus) (l.295). Arena and
+// battleground dampening are not reached (l.297–302). The ICC buff's percent (Strength of Wrynn or Hellscream's Warsong, MOD_HEALING_DONE_PERCENT
+// of family 0 at its icon, effect 2): AddPct on the integer amount (l.305–308).
+auraScripts["spell_pal_sacred_shield"] = {
+  calcAmount: {
+    0: (c) => {
+      const spell = spellInfo(c.spell);
+      let bonus = Math.fround(Math.fround(healingPowerOf(c.caster, spell) * 75) / 100);
+      bonus = applyModF(c.caster, spell, OP.EFFECT1, applyModF(c.caster, spell, OP.ALL_EFFECTS, bonus));
+      bonus = Math.fround(bonus * levelPenalty(c.caster, spell));
+      let amount = c.amount + Math.trunc(bonus);
+      const icc = auraEffectAmountByIcon(c.caster, AURA_MOD_HEALING_DONE_PERCENT, 0, ICON_STRENGTH_OF_WRYNN, 2) ?? auraEffectAmountByIcon(c.caster, AURA_MOD_HEALING_DONE_PERCENT, 0, ICON_HELLSCREAMS_WARSONG, 2);
+      if (icc) amount = addPct(amount, icc.amount, true);
+      return amount;
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pal_sacred_shield,
+};
+/** SPELL_AURA_MOD_HEALING_DONE_PERCENT 136 (SAD). */
+const AURA_MOD_HEALING_DONE_PERCENT = 136;
+
+// 64205 Divine Sacrifice (spell_pal_divine_sacrifice, PAL l.604–647; S6a Task 10). Its SPLIT_DAMAGE_PCT 30 % is absorb.ts splitDamage.
+// - Load (l.611–627): a player caster; groupSize = the group's GetMembersCount, 1 without a group; remainingAmount =
+//   CountPctFromMaxHealth(Effects[EFFECT_2].CalcValue(caster)) × groupSize; minHpPct = Effects[EFFECT_1].CalcValue(caster). Here at the
+//   owner's apply (AfterEffectApply of effect 0), kept on its aura (Aura.scripts). [I] GetMembersCount is the raid group's whole membership:
+//   the players in the world that are in a group (Unit.group); the default raid's ten.
+// - Split (l.629–637): remainingAmount −= splitAmount; at or below 0, or the caster's health percent (100 × health / maximum, float) below
+//   minHpPct, the caster's 64205 goes (RemoveAura by id, AURA_REMOVE_BY_DEFAULT). The split itself stays as it was.
+auraScripts["spell_pal_divine_sacrifice"] = {
+  afterApply: {
+    0: (world, holder, aura) => {
+      if (aura.source !== holder.id || aura.area !== undefined) return;
+      if (holder.kind !== "player") throw new Error(`aura ${aura.spell}: Divine Sacrifice from a creature (Load returns false, PAL l.613–622) is not built`);
+      const group = holder.group === undefined ? 1 : inWorld(world).filter((u) => u.kind === "player" && u.group !== undefined).length;
+      (aura.scripts ??= {})["spell_pal_divine_sacrifice"] = { remaining: pctOfMaxHealth(holder, plainValue(aura.spell, 2)) * group, minHpPct: plainValue(aura.spell, 1) };
+    },
+  },
+  split: {
+    0: (c, split) => {
+      const own = c.caster.auras.find((a) => a.spell === c.spell && a.source === c.caster.id && a.area === undefined);
+      const state = own?.scripts?.["spell_pal_divine_sacrifice"];
+      if (!own || !state) throw new Error(`aura ${c.spell}: Divine Sacrifice's split without its caster's own aura and its Load`);
+      state["remaining"] = state["remaining"]! - split;
+      const pct = Math.fround(Math.fround(100 * c.caster.hp) / c.caster.maxHp);
+      if (state["remaining"]! <= 0 || pct < state["minHpPct"]!) removeAuraEntry(c.world, c.caster, own, "default", c.at);
+      return split;
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pal_divine_sacrifice,
+};
+
+/** SPELL_PALADIN_FORBEARANCE, _AVENGING_WRATH_MARKER, _IMMUNE_SHIELD_MARKER, _GLYPH_OF_DIVINITY, _LAY_ON_HANDS_R1 (PAL enum). */
+const FORBEARANCE = 25771, AVENGING_WRATH_MARKER = 61987, IMMUNE_SHIELD_MARKER = 61988, GLYPH_OF_DIVINITY = 54939, LAY_ON_HANDS_R1 = 633;
+// -633 Lay on Hands (spell_pal_lay_on_hands, PAL l.1041–1125; Durgur's 48788; S6a Task 10):
+// - CheckCast (l.1081–1095): at himself under Forbearance, the Avenging Wrath marker or the immune shield marker: SPELL_FAILED_TARGET_AURASTATE
+//   ("aura"). Glyph of Divinity's mana reading (l.1091–1093) is for the branch below.
+// - OnEffectHitTarget of effect 0 (HEAL_MAX_HEALTH, l.1063–1079): SetHitHeal(SpellHealingBonusTaken(caster's maximum health) − that maximum)
+//   before EffectHealMaxHealth adds the maximum (SE l.3929–3935, cast.ts hitTarget): the heal is the maximum after the healing taken, and
+//   Divine Plea's −50 % (a done modifier) does not act on it [Fable, 5 Dec 2026].
+// - AfterHit (l.1097–1114): at himself, Forbearance and the two markers cast at himself, triggered; at another with Glyph of Divinity (not
+//   held: an error), its 54986.
+spellScripts["spell_pal_lay_on_hands"] = {
+  checkCast: (_world, caster, explicit) => {
+    if (explicit === caster && [FORBEARANCE, AVENGING_WRATH_MARKER, IMMUNE_SHIELD_MARKER].some((id) => holds(caster, id))) return "aura";
+    return null;
+  },
+  healHitTarget: {
+    0: (_world, caster, target, spell) => healingTaken(caster, target, spell, caster.maxHp) - caster.maxHp,
+  },
+  afterHit: (world, caster, target, spell, _ctx, at) => {
+    if (caster === target) {
+      for (const id of [FORBEARANCE, AVENGING_WRATH_MARKER, IMMUNE_SHIELD_MARKER]) castTriggered(world, caster, caster, id, at);
+    } else if (holds(caster, GLYPH_OF_DIVINITY) && spell.id !== LAY_ON_HANDS_R1) throw new Error(`${caster.name}: Glyph of Divinity's mana (PAL l.1106–1113) is not built`);
+  },
+  casts: SCRIPT_CASTS.spell_pal_lay_on_hands,
+};
+
+// 498 Divine Protection (spell_pal_immunities, PAL l.2047–2094; also Divine Shield and the Hand of Protection, not in S6):
+// - CheckCast (l.2062–2076): its target (the explicit one, else the caster) under Forbearance or the Avenging Wrath marker:
+//   SPELL_FAILED_TARGET_AURASTATE ("aura").
+// - AfterHit (l.2078–2087): the caster adds Forbearance and the two markers to the hit unit (Unit::AddAura, not a cast).
+spellScripts["spell_pal_immunities"] = {
+  checkCast: (_world, caster, explicit) => {
+    const target = explicit ?? caster;
+    return holds(target, FORBEARANCE) || holds(target, AVENGING_WRATH_MARKER) ? "aura" : null;
+  },
+  afterHit: (world, caster, target, _spell, _ctx, at) => {
+    for (const id of [FORBEARANCE, AVENGING_WRATH_MARKER, IMMUNE_SHIELD_MARKER]) applyAura(world, caster, target, spellInfo(id), at, unitRng(world, caster));
+  },
+  casts: SCRIPT_CASTS.spell_pal_immunities,
 };

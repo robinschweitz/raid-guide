@@ -8,7 +8,7 @@
 import data from "../../generated/characters.json" with { type: "json" };
 import { GEAR, JEWELRY } from "../../training/Gear.ts";
 import type { Role } from "../types.ts";
-import { ATTR, AURA_EFFECTS, recordHasAttr, recordOf } from "../spells/data.ts";
+import { ATTR, AURA_EFFECTS, auraLinksOf, recordHasAttr, recordOf } from "../spells/data.ts";
 import { AURA, spellMod, type SpellModView } from "../spells/mods.ts";
 import { handlerApplied, totalModifier, totalMultiplier } from "../spells/stacking.ts";
 import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, SCRIPT_TRIGGERS, specOf } from "./specs.ts";
@@ -368,6 +368,30 @@ export function sheetOf(input: CharacterInput): Sheet {
   // The spell modifiers among them (SPELL_AURA_ADD_FLAT_MODIFIER 107, _PCT_MODIFIER 108), which change
   // other auras' amounts (a glyph's: Glyph of Molten Armor +20 to Molten Armor's third effect).
   const active = auras.filter((id) => fits(spellOf(id)) || buffs.includes(id) || id === CHILL_OF_THE_THRONE);
+  // spell_linked_spell's aura links (type 2, SPELL_LINK_AURA; SpellMgr::LoadSpellLinked SM l.2625–2669, data.ts auraLinksOf): an applied
+  // aura's caster adds each linked aura (Aura::HandleAuraSpecificMods SA l.1364–1378: caster->AddAura, which asks for no shapeshift).
+  // Unit::_ApplyAura calls it before it applies the aura's own effects (U l.4602, then l.4604–4609), so a linked aura's effects come
+  // first (the order GetTotalAuraMultiplier multiplies in), and its own links before it. Frost Presence 48263 and Righteous Fury 25780
+  // bring "Tank Class Passive Threat" 57340. An immunity link (a negative id: ApplySpellImmune IMMUNITY_ID, l.1374–1375) is not built.
+  {
+    const ordered: number[] = [], placed = new Set<number>();
+    const place = (id: number) => {
+      if (placed.has(id)) return;
+      placed.add(id);
+      for (const link of auraLinksOf(id)) {
+        if (link < 0) throw new Error(`aura ${id}: its spell_linked_spell immunity to spell ${-link} (SA l.1374–1375) is not built`);
+        if (without.has(link) || active.includes(link) || placed.has(link)) continue;
+        // An area aura (APPLY_AREA_AURA_PARTY 35, _RAID 65) reaches its owner and the raid through the provider table instead (S5a1:
+        // providers' source "linked", raidBuffs.ts: Improved Moonkin Form 48396's 50172, the owner's own `received` included).
+        if (spellOf(link).effects.some((e) => e.effect === 35 || e.effect === 65)) continue;
+        place(link);
+        if (!auras.includes(link)) auras.splice(auras.indexOf(id), 0, link);
+      }
+      ordered.push(id);
+    };
+    for (const id of [...active]) place(id);
+    active.splice(0, active.length, ...ordered);
+  }
   // A received buff's effects out of range are not on the receiver (buffMasks); its caster's amounts replace the receiver's (buffAmounts).
   const inRange = (id: number, i: number) => { const mask = buffs.includes(id) ? input.buffMasks?.[id] : undefined; return mask === undefined || (mask & (1 << i)) !== 0; };
   const givenOf = (id: number, i: number) => (buffs.includes(id) ? input.buffAmounts?.[id]?.[i] : undefined);

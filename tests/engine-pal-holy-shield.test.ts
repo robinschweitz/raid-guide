@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { addPct } from "../src/engine/spells/mods.ts";
 import assert from "node:assert/strict";
 import { run } from "../src/engine/world.ts";
 import { eventsOf } from "../src/engine/stream.ts";
@@ -38,8 +39,9 @@ test("a block: Holy Shield's PROC_TRIGGER_DAMAGE at the attacker, one charge gon
     assert.equal(aura.charges, charges - 1);
     const hit = eventsOf(world.events, "damage").find((e) => e.spell === HOLY_SHIELD && e.unit === dummy.id);
     assert.ok(hit, "Holy Shield's damage at the attacker");
-    // Its threat on the attacker is the damage × Righteous Fury's 1.8 (holy; TM l.716–770).
-    assert.equal(dummy.threat[pal.id], Math.fround(Math.fround(hit.amount) * Math.fround(1.8)));
+    // Its threat on the attacker is the damage × 57340's 1.43, then Righteous Fury's 1.8 (holy; TM l.716–770; 57340 is Righteous
+    // Fury's spell_linked_spell aura link, applied first: U l.4602).
+    assert.equal(dummy.threat[pal.id], Math.fround(Math.fround(hit.amount) * addPct(addPct(1, 43), 80)));
     return;
   }
   assert.fail("no block in 40 seeds");

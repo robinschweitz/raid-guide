@@ -183,9 +183,11 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // The Protection Paladin (S6a, docs/superpowers/plans/2026-12-05-prot-paladin-s6a.md), grown task by task: the judgements of Wisdom
   // 53408, Light 20271 and Justice 53407 (spell_pal_judgement, PAL l.954–1022; Task 4); Holy Shield 48952 (Task 5); Shield of
   // Righteousness 61411 and Hammer of the Righteous 53595 (Task 6); Consecration 48819, Avenger's Shield 48827, Exorcism 48801, Holy
-  // Wrath 48817, Hammer of Wrath 48806 (Task 7); the taunts Hand of Reckoning 62124 and Righteous Defense 31789 (Task 8). No fight enables
-  // him before S6c1 (casters.ts enableCasters reads the rotations, and he has none; HUMAN_SPECS lacks him).
-  "paladin:tank": [53408, 20271, 53407, 48952, 61411, 53595, 48819, 48827, 48801, 48817, 48806, 62124, 31789],
+  // Wrath 48817, Hammer of Wrath 48806 (Task 7); the taunts Hand of Reckoning 62124 and Righteous Defense 31789 (Task 8); Divine Plea 54428
+  // (Task 9); Sacred Shield 53601, Divine Sacrifice 64205, Lay on Hands 48788 and Divine Protection 498 (Task 10). The full premade enables
+  // with it (Task 11; PALADIN_S6A_DATA, the data-only list ahead of the tasks, is gone). No fight enables him before S6c1 (casters.ts
+  // enableCasters reads the rotations, and he has none; HUMAN_SPECS lacks him).
+  "paladin:tank": [53408, 20271, 53407, 48952, 61411, 53595, 48819, 48827, 48801, 48817, 48806, 62124, 31789, 54428, 53601, 64205, 48788, 498],
 };
 
 /**
@@ -222,14 +224,6 @@ export const REFERENCE_SPELLS: readonly number[] = [45648];
  * and Nourish's data before their own tasks; each spell joins KITS in its own task.
  */
 export const DRUID_S3A_DATA: readonly number[] = [48441, 48443, 48451, 53251, 50464, 48378, 18562, 48447, 17116, 29166, 22812, 2782];
-
-/**
- * The Protection Paladin's S6a spells exported as data only, ahead of the tasks that put them into KITS["paladin:tank"] or SCRIPT_CASTS
- * (docs/superpowers/plans/2026-12-05-prot-paladin-s6a.md, as DRUID_S3A_DATA): tools/character-data.ts gives them their records with cast
- * fields. This enables nothing. Each leaves the list when its task declares it: Consecration 48819 (Task 3's threat test) went into KITS in
- * Task 7.
- */
-export const PALADIN_S6A_DATA: readonly number[] = [];
 
 /**
  * The specs whose characters swing a weapon (stage S2: the Blood Death Knight). AzerothCore lets any player auto-attack

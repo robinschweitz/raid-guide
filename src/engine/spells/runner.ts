@@ -384,12 +384,29 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  * - Seal of Command and its cleave: the talent 20375 teaches the seal, which Durgur does not wear (he wears Seal of Vengeance), so
  *   spell_pal_seal_of_command_aura (PAL l.178–229) and the JotJ cleave (PAL l.996–1010) are not reached; the judgement script throws if
  *   a Seal of Command is held. A deviation from the guide's AoE part.
+ * - Reckoning (spell_proc −20177): not in the premade.
+ * - Divine Shield, Avenging Wrath, Hammer of Justice and the Hands [Fable, 5 Dec 2026, answer 7].
+ * - Seal of Corruption (Horde), the T5 holy 2P 37188, Glyph of Divinity 54939, the T8 holy 4P 64895: not held; their branches throw.
+ * - The trinkets' uses (S6a Task 11): Corroded Skeleton Key 50356's Hardened Skin 71586 (SCHOOL_ABSORB 6400, 10 s) and Sindragosa's Flawless
+ *   Fang 50361's Aegis of Dalaran 71635 (MOD_RESISTANCE +239 to the magic schools, 10 s) are on-use item spells (item_template
+ *   spelltrigger_1 0). The runner casts no item spell (no item cooldowns, no shared trinket category), and defensiveTable.ts `paladin` feeds
+ *   the model Durgur too (no model numbers for them), so they are not in the defensive table: not in S6 [Fable, 5 Dec 2026, answer 9]. Their
+ *   passive parts are the items' stats on the sheet.
  * Open points S6a adds:
  * - Vindication 26017 comes through its own proc (spell_proc −9452, PPM 3) and as Hand of Reckoning's precast aura (S l.9183–9202,
  *   l.3363–3376, cast.ts doTriggersOnSpellHit; Task 8). The precast's spell is chosen at the hit, not at the cast's prepare (l.4047): the
  *   same unless the caster's procs change between them.
  * - MELEE_SPECS holds paladin:tank from Task 4 (the seal's white swings in the lab), not S6c1 as the spec has it: it changes no fight,
  *   because only enabled bots swing (bots.ts) and Durgur has no rotation before S6c1.
+ * - Righteous Defense's attackers in unit id order (AzerothCore's std::set by pointer) [I].
+ * - Divine Sacrifice's group size is the players in a group (Group::GetMembersCount) [I]; its split onto the paladin of a magic school's
+ *   damage (the partial resist on him, U l.2357) and the split of a model victim's damage (the models' taken path has no CalcAbsorbResist)
+ *   are errors. Divine Guardian's 70940 on a model is an error of the models' damage too (MOD_DAMAGE_PERCENT_TAKEN, combat.ts takenModifier).
+ * - Glyph of the Wise 57954 lowers Seal of Wisdom's cost (its class mask), not the judgements' as the plan had it; Durgur uses no Seal of Wisdom.
+ * - Blood Draining's script casts its heal twice under 35 % (I l.1234–1245, as written) [I]: open against Rising Gods.
+ * - Improved Devotion Aura's talent hooks (PAL l.2117–2133) are the provider table's 63514 (S5a3); a runner paladin's own is S6c1's.
+ * - A silence that lands on an add (Shield of the Templar's 63529) is an error, as Holy Wrath's stun (auras.ts applyAura).
+ * - Sacred Shield's cooldown is world time, not steady_clock [Fable, 5 Dec 2026]; Divine Guardian's EFFECT1 makes it 7 s.
  */
 function checkKit(unit: Unit, kit: readonly number[]): void {
   const where = (what: string, run: () => void): void => {

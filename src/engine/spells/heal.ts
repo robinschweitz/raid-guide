@@ -79,7 +79,7 @@ export function levelPenalty(caster: Unit, spell: SpellInfo): number {
  * SpellBaseHealingBonusDone (U l.9614–9642): the sheet's healing power (items' spell power, MOD_HEALING_DONE, the stat and attack-power
  * shares of the passive auras, sheet.ts) and the MOD_HEALING_DONE auras held in the fight for the school (misc 0 or the school's bit).
  */
-function healingPowerOf(caster: Unit, spell: SpellInfo): number {
+export function healingPowerOf(caster: Unit, spell: SpellInfo): number {
   const { sheet, ...fight } = caster;
   const held = caster.auras.length === 0 ? 0 : auraSum(fight, AURA.MOD_HEALING_DONE, (e) => !e.misc || (e.misc & spell.school) !== 0);
   return Math.trunc(sheet?.healingPower ?? 0) + held;

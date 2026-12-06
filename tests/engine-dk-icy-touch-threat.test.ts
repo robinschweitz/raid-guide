@@ -8,14 +8,14 @@ import assert from "node:assert/strict";
 import { run } from "../src/engine/world.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import { spellInfo } from "../src/engine/spells/data.ts";
-import { applyModF, auraProductF, AURA, OP } from "../src/engine/spells/mods.ts";
+import { applyModF, auraProductF, AURA, OP, addPct } from "../src/engine/spells/mods.ts";
 import { initialThreat } from "../src/engine/spells/threat.ts";
 import { castSequence, dkLab } from "./dk-helpers.ts";
 
 const f = Math.fround;
 const ICY_TOUCH = 49909;
 
-test("Icy Touch's threat: damage × 7 × Frost Presence's 1.45 (61261 SPELLMOD_THREAT +600 %, 48263 MOD_THREAT +45 %)", () => {
+test("Icy Touch's threat: damage × 7 × 57340's 1.43 and Frost Presence's 1.45 (61261 SPELLMOD_THREAT +600 %, 57340 +43 %, 48263 MOD_THREAT +45 %)", () => {
   const it = spellInfo(ICY_TOUCH);
   for (let seed = 1; seed <= 40; seed++) {
     const { world, dk, dummy, systems } = dkLab(castSequence([ICY_TOUCH]), { seed, enable: true });
@@ -29,7 +29,8 @@ test("Icy Touch's threat: damage × 7 × Frost Presence's 1.45 (61261 SPELLMOD_T
     assert.equal(eventsOf(world.events, "damage").filter((e) => e.source === dk.id).length, 1);
     assert.equal(applyModF(dk, it, OP.THREAT, 1), 7, "61261's +600 % on Icy Touch");
     const presence = auraProductF(dk, AURA.MOD_THREAT, (e) => (e.misc & it.school) !== 0);
-    assert.equal(presence, f(1.45), "Frost Presence's MOD_THREAT +45 %, the only one on the sheet");
+    // 57340 "Tank Class Passive Threat", Frost Presence's spell_linked_spell aura link, comes first (U l.4602; tests/engine-linked-auras).
+    assert.equal(presence, addPct(addPct(1, 43), 45), "57340's +43 % then Frost Presence's +45 %, the only ones on the sheet");
     assert.deepEqual([initialThreat(dk, it), initialThreat(dk, spellInfo(55095))], [78, 0]);
     assert.equal((dummy.threat[dk.id] ?? 0) - before, 78 + f(f(f(hit.amount) * 7) * presence));
     return;

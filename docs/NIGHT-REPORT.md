@@ -5287,3 +5287,117 @@ deDE. No playbook was saved.
 2. **Heroism's moment.** No playbook has a Heroism rule, and the default raid has no shaman. **Recommendation:** leave it until a
    shaman joins a raid setup. Then the rule goes at the pull, unless your recording shows another moment.
 3. **The judgement default.** Wisdom [Fable] (the default raid has no Replenishment). **Recommendation:** keep it.
+
+## The tank threat passive 57340: spell_linked_spell's aura links (6 Dec 2026, before S6a Tasks 9–11)
+
+**What was missing.** AzerothCore links "Tank Class Passive Threat" 57340 (MOD_THREAT +43 %, every school) to Righteous Fury 25780 and
+to Frost Presence 48263 through `spell_linked_spell` type 2 (SPELL_LINK_AURA, SpellMgr.h l.101; SpellMgr::LoadSpellLinked SM
+l.2625–2669). Aura::HandleAuraSpecificMods adds the linked aura by the caster when the aura is applied and removes it with the aura (SA
+l.1364–1402). The engine had neither, so Valdris's MOD_THREAT was Frost Presence's 1.45 alone, where live 3.3.5 tanks are quoted at
+1.45 × 1.43 = 2.0735.
+
+**What was built (the general rule, not a 57340 special case):**
+- `tools/character-data.ts` exports the type-2 rows of every exported spell (`auraLinks`). Like the loader, it skips rows whose spell
+  neither Spell.dbc nor spell_dbc has (SM l.2649–2660). The linked auras join the trigger closure with their cast fields.
+- `data.ts auraLinksOf`.
+- The sheet: each applied aura brings its linked auras. Unit::_ApplyAura calls HandleAuraSpecificMods *before* the aura's own effects
+  (U l.4602), so 57340's +43 % is multiplied first. In float, that order matters for Durgur's holy factor: 1.43 then 1.8 gives
+  2.5740001, where 1.8 then 1.43 gives 2.5739999. A linked area aura (APPLY_AREA_AURA 35/65: Improved Moonkin Form's 50172) stays with
+  the provider table, which already gives it to its owner and the raid (S5a1, source "linked").
+- The fight: `applyAura` applies a new aura's links before the aura itself; a refresh applies none. `removeAuraEntry` removes them after
+  the effects, with the same caster and remove mode (U l.4698). Immunity links (negative ids), a linked aura's stacks and a passive
+  linked aura without a duration are errors, not built.
+- The sheets that change: Valdris and Durgur gain 57340. Durgur and the Retribution premade gain Pursuit of Justice's 61418 (mounted
+  and flight speed, read by nothing). Ocnan gains Aspect of the Dragonhawk's 61848 (+18 % dodge). The models read none of it except
+  Ocnan's dodge, which matters only where something swings at him (Saurfang's Blood Beasts), never before the first differences.
+
+**A declared golden step** (`.golden-before/s6-57340`).
+- **First difference:** in all 36 runs it is the same event: Ocnan's (a model) first white hit on Marrowgar comes earlier. Valdris's
+  threat is higher, so the classic hold (90 % of the victim's threat) releases Ocnan sooner. At 12.35 s in 10N pull 1, Valdris has 13 564
+  threat before and 18 869 after. The 1.39 ratio is below 1.43 because his SpellLevel threats and the engage are unmodified (about
+  1 200). Ocnan's 12 000 + 250 was over 90 % of 13 564 and is now under 90 % of 18 869.
+- **The sims** (pull, 600 s):
+
+| Fight (seeds 1 / 7 / 42) | Before | After |
+| --- | --- | --- |
+| Marrowgar 10N | 292.1 / 279.3 / 290.0 s | 236.6 / 222.8 / 222.4 s |
+| Marrowgar 25H | wipe at 44 / 61 / 63 % | wipe at 23 / 60 / 62 % |
+| Deathwhisper 10N | 303.1 / 395.9 (2 deaths) / 287.6 s | 311.9 / 385.5 (2 deaths) / 267.3 s |
+| Deathwhisper 10H | wipe at 100 / 59 / 100 % (228 / 586 / 331 s) | wipe at 100 / 95 / 75 % (234 / 590, 8 deaths / 397 s) |
+| Saurfang 10N | 308.6 / 307.9 / 304.5 s | 305.1 / 316.4 / 310.4 s |
+
+Every boss that died still dies, with no new deaths.
+- **Marrowgar:** the models wait less behind Valdris after each Bone Storm. In 10N seed 1, every damage dealer gains 20–35 % (Almaamanar
+  4014 → 5423 dps), and the kill comes 55–67 s sooner. That is close to the "off" hold's 222.7 s from owner question 1 of S5b, so the
+  classic hold barely idles them now.
+- **Deathwhisper 10N:** the melee models gain the most (seed 42: Teresa 2643 → 4131 dps), because they hold against Valdris on her and
+  the adds. Seed 1 is 8.8 s slower. Its ranged models lose 6–13 % while the melee gain: the add waves and her phase change fall at other
+  times once the random streams shift.
+- **Saurfang:** Durgur, a model whose threat is unchanged, tanks half the fight through the swaps, so the gain is smaller. The streams
+  shift: in seed 7 the Mark of the Fallen Champion goes to Almaamanar and Teresa instead of Stellena, and the kill is 8.5 s later.
+- **The heroic rows** wipe as before; Deathwhisper 10H's raid lives longer in seed 42.
+
+**Tests that followed the data:** the DK threat tests (engine-dk-threat, -icy-touch-threat, -spell-threat-wired, -melee-swing) and the
+paladin's (engine-pal-threat, -holy-shield) now expect 57340 first. The white-swing test now expects × 1.43 under Righteous Fury, from
+57340 alone (it was × 1). The new tests are in `tests/engine-linked-auras.test.ts`.
+
+`node tools/golden.ts --write`; `all 36 runs identical`. `npm test`: 1671 pass, 2 skipped. `npx tsc --noEmit -p .`: clean.
+
+**Durgur's own 57340** comes through this rule once his runner unit holds Righteous Fury (S6c1). His model's threat is `model.threat`
+and does not read the sheet.
+
+## Protection Paladin S6a: the premade, block, seals, threat, mana, absorbs (5–6 Dec 2026)
+
+Tasks 1–8 are committed (39bfab8): the sheet against the reference character, held stat auras, the school threat factor and Righteous Fury,
+Seal of Vengeance and the judgements, Holy Shield and Redoubt's charges, the strikes, the other damage spells and the taunts. Tasks 9–11
+(this section) finish S6a. Durgur stays on the model until S6c1, and golden stayed identical through Tasks 9–11. The tank threat passive
+57340 (the section above) was a declared step of its own, before Task 9.
+
+**Built:**
+- **Task 9, mana.**
+  - Spiritual Attunement's 31786 for a runner paladin (PAL l.1438–1440; the throw went [Fable]).
+  - Divine Plea's OBS_MOD_POWER ticks: 5 × 5 % of his maximum mana over 15 s. Its −50 % healing is a spell mod while it runs.
+  - Guarded by the Light's 63521 (spell_pal_guarded_by_the_light, PAL l.793–815) refreshes Divine Plea on his melee hits.
+- **Task 10, absorbs.**
+  - Ardent Defender (PAL l.320–397): the death check first, then 20 % of the part below 35 %. Its debuff 66233 comes through
+    spell_linked_spell type 0, a cast link of 66235. The engine now carries the type-0 cast links (end of Spell::_cast, S l.4204–4215)
+    and remove links (SA l.1384–1392). Type 1 is an error in the export.
+  - Sacred Shield, both scripts: the dummy's cooldown in world time; the absorb gets 75 % of his healing power. Divine Guardian's
+    +100 % duration and +20 % (also on the dummy's cooldown: 7 s). Also built: AbsorbAuraOrderPred's ranks and held SCHOOL_ABSORB.
+  - SPLIT_DAMAGE_PCT (U l.2620–2690) and Divine Sacrifice's script (PAL l.604–647). Divine Guardian's 70940 reaches the raid as a raid
+    area aura cast by the proc. Area auras at TARGET_UNIT_CASTER are built now.
+  - Lay on Hands: HEAL_MAX_HEALTH in hitTarget (SE l.3909–3936) with the script's healing-taken difference, Forbearance and the
+    markers. Divine Protection (spell_pal_immunities). SPELL_ATTR0_AURA_IS_DEBUFF now makes a spell negative (SI l.3059–3061).
+- **Task 11, items and the premade.**
+  - The full premade enables with and without the ICC buffs. The T10 2P (Hammer of the Righteous +20 %) and the T10 4P (Deliverance
+    from Divine Plea) work, and the Libram's 67371 waits its 8 s cooldown.
+  - Each glyph is pinned on its spell.
+  - Blood Draining's Blood Reserve (spell_item_blood_draining_enchant) is built.
+  - Improved Devotion Aura's talent script is registered without hooks (its 63514 is the provider table's).
+  - A silence that lands is an error, as a stun is. `PALADIN_S6A_DATA` is gone.
+
+**Where AzerothCore differed from the plan (the code won):**
+- Glyph of the Wise lowers Seal of Wisdom's cost (its class mask, read 6 Dec 2026), not the judgements'.
+- Divine Plea's −50 % healing is an ADD_PCT_MODIFIER, not MOD_HEALING_DONE_PERCENT.
+- Ardent Defender's 66233 comes from spell_linked_spell, not from 66235's record.
+- Heal events carry the gain as `amount`, so the tests read it as the effective heal.
+- Heal threat is halved again for a paladin (S l.2858–2861). Lay on Hands' energize adds its own unmodified threat.
+- The trinkets' uses are not in the defensive table: they are item spells the runner does not cast, and the table also feeds the
+  model Durgur. They are listed under "Not in S6" (runner.ts).
+
+**Fable's decisions used:** Spiritual Attunement's throw goes; Sacred Shield's cooldown runs in world time; Divine Plea's −50 % does not
+act on Lay on Hands; the Libram's 8 s; Ardent Defender's death check first; the trinkets as Valdris's (answer 9).
+
+**Open points** (runner.ts's "Open points S6a adds"):
+- Divine Sacrifice's group size is the players in a group [I].
+- A magic split onto the paladin, a model victim's split, and 70940 on a model are errors.
+- Blood Draining casts its heal twice under 35 %, as AzerothCore's script is written [I]. To be checked against Rising Gods.
+- Righteous Defense picks attackers in unit id order [I].
+
+**Not verified:**
+- The browser: S6a is engine only.
+- The reference runs: S6b captures them, including whether 66235 feels Divine Plea's −50 %.
+
+**Checks:** `npm test`: 1692 pass, 0 fail, 2 skipped. `npx tsc --noEmit -p .`: clean. `node tools/golden.ts`: `all 36 runs
+identical` after each of Tasks 9–11 (written only once, at the declared 57340 step above). Parity mutants: dk 16 killed and 1 expected
+survivor of 17, druid 20 killed and 1 expected survivor of 21, buffs 2 of 2 killed.

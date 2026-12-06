@@ -2,6 +2,7 @@
 // launch phase and the SPELL_GO, before the first HIT effect; for a missile at its first handle_delayed, its arrival
 // (SpellEvent::Execute S l.8547–8573 replans to the delay moment, then handle_delayed S l.4327–4330).
 import { test } from "node:test";
+import { addPct } from "../src/engine/spells/mods.ts";
 import assert from "node:assert/strict";
 import { run, step } from "../src/engine/world.ts";
 import { casterState, type Decider } from "../src/engine/spells/runner.ts";
@@ -42,9 +43,10 @@ test("a positive spell forwards the threat with the modifiers (l.5830–5832): I
   dummy.threat[dk.id] = 0;
   run(world, 100, systems);
   assert.ok(dk.auras.some((a) => a.spell === ICEBOUND));
-  // 62 (its SpellLevel) through ForwardThreatForAssistingMe with the modifiers: × Frost Presence's MOD_THREAT +45 %.
+  // 62 (its SpellLevel) through ForwardThreatForAssistingMe with the modifiers: × 57340's MOD_THREAT +43 % (Frost Presence's aura link,
+  // applied first: U l.4602), then Frost Presence's +45 %.
   assert.equal(dummy.threat[dk.id], threatOf(dk, spellInfo(ICEBOUND), 62));
-  assert.equal(dummy.threat[dk.id], f(62 * f(1.45)));
+  assert.equal(dummy.threat[dk.id], f(62 * addPct(addPct(1, 43), 45)));
 });
 
 test("a positive spell with no creature threatening the caster adds nothing", () => {

@@ -97,6 +97,10 @@ const D = data as unknown as {
    * pairs, and each exported higher rank's first rank. */
   spellGroups?: Record<string, number[]>; spellGroupRules?: Record<string, number>; sameEffectAuras?: Record<string, number[]>;
   sameEffectSharedMisc?: Record<string, [number, number][]>; sameEffectTies?: Record<string, Record<string, [number, number][]>>; firstRanks?: Record<string, number>;
+  /** spell_linked_spell's aura links (type 2) of the exported spells (tools/character-data.ts). */
+  auraLinks?: Record<string, number[]>;
+  /** spell_linked_spell's type 0 rows of the exported spells: cast links by the casting spell, remove links by the removed aura. */
+  castLinks?: Record<string, number[]>; removeLinks?: Record<string, number[]>;
   /** Stage S5a1 Task 4: the provider table by "class:role" (tools/character-data.ts). */
   providers?: Record<string, Provision[]>; deferred?: Record<string, ProvisionNote[]>; notBuilt?: Record<string, ProvisionNote[]>; choices?: Record<string, ProvisionChoice[]>;
   /** The premades' talents and glyphs by "class:role" (sheet.ts reads the same). */
@@ -124,7 +128,7 @@ const SERVER_ONLY: ReadonlySet<number> = (() => {
 /** SpellEffects (SharedDefines.h). */
 export const EFFECT = {
   SCHOOL_DAMAGE: 2, DUMMY: 3, APPLY_AURA: 6, HEAL: 10, PERSISTENT_AREA_AURA: 27, ENERGIZE: 30, LEARN_SPELL: 36, POWER_BURN: 62, TRIGGER_SPELL: 64,
-  INTERRUPT_CAST: 68, SCRIPT_EFFECT: 77, ATTACK_ME: 114, HEAL_PCT: 136, ENERGIZE_PCT: 137, ACTIVATE_RUNE: 146, DISPEL: 38,
+  INTERRUPT_CAST: 68, HEAL_MAX_HEALTH: 67, SCRIPT_EFFECT: 77, ATTACK_ME: 114, HEAL_PCT: 136, ENERGIZE_PCT: 137, ACTIVATE_RUNE: 146, DISPEL: 38,
   WEAPON_DAMAGE_NOSCHOOL: 17, WEAPON_PERCENT_DAMAGE: 31, WEAPON_DAMAGE: 58, NORMALIZED_WEAPON_DMG: 121,
 } as const;
 /** The weapon-damage effects, all handled by Spell::EffectWeaponDmg (SpellEffects.cpp l.89, 103, 130, 193). */
@@ -414,6 +418,32 @@ export function firstRankOf(id: number): number {
   if (first !== undefined) return first;
   if (!D.spells[id]) throw new Error(`spell ${id} is not exported: its first rank is unknown (tools/character-data.ts)`);
   return id;
+}
+/**
+ * spell_linked_spell's aura links of a spell (type 2, SPELL_LINK_AURA SpellMgr.h l.101; SpellMgr::LoadSpellLinked SM l.2625–2669):
+ * GetSpellLinked(id + SPELL_LINK_AURA), in the table's order. A positive id is an aura the applied aura's caster adds to its holder, a
+ * negative one an immunity to that spell id (Aura::HandleAuraSpecificMods SA l.1364–1402). An export without the map is an error.
+ */
+export function auraLinksOf(id: number): readonly number[] {
+  if (!D.auraLinks) throw new Error("characters.json has no auraLinks (run node tools/character-data.ts)");
+  return D.auraLinks[id] ?? [];
+}
+/**
+ * spell_linked_spell's cast links of a spell (type 0 with a positive trigger, SPELL_LINK_CAST; SM l.2625–2669): at the end of Spell::_cast
+ * (S l.4204–4215) a positive id is cast at the cast's unit target (else the caster), triggered; a negative one's auras leave the caster.
+ */
+export function castLinksOf(id: number): readonly number[] {
+  if (!D.castLinks) throw new Error("characters.json has no castLinks (run node tools/character-data.ts)");
+  return D.castLinks[id] ?? [];
+}
+/**
+ * spell_linked_spell's remove links of an aura (type 0 with a negative trigger, SPELL_LINK_REMOVE: GetSpellLinked(−id)): when the aura goes
+ * (Aura::HandleAuraSpecificMods SA l.1384–1392) a positive id is cast at the holder by the aura's caster unless it went by death, and a
+ * negative one's auras leave the holder.
+ */
+export function removeLinksOf(id: number): readonly number[] {
+  if (!D.removeLinks) throw new Error("characters.json has no removeLinks (run node tools/character-data.ts)");
+  return D.removeLinks[id] ?? [];
 }
 /** The provider table by "class:role" (tools/character-data.ts, S5a1); a key without an entry, or an export without the table, is an error. */
 export function providersOf(key: string): readonly Provision[] {

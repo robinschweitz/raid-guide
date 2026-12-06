@@ -633,6 +633,21 @@ export function canMeet(entry: ProcEntry, flags: number, spells: readonly SpellI
  *   6), Righteous Defense's taunt 31790 (negative: ATTACK_ME and MOD_TAUNT at 6); Righteous Defense 31789 (**positive**: a DUMMY at
  *   TARGET_UNIT_TARGET_ALLY 21 and a TRIGGER_SPELL at TARGET_UNIT_CASTER 1); its trigger 31980 (negative: a DUMMY at TARGET_UNIT_SRC_AREA_ENEMY
  *   15). No Mechanic; no spell_custom_attr row (checked 6 Dec 2026).
+ * - The paladin's mana (S6a Task 9, positive): Divine Plea 54428 (OBS_MOD_POWER +5, ADD_PCT_MODIFIER of op 0 −50, not SPELLMOD_COST (SI
+ *   l.3208–3237), MOD_DAMAGE_PERCENT_TAKEN 0), Spiritual Attunement's mana 31786 (one ENERGIZE) and Guarded by the Light's 63521 (one
+ *   SCRIPT_EFFECT), every effect at TARGET_UNIT_CASTER 1; Attributes 0x10000, 0x29040000 and 0 (no AURA_IS_DEBUFF), no Mechanic, no trigger;
+ *   no spell_custom_attr row (checked 6 Dec 2026).
+ * - The absorbs, the split and the heals (S6a Task 10): Sacred Shield 53601 (a DUMMY at TARGET_UNIT_TARGET_ALLY 21) and its absorb 58597
+ *   (SCHOOL_ABSORB and DUMMY at 21), Divine Sacrifice 64205 (APPLY_AREA_AURA_PARTY of SPLIT_DAMAGE_PCT at 1), Lay on Hands 48788 (HEAL_MAX_HEALTH
+ *   and ENERGIZE at 21), Divine Protection 498 (MOD_DAMAGE_PERCENT_TAKEN at 1), Ardent Defender's heal 66235 (HEAL at 1), the markers 61987 and
+ *   61988 (a DUMMY at 1), Divine Guardian's 70940 (APPLY_AREA_AURA_RAID of MOD_DAMAGE_PERCENT_TAKEN at 1): positive, no AURA_IS_DEBUFF
+ *   (Attributes 0x10000, 0x8010000, 0, 0x50000, 0x50000, 0, 0x28000180, 0x28000180, 0); Ardent Defender's debuff 66233 (a DUMMY at 1) and
+ *   Forbearance 25771 (MECHANIC_IMMUNITY at TARGET_UNIT_TARGET_ANY 25): **negative**, SPELL_ATTR0_AURA_IS_DEBUFF (0xAC000000, 0x24000000;
+ *   SI l.3059–3061). No Mechanic; no spell_custom_attr row (checked 6 Dec 2026).
+ * - The items' procs (S6a Task 11, positive): the T10 4P's Deliverance 70760 (MOD_DODGE_PERCENT +12), the Libram's Holy Strength 67371
+ *   (MOD_STAT of strength +200), Blood Draining's Blood Reserve 64568 (PROC_TRIGGER_SPELL) and its heal 64569 (HEAL): every effect at
+ *   TARGET_UNIT_CASTER 1; Attributes 0, 0, 0 and 0x9000000 (no AURA_IS_DEBUFF), no Mechanic, no trigger; no spell_custom_attr row (checked
+ *   6 Dec 2026).
  * Tasks that add spells check them and add them here.
  */
 export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 42873, 55360, 55362, 12536, 48108, 22959, 29077, 44450, 67545, 70753, 71601, 71600, 71605, 12654, 12051, 49930, 48982,
@@ -640,7 +655,8 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 428
   56815, 56222, 56817, 71229, 55233, 48792, 48263, 61261, 64859, 47528, 45529, 47804, 70654, 47568, 50842, 43044, 71575, 49895, 47632,
   48378, 48441, 48443, 48451, 33778, 64372, 18562, 29166, 50464, 53251, 48447, 48445, 17116, 22812, 50411, 2782, 16870, 16886, 48504, 48503, 48542, 48543, 70691, 71184, 71610, 67696, 55382,
   20268, 20267, 57319, 54648,
-  53408, 20271, 53407, 20184, 20185, 20186, 31804, 54158, 68055, 21183, 54498, 54499, 42463, 31803, 26017, 48952, 20132, 61411, 53595, 48819, 48827, 48801, 48817, 48806, 63529, 62124, 67485, 31790, 31789, 31980]);
+  53408, 20271, 53407, 20184, 20185, 20186, 31804, 54158, 68055, 21183, 54498, 54499, 42463, 31803, 26017, 48952, 20132, 61411, 53595, 48819, 48827, 48801, 48817, 48806, 63529, 62124, 67485, 31790, 31789, 31980, 54428, 31786, 63521,
+  53601, 58597, 64205, 48788, 498, 66235, 66233, 25771, 61987, 61988, 70940, 70760, 67371, 64568, 64569]);
 /** The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648: TARGET_UNIT_TARGET_ANY). */
 const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648]);
 /**
@@ -657,6 +673,9 @@ const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 18, 21, 29, 31, 34, 63, 76
  */
 export function isPositiveSpell(spell: SpellInfo): boolean {
   if (!POSITIVITY_CHECKED.has(spell.id)) throw new Error(`spell ${spell.id}: its positivity (SpellInfo::_IsPositiveEffect SI l.3057–3262) is not checked; check it and add it to procs.ts POSITIVITY_CHECKED`);
+  // SPELL_ATTR0_AURA_IS_DEBUFF: never positive (_IsPositiveEffect SI l.3059–3061; S6a Task 10: Ardent Defender's 66233 on himself). Every spell
+  // checked before had it only with enemy targets, so its answer is the one it had.
+  if (spell.attributes & 0x04000000) return false;
   return POSITIVE_AT_TARGET.has(spell.id) || spell.effects.every((e) => ALLY_TARGETS.has(e.target) && (e.targetB === 0 || ALLY_TARGETS.has(e.targetB)));
 }
 

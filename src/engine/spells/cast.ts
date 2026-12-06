@@ -21,7 +21,7 @@ import { emit, inWorld } from "../world.ts";
 import { range, unitRng, type Rng } from "../rng.ts";
 import { addDamageThreat, addThreat, applyDamage, attacked, removeAuraEntry, victim, type DamageExtra } from "../combat.ts";
 import { isAttackable } from "../units.ts";
-import { ATTR, AURA_EFFECTS, AURA_STATE, DMG_CLASS, EFFECT, hasAttr, isAbsentSpell, POWER, recordHasAttr, recordOf, scriptNameOf, scriptNamesOf, spellInfo, WEAPON_EFFECTS, type EffectData, type SpellInfo } from "./data.ts";
+import { ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, DMG_CLASS, EFFECT, hasAttr, isAbsentSpell, POWER, recordHasAttr, recordOf, scriptNameOf, scriptNamesOf, spellInfo, WEAPON_EFFECTS, type EffectData, type SpellInfo } from "./data.ts";
 import { applyModF, AURA, auraEffectsOf, auraProductF, isAffected, isControlled, OP, type CastContext } from "./mods.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "./spellSpecific.ts";
 import { checkCritBuilt, critChance, critDoneChance, missChance, rollChance, rollMiss, rollResist } from "./rolls.ts";
@@ -86,10 +86,10 @@ const MOD_TAUNT = 11, AVOIDANCE_RATINGS = (1 << 1) | (1 << 2) | (1 << 3) | (1 <<
 /** The effect types the runner builds (S1b: + ENERGIZE, TRIGGER_SPELL; POWER_BURN through its script). */
 /** (S2a1: + the weapon-damage effects, SE l.3545–3897; S2a2: + HEAL and HEAL_PCT, heal.ts; PERSISTENT_AREA_AURA, area.ts; ATTACK_ME, threat.ts.) */
 /** (S2a3: + INTERRUPT_CAST, interruptCast below and creature.ts interruptCastEffect; ACTIVATE_RUNE, activateRuneEffect and runes.ts.) */
-/** (S3a2: + DISPEL, dispel.ts effectDispel. S5b Task 26: + ENERGIZE_PCT, Blessing of Sanctuary's 57319.) */
+/** (S3a2: + DISPEL, dispel.ts effectDispel. S5b Task 26: + ENERGIZE_PCT, Blessing of Sanctuary's 57319. S6a Task 10: + HEAL_MAX_HEALTH, hitTarget.) */
 export const EFFECTS_BUILT: Set<number> = new Set([EFFECT.SCHOOL_DAMAGE, EFFECT.APPLY_AURA, EFFECT.ENERGIZE, EFFECT.ENERGIZE_PCT, EFFECT.POWER_BURN, EFFECT.TRIGGER_SPELL,
   EFFECT.WEAPON_DAMAGE_NOSCHOOL, EFFECT.WEAPON_PERCENT_DAMAGE, EFFECT.WEAPON_DAMAGE, EFFECT.NORMALIZED_WEAPON_DMG, EFFECT.HEAL, EFFECT.HEAL_PCT,
-  EFFECT.PERSISTENT_AREA_AURA, EFFECT.ATTACK_ME, EFFECT.INTERRUPT_CAST, EFFECT.ACTIVATE_RUNE, EFFECT.DISPEL]);
+  EFFECT.PERSISTENT_AREA_AURA, EFFECT.ATTACK_ME, EFFECT.INTERRUPT_CAST, EFFECT.ACTIVATE_RUNE, EFFECT.DISPEL, EFFECT.HEAL_MAX_HEALTH]);
 /** Revitalize's mana (EffectEnergize's case, SE l.2029–2030); the ids of EffectEnergize's other cases (SE l.2010–2037), not built. */
 const REVITALIZE_MANA = 48542, ENERGIZE_BY_ID: ReadonlySet<number> = new Set([9512, 24571, 24532, 31930, 63375, 68082, 71132]);
 /** SPELL_AURA_PERIODIC_HEAL 8 (S3a1): auras.ts periodicOf, heal.ts healTick. SPELL_AURA_PERIODIC_ENERGIZE 24 (S3a1 Task 7): tick's energize. */
@@ -142,13 +142,17 @@ const ONLY_IN_SPELLBOOK_UNTIL_LEARNED = { ex: 7, bit: 0x00010000 };
  * player, castable.ts reads it for moving.
  * MOD_STUN 12 (Holy Wrath's, S6a Task 7): the bosses are immune to MECHANIC_STUN (their creature_immunities: the effect leaves the target's
  * mask, AddUnitTarget S l.2414–2416); a stun that lands on any unit is not built (auras.ts applyAura: a stunned unit's AI and swings).
+ * MOD_SILENCE 27 (Shield of the Templar's 63529, S6a Task 11): the bosses are immune to MECHANIC_SILENCE; a silence that lands on any unit is
+ * not built (auras.ts applyAura).
+ * SCHOOL_ABSORB 69 held (S6a Task 10, Sacred Shield's 58597): absorb.ts absorbDamage, with its amount counted down. SPLIT_DAMAGE_PCT 81 (Divine
+ * Sacrifice's party application): absorb.ts splitDamage on a runner victim; a model victim's taken path refuses it (combat.ts takenModifier).
  */
 export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMMY, AURA.ADD_FLAT_MODIFIER, AURA.ADD_PCT_MODIFIER, AURA.MOD_ATTACKER_SPELL_CRIT_CHANCE,
   AURA.MOD_DAMAGE_DONE, AURA.OBS_MOD_HEALTH, AURA.OBS_MOD_POWER, AURA.PERIODIC_TRIGGER_SPELL, AURA.MOD_CASTING_SPEED_NOT_STACK, AURA.MOD_DAMAGE_PERCENT_DONE,
   AURA.MOD_HEALING_DONE, 138, 140, MOD_TAUNT, AURA.MOD_RATING, AURA.MOD_INCREASE_HEALTH, 118, AURA.MOD_DAMAGE_PERCENT_TAKEN, 77, AURA.MOD_THREAT,
   AURA.MOD_BASE_RESISTANCE_PCT, AURA.CONVERT_RUNE, AURA.MOD_STAT, PERIODIC_HEAL, PERIODIC_ENERGIZE, REDUCE_PUSHBACK, AURA.PROC_TRIGGER_SPELL, AURA.MOD_POWER_REGEN,
   AURA.MOD_SPELL_CRIT_CHANCE, AURA.MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE, 92, 191, 99,
-  AURA.MOD_BLOCK_PERCENT, AURA.MOD_DODGE_PERCENT, AURA.MOD_PARRY_PERCENT, AURA.MOD_SHIELD_BLOCKVALUE, AURA.MOD_SHIELD_BLOCKVALUE_PCT, 43, 33, 12]);
+  AURA.MOD_BLOCK_PERCENT, AURA.MOD_DODGE_PERCENT, AURA.MOD_PARRY_PERCENT, AURA.MOD_SHIELD_BLOCKVALUE, AURA.MOD_SHIELD_BLOCKVALUE_PCT, 43, 33, 12, AURA.SCHOOL_ABSORB, 81, 27]);
 
 /**
  * The DUMMY effects whose Spell::EffectDummy (SE l.691–806) does nothing, by "spell:index", each checked: no case of its family
@@ -199,8 +203,9 @@ export function checkEffects(spell: SpellInfo): void {
     // SCRIPT_EFFECT with its OnEffectHitTarget hook: EffectScriptEffect's by-id and family cases (SE l.4024 on) have none of the kit's.
     if (e.effect === EFFECT.SCRIPT_EFFECT && dummyHook(spell, e.i)) continue;
     // A cast's APPLY_AREA_AURA_PARTY 35 or _RAID 65 (an area aura the caster holds and spreads, areaAura.ts): built at the caster
-    // (casterAreaAura: Tranquility's effect 0) for an aura type the runner builds.
-    if ((e.effect === 35 || e.effect === 65) && casterAreaAura(spell, e) && AURAS_BUILT.has(e.aura)) continue;
+    // (casterAreaAura: Tranquility's effect 0; TARGET_UNIT_CASTER 1 alone: Divine Sacrifice 64205 and Divine Guardian's 70940, S6a Task 10)
+    // for an aura type the runner builds.
+    if ((e.effect === 35 || e.effect === 65) && (casterAreaAura(spell, e) || (e.target === 1 && e.targetB === 0)) && AURAS_BUILT.has(e.aura)) continue;
     if (e.effect === 35 || e.effect === 65) throw new Error(`spell ${spell.id} effect ${e.i}: a cast area aura (effect ${e.effect}, aura ${e.aura}; areaAura.ts) is not built in the runner`);
     throw new Error(`spell ${spell.id} effect ${e.i}: effect ${e.effect} aura ${e.aura} is not built in the runner`);
   }
@@ -904,6 +909,7 @@ export function launch(world: World, caster: Unit, state: CasterState, spell: Sp
     });
     // The swing timers' reset after the missile's launch (S l.4179–4196).
     resetSwingOnCast(caster, state, spell, ctx, at);
+    castLinks(world, caster, spell, takesUnitTarget(spell) ? target : null, at);
     return;
   }
   if (channel) startChannel(world, caster, state, spell, target, at, ctx);
@@ -918,6 +924,19 @@ export function launch(world: World, caster: Unit, state: CasterState, spell: Sp
   landAll(world, caster, state, spell, hits, takesUnitTarget(spell) ? target : null, at, ctx, areaDest);
   // The swing timers' reset after handle_immediate (S l.4179–4196).
   resetSwingOnCast(caster, state, spell, ctx, at);
+  castLinks(world, caster, spell, takesUnitTarget(spell) ? target : null, at);
+}
+
+/**
+ * spell_linked_spell's cast links at the end of Spell::_cast (S l.4204–4215, after AfterCast; data.ts castLinksOf): each positive id cast,
+ * triggered, at the cast's unit target (m_targets.GetUnitTarget()), else the caster; a negative id's auras leave the caster
+ * (RemoveAurasDueToSpell, AURA_REMOVE_BY_DEFAULT). Ardent Defender's heal 66235 brings its debuff 66233.
+ */
+function castLinks(world: World, caster: Unit, spell: SpellInfo, unitTarget: Unit | null, at: number): void {
+  for (const id of castLinksOf(spell.id)) {
+    if (id < 0) { for (const a of caster.auras.filter((x) => x.spell === -id)) removeAuraEntry(world, caster, a, "default", at); continue; }
+    castTriggeredNow(world, caster, unitTarget ?? caster, id, at, {});
+  }
 }
 
 /**
@@ -1112,6 +1131,16 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
   let launchedHeal = t.heal;
   for (const e of effects) {
     if (early.includes(e)) continue;
+    // HEAL_MAX_HEALTH (S6a Task 10: Lay on Hands): its OnEffectHitTarget first (CallScriptEffectHandlers before the default handler,
+    // S l.5865–5871: SetHitHeal sets m_healing), then EffectHealMaxHealth (SE l.3909–3936): for a living target, m_healing + the caster's
+    // maximum health when the effect's value is 0, else the target's missing health. IsImmunedToAuraPeriodicTick (l.3921–3925) is not
+    // reached: no kit spell's target is immune to a holy heal.
+    if (e.effect === EFFECT.HEAL_MAX_HEALTH) {
+      const hook = name !== undefined ? spellScripts[name]?.healHitTarget?.[e.i] : undefined;
+      if (hook) launchedHeal = Math.trunc(inScript(name!, () => hook(world, caster, target, spell, launchedHeal, at)));
+      if (target.alive) launchedHeal += effectValue(caster, spell, e, rng, ctx, amounts?.[e.i]) === 0 ? caster.maxHp : target.maxHp - target.hp;
+      continue;
+    }
     effectHit(world, caster, target, spell, e, at, rng, ctx, explicit, amounts);
     const healHook = isHealEffect(e) && name !== undefined ? spellScripts[name]?.healHitTarget?.[e.i] : undefined;
     if (healHook) launchedHeal = Math.trunc(inScript(name!, () => healHook(world, caster, target, spell, launchedHeal, at)));
@@ -1802,6 +1831,7 @@ function castTriggeredNow(world: World, caster: Unit, explicit: Unit | null, id:
     removeSpellMods(world, caster, ctx, at);
     state.missiles.push({ spell: spell.id, target: hit.unit.id, launched: at, lands: at + travelTime(caster, hit.unit, spell), miss: hit.miss, result: hit.result, damage: hit.damage, crit: hit.crit, ctx,
       ...(opts.amounts ? { amounts: opts.amounts } : {}) });
+    castLinks(world, caster, spell, takesUnitTarget(spell) ? explicit : null, at);
     return;
   }
   // handle_immediate's _handle_immediate_phase: a triggered cast goes through Spell::_cast as any (S l.4176), its threat first.
@@ -1812,6 +1842,7 @@ function castTriggeredNow(world: World, caster: Unit, explicit: Unit | null, id:
   // A cast that is not triggered resets the swing timers after handle_immediate as any (IsAutoActionResetSpell, S l.4094,
   // l.4179–4196); a triggered one never does.
   if (opts.notTriggered) { const state = casterState(caster); if (state) resetSwingOnCast(caster, state, spell, ctx, at); }
+  castLinks(world, caster, spell, takesUnitTarget(spell) ? explicit : null, at);
 }
 
 /**

@@ -83,6 +83,11 @@ export interface AuraScript {
   /** AfterEffectAbsorb by effect index (Aura::CallScriptEffectAfterAbsorbHandlers, U l.2470): the damage left and the absorbed. */
   afterAbsorb?: Record<number, (c: AbsorbCall, absorbed: number) => void>;
   /**
+   * OnEffectSplit by effect index (Aura::CallScriptEffectSplitHandlers, U l.2631): the split so far in (CalculatePct of the damage), the
+   * split out (its splitAmount reference). `caster` is the split aura's caster, who takes it (S6a Task 10: Divine Sacrifice).
+   */
+  split?: Record<number, (c: AbsorbCall & { caster: Unit }, split: number) => number>;
+  /**
    * AfterDispel (Aura::CallScriptAfterDispel, U l.5020): after a dispel's ModStackAmount (dispel.ts effectDispel), with the charges it removed
    * (DispelInfo::GetRemovedCharges).
    */

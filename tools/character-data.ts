@@ -16,7 +16,7 @@ import { ClientFiles } from "../src/gateway/ClientFiles.ts";
 import { SpellRecords } from "../src/gateway/SpellRecords.ts";
 import { allSheetEntries, ENHANCEMENTS } from "../src/training/Gear.ts";
 import { CLASS_RACES } from "../src/training/Looks.ts";
-import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, PALADIN_S6A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
+import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
 import { EFFECT_CASTS, SCRIPT_CASTS, SCRIPT_RANK_CHAINS } from "../src/engine/spells/scripts/casts.ts";
 import { MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES } from "../src/engine/bosses/entries.ts";
@@ -253,10 +253,10 @@ for (const id of [67480, 68066]) spellIds.add(id);
 const kitIds = new Set(Object.values(KITS).flat());
 // bots.ts's class interrupts (specs.ts INTERRUPT): their records for the immunity checks of its table path (spells/immunity.ts).
 // The reference captures' spells others cast at a character (specs.ts REFERENCE_SPELLS, stage S2b): the replay names their school.
-// The druid's S3a kit as data only, ahead of its KITS tasks (specs.ts DRUID_S3A_DATA): it enables nothing. The paladin's S6a likewise
-// (specs.ts PALADIN_S6A_DATA).
+// The druid's S3a kit as data only, ahead of its KITS tasks (specs.ts DRUID_S3A_DATA): it enables nothing. (The paladin's S6a list went
+// with S6a Task 11: every spell of it is in KITS or SCRIPT_CASTS.)
 const castIds = new Set<number>([...kitIds, ...Object.values(SCRIPT_CASTS).flat(), ...Object.values(SPECS).flatMap((def) => def.self), ...Object.values(INTERRUPT).map((k) => k.spell),
-  ...REFERENCE_SPELLS, ...DRUID_S3A_DATA, ...PALADIN_S6A_DATA]);
+  ...REFERENCE_SPELLS, ...DRUID_S3A_DATA]);
 // S5b Task 23: the judgements' debuffs (providers.ts JUDGEMENT_DEBUFFS), cast by keepDebuff; their procs' casts come through SCRIPT_CASTS.
 for (const j of Object.values(JUDGEMENT_DEBUFFS)) castIds.add(j.debuff);
 // S5b Task 24: Heroism's rule casts them (heroism.ts).
@@ -470,10 +470,40 @@ const triggerFields = (id: number): [number, number, number][] | undefined => {
 // Mutated Abomination 70405): their records, so that procs.ts conditionsMet reads their effects (HasAuraEffect, U l.5745–5758), with what they trigger.
 for (const [entry, type, v1] of query("SELECT SourceEntry, ConditionTypeOrReference, ConditionValue1 FROM conditions WHERE SourceTypeOrReferenceId = 24"))
   if (type === "1" && spellIds.has(Number(entry))) spellIds.add(Number(v1));
+// spell_linked_spell's aura links (type 2, SPELL_LINK_AURA SpellMgr.h l.101; SpellMgr::LoadSpellLinked SM l.2625–2665): an applied aura
+// adds each positive effect's aura by its caster and takes it with it on removal; a negative one is an immunity to that spell id
+// (Aura::HandleAuraSpecificMods SA l.1364–1402). Only a positive trigger is ever asked for (GetSpellLinked(GetId() + SPELL_LINK_AURA)).
+// A row whose spell neither Spell.dbc nor spell_dbc has is skipped, as the loader skips it (SM l.2649–2660). Righteous Fury 25780 and
+// Frost Presence 48263 link "Tank Class Passive Threat" 57340. The linked auras join the closure below with their cast fields
+// (Unit::AddAura reads the duration and the stacks).
+const auraLinkRows = new Map<number, number[]>();
+for (const [trigger, effect] of query("SELECT spell_trigger, spell_effect FROM spell_linked_spell WHERE type = 2").map((r) => r.map(Number) as [number, number])) {
+  if (trigger <= 0 || !triggerFields(trigger) || !triggerFields(Math.abs(effect))) continue;
+  (auraLinkRows.get(trigger) ?? auraLinkRows.set(trigger, []).get(trigger)!).push(effect);
+}
+// spell_linked_spell's type 0 (SPELL_LINK_CAST / SPELL_LINK_REMOVE, SpellMgr.h l.98–102): a positive trigger casts each positive effect
+// at the end of Spell::_cast (S l.4204–4215: at the cast's unit target, else the caster, triggered) and removes each negative one's auras
+// from the caster; a negative trigger fires when that aura is removed (SA l.1384–1391: a positive effect cast at the holder, unless by
+// death; a negative one's auras removed). Ardent Defender's heal 66235 casts its debuff 66233 so. The skips are the loader's (above). The
+// cast effects join the closure below. Type 1 (SPELL_LINK_HIT, S l.3413) is not built: an exported cast spell with such a row is an error.
+const castLinkRows = new Map<number, number[]>(), removeLinkRows = new Map<number, number[]>(), hitLinkRows = new Map<number, number[]>();
+for (const [trigger, effect, type] of query("SELECT spell_trigger, spell_effect, type FROM spell_linked_spell WHERE type IN (0, 1)").map((r) => r.map(Number) as [number, number, number])) {
+  if (!triggerFields(Math.abs(trigger)) || !triggerFields(Math.abs(effect))) continue;
+  const rows = type === 1 ? hitLinkRows : trigger > 0 ? castLinkRows : removeLinkRows;
+  const key = Math.abs(trigger);
+  (rows.get(key) ?? rows.set(key, []).get(key)!).push(effect);
+}
 const absent = new Set<number>();
 {
   const queue = [...spellIds], seen = new Set(queue);
   while (queue.length) {
+    const id = queue[0]!;
+    for (const link of [...(auraLinkRows.get(id) ?? []), ...(castLinkRows.get(id) ?? []), ...(removeLinkRows.get(id) ?? [])]) {
+      if (link < 0 || castIds.has(link)) continue;
+      spellIds.add(link);
+      castIds.add(link);
+      if (!seen.has(link)) { seen.add(link); queue.push(link); }
+    }
     for (const [effect, aura, trigger] of triggerFields(queue.shift()!) ?? []) {
       const triggers = trigger && ((TRIGGER_AURA_EFFECTS.has(effect) && [42, 23, 231, 227].includes(aura)) || [64, 32, 142, 148].includes(effect));
       if (!triggers || castIds.has(trigger)) continue;
@@ -1244,15 +1274,24 @@ const forms: Record<number, number> = {};
 for (const def of Object.values(SPECS)) for (const id of def.self) for (const e of spells[id]?.effects ?? [])
   if (e.aura === 36) { const r = shapeshiftForms.row(e.misc); if (r === undefined) throw new Error(`form ${e.misc} of ${id}: no SpellShapeshiftForm row`); forms[e.misc] = shapeshiftForms.u32(r, 19); }
 
+// The aura links of every exported spell (above), in the table's order (mSpellLinkedMap's vector, SM l.2669).
+const auraLinks: Record<number, number[]> = {};
+for (const [trigger, links] of auraLinkRows) if (spells[trigger]) auraLinks[trigger] = links;
+// The type-0 links of every exported spell: cast links by the casting spell, remove links by the removed aura (above).
+const castLinks: Record<number, number[]> = {}, removeLinks: Record<number, number[]> = {};
+for (const [trigger, links] of castLinkRows) if (spells[trigger]) castLinks[trigger] = links;
+for (const [trigger, links] of removeLinkRows) if (spells[trigger]) removeLinks[trigger] = links;
+for (const [trigger] of hitLinkRows) if (spells[trigger]?.cast) throw new Error(`spell ${trigger}: its spell_linked_spell hit link (type 1, S l.3413) is not built`);
+
 // GetFirstRankSpell (SpellMgr::GetFirstSpellInChain) of every exported spell above its chain's first rank (stage S5a1: the stack rules read
 // a spell's groups by its first rank, SM l.728–732); data.ts firstRankOf gives an exported spell outside this map itself.
 const firstRanks: Record<number, number> = {};
 for (const id of Object.keys(spells).map(Number)) { const chain = chainOfSpell.get(id); if (chain && chain[0] !== id) firstRanks[id] = chain[0]!; }
 
 writeFileSync(OUT, `${JSON.stringify({
-  source: `node tools/character-data.ts: acore_world (player_class_stats, player_race_stats, item_template), the client's DBCs (ItemSet, TalentTab, Talent, GlyphProperties, gt*, Spell, SpellRadius, spell_bonus_data, spell_threat, spell_proc, spell_script_names, spell_ranks), ${PREMADE}`,
+  source: `node tools/character-data.ts: acore_world (player_class_stats, player_race_stats, item_template), the client's DBCs (ItemSet, TalentTab, Talent, GlyphProperties, gt*, Spell, SpellRadius, spell_bonus_data, spell_threat, spell_proc, spell_script_names, spell_ranks, spell_linked_spell), ${PREMADE}`,
   level: LEVEL, classes, races, specs, items, itemSets, gt, spells, enchantments, enhancements, spellBonus, spellThreat, spellProc, procConditions, forms, spellScripts, ranks, rankChains,
-  spellGroups, spellGroupRules, sameEffectAuras, sameEffectSharedMisc, sameEffectTies, firstRanks,
+  spellGroups, spellGroupRules, sameEffectAuras, sameEffectSharedMisc, sameEffectTies, firstRanks, auraLinks, castLinks, removeLinks,
   providers, deferred, notBuilt, choices,
   moduleCasts, moduleSpells, absentSpells: [...absent].sort((a, b) => a - b), serverOnlySpells: [...new Set(serverOnly)].sort((a, b) => a - b), creatureEntries, creatureImmunities, creatureCombat,
 }, null, 1)}\n`);

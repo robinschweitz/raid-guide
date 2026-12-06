@@ -52,8 +52,9 @@ test("Icebound Fortitude without its runic power is not requested (castable.ts d
 
 test("a runner unit whose kit lacks its class defensive is an error", () => {
   const { world, dk } = dkLab(() => null, { enable: true });
-  dk.cls = "paladin";
-  assert.throws(() => useDefensive(world, dk), /lacks its class defensive 498/);
+  // A warrior tank has no kit (the paladin's took Divine Protection 498 in S6a Task 10).
+  dk.cls = "warrior";
+  assert.throws(() => useDefensive(world, dk), /lacks its class defensive 12975/);
 });
 
 test("a model unit (no runner state) keeps applyDefensive's model numbers (defensiveModels.ts)", () => {
