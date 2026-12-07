@@ -26,7 +26,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Resto Druid (Khaonan) | done (S3a1, S3a2) | done (S3b) | done (S3c1) | done (S3c2) |
 | Prot Paladin (Durgur) | done (S6a) | done (S6b) | done (S6c1) | done (S6c2) |
 | Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1, S7c1b) | done (S7c2) |
-| MM Hunter (Ocnan) | in progress (S8a1 done; S8a2 on branch hunter) | missing (S8b) | missing (S8c1); model | missing (S8c2) |
+| MM Hunter (Ocnan) | in progress (S8a1, S8a2 Tasks 0–13 done; Tasks 14–18 on branch hunter) | missing (S8b) | missing (S8c1); model | missing (S8c2) |
 | Rogue (Teresa) | missing (no stage) | missing | missing; model | missing |
 | Warlock (Stellena) | missing (no stage) | missing | missing; model | missing |
 | Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | missing (S12c1); model | missing (S12c2) |
@@ -218,11 +218,23 @@ deathknight-melee (branch frost-dk). Shared stages not yet built: charmed runner
 
 ## Marksmanship Hunter (Ocnan)
 
-- **The MM kit's S8a2 part** (Kill Command, Go for the Throat, Focused Fire, Silencing Shot on the runner, Volley and the
-  ranged timer in a channel, traps, Disengage, Feign Death, Deterrence, Viper and Scorpid Sting, Chimera's Viper/Scorpid
-  branches, Mend/Call/Revive Pet, Glyph of Mend Pet 57870 in LATER, Glyph of Feign Death) — not modelled — S8a2 (branch
-  hunter) — HNR "Gaps" 2–11. S8a1 (Auto Shot, the ranged hit table, ammunition, the shots, stings, aspects, Rapid Fire,
-  Readiness, Multi-Shot) is done.
+- **S8a2 Tasks 14–18** (traps 49067 and 13809 as game objects, Disengage, Feign Death, Deterrence, Viper and Scorpid
+  Sting, Chimera's Viper/Scorpid branches, the T10 and item procs, the full-premade 60 s run) — not modelled — S8a2 (branch
+  hunter) — HNR "S8a2 Gaps". Done: S8a1, and S8a2 Tasks 0–13 (the wolf, PetAI, pet spells and autocast with Growl off,
+  Furious Howl, Kill Command, Go for the Throat, Focused Fire, Misdirection, Silencing Shot, Volley).
+- **Call Pet 883 and Revive Pet 982** (with CastPetAuras; by S8c2) and **Mend Pet 48990 with its glyph 57870** (S8c1) —
+  not modelled — KITS, pet.ts, scripts/hunterPet.ts — PET l.676, l.2388–2408; HUN l.1475–1499 [Fable].
+- **Furious Howl at model party members** — not modelled (none until S8c1) — providers.ts / received.ts — SSN -24604.
+- **Procs per minute with a ranged attack time for a caster without a ranged weapon** (a paladin's JoW/JoL met by a
+  hunter's shot) — not modelled — melee.ts, swing.ts, sheet.ts — SA l.2406–2413; P l.7180–7189.
+- **Silence on a player or pet** — not modelled (an error) — creature.ts silenceApplied, castable.ts — SAE l.3167–3194.
+- **Misdirection at a model party member; two redirects at once** — not modelled (an error) — combat.ts addThreat — TM
+  l.947–963. **The engage ignores redirects; its threat modifiers unchanged** — simplified [I] — combat.ts ENGAGE.
+- **Volley's area aura has no effect (DUMMY); a lost channel keeps the dynamic object to its duration** — simplified —
+  area.ts — S l.3886–3891.
+- **A pet's bounding radius, resistances, flags_extra, 61017 immunity; pets in the heal pool; Predatory Instincts' AoE
+  avoidance for players; Bite without a cooldown (as the DBC); HandleAuraSpecificMods on a restack** — open points — HNR
+  "S8a2" open points.
 - **The premade's item procs on a ranged attacker** (70727, 70730, 71519, 71402) and Monkey Speed 60798 — not modelled
   (LATER) — held.ts folds, procs.ts — HNR "Gaps" 9 [Q5].
 - **Auto Shot's retry after a failed check (50 ms) and the shot after a blocking cast's end** — simplified [I] —
@@ -234,14 +246,13 @@ deathknight-melee (branch frost-dk). Shared stages not yet built: charmed runner
   22–23.
 - **Aspect of the Viper's T7 4P parts; RANGED_AMMO_HASTE 141 and MOD_RANGED_ATTACK_POWER_PCT 167 held; victim-side ranged
   auras** — not modelled (errors where met) — held.ts, auras.ts — HUN l.429–443; HNR "Gaps" 24–26.
-- **The pet unit: a wolf, scaling auras, Avoidance 65220, PetAI targeting, Furious Howl** — not modelled — S8a2 — spec S8.
-- **Misdirection's threat redirection** — not modelled — threat table, S8a2 — spec S8.
 - **Hunter's Mark 53338** — not modelled (DEFERRED) — providers.ts DEFERRED, S8 — NR S5b "Gaps".
 - **Minimum ranges** (Auto Shot's SpellRange row) — not modelled — cast.ts, castable.ts — spec S8c2; cast.ts head.
 - **The equipment check's ranged case** — not modelled (an error) — procs.ts equipmentFits — FNR "Fable's decision on
   Task 10".
 - **Traps and Disengage as bots.ts model reactions** — simplified — S8c1 rules, same triggers — spec S8 [Fable, Q11].
-- **His charm-table row and his pet while he is charmed** — not modelled — S8a2 — spec S8 [Fable, correction 7].
+- **His charm-table row and his pet while he is charmed; the whole spellbook in the export** — not modelled — moved from
+  S8a2 Task 17 to the charmed-runners stage / S8c1 (the charm table does not exist yet) — spec S8 [Fable, correction 7].
 - **Captures: Auto Shot timing, ranged speed, the pet, Misdirection, Kill Command, Chimera, Piercing Shots, charmed** —
   not checked — S8b — spec S8 §S8b.
 - **Ocnan on the runner: mm-hunter.json, aspect swaps, mana test, declared golden step** — not modelled — S8c1.
