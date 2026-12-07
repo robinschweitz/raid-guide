@@ -9,7 +9,8 @@ src/engine/spells/runner.ts (state of 6 Dec 2026, branch training-engine, plus b
 Only gaps with evidence in a source are listed. **A closed gap is deleted with the commit that closes it.**
 
 **Abbreviations.**
-- NR = docs/NIGHT-REPORT.md, by section; FNR = docs/night-report-frost-dk.md on branch frost-dk (F:\wotlk-web-frostdk).
+- NR = docs/NIGHT-REPORT.md, by section; FNR = docs/night-report-frost-dk.md, HNR = docs/night-report-hunter.md (both merged
+  into training-engine; the branches frost-dk and hunter carry the newer stages).
 - RT = the open-points header above `checkKit` in src/engine/spells/runner.ts, by block ("RT S2a1" = "Open points S2a1
   adds"; "RT not-in-S2" = "Not in S2").
 - Spec Sn = docs/superpowers/specs/<date>-<name>-sn-design.md; plan Sn = docs/superpowers/plans/<date>-<name>-sn.md.
@@ -217,10 +218,22 @@ deathknight-melee (branch frost-dk). Shared stages not yet built: charmed runner
 
 ## Marksmanship Hunter (Ocnan)
 
-- **Ranged attacks: Auto Shot as auto-repeat, the ranged-slot cast time, the ranged hit table, ammunition** — not modelled
-  (ranged weapons are errors) — S8a1 — spec S8; RT S2a1.
-- **The MM kit** (shots, stings, aspects, Rapid Fire, Readiness, Kill Command, Silencing Shot, traps, Feign Death,
-  Disengage, Volley, Multi-Shot) — not modelled — S8a1, S8a2 — spec S8 "What S8 delivers".
+- **The MM kit's S8a2 part** (Kill Command, Go for the Throat, Focused Fire, Silencing Shot on the runner, Volley and the
+  ranged timer in a channel, traps, Disengage, Feign Death, Deterrence, Viper and Scorpid Sting, Chimera's Viper/Scorpid
+  branches, Mend/Call/Revive Pet, Glyph of Mend Pet 57870 in LATER, Glyph of Feign Death) — not modelled — S8a2 (branch
+  hunter) — HNR "Gaps" 2–11. S8a1 (Auto Shot, the ranged hit table, ammunition, the shots, stings, aspects, Rapid Fire,
+  Readiness, Multi-Shot) is done.
+- **The premade's item procs on a ranged attacker** (70727, 70730, 71519, 71402) and Monkey Speed 60798 — not modelled
+  (LATER) — held.ts folds, procs.ts — HNR "Gaps" 9 [Q5].
+- **Auto Shot's retry after a failed check (50 ms) and the shot after a blocking cast's end** — simplified [I] —
+  autoRepeat.ts — U l.3822–3879; HNR "Gaps" 13 [Q7].
+- **Chimera Shot's Serpent part, Piercing Shots' bleed total, Wild Quiver's rate; the arrow 52021** — not checked — S8b
+  captures 6, 7; Gear.ts AMMO — HNR "Gaps" 14–15 [Q4].
+- **Rapid Killing's proc on ICC adds** (REQ_EXP_OR_HONOR; the gray level and NO_XP built) — not captured — HNR "Gaps" 16 [Q2].
+- **The hunter's melee timers** (written, never read); **ranged weapon PPM** (built, unused by the premade) — HNR "Gaps"
+  22–23.
+- **Aspect of the Viper's T7 4P parts; RANGED_AMMO_HASTE 141 and MOD_RANGED_ATTACK_POWER_PCT 167 held; victim-side ranged
+  auras** — not modelled (errors where met) — held.ts, auras.ts — HUN l.429–443; HNR "Gaps" 24–26.
 - **The pet unit: a wolf, scaling auras, Avoidance 65220, PetAI targeting, Furious Howl** — not modelled — S8a2 — spec S8.
 - **Misdirection's threat redirection** — not modelled — threat table, S8a2 — spec S8.
 - **Hunter's Mark 53338** — not modelled (DEFERRED) — providers.ts DEFERRED, S8 — NR S5b "Gaps".
@@ -259,12 +272,25 @@ deathknight-melee (branch frost-dk). Shared stages not yet built: charmed runner
 - **Focus Magic on her** — simplified (a model target crits every 2.5 s at its sheet crit [I]) — NR S5b Task 27.
 - **Power Infusion on her** (the guide's example target) — simplified (inert on a model) — RT S7a2.
 
-## Frost Death Knight (Kalexand, branch frost-dk)
+## Frost Death Knight (Kalexand)
 
-- **S12a2: Improved Blood Presence 63611, Necrosis, Blood-Caked Blade, Player::CastItemCombatSpell with Razorice and
-  Fallen Crusader, T10 4P, the sigil and trinkets, the full premade** — not modelled (Task 1 of 12 done) — plan S12a2;
-  FNR "S12a2".
-- **A weapon enchant's type-1 spell** — not modelled (checkKit refuses it until S12a2) — FNR "Open points for the merge".
+- **No S12a2 proc checked against the reference server** (Improved Blood Presence, Necrosis, Blood-Caked Blade, Razorice,
+  Fallen Crusader, T10 4P, the sigil, Death's Verdict, Deathbringer's Will) — not checked — S12b (branch frost-dk) — FNR
+  "Gaps". S12a1 and S12a2 are done.
+- **Fallen Crusader's crit re-roll answers only for the caster's own target entry** — simplified (nothing differs today)
+  — cast.ts hitTarget / hooks.ts onHitCrit — DK l.569–587; FNR "Gaps".
+- **GetWeaponProcChance; temporary weapon enchants, Shiv, enchant charges; an enchant spell with a cooldown; an item's own
+  chance-on-hit spell** — not modelled (errors or refused at enable) — procs.ts castItemCombatSpell, runner.ts checkKit —
+  P l.7476–7519, l.7570–7602; FNR "Gaps".
+- **Blood-Caked Blade's Shadowmourne branch** — not modelled (an error with 71903) — scripts/deathknight.ts — DK
+  l.623–636.
+- **procMelee's TAKEN_DAMAGE reads the damage after absorbs** (item procs read it before, U l.1974–1978) — known wrong,
+  the fix moves golden — procs.ts procMelee — FNR "Gaps".
+- **MOD_RATING other than avoidance, crit or haste held; a mix in one effect; spell crit/haste on a changed sheet** —
+  refused / simplified — held.ts, cast.ts checkEffects — Unit.h l.232–255; FNR "Gaps".
+- **Death's Verdict's heroic 67771, Deathbringer's Will's heroic 71562 and other classes' lists; the T8 4P 64736 in the
+  disease bonuses** — not modelled (errors when held) — scripts/items.ts, melee.ts — I l.4609–4614, l.5311–5344; SE
+  l.3720–3771.
 - **S12b captures** (both hands' strikes, procs, below 35 %, diseases, Howling Blast's area) and the `frostdk` mutants —
   not checked — S12b — spec S12 §S12b; FNR "Not verified".
 - **His charm-table row; Kalexand on the runner; frost-dk.json** — not modelled (after S7c1 and charmed runners) — S12c1.
