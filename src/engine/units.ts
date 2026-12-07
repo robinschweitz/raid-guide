@@ -5,9 +5,9 @@ import type { UnitDef } from "./boss.ts";
 import type { Unit, World } from "./types.ts";
 import { bossOf } from "./bosses/index.ts";
 
-/** The definition of a creature of the world's boss; undefined for a player or outside a boss fight. */
+/** The definition of a creature of the world's boss; undefined for a player, a player's pet (S8a2: pet.ts) or outside a boss fight. */
 export function unitDef(world: World, unit: Unit): UnitDef | undefined {
-  if (unit.kind === "player" || !world.boss) return undefined;
+  if (unit.kind === "player" || unit.kind === "pet" || !world.boss) return undefined;
   const module = bossOf(world.boss);
   const def = module.units[unit.kind];
   if (!def) throw new Error(`boss module "${module.id}" has no unit kind "${unit.kind}"`);

@@ -192,6 +192,19 @@ export const SCRIPT_CASTS = {
   spell_hun_piercing_shots: [63468],
   // Chimera Shot - Serpent; Viper (53358) and Scorpid (53359) are not built (S8a2) [Q 6].
   spell_hun_chimera_shot: [53353],
+  // Call of the Wild 53434 and Furious Howl (-24604) only filter their targets (HUN l.1341–1362; S8a2 Task 7).
+  spell_hun_target_self_and_pet: [],
+  // Invigoration's mana 53398 (HUN l.571–577): not built (Ocnan has no Invigoration talent; its presence throws).
+  spell_hun_invigoration: [],
+  // Kill Command 34026: a check only (HUN l.1523–1544); the aura's DUMMY handler casts 34027 (DUMMY_CASTS).
+  spell_hun_kill_command: [],
+  // Kill Command's pet aura 58914: stacks off its owner's 34027 and itself, casts nothing (HUN l.1546–1570).
+  spell_hun_kill_command_pet: [],
+  // Misdirection 34477: its proc casts 35079 at the hunter (HUN l.908–912); 35079's script only unregisters (HUN l.922–930).
+  spell_hun_misdirection: [35079],
+  spell_hun_misdirection_proc: [],
+  // Volley's tick 58433: sends the pets at its first area target, casts nothing (HUN l.1165–1212).
+  spell_hun_volley_trigger: [],
 } as const satisfies Record<string, readonly number[]>;
 
 /**
@@ -226,3 +239,10 @@ export const AURA_CASTS: Readonly<Record<number, readonly number[]>> = { 225: [4
  * at its removal by an enemy spell (SAU l.1773–1832; S7a1 Task 6).
  */
 export const SPECIFIC_MOD_CASTS: Readonly<Record<number, readonly number[]>> = { 48066: [56160, 47755, 63654, 63653, 63655, 63652] };
+
+/**
+ * The spells AuraEffect::HandleAuraDummy casts by id at an aura's apply (SAE l.5192–5420; spells/auraDummy.ts), by the applied aura's spell:
+ * runner.ts checkKit adds them for that spell; the export gives them cast fields. Kill Command 34026: 34027 at the hunter (SAE l.5224–5243;
+ * S8a2 Task 9), whose effect 2 (TRIGGER_SPELL) brings the pet's 58914 through the export's trigger closure.
+ */
+export const DUMMY_CASTS: Readonly<Record<number, readonly number[]>> = { 34026: [34027] };

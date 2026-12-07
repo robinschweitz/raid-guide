@@ -79,6 +79,12 @@ export interface AuraScript {
    * ++m_tickNumber and before PeriodicTick): `p` is the effect's periodic state (its `tick` already advanced); SetAmount sets `p.amount`.
    */
   updatePeriodic?: Record<number, (c: PeriodicCall & { held: Aura; p: Periodic }) => void>;
+  /**
+   * DoEffectCalcPeriodic by effect index (AuraEffect::CalculatePeriodic SAE l.599–630: the script may make a non-periodic aura type tick):
+   * the amplitude in ms for the holder, or null for none. Read for a sheet's passive auras (runner.ts passiveTimers; S8a2: the pet's
+   * scaling auras, HUN l.244–249, SG l.571–578).
+   */
+  calcPeriodic?: Record<number, (holder: Unit) => number | null>;
   /** OnEffectPeriodic by effect index (AuraEffect::PeriodicTick SAE l.1149); "prevent" skips the default tick. */
   effectPeriodic?: Record<number, (c: PeriodicCall) => "prevent" | void>;
   /**
@@ -169,6 +175,12 @@ export interface SpellScript {
   areaTargets?: Record<number, (world: World, caster: Unit, targets: Unit[], chosen: readonly Unit[][]) => Unit[] | "finish">;
   /** AfterHit (S l.3087): after the target's damage, heal and procs. */
   afterHit?(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext, at: number): void;
+  /**
+   * AfterCast (Spell::CallScriptAfterCastHandlers at the end of Spell::_cast, S l.4200–4204: after handle_immediate's hits, before the cast
+   * links) of an immediate spell (cast.ts launch). `targets`: the cast's unit targets in selection order; for a spell of one effect, that
+   * effect's area list as its OnObjectAreaTargetSelect saw it (S8a2 Task 13: spell_hun_volley_trigger, HUN l.1165–1212).
+   */
+  afterCast?(world: World, caster: Unit, spell: SpellInfo, targets: readonly Unit[], at: number): void;
   /** As AuraScript.casts. */
   casts: readonly number[];
 }
@@ -224,6 +236,8 @@ export const castHooks: {
   procKill?: (world: World, killer: Unit, victim: Unit, at: number) => void;
   /** Filled by cast.ts: a persistent area's PERIODIC_DAMAGE tick on one unit (area.ts tickArea; cast.ts areaDamageTick, S6a Task 7). */
   areaDamageTick?: (world: World, caster: Unit, target: Unit, area: AreaAura, at: number) => void;
+  /** Filled by petAI.ts: PetAI::KilledUnit when a pet or its owner killed the victim (Unit::Kill U l.13832–13840, l.13888–13891; S8a2 Task 6). */
+  killedUnit?: (world: World, killer: Unit, victim: Unit) => void;
 } = {};
 
 /**
@@ -274,6 +288,12 @@ export type AuraRestacked = (world: World, unit: Unit, aura: Aura, before: Reado
  * `caster` is the aura's (Aura::GetCaster), null when it is gone.
  */
 export type AuraSpecificMods = (world: World, caster: Unit | null, holder: Unit, aura: Aura, apply: boolean, onReapply: boolean, at: number, mode: RemoveMode | null) => void;
+/**
+ * AuraEffect::HandleAuraDummy's apply (SAE l.5192–5420: AURA_EFFECT_HANDLE_REAL, `apply`) of one DUMMY effect of a new runner aura, before its
+ * AfterEffectApply hooks (AuraEffect::HandleEffect SAE l.786–801). `caster` is the aura's (GetCaster). spells/auraDummy.ts.
+ */
+export type AuraDummyApply = (world: World, caster: Unit, holder: Unit, aura: Aura, effect: number, at: number) => void;
+const dummyApplyListeners: AuraDummyApply[] = [];
 const specificModsListeners: AuraSpecificMods[] = [];
 const changedListeners: AuraChanged[] = [];
 const restackedListeners: AuraRestacked[] = [];
@@ -293,4 +313,6 @@ export const auraHooks = {
     for (const l of specificModsListeners) l(world, caster, holder, aura, apply, onReapply, at, mode);
   },
   onSpecificMods(listener: AuraSpecificMods): void { if (!specificModsListeners.includes(listener)) specificModsListeners.push(listener); },
+  dummyApplied(world: World, caster: Unit, holder: Unit, aura: Aura, effect: number, at: number): void { for (const l of dummyApplyListeners) l(world, caster, holder, aura, effect, at); },
+  onDummyApply(listener: AuraDummyApply): void { if (!dummyApplyListeners.includes(listener)) dummyApplyListeners.push(listener); },
 };

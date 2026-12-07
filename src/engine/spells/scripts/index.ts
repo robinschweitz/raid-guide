@@ -13,3 +13,4 @@ import "./paladin.ts";
 import "./rogue.ts";
 import "./priest.ts";
 import "./hunter.ts";
+import "./hunterPet.ts";

@@ -1,0 +1,243 @@
+// PetAI (src/server/game/AI/CoreAI/PetAI.cpp, "PAI") for a player's pet (S8a2 Task 6). mod-playerbots sets every bot's new pet to
+// Playerbots.DefaultPetStance 1, REACT_DEFENSIVE (PlayerbotAIConfig.cpp l.755; SetPetStanceAction PB Ai/Base/Actions/PetsAction.cpp
+// l.442–502 at the "new pet" trigger, GenericHunterNonCombatStrategy.cpp l.31), in COMMAND_FOLLOW, and never commands it otherwise ("pet
+// attack" is a chat command only). So the pet attacks what it is sent at: OwnerAttacked (l.472–489) from its owner's harmful spells
+// (Spell::_cast S l.3966–3976) and melee swings (U l.2796–2804), OwnerAttackedBy (l.451–470) and KilledUnit (l.413–436); without a victim
+// it follows its owner (HandleReturnMovement l.555–606). A defensive pet's UpdateAI never selects a target itself (l.193–210: only an
+// aggressive or staying one). The charm info's flags are kept on Unit.ai: `petReturning` (IsReturning), `petFollowing` (IsFollowing).
+
+import type { Unit, World } from "./types.ts";
+import { inWorld, type System } from "./world.ts";
+import { ownerOf, PETS, petOf } from "./pet.ts";
+import { chase, follow, stopMoving } from "./movement.ts";
+import { isAttackable } from "./units.ts";
+import { startAttack, stopAttack } from "./spells/swing.ts";
+import { castHooks } from "./spells/hooks.ts";
+import { casterState } from "./spells/state.ts";
+import { AURA_EFFECTS, petDataOf, recordOf, spellInfo, type SpellInfo } from "./spells/data.ts";
+import { isPositiveSpell } from "./spells/procs.ts";
+import { canCast, type Intent } from "./spells/castable.ts";
+import { selectTargets } from "./spells/cast.ts";
+import { hasInArc } from "./spells/meleeTable.ts";
+import { angleTo } from "./geometry.ts";
+import { range, unitRng } from "./rng.ts";
+import type { Decider } from "./spells/runner.ts";
+
+/** PetAI::StartChase's ChaseAngle (PAI l.663–674): behind a creature, π ± π/4, for a pet whose combat range is 0 (a melee pet). */
+const BEHIND = { rel: Math.PI, tol: Math.PI / 4 } as const;
+
+/** Unit::GetVictim of a pet: the unit its melee attacks (Unit::m_attacking), alive, or null. */
+const victimOf = (world: World, pet: Unit): Unit | null => {
+  const id = casterState(pet)?.melee.target ?? null;
+  const u = id === null ? null : world.units[id] ?? null;
+  return u && u.alive ? u : null;
+};
+
+/**
+ * Creature::CanCreatureAttack of a pet at a target, as far as the engine holds it: a live attackable unit (a module's creature; a raid unit
+ * never). The visibility distances of _needToStop (PAI l.54–61) are not built [I]: no room here is that large.
+ */
+const canCreatureAttack = (world: World, target: Unit): boolean => target.alive && target.kind !== "player" && target.kind !== "pet" && isAttackable(world, target);
+
+/**
+ * PetAI::CanAttack (PAI l.709–790) for a defensive following pet: a live target; while returning, yes unless the owner clicked follow (he never
+ * does, l.744–746); following, yes unless returning (l.785–787). The crowd-control check (l.740–742: a target under a breakable crowd control
+ * only on command) is not built: a module creature of the fights holds none [I].
+ */
+function canAttack(world: World, _pet: Unit, target: Unit): boolean {
+  return canCreatureAttack(world, target);
+}
+
+/**
+ * PetAI::DoAttack (PAI l.627–661) with chase: Unit::Attack(target, true) (the melee timer, swing.ts startAttack), the charm info's flags
+ * cleared, StartChase (l.663–674: ChaseRange(0, combatRange 0) and the angle behind a creature, none behind a player or a pet).
+ */
+function doAttack(pet: Unit, target: Unit, at: number): void {
+  pet.target = target.id;
+  startAttack(pet, target.id, at);
+  pet.ai.petReturning = false;
+  pet.ai.petFollowing = false;
+  chase(pet, target, target.kind === "player" || target.kind === "pet" ? undefined : BEHIND);
+}
+
+/** PetAI::AttackStart (PAI l.438–449): CanAttack, then DoAttack with chase (no COMMAND_STAY). */
+export function petAttackStart(world: World, pet: Unit, target: Unit, at: number): void {
+  if (!canAttack(world, pet, target)) return;
+  doAttack(pet, target, at);
+}
+
+/**
+ * PetAI::OwnerAttacked (PAI l.472–489): the owner attacked `target`; the pet joins unless it fights a live victim already. Called by the
+ * owner's harmful spells (cast.ts launch: Spell::_cast S l.3966–3976) and his melee swings (swing.ts: U l.2796–2804).
+ */
+export function ownerAttacked(world: World, owner: Unit, target: Unit, at: number): void {
+  const pet = petOf(world, owner);
+  if (!pet || !casterState(pet)) return;
+  if (victimOf(world, pet)) return;
+  petAttackStart(world, pet, target, at);
+}
+
+/**
+ * PetAI::SelectNextTarget(false) (PAI l.493–553), the defensive pet's: its own attacker (getAttackerForHelper: a unit whose victim it is),
+ * its owner's attacker, its owner's victim (his attack target: Unit.target of a runner player, the bots' Attack(target) [I]), else none.
+ * The taunt branch (l.509–519) needs a taunt on the pet: none here.
+ */
+function selectNextTarget(world: World, pet: Unit, owner: Unit): Unit | null {
+  const attackerOf = (u: Unit): Unit | null => inWorld(world).find((c) => c.target === u.id && canCreatureAttack(world, c)) ?? null;
+  const mine = attackerOf(pet);
+  if (mine) return mine;
+  const his = attackerOf(owner);
+  if (his) return his;
+  const victim = owner.target === null ? null : world.units[owner.target] ?? null;
+  return victim && canCreatureAttack(world, victim) ? victim : null;
+}
+
+/**
+ * PetAI::HandleReturnMovement (PAI l.555–606), COMMAND_FOLLOW: unless following or returning, MoveFollow(owner, PET_FOLLOW_DIST, the follow
+ * angle); the pet stops attacking (Unit::AttackStop of _stopAttack, l.73–91).
+ */
+function handleReturnMovement(world: World, pet: Unit, owner: Unit): void {
+  stopAttack(pet);
+  pet.target = null;
+  if (pet.ai.petFollowing === true || pet.ai.petReturning === true) return;
+  const def = PETS[String(pet.ai.petKind)];
+  if (!def) throw new Error(`${pet.name}: no pet kind`);
+  pet.ai.petReturning = true;
+  if (pet.move.kind === "chase") stopMoving(world, pet);
+  follow(pet, owner, def.followDist, def.followAngle);
+}
+
+/**
+ * PetAI::KilledUnit (PAI l.413–436), from Unit::Kill when the pet or its owner killed `victim` (U l.13832–13840, l.13888–13891): unless the
+ * pet attacks another unit, it stops (AttackStop), then the next target or the way back.
+ */
+export function petKilledUnit(world: World, killer: Unit, victim: Unit): void {
+  const owner = killer.kind === "pet" ? ownerOf(world, killer) : killer;
+  if (!owner || owner.kind !== "player") return;
+  const pet = petOf(world, owner);
+  if (!pet || !casterState(pet)) return;
+  const id = casterState(pet)!.melee.target;
+  if (id !== null && id !== victim.id) return;
+  stopAttack(pet);
+  pet.target = null;
+  const next = selectNextTarget(world, pet, owner);
+  if (next) petAttackStart(world, pet, next, world.time);
+  else handleReturnMovement(world, pet, owner);
+}
+
+/**
+ * PetAI::UpdateAI (PAI l.148–373) of a defensive following pet, each step: with a live victim, _needToStop (l.47–64: CanCreatureAttack)
+ * stops it (_stopAttack, l.73–91), else it fights on (its swings: the runner's, swing.ts); without one, HandleReturnMovement (l.205–210).
+ * Arrival at the follow spot: IsFollowing (MovementInform l.687–703).
+ */
+function updatePet(world: World, pet: Unit): void {
+  const owner = ownerOf(world, pet);
+  if (!owner || !casterState(pet)) return;
+  const victim = victimOf(world, pet);
+  if (victim) {
+    if (!canCreatureAttack(world, victim)) handleReturnMovement(world, pet, owner);
+    return;
+  }
+  handleReturnMovement(world, pet, owner);
+  if (pet.ai.petReturning === true && pet.move.kind === "follow" && pet.move.to === undefined && pet.move.from !== undefined) {
+    pet.ai.petReturning = false;
+    pet.ai.petFollowing = true;
+  }
+}
+
+/** The pets' AI: each live pet of a player on the runner (enablePet), in world order. */
+export const petAI: System = (world) => {
+  for (const pet of inWorld(world)) if (pet.kind === "pet" && pet.alive) updatePet(world, pet);
+};
+
+castHooks.killedUnit = petKilledUnit;
+
+/** SPELL_ATTR0_PASSIVE (SharedDefines.h l.376), SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL (l.398), SPELL_ATTR1_NO_AUTOCAST_AI (l.424). */
+const PASSIVE = 0x40, NOT_IN_COMBAT = 0x10000000, NO_AUTOCAST_AI = 0x20000;
+
+/**
+ * The pet's autocast spells (CharmInfo's m_autospells, GetPetAutoSpellOnPos): its kind's non-passive level-up spells and talents that
+ * SpellInfo::IsAutocastable allows (SI l.1148–1155: neither PASSIVE nor ATTR1_NO_AUTOCAST_AI), less the kind's `autocastOff` (characters.json
+ * pets, specs.ts PET_KINDS: Cower as mod-playerbots' TogglePetSpellAutoCast PB PetsAction.cpp l.342–400 turns it off, Growl as the
+ * guides do [Fable 7 Dec 2026, Q2: a deviation from PB, whose InitPet PlayerbotFactory.cpp l.1613–1627 sets every other spell on]).
+ * Their order is the export's, spells then talents: PB toggles them over Pet::m_spells, an unordered map [I].
+ */
+export function autocastSpells(pet: Unit): number[] {
+  const def = PETS[String(pet.ai.petKind)];
+  if (!def) throw new Error(`${pet.name}: no pet kind`);
+  const data = petDataOf(def.data);
+  return [...new Set([...data.spells, ...data.talents])].filter((id) => {
+    const r = recordOf(id);
+    if (!r) throw new Error(`pet spell ${id}: no record (tools/character-data.ts)`);
+    return (r.attributes & PASSIVE) === 0 && ((r.attributesEx?.[0] ?? 0) & NO_AUTOCAST_AI) === 0 && !data.autocastOff.includes(id);
+  });
+}
+
+/** SpellInfo::CanBeUsedInCombat (SI l.1277–1280): not SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL. */
+const canBeUsedInCombat = (spell: SpellInfo): boolean => (spell.attributes & NOT_IN_COMBAT) === 0;
+
+/**
+ * Spell::CanAutoCast (S l.7298–7345) of the pet's spell at `target`: no aura effect of the spell's aura types on the target from the same
+ * spell (l.7302–7313; spell_group puts none of the wolf's autocasts in a group, read 7 Dec 2026, so the stack rules l.7314–7330 are DEFAULT
+ * and pass), CheckPetCast (S l.7101–7136: the owner alive, the cooldown, the GCD, then CheckCast: castable.ts canCast; NOT_INFRONT passes,
+ * l.7336, and the engine has no facing refusal), then the target among the spell's selected targets (l.7338–7342: a self spell's only target
+ * is the caster, a party area's the units its script keeps).
+ */
+function canAutoCast(world: World, pet: Unit, owner: Unit, spell: SpellInfo, target: Unit, at: number): boolean {
+  const auraTypes = new Set(spell.effects.filter((e) => AURA_EFFECTS.has(e.effect)).map((e) => e.aura));
+  if (auraTypes.size && target.auras.some((a) => a.spell === spell.id && (recordOf(a.spell)?.effects ?? []).some((e) => auraTypes.has(e.aura)))) return false;
+  if (!owner.alive) return false;
+  if (canCast(world, pet, { spell: spell.id, target: target.id }, at) !== null) return false;
+  return selectTargets(world, pet, target, spell).units.includes(target);
+}
+
+/**
+ * PetAI::m_AllySet (UpdateAllies PAI l.376–413): the pet; without a group its owner, in a group the owner's subgroup's other players (the
+ * owner left out, l.405–406), a std::set of guids: the players first, by guid (the engine's unit ids [I]), the pet's guid (HighGuid::Pet)
+ * last. inGroup: the world holds another player (friendly.ts).
+ */
+function alliesOf(world: World, pet: Unit, owner: Unit): Unit[] {
+  const others = inWorld(world).filter((u) => u.kind === "player" && u !== owner);
+  const players = others.length === 0 ? [owner] : others.filter((u) => u.group === owner.group);
+  return [...players.sort((a, b) => a.id - b.id), pet];
+}
+
+/**
+ * The pet's autocast (PetAI::UpdateAI PAI l.219–373), each update while it casts nothing (the runner asks a pet every step: runner.ts):
+ * for each autocast spell (autocastSpells) off its GCD and cooldown (l.257–262):
+ * - a positive one (SpellInfo::IsPositive, procs.ts isPositiveSpell, l.264): one usable in combat needs the pet in combat unless its
+ *   duration is infinite (l.266–273; the runner's inCombat, the world's fight [I]); then its first target among the enemy (the pet's or the
+ *   owner's attacker, l.281–292: CanAutoCast at an enemy needs the enemy among the targets, which none of the wolf's positive spells takes,
+ *   all at the caster or its party: checked) and else the first ally of m_AllySet that CanAutoCast takes (l.302–318);
+ * - another one at the pet's victim, CanAttack and usable in combat (l.326–332).
+ * One candidate at random (urand l.339, the pet's own stream [I]); the pet turns to a target outside its front half (HasInArc(M_PI),
+ * SetInFront l.349–357); the spell's cooldown starts with its cast (AddSpellCooldown(id, 0, 0) l.359, the runner's cast; the wolf's
+ * spells are instant).
+ */
+export const petDecider: Decider = (world, pet, at) => {
+  const owner = ownerOf(world, pet);
+  const state = casterState(pet);
+  if (!owner || !state || state.casting) return null;
+  const candidates: Intent[] = [];
+  for (const id of autocastSpells(pet)) {
+    const spell = spellInfo(id);
+    if ((state.gcd[spell.cast.gcdCategory] ?? 0) > at || (state.cooldowns[spell.id] ?? 0) > at) continue;
+    if (isPositiveSpell(spell)) {
+      if (canBeUsedInCombat(spell) && !state.inCombat && spell.cast.maxDuration !== -1) continue;
+      if (spell.effects.some((e) => !SELF_OR_PARTY.has(e.target) || (e.targetB !== 0 && !SELF_OR_PARTY.has(e.targetB))))
+        throw new Error(`pet spell ${id}: a positive autocast that may take an enemy (PAI l.281–292) is not built`);
+      const ally = alliesOf(world, pet, owner).find((u) => canAutoCast(world, pet, owner, spell, u, at));
+      if (ally) candidates.push({ spell: id, target: ally.id });
+      continue;
+    }
+    const victim = victimOf(world, pet);
+    if (victim && canAttack(world, pet, victim) && canBeUsedInCombat(spell) && canAutoCast(world, pet, owner, spell, victim, at)) candidates.push({ spell: id, target: victim.id });
+  }
+  if (candidates.length === 0) return null;
+  const chosen = candidates[candidates.length === 1 ? 0 : range(unitRng(world, pet), 0, candidates.length - 1)]!;
+  const target = world.units[chosen.target]!;
+  if (!hasInArc(pet, target, Math.PI)) pet.facing = angleTo(pet.pos, target.pos);
+  return chosen;
+};
+/** TARGET_UNIT_CASTER 1 and TARGET_UNIT_CASTER_AREA_PARTY 20: the targets of the wolf's positive autocasts. */
+const SELF_OR_PARTY: ReadonlySet<number> = new Set([1, 20]);

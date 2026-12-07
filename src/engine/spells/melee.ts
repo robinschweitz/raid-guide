@@ -31,6 +31,7 @@ import { leewayOf, withinMeleeRange } from "./reach.ts";
 import { casterState } from "./state.ts";
 import { getAttackTime } from "./swing.ts";
 import { avoidanceSheet } from "./avoidance.ts";
+import { ownerOf } from "../pet.ts";
 
 const f = Math.fround;
 
@@ -48,9 +49,25 @@ export const RANGED_ATTACK = 2;
  * (data.ts creatureCombatOf, the index immunity.ts DIFFICULTY gives); an error for a player or a unit without a kind.
  */
 export function creatureOf(world: World, unit: Unit): CreatureCombat {
+  if (unit.kind === "pet") return petCreature(unit);
   const def = unit.kind === "player" ? undefined : unitDef(world, unit);
   if (!def) throw new Error(`${unit.name} (kind "${unit.kind}") has no unit kind of the fight: it has no creature combat data`);
   return def.creature ?? creatureCombatOf(def.entry, DIFFICULTY[world.difficulty]);
+}
+
+/**
+ * A hunter pet's creature data (S8a2): no world boss; CREATURE_TYPE_BEAST 1 (a tamed beast: the wolf family's); flags_extra 0 (the tamed
+ * wolf's template is mod-playerbots' random pick, PB PlayerbotFactory.cpp l.1496–1627: none of the tameable wolves carries combat flags
+ * [read: an open point]); its armour is its sheet's (Guardian::UpdateArmor). Its bounding radius (the model's) is not built: an error
+ * where it is read.
+ */
+function petCreature(unit: Unit): CreatureCombat {
+  const sheet = unit.sheet;
+  if (!sheet) throw new Error(`${unit.name}: a pet without a sheet`);
+  return {
+    worldBoss: false, type: 1, flagsExtra: 0, armor: sheet.armor,
+    get boundingRadius(): number { throw new Error(`${unit.name}: a pet's bounding radius (its model's creature_model_info) is not built`); },
+  };
 }
 
 /** S2a1 builds a player's melee at a creature; a player victim (PvP, resilience: U l.14888–14941) is an error. */
@@ -181,9 +198,9 @@ export function meleeCritChance(world: World, attacker: Unit, victim: Unit, _han
   return crit < 0 ? 0 : crit;
 }
 
-/** What expertise takes off a dodge or parry, in hundredths: a player's int32(m_Expertise / 4 × 100) (P l.5392–5404); a creature's MOD_EXPERTISE × 25. */
+/** What expertise takes off a dodge or parry, in hundredths: a player's int32(m_Expertise / 4 × 100) (P l.5392–5404); a creature's or a pet's MOD_EXPERTISE × 25 (U l.3059, l.3093). */
 export const expertiseOf = (attacker: Unit, hand: Hand): number =>
-  attacker.sheet ? Math.trunc(f(f(attacker.sheet.meleeExpertise[hand] / 4) * 100)) : auraSum(attacker, AURA.MOD_EXPERTISE) * 25;
+  attacker.kind === "player" && attacker.sheet ? Math.trunc(f(f(attacker.sheet.meleeExpertise[hand] / 4) * 100)) : auraSum(attacker, AURA.MOD_EXPERTISE) * 25;
 
 /**
  * The player's white-swing table against a creature: RollMeleeOutcomeAgainst's wrapper (U l.2990–3010) and its checks
@@ -198,9 +215,13 @@ export const expertiseOf = (attacker: Unit, hand: Hand): number =>
  *   of the victim's defence (the skill capped at the attacker's maximum), at most 40 % (l.3130–3150).
  * - **Crushing:** never for a player (IsControlledByPlayer, l.3153–3175).
  * Not built: evading creatures, SPELL_AURA_IGNORE_HIT_DIRECTION (no S2a1 unit holds it).
+ * A pet (S8a2 Task 4) rolls on the same table: its skills are its level × 5 (GetUnitMeleeSkill), its crit a creature's (its sheet, Task 3),
+ * its expertise MOD_EXPERTISE × 25 (expertiseOf); it glances as a player does (IsPlayer() || IsPet(), l.3130–3133) and never crushes (a
+ * pet of a player IsControlledByPlayer, l.3153–3157).
  */
 export function playerTable(world: World, attacker: Unit, victim: Unit, hand: Hand): MeleeTable {
-  if (attacker.kind !== "player" || !attacker.sheet) throw new Error(`${attacker.name}: the player's attack table needs a player with a sheet`);
+  if ((attacker.kind !== "player" && attacker.kind !== "pet") || !attacker.sheet) throw new Error(`${attacker.name}: the player's attack table needs a player or a pet with a sheet`);
+  if (victim.kind === "pet") throw new Error(`${victim.name}: a swing at a pet (no glancing, U l.3130–3133) is not built`);
   creatureVictim(victim);
   const creature = creatureOf(world, victim);
   const skill = weaponSkillOf(world, attacker, hand, victim);
@@ -236,15 +257,35 @@ const NO_CRUSHING_BLOWS = 0x20, NO_CRIT = 0x00020000;
 /** SPELL_AURA_IGNORE_HIT_DIRECTION 288 (SpellAuraDefines.h l.351): Unit::HasIgnoreHitDirectionAura (Unit.h l.1831). */
 const IGNORE_HIT_DIRECTION = 288;
 /**
- * The victim's numbers the creature table reads (realDodge, realParry, missFromDefense, block, defense, resilience): its sheet
- * with the rating auras it holds in the fight (avoidance.ts avoidanceSheet, which refuses the other held auras that would change
- * them). SPELL_AURA_IGNORE_HIT_DIRECTION is not built: an error.
+ * The victim's numbers the creature table reads (realDodge, realParry, missFromDefense, block, defense, resilience, blockValue): a player's
+ * sheet with the rating auras it holds in the fight (avoidance.ts avoidanceSheet, which refuses the other held auras that would change
+ * them); a pet's creature numbers (petVictimSheet, S8a2 Task 5). SPELL_AURA_IGNORE_HIT_DIRECTION is not built: an error.
  */
-function checkPlayerVictim(victim: Unit): Sheet {
+function victimSheet(world: World, victim: Unit): Sheet {
   const { sheet: _sheet, ...held } = victim;
   const hit = auraEffectsOf(held).find((e) => e.aura === IGNORE_HIT_DIRECTION);
   if (hit) throw new Error(`${victim.name} holds aura ${hit.spell} (aura type ${hit.aura}), which changes what a creature's swing at it reads: not built`);
-  return avoidanceSheet(victim);
+  return victim.kind === "pet" ? petVictimSheet(world, victim) : avoidanceSheet(victim);
+}
+
+/**
+ * A pet victim's numbers (S8a2 Task 5): a pet is a Creature (Guardian → Minion → TempSummon), so a creature's getters read it:
+ * GetUnitDodgeChance 5 + MOD_DODGE_PERCENT (U l.3546–3561, dodgeOf), GetUnitParryChance a beast's 0 + MOD_PARRY_PERCENT, no weapon needed
+ * (l.3563–3589, parryOf; the wolf's creature type 1), GetUnitBlockChance 5 + MOD_BLOCK_PERCENT (l.3606–3627, blockOf); GetUnitMissChance
+ * without GetMissPercentageFromDefence (a player's, l.3591–3604); GetDefenseSkillValue its level × 5 (l.3532–3544); resilience its player
+ * owner's GetMeleeCritChanceReduction (ApplyResilience U l.14888–14912: a creature victim's owner player); Creature::GetShieldBlockValue
+ * level / 2 + uint32(strength / 20) (Creature.h l.157–160, its sheet's strength).
+ */
+function petVictimSheet(world: World, victim: Unit): Sheet {
+  const sheet = victim.sheet;
+  if (!sheet) throw new Error(`${victim.name}: a pet without a sheet`);
+  const owner = ownerOf(world, victim);
+  if (owner?.kind !== "player") throw new Error(`${victim.name}: a pet victim without its player owner (its resilience, ApplyResilience U l.14894–14902)`);
+  const dodge = dodgeOf(world, victim), parry = parryOf(world, victim), block = blockOf(world, victim);
+  return {
+    ...sheet, realDodge: dodge, realParry: parry, dodge, parry, block, missFromDefense: 0, defense: victim.level * 5,
+    resilience: avoidanceSheet(owner).resilience, blockValue: Math.trunc(victim.level / 2) + Math.trunc(f(f(sheet.stats[0]!) / 20)),
+  };
 }
 
 /**
@@ -259,7 +300,9 @@ function creatureMissChance(attacker: Unit, victim: Unit, sheet: Sheet, skillDif
   if (spell && hasAttr(spell, ATTR.NO_ATTACK_MISS)) return 0;
   let miss = f(f(5 + f(sheet.missFromDefense)) - auraSum(victim, AURA.MOD_ATTACKER_MELEE_HIT_CHANCE));
   const diff = -skillDiff;
-  miss = f(miss + (diff > 0 ? f(diff * f(0.04)) : f(diff * f(0.02))));
+  // A player victim's rule, else a creature's (a pet, S8a2 Task 5): 0.1 a point, past 10 points 1 + 0.4 each (l.14966–14970).
+  if (victim.kind === "player") miss = f(miss + (diff > 0 ? f(diff * f(0.04)) : f(diff * f(0.02))));
+  else miss = f(miss + (diff > 10 ? f(1 + f((diff - 10) * f(0.4))) : f(diff * f(0.1))));
   miss = f(miss - meleeHitOf(attacker));
   return miss < 0 ? 0 : miss > 60 ? 60 : miss;
 }
@@ -291,14 +334,16 @@ function creatureMissChance(attacker: Unit, victim: Unit, sheet: Sheet, skillDif
  *   victim's MOD_ATTACKER_MELEE_CRIT_CHANCE and MOD_CRIT_CHANCE_FOR_CASTER from it, − the victim's resilience (ApplyResilience
  *   U l.14909–14912, GetMeleeCritChanceReduction), + GetCritChanceFromSkillDiff (U l.3693–3698), + the victim's
  *   MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE; at least 0. NO_CRIT turns a crit into a normal hit (l.3182–3185): a band of 0.
- * Errors: a player attacker, a victim that is not a player with a sheet, an off-hand swing, a held aura the sheet's numbers
- * do not hold (avoidance.ts avoidanceSheet), SPELL_AURA_IGNORE_HIT_DIRECTION (checkPlayerVictim).
+ * - **A pet victim** (S8a2 Task 5): a creature's numbers (petVictimSheet); it dodges from behind (only a player cannot, l.3049–3054); the
+ *   creature-victim miss rule (MeleeSpellMissChance l.14966–14970: 0.1 a point, past 10 points 1 + 0.4 each); its owner's resilience.
+ * Errors: a player attacker, a victim that is not a player or a pet with a sheet, an off-hand swing, a held aura the sheet's numbers
+ * do not hold (avoidance.ts avoidanceSheet), SPELL_AURA_IGNORE_HIT_DIRECTION (victimSheet).
  */
 export function creatureTable(world: World, attacker: Unit, victim: Unit, hand: Hand): MeleeTable {
   if (attacker.kind === "player") throw new Error(`${attacker.name}: creatureTable is a creature's swing at a player`);
-  if (victim.kind !== "player" || !victim.sheet) throw new Error(`${victim.name}: a creature's swing at a unit that is not a player with a sheet is not built`);
+  if ((victim.kind !== "player" && victim.kind !== "pet") || !victim.sheet) throw new Error(`${victim.name}: a creature's swing at a unit that is not a player or a pet with a sheet is not built`);
   if (hand !== 0) throw new Error(`${attacker.name}: a creature's off-hand swing is not built`);
-  const sheet = checkPlayerVictim(victim);
+  const sheet = victimSheet(world, victim);
   const creature = creatureOf(world, attacker);
   const skill = weaponSkillOf(world, attacker, hand, victim);
   const attackerMax = levelForTarget(world, attacker, victim) * 5;
@@ -319,13 +364,19 @@ export function creatureTable(world: World, attacker: Unit, victim: Unit, hand: 
   let block = Math.trunc(f(f(sheet.block) * 100));
   const expertise = expertiseOf(attacker, hand);
   const cannot = isCasting(victim) || isControlled(victim);
-  if (!hasInArc(victim, attacker, Math.PI)) { dodge = 0; parry = 0; block = 0; }
+  // Only a player cannot dodge from behind (l.3049–3054): a pet dodges a swing from behind as any creature (S8a2 Task 5).
+  const front = hasInArc(victim, attacker, Math.PI);
+  if (!front && victim.kind === "player") dodge = 0;
   else {
     dodge -= expertise;
     dodge += auraSum(attacker, AURA.MOD_COMBAT_RESULT_CHANCE, (e) => e.misc === VICTIMSTATE_DODGE) * 100;
     dodge = Math.trunc(f(dodge * auraProductF(attacker, AURA.MOD_ENEMY_DODGE)));
+    if (cannot) dodge = 0;
+  }
+  if (!front) { parry = 0; block = 0; }
+  else {
     parry -= expertise;
-    if (cannot) { dodge = 0; parry = 0; block = 0; }
+    if (cannot) { parry = 0; block = 0; }
   }
   let crushing: number | null = null;
   if (levelForTarget(world, attacker, victim) >= levelForTarget(world, victim, attacker) + 4 && !(creature.flagsExtra & NO_CRUSHING_BLOWS)) {
@@ -374,6 +425,11 @@ const ARMOR_AURAS: ReadonlySet<number> = new Set([AURA.MOD_RESISTANCE, AURA.MOD_
  * armour auras (creatureArmor, S5a4).
  */
 function armorOf(world: World, victim: Unit): number {
+  // A pet's armour is its sheet's (Guardian::UpdateArmor SS l.1228–1256): its passives and the held armour auras it folds (petSheet.ts).
+  if (victim.kind === "pet") {
+    if (!victim.sheet) throw new Error(`${victim.name}: a pet's armour without a sheet is not built`);
+    return victim.sheet.armor;
+  }
   if (victim.kind === "player") {
     if (!victim.sheet) throw new Error(`${victim.name}: a player's armour without a sheet is not built`);
     const { sheet, ...held } = victim;
@@ -615,7 +671,8 @@ export function calculateSwing(world: World, attacker: Unit, victim: Unit, hand:
   const w = weaponOfHand(attacker, hand);
   if (w.second[0] || w.second[1]) throw new Error(`${attacker.name}: a weapon's second damage (dmg_min2/max2, item ${w.entry}) is not built`);
   if (w.school !== 1) throw new Error(`${attacker.name}: a weapon of school mask ${w.school} (item ${w.entry}) is not built`);
-  const [min, max] = weaponDamageRange(sheet, w, apMultiplier(w, false), true);
+  // A pet's UNIT_FIELD_MINDAMAGE/MAXDAMAGE (CalculateDamage U l.3224–3227) are its sheet's, the happiness factor in them (SS l.1376–1398).
+  const [min, max] = attacker.kind === "pet" ? [w.minDamage, w.maxDamage] : weaponDamageRange(sheet, w, apMultiplier(w, false), true);
   let damage = range(rng, Math.trunc(min), Math.trunc(max));
   damage = meleeDamageDone(world, attacker, victim, damage, hand, null, w.school);
   damage = meleeDamageTaken(world, attacker, victim, damage, hand, null, w.school);
@@ -679,7 +736,7 @@ export function swing(world: World, attacker: Unit, victim: Unit, hand: Hand, at
     const extra: DamageExtra = { ...(r.outcome === "crit" ? { crit: true as const } : {}), ...(r.outcome === "glancing" ? { glancing: true as const } : {}), ...(r.blocked ? { blocked: r.blocked } : {}),
       ...(r.absorbed ? { absorbed: r.absorbed } : {}) };
     applyDamage(world, attacker, victim, AUTO_ATTACK, r.damage, extra);
-    if (r.damage > 0 && isAttackable(world, victim)) addDamageThreat(victim, attacker, meleeThreat(attacker, r.damage, school));
+    if (r.damage > 0 && isAttackable(world, victim)) addDamageThreat(world, victim, attacker, meleeThreat(attacker, r.damage, school));
   }
   // DealMeleeDamage's Player::CastItemCombatSpell (U l.2138–2141), before AttackerStateUpdate's procs (U l.2862–2863): procVictim
   // TAKEN_MELEE_AUTO_ATTACK, with TAKEN_DAMAGE for damage before absorbs (U l.1974–1978), the swing's hit mask (S12a2 Task 5).
@@ -714,11 +771,14 @@ function creatureHitTaken(world: World, attacker: Unit, victim: Unit, damage: nu
   return damage ? Math.trunc(f(damage * takenModifier(victim, spell?.school ?? 1))) : 0;
 }
 
-/** A creature's melee at a player (creatureTable's, the spell table's): the pair it is built for; the player's avoidance sheet (avoidance.ts). */
-function creatureAtPlayer(attacker: Unit, victim: Unit): Sheet {
-  if (attacker.kind === "player") throw new Error(`${attacker.name}: a creature's melee at a player needs a creature attacker`);
-  if (victim.kind !== "player" || !victim.sheet) throw new Error(`${victim.name}: a creature's melee at a unit that is not a player with a sheet is not built`);
-  return avoidanceSheet(victim);
+/**
+ * A creature's melee at a player or a pet (creatureTable's, the spell table's): the pairs it is built for; the player's avoidance sheet
+ * (avoidance.ts), a pet's creature numbers (petVictimSheet, S8a2 Task 5).
+ */
+function creatureAtPlayer(world: World, attacker: Unit, victim: Unit): Sheet {
+  if (attacker.kind === "player" || attacker.kind === "pet") throw new Error(`${attacker.name}: a creature's melee at a player needs a creature attacker`);
+  if ((victim.kind !== "player" && victim.kind !== "pet") || !victim.sheet) throw new Error(`${victim.name}: a creature's melee at a unit that is not a player or a pet with a sheet is not built`);
+  return victim.kind === "pet" ? petVictimSheet(world, victim) : avoidanceSheet(victim);
 }
 
 /**
@@ -737,7 +797,7 @@ function creatureAtPlayer(attacker: Unit, victim: Unit): Sheet {
  * - resilience: none (CanApplyResilience, l.1958–1966: the attacker is no player's).
  */
 export function calculateCreatureSwing(world: World, attacker: Unit, victim: Unit, base: number, rng: Rng): SwingResult {
-  const sheet = creatureAtPlayer(attacker, victim);
+  const sheet = creatureAtPlayer(world, attacker, victim);
   checkCreatureDone(attacker, victim);
   let damage = Math.max(0, Math.round(base));
   damage = creatureHitTaken(world, attacker, victim, damage, null);
@@ -1243,9 +1303,9 @@ function mechanicResistOf(victim: Unit, spell: SpellInfo): number {
  */
 export function creatureSpellHit(world: World, rng: Rng, attacker: Unit, victim: Unit, spell: SpellInfo): HitResult {
   if (hasAttr(spell, ATTR.ALWAYS_HIT)) return "hit";
-  creatureAtPlayer(attacker, victim);
+  creatureAtPlayer(world, attacker, victim);
   if (spell.cast.dmgClass !== DMG_CLASS.MELEE) throw new Error(`spell ${spell.id}: a creature's spell of damage class ${spell.cast.dmgClass} on the melee table is not built`);
-  const sheet = checkPlayerVictim(victim);
+  const sheet = victimSheet(world, victim);
   const skillDiff = weaponSkillOf(world, attacker, 0, victim) - levelForTarget(world, victim, attacker) * 5;
   const roll = range(rng, 0, 10000);
   let tmp = Math.trunc(f(creatureMissChance(attacker, victim, sheet, skillDiff, spell) * 100));
@@ -1254,7 +1314,8 @@ export function creatureSpellHit(world: World, rng: Rng, attacker: Unit, victim:
   if (hasAttr(spell, ATTR.NO_ACTIVE_DEFENSE)) return "hit";
   if (mechanicResistOf(victim, spell) > 0) throw new Error(`spell ${spell.id}: ${victim.name}'s mechanic resist (SPELL_MISS_RESIST, U l.3398–3401) is not built`);
   let canDodge = !hasAttr(spell, ATTR.NO_ATTACK_DODGE), canParry = !hasAttr(spell, ATTR.NO_ATTACK_PARRY);
-  if (!hasInArc(victim, attacker, Math.PI)) { canDodge = false; canParry = false; }
+  // From behind (l.3427–3441): no parry; no dodge for a player victim only (a pet dodges, S8a2 Task 5).
+  if (!hasInArc(victim, attacker, Math.PI)) { if (victim.kind === "player") canDodge = false; canParry = false; }
   for (const e of auraEffectsOf(attacker)) if (e.aura === AURA.IGNORE_COMBAT_RESULT && isAffected(spell, e.family, e.classMask)) {
     if (e.misc === MELEE_HIT_DODGE) canDodge = false;
     else if (e.misc === MELEE_HIT_PARRY) canParry = false;
@@ -1295,7 +1356,7 @@ export function creatureSpellHit(world: World, rng: Rng, attacker: Unit, victim:
  * class is not built.
  */
 export function creatureSpellCritChance(world: World, attacker: Unit, victim: Unit, spell: SpellInfo): number {
-  const sheet = creatureAtPlayer(attacker, victim);
+  const sheet = creatureAtPlayer(world, attacker, victim);
   if (hasAttr(spell, ATTR.CANT_CRIT)) return 0;
   if (!spell.effects.some((e) => WEAPON_EFFECTS.has(e.effect) || e.effect === EFFECT.SCHOOL_DAMAGE)) return 0;
   if (spell.cast.dmgClass === DMG_CLASS.NONE) return 0;
@@ -1337,7 +1398,7 @@ function creatureSpellBlocked(rng: Rng, attacker: Unit, victim: Unit, spell: Spe
  * - resilience: none (CanApplyResilience: the attacker is no player's).
  */
 export function creatureSpellDamageTaken(world: World, attacker: Unit, victim: Unit, spell: SpellInfo, damage: number, crit: boolean, rng: Rng): { damage: number; blocked: number } {
-  const sheet = creatureAtPlayer(attacker, victim);
+  const sheet = creatureAtPlayer(world, attacker, victim);
   const physical = (spell.school & 1) !== 0;
   if (physical && !hasAttr(spell, ATTR.IGNORE_DAMAGE_TAKEN_MODIFIERS)) damage = armorReduced(world, attacker, victim, damage, spell);
   if (spell.cast.dmgClass === DMG_CLASS.NONE) {
@@ -1399,7 +1460,7 @@ export function creatureSpellStrike(world: World, attacker: Unit, victim: Unit, 
   if ((spell.cast.dmgClass !== DMG_CLASS.MELEE && spell.cast.dmgClass !== DMG_CLASS.NONE) || !spell.effects.some((e) => WEAPON_EFFECTS.has(e.effect))
     || spell.effects.some((e) => e.effect === EFFECT.SCHOOL_DAMAGE))
     throw new Error(`spell ${spellId}: a module's spell through combat.ts strike other than weapon damage of the melee class or DAMAGE_CLASS_NONE is not built`);
-  creatureAtPlayer(attacker, victim);
+  creatureAtPlayer(world, attacker, victim);
   checkCreatureDone(attacker, victim);
   if (!victim.alive) return "miss";
   const rng = unitRng(world, attacker);

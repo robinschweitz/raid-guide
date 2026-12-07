@@ -16,6 +16,7 @@ import { checkHeldMeleeStats, checkHeldRangedStats, creatureOf, hasInArc, swing,
 import { distSq, launch } from "./cast.ts";
 import { checkNextMelee, NO_POWER } from "./castable.ts";
 import { groupRule, groupsOf, STACK_RULE } from "./stacking.ts";
+import { ownerAttacked } from "../petAI.ts";
 
 const f = Math.fround;
 
@@ -42,6 +43,11 @@ export interface MeleeState {
   next: NextMelee | null;
   /** When the ranged timer (m_attackTimer[RANGED_ATTACK]) reaches 0, exact ms (autoRepeat.ts; S8a1 Task 5). */
   ranged: number;
+  /**
+   * While a channel of SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS is active (Unit::Update's suspendRangedAttackTimer, U l.592–633; Volley, S8a2
+   * Task 13): the ms from which the ranged timer stands still (holdRangedTimer); absent otherwise.
+   */
+  rangedHeld?: number;
 }
 
 /** The timers at 0 (U l.367–369): a fresh attack's main hand swings at once (isAttackReady, Unit.h l.895: timer ≤ 0). */
@@ -50,6 +56,11 @@ export function initMelee(unit: Unit, at: number): MeleeState {
 }
 
 const isMeleeSpec = (unit: Unit): boolean => MELEE_SPECS.has(`${unit.cls}:${unit.role}`);
+/**
+ * Whether the runner keeps the unit's melee timers: a melee spec's, and a pet's (S8a2 Task 4: its BASE_ATTACK timer, the white swing of
+ * UnitAI::DoMeleeAttackIfReady, UnitAI.cpp l.41–70).
+ */
+const runsMeleeTimer = (unit: Unit): boolean => isMeleeSpec(unit) || unit.kind === "pet";
 /**
  * Whether the runner keeps the unit's ranged timer (S8a1 Task 5): a hunter with a ranged weapon, the one class whose auto-repeat spell is
  * built (autoRepeat.ts: Auto Shot). The server keeps every unit's ranged timer; nobody else's is ever read.
@@ -64,7 +75,7 @@ const stateOf = (unit: Unit): CasterState | undefined => unit.ai.caster as Caste
  * another target interrupts CURRENT_MELEE_SPELL (l.7187): the slot empties. Only a melee spec.
  */
 export function startAttack(unit: Unit, target: number, at: number): void {
-  if (!isMeleeSpec(unit)) throw new Error(`${unit.name} (${unit.cls}:${unit.role}) is not a melee spec (specs.ts MELEE_SPECS)`);
+  if (!runsMeleeTimer(unit)) throw new Error(`${unit.name} (${unit.cls}:${unit.role}) is not a melee spec (specs.ts MELEE_SPECS) nor a pet`);
   const state = stateOf(unit);
   if (!state) throw new Error(`${unit.name} attacks but is not a caster (enableCaster)`);
   const m = state.melee;
@@ -162,7 +173,7 @@ export function rescaleOnHaste(_world: World, unit: Unit, aura: Aura, applied: b
   const state = stateOf(unit);
   if (!state) return;
   // The ranged timer (hand 2) for a unit that runs one (runsRangedTimer: S8a1 Task 5), its own haste auras (192, 140, 141, 218).
-  const hands: AttackType[] = [...(isMeleeSpec(unit) ? [0, 1] as const : []), ...(runsRangedTimer(unit) ? [2] as const : [])];
+  const hands: AttackType[] = [...(runsMeleeTimer(unit) ? [0, 1] as const : []), ...(runsRangedTimer(unit) ? [2] as const : [])];
   for (const hand of hands) {
     if (!recordOf(aura.spell)?.effects.some((e) => AURA_EFFECTS.has(e.effect) && isHaste(e.aura, hand))) continue;
     const timer = hand === 0 ? state.melee.main : hand === 1 ? state.melee.off : state.melee.ranged;
@@ -183,10 +194,10 @@ auraHooks.on(rescaleOnHaste);
  */
 export function rescaleOnSheet(unit: Unit, swap: () => void, at: number): void {
   const state = stateOf(unit);
-  if (!state || (!isMeleeSpec(unit) && !runsRangedTimer(unit))) { swap(); return; }
+  if (!state || (!runsMeleeTimer(unit) && !runsRangedTimer(unit))) { swap(); return; }
   // The melee hands for a melee spec; the ranged timer for a unit that runs one (S8a1 Task 5).
   const timerOf = (h: AttackType): number | null => (h === 0 ? state.melee.main : h === 1 ? state.melee.off : state.melee.ranged);
-  const hands = ([...(isMeleeSpec(unit) ? [0, 1] as const : []), ...(runsRangedTimer(unit) ? [2] as const : [])] as AttackType[]).filter((h) => timerOf(h) !== null);
+  const hands = ([...(runsMeleeTimer(unit) ? [0, 1] as const : []), ...(runsRangedTimer(unit) ? [2] as const : [])] as AttackType[]).filter((h) => timerOf(h) !== null);
   const before = hands.map((h) => attackSpeedOf(unit, h));
   swap();
   hands.forEach((hand, n) => {
@@ -228,6 +239,7 @@ function withinBoundaryRadius(world: World, unit: Unit, victim: Unit): boolean {
 export function runSwing(world: World, unit: Unit, state: CasterState, hand: Hand, at: number): void {
   const m = state.melee;
   const victim = world.units[m.target!]!;
+  if (unit.kind === "pet") { runPetSwing(world, unit, state, victim, at); return; }
   if (!withinMeleeRange(unit, victim)) {
     if (hand === 0) m.main = at + 100; else m.off = at + 100;
     return;
@@ -243,11 +255,25 @@ export function runSwing(world: World, unit: Unit, state: CasterState, hand: Han
 }
 
 /**
+ * A pet's white swing: UnitAI::DoMeleeAttackIfReady (UnitAI.cpp l.41–70), called from PetAI::UpdateAI (PAI l.97): within melee range, an
+ * attack timer that is ready swings (AttackerStateUpdate) and is reset; no facing test (a creature turns to its victim). Out of range the
+ * timer stays ready and the pet swings at an update in range: the next step here ([I]: the server's AI update, every world tick).
+ */
+function runPetSwing(world: World, unit: Unit, state: CasterState, victim: Unit, at: number): void {
+  const m = state.melee;
+  if (!withinMeleeRange(unit, victim)) { m.main = at + world.step; return; }
+  attackerStateUpdate(world, unit, state, victim, 0, at);
+  m.main = at + swingOf(unit, 0);
+}
+
+/**
  * AttackerStateUpdate (U l.2767–2874): on the main hand, the slot's spell in place of the white hit after its
  * CheckCast(false); short of power (SPELL_FAILED_NO_POWER: runes, runic power or mana, castable.ts NO_POWER) the white hit anyway, any other failure no swing (l.2814–2840); else the white swing.
  * The slot is emptied either way (finish, or cast(true)).
  */
 function attackerStateUpdate(world: World, unit: Unit, state: CasterState, victim: Unit, hand: Hand, at: number): void {
+  // A player's melee swing tells his pets (PetAI::OwnerAttacked, U l.2796–2804; petAI.ts, S8a2 Task 6).
+  if (unit.kind === "player" && unit.pet !== undefined) ownerAttacked(world, unit, victim, at);
   const next = hand === 0 ? state.melee.next : null;
   if (next) {
     state.melee.next = null;
@@ -265,7 +291,8 @@ function attackerStateUpdate(world: World, unit: Unit, state: CasterState, victi
  * (m_casttime 0 with CalcCastTime, l.4181–4184).
  */
 export function resetSwingOnCast(unit: Unit, state: CasterState, spell: SpellInfo, ctx: CastContext, at: number): void {
-  const melee = isMeleeSpec(unit), ranged = runsRangedTimer(unit);
+  // Any unit caster's timers (S l.4179–4196: unitCaster->resetAttackTimer): a pet's too (S8a2).
+  const melee = runsMeleeTimer(unit), ranged = runsRangedTimer(unit);
   if ((!melee && !ranged) || ctx.triggered || !(spell.cast.interruptFlags & INTERRUPT_FLAG_INTERRUPT)) return;
   const castTime = ctx.castTime ?? 0;
   if (!castTime && hasAttr(spell, ATTR.DOESNT_RESET_SWING_TIMER_IF_INSTANT)) return;
@@ -281,12 +308,29 @@ export function resetSwingOnCast(unit: Unit, state: CasterState, spell: SpellInf
 
 /**
  * Unit::Update's suspension (U l.588–633): a player's current spell with SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS stops the melee timers while it
- * is cast, and the ranged timer too while its channel is active. A runner melee spec's melee timers under such a cast are not built (no
- * melee kit has one); a 0x20000 channel (Volley 58434) is not built (S8a2). Otherwise it suspends nothing the runner keeps: the hunter has
- * no melee swing (MELEE_SPECS) and his ranged timer runs on (S8a1 Task 4).
+ * is cast, and the ranged timer too while its channel is active (holdRangedTimer, releaseRangedTimer; Volley 58434, S8a2 Task 13). A runner
+ * melee spec's melee timers under such a cast are not built (no melee kit has one). Otherwise it suspends nothing the runner keeps: the
+ * hunter has no melee swing (MELEE_SPECS).
  */
-export function checkCombatTimers(unit: Unit, spell: SpellInfo, channel: boolean): void {
+export function checkCombatTimers(unit: Unit, spell: SpellInfo, _channel: boolean): void {
   if (!hasAttr(spell, ATTR.DO_NOT_RESET_COMBAT_TIMERS)) return;
-  if (channel) throw new Error(`spell ${spell.id}: a channel that holds the ranged timer (SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS, U l.588–633) is not built (S8a2)`);
-  if (isMeleeSpec(unit)) throw new Error(`spell ${spell.id}: a cast that suspends a melee spec's swing timers (SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS, U l.588–633) is not built`);
+  if (runsMeleeTimer(unit)) throw new Error(`spell ${spell.id}: a cast that suspends a melee spec's swing timers (SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS, U l.588–633) is not built`);
+}
+
+/**
+ * The channel of a SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS spell becomes active at `at` (SendChannelStart's UNIT_CHANNEL_SPELL: IsChannelActive,
+ * U l.601–604): from then the ranged timer stands still (suspendRangedAttackTimer, U l.627–633). A timer already at 0 stays ready (the
+ * channel does not block Auto Shot, IsNonMeleeSpellCast U l.4061, l.4069).
+ */
+export function holdRangedTimer(state: { melee: MeleeState }, spell: SpellInfo, at: number): void {
+  if (!hasAttr(spell, ATTR.DO_NOT_RESET_COMBAT_TIMERS)) return;
+  state.melee.rangedHeld = at;
+}
+
+/** The channel ends at `at` (finished, cancelled or lost): a timer that stood still since the hold runs on by the time held. */
+export function releaseRangedTimer(state: { melee: MeleeState }, at: number): void {
+  const held = state.melee.rangedHeld;
+  if (held === undefined) return;
+  if (state.melee.ranged > held) state.melee.ranged += at - held;
+  delete state.melee.rangedHeld;
 }

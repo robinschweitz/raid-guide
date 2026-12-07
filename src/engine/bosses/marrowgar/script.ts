@@ -9,9 +9,10 @@ import { is25, isHeroic } from "../../types.ts";
 import { schedule, cancel, due } from "../../timers.ts";
 import { next, shuffle } from "../../rng.ts";
 import { angleTo, dist, offset, type Vec } from "../../geometry.ts";
-import { addAura, addThreat, aggroRange, dealDamage, expireAuras, hasAura, kill, removeAura, strike, threatUpdates, victim } from "../../combat.ts";
+import { addAura, addThreat, ENGAGE, aggroRange, dealDamage, expireAuras, hasAura, kill, removeAura, strike, threatUpdates, victim } from "../../combat.ts";
 import { movePoint, movement, stopMoving } from "../../movement.ts";
 import { endCast, melee, startCast, updateVictim } from "../../creature.ts";
+import { raidUnits, zoneUnits } from "../../pet.ts";
 
 export const MARROWGAR = {
   entry: 36612,
@@ -99,8 +100,8 @@ export function engage(world: World, boss: Unit, by: Unit, start = "pull"): void
   if (ai.engaged) return;
   ai.engaged = true;
   world.combatStart = world.time;
-  addThreat(boss, by, 1);
-  for (const unit of inWorld(world)) if (unit.kind === "player" && unit.alive) addThreat(boss, unit, 0); // DoZoneInCombat
+  addThreat(boss, by, 1, ENGAGE);
+  for (const unit of zoneUnits(world)) addThreat(boss, unit, 0); // DoZoneInCombat (l.135; CAI l.142–158: each player, then its pet)
   const t = world.time, rng = world.rng, timers = ai.timers;
   schedule(timers, rng, t, EVENT_ENABLE_BONE_SLICE, 10000);
   if (start === "spikes") schedule(timers, rng, t, EVENT_SPELL_BONE_SPIKE_GRAVEYARD, 5000);
@@ -119,6 +120,12 @@ export const stormCharges = (boss: Unit): number => state(boss).stormCharges;
 export const chargeTarget = (boss: Unit): number | null => state(boss).chargeTarget;
 
 const players = (world: World): Unit[] => inWorld(world).filter((u) => u.kind === "player" && u.alive);
+/**
+ * The living units an area spell of his reaches and his aggro sees (S8a2 Task 5): the raid's players and their pets (pet.ts raidUnits). His
+ * script's own player lists stay players: BoneStormMoveTargetSelector (l.75–98: IsPlayer), Coldflame's SelectTarget(…, true, …) (l.487–497:
+ * playerOnly), Bone Spike Graveyard's map players (l.537–571).
+ */
+const units = (world: World): Unit[] => raidUnits(world).filter((u) => u.alive);
 
 /** BoneStormMoveTargetSelector (l.75–98): players within 175 yd, west of the gate, not his victim. */
 function stormTarget(world: World, boss: Unit): Unit | null {
@@ -275,7 +282,7 @@ function swing(world: World, boss: Unit, target: Unit): void {
   const berserk = hasAura(boss, S.berserk) ? 6 : 1;
   if (ai.boneSlice) {
     // 200 % weapon damage on up to two targets within 5 yd of the victim, split between them (l.636–647).
-    const hit = players(world).filter((p) => dist(p.pos, target.pos) <= 5).sort((a, b) => dist(a.pos, target.pos) - dist(b.pos, target.pos) || a.id - b.id).slice(0, 2);
+    const hit = units(world).filter((p) => dist(p.pos, target.pos) <= 5).sort((a, b) => dist(a.pos, target.pos) - dist(b.pos, target.pos) || a.id - b.id).slice(0, 2);
     ai.lastSliceTargets = hit.map((p) => p.id);
     emit(world, { e: "spell", unit: boss.id, spell: S.boneSlice, target: target.id });
     // [I] Bone Slice rolled on the attack table like a swing (a melee spell can be dodged, parried, blocked).
@@ -306,7 +313,7 @@ export const marrowgarAI: System = (world) => {
       // first, or comes within his aggro range (Creature::GetAggroRange, centre to centre).
       if (!world.run || world.run.counting) continue;
       const attacker = victim(world, boss);
-      const near = players(world).find((p) => dist(p.pos, boss.pos) <= aggroRange(boss, p));
+      const near = units(world).find((p) => dist(p.pos, boss.pos) <= aggroRange(boss, p));
       const by = attacker !== null ? world.units[attacker]! : near;
       if (!by) continue;
       engage(world, boss, by, world.run.start);
@@ -332,7 +339,7 @@ export const marrowgarAI: System = (world) => {
       // The aura's periodic trigger (69076 → 69075 every 2 s), weaker with distance (l.612–618).
       if (ai.stormTickAt !== undefined && world.time >= ai.stormTickAt) {
         ai.stormTickAt += 2000;
-        for (const p of players(world)) {
+        for (const p of units(world)) {
           const d = dist(p.pos, boss.pos);
           if (d > 100) continue;
           dealDamage(world, boss, p, S.boneStormDamage, 6000 / Math.max(Math.sqrt(Math.max(d - 9, 0)), 1));
@@ -364,7 +371,7 @@ export const marrowgarHazards: System = (world) => {
         if (world.time >= ai.nextTick && ai.nextTick <= ai.until) {
           ai.nextTick += 1000;
           const source = world.units[ai.source]!;
-          for (const p of players(world)) if (dist(p.pos, unit.pos) <= 3) dealDamage(world, source, p, S.coldflameDamage, 6000);
+          for (const p of units(world)) if (dist(p.pos, unit.pos) <= 3) dealDamage(world, source, p, S.coldflameDamage, 6000);
         }
         if (world.time >= ai.until) despawn(world, unit);
       }

@@ -112,13 +112,33 @@ const D = data as unknown as {
   sameEffectSharedMisc?: Record<string, [number, number][]>; sameEffectTies?: Record<string, Record<string, [number, number][]>>; firstRanks?: Record<string, number>;
   /** spell_linked_spell's aura links (type 2) of the exported spells (tools/character-data.ts). */
   auraLinks?: Record<string, number[]>;
+  /** spell_pet_auras rows by spell (S8a2 Task 10): its effect, the pet entry (0: any) and the aura the pet casts at itself. */
+  petAuras?: Record<string, { effect: number; pet: number; aura: number }[]>;
   /** spell_linked_spell's type 0 rows of the exported spells: cast links by the casting spell, remove links by the removed aura. */
   castLinks?: Record<string, number[]>; removeLinks?: Record<string, number[]>;
   /** Stage S5a1 Task 4: the provider table by "class:role" (tools/character-data.ts). */
   providers?: Record<string, Provision[]>; deferred?: Record<string, ProvisionNote[]>; notBuilt?: Record<string, ProvisionNote[]>; choices?: Record<string, ProvisionChoice[]>;
   /** The premades' talents and glyphs by "class:role" (sheet.ts reads the same). */
   specs: Record<string, { talents: number[]; glyphs: number[] }>;
+  /** The pets by kind (S8a2 Task 1: tools/character-data.ts from specs.ts PET_KINDS). */
+  pets?: Record<string, PetData>;
 };
+
+/**
+ * A pet kind's data at level 80 (S8a2 Task 1; tools/character-data.ts): pet_levelstats (health, armour, the create stats; Guardian::InitStatsForLevel
+ * PET l.1152–1177), the run speed rate (l.1112–1115), the attack time (l.1131–1137), the weapon damage (l.1206–1210); its level-up spells (highest
+ * ranks), its family's passives, its talents (the premade link's spells), the spells it does not autocast (specs.ts PET_KINDS) and its combat reach.
+ */
+export interface PetData {
+  family: number; levelStats: { health: number; armor: number; stats: number[] }; speedRate: number; attackTime: number; damage: [number, number];
+  spells: number[]; passives: number[]; talents: number[]; autocastOff: number[]; combatReach: number;
+}
+/** A pet kind's data (characters.json `pets`); an unknown kind is an error. */
+export function petDataOf(kind: string): PetData {
+  const pet = D.pets?.[kind];
+  if (!pet) throw new Error(`pet kind ${kind}: not in characters.json pets (specs.ts PET_KINDS; run node tools/character-data.ts)`);
+  return pet;
+}
 /** A CONDITION_SOURCE_TYPE_SPELL_PROC row (ConditionMgr: ConditionTarget 0 the actor, 1 the action target, SA l.2325). */
 export interface ProcCondition { target: number; type: number; value1: number; value2: number; negative: boolean; elseGroup: number }
 /** The spell's proc conditions (SA l.2323–2327), none for most. */
@@ -150,7 +170,7 @@ export const WEAPON_EFFECTS: ReadonlySet<number> = new Set([EFFECT.WEAPON_DAMAGE
  * Powers (SharedDefines.h l.257–266): what Spell.dbc's PowerType names; a Death Knight's unit power is its runic power.
  * POWER_HEALTH 0xFFFFFFFE (−2): the health is the cost (SI l.2853–2856).
  */
-export const POWER = { MANA: 0, RUNE: 5, RUNIC_POWER: 6, HEALTH: -2 } as const;
+export const POWER = { MANA: 0, FOCUS: 2, RUNE: 5, RUNIC_POWER: 6, HEALTH: -2 } as const;
 /** SpellPreventionType (SharedDefines.h l.1555–1560). */
 export const PREVENTION = { SILENCE: 1, PACIFY: 2 } as const;
 /**
@@ -158,7 +178,7 @@ export const PREVENTION = { SILENCE: 1, PACIFY: 2 } as const;
  * APPLY_AREA_AURA_PARTY 35 and _RAID 65: the part of SpellEffectInfo::IsUnitOwnedAuraEffect (SI l.378–388,
  * 404–407) that the player kits use. The sheet and the runner read the same set.
  */
-export const AURA_EFFECTS: ReadonlySet<number> = new Set([EFFECT.APPLY_AURA, 35, 65]);
+export const AURA_EFFECTS: ReadonlySet<number> = new Set([EFFECT.APPLY_AURA, 35, 65, 119]);
 /** SpellDmgClass. */
 export const DMG_CLASS = { NONE: 0, MAGIC: 1, MELEE: 2, RANGED: 3 } as const;
 /**
@@ -454,6 +474,14 @@ export function firstRankOf(id: number): number {
  * GetSpellLinked(id + SPELL_LINK_AURA), in the table's order. A positive id is an aura the applied aura's caster adds to its holder, a
  * negative one an immunity to that spell id (Aura::HandleAuraSpecificMods SA l.1364–1402). An export without the map is an error.
  */
+/**
+ * spell_pet_auras of a spell (SpellMgr::GetPetAura SM l.1004–1012, LoadSpellPetAuras l.2476–2534): per DUMMY effect, the aura a player's pet
+ * casts at itself while he holds the spell (Unit::AddPetAura U l.13384–13394, Pet::CastPetAuras PET l.2388–2408).
+ */
+export function petAurasOf(id: number): readonly { effect: number; pet: number; aura: number }[] {
+  if (!D.petAuras) throw new Error("characters.json has no petAuras (run node tools/character-data.ts)");
+  return D.petAuras[id] ?? [];
+}
 export function auraLinksOf(id: number): readonly number[] {
   if (!D.auraLinks) throw new Error("characters.json has no auraLinks (run node tools/character-data.ts)");
   return D.auraLinks[id] ?? [];

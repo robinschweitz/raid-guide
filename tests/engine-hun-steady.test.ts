@@ -9,7 +9,7 @@ import { castTimeOf, damageDone } from "../src/engine/spells/damage.ts";
 import { steadyShotBonus } from "../src/engine/spells/melee.ts";
 import { checkCombatTimers } from "../src/engine/spells/swing.ts";
 import { eventsOf } from "../src/engine/stream.ts";
-import { castSequence } from "./dk-helpers.ts";
+import { castSequence, dkLab } from "./dk-helpers.ts";
 import { drawFor, scripted } from "./scripted-rng.ts";
 import { hunterLab } from "./hunter-helpers.ts";
 
@@ -52,7 +52,9 @@ test("a Steady Shot cast starts, lasts its cast time, and hits (0x20000 no longe
   assert.equal(casterState(l.hunter)!.casting, null);
 });
 
-test("a 0x20000 channel (Volley, S8a2) is not built: the error names U l.588–633", () => {
+test("a 0x20000 channel holds the hunter's ranged timer (Volley, S8a2 Task 13: tests/engine-hun-volley.test.ts); a melee spec's swing timers under one are not built", () => {
   const l = hunterLab();
-  assert.throws(() => checkCombatTimers(l.hunter, spellInfo(STEADY), true), /U l\.588–633/);
+  assert.doesNotThrow(() => checkCombatTimers(l.hunter, spellInfo(STEADY), true));
+  const { dk } = dkLab();
+  assert.throws(() => checkCombatTimers(dk, spellInfo(STEADY), false), /U l\.588–633/);
 });

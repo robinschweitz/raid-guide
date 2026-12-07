@@ -27,7 +27,8 @@ const AUTO_ATTACK = 6603;
 /** The lab's buffs: Righteous Fury and the seal, as the captures hold them (specs.ts paladin:tank self). */
 const LAB_BUFFS = [25780, 31801];
 
-/** Avenger's Shield is left out: Shield of the Templar's silence 63529 on the dummy is not built (auras.ts refuses MOD_SILENCE there). */
+/** Avenger's Shield is left out: Shield of the Templar's silence 63529 on the dummy was not built when the program was set (S8a2 Task 12
+ * builds MOD_SILENCE on a module unit; the program is unchanged). */
 const PROGRAM = [
   SPELL.holyShield, SPELL.shieldOfRighteousness, SPELL.judgementOfWisdom, SPELL.hammerOfTheRighteous, SPELL.consecration,
   SPELL.shieldOfRighteousness, SPELL.sacredShield, SPELL.hammerOfTheRighteous, SPELL.divinePlea, SPELL.shieldOfRighteousness,

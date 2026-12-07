@@ -1,5 +1,5 @@
 // Friendly targets (stage S3a1): the raid of a run is every player unit of the world (scenario.ts builds one raid from the playbook; no
-// pets, no second group). IsInRaidWith is that; IsInPartyWith is the same raid subgroup (Unit.group, scenario.ts). IsValidAssistTarget
+// second group) and their pets (S8a2 Task 5: a pet's raid and party are its owner's, GetCharmerOrOwnerOrSelf). IsInRaidWith is that; IsInPartyWith is the same raid subgroup (Unit.group, scenario.ts). IsValidAssistTarget
 // (Object.cpp, WorldObject::_IsValidAssistTarget) for the raid's players: a player of the raid, not hostile; the dead are the caller's
 // check (CheckTarget SI l.1806–1807). The friendly maximum range: GetSpellMaxRangeForTarget (O l.3974–3986).
 
@@ -11,11 +11,16 @@ import { pointDistSq } from "./area.ts";
 
 const f = Math.fround;
 
-/** Unit::IsInRaidWith: both players of the world's one raid (a unit with itself too). */
-export const isInRaidWith = (a: Unit, b: Unit): boolean => a.kind === "player" && b.kind === "player";
+/**
+ * A unit of the raid's side: a player, or a player's pet (S8a2 Task 5; pet.ts summonPet makes only a player's). Unit::IsInRaidWith
+ * (U l.14758–14778) compares GetCharmerOrOwnerOrSelf, so a pet is in raid with its owner's raid.
+ */
+const raidSide = (u: Unit): boolean => u.kind === "player" || (u.kind === "pet" && u.owner !== undefined);
+/** Unit::IsInRaidWith: both of the world's one raid, its players and their pets (a unit with itself too). */
+export const isInRaidWith = (a: Unit, b: Unit): boolean => raidSide(a) && raidSide(b);
 
-/** Player::GetGroup: a player is in the world's raid when the world holds another player (scenario.ts builds one raid). */
-export const inGroup = (world: World, unit: Unit): boolean => unit.kind === "player" && inWorld(world).some((u) => u !== unit && isInRaidWith(unit, u));
+/** Player::GetGroup: a player is in the world's raid when the world holds another player (scenario.ts builds one raid); a pet has no group. */
+export const inGroup = (world: World, unit: Unit): boolean => unit.kind === "player" && inWorld(world).some((u) => u !== unit && u.kind === "player");
 
 /** Unit::IsInPartyWith: the same raid subgroup (Group::SameSubGroup); a unit with itself. Units without a group: an error. */
 export function isInPartyWith(a: Unit, b: Unit): boolean {
@@ -70,7 +75,7 @@ export const minRangeFor = (caster: Unit, target: Unit, spell: SpellInfo): numbe
 
 /**
  * Acore::MostHPMissingGroupInRange (GN l.1538–1586) with UnitLastSearcher, for HandleRaidProcFromChargeWithValueAuraProc's jump (SAE l.7073–7076;
- * S7a2 Task 2): not `obj`; a player (a player's pet: none in a run) in its group (Group::IsMember, l.1568–1569: the whole raid, isInRaidWith
+ * S7a2 Task 2): not `obj`; a player or a player's pet (l.1552–1561; S8a2 Task 5) in its group (Group::IsMember, l.1568–1569: the whole raid, isInRaidWith
  * [Fable, 6 Dec 2026, correction 2]); alive, not hostile (IsHostileTo: among the raid's players the charm's reaction, as isValidAssistTarget
  * reads it), within IsWithinDistInMap(u, range) (O l.1386–1389 with its defaults: 3D, both object sizes, the combat reaches, strictly below,
  * l.1261–1293); missing at least `hp` and at least the best so far (`>=`, l.1572–1576), so among equals the last in raid order (unit id)
@@ -80,7 +85,7 @@ export function mostHpMissingInRaid(world: World, obj: Unit, range: number, hp: 
   let best: Unit | null = null, bestMissing = hp;
   const from = { x: obj.pos.x, y: obj.pos.y, ...(obj.z !== undefined ? { z: obj.z } : {}) };
   for (const u of inWorld(world)) {
-    if (u === obj || u.kind !== "player" || !isInRaidWith(obj, u)) continue;
+    if (u === obj || !isInRaidWith(obj, u)) continue;
     if (!u.alive || !isValidAssistTarget(world, obj, u)) continue;
     const max = f(f(f(range) + f(obj.combatReach)) + f(u.combatReach));
     if (!(pointDistSq(from, u.pos, u.z, `${obj.name} and ${u.name}`) < f(max * max))) continue;

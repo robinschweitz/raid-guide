@@ -7,6 +7,7 @@ import type { Aura, Periodic, Unit, World } from "../types.ts";
 import { emit } from "../world.ts";
 import { unitRng, type Rng } from "../rng.ts";
 import { removeAuraEntry } from "../combat.ts";
+import { silenceApplied } from "../creature.ts";
 import { ATTR, AURA_EFFECTS, auraLinksOf, EFFECT, firstRankOf, hasAttr, procOf, recordOf, scriptNamesOf, spellInfo, type EffectData, type SpellInfo } from "./data.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "./spellSpecific.ts";
 import { applyModF, auraEffectsOf, auraKey, AURA, isAffected, OP, type AuraEffectView, type CastContext } from "./mods.ts";
@@ -146,6 +147,9 @@ export function auraDurations(caster: Unit, spell: SpellInfo, ctx?: CastContext,
   return { max, duration: glyph ? 0 : max };
 }
 
+/** SPELL_AURA_MOD_SILENCE (SpellAuraDefines.h l.90). */
+const MOD_SILENCE = 27;
+
 export function applyAura(world: World, caster: Unit, target: Unit, spell: SpellInfo, at: number, rng: Rng, opts: ApplyOptions = {}): Aura {
   const { ctx, amounts } = opts;
   const casterAuras = auraEffectsOf(caster);
@@ -157,9 +161,6 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   if (effectMask === 0) throw new Error(`spell ${spell.id}: an aura on ${target.name} with none of its effects in the mask`);
   // A stun that lands (MOD_STUN 12: Holy Wrath's at a unit not immune to it; S6a Task 7): a stunned unit's AI, swings and casts are not built.
   if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === 12)) throw new Error(`spell ${spell.id}: a stun on ${target.name} (MOD_STUN, UNIT_STATE_STUNNED) is not built`);
-  // A silence that lands (MOD_SILENCE 27: Shield of the Templar's 63529 at a unit not immune to it; S6a Task 11): a silenced unit's casts
-  // (UNIT_FLAG_SILENCED, HandleAuraModSilence SAE l.3167) are not built in the boss modules' AIs. The bosses are immune (Task 7).
-  if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === 27)) throw new Error(`spell ${spell.id}: a silence on ${target.name} (MOD_SILENCE, UNIT_FLAG_SILENCED) is not built`);
   if (casterAuras.some((x) => x.aura === PERIODIC_HASTE && isAffected(spell, x.family, x.classMask)))
     throw new Error(`spell ${spell.id}: the PERIODIC_HASTE aura (S l.3308, SAE l.650) is not built in the runner`);
   // SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC: the duration (S l.3307–3309) and each amplitude (SAE l.645–653) times
@@ -225,6 +226,11 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
         const runes = casterState(target)?.runes;
         if (target.kind === "player" && target.cls === "deathknight" && runes) convertRunesByAura(world, target, runes, auraKey(target.id, held), false, e, held.amounts![e.i]!, at);
       }
+      // HandleAuraDummy's apply (SAE l.5192–5420; auraDummy.ts: Kill Command's 34026, S8a2 Task 9).
+      if (AURA_EFFECTS.has(e.effect) && e.aura === AURA.DUMMY) auraHooks.dummyApplied(world, caster, target, held, e.i, at);
+      // HandleAuraModSilence's apply (SAE l.3174–3185; S8a2 Task 12: Silencing Shot's 34490, Shield of the Templar's 63529): a module's cast of
+      // PreventionType SILENCE under way ends; creature.ts startCast refuses one while the silence is held.
+      if (AURA_EFFECTS.has(e.effect) && e.aura === MOD_SILENCE) silenceApplied(world, target, caster, at);
       for (const name of scriptNamesOf(spell.id)) {
         const hook = auraScripts[name]?.afterApply?.[e.i];
         if (hook) inScript(name, () => hook(world, target, held, at));
@@ -360,15 +366,27 @@ function calculateAmounts(world: World, caster: Unit, target: Unit, spell: Spell
 }
 
 /**
- * Aura::ModStackAmount(−removed, AURA_REMOVE_BY_ENEMY_SPELL) of a dispel (SA l.1083–1113): at 0 or below the aura goes (mode "enemySpell");
+ * Aura::ModStackAmount(−removed, AURA_REMOVE_BY_ENEMY_SPELL) of a dispel (SA l.1083–1113), or with another `mode` (Kill Command's
+ * RemoveAuraFromStack and ModStackAmount(−1), AURA_REMOVE_BY_DEFAULT, HUN l.1556–1561; S8a2 Task 9): at 0 or below the aura goes (`mode`);
  * else no refresh (the stacks fall, l.1100), SetStackAmount (SA l.1048–1078): each effect's amount recalculated with the caster now
  * (ChangeAmount(CalculateAmount): a periodic's amount and old amount, its timer, tick count and crit chance kept, SAE l.713–745), the aura
  * event with the stacks, and the restack listeners (hooks.ts auraHooks.restacked). Without its caster SetStackAmount scales the amounts
  * (l.1054–1062): not built.
  */
-export function reduceStacks(world: World, holder: Unit, aura: Aura, removed: number, at: number): void {
+export function reduceStacks(world: World, holder: Unit, aura: Aura, removed: number, at: number, mode: RemoveMode = "enemySpell"): void {
   const left = (aura.stacks ?? 1) - removed;
-  if (left <= 0) { removeAuraEntry(world, holder, aura, "enemySpell", at); return; }
+  if (left <= 0) { removeAuraEntry(world, holder, aura, mode, at); return; }
+  setStackAmount(world, holder, aura, left, at);
+}
+
+/**
+ * Aura::SetStackAmount (SA l.1048–1078) with the caster present: the stacks set (above the record's StackAmount too: the server's callers set
+ * it by hand, SAE l.5236–5240), each effect's amount recalculated with the caster now, the aura event with the stacks, the restack listeners.
+ * Its HandleAuraSpecificMods calls (l.1066–1068, l.1074–1076) are not made: no built case of specificMods.ts reads a restack. No refresh: the
+ * duration and the charges stay (ModStackAmount's refresh, SA l.1103–1113, is applyAura's).
+ */
+export function setStackAmount(world: World, holder: Unit, aura: Aura, stacks: number, at: number): void {
+  const left = stacks;
   const caster = world.units[aura.source];
   if (!caster) throw new Error(`aura ${aura.spell} on ${holder.name}: SetStackAmount without its caster (SA l.1054–1062) is not built`);
   if (aura.max === undefined) throw new Error(`aura ${aura.spell} on ${holder.name}: not a runner aura (no maximum duration)`);

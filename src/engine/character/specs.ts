@@ -26,7 +26,25 @@ export interface SpecDef {
    * enableCaster applies each as her own cast aura; a model's sheet keeps them in `self` as before.
    */
   held?: readonly number[];
+  /** Its pet's kind (PET_KINDS), summoned beside a runner (S8a2: the hunter's wolf); absent: none. */
+  pet?: string;
 }
+
+/**
+ * A pet kind's data (S8a2 Task 1), read by tools/character-data.ts into characters.json `pets`:
+ * - `family`: its CreatureFamily.dbc row (CREATURE_FAMILY_WOLF 1): skill lines, talent type;
+ * - `levelStats`: pet_levelstats' creature_entry (Guardian::InitStatsForLevel PET l.1117: 1 for every HUNTER_PET);
+ * - `talentLink`: mod-playerbots' premade pet link (PlayerbotFactory::InitPetTalents; the 16 points of a level-80 pet,
+ *   Pet::GetMaxTalentPointsForLevel PET l.2263–2273: (80 − 16) / 4) [Fable, 7 Dec 2026, Q1];
+ * - `autocastOff`: the known non-passive spells it does not autocast (data beside the premade, so the owner can change it [Fable,
+ *   7 Dec 2026, Q2]): PB's own list (Cower 1742, PB PetsAction.cpp l.41–47, which TogglePetSpellAutoCastAction l.342–400 switches off;
+ *   PlayerbotFactory::InitPet l.1613–1627 switches every other non-passive spell on) and Growl 61676, ours [the guides: a raid pet does not
+ *   taunt the boss; a deviation from PB].
+ */
+export interface PetKind { family: number; levelStats: number; talentLink: string; autocastOff: readonly number[] }
+export const PET_KINDS: Readonly<Record<string, PetKind>> = {
+  wolf: { family: 1, levelStats: 1, talentLink: "PremadeHunterPetLink.0.16", autocastOff: [1742, 61676] },
+};
 
 /** Each class and role's spec (raid.ts CLASS_ROLES has the pairs). */
 export const SPECS: Readonly<Record<string, SpecDef>> = {
@@ -37,7 +55,7 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   "paladin:melee": { spec: "retribution", premade: 2, self: [] },
   // Aspect of the Dragonhawk, held on a runner (S8a1 Task 10, Inner Fire's pattern): Viper can replace it and it can come back. Track
   // Undead, held from the build too (S8a1 Task 15) [Fable, 6 Dec 2026, Q13]: every trained boss is undead (creature_template type 6).
-  "hunter:hunter": { spec: "marksmanship", premade: 1, self: [61847, 19884], held: [61847, 19884] },
+  "hunter:hunter": { spec: "marksmanship", premade: 1, self: [61847, 19884], held: [61847, 19884], pet: "wolf" },
   "rogue:melee": { spec: "combat", premade: 1, self: [] },
   "priest:healer": { spec: "discipline", premade: 0, self: [48168], held: [48168] }, // Inner Fire, held on a runner (S7a2 Task 10)
   "priest:ranged": { spec: "shadow", premade: 2, self: [48168, 15473] },   // Inner Fire, Shadowform
@@ -215,8 +233,9 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // The Marksmanship Hunter (S8a1, docs/superpowers/plans/2026-12-07-hunter-s8a1.md), grown task by task: Auto Shot 75 (Task 1), Aimed Shot 49050 (Task 3), Steady Shot 49052
   // (Task 4), Arcane Shot 49045, Multi-Shot 49048, Kill Shot 61006 (Task 6), Serpent Sting 49001 (Task 8), Hunter's Mark 53338 (Task 9),
   // Aspect of the Dragonhawk 61847 and Aspect of the Viper 34074 (Task 10), Rapid Fire 3045 and Readiness 23989 (Task 11), Chimera Shot
-  // 53209 (Task 14), Track Undead 19884 (Task 15). Ocnan stays on the model until S8c1.
-  "hunter:hunter": [75, 49050, 49052, 49045, 49048, 61006, 49001, 53338, 61847, 34074, 3045, 23989, 53209, 19884],
+  // 53209 (Task 14), Track Undead 19884 (Task 15). Ocnan stays on the model until S8c1. S8a2 (docs/superpowers/plans/2026-12-07-hunter-s8a2.md):
+  // Kill Command 34026 (Task 9), Misdirection 34477 (Task 11), Silencing Shot 34490 (Task 12), Volley 58434 (Task 13).
+  "hunter:hunter": [75, 49050, 49052, 49045, 49048, 61006, 49001, 53338, 61847, 34074, 3045, 23989, 53209, 19884, 34026, 34477, 34490, 58434],
 };
 
 /**

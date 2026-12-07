@@ -77,7 +77,7 @@ S8a1 reads each glyph's amount from its record.
 | Talent | Record and rule |
 | --- | --- |
 | 19556 Improved Aspect of the Hawk | two ADD_FLAT_MODIFIER (107) effects, misc 18 and 8; Hawk/Dragonhawk proc 6150 Quick Shots (spell_proc −13165, SP 2026_02_18_01 l.603) |
-| 35030 Focused Fire | S8a1 reads it |
+| 35030 Focused Fire | spell_pet_auras (35030, 0, 0, 35061): the pet casts 35061 at itself, APPLY_AREA_AURA_PET 119, MOD_DAMAGE_PERCENT_DONE +2 % all schools, held by the pet and reaching its owner within 100 yd (SA l.2967–2975); effect 1 (DUMMY 20 on Kill Command's class mask) has no reader in AzerothCore: inert [corrected in S8a2, Fable 7 Dec 2026] |
 | 53622 Focused Aim | S8a1 reads it |
 | 19431 Lethal Shots | S8a1 reads it |
 | 34484 Careful Aim | S8a1 reads it |
@@ -172,7 +172,8 @@ The shots and stings above, their talents, glyphs and spell_proc rows as in the 
 - **Piercing Shots** (HUN l.1622–1661): 30 % of the crit's damage spread over 63468's ticks, added to a running bleed
   (CastDelayedSpellWithPeriodicAmount).
 - **Kill Command** (HUN l.1523–1544, needs a pet; SAE l.5224–5243): the hunter gains 34027 with 3 stacks and no charges
-  (SIC l.685–688), +20 % to the pet's special attacks' damage and crit (ADD_PCT_MODIFIER, misc 0 and 22); the pet gains 58914,
+  (SIC l.685–688), +20 % a stack to the pet's special attacks' damage and periodic damage (ADD_PCT_MODIFIER, SPELLMOD_DAMAGE misc 0 and
+  SPELLMOD_DOT misc 22, not crit [corrected in S8a2, Fable 7 Dec 2026]); the pet gains 58914,
   3 stacks; each pet special consumes one stack. The script name for 34026 was moved by SP 2026_02_28_01; the final state is
   `spell_hun_kill_command`.
 - **Misdirection** (HUN l.885–937): 34477 on a friendly target; the hunter's next three attacks within 30 s redirect 100 % of
@@ -231,7 +232,10 @@ and swing timer:
 - **PetAI** (PAI l.148 UpdateAI, l.472 OwnerAttacked, l.493–560 SelectNextTarget, l.627 DoAttack): the pet attacks what the owner
   attacks, chases it, and casts its autocast spells when they are ready. PB sets every non-passive pet spell to autocast
   (PB PlayerbotFactory::InitPet, l.1496–1627). PetAI moves the pet; playbooks do not place it [Fable, 6 Dec 2026, Q3].
-- **Talents:** the premade link `PremadeHunterPetLink` ferocity 0.20 = `2100003130103010122` (PBC l.1946–1953) only
+- **Wild Hunt** 62758/62762 needs SpellInfoCorrections l.624–625 (its effects become APPLY_AURA DUMMY, so the scaling scripts'
+  GetDummyAuraEffect(SPELLFAMILY_PET, 3748, …) find them): the stamina share AddPct(45, 20) = 54 %, the AP share AddPct(22, 15) = 25 %
+  (HUN l.189–215) [corrected in S8a2, Fable 7 Dec 2026].
+- **Talents:** the premade link `PremadeHunterPetLink` ferocity 0.16 = `2100003130003010101` (PBC l.1946; a level-80 pet has 16 points without Beast Mastery; the 0.20 link was corrected in S8a2, Fable 7 Dec 2026, Q1) only
   [Fable, 6 Dec 2026, Q2]. S8a2 lists what it gives (Call of the Wild only if the link holds it).
 - **In the raid** [Fable, 6 Dec 2026, Q3]: the pet is a raid unit for boss targeting, AoE and cleave. For heals the healers
   follow PB's `PartyMemberToHeal` as written, pets included or not as that code decides; no priority of ours. The pet has its own

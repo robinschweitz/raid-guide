@@ -895,7 +895,7 @@ function priThreatEvents(c: Case): PriThreatEvent[] {
         // A killing blow adds none (DealDamage's AddThreat is in the surviving branch, U l.1262–1280).
         if (damage.overkill > 0) continue;
         const x = units.find((u) => u.g === damage.target)!;
-        addDamageThreat(x.u, pri, damage.damage);
+        addDamageThreat(view.world, x.u, pri, damage.damage);
       } else if (go && d.spell === SHOOT.spell) {
         const hits = (d.hits ?? []).filter((g) => npcs.includes(g));
         const n = (d.hits ?? []).length + (d.misses ?? []).length;

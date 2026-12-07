@@ -39,7 +39,8 @@ export function taunt(world: World, caster: Unit, target: Unit, spell = 0, at = 
   target.threat.forEach((v, id) => { if (v !== undefined && world.units[id]?.alive) threats.push(v); });
   if (!threats.length) return;
   const highest = Math.max(...threats);
-  addThreat(target, caster, highest - (target.threat[caster.id] ?? 0), { ignoreModifiers: true });
+  // MatchUnitThreatToHighestThreat's AddThreat ignores the modifiers and the redirects (TM l.531).
+  addThreat(target, caster, highest - (target.threat[caster.id] ?? 0), { ignoreModifiers: true, ignoreRedirects: true });
 }
 
 /** SPELLFAMILY_HUNTER and the aspects' category (SpellMgr.cpp l.3525–3530). */
@@ -120,6 +121,6 @@ export function threatSpells(world: World, caster: Unit, spell: SpellInfo, targe
   for (const t of targets) {
     const amount = t.miss ? 0 : threat;
     if (positive) forwardAssistThreat(world, by, t.unit, amount, spell, { modifiers: true });
-    else if (t.unit.kind !== "player" && t.unit.alive) addThreat(t.unit, by, amount, { ignoreModifiers: true });
+    else if (t.unit.kind !== "player" && t.unit.alive) addThreat(t.unit, by, amount, { ignoreModifiers: true, world });
   }
 }

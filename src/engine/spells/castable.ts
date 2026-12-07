@@ -59,8 +59,6 @@ const UNIT_ENEMY = 0x80, UNIT_ALLY = 0x100;
 const UNIT_RAID = 0x4;
 /** LEEWAY_BONUS_RANGE (ObjectDefines.h l.51). */
 const LEEWAY_BONUS_RANGE = f(2.66);
-/** SpellRange.dbc 4 (Medium Range): 30 yd hostile and friendly, so GetSpellMaxRangeForTarget's choice does not matter. */
-const DEST_RANGES_BUILT: ReadonlySet<number> = new Set([4]);
 
 /**
  * WorldObject::GetLeewayBonusRadius (O l.1791–1812): for a player that jumps or falls, or whose speed (its jump's, else its
@@ -81,14 +79,14 @@ const MOD_DECREASE_SPEED = 33;
  * CheckRange's destination part (S l.7433–7439): IsWithinDist3d(the point, the maximum range + GetLeewayBonusRadius), which
  * adds the caster's object size, its combat reach (O l.1359–1362, l.2904–2907): the exact distance² below that sum²,
  * strictly (Position::IsInDist). The maximum is GetSpellMaxRangeForTarget without a unit target (O l.3974–3986: the friendly
- * maximum when the two differ; the exported range is the hostile one, so a range index other than DEST_RANGES_BUILT's,
- * whose friendly maximum characters.json does not carry, is an error) with
+ * maximum when the two differ: SpellInfo::GetMaxRange(true), the export's rangeFriendly since S8a1; Volley's range index 35 is 35 yd both,
+ * S8a2 Task 13) with
  * SPELLMOD_RANGE; strict, as prepare's CheckCast is (no 10 % after a cast bar: a destination spell has no cast time here).
  * In 3D (IsInDist: GetExactDistSq) when the room has a floor (area.ts pointDistSq).
  */
 function destInRange(caster: Unit, spell: SpellInfo, dest: Point, ctx: CastContext): boolean {
-  if (!DEST_RANGES_BUILT.has(spell.cast.rangeIndex)) throw new Error(`spell ${spell.id}: the destination range of range index ${spell.cast.rangeIndex} (its friendly maximum, O l.3982–3983) is not built`);
-  const max = applyModF(caster, spell, OP.RANGE, spell.cast.range, ctx);
+  // GetSpellMaxRangeForTarget(nullptr) (O l.3974–3986): the one maximum when both are equal, else the friendly one.
+  const max = applyModF(caster, spell, OP.RANGE, spell.cast.range === spell.cast.rangeFriendly ? spell.cast.range : spell.cast.rangeFriendly, ctx);
   const reach = f(f(f(max) + leewayRadius(caster)) + f(caster.combatReach));
   return pointDistSq(dest, caster.pos, caster.z, `spell ${spell.id}'s destination and ${caster.name}`) < f(reach * reach);
 }
@@ -173,7 +171,10 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   if (ally && mask & UNIT_ENEMY) throw new Error(`spell ${spell.id}: an explicit target of both TARGET_FLAG_UNIT_ENEMY and _ALLY (CheckExplicitTarget SI l.1884–1900) is not built`);
   // Without a unit definition isAttackable cannot answer, and the caster would retry for ever.
   // A spell of TARGET_FLAG_UNIT alone at a player (Wild Growth) is targetFits's: a player has no unit definition, and none is needed.
-  if (unitTarget && !ally && target?.alive && ((mask & UNIT_ENEMY) !== 0 || target.kind !== "player") && !unitDef(world, target)) throw new Error(`${caster.name} casts ${spell.id} at ${target.name} (kind "${target.kind}"), which has no unit definition: the world has no boss module (world.boss ${world.boss ?? "unset"}) or the target is a player`);
+  // A raid spell (TARGET_FLAG_UNIT_RAID) takes a raid member, a player or a pet (S8a2 Task 11: Misdirection at the hunter's pet): no unit
+  // definition is needed either.
+  const raid = unitTarget && (mask & UNIT_RAID) !== 0 && (mask & UNIT_ENEMY) === 0;
+  if (unitTarget && !ally && !raid && target?.alive && ((mask & UNIT_ENEMY) !== 0 || target.kind !== "player") && !unitDef(world, target)) throw new Error(`${caster.name} casts ${spell.id} at ${target.name} (kind "${target.kind}"), which has no unit definition: the world has no boss module (world.boss ${world.boss ?? "unset"}) or the target is a player`);
   if (state.casting) return "casting";
   if (!caster.alive) return "dead";
   if ((state.cooldowns[spell.id] ?? 0) > at) return "cooldown";

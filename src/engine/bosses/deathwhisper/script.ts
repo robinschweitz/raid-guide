@@ -10,9 +10,10 @@ import { is25, isHeroic } from "../../types.ts";
 import { schedule, cancel, due, type Timer } from "../../timers.ts";
 import { next, pick, range, shuffle } from "../../rng.ts";
 import { angleTo, dist, type Vec } from "../../geometry.ts";
-import { addAura, addAuraFrom, addStack, addThreat, aggroRange, dealDamage, hasAura, removeAura, strike, victim } from "../../combat.ts";
+import { addAura, addAuraFrom, addStack, addThreat, ENGAGE, aggroRange, dealDamage, hasAura, removeAura, strike, victim } from "../../combat.ts";
 import { stopMoving } from "../../movement.ts";
 import { endCast, melee, schoolLocked, startCast, updateVictim } from "../../creature.ts";
+import { raidUnits, zoneUnits } from "../../pet.ts";
 import { ground } from "./ground.ts";
 import { templateTauntImmune } from "../../spells/data.ts";
 
@@ -170,6 +171,16 @@ const her = (boss: Unit): HerState => boss.ai as unknown as HerState;
 const cultist = (unit: Unit): CultistState => unit.ai as unknown as CultistState;
 /** The living players fighting her: one under her Dominate Mind is her ally for its time (not her target, not hit by her or her cultists). */
 const players = (world: World): Unit[] => inWorld(world).filter((u) => u.kind === "player" && u.alive && !hasAura(u, DEATHWHISPER.spells.dominateMind));
+/**
+ * The living units her and her cultists' area spells reach, her random targets without playerOnly and her aggro sees (S8a2 Task 5): the
+ * players above and the raid's pets (pet.ts raidUnits). Death and Decay's and Shadow Bolt's SelectTarget(Random) (l.370, l.413), Curse of
+ * Torpor's (l.860, playerOnly false), Frostbolt Volley, Death and Decay's ticks, Vengeful Blast's (10H), Dark Martyrdom, Deathchill Blast,
+ * Shadow Cleave. Dominate Mind (map players, l.379–411), Summon Shade (NonTankTargetSelector(me, true), l.450), a Shade's target (map
+ * players, l.473–486) and a cultist's first target (SelectTarget(Random, 0, 0, true), l.489) stay players.
+ */
+const units = (world: World): Unit[] => raidUnits(world).filter((u) => u.alive && !hasAura(u, DEATHWHISPER.spells.dominateMind));
+/** DoZoneInCombat (CAI l.142–158): each player not under her Dominate Mind, then its pet. */
+const zone = (world: World): Unit[] => zoneUnits(world, (p) => !hasAura(p, DEATHWHISPER.spells.dominateMind));
 const floor = (x: number, y: number, z: number): number => ground(x, y, z) ?? z;
 
 export function spawnDeathwhisper(world: World, at: Vec = DEATHWHISPER.home, facing: number = DEATHWHISPER.facing): Unit {
@@ -189,8 +200,8 @@ export function engage(world: World, boss: Unit, by: Unit): void {
   if (ai.engaged) return;
   ai.engaged = true;
   world.combatStart = world.time;
-  addThreat(boss, by, 1);
-  for (const p of players(world)) addThreat(boss, p, 0); // DoZoneInCombat
+  addThreat(boss, by, 1, ENGAGE);
+  for (const p of zone(world)) addThreat(boss, p, 0); // DoZoneInCombat (l.280)
   const t = world.time, rng = world.rng;
   schedule(ai.timers, rng, t, EVENT_BERSERK, 600000);
   schedule(ai.timers, rng, t, EVENT_DEATH_AND_DECAY, 10000);
@@ -208,9 +219,12 @@ export function engage(world: World, boss: Unit, by: Unit): void {
   if (world.run?.start === "phase-two") { boss.power = 0; breakBarrier(world, boss); }
 }
 
-/** A random unit of her threat list (SelectTarget(Random)): any living player on it. */
-function randomTarget(world: World, boss: Unit): Unit | null {
-  const listed = players(world).filter((p) => boss.threat[p.id] !== undefined);
+/**
+ * A random unit of her threat list (SelectTarget(Random)): any living player on it, or with `pool` units any of the raid's units on it
+ * (playerOnly false, S8a2 Task 5).
+ */
+function randomTarget(world: World, boss: Unit, pool: (world: World) => Unit[] = players): Unit | null {
+  const listed = pool(world).filter((p) => boss.threat[p.id] !== undefined);
   return listed.length ? pick(world.rng, listed) : null;
 }
 
@@ -232,9 +246,9 @@ function summon(world: World, boss: Unit, kind: "fanatic" | "adherent", at: (typ
   resetCultist(world, unit);
   // JustSummoned (l.488–491): AttackStart on a random player; JustEngagedWith: DoZoneInCombat. [I] The
   // first target a point of threat, so the list's ties do not pick someone else.
-  for (const p of players(world)) addThreat(unit, p, 0);
+  for (const p of zone(world)) addThreat(unit, p, 0);
   const first = randomTarget(world, boss);
-  if (first) addThreat(unit, first, 1);
+  if (first) addThreat(unit, first, 1, ENGAGE);
 }
 
 /** SummonWaveP1 (l.570–592), 10-player: three at one side's doors, the side alternating. */
@@ -304,7 +318,7 @@ function execute(world: World, boss: Unit, event: number): void {
       emit(world, { e: "say", unit: boss.id, text: DEATHWHISPER.texts.berserk });
       break;
     case EVENT_DEATH_AND_DECAY: { // l.371–375: on a random target, instant (Spell.dbc cast time 0)
-      const target = randomTarget(world, boss);
+      const target = randomTarget(world, boss, units);
       if (target) {
         emit(world, { e: "spell", unit: boss.id, spell: S.deathAndDecay, target: target.id });
         ai.dnd.push({ id: ai.dndCount++, x: target.pos.x, y: target.pos.y, until: t + 10000, next: t + 1000 });
@@ -313,7 +327,7 @@ function execute(world: World, boss: Unit, event: number): void {
       break;
     }
     case EVENT_SHADOW_BOLT: { // l.420–424
-      const target = randomTarget(world, boss);
+      const target = randomTarget(world, boss, units);
       if (target) startCast(world, boss, S.shadowBolt, 2000, target.id);
       schedule(ai.timers, rng, t, EVENT_SHADOW_BOLT, 2100);
       break;
@@ -355,7 +369,7 @@ function execute(world: World, boss: Unit, event: number): void {
       // by an interrupt, CheckCast fails it (S l.5913); it is skipped, not delayed, and keeps its reschedule [Fable, 24 Nov 2026].
       if (!schoolLocked(world, boss, S.frostboltVolley)) {
         emit(world, { e: "spell", unit: boss.id, spell: S.frostboltVolley, target: null });
-        for (const p of players(world)) if (dist(p.pos, boss.pos) <= 200) dealDamage(world, boss, p, S.frostboltVolley, hers(boss, roll(world, S.frostboltVolley)));
+        for (const p of units(world)) if (dist(p.pos, boss.pos) <= 200) dealDamage(world, boss, p, S.frostboltVolley, hers(boss, roll(world, S.frostboltVolley)));
       }
       schedule(ai.timers, rng, t, EVENT_FROSTBOLT_VOLLEY, 13000, 15000);
       break;
@@ -417,7 +431,7 @@ export const shadesAI: System = (world) => {
     emit(world, { e: "spell", unit: unit.id, spell: S.vengefulBlast, target: target.id });
     // 10N: its target alone; 10H: everyone within 15 yd of it (72011).
     const amount = roll(world, S.vengefulBlast), radius = BLAST_RADIUS[tier(world)];
-    for (const p of players(world)) if (p === target || (radius > 0 && dist(p.pos, target.pos) <= radius)) dealDamage(world, unit, p, S.vengefulBlast, amount);
+    for (const p of units(world)) if (p === target || (radius > 0 && dist(p.pos, target.pos) <= radius)) dealDamage(world, unit, p, S.vengefulBlast, amount);
     ai.blasted = world.time;
     stopMoving(world, unit);
   }
@@ -452,7 +466,7 @@ export const deathwhisperAI: System = (world) => {
       // first, or comes within her aggro range (Creature::GetAggroRange, centre to centre).
       if (!world.run || world.run.counting) continue;
       const attacker = victim(world, boss);
-      const near = players(world).find((p) => dist(p.pos, boss.pos) <= aggroRange(boss, p));
+      const near = units(world).find((p) => dist(p.pos, boss.pos) <= aggroRange(boss, p));
       const by = attacker !== null ? world.units[attacker]! : near;
       if (!by) continue;
       engage(world, boss, by);
@@ -496,7 +510,7 @@ export const deathwhisperGround: System = (world) => {
     for (const d of ai.dnd) {
       if (world.time < d.next || d.next > d.until) continue;
       d.next += 1000;
-      for (const p of players(world)) if (dist(p.pos, d) <= 8) dealDamage(world, boss, p, S.deathAndDecay, hers(boss, roll(world, S.deathAndDecay)));
+      for (const p of units(world)) if (dist(p.pos, d) <= 8) dealDamage(world, boss, p, S.deathAndDecay, hers(boss, roll(world, S.deathAndDecay)));
     }
     ai.dnd = ai.dnd.filter((d) => d.until > world.time);
   }
@@ -533,7 +547,7 @@ function finishCultistCast(world: World, unit: Unit, spell: number, target: numb
   if (spell === S.darkMartyrdomFanatic || spell === S.darkMartyrdomAdherent) {
     // The explosion (12000, 10H 25000, within 15 yd), then its feign death 5 ms later (l.698–700, 742–752).
     const amount = roll(world, spell);
-    for (const p of players(world)) if (dist(p.pos, unit.pos) <= 15) dealDamage(world, unit, p, spell, amount);
+    for (const p of units(world)) if (dist(p.pos, unit.pos) <= 15) dealDamage(world, unit, p, spell, amount);
     schedule(ai.timers, world.rng, t, EVENT_CULTIST_DARK_MARTYRDOM, 5);
   } else if (spell === S.darkTransformation) {
     addAura(world, unit, S.darkTransformation, Infinity, unit);
@@ -548,7 +562,7 @@ function finishCultistCast(world: World, unit: Unit, spell: number, target: numb
     dealDamage(world, unit, victimUnit, spell, roll(world, spell));
   } else if (spell === S.deathchillBlast && victimUnit) {
     const amount = roll(world, spell);
-    for (const p of players(world)) if (dist(p.pos, victimUnit.pos) <= 10) dealDamage(world, unit, p, spell, amount);
+    for (const p of units(world)) if (dist(p.pos, victimUnit.pos) <= 10) dealDamage(world, unit, p, spell, amount);
   } else if (spell === S.curseOfTorpor && victimUnit?.alive) {
     addAura(world, victimUnit, S.curseOfTorpor, 15000, unit);
   }
@@ -576,7 +590,7 @@ function executeCultist(world: World, unit: Unit, event: number, target: Unit | 
         const amount = roll(world, S.shadowCleave);
         const facing = angleTo(unit.pos, target.pos);
         unit.facing = facing;
-        for (const p of players(world)) {
+        for (const p of units(world)) {
           const off = Math.abs(((angleTo(unit.pos, p.pos) - facing + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
           if (dist(p.pos, unit.pos) <= 8 + unit.combatReach + p.combatReach && off <= (104 / 2) * (Math.PI / 180)) dealDamage(world, unit, p, S.shadowCleave, amount);
         }
@@ -604,7 +618,7 @@ function executeCultist(world: World, unit: Unit, event: number, target: Unit | 
       schedule(ai.timers, rng, t, EVENT_DEATHCHILL, 9000, 13000);
       break;
     case EVENT_CURSE_OF_TORPOR: { // l.841–845: a random player of its list
-      const listed = players(world).filter((p) => unit.threat[p.id] !== undefined);
+      const listed = units(world).filter((p) => unit.threat[p.id] !== undefined);
       if (listed.length) { stopMoving(world, unit); startCast(world, unit, S.curseOfTorpor, 1000, pick(rng, listed).id); }
       schedule(ai.timers, rng, t, EVENT_CURSE_OF_TORPOR, 9000, 13000);
       break;
@@ -628,7 +642,7 @@ function executeCultist(world: World, unit: Unit, event: number, target: Unit | 
       becomes(world, unit, fanatic ? "reanimatedFanatic" : "reanimatedAdherent");
       unit.hp = unit.maxHp;
       ai.passive = false;
-      for (const p of players(world)) if (unit.threat[p.id] === undefined) addThreat(unit, p, 0); // DoZoneInCombat
+      for (const p of zone(world)) if (unit.threat[p.id] === undefined) addThreat(unit, p, 0); // DoZoneInCombat (l.1055)
       addAura(world, unit, fanatic ? S.fanaticsDetermination : S.adherentsDetermination, Infinity, unit);
       const boss = inWorld(world).find((u) => u.kind === "boss");
       if (boss) emit(world, { e: "say", unit: boss.id, text: DEATHWHISPER.texts.animateDead });
@@ -698,7 +712,7 @@ export function damageTaken(world: World, source: Unit, unit: Unit, amount: numb
   if (source.kind === "player") {
     if (hasAura(unit, S.fanaticsDetermination) && physical(source.role)) amount *= 0.01;
     if (hasAura(unit, S.adherentsDetermination) && !physical(source.role)) amount *= 0.01;
-  }
+  } else if (source.kind === "pet" && hasAura(unit, S.fanaticsDetermination)) amount *= 0.01; // a pet's melee and Bite: physical (S8a2 Task 5)
   const ai = cultist(unit);
   if (ai.shroud > 0) {
     const absorbed = Math.min(ai.shroud, amount);

@@ -585,8 +585,8 @@ function threatOfEventWith(c: Case, i: number, listed: ReadonlySet<string>, unlo
     const target = units.find((u) => u.guid === d.target)?.unit;
     if (!target) return undefined;
     target.threat[pal.id] ??= 0;
-    if (p.opcode === "SMSG_ATTACKERSTATEUPDATE") addDamageThreat(target, pal, f(f((p.d as SwingD).damage) * schoolThreatFactor(pal, 1)));
-    else addDamageThreat(target, pal, threatOf(pal, spellInfo(d.spell!), d.entry ? d.entry.damage : d.damage!));
+    if (p.opcode === "SMSG_ATTACKERSTATEUPDATE") addDamageThreat(world, target, pal, f(f((p.d as SwingD).damage) * schoolThreatFactor(pal, 1)));
+    else addDamageThreat(world, target, pal, threatOf(pal, spellInfo(d.spell!), d.entry ? d.entry.damage : d.damage!));
     return done();
   }
   const energize = p.opcode === "SMSG_SPELLENERGIZELOG" ? (p.d as EnergizeD) : p.opcode === "SMSG_PERIODICAURALOG" && (p.d as PeriodicD).entry.kind === "energize" ? { ...(p.d as PeriodicD), amount: ((p.d as PeriodicD).entry as { amount: number }).amount } : undefined;

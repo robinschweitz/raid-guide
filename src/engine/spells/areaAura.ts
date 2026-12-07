@@ -10,6 +10,9 @@
 // Which area auras a unit owns: a sheet's (talents, forms) are the provider table's and the raid buff system's (raidBuffs.ts, S5a3:
 // Abomination's Might, Tree of Life, the models' auras); this file keeps the held ones of a runner's own cast (Tranquility's party DUMMY,
 // cast.ts casterAreaAura, heldAreaChanged): its owned area lasts while the aura does.
+// APPLY_AREA_AURA_PET 119 (S8a2 Task 10: Focused Fire's 35061, cast by the pet at itself, Unit::CastPetAura U l.13408–13420): the owner holds
+// its effect and its own owner (GetCharmerOrOwner) gets the application while IsWithinDistInMap of the radius (SA l.2967–2975: the PET case
+// falls through to the OWNER case; no group, hostility or life check).
 // Not built: the BANISHED state (SA l.2942), vehicles (GN l.1040), an area aura of a creature, a RADIUS spell mod on one.
 
 import type { Aura, Unit, World } from "../types.ts";
@@ -25,21 +28,21 @@ import { casterState } from "./state.ts";
 const f = Math.fround;
 /** UPDATE_TARGET_MAP_INTERVAL (SA l.45). */
 export const UPDATE_TARGET_MAP_INTERVAL = 500;
-/** SPELL_EFFECT_APPLY_AREA_AURA_PARTY 35, _RAID 65 (SharedDefines.h). */
-const AREA_PARTY = 35, AREA_RAID = 65;
+/** SPELL_EFFECT_APPLY_AREA_AURA_PARTY 35, _RAID 65, _PET 119 (SharedDefines.h). */
+const AREA_PARTY = 35, AREA_RAID = 65, AREA_PET = 119;
 
 /**
- * An owned area aura: its spell, its kind (65 raid, 35 party), radius, area effects with the owner's amounts, the next map, its end;
- * `held`: an aura of the owner's own cast (heldAreaChanged), not a sheet passive.
+ * An owned area aura: its spell, its kind (65 raid, 35 party, 119 `pet`: the owner's own owner), radius, area effects with the owner's
+ * amounts, the next map, its end; `held`: an aura of the owner's own cast (heldAreaChanged), not a sheet passive.
  */
-export interface OwnedArea { spell: number; raid: boolean; radius: number; amounts: Record<number, number>; mapAt: number; until: number; held?: true }
+export interface OwnedArea { spell: number; raid: boolean; pet?: true; radius: number; amounts: Record<number, number>; mapAt: number; until: number; held?: true }
 
-/** The area effects of a spell (35, 65): their kind and their one radius; none is null; several kinds or radii are an error. */
-export function areaOf(spell: number): { raid: boolean; radius: number; effects: number[] } | null {
-  const effects = (recordOf(spell)?.effects ?? []).filter((e) => e.effect === AREA_PARTY || e.effect === AREA_RAID);
+/** The area effects of a spell (35, 65, 119): their kind and their one radius; none is null; several kinds or radii are an error. */
+export function areaOf(spell: number): { raid: boolean; pet?: true; radius: number; effects: number[] } | null {
+  const effects = (recordOf(spell)?.effects ?? []).filter((e) => e.effect === AREA_PARTY || e.effect === AREA_RAID || e.effect === AREA_PET);
   if (!effects.length) return null;
   if (new Set(effects.map((e) => `${e.effect}/${e.radius}`)).size !== 1) throw new Error(`spell ${spell}: area aura effects of different kinds or radii are not built`);
-  return { raid: effects[0]!.effect === AREA_RAID, radius: effects[0]!.radius, effects: effects.map((e) => e.i) };
+  return { raid: effects[0]!.effect === AREA_RAID, ...(effects[0]!.effect === AREA_PET ? { pet: true as const } : {}), radius: effects[0]!.radius, effects: effects.map((e) => e.i) };
 }
 
 /**
@@ -48,12 +51,22 @@ export function areaOf(spell: number): { raid: boolean; radius: number; effects:
  * IsInRaidWith / IsInPartyWith compare the charmers (U l.14735–14778), so only two under the same charmer are grouped, and those are not
  * hostile to each other (both its faction, !IsHostileTo l.1050).
  */
-export function inMap(world: World, owner: Unit, area: { spell: number; raid: boolean; radius: number }, u: Unit): boolean {
+export function inMap(world: World, owner: Unit, area: { spell: number; raid: boolean; pet?: true; radius: number }, u: Unit): boolean {
+  if (area.pet) {
+    // The PET and OWNER cases (SA l.2967–2975): the owner's GetCharmerOrOwner, within IsWithinDistInMap of the radius; a charm is not built.
+    if (charmerOf(world, owner) !== null) throw new Error(`area aura ${area.spell} of ${owner.name}: a charmed owner's (GetCharmerOrOwner) is not built`);
+    return owner.owner !== undefined && u.id === owner.owner && withinDist(owner, area, u);
+  }
   if (u === owner || !u.alive) return false;
   const ownerCharmer = charmerOf(world, owner), charmer = charmerOf(world, u);
   if (ownerCharmer !== null || charmer !== null) {
     if (ownerCharmer !== charmer) return false;
   } else if (area.raid ? !isValidAssistTarget(world, owner, u) : !(isInPartyWith(owner, u) && isValidAssistTarget(world, owner, u))) return false;
+  return withinDist(owner, area, u);
+}
+
+/** IsWithinDistInMap of the owner at the area's radius (O l.1261–1293, l.1386–1389: 3D, both combat reaches, strictly below). */
+function withinDist(owner: Unit, area: { spell: number; radius: number }, u: Unit): boolean {
   const max = f(f(f(area.radius) + f(owner.combatReach)) + f(u.combatReach));
   const from = { x: owner.pos.x, y: owner.pos.y, ...(owner.z !== undefined ? { z: owner.z } : {}) };
   return pointDistSq(from, u.pos, u.z, `area aura ${area.spell} of ${owner.name} and ${u.name}`) < f(max * max);
@@ -99,7 +112,7 @@ function heldAreaChanged(world: World, unit: Unit, aura: Aura, applied: boolean,
   if (mod) throw new Error(`${unit.name}: the RADIUS spell mod of aura ${mod.spell} on area aura ${aura.spell} is not built`);
   const amounts: Record<number, number> = {};
   for (const i of area.effects) amounts[i] = aura.amounts?.[i] ?? 0;
-  state.areaAuras.push({ spell: aura.spell, raid: area.raid, radius: area.radius, amounts, mapAt: at, until: aura.until, held: true });
+  state.areaAuras.push({ spell: aura.spell, raid: area.raid, ...(area.pet ? { pet: true as const } : {}), radius: area.radius, amounts, mapAt: at, until: aura.until, held: true });
 }
 auraHooks.on(heldAreaChanged);
 

@@ -950,6 +950,28 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 428
   // spell_custom_attr row (read 6 Dec 2026): negative.
   // S8a1 Task 15: Track Undead 19884 (e0 TRACK_CREATURES 44 misc 6, e1 MOD_DAMAGE_DONE_VERSUS 168 at 0, both at TARGET_UNIT_CASTER 1;
   // attributes 0x9040010, no AURA_IS_DEBUFF, no Mechanic; no spell_custom_attr row, read 7 Dec 2026): positive.
+  // S8a2 Task 7, the wolf's autocast spells and their auras, read from the export (no AURA_IS_DEBUFF, no Mechanic; no spell_custom_attr row,
+  // read 7 Dec 2026): Bite 52474 (e0 SCHOOL_DAMAGE at TARGET_UNIT_TARGET_ENEMY 6): negative. Dash 61684 (e0 MOD_INCREASE_SPEED 31 +80 at
+  // TARGET_UNIT_CASTER 1), Rabid 53401 (e0 PROC_TRIGGER_SPELL 42 at 1: "many positive auras have negative triggered spells", SI l.3160–3162),
+  // Rabid Power 53403 (e0 MOD_ATTACK_POWER_PCT 166 +5 at 1), Call of the Wild 53434 and Furious Howl 64495 (MOD_ATTACK_POWER_PCT 166 /
+  // MOD_RANGED_ATTACK_POWER_PCT 167, MOD_ATTACK_POWER 99 / MOD_RANGED_ATTACK_POWER 124, at TARGET_UNIT_CASTER_AREA_PARTY 20), Culling the Herd's
+  // 70893 (e0 MOD_DAMAGE_PERCENT_DONE +3 at 1 and TARGET_UNIT_MASTER 27): none of these auras is in the switch with its sign (SI l.3113–3262):
+  // positive. Invigoration's 53412 (e0 SCRIPT_EFFECT at TARGET_UNIT_MASTER 27; attributes 0): positive.
+  // S8a2 Task 9: Kill Command 34026 (e0 DUMMY at 1; attributes 0x50000), its buff 34027 (e0 and e1 ADD_PCT_MODIFIER DAMAGE and DOT +20, e2
+  // TRIGGER_SPELL, all at 1; attributes 0x50110) and the pet's 58914 (e0 DUMMY at TARGET_UNIT_PET 5; attributes 0x100): no AURA_IS_DEBUFF, no
+  // Mechanic, no spell_custom_attr row (read 7 Dec 2026); DUMMY, TRIGGER_SPELL and a DAMAGE or DOT mod are not in the switch with a sign
+  // (SI l.3113–3262): positive.
+  // S8a2 Task 10: Go for the Throat's 34952 (e0 ENERGIZE focus 25 at TARGET_UNIT_PET 5; attributes 0) and Focused Fire's 35061 (e0
+  // APPLY_AREA_AURA_PET 119 and e1 APPLY_AURA MOD_DAMAGE_PERCENT_DONE, both at 1; attributes 0x50180): no AURA_IS_DEBUFF, no Mechanic, no
+  // spell_custom_attr row (read 7 Dec 2026); neither ENERGIZE nor the area effect 119 is in the switch (SI l.3080–3113): positive.
+  // S8a2 Task 11: Misdirection 34477 (e0 REDIRECT_THREAT 130 at TARGET_UNIT_TARGET_RAID 57, e1 DUMMY at 1; attributes 0x2010010) and its proc
+  // 35079 (e0 DUMMY at 57; attributes 0): no AURA_IS_DEBUFF, no Mechanic, no spell_custom_attr row (read 7 Dec 2026): positive.
+  // S8a2 Task 12: Silencing Shot 34490 (e0 WEAPON_PERCENT_DAMAGE, e1 MOD_SILENCE with MECHANIC_SILENCE, both at TARGET_UNIT_TARGET_ENEMY 6;
+  // attributes 0x10002; no spell_custom_attr row, read 7 Dec 2026): negative.
+  // S8a2 Task 13: Volley 58434 (e0 PERSISTENT_AREA_AURA at TARGET_DEST_DYNOBJ_ENEMY 28, e1 PERIODIC_TRIGGER_SPELL at 1) and its tick 58433
+  // (e0 SCHOOL_DAMAGE at TARGET_DEST_CHANNEL_TARGET 76 with TARGET_UNIT_DEST_AREA_ENEMY 16): 28 and 16 are non-positive targets
+  // (_IsPositiveTarget SI l.3274–3295); no spell_custom_attr row (read 7 Dec 2026): negative.
+  52474, 61684, 53401, 53403, 53434, 64495, 70893, 53412, 34026, 34027, 58914, 34952, 35061, 34477, 35079, 34490, 58434, 58433,
   49050, 75, 49052, 49045, 49048, 61006, 49001, 53338, 61847, 34074, 34075, 6150, 3045, 23989, 35099, 63468, 53254, 53220, 53209, 53353, 19884,
   // S7c2 Task 3: the raid debuffs (S5) a boss holds that are magic, met by the human's offensive Dispel Magic (dispel.ts dispellableList,
   // U l.5720–5726), read from the export: Shadow Mastery 17800 (e0 APPLY_AURA MOD_ATTACKER_SPELL_CRIT_CHANCE 179 at TARGET_UNIT_TARGET_ENEMY
@@ -970,9 +992,11 @@ const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52
  * TARGET_UNIT_TARGET_RAID 57 (S7a2 Task 2: Prayer of Mending; no spell checked before targets it); TARGET_SRC_CASTER 22 and
  * TARGET_UNIT_SRC_AREA_ALLY 30 (S7a2 Task 6: Divine Hymn's tick 64844); TARGET_UNIT_LASTTARGET_AREA_PARTY 37 (S7b: Prayer of Healing
  * 48072's effects 21/37, which AzerothCore counts positive, so its HandleThreatSpells forwards its SpellLevel (S l.5830–5832) and its
- * procs take the POS flags: seen in the raid capture's threat updates, her 76 split over the NPCs listing her).
+ * procs take the POS flags: seen in the raid capture's threat updates, her 76 split over the NPCs listing her); TARGET_UNIT_CASTER_AREA_PARTY 20
+ * and TARGET_UNIT_MASTER 27 (S8a2 Task 7: the wolf's Call of the Wild, Furious Howl and Culling the Herd's 70893); TARGET_UNIT_PET 5 (S8a2
+ * Task 9: Kill Command's 58914).
  */
-const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 18, 21, 22, 29, 30, 31, 34, 37, 57, 63, 76, 87]);
+const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 5, 18, 20, 21, 22, 27, 29, 30, 31, 34, 37, 57, 63, 76, 87]);
 
 /**
  * SpellInfo::IsPositive for a checked spell: positive when every effect's targets are ally targets (ALLY_TARGETS), or one of

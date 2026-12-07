@@ -12,6 +12,7 @@ import { dispelOf } from "./spells/dispel.ts";
 import { ATTR, recordHasAttr, recordOf, spellInfo } from "./spells/data.ts";
 import { isPositiveSpell } from "./spells/procs.ts";
 import { isInRaidWith } from "./spells/friendly.ts";
+import { petOf } from "./pet.ts";
 
 export const HEAL_POOL_MEMBERS: readonly HealPoolMember[] = ["mainTank", "tanks", "raid", "group:1", "group:2", "group:3", "group:4", "group:5"];
 /** A slot without the field: the whole raid, mod-playerbots' raid branch (PB Ai/Base/Value/PartyMemberToHeal.cpp l.77–135). */
@@ -83,7 +84,10 @@ const charmsOf = (world: World): readonly number[] => (world.boss ? bossOf(world
  * - value = health percent + distance / 10, or health percent + 30 beyond HEAL_DISTANCE (l.87–95), in floats (GetHealthPct);
  * - the lowest below 100 wins (MinValueCalculator calc(100), l.45; `probeValue < calc.minValue`, l.103: a tie keeps the first);
  * - Check (l.139–146): not charmed (the boss module's charms), within HEAL_DISTANCE × 2.
- * Not built, declared: line of sight (the runner checks none for any target, casters.ts); pets and charms of the members (l.108–134,
+ * - each member's live pet after it (l.108–120, S8a2 Task 5): value health percent + 30 in a raid (no distance), the same Check; it is in
+ *   the pool when its owner is (ours: PB walks the group's members and their pets) — even when its owner is not alive (l.83 guards the
+ *   owner's probe only; Player::RemovePet at the owner's death leaves none).
+ * Not built, declared: line of sight (the runner checks none for any target, casters.ts); the charms of the members (l.122–134,
  * none in the engine); the party branch's IsTargetOfSpellCast (a group of five or fewer is no raid group, l.85); the Warsong flag
  * carrier (l.96–101). PB's focus branch (l.47–75) walks its focus list; ours walks the raid's order over the pool's union.
  * Null: nobody to heal.
@@ -92,15 +96,20 @@ export function healTarget(world: World, healer: Unit): Unit | null {
   const pool = poolOfUnit(world, healer);
   const charms = charmsOf(world);
   let best: Unit | null = null, min = 100;
+  const check = (u: Unit): boolean => !charms.some((spell) => hasAura(u, spell)) && distance2d(u, healer) < HEAL_DISTANCE * 2;
   for (const u of inWorld(world)) {
-    if (u.kind !== "player" || !u.alive || !inPool(world, u, pool)) continue;
-    const health = f((100 * u.hp) / u.maxHp);
-    const d = distance2d(u, healer);
-    const value = d > HEAL_DISTANCE ? f(health + 30) : f(health + f(d / 10));
-    if (value >= min) continue;
-    if (charms.some((spell) => hasAura(u, spell)) || d >= HEAL_DISTANCE * 2) continue;
-    min = value;
-    best = u;
+    if (u.kind !== "player" || !inPool(world, u, pool)) continue;
+    if (u.alive) {
+      const health = f((100 * u.hp) / u.maxHp);
+      const d = distance2d(u, healer);
+      const value = d > HEAL_DISTANCE ? f(health + 30) : f(health + f(d / 10));
+      if (value < min && check(u)) { min = value; best = u; }
+    }
+    const pet = petOf(world, u);
+    if (pet) {
+      const value = f(f((100 * pet.hp) / pet.maxHp) + 30);
+      if (value < min && check(pet)) { min = value; best = pet; }
+    }
   }
   return best;
 }

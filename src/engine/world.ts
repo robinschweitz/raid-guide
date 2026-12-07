@@ -6,8 +6,12 @@ import { createRng } from "./rng.ts";
 import type { Vec } from "./geometry.ts";
 import type { StreamEventBody } from "./stream.ts";
 import type { Unit, World } from "./types.ts";
+import { relinkPets } from "./petOwners.ts";
 
 export type System = (world: World) => void;
+
+/** baseMoveSpeed[MOVE_RUN] (DefaultMoveSpeed, U l.81–92, at Rate.MoveSpeed 1): a unit's run speed at speed rate 1, yd/s. */
+export const BASE_RUN_SPEED = 7;
 
 export function createWorld(options: { seed: number; difficulty: World["difficulty"]; step?: number }): World {
   return {
@@ -33,7 +37,7 @@ export function addUnit(world: World, init: Partial<Unit> & { kind: Unit["kind"]
     level: 80,
     facing: 0,
     combatReach: 1.5,
-    runSpeed: 7,
+    runSpeed: BASE_RUN_SPEED,
     hp: 1,
     maxHp: 1,
     alive: true,
@@ -95,5 +99,5 @@ export function run(world: World, ms: number, systems: readonly System[]): void 
   while (world.time < end) step(world, systems);
 }
 
-export const snapshot = (world: World): World => structuredClone(world);
-export const restore = (snap: World): World => structuredClone(snap);
+export const snapshot = (world: World): World => relinkPets(structuredClone(world));
+export const restore = (snap: World): World => relinkPets(structuredClone(snap));

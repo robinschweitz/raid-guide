@@ -25,7 +25,7 @@ import { casterState, type CasterState } from "./state.ts";
 
 const f = Math.fround;
 /** UPDATE_TARGET_MAP_INTERVAL (SA l.45); SPELL_AURA_PERIODIC_DUMMY 226 (SAD). */
-const MAP_INTERVAL = 500, PERIODIC_DUMMY = 226, PERIODIC_DAMAGE = 3;
+const MAP_INTERVAL = 500, PERIODIC_DUMMY = 226, PERIODIC_DAMAGE = 3, DUMMY = 4;
 /** AttributesEx5 SPELL_ATTR5_EXTRA_INITIAL_PERIOD (SharedDefines.h l.564): Death and Decay 49938 has it (Ex5 0x200, read 23 Nov 2026). */
 const EXTRA_INITIAL_PERIOD = { ex: 5, bit: 0x00000200 }, HASTE_AFFECTS_PERIODIC = { ex: 5, bit: 0x00002000 };
 
@@ -47,12 +47,18 @@ export interface AreaAura {
 export function checkAreaBuilt(spell: SpellInfo, e: EffectData): void {
   if (e.aura === PERIODIC_DAMAGE) {
     if (scriptNamesOf(spell.id).length) throw new Error(`spell ${spell.id}: a script on a persistent area's PERIODIC_DAMAGE is not built`);
+  } else if (e.aura === DUMMY) {
+    // A DUMMY area without a script (S8a2 Task 13: Volley 58434's dynamic object): its target map and its units' aura events, no tick (DUMMY is
+    // not periodic) and no effect (HandleAuraDummy SAE l.5192–5420 has no case for it).
+    if (scriptNamesOf(spell.id).length) throw new Error(`spell ${spell.id}: a script on a persistent area's DUMMY is not built`);
   } else {
     if (e.aura !== PERIODIC_DUMMY) throw new Error(`spell ${spell.id}: a persistent area aura of type ${e.aura} is not built`);
     if (!scriptNamesOf(spell.id).some((name) => auraScripts[name]?.effectPeriodic?.[e.i])) throw new Error(`spell ${spell.id}: a persistent area aura's PERIODIC_DUMMY without a script's OnEffectPeriodic is not built`);
   }
   if (spell.effects.filter((x) => x.effect === e.effect).length !== 1) throw new Error(`spell ${spell.id}: a persistent area aura with more than one effect is not built`);
-  if (hasAttr(spell, HASTE_AFFECTS_PERIODIC)) throw new Error(`spell ${spell.id}: a persistent area aura with SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC is not built`);
+  // SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC hastes a periodic amplitude (SAE l.648–651); a DUMMY area has none, and the dynamic object's aura
+  // takes CalcMaxDuration unhasted (Aura::Aura SA l.370–371): built for DUMMY only (Volley 58434).
+  if (hasAttr(spell, HASTE_AFFECTS_PERIODIC) && e.aura !== DUMMY) throw new Error(`spell ${spell.id}: a persistent area aura with SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC is not built`);
 }
 
 /**
@@ -69,14 +75,17 @@ export function createArea(world: World, caster: Unit, state: CasterState, spell
   checkAreaBuilt(spell, e);
   if (auraEffectsOf(caster).some((x) => x.aura === PERIODIC_HASTE && isAffected(spell, x.family, x.classMask))) throw new Error(`spell ${spell.id}: the PERIODIC_HASTE aura (SAE l.645–650) is not built for a persistent area aura`);
   const radius = applyModF(caster, spell, OP.RADIUS, f(e.radius), ctx);
-  const { max } = auraDurations(caster, spell, ctx);
+  // Aura::CalcMaxDuration (SA l.895–915: the duration with SPELLMOD_DURATION); a unit aura's haste (S l.3307–3309) is not the dynamic object's.
+  const max = e.aura === DUMMY ? Math.trunc(applyModF(caster, spell, OP.DURATION, spell.cast.duration, ctx)) : auraDurations(caster, spell, ctx).max;
   if (!Number.isFinite(max) || max <= 0) throw new Error(`spell ${spell.id}: a persistent area aura of duration ${max} is not built`);
   const every = Math.trunc(applyModF(caster, spell, OP.ACTIVATION_TIME, e.amplitude > 0 ? e.amplitude : 1000, ctx));
   if (!(every > 0)) throw new Error(`spell ${spell.id}: a persistent area aura with an amplitude of ${every} ms is not built`);
   const amount = calcValue(caster, spell, e.i, unitRng(world, caster), ctx);
   const initial = hasAttr(spell, EXTRA_INITIAL_PERIOD);
+  // A DUMMY area has no periodic timer (AuraEffect::CalculatePeriodic SAE l.598–650 sets none for a non-periodic aura type): no tick.
+  const total = e.aura === DUMMY ? 0 : Math.trunc(max / every) + (initial ? 1 : 0);
   const area: AreaAura = { spell: spell.id, caster: caster.id, pos: { ...dest }, radius, since: at, until: at + max, effect: e.i, every,
-    next: initial ? at : at + every, tick: 0, total: Math.trunc(max / every) + (initial ? 1 : 0), amount, targets: [], mapAt: at + MAP_INTERVAL };
+    next: initial ? at : at + every, tick: 0, total, amount, targets: [], mapAt: at + MAP_INTERVAL };
   state.areas.push(area);
   updateTargets(world, caster, area, at, false);
 }
