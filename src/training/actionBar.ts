@@ -12,8 +12,17 @@ import { spellScripts } from "../engine/spells/hooks.ts";
 import { spellsNamed } from "../engine/names.ts";
 import type { BossModule } from "../engine/boss.ts";
 
-/** A human spec's bar: its spells (the first BAR_KEYS.length on the keys, the rest clicked) and the auras its frames show. */
-export interface ActionBar { spells: readonly number[]; auras: readonly number[] }
+/**
+ * An aura the raid frames show for a spec (S7c2): the human's own, or any caster's with `anyCaster` (Weakened Soul: another priest's
+ * blocks her shield too, SI l.1860–1861). Without a `raid` list the frames show the human's own HoTs (S3c2, raidFrames.ts ownHots).
+ */
+export interface RaidAura { spell: number; anyCaster?: true }
+
+/**
+ * A human spec's bar: its spells (the first BAR_KEYS.length on the keys, the rest clicked), the auras its frames show, and (S7c2) the
+ * auras its raid frames show, in their order (raidFrames.ts raidAuras).
+ */
+export interface ActionBar { spells: readonly number[]; auras: readonly number[]; raid?: readonly RaidAura[] }
 
 /**
  * The bars by KITS key (specs.ts).
@@ -79,6 +88,32 @@ export interface ActionBar { spells: readonly number[]; auras: readonly number[]
  * 58597, Seal of Vengeance 31801, Righteous Fury 25780 (both held on the sheet, specs.ts SPECS.self: unitFrames.ts shows them), and
  * Forbearance 25771; the target frame's Holy Vengeance 31803 and the judgements of Wisdom 20186, Light 20185 and Justice 20184. Holy
  * Shield 48952 and Divine Plea 54428 are bar spells, loaded anyway.
+ *
+ * The Discipline Priest's (S7c2; the S7 design's list, l.589–591, with Fable's change [Fable, 6 Dec 2026, Q2]: the rotation's two cures,
+ * high-priority entries of server/rotations/disc-priest.json, go on keys 7 and 8, and Renew and Greater Heal, both `off` there, are
+ * clicked; the other keys stay in the spec's order). Fixed data, as the druid's and the paladin's.
+ *
+ * | Key | Spell |
+ * | --- | --- |
+ * | 1 | Power Word: Shield 48066 |
+ * | 2 | Penance 53007 |
+ * | 3 | Prayer of Mending 48113 |
+ * | 4 | Flash Heal 48071 |
+ * | 5 | Binding Heal 48120 (no self-cast: EXCLUDE_CASTER, clientInput.ts S7c2 Task 1, Wow.exe 0x80bda9–0x80bdc8) |
+ * | 6 | Prayer of Healing 48072 |
+ * | 7 | Dispel Magic 988 |
+ * | 8 | Abolish Disease 552 |
+ * | 9 | Divine Hymn 64843 |
+ * | 0 | Pain Suppression 33206 |
+ * | - | Power Infusion 10060 |
+ * | = | Inner Focus 14751 |
+ * | clicked | Renew 48068, Greater Heal 48063, Hymn of Hope 64901, Desperate Prayer 48173, Inner Fire 48168 |
+ *
+ * Its auras, each a row of the client's Spell.dbc (read 7 Dec 2026; not serverOnlySpells): Borrowed Time 59891 (the player frame), Weakened
+ * Soul 6788, Prayer of Mending's aura 48111 (the bar's 48113 casts it), Grace 47930 and Divine Aegis 47753 (the raid frames). Power Word:
+ * Shield, Renew, Pain Suppression, Power Infusion, Inner Focus and Inner Fire are bar spells, loaded anyway. Its raid list (raidFrames.ts
+ * raidAuras): Power Word: Shield, Weakened Soul from any caster, Prayer of Mending, Renew, Grace, Divine Aegis, and her Pain Suppression
+ * and Power Infusion [Fable, 6 Dec 2026, Q4].
  */
 export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   "deathknight:tank": {
@@ -92,6 +127,12 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   "paladin:tank": {
     spells: [61411, 53595, 48952, 53601, 54428, 48819, 48806, 53408, 48827, 48817, 48801, 62124, 48788, 31789, 498, 64205, 20271, 53407],
     auras: [20132, 58597, 31801, 25780, 25771, 31803, 20186, 20185, 20184],
+  },
+  "priest:healer": {
+    spells: [48066, 53007, 48113, 48071, 48120, 48072, 988, 552, 64843, 33206, 10060, 14751, 48068, 48063, 64901, 48173, 48168],
+    auras: [59891, 6788, 48111, 47930, 47753],
+    raid: [{ spell: 48066 }, { spell: 6788, anyCaster: true }, { spell: 48111 }, { spell: 48068 }, { spell: 47930 }, { spell: 47753 },
+      { spell: 33206 }, { spell: 10060 }],
   },
 };
 
@@ -181,18 +222,23 @@ export const SERVER_ERROR: Readonly<Record<CastRefusal, string>> = {
 };
 
 /**
- * The GlobalStrings key for the server's refusal `reason` of `spell` (S3c2 Task 4): SERVER_ERROR's, except "aura", which is CheckCast's
+ * The GlobalStrings key for the server's refusal `reason` of `spell`. Since S7c2 the castFailed event's `result` comes first: the check
+ * that refused names it where our word stands for several (castable.ts RefusalDetail: the exclude aura spells, a script's named or declared
+ * result). Without one (S3c2 Task 4): SERVER_ERROR's, except "aura", which is CheckCast's
  * caster aura spell (S l.6003–6006: SPELL_FAILED_CASTER_AURASTATE) or CheckTarget's TargetAuraState (SI l.1850–1851:
  * SPELL_FAILED_TARGET_AURASTATE; castable.ts returns "aura" at the target test only for a spell with a TargetAuraState, auraStates[1],
  * Swiftmend's). The record says which; a spell with both CasterAuraSpell and a TargetAuraState throws, as the two cannot be told apart
  * [Fable, 30 Nov 2026, decision 3]. Mapped here, not split in castable.ts, because golden hashes the decision events with their reasons.
  * A script's CheckCast refusal says its own result where the script declares one (hooks.ts SpellScript.checkCastResults, S6c2 Task 4:
  * Lay on Hands' and Divine Protection's TARGET_AURASTATE); one whose record can refuse "aura" by itself too (a CasterAuraSpell or an
- * aura state) throws, by the same rule.
+ * aura state, and since S7c2 an ExcludeCasterAuraSpell or an ExcludeTargetAuraSpell) throws, by the same rule. A spell whose record can
+ * refuse "aura" at both the caster and the target throws as before.
  */
-export function serverError(reason: CastRefusal, spell: number | SpellInfo): string {
+export function serverError(reason: CastRefusal, spell: number | SpellInfo, result?: string): string {
+  if (result !== undefined) return result;
   const info = typeof spell === "number" ? spellInfo(spell) : spell;
-  const casterAura = (info.cast.casterAuraSpell ?? 0) !== 0, targetAura = (info.cast.auraStates?.[1] ?? 0) !== 0;
+  const casterAura = (info.cast.casterAuraSpell ?? 0) !== 0 || (info.cast.excludeCasterAuraSpell ?? 0) !== 0;
+  const targetAura = (info.cast.auraStates?.[1] ?? 0) !== 0 || (info.cast.excludeTargetAuraSpell ?? 0) !== 0;
   const script = scriptNameOf(info.id);
   const declared = script === undefined ? undefined : spellScripts[script]?.checkCastResults?.[reason];
   if (declared !== undefined) {
@@ -202,7 +248,7 @@ export function serverError(reason: CastRefusal, spell: number | SpellInfo): str
     return declared;
   }
   if (reason !== "aura") return SERVER_ERROR[reason];
-  if (casterAura && targetAura) throw new Error(`spell ${info.id}: "aura" with both a CasterAuraSpell and a TargetAuraState cannot be told apart (serverError)`);
+  if (casterAura && targetAura) throw new Error(`spell ${info.id}: "aura" from both a caster-side (CasterAuraSpell, ExcludeCasterAuraSpell) and a target-side (TargetAuraState, ExcludeTargetAuraSpell) record check cannot be told apart (serverError)`);
   return targetAura ? "SPELL_FAILED_TARGET_AURASTATE" : SERVER_ERROR.aura;
 }
 

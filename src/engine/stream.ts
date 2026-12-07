@@ -73,7 +73,11 @@ export type StreamEvent =
    * A client's cast request the server refused (SMSG_CAST_FAILED, Spell::SendCastResult; spells/spellQueue.ts): its spell and
    * castable.ts's reason. A bot's refused request logs nothing (no client to answer).
    */
-  | { t: number; e: "castFailed"; unit: number; spell: number; reason: CastRefusal };
+  | {
+      t: number; e: "castFailed"; unit: number; spell: number; reason: CastRefusal;
+      /** The SpellCastResult where the refusing check names one (castable.ts RefusalDetail, S7c2); else the HUD's SERVER_ERROR. */
+      result?: string;
+    };
 
 type WithoutTime<E> = E extends unknown ? Omit<E, "t"> : never;
 export type StreamEventBody = WithoutTime<StreamEvent>;

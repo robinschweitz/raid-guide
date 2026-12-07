@@ -6636,3 +6636,102 @@ identical. Saved: `.golden-before/stalorent-65b` (before) and `.golden-before/st
   gate. Would go into their rotation files with `manaAtLeast`.
 - Open: Deathwhisper 10H (all three seeds wipe, she runs short in each); S7c1's conditions (a) Shadowfiend with the pet unit, (b) the
   raid kills Deathwhisper 10H at all.
+
+## Discipline Priest S7c2: the human's priest in the HUD (7 Dec 2026)
+
+Plan: `docs/superpowers/plans/2026-12-07-disc-priest-s7c2.md`, with Fable's answers of 6 Dec 2026. Nothing is committed or pushed.
+
+**Built:**
+- **Wow.exe, the priest's presses (Task 1).** Rows "S7c2 Task 1" in clientInput.ts's head: 0x80c790's switch for her A[0] values (1 →
+  0x80c7cc, 21 → 0x80c7e6, 25 → 0x80c7f6, 57 → 0x80c7e1, read with pefile from 0x80cc78/0x80cc44); Penance and Dispel Magic (mask 2):
+  at the selected boss, at a friend, at herself with nothing selected; Prayer of Mending (mask 4, 0x718d70 at 0x80beed); Binding Heal's
+  EXCLUDE_CASTER (0x80bda9–0x80bdc8) and targeting mode (0x80d7ad); IsUsableAction's four aura-spell reads (0x80b915–0x80babe), so
+  PW:S's button dims at a Weakened Soul holder as buttonState already did. 0x72aaf0 is read: it asks 0x7283a0 with aura type 0x106 (262
+  SPELL_AURA_ABILITY_IGNORE_AURASTATE) at 0x72ab4c. No code change: no kit spell reaches an unbuilt press rule. The S7 design's
+  targeting line is corrected for Binding Heal (the binary wins, [Fable, 6 Dec 2026]).
+- **The refusal's SpellCastResult at its source (Task 2)** [Fable, Q1]: castable.ts `RefusalDetail` and hooks.ts `ScriptRefusal`, both
+  plain data. planCast names the result at ExcludeCasterAuraSpell (CASTER_AURASTATE, S l.6005–6006), at ExcludeTargetAuraSpell
+  (TARGET_AURASTATE, SI l.1860–1861), and at a script's CheckCast (Penance's UNIT_NOT_INFRONT, PRI l.645). Only spellQueue.ts's client path
+  asks for it; castFailed carries `result` (SMSG_CAST_FAILED, S l.4831–4840); Hud.ts passes it to `serverError(reason, spell, result?)`.
+- **The human's priest on the runner (Task 3):** `HUMAN_SPECS` holds `priest:healer`; `controlled: "healers", controlledClass: "priest"`
+  is Stalorent, a runner caster with no rotation; no priest rule casts for her.
+- **The bar (Task 4)** with Fable's Q2: keys 1–= are PW:S, Penance, Prayer of Mending, Flash Heal, Binding Heal, Prayer of Healing,
+  Dispel Magic, Abolish Disease, Divine Hymn, Pain Suppression, Power Infusion, Inner Focus; clicked: Renew, Greater Heal, Hymn of Hope,
+  Desperate Prayer, Inner Fire. Auras: Borrowed Time, Weakened Soul, PoM's 48111, Grace, Divine Aegis. Raid list: PW:S, Weakened Soul
+  (any caster), PoM, Renew, Grace, Divine Aegis, Pain Suppression, Power Infusion [Q4].
+- **The raid frames (Task 5):** raidFrames.ts `raidAuras` and `absorbLeft`: the whole absorb left on PW:S and Divine Aegis while above 0
+  [Q3], counts above 1 (PoM's charges, Grace's stacks), seconds left; the druid keeps his own HoTs. The row's width follows the list
+  (CSS `--icons`: the druid's 240 px as before, the priest's 328 px).
+- **The start page (Task 6):** `Discipline – Priest` / `Disziplin – Priester` is playable (`&slot=healers&cls=priest`); BROWSER-TEXT.md
+  has the start page's line and a row for her HUD (Spell.dbc names enGB/deDE read 7 Dec 2026 through SpellRecords; the error keys).
+
+**Where the code differed from the plan:**
+- **PW:S's bounce names its result too.** The plan had planCast leave AURA_BOUNCED unnamed and `serverError("aura", 48066)` throw without
+  a result, so the HUD would throw at a real bounce. planCast now passes a script's declared result (`checkCastResults`) for a plain
+  word as well: PW:S's bounce is AURA_BOUNCED, Divine Protection's and Lay on Hands' Forbearance refusal TARGET_AURASTATE, all on the
+  event. Test changed accordingly (plus one for Divine Protection under Forbearance).
+- **Divine Protection's marker is 61988 Immune Shield Marker** (scripts/paladin.ts l.414), not "Avenging Wrath marker" as the plan's
+  test named it; renamed in the test.
+- **Code differs item 10 was wrong:** an offensive Dispel Magic at a boss meets the raid's magic debuffs from S5 (Shadow Mastery 17800,
+  Faerie Fire 770, Earth and Moon 60433), whose positivity was not checked, so dispel.ts threw. All three are negative
+  (_IsPositiveEffect: none of their aura types is in the switch, SI l.3117–3236; _IsPositiveTarget(6) false, SI l.3280; no
+  spell_custom_attr row): added to procs.ts POSITIVITY_CHECKED. Across Saurfang, Marrowgar and Deathwhisper in 10N/25N/10H/25H (120 s)
+  no other unchecked magic aura sits on a creature. The refusal stays NOTHING_TO_DISPEL.
+- **Binding Heal's test:** a second press while it waits only ends targeting mode (row (m)), and a raid frame's click in targeting mode
+  is `clientSpellTargetUnit` (SpellTargetUnit), not `clientTargetUnit`; the test stops targeting between selections and sends it so.
+- **tests/engine-human-druid.test.ts:** `controlled: "healers"` without a class is still Stalorent, and now a runner caster (it asserted
+  no caster state).
+- `lastIntent` in the new test narrows the Request union (tsc).
+
+**Fable decisions used:** 6 Dec 2026 Q1 (result at its source, plain data), Q2 (cures keyed, Renew and Greater Heal clicked), Q3 (whole
+absorb at the icon's top left), Q4 (Pain Suppression and Power Infusion on the raid frames), Binding Heal by the binary; 30 Nov 2026
+decision 3 (an ambiguous "aura" without a result throws), extended to the exclude aura spells.
+
+**Open points** (runner.ts "Open points S7c2 adds"): other words keep SERVER_ERROR (TARGETS_DEAD reads BAD_TARGETS); Binding Heal has no
+self-cast; 0x7283a0's affect test untraced; the absorb number ours; another priest's shield, Renew or PoM not shown; the bar's layout.
+
+**Not verified:** `tools/check-text.ts` (it walks the FrameXML reference client, not the training page); Rapture's mana in the
+browser (tests only); Divine Hymn, Hymn of Hope, Inner Focus, Binding Heal's heal, Prayer of Healing and Abolish Disease pressed in
+the browser; the priest's raid row at 328 px against other layouts than 800x600.
+
+**Browser checks (controller, 7 Dec 2026, Saurfang 10N seed 7, slot healers, cls priest):**
+- Start page: "Disziplin – Priester" / "Heiler" entries; Start leads to `&slot=healers&cls=priest`.
+- deDE: bar and player frame (mana 30898, Inneres Feuer 32). PW:S on Teresa: absorb 8054 with seconds, Geschwächte Seele, Göttliche
+  Aegis 798 on her row; the second PW:S: "Das könnt Ihr noch nicht.". PoM on Yegos (26 m): "Gebet der Besserung" with 5 and 30 s on
+  his row. Pain Suppression on Yegos: "Schmerzunterdrückung", 8 s. Power Infusion on Almaamanar (21 m): "Seele der Macht", 15 s. PoM
+  and Pain Suppression on Valdris at 49 m: "Außer Reichweite". Pain Suppression pressed within the GCD after PoM: "Noch nicht
+  erholt". At the boss (Saurfang, 20.8 m): Penance with the back turned: "Ziel muss sich vor Euch befinden."; facing him: the damage
+  channel 53003 on him; Dispel Magic: "Es gibt nichts zu bannen". Penance and Dispel at a Blood Beast 40 m off: "Außer Reichweite".
+  Binding Heal with a hostile selection: button 5 lit and the crosshair cursor (targeting); Escape leaves it.
+- enGB: the bar's 17 names (Renew … Inner Focus) in English; PW:S on Stalorent: absorb 8054, Weakened Soul, Divine Aegis 798, Borrowed
+  Time; the second press "You can't do that yet"; PoM on Valdris at range "Out of range".
+- Seen on the way, not S7c2's: the browser tool's key "-" sends an empty KeyboardEvent.code (a real keyboard sends "Minus"; a dispatched
+  `code: "Minus"` cast Power Infusion); the page runs at a quarter of real time while the Browser pane is hidden (state.time against
+  performance.now, ratio 0.25), so presses land late; once the player stood 42 m from the boss after having run to 19 m, with autorun
+  off and no move of hers (not reproduced on a second run; GAPS.md).
+
+**Checks (7 Dec 2026):**
+- `npm test`: 2446 tests, 2443 pass, 0 fail, 2 skipped, 1 todo (baseline before S7c2: 2415, 2412, 0, 2, 1). The perf criterion 2 failed
+  inside the full run under load (532 ms, runs 938/639/734/532/532 ms; the baseline run failed the same way at 344 ms) and passes alone
+  afterwards.
+- `tsc --noEmit`: clean.
+- `node tools/golden.ts`: all 36 runs identical (after every task; no declared step).
+- Mutant suites, each exit 0: dk 16 killed, 1 expected survivor of 17; druid 20 killed, 1 expected of 21; buffs 2 of 2 killed; paladin
+  15 killed, 2 expected of 17; priest 12 killed, 6 expected of 18.
+- Changed files are LF only.
+
+**Gaps** (kind — where — source):
+- Mouseover casting and the Alt self-cast modifier — not modelled — clientInput.ts, inputs.ts — S3c2 [Owner, 30 Nov 2026: later].
+- 0x7283a0's test whether a held aura of type 262 affects the spell (0x72aaf0's exception in IsUsableAction) — not traced — clientInput.ts
+  head, actionBar.ts buttonState — Wow.exe 0x7283a0 (loop from 0x7283d3).
+- A dead target's SPELL_FAILED_TARGETS_DEAD reads BAD_TARGETS — known wrong, unreachable by presses (the client refuses a dead target
+  first, row (g)) — castable.ts planCast with a RefusalDetail — SI l.1807.
+- FacingCasterFlags in CheckRange (Penance's damage channel 53003 has facing 1) — not modelled — castable.ts / cast.ts inRange — S
+  l.7406.
+- The raid frames' absorb number — simplified (ours) — raidFrames.ts — [Fable, 6 Dec 2026, Q3].
+- Another priest's PW:S, Renew or PoM on the raid frames — not shown — actionBar.ts ACTION_BARS raid list — ours.
+- The client's local power and reagent tests before its range test (0x8091d0, 0x8093d0) — not modelled — clientInput.ts — S3c2 head.
+- GAPS.md lines this stage closes: "The human priest (…) — not modelled — S7c2" and "PW:S's two refusals share "aura"; Penance out of the
+  front reads "target" — simplified — actionBar.ts serverError (S7c2)"; the Disc Priest row's S7c2 column (missing → done).
+- An unexplained jump of the human's position (19 m → 42 m from Saurfang, once, autorun off) — not understood — world3d Mover / the
+  training page — browser check S7c2.

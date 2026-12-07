@@ -16,7 +16,7 @@ import { casterView, type CasterView } from "../engine/spells/view.ts";
 import { casterState } from "../engine/spells/state.ts";
 import { RUNE_BASE_COOLDOWN, type RuneType } from "../engine/spells/runes.ts";
 import { BAR_KEYS, buttonStates, errorText, serverError, type ActionBar, type ButtonState } from "./actionBar.ts";
-import { ownHots } from "./raidFrames.ts";
+import { raidAuras, type RaidAuraView } from "./raidFrames.ts";
 import { frameAuras } from "./unitFrames.ts";
 import { isValidAssistTarget } from "../engine/spells/friendly.ts";
 import { POWER } from "../engine/spells/data.ts";
@@ -109,13 +109,13 @@ const CSS = `
 #hud .member.aggro { border-color: #ff3b3b; }
 #hud .raid.interactive .member { cursor: pointer; }
 #hud .member.selected { outline: 2px solid #f2f2f2; outline-offset: -1px; }
-#hud .raid.hots-on .member { width: 240px; }
-#hud .raid.hots-on .member > span { right: 94px; }
-#hud .raid.hots-on .member .mark { right: 124px; }
+#hud .raid.hots-on .member { width: calc(152px + var(--icons) * 22px); }
+#hud .raid.hots-on .member > span { right: calc(var(--icons) * 22px + 6px); }
+#hud .raid.hots-on .member .mark { right: calc(var(--icons) * 22px + 36px); }
 #hud .member .hots { position: absolute; right: 2px; top: 2px; display: flex; gap: 2px; }
 #hud .member .hot { position: relative; width: 20px; height: 20px; border-radius: 3px; border: 1px solid #000; background: #222 center/cover; }
 #hud .member .hot > span { position: absolute; bottom: -2px; right: 0; font-size: 10px; font-weight: 700; text-shadow: 0 0 2px #000, 0 0 2px #000; }
-#hud .member .hot > b { position: absolute; top: -2px; left: 1px; font-size: 10px; font-weight: 700; color: #9f9; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+#hud .member .hot > b { position: absolute; top: -2px; left: 1px; font-size: 10px; font-weight: 700; color: #9f9; text-shadow: 0 0 2px #000, 0 0 2px #000; white-space: nowrap; }
 body.targeting, body.targeting * { cursor: var(--targeting-cursor) !important; }
 #hud .big { position: absolute; left: 0; right: 0; top: 22%; text-align: center; font-size: 72px; font-weight: 800; color: #ffd200; text-shadow: 0 0 12px #000, 0 2px 4px #000; }
 #hud .warn { position: absolute; left: 0; right: 0; top: 14%; text-align: center; font-size: 26px; font-weight: 700; color: #ff5a3a; text-shadow: 0 0 8px #000, 0 2px 3px #000; }
@@ -174,6 +174,8 @@ export class Hud {
     Object.assign(this.#els.boss.style, { right: "14px", top: "14px", width: "280px" });
     // The raid rows take clicks (and show the HoTs) only for a human with a bar; a watcher's clicks go to the 3D view.
     this.#els.raid = el(options.bar ? "raid interactive hots-on" : "raid");
+    // The row's width follows the spec's raid list (S7c2: the priest's eight; the druid's four HoTs as before: 240 px).
+    this.#els.raid.style.setProperty("--icons", String(options.bar?.raid?.length ?? 4));
     this.#els.big = el("big");
     this.#els.warn = el("warn");
     this.#els.chat = el("chat");
@@ -357,7 +359,7 @@ export class Hud {
     members.forEach((m, i) => {
       const e = raid.children[i] as HTMLElement;
       e.classList.toggle("selected", me?.target === m.id);
-      if (me && this.#bar) this.#hots(e.querySelector(".hots") as HTMLElement, ownHots(m, me.id, world.time, this.#bar.spells));
+      if (me && this.#bar) this.#hots(e.querySelector(".hots") as HTMLElement, raidAuras(m, me.id, world.time, this.#bar));
       (e.firstElementChild as HTMLElement).style.width = `${(m.hp / m.maxHp) * 100}%`;
       (e.querySelector("b") as HTMLElement).textContent = m.name + (m.id === me?.id ? " ★" : "");
       (e.querySelector("em") as HTMLElement).textContent = m.alive ? `${Math.round((m.hp / m.maxHp) * 100)}%` : "†";
@@ -389,7 +391,7 @@ export class Hud {
     for (; this.#seenEvents < events.length; this.#seenEvents++) {
       const event = events[this.#seenEvents]!;
       // The server's refusal of the player's cast (SMSG_CAST_FAILED), shown as the client words it.
-      if (event.e === "castFailed" && event.unit === me?.id) { this.error(serverError(event.reason, event.spell), now); continue; }
+      if (event.e === "castFailed" && event.unit === me?.id) { this.error(serverError(event.reason, event.spell, event.result), now); continue; }
       if (event.e !== "say") continue;
       const speaking = world.units[event.unit];
       const entry = speaking && this.#options.entryOf(speaking);
@@ -412,8 +414,11 @@ export class Hud {
     this.#errors = this.#errors.filter((line) => now <= line.until + 700);
   }
 
-  /** A raid row's HoTs (raidFrames.ts ownHots): each spell's icon, its whole seconds left (Math.ceil), its stacks above 1. */
-  #hots(box: HTMLElement, hots: readonly { spell: number; left: number; stacks: number }[]): void {
+  /**
+   * A raid row's auras (raidFrames.ts raidAuras: the spec's raid list, else the human's own HoTs): each spell's icon, its whole seconds
+   * left (Math.ceil) at the bottom right, and its text at the top left (an absorb left, or a count above 1; S7c2).
+   */
+  #hots(box: HTMLElement, hots: readonly RaidAuraView[]): void {
     while (box.childElementCount > hots.length) box.lastElementChild!.remove();
     hots.forEach((hot, i) => {
       let el = box.children[i] as HTMLElement | undefined;
@@ -428,7 +433,7 @@ export class Hud {
         el = fresh;
       }
       (el.querySelector("span") as HTMLElement).textContent = String(Math.ceil(hot.left / 1000));
-      (el.querySelector("b") as HTMLElement).textContent = hot.stacks > 1 ? String(hot.stacks) : "";
+      (el.querySelector("b") as HTMLElement).textContent = hot.text;
     });
   }
 

@@ -19,7 +19,7 @@ import type { Unit, World } from "../types.ts";
 import { isAttackable } from "../units.ts";
 import { spellInfo, type SpellInfo } from "./data.ts";
 import { casterState, type CasterState } from "./state.ts";
-import { planCast, type Intent } from "./castable.ts";
+import { planCast, type Intent, type RefusalDetail } from "./castable.ts";
 import { emit } from "../world.ts";
 import { cancelCast } from "./cast.ts";
 import { startAttack, stopAttack } from "./swing.ts";
@@ -104,8 +104,13 @@ export type Begin = (intent: Intent, at: number) => boolean;
 
 /** Spell::prepare for a client's request: planCast's refusal is SMSG_CAST_FAILED (Spell::SendCastResult), the stream's castFailed. */
 function prepare(world: World, unit: Unit, intent: Intent, at: number, begin: Begin): void {
-  const plan = planCast(world, unit, intent, at);
-  if (typeof plan === "string") { emit(world, { e: "castFailed", unit: unit.id, spell: intent.spell, reason: plan }); return; }
+  // SMSG_CAST_FAILED carries the SpellCastResult (S l.4831–4840): the refusing check names it where our word stands for several (S7c2).
+  const detail: RefusalDetail = {};
+  const plan = planCast(world, unit, intent, at, detail);
+  if (typeof plan === "string") {
+    emit(world, { e: "castFailed", unit: unit.id, spell: intent.spell, reason: plan, ...(detail.result !== undefined ? { result: detail.result } : {}) });
+    return;
+  }
   if (!begin(intent, at)) throw new Error(`${unit.name}: spell ${intent.spell} passed planCast at ${at} but did not begin`);
 }
 

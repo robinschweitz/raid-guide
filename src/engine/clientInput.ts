@@ -72,6 +72,26 @@
 // Unproven, named: 0x803a50 (SpellCanTargetUnit's use of 0x7ffc40); 0x7ffc40's lookup of a target the client does not hold (0x4d4db0 → 0:
 // the engine's units are all known).
 //
+// S7c2 Task 1 (docs/superpowers/plans/2026-12-07-disc-priest-s7c2.md, read 7 Dec 2026): the Discipline Priest's presses. Her spells'
+// Targets, A[0] and AttributesEx1–6 from characters.json (the 17 ids of KITS "priest:healer"); the try's attribute tests in 0x80bc80
+// (record copy at ebp−0x2b0: Attributes −0x2a0 0x20 at 0x80bd16, Ex1 −0x29c 0x80000 at 0x80bdbe, Ex2 −0x298 0x1 at 0x80be51, Ex3 −0x294
+// 0x10000000 at 0x80bfae, Ex5 −0x28c 0x800 at 0x80bd52 and 0x200000 at 0x80bfba, Ex6 −0x288 0x1000000 at 0x80bde6, 0x8 at 0x80bf21 and
+// 0x200 at 0x80c110) meet only Binding Heal's Ex1 0x80000 among her spells.
+//
+// | Question | Answer | Where it shows (Wow.exe 12340) |
+// | --- | --- | --- |
+// | 0x80c790's switch for her A[0] values | Index A[0] − 1 (0x80c7a8) into the byte table 0x80cc78, then the jump table 0x80cc44 (read with pefile): 1 → 0x80c7cc (clears 0x400; her Targets 0 stay 0: no unit), 21 → 0x80c7e6 (or 0x100), 25 → 0x80c7f6 (or 2), 57 → 0x80c7e1 (or 4) | 0x80c7c5; the case bodies 0x80c7cc–0x80c7f9 |
+// | Penance 53007 and Dispel Magic 988 (Targets 0, A[0] 25: mask 2) | 0x80bc80's mask-2 test takes any unit without UNIT_FLAG 0x100 (the engine's units carry none). The boss selected: the try fits once 0x809610 measured him within the hostile 30 yd (row (f)): sent at the boss, no self-cast. A friend selected: at the friend, within the friendly 40 yd (0x7ff480 picks the friendly pair for a unit the caster assists; spellRange.ts). Nothing selected: 0x80cbd1 with no unit, the try at herself fits: at herself. Their other attributes reach no test: Penance Ex5 0x2200 (0x80bfba reads 0x200000), Dispel Magic Ex6 0x800000 (0x80bde6 reads 0x1000000, 0x80c110 0x200) | 0x80bf94–0x80bfc4 (mask 2), 0x80cbd1 (the self-cast), 0x809610 at 0x80d6ad |
+// | Prayer of Mending 48113 (A[0] 57: mask 4, raid) | A raid member she assists (0x718d70 at 0x80beed, row (k)); the boss selected: the self-cast at herself (0x80cbd1) | 0x80c7e1, 0x80beed |
+// | Binding Heal 48120 (mask 0x100, A [21, 1, 0], Ex1 0x80000 EXCLUDE_CASTER) | The boss selected: the try at him fails (0x100, not assisted), the self-cast try at herself fails at EXCLUDE_CASTER (the unit's GUID is the player's, 0x80bda9–0x80bdc8 → 0x80c2f5); the mask has no 0x80, so the client enters targeting mode (0x80d7ad → 0x80d7f1). The same with herself or nothing selected. It goes out only at a friend: the selection, or a raid frame's click in targeting mode (SpellTargetUnit). The S7 design (S7c2) had it land on her with the boss selected (0x80cbd1): the binary differs, and wins [Fable, 6 Dec 2026] | 0x80bda9–0x80bdc8; 0x80cbd1; 0x80d7ad |
+// | The other ally spells (A[0] 21, mask 0x100) | PW:S, Flash Heal, Greater Heal, Renew, Prayer of Healing, Pain Suppression, Power Infusion, Abolish Disease: at a friend; at herself with an enemy or nothing selected (rows (h), (i)) | 0x80c7e6, 0x80cbd1 |
+// | No unit (mask 0) | Divine Hymn, Hymn of Hope, Inner Focus, Desperate Prayer, Inner Fire (A[0] 1): sent with no unit (row (b)) | 0x80c7cc, 0x80ac90(0) at 0x80c8a3 |
+// | IsUsableAction's aura-spell tests in 0x80b5d0 (record: CasterAuraSpell +0x60, TargetAuraSpell +0x64, ExcludeCasterAuraSpell +0x68, ExcludeTargetAuraSpell +0x6c; Spell.dbc fields 24–27) | +0x60 not held by the player refuses (0x80b915–0x80b93b); +0x68 held by the player refuses (0x80b941–0x80b967); +0x64 and +0x6c are looked up at 0x80b96d–0x80b97f, the unit chosen at 0x80b9a2–0x80ba11 (the selection; under autoSelfCast the player when there is none, or when A[0] is 21, 35, 57 or 61 and 0x7293d0 does not assist the selection); +0x64 not held by that unit refuses (0x80ba7e–0x80ba9d) and +0x6c held by it refuses (0x80ba9f–0x80babe). Each refusal is lifted when 0x72aaf0(record) answers true. So PW:S's button (ExcludeTargetAuraSpell 6788) is unusable at a Weakened Soul holder, and at herself when nothing or an enemy is selected and she holds it: actionBar.ts buttonState's DIMS ("aura") matches; no change | 0x80b915–0x80babe |
+// | 0x72aaf0(record), the exception | Walks from the player up the GUID at descriptor +0x28 (0x72ab10–0x72ab46, 0x4d4db0) to the top unit, then asks 0x7283a0(0x106, record) at 0x72ab4c: aura type 262 SPELL_AURA_ABILITY_IGNORE_AURASTATE (SpellAuraDefines.h l.325) affecting the spell. The priest holds no such aura | 0x72aaf0–0x72ab5a |
+// | The rest | No kit spell reaches a rule that clientMask, pressTargetFits or impliedTarget does not build: no code change | as above |
+// Unproven, named: 0x7283a0's test of whether a held aura of type 262 affects the record (its loop over the auras from 0x7283d3 is not
+// read); which descriptor field +0x28 is (the walk's link to the controlling unit).
+//
 // The reference client's earlier reading (src/world/Spells.ts cast(), l.279–321) says the same for the mask-0 send, the range refusal
 // before the choice (0x809610), the self-cast and the enemy spell's two refusals. It differs, and is left so: it takes 0x80bc80 as
 // 0x809610's test (canTarget), its mask from all three implicit targets, and a ground spell straight into targeting mode.

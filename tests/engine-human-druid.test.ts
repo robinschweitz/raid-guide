@@ -64,7 +64,7 @@ test("controlled healers without a class still takes the slot's first member (S2
   const { world } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "healers" });
   const first = inWorld(world).find((u) => u.ai.controlled)!;
   assert.equal(first.name, "Stalorent");
-  assert.equal(casterState(first), undefined, "the priest has no kit: he moves, nothing else");
+  assert.ok(casterState(first), "the priest plays through the runner since S7c2 (HUMAN_SPECS priest:healer)");
   assert.throws(
     () => buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "healers", controlledClass: "mage" }),
     /healers.*mage/,

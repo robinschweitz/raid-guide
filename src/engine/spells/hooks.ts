@@ -114,6 +114,13 @@ export interface AuraScript {
 }
 
 /**
+ * A script's CheckCast refusal that names the SpellCastResult AzerothCore's script returns there (S7c2 Task 2), where its refusal word
+ * also stands for another result of the same script: Penance's SPELL_FAILED_UNIT_NOT_INFRONT (PRI l.645) beside its BAD_TARGETS. Plain
+ * serialisable data [Fable, 6 Dec 2026, Q1]. castable.ts planCast returns the word and passes the result to its RefusalDetail.
+ */
+export interface ScriptRefusal { refusal: CastRefusal; result: string }
+
+/**
  * A SpellScript's hooks: OnEffectHitTarget by effect index, with the effect's value and the cast's explicit unit target
  * (GetExplTargetUnit, Pestilence's); "prevent" is PreventHitDefaultEffect.
  */
@@ -123,12 +130,12 @@ export interface SpellScript {
    * `explicit`: GetExplTargetUnit; `spell`: GetSpellInfo (S7a1 Task 3: Power Word: Shield's rank). Righteous Defense's (PAL l.1137–1150;
    * S6a Task 8).
    */
-  checkCast?(world: World, caster: Unit, explicit: Unit | null, spell: SpellInfo): CastRefusal | null;
+  checkCast?(world: World, caster: Unit, explicit: Unit | null, spell: SpellInfo): CastRefusal | ScriptRefusal | null;
   /**
    * The SpellCastResult behind a checkCast refusal of ours where the refusal's usual one (actionBar.ts SERVER_ERROR) is not the script's:
-   * the client's error text is the result's GlobalStrings key. Read only by the HUD (actionBar.ts serverError), never by the engine: golden
-   * hashes our refusal words. Lay on Hands' and Divine Protection's "aura" is SPELL_FAILED_TARGET_AURASTATE (PAL l.1081–1095, l.2060–2076;
-   * S6c2 Task 4).
+   * the client's error text is the result's GlobalStrings key. Lay on Hands' and Divine Protection's "aura" is SPELL_FAILED_TARGET_AURASTATE
+   * (PAL l.1081–1095, l.2060–2076; S6c2 Task 4). Since S7c2 planCast names it at the script's check (castable.ts RefusalDetail), and
+   * actionBar.ts serverError reads it for an event without one; the engine's decisions never read it: golden hashes our refusal words.
    */
   checkCastResults?: Partial<Record<CastRefusal, string>>;
   effectHitTarget?: Record<number, (world: World, caster: Unit, target: Unit, spell: SpellInfo, value: number, at: number, explicit: Unit | null) => "prevent" | void>;

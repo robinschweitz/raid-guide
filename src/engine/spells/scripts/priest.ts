@@ -175,7 +175,8 @@ const PENANCE_HEAL_R1 = 47757, PENANCE_DAMAGE_R1 = 47758;
 // - CheckCast (l.634–652): no explicit target is SPELL_FAILED_BAD_TARGETS; at a target the caster is not friendly to (IsFriendlyTo: in the
 //   fights a player is the caster's friend, friendly.ts isInRaidWith; a creature its enemy), one that is not a valid attack target
 //   (units.ts isAttackable) is BAD_TARGETS, and one not in front (isInFront, HasInArc(M_PI) O l.1557–1560, Position.cpp l.148–181) is
-//   SPELL_FAILED_UNIT_NOT_INFRONT. Both are our refusal "target": the HUD's distinction of the second is S7c2's (as PW:S's two "aura").
+//   SPELL_FAILED_UNIT_NOT_INFRONT. Both are our refusal "target"; the second names SPELL_FAILED_UNIT_NOT_INFRONT (hooks.ts ScriptRefusal,
+//   S7c2 Task 2), so the HUD shows the server's text.
 // - HandleDummy, OnEffectHitTarget of effect 0 (l.617–632): at a living hit unit, the caster casts GetSpellWithRank(47757 or 47758, the
 //   rank) at it, not triggered (CastSpell(…, false)): the heal channel at a friend, the damage channel else (cast.ts castTriggered's
 //   channel, prepared until its first update).
@@ -185,7 +186,7 @@ spellScripts["spell_pri_penance"] = {
     if (!explicit) return "target";
     if (!isInRaidWith(caster, explicit)) {
       if (!isAttackable(world, explicit)) return "target";
-      if (!hasInArc(caster, explicit, Math.PI)) return "target";
+      if (!hasInArc(caster, explicit, Math.PI)) return { refusal: "target", result: "SPELL_FAILED_UNIT_NOT_INFRONT" };
     }
     return null;
   },

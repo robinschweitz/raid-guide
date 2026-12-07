@@ -595,8 +595,11 @@ do there).
     Grace's stacks, Divine Aegis, with their time left (as the druid's HoTs in S3c2);
   - on the player frame: Inner Fire's charges, Borrowed Time, Inner Focus, Power Infusion.
 - **Targeting:**
-  - PW:S, PoM, Flash Heal, Binding Heal, Renew, Greater Heal, Prayer of Healing, Pain Suppression, Power Infusion and Abolish Disease
+  - PW:S, PoM, Flash Heal, Renew, Greater Heal, Prayer of Healing, Pain Suppression, Power Infusion and Abolish Disease
     are friendly spells: S3c2's friendly targeting and autoSelfCast (with the boss selected they land on her, 0x80cbd1).
+  - **Binding Heal** is a friendly spell without a self-cast (corrected 7 Dec 2026 in S7c2, [Fable, 6 Dec 2026]: the binary wins). Its
+    AttributesEx1 0x80000 SPELL_ATTR1_EXCLUDE_CASTER fails the self-cast try at her (Wow.exe 0x80bda9–0x80bdc8), so with the boss, herself
+    or nothing selected the client enters targeting mode (0x80d7ad); it goes out only at a friend (clientInput.ts head, S7c2 Task 1).
   - **Penance and Dispel Magic** are TARGET_UNIT_TARGET_ANY 25: with the boss selected the client sends them at the boss (the damage
     channel; an offensive dispel), not at herself [Fable, 6 Dec 2026, Q8]. S7c2 traces from Wow.exe, with the addresses cited, that the
     autoSelfCast path is taken only when the spell cannot target the selection (S3c2's and S6c2's traces are the starting points). No

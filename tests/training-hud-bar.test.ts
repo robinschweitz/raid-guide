@@ -4,7 +4,7 @@
 // spell's record, and the buttons read at the target each press would take.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { KITS } from "../src/engine/character/specs.ts";
 import type { CastRefusal } from "../src/engine/spells/castable.ts";
 import type { CasterView } from "../src/engine/spells/view.ts";
@@ -14,7 +14,9 @@ import { ClientArchives } from "../src/gateway/ClientArchives.ts";
 import { isServerOnlySpell, spellInfo, type SpellInfo } from "../src/engine/spells/data.ts";
 import { clientMask } from "../src/engine/clientTargets.ts";
 import { takesUnitTarget } from "../src/engine/spells/cast.ts";
-import { run } from "../src/engine/world.ts";
+import { inWorld, run } from "../src/engine/world.ts";
+import { buildScenario } from "../src/engine/scenario.ts";
+import type { Playbook } from "../src/engine/playbook.ts";
 import { castOnce, druidLab } from "./druid-helpers.ts";
 import { palLab } from "./paladin-helpers.ts";
 
@@ -208,7 +210,11 @@ test("the paladin's frames: Redoubt, Sacred Shield's absorb, the seal, Righteous
 
 test("the paladin's server refusals: Lay on Hands' and Divine Protection's \"aura\" is the target's aura state (their scripts' CheckCast, PAL l.1081–1095, l.2060–2076)", () => {
   assert.equal(serverError("aura", LAY_ON_HANDS), "SPELL_FAILED_TARGET_AURASTATE");
-  assert.equal(serverError("aura", DIVINE_PROTECTION), "SPELL_FAILED_TARGET_AURASTATE");
+  // S7c2 Task 2: its record's ExcludeCasterAuraSpell 61988 (S l.6005–6006) can refuse "aura" too, so the event names the result
+  // (castable.ts RefusalDetail) and without one serverError throws.
+  assert.equal(serverError("aura", DIVINE_PROTECTION, "SPELL_FAILED_TARGET_AURASTATE"), "SPELL_FAILED_TARGET_AURASTATE");
+  assert.equal(serverError("aura", DIVINE_PROTECTION, "SPELL_FAILED_CASTER_AURASTATE"), "SPELL_FAILED_CASTER_AURASTATE");
+  assert.throws(() => serverError("aura", DIVINE_PROTECTION), /498.*cannot be told apart/);
   assert.equal(serverError("target", RIGHTEOUS_DEFENSE), "SPELL_FAILED_BAD_TARGETS", "PAL l.1139–1146");
   assert.equal(serverError("aura", 53408), "SPELL_FAILED_CASTER_AURASTATE", "Judgement's caster aura state (the seal)");
   assert.equal(serverError("aura", 48806), "SPELL_FAILED_TARGET_AURASTATE", "Hammer of Wrath's target below 20 %");
@@ -243,4 +249,78 @@ test("the paladin's buttons with the dummy selected: Righteous Defense not far, 
   assert.equal(at(RIGHTEOUS_DEFENSE).far, false);
   assert.deepEqual([at(SACRED_SHIELD).far, at(SACRED_SHIELD).unusable], [false, false]);
   assert.deepEqual([at(HAND_OF_RECKONING).far, at(HAND_OF_RECKONING).unusable], [false, false]);
+});
+
+// S7c2 Task 4: the Discipline Priest's bar, its auras and raid list, and her error texts. The keys follow the spec's list (S7 design
+// l.589–591) with Fable's change (6 Dec 2026, Q2): Dispel Magic and Abolish Disease on keys 7 and 8, Renew and Greater Heal clicked.
+const SAURFANG = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;
+const PRIEST_KEYED = [48066, 53007, 48113, 48071, 48120, 48072, 988, 552, 64843, 33206, 10060, 14751];
+
+test("the priest's bar is her kit, every spell once, in the spec's order with Fable's Q2 change, twelve on keys", () => {
+  const bar = barOf("priest:healer");
+  assert.deepEqual([...bar.spells].sort((a, b) => a - b), [...KITS["priest:healer"]!].sort((a, b) => a - b));
+  assert.equal(new Set(bar.spells).size, bar.spells.length);
+  assert.deepEqual(bar.spells.slice(0, BAR_KEYS.length), PRIEST_KEYED);
+  assert.deepEqual(bar.spells.slice(BAR_KEYS.length), [48068, 48063, 64901, 48173, 48168]);
+});
+
+test("her auras are client spells; every raid-list spell is loaded (a bar spell or a bar aura)", () => {
+  const bar = barOf("priest:healer");
+  assert.deepEqual([...bar.auras], [59891, 6788, 48111, 47930, 47753]);
+  for (const id of bar.auras) assert.equal(isServerOnlySpell(id), false, String(id));
+  assert.deepEqual(bar.raid!.map((r) => [r.spell, r.anyCaster ?? false]),
+    [[48066, false], [6788, true], [48111, false], [48068, false], [47930, false], [47753, false], [33206, false], [10060, false]]);
+  for (const r of bar.raid!) assert.ok(bar.spells.includes(r.spell) || bar.auras.includes(r.spell), String(r.spell));
+});
+
+test("a press sends no unit exactly when the runner drops the unit, over her bar too (clientMask 0 ⟺ !takesUnitTarget)", () => {
+  for (const id of barOf("priest:healer").spells) assert.equal(clientMask(spellInfo(id)) === 0, !takesUnitTarget(spellInfo(id)), String(id));
+});
+
+test("her errors: dispel is NOTHING_TO_DISPEL; Penance's target BAD_TARGETS unless the event names UNIT_NOT_INFRONT", () => {
+  assert.equal(serverError("dispel", 988), "SPELL_FAILED_NOTHING_TO_DISPEL");
+  assert.equal(serverError("dispel", 552), "SPELL_FAILED_NOTHING_TO_DISPEL");
+  assert.equal(serverError("target", 53007), "SPELL_FAILED_BAD_TARGETS");
+  assert.equal(serverError("target", 53007, "SPELL_FAILED_UNIT_NOT_INFRONT"), "SPELL_FAILED_UNIT_NOT_INFRONT");
+});
+
+test("every key the priest's HUD can show is in GlobalStrings.lua in both locales, with the texts read on 7 Dec 2026", withClient, async () => {
+  const want = {
+    enGB: { SPELL_FAILED_TARGET_AURASTATE: "You can't do that yet", SPELL_FAILED_AURA_BOUNCED: "A more powerful spell is already active",
+      SPELL_FAILED_NOTHING_TO_DISPEL: "Nothing to dispel", SPELL_FAILED_UNIT_NOT_INFRONT: "Target needs to be in front of you.",
+      SPELL_FAILED_BAD_TARGETS: "Invalid target", SPELL_FAILED_OUT_OF_RANGE: "Out of range", SPELL_FAILED_NOT_READY: "Not yet recovered",
+      ERR_OUT_OF_MANA: "Not enough mana" },
+    deDE: { SPELL_FAILED_TARGET_AURASTATE: "Das könnt Ihr noch nicht.", SPELL_FAILED_AURA_BOUNCED: "Ein mächtigerer Zauber ist bereits aktiv.",
+      SPELL_FAILED_NOTHING_TO_DISPEL: "Es gibt nichts zu bannen", SPELL_FAILED_UNIT_NOT_INFRONT: "Ziel muss sich vor Euch befinden.",
+      SPELL_FAILED_BAD_TARGETS: "Ungültiges Ziel", SPELL_FAILED_OUT_OF_RANGE: "Außer Reichweite", SPELL_FAILED_NOT_READY: "Noch nicht erholt",
+      ERR_OUT_OF_MANA: "Nicht genug Mana" },
+  } as const;
+  for (const locale of ["enGB", "deDE"] as const) {
+    const chain = await ClientArchives.open(CLIENT_DIR, locale);
+    try {
+      const strings = parseGlobalStrings(new TextDecoder().decode(chain.read("Interface\\FrameXML\\GlobalStrings.lua")));
+      for (const [key, text] of Object.entries(want[locale])) assert.equal(errorText(strings, key), text, `${locale} ${key}`);
+    } finally { chain.close(); }
+  }
+});
+
+test("buttonStates over her bar with the boss selected: 17 states; Binding Heal usable and not far; Penance far beyond 30 yd only", () => {
+  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: SAURFANG, controlled: "healers", controlledClass: "priest" });
+  const me = inWorld(world).find((u) => u.ai.controlled)!;
+  const boss = world.units.find((u) => u.kind === "boss")!;
+  run(world, 25000, systems);
+  const bar = barOf("priest:healer");
+  const at = (d: number) => {
+    me.pos = { x: boss.pos.x + Math.cos(boss.facing) * d, y: boss.pos.y + Math.sin(boss.facing) * d };
+    me.facing = Math.atan2(boss.pos.y - me.pos.y, boss.pos.x - me.pos.x);
+    me.target = boss.id;
+    return buttonStates(world, me, bar, world.time);
+  };
+  const near = at(20);
+  assert.equal(near.length, 17);
+  const binding = near[bar.spells.indexOf(48120)]!, penance = () => bar.spells.indexOf(53007);
+  assert.equal(binding.unusable, false);
+  assert.equal(binding.far, false);
+  assert.equal(near[penance()]!.far, false);
+  assert.equal(at(35)[penance()]!.far, true, "35 yd: beyond the hostile 30, within the friendly 40");
 });

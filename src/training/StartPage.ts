@@ -12,7 +12,10 @@ export interface StartChoice { boss: string; mode: "play" | "watch"; slot: strin
 
 export interface StartCharacter {
   slot: string;
-  /** The engine's class key (Unit.cls: deathknight, mage, druid): a slot may hold several classes (healers: priest and druid). */
+  /**
+   * The engine's class key (Unit.cls: deathknight, paladin, mage, druid, priest): a slot may hold several classes (healers: priest and
+   * druid, both playable since S7c2).
+   */
   cls: string;
   /** Localized class and spec names (ChrClasses.dbc, TalentTab.dbc) and the spec's icon. */
   className: string;

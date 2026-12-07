@@ -493,8 +493,8 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  * - Pain Suppression's link 44416 (MODIFY_THREAT_PERCENT −5 %) does nothing, as in AzerothCore: TryRefreshStackOrCreate builds no aura
  *   without a unit aura effect (SA l.242–282) [Fable, 6 Dec 2026, Q1]. S7b (paritypri-cooldowns.json, (t)): across 4 Pain Suppressions
  *   the warrior's threat on the NPCs never fell (8 checks), as AzerothCore's code has it. Still open against Rising Gods.
- * - Power Infusion on a model is held and inert (a model's output reads no haste, S5 question 3) [Fable, 6 Dec 2026, Q2]; the raid
- *   frame's display is S7c2's.
+ * - Power Infusion on a model is held and inert (a model's output reads no haste, S5 question 3) [Fable, 6 Dec 2026, Q2]; the human's
+ *   raid frames show hers since S7c2 (actionBar.ts ACTION_BARS raid list).
  * - Ties [I]: Prayer of Mending's jump among equal candidates by raid order; Divine Hymn's and Hymn of Hope's selections by unit id
  *   (AzerothCore's is the grid's). ImplicitTargetConditions is not exported: a shared selection compares target pair, radius and hook.
  * - Hymn of Hope: a model holds no mana, so it is never chosen [I] [Fable, 6 Dec 2026, Q4].
@@ -502,7 +502,6 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  *   without S5's raid buffs (a lab) they write nothing and are not cast (ours).
  * - A heal's and a HoT's effect value is computed with the original caster; AzerothCore's m_caster is the holder (PoM's 33110). No
  *   number differs today: the priest has no EFFECT or ALL_EFFECTS mod on 33110.
- * - Penance out of the front is refused as "target" (SPELL_FAILED_UNIT_NOT_INFRONT); the HUD's own text is S7c2's.
  * - Penance's cooldown is 7600 ms (12 000 × 0.8 Aspiration − 2000 the glyph: ApplySpellMod base × mul + flat, P l.10109–10112).
  * - SPELL_ATTR0_COOLDOWN_ON_EVENT is general (Inner Focus): Nature's Swiftness 17116 also starts its cooldown at its aura's removal.
  * - castable.ts targetFits: TARGET_UNIT_TARGET_ANY takes any unit (SI l.1884–1902); Death Coil 49895 stays enemy-only (its script).
@@ -553,6 +552,22 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  * - No pre-pull casts; no Shadowfiend 34433 (and its glyph 58228) until the pet unit exists (hunter S8a2).
  * - Moonkin Form's passive absorb 69366 (spell_dru_moonkin_form_passive, D l.764–795) is built for a shielded model moonkin: −1 (unlimited)
  *   with the stunned-only absorb throwing (not built), as a PW:S on Yegos reads his passive absorbs.
+ *
+ * Open points S7c2 adds (docs/superpowers/plans/2026-12-07-disc-priest-s7c2.md; the human's Discipline Priest, the client's findings in
+ * clientInput.ts's head):
+ * - The refusal's SpellCastResult is named at the exclude-aura checks and by a script (its ScriptRefusal, or the result it declares for a
+ *   plain word: castable.ts RefusalDetail); every other word keeps the HUD's mapping (actionBar.ts SERVER_ERROR), so a dead target still
+ *   reads BAD_TARGETS where the server says SPELL_FAILED_TARGETS_DEAD (SI l.1807; the client refuses a dead target first, row (g)).
+ * - Binding Heal has no self-cast (EXCLUDE_CASTER, Wow.exe 0x80bda9–0x80bdc8): with the boss, herself or nothing selected the client
+ *   enters targeting mode. The S7 design differed; the binary wins [Fable, 6 Dec 2026].
+ * - 0x72aaf0's test in IsUsableAction (aura type 262 SPELL_AURA_ABILITY_IGNORE_AURASTATE affecting the spell, 0x72ab4c) is read; the
+ *   affect test inside 0x7283a0 is not traced (the priest holds no such aura).
+ * - The raid frames' absorb number is ours (the 3.3.5a client receives none) [Fable, 6 Dec 2026, Q3]; the list is the spec's plus Pain
+ *   Suppression and Power Infusion [Q4]; another priest's shield, Renew or Prayer of Mending is not shown (only Weakened Soul is any
+ *   caster's).
+ * - The bar's layout is the spec's list with Fable's change [Q2]: Dispel Magic and Abolish Disease keyed, Renew and Greater Heal clicked.
+ * - An offensive Dispel Magic at a boss meets the raid's magic debuffs (Shadow Mastery 17800, Faerie Fire 770, Earth and Moon 60433: all
+ *   negative, procs.ts POSITIVITY_CHECKED), so it is refused NOTHING_TO_DISPEL; the module auras still have Dispel 0.
  */
 function checkKit(unit: Unit, kit: readonly number[]): void {
   // An item's own chance-on-hit spell (Player::CastItemCombatSpell P l.7476–7519) is not built: a runner wearing one is refused [S12a2 Q3,

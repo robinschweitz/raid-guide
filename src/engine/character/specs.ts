@@ -202,7 +202,8 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // on the runner since S7c1 (server/rotations/disc-priest.json, Wowhead's guide). S7a2 (docs/superpowers/plans/2026-12-06-disc-priest-s7a2.md): Penance 53007 (Task 1), Prayer of
   // Mending 48113 (Task 2), Pain Suppression 33206 (Task 3),
   // Power Infusion 10060 (Task 4), Inner Focus 14751 (Task 5), Divine Hymn 64843 (Task 6), Hymn of Hope 64901 (Task 7),
-  // Dispel Magic 988 and Abolish Disease 552 (Task 8), Inner Fire 48168 (Task 10: recast when gone, S7c1).
+  // Dispel Magic 988 and Abolish Disease 552 (Task 8), Inner Fire 48168 (Task 10: recast when gone, S7c1). The human since S7c2
+  // (HUMAN_SPECS).
   "priest:healer": [48066, 48071, 48063, 48120, 48173, 48068, 48072, 53007, 48113, 33206, 10060, 14751, 64843, 64901, 988, 552, 48168],
   // The Frost Death Knight (S12a1, docs/superpowers/plans/2026-12-07-frost-dk-s12a1.md), grown task by task: Obliterate 51425 (Task 2);
   // Icy Touch 49909, Plague Strike 49921, Blood Strike 49930 and Frost Strike 55268 (Task 3: Glacier Rot's melee case is Frost Strike's;
@@ -221,10 +222,11 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
 /**
  * The specs whose human plays through the spell runner (scenario.ts): the DK (S2c2), the mage, the Restoration Druid, whose HUD
  * (the bar, raid-frame targeting, HoTs on the frames, his mana) came with S3c2 (docs/superpowers/plans/2026-11-30-resto-druid-s3c2.md),
- * and the Protection Paladin, the off tank, whose bar and frames came with S6c2 (docs/superpowers/plans/2026-12-06-prot-paladin-s6c2.md).
+ * the Protection Paladin, the off tank, whose bar and frames came with S6c2 (docs/superpowers/plans/2026-12-06-prot-paladin-s6c2.md),
+ * and the Discipline Priest, a healer, whose bar and frames came with S7c2 (docs/superpowers/plans/2026-12-07-disc-priest-s7c2.md).
  * A kit alone does not put the human on the runner.
  */
-export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "mage:ranged", "druid:healer", "paladin:tank"]);
+export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer"]);
 
 /**
  * Spells the reference captures make others cast at a character (stage S2b, tools/parity-dk.ts npc): the level 83 NPC's

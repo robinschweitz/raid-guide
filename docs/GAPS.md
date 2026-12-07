@@ -24,11 +24,11 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Fire Mage (Almaamanar) | done (S1a, S1b) | done (S1b2) | done (S1c) | missing (no bar; start page "soon") |
 | Resto Druid (Khaonan) | done (S3a1, S3a2) | done (S3b) | done (S3c1) | done (S3c2) |
 | Prot Paladin (Durgur) | done (S6a) | done (S6b) | done (S6c1) | done (S6c2) |
-| Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1) | missing (S7c2) |
-| MM Hunter (Ocnan) | missing (S8a1, S8a2; spec approved) | missing (S8b) | missing (S8c1); model | missing (S8c2) |
+| Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1, S7c1b) | done (S7c2) |
+| MM Hunter (Ocnan) | in progress (S8a1 done; S8a2 on branch hunter) | missing (S8b) | missing (S8c1); model | missing (S8c2) |
 | Rogue (Teresa) | missing (no stage) | missing | missing; model | missing |
 | Warlock (Stellena) | missing (no stage) | missing | missing; model | missing |
-| Frost DK (Kalexand) | in progress (S12a1, S12a2; branch) | partial (sheet; S12b) | missing (S12c1); model | missing (S12c2) |
+| Frost DK (Kalexand) | done (S12a1, S12a2) | in progress (S12b on branch frost-dk) | missing (S12c1); model | missing (S12c2) |
 | Balance Druid (Yegos) | missing (no stage) | missing | missing; model | missing |
 | Warrior (not in the raid) | missing (premades only) | missing | missing | missing |
 | Shaman (not in the raid) | missing (premades only) | missing | missing | missing |
@@ -157,15 +157,21 @@ deathknight-melee (branch frost-dk). Shared stages not yet built: charmed runner
 
 ## Discipline Priest (Stalorent)
 
-- **Stalorent on the runner** (disc-priest.json, the `shield` target with "leave tanks out", the Rapture condition, the
-  `group` flag, ROTATION_SPELLS) — not modelled — S7c1 — spec S7 §S7c1; plan S7c1.
-- **The Power Infusion and Pain Suppression playbook rules; her mana test; the declared golden step** — not modelled —
-  S7c1 — spec S7 §S7c1.
-- **The human priest** (HUMAN_SPECS `priest:healer`, bar, shields with their absorb, Weakened Soul, PoM's charges on the
-  raid frames, Penance and Dispel Magic at a hostile selection traced in Wow.exe, error texts) — not modelled — S7c2 —
-  spec S7 §S7c2.
-- **PW:S's two refusals share "aura"; Penance out of the front reads "target"** — simplified — actionBar.ts serverError
-  (S7c2) — RT S7a1/S7a2; plan S7a1 handover.
+- **0x7283a0's test whether a held aura of type 262 affects the spell** (0x72aaf0's exception in IsUsableAction) — not
+  traced — clientInput.ts head, actionBar.ts buttonState — Wow.exe 0x7283a0 (loop from 0x7283d3); NR S7c2.
+- **A dead target's SPELL_FAILED_TARGETS_DEAD reads BAD_TARGETS** — known wrong, unreachable by presses (the client
+  refuses a dead target first) — castable.ts planCast — SI l.1807; NR S7c2.
+- **FacingCasterFlags in the server's CheckRange** (Penance's damage channel 53003 has facing 1; the client's own facing
+  test is built) — not modelled — castable.ts / cast.ts inRange — S l.7406; NR S7c2.
+- **The raid frames' absorb number** — simplified (ours) — raidFrames.ts — [Fable, 6 Dec 2026, Q3]; NR S7c2.
+- **Another priest's PW:S, Renew or PoM on the raid frames** — not shown — actionBar.ts ACTION_BARS raid list — NR S7c2.
+- **The client's local power and reagent tests before its range test** (0x8091d0, 0x8093d0) — not modelled —
+  clientInput.ts — NR S7c2.
+- **Binding Heal's self-cast; the bar's layout** — open points — runner.ts "Open points S7c2 adds" — NR S7c2.
+- **Rapture's mana, Divine Hymn, Hymn of Hope, Inner Focus, Binding Heal's heal, Prayer of Healing, Abolish Disease** —
+  not checked in the browser (tests only) — NR S7c2 browser checks.
+- **The human's position jumped once** (19 m → 42 m from Saurfang, autorun off, no move of hers; not reproduced) — not
+  understood — world3d Mover / training page — NR S7c2 browser checks.
 - **Fade 586** (SPELL_AURA_MOD_TOTAL_THREAT 103) — not modelled — cast.ts — spec S7 "Not in S7".
 - **Mass Dispel, Shackle Undead, Mind Control, Psychic Scream, Holy Nova, Resurrection, Fear Ward, Lesser Heal, Heal** —
   not modelled — spec S7 "Not in S7".

@@ -950,7 +950,14 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 428
   // spell_custom_attr row (read 6 Dec 2026): negative.
   // S8a1 Task 15: Track Undead 19884 (e0 TRACK_CREATURES 44 misc 6, e1 MOD_DAMAGE_DONE_VERSUS 168 at 0, both at TARGET_UNIT_CASTER 1;
   // attributes 0x9040010, no AURA_IS_DEBUFF, no Mechanic; no spell_custom_attr row, read 7 Dec 2026): positive.
-  49050, 75, 49052, 49045, 49048, 61006, 49001, 53338, 61847, 34074, 34075, 6150, 3045, 23989, 35099, 63468, 53254, 53220, 53209, 53353, 19884]);
+  49050, 75, 49052, 49045, 49048, 61006, 49001, 53338, 61847, 34074, 34075, 6150, 3045, 23989, 35099, 63468, 53254, 53220, 53209, 53353, 19884,
+  // S7c2 Task 3: the raid debuffs (S5) a boss holds that are magic, met by the human's offensive Dispel Magic (dispel.ts dispellableList,
+  // U l.5720–5726), read from the export: Shadow Mastery 17800 (e0 APPLY_AURA MOD_ATTACKER_SPELL_CRIT_CHANCE 179 at TARGET_UNIT_TARGET_ENEMY
+  // 6; attributes 0x800000), Faerie Fire 770 (e0 MOD_RESISTANCE_PCT 101 and e2 MOD_ATTACKER_SPELL_HIT_CHANCE 186, both at 6; attributes
+  // 0x10000), Earth and Moon 60433 (e0 MOD_DAMAGE_PERCENT_TAKEN 87 at 6; attributes 0x800000). None of the auras is in _IsPositiveEffect's
+  // switch (SI l.3117–3236), no Mechanic, no stealth: _IsPositiveTarget(6) is false (SI l.3280): negative. No spell_custom_attr row
+  // (.pb-build data/sql/base/db_world/spell_custom_attr.sql, read 7 Dec 2026).
+  17800, 770, 60433]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).

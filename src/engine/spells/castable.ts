@@ -134,12 +134,30 @@ export function checkShapeshift(spell: SpellInfo, form: number): "shapeshift" | 
 }
 
 /**
+ * The SpellCastResult behind a refusal word that stands for several (S7c2 Task 2), written by planCast at the check that refused:
+ * CheckCast's ExcludeCasterAuraSpell (S l.6005–6006: SPELL_FAILED_CASTER_AURASTATE), CheckTarget's ExcludeTargetAuraSpell (SI
+ * l.1860–1861: SPELL_FAILED_TARGET_AURASTATE), and a script's CheckCast: its ScriptRefusal's result (hooks.ts), or for a plain word the
+ * result the script declares for it (SpellScript.checkCastResults: Power Word: Shield's AURA_BOUNCED, PRI l.757; Divine Protection's and
+ * Lay on Hands' TARGET_AURASTATE). Only the client's request path asks for it (spellQueue.ts, castFailed's `result`); the word, which the
+ * bots' decisions and golden read, does not change, and the HUD maps every other word (actionBar.ts SERVER_ERROR, [Fable, 30 Nov 2026,
+ * decision 3]). Plain serialisable data [Fable, 6 Dec 2026, Q1].
+ */
+export interface RefusalDetail { result?: string }
+
+/** A refusal with its named result (RefusalDetail). */
+function said(detail: RefusalDetail | undefined, refusal: CastRefusal, result: string): CastRefusal {
+  if (detail) detail.result = result;
+  return refusal;
+}
+
+/**
  * The cast as Spell::prepare would begin it at `at` (S l.3564–3826), or why it cannot. The context is the cast's own: the
  * range, the cost (S l.3650) and the cast time (S l.3684) take their spell modifiers in it, in that order, as the runner
  * did. Nothing in the world changes. A spell with an effect the runner does not build, a channel with a cast time and a
- * target without a unit definition are errors, never refusals.
+ * target without a unit definition are errors, never refusals. `detail`, when given, receives the SpellCastResult of a refusal whose word
+ * stands for several (RefusalDetail, S7c2).
  */
-export function planCast(world: World, caster: Unit, intent: Intent, at: number): CastPlan | CastRefusal {
+export function planCast(world: World, caster: Unit, intent: Intent, at: number, detail?: RefusalDetail): CastPlan | CastRefusal {
   const state = casterState(caster);
   if (!state) throw new Error(`${caster.name} asks to cast spell ${intent.spell} but is not a caster (enableCaster)`);
   const spell = spellInfo(intent.spell);
@@ -174,7 +192,7 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number)
   if (spell.cast.casterAuraSpell && !holds(caster, spell.cast.casterAuraSpell)) return "aura";
   // Its ExcludeCasterAuraSpell (S l.6005–6006: SPELL_FAILED_CASTER_AURASTATE; S7a1 Task 3): Divine Protection 498 under 61988. Both read
   // GetSpellIdForDifficulty's id, the id itself for these player spells (no spelldifficulty_dbc row, read 6 Dec 2026).
-  if (spell.cast.excludeCasterAuraSpell && holds(caster, spell.cast.excludeCasterAuraSpell)) return "aura";
+  if (spell.cast.excludeCasterAuraSpell && holds(caster, spell.cast.excludeCasterAuraSpell)) return said(detail, "aura", "SPELL_FAILED_CASTER_AURASTATE");
   // CheckExplicitTarget (SI l.1884–1900): an enemy for an enemy spell, an assist target for an ally spell; CheckTarget's death (SI l.1806).
   if (!target?.alive) return "target";
   if (unitTarget && !targetFits(world, caster, spell, target)) return "target";
@@ -185,7 +203,7 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number)
   if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.HEALTHLESS_20_PERCENT && !hasHealthless20State(caster, target, spell)) return "aura";
   // CheckTarget's ExcludeTargetAuraSpell (SI l.1860–1861: SPELL_FAILED_TARGET_AURASTATE; S7a1 Task 3): Power Word: Shield at a holder of
   // Weakened Soul 6788, from any caster.
-  if (unitTarget && spell.cast.excludeTargetAuraSpell && holds(target, spell.cast.excludeTargetAuraSpell)) return "aura";
+  if (unitTarget && spell.cast.excludeTargetAuraSpell && holds(target, spell.cast.excludeTargetAuraSpell)) return said(detail, "aura", "SPELL_FAILED_TARGET_AURASTATE");
   const ctx: CastContext = { spell: spell.id, applied: [] };
   if (unitTarget && !inRange(caster, target, spell, true, ctx)) return "range";
   // CheckRange's minimum after the maximum (S l.7413–7421: SPELL_FAILED_TOO_CLOSE; S8a1 Task 5).
@@ -206,8 +224,15 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number)
   else { const short = powerRefusal(caster, state, spell, cost, at, ctx); if (short) return short; }
   // CheckCast's script hook (CallScriptCheckCastHandlers S l.6286, before the dispel part): Righteous Defense's (S6a Task 8).
   const scriptName = scriptNameOf(spell.id);
-  const scriptCheck = scriptName !== undefined ? spellScripts[scriptName]?.checkCast : undefined;
-  if (scriptCheck) { const refusal = scriptCheck(world, caster, unitTarget ? target : null, spell); if (refusal) return refusal; }
+  const script = scriptName !== undefined ? spellScripts[scriptName] : undefined;
+  if (script?.checkCast) {
+    const refusal = script.checkCast(world, caster, unitTarget ? target : null, spell);
+    if (refusal) {
+      if (typeof refusal !== "string") return said(detail, refusal.refusal, refusal.result);
+      const declared = script.checkCastResults?.[refusal];
+      return declared !== undefined ? said(detail, refusal, declared) : refusal;
+    }
+  }
   // CheckCast's dispel part after the range and the power (S l.6289–6330: SPELL_FAILED_NOTHING_TO_DISPEL), for the untriggered cast at a unit.
   if (unitTarget && nothingToDispel(caster, target, spell)) return "dispel";
   const time = castTimeOf(caster, spell, ctx);
