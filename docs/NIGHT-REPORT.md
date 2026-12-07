@@ -6530,8 +6530,14 @@ criterion 2 passes this time (under 300 ms of thread CPU; the test prints no tim
 machine's load, not chased); `npx tsc --noEmit -p .` clean; `node tools/golden.ts` all 36 runs identical; the five mutant suites exit 0
 with the same counts as before the stage (dk 16 killed, 1 expected survivor; druid 20, 1; buffs 2; paladin 15, 2; priest 12, 6).
 
-**Not verified:** the browser (the rotation tab's new fields and the rules' editor, enGB and deDE; the checklist is in the stage
-report).
+**Not verified:** nothing of the browser checklist now (below); `tools/check-text.ts` (it walks the FrameXML reference client).
+
+**Browser checks (controller, 7 Dec 2026, tactics.html Saurfang):** Rules list: "Seele der Macht hinzufügen" / "Schmerzunterdrückung
+hinzufügen" (enGB "Add Power Infusion" / "Add Pain Suppression"); an added rule's inspector in deDE (Für, Schwierigkeit, Wann, Ab
+Lebenspunkten des Bosses (%), Auf, "Die Leistung eines nachgebildeten Mitglieds liest kein Tempo.", Regel entfernen) and enGB (For,
+Difficulty, When, From the boss's health (%), At, Remove rule, the emergency-entry note); each rule taken back with Undo, nothing
+saved (server/playbooks unchanged in git). Rotation tab "Rotation · Priester (Heiler)" / "Rotation · Priest (Healer)" with the
+17 spells, the targets (das abzuschirmende Mitglied (ohne Tanks), der Haupttank …) and the conditions in words in both locales.
 
 ## Discipline Priest S7c1b: the save-mana gate (7 Dec 2026)
 
@@ -6625,7 +6631,8 @@ identical. Saved: `.golden-before/stalorent-65b` (before) and `.golden-before/st
 328, 328, 328 ms; limit 300), not chased; the five mutant suites exit 0 with the counts of S7c1 (dk 16 killed, 1 expected survivor; druid
 20, 1; buffs 2; paladin 15, 2; priest 12, 6); the changed files are LF with no whitespace errors (`git diff --check`).
 
-**Not verified:** the browser (the mana kind's `at least (%)` in the Rotation tab, the new entries and their notes, enGB and deDE).
+**Browser checks (controller, 7 Dec 2026):** the mana kind's compare offers "unter (%) | mindestens (%)" and "below (%) | at least
+(%)"; the entries read "… und mein Mana ist mindestens 61 %" and "… and my mana is at least 61 %" (both raid-heal entries).
 
 **Gaps:**
 - Open plan question: a plan move (reflex, kite, stack move) cuts her running channel (Hymn of Hope, also Penance and Divine Hymn). To be
