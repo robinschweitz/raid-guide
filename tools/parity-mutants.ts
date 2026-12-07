@@ -22,7 +22,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export type Suite = "dk" | "druid" | "buffs" | "paladin" | "priest";
+export type Suite = "dk" | "druid" | "buffs" | "paladin" | "priest" | "frostdk";
 
 export interface Mutant {
   /** The class whose parity files run it. */
@@ -48,14 +48,16 @@ export const D_EXACT = "tests/engine-druid-parity.test.ts", D_STATS = "tests/eng
 export const B_PARITY = "tests/engine-raid-buffs-parity.test.ts";
 export const P_EXACT = "tests/engine-pal-parity.test.ts", P_STATS = "tests/engine-pal-parity-stats.test.ts", P_VIEW = "tests/parity-paladin-view.test.ts";
 export const R_EXACT = "tests/engine-pri-parity.test.ts", R_STATS = "tests/engine-pri-parity-stats.test.ts", R_VIEW = "tests/parity-priest-view.test.ts";
+export const F_EXACT = "tests/engine-fdk-parity.test.ts", F_VIEW = "tests/parity-fdk-view.test.ts";
 export const SUITES: Readonly<Record<Suite, readonly string[]>> = { dk: [EXACT, STATS, VIEW], druid: [D_EXACT, D_STATS, D_VIEW], buffs: [B_PARITY], paladin: [P_EXACT, P_STATS, P_VIEW],
-  priest: [R_EXACT, R_STATS, R_VIEW] };
+  priest: [R_EXACT, R_STATS, R_VIEW], frostdk: [F_EXACT, F_VIEW] };
 
 const RUNES = "src/engine/spells/runes.ts", MELEE = "src/engine/spells/melee.ts", DK = "src/engine/spells/scripts/deathknight.ts", PROCS = "src/engine/spells/procs.ts";
 const HEAL = "src/engine/spells/heal.ts", DRUID = "src/engine/spells/scripts/druid.ts", CAST = "src/engine/spells/cast.ts", AURAS = "src/engine/spells/auras.ts",
   THREAT = "src/engine/spells/threat.ts", DAMAGE = "src/engine/spells/damage.ts", RUNNER = "src/engine/spells/runner.ts", STACKING = "src/engine/spells/stacking.ts";
 const MODS = "src/engine/spells/mods.ts", PALADIN = "src/engine/spells/scripts/paladin.ts", GENERATED = "src/generated/characters.json";
 const PRIEST = "src/engine/spells/scripts/priest.ts", SPECIFIC = "src/engine/spells/specificMods.ts", FRIENDLY = "src/engine/spells/friendly.ts";
+const GENERIC = "src/engine/spells/scripts/generic.ts";
 
 /** Seal of Vengeance's proc (PAL l.1946–1997): HandleSeal's block (its aura lookup first), then HandleApplyDoT's; the mutant swaps them. */
 const SEAL_LOOKUP = "      // HandleSeal: GetAuraEffect(SPELL_AURA_PERIODIC_DAMAGE, SPELLFAMILY_PALADIN, 0, 0x800, 0, the caster) on the target; none: nothing.\n      const dot = target.auras.find((a) => a.source === caster.id && recordOf(a.spell)?.family === FAMILY_PALADIN && (recordOf(a.spell)!.familyFlags[1]! & 0x800) !== 0\n        && recordOf(a.spell)!.effects.some((e) => e.aura === AURA.PERIODIC_DAMAGE));\n";
@@ -180,6 +182,28 @@ export const MUTANTS: readonly Mutant[] = [
     expectedSurvivor: "no other healer heals in the captures: every bot but the warrior is passive", killedBy: "tests/engine-pri-heals.test.ts" },
   // Task 18's finding: Prayer of Healing 48072 (targets 21/37) is positive, so its SpellLevel threat is forwarded (S l.5830–5832).
   { suite: "priest", name: "Prayer of Healing negative (target 37 not an ally target)", file: PROCS, find: "new Set([1, 18, 21, 22, 29, 30, 31, 34, 37, 57, 63, 76, 87])", replace: "new Set([1, 18, 21, 22, 29, 30, 31, 34, 57, 63, 76, 87])", fails: [R_EXACT] },
+  // The Frost DK (S12b Task 11): one mutant per captured rule group, each killed by its exact comparison.
+  { suite: "frostdk", name: "the off hand's fixed bonus not doubled", file: MELEE,
+    find: "if (hand === 1 && spell.family === 15) fixed *= 2;", replace: "if (hand === 1 && spell.family === 15) fixed *= 1;", fails: [F_EXACT] },
+  { suite: "frostdk", name: "Threat of Thassarian not on a missed, dodged or parried main-hand strike", file: DK,
+    find: "      if (!spell) return \"prevent\";\n      const caster = c.ev.actor;\n      // haveOffhandWeapon",
+    replace: "      if (!spell || (c.ev.hitMask & 0x34)) return \"prevent\";\n      const caster = c.ev.actor;\n      // haveOffhandWeapon", fails: [F_EXACT] },
+  { suite: "frostdk", name: "Killing Machine and Rime proc from the off hand", file: GENERIC,
+    find: "  checkProc: (c) => !(c.ev.typeMask & PROC.DONE_OFFHAND_ATTACK),", replace: "  checkProc: (c) => c.ev.typeMask >= 0,", fails: [F_EXACT] },
+  { suite: "frostdk", name: "Annihilation never keeps the diseases", file: MELEE,
+    find: "  const consume = annihilation === undefined ? true : !rollChance(rng, annihilation);",
+    replace: "  const consume = annihilation === undefined ? true : (rollChance(rng, annihilation), true);", fails: [F_EXACT] },
+  { suite: "frostdk", name: "Merciless Combat below 40 %", file: DAMAGE,
+    find: "    return victim.hp <= Math.trunc(f(f(victim.maxHp * 35) / 100)) ? e.amount : 0;",
+    replace: "    return victim.hp <= Math.trunc(f(f(victim.maxHp * 40) / 100)) ? e.amount : 0;", fails: [F_EXACT] },
+  { suite: "frostdk", name: "weapon enchant procs from either hand", file: PROCS,
+    find: "    if (p.hand !== hand) continue;", replace: "    if (p.hand !== hand && hand > 1) continue;", fails: [F_EXACT] },
+  { suite: "frostdk", name: "Blood of the North converts the non-blood rune", file: DK,
+    find: "      if (mastery ? r.base === RUNE.BLOOD : r.base !== RUNE.BLOOD) continue;",
+    replace: "      if (mastery ? r.base === RUNE.BLOOD : r.base === RUNE.BLOOD) continue;", fails: [F_EXACT] },
+  { suite: "frostdk", name: "Glacier Rot from any caster's disease", file: MELEE,
+    find: "    if (rot !== undefined && diseasesByCaster(victim, attacker) > 0) mod = addPct(mod, rot);",
+    replace: "    if (rot !== undefined && victim.auras.some((a) => a.spell === 55095 || a.spell === 55078)) mod = addPct(mod, rot);", fails: [F_EXACT] },
 ];
 
 /** The mutated text of a file: `find` must occur exactly once. */

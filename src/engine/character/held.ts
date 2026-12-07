@@ -75,8 +75,9 @@ export function heldMask(aura: Aura): number {
   return mask;
 }
 
-/** The unit's held input now: each runner aura with held effects, by spell then source, with its held amounts. */
-function heldInput(unit: Unit): NonNullable<CharacterInput["held"]> {
+/** The unit's held input now: each runner aura with held effects, by spell then source, with its held amounts. Exported for S12b's
+ *  view (tests/parity-dk-view.ts): the held fold of a capture's player at a packet. */
+export function heldInput(unit: Unit): NonNullable<CharacterInput["held"]> {
   return unit.auras.filter((a) => heldMask(a) !== 0).sort((a, b) => a.spell - b.spell || a.source - b.source).map((a) => {
     const mask = heldMask(a), amounts: Record<number, number> = {};
     for (const e of recordOf(a.spell)!.effects) if (mask & (1 << e.i)) amounts[e.i] = heldAmount(a, e);

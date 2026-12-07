@@ -272,6 +272,14 @@ export interface Sheet {
 export interface WeaponEnchantProc { hand: 0 | 1; enchant: number; spell: number; amount: number }
 
 /**
+ * The type-1 enchant spells (ITEM_ENCHANTMENT_TYPE_COMBAT_SPELL) of the weapons' permanent enchants, in the hands' and the enchants'
+ * effect order (P l.7522–7531): the sheet's weaponEnchantProcs with enhancements, and S12b's view of the reference capture's runeforges.
+ */
+export function enchantProcsOf(enchants: readonly { hand: 0 | 1; enchant: number }[]): WeaponEnchantProc[] {
+  return enchants.flatMap(({ hand, enchant }) => (D.enchantments[enchant]?.effects ?? []).filter((x) => x.type === 1).map((x) => ({ hand, enchant, spell: x.arg, amount: x.amount })));
+}
+
+/**
  * The enchant types the sheet reads (Player::ApplyEnchantment, PlayerStorage.cpp l.4414–4784, its switch from l.4460): 0 none, 2 damage on a weapon slot (enchantOfSlot), 3 an
  * equip spell, 4 resistance of armour (arg 0), 5 a stat; 1 (COMBAT_SPELL) on a weapon is carried per hand for Player::CastItemCombatSpell
  * (P l.7430–7604; S12a2). Any other type, or one of these elsewhere, is an error naming the premade, the enchant and the type
@@ -788,12 +796,10 @@ export function sheetOf(input: CharacterInput): Sheet {
     ranged ? MAX_SKILL + Math.trunc(ratingF(0)) + Math.trunc(ratingF(22)) : 0];
   // ITEM_ENCHANTMENT_TYPE_COMBAT_SPELL on the weapons (P l.7522–7604 reads it per hand: the main hand's on BASE_ATTACK, the off hand's on
   // OFF_ATTACK).
-  const weaponEnchantProcs: WeaponEnchantProc[] = [];
-  if (input.enhancements !== false)
-    for (const [slot, hand] of [[16, 0], [17, 1]] as const) {
-      const id = D.enhancements[`${cls}:${role}`]?.enchants[slot];
-      for (const x of id ? D.enchantments[id]?.effects ?? [] : []) if (x.type === 1) weaponEnchantProcs.push({ hand, enchant: id!, spell: x.arg, amount: x.amount });
-    }
+  const weaponEnchantProcs = input.enhancements === false ? [] : enchantProcsOf(([[16, 0], [17, 1]] as const).flatMap(([slot, hand]) => {
+    const id = D.enhancements[`${cls}:${role}`]?.enchants[slot];
+    return id ? [{ hand, enchant: id }] : [];
+  }));
   // The items' own chance-on-hit spells (P l.7476–7519; S12a2 Task 5): carried for the runner's refusal (runner.ts checkKit).
   const itemOnHitSpells = bySlot.flatMap(([slot, item]) => item.onHit.map((spell) => ({ slot, spell })));
   const maxRunicPower = cls === "deathknight"

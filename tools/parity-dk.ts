@@ -501,8 +501,14 @@ async function setup(kind: string | undefined): Promise<void> {
   console.log(JSON.stringify({ kind, target: lua("return UnitName('target'), UnitLevel('target')"), units: seen, names: names() }));
 }
 
+/** What a Capture reads and how it decodes it: S2b's KEPT and decodeKept by default; S12b's tools/parity-frostdk.ts passes its own. */
+export interface CaptureOptions {
+  kept?: readonly string[];
+  decode?: (p: TimedPacket, mine: ReadonlySet<bigint>) => { seq: number; at: number; opcode: string; d: unknown } | undefined;
+}
+export type { TimedPacket };
 /** Reads the packet log since the last read: decoded (kept ones), with the receive time. */
-class Capture {
+export class Capture {
   readonly player: bigint;
   readonly mine: Set<bigint>;
   readonly clock = new ServerClock();
@@ -511,17 +517,21 @@ class Capture {
   readonly refusals: { at: number; spell: number; error: string }[] = [];
   lastSeq = 0;
   run: number;
-  constructor(player: bigint, units: string[], run: number) {
+  readonly #kept: readonly string[];
+  readonly #decode: NonNullable<CaptureOptions["decode"]>;
+  constructor(player: bigint, units: string[], run: number, opts: CaptureOptions = {}) {
     this.player = player;
     this.mine = new Set([player, ...units.map((u) => BigInt(`0x${u}`))]);
     this.run = run;
+    this.#kept = opts.kept ?? KEPT;
+    this.#decode = opts.decode ?? decodeKept;
   }
   read(): DkPacket[] {
     const fresh: DkPacket[] = [];
-    for (const p of timedPacketsOf(KEPT)) {
+    for (const p of timedPacketsOf(this.#kept)) {
       if (p.seq <= this.lastSeq) throw new Error(`packet #${p.seq} after #${this.lastSeq}: the page's log restarted (a reload) during the capture`);
       this.lastSeq = p.seq;
-      const kept = decodeKept(p, this.mine);
+      const kept = this.#decode(p, this.mine);
       if (!kept) continue;
       const d = kept.d as Record<string, unknown>;
       if (p.opcode === "SMSG_SPELL_GO" && d["caster"] === this.player) {

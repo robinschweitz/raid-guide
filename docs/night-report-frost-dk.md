@@ -469,3 +469,183 @@ Gaps after Tasks 2–12:
 - **The T8 4P bonus 64736** in the disease bonuses (SE l.3720–3722, 3752–3754, 3769–3771) is an error when held. It is not in the
   premade. Where: melee.ts weaponEffectDamage.
 - **Horn of Winter 57623:** S12c1, the provision-hook route. Until then it stays in FIXED_SHARE `deathknight:melee`.
+
+# Frost DK S12b (parity with the reference server)
+
+Plan: `docs/superpowers/plans/2026-12-07-frost-dk-s12b.md`. Nothing committed; the files are staged for the controller.
+
+## The session
+
+- **Date:** 7 Dec 2026, one live session on the reference server (lock taken by `tools/parity-frostdk.ts setup`, released by its
+  `restore`). One client (headless Chromium, its own profile, deleted at the end) on the gateway's test login.
+- **Segments** (`tests/fixtures/spells/parityfdk.json`, 21 611 packets; each segment's fixture written as it ended, Fable's departure):
+
+  | Segment | Run | Minutes | Main / off swings | Obliterate | Frost Strike | Howling Blast | Icy Touch | Plague / Blood Strike | Pestilence | UA | KM | Freezing Fog | DBW | Advantage | Refusals |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | rotation (A, B; C 14 yd away) | 0 | 20.1 | 738 / 737 | 86 | 69 | 10 | 38 | 37 / 2 | 38 | 17 | 126 | 10 | 11 | 10 | 3 |
+  | foreign (D with its own 55095) | 1 | 4.1 | 128 / 127 | 19 | 16 | 0 | 0 | 0 / 0 | 0 | 0 | 19 | 2 | 3 | 0 | 0 |
+  | execute (N above, then below 35 %) | 2 | 4.3 + 2.1 | 235 / 232 | 40 | 38 | 6 | 17 | 16 / 9 | 0 | 6 | 43 | 5 | 4 | 0 | 0 |
+
+- **Clocks** (receive time against the gos' GameTime): run 0 jitter 5 962 ms, drift −287 ms/h; run 1 jitter 21 259 ms (receive
+  stalls: a go and its aura update 4.9 s apart, packets 14328/14329), drift −454 ms/h; run 2 jitter 141 ms, drift −261 ms/h. The
+  comparisons use no time window: each packet is matched by its cause group (packet order), see below.
+- **Refusals:** 3 in the rotation (the bot's casts refused by the server, recorded in the fixture's `refusals`), none later.
+- **Sample sizes short of the plan:** Howling Blast 16 gos in all (plan 30; (c) compares 24 hits after the warm-up), Frost Strikes at D
+  13 main / 16 off (plan 20), Obliterates at N below 35 % 9 after the warm-up (plan 10; (d)'s floor is 5 and says so). Rime 17 (plan 10).
+
+## The runeforges, the deviations, the restore
+
+- **Runeforge (Task 6):** through the reference client at the Ebon Hold runeforge (map 609, forge at 2426.39, −5543.21, 420.64;
+  Parityfdk's spot 2358.17, −5663.21, 426.03). Selects: before `15:50012:0 16:50012:0`, after `15:50012:3370 16:50012:3368`. The
+  enchants are kept on his items like the gear (Fable Q1); the snapshot records both values. The live values blocks carry them (3370, 3368).
+- **Vite served from this worktree** (deviation): the main checkout's vite restarted on other agents' edits and dropped the execute page;
+  the capture's page was served from `F:\wotlk-web-frostdk` (VITE_GATEWAY_ORIGIN from `.env.example`), the client re-entered the world.
+- **HB_RANKS corrected:** the plan's 51408 is no rank of Howling Blast's chain; the capture's Rime clears are 49184, 51409, 51410, 51411
+  (`chainOf(49184)`), and `tools/parity-frostdk.ts` HB_RANKS says so.
+- **N's maximum health recorded live** (`maxHealth` in the fixture): a unit's maximum is never in a values block that does not change
+  it, so `.damage`'s CountPctFromMaxHealth needs the live reading.
+- **The restore:** the first passes timed out under load and did not unlearn Howling Blast 51411 and Frost Strike 55268
+  (`IsSpellKnown` answered null). They were unlearned by hand with `.unlearn`; `.unlearn` of a talent's higher rank keeps the
+  `character_spell` row with specMask 0 (Player::removeSpell P l.3550–3562), so the tool's select now counts rows with
+  `specMask <> 0`. Final restore: no differences, the snapshot removed, the lock released (`free` at the gates). **Residual:** the two
+  rows 51411 and 55268 with specMask 0 stay in `acore_characters.character_spell` for guid 109 (known in no spec; the server ignores them).
+
+## The view (Task 8, Task 12 findings were all here)
+
+`tests/parity-fdk-view.ts` FdkView over DkView. Every failing comparison of the first run was a view fault, fixed in the view with tests
+in `tests/parity-fdk-view.test.ts`:
+
+- **Warm-up:** the capture has no SMSG_AURA_UPDATE_ALL, so an aura held when a run started is unknown until refreshed. `knownAt` skips the
+  first 30 s of each run (the longest duration read: Killing Machine, DBW, Frost Vulnerability). Strength and AP then match exactly.
+- **Cause groups instead of time windows:** MapUpdateInterval is 10 ms, but one update holds many causes. The exact tests group packets by
+  cause (a melee log of the player, a go of a kit spell with its Threat of Thassarian go, a periodic tick); everything after belongs to
+  it until the next cause.
+- **A new aura holds from its go,** not from its SMSG_AURA_UPDATE: the effects apply at the go, the client update waits for the holder's
+  next `_UpdateSpells`, after the values block (3071 Unholy Strength's go, 3076 the strength with it, 3077 the aura update).
+- **Auras without a go** (Indomitable 71227 from the Sigil's 71226, Advantage 70657 from the T10 4P 70656) hold from their cause by
+  the proc's phase: Advantage at the cast phase (spellPhaseMask 1, before the hits); Indomitable at the hit phase, and the procs run in
+  aura id order (GetProcAurasTriggeredOnEvent U l.12531–12566 over the flat_multimap, Unit.h l.679; procs.ts the same), so after Threat
+  of Thassarian 66192's off-hand strike (5357 without the new stack, 6222 with Advantage). Rune Strike's enabler 56817 is read by no
+  comparison and skipped; any other go-less aura is an error.
+- **An aura past its end is gone** even when its slot's next update is a new application (5360: three stacks ended and one applied in one
+  slot update).
+- **The attack time field** is a float with each haste aura, sent as its uint32 (Unit::BuildValuesUpdate U l.16534–16537):
+  `attackSpeedOf(...).field` truncated, not the sheet's unhasted swing.
+- **The Frost Strike cost** is taken before the go: SMSG_SPELL_START carries the power before it, the go the power left. An avoided Frost
+  Strike costs irand(0, cost / 4) (TakePower S l.5519–5564; cast.ts the same).
+- **Advantage** has no go: (m) reads its aura updates between rune gos.
+
+## The exact comparisons (`tests/engine-fdk-parity.test.ts`, 30 tests, all pass)
+
+n after the warm-up; ends are the rolls' shares of their own ranges (the range moves with held auras), checked with `endShare(n)`.
+
+| | Comparison | n | Result |
+| --- | --- | --- | --- |
+| (a) | white swings, one roll of calculateSwing per hand | 760 main, 772 off hits | every one; ends 0.0000–1.0000 both hands |
+| (b) | strikes, one roll of weaponEffectDamage + meleeSpellDamageTaken at the launch | Obliterate 135 / off 143, Frost Strike 111 / off 121, Plague 49 / off 51, Blood 10 / off 10, Blood-Caked 459, Razorice 1065 | every one; ends reached for each with n ≥ 15 |
+| (c) | Icy Touch and Howling Blast rolls, crit bonus, resist steps | 49, 24 | every one |
+| (c)/(o) | Necrosis = pctOf(the swing's damage, 20) through the taken path, one per swing hit | 1602 | every one |
+| (d) | Merciless Combat by N's logged health | above 29/24 (+ off 29/25), below 9/11 (+ off 9/11) | every one |
+| (e) | at D with D's own Frost Fever: rolls hold, D's fever not consumed | FS 13/16, Obliterate 18/19 | every one |
+| (f) | Threat of Thassarian: one off-hand go per main strike go, hit or not; the lab's avoided strikes cast it | Obliterate 137 hit / 1 dodge / 7 parry, FS 113 / 1 / 9, PS 51 / 2 parry, BS 11 | every one; labs: Plague Strike parry, Obliterate dodge |
+| (g) | Killing Machine after main-hand swing hits only; spent by the next IT/FS/HB, which crit | 188 applied, 808 off-hand hits without, 122 spent | every one; lab 21/150 main-hand procs, 0 off-hand |
+| (h) | Rime: Freezing Fog after a main-hand Obliterate, the 4 clears, free Howling Blast | 17 fogs, 15 free | every one |
+| (i) | Annihilation keeps both diseases | 241 Obliterate hits | every one; engine at draws 0, 0.5, 1 |
+| (j) | Howling Blast hits A and B, never C; Pestilence reaches C (Glyph) | 10 HB, 38 Pestilence | every one; engine's selectTargets / effectTargets agree |
+| (k) | Blood of the North converts the used blood slot | 46 conversions, 8 labs | every one |
+| (l) | Frost Strike costs 32 (avoided: ≤ a quarter); Chill of the Grave 50480 | 113 hits + 10 avoided; IT 52, HB 16, Obliterate 137, each 50 (5 runic power) | every one; the lab's energize the same |
+| (m) | Advantage exactly when no rune is ready after a rune go; checkProc agrees | 10 applied, 316 without, 326 checkProc | every one |
+| (n) | Razorice 50401 and 51714 per main-hand hit in its group; Unholy Strength only with off-hand hits; the lab's hands | 1106 main hits, 76 Unholy Strength | every one |
+| (o) | Blood-Caked Strike in a swing hit's group | 477 | every one |
+| (p) | IBP heal = 4 % of one damage of its group | 5359 | every one |
+| (q) | DBW buffs ≥ 105 s apart | 18 | every one |
+| (r) | the held values: strength, agility, armour, AP and mods, multiplier, crit, attack times, weapon damage | 2170 fields in 449 updates | all equal; crit within 3 float steps (finding below) |
+
+Not mutated, compared exactly: Howling Blast's area (j), Rime's clear (h), Advantage (m), Necrosis and Blood-Caked Blade (o), IBP (p),
+DBW's cooldown (q), the held values (r).
+
+## The coarse bands (`tests/engine-fdk-parity-stats.test.ts`, 7 tests, all pass; 4.5 σ)
+
+| Rate | n | Observed | Engine's expectation | Band |
+| --- | --- | --- | --- | --- |
+| Killing Machine per main-hand hit (PPM 5) | 794 | 188 | 172.0 | 119.8–224.2 |
+| Rime per main-hand Obliterate hit (15 %) | 137 | 17 | 20.5 | 1.7–39.4 |
+| Unholy Strength per off-hand hit (PPM 2) | 1140 | 76 | 98.8 | 56.0–141.5 |
+| Blood-Caked Blade per swing hit (30 %) | 1602 | 514 | 480.6 | 398.1–563.1 |
+| DBW per eligible hit after its cooldown (35 %) | 42 | 15 | 14.7 | 0.8–28.6 |
+| Main-hand miss | 1099 | 203 | 195.4 | 138.4–252.4 |
+| Off-hand miss | 1097 | 212 | 195.0 | 138.1–252.0 |
+
+DBW's pick by buff: 10 / 4 / 4 (strength, crit, haste) of 18: coarse, no band at that n (Fable Q5). DBW's trials are only the hits after
+a run's first proc (the cooldown left from before a run is unknown) at least 105 s after the last proc.
+
+## Findings
+
+- **All view faults** (the list above), fixed in the view with tests; no engine rule disagreed with the reference server.
+- **NEEDS_CONTEXT: the crit field is 2–3 float steps under the engine's.** PLAYER_CRIT_PERCENTAGE reads 27.015804 (engine 27.015809)
+  and 40.085991 (engine 40.086000). The server's float sum (UpdateCritPercentage SS l.685, GetMeleeCritFromAgility P l.5297–5298,
+  GetRatingBonusValue P l.5387–5390) done in float gives 27.015808, one step nearer; the rest (about −4.7e-6 in the PCT or FLAT base mod)
+  is not found. sheet.ts was tried in float and reverted (not exact, so no fix at the source). The rolls read crit as int32(crit × 100):
+  2701 and 4008 either way. (r) accepts 3 float steps with the same hundredths and prints the worst.
+- **Golden:** `all 36 runs identical` after every change (the only src change is S12b Task 8's `enchantProcsOf` export).
+
+## Mutants
+
+`node tools/parity-mutants.ts --jobs 4` (all suites, 83 mutants): **frostdk 8 killed of 8**: the off hand's fixed bonus not doubled
+((b) off-hand strikes), Threat of Thassarian not on an avoided main strike ((f)), Killing Machine and Rime from the off hand ((g), (h)),
+Annihilation never keeps the diseases ((b), (i)), Merciless Combat below 40 % ((b), (d)), weapon enchant procs from either hand ((n)),
+Blood of the North converts the non-blood rune ((k)), Glacier Rot from any caster's disease ((b) Frost Strike). The other suites as
+before: dk 16 killed + 1 expected survivor of 17 (as Task 0's baseline, "runic power +1 a rune spell" still kills by a load error as
+there), druid 20 + 1, buffs 2, paladin 15 + 2, priest 12 + 6; no survivor, none broken. `tests/parity-mutants.test.ts` counts 8 frostdk.
+
+## Left out by the shortcut rule
+
+As the plan's table (Fable's guard (a)): the main-hand attack table, armour, crit rolls and crit damage, rune cooldowns and rune lists,
+runic power income and decay, Death Rune Mastery and Blood Tap, disease ticks, Pestilence's spread, Icy Talons, the generic proc engine,
+threat, GCD and cooldowns, Horn of Winter (S12c1), the character sheet, Mind Freeze / Death and Decay / ERW / Blood Tap, the Sigil's
+trigger (Indomitable; its timing is in the view, its proc in `tests/engine-fdk-sigil.test.ts`), Death's Verdict's choice
+(`tests/engine-fdk-deaths-verdict.test.ts`), and the talents' spell mods. Each with the earlier test the plan names. A foreign player's
+disease is left out too (Fable Q2: the foreign segment uses `.aura 55095` on D, D's own).
+
+## Not verified
+
+- Death's Verdict's choice (a capture cannot tell it from "always strength" at Parityfdk's stats).
+- A foreign disease cast by another player (only D's own `.aura 55095`).
+- Threat at the dummies.
+- procMelee's absorbs (the dummies absorb nothing).
+- The DBW pick by buff at n 18 (10 / 4 / 4): coarse only.
+- The crit field's last 2–3 float steps (NEEDS_CONTEXT above).
+- Howling Blast at n 24 and Obliterate below 35 % at n 9: fewer than the plan asked.
+- In the browser: nothing of the product changed (no HUD or runner change); the reference client was driven only for the capture.
+
+## Fable's answers this plan followed
+
+Q1 runeforge once and keep the enchants (recorded before and after); Q2 `.aura 55095` on D; Q3 the `.damage` filter has its own test;
+Q4 Death's Verdict and the Sigil left out with their unit tests; Q5 the DBW pick coarse with n; Q6 per-event and lab comparisons at the
+logged state; Q7 Unbreakable Armor included (its held values in (r)); each segment's fixture written as it ended.
+
+## Gaps (S12b)
+
+- **The crit field's float steps** (NEEDS_CONTEXT): PLAYER_CRIT_PERCENTAGE is 2–3 float steps under the engine's meleeCrit. Where:
+  sheet.ts meleeCrit (SS l.685, P l.5297–5298, P l.5387–5390), once the base mods' residual is found.
+- **A go-less aura other than Indomitable, Advantage and Rune Strike's 56817** is an error in FdkView (its cause is not placed). Where:
+  tests/parity-fdk-view.ts NO_GO, when a capture holds one (by its proc aura's phase and id against Threat of Thassarian 66192).
+- **A proc aura at a phase other than cast (1) or hit (2)** for a go-less aura is an error in FdkView. Where: the same.
+- **The warm-up is a fixed 30 s,** not each aura's own end: a capture with a longer fight aura held at a run's start needs a longer one.
+  Where: tests/parity-fdk-view.ts WARMUP_MS (the longest duration the comparisons read).
+- **Residual server rows:** `character_spell` 51411 and 55268 with specMask 0 for Parityfdk (guid 109), left by `.unlearn` of a talent's
+  higher rank. Harmless; removed only by hand. Where: the shared reference server, `tools/parity-frostdk.ts` restore (it ignores them).
+- **Plan sample sizes not reached:** Howling Blast (24 of 30), Frost Strike at D (13/16 of 20), Obliterate below 35 % (9 of 10). Where: a
+  longer rotation and execute segment in a later capture, if wanted.
+
+## Gates (S12b)
+
+- `npx tsc --noEmit -p .`: clean.
+- `npm test`: 2472 tests, 2469 pass, 0 fail, 2 skipped, 1 todo (232 s; perf "criterion 2" passed in 1.7 s). Task 0's baseline was 2364;
+  the new ones are S12b's.
+- `node tools/golden.ts`: all 36 runs identical.
+- Mutants: all suites as above, frostdk 8 killed of 8.
+- The lock: `free`. `git diff --check`: clean; `git diff --ignore-cr-at-eol --stat` equals `git diff --stat`.
+- Server at the end: Parityfdk restored to his snapshot (no differences), his runeforges kept (3370, 3368), the two specMask-0 rows
+  above; only my own processes stopped (the capture's Chromium, its profile deleted, the worktree's vite and gateway); the app's preview
+  servers on 5174 and 8092 are not mine and were left running.

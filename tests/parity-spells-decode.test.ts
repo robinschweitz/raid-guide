@@ -6,6 +6,7 @@ import {
   decodeHighestThreatUpdate, decodePeriodicAuraLog, decodePowerUpdate, decodeResyncRunes, decodeSpellEnergizeLog, decodeSpellGo, decodeSpellHealLog,
   decodeSpellLogMiss, decodeSpellNonMeleeDamageLog, decodeSpellStart, decodeThreatClear, decodeThreatRemove, decodeThreatUpdate, decodeUpdateValues,
   parseRows, decodeChannelStart, decodeChannelUpdate, decodeCooldownEvent, decodeSpellDispelLog, decodeDispelFailed,
+  decodeClearCooldown, decodePlayerValues, handOf, HITINFO,
 } from "../tools/parity-spells-decode.ts";
 
 // The packets are built in AzerothCore's write order (the lines are cited at each decoder in tools/parity-spells-decode.ts).
@@ -392,4 +393,42 @@ test("SMSG_ATTACKERSTATEUPDATE: a Reaver swing fully absorbed by PW:S (HITINFO_F
   const partial = [...u32(0x2 | 0x40), ...packed(PRI_NPC), ...packed(BOT), ...u32(2200), ...u32(0), 1, ...u32(1), ...f32(2200), ...u32(2200), ...u32(700), 1, ...u32(0), ...u32(0)];
   const q = decodeAttackerStateUpdate(hex(partial));
   assert.deepEqual([q.outcome, q.damage, q.absorbed], ["normal", 2200, 700]);
+});
+
+// Stage S12b, the Frost DK's packets (Parityfdk GUID 0x6d).
+const FDK = 0x000000000000006dn;
+
+test("SMSG_CLEAR_COOLDOWN: u32 spell, then the full u64 GUID (Player::SendClearCooldown P l.15124–15133)", () => {
+  assert.deepEqual(decodeClearCooldown(hex([...u32(51411), ...u64(FDK)])), { spell: 51411, unit: FDK });
+  assert.throws(() => decodeClearCooldown(hex([...u32(51411), ...u64(FDK), 0])), /unread/);
+});
+
+test("handOf: HITINFO_OFFHAND 0x4 is the off hand (Unit.h l.102); HITINFO_AFFECTS_VICTIM alone is `.damage`'s log (cs_misc l.3267)", () => {
+  assert.equal(handOf(0x2 | 0x4), 1);
+  assert.equal(handOf(0x2), 0);
+  assert.equal(HITINFO.offhand, 0x4);
+  assert.equal(HITINFO.affectsVictim, 0x2);
+});
+
+const f32bits = (n: number) => { const v = new DataView(new ArrayBuffer(4)); v.setFloat32(0, n, true); return v.getUint32(0, true); };
+const fr = Math.fround;
+
+test("SMSG_UPDATE_OBJECT values: the player's stats, attack times, damage, crit and visible enchants (UpdateFields.h l.120–164, l.317–353)", () => {
+  const fields = {
+    0x3e: 1820, 0x3f: 1820, 0x46: f32bits(1234.5), 0x47: f32bits(1500.25), 0x48: f32bits(600.5), 0x49: f32bits(700.75),
+    0x54: 2100, 0x55: 300, 0x63: 17_553, 0x7b: 3916, 0x7c: 0x0000_0064, 0x7d: f32bits(0.1),
+    0x13a: 3370, 0x13c: 3368, 0x405: f32bits(27.25), 0x407: f32bits(27.5),
+  };
+  const payload = [...u32(1), ...valuesBlock(FDK, fields)];
+  assert.deepEqual(decodePlayerValues(hex(payload), false, FDK), {
+    attackTime: [1820, 1820], damage: [1234.5, 1500.25], offhandDamage: [600.5, 700.75], strength: 2100, agility: 300, armor: 17_553,
+    attackPower: 3916, attackPowerMods: [100, 0], attackPowerMultiplier: fr(0.1), enchants: [3370, 3368], crit: 27.25, offhandCrit: 27.5,
+  });
+  // The compressed form gives the same (the inflate shared with decodeUpdateValues).
+  const plain = Uint8Array.from(payload);
+  const zipped = [...u32(plain.byteLength), ...deflateSync(plain)];
+  assert.deepEqual(decodePlayerValues(hex(zipped), true, FDK)?.enchants, [3370, 3368]);
+  // Another unit's block, or a block without any of the fields: undefined.
+  assert.equal(decodePlayerValues(hex([...u32(1), ...valuesBlock(0x99n, { 0x54: 1 })]), false, FDK), undefined);
+  assert.equal(decodePlayerValues(hex([...u32(1), ...valuesBlock(FDK, { 0x18: 1 })]), false, FDK), undefined);
 });

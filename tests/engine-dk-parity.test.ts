@@ -77,13 +77,14 @@ import { baseCooldown, emitRuneList, graceOf, RUNE_MISS_COOLDOWN, type Rune, typ
 import { taunt } from "../src/engine/spells/threat.ts";
 import { EFFECT, recordOf, spellInfo, type SpellInfo } from "../src/engine/spells/data.ts";
 import { applyModF, OP } from "../src/engine/spells/mods.ts";
-import { apMultiplier, attackTypeOf, calculateSwing, meleeOutcome, meleeSpellDamageTaken, parryHaste, playerTable, weaponEffectDamage, weaponOfHand } from "../src/engine/spells/melee.ts";
+import { apMultiplier, attackTypeOf, calculateSwing, meleeSpellDamageTaken, parryHaste, playerTable, weaponEffectDamage, weaponOfHand } from "../src/engine/spells/melee.ts";
 import { getAttackTime, swingTime } from "../src/engine/spells/swing.ts";
 import { weaponDamageRange } from "../src/engine/character/sheet.ts";
 import { calcValue, critDamage, damageDone, damageTaken, effectValue, powerCostOf } from "../src/engine/spells/damage.ts";
 import { pctOf } from "../src/engine/spells/scripts/common.ts";
 import { createRng } from "../src/engine/rng.ts";
 import { drawFor, scripted } from "./scripted-rng.ts";
+import { assertEnds, rollFor, rollsGiving } from "./parity-rolls.ts";
 import { dummy as dummyModule } from "../src/engine/bosses/dummy/index.ts";
 import { dkLab } from "./dk-helpers.ts";
 import { AURA, DK_KIT, LOGGED, NPC_ENTRY, SPELL, type DkFixture, type DkPacket } from "../tools/parity-dk.ts";
@@ -165,27 +166,6 @@ for (const c of CASES) {
 }
 
 // The rolls (S1b2's method, tests/engine-spell-parity.test.ts).
-
-/** The rolls in [lo, hi] whose value under the monotone `fn` is exactly `value`, as [first, last], or null. */
-function rollsGiving(fn: (r: number) => number, lo: number, hi: number, value: number): [number, number] | null {
-  const first = (want: number): number => { let a = lo, b = hi + 1; while (a < b) { const m = (a + b) >> 1; if (fn(m) >= want) b = m; else a = m + 1; } return a; };
-  const a = first(value);
-  if (a > hi || fn(a) !== value) return null;
-  return [a, first(value + 1) - 1];
-}
-/** How close to an end of n uniform rolls the nearest one may lie, as a share of the range: (1 − g)^n = 0.0005 per end. */
-const endShare = (n: number): number => 1 - 0.0005 ** (1 / n);
-/** The rolls found reach both ends of [lo, hi] within endShare at n. */
-function assertEnds(what: string, lo: number, hi: number, low: number, high: number, n: number): void {
-  const share = endShare(n) * (hi - lo);
-  assert.ok(low - lo <= share && hi - high <= share, `${what}: rolls ${low}–${high} of ${lo}–${hi}: the ends within ${share.toFixed(1)} at n ${n}`);
-}
-
-/** A table roll inside the outcome's slot of the engine's table (meleeTable.ts meleeOutcome), or null when the table has none. */
-function rollFor(table: ReturnType<typeof playerTable>, outcome: string): number | null {
-  for (let r = 0; r <= 10000; r++) if (meleeOutcome(r, table) === outcome) return r;
-  return null;
-}
 
 /** The reductions of a glancing blow against a +3 (melee.ts calculateSwing: irand(20, 30), U l.1899–1912). */
 const GLANCING = [20, 30] as const;
