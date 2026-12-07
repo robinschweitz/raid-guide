@@ -4,6 +4,7 @@
 import type { Vec } from "./geometry.ts";
 import type { Hold, TraceItem } from "./rotation.ts";
 import type { CastRefusal } from "./spells/castable.ts";
+import type { PlanMoveKind } from "./channelGuard.ts";
 
 export type StreamEvent =
   // `z`: the height, only when the unit has one (a flat room's events are as before).
@@ -77,7 +78,13 @@ export type StreamEvent =
       t: number; e: "castFailed"; unit: number; spell: number; reason: CastRefusal;
       /** The SpellCastResult where the refusing check names one (castable.ts RefusalDetail, S7c2); else the HUD's SERVER_ERROR. */
       result?: string;
-    };
+    }
+  /**
+   * A bot's plan move held back by its own channel (channelGuard.ts, the channel guard [Fable, 7 Dec 2026]): the move's kind and the
+   * channel's spell, once per channel and kind. The move goes once the channel ends; tools/healer-mana.ts lists every unit's waited
+   * moves and a death after a waited `flee` (channelGuard.ts waitedMoves, waitedKites).
+   */
+  | { t: number; e: "channelWait"; unit: number; move: PlanMoveKind; spell: number };
 
 type WithoutTime<E> = E extends unknown ? Omit<E, "t"> : never;
 export type StreamEventBody = WithoutTime<StreamEvent>;

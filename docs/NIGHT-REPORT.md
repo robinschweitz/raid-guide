@@ -6742,3 +6742,142 @@ the browser; the priest's raid row at 328 px against other layouts than 800x600.
   front reads "target" — simplified — actionBar.ts serverError (S7c2)"; the Disc Priest row's S7c2 column (missing → done).
 - An unexplained jump of the human's position (19 m → 42 m from Saurfang, once, autorun off) — not understood — world3d Mover / the
   training page — browser check S7c2.
+
+## Channel guard (7 Dec 2026)
+
+Plan: `docs/superpowers/plans/2026-12-07-channel-guard.md`, with Fable's answers of 7 Dec 2026. Nothing is committed or pushed. Decision
+carried out (Fable, 7 Dec 2026): a bot's plan move waits for its own channel or cuts it as mod-playerbots (PB) does. The cut itself
+(runner.ts, ChannelInterruptFlags with AURA_INTERRUPT_FLAG_MOVE) and Hymn of Hope's target pick were not reopened.
+
+**Built:**
+- `src/engine/channelGuard.ts`: the table `CHANNEL_GUARD`, `channelling` (the channel under way, `preparing` or `casting`),
+  `waitsForChannel` (the guard; one `channelWait` event per channel and kind), `planMove` (the guard, then movement.ts `movePoint`), and
+  the stream readers `waitedMoves` (every unit's waited moves by kind [Fable: all units]) and `waitedKites` (waited flees and each death
+  after one).
+- `src/engine/stream.ts`: the event `{ e: "channelWait", unit, move, spell }`.
+- `src/engine/bots.ts`: the walk (id 1), avoid-aoe (id 2) and flee (id 3) go through `planMove`; Disengage asks `waitsForChannel` first
+  and keeps its order (spell event, then move). A waited Disengage is retried: the trap's sets `disengageReady` and the reaction's sets
+  `run.reacted` only when it leapt. **Deviation from the plan:** the plan's `disengage` moved first and emitted the spell after; that swap
+  was the first difference of 12 golden runs at the hunter's own (unguarded) Disengage, so it was undone at its source (no test pinned the
+  order; Task 2 Step 4's order change is therefore not needed).
+- `tools/healer-mana.ts`: each run line ends with `waited moves <unit> <kind> <n> …` (all units) and, after a waited kite,
+  `DIED AFTER A WAITED KITE: <name> <s> s after (channel <spell>)`.
+- `src/engine/spells/runner.ts`: the S7c1b open point in the head comment is settled (comment only).
+- `tests/engine-channel-guard.test.ts`: 11 tests (the table; walk, flee, Disengage wait and then go on Hymn of Hope; avoid-aoe cuts it;
+  Penance's channel on another unit; no channel; the bots.ts path in a Marrowgar run; `waitedKites`; `waitedMoves`).
+
+**The table as built:**
+
+| Kind | Issued by (bots.ts) | Channel | PB source |
+| --- | --- | --- | --- |
+| `walk` | every placement's walk to its order spot, the tank's walk-back, the reach and trap rules' walks | waits | MovementActions.cpp l.2263–2264 (CombatFormationMoveAction::isUseful); FollowActions.cpp l.245–246; ReachTargetActions.cpp l.24–27 |
+| `flee` | a placement's flee reaction (Deathwhisper's shades) | waits | MovementActions.cpp l.1809–1810 (FleeAction::isUseful) |
+| `avoid-aoe` | the playbook's `avoid aoe` reflex | cuts | MovementActions.cpp l.1827–1835 (AvoidAoeAction::isUseful, no channel check) |
+| `disengage` | the disengage reaction and the trap rule's leap | waits | PlayerbotAI.cpp l.3448–3454 (CanCastSpell); bites once the hunter channels Volley 58434 [Fable] |
+
+PB lines re-read on 7 Dec 2026 in the patched checkout (`ecc4a53`): unchanged. Task 0 found no new bot point move since the plan: the
+hunter merge's pet moves are `chase`/`follow` in petAI.ts (AzerothCore's PetAI, not a PB plan move; a pet does not wait for its owner's
+channel), and Volley 58434 is a channel in the kit but no golden run has the hunter channel it.
+
+**Probe** (scratchpad channel-cuts.ts, channels ending early while the caster lives, by the caster's move after the step, 36 golden runs):
+
+| Caster, channel | before: walk (id 1) | before: avoid-aoe (id 2) | before: no move | after: walk | after: avoid-aoe | after: no move |
+| --- | --- | --- | --- | --- | --- | --- |
+| Stalorent, Penance heal 52988 | 40 cuts in 29 runs | 7 in 7 | 2 in 1 | **0** | 6 in 6 | 1 in 1 |
+| Stalorent, Divine Hymn 64843 | 1 in 1 | 0 | 0 | **0** | 0 | 0 |
+| Almaamanar, Evocation 12051 | 1 in 1 | 2 in 2 | 2 in 2 | **0** | 1 in 1 | 2 in 2 |
+
+No flee (id 3) or Disengage cut in either. The "before" figures equal the plan's.
+
+**The declared golden step (written on training-engine, controller's instruction):** `node tools/golden.ts` was all 36 identical before
+any change; the runs were saved to `.golden-before/channel-guard`. `node tools/golden.ts --first-diff-from .golden-before/channel-guard
+--own Stalorent`: 30 runs differ (30 summaries), **30 own, 0 NOT own**; every first difference is Stalorent's own `channelWait` with
+`move: "walk"` against her `move` at the same `t` (Penance: 16 at 52988, 13 at 53007; Divine Hymn 64843: 1). 6 runs are the same (10n
+spikes 7, 10h pull 7, 10h spikes 1, 25h pull 1, 25h spikes 7, 25h spikes 42). Then `node tools/golden.ts --write` and `node tools/golden.ts`:
+all 36 identical. (The first check, with the plan's Disengage order, showed 12 runs first differing at the hunter's Disengage, `spell`
+against `move`; see Built.)
+
+**`preparing` is exercised, and caught by golden:** the 13 first waits at 53007 are Penance in its `preparing` state: at 38 250 ms (10n
+storm 1) the bots system sees 53007 preparing (started 38 200), waits, and the runner then launches 52988, whose channel gets its own wait
+on the next step (two `channelWait` events per Penance: the parent 53007, then 52988; both are in CURRENT_CHANNELED_SPELL in AzerothCore).
+Reading only `casting` in `channelling` changes 15 golden runs (checked after the write, then restored); no unit test catches it.
+
+**Row mutants (Task 1 Step 7):** `walk` flipped to cuts: the walk, Penance and table tests fail; `avoid-aoe` to waits: the avoid-aoe and
+table tests fail; `flee` and `disengage` to cuts: their test and the table test fail. Restored.
+
+**Waited moves and deaths after a waited kite** (`node tools/healer-mana.ts --unit <u> --difficulty <d>`, Marrowgar, Deathwhisper,
+Saurfang × seeds 1/7/42; waited moves of all units):
+- 10N (Stalorent; Khaonan and Durgur print the same runs): Marrowgar seed 1 and 7 Stalorent walk 3, 42 none; Deathwhisper seed 1
+  Stalorent walk 1 flee 4, seed 7 flee 3 walk 2, seed 42 flee 3; Saurfang none. No death after a waited kite. 9 PASS for each unit.
+- 10H: Marrowgar 7/42 Stalorent walk 2; Deathwhisper seed 1 Almaamanar walk 1, seed 7 Stalorent walk 2, seed 42 Stalorent walk 1;
+  Saurfang none. No death after a waited kite.
+- 25N: Marrowgar seed 1 walk 5, 7 walk 1, 42 walk 2 (Stalorent); Deathwhisper seed 1 Almaamanar walk 1, Stalorent flee 3, **died after a
+  waited kite: Stalorent 48.4 s after (52988)**; seed 7 Stalorent flee 1, **died after a waited kite: Stalorent 51.5 s after (52988)**;
+  seed 42 none. Saurfang none.
+- 25H: Marrowgar Stalorent walk 2 on each seed (seed 1 also Almaamanar walk 1); Deathwhisper seed 42 Stalorent walk 1; else none.
+
+Verdicts against the code before the change (HEAD exported to the scratchpad, Marrowgar and Deathwhisper; Saurfang had no waited move):
+
+| Run | Before | After |
+| --- | --- | --- |
+| Deathwhisper 25N seed 1 | PASS, killed 387.9 s, 1 death | PARTIAL, killed 431.6 s, 4 deaths; she dies at 345.8 s |
+| **Deathwhisper 25N seed 7** | PASS, killed 341.4 s, no death | **PARTIAL, not killed (wipe)**; she dies at 257.9 s |
+| Deathwhisper 10H seed 1 | FAIL (short 11.2 s), she dies at 209.7 s | PARTIAL (no shortfall), she dies at 121.5 s |
+| Deathwhisper 10H seed 7 / 42 | FAIL, short 9.8 / 36.1 s | FAIL, short 53.6 / 61.1 s (she lives longer: 277.1 / 298.9 s) |
+| Deathwhisper 10N seed 1 / 7 | killed 380.4 / 316.8 s | killed 348.8 / 310.5 s |
+| Marrowgar 25N seed 1 | killed 259.3 s, no death | killed 270.1 s, Ocnan dies |
+| Marrowgar, others; Deathwhisper 25H | small shifts (kill times within 6 s; wipes as before) | |
+
+**Why Deathwhisper 25N lost a kill and two deaths follow a waited kite** (scratchpad dw7.ts, damage taken in the 10 s before each death):
+the deaths are the known-wrong charmed model (GAPS.md, Runner and bots, "Deathwhisper 25N seed 42 no longer dies …"), not the kite. Seed 7:
+her waited kite at 206.35 s held her 1.1 s (she moved at 207.45 s); Dominate Mind 71289 landed on Yegos at 208.45 s, and charmed Yegos
+killed Khaonan (40 295 in 10 s, spell 0, the charmed stand-in) at 214.3 s and Almaamanar at 219.2 s; a charmed Stellena killed Stalorent
+(29 095) at 257.85 s; the raid then wiped. Seed 1: charmed Ocnan killed Almaamanar (22 773) and charmed Yegos killed Stalorent (52 661).
+The guard shifted the timing so Dominate Mind fell on a unit near the healers; no tuning was done.
+
+**Browser check (7 Dec 2026, deDE, watch mode, the pane hidden so the page ran slowed):** `training.html?locale=deDE&boss=marrowgar
+&start=pull&mode=10n&seed=1&watch=1` to 63.8 % boss health (about 80 s from the pull) and the same for Deathwhisper 10N seed 1 into phase
+2 (mana barrier 0 %, boss 20.3 %): the fights play, no console error other than 22 asset 404s each during model loading (the gateway's
+file requests, before the fight; not engine). Stalorent standing through a Penance or Hymn while the stack moves was **not seen**: the
+page exposes no event log and the hidden pane ran at a fraction of real time; a waited kite was not seen either.
+
+**Checks:** `npm run typecheck` clean. `node --test tests/engine-channel-guard.test.ts tests/engine-bots.test.ts`: 17 pass. `npm test`
+(after the golden write): 2575 tests, 2572 pass, 0 fail, 2 skipped, 1 todo; before the write the only failure was the golden hash test
+(the declared step). The perf criterion 2 failed under load (two browser runs open): 344 ms of thread CPU (runs 749, 422, 375, 344, 359
+ms; limit 300), not chased. `node tools/golden.ts`: all 36 identical after the write. `node tools/parity-mutants.ts` (last, alone,
+34 min): exit 0, no unexpected survivor — dk 16 killed, 1 expected survivor of 17; druid 20, 1 of 21; buffs 2 of 2; paladin 15, 2 of 17;
+priest 12, 6 of 18; frostdk 8 of 8. The stage adds no mutant suite (bot table, not class spell parity; the plan's shortcut rule): each
+row's test bites instead (above). Changed files are LF only; `git diff --check` clean.
+
+**Not verified:** a waited Disengage in a fight (no hunter channels at a reaction or trap; the lab tests cover the kind through
+`planMove`, the bots.ts Disengage path through `waitsForChannel` only by reading); a waited kite in the browser; Stalorent's wait seen in
+the browser; the reference server (not run: bot behaviour, PB is the reference, and the reference server's training move differs, see
+Gaps); Tranquility, Evocation and Volley under the guard (the guard does not look at the spell); who killed Ocnan in Marrowgar 25N seed 1
+(not traced).
+
+**Broken criterion, accepted [Fable, 7 Dec 2026]:** the S7 criterion "every boss that died before still dies in the sims" is broken by
+this declared step: Deathwhisper 25N seed 7 (killed at 341.4 s before) now wipes, so two of the three Deathwhisper 25N seeds (7 and 42)
+are not killed, both through the charmed stand-in (charmed Yegos kills Khaonan and Almaamanar, charmed Stellena kills Stalorent). Fable
+accepted it as the same exception as seed 42, no tuning here: the deaths trace to the charm stand-in's 3× hit, not to a waited channel
+(the one flagged kite, seed 1, came 48 s before her death by a charmed model). Exit check for the charmed-runners stage: rerun
+Deathwhisper 25N seeds 7 and 42 and 10H seeds 1, 7 and 42 and report each against this report's results; if 25N still wipes with the
+real charm AI, it goes back to Fable as its own question (the exception does not carry over). The waited-kite listing stays in
+tools/healer-mana.ts as the only guard on the "wait" default.
+
+**Gaps** (kind — where — source):
+- The crowd-control rule cancels a runner's cast under way, a channel included, where PB would refuse the CC cast during a channel —
+  known wrong — bots.ts `crowdControl` — PB PlayerbotAI.cpp l.3448–3454; U l.3911–3912 [Fable: its own GAPS.md entry].
+- The reference server's training move cuts every channel (no channel check), unlike PB's formation moves and the engine now — known
+  wrong, not patched [Fable: revisit with the next playerbots patch] — server/patches/mod-playerbots-training.patch, WotlkTraining.cpp
+  `WotlkTrainingMoveAction::Execute` l.39–47 — PB MovementActions.cpp l.2263–2264.
+- The reference module's Disengage reflex interrupts a channel first (MarrowgarTraining.cpp l.1593, `InterruptNonMeleeSpells(false)`,
+  U l.4090–4091); ours waits (PB) — not checked in a fight — bots.ts `disengage` — PB PlayerbotAI.cpp l.3448–3454.
+- A move waited during a long channel (Hymn of Hope, Divine Hymn, Tranquility, Evocation, Volley: 6–8 s) leaves the bot off its spot that
+  long; PB's CancelChannelAction is not in our bots — not modelled — bots.ts, channelGuard.ts — PB CancelChannelAction.cpp l.11–15.
+- Tranquility, Evocation and Volley have no guard test of their own; `preparing` is caught only by golden, not a unit test — not checked
+  — tests/engine-channel-guard.test.ts — this report.
+- The trap rule lays its Frost Trap (a cast) during the hunter's own channel, where PB would refuse it — not modelled — bots.ts `layTrap`
+  — PB PlayerbotAI.cpp l.3448–3454.
+- Deathwhisper 25N seed 7 lost its kill (charmed model) — known wrong — bots.ts charmed stand-in — GAPS.md, Runner and bots.
+- GAPS.md lines this stage closes: the Discipline Priest's "A plan move (dodge, kite, stack move) cuts a running channel …" (deleted, as
+  the ledger's rule says).

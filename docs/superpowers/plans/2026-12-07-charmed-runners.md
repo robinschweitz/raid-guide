@@ -1665,3 +1665,11 @@ strategies cast during the charm [Fable, Q4: any bot cast goes back to Fable]. C
   the server, so later charm counts are not read as exact.
 - **Reminder from the spec review:** the charm timer carries across charms, so it lives outside the state cleared at the
   charm's end. Task 10 checks that the `charmAi` state does so.
+
+## Exit check added after the channel guard [Fable, 7 Dec 2026]
+
+The channel guard's declared golden step broke the S7 criterion for Deathwhisper 25N seed 7 (now a wipe, like seed 42), both through the
+charmed stand-in. This stage's last task reruns `node tools/healer-mana.ts --unit Stalorent --rotations-only --bosses deathwhisper` for
+25N seeds 7 and 42 and 10H seeds 1, 7 and 42, and reports each against NIGHT-REPORT "Channel guard (7 Dec 2026)". If 25N still wipes
+with the real charm AI, it goes to Fable as its own question: the exception does not carry over. This stage is the next on main after
+S8a2's remaining tasks merge, ahead of the combo trainer's T1 if both compete for the slot.

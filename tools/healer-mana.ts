@@ -11,7 +11,9 @@
 // `--rotation <file>` (S7c1b) passes that file instead (a draft beside the tree's, e.g. to compare thresholds); it implies --rotations-only.
 // Prints per run: the kill time or the wipe, deaths, the lowest margin and when, the time with a negative margin, the seconds covered (alive
 // from the pull) of the run's, his mana every 30 s, Innervate's casts (the druid) or Hymn of Hope's casts and Rapture's mana (the priest),
-// his healing done, overheal and casts by spell, and PASS, PARTIAL or FAIL. Exit code 1 on any FAIL.
+// his healing done, overheal and casts by spell, and PASS, PARTIAL or FAIL. Exit code 1 on any FAIL. The channel guard (7 Dec 2026) adds every
+// unit's waited moves (a plan move held back by the unit's own channel, channelGuard.ts; all units, not only the measured one [Fable,
+// 7 Dec 2026]) and each death after a waited kite, with the seconds since the last.
 
 import { readFileSync } from "node:fs";
 import { buildScenario, type Start } from "../src/engine/scenario.ts";
@@ -24,6 +26,7 @@ import { spellInfo } from "../src/engine/spells/data.ts";
 import { readingAuras } from "../src/engine/spells/mods.ts";
 import { casterState } from "../src/engine/spells/state.ts";
 import { eventsOf } from "../src/engine/stream.ts";
+import { waitedKites, waitedMoves, type PlanMoveKind } from "../src/engine/channelGuard.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { Unit, World } from "../src/engine/types.ts";
 
@@ -70,6 +73,15 @@ export interface ManaRun {
   verdict: "PASS" | "PARTIAL" | "FAIL";
   /** The priest's Hymn of Hope casts (seconds) and Rapture's mana to her (count and sum); empty for the others. */
   hymns: number[]; rapture: { count: number; sum: number }; hymnMana: { count: number; sum: number };
+  /** The channel guard (channelGuard.ts): every unit's waited moves by kind, and each death after a waited kite (seconds since the last). */
+  waitedMoves: Record<string, Partial<Record<PlanMoveKind, number>>>; deathsAfterKite: { name: string; after: number; spell: number }[];
+}
+
+/** The channel guard's part of a run line: every unit's waited moves, and the deaths after a waited kite (none is an honest result). */
+export function waitedLine(r: Pick<ManaRun, "waitedMoves" | "deathsAfterKite">): string {
+  const moves = Object.entries(r.waitedMoves).map(([n, k]) => `${n} ${Object.entries(k).map(([kind, c]) => `${kind} ${c}`).join(" ")}`).join(", ");
+  const died = r.deathsAfterKite.map((d) => `${d.name} ${d.after.toFixed(1)} s after (channel ${d.spell})`).join(", ");
+  return `; waited moves ${moves || "none"}${died ? `; DIED AFTER A WAITED KITE: ${died}` : ""}`;
 }
 
 /**
@@ -110,6 +122,7 @@ export function manaRun(bossId: string, seed: number, rotationsOnly: boolean, na
   const power = eventsOf(world.events, "power").filter((e) => e.unit === khaonan.id && e.spell === RAPTURE_SELF);
   const hymnPower = eventsOf(world.events, "power").filter((e) => e.unit === khaonan.id && e.spell === HYMN_TICK);
   const seconds = (world.time - start) / 1000;
+  const nameOf = (unit: number): string => world.units[unit]!.name;
   // A death before the run's end leaves the rest not verified [Fable, 6 Dec 2026, answer 3]: PARTIAL unless the covered part was short.
   const verdict = shortMs > 0 ? "FAIL" : diedAt !== null ? "PARTIAL" : "PASS";
   return {
@@ -119,6 +132,7 @@ export function manaRun(bossId: string, seed: number, rotationsOnly: boolean, na
     rapture: { count: power.length, sum: power.reduce((a, e) => a + e.amount, 0) },
     hymnMana: { count: hymnPower.length, sum: hymnPower.reduce((a, e) => a + e.amount, 0) },
     deaths: world.units.filter((u) => u.kind === "player" && !u.alive).map((u) => u.name),
+    waitedMoves: waitedMoves(world.events, nameOf), deathsAfterKite: waitedKites(world.events, nameOf).deathsAfter,
     lowest, firstShortAt, lastShortAt, shortMs, samples, maxMana: khaonan.maxPower ?? 0,
     innervates: decisions.filter((d) => d.spell === INNERVATE).map((d) => (d.t - start) / 1000),
     healing: heals.reduce((a, e) => a + e.amount, 0), overheal: log.reduce((a, h) => a + h.overheal, 0), casts, pass: shortMs === 0,
@@ -142,7 +156,7 @@ if (process.argv[1]?.replaceAll("\\", "/").endsWith("tools/healer-mana.ts")) {
       const r = manaRun(playbook.boss, seed, rotationsOnly, unit, d, { playbook, start, until: 150_000, toEnd: false }, file);
       counts[r.verdict]++;
       console.log(`${r.verdict} golden ${d} ${start} ${seed}: covered ${r.covered.toFixed(1)} s from the pull${r.diedAt !== null ? `, NOT VERIFIED after ${r.diedAt.toFixed(1)} s (${unit} died)` : ""}; `
-        + `lowest margin ${r.lowest.margin} at ${(r.lowest.at / 1000).toFixed(1)} s (spell ${r.lowest.spell}); short ${(r.shortMs / 1000).toFixed(1)} s`);
+        + `lowest margin ${r.lowest.margin} at ${(r.lowest.at / 1000).toFixed(1)} s (spell ${r.lowest.spell}); short ${(r.shortMs / 1000).toFixed(1)} s${waitedLine(r)}`);
     }
     console.log(`36 golden runs: ${counts.PASS} PASS, ${counts.PARTIAL} PARTIAL (died before the end: the rest not verified), ${counts.FAIL} FAIL`);
     if (counts.FAIL) process.exitCode = 1;
@@ -157,7 +171,7 @@ if (process.argv[1]?.replaceAll("\\", "/").endsWith("tools/healer-mana.ts")) {
       console.log(`${r.verdict} ${bossId} ${difficulty} seed ${seed}: ${end}; deaths ${r.deaths.length ? r.deaths.join(", ") : "none"}; `
         + `covered ${r.covered.toFixed(1)} of ${r.seconds.toFixed(1)} s${r.diedAt !== null ? `, NOT VERIFIED after ${r.diedAt.toFixed(1)} s (${unit} died)` : ""}; `
         + `lowest margin ${r.lowest.margin} at ${(r.lowest.at / 1000).toFixed(1)} s (spell ${r.lowest.spell}); short ${(r.shortMs / 1000).toFixed(1)} s`
-        + `${r.firstShortAt !== null ? `, first at ${(r.firstShortAt / 1000).toFixed(1)} s, last at ${(r.lastShortAt! / 1000).toFixed(1)} s` : ""}; ${mana}`);
+        + `${r.firstShortAt !== null ? `, first at ${(r.firstShortAt / 1000).toFixed(1)} s, last at ${(r.lastShortAt! / 1000).toFixed(1)} s` : ""}; ${mana}${waitedLine(r)}`);
       console.log(`  mana (of ${r.maxMana}) every 30 s: ${r.samples.map(([t, m]) => `${t}:${m}`).join(" ")}`);
       console.log(`  healing ${r.healing} (${(r.healing / Math.max(r.seconds, 1)).toFixed(0)}/s), overheal ${r.overheal} (${((100 * r.overheal) / Math.max(r.healing + r.overheal, 1)).toFixed(1)} %); casts ${Object.entries(r.casts).map(([s, n]) => `${s}×${n}`).join(" ")}`);
     }

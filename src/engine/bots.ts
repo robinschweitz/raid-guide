@@ -15,6 +15,7 @@ import { auraHooks } from "./spells/hooks.ts";
 import { MODELS, inReach } from "./models.ts";
 import { angleTo, dist, dist3, offset, type Vec } from "./geometry.ts";
 import { movePoint, stopMoving } from "./movement.ts";
+import { planMove, waitsForChannel } from "./channelGuard.ts";
 import { interruptCastEffect, interruptModuleCast, startCast } from "./creature.ts";
 import { AURA_EFFECTS, EFFECT, moduleCastOf, PREVENTION, spellInfo } from "./spells/data.ts";
 import { isImmuneToEffect, isImmuneToSpell } from "./spells/immunity.ts";
@@ -375,10 +376,15 @@ export function exit(from: Vec, fire: Zone, spot: Vec | null, zones: readonly Zo
   return clear.reduce((best, p) => (dist(p, spot) < dist(best, spot) ? p : best));
 }
 
-/** Disengage away from `from`: the leap backwards (its spell, then a 20 yd move at 30 yd/s). */
-function disengage(world: World, bot: Unit, from: Unit): void {
+/**
+ * Disengage away from `from`: the leap backwards (its spell, then a 20 yd move at 30 yd/s); none while the bot channels
+ * (channelGuard.ts, PB PlayerbotAI::CanCastSpell l.3448–3454). True when it leapt.
+ */
+function disengage(world: World, bot: Unit, from: Unit): boolean {
+  if (waitsForChannel(world, bot, "disengage")) return false;
   emit(world, { e: "spell", unit: bot.id, spell: DISENGAGE, target: null });
   movePoint(world, bot, offset(bot.pos, angleTo(from.pos, bot.pos), 20), 30, DISENGAGE);
+  return true;
 }
 
 /**
@@ -452,7 +458,7 @@ export const bots: System = (world) => {
     const trapOrder = run.orders[bot.id];
     if (fighting && trapOrder?.cycle !== undefined && dist(bot.pos, trapOrder.spot) <= 1.5) {
       layTrap(world, run, bot, trapOrder.cycle);
-      if (world.time >= ((bot.ai.disengageReady as number | undefined) ?? 0)) { disengage(world, bot, b); bot.ai.disengageReady = world.time + DISENGAGE_COOLDOWN; }
+      if (world.time >= ((bot.ai.disengageReady as number | undefined) ?? 0) && disengage(world, bot, b)) bot.ai.disengageReady = world.time + DISENGAGE_COOLDOWN;
       continue;
     }
     // Casting a crowd control: it stands and does nothing else.
@@ -474,14 +480,15 @@ export const bots: System = (world) => {
           // A flight under way holds while its point still leads away from the hunter (re-picking every
           // step would flip between two equal points and leave the bot standing).
           const heading = bot.move.kind === "point" && bot.move.id === 3 ? bot.move.to : null;
-          if (!heading || dist(heading, source.pos) < dist(bot.pos, source.pos) + 2) movePoint(world, bot, fleePoint(module, bot, source, order.spot), RUN, 3);
+          // A flee waits for the bot's own channel (channelGuard.ts, PB FleeAction::isUseful l.1809–1810); it still does nothing else.
+          if (!heading || dist(heading, source.pos) < dist(bot.pos, source.pos) + 2) planMove(world, bot, "flee", fleePoint(module, bot, source, order.spot), RUN, 3);
           continue;
         }
         kiting = true;
       }
       if (reaction.capability === "disengage" && pursuit && source && run.reacted[bot.id] !== pursuit.key && dist(source.pos, bot.pos) <= (order.reactDistance ?? 10)) {
-        run.reacted[bot.id] = pursuit.key;
-        disengage(world, bot, source);
+        // A Disengage held back by the bot's channel is tried again on the next step while the pursuit lasts.
+        if (disengage(world, bot, source)) run.reacted[bot.id] = pursuit.key;
         continue;
       }
     }
@@ -490,11 +497,11 @@ export const bots: System = (world) => {
     const fire = zones.find((z) => dist(z.pos, bot.pos) <= inside(z));
     const walking = !kiting && order && dist(bot.pos, order.spot) > order.leash;
     if (fire && (world.playbook?.allow ?? ["avoid aoe"]).includes("avoid aoe")) {
-      if (bot.move.kind !== "point" || bot.move.id !== 2) movePoint(world, bot, exit(bot.pos, fire, walking ? order.spot : null, zones), RUN, 2);
+      if (bot.move.kind !== "point" || bot.move.id !== 2) planMove(world, bot, "avoid-aoe", exit(bot.pos, fire, walking ? order.spot : null, zones), RUN, 2);
     } else if (walking) {
       const to = around(bot.pos, order.spot, zones);
       const heading = bot.move.kind === "point" ? bot.move.to : null;
-      if (!heading || dist(heading, to) > 0.5) movePoint(world, bot, to, RUN, 1);
+      if (!heading || dist(heading, to) > 0.5) planMove(world, bot, "walk", to, RUN, 1);
     }
 
     // Out of the fight its runner swing ends (the victim's death or the evade: the attackers' AttackStop, U l.7269–7300).

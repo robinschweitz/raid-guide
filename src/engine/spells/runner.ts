@@ -625,9 +625,9 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  * - S7c1b, Hymn of Hope with nothing to her: the channel was cut by her own movement before its first 2 s tick (64901's
  *   ChannelInterruptFlags 0x7C2C hold AURA_INTERRUPT_FLAG_MOVE, as above), not a target fault: Deathwhisper 10H seed 42 by the module's
  *   reflex out of a fanatic's Dark Martyrdom 71236, 25N seed 1 (at 45 %) by the kite from a Vengeful Shade that held her. She was among
- *   the three lowest mana users both times. Whether a plan move should wait for a channel, or a channel wait for a plan move, is open
- *   (mod-playerbots' flee and formation moves refuse during a channel, MovementActions.cpp l.1809–1810, l.2263–2264; its avoid-aoe does
- *   not, l.1827–1835).
+ *   the three lowest mana users both times. Since the channel guard [Fable, 7 Dec 2026] a walk, a kite and a Disengage wait for the bot's
+ *   own channel and avoid-aoe cuts it, as mod-playerbots (channelGuard.ts CHANNEL_GUARD): the Deathwhisper 25N kite now waits, the 10H
+ *   reflex out of Dark Martyrdom still cuts.
  * - Inner Focus can be spent by a higher entry between its cast and Divine Hymn (ours, as written).
  * - Deathwhisper 25N seed 42 no longer dies with her on the runner: a charmed model's stand-in hits (bots.ts) kill her at 119.7 s. An
  *   accepted exception to the S7 criterion "every boss that died before still dies" [Fable, 6 Dec 2026]; it closes with the charmed

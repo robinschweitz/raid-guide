@@ -201,11 +201,6 @@ deathknight-melee (branch frost-dk). Shared stages not yet built: charmed runner
 - **Deathwhisper 10H: she runs short of mana on seeds 1, 7, 42** — open (Hymn of Hope fired before each shortfall) — rerun
   `node tools/healer-mana.ts --unit Stalorent --rotations-only --bosses deathwhisper --difficulty 10h` once (a) the pet unit
   is merged (S8a2) so Shadowfiend 34433 and glyph 58228 join her kit — NR S7c1 "Deathwhisper 10H record".
-- **A plan move (dodge, kite, stack move) cuts a running channel (her Hymn of Hope, Penance, Divine Hymn; every channeller)** —
-  not modelled: decided (Fable, 7 Dec 2026) to follow PB — kite and formation moves wait for the channel's end, avoid moves
-  cut it; one table maps each playbook move kind, tested per kind; its own small stage before S8c1/S12c1, deaths after a
-  waited kite reported. The cut itself is faithful (64901's ChannelInterruptFlags 0x8) and Hymn's target pick was checked
-  correct — do not reopen those — director movement — PB MovementActions.cpp l.1807–1810, l.2258–2264, l.1827–1835; NR S7c1b.
 - **She is still idle about a third of the time when anyone is hurt (the 65–85 % band: only Penance and shields)** —
   open (the guide's style, Fable 6 Dec 2026) — disc-priest.json — NR S7c1 time-use table.
 - **Her effective healing is about half the model's; Marrowgar 25H and Deathwhisper 10N seed 1 are worse with her** — cause
@@ -418,11 +413,33 @@ deathknight-melee (branch frost-dk). Shared stages not yet built: charmed runner
 - **Deathwhisper 25N seed 42 no longer dies with Stalorent on (accepted exception to the S7 golden-step criterion)** — known
   wrong: a charmed model hits the nearest player at 3× its model damage, Dominate Mind on Yegos kills her at 119.7 s — bots.ts
   l.425–437; closes with the charmed-runners stage — NR S7c1.
+- **Deathwhisper 25N seed 7 is no longer killed after the channel guard (healer-mana's run: killed 341.4 s before, a wipe after)**
+  — known wrong, the same cause as seed 42: Dominate Mind on Yegos at 208.45 s, the charmed model kills Khaonan and Almaamanar —
+  bots.ts charmed stand-in; closes with the charmed-runners stage (its exit check reruns DW 25N seeds 7, 42 and 10H seeds 1, 7,
+  42) — NR channel guard [Fable, 7 Dec 2026: accepted as the same exception, a broken criterion].
 - **Deathwhisper 10H is not killed by the raid at all (before S7 too)** — open — sims before S7c1 (seed 7: 73 % left at 590 s).
 - **Decision cadence: the 50 ms step, not mod-playerbots' react delay** — simplified — casters.ts — RT S1c (PB
   PlayerbotAI.cpp l.253–447, l.6879–6932).
 - **Interrupts and crowd controls from bots.ts's table** — simplified (no GCD, no cost; retry next step with whoever is
   ready) — bots.ts — RT S1c, S2a3.
+- **The crowd-control rule cancels a runner's cast under way, a channel included, where PB would refuse the CC cast during a
+  channel** — known wrong — bots.ts `crowdControl` (`cancelCast` before the CC) — PB PlayerbotAI.cpp l.3448–3454
+  (CanCastSpell); U l.3911–3912; NR channel guard [Fable, 7 Dec 2026: its own entry].
+- **The reference server's training move cuts every channel (no channel check), unlike PB's formation moves and our channel
+  guard** — known wrong (not patched [Fable, 7 Dec 2026: revisit with the next playerbots patch]) —
+  server/patches/mod-playerbots-training.patch, WotlkTraining.cpp `WotlkTrainingMoveAction::Execute` l.39–47 — PB
+  MovementActions.cpp l.2263–2264; NR channel guard.
+- **The reference module's Disengage reflex interrupts a channel first; ours waits for it (PB)** — not checked in a fight
+  (the bot hunter's Volley 58434 would be the first case) — bots.ts `disengage`; server/mod-wotlk-training
+  MarrowgarTraining.cpp l.1593 — U l.4090–4091; PB PlayerbotAI.cpp l.3448–3454; NR channel guard.
+- **A move waited during a long channel (Hymn of Hope, Divine Hymn, Tranquility, Evocation, Volley: 6–8 s) leaves the bot
+  off its spot that long; PB's CancelChannelAction is not in our bots** — not modelled — bots.ts, channelGuard.ts — PB
+  Ai/Base/Actions/CancelChannelAction.cpp l.11–15; NR channel guard.
+- **Tranquility, Evocation and Volley have no channel-guard test of their own (the guard does not look at the spell; its
+  `preparing` state is caught only by the golden runs, no unit test)** — not checked — tests/engine-channel-guard.test.ts —
+  NR channel guard.
+- **The trap rule lays its Frost Trap (a cast) during the hunter's own channel, where PB would refuse it** — not modelled
+  (no hunter channels at a trap yet) — bots.ts `layTrap` — PB PlayerbotAI.cpp l.3448–3454; NR channel guard.
 - **A request while casting or channelling is refused** (a bot's server-side cast would end the cast) — simplified —
   runner requestCast — RT S1c, S2a3, S2c2 (U l.3911–3912).
 - **The bots' threat share 90 % (mod-playerbots 80 %)** — owner decision pending — bots.ts — NR S1c "Open points for the
