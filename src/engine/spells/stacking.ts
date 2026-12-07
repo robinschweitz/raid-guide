@@ -106,7 +106,7 @@ const AREA_TARGETS: ReadonlySet<number> = new Set([7, 8, 15, 16, 20, 24, 30, 31,
 const recordFor = (id: number) => { const r = recordOf(id); if (!r) throw new Error(`spell ${id}: no record for the stacking rules (tools/character-data.ts)`); return r; };
 /** IsRankOf (SI l.3006–3009): the same first rank. */
 const isRankOf = (a: number, b: number): boolean => firstRankOf(a) === firstRankOf(b);
-const specificOf = (id: number) => { const r = recordFor(id); return spellSpecificOf({ id, firstRank: firstRankOf(id), family: r.family, familyFlags: r.familyFlags, dispel: r.dispel ?? 0, attributesEx: r.attributesEx, effects: r.effects }); };
+const specificOf = (id: number) => { const r = recordFor(id); return spellSpecificOf({ id, firstRank: firstRankOf(id), family: r.family, familyFlags: r.familyFlags, dispel: r.dispel ?? 0, auraInterruptFlags: r.auraInterruptFlags ?? 0, attributesEx: r.attributesEx, effects: r.effects }); };
 /** SpellEffectInfo::IsTargetingArea (SI l.373–376) of a spell's effect i; an index without an effect targets nothing. */
 const targetsArea = (effects: readonly EffectData[], i: number): boolean => { const e = effects.find((x) => x.i === i); return !!e && (AREA_TARGETS.has(e.target) || AREA_TARGETS.has(e.targetB)); };
 

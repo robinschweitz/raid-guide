@@ -76,6 +76,8 @@ export interface SpellRecord {
   talentRank?: number;
   /** Spell.dbc's Dispel (DISPEL_DISEASE 3, U l.5921–5975); absent in a made-up record: 0. */
   dispel?: number;
+  /** Spell.dbc's AuraInterruptFlags (field 32); absent: 0 (LoadSpellSpecific's food and drink, SI l.2087). */
+  auraInterruptFlags?: number;
   /** Spell.dbc's Mechanic (field 3); absent: none (Creature::IsImmunedToSpell CR l.2319–2320). */
   mechanic?: number;
   /** The effects without an Effect that hold base points (SI l.326–352, l.409–448). */
@@ -214,6 +216,8 @@ export const ATTR = {
   ON_NEXT_SWING: { ex: 0, bit: 0x00000400 },
   /** Attributes 0x00200000 SPELL_ATTR0_NO_ACTIVE_DEFENSE (SharedDefines.h l.391). */
   NO_ACTIVE_DEFENSE: { ex: 0, bit: 0x00200000 },
+  /** AttributesEx2 0x00000020 SPELL_ATTR2_AUTO_REPEAT (SharedDefines.h l.449): Auto Shot 75, Shoot (wands). */
+  AUTO_REPEAT: { ex: 2, bit: 0x00000020 },
   /** AttributesEx2 0x00020000 SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS (SharedDefines.h l.461). */
   DO_NOT_RESET_COMBAT_TIMERS: { ex: 2, bit: 0x00020000 },
   /** AttributesEx3 0x00000008 SPELL_ATTR3_COMPLETELY_BLOCKED (SharedDefines.h l.484). */

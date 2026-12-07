@@ -12,7 +12,7 @@ import { ATTR, AURA_EFFECTS, hasAttr, recordOf, spellInfo, type SpellInfo } from
 import { auraEffectsOf, hasteFactor, heldAmount, isAffected, type CastContext } from "./mods.ts";
 import { auraHooks } from "./hooks.ts";
 import type { CasterState } from "./state.ts";
-import { checkHeldMeleeStats, creatureOf, hasInArc, swing, weaponOfHand, withinMeleeRange, type Hand } from "./melee.ts";
+import { checkHeldMeleeStats, checkHeldRangedStats, creatureOf, hasInArc, swing, weaponOfHand, withinMeleeRange, type AttackType, type Hand } from "./melee.ts";
 import { distSq, launch } from "./cast.ts";
 import { checkNextMelee, NO_POWER } from "./castable.ts";
 import { groupRule, groupsOf, STACK_RULE } from "./stacking.ts";
@@ -40,14 +40,21 @@ export interface MeleeState {
   offResume: number;
   /** CURRENT_MELEE_SPELL. */
   next: NextMelee | null;
+  /** When the ranged timer (m_attackTimer[RANGED_ATTACK]) reaches 0, exact ms (autoRepeat.ts; S8a1 Task 5). */
+  ranged: number;
 }
 
 /** The timers at 0 (U l.367–369): a fresh attack's main hand swings at once (isAttackReady, Unit.h l.895: timer ≤ 0). */
 export function initMelee(unit: Unit, at: number): MeleeState {
-  return { target: null, main: at, off: unit.sheet?.offHand ? at : null, resume: at, offResume: at, next: null };
+  return { target: null, main: at, off: unit.sheet?.offHand ? at : null, resume: at, offResume: at, next: null, ranged: at };
 }
 
 const isMeleeSpec = (unit: Unit): boolean => MELEE_SPECS.has(`${unit.cls}:${unit.role}`);
+/**
+ * Whether the runner keeps the unit's ranged timer (S8a1 Task 5): a hunter with a ranged weapon, the one class whose auto-repeat spell is
+ * built (autoRepeat.ts: Auto Shot). The server keeps every unit's ranged timer; nobody else's is ever read.
+ */
+export const runsRangedTimer = (unit: Unit): boolean => unit.cls === "hunter" && !!unit.sheet?.ranged;
 const stateOf = (unit: Unit): CasterState | undefined => unit.ai.caster as CasterState | undefined;
 
 /**
@@ -90,7 +97,11 @@ const MELEE_HASTE = 138, MELEE_RANGED_HASTE = 192, MELEE_SLOW = 193, COMBAT_SPEE
  */
 const inSameEffectGroup = (spell: number): boolean => groupsOf(spell).some((g) => groupRule(g) === STACK_RULE.EXCLUSIVE_SAME_EFFECT);
 
-const isHaste = (aura: number): boolean => aura === MELEE_HASTE || aura === MELEE_RANGED_HASTE;
+/** MOD_RANGED_HASTE 140, RANGED_AMMO_HASTE 141, HASTE_RANGED 218 (SAD; SAE l.4860–4881): the ranged attack time's only. */
+const RANGED_HASTE = 140, RANGED_AMMO_HASTE = 141, HASTE_RANGED = 218;
+/** The held haste auras each attack type's time takes (SAE l.4794–4881): 138 and 192 on the hands; 192, 140, 141 and 218 on the ranged one. */
+const isHaste = (aura: number, hand: AttackType = 0): boolean =>
+  hand === 2 ? aura === MELEE_RANGED_HASTE || aura === RANGED_HASTE || aura === RANGED_AMMO_HASTE || aura === HASTE_RANGED : aura === MELEE_HASTE || aura === MELEE_RANGED_HASTE;
 
 /**
  * The hand's UNIT_FIELD_BASEATTACKTIME and m_modAttackSpeedPct with the held haste auras applied in the order held
@@ -101,7 +112,7 @@ const isHaste = (aura: number): boolean => aura === MELEE_HASTE || aura === MELE
  * a held haste aura in an exclusive same-effect group (inSameEffectGroup). `without`: an aura left out (the state before
  * it came); `extra`: an aura added at the end (the state before it went).
  */
-export function attackSpeedOf(unit: Unit, hand: Hand, without?: Aura, extra?: Aura): { field: number; pct: number } {
+export function attackSpeedOf(unit: Unit, hand: AttackType, without?: Aura, extra?: Aura): { field: number; pct: number } {
   const w = weaponOfHand(unit, hand);
   let field = f(w.baseAttackTime), pct = f(w.speedPct);
   for (const aura of extra ? [...unit.auras, extra] : unit.auras) {
@@ -109,7 +120,7 @@ export function attackSpeedOf(unit: Unit, hand: Hand, without?: Aura, extra?: Au
     for (const e of recordOf(aura.spell)?.effects ?? []) {
       if (!AURA_EFFECTS.has(e.effect)) continue;
       if (e.aura === MELEE_SLOW || e.aura === COMBAT_SPEED_252) throw new Error(`${unit.name} holds aura ${aura.spell} (type ${e.aura}): its attack speed change (HandleModCombatSpeedPct SAE l.4806–4828) is not built`);
-      if (!isHaste(e.aura)) continue;
+      if (!isHaste(e.aura, hand)) continue;
       if (inSameEffectGroup(aura.spell)) throw new Error(`${unit.name} holds haste aura ${aura.spell}: its exclusive same-effect group across the sheet and the held auras (SAE l.4849–4851) is not built`);
       const by = hasteFactor(heldAmount(aura, e));
       field = f(field * by); pct = f(pct * by);
@@ -125,8 +136,8 @@ const attackTimeOf = (s: { field: number; pct: number }): number => Math.trunc(f
  * The hand's swing time (resetAttackTimer U l.769–772): int32(GetAttackTime × m_modAttackSpeedPct), with the held haste
  * (attackSpeedOf). Without any it is the sheet's `swing`, computed the same way.
  */
-function swingOf(unit: Unit, hand: Hand): number {
-  checkHeldMeleeStats(unit);
+function swingOf(unit: Unit, hand: AttackType): number {
+  if (hand === 2) checkHeldRangedStats(unit); else checkHeldMeleeStats(unit);
   const s = attackSpeedOf(unit, hand);
   return Math.trunc(f(attackTimeOf(s) * s.pct));
 }
@@ -136,8 +147,8 @@ export const swingTime = swingOf;
  * Unit::GetAttackTime (Unit.h l.923–927) of the hand: the field over m_modAttackSpeedPct, which is the attack time without the
  * haste (both carry each haste aura alike, ApplyAttackTimePercentMod U l.13141–13149); parry haste reads it (melee.ts parryHaste).
  */
-export function getAttackTime(unit: Unit, hand: Hand): number {
-  checkHeldMeleeStats(unit);
+export function getAttackTime(unit: Unit, hand: AttackType): number {
+  if (hand === 2) checkHeldRangedStats(unit); else checkHeldMeleeStats(unit);
   return attackTimeOf(attackSpeedOf(unit, hand));
 }
 
@@ -149,14 +160,17 @@ export function getAttackTime(unit: Unit, hand: Hand): number {
  */
 export function rescaleOnHaste(_world: World, unit: Unit, aura: Aura, applied: boolean, at: number): void {
   const state = stateOf(unit);
-  if (!state || !isMeleeSpec(unit) || !recordOf(aura.spell)?.effects.some((e) => AURA_EFFECTS.has(e.effect) && isHaste(e.aura))) return;
-  for (const hand of [0, 1] as const) {
-    const timer = hand === 0 ? state.melee.main : state.melee.off;
+  if (!state) return;
+  // The ranged timer (hand 2) for a unit that runs one (runsRangedTimer: S8a1 Task 5), its own haste auras (192, 140, 141, 218).
+  const hands: AttackType[] = [...(isMeleeSpec(unit) ? [0, 1] as const : []), ...(runsRangedTimer(unit) ? [2] as const : [])];
+  for (const hand of hands) {
+    if (!recordOf(aura.spell)?.effects.some((e) => AURA_EFFECTS.has(e.effect) && isHaste(e.aura, hand))) continue;
+    const timer = hand === 0 ? state.melee.main : hand === 1 ? state.melee.off : state.melee.ranged;
     if (timer === null) continue;
     const now = attackSpeedOf(unit, hand), before = applied ? attackSpeedOf(unit, hand, aura) : attackSpeedOf(unit, hand, undefined, aura);
     const remaining = f(f(Math.max(timer - at, 0)) / f(attackTimeOf(before) * before.pct));
     const next = at + Math.trunc(f(f(attackTimeOf(now) * now.pct) * remaining));
-    if (hand === 0) state.melee.main = next; else state.melee.off = next;
+    if (hand === 0) state.melee.main = next; else if (hand === 1) state.melee.off = next; else state.melee.ranged = next;
   }
 }
 auraHooks.on(rescaleOnHaste);
@@ -169,17 +183,19 @@ auraHooks.on(rescaleOnHaste);
  */
 export function rescaleOnSheet(unit: Unit, swap: () => void, at: number): void {
   const state = stateOf(unit);
-  if (!state || !isMeleeSpec(unit)) { swap(); return; }
-  const hands = ([0, 1] as const).filter((h) => (h === 0 ? state.melee.main : state.melee.off) !== null);
+  if (!state || (!isMeleeSpec(unit) && !runsRangedTimer(unit))) { swap(); return; }
+  // The melee hands for a melee spec; the ranged timer for a unit that runs one (S8a1 Task 5).
+  const timerOf = (h: AttackType): number | null => (h === 0 ? state.melee.main : h === 1 ? state.melee.off : state.melee.ranged);
+  const hands = ([...(isMeleeSpec(unit) ? [0, 1] as const : []), ...(runsRangedTimer(unit) ? [2] as const : [])] as AttackType[]).filter((h) => timerOf(h) !== null);
   const before = hands.map((h) => attackSpeedOf(unit, h));
   swap();
   hands.forEach((hand, n) => {
-    const timer = hand === 0 ? state.melee.main : state.melee.off!;
+    const timer = timerOf(hand)!;
     const was = before[n]!, now = attackSpeedOf(unit, hand);
     if (was.field === now.field && was.pct === now.pct) return;
     const remaining = f(f(Math.max(timer - at, 0)) / f(attackTimeOf(was) * was.pct));
     const next = at + Math.trunc(f(f(attackTimeOf(now) * now.pct) * remaining));
-    if (hand === 0) state.melee.main = next; else state.melee.off = next;
+    if (hand === 0) state.melee.main = next; else if (hand === 1) state.melee.off = next; else state.melee.ranged = next;
   });
 }
 
@@ -249,17 +265,28 @@ function attackerStateUpdate(world: World, unit: Unit, state: CasterState, victi
  * (m_casttime 0 with CalcCastTime, l.4181–4184).
  */
 export function resetSwingOnCast(unit: Unit, state: CasterState, spell: SpellInfo, ctx: CastContext, at: number): void {
-  if (!isMeleeSpec(unit) || ctx.triggered || !(spell.cast.interruptFlags & INTERRUPT_FLAG_INTERRUPT)) return;
+  const melee = isMeleeSpec(unit), ranged = runsRangedTimer(unit);
+  if ((!melee && !ranged) || ctx.triggered || !(spell.cast.interruptFlags & INTERRUPT_FLAG_INTERRUPT)) return;
   const castTime = ctx.castTime ?? 0;
   if (!castTime && hasAttr(spell, ATTR.DOESNT_RESET_SWING_TIMER_IF_INSTANT)) return;
   if (hasAttr(spell, ATTR.DO_NOT_RESET_COMBAT_TIMERS)) return;
   if (auraEffectsOf(unit).some((e) => e.aura === IGNORE_MELEE_RESET && isAffected(spell, e.family, e.classMask))) return;
   if (castTime === 0 && spell.cast.castTime > 0) return;
+  // resetAttackTimer(RANGED_ATTACK) too (S l.4195; S8a1 Task 5), for a unit that runs the ranged timer.
+  if (ranged) state.melee.ranged = at + swingOf(unit, 2);
+  if (!melee) return;
   state.melee.main = at + swingOf(unit, 0);
   if (state.melee.off !== null) state.melee.off = at + swingOf(unit, 1);
 }
 
-/** A cast with a cast time or a channel under SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS suspends the timers (U l.591–625): not built. */
-export function checkTimersSuspended(spell: SpellInfo): void {
-  if (hasAttr(spell, ATTR.DO_NOT_RESET_COMBAT_TIMERS)) throw new Error(`spell ${spell.id}: a cast that suspends the swing timers (SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS, U l.591–625) is not built`);
+/**
+ * Unit::Update's suspension (U l.588–633): a player's current spell with SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS stops the melee timers while it
+ * is cast, and the ranged timer too while its channel is active. A runner melee spec's melee timers under such a cast are not built (no
+ * melee kit has one); a 0x20000 channel (Volley 58434) is not built (S8a2). Otherwise it suspends nothing the runner keeps: the hunter has
+ * no melee swing (MELEE_SPECS) and his ranged timer runs on (S8a1 Task 4).
+ */
+export function checkCombatTimers(unit: Unit, spell: SpellInfo, channel: boolean): void {
+  if (!hasAttr(spell, ATTR.DO_NOT_RESET_COMBAT_TIMERS)) return;
+  if (channel) throw new Error(`spell ${spell.id}: a channel that holds the ranged timer (SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS, U l.588–633) is not built (S8a2)`);
+  if (isMeleeSpec(unit)) throw new Error(`spell ${spell.id}: a cast that suspends a melee spec's swing timers (SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS, U l.588–633) is not built`);
 }

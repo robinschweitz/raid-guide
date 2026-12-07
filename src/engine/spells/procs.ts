@@ -20,7 +20,7 @@ import { ATTR, AURA_EFFECTS, DMG_CLASS, EFFECT, enchantProcOf, hasAttr, moduleSp
 import { applyModF, AURA, auraEffectsOf, auraKey, heldAmount, isAffected, OP, passiveKey, spellMod, type CastContext } from "./mods.ts";
 import { mostHpMissingInRaid } from "./friendly.ts";
 import { rollChance } from "./rolls.ts";
-import { auraScripts, inScript, outsideScripts, provisionHooks, requireScript, type AuraScript, type HitOpts, type ProcCall } from "./hooks.ts";
+import { auraScripts, castHooks, inScript, outsideScripts, provisionHooks, requireScript, type AuraScript, type HitOpts, type ProcCall } from "./hooks.ts";
 import { castTriggered, procTriggerDamage } from "./cast.ts";
 import { isImmuneToDamage } from "./immunity.ts";
 import { casterState } from "./state.ts";
@@ -28,7 +28,7 @@ import { hasAuraEffect } from "./scripts/common.ts";
 import { isPeriodicDamage } from "./taken.ts";
 import type { DamageExtra } from "../combat.ts";
 import { getAttackTime } from "./swing.ts";
-import { creatureOf } from "./melee.ts";
+import { attackTypeOf, creatureOf, isRangedWeaponSpell } from "./melee.ts";
 
 const f = Math.fround;
 
@@ -94,7 +94,7 @@ export interface ProcEvent {
   at: number;
 }
 
-/** Acore::XP::GetGrayLevel (Formulas l.46–61), in uint8 arithmetic (integer division). */
+/** Acore::XP::GetGrayLevel (Formulas.h l.46–61), in uint8 arithmetic (integer division): at level 80, 80 − 9 = 71. */
 export function grayLevel(level: number): number {
   if (level <= 5) return 0;
   if (level <= 39) return level - 5 - Math.floor(level / 10);
@@ -102,33 +102,35 @@ export function grayLevel(level: number): number {
   return level - 9;
 }
 
-/** CREATURE_TYPE_CRITTER (SD), CREATURE_FLAG_EXTRA_NO_XP (CreatureData.h l.46–77). */
-const CREATURE_TYPE_CRITTER = 8, FLAG_EXTRA_NO_XP = 0x40;
+/** CREATURE_TYPE_CRITTER 8 and CREATURE_TYPE_TOTEM 11 (SD), CREATURE_FLAG_EXTRA_NO_XP (CreatureData.h l.46–77). */
+const CREATURE_TYPE_CRITTER = 8, CREATURE_TYPE_TOTEM = 11, FLAG_EXTRA_NO_XP = 0x40;
 
 /**
- * Player::isHonorOrXPTarget (P l.13006–13020) by numbers: false at or below the actor's gray level; for a creature also false for a critter
- * or a NO_XP creature. IsTotem and IsPet are false for every unit the engine has (module creatures and players) [I].
+ * Player::isHonorOrXPTarget (P l.13006–13020) by numbers: false at or below the actor's gray level (the victim's GetLevel, not the level
+ * for the target); for a creature also false for a critter (IsCritter: its type) or a CREATURE_FLAG_EXTRA_NO_XP creature. The engine has
+ * no pets [I]; a totem is UNIT_MASK_TOTEM there, not built: a creature of the totem type is an error (S8a1 Task 11). `name` names the
+ * victim in that error.
  */
-export function xpOrHonorTarget(actorLevel: number, victimLevel: number, creature: { type: number; flagsExtra: number } | null): boolean {
+export function xpOrHonorTarget(actorLevel: number, victimLevel: number, creature: { type: number; flagsExtra: number } | null, name = "the victim"): boolean {
   if (victimLevel <= grayLevel(actorLevel)) return false;
-  if (creature && (creature.type === CREATURE_TYPE_CRITTER || (creature.flagsExtra & FLAG_EXTRA_NO_XP) !== 0)) return false;
-  return true;
+  if (!creature) return true;
+  if (creature.type === CREATURE_TYPE_TOTEM) throw new Error(`${name}: a totem (UNIT_MASK_TOTEM) in isHonorOrXPTarget is not built`);
+  return creature.type !== CREATURE_TYPE_CRITTER && (creature.flagsExtra & FLAG_EXTRA_NO_XP) === 0;
 }
 
 /** The same for units: the victim's own level (GetLevel), its creature data (melee.ts creatureOf) unless it is a player. */
 export function isHonorOrXPTarget(world: World, actor: Unit, victim: Unit): boolean {
-  return xpOrHonorTarget(actor.level, victim.level, victim.kind === "player" ? null : creatureOf(world, victim));
+  return xpOrHonorTarget(actor.level, victim.level, victim.kind === "player" ? null : creatureOf(world, victim), victim.name);
 }
 
 /**
- * SpellMgr::CanSpellTriggerProcOnEvent (SM l.887–957). `world` is needed for an entry with PROC_ATTR_REQ_EXP_OR_HONOR (the victim's
- * creature data); without it such an entry is an error.
+ * SpellMgr::CanSpellTriggerProcOnEvent (SM l.887–957). PROC_ATTR_REQ_EXP_OR_HONOR (SM l.893–897; S12a2, S8a1 Task 11): a player actor's
+ * action target must be isHonorOrXPTarget; it needs the world (the victim's creature data), an error without it.
  */
 export function canSpellTriggerProcOnEvent(entry: ProcEntry, ev: ProcEvent, world?: World): boolean {
   if (!(ev.typeMask & entry.procFlags)) return false;
-  // PROC_ATTR_REQ_EXP_OR_HONOR (SM l.893–897): a player actor's action target must give experience or honour.
   if ((entry.attributes & ATTR_P.REQ_EXP_OR_HONOR) && ev.actor.kind === "player" && ev.target) {
-    if (!world) throw new Error("PROC_ATTR_REQ_EXP_OR_HONOR needs the world (the victim's creature data)");
+    if (!world) throw new Error("PROC_ATTR_REQ_EXP_OR_HONOR needs the world (the victim's creature data; canSpellTriggerProcOnEvent's third argument)");
     if (!isHonorOrXPTarget(world, ev.actor, ev.target)) return false;
   }
   if ((entry.attributes & ATTR_P.REQ_MANA_COST) && (!ev.spell || (!ev.spell.cast.manaCost && !ev.spell.cast.manaCostPct))) return false;
@@ -310,14 +312,7 @@ function eventAttackType(ev: ProcEvent): 0 | 1 | 2 | null {
     return ev.hand;
   }
   if (!ev.cast) return 0;
-  return spellAttackType(ev.spell);
-}
-
-/** Spell::m_attackType (S l.629–647). */
-export function spellAttackType(spell: SpellInfo): 0 | 1 | 2 {
-  if (spell.cast.dmgClass === DMG_CLASS.MELEE) return hasAttr(spell, ATTR.REQUIRES_OFF_HAND_WEAPON) ? 1 : 0;
-  if (spell.cast.dmgClass === DMG_CLASS.RANGED) return isRangedWeaponSpell(spell) ? 2 : 0;
-  return hasAttr(spell, AUTO_REPEAT) ? 2 : 0;
+  return attackTypeOf(ev.spell);
 }
 
 /**
@@ -353,21 +348,16 @@ function equipmentFits(c: Candidate, ev: ProcEvent): boolean {
   if (FERAL_FORMS.has(sheet.form)) return false;
   const type = eventAttackType(ev);
   if (type === null) return false;
-  if (type === 2) throw new Error(`aura ${c.spell}: the equipment check at a ranged attack (the ranged slot's weapon, SA l.2371–2373) is not built`);
-  const weapon = type === 0 ? sheet.mainHand : sheet.offHand;
+  // The ranged slot's weapon at a ranged attack (SA l.2371–2373; S8a1 Task 5).
+  const weapon = type === 0 ? sheet.mainHand : type === 1 ? sheet.offHand : sheet.ranged;
   return weapon !== null && weaponFits(c.record, weapon);
 }
 
-/** ITEM_SUBCLASS_MASK_WEAPON_RANGED (ItemTemplate.h l.367–369): bow 2, gun 3, thrown 16, crossbow 18. */
-const WEAPON_RANGED_MASK = (1 << 2) | (1 << 3) | (1 << 16) | (1 << 18);
-/** SpellInfo::IsRangedWeaponSpell (SI l.1321–1326). */
-const isRangedWeaponSpell = (spell: SpellInfo): boolean =>
-  (spell.family === 9 && !(spell.familyFlags[1] & 0x10000000)) || (spell.itemSubclassMask & WEAPON_RANGED_MASK) !== 0 || hasAttr(spell, ATTR.USES_RANGED_SLOT);
 
 /**
  * Procs per minute as a chance (stage S3a2): Aura::CalcProcChance's speed (SA l.2408–2421) and Unit::GetPPMProcChance (U l.10288–10300).
  * The speed: for an event without a spell, or of a melee or ranged-weapon spell, GetAttackTime of the damage info's attack type
- * (`hand`: the main hand unless the event is the off hand's), a ranged one not built; else the spell's base cast time
+ * (`hand`: the main hand unless the event is the off hand's; RANGED_ATTACK's for a ranged weapon spell, S8a1 Task 3); else the spell's base cast time
  * (SpellCastTimes' CastTime, which Nature's Swiftness and haste do not change), at least 1500. The rate takes the caster's
  * SPELLMOD_PROC_PER_MINUTE on the aura's spell (U l.10294–10297; SpellInfo::IsAffectedBySpellMod SI l.1356–1360 keeps
  * IGNORE_CASTER_MODIFIERS out); the chance is float(speed × rate / 600).
@@ -377,8 +367,7 @@ export function ppmChance(caster: Unit, aura: number, spell: SpellInfo | null, h
   if (!record || !entry) throw new Error(`aura ${aura}: its record or proc entry is not exported`);
   let speed: number;
   if (!spell || spell.cast.dmgClass === DMG_CLASS.MELEE || isRangedWeaponSpell(spell)) {
-    if (spell && isRangedWeaponSpell(spell)) throw new Error(`aura ${aura}: procs per minute of a ranged weapon spell (${spell.id}, RANGED_ATTACK's attack time) are not built`);
-    speed = getAttackTime(caster, hand);
+    speed = getAttackTime(caster, spell && isRangedWeaponSpell(spell) ? 2 : hand);
   } else {
     if (spell.cast.castTime < 0) throw new Error(`spell ${spell.id}: a negative base cast time (uint32 in SA l.2416) is not built`);
     speed = Math.max(spell.cast.castTime, 1500);
@@ -930,7 +919,38 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 428
   67708, 67703,
   // S12a2 Task 10: Deathbringer's Will's buffs 71484, 71491, 71492 (e0 TRANSFORM 56 and e1 MOD_STAT or MOD_RATING at TARGET_UNIT_CASTER 1
   // [I: as read]: positive).
-  71484, 71491, 71492]);
+  71484, 71491, 71492,
+  // S8a1 Task 3: Aimed Shot 49050 (e0 NORMALIZED_WEAPON_DMG and e1 APPLY_AURA MOD_HEALING_PCT −50, both at TARGET_UNIT_TARGET_ENEMY 6, read from
+  // the export): negative. Attributes 0x10012 (no AURA_IS_DEBUFF), no Mechanic.
+  // S8a1 Task 4: Auto Shot 75 (e0 WEAPON_DAMAGE at 6: negative; attributes 0x50012), Steady Shot 49052 (e0 SCHOOL_DAMAGE at 6, e1 DUMMY of
+  // no target: negative; attributes 0x410012), read from the export; neither has AURA_IS_DEBUFF or a Mechanic.
+  // S8a1 Task 6: Arcane Shot 49045 (e0 SCHOOL_DAMAGE at 6), Multi-Shot 49048 (e0 NORMALIZED_WEAPON_DMG at 6, chain 3), Kill Shot 61006 (e0
+  // WEAPON_DAMAGE_NOSCHOOL, e1 WEAPON_PERCENT_DAMAGE, both at 6): negative; attributes 0x10002, 0x10002, 0x410012, read from the export; no
+  // AURA_IS_DEBUFF, no Mechanic.
+  // S8a1 Task 8: Serpent Sting 49001 (e0 PERIODIC_DAMAGE and e1 MOD_DAMAGE_FROM_CASTER 271, both at 6): negative; attributes 0x10002, read
+  // from the export; no AURA_IS_DEBUFF, no Mechanic.
+  // S8a1 Task 9: Hunter's Mark 53338 (e0 MOD_STALKED 68 and e1 RANGED_ATTACK_POWER_ATTACKER_BONUS 127, both at 6): negative, SPELL_ATTR0_AURA_IS_DEBUFF
+  // (attributes 0x4010000, SI l.3059–3061), read from the export.
+  // S8a1 Task 10: Aspect of the Dragonhawk 61847 (e0 MOD_RANGED_ATTACK_POWER +300, e1 PROC_TRIGGER_SPELL, both at TARGET_UNIT_CASTER 1;
+  // attributes 0x50000): positive. Aspect of the Viper 34074 (e0 OBS_MOD_POWER, e1 MOD_DAMAGE_PERCENT_DONE −50, e2 DUMMY by SIC l.1338–1343,
+  // all at 1): effect 1 alone would be negative (SI l.3119–3128), but spell_custom_attr's row (34074, 0x0E000000: SPELL_ATTR0_CU_POSITIVE_EFF0–2,
+  // db_world base spell_custom_attr.sql l.193; no update names it, read 6 Dec 2026) makes every effect positive (SI l.1282–1285): positive.
+  // Its mana 34075 (e0 ENERGIZE at 1; attributes 0x28040000, no AURA_IS_DEBUFF; no spell_custom_attr row): positive.
+  // Dragonhawk's Quick Shots 6150 (e0 MOD_RANGED_HASTE at 1; attributes 0x40010, no AURA_IS_DEBUFF; no spell_custom_attr row): positive.
+  // S8a1 Task 11: Rapid Fire 3045 (e0 MOD_RANGED_HASTE +40 at 1; attributes 0x40010), Readiness 23989 (e0 DUMMY at 1; attributes 0x40010),
+  // Rapid Killing's buff 35099 (e0 ADD_PCT_MODIFIER +20 at 1; attributes 0x8000000): no AURA_IS_DEBUFF, no Mechanic, no spell_custom_attr
+  // row (read 6 Dec 2026): positive.
+  // S8a1 Task 12: Piercing Shots' bleed 63468 (e0 PERIODIC_DAMAGE at TARGET_UNIT_TARGET_ENEMY 6, Mechanic 15 bleed; attributes 0; no
+  // spell_custom_attr row): negative.
+  // S8a1 Task 13: Wild Quiver Auto Shot 53254 (e0 WEAPON_PERCENT_DAMAGE at TARGET_UNIT_TARGET_ENEMY 6; attributes 0x50012): negative.
+  // Improved Steady Shot's buff 53220 (e0 ADD_PCT_MODIFIER DAMAGE +15, e1 ADD_PCT_MODIFIER COST −20, both at 1; attributes 0x40010): a
+  // COST mod below 0 is positive (SI l.3208–3214), DAMAGE +15 too: positive. Neither has a spell_custom_attr row (read 6 Dec 2026).
+  // S8a1 Task 14: Chimera Shot 53209 (e0 SCRIPT_EFFECT, e1 NORMALIZED_WEAPON_DMG, e2 WEAPON_PERCENT_DAMAGE, all at TARGET_UNIT_TARGET_ENEMY 6;
+  // attributes 0x10002) and Chimera Shot - Serpent 53353 (e0 SCHOOL_DAMAGE at 6; attributes 0x10000): no AURA_IS_DEBUFF, no Mechanic, no
+  // spell_custom_attr row (read 6 Dec 2026): negative.
+  // S8a1 Task 15: Track Undead 19884 (e0 TRACK_CREATURES 44 misc 6, e1 MOD_DAMAGE_DONE_VERSUS 168 at 0, both at TARGET_UNIT_CASTER 1;
+  // attributes 0x9040010, no AURA_IS_DEBUFF, no Mechanic; no spell_custom_attr row, read 7 Dec 2026): positive.
+  49050, 75, 49052, 49045, 49048, 61006, 49001, 53338, 61847, 34074, 34075, 6150, 3045, 23989, 35099, 63468, 53254, 53220, 53209, 53353, 19884]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).
@@ -961,22 +981,21 @@ export function isPositiveSpell(spell: SpellInfo): boolean {
 }
 
 /** The done and taken flags by damage class and positivity (S l.2789–2814, l.4113–4125). */
-function classFlags(spell: SpellInfo, positive: boolean): [number, number] {
+export function classFlags(spell: SpellInfo, positive: boolean): [number, number] {
   if (spell.cast.dmgClass === DMG_CLASS.MAGIC) return positive ? [P.DONE_SPELL_MAGIC_DMG_CLASS_POS, P.TAKEN_SPELL_MAGIC_DMG_CLASS_POS] : [P.DONE_SPELL_MAGIC_DMG_CLASS_NEG, P.TAKEN_SPELL_MAGIC_DMG_CLASS_NEG];
   if (spell.cast.dmgClass === DMG_CLASS.NONE) return positive ? [P.DONE_SPELL_NONE_DMG_CLASS_POS, P.TAKEN_SPELL_NONE_DMG_CLASS_POS] : [P.DONE_SPELL_NONE_DMG_CLASS_NEG, P.TAKEN_SPELL_NONE_DMG_CLASS_NEG];
   // prepareDataForTriggerSystem (S l.2314–2321): a melee spell's done flags with its hand's, the taken one.
   if (spell.cast.dmgClass === DMG_CLASS.MELEE)
     return [P.DONE_SPELL_MELEE_DMG_CLASS | (hasAttr(spell, ATTR.REQUIRES_OFF_HAND_WEAPON) ? P.DONE_OFFHAND_ATTACK : P.DONE_MAINHAND_ATTACK), P.TAKEN_SPELL_MELEE_DMG_CLASS];
-  // prepareDataForTriggerSystem (S l.2322–2334): a ranged spell's (a boss module's Blood Nova 72380); an auto-repeat one
-  // (SPELL_ATTR2_AUTO_REPEAT, a ranged auto attack) is not built.
+  // prepareDataForTriggerSystem (S l.2322–2334): a ranged spell's (a boss module's Blood Nova 72380); an auto-repeat one (SPELL_ATTR2_AUTO_REPEAT:
+  // Auto Shot) is a ranged auto attack (S l.2324–2328; S8a1 Task 4). It is never PROC_EX_INTERNAL_TRIGGERED (S l.2371–2380): the triggered
+  // check of procEffectMask skips the auto attacks' events (AUTO_ATTACK).
   if (spell.cast.dmgClass === DMG_CLASS.RANGED) {
-    if (hasAttr(spell, AUTO_REPEAT)) throw new Error(`spell ${spell.id}: procs of auto-repeat ranged spells are not built`);
+    if (hasAttr(spell, ATTR.AUTO_REPEAT)) return [P.DONE_RANGED_AUTO_ATTACK, P.TAKEN_RANGED_AUTO_ATTACK];
     return [P.DONE_SPELL_RANGED_DMG_CLASS, P.TAKEN_SPELL_RANGED_DMG_CLASS];
   }
   throw new Error(`spell ${spell.id}: damage class ${spell.cast.dmgClass} is not one of SpellDmgClass`);
 }
-/** SPELL_ATTR2_AUTO_REPEAT (SD l.449). */
-const AUTO_REPEAT = { ex: 2, bit: 0x00000020 };
 
 /**
  * A boss module's damage spell hitting a runner unit (spells/taken.ts moduleDamage), the victim's side of
@@ -1152,6 +1171,21 @@ export function procModelVictim(world: World, source: Unit, victim: Unit, spell:
   raise(world, ev, ev, false, { heldOnly: true });
 }
 
+/**
+ * Unit::Kill's KILL proc (U l.13760–13778; S8a1 Task 11): ProcSkillsAndAuras(killer, victim, PROC_FLAG_KILL, PROC_FLAG_KILLED,
+ * PROC_EX_NONE, …) for the unit that landed the killing blow, before the victim's death (setDeathState: combat.ts kill calls this first).
+ * No spell and no damage info (the killing spell's context is not passed, l.13761): the spell type mask 0 (U l.6604–6618), the phase HIT
+ * (the default), the hit mask 0, the school 0. Only a runner killer's auras: a model's procs are its [I] figure's (procModelMelee's rule)
+ * and a module creature holds no KILL aura. Not raised: the victim's PROC_FLAG_KILLED (the same call) and PROC_FLAG_DEATH (l.13776), which
+ * no exported aura has (Spirit Tap 15336 and Rapid Killing 34949 are the export's only KILL auras, read 6 Dec 2026), and a pet's or totem's
+ * owner (l.13762–13767: no pets).
+ */
+export function procKill(world: World, killer: Unit, victim: Unit, at: number): void {
+  if (killer === victim || !casterState(killer)) return;
+  raise(world, { actor: killer, target: victim, typeMask: P.KILL, spellTypeMask: 0, phase: PHASE.HIT, hitMask: 0, spell: null, school: 0, cast: null, damage: null, at }, null);
+}
+castHooks.procKill = procKill;
+
 /** The event's spell, for a script that reads it where AzerothCore's own check holds it: an error naming the aura when there is none (a white swing). */
 export function eventSpell(c: ProcCall): SpellInfo {
   if (!c.ev.spell) throw new Error(`aura ${c.spell}: its script reads the event's spell, and a white swing has none`);
@@ -1235,5 +1269,5 @@ export function itemProcsOfSpell(world: World, caster: Unit, target: Unit, spell
   if (spell.cast.dmgClass !== DMG_CLASS.MELEE && spell.cast.dmgClass !== DMG_CLASS.RANGED) return;
   const taken = classFlags(spell, !r.struck && isPositiveSpell(spell))[1];
   const hitMask = (r.struck && r.crit ? HIT.CRITICAL : HIT.NORMAL) | (r.blocked ? HIT.BLOCK : 0) | (r.absorbed ? HIT.ABSORB : 0);
-  castItemCombatSpell(world, caster, target, spellAttackType(spell), taken | P.TAKEN_DAMAGE, hitMask, at);
+  castItemCombatSpell(world, caster, target, attackTypeOf(spell), taken | P.TAKEN_DAMAGE, hitMask, at);
 }

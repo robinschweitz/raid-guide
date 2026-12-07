@@ -186,6 +186,12 @@ export const SCRIPT_CASTS = {
   spell_pri_divine_hymn: [],
   // Hymn of Hope's tick 64904 only filters its targets (PRI l.338–368).
   spell_pri_hymn_of_hope: [],
+  // The hunter's scripts (spell_hunter.cpp, HUN; stage S8a1).
+  // Aspect of the Viper's mana 34075 (HUN l.422).
+  spell_hun_ascpect_of_the_viper: [34075],
+  spell_hun_piercing_shots: [63468],
+  // Chimera Shot - Serpent; Viper (53358) and Scorpid (53359) are not built (S8a2) [Q 6].
+  spell_hun_chimera_shot: [53353],
 } as const satisfies Record<string, readonly number[]>;
 
 /**

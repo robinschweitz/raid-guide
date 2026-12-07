@@ -62,6 +62,13 @@ export const maxRangeFor = (caster: Unit, target: Unit, spell: SpellInfo): numbe
   isInRaidWith(caster, target) && caster !== target ? spell.cast.rangeFriendly : spell.cast.range;
 
 /**
+ * GetSpellMinRangeForTarget (O l.3988–3997; S8a1 Task 5): SpellRange.dbc's hostile minimum, or the friendly one at a target that is not hostile
+ * (a raid player, as maxRangeFor reads it) when the two differ; absent: 0.
+ */
+export const minRangeFor = (caster: Unit, target: Unit, spell: SpellInfo): number =>
+  (isInRaidWith(caster, target) && caster !== target ? spell.cast.minRangeFriendly : spell.cast.minRange) ?? 0;
+
+/**
  * Acore::MostHPMissingGroupInRange (GN l.1538–1586) with UnitLastSearcher, for HandleRaidProcFromChargeWithValueAuraProc's jump (SAE l.7073–7076;
  * S7a2 Task 2): not `obj`; a player (a player's pet: none in a run) in its group (Group::IsMember, l.1568–1569: the whole raid, isInRaidWith
  * [Fable, 6 Dec 2026, correction 2]); alive, not hostile (IsHostileTo: among the raid's players the charm's reaction, as isValidAssistTarget

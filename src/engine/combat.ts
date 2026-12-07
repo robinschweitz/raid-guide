@@ -385,7 +385,7 @@ export function applyDamage(world: World, source: Unit, unit: Unit, spell: numbe
   // A unit that keeps its health (the training dummy) logs the hit, as AzerothCore's combat log does, and loses nothing.
   if (!unit.keepsHealth) unit.hp -= dealt;
   emit(world, { e: "damage", source: source.id, unit: unit.id, spell, amount: dealt, ...extra });
-  if (unit.hp <= 0) kill(world, unit);
+  if (unit.hp <= 0) kill(world, unit, source);
   return dealt;
 }
 
@@ -478,7 +478,10 @@ export function heal(world: World, source: Unit, unit: Unit, spell: number, amou
   emit(world, { e: "heal", source: source.id, unit: unit.id, spell, amount: healed });
 }
 
-export function kill(world: World, unit: Unit): void {
+export function kill(world: World, unit: Unit, killer?: Unit): void {
+  // Unit::Kill's KILL proc of the killer (U l.13760–13778), before setDeathState (spells/procs.ts procKill; S8a1 Task 11). At the step's
+  // time, as the cancel below [I]: applyDamage does not carry the exact ms. A death without a killer (a module's) raises none.
+  if (killer) castHooks.procKill?.(world, killer, unit, world.time);
   unit.alive = false;
   unit.hp = 0;
   unit.move = { kind: "none" };

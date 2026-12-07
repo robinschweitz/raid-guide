@@ -14,7 +14,7 @@ import { Dbc } from "../src/data/Dbc.ts";
 import { loadGatewayConfig } from "../src/gateway/config.ts";
 import { ClientFiles } from "../src/gateway/ClientFiles.ts";
 import { SpellRecords } from "../src/gateway/SpellRecords.ts";
-import { allSheetEntries, ENHANCEMENTS } from "../src/training/Gear.ts";
+import { allSheetEntries, AMMO, ENHANCEMENTS } from "../src/training/Gear.ts";
 import { CLASS_RACES } from "../src/training/Looks.ts";
 import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
 import { AURA_CASTS, EFFECT_CASTS, SCRIPT_CASTS, SCRIPT_RANK_CHAINS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
@@ -140,7 +140,8 @@ const chainOfSpell = new Map<number, number[]>();
 for (const chain of chains.values()) for (const spell of chain) chainOfSpell.set(spell, chain);
 
 // ---- items (Player::_ApplyItemBonuses, Player.cpp l.6804) ----
-const entries = allSheetEntries();
+// The sheets' items and the premades' ammunition (Gear.ts AMMO, S8a1 Task 1: the sheet reads its damage).
+const entries = [...new Set([...allSheetEntries(), ...Object.values(AMMO)])];
 const stat = (n: number) => [`stat_type${n}`, `stat_value${n}`];
 const items: Record<number, { name: string; armor: number; block: number; stats: [number, number][]; itemset: number; equip: number[]; onHit: number[]; inventoryType: number; cls: number; subclass: number; damage: [number, number]; delay: number; damageType: number; damage2: [number, number]; sockets: number[]; socketBonus: number; bonusArmor: number; flags: number; maxCount: number; itemLimitCategory: number }> = {};
 const columns = ["entry", "name", "armor", "block", "itemset", "InventoryType", "class", "subclass", "dmg_min1", "dmg_max1", "delay",
@@ -293,6 +294,8 @@ interface SpellOut {
   attributesEx: number[]; procFlags: number; procChance: number; procCharges: number; talentRank?: number;
   /** Dispel (field 2: DISPEL_DISEASE 3, which GetDiseasesByCaster reads, U l.5921–5975). */
   dispel: number;
+  /** AuraInterruptFlags (field 32), when not 0: LoadSpellSpecific's food and drink test reads AURA_INTERRUPT_FLAG_NOT_SEATED (SI l.2087). */
+  auraInterruptFlags?: number;
   /** Mechanic (field 3), when not 0: Creature::IsImmunedToSpell reads it (CR l.2319–2320). */
   mechanic?: number;
   /** The effects without an Effect that hold base points (SpellEffectInfo SI l.326–352; CalcValue reads them, SI l.409–448). */
@@ -602,7 +605,7 @@ const dbcRecord = (id: number, withCast: boolean): SpellOut | undefined => {
     attributes: u(4), stances: u(12), stancesNot: u(14), itemClass: i32(68), itemSubclassMask: i32(69), itemInventoryMask: i32(70),
     icon: u(133), family: u(208), familyFlags: [u(209), u(210), u(211)], school: u(225), effects,
     attributesEx: [5, 6, 7, 8, 9, 10, 11].map(u), procFlags: u(34), procChance: u(35), procCharges: u(36), ...(talentRank.has(id) ? { talentRank: talentRank.get(id)! } : {}),
-    dispel: u(2), ...(u(3) ? { mechanic: u(3) } : {}), ...(valueOnly.length ? { valueOnly } : {}),
+    dispel: u(2), ...(u(32) ? { auraInterruptFlags: u(32) } : {}), ...(u(3) ? { mechanic: u(3) } : {}), ...(valueOnly.length ? { valueOnly } : {}),
   };
   if (withCast) {
     const cast = castTimes.row(u(28)), duration = durations.row(u(40)), range = spellRanges.row(u(46));
@@ -655,7 +658,7 @@ if (missing.length) {
   // EffectSpellClassMaskA_1–A_3, effect 2's B_1–B_3, effect 3's C_1–C_3 (56817's A_2 is its effect 1's word 1, Rune Strike's mask).
   const maskCols = ["A", "B", "C"].flatMap((x) => [1, 2, 3].map((w) => `EffectSpellClassMask${x}_${w}`));
   const single = ["ID", "Name_Lang_enUS", "DispelType", "Attributes", "AttributesEx", "AttributesEx2", "AttributesEx3", "AttributesEx4", "AttributesEx5", "AttributesEx6", "AttributesEx7",
-    "ShapeshiftMask", "ShapeshiftExclude", "Targets", "FacingCasterFlags", "CasterAuraSpell", "ExcludeCasterAuraSpell", "ExcludeTargetAuraSpell", "CasterAuraState", "TargetAuraState", "ExcludeCasterAuraState", "ExcludeTargetAuraState", "CastingTimeIndex", "RecoveryTime", "CategoryRecoveryTime", "Category", "InterruptFlags",
+    "ShapeshiftMask", "ShapeshiftExclude", "Targets", "FacingCasterFlags", "CasterAuraSpell", "ExcludeCasterAuraSpell", "ExcludeTargetAuraSpell", "CasterAuraState", "TargetAuraState", "ExcludeCasterAuraState", "ExcludeTargetAuraState", "CastingTimeIndex", "RecoveryTime", "CategoryRecoveryTime", "Category", "InterruptFlags", "AuraInterruptFlags",
     "ChannelInterruptFlags", "ProcTypeMask", "ProcChance", "ProcCharges", "MaxLevel", "BaseLevel", "SpellLevel", "DurationIndex", "PowerType", "ManaCost", "RangeIndex", "Speed",
     "CumulativeAura", "EquippedItemClass", "EquippedItemSubclass", "EquippedItemInvTypes", "SpellIconID", "ManaCostPct", "StartRecoveryCategory", "StartRecoveryTime", "SpellClassSet",
     "SpellClassMask_1", "SpellClassMask_2", "SpellClassMask_3", "MaxTargets", "DefenseType", "SchoolMask", "RuneCostID", "PreventionType", "Mechanic",
@@ -686,7 +689,7 @@ if (missing.length) {
       name: row[cols.indexOf("Name_Lang_enUS")]!, rank: "", attributes: v("Attributes") >>> 0, stances: v("ShapeshiftMask"), stancesNot: v("ShapeshiftExclude"), itemClass: v("EquippedItemClass"),
       itemSubclassMask: v("EquippedItemSubclass"), itemInventoryMask: v("EquippedItemInvTypes"), icon: v("SpellIconID"), family: v("SpellClassSet"),
       familyFlags: [v("SpellClassMask_1") >>> 0, v("SpellClassMask_2") >>> 0, v("SpellClassMask_3") >>> 0], school: v("SchoolMask"), effects, attributesEx,
-      procFlags: v("ProcTypeMask"), procChance: v("ProcChance"), procCharges: v("ProcCharges"), dispel: v("DispelType"), ...(v("Mechanic") ? { mechanic: v("Mechanic") } : {}),
+      procFlags: v("ProcTypeMask"), procChance: v("ProcChance"), procCharges: v("ProcCharges"), dispel: v("DispelType"), ...(v("AuraInterruptFlags") ? { auraInterruptFlags: v("AuraInterruptFlags") >>> 0 } : {}), ...(v("Mechanic") ? { mechanic: v("Mechanic") } : {}),
       ...(valueOnly.length ? { valueOnly } : {}),
     };
     if (castIds.has(id)) {
@@ -754,6 +757,7 @@ const ATTR1_ALLOW_WHILE_STEALTHED = 0x20, ATTR1_NO_REFLECTION = 0x80, ATTR1_NO_T
 const ATTR2_IGNORE_LINE_OF_SIGHT = 0x4;                                                                       // SD l.446
 const ATTR3_COMPLETELY_BLOCKED = 0x8, ATTR3_DOT_STACKING_RULE = 0x80, ATTR3_SUPPRESS_CASTER_PROCS = 0x10000;  // SD l.484, 488, 497
 const ATTR3_SUPPRESS_TARGET_PROCS = 0x20000, ATTR3_CAN_PROC_FROM_PROCS = 0x04000000;                          // SD l.498, 507
+const ATTR3_ALWAYS_HIT = 0x00040000;                                                                           // SD l.499
 const ATTR4_DAMAGE_DOESNT_BREAK_AURAS = 0x4000, ATTR6_NO_CATEGORY_COOLDOWN_MODS = 0x80000000;                 // SD l.532, 623
 const ATTR7_DONT_CAUSE_SPELL_PUSHBACK = 0x40;                                                                 // SD l.635
 /** [the spells, the fix], in the file's order: a later fix for a spell runs after an earlier one, as at load. */
@@ -790,6 +794,8 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[67, 26017], (s) => { effectOf(s, 0).misc = 0; }],
   // SIC l.651–655: Silencing Shot (only cast spells carry a speed).
   [[34490, 41084, 42671], (s) => { if (s.cast) s.cast.speed = 0; }],
+  // SIC l.664–668: Hunter's Mark, every rank: SPELL_DAMAGE_CLASS_MAGIC (cast spells only), SPELL_ATTR3_ALWAYS_HIT 0x40000 (SD l.499).
+  [[1130, 14323, 14324, 14325, 53338], (s) => { if (s.cast) s.cast.dmgClass = 1; setAttrEx(s, 3, ATTR3_ALWAYS_HIT); }],
   // SIC l.772–776: Killing Spree.
   [[51690], (s) => setAttrEx(s, 1, ATTR1_ALLOW_WHILE_STEALTHED)],
   // SIC l.778–784: Blood Tap's visual 47804 (EffectActivateRune's cast): effects 1 and 2 removed, RuneCostID 442 (SpellRuneCost.dbc:
@@ -832,6 +838,9 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[6136, 7321], (s) => { if (s.cast) s.cast.preventionType = 0; }],
   // SIC l.1276–1282: Faerie Fire, Faerie Fire (Feral): SPELL_ATTR1_IMMUNITY_TO_HOSTILE_AND_FRIENDLY_EFFECTS 0x10000 (SD l.423) cleared.
   [[770, 16857], (s) => setAttrEx(s, 1, 0, 0x00010000)],
+  // SIC l.1338–1343: Aspect of the Viper's effect 2 becomes SPELL_EFFECT_APPLY_AURA, SPELL_AURA_DUMMY 4 at TargetA 1 (TARGET_UNIT_CASTER): the
+  // holder of spell_hun_aspect_of_the_viper's mana proc (HUN l.389–447).
+  [[34074], (s) => { const e = effectOf(s, 2); e.effect = 6; e.target = 1; e.aura = 4; }],
   // SIC l.501–505: Sanctified Retribution 63531: family flags word 0 0, word 2 0x8000000.
   [[63531], (s) => { s.familyFlags[0] = 0; s.familyFlags[2] = 0x8000000; }],
   // SIC l.4507–4511: Battle Shout; l.4543–4547: Prayer of Shadow Protection: SPELL_ATTR2_IGNORE_LINE_OF_SIGHT (provider spells, S5a1).
@@ -890,6 +899,14 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[71646, 71607, 71610, 71641], (s) => { if (s.cast) { s.cast.dmgClass = 1; s.cast.spellLevel = 0; } }],
   // SIC l.3891–3897: Light's Beacon.
   [[53651], (s) => { setAttrEx(s, 1, ATTR1_NO_THREAT); setAttrEx(s, 2, ATTR2_IGNORE_LINE_OF_SIGHT); setAttrEx(s, 3, ATTR3_DOT_STACKING_RULE); }],
+  // SIC l.4873–4877: Auto Shot: CastTimeEntry 1 (0 s; cast spells only), InterruptFlags without SPELL_INTERRUPT_UNK 0x20 (SpellDefines.h l.39).
+  [[75], (s) => {
+    if (!s.cast) return;
+    const r = castTimes.row(1);
+    if (r === undefined) throw new Error("SIC l.4873–4877: SpellCastTimes.dbc has no row 1");
+    s.cast.castTime = castTimes.i32(r, 1);
+    s.cast.interruptFlags = (s.cast.interruptFlags & ~0x20) >>> 0;
+  }],
   // SIC l.3969–3974: Mortal Shots: effect 2 removed.
   [[19485, 19487, 19488, 19489, 19490], (s) => { orClassMask(s, 0, 0, 0x00004000); effectOf(s, 1).effect = 0; }],
   // SIC l.3991–4001: the judgements lose SPELL_ATTR3_SUPPRESS_TARGET_PROCS, so they add threat and combat (HandleThreatSpells,
@@ -1067,7 +1084,7 @@ const PASSIVE_ATTR = 0x40;
 // Spell group 1010 (Blessings, rule 2: one per paladin and member), by first rank.
 const BLESSINGS = groupSpells(1010);
 const firstOf = (id: number): number => chainOfSpell.get(id)?.[0] ?? id;
-const specificOfRecord = (id: number, t: SpellOut): number => spellSpecificOf({ id, firstRank: firstOf(id), family: t.family, familyFlags: t.familyFlags, dispel: t.dispel, attributesEx: t.attributesEx, effects: t.effects });
+const specificOfRecord = (id: number, t: SpellOut): number => spellSpecificOf({ id, firstRank: firstOf(id), family: t.family, familyFlags: t.familyFlags, dispel: t.dispel, auraInterruptFlags: t.auraInterruptFlags ?? 0, attributesEx: t.attributesEx, effects: t.effects });
 const providers: Record<string, Provision[]> = {}, deferred: Record<string, ProvisionNote[]> = {}, notBuilt: Record<string, ProvisionNote[]> = {};
 const choices: Record<string, ProvisionChoice[]> = {};
 for (const [key, s] of Object.entries(specs)) {

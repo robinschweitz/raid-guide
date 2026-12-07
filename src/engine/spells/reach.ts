@@ -27,7 +27,7 @@ export const leewayOf = (unit: Unit, target: Unit): number =>
   (unit.kind === "player" || target.kind === "player") && isMoving(unit) && isMoving(target) ? LEEWAY : 0;
 
 /** Unit::GetMeleeRange (U l.807–811), a float: both combat reaches + 4/3, at least NOMINAL_MELEE_RANGE 5. */
-const meleeRangeF = (a: Unit, b: Unit): number => Math.max(f(f(f(a.combatReach) + f(b.combatReach)) + f(4 / 3)), 5);
+export const meleeRangeF = (a: Unit, b: Unit): number => Math.max(f(f(f(a.combatReach) + f(b.combatReach)) + f(4 / 3)), 5);
 
 /** Unit::IsWithinMeleeRange (U l.789–805): the 3D distance² below (dist + GetMeleeRange + the leeway)². */
 export function withinMeleeRange(unit: Unit, target: Unit, dist = 0): boolean {

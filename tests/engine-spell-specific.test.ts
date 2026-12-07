@@ -41,9 +41,15 @@ test("exclusive by specific (SI l.1405–1445) for any caster; per caster (SI l.
   assert.ok(!exclusiveBySpecificPerCaster(SPELL_SPECIFIC.NORMAL, SPELL_SPECIFIC.NORMAL));
 });
 
-test("a family-0 regen aura or scroll needs AuraInterruptFlags, which the export lacks: an error (SI l.2084–2135)", () => {
-  assert.throws(() => spellSpecificOf({ id: 1, firstRank: 1, family: 0, familyFlags: [0, 0, 0], dispel: 0, attributesEx: none, effects: [{ i: 0, effect: 6, aura: 84 }] }), /AuraInterruptFlags/);
-  assert.throws(() => spellSpecificOf({ id: 33077, firstRank: 8099, family: 0, familyFlags: [0, 0, 0], dispel: 0, attributesEx: none, effects: [] }), /AuraInterruptFlags/, "a scroll by its first rank");
+test("family 0: food and drink by AURA_INTERRUPT_FLAG_NOT_SEATED, else the scrolls by first rank (SI l.2084–2135)", () => {
+  const generic = (aura: number, flags: number, effects = [{ i: 0, effect: 6, aura }]) =>
+    spellSpecificOf({ id: 1, firstRank: 1, family: 0, familyFlags: [0, 0, 0], dispel: 0, auraInterruptFlags: flags, attributesEx: none, effects });
+  const NOT_SEATED = 0x40000;
+  assert.equal(generic(84, NOT_SEATED), SPELL_SPECIFIC.FOOD);
+  assert.equal(generic(85, NOT_SEATED), SPELL_SPECIFIC.DRINK);
+  assert.equal(generic(0, NOT_SEATED, [{ i: 0, effect: 6, aura: 20 }, { i: 1, effect: 6, aura: 21 }]), SPELL_SPECIFIC.FOOD_AND_DRINK);
+  // Without the flag a regen aura is nothing special (Energized 67696, a trinket's mana regen): NORMAL.
+  assert.equal(generic(85, 0), SPELL_SPECIFIC.NORMAL);
+  assert.equal(spellSpecificOf({ id: 33077, firstRank: 8099, family: 0, familyFlags: [0, 0, 0], dispel: 0, attributesEx: none, effects: [] }), SPELL_SPECIFIC.SCROLL, "a scroll by its first rank");
   assert.throws(() => spellSpecificOf({ id: 1, family: 0, familyFlags: [0, 0, 0], dispel: 0, attributesEx: none, effects: [] }), /first rank/);
-  assert.equal(spellSpecificOf({ id: 1, firstRank: 1, family: 0, familyFlags: [0, 0, 0], dispel: 0, attributesEx: none, effects: [{ i: 0, effect: 6, aura: 29 }] }), SPELL_SPECIFIC.NORMAL);
 });

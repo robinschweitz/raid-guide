@@ -6,7 +6,7 @@
 // src/generated/characters.json (tools/character-data.ts). Pure: the same character gives the same sheet.
 
 import data from "../../generated/characters.json" with { type: "json" };
-import { GEAR, JEWELRY } from "../../training/Gear.ts";
+import { AMMO, GEAR, JEWELRY } from "../../training/Gear.ts";
 import type { Role } from "../types.ts";
 import { ATTR, AURA_EFFECTS, auraLinksOf, recordHasAttr, recordOf } from "../spells/data.ts";
 import { AURA, spellMod, type SpellModView } from "../spells/mods.ts";
@@ -117,11 +117,14 @@ export function shownAttackPower(fields: AttackPowerFields): number {
  *   (UNIT_FIELD_BASEATTACKTIME / m_modAttackSpeedPct, Unit.h l.923–927) and the swing, int32(GetAttackTime ×
  *   m_modAttackSpeedPct) (resetAttackTimer U l.769–772);
  * - UNIT_FIELD_MINDAMAGE/MAXDAMAGE (or the off hand's) with the sheet's attack power (UpdateDamagePhysical SS l.60–90:
- *   damage index 0's range plus index 1's, the item's second damage unmodified, SS l.547–559).
+ *   damage index 0's range plus index 1's, the item's second damage unmodified, SS l.547–559);
+ * - `ammoDps`: the ranged weapon's GetAmmoDPS (Player::_ApplyAmmoBonuses P l.7860–7882: the projectile's (min + max) / 2), 0 for a hand
+ *   (S8a1 Task 2).
  */
 export interface Weapon {
   entry: number; min: number; max: number; delay: number; school: number; second: [number, number]; inventoryType: number; subclass: number;
   totalValue: number; totalPct: number; speedPct: number; baseAttackTime: number; attackTime: number; swing: number; minDamage: number; maxDamage: number;
+  ammoDps: number;
 }
 
 /** Unit::GetTotalAttackPowerValue (U l.11969–11994), melee: (UNIT_FIELD_ATTACK_POWER + _MODS) × (1 + the multiplier), a float; 0 below 0. */
@@ -133,14 +136,17 @@ export function totalAttackPower(sheet: Pick<Sheet, "attackPowerFields">): numbe
 
 /**
  * Player::CalculateMinMaxDamage (SS l.544–618) for damage index 0, in float: AP / 14 × `attackSpeedMod` (GetAPMultiplier,
- * U l.13305–13328) on the weapon's range, × BASE_PCT 1, + TOTAL_VALUE, × TOTAL_PCT when `addTotalPct`; out of 0 …
- * 1e9 is 0, and min at most max (l.617–622). Feral forms and disarms (l.587–604) are not built.
+ * U l.13305–13328) on the weapon's range, the ammunition's DPS × `attackSpeedMod` on each end (the ranged weapon's, l.605–611; 0 for a
+ * hand), × BASE_PCT 1, + TOTAL_VALUE, × TOTAL_PCT when `addTotalPct`; out of 0 … 1e9 is 0, and min at most max (l.617–622). Feral forms
+ * and disarms (l.587–604) are not built. The ranged weapon's caller passes the ranged attack power fields.
  */
 export function weaponDamageRange(sheet: Pick<Sheet, "attackPowerFields">, w: Weapon, attackSpeedMod: number, addTotalPct: boolean): [number, number] {
   const f = Math.fround;
   const baseValue = f(f(totalAttackPower(sheet) / 14) * attackSpeedMod);
+  const ammo = f(w.ammoDps * attackSpeedMod);
   const pct = addTotalPct ? w.totalPct : 1;
-  const of = (weapon: number): number => { const v = f(f(f(f(weapon + baseValue) * 1) + w.totalValue) * pct); return v < 0 || v > 1e9 ? 0 : v; };
+  // f(weapon + 0) is the hands' integer damage itself: their numbers do not move.
+  const of = (weapon: number): number => { const v = f(f(f(f(f(weapon + ammo) + baseValue) * 1) + w.totalValue) * pct); return v < 0 || v > 1e9 ? 0 : v; };
   let min = of(w.min);
   const max = of(w.max);
   if (min > max) min = max;
@@ -188,6 +194,8 @@ export interface Sheet {
   spellHit: number;
   /** Haste in percent (rating and auras). */
   meleeHaste: number;
+  /** The ranged haste in percent (m_modAttackSpeedPct[RANGED_ATTACK] as a percent: 100 / pct − 100; 0 without a ranged weapon), for the views. */
+  rangedHaste: number;
   spellHaste: number;
   expertise: number;
   defense: number;
@@ -224,13 +232,21 @@ export interface Sheet {
   /** The main hand's weapon; the off hand's when it holds a weapon (HasOffhandWeaponForAttack: item class 2), else null. */
   mainHand: Weapon | null;
   offHand: Weapon | null;
+  /**
+   * The ranged weapon (slot 18: INVTYPE_RANGED 15, THROWN 25, RANGEDRIGHT 26, item class 2), with the ammunition's DPS (P l.7860–7882),
+   * its TOTAL_PCT and TOTAL_VALUE from the auras that fit it (UNIT_MOD_DAMAGE_RANGED, U l.11772–11844), its attack time
+   * (UNIT_FIELD_RANGEDATTACKTIME with ApplyAttackTimePercentMod(RANGED_ATTACK), U l.13136–13152) and the unnormalized range with the
+   * ranged attack power (UNIT_FIELD_MINRANGEDDAMAGE/MAXRANGEDDAMAGE); null without one (S8a1 Task 2).
+   */
+  ranged: Weapon | null;
   /** m_Expertise and m_OffhandExpertise (Player::UpdateExpertise SS l.895–925), floats; `expertise` is PLAYER_EXPERTISE, the int32. */
   meleeExpertise: [number, number];
   /**
-   * GetWeaponSkillValue (U l.3707–3745) per hand: the weapon's skill at its level-80 maximum (.maxskill) plus
-   * CR_WEAPON_SKILL and the hand's rating, uint32 each; an empty off hand is 0 (l.3714–3716).
+   * GetWeaponSkillValue (U l.3707–3745) per attack type (main, off, ranged): the weapon's skill at its level-80 maximum (.maxskill) plus
+   * CR_WEAPON_SKILL and the type's rating (CR_WEAPON_SKILL_MAINHAND 20, _OFFHAND 21, _RANGED 22), uint32 each; an empty off hand or
+   * ranged slot is 0 (l.3714–3716).
    */
-  weaponSkill: [number, number];
+  weaponSkill: [number, number, number];
   /** GetRatingBonusValue(CR_ARMOR_PENETRATION) (P l.5387–5390), a float percent (CalcArmorReducedDamage U l.2282). */
   armorPenetration: number;
   /**
@@ -360,6 +376,12 @@ export function sheetOf(input: CharacterInput): Sheet {
   if (!raceStats) throw new Error(`no race ${race}`);
   const bySlot = itemsOf(cls, role);
   const items = bySlot.map(([, item]) => item);
+  // GetWeaponForAttack (P l.~3530): the main hand's weapon (item class 2) and the ranged slot's (INVTYPE_RANGED 15, _THROWN 25,
+  // _RANGEDRIGHT 26), read from the visible gear and the jewellery alike (Gear.ts puts some ranged weapons in JEWELRY).
+  const slotItem = (slot: number) => bySlot.find(([s]) => s === slot)?.[1];
+  const mainHandItem = slotItem(16)?.cls === 2 ? slotItem(16) : undefined;
+  const RANGED_WEAPONS = new Set([15, 25, 26]);
+  const rangedItem = slotItem(18) !== undefined && slotItem(18)!.cls === 2 && RANGED_WEAPONS.has(slotItem(18)!.inventoryType) ? slotItem(18) : undefined;
   // The enchantments' effects (SpellItemEnchantment): stats (type 5), armour (type 4), an equip spell (type 3).
   const enchantEffects = input.enhancements === false ? [] : enchantmentsOf(`${cls}:${role}`, bySlot).flatMap((id) => D.enchantments[id]?.effects ?? []);
   /** Every stat bonus: the items' (BASE_VALUE for stats) and the enchantments' (TOTAL_VALUE for stats). */
@@ -585,11 +607,14 @@ export function sheetOf(input: CharacterInput): Sheet {
 
   // ---- crit (P l.5284, l.5354; SS l.658–725, l.840–863) ----
   const meleeCritFromAgi = (D.gt.meleeCritBase[klass.id]! + agi * D.gt.meleeCrit[klass.id]!) * 100;
-  const weaponCrit = sum(AURA.MOD_WEAPON_CRIT_PERCENT) + sum(AURA.MOD_CRIT_PCT);
-  const meleeCrit = Math.max(0, meleeCritFromAgi + weaponCrit + bonus(CR.CRIT_MELEE));
+  // UpdateWeaponDependentCritAuras (P l.7249–7275): each attack type takes the MOD_WEAPON_CRIT_PERCENT auras of no item class or fit to
+  // its weapon (CheckAttackFitToAuraRequirement P l.7328–7339: GetWeaponForAttack, none fits nothing), plus MOD_CRIT_PCT (S8a1 Task 2
+  // [Q 3]). Lethal Shots 19431 (ranged weapons only) is the ranged crit's alone.
+  const critFit = (item: ItemData | undefined) => of(AURA.MOD_WEAPON_CRIT_PERCENT).filter((e) => spellOf(e.spell).itemClass < 0 || (item !== undefined && itemFits(spellOf(e.spell), [item])))
+    .reduce((a, e) => a + e.amount, 0) + sum(AURA.MOD_CRIT_PCT);
+  const meleeCrit = Math.max(0, meleeCritFromAgi + critFit(mainHandItem) + bonus(CR.CRIT_MELEE));
   // Without a ranged weapon the ranged weapon skill is 0 (Unit::GetWeaponSkillValue): 400 points short, −16 % (SS l.692).
-  const RANGED_WEAPONS = new Set([15, 25, 26]); // INVTYPE_RANGED, _THROWN, _RANGEDRIGHT
-  const rangedCrit = Math.max(0, meleeCritFromAgi + weaponCrit + bonus(CR.CRIT_RANGED) - (items.some((i) => RANGED_WEAPONS.has(i.inventoryType)) ? 0 : MAX_SKILL * 0.04));
+  const rangedCrit = Math.max(0, meleeCritFromAgi + critFit(rangedItem) + bonus(CR.CRIT_RANGED) - (rangedItem ? 0 : MAX_SKILL * 0.04));
   // PLAYER_SPELL_CRIT_PERCENTAGE1 + school (Player::UpdateSpellCritChance SS l.840–863): 0 for physical; else from intellect,
   // + MOD_SPELL_CRIT_CHANCE, + MOD_CRIT_PCT, + MOD_SPELL_CRIT_CHANCE_SCHOOL of that school, + the rating. The fire one is the
   // sheet's spellCrit, in the order it had.
@@ -678,6 +703,11 @@ export function sheetOf(input: CharacterInput): Sheet {
   const hasteBoth = [ratingF(CR.HASTE_MELEE), ...handlerApplied(of(AURA.MOD_MELEE_HASTE)).map((e) => e.amount), ...of(AURA.MOD_MELEE_RANGED_HASTE).map((e) => e.amount),
     ...handlerApplied(of(AURA.MELEE_SLOW)).map((e) => e.amount), ...of(AURA.MOD_COMBAT_SPEED_252).map((e) => e.amount)];
   const hasteMain = of(AURA.MOD_ATTACKSPEED).map((e) => e.amount);
+  // The ranged attack time (S8a1 Task 2): CR_HASTE_RANGED (P l.5448–5475), MOD_MELEE_RANGED_HASTE 192 (each, SAE l.4794–4804), MELEE_SLOW
+  // 193 and 252 (HandleModCombatSpeedPct l.4806–4828, as on the hands), MOD_RANGED_HASTE 140 and HASTE_RANGED 218 (HandleAuraModRangedHaste
+  // l.4860–4868: no group value, each), RANGED_AMMO_HASTE 141 (HandleRangedAmmoHaste l.4870–4881: a player's, each).
+  const hasteRanged = [ratingF(CR.HASTE_RANGED), ...of(AURA.MOD_MELEE_RANGED_HASTE).map((e) => e.amount), ...handlerApplied(of(AURA.MELEE_SLOW)).map((e) => e.amount),
+    ...of(AURA.MOD_COMBAT_SPEED_252).map((e) => e.amount), ...[AURA.MOD_RANGED_HASTE, AURA.HASTE_RANGED, AURA.RANGED_AMMO_HASTE].flatMap((a) => of(a).map((e) => e.amount))];
   const enchantOfSlot = (slot: number): number => {
     if (input.enhancements === false) return 0;
     const id = D.enhancements[`${cls}:${role}`]?.enchants[slot];
@@ -686,11 +716,13 @@ export function sheetOf(input: CharacterInput): Sheet {
     if (list.some((x) => x.type === 6)) throw new Error(`enchant ${id}: ITEM_ENCHANTMENT_TYPE_TOTEM (P l.5212–5215) is not built`);
     return list.filter((x) => x.type === 2).reduce((a, x) => a + x.amount, 0);
   };
-  const weaponOf = (slot: 16 | 17): Weapon | null => {
-    const entry = (GEAR[`${cls}:${role}`] as Readonly<Record<number, number>>)[slot];
+  const weaponOf = (slot: 16 | 17 | 18): Weapon | null => {
+    // The ranged slot is read from the visible gear and the jewellery alike (Gear.ts puts the warrior's and rogue's there).
+    const entry = (slot === 18 ? { ...GEAR[`${cls}:${role}`], ...JEWELRY[`${cls}:${role}`] } : GEAR[`${cls}:${role}`] as Readonly<Record<number, number>>)[slot];
     if (entry === undefined) return null;
     const item = D.items[entry];
     if (!item || item.cls !== 2) return null;
+    if (slot === 18 && item !== rangedItem) return null;
     const off = slot === 17;
     // Player::CheckAttackFitToAuraRequirement (P l.7328–7339): an aura of no item class, or one the hand's weapon fits.
     const fit = (e: { spell: number }) => itemFits(spellOf(e.spell), [item]);
@@ -701,7 +733,7 @@ export function sheetOf(input: CharacterInput): Sheet {
     // UpdateDamageDoneMods (U l.11772–11800, P l.5171–5224): the physical MOD_DAMAGE_DONE auras, then the enchants' damage.
     const totalValue = f(f(of(AURA.MOD_DAMAGE_DONE).filter((e) => (e.misc & 1) !== 0 && fit(e)).reduce((a, e) => a + e.amount, 0)) + enchantOfSlot(slot));
     let speedPct = f(1), field = f(item.delay);
-    for (const v of off ? hasteBoth : [...hasteBoth, ...hasteMain]) {
+    for (const v of slot === 18 ? hasteRanged : off ? hasteBoth : [...hasteBoth, ...hasteMain]) {
       if (!v) continue;
       const k = v > 0 ? f(100 / f(100 + v)) : f(f(100 - v) / 100);
       speedPct = f(speedPct * k);
@@ -711,15 +743,34 @@ export function sheetOf(input: CharacterInput): Sheet {
     return {
       entry, min: item.damage[0], max: item.damage[1], delay: item.delay, school: 1 << item.damageType, second: item.damage2, inventoryType: item.inventoryType,
       subclass: item.subclass, totalValue, totalPct, speedPct, baseAttackTime: field, attackTime, swing: Math.trunc(f(attackTime * speedPct)), minDamage: 0, maxDamage: 0,
+      ammoDps: slot === 18 ? ammoDpsOf(item) : 0,
     };
   };
-  const mainHand = weaponOf(16), offHand = weaponOf(17);
+  // GetAmmoDPS (Player::_ApplyAmmoBonuses P l.7860–7882): the projectile's (DamageMin + DamageMax) / 2 when it is ammunition (class 6) that
+  // fits the ranged weapon (CheckAmmoCompatibility l.7886–7916: arrows 2 for bows 2 and crossbows 18, bullets 3 for guns 3), else 0. The
+  // projectile: Gear.ts AMMO (the playerbots' InitAmmo, S8a1 Task 1).
+  function ammoDpsOf(weapon: ItemData): number {
+    const id = AMMO[`${cls}:${role}`];
+    if (id === undefined) return 0;
+    const ammo = D.items[id];
+    if (!ammo) throw new Error(`no item ${id} in characters.json (run node tools/character-data.ts)`);
+    const fits = (weapon.subclass === 2 || weapon.subclass === 18) ? ammo.subclass === 2 : weapon.subclass === 3 ? ammo.subclass === 3 : false;
+    return ammo.cls === 6 && fits ? (ammo.damage[0] + ammo.damage[1]) / 2 : 0;
+  }
+  const mainHand = weaponOf(16), offHand = weaponOf(17), ranged = weaponOf(18);
+  const rangedHaste = ranged ? f(100 / ranged.speedPct) - 100 : 0;
   // UpdateDamagePhysical (SS l.60–90): damage index 0's range plus index 1's, the item's second damage as it is (SS l.547–559).
   for (const w of [mainHand, offHand]) {
     if (!w) continue;
     const [min, max] = weaponDamageRange({ attackPowerFields }, w, f(w.attackTime / 1000), true);
     w.minDamage = f(min + w.second[0]);
     w.maxDamage = f(max + w.second[1]);
+  }
+  // UpdateDamagePhysical(RANGED_ATTACK): the ranged attack power (GetTotalAttackPowerValue(attType), SS l.579).
+  if (ranged) {
+    const [min, max] = weaponDamageRange({ attackPowerFields: rangedAttackPowerFields }, ranged, f(ranged.attackTime / 1000), true);
+    ranged.minDamage = f(min + ranged.second[0]);
+    ranged.maxDamage = f(max + ranged.second[1]);
   }
   // UpdateExpertise (SS l.895–925): the rating plus MOD_EXPERTISE of no item class or fit to the hand's weapon, at least 0.
   const expertiseOf = (w: Weapon | null): number => {
@@ -732,8 +783,9 @@ export function sheetOf(input: CharacterInput): Sheet {
   // the hand's CR_WEAPON_SKILL_MAINHAND 20 or _OFFHAND 21; an off hand without a weapon is 0 (l.3714–3716). A skill bonus
   // aura on a weapon skill (MOD_SKILL 30, MOD_SKILL_TALENT 98, other than defence 95) would add to GetSkillValue: not built.
   const skillAura = [...of(AURA.MOD_SKILL), ...of(AURA.MOD_SKILL_TALENT)].find((e) => e.misc !== 95);
-  if (skillAura && (mainHand || offHand)) throw new Error(`spell ${skillAura.spell}: a skill bonus on skill ${skillAura.misc} (GetSkillValue in GetWeaponSkillValue, U l.3727–3729) is not built`);
-  const weaponSkill: [number, number] = [MAX_SKILL + Math.trunc(ratingF(0)) + Math.trunc(ratingF(20)), offHand ? MAX_SKILL + Math.trunc(ratingF(0)) + Math.trunc(ratingF(21)) : 0];
+  if (skillAura && (mainHand || offHand || ranged)) throw new Error(`spell ${skillAura.spell}: a skill bonus on skill ${skillAura.misc} (GetSkillValue in GetWeaponSkillValue, U l.3727–3729) is not built`);
+  const weaponSkill: [number, number, number] = [MAX_SKILL + Math.trunc(ratingF(0)) + Math.trunc(ratingF(20)), offHand ? MAX_SKILL + Math.trunc(ratingF(0)) + Math.trunc(ratingF(21)) : 0,
+    ranged ? MAX_SKILL + Math.trunc(ratingF(0)) + Math.trunc(ratingF(22)) : 0];
   // ITEM_ENCHANTMENT_TYPE_COMBAT_SPELL on the weapons (P l.7522–7604 reads it per hand: the main hand's on BASE_ATTACK, the off hand's on
   // OFF_ATTACK).
   const weaponEnchantProcs: WeaponEnchantProc[] = [];
@@ -752,10 +804,10 @@ export function sheetOf(input: CharacterInput): Sheet {
     staminaParts: { create: create[2]!, base: statMods[2]!.base, basePct: statMods[2]!.basePct, total: statMods[2]!.total, totalPct: statMods[2]!.totalPct },
     healthParts: { base: health.base, classHp: klass.hp, basePct: health.basePct, total: health.total, totalPct: health.totalPct },
     maxMana, armor, attackPower, rangedAttackPower, attackPowerFields, rangedAttackPowerFields, spellPower, healingPower,
-    meleeCrit, rangedCrit, spellCrit, spellCritBySchool, meleeHit, rangedHit, spellHit, meleeHaste, spellHaste, expertise, defense, dodge, parry, block,
+    meleeCrit, rangedCrit, spellCrit, spellCritBySchool, meleeHit, rangedHit, spellHit, meleeHaste, rangedHaste, spellHaste, expertise, defense, dodge, parry, block,
     realDodge, realParry, missFromDefense, blockValue, mp5Casting, mp5Resting, ratings, auras,
     auraEffects: effects.slice(0, ownEffects).map(({ spell, i, aura, amount, misc, miscB }) => ({ spell, i, aura, amount, misc, miscB })), spellMods: mods, baseMana: klass.mana, baseHealth: klass.hp,
-    mainHand, offHand, meleeExpertise, weaponSkill, armorPenetration: ratingF(CR.ARMOR_PEN), maxRunicPower, weaponEnchantProcs, itemOnHitSpells,
+    mainHand, offHand, ranged, meleeExpertise, weaponSkill, armorPenetration: ratingF(CR.ARMOR_PEN), maxRunicPower, weaponEnchantProcs, itemOnHitSpells,
     resilience: bonus(15),
     attackerMeleeHit: sum(184),
     physicalTaken: product(AURA.MOD_DAMAGE_PERCENT_TAKEN, (e) => (e.misc & 1) !== 0),

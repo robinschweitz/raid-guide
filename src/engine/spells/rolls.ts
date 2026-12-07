@@ -103,8 +103,6 @@ function classScriptCrit(caster: Unit, victim: Unit, spell: SpellInfo): number {
   return chance;
 }
 
-/** ITEM_SUBCLASS_MASK_WEAPON_RANGED (ItemTemplate.h l.367–369). */
-const RANGED_WEAPONS = (1 << 2) | (1 << 3) | (1 << 16) | (1 << 18);
 /**
  * The damage classes critDoneChance does not build, in its order (a spell that cannot crit or is of damage
  * class NONE never gets there): an error. runner.ts enableCaster runs it before a fight (cast.ts checkCastable).
@@ -112,8 +110,9 @@ const RANGED_WEAPONS = (1 << 2) | (1 << 3) | (1 << 16) | (1 << 18);
 export function checkCritBuilt(spell: SpellInfo): void {
   if (hasAttr(spell, ATTR.CANT_CRIT) || spell.cast.dmgClass === DMG_CLASS.NONE) return;
   if (spell.cast.dmgClass === DMG_CLASS.MELEE) return; // melee.ts meleeSpellCritChance
-  // A ranged-class spell that is not a ranged weapon spell rolls the melee crit (BASE_ATTACK, S l.636–638; S6a Task 7): meleeSpellCritChance.
-  if (spell.cast.dmgClass === DMG_CLASS.RANGED && !(spell.family === 9 || (spell.itemSubclassMask & RANGED_WEAPONS) || hasAttr(spell, ATTR.USES_RANGED_SLOT))) return;
+  // A ranged-class spell rolls meleeSpellCritChance: BASE_ATTACK's for one that is not a ranged weapon spell (S l.636–638; S6a Task 7),
+  // RANGED_ATTACK's for a ranged weapon spell (S8a1 Task 3).
+  if (spell.cast.dmgClass === DMG_CLASS.RANGED) return;
   if (spell.cast.dmgClass !== DMG_CLASS.MAGIC) throw new Error(`spell ${spell.id}: crit of damage class ${spell.cast.dmgClass} is not built yet`);
 }
 

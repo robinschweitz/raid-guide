@@ -144,6 +144,14 @@ export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>>
   "druid:ranged": { 2: 50182, 11: 50008, 12: 50377, 13: 50353, 14: 50360, 18: 50457 },
 };
 
+/**
+ * The ammunition a premade carries, by `class:role` [Fable, 6 Dec 2026, S8 Q4]: the reference bot's (PlayerbotFactory::InitAmmo
+ * PlayerbotFactory.cpp l.4008–4062 → RandomItemMgr::GetAmmo RandomItemMgr.cpp l.958–987: the head of the cache sorted by stackable, then
+ * ItemLevel, both descending, l.2500–2556). A crossbow takes arrows: Iceblade Arrow 52021 (item_template: class 6, subclass 2, 91–92).
+ * Never consumed; no quiver [Fable, 6 Dec 2026, S8 Q14]. The sheet reads its DPS (Player::_ApplyAmmoBonuses P l.7860–7882).
+ */
+export const AMMO: Readonly<Record<string, number>> = { "hunter:hunter": 52021 };
+
 /** Every item of the sheets: the visible ones and the jewellery. */
 export const allSheetEntries = (): number[] => [...new Set([...allGearEntries(), ...Object.values(JEWELRY).flatMap((slots) => Object.values(slots))])];
 

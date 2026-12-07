@@ -79,10 +79,14 @@ const DBW_DEATH_KNIGHT = [71484, 71491, 71492] as const;
 // l.490; spell_proc 71519 base l.893, deleted SP 2026_02_18_01 l.29, final l.252: phase HIT, cooldown 105 s). OnEffectProc on effect 0
 // (DUMMY): PreventDefaultAction; SelectRandomContainerElement of the actor's class list (l.5333: urand, one draw from the actor's stream,
 // after the proc's roll, as the server draws [Fable, 6 Dec 2026, Q7]); the actor casts it at itself, triggered, with this aura effect
-// (l.5334). Another class's list is not built. S12a2 Task 10.
+// (l.5334). Another class's list is not built: the kit check refuses its holder (checkHolder; the hunter's premade wears it, S8a2 builds
+// its list), and the proc throws. S12a2 Task 10.
 auraScripts["spell_item_deathbringers_will_normal"] = {
   casts: SCRIPT_CASTS.spell_item_deathbringers_will_normal,
   prevents: [0],
+  checkHolder: (holder) => {
+    if (holder.cls !== "deathknight") throw new Error(`Deathbringer's Will's list for ${holder.cls} (I l.5311–5323) is not built`);
+  },
   effectProc: {
     0: (c) => {
       const actor = c.ev.actor;
