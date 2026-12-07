@@ -194,9 +194,11 @@ deathknight-melee (branch frost-dk). Shared stages not yet built: charmed runner
 - **Deathwhisper 10H: she runs short of mana on seeds 1, 7, 42** — open (Hymn of Hope fired before each shortfall) — rerun
   `node tools/healer-mana.ts --unit Stalorent --rotations-only --bosses deathwhisper --difficulty 10h` once (a) the pet unit
   is merged (S8a2) so Shadowfiend 34433 and glyph 58228 join her kit — NR S7c1 "Deathwhisper 10H record".
-- **A plan move (dodge, kite, stack move) cuts her running channel (Hymn of Hope, Penance, Divine Hymn)** — owner/Fable
-  decision pending (PB refuses flee and formation moves during a channel, not avoid-aoe) — casters.ts or the director's
-  movement — PB MovementActions.cpp l.1809–1810, l.2263–2264, l.1827–1835; NR S7c1b.
+- **A plan move (dodge, kite, stack move) cuts a running channel (her Hymn of Hope, Penance, Divine Hymn; every channeller)** —
+  not modelled: decided (Fable, 7 Dec 2026) to follow PB — kite and formation moves wait for the channel's end, avoid moves
+  cut it; one table maps each playbook move kind, tested per kind; its own small stage before S8c1/S12c1, deaths after a
+  waited kite reported. The cut itself is faithful (64901's ChannelInterruptFlags 0x8) and Hymn's target pick was checked
+  correct — do not reopen those — director movement — PB MovementActions.cpp l.1807–1810, l.2258–2264, l.1827–1835; NR S7c1b.
 - **She is still idle about a third of the time when anyone is hurt (the 65–85 % band: only Penance and shields)** —
   open (the guide's style, Fable 6 Dec 2026) — disc-priest.json — NR S7c1 time-use table.
 - **Her effective healing is about half the model's; Marrowgar 25H and Deathwhisper 10N seed 1 are worse with her** — cause
