@@ -288,9 +288,11 @@ export function spellPowerShare(caster: Unit, spell: SpellInfo, index: number, k
   // MOD_DAMAGE_DONE auras held in the fight add theirs for the spell's school, when their spell needs no item
   // (EquippedItemClass -1 and no inventory type).
   const { sheet, ...fight } = caster;
-  const held = caster.auras.length === 0 ? 0 : auraSum(fight, AURA.MOD_DAMAGE_DONE,
-    (e) => (e.misc & spell.school) !== 0 && e.itemClass === -1 && recordOf(e.spell)?.itemInventoryMask === 0);
-  const power = Math.trunc(sheet?.spellPower ?? 0) + held;
+  const ofSchool = (e: AuraEffectView): boolean => (e.misc & spell.school) !== 0 && e.itemClass === -1 && recordOf(e.spell)?.itemInventoryMask === 0;
+  const held = caster.auras.length === 0 ? 0 : auraSum(fight, AURA.MOD_DAMAGE_DONE, ofSchool);
+  // A non-player (a pet, S8a2 Task 7) has no base spell power and no stat or attack power share (l.8858–8877: the player's part): its
+  // MOD_DAMAGE_DONE of the spell's school alone, passives and held auras alike (the hunter pet's 825 is misc 126, so none for Bite).
+  const power = caster.kind !== "pet" ? Math.trunc(sheet?.spellPower ?? 0) + held : auraSum(caster, AURA.MOD_DAMAGE_DONE, ofSchool);
   if (!coefficient || !power) return 0;
   const factorMod = f(1 * stack);
   coefficient = f(coefficient * 100);
@@ -426,7 +428,8 @@ export function gcdOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): number
   let gcd = spell.cast.gcd;
   if (!gcd) return 0;
   if (gcd >= 1000 && gcd <= 1500) {
-    gcd = Math.trunc(applyModF(caster, spell, OP.GLOBAL_COOLDOWN, gcd, ctx));
+    // "gcd modifier auras are applied only to own spells and only players have such mods" (S l.9289–9291): a pet's GCD takes none of its owner's.
+    if (caster.kind !== "pet") gcd = Math.trunc(applyModF(caster, spell, OP.GLOBAL_COOLDOWN, gcd, ctx));
     if (spell.cast.gcdCategory === 133 && spell.cast.gcd === 1500 && spell.cast.dmgClass !== DMG_CLASS.MELEE && spell.cast.dmgClass !== DMG_CLASS.RANGED
       && !hasAttr(spell, ATTR.USES_RANGED_SLOT) && !hasAttr(spell, ATTR.IS_ABILITY))
       gcd = Math.trunc(f(f(gcd) * castSpeedOf(caster)));
@@ -466,7 +469,8 @@ export function cooldownOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): n
 export function powerCostOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
   // Rage, energy and the others are not built; a cost of 0 in them is 0 (Dark Command's rage), which CheckPower passes and
   // TakePower skips (S l.7484–7487, l.5543–5544).
-  const known = spell.cast.powerType === POWER.MANA || spell.cast.powerType === POWER.RUNE || spell.cast.powerType === POWER.RUNIC_POWER || spell.cast.powerType === POWER.HEALTH;
+  // Focus (S8a2 Task 7): a hunter pet's, its ManaCost as Spell.dbc has it (Bite's 25), with the same mods (SI l.2847–2911 ask no power type).
+  const known = spell.cast.powerType === POWER.MANA || spell.cast.powerType === POWER.RUNE || spell.cast.powerType === POWER.RUNIC_POWER || spell.cast.powerType === POWER.HEALTH || spell.cast.powerType === POWER.FOCUS;
   if (spell.cast.powerType === POWER.RUNE && spell.cast.manaCost) throw new Error(`spell ${spell.id}: a rune spell with a ManaCost (GetPower(POWER_RUNE), S l.7484–7487) is not built`);
   const school = firstSchoolBit(spell.school);
   let cost = spell.cast.manaCost;

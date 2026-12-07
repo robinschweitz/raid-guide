@@ -61,8 +61,13 @@ test("the ally targets leave the positivity of every spell checked before S3a as
   // Task 6: Divine Hymn 64843 (at 1, positive through its trigger) and its tick 64844 (at 22 with 30) (tests/engine-pri-divine-hymn.test.ts);
   // Task 7: Hymn of Hope 64901 (at 1) and its tick 64904 (at 22 with 30, and 30) (tests/engine-pri-hymn-of-hope.test.ts);
   // Task 8: Dispel Magic 988 (at 25), Abolish Disease 552 and its tick 10872 (at 21) (tests/engine-pri-cures.test.ts).
+  // S8a2 Task 7: the wolf's Call of the Wild 53434 and Furious Howl 64495 (at 20), Culling the Herd's 70893 (at 1 and 27) and Invigoration's
+  // 53412 (at 27) (tests/engine-hun-pet-spells.test.ts, tests/engine-hun-furious-howl.test.ts, procs.ts's notes); Task 9: Kill Command's pet
+  // aura 58914 (at 5) (tests/engine-hun-kill-command.test.ts); Task 10: Go for the Throat's 34952 (at 5) (tests/engine-hun-throat-focused.test.ts); Task 11:
+  // Misdirection 34477 and 35079 (at 57) (tests/engine-hun-misdirection.test.ts).
   const s3a = new Set([...DRUID_S3A_DATA, 33778, 64372, 48445, 48504, 48503, 48542, 48543, 70691, 71610, 54648, 31789, 53601, 58597, 48788, 66233, 48066, 48071, 48063, 56160,
-    63652, 63653, 63654, 63655, 48120, 48068, 48072, 47930, 70772, 47753, 53007, 52988, 52985, 53003, 53000, 48113, 48111, 33110, 41637, 33206, 10060, 14751, 64843, 64844, 64901, 64904, 988, 552, 10872]);
+    63652, 63653, 63654, 63655, 48120, 48068, 48072, 47930, 70772, 47753, 53007, 52988, 52985, 53003, 53000, 48113, 48111, 33110, 41637, 33206, 10060, 14751, 64843, 64844, 64901, 64904, 988, 552, 10872,
+    53434, 64495, 70893, 53412, 58914, 34952, 34477, 35079]);
   for (const id of POSITIVITY_CHECKED) {
     if (s3a.has(id)) continue;
     const r = recordOf(id)!;

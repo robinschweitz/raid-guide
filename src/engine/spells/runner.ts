@@ -52,27 +52,29 @@ import "./scripts/index.ts";
 import type { Unit, World } from "../types.ts";
 import { emit, inWorld, type System } from "../world.ts";
 import { removeAuraEntry } from "../combat.ts";
-import { ATTR, AURA_EFFECTS, hasAttr, isAbsentSpell, isNextMeleeSpell, moduleSpellInfo, POWER, procOf, recordOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
+import { ATTR, AURA_EFFECTS, hasAttr, isAbsentSpell, isNextMeleeSpell, moduleSpellInfo, petAurasOf, POWER, procOf, recordOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
 import { auraScripts, inScript, provisionHooks, requireScript, takenHooks } from "./hooks.ts";
-import { AURA, auraKey, heldSum, type CastContext } from "./mods.ts";
+import { AURA, auraKey, auraProductF, auraSum, heldSum, type CastContext } from "./mods.ts";
 import { KITS, MELEE_SPECS, SPECS } from "../character/specs.ts";
 import { unitRng } from "../rng.ts";
 import { gcdOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState, type Missile } from "./state.ts";
+import { autocastSpells } from "../petAI.ts";
 import { auraOnCaster, cancelCast, castTriggered, finishLostChannel, checkCastable, inRange, isChanneled, isMoving, isTriggerEffect, land, launch, PERIODIC_AURAS, targetKind, tick, tooClose, type TriggerAura } from "./cast.ts";
 import { canMeet, checkProcAura, PROC, procFlagsOf, procModelVictim } from "./procs.ts";
 import { applyAura, removeSpellMods } from "./auras.ts";
 import { exitCombat, initRunes, regenRunicPower } from "./runes.ts";
 import { canCast, lacksPower, planCast, targetFits, type Intent } from "./castable.ts";
-import { checkCombatTimers, initMelee, runSwing, swingDue } from "./swing.ts";
+import { checkCombatTimers, initMelee, releaseRangedTimer, runSwing, swingDue } from "./swing.ts";
 import { autoShotDue, runAutoShot, startAutoRepeat } from "./autoRepeat.ts";
 // The stamina aura held in the fight registers its aura hooks (S2c1 Task 8).
 import "./stamina.ts";
 // The held auras that move a runner's sheet (S6a Task 2): its listener registers at import.
 import { refreshHeld, remadeSheet } from "../character/held.ts";
-import { AURA_CASTS, EFFECT_CASTS, SPECIFIC_MOD_CASTS } from "./scripts/casts.ts";
+import { AURA_CASTS, DUMMY_CASTS, EFFECT_CASTS, SPECIFIC_MOD_CASTS } from "./scripts/casts.ts";
 // Aura::HandleAuraSpecificMods' cases (S7a1 Task 5): its listener registers at import.
 import "./specificMods.ts";
+import "./auraDummy.ts";
 import { removeArea, tickArea, updateTargets } from "./area.ts";
 import { updateAreaTargets } from "./areaAura.ts";
 import { isPeriodicDamage, modelHeal, moduleDamage } from "./taken.ts";
@@ -138,6 +140,74 @@ export function enableCaster(unit: Unit, at = 0, world?: World): void {
 }
 
 /**
+ * A pet on the runner (S8a2): its CasterState, with focus as its power (Pet::LoadPetFromDB PET l.321 setPowerType(POWER_FOCUS): maximum and
+ * value GetCreatePowers' 100, U l.6842–6844, l.12196), its melee timers and its passive auras' timers (the scaling auras' periodic
+ * recalculations). Its regeneration (+24 every PET_FOCUS_REGEN_INTERVAL 4 s, Pet::Update PET l.736–743, Creature::Regenerate l.1005–1009)
+ * runs from `powerTickAt`.
+ */
+/** PET_FOCUS_REGEN_INTERVAL 4 s (PetDefines.h). */
+const PET_FOCUS_REGEN_INTERVAL = 4000;
+
+/**
+ * Creature::Regenerate(POWER_FOCUS) (Creature.cpp l.986–1050): nothing at the maximum (l.1000–1001); 24 × Rate.Focus 1 (l.1005–1009), ×
+ * GetTotalAuraMultiplierByMiscValue(MOD_POWER_REGEN_PERCENT, FOCUS) (l.1046), + MOD_POWER_REGEN of FOCUS × 4000 / 5000 in integers (l.1047:
+ * the int32 sum times PET_FOCUS_REGEN_INTERVAL's count over 5000), then ModifyPower(int32) (at most the maximum, U l.10841–10868) with its
+ * SMSG_POWER_UPDATE.
+ */
+function regenFocus(world: World, unit: Unit): void {
+  const max = unit.maxPower ?? 0, current = unit.power ?? 0;
+  if (current >= max) return;
+  const f = Math.fround;
+  let add = f(24 * 1);
+  add = f(add * auraProductF(unit, AURA.MOD_POWER_REGEN_PERCENT, (e) => e.misc === POWER.FOCUS));
+  add = f(add + Math.trunc((auraSum(unit, AURA.MOD_POWER_REGEN, (e) => e.misc === POWER.FOCUS) * PET_FOCUS_REGEN_INTERVAL) / 5000));
+  const delta = Math.trunc(add);
+  if (delta === 0) return;
+  const value = Math.max(0, Math.min(max, current + delta));
+  if (value === current) return;
+  unit.power = value;
+  emit(world, { e: "powerUpdate", unit: unit.id, power: POWER.FOCUS, value });
+}
+
+export function enablePet(world: World, pet: Unit, at = 0): void {
+  if (pet.kind !== "pet") throw new Error(`${pet.name} is not a pet`);
+  if (!pet.sheet) throw new Error(`${pet.name} has no sheet (pet.ts summonPet)`);
+  if (pet.owner === undefined || !world.units[pet.owner]) throw new Error(`${pet.name}: a pet without its owner`);
+  // Its autocasts (petAI.ts autocastSpells, S8a2 Task 7) pass the cast checks a fight would raise, now (checkCastable, as enableCaster's kit).
+  for (const id of autocastSpells(pet)) {
+    try { checkCastable(spellInfo(id), false); } catch (error) { throw new Error(`${pet.name}'s autocast ${id}: ${(error as Error).message}`); }
+  }
+  pet.maxPower = 100;
+  pet.power = 100;
+  const state: CasterState = { gcd: {}, cooldowns: {}, casting: null, lastGcd: null, readyAt: at, offGcdAt: Infinity, missiles: [], queue: [], eventOffset: 0, lastSpend: -1e9, regenAt: at, regenFraction: 0, log: [], heals: [],
+    powerType: POWER.FOCUS, runes: null, powerTickAt: at + 4000, powerFraction: 0, inCombat: false,
+    melee: initMelee(pet, at), areas: [], areaAuras: [], passiveTicks: passiveTimers(pet, at), requests: [], spellQueue: [], client: { targeting: null }, autoRepeat: null };
+  pet.ai.caster = state;
+  castPetAuras(world, pet, at);
+}
+
+/**
+ * Pet::CastPetAuras (PET l.2388–2408) at the summon (Pet::LoadPetFromDB l.443, after its passives): a player owner's pet auras (m_petAuras,
+ * filled by Unit::AddPetAura U l.13384–13394 from the DUMMY effect of each spell he holds with a spell_pet_auras row: a talent's passive cast
+ * reaches EffectDummy's pet-aura part, SE l.781–787; a DUMMY aura's apply HandleAuraDummy's, SAE l.5199–5207), each cast by the pet at
+ * itself, triggered (Unit::CastPetAura l.13408–13420: GetAura(its entry), Demonic Knowledge 35696 with a custom amount). The owner's held
+ * auras with such a row are not built (an error), nor a row of one pet entry (PetAura::GetAura's entry choice), nor Demonic Knowledge.
+ * IsPermanentPetFor (PET l.2395): a hunter's pet is (PET l.2342–2352). Built for Focused Fire 35030 → 35061 (S8a2 Task 10).
+ */
+function castPetAuras(world: World, pet: Unit, at: number): void {
+  const owner = world.units[pet.owner!]!;
+  if (owner.kind !== "player") return;
+  for (const held of owner.auras) if (petAurasOf(held.spell).length) throw new Error(`${owner.name}: the pet aura of his held aura ${held.spell} (HandleAuraDummy SAE l.5199–5207) is not built`);
+  for (const id of owner.sheet?.auras ?? []) {
+    for (const row of petAurasOf(id)) {
+      if (row.pet !== 0) throw new Error(`spell ${id}: a spell_pet_auras row for the pet entry ${row.pet} (PetAura::GetAura) is not built`);
+      if (row.aura === 35696) throw new Error(`spell ${id}: Demonic Knowledge's custom amount (U l.13414–13417) is not built`);
+      castTriggered(world, pet, pet, row.aura, at);
+    }
+  }
+}
+
+/**
  * The sheet's passive auras' periodic effects (AuraEffect::Update SAE l.926–954: a passive aura ticks all the time) whose
  * script has an OnEffectPeriodic hook (checkKit refuses one without): each timer from `at` (our own phase, as eventOffset)
  * plus its amplitude. No kit aura has SPELL_ATTR5_START_PERIODIC_AT_APPLY or an ACTIVATION_TIME mod on its amplitude.
@@ -145,6 +215,19 @@ export function enableCaster(unit: Unit, at = 0, world?: World): void {
 function passiveTimers(unit: Unit, at: number): CasterState["passiveTicks"] {
   const out: CasterState["passiveTicks"] = {};
   for (const id of unit.sheet!.auras) for (const e of passivePeriodicEffects(id)) out[id] = { next: at + e.amplitude, every: e.amplitude, effect: e.i };
+  // A script's DoEffectCalcPeriodic (hooks.ts calcPeriodic; SAE l.630) makes an aura of another type tick: the pet's scaling auras (S8a2).
+  // Their effects share the amplitude and the apply, so they tick together: one timer at the first such effect, whose hook does them all.
+  for (const id of unit.sheet!.auras) {
+    if (out[id]) continue;
+    for (const name of scriptNamesOf(id)) {
+      const calc = auraScripts[name]?.calcPeriodic;
+      if (!calc) continue;
+      const first = (recordOf(id)?.effects ?? []).find((e) => AURA_EFFECTS.has(e.effect) && calc[e.i]?.(unit) != null);
+      if (!first) continue;
+      const every = calc[first.i]!(unit)!;
+      out[id] = { next: at + every, every, effect: first.i };
+    }
+  }
   return out;
 }
 
@@ -565,6 +648,8 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     addScriptCasts("spell", id, `spell ${named(id)}`);
     // The spells its aura's specific mods cast (scripts/casts.ts SPECIFIC_MOD_CASTS: the Glyph of PW:S's 56160, SAU l.1549–1558).
     for (const cast of SPECIFIC_MOD_CASTS[id] ?? []) add(cast, true, `spell ${named(id)}'s aura casts ${cast} (Aura::HandleAuraSpecificMods)`);
+    // The spells its aura's DUMMY handler casts (scripts/casts.ts DUMMY_CASTS: Kill Command's 34027, SAE l.5224–5243).
+    for (const cast of DUMMY_CASTS[id] ?? []) add(cast, true, `spell ${named(id)}'s aura casts ${cast} (AuraEffect::HandleAuraDummy)`);
     for (const e of spell.effects) {
       // The spells an effect handler casts by id (scripts/casts.ts EFFECT_CASTS: EffectActivateRune's 47804, SE l.6161).
       for (const cast of EFFECT_CASTS[e.effect] ?? []) add(cast, true, `spell ${named(id)} effect ${e.i} casts ${cast} (its effect handler)`);
@@ -689,7 +774,9 @@ function startCast(world: World, caster: Unit, state: CasterState, intent: Inten
   const { spell, target, ctx, cost, time, channel, dest } = plan;
   if (time > 0 || channel) checkCombatTimers(caster, spell, !!channel);
   if (channel) {
-    // In SPELL_STATE_PREPARING until its first spell update, 1 ms on (S l.3628, l.3817; the head of the file).
+    // In SPELL_STATE_PREPARING until its first spell update, 1 ms on (S l.3628, l.3817; the head of the file). A destination channel keeps its
+    // point in the cast's targets (m_targets; Volley, S8a2 Task 13).
+    if (dest) ctx.dest = { ...dest };
     state.casting = { spell: spell.id, target: target.id, started: at, ends: at + 1, cost, ctx, channel: "preparing" };
   } else if (time > 0) {
     state.casting = { spell: spell.id, target: target.id, started: at, ends: at + time, cost, ctx };
@@ -854,12 +941,13 @@ export function spellRunner(decide: Decider, offGcd?: Decider): System {
           const target = world.units[casting.target];
           if (casting.channel === "preparing") {
             // The spell's first update casts it (cast(true), S l.4578–4591): no CheckCast again; launch starts the channel.
-            launch(world, unit, state, spell, target!, casting.ends, casting.cost, casting.ctx);
+            launch(world, unit, state, spell, target!, casting.ends, casting.cost, casting.ctx, casting.ctx.dest);
             return;
           }
           if (casting.channel === "casting") {
             // The channel's timer ran out (S l.4593–4615): Spell::finish(true) takes the cast's spell mods (S l.4713–4716).
             removeSpellMods(world, unit, casting.ctx, casting.ends);
+            releaseRangedTimer(state, casting.ends);
             state.readyAt = Math.max(casting.ends, state.gcd[spell.cast.gcdCategory] ?? 0);
             return;
           }
@@ -918,6 +1006,8 @@ export function spellRunner(decide: Decider, offGcd?: Decider): System {
         });
         // Runic power's 2 s tick (P l.1835–1848) at its exact ms.
         if (state.powerType === POWER.RUNIC_POWER && unit.alive) offer(state.powerTickAt, POWER_TICK, unit.id, 0, () => { regenRunicPower(world, unit, state, state.powerTickAt); state.powerTickAt += 2000; });
+        // A hunter pet's focus every PET_FOCUS_REGEN_INTERVAL 4 s (Pet::Update PET l.736–743) at its exact ms (S8a2 Task 6).
+        if (state.powerType === POWER.FOCUS && unit.alive) offer(state.powerTickAt, POWER_TICK, unit.id, 0, () => { regenFocus(world, unit); state.powerTickAt += PET_FOCUS_REGEN_INTERVAL; });
         if (!casting && unit.alive) offer(state.readyAt, DECISION, unit.id, 0, () => {
           const at = state.readyAt;
           if (decided === unit.id && decidedAt === at) { if (++decisions > MAX_DECISIONS_AT_ONCE) throw new Error(`${unit.name}'s decider casts without end at ${at} ms`); }
@@ -927,6 +1017,10 @@ export function spellRunner(decide: Decider, offGcd?: Decider): System {
           if (!intent || !startCast(world, unit, state, intent, at)) { state.readyAt = world.time + world.step; state.offGcdAt = Infinity; }
           // A cast: while its GCD runs, the off-GCD ask comes at the next step's time.
           else state.offGcdAt = world.time + world.step;
+          // A pet's AI weighs its autocasts at each update, its GCD per spell (PetAI::UpdateAI PAI l.219–373, l.257: GlobalCooldownMgr by
+          // StartRecoveryCategory; the wolf's Dash, Rabid, Call of the Wild and Furious Howl have none): asked again at the next step's time,
+          // one autocast per update (petAI.ts petDecider).
+          if (unit.kind === "pet") { state.readyAt = world.time + world.step; state.offGcdAt = Infinity; }
         });
         // The off-GCD ask (Decision timing, head of the file): at a step's time before the decider's next ask, never earlier
         // than the step's own time (the runner's work of this step is past). A cast it starts does not move readyAt earlier.

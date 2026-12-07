@@ -1,0 +1,305 @@
+// A hunter pet's sheet (S8a2 Tasks 2–3): Guardian::InitStatsForLevel (PET l.1069–1215) and Guardian::Update* (SS l.1189–1400), with the
+// scaling auras' amounts from the owner (spell_hun_generic_scaling HUN l.172–302; spell_pet_hit_expertise_scalling SG l.520–600). The
+// fields hold what AzerothCore's Creature code reads; melee.ts, swing.ts and damage.ts read it as they read a player's. The pet's own
+// auras are its passives and talents (the sheet's `auraEffects`) and the runner auras it holds (with `since`): every change of either
+// remakes the sheet (refreshPetSheet), as each aura handler recomputes the stat it moves.
+import type { Aura, Unit, World } from "../types.ts";
+import { AURA_EFFECTS, petDataOf, recordOf, type PetData } from "../spells/data.ts";
+import { addPct, AURA, heldAmount, spellMod } from "../spells/mods.ts";
+import { totalModifier, totalMultiplier } from "../spells/stacking.ts";
+import { auraHooks } from "../spells/hooks.ts";
+import { heldStamina } from "../spells/stamina.ts";
+import { totalAttackPower, type CharacterInput, type Sheet, type Weapon } from "./sheet.ts";
+
+const f = Math.fround;
+
+/** SPELL_ATTR0_PASSIVE (SharedDefines.h): the pet's passive auras among its learnt spells and talents. */
+const PASSIVE = 0x40;
+/** The scaling auras (spell_pet_auras' family passives of skill line 270): 34902–34904 every 2 s (HUN l.244–249), 61017 every 3 s (SG l.571–578). */
+export const PET_SCALING: Readonly<Record<number, number>> = { 34902: 2000, 34903: 2000, 34904: 2000, 61017: 3000 };
+/** MOD_ATTACK_POWER_PCT 166, MOD_EXPERTISE 240, MOD_CRIT_PCT 290 (SAD). */
+const MOD_ATTACK_POWER_PCT = 166, MOD_EXPERTISE = 240, MOD_CRIT_PCT = 290;
+/** SPELL_HUNTER_PET_LEGGINGS_OF_BEAST_MASTERY (HUN enum): its +490 armour, +52 stamina and +70 AP are not built. */
+const LEGGINGS_OF_BEAST_MASTERY = 38297;
+/** SPELL_AURA_MOD_ATTACK_POWER_OF_STAT_PERCENT 268 (SAD l.331): Hunter vs. Wild (family 9, icon 3647, HUN l.219–221), not built. */
+const MOD_ATTACK_POWER_OF_STAT_PERCENT = 268;
+
+/**
+ * The sheet's input: a pet is no class of character/sheet.ts, so `cls` "pet" makes sheetOf refuse it (a reader that rebuilds a player's
+ * sheet from its input must branch for a pet).
+ */
+const PET_INPUT: CharacterInput = { cls: "pet", role: "melee", race: 0, icc: false };
+
+/** The pet's data by its kind (pet.ts summonPet sets ai.petKind). */
+export function petKindOf(pet: Unit): PetData {
+  const kind = pet.ai.petKind;
+  if (typeof kind !== "string") throw new Error(`${pet.name}: no pet kind (pet.ts summonPet)`);
+  return petDataOf(kind);
+}
+
+/**
+ * The pet's passive auras: its family passives, its passive talents and its passive level-up spells (Avoidance 65220), each cast on the pet
+ * when learned (Pet::addSpell PET l.1900–1901: any SPELL_ATTR0_PASSIVE spell; Dash, Rabid and Call of the Wild are cast).
+ */
+export const petPassives = (data: PetData): number[] => [...new Set([...data.passives, ...data.talents, ...data.spells])].filter((id) => ((recordOf(id)?.attributes ?? 0) & PASSIVE) !== 0);
+
+/**
+ * The owner's numbers the scaling scripts read: GetStat(STAT_STAMINA) with the stamina he holds in the fight (stamina.ts), GetResistance
+ * (NORMAL) his armour, GetTotalAttackPowerValue(RANGED_ATTACK) and m_modRangedHitChance (sheet.rangedHit).
+ */
+function ownerStamina(owner: Unit): number {
+  const s = owner.sheet!.staminaParts;
+  return Math.trunc(((s.create + s.base) * s.basePct + s.total + heldStamina(owner)) * s.totalPct);
+}
+
+/**
+ * The scaling auras' amounts, as their DoEffectCalcAmount hooks give them (each effect's index → amount):
+ * - 34902 (HUN l.191–242): stamina CalculatePct(owner stamina, AddPct(45, Wild Hunt e0)); AP CalculatePct(int32(owner RAP), AddPct(22,
+ *   Wild Hunt e1)); spell damage CalculatePct(int32(owner RAP), AddPct(12.87f, Wild Hunt e1)); Wild Hunt is GetDummyAuraEffect(
+ *   SPELLFAMILY_PET 17, icon 3748) on the pet;
+ * - 34903, 34904 (HUN l.176–189): 40 % of the owner's resistance of the effect's school, 35 % of his armour (misc 1); the sheet holds no
+ *   resistances but armour (0 for the schools: GetResistance of a school with nothing in it);
+ * - 61017 (SG l.526–567): a hunter owner's m_modRangedHitChance / 8 × 8 hit, × 17 spell hit, × 26 expertise, int32.
+ */
+export function scalingAmounts(pet: Unit, owner: Unit, spell: number, wildHunt: readonly [number, number]): number[] {
+  const o = owner.sheet;
+  if (!o) throw new Error(`${owner.name}: a pet's owner without a sheet`);
+  if (owner.cls !== "hunter") throw new Error(`${pet.name}: the scaling of a ${owner.cls ?? owner.kind}'s pet (SG l.537–541: by power type) is not built`);
+  if (o.auras.includes(LEGGINGS_OF_BEAST_MASTERY) || owner.auras.some((a) => a.spell === LEGGINGS_OF_BEAST_MASTERY)) throw new Error(`${owner.name}: the Leggings of Beast Mastery's pet bonus (HUN l.184–187, 205–208, 225–228) is not built`);
+  const pct = (base: number, p: number): number => Math.trunc(f(f(base * f(p)) / 100)); // CalculatePct, Util.h l.52–55
+  const addPctInt = (base: number, p: number): number => base + pct(base, p);           // AddPct on an int32, Util.h l.58–61
+  const rap = (): number => {
+    const hvw = o.auras.concat(owner.auras.map((a) => a.spell)).some((id) => { const r = recordOf(id); return r?.family === 9 && r.icon === 3647 && r.effects.some((e) => e.i === 0 && AURA_EFFECTS.has(e.effect) && e.aura === MOD_ATTACK_POWER_OF_STAT_PERCENT); });
+    if (hvw) throw new Error(`${owner.name}: Hunter vs. Wild's attack power of stamina in the pet's share (HUN l.219–221) is not built`);
+    return Math.max(0, Math.trunc(totalAttackPower({ attackPowerFields: o.rangedAttackPowerFields })));
+  };
+  switch (spell) {
+    case 34902: {
+      const sp = addPct(f(12.87), wildHunt[1]);                                                 // AddPct(float modifier, …)
+      return [pct(Math.max(0, ownerStamina(owner)), addPctInt(45, wildHunt[0])), pct(rap(), addPctInt(22, wildHunt[1])), Math.trunc(f(f(rap() * sp) / 100))];
+    }
+    case 34903: case 34904: {
+      const record = recordOf(spell)!;
+      return record.effects.map((e) => (e.misc === 1 ? pct(Math.max(0, o.armor), 35) : 0));
+    }
+    case 61017: {
+      const ratio = (max: number) => Math.trunc(f(f(f(o.rangedHit) / 8) * max));               // CalculatePercent(hit, 8, max), SG l.526–529
+      return [ratio(8), ratio(17), ratio(26)];
+    }
+    default: throw new Error(`spell ${spell}: not a pet scaling aura`);
+  }
+}
+
+/** The pet's current scaling amounts (ai.petScaling, by spell), set at the summon and at each periodic recalculation. */
+export const scalingOf = (pet: Unit): Record<number, number[]> => {
+  const s = pet.ai.petScaling as Record<number, number[]> | undefined;
+  if (!s) throw new Error(`${pet.name}: no scaling amounts (pet.ts summonPet)`);
+  return s;
+};
+
+/**
+ * GetDummyAuraEffect(SPELLFAMILY_PET, 3748, EFFECT_0/1): Wild Hunt's two amounts on the pet, or 0 without it (HUN l.198–200, l.214–216).
+ * After SIC l.624–631 both effects are APPLY_AURA DUMMY.
+ */
+export function wildHuntOf(data: PetData): [number, number] {
+  const id = petPassives(data).find((s) => { const r = recordOf(s); return r?.family === 17 && r.icon === 3748; });
+  if (id === undefined) return [0, 0];
+  const r = recordOf(id)!;
+  const amount = (i: number) => { const e = r.effects.find((x) => x.i === i); if (!e || e.aura !== AURA.DUMMY) throw new Error(`Wild Hunt ${id} effect ${i}: not a DUMMY aura (SIC l.624–631)`); return e.points; };
+  return [amount(0), amount(1)];
+}
+
+/** Each scaling aura's amounts now, from the owner (AuraEffect::CalculateAmount at the apply: pet.ts summonPet). */
+export function initialScaling(pet: Unit, owner: Unit): Record<number, number[]> {
+  const data = petKindOf(pet), wildHunt = wildHuntOf(data);
+  const out: Record<number, number[]> = {};
+  for (const id of petPassives(data)) if (PET_SCALING[id] !== undefined) out[id] = scalingAmounts(pet, owner, id, wildHunt);
+  return out;
+}
+
+/** One aura effect the sheet's formulas read. */
+interface Eff { spell: number; i: number; aura: number; amount: number; misc: number; miscB: number }
+
+/**
+ * The pet's sheet: its passives' effects (their amounts: the DBC's, after the owner's spell mods, Unit::ApplyEffectModifiers on the spell
+ * mod owner, U l.11396–11414; the scaling auras' from `ai.petScaling`) and its held runner auras' effects, then the Guardian formulas.
+ */
+export function petSheet(_world: World, pet: Unit, owner: Unit): Sheet {
+  const data = petKindOf(pet);
+  if (!pet.ai.petScaling) pet.ai.petScaling = initialScaling(pet, owner);
+  const scaling = scalingOf(pet);
+  const ownerMods = owner.sheet?.spellMods ?? [];
+  const passives = petPassives(data);
+  const own: Eff[] = [];
+  for (const id of passives) {
+    const r = recordOf(id);
+    if (!r) throw new Error(`pet passive ${id}: no record (tools/character-data.ts pets)`);
+    for (const e of r.effects) {
+      if (!AURA_EFFECTS.has(e.effect) || !e.aura) continue;
+      const scaled = scaling[id]?.[e.i];
+      // ApplyEffectModifiers (U l.11396–11414): ALL_EFFECTS, then the effect's own op, on the owner's mods (the pet's spell mod owner).
+      const modded = (v: number) => Math.trunc(spellMod(r, [3, 12, 23][e.i] ?? -1, spellMod(r, 8, v, ownerMods, (x) => x), ownerMods, (x) => x));
+      own.push({ spell: id, i: e.i, aura: e.aura, amount: scaled ?? modded(e.points), misc: e.misc, miscB: e.miscB });
+    }
+  }
+  const held: Eff[] = [];
+  const folded: { spell: number; mask: number; amounts: Record<number, number> }[] = [];
+  for (const a of petHeld(pet)) {
+    const mask = petFoldMask(a);
+    if (!mask) continue;
+    const amounts: Record<number, number> = {};
+    for (const e of recordOf(a.spell)!.effects) if (mask & (1 << e.i)) { amounts[e.i] = heldAmount(a, e); held.push({ spell: a.spell, i: e.i, aura: e.aura, amount: amounts[e.i]!, misc: e.misc, miscB: e.miscB }); }
+    folded.push({ spell: a.spell, mask, amounts });
+  }
+  const all = [...own, ...held];
+  const of = (aura: number, when: (e: Eff) => boolean = () => true) => all.filter((e) => e.aura === aura && when(e));
+  // GetTotalAuraModifier / GetTotalAuraMultiplier (U l.5998–6051) as character/sheet.ts reads them (rule 3's groups: stacking.ts).
+  const sum = (aura: number, when?: (e: Eff) => boolean) => totalModifier(of(aura, when));
+  // The pct groups as ApplyStatPctModifier builds them (U l.11645–11667): AddPct of each float, in order.
+  const product = (aura: number, when?: (e: Eff) => boolean) => totalMultiplier(of(aura, when), (m, a) => addPct(m, a));
+
+  // ---- stats: Unit::GetTotalStatValue (create + BASE_VALUE) × BASE_PCT + TOTAL_VALUE, × TOTAL_PCT; Guardian::UpdateStats SetStat(int32) ----
+  const create = data.levelStats.stats;
+  const stats = create.map((c, i) => {
+    const total = sum(AURA.MOD_STAT, (e) => e.misc < 0 || e.misc === i);
+    const basePct = product(AURA.MOD_PERCENT_STAT, (e) => e.misc === -1 || e.misc === i);
+    const totalPct = product(AURA.MOD_TOTAL_STAT_PERCENTAGE, (e) => e.misc === -1 || e.misc === i);
+    return Math.trunc(f(f(f(f(c) * basePct) + total) * totalPct));
+  });
+  // ---- health: Guardian::UpdateMaxHealth (SS l.1239–1283), multiplicator 10 for a hunter pet ----
+  const healthTotalPct = product(AURA.MOD_INCREASE_HEALTH_PERCENT);
+  const fromStamina = f(Math.max(stats[2]! - create[2]!, 0) * 10);
+  const maxHealth = Math.trunc(f(f(f(data.levelStats.health) + f(sum(AURA.MOD_INCREASE_HEALTH) + fromStamina)) * healthTotalPct));
+  // ---- armour: Guardian::UpdateArmor (SS l.1229–1237): pet_levelstats' armour (PET l.1170–1171) × BASE_PCT + agility × 2 + TOTAL_VALUE, × TOTAL_PCT ----
+  const physical = (e: Eff) => (e.misc & 1) !== 0;
+  const armorBasePct = product(AURA.MOD_BASE_RESISTANCE_PCT, physical);
+  const armorTotal = sum(AURA.MOD_RESISTANCE, physical);
+  const armorTotalPct = product(AURA.MOD_RESISTANCE_PCT, physical);
+  const armor = Math.trunc(f(f(f(f(f(data.levelStats.armor) * armorBasePct) + f(Math.max(stats[1]! - create[1]!, 0) * 2)) + armorTotal) * armorTotalPct));
+  // ---- attack power: Guardian::UpdateAttackPowerAndDamage (SS l.1319–1350): BASE_VALUE 2 × str − 20; mods TOTAL_VALUE; multiplier TOTAL_PCT − 1 ----
+  const apBase = Math.trunc(f(2 * stats[0]! - 20));
+  const apMods = Math.trunc(sum(AURA.MOD_ATTACK_POWER));
+  const apMultiplier = f(product(MOD_ATTACK_POWER_PCT) - 1);
+  const attackPowerFields = { base: apBase, mods: apMods, multiplier: apMultiplier };
+  const attackPower = Math.trunc(totalAttackPower({ attackPowerFields }));
+  // ---- the main hand: UpdateAllDamagePctDoneMods (U l.11808–11844): the physical MOD_DAMAGE_PERCENT_DONE product is UNIT_MOD_DAMAGE_MAINHAND's TOTAL_PCT ----
+  const totalPct = product(AURA.MOD_DAMAGE_PERCENT_DONE, physical);
+  // UpdateDamageDoneMods (U l.11772–11800): the physical MOD_DAMAGE_DONE is UNIT_MOD_DAMAGE_MAINHAND's TOTAL_VALUE.
+  const totalValue = sum(AURA.MOD_DAMAGE_DONE, physical);
+  // MOD_ATTACKSPEED (HandleModAttackSpeed SAE l.4830–4839 → ApplyAttackTimePercentMod(BASE_ATTACK) U l.13134–13151): field and percent alike.
+  let field = f(data.attackTime), speedPct = f(1);
+  for (const e of of(AURA.MOD_ATTACKSPEED)) {
+    if (!e.amount) continue;
+    const k = e.amount > 0 ? f(100 / f(100 + e.amount)) : f(f(100 - e.amount) / 100);
+    field = f(field * k); speedPct = f(speedPct * k);
+  }
+  const mainHand = petWeapon(data, attackPowerFields, totalValue, totalPct, field, speedPct);
+  // ---- hit, expertise, crit (creature readers: HandleModHitChance SAE l.4687–4704 non-player m_modMeleeHitChance; MOD_EXPERTISE read
+  // as GetTotalAuraModifier × 25 at the roll, U l.3059; GetUnitCriticalChance U l.3635–3690: 5 + MOD_WEAPON_CRIT_PERCENT + MOD_CRIT_PCT) ----
+  // These read the passives only: melee.ts adds the held auras of these types itself (meleeHitOf, playerCritPercentage, expertiseOf).
+  const meleeHit = sum(AURA.MOD_HIT_CHANCE);
+  const spellHit = sum(AURA.MOD_SPELL_HIT_CHANCE);
+  const expertise = sum(MOD_EXPERTISE);
+  const meleeCrit = f(f(5 + sum(AURA.MOD_WEAPON_CRIT_PERCENT)) + sum(MOD_CRIT_PCT));
+  // ---- spell damage: SpellBaseDamageBonusDone (U l.8847–8879) of a non-player: the MOD_DAMAGE_DONE auras of the school (34902 e2: misc 126,
+  // the magic schools); `spellPower` is that magic-school amount ----
+  const spellPower = sum(AURA.MOD_DAMAGE_DONE, (e) => (e.misc & 126) === 126);
+  // ---- avoidance as a victim (U l.3547–3633): dodge 5 + MOD_DODGE_PERCENT, parry MOD_PARRY_PERCENT (a beast, no humanoid's 5), block 5 + MOD_BLOCK_PERCENT ----
+  const dodge = Math.max(0, f(5 + sum(AURA.MOD_DODGE_PERCENT)));
+  const parry = Math.max(0, sum(AURA.MOD_PARRY_PERCENT));
+  const block = Math.max(0, f(5 + sum(AURA.MOD_BLOCK_PERCENT)));
+  const level = pet.level;
+  return {
+    cls: "pet", race: 0, spec: String(pet.ai.petKind), level, input: folded.length ? { ...PET_INPUT, held: folded } : PET_INPUT, form: 0, stats, maxHealth,
+    staminaParts: { create: create[2]!, base: 0, basePct: product(AURA.MOD_PERCENT_STAT, (e) => e.misc === -1 || e.misc === 2), total: sum(AURA.MOD_STAT, (e) => e.misc < 0 || e.misc === 2), totalPct: product(AURA.MOD_TOTAL_STAT_PERCENTAGE, (e) => e.misc === -1 || e.misc === 2) },
+    healthParts: { base: data.levelStats.health, classHp: 0, basePct: 1, total: sum(AURA.MOD_INCREASE_HEALTH), totalPct: healthTotalPct },
+    // A hunter pet has no mana (PET l.1162: focus); its focus is the runner's (CasterState).
+    maxMana: 0, armor,
+    attackPower, rangedAttackPower: 0, attackPowerFields, rangedAttackPowerFields: { base: 0, mods: 0, multiplier: 0 },
+    spellPower, healingPower: 0,
+    meleeCrit, rangedCrit: 0, spellCrit: 0, spellCritBySchool: [0, 0, 0, 0, 0, 0, 0],
+    meleeHit, rangedHit: 0, spellHit, meleeHaste: f(100 / speedPct) - 100, rangedHaste: 0, spellHaste: 0, expertise,
+    // GetDefenseSkillValue of a non-player: GetUnitMeleeSkill, level × 5 (U l.3532–3545).
+    defense: level * 5,
+    dodge, parry, block, realDodge: dodge, realParry: parry, missFromDefense: 0, blockValue: 0, resilience: 0,
+    attackerMeleeHit: sum(AURA.MOD_ATTACKER_MELEE_HIT_CHANCE),
+    mp5Casting: 0, mp5Resting: 0, ratings: [], physicalTaken: 1, magicTaken: 1,
+    auras: passives, auraEffects: own,
+    // A pet holds no spell mods (AuraEffect::ApplySpellMod SAE l.813–818: a player target only); its spells read its owner's (mods.ts).
+    spellMods: [], baseMana: 0, baseHealth: data.levelStats.health,
+    mainHand, offHand: null, ranged: null, meleeExpertise: [0, 0],
+    // GetWeaponSkillValue of a non-player: GetUnitMeleeSkill, level × 5 (U l.3707–3745).
+    weaponSkill: [level * 5, 0, 0], armorPenetration: 0, maxRunicPower: 0, weaponEnchantProcs: [], itemOnHitSpells: [],
+  };
+}
+
+/**
+ * The pet's BASE_ATTACK hand: Guardian::UpdateDamagePhysical (SS l.1352–1400): base_value = AP / 14 × GetAttackTime / 1000 (the unhasted
+ * time), ((base_value + the weapon's damage, PET l.1196–1197: level ∓ level / 4) × BASE_PCT 1 + TOTAL_VALUE 0) × TOTAL_PCT, in float;
+ * × 1.25 for a happy hunter pet (l.1376–1398; the trained pet is always happy). `minDamage`/`maxDamage` hold UNIT_FIELD_MINDAMAGE/MAXDAMAGE.
+ */
+function petWeapon(data: PetData, attackPowerFields: Sheet["attackPowerFields"], totalValue: number, totalPct: number, field: number, speedPct: number): Weapon {
+  const attackTime = Math.trunc(f(field / speedPct));
+  const base = f(f(totalAttackPower({ attackPowerFields }) / 14) * f(attackTime / 1000));
+  const end = (weapon: number) => { const v = f(f(f(f(base + weapon) * 1) + totalValue) * totalPct); return v < 0 || v > 1e7 ? 0 : v; };
+  let min = end(data.damage[0]);
+  const max = end(data.damage[1]);
+  if (min > max) min = max;
+  return {
+    entry: 0, min: data.damage[0], max: data.damage[1], delay: data.attackTime, school: 1, second: [0, 0], inventoryType: 0, subclass: 0,
+    totalValue, totalPct, speedPct, baseAttackTime: field, attackTime, swing: Math.trunc(f(attackTime * speedPct)),
+    minDamage: f(min * f(1.25)), maxDamage: f(max * f(1.25)), ammoDps: 0,
+  };
+}
+
+/**
+ * The sheet made again after its auras or the scaling changed (each handler's Update*, and HandlePeriodic HUN l.255–280): the health
+ * stays, cut to a new lower maximum (Unit::SetMaxHealth U l.12069–12105).
+ */
+export function refreshPetSheet(world: World, pet: Unit): void {
+  const owner = pet.owner === undefined ? undefined : world.units[pet.owner];
+  if (!owner) throw new Error(`${pet.name}: a pet sheet without its owner`);
+  pet.sheet = petSheet(world, pet, owner);
+  pet.maxHp = pet.sheet.maxHealth;
+  if (pet.hp > pet.maxHp) pet.hp = pet.maxHp;
+}
+
+/**
+ * A scaling aura's periodic recalculation (HandlePeriodic HUN l.255–280, SG l.580–584): its amounts from the owner now; the sheet again.
+ * pet.ts and the scripts call it at each tick.
+ */
+export function recalculateScaling(world: World, pet: Unit, spell: number): void {
+  const owner = pet.owner === undefined ? undefined : world.units[pet.owner];
+  if (!owner) throw new Error(`${pet.name}: a pet's scaling without its owner`);
+  scalingOf(pet)[spell] = scalingAmounts(pet, owner, spell, wildHuntOf(petKindOf(pet)));
+  refreshPetSheet(world, pet);
+}
+
+/** The pet's runner auras (with `since`). */
+export const petHeld = (pet: Unit): Aura[] => pet.auras.filter((a) => a.since !== undefined);
+
+/**
+ * The held aura types the pet's sheet folds (each handler recomputes the field: HandleAuraModStat, HandleAuraModResistance and its pct
+ * twins, HandleAuraModIncreaseHealth(Percent), HandleAuraModAttackPower(Percent), HandleModDamageDone and HandleModDamagePercentDone
+ * of the physical school). The other types stay out of the sheet: their readers add the held auras themselves (melee.ts, damage.ts).
+ * MOD_ATTACKSPEED held on a pet (its swing timer's rescale) is not built: an error.
+ */
+const PET_FOLDED: ReadonlySet<number> = new Set([AURA.MOD_STAT, AURA.MOD_PERCENT_STAT, AURA.MOD_TOTAL_STAT_PERCENTAGE, AURA.MOD_RESISTANCE, AURA.MOD_BASE_RESISTANCE_PCT,
+  AURA.MOD_RESISTANCE_PCT, AURA.MOD_INCREASE_HEALTH, AURA.MOD_INCREASE_HEALTH_PERCENT, AURA.MOD_ATTACK_POWER, MOD_ATTACK_POWER_PCT, AURA.MOD_DAMAGE_DONE, AURA.MOD_DAMAGE_PERCENT_DONE]);
+/** The effects of a pet's runner aura the sheet folds, as a bit mask by effect index. */
+export function petFoldMask(aura: Aura): number {
+  if (aura.since === undefined) return 0;
+  let mask = 0;
+  for (const e of recordOf(aura.spell)?.effects ?? []) {
+    if (!AURA_EFFECTS.has(e.effect)) continue;
+    if (e.aura === AURA.MOD_ATTACKSPEED) throw new Error(`aura ${aura.spell}: MOD_ATTACKSPEED held on a pet (its swing's rescale) is not built`);
+    if (!PET_FOLDED.has(e.aura)) continue;
+    if ((e.aura === AURA.MOD_DAMAGE_DONE || e.aura === AURA.MOD_DAMAGE_PERCENT_DONE) && (e.misc & 1) === 0) continue;
+    mask |= 1 << e.i;
+  }
+  return mask;
+}
+
+// A runner aura with folded effects came, went or restacked on a pet: its sheet again (held.ts refreshHeld's twin for a pet).
+auraHooks.on((world, unit, aura) => { if (unit.kind === "pet" && petFoldMask(aura)) refreshPetSheet(world, unit); });
+auraHooks.onRestack((world, unit, aura) => { if (unit.kind === "pet" && petFoldMask(aura)) refreshPetSheet(world, unit); });

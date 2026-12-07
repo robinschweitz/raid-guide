@@ -19,7 +19,7 @@
 
 import type { Unit, World } from "./types.ts";
 import { emit, inWorld } from "./world.ts";
-import { enableCaster, type Decider } from "./spells/runner.ts";
+import { enableCaster, enablePet, type Decider } from "./spells/runner.ts";
 import { casterView, type CasterPart, type CasterView } from "./spells/view.ts";
 import { decide, withJudgement, type Decision, type EntryTarget, type Hold, type ResolvedEntry, type ResolvedRotation, type ViewOf } from "./rotation.ts";
 import { DEFAULT_JUDGEMENT, JUDGEMENT_DEBUFFS } from "./character/providers.ts";
@@ -30,6 +30,9 @@ import { readingAuras } from "./spells/mods.ts";
 import { isAreaSpell } from "./spells/cast.ts";
 import { overThreat } from "./threatHold.ts";
 import { cureTarget, groupHealth, healProfileOf, healTarget, poolHealth, poolOfUnit, shieldTarget } from "./healTarget.ts";
+import { SPECS } from "./character/specs.ts";
+import { petOf, summonPet } from "./pet.ts";
+import { petDecider } from "./petAI.ts";
 
 /**
  * What a caster bot aims at this step, or why it holds (written by bots.ts). `heal`: a healer that fights; its entries name their
@@ -49,14 +52,21 @@ export function enableCasters(world: World, rotations: Readonly<Record<string, R
     const rotation = rotations[`${unit.cls}:${unit.role}`];
     if (!rotation) continue;
     enableCaster(unit, world.time, world);
+    // A hunter's pet is out at the pull (mod-playerbots' InitPet summons it, PB PlayerbotFactory.cpp l.1496–1627) and on the runner (S8a2
+    // Task 7): its AI is petAI.ts's, its decider petDecider (casterDecider below).
+    const petKind = SPECS[`${unit.cls}:${unit.role}`]?.pet;
+    if (petKind && !petOf(world, unit)) enablePet(world, summonPet(world, unit, petKind, world.time), world.time);
     const judgement = JUDGEMENT_DEBUFFS[world.playbook?.buffs?.judgements?.[unit.name] ?? DEFAULT_JUDGEMENT].judgement;
     unit.ai.rotation = structuredClone(withJudgement(rotation, judgement));
     setAim(unit, { hold: "fight" });
   }
 }
 
-/** The runner's decider for an enabled bot: its hold, else its rotation's decision over its view; each noted in the stream. */
-export const casterDecider: Decider = (world, unit, at) => decideFor(world, unit, at, false);
+/**
+ * The runner's decider for an enabled bot: its hold, else its rotation's decision over its view; each noted in the stream. A pet's is its
+ * AI's autocast (petAI.ts petDecider, S8a2 Task 7).
+ */
+export const casterDecider: Decider = (world, unit, at) => (unit.kind === "pet" ? petDecider(world, unit, at) : decideFor(world, unit, at, false));
 
 /**
  * The runner's ask during the GCD (runner.ts spellRunner's offGcd): the same decision over the same view, in which the GCD's
@@ -67,7 +77,7 @@ export const casterDecider: Decider = (world, unit, at) => decideFor(world, unit
  * Strike, Blood Tap and Empower Rune Weapon (category 0) pass during the GCD. Only a cast is noted: an ask that chooses nothing
  * writes no decision event (the waiting trace stays the GCD's end's).
  */
-export const casterOffGcdDecider: Decider = (world, unit, at) => decideFor(world, unit, at, true);
+export const casterOffGcdDecider: Decider = (world, unit, at) => (unit.kind === "pet" ? null : decideFor(world, unit, at, true));
 
 function decideFor(world: World, unit: Unit, at: number, duringGcd: boolean): ReturnType<Decider> {
   const rotation = unit.ai.rotation as ResolvedRotation | undefined;

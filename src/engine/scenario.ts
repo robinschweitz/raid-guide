@@ -5,7 +5,7 @@ import { addUnit, createWorld, emit, inWorld, type System } from "./world.ts";
 import type { Unit, World } from "./types.ts";
 import { entranceOf, type Playbook } from "./playbook.ts";
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
-import { addThreat, expireAuras, threatUpdates } from "./combat.ts";
+import { addThreat, ENGAGE, expireAuras, threatUpdates } from "./combat.ts";
 import { movementWith } from "./movement.ts";
 import { bossOf } from "./bosses/index.ts";
 import { startOf, type BossModule } from "./boss.ts";
@@ -27,6 +27,7 @@ import { moduleDamageSchools } from "./combat.ts";
 import { sheetMemo } from "./character/sheet.ts";
 import { receivedInput } from "./character/received.ts";
 import { lookFor } from "../training/Looks.ts";
+import { petAI } from "./petAI.ts";
 
 /** A run's start: "pull" (the engine's) or one of the boss module's starts. */
 export type Start = string;
@@ -76,7 +77,8 @@ const starter: System = (world) => {
   const taunt = TAUNT[puller.cls ?? ""];
   if (run.start === "pull" && taunt !== undefined) emit(world, { e: "spell", unit: puller.id, spell: taunt, target: b.id });
   bossOf(world.boss!).engage(world, b, puller);
-  addThreat(b, puller, 1000);
+  // The pull's taunt ignores redirects (MatchUnitThreatToHighestThreat TM l.531).
+  addThreat(b, puller, 1000, ENGAGE);
 };
 
 /**
@@ -84,10 +86,11 @@ const starter: System = (world) => {
  * as Creature::Update has it (Creature.cpp l.793, l.899); the boss's AI before the bots, his effects after the spell runner. The
  * spell runner (S1, src/engine/spells/runner.ts) comes before expireAuras, so a DoT's last tick lands
  * before its aura ends; its decider is casters.ts casterDecider, for the bots buildScenario enables. The raid's buffs (raidBuffs.ts,
- * S5a3) map after the runner, as an aura's UpdateTargetMap runs in its owner's update.
+ * S5a3) map after the runner, as an aura's UpdateTargetMap runs in its owner's update. The pets' AI (petAI.ts, S8a2 Task 6) after the
+ * runner: an owner's cast sends his pet at once (OwnerAttacked); without pets it does nothing.
  */
 export const systemsFor = (module: BossModule): readonly System[] =>
-  [starter, director, threatUpdates, ...module.systems.ai, bots, spellRunner(casterDecider, casterOffGcdDecider), raidBuffs, ...module.systems.effects, expireAuras, movementWith(module.room.ground)];
+  [starter, director, threatUpdates, ...module.systems.ai, bots, spellRunner(casterDecider, casterOffGcdDecider), petAI, raidBuffs, ...module.systems.effects, expireAuras, movementWith(module.room.ground)];
 
 export function buildScenario(options: ScenarioOptions): { world: World; systems: readonly System[] } {
   const world = createWorld({ seed: options.seed, difficulty: options.difficulty });

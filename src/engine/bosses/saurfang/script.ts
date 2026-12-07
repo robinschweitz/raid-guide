@@ -10,8 +10,9 @@ import { isHeroic } from "../../types.ts";
 import { schedule, due, type Timer } from "../../timers.ts";
 import { next, pick, range } from "../../rng.ts";
 import { dist, offset, type Vec } from "../../geometry.ts";
-import { addAura, addThreat, aggroRange, dealDamage, hasAura, heal, strike, throughArmor, victim } from "../../combat.ts";
+import { addAura, addThreat, ENGAGE, aggroRange, dealDamage, hasAura, heal, strike, throughArmor, victim } from "../../combat.ts";
 import { endCast, melee, startCast, updateVictim } from "../../creature.ts";
+import { raidUnits, zoneUnits } from "../../pet.ts";
 import { ground } from "./ground.ts";
 
 export const SAURFANG = {
@@ -90,6 +91,12 @@ interface HisState {
 
 const his = (boss: Unit): HisState => boss.ai as unknown as HisState;
 const players = (world: World): Unit[] => inWorld(world).filter((u) => u.kind === "player" && u.alive);
+/**
+ * The living units his area spells reach and his aggro sees (S8a2 Task 5): the raid's players and their pets (pet.ts raidUnits). Blood
+ * Nova's target (TARGET_UNIT_SRC_AREA_ENEMY, l.1805–1858) and its hit, Boiling Blood's (the same area less his victim, l.1862–1890). The
+ * Mark (SelectTarget(Random, 0, 0, true, …) l.563: playerOnly) and the beasts' first target (l.421–428, l.453) stay players.
+ */
+const units = (world: World): Unit[] => raidUnits(world).filter((u) => u.alive);
 const floor = (x: number, y: number, z: number): number => ground(x, y, z) ?? z;
 
 export function spawnSaurfang(world: World, at: Vec = SAURFANG.home, facing: number = SAURFANG.facing): Unit {
@@ -107,8 +114,8 @@ export function engage(world: World, boss: Unit, by: Unit): void {
   if (ai.engaged) return;
   ai.engaged = true;
   world.combatStart = world.time;
-  addThreat(boss, by, 1);
-  for (const p of players(world)) addThreat(boss, p, 0); // DoZoneInCombat
+  addThreat(boss, by, 1, ENGAGE);
+  for (const p of zoneUnits(world)) addThreat(boss, p, 0); // DoZoneInCombat (l.387; CAI l.142–158: each player, then its pet)
   const t = world.time, rng = world.rng;
   schedule(ai.timers, rng, t, EVENT_SUMMON_BLOOD_BEAST, 30000);
   schedule(ai.timers, rng, t, EVENT_BERSERK, isHeroic(world) ? 360000 : 480000);
@@ -146,9 +153,12 @@ function hit(world: World, boss: Unit, target: Unit, spell: number, amount: numb
   gainPower(boss, power);
 }
 
-/** SelectTarget(Random, 0, 0, true, false): a random living player who is not his victim. */
-function nonTank(world: World, boss: Unit, exclude: (u: Unit) => boolean = () => false): Unit | null {
-  const list = players(world).filter((p) => p.id !== boss.target && boss.threat[p.id] !== undefined && !exclude(p));
+/**
+ * SelectTarget(Random, 0, 0, true, false): a random living player who is not his victim; with `pool` units (S8a2 Task 5), Boiling Blood's
+ * area targets less his victim (l.1862–1890), pets too.
+ */
+function nonTank(world: World, boss: Unit, exclude: (u: Unit) => boolean = () => false, pool: (world: World) => Unit[] = players): Unit | null {
+  const list = pool(world).filter((p) => p.id !== boss.target && boss.threat[p.id] !== undefined && !exclude(p));
   return list.length ? pick(world.rng, list) : null;
 }
 
@@ -170,7 +180,7 @@ function markTarget(world: World, boss: Unit): Unit | null {
  * one at random.
  */
 function novaTarget(world: World, boss: Unit): Unit | null {
-  const list = players(world).sort((a, b) => dist(b.pos, boss.pos) - dist(a.pos, boss.pos) || a.id - b.id);
+  const list = units(world).sort((a, b) => dist(b.pos, boss.pos) - dist(a.pos, boss.pos) || a.id - b.id);
   let atRange = list.findIndex((p) => dist(p.pos, boss.pos) < 12);
   if (atRange < 0) atRange = list.length;
   const count = Math.max(atRange, Math.min(list.length, 4));
@@ -191,9 +201,9 @@ function summonBeasts(world: World, boss: Unit): void {
       ai: { script: "beast", rootedUntil: world.time + 1500 },
     });
     addAura(world, beast, S.resistantSkin, Infinity, beast);
-    for (const p of players(world)) addThreat(beast, p, 0); // DoZoneInCombat
+    for (const p of zoneUnits(world)) addThreat(beast, p, 0); // DoZoneInCombat (CAI l.142–158)
     const first = nonTank(world, boss);
-    if (first) addThreat(beast, first, 1); // [I] AttackStart's target a point ahead, so the list's ties do not pick another
+    if (first) addThreat(beast, first, 1, ENGAGE); // [I] AttackStart's target a point ahead, so the list's ties do not pick another
   }
   emit(world, { e: "say", unit: boss.id, text: SAURFANG.texts.bloodBeasts });
 }
@@ -221,7 +231,7 @@ function execute(world: World, boss: Unit, event: number): void {
       break;
     }
     case EVENT_BOILING_BLOOD: { // l.498–501, spell_deathbringer_boiling_blood l.1862–1890: one in 10-player, not his victim
-      const target = nonTank(world, boss);
+      const target = nonTank(world, boss, () => false, units);
       if (target) {
         emit(world, { e: "spell", unit: boss.id, spell: S.boilingBlood, target: target.id });
         addAura(world, target, S.boilingBlood, 15000, boss);
@@ -246,7 +256,7 @@ function finishCast(world: World, boss: Unit, spell: number, targetId: number | 
     emit(world, { e: "spell", unit: boss.id, spell: S.bloodNova, target: target.id });
     const amount = his_(boss, range(world.rng, 7600, 8400));
     // Physical (SchoolMask 1): through each one's armour.
-    for (const p of players(world)) if (dist(p.pos, target.pos) <= 12) hit(world, boss, p, S.bloodNova, throughArmor(p, boss.level, amount), 2);
+    for (const p of units(world)) if (dist(p.pos, target.pos) <= 12) hit(world, boss, p, S.bloodNova, throughArmor(p, boss.level, amount), 2);
   } else if (spell === S.markOfTheFallenChampion) {
     addAura(world, target, S.markOfTheFallenChampion, Infinity, boss);
     emit(world, { e: "say", unit: boss.id, text: SAURFANG.texts.mark });
@@ -302,7 +312,7 @@ export const saurfangAI: System = (world) => {
     if (!ai.engaged) {
       if (!world.run || world.run.counting) continue;
       const attacker = victim(world, boss);
-      const near = players(world).find((p) => dist(p.pos, boss.pos) <= aggroRange(boss, p));
+      const near = units(world).find((p) => dist(p.pos, boss.pos) <= aggroRange(boss, p));
       const by = attacker !== null ? world.units[attacker]! : near;
       if (!by) continue;
       engage(world, boss, by);

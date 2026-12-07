@@ -24,7 +24,7 @@ import type { Vec } from "../../geometry.ts";
 import type { System } from "../../world.ts";
 import type { DamageExtra } from "../../combat.ts";
 import { addUnit, emit } from "../../world.ts";
-import { addThreat } from "../../combat.ts";
+import { addThreat, ENGAGE } from "../../combat.ts";
 import { marrowgar } from "../marrowgar/index.ts";
 import texts from "./texts.json" with { type: "json" };
 
@@ -59,7 +59,7 @@ function engage(world: World, dummy: Unit, by: Unit): void {
   dummy.ai["engaged"] = true;
   dummy.ai["combatTimers"] = { [by.id]: world.time + COMBAT_TIMER };
   world.combatStart = world.time;
-  addThreat(dummy, by, 1);
+  addThreat(dummy, by, 1, ENGAGE);
   emit(world, { e: "combat", on: true });
 }
 

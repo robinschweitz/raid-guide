@@ -623,6 +623,6 @@ export const bots: System = (world) => {
     if (!isAttackable(world, target)) continue;
     const swapsByThreat = b.tauntImmune === true && rulesOf(world, module).some(({ rule, def }) => def.rule === "taunt-at-stacks" && rule.slots.includes(run.slotOf[bot.id] ?? ""));
     const threatFactor = target === b && bot.role === "tank" && bot.id !== run.mainTank && !swapsByThreat ? 1 : model.threat;
-    addDamageThreat(target, bot, amount * threatFactor);
+    addDamageThreat(world, target, bot, amount * threatFactor);
   }
 };

@@ -58,6 +58,8 @@ function heldHealth(unit: Unit): number {
  * stamina aura the sheet already holds as a passive (it would count twice).
  */
 function staminaAura(unit: Unit, aura: Aura): boolean {
+  // A pet's sheet folds its held stamina (character/petSheet.ts, S8a2).
+  if (unit.kind === "pet") return false;
   const effects = modStats(aura);
   if (!effects.length) return false;
   for (const e of effects)

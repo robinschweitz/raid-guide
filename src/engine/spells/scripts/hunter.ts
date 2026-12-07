@@ -10,6 +10,7 @@ import { EFFECT, recordOf, spellInfo } from "../data.ts";
 import { casterState } from "../state.ts";
 import { addPct, auraEffectsOf } from "../mods.ts";
 import { castTriggered } from "../cast.ts";
+import { ownerAttacked } from "../../petAI.ts";
 import { damageTaken } from "../damage.ts";
 import { getAttackTime } from "../swing.ts";
 import { maxTicks, recalculateEffect, refreshDuration } from "../auras.ts";
@@ -154,5 +155,20 @@ spellScripts["spell_hun_chimera_shot"] = {
       recalculateEffect(world, target, sting, 0, at);
       castTriggered(world, caster, target, CHIMERA_SHOT_SERPENT, at, { amounts: { 0: bp } });
     },
+  },
+};
+
+/**
+ * spell_hun_volley_trigger (HUN l.1165–1212; Volley's tick 58433, S8a2 Task 13): its OnObjectAreaTargetSelect of effect 0 keeps the list and
+ * takes its first unit (l.1169–1177); AfterCast sends each living creature the hunter controls at it (PetAI::OwnerAttacked, l.1179–1202).
+ * Nothing without a target or for a caster that is not a player.
+ */
+spellScripts["spell_hun_volley_trigger"] = {
+  casts: SCRIPT_CASTS.spell_hun_volley_trigger,
+  afterCast: (world, caster, _spell, targets, at) => {
+    const first = targets[0];
+    if (!first || caster.kind !== "player") return;
+    const pet = caster.pet !== undefined ? world.units[caster.pet] : undefined;
+    if (pet?.alive) ownerAttacked(world, caster, first, at);
   },
 };

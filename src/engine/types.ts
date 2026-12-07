@@ -76,7 +76,7 @@ export interface Aura {
   periodic?: Periodic;
   /**
    * An area aura's application on a unit other than its owner (UnitAura::FillTargetMap SA l.2926–2985, spells/areaAura.ts): the owner's
-   * unit id. The entry carries only the spell's area effects (35, 65; an APPLY_AURA effect goes to the owner alone, SA l.2933–2937) with
+   * unit id. The entry carries only the spell's area effects (35, 65, 119; an APPLY_AURA effect goes to the owner alone, SA l.2933–2937) with
    * the owner's amounts, and goes with the owner's target map.
    */
   area?: number;
@@ -93,7 +93,13 @@ export type Move =
   | { kind: "point"; to: Vec; z?: number; speed: number; id: number }
   /** Chasing a unit; `moving` once it has set off (AzerothCore starts beyond melee range and stops at
    * the cut), `to` the target position its current path heads for. */
-  | { kind: "chase"; target: number; moving: boolean; to?: Vec };
+  | { kind: "chase"; target: number; moving: boolean; to?: Vec;
+    /** ChaseAngle (MotionMaster.h l.123–133): the angle from the target's facing to stand at, and its tolerance (a pet's π ± π/4, PetAI::StartChase
+     * PAI l.663–674); `from` the target position the angled path was made for. */
+    angle?: { rel: number; tol: number }; from?: Vec }
+  /** FollowMovementGenerator (TMG l.566–750): `dist` from the target past the follower's combat reach at the target's facing + `angle`;
+   * `to` the spot its current path heads for, `from` the target position it was made for. */
+  | { kind: "follow"; target: number; dist: number; angle: number; to?: Vec; from?: Vec };
 
 export interface Unit {
   /** Its index in world.units; also the stream's unit id. */
@@ -173,6 +179,18 @@ export interface Unit {
   received?: Received[];
   /** Its own random stream for its own rolls (rng.ts unitRng), made on first use. */
   rng?: Rng;
+  /**
+   * A pet's owner (Unit::GetOwnerGUID, S8a2 pet.ts): the player whose Guardian it is (kind "pet"); its spell mods are the owner's
+   * (Unit::GetSpellModOwner U l.12636–12650), its party the owner's. Absent for every other unit.
+   */
+  owner?: number;
+  /** A player's pet (Player::GetPet; pet.ts summonPet): its unit id, while it is out; absent without one. */
+  pet?: number;
+  /**
+   * ThreatManager::_redirectRegistry of the unit (TM l.843–870; S8a2 Task 11: Misdirection's EffectRedirectThreat SE l.6232–6243): by spell,
+   * the unit whose threat row takes `pct` % of the threat this unit causes (combat.ts addThreat). Absent without one.
+   */
+  redirects?: { spell: number; target: number; pct: number }[];
   /** Its AI's own state (timers, flags, the director's order), plain data. */
   ai: { timers?: Timer[]; [key: string]: unknown };
 }

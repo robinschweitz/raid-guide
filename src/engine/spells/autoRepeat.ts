@@ -52,6 +52,9 @@ export function autoShotDue(world: World, unit: Unit, state: CasterState): numbe
   const a = state.autoRepeat;
   if (!a || !unit.alive || !world.units[a.target]) return null;
   let at = state.melee.ranged;
+  // A timer standing still under a channel (swing.ts holdRangedTimer) reaches 0 only after the channel: it is due then (releaseRangedTimer).
+  const held = state.melee.rangedHeld;
+  if (held !== undefined && at > held) return null;
   const blocked = blockedUntil(state);
   if (blocked !== null) { a.firstCast = true; at = Math.max(at, blocked); }
   if (a.retryAt !== null) at = Math.max(at, a.retryAt);
@@ -74,4 +77,6 @@ export function runAutoShot(world: World, unit: Unit, state: CasterState, at: nu
   // The timer resets right after the new Spell's prepare (l.3869–3873); the shot's own damage does not read it.
   castTriggered(world, unit, world.units[a.target]!, a.spell, at);
   state.melee.ranged = at + swingTime(unit, 2);
+  // A shot under a channel that holds the timer (it was ready when the hold began): the new timer stands still from now.
+  if (state.melee.rangedHeld !== undefined) state.melee.rangedHeld = at;
 }

@@ -16,6 +16,8 @@ import { range } from "./rng.ts";
 import { meleeOutcome, type MeleeOutcome } from "./spells/meleeTable.ts";
 import { avoidanceSheet } from "./spells/avoidance.ts";
 import { withinMeleeRange } from "./spells/reach.ts";
+import { controlledByPlayer, removePet } from "./pet.ts";
+import { isPeriodicDamage, moduleAoeAtPet } from "./spells/aoe.ts";
 
 /** Unit::GetMeleeRange: the sum of the combat reaches plus 4/3, at least NOMINAL_MELEE_RANGE (5 yd). */
 export const meleeRange = (a: Unit, b: Unit): number => Math.max(a.combatReach + b.combatReach + 4 / 3, 5);
@@ -103,7 +105,9 @@ export function rollMelee(world: World, attacker: Unit, victim: Unit): MeleeOutc
  */
 export function strike(world: World, attacker: Unit, victim: Unit, amount: number, spell = 0, opts: HitOpts = {}): MeleeOutcome {
   if (attacker.kind !== "player") {
-    if (victim.kind !== "player") throw new Error(`${attacker.name}'s melee at ${victim.name}: a creature's melee at a creature is not built`);
+    // A creature's melee at a player, or at a player's pet (S8a2 Task 5: melee.ts creatureTable reads a pet as the creature it is).
+    if (victim.kind !== "player" && victim.kind !== "pet") throw new Error(`${attacker.name}'s melee at ${victim.name}: a creature's melee at a creature is not built`);
+    if (victim.kind === "pet" && !victim.sheet) throw new Error(`${victim.name}: a pet without a sheet`);
     if (victim.sheet) {
       const swingHook = takenHooks.swing, spellHook = takenHooks.meleeSpell;
       if (!swingHook || !spellHook) throw new Error(`${attacker.name}'s melee at ${victim.name} without runner.ts loaded (spells/hooks.ts takenHooks.swing and meleeSpell are not set)`);
@@ -131,13 +135,46 @@ function threatFactor(unit: Unit): number {
 }
 
 /**
+ * The engage's options: Unit::EngageWithTarget's AddThreat(who, 0, nullptr, true, true) ignores redirects (U l.7334–7341; S8a2 Task 11). The
+ * engine's engage adds 1 (the boss scripts' pull, the dummy's; scenario.ts's pull taunt adds 1000) with the unit's modifiers, as before;
+ * only the redirect is left out, so a hunter's Misdirection at the pull does not move the engage.
+ */
+export const ENGAGE = { ignoreRedirects: true } as const;
+
+/**
  * Threat on a creature's list. `ignoreModifiers` is ThreatManager::AddThreat's (TM l.392, l.427): the amount as given,
  * without the unit's threat factor (ForwardThreatForAssistingMe from EnergizeBySpell, U l.8203).
+ * `ignoreRedirects` too (TM l.439–463; S8a2 Task 11): otherwise a positive amount after the modifiers is shared out by the unit's
+ * redirects (Unit.redirects, UpdateRedirectInfo TM l.947–963: in registration order, each capped at what is left of 100 %): each target
+ * still in the world (ObjectAccessor::GetUnit) gets CalculatePct(the amount, pct) on this creature's list through a nested AddThreat with
+ * both flags, a dead one nothing (SetInCombatWith fails, TM l.465–467), and the share leaves the unit's amount either way. The world is
+ * needed only then (`world`): a redirect reached without it is an error. Two redirect spells at once are not built (_redirectRegistry is
+ * an unordered map: their order would be the server's).
  */
-export function addThreat(creature: Unit, unit: Unit, amount: number, opts: { ignoreModifiers?: boolean } = {}): void {
+export function addThreat(creature: Unit, unit: Unit, amount: number, opts: { ignoreModifiers?: boolean; ignoreRedirects?: boolean; world?: World } = {}): void {
   // ThreatReference::_baseAmount is a float, and each add a float sum (TM l.51–55; ThreatManager.h l.314).
   const f = Math.fround;
-  creature.threat[unit.id] = f(f(creature.threat[unit.id] ?? 0) + f(opts.ignoreModifiers ? amount : amount * threatFactor(unit)));
+  let value = f(opts.ignoreModifiers ? amount : amount * threatFactor(unit));
+  if (!opts.ignoreRedirects && value > 0 && unit.redirects?.length) {
+    const world = opts.world;
+    if (!world) throw new Error(`${unit.name}'s threat on ${creature.name} with a redirect (TM l.439–463) reached addThreat without the world`);
+    if (new Set(unit.redirects.map((r) => r.spell)).size > 1) throw new Error(`${unit.name}: two redirect spells at once (an unordered registry, TM l.947–963) are not built`);
+    const original = value;
+    let total = 0;
+    for (const r of unit.redirects) {
+      const pct = Math.min(100 - total, r.pct);
+      if (pct <= 0) continue;
+      total += pct;
+      const to = world.present.includes(r.target) ? world.units[r.target] : undefined;
+      if (to) {
+        const share = f(f(original * pct) / 100);
+        if (to.alive) addThreat(creature, to, share, { ignoreModifiers: true, ignoreRedirects: true });
+        value = f(value - share);
+      }
+      if (total === 100) break;
+    }
+  }
+  creature.threat[unit.id] = f(f(creature.threat[unit.id] ?? 0) + value);
 }
 
 /**
@@ -148,9 +185,9 @@ export function addThreat(creature: Unit, unit: Unit, amount: number, opts: { ig
  * engage, ForwardThreatForAssistingMe, Spell::HandleThreatSpells S l.5789–5845: spells/threat.ts threatSpells, which
  * the runner calls at every launch) goes through addThreat and still lands.
  */
-export function addDamageThreat(creature: Unit, unit: Unit, amount: number): void {
+export function addDamageThreat(world: World, creature: Unit, unit: Unit, amount: number): void {
   if (creature.keepsHealth) return;
-  addThreat(creature, unit, amount);
+  addThreat(creature, unit, amount, { world });
 }
 
 /** SPELL_AURA_MOD_TAUNT (SAD l.74), SPELL_AURA_MOD_HEALING_PCT (SAD l.181). */
@@ -408,6 +445,11 @@ export function dealDamage(world: World, source: Unit, unit: Unit, spell: number
   // The hit's school only where a held runner aura reads it (a model player's: Divine Guardian, Divine Sacrifice; S6c1 Task 9b).
   const school = () => modelDamageSchool(spell);
   let landed = Math.round(amount * takenModifier(unit, school));
+  // A module's area spell at a pet outside the runner: the NPC's AoE reduction after the taken step (spells/aoe.ts, as taken.ts moduleDamage).
+  if (unit.kind === "pet" && spell !== 0) {
+    const info = moduleSpellInfo(spell);
+    landed = moduleAoeAtPet(unit, info, extra.tick === true || isPeriodicDamage(info), landed, !controlledByPlayer(world, source));
+  }
   // A runner's absorb (a priest's Power Word: Shield) or Divine Sacrifice split on the model: CalcAbsorbResist's order, the taken step
   // above, then SCHOOL_ABSORB (U l.2414–2490), then SPLIT_DAMAGE_PCT (U l.2620–2690), through the one absorb function for runner and model
   // victims (spells/absorb.ts absorbDamage, set by runner.ts) [Fable, 6 Dec 2026, Q1]. A model without such an aura takes the old path.
@@ -482,6 +524,8 @@ export function kill(world: World, unit: Unit, killer?: Unit): void {
   // Unit::Kill's KILL proc of the killer (U l.13760–13778), before setDeathState (spells/procs.ts procKill; S8a1 Task 11). At the step's
   // time, as the cancel below [I]: applyDamage does not carry the exact ms. A death without a killer (a module's) raises none.
   if (killer) castHooks.procKill?.(world, killer, unit, world.time);
+  // Player::setDeathState removes the player's pet first (RemovePet P l.1103), before Unit::setDeathState below (S8a2 pet.ts).
+  if (unit.kind === "player" && unit.pet !== undefined) removePet(world, unit, world.time);
   unit.alive = false;
   unit.hp = 0;
   unit.move = { kind: "none" };
@@ -514,6 +558,8 @@ export function kill(world: World, unit: Unit, killer?: Unit): void {
     delete other.threat[unit.id];
     if (other.threatVictim === unit.id && other.alive) reselectVictim(world, other);
   }
+  // Unit::Kill informs the killer's pet (KilledUnit, after setDeathState, U l.13832–13840) and a creature killer (l.13888–13891): petAI.ts.
+  if (killer) castHooks.killedUnit?.(world, killer, unit);
   // The module's JustDied (hooks.ts deathHooks; Unit::Kill U l.13892–13896).
   const died = world.boss === undefined ? undefined : deathHooks[world.boss];
   died?.(world, unit);

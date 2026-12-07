@@ -22,6 +22,10 @@
 // - MOD_RANGED_ATTACK_POWER 124 (Aspect of the Dragonhawk 61847 held on a runner hunter, S8a1 Task 10): HandleAuraModRangedAttackPower
 //   (SAE l.4932–4943) → UNIT_MOD_ATTACK_POWER_RANGED's TOTAL_VALUE → UpdateAttackPowerAndDamage(true) (SS l.335–420); the sheet's ranged
 //   attack power and the ranged weapon's damage read it;
+// - MOD_ATTACK_POWER 99, MOD_ATTACK_POWER_PCT 166, MOD_RANGED_ATTACK_POWER_PCT 167 (the wolf's Furious Howl 64495 and Call of the Wild 53434
+//   on its owner, S8a2 Task 7): HandleAuraModAttackPower (SAE l.4922–4930), HandleAuraModAttackPowerPercent (l.4945–4960) and
+//   HandleAuraModRangedAttackPowerPercent (l.4962–4977) → UNIT_MOD_ATTACK_POWER(_RANGED)'s TOTAL_VALUE / TOTAL_PCT →
+//   UpdateAttackPowerAndDamage (SS l.335–420); the sheet's attack powers and the weapons' damage read them;
 // - MOD_DAMAGE_PERCENT_DONE 79 with the physical school (Advantage 70657, S12a2 Task 7; Aspect of the Viper's −50, S8a1 Task 10):
 //   HandleModDamagePercentDone (SAE l.5037–5061) → UpdateAllDamagePctDoneMods → each weapon's UNIT_MOD_DAMAGE_* TOTAL_PCT
 //   (UpdateDamagePctDoneMods U l.11808–11844, the item filter as sheet.ts reads it) → UpdateDamagePhysical; the sheet's weapons' totalPct
@@ -48,7 +52,7 @@ const STAT_STAMINA = 2;
 /** The aura types held.ts folds. */
 const HELD: ReadonlySet<number> = new Set([AURA.MOD_STAT, AURA.MOD_BLOCK_PERCENT, AURA.MOD_DODGE_PERCENT, AURA.MOD_PARRY_PERCENT, AURA.MOD_SHIELD_BLOCKVALUE, AURA.MOD_SHIELD_BLOCKVALUE_PCT,
   AURA.MOD_INCREASE_ENERGY_PERCENT, AURA.MOD_RESISTANCE, AURA.MOD_RESISTANCE_PCT, AURA.MOD_TOTAL_STAT_PERCENTAGE, AURA.MOD_RANGED_ATTACK_POWER,
-  AURA.MOD_DAMAGE_PERCENT_DONE, AURA.MOD_RATING]);
+  AURA.MOD_DAMAGE_PERCENT_DONE, AURA.MOD_RATING, AURA.MOD_ATTACK_POWER, AURA.MOD_ATTACK_POWER_PCT, AURA.MOD_RANGED_ATTACK_POWER_PCT]);
 /** CR_CRIT_MELEE 8, _RANGED 9, _SPELL 10, CR_HASTE_MELEE 17, _RANGED 18, _SPELL 19 (Unit.h l.232–255) as MOD_RATING's misc bits. */
 const FOLDED_RATINGS = (0b111 << 8) | (0b111 << 17);
 
@@ -110,7 +114,8 @@ export function remadeSheet(name: string, before: Sheet, input: CharacterInput):
  * passive (it would count twice).
  */
 export function refreshHeld(_world: World, unit: Unit, at: number): void {
-  if (!unit.sheet || !casterState(unit)) return;
+  // A pet's sheet folds its held auras itself (character/petSheet.ts refreshPetSheet, S8a2).
+  if (!unit.sheet || !casterState(unit) || unit.kind === "pet") return;
   const before = unit.sheet;
   for (const a of unit.auras) if (heldMask(a) && before.auras.includes(a.spell)) throw new Error(`${unit.name}: aura ${a.spell} is a sheet passive and a held aura at once: it would count twice`);
   const held = heldInput(unit);

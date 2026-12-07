@@ -19,6 +19,8 @@ import { auraHooks } from "./spells/hooks.ts";
  */
 export function startCast(world: World, unit: Unit, spell: number, ms: number, target: number | null): boolean {
   if (schoolLocked(world, unit, spell)) return false;
+  // Spell::CheckCasterAuras (S l.7222–7223): a silenced unit's spell of PreventionType SILENCE fails (SPELL_FAILED_SILENCED; S8a2 Task 12).
+  if (silencedFor(unit, spell)) return false;
   unit.cast = { spell, until: world.time + ms, target, started: world.time };
   emit(world, { e: "cast", unit: unit.id, spell, target, ms });
   return true;
@@ -57,6 +59,38 @@ export function isSpellProhibited(unit: Unit, schoolMask: number, now: number): 
  */
 export function schoolLocked(world: World, unit: Unit, spell: number): boolean {
   return unit.prohibited !== undefined && isSpellProhibited(unit, moduleCastOf(spell).school, world.time);
+}
+
+/** SPELL_AURA_MOD_SILENCE 27, SPELL_AURA_MOD_PACIFY_SILENCE 60 (SpellAuraDefines.h l.90, l.123). */
+const MOD_SILENCE = 27, MOD_PACIFY_SILENCE = 60;
+
+/**
+ * UNIT_FLAG_SILENCED: set by HandleAuraModSilence's apply and kept while the unit holds a silence or pacify-silence aura (SAE l.3167–3194:
+ * the remove clears it only when HasSilenceAura and HasPacifySilenceAura are both false). Read from the held auras (S8a2 Task 12).
+ */
+export function isSilenced(unit: Unit): boolean {
+  for (const aura of unit.auras) {
+    const record = recordOf(aura.spell);
+    if (record && appliedEffects(unit, aura, record).some((e) => e.aura === MOD_SILENCE || e.aura === MOD_PACIFY_SILENCE)) return true;
+  }
+  return false;
+}
+
+/** Whether a silence refuses the module's cast of `spell` now (Spell::CheckCasterAuras S l.7222–7223: PreventionType SILENCE while silenced). */
+export function silencedFor(unit: Unit, spell: number): boolean {
+  return isSilenced(unit) && moduleCastOf(spell).preventionType === PREVENTION.SILENCE;
+}
+
+/**
+ * HandleAuraModSilence's apply (SAE l.3174–3185): the holder's current spells of PreventionType SILENCE are interrupted
+ * (InterruptSpell(type, false): a module's cast under way, interruptModuleCast; no school is locked). A player's or a pet's cast is not
+ * built (no silence reaches one).
+ */
+export function silenceApplied(world: World, holder: Unit, by: Unit, at: number): void {
+  if (holder.kind === "player" || holder.kind === "pet") throw new Error(`a silence on ${holder.name} (a ${holder.kind}'s casts) is not built`);
+  const cast = holder.cast;
+  if (!cast || (cast.started ?? at) > at || cast.until <= at) return;
+  if (moduleCastOf(cast.spell).preventionType === PREVENTION.SILENCE) interruptModuleCast(world, holder, by);
 }
 
 /** SPELL_INTERRUPT_FLAG_INTERRUPT (SpellDefines.h l.37). */

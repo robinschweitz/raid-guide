@@ -4,6 +4,7 @@
 // Built:
 // - the apply part's Power Word: Shield case (SAU l.1549–1558; S7a1 Task 5): the Glyph of Power Word: Shield;
 // - the removal part's Power Word: Shield case (SAU l.1773–1832; S7a1 Task 6): Rapture.
+// - the apply-or-remove part's Kill Command case (SAU l.1979–1988; S8a2 Task 9): its Dungeon Set 3 branch throws.
 // Every other case of the switch is not built; the auras the runners apply reach none of them (the families' cases name their spells).
 // Registered here too, at the same apply and removal points: the cooldown that starts on the aura's event (Aura::_ApplyForTarget and
 // _UnapplyForTarget, SAU l.458–469, l.494–528; S7a2 Task 5: Inner Focus).
@@ -118,4 +119,16 @@ auraHooks.onSpecificMods((_world, caster, _holder, aura, apply, onReapply, at) =
   const state = casterState(caster);
   if (!state) throw new Error(`aura ${aura.spell}: its cooldown on the event for ${caster.name}, who is not a runner caster, is not built`);
   state.cooldowns[aura.spell] = apply ? Infinity : at + cooldownOf(caster, spell);
+});
+
+/** Kill Command and the Dungeon Set 3 bonus that the case reads (SAU l.1979–1988). */
+const KILL_COMMAND = 34026, DUNGEON_SET_3 = 37483;
+/**
+ * The apply-or-remove part's SPELLFAMILY_HUNTER case for Kill Command 34026 (SAU l.1979–1988; S8a2 Task 9): a caster holding the Dungeon Set
+ * 3 bonus 37483 casts 37482 at himself at the apply. Not built (37482 is not exported): a caster holding 37483 is an error; without it nothing.
+ */
+auraHooks.onSpecificMods((_world, caster, _holder, aura, apply) => {
+  if (aura.spell !== KILL_COMMAND || !apply || !caster) return;
+  if (caster.sheet?.auras.includes(DUNGEON_SET_3) || caster.auras.some((a) => a.spell === DUNGEON_SET_3))
+    throw new Error(`${caster.name}: Kill Command's Dungeon Set 3 case (37483 casts 37482, SAU l.1979–1988) is not built`);
 });

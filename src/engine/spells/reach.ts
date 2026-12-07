@@ -7,7 +7,7 @@ import type { Unit } from "../types.ts";
 const f = Math.fround;
 
 /** Unit::isMoving: a point move, or a chase under way. */
-export const isMoving = (unit: Unit): boolean => unit.move.kind === "point" || (unit.move.kind === "chase" && unit.move.moving);
+export const isMoving = (unit: Unit): boolean => unit.move.kind === "point" || (unit.move.kind === "chase" && unit.move.moving) || (unit.move.kind === "follow" && unit.move.to !== undefined);
 
 /** The squared distance as AzerothCore's floats hold it (Position::GetExactDistSq); the plane without heights. */
 export function distSq(a: Unit, b: Unit): number {

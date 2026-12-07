@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { KITS } from "../src/engine/character/specs.ts";
 import { hunterLab, hunterSheet, LATER } from "./hunter-helpers.ts";
 
-test("the kit is S8a1's", () => {
-  assert.deepEqual([...KITS["hunter:hunter"]!].sort((a, b) => a - b), [75, 3045, 19884, 23989, 34074, 49001, 49045, 49048, 49050, 49052, 53209, 53338, 61006, 61847].sort((a, b) => a - b));
+test("the kit is S8a1's with S8a2's spells so far (Kill Command 34026, Task 9; Misdirection 34477, Task 11; Silencing Shot 34490, Task 12; Volley 58434, Task 13)", () => {
+  assert.deepEqual([...KITS["hunter:hunter"]!].sort((a, b) => a - b), [75, 3045, 19884, 23989, 34026, 34074, 34477, 34490, 49001, 49045, 49048, 49050, 49052, 53209, 53338, 58434, 61006, 61847].sort((a, b) => a - b));
 });
 
 test("enableCaster's kit check passes with the whole sheet but LATER", () => {
@@ -25,5 +25,5 @@ test("each LATER aura but 61848 is refused by the kit check on its own (none is 
 });
 
 test("LATER holds exactly what S8a2 builds", () => {
-  assert.deepEqual([...LATER].sort((a, b) => a - b), [34950, 57870, 61848, 70727, 70730, 71402, 71519].sort((a, b) => a - b));
+  assert.deepEqual([...LATER].sort((a, b) => a - b), [57870, 61848, 70727, 70730, 71402, 71519].sort((a, b) => a - b));
 });

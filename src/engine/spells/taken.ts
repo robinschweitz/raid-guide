@@ -16,7 +16,9 @@
 import type { Unit, World } from "../types.ts";
 import { emit } from "../world.ts";
 import { applyDamage, type DamageExtra } from "../combat.ts";
-import { AURA_EFFECTS, moduleSpellInfo, WEAPON_EFFECTS, type SpellInfo } from "./data.ts";
+import { moduleSpellInfo, WEAPON_EFFECTS } from "./data.ts";
+import { isPeriodicDamage, moduleAoeAtPet } from "./aoe.ts";
+import { controlledByPlayer } from "../pet.ts";
 import { damageTaken } from "./damage.ts";
 import { meleeDamageTaken } from "./melee.ts";
 import { absorbDamage, type DamageKind } from "./absorb.ts";
@@ -24,17 +26,8 @@ import { modelHealingTaken } from "./heal.ts";
 import { procModelMelee, procModuleHit } from "./procs.ts";
 import type { HitOpts } from "./hooks.ts";
 
-/** SPELL_AURA_PERIODIC_DAMAGE 3, PERIODIC_LEECH 53, PERIODIC_DAMAGE_PERCENT 89 (SAD l.66, 116, 152). */
-const PERIODIC_DAMAGE_AURAS: ReadonlySet<number> = new Set([3, 53, 89]);
-
-/**
- * A module spell whose damage is a periodic aura's tick: an aura effect (APPLY_AURA, PERSISTENT_AREA_AURA and the other
- * aura effects, data.ts AURA_EFFECTS) of PERIODIC_DAMAGE, PERIODIC_LEECH or PERIODIC_DAMAGE_PERCENT. A module deals each
- * tick as the aura's own spell id (Coldflame 69146, Death and Decay 71001, Frost Fever 67767, Boiling Blood 72385, Impaled 69065).
- */
-export function isPeriodicDamage(info: SpellInfo): boolean {
-  return info.effects.some((e) => AURA_EFFECTS.has(e.effect) && PERIODIC_DAMAGE_AURAS.has(e.aura));
-}
+/** A module spell whose damage is a periodic aura's tick (aoe.ts), re-exported here. */
+export { isPeriodicDamage };
 
 /** Damage from a module (a spell of MODULE_DAMAGE, or 0 for a model's or a charmed player's [I] hit) on a runner unit. */
 export function moduleDamage(world: World, source: Unit, victim: Unit, spell: number, amount: number, extra: DamageExtra, opts: HitOpts = {}): void {
@@ -46,9 +39,11 @@ export function moduleDamage(world: World, source: Unit, victim: Unit, spell: nu
   const kind: DamageKind = info === null ? "melee" : extra.tick || isPeriodicDamage(info) ? "dot" : "direct";
   // A model's hit is physical (SPELL_SCHOOL_MASK_NORMAL, the white swing's).
   const school = info?.school ?? 1;
-  const damage = info === null ? meleeDamageTaken(world, source, victim, base, 0, null, school)
+  const taken = info === null ? meleeDamageTaken(world, source, victim, base, 0, null, school)
     : kind !== "dot" && info.effects.some((e) => WEAPON_EFFECTS.has(e.effect)) ? meleeDamageTaken(world, source, victim, base, 0, info, school)
       : damageTaken(source, victim, info, base, kind === "dot" ? "dot" : "direct");
+  // A module's area spell at a pet: an NPC's AoE (CalculateAOEDamageReduction after the taken step, S l.8719–8730, SAE l.6396–6405; aoe.ts).
+  const damage = moduleAoeAtPet(victim, info, kind === "dot", taken, !controlledByPlayer(world, source));
   const ab = damage > 0 ? absorbDamage(world, source, victim, damage, school, info, kind, world.time) : { damage, absorbed: 0 };
   applyDamage(world, source, victim, spell, ab.damage, { ...extra, ...(ab.absorbed ? { absorbed: ab.absorbed } : {}) });
   // The module's crit (extra.crit) is the hit's: PROC_HIT_CRITICAL in place of NORMAL (DamageInfo U l.174–177 for a melee hit, l.250–253 for

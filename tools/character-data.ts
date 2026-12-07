@@ -16,8 +16,8 @@ import { ClientFiles } from "../src/gateway/ClientFiles.ts";
 import { SpellRecords } from "../src/gateway/SpellRecords.ts";
 import { allSheetEntries, AMMO, ENHANCEMENTS } from "../src/training/Gear.ts";
 import { CLASS_RACES } from "../src/training/Looks.ts";
-import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
-import { AURA_CASTS, EFFECT_CASTS, SCRIPT_CASTS, SCRIPT_RANK_CHAINS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
+import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, PET_KINDS, RACIALS, RAID_BUFFS, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
+import { AURA_CASTS, DUMMY_CASTS, EFFECT_CASTS, SCRIPT_CASTS, SCRIPT_RANK_CHAINS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
 import { MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES, REFERENCE_ENTRIES } from "../src/engine/bosses/entries.ts";
 import { BLESSING_TARGET, BUFF_AURAS, CAST_BUFF_MIN_MS, CHOICE_DEFAULTS, DAMAGE_AURAS, DAMAGE_EFFECTS, DEBUFF_AURAS, DEFERRED, ENEMY_TARGET, HAND_PROVIDERS, JUDGEMENT_DEBUFFS, PARTY_TARGETS, HEROISM, EXHAUSTION, SATED, FOCUS_MAGIC,
@@ -266,6 +266,78 @@ const kitIds = new Set(Object.values(KITS).flat());
 // with S6a Task 11: every spell of it is in KITS or SCRIPT_CASTS.)
 const castIds = new Set<number>([...kitIds, ...Object.values(SCRIPT_CASTS).flat(), ...Object.values(SPECS).flatMap((def) => def.self), ...Object.values(INTERRUPT).map((k) => k.spell),
   ...REFERENCE_SPELLS, ...DRUID_S3A_DATA]);
+// ---- the pets (S8a2 Task 1: specs.ts PET_KINDS) ----
+// A hunter pet at level 80 (Guardian::InitStatsForLevel PET l.1069–1215): pet_levelstats of creature_entry 1 for every HUNTER_PET
+// (l.1117, l.1152–1177: health, armour that replaces level × 50, the create stats); speed 1.15 (l.1112–1115); BASE_ATTACK_TIME 2000 for a
+// hunter's pet (l.1131–1137); weapon damage level ∓ level / 4 (l.1206–1210). Its spells:
+// - the level-up spells (SpellMgr::LoadPetLevelupSpellMap SM l.2677–2721: the family's two skill lines' SkillLineAbility rows with
+//   AcquireMethod SKILL_LINE_ABILITY_LEARNED_ON_SKILL_LEARN 2 and a SpellLevel; Pet::InitLevelupSpellsForLevel PET l.1948–1965 learns
+//   each at or below the level, a higher rank replacing a lower one, Pet::addSpell PET l.1794–1925): the highest rank of each chain;
+// - the family's passives (sPetFamilySpellsStore, DBCStores.cpp l.448–470: passive, SpellLevel 0, AcquireMethod 2; Pet::LearnPetPassives
+//   PET l.2367–2386), each cast on the pet by Pet::addSpell (l.1900–1901);
+// - the talents of mod-playerbots' link (PlayerbotAIConfig::ParseTempPetTalentsOrder PBC l.1220–1262: the talents of the tabs whose
+//   petTalentMask holds the family's petTalentType, Dash/Dive 2201, 2208, 2219, 2203 skipped, sorted by row then column; each digit the
+//   rank).
+// Its combat reach: the wolf mod-playerbots tames is a random tameable wolf (PlayerbotFactory::InitPet l.1496–1595, HunterWolfPet), whose
+// displays have many combat reaches (creature_model_info, read 7 Dec 2026): 1.5, the engine's default [I].
+const pets: Record<string, { family: number; levelStats: { health: number; armor: number; stats: number[] }; speedRate: number; attackTime: number; damage: [number, number];
+  spells: number[]; passives: number[]; talents: number[]; autocastOff: number[]; combatReach: number }> = {};
+{
+  const files = new ClientFiles(config.clientDirectory);
+  const clientTable = async (file: string): Promise<Dbc> => {
+    const bytes = await files.read("enGB", `DBFilesClient\\${file}`);
+    if (!bytes) throw new Error(`the client has no ${file}`);
+    return new Dbc(bytes, file);
+  };
+  const families = await clientTable("CreatureFamily.dbc"), abilities = await clientTable("SkillLineAbility.dbc"), spellTable = dbc("Spell.dbc");
+  const SPELL_ATTR0_PASSIVE = 0x40, LEARNED_ON_SKILL_LEARN = 2;
+  const spellLevelOf = (id: number): number => { const row = spellTable.row(id); if (row === undefined) throw new Error(`pet spell ${id}: not in Spell.dbc`); return spellTable.u32(row, 39); };
+  const isPassive = (id: number): boolean => (spellTable.u32(spellTable.row(id)!, 4) & SPELL_ATTR0_PASSIVE) !== 0;
+  for (const [kind, def] of Object.entries(PET_KINDS)) {
+    const family = families.row(def.family);
+    if (family === undefined) throw new Error(`pet ${kind}: no CreatureFamily ${def.family}`);
+    const lines = [families.u32(family, 5), families.u32(family, 6)].filter(Boolean);
+    const talentType = families.u32(family, 8);
+    const [stats] = query(`SELECT hp, armor, str, agi, sta, inte, spi FROM pet_levelstats WHERE creature_entry=${def.levelStats} AND level=${LEVEL}`);
+    if (!stats) throw new Error(`pet ${kind}: no pet_levelstats ${def.levelStats} at ${LEVEL}`);
+    const [health, armor, ...stat] = stats.map(Number);
+    const levelup: number[] = [], passives: number[] = [];
+    for (let row = 0; row < abilities.recordCount; row++) {
+      if (!lines.includes(abilities.u32(row, 1)) || abilities.u32(row, 9) !== LEARNED_ON_SKILL_LEARN) continue;
+      const id = abilities.u32(row, 2);
+      if (spellTable.row(id) === undefined) continue;
+      const level = spellLevelOf(id);
+      if (level === 0) { if (isPassive(id) && !passives.includes(id)) passives.push(id); }
+      else if (level <= LEVEL && !levelup.includes(id)) levelup.push(id);
+    }
+    // The highest rank of each chain (a ranked spell learned replaces its lower ranks, Pet::addSpell PET l.1866–1897).
+    const spells = levelup.filter((id) => { const chain = chainOfSpell.get(id); return !chain || !chain.slice(chain.indexOf(id) + 1).some((h) => levelup.includes(h)); });
+    // The talent link over the tabs of the family's talent type.
+    const tabIds = new Set<number>();
+    for (let row = 0; row < tabs.recordCount; row++) if (tabs.u32(row, 21) & (1 << talentType)) tabIds.add(tabs.u32(row, 0));
+    const list: { row: number; col: number; ranks: number[] }[] = [];
+    for (let row = 0; row < talents.recordCount; row++) {
+      if (!tabIds.has(talents.u32(row, 1)) || [2201, 2208, 2219, 2203].includes(talents.u32(row, 0))) continue;
+      const ranks: number[] = [];
+      for (let f = 4; f <= 12; f++) { const spell = talents.u32(row, f); if (spell) ranks.push(spell); }
+      list.push({ row: talents.u32(row, 2), col: talents.u32(row, 3), ranks });
+    }
+    list.sort((a, b) => a.row - b.row || a.col - b.col);
+    const chosen: number[] = [];
+    [...option(def.talentLink)].forEach((digit, i) => {
+      const rank = Number(digit);
+      if (!rank || i >= list.length) return;
+      const spell = list[i]!.ranks[rank - 1];
+      if (!spell) throw new Error(`pet ${kind}: talent ${i} has no rank ${rank}`);
+      chosen.push(spell);
+    });
+    pets[kind] = { family: def.family, levelStats: { health: health!, armor: armor!, stats: stat }, speedRate: 1.15, attackTime: 2000, damage: [LEVEL - Math.trunc(LEVEL / 4), LEVEL + Math.trunc(LEVEL / 4)],
+      spells, passives, talents: chosen, autocastOff: [...def.autocastOff], combatReach: 1.5 };
+    for (const id of [...spells, ...passives, ...chosen]) spellIds.add(id);
+    // Its non-passive spells are cast (their cast fields); the passives are its sheet's auras.
+    for (const id of [...spells, ...chosen]) if (!isPassive(id)) castIds.add(id);
+  }
+}
 // S5b Task 23: the judgements' debuffs (providers.ts JUDGEMENT_DEBUFFS), cast by keepDebuff; their procs' casts come through SCRIPT_CASTS.
 for (const j of Object.values(JUDGEMENT_DEBUFFS)) castIds.add(j.debuff);
 // S5b Task 24: Heroism's rule casts them (heroism.ts).
@@ -276,6 +348,8 @@ castIds.add(FOCUS_MAGIC);
 castIds.add(57567);
 // S7a1 Task 5: the spells Aura::HandleAuraSpecificMods casts (casts.ts SPECIFIC_MOD_CASTS: the Glyph of PW:S's heal 56160).
 for (const id of Object.values(SPECIFIC_MOD_CASTS).flat()) castIds.add(id);
+// S8a2 Task 9: the spells AuraEffect::HandleAuraDummy casts (casts.ts DUMMY_CASTS: Kill Command's 34027, SAE l.5224–5243).
+for (const id of Object.values(DUMMY_CASTS).flat()) castIds.add(id);
 // A weapon enchant's combat spell (ITEM_ENCHANTMENT_TYPE_COMBAT_SPELL 1), cast by Player::CastItemCombatSpell (P l.7521–7604; S12a2 Task 5).
 for (const e of Object.values(enchantments)) for (const x of e.effects) if (x.type === 1 && x.arg) castIds.add(x.arg);
 for (const id of castIds) spellIds.add(id);
@@ -520,12 +594,18 @@ for (const [trigger, effect, type] of query("SELECT spell_trigger, spell_effect,
   const key = Math.abs(trigger);
   (rows.get(key) ?? rows.set(key, []).get(key)!).push(effect);
 }
+// spell_pet_auras (SpellMgr::LoadSpellPetAuras SM l.2476–2534; S8a2 Task 10): a spell's DUMMY effect (or DUMMY aura) that, on a player, adds a
+// pet aura (Unit::AddPetAura U l.13384–13394): his pet casts `aura` at itself (Unit::CastPetAura l.13408–13420), for the pet entry `pet` (0:
+// any). The rows of every exported spell; their auras join the closure below as cast spells.
+const petAuraRows = new Map<number, { effect: number; pet: number; aura: number }[]>();
+for (const [spell, effect, pet, aura] of query("SELECT spell, effectId, pet, aura FROM spell_pet_auras").map((r) => r.map(Number) as [number, number, number, number]))
+  (petAuraRows.get(spell) ?? petAuraRows.set(spell, []).get(spell)!).push({ effect, pet, aura });
 const absent = new Set<number>();
 {
   const queue = [...spellIds], seen = new Set(queue);
   while (queue.length) {
     const id = queue[0]!;
-    for (const link of [...(auraLinkRows.get(id) ?? []), ...(castLinkRows.get(id) ?? []), ...(removeLinkRows.get(id) ?? [])]) {
+    for (const link of [...(auraLinkRows.get(id) ?? []), ...(castLinkRows.get(id) ?? []), ...(removeLinkRows.get(id) ?? []), ...(petAuraRows.get(id) ?? []).map((r) => r.aura)]) {
       if (link < 0 || castIds.has(link)) continue;
       spellIds.add(link);
       castIds.add(link);
@@ -780,6 +860,12 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[53241, 53243, 53244, 53245, 53246], (s) => classMask(s, 0, [399361, 276955137, 1])],
   // SIC l.414–421: Exploit Weakness, Devious Minds: TARGET_UNIT_CASTER 1, TARGET_UNIT_PET 5 (SD l.1414, 1418).
   [[70728, 70840], (s) => { const e = effectOf(s, 0); e.target = 1; e.targetB = 5; }],
+  // Culling the Herd's 70893 (SIC l.423–428): TARGET_UNIT_CASTER and TARGET_UNIT_MASTER 27 (S8a2 Task 1).
+  [[70893], (s) => { const e = effectOf(s, 0); e.target = 1; e.targetB = 27; }],
+  // Wild Hunt (SIC l.624–631): both effects APPLY_AURA DUMMY, so GetDummyAuraEffect(SPELLFAMILY_PET, 3748, …) finds them (S8a2 Task 1).
+  [[62758, 62762], (s) => { for (const i of [0, 1]) { const e = effectOf(s, i); e.effect = 6; e.aura = 4; } }],
+  // Kill Command's 34027 (and Overpower's 37529, SIC l.683–688): ProcCharges 0 (S8a2 Task 1).
+  [[34027, 37529], (s) => { s.procCharges = 0; }],
   // SIC l.507–516: Improved Devotion Aura.
   [[20138, 20139, 20140], (s) => setClassMaskWords(s, 1, 0, 0x2000000)],
   // SIC l.518–528: Improved Concentration Aura.
@@ -1370,6 +1456,9 @@ const castLinks: Record<number, number[]> = {}, removeLinks: Record<number, numb
 for (const [trigger, links] of castLinkRows) if (spells[trigger]) castLinks[trigger] = links;
 for (const [trigger, links] of removeLinkRows) if (spells[trigger]) removeLinks[trigger] = links;
 for (const [trigger] of hitLinkRows) if (spells[trigger]?.cast) throw new Error(`spell ${trigger}: its spell_linked_spell hit link (type 1, S l.3413) is not built`);
+// The spell_pet_auras rows of every exported spell (above).
+const petAuras: Record<number, { effect: number; pet: number; aura: number }[]> = {};
+for (const [spell, rows] of petAuraRows) if (spells[spell]) petAuras[spell] = rows;
 
 // GetFirstRankSpell (SpellMgr::GetFirstSpellInChain) of every exported spell above its chain's first rank (stage S5a1: the stack rules read
 // a spell's groups by its first rank, SM l.728–732); data.ts firstRankOf gives an exported spell outside this map itself.
@@ -1377,10 +1466,10 @@ const firstRanks: Record<number, number> = {};
 for (const id of Object.keys(spells).map(Number)) { const chain = chainOfSpell.get(id); if (chain && chain[0] !== id) firstRanks[id] = chain[0]!; }
 
 writeFileSync(OUT, `${JSON.stringify({
-  source: `node tools/character-data.ts: acore_world (player_class_stats, player_race_stats, item_template), the client's DBCs (ItemSet, TalentTab, Talent, GlyphProperties, gt*, Spell, SpellRadius, spell_bonus_data, spell_threat, spell_proc, spell_script_names, spell_ranks, spell_linked_spell), ${PREMADE}`,
+  source: `node tools/character-data.ts: acore_world (player_class_stats, player_race_stats, item_template), the client's DBCs (ItemSet, TalentTab, Talent, GlyphProperties, gt*, Spell, SpellRadius, spell_bonus_data, spell_threat, spell_proc, spell_script_names, spell_ranks, spell_linked_spell, spell_pet_auras), ${PREMADE}`,
   level: LEVEL, classes, races, specs, items, itemSets, gt, spells, enchantments, enhancements, enchantProc, spellBonus, spellThreat, spellProc, procConditions, forms, spellScripts, ranks, rankChains,
-  spellGroups, spellGroupRules, sameEffectAuras, sameEffectSharedMisc, sameEffectTies, firstRanks, auraLinks, castLinks, removeLinks,
+  spellGroups, spellGroupRules, sameEffectAuras, sameEffectSharedMisc, sameEffectTies, firstRanks, auraLinks, castLinks, removeLinks, petAuras,
   providers, deferred, notBuilt, choices,
-  moduleCasts, moduleSpells, absentSpells: [...absent].sort((a, b) => a - b), serverOnlySpells: [...new Set(serverOnly)].sort((a, b) => a - b), creatureEntries, creatureImmunities, creatureCombat,
+  moduleCasts, moduleSpells, absentSpells: [...absent].sort((a, b) => a - b), serverOnlySpells: [...new Set(serverOnly)].sort((a, b) => a - b), creatureEntries, creatureImmunities, creatureCombat, pets,
 }, null, 1)}\n`);
 console.log(`wrote ${OUT}: ${Object.keys(classes).length} classes, ${Object.keys(specs).length} specs, ${Object.keys(items).length} items, ${Object.keys(itemSets).length} sets, ${Object.keys(spells).length} spells`);

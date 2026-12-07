@@ -7,6 +7,7 @@ import type { Aura, Unit } from "../types.ts";
 import { ATTR, AURA_EFFECTS, hasAttr, recordOf, scriptNamesOf, type SpellInfo, type SpellRecord } from "./data.ts";
 import { auraScripts, inScript } from "./hooks.ts";
 import { totalModifier, totalMultiplier } from "./stacking.ts";
+import { registeredOwner } from "../petOwners.ts";
 
 /** SpellModOp (SpellDefines.h l.82–114). */
 export const OP = {
@@ -53,7 +54,9 @@ export const AURA = {
  */
 /** `channelDest`: a channel's destination (AuraEffect::m_channelData's spellDst, SAE l.402) passed to its trigger (SetDstChannel, SAE l.6256–6259). */
 export interface CastContext { spell: number; applied: string[]; castTime?: number; triggered?: true; triggeredBy?: number; originalCaster?: number; bloodBoilExecuted?: true; runesState?: number;
-  channelDest?: { x: number; y: number; z?: number } }
+  channelDest?: { x: number; y: number; z?: number };
+  /** `dest`: the cast's own destination (m_targets' dst, TARGET_FLAG_DEST_LOCATION), which its channel's aura keeps (SAE l.402; S8a2 Task 13). */
+  dest?: { x: number; y: number; z?: number } }
 
 /**
  * ApplyAttackTimePercentMod's factor for one amount (U l.13134–13151 with ApplyPercentModFloatVar l.13129–13132): a positive amount
@@ -116,13 +119,13 @@ export function readingAuras<T>(unit: Unit, read: () => T): T {
 
 /**
  * The aura effects a held entry applies on its holder: every aura effect of its spell, or for an area aura's application on a unit
- * other than its owner (Aura.area) its area effects only, APPLY_AREA_AURA_PARTY 35 and _RAID 65 (FillTargetMap SA l.2933–2937: an
+ * other than its owner (Aura.area) its area effects only, APPLY_AREA_AURA_PARTY 35, _RAID 65 and _PET 119 (FillTargetMap SA l.2933–2937: an
  * APPLY_AURA effect goes to the owner alone); of a channel's aura on one of its two holders, the effects of its mask (Aura.effects: the aura's
  * effect mask, SA l.242–282; S7a2 Task 1).
  */
 export function appliedEffects(unit: Unit, aura: Aura, record: SpellRecord): SpellRecord["effects"] {
   const application = aura.area !== undefined && aura.area !== unit.id;
-  return record.effects.filter((e) => AURA_EFFECTS.has(e.effect) && (!application || e.effect === 35 || e.effect === 65)
+  return record.effects.filter((e) => AURA_EFFECTS.has(e.effect) && (!application || e.effect === 35 || e.effect === 65 || e.effect === 119)
     && (aura.effects === undefined || ((aura.effects >> e.i) & 1) === 1));
 }
 
@@ -183,7 +186,17 @@ function spellModMask(spell: number, i: number, classMask: [number, number, numb
   return mask;
 }
 /** auraEffectsOf's ADD_FLAT/PCT_MODIFIER effects only, in its order: the only ones spellMod reads (so its result is the same). */
-const spellModsOf = (unit: Unit): readonly AuraEffectView[] => (held?.unit === unit ? held.mods : heldViews(unit, [...passiveViews(unit).mods], isSpellModAura));
+const ownModsOf = (unit: Unit): readonly AuraEffectView[] => (held?.unit === unit ? held.mods : heldViews(unit, [...passiveViews(unit).mods], isSpellModAura));
+/**
+ * The spell mods a unit's spells take: its spell mod owner's (Unit::GetSpellModOwner U l.12636–12650; Player::ApplySpellMod reads the player's
+ * m_spellMods): a player's own; a pet's its owner player's (S8a2 Task 7: Kill Command's 34027 on the hunter raises his wolf's Bite). A pet's
+ * own ADD_FLAT/PCT_MODIFIER auras are never mods (AuraEffect::ApplySpellMod SAE l.813–818: a player target only).
+ */
+const spellModsOf = (unit: Unit): readonly AuraEffectView[] => {
+  if (unit.kind !== "pet") return ownModsOf(unit);
+  const owner = registeredOwner(unit);
+  return owner.kind === "player" ? ownModsOf(owner) : [];
+};
 
 /**
  * A held aura effect's amount (AuraEffect::GetAmount): the one the runner computed at apply and at each reapply
