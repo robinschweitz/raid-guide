@@ -18,15 +18,16 @@
 import type { Aura, Periodic, Unit, World } from "../types.ts";
 import type { Point } from "../geometry.ts";
 import { emit, inWorld } from "../world.ts";
+import { jumpTo } from "../movement.ts";
 import { range, unitRng, type Rng } from "../rng.ts";
 import { addDamageThreat, addThreat, applyDamage, attacked, removeAuraEntry, victim, type DamageExtra } from "../combat.ts";
-import { isAttackable } from "../units.ts";
-import { ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, DMG_CLASS, EFFECT, hasAttr, isAbsentSpell, POWER, recordHasAttr, recordOf, scriptNameOf, scriptNamesOf, spellInfo, WEAPON_EFFECTS, type EffectData, type SpellInfo } from "./data.ts";
+import { isAttackable, unitDef } from "../units.ts";
+import { ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, DIFFICULTY, DMG_CLASS, EFFECT, hasAttr, isAbsentSpell, POWER, recordHasAttr, recordOf, scriptNameOf, scriptNamesOf, spellInfo, WEAPON_EFFECTS, type EffectData, type SpellInfo } from "./data.ts";
 import { applyModF, AURA, auraEffectsOf, isAffected, isControlled, OP, type CastContext } from "./mods.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "./spellSpecific.ts";
 import { checkCritBuilt, critChance, critDoneChance, missChance, rollChance, rollMiss, rollResist } from "./rolls.ts";
 import { castSpeedOf, cooldownOf, critDamage, damageDone, damageTaken, effectValue, threatOf } from "./damage.ts";
-import { applyAura, checkAuraBuilt, PERIODIC_HASTE, removeSpellMods } from "./auras.ts";
+import { applyAura, AURA_INTERRUPT, checkAuraBuilt, PERIODIC_HASTE, PERIODIC_MANA_LEECH, removeAurasWithInterruptFlags, removeSpellMods } from "./auras.ts";
 import { critHeal, healBySpell, healTick, launchHeal } from "./heal.ts";
 import { isPositiveSpell, itemProcsOfSpell, procCast, procFinish, procFlagsOf, procHit, procPeriodic } from "./procs.ts";
 import { auraScripts, castHooks, checkScriptCast, inScript, outsideScripts, requireScript, spellScripts } from "./hooks.ts";
@@ -43,7 +44,7 @@ import { absorbDamage } from "./absorb.ts";
 import { interruptCastEffect } from "../creature.ts";
 import { distSq, isMoving } from "./reach.ts";
 import { isInPartyWith, isInRaidWith, isValidAssistTarget, maxRangeFor, minRangeFor } from "./friendly.ts";
-import { isImmuneToDamage, isImmuneToEffect, isImmuneToSpell } from "./immunity.ts";
+import { isImmuneToDamage, isImmuneToEffect, isImmuneToSpell, templateOf } from "./immunity.ts";
 import { effectDispel } from "./dispel.ts";
 import { aoeDamageReduction, isTargetingArea, TREAT_AS_NPC_AOE } from "./aoe.ts";
 import { controlledByPlayer, petOf } from "../pet.ts";
@@ -110,9 +111,15 @@ const HELD_RATINGS = (0b111 << 8) | (0b111 << 17);
 /** (S2a3: + INTERRUPT_CAST, interruptCast below and creature.ts interruptCastEffect; ACTIVATE_RUNE, activateRuneEffect and runes.ts.) */
 /** (S3a2: + DISPEL, dispel.ts effectDispel. S5b Task 26: + ENERGIZE_PCT, Blessing of Sanctuary's 57319. S6a Task 10: + HEAL_MAX_HEALTH, hitTarget.) */
 /** (S7a2 Task 2: + TRIGGER_SPELL_WITH_VALUE, launchTargets: Prayer of Mending's 48113. S8a2 Task 11: + REDIRECT_THREAT 130, Misdirection.) */
+/** SPELL_EFFECT_LEAP_BACK (SharedDefines.h). */
+const LEAP_BACK = 138;
+/** SPELLFAMILY_HUNTER. */
+const FAMILY_HUNTER = 9;
 export const EFFECTS_BUILT: Set<number> = new Set([EFFECT.SCHOOL_DAMAGE, EFFECT.APPLY_AURA, EFFECT.ENERGIZE, EFFECT.ENERGIZE_PCT, EFFECT.POWER_BURN, EFFECT.TRIGGER_SPELL,
   EFFECT.WEAPON_DAMAGE_NOSCHOOL, EFFECT.WEAPON_PERCENT_DAMAGE, EFFECT.WEAPON_DAMAGE, EFFECT.NORMALIZED_WEAPON_DMG, EFFECT.HEAL, EFFECT.HEAL_PCT,
-  EFFECT.PERSISTENT_AREA_AURA, EFFECT.ATTACK_ME, EFFECT.INTERRUPT_CAST, EFFECT.ACTIVATE_RUNE, EFFECT.DISPEL, EFFECT.HEAL_MAX_HEALTH, 142, 130]);
+  EFFECT.PERSISTENT_AREA_AURA, EFFECT.ATTACK_ME, EFFECT.INTERRUPT_CAST, EFFECT.ACTIVATE_RUNE, EFFECT.DISPEL, EFFECT.HEAL_MAX_HEALTH, 142, 130,
+  // SPELL_EFFECT_LEAP_BACK 138 (Disengage 781, S8a2 Task 14): at LAUNCH_TARGET (launchTargets, Spell::EffectLeapBack SE l.5311–5335).
+  LEAP_BACK]);
 /** SPELL_EFFECT_REDIRECT_THREAT (SharedDefines.h). */
 const REDIRECT_THREAT_EFFECT = 130;
 /** SPELL_EFFECT_TRIGGER_SPELL_WITH_VALUE (SharedDefines.h): Spell::EffectTriggerSpell with the effect's value as the trigger's base points 0–2 (SE l.963–971). */
@@ -224,7 +231,15 @@ export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMM
   // The wolf's autocasts (S8a2 Task 7): MOD_INCREASE_SPEED 31 (Dash 61684) is read by movement.ts pace (Unit::UpdateSpeed U l.11197–11280:
   // the largest positive, AddPct); MOD_ATTACK_POWER_PCT 166 and MOD_RANGED_ATTACK_POWER_PCT 167 (Rabid Power 53403, Call of the Wild 53434)
   // are folded by character/held.ts on a player and petSheet.ts on a pet.
-  31, AURA.MOD_ATTACK_POWER_PCT, AURA.MOD_RANGED_ATTACK_POWER_PCT]);
+  31, AURA.MOD_ATTACK_POWER_PCT, AURA.MOD_RANGED_ATTACK_POWER_PCT,
+  // Deterrence 19263 (S8a2 Task 14): MOD_PARRY_PERCENT 47 (above) folded by character/held.ts; MOD_PACIFY 25 read by castable.ts (CheckCasterAuras
+  // S l.7220–7225, creature.ts isPacified); DEFLECT_SPELLS 287 read by the hit rolls only (U l.3404–3418, O l.3668–3675): no runner spell rolls at
+  // a player, and a module's hit at its holder is refused (taken.ts moduleDamage). Feign Death 5384's FEIGN_DEATH 66: auras.ts feignDeathApplied.
+  25, 287, 66,
+  // S8a2 Task 15: Viper Sting 3034's PERIODIC_MANA_LEECH 64 (tick below); Scorpid Sting 3043's MOD_HIT_CHANCE 54 at a creature, read by melee.ts
+  // creatureTable's miss (MeleeSpellMissChance U l.14984–14986, the creature's m_modMeleeHitChance); Chimera Shot - Scorpid 53359's MOD_DISARM 67:
+  // the trained bosses are immune, a landing one is auras.ts's error [Q 8].
+  64, AURA.MOD_HIT_CHANCE, 67]);
 
 /**
  * The DUMMY effects whose Spell::EffectDummy (SE l.691–806) does nothing, by "spell:index", each checked: no case of its family
@@ -262,6 +277,15 @@ export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMM
  */
 const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["64859:1", "47804:0", "50842:0", "50842:1", "31980:0", "41637:0", "51425:2", "66974:2", "66953:2", "51411:0", "70657:1",
   "49052:1"]);
+/**
+ * The SCRIPT_EFFECT effects whose Spell::EffectScriptEffect (SE l.4024–4218) does nothing, by "spell:index", each checked: no by-id or family
+ * case (its family switch has GENERIC and ROGUE only, l.4036, l.4175), no spell_script_names row, no spell_scripts row for the DB scripts
+ * (l.4216–4217).
+ * - Disengage 56446 effect 1 (at TARGET_UNIT_CASTER), the spell_linked_spell cast of Disengage 781 (spell_linked_spell base l.199): a grep of
+ *   56446 in the server's source and SQL finds only that link (read 7 Dec 2026; S8a2 Task 14). Its effect 0 is the same LEAP_BACK as 781's,
+ *   from the same position at the same moment: the same jump (movement.ts jumpTo).
+ */
+const SCRIPT_NO_EFFECT: ReadonlySet<string> = new Set(["56446:1"]);
 /** The DUMMY effects whose Spell::EffectDummy case is built (effectHit): Righteous Defense's step 1 (SE l.738–766; S6a Task 8). */
 const DUMMY_BUILT: ReadonlySet<string> = new Set(["31789:0"]);
 
@@ -307,7 +331,7 @@ export function checkEffects(spell: SpellInfo): void {
     if (EFFECTS_BUILT.has(e.effect) && (e.effect !== EFFECT.APPLY_AURA || AURAS_BUILT.has(e.aura))) continue;
     if (e.effect === EFFECT.DUMMY && (dummyHook(spell, e.i) || DUMMY_NO_EFFECT.has(`${spell.id}:${e.i}`) || DUMMY_BUILT.has(`${spell.id}:${e.i}`))) continue;
     // SCRIPT_EFFECT with its OnEffectHitTarget hook: EffectScriptEffect's by-id and family cases (SE l.4024 on) have none of the kit's.
-    if (e.effect === EFFECT.SCRIPT_EFFECT && dummyHook(spell, e.i)) continue;
+    if (e.effect === EFFECT.SCRIPT_EFFECT && (dummyHook(spell, e.i) || SCRIPT_NO_EFFECT.has(`${spell.id}:${e.i}`))) continue;
     // A cast's APPLY_AREA_AURA_PARTY 35 or _RAID 65 (an area aura the caster holds and spreads, areaAura.ts): built at the caster
     // (casterAreaAura: Tranquility's effect 0; TARGET_UNIT_CASTER 1 alone: Divine Sacrifice 64205 and Divine Guardian's 70940, S6a Task 10)
     // for an aura type the runner builds.
@@ -518,9 +542,10 @@ export function effectTargets(world: World, caster: Unit, explicit: Unit | null,
   }
   // TARGET_UNIT_PET: GetGuardianPet, else GetCharm (SelectImplicitCasterObjectTargets S l.1868–1874), checked by AddUnitTarget's CheckTarget
   // (a dead pet is no target: pet.ts petOf). A charm is not built: none of the runners charms.
-  if (kind === "pet") {
+  if (kind === "pet" || kind === "casterAndPet") {
     const pet = petOf(world, caster);
-    return pet ? [pet] : [];
+    const pets = pet ? [pet] : [];
+    return kind === "pet" ? pets : [caster, ...pets];
   }
   // A destination's effects take no unit (their work is HANDLE_HIT's at the destination, landAll).
   if (kind === "dest") return [];
@@ -778,7 +803,7 @@ const DEST_TARGETS: ReadonlySet<number> = new Set([28, 87]);
 const SPLIT_PAIRS: ReadonlySet<string> = new Set(["6/0", "25/0", "47/0", "53/16", "21/0", "1/0", "57/0"]);
 
 /** The kind of targets effectTargets (selectTargets for "split") selects for the spell; the kinds and areas it does not build are an error. */
-export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "master" | "pet" | "explicit" | "chain" | "area" | "casterArea" | "allyArea" | "allyCasterArea" | "partyAreaAtChannel" | "partyAreaAtTarget" | "enemyAreaAtChannel" | "dest" | "destAndCaster" | "split" {
+export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "master" | "pet" | "casterAndPet" | "explicit" | "chain" | "area" | "casterArea" | "allyArea" | "allyCasterArea" | "partyAreaAtChannel" | "partyAreaAtTarget" | "enemyAreaAtChannel" | "dest" | "destAndCaster" | "split" {
   // Every effect TARGET_UNIT_CASTER 1 with TARGET_UNIT_MASTER 27 (Culling the Herd's 70893, S8a2 Task 7): TargetA adds the caster, TargetB
   // its GetCharmerOrOwnerUnit (SelectImplicitCasterObjectTargets S l.1854–1905: l.1865–1867, checked by AddUnitTarget's CheckTarget). Every
   // effect at TARGET_UNIT_MASTER alone (Invigoration's 53412): the master only.
@@ -787,6 +812,9 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
   if (spell.effects.some((e) => e.target === UNIT_MASTER || e.targetB === UNIT_MASTER)) throw new Error(`spell ${spell.id}: TARGET_UNIT_MASTER beside other targets is not built`);
   // Every effect at TARGET_UNIT_PET alone (Kill Command's pet aura 58914, S8a2 Task 9): the caster's pet only.
   if (spell.effects.length > 0 && spell.effects.every((e) => e.target === UNIT_PET && e.targetB === 0)) return "pet";
+  // Every effect TARGET_UNIT_CASTER 1 with TARGET_UNIT_PET 5 (Exploit Weakness 70728 after its correction, SIC l.414–421; S8a2 Task 16): TargetA
+  // adds the caster, TargetB its GetGuardianPet (SelectImplicitCasterObjectTargets S l.1854–1905: l.1868–1874).
+  if (spell.effects.length > 0 && spell.effects.every((e) => e.target === 1 && e.targetB === UNIT_PET)) return "casterAndPet";
   if (spell.effects.some((e) => e.target === UNIT_PET || e.targetB === UNIT_PET)) throw new Error(`spell ${spell.id}: TARGET_UNIT_PET beside other targets is not built`);
   const kinds = new Set(spell.effects.filter((e) => !hasNoTarget(e)).map((e) => unitTargetOf(spell, e)));
   if (kinds.size === 1 && kinds.has(1)) return "caster";
@@ -1040,6 +1068,9 @@ function launchTargets(world: World, caster: Unit, explicit: Unit | null, spell:
       if (!inMask(mask, e)) continue;
       if (triggers(e) && needsTarget(e) && unit === (e.target === 1 ? caster : explicit)) fire(e, unit);
       else if (e.effect === EFFECT.INTERRUPT_CAST) interruptCast(world, caster, unit, spell, e, at);
+      // Spell::EffectLeapBack (SE l.5311–5335) at LAUNCH_TARGET: speedXY = MiscValue / 10, speedZ = damage / 10 (the effect's value), the
+      // unit's JumpTo, backwards for a hunter's spell (forward = family != SPELLFAMILY_HUNTER; Disengage 781: 20 and 7.5).
+      else if (e.effect === LEAP_BACK) jumpTo(world, unit, e.misc / 10, effectValue(caster, spell, e, rng, ctx, amounts?.[e.i]) / 10, spell.family !== FAMILY_HUNTER);
     }
     return { unit, miss: false, result: "hit" as const, ...launchDamage(world, caster, unit, spell, ctx, rng, amounts, launched++, targets.length, multipliers, at, mask), ...masked };
   });
@@ -1609,8 +1640,9 @@ function auraHolder(caster: Unit, target: Unit, spell: SpellInfo): Unit {
 export function auraOnCaster(spell: SpellInfo): boolean {
   // A channel with split targets (S7a2 Task 1: Penance's 52988 and 53003): each hit unit holds its own effects (hitTarget), not the caster alone.
   if (startsChannel(spell) && targetKind(spell) === "split") return false;
-  // The caster and its master (Culling the Herd's 70893, S8a2 Task 7): each hit unit holds its own aura (S l.3252 per target).
-  if (targetKind(spell) === "casterAndMaster") return false;
+  // The caster and its master (Culling the Herd's 70893, S8a2 Task 7) or its pet (Exploit Weakness 70728, Task 16): each hit unit holds its own
+  // aura (S l.3252 per target).
+  if (targetKind(spell) === "casterAndMaster" || targetKind(spell) === "casterAndPet") return false;
   const kinds = new Set(spell.effects.filter((e) => AURA_EFFECTS.has(e.effect)).map((e) => unitTargetOf(spell, e)));
   if (kinds.size === 0 || (kinds.has(1) && kinds.size > 1)) throw new Error(`spell ${spell.id}: aura effects on different targets are not built`);
   return kinds.has(1);
@@ -1664,7 +1696,7 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
   // (EffectActivateRune returns outside LAUNCH, SE l.6094–6095).
   // A TRIGGER_SPELL's OnEffectHitTarget hook still runs at the hit (Righteous Defense's, PAL l.1158–1163).
   if (e.effect === EFFECT.SCHOOL_DAMAGE || AURA_EFFECTS.has(e.effect) || (isTriggerEffect(e) && !dummyHook(spell, e.i)) || WEAPON_EFFECTS.has(e.effect) || isHealEffect(e)
-    || e.effect === EFFECT.PERSISTENT_AREA_AURA || e.effect === EFFECT.INTERRUPT_CAST || e.effect === EFFECT.ACTIVATE_RUNE) return;
+    || e.effect === EFFECT.PERSISTENT_AREA_AURA || e.effect === EFFECT.INTERRUPT_CAST || e.effect === EFFECT.ACTIVATE_RUNE || e.effect === LEAP_BACK) return;
   const unit = e.target === 1 ? caster : target;
   const value = effectValue(caster, spell, e, rng, ctx, amounts?.[e.i]);
   const name = checkScript(spell);
@@ -1769,7 +1801,7 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
     case EFFECT.SCRIPT_EFFECT:
       // Spell::EffectScriptEffect (SE l.4024 on): no by-id or family case for the kit (read 24 Nov 2026), so its OnEffectHitTarget hook
       // is all (Pestilence's). One without a hook is an error.
-      if (onHit) return;
+      if (onHit || SCRIPT_NO_EFFECT.has(`${spell.id}:${e.i}`)) return;
       throw new Error(`spell ${spell.id} effect ${e.i}: a SCRIPT_EFFECT without a script hook (Spell::EffectScriptEffect's cases) is not built`);
     default:
       throw new Error(`spell ${spell.id} effect ${e.i}: effect ${e.effect} has no hit handler in the runner (its script would be ${name ?? "none"})`);
@@ -1921,8 +1953,96 @@ export function tick(world: World, caster: Unit, holder: Unit, held: Aura, p: Pe
         ...(channelDest ? { channelDest } : {}) });
       return;
     }
+    case PERIODIC_MANA_LEECH: manaLeechTick(world, caster, holder, held, p, at); return;
     default: throw new Error(`aura ${held.spell}: periodic aura type ${p.kind} is not built in the runner`);
   }
+}
+
+/**
+ * Unit::HasActivePowerType (Unit.h l.1146; Player::HasActivePowerType P l.2780–2785, no script hook here): a runner caster's power type
+ * (state.ts); a module creature's getPowerType, UNIT_FIELD_BYTES_0 byte 3: POWER_MANA from the spawn (no creature code sets it), energy where
+ * Vehicle::Install sets it (VE l.79–93), the module's UnitDef.power (Saurfang's "energy"). A unit without either is an error.
+ */
+function hasActivePowerType(world: World, unit: Unit, power: number): boolean {
+  const state = casterState(unit);
+  if (state) return state.powerType === power;
+  const def = unitDef(world, unit);
+  if (!def) throw new Error(`${unit.name}: the power type of a unit off the runner and outside the boss module is not built`);
+  return (def.power === "energy" ? POWER.ENERGY : POWER.MANA) === power;
+}
+
+/**
+ * Unit::GetMaxPower(POWER_MANA) of a unit (S8a2 Task 15: the Viper Sting drain and Chimera Shot - Viper, HUN l.494–495): a runner caster's
+ * mana maximum (its `maxPower` with mana as its power type, else 0: a Death Knight's or a pet's focus pool keeps no mana); a module
+ * creature's exported mana (data.ts creatureCombatOf: GenerateMana, CR l.1540–1545). A creature with mana whose current mana the fight
+ * does not keep (Unit.power) is an error where a spell changes it (manaLeechTick).
+ */
+export function maxManaOf(world: World, unit: Unit): number {
+  const state = casterState(unit);
+  if (state) return state.powerType === POWER.MANA ? unit.maxPower ?? 0 : 0;
+  const def = unitDef(world, unit);
+  if (!def) throw new Error(`${unit.name}: the mana of a unit off the runner and outside the boss module is not built`);
+  const mana = creatureCombatOf(def.entry, DIFFICULTY[world.difficulty]).mana;
+  if (mana === undefined) throw new Error(`${unit.name} (${def.entry}): its mana is not exported (node tools/character-data.ts)`);
+  return mana;
+}
+
+/**
+ * HandlePeriodicManaLeechAuraTick (SAE l.6739–6800; S8a2 Task 15, Viper Sting 3034), the tick counted first (AuraEffect::PeriodicTick):
+ * - nothing for a caster gone or dead, a dead holder, or one whose active power is not the misc's (l.6743–6744: hasActivePowerType);
+ * - IsImmunedToAuraPeriodicTick (l.6746–6750; U l.9776–9810): a template school immunity, the only school immunity a unit here could hold, is
+ *   immunity.ts templateOf's error; none;
+ * - a PERSISTENT_AREA_AURA's hit roll (l.6752–6754): not this effect type (an error otherwise);
+ * - drain = max(amount, 0) (l.6757); with ManaCostPercentage (l.6761–6768): at most CalculatePct(the caster's max, amount × 2) (a float
+ *   percentage, the uint32 truncated to int32), the drain ApplyPct'd to the holder's max (int32 of a float product);
+ * - mana: less GetSpellCritDamageReduction (l.6773–6774): a creature's ratings are none (GetCombatRatingDamageReduction is a player's): 0; a
+ *   player holder is not built;
+ * - drained = −ModifyPower(power, −drain) (l.6776; U l.10841–10876: down to 0); the multiplier CalcValueMultiplier (SI l.533–539:
+ *   EffectValueMultiplier with the caster's SPELLMOD_VALUE_MULTIPLIER 27); SendPeriodicAuraLog (l.6780–6781): the holder's `power` event with
+ *   −drained (the stream's drain); the gain int32(drained × multiplier) (l.6783), the caster's ModifyPower up to his maximum (its `power`
+ *   event: the stream's gain, not a packet of its own), then the holder's AddThreat(caster, gained × 0.5) with the modifiers (l.6787:
+ *   damage.ts threatOf, combat.ts addThreat), each only when the gain is not 0;
+ * - RemoveAurasWithInterruptFlags(AURA_INTERRUPT_FLAG_TAKE_DAMAGE) on the holder (l.6791); the warlock's Drain Mana part (l.6793–6800) is not
+ *   this family.
+ */
+function manaLeechTick(world: World, caster: Unit, holder: Unit, held: Aura, p: Periodic, at: number): void {
+  p.tick = (p.tick ?? 0) + 1;
+  const spell = spellInfo(held.spell);
+  const e = spell.effects.find((x) => x.i === p.effect)!;
+  if (e.misc !== POWER.MANA) throw new Error(`aura ${held.spell}: PERIODIC_MANA_LEECH of power ${e.misc} is not built`);
+  if (!caster.alive || !inWorld(world).includes(caster) || !holder.alive || !hasActivePowerType(world, holder, e.misc)) return;
+  templateOf(world, holder);
+  if (e.effect === EFFECT.PERSISTENT_AREA_AURA) throw new Error(`aura ${held.spell}: a PERSISTENT_AREA_AURA mana leech's hit roll (SAE l.6752–6754) is not built`);
+  let drain = Math.max(p.amount, 0);
+  const holderMax = maxManaOf(world, holder);
+  if (spell.cast.manaCostPct) {
+    const maxmana = Math.trunc(f(f(maxManaOf(world, caster) * f(drain * 2)) / 100));
+    drain = Math.trunc(f(f(holderMax * drain) / 100));
+    if (drain > maxmana) drain = maxmana;
+  }
+  if (holder.kind === "player") throw new Error(`aura ${held.spell}: a player's resilience against a mana drain (GetSpellCritDamageReduction) is not built`);
+  // ModifyPower(−drain): nothing at 0 (U l.10843–10844); a creature with mana keeps it in Unit.power where its fight reads it (Deathwhisper);
+  // one with mana the fight does not keep is not built.
+  let drained = 0;
+  if (drain !== 0) {
+    if (holder.power === undefined) throw new Error(`${holder.name}: a drain of its mana (${holderMax}), which the fight does not keep, is not built`);
+    const before = holder.power;
+    holder.power = Math.max(0, Math.min(holderMax, before - drain));
+    drained = before - holder.power;
+  }
+  if (e.valueMultiplier === undefined) throw new Error(`spell ${spell.id} effect ${e.i}: its EffectValueMultiplier is not exported (tools/character-data.ts)`);
+  const multiplier = applyModF(caster, spell, OP.VALUE_MULTIPLIER, f(e.valueMultiplier));
+  emit(world, { e: "power", source: caster.id, unit: holder.id, spell: spell.id, amount: drained ? -drained : 0 });
+  const gain = Math.trunc(f(drained * multiplier));
+  if (gain) {
+    if (casterState(caster)?.powerType !== POWER.MANA) throw new Error(`aura ${held.spell}: a mana gain of ${caster.name}, whose kept power is not mana, is not built`);
+    const was = caster.power ?? 0;
+    caster.power = Math.min(caster.maxPower ?? 0, was + gain);
+    const gained = caster.power - was;
+    emit(world, { e: "power", source: caster.id, unit: caster.id, spell: spell.id, amount: gained });
+    if (holder.kind !== "player") addThreat(holder, caster, threatOf(caster, spell, f(gained * 0.5)), { world });
+  }
+  removeAurasWithInterruptFlags(world, holder, AURA_INTERRUPT.TAKE_DAMAGE, at);
 }
 
 /** OBS_MOD_HEALTH: only an amount of 0 is built (tick). */

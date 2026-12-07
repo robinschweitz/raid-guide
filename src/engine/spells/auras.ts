@@ -17,6 +17,7 @@ import { healingDone } from "./heal.ts";
 import { auraHooks, auraScripts, inScript, type RemoveMode } from "./hooks.ts";
 import { casterState } from "./state.ts";
 import { convertRunesByAura } from "./runes.ts";
+import { feignDeathApplied } from "./feignDeath.ts";
 import { canStackWith, checkSpellGroupStackRules, STACK_RULE } from "./stacking.ts";
 
 const f = Math.fround;
@@ -147,8 +148,10 @@ export function auraDurations(caster: Unit, spell: SpellInfo, ctx?: CastContext,
   return { max, duration: glyph ? 0 : max };
 }
 
-/** SPELL_AURA_MOD_SILENCE (SpellAuraDefines.h l.90). */
-const MOD_SILENCE = 27;
+/** SPELL_AURA_MOD_SILENCE, SPELL_AURA_FEIGN_DEATH, SPELL_AURA_MOD_DISARM (SAD l.90, l.129, l.130). */
+const MOD_SILENCE = 27, FEIGN_DEATH = 66, MOD_DISARM = 67;
+/** SPELL_AURA_PERIODIC_MANA_LEECH 64 (SAD l.127): Viper Sting 3034 (S8a2 Task 15), cast.ts tick. */
+export const PERIODIC_MANA_LEECH = 64;
 
 export function applyAura(world: World, caster: Unit, target: Unit, spell: SpellInfo, at: number, rng: Rng, opts: ApplyOptions = {}): Aura {
   const { ctx, amounts } = opts;
@@ -231,6 +234,11 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
       // HandleAuraModSilence's apply (SAE l.3174–3185; S8a2 Task 12: Silencing Shot's 34490, Shield of the Templar's 63529): a module's cast of
       // PreventionType SILENCE under way ends; creature.ts startCast refuses one while the silence is held.
       if (AURA_EFFECTS.has(e.effect) && e.aura === MOD_SILENCE) silenceApplied(world, target, caster, at);
+      // HandleFeignDeath's apply (SAE l.2957–3053; S8a2 Task 14: Feign Death 5384): feignDeath.ts.
+      if (AURA_EFFECTS.has(e.effect) && e.aura === FEIGN_DEATH) feignDeathApplied(world, target, caster, held, at);
+      // HandleAuraModDisarm (SAE l.3098–3165; S8a2 Task 15, Chimera Shot - Scorpid 53359) [Q 8]: the trained bosses are immune to MECHANIC_DISARM
+      // (their creature_immunities, immunity.ts: the hit is SPELL_MISS_IMMUNE before any aura); one landing on another unit is not built.
+      if (AURA_EFFECTS.has(e.effect) && e.aura === MOD_DISARM) throw new Error(`spell ${spell.id}: a disarm (HandleAuraModDisarm SAE l.3098–3165) landing on ${target.name} is not built [Q 8]`);
       for (const name of scriptNamesOf(spell.id)) {
         const hook = auraScripts[name]?.afterApply?.[e.i];
         if (hook) inScript(name, () => hook(world, target, held, at));
@@ -253,6 +261,22 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   // AURA_REMOVE_BY_ENEMY_SPELL.
   if (index >= 0) auraHooks.specificMods(world, caster, target, held, true, true, at);
   return held;
+}
+
+/** AURA_INTERRUPT_FLAG_TAKE_DAMAGE, _CAST, _MOVE, _SPELL_ATTACK (SpellDefines.h l.52–64). */
+export const AURA_INTERRUPT = { TAKE_DAMAGE: 0x2, CAST: 0x4, MOVE: 0x8, SPELL_ATTACK: 0x2000 } as const;
+/**
+ * Unit::RemoveAurasWithInterruptFlags (U l.5249–5266) for the runner's auras: each held aura whose AuraInterruptFlags meet `flags` goes
+ * (RemoveAura, AURA_REMOVE_BY_DEFAULT). Its channel part (l.5268–5279) is the runner's own (the cast and movement cancels). Callers (S8a2
+ * Task 14, Feign Death 5384 the one exported aura with these flags): runner.ts at a cast's prepare (CAST and SPELL_ATTACK, S l.3775–3788) and
+ * at a runner's movement (MOVE); cast.ts's mana leech tick (TAKE_DAMAGE, SAE l.6791; S8a2 Task 15). The damage paths' own TAKE_DAMAGE removal
+ * (Unit::DealDamage) is not built.
+ */
+export function removeAurasWithInterruptFlags(world: World, unit: Unit, flags: number, at: number): void {
+  for (const aura of [...unit.auras]) {
+    if (aura.since === undefined) continue;
+    if (((recordOf(aura.spell)?.auraInterruptFlags ?? 0) & flags) !== 0) removeAuraEntry(world, unit, aura, "default", at);
+  }
 }
 
 /**
@@ -407,7 +431,10 @@ export function setStackAmount(world: World, holder: Unit, aura: Aura, stacks: n
 /**
  * AuraEffect::ChangeAmount(CalculateAmount(caster), false) of one PERIODIC_DAMAGE effect (SAE l.713–745, l.452–582; S8a1 Task 14, Chimera
  * Shot's HUN l.519–520): its amount and old amount recalculated with the caster now, as reduceStacks does for every effect (the timer, the
- * tick count and the crit chance kept). The handler's unapply and reapply change nothing else for that type; another type is not built.
+ * tick count and the crit chance kept). The handler's unapply and reapply change nothing else for that type. S8a2 Task 15: Viper Sting's
+ * PERIODIC_MANA_LEECH (its amount the effect's value, no bonus: the timer's amount) and Scorpid Sting's MOD_HIT_CHANCE, whose amount must come
+ * out unchanged (the sheet and the tables read the held amount; a changed one would need the handler's reapply: not built). Another type is
+ * not built.
  */
 export function recalculateEffect(world: World, holder: Unit, aura: Aura, i: number, at: number): void {
   const caster = world.units[aura.source];
@@ -415,9 +442,14 @@ export function recalculateEffect(world: World, holder: Unit, aura: Aura, i: num
   if (aura.max === undefined) throw new Error(`aura ${aura.spell} on ${holder.name}: not a runner aura (no maximum duration)`);
   const spell = spellInfo(aura.spell);
   const e = spell.effects.find((x) => x.i === i);
-  if (!e || !AURA_EFFECTS.has(e.effect) || e.aura !== AURA.PERIODIC_DAMAGE) throw new Error(`aura ${aura.spell} effect ${i}: ChangeAmount of a non-PERIODIC_DAMAGE effect is not built`);
+  if (!e || !AURA_EFFECTS.has(e.effect) || (e.aura !== AURA.PERIODIC_DAMAGE && e.aura !== PERIODIC_MANA_LEECH && e.aura !== AURA.MOD_HIT_CHANCE))
+    throw new Error(`aura ${aura.spell} effect ${i}: ChangeAmount of an effect of aura type ${e?.aura} is not built`);
   const speed = hasAttr(spell, ATTR.HASTE_AFFECTS_PERIODIC) ? castSpeedOf(caster) : undefined;
   const { amounts, timers } = calculateAmounts(world, caster, holder, spell, aura, at, unitRng(world, caster), aura.max, aura.stacks ?? 1, auraEffectsOf(caster), speed, undefined, aura.base);
+  if (e.aura === AURA.MOD_HIT_CHANCE) {
+    if (amounts[i] !== aura.amounts?.[i]) throw new Error(`aura ${aura.spell} effect ${i}: ChangeAmount of MOD_HIT_CHANCE to another amount (${aura.amounts?.[i]} → ${amounts[i]}) is not built`);
+    return;
+  }
   aura.amounts = { ...(aura.amounts ?? {}), [i]: amounts[i]! };
   const p = [aura.periodic, ...(aura.periodicAlso ?? [])].find((x) => x?.effect === i), t = timers.find((x) => x.effect === i);
   if (!p || !t) throw new Error(`aura ${aura.spell} effect ${i}: no periodic timer to recalculate`);
@@ -441,7 +473,7 @@ const inEffects = (held: Aura, e: EffectData): boolean => held.effects === undef
 
 /** The aura types whose periodic effects the runner ticks (cast.ts tick); PERIODIC_HEAL from S3a1 (heal.ts healTick). */
 const PERIODIC_KINDS: ReadonlySet<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.OBS_MOD_HEALTH, AURA.OBS_MOD_POWER, AURA.PERIODIC_TRIGGER_SPELL, PERIODIC_HEAL,
-  PERIODIC_ENERGIZE]);
+  PERIODIC_ENERGIZE, PERIODIC_MANA_LEECH]);
 
 /**
  * A periodic effect's amplitude at apply (CalculatePeriodic SAE l.600–653): Amplitude, 0 or less is 1000 (l.605–609, l.633–635), with the

@@ -110,6 +110,11 @@ export interface CreatureCombat {
    * max(it, MIN_MELEE_REACH) yd a player swings at it facing any way (IsWithinBoundaryRadius U l.828–836, PU l.187).
    */
   boundingRadius: number;
+  /**
+   * Its maximum mana: ceil(creature_classlevelstats.basemana × ManaModifier) (GenerateMana CreatureData.h l.318–325; CR l.1540–1545), the
+   * export's. Absent in a record made in code (a pet's, melee.ts; the parity views').
+   */
+  mana?: number;
 }
 
 /** A creature kind of the fight (the key is Unit.kind). */

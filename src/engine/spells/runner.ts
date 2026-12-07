@@ -62,7 +62,7 @@ import { casterState, type CasterState, type Missile } from "./state.ts";
 import { autocastSpells } from "../petAI.ts";
 import { auraOnCaster, cancelCast, castTriggered, finishLostChannel, checkCastable, inRange, isChanneled, isMoving, isTriggerEffect, land, launch, PERIODIC_AURAS, targetKind, tick, tooClose, type TriggerAura } from "./cast.ts";
 import { canMeet, checkProcAura, PROC, procFlagsOf, procModelVictim } from "./procs.ts";
-import { applyAura, removeSpellMods } from "./auras.ts";
+import { applyAura, AURA_INTERRUPT, removeAurasWithInterruptFlags, removeSpellMods } from "./auras.ts";
 import { exitCombat, initRunes, regenRunicPower } from "./runes.ts";
 import { canCast, lacksPower, planCast, targetFits, type Intent } from "./castable.ts";
 import { checkCombatTimers, initMelee, releaseRangedTimer, runSwing, swingDue } from "./swing.ts";
@@ -782,6 +782,8 @@ export function requestCast(unit: Unit, intent: Intent, at: number, opts: { firs
 
 /** AURA_INTERRUPT_FLAG_MOVE (SpellDefines.h l.54). */
 const AURA_INTERRUPT_MOVE = 0x8;
+/** SPELL_ATTR1_ALLOW_WHILE_STEALTHED (SharedDefines.h l.412). */
+const ALLOW_WHILE_STEALTHED = { ex: 1, bit: 0x00000020 };
 
 /**
  * The last GCD cast for the rotation's `lastCast` (state.ts CasterState.lastGcd, S6c1): it lapses one GCD length after its GCD's end, at
@@ -797,6 +799,9 @@ function startCast(world: World, caster: Unit, state: CasterState, intent: Inten
   const plan = planCast(world, caster, intent, at);
   if (typeof plan === "string") return false;
   const { spell, target, ctx, cost, time, channel, dest } = plan;
+  // Spell::prepare after its checks (S l.3775–3788): a spell that breaks stealth (SpellInfo::IsBreakingStealth SI l.1316–1319: no
+  // SPELL_ATTR1_ALLOW_WHILE_STEALTHED) takes the caster's auras with AURA_INTERRUPT_FLAG_CAST and _SPELL_ATTACK (Feign Death 5384, S8a2 Task 14).
+  if (!hasAttr(spell, ALLOW_WHILE_STEALTHED)) removeAurasWithInterruptFlags(world, caster, AURA_INTERRUPT.CAST | AURA_INTERRUPT.SPELL_ATTACK, at);
   if (time > 0 || channel) checkCombatTimers(caster, spell, !!channel);
   if (channel) {
     // In SPELL_STATE_PREPARING until its first spell update, 1 ms on (S l.3628, l.3817; the head of the file). A destination channel keeps its
@@ -904,6 +909,9 @@ export function spellRunner(decide: Decider, offGcd?: Decider): System {
     const since = world.time - world.step;
     for (const unit of inWorld(world)) {
       const state = casterState(unit);
+      // A moving runner loses its auras with AURA_INTERRUPT_FLAG_MOVE (the movement handlers' RemoveAurasWithInterruptFlags; Feign Death 5384,
+      // S8a2 Task 14), from the step's start as the cast's cancel below.
+      if (state && unit.alive && isMoving(unit)) removeAurasWithInterruptFlags(world, unit, AURA_INTERRUPT.MOVE, since);
       const casting = state?.casting;
       if (!state || !casting) continue;
       if (!unit.alive) throw new Error(`${unit.name} is dead with spell ${casting.spell} under way: a death must go through combat.ts kill, which cancels the cast`);

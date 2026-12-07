@@ -90,7 +90,9 @@ export interface Periodic { amount: number; every: number; next: number; effect:
 export type Move =
   | { kind: "none" }
   /** `z`: the height a flier rises or sinks to (a walker's follows the floor). */
-  | { kind: "point"; to: Vec; z?: number; speed: number; id: number }
+  | { kind: "point"; to: Vec; z?: number; speed: number; id: number;
+    /** A player's knockback flight (Unit::JumpTo U l.15181–15201, movement.ts jumpTo): at its own speed, no speed aura, the facing kept. */
+    jump?: true }
   /** Chasing a unit; `moving` once it has set off (AzerothCore starts beyond melee range and stops at
    * the cut), `to` the target position its current path heads for. */
   | { kind: "chase"; target: number; moving: boolean; to?: Vec;

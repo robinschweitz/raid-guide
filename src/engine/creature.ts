@@ -76,6 +76,21 @@ export function isSilenced(unit: Unit): boolean {
   return false;
 }
 
+/** SPELL_AURA_MOD_PACIFY 25 (SpellAuraDefines.h l.88). */
+const MOD_PACIFY = 25;
+/**
+ * UNIT_FLAG_PACIFIED: set by HandleAuraModPacify's apply (SAE l.3196–3215) and HandleAuraModPacifyAndSilence's, kept while the unit holds a
+ * pacify or pacify-silence aura (the remove clears it only when HasPacifyAura and HasPacifySilenceAura are both false). Read from the held
+ * auras (S8a2 Task 14: Deterrence 19263's effect 2).
+ */
+export function isPacified(unit: Unit): boolean {
+  for (const aura of unit.auras) {
+    const record = recordOf(aura.spell);
+    if (record && appliedEffects(unit, aura, record).some((e) => e.aura === MOD_PACIFY || e.aura === MOD_PACIFY_SILENCE)) return true;
+  }
+  return false;
+}
+
 /** Whether a silence refuses the module's cast of `spell` now (Spell::CheckCasterAuras S l.7222–7223: PreventionType SILENCE while silenced). */
 export function silencedFor(unit: Unit, spell: number): boolean {
   return isSilenced(unit) && moduleCastOf(spell).preventionType === PREVENTION.SILENCE;

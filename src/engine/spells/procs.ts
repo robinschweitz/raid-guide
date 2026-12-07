@@ -971,6 +971,25 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 428
   // S8a2 Task 13: Volley 58434 (e0 PERSISTENT_AREA_AURA at TARGET_DEST_DYNOBJ_ENEMY 28, e1 PERIODIC_TRIGGER_SPELL at 1) and its tick 58433
   // (e0 SCHOOL_DAMAGE at TARGET_DEST_CHANNEL_TARGET 76 with TARGET_UNIT_DEST_AREA_ENEMY 16): 28 and 16 are non-positive targets
   // (_IsPositiveTarget SI l.3274–3295); no spell_custom_attr row (read 7 Dec 2026): negative.
+  // S8a2 Task 14, read from the export (no spell_custom_attr row in .pb-build's spell_custom_attr.sql or its updates, 7 Dec 2026): Disengage 781
+  // (e0 LEAP_BACK at TARGET_UNIT_CASTER 1, not in the effect switch; attributes 0x150000), Feign Death 5384 (e0 FEIGN_DEATH 66 at 1, not in the
+  // aura switch; 0x2150000) and Deterrence 19263 (MOD_PARRY_PERCENT 47, DEFLECT_SPELLS 287, MOD_PACIFY 25 at 1: none in the aura switch, only
+  // MOD_PACIFY_SILENCE is, SI l.3167–3170; 0x50010): no AURA_IS_DEBUFF, no Mechanic, positive.
+  // Disengage's linked 56446 (spell_linked_spell base l.199; e0 LEAP_BACK, e1 SCRIPT_EFFECT 77 at TARGET_UNIT_CASTER 1; attributes 0x20040010):
+  // neither in the effect switch, its targets positive, no AURA_IS_DEBUFF, no Mechanic: positive.
+  781, 5384, 19263, 56446,
+  // S8a2 Task 16, the premade's item and aspect procs (no spell_custom_attr rows, read 7 Dec 2026): Exploit Weakness 70728 (MOD_DAMAGE_PERCENT_DONE
+  // +15 at TARGET_UNIT_CASTER 1 with TARGET_UNIT_PET 5: the switch's sign rule, positive), Stinger 71007 (MOD_ATTACK_POWER_PCT 166 and
+  // MOD_RANGED_ATTACK_POWER_PCT 167 +20 at 1), Icy Rage 71401 (MOD_ATTACK_POWER 99, MOD_RANGED_ATTACK_POWER 124 +1100 at 1), Monkey Speed 60798
+  // (MOD_INCREASE_SPEED 31 +30 at 1; attributes 0x10010), Deathbringer's Will's hunter buffs 71485 and 71486 (TRANSFORM 56 with MOD_STAT +600
+  // or 99/124 +1200 at 1; 0x20000000): none in the aura switch but MOD_DAMAGE_PERCENT_DONE, targets positive, no AURA_IS_DEBUFF, no Mechanic.
+  70728, 71007, 71401, 60798, 71485, 71486,
+  // S8a2 Task 15 (no spell_custom_attr rows, read 7 Dec 2026): Viper Sting 3034 (PERIODIC_MANA_LEECH 64), Scorpid Sting 3043 (MOD_HIT_CHANCE 54)
+  // and Chimera Shot's Scorpid 53359 (MOD_DISARM 67; Mechanic DISARM 3, not IMMUNE_SHIELD): none in the aura switch (SI l.3115–3246), their
+  // target TARGET_UNIT_TARGET_ENEMY 6 negative (_IsPositiveTarget SI l.3274–3295): negative. Chimera Shot's Viper 53358 (ENERGIZE 30 at
+  // TARGET_UNIT_CASTER 1; only ENERGIZE_PCT is always positive, SI l.3087): its target positive, no trigger: positive. Attributes 0x10002,
+  // 0x10002, 0x10000, 0x10000: no AURA_IS_DEBUFF.
+  3034, 3043, 53358, 53359,
   52474, 61684, 53401, 53403, 53434, 64495, 70893, 53412, 34026, 34027, 58914, 34952, 35061, 34477, 35079, 34490, 58434, 58433,
   49050, 75, 49052, 49045, 49048, 61006, 49001, 53338, 61847, 34074, 34075, 6150, 3045, 23989, 35099, 63468, 53254, 53220, 53209, 53353, 19884,
   // S7c2 Task 3: the raid debuffs (S5) a boss holds that are magic, met by the human's offensive Dispel Magic (dispel.ts dispellableList,

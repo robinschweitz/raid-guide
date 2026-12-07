@@ -12,7 +12,7 @@
 import type { Unit, World } from "../types.ts";
 import { isAttackable, unitDef } from "../units.ts";
 import type { Point, Vec } from "../geometry.ts";
-import { AURA_EFFECTS, AURA_STATE, formFlagsOf, hasAttr, POWER, recordOf, scriptNameOf, spellInfo, type SpellInfo } from "./data.ts";
+import { AURA_EFFECTS, AURA_STATE, formFlagsOf, hasAttr, POWER, PREVENTION, recordOf, scriptNameOf, spellInfo, type SpellInfo } from "./data.ts";
 import { spellScripts } from "./hooks.ts";
 import { applyModF, auraEffectsOf, isAffected, OP, type CastContext } from "./mods.ts";
 import { castTimeOf, powerCostOf } from "./damage.ts";
@@ -25,6 +25,7 @@ import { pointDistSq } from "./area.ts";
 import { holds } from "./scripts/common.ts";
 import { nothingToDispel } from "./dispel.ts";
 import { bossOf } from "../bosses/index.ts";
+import { isPacified } from "../creature.ts";
 
 const f = Math.fround;
 
@@ -223,6 +224,10 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   // CheckPower of a health cost (S l.7463–7468): health at or below it fails (SPELL_FAILED_CASTER_AURASTATE; our label says why).
   if (spell.cast.powerType === POWER.HEALTH) { if (caster.hp <= cost) return "health"; }
   else { const short = powerRefusal(caster, state, spell, cost, at, ctx); if (short) return short; }
+  // CheckCasterAuras after the power (S l.6269–6273), its prevention part (S l.7220–7225): a pacified caster's spell of PreventionType PACIFY
+  // fails (SPELL_FAILED_PACIFIED; S8a2 Task 14: Deterrence's MOD_PACIFY holds the hunter's shots). A silenced runner is not built (creature.ts
+  // silenceApplied refuses the silence).
+  if (spell.cast.preventionType === PREVENTION.PACIFY && isPacified(caster)) return said(detail, "aura", "SPELL_FAILED_PACIFIED");
   // CheckCast's script hook (CallScriptCheckCastHandlers S l.6286, before the dispel part): Righteous Defense's (S6a Task 8).
   const scriptName = scriptNameOf(spell.id);
   const script = scriptName !== undefined ? spellScripts[scriptName] : undefined;
@@ -318,6 +323,9 @@ export function checkAutoRepeat(world: World, caster: Unit, spellId: number, tar
   if (!target?.alive || !targetFits(world, caster, spell, target)) return "target";
   if (!inRange(caster, target, spell, true)) return "range";
   if (tooClose(caster, target, spell)) return "tooClose";
+  // CheckCasterAuras (S l.6269–6273, l.7220–7225): Auto Shot's PreventionType PACIFY fails while pacified (Deterrence; S8a2 Task 14); the held
+  // spell stays and checks again (U l.3858–3866).
+  if (spell.cast.preventionType === PREVENTION.PACIFY && isPacified(caster)) return "aura";
   return null;
 }
 
