@@ -234,8 +234,11 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // (Task 4), Arcane Shot 49045, Multi-Shot 49048, Kill Shot 61006 (Task 6), Serpent Sting 49001 (Task 8), Hunter's Mark 53338 (Task 9),
   // Aspect of the Dragonhawk 61847 and Aspect of the Viper 34074 (Task 10), Rapid Fire 3045 and Readiness 23989 (Task 11), Chimera Shot
   // 53209 (Task 14), Track Undead 19884 (Task 15). Ocnan stays on the model until S8c1. S8a2 (docs/superpowers/plans/2026-12-07-hunter-s8a2.md):
-  // Kill Command 34026 (Task 9), Misdirection 34477 (Task 11), Silencing Shot 34490 (Task 12), Volley 58434 (Task 13).
-  "hunter:hunter": [75, 49050, 49052, 49045, 49048, 61006, 49001, 53338, 61847, 34074, 3045, 23989, 53209, 19884, 34026, 34477, 34490, 58434],
+  // Kill Command 34026 (Task 9), Misdirection 34477 (Task 11), Silencing Shot 34490 (Task 12), Volley 58434 (Task 13); Disengage 781, Feign
+  // Death 5384, Deterrence 19263 (Task 14); Viper Sting 3034, Scorpid Sting 3043 (Task 15). Explosive Trap 49067 and Frost Trap 13809 (Task 14)
+  // are not in it: their game objects (SUMMON_OBJECT_SLOT1/2, GameObject::Update's trap, GO l.556–1000) are not built (the branch report's Gaps).
+  "hunter:hunter": [75, 49050, 49052, 49045, 49048, 61006, 49001, 53338, 61847, 34074, 3045, 23989, 53209, 19884, 34026, 34477, 34490, 58434,
+    781, 5384, 19263, 3034, 3043],
 };
 
 /**

@@ -116,7 +116,7 @@ export const SCRIPT_CASTS = {
   spell_item_death_choice: [67708, 67703],
   // Deathbringer's Will's Death Knight list: Strength of the Taunka 71484, Aim of the Iron Dwarves 71491, Speed of the Vrykul 71492, at the
   // actor (spell_item.cpp l.5319, l.5333–5334; S12a2 Task 10). The other classes' buffs are not built (an error when reached).
-  spell_item_deathbringers_will_normal: [71484, 71491, 71492],
+  spell_item_deathbringers_will_normal: [71484, 71491, 71492, 71485, 71486],
 
   // The paladin's scripts the model paladins reach (spell_paladin.cpp, PAL; S3c1). Spiritual Attunement's mana 31786 (PAL l.1439–1440) at
   // a runner paladin (S6a Task 9); a model unit keeps no power.
@@ -190,8 +190,8 @@ export const SCRIPT_CASTS = {
   // Aspect of the Viper's mana 34075 (HUN l.422).
   spell_hun_ascpect_of_the_viper: [34075],
   spell_hun_piercing_shots: [63468],
-  // Chimera Shot - Serpent; Viper (53358) and Scorpid (53359) are not built (S8a2) [Q 6].
-  spell_hun_chimera_shot: [53353],
+  // Chimera Shot - Serpent 53353, - Viper 53358 and - Scorpid 53359 (HUN l.477–526; the last two S8a2 Task 15).
+  spell_hun_chimera_shot: [53353, 53358, 53359],
   // Call of the Wild 53434 and Furious Howl (-24604) only filter their targets (HUN l.1341–1362; S8a2 Task 7).
   spell_hun_target_self_and_pet: [],
   // Invigoration's mana 53398 (HUN l.571–577): not built (Ocnan has no Invigoration talent; its presence throws).
@@ -205,6 +205,8 @@ export const SCRIPT_CASTS = {
   spell_hun_misdirection_proc: [],
   // Volley's tick 58433: sends the pets at its first area target, casts nothing (HUN l.1165–1212).
   spell_hun_volley_trigger: [],
+  // S8a2 Task 14: spell_hun_disengage (HUN l.983–1000) casts nothing.
+  spell_hun_disengage: [],
 } as const satisfies Record<string, readonly number[]>;
 
 /**

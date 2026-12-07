@@ -73,25 +73,30 @@ auraScripts["spell_item_death_choice"] = {
   },
 };
 
-/** SPELL_STRENGTH_OF_THE_TAUNKA, SPELL_AIM_OF_THE_IRON_DWARVES, SPELL_SPEED_OF_THE_VRYKUL: CLASS_DEATH_KNIGHT's list (I l.5319). */
-const DBW_DEATH_KNIGHT = [71484, 71491, 71492] as const;
+/**
+ * The class lists of HandleProc (I l.5311–5323) that the runner's wearers need: CLASS_DEATH_KNIGHT's SPELL_STRENGTH_OF_THE_TAUNKA,
+ * SPELL_AIM_OF_THE_IRON_DWARVES, SPELL_SPEED_OF_THE_VRYKUL (l.5319); CLASS_HUNTER's SPELL_AGILITY_OF_THE_VRYKUL, SPELL_AIM_OF_THE_IRON_DWARVES,
+ * SPELL_POWER_OF_THE_TAUNKA (l.5316; S8a2 Task 16). The ids: the enum (I l.154–158).
+ */
+const DBW_LISTS: Readonly<Record<string, readonly number[]>> = { deathknight: [71484, 71491, 71492], hunter: [71485, 71491, 71486] };
 // 71519 Deathbringer's Will (spell_item_deathbringers_will_normal, I l.5297–5341; spell_script_names base l.2516, final SP 2026_02_18_01
 // l.490; spell_proc 71519 base l.893, deleted SP 2026_02_18_01 l.29, final l.252: phase HIT, cooldown 105 s). OnEffectProc on effect 0
 // (DUMMY): PreventDefaultAction; SelectRandomContainerElement of the actor's class list (l.5333: urand, one draw from the actor's stream,
 // after the proc's roll, as the server draws [Fable, 6 Dec 2026, Q7]); the actor casts it at itself, triggered, with this aura effect
-// (l.5334). Another class's list is not built: the kit check refuses its holder (checkHolder; the hunter's premade wears it, S8a2 builds
-// its list), and the proc throws. S12a2 Task 10.
+// (l.5334). Another class's list is not built: the kit check refuses its holder (checkHolder), and the proc throws. S12a2 Task 10; the
+// hunter's list S8a2 Task 16.
 auraScripts["spell_item_deathbringers_will_normal"] = {
   casts: SCRIPT_CASTS.spell_item_deathbringers_will_normal,
   prevents: [0],
   checkHolder: (holder) => {
-    if (holder.cls !== "deathknight") throw new Error(`Deathbringer's Will's list for ${holder.cls} (I l.5311–5323) is not built`);
+    if (!DBW_LISTS[holder.cls ?? ""]) throw new Error(`Deathbringer's Will's list for ${holder.cls} (I l.5311–5323) is not built`);
   },
   effectProc: {
     0: (c) => {
       const actor = c.ev.actor;
-      if (actor.cls !== "deathknight") throw new Error(`aura ${c.spell}: Deathbringer's Will's list for ${actor.cls} (I l.5311–5323) is not built`);
-      castTriggered(c.world, actor, actor, pick(unitRng(c.world, actor), DBW_DEATH_KNIGHT), c.ev.at, { triggeredBy: c.spell, byAura: { holder: c.holder, held: c.held, effect: 0 } });
+      const list = DBW_LISTS[actor.cls ?? ""];
+      if (!list) throw new Error(`aura ${c.spell}: Deathbringer's Will's list for ${actor.cls} (I l.5311–5323) is not built`);
+      castTriggered(c.world, actor, actor, pick(unitRng(c.world, actor), list), c.ev.at, { triggeredBy: c.spell, byAura: { holder: c.holder, held: c.held, effect: 0 } });
       return "prevent";
     },
   },

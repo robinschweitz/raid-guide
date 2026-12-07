@@ -247,6 +247,8 @@ Final checks (7 Dec 2026, the tree after Task 13): tsc clean; golden "all 36 run
 
 ### S8a2 Tasks 14–18: not done in this run
 
+(Superseded by "S8a2 Tasks 14–18 (7 Dec 2026, second run)" below; kept as the first run left it.)
+
 The run stopped after Task 13 (the session's budget: it was resumed once after a usage limit). Nothing of Tasks 14–17 is in the tree; the
 kit holds S8a1's spells plus 34026, 34477, 34490 and 58434. What each needs, as found while reading for them:
 - **Task 14 (traps, Disengage, Feign Death, Deterrence):** the records (read 7 Dec 2026 with tools/spell-dump.ts): Deterrence 19263 =
@@ -284,6 +286,118 @@ kit holds S8a1's spells plus 34026, 34477, 34490 and 58434. What each needs, as 
 | Misdirection at a model party member; two redirect spells at once | combat.ts addThreat | TM l.947–963 |
 | Volley's area aura on units has no effect (DUMMY); a lost channel leaves the dynamic object to its duration | area.ts | S l.3886–3891 |
 | The plan's list rows 1–3, 5, 6, 8, 9, 11–18 (Shadowfiend, the DK's and warlock's pets, happiness, raid buffs on the pet, Growl stays off [Fable], charmed runners, Scorpid's hit at model victims, disarm, facing, S8b parity, the pet's HUD, the Viper T7 4P, Frost Trap's 18350, the pet's spell power uses) | as the plan's table | plan "Gaps" |
+
+## S8a2 Tasks 14–18 (7 Dec 2026, second run)
+
+Branch `hunter` at 9087ba7 (training-engine's merge of S8a2 part 1; training-engine has one more commit, GAPS.md only). Task 17 skipped on
+the controller's order. Nothing committed; the files are staged.
+
+**Task 0 re-check.** S7c2 (the human priest, fa4b487) and S12b (Frost DK parity, 6102a30, `tests/parity-frostdk.test.ts`) are in the
+branch. What this run touches of theirs: POSITIVITY_CHECKED (hunter entries added beside S7c2's; no id in both), Deathbringer's Will
+(scripts/items.ts: the DK list kept in its order, the hunter's added; S12b's parity tests pass), `targetKind` (a new kind, the others
+unchanged). Golden before any change: `all 36 runs identical`.
+
+### Task 14: Disengage, Feign Death, Deterrence built; the traps stopped
+
+- **Disengage 781** (LEAP_BACK 138, cast.ts at LAUNCH_TARGET): EffectLeapBack SE l.5311–5335 (speedXY misc/10 = 20, speedZ 75/10 = 7.5,
+  backwards for the hunter family); Unit::JumpTo U l.15181–15201 for a player: movement.ts `jumpTo` moves him 15.551 yd back (gravity
+  19.29110527038574, MovementUtil.cpp l.24) at 20 yd/s, facing kept. spell_hun_disengage CheckCast (HUN l.983–1000): out of combat
+  SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW. Its spell_linked_spell cast 56446 (base l.199: LEAP_BACK again, SCRIPT_EFFECT with no case or script:
+  cast.ts SCRIPT_NO_EFFECT) gives the same jump from the same place.
+- **Feign Death 5384** (FEIGN_DEATH 66): spells/feignDeath.ts, HandleFeignDeath's apply SAE l.2957–3053: his threat rows 0; outside an
+  encounter (the dummy) CombatStop takes him off every list and reselects (EndAllPvECombat CM l.344–351); IMMUNE_OR_LOST_SELECTION auras
+  go; Auto Shot stops. Its AuraInterruptFlags 0x3C3C: runner.ts removes CAST|SPELL_ATTACK auras at a cast's prepare unless
+  SPELL_ATTR1_ALLOW_WHILE_STEALTHED (S l.3775–3788), MOVE auras while moving.
+- **Deterrence 19263**: MOD_PARRY_PERCENT folded (held.ts); MOD_PACIFY: castable.ts refuses PreventionType PACIFY spells (CheckCasterAuras
+  S l.7220–7225) and stops Auto Shot's repeat (U l.3822–3879); DEFLECT_SPELLS: a module's hit at its holder throws (no runner roll reaches a
+  player).
+- **Explosive Trap 49067, Frost Trap 13809: stopped, not in KITS.** They need summoned game objects as casters: EffectSummonObject (SE
+  l.4787–4848, slots 1/2), GameObject::Update's arming and trigger (GO l.556–1000: armed startDelay 1 s after the owner is in combat, radius
+  diameter × 0.5 = 2.5 yd, nearest enemy, cast at its next update by the GO with the owner as original caster, then despawn), a GO
+  caster's spell without a hit roll (Object.h l.791) and crit from the original caster (S l.8745–8760), Explosive Trap's 49065
+  (SCHOOL_DAMAGE plus a 20 s PERSISTENT_AREA_AURA tick: area.ts holds one effect), Frost Trap's 63487 → 67035 and 13810 (three area
+  effects, its 18350 trigger, aura 308). Too large for this run; the export of the two templates is in place (tools/character-data.ts
+  `gameObjects`, data.ts `trapObjectOf`; empty while the traps are out of the kit). **Question (for Fable):** build traps as their own
+  stage beside the charmed-runners stage, or leave them out of Ocnan's kit until a playbook rule asks for them? **Recommendation:** leave
+  them out until S8c1 decides the runner rules (plan Gap 10): no guide asks a raid hunter to trap at Marrowgar, Deathwhisper or Saurfang.
+
+### Task 15: Viper Sting, Scorpid Sting, Chimera's Viper and Scorpid
+
+- Viper Sting 3034: cast.ts `manaLeechTick` (SAE l.6739–6800): HasActivePowerType (a runner's power type; a creature's from UnitDef.power,
+  mana unless "energy"), ManaCostPercentage cap CalculatePct(caster max, amount × 2), the holder's GetMaxPower from the export (new
+  `creatureCombat.mana` = ceil(basemana × ManaModifier), CR l.1540–1545), gain × EffectValueMultiplier 3 (exported for aura 64 only,
+  SPELLMOD_VALUE_MULTIPLIER applied), AddThreat gained × 0.5, RemoveAurasWithInterruptFlags(TAKE_DAMAGE).
+- Scorpid Sting 3043: MOD_HIT_CHANCE −3 at the creature, read by melee.ts creatureTable's miss (+300 hundredths, tested).
+- Chimera (HUN l.488–512): Viper → 53358 with min(CalculatePct(target max mana, 1), 1 × caster max / 50) × 240 %; Scorpid → unless 53359 is
+  on cooldown, its 60 s cooldown and 53359 (base point 0), else nothing refreshed or cast; the sting's refresh and ChangeAmount
+  (recalculateEffect now takes aura 64 and an unchanged aura 54).
+- [Q 8] Step 1, creature_immunities MechanicsMask bit 3 (MECHANIC_DISARM): Marrowgar 36612/37957/37958/37959, Deathwhisper
+  36855/38106/38296/38297, Saurfang 37813/38402/38582/38583 all immune; the training dummy 31146 (mask 64) is not: 53359 landing on the
+  dummy throws "not built" (auras.ts), at the bosses it is SPELL_MISS_IMMUNE.
+- **Code differs from the plan:** the dummy has no mana (creature_classlevelstats 83/1 basemana 0), so the plan's "dummy given 100000
+  mana" numbers (336, 1008, 806) are tested at 10-man Deathwhisper (3 264 800 mana) with the runner hunter's maximum there (15 041, not the
+  lab's 16 841: the received buffs' sheet; the cap follows it). At the dummy every tick drains 0 and gains nothing.
+
+### Task 16: item procs and glyphs; LATER deleted
+
+- Deathbringer's Will: the hunter's list (I l.5316: 71485, 71491, 71486) beside the DK's; SCRIPT_CASTS gained 71485, 71486.
+- T10 2P 70728 Exploit Weakness: TARGET_UNIT_CASTER with TARGET_UNIT_PET (SIC l.414–421) is a new target kind `casterAndPet` (S
+  l.1854–1905): Ocnan and the wolf each hold it. T10 4P 71007, Whispering Fanged Skull 71401, the DBW buffs: built auras, positivity checked.
+- Aspect of the Dragonhawk's 61848: spell_proc chance 0 and the DBC's ProcChance 0 (SM l.2124–2125): a dodge never gives Monkey Speed
+  60798 (tested); nothing to build.
+- Glyph of Mend Pet 57870: spell_hun_glyph_of_mend_pet registered (prevents its DUMMY; throws if ever reached: 57894 happiness not built);
+  its proc meets Mend Pet's DONE_PERIODIC only [Q 6].
+- `LATER` is deleted from tests/hunter-helpers.ts; the Silencing Shot scenario test runs the whole sheet.
+
+### Task 17: moved
+
+The charm row (`prepareCharmAISpells`, P l.15893–16004, and the premade's whole spellbook in the export) moves to the charmed-runners
+stage / S8c1, as ordered [Q 4].
+
+### Task 18: the kit enables
+
+KITS["hunter:hunter"] = S8a1's 18 + 781, 5384, 19263, 3034, 3043 (no traps). The whole premade with the wolf passes checkKit; a 60 s lab
+run (a test priority over the kit: Auto Shot, Misdirection, Mark, Serpent, Kill Command, Rapid Fire, Readiness, the shots) ends without
+an error with damage from Auto Shot, Serpent Sting, Chimera, Aimed, Arcane, Steady, Bite and the wolf's swings.
+
+### Gates
+
+| Task | tsc | hunter tests | golden |
+| --- | --- | --- | --- |
+| 14 | clean | engine-hun-traps-defensives 5/5 | all 36 runs identical |
+| 15 | clean | engine-hun-stings 7/7 | all 36 runs identical |
+| 16 | clean | engine-hun-item-procs 9/9 | all 36 runs identical |
+| 18 | clean | engine-hun-*.test.ts 142/142 | all 36 runs identical |
+
+npm test (the tree after Task 18): 2585 tests, 2581 pass, 1 fail, 2 skipped, 1 todo; the failure was tests/engine-creature-combat.test.ts
+pinning the dummy's export without the new `mana: 0` (updated; that file then 5/5). The perf test (criterion 2) did not fail in this run.
+`node tools/parity-mutants.ts` (last, alone): 83 mutants, 73 killed, 10 expected survivors (dk 1, druid 1, paladin 2, priest 6), no
+unexpected survivor, exit 0.
+LF: none of the 25 changed or new files has a CR.
+
+### Gaps
+
+| Kind | Where it would be added | Source |
+| --- | --- | --- |
+| Explosive Trap 49067, Frost Trap 13809: summoned trap objects, their arming and trigger, the GO caster's cast, 49065's area tick, Frost Trap's 63487/67035/13810/18350 and aura 308 | new spells/traps.ts; cast.ts effects 104, 105; area.ts | SE l.4787–4848; GO l.556–1000; S l.8745–8760; Object.h l.791 |
+| Feign Death: the feigned state's readers (UNIT_STATE_DIED), the interrupt of casts aimed at him (an error now), TURNING/JUMP interrupts, the remove | feignDeath.ts; creature.ts; boss modules | SAE l.2979–3073; CR l.2632–2636, l.2721 |
+| Disengage in a room with a floor (unit.z) and a creature's MoveJumpTo (both errors); the flight's height | movement.ts jumpTo | U l.15181–15201 |
+| DEFLECT_SPELLS in a runner's or module's hit roll at its holder (a module hit throws) | taken.ts; melee.ts | U l.3404–3418; O l.3668–3675 |
+| AURA_INTERRUPT_FLAG_TAKE_DAMAGE on the damage paths (only the mana leech removes) | combat.ts applyDamage | U DealDamage |
+| Viper Sting at a creature with mana whose fight does not keep it (an error), at a player (resilience: an error) | cast.ts manaLeechTick; the modules' Unit.power | SAE l.6773–6776; CR l.1540–1545 |
+| Scorpid Sting's −3 % hit at model victims [Q 8] | bots.ts / the modules' melee | U l.14949–15000 |
+| MOD_DISARM landing on a non-immune unit (the dummy) [Q 8] | auras.ts | SAE l.3098–3165 |
+| Mend Pet 48990 (S8c1) and the Glyph of Mend Pet's 57894 [Q 6] | KITS; scripts/hunter.ts | HUN l.1475–1499 |
+| The charm row (Task 17), moved to the charmed-runners stage / S8c1 [Q 4] | src/engine/charm.ts; tools/character-data.ts | P l.15893–16004 |
+| Runner rules for Disengage, Feign Death, Deterrence, the stings (the 60 s run's priority is a test's, not PB's) | playbook rules, S8c1 | spec Q11; plan Gap 10 |
+
+### Not verified
+
+- Nothing in the browser and nothing against the reference server (not run, as ordered); no Rising Gods log for any number here.
+- Disengage's path is the [I] flat-floor model (straight line, no height); its timing against the client's flight is unchecked.
+- Feign Death's encounter path (rows kept at 0 at a boss) has no test; only the dummy's CombatStop path is tested.
+- Monkey Speed never procs by the data (chance 0); not checked against a log.
+- Why the runner hunter's maximum mana in the Deathwhisper scenario (15 041) is below the lab's (16 841) was not investigated.
 
 # Night report: Marksmanship Hunter S8a1 (branch hunter)
 

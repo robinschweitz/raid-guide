@@ -2,19 +2,20 @@
 // names into hooks.ts: the Marksmanship Hunter's on the runner (stage S8a1, docs/superpowers/plans/2026-12-07-hunter-s8a1.md; spec
 // docs/superpowers/specs/2026-12-07-hunter-s8-design.md "The kit").
 
-import type { Aura, Unit } from "../../types.ts";
+import type { Aura, Unit, World } from "../../types.ts";
 import { auraScripts, spellScripts } from "../hooks.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
 import { holds, pctOf } from "./common.ts";
 import { EFFECT, recordOf, spellInfo } from "../data.ts";
 import { casterState } from "../state.ts";
 import { addPct, auraEffectsOf } from "../mods.ts";
-import { castTriggered } from "../cast.ts";
+import { castTriggered, maxManaOf } from "../cast.ts";
 import { ownerAttacked } from "../../petAI.ts";
 import { damageTaken } from "../damage.ts";
 import { getAttackTime } from "../swing.ts";
 import { maxTicks, recalculateEffect, refreshDuration } from "../auras.ts";
 import { castDelayedWithPeriodicAmount } from "./delayedPeriodic.ts";
+import { inCombatAt } from "../runes.ts";
 
 const f = Math.fround;
 
@@ -92,6 +93,26 @@ spellScripts["spell_hun_readiness"] = {
   },
 };
 
+/** SPELL_HUNTER_GLYPH_OF_MEND_PET_HAPPINESS (HUN enum l.76). */
+const GLYPH_OF_MEND_PET_HAPPINESS = 57894;
+/**
+ * 57870 Glyph of Mend Pet (spell_hun_glyph_of_mend_pet, HUN l.1475–1499; S8a2 Task 16) on its DUMMY effect 0: OnEffectProc PreventDefaultAction,
+ * then the action target casts 57894 (the pet's happiness) at itself with the glyph's holder as original caster. Its spell_proc row meets
+ * PROC_FLAG_DONE_PERIODIC of Mend Pet's family mask (0x800000) only [Q 6]: Mend Pet is not built (its due stage S8c1, the report's Gaps),
+ * so it never procs; the happiness 57894 is not built either (no happiness: the wolf is always happy, petSheet.ts), and the proc throws
+ * where it would be reached. Its cast list stays empty so the kit check takes the glyph without 57894.
+ */
+auraScripts["spell_hun_glyph_of_mend_pet"] = {
+  casts: [],
+  prevents: [0],
+  effectProc: {
+    0: (c) => {
+      if (!c.ev.target) return "prevent";
+      throw new Error(`aura ${c.spell}: the Glyph of Mend Pet's ${GLYPH_OF_MEND_PET_HAPPINESS} (HUN l.1486–1493) on ${c.ev.target.name} is not built [Q 6]`);
+    },
+  },
+};
+
 /** SPELL_HUNTER_PIERCING_SHOTS (HUN enum): the bleed. */
 const PIERCING_SHOTS_BLEED = 63468;
 /**
@@ -136,11 +157,32 @@ export function chimeraSerpentBase(caster: Unit, target: Unit, sting: Aura): num
   return damageTaken(caster, target, spellInfo(sting.spell), pctOf(p.amount, p.total * 40), "dot");
 }
 /**
- * 53209 Chimera Shot (HUN l.449–531; S8a1 Task 14): OnEffectHitTarget on effect 0, SPELL_EFFECT_SCRIPT_EFFECT. The first sting from the
- * caster on the target (chimeraSting): Serpent Sting ([0] 0x4000) gives 53353's base point (chimeraSerpentBase); then the sting's
- * RefreshDuration and its effect 0's ChangeAmount(CalculateAmount(caster)) (l.519–520); then CastCustomSpell(target, 53353, bp, triggered)
- * (l.525–526). Viper Sting ([1] 0x80, 53358) and Scorpid Sting ([0] 0x8000, 53359 with its 60 s cooldown) are not built (S8a2) [Q 6]:
- * an error. No sting: nothing.
+ * Viper Sting's part of Chimera Shot (HUN l.488–499; S8a2 Task 15): one tick's amount int32(CalculatePct(the target's GetMaxPower(POWER_MANA),
+ * effect 0's GetAmount)), at most GetAmount × the caster's GetMaxPower(POWER_MANA) / 50 (integer arithmetic), then ApplyPct(it, total ticks ×
+ * 60) (GetTotalTicks: the timer's total). The maxima: cast.ts maxManaOf (a module creature's exported mana).
+ */
+export function chimeraViperBase(world: World, caster: Unit, target: Unit, sting: Aura): number {
+  const p = [sting.periodic, ...(sting.periodicAlso ?? [])].find((x) => x?.effect === 0);
+  if (!p || !p.total) throw new Error(`Chimera Shot: Viper Sting ${sting.spell} on ${target.name} has no ticking effect 0`);
+  let bp = pctOf(maxManaOf(world, target), p.amount);
+  const casterBp = Math.trunc((p.amount * maxManaOf(world, caster)) / 50);
+  if (bp > casterBp) bp = casterBp;
+  return pctOf(bp, p.total * 60);
+}
+/** SPELL_HUNTER_CHIMERA_SHOT_VIPER (HUN enum). */
+const CHIMERA_SHOT_VIPER = 53358;
+/** Chimera Shot - Scorpid's cooldown, AddSpellCooldown(53359, 0, 60000) (HUN l.509). */
+const CHIMERA_SCORPID_COOLDOWN = 60_000;
+/**
+ * 53209 Chimera Shot (HUN l.449–531; S8a1 Task 14, its Viper and Scorpid parts S8a2 Task 15): OnEffectHitTarget on effect 0,
+ * SPELL_EFFECT_SCRIPT_EFFECT. The first sting from the caster on the target (chimeraSting), by its family flags:
+ * - Serpent Sting ([0] 0x4000): 53353 with chimeraSerpentBase (l.477–486);
+ * - Viper Sting ([1] 0x80): 53358 with chimeraViperBase (l.488–499), its ENERGIZE at the caster (TARGET_UNIT_CASTER);
+ * - Scorpid Sting ([0] 0x8000, l.501–512): a player caster with 53359 on cooldown (HasSpellCooldown: the runner's cooldowns) breaks the loop:
+ *   nothing refreshed, nothing cast; else its 60 s cooldown (AddSpellCooldown) and 53359 with base point 0 (the disarm; immune trained bosses
+ *   take nothing, a landing one is auras.ts's error [Q 8]).
+ * Then the sting's RefreshDuration and its effect 0's ChangeAmount(CalculateAmount(caster)) (l.519–520; auras.ts recalculateEffect), then
+ * CastCustomSpell(target, spellId, bp, triggered) (l.525–526). No sting: nothing.
  */
 spellScripts["spell_hun_chimera_shot"] = {
   casts: SCRIPT_CASTS.spell_hun_chimera_shot,
@@ -149,11 +191,21 @@ spellScripts["spell_hun_chimera_shot"] = {
       const sting = chimeraSting(target, caster);
       if (!sting) return;
       const flags = recordOf(sting.spell)!.familyFlags;
-      if (!(flags[0]! & 0x4000)) throw new Error(`Chimera Shot on ${target.name}'s sting ${sting.spell}: the Viper and Scorpid Sting parts (HUN l.488–515) are not built (S8a2) [Q 6]`);
-      const bp = chimeraSerpentBase(caster, target, sting);
+      let spellId: number, bp = 0;
+      if (flags[0]! & 0x4000) { spellId = CHIMERA_SHOT_SERPENT; bp = chimeraSerpentBase(caster, target, sting); }
+      else if (flags[1]! & 0x80) { spellId = CHIMERA_SHOT_VIPER; bp = chimeraViperBase(world, caster, target, sting); }
+      else if (flags[0]! & 0x8000) {
+        if (caster.kind === "player") {
+          const state = casterState(caster);
+          if (!state) throw new Error(`Chimera Shot by ${caster.name}: not a runner caster`);
+          if ((state.cooldowns[CHIMERA_SHOT_SCORPID] ?? 0) > at) return;
+          state.cooldowns[CHIMERA_SHOT_SCORPID] = at + CHIMERA_SCORPID_COOLDOWN;
+        }
+        spellId = CHIMERA_SHOT_SCORPID;
+      } else throw new Error(`Chimera Shot on ${target.name}'s sting ${sting.spell}: none of the three family flags (HUN l.474–515)`);
       refreshDuration(world, target, sting, at);
       recalculateEffect(world, target, sting, 0, at);
-      castTriggered(world, caster, target, CHIMERA_SHOT_SERPENT, at, { amounts: { 0: bp } });
+      castTriggered(world, caster, target, spellId, at, { amounts: { 0: bp } });
     },
   },
 };
@@ -171,4 +223,13 @@ spellScripts["spell_hun_volley_trigger"] = {
     const pet = caster.pet !== undefined ? world.units[caster.pet] : undefined;
     if (pet?.alive) ownerAttacked(world, caster, first, at);
   },
+};
+
+/**
+ * 781 Disengage, spell_hun_disengage (HUN l.983–1000; S8a2 Task 14): CheckCast refuses a player out of combat with
+ * SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW. "In combat" is the fight's (runes.ts inCombatAt: the engine keeps one fight, an open point).
+ */
+spellScripts["spell_hun_disengage"] = {
+  casts: SCRIPT_CASTS.spell_hun_disengage,
+  checkCast: (world, caster) => (caster.kind === "player" && !inCombatAt(world, world.time) ? { refusal: "aura", result: "SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW" } : null),
 };

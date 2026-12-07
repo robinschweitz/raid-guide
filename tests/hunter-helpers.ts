@@ -14,13 +14,6 @@ import { movement } from "../src/engine/movement.ts";
 /** Ocnan's race (training/Looks.ts: race 4, a Night Elf). */
 export const NIGHT_ELF = 4;
 
-/**
- * The sheet's auras S8a2 builds [Q 5] (Go for the Throat 34950 built in Task 10): Dragonhawk's linked 61848 (Monkey Speed 60798 on a dodge), the T10
- * 2P 70727 and 4P 70730, Whispering Fanged Skull 71402, Deathbringer's Will 71519; and the Glyph of Mend Pet 57870 (spell_hun_glyph_of_mend_pet,
- * HUN l.1475–1499: procs on Mend Pet's ticks on the pet, casting 57894; added in Task 16, the plan's Gap 11). S8a2 empties it and deletes it.
- */
-export const LATER: readonly number[] = [57870, 61848, 70727, 70730, 71402, 71519];
-
 /** Ocnan's premade sheet; `keep` as priestSheet's: proc and script auras leave the candidates unless named (their mods stay). */
 export function hunterSheet(keep?: readonly number[], opts: { icc?: boolean; enhancements?: boolean } = {}): Sheet {
   const sheet = sheetOf({ cls: "hunter", role: "hunter", race: NIGHT_ELF, icc: opts.icc ?? false, enhancements: opts.enhancements ?? false });

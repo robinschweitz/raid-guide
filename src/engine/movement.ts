@@ -23,6 +23,23 @@ export function movePoint(world: World, unit: Unit, to: Vec, speed: number, id =
   emit(world, target === undefined ? { e: "move", unit: unit.id, to: { ...to }, ...height, speed } : { e: "move", unit: unit.id, to: { ...to }, ...height, speed, target });
 }
 
+/** Movement::gravity (MovementUtil.cpp l.24), the client's fall too. */
+const GRAVITY = 19.29110527038574;
+/**
+ * Unit::JumpTo(speedXY, speedZ, forward) (U l.15181–15201) of a player: SMSG_MOVE_KNOCK_BACK along its facing (+ π backwards), and the client
+ * flies it: on a flat floor it lands after 2 × speedZ / gravity s, speedXY × that time away (the parabola's horizontal part). The engine moves
+ * the player there in a straight line at speedXY [I] (the flight's height is not kept), its facing unchanged; no speed aura changes a
+ * knockback. A creature's MoveJumpTo (l.15184–15185) and a room with a floor (the landing's height) are not built.
+ */
+export function jumpTo(world: World, unit: Unit, speedXY: number, speedZ: number, forward: boolean, ground?: boolean): void {
+  if (unit.kind !== "player") throw new Error(`${unit.name}: a ${unit.kind}'s MoveJumpTo (U l.15184–15185) is not built`);
+  if (ground || unit.z !== undefined) throw new Error(`${unit.name}: a knockback's landing on a room's floor is not built`);
+  const angle = unit.facing + (forward ? 0 : Math.PI);
+  const distance = speedXY * (2 * speedZ / GRAVITY);
+  const to = { x: unit.pos.x + Math.cos(angle) * distance, y: unit.pos.y + Math.sin(angle) * distance };
+  unit.move = { kind: "point", to, speed: speedXY, id: 0, jump: true };
+  emit(world, { e: "move", unit: unit.id, to: { ...to }, speed: speedXY });
+}
 /** A stop event at the unit's place (its height only when it has one). */
 const stopEvent = (unit: Unit) => ({ e: "stop" as const, unit: unit.id, pos: { ...unit.pos }, ...(unit.z !== undefined ? { z: unit.z } : {}) });
 
@@ -105,7 +122,7 @@ function moveAll(world: World, ground: RoomDef["ground"]): void {
     if (!unit.alive) continue;
     const move = unit.move;
     if (move.kind === "point") {
-      const step = move.speed * pace(unit) * seconds;
+      const step = move.speed * (move.jump ? 1 : pace(unit)) * seconds;
       if (unit.fly && move.z !== undefined && unit.z !== undefined) {
         // A flier: straight through the air, the step shared between the plane and the height.
         const flat = dist(unit.pos, move.to), rise = move.z - unit.z, length = Math.hypot(flat, rise);

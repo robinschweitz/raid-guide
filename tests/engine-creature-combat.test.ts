@@ -12,8 +12,9 @@ test("every module entry has its combat data at every difficulty", () => {
 });
 
 test("the Heroic Training Dummy's export equals the values S1d wrote by hand", () => {
-  // creature_template 31146: type_flags 4, type 9, flags_extra 0x40000; BaseArmor 10643 × ArmorModifier 1; BoundingRadius 0.75.
-  assert.deepEqual(creatureCombatOf(31146, 0), { worldBoss: true, type: 9, flagsExtra: 0x40000, armor: 10643, boundingRadius: 0.75 });
+  // creature_template 31146: type_flags 4, type 9, flags_extra 0x40000; BaseArmor 10643 × ArmorModifier 1; BoundingRadius 0.75; basemana 0
+  // for level 83 class 1 (S8a2 Task 15: GenerateMana).
+  assert.deepEqual(creatureCombatOf(31146, 0), { worldBoss: true, type: 9, flagsExtra: 0x40000, armor: 10643, boundingRadius: 0.75, mana: 0 });
 });
 
 test("Lord Marrowgar and Deathbringer Saurfang are world bosses; a Cult Adherent is not", () => {

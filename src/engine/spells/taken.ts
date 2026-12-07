@@ -25,6 +25,10 @@ import { absorbDamage, type DamageKind } from "./absorb.ts";
 import { modelHealingTaken } from "./heal.ts";
 import { procModelMelee, procModuleHit } from "./procs.ts";
 import type { HitOpts } from "./hooks.ts";
+import { auraEffectsOf } from "./mods.ts";
+
+/** SPELL_AURA_DEFLECT_SPELLS (SpellAuraDefines.h l.350). */
+const DEFLECT_SPELLS = 287;
 
 /** A module spell whose damage is a periodic aura's tick (aoe.ts), re-exported here. */
 export { isPeriodicDamage };
@@ -35,6 +39,11 @@ export function moduleDamage(world: World, source: Unit, victim: Unit, spell: nu
   const base = Math.round(amount);
   if (base <= 0) return;
   const info = spell === 0 ? null : moduleSpellInfo(spell);
+  // SPELL_AURA_DEFLECT_SPELLS 287 (Deterrence 19263, S8a2 Task 14) is read by the hit rolls, MeleeSpellHitResult's ranged part (U l.3404–3418) and
+  // MagicSpellHitResult (O l.3668–3675), from the front; a module's spell hit is the module's own [I] figure, so a held deflect would be
+  // skipped: not built, an error (a periodic tick rolls nothing).
+  if (info && !extra.tick && !isPeriodicDamage(info) && auraEffectsOf(victim).some((e) => e.aura === DEFLECT_SPELLS && e.amount !== 0))
+    throw new Error(`${source.name}'s spell ${spell} at ${victim.name}, who holds DEFLECT_SPELLS: the module's hit roll with the deflect (U l.3404–3418, O l.3668–3675) is not built`);
   // DOT for a periodic aura's spell or a tick, SPELL_DIRECT_DAMAGE for a direct spell, DIRECT_DAMAGE for a model's hit.
   const kind: DamageKind = info === null ? "melee" : extra.tick || isPeriodicDamage(info) ? "dot" : "direct";
   // A model's hit is physical (SPELL_SCHOOL_MASK_NORMAL, the white swing's).

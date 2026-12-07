@@ -14,7 +14,7 @@ import { buildScenario } from "../src/engine/scenario.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import { castSequence } from "./dk-helpers.ts";
 import { drawFor, scripted } from "./scripted-rng.ts";
-import { hunterLab, LATER } from "./hunter-helpers.ts";
+import { hunterLab } from "./hunter-helpers.ts";
 import { heldOf } from "./priest-helpers.ts";
 
 const SILENCING_SHOT = 34490, FROSTBOLT = 71420, FROST = 16;
@@ -70,9 +70,8 @@ test("at Deathwhisper the silence is immune (creature_immunities −286), the we
     const her = world.units.find((u) => u.kind === "boss")!;
     for (let i = 0; i < 200 && !her.ai.engaged; i++) step(world, systems);
     const hunter = world.units.find((u) => u.cls === "hunter")!;
-    // The runner's hunter: his kit's role, his sheet without the auras S8a2 has not built yet (LATER; emptied by Task 16).
+    // The runner's hunter: his kit's role, his whole sheet (S8a2 Task 16 built the last of its auras).
     hunter.role = "hunter";
-    hunter.sheet = { ...hunter.sheet!, auras: hunter.sheet!.auras.filter((id) => !LATER.includes(id)) };
     enableCaster(hunter, world.time, world);
     her.cast = { spell: FROSTBOLT, until: world.time + 2000, target: hunter.id, started: world.time };
     requestCast(hunter, { spell: SILENCING_SHOT, target: her.id }, world.time);

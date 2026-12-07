@@ -16,6 +16,8 @@ export interface EffectData {
   chain?: number; damageMultiplier?: number;
   /** EffectMechanic (Spell.dbc fields 83–85); absent: none (Creature::IsImmunedToSpellEffect CR l.2341–2345). */
   mechanic?: number;
+  /** EffectValueMultiplier (Spell.dbc fields 101–103), exported for PERIODIC_MANA_LEECH effects only (S8a2 Task 15: cast.ts tick). */
+  valueMultiplier?: number;
 }
 export interface CastData {
   castTime: number; recovery: number; categoryRecovery: number; category: number; gcdCategory: number; gcd: number; duration: number; maxDuration: number;
@@ -122,7 +124,21 @@ const D = data as unknown as {
   specs: Record<string, { talents: number[]; glyphs: number[] }>;
   /** The pets by kind (S8a2 Task 1: tools/character-data.ts from specs.ts PET_KINDS). */
   pets?: Record<string, PetData>;
+  /** The summoned trap objects by entry (S8a2 Task 14: tools/character-data.ts from gameobject_template). */
+  gameObjects?: Record<string, TrapObject>;
 };
+
+/**
+ * A summoned GAMEOBJECT_TYPE_TRAP's template (gameobject_template, GameObjectData.h l.113–131): its diameter (yd), spell, type (0 stays,
+ * 1 despawns after its cast, 2 a bomb), cooldown and start delay (seconds).
+ */
+export interface TrapObject { type: number; diameter: number; spell: number; trapType: number; cooldown: number; startDelay: number }
+/** A summoned object's template (characters.json `gameObjects`); an entry not exported is an error. */
+export function trapObjectOf(entry: number): TrapObject {
+  const o = D.gameObjects?.[entry];
+  if (!o) throw new Error(`gameobject ${entry}: not in characters.json gameObjects (a kit spell's summon; run node tools/character-data.ts)`);
+  return o;
+}
 
 /**
  * A pet kind's data at level 80 (S8a2 Task 1; tools/character-data.ts): pet_levelstats (health, armour, the create stats; Guardian::InitStatsForLevel
@@ -170,7 +186,7 @@ export const WEAPON_EFFECTS: ReadonlySet<number> = new Set([EFFECT.WEAPON_DAMAGE
  * Powers (SharedDefines.h l.257–266): what Spell.dbc's PowerType names; a Death Knight's unit power is its runic power.
  * POWER_HEALTH 0xFFFFFFFE (−2): the health is the cost (SI l.2853–2856).
  */
-export const POWER = { MANA: 0, FOCUS: 2, RUNE: 5, RUNIC_POWER: 6, HEALTH: -2 } as const;
+export const POWER = { MANA: 0, FOCUS: 2, ENERGY: 3, RUNE: 5, RUNIC_POWER: 6, HEALTH: -2 } as const;
 /** SpellPreventionType (SharedDefines.h l.1555–1560). */
 export const PREVENTION = { SILENCE: 1, PACIFY: 2 } as const;
 /**
