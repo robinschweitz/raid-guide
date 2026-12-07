@@ -3,8 +3,8 @@
 
 import { Icons, type Sprite } from "./Icons.ts";
 import { stageColor, type Editor } from "./Editor.ts";
-import { addDivineSacrificeRule, addHeroismRule, splitStages, threatChoice } from "./editing.ts";
-import { DIVINE_SACRIFICE, FOCUS_MAGIC, HEROISM } from "../engine/character/providers.ts";
+import { addDivineSacrificeRule, addHeroismRule, addPriestRule, splitStages, threatChoice } from "./editing.ts";
+import { DIVINE_SACRIFICE, FOCUS_MAGIC, HEROISM, PAIN_SUPPRESSION, POWER_INFUSION } from "../engine/character/providers.ts";
 import type { BuffsPart } from "./Editor.ts";
 import type { Phase } from "../engine/playbook.ts";
 import { bossOf } from "../engine/bosses/index.ts";
@@ -181,6 +181,21 @@ export class Lists {
       });
       const li = document.createElement("li"); li.style.display = "block"; li.style.cursor = "default"; li.append(add);
       ul.append(li);
+    }
+    // The Power Infusion and Pain Suppression rules (priestRules.ts, S7c1): added while the raid holds a priest healer; a second rule of a
+    // kind may be added (a second moment is a second rule [Fable, 6 Dec 2026, answer 1]).
+    if (e.raid().some((m) => m.cls === "priest" && m.role === "healer")) {
+      for (const [kind, spell] of [["power-infusion", POWER_INFUSION], ["pain-suppression", PAIN_SUPPRESSION]] as const) {
+        const add = document.createElement("button");
+        add.className = "add"; add.textContent = l.buffs.addHeroism.replace("{spell}", e.names.spells.get(spell) ?? "");
+        add.addEventListener("click", () => {
+          let id = "";
+          e.edit(() => { id = addPriestRule(e.book, kind); });
+          e.selectRule(id);
+        });
+        const li = document.createElement("li"); li.style.display = "block"; li.style.cursor = "default"; li.append(add);
+        ul.append(li);
+      }
     }
   }
 

@@ -299,5 +299,17 @@ export function addDivineSacrificeRule(book: Playbook): string {
   (book.mechanics ??= []).push({ id, kind: "divine-sacrifice", slots: book.slots.map((s) => s.id) });
   return id;
 }
+/**
+ * Adds a Power Infusion or Pain Suppression rule (priestRules.ts, S7c1) with every slot. Unlike Heroism's, a second rule of a kind may be
+ * added: a second moment is a second rule [Fable, 6 Dec 2026, answer 1]. Its default target (ours): Power Infusion the playbook's first slot
+ * whose `who.role` is ranged, else the main tank; Pain Suppression the main tank. Returns its id.
+ */
+export function addPriestRule(book: Playbook, kind: "power-infusion" | "pain-suppression"): string {
+  let id: string = kind, n = 2;
+  while (book.mechanics?.some((m) => m.id === id)) id = `${kind}-${n++}`;
+  const target = kind === "power-infusion" ? book.slots.find((s) => s.who.role === "ranged")?.id ?? "mainTank" : "mainTank";
+  (book.mechanics ??= []).push({ id, kind, slots: book.slots.map((s) => s.id), target });
+  return id;
+}
 /** Removes a mechanic rule by id. */
 export function removeRule(book: Playbook, id: string): void { book.mechanics = (book.mechanics ?? []).filter((m) => m.id !== id); }

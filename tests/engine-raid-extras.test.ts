@@ -6,12 +6,17 @@ import { buildScenario } from "../src/engine/scenario.ts";
 import { run } from "../src/engine/world.ts";
 import { focusMagicTargetOf } from "../src/engine/raidChoices.ts";
 import { DEFAULT_RAID } from "../src/engine/raid.ts";
+import { ROTATIONS } from "../src/engine/rotations.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { World } from "../src/engine/types.ts";
 import type { System } from "../src/engine/world.ts";
 
 const golden = () => JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
 const build = (book: Playbook) => buildScenario({ playbook: book, start: "pull", difficulty: "10n", seed: 1 });
+// A model priest (modelProcs.ts priestRates' 15 s timer): Stalorent without her rotation (in ROTATIONS since S7c1 Task 13, she renews it
+// by her PW:S procs instead, tests/engine-pri-provisions-fight.test.ts).
+const { "priest:healer": _disc, ...noPriestRotation } = ROTATIONS;
+const buildModelPriest = (book: Playbook) => buildScenario({ playbook: book, start: "pull", difficulty: "10n", seed: 1, rotations: noPriestRotation });
 const unit = (world: World, name: string) => world.units.find((u) => u.name === name)!;
 /** Runs until the boss is engaged, then `ms` more. */
 const afterPull = (world: World, systems: readonly System[], ms: number) => {
@@ -80,8 +85,8 @@ test("Renewed Hope from Stalorent: every member within 100 yd holds 63944 and Da
   }
 });
 
-test("Renewed Hope renews every 15 s while Stalorent lives [Fable, 5 Dec 2026: no roll]", () => {
-  const { world, systems } = build(golden());
+test("Renewed Hope renews every 15 s while Stalorent, a model priest, lives [Fable, 5 Dec 2026: no roll]", () => {
+  const { world, systems } = buildModelPriest(golden());
   const st = unit(world, "Stalorent"), valdris = unit(world, "Valdris");
   run(world, 46000, systems);
   const entry = world.run!.buffs!.cast[valdris.id]!.find((r) => r.spell === 63944 && r.from === st.id)!;

@@ -124,8 +124,8 @@ const DRUID = (entries: unknown[]) => ({ spec: "druid:healer", source: SOURCE, e
 test("an entry's target: heal, mainTank or self; absent is the aim", () => {
   const r = loadRotation(DRUID([{ id: "a", cast: "rejuvenation", target: "heal" }, { id: "b", cast: "lifebloom", target: "mainTank" }, { id: "c", cast: "barkskin", target: "self" }, { id: "d", cast: "nourish" }]));
   assert.deepEqual(r.entries.map((e) => e.target), ["heal", "mainTank", "self", "aim"]);
-  assert.deepEqual(r.spellsByTarget, { aim: [50464], heal: [48441], mainTank: [48451], self: [22812], cure: [] });
-  assert.equal(r.cureType, null);
+  assert.deepEqual(r.spellsByTarget, { aim: [50464], heal: [48441], mainTank: [48451], self: [22812], cure: [], shield: [] });
+  assert.deepEqual(r.cureTypes, []);
   assert.throws(() => loadRotation(DRUID([{ id: "a", cast: "rejuvenation", target: "focus" }])), (e: RotationError) => e.problem.code === "target" && e.problem.entry === 0);
 });
 
@@ -153,9 +153,10 @@ test("the count condition: membersBelow (percent) with count (whole, 1 or more)"
   assert.throws(() => loadRotation(DRUID([{ id: "a", cast: "wildGrowth", when: [{ membersBelow: 0, count: 2 }] }])), (e: RotationError) => e.problem.code === "percent");
 });
 
-test("a cure entry: its spell's dispel type is the rotation's cureType; a spell without a dispel effect is a target problem", () => {
+test("a cure entry: its spell's dispel type is the entry's cureType and in the rotation's cureTypes; a spell without a dispel effect is a target problem", () => {
   const r = loadRotation(DRUID([{ id: "a", cast: "removeCurse", target: "cure" }]));
-  assert.equal(r.cureType, 2);
+  assert.deepEqual(r.cureTypes, [2]);
+  assert.equal(r.entries[0]!.cureType, 2);
   assert.deepEqual(r.spellsByTarget.cure, [2782]);
   assert.throws(() => loadRotation(DRUID([{ id: "a", cast: "rejuvenation", target: "cure" }])), (e: RotationError) => e.problem.code === "target" && e.problem.entry === 0);
 });

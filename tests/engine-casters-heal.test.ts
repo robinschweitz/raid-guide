@@ -27,10 +27,10 @@ function scene() {
   return { world, systems, by, khaonan: by("Khaonan") };
 }
 
-test("Khaonan is enabled with the druid's rotation; Stalorent stays on the model", () => {
+test("Khaonan is enabled with the druid's rotation; Stalorent with the priest's (S7c1 Task 13)", () => {
   const { khaonan, by } = scene();
   assert.ok(khaonan.ai.rotation);
-  assert.equal(by("Stalorent").ai.rotation, undefined);
+  assert.equal((by("Stalorent").ai.rotation as { spec: string } | undefined)?.spec, "priest:healer");
 });
 
 test("a heal entry casts at the chooser's pick", () => {

@@ -22,7 +22,9 @@ interface SpellData {
   effects: { i: number; effect: number; aura: number; points: number; misc: number; miscB: number; trigger: number; classMask: [number, number, number] }[];
 }
 interface ItemData {
-  armor: number; block: number; stats: [number, number][]; itemset: number; equip: number[]; inventoryType: number; cls: number; subclass: number; sockets: number[]; socketBonus: number; bonusArmor: number;
+  armor: number; block: number; stats: [number, number][]; itemset: number; equip: number[]; inventoryType: number;
+  /** item_template's spells with ITEM_SPELLTRIGGER_CHANCE_ON_HIT 2 (S12a2 Task 5). */
+  onHit: number[]; cls: number; subclass: number; sockets: number[]; socketBonus: number; bonusArmor: number;
   /** item_template dmg_min1/dmg_max1, delay (ms), dmg_type1 (a school, not a mask), dmg_min2/dmg_max2. */
   damage: [number, number]; delay: number; damageType: number; damage2: [number, number];
 }
@@ -255,10 +257,15 @@ export interface Sheet {
   maxRunicPower: number;
   /**
    * The weapons' ITEM_ENCHANTMENT_TYPE_COMBAT_SPELL 1 spells per hand (Player::CastItemCombatSpell, P l.7430–7604, reads them: the main
-   * hand's on BASE_ATTACK, the off hand's on OFF_ATTACK; S12a2 builds it). Empty without the enhancements. Models ignore it; the runner
-   * refuses a caster holding one until S12a2 (runner.ts checkKit).
+   * hand's on BASE_ATTACK, the off hand's on OFF_ATTACK; procs.ts castItemCombatSpell, S12a2 Task 5). Empty without the enhancements.
+   * Models ignore it.
    */
   weaponEnchantProcs: readonly WeaponEnchantProc[];
+  /**
+   * The equipped items' own chance-on-hit spells (ITEM_SPELLTRIGGER_CHANCE_ON_HIT; Player::CastItemCombatSpell P l.7476–7519): not built,
+   * a runner wearing one is refused (runner.ts checkKit); models ignore them (S12a2 Task 5).
+   */
+  itemOnHitSpells: readonly { slot: number; spell: number }[];
 }
 
 /** One type-1 enchant spell of a weapon (ITEM_ENCHANTMENT_TYPE_COMBAT_SPELL): its hand (0 main, 1 off), the enchant, the spell and its amount (the chance; 0: spell_enchant_proc_data's PPM). */
@@ -787,6 +794,8 @@ export function sheetOf(input: CharacterInput): Sheet {
       const id = D.enhancements[`${cls}:${role}`]?.enchants[slot];
       for (const x of id ? D.enchantments[id]?.effects ?? [] : []) if (x.type === 1) weaponEnchantProcs.push({ hand, enchant: id!, spell: x.arg, amount: x.amount });
     }
+  // The items' own chance-on-hit spells (P l.7476–7519; S12a2 Task 5): carried for the runner's refusal (runner.ts checkKit).
+  const itemOnHitSpells = bySlot.flatMap(([slot, item]) => item.onHit.map((spell) => ({ slot, spell })));
   const maxRunicPower = cls === "deathknight"
     ? Math.trunc(f(f(1000 + sum(AURA.MOD_INCREASE_ENERGY, (e) => e.misc === 6)) * f(product(AURA.MOD_INCREASE_ENERGY_PERCENT, (e) => e.misc === 6)))) : 0;
 
@@ -798,7 +807,7 @@ export function sheetOf(input: CharacterInput): Sheet {
     meleeCrit, rangedCrit, spellCrit, spellCritBySchool, meleeHit, rangedHit, spellHit, meleeHaste, rangedHaste, spellHaste, expertise, defense, dodge, parry, block,
     realDodge, realParry, missFromDefense, blockValue, mp5Casting, mp5Resting, ratings, auras,
     auraEffects: effects.slice(0, ownEffects).map(({ spell, i, aura, amount, misc, miscB }) => ({ spell, i, aura, amount, misc, miscB })), spellMods: mods, baseMana: klass.mana, baseHealth: klass.hp,
-    mainHand, offHand, ranged, meleeExpertise, weaponSkill, armorPenetration: ratingF(CR.ARMOR_PEN), maxRunicPower, weaponEnchantProcs,
+    mainHand, offHand, ranged, meleeExpertise, weaponSkill, armorPenetration: ratingF(CR.ARMOR_PEN), maxRunicPower, weaponEnchantProcs, itemOnHitSpells,
     resilience: bonus(15),
     attackerMeleeHit: sum(184),
     physicalTaken: product(AURA.MOD_DAMAGE_PERCENT_TAKEN, (e) => (e.misc & 1) !== 0),

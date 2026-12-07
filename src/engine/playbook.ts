@@ -84,10 +84,18 @@ export interface Mechanic {
   distance?: number;
   /** defensive-at-power: from this much of the boss's power on, his tank uses a defensive cooldown. */
   power?: number;
-  /** heroism, divine-sacrifice: the stage at whose first moment it is cast; absent: the pull. */
+  /** heroism, divine-sacrifice, power-infusion, pain-suppression: the stage at whose first moment it is cast; absent: the pull. */
   stage?: string;
-  /** heroism, divine-sacrifice: cast once the boss's health is at or below this percent (1–99); absent: no health condition. */
+  /**
+   * heroism, divine-sacrifice, power-infusion, pain-suppression: cast once the boss's health is at or below this percent (1–99); absent: no
+   * health condition.
+   */
   health?: number;
+  /**
+   * power-infusion, pain-suppression: whom it is cast at: a slot id (its first living member in raid order, the order ours) or "mainTank"
+   * (S7c1 [Fable, 6 Dec 2026, Q3; correction 7; answer 2]).
+   */
+  target?: string;
   label?: Words;
   /** Shown to a player whom the rule moves. */
   notes?: Words;

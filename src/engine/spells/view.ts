@@ -71,6 +71,11 @@ export interface CasterView {
    * fills it for a rotation that reads it; absent: none.
    */
   poolHp?: readonly number[];
+  /**
+   * S7c1: the health percents of the view target's raid subgroup within 100 yd (healTarget.ts groupHealth), for a membersBelow with `group`
+   * (Prayer of Healing); casters.ts fills it for a view an entry with that condition reads; absent: none built.
+   */
+  groupHp?: readonly number[];
 }
 
 /** The caster's own part of a view, the same whatever its target. */

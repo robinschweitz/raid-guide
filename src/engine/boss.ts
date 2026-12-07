@@ -79,7 +79,13 @@ export type MechanicDef =
    * Divine Sacrifice (divineSacrifice.ts, S6c1 [Fable, 5 Dec 2026, answer 5]): engine-wide as Heroism's; a living runner paladin of its
    * slots whose kit holds it casts it once per attempt, at the pull or at its stage or boss health. Without the rule, no bot casts it.
    */
-  | { rule: "divine-sacrifice"; icon: string; label: Words };
+  | { rule: "divine-sacrifice"; icon: string; label: Words }
+  /**
+   * Power Infusion and Pain Suppression (priestRules.ts, S7c1 [Fable, 6 Dec 2026, Q3; correction 7]): engine-wide as Heroism's; a living
+   * runner priest of its slots whose kit holds the spell casts it once per attempt at the rule's `target` (a slot's first living member or
+   * the main tank), at the pull or at its stage or boss health. Without a rule, no bot casts Power Infusion.
+   */
+  | { rule: "power-infusion" | "pain-suppression"; icon: string; label: Words };
 
 /** A reaction a placement can name: the capability the engine runs when a pursuit aims at the bot. */
 export interface ReactionDef {

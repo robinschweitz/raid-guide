@@ -134,3 +134,30 @@ test("moving cancels the heal channel (ChannelInterruptFlags 0x7c0c holds AURA_I
   assert.equal(heldOf(l.priest, HEAL_CHANNEL), undefined);
   assert.equal(spellsOf(l, from, HEAL_TICK).length, before);
 });
+
+// S7c1 (golden 25h spikes 42 threw here with Stalorent on the runner): UpdateChanneledTargetList (S l.3475–3562, l.4620–4626). The
+// friend's application gone with more than 300 ms left: the update removes every remaining application (her periodic aura) and finishes
+// the spell; no more ticks; she may decide again.
+for (const how of ["dispelled", "killed"] as const) {
+  test(`the friend's 52988 ${how} mid-channel: at the next step her own 52988 goes too, the channel finishes (no cancel), no more ticks`, async () => {
+    const { removeAuraEntry, kill } = await import("../src/engine/combat.ts");
+    const { l, from } = penanceAt("model");
+    run(l.world, 1200, l.systems);
+    const before = spellsOf(l, from, HEAL_TICK).length;
+    assert.ok(before >= 1);
+    assert.ok(casterState(l.priest)!.casting, "channelling");
+    if (how === "dispelled") removeAuraEntry(l.world, l.model, heldOf(l.model, HEAL_CHANNEL)!, "enemySpell");
+    else kill(l.world, l.model);
+    const at = l.world.time;
+    run(l.world, l.world.step, l.systems);
+    assert.equal(casterState(l.priest)!.casting, null);
+    assert.equal(l.priest.cast, null);
+    assert.equal(heldOf(l.priest, HEAL_CHANNEL), undefined);
+    // Her application went in that update (the aura event carries its step's time, world.ts emit), by the default mode (no cancel).
+    const off = eventsOf(l.world.events, "aura").filter((e) => !e.on && e.unit === l.priest.id && e.spell === HEAL_CHANNEL);
+    assert.equal(off.length, 1);
+    assert.ok(off[0]!.t > at);
+    run(l.world, 2000, l.systems);
+    assert.equal(spellsOf(l, from, HEAL_TICK).length, before);
+  });
+}

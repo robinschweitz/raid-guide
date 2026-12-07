@@ -262,11 +262,14 @@ export function dkDummyAmount(caster: Unit, icon: number): number | undefined {
 /**
  * SpellInfo::ValidateAttribute6SpellDamageMods (SI l.1655–1677): without SPELL_ATTR6_IGNORE_CASTER_DAMAGE_MODIFIERS every
  * done mod counts; with it a DoT takes none (l.1675–1676). A direct spell with it would need the aura's caster, family
- * and item, which the runner's aura views do not carry: an error (no S1 spell is one), as are the special cases by id.
+ * and item, which the runner's aura views do not carry: an error (no S1 spell is one), as is Scourge Strike's 70890 special case.
+ * Necrosis' 51460 takes none (l.1669–1671).
  */
 export function validateAttribute6(spell: SpellInfo, kind: "direct" | "dot"): boolean {
   if (!hasAttr(spell, ATTR.IGNORE_CASTER_DAMAGE_MODIFIERS)) return true;
-  if (spell.id === 70890 || spell.id === 51460) throw new Error(`spell ${spell.id}: its special case of SI l.1662–1670 is not built`);
+  // Necrosis' damage: no profits for done and taken (SI l.1669–1671; S12a2 Task 3).
+  if (spell.id === 51460) return false;
+  if (spell.id === 70890) throw new Error(`spell ${spell.id}: its special case of SI l.1662–1668 is not built`);
   if (kind === "dot") return false;
   throw new Error(`spell ${spell.id}: SPELL_ATTR6_IGNORE_CASTER_DAMAGE_MODIFIERS on a direct spell is not built`);
 }

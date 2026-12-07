@@ -129,9 +129,12 @@ test("Touch of Insignificance stacks on her tank; at 3 stacks the other tank tau
   // 80 s (60 s before S2c1 Task 12): Valdris's real threat under Touch's reduction lets the Fire Mage's damage in flight pass it,
   // she turns to the mage between his taunts (Dark Command's 8 s), Touch is not renewed on him meanwhile and falls off, so his
   // third stack comes at about 65 s on seed 1 (it came within 60 s with the model tank's threat).
+  // S7c1 Task 13: with Stalorent on the runner Valdris holds less threat early (57 298 at 13.8 s, 69 070 with the model priest; Durgur
+  // 67 204 in both); at 13.9 s and 21.9 s Durgur passes him for a step and Valdris's Dark Command takes her back. The swap here is the
+  // playbook's taunt at stacks: the run's main tank changes to the other tank.
   for (let i = 0; i < 1600 && !swapped; i++) {
     step(world, systems);
-    swapped = her.target !== null && her.target !== first && world.units[her.target]!.role === "tank";
+    swapped = her.target !== null && her.target !== first && world.units[her.target]!.role === "tank" && world.run!.mainTank === her.target;
   }
   assert.ok(swapped, "she turned to the other tank");
   assert.ok(stacksOf(world.units[first!]!, S.touchOfInsignificance) >= 3, "the first tank held 3 stacks");

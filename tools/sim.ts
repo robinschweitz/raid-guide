@@ -5,6 +5,7 @@
 //   node tools/sim.ts --dps --playbook server/playbooks/saurfang.json --seconds 600 [--seeds 1,7,42] [--no-casters]:
 //     kill times and damage per second by player and spell, from the pull to the boss's death, and each player's damage
 //     taken per second from creatures, by spell (0: the white swing)
+//     [--rotation server/rotations/disc-priest.json]: that rotation file in place of its spec's in ROTATIONS (S7c1: before it is on)
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { buildScenario, type Start } from "../src/engine/scenario.ts";
@@ -12,6 +13,8 @@ import { run } from "../src/engine/world.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import { simulate } from "../src/engine/recording.ts";
 import { bossOf } from "../src/engine/bosses/index.ts";
+import { loadRotation } from "../src/engine/rotation.ts";
+import { ROTATIONS } from "../src/engine/rotations.ts";
 import type { CheckValue } from "../src/engine/boss.ts";
 import type { World } from "../src/engine/types.ts";
 
@@ -53,8 +56,12 @@ if (batch > 0) {
 } else if (args.has("dps")) {
   // Kill times and each player's damage per second over the fight (the pull to the boss's death), by spell: S1c's
   // declared change (docs/superpowers/plans/2026-11-23-spell-runner-s1c.md Task 8). Spell 0 is a model's damage.
+  // A rotation file (S7c1): its spec's rotation replaced, as tools/healer-mana.ts --rotations-only does; its `spec` field names the KITS key.
+  const file = args.get("rotation");
+  const loaded = file ? loadRotation(JSON.parse(readFileSync(file, "utf8"))) : null;
+  const rotations = loaded ? { ...ROTATIONS, [loaded.spec]: loaded } : null;
   for (const seed of (args.get("seeds") ?? "1,7,42").split(",").map(Number)) {
-    const r = simulate({ playbook, seed, start, difficulty, seconds, toEnd: true, every: 1000, ...(args.has("no-casters") ? { casters: false } : {}) });
+    const r = simulate({ playbook, seed, start, difficulty, seconds, toEnd: true, every: 1000, ...(args.has("no-casters") ? { casters: false } : {}), ...(rotations ? { rotations } : {}) });
     const first = r.frames[0]!.units;
     const kindOf = new Map(first.map((u) => [u.id, u.kind]));
     const bossId = first.find((u) => u.kind === "boss")!.id;

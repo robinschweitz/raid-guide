@@ -143,7 +143,7 @@ for (const chain of chains.values()) for (const spell of chain) chainOfSpell.set
 // The sheets' items and the premades' ammunition (Gear.ts AMMO, S8a1 Task 1: the sheet reads its damage).
 const entries = [...new Set([...allSheetEntries(), ...Object.values(AMMO)])];
 const stat = (n: number) => [`stat_type${n}`, `stat_value${n}`];
-const items: Record<number, { name: string; armor: number; block: number; stats: [number, number][]; itemset: number; equip: number[]; inventoryType: number; cls: number; subclass: number; damage: [number, number]; delay: number; damageType: number; damage2: [number, number]; sockets: number[]; socketBonus: number; bonusArmor: number; flags: number; maxCount: number; itemLimitCategory: number }> = {};
+const items: Record<number, { name: string; armor: number; block: number; stats: [number, number][]; itemset: number; equip: number[]; onHit: number[]; inventoryType: number; cls: number; subclass: number; damage: [number, number]; delay: number; damageType: number; damage2: [number, number]; sockets: number[]; socketBonus: number; bonusArmor: number; flags: number; maxCount: number; itemLimitCategory: number }> = {};
 const columns = ["entry", "name", "armor", "block", "itemset", "InventoryType", "class", "subclass", "dmg_min1", "dmg_max1", "delay",
   ...Array.from({ length: 10 }, (_, i) => stat(i + 1)).flat(), ...Array.from({ length: 5 }, (_, i) => [`spellid_${i + 1}`, `spelltrigger_${i + 1}`]).flat(), "socketColor_1", "socketColor_2", "socketColor_3", "socketBonus", "ArmorDamageModifier", "dmg_type1", "dmg_min2", "dmg_max2",
   // For the premades' unique-equip check (tests/gear-unique.test.ts): Player::CanEquipUniqueItem (Player.cpp l.14202 the flag, l.14210
@@ -156,7 +156,11 @@ for (const row of query(`SELECT ${columns.join(",")} FROM item_template WHERE en
   for (let i = 0; i < 10; i++) if (n(11 + 2 * i + 1)) stats.push([n(11 + 2 * i), n(11 + 2 * i + 1)]);
   const equip: number[] = [];
   for (let i = 0; i < 5; i++) if (n(31 + 2 * i) && n(31 + 2 * i + 1) === 1) equip.push(n(31 + 2 * i)); // ITEM_SPELLTRIGGER_ON_EQUIP
-  items[n(0)] = { name: v[1]!, armor: n(2), block: n(3), itemset: n(4), inventoryType: n(5), cls: n(6), subclass: n(7), damage: [n(8), n(9)], delay: n(10), stats, equip,
+  // ITEM_SPELLTRIGGER_CHANCE_ON_HIT 2 (ItemTemplate.h): an item's own on-hit spell, Player::CastItemCombatSpell P l.7476–7519 (not built:
+  // a runner wearing one is refused, runner.ts checkKit; S12a2 Task 5).
+  const onHit: number[] = [];
+  for (let i = 0; i < 5; i++) if (n(31 + 2 * i) && n(31 + 2 * i + 1) === 2) onHit.push(n(31 + 2 * i));
+  items[n(0)] = { name: v[1]!, armor: n(2), block: n(3), itemset: n(4), inventoryType: n(5), cls: n(6), subclass: n(7), damage: [n(8), n(9)], delay: n(10), stats, equip, onHit,
     sockets: [n(41), n(42), n(43)].filter(Boolean), socketBonus: n(44), bonusArmor: n(45), damageType: n(46), damage2: [n(47), n(48)],
     flags: n(49), maxCount: n(50), itemLimitCategory: n(51) };
 }
@@ -272,6 +276,8 @@ castIds.add(FOCUS_MAGIC);
 castIds.add(57567);
 // S7a1 Task 5: the spells Aura::HandleAuraSpecificMods casts (casts.ts SPECIFIC_MOD_CASTS: the Glyph of PW:S's heal 56160).
 for (const id of Object.values(SPECIFIC_MOD_CASTS).flat()) castIds.add(id);
+// A weapon enchant's combat spell (ITEM_ENCHANTMENT_TYPE_COMBAT_SPELL 1), cast by Player::CastItemCombatSpell (P l.7521–7604; S12a2 Task 5).
+for (const e of Object.values(enchantments)) for (const x of e.effects) if (x.type === 1 && x.arg) castIds.add(x.arg);
 for (const id of castIds) spellIds.add(id);
 for (const s of Object.values(specs)) for (const id of [...s.talents, ...s.glyphs]) spellIds.add(id);
 for (const set of Object.values(itemSets)) for (const [, spell] of set.bonuses) spellIds.add(spell);
@@ -805,6 +811,8 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[50842], (s) => { effectOf(s, 2).target = 53; }],
   // SIC l.846–851: Horn of Winter.
   [[57330, 57623], (s) => { effectOf(s, 1).target = 0; setAttrEx(s, 2, ATTR2_IGNORE_LINE_OF_SIGHT); }],
+  // SIC l.858–862: Blood-Caked Blade's strike 50463: SPELL_ATTR3_SUPPRESS_CASTER_PROCS (S12a2 Task 4).
+  [[50463], (s) => setAttrEx(s, 3, ATTR3_SUPPRESS_CASTER_PROCS)],
   // SIC l.898–902: Frost Strike.
   [[49143, 51416, 51417, 51418, 51419, 55268], (s) => setAttrEx(s, 3, ATTR3_COMPLETELY_BLOCKED)],
   // SIC l.904–908: Death Knight T10 Tank 2P: SPELL_AURA_ADD_PCT_MODIFIER.
@@ -1317,6 +1325,13 @@ for (const row of query("SELECT SpellId, SchoolMask, SpellFamilyName, SpellFamil
   for (const id of byRank(n[0]!)) if (spells[id]) spellProc[id] = { schoolMask: n[1]!, family: n[2]!, familyMask: [n[3]! >>> 0, n[4]! >>> 0, n[5]! >>> 0], procFlags: n[6]!, spellTypeMask: n[7]!,
     spellPhaseMask: n[8]!, hitMask: n[9]!, attributes: n[10]!, disableEffects: n[11]!, ppm: n[12]!, chance: n[13]!, cooldown: n[14]!, charges: n[15]! };
 }
+// spell_enchant_proc_data (SpellMgr::LoadSpellEnchantProcData, SM l.2580–2614) of the premades' enchants; no update touches the table
+// (read 6 Dec 2026).
+const enchantProc: Record<number, { customChance: number; ppm: number; procEx: number; attributes: number }> = {};
+for (const row of query("SELECT entry, customChance, PPMChance, procEx, attributeMask FROM spell_enchant_proc_data")) {
+  const n = row.map(Number);
+  if (enchantments[n[0]!]) enchantProc[n[0]!] = { customChance: n[1]!, ppm: n[2]!, procEx: n[3]!, attributes: n[4]! };
+}
 // spell_script_names is a multimap (ObjectMgr.cpp l.6400): a spell may carry several scripts.
 const spellScripts: Record<number, string[]> = {};
 for (const [id, name] of query("SELECT spell_id, ScriptName FROM spell_script_names"))
@@ -1363,7 +1378,7 @@ for (const id of Object.keys(spells).map(Number)) { const chain = chainOfSpell.g
 
 writeFileSync(OUT, `${JSON.stringify({
   source: `node tools/character-data.ts: acore_world (player_class_stats, player_race_stats, item_template), the client's DBCs (ItemSet, TalentTab, Talent, GlyphProperties, gt*, Spell, SpellRadius, spell_bonus_data, spell_threat, spell_proc, spell_script_names, spell_ranks, spell_linked_spell), ${PREMADE}`,
-  level: LEVEL, classes, races, specs, items, itemSets, gt, spells, enchantments, enhancements, spellBonus, spellThreat, spellProc, procConditions, forms, spellScripts, ranks, rankChains,
+  level: LEVEL, classes, races, specs, items, itemSets, gt, spells, enchantments, enhancements, enchantProc, spellBonus, spellThreat, spellProc, procConditions, forms, spellScripts, ranks, rankChains,
   spellGroups, spellGroupRules, sameEffectAuras, sameEffectSharedMisc, sameEffectTies, firstRanks, auraLinks, castLinks, removeLinks,
   providers, deferred, notBuilt, choices,
   moduleCasts, moduleSpells, absentSpells: [...absent].sort((a, b) => a - b), serverOnlySpells: [...new Set(serverOnly)].sort((a, b) => a - b), creatureEntries, creatureImmunities, creatureCombat,

@@ -6379,3 +6379,156 @@ the lock released. Parityfdk (S12b) untouched.
 - `node tools/golden.ts`: `all 36 runs identical` (after the fix and after the test changes); no declared golden step.
 - Parity mutants, all suites, exit 0: dk 16 killed + 1 expected survivor of 17; druid 20 + 1 of 21; buffs 2 of 2; paladin 15 + 2 of
   17; priest 12 + 6 of 18.
+
+## Discipline Priest S7c1: Stalorent on the runner, the priest rules, the fights (6 Dec 2026)
+
+Plan: `docs/superpowers/plans/2026-12-07-disc-priest-s7c1.md`, Tasks 0–14. Stalorent heals through the spell runner with
+`server/rotations/disc-priest.json` (in ROTATIONS since Task 13, the declared golden step). Task 13 went ahead after the Task 12 sims
+showed a boss that stopped dying, on Fable's decision of 6 Dec 2026 (below: an accepted exception, not a pass). The rotation's
+raid heals were then raised from 45 % to 65 % [Fable, 6 Dec 2026] and the golden written once, with 65 %.
+
+**The declared step breaks one of the S7 spec's own criteria: "every boss that died before still dies in the sims".** Deathwhisper 25N
+seed 42 no longer dies. The causal chain: with her on the runner the run's random draws differ from the model's run; at 117.4 s Dominate
+Mind 71289 takes Yegos, the player nearest to her; a charmed model hits the nearest player at 3 × its model's damage (bots.ts l.425–437),
+20 865 on her in 2.3 s beside Lady Deathwhisper's 71254; her Pain Suppression lands at 119.4 s and she dies at 119.7 s; Kalexand, Ocnan,
+Stellena and Khaonan follow at 207–254 s and the raid wipes at 446 s with Deathwhisper at 18 %. The model Stalorent of the run before took
+no hit from a charmed player. **This is an accepted exception [Fable, 6 Dec 2026], not a pass; it closes with the charmed-runners
+stage.** Nothing was retuned.
+
+**Built:**
+- Rotations (`rotation.ts`): a cure entry's own dispel type (`cureTypes` per rotation), the `shield` target with `noTanks`
+  (healTarget.ts `shieldTarget`, PB PriestActions.cpp l.83–107), the `cooldownRunning` condition, `membersBelow` with `group` (the target's
+  subgroup within 100 yd, AoeHealValues.cpp l.32–36); their words in enGB and deDE and the rotation tab's fields.
+- `server/rotations/disc-priest.json` (Wowhead's guide, 2023-11-11, read 2026-12-06), in ROTATIONS since Task 13 (rotations.ts);
+  its raid heals answer below 65 % (mod-playerbots' medium health tier, below).
+- The playbook rules `power-infusion` and `pain-suppression` (`priestRules.ts`, the shared firing in `ruleCast.ts`, Divine Sacrifice on it
+  too), with the editor's add buttons, target select and hints.
+- `tools/healer-mana.ts`: Stalorent, `--difficulty`, covered seconds, PASS / PARTIAL / FAIL, Hymn of Hope's mana to her and Rapture's,
+  the shortfall's first and last second, `--golden` (golden's 36 runs). `tools/sim.ts --dps --rotation <file>`.
+- Fixed at the source, found by the fights:
+  - Moonkin Form's passive 69366 (spell_dru_moonkin_form_passive, D l.764–795): a PW:S on Yegos read his passive absorb and threw. Built:
+    amount −1 (unlimited), the stunned-only absorb a throw (not built).
+  - A channel whose aura went with more than 300 ms left (golden 25h spikes 42: Penance's 52988 at a member who died) finishes at the
+    next update (UpdateChanneledTargetList, S l.3475–3562, l.4620–4626; cast.ts `finishLostChannel`): every remaining application goes,
+    no cancel. The range part (S l.3526–3531) is not built.
+
+**Where the code differed from the plan:** her cheapest spell is Flash Heal 521 (−15 % Improved Flash Heal, −10 % its glyph), not Renew
+590; after her death her Renewed Hope entries end 60 s after the death (raidBuffs.ts unitDied), not 60 s after their start; the Task 0
+grep "holds armour aura" still finds a line (the fix exists as the folded held auras' exemption, engine-held-armor passes).
+
+**Fable's decisions used:** 6 Dec 2026 answers 1–5, Q3, Q4, Q6, correction 7 and 12; and today's: 10N is the mana test's pass,
+Deathwhisper 10H recorded open without retuning; Task 13 goes ahead with Deathwhisper 25N seed 42 as an accepted exception; the
+rotation's 65 % (below).
+
+**The rotation's heal threshold: 45 % (the draft) → 65 % [Fable, 6 Dec 2026].** The draft's time use (below) showed her idle a third of
+the fight with a member hurt. In the raid profile the existing `binding-heal` and `flash-heal` entries now answer below 65 % instead of
+45 %, in the same place (after Penance and the shields); no new entry, Renew stays off. The source is mod-playerbots' medium health tier:
+DiscPriestStrategy.cpp l.72–81, the trigger "party member medium health" → flash heal on party, with Playerbots.MediumHealth 65
+(playerbots.conf.dist l.447; the tiers are 25/45/65/85). The guide names no number. Both entries' notes say so in enGB and deDE. The
+golden was restored to the state before the stage (`git checkout tests/golden/marrowgar.json`) and written once, with 65 %.
+
+**The mana test (`node tools/healer-mana.ts --unit Stalorent --rotations-only`), at 65 %:** 10N, seeds 1, 7, 42: 9 PASS (lowest
+margins: Marrowgar 18 437, Deathwhisper 6 122, Saurfang 7 235, all on Flash Heal 48071; at 45 %: 18 437, 6 122, 3 563). Golden's 36 runs
+(`--golden`: the frozen Marrowgar plan, 150 s from the build, the disc rotation passed): 34 PASS, 2 PARTIAL (25h storm 7 and spikes 7:
+she died at 139.3 and 76.2 s, the rest not verified), 0 FAIL; the lowest margin 4 433 (25n storm 7). She is never short of mana in a
+golden run. (At 45 %: 32 PASS, 4 PARTIAL, 0 FAIL, the lowest 8 731.)
+
+**But at 65 % she runs out of mana in two sims she did not run out in at 45 %** (outside the mana test's 10N pass, found by the sims):
+- Deathwhisper 25N seed 1 (`--difficulty 25n --bosses deathwhisper --seeds 1`): FAIL, short 16.1 s from 400.2 s to 424.3 s (lowest
+  −515), she dies at 424.3 s, the boss at 428.6 s. At 45 %: PASS, lowest margin 3 887, she lives.
+- Deathwhisper 10H seed 7: short from 182.6 s, she dies at 237.2 s and the raid wipes at 251 s with the boss at 100 %. At 45 % she was
+  short from 230.3 s, lived, and the run reached 590 s with the boss at 35 % (the table below).
+The kill in 25N seed 1 holds, but by 4.3 s after her death. Flash Heal at 65 % spends mana the 45 % draft kept.
+
+**Open: Deathwhisper 10H** (`node tools/healer-mana.ts --unit Stalorent --rotations-only --bosses deathwhisper --difficulty 10h`), no
+retuning [Fable, 6 Dec 2026]. At 65 % every run is a wipe and her margin goes negative in each:
+
+| Seed | Run | Covered | Shortfall (first – last, total) | Hymn of Hope before it (mana to her) | Rapture |
+| --- | --- | --- | --- | --- | --- |
+| 1 | wipe at 402.9 s | 338.4 s (she died at 338.4 s) | 219.3 – 336.7 s, 70.7 s; lowest −516 | yes, 164.7 s (4 ticks, 4 448) | 25 × 19 454 |
+| 7 | wipe at 251.0 s | 237.1 s (she died at 237.2 s) | 182.6 – 237.1 s, 41.4 s; lowest −517 | yes, 143.6 s (4 ticks, 4 448) | 14 × 10 808 |
+| 42 | wipe at 228.6 s | 216.2 s (she died at 216.2 s) | 201.5 – 215.6 s, 9.2 s; lowest −515 | cast at 165.4 s, no tick to her | 16 × 12 352 |
+
+At 45 % (the draft): seed 1 wipe at 438.1 s, short 270.3 – 273.1 s (2.9 s, −432), Hymn 207.8 s (4 448); seed 7 not killed at 590 s,
+short 230.3 – 333.9 s (58.9 s, −514), Hymn 170.8 s (4 448); seed 42 wipe at 220.9 s, short 205.6 – 206.1 s (0.5 s, −459), Hymn 178.4 s
+(2 ticks, 2 224). Hymn of Hope's mana counts only its 64904 energize to her; its +20 % maximum mana is not counted as mana given. Why no
+tick of seed 42's Hymn reached her is not investigated. Her biggest spender is Power Word: Shield (95, 59 and 53 casts at 65 %, 666
+mana each). Rerun the command above when either holds (each its own condition):
+- (a) the pet unit is merged (hunter S8a2), so that Shadowfiend 34433 and its glyph 58228 can join her kit (spec l.62, l.572);
+- (b) the raid kills Deathwhisper 10H at all: its own open problem, older than S7 (it never died in the sims: S6c1).
+
+**The sims (`node tools/sim.ts --dps --playbook server/playbooks/<boss>.json --start pull --difficulty <d> --seconds 600 --seeds
+1,7,42`): before = Stalorent the model; 45 % = the draft (Task 12, `--rotation`); 65 % = the tree after the write.** Each cell: before /
+45 % / 65 %.
+
+| Fight | Seed 1 | Seed 7 | Seed 42 |
+| --- | --- | --- | --- |
+| Marrowgar 10n | 223.6 / 226.1 / 225.7 s | 237.6 / 222.7 / 222.7 s | 228.6 / 222.4 / 222.4 s |
+| Marrowgar 25h (wipes, boss left) | 23 / 42 / 37 % | 46 / 63 / 44 % | 63 / 65 / 58 % |
+| Deathwhisper 10n | 303.4 / 380.4 / 380.4 s (Stellena died at 45 and 65 %) | 311.2 / 316.8 / 316.8 s | 304.6 / 296.4 / 296.4 s |
+| Deathwhisper 10h (never killed) | wipe 100 % / wipe 69 % / wipe 60 % | 73 % at 590 s / 35 % at 590 s / **wipe 100 % at 256 s** | wipe 100 % in all three |
+| Deathwhisper 25n | 288.9 / 387.9 (2 deaths) / **428.6 s (4 deaths, she among them)** | 343.8 / 324.4 / 332.4 s | 318.8 s / **NOT killed (18 %)** / **NOT killed (18 %)** |
+| Deathwhisper 25h (never killed) | wipe 100 % in all three | wipe 100 % in all three | wipe 100 % in all three |
+| Saurfang 10n | 325.9 / 334.8 / 316.1 s | 308.8 / 306.1 / 305.9 s | 314.3 / 302.9 / 301.0 s |
+
+Deathwhisper 10N is the same run at 45 and 65 %: no pick fell below 65 % when the Flash Heal entry was reached. Her healing per second
+(10N, seed 1; heal events, absorbs apart: the PW:S absorbed on model members), model / 45 % / 65 %: Marrowgar 4 378 / 2 418 / 2 478
+(+97 357 absorbed on models at 65 %), Deathwhisper 3 209 / 1 420 / 1 420 (+264 596), Saurfang 4 771 / 1 715 / 1 730 (+103 824).
+
+Every boss that died before still dies at 65 %, except Deathwhisper 25N seed 42 (the exception above, the same run at 45 and 65 %). No
+other kill is lost; Deathwhisper 25N seed 1 is 40.7 s slower than at 45 % and she dies in it (out of mana, above).
+
+**The golden step (Task 13; `node tools/golden.ts --first-diff-from .golden-before/stalorent --own Stalorent`, before `--write`, with
+the 65 % rotation and the golden restored):** all 36 runs differ, all 36 summaries change, 36 own, 0 NOT own. One category: in every run
+the first difference is event 11 at t 0, her Inner Fire 48168 on herself (`{"e":"aura","unit":3,"spell":48168,"on":true,"source":3}`)
+where the run before had its first stage event: the held self buff a runner priest applies at enable (specs.ts SpecDef.held, runner.ts
+l.111, S7a2 Task 10). Everything after follows from her play (her decisions, her shields' absorbs on members, Renewed Hope from her PW:S
+procs, Inspiration from real crits). Before the write the mana test ran on every golden run with her (above: 0 FAIL). Then one `--write`,
+`node tools/golden.ts` all 36 runs identical, and the runs saved to `.golden-before/stalorent-on`.
+
+**Tests that changed with the step, each with its cause:**
+- engine-casters-bosses, engine-casters-heal, engine-human-druid: she is enabled with her rotation (they said "stays on the model").
+- engine-rotation-store: the file list holds disc-priest. engine-recording: her frame carries her mana.
+- engine-pri-rotation: ROTATIONS holds her rotation now. engine-pri-provisions and engine-raid-extras' "renews every 15 s": they test a
+  runner priest without a rotation and the model priest's 15 s timer, so they build without her rotation.
+- engine-deathwhisper "Touch of Insignificance": Valdris holds less threat early with her on (57 298 at 13.8 s against 69 070), so
+  Durgur passes him for a step at 13.9 s and 21.9 s and Valdris's Dark Command takes her back; the test now waits for the playbook's
+  taunt at stacks (the run's main tank changes).
+- engine-druid-bot's decurse: the draws moved; seed 9 curses a member (seeds 1–20: only 9, 11, 18), seed 10 no longer does.
+- engine-saurfang "the Mark": her procs change the marked member's armour and damage taken in the fight (Inspiration 15359, Grace 47930)
+  and her PW:S absorbs Marks; the range is checked before absorbs, with the factor at each hit's step.
+- engine-golden: the new hashes. New: engine-pri-kills (the three 10N fights die with her rotation; a PW:S on a model member).
+
+**Her time use (Task 14) [Fable, 6 Dec 2026, condition 2]** (one step = 50 ms; "busy" is casting or on her GCD; the pool is her slot's,
+the raid; GCDs counted at 1.5 s). Marrowgar 25H seed 1, 45 % → 65 %; Deathwhisper 10N seed 1 is the same run at both:
+
+| | Marrowgar 25H seed 1, 45 % (she died at 217.8 s) | Marrowgar 25H seed 1, 65 % (she died at 200.6 s) | Deathwhisper 10N seed 1 (killed at 380.4 s), 45 % = 65 % |
+| --- | --- | --- | --- |
+| Casts per minute alive | PW:S 16.0, Penance 6.1, PoM 5.2, Flash Heal 1.9, Binding Heal 1.7, PoH 1.4, Inner Focus 0.3, Pain Suppression 0.3 (32.8) | PW:S 15.9, Penance 6.0, PoM 5.4, Flash Heal 3.9, Binding Heal 0.9, Inner Focus 0.3, Pain Suppression 0.3, Hymn of Hope 0.3 (32.9) | PW:S 15.1, PoM 5.5, Penance 4.9, Abolish Disease 0.5, Inner Focus 0.2, Pain Suppression 0.2, Divine Hymn 0.2 (26.5) |
+| Busy / idle | 57.5 % / 42.5 % | 58.3 % / 41.7 % | 47.8 % / 52.2 % |
+| Idle while a pool member was below full health | 36.1 % | 33.7 % | 30.2 % |
+| **Idle while a pool member was below 80 %** | **22.1 %** | **18.4 %** | **8.7 %** |
+| Idle below 80 %, by cause | incapacitated (Bone Spike) 25.3 s; the pick at 45–85 % with Penance on cooldown and every shield target under Weakened Soul: 21.3 s; moving 1.4 s | incapacitated 17.2 s; the pick at 65–85 % (Penance on cooldown, shields under Weakened Soul): 10.4 s; out of mana (Flash Heal, Penance and PW:S refused for power): 8.4 s; moving 0.6 s | the pick at 65–85 % (Penance on cooldown, out of range or its condition; shields under Weakened Soul): 22.5 s; moving 7.1 s; the chooser returned no pick 3.2 s |
+| Overheal (of heal + overheal) | 23.9 % | 25.5 % | 40.5 % |
+| PW:S absorb given / absorbed / expired unused | 463 187 / 88.8 % / 11.2 % | 422 140 / 94.5 % / 5.5 % | 728 549 / 78.7 % / 15.8 % |
+
+The idle share while a member is below 80 % fell from 22.1 to 18.4 % in Marrowgar 25H; in Deathwhisper 10N it stays 8.7 %, the run being
+the same. The idle share with any member hurt is still large (a third of her time in Marrowgar 25H and in Deathwhisper 10N): between 65
+and 85 % only Penance (7.6 s cooldown) and the shields (Weakened Soul) answer, and in Marrowgar 25H she now also stands out of mana for
+8.4 s before she dies (17.2 s earlier than at 45 %). What remains is a rotation question for the owner and Fable, not an engine fault.
+Measured with the scratchpad script `timeuse.ts`.
+
+**Proposals for the owner's playbooks** (not applied):
+- **Marrowgar:** `power-infusion`, slots `healers`, target the slot that holds Almaamanar, which is `bait2` in his playbook (the plan
+  said `ranged`, whose first member is Stellena, a model), at the pull. No Pain Suppression rule.
+- **Deathwhisper:** `power-infusion`, target `ranged`, at the pull; `pain-suppression`, target `mainTank`, at stage `phase-two`.
+- **Saurfang:** `power-infusion`, target `ranged` (Almaamanar first), at the pull; `pain-suppression`, target `mainTank`, at boss health
+  30 (Frenzy 72737, boss_deathbringer_saurfang.cpp l.441–447).
+
+**The gates (after the write with 65 %):** `npm test` exit 0: 2300 tests, 2297 pass, 0 fail, 2 skipped, 1 todo, and the perf test's
+criterion 2 passes this time (under 300 ms of thread CPU; the test prints no time when it passes; at 45 % it measured 312 ms under the
+machine's load, not chased); `npx tsc --noEmit -p .` clean; `node tools/golden.ts` all 36 runs identical; the five mutant suites exit 0
+with the same counts as before the stage (dk 16 killed, 1 expected survivor; druid 20, 1; buffs 2; paladin 15, 2; priest 12, 6).
+
+**Not verified:** the browser (the rotation tab's new fields and the rules' editor, enGB and deDE; the checklist is in the stage
+report).

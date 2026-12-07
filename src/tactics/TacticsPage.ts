@@ -19,7 +19,7 @@ import type { WorldMap } from "./WorldMap.ts";
 import { Map3D } from "./Map3D.ts";
 import { formatNumber, type Labels } from "./labels.ts";
 import { DRAG_AHEAD, type BuffsPart, type Editor, type GameNames, type PageData } from "./Editor.ts";
-import { DIVINE_SACRIFICE, HEROISM } from "../engine/character/providers.ts";
+import { DIVINE_SACRIFICE, HEROISM, PAIN_SUPPRESSION, POWER_INFUSION } from "../engine/character/providers.ts";
 import { defaultTargets, degrees, round1, stageEntry } from "./editing.ts";
 import { CSS } from "./styles.ts";
 import { TopBar } from "./TopBar.ts";
@@ -33,6 +33,9 @@ import type { ResolvedRotation, Rotation, RotationProblem } from "../engine/rota
 import { checkRotation } from "./rotationEdit.ts";
 import { BossFrames } from "./BossFrames.ts";
 import type { AuraShow } from "./auraIcons.ts";
+
+/** The playbook cast rules named by their spell's Spell.dbc name when the owner gave none (TacticsPage ruleLabel). */
+const RULE_SPELLS: Readonly<Record<string, number>> = { heroism: HEROISM, "divine-sacrifice": DIVINE_SACRIFICE, "power-infusion": POWER_INFUSION, "pain-suppression": PAIN_SUPPRESSION };
 
 export type { GameNames, PageData } from "./Editor.ts";
 
@@ -485,8 +488,9 @@ export class TacticsPage implements Editor {
   slotLabel(id: string): string { return this.#words(this.#book.slots.find((s) => s.id === id)?.label) ?? id; }
   ruleLabel(id: string): string {
     const rule = this.#book.mechanics?.find((m) => m.id === id);
-    // A heroism or divine-sacrifice rule without the owner's name is named by its spell's Spell.dbc name (heroism.ts, S5b; divineSacrifice.ts, S6c1).
-    const spell = rule?.kind === "heroism" ? HEROISM : rule?.kind === "divine-sacrifice" ? DIVINE_SACRIFICE : undefined;
+    // A heroism, divine-sacrifice, power-infusion or pain-suppression rule without the owner's name is named by its spell's Spell.dbc name
+    // (heroism.ts, S5b; divineSacrifice.ts, S6c1; priestRules.ts, S7c1).
+    const spell = rule === undefined ? undefined : RULE_SPELLS[rule.kind];
     return this.#words(rule?.label) ?? (spell === undefined ? undefined : this.names.spells.get(spell)) ?? id;
   }
   languages(): ClientLocale[] { return [this.locale, ...CLIENT_LOCALES.filter((other) => other !== this.locale)]; }

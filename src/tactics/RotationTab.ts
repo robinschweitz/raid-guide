@@ -10,10 +10,10 @@ import type { Editor } from "./Editor.ts";
 import { Icons } from "./Icons.ts";
 import { spellIconKey } from "./pageSpells.ts";
 import {
-  FORM, addCond, addEntry, checkOf, condOf, formOf, moveEntry, newCond, removeCond, removeEntry, setCast, setCond, setProfile, setTarget, specSpells,
+  FORM, addCond, addEntry, checkOf, condOf, formOf, moveEntry, newCond, removeCond, removeEntry, setCast, setCond, setNoTanks, setProfile, setTarget, specSpells,
   takesNumber, toggleEntry, withForm, type Compare, type CondForm, type FormKind,
 } from "./rotationEdit.ts";
-import { condText, holdText, problemText, subjectText, targetText, traceText } from "./rotationWords.ts";
+import { condText, entryTargetText, holdText, problemText, subjectText, targetText, traceText } from "./rotationWords.ts";
 import { formatNumber } from "./labels.ts";
 import { ROTATION_SPELLS } from "../engine/character/specs.ts";
 import { fillNames } from "../engine/names.ts";
@@ -88,7 +88,7 @@ export class RotationTab {
     li.append(head);
     const words = document.createElement("div"); words.className = "hint rotation-words";
     const conds = entry.when ?? [];
-    const at = w.at.replace("{target}", targetText(l, entry.target ?? "aim"));
+    const at = entryTargetText(l, entry);
     words.textContent = `${at} · ${conds.length ? conds.map((c) => condText(l, checkOf(c, names), (s) => e.names.spell(s))).join(` ${w.and} `) : w.always}`;
     li.append(words);
     if (entry.notes) li.title = fillNames(entry.notes[e.locale], e.names);
@@ -124,6 +124,13 @@ export class RotationTab {
     const targets: EntryTarget[] = ["aim", ...ENTRY_TARGETS];
     const target = this.#select(targets.map((t) => [t, targetText(l, t)] as const), entry.target ?? "aim", (v) => change((d) => setTarget(d, i, v as EntryTarget)));
     spellSelect.after(target);
+    // S7c1: a shield entry's "leave the tanks out" (rotation.ts Entry.noTanks), after the target.
+    if (entry.target === "shield") {
+      const box = document.createElement("input"); box.type = "checkbox"; box.checked = entry.noTanks === true;
+      box.addEventListener("change", () => change((d) => setNoTanks(d, i, box.checked)));
+      const label = document.createElement("label"); label.append(box, ` ${w.noTanks}`);
+      target.after(label);
+    }
     // A healer's entry may belong to one healing profile (the slot's pool chooses it, healTarget.ts healProfileOf); both is the absent field.
     if (spec.endsWith(":healer")) {
       const profiles = ["both", ...HEAL_PROFILES] as const;
@@ -165,6 +172,11 @@ export class RotationTab {
         count.addEventListener("change", () => set({ count: count.value === "" ? null : Number(count.value) }));
         const label = document.createElement("label"); label.append(`${w.countField} `, count);
         row.append(label);
+        // S7c1: the target's group instead of my pool (Prayer of Healing).
+        const group = document.createElement("input"); group.type = "checkbox"; group.checked = form.group === true;
+        group.addEventListener("change", () => set({ group: group.checked }));
+        const groupLabel = document.createElement("label"); groupLabel.append(group, ` ${w.groupField}`);
+        row.append(groupLabel);
       }
       const remove = document.createElement("button"); remove.textContent = "×"; remove.title = w.removeCond;
       remove.addEventListener("click", () => change((d) => removeCond(d, i, j)));

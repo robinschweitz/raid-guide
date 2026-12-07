@@ -105,6 +105,8 @@ export const HEROISM = 32182, EXHAUSTION = 57723, SATED = 57724;
  * divine-sacrifice rule casts it (divineSacrifice.ts, S6c1 [Fable, 5 Dec 2026, answer 5]).
  */
 export const DIVINE_SACRIFICE = 64205, DIVINE_GUARDIAN_AURA = 70940;
+/** Power Infusion 10060 and Pain Suppression 33206: the priest rules' spells (priestRules.ts, S7c1). */
+export const POWER_INFUSION = 10060, PAIN_SUPPRESSION = 33206;
 /** Focus Magic 54646 on its target and its return 54648 on the mage (spell_mage_focus_magic MAG l.581–622; S5b Task 27). */
 export const FOCUS_MAGIC = 54646, FOCUS_MAGIC_PROC = 54648;
 /**

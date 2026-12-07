@@ -311,14 +311,23 @@ export class Inspector {
     if (def.rule === "trap") this.#field(box, l.ruleLead, this.#number(rule.lead ?? 5, (v) => { rule.lead = Math.max(0, v ?? 5); }, 1));
     if (def.rule === "taunt-near") this.#field(box, l.ruleDistance, this.#number(rule.distance ?? 8, (v) => { rule.distance = Math.max(0, v ?? 8); }, 1));
     if (def.rule === "defensive-at-power") this.#field(box, l.rulePower, this.#number(rule.power ?? 70, (v) => { rule.power = Math.max(0, Math.min(100, Math.round(v ?? 70))); }, 1));
-    if (def.rule === "heroism" || def.rule === "divine-sacrifice") {
-      // Its moment (heroism.ts, divineSacrifice.ts): at the pull, or at a stage's first moment; from a boss health on (1–99 %, empty: none).
+    const priestRule = def.rule === "power-infusion" || def.rule === "pain-suppression";
+    if (def.rule === "heroism" || def.rule === "divine-sacrifice" || priestRule) {
+      // Its moment (heroism.ts, divineSacrifice.ts, priestRules.ts): at the pull, or at a stage's first moment; from a boss health on (1–99 %,
+      // empty: none).
       const b = l.buffs;
       this.#field(box, b.ruleStage, this.#select([["", b.atPull], ...e.book.phases.map((p): [string, string] => [p.id, e.stageLabel(p.id)])], rule.stage ?? "",
         (v) => { if (v) rule.stage = v; else delete rule.stage; }));
       this.#field(box, b.ruleHealth, this.#number(rule.health, (v) => { if (v === undefined) delete rule.health; else rule.health = Math.max(1, Math.min(99, Math.round(v))); }, 1));
-      const caster = def.rule === "heroism" ? e.raid().some((m) => m.cls === "shaman") : e.raid().some((m) => m.cls === "paladin" && m.role === "tank");
-      if (!caster) { const note = document.createElement("div"); note.className = "hint"; note.textContent = def.rule === "heroism" ? b.noShaman : b.noPaladinTank; box.append(note); }
+      // S7c1: the priest rules' target, the main tank or a slot (its first living member in raid order).
+      if (priestRule)
+        this.#field(box, b.ruleTarget, this.#select([["mainTank", l.healPool.members.mainTank], ...e.book.slots.map((s): [string, string] => [s.id, e.slotLabel(s.id)])],
+          rule.target ?? "mainTank", (v) => { rule.target = v; }));
+      const caster = def.rule === "heroism" ? e.raid().some((m) => m.cls === "shaman")
+        : priestRule ? e.raid().some((m) => m.cls === "priest" && m.role === "healer") : e.raid().some((m) => m.cls === "paladin" && m.role === "tank");
+      const hint = (text: string) => { const note = document.createElement("div"); note.className = "hint"; note.textContent = text; box.append(note); };
+      if (!caster) hint(def.rule === "heroism" ? b.noShaman : priestRule ? b.noPriestHealer : b.noPaladinTank);
+      if (def.rule === "power-infusion") hint(b.modelHaste);
       const remove = document.createElement("button"); remove.textContent = b.removeRule;
       remove.addEventListener("click", () => { e.edit(() => removeRule(e.book, rule.id)); e.selectSlot(e.slot); });
       box.append(remove);

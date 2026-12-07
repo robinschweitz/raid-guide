@@ -13,16 +13,12 @@ import type { Rng } from "../src/engine/rng.ts";
 /** Kalexand's race (training/Looks.ts: race 11, a Draenei; RACIALS 28878 Heroic Presence). */
 export const DRAENEI = 11;
 
-/** The procs no S12a1 lab holds (S12a2's): Necrosis, Blood-Caked Blade, the T10 4P, the sigil, Death's Verdict, Deathbringer's Will. */
-export const LATER = [51465, 49628, 70656, 71226, 67702, 71519] as const;
-
 export const FROST_FEVER = 55095, BLOOD_PLAGUE = 55078;
 
 /** Kalexand's premade sheet; `keep` as dkSheet's: the proc and script auras leave the candidates unless named (their mods stay). */
 export function frostSheet(keep?: readonly number[], opts: { icc?: boolean; enhancements?: boolean } = {}): Sheet {
   const sheet = sheetOf({ cls: "deathknight", role: "melee", race: DRAENEI, icc: opts.icc ?? false, enhancements: opts.enhancements ?? false });
   if (!keep) return sheet;
-  for (const id of keep) if ((LATER as readonly number[]).includes(id)) throw new Error(`frostSheet: ${id} is S12a2's`);
   return { ...sheet, auras: sheet.auras.filter((id) => keep.includes(id) || (!procOf(id) && scriptNamesOf(id).length === 0 && procConditionsOf(id).length === 0)) };
 }
 

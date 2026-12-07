@@ -95,12 +95,17 @@ export interface ProcEntry {
   hitMask: number; attributes: number; disableEffects: number; ppm: number; chance: number; cooldown: number; charges: number;
 }
 
+/** A spell_enchant_proc_data row (SM l.2580–2614): customChance, PPMChance, procEx, attributeMask (ENCHANT_PROC_ATTR_*, SMH l.304–308). */
+export interface EnchantProcEntry { customChance: number; ppm: number; procEx: number; attributes: number }
+
 const D = data as unknown as {
   spells: Record<string, SpellRecord>; spellBonus: Record<string, SpellBonus>; spellThreat: Record<string, ThreatEntry>;
   spellProc: Record<string, ProcEntry>; procConditions: Record<string, ProcCondition[]>; forms: Record<string, number>; spellScripts: Record<string, string[]>; ranks: Record<string, number>; rankChains: Record<string, number[]>;
   moduleCasts: Record<string, ModuleCast>; moduleSpells: Record<string, SpellRecord>; absentSpells: number[]; serverOnlySpells: number[];
   creatureEntries: Record<string, [number, number, number, number]>; creatureImmunities: Record<string, CreatureImmunity>;
   creatureCombat: Record<string, CreatureCombat>;
+  /** spell_enchant_proc_data of the premades' enchants (S12a2 Task 5). */
+  enchantProc: Record<string, EnchantProcEntry>;
   /** Stage S5a1: spell_group and spell_group_stack_rules as SpellMgr keeps them, the same-effect groups' aura types and shared (aura, misc)
    * pairs, and each exported higher rank's first rank. */
   spellGroups?: Record<string, number[]>; spellGroupRules?: Record<string, number>; sameEffectAuras?: Record<string, number[]>;
@@ -409,6 +414,9 @@ export function generatedProcEntry(r: SpellRecord): ProcEntry | undefined {
  * where the row has 0 (SM l.2119–2126), else the generated one, else none (it cannot proc). Its conditions
  * (CONDITION_SOURCE_TYPE_SPELL_PROC, SA l.2323–2327) are procConditionsOf's; procs.ts checks them where AzerothCore does.
  */
+/** SpellMgr::GetSpellEnchantProcEvent: the enchant's spell_enchant_proc_data row, or undefined (S12a2 Task 5). */
+export const enchantProcOf = (enchant: number): EnchantProcEntry | undefined => D.enchantProc[enchant];
+
 export function procOf(id: number): ProcEntry | undefined {
   const row = D.spellProc[id], record = D.spells[id];
   if (!row) return record ? generatedProcEntry(record) : undefined;

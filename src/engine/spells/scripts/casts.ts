@@ -65,6 +65,17 @@ export const SCRIPT_CASTS = {
   spell_dk_killing_machine: [],
   // -49188 Rime (DK l.2726–2756): a cooldown reset, no cast; its Freezing Fog 59052 is the default trigger (S12a1 Task 8).
   spell_dk_rime: [],
+  // Blood Presence's heal 50475 at the actor (DK l.513–520; S12a2 Task 2).
+  spell_dk_improved_blood_presence_triggered: [50475],
+  // Necrosis' shadow damage 51460 at the action target (DK l.2614–2622; S12a2 Task 3).
+  spell_dk_necrosis: [51460],
+  // Blood-Caked Blade's strike 50463, its effect 0's trigger, at the action target (DK l.619–620; S12a2 Task 4). The Shadowmourne branch's
+  // Soul Fragment and Chaos Bane (l.623–636) are not built: an error when reached.
+  spell_dk_blood_caked_blade: [50463],
+  // Unholy Strength's crit re-roll casts nothing (DK l.569–587; S12a2 Task 6).
+  spell_dk_rune_of_the_fallen_crusader: [],
+  // The T10 4P bonus casts nothing itself: its default trigger casts Advantage 70657 (DK l.1009–1041; S12a2 Task 7).
+  spell_dk_advantage_t10_4p: [],
 
   // The Restoration Druid's scripts (spell_druid.cpp, D; enum DruidSpells l.31–105).
   // Rejuvenation's Moonglade 2P check casts nothing (D l.1290–1342).
@@ -91,6 +102,8 @@ export const SCRIPT_CASTS = {
   // The T10 4P bonus's Rejuvenation 70691, cast by the actor at no target (D l.1891); 70691's own target filter casts nothing (D l.1152–1194).
   spell_dru_t10_restoration_4p_bonus_dummy: [70691],
   spell_dru_t10_restoration_4p_bonus: [],
+  // Moonkin Form (Passive)'s absorb casts nothing (D l.764–795; S7c1: a model Balance druid holding a runner priest's shield).
+  spell_dru_moonkin_form_passive: [],
 
   // The generic and item scripts the premades' items use (spell_generic.cpp, spell_item.cpp).
   // The Coliseum healer trinket's CheckProc only (spell_generic.cpp l.434–460).
@@ -99,6 +112,11 @@ export const SCRIPT_CASTS = {
   spell_item_echoes_of_light: [],
   // Blood Draining's Blood Reserve (spell_item.cpp l.1221–1250, S6a Task 11): its heal 64569 at the struck holder under 35 %.
   spell_item_blood_draining_enchant: [64569],
+  // Death's Verdict's choice: Paragon of strength 67708 or of agility 67703, at the actor (spell_item.cpp l.4594–4619; S12a2 Task 9).
+  spell_item_death_choice: [67708, 67703],
+  // Deathbringer's Will's Death Knight list: Strength of the Taunka 71484, Aim of the Iron Dwarves 71491, Speed of the Vrykul 71492, at the
+  // actor (spell_item.cpp l.5319, l.5333–5334; S12a2 Task 10). The other classes' buffs are not built (an error when reached).
+  spell_item_deathbringers_will_normal: [71484, 71491, 71492],
 
   // The paladin's scripts the model paladins reach (spell_paladin.cpp, PAL; S3c1). Spiritual Attunement's mana 31786 (PAL l.1439–1440) at
   // a runner paladin (S6a Task 9); a model unit keeps no power.

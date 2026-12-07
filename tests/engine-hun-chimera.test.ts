@@ -61,4 +61,3 @@ test("no sting on the target: no 53353", () => {
   run(l.world, 3000, l.systems);
   assert.equal(casterState(l.hunter)!.log.some((x) => x.spell === CHIMERA_SERPENT), false);
 });
-

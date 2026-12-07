@@ -113,7 +113,7 @@ export const MUTANTS: readonly Mutant[] = [
   { suite: "druid", name: "Innervate over 9 ticks", file: DRUID, find: "return Math.trunc(pctOf(caster.sheet.baseMana, amount) / totalTicks);", replace: "return Math.trunc(pctOf(caster.sheet.baseMana, amount) / (totalTicks - 1));", fails: [D_EXACT] },
   // The chance procs the replay draws NO for (tests/parity-druid-view.ts's head): only the statistics see their rates.
   { suite: "druid", name: "Revitalize at 30 %", file: DRUID, find: "if (!(c.amount(0) > range(unitRng(c.world, c.holder), 0, 99))) return \"prevent\";", replace: "if (!(c.amount(0) * 2 > range(unitRng(c.world, c.holder), 0, 99))) return \"prevent\";", fails: [D_STATS] },
-  { suite: "druid", name: "Omen of Clarity at 7 procs a minute", file: PROCS, find: "let ppm = f(entry.ppm);", replace: "let ppm = f(aura === 16864 ? 7 : entry.ppm);", fails: [D_STATS] },
+  { suite: "druid", name: "Omen of Clarity at 7 procs a minute", file: PROCS, find: "return ppmOfSpeed(caster, record, speed, entry.ppm);", replace: "return ppmOfSpeed(caster, record, speed, aura === 16864 ? 7 : entry.ppm);", fails: [D_STATS] },
   // Living Seed's proc entry asks for a crit (spell_proc l.123: HitMask 2); the canSpellTriggerProcOnEvent hit check waived for its
   // entry alone (family 7, mask 0x60 and 0x2000002).
   { suite: "druid", name: "Living Seed on every heal", file: PROCS, find: "if (!(ev.hitMask & hitMask)) return false;", replace: "if (!(ev.hitMask & hitMask) && !(entry.family === 7 && entry.familyMask[0] === 96)) return false;", fails: [D_EXACT] },

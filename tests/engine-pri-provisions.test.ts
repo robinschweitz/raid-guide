@@ -11,6 +11,7 @@ import { provisionHooks } from "../src/engine/spells/hooks.ts";
 import { raidProvisions } from "../src/engine/raidBuffs.ts";
 import { modelHeal } from "../src/engine/modelProcs.ts";
 import { castSequence } from "./dk-helpers.ts";
+import { ROTATIONS } from "../src/engine/rotations.ts";
 import { alwaysCrit, heldOf, priestLab } from "./priest-helpers.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { World } from "../src/engine/types.ts";
@@ -19,8 +20,12 @@ const PWS = 48066, FLASH_HEAL = 48071, RENEWED_HOPE = 63944, INSPIRATION = 15359
 const golden = () => JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
 const unit = (world: World, name: string) => world.units.find((u) => u.name === name)!;
 
+// Her rotation is in ROTATIONS since S7c1 Task 13: these tests take it out, so that she is a runner caster without one (only the casts the
+// tests request; no PW:S of her own).
+const { "priest:healer": _disc, ...noPriestRotation } = ROTATIONS;
+
 function runnerPriest() {
-  const { world, systems } = buildScenario({ playbook: golden(), start: "pull", difficulty: "10n", seed: 1 });
+  const { world, systems } = buildScenario({ playbook: golden(), start: "pull", difficulty: "10n", seed: 1, rotations: noPriestRotation });
   const st = unit(world, "Stalorent");
   enableCaster(st, world.time, world);
   return { world, systems, st };
