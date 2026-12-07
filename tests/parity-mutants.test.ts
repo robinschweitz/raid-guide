@@ -35,4 +35,5 @@ test("every suite's parity files exist, and each suite has its mutants", () => {
     assert.ok(MUTANTS.some((m) => m.suite === suite), suite);
   }
   assert.equal(MUTANTS.filter((m) => m.suite === "druid").length, 21);
+  assert.equal(MUTANTS.filter((m) => m.suite === "frostdk").length, 8);
 });

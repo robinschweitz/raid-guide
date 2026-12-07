@@ -224,9 +224,9 @@ export function decodeSpellEnergizeLog(hex: string): { target: bigint; caster: b
   return finish(r, { target, caster, spell, power, amount });
 }
 
-/** HitInfo (Entities/Unit/Unit.h l.97–127). */
-const HITINFO = {
-  debug: 0x1, miss: 0x10, fullAbsorb: 0x20, partialAbsorb: 0x40, fullResist: 0x80, partialResist: 0x100, crit: 0x200, block: 0x2000,
+/** HitInfo (Entities/Unit/Unit.h l.97–127). S12b reads affectsVictim (`.damage`'s own log, cs_misc l.3267) and offhand. */
+export const HITINFO = {
+  debug: 0x1, affectsVictim: 0x2, offhand: 0x4, miss: 0x10, fullAbsorb: 0x20, partialAbsorb: 0x40, fullResist: 0x80, partialResist: 0x100, crit: 0x200, block: 0x2000,
   glancing: 0x10000, crushing: 0x20000, rageGain: 0x800000,
 } as const;
 /** VictimState (Unit.h l.84–95). */
@@ -280,6 +280,9 @@ export function decodeAttackerStateUpdate(hex: string): MeleeLog {
     absorbed: parts.reduce((a, p) => a + p.absorbed, 0), resisted: parts.reduce((a, p) => a + p.resisted, 0),
   });
 }
+
+/** The hand of a melee log: HITINFO_OFFHAND, set by Unit::CalculateMeleeDamage for OFF_ATTACK (Unit.cpp l.1723; Unit.h l.102). */
+export const handOf = (hitInfo: number): 0 | 1 => ((hitInfo & HITINFO.offhand) !== 0 ? 1 : 0);
 
 /** SMSG_CONVERT_RUNE (Player::ConvertRune, Player.cpp l.13790–13798): the slot and its new RuneType. */
 export function decodeConvertRune(hex: string): { index: number; type: number } {
@@ -454,6 +457,18 @@ export function decodeDispelFailed(hex: string): { caster: bigint; target: bigin
   return { caster, target, spell, failed };
 }
 
+/** An SMSG_UPDATE_OBJECT payload's bytes; SMSG_COMPRESSED_UPDATE_OBJECT's inflated first (CompressIfNeeded, WorldSocket.cpp l.99–119:
+ *  the plain size, l.110, then the zlib stream, l.111). */
+function payloadBytes(hex: string, compressed: boolean): Uint8Array {
+  if (hex.length % 2 !== 0 || /[^0-9a-f]/i.test(hex)) throw new Error(`not a hex payload: ${hex.slice(0, 40)}`);
+  const bytes = Uint8Array.from(hex.match(/../g) ?? [], (b) => parseInt(b, 16));
+  if (!compressed) return bytes;
+  const size = new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true);
+  const plain = new Uint8Array(inflateSync(bytes.subarray(4)));
+  if (plain.byteLength !== size) throw new Error(`SMSG_COMPRESSED_UPDATE_OBJECT inflated to ${plain.byteLength} bytes, not ${size}`);
+  return plain;
+}
+
 export interface UnitValues { guid: bigint; health?: number; maxHealth?: number; mana?: number; maxMana?: number }
 
 /**
@@ -465,16 +480,8 @@ export interface UnitValues { guid: bigint; health?: number; maxHealth?: number;
  * A unit whose block sets none of the four fields gives no entry.
  */
 export function decodeUpdateValues(hex: string, compressed: boolean, guids: ReadonlySet<bigint>): { units: UnitValues[] } {
-  if (hex.length % 2 !== 0 || /[^0-9a-f]/i.test(hex)) throw new Error(`not a hex payload: ${hex.slice(0, 40)}`);
-  let bytes = Uint8Array.from(hex.match(/../g) ?? [], (b) => parseInt(b, 16));
-  if (compressed) {
-    // CompressIfNeeded (WorldSocket.cpp l.99–119): the plain size (l.110), then the zlib stream (l.111).
-    const size = new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true);
-    bytes = new Uint8Array(inflateSync(bytes.subarray(4)));
-    if (bytes.byteLength !== size) throw new Error(`SMSG_COMPRESSED_UPDATE_OBJECT inflated to ${bytes.byteLength} bytes, not ${size}`);
-  }
   const units: UnitValues[] = [];
-  for (const block of parseUpdateObject(bytes)) {
+  for (const block of parseUpdateObject(payloadBytes(hex, compressed))) {
     if (!block.values || !guids.has(block.guid)) continue;
     const v = block.values, u: UnitValues = { guid: block.guid };
     const health = v.get(UNIT_FIELD.health), maxHealth = v.get(UNIT_FIELD.maxHealth), mana = v.get(UNIT_FIELD.power1), maxMana = v.get(UNIT_FIELD.maxPower1);
@@ -485,6 +492,54 @@ export function decodeUpdateValues(hex: string, compressed: boolean, guids: Read
     if (Object.keys(u).length > 1) units.push(u);
   }
   return { units };
+}
+
+/** SMSG_CLEAR_COOLDOWN (Player::SendClearCooldown, Player.cpp l.15124–15133): the spell, then the player's full GUID (not packed). */
+export function decodeClearCooldown(hex: string): { spell: number; unit: bigint } {
+  const r = reader(hex);
+  const spell = r.u32(), unit = r.u64();
+  return finish(r, { spell, unit });
+}
+
+/** The player's fields S12b compares (UpdateFields.h; absolute indexes, OBJECT_END 0x6 l.30, UNIT_END 0x94 l.175). */
+const PLAYER_FIELD = {
+  baseAttackTime: 0x3e, minDamage: 0x46, maxDamage: 0x47, minOffhandDamage: 0x48, maxOffhandDamage: 0x49, stat0: 0x54, stat1: 0x55,
+  armor: 0x63, attackPower: 0x7b, attackPowerMods: 0x7c, attackPowerMultiplier: 0x7d, visibleEnchant16: 0x13a, visibleEnchant17: 0x13c,
+  crit: 0x405, offhandCrit: 0x407,
+} as const;
+type Pair = [number | undefined, number | undefined];
+export interface PlayerValues {
+  /** UNIT_FIELD_BASEATTACKTIME main, off (ms, hasted by ApplyAttackTimePercentMod). */
+  attackTime?: Pair; damage?: Pair; offhandDamage?: Pair; strength?: number; agility?: number; armor?: number; attackPower?: number;
+  /** UNIT_FIELD_ATTACK_POWER_MODS: the positive and the negative short. */
+  attackPowerMods?: [number, number]; attackPowerMultiplier?: number;
+  /** PLAYER_VISIBLE_ITEM_16/17_ENCHANTMENT's low short: the permanent enchant of the main and the off hand. */
+  enchants?: Pair; crit?: number; offhandCrit?: number;
+}
+const asFloat = (bits: number): number => { const v = new DataView(new ArrayBuffer(4)); v.setUint32(0, bits >>> 0, true); return v.getFloat32(0, true); };
+const pairOf = (a: number | undefined, b: number | undefined): Pair | undefined => (a === undefined && b === undefined ? undefined : [a, b]);
+
+/** The player's values in one SMSG_(COMPRESSED_)UPDATE_OBJECT, or undefined when its blocks set none of PLAYER_FIELD for him. Later
+ *  blocks of the same packet win. */
+export function decodePlayerValues(hex: string, compressed: boolean, player: bigint): PlayerValues | undefined {
+  let out: PlayerValues | undefined;
+  for (const block of parseUpdateObject(payloadBytes(hex, compressed))) {
+    if (!block.values || block.guid !== player) continue;
+    const v = block.values, F = PLAYER_FIELD, u: PlayerValues = {};
+    const fl = (k: number) => { const x = v.get(k); return x === undefined ? undefined : asFloat(x); };
+    const low = (k: number) => { const x = v.get(k); return x === undefined ? undefined : x & 0xffff; };
+    const at = pairOf(v.get(F.baseAttackTime), v.get(F.baseAttackTime + 1)); if (at) u.attackTime = at;
+    const dmg = pairOf(fl(F.minDamage), fl(F.maxDamage)); if (dmg) u.damage = dmg;
+    const off = pairOf(fl(F.minOffhandDamage), fl(F.maxOffhandDamage)); if (off) u.offhandDamage = off;
+    const set = <K extends keyof PlayerValues>(k: K, x: PlayerValues[K] | undefined) => { if (x !== undefined) u[k] = x; };
+    set("strength", v.get(F.stat0)); set("agility", v.get(F.stat1)); set("armor", v.get(F.armor)); set("attackPower", v.get(F.attackPower));
+    const mods = v.get(F.attackPowerMods); if (mods !== undefined) u.attackPowerMods = [mods & 0xffff, mods >>> 16];
+    set("attackPowerMultiplier", fl(F.attackPowerMultiplier));
+    const ench = pairOf(low(F.visibleEnchant16), low(F.visibleEnchant17)); if (ench) u.enchants = ench;
+    set("crit", fl(F.crit)); set("offhandCrit", fl(F.offhandCrit));
+    if (Object.keys(u).length) out = { ...out, ...u };
+  }
+  return out;
 }
 
 export type Row =

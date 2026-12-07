@@ -103,7 +103,8 @@
 // `.combatstop` (DkReplay.combatStopOf); at the NPC, from the first attack or hit (or a fight segment's start).
 
 import { readFileSync } from "node:fs";
-import { sheetOf, type Sheet } from "../src/engine/character/sheet.ts";
+import { sheetOf, type CharacterInput, type Sheet, type WeaponEnchantProc } from "../src/engine/character/sheet.ts";
+import { heldInput, remadeSheet } from "../src/engine/character/held.ts";
 import { addUnit, createWorld, emit, step } from "../src/engine/world.ts";
 import type { Aura, Unit, World } from "../src/engine/types.ts";
 import type { StreamEvent } from "../src/engine/stream.ts";
@@ -194,14 +195,19 @@ function layout(capture: DkFixture): { x: number; y: number }[] {
   throw new Error(`a capture with ${capture.units.length} units is not built in the view`);
 }
 
+/** Where a view puts its player and the capture's units: S2b's layout by default; S12b's from the logged positions. */
+export interface Placement { player: { x: number; y: number; facing: number }; units: { x: number; y: number; facing: number }[] }
+
 /** A world with Valdris and the capture's units (dummy-module units, see the head), in the capture's order. */
-function worldOf(capture: DkFixture, sheet: Sheet): { world: World; dk: Unit; units: Map<string, Unit> } {
+function worldOf(capture: DkFixture, sheet: Sheet, opts: DkViewOptions = {}): { world: World; dk: Unit; units: Map<string, Unit> } {
   const world = createWorld({ seed: 1, difficulty: "10n" });
   world.boss = "dummy";
-  const dk = addUnit(world, { kind: "player", name: "Valdris", cls: "deathknight", role: "tank", pos: { x: 0, y: 0 }, facing: 0, maxHp: sheet.maxHealth, sheet });
+  const place = opts.place?.(capture);
+  const dk = addUnit(world, { kind: "player", name: opts.name ?? "Valdris", cls: "deathknight", role: opts.role ?? "tank", pos: { x: place?.player.x ?? 0, y: place?.player.y ?? 0 },
+    facing: place?.player.facing ?? 0, maxHp: sheet.maxHealth, sheet });
   const units = new Map<string, Unit>([[capture.player, dk]]);
-  const at = layout(capture);
-  capture.units.forEach((u, k) => units.set(u.guid, dummyModule.spawn(world, at[k]!, Math.PI)));
+  const at = place ? place.units : layout(capture).map((p) => ({ ...p, facing: Math.PI }));
+  capture.units.forEach((u, k) => units.set(u.guid, dummyModule.spawn(world, { x: at[k]!.x, y: at[k]!.y }, at[k]!.facing)));
   // The replay's own combat model (the head): the dummy module's DamageTaken and UpdateAI (bosses/dummy, keyed by the unit's
   // ai.script) act on none of its units. The NPC 32854 has no npc_training_dummy at all.
   for (const unit of units.values()) if (unit !== dk) unit.ai["script"] = "replay";
@@ -234,6 +240,22 @@ export function serverTimes(capture: DkFixture): number[] {
 export const segmentAt = (capture: DkFixture, run: number, t: number): DkSegment | undefined =>
   capture.segments.find((s) => s.run === run && s.from <= t && t <= s.to);
 
+/** DkView's options (S12b): defaults leave S2b's view unchanged. */
+export interface DkViewOptions {
+  /** The premade's role: "tank" (Valdris, S2b, the default) or "melee" (Kalexand, S12b). */
+  role?: "tank" | "melee";
+  race?: number;
+  name?: string;
+  /** Weapon enchant procs to add to the sheet (`enhancements: false` leaves them empty, sheet.ts weaponEnchantProcs): S12b's runeforges. */
+  enchantProcs?: readonly WeaponEnchantProc[];
+  /** Fold the held auras into the sheet in dkAt (held.ts remadeSheet with heldInput), as the runner does for a runner unit. */
+  held?: boolean;
+  /** Server aura ids the sheet holds under another id (Heroic Presence 6562 as the premade's 28878). */
+  aliases?: Readonly<Record<number, number>>;
+  /** The units' and the player's places (S12b: the logged positions); S2b's layout by default. */
+  place?: (capture: DkFixture) => Placement;
+}
+
 export class DkView {
   readonly capture: DkFixture;
   readonly sheet: Sheet;
@@ -251,13 +273,21 @@ export class DkView {
   /** maxHealthOf by Invigorated's stacks. */
   readonly #maxByStacks = new Map<number, number>();
 
-  constructor(capture: DkFixture) {
+  readonly #opts: DkViewOptions;
+  /** The input the sheet was made from (dkAt's held fold makes it again with the held auras). */
+  readonly #input: CharacterInput;
+
+  constructor(capture: DkFixture, opts: DkViewOptions = {}) {
     this.capture = capture;
     this.player = capture.player;
-    const missing = capture.buffs.filter((id) => !recordOf(id));
+    this.#opts = opts;
+    const buffs = capture.buffs.map((id) => opts.aliases?.[id] ?? id);
+    const missing = buffs.filter((id) => !recordOf(id));
     if (missing.length) throw new Error(`buffs ${missing.join(" ")} are not in characters.json`);
-    this.sheet = sheetOf({ cls: "deathknight", role: "tank", race: VALDRIS_RACE, icc: false, enhancements: false, buffs: capture.buffs });
-    const { world, dk, units } = worldOf(capture, this.sheet);
+    this.#input = { cls: "deathknight", role: opts.role ?? "tank", race: opts.race ?? VALDRIS_RACE, icc: false, enhancements: false, buffs };
+    const sheet = sheetOf(this.#input);
+    this.sheet = opts.enchantProcs ? { ...sheet, weaponEnchantProcs: opts.enchantProcs } : sheet;
+    const { world, dk, units } = worldOf(capture, this.sheet, opts);
     this.world = world;
     this.#dk = dk;
     this.#units = units;
@@ -291,7 +321,7 @@ export class DkView {
       const at = this.serverAt[i]! - t0;
       for (const a of d.auras) {
         if (a.spell === 0) { map.delete(a.slot); continue; }
-        if (this.sheet.auras.includes(a.spell) && holder === dk) continue;
+        if (this.sheet.auras.includes(opts.aliases?.[a.spell] ?? a.spell) && holder === dk) continue;
         const full = a as Json<Extract<AuraSlot, { flags: number }>>;
         const source = units.get(full.caster);
         if (!source) throw new Error(`packet ${i}: aura ${a.spell} on ${d.unit} by ${full.caster}, a unit the capture does not know`);
@@ -336,7 +366,11 @@ export class DkView {
     return found;
   }
   /** Valdris before packet i: the sheet, and the fight auras of the log then (the diseases are the targets'). */
-  dkAt(i: number): Unit { return { ...this.#dk, auras: this.aurasAt(this.player, i) }; }
+  dkAt(i: number): Unit {
+    const unit = { ...this.#dk, auras: this.aurasAt(this.player, i) };
+    if (!this.#opts.held) return unit;
+    return { ...unit, sheet: remadeSheet(unit.name, this.sheet, { ...this.#input, held: heldInput(unit) }) };
+  }
   /** A target (a dummy or the NPC) before packet i: level 83, the dummy module's combat data (the head), its auras at i. */
   targetAt(guid: string, i: number): Unit {
     if (guid === this.player) throw new Error("targetAt is for the capture's units; Valdris is dkAt");
