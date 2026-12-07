@@ -198,6 +198,9 @@ runners (spec and plan approved; next on main), the combo trainer (spec approved
 - **Hymn of Hope's targets and mana; PoM chains in shields; Focused Will's rate** — not checked (the bots' mana spread
   failed; the segment did not finish; n too small) — NR S7b "Open", "Not verified".
 - **Prayer of Healing heals pets on the reference** — not modelled (a run has no pets) — RT S7b.
+- **Her wand (Shoot 5019) and her swing outside a charm** — not modelled: a priest runner does not swing (swing.ts
+  MELEE_SPECS; the charm AI's Attack does) and Shoot is not exported, so a silenced Stalorent does nothing — swing.ts, KITS —
+  tests/engine-charm-silence.test.ts.
 - **Deathwhisper 10H: she runs short of mana on seeds 1, 7, 42** — open (Hymn of Hope fired before each shortfall) — rerun
   `node tools/healer-mana.ts --unit Stalorent --rotations-only --bosses deathwhisper --difficulty 10h` once (a) the pet unit
   is merged (S8a2) so Shadowfiend 34433 and glyph 58228 join her kit — NR S7c1 "Deathwhisper 10H record".
@@ -229,7 +232,10 @@ runners (spec and plan approved; next on main), the combo trainer (spec approved
 - **Furious Howl at model party members** — not modelled (none until S8c1) — providers.ts / received.ts — SSN -24604.
 - **Procs per minute with a ranged attack time for a caster without a ranged weapon** (a paladin's JoW/JoL met by a
   hunter's shot) — not modelled — melee.ts, swing.ts, sheet.ts — SA l.2406–2413; P l.7180–7189.
-- **Silence on a player or pet** — not modelled (an error) — creature.ts silenceApplied, castable.ts — SAE l.3167–3194.
+- **A creature's silence on a player (a boss silencing a player); a silence on a pet** — not modelled (errors; a player's
+  silence on a player is built) — creature.ts silenceApplied — SAE l.3167–3194 [Fable, 7 Dec 2026, silence bound 6].
+- **A silence of a held next-melee spell or of an auto-repeat spell** — not modelled (errors; Auto Shot is PreventionType PACIFY
+  and never meets one) — creature.ts silenceApplied — S l.7222–7223.
 - **Misdirection at a model party member; two redirects at once** — not modelled (an error) — combat.ts addThreat — TM
   l.947–963. **The engage ignores redirects; its threat modifiers unchanged** — simplified [I] — combat.ts ENGAGE.
 - **Volley's area aura has no effect (DUMMY); a lost channel keeps the dynamic object to its duration** — simplified —
@@ -403,8 +409,8 @@ runners (spec and plan approved; next on main), the combo trainer (spec approved
 - **A dual-wield off hand facing away retries every ms** — simplified — swing.ts — RT S2a1.
 - **Held stats: all stats at once, Defense skill, agility percents, MOD_RATING_FROM_STAT, armour 142/143, resistance 101
   of a magic school, 137 of stamina** — not modelled (errors) — character/held.ts, cast.ts — RT S2c1; FNR S12a2 "Gaps".
-- **Player resistances on the sheet** — not modelled (blocks Divine Sacrifice's magic split, PvP hits) — sheet.ts —
-  plan S6c1; spec charmed runners [Fable, Q6].
+- **Divine Sacrifice's magic split by the victim's resistances** — not modelled (the sheet carries resistances since the
+  charmed runners; the split does not read them) — divineSacrifice.ts — plan S6c1; spec charmed runners [Fable, Q6].
 - **On-use item spells** (trinkets: no item cooldowns, no shared trinket category; potions) — not modelled — runner — RT
   not-in-S6 [Fable, 5 Dec 2026, answer 9].
 - **Category cooldowns kept by spell, not by SpellCategory** — simplified — state.ts — RT S2c2.
@@ -412,20 +418,54 @@ runners (spec and plan approved; next on main), the combo trainer (spec approved
   sheet.ts — FNR open points (Item.cpp l.902–906).
 - **canCast does not ask whether the spell is in the caster's kit** — simplified (deciders are per unit) — castable.ts —
   RT S7a1.
-- **PvP resilience** — not modelled (to be refused on the sheet) — spec charmed runners "Not in this stage".
+- **Resilience at a player victim (crit chance and damage of a player's hit, CanApplyResilience U l.1628–1634)** — built,
+  not checked against the reference (no capture) — melee.ts resilienceReduced, cast.ts — charmed runners Task 7.
+- **Cone targets (TARGET_UNIT_CONE_ENEMY_104 built for Cone of Cold): a pet inside a cone, CU_CONE_BACK / CU_CONE_LINE and the
+  other cone targets** — not modelled (errors; a pet's bounding radius is not built, as in the swing) — cast.ts cone — S
+  l.1272–1335, l.9558–9573 (charmed runners Task 11).
+- **The slowed caster's leeway radius (GetLeewayBonusRadius) reads the run speed without UpdateSpeed's float steps; a jumping
+  caster** — simplified [I]; an error — movement.ts — O l.1791–1812 (charmed runners Task 11).
+- **A destination spell with a cast time and a unit target; a destination spell's minimum range** — not modelled (errors) —
+  cast.ts — S l.810–822, l.7433–7439 (charmed runners Task 11).
+- **Self-target procs when a split spell (Arcane Blast's 36032) hits the caster** — not checked one by one (the general proc
+  path) — cast.ts split, scripts/mage.ts — MAGE l.85–111.
+- **Hand of Protection's CheckCast "selection"** — simplified [I]: the unit its caster attacks, else the explicit target —
+  scripts/paladin.ts — PAL l.1452–1479.
+- **Dash 33357 (a charmed druid's fast-run slot)** — not modelled (left out of the buildable table spells) — charm.ts — spell_dru_dash
+  [Fable, 7 Dec 2026].
 
 ### Runner and bots
 
 - **PB's save-mana gate for every healer** — simplified (only Stalorent's two 65 % raid entries carry `manaAtLeast 61`) —
   resto-druid.json, prot-paladin.json — ConserveManaStrategy.cpp l.92–127; NR S7c1b.
-- **Deathwhisper 25N seed 42 no longer dies with Stalorent on (accepted exception to the S7 golden-step criterion)** — known
-  wrong: a charmed model hits the nearest player at 3× its model damage, Dominate Mind on Yegos kills her at 119.7 s — bots.ts
-  l.425–437; closes with the charmed-runners stage — NR S7c1.
-- **Deathwhisper 25N seed 7 is no longer killed after the channel guard (healer-mana's run: killed 341.4 s before, a wipe after)**
-  — known wrong, the same cause as seed 42: Dominate Mind on Yegos at 208.45 s, the charmed model kills Khaonan and Almaamanar —
-  bots.ts charmed stand-in; closes with the charmed-runners stage (its exit check reruns DW 25N seeds 7, 42 and 10H seeds 1, 7,
-  42) — NR channel guard [Fable, 7 Dec 2026: accepted as the same exception, a broken criterion].
-- **Deathwhisper 10H is not killed by the raid at all (before S7 too)** — open — sims before S7c1 (seed 7: 73 % left at 590 s).
+- **A charmed model's stand-in hit (spell 0: its model damage × the charm's +200 %, models.ts CHARMED_STRIKE)** — known
+  wrong; witness Deathwhisper 25N seed 42: Dominate Mind on the model druid Yegos at 200.9 s, his stand-in kills Khaonan (204.0 s,
+  13k), Stalorent (206.3 s, 11k) and Almaamanar (207.8 s, 20k), with the Frostbolt Volley. Seed 42 is the declared exception to the
+  S7 criterion "every boss that died before still dies"; it closes class by class as the remaining models become runners (no
+  thin step and no [I] stand-in figure in the charmed runners) — bots.ts, models.ts — NR "Charmed runners" [Fable, 6 and 7 Dec
+  2026]. (25N seed 7, the same exception after the channel guard, is killed again: 443.8 s.) The same stand-in path lets a
+  charmed model run bots.ts's interrupt rule at its own charmer (25N seed 7: a charmed Ocnan's Silencing Shot 34490 at
+  Deathwhisper, 348.6 s; a charmed runner is refused by canCast) — bots.ts interrupts.
+- **Deathwhisper 10H is not killed by the raid (before S7 too)** — owner decision pending (a playbook question): the first
+  deaths come before any charm, at HEAD too, to the Fanatics' and Reanimated Fanatics' Shadow Cleave 70670 (seed 42: Teresa at
+  21.1 s; seed 7: Ocnan, Stellena and Yegos at 85.3 s, beside a fanatic hitting Durgur after an avoid-aoe step out of Death and
+  Decay; seed 1: Teresa at 114.1 s); the raid's answer to the adds and to a charmed tank is the playbook's —
+  server/playbooks/deathwhisper.json — NR "Charmed runners" [Fable, 7 Dec 2026].
+- **avoid aoe does not weigh a cleave's cone, as PB** — not modelled: the step out of a ground area can land beside a cleaving
+  add (witness Deathwhisper 10H seed 7 at 85.3 s: three deaths to a Reanimated Fanatic's Shadow Cleave 70670) — bots.ts avoid
+  aoe — PB AvoidAoeAction [Fable, 7 Dec 2026].
+- **isInRaidWith is not charm-aware (dispel.ts)** — known wrong: a charmed priest's Dispel Magic treats raid players as
+  friends (the positivity of his dispel by raid membership, not by the charmed faction). It matters once Stalorent can be
+  charmed (Deathwhisper 25N and 10H can), so it should not wait long. The raid's area spells already filter with
+  isValidAssistTarget and the adds use their own lists — spells/dispel.ts, friendly.ts — S l.5688–5689 [Fable, 7 Dec 2026].
+- **A creature of another faction with a charmed player on its threat list** — not modelled (throws): ShouldBeOffline is
+  built for the charmer's faction template only (GetFactionReactionTo) — combat.ts — TM l.112–121; Creature.cpp l.2624–2630.
+- **Whether a silence stops a model's output, by class and role** — simplified [I]: casters and healers (mage, warlock, priest,
+  druid, shaman, a paladin healer) deal none, physical models (hunter, rogue, warrior, DK, paladin and druid tanks and melee,
+  shaman melee) keep theirs; a pair in neither list throws — bots.ts castsSpells — [Fable, 7 Dec 2026, Q3a].
+- **CheckCasterAuras: the pacify on a triggered cast, the state part (stun, confuse, fear) of an untriggered script cast, and
+  the immunity exemption for stun, confuse and fear** — not modelled (the silence's exemption is built) — cast.ts checkCast,
+  castable.ts silenceExempt — S l.6267–6271, l.7180–7217, l.7244–7264.
 - **Decision cadence: the 50 ms step, not mod-playerbots' react delay** — simplified — casters.ts — RT S1c (PB
   PlayerbotAI.cpp l.253–447, l.6879–6932).
 - **Interrupts and crowd controls from bots.ts's table** — simplified (no GCD, no cost; retry next step with whoever is
@@ -467,16 +507,36 @@ runners (spec and plan approved; next on main), the combo trainer (spec approved
 - **The count condition counts the pool with a 2D distance, not the group; the member to cure ignores 3D** — simplified
   — healTarget.ts — NR S3c1 (AoeHealValues.cpp l.28–41).
 - **Valdris and Khaonan against live mod-playerbots bots** — not checked — NR S2c1, S3c1.
-- **Charmed runners: Player::UpdateCharmedAI, the charm spell table, a PvP hit table, fear's fleeing, shapeshifts removed
-  at the charm** — not modelled — the charmed-runners stage — spec charmed runners.
-- **A charmed runner strikes through the stand-in and raises no procs** — known wrong (recorded deviation) — bots.ts,
-  combat.ts charmedStandIn — RT S6c1; spec charmed runners "Why".
-- **"A charmed healer heals the boss" (bots.ts l.419–437; deathwhisper/script.ts l.66 "+500 % healing")** — known wrong
-  (71289's +500 % is healing taken) — charmed runners step 1 — spec charmed runners "Why" 3.
-- **71289's +200 % damage and its scale aura 73261** — not modelled (not exported) — characters.json, Deathwhisper script
-  — spec charmed runners "Why" 4.
-- **The S6 spec's Q3 answer and RT S6c1 cite SimpleCharmedAI (dead code)** — known wrong — spec S6 l.423–427, runner.ts —
-  spec charmed runners [Fable, Q1].
+- **The Death Knight presences stay on at a charm** — as the server (recorded): no presence carries SPELL_AURA_MOD_SHAPESHIFT
+  (Frost 48263: auras 142, 10, 87; Unholy 48265: 138, 107, 10; Blood 48266: 79, 118, 10), so SetCharmedBy's
+  RemoveAurasByType (U l.14487–14488) leaves them; the form rule covers Tree of Life only — charmAi.ts formBuffsOf, specs.ts
+  FORM_RECASTS — [Fable, 7 Dec 2026, Checkpoint A Q1].
+- **A form back after a charm has no button (the human's too)** — simplified: bots.ts's form rule casts it for the human as
+  for a bot; forms are not castable from the HUD — bots.ts, specs.ts FORM_RECASTS — [Fable, 7 Dec 2026, Q1].
+- **Frost Fever's slow counts once per target (HandleModMeleeSpeedPct's group value, SAE l.4840–4857)** — built (charmed
+  runners Task 6): with Kalexand on the runner beside Valdris (S12c1) two Frost Fevers meet on one target and the rule goes
+  live: an expected difference for S12c1, not a regression — swing.ts attackSpeedOf, creature.ts creatureAttackTime —
+  [Fable, 7 Dec 2026, Q3].
+- **The resistance racials** — not built: the resistance racials are aura 186 (attackers' spell hit −2 %), not resistances;
+  kept out because boss spells reading them is its own declared golden step — sheet.ts — [Fable, 7 Dec 2026].
+- **A transform (SPELL_AURA_TRANSFORM 56) broken by damage** — not built (throws): its damage cap is set as the server's other
+  four (CalculateAmount SAE l.488–522), its proc check and break are not — procs.ts CHECK_NOT_BUILT, HANDLE_NOT_BUILT —
+  [Fable, 7 Dec 2026, Q2].
+- **Glyph of Fear and the like (OVERRIDE_CLASS_SCRIPTS misc 7801 raising the damage cap, SAE l.507–518)** — not built: a held
+  one throws — auras.ts calculateAmounts — [Fable, 7 Dec 2026, Q2].
+- **Diminishing returns of a creature's control on a player** — not built: only a player's control on a player diminishes (the charm
+  tables' four groups); a creature's DRTYPE_ALL stun on a player would (SpellMgr.cpp l.294–311, S l.3200–3221); no trained fight has one —
+  spells/diminishing.ts — [Fable, 7 Dec 2026].
+- **The victim's duration mods on a control (Unit::ModSpellDuration: MECHANIC_DURATION_MOD, the talents shortening a stun or fear)** —
+  not built, as for every aura (auras.ts auraDurations) — charmed runners Task 11.
+- **A feared player's path** — simplified [I]: the flee point is clipped to the floor in 0.5 yd steps and capped at 30 yd; no
+  line-of-sight or path-generator check (FleeingMovementGenerator's PathGenerator) — movement.ts fleeTarget — charmed runners
+  Task 8.
+- **Fear on a creature, and on a stunned or confused player** — not built (throws) — cast.ts fearHeld — charmed runners Task 8.
+- **Spell penetration items, pet resistances and pet crit resilience** — not built: no item of the runners carries
+  penetration; pets' resistances are zero and unread — rolls.ts victimResistance, petSheet.ts — charmed runners Task 7.
+- **The physical resist skip for creature victims at non-melee sites** — unchecked: built for a player victim
+  (CalcAbsorbResist U l.2359) — rolls.ts rollSpellResist — charmed runners Task 7.
 - **Pre-pull casts for every class** — not modelled — a cross-class stage "before the pull" — spec S7 [Fable, Q7].
 - **TRAINING-DESIGN §7's decisions 4 (bot mistakes) and 11 (trainee guidance) are not in §8** — owner decision pending —
   docs/TRAINING-DESIGN.md §7, §8.
@@ -560,6 +620,38 @@ runners (spec and plan approved; next on main), the combo trainer (spec approved
   keeps a cooldown after SMSG_CLEAR_COOLDOWN** — known wrong (worked around in the tools) — NR S1b2, S3b.
 - **The reference page no longer logs in after a language switch; check-text in enGB in the world** — not checked —
   tools/agent.ts, tools/check-text.ts — NR "S6c2 continued".
+- **The charm captures' charmer and place: a "[PH] Icecrown Shade" 37128 (faction 21) at the Vault of Archavon's entrance, not Lady
+  Deathwhisper in her room** — simplified (declared: her script needs the instance) — tools/parity-charm.ts head — plan charmed
+  runners Task 16 Step 3.
+- **The charm parity statistics: 200 engine runs per class, not the plan's 1000** — simplified (the suite's time) —
+  tests/engine-charm-parity.test.ts ENGINE_RUNS.
+- **A player's combat reach in the chase-stop check: 1.5 for every race** — simplified [I] (the capture does not read
+  UNIT_FIELD_COMBATREACH) — tests/engine-charm-parity.test.ts PLAYER_REACH.
+- **The chase's path: the server shortens it to the victim's centre with a guesstimate and can stop short of its range (mage
+  17.93–17.96 of 18, DK 4.96–5.08 of 5, victims on the floor)** — not modelled (the engine has no path generator and stops at the range;
+  the test allows 0.25 yd short [I]) — movement.ts chase — PathGenerator.cpp l.1215–1218.
+- **Dominate Mind's aura shows about 1 s before its effects (every captured charm, mage and DK: 71289 sent without its effects, 0xA0,
+  then with them, 0xA7, about 1 s later; the bot's AttackStop comes with the second, and in that second it still plays as itself:
+  the mage's Frostbolt at the shade in 10 of 25)** — not modelled, no [I] delay (a guessed constant would have no source) [Fable,
+  7 Dec 2026]. Lead: the second is about the charm AI's own update timer, filled by mod-playerbots still playing the bot before the
+  core's first charm decision; if so it is bot-only, and the human's path must not get it (the server takes a human's control at
+  once, SetClientControl(false)). Trace together with Capture 2 and the DK swings below — deathwhisper/script.ts applyDominateMind —
+  tests/fixtures/charm.
+- **Capture 2: the bot's own mod-playerbots strategies inside the charm** — not reproduced, not built [Fable, 7 Dec 2026]; may be the
+  same thing as the 1 s aura delay above seen from another angle, so the two are traced together. None in the kept captures (mage
+  and DK, victims on the floor; the test's `todo` stays for a later capture). A first mage capture with its victims floating out of
+  reach (thrown away) had Arcane Brilliance 43002, Molten Armor 43046, Focus Magic 54646 and Conjure Mana Gem 42985 inside 6 of 25
+  charms (its own cast holds the charm AI, PU l.2010–2011) — tests/engine-charm-parity.test.ts — PlayerbotAI.cpp l.6259.
+- **Paritypri found dead at the Vault's entrance after a restore and a setup (twice, 7 Dec 2026)** — not checked (cause not known;
+  setup revives her and prints the step) — tools/parity-charm.ts aliveHere. The next capture meets it, as it meets the Wintergrasp
+  window (the Vault is closed during the battle and the 10 minutes before; captures run between battles).
+- **The charmed DK's melee chase stops at the melee boundary (4.96–5.08 yd of MoveChase 2 + 3; IsWithinMeleeRange is a strict `<`,
+  U l.790–805), so the server's swings per charm are bimodal (0 in 15 of 25 charms, 3–10 in 10); the engine swings once per charm
+  on its approach (0.99 ± 0.07)** — not matched: the swing count per charm is bimodal on the server and constant in the engine; the
+  cause is not investigated [Fable, 7 Dec 2026]. A band on the mean passes only because the capture's spread is large; the shapes
+  differ, and a charmed melee's swings carry 71289's +200 %, so it sets how hard a charmed tank hits the raid. Look first at whether
+  the swing needs melee range and facing while the chase is still closing; trace with the 1 s aura delay above —
+  movement.ts chase, swing.ts — tests/fixtures/charm/charm-dk.json.
 
 ## Left out by the shortcut rule (6 Dec 2026)
 

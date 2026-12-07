@@ -7,8 +7,8 @@ import type { Unit, World } from "../engine/types.ts";
 import { casterView, type CasterPart, type CasterView } from "../engine/spells/view.ts";
 import type { CastRefusal } from "../engine/spells/castable.ts";
 import { clientCastTarget, clientRangeRefusal, type ClientRefusal } from "../engine/clientInput.ts";
-import { providerDebuffSpells, scriptNameOf, spellInfo, type SpellInfo } from "../engine/spells/data.ts";
-import { spellScripts } from "../engine/spells/hooks.ts";
+import { providerDebuffSpells, spellInfo, type SpellInfo } from "../engine/spells/data.ts";
+import { spellScriptsOf } from "../engine/spells/scriptCalls.ts";
 import { spellsNamed } from "../engine/names.ts";
 import type { BossModule } from "../engine/boss.ts";
 
@@ -239,8 +239,11 @@ export function serverError(reason: CastRefusal, spell: number | SpellInfo, resu
   const info = typeof spell === "number" ? spellInfo(spell) : spell;
   const casterAura = (info.cast.casterAuraSpell ?? 0) !== 0 || (info.cast.excludeCasterAuraSpell ?? 0) !== 0;
   const targetAura = (info.cast.auraStates?.[1] ?? 0) !== 0 || (info.cast.excludeTargetAuraSpell ?? 0) !== 0;
-  const script = scriptNameOf(info.id);
-  const declared = script === undefined ? undefined : spellScripts[script]?.checkCastResults?.[reason];
+  // Every script of the spell (scriptCalls.ts spellScriptsOf): two that declare a result for one refusal word cannot be told apart.
+  const declaring = spellScriptsOf(info).filter((s) => s.script.checkCastResults?.[reason] !== undefined);
+  if (declaring.length > 1) throw new Error(`spell ${info.id}: "${reason}" declared by its scripts ${declaring.map((s) => s.name).join(", ")} cannot be told apart (serverError)`);
+  const script = declaring[0]?.name;
+  const declared = declaring[0]?.script.checkCastResults?.[reason];
   if (declared !== undefined) {
     if (reason === "aura" && (casterAura || targetAura || (info.cast.auraStates?.[0] ?? 0) !== 0)) {
       throw new Error(`spell ${info.id}: "aura" from its script ${script} and from its record cannot be told apart (serverError)`);

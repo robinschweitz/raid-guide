@@ -1,0 +1,41 @@
+// A player's object scale held in the fight (charmed runners Task 6): Dominate Mind's scale aura 73261 (+100 %, DW l.651–655).
+// - HandleAuraModScale (SAE l.2921–2927) → Unit::RecalculateObjectScale (U l.12828–12834): the native scale (a player's 1, Unit.h l.1994;
+//   a form's display scale is not built: the charm takes every form first, U l.14487–14488) + CalculatePct(1, the MOD_SCALE 61 and
+//   MOD_SCALE_2 sums), at least 0.1 for a player;
+// - Player::SetObjectScale (Player.h l.1100–1105): UNIT_FIELD_BOUNDINGRADIUS = scale × DEFAULT_WORLD_OBJECT_SIZE 0.389 and
+//   UNIT_FIELD_COMBATREACH = scale × DEFAULT_COMBAT_REACH 1.5 (ObjectDefines.h l.44–45): the reaches every range reads (Unit.combatReach,
+//   the object size) and the boundary radius of the swing's facing test (swing.ts withinBoundaryRadius).
+// A creature's or a pet's scale aura is not built (an error).
+
+import type { Aura, Unit, World } from "../types.ts";
+import { AURA_EFFECTS, recordOf } from "./data.ts";
+import { AURA } from "./mods.ts";
+import { auraHooks } from "./hooks.ts";
+
+const f = Math.fround;
+/** SPELL_AURA_MOD_SCALE_2 329 (SpellAuraDefines.h). */
+const MOD_SCALE_2 = 329;
+/** DEFAULT_WORLD_OBJECT_SIZE, DEFAULT_COMBAT_REACH (ObjectDefines.h l.44–45). */
+export const DEFAULT_WORLD_OBJECT_SIZE = f(0.388999998569489), DEFAULT_COMBAT_REACH = f(1.5);
+
+const scaleEffects = (a: Aura) => (recordOf(a.spell)?.effects ?? []).filter((e) => AURA_EFFECTS.has(e.effect) && (e.aura === AURA.MOD_SCALE || e.aura === MOD_SCALE_2));
+
+/** RecalculateObjectScale's scale of a player (U l.12828–12834): 1 + the held MOD_SCALE amounts in percent, at least 0.1. */
+export function playerScale(unit: Unit): number {
+  let pct = 0;
+  for (const a of unit.auras) for (const e of scaleEffects(a)) pct += a.amounts?.[e.i] ?? 0;
+  const scale = f(1 + f(pct / 100));
+  return scale > f(0.1) ? scale : f(0.1);
+}
+
+/** A player's UNIT_FIELD_BOUNDINGRADIUS (Player::SetObjectScale, Player.h l.1103). */
+export const playerBoundingRadius = (unit: Unit): number => f(playerScale(unit) * DEFAULT_WORLD_OBJECT_SIZE);
+
+/** A runner aura with a scale effect came or went: the player's combat reach follows (Player::SetObjectScale, Player.h l.1104). */
+function scaleChanged(_world: World, unit: Unit, aura: Aura): void {
+  if (!scaleEffects(aura).length) return;
+  if (unit.kind !== "player") throw new Error(`${unit.name}: a scale aura ${aura.spell} on a ${unit.kind} (its model's size, Creature::GetNativeObjectScale) is not built`);
+  unit.combatReach = f(playerScale(unit) * DEFAULT_COMBAT_REACH);
+}
+
+auraHooks.on(scaleChanged);

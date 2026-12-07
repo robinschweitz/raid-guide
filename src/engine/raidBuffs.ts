@@ -230,6 +230,9 @@ function offersTo(world: World, u: Unit): Offer[] {
     if (p.kind !== "area") continue;
     const owner = world.units[p.owner]!;
     if (!owner.alive) continue;
+    // An owner whose form a charm took (charmAi.ts removeForms, unit.ai.formsTaken; U l.14487–14488) provides no area aura its sheet lost
+    // with the form (Tree of Life's 34123 goes with 33891) until the form is back.
+    if (owner.ai.formsTaken && owner.sheet && !owner.sheet.auras.includes(p.spell)) continue;
     let mask = 0;
     if (owner === u) mask = recordMask(p.spell);
     else for (const e of p.effects) if (inMap(world, owner, { spell: p.spell, raid: p.reach === "raid", radius: e.radius }, u)) mask |= 1 << e.i;

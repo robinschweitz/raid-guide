@@ -69,10 +69,13 @@ test("canCast changes nothing in the world", () => {
   assert.equal(JSON.stringify(world), before);
 });
 
-test("a target without a unit definition is an error, never a refusal", () => {
+test("a creature target without a unit definition is an error, never a refusal; a player needs none (charmed runners Task 5)", () => {
   const { world, mage } = lab(() => null);
-  const other = addUnit(world, { kind: "player", name: "Other", pos: { x: 10, y: 0 } });
-  assert.throws(() => canCast(world, mage, { spell: FIREBALL, target: other.id }, 0), /no unit definition/);
+  const other = addUnit(world, { kind: "add", name: "Other", pos: { x: 10, y: 0 } });
+  assert.throws(() => canCast(world, mage, { spell: FIREBALL, target: other.id }, 0), /no unit (definition|kind)/);
+  // An uncharmed player is no enemy (friendly.ts isEnemyOf): SPELL_FAILED_BAD_TARGETS (CheckExplicitTarget SI l.1884–1888), a refusal.
+  const player = addUnit(world, { kind: "player", name: "Player", pos: { x: 10, y: 0 } });
+  assert.equal(canCast(world, mage, { spell: FIREBALL, target: player.id }, 0), "target");
 });
 
 test("a rune spell without its runes is refused \"runes\", a runic power spell without it \"runicPower\", a mana spell \"power\" (all SPELL_FAILED_NO_POWER: CheckRuneCost S l.5659, CheckPower S l.7488)", () => {

@@ -27,6 +27,8 @@ interface ItemData {
   onHit: number[]; cls: number; subclass: number; sockets: number[]; socketBonus: number; bonusArmor: number;
   /** item_template dmg_min1/dmg_max1, delay (ms), dmg_type1 (a school, not a mask), dmg_min2/dmg_max2. */
   damage: [number, number]; delay: number; damageType: number; damage2: [number, number];
+  /** item_template holy_res … arcane_res (BASE_VALUE of each school's resistance, P l.7060–7076; charmed runners Task 7). */
+  resist: number[];
 }
 interface Gem { enchant: number; color: number }
 const D = data as unknown as {
@@ -174,6 +176,11 @@ export interface Sheet {
   healthParts: { base: number; classHp: number; basePct: number; total: number; totalPct: number };
   maxMana: number;
   armor: number;
+  /**
+   * UNIT_FIELD_RESISTANCES by school (Player::UpdateResistances ST l.242–262; charmed runners Task 7): index 0 the armour (`armor`), 1–6
+   * holy … arcane. Read by a player's spell at a player only (rolls.ts victimResistance).
+   */
+  resistances: number[];
   /** The server's attack power, GetTotalAttackPowerValue: (base + mods) × (1 + multiplier). */
   attackPower: number;
   rangedAttackPower: number;
@@ -580,6 +587,20 @@ export function sheetOf(input: CharacterInput): Sheet {
   armorMod.totalPct *= product(AURA.MOD_RESISTANCE_PCT, (e) => (e.misc & 1) !== 0);
   const armor = Math.trunc((armorMod.base * armorMod.basePct + stats[1]! * 2 + armorMod.total) * armorMod.totalPct);
 
+  // ---- resistances (Player::UpdateResistances ST l.242–262; charmed runners Task 7) ----
+  // Per magic school: BASE_VALUE (the items' resistances, P l.7060–7076, and HandleAuraModResistanceExclusive's largest positive amount,
+  // SAE l.4104–4125: GetMaxPositiveAuraModifierByMiscMask) × BASE_PCT (MOD_BASE_RESISTANCE_PCT, SAE l.4145–4164) + TOTAL_VALUE
+  // (MOD_RESISTANCE, SAE l.4127–4143), × TOTAL_PCT, int32. MOD_RESISTANCE_PCT of a magic school (HandleModResistancePercent SAE
+  // l.4166–4186) and MOD_RESISTANCE_OF_STAT_PERCENT 182 (ST l.253–257) are not built (an error).
+  for (const e of [...of(AURA.MOD_RESISTANCE_PCT), ...of(182)]) if (e.misc & 126) throw new Error(`spell ${e.spell} effect ${e.i}: aura ${e.aura} of the magic schools ${e.misc} (Player::UpdateResistances ST l.242–262) is not built`);
+  const resistances = [armor, ...[1, 2, 3, 4, 5, 6].map((school) => {
+    const bit = (e: { misc: number }) => (e.misc & (1 << school)) !== 0;
+    const exclusive = Math.max(0, ...of(AURA.MOD_RESISTANCE_EXCLUSIVE).filter(bit).map((e) => e.amount));
+    const base = items.reduce((a, item) => a + item.resist[school - 1]!, 0) + exclusive;
+    const fr = Math.fround;
+    return Math.trunc(fr(fr(fr(base) * fr(product(AURA.MOD_BASE_RESISTANCE_PCT, bit))) + fr(sum(AURA.MOD_RESISTANCE, bit))));
+  })];
+
   // ---- attack power (SS l.347–538) ----
   const level = D.level, [str, agi] = [stats[0]!, stats[1]!];
   const meleeBase = cls === "paladin" || cls === "deathknight" || cls === "warrior" ? level * 3 + str * 2 - 20
@@ -809,7 +830,7 @@ export function sheetOf(input: CharacterInput): Sheet {
     cls, race, spec: def.spec, level, input: { ...input, buffs: [...buffs] }, form, stats, maxHealth,
     staminaParts: { create: create[2]!, base: statMods[2]!.base, basePct: statMods[2]!.basePct, total: statMods[2]!.total, totalPct: statMods[2]!.totalPct },
     healthParts: { base: health.base, classHp: klass.hp, basePct: health.basePct, total: health.total, totalPct: health.totalPct },
-    maxMana, armor, attackPower, rangedAttackPower, attackPowerFields, rangedAttackPowerFields, spellPower, healingPower,
+    maxMana, armor, resistances, attackPower, rangedAttackPower, attackPowerFields, rangedAttackPowerFields, spellPower, healingPower,
     meleeCrit, rangedCrit, spellCrit, spellCritBySchool, meleeHit, rangedHit, spellHit, meleeHaste, rangedHaste, spellHaste, expertise, defense, dodge, parry, block,
     realDodge, realParry, missFromDefense, blockValue, mp5Casting, mp5Resting, ratings, auras,
     auraEffects: effects.slice(0, ownEffects).map(({ spell, i, aura, amount, misc, miscB }) => ({ spell, i, aura, amount, misc, miscB })), spellMods: mods, baseMana: klass.mana, baseHealth: klass.hp,

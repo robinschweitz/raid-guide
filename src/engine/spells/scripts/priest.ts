@@ -8,9 +8,8 @@ import { SCRIPT_CASTS } from "./casts.ts";
 import { auraEffectAmountByIcon, byHealthPct, holds } from "./common.ts";
 import { chainOf, POWER, rankOf, recordOf, spellInfo, type SpellInfo } from "../data.ts";
 import { casterState } from "../state.ts";
-import { isInRaidWith } from "../friendly.ts";
+import { isEnemyOf, isInRaidWith } from "../friendly.ts";
 import { hasInArc } from "../meleeTable.ts";
-import { isAttackable } from "../../units.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, heldAmount, OP } from "../mods.ts";
 import { healingPowerOf, levelPenalty } from "../heal.ts";
 import { effectValue } from "../damage.ts";
@@ -184,8 +183,10 @@ spellScripts["spell_pri_penance"] = {
   checkCast: (world, caster, explicit) => {
     if (caster.kind !== "player") throw new Error(`${caster.name}: spell_pri_penance's Load wants a player caster (PRI l.593–596)`);
     if (!explicit) return "target";
-    if (!isInRaidWith(caster, explicit)) {
-      if (!isAttackable(world, explicit)) return "target";
+    // IsFriendlyTo: a raid player, not one a charm made hostile (friendly.ts isEnemyOf; charmed runners Task 5).
+    if (!isInRaidWith(caster, explicit) || isEnemyOf(world, caster, explicit)) {
+      // isEnemyOf: a charmed player is an enemy (charmed runners Task 5)
+      if (!isEnemyOf(world, caster, explicit)) return "target";
       if (!hasInArc(caster, explicit, Math.PI)) return { refusal: "target", result: "SPELL_FAILED_UNIT_NOT_INFRONT" };
     }
     return null;
@@ -194,7 +195,7 @@ spellScripts["spell_pri_penance"] = {
   effectHitTarget: {
     0: (world, caster, target, spell, _value, at) => {
       if (!target.alive) return;
-      const first = isInRaidWith(caster, target) ? PENANCE_HEAL_R1 : PENANCE_DAMAGE_R1;
+      const first = isInRaidWith(caster, target) && !isEnemyOf(world, caster, target) ? PENANCE_HEAL_R1 : PENANCE_DAMAGE_R1;
       const id = chainOf(first)[rankOf(spell.id) - 1];
       if (id === undefined) throw new Error(`spell ${spell.id}: GetSpellWithRank(${first}, ${rankOf(spell.id)}) has no spell (spell_ranks)`);
       castTriggered(world, caster, target, id, at, { notTriggered: true });
@@ -290,3 +291,21 @@ spellScripts["spell_pri_hymn_of_hope"] = {
 function procTargetOf(holder: Unit, ev: { actor: Unit; target: Unit | null }): Unit | null {
   return holder === ev.actor ? ev.target : ev.actor;
 }
+
+/** Shadow Word: Death's backlash (SPELL_PRIEST_SHADOW_WORD_DEATH, PRI l.47) and Pain and Suffering's icon (PRIEST_ICON_ID_PAIN_AND_SUFFERING, l.65). */
+const SHADOW_WORD_DEATH_BACKLASH = 32409, PAIN_AND_SUFFERING_ICON = 2874;
+
+// -32379 Shadow Word: Death (spell_pri_shadow_word_death, PRI l.855–875; charmed runners Task 11): OnHit takes the hit damage (GetHitDamage:
+// the launch's damage, before the crit and the taken steps of the hit, S l.2820), AddPct of Pain and Suffering's effect 1 (GetDummyAuraEffect:
+// a DUMMY of the priest family with icon 2874 on the caster), and casts it back at the caster as 32409's basepoint 0, triggered
+// (CastCustomSpell): a one-tick PERIODIC_DAMAGE at the caster. The hit damage itself is unchanged.
+spellScripts["spell_pri_shadow_word_death"] = {
+  casts: SCRIPT_CASTS.spell_pri_shadow_word_death,
+  onHit: (world, caster, _target, _spell, damage, at) => {
+    let backlash = damage;
+    const pain = auraEffectAmountByIcon(caster, AURA.DUMMY, FAMILY_PRIEST, PAIN_AND_SUFFERING_ICON, 1);
+    if (pain) backlash = addPct(backlash, pain.amount, true);
+    castTriggered(world, caster, caster, SHADOW_WORD_DEATH_BACKLASH, at, { amounts: { 0: backlash } });
+    return damage;
+  },
+};

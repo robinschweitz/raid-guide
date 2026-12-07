@@ -7,10 +7,11 @@ import { emit } from "./world.ts";
 import { meleeRange, victim } from "./combat.ts";
 import { dist } from "./geometry.ts";
 import { chase } from "./movement.ts";
-import { moduleCastOf, PREVENTION, recordOf } from "./spells/data.ts";
+import { moduleCastOf, PREVENTION, recordOf, spellInfo } from "./spells/data.ts";
 import { appliedEffects, hasteFactor, heldAmount } from "./spells/mods.ts";
 import { handlerApplied } from "./spells/stacking.ts";
-import { auraHooks } from "./spells/hooks.ts";
+import { auraHooks, castHooks } from "./spells/hooks.ts";
+import { casterState } from "./spells/state.ts";
 
 /**
  * A cast with a cast time (SMSG_SPELL_START): the unit casts until `ms` have passed; false when it cannot begin.
@@ -97,12 +98,36 @@ export function silencedFor(unit: Unit, spell: number): boolean {
 }
 
 /**
- * HandleAuraModSilence's apply (SAE l.3174–3185): the holder's current spells of PreventionType SILENCE are interrupted
- * (InterruptSpell(type, false): a module's cast under way, interruptModuleCast; no school is locked). A player's or a pet's cast is not
- * built (no silence reaches one).
+ * HandleAuraModSilence's apply (SAE l.3174–3185): the holder's current spells (CURRENT_MELEE_SPELL to CURRENT_MAX_SPELL) of PreventionType
+ * SILENCE are interrupted, InterruptSpell(type, false) (U l.4007–4035 → Spell::cancel S l.3829–3911). The handler locks no school (no
+ * ProhibitSpellSchool there; only Spell::EffectInterruptCast does, SE l.3961–3964). A module's cast under way: interruptModuleCast.
+ * A runner player (the silence primitive, charmed runners [Fable, 7 Dec 2026]: a player's silence on a player): his cast or channel under way
+ * (CURRENT_GENERIC_SPELL, CURRENT_CHANNELED_SPELL) of PreventionType SILENCE is cancelled (cast.ts cancelCast through castHooks); a held
+ * next-melee spell (CURRENT_MELEE_SPELL) or auto-repeat spell (CURRENT_AUTOREPEAT_SPELL) of that type is not built (none in the kits: the
+ * next-melee spells and Auto Shot 75 are PreventionType 0 or PACIFY). A player's crowd control under way (bots.ts crowdControl's startCast,
+ * a runner's or a model's: CROWD_CONTROL_CASTS) is a module's cast: interruptModuleCast, and its control does not land. A pet's cast is not
+ * built.
  */
 export function silenceApplied(world: World, holder: Unit, by: Unit, at: number): void {
-  if (holder.kind === "player" || holder.kind === "pet") throw new Error(`a silence on ${holder.name} (a ${holder.kind}'s casts) is not built`);
+  if (holder.kind === "player") {
+    // Scope [Fable, 7 Dec 2026]: a player's silence on a player. A creature's on a player (its diminishing returns, GAPS.md) is not built.
+    if (by.kind !== "player") throw new Error(`a silence on ${holder.name} from ${by.name} (a ${by.kind}'s silence on a player) is not built`);
+    const state = casterState(holder);
+    if (state) {
+      const silenced = (spell: number): boolean => {
+        const prevention = spellInfo(spell).cast.preventionType;
+        if (prevention === undefined) throw new Error(`spell ${spell}: PreventionType not exported, read under a silence (creature.ts silenceApplied)`);
+        return prevention === PREVENTION.SILENCE;
+      };
+      if (state.melee.next && silenced(state.melee.next.spell)) throw new Error(`${holder.name}: a silence of a held next-melee spell ${state.melee.next.spell} (CURRENT_MELEE_SPELL) is not built`);
+      if (state.autoRepeat && silenced(state.autoRepeat.spell)) throw new Error(`${holder.name}: a silence of an auto-repeat spell ${state.autoRepeat.spell} (CURRENT_AUTOREPEAT_SPELL) is not built`);
+      if (state.casting) {
+        if (state.casting.started <= at && silenced(state.casting.spell)) castHooks.cancel!(world, holder, at);
+        return;
+      }
+    }
+  } else if (holder.kind === "pet") throw new Error(`a silence on ${holder.name} (a pet's casts) is not built`);
+  // A module's cast under way: a creature's, or a player's crowd control (bots.ts crowdControl through startCast).
   const cast = holder.cast;
   if (!cast || (cast.started ?? at) > at || cast.until <= at) return;
   if (moduleCastOf(cast.spell).preventionType === PREVENTION.SILENCE) interruptModuleCast(world, holder, by);
@@ -157,7 +182,8 @@ const MELEE_HASTE = 138, MELEE_RANGED_HASTE = 192, MELEE_SLOW = 193, COMBAT_SPEE
  * A creature's swing time and GetAttackTime from its base attack time with its held haste and slow auras (S5a4): each applied effect,
  * in the order held, multiplies UNIT_FIELD_BASEATTACKTIME and m_modAttackSpeedPct alike by its factor (ApplyAttackTimePercentMod
  * U l.13134–13151, mods.ts hasteFactor); MOD_MELEE_HASTE through its handler's group value (HandleModMeleeSpeedPct SAE l.4840–4857:
- * a rule-3 group's larger only, stacking.ts handlerApplied), MOD_MELEE_RANGED_HASTE as it is (HandleModMeleeRangedSpeedPct
+ * a rule-3 group's larger only, stacking.ts handlerApplied, each held aura itself by identity: two DKs' Frost Fever count once, charmed
+ * runners Task 7), MOD_MELEE_RANGED_HASTE as it is (HandleModMeleeRangedSpeedPct
  * l.4794–4804). GetAttackTime is uint32 of the field over the percent (Unit.h l.923–927), the swing int32 of that × the percent
  * (resetAttackTimer U l.769–772). MELEE_SLOW and 252 on a creature (their cast time part, HandleModCombatSpeedPct l.4806–4828) are not
  * built (an error). `without`: an aura left out (the state before it came); `extra`: an aura added at the end (the state before it went).
@@ -174,7 +200,7 @@ export function creatureAttackTime(unit: Unit, base: number, without?: Aura, ext
       if (e.aura === MELEE_HASTE || e.aura === MELEE_RANGED_HASTE) effects.push({ spell: aura.spell, aura: e.aura, misc: e.misc, amount: heldAmount(aura, e) });
     }
   }
-  const applied = new Set([...handlerApplied(effects.filter((e) => e.aura === MELEE_HASTE)), ...effects.filter((e) => e.aura === MELEE_RANGED_HASTE)]);
+  const applied = new Set([...handlerApplied(effects.filter((e) => e.aura === MELEE_HASTE), false, true), ...effects.filter((e) => e.aura === MELEE_RANGED_HASTE)]);
   let field = f(base), pct = f(1);
   for (const e of effects) if (applied.has(e)) { const by = hasteFactor(e.amount); field = f(field * by); pct = f(pct * by); }
   const attackTime = Math.trunc(f(field / pct));

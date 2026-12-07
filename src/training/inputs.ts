@@ -7,6 +7,7 @@ import { inWorld } from "../engine/world.ts";
 import { isAttackable } from "../engine/units.ts";
 import { dist } from "../engine/geometry.ts";
 import { casterState } from "../engine/spells/state.ts";
+import { immobilized } from "../engine/movement.ts";
 import { clientEscape, clientPress, clientSpellTargetUnit, clientTarget, clientTargetUnit, type PressResult } from "../engine/clientInput.ts";
 import { clientError, type ActionBar } from "./actionBar.ts";
 
@@ -15,6 +16,21 @@ import { clientError, type ActionBar } from "./actionBar.ts";
  * Escape.
  */
 export type Input = { kind: "action"; n: number } | { kind: "target"; unit: number } | { kind: "tab" } | { kind: "escape" };
+
+/**
+ * Who moves the human's character this step (charmed runners Task 13b [Fable, 7 Dec 2026]): "charm" under the boss's charm (SetCharmedBy's
+ * SetClientControl(false), U l.14417: the charm AI moves it, every input dropped); "held" under a stun or a root (SetStunned and SetRooted
+ * send SMSG_FORCE_MOVE_ROOT, U l.14102–14120, l.14179–14181: the client cannot move; its presses still go out and the server refuses
+ * them with its own result, SPELL_FAILED_STUNNED, through castFailed); "flee" under a fear (SetFeared's MoveFleeing, U l.14013–14022: the
+ * server moves it; presses refused with SPELL_FAILED_FLEEING); null when the player's mover moves it. The mover then follows the engine's
+ * place (main.ts).
+ */
+export function movedBy(me: Unit, charms: readonly number[]): "charm" | "held" | "flee" | null {
+  if (charms.some((spell) => me.auras.some((a) => a.spell === spell))) return "charm";
+  if (me.move.kind === "flee") return "flee";
+  if (immobilized(me)) return "held";
+  return null;
+}
 
 /**
  * The step's inputs of `me` with the human's bar `bar` (actionBar.ts barOf), in the order they came; returns the GlobalStrings keys

@@ -214,7 +214,9 @@ export function petSheet(_world: World, pet: Unit, owner: Unit): Sheet {
     staminaParts: { create: create[2]!, base: 0, basePct: product(AURA.MOD_PERCENT_STAT, (e) => e.misc === -1 || e.misc === 2), total: sum(AURA.MOD_STAT, (e) => e.misc < 0 || e.misc === 2), totalPct: product(AURA.MOD_TOTAL_STAT_PERCENTAGE, (e) => e.misc === -1 || e.misc === 2) },
     healthParts: { base: data.levelStats.health, classHp: 0, basePct: 1, total: sum(AURA.MOD_INCREASE_HEALTH), totalPct: healthTotalPct },
     // A hunter pet has no mana (PET l.1162: focus); its focus is the runner's (CasterState).
-    maxMana: 0, armor,
+    // A pet's magic resistances (its owner's share, Pet::UpdateResistances) are not built: no spell reads them (rolls.ts victimResistance
+    // reads a player victim's only).
+    maxMana: 0, armor, resistances: [armor, 0, 0, 0, 0, 0, 0],
     attackPower, rangedAttackPower: 0, attackPowerFields, rangedAttackPowerFields: { base: 0, mods: 0, multiplier: 0 },
     spellPower, healingPower: 0,
     meleeCrit, rangedCrit: 0, spellCrit: 0, spellCritBySchool: [0, 0, 0, 0, 0, 0, 0],

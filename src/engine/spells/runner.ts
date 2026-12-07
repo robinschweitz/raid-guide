@@ -54,6 +54,7 @@ import { emit, inWorld, type System } from "../world.ts";
 import { removeAuraEntry } from "../combat.ts";
 import { ATTR, AURA_EFFECTS, hasAttr, isAbsentSpell, isNextMeleeSpell, moduleSpellInfo, petAurasOf, POWER, procOf, recordOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
 import { auraScripts, inScript, provisionHooks, requireScript, takenHooks } from "./hooks.ts";
+import { isImmuneToModelHeal, isImmuneToOutsideHit, isImmuneToPhysical } from "./immunity.ts";
 import { AURA, auraKey, auraProductF, auraSum, heldSum, type CastContext } from "./mods.ts";
 import { KITS, MELEE_SPECS, SPECS } from "../character/specs.ts";
 import { unitRng } from "../rng.ts";
@@ -64,7 +65,7 @@ import { auraOnCaster, cancelCast, castTriggered, finishLostChannel, checkCastab
 import { canMeet, checkProcAura, PROC, procFlagsOf, procModelVictim } from "./procs.ts";
 import { applyAura, AURA_INTERRUPT, removeAurasWithInterruptFlags, removeSpellMods } from "./auras.ts";
 import { exitCombat, initRunes, regenRunicPower } from "./runes.ts";
-import { canCast, lacksPower, planCast, targetFits, type Intent } from "./castable.ts";
+import { canCast, destInRange, lacksPower, planCast, targetFits, type Intent } from "./castable.ts";
 import { checkCombatTimers, initMelee, releaseRangedTimer, runSwing, swingDue } from "./swing.ts";
 import { autoShotDue, runAutoShot, startAutoRepeat } from "./autoRepeat.ts";
 // The stamina aura held in the fight registers its aura hooks (S2c1 Task 8).
@@ -92,6 +93,9 @@ takenHooks.heal = modelHeal;
 takenHooks.swing = (world, attacker, victim, base, at) => creatureSwing(world, attacker, victim, base, at).outcome;
 takenHooks.meleeSpell = creatureSpellStrike;
 takenHooks.modelVictim = procModelVictim;
+takenHooks.immuneOutside = isImmuneToOutsideHit;
+takenHooks.immuneModelHeal = isImmuneToModelHeal;
+takenHooks.physicalImmune = isImmuneToPhysical;
 // A model's hit after its taken step through the one absorb function [Fable, 6 Dec 2026, Q1]. A model's hit (spell 0) is the white swing's
 // kind; a module spell's as taken.ts moduleDamage reads it (a periodic aura's tick: DOT).
 takenHooks.modelAbsorb = (world, source, victim, damage, school, spell, at) => {
@@ -406,10 +410,10 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  *   (npcs_special.cpp l.335–352 keeps a timer per attacker).
  * - Model done steps: the modules' damage figures are [I]; a creature's done steps (MeleeDamageBonusDone, SpellDamageBonusDone)
  *   are the figures', and a creature holding a runner done aura is an error (melee.ts checkCreatureDone).
- * - A charmed player's swing keeps combat.ts rollMelee's [I] chances (PvP not built); it reads the victim's held ratings
- *   (spells/avoidance.ts). A charmed bot of the models raises no attacker procs on its hit (procs.ts procModelMelee: its procs
- *   are its figure's, as on every model hit), nor does a charmed runner's stand-in hit (below, S6c1); any other runner or creature
- *   attacker holding a done proc is an error.
+ * - A charmed runner plays charmAi.ts (Player::UpdateCharmedAI, PlayerUpdates.cpp l.1977–2194): its own swing (melee.ts pvpTable) and
+ *   spells with its procs; a charmed model strikes through the stand-in (models.ts CHARMED_STRIKE × the charm's +200 %), which raises no
+ *   attacker procs (procs.ts procModelMelee: its procs are its figure's, as on every model hit); any other runner or creature attacker
+ *   holding a done proc is an error (charmed runners Task 14).
  * - The model heals read MOD_HEALING_PCT only; a model heal on a unit holding MOD_HEALING or MOD_HEALING_RECEIVED is an error
  *   (spells/taken.ts modelHeal).
  * - Rune Strike queued is passed over by the decider (PB Ai/Base/Value/SpellCastUsefulValue.cpp l.21–28), not by AzerothCore.
@@ -530,14 +534,6 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  *   moment the rotation had nothing to cast (16 s in the lab).
  * - Consecration and Holy Wrath carry mod-playerbots' melee gate as the rotation's targetInMeleeRange condition [Fable, 6 Dec 2026]
  *   (PaladinActions.h l.42, l.145–148; CastMeleeSpellAction::isUseful, GenericSpellActions.cpp l.251–258), not the guide's.
- * - Charmed runner: stand-in hit, no procs (26016, 31801, 53585, 64571) [Fable, 6 Dec 2026, S6c1 Q3 answer B], a recorded deviation.
- *   Under Deathwhisper's Dominate Mind (10H and 25) a charmed runner strikes the raid through bots.ts's stand-in (MODELS[role].dps × 3 s,
- *   combat.ts strike's charmedStandIn), which raises none of its attacker procs; every other model melee hit by a holder of such a proc
- *   aura still throws (procs.ts procModelMelee). AzerothCore: SimpleCharmedAI (UnitAI.cpp l.471–493, AttackStart only), so the damage
- *   is the charmed player's own white swing with its procs. The later stage "charmed runners" builds that for all charmed runners at
- *   once (the runner swing against a player victim: avoidance, block, armour), scheduled before the next melee class goes on the
- *   runner. Fable's observation for it: under SimpleCharmedAI a charmed player only melee-swings, so bots.ts's "a charmed healer heals
- *   the boss" looks like a deviation too (not checked against Deathwhisper's script or Rising Gods).
  *
  * Open points S6c2 adds (docs/superpowers/plans/2026-12-06-prot-paladin-s6c2.md):
  * - SPELL_ATTR5_IMPLIED_TARGETING (0x7ffc40, clientTargets.ts impliedTarget) is built for the client's press and range test only; Righteous
@@ -629,9 +625,10 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  *   own channel and avoid-aoe cuts it, as mod-playerbots (channelGuard.ts CHANNEL_GUARD): the Deathwhisper 25N kite now waits, the 10H
  *   reflex out of Dark Martyrdom still cuts.
  * - Inner Focus can be spent by a higher entry between its cast and Divine Hymn (ours, as written).
- * - Deathwhisper 25N seed 42 no longer dies with her on the runner: a charmed model's stand-in hits (bots.ts) kill her at 119.7 s. An
- *   accepted exception to the S7 criterion "every boss that died before still dies" [Fable, 6 Dec 2026]; it closes with the charmed
- *   runners' stage.
+ * - Deathwhisper 25N seed 42 still wipes after the charmed runners' stage: the charmed model druid's stand-in (spell 0, models.ts
+ *   CHARMED_STRIKE × the charm's +200 %) kills three players with hits of 11–20k. Known wrong; the declared exception to the S7
+ *   criterion "every boss that died before still dies" [Fable, 6 Dec 2026; coordinator, 7 Dec 2026] closes class by class as the
+ *   remaining models become runners (docs/GAPS.md, witness seed 42).
  * - No pre-pull casts; no Shadowfiend 34433 (and its glyph 58228) until the pet unit exists (hunter S8a2).
  * - Moonkin Form's passive absorb 69366 (spell_dru_moonkin_form_passive, D l.764–795) is built for a shielded model moonkin: −1 (unlimited)
  *   with the stunned-only absorb throwing (not built), as a PW:S on Yegos reads his passive absorbs.
@@ -809,6 +806,8 @@ function startCast(world: World, caster: Unit, state: CasterState, intent: Inten
     if (dest) ctx.dest = { ...dest };
     state.casting = { spell: spell.id, target: target.id, started: at, ends: at + 1, cost, ctx, channel: "preparing" };
   } else if (time > 0) {
+    // A destination spell keeps the point prepare took (InitExplicitTargets S l.810–822) in its targets to the cast's end (Flamestrike 42926).
+    if (dest) ctx.dest = { ...dest };
     state.casting = { spell: spell.id, target: target.id, started: at, ends: at + time, cost, ctx };
     caster.cast = { spell: spell.id, until: at + time, target: target.id, started: at };
     emit(world, { e: "cast", unit: caster.id, spell: spell.id, target: target.id, ms: time });
@@ -985,8 +984,12 @@ export function spellRunner(decide: Decider, offGcd?: Decider): System {
             return;
           }
           // CheckCast at the cast's end (S l.3990–4000): the target, the range with its tolerance and the minimum range (CheckRange S l.7413–7421),
-          // the power (CheckPower by type).
-          if (target?.alive && targetFits(world, unit, spell, target) && inRange(unit, target, spell, false, casting.ctx) && !tooClose(unit, target, spell) && !lacksPower(unit, state, spell, casting.cost, casting.ends, casting.ctx))
+          // the power (CheckPower by type). A destination spell (no unit target, castable.ts) checks its kept point's range, not strictly
+          // (CheckRange S l.7377–7379, l.7433–7435), and the power.
+          if (casting.ctx.dest) {
+            if (unit.alive && destInRange(unit, spell, casting.ctx.dest, casting.ctx, false) && !lacksPower(unit, state, spell, casting.cost, casting.ends, casting.ctx))
+              launch(world, unit, state, spell, unit, casting.ends, casting.cost, casting.ctx, casting.ctx.dest);
+          } else if (target?.alive && targetFits(world, unit, spell, target) && inRange(unit, target, spell, false, casting.ctx) && !tooClose(unit, target, spell) && !lacksPower(unit, state, spell, casting.cost, casting.ends, casting.ctx))
             launch(world, unit, state, spell, target, casting.ends, casting.cost, casting.ctx);
           state.readyAt = Math.max(casting.ends, state.gcd[spell.cast.gcdCategory] ?? 0);
         });

@@ -1,5 +1,5 @@
 // A runner unit's taken path for damage and heals from outside the runner (stage S2c1): a boss module's spells (bosses/*/script.ts
-// through combat.ts dealDamage), and the bots' models (bots.ts: their damage, a charmed player's swing through combat.ts strike).
+// through combat.ts dealDamage), and the bots' models (bots.ts: their damage, a charmed model's stand-in through combat.ts strike).
 // A creature's white swing and a module's melee spell at a player are melee.ts's (creatureSwing, creatureSpellStrike: their
 // exact rolls, taken step, absorbs and procs, S2c1 Tasks 6 and 7), not this path's. The module's amount is its
 // [I] figure, rounded once to the integer a script would pass; then AzerothCore's taken steps as the runner's own casts take
@@ -7,7 +7,7 @@
 // - SpellDamageBonusTaken (U l.8710, damage.ts damageTaken) for a spell's direct damage (EffectSchoolDMG SE l.684, EffectHealthLeech
 //   SE l.1718) or a periodic tick (SAE PeriodicTick, SPELL_DIRECT_DAMAGE or DOT);
 // - MeleeDamageBonusTaken (U l.10154, melee.ts meleeDamageTaken) for a weapon-damage spell (EffectWeaponDmg SE l.3873, with the
-//   spell) and for a model's or a charmed player's [I] hit (spell 0, the white swing's CalculateMeleeDamage U l.1772, no spell);
+//   spell) and for a model's or a charmed model's stand-in [I] hit (spell 0, the white swing's CalculateMeleeDamage U l.1772, no spell);
 // - the absorbs (CalcAbsorbResist U l.2344–2490, absorb.ts), DealDamage (combat.ts applyDamage), the victim's taken procs
 //   (procs.ts procModuleHit for a spell, procModelMelee for a model's [I] hit: the white swing's victim side).
 // The attacker's own done steps are the module's (its figure): a creature's done auras are not built (an error where met).
@@ -33,7 +33,7 @@ const DEFLECT_SPELLS = 287;
 /** A module spell whose damage is a periodic aura's tick (aoe.ts), re-exported here. */
 export { isPeriodicDamage };
 
-/** Damage from a module (a spell of MODULE_DAMAGE, or 0 for a model's or a charmed player's [I] hit) on a runner unit. */
+/** Damage from a module (a spell of MODULE_DAMAGE, or 0 for a model's or a charmed model's stand-in [I] hit) on a runner unit. */
 export function moduleDamage(world: World, source: Unit, victim: Unit, spell: number, amount: number, extra: DamageExtra, opts: HitOpts = {}): void {
   if (!victim.alive) return;
   const base = Math.round(amount);

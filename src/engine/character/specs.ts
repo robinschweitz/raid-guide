@@ -72,6 +72,15 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   "druid:ranged": { spec: "balance", premade: 0, self: [24858] },          // Moonkin Form
 };
 
+/**
+ * The spec forms (a self buff with SPELL_AURA_MOD_SHAPESHIFT) a unit may cast to put its sheet's form back after a charm took it
+ * (Unit::SetCharmedBy U l.14487–14488 removes every shapeshift; nothing re-applies it at the end): charmed runners Task 4 [Fable, 7 Dec
+ * 2026, Checkpoint A Q1: Tree of Life only; the Death Knight presences carry no shapeshift aura and stay]. Not in KITS: no button and no
+ * rotation entry for a sheet self buff (Fable, 7 Dec 2026, Q1); bots.ts's form rule asks for it, the cast's hit restores the sheet
+ * (cast.ts, charmAi.ts restoreForm). Another runner form lost to a charm is an error at the rule.
+ */
+export const FORM_RECASTS: ReadonlySet<number> = new Set([33891]);
+
 export const specOf = (cls: string, role: Role): SpecDef => {
   const def = SPECS[`${cls}:${role}`];
   if (!def) throw new Error(`no spec for a ${cls} playing ${role}`);

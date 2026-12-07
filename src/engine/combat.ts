@@ -4,10 +4,10 @@ import type { Aura, Unit, World } from "./types.ts";
 import type { BossModule } from "./boss.ts";
 import { MODULE_DAMAGE } from "./bosses/casts.ts";
 import { emit, inWorld } from "./world.ts";
-import { attackHooks, damageHooks, deathHooks } from "./hooks.ts";
+import { attackHooks, charmTables, damageHooks, deathHooks } from "./hooks.ts";
 import { auraHooks, auraScripts, castHooks, inScript, requireScript, takenHooks, type HitOpts, type RemoveMode } from "./spells/hooks.ts";
 import { AURA_EFFECTS, ATTR, auraLinksOf, removeLinksOf, isProviderDebuff, moduleSpellInfo, recordHasAttr, recordOf, scriptNamesOf, type EffectData, type SpellRecord } from "./spells/data.ts";
-import { addPct, appliedEffects, AURA, auraKey, heldAmount } from "./spells/mods.ts";
+import { addPct, appliedEffects, AURA, auraKey, heldAmount, holdsConfuseOrBreakableStun } from "./spells/mods.ts";
 import { casterState } from "./spells/state.ts";
 import { removeRunesByAura } from "./spells/runes.ts";
 import { defensiveOfAura } from "./defensiveTable.ts";
@@ -98,10 +98,10 @@ export function rollMelee(world: World, attacker: Unit, victim: Unit): MeleeOutc
  * nothing.
  */
 /**
- * `charmedStandIn`: only bots.ts's charmed hit sets it (MODELS[role].dps × 3 s, a stand-in, not the charmed player's own swing), so
- * a charmed runner raises none of its attacker procs (procs.ts procModelMelee) [Fable, 6 Dec 2026, S6c1 Q3 answer B]: a recorded
- * deviation. AzerothCore's charmed player runs SimpleCharmedAI (UnitAI.cpp l.471–493, AttackStart only): its own white swing with
- * its procs, the later stage "charmed runners".
+ * `charmedStandIn`: only bots.ts's charmed hit sets it, a charmed **model's** stand-in (models.ts CHARMED_STRIKE × the charm's +200 %),
+ * which raises no attacker procs (procs.ts procModelMelee) [Fable, 6 Dec 2026, S6c1 Q3 answer B; Q9]. A charmed runner plays
+ * Player::UpdateCharmedAI (charmAi.ts, PlayerUpdates.cpp l.1977–2194): its own swing (melee.ts pvpTable) and spells with their procs; a
+ * runner never strikes through the stand-in (procModelMelee throws).
  */
 export function strike(world: World, attacker: Unit, victim: Unit, amount: number, spell = 0, opts: HitOpts = {}): MeleeOutcome {
   if (attacker.kind !== "player") {
@@ -114,6 +114,8 @@ export function strike(world: World, attacker: Unit, victim: Unit, amount: numbe
       return spell === 0 ? swingHook(world, attacker, victim, amount, world.time) : spellHook(world, attacker, victim, amount, spell, world.time);
     }
   } else if (spell !== 0) throw new Error(`${attacker.name}: a player's melee spell ${spell} through combat.ts strike is not built`);
+  // The swing's school immune check before its roll (CalculateMeleeDamage U l.1728–1747): dealDamage's, asked first.
+  if (takenHooks.immuneOutside?.(world, attacker, victim, 0, false)) { emit(world, { e: "miss", source: attacker.id, unit: victim.id, spell, outcome: "immune" }); return "miss"; }
   const outcome = rollMelee(world, attacker, victim);
   if (outcome === "miss" || outcome === "dodge" || outcome === "parry") return outcome;
   let damage = amount * (1 - armorReduction(victim, attacker.level));
@@ -174,7 +176,46 @@ export function addThreat(creature: Unit, unit: Unit, amount: number, opts: { ig
       if (total === 100) break;
     }
   }
+  // The reference's online state (TM l.469–497): a new one is SUPPRESSED when it should be (UpdateOffline l.88, its threat not added, l.496–497);
+  // a SUPPRESSED one goes back ONLINE only when the unit causes threat and should no longer be (l.477–484), else its threat is not added
+  // (l.486–487). Charmed runners Task 11.
+  const suppressed = creature.threatSuppressed?.includes(unit.id) ?? false;
+  if (creature.threat[unit.id] === undefined || suppressed) {
+    const suppress = shouldBeSuppressed(creature, unit);
+    if (suppress !== suppressed) setSuppressed(creature, unit.id, suppress);
+    if (suppress) { creature.threat[unit.id] ??= 0; return; }
+  }
   creature.threat[unit.id] = f(f(creature.threat[unit.id] ?? 0) + value);
+}
+
+/**
+ * ThreatReference::ShouldBeSuppressed (TM l.123–134): never while the unit taunts the creature (IsTaunting: its runner taunt held on the
+ * creature, threatRefs); immune to the creature's melee school (IsImmunedToDamage(GetMeleeDamageSchoolMask()): physical for every module
+ * creature, a player's school immunity, spells/immunity.ts through takenHooks.physicalImmune); confused; a stun that breaks on damage.
+ */
+function shouldBeSuppressed(creature: Unit, unit: Unit): boolean {
+  if (creature.auras.some((a) => a.since !== undefined && a.source === unit.id && isRunnerTaunt(a))) return false;
+  return (takenHooks.physicalImmune?.(unit) ?? false) || holdsConfuseOrBreakableStun(unit);
+}
+
+function setSuppressed(creature: Unit, id: number, suppressed: boolean): void {
+  const list = (creature.threatSuppressed ?? []).filter((x) => x !== id);
+  if (suppressed) list.push(id);
+  if (list.length) creature.threatSuppressed = list;
+  else delete creature.threatSuppressed;
+}
+
+/**
+ * ThreatManager::EvaluateSuppressed(canExpire false) (TM l.374–390) of `unit`'s references on the creatures' lists (_threatenedByMe), as the
+ * REAL apply of a school immunity (SAE l.4021–4022), a stun (l.3664–3666) or a confuse (l.3642–3644) calls it: each ONLINE one that should be
+ * suppressed becomes SUPPRESSED; none goes back (canExpire false; TauntUpdate's EvaluateSuppressed(true), l.554, walks the creature's own
+ * _threatenedByMe, empty for a creature here). The victim is reselected at the creature's next update.
+ */
+export function evaluateSuppressed(world: World, unit: Unit): void {
+  for (const creature of inWorld(world)) {
+    if (creature.threat[unit.id] === undefined || creature.threatSuppressed?.includes(unit.id)) continue;
+    if (shouldBeSuppressed(creature, unit)) setSuppressed(creature, unit.id, true);
+  }
 }
 
 /**
@@ -197,7 +238,7 @@ const MOD_TAUNT = 11, MOD_HEALING_PCT = 118;
 const SWITCH_ANY = Math.fround(1.1), SWITCH_RANGED = Math.fround(1.3);
 
 /** A threat list reference as ReselectVictim orders them: its unit, its taunt state (TM.h l.269: 1 none, 2 and up taunting), its threat. */
-interface ThreatRef { id: number; taunt: number; threat: number }
+interface ThreatRef { id: number; online: number; taunt: number; threat: number }
 /** ThreatReference::TauntState (ThreatManager.h l.269). */
 const TAUNT_STATE_NONE = 1, TAUNT_STATE_TAUNT = 2;
 
@@ -208,20 +249,57 @@ const TAUNT_STATE_NONE = 1, TAUNT_STATE_TAUNT = 2;
  * (1000 × 1.3f is 1300 exactly in float32, not past 1300).
  */
 const lowerThan = (a: ThreatRef, b: ThreatRef, weight: number): boolean =>
-  (a.taunt !== b.taunt ? a.taunt < b.taunt : Math.fround(Math.fround(a.threat) * weight) < Math.fround(b.threat));
+  (a.online !== b.online ? a.online < b.online : a.taunt !== b.taunt ? a.taunt < b.taunt : Math.fround(Math.fround(a.threat) * weight) < Math.fround(b.threat));
+/** ThreatReference::OnlineState (ThreatManager.h l.270): ONLINE 2, SUPPRESSED 1 (OFFLINE 0: only death here, off the list). */
+const ONLINE_STATE_ONLINE = 2, ONLINE_STATE_SUPPRESSED = 1;
 
 /**
  * The threat list's available references in ThreatManager's order (its heap by CompareReferencesLT, TM l.706–714), highest first,
  * ties to the earlier unit.
- * - Available (ThreatReference::IsAvailable, TM.h l.277): a unit on the list that is alive. ShouldBeOffline (TM l.113–123) is
- *   only death here; the SUPPRESSED state (ShouldBeSuppressed l.124–134: immune to the creature's melee school, confused, a
- *   breakable stun) is not built: no unit on a boss's list holds one of those in the engine's fights.
+ * - Available (ThreatReference::IsAvailable, TM.h l.277): a unit on the list that is alive and not offline (offline below). A SUPPRESSED reference (Unit.threatSuppressed: evaluateSuppressed and addThreat, ShouldBeSuppressed l.124–134;
+ *   charmed runners Task 11) is available and ranks below every ONLINE one (CompareReferencesLT l.709–710).
  * - The taunt states (ThreatManager::TauntUpdate TM l.534–560): each SPELL_AURA_MOD_TAUNT aura on the creature, in the order
  *   applied, gives its caster TAUNT_STATE_TAUNT + its place (l.538–542), a later one of the same caster replacing it; every
  *   other reference is TAUNT_STATE_NONE (l.550). Only the runner's taunts (Dark Command 56222, an aura with `since`) count. The
  *   boss modules' taunts (combat.ts taunt, no `since`) keep their own rule: they take the victim at once. SPELL_AURA_MOD_DETAUNT
  *   (l.138–140) is held by no spell the engine casts.
  */
+/**
+ * ThreatReference::ShouldBeOffline (TM l.112–121) of a living unit on the creature's list: offline when the creature may not attack
+ * it, which here is a player under a module's charm (the charm aura's source, as friendly.ts charmerOf reads it; the module through
+ * hooks.ts charmTables) whom the creature is friends with. Creature::
+ * _IsTargetAcceptable refuses a friend (Creature.cpp l.2624–2630: IsFriendlyTo), and GetReactionTo (U l.6894–7012) is friendly to the
+ * charmer herself (the same GetCharmerOrOwnerOrSelf, l.6901) and, through the charmer's faction the player takes (SetCharmedBy
+ * U l.14377–14378; no affecting player, his charmer is a creature), to every creature of the same faction template
+ * (FactionTemplateEntry::IsFriendlyTo, DBCStructure.h l.987–991; the module's UnitDef.faction). ReselectVictim updates every
+ * reference's state first (TM l.645–646) and GetCurrentVictim asks it of the kept victim (l.250), so the creature drops him at its next
+ * ask and takes its next victim; the reference keeps its threat and is online again when the charm ends (Fable, 7 Dec 2026: the adds do
+ * not follow a charmed tank). A raid pet's list is not one of these (it is hostile to a charmed player, isEnemyOf). A creature of
+ * another faction than the charmer's (the Shade 974 against 21) with a charmed player on its list: its reaction is not built, an error.
+ * The other ShouldBeOffline causes (CanSeeOrDetect, CanCreatureAttack, the IMMUNE_TO_PC flags) hold for no unit here.
+ */
+function offline(world: World, creature: Unit, unit: Unit): boolean {
+  if (creature.kind === "pet" || unit.kind !== "player") return false;
+  const table = world.boss === undefined ? undefined : charmTables[world.boss];
+  if (!table) return false;
+  const charm = unit.auras.find((a) => table.charms.includes(a.spell));
+  if (!charm) return false;
+  const charmer = charm.source;
+  if (charmer === undefined) throw new Error(`${unit.name}: the charm ${charm.spell} has no source (its charmer, GetCharmerOrOwnerOrSelf)`);
+  if (charmer === creature.id) return true;
+  const units = table.units;
+  const mine = units[creature.kind]?.faction, hers = units[world.units[charmer]!.kind]?.faction;
+  if (mine === undefined || hers === undefined) throw new Error(`${creature.name} or ${unit.name}'s charmer has no faction (UnitDef.faction): the reaction to a charmed player (ShouldBeOffline) is not built`);
+  if (mine !== hers) throw new Error(`${creature.name} (faction ${mine}) holds ${unit.name}, charmed by faction ${hers}: the reaction between two factions (GetFactionReactionTo) is not built`);
+  return true;
+}
+
+/** ThreatReference::IsAvailable (TM.h l.277) of the creature's reference to `id`: on the list, alive and not offline. */
+const available = (world: World, creature: Unit, id: number): boolean => {
+  const unit = world.units[id];
+  return creature.threat[id] !== undefined && !!unit?.alive && !offline(world, creature, unit);
+};
+
 function threatRefs(world: World, creature: Unit): ThreatRef[] {
   const taunts = new Map<number, number>();
   let state = TAUNT_STATE_TAUNT;
@@ -232,21 +310,21 @@ function threatRefs(world: World, creature: Unit): ThreatRef[] {
   const refs: ThreatRef[] = [];
   for (let id = 0; id < creature.threat.length; id++) {
     const threat = creature.threat[id];
-    if (threat === undefined || !world.units[id]?.alive) continue;
-    refs.push({ id, taunt: taunts.get(id) ?? TAUNT_STATE_NONE, threat });
+    if (threat === undefined || !available(world, creature, id)) continue;
+    refs.push({ id, online: creature.threatSuppressed?.includes(id) ? ONLINE_STATE_SUPPRESSED : ONLINE_STATE_ONLINE, taunt: taunts.get(id) ?? TAUNT_STATE_NONE, threat });
   }
   return refs.sort((a, b) => (lowerThan(b, a, 1) ? -1 : lowerThan(a, b, 1) ? 1 : a.id - b.id));
 }
 
 /**
  * The creature's victim on its threat list, ThreatManager::GetCurrentVictim (TM l.248–254): the kept one (`threatVictim`,
- * _currentVictimRef), reselected now only when there is none or it is no longer available (l.250–251; ShouldBeOffline, here
- * dead or off the list). Every ask goes through here: the module's UpdateVictim (creature.ts updateVictim → SelectVictim,
+ * _currentVictimRef), reselected now only when there is none or it is no longer available (l.250–251; ShouldBeOffline: dead,
+ * off the list or offline, `available`). Every ask goes through here: the module's UpdateVictim (creature.ts updateVictim → SelectVictim,
  * U l.11313–11322), EffectTaunt (SE l.3533) and the modules' queries. The other reselections are reselectVictim's callers below.
  */
 export function victim(world: World, creature: Unit): number | null {
   const current = creature.threatVictim;
-  if (current !== undefined && creature.threat[current] !== undefined && world.units[current]?.alive) return current;
+  if (current !== undefined && available(world, creature, current)) return current;
   return reselectVictim(world, creature);
 }
 
@@ -300,7 +378,7 @@ auraHooks.on((world, unit, aura) => { if (isRunnerTaunt(aura)) tauntUpdate(world
  * RemoveMeFromThreatLists TM l.806–813 → ClearThreat l.584–590) and at an ask with no victim available (victim, l.250–251).
  * [I] The first threat on an empty list reselects at once in AzerothCore (AddThreat l.501–502); here addThreat has no world,
  * so it is the creature's next ask (its AI in the same step or the next) or its timer, whichever comes first.
- * - With no victim before, or one that is gone (l.652–654: offline, here dead or off the list), or the highest still the
+ * - With no victim before, or one that is gone (l.652–654: dead, off the list or offline, `available`), or the highest still the
  *   victim (l.662–663): the highest.
  * - Else the old victim stays unless the highest passes 110 % of its threat (l.665–666). Past 130 % the highest takes it
  *   whatever its range (l.668–669); past 110 % only within the creature's melee range (l.671–672: Unit::IsWithinMeleeRange,
@@ -441,6 +519,10 @@ export function attacked(world: World, attacker: Unit, unit: Unit, initialAggro:
  */
 export function dealDamage(world: World, source: Unit, unit: Unit, spell: number, amount: number, extra: DamageExtra = {}, opts: HitOpts = {}): void {
   if (!unit.alive || amount <= 0) return;
+  // A player's school immunity (spells/immunity.ts isImmuneToOutsideHit through takenHooks.immuneOutside; charmed runners Task 11): the hit is immune, nothing taken. An immune
+  // hit raises no procs: no proc row of the export lists PROC_HIT_IMMUNE (checked 7 Dec 2026), the default masks need NORMAL or CRITICAL
+  // (SpellMgr.cpp l.944–953).
+  if (takenHooks.immuneOutside?.(world, source, unit, spell, extra.tick === true)) { emit(world, { e: "miss", source: source.id, unit: unit.id, spell, outcome: "immune" }); return; }
   if (casterState(unit)) return requireTaken("damage")(world, source, unit, spell, amount, extra, opts);
   // The hit's school only where a held runner aura reads it (a model player's: Divine Guardian, Divine Sacrifice; S6c1 Task 9b).
   const school = () => modelDamageSchool(spell);
@@ -512,6 +594,8 @@ export function healTakenModifier(unit: Unit): number {
 
 export function heal(world: World, source: Unit, unit: Unit, spell: number, amount: number): void {
   if (!unit.alive || amount <= 0) return;
+  // A model's heal at a player holding a school immunity (spells/immunity.ts isImmuneToModelHeal through takenHooks.immuneModelHeal; charmed runners Task 11).
+  if (spell === 0 && takenHooks.immuneModelHeal?.(world, source, unit)) { emit(world, { e: "miss", source: source.id, unit: unit.id, spell, outcome: "immune" }); return; }
   // A runner unit takes outside heals through the runner's steps (spells/taken.ts modelHeal); a model unit through healTakenModifier.
   if (casterState(unit)) return requireTaken("heal")(world, source, unit, spell, amount);
   const healed = Math.min(unit.maxHp - unit.hp, Math.round(amount * healTakenModifier(unit)));
@@ -574,6 +658,8 @@ export function taunt(world: World, caster: Unit, creature: Unit, spell: number)
   if (creature.tauntImmune) return false;
   const top = Math.max(0, ...creature.threat.filter((v) => v !== undefined));
   creature.threat[caster.id] = top + 1;
+  // A taunting reference is never suppressed (ShouldBeSuppressed TM l.125–126); its threat is added (AddThreat l.477–484).
+  if (creature.threatSuppressed?.includes(caster.id)) setSuppressed(creature, caster.id, false);
   // Its own rule: the victim at once, so the list's next selection starts from the taunter (victim's old reference). Its
   // aura's apply restarts the 1 s timer as TauntUpdate does (TM l.557–559), and its removal is a TauntUpdate (removeAuraEntry).
   creature.threatVictim = caster.id;

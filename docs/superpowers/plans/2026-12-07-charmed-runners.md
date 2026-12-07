@@ -1666,6 +1666,44 @@ strategies cast during the charm [Fable, Q4: any bot cast goes back to Fable]. C
 - **Reminder from the spec review:** the charm timer carries across charms, so it lives outside the state cleared at the
   charm's end. Task 10 checks that the `charmAi` state does so.
 
+## Fable's answers at Checkpoint A [Fable, 7 Dec 2026]
+
+The real tables (Task 3) went to Fable with two findings and three questions. Binding:
+
+- **Finding 1 accepted:** in this AzerothCore a talent sits in m_talents (`addTalent` P l.3009–3050); only a talent with Talent.dbc's
+  addToSpellBook (field 19) that is neither passive nor a LEARN_SPELL spell is learnt into m_spells (LearnTalent P l.14431–14437), with
+  every talent's LEARN_SPELL triggers. Glyphs are not learnt spells. The table walks that set.
+- **Finding 2 accepted:** the Death Knight presences carry no SPELL_AURA_MOD_SHAPESHIFT (Frost 48263: auras 142, 10, 87; Unholy 48265: 138,
+  107, 10; Blood 48266: 79, 118, 10), so SetCharmedBy's RemoveAurasByType (U l.14488) leaves them on.
+- **Q1:** the form rule covers Tree of Life only; GAPS.md records that the presences stay, with the three records' aura lists.
+- **Q2:** a spell a player victim refuses (Shackle Undead 10955, Turn Evil 10326, Hibernate 18658, Hammer of Wrath 48806 above 20 %) is built
+  as its refusal only. The failed cast still uses that second's decision and the random draws that led to it.
+- **Q3:** Ice Block 45438 is built as a self-cast immunity plus stun, with Hypothermia 41425 (it outlasts the charm and blocks his own later
+  Ice Block).
+- **How much to build:** everything the AI can pick against a player.
+  - Not built: Dash 33357 (the druid is in the Mages group, which never uses the fast-run slot; the melee classes' slot is empty) and the
+    alternatives the lowest-id rule does not choose (Frost Nova 42917, Hibernate 18658, Holy Wrath 48817 in its stun role, Divine Shield
+    642): Gaps, as alternatives the server could pick.
+  - Refusal only: Q2's four.
+  - Built, in this order: (1) the damage spells lacking only positivity, targets or a script: Wrath 48461, Moonfire 48463, Mind Blast
+    48127, Holy Fire 48135, Shadow Word: Pain 48125, Holy Nova 48078, Shadow Word: Death 48158, Cone of Cold 42931, Flamestrike 42926,
+    Arcane Blast 42897; (2) three shared control primitives, each built once: a stun hold (Hammer of Justice 10308, Ice Block, Cyclone's
+    "cannot act"), a root hold (Entangling Roots 53308), school immunity (Ice Block, Hand of Protection 10278, Cyclone 33786); (3) fear with
+    fleeing (Psychic Scream 10890: Task 8).
+  - A spell that needs a new engine part beyond those primitives: stop and report it; never dropped.
+- **Two added tasks:** Task 11b (cures of the AI's debuffs) and Task 13b (the human as the victim), below.
+
+### Task 11b: Cures of the charm AI's debuffs [Fable, 7 Dec 2026]
+
+Entangling Roots, Hammer of Justice, Psychic Scream and every other magic debuff the AI lands on a raid member: positivity and dispel type
+checked, so that Dispel Magic and the healers' cure picks (healTarget.ts, dispel.ts) remove them instead of throwing. A test per debuff.
+
+### Task 13b: The human as the victim [Fable, 7 Dec 2026]
+
+A stunned, rooted or feared human: inputs dropped while stunned, no movement while rooted, the unit moving on its own while feared, each
+with the game's own error text from game data (GlobalStrings / the client's game message table). A task of its own, or a named prerequisite
+of the browser check; not implied.
+
 ## Exit check added after the channel guard [Fable, 7 Dec 2026]
 
 The channel guard's declared golden step broke the S7 criterion for Deathwhisper 25N seed 7 (now a wipe, like seed 42), both through the
@@ -1673,3 +1711,31 @@ charmed stand-in. This stage's last task reruns `node tools/healer-mana.ts --uni
 25N seeds 7 and 42 and 10H seeds 1, 7 and 42, and reports each against NIGHT-REPORT "Channel guard (7 Dec 2026)". If 25N still wipes
 with the real charm AI, it goes to Fable as its own question: the exception does not carry over. This stage is the next on main after
 S8a2's remaining tasks merge, ahead of the combo trainer's T1 if both compete for the slot.
+
+## Fable's answers after Task 8 [Fable, 7 Dec 2026]
+
+- **Q1 Psychic Scream's target limit:** build the limited-target pick from the server's algorithm (Spell::SelectImplicitAreaTargets
+  S l.1413–1418, Acore::Containers::RandomResize) on the caster's random source, as the general rule for every area spell with a target
+  limit (the "not built" throws in cast.ts go for all of them). The order the candidates are found in is [I]: raid order, then unit id
+  (the server's grid order is not modelled).
+- **Q2 the crowd controls' damage cap:** confirmed (CalculateAmount SAE l.488–522: a level-80 warrior's base health / 4.75), only for a
+  spell with ProcFlags and without a PROC_TRIGGER_SPELL effect (l.499): a stun or root without proc flags does not break on damage. Class
+  script 7801 (the glyphs of Fear and Frost Nova, l.508–519) held by the caster is an error, not ignored. The server's five types there:
+  confuse, fear, stun, root, transform; transform's break is not built (Gaps).
+- **Q3 the Frost Fever slow group:** confirmed, the bug fix kept. Once Kalexand is on the runner beside Valdris (S12c1) the rule goes live
+  in the fights: GAPS.md names it as an expected difference for S12c1. A test: two Frost Fevers from different casters on one target, one
+  slow counts, and when the stronger ends the other takes over.
+- **Gaps wording:** the resistance racials are aura 186 (attackers' spell hit −2 %), not resistances; kept out because boss spells reading
+  them is its own declared golden step.
+
+## Fable's answer on diminishing returns [Fable, 7 Dec 2026]
+
+Build diminishing returns once as a general part: the 10 s PvP cap and the levels, a player attacker on a player victim only. A charmed druid
+recasts roots or Cyclone on the same member within one charm; without levels he chain-controls a healer, and the Deathwhisper reruns the two
+accepted exceptions hang on would rest on a known-wrong control length. Bounds:
+1. The diminishing group and type are exported only for the charm tables' control spells; a control spell without one is an error.
+2. Player on player only; a creature's control on a player stays as it is (Gaps: no trained fight has one).
+3. The state is plain data on the victim (it serialises with the world).
+4. Tests: the cap on Entangling Roots; three casts in a row and the immune fourth; the reset after the server's interval; two groups apart.
+5. Psychic Scream and Hammer of Justice go through it too.
+Built in spells/diminishing.ts (tests/engine-charm-diminishing.test.ts).

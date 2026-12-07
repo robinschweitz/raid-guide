@@ -10,22 +10,23 @@
 // Not built, as in the runner: line of sight, facing.
 
 import type { Unit, World } from "../types.ts";
-import { isAttackable, unitDef } from "../units.ts";
+import { unitDef } from "../units.ts";
+import { pace } from "../movement.ts";
 import type { Point, Vec } from "../geometry.ts";
-import { AURA_EFFECTS, AURA_STATE, formFlagsOf, hasAttr, POWER, PREVENTION, recordOf, scriptNameOf, spellInfo, type SpellInfo } from "./data.ts";
-import { spellScripts } from "./hooks.ts";
-import { applyModF, auraEffectsOf, isAffected, OP, type CastContext } from "./mods.ts";
+import { AURA_EFFECTS, AURA_STATE, formFlagsOf, hasAttr, POWER, PREVENTION, recordOf, spellInfo, type SpellInfo } from "./data.ts";
+import { scriptCheckCast } from "./scriptCalls.ts";
+import { applyModF, appliedEffects, auraEffectsOf, controlStateOf, isAffected, OP, type CastContext } from "./mods.ts";
 import { castTimeOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState } from "./state.ts";
 import { checkRuneCost } from "./runes.ts";
 import { checkShapeshiftWith } from "./shapeshift.ts";
-import { checkChannelCastTime, checkEffects, explicitTargetMask, hasHealthless20State, hasJudgementState, hasSwiftmendState, inRange, isChanneled, isMoving, takesUnitTarget, tooClose } from "./cast.ts";
-import { isInRaidWith, isValidAssistTarget } from "./friendly.ts";
+import { checkChannelCastTime, checkEffects, checkTargetCreatureType, explicitTargetMask, hasHealthless20State, hasJudgementState, hasSwiftmendState, inRange, isChanneled, isMoving, takesUnitTarget, tooClose } from "./cast.ts";
+import { isEnemyOf, isInRaidWith, isValidAssistTarget } from "./friendly.ts";
 import { pointDistSq } from "./area.ts";
 import { holds } from "./scripts/common.ts";
 import { nothingToDispel } from "./dispel.ts";
 import { bossOf } from "../bosses/index.ts";
-import { isPacified } from "../creature.ts";
+import { isPacified, isSilenced } from "../creature.ts";
 
 const f = Math.fround;
 
@@ -64,17 +65,18 @@ const LEEWAY_BONUS_RANGE = f(2.66);
 /**
  * WorldObject::GetLeewayBonusRadius (O l.1791–1812): for a player that jumps or falls, or whose speed (its jump's, else its
  * walk or run speed) is above LEEWAY_MIN_MOVE_SPEED 4.97, LEEWAY_BONUS_RANGE 2.66; else 0. AzerothCore asks no movement
- * flag: a running player standing still has it (run speed 7). A player slowed in the fight (a runner aura, or a boss
- * module's with `speed`) could fall below 4.97: not built (an error). A unit that is not a player has none.
+ * flag: a running player standing still has it (run speed 7). A slowed player's run speed is movement.ts's (its runSpeed times
+ * its pace, Unit::UpdateSpeed's strongest slow; charmed runners Task 11: Cone of Cold's −50 % gives 3.5, no leeway) [I: the float
+ * steps of UpdateSpeed are not followed]. A jump's speed (m_movementInfo.jump.xyspeed) is not built: a jumping player is an error. A
+ * unit that is not a player has none.
  */
-function leewayRadius(unit: Unit): number {
+export function leewayRadius(unit: Unit): number {
   if (unit.kind !== "player") return 0;
-  if (unit.auras.some((a) => (a.speed ?? 0) < 0 || (a.since !== undefined && recordOf(a.spell)?.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === MOD_DECREASE_SPEED))))
-    throw new Error(`${unit.name}: GetLeewayBonusRadius with a slowed run speed (O l.1801–1806) is not built`);
-  return LEEWAY_BONUS_RANGE;
+  if (unit.move.kind === "point" && unit.move.jump) throw new Error(`${unit.name}: GetLeewayBonusRadius while jumping (O l.1797–1803) is not built`);
+  return f(unit.runSpeed * pace(unit)) > LEEWAY_MIN_MOVE_SPEED ? LEEWAY_BONUS_RANGE : 0;
 }
-/** SPELL_AURA_MOD_DECREASE_SPEED (SAD). */
-const MOD_DECREASE_SPEED = 33;
+/** LEEWAY_MIN_MOVE_SPEED (ObjectDefines.h l.50). */
+const LEEWAY_MIN_MOVE_SPEED = f(4.97);
 
 /**
  * CheckRange's destination part (S l.7433–7439): IsWithinDist3d(the point, the maximum range + GetLeewayBonusRadius), which
@@ -82,12 +84,16 @@ const MOD_DECREASE_SPEED = 33;
  * strictly (Position::IsInDist). The maximum is GetSpellMaxRangeForTarget without a unit target (O l.3974–3986: the friendly
  * maximum when the two differ: SpellInfo::GetMaxRange(true), the export's rangeFriendly since S8a1; Volley's range index 35 is 35 yd both,
  * S8a2 Task 13) with
- * SPELLMOD_RANGE; strict, as prepare's CheckCast is (no 10 % after a cast bar: a destination spell has no cast time here).
- * In 3D (IsInDist: GetExactDistSq) when the room has a floor (area.ts pointDistSq).
+ * SPELLMOD_RANGE; strict at prepare's CheckCast, not strict at the cast bar's end (S l.3990–4000): then the maximum takes 10 %, at most
+ * 3 yd, unless its range is SPELL_RANGE_MELEE (S l.7377–7379; Flamestrike 42926, charmed runners Task 11).
+ * In 3D (IsInDist: GetExactDistSq) when the room has a floor (area.ts pointDistSq). The destination's minimum range (S l.7436–7437) is
+ * none of the built spells' (an error for one with a minimum).
  */
-function destInRange(caster: Unit, spell: SpellInfo, dest: Point, ctx: CastContext): boolean {
+export function destInRange(caster: Unit, spell: SpellInfo, dest: Point, ctx: CastContext, strict = true): boolean {
   // GetSpellMaxRangeForTarget(nullptr) (O l.3974–3986): the one maximum when both are equal, else the friendly one.
-  const max = applyModF(caster, spell, OP.RANGE, spell.cast.range === spell.cast.rangeFriendly ? spell.cast.range : spell.cast.rangeFriendly, ctx);
+  let max = applyModF(caster, spell, OP.RANGE, spell.cast.range === spell.cast.rangeFriendly ? spell.cast.range : spell.cast.rangeFriendly, ctx);
+  if (!strict && !(spell.cast.rangeFlags & 1)) max = f(max + Math.min(3, f(max * f(0.1))));
+  if ((spell.cast.minRange ?? 0) > 0 || (spell.cast.minRangeFriendly ?? 0) > 0) throw new Error(`spell ${spell.id}: a destination spell's minimum range (S l.7436–7437) is not built`);
   const reach = f(f(f(max) + leewayRadius(caster)) + f(caster.combatReach));
   return pointDistSq(dest, caster.pos, caster.z, `spell ${spell.id}'s destination and ${caster.name}`) < f(reach * reach);
 }
@@ -175,7 +181,8 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   // A raid spell (TARGET_FLAG_UNIT_RAID) takes a raid member, a player or a pet (S8a2 Task 11: Misdirection at the hunter's pet): no unit
   // definition is needed either.
   const raid = unitTarget && (mask & UNIT_RAID) !== 0 && (mask & UNIT_ENEMY) === 0;
-  if (unitTarget && !ally && !raid && target?.alive && ((mask & UNIT_ENEMY) !== 0 || target.kind !== "player") && !unitDef(world, target)) throw new Error(`${caster.name} casts ${spell.id} at ${target.name} (kind "${target.kind}"), which has no unit definition: the world has no boss module (world.boss ${world.boss ?? "unset"}) or the target is a player`);
+  // A player target needs no unit definition: isEnemyOf answers for him (charmed runners Task 5).
+  if (unitTarget && !ally && !raid && target?.alive && target.kind !== "player" && !unitDef(world, target)) throw new Error(`${caster.name} casts ${spell.id} at ${target.name} (kind "${target.kind}"), which has no unit definition: the world has no boss module (world.boss ${world.boss ?? "unset"}) or the target is a player`);
   if (state.casting) return "casting";
   if (!caster.alive) return "dead";
   if ((state.cooldowns[spell.id] ?? 0) > at) return "cooldown";
@@ -198,6 +205,9 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   // CheckExplicitTarget (SI l.1884–1900): an enemy for an enemy spell, an assist target for an ally spell; CheckTarget's death (SI l.1806).
   if (!target?.alive) return "target";
   if (unitTarget && !targetFits(world, caster, spell, target)) return "target";
+  // CheckTarget's creature type (SI l.1819–1825: SPELL_FAILED_TARGET_IS_PLAYER at a player), in CheckCast's target checks (S l.6109–6113):
+  // the charm table's Shackle Undead 10955 and Turn Evil 10326 at a raid player are refused [Fable, 7 Dec 2026, Checkpoint A Q2].
+  if (unitTarget && !checkTargetCreatureType(world, spell, target)) return said(detail, "target", target.kind === "player" ? "SPELL_FAILED_TARGET_IS_PLAYER" : "SPELL_FAILED_BAD_TARGETS");
   // CheckTarget's TargetAuraState (SI l.1850–1851: SPELL_FAILED_TARGET_AURASTATE), inside the target checks (S l.6109–6113) and
   // before the range (l.6252): Swiftmend needs a Rejuvenation or Regrowth on the target.
   if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.SWIFTMEND && !hasSwiftmendState(caster, target, spell)) return "aura";
@@ -214,7 +224,9 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   // "target"; CheckRange's destination part (destInRange) after the unit's (S l.7433–7439).
   let dest: Point | undefined;
   if (spell.cast.targets & DEST_LOCATION) {
-    if (spell.cast.castTime > 0) throw new Error(`spell ${spell.id}: a destination spell with a cast time is not built`);
+    // A cast bar keeps the point taken here (InitExplicitTargets at prepare, S l.810–822) to its end: runner.ts CAST_END checks the range to
+    // it again, not strictly (Flamestrike 42926, charmed runners Task 11). A destination spell that also takes a unit is not built there.
+    if (spell.cast.castTime > 0 && unitTarget) throw new Error(`spell ${spell.id}: a destination spell with a cast time and a unit target is not built`);
     const at = intent.dest ? undefined : world.units[intent.target];
     if (!intent.dest && !at) return "target";
     dest = destOf(world, spell, intent.dest ?? at!.pos, at);
@@ -225,20 +237,32 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   if (spell.cast.powerType === POWER.HEALTH) { if (caster.hp <= cost) return "health"; }
   else { const short = powerRefusal(caster, state, spell, cost, at, ctx); if (short) return short; }
   // CheckCasterAuras after the power (S l.6269–6273), its prevention part (S l.7220–7225): a pacified caster's spell of PreventionType PACIFY
-  // fails (SPELL_FAILED_PACIFIED; S8a2 Task 14: Deterrence's MOD_PACIFY holds the hunter's shots). A silenced runner is not built (creature.ts
-  // silenceApplied refuses the silence).
-  if (spell.cast.preventionType === PREVENTION.PACIFY && isPacified(caster)) return said(detail, "aura", "SPELL_FAILED_PACIFIED");
-  // CheckCast's script hook (CallScriptCheckCastHandlers S l.6286, before the dispel part): Righteous Defense's (S6a Task 8).
-  const scriptName = scriptNameOf(spell.id);
-  const script = scriptName !== undefined ? spellScripts[scriptName] : undefined;
-  if (script?.checkCast) {
-    const refusal = script.checkCast(world, caster, unitTarget ? target : null, spell);
-    if (refusal) {
-      if (typeof refusal !== "string") return said(detail, refusal.refusal, refusal.result);
-      const declared = script.checkCastResults?.[refusal];
-      return declared !== undefined ? said(detail, refusal, declared) : refusal;
+  // fails (SPELL_FAILED_PACIFIED; S8a2 Task 14: Deterrence's MOD_PACIFY holds the hunter's shots); a silenced caster's spell of PreventionType
+  // SILENCE fails (SPELL_FAILED_SILENCED; the silence primitive [Fable, 7 Dec 2026]: Shield of the Templar's 63529 from a charmed paladin),
+  // read from the record only, never the school or the class (a physical strike of PreventionType 0 or PACIFY goes on), unless the spell's
+  // own immunity covers every silence held (silenceExempt). Under a silence a record without an exported PreventionType is an error.
+  // Its state part before (S l.7182–7217; charmed runners Task 11): a stunned caster fails (SPELL_FAILED_STUNNED), a confused or fleeing one
+  // unless the spell has SPELL_ATTR5_ALLOW_WHILE_CONFUSED / _FLEEING; SPELL_ATTR6_NOT_AN_ATTACK spells skip it all (l.7144–7145). A spell with
+  // SPELL_ATTR5_ALLOW_WHILE_STUNNED under a stun reads the stuns' mechanics (l.7184–7206): not built.
+  if (!hasAttr(spell, { ex: 6, bit: 0x4 })) {
+    const control = controlStateOf(caster);
+    if (control === "stun") {
+      if (hasAttr(spell, { ex: 5, bit: 0x8 })) throw new Error(`spell ${spell.id}: SPELL_ATTR5_ALLOW_WHILE_STUNNED under a stun (S l.7184–7206, the stuns' mechanics) is not built`);
+      return said(detail, "aura", "SPELL_FAILED_STUNNED");
     }
+    if (control === "confuse" && !hasAttr(spell, { ex: 5, bit: 0x40000 })) return said(detail, "aura", "SPELL_FAILED_CONFUSED");
+    if (control === "flee" && !hasAttr(spell, { ex: 5, bit: 0x20000 })) return said(detail, "aura", "SPELL_FAILED_FLEEING");
   }
+  if (isSilenced(caster)) {
+    const prevention = spell.cast.preventionType;
+    if (prevention === undefined) throw new Error(`spell ${spell.id}: PreventionType not exported, read under a silence (castable.ts planCast)`);
+    if (prevention === PREVENTION.SILENCE && !silenceExempt(caster, spell)) return said(detail, "aura", "SPELL_FAILED_SILENCED");
+  }
+  if (spell.cast.preventionType === PREVENTION.PACIFY && isPacified(caster)) return said(detail, "aura", "SPELL_FAILED_PACIFIED");
+  // CheckCast's script hook (CallScriptCheckCastHandlers S l.6286, before the dispel part): every script's, the first failure kept
+  // (scriptCalls.ts scriptCheckCast; Righteous Defense's, S6a Task 8; Hand of Protection's two, charmed runners Task 11).
+  const scripted = scriptCheckCast(world, caster, unitTarget ? target : null, spell);
+  if (scripted) return scripted.result !== undefined ? said(detail, scripted.refusal, scripted.result) : scripted.refusal;
   // CheckCast's dispel part after the range and the power (S l.6289–6330: SPELL_FAILED_NOTHING_TO_DISPEL), for the untriggered cast at a unit.
   if (unitTarget && nothingToDispel(caster, target, spell)) return "dispel";
   const time = castTimeOf(caster, spell, ctx);
@@ -285,7 +309,8 @@ export function checkNextMelee(world: World, caster: Unit, next: { spell: number
   if ((state.cooldowns[spell.id] ?? 0) > at) return "cooldown";
   if (spell.cast.casterAuraSpell && !holds(caster, spell.cast.casterAuraSpell)) return "aura";
   if (spell.cast.excludeCasterAuraSpell && holds(caster, spell.cast.excludeCasterAuraSpell)) return "aura";
-  if (!target?.alive || !isAttackable(world, target)) return "target";
+  // isEnemyOf: a charmed player is an enemy (charmed runners Task 5)
+  if (!target?.alive || !isEnemyOf(world, caster, target)) return "target";
   return powerRefusal(caster, state, spell, next.cost, at, next.ctx);
 }
 
@@ -299,13 +324,14 @@ export function targetFits(world: World, caster: Unit, spell: SpellInfo, target:
   const mask = explicitTargetMask(spell);
   if (mask & UNIT_ALLY) return isValidAssistTarget(world, caster, target);
   if (mask & UNIT_RAID) return isInRaidWith(caster, target) && isValidAssistTarget(world, caster, target);
-  if (mask & UNIT_ENEMY) return isAttackable(world, target);
+  if (mask & UNIT_ENEMY) return isEnemyOf(world, caster, target); // isEnemyOf: a charmed player is an enemy (charmed runners Task 5)
   // TARGET_FLAG_UNIT alone (TARGET_UNIT_TARGET_ANY 25, TARGET_DEST_TARGET_ANY 63): CheckExplicitTarget takes any unit (SI l.1884–1902):
   // a raid player or a creature the raid fights. The kits' such spells: Wild Growth (an ally area at it), Penance 53007 (S7a2 Task 1; its
   // script's CheckCast judges an enemy, PRI l.634–652), Dispel Magic 988 (S7a2 Task 8: a friend's harmful magic, an enemy's beneficial).
   // Death Coil's script refuses a friend that is not undead (spell_dk_death_coil's CheckCast, DK l.1422–1423, not built: no raid player is
   // undead): a creature the raid fights only.
-  return isAttackable(world, target) || (spell.id !== DEATH_COIL && target.kind === "player" && isValidAssistTarget(world, caster, target));
+  // isEnemyOf: a charmed player is an enemy (charmed runners Task 5)
+  return isEnemyOf(world, caster, target) || (spell.id !== DEATH_COIL && target.kind === "player" && isValidAssistTarget(world, caster, target));
 }
 
 /** Death Coil (rank 6), whose script refuses a friend that is not undead (targetFits). */
@@ -326,10 +352,55 @@ export function checkAutoRepeat(world: World, caster: Unit, spellId: number, tar
   // CheckCasterAuras (S l.6269–6273, l.7220–7225): Auto Shot's PreventionType PACIFY fails while pacified (Deterrence; S8a2 Task 14); the held
   // spell stays and checks again (U l.3858–3866).
   if (spell.cast.preventionType === PREVENTION.PACIFY && isPacified(caster)) return "aura";
+  // Its silence (l.7222–7223): Auto Shot 75 is PreventionType PACIFY, so it never meets one; another auto-repeat spell would.
+  if (spell.cast.preventionType === PREVENTION.SILENCE && isSilenced(caster) && !silenceExempt(caster, spell)) return "aura";
   return null;
 }
 
 /** Whether the caster may begin the intent at `at`: null, or the first reason it may not (planCast). */
+/** SPELL_ATTR1_IMMUNITY_PURGES_EFFECT, SPELL_ATTR1_IMMUNITY_TO_HOSTILE_AND_FRIENDLY_EFFECTS (SharedDefines.h l.422–423). */
+const IMMUNITY_PURGES_EFFECT = { ex: 1, bit: 0x8000 } as const, IMMUNITY_TO_HOSTILE_AND_FRIENDLY = { ex: 1, bit: 0x10000 } as const;
+/** SPELL_AURA_SCHOOL_IMMUNITY 39, _DISPEL_IMMUNITY 41, _MECHANIC_IMMUNITY 77, MOD_SILENCE 27, MOD_PACIFY 25, MOD_PACIFY_SILENCE 60 (SAD). */
+const SCHOOL_IMMUNITY = 39, DISPEL_IMMUNITY = 41, MECHANIC_IMMUNITY = 77, PREVENTING_AURAS: ReadonlySet<number> = new Set([27, 25, 60]);
+/** The PvP trinkets and the like whose mechanic immunity CheckCasterAuras widens by id (S l.7165–7166): none in a kit, not built. */
+const WIDENED_IMMUNITY: ReadonlySet<number> = new Set([42292, 59752, 65547, 53490, 19574, 34471, 46227]);
+/** SpellInfo::GetDispelMask (SI l.1980–1987): DISPEL_ALL 7 is DISPEL_ALL_MASK (magic, curse, disease, poison: SharedDefines.h l.1390), another type its own bit. */
+const dispelMaskOf = (type: number): number => (type === 7 ? 0b1_1110 : 1 << type);
+
+/**
+ * CheckCasterAuras' immunity exemption for a silenced caster (S l.7150–7166, l.7228–7275): a spell with SPELL_ATTR1_IMMUNITY_PURGES_EFFECT
+ * gathers the schools, mechanics and dispel types its SCHOOL_IMMUNITY, MECHANIC_IMMUNITY and DISPEL_IMMUNITY effects give (misc values);
+ * then each held aura not covered by them (its effects' mechanics, its school mask unless SPELL_ATTR1_IMMUNITY_TO_HOSTILE_AND_FRIENDLY_EFFECTS,
+ * its dispel type) that holds MOD_SILENCE, MOD_PACIFY or MOD_PACIFY_SILENCE refuses the spell of PreventionType SILENCE
+ * (SPELL_FAILED_SILENCED, l.7265–7271). True when every such aura is covered: the cast goes on (Hand of Protection 10278's physical school
+ * immunity under Shield of the Templar's physical 63529; Ice Block 45438's every school). The stun, confuse and fear auras the same loop
+ * reads (l.7244–7264) are not met here: castable.ts returned before for a stunned, confused or fleeing caster (their exemption is not
+ * built: GAPS.md). An aura without a record (a model's) holds no silence (isSilenced reads records only).
+ */
+export function silenceExempt(caster: Unit, spell: SpellInfo): boolean {
+  if (!hasAttr(spell, IMMUNITY_PURGES_EFFECT)) return false;
+  if (WIDENED_IMMUNITY.has(spell.id)) throw new Error(`spell ${spell.id}: CheckCasterAuras' widened mechanic immunity (S l.7165–7166) is not built`);
+  let school = 0, dispel = 0;
+  const mechanics = new Set<number>();
+  for (const e of spell.effects) {
+    if (!AURA_EFFECTS.has(e.effect)) continue;
+    if (e.aura === SCHOOL_IMMUNITY) school |= e.misc;
+    else if (e.aura === MECHANIC_IMMUNITY) mechanics.add(e.misc);
+    else if (e.aura === DISPEL_IMMUNITY) dispel |= dispelMaskOf(e.misc);
+  }
+  if (!school && !dispel && mechanics.size === 0) return false;
+  for (const aura of caster.auras) {
+    const record = recordOf(aura.spell);
+    if (!record) continue;
+    const auraMechanics = [record.mechanic ?? 0, ...record.effects.map((e) => e.mechanic ?? 0)].filter((m) => m > 0);
+    if (auraMechanics.some((m) => mechanics.has(m))) continue;
+    if ((record.school & school) !== 0 && !hasAttr(spellInfo(aura.spell), IMMUNITY_TO_HOSTILE_AND_FRIENDLY)) continue;
+    if (record.dispel && (dispelMaskOf(record.dispel) & dispel) !== 0) continue;
+    if (appliedEffects(caster, aura, record).some((e) => PREVENTING_AURAS.has(e.aura))) return false;
+  }
+  return true;
+}
+
 export function canCast(world: World, caster: Unit, intent: Intent, at: number): CastRefusal | null {
   const plan = planCast(world, caster, intent, at);
   return typeof plan === "string" ? plan : null;

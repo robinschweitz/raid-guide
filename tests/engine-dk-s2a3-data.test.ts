@@ -13,7 +13,11 @@ test("MODULE_CASTS is every boss module's cast list (show.casts), no more", () =
 test("a module cast's interrupt fields come from Spell.dbc (EffectInterruptCast SE l.3953–3958 reads them)", () => {
   // Deathwhisper's Frostbolt: PreventionType SILENCE, InterruptFlags 0x0F (SPELL_INTERRUPT_FLAG_INTERRUPT 0x8 among them), frost.
   // S3a1 Task 1: its Dispel (field 2) too, DISPEL_MAGIC 1.
-  assert.deepEqual(moduleCastOf(71420), { name: "Frostbolt", school: 16, preventionType: PREVENTION.SILENCE, interruptFlags: 15, channelInterruptFlags: 0, dispel: 1 });
+  // Charmed runners (Fable, 7 Dec 2026): Attributes and the effects too (SpellInfo::IsPositive's reads, the bots' crowd controls' cures).
+  const { name, school, preventionType, interruptFlags, channelInterruptFlags, dispel } = moduleCastOf(71420);
+  assert.deepEqual({ name, school, preventionType, interruptFlags, channelInterruptFlags, dispel }, { name: "Frostbolt", school: 16, preventionType: PREVENTION.SILENCE, interruptFlags: 15, channelInterruptFlags: 0, dispel: 1 });
+  assert.equal(moduleCastOf(71420).attributes, 0x10000);
+  assert.deepEqual(moduleCastOf(71420).effects[0], { effect: 2, aura: 0, target: 6, targetB: 0 }, "SCHOOL_DAMAGE at TARGET_UNIT_TARGET_ENEMY");
   // Her Shadow Bolt is not interruptible: InterruptFlags 0.
   assert.equal(moduleCastOf(71254).interruptFlags, 0);
   assert.throws(() => moduleCastOf(1), /bosses\/casts\.ts/);

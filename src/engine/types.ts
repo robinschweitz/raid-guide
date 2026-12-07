@@ -56,6 +56,8 @@ export interface Aura {
    * (SelectImplicitChannelTargets S l.1104–1120; S7a2 Task 1, Penance's 52985 and 53000).
    */
   channelTarget?: number;
+  /** Its diminishing group (UnitAura::m_AuraDRGroup, SetDiminishGroup S l.3299): its holder's DR stack counts it (spells/diminishing.ts). */
+  dr?: string;
   /**
    * The effect indices this holder's aura has, as a bit mask (bit i effect i): AddUnitTarget's effect mask (S l.2395–2459) and the aura's
    * (Aura::BuildEffectMaskForOwner and TryRefreshStackOrCreate, SA l.242–282) keep only the effects aimed at this holder (S7a2 Task 1: Penance's
@@ -98,10 +100,16 @@ export type Move =
   | { kind: "chase"; target: number; moving: boolean; to?: Vec;
     /** ChaseAngle (MotionMaster.h l.123–133): the angle from the target's facing to stand at, and its tolerance (a pet's π ± π/4, PetAI::StartChase
      * PAI l.663–674); `from` the target position the angled path was made for. */
-    angle?: { rel: number; tol: number }; from?: Vec }
+    angle?: { rel: number; tol: number }; from?: Vec;
+    /** MoveChase's distance (ChaseRange(float), MotionMaster.cpp l.46; the charm AI's 15, 4 and 2, PU l.2072, l.2083, l.2155): sets off beyond
+     * it + CONTACT_DISTANCE + both reaches, stops at it + both reaches (TMG l.255–256); none: the melee chase. */
+    range?: number }
   /** FollowMovementGenerator (TMG l.566–750): `dist` from the target past the follower's combat reach at the target's facing + `angle`;
    * `to` the spot its current path heads for, `from` the target position it was made for. */
-  | { kind: "follow"; target: number; dist: number; angle: number; to?: Vec; from?: Vec };
+  | { kind: "follow"; target: number; dist: number; angle: number; to?: Vec; from?: Vec }
+  /** FleeingMovementGenerator<Player> (FMG l.30–216; charmed runners Task 8): fleeing from `from` (the fear's caster); `next` the ms its timer
+   * passes (a new point then, once `to` is reached), `to` the point it runs to, `invalid` _invalidPathsCount (l.143–160). */
+  | { kind: "flee"; from: number; next: number; to?: Vec; invalid?: number };
 
 export interface Unit {
   /** Its index in world.units; also the stream's unit id. */
@@ -152,12 +160,22 @@ export interface Unit {
   /** ThreatManager::_updateTimer (TM l.216, l.239–245): the ms to its next reselection by the 1 s timer; absent is its first 1000. */
   threatTimer?: number;
   /**
+   * The units on this creature's threat list whose reference is ONLINE_STATE_SUPPRESSED (ThreatReference::_online, TM.h l.270–279; combat.ts
+   * evaluateSuppressed): absent or without an id, ONLINE. Charmed runners Task 11.
+   */
+  threatSuppressed?: number[];
+  /**
    * The creature whose SummonList holds it (TempSummon::InitSummon calls the summoner's JustSummoned, TemporarySummon.cpp
    * l.257–266; BossAI::JustSummoned adds it, ScriptedCreature.cpp l.729–733): its summoner's death despawns it
    * (world.ts despawnSummons); absent for a unit no creature summoned or whose summoner keeps no list.
    */
   summoner?: number;
   auras: Aura[];
+  /**
+   * Its diminishing returns (Unit::m_Diminishing, DiminishingReturn: Unit.h), by group: the level reached (hitCount), when the group's last
+   * aura went or its entry was made (hitTime, ms), and how many of its auras it holds (stack). spells/diminishing.ts; charmed runners Task 11.
+   */
+  diminishing?: Record<string, { hitCount: number; hitTime: number; stack: number }>;
   /** Its cast: the spell, when it goes off, at whom, and when it began. */
   cast: { spell: number; until: number; target: number | null; started?: number } | null;
   /** Creature::m_ProhibitSchoolTime by school index (0 physical … 6 arcane): the ms until which a school is locked (CR l.2970–2979); absent: none. */

@@ -105,18 +105,19 @@ export const deathwhisper: BossModule = {
   spells: DEATHWHISPER.spells,
   // creature_template entries and creature_template_model displays; a fallen cultist (feigning death
   // after Dark Martyrdom, UNIT_FLAG_NOT_SELECTABLE) is not fought.
+  // Factions: creature_template.faction, acore_world read 7 Dec 2026 (spells/friendly.ts isEnemyOf): 21 (Scourge), the Shade 974.
   units: {
-    boss: { entry: 36855, display: 30893, attackable: true, staysDead: true },
-    fanatic: { entry: 37890, display: 30967, attackable: true, staysDead: false },
-    deformedFanatic: { entry: 38135, display: 22124, attackable: true, staysDead: false },
-    reanimatedFanatic: { entry: 38009, display: 30968, attackable: true, staysDead: false },
-    adherent: { entry: 37949, display: 30965, attackable: true, staysDead: false },
-    empoweredAdherent: { entry: 38136, display: 30965, attackable: true, staysDead: false },
-    reanimatedAdherent: { entry: 38010, display: 30966, attackable: true, staysDead: false },
-    fallenFanatic: { entry: 37890, display: 30967, attackable: false, staysDead: false },
-    fallenAdherent: { entry: 37949, display: 30965, attackable: false, staysDead: false },
+    boss: { entry: 36855, display: 30893, attackable: true, staysDead: true, faction: 21 },
+    fanatic: { entry: 37890, display: 30967, attackable: true, staysDead: false, faction: 21 },
+    deformedFanatic: { entry: 38135, display: 22124, attackable: true, staysDead: false, faction: 21 },
+    reanimatedFanatic: { entry: 38009, display: 30968, attackable: true, staysDead: false, faction: 21 },
+    adherent: { entry: 37949, display: 30965, attackable: true, staysDead: false, faction: 21 },
+    empoweredAdherent: { entry: 38136, display: 30965, attackable: true, staysDead: false, faction: 21 },
+    reanimatedAdherent: { entry: 38010, display: 30966, attackable: true, staysDead: false, faction: 21 },
+    fallenFanatic: { entry: 37890, display: 30967, attackable: false, staysDead: false, faction: 21 },
+    fallenAdherent: { entry: 37949, display: 30965, attackable: false, staysDead: false, faction: 21 },
     // npc_vengeful_shade 38222: unit_flags 0x2000002 (not attackable, not selectable).
-    shade: { entry: 38222, display: 31553, attackable: false, staysDead: false },
+    shade: { entry: 38222, display: 31553, attackable: false, staysDead: false, faction: 974 },
   },
   timers: { wave: EVENT_SUMMON_WAVE_P1 },
   counters: {},

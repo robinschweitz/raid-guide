@@ -10,6 +10,7 @@ import { ROTATIONS } from "../src/engine/rotations.ts";
 import { casterState } from "../src/engine/spells/state.ts";
 import { addAura } from "../src/engine/combat.ts";
 import { bossOf } from "../src/engine/bosses/index.ts";
+import { applyDominateMind } from "../src/engine/bosses/deathwhisper/script.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { World } from "../src/engine/types.ts";
 import type { System } from "../src/engine/world.ts";
@@ -65,9 +66,12 @@ test("charmed: the swing stops (Unit::SetCharmedBy's AttackStop, U l.14346); the
   const charms = module.charms;
   module.charms = [71289];
   try {
-    addAura(world, valdris, 71289, 2000, marrowgar);
+    // Dominate Mind as the runner aura Deathwhisper's script applies (charmed runners Task 1: its record's 12 s; a module aura without
+    // `since` would hold its physical +200 % unfolded, which melee.ts checkHeldMeleeStats refuses).
+    applyDominateMind(world, marrowgar, valdris);
     run(world, world.step, systems);
     assert.equal(casterState(valdris)!.melee.target, null);
+    run(world, 12_000, systems);
   } finally { module.charms = charms; }
   run(world, 3000, systems);
   assert.equal(casterState(valdris)!.melee.target, marrowgar.id);

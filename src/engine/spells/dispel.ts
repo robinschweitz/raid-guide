@@ -16,6 +16,7 @@ import { isInRaidWith } from "./friendly.ts";
 import { reduceStacks } from "./auras.ts";
 import { auraScripts, inScript } from "./hooks.ts";
 import { holds } from "./scripts/common.ts";
+import { CROWD_CONTROL_CASTS } from "../bosses/casts.ts";
 
 /** DispelType (SharedDefines.h l.1375–1390): MAGIC 1, DISEASE 3, ALL 7 and DISPEL_ALL_MASK; MECHANIC_BANISH 18 (SD). */
 const DISPEL_MAGIC = 1, DISPEL_DISEASE = 3, DISPEL_ALL = 7, DISPEL_ALL_MASK = (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4), MECHANIC_BANISH = 18;
@@ -39,12 +40,23 @@ export function dispelOf(aura: Aura): number {
 }
 
 /**
+ * SpellInfo::IsPositive of a held aura's spell, where it is built: a runner aura's (procs.ts isPositiveSpell on its SpellInfo); a bot's crowd
+ * control (bots.ts CROWD_CONTROL, a module aura) by its Spell.dbc fields (the module casts' export, bosses/casts.ts CROWD_CONTROL_CASTS):
+ * it lands on a charmed player and outlasts the charm (Fable, 7 Dec 2026), so a friend's cure asks it. Any other module aura: null.
+ */
+export function positiveAura(aura: Aura): boolean | null {
+  if (aura.since !== undefined) return isPositiveSpell(spellInfo(aura.spell));
+  if (CROWD_CONTROL_CASTS.includes(aura.spell)) return isPositiveSpell({ id: aura.spell, ...moduleCastOf(aura.spell) });
+  return null;
+}
+
+/**
  * GetDispellableAuraList (U l.5682–5742): the target's visible auras (a sheet's passive is not one: no passive, l.5715) the mask meets
  * (the aura's GetDispelMask, l.5718), each with its count (its charges with SPELL_ATTR7_DISPEL_REMOVES_CHARGES, else its stacks, l.5736–5739):
  * - the target's reaction to the caster: friendly for a raid player at a raid player (friendly.ts isInRaidWith), else hostile (l.5688–5689;
  *   no neutral unit here);
  * - a magic aura only when its positivity differs (l.5720–5726): a friend removes no positive magic, an enemy no negative magic; a boss
- *   module's magic aura is an error (its positivity is not built);
+ *   module's magic aura other than a bot's crowd control is an error (its positivity is not built, positiveAura);
  * - a banish only for a dispel with SPELL_ATTR0_NO_IMMUNITIES (l.5729–5732);
  * - no disease under Unholy Blight 50536 (l.5685–5686).
  */
@@ -56,8 +68,9 @@ export function dispellableList(caster: Unit, target: Unit, mask: number, dispel
     if (!(dispelMaskOf(dispelOf(aura)) & mask)) continue;
     const record = recordOf(aura.spell);
     if (dispelOf(aura) === DISPEL_MAGIC) {
-      if (aura.since === undefined) throw new Error(`${target.name}'s module aura ${aura.spell}: a magic dispel needs its positivity, not built`);
-      if (isPositiveSpell(spellInfo(aura.spell)) === positive) continue;
+      const auraPositive = positiveAura(aura);
+      if (auraPositive === null) throw new Error(`${target.name}'s module aura ${aura.spell}: a magic dispel needs its positivity, not built`);
+      if (auraPositive === positive) continue;
     }
     if (record?.mechanic === MECHANIC_BANISH && !hasAttr(dispel, NO_IMMUNITIES)) continue;
     const count = record && recordHasAttr(record, DISPEL_REMOVES_CHARGES) ? aura.charges ?? 0 : aura.stacks ?? 1;

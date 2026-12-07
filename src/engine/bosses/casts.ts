@@ -35,3 +35,11 @@ export const MODULE_DAMAGE: readonly number[] = [
   // Saurfang: Blood Nova, Rune of Blood's leech, Boiling Blood, Mark of the Fallen Champion's damage.
   72380, 72409, 72385, 72255,
 ];
+
+/**
+ * The bots' crowd controls at a charmed player (bots.ts CROWD_CONTROL: Polymorph 12826, Cyclone 33786, Hex 51514, Fear 6215, Blind 2094),
+ * cast through creature.ts startCast as a module's cast is. The export gives them the same fields, so that a silence on their caster
+ * reads their PreventionType (HandleAuraModSilence SAE l.3174–3185, CheckCasterAuras S l.7222–7223; the silence primitive
+ * [Fable, 7 Dec 2026]). bots.ts checks that its list is this one.
+ */
+export const CROWD_CONTROL_CASTS: readonly number[] = [12826, 33786, 51514, 6215, 2094];

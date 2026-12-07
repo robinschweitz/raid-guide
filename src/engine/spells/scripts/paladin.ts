@@ -16,7 +16,7 @@ import { SCRIPT_CASTS } from "./casts.ts";
 import { auraEffectAmountByIcon, holds, pctOf, scriptState } from "./common.ts";
 import { chainOf, plainValue, POWER, rankOf, recordOf, spellInfo, type SpellInfo } from "../data.ts";
 import { castTriggered } from "../cast.ts";
-import { addPct, applyModF, AURA, auraEffectsOf, OP } from "../mods.ts";
+import { addPct, applyModF, AURA, auraEffectsOf, controlStateOf, OP } from "../mods.ts";
 import { healingPowerOf, healingTaken, levelPenalty, pctOfMaxHealth } from "../heal.ts";
 import { avoidanceSheet } from "../avoidance.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "../spellSpecific.ts";
@@ -435,6 +435,25 @@ spellScripts["spell_pal_lay_on_hands"] = {
     } else if (holds(caster, GLYPH_OF_DIVINITY) && spell.id !== LAY_ON_HANDS_R1) throw new Error(`${caster.name}: Glyph of Divinity's mana (PAL l.1106–1113) is not built`);
   },
   casts: SCRIPT_CASTS.spell_pal_lay_on_hands,
+};
+
+// -1022 Hand of Protection (spell_pal_hand_of_protection, PAL l.1452–1479; charmed runners Task 11, beside spell_pal_immunities below):
+// CheckCast (l.1456–1473): a caster whose selection (Unit::GetTarget, UNIT_FIELD_TARGET) is none or himself passes; else a stunned caster
+// (HasStunAura) fails with SPELL_FAILED_STUNNED, a confused one (HasConfuseAura) with SPELL_FAILED_CONFUSED, a fleeing one
+// (UNIT_FLAG_FLEEING) with SPELL_FAILED_FLEEING. The selection is the unit he attacks (Unit::Attack's SetTarget, U l.7200: the charm AI's
+// victim), else the cast's explicit target [I: a player's client selection is not modelled].
+spellScripts["spell_pal_hand_of_protection"] = {
+  checkCast: (_world, caster, explicit) => {
+    const attacked = casterState(caster)?.melee.target ?? null;
+    const selection = attacked ?? explicit?.id ?? null;
+    if (selection === null || selection === caster.id) return null;
+    const control = controlStateOf(caster);
+    if (control === "stun") return { refusal: "aura", result: "SPELL_FAILED_STUNNED" };
+    if (control === "confuse") return { refusal: "aura", result: "SPELL_FAILED_CONFUSED" };
+    if (control === "flee") return { refusal: "aura", result: "SPELL_FAILED_FLEEING" };
+    return null;
+  },
+  casts: [],
 };
 
 // 498 Divine Protection (spell_pal_immunities, PAL l.2047–2094; also Divine Shield and the Hand of Protection, not in S6):

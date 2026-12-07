@@ -8,6 +8,8 @@ import { eventsOf } from "../src/engine/stream.ts";
 import { bossOf } from "../src/engine/bosses/index.ts";
 import { casterState } from "../src/engine/spells/runner.ts";
 import { aimOf } from "../src/engine/casters.ts";
+import { applyDominateMind } from "../src/engine/bosses/deathwhisper/script.ts";
+import { charmRowOf } from "../src/engine/spells/data.ts";
 import { goldenPlaybook } from "../tools/golden.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { World } from "../src/engine/types.ts";
@@ -69,17 +71,21 @@ function untilCasting(world: World, systems: Parameters<typeof step>[1]) {
   throw new Error("the mage never cast with a cast time in 60 s");
 }
 
+// Since charmed runners Task 12 the charm's start (charmAi.ts's aura listener) stops the cast once, and the charm AI then casts his table's
+// spells (tests/engine-charm-run.test.ts); his rotation stays held.
 test("charmed: the cast under way stops and the caster holds (Unit::SetCharmedBy → CastStop)", () => {
   const { world, systems } = buildScenario({ playbook: book("deathwhisper"), seed: 1, start: "pull", difficulty: "10n", casters: true });
   const mage = untilCasting(world, systems);
   const her = world.units.find((u) => u.kind === "boss")!;
-  mage.auras.push({ spell: bossOf("deathwhisper").charms[0]!, until: world.time + 10_000, source: her.id });
-  step(world, systems);
+  applyDominateMind(world, her, mage);
   assert.equal(casterState(mage)!.casting, null);
+  step(world, systems);
   assert.deepEqual(aimOf(mage), { hold: "charmed" });
-  const launched = casterState(mage)!.log.length;
+  const from = world.events.length;
   run(world, 2000, systems);
-  assert.equal(casterState(mage)!.log.length, launched, "a charmed caster casts nothing");
+  const table = new Set(Object.values(charmRowOf(`${mage.cls}:${mage.role}`).slots).filter(Boolean));
+  for (const e of eventsOf(world.events.slice(from), "cast").filter((x) => x.unit === mage.id)) assert.ok(table.has(e.spell), `a charmed caster began ${e.spell}, not of his charm table`);
+  assert.deepEqual(eventsOf(world.events.slice(from), "decision").filter((x) => x.unit === mage.id && x.spell !== undefined), [], "no rotation decision");
 });
 
 test("impaled: the cast under way stops and the caster holds", () => {

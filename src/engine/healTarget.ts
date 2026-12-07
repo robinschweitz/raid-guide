@@ -8,9 +8,8 @@ import type { Aura, Unit, World } from "./types.ts";
 import { inWorld } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
 import { hasAura } from "./combat.ts";
-import { dispelOf } from "./spells/dispel.ts";
-import { ATTR, recordHasAttr, recordOf, spellInfo } from "./spells/data.ts";
-import { isPositiveSpell } from "./spells/procs.ts";
+import { dispelOf, positiveAura } from "./spells/dispel.ts";
+import { ATTR, recordHasAttr, recordOf } from "./spells/data.ts";
 import { isInRaidWith } from "./spells/friendly.ts";
 import { petOf } from "./pet.ts";
 
@@ -179,11 +178,13 @@ export function groupHealth(world: World, healer: Unit, target: Unit | null): nu
 /**
  * SpellInfo::IsPositive of an aura on a raid player, as HasAuraToDispel asks it (PlayerbotAI.cpp l.4506): a runner aura's spell
  * (procs.ts isPositiveSpell); a boss module's aura (no `since`) cast by an enemy is a debuff (ours, the plan's: the module's spells
- * have no SpellInfo here, and every module aura a creature puts on a player is one of its attacks). A module aura from a friend is
- * not built: an error.
+ * have no SpellInfo here, and every module aura a creature puts on a player is one of its attacks); a bot's crowd control (a module aura
+ * from a friend, landed while the holder was charmed) by its Spell.dbc fields. Any other module aura from a friend is not built: an error.
  */
 function positiveOn(world: World, holder: Unit, aura: Aura): boolean {
-  if (aura.since !== undefined) return isPositiveSpell(spellInfo(aura.spell));
+  // A runner aura, or a bot's crowd control on a player charmed when it landed, outlasting the charm (dispel.ts positiveAura).
+  const built = positiveAura(aura);
+  if (built !== null) return built;
   const source = world.units[aura.source];
   if (source && !isInRaidWith(source, holder)) return false;
   throw new Error(`${holder.name}'s module aura ${aura.spell} from a friend: its positivity (SpellInfo::IsPositive) is not built`);

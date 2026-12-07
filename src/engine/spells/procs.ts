@@ -59,7 +59,7 @@ const REQ_SPELL_PHASE = SPELL_FLAGS & DONE_HIT;
 export const PHASE = { CAST: 1, HIT: 2, FINISH: 4 } as const;
 export const TYPE = { DAMAGE: 1, HEAL: 2, NO_DMG_HEAL: 4, ALL: 7 } as const;
 /** ProcFlagsHit; INTERNAL_DOT is PROC_EX_INTERNAL_DOT (SMH l.224), which a DoT tick passes as its hit mask (SAE l.6438). */
-export const HIT = { NORMAL: 0x1, CRITICAL: 0x2, MISS: 0x4, FULL_RESIST: 0x8, DODGE: 0x10, PARRY: 0x20, BLOCK: 0x40, IMMUNE: 0x100, ABSORB: 0x400, FULL_BLOCK: 0x2000, INTERNAL_DOT: 0x1000000,
+export const HIT = { NORMAL: 0x1, CRITICAL: 0x2, MISS: 0x4, FULL_RESIST: 0x8, DODGE: 0x10, PARRY: 0x20, BLOCK: 0x40, EVADE: 0x80, IMMUNE: 0x100, ABSORB: 0x400, FULL_BLOCK: 0x2000, INTERNAL_DOT: 0x1000000,
   /** PROC_EX_NO_OVERHEAL (SMH l.218), which a heal that healed something adds to its hit mask (S l.2869–2870). */
   NO_OVERHEAL: 0x80000,
   /** PROC_EX_INTERNAL_HOT (SMH l.225), which a HoT tick passes (SAE l.6731). */
@@ -237,13 +237,16 @@ function callOf(world: World, c: Candidate, ev: ProcEvent): ProcCall {
   };
 }
 
-/** The aura types whose case in AuraEffect::CheckEffectProc (SAE l.1220–1302) is not built: the crowd controls, mechanic immunities and resistances, spell magnet and spell reflection. */
-const CHECK_NOT_BUILT: ReadonlySet<number> = new Set([5, 7, 12, 26, 56, 77, 117, 96, 74]);
+/**
+ * The aura types whose case in AuraEffect::CheckEffectProc (SAE l.1220–1302) is not built: TRANSFORM 56, mechanic immunities and resistances,
+ * spell magnet and spell reflection. The crowd controls 5, 7, 12, 26 are built (charmed runners Task 8: checkEffectProc, breakableProc).
+ */
+const CHECK_NOT_BUILT: ReadonlySet<number> = new Set([56, 77, 117, 96, 74]);
 /**
  * The aura types whose own AuraEffect::HandleProc branch (SAE l.1316–1335) is not built: breakable crowd control, the raid proc from
  * charges 223. PROC_TRIGGER_DAMAGE 43 is built (S6a Task 5, defaultProc), RAID_PROC_FROM_CHARGE_WITH_VALUE 225 too (S7a2 Task 2).
  */
-const HANDLE_NOT_BUILT: ReadonlySet<number> = new Set([5, 7, 12, 26, 56, 223]);
+const HANDLE_NOT_BUILT: ReadonlySet<number> = new Set([56, 223]);
 /** SPELL_AURA_RAID_PROC_FROM_CHARGE_WITH_VALUE (SAD l.288). */
 const RAID_PROC_FROM_CHARGE_WITH_VALUE = 225;
 /** HandleRaidProcFromChargeWithValueAuraProc's spells (SAE l.7046–7050): Prayer of Mending's heal and visual. */
@@ -275,6 +278,15 @@ function checkEffectProc(c: Candidate, e: EffectData, ev: ProcEvent): boolean {
     // As the code reads (SAE l.1260–1266): it needs both a flat and a percentage cost.
     case AURA.MOD_POWER_COST_SCHOOL: case AURA.MOD_POWER_COST_SCHOOL_PCT: return !!ev.spell && (ev.school & e.misc) !== 0 && !!ev.spell.cast.manaCost && !!ev.spell.cast.manaCostPct;
     case AURA.MOD_DAMAGE_FROM_CASTER: return c.held?.source === ev.actor.id;
+    // The crowd controls (SAE l.1223–1240): an event with damage; the aura's own spell's damage at its apply (its duration still the
+    // maximum: "called from spellcast") breaks nothing.
+    case 5: case AURA.MOD_FEAR: case 12: case 26: {
+      if (!ev.damage) return false;
+      const held = c.held;
+      if (!held) throw new Error(`aura ${c.spell}: a crowd control as a sheet's passive is not built`);
+      if (ev.spell?.id === c.spell && held.until - ev.at === held.max) return false;
+      return true;
+    }
     case AURA.PROC_TRIGGER_SPELL: case PROC_TRIGGER_SPELL_WITH_VALUE:
       checkExtraAttacks(c.spell, e);
       return true;
@@ -488,7 +500,7 @@ function defaultProc(world: World, c: Candidate, e: EffectData, ev: ProcEvent): 
       const target = c.holder === ev.actor ? ev.target : ev.actor;
       if (!target) return;
       const info = spellInfo(c.spell);
-      if (isImmuneToDamage(world, target, info)) { emit(world, { e: "miss", source: c.holder.id, unit: target.id, spell: c.spell, outcome: "immune" }); return; }
+      if (isImmuneToDamage(world, target, info, c.holder)) { emit(world, { e: "miss", source: c.holder.id, unit: target.id, spell: c.spell, outcome: "immune" }); return; }
       procTriggerDamage(world, c.holder, target, info, e.i, callOf(world, c, ev).amount(e.i), ev.at);
       return;
     }
@@ -521,6 +533,14 @@ function defaultProc(world: World, c: Candidate, e: EffectData, ev: ProcEvent): 
       }
       // The heal at the holder with the value, by this aura effect, the aura's caster the original caster (l.7089).
       castTriggered(world, c.holder, c.holder, PRAYER_OF_MENDING_HEAL, ev.at, { amounts: { 0: value }, triggeredBy: c.spell, originalCaster: held.source, byAura: { holder: c.holder, held, effect: e.i } });
+      return;
+    }
+    // HandleBreakableCCAuraProc (SAE l.6925–6933): the amount less the damage; at 0 or below the aura goes (RemoveAura: AURA_REMOVE_BY_DEFAULT).
+    case 5: case AURA.MOD_FEAR: case 12: case 26: {
+      const held = c.held!;
+      const left = callOf(world, c, ev).amount(e.i) - ev.damage!;
+      if (left <= 0) removeAuraEntry(world, c.holder, held, "default", ev.at);
+      else held.amounts = { ...held.amounts, [e.i]: left };
       return;
     }
     default:
@@ -874,9 +894,53 @@ export function canMeet(entry: ProcEntry, flags: number, spells: readonly SpellI
  * - Revitalized 71584 (S7a2 Task 14, positive; Purified Lunar Dust 71585's trigger): MOD_POWER_REGEN 85 +304 at TARGET_UNIT_CASTER 1
  *   (85 is not in the aura switch, SI l.3113–3260; SpellInfo.cpp names it only in the food and drink check, l.2104), Attributes 0, no
  *   Mechanic; no spell_custom_attr row (checked 6 Dec 2026).
+ * - Psychic Scream 10890 (charmed runners Task 8, negative): MOD_FEAR 7 and MOD_INCREASE_SPEED 31 at TARGET_SRC_CASTER 22 /
+ *   TARGET_UNIT_SRC_AREA_ENEMY 15; MOD_FEAR is negative in the aura switch (SI l.3171–3179), and 15 is not an ally target here, so
+ *   isPositiveSpell gives the same answer. Attributes 0x50000 (no AURA_IS_DEBUFF), Mechanic 5 (fleeing); no spell_custom_attr row in
+ *   .pb-build/data/sql/base/db_world/spell_custom_attr.sql (checked 7 Dec 2026).
+ * - The charm table's spells (charmed runners Task 11, negative) [Fable, 7 Dec 2026, Checkpoint A]: Wrath 48461, Mind Blast 48127 and Shadow
+ *   Word: Death 48158 (SCHOOL_DAMAGE 2 alone: never positive, SI l.3093–3106, the loop reads effIndex, so `only` stays true), Moonfire 48463
+ *   and Holy Fire 48135 (the same, and PERIODIC_DAMAGE 3 at TARGET_UNIT_TARGET_ENEMY 6: not at the caster, SI l.3180–3184, so the target decides, a non-positive one, l.3248–3249, l.3274–3291),
+ *   Shadow Word: Pain 48125 (PERIODIC_DAMAGE at 6), Holy Nova 48078 (SCHOOL_DAMAGE at 22/15), Hammer of Justice 10308 and Shackle Undead 10955
+ *   (a single MOD_STUN 12, SI l.3163–3165), Turn Evil 10326 (MOD_FEAR 7, l.3171–3179; MOD_INCREASE_SPEED 31 at 6). Attributes 0x10000,
+ *   0x50000, 0x40010000, 0x40110000 (no AURA_IS_DEBUFF 0x04000000); Mechanics none, 12 (stun), 20 (shackle), 23 (turn), none of them
+ *   MECHANIC_IMMUNE_SHIELD (l.3063–3069); no spell_custom_attr row (.pb-build/data/sql/base/db_world/spell_custom_attr.sql, checked 7 Dec 2026).
+ *   Entangling Roots 53308 (negative): MOD_ROOT 26 (SI l.3171–3179) and PERIODIC_DAMAGE 3 at TARGET_UNIT_TARGET_ENEMY 6; Attributes
+ *   0x40010000, Mechanic 7 (root); no spell_custom_attr row.
+ *   Holy Nova's heal 48076 (positive; spell_linked_spell 48078 → 48076, type 0): HEAL 10 at TARGET_UNIT_PARTY_CASTER 20, always positive
+ *   (SI l.3080–3086); Attributes 0x10000, no Mechanic; no spell_custom_attr row.
+ *   The school immunities (charmed runners Task 11): Ice Block 45438 (positive): Mechanic 29 MECHANIC_IMMUNE_SHIELD makes every effect
+ *   positive (SI l.3063–3069) before the aura switch; its MOD_STUN and two SCHOOL_IMMUNITY effects at TARGET_UNIT_CASTER 1 (ally targets here,
+ *   the same answer); Attributes 0x50000. Cyclone 33786 (negative): MOD_STUN 12 at effect 0 with effects 1 and 2 present (SI l.3163–3165:
+ *   no answer), SCHOOL_IMMUNITY 39 and MOD_HEALING_PCT 118 −100 (negative below 0, l.3121–3128), all at TARGET_UNIT_TARGET_ENEMY 6
+ *   (non-positive, l.3248–3249); Attributes 0x10000, Mechanic 18 (banish). Hypothermia 41425 (negative): SPELL_ATTR0_AURA_IS_DEBUFF
+ *   (Attributes 0x24000000, SI l.3059–3061). No spell_custom_attr row for the three (spell_custom_attr.sql and the updates, checked 7 Dec 2026).
+ *   Dominate Mind's scale aura 73261 (positive; Ice Block's purge reads every held aura's positivity, auras.ts purgeNegative): MOD_SCALE 61 at
+ *   TARGET_UNIT_CASTER 1 (cast by the charmed target on itself, boss_lady_deathwhisper.cpp l.654), not in the aura switch; Attributes 0x100,
+ *   no Mechanic; no spell_custom_attr row (checked 7 Dec 2026).
+ *   Shadow Word: Death's backlash 32409 (negative; spell_pri_shadow_word_death, PRI l.855–875): PERIODIC_DAMAGE 3 at TARGET_UNIT_CASTER 1,
+ *   negative at the caster (SI l.3180–3183, isPositiveSpell's rule); Attributes 0x200000, no Mechanic; no spell_custom_attr row (checked
+ *   7 Dec 2026).
+ *   Flamestrike 42926 (negative): SCHOOL_DAMAGE 2 at TARGET_UNIT_DEST_AREA_ENEMY 16 and PERSISTENT_AREA_AURA 27 at TARGET_DEST_DYNOBJ_ENEMY 28,
+ *   both non-positive targets (_IsPositiveTarget SI l.3274–3290); Attributes 0x10000, no Mechanic; no spell_custom_attr row (checked 7 Dec 2026).
+ *   Cone of Cold 42931 (negative): MOD_DECREASE_SPEED 33, SCHOOL_DAMAGE 2 and MOD_HEALING_PCT 118 (misc 127, amount 0) at
+ *   TARGET_UNIT_CONE_ENEMY_104, a non-positive target (_IsPositiveTarget SI l.3274–3290); Attributes 0x10000, no Mechanic; no spell_custom_attr
+ *   row (checked 7 Dec 2026).
+ *   Arcane Blast 42897 (negative): SCHOOL_DAMAGE 2 at TARGET_UNIT_TARGET_ENEMY 6 (the school-damage case, SI l.3091–3105, and the target,
+ *   l.3274–3290), and TRIGGER_SPELL 64 at the caster whose trigger 36032 is negative (l.3250–3255). Its debuff 36032 (negative):
+ *   SPELL_ATTR0_AURA_IS_DEBUFF (Attributes 0x04040000, SI l.3059–3061). No spell_custom_attr row for either (checked 7 Dec 2026).
+ *   Hand of Protection 10278 (positive): Mechanic 29 MECHANIC_IMMUNE_SHIELD makes every effect positive (SI l.3063–3069), before its
+ *   SCHOOL_IMMUNITY 39 and MOD_PACIFY 25 at TARGET_UNIT_TARGET_RAID 57; Attributes 0x50000, no AURA_IS_DEBUFF; no spell_custom_attr row
+ *   (checked 7 Dec 2026).
+ *   The bots' crowd controls as module auras (charmed runners, Fable 7 Dec 2026: a control outlasts the charm and a healer's HasAuraToDispel
+ *   asks its positivity; healTarget.ts positiveOn, from the module casts' export): Polymorph 12826, Hex 51514, Fear 6215 and Blind 2094
+ *   (negative): every effect at TARGET_UNIT_TARGET_ENEMY 6, a non-positive target (_IsPositiveTarget SI l.3274–3290); Attributes 0x40110000,
+ *   0x40110000, 0x40010000, 0x40110010 (no AURA_IS_DEBUFF 0x04000000); Mechanic 17, 17, 5, 2 (Spell.dbc field 3, read 7 Dec 2026), none
+ *   MECHANIC_IMMUNE_SHIELD 29 (l.3063–3069); no spell_custom_attr row (spell_custom_attr.sql and the updates, checked 7 Dec 2026). Cyclone
+ *   33786 is above.
  * Tasks that add spells check them and add them here.
  */
-export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 42873, 55360, 55362, 12536, 48108, 22959, 29077, 44450, 67545, 70753, 71601, 71600, 71605, 12654, 12051, 49930, 48982,
+export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 51514, 6215, 2094, 41425, 73261, 32409, 42926, 42931, 42897, 36032, 10278, 10890, 53308, 48076, 48461, 48127, 48158, 48463, 48135, 48125, 48078, 10308, 10955, 10326, 42833, 42891, 42859, 42873, 55360, 55362, 12536, 48108, 22959, 29077, 44450, 67545, 70753, 71601, 71600, 71605, 12654, 12051, 49930, 48982,
   49921, 49909, 55078, 55095, 58578, 55262, 49924, 45470, 49941, 65658, 49938, 52212,
   56815, 56222, 56817, 71229, 55233, 48792, 48263, 61261, 64859, 47528, 45529, 47804, 70654, 47568, 50842, 43044, 71575, 49895, 47632,
   48378, 48441, 48443, 48451, 33778, 64372, 18562, 29166, 50464, 53251, 48447, 48445, 17116, 22812, 50411, 2782, 16870, 16886, 48504, 48503, 48542, 48543, 70691, 71184, 71610, 67696, 55382,
@@ -912,6 +976,10 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 428
   50401, 51714, 53365,
   // S12a2 Task 7: Advantage 70657 (e0 MOD_DAMAGE_PERCENT_DONE 79 +3 of misc 127 and e1 DUMMY at TARGET_UNIT_CASTER 1 [I: as read]: positive).
   70657,
+  // Charmed runners Task 4: Tree of Life 33891 cast back after a charm (e0 MOD_SHAPESHIFT 36 of form 2, e1 MECHANIC_IMMUNITY 77 of
+  // MECHANIC_POLYMORPH 17 (not among SI l.3195–3204's non-positive immunities), both at TARGET_UNIT_CASTER 1; attributes 0x50010, no
+  // AURA_IS_DEBUFF, read from the export): positive.
+  33891,
   // S12a2 Task 8: Indomitable 71227 (e0 MOD_STAT 29 of strength +73 at TARGET_UNIT_CASTER 1, Attributes 0, no Mechanic [I: as read]: positive).
   71227,
   // S12a2 Task 9: Paragon 67708 and 67703 (e0 MOD_STAT 29 of strength or agility +450 at TARGET_UNIT_CASTER 1, Attributes 0x50000, no
@@ -998,7 +1066,20 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([42833, 42891, 42859, 428
   // 0x10000), Earth and Moon 60433 (e0 MOD_DAMAGE_PERCENT_TAKEN 87 at 6; attributes 0x800000). None of the auras is in _IsPositiveEffect's
   // switch (SI l.3117–3236), no Mechanic, no stealth: _IsPositiveTarget(6) is false (SI l.3280): negative. No spell_custom_attr row
   // (.pb-build data/sql/base/db_world/spell_custom_attr.sql, read 7 Dec 2026).
-  17800, 770, 60433]);
+  17800, 770, 60433,
+  // The silence primitive [Fable, 7 Dec 2026]: CheckCast reads a triggering aura's positivity for a triggered spell with a PreventionType
+  // (S l.6267–6268), as a silenced priest's Divine Aegis 47753 meets it. The talent Divine Aegis 47515 (attributes 0x1C0, PASSIVE; e0
+  // APPLY_AURA DUMMY at TARGET_UNIT_CASTER 1): an ally target only, no AURA_IS_DEBUFF: positive. No spell_custom_attr row (read 7 Dec 2026).
+  47515,
+  // The seal Seal of Vengeance 31801 (attributes 0x50000; e0 DUMMY, e1 240 MOD_EXPERTISE, e2 DUMMY, all at TARGET_UNIT_CASTER 1): positive, as a
+  // silenced paladin's seal procs meet it. No spell_custom_attr row (read 7 Dec 2026).
+  31801,
+  // The kits' and the models' passive PROC_TRIGGER_SPELL auras whose triggered spell is of PreventionType SILENCE (a silenced holder's proc reads
+  // the aura's positivity, S l.6267–6268): Arcane Concentration 12577, Elemental Focus 16164, Omen of Clarity 16864, Vindication 26016, Light's
+  // Grace 31836, Eradication 47197, Borrowed Time 52800, Shield of the Templar 53711, Rime 59057, Nature's Grace 61346, the Icecrown 25 caster
+  // trinket's 71602. Each holds only APPLY_AURA effects at TARGET_UNIT_CASTER 1 and no AURA_IS_DEBUFF: positive. No spell_custom_attr row (read
+  // 7 Dec 2026). Found by scanning every exported record's trigger.
+  12577, 16164, 16864, 26016, 31836, 47197, 52800, 53711, 59057, 61346, 71602]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).
@@ -1022,11 +1103,14 @@ const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 5, 18, 20, 21, 22, 27, 29,
  * POSITIVE_AT_TARGET; any other spell is an error. Every spell checked before S3a targets 1 or an enemy target, so its answer is
  * the one it had (tests/engine-druid-targets.test.ts).
  */
-export function isPositiveSpell(spell: SpellInfo): boolean {
+export function isPositiveSpell(spell: { id: number; attributes: number; effects: readonly { effect: number; aura: number; target: number; targetB: number }[] }): boolean {
   if (!POSITIVITY_CHECKED.has(spell.id)) throw new Error(`spell ${spell.id}: its positivity (SpellInfo::_IsPositiveEffect SI l.3057–3262) is not checked; check it and add it to procs.ts POSITIVITY_CHECKED`);
   // SPELL_ATTR0_AURA_IS_DEBUFF: never positive (_IsPositiveEffect SI l.3059–3061; S6a Task 10: Ardent Defender's 66233 on himself). Every spell
   // checked before had it only with enemy targets, so its answer is the one it had.
   if (spell.attributes & 0x04000000) return false;
+  // A PERIODIC_DAMAGE aura at TARGET_UNIT_CASTER: negative ("part of negative spell if casted at self", SI l.3180–3183; charmed runners Task 11:
+  // Shadow Word: Death's backlash 32409). No spell checked before has one, so their answers stay.
+  if (spell.effects.some((e) => e.effect === EFFECT.APPLY_AURA && e.aura === AURA.PERIODIC_DAMAGE && e.target === 1)) return false;
   return POSITIVE_AT_TARGET.has(spell.id) || spell.effects.every((e) => ALLY_TARGETS.has(e.target) && (e.targetB === 0 || ALLY_TARGETS.has(e.targetB)));
 }
 
@@ -1159,7 +1243,7 @@ export function procPeriodic(world: World, caster: Unit, holder: Unit, spell: Sp
  * - the spell type DAMAGE for damage, else none (no spell, U l.6613–6617).
  * No spell: the school is the weapon's.
  */
-export function procMelee(world: World, attacker: Unit, victim: Unit, hand: 0 | 1, r: { outcome: string; damage: number; blocked: number; fullBlock?: boolean; absorbed?: number }, school: number, at: number): void {
+export function procMelee(world: World, attacker: Unit, victim: Unit, hand: 0 | 1, r: { outcome: string; damage: number; blocked: number; fullBlock?: boolean; absorbed?: number; immune?: true }, school: number, at: number): void {
   const hitMask = meleeHitMask(r);
   const base = { actor: attacker, target: victim, spellTypeMask: r.damage > 0 ? TYPE.DAMAGE : 0, phase: PHASE.HIT, hitMask, spell: null, school, cast: null, damage: r.damage, hand, at };
   raise(world, { ...base, typeMask: P.DONE_MELEE_AUTO_ATTACK | (hand ? P.DONE_OFFHAND_ATTACK : P.DONE_MAINHAND_ATTACK) },
@@ -1177,16 +1261,16 @@ export function procMelee(world: World, attacker: Unit, victim: Unit, hand: 0 | 
  * - a MODELS attacker (a charmed bot of the models, bots.ts) has none: its procs are its [I] figure's, as on every model hit
  *   (combat.ts dealDamage runs no attacker procs for a model), so its sheet's passives (a rogue's Blade Twisting 31126) are
  *   not raised. An open point (runner.ts, S2c1);
- * - bots.ts's charmed hit (`opts.charmedStandIn`, combat.ts strike) raises no attacker side either, a runner's included: the hit is a
- *   stand-in (MODELS[role].dps × 3 s), not his own swing, so his procs (a paladin's 26016, 31801, 53585, 64571) are not raised
- *   [Fable, 6 Dec 2026, S6c1 Q3 answer B], a recorded deviation. AzerothCore's charmed player swings itself (SimpleCharmedAI,
- *   UnitAI.cpp l.471–493: AttackStart only), with its procs: the later stage "charmed runners". Only that call site is exempt.
+ * - bots.ts's charmed hit (`opts.charmedStandIn`, combat.ts strike) is a charmed model's only (CHARMED_STRIKE × the charm's +200 %): no
+ *   attacker side [Fable, 6 Dec 2026, S6c1 Q3 answer B]. A charmed runner plays Player::UpdateCharmedAI (charmAi.ts, PU l.1977–2194) with
+ *   his own swing and its procs, so a stand-in hit from a runner unit is an error (charmed runners Task 12).
  */
 export function procModelMelee(world: World, attacker: Unit, victim: Unit, r: { damage: number; absorbed: number; crit?: boolean }, at: number, opts: HitOpts = {}): void {
   if (!canProc(victim)) return;
   const done = P.DONE_MELEE_AUTO_ATTACK | P.DONE_MAINHAND_ATTACK;
   // A MODELS player (a charmed bot) raises no attacker side; a runner unit or a creature does, and its done procs are not built.
   if (opts.charmedStandIn && attacker.kind !== "player") throw new Error(`${attacker.name}: a charmed stand-in hit from a creature`);
+  if (opts.charmedStandIn && casterState(attacker)) throw new Error(`${attacker.name}: a runner unit never strikes through the charmed stand-in (charmAi.ts)`);
   const actorSide = !opts.charmedStandIn && (attacker.kind !== "player" || casterState(attacker) !== undefined);
   const actor = actorSide ? candidatesOf(world, attacker).find((c) => (c.entry.procFlags || c.record.procFlags) & done) : undefined;
   if (actor) throw new Error(`${attacker.name} holds the proc aura ${actor.spell}: the attacker's procs of a model's melee hit are not built`);
@@ -1246,7 +1330,9 @@ export function eventSpell(c: ProcCall): SpellInfo {
  * A white swing's DamageInfo hit mask (U l.115–180): BLOCK, FULL_BLOCK, ABSORB, then MISS, DODGE or PARRY, else CRITICAL or NORMAL unless a
  * full block or a full absorb nullifies it (l.150–151).
  */
-export function meleeHitMask(r: { outcome: string; damage: number; blocked: number; fullBlock?: boolean; absorbed?: number }): number {
+export function meleeHitMask(r: { outcome: string; damage: number; blocked: number; fullBlock?: boolean; absorbed?: number; immune?: true }): number {
+  // An immune swing (melee.ts SwingResult.immune): VICTIMSTATE_IS_IMMUNE gives IMMUNE (U l.130–132), its hitOutCome MELEE_HIT_EVADE EVADE (l.162–164).
+  if (r.immune) return HIT.IMMUNE | HIT.EVADE;
   const fullAbsorb = !!r.absorbed && r.damage === 0;
   return (r.blocked ? HIT.BLOCK : 0) | (r.fullBlock ? HIT.FULL_BLOCK : 0) | (r.absorbed ? HIT.ABSORB : 0) | (r.outcome === "miss" ? HIT.MISS : r.outcome === "dodge" ? HIT.DODGE : r.outcome === "parry" ? HIT.PARRY
     : r.fullBlock || fullAbsorb ? 0 : r.outcome === "crit" ? HIT.CRITICAL : HIT.NORMAL);

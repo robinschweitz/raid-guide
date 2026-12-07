@@ -6,19 +6,21 @@
 import type { Aura, Periodic, Unit, World } from "../types.ts";
 import { emit } from "../world.ts";
 import { unitRng, type Rng } from "../rng.ts";
-import { removeAuraEntry } from "../combat.ts";
+import { evaluateSuppressed, removeAuraEntry } from "../combat.ts";
 import { silenceApplied } from "../creature.ts";
-import { ATTR, AURA_EFFECTS, auraLinksOf, EFFECT, firstRankOf, hasAttr, procOf, recordOf, scriptNamesOf, spellInfo, type EffectData, type SpellInfo } from "./data.ts";
+import { ATTR, AURA_EFFECTS, auraLinksOf, ccDamageCap, EFFECT, firstRankOf, hasAttr, isModuleCast, isModuleSpell, isProviderDebuff, moduleSpellInfo, procOf, recordHasAttr, recordOf, scriptNamesOf, spellInfo, type EffectData, type SpellInfo } from "./data.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "./spellSpecific.ts";
-import { applyModF, auraEffectsOf, auraKey, AURA, isAffected, OP, type AuraEffectView, type CastContext } from "./mods.ts";
+import { diminishedDuration } from "./diminishing.ts";
+import { applyModF, auraEffectsOf, auraKey, AURA, isAffected, MODELLED_CONTROL, OP, type AuraEffectView, type CastContext } from "./mods.ts";
 import { critDoneChance } from "./rolls.ts";
 import { castSpeedOf, damageDone, effectValue } from "./damage.ts";
 import { healingDone } from "./heal.ts";
-import { auraHooks, auraScripts, inScript, type RemoveMode } from "./hooks.ts";
+import { auraHooks, auraScripts, castHooks, inScript, type RemoveMode } from "./hooks.ts";
 import { casterState } from "./state.ts";
 import { convertRunesByAura } from "./runes.ts";
 import { feignDeathApplied } from "./feignDeath.ts";
 import { canStackWith, checkSpellGroupStackRules, STACK_RULE } from "./stacking.ts";
+import { isPositiveSpell } from "./procs.ts";
 
 const f = Math.fround;
 
@@ -41,6 +43,8 @@ export interface ApplyOptions {
    * effects only holds those (Aura.effects; BuildEffectMaskForOwner SA l.242–282). cast.ts passes it for a channel only (S7a2 Task 1).
    */
   mask?: number;
+  /** Diminishing returns at a player (spells/diminishing.ts diminishHit): the max duration and duration become the capped, diminished one (S l.3268–3324). */
+  diminish?: { mod: number; limit: number };
 }
 
 /**
@@ -148,6 +152,8 @@ export function auraDurations(caster: Unit, spell: SpellInfo, ctx?: CastContext,
   return { max, duration: glyph ? 0 : max };
 }
 
+/** MOD_CONFUSE 5, MOD_FEAR 7, MOD_STUN 12, MOD_ROOT 26, TRANSFORM 56: the crowd controls damage breaks (SAE l.490–495, l.1222–1227). */
+export const BREAKABLE_CC: ReadonlySet<number> = new Set([5, 7, 12, 26, 56]);
 /** SPELL_AURA_MOD_SILENCE, SPELL_AURA_FEIGN_DEATH, SPELL_AURA_MOD_DISARM (SAD l.90, l.129, l.130). */
 const MOD_SILENCE = 27, FEIGN_DEATH = 66, MOD_DISARM = 67;
 /** SPELL_AURA_PERIODIC_MANA_LEECH 64 (SAD l.127): Viper Sting 3034 (S8a2 Task 15), cast.ts tick. */
@@ -162,15 +168,22 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   const auraBits = spell.effects.reduce((m, e) => (AURA_EFFECTS.has(e.effect) ? m | (1 << e.i) : m), 0);
   const effectMask = opts.mask !== undefined && (opts.mask & auraBits) !== auraBits ? opts.mask & auraBits : undefined;
   if (effectMask === 0) throw new Error(`spell ${spell.id}: an aura on ${target.name} with none of its effects in the mask`);
-  // A stun that lands (MOD_STUN 12: Holy Wrath's at a unit not immune to it; S6a Task 7): a stunned unit's AI, swings and casts are not built.
-  if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === 12)) throw new Error(`spell ${spell.id}: a stun on ${target.name} (MOD_STUN, UNIT_STATE_STUNNED) is not built`);
+  // A stun that lands (MOD_STUN 12: Holy Wrath's at a unit not immune to it; S6a Task 7): a stunned creature's AI, swings and casts are not
+  // built; a player's are (cast.ts stunOrRootHeld; charmed runners Task 11). A root (MOD_ROOT 26) the same.
+  if (target.kind !== "player" && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && (e.aura === AURA.MOD_STUN || e.aura === AURA.MOD_ROOT)))
+    throw new Error(`spell ${spell.id}: a stun or root on ${target.name} (a ${target.kind}: MOD_STUN or MOD_ROOT, UNIT_STATE_STUNNED or _ROOT) is not built`);
   if (casterAuras.some((x) => x.aura === PERIODIC_HASTE && isAffected(spell, x.family, x.classMask)))
     throw new Error(`spell ${spell.id}: the PERIODIC_HASTE aura (S l.3308, SAE l.650) is not built in the runner`);
   // SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC: the duration (S l.3307–3309) and each amplitude (SAE l.645–653) times
   // UNIT_MOD_CAST_SPEED, as int32.
   const speed = hasAttr(spell, ATTR.HASTE_AFFECTS_PERIODIC) ? castSpeedOf(caster) : undefined;
 
-  const { max: maxDuration, duration } = auraDurations(caster, spell, ctx, casterAuras);
+  let { max: maxDuration, duration } = auraDurations(caster, spell, ctx, casterAuras);
+  // Diminishing returns (S l.3268–3324): ApplyDiminishingToDuration on the max duration, which becomes both (SetMaxDuration, SetDuration).
+  if (opts.diminish) {
+    if (maxDuration !== duration) throw new Error(`spell ${spell.id}: diminishing returns on an aura whose duration differs from its max (haste) is not built`);
+    maxDuration = duration = diminishedDuration(maxDuration, opts.diminish);
+  }
 
   let index = target.auras.findIndex((a) => a.spell === spell.id && a.source === caster.id);
   if (index >= 0 && target.auras[index]!.until <= at) {
@@ -239,6 +252,11 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
       // HandleAuraModDisarm (SAE l.3098–3165; S8a2 Task 15, Chimera Shot - Scorpid 53359) [Q 8]: the trained bosses are immune to MECHANIC_DISARM
       // (their creature_immunities, immunity.ts: the hit is SPELL_MISS_IMMUNE before any aura); one landing on another unit is not built.
       if (AURA_EFFECTS.has(e.effect) && e.aura === MOD_DISARM) throw new Error(`spell ${spell.id}: a disarm (HandleAuraModDisarm SAE l.3098–3165) landing on ${target.name} is not built [Q 8]`);
+      // HandleAuraModSchoolImmunity's apply (SAE l.4012–4065; charmed runners Task 11): schoolImmunityApplied.
+      if (AURA_EFFECTS.has(e.effect) && e.aura === AURA.SCHOOL_IMMUNITY) schoolImmunityApplied(world, target, held, spell, e, at);
+      // HandleAuraModStun's and HandleModConfuse's apply (SAE l.3664–3666, l.3642–3644): EvaluateSuppressed of a player's references on the
+      // creatures' lists (combat.ts evaluateSuppressed).
+      if (AURA_EFFECTS.has(e.effect) && (e.aura === AURA.MOD_STUN || e.aura === AURA.MOD_CONFUSE) && target.kind === "player") evaluateSuppressed(world, target);
       for (const name of scriptNamesOf(spell.id)) {
         const hook = auraScripts[name]?.afterApply?.[e.i];
         if (hook) inScript(name, () => hook(world, target, held, at));
@@ -265,6 +283,66 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
 
 /** AURA_INTERRUPT_FLAG_TAKE_DAMAGE, _CAST, _MOVE, _SPELL_ATTACK (SpellDefines.h l.52–64). */
 export const AURA_INTERRUPT = { TAKE_DAMAGE: 0x2, CAST: 0x4, MOVE: 0x8, SPELL_ATTACK: 0x2000 } as const;
+/** AURA_INTERRUPT_FLAG_IMMUNE_OR_LOST_SELECTION (SpellDefines.h l.71). */
+const IMMUNE_OR_LOST_SELECTION = 0x00100000;
+/** SPELL_ATTR1_IMMUNITY_PURGES_EFFECT (SD l.422), SPELL_ATTR2_FAIL_ON_ALL_TARGETS_IMMUNE (SD l.465), SPELL_ATTR0_NO_IMMUNITIES (SD l.399). */
+const PURGES_EFFECT = { ex: 1, bit: 0x00008000 }, FAIL_ON_ALL_TARGETS_IMMUNE = { ex: 2, bit: 0x00200000 }, NO_IMMUNITIES = { ex: 0, bit: 0x20000000 };
+
+/**
+ * AuraEffect::HandleAuraModSchoolImmunity's REAL apply (SAE l.4012–4065) of effect `e` (its misc the school mask) of a new aura on a player
+ * (charmed runners Task 11: Ice Block 45438, Cyclone 33786; on a creature it is immunity.ts templateOf's error):
+ * - ApplySpellImmune(IMMUNITY_SCHOOL, misc) (l.4019): immunity.ts reads the held aura (schoolImmunitiesOf);
+ * - EvaluateSuppressed (l.4021–4022): combat.ts evaluateSuppressed;
+ * - MECHANIC_BANISH (l.4024–4040, Cyclone): UNIT_STATE_ISOLATED, which no game code here reads (only ArenaSpectator.cpp l.98): not modelled;
+ * - misc SPELL_SCHOOL_MASK_NORMAL (l.4042–4043), or SPELL_ATTR1_IMMUNITY_PURGES_EFFECT with SPELL_ATTR2_FAIL_ON_ALL_TARGETS_IMMUNE
+ *   (l.4046–4048): RemoveAurasWithInterruptFlags(AURA_INTERRUPT_FLAG_IMMUNE_OR_LOST_SELECTION);
+ * - a positive spell with SPELL_ATTR1_IMMUNITY_PURGES_EFFECT (l.4051–4065): purgeNegative with the misc.
+ */
+function schoolImmunityApplied(world: World, holder: Unit, held: Aura, spell: SpellInfo, e: EffectData, at: number): void {
+  if (holder.kind !== "player") throw new Error(`spell ${spell.id}: a school immunity on the ${holder.kind} ${holder.name} is not built`);
+  evaluateSuppressed(world, holder);
+  if (e.misc === 1 || (hasAttr(spell, PURGES_EFFECT) && hasAttr(spell, FAIL_ON_ALL_TARGETS_IMMUNE))) removeAurasWithInterruptFlags(world, holder, IMMUNE_OR_LOST_SELECTION, at);
+  if (hasAttr(spell, PURGES_EFFECT) && isPositiveSpell(spell)) purgeNegative(world, holder, held, e.misc, at);
+}
+
+/**
+ * The purge of HandleAuraModSchoolImmunity (SAE l.4051–4065): every applied aura but the immunity's own whose spell's school mask meets
+ * `misc`, that CanDispelAura allows (SI l.1384–1395: not passive, not SPELL_ATTR0_NO_IMMUNITIES: Dominate Mind 71289 stays) and whose
+ * application is negative, goes (RemoveAura, AURA_REMOVE_BY_DEFAULT), in the held order. The application's positivity (AuraApplication::
+ * _InitFlags SA l.124–159):
+ * - a runner aura: SpellInfo::IsPositive of its spell (procs.ts isPositiveSpell) [I]: _InitFlags reads the effects of the holder's mask, any
+ *   negative one for a self or hostile caster, any positive one for a friendly caster; the two differ only for a spell of mixed effects;
+ * - a model aura with a record: a provider's raid buff, cast by a friend, positive; a provider debuff on a player is an error;
+ * - a boss module's damage spell's aura: negative (every module damage spell targets the enemy, procs.ts procModuleHit);
+ * - a module cast's aura (its attributes not exported) and a modelled crowd control (MODELLED_CONTROL: no record): not built, an error.
+ */
+function purgeNegative(world: World, holder: Unit, immunity: Aura, misc: number, at: number): void {
+  for (const a of [...holder.auras]) {
+    if (a === immunity || !holder.auras.includes(a)) continue;
+    let school: number, kept: boolean, negative: boolean;
+    const record = recordOf(a.spell);
+    if (record) {
+      school = record.school;
+      kept = recordHasAttr(record, ATTR.PASSIVE) || recordHasAttr(record, NO_IMMUNITIES);
+      if (a.since !== undefined) negative = !kept && (school & misc) !== 0 && !isPositiveSpell(spellInfo(a.spell));
+      else {
+        if (isProviderDebuff(a.spell)) throw new Error(`${holder.name}: the provider debuff ${a.spell} on a player at a school immunity's purge is not built`);
+        negative = false;
+      }
+    } else if (isModuleSpell(a.spell)) {
+      const info = moduleSpellInfo(a.spell);
+      school = info.school;
+      kept = hasAttr(info, ATTR.PASSIVE) || hasAttr(info, NO_IMMUNITIES);
+      negative = true;
+    } else {
+      const what = isModuleCast(a.spell) ? "a module cast's aura (its attributes are not exported)" : MODELLED_CONTROL[a.spell] !== undefined ? "a modelled crowd control (no record)" : "an aura without a record";
+      throw new Error(`${holder.name}: the purge of a school immunity (SAE l.4051–4065) over ${what} ${a.spell} is not built`);
+    }
+    if ((school & misc) === 0 || kept || !negative) continue;
+    removeAuraEntry(world, holder, a, "default", at);
+  }
+}
+
 /**
  * Unit::RemoveAurasWithInterruptFlags (U l.5249–5266) for the runner's auras: each held aura whose AuraInterruptFlags meet `flags` goes
  * (RemoveAura, AURA_REMOVE_BY_DEFAULT). Its channel part (l.5268–5279) is the runner's own (the cast and movement cancels). Callers (S8a2
@@ -360,6 +438,18 @@ function calculateAmounts(world: World, caster: Unit, target: Unit, spell: Spell
   const periodic = spell.effects.filter((e) => e.effect === EFFECT.APPLY_AURA && PERIODIC_KINDS.has(e.aura) && inEffects(held, e));
   const values: Record<number, number> = {};
   for (const e of spell.effects) if (AURA_EFFECTS.has(e.effect) && e.aura && inEffects(held, e)) values[e.i] = effectValue(caster, spell, e, rng, ctx, amounts?.[e.i]);
+  // The crowd controls' amount (CalculateAmount SAE l.488–522; charmed runners Task 8 [Fable, 7 Dec 2026, Q2]): only for a spell with
+  // ProcFlags and no PROC_TRIGGER_SPELL aura (l.499), the damage that breaks it (ccDamageCap); a stun or root without proc flags keeps its
+  // own amount and is no proc candidate: damage does not break it. The caster's OVERRIDE_CLASS_SCRIPTS 7801 affecting the spell (the glyphs
+  // of Fear and Frost Nova, l.508–519) would raise it: not built (an error).
+  const record = recordOf(spell.id);
+  if (record?.procFlags && !spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.PROC_TRIGGER_SPELL))
+    for (const e of spell.effects) {
+      if (!AURA_EFFECTS.has(e.effect) || !BREAKABLE_CC.has(e.aura) || !inEffects(held, e)) continue;
+      if (casterAuras.some((x) => x.aura === AURA.OVERRIDE_CLASS_SCRIPTS && x.misc === 7801 && isAffected(spell, x.family, x.classMask)))
+        throw new Error(`spell ${spell.id}: ${caster.name}'s class script 7801 raising a crowd control's damage cap (SAE l.508–519) is not built`);
+      values[e.i] = ccDamageCap();
+    }
   // DoEffectCalcAmount (SAE l.578) of each script the aura loaded, after the default amount, before the stacks (l.580). A HoT's done
   // bonus comes before it (SAE l.566–569): its hook runs in periodicOf on the amount after healingDone (Wild Growth's SetTickHeal,
   // D l.2081–2087); a DoT's is not built; on a periodic energize (Innervate) the hook's result is the amount (periodicOf's generic
@@ -546,3 +636,6 @@ export function removeSpellMods(world: World, caster: Unit, ctx: CastContext, at
     dropCharge(world, caster, aura, "expire", at);
   }
 }
+
+// A boss script's runner aura (deathwhisper/script.ts applyDominateMind) reaches applyAura through the slot (hooks.ts castHooks).
+castHooks.applyAura = applyAura;

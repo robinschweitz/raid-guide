@@ -222,14 +222,16 @@ export function totalMultiplier(effects: readonly GroupedEffect[], addPct: (m: n
  * U l.4345 passes the other aura's own id to IsSpellMemberOfSpellGroup, but that goes through GetSpellSpellGroupMapBounds, which takes
  * GetFirstSpellInChain (SM l.728–743): a higher rank of a member is found, as in CheckSpellGroupStackRules. (The plan's "own-id quirk",
  * S5a1–S5a2 plan finding 2, does not hold; S5a2 Task 6 reports it.) "Itself" is skipped by spell, aura and misc: AzerothCore compares the
- * AuraEffect pointer; no provider spell has two effects of one aura type and misc (Task 6 Step 1's script).
+ * AuraEffect pointer; no provider spell has two effects of one aura type and misc (Task 6 Step 1's script). `byIdentity`: itself by the
+ * object, as the pointer compare, for held auras where one spell comes from several casters (two DKs' Frost Fever: the second is another
+ * AuraEffect and counts; charmed runners Task 7).
  */
-export function handlerGroupValue(effect: { spell: number; aura: number; misc: number }, others: readonly GroupedEffect[], checkMisc = false): number {
+export function handlerGroupValue(effect: { spell: number; aura: number; misc: number }, others: readonly GroupedEffect[], checkMisc = false, byIdentity = false): number {
   let val = 0;
   for (const g of groupsOf(effect.spell)) {
     if (groupRule(g) !== STACK_RULE.EXCLUSIVE_SAME_EFFECT) continue;
     for (const o of others) {
-      if (o.spell === effect.spell && o.aura === effect.aura && o.misc === effect.misc) continue;
+      if (byIdentity ? o === effect : o.spell === effect.spell && o.aura === effect.aura && o.misc === effect.misc) continue;
       if (o.aura !== effect.aura || (checkMisc && o.misc !== effect.misc) || !isMember(o.spell, g)) continue;
       if (Math.abs(val) < Math.abs(o.amount)) val = o.amount;
     }
@@ -242,12 +244,13 @@ export function handlerGroupValue(effect: { spell: number; aura: number; misc: n
  * MOD_CASTING_SPEED_NOT_STACK 65 and HASTE_SPELLS 216; HandleModCombatSpeedPct l.4806–4828 for MELEE_SLOW 193; HandleModMeleeSpeedPct
  * l.4840–4857 for MOD_MELEE_HASTE 138; HandleAuraModStat l.4237 by stat): one whose group value (handlerGroupValue over all those before
  * it, held or not, as GetAuraEffectsByType reads every aura of the type) is at least its amount by absolute value adds nothing; else the
- * group value's share is taken off (the applied effect of that amount leaves the list) and its own is added. `checkMisc` for MOD_STAT.
+ * group value's share is taken off (the applied effect of that amount leaves the list) and its own is added. `checkMisc` for MOD_STAT;
+ * `byIdentity` as handlerGroupValue's.
  */
-export function handlerApplied<T extends GroupedEffect>(effects: readonly T[], checkMisc = false): T[] {
+export function handlerApplied<T extends GroupedEffect>(effects: readonly T[], checkMisc = false, byIdentity = false): T[] {
   const applied: T[] = [];
   effects.forEach((e, n) => {
-    const v = handlerGroupValue(e, effects.slice(0, n), checkMisc);
+    const v = handlerGroupValue(e, effects.slice(0, n), checkMisc, byIdentity);
     if (v !== 0 && Math.abs(v) >= Math.abs(e.amount)) return;
     if (v !== 0) {
       const shares = (x: T) => groupsOf(e.spell).some((g) => groupRule(g) === STACK_RULE.EXCLUSIVE_SAME_EFFECT && isMember(x.spell, g));

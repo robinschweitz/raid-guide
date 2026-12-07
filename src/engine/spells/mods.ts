@@ -18,7 +18,7 @@ export const OP = {
 
 /** AuraType numbers the engine reads (SpellAuraDefines.h, SAD l.73–366): the runner, melee.ts and the character sheet. */
 export const AURA = {
-  PERIODIC_DAMAGE: 3, DUMMY: 4, MOD_ATTACKSPEED: 9, MOD_THREAT: 10, MOD_DAMAGE_DONE: 13, MOD_DAMAGE_TAKEN: 14, OBS_MOD_HEALTH: 20,
+  PERIODIC_DAMAGE: 3, DUMMY: 4, MOD_CONFUSE: 5, MOD_FEAR: 7, MOD_ATTACKSPEED: 9, MOD_STUN: 12, MOD_ROOT: 26, SCHOOL_IMMUNITY: 39, MOD_SCALE: 61, AOE_CHARM: 177, MOD_THREAT: 10, MOD_DAMAGE_DONE: 13, MOD_DAMAGE_TAKEN: 14, OBS_MOD_HEALTH: 20,
   OBS_MOD_POWER: 21, MOD_RESISTANCE: 22, PERIODIC_TRIGGER_SPELL: 23, MOD_STAT: 29, MOD_SKILL: 30, MOD_INCREASE_HEALTH: 34,
   MOD_INCREASE_ENERGY: 35, MOD_SHAPESHIFT: 36, PROC_TRIGGER_SPELL: 42, MOD_PARRY_PERCENT: 47, MOD_DODGE_PERCENT: 49, MOD_BLOCK_PERCENT: 51,
   MOD_WEAPON_CRIT_PERCENT: 52, MOD_HIT_CHANCE: 54, MOD_SPELL_HIT_CHANCE: 55, MOD_SPELL_CRIT_CHANCE: 57, MOD_DAMAGE_DONE_CREATURE: 59,
@@ -221,6 +221,59 @@ export const MODELLED_CONTROL: Readonly<Record<number, boolean>> = { 12826: true
  */
 export const isControlled = (unit: Unit): boolean =>
   unit.auras.some((a) => MODELLED_CONTROL[a.spell] === true) || auraEffectsOf(unit).some((e) => CONTROL_AURAS.has(e.aura));
+
+/**
+ * isControlled from the held auras alone (no sheet's passive aura stuns, confuses or fears): the modelled crowd controls and the runner auras
+ * (with `since`) of a control type. For the bots' every step (bots.ts; charmed runners Task 8: a feared runner does nothing).
+ */
+export const holdsControl = (unit: Unit): boolean =>
+  unit.auras.some((a) => MODELLED_CONTROL[a.spell] === true || (a.since !== undefined && recordControlOf(a.spell) !== null && recordOf(a.spell) !== undefined));
+
+/** A runner aura's control kind by its record's aura effects (a stun first, then a confuse, then a fear), kept per spell id (castable.ts asks at each cast). */
+const recordControl = new Map<number, "stun" | "confuse" | "flee" | null>();
+function recordControlOf(spell: number): "stun" | "confuse" | "flee" | null {
+  let kind = recordControl.get(spell);
+  if (kind === undefined) {
+    const types = (recordOf(spell)?.effects ?? []).filter((e) => AURA_EFFECTS.has(e.effect)).map((e) => e.aura);
+    kind = types.includes(12) ? "stun" : types.includes(5) ? "confuse" : types.includes(7) ? "flee" : MODELLED_CONTROL[spell] ? MODELLED_STATE[spell] ?? null : null;
+    recordControl.set(spell, kind);
+  }
+  return kind;
+}
+/** The modelled crowd controls' UNIT_STATE (MODELLED_CONTROL's list, its Spell.dbc auras). */
+const MODELLED_STATE: Readonly<Record<number, "stun" | "confuse" | "flee">> = { 12826: "confuse", 33786: "stun", 6215: "flee", 2094: "confuse" };
+/** AURA_INTERRUPT_FLAG_TAKE_DAMAGE (SpellDefines.h l.52). */
+const TAKE_DAMAGE = 0x2;
+/**
+ * The two aura tests of ThreatReference::ShouldBeSuppressed (TM l.129–132; charmed runners Task 11): Unit::HasAuraType(SPELL_AURA_MOD_CONFUSE)
+ * and HasBreakableByDamageAuraType(SPELL_AURA_MOD_STUN) (U l.957–965: a MOD_STUN aura whose AuraInterruptFlags hold TAKE_DAMAGE), from the held
+ * auras: those with a record by their aura effects, a modelled crowd control by MODELLED_STATE (its record not exported: none breaks on damage).
+ */
+export function holdsConfuseOrBreakableStun(unit: Unit): boolean {
+  for (const a of unit.auras) {
+    const record = recordOf(a.spell);
+    if (!record) { if (MODELLED_STATE[a.spell] === "confuse") return true; continue; }
+    for (const e of record.effects) {
+      if (!AURA_EFFECTS.has(e.effect)) continue;
+      if (e.aura === 5 || (e.aura === 12 && ((record.auraInterruptFlags ?? 0) & TAKE_DAMAGE) !== 0)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Which of UNIT_FLAG_STUNNED, _CONFUSED, _FLEEING the unit's held auras give, in CheckCasterAuras' order (S l.7182–7217: a stun first, then a
+ * confuse, then a fear), or null: holdsControl's auras (a runner aura's record, or a modelled one's MODELLED_STATE).
+ */
+export function controlStateOf(unit: Unit): "stun" | "confuse" | "flee" | null {
+  let state: "stun" | "confuse" | "flee" | null = null;
+  for (const a of unit.auras) {
+    const kind = a.since !== undefined ? recordControlOf(a.spell) : MODELLED_CONTROL[a.spell] ? MODELLED_STATE[a.spell] ?? null : null;
+    if (kind === "stun") return "stun";
+    if (kind === "confuse" || (kind === "flee" && state === null)) state = kind;
+  }
+  return state;
+}
 
 /**
  * Sum of the amounts of one aura type that pass the filter (Unit::GetTotalAuraModifier, U l.5998–6024): a same-effect group's (rule 3)

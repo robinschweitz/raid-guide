@@ -1,0 +1,113 @@
+// Charmed runners Task 11: the school immunity primitive [Fable, 7 Dec 2026, Checkpoint A]: Ice Block 45438 with Hypothermia 41425 (Q3),
+// Cyclone 33786 at a raid player; the immunity read at the hit (SpellHitResult O l.3755–3758, HasSchoolImmunityForMask U l.9666–9691), at
+// the periodic tick (SAE l.6312, l.6603), at the white swing (CalculateMeleeDamage U l.1728–1747); Ice Block's purge (SAE l.4051–4065);
+// the threat reference's SUPPRESSED state (ThreatReference::ShouldBeSuppressed TM l.123–134, EvaluateSuppressed l.374–390, AddThreat
+// l.477–484).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { holds, withCharms } from "./charm-helpers.ts";
+import { charmedCaster } from "./charm-cast-helpers.ts";
+import { planCast } from "../src/engine/spells/castable.ts";
+import { requestCast } from "../src/engine/spells/runner.ts";
+import { casterState } from "../src/engine/spells/state.ts";
+import { eventsOf } from "../src/engine/stream.ts";
+import { addThreat, heal, removeAuraEntry, reselectVictim, strike } from "../src/engine/combat.ts";
+import type { Unit, World } from "./charm-helpers.ts";
+
+const ICE_BLOCK = 45438, HYPOTHERMIA = 41425, CYCLONE = 33786, SHADOW_WORD_PAIN = 48125, MIND_BLAST = 48127, RENEW = 48068;
+
+const immuneMisses = (world: World, from: number, source: Unit, unit: Unit, spell: number): number =>
+  eventsOf(world.events.slice(from), "miss").filter((e) => e.source === source.id && e.unit === unit.id && e.spell === spell && e.outcome === "immune").length;
+
+/** A raid runner's cast at once, its cooldowns and GCD cleared. */
+function castNow(world: World, run: (ms: number) => void, caster: Unit, spell: number, target: Unit, ms: number): number {
+  const state = casterState(caster)!;
+  state.cooldowns = {}; state.gcd = {};
+  const from = world.events.length;
+  requestCast(caster, { spell, target: target.id }, world.time);
+  run(ms);
+  return from;
+}
+
+test("Ice Block from a charmed mage: a Shadow Word: Pain on him purged, stunned, immune to a hostile spell and a swing; Hypothermia blocks the next (SAE l.4012–4065, MAGE l.1529–1549)", () => withCharms(() => {
+  const c = charmedCaster("Almaamanar", "Stalorent", 10, { quiet: true });
+  const priest = c.victim;
+  castNow(c.world, c.run, priest, SHADOW_WORD_PAIN, c.me, 500);
+  assert.ok(holds(c.me, SHADOW_WORD_PAIN), "the uncharmed priest's Shadow Word: Pain on the charmed mage");
+  c.cast(ICE_BLOCK, c.me, 200);
+  assert.ok(holds(c.me, ICE_BLOCK));
+  assert.ok(holds(c.me, HYPOTHERMIA), "the precast and the script's Hypothermia");
+  assert.ok(!holds(c.me, SHADOW_WORD_PAIN), "a negative shadow aura purged (PURGES_EFFECT, a positive spell)");
+  assert.ok(holds(c.me, 71289), "Dominate Mind stays: SPELL_ATTR0_NO_IMMUNITIES (CanDispelAura SI l.1391–1392)");
+  // The priest's Mind Blast: SPELL_MISS_IMMUNE before any roll.
+  let from = castNow(c.world, c.run, priest, MIND_BLAST, c.me, 2500);
+  assert.equal(immuneMisses(c.world, from, priest, c.me, MIND_BLAST), 1);
+  assert.equal(eventsOf(c.world.events.slice(from), "damage").filter((e) => e.unit === c.me.id && e.spell === MIND_BLAST).length, 0);
+  // The boss's white swing: IsImmunedToDamageOrSchool (no caster, so no friendly exception) before any draw.
+  from = c.world.events.length;
+  const hp = c.me.hp;
+  assert.equal(strike(c.world, c.boss, c.me, 5000), "miss");
+  assert.equal(immuneMisses(c.world, from, c.boss, c.me, 6603), 1);
+  assert.equal(c.me.hp, hp);
+  // Stunned: no cast of his own.
+  const detail: { result?: string } = {};
+  assert.equal(planCast(c.world, c.me, { spell: 42833, target: priest.id }, c.world.time, detail), "aura");
+  assert.equal(detail.result, "SPELL_FAILED_STUNNED");
+  // Ice Block ends at 10 s; Hypothermia (30 s) refuses the next one.
+  c.run(10_000);
+  assert.ok(!holds(c.me, ICE_BLOCK));
+  assert.ok(holds(c.me, HYPOTHERMIA));
+  c.state.cooldowns = {}; c.state.gcd = {};
+  const again: { result?: string } = {};
+  assert.equal(planCast(c.world, c.me, { spell: ICE_BLOCK, target: c.me.id }, c.world.time, again), "aura");
+  assert.equal(again.result, "SPELL_FAILED_CASTER_AURASTATE");
+}));
+
+test("Cyclone at a raid player: a friend's heal and HoT tick immune (SPELL_ATTR1_IMMUNITY_TO_HOSTILE_AND_FRIENDLY_EFFECTS), the boss's swing immune, a second Cyclone immune, his reference suppressed until he causes threat", () => withCharms(() => {
+  const c = charmedCaster("Khaonan", "Stalorent", 10, { quiet: true });
+  const priest = c.victim, paladin = c.unit("Durgur");
+  castNow(c.world, c.run, priest, RENEW, priest, 100);
+  assert.ok(holds(priest, RENEW));
+  assert.ok(c.boss.threat[priest.id] !== undefined, "the healer is on the boss's list");
+  c.cast(CYCLONE, priest, 1700);
+  assert.ok(holds(priest, CYCLONE));
+  assert.ok(c.boss.threatSuppressed?.includes(priest.id), "EvaluateSuppressed: immune to the boss's physical melee (TM l.127)");
+  // Renew's ticks while cycloned: IsImmunedToAuraPeriodicTick, the friendly caster not ignored for Cyclone.
+  let from = c.world.events.length;
+  c.run(3000);
+  assert.ok(immuneMisses(c.world, from, priest, priest, RENEW) >= 1);
+  assert.equal(eventsOf(c.world.events.slice(from), "heal").filter((e) => e.unit === priest.id && e.spell === RENEW).length, 0);
+  // A model's heal (combat.ts heal, spell 0) and the boss's swing.
+  from = c.world.events.length;
+  heal(c.world, paladin, priest, 0, 1000);
+  assert.equal(immuneMisses(c.world, from, paladin, priest, 0), 1);
+  assert.equal(strike(c.world, c.boss, priest, 5000), "miss");
+  assert.equal(immuneMisses(c.world, from, c.boss, priest, 6603), 1);
+  // A second Cyclone: the held hostile immunity counts against itself (HasSchoolImmunityForMask l.9675–9677: only a positive spell's skips).
+  c.state.cooldowns = {}; c.state.gcd = {};
+  from = c.cast(CYCLONE, priest, 1700);
+  assert.equal(immuneMisses(c.world, from, c.me, priest, CYCLONE), 1);
+  // A suppressed reference ranks below every online one.
+  assert.notEqual(reselectVictim(c.world, c.boss), priest.id);
+  // After the Cyclone it stays suppressed (EvaluateSuppressed never expires it here) until he causes threat (AddThreat l.477–484): his
+  // Renew goes first, whose heals would forward threat.
+  removeAuraEntry(c.world, priest, priest.auras.find((a) => a.spell === RENEW)!, "default", c.world.time);
+  c.run(6000);
+  assert.ok(!holds(priest, CYCLONE));
+  assert.ok(c.boss.threatSuppressed?.includes(priest.id));
+  const before = c.boss.threat[priest.id]!;
+  addThreat(c.boss, priest, 10);
+  assert.ok(!c.boss.threatSuppressed?.includes(priest.id));
+  assert.ok(c.boss.threat[priest.id]! > before);
+}));
+
+test("a suppressed reference gains no threat while it should stay suppressed (AddThreat TM l.477–487)", () => withCharms(() => {
+  const c = charmedCaster("Khaonan", "Stalorent", 10, { quiet: true });
+  const priest = c.victim;
+  c.cast(CYCLONE, priest, 1700);
+  assert.ok(c.boss.threatSuppressed?.includes(priest.id));
+  const before = c.boss.threat[priest.id]!;
+  addThreat(c.boss, priest, 500);
+  assert.equal(c.boss.threat[priest.id], before);
+  assert.ok(c.boss.threatSuppressed?.includes(priest.id));
+}));

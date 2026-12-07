@@ -6,18 +6,19 @@
 // burning ground, its pursuits, who cannot act, what to hit before the boss, the reactions a placement
 // may name) comes from the boss module (src/engine/boss.ts).
 
-import type { RunState, Unit, World } from "./types.ts";
+import type { Role, RunState, Unit, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
 import type { BossModule, MechanicDef, Zone } from "./boss.ts";
 import type { Mechanic } from "./playbook.ts";
 import { addAura, addDamageThreat, dealDamage, hasAura, heal, isRunnerTaunt, meleeRange, stacksOf, strike, taunt } from "./combat.ts";
 import { auraHooks } from "./spells/hooks.ts";
-import { MODELS, inReach } from "./models.ts";
+import { CHARMED_STRIKE, MODELS, inReach } from "./models.ts";
 import { angleTo, dist, dist3, offset, type Vec } from "./geometry.ts";
 import { movePoint, stopMoving } from "./movement.ts";
 import { planMove, waitsForChannel } from "./channelGuard.ts";
-import { interruptCastEffect, interruptModuleCast, startCast } from "./creature.ts";
-import { AURA_EFFECTS, EFFECT, moduleCastOf, PREVENTION, spellInfo } from "./spells/data.ts";
+import { interruptCastEffect, interruptModuleCast, isSilenced, silencedFor, startCast } from "./creature.ts";
+import { CROWD_CONTROL_CASTS } from "./bosses/casts.ts";
+import { AURA_EFFECTS, EFFECT, moduleCastOf, PREVENTION, recordOf, spellInfo } from "./spells/data.ts";
 import { isImmuneToEffect, isImmuneToSpell } from "./spells/immunity.ts";
 import { emit, inWorld, type System } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
@@ -28,11 +29,12 @@ import { divineSacrificeRules } from "./divineSacrifice.ts";
 import { priestRules } from "./priestRules.ts";
 import { casterState } from "./spells/state.ts";
 import { cancelCast } from "./spells/cast.ts";
-import { MODELLED_CONTROL } from "./spells/mods.ts";
+import { AURA, MODELLED_CONTROL, addPct, heldAmount, holdsControl } from "./spells/mods.ts";
 import { setAim } from "./casters.ts";
 import { overThreat } from "./threatHold.ts";
 import { canCast, requestCast } from "./spells/runner.ts";
-import { INTERRUPT, KITS, MELEE_SPECS } from "./character/specs.ts";
+import { FORM_RECASTS, INTERRUPT, KITS, MELEE_SPECS } from "./character/specs.ts";
+import { charmStep, formsTaken } from "./charmAi.ts";
 import { startAttack, stopAttack } from "./spells/swing.ts";
 import { healTarget } from "./healTarget.ts";
 import { modelHeal, modelHit } from "./modelProcs.ts";
@@ -147,11 +149,48 @@ export const CROWD_CONTROL: Record<string, { spell: number; range: number; cast:
   rogue: { spell: 2094, range: 10, cast: 0, duration: 10000, cooldown: 180000 },     // Blind
 };
 const CONTROL_SPELLS = new Set(Object.values(CROWD_CONTROL).map((c) => c.spell));
+// creature.ts silenceApplied and silencedFor read their PreventionType from the module casts' export (bosses/casts.ts CROWD_CONTROL_CASTS).
+for (const spell of CONTROL_SPELLS) if (!CROWD_CONTROL_CASTS.includes(spell)) throw new Error(`crowd control ${spell}: not in bosses/casts.ts CROWD_CONTROL_CASTS`);
 // mods.ts isControlled sees these auras (they have no record) only through MODELLED_CONTROL: one missing there is an error.
 for (const spell of CONTROL_SPELLS) if (MODELLED_CONTROL[spell] === undefined) throw new Error(`crowd control ${spell}: whether it makes UNIT_STATE_CONTROLLED is not in mods.ts MODELLED_CONTROL`);
 
+/**
+ * The charm's damage done on a charmed model's stand-in strike: AddPct of each held runner aura's MOD_DAMAGE_PERCENT_DONE whose misc holds
+ * the physical school (71289 effect 1: +200, misc 127). A player holds it in its weapons' UNIT_MOD_DAMAGE TOTAL_PCT
+ * (UpdateDamagePctDoneMods U l.11808–11844; MeleeDamageBonusDone skips the physical school, U l.10024); a model has no weapons, so the
+ * factor multiplies its strike. 1 without.
+ */
+export function charmedDoneFactor(unit: Unit): number {
+  let factor = 1;
+  for (const a of unit.auras) {
+    if (a.since === undefined) continue;
+    for (const e of recordOf(a.spell)?.effects ?? []) if (AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_DAMAGE_PERCENT_DONE && (e.misc & 1)) factor = addPct(factor, heldAmount(a, e));
+  }
+  return factor;
+}
+
 /** Whether a unit is under one of the boss module's charms (it fights for the boss). */
 export const charmed = (module: BossModule, unit: Unit): boolean => module.charms.some((spell) => hasAura(unit, spell));
+/**
+ * Whether a model's output is spells, by its class (and, for the hybrid classes, the spec its role stands for): a silence (a player's on a
+ * player, the silence primitive) stops it, since a healer's and a caster's spells are of PreventionType SILENCE (CheckCasterAuras S
+ * l.7222–7223); a hunter's shots and a melee's or tank's strikes are of PreventionType 0 or PACIFY and go on (Fable, 7 Dec 2026: silence
+ * stops casters, not physical attackers; by the model's class, not by "ranged"). The model has no spells to tell apart. A class and role
+ * pair in neither list is an error.
+ */
+const SPELL_MODELS: Readonly<Record<string, readonly Role[]>> = {
+  mage: ["ranged"], warlock: ["ranged"], priest: ["ranged", "healer"], druid: ["ranged", "healer"], shaman: ["ranged", "healer"], paladin: ["healer"],
+};
+const PHYSICAL_MODELS: Readonly<Record<string, readonly Role[]>> = {
+  hunter: ["hunter"], rogue: ["melee"], warrior: ["melee", "tank"], deathknight: ["melee", "tank"], paladin: ["melee", "tank"], druid: ["melee", "tank"], shaman: ["melee"],
+};
+function castsSpells(bot: Unit): boolean {
+  const cls = bot.cls ?? "", role = bot.role!;
+  if (SPELL_MODELS[cls]?.includes(role)) return true;
+  if (PHYSICAL_MODELS[cls]?.includes(role)) return false;
+  throw new Error(`${bot.name} (${cls} ${role}): whether a silence stops its model's output is not built (bots.ts castsSpells)`);
+}
+
 const controlled = (unit: Unit): boolean => unit.auras.some((a) => CONTROL_SPELLS.has(a.spell));
 
 /**
@@ -163,7 +202,7 @@ const controlled = (unit: Unit): boolean => unit.auras.some((a) => CONTROL_SPELL
 function crowdControl(world: World, run: RunState, module: BossModule): void {
   for (const unit of inWorld(world)) {
     if (unit.kind !== "player") continue;
-    const ai = unit.ai as { charmSeen?: number; ccPending?: { by: number; at: number; spell: number; duration: number } };
+    const ai = unit.ai as { charmSeen?: number; ccPending?: { by: number; at: number; spell: number; duration: number; cast: boolean } };
     const charm = unit.auras.find((a) => module.charms.includes(a.spell));
     if (!unit.alive || !charm) { delete ai.charmSeen; delete ai.ccPending; continue; }
     ai.charmSeen ??= world.time;
@@ -173,9 +212,13 @@ function crowdControl(world: World, run: RunState, module: BossModule): void {
       const caster = world.units[pending.by]!;
       delete ai.ccPending;
       if (!caster.alive || charmed(module, caster)) continue;
+      // A crowd control with a cast time that a silence interrupted (creature.ts silenceApplied → interruptModuleCast) does not land.
+      if (pending.cast && caster.cast?.spell !== pending.spell) continue;
       caster.cast = null;
       emit(world, { e: "spell", unit: caster.id, spell: pending.spell, target: unit.id });
-      addAura(world, unit, pending.spell, Math.min(pending.duration, charm.until - world.time), caster);
+      // Its own duration (a player's limit, GetDiminishingReturnsLimitDuration): a stun, root or fear does not end because the charm ends
+      // (Fable, 7 Dec 2026); it runs out its time and stays curable (healTarget.ts positiveOn reads its positivity from the export).
+      addAura(world, unit, pending.spell, pending.duration, caster);
       continue;
     }
     if (controlled(unit) || world.time - ai.charmSeen < INTERRUPT_DELAY) continue;
@@ -185,6 +228,9 @@ function crowdControl(world: World, run: RunState, module: BossModule): void {
         if (b.kind !== "player" || !b.alive || b.ai.controlled || b === unit || charmed(module, b) || !rule.slots.includes(run.slotOf[b.id] ?? "")) return false;
         const cc = CROWD_CONTROL[b.cls ?? ""];
         if (!cc || world.time < ((b.ai.ccReady as number | undefined) ?? 0) || world.time < ((b.ai.busyUntil as number | undefined) ?? 0)) return false;
+        // A silenced bot cannot cast a crowd control of PreventionType SILENCE (CheckCasterAuras S l.7222–7223; creature.ts silencedFor);
+        // mod-playerbots' CanCastSpell asks CheckCast (PB Bot/PlayerbotAI.cpp l.3534), so the rule takes the next bot.
+        if (silencedFor(b, cc.spell)) return false;
         return dist3(b.pos, b.z, unit.pos, unit.z) <= cc.range + b.combatReach + unit.combatReach;
       });
       if (!bot) continue;
@@ -195,7 +241,7 @@ function crowdControl(world: World, run: RunState, module: BossModule): void {
       bot.ai.ccReady = world.time + Math.max(cc.cooldown, cc.cast);
       stopMoving(world, bot);
       if (cc.cast > 0) startCast(world, bot, cc.spell, cc.cast, unit.id);
-      ai.ccPending = { by: bot.id, at: world.time + cc.cast, spell: cc.spell, duration: cc.duration };
+      ai.ccPending = { by: bot.id, at: world.time + cc.cast, spell: cc.spell, duration: cc.duration, cast: cc.cast > 0 };
       break;
     }
   }
@@ -426,25 +472,29 @@ export const bots: System = (world) => {
     const spells = casterState(bot);
     if (spells) setAim(bot, { hold: fighting ? "busy" : "fight" });
     // A charmed player fights for the boss, the human's character too: its own output against the
-    // raid (Dominate Mind's +200 % damage, +500 % healing: a healer heals the boss). Under a crowd
-    // control it does nothing.
+    // raid (Dominate Mind's +200 % damage done, +500 % healing taken). Under a crowd control it does nothing.
     if (charmed(module, bot)) {
-      // Unit::SetCharmedBy stops its casts (CastStop, U l.14345): a charmed caster does not decide.
-      // AttackStop too (U l.14346): its runner swing ends; it attacks again once the charm is gone and a target is chosen below.
-      if (spells) { if (spells.casting) cancelCast(world, bot, world.time); stopAttack(bot); setAim(bot, { hold: "charmed" }); }
-      if (fighting && !controlled(bot)) {
-        const model = MODELS[bot.role];
-        if (model.hps > 0) { if (b.alive && dist(b.pos, bot.pos) <= model.range) heal(world, bot, b, 0, model.hps * 6 * seconds); }
-        else {
-          const victimUnit = inWorld(world).filter((u) => u.kind === "player" && u.alive && u !== bot && !charmed(module, u) && inReach(bot, u))
-            .sort((x, y) => dist(x.pos, bot.pos) - dist(y.pos, bot.pos) || x.id - y.id)[0];
-          // The stand-in hit: no attacker procs, a runner's included (combat.ts strike's charmedStandIn) [Fable, 6 Dec 2026, S6c1 Q3 B].
-          if (victimUnit) strike(world, bot, victimUnit, model.dps * 3 * seconds, 0, { charmedStandIn: true });
-        }
+      // A charmed runner unit (the human's character too) plays Player::UpdateCharmedAI on its 1 s timer (charmAi.ts, PU l.92–103,
+      // l.1977–2194): the core's chase, its own swing and its charm table's spells through the runner; the plan does not move it [Fable, Q5].
+      // Its start and end (CastStop, AttackStop, shapeshifts) are charmAi.ts's aura listener, not this per-step branch.
+      if (spells) { setAim(bot, { hold: "charmed" }); if (fighting) charmStep(world, bot); }
+      else if (fighting && !controlled(bot) && !holdsControl(bot)) {
+        const victimUnit = inWorld(world).filter((u) => u.kind === "player" && u.alive && u !== bot && !charmed(module, u) && inReach(bot, u))
+          .sort((x, y) => dist(x.pos, bot.pos) - dist(y.pos, bot.pos) || x.id - y.id)[0];
+        // A model has no spells: the stand-in strike, one a second's worth each step at the nearest player in reach [Fable, Q9]; the
+        // +200 % is the charm aura's (charmedDoneFactor). No heal at the boss: UpdateCharmedAI has no healing branch (PU l.1977–2194). The
+        // hit raises no attacker procs (combat.ts strike's charmedStandIn) [Fable, 6 Dec 2026, S6c1 Q3 B].
+        if (victimUnit) strike(world, bot, victimUnit, CHARMED_STRIKE[bot.role] * charmedDoneFactor(bot) * seconds, 0, { charmedStandIn: true });
       }
       continue;
     }
     if (bot.ai.controlled) continue;
+    // A stunned, confused or feared player (UNIT_STATE_CONTROLLED: mods.ts holdsControl; charmed runners Task 8): its fear's fleeing move
+    // runs (movement.ts), it casts and walks nothing of the plan's (SetControlled's CastStop, U l.14013–14022).
+    if (holdsControl(bot)) {
+      if (spells) { if (spells.casting) cancelCast(world, bot, world.time); setAim(bot, { hold: "incapacitated" }); }
+      continue;
+    }
     if (module.incapacitating.some((spell) => hasAura(bot, spell))) {
       // Impaled 69065 does not stun: SpellInfoCorrections removes its MOD_STUN effect 0 (SIC l.2778–2782), leaving its
       // PERIODIC_DAMAGE_PERCENT. The player rides the spike instead (Ride Vehicle 46598, boss_lord_marrowgar.cpp l.432),
@@ -506,11 +556,21 @@ export const bots: System = (world) => {
 
     // Out of the fight its runner swing ends (the victim's death or the evade: the attackers' AttackStop, U l.7269–7300).
     if (!fighting) { if (spells) stopAttack(bot); continue; }
+    // The spec's form back after a charm took it (U l.14487–14488 removes it; nothing re-applies it): PB's form action (RestoDruidStrategy
+    // .cpp l.19–20 "tree form" whenever not in it; l.29 at 34.1 above the heals), a request at the caster's next decision before it
+    // (requestCast `first`), one pending at most; refused there, it asks again at a later step. Its cost and GCD are the cast's [Fable,
+    // 7 Dec 2026, Q1]. Only a form a charm took (charmAi.ts formsTaken) asks: golden-neutral. The human's character too (no button).
+    if (spells) {
+      const form = formsTaken(bot)[0];
+      if (form !== undefined) {
+        if (!FORM_RECASTS.has(form)) throw new Error(`${bot.name}: its form ${form} was taken by a charm, and casting it back is not built (specs.ts FORM_RECASTS)`);
+        if (!spells.requests.some((r) => r.kind === "cast" && r.intent.spell === form)) requestCast(bot, { spell: form, target: bot.id }, Math.max(world.time, spells.readyAt), { first: true });
+      }
+    }
     // A healer of the spell runner (S3c1) heals through its rotation (casters.ts casterDecider): each entry names its target, the
     // chooser's pick inside the slot's pool among them (healTarget.ts). It faces the pick, as the healer model faces whom it heals.
     // The playbook moves it: PB's "reach party member to heal" (PB Ai/Class/Druid/Strategy/RestoDruidStrategy.cpp l.22–24) is not
-    // followed (AGENTS.md: during a run only the plan moves a bot). A charmed runner healer keeps the model's heal at the boss above,
-    // as a charmed runner tank keeps the model's swing.
+    // followed (AGENTS.md: during a run only the plan moves a bot). A charmed runner plays the charm AI above (charmAi.ts).
     if (spells && bot.role === "healer") {
       const pick = healTarget(world, bot);
       if (pick && pick !== bot) faceTo(bot, pick);
@@ -518,7 +578,9 @@ export const bots: System = (world) => {
       continue;
     }
     const model = MODELS[bot.role];
+    const silencedModel = isSilenced(bot) && castsSpells(bot);
     if (model.hps > 0) {
+      if (silencedModel) continue;
       const hurt = inWorld(world)
         .filter((u) => u.kind === "player" && u.alive && u.hp < u.maxHp && !charmed(module, u) && dist(u.pos, bot.pos) <= model.range)
         .sort((x, y) => x.hp / x.maxHp - y.hp / y.maxHp || x.id - y.id)[0];
@@ -615,7 +677,7 @@ export const bots: System = (world) => {
       if (bot.role === "tank" && target.alive && runnerTaunts(bot) && losesAggro(world, run, bot, target)) tauntBack(world, bot, target);
       continue;
     }
-    if (!target.alive || !inReach(bot, target)) continue;
+    if (!target.alive || !inReach(bot, target) || silencedModel) continue;
     const amount = model.dps * seconds;
     // Damage dealers watch their threat on their target by the playbook's threat hold (threatHold.ts, mod-playerbots' threat
     // strategy), this hit included, so the tank keeps it and they wait a moment after the pull. A model hits one target: no

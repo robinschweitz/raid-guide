@@ -3,12 +3,12 @@
 // AzerothCore reference captures must fail with it (the S1b2 review: S1b2 checked five such errors by hand; night report "Spell runner
 // S1b2"). A suite per class: the Blood DK's three files and the Restoration Druid's three (SUITES).
 //
-// Each mutant runs on a copy of the tree, so the working tree is never written: src/, tests/, tools/, package.json and
+// Each mutant runs on a copy of the tree, so the working tree is never written: src/, tests/, tools/, server/rotations/, package.json and
 // tsconfig.json (src/generated/ included: it is git-ignored, but the tests need it) are copied to a fresh directory under
 // os.tmpdir(). In a copy the mutant's one text is replaced in its file, its suite's parity test files run there (each its own
 // `node --test`), and the file is restored from the original text, in a finally, before the copy takes its next mutant. The
 // copies are removed at the end, also after a crash or Ctrl+C.
-//   node tools/parity-mutants.ts [--suite dk|druid|buffs|paladin|priest] [--only <name part>] [--jobs n]
+//   node tools/parity-mutants.ts [--suite dk|druid|buffs|paladin|priest|frostdk|charm] [--only <name part>] [--jobs n]
 // Prints one line per mutant and exits non-zero if a mutant survives (every parity test of its suite still passes), is broken (its
 // replacement does not parse, or a test file does not load), is not caught by a file its `fails` names, or is an expected
 // survivor that the tests now catch (the list must say so). An expected survivor with `killedBy` also runs that unit test file, which
@@ -22,7 +22,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export type Suite = "dk" | "druid" | "buffs" | "paladin" | "priest" | "frostdk";
+export type Suite = "dk" | "druid" | "buffs" | "paladin" | "priest" | "frostdk" | "charm";
 
 export interface Mutant {
   /** The class whose parity files run it. */
@@ -49,8 +49,15 @@ export const B_PARITY = "tests/engine-raid-buffs-parity.test.ts";
 export const P_EXACT = "tests/engine-pal-parity.test.ts", P_STATS = "tests/engine-pal-parity-stats.test.ts", P_VIEW = "tests/parity-paladin-view.test.ts";
 export const R_EXACT = "tests/engine-pri-parity.test.ts", R_STATS = "tests/engine-pri-parity-stats.test.ts", R_VIEW = "tests/parity-priest-view.test.ts";
 export const F_EXACT = "tests/engine-fdk-parity.test.ts", F_VIEW = "tests/parity-fdk-view.test.ts";
+/**
+ * The charmed runners' files (docs/superpowers/plans/2026-12-07-charmed-runners.md Task 15): unit tests of the new mechanics, with
+ * tests/engine-charm-parity.test.ts against Task 16's captures (tests/fixtures/charm).
+ */
+export const C_AI = "tests/engine-charm-ai.test.ts", C_AURA = "tests/engine-charm-aura.test.ts", C_FORMS = "tests/engine-charm-forms.test.ts",
+  C_CHASE = "tests/engine-chase-range.test.ts", C_RESIST = "tests/engine-charm-resist.test.ts", C_MELEE = "tests/engine-charm-pvp-melee.test.ts",
+  C_PARITY = "tests/engine-charm-parity.test.ts";
 export const SUITES: Readonly<Record<Suite, readonly string[]>> = { dk: [EXACT, STATS, VIEW], druid: [D_EXACT, D_STATS, D_VIEW], buffs: [B_PARITY], paladin: [P_EXACT, P_STATS, P_VIEW],
-  priest: [R_EXACT, R_STATS, R_VIEW], frostdk: [F_EXACT, F_VIEW] };
+  priest: [R_EXACT, R_STATS, R_VIEW], frostdk: [F_EXACT, F_VIEW], charm: [C_AI, C_AURA, C_FORMS, C_CHASE, C_RESIST, C_MELEE, C_PARITY] };
 
 const RUNES = "src/engine/spells/runes.ts", MELEE = "src/engine/spells/melee.ts", DK = "src/engine/spells/scripts/deathknight.ts", PROCS = "src/engine/spells/procs.ts";
 const HEAL = "src/engine/spells/heal.ts", DRUID = "src/engine/spells/scripts/druid.ts", CAST = "src/engine/spells/cast.ts", AURAS = "src/engine/spells/auras.ts",
@@ -58,6 +65,10 @@ const HEAL = "src/engine/spells/heal.ts", DRUID = "src/engine/spells/scripts/dru
 const MODS = "src/engine/spells/mods.ts", PALADIN = "src/engine/spells/scripts/paladin.ts", GENERATED = "src/generated/characters.json";
 const PRIEST = "src/engine/spells/scripts/priest.ts", SPECIFIC = "src/engine/spells/specificMods.ts", FRIENDLY = "src/engine/spells/friendly.ts";
 const GENERIC = "src/engine/spells/scripts/generic.ts";
+const CHARM_AI = "src/engine/charmAi.ts", ROLLS = "src/engine/spells/rolls.ts";
+/** The charm AI's coin (PU l.2076) and the Mages' mana check (l.2080–2084): the mutant draws the coin only after the check. */
+const CHARM_COIN = "  const rnd = range(rng, 0, 1); // drawn before every branch (PU l.2076)\n  const [instant, high]: [CharmSlot, CharmSlot] = rnd ? [\"instant2\", \"cast2\"] : [\"instant1\", \"cast1\"];\n";
+const CHARM_MANA = "  if (mages) {\n    // GetPower(POWER_MANA) * 100 / GetMaxPower(POWER_MANA), uint32 (PU l.2080–2084).\n    if (!unit.maxPower) throw new Error(`${unit.name}: a Mages-mask class without maximum mana`);\n    if (Math.trunc((unit.power ?? 0) * 100 / unit.maxPower) < 10) { chase(unit, victim, undefined, 4); note(world, unit, \"chase\", victim); return; }\n";
 
 /** Seal of Vengeance's proc (PAL l.1946–1997): HandleSeal's block (its aura lookup first), then HandleApplyDoT's; the mutant swaps them. */
 const SEAL_LOOKUP = "      // HandleSeal: GetAuraEffect(SPELL_AURA_PERIODIC_DAMAGE, SPELLFAMILY_PALADIN, 0, 0x800, 0, the caster) on the target; none: nothing.\n      const dot = target.auras.find((a) => a.source === caster.id && recordOf(a.spell)?.family === FAMILY_PALADIN && (recordOf(a.spell)!.familyFlags[1]! & 0x800) !== 0\n        && recordOf(a.spell)!.effects.some((e) => e.aura === AURA.PERIODIC_DAMAGE));\n";
@@ -204,6 +215,15 @@ export const MUTANTS: readonly Mutant[] = [
   { suite: "frostdk", name: "Glacier Rot from any caster's disease", file: MELEE,
     find: "    if (rot !== undefined && diseasesByCaster(victim, attacker) > 0) mod = addPct(mod, rot);",
     replace: "    if (rot !== undefined && victim.auras.some((a) => a.spell === 55095 || a.spell === 55078)) mod = addPct(mod, rot);", fails: [F_EXACT] },
+  // Charmed runners Task 15: one mutant per new mechanic.
+  { suite: "charm", name: "the charm timer at 999 ms", file: CHARM_AI, find: "export const CHARM_TICK = 1000;", replace: "export const CHARM_TICK = 999;", fails: [C_AI] },
+  { suite: "charm", name: "the charm timer cleared at the charm's end", file: CHARM_AI, find: "    delete unit.ai.charmAi;", replace: "    delete unit.ai.charmAi;\n    unit.ai.charmTimer = 0;", fails: [C_AI] },
+  { suite: "charm", name: "the chase distances swapped", file: CHARM_AI, find: "chase(unit, target, undefined, mages ? 15 : 4);", replace: "chase(unit, target, undefined, mages ? 4 : 15);", fails: [C_AI] },
+  { suite: "charm", name: "healing taken without MOD_HEALING_PCT (71289's ×6)", file: HEAL, find: "  let mod = f(1);\n  const pcts = held.filter((e) => e.aura === MOD_HEALING_PCT)", replace: "  let mod = f(1);\n  const pcts = held.filter((e) => e.aura === -1)", fails: [C_AURA] },
+  { suite: "charm", name: "the shapeshift not removed at the charm", file: CHARM_AI, find: "    stopMoving(world, unit);\n    removeForms(world, unit, at);", replace: "    stopMoving(world, unit);", fails: [C_FORMS] },
+  { suite: "charm", name: "a boss spell reading player resistances", file: ROLLS, find: "if (attacker.kind !== \"player\" || victim.kind !== \"player\" || !victim.sheet) return 0;", replace: "if (victim.kind !== \"player\" || !victim.sheet) return 0;", fails: [C_RESIST] },
+  { suite: "charm", name: "the coin drawn after the Mages' mana check", file: CHARM_AI, find: CHARM_COIN + CHARM_MANA, replace: CHARM_MANA + "  }\n" + CHARM_COIN + "  if (mages) {\n", fails: [C_AI] },
+  { suite: "charm", name: "glancing against a player", file: MELEE, find: "return { miss, dodge, parry, block, glancing: null, crushing: null, crit, skillBonus: 4 * (skill - victimMax) };", replace: "return { miss, dodge, parry, block, glancing: 600, crushing: null, crit, skillBonus: 4 * (skill - victimMax) };", fails: [C_MELEE] },
 ];
 
 /** The mutated text of a file: `find` must occur exactly once. */
@@ -266,7 +286,8 @@ function caughtBy(runs: FileRun[]): string {
   }).join(" | ");
 }
 
-const COPIED = ["src", "tests", "tools", "package.json", "tsconfig.json"];
+// server/rotations: the rotations src/engine/rotations.ts imports (a scenario's runners, the charm suite's tests; charmed runners Task 15).
+const COPIED = ["src", "tests", "tools", "server/rotations", "package.json", "tsconfig.json"];
 
 function makeCopy(root: string): string {
   const dir = mkdtempSync(join(tmpdir(), "parity-mutants-"));

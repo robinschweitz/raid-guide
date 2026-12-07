@@ -130,6 +130,12 @@ export interface UnitDef {
   /** Its power's kind (AzerothCore POWER_MANA, POWER_ENERGY) for its bar's colour; mana when absent. */
   power?: "mana" | "energy";
   /**
+   * creature_template faction (its FactionTemplate.dbc id), declared where a reaction to a charmed player is asked: a module with
+   * charms gives every creature its faction, since a player under the charm has the charmer's (SetCharmedBy U l.14377–14378) and
+   * a creature's threat reference to him goes offline when the two are friends (combat.ts threatRefs, ShouldBeOffline).
+   */
+  faction?: number;
+  /**
    * A test's own creature: combat data that overrides the entry's export (spells/data.ts creatureCombatOf, which every
    * module creature has since S2c1); the modules leave it out.
    */

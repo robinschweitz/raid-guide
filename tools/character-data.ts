@@ -18,11 +18,12 @@ import { allSheetEntries, AMMO, ENHANCEMENTS } from "../src/training/Gear.ts";
 import { CLASS_RACES } from "../src/training/Looks.ts";
 import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, PET_KINDS, RACIALS, RAID_BUFFS, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
 import { AURA_CASTS, DUMMY_CASTS, EFFECT_CASTS, SCRIPT_CASTS, SCRIPT_RANK_CHAINS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
-import { MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
+import { CROWD_CONTROL_CASTS, MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES, REFERENCE_ENTRIES } from "../src/engine/bosses/entries.ts";
 import { BLESSING_TARGET, BUFF_AURAS, CAST_BUFF_MIN_MS, CHOICE_DEFAULTS, DAMAGE_AURAS, DAMAGE_EFFECTS, DEBUFF_AURAS, DEFERRED, ENEMY_TARGET, HAND_PROVIDERS, JUDGEMENT_DEBUFFS, PARTY_TARGETS, HEROISM, EXHAUSTION, SATED, FOCUS_MAGIC,
   CONTROL_AURAS, PERIODIC_ENERGIZE, RAID_TARGETS, SINGLE_ALLY_TARGET, SUMMON, type Provision, type ProvisionChoice, type ProvisionNote } from "../src/engine/character/providers.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "../src/engine/spells/spellSpecific.ts";
+import { activeRanks, charmAlternatives, charmCastTime, prepareCharmAISpells, CHARM_PREMADES, type CharmLookup, type CharmRecord, type CharmSlot, type CharmSlots } from "../src/engine/charm.ts";
 import { checkShapeshiftWith } from "../src/engine/spells/shapeshift.ts";
 
 const OUT = "src/generated/characters.json";
@@ -143,12 +144,15 @@ for (const chain of chains.values()) for (const spell of chain) chainOfSpell.set
 // The sheets' items and the premades' ammunition (Gear.ts AMMO, S8a1 Task 1: the sheet reads its damage).
 const entries = [...new Set([...allSheetEntries(), ...Object.values(AMMO)])];
 const stat = (n: number) => [`stat_type${n}`, `stat_value${n}`];
-const items: Record<number, { name: string; armor: number; block: number; stats: [number, number][]; itemset: number; equip: number[]; onHit: number[]; inventoryType: number; cls: number; subclass: number; damage: [number, number]; delay: number; damageType: number; damage2: [number, number]; sockets: number[]; socketBonus: number; bonusArmor: number; flags: number; maxCount: number; itemLimitCategory: number }> = {};
+const items: Record<number, { name: string; armor: number; block: number; stats: [number, number][]; itemset: number; equip: number[]; onHit: number[]; inventoryType: number; cls: number; subclass: number; damage: [number, number]; delay: number; damageType: number; damage2: [number, number]; sockets: number[]; socketBonus: number; bonusArmor: number; flags: number; maxCount: number; itemLimitCategory: number; resist: number[] }> = {};
 const columns = ["entry", "name", "armor", "block", "itemset", "InventoryType", "class", "subclass", "dmg_min1", "dmg_max1", "delay",
   ...Array.from({ length: 10 }, (_, i) => stat(i + 1)).flat(), ...Array.from({ length: 5 }, (_, i) => [`spellid_${i + 1}`, `spelltrigger_${i + 1}`]).flat(), "socketColor_1", "socketColor_2", "socketColor_3", "socketBonus", "ArmorDamageModifier", "dmg_type1", "dmg_min2", "dmg_max2",
   // For the premades' unique-equip check (tests/gear-unique.test.ts): Player::CanEquipUniqueItem (Player.cpp l.14202 the flag, l.14210
   // the limit category) and Player::CanTakeMoreSimilarItems (PlayerStorage.cpp l.818–828, maxcount).
-  "Flags", "maxcount", "ItemLimitCategory"];
+  "Flags", "maxcount", "ItemLimitCategory",
+  // The items' resistances, BASE_VALUE of UNIT_MOD_RESISTANCE_START + school (Player::_ApplyItemBonuses P l.7060–7076; charmed runners
+  // Task 7: sheet.ts resistances), holy … arcane.
+  "holy_res", "fire_res", "nature_res", "frost_res", "shadow_res", "arcane_res"];
 for (const row of query(`SELECT ${columns.join(",")} FROM item_template WHERE entry IN (${entries.join(",")})`)) {
   const v = row.map((cell) => (cell === "NULL" ? "0" : cell));
   const n = (i: number) => Number(v[i]);
@@ -162,7 +166,7 @@ for (const row of query(`SELECT ${columns.join(",")} FROM item_template WHERE en
   for (let i = 0; i < 5; i++) if (n(31 + 2 * i) && n(31 + 2 * i + 1) === 2) onHit.push(n(31 + 2 * i));
   items[n(0)] = { name: v[1]!, armor: n(2), block: n(3), itemset: n(4), inventoryType: n(5), cls: n(6), subclass: n(7), damage: [n(8), n(9)], delay: n(10), stats, equip, onHit,
     sockets: [n(41), n(42), n(43)].filter(Boolean), socketBonus: n(44), bonusArmor: n(45), damageType: n(46), damage2: [n(47), n(48)],
-    flags: n(49), maxCount: n(50), itemLimitCategory: n(51) };
+    flags: n(49), maxCount: n(50), itemLimitCategory: n(51), resist: [n(52), n(53), n(54), n(55), n(56), n(57)] };
 }
 for (const entry of entries) if (!items[entry]) throw new Error(`item_template has no ${entry}`);
 
@@ -348,6 +352,10 @@ castIds.add(FOCUS_MAGIC);
 castIds.add(57567);
 // S7a1 Task 5: the spells Aura::HandleAuraSpecificMods casts (casts.ts SPECIFIC_MOD_CASTS: the Glyph of PW:S's heal 56160).
 for (const id of Object.values(SPECIFIC_MOD_CASTS).flat()) castIds.add(id);
+// Charmed runners Task 1: Lady Deathwhisper's Dominate Mind 71289 and its scale aura 73261 (boss_lady_deathwhisper.cpp l.399–405,
+// l.651–655) as runner auras on the charmed: their records (AOE_CHARM, +200 % damage done, +500 % healing taken; MOD_SCALE) and the
+// spell_linked_spell row (−71289, −73261) that removes the scale aura with the charm (spell_linked_spell.sql l.52).
+for (const id of [71289, 73261]) castIds.add(id);
 // S8a2 Task 9: the spells AuraEffect::HandleAuraDummy casts (casts.ts DUMMY_CASTS: Kill Command's 34027, SAE l.5224–5243).
 for (const id of Object.values(DUMMY_CASTS).flat()) castIds.add(id);
 // S8a2 Task 14: the objects the kits summon (SPELL_EFFECT_SUMMON_OBJECT_SLOT1–4, 104–107; Spell::EffectSummonObject SE l.4787–4848): the
@@ -488,6 +496,8 @@ for (const s of Object.values(specs)) for (const id of s.talents) {
 // (PB l.3599–3694, at level 80). [I] The spells a new character learns with its skills (Player::learnSkillRewardedSpells, Player.cpp
 // l.12281–) are not seeded. Each chain keeps its highest known rank.
 const clientFiles = new ClientFiles(config.clientDirectory);
+/** Each premade's known spells with every learned rank (the block below), for the charm table. */
+const knownAll = new Map<string, number[]>();
 const clientDbc = async (file: string): Promise<Dbc> => {
   const bytes = await clientFiles.read("enGB", `DBFilesClient\\${file}`);
   if (!bytes) throw new Error(`the client has no ${file}`);
@@ -562,9 +572,71 @@ const clientDbc = async (file: string): Promise<Dbc> => {
         grew = true;
       }
     }
+    // Charmed runners Task 3: every rank it learned, for the charm table below (Player::PrepareCharmAISpells walks the Active ones).
+    knownAll.set(key, [...known]);
     // The bot holds every rank; its casts take the highest (PlayerbotAI::CanCastSpell by name): each chain's highest known rank.
     s.known = [...known].filter((id) => { const chain = chainOfSpell.get(id); return !chain || !chain.slice(chain.indexOf(id) + 1).some((x) => known.has(x)); })
       .filter((id) => !s.talents.includes(id) && !s.glyphs.includes(id)).sort((a, b) => a - b);
+  }
+}
+// ---- the charm spell table (charmed runners Task 3) ----
+// Each runner premade's charm table: Player::PrepareCharmAISpells (P l.15893–16004) over its Active spells (P l.3170–3205,
+// SpellInfo::ComputeIsStackableWithRanks SI l.1157–1188; charm.ts activeRanks), made at login (PlayerStorage.cpp l.5717). The pick walks
+// ascending ids with the lowest id on a tie [I] [Fable, 6 Dec 2026, Q3]; `alternatives` holds every spell the server could put in each slot
+// under another map order or urand outcome (the parity capture compares against these). The walk is over m_spells (Player.h l.194), which
+// in this AzerothCore holds:
+// - the spells learnt (trainer, InitClassSpells, riding: PlayerbotFactory InitAvailableSpells / InitClassSpells; above), every rank;
+// - a talent's LEARN_SPELL triggers (_addTalentAurasAndSpells P l.3126–3135; LearnTalent P l.14443–14446);
+// - a talent spell itself only when Talent.dbc's addToSpellBook (field 19) is set and the spell is neither passive nor a LEARN_SPELL one
+//   (LearnTalent P l.14431–14437: learnSpell); every other talent is in m_talents only (addTalent P l.3009–3050), outside the walk;
+// - not the glyphs (their spells are auras, not learnt spells).
+// [I] The records are Spell.dbc's, before SpellInfoCorrections and spell_dbc (charm.ts head). A table spell is a cast id: the runner must be
+// able to build it (tests/engine-charm-table.test.ts; an export error names a spell it cannot, never dropped [Fable, 6 Dec 2026, Q2]).
+const charmSpells: Record<string, { slots: CharmSlots; alternatives: Record<CharmSlot, number[]> }> = {};
+// The model premades whose stage adds their row later (the hunter S8c1, the Frost DK S12c1): printed for the record, not exported.
+const CHARM_INFO_PREMADES = ["hunter:hunter", "deathknight:melee"];
+{
+  const castTimeDbc = dbc("SpellCastTimes.dbc");
+  const records = new Map<number, CharmRecord>();
+  const charmRecord = (id: number): CharmRecord => {
+    const cached = records.get(id);
+    if (cached) return cached;
+    const row = spellDbc.row(id);
+    if (row === undefined) throw new Error(`charm table: spell ${id} is not in Spell.dbc (a spell_dbc record in m_spells is not built)`);
+    const u = (f: number) => spellDbc.u32(row, f), i32 = (f: number) => u(f) | 0;
+    const ct = castTimeDbc.row(u(28));
+    const r: CharmRecord = {
+      id, family: u(208), attributes: u(4), attributesEx: [5, 6, 7, 8, 9, 10, 11].map(u), stances: u(12),
+      castTime: charmCastTime(ct === undefined ? 0 : castTimeDbc.i32(ct, 1), u(4), u(7)),
+      maxLevel: u(37), baseLevel: u(38), spellLevel: u(39), powerType: i32(41),
+      effects: [0, 1, 2].map((e) => ({ i: e, effect: u(71 + e), aura: u(95 + e), basePoints: i32(80 + e), dieSides: i32(74 + e), perLevel: spellDbc.f32(row, 77 + e) })),
+    };
+    records.set(id, r);
+    return r;
+  };
+  const lookup: CharmLookup & { chainOf(id: number): readonly number[] | undefined } = {
+    record: charmRecord,
+    chainOf: (id) => chainOfSpell.get(id),
+    nextRank: (id) => { const chain = chainOfSpell.get(id); const i = chain ? chain.indexOf(id) : -1; return i >= 0 && i + 1 < chain!.length ? chain![i + 1] : undefined; },
+    isHighRankOf: (a, b) => { const chain = chainOfSpell.get(a); return !!chain && chain === chainOfSpell.get(b) && chain.indexOf(a) > chain.indexOf(b); },
+  };
+  // Talent.dbc: each rank's spell → addToSpellBook (field 19; DBCfmt TalentEntryfmt).
+  const toSpellBook = new Map<number, boolean>();
+  for (let row = 0; row < talents.recordCount; row++) for (let f = 4; f <= 8; f++) { const spell = talents.u32(row, f); if (spell) toSpellBook.set(spell, talents.u32(row, 19) !== 0); }
+  const learnsSpell = (id: number): boolean => charmRecord(id).effects.some((e) => e.effect === 36);
+  for (const key of [...CHARM_PREMADES, ...CHARM_INFO_PREMADES]) {
+    const s = specs[key], all = knownAll.get(key);
+    if (!s || !all) throw new Error(`charm table: no premade ${key}`);
+    const inSpellBook = (id: number): boolean => toSpellBook.get(id) === true && !(charmRecord(id).attributes & 0x40) && !learnsSpell(id);
+    const mSpells = all.filter((id) => !s.glyphs.includes(id) && (!s.talents.includes(id) || inSpellBook(id)));
+    const spells = activeRanks(mSpells, lookup);
+    const slots = prepareCharmAISpells(spells, lookup, { level: LEVEL, coin: () => 0, roll: (min) => min });
+    const alternatives = charmAlternatives(spells, lookup, LEVEL);
+    console.log(`charm table ${key}: ${JSON.stringify(slots)}`);
+    console.log(`charm alternatives ${key}: ${JSON.stringify(alternatives)}`);
+    if (!CHARM_PREMADES.includes(key)) continue;
+    charmSpells[key] = { slots, alternatives };
+    for (const id of Object.values(slots)) if (id) { castIds.add(id); spellIds.add(id); }
   }
 }
 // The closure of triggered spells: an aura effect (SpellEffectInfo::IsAura, SI l.363–366, 378–407) of
@@ -1334,17 +1406,23 @@ for (const [key, s] of Object.entries(specs)) {
     spells[id]!.cast = s.cast!;
   }
 }
-// The boss modules' casts (src/engine/bosses/casts.ts: MODULE_CASTS, and MODULE_INSTANTS for the school lock's check) as
+// The boss modules' casts (src/engine/bosses/casts.ts: MODULE_CASTS, MODULE_INSTANTS for the school lock's check, and the bots' crowd
+// controls CROWD_CONTROL_CASTS for a silence on their caster) as
 // EffectInterruptCast reads the cast it ends (SE l.3953–3958) and CheckCast the lock (S l.5913): the name
 // (field 136, enGB), SchoolMask 225, PreventionType 214, InterruptFlags 31, ChannelInterruptFlags 33. SpellInfoCorrections names
 // one of them: SIC l.2812–2831, Blood Nova 72378's effect 0 radius 100 yd (not exported); none touches these fields. Dispel (field 2):
-// the dispel type a healer's cleanse reads (Remove Curse, S3a2).
-const moduleCasts: Record<number, { name: string; school: number; preventionType: number; interruptFlags: number; channelInterruptFlags: number; dispel: number }> = {};
-for (const id of [...MODULE_CASTS, ...MODULE_INSTANTS]) {
+// the dispel type a healer's cleanse reads (Remove Curse, S3a2). Attributes (field 4) and each effect's Effect, EffectApplyAuraName and
+// EffectImplicitTargetA/B (fields 71, 95, 86, 89 + i): SpellInfo::IsPositive's reads (procs.ts isPositiveSpell), which a healer's
+// HasAuraToDispel asks of a bot's crowd control on a raid player charmed when it landed (healTarget.ts positiveOn; charmed runners, Fable
+// 7 Dec 2026). SpellInfoCorrections touches none of CROWD_CONTROL_CASTS (read 7 Dec 2026).
+const moduleCasts: Record<number, { name: string; school: number; preventionType: number; interruptFlags: number; channelInterruptFlags: number; dispel: number;
+  attributes: number; effects: { effect: number; aura: number; target: number; targetB: number }[] }> = {};
+for (const id of [...MODULE_CASTS, ...MODULE_INSTANTS, ...CROWD_CONTROL_CASTS]) {
   const row = spellDbc.row(id);
   if (row === undefined) throw new Error(`module cast ${id} (bosses/casts.ts) is not in Spell.dbc`);
   moduleCasts[id] = { name: spellDbc.localized(row, 136, "enGB"), school: spellDbc.u32(row, 225), preventionType: spellDbc.u32(row, 214),
-    interruptFlags: spellDbc.u32(row, 31), channelInterruptFlags: spellDbc.u32(row, 33), dispel: spellDbc.u32(row, 2) };
+    interruptFlags: spellDbc.u32(row, 31), channelInterruptFlags: spellDbc.u32(row, 33), dispel: spellDbc.u32(row, 2), attributes: spellDbc.u32(row, 4),
+    effects: [0, 1, 2].filter((e) => spellDbc.u32(row, 71 + e) !== 0).map((e) => ({ effect: spellDbc.u32(row, 71 + e), aura: spellDbc.u32(row, 95 + e), target: spellDbc.u32(row, 86 + e), targetB: spellDbc.u32(row, 89 + e) })) };
 }
 // The boss modules' creatures (src/engine/bosses/entries.ts) and their other difficulties' entries (creature_template
 // difficulty_entry_1–3, by Difficulty RAID_DIFFICULTY_10MAN_NORMAL 0 … 25MAN_HEROIC 3; Creature::InitEntry takes the difficulty's
@@ -1498,10 +1576,16 @@ for (const [spell, rows] of petAuraRows) if (spells[spell]) petAuras[spell] = ro
 const firstRanks: Record<number, number> = {};
 for (const id of Object.keys(spells).map(Number)) { const chain = chainOfSpell.get(id); if (chain && chain[0] !== id) firstRanks[id] = chain[0]!; }
 
+// The breakable crowd controls' damage cap (AuraEffect::CalculateAmount SAE l.490–522; charmed runners Task 8): a level-80 warrior's
+// creature_classlevelstats BaseHealth[EXPANSION_WRATH_OF_THE_LICH_KING] (basehp2) for the caster's level 80, / 4.75f, as the int32 amount.
+const ccBaseHealth = query(`SELECT basehp2 FROM creature_classlevelstats WHERE level = ${LEVEL} AND class = 1`).map((r) => Number(r[0]));
+if (ccBaseHealth.length !== 1 || !(ccBaseHealth[0]! > 0)) throw new Error(`creature_classlevelstats: no basehp2 for level ${LEVEL}, class 1`);
+const ccDamageCap = Math.trunc(Math.fround(Math.fround(ccBaseHealth[0]!) / Math.fround(4.75)));
+
 writeFileSync(OUT, `${JSON.stringify({
   source: `node tools/character-data.ts: acore_world (player_class_stats, player_race_stats, item_template), the client's DBCs (ItemSet, TalentTab, Talent, GlyphProperties, gt*, Spell, SpellRadius, spell_bonus_data, spell_threat, spell_proc, spell_script_names, spell_ranks, spell_linked_spell, spell_pet_auras, gameobject_template), ${PREMADE}`,
   level: LEVEL, classes, races, specs, items, itemSets, gt, spells, enchantments, enhancements, enchantProc, spellBonus, spellThreat, spellProc, procConditions, forms, spellScripts, ranks, rankChains,
-  spellGroups, spellGroupRules, sameEffectAuras, sameEffectSharedMisc, sameEffectTies, firstRanks, auraLinks, castLinks, removeLinks, petAuras,
+  spellGroups, spellGroupRules, sameEffectAuras, sameEffectSharedMisc, sameEffectTies, firstRanks, auraLinks, castLinks, removeLinks, petAuras, charmSpells, ccDamageCap,
   providers, deferred, notBuilt, choices,
   moduleCasts, moduleSpells, absentSpells: [...absent].sort((a, b) => a - b), serverOnlySpells: [...new Set(serverOnly)].sort((a, b) => a - b), creatureEntries, creatureImmunities, creatureCombat, pets, gameObjects,
 }, null, 1)}\n`);

@@ -8,6 +8,7 @@ import type { SpellInfo } from "./data.ts";
 import { bossOf } from "../bosses/index.ts";
 import { inWorld } from "../world.ts";
 import { pointDistSq } from "./area.ts";
+import { isAttackable } from "../units.ts";
 
 const f = Math.fround;
 
@@ -60,6 +61,31 @@ export function charmerOf(world: World, unit: Unit): number | null {
   if (!charm) return null;
   if (charm.source === undefined) throw new Error(`${unit.name}: the charm ${charm.spell} has no source (its charmer, GetCharmerOrOwnerOrSelf)`);
   return charm.source;
+}
+
+/**
+ * Unit::_IsValidAttackTarget's reaction part for the runner (U l.10554–10684), from `by`'s side (a player or a player's pet):
+ * - `by` uncharmed: a unit the raid fights (units.ts isAttackable) when it is a creature; a player only when a charm made him hostile (a
+ *   charmed player has his charmer's faction and no affecting player: SetCharmedBy U l.14377–14378, GetAffectingPlayer O l.7541–7550, so
+ *   GetReactionTo U l.6894–7012 falls to the factions: Lady Deathwhisper's faction template 21, hostile to the players both ways); a
+ *   raid pet never (its affecting player is its owner, in the raid, l.6926–6937).
+ * - `by` charmed: every raid player not under the same charmer (two under one charmer are friends, GetCharmerOrOwnerOrSelf l.6901) and
+ *   every raid pet, his own too (the pet's GetCharmerOrOwnerOrSelf is its owner, his is the charmer, l.6901; the factions decide, faction
+ *   template 21 against the players' templates); no creature: every creature of a charming module has its charmer's faction template
+ *   (acore_world creature_template, read 7 Dec 2026: Lady Deathwhisper 36855 and her adds 37890, 37949, 38009, 38010, 38135, 38136 all
+ *   21; the Vengeful Shade 38222 is 974 and is never attackable here), and a template is friendly to its own faction
+ *   (FactionTemplateEntry::IsFriendlyTo, DBCStructure.h l.987–991).
+ * A creature caster is not built (the runner's casters are players and pets). A dead target is the callers' ("can't attack dead" unless
+ * the spell IsAllowingDeadTarget, U l.10580–10582: checkCast's ALLOW_DEAD_TARGET, the areas' alive filter). Charmed runners Task 5.
+ */
+export function isEnemyOf(world: World, by: Unit, target: Unit): boolean {
+  if (by.kind !== "player" && by.kind !== "pet") throw new Error(`isEnemyOf(${by.name}): the reaction of a ${by.kind} caster is not built`);
+  if (target === by) return false;
+  const byCharmer = charmerOf(world, by);
+  if (byCharmer !== null) return target.kind === "player" ? charmerOf(world, target) !== byCharmer : raidSide(target);
+  if (target.kind === "player") return charmerOf(world, target) !== null;
+  if (raidSide(target)) return false;
+  return isAttackable(world, target);
 }
 
 /** GetSpellMaxRangeForTarget (O l.3974–3986): the friendly maximum at a friendly target (not hostile: a raid player), else the hostile one. */

@@ -425,6 +425,11 @@ an empty room at 20 yd.
    exempt. AzerothCore's SimpleCharmedAI (UnitAI.cpp l.471–493) swings the player's own white swing.
    - That is the later stage "charmed runners": all charmed runners at once, before the next melee class goes on the runner.
    - Fable's note for it: "a charmed healer heals the boss" looks like a deviation too (not checked).
+   - **Correction (charmed runners, 7 Dec 2026)** [Fable, 6 Dec 2026, Q1]: the cited path is dead code. `SimpleCharmedAI` (UnitAI.h
+     l.447–451, UnitAI.cpp l.471) is never instantiated, and `Unit::UpdateCharmAI` returns at once for a player (Unit.cpp l.12318–12321).
+     A charmed player runs `Player::UpdateCharmedAI` (PlayerUpdates.cpp l.1977–2194) on a 1 s timer (l.92–103): it chases a raid
+     member, swings, and casts its own damage, stun, root/fear and immunity spells. "A charmed healer heals the boss" was a misreading
+     of 71289's +500 % healing **taken**. Built in the charmed-runners stage (docs/superpowers/plans/2026-12-07-charmed-runners.md).
 
 ## S6c2: the human's Protection Paladin
 

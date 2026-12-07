@@ -4,6 +4,7 @@
 
 import type { Unit, World } from "./types.ts";
 import type { DamageExtra } from "./combat.ts";
+import type { BossModule } from "./boss.ts";
 
 /**
  * CreatureAI::DamageTaken (Unit::DealDamage, after mitigation): the damage that lands on `unit`
@@ -32,3 +33,9 @@ export const attackHooks: Record<string, AttackHook> = {};
 export type DeathHook = (world: World, unit: Unit) => void;
 
 export const deathHooks: Record<string, DeathHook> = {};
+
+/**
+ * The modules' charms and unit definitions by boss id, for combat.ts's threat references to a charmed player (its `offline`,
+ * ThreatReference::ShouldBeOffline): what the registry holds, read without importing it.
+ */
+export const charmTables: Record<string, Pick<BossModule, "charms" | "units">> = {};

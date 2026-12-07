@@ -14,7 +14,7 @@
 import type { Unit, World } from "../types.ts";
 import type { Point } from "../geometry.ts";
 import { emit, inWorld } from "../world.ts";
-import { isAttackable } from "../units.ts";
+import { isEnemyOf } from "./friendly.ts";
 import { hasAttr, scriptNamesOf, spellInfo, type EffectData, type SpellInfo } from "./data.ts";
 import { applyModF, auraEffectsOf, isAffected, OP, type CastContext } from "./mods.ts";
 import { calcValue } from "./damage.ts";
@@ -101,7 +101,8 @@ export function createArea(world: World, caster: Unit, state: CasterState, spell
  */
 function inArea(world: World, caster: Unit, area: AreaAura): Unit[] {
   return inWorld(world).filter((u) => {
-    if (u === caster || !u.alive || !isAttackable(world, u)) return false;
+    // isEnemyOf: a charmed player is an enemy (charmed runners Task 5)
+    if (u === caster || !u.alive || !isEnemyOf(world, caster, u)) return false;
     const max = f(area.radius + f(u.combatReach));
     return pointDistSq(area.pos, u.pos, u.z, `area ${area.spell} and ${u.name}`) < f(max * max);
   });

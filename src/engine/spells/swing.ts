@@ -9,14 +9,15 @@
 import type { Aura, Unit, World } from "../types.ts";
 import { MELEE_SPECS } from "../character/specs.ts";
 import { ATTR, AURA_EFFECTS, hasAttr, recordOf, spellInfo, type SpellInfo } from "./data.ts";
-import { auraEffectsOf, hasteFactor, heldAmount, isAffected, type CastContext } from "./mods.ts";
+import { auraEffectsOf, hasteFactor, heldAmount, holdsControl, isAffected, type CastContext } from "./mods.ts";
 import { auraHooks } from "./hooks.ts";
 import type { CasterState } from "./state.ts";
 import { checkHeldMeleeStats, checkHeldRangedStats, creatureOf, hasInArc, swing, weaponOfHand, withinMeleeRange, type AttackType, type Hand } from "./melee.ts";
 import { distSq, launch } from "./cast.ts";
 import { checkNextMelee, NO_POWER } from "./castable.ts";
-import { groupRule, groupsOf, STACK_RULE } from "./stacking.ts";
+import { groupRule, groupsOf, handlerApplied, isMember, STACK_RULE, type GroupedEffect } from "./stacking.ts";
 import { ownerAttacked } from "../petAI.ts";
+import { playerBoundingRadius } from "./scale.ts";
 
 const f = Math.fround;
 
@@ -43,6 +44,8 @@ export interface MeleeState {
   next: NextMelee | null;
   /** When the ranged timer (m_attackTimer[RANGED_ATTACK]) reaches 0, exact ms (autoRepeat.ts; S8a1 Task 5). */
   ranged: number;
+  /** A runner without a melee spec swinging under a charm (startAttack's `charm`, charmed runners Task 6); absent otherwise. */
+  charmed?: true;
   /**
    * While a channel of SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS is active (Unit::Update's suspendRangedAttackTimer, U l.592–633; Volley, S8a2
    * Task 13): the ms from which the ranged timer stands still (holdRangedTimer); absent otherwise.
@@ -60,7 +63,7 @@ const isMeleeSpec = (unit: Unit): boolean => MELEE_SPECS.has(`${unit.cls}:${unit
  * Whether the runner keeps the unit's melee timers: a melee spec's, and a pet's (S8a2 Task 4: its BASE_ATTACK timer, the white swing of
  * UnitAI::DoMeleeAttackIfReady, UnitAI.cpp l.41–70).
  */
-const runsMeleeTimer = (unit: Unit): boolean => isMeleeSpec(unit) || unit.kind === "pet";
+const runsMeleeTimer = (unit: Unit): boolean => isMeleeSpec(unit) || unit.kind === "pet" || !!stateOf(unit)?.melee.charmed;
 /**
  * Whether the runner keeps the unit's ranged timer (S8a1 Task 5): a hunter with a ranged weapon, the one class whose auto-repeat spell is
  * built (autoRepeat.ts: Auto Shot). The server keeps every unit's ranged timer; nobody else's is ever read.
@@ -74,10 +77,18 @@ const stateOf = (unit: Unit): CasterState | undefined => unit.ai.caster as Caste
  * int32(CalculatePct(UNIT_FIELD_BASEATTACKTIME, 50)) (l.7254–7257; the field is the main hand's float). A switch from
  * another target interrupts CURRENT_MELEE_SPELL (l.7187): the slot empties. Only a melee spec.
  */
-export function startAttack(unit: Unit, target: number, at: number): void {
-  if (!runsMeleeTimer(unit)) throw new Error(`${unit.name} (${unit.cls}:${unit.role}) is not a melee spec (specs.ts MELEE_SPECS) nor a pet`);
+export function startAttack(unit: Unit, target: number, at: number, opts: { charm?: true } = {}): void {
+  // Unit::Attack is any unit's (U l.7109–7262); a charmed player of any class attacks (Player::UpdateCharmedAI PU l.2072): `charm` lets a
+  // runner without a melee spec swing while it is charmed (charmed runners Task 6). Its timers run from then on (runsMeleeTimer: the
+  // casts' resets before, S l.4179–4196, are not kept for a unit without a swing [I]: its first swing is ready at once).
+  if (!opts.charm && !runsMeleeTimer(unit)) throw new Error(`${unit.name} (${unit.cls}:${unit.role}) is not a melee spec (specs.ts MELEE_SPECS) nor a pet`);
   const state = stateOf(unit);
   if (!state) throw new Error(`${unit.name} attacks but is not a caster (enableCaster)`);
+  if (opts.charm && !runsMeleeTimer(unit)) {
+    state.melee.charmed = true;
+    state.melee.main = Math.max(state.melee.main, at);
+    if (state.melee.off !== null) state.melee.off = Math.max(state.melee.off, at);
+  }
   const m = state.melee;
   if (m.target === null && m.off !== null) {
     const left = (t: number): number => Math.max(0, t - at);
@@ -96,17 +107,27 @@ export function startAttack(unit: Unit, target: number, at: number): void {
  */
 export function stopAttack(unit: Unit): void {
   const state = stateOf(unit);
-  if (state) { state.melee.target = null; state.melee.next = null; }
+  if (state) { state.melee.target = null; state.melee.next = null; delete state.melee.charmed; }
 }
 
 /** SPELL_AURA_MOD_MELEE_HASTE 138, MOD_MELEE_RANGED_HASTE 192 (both hands), MELEE_SLOW 193 and 252 (HandleModCombatSpeedPct) (SAD l.201, 255–256, 315; SAE l.4794–4857). */
 const MELEE_HASTE = 138, MELEE_RANGED_HASTE = 192, MELEE_SLOW = 193, COMBAT_SPEED_252 = 252;
-/**
- * A held haste aura in an exclusive same-effect group (rule 3, from spell_group: stacking.ts) would need HandleModMeleeSpeedPct's group
- * value (GetHighestExclusiveSameEffectSpellGroupValue, SAE l.4849–4851) across the sheet and the held auras: not built (S5a3). Icy Talons
- * 58578 has no group (S5a1's export).
- */
+/** A spell in an exclusive same-effect group (rule 3, from spell_group: stacking.ts). Icy Talons 58578 has none (S5a1's export). */
 const inSameEffectGroup = (spell: number): boolean => groupsOf(spell).some((g) => groupRule(g) === STACK_RULE.EXCLUSIVE_SAME_EFFECT);
+
+/**
+ * A held MOD_MELEE_HASTE aura in a rule-3 group (Frost Fever 55095's slow, group 1059, on a charmed player through Pestilence: charmed
+ * runners Task 7) reads HandleModMeleeSpeedPct's group value (GetHighestExclusiveSameEffectSpellGroupValue, SAE l.4840–4857, U
+ * l.4333–4355) over every MOD_MELEE_HASTE effect the unit holds: the held auras' through stacking.ts handlerApplied (attackSpeedOf). A
+ * sheet aura of that type in the same group would take part too, and its share is already in the sheet's numbers: not built (an error).
+ */
+function checkSheetGroups(unit: Unit, spell: number): void {
+  for (const id of unit.sheet?.auras ?? []) {
+    if (!recordOf(id)?.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === MELEE_HASTE)) continue;
+    if (groupsOf(spell).some((g) => groupRule(g) === STACK_RULE.EXCLUSIVE_SAME_EFFECT && isMember(id, g)))
+      throw new Error(`${unit.name}: held haste aura ${spell} shares an exclusive same-effect group with the sheet's aura ${id} (SAE l.4849–4851): not built`);
+  }
+}
 
 /** MOD_RANGED_HASTE 140, RANGED_AMMO_HASTE 141, HASTE_RANGED 218 (SAD; SAE l.4860–4881): the ranged attack time's only. */
 const RANGED_HASTE = 140, RANGED_AMMO_HASTE = 141, HASTE_RANGED = 218;
@@ -119,23 +140,30 @@ const isHaste = (aura: number, hand: AttackType = 0): boolean =>
  * (ApplyAttackTimePercentMod U l.13136–13152 with ApplyPercentModFloatVar U l.13129–13132): from the sheet's field and
  * percent (its passive auras and rating), a positive amount × 100 / (100 + v), a negative one × (100 − v) / 100 (−v
  * applied, l.13145–13148). The server applies and removes each as it comes, so after a removal its floats can differ from
- * this recomputation by an ulp (a swing by 1 ms; S2b measures it). MELEE_SLOW and 252 held are not built (an error), nor
- * a held haste aura in an exclusive same-effect group (inSameEffectGroup). `without`: an aura left out (the state before
+ * this recomputation by an ulp (a swing by 1 ms; S2b measures it). MELEE_SLOW and 252 held are not built (an error); a held
+ * MOD_MELEE_HASTE in an exclusive same-effect group counts through its group value (checkSheetGroups). `without`: an aura left out (the state before
  * it came); `extra`: an aura added at the end (the state before it went).
  */
 export function attackSpeedOf(unit: Unit, hand: AttackType, without?: Aura, extra?: Aura): { field: number; pct: number } {
   const w = weaponOfHand(unit, hand);
   let field = f(w.baseAttackTime), pct = f(w.speedPct);
+  const held: GroupedEffect[] = [];
   for (const aura of extra ? [...unit.auras, extra] : unit.auras) {
     if (aura === without) continue;
     for (const e of recordOf(aura.spell)?.effects ?? []) {
       if (!AURA_EFFECTS.has(e.effect)) continue;
       if (e.aura === MELEE_SLOW || e.aura === COMBAT_SPEED_252) throw new Error(`${unit.name} holds aura ${aura.spell} (type ${e.aura}): its attack speed change (HandleModCombatSpeedPct SAE l.4806–4828) is not built`);
       if (!isHaste(e.aura, hand)) continue;
-      if (inSameEffectGroup(aura.spell)) throw new Error(`${unit.name} holds haste aura ${aura.spell}: its exclusive same-effect group across the sheet and the held auras (SAE l.4849–4851) is not built`);
-      const by = hasteFactor(heldAmount(aura, e));
-      field = f(field * by); pct = f(pct * by);
+      if (e.aura === MELEE_HASTE && inSameEffectGroup(aura.spell)) checkSheetGroups(unit, aura.spell);
+      held.push({ spell: aura.spell, aura: e.aura, misc: e.misc, amount: heldAmount(aura, e) });
     }
+  }
+  // HandleModMeleeSpeedPct's group value (SAE l.4840–4857) for MOD_MELEE_HASTE, in the order held; the others as they are.
+  const applied = new Set([...handlerApplied(held.filter((e) => e.aura === MELEE_HASTE), false, true), ...held.filter((e) => e.aura !== MELEE_HASTE)]);
+  for (const e of held) {
+    if (!applied.has(e)) continue;
+    const by = hasteFactor(e.amount);
+    field = f(field * by); pct = f(pct * by);
   }
   return { field, pct };
 }
@@ -221,10 +249,12 @@ export function swingDue(world: World, unit: Unit, state: CasterState): { at: nu
 
 /**
  * Unit::IsWithinBoundaryRadius (U l.828–836): the exact 3D distance (IsInDist, Position.h l.226–229: no object sizes)
- * below max(the victim's UNIT_FIELD_BOUNDINGRADIUS, MIN_MELEE_REACH); a player victim is not built (creatureOf).
+ * below max(the victim's UNIT_FIELD_BOUNDINGRADIUS, MIN_MELEE_REACH); a player victim's is his scale × DEFAULT_WORLD_OBJECT_SIZE
+ * (Player::SetObjectScale Player.h l.1103; spells/scale.ts; charmed runners Task 6).
  */
-function withinBoundaryRadius(world: World, unit: Unit, victim: Unit): boolean {
-  const r = f(Math.max(f(creatureOf(world, victim).boundingRadius), MIN_MELEE_REACH));
+export function withinBoundaryRadius(world: World, unit: Unit, victim: Unit): boolean {
+  const bounding = victim.kind === "player" ? playerBoundingRadius(victim) : f(creatureOf(world, victim).boundingRadius);
+  const r = f(Math.max(bounding, MIN_MELEE_REACH));
   return distSq(unit, victim) < f(r * r);
 }
 
@@ -272,6 +302,10 @@ function runPetSwing(world: World, unit: Unit, state: CasterState, victim: Unit,
  * The slot is emptied either way (finish, or cast(true)).
  */
 function attackerStateUpdate(world: World, unit: Unit, state: CasterState, victim: Unit, hand: Hand, at: number): void {
+  // UNIT_STATE_LOST_CONTROL (U l.2776–2779): a stunned, confused or fleeing unit swings nothing; Player::Update still resets the hand's timer
+  // (PU l.201–202), so the swing is lost; the slot's next-melee spell stays (charmed runners Task 11). A fear stops the attack before
+  // (SetControlled FLEEING, U l.14014–14017): a stun is what reaches here.
+  if (holdsControl(unit)) return;
   // A player's melee swing tells his pets (PetAI::OwnerAttacked, U l.2796–2804; petAI.ts, S8a2 Task 6).
   if (unit.kind === "player" && unit.pet !== undefined) ownerAttacked(world, unit, victim, at);
   const next = hand === 0 ? state.melee.next : null;

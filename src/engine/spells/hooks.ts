@@ -3,6 +3,7 @@
 // runner's functions and combat.ts reads the removal hooks (as src/engine/hooks.ts does for the boss modules).
 
 import type { Aura, Periodic, Unit, World } from "../types.ts";
+import type { Rng } from "../rng.ts";
 import type { SpellInfo, SpellRecord } from "./data.ts";
 import type { ProcEvent } from "./procs.ts";
 import type { CastContext } from "./mods.ts";
@@ -146,6 +147,12 @@ export interface SpellScript {
   checkCastResults?: Partial<Record<CastRefusal, string>>;
   effectHitTarget?: Record<number, (world: World, caster: Unit, target: Unit, spell: SpellInfo, value: number, at: number, explicit: Unit | null) => "prevent" | void>;
   /**
+   * OnEffectLaunch and OnEffectLaunchTarget of a TRIGGER_SPELL effect by effect index (CallScriptEffectHandlers at HANDLE_LAUNCH,
+   * S l.8621–8628, and at LAUNCH_TARGET, l.8710–8714): "prevent" is PreventHitDefaultEffect, so EffectTriggerSpell casts nothing. Arcane
+   * Blast's (spell_mage_arcane_blast, MAGE l.85–111; charmed runners Task 11), which casts the trigger in its AfterCast instead.
+   */
+  effectLaunch?: Record<number, (world: World, caster: Unit, spell: SpellInfo) => "prevent" | void>;
+  /**
    * OnEffectLaunchTarget of a heal effect by effect index (CallScriptEffectHandlers at LAUNCH_TARGET, S l.8710–8714 → HandleEffects): the
    * effect's value in (GetEffectValue: `damage`), the new one out (SetEffectValue), before EffectHeal's done bonus (heal.ts launchHeal).
    * `caster` is the casting unit, `originalCaster` GetOriginalCaster (Prayer of Mending's heal, PRI l.784–811; S7a2 Task 2).
@@ -238,6 +245,17 @@ export const castHooks: {
   areaDamageTick?: (world: World, caster: Unit, target: Unit, area: AreaAura, at: number) => void;
   /** Filled by petAI.ts: PetAI::KilledUnit when a pet or its owner killed the victim (Unit::Kill U l.13832–13840, l.13888–13891; S8a2 Task 6). */
   killedUnit?: (world: World, killer: Unit, victim: Unit) => void;
+  /**
+   * Filled by auras.ts: applyAura, for a boss script that applies a runner aura (deathwhisper/script.ts applyDominateMind, charmed
+   * runners Task 1). A slot, since spells/auras.ts reaches the boss modules (friendly.ts, castable.ts) and a script importing it would
+   * close a cycle.
+   */
+  applyAura?: (world: World, caster: Unit, target: Unit, spell: SpellInfo, at: number, rng: Rng, opts?: { amounts?: Record<number, number> }) => Aura;
+  /**
+   * Filled by charmAi.ts: a spec form's cast puts the form a charm took back on the caster's sheet (restoreForm; charmed runners Task 4).
+   * A slot, since cast.ts sits below character/held.ts (held.ts → swing.ts → cast.ts).
+   */
+  restoreForm?: (world: World, unit: Unit, form: number, at: number) => void;
 } = {};
 
 /**
@@ -248,8 +266,9 @@ export const castHooks: {
 export const provisionHooks = new Map<number, (world: World, holder: Unit, target: Unit | null, at: number) => void>();
 
 /**
- * How an outside hit reached the taken path, beyond its event: `charmedStandIn` marks bots.ts's charmed hit (combat.ts strike), whose
- * attacker procs are not raised (procs.ts procModelMelee) [Fable, 6 Dec 2026, S6c1 Q3 answer B]. Not in the damage event.
+ * How an outside hit reached the taken path, beyond its event: `charmedStandIn` marks bots.ts's charmed model's hit (combat.ts strike),
+ * whose attacker procs are not raised (procs.ts procModelMelee) [Fable, 6 Dec 2026, S6c1 Q3 answer B]; a charmed runner plays
+ * Player::UpdateCharmedAI (charmAi.ts) and never strikes through it. Not in the damage event.
  */
 export interface HitOpts { readonly charmedStandIn?: true }
 
@@ -274,6 +293,18 @@ export const takenHooks: {
    * Returns the model's damage left and the absorbed (the split counted as absorbed).
    */
   modelAbsorb?: (world: World, source: Unit, victim: Unit, damage: number, school: number, spell: number, at: number) => { damage: number; absorbed: number };
+  /**
+   * A player's school immunity against a hit from outside the runner (immunity.ts isImmuneToOutsideHit; charmed runners Task 11): combat.ts
+   * dealDamage and strike ask it first. Without runner.ts no runner aura, so no school immunity, is held.
+   */
+  immuneOutside?: (world: World, source: Unit, victim: Unit, spell: number, tick: boolean) => boolean;
+  /** The same against a model's heal (immunity.ts isImmuneToModelHeal): combat.ts heal. */
+  immuneModelHeal?: (world: World, source: Unit, victim: Unit) => boolean;
+  /**
+   * Unit::IsImmunedToDamage(SpellSchoolMask) of a player for the physical school (immunity.ts isImmuneToPhysical): ThreatReference::
+   * ShouldBeSuppressed's first test (TM l.127), a creature's melee school being physical (combat.ts shouldBeSuppressed).
+   */
+  physicalImmune?: (unit: Unit) => boolean;
 } = {};
 
 /** A runner aura (with `since`) came (`applied`) or went on a unit at `at`. */

@@ -5,7 +5,7 @@ import { marrowgar } from "./marrowgar/index.ts";
 import { deathwhisper } from "./deathwhisper/index.ts";
 import { saurfang } from "./saurfang/index.ts";
 import { dummy } from "./dummy/index.ts";
-import { attackHooks, damageHooks, deathHooks } from "../hooks.ts";
+import { attackHooks, charmTables, damageHooks, deathHooks } from "../hooks.ts";
 import { RAID_MECHANICS } from "../raidMechanics.ts";
 import { DIVINE_SACRIFICE, HEROISM, PAIN_SUPPRESSION, POWER_INFUSION } from "../character/providers.ts";
 
@@ -24,6 +24,7 @@ for (const module of Object.values(BOSSES)) {
   if (module.hooks?.damage) damageHooks[module.id] = module.hooks.damage;
   if (module.hooks?.attacked) attackHooks[module.id] = module.hooks.attacked;
   if (module.hooks?.died) deathHooks[module.id] = module.hooks.died;
+  charmTables[module.id] = module; // the module itself: its charms read live, as friendly.ts charmerOf reads them through bossOf
 }
 
 export function bossOf(id: string): BossModule {

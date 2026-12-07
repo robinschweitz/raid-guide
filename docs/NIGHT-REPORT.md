@@ -6881,3 +6881,118 @@ tools/healer-mana.ts as the only guard on the "wait" default.
 - Deathwhisper 25N seed 7 lost its kill (charmed model) — known wrong — bots.ts charmed stand-in — GAPS.md, Runner and bots.
 - GAPS.md lines this stage closes: the Discipline Priest's "A plan move (dodge, kite, stack move) cuts a running channel …" (deleted, as
   the ledger's rule says).
+
+## Charmed runners (7 Dec 2026)
+
+Plan: `docs/superpowers/plans/2026-12-07-charmed-runners.md`; spec `docs/superpowers/specs/2026-12-07-charmed-runners-design.md`, with
+Fable's answers of 7 Dec 2026 (Checkpoint A, diminishing returns, Hand of Protection's scripts, silence, the exit check). Nothing is
+committed or pushed; the controller commits after its checks. Golden: `all 36 runs identical` after every task (no golden step).
+
+**Built** (by task; details in the plan and the code comments):
+- A charmed runner plays `Player::UpdateCharmedAI` (PlayerUpdates.cpp l.1977–2194) on its 1 s timer: `src/engine/charmAi.ts`
+  (target pick by SelectCharmedAIGroupTarget, the chase at 15 / 4 / 2 yd, follow, the five slots of its charm table drawn from its own
+  random stream), `src/engine/charm.ts` (the table from PrepareCharmAISpells, P l.15893–16004, by premade), the start and end of the
+  charm as SetCharmedBy / RemoveCharmedBy (CastStop, AttackStop, the forms taken and recast by bots.ts's form rule), Dominate Mind 71289
+  and 73261 as runner auras (+200 % damage done, +500 % healing taken).
+- New engine parts for the table spells: a PvP hit table and resilience at a player victim, player resistances, fear's flee move and
+  breakable crowd control, stun and root holds, diminishing returns (player on player), silence on a player (the fourth control
+  primitive, no school lockout), school immunity (Ice Block with Hypothermia, Cyclone), several SpellScripts per spell (Hand of
+  Protection), cone and destination-area targets (Cone of Cold, Flamestrike), Arcane Blast's split, Shadow Word: Death's backlash, the
+  chase with a range, Frost Fever's slow counted once per group.
+- Threat (Fable Q1): a charmed player is offline on the threat lists of his charmer's faction (ShouldBeOffline, TM l.112–121), his
+  threat kept; another faction holding him throws.
+- `charmEndsNow` (Task 16's find): the charm AI does not act on the step its charm ends (Unit::Update's _UpdateSpells, U l.548, runs
+  before the charm part, PU l.92): a Cone of Cold cast on the charm's last step with the charm gone threw at seed 49.
+- `tools/parity-charm.ts` and `tests/engine-charm-parity.test.ts` (Task 16, below); the mutant suite `charm`.
+
+**Sims** (Deathwhisper, `node tools/sim.ts --dps`, 600 s; before = Task 0's baseline, after = now):
+
+| Difficulty, seed | Before | After | Charms | The charmed units' own actions (spells by id; swings) |
+| --- | --- | --- | --- | --- |
+| 10N 1 / 7 / 42 | killed 348.8 / 310.5 / 296.4 s; 1 / 0 / 0 deaths | identical | 0 (RAID_MODE) | — |
+| 10H 1 | wipe (167 s) | wipe (373 s) | 8 | Durgur: Exorcism; Khaonan: Soothing procs, a swing; Durgur (2nd): Avenger's Shield with Shield of the Templar 63529, Consecration; Almaamanar: 2 swings; the models (Yegos, Stellena, Ocnan) the stand-in |
+| 10H 7 | wipe (289 s) | wipe (165 s) | 3 | Khaonan: Cyclone, a swing |
+| 10H 42 | wipe (313 s) | wipe (228 s) | 5 | Durgur ×2: Avenger's Shield, 63529, Consecration; Stellena's stand-in kills Kalexand |
+| 25N 1 | killed 431.6 s, 4 deaths | killed 418.5 s, 2 deaths | 9 | Valdris ×2: Icy Touch, Blood Boil; Khaonan: Moonfire ×2, Cyclone; Almaamanar: 2 swings; Stalorent: SW:Death, SW:Pain ×2, Holy Fire, Holy Nova; Yegos's stand-in kills Almaamanar |
+| 25N 7 | wipe (23 % at 513 s) | **killed 443.8 s**, 4 deaths | 10 | Almaamanar: Ice Block (Hypothermia); Almaamanar (2nd): Living Bomb ×3, Cone of Cold, a kill (Stellena); Khaonan: Cyclone ×4; Yegos's stand-in kills Teresa, Almaamanar, Stalorent |
+| 25N 42 | wipe (18 % at 452 s) | wipe (35 % at 321 s) | 7 | Durgur: Avenger's Shield, 63529 ×2, Consecration; Valdris: Icy Touch ×2, Blood Boil ×2; Yegos's stand-in kills Stalorent and Almaamanar |
+| 25H 1 / 7 / 42 | wipes at 100 % | wipes at 100 % | 20 / 16 / 6 | two or three charms at once; runner tables as above; model stand-ins kill 2–3 each run |
+
+10N is identical (no charm in 10N). Every other change follows the charmed units' own actions above (the runners' table spells and
+swings in place of the old stand-in hit) and the threat fix. **25N seed 42 is not killed** (the named exception below); **25H still
+wipes at 100 %**. The spells listed also hold procs (Ignite, Hot Streak, Soothing 71184, Living Seed, Blade Barrier): not table casts.
+
+**The exit check** (Fable, 7 Dec 2026; `node tools/healer-mana.ts`, DW 25N seeds 7 and 42, 10H seeds 1, 7, 42), as it stands:
+- **25N seed 7: killed** (443.8 s, 4 deaths); the channel guard's exception is closed for this seed.
+- **25N seed 42: the named exception.** Dominate Mind lands on the model druid Yegos at 200.9 s; his charmed stand-in (spell 0, the
+  model's damage × the charm's +200 %) kills Khaonan (204.0 s, 13k), Stalorent (206.3 s, 11k) and Almaamanar (207.8 s, 20k), with the
+  Frostbolt Volley. Not the charm AI: the known-wrong model stand-in, kept out of this stage [Fable]. The exception closes class by
+  class as the remaining models become runners (GAPS.md, witness seed 42).
+- **10H: a playbook question for the owner.** The first deaths come before any charm, at HEAD too, to the Fanatics' Shadow Cleave
+  70670 (seed 42 Teresa at 21.1 s; seed 7 Ocnan, Stellena and Yegos at 85.3 s, after an avoid-aoe step out of Death and Decay put them
+  beside a Reanimated Fanatic hitting Durgur; seed 1 Teresa at 114.1 s). The raid's answer to the adds and to a charmed tank is the
+  owner's playbook. Separately: avoid aoe does not weigh a cleave's cone as PB does (GAPS.md, witness seed 7 at 85.3 s).
+
+**Parity (Task 16), `tools/parity-charm.ts` and `tests/engine-charm-parity.test.ts`.** Taken through `tools/parity-lock.ts` with
+record and restore (restore found no difference). Declared deviations: the charmer is a "[PH] Icecrown Shade" 37128 of Lady
+Deathwhisper's faction 21 at the Vault of Archavon's entrance (a dungeon map, not a sanctuary; her script needs ICC), not Lady
+Deathwhisper in her room; the engine statistics use 200 runs per class, not 1000; a player's combat reach is taken as 1.5 [I]. The
+captured bot runs the runner premade's spec (PB `talents spec`, then a relog: PrepareCharmAISpells runs at login), without PB's
+stay and follow (PB's stay stopped the charm's chase after 3 yd); the other bots passive 25 yd east, so every charm starts with a chase.
+The tool also keeps the bot's SMSG_MONSTER_MOVE (its chase splines) and drops a charm the page stalled in (a gap of more than 2 s
+between polls; none in the kept captures).
+
+Mage (Almaamanar, `mage:ranged`, fire, 25 charms; victims on the floor 25 yd east, 15 yd below A):
+- Held 10.98–11.01 s from the effects (12 s less the ~1 s below).
+- **Dominate Mind shows about 1 s before it takes hold** in every charm: 71289 first arrives without its effects (flags 0xA0), then
+  again with them (0xA7) about 1 s later; the bot's AttackStop (SetCharmedBy) comes with the second. In that second the bot still
+  plays as itself: Frostbolt 42842 at the shade in 10 of 25 charms, Frost Nova 42917 in 6. The engine charms at once. For Fable.
+- Every spell the bot started inside the charm is in its premade's alternatives (Fire Blast, Living Bomb, Flamestrike, Arcane Blast,
+  Frost Nova); the rest are procs (Ignite 12654, Clearcasting 12536, Hot Streak 48108, 71644). **No capture-2 cast in this capture.**
+  The first mage capture (victims floating at A's height, thrown away) had the bot's own Arcane Brilliance 43002, Molten Armor 43046,
+  Focus Magic 54646 and Conjure Mana Gem 42985 inside 6 of 25 charms: with its victims unreachable, PB's own non-combat actions ran [I].
+- First attack 47–1018 ms after the hold: within one charm tick (the timer is not reset at the charm, PU l.92–103) and the poll.
+- Chase stops (23 charms): 17.93–17.96 yd from the victim (3D), expected 15 + 2 × 1.5 = 18. In the other 2 the chase was cut: Fire
+  Blast came in range at about 22 yd, the cast ended the attack (ATTACKSTOP) and the next tick chased a new victim.
+- Table spells per charm: capture 4.00 ± 0.82 (n 25), engine 4.24 ± 0.63 (n 200); swings 0 and 0. Within 4.5 σ.
+
+Death Knight (Valdris, `deathknight:tank`, blood, 25 charms; victims on the floor 25 yd east):
+- Held as the mage's, with the same ~1 s from the aura to its effects. The bot cast Icy Touch 49909 and Blood Boil 49941, both in the
+  premade's alternatives; everything else inside the charm is a proc (Icy Talons 58578, Blade Barrier 64859, Unholy Strength 53365,
+  71561, Piercing Twilight 75456). Its Blood Strike, Plague Strike, Obliterate and Horn of Winter fall before the effects or after
+  the end, not inside the charm: no capture-2 cast for the DK.
+- First attack 10–931 ms after the hold; no own cast first.
+- Chase stops (25): 4.96–5.08 yd, expected MoveChase 2 + 3 = 5. That is the melee boundary itself (IsWithinMeleeRange is a strict
+  `<` in 3D, U l.790–805; GetMeleeRange = max(reaches + 4/3, 5)), so the bot either swings all charm or not at all: swings per charm
+  0 in 15 charms, 3–10 in 10 (2.76 ± 3.83). The engine swings once per charm (0.99 ± 0.07), on its approach. **Not matched** [Fable,
+  7 Dec 2026]: the band on the mean passes only because the capture's spread is large; the shapes differ (bimodal against constant).
+  Cause not investigated; in GAPS, to be traced with the 1 s aura delay.
+- Table spells per charm: capture 2.40 ± 1.12, engine 2.37 ± 0.98 (n 200).
+
+The capture setup's own fixes, found live (tools/parity-charm.ts):
+- **The victims on the floor.** The entrance hall slopes down eastward (B's floor about 15 yd below A) and a bot summoned to a GM
+  stands where she is: the first mage capture had its victims floating at A's height. B is now set on `.gps`'s FloorZ. The mage was
+  captured again on the floor (above); the floating capture is not kept.
+- **The captured bot's spec is checked.** A bot that logs in passive (the strategy store the restore puts back) ignores `talents spec`
+  (PB's passive multiplier lets only co, nc, stay, follow and a few more through, PassiveMultiplier.cpp l.13–31): one mage capture ran
+  frost (Deep Freeze, Ice Barrier) under the fire premade and was thrown away. Setup now takes passive off the captured bot before its
+  spec (recorded, undone by restore) and checks a talent only the spec has after the relog (Living Bomb 55360, Heart Strike 55262);
+  capture refuses to start without it. The DK capture holds Heart Strike: it ran blood.
+- **Paritypri was found dead at the Vault's entrance** after a restore and a setup, twice; cause not known. Setup revives her before
+  the bots get whispers. The DK restore's check lists her Ghost aura 8326 as a snapshot aura not held at the end (the DK snapshot was
+  taken while she lay dead): she was left alive.
+- **A restore can need a second run.** After the fire capture the first restore left Almaamanar's stored strategies without
+  `wotlk training` (likely PB's ResetStrategies after `talents spec`, ChangeTalentsAction.cpp [I]); it kept the snapshot and the lock
+  and said so, and the second run put it back (`differences: []`).
+- **Wintergrasp closes the Vault** during the battle and the 10 minutes before (IsEncounterInProgress,
+  instance_vault_of_archavon.cpp l.142–144) and sends everyone inside home one minute before it (l.106–125): captures run between
+  battles.
+
+**Gaps** (all in GAPS.md): the charmed model stand-in (witness 25N seed 42) and a charmed model's interrupt at its charmer (25N seed
+7); the 10H playbook question and avoid aoe against a cleave's cone (seed 7 at 85.3 s); isInRaidWith in dispel.ts (a charmed
+Stalorent's Dispel Magic); another faction's creature with a charmed player throws; Dominate Mind's ~1 s from aura to effects; capture
+2 not seen in the kept captures; the path shortfall; the DK's melee boundary and its swings; the charm table's left-out spells (Dash)
+and the engine parts listed under the charmed runners there.
+
+**Not verified:** the browser lab and the human under the charm in the HUD (Task 13 Step 3, Task 17 Step 3): the controller's try on 7 Dec 2026 (25N seed 1, the human as Valdris, charmed at 41.3 s in the engine run) did not get past the pull, as the browser pane ran throttled with no window open; it is still to do; capture 3 was not taken; the charm statistics use 200 engine runs, not 1000; a
+player's combat reach is taken as 1.5; why Paritypri lay dead at the Vault twice; the DK's swing count (not matched, see above).

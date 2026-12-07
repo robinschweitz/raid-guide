@@ -8,6 +8,9 @@
 export const SCRIPT_CASTS = {
   // MAGE l.1550–1573: a check only.
   spell_mage_clearcasting: [],
+  // Ice Block 45438's Hypothermia 41425, its ExcludeCasterAuraSpell (l.1529–1549; charmed runners Task 11).
+  spell_mage_ice_block: [41425],
+  spell_mage_arcane_blast: [36032],
   // Ignite's DoT 12654 (l.753), queued (MunchingBlizzlike) or cast at once.
   spell_mage_ignite: [12654],
   // Empowered Fire's mana 67545 (l.1114).
@@ -171,6 +174,8 @@ export const SCRIPT_CASTS = {
   // amount, the bounce check and the Reflective Shield branch (which throws: no holder takes the talent) cast nothing. Weakened Soul 6788
   // is the spell's precast (cast.ts preCastSpell), not the script's.
   spell_pri_power_word_shield: [],
+  // Shadow Word: Death's backlash 32409 at the caster (l.855–875; charmed runners Task 11).
+  spell_pri_shadow_word_death: [32409],
   // Renew's Empowered Renew branch (PRI l.835–845) needs the talent, which no unit takes: it is an error there, so 63544 is not declared.
   spell_pri_renew: [],
   // The T10 2P's Blessed Healing 70772 (PRI l.1361).

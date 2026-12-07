@@ -8,6 +8,7 @@ import { emit, inWorld, type System } from "./world.ts";
 import type { RoomDef } from "./boss.ts";
 import { AURA_EFFECTS, recordOf } from "./spells/data.ts";
 import { heldAmount } from "./spells/mods.ts";
+import { next, range, unitRng, type Rng } from "./rng.ts";
 
 /** A new chase path when the target has moved this far from where the last one headed. */
 const REPATH = 1;
@@ -44,18 +45,106 @@ export function jumpTo(world: World, unit: Unit, speedXY: number, speedZ: number
 const stopEvent = (unit: Unit) => ({ e: "stop" as const, unit: unit.id, pos: { ...unit.pos }, ...(unit.z !== undefined ? { z: unit.z } : {}) });
 
 export function stopMoving(world: World, unit: Unit): void {
-  const wasMoving = unit.move.kind === "point" || (unit.move.kind === "chase" && unit.move.moving);
+  const wasMoving = unit.move.kind === "point" || (unit.move.kind === "chase" && unit.move.moving) || (unit.move.kind === "flee" && unit.move.to !== undefined);
   unit.move = { kind: "none" };
   if (wasMoving) emit(world, stopEvent(unit));
 }
 
+/** MIN_QUIET_DISTANCE, MAX_QUIET_DISTANCE, MIN_PATH_LENGTH (FMG l.26–28). */
+const MIN_QUIET = 28, MAX_QUIET = 43, MIN_PATH_LENGTH = 2;
+/** frand(min, max) (Random.cpp): a float in [min, max) from the unit's stream. */
+const frand = (rng: Rng, min: number, max: number): number => Math.fround(next(rng) * (max - min) + min);
+
+/**
+ * FleeingMovementGenerator::GetPoint (FMG l.174–216): the point a fleeing unit at `pos` runs to, from the flee target at `casterPos` (null:
+ * none, or after five invalid paths, l.178–179). casterDistance is GetDistance (O l.1304–1308: the centre distance less both object sizes,
+ * at least 0); within 28 yd: 0.4–1.3 × (28 − casterDistance) away from it, ±π/8; beyond 43: 0.4–1.0 × 15 at −casterAngle ±π/4 (as the
+ * server has it); between: 0.6–1.2 × 15 anywhere. The random draws in the server's order (a random caster angle only at 0.2 yd or less, or
+ * without a target). MovePositionToFirstCollision adds back the orientation GetPoint subtracted (l.211–215): the angle is the world's.
+ * The point before any collision (fleeStep clips it to the floor).
+ */
+export function fleePointFor(pos: Vec, _facing: number, casterPos: Vec | null, casterReach: number, ownReach: number, rng: Rng): Vec {
+  let casterDistance = 0, casterAngle = 0;
+  if (casterPos) {
+    casterDistance = Math.max(0, dist(casterPos, pos) - casterReach - ownReach);
+    casterAngle = casterDistance > 0.2 ? normalize(angleTo(casterPos, pos)) : frand(rng, 0, 2 * Math.PI);
+  } else casterAngle = frand(rng, 0, 2 * Math.PI);
+  let distance: number, angle: number;
+  if (casterDistance < MIN_QUIET) {
+    distance = frand(rng, 0.4, 1.3) * (MIN_QUIET - casterDistance);
+    angle = casterAngle + frand(rng, -Math.PI / 8, Math.PI / 8);
+  } else if (casterDistance > MAX_QUIET) {
+    distance = frand(rng, 0.4, 1.0) * (MAX_QUIET - MIN_QUIET);
+    angle = -casterAngle + frand(rng, -Math.PI / 4, Math.PI / 4);
+  } else {
+    distance = frand(rng, 0.6, 1.2) * (MAX_QUIET - MIN_QUIET);
+    angle = frand(rng, 0, 2 * Math.PI);
+  }
+  return { x: pos.x + Math.cos(angle) * distance, y: pos.y + Math.sin(angle) * distance };
+}
+
+/**
+ * MotionMaster::MoveFleeing of a player (MM l.901–914; SetFeared U l.14227–14256, from HandleModFear SAE through SetControlled): the
+ * fleeing move in the controlled slot, its first point at once (DoInitialize FMG l.31–43: StopMoving, then SetTargetLocation): the next
+ * movement step picks it.
+ */
+export function startFleeing(world: World, unit: Unit, from: Unit, at: number): void {
+  stopMoving(world, unit);
+  unit.move = { kind: "flee", from: from.id, next: at };
+}
+
+/** The ground step MovePositionToFirstCollision walks the line with here (yd) [I]. */
+const COLLISION_STEP = 0.5;
+/** PathGenerator::SetPathLengthLimit(30) (FMG l.141) as a cap on the straight path's length [I: no path generator]. */
+const FLEE_PATH_LIMIT = 30;
+
+/**
+ * FleeingMovementGenerator::SetTargetLocation (FMG l.104–172) with the engine's floor: GetPoint (fleePointFor), MovePositionToFirstCollision
+ * as the straight line cut where it leaves the room's floor (`ground` undefined), [I] no line of sight or path generator; a path shorter
+ * than MIN_PATH_LENGTH 2 waits 100 ms (l.155–160, counting an invalid path); else the run at run speed (SetWalk(false), l.166) and the
+ * timer at its travel time + urand(800, 1500) (l.168–169).
+ */
+function fleeTarget(world: World, unit: Unit, move: Extract<Unit["move"], { kind: "flee" }>, ground: RoomDef["ground"]): void {
+  const rng = unitRng(world, unit);
+  const from = (move.invalid ?? 0) < 5 ? world.units[move.from] : undefined;
+  const point = fleePointFor(unit.pos, unit.facing, from ? from.pos : null, from?.combatReach ?? 0, unit.combatReach, rng);
+  let to = point;
+  const full = Math.min(dist(unit.pos, point), FLEE_PATH_LIMIT);
+  if (ground && unit.z !== undefined) {
+    let z = unit.z, done = 0;
+    to = { ...unit.pos };
+    while (done < full) {
+      const d = Math.min(done + COLLISION_STEP, full);
+      const at = moveTowards(unit.pos, point, d);
+      const h = ground(at.x, at.y, z);
+      if (h === undefined) break;
+      z = h; done = d; to = at;
+    }
+  } else if (full < dist(unit.pos, point)) to = moveTowards(unit.pos, point, full);
+  const length = dist(unit.pos, to);
+  if (length < MIN_PATH_LENGTH) {
+    if (from) move.invalid = (move.invalid ?? 0) + 1;
+    move.next = world.time + 100;
+    return;
+  }
+  move.invalid = 0;
+  move.to = to;
+  unit.facing = angleTo(unit.pos, to);
+  const speed = unit.runSpeed * pace(unit);
+  emit(world, { e: "move", unit: unit.id, to: { ...to }, speed });
+  move.next = world.time + Math.trunc(length / speed * 1000) + range(rng, 800, 1500);
+}
+
 /**
  * MoveChase (MotionMaster::MoveChase): chasing `target`; `angle` a ChaseAngle (its relative angle and tolerance, MotionMaster.h l.123–133;
- * PetAI::StartChase gives a pet π ± π/4 at a creature, PAI l.663–674).
+ * PetAI::StartChase gives a pet π ± π/4 at a creature, PAI l.663–674); `range` a ChaseRange(float) (MotionMaster.cpp l.46; charmed runners
+ * Task 9). A different target, angle or range is a new chase (MoveChase replaces the generator); the same keeps it.
  */
-export function chase(unit: Unit, target: Unit, angle?: { rel: number; tol: number }): void {
-  if (unit.move.kind === "chase" && unit.move.target === target.id && unit.move.angle?.rel === angle?.rel && unit.move.angle?.tol === angle?.tol) return;
-  unit.move = { kind: "chase", target: target.id, moving: false, ...(angle ? { angle: { ...angle } } : {}) };
+export function chase(unit: Unit, target: Unit, angle?: { rel: number; tol: number }, range?: number): void {
+  if (angle && range !== undefined) throw new Error(`${unit.name}: a chase with both an angle and a range is not built (no caller asks for one)`);
+  if (unit.move.kind === "chase" && unit.move.target === target.id && unit.move.angle?.rel === angle?.rel && unit.move.angle?.tol === angle?.tol
+    && unit.move.range === range) return;
+  unit.move = { kind: "chase", target: target.id, moving: false, ...(angle ? { angle: { ...angle } } : {}), ...(range !== undefined ? { range } : {}) };
 }
 
 /** MoveFollow (MotionMaster::MoveFollow): following `target` at `dist` past the follower's combat reach, at the target's facing + `angle`. */
@@ -101,7 +190,7 @@ export const movement: System = movementWith(undefined);
  * GetMaxNegativeAuraModifier, U l.11092–11095), times the model ones. The held MOD_INCREASE_SPEED auras (the wolf's Dash 61684, S8a2
  * Task 7) count their strongest alone first (GetMaxPositiveAuraModifier U l.10957, AddPct l.11026–11027).
  */
-const pace = (unit: Unit): number => {
+export const pace = (unit: Unit): number => {
   let runner = 0, fast = 0;
   for (const a of unit.auras) {
     if (a.since === undefined) continue;
@@ -116,11 +205,26 @@ const pace = (unit: Unit): number => {
 /** SPELL_AURA_MOD_INCREASE_SPEED, SPELL_AURA_MOD_DECREASE_SPEED (SAD). */
 const MOD_INCREASE_SPEED = 31, MOD_DECREASE_SPEED = 33;
 
+/** A held runner aura with MOD_STUN 12 or MOD_ROOT 26 (UNIT_STATE_STUNNED or _ROOT, IsImmobilizedState). */
+const immobilizing = new Map<number, boolean>();
+export const immobilized = (unit: Unit): boolean => unit.auras.some((a) => {
+  if (a.since === undefined) return false;
+  let hit = immobilizing.get(a.spell);
+  if (hit === undefined) {
+    hit = (recordOf(a.spell)?.effects ?? []).some((e) => AURA_EFFECTS.has(e.effect) && (e.aura === 12 || e.aura === 26));
+    immobilizing.set(a.spell, hit);
+  }
+  return hit;
+});
+
 function moveAll(world: World, ground: RoomDef["ground"]): void {
   const seconds = world.step / 1000;
   for (const unit of inWorld(world)) {
     if (!unit.alive) continue;
     const move = unit.move;
+    // A stunned or rooted player (cast.ts stunOrRootHeld; SetRooted, U l.14148–14156: SendMoveRoot) does not move; a move asked meanwhile
+    // waits for the root's end [I] (charmed runners Task 11).
+    if (move.kind !== "none" && unit.kind === "player" && immobilized(unit)) continue;
     if (move.kind === "point") {
       const step = move.speed * (move.jump ? 1 : pace(unit)) * seconds;
       if (unit.fly && move.z !== undefined && unit.z !== undefined) {
@@ -135,6 +239,13 @@ function moveAll(world: World, ground: RoomDef["ground"]): void {
         unit.ai.arrived = move.id;
         emit(world, stopEvent(unit));
       }
+    } else if (move.kind === "flee") {
+      // FleeingMovementGenerator::DoUpdate (FMG l.79–102): a new point once the timer passed and the run ended.
+      if (move.to === undefined && world.time >= move.next) fleeTarget(world, unit, move, ground);
+      if (move.to !== undefined) {
+        unit.pos = moveTowards(unit.pos, move.to, unit.runSpeed * pace(unit) * seconds);
+        if (unit.pos.x === move.to.x && unit.pos.y === move.to.y) { delete move.to; emit(world, stopEvent(unit)); }
+      }
     } else if (move.kind === "follow") {
       const target = world.units[move.target];
       if (!target?.alive) { stopMoving(world, unit); continue; }
@@ -147,12 +258,14 @@ function moveAll(world: World, ground: RoomDef["ground"]): void {
       // Chase range is the sum of the hitboxes (GetChaseRange); he sets off only beyond melee range
       // (:253-256, maxRange = meleeRange without a range of its own) and his path is cut at
       // CONTACT_DISTANCE + chase range from the target (:189 ShortenPathUntilDist, maxTarget).
+      // With a range (ChaseRange(float), MotionMaster.cpp l.46: MaxRange = range + CONTACT_DISTANCE, MaxTolerance = range):
+      // maxRange = range + CONTACT_DISTANCE + chase range, maxTarget = range + chase range (TMG l.255–256).
       const chaseRange = unit.combatReach + target.combatReach;
-      const cut = CONTACT_DISTANCE + chaseRange;
+      const cut = move.range === undefined ? CONTACT_DISTANCE + chaseRange : move.range + chaseRange;
       const d = dist(unit.pos, target.pos);
       if (!move.moving) {
         unit.facing = angleTo(unit.pos, target.pos);
-        if (d <= meleeRange(unit, target)) continue;
+        if (d <= (move.range === undefined ? meleeRange(unit, target) : move.range + CONTACT_DISTANCE + chaseRange)) continue;
         move.moving = true;
       }
       if (!move.to || dist(move.to, target.pos) > REPATH) {

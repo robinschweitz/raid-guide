@@ -94,15 +94,16 @@ test("expireAuras removes the expired entry, not the first of its spell (by iden
   assert.equal(eventsOf(world.events, "aura").at(-1)!.source, mage.id);
 });
 
-test("a runner's aura whose AzerothCore script is not built is an error at its removal, never skipped", () => {
-  // Living Bomb's script is built (Task 8); taken out of the table for this test, its removal must throw. enableCaster
-  // would refuse the kit without it (engine-spell-kit-check.test.ts), so it goes after the enable.
+test("a runner's aura whose AzerothCore script is not built is an error, never skipped", () => {
+  // Living Bomb's script is built (Task 8); taken out of the table for this test, the cast must throw. enableCaster
+  // would refuse the kit without it (engine-spell-kit-check.test.ts), so it goes after the enable. Since every script of a spell is
+  // required at its CheckCast (scriptCalls.ts spellScriptsOf, charmed runners Task 11), the error comes at the cast, before any hit.
   const real = auraScripts["spell_mage_living_bomb"];
   assert.ok(real, "the real script is registered");
   const { world, mage, systems } = lab(castsOnce(55360));
   delete auraScripts["spell_mage_living_bomb"];
   try {
     assert.throws(() => run(world, 20_000, systems), /spell_mage_living_bomb is not built/);
-    assert.ok(!casterState(mage)!.log[0]!.miss, "a miss applies nothing: if the seed misses, pick one that hits");
+    assert.equal(casterState(mage)!.log.length, 0, "refused at the cast's CheckCast");
   } finally { auraScripts["spell_mage_living_bomb"] = real!; }
 });

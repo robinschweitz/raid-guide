@@ -64,14 +64,19 @@ test("the ally targets leave the positivity of every spell checked before S3a as
   // S8a2 Task 7: the wolf's Call of the Wild 53434 and Furious Howl 64495 (at 20), Culling the Herd's 70893 (at 1 and 27) and Invigoration's
   // 53412 (at 27) (tests/engine-hun-pet-spells.test.ts, tests/engine-hun-furious-howl.test.ts, procs.ts's notes); Task 9: Kill Command's pet
   // aura 58914 (at 5) (tests/engine-hun-kill-command.test.ts); Task 10: Go for the Throat's 34952 (at 5) (tests/engine-hun-throat-focused.test.ts); Task 11:
-  // Misdirection 34477 and 35079 (at 57) (tests/engine-hun-misdirection.test.ts).
-  const s3a = new Set([...DRUID_S3A_DATA, 33778, 64372, 48445, 48504, 48503, 48542, 48543, 70691, 71610, 54648, 31789, 53601, 58597, 48788, 66233, 48066, 48071, 48063, 56160,
+  // Misdirection 34477 and 35079 (at 57) (tests/engine-hun-misdirection.test.ts). Charmed runners Task 11: Holy Nova's heal 48076 (at 20)
+  // (tests/engine-charm-spells.test.ts); Hypothermia 41425 (AURA_IS_DEBUFF at the caster) (tests/engine-charm-immunity.test.ts); Shadow Word: Death's backlash 32409
+  // (PERIODIC_DAMAGE at the caster, SI l.3180–3183) and Arcane Blast's debuff 36032 (AURA_IS_DEBUFF at the caster) (tests/engine-charm-spells.test.ts); Hand of Protection 10278 (at 57)
+  // (tests/engine-spell-scripts-multi.test.ts).
+  const s3a = new Set([...DRUID_S3A_DATA, 41425, 32409, 36032, 10278, 33778, 64372, 48445, 48504, 48503, 48542, 48543, 70691, 71610, 54648, 31789, 53601, 58597, 48788, 66233, 48066, 48071, 48063, 56160,
     63652, 63653, 63654, 63655, 48120, 48068, 48072, 47930, 70772, 47753, 53007, 52988, 52985, 53003, 53000, 48113, 48111, 33110, 41637, 33206, 10060, 14751, 64843, 64844, 64901, 64904, 988, 552, 10872,
-    53434, 64495, 70893, 53412, 58914, 34952, 34477, 35079]);
+    53434, 64495, 70893, 53412, 58914, 34952, 34477, 35079, 48076,
+    // The bots' crowd controls without a record (their positivity from the module casts' export: tests/engine-charm-control-outlasts.test.ts).
+    12826, 51514, 6215, 2094]);
   for (const id of POSITIVITY_CHECKED) {
     if (s3a.has(id)) continue;
     const r = recordOf(id)!;
     const before = id === 49895 || r.effects.every((e) => e.target === 1);
-    assert.equal(isPositiveSpell({ ...r, id, cast: r.cast ?? ({} as never) }), before, `spell ${id}`);
+    assert.equal(isPositiveSpell({ ...r, id }), before, `spell ${id}`);
   }
 });

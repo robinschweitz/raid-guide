@@ -21,7 +21,7 @@ import { defensiveOfAura } from "../defensiveTable.ts";
 import { MODEL_DEFENSIVES } from "../defensiveModels.ts";
 import { totalAttackPower, weaponDamageRange, type Sheet, type Weapon } from "../character/sheet.ts";
 import { ATTR, creatureCombatOf, DMG_CLASS, EFFECT, effectPoints, hasAttr, moduleSpellInfo, recordOf, WEAPON_EFFECTS, type SpellInfo } from "./data.ts";
-import { DIFFICULTY } from "./immunity.ts";
+import { DIFFICULTY, isImmuneToSchoolMask, isImmuneToSpell } from "./immunity.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, auraProductF, auraSum, heldAmount, heldSum, isAffected, isControlled, OP, schoolThreatFactor, type CastContext } from "./mods.ts";
 import { calcValue, classScript7277, diseasesByCaster, dkDummyAmount, effectValue, validateAttribute6 } from "./damage.ts";
 import { rollChance } from "./rolls.ts";
@@ -74,6 +74,39 @@ function petCreature(unit: Unit): CreatureCombat {
 function creatureVictim(victim: Unit): void {
   if (victim.kind === "player") throw new Error(`${victim.name}: melee at a player is not built (S2a1: a player's melee at a creature)`);
 }
+
+/**
+ * A player victim of a player's (or a pet's) melee: a charmed player's at the raid, the raid's at him (charmed runners Task 6). His numbers
+ * are his sheet's with the held ratings (avoidance.ts avoidanceSheet, as a creature's swing at him reads them).
+ */
+const playerVictim = (victim: Unit): Sheet => avoidanceSheet(victim);
+
+/**
+ * Unit::ApplyResilience's damage part (U l.14888–14941) for a melee or ranged hit (CR_CRIT_TAKEN_MELEE, _RANGED: the same rating, the
+ * sheet's `resilience` percent, GetCombatRatingReduction U l.15111–15121): only when the attacker CanApplyResilience (a player, Player.cpp
+ * l.415, or a player's pet, U l.7498) and the victim is a player or a player's pet (its owner's rating, l.14894–14902). A crit first loses
+ * GetMeleeCritDamageReduction (min(rating × 2.2, 33) %), then every hit GetMeleeDamageReduction (min(rating × 2, 100) %), each
+ * CalculatePct(uint32 damage, float percent) (Unit.h l.1280, l.1291, U l.15123–15127). CalculateMeleeDamage l.1958–1970, CalculateSpellDamageTaken
+ * l.1600–1614 (charmed runners Task 6).
+ */
+export function resilienceReduced(world: World, attacker: Unit, victim: Unit, damage: number, crit: boolean): number {
+  const controlledByPlayer = attacker.kind === "player" || (attacker.kind === "pet" && ownerOf(world, attacker)?.kind === "player");
+  const target = victim.kind === "player" ? victim : victim.kind === "pet" ? ownerOf(world, victim) : undefined;
+  if (!controlledByPlayer || target?.kind !== "player" || damage <= 0) return damage;
+  const rating = f(avoidanceSheet(target).resilience);
+  if (rating === 0) return damage;
+  const pct = (d: number, rate: number, cap: number) => Math.trunc(f(f(d * f(Math.min(f(rating * f(rate)), cap))) / 100));
+  if (crit) damage -= pct(damage, 2.2, 33);
+  damage -= pct(damage, 2, 100);
+  return damage;
+}
+
+/** Unit::GetUnitDodgeChance (U l.3546–3561) of a player: m_realDodge (the sheet's realDodge). */
+const playerDodge = (victim: Unit): number => playerVictim(victim).realDodge;
+/** Unit::GetUnitParryChance (U l.3563–3589) of a player: m_realParry with a weapon in either hand (CanParry: the sheet's realParry is 0 without the skill). */
+const playerParry = (victim: Unit): number => { const s = playerVictim(victim); return s.mainHand || s.offHand ? s.realParry : 0; };
+/** Unit::GetUnitBlockChance (U l.3606–3627) of a player: PLAYER_BLOCK_PERCENTAGE with a shield (the sheet's block, as creatureTable reads it). */
+const playerBlock = (victim: Unit): number => playerVictim(victim).block;
 
 /** Creature::getLevelForTarget (Creature.cpp l.3226–3237): a world boss is the target's level + WorldBossLevelDiff 3 (worldserver.conf.dist l.3060), anyone else its own. */
 export function levelForTarget(world: World, unit: Unit, target: Unit): number {
@@ -129,12 +162,15 @@ const nextMeleeHeld = (unit: Unit): boolean => !!casterState(unit)?.melee.next;
  * SPELL_ATTR7_NO_ATTACK_MISS is 0. `ranged`: RANGED_ATTACK (a ranged-class spell, the judgements; S6a Task 4).
  */
 export function meleeMissChance(_world: World, attacker: Unit, victim: Unit, _hand: Hand, skillDiff: number, spell?: SpellInfo, ctx?: CastContext, ranged = false): number {
-  creatureVictim(victim);
   if (spell && hasAttr(spell, ATTR.NO_ATTACK_MISS)) return 0;
-  let miss = f(5 - auraSum(victim, ranged ? AURA_MOD_ATTACKER_RANGED_HIT_CHANCE : AURA.MOD_ATTACKER_MELEE_HIT_CHANCE));
+  // GetUnitMissChance (U l.3591–3604): a player victim adds GetMissPercentageFromDefence (the sheet's missFromDefense; charmed runners Task 6).
+  const player = victim.kind === "player";
+  let miss = f(f(5 + (player ? f(playerVictim(victim).missFromDefense) : 0)) - auraSum(victim, ranged ? AURA_MOD_ATTACKER_RANGED_HIT_CHANCE : AURA.MOD_ATTACKER_MELEE_HIT_CHANCE));
   if (!spell && !ranged && attacker.sheet?.offHand && !nextMeleeHeld(attacker)) miss = f(miss + 19);
   const diff = -skillDiff;
-  miss = f(miss + (diff > 10 ? f(1 + f((diff - 10) * f(0.4))) : f(diff * f(0.1))));
+  // A player victim: 0.04 a point he lacks, else 0.02 (l.14966–14968); a creature: 0.1 a point, past 10 points 1 + 0.4 each (l.14969–14970).
+  if (player) miss = f(miss + (diff > 0 ? f(diff * f(0.04)) : f(diff * f(0.02))));
+  else miss = f(miss + (diff > 10 ? f(1 + f((diff - 10) * f(0.4))) : f(diff * f(0.1))));
   let hit = f(100);
   if (spell) hit = applyModF(attacker, spell, OP.RESIST_MISS_CHANCE, hit, ctx);
   miss = f(miss - f(hit - 100));
@@ -188,11 +224,12 @@ export const playerCritPercentage = (unit: Unit): number =>
   f(f(f(unit.sheet!.meleeCrit) + heldSum(unit, AURA.MOD_WEAPON_CRIT_PERCENT)) + heldSum(unit, AURA.MOD_CRIT_PCT));
 
 export function meleeCritChance(world: World, attacker: Unit, victim: Unit, _hand: Hand): number {
-  creatureVictim(victim);
   let crit = attacker.sheet ? playerCritPercentage(attacker)
     : f(f(5 + auraSum(attacker, AURA.MOD_WEAPON_CRIT_PERCENT)) + auraSum(attacker, AURA.MOD_CRIT_PCT));
   crit = f(crit + auraSum(victim, AURA.MOD_ATTACKER_MELEE_CRIT_CHANCE));
   crit = f(crit + auraSum(victim, AURA.MOD_CRIT_CHANCE_FOR_CASTER, (e) => e.source === attacker.id));
+  // ApplyResilience's crit part (U l.3676–3679): a player victim's GetMeleeCritChanceReduction, the sheet's resilience (charmed runners Task 6).
+  if (victim.kind === "player") crit = f(crit - f(playerVictim(victim).resilience));
   crit = f(crit + critFromSkillDiff(world, attacker, victim));
   crit = f(crit + auraSum(victim, AURA.MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE));
   return crit < 0 ? 0 : crit;
@@ -222,6 +259,7 @@ export const expertiseOf = (attacker: Unit, hand: Hand): number =>
 export function playerTable(world: World, attacker: Unit, victim: Unit, hand: Hand): MeleeTable {
   if ((attacker.kind !== "player" && attacker.kind !== "pet") || !attacker.sheet) throw new Error(`${attacker.name}: the player's attack table needs a player or a pet with a sheet`);
   if (victim.kind === "pet") throw new Error(`${victim.name}: a swing at a pet (no glancing, U l.3130–3133) is not built`);
+  if (victim.kind === "player") return pvpTable(world, attacker, victim, hand);
   creatureVictim(victim);
   const creature = creatureOf(world, victim);
   const skill = weaponSkillOf(world, attacker, hand, victim);
@@ -250,6 +288,50 @@ export function playerTable(world: World, attacker: Unit, victim: Unit, hand: Ha
   const glancing = attacker.level <= levelForTarget(world, victim, attacker)
     ? Math.min(4000, 600 + (defenseSkillOf(world, victim, attacker) - Math.min(skill, attackerMax)) * 120) : null;
   return { miss, dodge, parry, block, glancing, crushing: null, crit, skillBonus: 4 * (skill - victimMax) };
+}
+
+/**
+ * RollMeleeOutcomeAgainst (U l.2990–3189) of a player's (or a pet's) white swing at a player: a charmed player's at the raid, the raid's at a
+ * charmed player (charmed runners Task 6).
+ * - **Skills:** the attacker's weapon skill (weaponSkillOf), both maxima the levels × 5 (GetMaxSkillValueForLevel), the victim's defence
+ *   (the sheet's `defense`); skillBonus = 4 × (weapon skill − the victim's maximum) (l.3029).
+ * - **Miss:** MeleeSpellMissChance (U l.14949–14996, meleeMissChance): 5 + the victim's missFromDefense − MOD_ATTACKER_MELEE_HIT_CHANCE, + 19
+ *   for a dual-wield white swing, the player-victim skill rule (0.04 a point he lacks, else 0.02), − the attacker's melee hit.
+ * - **Crit:** GetUnitCriticalChance (U l.3629–3691, meleeCritChance): PLAYER_CRIT_PERCENTAGE, the victim's crit auras, ApplyResilience (the victim's
+ *   resilience, l.14909–14912), GetCritChanceFromSkillDiff's player rule (−0.04 × (defence − the attacker's maximum), l.3696–3697).
+ * - **Dodge:** m_realDodge; none from behind for a player victim (l.3047–3049); − expertise, + MOD_COMBAT_RESULT_CHANCE, × MOD_ENEMY_DODGE.
+ * - **Parry and block:** m_realParry with a weapon, PLAYER_BLOCK_PERCENTAGE with a shield; neither from behind (l.3081–3084); parry −
+ *   expertise.
+ * - **A casting or controlled victim** neither dodges, parries nor blocks (l.3065, l.3096, l.3112).
+ * - **No glancing** (only at a victim that is not a player or a pet, l.3130–3133); **no crushing** (IsControlledByPlayer, l.3153–3157).
+ */
+export function pvpTable(world: World, attacker: Unit, victim: Unit, hand: Hand): MeleeTable {
+  if ((attacker.kind !== "player" && attacker.kind !== "pet") || !attacker.sheet) throw new Error(`${attacker.name}: the player-versus-player table needs a player or a pet attacker with a sheet`);
+  if (victim.kind !== "player" || !victim.sheet) throw new Error(`${victim.name}: pvpTable is a swing at a player with a sheet`);
+  const sheet = playerVictim(victim);
+  const skill = weaponSkillOf(world, attacker, hand, victim);
+  const victimMax = levelForTarget(world, victim, attacker) * 5;
+  const miss = Math.trunc(f(meleeMissChance(world, attacker, victim, hand, skill - victimMax) * 100));
+  const crit = Math.trunc(f(meleeCritChance(world, attacker, victim, hand) * 100));
+  let dodge = Math.trunc(f(f(sheet.realDodge) * 100));
+  let parry = Math.trunc(f(f(playerParry(victim)) * 100));
+  let block = Math.trunc(f(f(sheet.block) * 100));
+  const expertise = expertiseOf(attacker, hand);
+  const cannot = isCasting(victim) || isControlled(victim);
+  const front = hasInArc(victim, attacker, Math.PI);
+  if (!front) dodge = 0;
+  else {
+    dodge -= expertise;
+    dodge += auraSum(attacker, AURA.MOD_COMBAT_RESULT_CHANCE, (e) => e.misc === VICTIMSTATE_DODGE) * 100;
+    dodge = Math.trunc(f(dodge * auraProductF(attacker, AURA.MOD_ENEMY_DODGE)));
+    if (cannot) dodge = 0;
+  }
+  if (!front) { parry = 0; block = 0; }
+  else {
+    parry -= expertise;
+    if (cannot) { parry = 0; block = 0; }
+  }
+  return { miss, dodge, parry, block, glancing: null, crushing: null, crit, skillBonus: 4 * (skill - victimMax) };
 }
 
 /** CREATURE_FLAG_EXTRA_NO_CRUSHING_BLOWS, _NO_CRIT (CreatureData.h l.51, 63). */
@@ -646,7 +728,13 @@ export function meleeDamageTaken(_world: World, attacker: Unit, victim: Unit, da
  * the points a block took off, whether the block took it all (VICTIMSTATE_BLOCKS, U l.1893–1897), and from swing the
  * points an absorb took.
  */
-export interface SwingResult { outcome: MeleeOutcome; damage: number; blocked: number; fullBlock: boolean; absorbed?: number }
+/**
+ * `immune`: the victim's school immunity covered the swing (CalculateMeleeDamage U l.1728–1747: VICTIMSTATE_IS_IMMUNE, no draw, no damage;
+ * hitOutCome stays MELEE_HIT_EVADE, l.1705), with outcome "miss" for the callers that read only the outcome.
+ */
+export interface SwingResult { outcome: MeleeOutcome; damage: number; blocked: number; fullBlock: boolean; absorbed?: number; immune?: true }
+/** An immune swing (SwingResult.immune). */
+const IMMUNE_SWING: SwingResult = Object.freeze({ outcome: "miss", damage: 0, blocked: 0, fullBlock: false, immune: true }) as SwingResult;
 
 /**
  * Unit::CalculateMeleeDamage (U l.1684–2022) of a player's white swing at a creature, from `rng`:
@@ -671,6 +759,9 @@ export function calculateSwing(world: World, attacker: Unit, victim: Unit, hand:
   const w = weaponOfHand(attacker, hand);
   if (w.second[0] || w.second[1]) throw new Error(`${attacker.name}: a weapon's second damage (dmg_min2/max2, item ${w.entry}) is not built`);
   if (w.school !== 1) throw new Error(`${attacker.name}: a weapon of school mask ${w.school} (item ${w.entry}) is not built`);
+  // The school immune check (l.1728–1747), before any draw: the weapon's one damage part (no second, above) immune makes the swing
+  // immune. A player victim's school immunity (immunity.ts; charmed runners Task 11); a creature's template holds none.
+  if (victim.kind === "player" && isImmuneToSchoolMask(world, victim, w.school)) return IMMUNE_SWING;
   // A pet's UNIT_FIELD_MINDAMAGE/MAXDAMAGE (CalculateDamage U l.3224–3227) are its sheet's, the happiness factor in them (SS l.1376–1398).
   const [min, max] = attacker.kind === "pet" ? [w.minDamage, w.maxDamage] : weaponDamageRange(sheet, w, apMultiplier(w, false), true);
   let damage = range(rng, Math.trunc(min), Math.trunc(max));
@@ -689,7 +780,8 @@ export function calculateSwing(world: World, attacker: Unit, victim: Unit, hand:
       break;
     }
     case "block": {
-      blocked = shieldBlockValue(victim);
+      // A player victim's GetShieldBlockValue (P l.5275–5282: the sheet's blockValue; charmed runners Task 6), a creature's level / 2.
+      blocked = victim.kind === "player" ? playerVictim(victim).blockValue : shieldBlockValue(victim);
       if (auraSum(victim, AURA.MOD_BLOCK_CRIT_CHANCE) > range(rng, 0, 99)) blocked += blocked;
       fullBlock = blocked > damage;
       blocked = Math.min(blocked, damage);
@@ -706,6 +798,8 @@ export function calculateSwing(world: World, attacker: Unit, victim: Unit, hand:
     case "crushing": damage += Math.trunc(damage / 2); break;
     case "normal": break;
   }
+  // Resilience at a player victim (CalculateMeleeDamage l.1958–1970; charmed runners Task 6).
+  damage = resilienceReduced(world, attacker, victim, damage, outcome === "crit");
   return { outcome, damage: Math.max(0, damage), blocked, fullBlock };
 }
 
@@ -728,7 +822,8 @@ export function swing(world: World, attacker: Unit, victim: Unit, hand: Hand, at
     const ab = absorbDamage(world, attacker, victim, r.damage, school, null, "melee", at);
     if (ab.absorbed) r = { ...r, damage: ab.damage, absorbed: ab.absorbed };
   }
-  if (r.outcome === "miss" || r.outcome === "dodge" || r.outcome === "parry") {
+  if (r.immune) emit(world, { e: "miss", source: attacker.id, unit: victim.id, spell: AUTO_ATTACK, outcome: "immune" });
+  else if (r.outcome === "miss" || r.outcome === "dodge" || r.outcome === "parry") {
     emit(world, { e: "miss", source: attacker.id, unit: victim.id, spell: AUTO_ATTACK, ...(r.outcome !== "miss" ? { outcome: r.outcome } : {}) });
     // DealMeleeDamage's parry haste (U l.2044–2075), before the damage it would deal (none for a parry).
     if (r.outcome === "parry") parryHaste(world, victim, at);
@@ -799,6 +894,8 @@ function creatureAtPlayer(world: World, attacker: Unit, victim: Unit): Sheet {
 export function calculateCreatureSwing(world: World, attacker: Unit, victim: Unit, base: number, rng: Rng): SwingResult {
   const sheet = creatureAtPlayer(world, attacker, victim);
   checkCreatureDone(attacker, victim);
+  // The school immune check (l.1728–1747), before any draw: the creature's one physical damage part (as the absorbs read it below).
+  if (victim.kind === "player" && isImmuneToSchoolMask(world, victim, 1)) return IMMUNE_SWING;
   let damage = Math.max(0, Math.round(base));
   damage = creatureHitTaken(world, attacker, victim, damage, null);
   damage = armorReduced(world, attacker, victim, damage);
@@ -850,7 +947,8 @@ export function creatureSwing(world: World, attacker: Unit, victim: Unit, base: 
     const sp = absorbDamage(world, attacker, victim, r.damage, 1, null, "melee", at);
     if (sp.absorbed) r = { ...r, damage: sp.damage, absorbed: sp.absorbed };
   }
-  if (r.outcome === "miss" || r.outcome === "dodge" || r.outcome === "parry") {
+  if (r.immune) emit(world, { e: "miss", source: attacker.id, unit: victim.id, spell: AUTO_ATTACK, outcome: "immune" });
+  else if (r.outcome === "miss" || r.outcome === "dodge" || r.outcome === "parry") {
     emit(world, { e: "miss", source: attacker.id, unit: victim.id, spell: AUTO_ATTACK, ...(r.outcome !== "miss" ? { outcome: r.outcome } : {}) });
     if (r.outcome === "parry") parryHaste(world, victim, at);
   } else {
@@ -1143,7 +1241,9 @@ const MELEE_HIT_DODGE = 2, MELEE_HIT_PARRY = 4;
  */
 export function meleeSpellHit(world: World, rng: Rng, attacker: Unit, victim: Unit, spell: SpellInfo, ctx?: CastContext): HitResult {
   if (hasAttr(spell, ATTR.ALWAYS_HIT)) return "hit";
-  creatureVictim(victim);
+  // A player victim (charmed runners Task 6): his own chances (GetUnitDodgeChance, GetUnitParryChance: the sheet's), no dodge from behind
+  // (l.3427–3434), no creature flags (l.3443–3454), resilience refused (playerVictim).
+  const player = victim.kind === "player";
   const ranged = spell.cast.dmgClass === 3;
   // The skill (l.3372–3379): the level × 5 for a ranged-class spell that is not a ranged weapon spell (the judgements), else
   // GetWeaponSkillValue of the roll's attack type (RANGED_ATTACK for the ranged class).
@@ -1160,18 +1260,22 @@ export function meleeSpellHit(world: World, rng: Rng, attacker: Unit, victim: Un
     return "hit";
   }
   let canDodge = !hasAttr(spell, ATTR.NO_ATTACK_DODGE), canParry = !hasAttr(spell, ATTR.NO_ATTACK_PARRY);
-  if (!hasInArc(victim, attacker, Math.PI)) canParry = false;
-  const c = creatureOf(world, victim);
-  if (c.flagsExtra & NO_DODGE) canDodge = false;
-  if (c.flagsExtra & NO_PARRY) canParry = false;
+  if (!hasInArc(victim, attacker, Math.PI)) { canParry = false; if (player) canDodge = false; }
+  if (!player) {
+    const c = creatureOf(world, victim);
+    if (c.flagsExtra & NO_DODGE) canDodge = false;
+    if (c.flagsExtra & NO_PARRY) canParry = false;
+  }
   for (const e of auraEffectsOf(attacker)) if (e.aura === AURA.IGNORE_COMBAT_RESULT && isAffected(spell, e.family, e.classMask)) {
     if (e.misc === MELEE_HIT_DODGE) canDodge = false;
     else if (e.misc === MELEE_HIT_PARRY) canParry = false;
   }
   const expertise = expertiseOf(attacker, 0);
-  const casting = isCasting(victim);
+  // IsNonMeleeSpellCast or UNIT_STATE_CONTROLLED (l.3477, l.3495): a player victim's control is read (mods.ts isControlled); a creature's
+  // is not modelled here (none is controlled in the fights).
+  const casting = isCasting(victim) || (player && isControlled(victim));
   if (canDodge) {
-    let d = Math.trunc(f(dodgeOf(world, victim) * 100)) - skillDiff * 4;
+    let d = Math.trunc(f((player ? playerDodge(victim) : dodgeOf(world, victim)) * 100)) - skillDiff * 4;
     d += auraSum(attacker, AURA.MOD_COMBAT_RESULT_CHANCE, (e) => e.misc === VICTIMSTATE_DODGE) * 100;
     d = Math.trunc(f(d * auraProductF(attacker, AURA.MOD_ENEMY_DODGE)));
     d -= expertise;
@@ -1180,7 +1284,7 @@ export function meleeSpellHit(world: World, rng: Rng, attacker: Unit, victim: Un
     if (roll < tmp) return "dodge";
   }
   if (canParry) {
-    let p = Math.trunc(f(parryOf(world, victim) * 100)) - skillDiff * 4 - expertise;
+    let p = Math.trunc(f((player ? playerParry(victim) : parryOf(world, victim)) * 100)) - skillDiff * 4 - expertise;
     if (p < 0 || casting) p = 0;
     tmp += p;
     if (roll < tmp) return "parry";
@@ -1195,9 +1299,11 @@ export function meleeSpellHit(world: World, rng: Rng, attacker: Unit, victim: Un
  */
 export function isSpellBlocked(world: World, rng: Rng, attacker: Unit, victim: Unit, spell: SpellInfo): boolean {
   if (hasAttr(spell, ATTR.NO_ACTIVE_DEFENSE) || hasAttr(spell, ATTR.ALWAYS_HIT)) return false;
-  if (!hasInArc(victim, attacker, Math.PI) || creatureOf(world, victim).flagsExtra & NO_BLOCK) return false;
-  let chance = f(blockOf(world, victim) + f((weaponSkillOf(world, attacker, attackTypeOf(spell), victim) - victim.level * 5) * f(0.04)));
-  if (chance < 0 || isCasting(victim)) chance = 0;
+  const player = victim.kind === "player";
+  if (!hasInArc(victim, attacker, Math.PI) || (!player && creatureOf(world, victim).flagsExtra & NO_BLOCK)) return false;
+  // A player victim's GetUnitBlockChance (the sheet's block with a shield) and control (charmed runners Task 6).
+  let chance = f((player ? playerBlock(victim) : blockOf(world, victim)) + f((weaponSkillOf(world, attacker, attackTypeOf(spell), victim) - victim.level * 5) * f(0.04)));
+  if (chance < 0 || isCasting(victim) || (player && isControlled(victim))) chance = 0;
   return rollChance(rng, chance);
 }
 
@@ -1213,7 +1319,8 @@ export function isSpellBlocked(world: World, rng: Rng, attacker: Unit, victim: U
  */
 export function meleeSpellCritChance(world: World, caster: Unit, victim: Unit, spell: SpellInfo, ctx?: CastContext): number {
   if (hasAttr(spell, ATTR.CANT_CRIT)) return 0;
-  creatureVictim(victim);
+  // A player victim (charmed runners Task 6): ApplyResilience's crit part (SpellTakenCritChance U l.9163–9169) below; a sitting victim's
+  // crit (U l.9173–9175) is not built: no unit here sits.
   if ((spell.family === 7 && spell.familyFlags[0] & 0x00800000 && spell.icon === 1680) || (spell.family === 4 && spell.familyFlags[1] & 0x100))
     throw new Error(`spell ${spell.id}: its class case of SpellTakenCritChance (U l.9120–9145) is not built`);
   const sheet = caster.sheet!;
@@ -1229,6 +1336,7 @@ export function meleeSpellCritChance(world: World, caster: Unit, victim: Unit, s
   crit = applyModF(caster, spell, OP.CRITICAL_CHANCE, crit, ctx);
   // The victim's MOD_ATTACKER_RANGED_CRIT_CHANCE for RANGED_ATTACK (U l.9152–9156).
   crit = f(crit + auraSum(victim, ranged ? AURA_MOD_ATTACKER_RANGED_CRIT_CHANCE : AURA.MOD_ATTACKER_MELEE_CRIT_CHANCE));
+  if (victim.kind === "player") crit = f(crit - f(playerVictim(victim).resilience));
   crit = f(crit + critFromSkillDiff(world, caster, victim));
   crit = f(crit + auraSum(victim, AURA.MOD_CRIT_CHANCE_FOR_CASTER, (e) => e.source === caster.id));
   return isPositiveSpell(spell) ? crit : f(crit + auraSum(victim, AURA.MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE));
@@ -1247,7 +1355,7 @@ export function meleeSpellCritChance(world: World, caster: Unit, victim: Unit, s
  * l.1644–1652, absorb.ts) are the caller's (cast.ts hitTarget).
  */
 export function meleeSpellDamageTaken(world: World, caster: Unit, victim: Unit, spell: SpellInfo, damage: number, crit: boolean, rng: Rng, ctx?: CastContext): { damage: number; blocked: number } {
-  creatureVictim(victim);
+  // A player victim (charmed runners Task 6): his armour (armorOf), his shield's block value, resilience after the block (l.1600–1614).
   const physical = (spell.school & 1) !== 0;
   if (physical && !hasAttr(spell, ATTR.IGNORE_DAMAGE_TAKEN_MODIFIERS)) damage = armorReduced(world, caster, victim, damage, spell, ctx);
   const isBlocked = physical && isSpellBlocked(world, rng, caster, victim, spell);
@@ -1262,11 +1370,12 @@ export function meleeSpellDamageTaken(world: World, caster: Unit, victim: Unit, 
   }
   let blocked = 0;
   if (isBlocked) {
-    blocked = shieldBlockValue(victim);
+    blocked = victim.kind === "player" ? playerVictim(victim).blockValue : shieldBlockValue(victim);
     if (auraSum(victim, AURA.MOD_BLOCK_CRIT_CHANCE) > range(rng, 0, 99)) blocked *= 2;
     blocked = Math.min(blocked, damage);
     damage -= blocked;
   }
+  damage = resilienceReduced(world, caster, victim, damage, crit);
   return { damage: Math.max(0, damage), blocked };
 }
 
@@ -1463,6 +1572,13 @@ export function creatureSpellStrike(world: World, attacker: Unit, victim: Unit, 
   creatureAtPlayer(world, attacker, victim);
   checkCreatureDone(attacker, victim);
   if (!victim.alive) return "miss";
+  // SpellHitResult's immunity first (O l.3755–3758), before any draw: a player victim's school immunity (immunity.ts). An immune hit raises
+  // no procs: no proc row of the export lists PROC_HIT_IMMUNE (checked 7 Dec 2026) and the default taken mask is NORMAL | CRITICAL
+  // (SpellMgr.cpp l.944–953).
+  if (victim.kind === "player" && isImmuneToSpell(world, victim, spell, attacker)) {
+    emit(world, { e: "miss", source: attacker.id, unit: victim.id, spell: spellId, outcome: "immune" });
+    return "miss";
+  }
   const rng = unitRng(world, attacker);
   const runner = !!casterState(victim);
   const result = creatureWeaponSpellHit(world, rng, attacker, victim, spell);

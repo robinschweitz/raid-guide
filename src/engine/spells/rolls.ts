@@ -6,6 +6,7 @@
 import type { Unit } from "../types.ts";
 import { next, type Rng } from "../rng.ts";
 import { ATTR, DMG_CLASS, hasAttr, type SpellInfo } from "./data.ts";
+import { avoidanceSheet } from "./avoidance.ts";
 import { applyModF, auraEffectsOf, auraSum, AURA, heldSum, isAffected, OP, registerApplied, type CastContext } from "./mods.ts";
 
 const f = Math.fround;
@@ -52,7 +53,7 @@ export const rollMiss = (rng: Rng, chance: number): boolean => 1 + Math.floor(ne
  * `positive` (SpellInfo::IsPositive, a heal's): the victim's ATTACKER_SPELL_CRIT_CHANCE and resilience (l.8995–9008), the level
  * penalty (l.9109) and ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE (l.9193–9194) are a harmful spell's only.
  * The magic class's OVERRIDE_CLASS_SCRIPTS of the caster (l.9007–9043, positive spells too): classScriptCrit, Renewed Hope's cases built.
- * Not built: IsCritCapable, resilience, Shatter and Glyph of Shadowburn (an error), the family switch (Glyph of Fire Blast, Improved
+ * Resilience at a player victim (l.9006) since charmed runners Task 7. Not built: IsCritCapable, Shatter and Glyph of Shadowburn (an error), the family switch (Glyph of Fire Blast, Improved
  * Faerie Fire, Sacred Shield on Flash of Light, Lava Burst, ...; l.9045–9104).
  */
 export function critChance(caster: Unit, victim: Unit, spell: SpellInfo, ctx?: CastContext, positive = false): number {
@@ -63,6 +64,10 @@ export function critChance(caster: Unit, victim: Unit, spell: SpellInfo, ctx?: C
   if (!positive) {
     const attacker = auraEffectsOf(victim).filter((e) => e.aura === AURA.MOD_ATTACKER_SPELL_CRIT_CHANCE && (e.misc & spell.school) !== 0).map((e) => e.amount);
     chance += Math.min(0, ...attacker) + Math.max(0, ...attacker);
+    // ApplyResilience's crit part (U l.9006, l.14888–14941: any attacker) at a player victim: GetSpellCritChanceReduction, the sheet's
+    // resilience percent (avoidance.ts; charmed runners Task 7). A pet victim's (its owner's, l.14896–14901) is not built: no runner spell
+    // that can crit hits a pet (Gaps).
+    if (spell.cast.dmgClass === DMG_CLASS.MAGIC && victim.kind === "player") chance -= avoidanceSheet(victim).resilience;
   }
   if (spell.cast.dmgClass === DMG_CLASS.MAGIC) chance += classScriptCrit(caster, victim, spell);
   if (victim.kind !== "player" && !positive) {
@@ -168,12 +173,38 @@ export function resistTable(casterLevel: number, victimLevel: number, resistance
 }
 
 /**
+ * The victim's resistance to `school` (a school mask) that GetEffectiveResistChance reads (U l.2306–2342): Unit::GetResistance(mask), the
+ * lowest of the mask's schools (U l.15968–15977), from a player victim's sheet (sheet.ts resistances), + the caster's
+ * MOD_TARGET_RESISTANCE by misc mask (GetTotalAuraModifierByMiscMask, U l.2316); at least 0 (l.2323). Only when the attacker is a player
+ * (charmed runners [Fable, 6 Dec 2026, Q6]); 0 otherwise: creature victims carry none yet, and boss spells keep ignoring the players'
+ * resistances until their own declared golden step (Gaps). Spell penetration (GetSpellPenetrationItemMod, l.2317) is on no item of the
+ * kits (characters.json: no stat 47), so none is subtracted.
+ */
+export function victimResistance(attacker: Unit, victim: Unit, school: number): number {
+  if (attacker.kind !== "player" || victim.kind !== "player" || !victim.sheet) return 0;
+  let resist = -1;
+  for (let i = 0; i < 7; i++) if (school & (1 << i) && (resist < 0 || resist > victim.sheet.resistances[i]!)) resist = victim.sheet.resistances[i]!;
+  resist = Math.max(resist, 0) + auraSum(attacker, AURA.MOD_TARGET_RESISTANCE, (e) => (e.misc & school) !== 0);
+  return Math.max(resist, 0);
+}
+
+/**
+ * CalcAbsorbResist's partial resist at a player victim (U l.2356–2359): none for a school with the physical bit, none for holy against a
+ * player (`!(schoolMask & HOLY) || victim->IsCreature()`): no roll and no random draw; else rollResist with victimResistance. A creature or
+ * pet victim keeps the runner's rule as it was (rollResist at 0, the physical bit at the melee and ranged sites only: Gaps).
+ */
+export function rollSpellResist(rng: Rng, damage: number, attacker: Unit, victim: Unit, school: number): number {
+  if (victim.kind === "player" && school & 0b11) return 0;
+  return rollResist(rng, damage, attacker.level, victim.level, victimResistance(attacker, victim, school));
+}
+
+/**
  * The damage resisted (U l.2378–2385): a step from the table, damage × step / 10 in whole points.
  * Left out, with reasons:
- * - Penetration: the victim's resistance comes from the creature, and the units carry none yet (0).
- *   Spell penetration (GetSpellPenetrationItemMod, U l.2317) is not on the sheet; the Fire Mage's gear has none.
- * - Holy and physical: U l.2359 skips resists for spells with the physical bit and for holy against players.
- *   The runner's spells are fire.
+ * - Penetration: a creature victim's resistance is 0 (the units carry none yet); a player victim's is victimResistance's.
+ *   Spell penetration (GetSpellPenetrationItemMod, U l.2317) is not on the sheet; the kits' gear has none.
+ * - Holy and physical: U l.2359 skips resists for spells with the physical bit and for holy against players (rollSpellResist at a
+ *   player victim).
  * - Binary spells: they never get a partial resist (SPELL_ATTR0_CU_BINARY_SPELL, U l.2359). Every fire
  *   spell of the kit has a school-damage or periodic-damage effect, so none is binary (SpellMgr.cpp l.3440–3492).
  * - Absorbs, and MOD_ABILITY_IGNORE_TARGET_RESIST (U l.2391).

@@ -223,3 +223,25 @@ auraScripts["spell_mage_focus_magic"] = {
   },
   casts: SCRIPT_CASTS.spell_mage_focus_magic,
 };
+
+// 45438 Ice Block (spell_mage_ice_block, MAGE l.1529–1549; charmed runners Task 11 [Fable, 7 Dec 2026, Checkpoint A Q3]): AfterHit casts
+// its ExcludeCasterAuraSpell, Hypothermia 41425, at the caster, triggered (l.1539–1542; Validate l.1534–1537 needs it). The precast of the
+// same negative exclude aura (PrepareTriggersExecutedOnHit S l.9172–9177, cast.ts doTriggersOnSpellHit) put it on before (AddAura, S
+// l.3363–3376); this cast refreshes it. It blocks the next Ice Block for 30 s (CheckCast's exclude caster aura, castable.ts).
+// 42897 Arcane Blast (spell_mage_arcane_blast, MAGE l.85–111; charmed runners Task 11): OnEffectLaunch and OnEffectLaunchTarget of effect 1
+// keep its TriggerSpell and prevent the default effect (l.91–95), so EffectTriggerSpell casts nothing at the launch; AfterCast casts it at the
+// caster, triggered (TRIGGERED_FULL_MASK, l.97–100), after the cast's hits: the 36032 stack this cast adds raises the next Arcane Blast only.
+spellScripts["spell_mage_arcane_blast"] = {
+  casts: SCRIPT_CASTS.spell_mage_arcane_blast,
+  effectLaunch: { 1: () => "prevent" },
+  afterCast: (world, caster, spell, _targets, at) => castTriggered(world, caster, caster, spell.effects[1]!.trigger, at),
+};
+
+spellScripts["spell_mage_ice_block"] = {
+  casts: SCRIPT_CASTS.spell_mage_ice_block,
+  afterHit: (world, caster, _target, spell, _ctx, at) => {
+    const hypothermia = spell.cast.excludeCasterAuraSpell;
+    if (!hypothermia) throw new Error(`spell ${spell.id}: spell_mage_ice_block without an ExcludeCasterAuraSpell (Validate, l.1534–1537)`);
+    castTriggered(world, caster, caster, hypothermia, at);
+  },
+};

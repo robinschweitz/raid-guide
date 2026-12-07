@@ -26,7 +26,7 @@ import { decodeBlp } from "../render/Blp.ts";
 import { allGearEntries } from "./Gear.ts";
 import { barOf, hudSpells } from "./actionBar.ts";
 import { casterState } from "../engine/spells/state.ts";
-import { applyInputs, type Input } from "./inputs.ts";
+import { applyInputs, movedBy, type Input } from "./inputs.ts";
 
 /** A yell without both languages is an error, never the other language (docs/SPEC-M1.md §2). */
 function requireTexts(module: BossModule): void {
@@ -238,15 +238,20 @@ async function boot(): Promise<void> {
       { map: module.room.map, x: me.pos.x, y: me.pos.y, z, facing: me.facing });
     const m = mover;
     driver.beforeStep = (w) => {
-      // Under a charm of the boss (Dominate Mind) the character is not the player's: no input moves it
-      // or casts its spells; the character stays where the engine has it.
-      if (module.charms.some((spell) => me.auras.some((a) => a.spell === spell))) {
+      // Under a charm of the boss (Dominate Mind) the character is not the player's: no input moves it or casts its spells; the
+      // character stays where the engine has it. Under a stun or root it cannot move, under a fear the server moves it; its presses
+      // still go out (inputs.ts movedBy).
+      const by = movedBy(me, module.charms);
+      if (by === "charm") {
         inputs.splice(0);
         m.placed({ ...m.position, x: me.pos.x, y: me.pos.y });
         return;
       }
-      me.pos = { x: m.position.x, y: m.position.y };
-      me.facing = m.position.facing;
+      if (by) m.placed({ ...m.position, x: me.pos.x, y: me.pos.y, ...(by === "flee" ? { facing: me.facing } : {}) });
+      else {
+        me.pos = { x: m.position.x, y: m.position.y };
+        me.facing = m.position.facing;
+      }
       // Through the client's handling (clientInput.ts); its own refusals go to the error line, the server's come as castFailed.
       // A character without a bar has no presses, targets or Escape of the client's built (they need its runner state).
       const step = inputs.splice(0);

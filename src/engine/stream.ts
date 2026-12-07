@@ -84,7 +84,13 @@ export type StreamEvent =
    * channel's spell, once per channel and kind. The move goes once the channel ends; tools/healer-mana.ts lists every unit's waited
    * moves and a death after a waited `flee` (channelGuard.ts waitedMoves, waitedKites).
    */
-  | { t: number; e: "channelWait"; unit: number; move: PlanMoveKind; spell: number };
+  | { t: number; e: "channelWait"; unit: number; move: PlanMoveKind; spell: number }
+  /**
+   * A charmed runner's decision (charmAi.ts, Player::UpdateCharmedAI PU l.1977–2194) at its 1 s tick, one event per thing done: "target" (a
+   * new victim: chase and attack, no spell), "follow" (no target: the charmer), "chase" (a caster below 10 % mana, or a melee class's 2 yd
+   * chase without a charge or fast run), "cast" (the slot and spell asked), "none" (casting, the slot empty or on cooldown, a crowd control).
+   */
+  | { t: number; e: "charmAi"; unit: number; act: "target" | "follow" | "chase" | "cast" | "none"; target: number | null; slot?: string; spell?: number };
 
 type WithoutTime<E> = E extends unknown ? Omit<E, "t"> : never;
 export type StreamEventBody = WithoutTime<StreamEvent>;

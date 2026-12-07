@@ -8,14 +8,15 @@ import { addUnit, despawn, despawnSummons, emit, inWorld, type System } from "..
 import type { Role, Unit, World } from "../../types.ts";
 import { is25, isHeroic } from "../../types.ts";
 import { schedule, cancel, due, type Timer } from "../../timers.ts";
-import { next, pick, range, shuffle } from "../../rng.ts";
+import { next, pick, range, shuffle, unitRng } from "../../rng.ts";
 import { angleTo, dist, type Vec } from "../../geometry.ts";
 import { addAura, addAuraFrom, addStack, addThreat, ENGAGE, aggroRange, dealDamage, hasAura, removeAura, strike, victim } from "../../combat.ts";
 import { stopMoving } from "../../movement.ts";
 import { endCast, melee, schoolLocked, startCast, updateVictim } from "../../creature.ts";
 import { raidUnits, zoneUnits } from "../../pet.ts";
 import { ground } from "./ground.ts";
-import { templateTauntImmune } from "../../spells/data.ts";
+import { spellInfo, templateTauntImmune } from "../../spells/data.ts";
+import { castHooks } from "../../spells/hooks.ts";
 
 export const DEATHWHISPER = {
   entry: 36855,
@@ -64,7 +65,7 @@ export const DEATHWHISPER = {
     touchOfInsignificance: 71204, // phase 2: on her victim, 30 s, −20 % threat per stack, up to 5
     summonShade: 71363,         // phase 2: Summon Spirit, a Vengeful Shade at a player who is not her victim
     vengefulBlast: 71544,       // the Shade's blast on its target: 17853–19147 (10N: no radius)
-    dominateMind: 71289,        // not in 10N: a player fights for her for 12 s (+200 % damage, +500 % healing)
+    dominateMind: 71289,        // not in 10N: a player fights for her for 12 s (+200 % damage done, +500 % healing taken)
   },
   /** creature_text groups (texts.json). */
   texts: { aggro: 7, phase2: 8, emotePhase2: 9, dominateMind: 10, darkEmpowerment: 11, darkTransformation: 12, animateDead: 13, kill: 14, berserk: 15, death: 16 },
@@ -81,6 +82,24 @@ export const DEATHWHISPER = {
 } as const;
 
 const S = DEATHWHISPER.spells;
+
+/** Dominate Mind's scale aura (SpellHitTarget l.651–655), removed with the charm by spell_linked_spell (−71289, −73261). */
+const SCALE_AURA = 73261;
+
+/**
+ * Dominate Mind on a player (l.399–405: CastSpell(target, 71289, true)) and, at its hit, the scale aura 73261 at +100 % (SpellHitTarget
+ * l.651–655: CastCustomSpell(target, 73261, bp0 = 100, true)). Both are runner auras with their records (applyAura from her, the charm's
+ * duration the record's 12 s); spell_linked_spell (−71289, −73261) takes 73261 with the charm (spell_linked_spell.sql l.52). The charm's
+ * start and end are charmAi.ts's listener. [I] No hit roll: a creature's triggered cast at a player is not built (cast.ts checkCast),
+ * and the script's addAura before landed always too; the charm is so slightly more frequent than on the server (docs/GAPS.md).
+ */
+export function applyDominateMind(world: World, boss: Unit, target: Unit): void {
+  emit(world, { e: "spell", unit: boss.id, spell: S.dominateMind, target: target.id });
+  const applyAura = castHooks.applyAura;
+  if (!applyAura) throw new Error("Dominate Mind: spells/auras.ts is not loaded (castHooks.applyAura)");
+  applyAura(world, boss, target, spellInfo(S.dominateMind), world.time, unitRng(world, boss));
+  applyAura(world, target, target, spellInfo(SCALE_AURA), world.time, unitRng(world, target), { amounts: { 0: 100 } });
+}
 
 // Her events (EventTypes, l.118–160), in AzerothCore's numbering.
 export const EVENT_BERSERK = 7, EVENT_DEATH_AND_DECAY = 8, EVENT_SHADOW_BOLT = 10, EVENT_SUMMON_WAVE_P1 = 11, EVENT_EMPOWER_CULTIST = 12,
@@ -346,9 +365,7 @@ function execute(world: World, boss: Unit, event: number): void {
       const valid = players(world).filter((p) => dist(p.pos, boss.pos) < 150 && p.id !== boss.target && !held.has(p.id));
       const count = is25(world) ? (isHeroic(world) ? 3 : 1) : isHeroic(world) ? 1 : 0;
       for (const p of shuffle(rng, valid).slice(0, count)) {
-        emit(world, { e: "spell", unit: boss.id, spell: S.dominateMind, target: p.id });
-        addAura(world, p, S.dominateMind, 12000, boss);
-        stopMoving(world, p);
+        applyDominateMind(world, boss, p);
       }
       schedule(ai.timers, rng, t, EVENT_DOMINATE_MIND, 40000, 45000);
       break;

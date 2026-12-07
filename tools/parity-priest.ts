@@ -330,7 +330,7 @@ const AREA_SPELL = 62465;
 const STACK_RADIUS = 15;
 /** The seconds an NPC may go without a threat packet before the capture stops (as S3b). */
 const THREAT_SILENCE_MS = 15_000;
-const CLASS_OF_ID: Record<number, string> = { 1: "warrior", 2: "paladin", 3: "hunter", 4: "rogue", 5: "priest", 6: "deathknight", 8: "mage", 9: "warlock", 11: "druid" };
+export const CLASS_OF_ID: Record<number, string> = { 1: "warrior", 2: "paladin", 3: "hunter", 4: "rogue", 5: "priest", 6: "deathknight", 8: "mage", 9: "warlock", 11: "druid" };
 const POWER_OF_CLASS: Record<string, PriMember["power"]> = { warrior: "rage", rogue: "energy", deathknight: "runic" };
 /** Auras of the passive bot priest's on a member that stop a capture (the passive strategy failed; Task 6 Step 4). */
 const FOREIGN: ReadonlySet<number> = new Set([AURA.weakenedSoul, SPELL.shield, AURA.divineAegis, 41635, 48110, AURA.prayerOfMending, AURA.inspiration, SPELL.renew]);
@@ -344,7 +344,7 @@ const DB_CONTAINER = "wotlk-browser-ac-database";
  * One select inside the database container, with the container's own variable for the password (never read or printed here). Refuses
  * anything but one plain select (no quote, backtick, dollar, backslash or second statement).
  */
-function select(sql: string): string[][] {
+export function select(sql: string): string[][] {
   if (!/^select\s/i.test(sql) || /[;"`$\\]/.test(sql)) throw new Error(`not one plain select: ${sql}`);
   const out = execFileSync("docker", ["exec", DB_CONTAINER, "sh", "-c", `mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -N -B -e "${sql}"`],
     { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
@@ -352,7 +352,7 @@ function select(sql: string): string[][] {
 }
 const nameList = (names: readonly string[]): string => names.map((n) => { if (!/^[A-Za-z]+$/.test(n)) throw new Error(`not a character name: ${n}`); return `'${n}'`; }).join(",");
 /** The characters by name: low GUID, class, online. */
-function characters(names: readonly string[]): { name: string; guid: number; cls: string; online: boolean }[] {
+export function characters(names: readonly string[]): { name: string; guid: number; cls: string; online: boolean }[] {
   if (names.length === 0) return [];
   return select(`select guid, name, class, online from acore_characters.characters where name in (${nameList(names)})`)
     .map(([g, n, c, o]) => ({ guid: Number(g), name: n!, cls: CLASS_OF_ID[Number(c)] ?? `class${c}`, online: o === "1" }));
@@ -406,7 +406,7 @@ const sameDir = (a: string, b: string) => resolve(a).replace(/\\/g, "/").toLower
 // ------------------------------------------------------------------ the page
 
 /** A GUID as the reference client's UnitGUID writes it: 0x and 16 upper-case hex digits (src/world/WorldApi.ts l.358–362). */
-const luaGuid = (guid: string): string => `0x${BigInt(guid).toString(16).toUpperCase().padStart(16, "0")}`;
+export const luaGuid = (guid: string): string => `0x${BigInt(guid).toString(16).toUpperCase().padStart(16, "0")}`;
 /** A GUID as agent.ts names objects: hex, no 0x. */
 const hexOf = (guid: string): string => BigInt(guid).toString(16);
 /** The page's helpers (ParityPri): a member's unit token by GUID, its target, its auras (buffs and debuffs), health and mana shares. */
@@ -437,37 +437,37 @@ function P.share(guid) local h, m = P.health(guid) if m <= 0 then return -1 end 
 function P.mana(guid) local u = P.unit(guid) if not u then return -1 end local m = UnitPowerMax(u, 0) if m <= 0 then return -1 end return UnitPower(u, 0) / m end
 function P.dead(guid) local u = P.unit(guid) if not u then return false end return UnitIsDeadOrGhost(u) and true or false end
 if not P.counter then P.frames = 0 P.counter = CreateFrame('Frame') P.counter:SetScript('OnUpdate', function() P.frames = P.frames + 1 end) end`;
-const install = () => { lua(collectorFor(GCD_SPELL)); lua(HELPERS); };
+export const install = () => { lua(collectorFor(GCD_SPELL)); lua(HELPERS); };
 /**
  * The page's rendered frames (an OnUpdate counter in HELPERS). A hidden page (the Browser pane hidden, the Claude window minimized or
  * covered) runs no animation frames at all (seen live, 6 Dec 2026: 0 frames in 3 s, document.visibilityState "hidden"): no OnUpdate,
  * no cast bar, no spell queue, no new models in the scene for Tab, so a capture taken then is not the client's play.
  */
 const framesOf = (): number => Number(lua("return ParityPri.frames")[0] ?? 0);
-async function needRendering(what: string): Promise<void> {
+export async function needRendering(what: string): Promise<void> {
   const before = framesOf();
   await sleep(1000);
   if (framesOf() > before) return;
   throw new Error(`the page renders no frames (the Browser pane hidden or the Claude window out of view): ${what} needs them`);
 }
 const pageNow = (): number => Number(lua("return GetTime()")[0]) * 1000;
-const aurasOf = (guid: string): number[] => String(lua(`return ParityPri.auras("${luaGuid(guid)}")`)[0] ?? "").split(" ").filter(Boolean).map(Number);
-const hasAura = (guid: string, id: number): boolean => lua(`return ParityPri.has("${luaGuid(guid)}", ${id})`)[0] === true;
+export const aurasOf = (guid: string): number[] => String(lua(`return ParityPri.auras("${luaGuid(guid)}")`)[0] ?? "").split(" ").filter(Boolean).map(Number);
+export const hasAura = (guid: string, id: number): boolean => lua(`return ParityPri.has("${luaGuid(guid)}", ${id})`)[0] === true;
 const shareOf = (guid: string): number => Number(lua(`return ParityPri.share("${luaGuid(guid)}")`)[0]);
 const manaOf = (guid: string): number => Number(lua(`return ParityPri.mana("${luaGuid(guid)}")`)[0]);
-const isDead = (guid: string): boolean => lua(`return ParityPri.dead("${luaGuid(guid)}")`)[0] === true;
-const chatLines = (n: number): string[] => String(lua(`local f = DEFAULT_CHAT_FRAME local out = {} for i = math.max(1, f:GetNumMessages() - ${n - 1}), f:GetNumMessages() do out[#out+1] = (f:GetMessageInfo(i)) end return table.concat(out, '\\n')`)[0] ?? "").split("\n");
+export const isDead = (guid: string): boolean => lua(`return ParityPri.dead("${luaGuid(guid)}")`)[0] === true;
+export const chatLines = (n: number): string[] => String(lua(`local f = DEFAULT_CHAT_FRAME local out = {} for i = math.max(1, f:GetNumMessages() - ${n - 1}), f:GetNumMessages() do out[#out+1] = (f:GetMessageInfo(i)) end return table.concat(out, '\\n')`)[0] ?? "").split("\n");
 /** Paritypri's own auras (buffs and debuffs) by spell id. */
-const herAuras = (): number[] => String(lua("local out = {} for _, f in ipairs({ UnitBuff, UnitDebuff }) do for i = 1, 40 do local n, _, _, _, _, _, _, _, _, _, id = f('player', i) if not n then break end out[#out + 1] = id end end return table.concat(out, ' ')")[0] ?? "").split(" ").filter(Boolean).map(Number);
+export const herAuras = (): number[] => String(lua("local out = {} for _, f in ipairs({ UnitBuff, UnitDebuff }) do for i = 1, 40 do local n, _, _, _, _, _, _, _, _, _, id = f('player', i) if not n then break end out[#out + 1] = id end end return table.concat(out, ' ')")[0] ?? "").split(" ").filter(Boolean).map(Number);
 const knownOf = (ids: readonly number[]): number[] => ids.filter((id) => lua(`return IsSpellKnown(${id})`)[0] === 1 || lua(`return IsSpellKnown(${id})`)[0] === true);
-const inGroup = (): boolean => Number(lua("return GetNumRaidMembers() + GetNumPartyMembers()")[0]) > 0;
+export const inGroup = (): boolean => Number(lua("return GetNumRaidMembers() + GetNumPartyMembers()")[0]) > 0;
 /** The worn items by inventory slot (GetInventoryItemID, slots 1–19). */
 function wornItems(): Record<number, number> {
   const text = String(lua("local t={} for s=1,19 do local id=GetInventoryItemID('player',s) if id then t[#t+1]=s..':'..id end end return table.concat(t,' ')")[0] ?? "");
   return Object.fromEntries(text.split(" ").filter(Boolean).map((e) => e.split(":").map(Number) as [number, number]));
 }
 /** The raid roster: name, subgroup, class file name, online, GUID, raid index. */
-function roster(): { name: string; subgroup: number; cls: string; online: boolean; guid: string; index: number }[] {
+export function roster(): { name: string; subgroup: number; cls: string; online: boolean; guid: string; index: number }[] {
   return String(lua(`local out = {} for i = 1, GetNumRaidMembers() do
     local name, _, subgroup, _, _, fileName, _, online = GetRaidRosterInfo(i)
     out[#out + 1] = table.concat({ tostring(name), tostring(subgroup), tostring(fileName), online and '1' or '0', tostring(UnitGUID('raid' .. i)), i }, '\\t')
@@ -477,11 +477,11 @@ function roster(): { name: string; subgroup: number; cls: string; online: boolea
   });
 }
 /** Whispers to a bot, one text per call (S3b: of three whispers in one Lua call a bot took only the last). */
-async function whisper(name: string, texts: readonly string[]): Promise<void> {
+export async function whisper(name: string, texts: readonly string[]): Promise<void> {
   for (const t of texts) { lua(`SendChatMessage(${JSON.stringify(t)}, "WHISPER", nil, ${JSON.stringify(name)})`); await sleep(700); }
 }
 /** A bot's strategies of one engine, from its answer to "co ?" or "nc ?" (PB: "Strategies: a, b, …"); undefined without an answer. */
-async function strategiesOf(name: string, engine: "co" | "nc"): Promise<string[] | undefined> {
+export async function strategiesOf(name: string, engine: "co" | "nc"): Promise<string[] | undefined> {
   for (let tries = 0; tries < 2; tries++) {
     // Only an answer after this whisper counts (seen live, 6 Dec: a slow answer let the previous one be read as the new one). The
     // chat frame keeps a bounded number of lines (its count stops growing, src/ui/messageFrames.ts l.150) and an answer can repeat
@@ -501,12 +501,12 @@ async function strategy(name: string, engine: "co" | "nc", change: string): Prom
   record({ kind: "strategy", bot: name, engine, change });
   await whisper(name, [`${engine} ${change}`]);
 }
-async function clearTarget(): Promise<void> {
+export async function clearTarget(): Promise<void> {
   lua("ClearTarget()");
   await sleep(300);
   if (guidOf("target") !== undefined) throw new Error("the target did not clear: a GM command would act on the selection");
 }
-async function targetMember(guid: string): Promise<void> {
+export async function targetMember(guid: string): Promise<void> {
   for (let i = 0; i < 3; i++) {
     lua(`ParityPri.target("${luaGuid(guid)}")`);
     await sleep(150);
@@ -519,7 +519,7 @@ async function targetMember(guid: string): Promise<void> {
  * A unit (hex GUID, no 0x) as the target: tab targeting first (TargetNearestEnemy, src/world/TabTarget.ts), then a click with the
  * camera on it (parity-dk.ts target); every targeting checked with UnitGUID('target').
  */
-async function unitTarget(hex: string): Promise<void> {
+export async function unitTarget(hex: string): Promise<void> {
   const want = BigInt(`0x${hex}`);
   if (guidOf("target") === want) return;
   // Tab targeting looks ahead (seen live, 6 Dec 2026: an NPC 2 yd to her side was never found), so she faces the unit first: `.go xyz`
@@ -931,7 +931,7 @@ const GM_ISLAND = { x: 16226, y: 16257 };
 /** Her buffs by spell id (UnitBuff only). */
 const herBuffs = (): number[] => String(lua("local out = {} for i = 1, 40 do local n, _, _, _, _, _, _, _, _, _, id = UnitBuff('player', i) if not n then break end out[#out + 1] = id end return table.concat(out, ' ')")[0] ?? "").split(" ").filter(Boolean).map(Number);
 /** The server's position of Paritypri (`.gps` with nothing selected): its "X: … Y: … Z: …" line (S3b: the client's alone misled once). */
-async function serverPosition(): Promise<{ x: number; y: number; z: number } | undefined> {
+export async function serverPosition(): Promise<{ x: number; y: number; z: number } | undefined> {
   await clearTarget();
   say([".gps"]);
   await sleep(1500);

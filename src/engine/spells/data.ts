@@ -5,6 +5,7 @@
 import data from "../../generated/characters.json" with { type: "json" };
 import type { CreatureCombat } from "../boss.ts";
 import type { World } from "../types.ts";
+import type { CharmSlot, CharmSlots } from "../charm.ts";
 import { JUDGEMENT_DEBUFFS, type Provision, type ProvisionChoice, type ProvisionNote } from "../character/providers.ts";
 
 export interface EffectData {
@@ -118,6 +119,10 @@ const D = data as unknown as {
   petAuras?: Record<string, { effect: number; pet: number; aura: number }[]>;
   /** spell_linked_spell's type 0 rows of the exported spells: cast links by the casting spell, remove links by the removed aura. */
   castLinks?: Record<string, number[]>; removeLinks?: Record<string, number[]>;
+  /** Charmed runners Task 3: each runner premade's charm table by "class:role" (charm.ts, tools/character-data.ts). */
+  charmSpells?: Record<string, { slots: CharmSlots; alternatives: Record<CharmSlot, number[]> }>;
+  /** Charmed runners Task 8: a breakable crowd control's damage cap of a level-80 caster (SAE l.490–522; tools/character-data.ts). */
+  ccDamageCap?: number;
   /** Stage S5a1 Task 4: the provider table by "class:role" (tools/character-data.ts). */
   providers?: Record<string, Provision[]>; deferred?: Record<string, ProvisionNote[]>; notBuilt?: Record<string, ProvisionNote[]>; choices?: Record<string, ProvisionChoice[]>;
   /** The premades' talents and glyphs by "class:role" (sheet.ts reads the same). */
@@ -300,7 +305,9 @@ export function spellInfo(id: number): SpellInfo {
 /** A boss module's cast as EffectInterruptCast reads it (SE l.3953–3958), from bosses/casts.ts; one not listed there is an error. */
 export interface ModuleCast { name: string; school: number; preventionType: number; interruptFlags: number; channelInterruptFlags: number;
   /** Spell.dbc's Dispel (field 2): DISPEL_CURSE 2 for Curse of Torpor 71237. */
-  dispel: number }
+  dispel: number;
+  /** Attributes (field 4) and the effects' Effect, aura and implicit targets: SpellInfo::IsPositive's reads (procs.ts isPositiveSpell). */
+  attributes: number; effects: { effect: number; aura: number; target: number; targetB: number }[] }
 /** A boss module's damage or melee spell (bosses/casts.ts MODULE_DAMAGE) as a SpellInfo; one not listed there is an error. */
 export function moduleSpellInfo(id: number): SpellInfo {
   const record = D.moduleSpells[id];
@@ -518,6 +525,22 @@ export function castLinksOf(id: number): readonly number[] {
 export function removeLinksOf(id: number): readonly number[] {
   if (!D.removeLinks) throw new Error("characters.json has no removeLinks (run node tools/character-data.ts)");
   return D.removeLinks[id] ?? [];
+}
+/** A premade's charm table (charm.ts, exported by tools/character-data.ts; charmed runners Task 3): an export without it is an error. */
+/**
+ * AuraEffect::CalculateAmount's crowd-control amount (SAE l.490–522) for a level-80 caster: GetCreatureBaseStats(80, CLASS_WARRIOR)
+ * ->BaseHealth[EXPANSION_WRATH_OF_THE_LICH_KING] / 4.75f, the damage that breaks it (HandleBreakableCCAuraProc SAE l.6925–6933).
+ */
+export function ccDamageCap(): number {
+  if (D.ccDamageCap === undefined) throw new Error("characters.json has no ccDamageCap (run node tools/character-data.ts)");
+  return D.ccDamageCap;
+}
+
+export function charmRowOf(key: string): { slots: CharmSlots; alternatives: Record<CharmSlot, number[]> } {
+  if (!D.charmSpells) throw new Error("characters.json has no charmSpells (run node tools/character-data.ts)");
+  const row = D.charmSpells[key];
+  if (!row) throw new Error(`${key}: no charm table (charm.ts CHARM_PREMADES; that class's stage adds its row)`);
+  return row;
 }
 /** The provider table by "class:role" (tools/character-data.ts, S5a1); a key without an entry, or an export without the table, is an error. */
 export function providersOf(key: string): readonly Provision[] {
