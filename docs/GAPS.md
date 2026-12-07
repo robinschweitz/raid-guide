@@ -29,7 +29,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | MM Hunter (Ocnan) | in progress (S8a1 done; S8a2 on branch hunter) | missing (S8b) | missing (S8c1); model | missing (S8c2) |
 | Rogue (Teresa) | missing (no stage) | missing | missing; model | missing |
 | Warlock (Stellena) | missing (no stage) | missing | missing; model | missing |
-| Frost DK (Kalexand) | done (S12a1, S12a2) | in progress (S12b on branch frost-dk) | missing (S12c1); model | missing (S12c2) |
+| Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | missing (S12c1); model | missing (S12c2) |
 | Balance Druid (Yegos) | missing (no stage) | missing | missing; model | missing |
 | Warrior (not in the raid) | missing (premades only) | missing | missing | missing |
 | Shaman (not in the raid) | missing (premades only) | missing | missing | missing |
@@ -274,9 +274,17 @@ deathknight-melee (branch frost-dk). Shared stages not yet built: charmed runner
 
 ## Frost Death Knight (Kalexand)
 
-- **No S12a2 proc checked against the reference server** (Improved Blood Presence, Necrosis, Blood-Caked Blade, Razorice,
-  Fallen Crusader, T10 4P, the sigil, Death's Verdict, Deathbringer's Will) — not checked — S12b (branch frost-dk) — FNR
-  "Gaps". S12a1 and S12a2 are done.
+- **Death's Verdict's choice, the T10 4P, a foreign disease cast by another player, threat at the dummies** — not checked
+  (S12b checked the other S12a2 procs: Improved Blood Presence, Necrosis, Blood-Caked Blade, Razorice, Fallen Crusader's
+  Unholy Strength, the sigil, Deathbringer's Will) — FNR "Frost DK S12b" "Not verified".
+- **The server's melee crit field 2–3 float steps under the engine's** (27.015804 vs 27.015809) — NEEDS_CONTEXT (rolls use
+  hundredths, nothing changes) — sheet.ts meleeCrit — SS l.685; P l.5297–5298, l.5387–5390; FNR "Frost DK S12b".
+- **Short S12b samples** (Howling Blast 24 of 30 hits, Frost Strike at D 13/16 of 20, Obliterate below 35 % 9 of 10, the
+  DBW buff split at n 18) — not checked beyond them — a longer capture if wanted — FNR "Frost DK S12b".
+- **The parity view's go-less auras** (only Indomitable, Advantage, 56817; other trigger phases an error) and its fixed
+  30 s warm-up — simplified — tests/parity-fdk-view.ts — U l.12531–12566.
+- **Parityfdk's residual character_spell rows 51411 and 55268 (specMask 0)** on the shared reference server — left by
+  `.unlearn`, removed only by hand — P l.3550–3562.
 - **Fallen Crusader's crit re-roll answers only for the caster's own target entry** — simplified (nothing differs today)
   — cast.ts hitTarget / hooks.ts onHitCrit — DK l.569–587; FNR "Gaps".
 - **GetWeaponProcChance; temporary weapon enchants, Shiv, enchant charges; an enchant spell with a cooldown; an item's own
@@ -291,8 +299,6 @@ deathknight-melee (branch frost-dk). Shared stages not yet built: charmed runner
 - **Death's Verdict's heroic 67771, Deathbringer's Will's heroic 71562 and other classes' lists; the T8 4P 64736 in the
   disease bonuses** — not modelled (errors when held) — scripts/items.ts, melee.ts — I l.4609–4614, l.5311–5344; SE
   l.3720–3771.
-- **S12b captures** (both hands' strikes, procs, below 35 %, diseases, Howling Blast's area) and the `frostdk` mutants —
-  not checked — S12b — spec S12 §S12b; FNR "Not verified".
 - **His charm-table row; Kalexand on the runner; frost-dk.json** — not modelled (after S7c1 and charmed runners) — S12c1.
 - **The rotation** — owner decision pending (Fable: not approved until the guides are read in full) — spec S12 [Q6].
 - **Horn of Winter cast with its provision hook, 30 yd or raid-wide stated** — not modelled — S12c1 — FNR "Fable's
@@ -302,8 +308,6 @@ deathknight-melee (branch frost-dk). Shared stages not yet built: charmed runner
 - **The human Frost DK** — not modelled — S12c2 — spec S12 §S12c2.
 - **Raise Dead, Army of the Dead, Ghoul Frenzy, Death Pact; Glyph of Raise Dead inert** — not modelled (pets) — spec S12.
 - **Presence switches; Chains of Ice, Strangulate, Anti-Magic Shell** — not modelled — spec S12 "Not in S12".
-- **The off-hand Frost Strike reads Killing Machine while held** — not checked [I] — S12b — FNR "Not verified".
-- **The off-hand Obliterate 66974 consumes diseases and rolls Annihilation** — not checked — S12b — FNR open points.
 - **Threat of Thassarian casts Plague Strike's off-hand rank 1 (66216) for every rank** — not checked against Rising Gods
   — FNR open points [Fable Q4].
 - **One aura's proc scripts in spell_script_names' export order** — simplified [I] — procs.ts runProcScripts — FNR.
