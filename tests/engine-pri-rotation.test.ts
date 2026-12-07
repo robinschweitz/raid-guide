@@ -173,6 +173,28 @@ test("decide over built views: below 25 % the order is pain suppression, (desper
   assert.deepEqual(decide(views({ ...ws, all: cd([PS, PENANCE]) }), rotation, "tank").intent, { spell: FLASH, target: PICK });
 });
 
+// S7c1b [Fable, 7 Dec 2026]: the raid profile's 65 % Binding Heal and Flash Heal only while her mana is above 60 % (mod-playerbots'
+// HealerAutoSaveManaMultiplier, ConserveManaStrategy.cpp l.92–127: a whole percent above 60, so at least 61 %); at or below it the 45 % entries.
+test("the save-mana gate: at 61 % mana the 65 % entries, at 60.99 % only the 45 % entries; the 25 % tier holds at any mana", () => {
+  const busy = cd([PS, PENANCE, POM]);
+  const ws = [{ spell: WEAKENED_SOUL, remains: 10000, stacks: 1 }];
+  const at = (mana: number, targetHp: number, hp = 100) => decide(views({ all: { ...busy, mana, hp }, heal: { targetHp, debuffs: ws } }), rotation, "raid");
+  // 61 %: the pick at 60 % gets Flash Heal from the 65 % entry, Binding Heal when she is hurt too.
+  assert.deepEqual([at(18300, 60).entry, at(18300, 60).intent], ["flash-heal", { spell: FLASH, target: PICK }]);
+  assert.deepEqual([at(18300, 60, 80).entry, at(18300, 60, 80).intent], ["binding-heal", { spell: BINDING, target: PICK }]);
+  // 60.99 %: the pick at 60 % waits (the gate fails, then the 45 % entries' health); at 40 % the save-mana entries answer.
+  const gated = at(18297, 60);
+  assert.equal(gated.intent, null);
+  assert.deepEqual(gated.above.find((a) => a.entry === "flash-heal"), { entry: "flash-heal", cond: 1, value: (18297 / 30000) * 100 });
+  assert.deepEqual(gated.above.find((a) => a.entry === "flash-heal-save-mana"), { entry: "flash-heal-save-mana", cond: 0, value: 60 });
+  assert.deepEqual([at(18297, 40).entry, at(18297, 40).intent], ["flash-heal-save-mana", { spell: FLASH, target: PICK }]);
+  assert.deepEqual([at(18297, 40, 80).entry, at(18297, 40, 80).intent], ["binding-heal-save-mana", { spell: BINDING, target: PICK }]);
+  // The 25 % tier is not gated: at 10 % mana the pick at 20 % still gets the critical Flash Heal.
+  assert.deepEqual([at(3000, 20).entry, at(3000, 20).intent], ["flash-heal-critical", { spell: FLASH, target: PICK }]);
+  // The tank profile has no gate: its Flash Heal below 85 % at 10 % mana.
+  assert.deepEqual(decide(views({ all: { ...busy, mana: 3000 }, heal: { targetHp: 80 }, mt: { debuffs: ws } }), rotation, "tank").intent, { spell: FLASH, target: PICK });
+});
+
 test("inner-focus only with Divine Hymn ready and 5 pool members at or below 65 %; then divine-hymn while Inner Focus is up", () => {
   const four = { poolHp: [60, 60, 60, 60, 90] }, five = { poolHp: [60, 60, 60, 60, 65] };
   const busy = cd([POM, PENANCE]);
@@ -206,7 +228,7 @@ test("off: renew, greater-heal, power-infusion; the tank profile (a pool of tank
   const tankOnly = rotation.entries.filter((e) => e.profile === "tank").map((e) => e.id);
   const raidOnly = rotation.entries.filter((e) => e.profile === "raid").map((e) => e.id);
   assert.deepEqual(tankOnly, ["pw-shield-main-tank", "binding-heal-tank", "flash-heal-tank"]);
-  assert.deepEqual(raidOnly, ["pw-shield-raid", "pw-shield-tank", "prayer-of-healing", "binding-heal", "flash-heal"]);
+  assert.deepEqual(raidOnly, ["pw-shield-raid", "pw-shield-tank", "prayer-of-healing", "binding-heal", "flash-heal", "binding-heal-save-mana", "flash-heal-save-mana"]);
   // Everything holds and nothing is castable: the trace walks every entry of the profile.
   const nothing = { all: cd(rotation.spells, "power"), heal: { targetHp: 20 }, shield: {}, cure: {} };
   for (const [profile, other] of [["tank", raidOnly], ["raid", tankOnly]] as const) {

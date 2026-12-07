@@ -194,10 +194,9 @@ deathknight-melee (branch frost-dk). Shared stages not yet built: charmed runner
 - **Deathwhisper 10H: she runs short of mana on seeds 1, 7, 42** — open (Hymn of Hope fired before each shortfall) — rerun
   `node tools/healer-mana.ts --unit Stalorent --rotations-only --bosses deathwhisper --difficulty 10h` once (a) the pet unit
   is merged (S8a2) so Shadowfiend 34433 and glyph 58228 join her kit — NR S7c1 "Deathwhisper 10H record".
-- **At the 65 % raid heals she runs out of mana in DW 25N seed 1 (dies 4.3 s before the kill; fine at 45 %) and dies of it
-  in DW 10H seed 7** — open (rotation question: keep 65 %, or a mana condition on Flash Heal) — disc-priest.json — NR S7c1.
-- **Hymn of Hope's mana did not reach her in DW 10H seed 42 (65 %) and DW 25N seed 1 (45 %)** — not checked (target pick
-  not investigated) — scripts/priest.ts — PRI l.340–360; NR S7c1.
+- **A plan move (dodge, kite, stack move) cuts her running channel (Hymn of Hope, Penance, Divine Hymn)** — owner/Fable
+  decision pending (PB refuses flee and formation moves during a channel, not avoid-aoe) — casters.ts or the director's
+  movement — PB MovementActions.cpp l.1809–1810, l.2263–2264, l.1827–1835; NR S7c1b.
 - **She is still idle about a third of the time when anyone is hurt (the 65–85 % band: only Penance and shields)** —
   open (the guide's style, Fable 6 Dec 2026) — disc-priest.json — NR S7c1 time-use table.
 - **Her effective healing is about half the model's; Marrowgar 25H and Deathwhisper 10N seed 1 are worse with her** — cause
@@ -365,6 +364,8 @@ deathknight-melee (branch frost-dk). Shared stages not yet built: charmed runner
 
 ### Runner and bots
 
+- **PB's save-mana gate for every healer** — simplified (only Stalorent's two 65 % raid entries carry `manaAtLeast 61`) —
+  resto-druid.json, prot-paladin.json — ConserveManaStrategy.cpp l.92–127; NR S7c1b.
 - **Deathwhisper 25N seed 42 no longer dies with Stalorent on (accepted exception to the S7 golden-step criterion)** — known
   wrong: a charmed model hits the nearest player at 3× its model damage, Dominate Mind on Yegos kills her at 119.7 s — bots.ts
   l.425–437; closes with the charmed-runners stage — NR S7c1.

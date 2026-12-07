@@ -24,7 +24,7 @@ import "./spells/scripts/index.ts";
 export type Cond =
   | { buff: string; up: boolean } | { buff: string; remainsBelow: number } | { buff: string; stacksAtLeast: number }
   | { debuff: string; mine?: true; up: boolean } | { debuff: string; mine?: true; remainsBelow: number }
-  | { cooldownReady: string } | { manaBelow: number } | { targetHpBelow: number } | { healthBelow: number } | { runicPowerAtLeast: number } | { moving: boolean }
+  | { cooldownReady: string } | { manaBelow: number } | { manaAtLeast: number } | { targetHpBelow: number } | { healthBelow: number } | { runicPowerAtLeast: number } | { moving: boolean }
   | { hot: string; up: boolean } | { hot: string; remainsBelow: number } | { hot: string; stacksBelow: number }
   | { membersBelow: number; count: number; group?: true }
   | { lastCast: string; is: boolean }
@@ -61,7 +61,7 @@ export interface Entry {
 export interface RotationSource { site: string; title: string; url: string; read: string; author?: string; updated?: string }
 export interface Rotation { spec: string; source: RotationSource | RotationSource[]; notes?: Words; entries: Entry[] }
 
-export type CondKind = "buffUp" | "buffRemainsBelow" | "buffStacksAtLeast" | "debuffUp" | "debuffRemainsBelow" | "cooldownReady" | "manaBelow" | "targetHpBelow" | "healthBelow" | "runicPowerAtLeast" | "moving"
+export type CondKind = "buffUp" | "buffRemainsBelow" | "buffStacksAtLeast" | "debuffUp" | "debuffRemainsBelow" | "cooldownReady" | "manaBelow" | "manaAtLeast" | "targetHpBelow" | "healthBelow" | "runicPowerAtLeast" | "moving"
   | "hotUp" | "hotRemainsBelow" | "hotStacksBelow" | "membersBelow" | "lastCast" | "targetInMeleeRange" | "cooldownRunning";
 /**
  * A condition resolved: its kind, its spell (0 for none), its argument (true for cooldownReady) and, for membersBelow, its count and (S7c1)
@@ -124,6 +124,7 @@ const SHAPES: readonly (readonly [CondKind, Shape])[] = [
   ["debuffRemainsBelow", { name: "debuff", arg: "remainsBelow", type: "seconds" }],
   ["cooldownReady", { name: "cooldownReady", type: "none" }],
   ["manaBelow", { arg: "manaBelow", type: "percent" }],
+  ["manaAtLeast", { arg: "manaAtLeast", type: "percent" }],
   ["targetHpBelow", { arg: "targetHpBelow", type: "percent" }],
   ["healthBelow", { arg: "healthBelow", type: "percent" }],
   ["runicPowerAtLeast", { arg: "runicPowerAtLeast", type: "percent" }],
@@ -197,7 +198,7 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
     const c = rawCond as Record<string, unknown>;
     const keys = Object.keys(c).filter((k) => k !== "mine" && k !== "group").sort().join(",");
     const found = SHAPES.find(([, shape]) => [shape.name, shape.arg, shape.count ? "count" : undefined].filter((k) => k !== undefined).sort().join(",") === keys);
-    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast, debuff up / remainsBelow, hot up / remainsBelow / stacksBelow, cooldownReady, manaBelow, targetHpBelow, healthBelow, runicPowerAtLeast, moving, membersBelow with count, lastCast with is, targetInMeleeRange, cooldownRunning with is)`, at);
+    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast, debuff up / remainsBelow, hot up / remainsBelow / stacksBelow, cooldownReady, manaBelow, manaAtLeast, targetHpBelow, healthBelow, runicPowerAtLeast, moving, membersBelow with count, lastCast with is, targetInMeleeRange, cooldownRunning with is)`, at);
     const [kind, shape] = found;
     if ("mine" in c && (shape.name !== "debuff" || c.mine !== true)) throw err("shape", `${path}: "mine" can only be true, on a debuff (a debuff condition reads this caster's own debuffs)`, at);
     // S7c1 [Fable, 6 Dec 2026, Q12]: "group" counts the entry target's subgroup (Prayer of Healing's party), only on membersBelow.
@@ -358,7 +359,8 @@ const seconds = (ms: number | null): number | null => (ms === null ? null : ms /
  * target's subgroup (view.groupHp, which casters.ts builds: absent is an error).
  * lastCast (S6c1): whether the caster's last GCD cast was the spell (none once lapsed), the boolean seen. targetInMeleeRange (S6c1):
  * whether the target is within melee range (view.targetInMelee), null without a target (which never holds). cooldownRunning (S7c1): whether
- * the caster holds a running cooldown on the spell (view.cooldowns), the boolean seen.
+ * the caster holds a running cooldown on the spell (view.cooldowns), the boolean seen. manaAtLeast (S7c1b): the caster's mana in percent, as
+ * manaBelow, holding at or above n.
  */
 export function evaluate(view: CasterView, c: Check): { holds: boolean; value: number | boolean | null } {
   const n = c.arg as number;
@@ -371,6 +373,10 @@ export function evaluate(view: CasterView, c: Check): { holds: boolean; value: n
     case "debuffRemainsBelow": { const h = heldOf([view.debuffs, view.pending], c.spell); return { holds: h.remains !== null && h.remains < n * 1000, value: seconds(h.remains) }; }
     case "cooldownReady": { const left = view.cooldowns[c.spell] ?? 0; return { holds: left <= 0, value: left / 1000 }; }
     case "manaBelow": { const pct = view.maxMana > 0 ? (view.mana / view.maxMana) * 100 : 0; return { holds: pct < n, value: pct }; }
+    // S7c1b [Fable, 7 Dec 2026], mod-playerbots' save-mana gate: HealerAutoSaveManaMultiplier lets every heal through while
+    // `uint8 mana = GetPowerPct(POWER_MANA)` is above Playerbots.SaveManaThreshold (PB Ai/Base/Strategy/ConserveManaStrategy.cpp l.92–96;
+    // 60, conf/playerbots.conf.dist l.504). The uint8 truncates, so "above 60" is a percent of at least 61: manaAtLeast 61 says exactly that.
+    case "manaAtLeast": { const pct = view.maxMana > 0 ? (view.mana / view.maxMana) * 100 : 0; return { holds: pct >= n, value: pct }; }
     case "targetHpBelow": return { holds: view.targetHp !== null && view.targetHp < n, value: view.targetHp };
     case "healthBelow": return { holds: view.hp < n, value: view.hp };
     case "runicPowerAtLeast": { const pct = view.maxRunicPower > 0 ? (view.runicPower / view.maxRunicPower) * 100 : 0; return { holds: pct >= n, value: pct }; }

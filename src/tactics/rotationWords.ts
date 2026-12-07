@@ -38,6 +38,7 @@ export function condText(l: Labels, c: Check, spell: (id: number) => string): st
     case "debuffRemainsBelow": return t(w.debuffRemainsBelow);
     case "cooldownReady": return t(w.cooldownReady);
     case "manaBelow": return t(w.manaBelow);
+    case "manaAtLeast": return t(w.manaAtLeast);
     case "targetHpBelow": return t(w.targetHpBelow);
     case "healthBelow": return t(w.healthBelow);
     case "runicPowerAtLeast": return t(w.runicPowerAtLeast);
@@ -58,7 +59,7 @@ export function valueText(l: Labels, c: Check, value: number | boolean | null): 
   if (typeof value === "boolean") return value ? w.yes : w.no;
   if (value === null) return c.kind === "targetHpBelow" || c.kind === "targetInMeleeRange" ? w.noTarget : w.noEnd;
   if (c.kind === "buffStacksAtLeast" || c.kind === "hotStacksBelow" || c.kind === "membersBelow") return formatNumber(l, value, 0);
-  if (c.kind === "manaBelow" || c.kind === "targetHpBelow" || c.kind === "healthBelow" || c.kind === "runicPowerAtLeast") return `${formatNumber(l, value, 1, true)} %`;
+  if (c.kind === "manaBelow" || c.kind === "manaAtLeast" || c.kind === "targetHpBelow" || c.kind === "healthBelow" || c.kind === "runicPowerAtLeast") return `${formatNumber(l, value, 1, true)} %`;
   return `${formatNumber(l, value, 1, true)} s`;
 }
 

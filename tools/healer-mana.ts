@@ -6,7 +6,9 @@
 // 600 s); a run in which the unit died before its end is not verified after the death: PARTIAL, unless its covered part was short (FAIL).
 //   node tools/healer-mana.ts [--unit Khaonan|Durgur|Stalorent] [--bosses marrowgar,deathwhisper,saurfang] [--seeds 1,7,42] [--difficulty 10n|10h|25n|25h] [--rotations-only]
 //   node tools/healer-mana.ts --unit Stalorent [--rotations-only] --golden   (golden's 36 runs, each 150 s from the build, before its --write)
+//   node tools/healer-mana.ts --unit Stalorent --rotation <file> [...]   (that rotation file as her test rotation)
 // `--rotations-only` passes the unit's rotation file as a test rotation (before it is in ROTATIONS); without it ROTATIONS is used.
+// `--rotation <file>` (S7c1b) passes that file instead (a draft beside the tree's, e.g. to compare thresholds); it implies --rotations-only.
 // Prints per run: the kill time or the wipe, deaths, the lowest margin and when, the time with a negative margin, the seconds covered (alive
 // from the pull) of the run's, his mana every 30 s, Innervate's casts (the druid) or Hymn of Hope's casts and Rapture's mana (the priest),
 // his healing done, overheal and casts by spell, and PASS, PARTIAL or FAIL. Exit code 1 on any FAIL.
@@ -76,11 +78,11 @@ export interface ManaRun {
  */
 export interface ManaFrame { playbook: Playbook; start: Start; until: number; toEnd: false }
 
-export function manaRun(bossId: string, seed: number, rotationsOnly: boolean, name = "Khaonan", difficulty: World["difficulty"] = "10n", frame?: ManaFrame): ManaRun {
+export function manaRun(bossId: string, seed: number, rotationsOnly: boolean, name = "Khaonan", difficulty: World["difficulty"] = "10n", frame?: ManaFrame, file?: string): ManaRun {
   const who = MANA_UNITS[name];
   if (!who) throw new Error(`healer-mana: no mana runner "${name}" (${Object.keys(MANA_UNITS).join(", ")})`);
   const playbook = frame?.playbook ?? JSON.parse(readFileSync(`server/playbooks/${bossId}.json`, "utf8")) as Playbook;
-  const rotations = rotationsOnly ? { ...ROTATIONS, [who.spec]: loadRotation(JSON.parse(readFileSync(who.file, "utf8"))) } : ROTATIONS;
+  const rotations = rotationsOnly || file !== undefined ? { ...ROTATIONS, [who.spec]: loadRotation(JSON.parse(readFileSync(file ?? who.file, "utf8"))) } : ROTATIONS;
   const { world, systems } = buildScenario({ seed, start: frame?.start ?? "pull", difficulty, playbook, rotations });
   const khaonan = world.units.find((u) => u.name === name)!;
   if (!casterState(khaonan)) throw new Error(`${name} is not on the runner: no ${who.spec} rotation`);
@@ -128,6 +130,7 @@ if (process.argv[1]?.replaceAll("\\", "/").endsWith("tools/healer-mana.ts")) {
   const bosses = (arg("bosses") ?? "marrowgar,deathwhisper,saurfang").split(",");
   const seeds = (arg("seeds") ?? "1,7,42").split(",").map(Number);
   const rotationsOnly = process.argv.includes("--rotations-only");
+  const file = arg("rotation");
   const unit = arg("unit") ?? "Khaonan";
   const difficulty = (arg("difficulty") ?? "10n") as World["difficulty"];
   if (!["10n", "10h", "25n", "25h"].includes(difficulty)) throw new Error(`healer-mana: --difficulty ${difficulty} is not 10n, 10h, 25n or 25h`);
@@ -136,7 +139,7 @@ if (process.argv[1]?.replaceAll("\\", "/").endsWith("tools/healer-mana.ts")) {
     // golden's 36 runs (tools/golden.ts goldenRuns): 4 difficulties × 3 starts × 3 seeds on the frozen Marrowgar plan, 150 s each.
     const playbook = JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
     for (const d of ["10n", "10h", "25n", "25h"] as const) for (const start of ["storm", "pull", "spikes"]) for (const seed of [1, 7, 42]) {
-      const r = manaRun(playbook.boss, seed, rotationsOnly, unit, d, { playbook, start, until: 150_000, toEnd: false });
+      const r = manaRun(playbook.boss, seed, rotationsOnly, unit, d, { playbook, start, until: 150_000, toEnd: false }, file);
       counts[r.verdict]++;
       console.log(`${r.verdict} golden ${d} ${start} ${seed}: covered ${r.covered.toFixed(1)} s from the pull${r.diedAt !== null ? `, NOT VERIFIED after ${r.diedAt.toFixed(1)} s (${unit} died)` : ""}; `
         + `lowest margin ${r.lowest.margin} at ${(r.lowest.at / 1000).toFixed(1)} s (spell ${r.lowest.spell}); short ${(r.shortMs / 1000).toFixed(1)} s`);
@@ -145,7 +148,7 @@ if (process.argv[1]?.replaceAll("\\", "/").endsWith("tools/healer-mana.ts")) {
     if (counts.FAIL) process.exitCode = 1;
   } else {
     for (const bossId of bosses) for (const seed of seeds) {
-      const r = manaRun(bossId, seed, rotationsOnly, unit, difficulty);
+      const r = manaRun(bossId, seed, rotationsOnly, unit, difficulty, undefined, file);
       counts[r.verdict]++;
       const end = r.killed ? `killed ${r.seconds.toFixed(1)} s` : `NOT killed (${r.seconds.toFixed(1)} s)`;
       const mana = MANA_UNITS[unit]!.spec === "priest:healer"

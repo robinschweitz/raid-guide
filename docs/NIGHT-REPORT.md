@@ -6532,3 +6532,107 @@ with the same counts as before the stage (dk 16 killed, 1 expected survivor; dru
 
 **Not verified:** the browser (the rotation tab's new fields and the rules' editor, enGB and deDE; the checklist is in the stage
 report).
+
+## Discipline Priest S7c1b: the save-mana gate (7 Dec 2026)
+
+At 65 % (S7c1) Stalorent ran out of mana in Deathwhisper 25N seed 1 (she died 4.3 s before the kill) and 10H seed 7. **Fable's decision
+(7 Dec 2026):** the raid profile's 65 % Binding Heal and Flash Heal hold only while her mana is above 60 %; at or below it the 45 % and 25 %
+entries remain. Source: mod-playerbots' `HealerAutoSaveManaMultiplier` (ConserveManaStrategy.cpp l.92–127) with `Playerbots.AutoSaveMana = 1`
+and `Playerbots.SaveManaThreshold = 60` (playerbots.conf.dist l.500, l.504). Saving, it drops a LOW-efficiency heal (Flash Heal,
+PriestActions.h l.74) at any health and a MEDIUM one (Binding Heal, l.86) at 65 % health or above, on a non-tank (l.120–126). Keeping the
+45 % and 25 % tiers below 60 % mana, and gating Binding Heal like Flash Heal, is ours [Fable]; the entries' notes say so in enGB and deDE.
+
+**Built:**
+- The condition `manaAtLeast` (rotation.ts: the caster's mana percent, holding at or above n), its words `my mana is at least {n} %` /
+  `mein Mana ist mindestens {n} %`, the editor's mana kind with `at least (%)` beside `below (%)` (starting at 61 %), a BROWSER-TEXT row and
+  tests (tests/engine-mana-at-least.test.ts; engine-pri-rotation's "the save-mana gate"). **61, not 60:** mod-playerbots reads the
+  percent as `uint8 mana = GetPowerPct(POWER_MANA)` and passes every heal while `mana > 60` (l.94–96); the uint8 truncates, so its "above
+  60" is a percent of at least 61. `manaAtLeast: 61` says exactly that (60.99 % saves, as in PB).
+- server/rotations/disc-priest.json: `binding-heal` and `flash-heal` (65 %) gain `{ "manaAtLeast": 61 }`; below them the new
+  `binding-heal-save-mana` and `flash-heal-save-mana` answer below 45 % at any mana. The tank profile and the 25 % entries are unchanged.
+- tools/healer-mana.ts `--rotation <file>`: a rotation file as her test rotation (the three thresholds side by side).
+
+**Hymn of Hope check (before any change; scratchpad hymn-check.ts):** the two runs in which none of its mana reached her had no tick at
+all. Deathwhisper 10H seed 42 (65 %): she began the channel at 165.40 s at 9.9 % mana (the raid's mana users: Stalorent 9.9 %, Khaonan
+44.6 %, Durgur 93.3 %); it ended at 165.70 s when the module's reflex moved her and five others out of a Deathwhisper fanatic's Dark
+Martyrdom 71236 (15 yd), cast at that ms. Deathwhisper 25N seed 1 (45 % draft): she began it at 338.35 s at 14.6 % (Almaamanar 2.3 %,
+Stalorent 14.6 %, Khaonan 61.3 %, Durgur 95.0 %); it ended at 338.50 s when the kite from a Vengeful Shade that held her as its target
+resumed. Both times she was among the three lowest, and the channel was cut by her own movement before its first tick at 2 s. The cut is
+faithful: 64901's ChannelInterruptFlags 0x7C2C hold AURA_INTERRUPT_FLAG_MOVE 0x8 (runner.ts's channel cancel, U l.15709, l.5268–5280),
+and the target filter (scripts/priest.ts `hymnOfHopeTargets`) is spell_pri_hymn_of_hope's (PRI l.338–360). **No engine fault; nothing
+fixed.** With the gate the same happens in Deathwhisper 10H seed 1: Hymn at 172.05 s (she 13.8 %, second lowest of four), cut at
+172.10 s as the stack moves out of Death and Decay 71001, cast at that ms. The cut is a plan question, recorded open for Fable: should a plan move wait for her channel, or the rotation not start one
+while a reflex or kite is due? mod-playerbots' flee and formation moves refuse during a channel (MovementActions.cpp l.1809–1810,
+l.2263–2264); its avoid-aoe does not (l.1827–1835).
+
+**The mana test, three thresholds** (`node tools/healer-mana.ts --unit Stalorent --rotation <file>`; 45 % = the S7c1 draft, 65 % = HEAD,
+gate = 65 % with the mana gate):
+
+| Runs | 45 % | 65 % | 65 % + gate |
+| --- | --- | --- | --- |
+| 10N (Marrowgar, Deathwhisper, Saurfang × seeds 1/7/42) | 9 PASS; lowest 3 563 (Saurfang 1) | 9 PASS; lowest 6 122 (Deathwhisper 42) | **9 PASS**; lowest 6 122 (Deathwhisper 42) |
+| Golden's 36 (`--golden`) | 32 PASS, 4 PARTIAL, 0 FAIL; lowest 8 731 | 34 PASS, 2 PARTIAL, 0 FAIL; lowest 4 433 | **34 PASS, 2 PARTIAL, 0 FAIL**; lowest 5 512 (25n storm 7) |
+| Deathwhisper 25N seed 1 | PASS, lowest 3 887; she lives | FAIL, short 16.1 s, she dies at 424.3 s | **PASS, lowest 3 887; she lives** (the 45 % run) |
+| Deathwhisper 25N seed 7 | PASS, lowest 3 523 | FAIL, short 50.9 s (222.7–329.6 s) | **PASS, lowest 184** |
+| Deathwhisper 25N seed 42 | PARTIAL (she dies at 119.7 s, the charmed exception) | the same | the same |
+| Deathwhisper 10H seed 1 | FAIL, short 2.9 s; she dies at 292.3 s | FAIL, short 70.7 s; dies at 338.4 s | FAIL, short 11.2 s; dies at 209.7 s |
+| Deathwhisper 10H seed 7 | FAIL, short 58.9 s; lives to 590 s | FAIL, short 41.4 s; dies at 237.2 s | FAIL, short 9.8 s; dies at 218.3 s |
+| Deathwhisper 10H seed 42 | FAIL, short 0.5 s; dies at 206.1 s | FAIL, short 9.2 s; dies at 216.2 s | FAIL, short 36.1 s; dies at 263.1 s |
+
+S7c1's text missed that 25N seed 7 also ran short at 65 % (killed, she lived). Deathwhisper 10H stays open (S7c1's conditions (a) and (b)).
+
+**Her time use** (scratchpad timeuse.ts, now with a rotation file; idle while a pool member was below 80 %, of her time alive):
+
+| | 45 % | 65 % | 65 % + gate |
+| --- | --- | --- | --- |
+| Marrowgar 25H seed 1 | 22.1 % (she died at 217.8 s) | 18.4 % (died at 200.6 s; 8.4 s out of mana) | **20.9 %** (died at 236.3 s; no time out of mana) |
+| Deathwhisper 10N seed 1 | 8.7 % | 8.7 % | **8.7 %** (the same casts in all three) |
+
+Marrowgar 25H seed 1 with the gate: busy 61.1 % (57.5 / 58.3 %); Flash Heal 2.5 and Binding Heal 1.8 casts per minute alive (1.9 / 1.7
+at 45 %, 3.9 / 0.9 at 65 %); overheal 20.2 %; idle below 80 % by cause: incapacitated 24.8 s, the pick at 65–85 % 13.8 s, gated with the
+pick at 45–65 % 9.2 s, moving 1.5 s.
+
+**The sims** (`node tools/sim.ts --dps --playbook server/playbooks/<boss>.json --start pull --difficulty <d> --seconds 600 --seeds 1,7,42
+--rotation <file>`), each cell 45 % / 65 % / gate:
+
+| Fight | Seed 1 | Seed 7 | Seed 42 |
+| --- | --- | --- | --- |
+| Marrowgar 10n | 226.1 / 225.7 / 225.7 s | 222.7 s in all three | 222.4 s in all three |
+| Marrowgar 25h (wipes, boss left) | 42 / 37 / 28 % | 63 / 44 / 44 % | 65 / 58 / 58 % |
+| Deathwhisper 10n | 380.4 s in all three (1 death) | 316.8 s in all three | 296.4 s in all three |
+| Deathwhisper 10h (never killed) | wipe 69 % / wipe 60 % / **wipe 100 % at 245 s** | 35 % at 590 s / wipe 100 % / wipe 100 % | wipe 100 % in all three |
+| Deathwhisper 25n | 387.9 (2 deaths) / 428.6 (4) / **387.9 s (2)** | 324.4 (1) / 332.4 (0) / 341.4 s (0) | not killed (18 %) in all three |
+| Deathwhisper 25h (never killed) | wipe 100 % in all three | wipe 100 % in all three | wipe 100 % in all three |
+| Saurfang 10n | 334.8 / 316.1 / 316.1 s | 306.1 / 305.9 / 306.1 s | 302.9 / 301.0 / 302.9 s |
+
+Every boss killed at 65 % is still killed with the gate; Deathwhisper 25N seed 42 is the known exception (S7c1). Deathwhisper 25N seed 7
+is 9.0 s slower than at 65 %. Deathwhisper 10H seed 1 is worse than at 65 % (a wipe at 100 % instead of 60 %); it was never killed.
+
+**The golden step (declared; `node tools/golden.ts --first-diff-from .golden-before/stalorent-65b --own Stalorent`, the runs saved with
+HEAD's rotation, where the rest of this stage gave `all 36 runs identical`):** all 36 runs change, every first difference her own. Two
+categories, read with a comparison that drops `above` and her waiting decisions (no spell):
+- **Her decisions' traces only, 28 runs** (every 10N and 10H run, 25N pull 1/7/42, spikes 1/7, storm 1; 25H pull 42, spikes 1/7, storm
+  42): the same casts and the same summary. Her decision events list the two new entries and the gate's reason, and a waiting decision is
+  emitted when a reason changes (casters.ts `note`), so the gate's reason adds waiting events as her mana crosses 61 %.
+- **The gate, 8 runs** (25N spikes 42, storm 7, storm 42; 25H pull 1, pull 7, spikes 42, storm 1, storm 7): the first difference is a
+  65 % Flash Heal or Binding Heal she no longer casts, her mana at 44.6–60.6 % then (each trace's failing condition is `manaAtLeast`); in
+  25H pull 7 the same Flash Heal comes from `flash-heal-save-mana` (the pick below 45 %). 7 of the 8 summaries change (25N storm 42's not).
+Before the write the mana test ran on golden's 36 with the gate (above: 0 FAIL). Then one `--write`; `node tools/golden.ts` all 36 runs
+identical. Saved: `.golden-before/stalorent-65b` (before) and `.golden-before/stalorent-gate` (after).
+
+**The gates (after the write):** `npx tsc --noEmit -p .` clean; `node tools/golden.ts` all 36 runs identical; `npm test`: 2415 tests,
+2412 pass, 0 fail, 2 skipped, 1 todo; the perf test's criterion 2 failed under the machine's load at 328 ms of thread CPU (runs 609, 406,
+328, 328, 328 ms; limit 300), not chased; the five mutant suites exit 0 with the counts of S7c1 (dk 16 killed, 1 expected survivor; druid
+20, 1; buffs 2; paladin 15, 2; priest 12, 6); the changed files are LF with no whitespace errors (`git diff --check`).
+
+**Not verified:** the browser (the mana kind's `at least (%)` in the Rotation tab, the new entries and their notes, enGB and deDE).
+
+**Gaps:**
+- Open plan question: a plan move (reflex, kite, stack move) cuts her running channel (Hymn of Hope, also Penance and Divine Hymn). To be
+  decided by Fable; it would go into casters.ts / the director's movement; source mod-playerbots MovementActions.cpp l.1809–1810,
+  l.2263–2264, l.1827–1835.
+- Simplified: mod-playerbots' save-mana gate covers every healing action of every healer bot and compares the heal's estimate with the
+  loss (ConserveManaStrategy.cpp l.92–127); we gate only the priest's two 65 % raid entries. The druid's and paladin's rotations have no
+  gate. Would go into their rotation files with `manaAtLeast`.
+- Open: Deathwhisper 10H (all three seeds wipe, she runs short in each); S7c1's conditions (a) Shadowfiend with the pet unit, (b) the
+  raid kills Deathwhisper 10H at all.

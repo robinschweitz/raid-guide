@@ -533,9 +533,19 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  *   she runs short of mana in all three seeds (tools/healer-mana.ts; docs/NIGHT-REPORT.md S7c1), with no retuning [Fable, 6 Dec 2026].
  * - The raid profile's binding-heal and flash-heal answer below 65 %, mod-playerbots' medium health tier (DiscPriestStrategy.cpp
  *   l.72–81, Playerbots.MediumHealth 65); the guide names no number [Fable, 6 Dec 2026]. Between 65 and 85 % only Penance and the shields
- *   answer, so she still stands idle with a member hurt (docs/NIGHT-REPORT.md S7c1, her time use); Renew stays off. At 65 % she runs out
- *   of mana in Deathwhisper 25N seed 1 (she dies 4.3 s before the kill; at 45 % she did not run out) and dies of it in 10H seed 7 (at
- *   45 % she ran short there too but lived).
+ *   answer, so she still stands idle with a member hurt (docs/NIGHT-REPORT.md S7c1, her time use); Renew stays off.
+ * - S7c1b [Fable, 7 Dec 2026]: those two 65 % entries hold only while her mana is at least 61 % (rotation.ts manaAtLeast; mod-playerbots'
+ *   HealerAutoSaveManaMultiplier saves at `uint8` mana ≤ 60, ConserveManaStrategy.cpp l.92–127, Playerbots.SaveManaThreshold 60); at or
+ *   below it the 45 % entries (binding-heal-save-mana, flash-heal-save-mana) and the 25 % ones remain. Keeping them is ours: saving,
+ *   mod-playerbots drops Flash Heal (LOW) on a non-tank at any health and keeps Binding Heal (MEDIUM) below 65 % (PriestActions.h l.74,
+ *   l.86). The gate gives back Deathwhisper 25N seed 1 as at 45 % (she lives, the kill at 387.9 s) and 25N seed 7's mana (lowest margin
+ *   184); Deathwhisper 10H still wipes in all three seeds, short of mana in each (docs/NIGHT-REPORT.md S7c1b).
+ * - S7c1b, Hymn of Hope with nothing to her: the channel was cut by her own movement before its first 2 s tick (64901's
+ *   ChannelInterruptFlags 0x7C2C hold AURA_INTERRUPT_FLAG_MOVE, as above), not a target fault: Deathwhisper 10H seed 42 by the module's
+ *   reflex out of a fanatic's Dark Martyrdom 71236, 25N seed 1 (at 45 %) by the kite from a Vengeful Shade that held her. She was among
+ *   the three lowest mana users both times. Whether a plan move should wait for a channel, or a channel wait for a plan move, is open
+ *   (mod-playerbots' flee and formation moves refuse during a channel, MovementActions.cpp l.1809–1810, l.2263–2264; its avoid-aoe does
+ *   not, l.1827–1835).
  * - Inner Focus can be spent by a higher entry between its cast and Divine Hymn (ours, as written).
  * - Deathwhisper 25N seed 42 no longer dies with her on the runner: a charmed model's stand-in hits (bots.ts) kill her at 119.7 s. An
  *   accepted exception to the S7 criterion "every boss that died before still dies" [Fable, 6 Dec 2026]; it closes with the charmed

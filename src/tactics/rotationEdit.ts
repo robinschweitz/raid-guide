@@ -21,7 +21,8 @@ export const FORM: Readonly<Record<FormKind, { subject: "aura" | "kit" | null; c
   debuff: { subject: "aura", compares: ["up", "down", "remainsBelow"] },
   hot: { subject: "aura", compares: ["up", "down", "remainsBelow", "stacksBelow"] },
   cooldown: { subject: "kit", compares: ["ready"] },
-  mana: { subject: null, compares: ["below"] },
+  // S7c1b: "at least" too (rotation.ts manaAtLeast, the Discipline Priest's save-mana gate).
+  mana: { subject: null, compares: ["below", "atLeast"] },
   targetHp: { subject: null, compares: ["below"] },
   health: { subject: null, compares: ["below"] },
   runicPower: { subject: null, compares: ["atLeast"] },
@@ -41,14 +42,15 @@ export const takesNumber = (compare: Compare): boolean =>
 /**
  * A comparison's starting number: 3 s, 1 stack, fewer than 3 stacks (Lifebloom's three, the guide's), 35 % mana (the starting
  * rotation's Evocation), 50 % of my health (the Blood tank's Rune Tap), 85 % of the pool's members (the raid profile's Wild Growth,
- * ours), 20 % of the target's, 100 % runic power (the Blood tank's Death Coil, at full).
+ * ours), 20 % of the target's, 100 % runic power (the Blood tank's Death Coil, at full), at least 61 % mana (S7c1b: the Discipline Priest's
+ * save-mana gate, mod-playerbots' "above 60" on a whole percent).
  */
 function defaultValue(kind: FormKind, compare: Compare): number | null {
   if (compare === "remainsBelow") return 3;
   if (compare === "stacksAtLeast") return 1;
   if (compare === "stacksBelow") return 3;
   if (compare === "below") return kind === "mana" ? 35 : kind === "health" ? 50 : kind === "members" ? 85 : 20;
-  if (compare === "atLeast") return 100;
+  if (compare === "atLeast") return kind === "mana" ? 61 : 100;
   return null;
 }
 /** The members kind's starting count: at least 3 (the raid profile's Wild Growth, ours; mod-playerbots counts 2). */
@@ -77,6 +79,7 @@ export function formOf(c: Cond): CondForm {
   if ("hot" in o) return { kind: "hot", subject: o.hot as string, ...compare() };
   if ("cooldownReady" in o) return { kind: "cooldown", subject: o.cooldownReady as string, compare: "ready", value: null };
   if ("manaBelow" in o) return { kind: "mana", subject: null, compare: "below", value: o.manaBelow as number | null };
+  if ("manaAtLeast" in o) return { kind: "mana", subject: null, compare: "atLeast", value: o.manaAtLeast as number | null };
   if ("targetHpBelow" in o) return { kind: "targetHp", subject: null, compare: "below", value: o.targetHpBelow as number | null };
   if ("healthBelow" in o) return { kind: "health", subject: null, compare: "below", value: o.healthBelow as number | null };
   if ("runicPowerAtLeast" in o) return { kind: "runicPower", subject: null, compare: "atLeast", value: o.runicPowerAtLeast as number | null };
@@ -96,7 +99,7 @@ export function condOf(f: CondForm): Cond {
     case "debuff": return f.compare === "remainsBelow" ? { debuff: s, mine: true, remainsBelow: n } : { debuff: s, mine: true, up: f.compare === "up" };
     case "hot": return f.compare === "remainsBelow" ? { hot: s, remainsBelow: n } : f.compare === "stacksBelow" ? { hot: s, stacksBelow: n } : { hot: s, up: f.compare === "up" };
     case "cooldown": return { cooldownReady: s };
-    case "mana": return { manaBelow: n };
+    case "mana": return f.compare === "atLeast" ? { manaAtLeast: n } : { manaBelow: n };
     case "targetHp": return { targetHpBelow: n };
     case "health": return { healthBelow: n };
     case "runicPower": return { runicPowerAtLeast: n };
@@ -139,7 +142,7 @@ export function checkOf(c: Cond, names: Readonly<Record<string, number>>): Check
     case "debuff": return f.compare === "remainsBelow" ? { kind: "debuffRemainsBelow", spell, arg: n } : { kind: "debuffUp", spell, arg: f.compare === "up" };
     case "hot": return f.compare === "remainsBelow" ? { kind: "hotRemainsBelow", spell, arg: n } : f.compare === "stacksBelow" ? { kind: "hotStacksBelow", spell, arg: n } : { kind: "hotUp", spell, arg: f.compare === "up" };
     case "cooldown": return { kind: "cooldownReady", spell, arg: true };
-    case "mana": return { kind: "manaBelow", spell: 0, arg: n };
+    case "mana": return { kind: f.compare === "atLeast" ? "manaAtLeast" : "manaBelow", spell: 0, arg: n };
     case "targetHp": return { kind: "targetHpBelow", spell: 0, arg: n };
     case "health": return { kind: "healthBelow", spell: 0, arg: n };
     case "runicPower": return { kind: "runicPowerAtLeast", spell: 0, arg: n };
