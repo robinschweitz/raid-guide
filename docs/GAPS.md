@@ -26,7 +26,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Resto Druid (Khaonan) | done (S3a1, S3a2) | done (S3b) | done (S3c1) | done (S3c2) |
 | Prot Paladin (Durgur) | done (S6a) | done (S6b) | done (S6c1) | done (S6c2) |
 | Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1, S7c1b) | done (S7c2) |
-| MM Hunter (Ocnan) | in progress (S8a1, S8a2 Tasks 0–13 done; Tasks 14–18 on branch hunter) | missing (S8b) | missing (S8c1); model | missing (S8c2) |
+| MM Hunter (Ocnan) | done (S8a1, S8a2; traps out) | missing (S8b) | missing (S8c1); model | missing (S8c2) |
 | Rogue (Teresa) | missing (no stage) | missing | missing; model | missing |
 | Warlock (Stellena) | missing (no stage) | missing | missing; model | missing |
 | Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | missing (S12c1); model | missing (S12c2) |
@@ -36,8 +36,8 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 
 "Model" means the unit plays as models.ts MODELS (a damage or healing figure per second, no spells). The sheet itself is
 captured for deathknight-tank, druid-healer, mage-ranged, paladin-tank, priest-healer (tests/fixtures/sheets/) and
-deathknight-melee (branch frost-dk). Shared stages not yet built: charmed runners (spec approved), the pet unit (S8a2),
-"before the pull" (named in spec S7), multiplayer.
+deathknight-melee. Shared stages built: the pet unit (S8a2, the hunter's wolf), the channel guard. Not yet built: charmed
+runners (spec and plan approved; next on main), the combo trainer (spec approved), "before the pull" (named in spec S7), multiplayer.
 
 ## Blood Death Knight (Valdris)
 
@@ -213,10 +213,17 @@ deathknight-melee (branch frost-dk). Shared stages not yet built: charmed runner
 
 ## Marksmanship Hunter (Ocnan)
 
-- **S8a2 Tasks 14–18** (traps 49067 and 13809 as game objects, Disengage, Feign Death, Deterrence, Viper and Scorpid
-  Sting, Chimera's Viper/Scorpid branches, the T10 and item procs, the full-premade 60 s run) — not modelled — S8a2 (branch
-  hunter) — HNR "S8a2 Gaps". Done: S8a1, and S8a2 Tasks 0–13 (the wolf, PetAI, pet spells and autocast with Growl off,
-  Furious Howl, Kill Command, Go for the Throat, Focused Fire, Misdirection, Silencing Shot, Volley).
+- **Explosive Trap 49067 and Frost Trap 13809** — not built: they need summoned game objects as casters (GO l.556–1000, SE
+  l.4787–4848; the templates are exported) — out of Ocnan's kit [Fable, 7 Dec 2026]. S8c1 first reports where bots.ts lays a
+  trap today, per fight: none → no trap rule, this entry stands; any → the traps become their own small stage before S8c1's
+  golden step (the model reaction is not kept alive for a runner unit). The rotation names no trap until the spell exists.
+- **A disarm landing on a non-immune unit** (the training dummy 31146: Scorpid Sting plus Chimera Shot) — not built (throws) —
+  **an S8c2 prerequisite** [Fable]: build it or refuse it cleanly before the human hunter ships — scripts/hunter.ts.
+- **Feign Death's feigned-state readers and the cast interrupts aimed at him; Disengage on a floor with height (flat model);
+  the deflect in hit rolls (a boss hit at a deflecting hunter throws); the take-damage interrupt on damage paths; Viper Sting at
+  a creature whose mana the fight does not keep; Scorpid Sting's hit at model victims; runner rules for these spells** — not
+  modelled / simplified — feignDeath.ts, melee.ts, scripts/hunter.ts — HNR "S8a2 Tasks 14–18" Gaps.
+- **Monkey Speed 60798** — inert as AzerothCore is written (proc chance 0 in spell_proc and the DBC, SM l.2124–2125).
 - **Call Pet 883 and Revive Pet 982** (with CastPetAuras; by S8c2) and **Mend Pet 48990 with its glyph 57870** (S8c1) —
   not modelled — KITS, pet.ts, scripts/hunterPet.ts — PET l.676, l.2388–2408; HUN l.1475–1499 [Fable].
 - **Furious Howl at model party members** — not modelled (none until S8c1) — providers.ts / received.ts — SSN -24604.
@@ -366,7 +373,8 @@ deathknight-melee (branch frost-dk). Shared stages not yet built: charmed runner
 - **Line of sight** — not modelled (no arena has walls) — cast.ts, castable.ts — RT S1b (S l.6131–6150, l.8417–8429).
 - **Spell facing (FacingCasterFlags) and minimum ranges** — not modelled — castable.ts — RT S2a1 (S l.7398–7400).
 - **Spell pushback (REDUCE_PUSHBACK held, read by nobody)** — not modelled — runner — RT S3a.
-- **A pet or guardian unit** (DRW, Army, ghoul, Shadowfiend, Mirror Image, warlock pets) — not modelled — S8a2 — spec S8.
+- **Other pets and guardians** (DRW, Army, ghoul, Shadowfiend, Mirror Image, warlock pets) — not modelled; the pet unit exists
+  since S8a2 (pet.ts, petAI.ts, petSheet.ts) — each in its class's stage — spec S8.
 - **Rage and energy; runic power for other classes stays 0 (GetCreatePowers gives 1000)** — not modelled — cast.ts,
   runes.ts — RT S2a1, S7a1.
 - **"In combat" is the fight's, not Unit::IsInCombat per unit** — simplified — world.combatStart — RT S2a1.
