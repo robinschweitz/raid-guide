@@ -15,6 +15,8 @@ test("a controlled runner under the charm: inputs dropped, the AI decides, contr
   const { world, systems, unit, boss } = charmWorld();
   const me = unit("Khaonan");
   me.ai.controlled = true;
+  // The human holds no rotation (scenario.ts; casters.ts decideFor refuses a controlled unit with one, combo trainer T1).
+  delete me.ai.rotation;
   const bar = barOf("druid:healer");
   applyDominateMind(world, boss, me);
   const before = casterState(me)!.requests.length;

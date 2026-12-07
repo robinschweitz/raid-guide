@@ -280,9 +280,10 @@ export type TraceItem =
 export interface Decision { entry: string | null; intent: Intent | null; above: TraceItem[] }
 /**
  * Why a caster bot does not decide (casters.ts): before the fight; busy with something else (bots.ts: a crowd control, a
- * flight, a trap); charmed; incapacitated; no living target; its threat too close to the tank's.
+ * flight, a trap); charmed; incapacitated; no living target; its threat too close to the tank's. `pull` (combo trainer T1,
+ * advice.ts humanAim [Fable, 7 Dec 2026]): the human who does not pull waits for the pull; no bot holds with it.
  */
-export type Hold = "fight" | "busy" | "charmed" | "incapacitated" | "target" | "threat";
+export type Hold = "fight" | "busy" | "charmed" | "incapacitated" | "target" | "threat" | "pull";
 
 /**
  * The view of an entry's target (casters.ts builds each one lazily). S7c1: decide() passes the entry too, so that a target that depends on

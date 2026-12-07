@@ -11,6 +11,7 @@ import { providerDebuffSpells, spellInfo, type SpellInfo } from "../engine/spell
 import { spellScriptsOf } from "../engine/spells/scriptCalls.ts";
 import { spellsNamed } from "../engine/names.ts";
 import type { BossModule } from "../engine/boss.ts";
+import { hintSpells } from "./adviceWords.ts";
 
 /**
  * An aura the raid frames show for a spec (S7c2): the human's own, or any caster's with `anyCaster` (Weakened Soul: another priest's
@@ -150,11 +151,12 @@ export function barOf(spec: string): ActionBar {
  * The spells whose names and icons the training page loads from the locale's Spell.dbc (game text from game data, decision 9): the
  * human's bar's spells and the auras its frames show (none for a watcher, `spec` null), the boss's spells (names.ts spellsNamed,
  * which holds the start page's spells), and the raid's boss debuffs (S5a4: the provider table's, data.ts providerDebuffSpells), which
- * the boss and target frames show (Hud.ts shows an aura whose spell is loaded).
+ * the boss and target frames show (Hud.ts shows an aura whose spell is loaded), and (combo trainer T1) the spells the hint line names
+ * (adviceWords.ts hintSpells).
  */
 export function hudSpells(module: BossModule, spec: string | null): number[] {
   const bar = spec === null ? null : barOf(spec);
-  return [...new Set([...(bar?.spells ?? []), ...(bar?.auras ?? []), ...spellsNamed(module), ...providerDebuffSpells()])];
+  return [...new Set([...(bar?.spells ?? []), ...(bar?.auras ?? []), ...(spec === null ? [] : hintSpells(spec)), ...spellsNamed(module), ...providerDebuffSpells()])];
 }
 
 /**

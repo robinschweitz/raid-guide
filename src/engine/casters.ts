@@ -42,6 +42,10 @@ export type Aim = { target: number } | { hold: Hold } | { heal: true };
 export const setAim = (unit: Unit, aim: Aim): void => { unit.ai.aim = aim; };
 export const aimOf = (unit: Unit): Aim => (unit.ai.aim as Aim | undefined) ?? { hold: "fight" };
 
+/** The judgement a paladin casts for the playbook's buffs (Wisdom by default): its rotation's playbook-judgement entry (rotation.ts PLAYBOOK_JUDGEMENT). */
+export const playbookJudgement = (world: World, unit: Unit): number =>
+  JUDGEMENT_DEBUFFS[world.playbook?.buffs?.judgements?.[unit.name] ?? DEFAULT_JUDGEMENT].judgement;
+
 /**
  * Enables every bot whose class and role have a rotation (runner.ts enableCaster checks its kit) and gives it its own copy; a rotation's
  * playbook-judgement entry (rotation.ts PLAYBOOK_JUDGEMENT, S6c1) casts the unit's judgement from the playbook's buffs (Wisdom by default).
@@ -56,7 +60,7 @@ export function enableCasters(world: World, rotations: Readonly<Record<string, R
     // Task 7): its AI is petAI.ts's, its decider petDecider (casterDecider below).
     const petKind = SPECS[`${unit.cls}:${unit.role}`]?.pet;
     if (petKind && !petOf(world, unit)) enablePet(world, summonPet(world, unit, petKind, world.time), world.time);
-    const judgement = JUDGEMENT_DEBUFFS[world.playbook?.buffs?.judgements?.[unit.name] ?? DEFAULT_JUDGEMENT].judgement;
+    const judgement = playbookJudgement(world, unit);
     unit.ai.rotation = structuredClone(withJudgement(rotation, judgement));
     setAim(unit, { hold: "fight" });
   }
@@ -79,21 +83,31 @@ export const casterDecider: Decider = (world, unit, at) => (unit.kind === "pet" 
  */
 export const casterOffGcdDecider: Decider = (world, unit, at) => (unit.kind === "pet" ? null : decideFor(world, unit, at, true));
 
-function decideFor(world: World, unit: Unit, at: number, duringGcd: boolean): ReturnType<Decider> {
-  const rotation = unit.ai.rotation as ResolvedRotation | undefined;
-  if (!rotation) return null;
-  const aim = aimOf(unit);
+/**
+ * How a rotation decision asks (combo trainer T1): `duringGcd`, the runner's off-GCD ask (casterOffGcdDecider); `askAt` and
+ * `ignoreOwnCast`, the advisor's look ahead (advice.ts `next`: the castability when the caster is free, view.ts casterView).
+ */
+export interface DecisionMode { duringGcd: boolean; askAt?: number; ignoreOwnCast?: true }
+/** A rotation decision: why it holds, or the decision (null: during the GCD every entry's spell is held by it). */
+export type DecisionResult = { hold: Hold } | { decision: Decision | null };
+
+/**
+ * The rotation's decision for `unit` at `at` with `aim` (combo trainer T1: the bots' and the advisor's one core). Pure: it builds the
+ * views (which change nothing, view.ts) and asks rotation.ts decide; it writes nothing, emits nothing, draws no random number.
+ */
+export function rotationDecision(world: World, unit: Unit, rotation: ResolvedRotation, aim: Aim, at: number, mode: DecisionMode): DecisionResult {
+  const duringGcd = mode.duringGcd;
   const aimed = "target" in aim ? world.units[aim.target] : undefined;
   // The playbook's threat hold (threatHold.ts) reads the aim's target only, an enemy: it holds every spell at it; its area share
   // the rotation's area spells (cast.ts isAreaSpell), which decide() passes over as mod-playerbots' ThreatMultiplier weighs an AoE
   // action 0 (PB Ai/Base/Strategy/ThreatStrategy.cpp l.25–30) and its engine takes the next action. A heal at a friend is never
   // held (S3c1): ThreatMultiplier weighs the bot's threat on its current target, an enemy (l.12–37), and a healer's aim names none.
   const hold: Hold | undefined = "hold" in aim ? aim.hold : aimed && overThreat(world, unit, aimed, false) ? "threat" : undefined;
-  if (hold) { if (!duringGcd) note(world, unit, at, { entry: null, intent: null, above: [] }, hold); return null; }
+  if (hold) return { hold };
   // During the GCD a spell the GCD holds is refused without its full check: planCast's order up to the GCD (S l.5901, l.5924)
   // is its cooldown, then the GCD (not casting and alive: the runner asks only then). The same answers, at a fraction of the cost.
   const held = duringGcd ? gcdHeld(unit, rotation.spells, at) : null;
-  if (held && !rotation.entries.some((e) => !e.off && !held.has(e.spell))) return null;
+  if (held && !rotation.entries.some((e) => !e.off && !held.has(e.spell))) return { decision: null };
   // One view per entry target, and per cure type and shield option (S7c1): `cure:<dispel type>`, `shield:<all|noTanks>`.
   const keyOf = (kind: EntryTarget, entry?: ResolvedEntry): string =>
     kind === "cure" ? `cure:${entry!.cureType}` : kind === "shield" ? `shield:${entry?.noTanks ? "noTanks" : "all"}` : kind;
@@ -111,6 +125,7 @@ function decideFor(world: World, unit: Unit, at: number, duringGcd: boolean): Re
   // castability of that target's own spells. A rotation without targets reads one view, the aim's, as before S3c1.
   const views = new Map<string, CasterView>();
   const shared: { part?: CasterPart } = {};
+  const ahead = { ...(mode.askAt !== undefined ? { askAt: mode.askAt } : {}), ...(mode.ignoreOwnCast ? { ignoreOwnCast: true as const } : {}) };
   const viewOf: ViewOf = (kind, entry) => {
     const key = keyOf(kind, entry);
     let view = views.get(key);
@@ -122,7 +137,7 @@ function decideFor(world: World, unit: Unit, at: number, duringGcd: boolean): Re
     if (view) return withGroup(view);
     const spells = rotation.spellsByTarget[kind];
     const target = targetOf(kind, entry);
-    view = casterView(world, unit, target, at, held ? spells.filter((s) => !held.has(s)) : spells, { lazy: true, shared });
+    view = casterView(world, unit, target, at, held ? spells.filter((s) => !held.has(s)) : spells, { lazy: true, shared, ...ahead });
     if (held) for (const spell of spells) if (held.has(spell)) view.castable[spell] = (casterState(unit)!.cooldowns[spell] ?? 0) > at ? "cooldown" : "gcd";
     if (kind === "aim" && aimed && areas.length && overThreat(world, unit, aimed, true)) view.threatHeld = areas;
     if (poolHp) view.poolHp = poolHp;
@@ -131,7 +146,18 @@ function decideFor(world: World, unit: Unit, at: number, duringGcd: boolean): Re
   };
   // One read of his aura effects for every view and condition (mods.ts readingAuras: nothing here changes the world; S3c1, the 30 s
   // criterion with Khaonan's views).
-  const decision = readingAuras(unit, () => decide(viewOf, rotation, rotation.profiled ? healProfileOf(poolOfUnit(world, unit)) : undefined));
+  return { decision: readingAuras(unit, () => decide(viewOf, rotation, rotation.profiled ? healProfileOf(poolOfUnit(world, unit)) : undefined)) };
+}
+
+function decideFor(world: World, unit: Unit, at: number, duringGcd: boolean): ReturnType<Decider> {
+  const rotation = unit.ai.rotation as ResolvedRotation | undefined;
+  if (!rotation) return null;
+  // The human's character casts by his presses only (scenario.ts); his rotation is the advisor's (advice.ts, unit.ai.advisor).
+  if (unit.ai.controlled) throw new Error(`${unit.name} is the human's character and holds ai.rotation: the runner would cast it for him (his rotation belongs in ai.advisor, advice.ts)`);
+  const result = rotationDecision(world, unit, rotation, aimOf(unit), at, { duringGcd });
+  if ("hold" in result) { if (!duringGcd) note(world, unit, at, { entry: null, intent: null, above: [] }, result.hold); return null; }
+  const decision = result.decision;
+  if (!decision) return null;
   if (!duringGcd || decision.intent) note(world, unit, at, decision);
   return decision.intent;
 }

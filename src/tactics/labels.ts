@@ -287,7 +287,7 @@ const enGB = {
     profiles: { both: "both profiles", raid: "raid healing", tank: "tank healing" } satisfies Record<HealProfile | "both", string>,
     compares: { up: "is up", down: "is not up", remainsBelow: "missing or ends within (s)", stacksAtLeast: "stacks at least", stacksBelow: "fewer stacks than", ready: "is ready", below: "below (%)", atLeast: "at least (%)", yes: "yes", no: "no" },
     refusals: { casting: "a cast is under way", dead: "dead", cooldown: "on cooldown", gcd: "global cooldown", shapeshift: "not in this form", aura: "a required aura is missing", target: "no valid target", range: "out of range", tooClose: "too close", runes: "not enough runes", runicPower: "not enough runic power", power: "not enough mana", health: "not enough health", dispel: "nothing to dispel", moving: "moving" } satisfies Record<CastRefusal, string>,
-    holds: { fight: "waits for the fight", busy: "busy with another order (crowd control, trap, flight)", charmed: "charmed", incapacitated: "cannot act", target: "no living target", threat: "holds back: its threat is close to the tank's" } satisfies Record<Hold, string>,
+    holds: { fight: "waits for the fight", busy: "busy with another order (crowd control, trap, flight)", charmed: "charmed", incapacitated: "cannot act", target: "no living target", threat: "holds back: its threat is close to the tank's", pull: "waits for the pull" } satisfies Record<Hold, string>,
     problems: {
       shape: "not a rotation's structure", spec: "no spells for this class and role", source: "the guide it follows is missing",
       words: "a note lacks a language", spell: "an unknown spell", kit: "not one of the class's spells", id: "the entry's name is taken or not valid",
@@ -565,7 +565,7 @@ const deDE: Labels = {
     profiles: { both: "beide Profile", raid: "Schlachtzugsheilung", tank: "Tankheilung" },
     compares: { up: "ist aktiv", down: "ist nicht aktiv", remainsBelow: "fehlt oder endet in unter (s)", stacksAtLeast: "Stapel mindestens", stacksBelow: "weniger Stapel als", ready: "ist bereit", below: "unter (%)", atLeast: "mindestens (%)", yes: "ja", no: "nein" },
     refusals: { casting: "ein Zauber läuft", dead: "tot", cooldown: "Abklingzeit", gcd: "globale Abklingzeit", shapeshift: "nicht in dieser Gestalt", aura: "eine benötigte Aura fehlt", target: "kein gültiges Ziel", range: "außer Reichweite", tooClose: "zu nah", runes: "nicht genug Runen", runicPower: "nicht genug Runenmacht", power: "nicht genug Mana", health: "nicht genug Gesundheit", dispel: "nichts zu bannen", moving: "in Bewegung" },
-    holds: { fight: "wartet auf den Kampf", busy: "mit einer anderen Anweisung beschäftigt (Kontrolle, Falle, Flucht)", charmed: "beherrscht", incapacitated: "handlungsunfähig", target: "kein lebendes Ziel", threat: "hält sich zurück: seine Bedrohung ist nahe der des Tanks" },
+    holds: { fight: "wartet auf den Kampf", busy: "mit einer anderen Anweisung beschäftigt (Kontrolle, Falle, Flucht)", charmed: "beherrscht", incapacitated: "handlungsunfähig", target: "kein lebendes Ziel", threat: "hält sich zurück: seine Bedrohung ist nahe der des Tanks", pull: "wartet auf den Pull" },
     problems: {
       shape: "keine Rotationsstruktur", spec: "keine Zauber für diese Klasse und Rolle", source: "der Leitfaden, dem sie folgt, fehlt",
       words: "einer Notiz fehlt eine Sprache", spell: "ein unbekannter Zauber", kit: "keiner der Zauber der Klasse", id: "der Name des Eintrags ist vergeben oder ungültig",

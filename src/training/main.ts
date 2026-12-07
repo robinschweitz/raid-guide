@@ -25,6 +25,8 @@ import { Mover } from "../world3d/Mover.ts";
 import { decodeBlp } from "../render/Blp.ts";
 import { allGearEntries } from "./Gear.ts";
 import { barOf, hudSpells } from "./actionBar.ts";
+import { rotationNotes } from "./adviceWords.ts";
+import { advisorOf } from "../engine/advice.ts";
 import { casterState } from "../engine/spells/state.ts";
 import { applyInputs, movedBy, type Input } from "./inputs.ts";
 
@@ -213,6 +215,7 @@ async function boot(): Promise<void> {
   if (bar && !targetingCursor) throw new Error("the client's archives have no Interface\\Cursor\\UnableCast.blp (targeting mode's cursor)");
   const hud = new Hud(document.getElementById("hud")!, {
     locale, spells, iconUrl, strings, texts: module.texts.yells, bar, ...(targetingCursor ? { targetingCursor } : {}),
+    advice: me && spec !== null && advisorOf(me) ? { rotation: advisorOf(me)!.rotation, notes: rotationNotes(spec) } : null,
     entryOf: (unit) => unitDef(world, unit)?.entry,
     nameOf: (unit) => { const def = unitDef(world, unit); return def ? creatureName(module, def.entry, locale) : unit.name; },
     ...(voice ? {

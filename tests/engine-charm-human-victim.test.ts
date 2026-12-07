@@ -20,6 +20,8 @@ const DOMINATE_MIND = 71289, HAMMER_OF_JUSTICE = 10308, ROOTS = 53308, PSYCHIC_S
 function humanVictim(caster: string) {
   const c = charmedCaster(caster, "Khaonan", 3, { quiet: true });
   c.victim.ai.controlled = true;
+  // The human holds no rotation (scenario.ts; casters.ts decideFor refuses a controlled unit with one, combo trainer T1).
+  delete c.victim.ai.rotation;
   const press = (n: number) => {
     const from = c.world.events.length;
     applyInputs(c.world, c.victim, barOf("druid:healer"), [{ kind: "action", n }], [DOMINATE_MIND]);

@@ -652,6 +652,40 @@ runners (spec and plan approved; next on main), the combo trainer (spec approved
   differ, and a charmed melee's swings carry 71289's +200 %, so it sets how hard a charmed tank hits the raid. Look first at whether
   the swing needs melee range and facing while the chase is still closing; trace with the 1 s aura delay above —
   movement.ts chase, swing.ts — tests/fixtures/charm/charm-dk.json.
+- **The charmed human in the browser (charmed runners Task 13 Step 3, Task 17 Step 3)** — not verified: two tries on 7 Dec 2026
+  (25N seed 1 as Valdris, who must pull himself; 25N seed 9 as Stalorent) stalled because the browser pane was hidden or throttled —
+  training/main.ts movedBy — docs/NIGHT-REPORT.md "Charmed runners".
+
+## Combo trainer (T1)
+
+The next-button hint (docs/superpowers/specs/2026-12-07-combo-trainer-design.md, plan 2026-12-07-combo-trainer-t1.md).
+
+- **`next` reads the conditions at `at`, the castability at the free moment, without the cost of the cast under way** — simplified
+  [I] — src/engine/advice.ts adviceFor — spec "The advisor".
+- **The human's aim is ours: his selection, not the playbook's kill order; the opener rule before the pull** [Fable, 7 Dec 2026] —
+  simplified — advice.ts humanAim — spec "The advisor".
+- **The hold words are the bots' ("waits for the fight", "no living target") shown to a human; only `pull` is new** — simplified —
+  src/tactics/labels.ts holds — spec Gaps.
+- **A human's rotation drifts from the bot's by step timing** (the human is one step behind his press; the client has no queue during
+  its GCD). Example: the paladin's fifth cast on the dummy (bot free at 15924 ms → Divine Plea; human free at 16000 → Shield of
+  Righteousness). The scripted-human check compares 6 casts for the DK and 4 for the paladin, and asserts this cause for the fifth
+  [Fable, 7 Dec 2026] — simplified — tests/engine-advice-follow.test.ts. For T2: the review grades agreement against the advice at the
+  human's own cast moment; the output comparison against the bot stays per attempt.
+- **The 25-man healer cost is measured on an enlarged built world, not in a fight (RAID_MAX 10), and only in free moments** (a locked
+  moment runs two decisions, not measured). Figures: DK dummy 14/30 µs, Disc Priest Marrowgar 10 92/181 µs, 25-man healer case
+  50/95 µs (median/p95; they vary by run) — not checked beyond — tools/advice-cost.ts, raid.ts l.27 — [Fable, 7 Dec 2026].
+- **A pet target glows its owner's raid row (the frames have no pet rows)** — simplified — training/Hud.ts #advise — Task 8.
+- **A dead human has `ai.advice = null`, no `advice` event, and the HUD hides the line** — simplified — engine/coach.ts.
+- **The hint says "warten: kein gültiges Ziel" when the human healer stands out of range of the raid** (seen in the browser: the
+  priest left at the gate on Marrowgar, the raid 44–64 yd away). A learner is not told to move — missing (a range or place hint) —
+  advice.ts humanAim, Hud.ts — browser check 7 Dec 2026.
+- **The player frame's glow for a self entry was not seen in the browser** (the priest died before one came) — not verified —
+  Hud.ts #advise.
+- **The human's requests and movement are not in the stream: a human run is not yet replay and rewind** (owner decision 8). T2's
+  `clientCast` is the first half; the rest is its own stage after T3 — not modelled — stream.ts, training/main.ts beforeStep — spec
+  Gaps [Fable, 7 Dec 2026].
+- **The Fire Mage, Frost DK and hunter have no bar: no hint for them** — missing — training/actionBar.ts ACTION_BARS — the status
+  table above.
 
 ## Left out by the shortcut rule (6 Dec 2026)
 

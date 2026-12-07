@@ -6,6 +6,9 @@ import type { Hold, TraceItem } from "./rotation.ts";
 import type { CastRefusal } from "./spells/castable.ts";
 import type { PlanMoveKind } from "./channelGuard.ts";
 
+/** A cast the combo trainer advises (coach.ts): the rotation's entry, its spell and its target. */
+export interface AdviceCast { entry: string; spell: number; target: number }
+
 export type StreamEvent =
   // `z`: the height, only when the unit has one (a flat room's events are as before).
   | { t: number; e: "spawn"; unit: number; name: string; kind: string; pos: Vec; z?: number; hp: number }
@@ -90,7 +93,13 @@ export type StreamEvent =
    * new victim: chase and attack, no spell), "follow" (no target: the charmer), "chase" (a caster below 10 % mana, or a melee class's 2 yd
    * chase without a charge or fast run), "cast" (the slot and spell asked), "none" (casting, the slot empty or on cooldown, a crowd control).
    */
-  | { t: number; e: "charmAi"; unit: number; act: "target" | "follow" | "chase" | "cast" | "none"; target: number | null; slot?: string; spell?: number };
+  | { t: number; e: "charmAi"; unit: number; act: "target" | "follow" | "chase" | "cast" | "none"; target: number | null; slot?: string; spell?: number }
+  /**
+   * The combo trainer's advice for a human's character (coach.ts, T1, docs/superpowers/specs/2026-12-07-combo-trainer-design.md): at
+   * the end of a step, when it changed. `locked`: a cast or a GCD holds him; `now`: what the bots would cast now (locked: an off-GCD
+   * spell only); `next`: what they would cast once he is free (locked only); `hold`: why none. Only a controlled unit has one.
+   */
+  | { t: number; e: "advice"; unit: number; at: number; locked: boolean; now?: AdviceCast; next?: AdviceCast; hold?: Hold };
 
 type WithoutTime<E> = E extends unknown ? Omit<E, "t"> : never;
 export type StreamEventBody = WithoutTime<StreamEvent>;

@@ -156,13 +156,20 @@ function said(detail: RefusalDetail | undefined, refusal: CastRefusal, result: s
 }
 
 /**
+ * Options of a castability ask (combo trainer T1, docs/superpowers/specs/2026-12-07-combo-trainer-design.md "The advisor"):
+ * `ignoreOwnCast` takes the caster's cast under way as finished, so the advisor can ask what may begin once he is free (its cost
+ * is not yet paid then [I]). Off by default: every caller of before is unchanged.
+ */
+export interface CastOptions { ignoreOwnCast?: true }
+
+/**
  * The cast as Spell::prepare would begin it at `at` (S l.3564–3826), or why it cannot. The context is the cast's own: the
  * range, the cost (S l.3650) and the cast time (S l.3684) take their spell modifiers in it, in that order, as the runner
  * did. Nothing in the world changes. A spell with an effect the runner does not build, a channel with a cast time and a
  * target without a unit definition are errors, never refusals. `detail`, when given, receives the SpellCastResult of a refusal whose word
  * stands for several (RefusalDetail, S7c2).
  */
-export function planCast(world: World, caster: Unit, intent: Intent, at: number, detail?: RefusalDetail): CastPlan | CastRefusal {
+export function planCast(world: World, caster: Unit, intent: Intent, at: number, detail?: RefusalDetail, opts: CastOptions = {}): CastPlan | CastRefusal {
   const state = casterState(caster);
   if (!state) throw new Error(`${caster.name} asks to cast spell ${intent.spell} but is not a caster (enableCaster)`);
   const spell = spellInfo(intent.spell);
@@ -183,7 +190,7 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   const raid = unitTarget && (mask & UNIT_RAID) !== 0 && (mask & UNIT_ENEMY) === 0;
   // A player target needs no unit definition: isEnemyOf answers for him (charmed runners Task 5).
   if (unitTarget && !ally && !raid && target?.alive && target.kind !== "player" && !unitDef(world, target)) throw new Error(`${caster.name} casts ${spell.id} at ${target.name} (kind "${target.kind}"), which has no unit definition: the world has no boss module (world.boss ${world.boss ?? "unset"}) or the target is a player`);
-  if (state.casting) return "casting";
+  if (state.casting && !opts.ignoreOwnCast) return "casting";
   if (!caster.alive) return "dead";
   if ((state.cooldowns[spell.id] ?? 0) > at) return "cooldown";
   if ((state.gcd[spell.cast.gcdCategory] ?? 0) > at) return "gcd";
@@ -401,7 +408,7 @@ export function silenceExempt(caster: Unit, spell: SpellInfo): boolean {
   return true;
 }
 
-export function canCast(world: World, caster: Unit, intent: Intent, at: number): CastRefusal | null {
-  const plan = planCast(world, caster, intent, at);
+export function canCast(world: World, caster: Unit, intent: Intent, at: number, opts: CastOptions = {}): CastRefusal | null {
+  const plan = planCast(world, caster, intent, at, undefined, opts);
   return typeof plan === "string" ? plan : null;
 }

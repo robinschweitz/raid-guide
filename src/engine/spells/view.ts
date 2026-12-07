@@ -121,9 +121,10 @@ const heldAt = (a: Aura, at: number): HeldView => ({ spell: a.spell, remains: a.
  * read at once before anything changes the world (S3c1, the 30 s criterion with a view per entry target):
  * - `lazy`: `castable` starts empty and `ask` answers a spell of the list when decide first reads it (the rotation asks it only for
  *   entries whose conditions hold; canCast changes nothing, so the order of the asks does not matter);
- * - `shared`: the caster's own part, built by the first view of the decision and kept by the others (the same object: readers only read).
+ * - `shared`: the caster's own part, built by the first view of the decision and kept by the others (the same object: readers only read);
+ * - `askAt`, `ignoreOwnCast` (combo trainer T1): the castability at another moment, the own cast taken as finished (advice.ts next).
  */
-export function casterView(world: World, unit: Unit, target: number | null, at: number, spells: readonly number[], opts: { lazy?: boolean; shared?: { part?: CasterPart } } = {}): CasterView {
+export function casterView(world: World, unit: Unit, target: number | null, at: number, spells: readonly number[], opts: { lazy?: boolean; shared?: { part?: CasterPart }; askAt?: number; ignoreOwnCast?: true } = {}): CasterView {
   const state = casterState(unit);
   if (!state) throw new Error(`${unit.name} has no caster state (enableCaster); its view cannot be built`);
   const part = opts.shared?.part ?? casterPart(unit, state, at);
@@ -144,7 +145,9 @@ export function casterView(world: World, unit: Unit, target: number | null, at: 
   for (const q of part.queued) onItsWay(q.spell, q.target, q.at);
   const castable: Record<number, CastRefusal | null> = {};
   // Without a target a unit spell is refused for its target (no unit -1); a self spell ignores it.
-  const ask = (spell: number): CastRefusal | null => canCast(world, unit, { spell, target: target ?? -1 }, at);
+  // Combo trainer T1: `askAt` asks the castability at another moment (the advisor's `next`: when the caster is free), `ignoreOwnCast`
+  // takes the cast under way as finished (castable.ts CastOptions). The view's own part stays at `at`.
+  const ask = (spell: number): CastRefusal | null => canCast(world, unit, { spell, target: target ?? -1 }, opts.askAt ?? at, opts.ignoreOwnCast ? { ignoreOwnCast: true } : {});
   const view: CasterView = { ...part, target, targetHp: on ? (on.hp / on.maxHp) * 100 : null, targetInMelee: on ? withinMeleeRange(unit, on) : null, debuffs, pending, castable };
   if (opts.lazy) view.ask = (spell) => (spells.includes(spell) ? readingAuras(unit, () => ask(spell)) : undefined);
   else readingAuras(unit, () => { for (const spell of spells) castable[spell] = ask(spell); });

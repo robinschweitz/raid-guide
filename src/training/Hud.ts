@@ -24,11 +24,17 @@ import { dist } from "../engine/geometry.ts";
 import { CLASS_COLOR } from "./Looks.ts";
 import type { BossText } from "../engine/boss.ts";
 import { unitDef } from "../engine/units.ts";
+import { LABELS as TACTICS_LABELS } from "../tactics/labels.ts";
+import { HINT_WORDS, hintLine, shownDecision } from "./adviceWords.ts";
+import { fillNames } from "../engine/names.ts";
+import type { Advice } from "../engine/advice.ts";
+import type { ResolvedRotation } from "../engine/rotation.ts";
+import type { Words } from "../engine/playbook.ts";
 
 /** Our own labels (decision 9: enGB and deDE, listed in docs/BROWSER-TEXT.md). */
 const LABELS: Record<ClientLocale, Record<string, string>> = {
-  enGB: { yourSpot: "Your place", onSpot: "on your place", away: "yd off" },
-  deDE: { yourSpot: "Dein Platz", onSpot: "auf deinem Platz", away: "m daneben" },
+  enGB: { yourSpot: "Your place", onSpot: "on your place", away: "yd off", assistFull: "Full", assistHints: "Hints only", assistNone: "None (exam)" },
+  deDE: { yourSpot: "Dein Platz", onSpot: "auf deinem Platz", away: "m daneben", assistFull: "Voll", assistHints: "Nur Hinweise", assistNone: "Keine (Prüfung)" },
 };
 
 export interface SpellInfo { name: string; icon: string | undefined }
@@ -58,6 +64,11 @@ export interface HudOptions {
    * Required with a bar.
    */
   targetingCursor?: string;
+  /**
+   * The combo trainer's hint (T1): the human's advisor's rotation and its entries' notes; null for a watcher or a human without a
+   * rotation. The advice itself is the coach's (coach.ts, unit.ai.advice).
+   */
+  advice: { rotation: ResolvedRotation; notes: ReadonlyMap<string, Words> } | null;
 }
 
 /**
@@ -71,6 +82,11 @@ const RUNE_COLOR: Readonly<Record<RuneType, string>> = { 0: "rgb(255,0,0)", 1: "
  * lines: what its 60 px hold of ErrorFont (our reading of the size, not traced).
  */
 const ERROR_LINE = { duration: 5000, lines: 3 };
+
+/** TRAINING-DESIGN §2.6's assist levels: full = the button and the line, hints only = the button, none (exam) = nothing. */
+type Assist = "full" | "hints" | "none";
+const ASSIST_KEY = "wotlk-training.assist";
+const storedAssist = (): Assist => { try { const v = localStorage.getItem(ASSIST_KEY); return v === "hints" || v === "none" ? v : "full"; } catch { return "full"; } };
 
 const CSS = `
 #hud .frame { position: absolute; background: rgba(10,12,16,.78); border: 1px solid #3a3f4a; border-radius: 6px; padding: 6px 8px; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
@@ -132,6 +148,14 @@ body.targeting, body.targeting * { cursor: var(--targeting-cursor) !important; }
 #hud .errors { position: absolute; left: 50%; top: 122px; transform: translateX(-50%); width: 512px; max-width: 90vw; text-align: center; display: flex; flex-direction: column; }
 #hud .errors div { font-size: 16px; font-weight: 600; color: rgb(255,26,26); text-shadow: 0 0 4px #000, 0 1px 2px #000; transition: opacity .6s; }
 #hud .order { position: absolute; left: 50%; bottom: 136px; transform: translateX(-50%); background: rgba(10,30,14,.78); border: 1px solid #3c8a46; border-radius: 6px; padding: 5px 12px; font-size: 13px; max-width: 640px; text-align: center; }
+#hud .action.advised { box-shadow: 0 0 0 2px #3cf06e, 0 0 12px #3cf06e; }
+#hud .action.advised-now { animation: advise-pulse .6s ease-in-out infinite alternate; }
+@keyframes advise-pulse { from { box-shadow: 0 0 0 2px rgba(60,240,110,.3); } to { box-shadow: 0 0 0 3px #3cf06e, 0 0 14px #3cf06e; } }
+#hud .member.advised, #hud .frame.advised { box-shadow: 0 0 0 2px #3cf06e, 0 0 10px rgba(60,240,110,.7); }
+#hud .hint { position: absolute; left: 50%; bottom: 166px; transform: translateX(-50%); background: rgba(10,26,16,.82); border: 1px solid #3cf06e; border-radius: 6px; padding: 4px 12px; font-size: 13px; max-width: 720px; text-align: center; }
+#hud .assist { position: absolute; right: 14px; bottom: 46px; display: flex; gap: 4px; pointer-events: auto; }
+#hud .assist button { font: 12px system-ui, sans-serif; padding: 3px 8px; background: rgba(10,12,16,.7); color: #ccc; border: 1px solid #3a3f4a; border-radius: 5px; cursor: pointer; }
+#hud .assist button[aria-pressed="true"] { color: #3cf06e; border-color: #3cf06e; }
 `;
 
 export class Hud {
@@ -153,6 +177,7 @@ export class Hud {
   readonly #iconCache = new Map<string, Promise<string | undefined>>();
   #seenEvents = 0;
   #chat: { el: HTMLElement; until: number }[] = [];
+  #assist: Assist = storedAssist();
 
   constructor(root: HTMLElement, options: HudOptions) {
     const { locale, spells, iconUrl } = options;
@@ -193,6 +218,28 @@ export class Hud {
       root.append(label);
     }
     this.#els.order = el("order");
+    this.#els.hint = el("hint");
+    this.#els.hint.hidden = true;
+    if (options.advice) {
+      // The assist switch (visual, never chat-only): TRAINING-DESIGN §2.6's three levels.
+      const box = document.createElement("div");
+      box.className = "assist";
+      const levels: [Assist, string][] = [["full", this.#labels.assistFull!], ["hints", this.#labels.assistHints!], ["none", this.#labels.assistNone!]];
+      for (const [level, text] of levels) {
+        const b = document.createElement("button");
+        b.textContent = text;
+        b.dataset.level = level;
+        b.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); });
+        b.addEventListener("click", () => {
+          this.#assist = level;
+          try { localStorage.setItem(ASSIST_KEY, level); } catch { /* a blocked store keeps the choice for this page */ }
+          for (const other of box.children) (other as HTMLElement).setAttribute("aria-pressed", String((other as HTMLElement).dataset.level === level));
+        });
+        b.setAttribute("aria-pressed", String(level === this.#assist));
+        box.append(b);
+      }
+      root.append(box);
+    }
     this.#els.errors = el("errors");
     // The bar (actionBar.ts): the clicked second row above the keyed first, as the client's bottom bars sit over its main bar.
     const bar = el("actions interactive");
@@ -412,6 +459,40 @@ export class Hud {
     this.#chat = this.#chat.filter((line) => now <= line.until + 700);
     for (const line of this.#errors) if (now > line.until) { line.el.style.opacity = "0"; if (now > line.until + 700) line.el.remove(); }
     this.#errors = this.#errors.filter((line) => now <= line.until + 700);
+    if (me) this.#advise(world, me);
+  }
+
+  /**
+   * The combo trainer's hint (T1): the advised button glows (next's while locked, now's when free), an off-GCD spell castable during the
+   * GCD pulses [Fable, 7 Dec 2026, Q6]; the advised target's frame glows (a raid row for a member to heal, shield or cure and the main
+   * tank, a pet's by its owner's row; the player frame for himself; the target frame for his aim); the line at level "full".
+   */
+  #advise(world: World, me: Unit): void {
+    const options = this.#options.advice;
+    const advice = this.#assist === "none" || !options ? null : (me.ai.advice as Advice | null | undefined) ?? null;
+    const shown = advice ? shownDecision(advice) : null;
+    const offGcd = advice?.locked && advice.now?.intent ? advice.now : null;
+    (this.#bar?.spells ?? []).forEach((spell, i) => {
+      this.#actions[i]!.classList.toggle("advised", shown?.intent?.spell === spell);
+      this.#actions[i]!.classList.toggle("advised-now", offGcd?.intent?.spell === spell);
+    });
+    const kind = shown?.entry ? options!.rotation.entries.find((e) => e.id === shown.entry)?.target ?? null : null;
+    const target = shown?.intent?.target ?? null;
+    const unit = target === null ? undefined : world.units[target];
+    const rowOf = unit?.kind === "pet" && unit.owner !== undefined ? unit.owner : target;
+    const onRow = kind === "heal" || kind === "shield" || kind === "cure" || kind === "mainTank";
+    for (const row of this.#els.raid!.children) (row as HTMLElement).classList.toggle("advised", onRow && (row as HTMLElement).dataset.unit === String(rowOf));
+    this.#els.player!.classList.toggle("advised", kind === "self");
+    this.#els.target!.classList.toggle("advised", kind === "aim");
+    const hint = this.#els.hint!;
+    hint.hidden = !advice || this.#assist !== "full";
+    if (hint.hidden || !advice) return;
+    const l = TACTICS_LABELS[this.#options.locale];
+    const spellName = (id: number) => { const s = this.#spells.get(id); if (!s) throw new Error(`the hint names spell ${id}, whose Spell.dbc record is not loaded (actionBar.ts hudSpells)`); return s.name; };
+    const line = hintLine(l, HINT_WORDS[this.#options.locale], advice, options!.rotation, { spell: spellName, unit: (id) => this.#options.nameOf(world.units[id]!) });
+    hint.textContent = line.text;
+    const notes = line.entry ? options!.notes.get(line.entry)?.[this.#options.locale] : undefined;
+    hint.title = notes ? fillNames(notes, { spell: spellName, creature: (entry) => { throw new Error(`a rotation note names creature ${entry}: not built`); } }) : "";
   }
 
   /**

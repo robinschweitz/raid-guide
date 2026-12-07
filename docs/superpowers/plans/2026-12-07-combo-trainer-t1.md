@@ -45,12 +45,12 @@ T1 runs after the channel-guard stage and the hunter's S8a2 Tasks 14–18 have m
 
 **Files:** read only.
 
-- [ ] **Step 1: Confirm the merges are in**
+- [x] **Step 1: Confirm the merges are in**
 
 Run: `git log --oneline -15`
 Expected: commits of the channel guard (channelGuard.ts) and of S8a2 Tasks 14–18 are in the history. If not, stop and tell the controller.
 
-- [ ] **Step 2: Re-read each cited place and note any shift**
+- [x] **Step 2: Re-read each cited place and note any shift**
 
 Run:
 ```bash
@@ -71,12 +71,12 @@ Expected: each grep finds its line. Write the current line numbers into the task
 1. `decideFor` still builds its views, calls `decide` inside `readingAuras`, then calls `note` (the split in Task 3 depends on this shape).
 2. In castable.ts, `planCast` reads `state.casting` only in its `"casting"` refusal (the second grep shows one hit besides comments). If it reads it elsewhere, Task 2's `ignoreOwnCast` must cover that place too; tell the controller.
 
-- [ ] **Step 3: Baseline**
+- [x] **Step 3: Baseline**
 
 Run: `npm run typecheck` then `node tools/golden.ts` then `npm test`
 Expected: typecheck clean; golden "all 36 runs match" (its own wording); tests pass. Record the failures that already exist, if any: they are not this stage's.
 
-- [ ] **Step 4: Hand to the controller** (no code changed; the note with line numbers only).
+- [x] **Step 4: Hand to the controller** (no code changed; the note with line numbers only).
 
 ---
 
@@ -89,7 +89,7 @@ The human who is not the puller waits before the pull [Fable, 7 Dec 2026, correc
 - Modify: `src/tactics/labels.ts` (enGB `holds`, about l.290; deDE `holds`, about l.568)
 - Modify: `docs/BROWSER-TEXT.md` (the `src/tactics/labels.ts` threat-hold row lists the Rotation tab's words; add a row, below)
 
-- [ ] **Step 1: Extend the type**
+- [x] **Step 1: Extend the type**
 
 In `src/engine/rotation.ts` replace the `Hold` comment and type:
 ```ts
@@ -101,29 +101,29 @@ In `src/engine/rotation.ts` replace the `Hold` comment and type:
 export type Hold = "fight" | "busy" | "charmed" | "incapacitated" | "target" | "threat" | "pull";
 ```
 
-- [ ] **Step 2: Run the typecheck to see it fail**
+- [x] **Step 2: Run the typecheck to see it fail**
 
 Run: `npm run typecheck`
 Expected: FAIL in src/tactics/labels.ts: the enGB `holds` object does not satisfy `Record<Hold, string>` (property `pull` missing).
 
-- [ ] **Step 3: Add the words**
+- [x] **Step 3: Add the words**
 
 enGB `holds` (append before the closing brace): `pull: "waits for the pull"`.
 deDE `holds`: `pull: "wartet auf den Pull"`.
 
-- [ ] **Step 4: Typecheck passes**
+- [x] **Step 4: Typecheck passes**
 
 Run: `npm run typecheck`
 Expected: PASS.
 
-- [ ] **Step 5: BROWSER-TEXT.md**
+- [x] **Step 5: BROWSER-TEXT.md**
 
 Add a row to the training-page table:
 ```
 | `src/tactics/labels.ts` (the combo trainer's hold, T1) | `waits for the pull` / `wartet auf den Pull` (the `pull` hold) | The hint line's words for the human who does not pull (advice.ts humanAim [Fable, 7 Dec 2026]); no client source. |
 ```
 
-- [ ] **Step 6: Hand to the controller** (message: `Combo trainer T1 Task 1: the pull hold`).
+- [x] **Step 6: Hand to the controller** (message: `Combo trainer T1 Task 1: the pull hold`).
 
 ---
 
@@ -136,7 +136,7 @@ Add a row to the training-page table:
 - Modify: `src/engine/spells/view.ts` (`casterView` about l.126)
 - Test: `tests/engine-advice.test.ts` (create)
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `tests/engine-advice.test.ts`:
 ```ts
@@ -180,12 +180,12 @@ test("castability at the free moment with the own cast taken as finished (planCa
 });
 ```
 
-- [ ] **Step 2: Run it to see it fail**
+- [x] **Step 2: Run it to see it fail**
 
 Run: `node --test tests/engine-advice.test.ts`
 Expected: FAIL (typecheck is not run by node, so the failure is at runtime: `canCast(..., { ignoreOwnCast: true })` still answers `"casting"`).
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 In `src/engine/spells/castable.ts`, above `planCast`:
 ```ts
@@ -221,12 +221,12 @@ export function casterView(world: World, unit: Unit, target: number | null, at: 
 ```
 Add to the doc comment above `casterView` one bullet: `- askAt, ignoreOwnCast (combo trainer T1): the castability at another moment, the own cast taken as finished (advice.ts next).`
 
-- [ ] **Step 4: Run the test and the golden runs**
+- [x] **Step 4: Run the test and the golden runs**
 
 Run: `node --test tests/engine-advice.test.ts` then `npm run typecheck` then `node tools/golden.ts`
 Expected: PASS; typecheck clean; all 36 golden runs match.
 
-- [ ] **Step 5: Hand to the controller** (message: `Combo trainer T1 Task 2: castability at the free moment (default off)`).
+- [x] **Step 5: Hand to the controller** (message: `Combo trainer T1 Task 2: castability at the free moment (default off)`).
 
 ---
 
@@ -236,7 +236,7 @@ Expected: PASS; typecheck clean; all 36 golden runs match.
 - Modify: `src/engine/casters.ts` (`enableCasters` about l.49–64, `decideFor` about l.82–151)
 - Test: `tests/engine-advice.test.ts`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Append to `tests/engine-advice.test.ts` (add the imports at the top: `import { ROTATIONS } from "../src/engine/rotations.ts";`):
 ```ts
@@ -248,12 +248,12 @@ test("the runner never casts the human's rotation: a controlled unit with ai.rot
 });
 ```
 
-- [ ] **Step 2: Run it to see it fail**
+- [x] **Step 2: Run it to see it fail**
 
 Run: `node --test tests/engine-advice.test.ts`
 Expected: FAIL: `run` does not throw (the runner decides for him).
 
-- [ ] **Step 3: Split `decideFor`**
+- [x] **Step 3: Split `decideFor`**
 
 In `src/engine/casters.ts`:
 
@@ -315,12 +315,12 @@ function decideFor(world: World, unit: Unit, at: number, duringGcd: boolean): Re
 ```
 Write out the elided parts by moving the existing lines; do not retype them from memory. Add `type Decision` to the existing import from `./rotation.ts` if it is not there.
 
-- [ ] **Step 4: Run the tests and the golden runs**
+- [x] **Step 4: Run the tests and the golden runs**
 
 Run: `node --test tests/engine-advice.test.ts` then `npm run typecheck` then `node tools/golden.ts` then `npm test`
 Expected: PASS; clean; all 36 golden runs match (the split changes no decision); the suite passes.
 
-- [ ] **Step 5: Hand to the controller** (message: `Combo trainer T1 Task 3: casters.ts rotationDecision, the controlled-unit guard`).
+- [x] **Step 5: Hand to the controller** (message: `Combo trainer T1 Task 3: casters.ts rotationDecision, the controlled-unit guard`).
 
 ---
 
@@ -330,7 +330,7 @@ Expected: PASS; clean; all 36 golden runs match (the split changes no decision);
 - Create: `src/engine/advice.ts`
 - Test: `tests/engine-advice.test.ts`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Append to `tests/engine-advice.test.ts` (imports at the top: `import { adviceFor, enableAdvisor, humanAim } from "../src/engine/advice.ts";`, `import { dkLab } from "./dk-helpers.ts";`):
 ```ts
@@ -394,12 +394,12 @@ test("enableAdvisor keeps the rotation in ai.advisor, never in ai.rotation; a bo
 ```
 Note: after Task 5 `buildScenario` calls `enableAdvisor` itself; the third test then still passes (a second call writes the same).
 
-- [ ] **Step 2: Run them to see them fail**
+- [x] **Step 2: Run them to see them fail**
 
 Run: `node --test tests/engine-advice.test.ts`
 Expected: FAIL: cannot find module `../src/engine/advice.ts`.
 
-- [ ] **Step 3: Implement `src/engine/advice.ts`**
+- [x] **Step 3: Implement `src/engine/advice.ts`**
 
 ```ts
 // The combo trainer's advisor (stage T1, docs/superpowers/specs/2026-12-07-combo-trainer-design.md "The advisor"): what the class's
@@ -484,12 +484,12 @@ export function adviceFor(world: World, unit: Unit, at: number, rotation: Resolv
 ```
 If `world.run` is typed `RunState | null` (not `| undefined`), simplify the `pulls` test accordingly; the typecheck says which.
 
-- [ ] **Step 4: Run the tests**
+- [x] **Step 4: Run the tests**
 
 Run: `node --test tests/engine-advice.test.ts` then `npm run typecheck`
 Expected: PASS; clean. If "now and next" fails on `plague-strike`, print `advice.next?.above` and compare with blood-dk.json's order before changing anything: the rotation file is the truth, not this test's expectation.
 
-- [ ] **Step 5: Hand to the controller** (message: `Combo trainer T1 Task 4: the advisor (advice.ts)`).
+- [x] **Step 5: Hand to the controller** (message: `Combo trainer T1 Task 4: the advisor (advice.ts)`).
 
 ---
 
@@ -501,7 +501,7 @@ Expected: PASS; clean. If "now and next" fails on `plague-strike`, print `advice
 - Modify: `src/engine/scenario.ts` (the human's `enableCaster` line about l.153; `systemsFor` about l.94)
 - Test: `tests/engine-advice.test.ts`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Append to `tests/engine-advice.test.ts` (imports: `import { step } from "../src/engine/world.ts";` merged into the existing world import, `import { eventsOf } from "../src/engine/stream.ts";`, `import { coach } from "../src/engine/coach.ts";`, `import { applyInputs } from "../src/training/inputs.ts";`, `import { barOf } from "../src/training/actionBar.ts";`, `import { bossOf } from "../src/engine/bosses/index.ts";`, `import type { World } from "../src/engine/types.ts";`):
 ```ts
@@ -557,12 +557,12 @@ test("the advice event: once per change, the human's own, with the advice the HU
 ```
 If `rng` is not on `world` under that name, use the field `types.ts` declares for the world's stream (the Task 0 note).
 
-- [ ] **Step 2: Run them to see them fail**
+- [x] **Step 2: Run them to see them fail**
 
 Run: `node --test tests/engine-advice.test.ts`
 Expected: FAIL: cannot find module `../src/engine/coach.ts`.
 
-- [ ] **Step 3: The event**
+- [x] **Step 3: The event**
 
 In `src/engine/stream.ts`, beside the other imports add nothing new (the `Hold` type is already imported). Above `export type StreamEvent`, add:
 ```ts
@@ -579,7 +579,7 @@ At the end of the union (after the last member, before the `;`):
   | { t: number; e: "advice"; unit: number; at: number; locked: boolean; now?: AdviceCast; next?: AdviceCast; hold?: Hold }
 ```
 
-- [ ] **Step 4: The coach**
+- [x] **Step 4: The coach**
 
 Create `src/engine/coach.ts`:
 ```ts
@@ -610,7 +610,7 @@ export const coach: System = (world) => {
 };
 ```
 
-- [ ] **Step 5: Wire the scenario**
+- [x] **Step 5: Wire the scenario**
 
 In `src/engine/scenario.ts`: import `import { enableAdvisor } from "./advice.ts";` and `import { coach } from "./coach.ts";`. In the human's block replace
 ```ts
@@ -623,12 +623,12 @@ by
 ```
 In `systemsFor`, append `coach` after `movementWith(module.room.ground)` and add to its comment: `The combo trainer's coach (coach.ts, T1) last: it reads the world as the step leaves it, the world the HUD draws.`
 
-- [ ] **Step 6: Run the tests, golden and the suite**
+- [x] **Step 6: Run the tests, golden and the suite**
 
 Run: `node --test tests/engine-advice.test.ts` then `npm run typecheck` then `node tools/golden.ts` then `npm test`
 Expected: PASS (the four purity tests take a few seconds each); clean; all 36 golden runs match; the suite passes. If `JSON.stringify` throws on a cycle, stop and report: the world is meant to be plain data (types.ts head). If a purity test fails, find the first differing event or JSON position and the advisor code that wrote it; never loosen the comparison.
 
-- [ ] **Step 7: Hand to the controller** (message: `Combo trainer T1 Task 5: the coach, the advice event, purity`).
+- [x] **Step 7: Hand to the controller** (message: `Combo trainer T1 Task 5: the coach, the advice event, purity`).
 
 ---
 
@@ -639,7 +639,7 @@ The check that the advice is the bots' rotation in play, not only in a unit test
 **Files:**
 - Test: `tests/engine-advice-follow.test.ts` (create)
 
-- [ ] **Step 1: Write the test**
+- [x] **Step 1: Write the test**
 
 ```ts
 // Combo trainer T1 Task 6: on the dummy, a scripted human who presses the advised button each step (through the client's path,
@@ -691,12 +691,12 @@ for (const [slot, spec] of [["mt", "deathknight:tank"], ["ot", "paladin:tank"]] 
 }
 ```
 
-- [ ] **Step 2: Run it**
+- [x] **Step 2: Run it**
 
 Run: `node --test tests/engine-advice-follow.test.ts`
 Expected: PASS. If a spell differs, compare the bot's `decision` event at that cast with `adviceFor` for the human at his press (print both traces). A difference from the human's aim or timing is reported, not hidden by changing the expected list; a difference in the decision core is a bug in Tasks 3–5.
 
-- [ ] **Step 3: Hand to the controller** (message: `Combo trainer T1 Task 6: the scripted human follows the bot`).
+- [x] **Step 3: Hand to the controller** (message: `Combo trainer T1 Task 6: the scripted human follows the bot`).
 
 ---
 
@@ -706,7 +706,7 @@ Expected: PASS. If a spell differs, compare the bot's `decision` event at that c
 - Create: `src/training/adviceWords.ts`
 - Test: `tests/training-advice-words.test.ts` (create)
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```ts
 // Combo trainer T1 Task 7: the hint line (adviceWords.ts) in both locales; the spells it names are loaded (hudSpells).
@@ -763,12 +763,12 @@ test("every rotation spell (the judgement choices too) is on its spec's bar; the
 });
 ```
 
-- [ ] **Step 2: Run it to see it fail**
+- [x] **Step 2: Run it to see it fail**
 
 Run: `node --test tests/training-advice-words.test.ts`
 Expected: FAIL: cannot find module `../src/training/adviceWords.ts`.
 
-- [ ] **Step 3: Implement `src/training/adviceWords.ts`**
+- [x] **Step 3: Implement `src/training/adviceWords.ts`**
 
 ```ts
 // The combo trainer's hint line (stage T1, docs/superpowers/specs/2026-12-07-combo-trainer-design.md "The hint in the HUD"): the advised
@@ -832,7 +832,7 @@ export function hintSpells(spec: string): number[] {
 }
 ```
 
-- [ ] **Step 4: hudSpells**
+- [x] **Step 4: hudSpells**
 
 In `src/training/actionBar.ts`, import `import { hintSpells } from "./adviceWords.ts";` and change `hudSpells`'s return:
 ```ts
@@ -840,12 +840,12 @@ In `src/training/actionBar.ts`, import `import { hintSpells } from "./adviceWord
 ```
 Add to its doc comment: `and (combo trainer T1) the spells the hint line names (adviceWords.ts hintSpells).`
 
-- [ ] **Step 5: Run the tests**
+- [x] **Step 5: Run the tests**
 
 Run: `node --test tests/training-advice-words.test.ts` then `npm run typecheck` then `npm test`
 Expected: PASS; clean; suite passes (tests/training-hud-bar.test.ts reads hudSpells too: still passes).
 
-- [ ] **Step 6: Hand to the controller** (message: `Combo trainer T1 Task 7: the hint line's words`).
+- [x] **Step 6: Hand to the controller** (message: `Combo trainer T1 Task 7: the hint line's words`).
 
 ---
 
@@ -856,7 +856,7 @@ Expected: PASS; clean; suite passes (tests/training-hud-bar.test.ts reads hudSpe
 - Modify: `src/training/main.ts` (the `new Hud(...)` call, about l.213)
 - Modify: `docs/BROWSER-TEXT.md`
 
-- [ ] **Step 1: Options and labels**
+- [x] **Step 1: Options and labels**
 
 In `src/training/Hud.ts` imports add:
 ```ts
@@ -888,7 +888,7 @@ const ASSIST_KEY = "wotlk-training.assist";
 const storedAssist = (): Assist => { try { const v = localStorage.getItem(ASSIST_KEY); return v === "hints" || v === "none" ? v : "full"; } catch { return "full"; } };
 ```
 
-- [ ] **Step 2: CSS**
+- [x] **Step 2: CSS**
 
 Append to `CSS`:
 ```css
@@ -902,7 +902,7 @@ Append to `CSS`:
 #hud .assist button[aria-pressed="true"] { color: #3cf06e; border-color: #3cf06e; }
 ```
 
-- [ ] **Step 3: Constructor**
+- [x] **Step 3: Constructor**
 
 Fields: `#assist: Assist = storedAssist();`. After `this.#els.order = el("order");` add:
 ```ts
@@ -930,7 +930,7 @@ Fields: `#assist: Assist = storedAssist();`. After `this.#els.order = el("order"
     }
 ```
 
-- [ ] **Step 4: Drawing the advice**
+- [x] **Step 4: Drawing the advice**
 
 At the very end of `update` (after the raid rows are built and drawn, so a rebuilt row gets its glow in the same frame), add `if (me) this.#advise(world, me);`. Add the method:
 ```ts
@@ -969,26 +969,26 @@ At the very end of `update` (after the raid rows are built and drawn, so a rebui
 ```
 In the `ROW` loop that builds the raid rows nothing changes (rows keep `dataset.unit`). If `Unit.owner` is named otherwise, use the field petOwners.ts reads (`unit.owner`, l.19).
 
-- [ ] **Step 5: main.ts**
+- [x] **Step 5: main.ts**
 
 Imports: `import { advisorOf } from "../engine/advice.ts";`, `import { rotationNotes } from "./adviceWords.ts";`. In the `new Hud(...)` options add:
 ```ts
     advice: me && spec !== null && advisorOf(me) ? { rotation: advisorOf(me)!.rotation, notes: rotationNotes(spec) } : null,
 ```
 
-- [ ] **Step 6: Typecheck and tests**
+- [x] **Step 6: Typecheck and tests**
 
 Run: `npm run typecheck` then `npm test`
 Expected: clean; pass.
 
-- [ ] **Step 7: BROWSER-TEXT.md**
+- [x] **Step 7: BROWSER-TEXT.md**
 
 Add to the training-page table:
 ```
 | `src/training/Hud.ts`, `src/training/adviceWords.ts` (the combo trainer's hint, T1) | The assist switch's three levels, TRAINING-DESIGN §2.6's names: `Full` / `Voll`, `Hints only` / `Nur Hinweise`, `None (exam)` / `Keine (Prüfung)`; in the hint line `highest ready spell of the priority` / `höchster bereiter Zauber der Priorität` and `wait: {reason}` / `warten: {reason}`; the arrow `→` | The hint is the owner's combo trainer (7 Dec 2026); no client source. The rest of the line is game data or the tactics editor's words: spell names from Spell.dbc, unit names from the playbook's raid and creature_template_locale, the conditions, holds and refusals from src/tactics/labels.ts (`rotation.conds`, `holds`, `refusals`), the tooltip the rotation's entry notes (server/rotations, both locales). |
 ```
 
-- [ ] **Step 8: Hand to the controller** (message: `Combo trainer T1 Task 8: the hint in the HUD`). The browser check is Task 10.
+- [x] **Step 8: Hand to the controller** (message: `Combo trainer T1 Task 8: the hint in the HUD`). The browser check is Task 10.
 
 ---
 
@@ -999,7 +999,7 @@ Measured where it is most expensive: a healer with a 25-member pool [Fable, 7 De
 **Files:**
 - Create: `tools/advice-cost.ts`
 
-- [ ] **Step 1: Write the tool**
+- [x] **Step 1: Write the tool**
 
 ```ts
 // The combo trainer's cost (T1 Task 9 [Fable, 7 Dec 2026]): adviceFor's time per call, which the coach pays once per step and human.
@@ -1057,12 +1057,12 @@ function fight(playbook: Playbook, slot: string, cls?: string): { world: World; 
 ```
 If `addUnit` needs other fields (the typecheck says which), copy them from the source member as above.
 
-- [ ] **Step 2: Run it**
+- [x] **Step 2: Run it**
 
 Run: `node tools/advice-cost.ts`
 Expected: three lines. Write the numbers into the task's hand-off note and, in Task 11, into docs/GAPS.md if any p95 is over 1 ms (then the controller decides with Fable whether the coach must ask less often; do not change the coach here).
 
-- [ ] **Step 3: Hand to the controller** (message: `Combo trainer T1 Task 9: tools/advice-cost.ts`, with the three lines).
+- [x] **Step 3: Hand to the controller** (message: `Combo trainer T1 Task 9: tools/advice-cost.ts`, with the three lines).
 
 ---
 
