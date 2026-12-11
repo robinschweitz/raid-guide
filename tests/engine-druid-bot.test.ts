@@ -8,7 +8,7 @@ import { loadRotation } from "../src/engine/rotation.ts";
 import { ROTATIONS } from "../src/engine/rotations.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 
-const rotations = { ...ROTATIONS, "druid:healer": loadRotation(JSON.parse(readFileSync("server/rotations/resto-druid.json", "utf8"))) };
+const rotations = { ...ROTATIONS, "druid:healer": loadRotation(JSON.parse(readFileSync("tests/golden/server/rotations/resto-druid.json", "utf8"))) };
 
 for (const boss of ["marrowgar", "deathwhisper", "saurfang"]) {
   // 120 s, not 90 (S5a4, 5 Dec 2026): with the boss debuffs Judgements of the Just and Frost Fever slow the boss's swing (creature.ts

@@ -16,7 +16,7 @@ import { eventsOf } from "../src/engine/stream.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { Unit, World } from "../src/engine/types.ts";
 
-const DISC = loadRotation(JSON.parse(readFileSync("server/rotations/disc-priest.json", "utf8")));
+const DISC = loadRotation(JSON.parse(readFileSync("tests/golden/server/rotations/disc-priest.json", "utf8")));
 const rotations = { ...ROTATIONS, "priest:healer": DISC };
 const RENEWED_HOPE_BUFF = 63944, INSPIRATION = 15359, PWS = 48066;
 const FORTITUDE = 48162, SPIRIT = 48074, SHADOW_PROTECTION = 48170;

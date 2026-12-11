@@ -87,7 +87,7 @@ test("a cast spell the runner does not build is an error at load (cast.ts checkC
 });
 
 test("a refused rotation's error carries its problem as data: the code, the entry and the condition (0-based)", () => {
-  const base = JSON.parse(readFileSync("server/rotations/fire-mage.json", "utf8"));
+  const base = JSON.parse(readFileSync("tests/golden/server/rotations/fire-mage.json", "utf8"));
   const problem = (change: (r: any) => void) => {
     const r = structuredClone(base);
     change(r);
@@ -113,7 +113,7 @@ test("healthBelow (S2c1 Task 9): the caster's own health in percent", () => {
 });
 
 test("the Blood tank's rotation loads (server/rotations/blood-dk.json)", () => {
-  const r = loadRotation(JSON.parse(readFileSync("server/rotations/blood-dk.json", "utf8")));
+  const r = loadRotation(JSON.parse(readFileSync("tests/golden/server/rotations/blood-dk.json", "utf8")));
   assert.equal(r.spec, "deathknight:tank");
   assert.deepEqual(r.entries.filter((e) => e.off).map((e) => e.id), ["blood-strike", "death-and-decay", "blood-boil"]);
 });

@@ -63,7 +63,7 @@ test("its hit is rolled at an enemy although it is positive (SpellHitResult O l.
 });
 
 test("blood-dk.json: Death Coil only at full runic power without Rune Strike's window (Wowhead, Mabrito)", () => {
-  const raw = JSON.parse(readFileSync("server/rotations/blood-dk.json", "utf8"));
+  const raw = JSON.parse(readFileSync("tests/golden/server/rotations/blood-dk.json", "utf8"));
   const entry = loadRotation(raw).entries.find((e) => e.id === "death-coil")!;
   assert.equal(entry.spell, DEATH_COIL);
   const view = (rp: number, buffs: number[]) => ({ runicPower: rp, maxRunicPower: 1000, buffs: buffs.map((spell) => ({ spell, remains: 5000, stacks: 1 })) }) as unknown as CasterView;

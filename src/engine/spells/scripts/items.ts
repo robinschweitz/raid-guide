@@ -74,11 +74,14 @@ auraScripts["spell_item_death_choice"] = {
 };
 
 /**
- * The class lists of HandleProc (I l.5311–5323) that the runner's wearers need: CLASS_DEATH_KNIGHT's SPELL_STRENGTH_OF_THE_TAUNKA,
- * SPELL_AIM_OF_THE_IRON_DWARVES, SPELL_SPEED_OF_THE_VRYKUL (l.5319); CLASS_HUNTER's SPELL_AGILITY_OF_THE_VRYKUL, SPELL_AIM_OF_THE_IRON_DWARVES,
- * SPELL_POWER_OF_THE_TAUNKA (l.5316; S8a2 Task 16). The ids: the enum (I l.154–158).
+ * The class lists of HandleProc (I l.5311–5323), every class's (the warriors, 11 Dec 2026): Strength of the Taunka 71484, Agility of the
+ * Vrykul 71485, Power of the Taunka 71486, Aim of the Iron Dwarves 71491, Speed of the Vrykul 71492 (the enum, I l.154–158). The priest's,
+ * mage's and warlock's are empty: the proc casts nothing (l.5330–5331).
  */
-const DBW_LISTS: Readonly<Record<string, readonly number[]>> = { deathknight: [71484, 71491, 71492], hunter: [71485, 71491, 71486] };
+const DBW_LISTS: Readonly<Record<string, readonly number[]>> = {
+  warrior: [71484, 71491, 71492], paladin: [71484, 71491, 71492], hunter: [71485, 71491, 71486], rogue: [71485, 71492, 71486], priest: [],
+  deathknight: [71484, 71491, 71492], shaman: [71485, 71492, 71486], mage: [], warlock: [], druid: [71484, 71485, 71492],
+};
 // 71519 Deathbringer's Will (spell_item_deathbringers_will_normal, I l.5297–5341; spell_script_names base l.2516, final SP 2026_02_18_01
 // l.490; spell_proc 71519 base l.893, deleted SP 2026_02_18_01 l.29, final l.252: phase HIT, cooldown 105 s). OnEffectProc on effect 0
 // (DUMMY): PreventDefaultAction; SelectRandomContainerElement of the actor's class list (l.5333: urand, one draw from the actor's stream,
@@ -96,8 +99,50 @@ auraScripts["spell_item_deathbringers_will_normal"] = {
       const actor = c.ev.actor;
       const list = DBW_LISTS[actor.cls ?? ""];
       if (!list) throw new Error(`aura ${c.spell}: Deathbringer's Will's list for ${actor.cls} (I l.5311–5323) is not built`);
+      if (list.length === 0) return "prevent";
       castTriggered(c.world, actor, actor, pick(unitRng(c.world, actor), list), c.ev.at, { triggeredBy: c.spell, byAura: { holder: c.holder, held: c.held, effect: 0 } });
       return "prevent";
     },
   },
+};
+
+// 71406 / 71545 Tiny Abomination in a Jar's Anger Capacitor (spell_item_tiny_abomination_in_a_jar, IT l.5860–5899; the Retribution Paladin,
+// 11 Dec 2026): OnEffectProc of effect 0 (DUMMY; l.5869–5887): the actor casts Mote of Anger 71432 (no target, triggered by that aura
+// effect); at 8 stacks they go and Manifest Anger, the main hand's 71433 at the action target, or with an off-hand weapon and roll_chance_i(50)
+// the off hand's 71434 (not built: an error); PreventDefaultAction. AfterEffectRemove of effect 0 (l.5889–5892) removes the motes.
+const MOTE_OF_ANGER = 71432, MANIFEST_ANGER_MAIN_HAND = 71433;
+auraScripts["spell_item_tiny_abomination_in_a_jar"] = {
+  effectProc: {
+    0: (c) => {
+      const actor = c.ev.actor;
+      castTriggered(c.world, actor, null, MOTE_OF_ANGER, c.ev.at, { triggeredBy: c.spell });
+      const motes = actor.auras.find((a) => a.spell === MOTE_OF_ANGER);
+      if (!motes || (motes.stacks ?? 1) < 8) return "prevent";
+      for (const a of actor.auras.filter((x) => x.spell === MOTE_OF_ANGER)) removeAuraEntry(c.world, actor, a, "default", c.ev.at);
+      if (actor.sheet?.offHand) throw new Error(`${actor.name}: Manifest Anger's off-hand roll (IT l.5882–5884) is not built`);
+      castTriggered(c.world, actor, c.ev.target, MANIFEST_ANGER_MAIN_HAND, c.ev.at, { triggeredBy: c.spell });
+      return "prevent";
+    },
+  },
+  afterRemove: { 0: (world, holder, _aura, _mode, at) => {
+    for (const a of holder.auras.filter((x) => x.spell === MOTE_OF_ANGER)) removeAuraEntry(world, holder, a, "default", at);
+  } },
+  prevents: [0],
+  casts: SCRIPT_CASTS.spell_item_tiny_abomination_in_a_jar,
+};
+
+// 60510 Soul Preserver (spell_item_soul_preserver, spell_item.cpp l.4677–4721): OnEffectProc of effect 0 (PROC_TRIGGER_SPELL), the default
+// prevented: the actor casts his class's at himself (druid 60512, paladin 60513, priest 60514, shaman 60515), triggered; another class none.
+const SOUL_PRESERVER: Readonly<Record<string, number>> = { druid: 60512, paladin: 60513, priest: 60514, shaman: 60515 };
+spellScripts["spell_item_soul_preserver"] = { casts: SCRIPT_CASTS.spell_item_soul_preserver };
+auraScripts["spell_item_soul_preserver"] = {
+  effectProc: {
+    0: ({ world, ev }) => {
+      const id = ev.actor.cls ? SOUL_PRESERVER[ev.actor.cls] : undefined;
+      if (id !== undefined) castTriggered(world, ev.actor, ev.actor, id, ev.at);
+      return "prevent";
+    },
+  },
+  prevents: [0],
+  casts: SCRIPT_CASTS.spell_item_soul_preserver,
 };

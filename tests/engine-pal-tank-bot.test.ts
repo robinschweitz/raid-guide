@@ -18,7 +18,7 @@ import { eventsOf } from "../src/engine/stream.ts";
 import { sheetOf } from "../src/engine/character/sheet.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 
-const PROT = loadRotation(JSON.parse(readFileSync("server/rotations/prot-paladin.json", "utf8")));
+const PROT = loadRotation(JSON.parse(readFileSync("tests/golden/server/rotations/prot-paladin.json", "utf8")));
 const HAND_OF_RECKONING = 62124, RIGHTEOUS_DEFENSE = 31789, DIVINE_PROTECTION = 498;
 
 function friendUnderAttack() {

@@ -91,6 +91,8 @@ export interface ProcEvent {
   heal?: number;
   /** HealInfo::GetEffectiveHeal of a heal's event: the gain, set by Unit::HealBySpell (U l.8178–8179); absent where not given. */
   gain?: number;
+  /** HealInfo::GetHealBeforeTakenMods of a spell heal's event (S l.2836–2846; Beacon of Light). */
+  healBeforeTaken?: number;
   at: number;
 }
 
@@ -189,6 +191,15 @@ export function candidatesOf(world: World, holder: Unit, heldOnly = false): Cand
  *   picked silently.
  * Every script of the aura must be built (requireScript), with proc hooks or not.
  */
+/**
+ * Script pairs whose hooks of one kind both prevent the default but whose order cannot be seen (sorted names joined by "+"):
+ * - Improved Shadowform's 47570 (spell_script_names -47569 spell_pri_imp_shadowform and 47570 spell_pri_improved_shadowform; the Shadow
+ *   Priest, 11 Dec 2026): in OnEffectProc only spell_pri_imp_shadowform draws (its roll_chance_i, PRI l.1205), and both only call
+ *   RemoveMovementImpairingAuras(true) (PRI l.1153, l.1206), which a second call finds nothing for: the same draws, removals and events
+ *   in either order.
+ */
+const ORDER_FREE_PREVENTS: ReadonlySet<string> = new Set(["spell_pri_imp_shadowform+spell_pri_improved_shadowform"]);
+
 function runProcScripts(world: World, c: Candidate, ev: ProcEvent, kind: "check" | "proc" | number): boolean {
   const hooks: (readonly [string, (call: ProcCall) => unknown])[] = [];
   for (const name of scriptNamesOf(c.spell)) {
@@ -208,7 +219,7 @@ function runProcScripts(world: World, c: Candidate, ev: ProcEvent, kind: "check"
     if (kind === "check") { if (!out) pass = false; }
     else if (out === "prevent") prevented++;
   }
-  if (drew > 1 || prevented > 1)
+  if (drew > 1 || (prevented > 1 && !ORDER_FREE_PREVENTS.has(hooks.map(([n]) => n).sort().join("+"))))
     throw new Error(`aura ${c.spell}: ${drew > 1 ? "two of its scripts draw" : "two of its scripts prevent the default"} in one hook (${hooks.map(([n]) => n).join(", ")}); the order of one aura's scripts (an unordered query on the server) is not built [I]`);
   return kind === "check" ? pass : prevented > 0;
 }
@@ -238,10 +249,18 @@ function callOf(world: World, c: Candidate, ev: ProcEvent): ProcCall {
 }
 
 /**
- * The aura types whose case in AuraEffect::CheckEffectProc (SAE l.1220–1302) is not built: TRANSFORM 56, mechanic immunities and resistances,
- * spell magnet and spell reflection. The crowd controls 5, 7, 12, 26 are built (charmed runners Task 8: checkEffectProc, breakableProc).
+ * The aura types whose case in AuraEffect::CheckEffectProc (SAE l.1220–1302) is not built: TRANSFORM 56, spell magnet and spell reflection.
+ * The crowd controls 5, 7, 12, 26 are built (charmed runners Task 8: checkEffectProc, breakableProc), the mechanic immunity 77 and
+ * resistance 117 too (the warriors, 11 Dec 2026).
  */
-const CHECK_NOT_BUILT: ReadonlySet<number> = new Set([56, 77, 117, 96, 74]);
+const CHECK_NOT_BUILT: ReadonlySet<number> = new Set([56, 96, 74]);
+/** SpellInfo::GetAllEffectsMechanicMask (SI l.1926–1935): the spell's Mechanic and each effect's, as bits (a mechanic of 0 adds nothing). */
+function allEffectsMechanicMask(spell: SpellInfo): bigint {
+  let mask = 0n;
+  if (spell.mechanic) mask |= 1n << BigInt(spell.mechanic);
+  for (const e of spell.effects) if (e.mechanic) mask |= 1n << BigInt(e.mechanic);
+  return mask;
+}
 /**
  * The aura types whose own AuraEffect::HandleProc branch (SAE l.1316–1335) is not built: breakable crowd control, the raid proc from
  * charges 223. PROC_TRIGGER_DAMAGE 43 is built (S6a Task 5, defaultProc), RAID_PROC_FROM_CHARGE_WITH_VALUE 225 too (S7a2 Task 2).
@@ -278,6 +297,8 @@ function checkEffectProc(c: Candidate, e: EffectData, ev: ProcEvent): boolean {
     // As the code reads (SAE l.1260–1266): it needs both a flat and a percentage cost.
     case AURA.MOD_POWER_COST_SCHOOL: case AURA.MOD_POWER_COST_SCHOOL_PCT: return !!ev.spell && (ev.school & e.misc) !== 0 && !!ev.spell.cast.manaCost && !!ev.spell.cast.manaCostPct;
     case AURA.MOD_DAMAGE_FROM_CASTER: return c.held?.source === ev.actor.id;
+    // MECHANIC_IMMUNITY and MOD_MECHANIC_RESISTANCE (SAE l.1242–1247): the event's spell holds the aura's mechanic (its misc).
+    case 77: case 117: return !!ev.spell && (allEffectsMechanicMask(ev.spell) & (1n << BigInt(e.misc))) !== 0n;
     // The crowd controls (SAE l.1223–1240): an event with damage; the aura's own spell's damage at its apply (its duration still the
     // maximum: "called from spellcast") breaks nothing.
     case 5: case AURA.MOD_FEAR: case 12: case 26: {
@@ -601,12 +622,32 @@ function trigger(world: World, mask: number, c: Candidate, ev: ProcEvent): void 
 
 /** Unit::TriggerAurasProcOnEvent (U l.12574–12637): the actor's auras, then the action target's. */
 function raise(world: World, actorEv: ProcEvent, targetEv: ProcEvent | null, actorSide = true, opts: { heldOnly?: boolean } = {}): void {
+  if (targetEv?.target) reactives(targetEv.target, targetEv);
   const mine = actorSide ? prepare(world, actorEv.actor, actorEv) : [];
   const theirs = targetEv && targetEv.typeMask && targetEv.target ? prepare(world, targetEv.target, targetEv, opts.heldOnly) : [];
   // A triggered spell's event: its holders cannot proc while they trigger (IsProcDisabled, U l.12612–12615).
   const disable = actorEv.cast?.triggered === true;
   withCantProc(actorEv.actor, disable, () => { for (const [mask, c] of mine) trigger(world, mask, c, actorEv); });
   if (theirs.length) withCantProc(targetEv!.target!, disable, () => { for (const [mask, c] of theirs) trigger(world, mask, c, targetEv!); });
+}
+
+/** MELEE_BASED_TRIGGER_MASK (SpellMgr.h l.187–194): the melee and ranged auto attacks and the melee and ranged damage-class spells. */
+const MELEE_BASED = P.DONE_MELEE_AUTO_ATTACK | P.TAKEN_MELEE_AUTO_ATTACK | P.DONE_SPELL_MELEE_DMG_CLASS | P.TAKEN_SPELL_MELEE_DMG_CLASS
+  | P.DONE_RANGED_AUTO_ATTACK | P.TAKEN_RANGED_AUTO_ATTACK | P.DONE_SPELL_RANGED_DMG_CLASS | P.TAKEN_SPELL_RANGED_DMG_CLASS;
+
+/**
+ * Unit::ProcSkillsAndReactives' victim side (U l.12442–12505), from ProcSkillsAndAuras (l.6598) before the auras: at a melee-based hit in
+ * the HIT phase, a dodge (not for a rogue: Riposte), a parry (not for a hunter: AURA_STATE_HUNTER_PARRY, not built) or a block sets
+ * AURA_STATE_DEFENSE for REACTIVE_TIMER_START (CasterState.defenseUntil). Only runner units keep it (casterState). The attacker's side
+ * (Overpower's REACTIVE_OVERPOWER, a warrior's combo points on a dodge, l.12506–12530) and the skill updates are not built: no kit reads
+ * them (Overpower is not in the warriors' kits).
+ */
+function reactives(victim: Unit, ev: ProcEvent): void {
+  if (!(ev.typeMask & MELEE_BASED) || ev.phase !== PHASE.HIT) return;
+  const state = casterState(victim);
+  if (!state) return;
+  const defense = (ev.hitMask & HIT.DODGE && victim.cls !== "rogue") || (ev.hitMask & HIT.PARRY && victim.cls !== "hunter") || (ev.hitMask & HIT.BLOCK);
+  if (defense) state.defenseUntil = ev.at + 5000;
 }
 
 /**
@@ -941,6 +982,103 @@ export function canMeet(entry: ProcEntry, flags: number, spells: readonly SpellI
  * Tasks that add spells check them and add them here.
  */
 export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 51514, 6215, 2094, 41425, 73261, 32409, 42926, 42931, 42897, 36032, 10278, 10890, 53308, 48076, 48461, 48127, 48158, 48463, 48135, 48125, 48078, 10308, 10955, 10326, 42833, 42891, 42859, 42873, 55360, 55362, 12536, 48108, 22959, 29077, 44450, 67545, 70753, 71601, 71600, 71605, 12654, 12051, 49930, 48982,
+  47809, 47813, 47864, // Shadow Bolt, Corruption and Curse of Agony: damage at TARGET_UNIT_TARGET_ENEMY.
+  47843, 31117, 57946, 31818, // Unstable Affliction and its backlash; Life Tap and its mana gain on self.
+  70840, // Devious Minds: damage bonus on self (warlock T10 four-piece).
+  59164, 48210, // Haunt at the enemy and its return heal.
+  47855, // Drain Soul's channel on the enemy.
+  47422, // Everlasting Affliction refreshes the caster's own Corruption on the enemy.
+  17941, 63106, 63321, // Shadow Trance, Siphon Life's heal, and the Life Tap glyph buff (self).
+  47893, // Fel Armor, all three effects on self.
+  47878, 47884, // Create Healthstone (SCRIPT_EFFECT) and Create Soulstone (CREATE_ITEM) at the caster: no harmful effect, positive.
+  47875, 47883, // The Fel Healthstone's heal on self; the Demonic Soulstone's DUMMY aura and SCRIPT_EFFECT at a raid member.
+  48018, 48020, 62388, // Demonic Circle: the summon's PERIODIC_DUMMY on self and its object at the caster (18); the teleport's snare immunity on
+  // self; the cast permission's DUMMY on self. No harmful effect: positive.
+  // The Elemental Shaman: Lightning Bolt, Chain Lightning, Flame Shock (damage and its DoT), Lava Burst, Earth Shock (MOD_MELEE_HASTE and damage),
+  // Frost Shock (snare and damage), Wind Shear (interrupt and threat), Purge (a dispel at the enemy 6), Lightning Shield's damage 49279 and
+  // Lightning Overload's copies 45284 and 45297: all at enemies, harmful.
+  49238, 49271, 49233, 60043, 49231, 49236, 57994, 8012, 49279, 45284, 45297,
+  // Elemental Mastery and its haste 64701, Water Shield and its mana 57961, Lightning Shield, Lava Flows' haste ranks: on self (1), positive.
+  16166, 64701, 57960, 57961, 49281, 64694, 65263, 65264,
+  // Clearcasting 16246 (Elemental Focus): a cost mod of −40 (SPELLMOD_COST with a negative amount is positive, SI l.3214–3215) and
+  // MOD_DAMAGE_PERCENT_DONE on self: positive.
+  16246,
+  // The Shaman T10 Elemental relic's 71199 (Furious, MOD_RATING on self): positive.
+  71199,
+  // The Restoration Shaman (11 Dec 2026), each read in Spell.dbc: Riptide 61301 (HEAL and PERIODIC_HEAL at 21), Chain Heal 55459 (HEAL at 45),
+  // Healing Wave 49273 and Lesser Healing Wave 49276 (HEAL at 21), Earth Shield 49284 (DUMMY and MOD_MECHANIC_DURATION_MOD at 21) and its
+  // heal 379 (at 1), Nature's Swiftness 16188 (ADD_PCT_MODIFIER at 1), Tidal Force 55198 and 55166 (DUMMY, MOD_SPELL_CRIT_CHANCE at 1),
+  // Cleanse Spirit 51886 (DISPEL at 21), Ancestral Fortitude 16237 (MOD_DAMAGE_PERCENT_TAKEN below 0 at 21), Ancestral Awakening's search
+  // 52759 (DUMMY at 56) and heal 52752 (at 21), Tidal Waves 53390 (spell mods at 1), the T10 4P's HoT 70809 (PERIODIC_HEAL at 21), the T10
+  // 2P's Rapid Currents 70806 (MOD_MELEE_HASTE at 1), Spiritual Trance 67388 (a trinket's MOD_DAMAGE_DONE and MOD_HEALING_DONE at 1): positive.
+  67388, 70806, 70809, 53390, 52752, 52759, 16237, 51886, 55166, 55198, 16188, 379, 49284, 49276, 49273, 55459, 61301,
+  // The warriors (11 Dec 2026), by _IsPositiveEffect's targets (SI l.3274–3295: only the enemy targets 6, 2, 15, 16, 24, 54, 104, 28, 53 are
+  // negative): harmful at the enemy 6 or the caster's area 22/15 or the cone 104: Bloodthirst 23881, Whirlwind 1680 and its off hand 44949,
+  // Slam 47475/50783, Heroic Strike 47450, Cleave 47520, Execute 47471/20647, Deep Wounds 12868/12721, Sunder Armor 7386/58567, Pummel 6552,
+  // Shield Slam 47488, Revenge 57823, Devastate 47498, Thunder Clap 47502, Shockwave 46968, Concussion Blow 12809, Taunt 355, Demoralizing
+  // Shout 47437, Shield Bash 72, Dazed 29703, Damage Shield's 59653. Helpful on the caster 1 or the raid 56 (Battle Shout 47436, Spell
+  // Reflection 23920 and the rest): Bloodthirst's heal 23885/23880, Bloodrage 2687/29131, Berserker Rage 18499/23690, Recklessness 1719, Death
+  // Wish 12292, Heroic Fury 60970, Berserk 59620, Flurry 12970, Unbridled Wrath 12964, Slam! 46916, Glyph of Heroic Strike 58362, Blood
+  // Drinker 70855, the T10 2P/4P 70849, 71072, 52437 and 71069, Shield Block 2565, Shield Wall 871, Last Stand 12975/12976, Shield
+  // Specialization 23602, Enrage 57516, Sword and Board 50227, Glyph of Blocking 58374, the T10 Protection 4P's Stoicism 70845. No
+  // spell_custom_attr row for any (checked 11 Dec 2026).
+  // The Combat Rogue (11 Dec 2026), each read in Spell.dbc: harmful at the enemy 6: Sinister Strike 48638 (weapon damage and the combo
+  // point), Eviscerate 48668, Rupture 48672, Expose Armor 8647, Kidney Shot 8643 (their combo-point clear DUMMY on self 1 is not
+  // harmful), Kick 1766, Blade Flurry's copy 22482, Blade Twisting's daze 51585, Feint 48659 (its negative threat at 6), the combo points
+  // of Ruthlessness 14157 and the T10 4P's Mayhem 70802 (ADD_COMBO_POINTS at 6: SI l.3274–3295 negative by the target). Helpful on self
+  // 1: Slice and Dice 6774 (and spell_custom_attr 0x06000000, CU_POSITIVE_EFF0|EFF1), Adrenaline Rush 13750, Blade Flurry 13877,
+  // Evasion 26669, Cloak of Shadows 31224 and its immunity 35729, Sprint 11305, Combat Potency's energy 35548, Prey on the Weak 58670.
+  // No other spell_custom_attr row (checked 11 Dec 2026).
+  58670, 70802, 35548, 51585, 14157, 8643, 11305, 35729, 31224, 26669, 48659, 22482, 13877, 13750, 1766, 8647, 48672, 6774, 48668, 48638,
+  // The Retribution and Holy Paladins (11 Dec 2026), by _IsPositiveEffect's targets (SI l.3274–3295). Harmful: Crusader Strike 35395,
+  // Divine Storm 53385 (its weapon damage at the caster's area 22/15), Righteous Vengeance's DoT 61840, Holy Shock 48825 and its damage
+  // 48823, the Tiny Abomination's Manifest Anger 71433 and the Anger Capacitor's 18350. Helpful on the caster 1, a friend 21, the raid 56/57
+  // or an ally area 63: Divine Storm's heal 54171/54172, Avenging Wrath 31884 and Sanctified Wrath 57318, Divine Shield 642, Flash of Light
+  // 48785 and Sheath of Light's HoT 54203, Judgements of the Wise 31930 and Replenishment 57669, The Art of War 59578, Vengeance 20053, the
+  // motes 71432, 70769 (the Libram's Divine Storm reset), 71187 (the Ret T10 2P); Holy Light 48782, Holy Shock's heal
+  // 48821, Beacon of Light 53563 and Light's Beacon 53651, the beacon's copies 53652/53653/53654, Divine Favor 20216, Divine Illumination
+  // 31842, Seal of Wisdom 20166 and its mana 20168, Cleanse 4987, Hand of Sacrifice 6940, Hand of Freedom 1044, Illumination 20272,
+  // Improved Lay on Hands' armour 20236, Light's Grace 31834, Judgements of the Pure 54153, Infusion of Light 54149 and its Flash of Light
+  // HoT 66922, the Glyph of Holy Light's area heal 54968, Holiness 70757 (the T10 Holy 4P), Soul Preserver's Healing Trance 60512–60515.
+  // No spell_custom_attr row for any (checked 11 Dec 2026).
+  20168, 60515, 60514, 60513, 60512, 70757, 54968, 66922, 54149, 54153, 31834, 20236, 20272, 1044, 6940, 4987, 20166, 31842, 20216, 53654,
+  53653, 53652, 53651, 53563, 48821, 48823, 48825, 48782, 71187, 71433, 71432, 18350, 70769, 61840, 54203, 57669, 31930, 59578, 20053, 48785,
+  642, 57318, 31884, 54172, 54171, 53385, 35395,
+  // The Shadow Priest's (the manual starter, 11 Dec 2026; tests/training-shadow-priest.test.ts): at the enemy Vampiric Touch 48160 and its
+  // backfire 64085, Devouring Plague 48300 and Improved Devouring Plague's 63675, Mind Flay 48156 and its 58381, Mind Sear 53023 and its 53022,
+  // Pain and Suffering 47948, Misery 33196–33198; at the priest Vampiric Embrace 15286 and its heal 15290 (the party too), Dispersion 47585,
+  // Fade 586, Spirit Tap 15271, Improved Spirit Tap 59000, Shadowy Insight 61792, Improved Devouring Plague's heal 75999. Their spell_custom_attr
+  // rows (read 11 Dec 2026): Dispersion's CU_POSITIVE_EFF0 and _EFF2 and Mind Flay 58381's CU_NEGATIVE_EFF0 give the answers above; 63675's
+  // CU_NO_POSITIVE_TAKEN_BONUS is damage.ts damageTaken's.
+  75999, 63675, 58381, 61792, 47948, 33198, 33197, 33196, 59000, 15271, 586, 47585, 15290, 15286, 53022, 53023, 48156, 48300, 64085, 48160,
+  // The Balance Druid's (manual starter, 11 Dec 2026; probed and checked by hand): Starfire 48465, Insect Swarm 48468, Starfall 53201 and its
+  // dummy 53198, star 53195 and splash 53190, the Eclipses 48517 and 48518, the Glyph of Starfire's 54846, Moonkin Form's 53506, Languish
+  // 71023 (T10 4P), Vicious 71177 (the premade's relic), Omen of Doom 70721 (T10 2P). No spell_custom_attr row for any (read 11 Dec 2026).
+  70721, 71177, 71023, 53506, 54846, 48518, 48517, 53190, 53195, 53198, 53201, 48468, 48465,
+  // The Enhancement Shaman's (manual starter, 11 Dec 2026; probed and checked by hand): Stormstrike 17364 and its strikes 32175, 32176, Lava Lash
+  // 60103, Shamanistic Rage 30823 and its energize 30824, Windfury Attack 25504 and 33750, Flametongue
+  // Attack 10444, Maelstrom Weapon 53817 and Maelstrom Power 70831 (T10 4P), Elemental Rage 70829 (T10 2P), Improved Stormstrike 63375, Flurry
+  // 16280, Elemental Devastation 29178. No spell_custom_attr row for any (read 11 Dec 2026).
+  10444, 33750, 25504, 70829, 70831, 53817, 63375, 16280, 29178, 30824, 30823, 60103, 32176, 32175, 17364,
+  // The Feral Druid's (cat form, manual starter, 11 Dec 2026; probed and checked by hand): Mangle (Cat) 48566 (its MOD_MECHANIC_DAMAGE_TAKEN_PERCENT
+  // on the target), Shred 48572, Rake 48574, Rip 49800, Ferocious Bite 48577, Savage Roar 52610 and its buff 62071, Tiger's Fury 50213 and King
+  // of the Jungle's energize 51178, Berserk 50334, Faerie Fire (Feral) 16857, Swipe (Cat) 62078, Claw 48570, Maim 49802, Primal Fury 16953,
+  // Improved Leader of the Pack's heal 34299 and mana 68285, the Agile proc 71175. spell_custom_attr: Shred's REQ_CASTER_BEHIND_TARGET only
+  // (castable.ts), no positivity row (read 11 Dec 2026).
+  71175, 68285, 34299, 16953, 49802, 48570, 62078, 16857, 50334, 51178, 50213, 62071, 52610, 48577, 49800, 48574, 48572, 48566,
+  // The Feral Druid as a bear (manual starter, 11 Dec 2026; probed and checked by hand): Mangle (Bear) 48564, Lacerate 48568, Maul 48480,
+  // Swipe (Bear) 48562, Demoralizing Roar 48560, Growl 6795, Challenging Roar 5209, Enrage 5229 and its 51185 and 70725, Frenzied
+  // Regeneration 22842 and its heal 22845, Survival Instincts 61336 and its health 50322, the procs Lightning Speed 28093, Natural Reaction
+  // 59072, Infected Wounds 58181, Primal Fury 16959, Savage Defense 62600 and its absorb 62606. spell_custom_attr: no row (read 11 Dec 2026).
+  16959, 58181, 59072, 28093, 50322, 61336, 22845, 22842, 70725, 51185, 5229, 5209, 6795, 48560, 48562, 48480, 48568, 48564, 62606, 62600,
+  70845, 58374, 59653, 50227, 57516, 23602, 23920, 29703, 72, 47437, 12976, 12975, 871, 355, 2565, 12809, 46968, 47502, 47498, 57823, 47488,
+  52437, 71069, 71072, 70849, 12964, 58567, 7386, 70855, 23880, 58362, 46916, 12970, 23690, 12721, 12868, 59620, 60970, 29131, 2687, 6552,
+  47436, 12292, 1719, 18499, 20647, 47471, 47520, 47450, 50783, 47475, 44949, 1680, 23885, 23881,
+  54053, 19647, 24259, 54425, // The Felhunter's Shadow Bite (SCHOOL_DAMAGE at the enemy 6), Spell Lock (INTERRUPT_CAST and its trigger at 6) and its
+  // silence 24259 (at 6): harmful. Improved Felhunter's ENERGIZE_PCT on itself (1): positive.
+  47836, 47834, 37826, // Seed, its damage to enemies at the destination, and the holder's visual.
+  47865, 11719, 50511, 47891, 29858, 32835, // Three curses, Shadow Ward and Soulshatter.
+  32391, 64371, // Shadow Embrace's debuff at the enemy (6); Eradication's haste on the caster (1).
   49921, 49909, 55078, 55095, 58578, 55262, 49924, 45470, 49941, 65658, 49938, 52212,
   56815, 56222, 56817, 71229, 55233, 48792, 48263, 61261, 64859, 47528, 45529, 47804, 70654, 47568, 50842, 43044, 71575, 49895, 47632,
   48378, 48441, 48443, 48451, 33778, 64372, 18562, 29166, 50464, 53251, 48447, 48445, 17116, 22812, 50411, 2782, 16870, 16886, 48504, 48503, 48542, 48543, 70691, 71184, 71610, 67696, 55382,
@@ -1096,7 +1234,8 @@ const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52
  * and TARGET_UNIT_MASTER 27 (S8a2 Task 7: the wolf's Call of the Wild, Furious Howl and Culling the Herd's 70893); TARGET_UNIT_PET 5 (S8a2
  * Task 9: Kill Command's 58914).
  */
-const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 5, 18, 20, 21, 22, 27, 29, 30, 31, 34, 37, 57, 63, 76, 87]);
+// TARGET_UNIT_CASTER_AREA_RAID 56 (the warriors, 11 Dec 2026: Battle Shout 47436; Ancestral Awakening 52759 was read as harmful before it).
+const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 5, 18, 20, 21, 22, 27, 29, 30, 31, 34, 37, 56, 57, 63, 76, 87]);
 
 /**
  * SpellInfo::IsPositive for a checked spell: positive when every effect's targets are ally targets (ALLY_TARGETS), or one of
@@ -1185,7 +1324,7 @@ export function procFinish(world: World, caster: Unit, spell: SpellInfo, ctx: Ca
  * roll's (cast.ts HitResult); `blocked`: the points a block took off; `absorbed`: the points an absorb took.
  */
 export function procHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext,
-  r: { damage: number; crit: boolean; miss: boolean; launched?: number; result?: string; blocked?: number; absorbed?: number; heal?: number; gain?: number }, at: number): void {
+  r: { damage: number; crit: boolean; miss: boolean; launched?: number; result?: string; blocked?: number; absorbed?: number; heal?: number; gain?: number; beforeTaken?: number }, at: number): void {
   if (hasAttr(spell, ATTR.SUPPRESS_CASTER_PROCS) || !canProc(target)) return;
   if (r.heal !== undefined) {
     // A heal (S l.2827–2878): positive (m_healing > 0, S l.2778–2780); the HealInfo's hit mask CRITICAL or NORMAL, with
@@ -1193,14 +1332,15 @@ export function procHit(world: World, caster: Unit, target: Unit, spell: SpellIn
     // the overheal: U l.6613–6614), no damage info, no TAKEN_DAMAGE.
     const [done, taken] = classFlags(spell, true);
     const base = { actor: caster, target, spellTypeMask: r.heal > 0 ? TYPE.HEAL : TYPE.NO_DMG_HEAL, phase: PHASE.HIT,
-      hitMask: (r.crit ? HIT.CRITICAL : HIT.NORMAL) | (r.gain ? HIT.NO_OVERHEAL : 0), spell, school: spell.school, cast: ctx, damage: null, heal: r.heal, ...(r.gain !== undefined ? { gain: r.gain } : {}), at };
+      hitMask: (r.crit ? HIT.CRITICAL : HIT.NORMAL) | (r.gain ? HIT.NO_OVERHEAL : 0), spell, school: spell.school, cast: ctx, damage: null, heal: r.heal, ...(r.gain !== undefined ? { gain: r.gain } : {}), ...(r.beforeTaken !== undefined ? { healBeforeTaken: r.beforeTaken } : {}), at };
     raise(world, { ...base, typeMask: done }, { ...base, typeMask: taken });
     return;
   }
   const struck = !r.miss && (r.launched ?? r.damage) > 0;
   const [done, taken] = classFlags(spell, !struck && isPositiveSpell(spell));
   const base = { actor: caster, target, spellTypeMask: r.damage > 0 ? TYPE.DAMAGE : TYPE.NO_DMG_HEAL, phase: PHASE.HIT,
-    hitMask: (r.miss ? (r.result === "dodge" ? HIT.DODGE : r.result === "parry" ? HIT.PARRY : r.result === "immune" ? HIT.IMMUNE : HIT.MISS) : struck && r.crit ? HIT.CRITICAL : HIT.NORMAL) | (r.blocked ? HIT.BLOCK : 0)
+    // SPELL_MISS_BLOCK gives PROC_HIT_BLOCK (DamageInfo U l.219–221).
+    hitMask: (r.miss ? (r.result === "dodge" ? HIT.DODGE : r.result === "parry" ? HIT.PARRY : r.result === "block" ? HIT.BLOCK : r.result === "immune" ? HIT.IMMUNE : HIT.MISS) : struck && r.crit ? HIT.CRITICAL : HIT.NORMAL) | (r.blocked ? HIT.BLOCK : 0)
       | (r.absorbed ? HIT.ABSORB : 0),
     spell, school: spell.school, cast: ctx, damage: r.miss ? 0 : r.damage, at };
   raise(world, { ...base, typeMask: done }, { ...base, typeMask: taken | (struck ? P.TAKEN_DAMAGE : 0) });

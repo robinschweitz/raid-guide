@@ -13,7 +13,7 @@ import {
   setProfile, setTarget, specSpells, toggleEntry, withForm, type FormKind,
 } from "../src/tactics/rotationEdit.ts";
 
-const base = JSON.parse(readFileSync("server/rotations/fire-mage.json", "utf8")) as Rotation;
+const base = JSON.parse(readFileSync("tests/golden/server/rotations/fire-mage.json", "utf8")) as Rotation;
 const spells = specSpells("mage:ranged");
 
 test("the casts are the kit's named spells; the subjects every name, the auras the rotation reads first", () => {
@@ -38,7 +38,7 @@ test("the kind health (S2c1 Task 9) maps to and from { healthBelow: n }, startin
   assert.deepEqual(formOf({ healthBelow: 40 }), { kind: "health", subject: null, compare: "below", value: 40 });
   assert.deepEqual(condOf({ kind: "health", subject: null, compare: "below", value: 40 }), { healthBelow: 40 });
   assert.deepEqual(withForm(formOf({ manaBelow: 35 }), { kind: "health" }, spells), { kind: "health", subject: null, compare: "below", value: 50 });
-  const blood = JSON.parse(readFileSync("server/rotations/blood-dk.json", "utf8")) as Rotation;
+  const blood = JSON.parse(readFileSync("tests/golden/server/rotations/blood-dk.json", "utf8")) as Rotation;
   for (const entry of blood.entries) for (const c of entry.when ?? []) assert.deepEqual(condOf(formOf(c)), c);
   assert.equal(checkRotation(blood).ok, true);
 });
@@ -161,7 +161,7 @@ test("a druid draft takes every new kind and comparison from its defaults; an em
 });
 
 test("the druid's rotation (S3c1 Task 7) reads into the form and back unchanged, and checks as valid", () => {
-  const druid = JSON.parse(readFileSync("server/rotations/resto-druid.json", "utf8")) as Rotation;
+  const druid = JSON.parse(readFileSync("tests/golden/server/rotations/resto-druid.json", "utf8")) as Rotation;
   for (const entry of druid.entries) for (const c of entry.when ?? []) assert.deepEqual(condOf(formOf(c)), c);
   assert.equal(checkRotation(druid).ok, true);
 });
@@ -194,7 +194,7 @@ test("the targetInMeleeRange kind maps to and from { targetInMeleeRange }; no su
 });
 
 test("the paladin's rotation reads into the form and back unchanged, and checks as valid", () => {
-  const pal = JSON.parse(readFileSync("server/rotations/prot-paladin.json", "utf8")) as Rotation;
+  const pal = JSON.parse(readFileSync("tests/golden/server/rotations/prot-paladin.json", "utf8")) as Rotation;
   for (const entry of pal.entries) for (const c of entry.when ?? []) assert.deepEqual(condOf(formOf(c)), c);
   assert.equal(checkRotation(pal).ok, true);
 });

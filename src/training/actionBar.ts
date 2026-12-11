@@ -3,15 +3,19 @@
 // look from the caster's view (spells/view.ts casterView, the same view the bots decide over) at the target the press would take, and
 // the client's error text for a refused press. Pure: the HUD (Hud.ts) draws it, the tests read it.
 
+import { casterState } from "../engine/spells/state.ts";
 import type { Unit, World } from "../engine/types.ts";
 import { casterView, type CasterPart, type CasterView } from "../engine/spells/view.ts";
 import type { CastRefusal } from "../engine/spells/castable.ts";
 import { clientCastTarget, clientRangeRefusal, type ClientRefusal } from "../engine/clientInput.ts";
-import { providerDebuffSpells, spellInfo, type SpellInfo } from "../engine/spells/data.ts";
+import { carriedItem, providerDebuffSpells, spellInfo, type SpellInfo } from "../engine/spells/data.ts";
 import { spellScriptsOf } from "../engine/spells/scriptCalls.ts";
 import { spellsNamed } from "../engine/names.ts";
 import type { BossModule } from "../engine/boss.ts";
 import { hintSpells } from "./adviceWords.ts";
+import { KITS, RAID_CARRY } from "../engine/character/specs.ts";
+import { castItemOf, itemCount } from "../engine/spells/items.ts";
+import { petOf } from "../engine/pet.ts";
 
 /**
  * An aura the raid frames show for a spec (S7c2): the human's own, or any caster's with `anyCaster` (Weakened Soul: another priest's
@@ -23,7 +27,15 @@ export interface RaidAura { spell: number; anyCaster?: true }
  * A human spec's bar: its spells (the first BAR_KEYS.length on the keys, the rest clicked), the auras its frames show, and (S7c2) the
  * auras its raid frames show, in their order (raidFrames.ts raidAuras).
  */
-export interface ActionBar { spells: readonly number[]; auras: readonly number[]; raid?: readonly RaidAura[] }
+/** `pet`: the bar's spells the pet casts (the pet bar's buttons, CMSG_PET_ACTION: petAI.ts petAction), among `spells`. */
+/**
+ * `attack`: the bar's first button is Attack 6603 (its name and icon the locale's Spell.dbc), which starts the white swing at the selection
+ * (Lua StartAttack 0x523090, clientInput.ts clientAttack) instead of a cast; lit while the player attacks. The action button's own toggle
+ * (UseAction on 6603 stopping an attack) is not traced: a press while attacking does nothing (clientAttack sends nothing then).
+ */
+export interface ActionBar { spells: readonly number[]; auras: readonly number[]; raid?: readonly RaidAura[]; pet?: readonly number[]; attack?: true }
+/** Attack (Spell.dbc 6603), the white swing's button. */
+export const ATTACK_BUTTON = 6603;
 
 /**
  * The bars by KITS key (specs.ts).
@@ -117,6 +129,39 @@ export interface ActionBar { spells: readonly number[]; auras: readonly number[]
  * and Power Infusion [Fable, 6 Dec 2026, Q4].
  */
 export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
+  // + Demonic Circle: Summon (the circle's time). The Felhunter's Spell Lock 19647 is a clicked pet button [Fable, 10 Dec 2026].
+  "warlock:ranged": { spells: [...KITS["warlock:ranged"]!, 19647], auras: [17941, 63321, 64371, 48018], pet: [19647] },
+  "warrior:tank": { spells: [ATTACK_BUTTON, ...KITS["warrior:tank"]!], auras: [2565, 871, 12975, 47436, 2687, 23920, 50227], attack: true },
+  // A warrior starts at 0 rage: his first swing comes from the Attack button (ActionBar.attack).
+  "warrior:melee": { spells: [ATTACK_BUTTON, ...KITS["warrior:melee"]!], auras: [18499, 1719, 12292, 47436, 2687, 46916], attack: true },
+  // Beacon of Light, Sacred Shield, Seal of Wisdom, Divine Favor, Divine Illumination, Infusion of Light, Light's Grace, Divine Plea, Forbearance.
+  // Shadowform, Vampiric Embrace, Dispersion, Fade, Power Word: Shield, Weakened Soul, Shadow Weaving, Mind Melt, Improved Spirit Tap, Inner Fire.
+  // Maelstrom Weapon, Stormstrike's debuff, Flurry, Shamanistic Rage, Lightning Shield, Flame Shock.
+  "shaman:melee": { spells: [ATTACK_BUTTON, ...KITS["shaman:melee"]!], auras: [53817, 17364, 16280, 30823, 49281, 49233], attack: true },
+  // Moonkin Form, Eclipse (Solar, Lunar), Nature's Grace, Owlkin Frenzy, Barkskin, Innervate.
+  "druid:ranged": { spells: KITS["druid:ranged"]!, auras: [24858, 48517, 48518, 16886, 48391, 22812, 29166] },
+  "druid:tank": { spells: [ATTACK_BUTTON, ...KITS["druid:tank"]!], auras: [9634, 48564, 48568, 48560, 16857, 5229, 22842, 61336, 22812, 50334], attack: true },
+  "druid:melee": { spells: [ATTACK_BUTTON, ...KITS["druid:melee"]!], auras: [768, 52610, 50213, 50334, 16870, 48566, 48574, 49800], attack: true },
+  "priest:ranged": { spells: KITS["priest:ranged"]!, auras: [15473, 15286, 47585, 586, 48066, 6788, 15258, 33405, 59000, 48168] },
+  "paladin:healer": { spells: KITS["paladin:healer"]!, auras: [53563, 53601, 20166, 20216, 31842, 54149, 31834, 54428, 25771] },
+  // Seal of Vengeance and its stacks, The Art of War, Avenging Wrath, Divine Plea, Forbearance, Sacred Shield, Righteous Vengeance.
+  "paladin:melee": { spells: [ATTACK_BUTTON, ...KITS["paladin:melee"]!], auras: [31801, 31803, 59578, 31884, 54428, 25771, 53601, 61840], attack: true },
+  "rogue:melee": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee"]!], auras: [6774, 13750, 13877, 26669, 31224, 11305, 48659], attack: true },
+  "shaman:healer": { spells: KITS["shaman:healer"]!, auras: [61301, 49284, 55198, 16188, 57960] },
+  "shaman:ranged": { spells: KITS["shaman:ranged"]!, auras: [49233, 16246, 16166, 57960, 49281] }, // Flame Shock, Clearcasting, Elemental Mastery, the shields.
+  "deathknight:melee": {
+    spells: [49909, 49921, 51425, 49930, 55268, 51411, 50842, 49938, 51271, 45529, 47568, 47528],
+    auras: [55095, 55078, 51124, 59052, 48266],
+  },
+  "hunter:hunter": {
+    spells: [75, 49001, 53209, 49050, 49052, 49045, 49048, 61006, 53338, 34490, 3045, 34026, 23989, 34477, 58434, 781, 5384, 19263, 3034, 3043, 61847, 34074, 19884],
+    auras: [],
+  },
+  "mage:ranged": {
+    // Living Bomb's explosion (55362) is triggered, not a button.
+    spells: [42833, 55360, 42891, 42859, 42873, 12051],
+    auras: [48108, 22959, 12654, 12536, 70753, 43046],
+  },
   "deathknight:tank": {
     spells: [56815, 49909, 49921, 50842, 49924, 55262, 48982, 49941, 49938, 45529, 56222, 47528, 47568, 55233, 48792, 49930, 49895],
     auras: [55078, 55095, 64859],
@@ -138,14 +183,17 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
 };
 
 /**
- * A spec's bar. A spec without one is an error naming it: its human would play without a HUD, which is not built (the mage is in
- * HUMAN_SPECS without a bar; the start page keeps him "soon").
+ * A spec's bar. A spec without one is an error naming it.
  */
 export function barOf(spec: string): ActionBar {
   const bar = ACTION_BARS[spec];
   if (!bar) throw new Error(`the spec ${spec} has no action bar (actionBar.ts ACTION_BARS): its human HUD is not built`);
-  return bar;
+  const items = raidItemSpells().filter((id) => !bar.spells.includes(id));
+  return items.length ? { ...bar, spells: [...bar.spells, ...items] } : bar;
 }
+
+/** The use spells of the items every player carries (specs.ts RAID_CARRY): after a spec's own spells on its bar (clicked). */
+export const raidItemSpells = (): number[] => Object.keys(RAID_CARRY).flatMap((entry) => { const use = carriedItem(Number(entry)).use?.spell; return use === undefined ? [] : [use]; });
 
 /**
  * The spells whose names and icons the training page loads from the locale's Spell.dbc (game text from game data, decision 9): the
@@ -156,7 +204,8 @@ export function barOf(spec: string): ActionBar {
  */
 export function hudSpells(module: BossModule, spec: string | null): number[] {
   const bar = spec === null ? null : barOf(spec);
-  return [...new Set([...(bar?.spells ?? []), ...(bar?.auras ?? []), ...(spec === null ? [] : hintSpells(spec)), ...spellsNamed(module), ...providerDebuffSpells()])];
+  // The review can name triggered kit spells that have no button (Living Bomb's explosion).
+  return [...new Set([...(bar?.spells ?? []), ...(bar?.auras ?? []), ...(spec === null ? [] : [...KITS[spec]!, ...hintSpells(spec)]), ...spellsNamed(module), ...providerDebuffSpells()])];
 }
 
 /**
@@ -176,10 +225,14 @@ export const buttonOfKey = (code: string): number | undefined => {
 };
 
 /** A button's look: its sweep (ms left of the running cooldown or GCD, and the sweep's whole), unusable, out of range, lit. */
-export interface ButtonState { left: number; total: number; unusable: boolean; far: boolean; lit: boolean }
+/**
+ * `count`: the number the button shows bottom right (FrameXML ActionButton.lua ActionButton_UpdateCount: a consumable action's
+ * GetActionCount): its item's for an item's spell, its first reagent's for a spell with reagents (spells/items.ts); absent for neither.
+ */
+export interface ButtonState { left: number; total: number; unusable: boolean; far: boolean; lit: boolean; count?: number }
 
-/** The refusals that dim a button: its cost not met (runes, runic power, mana, health), or Rune Strike's window not open. */
-const DIMS: ReadonlySet<CastRefusal> = new Set(["runes", "runicPower", "power", "health", "aura"]);
+/** The refusals that dim a button: its cost not met (runes, runic power, mana, health), Rune Strike's window not open, or its item or reagent missing. */
+const DIMS: ReadonlySet<CastRefusal> = new Set(["runes", "runicPower", "rage", "energy", "combo", "power", "health", "aura", "items"]);
 
 /**
  * A button's look from the view (pure). The sweep is the spell's own cooldown when one runs that ends after the GCD, else the
@@ -204,7 +257,8 @@ export function buttonState(view: CasterView, spell: number): ButtonState {
  * by its SpellCastResult. S = Spells/Spell.cpp, SI = Spells/SpellInfo.cpp under .pb-build/src/server/game/.
  * - runes, runicPower, power: SPELL_FAILED_NO_POWER (CheckRuneCost S l.5658–5659, CheckPower S l.7486–7488), which the client
  *   words by the power type through its game message table (0xac8af0 rows 314–315, src/generated/game-messages.ts):
- *   ERR_OUT_OF_RUNES, ERR_OUT_OF_RUNIC_POWER, ERR_OUT_OF_MANA.
+ *   ERR_OUT_OF_RUNES, ERR_OUT_OF_RUNIC_POWER, ERR_OUT_OF_RAGE, ERR_OUT_OF_ENERGY, ERR_OUT_OF_MANA.
+ * - combo: SPELL_FAILED_NO_COMBO_POINTS (S l.7073–7090; the rogues, 11 Dec 2026).
  * - casting: SPELL_FAILED_SPELL_IN_PROGRESS (S l.3638–3642); dead: SPELL_FAILED_CASTER_DEAD (S l.5877–5878); cooldown and gcd:
  *   SPELL_FAILED_NOT_READY (S l.5901–5925); aura: SPELL_FAILED_CASTER_AURASTATE (S l.6003–6006); health: the same (CheckPower
  *   S l.7463–7468); range: SPELL_FAILED_OUT_OF_RANGE (S l.7401); tooClose: SPELL_FAILED_TOO_CLOSE (S l.7413–7421; S8a1 Task 5); moving:
@@ -212,15 +266,18 @@ export function buttonState(view: CasterView, spell: number): ButtonState {
  * - shapeshift: SPELL_FAILED_NOT_SHAPESHIFT and SPELL_FAILED_ONLY_SHAPESHIFT (SI l.1477–1518), one refusal of ours; the line shows
  *   NOT_SHAPESHIFT (ONLY_SHAPESHIFT's text takes the form's name, `Must be in %s`: an open point while no kit spell is refused in a form).
  * - dispel: SPELL_FAILED_NOTHING_TO_DISPEL (S l.6326–6327).
+ * - items: SPELL_FAILED_REAGENTS (S l.7643); its other results (ITEM_NOT_READY, TOO_MANY_OF_ITEM, ERR_ITEM_MAX_COUNT) come named
+ *   (castable.ts RefusalDetail, spells/items.ts checkItems).
  * - target: SPELL_FAILED_BAD_TARGETS (SI l.1780–1811). Our "target" also holds a dead target, which the server words
  *   SPELL_FAILED_TARGETS_DEAD (SI l.1807): not told apart here (an open point).
  */
 export const SERVER_ERROR: Readonly<Record<CastRefusal, string>> = {
   casting: "SPELL_FAILED_SPELL_IN_PROGRESS", dead: "SPELL_FAILED_CASTER_DEAD", cooldown: "SPELL_FAILED_NOT_READY", gcd: "SPELL_FAILED_NOT_READY",
-  aura: "SPELL_FAILED_CASTER_AURASTATE", target: "SPELL_FAILED_BAD_TARGETS", range: "SPELL_FAILED_OUT_OF_RANGE", tooClose: "SPELL_FAILED_TOO_CLOSE",
-  runes: "ERR_OUT_OF_RUNES", runicPower: "ERR_OUT_OF_RUNIC_POWER", power: "ERR_OUT_OF_MANA",
+  aura: "SPELL_FAILED_CASTER_AURASTATE", target: "SPELL_FAILED_BAD_TARGETS", items: "SPELL_FAILED_REAGENTS", range: "SPELL_FAILED_OUT_OF_RANGE", tooClose: "SPELL_FAILED_TOO_CLOSE",
+  runes: "ERR_OUT_OF_RUNES", runicPower: "ERR_OUT_OF_RUNIC_POWER", rage: "ERR_OUT_OF_RAGE", energy: "ERR_OUT_OF_ENERGY", power: "ERR_OUT_OF_MANA", facing: "SPELL_FAILED_UNIT_NOT_INFRONT",
+  combo: "SPELL_FAILED_NO_COMBO_POINTS",
   health: "SPELL_FAILED_CASTER_AURASTATE", moving: "SPELL_FAILED_MOVING", shapeshift: "SPELL_FAILED_NOT_SHAPESHIFT",
-  dispel: "SPELL_FAILED_NOTHING_TO_DISPEL",
+  dispel: "SPELL_FAILED_NOTHING_TO_DISPEL", behind: "SPELL_FAILED_NOT_BEHIND",
 };
 
 /**
@@ -269,6 +326,24 @@ export function serverError(reason: CastRefusal, spell: number | SpellInfo, resu
  */
 export function buttonStates(world: World, me: Unit, bar: ActionBar, at: number): ButtonState[] {
   const shared: { part?: CasterPart } = {};
+  const isAttack = (id: number) => bar.attack === true && id === ATTACK_BUTTON;
+  const own = bar.spells.filter((id) => !bar.pet?.includes(id) && !isAttack(id));
+  const ownStates = ownButtonStates(world, me, { ...bar, spells: own }, at, shared);
+  // A pet button: the pet's own view at the owner's target (its cooldown, mana and range); without a living pet, unusable.
+  const pet = petOf(world, me);
+  return bar.spells.map((id) => {
+    // Attack: lit while the player swings (IsCurrentAction of the auto attack), never dimmed.
+    if (isAttack(id)) return { left: 0, total: 0, unusable: false, far: false, lit: casterState(me)?.melee.target != null };
+    if (!bar.pet?.includes(id)) return ownStates[own.indexOf(id)]!;
+    if (!pet || !pet.alive || !pet.ai.caster) return { left: 0, total: 0, unusable: true, far: false, lit: false };
+    const target = me.target ?? null;
+    const state = buttonState(casterView(world, pet, target, at, [id]), id);
+    const far = target !== null && clientRangeRefusal(world, pet, spellInfo(id), target) !== null;
+    return { ...state, far };
+  });
+}
+
+function ownButtonStates(world: World, me: Unit, bar: ActionBar, at: number, shared: { part?: CasterPart }): ButtonState[] {
   const targets = bar.spells.map((id) => {
     const spell = spellInfo(id);
     const far = clientRangeRefusal(world, me, spell, undefined) !== null;
@@ -281,7 +356,15 @@ export function buttonStates(world: World, me: Unit, bar: ActionBar, at: number)
   for (const t of new Set(targets.map((t) => t.target))) {
     views.set(t, casterView(world, me, t, at, bar.spells.filter((_, i) => targets[i]!.target === t), { shared }));
   }
-  return bar.spells.map((id, i) => ({ ...buttonState(views.get(targets[i]!.target)!, id), far: targets[i]!.far }));
+  return bar.spells.map((id, i) => {
+    const counted = countedItem(id);
+    return { ...buttonState(views.get(targets[i]!.target)!, id), far: targets[i]!.far, ...(counted !== null ? { count: itemCount(me, counted) } : {}) };
+  });
+}
+
+/** The item a button counts (ButtonState.count): the spell's cast item, else its first reagent; null for neither. */
+function countedItem(spell: number): number | null {
+  return castItemOf(spell) ?? spellInfo(spell).cast.reagents?.[0]?.[0] ?? null;
 }
 
 /** The client's own refusals (clientInput.ts clientPress, through 0x808200) are shown by their SpellCastResult's GlobalStrings key. */

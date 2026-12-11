@@ -6,14 +6,17 @@
 import type { Unit } from "../../types.ts";
 import { inWorld } from "../../world.ts";
 import { removeAuraEntry, victim } from "../../combat.ts";
-import { isValidAssistTarget } from "../friendly.ts";
-import { unitRng } from "../../rng.ts";
-import { applyAura, refreshDuration } from "../auras.ts";
+import { isEnemyOf, isValidAssistTarget } from "../friendly.ts";
+import { hasInArc } from "../meleeTable.ts";
+import { range, unitRng } from "../../rng.ts";
+import { calcValue } from "../damage.ts";
+import { applyAura, maxTicks, refreshDuration } from "../auras.ts";
 import { auraScripts, spellScripts } from "../hooks.ts";
-import { isPositiveSpell, PROC } from "../procs.ts";
+import { HIT, isPositiveSpell, PROC } from "../procs.ts";
 import { casterState } from "../state.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
-import { auraEffectAmountByIcon, holds, pctOf, scriptState } from "./common.ts";
+import { auraEffectAmountByIcon, byHealthPct, holds, pctOf, scriptState } from "./common.ts";
+import { castDelayedWithPeriodicAmount } from "./delayedPeriodic.ts";
 import { chainOf, plainValue, POWER, rankOf, recordOf, spellInfo, type SpellInfo } from "../data.ts";
 import { castTriggered } from "../cast.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, controlStateOf, OP } from "../mods.ts";
@@ -122,12 +125,26 @@ auraScripts["spell_pal_judgement_of_light_heal"] = {
 // l.2335): its only hook, CheckAreaTarget (l.2158–2161), is the provision's `requires` (raidBuffs.ts resolveReceived, S5a3): registered
 // without hooks so that a runner holding it as a received buff passes the kit check.
 auraScripts["spell_pal_improved_devotion_aura_effect"] = { casts: SCRIPT_CASTS.spell_pal_improved_devotion_aura_effect };
+// 63531 Sanctified Retribution's aura (spell_pal_sanctified_retribution_effect, PAL l.2173–2209): its only hook, CheckAreaTarget (any of
+// the caster's auras on the target), is the provision's `requires` of any of them (raidBuffs.ts): registered without hooks, as 63514.
+auraScripts["spell_pal_sanctified_retribution_effect"] = { casts: SCRIPT_CASTS.spell_pal_sanctified_retribution_effect };
 // -20138 Improved Devotion Aura, the talent (spell_pal_improved_aura as spell_pal_improved_devotion_aura, PAL l.2100–2143, l.2331; S6a Task
 // 11): its AfterEffectApply and AfterEffectRemove of the first ADD_FLAT_MODIFIER (REAL) cast 63514 at the holder and remove it. The talent
 // is the sheet's passive, applied before any fight, and 63514 is the provider table's owned area aura of the paladin (S5a3, raidBuffs.ts):
 // the build gives it to him and his raid, as the apply would. Registered without hooks, so that the runner paladin passes the kit check;
 // his own 63514 as a runner is S6c1's (the spec: "a runner paladin now reaches them as the provider").
 auraScripts["spell_pal_improved_devotion_aura"] = { casts: SCRIPT_CASTS.spell_pal_improved_devotion_aura };
+// 31869 Sanctified Retribution, the talent (spell_pal_improved_aura as spell_pal_sanctified_retribution, l.2332; the Retribution Paladin,
+// 11 Dec 2026): as Improved Devotion Aura, its 63531 is the provider table's (providers.ts HAND_PROVIDERS, requires any of the owner's auras).
+auraScripts["spell_pal_sanctified_retribution"] = { casts: SCRIPT_CASTS.spell_pal_sanctified_retribution };
+// -53379 Swift Retribution (the same script as spell_pal_swift_retribution, l.2333) casts the same 63531: the provider entry is Sanctified
+// Retribution's (a paladin with Swift Retribution alone would not provide it: not reached, the premade holds both).
+auraScripts["spell_pal_swift_retribution"] = { casts: SCRIPT_CASTS.spell_pal_swift_retribution };
+// -20254 Improved Concentration Aura (spell_pal_improved_aura as spell_pal_improved_concentraction_aura, l.2330; the Holy Paladin, 11 Dec
+// 2026) casts 63510, whose area auras (MECHANIC_DURATION_MOD 234 of silences and interrupts) its CheckAreaTarget gives only to holders of
+// the caster's Concentration Aura 19746 (spell_pal_improved_aura_effect, l.2334). No paladin's Concentration Aura is a provision of the
+// raid (providers.ts), so 63510 reaches no one: registered without hooks.
+auraScripts["spell_pal_improved_concentraction_aura"] = { casts: SCRIPT_CASTS.spell_pal_improved_concentraction_aura };
 
 /** SPELLFAMILY_PALADIN (SharedDefines.h). */
 const FAMILY_PALADIN = 10;
@@ -470,4 +487,315 @@ spellScripts["spell_pal_immunities"] = {
     for (const id of [FORBEARANCE, AVENGING_WRATH_MARKER, IMMUNE_SHIELD_MARKER]) applyAura(world, caster, target, spellInfo(id), at, unitRng(world, caster));
   },
   casts: SCRIPT_CASTS.spell_pal_immunities,
+};
+
+// 53385 Divine Storm (spell_pal_divine_storm, PAL l.649–677; the Retribution Paladin, 11 Dec 2026): Load's healPct is Effects[EFFECT_1].CalcValue
+// (GetCaster()) (l.660–664: with the caster's spell mods, damage.ts calcValue); AfterHit (l.666–671) at each hit unit but the caster casts 54171
+// at himself, triggered, its base point 0 (GetHitDamage() × healPct) / 100 in integers.
+spellScripts["spell_pal_divine_storm"] = {
+  afterHit: (world, caster, target, spell, _ctx, at, damage) => {
+    if (target === caster) return;
+    const healPct = calcValue(caster, { ...recordOf(spell.id)!, id: spell.id }, 1, unitRng(world, caster));
+    castTriggered(world, caster, caster, DIVINE_STORM_DUMMY, at, { amounts: { 0: Math.trunc((damage * healPct) / 100) } });
+  },
+  casts: SCRIPT_CASTS.spell_pal_divine_storm,
+};
+
+// 54171 Divine Storm (Dummy) (spell_pal_divine_storm_dummy, PAL l.679–711): OnObjectAreaTargetSelect of effect 0 at TARGET_UNIT_CASTER_AREA_RAID
+// (l.689–693) RandomResize(list, MaxAffectedTargets) (Containers.h l.79–109: one urand(1, left) a candidate, from the caster's source) and
+// keeps the count; OnEffectHitTarget of the DUMMY (l.694–701) casts 54172 at the hit unit, triggered, its base point 0 the effect's value
+// / the count (int32).
+const DIVINE_STORM_DUMMY = 54171, DIVINE_STORM_HEAL = 54172;
+const divineStormCount = new WeakMap<Unit, number>();
+spellScripts["spell_pal_divine_storm_dummy"] = {
+  areaTargets: {
+    0: (world, caster, targets) => {
+      const max = spellInfo(DIVINE_STORM_DUMMY).cast.maxTargets;
+      let kept = targets;
+      if (targets.length > max) {
+        const rng = unitRng(world, caster);
+        kept = [];
+        let keep = max, left = targets.length;
+        for (const u of targets) { if (range(rng, 1, left) <= keep) { kept.push(u); keep--; } left--; }
+      }
+      divineStormCount.set(caster, kept.length);
+      return kept;
+    },
+  },
+  effectHitTarget: {
+    0: (world, caster, target, _spell, value, at) => {
+      const count = divineStormCount.get(caster) ?? 0;
+      if (!count) return;
+      castTriggered(world, caster, target, DIVINE_STORM_HEAL, at, { amounts: { 0: Math.trunc(value / count) } });
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pal_divine_storm_dummy,
+};
+
+// 31884 Avenging Wrath (spell_pal_avenging_wrath, PAL l.473–509): AfterEffectApply of effect 0 (MOD_DAMAGE_PERCENT_DONE, HANDLE_REAL;
+// l.488–497): with a rank of Sanctified Wrath (first rank 53375), its effect 2's amount as both base points of 57318, cast at the holder,
+// triggered by that aura effect; AfterEffectRemove (l.499–502) removes 57318.
+const SANCTIFIED_WRATH = 57318, SANCTIFIED_WRATH_R1 = 53375;
+auraScripts["spell_pal_avenging_wrath"] = {
+  afterApply: { 0: (world, holder, _aura, at) => {
+    const ranks = chainOf(SANCTIFIED_WRATH_R1);
+    const talent = auraEffectsOf(holder).find((e) => ranks.includes(e.spell) && e.i === 2);
+    if (!talent) return;
+    castTriggered(world, holder, holder, SANCTIFIED_WRATH, at, { amounts: { 0: talent.amount, 1: talent.amount }, triggeredBy: talent.spell });
+  } },
+  afterRemove: { 0: (world, holder, _aura, _mode, at) => {
+    for (const a of holder.auras.filter((x) => x.spell === SANCTIFIED_WRATH)) removeAuraEntry(world, holder, a, "default", at);
+  } },
+  casts: SCRIPT_CASTS.spell_pal_avenging_wrath,
+};
+
+// -31876 Judgements of the Wise (spell_pal_judgements_of_the_wise, PAL l.1243–1264; spell_proc -31876: a paladin spell with flags[0] 0x800000,
+// the judgements' damage, damage type, hit phase): OnEffectProc of effect 0 (DUMMY) casts 31930 (its mana) and Replenishment 57669 at the
+// holder, triggered by that aura effect; PreventDefaultAction.
+auraScripts["spell_pal_judgements_of_the_wise"] = {
+  effectProc: {
+    0: (c) => {
+      castTriggered(c.world, c.holder, c.holder, 31930, c.ev.at, { triggeredBy: c.spell });
+      castTriggered(c.world, c.holder, c.holder, 57669, c.ev.at, { triggeredBy: c.spell });
+      return "prevent";
+    },
+  },
+  prevents: [0],
+  casts: SCRIPT_CASTS.spell_pal_judgements_of_the_wise,
+};
+
+// -53501 Sheath of Light (spell_pal_sheath_of_light, PAL l.1299–1335): CheckProc (l.1308–1312) a heal above 0; OnEffectProc of effect 1
+// (DUMMY; l.1314–1328): CalculatePct(int32 heal, the effect's amount) / 54203's GetMaxTicks, cast by the actor at the action target as
+// 54203's base point 0, triggered by that aura effect; PreventDefaultAction.
+const SHEATH_OF_LIGHT_HOT = 54203;
+auraScripts["spell_pal_sheath_of_light"] = {
+  checkProc: (c) => !!c.ev.heal,
+  effectProc: {
+    1: (c) => {
+      if (!c.ev.target) return "prevent";
+      const amount = Math.trunc(pctOf(c.ev.heal!, c.amount(1)) / maxTicks(spellInfo(SHEATH_OF_LIGHT_HOT)));
+      castTriggered(c.world, c.ev.actor, c.ev.target, SHEATH_OF_LIGHT_HOT, c.ev.at, { amounts: { 0: amount }, triggeredBy: c.spell });
+      return "prevent";
+    },
+  },
+  prevents: [1],
+  casts: SCRIPT_CASTS.spell_pal_sheath_of_light,
+};
+
+// -53380 Righteous Vengeance (spell_pal_righteous_vengeance, PAL l.1266–1297): OnEffectProc of effect 0 (DUMMY): without an action target or
+// damage nothing; CalculatePct(int32 damage, the effect's amount) / 4, then the action target's CastDelayedSpellWithPeriodicAmount(the holder,
+// 61840, PERIODIC_DAMAGE, that amount) (scripts/delayedPeriodic.ts); PreventDefaultAction.
+const RIGHTEOUS_VENGEANCE_DOT = 61840;
+auraScripts["spell_pal_righteous_vengeance"] = {
+  effectProc: {
+    0: (c) => {
+      if (!c.ev.target || !c.ev.damage) return "prevent";
+      castDelayedWithPeriodicAmount(c.world, c.ev.target, c.holder, RIGHTEOUS_VENGEANCE_DOT, Math.trunc(pctOf(c.ev.damage, c.amount(0)) / 4), c.ev.at);
+      return "prevent";
+    },
+  },
+  prevents: [0],
+  casts: SCRIPT_CASTS.spell_pal_righteous_vengeance,
+};
+
+// -20473 Holy Shock (spell_pal_holy_shock, PAL l.891–949; the Holy Paladin, 11 Dec 2026):
+// - CheckCast (l.925–942): no explicit unit is SPELL_FAILED_BAD_TARGETS; a target the caster is not friendly to must be a valid attack target
+//   (BAD_TARGETS) and in front of him (isInFront, π: SPELL_FAILED_UNIT_NOT_INFRONT). IsFriendlyTo [I]: not an enemy (friendly.ts isEnemyOf).
+// - OnEffectHitTarget of effect 0 (DUMMY; l.912–923): at a friend the healing of the same rank (first rank 25914), else the damage (25912),
+//   cast at the hit unit, triggered.
+const HOLY_SHOCK_R1 = 20473, HOLY_SHOCK_DAMAGE_R1 = 25912, HOLY_SHOCK_HEAL_R1 = 25914;
+const holyShockOf = (first: number, spell: number): number => {
+  const rank = chainOf(HOLY_SHOCK_R1).indexOf(spell);
+  const id = chainOf(first)[rank];
+  if (rank < 0 || id === undefined) throw new Error(`spell ${spell}: Holy Shock's rank in ${first}'s chain (GetSpellWithRank) is not exported`);
+  return id;
+};
+spellScripts["spell_pal_holy_shock"] = {
+  checkCast: (world, caster, explicit) => {
+    if (!explicit) return "target";
+    if (isEnemyOf(world, caster, explicit) && !hasInArc(caster, explicit, Math.PI)) return "facing";
+    return null;
+  },
+  checkCastResults: { target: "SPELL_FAILED_BAD_TARGETS", facing: "SPELL_FAILED_UNIT_NOT_INFRONT" },
+  effectHitTarget: {
+    0: (world, caster, target, spell, _value, at) => {
+      castTriggered(world, caster, target, holyShockOf(isEnemyOf(world, caster, target) ? HOLY_SHOCK_DAMAGE_R1 : HOLY_SHOCK_HEAL_R1, spell.id), at);
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pal_holy_shock,
+};
+
+// 53563 Beacon of Light (spell_pal_beacon_of_light, PAL l.447–470): its PERIODIC_TRIGGER_SPELL tick (effect 0) is the aura's owner's: the
+// holder casts the trigger (Light's Beacon 53651) at itself, triggered, with itself as the original caster (l.456–464); prevent the default.
+spellScripts["spell_pal_beacon_of_light"] = { casts: SCRIPT_CASTS.spell_pal_beacon_of_light };
+auraScripts["spell_pal_beacon_of_light"] = {
+  effectPeriodic: {
+    0: ({ world, holder, at }) => {
+      castTriggered(world, holder, holder, spellInfo(BEACON_OF_LIGHT).effects[0]!.trigger, at, { originalCaster: holder.id });
+      return "prevent";
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pal_beacon_of_light,
+};
+
+// 53651 Light's Beacon (spell_pal_light_s_beacon, PAL l.~1160–1225), held by the raid around the beacon (its caster):
+// - CheckProc: not when the healed holder is itself the actor's beacon (HasAura(53563, actor)).
+// - OnEffectProc of effect 0 (DUMMY), the default prevented: a heal above 0 of a spell; the copy by the source's chain (Holy Light 635's
+//   53652, Flash of Light 19750's 53653, else Holy Shock's 53654); of the actor's maximum health for Lay on Hands 633's chain, else of
+//   GetHealBeforeTakenMods; CalculatePct by the effect's amount; cast by the actor at the beacon (GetCaster) while it still holds the actor's
+//   53563, triggered, base point 0 the heal, with the actor as the original caster.
+const BEACON_OF_LIGHT = 53563, HOLY_LIGHT_R1 = 635, FLASH_OF_LIGHT_R1 = 19750;
+const BEACON_HL = 53652, BEACON_FOL = 53653, BEACON_HS = 53654;
+const holdsBeaconOf = (unit: Unit, actor: Unit): boolean => unit.auras.some((a) => a.spell === BEACON_OF_LIGHT && a.source === actor.id);
+spellScripts["spell_pal_light_s_beacon"] = { casts: SCRIPT_CASTS.spell_pal_light_s_beacon };
+auraScripts["spell_pal_light_s_beacon"] = {
+  checkProc: ({ holder, ev }) => !holdsBeaconOf(holder, ev.actor),
+  effectProc: {
+    0: (c) => {
+      const { world, ev } = c;
+      if (!ev.spell || !ev.heal) return "prevent";
+      const healSpell = chainOf(HOLY_LIGHT_R1).includes(ev.spell.id) ? BEACON_HL : chainOf(FLASH_OF_LIGHT_R1).includes(ev.spell.id) ? BEACON_FOL : BEACON_HS;
+      let amount: number;
+      if (chainOf(LAY_ON_HANDS_R1).includes(ev.spell.id)) amount = ev.actor.maxHp;
+      else {
+        if (ev.healBeforeTaken === undefined) throw new Error(`spell ${ev.spell.id}: Light's Beacon without the heal before the taken modifiers`);
+        amount = ev.healBeforeTaken;
+      }
+      const heal = Math.trunc(pctOf(amount, c.amount(0)));
+      const beacon = c.caster;
+      if (!holdsBeaconOf(beacon, ev.actor)) return "prevent";
+      castTriggered(world, ev.actor, beacon, healSpell, ev.at, { amounts: { 0: heal }, originalCaster: ev.actor.id });
+      return "prevent";
+    },
+  },
+  prevents: [0],
+  casts: SCRIPT_CASTS.spell_pal_light_s_beacon,
+};
+
+// 20165 Seal of Light, 20166 Seal of Wisdom (spell_pal_seal_of_light, PAL l.265–279): CheckProc: not on the actor himself (Divine Storm's
+// self hit) and not for a spell of family flag [0] 0x20000000 (flag96::HasFlag reads part 0; Righteous Vengeance).
+spellScripts["spell_pal_seal_of_light"] = { casts: SCRIPT_CASTS.spell_pal_seal_of_light };
+auraScripts["spell_pal_seal_of_light"] = {
+  checkProc: ({ ev }) => ev.actor !== ev.target && !(ev.spell && (ev.spell.familyFlags[0]! & 0x20000000)),
+  casts: SCRIPT_CASTS.spell_pal_seal_of_light,
+};
+
+// 6940 Hand of Sacrifice (spell_pal_hand_of_sacrifice, PAL l.849–865): CheckCast: no explicit unit, or one holding Divine Sacrifice
+// 64205, is SPELL_FAILED_TARGET_AURASTATE.
+spellScripts["spell_pal_hand_of_sacrifice"] = {
+  checkCast: (_world, _caster, explicit) => (!explicit || explicit.auras.some((a) => a.spell === 64205) ? "aura" : null),
+  checkCastResults: { aura: "SPELL_FAILED_TARGET_AURASTATE" },
+  casts: SCRIPT_CASTS.spell_pal_hand_of_sacrifice,
+};
+
+// -20210 Illumination (spell_pal_illumination, PAL l.2003–2041): OnEffectProc of effect 0 (PROC_TRIGGER_SPELL), the default prevented:
+// for a heal of a spell, the original spell (Holy Shock's heal, family flag [1] 0x00010000: the Holy Shock of its rank; else the heal's own);
+// its base cost ManaCost + int32(CalculatePct(GetCreateMana, ManaCostPercentage)); CalculatePct of it by the talent's effect 1 CalcValue;
+// cast by the actor at himself (Illumination 20272, triggered, base point 0 that amount).
+const ILLUMINATION_ENERGIZE = 20272;
+spellScripts["spell_pal_illumination"] = { casts: SCRIPT_CASTS.spell_pal_illumination };
+auraScripts["spell_pal_illumination"] = {
+  effectProc: {
+    0: ({ world, spell, ev }) => {
+      if (ev.heal === undefined || !ev.spell) return "prevent";
+      const healRank = chainOf(HOLY_SHOCK_HEAL_R1).indexOf(ev.spell.id);
+      if ((ev.spell.familyFlags[1]! & 0x00010000) && healRank < 0) throw new Error(`spell ${ev.spell.id}: a Holy Shock heal outside 25914's chain`);
+      const original = ev.spell.familyFlags[1]! & 0x00010000 ? spellInfo(chainOf(HOLY_SHOCK_R1)[healRank]!) : ev.spell;
+      const actor = ev.actor;
+      if (!actor.sheet) throw new Error(`${actor.name}: Illumination's GetCreateMana needs a sheet`);
+      const baseCost = original.cast.manaCost + Math.trunc(pctOf(actor.sheet.baseMana, original.cast.manaCostPct));
+      const bp = Math.trunc(pctOf(baseCost, plainValue(spell, 1)));
+      castTriggered(world, actor, actor, ILLUMINATION_ENERGIZE, ev.at, { amounts: { 0: bp } });
+      return "prevent";
+    },
+  },
+  prevents: [0],
+  casts: SCRIPT_CASTS.spell_pal_illumination,
+};
+
+// -20234 Improved Lay on Hands (spell_pal_improved_lay_of_hands, PAL l.1822–1841): OnEffectProc of effect 0 (PROC_TRIGGER_SPELL), the
+// default prevented: the action target casts the effect's trigger (Lay on Hands' armour 20236 at rank 2) at itself, triggered, with the
+// talent's holder as the original caster.
+spellScripts["spell_pal_improved_lay_of_hands"] = { casts: SCRIPT_CASTS.spell_pal_improved_lay_of_hands };
+auraScripts["spell_pal_improved_lay_of_hands"] = {
+  effectProc: {
+    0: ({ world, holder, spell, ev }) => {
+      if (!ev.target) throw new Error(`aura ${spell}: Improved Lay on Hands without an action target`);
+      castTriggered(world, ev.target, ev.target, spellInfo(spell).effects.find((e) => e.i === 0)!.trigger, ev.at, { originalCaster: holder.id });
+      return "prevent";
+    },
+  },
+  prevents: [0],
+  casts: SCRIPT_CASTS.spell_pal_improved_lay_of_hands,
+};
+
+// -53569 Infusion of Light (spell_pal_infusion_of_light, PAL l.1509–1561), OnEffectProc of effect 0 (PROC_TRIGGER_SPELL):
+// - Flash of Light (family flag [0] 0x40000000, icon 242): the default prevented; for a heal above 0 at an action target holding Sacred
+//   Shield 53601 (any caster's), bp0 = CalculatePct(GetHeal / duration (66922's maximum, in seconds), the talent's effect 2 CalcValue), with
+//   the T9 Holy 4P bonus 67191's AddPct, cast by the holder at the target (66922, triggered, base point 0).
+// - a heal of Flash of Light's flag [0] 0x200000 or Holy Shock's [1] 0x10000 that is not a crit: the default prevented.
+// - else the default trigger (Infusion of Light's 54149).
+const FLASH_OF_LIGHT_PROC = 66922, T9_HOLY_4P = 67191, SACRED_SHIELD = 53601;
+spellScripts["spell_pal_infusion_of_light"] = { casts: SCRIPT_CASTS.spell_pal_infusion_of_light };
+auraScripts["spell_pal_infusion_of_light"] = {
+  effectProc: {
+    0: (c) => {
+      const { world, holder, ev } = c;
+      const s = ev.spell;
+      if (!s) return;
+      if ((s.familyFlags[0]! & 0x40000000) && s.icon === 242) {
+        if (!ev.heal) return "prevent";
+        const target = ev.target;
+        if (target && holds(target, SACRED_SHIELD)) {
+          const duration = Math.trunc(spellInfo(FLASH_OF_LIGHT_PROC).cast.maxDuration / 1000);
+          if (duration <= 0) return "prevent";
+          let bp0 = pctOf(Math.trunc(ev.heal / duration), plainValue(c.spell, 2));
+          const bonus = auraEffectsOf(holder).find((e) => e.spell === T9_HOLY_4P && e.i === 0);
+          if (bonus) bp0 = addPct(bp0, bonus.amount, true);
+          castTriggered(world, holder, target, FLASH_OF_LIGHT_PROC, ev.at, { amounts: { 0: bp0 } });
+        }
+        return "prevent";
+      }
+      if (((s.familyFlags[0]! & 0x200000) || (s.familyFlags[1]! & 0x10000)) && !(ev.hitMask & HIT.CRITICAL)) return "prevent";
+      return;
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pal_infusion_of_light,
+};
+
+// -54936 Glyph of Holy Light's dummy aura (spell_pal_glyph_of_holy_light_dummy, PAL l.1758–1793): CheckProc a heal above 0; OnEffectProc
+// of effect 0, the default prevented: the heal spell's effect 0 BasePoints + DieSides; the effective heal when at least that, else the heal;
+// CalculatePct by the aura's amount; cast by the actor at the action target (54968, triggered, base point 0).
+const GLYPH_OF_HOLY_LIGHT_HEAL = 54968;
+spellScripts["spell_pal_glyph_of_holy_light_dummy"] = { casts: SCRIPT_CASTS.spell_pal_glyph_of_holy_light_dummy };
+auraScripts["spell_pal_glyph_of_holy_light_dummy"] = {
+  checkProc: ({ ev }) => !!ev.heal,
+  effectProc: {
+    0: (c) => {
+      const { world, ev } = c;
+      if (!ev.spell || !ev.target) throw new Error(`aura ${c.spell}: Glyph of Holy Light without a heal spell or an action target`);
+      if (ev.gain === undefined) throw new Error(`spell ${ev.spell.id}: Glyph of Holy Light without the effective heal`);
+      const e0 = recordOf(ev.spell.id)!.effects.find((e) => e.i === 0)!;
+      // BasePoints + DieSides: the exported `points` holds the +1 of a die (damage.ts effectValue).
+      const basePoints = e0.points - (e0.dieSides > 0 ? 1 : 0) + e0.dieSides;
+      const amount = ev.gain >= basePoints ? ev.gain : ev.heal!;
+      castTriggered(world, ev.actor, ev.target, GLYPH_OF_HOLY_LIGHT_HEAL, ev.at, { amounts: { 0: pctOf(amount, c.amount(0)) } });
+      return "prevent";
+    },
+  },
+  prevents: [0],
+  casts: SCRIPT_CASTS.spell_pal_glyph_of_holy_light_dummy,
+};
+
+// 54968 Glyph of Holy Light's heal (spell_pal_glyph_of_holy_light, PAL l.771–791): OnObjectAreaTargetSelect of effect 0
+// (TARGET_UNIT_DEST_AREA_ALLY): the explicit target removed; above MaxAffectedTargets, sorted by health percent (ascending) and cut.
+spellScripts["spell_pal_glyph_of_holy_light"] = {
+  areaTargets: {
+    0: (_world, _caster, targets, _chosen, explicit) => {
+      const kept = targets.filter((u) => u !== explicit);
+      const max = spellInfo(GLYPH_OF_HOLY_LIGHT_HEAL).cast.maxTargets;
+      return kept.length > max ? [...kept].sort(byHealthPct).slice(0, max) : kept;
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pal_glyph_of_holy_light,
 };

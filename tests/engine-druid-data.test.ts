@@ -7,7 +7,8 @@ import { druidLab } from "./druid-helpers.ts";
 test("the druid's kit key exists and grows task by task from the S3a kit's data; the human plays through the runner as the DK, the mage, the druid since S3c2, the paladin since S6c2 and the priest since S7c2", () => {
   // Empty at Task 1; each task adds its spells, all of them from DRUID_S3A_DATA (exported ahead as data only).
   assert.ok(KITS["druid:healer"]!.every((id) => DRUID_S3A_DATA.includes(id)));
-  assert.deepEqual([...HUMAN_SPECS].sort(), ["deathknight:tank", "druid:healer", "mage:ranged", "paladin:tank", "priest:healer"]);
+  // Manual play first (Dec 2026): the Frost DK, the hunter and the warlock play through the runner with their bars, before their bots.
+  assert.deepEqual([...HUMAN_SPECS].sort(), ["deathknight:melee", "deathknight:tank", "druid:healer", "druid:melee", "druid:ranged", "druid:tank", "hunter:hunter", "mage:ranged", "paladin:healer", "paladin:melee", "paladin:tank", "priest:healer", "priest:ranged", "rogue:melee", "shaman:healer", "shaman:melee", "shaman:ranged", "warlock:ranged", "warrior:melee", "warrior:tank"]);
 });
 
 test("a cast record carries its friendly maximum range (SpellRange.dbc field 4, GetSpellMaxRangeForTarget O l.3974–3986)", () => {

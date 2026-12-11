@@ -11,7 +11,7 @@ import { ROTATIONS } from "../src/engine/rotations.ts";
 import { casterState } from "../src/engine/spells/state.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 
-export const PROT = loadRotation(JSON.parse(readFileSync("server/rotations/prot-paladin.json", "utf8")));
+export const PROT = loadRotation(JSON.parse(readFileSync("tests/golden/server/rotations/prot-paladin.json", "utf8")));
 const SOR = 61411, HOTR = 53595, HOLY_SHIELD = 48952, SACRED_SHIELD = 53601, DIVINE_PLEA = 54428, CONSECRATION = 48819, HOW = 48806;
 const WISDOM = 53408, LIGHT = 20271;
 const SIXES = new Set([SOR, HOTR]);
@@ -29,7 +29,7 @@ export function palLabRun(ms: number, opts: { buffs?: Playbook["buffs"]; rotatio
 
 test("it loads: the guide's source, the 6s carry lastCast, the AoE and pull spells are off", () => {
   assert.equal(PROT.spec, "paladin:tank");
-  const raw = JSON.parse(readFileSync("server/rotations/prot-paladin.json", "utf8"));
+  const raw = JSON.parse(readFileSync("tests/golden/server/rotations/prot-paladin.json", "utf8"));
   assert.equal(raw.source.author, "WaltherLeopold");
   assert.equal(raw.source.updated, "2023-02-22");
   for (const id of ["shield-of-righteousness", "hammer-of-the-righteous"]) {

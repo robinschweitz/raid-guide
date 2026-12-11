@@ -66,3 +66,33 @@ export function raidOf(book: Playbook, needs: { tank: boolean } = { tank: true }
   if (problem) throw new Error(`playbook "${book.boss}": ${problem}`);
   return raid;
 }
+
+/**
+ * The human's character in a class and role the raid does not hold [Fable, 11 Dec 2026, provisional, docs/GAPS.md]: the last member of that
+ * role plays it. Name, role and place stay, so the slot's playbook steps still apply and the raid keeps its size; class and spec change (the
+ * pair's spec, specs.ts SPECS). Null when the raid holds the pair already (the human takes that member) or no member has the role.
+ */
+export function standInOf(raid: readonly RaidMember[], cls: string, role: Role): { index: number; member: RaidMember; replaced: RaidMember } | null {
+  if (raid.some((m) => m.cls === cls && m.role === role)) return null;
+  if (!CLASS_ROLES[cls]?.includes(role)) throw new Error(`a ${cls} cannot play ${role}`);
+  const index = raid.map((m) => m.role).lastIndexOf(role);
+  if (index < 0) return null;
+  const replaced = raid[index]!;
+  return { index, member: { name: replaced.name, cls, role }, replaced };
+}
+
+/**
+ * The members a lab stand-in comes from (the start page's standInChoice): the default raid's members whose class and role the lab's raid lacks
+ * (its labChoices); when none of them has the role, the lab's raid itself [Fable, 11 Dec 2026]: the Protection Warrior replaces the dummy's
+ * last tank, Durgur, as in a fight. By role, never by class.
+ */
+export function labStandInPool(labRaid: readonly RaidMember[], role: Role): readonly RaidMember[] {
+  const pool = DEFAULT_RAID.filter((m) => !labRaid.some((r) => r.cls === m.cls && r.role === m.role));
+  return pool.some((m) => m.role === role) ? pool : labRaid;
+}
+
+/** The raid with standInOf's member in its place; the raid itself when there is none. */
+export function withStandIn(raid: readonly RaidMember[], cls: string, role: Role): readonly RaidMember[] {
+  const s = standInOf(raid, cls, role);
+  return s ? raid.map((m, i) => (i === s.index ? s.member : m)) : raid;
+}

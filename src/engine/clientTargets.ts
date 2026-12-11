@@ -11,7 +11,8 @@ import type { Unit, World } from "./types.ts";
 import type { SpellInfo } from "./spells/data.ts";
 import { spellRange, targetMask, type RangeSpell, type RangeTarget, type RangeUnit } from "./spellRange.ts";
 import { isAttackable } from "./units.ts";
-import { isInPartyWith, isInRaidWith, isValidAssistTarget } from "./spells/friendly.ts";
+import { charmerOf, isInPartyWith, isInRaidWith, isValidAssistTarget } from "./spells/friendly.ts";
+import { inWorld } from "./world.ts";
 import { isMoving } from "./spells/reach.ts";
 import { applyModF, OP } from "./spells/mods.ts";
 
@@ -28,7 +29,7 @@ const EXCLUDE_CASTER = 0x80000;
 const IMPLIED_TARGETING = 0x800;
 /** Whether the spell has SPELL_ATTR5_IMPLIED_TARGETING (record +0x24 & 0x800: 0x809730, 0x80c8b4, 0x80bd52). */
 export const isImpliedTargeting = (spell: SpellInfo): boolean => (ex(spell, 5) & IMPLIED_TARGETING) !== 0;
-/** AttributesEx6 0x200 SPELL_ATTR6_ALLOW_ON_CHARMED_TARGETS (SharedDefines.h l.601): 0x80bc80's last 0x100 branch (0x4f5f00), not built. */
+/** AttributesEx6 0x200 SPELL_ATTR6_ALLOW_ON_CHARMED_TARGETS (SharedDefines.h l.601): 0x80bc80's last 0x100 branch (0x4f5f00). */
 const ALLOW_ON_CHARMED = 0x200;
 
 /**
@@ -79,7 +80,8 @@ export function rangeSpellOf(spell: SpellInfo, caster: Unit): RangeSpell {
   const range: RangeSpell = {
     attributes: spell.attributes, attributesEx2: ex(spell, 2), attributesEx6: ex(spell, 6), targets: c.targets, targetCreatureType: 0,
     implicitTargets: [...implicitTargetsA(spell)],
-    range: c.rangeIndex > 0 ? { minHostile: 0, minFriendly: 0, maxHostile: c.range, maxFriendly: c.rangeFriendly, flags: c.rangeFlags } : undefined,
+    // 0x7fd970(record, 5): feed the character's modified maximum to both client range checks.
+    range: c.rangeIndex > 0 ? { minHostile: 0, minFriendly: 0, maxHostile: applyModF(caster, spell, OP.RANGE, c.range), maxFriendly: applyModF(caster, spell, OP.RANGE, c.rangeFriendly), flags: c.rangeFlags } : undefined,
   };
   // 0x809610 tests TargetCreatureType (record +0x44, 0x71f300) before the mask; a unit of the type then needs a mask bit that takes it
   // (8, 4, 0x100, 0x80, 2, or the dead player's 0x8000 and 0x200: the tests after it), and without one the answer is 0 either way. So a
@@ -88,9 +90,6 @@ export function rangeSpellOf(spell: SpellInfo, caster: Unit): RangeSpell {
   const takesUnit = (targetMask(range).mask & (8 | 4 | 0x100 | 0x80 | 2 | 0x8000 | 0x200)) !== 0;
   if (c.targetCreatureType && takesUnit) throw new Error(`spell ${spell.id}: TargetCreatureType ${c.targetCreatureType} in the client's target test (0x809610, 0x80bc80) is not fed (the engine's units have no creature type)`);
   if (c.minRange || c.minRangeFriendly) throw new Error(`spell ${spell.id}: a minimum range (${c.minRange ?? 0}/${c.minRangeFriendly ?? 0}, SpellRange.dbc fields 1–2) in the client's range (0x7ff480) is not built`);
-  for (const base of [c.range, c.rangeFriendly]) {
-    if (applyModF(caster, spell, OP.RANGE, base) !== Math.fround(base)) throw new Error(`spell ${spell.id}: a SPELLMOD_RANGE on ${caster.name} touches it; the client's range mod (0x7fd970(record, 5)) is not built in spellRange.ts`);
-  }
   return range;
 }
 
@@ -133,7 +132,7 @@ function reach(world: World, caster: Unit, spell: SpellInfo, target: Unit): "fit
  * - then, in its order: 8 a party member it assists (0x718ca0 at 0x80be8e, 0x7293d0); 4 a raid member it assists (0x718d70 at
  *   0x80beed); 0x100 one it assists (0x7293d0 at 0x80bf38, with AttributesEx6 >> 3 & 1); 0x80 one it can attack (0x729740 at 0x80bf64); 2 any without UNIT_FLAG 0x100 (or
  *   with AttributesEx3 0x10000000 or Ex5 0x200000); 0x8000 a dead friendly player; 0x200 a dead player it does not assist; 0x10000 a
- *   creature of type 12 (none); 0x100 with AttributesEx6 0x200 (0x4f5f00 at 0x80c122) is not built;
+ *   creature of type 12 (none); 0x100 with AttributesEx6 0x200, a unit that charms another and that it cannot attack (0x4f5f00 at 0x80c122);
  * - a unit that fits is measured (0x803850 at 0x80c2b1): out of range the client shows 0x61 or 0x80 through 0x808200 (0x80c2bc–0x80c2de).
  * "fits", "far", "close" or "no".
  */
@@ -152,7 +151,11 @@ export function pressTargetFits(world: World, caster: Unit, spell: SpellInfo, ma
     || (mask & 0x8000 && dead && player && assists())
     || (mask & 0x200 && dead && player && !assists());
   if (!fits) {
-    if (mask & 0x100 && ex(spell, 6) & ALLOW_ON_CHARMED) throw new Error(`spell ${spell.id}: 0x80bc80's branch for SPELL_ATTR6_ALLOW_ON_CHARMED_TARGETS (0x4f5f00) is not built`);
+    // 0x100 with AttributesEx6 0x200 (0x80c104–0x80c166): 0x4f5f00 (ECX the unit, at 0x80c122) is true when the unit's UNIT_FIELD_CHARM
+    // (descriptor +0x18/+0x1c, the unit it charms) is set; then a unit the caster cannot attack (0x729740 at 0x80c136) fits. The engine's
+    // charms are a boss module's on raid players (friendly.ts charmerOf): the unit charms when it is one's charmer.
+    if (mask & 0x100 && ex(spell, 6) & ALLOW_ON_CHARMED && inWorld(world).some((u) => charmerOf(world, u) === target.id) && !isAttackable(world, target))
+      return reach(world, caster, spell, target);
     return "no";
   }
   return reach(world, caster, spell, target);

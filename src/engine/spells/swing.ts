@@ -131,16 +131,19 @@ function checkSheetGroups(unit: Unit, spell: number): void {
 
 /** MOD_RANGED_HASTE 140, RANGED_AMMO_HASTE 141, HASTE_RANGED 218 (SAD; SAE l.4860–4881): the ranged attack time's only. */
 const RANGED_HASTE = 140, RANGED_AMMO_HASTE = 141, HASTE_RANGED = 218;
-/** The held haste auras each attack type's time takes (SAE l.4794–4881): 138 and 192 on the hands; 192, 140, 141 and 218 on the ranged one. */
-const isHaste = (aura: number, hand: AttackType = 0): boolean =>
-  hand === 2 ? aura === MELEE_RANGED_HASTE || aura === RANGED_HASTE || aura === RANGED_AMMO_HASTE || aura === HASTE_RANGED : aura === MELEE_HASTE || aura === MELEE_RANGED_HASTE;
+/**
+ * The held haste auras each attack type's time takes (SAE l.4794–4881): 138 and 192 on the hands; 192, 140, 141 and 218 on the ranged one;
+ * MELEE_SLOW 193 on all three (HandleModCombatSpeedPct SAE l.4805–4828; Judgements of the Pure 54153, the Holy Paladin, 11 Dec 2026).
+ */
+const isHaste = (aura: number, hand: AttackType = 0): boolean => aura === MELEE_SLOW ||
+  (hand === 2 ? aura === MELEE_RANGED_HASTE || aura === RANGED_HASTE || aura === RANGED_AMMO_HASTE || aura === HASTE_RANGED : aura === MELEE_HASTE || aura === MELEE_RANGED_HASTE);
 
 /**
  * The hand's UNIT_FIELD_BASEATTACKTIME and m_modAttackSpeedPct with the held haste auras applied in the order held
  * (ApplyAttackTimePercentMod U l.13136–13152 with ApplyPercentModFloatVar U l.13129–13132): from the sheet's field and
  * percent (its passive auras and rating), a positive amount × 100 / (100 + v), a negative one × (100 − v) / 100 (−v
  * applied, l.13145–13148). The server applies and removes each as it comes, so after a removal its floats can differ from
- * this recomputation by an ulp (a swing by 1 ms; S2b measures it). MELEE_SLOW and 252 held are not built (an error); a held
+ * this recomputation by an ulp (a swing by 1 ms; S2b measures it). 252 held is not built (an error); a held
  * MOD_MELEE_HASTE in an exclusive same-effect group counts through its group value (checkSheetGroups). `without`: an aura left out (the state before
  * it came); `extra`: an aura added at the end (the state before it went).
  */
@@ -152,14 +155,16 @@ export function attackSpeedOf(unit: Unit, hand: AttackType, without?: Aura, extr
     if (aura === without) continue;
     for (const e of recordOf(aura.spell)?.effects ?? []) {
       if (!AURA_EFFECTS.has(e.effect)) continue;
-      if (e.aura === MELEE_SLOW || e.aura === COMBAT_SPEED_252) throw new Error(`${unit.name} holds aura ${aura.spell} (type ${e.aura}): its attack speed change (HandleModCombatSpeedPct SAE l.4806–4828) is not built`);
+      if (e.aura === COMBAT_SPEED_252) throw new Error(`${unit.name} holds aura ${aura.spell} (type ${e.aura}): its attack speed change (HandleModCombatSpeedPct SAE l.4806–4828) is not built`);
       if (!isHaste(e.aura, hand)) continue;
       if (e.aura === MELEE_HASTE && inSameEffectGroup(aura.spell)) checkSheetGroups(unit, aura.spell);
       held.push({ spell: aura.spell, aura: e.aura, misc: e.misc, amount: heldAmount(aura, e) });
     }
   }
-  // HandleModMeleeSpeedPct's group value (SAE l.4840–4857) for MOD_MELEE_HASTE, in the order held; the others as they are.
-  const applied = new Set([...handlerApplied(held.filter((e) => e.aura === MELEE_HASTE), false, true), ...held.filter((e) => e.aura !== MELEE_HASTE)]);
+  // HandleModMeleeSpeedPct's group value (SAE l.4840–4857) for MOD_MELEE_HASTE and HandleModCombatSpeedPct's (l.4811–4821) for MELEE_SLOW,
+  // in the order held; the others as they are.
+  const applied = new Set([...handlerApplied(held.filter((e) => e.aura === MELEE_HASTE), false, true), ...handlerApplied(held.filter((e) => e.aura === MELEE_SLOW), false, true),
+    ...held.filter((e) => e.aura !== MELEE_HASTE && e.aura !== MELEE_SLOW)]);
   for (const e of held) {
     if (!applied.has(e)) continue;
     const by = hasteFactor(e.amount);

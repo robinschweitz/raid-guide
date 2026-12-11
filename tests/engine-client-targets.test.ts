@@ -65,25 +65,24 @@ test("a press sends no unit exactly when the runner drops the unit: clientMask 0
   // the runner keeps it (63 is reference TARGET, check DEFAULT: TARGET_FLAG_UNIT, SpellImplicitTargetInfo::GetExplicitTargetMask
   // SI l.127–185, the table l.276; cast.ts TARGET_REFERENCE_FLAGS). Before it the runner centred Wild Growth on the caster.
   assert.ok(takesUnitTarget(spellInfo(WILD_GROWTH)), "Wild Growth keeps its unit target");
-  const disagree = new Set([DEATH_AND_DECAY]);
+  const disagree = new Set([DEATH_AND_DECAY, 58434]); // Volley is also aimed at the ground.
   for (const spec of BAR_SPECS) for (const id of KITS[spec]!) {
     const same = (clientMask(spellInfo(id)) === 0) === !takesUnitTarget(spellInfo(id));
     assert.equal(same, !disagree.has(id), `${spec} ${id}`);
   }
 });
 
-test("the adapter throws on what the client's tests do not build: a range mod, a creature type, a minimum range", () => {
+test("the adapter applies the range talent but refuses unsupported creature types and minimum ranges", () => {
   const { druid } = druidLab();
   const rejuvenation = spellInfo(REJUVENATION);
   assert.throws(() => rangeSpellOf({ ...rejuvenation, cast: { ...rejuvenation.cast, targetCreatureType: 1 } }, druid), /48441.*TargetCreatureType/);
   assert.throws(() => rangeSpellOf({ ...rejuvenation, cast: { ...rejuvenation.cast, minRange: 5 } }, druid), /48441.*minimum range/);
   assert.throws(() => rangeSpellOf({ ...rejuvenation, cast: { ...rejuvenation.cast, minRangeFriendly: 5 } }, druid), /48441.*minimum range/);
-  // Nature's Reach 16820 (SPELLMOD_RANGE 5, +20 %, family 7 with Innervate's 0x1000 in word 1): the client's 0x7fd970(record, 5) is
-  // not built in spellRange.ts; the server's is (cast.ts inRange).
-  assert.doesNotThrow(() => rangeSpellOf(spellInfo(INNERVATE), druid));
+  const before = rangeSpellOf(spellInfo(INNERVATE), druid).range!.maxFriendly;
+  const unaffected = rangeSpellOf(rejuvenation, druid);
   druid.auras.push({ spell: NATURES_REACH, source: druid.id, since: 0, until: Infinity });
-  assert.throws(() => rangeSpellOf(spellInfo(INNERVATE), druid), /29166.*SPELLMOD_RANGE/);
-  assert.doesNotThrow(() => rangeSpellOf(rejuvenation, druid), "Rejuvenation's flags are not in the mod's mask");
+  assert.equal(rangeSpellOf(spellInfo(INNERVATE), druid).range!.maxFriendly, Math.fround(before * 1.2));
+  assert.deepEqual(rangeSpellOf(rejuvenation, druid), unaffected, "Rejuvenation's flags are not in the mod's mask");
 });
 
 test("0x80bc80, the press's try: SPELL_ATTR1_EXCLUDE_CASTER refuses the caster; 0x809610's test has no such rule", () => {
@@ -139,7 +138,7 @@ test("the client's DBCs agree: the kits' Targets and implicit targets are the DB
     assert.equal(u(17), TYPED_WITHOUT_UNIT.get(id) ?? 0, `${spec} ${id}: TargetCreatureType`);
     const r = ranges.row(u(46))!;
     assert.deepEqual([ranges.f32(r, 1), ranges.f32(r, 2)], [0, 0], `${spec} ${id}: minimum range`);
-    assert.equal(u(134), 0, `${spec} ${id}: ActiveIconID`);
+    assert.equal(u(134), [75, 61847, 34074].includes(id) ? 122 : 0, `${spec} ${id}: ActiveIconID`);
     assert.ok(![95, 96, 97].some((f) => u(f) === 78), `${spec} ${id}: a MOUNTED aura`);
   }
 });

@@ -3,6 +3,7 @@
 // applyAuraLinks. Each case casts only the spells scripts/casts.ts SPECIFIC_MOD_CASTS declares for its aura (runner.ts checkKit).
 // Built:
 // - the apply part's Power Word: Shield case (SAU l.1549–1558; S7a1 Task 5): the Glyph of Power Word: Shield;
+// - the apply part's Devouring Plague case (SAU l.1534–1547; the Shadow Priest, 11 Dec 2026): Improved Devouring Plague;
 // - the removal part's Power Word: Shield case (SAU l.1773–1832; S7a1 Task 6): Rapture.
 // - the apply-or-remove part's Kill Command case (SAU l.1979–1988; S8a2 Task 9): its Dungeon Set 3 branch throws.
 // Every other case of the switch is not built; the auras the runners apply reach none of them (the families' cases name their spells).
@@ -13,9 +14,9 @@ import type { Aura, Unit, World } from "../types.ts";
 import { auraHooks, type RemoveMode } from "./hooks.ts";
 import { castTriggered, COOLDOWN_ON_EVENT } from "./cast.ts";
 import { chainOf, POWER, recordHasAttr, recordOf, spellInfo } from "./data.ts";
-import { auraEffectsOf } from "./mods.ts";
+import { AURA, auraEffectsOf } from "./mods.ts";
 import { casterState } from "./state.ts";
-import { cooldownOf } from "./damage.ts";
+import { cooldownOf, damageTaken } from "./damage.ts";
 import { range, unitRng } from "../rng.ts";
 
 /** SPELLFAMILY_PRIEST (SharedDefines.h). */
@@ -97,9 +98,34 @@ function rapture(world: World, caster: Unit, holder: Unit, aura: Aura, mode: Rem
   else if (power === POWER.RUNIC_POWER) castTriggered(world, caster, holder, RAPTURE_RUNIC_POWER, at);
 }
 
+/** Improved Devouring Plague's instant damage and its heal (SAU l.1545–1546). */
+const IDP_DAMAGE = 63675, IDP_HEAL = 75999;
+/**
+ * The apply part's SPELLFAMILY_PRIEST case for Devouring Plague (SAU l.1534–1547; the Shadow Priest, 11 Dec 2026), at a new application and
+ * at every reapply: an aura of the priest family whose flags hold [0] 0x02000000, with an effect 0, and the caster's DUMMY effect 1 of the
+ * priest family with SpellIconID 3790 (GetDummyAuraEffect: Improved Devouring Plague, the sheet's passive talent or a held one):
+ * - damage = effect 0's amount (after the done bonus) through SpellDamageBonusTaken (DOT; damage.ts damageTaken), uint32;
+ * - basepoints0 = int32 the talent's amount × GetTotalTicks × damage / 100 (integer arithmetic), heal = int32(CalculatePct(basepoints0, 15));
+ * - the caster casts 63675 at the holder with basepoints0, then 75999 at himself with the heal, both triggered by effect 0.
+ */
+function improvedDevouringPlague(world: World, caster: Unit, holder: Unit, aura: Aura, at: number): void {
+  const record = recordOf(aura.spell);
+  if (!record || record.family !== FAMILY_PRIEST || !(record.familyFlags[0] & 0x02000000) || !record.effects.some((e) => e.i === 0)) return;
+  const talent = auraEffectsOf(caster).find((e) => e.aura === AURA.DUMMY && e.i === 1 && recordOf(e.spell)?.family === FAMILY_PRIEST && recordOf(e.spell)?.icon === 3790);
+  if (!talent) return;
+  const p = aura.periodic?.effect === 0 ? aura.periodic : aura.periodicAlso?.find((x) => x.effect === 0);
+  if (!p || p.total === undefined) throw new Error(`aura ${aura.spell}: Improved Devouring Plague without its effect 0's periodic data`);
+  const damage = damageTaken(caster, holder, spellInfo(aura.spell), p.amount, "dot");
+  const basepoints0 = Math.trunc((talent.amount * p.total * damage) / 100);
+  const heal = Math.trunc(Math.fround(Math.fround(basepoints0 * 15) / 100));
+  const byAura = { holder, held: aura, effect: 0 };
+  castTriggered(world, caster, holder, IDP_DAMAGE, at, { amounts: { 0: basepoints0 }, triggeredBy: aura.spell, byAura });
+  castTriggered(world, caster, caster, IDP_HEAL, at, { amounts: { 0: heal }, triggeredBy: aura.spell, byAura });
+}
+
 auraHooks.onSpecificMods((world, caster, holder, aura, apply, _onReapply, at, mode) => {
   if (!caster) return;
-  if (apply) powerWordShield(world, caster, holder, aura, at);
+  if (apply) { powerWordShield(world, caster, holder, aura, at); improvedDevouringPlague(world, caster, holder, aura, at); }
   else if (mode) rapture(world, caster, holder, aura, mode, at);
 });
 

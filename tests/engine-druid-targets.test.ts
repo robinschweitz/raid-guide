@@ -71,6 +71,20 @@ test("the ally targets leave the positivity of every spell checked before S3a as
   const s3a = new Set([...DRUID_S3A_DATA, 41425, 32409, 36032, 10278, 33778, 64372, 48445, 48504, 48503, 48542, 48543, 70691, 71610, 54648, 31789, 53601, 58597, 48788, 66233, 48066, 48071, 48063, 56160,
     63652, 63653, 63654, 63655, 48120, 48068, 48072, 47930, 70772, 47753, 53007, 52988, 52985, 53003, 53000, 48113, 48111, 33110, 41637, 33206, 10060, 14751, 64843, 64844, 64901, 64904, 988, 552, 10872,
     53434, 64495, 70893, 53412, 58914, 34952, 34477, 35079, 48076,
+    // The Demonic Soulstone's use spell at a raid member (TARGET_UNIT_TARGET_RAID 57; the manual warlock), and Demonic Circle: Summon's object
+    // at TARGET_DEST_CASTER 18.
+    47883, 48018,
+    // The Restoration Shaman's spells at a friend (21, 45, 56; procs.ts's notes, tests/training-shaman.test.ts).
+    61301, 55459, 49273, 49276, 49284, 51886, 16237, 52759, 52752, 70809,
+    // The warriors' spells (procs.ts's notes, tests/training-warrior.test.ts; 52437 and 71069 have no record in the export).
+    70845, 58374, 59653, 50227, 57516, 23602, 23920, 29703, 72, 47437, 12976, 12975, 871, 355, 2565, 12809, 46968, 47502, 47498, 57823, 47488,
+    52437, 71069, 71072, 70849, 12964, 58567, 7386, 70855, 23880, 58362, 46916, 12970, 23690, 12721, 12868, 59620, 60970, 29131, 2687, 6552,
+    47436, 12292, 1719, 18499, 20647, 47471, 47520, 47450, 50783, 47475, 44949, 1680, 23885, 23881,
+    // The Retribution and Holy Paladins' spells at a friend, the raid or an ally area (21, 56, 57, 63; procs.ts's notes, tests/training-ret-paladin.test.ts,
+    // tests/training-holy-paladin.test.ts).
+    54968, 66922, 20236, 1044, 6940, 4987, 53654, 53653, 53652, 53651, 53563, 48821, 48782, 54203, 57669, 48785, 54172, 54171,
+    // The Shadow Priest's Vampiric Embrace heal at the party (20; tests/training-shadow-priest.test.ts).
+    15290,
     // The bots' crowd controls without a record (their positivity from the module casts' export: tests/engine-charm-control-outlasts.test.ts).
     12826, 51514, 6215, 2094]);
   for (const id of POSITIVITY_CHECKED) {

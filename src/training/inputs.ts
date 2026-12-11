@@ -8,14 +8,16 @@ import { isAttackable } from "../engine/units.ts";
 import { dist } from "../engine/geometry.ts";
 import { casterState } from "../engine/spells/state.ts";
 import { immobilized } from "../engine/movement.ts";
-import { clientEscape, clientPress, clientSpellTargetUnit, clientTarget, clientTargetUnit, type PressResult } from "../engine/clientInput.ts";
-import { clientError, type ActionBar } from "./actionBar.ts";
+import { clientAttack, clientEscape, clientPress, clientSpellTargetUnit, clientTarget, clientTargetUnit, type PressResult } from "../engine/clientInput.ts";
+import { useSelfRes } from "../engine/spells/selfRes.ts";
+import { petAction } from "../engine/petAI.ts";
+import { ATTACK_BUTTON, clientError, type ActionBar } from "./actionBar.ts";
 
 /**
  * A bar button pressed (1-based: keys 1–12, the second row by click), a raid frame clicked (S3c2: its member's unit), Tab, or
- * Escape.
+ * Escape, or the death dialog's Use Soulstone (CMSG_SELF_RES: FrameXML StaticPopup DEATH's button2 USE_SOULSTONE, spells/selfRes.ts).
  */
-export type Input = { kind: "action"; n: number } | { kind: "target"; unit: number } | { kind: "tab" } | { kind: "escape" };
+export type Input = { kind: "action"; n: number } | { kind: "target"; unit: number } | { kind: "tab" } | { kind: "escape" } | { kind: "selfRes" };
 
 /**
  * Who moves the human's character this step (charmed runners Task 13b [Fable, 7 Dec 2026]): "charm" under the boss's charm (SetCharmedBy's
@@ -54,6 +56,7 @@ export function applyInputs(world: World, me: Unit, bar: ActionBar, inputs: read
       continue;
     }
     if (input.kind === "escape") { clientEscape(world, me, world.time); continue; }
+    if (input.kind === "selfRes") { useSelfRes(world, me); continue; }
     if (input.kind === "target") {
       if (casterState(me)?.client.targeting != null) shown(clientSpellTargetUnit(world, me, input.unit, world.time));
       else clientTargetUnit(world, me, input.unit, world.time);
@@ -61,6 +64,13 @@ export function applyInputs(world: World, me: Unit, bar: ActionBar, inputs: read
     }
     const spell = bar.spells[input.n - 1];
     if (spell === undefined) throw new Error(`the action bar has no button ${input.n}`);
+    if (bar.pet?.includes(spell)) { petAction(world, me, spell, world.time); continue; }
+    // Attack (ActionBar.attack): StartAttack at the selection, an attackable living unit; else nothing.
+    if (bar.attack && spell === ATTACK_BUTTON) {
+      const target = me.target == null ? undefined : world.units[me.target];
+      if (target?.alive && isAttackable(world, target)) clientAttack(world, me, target.id, world.time);
+      continue;
+    }
     shown(clientPress(world, me, { spell }, world.time));
   }
   return errors;

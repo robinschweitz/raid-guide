@@ -35,12 +35,17 @@
 // - MOD_RATING 189 of crit (misc bits 8–10) and haste (17–19) (Deathbringer's Will's 71491, 71492, S12a2 Task 10): HandleModRating
 //   (SAE l.4887–4905) → Player::ApplyRatingMod (P l.5448–5477: the haste ratings move the attack and cast times) → UpdateRating
 //   (the crit percentages); the sheet's ratings read them, its weapons' speed and its crit with them.
+// - MOD_EXPERTISE 240 (Seal of Vengeance 31801's effect 1, the Retribution Paladin, 11 Dec 2026): HandleAuraModExpertise (SAE l.4428–4440) →
+//   UpdateExpertise (SS l.895–925); the sheet's expertise of each hand reads it (its item class filter as for a passive).
+// - MOD_DAMAGE_DONE 13 of the physical school alone (misc 1; Tiger's Fury 50213, the Feral Druid, 11 Dec 2026): HandleModDamageDone
+//   (SAE l.4988–5035) → UpdateDamageDoneMods (U l.11772–11800) → each weapon's UNIT_MOD_DAMAGE_* TOTAL_VALUE → UpdateDamagePhysical; the
+//   sheet's weapons' totalValue reads it. One with a magic school stays read at use (damage.ts spellPowerShare), never folded.
 // The avoidance ratings (defence, dodge, parry, block) stay avoidance.ts's read-time fold (S2c1): its numbers are those of the same sheet.
 // A spell's own crit or haste that a test changed on a sheet (tests/priest-helpers.ts alwaysCrit's spell crit) stays as it set it.
 
 import type { Aura, Unit, World } from "../types.ts";
 import { sheetMemo, type CharacterInput, type Sheet } from "./sheet.ts";
-import { AURA_EFFECTS, recordOf } from "../spells/data.ts";
+import { AURA_EFFECTS, POWER, recordOf } from "../spells/data.ts";
 import { AURA, heldAmount } from "../spells/mods.ts";
 import { auraHooks } from "../spells/hooks.ts";
 import { casterState } from "../spells/state.ts";
@@ -52,7 +57,15 @@ const STAT_STAMINA = 2;
 /** The aura types held.ts folds. */
 const HELD: ReadonlySet<number> = new Set([AURA.MOD_STAT, AURA.MOD_BLOCK_PERCENT, AURA.MOD_DODGE_PERCENT, AURA.MOD_PARRY_PERCENT, AURA.MOD_SHIELD_BLOCKVALUE, AURA.MOD_SHIELD_BLOCKVALUE_PCT,
   AURA.MOD_INCREASE_ENERGY_PERCENT, AURA.MOD_RESISTANCE, AURA.MOD_RESISTANCE_PCT, AURA.MOD_TOTAL_STAT_PERCENTAGE, AURA.MOD_RANGED_ATTACK_POWER,
-  AURA.MOD_DAMAGE_PERCENT_DONE, AURA.MOD_RATING, AURA.MOD_ATTACK_POWER, AURA.MOD_ATTACK_POWER_PCT, AURA.MOD_RANGED_ATTACK_POWER_PCT]);
+  AURA.MOD_DAMAGE_PERCENT_DONE, AURA.MOD_RATING, AURA.MOD_ATTACK_POWER, AURA.MOD_ATTACK_POWER_PCT, AURA.MOD_RANGED_ATTACK_POWER_PCT, AURA.MOD_SPELL_DAMAGE_OF_STAT_PERCENT, AURA.MOD_SPELL_HEALING_OF_STAT_PERCENT,
+  AURA.MOD_EXPERTISE, AURA.MOD_DAMAGE_DONE]);
+// MOD_DAMAGE_DONE with a magic school is not folded: damage.ts spellPowerShare adds a held aura's own at read time (Fel Armor's 180 counts once).
+/**
+ * Held auras that move the sheet through another aura's script, not by their own type (bit 0 marks them): Enrage 5229, whose holding
+ * makes spell_dru_bear_form_passive's CalculateAmount take 48 / 59 off the bear form's armour (DRU l.124–147; spell_dru_enrage's
+ * RecalculateBaseArmor, l.507–520). sheet.ts reads it from the held input.
+ */
+export const SCRIPT_HELD: ReadonlySet<number> = new Set([5229]);
 /** CR_CRIT_MELEE 8, _RANGED 9, _SPELL 10, CR_HASTE_MELEE 17, _RANGED 18, _SPELL 19 (Unit.h l.232–255) as MOD_RATING's misc bits. */
 const FOLDED_RATINGS = (0b111 << 8) | (0b111 << 17);
 
@@ -63,6 +76,7 @@ const SWAPPED = ["stats", "attackPower", "attackPowerFields", "spellPower", "hea
 /** The held effects of a runner aura (with `since`) that held.ts folds, as a bit mask by effect index. */
 export function heldMask(aura: Aura): number {
   if (aura.since === undefined) return 0;
+  if (SCRIPT_HELD.has(aura.spell)) return 1;
   let mask = 0;
   for (const e of recordOf(aura.spell)?.effects ?? []) {
     if (!AURA_EFFECTS.has(e.effect) || !HELD.has(e.aura)) continue;
@@ -72,6 +86,8 @@ export function heldMask(aura: Aura): number {
     // MOD_DAMAGE_PERCENT_DONE: its physical part is the weapons' TOTAL_PCT (UpdateDamagePctDoneMods U l.11808–11844); without the physical
     // school it moves no weapon and stays the done mods' reading (damage.ts pctDone, melee.ts meleeDamageDone), which read held auras already.
     if (e.aura === AURA.MOD_DAMAGE_PERCENT_DONE && (e.misc & 1) === 0) continue;
+    // MOD_DAMAGE_DONE: of the physical school alone (the weapons' TOTAL_VALUE); with a magic school it stays read at use.
+    if (e.aura === AURA.MOD_DAMAGE_DONE && e.misc !== 1) continue;
     // MOD_RATING: crit and haste only (the avoidance ratings stay avoidance.ts's read-time fold; cast.ts refuses a mix).
     if (e.aura === AURA.MOD_RATING && (e.misc & ~FOLDED_RATINGS) !== 0) continue;
     mask |= 1 << e.i;
@@ -126,7 +142,8 @@ export function refreshHeld(_world: World, unit: Unit, at: number): void {
   unit.maxHp = maxHealthAfter(unit, before, after);
   if (unit.hp > unit.maxHp) unit.hp = unit.maxHp;
   rescaleOnSheet(unit, () => { unit.sheet = after; }, at);
-  if (unit.cls !== "deathknight" && unit.maxPower !== undefined) {
+  // A mana user's maximum follows the sheet's mana; runic power and rage keep theirs (the warriors, 11 Dec 2026).
+  if (casterState(unit)?.powerType === POWER.MANA && unit.maxPower !== undefined) {
     unit.maxPower = after.maxMana;
     if ((unit.power ?? 0) > unit.maxPower) unit.power = unit.maxPower;
   }

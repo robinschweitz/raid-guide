@@ -7,6 +7,9 @@
 import "./mage.ts";
 import "./deathknight.ts";
 import "./druid.ts";
+import "./warlock.ts";
+import "./shaman.ts";
+import "./warrior.ts";
 import "./generic.ts";
 import "./items.ts";
 import "./paladin.ts";

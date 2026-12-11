@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { rotationFile, rotationPost } from "../src/engine/rotationStore.ts";
 import { ROTATION_FILES } from "../src/engine/rotations.ts";
 
-const text = readFileSync("server/rotations/fire-mage.json", "utf8");
+const text = readFileSync("tests/golden/server/rotations/fire-mage.json", "utf8");
 
 test("the files are the rotations', by file name: fire-mage holds mage:ranged, blood-dk deathknight:tank (S2c1 Task 12), resto-druid druid:healer (S3c1 Task 11), prot-paladin paladin:tank (S6c1 Task 9), disc-priest priest:healer (S7c1 Task 13)", () => {
   assert.deepEqual(ROTATION_FILES, { "mage:ranged": "fire-mage", "deathknight:tank": "blood-dk", "druid:healer": "resto-druid", "paladin:tank": "prot-paladin", "priest:healer": "disc-priest" });

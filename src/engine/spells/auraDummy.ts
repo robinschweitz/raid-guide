@@ -2,7 +2,7 @@
 // as a hooks.ts auraHooks.onDummyApply listener registered at import (runner.ts imports this module). Each case casts only the spells
 // scripts/casts.ts DUMMY_CASTS declares for its aura (runner.ts checkKit).
 // Built:
-// - the apply part's Kill Command 34026 (SAE l.5229–5246; S8a2 Task 9).
+// - the apply part's Kill Command 34026 (SAE l.5229–5246; S8a2 Task 9) and Tidal Force 55198 (l.5265–5270; the manual Resto Shaman).
 // Not built: the pet auras of a held DUMMY aura (spell_pet_auras, SAE l.5199–5207: AddPetAura and RemovePetAura; an error: runner.ts
 // castPetAuras builds the talents' at the summon) and every other case; the auras the runners apply reach none of them (the cases name their
 // spells).
@@ -40,7 +40,21 @@ function killCommand(world: World, caster: Unit, holder: Unit, aura: Aura, effec
   setStackAmount(world, pet, petAura, stacks, at);
 }
 
+/** Tidal Force and its crit buff (SAE l.5265–5270). */
+const TIDAL_FORCE = 55198, TIDAL_FORCE_CRIT = 55166;
+/**
+ * Tidal Force 55198's apply (SAE l.5265–5270): the holder casts 55166 at itself, triggered (no triggering aura), then its 55166 (GetAura, any
+ * caster) gets its record's StackAmount (3). spell_sha_tidal_force_dummy takes a stack off at each crit heal.
+ */
+function tidalForce(world: World, holder: Unit, aura: Aura, at: number): void {
+  if (aura.spell !== TIDAL_FORCE) return;
+  castTriggered(world, holder, holder, TIDAL_FORCE_CRIT, at);
+  const crit = holder.auras.find((a) => a.spell === TIDAL_FORCE_CRIT);
+  if (crit) setStackAmount(world, holder, crit, spellInfo(TIDAL_FORCE_CRIT).cast.stackAmount, at);
+}
+
 auraHooks.onDummyApply((world, caster, holder, aura, effect, at) => {
+  tidalForce(world, holder, aura, at);
   if (petAurasOf(aura.spell).some((r) => r.effect === effect)) throw new Error(`spell ${aura.spell} effect ${effect}: a held aura's pet aura (AddPetAura, SAE l.5199–5207) is not built`);
   killCommand(world, caster, holder, aura, effect, at);
 });

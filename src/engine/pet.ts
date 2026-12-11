@@ -14,7 +14,10 @@ import { reselectVictim } from "./combat.ts";
  * (PetDefines.h l.206–207; a Minion's m_followAngle), beyond both units' combat reaches (WorldObject::GetNearPoint2D OBJ l.2722–2761).
  */
 export interface PetDef { data: string; name: string; followDist: number; followAngle: number }
-export const PETS: Readonly<Record<string, PetDef>> = { wolf: { data: "wolf", name: "Wolf", followDist: 2, followAngle: Math.fround(Math.PI / 2) } };
+export const PETS: Readonly<Record<string, PetDef>> = {
+  wolf: { data: "wolf", name: "Wolf", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
+  felhunter: { data: "felhunter", name: "Felhunter", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
+};
 
 /** Unit::GetOwner: the unit whose pet this is, or null. */
 export const ownerOf = (world: World, unit: Unit): Unit | null => (unit.owner === undefined ? null : world.units[unit.owner] ?? null);

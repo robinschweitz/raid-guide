@@ -9,6 +9,12 @@ import type { PlanMoveKind } from "./channelGuard.ts";
 /** A cast the combo trainer advises (coach.ts): the rotation's entry, its spell and its target. */
 export interface AdviceCast { entry: string; spell: number; target: number }
 
+/**
+ * What the combo trainer advised at a client cast's exact ms (T2, advice.ts clientCastAdvice): the entry and its cast, or none (`entry`
+ * null) and, for a hold, why.
+ */
+export interface AdvisedCast { entry: string | null; spell?: number; target?: number; hold?: Hold }
+
 export type StreamEvent =
   // `z`: the height, only when the unit has one (a flat room's events are as before).
   | { t: number; e: "spawn"; unit: number; name: string; kind: string; pos: Vec; z?: number; hp: number }
@@ -38,7 +44,7 @@ export type StreamEvent =
    * A spell or swing that missed its target (the spell runner's hit roll, the melee table); `outcome`: a dodge or parry, or the target's
    * immunity (SPELL_MISS_IMMUNE, spells/immunity.ts), absent for a plain miss.
    */
-  | { t: number; e: "miss"; source: number; unit: number; spell: number; outcome?: "dodge" | "parry" | "immune" }
+  | { t: number; e: "miss"; source: number; unit: number; spell: number; outcome?: "dodge" | "parry" | "block" | "immune" }
   /**
    * `tick`: a HoT's tick (SPELL_PERIODIC_AURA_LOG of a PERIODIC_HEAL, SAE l.6694; S3a1). `overheal`: heal − gain, SendHealSpellLog's
    * overheal (U l.8152–8167); absent at 0; the runner's heals only: a model heal emits its gain alone (S3c1).
@@ -61,6 +67,12 @@ export type StreamEvent =
    */
   | { t: number; e: "powerUpdate"; unit: number; power: number; value: number }
   | { t: number; e: "death"; unit: number }
+  /** A unit's game object appears or goes (spells/cast.ts summonObject, removeObject). */
+  | { t: number; e: "object"; unit: number; entry: number; spell: number; on: boolean; pos: { x: number; y: number } }
+  /** A near teleport (Player::NearTeleportTo): the unit's new place, at once (scripts/warlock.ts Demonic Circle). */
+  | { t: number; e: "teleport"; unit: number; pos: { x: number; y: number }; z?: number; facing: number }
+  /** A dead player lives again by its self-resurrection spell (spells/selfRes.ts). */
+  | { t: number; e: "resurrect"; unit: number; spell: number }
   | { t: number; e: "target"; unit: number; target: number | null }
   | { t: number; e: "combat"; on: boolean }
   | { t: number; e: "countdown"; left: number }
@@ -99,7 +111,14 @@ export type StreamEvent =
    * the end of a step, when it changed. `locked`: a cast or a GCD holds him; `now`: what the bots would cast now (locked: an off-GCD
    * spell only); `next`: what they would cast once he is free (locked only); `hold`: why none. Only a controlled unit has one.
    */
-  | { t: number; e: "advice"; unit: number; at: number; locked: boolean; now?: AdviceCast; next?: AdviceCast; hold?: Hold };
+  | { t: number; e: "advice"; unit: number; at: number; locked: boolean; now?: AdviceCast; next?: AdviceCast; hold?: Hold }
+  /**
+   * A cast a client's request began (CMSG_CAST_SPELL, direct or from the spell queue: spellQueue.ts; combo trainer T2): its exact ms, spell
+   * and target (null: none named), and the combo trainer's advice at that ms, asked before it began (advice.ts clientCastAdvice: the bots'
+   * decision there). `fit`, a healer's: he cast the advised spell and the advised entry's conditions also hold at his target [ours; Fable,
+   * 7 Dec 2026, Q3]. The first half of the human's requests in the stream (spec Gaps). Only a world whose runner has the advise has it.
+   */
+  | { t: number; e: "clientCast"; unit: number; at: number; spell: number; target: number | null; advised: AdvisedCast; fit?: boolean };
 
 type WithoutTime<E> = E extends unknown ? Omit<E, "t"> : never;
 export type StreamEventBody = WithoutTime<StreamEvent>;

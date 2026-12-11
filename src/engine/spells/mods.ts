@@ -56,7 +56,9 @@ export const AURA = {
 export interface CastContext { spell: number; applied: string[]; castTime?: number; triggered?: true; triggeredBy?: number; originalCaster?: number; bloodBoilExecuted?: true; runesState?: number;
   channelDest?: { x: number; y: number; z?: number };
   /** `dest`: the cast's own destination (m_targets' dst, TARGET_FLAG_DEST_LOCATION), which its channel's aura keeps (SAE l.402; S8a2 Task 13). */
-  dest?: { x: number; y: number; z?: number } }
+  dest?: { x: number; y: number; z?: number };
+  /** The combo points its hits gained (m_comboTarget, m_comboPointGain; combo.ts addComboPointGain), added in its finish phase. */
+  comboGain?: { target: number; gain: number } }
 
 /**
  * ApplyAttackTimePercentMod's factor for one amount (U l.13134–13151 with ApplyPercentModFloatVar l.13129–13132): a positive amount

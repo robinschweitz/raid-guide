@@ -16,7 +16,7 @@ import type { World } from "../src/engine/types.ts";
 import type { System } from "../src/engine/world.ts";
 
 const DARK_COMMAND = 56222, AUTO_ATTACK = 6603;
-const blood = loadRotation(JSON.parse(readFileSync("server/rotations/blood-dk.json", "utf8")));
+const blood = loadRotation(JSON.parse(readFileSync("tests/golden/server/rotations/blood-dk.json", "utf8")));
 const rotations = { ...ROTATIONS, "deathknight:tank": blood };
 const book = (boss: string) => JSON.parse(readFileSync(`server/playbooks/${boss}.json`, "utf8")) as Playbook;
 

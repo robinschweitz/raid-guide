@@ -19,6 +19,10 @@ export interface EffectData {
   mechanic?: number;
   /** EffectValueMultiplier (Spell.dbc fields 101–103), exported for PERIODIC_MANA_LEECH effects only (S8a2 Task 15: cast.ts tick). */
   valueMultiplier?: number;
+  /** EffectItemType (Spell.dbc fields 107–109): a CREATE_ITEM effect's item (SE l.1869–1876); absent: none. */
+  item?: number;
+  /** EffectPointsPerComboPoint (Spell.dbc fields 119–121): added per combo point to the amount (SpellEffectInfo::CalcValue SI l.455–459); absent: 0. */
+  perCombo?: number;
 }
 export interface CastData {
   castTime: number; recovery: number; categoryRecovery: number; category: number; gcdCategory: number; gcd: number; duration: number; maxDuration: number;
@@ -36,6 +40,8 @@ export interface CastData {
   runeCost?: [number, number, number, number];
   /** CasterAuraSpell (Spell.dbc field 24; CheckCast S l.6003–6004); absent: 0. */
   casterAuraSpell?: number;
+  /** Reagent and ReagentCount (Spell.dbc fields 52–67): the [item, count] pairs CheckItems asks for (S l.7605–7645); absent: none. */
+  reagents?: readonly [number, number][];
   /**
    * ExcludeCasterAuraSpell and ExcludeTargetAuraSpell (Spell.dbc fields 26 and 27; S7a1 Task 3): a caster or target holding it refuses
    * (Spell::CheckCast S l.6005–6006, SpellInfo::CheckTarget SI l.1860–1861: castable.ts), and a negative one is the spell's precast
@@ -131,7 +137,25 @@ const D = data as unknown as {
   pets?: Record<string, PetData>;
   /** The summoned trap objects by entry (S8a2 Task 14: tools/character-data.ts from gameobject_template). */
   gameObjects?: Record<string, TrapObject>;
+  /** The items a runner carries, by entry (tools/character-data.ts from item_template; spells/items.ts). */
+  carried?: Record<string, CarriedItem>;
 };
+
+/**
+ * An item a runner carries (item_template): maxcount (0: no limit) and stackable (GetMaxStackSize), its ItemLimitCategory and the
+ * category's Quantity (ItemLimitCategory.dbc), and its on-use spell with charges (negative: the item is used up) and the item's cooldowns
+ * (Player::AddSpellAndCategoryCooldowns P l.11111–11145).
+ */
+export interface CarriedItem { maxCount: number; stackable: number; limitCategory?: number; limitCount?: number;
+  use?: { spell: number; charges: number; cooldown: number; category: number; categoryCooldown: number } }
+/** An item's template (characters.json `carried`); an entry not exported is an error. */
+export function carriedItem(entry: number): CarriedItem {
+  const item = D.carried?.[entry];
+  if (!item) throw new Error(`item ${entry}: not in characters.json carried (a kit's reagent, created or starting item; run node tools/character-data.ts)`);
+  return item;
+}
+/** The carried items by entry. */
+export const carriedItems = (): Readonly<Record<string, CarriedItem>> => D.carried ?? {};
 
 /**
  * A summoned GAMEOBJECT_TYPE_TRAP's template (gameobject_template, GameObjectData.h l.113–131): its diameter (yd), spell, type (0 stays,
@@ -151,8 +175,12 @@ export function trapObjectOf(entry: number): TrapObject {
  * ranks), its family's passives, its talents (the premade link's spells), the spells it does not autocast (specs.ts PET_KINDS) and its combat reach.
  */
 export interface PetData {
-  family: number; levelStats: { health: number; armor: number; stats: number[] }; speedRate: number; attackTime: number; damage: [number, number];
+  family: number; levelStats: { health: number; armor: number; stats: number[]; mana?: number }; speedRate: number; attackTime: number; damage: [number, number];
   spells: number[]; passives: number[]; talents: number[]; autocastOff: number[]; combatReach: number;
+  /** A SUMMON_PET (a warlock's demon, PET l.1092–1099): mana, no focus, no happiness (specs.ts PET_KINDS `summon`). */
+  summon?: true;
+  /** A demon's creature entry (its own, PET l.1117: GetEntry for the Guardian formulas' multiplicators). */
+  entry?: number;
 }
 /** A pet kind's data (characters.json `pets`); an unknown kind is an error. */
 export function petDataOf(kind: string): PetData {
@@ -183,7 +211,7 @@ const SERVER_ONLY: ReadonlySet<number> = (() => {
 export const EFFECT = {
   SCHOOL_DAMAGE: 2, DUMMY: 3, APPLY_AURA: 6, HEAL: 10, PERSISTENT_AREA_AURA: 27, ENERGIZE: 30, LEARN_SPELL: 36, POWER_BURN: 62, TRIGGER_SPELL: 64,
   INTERRUPT_CAST: 68, HEAL_MAX_HEALTH: 67, SCRIPT_EFFECT: 77, ATTACK_ME: 114, HEAL_PCT: 136, ENERGIZE_PCT: 137, ACTIVATE_RUNE: 146, DISPEL: 38,
-  WEAPON_DAMAGE_NOSCHOOL: 17, WEAPON_PERCENT_DAMAGE: 31, WEAPON_DAMAGE: 58, NORMALIZED_WEAPON_DMG: 121,
+  WEAPON_DAMAGE_NOSCHOOL: 17, WEAPON_PERCENT_DAMAGE: 31, WEAPON_DAMAGE: 58, NORMALIZED_WEAPON_DMG: 121, ADD_COMBO_POINTS: 80,
 } as const;
 /** The weapon-damage effects, all handled by Spell::EffectWeaponDmg (SpellEffects.cpp l.89, 103, 130, 193). */
 export const WEAPON_EFFECTS: ReadonlySet<number> = new Set([EFFECT.WEAPON_DAMAGE_NOSCHOOL, EFFECT.WEAPON_PERCENT_DAMAGE, EFFECT.WEAPON_DAMAGE, EFFECT.NORMALIZED_WEAPON_DMG]);
@@ -191,7 +219,7 @@ export const WEAPON_EFFECTS: ReadonlySet<number> = new Set([EFFECT.WEAPON_DAMAGE
  * Powers (SharedDefines.h l.257–266): what Spell.dbc's PowerType names; a Death Knight's unit power is its runic power.
  * POWER_HEALTH 0xFFFFFFFE (−2): the health is the cost (SI l.2853–2856).
  */
-export const POWER = { MANA: 0, FOCUS: 2, ENERGY: 3, RUNE: 5, RUNIC_POWER: 6, HEALTH: -2 } as const;
+export const POWER = { MANA: 0, RAGE: 1, FOCUS: 2, ENERGY: 3, RUNE: 5, RUNIC_POWER: 6, HEALTH: -2 } as const;
 /** SpellPreventionType (SharedDefines.h l.1555–1560). */
 export const PREVENTION = { SILENCE: 1, PACIFY: 2 } as const;
 /**
@@ -207,7 +235,7 @@ export const DMG_CLASS = { NONE: 0, MAGIC: 1, MELEE: 2, RANGED: 3 } as const;
  * TargetAuraState, S6a Task 7), AURA_STATE_JUDGEMENT 5 (the judgements' CasterAuraState, S6a Task 4) and AURA_STATE_SWIFTMEND 15
  * (Swiftmend's TargetAuraState).
  */
-export const AURA_STATE = { HEALTHLESS_20_PERCENT: 2, JUDGEMENT: 5, SWIFTMEND: 15 } as const;
+export const AURA_STATE = { DEFENSE: 1, HEALTHLESS_20_PERCENT: 2, JUDGEMENT: 5, SWIFTMEND: 15 } as const;
 /**
  * Attribute bits read by the runner (src/server/shared/SharedDefines.h): `ex` 0 is Attributes, 1–7 are
  * AttributesEx1–7 (attributesEx[ex - 1]).
@@ -219,6 +247,9 @@ export const ATTR = {
   USES_RANGED_SLOT: { ex: 0, bit: 0x00000002 },
   /** Attributes 0x00000010 SPELL_ATTR0_IS_ABILITY (SharedDefines.h l.374). */
   IS_ABILITY: { ex: 0, bit: 0x00000010 },
+  /** AttributesEx1 0x00100000 SPELL_ATTR1_FINISHING_MOVE_DAMAGE, 0x00400000 _DURATION (SharedDefines.h l.427, l.429): need combo points. */
+  FINISHING_MOVE_DAMAGE: { ex: 1, bit: 0x00100000 },
+  FINISHING_MOVE_DURATION: { ex: 1, bit: 0x00400000 },
   /** AttributesEx1 0x00000400 SPELL_ATTR1_NO_THREAT (SharedDefines.h l.417). */
   NO_THREAT: { ex: 1, bit: 0x00000400 },
   /** AttributesEx2 0x20000000 SPELL_ATTR2_CANT_CRIT (SharedDefines.h l.473). */
@@ -263,6 +294,8 @@ export const ATTR = {
   DO_NOT_RESET_COMBAT_TIMERS: { ex: 2, bit: 0x00020000 },
   /** AttributesEx3 0x00000008 SPELL_ATTR3_COMPLETELY_BLOCKED (SharedDefines.h l.484). */
   COMPLETELY_BLOCKED: { ex: 3, bit: 0x00000008 },
+  /** AttributesEx3 0x00000400 SPELL_ATTR3_REQUIRES_MAIN_HAND_WEAPON (SharedDefines.h). */
+  REQUIRES_MAIN_HAND_WEAPON: { ex: 3, bit: 0x00000400 },
   /** AttributesEx3 0x01000000 SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON (SharedDefines.h l.505). */
   REQUIRES_OFF_HAND_WEAPON: { ex: 3, bit: 0x01000000 },
   /** AttributesEx4 0x00000100 SPELL_ATTR4_IGNORE_DAMAGE_TAKEN_MODIFIERS (SharedDefines.h l.526). */

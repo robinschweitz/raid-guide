@@ -131,13 +131,21 @@ test("not built yet: each is an error, not a silent skip", () => {
   const unarmed = mage();
   unarmed.sheet = { ...unarmed.sheet!, ranged: null };
   assert.throws(() => castTimeOf(unarmed, fireballWith(42833, { dmgClass: 3 })), /ranged cast time without a ranged weapon/);
-  assert.throws(() => powerCostOf(m, fireballWith(42833, { powerType: 1 })), /power type 1/);
+  // Happiness (power type 4) is not built; rage and energy are (the warriors and the rogues, 11 Dec 2026).
+  assert.throws(() => powerCostOf(m, fireballWith(42833, { powerType: 4 })), /power type 4/);
   assert.throws(() => damageDone(WORLD, m, boss(), fireballWith(42833, { attributesEx: ex(6, 0x20000000) }), 0, 1000, "direct"), /IGNORE_CASTER_DAMAGE_MODIFIERS/);
   // MOD_COOLDOWN (aura 196, P l.11176) on the caster.
   const cd = mage();
   cd.sheet!.auraEffects.push({ spell: 42833, i: 0, aura: 196, amount: -1, misc: 0, miscB: 0 });
   assert.throws(() => cooldownOf(cd, fb), /MOD_COOLDOWN/);
-  // MOD_MECHANIC_DAMAGE_TAKEN_PERCENT (aura 255, U l.8735) on the victim.
-  const victim: Unit = { ...boss(), sheet: { auraEffects: [{ spell: 42833, i: 0, aura: 255, amount: 10, misc: 0, miscB: 0 }] } as unknown as NonNullable<Unit["sheet"]> };
-  assert.throws(() => damageTaken(m, victim, fb, 5000, "direct"), /mechanic damage taken/);
+});
+
+test("mechanic damage taken (U l.8735–8762; the Feral Druid, 11 Dec 2026): a victim's MOD_MECHANIC_DAMAGE_TAKEN_PERCENT counts for a spell of that mechanic only", () => {
+  const m = mage(), fb = spellInfo(42833);
+  // Misc 15 (bleed): Fireball has no mechanic, so the aura does nothing; a made-up Fireball with effect 0's mechanic bleed takes +10 %.
+  const victim: Unit = { ...boss(), sheet: { auraEffects: [{ spell: 48566, i: 1, aura: 255, amount: 10, misc: 15, miscB: 0 }] } as unknown as NonNullable<Unit["sheet"]> };
+  const plain = damageTaken(m, { ...boss() }, fb, 5000, "direct");
+  assert.equal(damageTaken(m, victim, fb, 5000, "direct"), plain);
+  const bleed = { ...fb, effects: fb.effects.map((e) => e.i === 0 ? { ...e, mechanic: 15 } : e) };
+  assert.equal(damageTaken(m, victim, bleed, 5000, "direct"), Math.trunc(Math.fround(plain * 1.1)));
 });

@@ -14,10 +14,11 @@ import type { Unit, World } from "../types.ts";
 import { range, type Rng } from "../rng.ts";
 import { ATTR, AURA_EFFECTS, bonusOf, DISPEL, DMG_CLASS, effectPoints, hasAttr, POWER, recordHasAttr, recordOf, threatPctOf, type EffectData, type SpellInfo, type SpellRecord } from "./data.ts";
 import { addPct, applyModF, auraEffectsOf, auraProductF, auraSum, AURA, heldAmount, isAffected, OP, schoolThreatFactor, spellMod, type AuraEffectView, type CastContext } from "./mods.ts";
+import { comboPointsOf } from "./combo.ts";
 import { defensiveOfAura } from "../defensiveTable.ts";
 import { MODEL_DEFENSIVES } from "../defensiveModels.ts";
 import { totalAttackPower } from "../character/sheet.ts";
-import { creatureTypeMask, isRangedWeaponSpell, markedForDeath } from "./melee.ts";
+import { creatureTypeMask, ignoreTargetResistModifiers, isRangedWeaponSpell, markedForDeath } from "./melee.ts";
 import { attackSpeedOf } from "./swing.ts";
 import { removeAuraEntry } from "../combat.ts";
 import { handlerApplied, type GroupedEffect } from "./stacking.ts";
@@ -40,19 +41,22 @@ const RANGED_ATTACK_POWER_ATTACKER_BONUS = 127; // SpellAuraDefines.h l.190
  * (GetHighestExclusiveSameEffectSpellGroupValue, l.4783–4788) over the held ones in the order they came (stacking.ts handlerApplied):
  * Power Infusion 10060 and Heroism 32182 share rule-3 group 1122, so only the larger counts (S7a2 Task 4); an ungrouped aura (Borrowed
  * Time's 59891, Pushing the Limit's 70753) always applies. The server's field is the product of its sources, rounded in the order they
- * were applied and removed, so a cast time or GCD can differ from it by 1 ms.
+ * were applied and removed, so a cast time or GCD can differ from it by 1 ms. MELEE_SLOW 193 held is another step of its own group
+ * (HandleModCombatSpeedPct SAE l.4805–4828: Judgements of the Pure 54153).
  */
 export function castSpeedOf(unit: Unit): number {
   let speed = f(100 / f(100 + f(unit.sheet?.spellHaste ?? 0)));
-  const held: GroupedEffect[] = [];
+  const held: GroupedEffect[] = [], slow: GroupedEffect[] = [];
   for (const aura of unit.auras) {
     const record = recordOf(aura.spell);
     for (const e of record?.effects ?? []) {
-      if (e.aura !== AURA.MOD_CASTING_SPEED_NOT_STACK || !AURA_EFFECTS.has(e.effect)) continue;
-      held.push({ spell: aura.spell, aura: e.aura, misc: e.misc, amount: heldAmount(aura, e) });
+      if (!AURA_EFFECTS.has(e.effect)) continue;
+      if (e.aura === AURA.MOD_CASTING_SPEED_NOT_STACK) held.push({ spell: aura.spell, aura: e.aura, misc: e.misc, amount: heldAmount(aura, e) });
+      // MELEE_SLOW 193's ApplyCastTimePercentMod (HandleModCombatSpeedPct SAE l.4805–4828), with its own group value.
+      else if (e.aura === AURA.MELEE_SLOW) slow.push({ spell: aura.spell, aura: e.aura, misc: e.misc, amount: heldAmount(aura, e) });
     }
   }
-  for (const { spell, amount: v } of held.length > 1 ? handlerApplied(held) : held) {
+  for (const { spell, amount: v } of [...(held.length > 1 ? handlerApplied(held) : held), ...(slow.length > 1 ? handlerApplied(slow) : slow)]) {
     if (v >= 1000) throw new Error(`aura ${spell}: instant casting (SetInstantCast) is not built`);
     speed = v > 0 ? f(speed * f(100 / f(100 + v))) : f(speed * f(f(100 - v) / 100));
   }
@@ -96,7 +100,7 @@ export function effectValue(caster: Unit, spell: SpellInfo, e: EffectData, rng: 
  * - with a caster: the per-level part between the spell's levels (a record without cast fields has none: an error when its
  *   effect has points per level), then ApplyEffectModifiers (U l.11396: ALL_EFFECTS, then EFFECT1/2/3) with the caster's
  *   spell mods, unless SPELL_ATTR3_IGNORE_CASTER_MODIFIERS (SI l.1356–1360);
- * int32 of the float (SI l.521). No combo points and no creature scaling (players only), as effectValue.
+ * int32 of the float (SI l.521). The combo points (SI l.454–459); no creature scaling (players only), as effectValue.
  */
 export function calcValue(caster: Unit | null, record: SpellRecord & { id: number }, i: number, rng: Rng, ctx?: CastContext): number {
   const { points: base, dieSides, perLevel } = effectPoints(record, i);
@@ -112,9 +116,13 @@ export function calcValue(caster: Unit | null, record: SpellRecord & { id: numbe
   // `points` holds the +1 for DieSides > 0 already (data.ts effectPoints), as effectValue's.
   if (dieSides > 1) points += range(rng, 0, dieSides - 1);
   else if (dieSides < 0) points += range(rng, dieSides, 1);
-  if (!caster || recordHasAttr(record, ATTR.IGNORE_CASTER_MODIFIERS)) return Math.trunc(f(points));
+  // The combo points' part (SI l.454–459): value += PointsPerComboPoint × the caster's points, in float, before the modifiers.
+  let pts = f(points);
+  const perCombo = record.effects.find((x) => x.i === i)?.perCombo;
+  if (caster && perCombo) { const cp = comboPointsOf(caster); if (cp) pts = f(pts + f(perCombo * cp)); }
+  if (!caster || recordHasAttr(record, ATTR.IGNORE_CASTER_MODIFIERS)) return Math.trunc(pts);
   const mods = auraEffectsOf(caster);
-  let value = spellMod(record, OP.ALL_EFFECTS, f(points), mods, f, ctx);
+  let value = spellMod(record, OP.ALL_EFFECTS, pts, mods, f, ctx);
   value = spellMod(record, [OP.EFFECT1, OP.EFFECT2, OP.EFFECT3][i]!, value, mods, f, ctx);
   return Math.trunc(value);
 }
@@ -149,6 +157,15 @@ function pctDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, kin
     return true;
   };
   let mod = auraProductF(caster, AURA.MOD_DAMAGE_PERCENT_DONE, keep);
+  // Unit.cpp:8503–8506, Drain Soul snapshots the execute bonus at or below 25%.
+  if (spell.family === 5 && (spell.familyFlags[0] & 0x4000) && victim.hp <= Math.trunc(victim.maxHp / 4)) mod = f(mod * 4);
+  // Shadow Bite (U l.8507–8510): a pet's, AddPct(15 × the victim's PERIODIC_DAMAGE(_PERCENT) aura effects by its owner, GetDoTsByCaster
+  // U l.5975–5996).
+  const PERIODIC_DAMAGE_PERCENT = 89; // SPELL_AURA_PERIODIC_DAMAGE_PERCENT (SpellAuraDefines.h)
+  if (spell.family === 5 && (spell.familyFlags[1]! & 0x400000) && caster.kind === "pet" && caster.owner !== undefined) {
+    const dots = victim.auras.filter((a) => a.source === caster.owner).reduce((n, a) => n + (recordOf(a.spell)?.effects ?? []).filter((e) => AURA_EFFECTS.has(e.effect) && (e.aura === AURA.PERIODIC_DAMAGE || e.aura === PERIODIC_DAMAGE_PERCENT)).length, 0);
+    if (dots) mod = addPct(mod, 15 * dots);
+  }
   // The victim's type is read only for a caster with such an aura (the product of none is 1).
   if (auraEffectsOf(caster).some((e) => e.aura === AURA.MOD_DAMAGE_DONE_VERSUS)) {
     const typeMask = creatureTypeMask(world, victim);
@@ -281,18 +298,24 @@ export function validateAttribute6(spell: SpellInfo, kind: "direct" | "dot"): bo
  * int32(spell power × coefficient × level penalty × stack) (U l.8699). The level penalty
  * (CalculateLevelPenalty) is 1 for every kit spell (all above level 20).
  */
+/**
+ * Unit::SpellBaseDamageBonusDone (U l.8847–8877) of a school mask: the sheet's spell power holds its passive auras (sheet.ts l.377); the
+ * MOD_DAMAGE_DONE auras held in the fight add theirs for the school, when their spell needs no item (EquippedItemClass -1 and no inventory type).
+ */
+export function spellBaseDamageBonusDone(caster: Unit, schoolMask: number): number {
+  const { sheet, ...fight } = caster;
+  const ofSchool = (e: AuraEffectView): boolean => (e.misc & schoolMask) !== 0 && e.itemClass === -1 && recordOf(e.spell)?.itemInventoryMask === 0;
+  // A non-player (a pet, S8a2 Task 7) has no base spell power and no stat or attack power share (l.8858–8877: the player's part): its
+  // MOD_DAMAGE_DONE of the spell's school alone, passives and held auras alike (the hunter pet's 825 is misc 126, so none for Bite).
+  if (caster.kind === "pet") return auraSum(caster, AURA.MOD_DAMAGE_DONE, ofSchool);
+  const held = caster.auras.length === 0 ? 0 : auraSum(fight, AURA.MOD_DAMAGE_DONE, ofSchool);
+  return Math.trunc(sheet?.spellPower ?? 0) + held;
+}
+
 export function spellPowerShare(caster: Unit, spell: SpellInfo, index: number, kind: "direct" | "dot", stack = 1, ctx?: CastContext): number {
   const row = bonusOf(spell.id);
   let coefficient = f(row ? (kind === "dot" ? row.dot : row.direct) : spell.effects.find((e) => e.i === index)?.bonusMultiplier ?? 0);
-  // SpellBaseDamageBonusDone (U l.8847–8856): the sheet's spell power holds its passive auras (sheet.ts l.377); the
-  // MOD_DAMAGE_DONE auras held in the fight add theirs for the spell's school, when their spell needs no item
-  // (EquippedItemClass -1 and no inventory type).
-  const { sheet, ...fight } = caster;
-  const ofSchool = (e: AuraEffectView): boolean => (e.misc & spell.school) !== 0 && e.itemClass === -1 && recordOf(e.spell)?.itemInventoryMask === 0;
-  const held = caster.auras.length === 0 ? 0 : auraSum(fight, AURA.MOD_DAMAGE_DONE, ofSchool);
-  // A non-player (a pet, S8a2 Task 7) has no base spell power and no stat or attack power share (l.8858–8877: the player's part): its
-  // MOD_DAMAGE_DONE of the spell's school alone, passives and held auras alike (the hunter pet's 825 is misc 126, so none for Bite).
-  const power = caster.kind !== "pet" ? Math.trunc(sheet?.spellPower ?? 0) + held : auraSum(caster, AURA.MOD_DAMAGE_DONE, ofSchool);
+  const power = spellBaseDamageBonusDone(caster, spell.school);
   if (!coefficient || !power) return 0;
   const factorMod = f(1 * stack);
   coefficient = f(coefficient * 100);
@@ -359,17 +382,30 @@ function apCoeffMod(caster: Unit, spell: SpellInfo, victim: Unit): { mod: number
 }
 
 /**
+ * The runners' spells with SPELL_ATTR0_CU_NO_POSITIVE_TAKEN_BONUS 0x00200000 (SpellInfo.h l.198) in spell_custom_attr (read 11 Dec 2026; the
+ * table is not exported): Improved Devouring Plague's 63675.
+ */
+const NO_POSITIVE_TAKEN_BONUS: ReadonlySet<number> = new Set([63675]);
+
+/** SpellInfo::GetAllEffectsMechanicMask (SI l.1926–1935): the spell's Mechanic and each effect's (an effect that is one), as a set. */
+export function allEffectsMechanics(spell: SpellRecord): Set<number> {
+  const out = new Set<number>();
+  if (spell.mechanic) out.add(spell.mechanic);
+  for (const e of spell.effects) if (e.effect && e.mechanic) out.add(e.mechanic);
+  return out;
+}
+
+/**
  * Damage taken (U l.8710–8810), as a float: MOD_DAMAGE_PERCENT_TAKEN by school (U l.8720) and
  * MOD_DAMAGE_FROM_CASTER from this caster on the spell's family and mask (U l.8725–8733), as uint32
  * (U l.8806–8808).
- * Mechanic damage taken (U l.8735–8762) needs the spell's mechanic mask, which characters.json does not carry:
- * a victim holding MOD_MECHANIC_DAMAGE_TAKEN_PERCENT is an error until it does.
+ * Mechanic damage taken (U l.8735–8762; the Feral Druid, 11 Dec 2026): for a spell with mechanics (GetAllEffectsMechanicMask), the victim's
+ * MOD_MECHANIC_DAMAGE_TAKEN_PERCENT of one of them (ValidateAttribute6SpellDamageMods; a Death Knight's only from this caster): the largest
+ * positive amount and the smallest negative one, each AddPct.
  * Not built (no S1 target has them): the victim's dummy auras (processDummyAuras U l.8812),
- * SpellBaseDamageBonusTaken (flat, U l.8764), Sanctified Wrath (U l.8795).
+ * SpellBaseDamageBonusTaken (flat, U l.8764). Sanctified Wrath's bypass (U l.8796–8805) is melee.ts ignoreTargetResistModifiers.
  */
 export function damageTaken(caster: Unit, victim: Unit, spell: SpellInfo, damage: number, _kind: "direct" | "dot"): number {
-  if (auraEffectsOf(victim).some((e) => e.aura === MOD_MECHANIC_DAMAGE_TAKEN_PERCENT))
-    throw new Error(`spell ${spell.id}: mechanic damage taken (MOD_MECHANIC_DAMAGE_TAKEN_PERCENT on unit ${victim.id}) is not built yet`);
   // The modelled defensives (defensiveModels.ts, put on without the runner: no `since`) count only in combat.ts
   // dealDamage's takenModifier. The runner's taken step cannot see them: an error. A runner unit casts its defensives through
   // the runner (defensives.ts useDefensive, S2c1 Task 10); only a model unit puts a modelled one on.
@@ -377,6 +413,20 @@ export function damageTaken(caster: Unit, victim: Unit, spell: SpellInfo, damage
   if (modelled) throw new Error(`spell ${spell.id}: unit ${victim.id} holds the modelled defensive ${modelled.spell} (defensiveModels.ts), which only combat.ts dealDamage counts; the runner's damage on it is not built`);
   let mod = auraProductF(victim, AURA.MOD_DAMAGE_PERCENT_TAKEN, (e) => (e.misc & spell.school) !== 0);
   mod = f(mod * auraProductF(victim, AURA.MOD_DAMAGE_FROM_CASTER, (e: AuraEffectView) => e.source === caster.id && isAffected(spell, e.family, e.classMask)));
+  const mechanics = allEffectsMechanics(spell);
+  if (mechanics.size) {
+    let max = 0, min = 0;
+    for (const e of auraEffectsOf(victim)) {
+      if (e.aura !== MOD_MECHANIC_DAMAGE_TAKEN_PERCENT || !validateAttribute6(spell, _kind)) continue;
+      if (recordOf(e.spell)?.family === 15 && e.source !== caster.id) continue;
+      if (!mechanics.has(e.misc)) continue;
+      if (e.amount > 0) { if (e.amount > max) max = e.amount; } else if (e.amount < min) min = e.amount;
+    }
+    mod = addPct(addPct(mod, max), min);
+  }
+  // SPELL_ATTR0_CU_NO_POSITIVE_TAKEN_BONUS (U l.8789–8794): a TakenTotalMod above 1 becomes 1, before Sanctified Wrath's part (l.8796–8805).
+  if (NO_POSITIVE_TAKEN_BONUS.has(spell.id) && mod > 1) mod = 1;
+  mod = ignoreTargetResistModifiers(caster, mod, spell.school);
   return Math.max(0, Math.trunc(f(f(damage) * mod)));
 }
 
@@ -467,15 +517,19 @@ export function cooldownOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): n
  * HandleModPowerCost and HandleModPowerCostPCT SAE l.5108–5131 set them by school only).
  */
 export function powerCostOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
-  // Rage, energy and the others are not built; a cost of 0 in them is 0 (Dark Command's rage), which CheckPower passes and
+  // Rage as runic power (ManaCost × 10 in Spell.dbc; the warriors, 11 Dec 2026). Energy (the rogues, 11 Dec 2026) as Spell.dbc has it, its
+  // percentage of GetMaxPower (SI l.2863–2867); SPELL_ATTR4_WEAPON_SPEED_COST_SCALING (0x00000400, SharedDefines.h l.528: Shiv, l.2882–2896) is not built. The others are not
+  // built; a cost of 0 in them is 0 (Dark Command's rage), which CheckPower passes and
   // TakePower skips (S l.7484–7487, l.5543–5544).
   // Focus (S8a2 Task 7): a hunter pet's, its ManaCost as Spell.dbc has it (Bite's 25), with the same mods (SI l.2847–2911 ask no power type).
-  const known = spell.cast.powerType === POWER.MANA || spell.cast.powerType === POWER.RUNE || spell.cast.powerType === POWER.RUNIC_POWER || spell.cast.powerType === POWER.HEALTH || spell.cast.powerType === POWER.FOCUS;
+  const known = spell.cast.powerType === POWER.MANA || spell.cast.powerType === POWER.RUNE || spell.cast.powerType === POWER.RUNIC_POWER || spell.cast.powerType === POWER.RAGE || spell.cast.powerType === POWER.HEALTH || spell.cast.powerType === POWER.FOCUS || spell.cast.powerType === POWER.ENERGY;
+  if (spell.cast.powerType === POWER.ENERGY && hasAttr(spell, { ex: 4, bit: 0x00000400 })) throw new Error(`spell ${spell.id}: SPELL_ATTR4_WEAPON_SPEED_COST_SCALING's cost (SI l.2882–2896) is not built`);
   if (spell.cast.powerType === POWER.RUNE && spell.cast.manaCost) throw new Error(`spell ${spell.id}: a rune spell with a ManaCost (GetPower(POWER_RUNE), S l.7484–7487) is not built`);
   const school = firstSchoolBit(spell.school);
   let cost = spell.cast.manaCost;
   // The percentage for mana and health (runes and runic power: "Not implemented yet", SI l.2868–2871).
   if (spell.cast.manaCostPct && spell.cast.powerType === POWER.MANA) cost += Math.trunc(f(f((caster.sheet?.baseMana ?? 0) * spell.cast.manaCostPct) / 100));
+  if (spell.cast.manaCostPct && spell.cast.powerType === POWER.ENERGY) cost += Math.trunc(f(f((caster.maxPower ?? 0) * spell.cast.manaCostPct) / 100));
   if (spell.cast.manaCostPct && spell.cast.powerType === POWER.HEALTH) {
     if (!caster.sheet) throw new Error(`spell ${spell.id}: a health cost needs ${caster.name}'s base health (GetCreateHealth, the sheet's)`);
     cost += Math.trunc(f(f(caster.sheet.baseHealth * spell.cast.manaCostPct) / 100));

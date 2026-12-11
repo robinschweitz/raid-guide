@@ -14,7 +14,7 @@ import { losesAggro } from "../src/engine/bots.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 
 const DARK_COMMAND = 56222;
-const blood = loadRotation(JSON.parse(readFileSync("server/rotations/blood-dk.json", "utf8")));
+const blood = loadRotation(JSON.parse(readFileSync("tests/golden/server/rotations/blood-dk.json", "utf8")));
 const rotations = { ...ROTATIONS, "deathknight:tank": blood };
 
 function scenario(boss: string, withValdris = true) {

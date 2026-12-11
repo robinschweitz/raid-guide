@@ -10,6 +10,7 @@
 // procs.ts do.
 
 export { hasInArc, meleeOutcome, type MeleeOutcome, type MeleeTable } from "./meleeTable.ts";
+import { swingRage, usesRage } from "./rage.ts";
 import { hasInArc, meleeOutcome, type MeleeOutcome, type MeleeTable } from "./meleeTable.ts";
 import type { Unit, World } from "../types.ts";
 import type { CreatureCombat } from "../boss.ts";
@@ -23,7 +24,8 @@ import { totalAttackPower, weaponDamageRange, type Sheet, type Weapon } from "..
 import { ATTR, creatureCombatOf, DMG_CLASS, EFFECT, effectPoints, hasAttr, moduleSpellInfo, recordOf, WEAPON_EFFECTS, type SpellInfo } from "./data.ts";
 import { DIFFICULTY, isImmuneToSchoolMask, isImmuneToSpell } from "./immunity.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, auraProductF, auraSum, heldAmount, heldSum, isAffected, isControlled, OP, schoolThreatFactor, type CastContext } from "./mods.ts";
-import { calcValue, classScript7277, diseasesByCaster, dkDummyAmount, effectValue, validateAttribute6 } from "./damage.ts";
+import { allEffectsMechanics, calcValue, classScript7277, diseasesByCaster, dkDummyAmount, effectValue, validateAttribute6 } from "./damage.ts";
+import { addComboPointGain } from "./combo.ts";
 import { rollChance } from "./rolls.ts";
 import { absorbDamage } from "./absorb.ts";
 import { castItemCombatSpell, isPositiveSpell, meleeHitMask, PROC, procMelee, procModuleHit } from "./procs.ts";
@@ -493,6 +495,8 @@ export const attackPowerOf = (sheet: Sheet, hand: AttackType): Pick<Sheet, "atta
 /** Unit::GetAPMultiplier (U l.13305–13328): GetAttackTime / 1000; normalized by the weapon: 3.3 two-handed, 2.8 ranged, 1.7 a dagger, else 2.4. */
 export function apMultiplier(w: Weapon, normalized: boolean): number {
   if (!normalized) return f(w.attackTime / 1000);
+  // In a feral form no weapon is usable (GetWeaponForAttack(attType, true), PS l.521): the fist's 2.4 (U l.13311–13312).
+  if (w.formLevel !== undefined) return f(2.4);
   if (w.inventoryType === 17) return f(3.3);
   if (w.inventoryType === 15 || w.inventoryType === 25 || w.inventoryType === 26) return f(2.8);
   return w.subclass === 15 ? f(1.7) : f(2.4);
@@ -618,6 +622,23 @@ export function steadyShotBonus(caster: Unit, target: Unit, spell: SpellInfo, rn
   bonus += Math.trunc(f(f(f(w.ammoDps) * getAttackTime(caster, 2)) * f(0.001)));
   return bonus;
 }
+/** MECHANIC_BLEED (SharedDefines.h). */
+const MECHANIC_BLEED = 15;
+/**
+ * Unit::HasAuraState(AURA_STATE_BLEEDING): an aura held whose SpellInfo::GetAuraState is bleeding (SI l.2037–2039): a mechanic of bleed among
+ * the spell's and its effects' (GetAllEffectsMechanicMask), the earlier states of GetAuraState not its (SI l.2000–2036: a seal, Immolate and
+ * Shadowflame, Faerie Fire, a sting, Victory Rush, Regrowth and Rejuvenation, Deadly Poison, an enrage: an error for a bleeding one).
+ */
+export function isBleeding(unit: Unit): boolean {
+  return unit.auras.some((a) => {
+    const r = recordOf(a.spell);
+    if (!r || !allEffectsMechanics(r).has(MECHANIC_BLEED)) return false;
+    const earlier = (r.family === 5 && ((r.familyFlags[0] & 4) || (r.familyFlags[2] & 2))) || (r.family === 7 && (r.familyFlags[0] & 0x450))
+      || (r.family === 4 && (r.familyFlags[1] & 0x00040000)) || (r.family === 8 && (r.familyFlags[0] & 0x10000)) || r.dispel === 9;
+    if (earlier) throw new Error(`aura ${a.spell}: a bleed with an earlier aura state of GetAuraState (SI l.2000–2036) is not built`);
+    return true;
+  });
+}
 /** SPELL_AURA_MOD_DECREASE_SPEED 33 (SpellAuraDefines.h). */
 const AURA_MOD_DECREASE_SPEED = 33;
 
@@ -691,6 +712,19 @@ export function meleeDamageDone(world: World, attacker: Unit, victim: Unit, dama
   return Math.max(0, Math.trunc(tmp));
 }
 
+/**
+ * Sanctified Wrath's bypass (U l.10228–10236 melee, l.8796–8805 spells): a taken multiplier below 1 with the attacker's
+ * MOD_IGNORE_TARGET_RESIST_MODIFIERS: 1 − (1 − mod), AddPct by −amount for each of them of the school (float).
+ */
+export function ignoreTargetResistModifiers(attacker: Unit, mod: number, school: number): number {
+  if (mod >= 1) return mod;
+  const ignore = auraEffectsOf(attacker).filter((e) => e.aura === AURA.MOD_IGNORE_TARGET_RESIST_MODIFIERS);
+  if (!ignore.length) return mod;
+  let reduction = f(1 - mod);
+  for (const e of ignore) if (e.misc & school) reduction = addPct(reduction, -e.amount);
+  return f(1 - reduction);
+}
+
 /** Cheat Death's icon (processDummyAuras U l.8812–8845), the one victim dummy aura MeleeDamageBonusTaken reads. */
 const ICON_CHEAT_DEATH = 2109;
 
@@ -699,7 +733,7 @@ const ICON_CHEAT_DEATH = 2109;
  * × MOD_DAMAGE_PERCENT_TAKEN by school, MOD_DAMAGE_FROM_CASTER from this attacker on the spell (with a spell),
  * MOD_MELEE_DAMAGE_TAKEN_PCT; uint32 of at least 0.
  * Not built (errors): mechanic damage taken (the spells' mechanic masks are not exported), Cheat Death on the victim
- * (processDummyAuras), Sanctified Wrath against a reduction, a modelled defensive (combat.ts takenModifier counts
+ * (processDummyAuras), a modelled defensive (combat.ts takenModifier counts
  * those, Task 1).
  * Not built, as no S2a1 spell has it: SPELL_ATTR0_CU_NO_POSITIVE_TAKEN_BONUS (spell_custom_attr is not exported; no DK
  * spell has a row).
@@ -716,10 +750,14 @@ export function meleeDamageTaken(_world: World, attacker: Unit, victim: Unit, da
   let mod = auraProductF(victim, AURA.MOD_DAMAGE_PERCENT_TAKEN, (e) => (e.misc & school) !== 0);
   if (spell) {
     mod = f(mod * auraProductF(victim, AURA.MOD_DAMAGE_FROM_CASTER, (e) => e.source === attacker.id && isAffected(spell, e.family, e.classMask)));
-    if (victimAuras.some((e) => e.aura === AURA.MOD_MECHANIC_DAMAGE_TAKEN_PERCENT)) throw new Error(`spell ${spell.id}: mechanic damage taken (U l.10184–10200) is not built`);
+    // Mechanic damage taken (U l.10184–10198): the spell's mechanics (GetAllEffectsMechanicMask), and bleed 15 for the druid's Shred and Maul
+    // (flags [0] 0x00008800, "Effects which increase Bleed damage also increase Shred damage"): × every MOD_MECHANIC_DAMAGE_TAKEN_PERCENT of one.
+    const mechanics = allEffectsMechanics(spell);
+    if (spell.family === 7 && (spell.familyFlags[0] & 0x00008800) !== 0) mechanics.add(MECHANIC_BLEED);
+    if (mechanics.size) mod = f(mod * auraProductF(victim, AURA.MOD_MECHANIC_DAMAGE_TAKEN_PERCENT, (e) => mechanics.has(e.misc)));
   }
   mod = f(mod * auraProductF(victim, ranged ? AURA_MOD_RANGED_DAMAGE_TAKEN_PCT : AURA.MOD_MELEE_DAMAGE_TAKEN_PCT));
-  if (mod < 1 && auraEffectsOf(attacker).some((e) => e.aura === AURA.MOD_IGNORE_TARGET_RESIST_MODIFIERS)) throw new Error(`${attacker.name}: Sanctified Wrath (U l.10228–10236) is not built`);
+  mod = ignoreTargetResistModifiers(attacker, mod, school);
   return Math.max(0, Math.trunc(f(f(damage + flat) * mod)));
 }
 
@@ -732,7 +770,8 @@ export function meleeDamageTaken(_world: World, attacker: Unit, victim: Unit, da
  * `immune`: the victim's school immunity covered the swing (CalculateMeleeDamage U l.1728–1747: VICTIMSTATE_IS_IMMUNE, no draw, no damage;
  * hitOutCome stays MELEE_HIT_EVADE, l.1705), with outcome "miss" for the callers that read only the outcome.
  */
-export interface SwingResult { outcome: MeleeOutcome; damage: number; blocked: number; fullBlock: boolean; absorbed?: number; immune?: true }
+/** `clean`: CalculateMeleeDamage's cleanDamage where rage reads it (a dodge, parry or full block: what the swing would have dealt; spells/rage.ts). */
+export interface SwingResult { outcome: MeleeOutcome; damage: number; blocked: number; fullBlock: boolean; absorbed?: number; immune?: true; clean?: number }
 /** An immune swing (SwingResult.immune). */
 const IMMUNE_SWING: SwingResult = Object.freeze({ outcome: "miss", damage: 0, blocked: 0, fullBlock: false, immune: true }) as SwingResult;
 
@@ -767,11 +806,14 @@ export function calculateSwing(world: World, attacker: Unit, victim: Unit, hand:
   let damage = range(rng, Math.trunc(min), Math.trunc(max));
   damage = meleeDamageDone(world, attacker, victim, damage, hand, null, w.school);
   damage = meleeDamageTaken(world, attacker, victim, damage, hand, null, w.school);
+  // cleanDamage (U l.1784–1786): the armour's part, then a dodge or parry the whole (l.1861–1879), a full block its blocked part on top.
+  const beforeArmor = damage;
   damage = armorReduced(world, attacker, victim, damage);
+  let clean = beforeArmor - damage;
   const outcome = meleeOutcome(range(rng, 0, 10000), playerTable(world, attacker, victim, hand));
   let blocked = 0, fullBlock = false;
   switch (outcome) {
-    case "miss": case "dodge": case "parry": damage = 0; break;
+    case "miss": case "dodge": case "parry": clean = outcome === "miss" ? clean : damage; damage = 0; break;
     case "crit": {
       damage *= 2;
       const mod = f(f(auraSum(victim, AURA.MOD_ATTACKER_MELEE_CRIT_DAMAGE) + f(f(auraProductF(attacker, AURA.MOD_CRIT_DAMAGE_BONUS, (e) => (e.misc & w.school) !== 0) - 1) * 100))
@@ -786,6 +828,7 @@ export function calculateSwing(world: World, attacker: Unit, victim: Unit, hand:
       fullBlock = blocked > damage;
       blocked = Math.min(blocked, damage);
       damage -= blocked;
+      clean += blocked;
       break;
     }
     case "glancing": {
@@ -800,7 +843,7 @@ export function calculateSwing(world: World, attacker: Unit, victim: Unit, hand:
   }
   // Resilience at a player victim (CalculateMeleeDamage l.1958–1970; charmed runners Task 6).
   damage = resilienceReduced(world, attacker, victim, damage, outcome === "crit");
-  return { outcome, damage: Math.max(0, damage), blocked, fullBlock };
+  return { outcome, damage: Math.max(0, damage), blocked, fullBlock, ...(usesRage(attacker) ? { clean } : {}) };
 }
 
 /** ThreatManager::CalculateModifiedThreat without a spell (TM l.716–768): the damage × the attacker's MOD_THREAT for the swing's school (mods.ts schoolThreatFactor). */
@@ -833,6 +876,8 @@ export function swing(world: World, attacker: Unit, victim: Unit, hand: Hand, at
     applyDamage(world, attacker, victim, AUTO_ATTACK, r.damage, extra);
     if (r.damage > 0 && isAttackable(world, victim)) addDamageThreat(world, victim, attacker, meleeThreat(attacker, r.damage, school));
   }
+  // A rage user's rage from the swing (DealDamage U l.1124–1154, DealMeleeDamage l.2092–2106; spells/rage.ts).
+  if (!r.immune) swingRage(world, attacker, hand, r);
   // DealMeleeDamage's Player::CastItemCombatSpell (U l.2138–2141), before AttackerStateUpdate's procs (U l.2862–2863): procVictim
   // TAKEN_MELEE_AUTO_ATTACK, with TAKEN_DAMAGE for damage before absorbs (U l.1974–1978), the swing's hit mask (S12a2 Task 5).
   castItemCombatSpell(world, attacker, victim, hand, PROC.TAKEN_MELEE_AUTO_ATTACK | (r.damage + (r.absorbed ?? 0) > 0 ? PROC.TAKEN_DAMAGE : 0), meleeHitMask(r), at);
@@ -1082,13 +1127,14 @@ function effectAmount(unit: Unit, spell: number, i: number): number | undefined 
  * - **the bonuses**: MeleeDamageBonusDone and MeleeDamageBonusTaken with the spell (l.3895–3896).
  * The weapon's second damage, Dancing Rune Weapon and SPELL_ATTR0_CU_SHARE_DAMAGE are not built.
  */
-export function weaponEffectDamage(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext, rng: Rng, amounts?: Readonly<Record<number, number>>): number {
+export function weaponEffectDamage(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext, rng: Rng, amounts?: Readonly<Record<number, number>>, devastate = 0): number {
   const hand = attackTypeOf(spell);
   const sheet = caster.sheet!;
   const w = weaponOfHand(caster, hand);
   if (w.second[0] || w.second[1]) throw new Error(`${caster.name}: a weapon's second damage (item ${w.entry}) is not built`);
   if (hand === 2) checkHeldRangedStats(caster); else checkHeldMeleeStats(caster);
-  let totalPct = f(100), spellBonus = 0, normalized = false;
+  // `devastate`: Devastate's bonus, from cast.ts devastateBonus (its Sunder Armor cast first, SE l.3596–3608).
+  let totalPct = f(100), spellBonus = devastate, normalized = false;
   const holds = (id: number): boolean => effectAmount(caster, id, 0) !== undefined;
   // The percent a strike's diseases add (SE l.3718–3724, l.3767–3773): `float disease_amt = Effects[EFFECT_2].CalcValue()`
   // without a caster (an empty effect's base points, data.ts valueOnly), + the T8 4P bonus 64736 (GetAuraEffectDummy: not in
@@ -1119,7 +1165,32 @@ export function weaponEffectDamage(world: World, caster: Unit, target: Unit, spe
   } else if (spell.family === 9) {
     // Kill Shot (SE l.3697–3705): spell_bonus += int32(GetTotalAttackPowerValue(RANGED_ATTACK) × 0.4f); no other hunter case.
     if (spell.familyFlags[1] & 0x800000) spellBonus += Math.trunc(f(totalAttackPower({ attackPowerFields: sheet.rangedAttackPowerFields }) * f(0.4)));
-  } else if ([4, 7, 8, 11].includes(spell.family)) throw new Error(`spell ${spell.id}: EffectWeaponDmg's cases of family ${spell.family} (SE l.3594–3705) are not built`);
+  } else if (spell.family === 4) {
+    // The warrior's one case (SE l.3594–3609): Devastate (flags [1] 0x40), its Sunder Armor 58567 and the stacks' bonus, cast.ts devastateBonus
+    // (the `devastate` parameter); no other warrior spell has one (Whirlwind, Slam, Heroic Strike: none; the warriors, 11 Dec 2026).
+  } else if (spell.family === 8) {
+    // The rogue's cases (SE l.3612–3653): Fan of Knives, Hemorrhage and Ghostly Strike (flags [1] 0x40000, [0] 0x6000000: a dagger's +50 %,
+    // Hemorrhage's combo point) and Mutilate ([1] 0x6: +20 % on a poisoned target) are not built; Sinister Strike and the others have none
+    // (the rogues, 11 Dec 2026).
+    if ((spell.familyFlags[1]! & 0x40000) || (spell.familyFlags[0]! & 0x6000000) || (spell.familyFlags[1]! & 0x6))
+      throw new Error(`spell ${spell.id}: EffectWeaponDmg's rogue case (SE l.3612–3653) is not built`);
+  } else if (spell.family === 11) {
+    // The shaman's case (SE l.3671–3681; the Enhancement Shaman, 11 Dec 2026): the Skyshatter Harness's OVERRIDE_CLASS_SCRIPTS 5634 (not in the
+    // premade: an error where held); any shaman weapon spell + 25 % while a DUMMY of the shaman family with SpellIconID 688 at effect 0 is held
+    // (GetAuraEffect(SPELL_AURA_DUMMY, SPELLFAMILY_SHAMAN, 688, EFFECT_0): Flametongue Weapon's aura). AzerothCore's comment names Lava Lash; the
+    // code reads no spell: Stormstrike and Windfury Attack take it too (docs/GAPS.md, to check against the live game).
+    if (auraEffectsOf(caster).some((e) => e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && e.misc === 5634)) throw new Error(`spell ${spell.id}: the Skyshatter Harness's 38430 (SE l.3674–3676) is not built`);
+    if (auraEffectsOf(caster).some((e) => e.aura === AURA.DUMMY && e.i === 0 && e.family === 11 && recordOf(e.spell)?.icon === 688)) totalPct = addPct(totalPct, 25);
+  } else if (spell.family === 7) {
+    // The druid's case (SE l.3682–3696; the Feral Druid, 11 Dec 2026): Mangle (Cat) (flags [1] 0x400) gains a combo point (AddComboPointGain);
+    // Shred and Maul ([0] 0x00008800) on a bleeding target (HasAuraState(AURA_STATE_BLEEDING): a held aura whose GetAuraState is bleeding, SI
+    // l.2037–2039, isBleeding) + Rend and Tear's amount (GetDummyAuraEffect(SPELLFAMILY_DRUID, 2859, 0)).
+    if (spell.familyFlags[1]! & 0x400) addComboPointGain(ctx, target, 1);
+    else if ((spell.familyFlags[0]! & 0x00008800) && isBleeding(target)) {
+      const rendAndTear = auraEffectsOf(caster).find((e) => e.aura === AURA.DUMMY && e.i === 0 && e.family === 7 && recordOf(e.spell)?.icon === 2859);
+      if (rendAndTear) totalPct = addPct(totalPct, rendAndTear.amount);
+    }
+  }
   let weaponPct = f(100), fixed = 0;
   // The cast's own base points (CastCustomSpell's SPELLVALUE_BASE_POINTn, CalcBaseValue SI l.525–531: CalcValue gives them back): Seal of
   // Vengeance's 42463 (PAL l.1988).
@@ -1195,6 +1266,33 @@ export function shieldOfRighteousnessBonus(caster: Unit, spell: SpellInfo): numb
 }
 
 /**
+ * Shield Slam's addition in EffectSchoolDMG (SE l.360–369, family 4 flag [1] 0x200, category 1209; the warriors, 11 Dec 2026), before the
+ * done bonus: the limit 2.0f with Shield Block 2565 held, else 1.0f; GetShieldBlockValue(uint32(float(level) × 24.5f × limit), uint32(float(
+ * level) × 34.5f × limit)) (Unit.h l.1190–1203, blockValueCapped), then ApplyEffectModifiers of the effect on that float (ALL_EFFECTS, then
+ * EFFECTn, U l.11396–11415), int32.
+ */
+export function shieldSlamBonus(caster: Unit, spell: SpellInfo, i: number, ctx: CastContext): number {
+  const limit = caster.auras.some((a) => a.spell === 2565) ? f(2) : f(1);
+  const level = caster.level;
+  const bv = blockValueCapped(avoidanceSheet(caster).blockValue, Math.trunc(f(f(level * f(24.5)) * limit)), Math.trunc(f(f(level * f(34.5)) * limit)));
+  let value = applyModF(caster, spell, OP.ALL_EFFECTS, bv, ctx);
+  value = applyModF(caster, spell, [OP.EFFECT1, OP.EFFECT2, OP.EFFECT3][i]!, value, ctx);
+  return Math.trunc(value);
+}
+
+/**
+ * Shockwave 46968's addition in EffectSchoolDMG (SE l.373–379; the warriors, 11 Dec 2026): pct CalculateSpellDamage of effect 2 (CalcValue
+ * with the caster's spell mods); when above 0, int32(CalculatePct(GetTotalAttackPowerValue(BASE_ATTACK), pct)).
+ */
+export function shockwaveBonus(caster: Unit, spell: SpellInfo, rng: Rng, ctx: CastContext): number {
+  const pct = calcValue(caster, { ...recordOf(spell.id)!, id: spell.id }, 2, rng, ctx);
+  if (pct <= 0) return 0;
+  const sheet = caster.sheet;
+  if (!sheet) throw new Error(`${caster.name}: Shockwave without a sheet`);
+  return Math.trunc(f(f(totalAttackPower(sheet) * pct) / 100));
+}
+
+/**
  * Hammer of the Righteous's addition in EffectSchoolDMG (SE l.641–660; S6a Task 6), a player's, before the done bonus: the main hand's
  * CalculateMinMaxDamage(BASE_ATTACK, normalized false, addTotalPct false) summed over the item's damage slots (SS l.544–559: slot 1 the
  * item's second damage, unmodified), `average` their float mean, `count` CalculateSpellDamage of effect 2 (CalcValue with the caster's
@@ -1216,14 +1314,15 @@ function fixedValue(caster: Unit | null, spell: SpellInfo, i: number): number {
 }
 
 /** The result of a spell's hit roll at a target (SpellMissInfo): the S2a1 ones. */
-export type HitResult = "hit" | "miss" | "dodge" | "parry" | "immune";
+/** SpellMissInfo as the runner builds it; "block" is SPELL_MISS_BLOCK, a complete block (Shield Bash 72; the warriors, 11 Dec 2026). */
+export type HitResult = "hit" | "miss" | "dodge" | "parry" | "block" | "immune";
 const WEAPON_EFFECT_IDS: ReadonlySet<number> = new Set([17, 31, 58, 121]);
 /** SPELL_ATTR0_CU_DIRECT_DAMAGE (SM l.3380–3388): a school-damage, weapon-damage or heal effect. */
 const isDirectDamage = (spell: SpellInfo): boolean => spell.effects.some((e) => e.effect === EFFECT.SCHOOL_DAMAGE || e.effect === 10 || WEAPON_EFFECT_IDS.has(e.effect));
 /** SPELL_AURA_MOD_ATTACKER_RANGED_HIT_CHANCE 185, SPELL_AURA_DEFLECT_SPELLS 287 (SpellAuraDefines.h l.248, l.350). */
 const AURA_MOD_ATTACKER_RANGED_HIT_CHANCE = 185, AURA_DEFLECT_SPELLS = 287;
 /** MeleeHitOutcome's DODGE and PARRY (Unit.h l.297–301), which IGNORE_COMBAT_RESULT's misc names. */
-const MELEE_HIT_DODGE = 2, MELEE_HIT_PARRY = 4;
+const MELEE_HIT_DODGE = 2, MELEE_HIT_BLOCK = 3, MELEE_HIT_PARRY = 4;
 
 /**
  * Unit::MeleeSpellHitResult (U l.3359–3528) of a player's melee spell at a creature: one urand(0, 10000) (l.3382) through
@@ -1251,7 +1350,8 @@ export function meleeSpellHit(world: World, rng: Rng, attacker: Unit, victim: Un
   const roll = range(rng, 0, 10000);
   let tmp = Math.trunc(f(meleeMissChance(world, attacker, victim, 0, skillDiff, spell, ctx, ranged) * 100));
   if (roll < tmp) return "miss";
-  if (hasAttr(spell, ATTR.COMPLETELY_BLOCKED) && !isDirectDamage(spell)) throw new Error(`spell ${spell.id}: a complete block (SPELL_MISS_BLOCK, U l.3392) is not built`);
+  // canBlock (l.3392): SPELL_ATTR3_COMPLETELY_BLOCKED without SPELL_ATTR0_CU_DIRECT_DAMAGE; a block is then SPELL_MISS_BLOCK (l.3518–3527).
+  let canBlock = hasAttr(spell, ATTR.COMPLETELY_BLOCKED) && !isDirectDamage(spell);
   if (hasAttr(spell, ATTR.NO_ACTIVE_DEFENSE)) return "hit";
   if (auraEffectsOf(victim).some((e) => e.aura === AURA.MECHANIC_RESISTANCE)) throw new Error(`${victim.name}: the mechanic resist (U l.3398–3401) is not built`);
   if (ranged) {
@@ -1260,20 +1360,22 @@ export function meleeSpellHit(world: World, rng: Rng, attacker: Unit, victim: Un
     return "hit";
   }
   let canDodge = !hasAttr(spell, ATTR.NO_ATTACK_DODGE), canParry = !hasAttr(spell, ATTR.NO_ATTACK_PARRY);
-  if (!hasInArc(victim, attacker, Math.PI)) { canParry = false; if (player) canDodge = false; }
+  if (!hasInArc(victim, attacker, Math.PI)) { canParry = false; canBlock = false; if (player) canDodge = false; }
   if (!player) {
     const c = creatureOf(world, victim);
     if (c.flagsExtra & NO_DODGE) canDodge = false;
     if (c.flagsExtra & NO_PARRY) canParry = false;
+    if (c.flagsExtra & NO_BLOCK) canBlock = false;
   }
   for (const e of auraEffectsOf(attacker)) if (e.aura === AURA.IGNORE_COMBAT_RESULT && isAffected(spell, e.family, e.classMask)) {
     if (e.misc === MELEE_HIT_DODGE) canDodge = false;
     else if (e.misc === MELEE_HIT_PARRY) canParry = false;
+    else if (e.misc === MELEE_HIT_BLOCK) canBlock = false;
   }
   const expertise = expertiseOf(attacker, 0);
-  // IsNonMeleeSpellCast or UNIT_STATE_CONTROLLED (l.3477, l.3495): a player victim's control is read (mods.ts isControlled); a creature's
-  // is not modelled here (none is controlled in the fights).
-  const casting = isCasting(victim) || (player && isControlled(victim));
+  // IsNonMeleeSpellCast or UNIT_STATE_CONTROLLED (l.3477, l.3495): the victim's control (mods.ts isControlled), a player's or a stunned
+  // inert creature's (auras.ts applyAura; the warriors, 11 Dec 2026).
+  const casting = isCasting(victim) || isControlled(victim);
   if (canDodge) {
     let d = Math.trunc(f((player ? playerDodge(victim) : dodgeOf(world, victim)) * 100)) - skillDiff * 4;
     d += auraSum(attacker, AURA.MOD_COMBAT_RESULT_CHANCE, (e) => e.misc === VICTIMSTATE_DODGE) * 100;
@@ -1289,6 +1391,13 @@ export function meleeSpellHit(world: World, rng: Rng, attacker: Unit, victim: Un
     tmp += p;
     if (roll < tmp) return "parry";
   }
+  if (canBlock) {
+    // int32(GetUnitBlockChance × 100) − skillDiff × 4 (l.3518–3527), 0 while casting or controlled.
+    let b = Math.trunc(f((player ? playerBlock(victim) : blockOf(world, victim)) * 100)) - skillDiff * 4;
+    if (b < 0 || casting) b = 0;
+    tmp += b;
+    if (roll < tmp) return "block";
+  }
   return "hit";
 }
 
@@ -1303,7 +1412,7 @@ export function isSpellBlocked(world: World, rng: Rng, attacker: Unit, victim: U
   if (!hasInArc(victim, attacker, Math.PI) || (!player && creatureOf(world, victim).flagsExtra & NO_BLOCK)) return false;
   // A player victim's GetUnitBlockChance (the sheet's block with a shield) and control (charmed runners Task 6).
   let chance = f((player ? playerBlock(victim) : blockOf(world, victim)) + f((weaponSkillOf(world, attacker, attackTypeOf(spell), victim) - victim.level * 5) * f(0.04)));
-  if (chance < 0 || isCasting(victim) || (player && isControlled(victim))) chance = 0;
+  if (chance < 0 || isCasting(victim) || isControlled(victim)) chance = 0;
   return rollChance(rng, chance);
 }
 
@@ -1314,15 +1423,14 @@ export function isSpellBlocked(world: World, rng: Rng, attacker: Unit, victim: U
  *   (l.8970–8972);
  * - SpellTakenCritChance for melee (U l.9118–9195): the victim's MOD_ATTACKER_MELEE_CRIT_CHANCE, the skill difference,
  *   MOD_CRIT_CHANCE_FOR_CASTER from this caster and, for a negative spell, MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE.
- * SPELL_ATTR2_CANT_CRIT is 0. The druid's and warrior's cases (Rend and Tear, Victory Rush, l.9120–9145) are errors; a
+ * SPELL_ATTR2_CANT_CRIT is 0. The druid's case (Rend and Tear) is built; the warrior's (Victory Rush, l.9133–9145) an error; a
  * player victim (resilience, sitting) is not built.
  */
 export function meleeSpellCritChance(world: World, caster: Unit, victim: Unit, spell: SpellInfo, ctx?: CastContext): number {
   if (hasAttr(spell, ATTR.CANT_CRIT)) return 0;
   // A player victim (charmed runners Task 6): ApplyResilience's crit part (SpellTakenCritChance U l.9163–9169) below; a sitting victim's
   // crit (U l.9173–9175) is not built: no unit here sits.
-  if ((spell.family === 7 && spell.familyFlags[0] & 0x00800000 && spell.icon === 1680) || (spell.family === 4 && spell.familyFlags[1] & 0x100))
-    throw new Error(`spell ${spell.id}: its class case of SpellTakenCritChance (U l.9120–9145) is not built`);
+  if (spell.family === 4 && spell.familyFlags[1] & 0x100) throw new Error(`spell ${spell.id}: its class case of SpellTakenCritChance (U l.9120–9145) is not built`);
   const sheet = caster.sheet!;
   // PLAYER_RANGED_CRIT_PERCENTAGE for RANGED_ATTACK (U l.8941–8954; S8a1 Task 3), PLAYER_CRIT_PERCENTAGE otherwise; a held
   // MOD_WEAPON_CRIT_PERCENT of an item class would need its fit to the attack type's weapon (P l.7249–7275): not built for a ranged one.
@@ -1334,6 +1442,12 @@ export function meleeSpellCritChance(world: World, caster: Unit, victim: Unit, s
   let crit = f(f(f(ranged ? sheet.rangedCrit : sheet.meleeCrit) + heldSum(caster, AURA.MOD_WEAPON_CRIT_PERCENT)) + heldSum(caster, AURA.MOD_CRIT_PCT));
   crit = f(crit + auraSum(caster, AURA.MOD_SPELL_CRIT_CHANCE_SCHOOL, (e) => (e.misc & spell.school) !== 0));
   crit = applyModF(caster, spell, OP.CRITICAL_CHANCE, crit, ctx);
+  // The druid's class case (U l.9124–9132; the Feral Druid, 11 Dec 2026): Ferocious Bite (flag [0] 0x00800000, icon 1680) at a bleeding victim
+  // + Rend and Tear's GetDummyAuraEffect(SPELLFAMILY_DRUID, 2859, 1).
+  if (spell.family === 7 && (spell.familyFlags[0] & 0x00800000) && spell.icon === 1680 && isBleeding(victim)) {
+    const rendAndTear = auraEffectsOf(caster).find((e) => e.aura === AURA.DUMMY && e.i === 1 && e.family === 7 && recordOf(e.spell)?.icon === 2859);
+    if (rendAndTear) crit = f(crit + rendAndTear.amount);
+  }
   // The victim's MOD_ATTACKER_RANGED_CRIT_CHANCE for RANGED_ATTACK (U l.9152–9156).
   crit = f(crit + auraSum(victim, ranged ? AURA_MOD_ATTACKER_RANGED_CRIT_CHANCE : AURA.MOD_ATTACKER_MELEE_CRIT_CHANCE));
   if (victim.kind === "player") crit = f(crit - f(playerVictim(victim).resilience));

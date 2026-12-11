@@ -46,6 +46,15 @@ const fightSeconds = (world: World): number => (world.combatStart === null ? 0 :
  */
 export function assign(world: World, book: Playbook, run: RunState): void {
   const bots = inWorld(world).filter((u) => u.kind === "player");
+  for (const [bot, slot] of assignedSlots(bots, book)) {
+    run.slotOf[bot.id] = slot;
+    (run.members[slot] ??= []).push(bot.id);
+  }
+}
+
+/** Also used before a world exists, to offer the characters of the current playbook. */
+export function assignedSlots<T extends Pick<Unit, "name" | "cls" | "role">>(bots: readonly T[], book: Playbook): Map<T, string> {
+  const slots = new Map<T, string>();
   for (const rule of book.slots) {
     let nth = 0;
     for (const bot of bots) {
@@ -54,11 +63,10 @@ export function assign(world: World, book: Playbook, run: RunState): void {
       if (rule.who.name && bot.name !== rule.who.name) continue;
       nth++;
       if (rule.who.index && nth !== rule.who.index) continue;
-      if (run.slotOf[bot.id]) continue;
-      run.slotOf[bot.id] = rule.id;
-      (run.members[rule.id] ??= []).push(bot.id);
+      if (!slots.has(bot)) slots.set(bot, rule.id);
     }
   }
+  return slots;
 }
 
 /**

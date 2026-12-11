@@ -96,7 +96,7 @@ export interface HealOpts { kind?: "direct" | "dot"; stack?: number; includeDone
  * - spell_bonus_data's direct or dot coefficient (l.9414–9433; its AP shares are an error: no druid row has one); without a row, a
  *   DAMAGE_CLASS_NONE spell returns the amount (l.9436–9440), else the effect's BonusMultiplier;
  * - DoneTotal += int32(power × coeff (×100, BONUS_MULTIPLIER, ÷100) × the level penalty × stack) when the power is not 0 (l.9443–9452);
- * - leech and funnel auras: none built (l.9454–9467);
+ * - a leech or funnel spell's DoneTotal 0 (l.9454–9467);
  * - float(amount + DoneTotal) × DoneTotalMod, the DOT or DAMAGE spell mod, uint32 of at least 0 (l.9470–9481).
  * Rune Tap and Death Strike's heal keep their numbers: neither has a row, Death Strike's 45470 is DAMAGE_CLASS_NONE, and Rune Tap's
  * BonusMultiplier is 0, so DoneTotal stays 0.
@@ -122,6 +122,8 @@ export function healingDone(caster: Unit, _victim: Unit, spell: SpellInfo, i: nu
     coeff = f(f(applyModF(caster, spell, OP.BONUS_MULTIPLIER, f(coeff * 100), ctx)) / 100);
     total = Math.trunc(f(f(power * coeff) * factorMod));
   }
+  // A leech or funnel spell's DoneTotal is 0 (U l.9458–9470): PERIODIC_LEECH 53, PERIODIC_HEALTH_FUNNEL 62, or a HEALTH_LEECH 9 effect.
+  if (spell.effects.some((e) => (e.effect === EFFECT.APPLY_AURA && (e.aura === 53 || e.aura === 62)) || e.effect === 9)) total = 0;
   let heal = f(f(amount + total) * mod);
   heal = applyModF(caster, spell, kind === "dot" ? OP.DOT : OP.DAMAGE, heal, ctx);
   return Math.max(0, Math.trunc(heal));
@@ -201,7 +203,7 @@ export function modelHealingTaken(victim: Unit, amount: number): number {
  * the done bonus (the heal log's `rolled`, for the tests and S3b's comparisons).
  */
 export function launchHeal(world: World, healer: Unit, target: Unit, spell: SpellInfo, e: EffectData, rng: Rng, ctx: CastContext, at: number,
-  amounts?: Record<number, number>, unitCaster: Unit = healer, out?: { rolled?: number }, launchTarget?: (value: number) => number): number {
+  amounts?: Record<number, number>, unitCaster: Unit = healer, out?: { rolled?: number; beforeTaken?: number }, launchTarget?: (value: number) => number): number {
   if (e.effect === EFFECT.HEAL && (spell.id === 45064 || (spell.family === FAMILY_DEATHKNIGHT && spell.familyFlags[0] & 0x00080000)))
     throw new Error(`spell ${spell.id}: EffectHeal's case for it (SE l.1564–1645) is not built`);
   if (e.effect === EFFECT.HEAL && healer.auras.some((a) => a.spell === 23401)) throw new Error(`${healer.name}: Corrupted Healing 23401 (SE l.1653–1661) is not built`);
@@ -216,7 +218,10 @@ export function launchHeal(world: World, healer: Unit, target: Unit, spell: Spel
   if (e.effect === EFFECT.HEAL && spell.cast.auraStates?.[1] === AURA_STATE_SWIFTMEND && hasSwiftmendState(unitCaster, target, spell))
     return swiftmendHeal(world, healer, target, spell, value, ctx, at);
   const base = e.effect === EFFECT.HEAL_PCT ? pctOfMaxHealth(target, value) : value;
-  return healingTaken(healer, target, spell, healingDone(healer, target, spell, e.i, base, ctx));
+  const done = healingDone(healer, target, spell, e.i, base, ctx);
+  // EffectHeal's m_damageBeforeTakenMods −= addhealth (SE l.1648; EffectHealPct sets none, l.1674–1683).
+  if (out && e.effect === EFFECT.HEAL) out.beforeTaken = (out.beforeTaken ?? 0) + done;
+  return healingTaken(healer, target, spell, done);
 }
 
 /** Rejuvenation 0x10 and Regrowth 0x40 in SpellFamilyFlags[0] (SE l.1588, l.1617–1623). */

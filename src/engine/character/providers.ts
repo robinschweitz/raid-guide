@@ -20,8 +20,8 @@ export interface Provision {
   duration: number;
   /** How it was found. */
   source: "talent" | "glyph" | "trainer" | "form" | "proc" | "linked" | "hand";
-  /** An aura the receiver must hold from the same owner, any rank (a script's CheckAreaTarget, GetAuraOfRankedSpell). */
-  requires?: number;
+  /** An aura the receiver must hold from the same owner, any rank (a script's CheckAreaTarget, GetAuraOfRankedSpell); a list: any of them. */
+  requires?: number | readonly number[];
   /** A hand-named provider's AzerothCore script, file and lines. */
   script?: string;
   /** A small blessing (TARGET_UNIT_TARGET_ALLY 21): one member, a Greater Blessing's override (S5a3). */
@@ -76,6 +76,12 @@ export const HAND_PROVIDERS: readonly (Provision & { script: string })[] = [
     script: "spell_pal_judgements_of_the_just (spell_paladin.cpp l.1844–1864, -53695) and a judgement's hit (l.991–994)" },
   { spell: 63514, via: 20140, kind: "area", reach: "raid", effects: [{ i: 0, radius: 40 }], duration: -1, source: "hand", requires: 465,
     script: "spell_pal_improved_devotion_aura (spell_paladin.cpp l.2097–2145, l.2331) casts 63514; its spell_pal_improved_devotion_aura_effect CheckAreaTarget (l.2146–2171, l.2335) needs the caster's Devotion Aura" },
+  // The Retribution Paladin (11 Dec 2026): Sanctified Retribution 63531 (Spell.dbc: APPLY_AREA_AURA_RAID MOD_DAMAGE_PERCENT_DONE and
+  // MOD_MELEE_RANGED_HASTE_2; EffectRadiusIndex 23, 40 yd in SpellRadius.dbc, read 11 Dec 2026), cast by the talent's script; its
+  // CheckAreaTarget needs any of the owner's auras.
+  { spell: 63531, via: 31869, kind: "area", reach: "raid", effects: [{ i: 1, radius: 40 }, { i: 2, radius: 40 }], duration: -1, source: "hand", keys: ["paladin:melee"],
+    requires: [465, 7294, 19746, 19876, 19888, 19891, 32223],
+    script: "spell_pal_improved_aura as spell_pal_sanctified_retribution (spell_paladin.cpp l.2100–2143, l.2332) casts 63531; spell_pal_sanctified_retribution_effect CheckAreaTarget (l.2173–2207) needs any of the caster's auras" },
   // S5b Task 29: Fel Intelligence 57567 (Spell.dbc read 5 Dec 2026: two APPLY_AREA_AURA_RAID 65, MOD_STAT intellect +48 and spirit +64,
   // 100 yd; spell groups 1124 with Arcane Brilliance and 1125 with Divine Spirit, rule 3), the felhunter's.
   { spell: 57567, via: 691, kind: "area", reach: "raid", effects: [{ i: 0, radius: 100 }, { i: 1, radius: 100 }], duration: -1, source: "hand", keys: ["warlock:ranged"],
@@ -150,10 +156,19 @@ export const FIXED_SHARE: Readonly<Record<string, readonly number[]>> = {
   // Blessing of Kings 20217 and its Greater 25898, Greater Blessing of Sanctuary 25899, Blessing and Greater Blessing of Might 48932 and
   // 48934, of Wisdom 48936 and 48938, and Blessing of Sanctuary 20911 (the talent's), every blessing provision of the table (S6c1).
   "paladin:tank": [20217, 25898, 25899, 48932, 48934, 48936, 48938, 20911],
+  // The Retribution and Holy Paladins' blessings likewise (the planner's; the manual starters, 11 Dec 2026): their kits cast none. No
+  // Sanctuary: neither premade has its talent 20911.
+  "paladin:melee": [20217, 25898, 48932, 48934, 48936, 48938],
+  "paladin:healer": [20217, 25898, 48932, 48934, 48936, 48938],
   // Prayer of Spirit 48074, Prayer of Fortitude 48162 and Prayer of Shadow Protection 48170 (Stalorent): her kit does not cast them
   // (the S7 spec, "The provisions of S5, moved onto real spells"). Named since her kit exists (S7a1 Task 3); she stays on the model
   // until S7c1, so it is read only then.
   "priest:healer": [48074, 48162, 48170],
+  // The Shadow Priest's likewise (the manual starter, 11 Dec 2026): his kit casts none of the three.
+  "priest:ranged": [48074, 48162, 48170],
+  "druid:ranged": [48470],          // Gift of the Wild (the Balance starter, 11 Dec 2026)
+  "druid:melee": [48470],
+  "druid:tank": [48470],            // Gift of the Wild (the bear starter, 11 Dec 2026)           // Gift of the Wild (the Feral starter, 11 Dec 2026)
   // Horn of Winter 57623 (Kalexand): named since his kit exists (S12a1 Task 1), as Stalorent's; he stays on the model until S12c1, so it is
   // read only then. It goes when Horn of Winter joins his kit by the provision route (S12c1, Fable 6 Dec 2026).
   "deathknight:melee": [57623],

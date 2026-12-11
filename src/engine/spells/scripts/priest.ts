@@ -2,19 +2,20 @@
 // spell_script_names names into hooks.ts: the Discipline Priest's on the runner (stage S7a,
 // docs/superpowers/plans/2026-12-06-disc-priest-s7a1.md; spec docs/superpowers/specs/2026-12-06-disc-priest-s7-design.md).
 
-import type { Unit } from "../../types.ts";
+import type { Unit, World } from "../../types.ts";
 import { auraScripts, spellScripts } from "../hooks.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
-import { auraEffectAmountByIcon, byHealthPct, holds } from "./common.ts";
-import { chainOf, POWER, rankOf, recordOf, spellInfo, type SpellInfo } from "../data.ts";
+import { auraEffectAmountByIcon, byHealthPct, holds, removeMovementImpairingAuras } from "./common.ts";
+import { AURA_EFFECTS, chainOf, POWER, rankOf, recordOf, spellInfo, type SpellInfo } from "../data.ts";
+import { auraDurations, recalculateEffect, refreshDuration } from "../auras.ts";
 import { casterState } from "../state.ts";
 import { isEnemyOf, isInRaidWith } from "../friendly.ts";
 import { hasInArc } from "../meleeTable.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, heldAmount, OP } from "../mods.ts";
 import { healingPowerOf, levelPenalty } from "../heal.ts";
-import { effectValue } from "../damage.ts";
+import { calcValue, effectValue } from "../damage.ts";
 import { castTriggered } from "../cast.ts";
-import { unitRng } from "../../rng.ts";
+import { range, unitRng } from "../../rng.ts";
 
 const f = Math.fround;
 
@@ -308,4 +309,115 @@ spellScripts["spell_pri_shadow_word_death"] = {
     castTriggered(world, caster, caster, SHADOW_WORD_DEATH_BACKLASH, at, { amounts: { 0: backlash } });
     return damage;
   },
+};
+
+// -34914 Vampiric Touch (spell_pri_vampiric_touch, PRI l.877–931; the Shadow Priest, 11 Dec 2026):
+// - AfterDispel (l.887–899): the caster, when there, casts 64085 at the holder, triggered, base point 0 = effect 1's CalcValue from its base
+//   amount (the record's points: the +1 of its die included, damage.ts calcValue) × 8.
+// - CheckProc (l.901–911): the action target is the holder, and the spell is the priest's with flag [0] 0x00002000 (Mind Blast).
+// - OnEffectProc of effect 0 (DUMMY), the default prevented (l.913–919): the actor casts Replenishment 57669 at himself, triggered.
+const VAMPIRIC_TOUCH_DISPEL = 64085, REPLENISHMENT = 57669;
+spellScripts["spell_pri_vampiric_touch"] = { casts: SCRIPT_CASTS.spell_pri_vampiric_touch };
+auraScripts["spell_pri_vampiric_touch"] = {
+  afterDispel: (world, holder, aura, _removed, at) => {
+    const caster = aura.source !== undefined ? world.units[aura.source] : undefined;
+    if (!caster) return;
+    const damage = calcValue(caster, { ...recordOf(aura.spell)!, id: aura.spell }, 1, unitRng(world, caster)) * 8;
+    castTriggered(world, caster, holder, VAMPIRIC_TOUCH_DISPEL, at, { amounts: { 0: damage } });
+  },
+  checkProc: ({ holder, ev }) => ev.target === holder && !!ev.spell && ev.spell.family === 6 && (ev.spell.familyFlags[0] & 0x00002000) !== 0,
+  effectProc: {
+    0: ({ world, ev }) => {
+      castTriggered(world, ev.actor, ev.actor, REPLENISHMENT, ev.at);
+      return "prevent";
+    },
+  },
+  prevents: [0],
+  casts: SCRIPT_CASTS.spell_pri_vampiric_touch,
+};
+
+// -49821 Mind Sear's tick (spell_pri_mind_sear, PRI l.550–564): OnObjectAreaTargetSelect of effect 0 (TARGET_UNIT_DEST_AREA_ENEMY) removes
+// the caster's channel object (UNIT_FIELD_CHANNEL_OBJECT: the channel's unit target while it channels, state.ts casting).
+spellScripts["spell_pri_mind_sear"] = {
+  areaTargets: {
+    0: (_world, caster, targets) => {
+      const casting = casterState(caster)?.casting;
+      const channelObject = casting?.channel === "casting" ? casting.target : undefined;
+      return targets.filter((u) => u.id !== channelObject);
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pri_mind_sear,
+};
+
+// 15286 Vampiric Embrace (spell_pri_vampiric_embrace, PRI l.1015–1052): CheckProc: a spell other than Mind Sear (flag [1] 0x80000);
+// OnEffectProc of effect 0 (DUMMY), the default prevented: for damage above 0, selfHeal = CalculatePct(damage, amount), partyHeal =
+// selfHeal / 5 (integer); the holder casts 15290 at himself, triggered, base points 0 = partyHeal and 1 = selfHeal.
+const VAMPIRIC_EMBRACE_HEAL = 15290;
+spellScripts["spell_pri_vampiric_embrace"] = { casts: SCRIPT_CASTS.spell_pri_vampiric_embrace };
+auraScripts["spell_pri_vampiric_embrace"] = {
+  checkProc: ({ ev }) => !!ev.spell && !(ev.spell.familyFlags[1]! & 0x80000),
+  effectProc: {
+    0: (c) => {
+      const { world, holder, ev } = c;
+      if (!ev.damage) return "prevent";
+      const selfHeal = Math.trunc(Math.fround(Math.fround(ev.damage * c.amount(0)) / 100));
+      const partyHeal = Math.trunc(selfHeal / 5);
+      castTriggered(world, holder, holder, VAMPIRIC_EMBRACE_HEAL, ev.at, { amounts: { 0: partyHeal, 1: selfHeal } });
+      return "prevent";
+    },
+  },
+  prevents: [0],
+  casts: SCRIPT_CASTS.spell_pri_vampiric_embrace,
+};
+
+// -15337 Improved Spirit Tap (spell_pri_improved_spirit_tap, PRI l.1215–1247): CheckProc: a rank of Shadow Word: Death (32379) or Mind
+// Blast (8092); Mind Flay's damage 58381 at roll_chance_i(50) (`50 > irand(0, 99)`, the holder's stream); else none.
+spellScripts["spell_pri_improved_spirit_tap"] = { casts: SCRIPT_CASTS.spell_pri_improved_spirit_tap };
+auraScripts["spell_pri_improved_spirit_tap"] = {
+  checkProc: ({ world, holder, ev }) => {
+    if (!ev.spell) return false;
+    if (chainOf(32379).includes(ev.spell.id) || chainOf(8092).includes(ev.spell.id)) return true;
+    if (ev.spell.id === 58381) return 50 > range(unitRng(world, holder), 0, 99);
+    return false;
+  },
+  casts: SCRIPT_CASTS.spell_pri_improved_spirit_tap,
+};
+
+// Improved Shadowform, both of AzerothCore's scripts on the talent's ranks (spell_script_names: -47569 spell_pri_imp_shadowform, 47569 and
+// 47570 spell_pri_improved_shadowform; spell_proc -47569: Fade's cast). Each roll is roll_chance_i(amount) on the holder's stream.
+// - spell_pri_improved_shadowform (PRI l.1140–1161): CheckProc rolls effect 0's amount; OnEffectProc of effect 0, the default prevented,
+//   RemoveMovementImpairingAuras(true).
+// - spell_pri_imp_shadowform (PRI l.1197–1213): OnEffectProc of effect 0, the default prevented: rolls the amount, then the same removal.
+const rollChanceI = (world: World, unit: Unit, chance: number): boolean => chance > range(unitRng(world, unit), 0, 99);
+spellScripts["spell_pri_improved_shadowform"] = { casts: SCRIPT_CASTS.spell_pri_improved_shadowform };
+auraScripts["spell_pri_improved_shadowform"] = {
+  checkProc: (c) => rollChanceI(c.world, c.holder, c.amount(0)),
+  effectProc: { 0: ({ world, holder, ev }) => { removeMovementImpairingAuras(world, holder, true, ev.at); return "prevent"; } },
+  prevents: [0],
+  casts: SCRIPT_CASTS.spell_pri_improved_shadowform,
+};
+spellScripts["spell_pri_imp_shadowform"] = { casts: SCRIPT_CASTS.spell_pri_imp_shadowform };
+auraScripts["spell_pri_imp_shadowform"] = {
+  effectProc: { 0: (c) => { if (rollChanceI(c.world, c.holder, c.amount(0))) removeMovementImpairingAuras(c.world, c.holder, true, c.ev.at); return "prevent"; } },
+  prevents: [0],
+  casts: SCRIPT_CASTS.spell_pri_imp_shadowform,
+};
+
+// 47948 Pain and Suffering's proc (spell_pri_pain_and_suffering_proc, PRI l.567–585): OnEffectHitTarget of effect 0 (SCRIPT_EFFECT): the
+// hit unit's PERIODIC_DAMAGE of the priest's family with flag [0] 0x8000 (Shadow Word: Pain) from the caster: RefreshTimersWithMods (SA
+// l.984–1003: the max duration again, RefreshDuration; a DoT's periodic timer is not reset, SAE l.660–664) and ChangeAmount of its
+// CalculateAmount, as the warlock's Everlasting Affliction (warlock.ts).
+spellScripts["spell_pri_pain_and_suffering_proc"] = {
+  effectHitTarget: {
+    0: (world, caster, target, _spell, _value, at) => {
+      const aura = target.auras.find((a) => a.source === caster.id && recordOf(a.spell)?.family === 6 && (recordOf(a.spell)!.familyFlags[0] & 0x8000) !== 0
+        && recordOf(a.spell)!.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.PERIODIC_DAMAGE));
+      if (!aura) return;
+      aura.max = auraDurations(caster, spellInfo(aura.spell)).max;
+      refreshDuration(world, target, aura, at);
+      const i = recordOf(aura.spell)!.effects.find((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.PERIODIC_DAMAGE)!.i;
+      recalculateEffect(world, target, aura, i, at, true);
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pri_pain_and_suffering_proc,
 };

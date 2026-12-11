@@ -65,12 +65,12 @@ export function moduleAreaHit(info: SpellInfo, periodic: boolean): boolean {
 }
 
 /**
- * A boss module's damage at a pet, reduced as an NPC's AoE when the spell is one (moduleAreaHit; npcCaster: the module's creature is no
- * player's, or the spell TREAT_AS_NPC_AOE). Only a pet's (its Avoidance 65220, MOD_CREATURE_AOE_DAMAGE_AVOIDANCE −90 %): a player's
- * MOD_AOE_DAMAGE_AVOIDANCE (Predatory Instincts 33867) on a module's area damage is an open point (docs/night-report-hunter.md S8a2
- * Task 5), left out so the golden runs stay as they are.
+ * A boss module's damage at a pet or a runner player, reduced as an NPC's AoE when the spell is one (moduleAreaHit; npcCaster: the module's
+ * creature is no player's, or the spell TREAT_AS_NPC_AOE): a pet's Avoidance 65220 (MOD_CREATURE_AOE_DAMAGE_AVOIDANCE −90 %), a player's
+ * MOD_AOE_DAMAGE_AVOIDANCE (Feint 48659's −50 %, the rogues, 11 Dec 2026; CalculateAOEDamageReduction reads it for any target). A model
+ * player's (combat.ts) is not reduced: its figure is [I].
  */
 export function moduleAoeAtPet(victim: Unit, info: SpellInfo | null, periodic: boolean, damage: number, npcCaster: boolean): number {
-  if (victim.kind !== "pet" || info === null || damage <= 0 || !moduleAreaHit(info, periodic)) return damage;
+  if ((victim.kind !== "pet" && victim.kind !== "player") || info === null || damage <= 0 || !moduleAreaHit(info, periodic)) return damage;
   return aoeDamageReduction(victim, damage, info.school, npcCaster || hasAttr(info, TREAT_AS_NPC_AOE));
 }

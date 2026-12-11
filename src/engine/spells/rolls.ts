@@ -5,7 +5,7 @@
 
 import type { Unit } from "../types.ts";
 import { next, type Rng } from "../rng.ts";
-import { ATTR, DMG_CLASS, hasAttr, type SpellInfo } from "./data.ts";
+import { ATTR, DMG_CLASS, hasAttr, recordOf, type SpellInfo } from "./data.ts";
 import { avoidanceSheet } from "./avoidance.ts";
 import { applyModF, auraEffectsOf, auraSum, AURA, heldSum, isAffected, OP, registerApplied, type CastContext } from "./mods.ts";
 
@@ -54,7 +54,7 @@ export const rollMiss = (rng: Rng, chance: number): boolean => 1 + Math.floor(ne
  * penalty (l.9109) and ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE (l.9193–9194) are a harmful spell's only.
  * The magic class's OVERRIDE_CLASS_SCRIPTS of the caster (l.9007–9043, positive spells too): classScriptCrit, Renewed Hope's cases built.
  * Resilience at a player victim (l.9006) since charmed runners Task 7. Not built: IsCritCapable, Shatter and Glyph of Shadowburn (an error), the family switch (Glyph of Fire Blast, Improved
- * Faerie Fire, Sacred Shield on Flash of Light, Lava Burst, ...; l.9045–9104).
+ * Faerie Fire, Sacred Shield on Flash of Light, ...; l.9045–9104), but for Lava Burst's case.
  */
 export function critChance(caster: Unit, victim: Unit, spell: SpellInfo, ctx?: CastContext, positive = false): number {
   let chance = critDoneChance(caster, spell, ctx);
@@ -70,6 +70,13 @@ export function critChance(caster: Unit, victim: Unit, spell: SpellInfo, ctx?: C
     if (spell.cast.dmgClass === DMG_CLASS.MAGIC && victim.kind === "player") chance -= avoidanceSheet(victim).resilience;
   }
   if (spell.cast.dmgClass === DMG_CLASS.MAGIC) chance += classScriptCrit(caster, victim, spell);
+  // The family switch (U l.9045–9104), the shaman's Lava Burst (flags[1] 0x1000, l.9096–9103): the victim's Flame Shock by this caster
+  // (PERIODIC_DAMAGE, SHAMAN flags[0] 0x10000000) makes it 100 unless the victim's ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE is −100 or below.
+  if (spell.cast.dmgClass === DMG_CLASS.MAGIC && spell.family === 11 && (spell.familyFlags[1]! & 0x1000) && victim.auras.some((a) => {
+    if (a.source !== caster.id) return false;
+    const r = recordOf(a.spell);
+    return r?.family === 11 && (r.familyFlags[0]! & 0x10000000) !== 0 && r.effects.some((e) => e.aura === AURA.PERIODIC_DAMAGE);
+  }) && auraSum(victim, AURA.MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE) > -100) return 100;
   if (victim.kind !== "player" && !positive) {
     const diff = victim.level - caster.level;
     if (diff === 2) chance -= 0.3; else if (diff >= 3) chance -= 2.1 + (diff - 3) * 0.7;
@@ -144,8 +151,11 @@ export function critDoneChance(caster: Unit, spell: SpellInfo, ctx?: CastContext
   // spell's lowest school bit (physical returned above).
   const school = 31 - Math.clz32(spell.school & -spell.school);
   let chance = f(caster.sheet.spellCritBySchool[school] ?? 0);
-  chance = f(chance + heldSum(caster, AURA.MOD_SPELL_CRIT_CHANCE));
-  chance = f(chance + heldSum(caster, AURA.MOD_CRIT_PCT)); // Player::UpdateSpellCritChance adds it too (StatSystem.cpp l.855)
+  // A pet (non-player, U l.8930–8934): m_baseSpellCritChance and MOD_SPELL_CRIT_CHANCE_SCHOOL only (its sheet's 5 holds the passives').
+  if (caster.kind !== "pet") {
+    chance = f(chance + heldSum(caster, AURA.MOD_SPELL_CRIT_CHANCE));
+    chance = f(chance + heldSum(caster, AURA.MOD_CRIT_PCT)); // Player::UpdateSpellCritChance adds it too (StatSystem.cpp l.855)
+  }
   chance = f(chance + heldSum(caster, AURA.MOD_SPELL_CRIT_CHANCE_SCHOOL, (e) => (e.misc & spell.school) !== 0));
   // Registered in the cast, "needed for Arcane Potency" (U l.8918–8930): every MOD_SPELL_CRIT_CHANCE aura, and those
   // of MOD_SPELL_CRIT_CHANCE_SCHOOL for the spell's school.

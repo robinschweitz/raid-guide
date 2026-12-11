@@ -110,8 +110,7 @@ test("the static throws of a cast are errors at enable: two DoTs, a health tick,
     [12654, (r) => ({ ...r, effects: r.effects.map((e) => ({ ...e, aura: 3 })) }), /two periodic-damage effects/],
     // (S2a2 Task 2 builds every magic school's crit; checkCritBuilt's one throw left, a ranged damage class, is caught first
     // at enable by the ranged procs' check, and engine-spell-rolls.test.ts tests it.)
-    // Pushing the Limit as a health tick of 5 % (cast.ts checkHealthTick).
-    [70753, (r) => ({ ...r, effects: r.effects.map((e) => ({ ...e, aura: 20, points: 5, amplitude: 1000 })) }), /health ticks/],
+    // (A health tick, OBS_MOD_HEALTH at any amount, is built since the manual warlock's Fel Armor: HandlePeriodicHealAurasTick.)
     // Scorch with a unit target flag the runner does not build (cast.ts checkTargetFlags): TARGET_FLAG_UNIT_PARTY (TARGET_FLAG_UNIT_RAID is
     // built since S7a2 Task 2).
     [42859, (r) => ({ ...r, cast: { ...r.cast!, targets: 0x8 } }), /target flags/],

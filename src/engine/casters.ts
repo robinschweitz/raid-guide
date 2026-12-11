@@ -21,7 +21,7 @@ import type { Unit, World } from "./types.ts";
 import { emit, inWorld } from "./world.ts";
 import { enableCaster, enablePet, type Decider } from "./spells/runner.ts";
 import { casterView, type CasterPart, type CasterView } from "./spells/view.ts";
-import { decide, withJudgement, type Decision, type EntryTarget, type Hold, type ResolvedEntry, type ResolvedRotation, type ViewOf } from "./rotation.ts";
+import { decide, evaluate, withJudgement, type Decision, type EntryTarget, type Hold, type ResolvedEntry, type ResolvedRotation, type ViewOf } from "./rotation.ts";
 import { DEFAULT_JUDGEMENT, JUDGEMENT_DEBUFFS } from "./character/providers.ts";
 import { ROTATIONS } from "./rotations.ts";
 import { spellInfo } from "./spells/data.ts";
@@ -58,12 +58,16 @@ export function enableCasters(world: World, rotations: Readonly<Record<string, R
     enableCaster(unit, world.time, world);
     // A hunter's pet is out at the pull (mod-playerbots' InitPet summons it, PB PlayerbotFactory.cpp l.1496–1627) and on the runner (S8a2
     // Task 7): its AI is petAI.ts's, its decider petDecider (casterDecider below).
-    const petKind = SPECS[`${unit.cls}:${unit.role}`]?.pet;
-    if (petKind && !petOf(world, unit)) enablePet(world, summonPet(world, unit, petKind, world.time), world.time);
+    enableCompanion(world, unit);
     const judgement = playbookJudgement(world, unit);
     unit.ai.rotation = structuredClone(withJudgement(rotation, judgement));
     setAim(unit, { hold: "fight" });
   }
+}
+
+export function enableCompanion(world: World, unit: Unit): void {
+  const kind = SPECS[`${unit.cls}:${unit.role}`]?.pet;
+  if (kind && !petOf(world, unit)) enablePet(world, summonPet(world, unit, kind, world.time), world.time);
 }
 
 /**
@@ -147,6 +151,21 @@ export function rotationDecision(world: World, unit: Unit, rotation: ResolvedRot
   // One read of his aura effects for every view and condition (mods.ts readingAuras: nothing here changes the world; S3c1, the 30 s
   // criterion with Khaonan's views).
   return { decision: readingAuras(unit, () => decide(viewOf, rotation, rotation.profiled ? healProfileOf(poolOfUnit(world, unit)) : undefined)) };
+}
+
+/**
+ * Whether the entry's conditions hold over the view of `target` at `at` (combo trainer T2, the review's `fit` for a healer [ours; Fable,
+ * 7 Dec 2026, Q3]): the view rotationDecision builds for an entry (the pool's health for a pool count, the target's subgroup for a group
+ * count), at another target; a self entry reads the caster. Pure, as rotationDecision.
+ */
+export function entryFits(world: World, unit: Unit, rotation: ResolvedRotation, entryId: string, target: number, at: number): boolean {
+  const entry = rotation.entries.find((e) => e.id === entryId);
+  if (!entry) throw new Error(`entryFits: the rotation "${rotation.spec}" has no entry "${entryId}"`);
+  const of = entry.target === "self" ? unit.id : target;
+  const view = casterView(world, unit, of, at, [], { lazy: true });
+  if (entry.when.some((c) => c.kind === "membersBelow" && !c.group)) view.poolHp = poolHealth(world, unit);
+  if (entry.when.some((c) => c.kind === "membersBelow" && c.group)) view.groupHp = groupHealth(world, unit, world.units[of] ?? null);
+  return readingAuras(unit, () => entry.when.every((c) => evaluate(view, c).holds));
 }
 
 function decideFor(world: World, unit: Unit, at: number, duringGcd: boolean): ReturnType<Decider> {

@@ -14,7 +14,7 @@ import { casterState } from "../src/engine/spells/state.ts";
 import { bossOf } from "../src/engine/bosses/index.ts";
 import type { Mechanic, Playbook } from "../src/engine/playbook.ts";
 
-const PROT = loadRotation(JSON.parse(readFileSync("server/rotations/prot-paladin.json", "utf8")));
+const PROT = loadRotation(JSON.parse(readFileSync("tests/golden/server/rotations/prot-paladin.json", "utf8")));
 const DIVINE_SACRIFICE = 64205, DIVINE_GUARDIAN = 70940;
 
 function saurfang(rule?: Partial<Mechanic>, ms = 30_000) {

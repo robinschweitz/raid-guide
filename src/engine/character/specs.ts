@@ -28,23 +28,49 @@ export interface SpecDef {
   held?: readonly number[];
   /** Its pet's kind (PET_KINDS), summoned beside a runner (S8a2: the hunter's wolf); absent: none. */
   pet?: string;
+  /**
+   * The items a runner starts an attempt with, by item_template entry (spells/items.ts; ours [Fable, 10 Dec 2026]): the warlock's Soul
+   * Shards, which the training has no other way to gain (Drain Soul's shard on a kill is a gap, docs/GAPS.md).
+   */
+  carry?: Readonly<Record<number, number>>;
+  /**
+   * The temporary weapon enchants the character put on before the pull (SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY 54: Spell::EffectEnchantItemTmp
+   * SE l.2531–2611 sets the item's TEMP_ENCHANTMENT_SLOT, ApplyEnchantment applies it), by equipment slot (16 main hand, 17 off hand): the
+   * spell that enchants. Ours [I] (the Enhancement Shaman, 11 Dec 2026): the cast at an item, the enchant's 30 min and its loss are not built;
+   * the enchant holds for the whole attempt. Its ITEM_ENCHANTMENT_TYPE_EQUIP_SPELL (3) aura is held with the slot as its cast item
+   * (sheet.ts imbueSlots), which the weapon imbues' scripts read (GetCastItemGUID).
+   */
+  imbues?: Readonly<Record<number, number>>;
 }
 
 /**
  * A pet kind's data (S8a2 Task 1), read by tools/character-data.ts into characters.json `pets`:
  * - `family`: its CreatureFamily.dbc row (CREATURE_FAMILY_WOLF 1): skill lines, talent type;
  * - `levelStats`: pet_levelstats' creature_entry (Guardian::InitStatsForLevel PET l.1117: 1 for every HUNTER_PET);
- * - `talentLink`: mod-playerbots' premade pet link (PlayerbotFactory::InitPetTalents; the 16 points of a level-80 pet,
+ * - `talentLink`: a hunter pet's: mod-playerbots' premade pet link (PlayerbotFactory::InitPetTalents; the 16 points of a level-80 pet,
  *   Pet::GetMaxTalentPointsForLevel PET l.2263–2273: (80 − 16) / 4) [Fable, 7 Dec 2026, Q1];
  * - `autocastOff`: the known non-passive spells it does not autocast (data beside the premade, so the owner can change it [Fable,
  *   7 Dec 2026, Q2]): PB's own list (Cower 1742, PB PetsAction.cpp l.41–47, which TogglePetSpellAutoCastAction l.342–400 switches off;
  *   PlayerbotFactory::InitPet l.1613–1627 switches every other non-passive spell on) and Growl 61676, ours [the guides: a raid pet does not
  *   taunt the boss; a deviation from PB].
+ * - `summon`: a SUMMON_PET (a warlock's demon, Pet::InitStatsForLevel PET l.1092–1099): its own creature entry's pet_levelstats (l.1117)
+ *   with mana and weapon damage (l.1166–1168, l.1213–1219), its template's attack time (l.1131–1133); no pet talents (none for a demon).
  */
-export interface PetKind { family: number; levelStats: number; talentLink: string; autocastOff: readonly number[] }
+export interface PetKind { family: number; levelStats: number; talentLink?: string; autocastOff: readonly number[]; summon?: true }
 export const PET_KINDS: Readonly<Record<string, PetKind>> = {
   wolf: { family: 1, levelStats: 1, talentLink: "PremadeHunterPetLink.0.16", autocastOff: [1742, 61676] },
+  // The warlock's Felhunter (creature 417, CREATURE_FAMILY_FELHUNTER 15) [Fable, 10 Dec 2026]: Shadow Bite autocast; Fel Intelligence stays the
+  // hand provider (providers.ts), so its 57567 is off; Devour Magic (its heal 19658, SE l.2824–2831) is not built, off; Spell Lock is the
+  // warlock's clicked button (training/actionBar.ts), off.
+  felhunter: { family: 15, levelStats: 417, autocastOff: [57567, 48011, 19647], summon: true },
 };
+
+/**
+ * The items every player runner starts an attempt with (spells/items.ts) [Fable, 10 Dec 2026]: a Fel Healthstone, as a raid that a
+ * warlock's Ritual of Souls supplied before the pull (Ritual of Souls itself is not built: docs/GAPS.md). Its use spell is on every human
+ * bar (training/actionBar.ts barOf).
+ */
+export const RAID_CARRY: Readonly<Record<number, number>> = { 36892: 1 };
 
 /** Each class and role's spec (raid.ts CLASS_ROLES has the pairs). */
 export const SPECS: Readonly<Record<string, SpecDef>> = {
@@ -62,10 +88,12 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   "deathknight:tank": { spec: "blood", premade: 0, self: [48263] },        // Frost Presence (3.3.5's tank presence)
   "deathknight:melee": { spec: "frost", premade: 1, self: [48266] },       // Blood Presence
   "shaman:healer": { spec: "restoration", premade: 2, self: [57960] },     // Water Shield
-  "shaman:melee": { spec: "enhancement", premade: 1, self: [49281] },      // Lightning Shield
+  // Lightning Shield; Windfury Weapon on the main hand, Flametongue Weapon on the off hand (the imbues before the pull).
+  // Lightning Shield held as the runner's own cast aura (its charges: Static Shock spends them).
+  "shaman:melee": { spec: "enhancement", premade: 1, self: [49281], held: [49281], imbues: { 16: 58804, 17: 58790 } },
   "shaman:ranged": { spec: "elemental", premade: 0, self: [57960] },       // Water Shield
   "mage:ranged": { spec: "fire", premade: 1, self: [43046] },              // Molten Armor
-  "warlock:ranged": { spec: "affliction", premade: 0, self: [47893] },     // Fel Armor
+  "warlock:ranged": { spec: "affliction", premade: 0, self: [47893], held: [47893], carry: { 6265: 3 }, pet: "felhunter" }, // Fel Armor; three Soul Shards
   "druid:tank": { spec: "feral-bear", premade: 1, self: [9634] },          // Dire Bear Form
   "druid:healer": { spec: "restoration", premade: 2, self: [33891] },      // Tree of Life
   "druid:melee": { spec: "feral-cat", premade: 3, self: [768] },           // Cat Form
@@ -150,12 +178,15 @@ export const LEADER_OF_THE_PACK = { talent: 17007, aura: 24932 } as const;
  * Spells a self buff casts through its script, by the buff (the triggered aura is on the holder while
  * the buff is): the Death Knight's presences (spell_dk_presence, spell_dk.cpp l.1974–2011): Blood
  * Presence 63611, Frost Presence 61261 (+8 % stamina), Unholy Presence 49772. [I] The Improved
- * presences' cross effects (in another presence) are not modelled yet.
+ * presences' cross effects (in another presence) are not modelled yet. And by a talent (sheet.ts: when it fits): Feral Swiftness 17002 and
+ * 24866 cast 24867 and 24864, the dodge in cat and bear (spell_dru_feral_swiftness, DRU l.209–231; the Feral Druid, 11 Dec 2026).
  */
 export const SCRIPT_TRIGGERS: Readonly<Record<number, readonly number[]>> = {
   48266: [63611],
   48263: [61261],
   48265: [49772],
+  17002: [24867],
+  24866: [24864],
 };
 
 /**
@@ -170,6 +201,9 @@ export const SCRIPT_TRIGGERS: Readonly<Record<number, readonly number[]>> = {
  */
 export const CLASS_PASSIVES: Readonly<Record<string, readonly number[]>> = {
   deathknight: [49410, 56816, 61455],
+  // Savage Defense 62600 (learnt at 40 with the class; the Feral Druid as a bear, 11 Dec 2026): its stances hold it to the bear forms; on a
+  // crit it procs the absorb 62606 (spell_dru_savage_defense).
+  druid: [62600],
 };
 
 /**
@@ -212,6 +246,31 @@ export const INTERRUPT: Readonly<Record<string, { spell: number; range: number; 
  * 25 Nov 2026); Survival Instincts 61336 is feral (defensiveTable.ts, Fable's decision 6). The full premade enables (S3a2 Task 20).
  */
 export const KITS: Readonly<Record<string, readonly number[]>> = {
+  // The Elemental Shaman (manual starter): Lightning Bolt 49238, Chain Lightning 49271, Flame Shock 49233, Lava Burst 60043, Earth Shock
+  // 49231, Frost Shock 49236, Elemental Mastery 16166, Wind Shear 57994, Purge 8012, Water Shield 57960, Lightning
+  // Shield 49281 (the guides' ICC kit: Lava Burst on Flame Shock, Lightning Bolt filler, Chain Lightning on packs). Totems stay the hand
+  // providers (providers.ts). Thunderstorm 59159 is out: its caster area (22/15) beside an energize at the caster (1) is not built.
+  // The Restoration Shaman, a manual starter (11 Dec 2026, a stand-in for Khaonan, raid.ts standInOf): Riptide 61301, Chain Heal 55459,
+  // Healing Wave 49273, Lesser Healing Wave 49276, Earth Shield 49284, Nature's Swiftness 16188, Tidal Force 55198, Cleanse Spirit 51886,
+  // Water Shield 57960, Wind Shear 57994. Totems are hand providers (providers.ts); Earthliving Weapon is the premade's enchant.
+  // The Fury Warrior, a manual starter (11 Dec 2026, in Berserker Stance, SPECS self 2458): Bloodthirst 23881, Whirlwind 1680, Slam 47475,
+  // Heroic Strike 47450, Cleave 47520, Execute 47471, Berserker Rage 18499, Recklessness 1719, Death Wish 12292, Battle Shout 47436, Pummel
+  // 6552, Bloodrage 2687, Heroic Fury 60970, and Sunder Armor 7386: the warrior's provision 58567 (providers' `via`) comes from his own
+  // casts, not a fixed share. Rage is spells/rage.ts.
+  "warrior:melee": [23881, 1680, 47475, 47450, 47520, 47471, 18499, 1719, 12292, 47436, 6552, 2687, 60970, 7386],
+  // The Combat Rogue, a manual starter (11 Dec 2026): Sinister Strike 48638, Eviscerate 48668, Slice and Dice 6774, Rupture 48672, Expose
+  // Armor 8647, Kick 1766, Adrenaline Rush 13750, Blade Flurry 13877, Feint 48659, Evasion 26669, Cloak of Shadows 31224, Sprint 11305,
+  // Kidney Shot 8643. Energy and combo points are spells/runner.ts and spells/combo.ts; the poisons (weapon enchants), Killing Spree 51690,
+  // Tricks of the Trade 57934 and Dismantle 51722 (the disarm auras 67, 254, 278 on a creature) are not built (docs/GAPS.md).
+  "rogue:melee": [48638, 48668, 6774, 48672, 8647, 1766, 13750, 13877, 48659, 26669, 31224, 11305, 8643],
+  // The Protection Warrior, a manual starter (11 Dec 2026, in Defensive Stance, SPECS self 71): Shield Slam 47488, Revenge 57823, Devastate
+  // 47498, Thunder Clap 47502, Shockwave 46968, Concussion Blow 12809, Heroic Strike 47450, Cleave 47520, Shield Block 2565, Taunt 355,
+  // Shield Wall 871, Last Stand 12975, Demoralizing Shout 47437, Shield Bash 72, Spell Reflection 23920, Bloodrage 2687, and his provisions'
+  // casts: Battle Shout 47436 and Sunder Armor 7386 (providers' `via`).
+  "warrior:tank": [47488, 57823, 47498, 47502, 46968, 12809, 47450, 47520, 2565, 355, 871, 12975, 47437, 72, 23920, 2687, 47436, 7386],
+  "shaman:healer": [61301, 55459, 49273, 49276, 49284, 16188, 55198, 51886, 57960, 57994],
+  "shaman:ranged": [49238, 49271, 49233, 60043, 49231, 49236, 16166, 57994, 8012, 57960, 49281],
+  "warlock:ranged": [47809, 47813, 47864, 47843, 57946, 59164, 47855, 47836, 47865, 11719, 50511, 47891, 29858, 47893, 47878, 47875, 47884, 47883, 48018, 48020],
   "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051],
   "deathknight:tank": [49930, 48982, 49921, 49909, 55262, 49924, 49941, 49938, 56815, 56222, 55233, 48792, 47528, 45529, 47568, 50842, 49895],
   "druid:healer": [48378, 48441, 48443, 48451, 18562, 29166, 50464, 53251, 48447, 17116, 22812, 2782],
@@ -222,6 +281,18 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // (Task 9); Sacred Shield 53601, Divine Sacrifice 64205, Lay on Hands 48788 and Divine Protection 498 (Task 10). The full premade enables
   // with it (Task 11; PALADIN_S6A_DATA, the data-only list ahead of the tasks, is gone). The bot Durgur is on the runner since S6c1
   // (server/rotations/prot-paladin.json), the human since S6c2 (HUMAN_SPECS).
+  // The Retribution Paladin (manual starter, 11 Dec 2026; the premade's talents): Crusader Strike 35395, Divine Storm 53385, the judgements of
+  // Light 20271 and Wisdom 53408, Consecration 48819, Exorcism 48801 (The Art of War's instant cast), Hammer of Wrath 48806, Holy Wrath 48817,
+  // Avenging Wrath 31884, Divine Plea 54428, Seal of Vengeance 31801, Hammer of Justice 10308, Divine Shield 642, Flash of Light 48785,
+  // Sacred Shield 53601, Lay on Hands 48788. Seal of Command 20375 (its Unleashed bonus, melee.ts) and Repentance 20066 (its
+  // spell_linked_spell hit link) are not built.
+  "paladin:melee": [35395, 53385, 20271, 53408, 48819, 48801, 48806, 48817, 31884, 54428, 31801, 10308, 642, 48785, 53601, 48788],
+  // The Holy Paladin (manual starter, 11 Dec 2026; the premade's talents): Holy Light 48782, Flash of Light 48785, Holy Shock 48825, Beacon of
+  // Light 53563, Sacred Shield 53601, Divine Favor 20216, Divine Illumination 31842, Seal of Wisdom 20166, the judgements of Light 20271 and
+  // Wisdom 53408, Cleanse 4987, Divine Plea 54428, Hand of Protection 10278, Hand of Sacrifice 6940, Hand of Freedom
+  // 1044, Divine Shield 642, Lay on Hands 48788. Not Aura Mastery 31821: its immunity 64364 is an area aura on the holders of the
+  // paladin's own Concentration Aura (spell_pal_aura_mastery_immune's CheckAreaTarget), which the raid's received auras do not model.
+  "paladin:healer": [48782, 48785, 48825, 53563, 53601, 20216, 31842, 20166, 20271, 53408, 4987, 54428, 10278, 6940, 1044, 642, 48788],
   "paladin:tank": [53408, 20271, 53407, 48952, 61411, 53595, 48819, 48827, 48801, 48817, 48806, 62124, 31789, 54428, 53601, 64205, 48788, 498],
   // The Discipline Priest (S7a, docs/superpowers/plans/2026-12-06-disc-priest-s7a1.md), grown task by task: Power Word: Shield 48066 (Task 3);
   // the records of Flash Heal 48071 and Greater Heal 48063 (Task 4, for Renewed Hope's crit); the direct heals Binding Heal 48120,
@@ -231,6 +302,26 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Power Infusion 10060 (Task 4), Inner Focus 14751 (Task 5), Divine Hymn 64843 (Task 6), Hymn of Hope 64901 (Task 7),
   // Dispel Magic 988 and Abolish Disease 552 (Task 8), Inner Fire 48168 (Task 10: recast when gone, S7c1). The human since S7c2
   // (HUMAN_SPECS).
+  // The Enhancement Shaman (manual starter, 11 Dec 2026; the premade's talents): Stormstrike 17364, Lava Lash 60103, Earth Shock 49231, Flame
+  // Shock 49233, Frost Shock 49236, Lightning Bolt 49238, Chain Lightning 49271, Shamanistic Rage 30823, Wind Shear 57994, Lightning Shield
+  // 49281. Not built (docs/GAPS.md): Feral Spirit 51533 (two summoned wolves), the totems and Fire Nova 61657.
+  "shaman:melee": [17364, 60103, 49231, 49233, 49236, 49238, 49271, 30823, 57994, 49281],
+  // The Balance Druid (manual starter, 11 Dec 2026; the premade's talents): Wrath 48461, Starfire 48465, Moonfire 48463, Insect Swarm 48468,
+  // Starfall 53201, Faerie Fire 770, Innervate 29166, Barkskin 22812. Not built (docs/GAPS.md): Typhoon 61384 (its trigger at TARGET_DEST_TRAJ,
+  // SIC l.5279–5294), Hurricane 48467 (a persistent area with MOD_DECREASE_SPEED and MOD_MELEE_HASTE effects, area.ts checkAreaBuilt), Force of
+  // Nature 33831 (summoned treants).
+  "druid:ranged": [48461, 48465, 48463, 48468, 53201, 770, 29166, 22812],
+  // The Feral Druid in cat form (11 Dec 2026), a manual starter: Mangle (Cat), Shred, Rake, Rip, Ferocious Bite, Savage Roar, Tiger's Fury,
+  // Berserk, Faerie Fire (Feral), Swipe (Cat), Claw, Maim. Out of the kit: Pounce and Ravage (stealth: Prowl is not built), Dash, Cower.
+  "druid:melee": [48566, 48572, 48574, 49800, 48577, 52610, 50213, 50334, 16857, 62078, 48570, 49802],
+  // The Feral Druid as a bear (manual starter, 11 Dec 2026): Mangle (Bear), Lacerate, Maul, Swipe (Bear), Faerie Fire (Feral), Demoralizing
+  // Roar, Growl, Challenging Roar, Enrage, Frenzied Regeneration, Survival Instincts, Barkskin, Berserk.
+  "druid:tank": [48564, 48568, 48480, 48562, 16857, 48560, 6795, 5209, 5229, 22842, 61336, 22812, 50334],
+  // The Shadow Priest (manual starter, 11 Dec 2026; the premade's talents): Vampiric Touch 48160, Devouring Plague 48300, Shadow Word: Pain
+  // 48125, Mind Blast 48127, Mind Flay 48156, Shadow Word: Death 48158, Mind Sear 53023, Vampiric Embrace 15286, Dispersion 47585,
+  // Fade 586, Power Word: Shield 48066. Not built (docs/GAPS.md): Shadowfiend 34433 (a summoned guardian with its own AI), Psychic Scream 10890
+  // (a creature's fear, SetControlled FLEEING).
+  "priest:ranged": [48160, 48300, 48125, 48127, 48156, 48158, 53023, 15286, 47585, 586, 48066],
   "priest:healer": [48066, 48071, 48063, 48120, 48173, 48068, 48072, 53007, 48113, 33206, 10060, 14751, 64843, 64901, 988, 552, 48168],
   // The Frost Death Knight (S12a1, docs/superpowers/plans/2026-12-07-frost-dk-s12a1.md), grown task by task: Obliterate 51425 (Task 2);
   // Icy Touch 49909, Plague Strike 49921, Blood Strike 49930 and Frost Strike 55268 (Task 3: Glacier Rot's melee case is Frost Strike's;
@@ -257,7 +348,7 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
  * and the Discipline Priest, a healer, whose bar and frames came with S7c2 (docs/superpowers/plans/2026-12-07-disc-priest-s7c2.md).
  * A kit alone does not put the human on the runner.
  */
-export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer"]);
+export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank"]);
 
 /**
  * Spells the reference captures make others cast at a character (stage S2b, tools/parity-dk.ts npc): the level 83 NPC's
@@ -294,7 +385,7 @@ export const DRUID_S3A_DATA: readonly number[] = [48441, 48443, 48451, 53251, 50
  */
 // deathknight:melee from S12a1 Task 7 (the lab's white swings for Killing Machine), not S12c1: it changes no fight, as paladin:tank in
 // S6a (only enabled bots swing, bots.ts).
-export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "paladin:tank", "deathknight:melee"]);
+export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "paladin:tank", "deathknight:melee", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "shaman:melee", "druid:melee", "druid:tank"]);
 
 /**
  * The names a spec's rotation uses (server/rotations/*.json, src/engine/rotation.ts), by KITS key: its casts (each a

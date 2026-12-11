@@ -10,7 +10,7 @@ import { ENTRY_TARGETS } from "../src/engine/rotation.ts";
 const EN: Record<number, string> = { 48108: "Hot Streak", 55360: "Living Bomb", 22959: "Improved Scorch", 42873: "Fire Blast" };
 const DE: Record<number, string> = { 48108: "Kampfeshitze", 55360: "Lebende Bombe", 22959: "Verbessertes Versengen", 42873: "Feuerschlag" };
 const en = (id: number) => EN[id]!, de = (id: number) => DE[id]!;
-const rotation = loadRotation(JSON.parse(readFileSync("server/rotations/fire-mage.json", "utf8")));
+const rotation = loadRotation(JSON.parse(readFileSync("tests/golden/server/rotations/fire-mage.json", "utf8")));
 
 test("conditions in words, in each language", () => {
   assert.equal(condText(LABELS.enGB, { kind: "buffUp", spell: 48108, arg: true }, en), "Hot Streak is on me");

@@ -15,7 +15,7 @@ import { ROTATIONS } from "../src/engine/rotations.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 
-const PROT = loadRotation(JSON.parse(readFileSync("server/rotations/prot-paladin.json", "utf8")));
+const PROT = loadRotation(JSON.parse(readFileSync("tests/golden/server/rotations/prot-paladin.json", "utf8")));
 const WISDOM_DEBUFF = 20186, JOTJ = 68055, HEART = 54499, BLESSINGS = [20217, 25898, 25899, 48932, 48934, 48936, 48938, 20911];
 
 function lab(extra: Playbook["raid"] = []) {

@@ -241,3 +241,25 @@ export const petDecider: Decider = (world, pet, at) => {
 };
 /** TARGET_UNIT_CASTER 1 and TARGET_UNIT_CASTER_AREA_PARTY 20: the targets of the wolf's positive autocasts. */
 const SELF_OR_PARTY: ReadonlySet<number> = new Set([1, 20]);
+
+/**
+ * CMSG_PET_ACTION of a pet spell from the owner's pet bar (WorldSession::HandlePetActionHelper ACT_ENABLED, PetHandler.cpp): the target is
+ * the owner's selection (the pet bar's button casts at "target" [I]: the client's CastPetAction is not traced); none for a negative spell
+ * is nothing; an area spell at enemies or an unlearned or passive spell is nothing; else the pet casts it through the runner's checks
+ * (Spell::CheckPetCast and prepare; its refusal is the pet's, SMSG_PET_CAST_FAILED, which the HUD does not show yet). The pet's attack on
+ * the new enemy target (AI()->AttackStart) is not built: its autocast AI keeps its victim.
+ */
+export function petAction(world: World, owner: Unit, spell: number, at: number): void {
+  const pet = petOf(world, owner);
+  if (!pet || !pet.alive) return;
+  const def = PETS[String(pet.ai.petKind)];
+  if (!def || !petDataOf(def.data).spells.includes(spell)) return;
+  const info = spellInfo(spell);
+  if ((info.attributes & PASSIVE) !== 0) return;
+  if (info.effects.some((e) => e.target === 15 || e.target === 16 || e.target === 28)) return;
+  const target = owner.target;
+  if (target === null || target === undefined) { if (!isPositiveSpell(info)) return; }
+  const state = casterState(pet);
+  if (!state) throw new Error(`${pet.name}: a pet action without the runner (enablePet)`);
+  state.requests.push({ kind: "cast", intent: { spell, target: target ?? pet.id }, at, origin: "bot", first: true });
+}

@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { KITS } from "../src/engine/character/specs.ts";
 import type { CastRefusal } from "../src/engine/spells/castable.ts";
 import type { CasterView } from "../src/engine/spells/view.ts";
-import { ACTION_BARS, BAR_KEYS, barOf, buttonOfKey, buttonState, buttonStates, errorText, SERVER_ERROR, serverError } from "../src/training/actionBar.ts";
+import { ACTION_BARS, ATTACK_BUTTON, BAR_KEYS, barOf, buttonOfKey, raidItemSpells, buttonState, buttonStates, errorText, SERVER_ERROR, serverError } from "../src/training/actionBar.ts";
 import { parseGlobalStrings } from "../src/training/GlobalStrings.ts";
 import { ClientArchives } from "../src/gateway/ClientArchives.ts";
 import { isServerOnlySpell, spellInfo, type SpellInfo } from "../src/engine/spells/data.ts";
@@ -21,7 +21,9 @@ import { castOnce, druidLab } from "./druid-helpers.ts";
 import { palLab } from "./paladin-helpers.ts";
 
 const RS = 56815, HS = 55262, RT = 48982, DC = 56222, ERW = 47568, BS = 49930, DCOIL = 49895, DND = 49938;
-const ACTION_BAR = barOf("deathknight:tank").spells;
+/** A spec's own bar spells, without the raid's item buttons barOf appends (specs.ts RAID_CARRY: the Fel Healthstone). */
+const own = (spec: string): number[] => barOf(spec).spells.filter((id) => !raidItemSpells().includes(id));
+const ACTION_BAR = own("deathknight:tank");
 const REJUVENATION = 48441, SWIFTMEND = 18562, NOURISH = 50464, BARKSKIN = 22812;
 const CLIENT_DIR = process.env["CLIENT_DIR"] ?? "F:/Wow/wow_second";
 const withClient = { skip: existsSync(`${CLIENT_DIR}/Data`) ? false : `no client at ${CLIENT_DIR}` };
@@ -92,7 +94,8 @@ test("a spell waiting for the next swing is lit (IsCurrentSpell, 0x541500 → 0x
 });
 
 test("every refusal has the client's key; a key the locale lacks is an error, never another language", () => {
-  assert.deepEqual(Object.keys(SERVER_ERROR).sort(), ["aura", "casting", "cooldown", "dead", "dispel", "gcd", "health", "moving", "power", "range", "runes", "runicPower", "shapeshift", "target", "tooClose"]);
+  assert.deepEqual(Object.keys(SERVER_ERROR).sort(), ["aura", "behind", "casting", "combo", "cooldown", "dead", "dispel", "energy", "facing", "gcd", "health", "items", "moving", "power", "rage", "range", "runes", "runicPower", "shapeshift", "target", "tooClose"]);
+  assert.equal(SERVER_ERROR.rage, "ERR_OUT_OF_RAGE");
   assert.equal(SERVER_ERROR.tooClose, "SPELL_FAILED_TOO_CLOSE", "S8a1 Task 5: CheckRange's minimum range, S l.7413–7421");
   assert.equal(SERVER_ERROR.runes, "ERR_OUT_OF_RUNES");
   assert.equal(SERVER_ERROR.runicPower, "ERR_OUT_OF_RUNIC_POWER");
@@ -101,7 +104,8 @@ test("every refusal has the client's key; a key the locale lacks is an error, ne
 });
 
 test("the real client's GlobalStrings.lua holds every error key, in both locales (deDE: \"Nicht genug Runen\")", withClient, async () => {
-  const keys = [...new Set([...Object.values(SERVER_ERROR), "SPELL_FAILED_NOT_READY", "SPELL_FAILED_CASTER_DEAD"])];
+  // The items' named results too (spells/items.ts checkItems).
+  const keys = [...new Set([...Object.values(SERVER_ERROR), "SPELL_FAILED_NOT_READY", "SPELL_FAILED_CASTER_DEAD", "SPELL_FAILED_ITEM_NOT_READY", "SPELL_FAILED_TOO_MANY_OF_ITEM", "ERR_ITEM_MAX_COUNT", "USE_SOULSTONE"])];
   for (const locale of ["enGB", "deDE"] as const) {
     const chain = await ClientArchives.open(CLIENT_DIR, locale);
     try {
@@ -114,16 +118,21 @@ test("the real client's GlobalStrings.lua holds every error key, in both locales
 });
 
 test("the druid's bar is his kit, every spell once, in the rotation's order of first entries (resto-druid.json, 30 Nov 2026)", () => {
-  const bar = barOf("druid:healer");
-  assert.deepEqual([...bar.spells].sort((a, b) => a - b), [...KITS["druid:healer"]!].sort((a, b) => a - b));
-  assert.deepEqual(bar.spells, [48378, 2782, 18562, 17116, 29166, 22812, 48441, 53251, 48443, 48451, 50464, 48447]);
-  assert.equal(bar.spells.length, BAR_KEYS.length, "all on keys");
+  const spells = own("druid:healer");
+  assert.deepEqual([...spells].sort((a, b) => a - b), [...KITS["druid:healer"]!].sort((a, b) => a - b));
+  assert.deepEqual(spells, [48378, 2782, 18562, 17116, 29166, 22812, 48441, 53251, 48443, 48451, 50464, 48447]);
+  assert.equal(spells.length, BAR_KEYS.length, "all on keys");
+  assert.deepEqual(barOf("druid:healer").spells.slice(BAR_KEYS.length), [47875], "the Fel Healthstone clicked");
 });
 
 test("the DK's bar is unchanged (S2c2); a spec without a bar is an error naming it", () => {
-  assert.deepEqual(barOf("deathknight:tank").spells, [56815, 49909, 49921, 50842, 49924, 55262, 48982, 49941, 49938, 45529, 56222, 47528, 47568, 55233, 48792, 49930, 49895]);
+  assert.deepEqual(own("deathknight:tank"), [56815, 49909, 49921, 50842, 49924, 55262, 48982, 49941, 49938, 45529, 56222, 47528, 47568, 55233, 48792, 49930, 49895]);
   assert.deepEqual(barOf("deathknight:tank").auras, [55078, 55095, 64859]);
-  assert.throws(() => barOf("mage:ranged"), /mage:ranged.*no action bar/);
+  assert.throws(() => barOf("unknown:ranged"), /unknown:ranged.*no action bar/);
+});
+
+test("the mage can press every kit spell except Living Bomb's triggered explosion", () => {
+  assert.deepEqual([...own("mage:ranged")].sort(), KITS["mage:ranged"]!.filter(id => id !== 55362).sort());
 });
 
 test("the druid's frames show Tree of Life, Clearcasting, Living Seed and Nature's Grace, each a client spell (Spell.dbc has a row)", () => {
@@ -148,8 +157,9 @@ test("serverError throws for a spell with both CasterAuraSpell and a TargetAuraS
 test("every bar spell sends no unit exactly when the runner drops it (clientMask 0 ⟺ !takesUnitTarget), over ACTION_BARS", () => {
   // Death and Decay disagrees, as tests/engine-client-targets.test.ts asserts: a ground spell (Targets 0x40), whose targeting mode is
   // not built (clientInput.ts clientCastTarget: S2c2's rule, the target's feet).
-  const disagree = new Set([49938]);
-  for (const [spec, bar] of Object.entries(ACTION_BARS)) for (const id of bar.spells)
+  const disagree = new Set([49938, 58434]); // Death and Decay and Volley are ground spells.
+  // The Attack button (6603, ActionBar.attack) is the client's attack request, not a cast.
+  for (const [spec, bar] of Object.entries(ACTION_BARS)) for (const id of bar.spells) if (id !== ATTACK_BUTTON)
     assert.equal((clientMask(spellInfo(id)) === 0) === !takesUnitTarget(spellInfo(id)), !disagree.has(id), `${spec} ${id}`);
 });
 
@@ -195,9 +205,9 @@ const LAY_ON_HANDS = 48788, DIVINE_PROTECTION = 498, RIGHTEOUS_DEFENSE = 31789, 
 
 test("the paladin's bar is his kit, every spell once, in the table's order: twelve on keys, Hand of Reckoning on =, Lay on Hands clicked", () => {
   const bar = barOf("paladin:tank");
-  assert.deepEqual([...bar.spells].sort((a, b) => a - b), [...KITS["paladin:tank"]!].sort((a, b) => a - b));
+  assert.deepEqual([...own("paladin:tank")].sort((a, b) => a - b), [...KITS["paladin:tank"]!].sort((a, b) => a - b));
   assert.equal(new Set(bar.spells).size, bar.spells.length);
-  assert.deepEqual(bar.spells, PAL_BAR);
+  assert.deepEqual(bar.spells, [...PAL_BAR, 47875]);
   assert.equal(bar.spells[BAR_KEYS.length - 1], HAND_OF_RECKONING);
   assert.ok(bar.spells.indexOf(LAY_ON_HANDS) >= BAR_KEYS.length);
   for (const id of [48827, 48817, 48801]) assert.ok(bar.spells.indexOf(id) < BAR_KEYS.length, `${id} on a key (the spec)`);
@@ -258,10 +268,10 @@ const PRIEST_KEYED = [48066, 53007, 48113, 48071, 48120, 48072, 988, 552, 64843,
 
 test("the priest's bar is her kit, every spell once, in the spec's order with Fable's Q2 change, twelve on keys", () => {
   const bar = barOf("priest:healer");
-  assert.deepEqual([...bar.spells].sort((a, b) => a - b), [...KITS["priest:healer"]!].sort((a, b) => a - b));
+  assert.deepEqual([...own("priest:healer")].sort((a, b) => a - b), [...KITS["priest:healer"]!].sort((a, b) => a - b));
   assert.equal(new Set(bar.spells).size, bar.spells.length);
   assert.deepEqual(bar.spells.slice(0, BAR_KEYS.length), PRIEST_KEYED);
-  assert.deepEqual(bar.spells.slice(BAR_KEYS.length), [48068, 48063, 64901, 48173, 48168]);
+  assert.deepEqual(bar.spells.slice(BAR_KEYS.length), [48068, 48063, 64901, 48173, 48168, 47875]);
 });
 
 test("her auras are client spells; every raid-list spell is loaded (a bar spell or a bar aura)", () => {
@@ -304,7 +314,7 @@ test("every key the priest's HUD can show is in GlobalStrings.lua in both locale
   }
 });
 
-test("buttonStates over her bar with the boss selected: 17 states; Binding Heal usable and not far; Penance far beyond 30 yd only", () => {
+test("buttonStates over her bar with the boss selected: 18 states (the Fel Healthstone last); Binding Heal usable and not far; Penance far beyond 30 yd only", () => {
   const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: SAURFANG, controlled: "healers", controlledClass: "priest" });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   const boss = world.units.find((u) => u.kind === "boss")!;
@@ -317,7 +327,8 @@ test("buttonStates over her bar with the boss selected: 17 states; Binding Heal 
     return buttonStates(world, me, bar, world.time);
   };
   const near = at(20);
-  assert.equal(near.length, 17);
+  assert.equal(near.length, 18);
+  assert.equal(near[17]!.count, 1, "one Fel Healthstone carried (specs.ts RAID_CARRY)");
   const binding = near[bar.spells.indexOf(48120)]!, penance = () => bar.spells.indexOf(53007);
   assert.equal(binding.unusable, false);
   assert.equal(binding.far, false);

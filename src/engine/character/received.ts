@@ -8,7 +8,7 @@ import type { Unit, World } from "../types.ts";
 import { sheetMemo, type CharacterInput, type Sheet } from "./sheet.ts";
 import { maxHealthAfter } from "../spells/stamina.ts";
 import { casterState } from "../spells/state.ts";
-import { AURA_EFFECTS, procOf, recordOf, scriptNamesOf } from "../spells/data.ts";
+import { AURA_EFFECTS, POWER, procOf, recordOf, scriptNamesOf } from "../spells/data.ts";
 import { PERIODIC_AURAS } from "../spells/cast.ts";
 import { rescaleOnSheet } from "../spells/swing.ts";
 import { emit } from "../world.ts";
@@ -40,6 +40,8 @@ const same = (a: readonly Received[], b: readonly Received[]): boolean => JSON.s
  */
 const BUILT_SCRIPTS: Readonly<Record<string, string>> = {
   spell_pal_improved_devotion_aura_effect: "CheckAreaTarget: providers.ts `requires`, raidBuffs.ts resolveReceived",
+  // Sanctified Retribution 63531 (the Retribution Paladin, 11 Dec 2026): any of the caster's auras, the provision's `requires` (an array).
+  spell_pal_sanctified_retribution_effect: "CheckAreaTarget: providers.ts `requires` (any of), raidBuffs.ts resolveReceived",
   // Blessing of Sanctuary (S5a3 [Fable, 5 Dec 2026]): its apply and remove are raidBuffs.ts's companions (67480 from the caster,
   // 68066 the receiver's own); its proc is scripts/paladin.ts's (the energize 57319 for a mana runner, S5b Task 26): PROC_BUILT.
   spell_pal_blessing_of_sanctuary: "AfterEffectApply/Remove: raidBuffs.ts sanctuaryCompanions; CheckProc and HandleProc: scripts/paladin.ts",
@@ -123,7 +125,8 @@ export function setReceived(world: World, unit: Unit, list: readonly Received[],
   unit.maxHp = maxHealthAfter(unit, before, after);
   if (unit.hp > unit.maxHp) unit.hp = unit.maxHp;
   rescaleOnSheet(unit, () => { unit.sheet = after; }, at);
-  if (state && unit.cls !== "deathknight") {
+  // A mana user's maximum follows the sheet's mana; runic power and rage keep theirs (the warriors, 11 Dec 2026).
+  if (state?.powerType === POWER.MANA) {
     unit.maxPower = after.maxMana;
     if ((unit.power ?? 0) > unit.maxPower) unit.power = unit.maxPower;
   }

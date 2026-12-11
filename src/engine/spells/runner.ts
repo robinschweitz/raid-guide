@@ -48,15 +48,16 @@
 // - Death cancels it in either state (Unit::setDeathState → InterruptNonMeleeSpells U l.11200–11201, before
 //   RemoveAllAurasOnDeath l.11205): combat.ts kill calls cast.ts cancelCast through spells/hooks.ts castHooks.
 
+import { takenRage } from "./rage.ts";
 import "./scripts/index.ts";
 import type { Unit, World } from "../types.ts";
 import { emit, inWorld, type System } from "../world.ts";
 import { removeAuraEntry } from "../combat.ts";
-import { ATTR, AURA_EFFECTS, hasAttr, isAbsentSpell, isNextMeleeSpell, moduleSpellInfo, petAurasOf, POWER, procOf, recordOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
+import { ATTR, AURA_EFFECTS, carriedItem, hasAttr, isAbsentSpell, isNextMeleeSpell, moduleSpellInfo, petAurasOf, petDataOf, POWER, procOf, recordOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
 import { auraScripts, inScript, provisionHooks, requireScript, takenHooks } from "./hooks.ts";
 import { isImmuneToModelHeal, isImmuneToOutsideHit, isImmuneToPhysical } from "./immunity.ts";
 import { AURA, auraKey, auraProductF, auraSum, heldSum, type CastContext } from "./mods.ts";
-import { KITS, MELEE_SPECS, SPECS } from "../character/specs.ts";
+import { KITS, MELEE_SPECS, RAID_CARRY, SPECS } from "../character/specs.ts";
 import { unitRng } from "../rng.ts";
 import { gcdOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState, type Missile } from "./state.ts";
@@ -72,16 +73,18 @@ import { autoShotDue, runAutoShot, startAutoRepeat } from "./autoRepeat.ts";
 import "./stamina.ts";
 // The held auras that move a runner's sheet (S6a Task 2): its listener registers at import.
 import { refreshHeld, remadeSheet } from "../character/held.ts";
-import { AURA_CASTS, DUMMY_CASTS, EFFECT_CASTS, SPECIFIC_MOD_CASTS } from "./scripts/casts.ts";
+import { AURA_CASTS, DUMMY_CASTS, SCHOOL_DMG_CASTS, EFFECT_CASTS, SPECIFIC_MOD_CASTS } from "./scripts/casts.ts";
 // Aura::HandleAuraSpecificMods' cases (S7a1 Task 5): its listener registers at import.
 import "./specificMods.ts";
 import "./auraDummy.ts";
+import "./selfRes.ts";
 import { removeArea, tickArea, updateTargets } from "./area.ts";
 import { updateAreaTargets } from "./areaAura.ts";
 import { isPeriodicDamage, modelHeal, moduleDamage } from "./taken.ts";
 import { absorbDamage } from "./absorb.ts";
 import { creatureSpellStrike, creatureSwing } from "./melee.ts";
-import { executableAt, handleAttack, handleAttackStop, handleCancelCast, handleCastRequest, processSpellQueue } from "./spellQueue.ts";
+import { executableAt, handleAttack, handleAttackStop, handleCancelCast, handleCastRequest, processSpellQueue, type Begin } from "./spellQueue.ts";
+import type { AdvisedCast } from "../stream.ts";
 // The S5 provision hooks (raidBuffs.ts registers provisionHooks, S7a2 Task 13): loaded wherever a runner can proc.
 import "../raidBuffs.ts";
 
@@ -90,6 +93,7 @@ import "../raidBuffs.ts";
 // other two (S2c1 Tasks 6 and 7).
 takenHooks.damage = moduleDamage;
 takenHooks.heal = modelHeal;
+takenHooks.rage = takenRage;
 takenHooks.swing = (world, attacker, victim, base, at) => creatureSwing(world, attacker, victim, base, at).outcome;
 takenHooks.meleeSpell = creatureSpellStrike;
 takenHooks.modelVictim = procModelVictim;
@@ -129,14 +133,25 @@ export function enableCaster(unit: Unit, at = 0, world?: World): void {
     if (!world) throw new Error(`enableCaster(${unit.name}): the held self buffs need the world`);
     unit.sheet = remadeSheet(unit.name, unit.sheet, { ...unit.sheet.input, runner: true });
   }
-  checkKit(unit, kit);
+  // The carried items' use spells (RAID_CARRY, SpecDef.carry) are checked as the kit's: the human's bar has them (actionBar.ts barOf).
+  const carry = unit.kind === "player" ? { ...RAID_CARRY, ...(unit.role ? SPECS[`${unit.cls}:${unit.role}`]?.carry : undefined) } : {};
+  const uses = Object.keys(carry).flatMap((entry) => { const use = carriedItem(Number(entry)).use?.spell; return use !== undefined && !kit.includes(use) ? [use] : []; });
+  checkKit(unit, [...kit, ...uses]);
   // The power by class (ChrClasses.dbc DisplayPower): a Death Knight's runic power starts at 0 (P l.13829 InitRunes; its
-  // maximum the sheet's), the others' mana full. Rage and energy are not built.
-  const runic = unit.cls === "deathknight";
-  unit.maxPower = runic ? unit.sheet.maxRunicPower : unit.sheet.maxMana;
-  unit.power = runic ? 0 : unit.sheet.maxMana;
+  // maximum the sheet's), a warrior's rage at 0 of 1000 (Player::InitStatsForLevel: SetPower(POWER_RAGE, 0), its maximum
+  // GetCreatePowers 1000), a rogue's energy full at 100 (P l.1687 SetPower(POWER_ENERGY, GetMaxPower), GetCreatePowers 100; Vigor's
+  // MOD_INCREASE_ENERGY is not built: the sheet folds no energy), the others' mana full.
+  // A druid's power is her form's (Player::InitDataForForm P l.10786–10799: setPowerType POWER_ENERGY in cat, POWER_RAGE in bear and dire bear;
+  // Unit::setPowerType gives rage its maximum and 0, energy its maximum GetCreatePowers 100 and the energy she had, full before the pull:
+  // Player::Regenerate refills every power, l.~1760; the Feral Druid, 11 Dec 2026). Her mana in the form is not kept.
+  const druidForm = unit.cls === "druid" ? unit.sheet.form : 0;
+  const runic = unit.cls === "deathknight", rage = unit.cls === "warrior" || druidForm === 5 || druidForm === 8, energy = unit.cls === "rogue" || druidForm === 1;
+  // The starting items (specs.ts RAID_CARRY and SpecDef.carry; spells/items.ts), for a player once per attempt.
+  if (unit.kind === "player" && !unit.items) unit.items = Object.fromEntries(Object.entries(carry).map(([entry, n]) => [Number(entry), n]));
+  unit.maxPower = runic ? unit.sheet.maxRunicPower : rage ? 1000 : energy ? 100 : unit.sheet.maxMana;
+  unit.power = runic || rage ? 0 : energy ? 100 : unit.sheet.maxMana;
   const state: CasterState = { gcd: {}, cooldowns: {}, casting: null, lastGcd: null, readyAt: at, offGcdAt: Infinity, missiles: [], queue: [], eventOffset: 0, lastSpend: -1e9, regenAt: at, regenFraction: 0, log: [], heals: [],
-    powerType: runic ? POWER.RUNIC_POWER : POWER.MANA, runes: runic ? initRunes(at) : null, powerTickAt: at + 2000, powerFraction: 0, inCombat: false,
+    powerType: runic ? POWER.RUNIC_POWER : rage ? POWER.RAGE : energy ? POWER.ENERGY : POWER.MANA, runes: runic ? initRunes(at) : null, powerTickAt: at + 2000, powerFraction: 0, inCombat: false,
     melee: initMelee(unit, at), areas: [], areaAuras: [], passiveTicks: passiveTimers(unit, at), requests: [], spellQueue: [], client: { targeting: null }, autoRepeat: null };
   unit.ai.caster = state;
   for (const id of held) applyAura(world!, unit, unit, spellInfo(id), at, unitRng(world!, unit));
@@ -149,8 +164,28 @@ export function enableCaster(unit: Unit, at = 0, world?: World): void {
  * recalculations). Its regeneration (+24 every PET_FOCUS_REGEN_INTERVAL 4 s, Pet::Update PET l.736–743, Creature::Regenerate l.1005–1009)
  * runs from `powerTickAt`.
  */
-/** PET_FOCUS_REGEN_INTERVAL 4 s (PetDefines.h). */
-const PET_FOCUS_REGEN_INTERVAL = 4000;
+/** PET_FOCUS_REGEN_INTERVAL 4 s (PetDefines.h); CREATURE_REGEN_INTERVAL 2 s (CreatureData.h l.32). */
+const PET_FOCUS_REGEN_INTERVAL = 4000, CREATURE_REGEN_INTERVAL = 2000;
+
+/**
+ * Creature::Regenerate(POWER_MANA) of a controlled creature (Creature.cpp l.1018–1033): nothing at the maximum; (spirit / 5 + 17) × Rate.Mana 1
+ * as uint32 unless IsUnderLastManaUseEffect (less than 5 s since a spend, U l.13330–13333), the Imp's and the water elemental's other formula
+ * not built (no such pet); × MOD_POWER_REGEN_PERCENT of mana, + MOD_POWER_REGEN of mana × 2000 / 5000 (l.1046–1047); ModifyPower(int32).
+ */
+function regenPetMana(world: World, unit: Unit, state: CasterState, at: number): void {
+  const max = unit.maxPower ?? 0, current = unit.power ?? 0;
+  if (current >= max) return;
+  const f = Math.fround;
+  let add = at - state.lastSpend < 5000 ? 0 : Math.trunc(f(f(f(unit.sheet!.stats[4]!) / 5) + 17) * MANA_RATE);
+  add = f(add * auraProductF(unit, AURA.MOD_POWER_REGEN_PERCENT, (e) => e.misc === POWER.MANA));
+  add = f(add + Math.trunc((auraSum(unit, AURA.MOD_POWER_REGEN, (e) => e.misc === POWER.MANA) * CREATURE_REGEN_INTERVAL) / 5000));
+  const delta = Math.trunc(add);
+  if (delta === 0) return;
+  const value = Math.max(0, Math.min(max, current + delta));
+  if (value === current) return;
+  unit.power = value;
+  emit(world, { e: "powerUpdate", unit: unit.id, power: POWER.MANA, value });
+}
 
 /**
  * Creature::Regenerate(POWER_FOCUS) (Creature.cpp l.986–1050): nothing at the maximum (l.1000–1001); 24 × Rate.Focus 1 (l.1005–1009), ×
@@ -181,10 +216,13 @@ export function enablePet(world: World, pet: Unit, at = 0): void {
   for (const id of autocastSpells(pet)) {
     try { checkCastable(spellInfo(id), false); } catch (error) { throw new Error(`${pet.name}'s autocast ${id}: ${(error as Error).message}`); }
   }
-  pet.maxPower = 100;
-  pet.power = 100;
+  // A demon has mana (Pet::InitStatsForLevel PET l.1166–1168, full at the summon); its regeneration is Creature::Update's every
+  // CREATURE_REGEN_INTERVAL 2 s from the creation (Creature.cpp l.274, l.908–936).
+  const demon = petDataOf(String(pet.ai.petKind)).summon === true;
+  pet.maxPower = demon ? pet.sheet.maxMana : 100;
+  pet.power = pet.maxPower;
   const state: CasterState = { gcd: {}, cooldowns: {}, casting: null, lastGcd: null, readyAt: at, offGcdAt: Infinity, missiles: [], queue: [], eventOffset: 0, lastSpend: -1e9, regenAt: at, regenFraction: 0, log: [], heals: [],
-    powerType: POWER.FOCUS, runes: null, powerTickAt: at + 4000, powerFraction: 0, inCombat: false,
+    powerType: demon ? POWER.MANA : POWER.FOCUS, runes: null, powerTickAt: at + (demon ? CREATURE_REGEN_INTERVAL : 4000), powerFraction: 0, inCombat: false,
     melee: initMelee(pet, at), areas: [], areaAuras: [], passiveTicks: passiveTimers(pet, at), requests: [], spellQueue: [], client: { targeting: null }, autoRepeat: null };
   pet.ai.caster = state;
   castPetAuras(world, pet, at);
@@ -234,6 +272,13 @@ function passiveTimers(unit: Unit, at: number): CasterState["passiveTicks"] {
   }
   return out;
 }
+
+/**
+ * Passive periodic triggers that do nothing in the fight, never ticked: the Shaman T10 shoulder visual 72958 (PERIODIC_TRIGGER_SPELL every 85 s
+ * of 72957, a lone DUMMY effect without a script: EffectDummy does nothing, SE), its trigger the client's look; Cat Form 768's effect 2
+ * (PERIODIC_TRIGGER_SPELL every 5 s of TriggerSpell 0: HandlePeriodicTriggerSpellAuraTick SAE l.6032–6171 finds no spell and has no druid case).
+ */
+const COSMETIC_PASSIVE_TRIGGERS: ReadonlySet<number> = new Set([72958, 768]);
 
 /** A sheet aura's periodic aura effects (cast.ts PERIODIC_AURAS). */
 const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).filter((e) => AURA_EFFECTS.has(e.effect) && PERIODIC_AURAS.has(e.aura));
@@ -672,6 +717,8 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     for (const cast of SPECIFIC_MOD_CASTS[id] ?? []) add(cast, true, `spell ${named(id)}'s aura casts ${cast} (Aura::HandleAuraSpecificMods)`);
     // The spells its aura's DUMMY handler casts (scripts/casts.ts DUMMY_CASTS: Kill Command's 34027, SAE l.5224–5243).
     for (const cast of DUMMY_CASTS[id] ?? []) add(cast, true, `spell ${named(id)}'s aura casts ${cast} (AuraEffect::HandleAuraDummy)`);
+    // The spells its damage effect casts (scripts/casts.ts SCHOOL_DMG_CASTS: Shadow Bite's Improved Felhunter 54425, SE l.445–458).
+    for (const cast of SCHOOL_DMG_CASTS[id] ?? []) add(cast, true, `spell ${named(id)}'s damage casts ${cast} (Spell::EffectSchoolDMG)`);
     for (const e of spell.effects) {
       // The spells an effect handler casts by id (scripts/casts.ts EFFECT_CASTS: EffectActivateRune's 47804, SE l.6161).
       for (const cast of EFFECT_CASTS[e.effect] ?? []) add(cast, true, `spell ${named(id)} effect ${e.i} casts ${cast} (its effect handler)`);
@@ -708,7 +755,7 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     // hook, or two such effects on one aura, is not built.
     const periodic = passivePeriodicEffects(id);
     if (periodic.length > 1) throw new Error(`the passive aura's ${periodic.length} periodic effects: more than one on a passive aura is not built`);
-    for (const e of periodic) if (!scriptNamesOf(id).some((name) => auraScripts[name]?.effectPeriodic?.[e.i]))
+    for (const e of periodic) if (!COSMETIC_PASSIVE_TRIGGERS.has(id) && !scriptNamesOf(id).some((name) => auraScripts[name]?.effectPeriodic?.[e.i]))
       throw new Error(`its periodic effect ${e.i} (aura type ${e.aura}) has no script hook: a passive periodic aura is not built`);
   });
 
@@ -865,13 +912,46 @@ function regenerate(caster: Unit, state: CasterState, now: number): void {
   state.regenAt = now;
   const max = caster.maxPower ?? 0, current = caster.power ?? 0;
   if (!max || current >= max) return;
+  if (state.powerType === POWER.ENERGY) return regenerateEnergy(caster, state, elapsed, max, current);
   const sheet = caster.sheet!;
-  const mp5 = now - state.lastSpend < 5000 ? sheet.mp5Casting : sheet.mp5Resting;
+  const casting = now - state.lastSpend < 5000;
+  let mp5 = casting ? sheet.mp5Casting : sheet.mp5Resting;
+  // A held MOD_MANA_REGEN_INTERRUPT (Spirit Tap 15271): GetTotalAuraModifier over every aura, at most 100, of the spirit part only
+  // (SS l.962–967); without one the sheet's figure exactly.
+  const heldInterrupt = casting && caster.auras.length ? heldSum(caster, AURA.MOD_MANA_REGEN_INTERRUPT) : 0;
+  if (heldInterrupt) {
+    const parts = sheet.manaRegenParts;
+    if (!parts) throw new Error(`${caster.name}: a held MOD_MANA_REGEN_INTERRUPT without the sheet's mana regeneration parts`);
+    const interrupt = Math.min(100, parts.interrupt + heldInterrupt);
+    mp5 = (parts.flat + (parts.spirit * interrupt) / 100) * 5;
+  }
   // The runner's MOD_POWER_REGEN entries of POWER_MANA (GetTotalAuraModifierByMiscValue, StatSystem.cpp l.954); without one the figure
   // stays the sheet's exactly (every golden run).
   const held = caster.auras.length ? heldSum(caster, AURA.MOD_POWER_REGEN, (e) => e.misc === POWER.MANA) : 0;
   const perSecond = f((held ? f(mp5 + held) : mp5) / 5);
   let add = f(f(f(perSecond * MANA_RATE) * f(0.001)) * elapsed);
+  if (!(add > 0)) return;
+  add = f(add + state.regenFraction);
+  const whole = Math.trunc(add);
+  if (current + whole >= max) { caster.power = max; state.regenFraction = 0; }
+  else { caster.power = current + whole; state.regenFraction = f(add - whole); }
+}
+
+/** RATE_POWER_ENERGY (worldserver.conf Rate.Energy), 1 by default. */
+const ENERGY_RATE = 1;
+
+/**
+ * Energy at every update (Player::Regenerate P l.1941–1950, the same fraction carry as mana's, l.1985–2020): per second
+ * UNIT_FIELD_POWER_REGEN_FLAT_MODIFIER + 10, the field Player::UpdateEnergyRegen's (StatSystem.cpp l.973–981): 10 × the
+ * MOD_POWER_REGEN_PERCENT of POWER_ENERGY (Adrenaline Rush), + MOD_POWER_REGEN of POWER_ENERGY over 5000 (as AzerothCore divides it), − 10;
+ * × 0.001 × the elapsed ms × the rate, in float. Every aura counts here, the sheet's passive ones too (the sheet folds no energy).
+ */
+function regenerateEnergy(caster: Unit, state: CasterState, elapsed: number, max: number, current: number): void {
+  let perSecond = f(f(10) * auraProductF(caster, AURA.MOD_POWER_REGEN_PERCENT, (e) => e.misc === POWER.ENERGY));
+  perSecond = f(perSecond + f(auraSum(caster, AURA.MOD_POWER_REGEN, (e) => e.misc === POWER.ENERGY) / 5000));
+  const field = f(perSecond - 10);
+  let add = f(f(f(field + 10) * f(0.001)) * elapsed);
+  add = f(add * ENERGY_RATE);
   if (!(add > 0)) return;
   add = f(add + state.regenFraction);
   const whole = Math.trunc(add);
@@ -891,8 +971,17 @@ const AREA_SEQ = 10_000;
 /** More decisions than this for one unit at one millisecond means a decider that never waits. */
 const MAX_DECISIONS_AT_ONCE = 16;
 
-/** The runner as a system: everything due up to world.time, in time order, at its exact ms; then mana. */
-export function spellRunner(decide: Decider, offGcd?: Decider): System {
+/**
+ * The combo trainer's advice at a client cast's exact ms (T2; scenario.ts injects advice.ts clientCastAdvice, so the runner imports no
+ * advisor): null when the unit has none. Asked before the cast begins; the `clientCast` event carries it once the cast began.
+ */
+export type Advise = (world: World, unit: Unit, intent: Intent, at: number) => { advised: AdvisedCast; fit?: boolean } | null;
+
+/**
+ * The runner as a system: everything due up to world.time, in time order, at its exact ms; then mana.
+ * advise (combo trainer T2): the advice that goes with a client's cast into the stream (clientCast).
+ */
+export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise): System {
   return (world) => {
     // Leaving the fight clears every rune's grace (Player::AtExitCombat PU l.1571–1578).
     const fighting = world.combatStart !== null;
@@ -1042,8 +1131,12 @@ export function spellRunner(decide: Decider, offGcd?: Decider): System {
         });
         // Runic power's 2 s tick (P l.1835–1848) at its exact ms.
         if (state.powerType === POWER.RUNIC_POWER && unit.alive) offer(state.powerTickAt, POWER_TICK, unit.id, 0, () => { regenRunicPower(world, unit, state, state.powerTickAt); state.powerTickAt += 2000; });
+        // Rage's 2 s tick (P l.1835–1848: Regenerate(POWER_RAGE) at every 2 000 of m_regenTimerCount), as runic power's.
+        if (state.powerType === POWER.RAGE && unit.alive) offer(state.powerTickAt, POWER_TICK, unit.id, 0, () => { regenRunicPower(world, unit, state, state.powerTickAt, POWER.RAGE); state.powerTickAt += 2000; });
         // A hunter pet's focus every PET_FOCUS_REGEN_INTERVAL 4 s (Pet::Update PET l.736–743) at its exact ms (S8a2 Task 6).
         if (state.powerType === POWER.FOCUS && unit.alive) offer(state.powerTickAt, POWER_TICK, unit.id, 0, () => { regenFocus(world, unit); state.powerTickAt += PET_FOCUS_REGEN_INTERVAL; });
+        // A demon's mana every CREATURE_REGEN_INTERVAL 2 s (Creature::Update Creature.cpp l.908–936).
+        if (state.powerType === POWER.MANA && unit.kind === "pet" && unit.alive) offer(state.powerTickAt, POWER_TICK, unit.id, 0, () => { regenPetMana(world, unit, state, state.powerTickAt); state.powerTickAt += CREATURE_REGEN_INTERVAL; });
         if (!casting && unit.alive) offer(state.readyAt, DECISION, unit.id, 0, () => {
           const at = state.readyAt;
           if (decided === unit.id && decidedAt === at) { if (++decisions > MAX_DECISIONS_AT_ONCE) throw new Error(`${unit.name}'s decider casts without end at ${at} ms`); }
@@ -1076,6 +1169,14 @@ export function spellRunner(decide: Decider, offGcd?: Decider): System {
           state.readyAt = Math.max(state.readyAt, wait);
           return true;
         };
+        // A client's request (direct or from the spell queue) begins as any request; with the combo trainer's advise (T2) the advice at its
+        // exact ms, asked before it begins, goes into the stream with it (clientCast), only for a cast that began.
+        const clientBegin: Begin = advise ? (intent, at) => {
+          const advice = advise(world, unit, intent, at);
+          if (!begin(intent, at)) return false;
+          if (advice) emit(world, { e: "clientCast", unit: unit.id, at, spell: intent.spell, target: intent.target >= 0 ? intent.target : null, advised: advice.advised, ...(advice.fit !== undefined ? { fit: advice.fit } : {}) });
+          return true;
+        } : begin;
         // The requests, each at its ms, in the order they came. A bot's (requestCast) refused is dropped (a dead unit's: canCast's
         // "dead"); a client's goes through AzerothCore's handlers (spellQueue.ts).
         state.requests.forEach((r, seq) => offer(r.at, r.kind === "cast" && r.first ? REQUEST_FIRST : REQUEST, unit.id, seq, () => {
@@ -1083,7 +1184,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider): System {
           if (r.kind === "cancel") return handleCancelCast(world, unit, state, r.spell, r.at);
           if (r.kind === "attack") return handleAttack(world, unit, r.target, r.at);
           if (r.kind === "stop") return handleAttackStop(unit);
-          if (r.origin === "client") return handleCastRequest(world, unit, state, r.intent, r.at, begin);
+          if (r.origin === "client") return handleCastRequest(world, unit, state, r.intent, r.at, clientBegin);
           if (canCast(world, unit, r.intent, r.at) !== null) return;
           if (!begin(r.intent, r.at)) throw new Error(`${unit.name}: spell ${r.intent.spell} passed canCast at ${r.at} but did not begin`);
         }));
@@ -1093,7 +1194,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider): System {
         const front = state.spellQueue[0];
         if (front) {
           const at = executableAt(state, spellInfo(front.spell), front.at);
-          offer(at, SPELL_QUEUE, unit.id, 0, () => processSpellQueue(world, unit, state, at, begin));
+          offer(at, SPELL_QUEUE, unit.id, 0, () => processSpellQueue(world, unit, state, at, clientBegin));
         }
       }
       if (!best) break;
@@ -1105,7 +1206,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider): System {
     for (const unit of inWorld(world)) {
       const state = casterState(unit);
       if (!state) continue;
-      if (unit.alive) { if (state.powerType === POWER.MANA) regenerate(unit, state, world.time); }
+      if (unit.alive) { if ((state.powerType === POWER.MANA || state.powerType === POWER.ENERGY) && unit.kind !== "pet") regenerate(unit, state, world.time); }
       else {
         // RegenerateAll runs only while alive (PU l.312–316): the 2 s clock and the cooling runes stand still.
         state.regenAt = world.time;

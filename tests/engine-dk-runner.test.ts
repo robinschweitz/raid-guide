@@ -31,9 +31,11 @@ test("a cost of 0 in a power the caster has not (rage, PowerType 1): 0, castable
   variant(t, 991001, (r) => { const { runeCost: _r, ...cast } = r.cast!; return { ...r, cast: { ...cast, powerType: 1, manaCost: 0 } }; });
   assert.equal(powerCostOf(dk, spellInfo(991001)), 0);
   assert.equal(canCast(world, dk, { spell: 991001, target: dummy.id }, 0), null);
-  // A rage spell with a cost is not built.
+  // A rage spell with a cost (built for the warriors, 11 Dec 2026): the Death Knight has no rage (GetPower(POWER_RAGE) 0), so it is refused
+  // for want of it (CheckPower S l.7444–7490, castable.ts powerRefusal).
   variant(t, 991002, (r) => { const { runeCost: _r, ...cast } = r.cast!; return { ...r, cast: { ...cast, powerType: 1, manaCost: 100 } }; });
-  assert.throws(() => powerCostOf(dk, spellInfo(991002)), /power type 1 is not built/);
+  assert.equal(powerCostOf(dk, spellInfo(991002)), 100);
+  assert.equal(canCast(world, dk, { spell: 991002, target: dummy.id }, 0), "rage");
 });
 
 test("CasterAuraSpell: refused without the aura, castable with it (S l.6003–6004)", (t) => {

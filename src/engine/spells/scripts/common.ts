@@ -1,7 +1,8 @@
 // The helpers the class scripts share (stage S2a2: moved from scripts/mage.ts as they were, for the Death Knight's
 // scripts too). They read AzerothCore's Unit methods over the runner's units.
 
-import type { Unit } from "../../types.ts";
+import type { Unit, World } from "../../types.ts";
+import { removeAuraEntry } from "../../combat.ts";
 import { AURA_EFFECTS, recordOf } from "../data.ts";
 import { heldAmount } from "../mods.ts";
 
@@ -54,4 +55,23 @@ export function auraEffectAmountByIcon(unit: Unit, aura: number, family: number,
     if (e) return { spell: a.spell, amount: heldAmount(a, e) };
   }
   return undefined;
+}
+
+
+/** Whether a spell's Mechanic or one of its effects' is `mechanic` (SpellInfo::GetAllEffectsMechanicMask). */
+export function hasMechanic(id: number, mechanic: number): boolean {
+  const r = recordOf(id);
+  return !!r && (r.mechanic === mechanic || r.effects.some((e) => e.mechanic === mechanic));
+}
+
+/** MECHANIC_ROOT 7, MECHANIC_SNARE 11 (SharedDefines.h). */
+export const MECHANIC_ROOT = 7, MECHANIC_SNARE = 11;
+
+/**
+ * Unit::RemoveMovementImpairingAuras (U l.5302–5319): with `withRoot` the auras of MECHANIC_ROOT (RemoveAurasWithMechanic, the default
+ * mode), then every aura whose spell or an effect has MECHANIC_SNARE.
+ */
+export function removeMovementImpairingAuras(world: World, unit: Unit, withRoot: boolean, at: number): void {
+  if (withRoot) for (const a of unit.auras.filter((x) => hasMechanic(x.spell, MECHANIC_ROOT))) removeAuraEntry(world, unit, a, "default", at);
+  for (const a of unit.auras.filter((x) => hasMechanic(x.spell, MECHANIC_SNARE))) removeAuraEntry(world, unit, a, "default", at);
 }

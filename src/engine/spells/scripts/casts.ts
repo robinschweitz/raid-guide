@@ -6,6 +6,50 @@
 
 /** The Fire Mage's scripts (spell_mage.cpp, MAGE; enum MageSpells l.31–80). */
 export const SCRIPT_CASTS = {
+  spell_warl_unstable_affliction: [31117],
+  spell_warl_siphon_life: [63106],
+  spell_warl_nightfall: [17941],
+  spell_warl_glyph_of_life_tap: [63321],
+  spell_warl_seed_of_corruption_dummy: [37826, 47834],
+  spell_warl_soulshatter: [32835],
+  spell_warl_haunt: [48210], // RegisterSpellAndAuraScriptPair uses the spell script's name for both.
+  spell_warl_life_tap: [31818], // The Affliction raid build does not take Mana Feed.
+  spell_warl_demonic_circle_summon: [62388],
+  spell_warl_demonic_pact: [],
+  // The Elemental Shaman (scripts/shaman.ts): Lava Flows' haste ranks, Lightning Shield's damage rank 11, Lightning Overload's two copies.
+  spell_sha_flame_shock: [64694, 65263, 65264],
+  spell_sha_thunderstorm: [],
+  spell_sha_lightning_shield: [49279],
+  spell_sha_elemental_focus: [],
+  spell_sha_lightning_overload: [45284, 45297],
+  spell_sha_glyph_of_totem_of_wrath: [],
+  // The warriors (scripts/warrior.ts, 11 Dec 2026).
+  spell_warr_bloodthirst: [23885],
+  spell_warr_bloodthirst_heal: [],
+  spell_warr_deep_wounds_aura: [12868],
+  spell_warr_deep_wounds: [12721],
+  // Bloodsurge's T10 4P path; Sudden Death's (52437, 71069) is not built.
+  spell_warr_extra_proc: [70849, 71072, 46916],
+  spell_warr_slam: [50783],
+  spell_warr_heroic_strike: [],
+  spell_warr_execute: [20647],
+  spell_warr_concussion_blow: [],
+  spell_warr_last_stand: [12976],
+  spell_warr_sword_and_board: [],
+  spell_warr_damage_shield: [59653],
+  spell_warr_glyph_of_blocking: [58374],
+  spell_warr_item_t10_prot_4p_bonus: [70845],
+  spell_sha_t10_elemental_4p_bonus: [],
+  spell_sha_item_t10_elemental_2p_bonus: [],
+  spell_sha_clearcasting: [],
+  spell_sha_chain_heal: [],
+  spell_sha_earth_shield: [379],
+  spell_sha_tidal_force_dummy: [],
+  spell_sha_imp_water_shield: [57961],
+  spell_sha_ancestral_awakening: [52759],
+  spell_sha_ancestral_awakening_proc: [52752],
+  spell_sha_glyph_of_earth_shield: [],
+  spell_sha_t10_restoration_4p_bonus: [70809], // 48090 only for an owner with the Demonic Pact talent: not built (scripts/warlock.ts). // SPELL_WARLOCK_DEMONIC_CIRCLE_ALLOW_CAST, cast in the range tick (WARL l.903–918).
   // MAGE l.1550–1573: a check only.
   spell_mage_clearcasting: [],
   // Ice Block 45438's Hypothermia 41425, its ExcludeCasterAuraSpell (l.1529–1549; charmed runners Task 11).
@@ -93,9 +137,9 @@ export const SCRIPT_CASTS = {
   spell_dru_wild_growth: [],
   // Barkskin's end only removes the Glyph of Barkskin's trigger 63058 (D l.337–340).
   spell_dru_barkskin: [],
-  // Omen of Clarity's own hook casts 70721 only with the Balance T10 bonus (D l.280–281: not built, an error where held); its
-  // Clearcasting 16870 is the default PROC_TRIGGER_SPELL's.
-  spell_dru_omen_of_clarity: [],
+  // Omen of Clarity's own hook casts Omen of Doom 70721 with the Balance T10 bonus (D l.280–281); its Clearcasting 16870 is the default
+  // PROC_TRIGGER_SPELL's.
+  spell_dru_omen_of_clarity: [70721],
   // Living Seed's seed 48504 at the healed unit (D l.733); the seed's bloom 48503 by its holder at itself (D l.755).
   spell_dru_living_seed: [48504],
   spell_dru_living_seed_proc: [48503],
@@ -107,6 +151,19 @@ export const SCRIPT_CASTS = {
   spell_dru_t10_restoration_4p_bonus: [],
   // Moonkin Form (Passive)'s absorb casts nothing (D l.764–795; S7c1: a model Balance druid holding a runner priest's shield).
   spell_dru_moonkin_form_passive: [],
+  spell_dru_rip: [],
+  spell_dru_savage_roar: [62071], // RegisterSpellAndAuraScriptPair uses the spell script's name for both.
+  spell_dru_feral_swiftness: [24867, 24864],
+  spell_dru_predatory_strikes: [],
+  spell_dru_glyph_of_shred: [],
+  spell_dru_leader_of_the_pack: [34299, 68285],
+  spell_dru_tiger_s_fury: [51178],
+  spell_dru_berserk: [],
+  spell_dru_enrage: [51185, 70725],
+  spell_dru_frenzied_regeneration: [22845],
+  spell_dru_survival_instincts: [50322],
+  spell_dru_bear_form_passive: [],
+  spell_dru_savage_defense: [],
 
   // The generic and item scripts the premades' items use (spell_generic.cpp, spell_item.cpp).
   // The Coliseum healer trinket's CheckProc only (spell_generic.cpp l.434–460).
@@ -168,6 +225,15 @@ export const SCRIPT_CASTS = {
   spell_pal_righteous_defense: [31790],
   // Savage Combat's periodic check (ROG l.69–93, S5a4) casts nothing: raidBuffs.ts KEPT_BY_PROVIDER ends it after its rogue's death.
   spell_rog_savage_combat: [],
+  // The Combat Rogue (11 Dec 2026): Blade Flurry's proc casts 22482 at a second target (ROG l.141–155); Prey on the Weak's tick 58670 at the
+  // rogue (ROG l.528–543).
+  spell_pal_sanctified_retribution: [], spell_pal_judgements_of_the_wise: [31930, 57669], spell_gen_replenishment: [], spell_pal_swift_retribution: [], spell_pal_sheath_of_light: [54203], spell_pal_righteous_vengeance: [61840], spell_item_tiny_abomination_in_a_jar: [71432, 71433], spell_gen_divine_storm_cd_reset: [], spell_pal_beacon_of_light: [53651], spell_pal_light_s_beacon: [53652, 53653, 53654], spell_pal_seal_of_light: [], spell_pal_hand_of_sacrifice: [], spell_pal_illumination: [20272], spell_pal_improved_lay_of_hands: [20236], spell_pal_improved_concentraction_aura: [], spell_pal_infusion_of_light: [66922], spell_pal_glyph_of_holy_light_dummy: [54968], spell_pal_glyph_of_holy_light: [], spell_item_soul_preserver: [60512, 60513, 60514, 60515], spell_pal_sanctified_retribution_effect: [], spell_pri_vampiric_touch: [64085, 57669], spell_pri_mind_sear: [], spell_pri_vampiric_embrace: [15290], spell_pri_improved_spirit_tap: [], spell_pri_improved_shadowform: [], spell_pri_imp_shadowform: [], spell_gen_proc_on_victim: [33196, 33197, 33198], spell_pri_pain_and_suffering_proc: [], spell_dru_eclipse: [48517, 48518], spell_dru_glyph_of_starfire_dummy: [54846], spell_dru_glyph_of_starfire: [], spell_dru_insect_swarm: [], spell_dru_owlkin_frenzy: [], spell_dru_starfall_dummy: [53195], spell_dru_starfall_aoe: [], spell_dru_moonkin_form_passive_proc: [], spell_dru_t10_balance_4p_bonus: [71023], spell_sha_windfury_weapon: [25504, 33750], spell_sha_flametongue_weapon: [10444], spell_sha_lava_lash: [], spell_sha_maelstrom_weapon: [70831], spell_sha_shamanistic_rage: [30824], spell_sha_static_shock: [49279], spell_sha_flurry_proc: [], spell_pal_holy_shock: [48823, 48821], spell_pal_avenging_wrath: [57318], spell_pal_divine_storm: [54171], spell_pal_divine_storm_dummy: [54172], spell_rog_rupture: [],
+  // 70803's trigger 70802 Mayhem (the rogue's T10 4P, its only user; spell_generic.cpp HandleProc).
+  spell_gen_proc_not_self: [70802],
+  spell_gen_proc_on_self: [],
+  spell_rog_blade_flurry: [22482],
+  spell_rog_combat_potency: [],
+  spell_rog_prey_on_the_weak: [58670],
 
   // The priest's scripts (spell_priest.cpp, PRI; stage S7a).
   // Power Word: Shield (PRI l.660–768, one name for the SpellScript and the AuraScript, RegisterSpellAndAuraScriptPair l.1444): the
@@ -222,7 +288,9 @@ export const SCRIPT_CASTS = {
  * Threat of Thassarian's off-hand chains by their first ranks (DK l.2875, GetSpellWithRank; spell_ranks base l.3512–3537): Obliterate
  * 66198 (→ 66974 r4), Frost Strike 66196 (→ 66962 r6), Blood Strike 66215 (→ 66979 r6), Death Strike 66188 (→ 66953 r5) (S12a1 Task 4).
  */
-export const SCRIPT_RANK_CHAINS: readonly number[] = [51726, 50508, 14898, 47562, 66198, 66196, 66215, 66188];
+export const SCRIPT_RANK_CHAINS: readonly number[] = [51726, 50508, 14898, 47562, 66198, 66196, 66215, 66188,
+  // The shaman's (scripts/shaman.ts): Lava Flows 51480 and its haste 64694, Lightning Shield's damage 26364.
+  51480, 64694, 26364, 51466];
 
 /**
  * The spells AzerothCore's effect handlers cast by id, by the effect (SpellEffects): EffectActivateRune casts 47804 "Rune Test
@@ -245,11 +313,35 @@ export const AURA_CASTS: Readonly<Record<number, readonly number[]>> = { 225: [4
  * Rapture's mana 47755 for the caster and its gains for the holder by power type, 63654 mana, 63653 rage, 63655 energy, 63652 runic power,
  * at its removal by an enemy spell (SAU l.1773–1832; S7a1 Task 6).
  */
-export const SPECIFIC_MOD_CASTS: Readonly<Record<number, readonly number[]>> = { 48066: [56160, 47755, 63654, 63653, 63655, 63652] };
+export const SPECIFIC_MOD_CASTS: Readonly<Record<number, readonly number[]>> = { 48066: [56160, 47755, 63654, 63653, 63655, 63652], 48300: [63675, 75999] };
 
 /**
  * The spells AuraEffect::HandleAuraDummy casts by id at an aura's apply (SAE l.5192–5420; spells/auraDummy.ts), by the applied aura's spell:
  * runner.ts checkKit adds them for that spell; the export gives them cast fields. Kill Command 34026: 34027 at the hunter (SAE l.5224–5243;
  * S8a2 Task 9), whose effect 2 (TRIGGER_SPELL) brings the pet's 58914 through the export's trigger closure.
  */
-export const DUMMY_CASTS: Readonly<Record<number, readonly number[]>> = { 34026: [34027] };
+export const DUMMY_CASTS: Readonly<Record<number, readonly number[]>> = { 34026: [34027], 55198: [55166] };
+
+/**
+ * The spells Spell::EffectSchoolDMG casts by id, by the damage spell: runner.ts checkKit adds them; the export gives them cast fields.
+ * Shadow Bite 54053: Improved Felhunter's mana 54425 for the pet of an owner with the talent (SE l.445–458).
+ */
+export const SCHOOL_DMG_CASTS: Readonly<Record<number, readonly number[]>> = { 54053: [54425] };
+
+/**
+ * The items a script makes (spells/items.ts addItem), by script name, for tools/character-data.ts to export (characters.json `carried`):
+ * spell_warl_create_healthstone's iTypes row 8, the Fel Healthstone without and with Improved Healthstone 1 and 2 (WARL l.660–670).
+ */
+export const SCRIPT_ITEMS: Readonly<Record<string, readonly number[]>> = { spell_warl_create_healthstone: [36892, 36893, 36894] };
+
+/**
+ * The spells a script reads but does not cast, by script name, for tools/character-data.ts to export their effects (characters.json `spells`):
+ * spell_sha_windfury_weapon's Windfury Weapon rank 1 8232, whose effect 1 value it takes (SHA l.2160–2161).
+ */
+export const SCRIPT_READS: Readonly<Record<string, readonly number[]>> = { spell_sha_windfury_weapon: [8232] };
+
+/**
+ * The self-resurrection spell a dummy aura gives at death (Player::GetResurrectionSpellId, P l.12966–13003): Soulstone Resurrection's
+ * ranks by the aura's id, prio 3. Read at death by spells/selfRes.ts; exported by tools/character-data.ts. Rank 7 only: the kit's.
+ */
+export const SELF_RES: Readonly<Record<number, number>> = { 47883: 47882 };

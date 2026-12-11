@@ -16,8 +16,8 @@ import { ClientFiles } from "../src/gateway/ClientFiles.ts";
 import { SpellRecords } from "../src/gateway/SpellRecords.ts";
 import { allSheetEntries, AMMO, ENHANCEMENTS } from "../src/training/Gear.ts";
 import { CLASS_RACES } from "../src/training/Looks.ts";
-import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, PET_KINDS, RACIALS, RAID_BUFFS, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
-import { AURA_CASTS, DUMMY_CASTS, EFFECT_CASTS, SCRIPT_CASTS, SCRIPT_RANK_CHAINS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
+import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, PET_KINDS, RACIALS, RAID_BUFFS, RAID_CARRY, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
+import { AURA_CASTS, DUMMY_CASTS, EFFECT_CASTS, SCHOOL_DMG_CASTS, SCRIPT_CASTS, SCRIPT_ITEMS, SCRIPT_READS, SELF_RES, SCRIPT_RANK_CHAINS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
 import { CROWD_CONTROL_CASTS, MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES, REFERENCE_ENTRIES } from "../src/engine/bosses/entries.ts";
 import { BLESSING_TARGET, BUFF_AURAS, CAST_BUFF_MIN_MS, CHOICE_DEFAULTS, DAMAGE_AURAS, DAMAGE_EFFECTS, DEBUFF_AURAS, DEFERRED, ENEMY_TARGET, HAND_PROVIDERS, JUDGEMENT_DEBUFFS, PARTY_TARGETS, HEROISM, EXHAUSTION, SATED, FOCUS_MAGIC,
@@ -234,7 +234,17 @@ if (byItem.length) for (const [name, spell] of query(`SELECT name, spellid_1 FRO
   if (id) enchants[name!] = id;
 }
 for (const name of enchantNames) if (!enchants[name]) throw new Error(`no enchant "${name}" (neither an enchanting spell nor an item)`);
-const enchantIds = new Set<number>([...Object.values(enchants), ...Object.values(gems).map((g) => g.enchant), ...Object.values(items).map((i) => i.socketBonus).filter(Boolean)]);
+// The temporary weapon enchants put on before the pull (specs.ts SPECS imbues): SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY 54's misc, by slot.
+const tempEnchantOfSpell = (id: number): number => {
+  const row = spellNames.row(id);
+  if (row === undefined) throw new Error(`imbue ${id}: no Spell.dbc row`);
+  for (let e = 0; e < 3; e++) if (spellNames.u32(row, 71 + e) === 54) return spellNames.u32(row, 110 + e);
+  throw new Error(`imbue ${id}: no ENCHANT_ITEM_TEMPORARY effect`);
+};
+const imbuesOf: Record<string, Record<number, number>> = Object.fromEntries(Object.entries(SPECS).filter(([, s]) => s.imbues)
+  .map(([key, s]) => [key, Object.fromEntries(Object.entries(s.imbues!).map(([slot, spell]) => [slot, tempEnchantOfSpell(spell)]))]));
+const enchantIds = new Set<number>([...Object.values(enchants), ...Object.values(gems).map((g) => g.enchant), ...Object.values(items).map((i) => i.socketBonus).filter(Boolean),
+  ...Object.values(imbuesOf).flatMap((m) => Object.values(m))]);
 const enchantments: Record<number, { name: string; effects: { type: number; amount: number; arg: number }[] }> = {};
 for (const id of enchantIds) {
   const row = enchantDbc.row(id);
@@ -242,9 +252,11 @@ for (const id of enchantIds) {
   const effects = [0, 1, 2].map((i) => ({ type: enchantDbc.u32(row, 2 + i), amount: enchantDbc.u32(row, 5 + i) | 0, arg: enchantDbc.u32(row, 11 + i) })).filter((e) => e.type !== 0);
   enchantments[id] = { name: enchantDbc.localized(row, 14, "enGB"), effects };
 }
-const enhancements: Record<string, { meta: { enchant: number; color: number }; gem: { enchant: number; color: number }; enchants: Record<number, number> }> = {};
+const enhancements: Record<string, { meta: { enchant: number; color: number }; gem: { enchant: number; color: number }; enchants: Record<number, number>; imbues?: Record<number, number> }> = {};
 for (const [key, e] of Object.entries(ENHANCEMENTS))
-  enhancements[key] = { meta: gems[e.meta]!, gem: gems[e.gem]!, enchants: Object.fromEntries(Object.entries(e.enchants).map(([slot, name]) => [slot, enchants[name]!])) };
+  enhancements[key] = { meta: gems[e.meta]!, gem: gems[e.gem]!, enchants: Object.fromEntries(Object.entries(e.enchants).map(([slot, name]) => [slot, enchants[name]!])),
+    ...(imbuesOf[key] ? { imbues: imbuesOf[key] } : {}) };
+for (const key of Object.keys(imbuesOf)) if (!enhancements[key]) throw new Error(`${key}: imbues without the premade's enhancements`);
 
 // ---- the passive spells' effects ----
 const spellIds = new Set<number>([...RAID_BUFFS, CHILL_OF_THE_THRONE, ...Object.values(RACIALS).flat(), LEADER_OF_THE_PACK.aura, ...Object.values(SCRIPT_TRIGGERS).flat(), ...Object.values(CLASS_PASSIVES).flat(),
@@ -284,8 +296,10 @@ const castIds = new Set<number>([...kitIds, ...Object.values(SCRIPT_CASTS).flat(
 //   rank).
 // Its combat reach: the wolf mod-playerbots tames is a random tameable wolf (PlayerbotFactory::InitPet l.1496–1595, HunterWolfPet), whose
 // displays have many combat reaches (creature_model_info, read 7 Dec 2026): 1.5, the engine's default [I].
-const pets: Record<string, { family: number; levelStats: { health: number; armor: number; stats: number[] }; speedRate: number; attackTime: number; damage: [number, number];
-  spells: number[]; passives: number[]; talents: number[]; autocastOff: number[]; combatReach: number }> = {};
+// A SUMMON_PET (PET_KINDS `summon`, the warlock's Felhunter): its entry's pet_levelstats with mana and weapon damage (PET l.1166–1168,
+// l.1213–1219), creature_template's BaseAttackTime (l.1131–1133) and its model's combat reach (creature_model_info of its first model).
+const pets: Record<string, { family: number; levelStats: { health: number; armor: number; stats: number[]; mana?: number }; speedRate: number; attackTime: number; damage: [number, number];
+  spells: number[]; passives: number[]; talents: number[]; autocastOff: number[]; combatReach: number; summon?: true; entry?: number }> = {};
 {
   const files = new ClientFiles(config.clientDirectory);
   const clientTable = async (file: string): Promise<Dbc> => {
@@ -302,9 +316,10 @@ const pets: Record<string, { family: number; levelStats: { health: number; armor
     if (family === undefined) throw new Error(`pet ${kind}: no CreatureFamily ${def.family}`);
     const lines = [families.u32(family, 5), families.u32(family, 6)].filter(Boolean);
     const talentType = families.u32(family, 8);
-    const [stats] = query(`SELECT hp, armor, str, agi, sta, inte, spi FROM pet_levelstats WHERE creature_entry=${def.levelStats} AND level=${LEVEL}`);
+    const [stats] = query(`SELECT hp, armor, str, agi, sta, inte, spi, mana, min_dmg, max_dmg FROM pet_levelstats WHERE creature_entry=${def.levelStats} AND level=${LEVEL}`);
     if (!stats) throw new Error(`pet ${kind}: no pet_levelstats ${def.levelStats} at ${LEVEL}`);
-    const [health, armor, ...stat] = stats.map(Number);
+    const [health, armor, ...rest] = stats.map(Number);
+    const stat = rest.slice(0, 5), [mana, minDamage, maxDamage] = rest.slice(5) as [number, number, number];
     const levelup: number[] = [], passives: number[] = [];
     for (let row = 0; row < abilities.recordCount; row++) {
       if (!lines.includes(abilities.u32(row, 1)) || abilities.u32(row, 9) !== LEARNED_ON_SKILL_LEARN) continue;
@@ -328,13 +343,22 @@ const pets: Record<string, { family: number; levelStats: { health: number; armor
     }
     list.sort((a, b) => a.row - b.row || a.col - b.col);
     const chosen: number[] = [];
-    [...option(def.talentLink)].forEach((digit, i) => {
+    if (def.summon && def.talentLink) throw new Error(`pet ${kind}: a summoned pet has no pet talents`);
+    if (def.talentLink) [...option(def.talentLink)].forEach((digit, i) => {
       const rank = Number(digit);
       if (!rank || i >= list.length) return;
       const spell = list[i]!.ranks[rank - 1];
       if (!spell) throw new Error(`pet ${kind}: talent ${i} has no rank ${rank}`);
       chosen.push(spell);
     });
+    if (def.summon) {
+      const [template] = query(`SELECT t.BaseAttackTime, t.dmgschool, i.CombatReach FROM creature_template t JOIN creature_template_model m ON m.CreatureID = t.entry AND m.Idx = 0 JOIN creature_model_info i ON i.DisplayID = m.CreatureDisplayID WHERE t.entry=${def.levelStats}`);
+      if (!template) throw new Error(`pet ${kind}: no creature_template ${def.levelStats} with a model`);
+      const [baseAttackTime, school, reach] = template.map(Number) as [number, number, number];
+      if (school !== 0) throw new Error(`pet ${kind}: a melee school ${school} (SetMeleeDamageSchool PET l.1124–1127) is not built`);
+      pets[kind] = { family: def.family, levelStats: { health: health!, armor: armor!, stats: stat, mana }, speedRate: 1.15, attackTime: baseAttackTime >= 1000 ? baseAttackTime : 2000,
+        damage: [minDamage, maxDamage], spells, passives, talents: chosen, autocastOff: [...def.autocastOff], combatReach: reach, summon: true, entry: def.levelStats };
+    } else
     pets[kind] = { family: def.family, levelStats: { health: health!, armor: armor!, stats: stat }, speedRate: 1.15, attackTime: 2000, damage: [LEVEL - Math.trunc(LEVEL / 4), LEVEL + Math.trunc(LEVEL / 4)],
       spells, passives, talents: chosen, autocastOff: [...def.autocastOff], combatReach: 1.5 };
     for (const id of [...spells, ...passives, ...chosen]) spellIds.add(id);
@@ -358,10 +382,58 @@ for (const id of Object.values(SPECIFIC_MOD_CASTS).flat()) castIds.add(id);
 for (const id of [71289, 73261]) castIds.add(id);
 // S8a2 Task 9: the spells AuraEffect::HandleAuraDummy casts (casts.ts DUMMY_CASTS: Kill Command's 34027, SAE l.5224–5243).
 for (const id of Object.values(DUMMY_CASTS).flat()) castIds.add(id);
+for (const id of Object.values(SCHOOL_DMG_CASTS).flat()) castIds.add(id);
+// The self-resurrection spells a dummy aura gives at death (casts.ts SELF_RES: Soulstone Resurrection's 47882, P l.12980).
+for (const id of Object.values(SELF_RES)) castIds.add(id);
+// The items a runner carries (spells/items.ts): the kits' reagents (Spell.dbc 52–59 Reagent, 60–67 ReagentCount; Spell::CheckItems S
+// l.7605–7645), the items their CREATE_ITEM effects make (107–109 EffectItemType; SE l.1869–1876), the scripts' items (casts.ts
+// SCRIPT_ITEMS) and a spec's starting items (specs.ts SpecDef.carry). From item_template: maxcount and stackable (CanStoreNewItem,
+// GetMaxStackSize), ItemLimitCategory (ItemLimitCategory.dbc 18 Quantity), and the on-use spell (spelltrigger ITEM_SPELLTRIGGER_ON_USE 0)
+// with its charges and the item's cooldowns (Player::AddSpellAndCategoryCooldowns P l.11111–11145); each use spell is a cast spell.
+const carried: Record<number, { maxCount: number; stackable: number; limitCategory?: number; limitCount?: number;
+  use?: { spell: number; charges: number; cooldown: number; category: number; categoryCooldown: number } }> = {};
+{
+  const spellRows = dbc("Spell.dbc");
+  const entries = new Set<number>([...Object.values(SCRIPT_ITEMS).flat(), ...Object.keys(RAID_CARRY).map(Number), ...Object.values(SPECS).flatMap((def) => Object.keys(def.carry ?? {}).map(Number))]);
+  const scan = (ids: Iterable<number>): void => {
+    for (const id of ids) {
+      const row = spellRows.row(id);
+      if (row === undefined) continue;
+      for (let r = 0; r < 8; r++) if ((spellRows.u32(row, 52 + r) | 0) > 0) entries.add(spellRows.u32(row, 52 + r));
+      for (let e = 0; e < 3; e++) if (spellRows.u32(row, 71 + e) === 24 && spellRows.u32(row, 107 + e)) entries.add(spellRows.u32(row, 107 + e));
+    }
+  };
+  scan(castIds);
+  if (entries.size) {
+    const limits = dbc("ItemLimitCategory.dbc");
+    const cols = ["entry", "maxcount", "stackable", "ItemLimitCategory", ...[1, 2, 3, 4, 5].flatMap((i) => [`spellid_${i}`, `spelltrigger_${i}`, `spellcharges_${i}`, `spellcooldown_${i}`, `spellcategory_${i}`, `spellcategorycooldown_${i}`])];
+    for (const r of query(`SELECT ${cols.join(",")} FROM item_template WHERE entry IN (${[...entries].join(",")})`)) {
+      const v = (name: string): number => Number(r[cols.indexOf(name)]);
+      const entry = v("entry"), limitCategory = v("ItemLimitCategory");
+      const item: (typeof carried)[number] = { maxCount: v("maxcount"), stackable: v("stackable") };
+      if (limitCategory) {
+        const row = limits.row(limitCategory);
+        if (row === undefined) throw new Error(`item ${entry}: ItemLimitCategory ${limitCategory} not in ItemLimitCategory.dbc`);
+        item.limitCategory = limitCategory;
+        item.limitCount = limits.u32(row, 18);
+      }
+      const uses = [1, 2, 3, 4, 5].filter((i) => v(`spellid_${i}`) > 0);
+      if (uses.length > 1) throw new Error(`item ${entry}: more than one item spell is not built`);
+      for (const i of uses) {
+        if (v(`spelltrigger_${i}`) !== 0) throw new Error(`item ${entry}: item spell trigger ${v(`spelltrigger_${i}`)} is not built (only ON_USE 0)`);
+        item.use = { spell: v(`spellid_${i}`), charges: v(`spellcharges_${i}`), cooldown: v(`spellcooldown_${i}`), category: v(`spellcategory_${i}`), categoryCooldown: v(`spellcategorycooldown_${i}`) };
+        castIds.add(item.use.spell);
+      }
+      carried[entry] = item;
+    }
+    for (const entry of entries) if (!carried[entry]) throw new Error(`item ${entry}: a kit's reagent or created item, not in item_template`);
+  }
+}
 // S8a2 Task 14: the objects the kits summon (SPELL_EFFECT_SUMMON_OBJECT_SLOT1–4, 104–107; Spell::EffectSummonObject SE l.4787–4848): the
 // hunter's traps. gameobject_template's GAMEOBJECT_TYPE_TRAP fields (GameObjectData.h l.113–131): diameter (Data2), spellId (Data3), type
 // (Data4: 0 stays, 1 despawns after its cast, 2 a bomb), cooldown (Data5, seconds), startDelay (Data7, seconds). The trap's spell is cast
-// (GameObject::Update GO l.893–898), so it gets cast fields. Any other object type is an error.
+// (GameObject::Update GO l.893–898), so it gets cast fields. GAMEOBJECT_TYPE_GENERIC 5 (the warlock's Demonic Circle 191083) is a marker
+// with no behaviour of its own: its type only (its script reads its place, spell_warlock.cpp l.903–954). Any other object type is an error.
 const gameObjects: Record<number, { type: number; diameter: number; spell: number; trapType: number; cooldown: number; startDelay: number }> = {};
 {
   const summonDbc = dbc("Spell.dbc");
@@ -374,7 +446,8 @@ const gameObjects: Record<number, { type: number; diameter: number; spell: numbe
   if (entries.size) {
     for (const r of query(`SELECT entry, type, Data2, Data3, Data4, Data5, Data7 FROM gameobject_template WHERE entry IN (${[...entries].join(",")})`)) {
       const [entry, type, diameter, spell, trapType, cooldown, startDelay] = r.map(Number) as [number, number, number, number, number, number, number];
-      if (type !== 6) throw new Error(`gameobject ${entry}: a summoned object of type ${type} is not built (only GAMEOBJECT_TYPE_TRAP 6)`);
+      if (type === 5) { gameObjects[entry] = { type, diameter: 0, spell: 0, trapType: 0, cooldown: 0, startDelay: 0 }; continue; }
+      if (type !== 6) throw new Error(`gameobject ${entry}: a summoned object of type ${type} is not built (only GAMEOBJECT_TYPE_TRAP 6 and GENERIC 5)`);
       gameObjects[entry] = { type, diameter, spell, trapType, cooldown, startDelay };
       if (spell) castIds.add(spell);
     }
@@ -389,6 +462,8 @@ for (const set of Object.values(itemSets)) for (const [, spell] of set.bonuses) 
 for (const item of Object.values(items)) for (const spell of item.equip) spellIds.add(spell);
 // An enchant's equip spell (ITEM_ENCHANTMENT_TYPE_EQUIP_SPELL 3).
 for (const e of Object.values(enchantments)) for (const x of e.effects) if (x.type === 3 && x.arg) spellIds.add(x.arg);
+// The spells a script reads but does not cast (casts.ts SCRIPT_READS): their effects only.
+for (const id of Object.values(SCRIPT_READS).flat()) spellIds.add(id);
 interface SpellOut {
   name: string; rank: string;
   /** Attributes (SPELL_ATTR0), the shapeshift masks it needs and forbids, the equipped item it needs (class -1: none). */
@@ -409,9 +484,11 @@ interface SpellOut {
    * smallest value (BasePoints + 1 when DieSides > 0); a roll adds 0 … dieSides − 1 (SpellEffectInfo::CalcValue). */
   effects: { i: number; effect: number; aura: number; points: number; dieSides: number; perLevel: number; bonusMultiplier: number; target: number; targetB: number; radius: number; misc: number; miscB: number; trigger: number; amplitude: number; classMask: [number, number, number];
     /** EffectChainTarget (fields 104–106) and EffectDamageMultiplier (fields 216–218, DBC l.1773). */
-    chain: number; damageMultiplier: number; valueMultiplier?: number;
+    chain: number; damageMultiplier: number; valueMultiplier?: number; perCombo?: number;
     /** EffectMechanic (fields 83–85), when not 0: Creature::IsImmunedToSpellEffect reads it (CR l.2341–2345). */
-    mechanic?: number }[];
+    mechanic?: number;
+    /** EffectItemType (fields 107–109), when not 0: the item a CREATE_ITEM effect makes (SE l.1869–1876). */
+    item?: number }[];
   /** A cast spell's cast fields (a kit's, a script's or a triggered spell); absent for passive spells. */
   cast?: { castTime: number; recovery: number; categoryRecovery: number; category: number; gcdCategory: number; gcd: number; duration: number; maxDuration: number;
     powerType: number; manaCost: number; manaCostPct: number; range: number;
@@ -443,7 +520,9 @@ interface SpellOut {
      * EffectImplicitTargetA 1–3 as Spell.dbc has them (fields 86–88): before AzerothCore's corrections, and for effects without an
      * Effect too (Heart Strike's third, 25), as the client's tests read them (0x80c790 the first, 0x809610 all three; S3c2 Task 2).
      */
-    implicitTargetsA: [number, number, number] };
+    implicitTargetsA: [number, number, number];
+    /** Reagent and ReagentCount (fields 52–59, 60–67), the pairs with an item: Spell::CheckItems S l.7605–7645, TakeReagents S l.5737–5783. */
+    reagents?: [number, number][] };
 }
 const spells: Record<number, SpellOut> = {};
 // Spell.dbc (3.3.5a 12340): 4 Attributes, 12 Stances, 14 StancesNot, 68 EquippedItemClass, 69 its
@@ -640,7 +719,8 @@ const CHARM_INFO_PREMADES = ["hunter:hunter", "deathknight:melee"];
   }
 }
 // The closure of triggered spells: an aura effect (SpellEffectInfo::IsAura, SI l.363–366, 378–407) of
-// PROC_TRIGGER_SPELL 42 (AuraEffect::HandleProcTriggerSpellAuraProc, SAE l.6935–6950), PERIODIC_TRIGGER_SPELL 23
+// PROC_TRIGGER_SPELL 42 or DUMMY 4 (both AuraEffect::HandleProcTriggerSpellAuraProc, SAE l.1323–1325, l.6935–6950; the Retribution T10 2P
+// 70765's 70769, 11 Dec 2026), PERIODIC_TRIGGER_SPELL 23
 // (SAE l.6032), their _WITH_VALUE forms 231 (SAE l.6952) and 227 (SAE l.6273), or the effects TRIGGER_SPELL 64
 // (Spell::EffectTriggerSpell, SpellEffects.cpp l.808), TRIGGER_MISSILE 32 (l.984), TRIGGER_SPELL_WITH_VALUE 142 and TRIGGER_MISSILE_SPELL_WITH_VALUE 148 (l.220)
 // names a spell the runner casts. A trigger id Spell.dbc does not have is nothing in AzerothCore too
@@ -722,7 +802,7 @@ const absent = new Set<number>();
         castIds.add(cast);
         if (!seen.has(cast)) { seen.add(cast); queue.push(cast); }
       }
-      const triggers = trigger && ((TRIGGER_AURA_EFFECTS.has(effect) && [42, 23, 231, 227].includes(aura)) || [64, 32, 142, 148].includes(effect));
+      const triggers = trigger && ((TRIGGER_AURA_EFFECTS.has(effect) && [42, 23, 231, 227, 4].includes(aura)) || [64, 32, 142, 148].includes(effect));
       if (!triggers || castIds.has(trigger)) continue;
       // A trigger neither Spell.dbc nor spell_dbc has: EffectTriggerSpell logs and does nothing (SE l.931–937); the runner skips
       // exactly these (data.ts isAbsentSpell).
@@ -744,7 +824,7 @@ for (const id of [...castIds]) {
 const spellRadius = dbc("SpellRadius.dbc");
 /** SpellEffectInfo::CalcRadius (SI l.554–571) for a level-80 caster, before SPELLMOD_RADIUS. */
 /** SPELL_AURA_PERIODIC_MANA_LEECH (SAD l.127): the one aura type whose effects export EffectValueMultiplier. */
-const PERIODIC_MANA_LEECH = 64;
+const PERIODIC_MANA_LEECH = 64, PERIODIC_LEECH = 53;
 const radiusOf = (index: number): number => {
   const r = spellRadius.row(index);
   return r === undefined ? 0 : Math.min(spellRadius.f32(r, 1) + spellRadius.f32(r, 2) * LEVEL, spellRadius.f32(r, 3));
@@ -775,10 +855,12 @@ const dbcRecord = (id: number, withCast: boolean): SpellOut | undefined => {
       bonusMultiplier: spellDbc.f32(row, 229 + e), target: u(86 + e), targetB: u(89 + e), radius: radiusOf(u(92 + e)), misc: i32(110 + e), miscB: i32(113 + e), trigger: u(116 + e), amplitude: u(98 + e), classMask: [u(122 + 3 * e), u(123 + 3 * e), u(124 + 3 * e)],
       // EffectChainTarget (DBC fields 104–106) and EffectDamageMultiplier (fields 216–218, DBC l.1773): SelectImplicitChainTargets
       // (S l.1929–1952) and the launch's multiplier (S l.8630–8633, l.8736–8740).
-      chain: u(104 + e), damageMultiplier: spellDbc.f32(row, 216 + e), ...(u(83 + e) ? { mechanic: u(83 + e) } : {}),
+      chain: u(104 + e), damageMultiplier: spellDbc.f32(row, 216 + e), ...(u(83 + e) ? { mechanic: u(83 + e) } : {}), ...(u(107 + e) ? { item: u(107 + e) } : {}),
       // EffectValueMultiplier (fields 101–103, DBCStructure.h l.1743; SpellEffectInfo::CalcValueMultiplier SI l.533–539): read by the
       // PERIODIC_MANA_LEECH tick only (SAE l.6780; S8a2 Task 15, Viper Sting's gain × 3), exported for that aura type.
-      ...(u(95 + e) === PERIODIC_MANA_LEECH ? { valueMultiplier: spellDbc.f32(row, 101 + e) } : {}) });
+      ...(u(95 + e) === PERIODIC_MANA_LEECH || u(95 + e) === PERIODIC_LEECH ? { valueMultiplier: spellDbc.f32(row, 101 + e) } : {}),
+      // EffectPointsPerComboPoint (fields 119–121; SpellEffectInfo::CalcValue SI l.455–459): a finishing move's amount per combo point.
+      ...(spellDbc.f32(row, 119 + e) ? { perCombo: spellDbc.f32(row, 119 + e) } : {}) });
   }
   const s: SpellOut = {
     name: names.get(id)?.name ?? "", rank: names.get(id)?.rank ?? "",
@@ -808,6 +890,7 @@ const dbcRecord = (id: number, withCast: boolean): SpellOut | undefined => {
       auraStates: [u(20), u(21), u(22), u(23)],
       visual: [u(131), u(132)],
       implicitTargetsA: [u(86), u(87), u(88)],
+      ...([0, 1, 2, 3, 4, 5, 6, 7].some((r) => i32(52 + r) > 0) ? { reagents: [0, 1, 2, 3, 4, 5, 6, 7].filter((r) => i32(52 + r) > 0).map((r) => [u(52 + r), u(60 + r)] as [number, number]) } : {}),
       ...(u(17) ? { targetCreatureType: u(17) } : {}),
       ...(range !== undefined && spellRanges.f32(range, 1) ? { minRange: spellRanges.f32(range, 1) } : {}),
       ...(range !== undefined && spellRanges.f32(range, 2) ? { minRangeFriendly: spellRanges.f32(range, 2) } : {}),
@@ -816,7 +899,13 @@ const dbcRecord = (id: number, withCast: boolean): SpellOut | undefined => {
   }
   return s;
 };
-for (const id of spellIds) { const s = dbcRecord(id, castIds.has(id)); if (s) spells[id] = s; }
+// A passive spell with a per-level part gets its cast fields too (castAmounts SI l.418–427 needs the spell's levels; the Enhancement Shaman's
+// Flametongue Weapon aura 58792, 11 Dec 2026), as a provider spell does below.
+for (const id of spellIds) {
+  const bare = dbcRecord(id, castIds.has(id));
+  const s = bare && !bare.cast && (bare.effects as { perLevel?: number }[]).some((e) => e.perLevel) ? dbcRecord(id, true) : bare;
+  if (s) spells[id] = s;
+}
 // The boss modules' damage spells (bosses/casts.ts MODULE_DAMAGE, stage S2c1) as full records with their cast fields, in a store
 // of their own: the runner's taken path (spells/taken.ts) reads their school, damage class and effects; in `spells` the runner's
 // aura readers would see the modules' auras. Their triggers are not followed (the runner casts none of them). Each is in Spell.dbc.
@@ -862,7 +951,8 @@ if (missing.length) {
         perLevel: ev("EffectRealPointsPerLevel"), bonusMultiplier: ev("EffectBonusMultiplier"), target: ev("ImplicitTargetA"), targetB: ev("ImplicitTargetB"), radius: radiusOf(ev("EffectRadiusIndex")),
         misc: ev("EffectMiscValue"), miscB: ev("EffectMiscValueB"), trigger: ev("EffectTriggerSpell"), amplitude: ev("EffectAuraPeriod"),
         classMask: [1, 2, 3].map((w) => v(`EffectSpellClassMask${"ABC"[i - 1]}_${w}`) >>> 0) as [number, number, number], chain: ev("EffectChainTargets"), damageMultiplier: ev("EffectChainAmplitude"),
-        ...(ev("EffectMechanic") ? { mechanic: ev("EffectMechanic") } : {}), ...(ev("EffectAura") === PERIODIC_MANA_LEECH ? { valueMultiplier: ev("EffectMultipleValue") } : {}) });
+        ...(ev("EffectMechanic") ? { mechanic: ev("EffectMechanic") } : {}), ...(ev("EffectAura") === PERIODIC_MANA_LEECH || ev("EffectAura") === PERIODIC_LEECH ? { valueMultiplier: ev("EffectMultipleValue") } : {}),
+        ...(ev("EffectPointsPerCombo") ? { perCombo: ev("EffectPointsPerCombo") } : {}) });
     }
     const attributesEx = ["AttributesEx", "AttributesEx2", "AttributesEx3", "AttributesEx4", "AttributesEx5", "AttributesEx6", "AttributesEx7"].map((c) => v(c) >>> 0);
     spells[id] = {
@@ -944,6 +1034,10 @@ const ATTR7_DONT_CAUSE_SPELL_PUSHBACK = 0x40;                                   
 const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   // SIC l.182–192: Glyph of Life Tap, Heart of the Crusader, Rapid Killing.
   [[63320, 20335, 20336, 20337, 53228, 53232], (s) => setAttrEx(s, 3, ATTR3_CAN_PROC_FROM_PROCS)],
+  // SIC l.217–224: MaxAffectedTargets 3 (Divine Storm's heal 54172; Spread Shot 37790 and Flaming Spear 66588 are not exported).
+  [[54172], (s) => { if (s.cast) s.cast.maxTargets = 3; }],
+  // SIC l.226–231: Divine Storm's dummy 54171: 3 targets, IGNORE_LINE_OF_SIGHT.
+  [[54171], (s) => { if (s.cast) s.cast.maxTargets = 3; setAttrEx(s, 2, ATTR2_IGNORE_LINE_OF_SIGHT); }],
   // SIC l.233–237: Divine Storm's damage.
   [[53385], (s) => { if (s.cast) s.cast.maxTargets = 4; }],
   // SIC l.261–277: ProcCharges 1 (Hot Streak 48108, Clearcasting 34754, Fireball! 57761 and others).
@@ -1371,7 +1465,9 @@ for (const [key, s] of Object.entries(specs)) {
   // A hand provider by its spec keys (S5b Task 29: the felhunter's Fel Intelligence), else by the talent it comes from.
   for (const h of HAND_PROVIDERS) if (h.keys ? h.keys.includes(key) : s.talents.includes(h.via)) {
     // Improved Devotion Aura's needs the caster's Devotion Aura (its CheckAreaTarget): only with Devotion as the paladin's chosen aura.
-    if (h.requires !== undefined && !out.some((p) => firstOf(p.spell) === h.requires)) { note(unbuilt, { spell: h.spell, via: h.via, why: `needs aura ${h.requires} from the same paladin, which the raid's choice does not hold` }); continue; }
+    // Sanctified Retribution's needs any of his auras (an array: any of them).
+    const required = h.requires === undefined ? null : typeof h.requires === "number" ? [h.requires] : h.requires;
+    if (required && !out.some((p) => required.includes(firstOf(p.spell)))) { note(unbuilt, { spell: h.spell, via: h.via, why: `needs aura ${required.join(" or ")} from the same paladin, which the raid's choice does not hold` }); continue; }
     add({ ...h, effects: h.effects.map((e) => ({ ...e })) });
   }
   providers[key] = out;
@@ -1556,8 +1652,14 @@ for (const [entry, target, type, v1, v2, negative, elseGroup] of query("SELECT S
 // reads SHAPESHIFT_FLAG_STANCE and SHAPESHIFT_FLAG_CAN_ONLY_CAST_SHAPESHIFT_SPELLS (SI l.1468–1520, UnitDefines.h l.107–117).
 const shapeshiftForms = shapeshiftDbc;
 const forms: Record<number, number> = {};
+// And its attackSpeed (field 22): Player::InitDataForForm's attack time in the form (P l.10778–10782) and IsAttackSpeedOverridenShapeShift
+// (U l.15171–15178: the form's weapon damage, SS l.590–595); 0 for a form without one (the Feral Druid, 11 Dec 2026).
+const formAttackSpeeds: Record<number, number> = {};
 for (const def of Object.values(SPECS)) for (const id of def.self) for (const e of spells[id]?.effects ?? [])
-  if (e.aura === 36) { const r = shapeshiftForms.row(e.misc); if (r === undefined) throw new Error(`form ${e.misc} of ${id}: no SpellShapeshiftForm row`); forms[e.misc] = shapeshiftForms.u32(r, 19); }
+  if (e.aura === 36) {
+    const r = shapeshiftForms.row(e.misc); if (r === undefined) throw new Error(`form ${e.misc} of ${id}: no SpellShapeshiftForm row`);
+    forms[e.misc] = shapeshiftForms.u32(r, 19); formAttackSpeeds[e.misc] = shapeshiftForms.u32(r, 22);
+  }
 
 // The aura links of every exported spell (above), in the table's order (mSpellLinkedMap's vector, SM l.2669).
 const auraLinks: Record<number, number[]> = {};
@@ -1584,9 +1686,9 @@ const ccDamageCap = Math.trunc(Math.fround(Math.fround(ccBaseHealth[0]!) / Math.
 
 writeFileSync(OUT, `${JSON.stringify({
   source: `node tools/character-data.ts: acore_world (player_class_stats, player_race_stats, item_template), the client's DBCs (ItemSet, TalentTab, Talent, GlyphProperties, gt*, Spell, SpellRadius, spell_bonus_data, spell_threat, spell_proc, spell_script_names, spell_ranks, spell_linked_spell, spell_pet_auras, gameobject_template), ${PREMADE}`,
-  level: LEVEL, classes, races, specs, items, itemSets, gt, spells, enchantments, enhancements, enchantProc, spellBonus, spellThreat, spellProc, procConditions, forms, spellScripts, ranks, rankChains,
+  level: LEVEL, classes, races, specs, items, itemSets, gt, spells, enchantments, enhancements, enchantProc, spellBonus, spellThreat, spellProc, procConditions, forms, formAttackSpeeds, spellScripts, ranks, rankChains,
   spellGroups, spellGroupRules, sameEffectAuras, sameEffectSharedMisc, sameEffectTies, firstRanks, auraLinks, castLinks, removeLinks, petAuras, charmSpells, ccDamageCap,
   providers, deferred, notBuilt, choices,
-  moduleCasts, moduleSpells, absentSpells: [...absent].sort((a, b) => a - b), serverOnlySpells: [...new Set(serverOnly)].sort((a, b) => a - b), creatureEntries, creatureImmunities, creatureCombat, pets, gameObjects,
+  moduleCasts, moduleSpells, absentSpells: [...absent].sort((a, b) => a - b), serverOnlySpells: [...new Set(serverOnly)].sort((a, b) => a - b), creatureEntries, creatureImmunities, creatureCombat, pets, gameObjects, carried,
 }, null, 1)}\n`);
 console.log(`wrote ${OUT}: ${Object.keys(classes).length} classes, ${Object.keys(specs).length} specs, ${Object.keys(items).length} items, ${Object.keys(itemSets).length} sets, ${Object.keys(spells).length} spells`);

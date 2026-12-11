@@ -41,7 +41,8 @@ const D = data as unknown as {
   gt: { combatRatings: number[]; meleeCritBase: Record<string, number>; meleeCrit: Record<string, number>; spellCritBase: Record<string, number>; spellCrit: Record<string, number>; regenMPPerSpt: Record<string, number>; ratingScalar: Record<string, number[]> };
   spells: Record<string, SpellData>;
   enchantments: Record<string, { effects: { type: number; amount: number; arg: number }[] }>;
-  enhancements: Record<string, { meta: Gem; gem: Gem; enchants: Record<string, number> }>;
+  enhancements: Record<string, { meta: Gem; gem: Gem; enchants: Record<string, number>; imbues?: Record<string, number> }>;
+  formAttackSpeeds: Record<string, number>;
 };
 
 /** What a sheet is made of. */
@@ -127,6 +128,11 @@ export interface Weapon {
   entry: number; min: number; max: number; delay: number; school: number; second: [number, number]; inventoryType: number; subclass: number;
   totalValue: number; totalPct: number; speedPct: number; baseAttackTime: number; attackTime: number; swing: number; minDamage: number; maxDamage: number;
   ammoDps: number;
+  /**
+   * In a form with an attack speed of its own (IsAttackSpeedOverridenShapeShift, U l.15171–15178: cat, bear): the level the form's weapon
+   * damage reads, at most 60 (SS l.590–595: lvl × 0.85 … lvl × 1.25 × the attack speed multiplier, for the weapon's range); unset otherwise.
+   */
+  formLevel?: number;
 }
 
 /** Unit::GetTotalAttackPowerValue (U l.11969–11994), melee: (UNIT_FIELD_ATTACK_POWER + _MODS) × (1 + the multiplier), a float; 0 below 0. */
@@ -139,8 +145,8 @@ export function totalAttackPower(sheet: Pick<Sheet, "attackPowerFields">): numbe
 /**
  * Player::CalculateMinMaxDamage (SS l.544–618) for damage index 0, in float: AP / 14 × `attackSpeedMod` (GetAPMultiplier,
  * U l.13305–13328) on the weapon's range, the ammunition's DPS × `attackSpeedMod` on each end (the ranged weapon's, l.605–611; 0 for a
- * hand), × BASE_PCT 1, + TOTAL_VALUE, × TOTAL_PCT when `addTotalPct`; out of 0 … 1e9 is 0, and min at most max (l.617–622). Feral forms
- * and disarms (l.587–604) are not built. The ranged weapon's caller passes the ranged attack power fields.
+ * hand), × BASE_PCT 1, + TOTAL_VALUE, × TOTAL_PCT when `addTotalPct`; out of 0 … 1e9 is 0, and min at most max (l.617–622). A form's
+ * weapon (Weapon.formLevel, l.590–595) reads the level; disarms (l.596–604) are not built. The ranged weapon's caller passes the ranged attack power fields.
  */
 export function weaponDamageRange(sheet: Pick<Sheet, "attackPowerFields">, w: Weapon, attackSpeedMod: number, addTotalPct: boolean): [number, number] {
   const f = Math.fround;
@@ -149,8 +155,10 @@ export function weaponDamageRange(sheet: Pick<Sheet, "attackPowerFields">, w: We
   const pct = addTotalPct ? w.totalPct : 1;
   // f(weapon + 0) is the hands' integer damage itself: their numbers do not move.
   const of = (weapon: number): number => { const v = f(f(f(f(f(weapon + ammo) + baseValue) * 1) + w.totalValue) * pct); return v < 0 || v > 1e9 ? 0 : v; };
-  let min = of(w.min);
-  const max = of(w.max);
+  // A form's weapon damage (SS l.590–595): weaponMinDamage = lvl × 0.85f × attackSpeedMod, the max × 1.25f.
+  const formRange = (k: number): number => f(f(w.formLevel! * f(k)) * attackSpeedMod);
+  let min = of(w.formLevel !== undefined ? formRange(0.85) : w.min);
+  const max = of(w.formLevel !== undefined ? formRange(1.25) : w.max);
   if (min > max) min = max;
   return [min, max];
 }
@@ -222,6 +230,12 @@ export interface Sheet {
   /** Mana per 5 s while casting and while not (UNIT_FIELD_POWER_REGEN(_INTERRUPTED)_FLAT_MODIFIER × 5). */
   mp5Casting: number;
   mp5Resting: number;
+  /**
+   * UpdateManaRegen's parts (SS l.939–971) per second, for a held MOD_MANA_REGEN_INTERRUPT (runner.ts regenerate; Spirit Tap 15271, the
+   * Shadow Priest, 11 Dec 2026): the flat part (power_regen_mp5 with the stat part), the spirit part (power_regen) and the sheet's interrupt
+   * percent. Absent for a class without mana.
+   */
+  manaRegenParts?: { flat: number; spirit: number; interrupt: number };
   ratings: number[];
   /** Damage taken, as a factor, from its auras (SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN): physical and magic. */
   physicalTaken: number;
@@ -268,6 +282,8 @@ export interface Sheet {
    * Models ignore it.
    */
   weaponEnchantProcs: readonly WeaponEnchantProc[];
+  /** The held imbue auras' cast item, by aura spell: its equipment slot (16 main hand, 17 off hand; specs.ts SPECS imbues). */
+  imbueSlots?: Readonly<Record<number, number>>;
   /**
    * The equipped items' own chance-on-hit spells (ITEM_SPELLTRIGGER_CHANCE_ON_HIT; Player::CastItemCombatSpell P l.7476–7519): not built,
    * a runner wearing one is refused (runner.ts checkKit); models ignore them (S12a2 Task 5).
@@ -394,7 +410,6 @@ export function sheetOf(input: CharacterInput): Sheet {
   // GetWeaponForAttack (P l.~3530): the main hand's weapon (item class 2) and the ranged slot's (INVTYPE_RANGED 15, _THROWN 25,
   // _RANGEDRIGHT 26), read from the visible gear and the jewellery alike (Gear.ts puts some ranged weapons in JEWELRY).
   const slotItem = (slot: number) => bySlot.find(([s]) => s === slot)?.[1];
-  const mainHandItem = slotItem(16)?.cls === 2 ? slotItem(16) : undefined;
   const RANGED_WEAPONS = new Set([15, 25, 26]);
   const rangedItem = slotItem(18) !== undefined && slotItem(18)!.cls === 2 && RANGED_WEAPONS.has(slotItem(18)!.inventoryType) ? slotItem(18) : undefined;
   // The enchantments' effects (SpellItemEnchantment): stats (type 5), armour (type 4), an equip spell (type 3).
@@ -411,13 +426,17 @@ export function sheetOf(input: CharacterInput): Sheet {
   const without = new Set(input.without ?? []);
   const add = (id: number) => { if (!without.has(id) && !auras.includes(id)) auras.push(id); };
   for (const id of RACIALS[race] ?? []) add(id);
-  for (const id of CLASS_PASSIVES[cls] ?? []) add(id);
   for (const id of def.self) {
     if (without.has(id) || (input.runner && def.held?.includes(id))) continue;
     add(id);
     for (const t of SCRIPT_TRIGGERS[id] ?? []) add(t);
   }
   const form = auras.flatMap((id) => spellOf(id).effects).find((e) => e.aura === AURA.MOD_SHAPESHIFT)?.misc ?? 0;
+  // In a feral form (IsInFeralForm: cat, bear, dire bear) GetWeaponForAttack(attType, true) gives none (PS l.521): the auras fit to a
+  // weapon and the weapon's crit and expertise read no item (P l.7249–7275, SS l.895–925).
+  const formAttackSpeed = cls === "druid" ? D.formAttackSpeeds[form] ?? 0 : 0;
+  const feral = cls === "druid" && (form === 1 || form === 5 || form === 8);
+  const mainHandItem = slotItem(16)?.cls === 2 && !feral ? slotItem(16) : undefined;
   // A stance requirement holds in one of its forms, or in none when the spell has SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED
   // (Player::IsNeedCastPassiveSpellAtLearn P l.3418–3424; for a cast self buff Aura::IsRemovedOnShapeLost SA l.1158–1161 and
   // SpellInfo::CheckShapeshift SI l.1504–1508): Inner Fire 48168 lists Shadowform and carries the attribute (S7a1 Task 1).
@@ -429,6 +448,10 @@ export function sheetOf(input: CharacterInput): Sheet {
   // (P l.3335–3339): Will of the Necropolis 50150 teaches its absorb 52286 (the talent itself is not passive).
   for (const id of spec.talents) for (const e of spellOf(id).effects)
     if (e.effect === 36 && e.trigger) { const s = spellOf(e.trigger); if ((s.attributes & SPELL_ATTR0_PASSIVE) && fits(s)) add(e.trigger); }
+  // A talent's script casts (specs.ts SCRIPT_TRIGGERS: Feral Swiftness's dodge), when the cast spell fits the form.
+  for (const id of spec.talents) if (auras.includes(id)) for (const t of SCRIPT_TRIGGERS[id] ?? []) if (fits(spellOf(t))) add(t);
+  // The class's own passives (specs.ts CLASS_PASSIVES), a form's only in it (Savage Defense in the bear forms).
+  for (const id of CLASS_PASSIVES[cls] ?? []) if (fits(spellOf(id))) add(id);
   if (form && FORM_PASSIVES[form]) for (const id of FORM_PASSIVES[form]!.spells) if (fits(spellOf(id))) add(id);
   if (form && spec.talents.includes(LEADER_OF_THE_PACK.talent) && fits(spellOf(LEADER_OF_THE_PACK.aura))) add(LEADER_OF_THE_PACK.aura);
   // Master Shapeshifter (HandleShapeshiftBoosts SAE l.1575–1608, specs.ts MASTER_SHAPESHIFTER): in a form, the talent's DUMMY (family 0,
@@ -445,6 +468,19 @@ export function sheetOf(input: CharacterInput): Sheet {
   for (const [set, count] of worn) for (const [threshold, spell] of D.itemSets[set]?.bonuses ?? []) if (count >= threshold) add(spell);
   for (const item of items) for (const id of item.equip) add(id);
   for (const x of enchantEffects) if (x.type === 3 && x.arg && D.spells[x.arg]) add(x.arg);
+  // The temporary enchants before the pull (specs.ts SPECS imbues): only ITEM_ENCHANTMENT_TYPE_EQUIP_SPELL, on a weapon the slot holds; its
+  // aura held with the slot as its cast item (imbueSlots).
+  const imbueSlots: Record<number, number> = {};
+  if (input.enhancements !== false) for (const [slot, id] of Object.entries(D.enhancements[`${cls}:${role}`]?.imbues ?? {})) {
+    const item = slotItem(Number(slot));
+    if (!item || item.cls !== 2) throw new Error(`${cls}:${role}: the imbue ${id} on slot ${slot} without a weapon there`);
+    for (const x of D.enchantments[id]?.effects ?? []) {
+      if (x.type !== 3 || !x.arg || !D.spells[x.arg]) throw new Error(`${cls}:${role}: the imbue ${id}'s enchant type ${x.type} (arg ${x.arg}) is not built`);
+      if (imbueSlots[x.arg] !== undefined) throw new Error(`${cls}:${role}: one imbue aura ${x.arg} on two weapons (two auras of one spell) is not built`);
+      add(x.arg);
+      imbueSlots[x.arg] = Number(slot);
+    }
+  }
   if (input.icc) add(CHILL_OF_THE_THRONE);
 
   // The spell modifiers among them (SPELL_AURA_ADD_FLAT_MODIFIER 107, _PCT_MODIFIER 108), which change
@@ -517,6 +553,12 @@ export function sheetOf(input: CharacterInput): Sheet {
   // SS l.539–542), so they join the formulas' list; the sheet's own `auraEffects` stays without them (see the field).
   const ownEffects = effects.length;
   for (const h of input.held ?? []) {
+    // A held aura of another aura's script (held.ts SCRIPT_HELD): Enrage. spell_dru_bear_form_passive's CalculateAmount (DRU l.124–147):
+    // without the T10 Feral 4P bonus 70726, Bear Form (Passive) 1178's armour effect 0 gets −48, Dire Bear Form (Passive) 9635's −59.
+    if (h.spell === 5229) {
+      if (!auras.includes(70726)) for (const e of effects) if (e.i === 0 && e.aura === AURA.MOD_BASE_RESISTANCE_PCT && (e.spell === 1178 || e.spell === 9635)) e.amount += e.spell === 1178 ? -48 : -59;
+      continue;
+    }
     const record = recordOf(h.spell);
     if (!record) throw new Error(`held aura ${h.spell} has no record (tools/character-data.ts)`);
     for (const e of record.effects) {
@@ -603,13 +645,37 @@ export function sheetOf(input: CharacterInput): Sheet {
 
   // ---- attack power (SS l.347–538) ----
   const level = D.level, [str, agi] = [stats[0]!, stats[1]!];
+  const fr = Math.fround;
+  // A druid's feral attack power (UpdateAttackPowerAndDamage SS l.403–480; the Feral Druid, 11 Dec 2026): m_baseFeralAP, every equipped
+  // weapon's feral bonus (Player::_ApplyItemBonuses P l.7086–7098: ItemTemplate::getFeralBonus IT l.742–755, int32(getDPS() × 14.0f) − 767,
+  // at least 0, for INVTYPE_WEAPON 13, _2HWEAPON 17, _WEAPONMAINHAND 21, _WEAPONOFFHAND 22; getDPS l.733–739: the damages' sum × 500 /
+  // Delay, a float), in cat, bear, dire bear and moonkin; in a feral form Predatory Strikes' DUMMY of SpellIconID 1563: effect 0 the level ×
+  // CalculatePct(1.0f, amount), effect 1 CalculatePct of the main hand's feral bonus + its ITEM_MOD_ATTACK_POWER stats + its equip spells'
+  // MOD_ATTACK_POWER (CalcValue: the base points).
+  const feralBonusOf = (item: ItemData): number => {
+    if (item.cls !== 2 || ![13, 17, 21, 22].includes(item.inventoryType) || !item.delay) return 0;
+    const dps = fr(fr((item.damage[0] + item.damage[1] + item.damage2[0] + item.damage2[1]) * 500) / item.delay);
+    return Math.max(0, Math.trunc(fr(dps * 14)) - 767);
+  };
+  const feralAp = cls === "druid" ? items.reduce((a, item) => a + feralBonusOf(item), 0) : 0;
+  let levelMult = 0, weaponShare = 0;
+  if (feral) for (const e of of(AURA.DUMMY)) {
+    if (spellOf(e.spell).icon !== 1563) continue;
+    if (e.i === 0) levelMult = fr(e.amount / 100);
+    const weapon = slotItem(16);
+    if (e.i === 1 && weapon) {
+      const ap = feralBonusOf(weapon) + weapon.stats.filter(([type]) => type === 38).reduce((a, [, v]) => a + v, 0)
+        + weapon.equip.flatMap((id) => spellOf(id).effects).filter((x) => x.aura === AURA.MOD_ATTACK_POWER).reduce((a, x) => a + x.points, 0);
+      weaponShare = fr(fr(ap * e.amount) / 100);
+    }
+  }
+  const feralPart = form === 1 || form === 5 || form === 8 ? fr(fr(fr(level * levelMult) + weaponShare) + feralAp) : form === 31 ? fr(fr(level * levelMult) + feralAp) : 0;
   const meleeBase = cls === "paladin" || cls === "deathknight" || cls === "warrior" ? level * 3 + str * 2 - 20
     : cls === "hunter" || cls === "shaman" || cls === "rogue" ? level * 2 + str + agi - 20
-    : cls === "druid" ? (form === 1 ? str * 2 + agi - 20 : form === 5 || form === 8 || form === 31 ? str * 2 - 20 : str * 2 - 20)
+    : cls === "druid" ? (form === 1 ? str * 2 + agi - 20 + feralPart : form === 5 || form === 8 || form === 31 ? str * 2 - 20 + feralPart : str * 2 - 20)
     : str - 10;
   const rangedBase = cls === "hunter" ? level * 2 + agi - 10 : cls === "rogue" || cls === "warrior" ? level + agi - 10
     : cls === "druid" && (form === 1 || form === 5 || form === 8) ? 0 : agi - 10;
-  // [I] Predatory Strikes' level and weapon share for a druid in a feral form (the dummy aura of icon 1563) is not added yet.
   const itemAp = bonusOf(38);
   // UNIT_FIELD_ATTACK_POWER (BASE_VALUE × BASE_PCT) and _MODS (TOTAL_VALUE: auras and items, plus AP of a
   // stat or of armour), as whole numbers; the total is their sum × TOTAL_PCT (GetTotalAttackPowerValue).
@@ -753,15 +819,18 @@ export function sheetOf(input: CharacterInput): Sheet {
     if (!item || item.cls !== 2) return null;
     if (slot === 18 && item !== rangedItem) return null;
     const off = slot === 17;
-    // Player::CheckAttackFitToAuraRequirement (P l.7328–7339): an aura of no item class, or one the hand's weapon fits.
-    const fit = (e: { spell: number }) => itemFits(spellOf(e.spell), [item]);
+    // A form with its own attack speed (InitDataForForm P l.10776–10782): both hands' attack time is the form's (BASE_ATTACK_TIME for the
+    // ranged one); its damage the level's (Weapon.formLevel). An off-hand weapon in such a form (CanUseAttackType) is not built.
+    if (formAttackSpeed && off) throw new Error(`${cls}:${role}: an off-hand weapon in form ${form} is not built`);
+    // Player::CheckAttackFitToAuraRequirement (P l.7328–7339): an aura of no item class, or one the hand's weapon fits (none in a feral form).
+    const fit = (e: { spell: number }) => itemFits(spellOf(e.spell), feral ? [] : [item]);
     // UpdateDamagePctDoneMods (U l.11808–11844): the hand's factor (1, the off hand's 0.5) × the physical
     // MOD_DAMAGE_PERCENT_DONE multiplier, then × MOD_OFFHAND_DAMAGE_PCT's for the off hand.
     let totalPct = f((off ? 0.5 : 1) * productF(of(AURA.MOD_DAMAGE_PERCENT_DONE).filter((e) => (e.misc & 1) !== 0 && fit(e))));
     if (off) totalPct = f(totalPct * productF(of(AURA.MOD_OFFHAND_DAMAGE_PCT).filter(fit)));
     // UpdateDamageDoneMods (U l.11772–11800, P l.5171–5224): the physical MOD_DAMAGE_DONE auras, then the enchants' damage.
     const totalValue = f(f(of(AURA.MOD_DAMAGE_DONE).filter((e) => (e.misc & 1) !== 0 && fit(e)).reduce((a, e) => a + e.amount, 0)) + enchantOfSlot(slot));
-    let speedPct = f(1), field = f(item.delay);
+    let speedPct = f(1), field = f(formAttackSpeed && slot !== 18 ? formAttackSpeed : item.delay);
     for (const v of slot === 18 ? hasteRanged : off ? hasteBoth : [...hasteBoth, ...hasteMain]) {
       if (!v) continue;
       const k = v > 0 ? f(100 / f(100 + v)) : f(f(100 - v) / 100);
@@ -772,7 +841,7 @@ export function sheetOf(input: CharacterInput): Sheet {
     return {
       entry, min: item.damage[0], max: item.damage[1], delay: item.delay, school: 1 << item.damageType, second: item.damage2, inventoryType: item.inventoryType,
       subclass: item.subclass, totalValue, totalPct, speedPct, baseAttackTime: field, attackTime, swing: Math.trunc(f(attackTime * speedPct)), minDamage: 0, maxDamage: 0,
-      ammoDps: slot === 18 ? ammoDpsOf(item) : 0,
+      ammoDps: slot === 18 ? ammoDpsOf(item) : 0, ...(formAttackSpeed && slot !== 18 ? { formLevel: Math.min(D.level, 60) } : {}),
     };
   };
   // GetAmmoDPS (Player::_ApplyAmmoBonuses P l.7860–7882): the projectile's (DamageMin + DamageMax) / 2 when it is ammunition (class 6) that
@@ -803,7 +872,7 @@ export function sheetOf(input: CharacterInput): Sheet {
   }
   // UpdateExpertise (SS l.895–925): the rating plus MOD_EXPERTISE of no item class or fit to the hand's weapon, at least 0.
   const expertiseOf = (w: Weapon | null): number => {
-    const item = w ? D.items[w.entry]! : undefined;
+    const item = w && !feral ? D.items[w.entry]! : undefined;
     const total = of(AURA.MOD_EXPERTISE).filter((e) => spellOf(e.spell).itemClass < 0 || (item !== undefined && itemFits(spellOf(e.spell), [item]))).reduce((a, e) => a + e.amount, 0);
     return Math.max(0, f(ratingF(CR.EXPERTISE) + total));
   };
@@ -832,9 +901,10 @@ export function sheetOf(input: CharacterInput): Sheet {
     healthParts: { base: health.base, classHp: klass.hp, basePct: health.basePct, total: health.total, totalPct: health.totalPct },
     maxMana, armor, resistances, attackPower, rangedAttackPower, attackPowerFields, rangedAttackPowerFields, spellPower, healingPower,
     meleeCrit, rangedCrit, spellCrit, spellCritBySchool, meleeHit, rangedHit, spellHit, meleeHaste, rangedHaste, spellHaste, expertise, defense, dodge, parry, block,
-    realDodge, realParry, missFromDefense, blockValue, mp5Casting, mp5Resting, ratings, auras,
+    realDodge, realParry, missFromDefense, blockValue, mp5Casting, mp5Resting, ...(klass.mana > 0 ? { manaRegenParts: { flat: flatMp5, spirit: spiritRegen, interrupt } } : {}), ratings, auras,
     auraEffects: effects.slice(0, ownEffects).map(({ spell, i, aura, amount, misc, miscB }) => ({ spell, i, aura, amount, misc, miscB })), spellMods: mods, baseMana: klass.mana, baseHealth: klass.hp,
     mainHand, offHand, ranged, meleeExpertise, weaponSkill, armorPenetration: ratingF(CR.ARMOR_PEN), maxRunicPower, weaponEnchantProcs, itemOnHitSpells,
+    ...(Object.keys(imbueSlots).length ? { imbueSlots } : {}),
     resilience: bonus(15),
     attackerMeleeHit: sum(184),
     physicalTaken: product(AURA.MOD_DAMAGE_PERCENT_TAKEN, (e) => (e.misc & 1) !== 0),

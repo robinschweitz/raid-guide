@@ -16,6 +16,7 @@
 import type { Playbook, ThreatHold } from "./playbook.ts";
 import type { Unit, World } from "./types.ts";
 import { inWorld } from "./world.ts";
+import { threatValue } from "./combat.ts";
 import { isAttackable } from "./units.ts";
 
 /** The presets the tactics editor offers, by their names (labels.ts threat.presets words them). */
@@ -70,7 +71,7 @@ function topTankThreat(world: World, unit: Unit, target: Unit): number | null {
   let top: number | null = null;
   for (const u of inWorld(world)) {
     if (u === unit || u.kind !== "player" || !u.alive || u.role !== "tank") continue;
-    const threat = target.threat[u.id] ?? 0;
+    const threat = threatValue(target, u.id);
     if (top === null || threat > top) top = threat;
   }
   return top;
@@ -81,7 +82,7 @@ function shareOfTop(world: World, unit: Unit, target: Unit, extra: number): numb
   if (target.kind === "player") return 0; // l.40–41
   const top = topTankThreat(world, unit, target);
   if (top === null || top <= 0) return 0; // l.66–67; l.74–75 not followed (the header)
-  return ((target.threat[unit.id] ?? 0) + extra) / top;
+  return (threatValue(target, unit.id) + extra) / top;
 }
 
 /**
@@ -96,7 +97,7 @@ export function overThreat(world: World, unit: Unit, target: Unit, aoe: boolean,
   if (hold.against === "victim") {
     const holder = target.target === null ? undefined : world.units[target.target];
     if (holder?.role !== "tank" || holder === unit) return false;
-    const mine = (target.threat[unit.id] ?? 0) + extra, theirs = target.threat[holder.id] ?? 0;
+    const mine = threatValue(target, unit.id) + extra, theirs = threatValue(target, holder.id);
     return mine > hold.share * theirs || (aoe && mine > hold.aoeShare * theirs);
   }
   // A tank never holds against the top tank: measured against the other tanks, the main tank itself would.

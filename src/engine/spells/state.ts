@@ -28,6 +28,8 @@ export interface Missile {
   spell: number; target: number; launched: number; lands: number; miss: boolean; result: HitResult; damage: number; crit: boolean; ctx: CastContext; amounts?: Record<number, number>;
   /** The heal launched with it (TargetInfo's damage below 0, S l.2688–2689), applied at the landing (S7a2 Task 1: Penance's 52985); 0 for none. */
   heal: number;
+  /** TargetInfo::damageBeforeTakenMods's heal (S l.8742, l.2838–2846): the heal after done, before taken; absent where it is the heal. */
+  beforeTaken?: number;
   /**
    * One of a missile cast's several targets (S6a Task 6: Hammer of the Righteous's chain; Spell::handle_delayed S l.4310–4385): `threat`
    * on the one that lands first holds every target with its miss (_handle_immediate_phase's HandleThreatSpells at the first delayed
@@ -46,6 +48,14 @@ export interface Missile {
 export interface Queued { at: number; spell: number; target: number; amounts?: Record<number, number>; triggeredBy?: number; trigger?: { holder: number; key: string; effect: number } }
 
 export interface CasterState {
+  /**
+   * AURA_STATE_DEFENSE's end (REACTIVE_DEFENSE, Unit::StartReactiveTimer Unit.h l.1875: REACTIVE_TIMER_START 5000 ms, l.623; cleared by
+   * Unit::UpdateReactives U l.13018–13034): set when the unit dodges, parries or blocks a melee-based hit (procs.ts reactives). Revenge's
+   * CasterAuraState. Absent: never set.
+   */
+  defenseUntil?: number;
+  /** A rogue's combo points and their target (m_comboPoints, m_comboTarget; combo.ts); absent: none. */
+  combo?: { target: number; points: number };
   /** The GCD's end by StartRecoveryCategory (GlobalCooldownMgr, CharmInfo.cpp l.397–427). */
   gcd: Record<number, number>;
   /** The cooldowns' ends by spell. */

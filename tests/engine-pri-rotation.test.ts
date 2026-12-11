@@ -20,7 +20,7 @@ import type { Playbook } from "../src/engine/playbook.ts";
 import type { Unit, World } from "../src/engine/types.ts";
 import { priestLab } from "./priest-helpers.ts";
 
-const RAW = JSON.parse(readFileSync("server/rotations/disc-priest.json", "utf8")) as Rotation;
+const RAW = JSON.parse(readFileSync("tests/golden/server/rotations/disc-priest.json", "utf8")) as Rotation;
 const rotation = loadRotation(RAW);
 const rotations = { ...ROTATIONS, "priest:healer": rotation };
 const PWS = 48066, PENANCE = 53007, POM = 48113, FLASH = 48071, BINDING = 48120, GREATER = 48063, RENEW = 48068, POH = 48072,

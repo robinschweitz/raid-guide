@@ -48,7 +48,7 @@ test("the file shape { targetInMeleeRange: boolean }; anything else is refused",
 });
 
 test("the paladin's file: Consecration and Holy Wrath carry the gate, with a note naming mod-playerbots'; no other entry does", () => {
-  const raw = JSON.parse(readFileSync("server/rotations/prot-paladin.json", "utf8")) as { entries: { id: string; when?: object[]; notes: Record<string, string> }[] };
+  const raw = JSON.parse(readFileSync("tests/golden/server/rotations/prot-paladin.json", "utf8")) as { entries: { id: string; when?: object[]; notes: Record<string, string> }[] };
   const gated = raw.entries.filter((e) => (e.when ?? []).some((c) => "targetInMeleeRange" in c)).map((e) => e.id);
   assert.deepEqual(gated, ["consecration", "holy-wrath"]);
   for (const id of gated) {

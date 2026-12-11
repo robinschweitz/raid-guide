@@ -10,6 +10,7 @@
 // Not built, as in the runner: line of sight, facing.
 
 import type { Unit, World } from "../types.ts";
+import { comboPointsOf, needsComboPoints } from "./combo.ts";
 import { unitDef } from "../units.ts";
 import { pace } from "../movement.ts";
 import type { Point, Vec } from "../geometry.ts";
@@ -17,12 +18,14 @@ import { AURA_EFFECTS, AURA_STATE, formFlagsOf, hasAttr, POWER, PREVENTION, reco
 import { scriptCheckCast } from "./scriptCalls.ts";
 import { applyModF, appliedEffects, auraEffectsOf, controlStateOf, isAffected, OP, type CastContext } from "./mods.ts";
 import { castTimeOf, powerCostOf } from "./damage.ts";
+import { checkItems } from "./items.ts";
 import { casterState, type CasterState } from "./state.ts";
 import { checkRuneCost } from "./runes.ts";
 import { checkShapeshiftWith } from "./shapeshift.ts";
-import { checkChannelCastTime, checkEffects, checkTargetCreatureType, explicitTargetMask, hasHealthless20State, hasJudgementState, hasSwiftmendState, inRange, isChanneled, isMoving, takesUnitTarget, tooClose } from "./cast.ts";
+import { checkChannelCastTime, checkEffects, checkTargetCreatureType, explicitTargetMask, hasHealthless20State, hasDefenseState, hasJudgementState, hasSwiftmendState, inRange, isChanneled, isMoving, takesUnitTarget, tooClose } from "./cast.ts";
 import { isEnemyOf, isInRaidWith, isValidAssistTarget } from "./friendly.ts";
 import { pointDistSq } from "./area.ts";
+import { hasInArc } from "./meleeTable.ts";
 import { holds } from "./scripts/common.ts";
 import { nothingToDispel } from "./dispel.ts";
 import { bossOf } from "../bosses/index.ts";
@@ -42,10 +45,17 @@ export interface Intent { spell: number; target: number; dest?: Vec }
  * SPELL_FAILED_NO_POWER (CheckRuneCost S l.5658–5659, CheckPower S l.7486–7488); the client words it by the spell's power
  * type (ERR_OUT_OF_RUNES, ERR_OUT_OF_RUNIC_POWER, ERR_OUT_OF_MANA, GlobalStrings.lua), and our codes follow that split.
  */
-export type CastRefusal = "casting" | "dead" | "cooldown" | "gcd" | "shapeshift" | "aura" | "target" | "range" | "tooClose" | "runes" | "runicPower" | "power" | "health" | "dispel" | "moving";
+export type CastRefusal = "casting" | "dead" | "cooldown" | "gcd" | "shapeshift" | "aura" | "target" | "items" | "range" | "tooClose" | "runes" | "runicPower" | "rage" | "energy" | "combo" | "power" | "health" | "dispel" | "moving" | "facing" | "behind";
+
+/**
+ * The runners' spells with SPELL_ATTR0_CU_REQ_CASTER_BEHIND_TARGET 0x00020000 (SpellInfo.h l.194) in spell_custom_attr (read 11 Dec 2026; the
+ * table is not exported): Shred 48572. CheckCast refuses one at a target that has the caster in its front half (S l.6117–6119:
+ * SPELL_FAILED_NOT_BEHIND).
+ */
+const REQ_CASTER_BEHIND_TARGET: ReadonlySet<number> = new Set([48572]);
 
 /** The refusals that are SPELL_FAILED_NO_POWER on the server (AttackerStateUpdate swings white on it, U l.2828–2832). */
-export const NO_POWER: ReadonlySet<CastRefusal> = new Set(["runes", "runicPower", "power"]);
+export const NO_POWER: ReadonlySet<CastRefusal> = new Set(["runes", "runicPower", "rage", "energy", "power"]);
 
 /**
  * A cast that may begin: its spell, its target (the caster for a self spell), its context, cost, cast time, whether it
@@ -205,6 +215,8 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   // cooldown and GCD checks of l.5901 and l.5924; the runner's casts here are not triggered (TRIGGERED_IGNORE_CASTER_AURASTATE, l.5993).
   // The judgements need a seal (AURA_STATE_JUDGEMENT, S6a Task 4).
   if (spell.cast.auraStates?.[0] === AURA_STATE.JUDGEMENT && !hasJudgementState(caster, spell)) return "aura";
+  // Revenge needs a dodge, parry or block in the last 5 s (AURA_STATE_DEFENSE, cast.ts hasDefenseState; the warriors, 11 Dec 2026).
+  if (spell.cast.auraStates?.[0] === AURA_STATE.DEFENSE && !hasDefenseState(caster, spell, at)) return "aura";
   if (spell.cast.casterAuraSpell && !holds(caster, spell.cast.casterAuraSpell)) return "aura";
   // Its ExcludeCasterAuraSpell (S l.6005–6006: SPELL_FAILED_CASTER_AURASTATE; S7a1 Task 3): Divine Protection 498 under 61988. Both read
   // GetSpellIdForDifficulty's id, the id itself for these player spells (no spelldifficulty_dbc row, read 6 Dec 2026).
@@ -215,6 +227,8 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   // CheckTarget's creature type (SI l.1819–1825: SPELL_FAILED_TARGET_IS_PLAYER at a player), in CheckCast's target checks (S l.6109–6113):
   // the charm table's Shackle Undead 10955 and Turn Evil 10326 at a raid player are refused [Fable, 7 Dec 2026, Checkpoint A Q2].
   if (unitTarget && !checkTargetCreatureType(world, spell, target)) return said(detail, "target", target.kind === "player" ? "SPELL_FAILED_TARGET_IS_PLAYER" : "SPELL_FAILED_BAD_TARGETS");
+  // Must be behind the target (S l.6117–6119), another unit's: SPELL_FAILED_NOT_BEHIND.
+  if (unitTarget && target !== caster && REQ_CASTER_BEHIND_TARGET.has(spell.id) && hasInArc(target, caster, Math.PI)) return "behind";
   // CheckTarget's TargetAuraState (SI l.1850–1851: SPELL_FAILED_TARGET_AURASTATE), inside the target checks (S l.6109–6113) and
   // before the range (l.6252): Swiftmend needs a Rejuvenation or Regrowth on the target.
   if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.SWIFTMEND && !hasSwiftmendState(caster, target, spell)) return "aura";
@@ -223,10 +237,15 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   // CheckTarget's ExcludeTargetAuraSpell (SI l.1860–1861: SPELL_FAILED_TARGET_AURASTATE; S7a1 Task 3): Power Word: Shield at a holder of
   // Weakened Soul 6788, from any caster.
   if (unitTarget && spell.cast.excludeTargetAuraSpell && holds(target, spell.cast.excludeTargetAuraSpell)) return said(detail, "aura", "SPELL_FAILED_TARGET_AURASTATE");
+  // CheckItems after the target checks, before the range (S l.6245, l.6252): the cast item, the reagents, a created item's room (items.ts).
+  const items = checkItems(caster, spell, unitTarget ? target : null);
+  if (items) return said(detail, "items", items);
   const ctx: CastContext = { spell: spell.id, applied: [] };
   if (unitTarget && !inRange(caster, target, spell, true, ctx)) return "range";
   // CheckRange's minimum after the maximum (S l.7413–7421: SPELL_FAILED_TOO_CLOSE; S8a1 Task 5).
   if (unitTarget && tooClose(caster, target, spell)) return "tooClose";
+  // A finishing move needs combo points, on its unit target when it takes one (S l.7073–7090: SPELL_FAILED_NO_COMBO_POINTS; combo.ts).
+  if (needsComboPoints(spell) && !comboPointsOf(caster, unitTarget ? target : undefined)) return "combo";
   // A spell cast at a destination (TARGET_FLAG_DEST_LOCATION): its point, or the target unit's position; none is
   // "target"; CheckRange's destination part (destInRange) after the unit's (S l.7433–7439).
   let dest: Point | undefined;
@@ -287,14 +306,14 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
  * Spell::CheckPower (S l.7444–7490) after the cost: a rune spell's runes (CheckRuneCost, runes.ts; a caster without runes
  * is not a Death Knight, which AzerothCore lets through, S l.5626–5627), then the power of the spell's type (for a rune
  * spell its cost is 0), which a caster of another power type has none of. Short: "runes" for the runes, "runicPower" for a
- * POWER_RUNIC_POWER cost, else "power" (all SPELL_FAILED_NO_POWER, S l.5659 and l.7488; the split is the client's message by
+ * POWER_RUNIC_POWER cost, "rage" for a POWER_RAGE one, else "power" (all SPELL_FAILED_NO_POWER, S l.5659 and l.7488; the split is the client's message by
  * type); null when the cost is met.
  */
-export function powerRefusal(caster: Unit, state: CasterState, spell: SpellInfo, cost: number, at: number, ctx?: CastContext): "runes" | "runicPower" | "power" | null {
+export function powerRefusal(caster: Unit, state: CasterState, spell: SpellInfo, cost: number, at: number, ctx?: CastContext): "runes" | "runicPower" | "rage" | "energy" | "power" | null {
   if (spell.cast.powerType === POWER.HEALTH) throw new Error(`spell ${spell.id}: a health cost is planCast's check (CheckPower S l.7463–7468), not powerRefusal's`);
   if (spell.cast.powerType === POWER.RUNE) return state.runes !== null && !checkRuneCost(caster, state.runes, spell, at, ctx) ? "runes" : null;
   if ((spell.cast.powerType === state.powerType ? caster.power ?? 0 : 0) >= cost) return null;
-  return spell.cast.powerType === POWER.RUNIC_POWER ? "runicPower" : "power";
+  return spell.cast.powerType === POWER.RUNIC_POWER ? "runicPower" : spell.cast.powerType === POWER.RAGE ? "rage" : spell.cast.powerType === POWER.ENERGY ? "energy" : "power";
 }
 
 /** Whether the cost is not met (powerRefusal). */

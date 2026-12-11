@@ -15,12 +15,13 @@
 //       [--own <name>]                  marks each changed run whose first difference has that unit as `unit` or `source` on
 //                                       either side `own`, the others `NOT own` (exit code 1: read them by hand)
 // <dir> is under the scratchpad or .golden-before/ (git-ignored).
-// The plan is frozen (tests/golden/marrowgar.playbook.json) so the owner's editing never moves them.
+// Both the plan and the five bot rotations are frozen under tests/golden so editor changes never move the reference.
 
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { simulate } from "../src/engine/recording.ts";
 import { buildScenario } from "../src/engine/scenario.ts";
+import { loadRotation } from "../src/engine/rotation.ts";
 import type { StreamEvent } from "../src/engine/stream.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { Start } from "../src/engine/scenario.ts";
@@ -34,6 +35,11 @@ const SEEDS = [1, 7, 42] as const;
 
 export const goldenPlaybook = (): Playbook => JSON.parse(readFileSync(PLAYBOOK_FILE, "utf8")) as Playbook;
 
+const rotations = Object.fromEntries(["blood-dk", "disc-priest", "fire-mage", "prot-paladin", "resto-druid"].map(file => {
+  const rotation = loadRotation(JSON.parse(readFileSync(`tests/golden/server/rotations/${file}.json`, "utf8")));
+  return [rotation.spec, rotation] as const;
+}));
+
 /** Every reference run: "difficulty start seed". */
 function* goldenRuns(): Generator<{ key: string; difficulty: World["difficulty"]; start: Start; seed: number }> {
   for (const difficulty of DIFFICULTIES) for (const start of STARTS) for (const seed of SEEDS) yield { key: `${difficulty} ${start} ${seed}`, difficulty, start, seed };
@@ -43,7 +49,7 @@ function* goldenRuns(): Generator<{ key: string; difficulty: World["difficulty"]
 export function goldenHashes(playbook: Playbook, opts: { casters?: boolean } = {}): Record<string, string> {
   const hashes: Record<string, string> = {};
   for (const { key, difficulty, start, seed } of goldenRuns()) {
-    const r = simulate({ playbook, start, difficulty, seed, seconds: 150, ...(opts.casters === false ? { casters: false } : {}) });
+    const r = simulate({ playbook, rotations, start, difficulty, seed, seconds: 150, ...(opts.casters === false ? { casters: false } : {}) });
     hashes[key] = createHash("sha1").update(JSON.stringify(r.events)).update(JSON.stringify(r.frames)).update(JSON.stringify(r.summary)).digest("hex").slice(0, 12);
   }
   return hashes;
@@ -59,10 +65,10 @@ export function firstDifferences(playbook: Playbook): { run: string; ok: boolean
   const out: { run: string; ok: boolean; index: number; event: string }[] = [];
   const strip = (events: readonly StreamEvent[]): string[] => events.filter((e) => e.e !== "decision").map((e) => JSON.stringify(e));
   for (const { key, difficulty, start, seed } of goldenRuns()) {
-    const { world } = buildScenario({ playbook, start, difficulty, seed });
+    const { world } = buildScenario({ playbook, rotations, start, difficulty, seed });
     const casters = new Set(world.units.filter((u) => u.ai.rotation !== undefined).map((u) => u.id));
-    const before = strip(simulate({ playbook, start, difficulty, seed, seconds: 150, casters: false }).events);
-    const after = strip(simulate({ playbook, start, difficulty, seed, seconds: 150 }).events);
+    const before = strip(simulate({ playbook, rotations, start, difficulty, seed, seconds: 150, casters: false }).events);
+    const after = strip(simulate({ playbook, rotations, start, difficulty, seed, seconds: 150 }).events);
     let i = 0;
     while (i < before.length && i < after.length && before[i] === after[i]) i++;
     const ofCaster = (text: string | undefined): boolean => {
@@ -78,7 +84,7 @@ export function firstDifferences(playbook: Playbook): { run: string; ok: boolean
 /** Each reference run's events as JSON lines, and its summary, for --save and --first-diff-from. */
 function* runEvents(playbook: Playbook): Generator<{ key: string; difficulty: World["difficulty"]; start: Start; seed: number; lines: string[]; summary: string }> {
   for (const { key, difficulty, start, seed } of goldenRuns()) {
-    const r = simulate({ playbook, start, difficulty, seed, seconds: 150 });
+    const r = simulate({ playbook, rotations, start, difficulty, seed, seconds: 150 });
     yield { key, difficulty, start, seed, lines: r.events.map((e) => JSON.stringify(e)), summary: JSON.stringify(r.summary) };
   }
 }
@@ -124,7 +130,7 @@ export function firstDiffsFrom(playbook: Playbook, dir: string, opts: { ignore?:
     const before = saved[i] ?? "(none)", after = lines[i] ?? "(none)";
     const d: FirstDiff = { run: key, index: i, before, after, summaryChanged };
     if (opts.own !== undefined) {
-      const { world } = buildScenario({ playbook, start, difficulty, seed });
+      const { world } = buildScenario({ playbook, rotations, start, difficulty, seed });
       const unit = world.units.find((u) => u.name === opts.own);
       if (!unit) throw new Error(`--own ${opts.own}: no such unit in the run ${key}`);
       d.own = ownedBy(before, unit.id) || ownedBy(after, unit.id);

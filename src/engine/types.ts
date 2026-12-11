@@ -87,7 +87,7 @@ export interface Aura {
 }
 
 /** One periodic effect of an aura (Aura.periodic). */
-export interface Periodic { amount: number; every: number; next: number; effect: number; crit: number; tick?: number; total?: number; old?: number; kind?: number }
+export interface Periodic { amount: number; every: number; next: number; effect: number; crit: number; tick?: number; total?: number; old?: number; kind?: number; baseTickAmount?: number }
 
 export type Move =
   | { kind: "none" }
@@ -147,6 +147,15 @@ export interface Unit {
   power?: number;
   maxPower?: number;
   alive: boolean;
+  /** The items a player carries, count by item_template entry (spells/items.ts); absent: none. */
+  items?: Record<number, number>;
+  /**
+   * The game objects the unit owns (Unit::m_gameObj with m_ObjectSlot; spells/cast.ts summonObject): each one's gameobject entry, the
+   * spell that made it, its slot, place and orientation. Absent: none.
+   */
+  objects?: { entry: number; spell: number; slot: number; pos: Vec; z?: number; facing: number }[];
+  /** A dead player's PLAYER_SELF_RES_SPELL (spells/selfRes.ts: the Soulstone's 47882); absent: none. */
+  selfRes?: number;
   target: number | null;
   move: Move;
   /** A creature's threat by unit id (index = id); empty for players. */
@@ -159,6 +168,11 @@ export interface Unit {
   threatVictim?: number;
   /** ThreatManager::_updateTimer (TM l.216, l.239–245): the ms to its next reselection by the 1 s timer; absent is its first 1000. */
   threatTimer?: number;
+  /**
+   * ThreatReference::_tempModifier by unit id (ThreatManager.h l.315): the unit's MOD_TOTAL_THREAT sum when its references were last updated
+   * (combat.ts updateMyTempModifiers; Fade 586, the Shadow Priest, 11 Dec 2026). Absent: 0 for every reference.
+   */
+  threatTemp?: number[];
   /**
    * The units on this creature's threat list whose reference is ONLINE_STATE_SUPPRESSED (ThreatReference::_online, TM.h l.270–279; combat.ts
    * evaluateSuppressed): absent or without an id, ONLINE. Charmed runners Task 11.

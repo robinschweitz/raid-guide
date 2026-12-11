@@ -9,7 +9,9 @@ import { hasAura } from "./combat.ts";
 import { isAttackable } from "./units.ts";
 import { casterState } from "./spells/state.ts";
 import { holdsControl } from "./spells/mods.ts";
-import { playbookJudgement, rotationDecision, type Aim } from "./casters.ts";
+import { entryFits, playbookJudgement, rotationDecision, type Aim } from "./casters.ts";
+import type { Intent } from "./spells/castable.ts";
+import type { AdvisedCast } from "./stream.ts";
 import { withJudgement, type Decision, type Hold, type ResolvedRotation } from "./rotation.ts";
 import { ROTATIONS } from "./rotations.ts";
 
@@ -79,4 +81,25 @@ export function adviceFor(world: World, unit: Unit, at: number, rotation: Resolv
     now: locked ? (now.decision?.intent ? now.decision : null) : now.decision,
     next: ahead && "decision" in ahead ? ahead.decision : null,
   };
+}
+
+/** The advice that goes into the stream with a client's cast (runner.ts spellRunner's advise, T2). */
+export interface CastAdvice { advised: AdvisedCast; fit?: boolean }
+
+/**
+ * The advice at a client cast's exact ms, asked before the cast begins (combo trainer T2, spec "The review" 1): the bots' decision there,
+ * the advice's `now` (free: their full ask; under the GCD: their off-GCD ask), never `next` [Fable, 7 Dec 2026, T2 plan Q4]; or its hold.
+ * A healer's cast also gets `fit` [ours; Fable, 7 Dec 2026, Q3 and T2 plan Q5]: he cast the advised spell and its entry's conditions also
+ * hold over the view of his target. Null for a unit without an advisor. Pure.
+ */
+export function clientCastAdvice(world: World, unit: Unit, intent: Intent, at: number): CastAdvice | null {
+  const advisor = advisorOf(unit);
+  if (!advisor) return null;
+  const advice = adviceFor(world, unit, at, advisor.rotation);
+  const now = advice.now;
+  const advised: AdvisedCast = advice.hold ? { entry: null, hold: advice.hold }
+    : now?.entry && now.intent ? { entry: now.entry, spell: now.intent.spell, target: now.intent.target } : { entry: null };
+  if (unit.role !== "healer") return { advised };
+  const fit = advised.entry !== null && advised.spell === intent.spell && entryFits(world, unit, advisor.rotation, advised.entry, intent.target, at);
+  return { advised, fit };
 }

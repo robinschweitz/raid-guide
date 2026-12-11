@@ -6,7 +6,7 @@ import { decide, loadRotation, type EntryTarget } from "../src/engine/rotation.t
 import type { CasterView } from "../src/engine/spells/view.ts";
 import type { CastRefusal } from "../src/engine/spells/castable.ts";
 
-const rotation = loadRotation(JSON.parse(readFileSync("server/rotations/resto-druid.json", "utf8")));
+const rotation = loadRotation(JSON.parse(readFileSync("tests/golden/server/rotations/resto-druid.json", "utf8")));
 const HT = 48378, REJUV = 48441, REGROWTH = 48443, LB = 48451, SM = 18562, INNERVATE = 29166, NOURISH = 50464, WG = 53251, TRANQ = 48447, NS = 17116, BARK = 22812, RC = 2782, CC = 16870;
 const MT = 1, PICK = 2, ME = 4, CURSED = 7;
 const free = (): Record<number, CastRefusal | null> => Object.fromEntries(rotation.spells.map((s) => [s, null]));
@@ -31,7 +31,7 @@ function views(o: Over = {}) {
 const refused = (ids: number[], why: CastRefusal = "cooldown") => ({ castable: { ...free(), ...Object.fromEntries(ids.map((id) => [id, why])) } });
 
 test("the file loads: its source is Wowhead's guide (Frankensteak, 2022-11-21, read 2026-11-30); notes in both languages", () => {
-  const raw = JSON.parse(readFileSync("server/rotations/resto-druid.json", "utf8"));
+  const raw = JSON.parse(readFileSync("tests/golden/server/rotations/resto-druid.json", "utf8"));
   const sources = Array.isArray(raw.source) ? raw.source : [raw.source];
   assert.equal(sources[0].author, "Frankensteak");
   assert.equal(sources[0].updated, "2022-11-21");

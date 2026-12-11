@@ -4,7 +4,7 @@
 // (cast.ts handleThreat, where _handle_immediate_phase calls it: S l.4387–4395), since S2c1 Task 5's declared golden step.
 
 import type { Unit, World } from "../types.ts";
-import { addThreat, victim } from "../combat.ts";
+import { addThreat, threatValue, victim } from "../combat.ts";
 import { ATTR, hasAttr, threatEntryOf, type SpellInfo } from "./data.ts";
 import type { CastContext } from "./mods.ts";
 import { totalAttackPower } from "../character/sheet.ts";
@@ -36,11 +36,11 @@ export function taunt(world: World, caster: Unit, target: Unit, spell = 0, at = 
   if (target.kind === "player") return;
   if (victim(world, target) === caster.id) return;
   const threats: number[] = [];
-  target.threat.forEach((v, id) => { if (v !== undefined && world.units[id]?.alive) threats.push(v); });
+  target.threat.forEach((v, id) => { if (v !== undefined && world.units[id]?.alive) threats.push(threatValue(target, id)); });
   if (!threats.length) return;
   const highest = Math.max(...threats);
   // MatchUnitThreatToHighestThreat's AddThreat ignores the modifiers and the redirects (TM l.531).
-  addThreat(target, caster, highest - (target.threat[caster.id] ?? 0), { ignoreModifiers: true, ignoreRedirects: true });
+  addThreat(target, caster, highest - threatValue(target, caster.id), { ignoreModifiers: true, ignoreRedirects: true });
 }
 
 /** SPELLFAMILY_HUNTER and the aspects' category (SpellMgr.cpp l.3525–3530). */

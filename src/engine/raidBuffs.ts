@@ -17,6 +17,7 @@ import { planBlessings } from "./blessingPlan.ts";
 import { KITS } from "./character/specs.ts";
 import { AURA_EFFECTS, deferredOf, firstRankOf, notBuiltOf, providersOf, recordOf } from "./spells/data.ts";
 import { casterState } from "./spells/state.ts";
+import { POWER } from "./spells/data.ts";
 import { canStackWith, checkSpellGroupStackRules, highestExclusive, STACK_RULE } from "./spells/stacking.ts";
 import { setReceived, type Received } from "./character/received.ts";
 import { inMap, UPDATE_TARGET_MAP_INTERVAL } from "./spells/areaAura.ts";
@@ -92,10 +93,9 @@ export function raidProvisions(world: World): RaidProvision[] {
       out.push({ spell: d.spell, via: d.via, kind: "cast", reach: "raid", effects: rec.effects.map((e) => ({ i: e.i, radius: e.radius })), duration: rec.cast!.duration,
         source: "proc", owner: u.id, amounts: castAmounts(u.sheet, d.spell), fixed: false, ...(d.spell === INSPIRATION ? { single: true as const } : {}) });
     }
-    // A shaman's Heroism (S5b Task 24): the playbook's heroism rule casts it (heroism.ts), so its offers find the provision. A shaman is
-    // never a runner (no KITS entry).
+    // A shaman's Heroism (S5b Task 24): the playbook's heroism rule casts it (heroism.ts), so its offers find the provision. A runner shaman
+    // (the human's Elemental starter) keeps it the same way: Heroism is not on her bar, the raid's call stays the playbook's [I].
     if (u.cls === "shaman") {
-      if (runner) throw new Error(`${u.name}: a runner shaman's Heroism is not built (no shaman kit)`);
       const rec = recordOf(HEROISM)!;
       out.push({ spell: HEROISM, via: HEROISM, kind: "cast", reach: "raid", effects: rec.effects.map((e) => ({ i: e.i, radius: e.radius })), duration: rec.cast!.duration,
         source: "hand", script: "spell_sha_heroism (SHA l.881–907): the playbook's heroism rule (heroism.ts)", owner: u.id, amounts: castAmounts(u.sheet, HEROISM), fixed: false });
@@ -203,10 +203,11 @@ export function resolveReceived(unit: Unit, offers: readonly Offer[], current: r
     if (!refuse) kept.push(o);
   }
   const result = kept.filter((o) => {
-    const need = o.provision.requires;
-    if (need === undefined) return true;
-    return kept.some((k) => ofChain(k.provision.spell, need) && k.provision.owner === o.provision.owner)
-      || (o.provision.owner === unit.id && own.some((s) => ofChain(s, need)));
+    const req = o.provision.requires;
+    if (req === undefined) return true;
+    const needs = typeof req === "number" ? [req] : req;
+    return needs.some((need) => kept.some((k) => ofChain(k.provision.spell, need) && k.provision.owner === o.provision.owner)
+      || (o.provision.owner === unit.id && own.some((s) => ofChain(s, need))));
   });
   return result.map((o) => ({ spell: o.provision.spell, from: o.provision.owner, amounts: { ...o.provision.amounts }, since: arrival(o),
     ...(o.mask !== recordMask(o.provision.spell) ? { mask: o.mask } : {}) }));
@@ -365,7 +366,14 @@ export function initRaidBuffs(world: World): void {
   remap(world, world.time);
   // The debuffs lie from the pull on (spec "They are up from the pull"): at the build the boss holds them already.
   mapDebuffs(world, world.time);
-  for (const u of players) { u.hp = u.maxHp; if (u.maxPower !== undefined && u.cls !== "deathknight") u.power = u.maxPower; }
+  // Full health, mana and energy; runic power and rage start at 0 (Player::InitRunes, InitStatsForLevel; Unit::setPowerType's rage, U l.6838–6841:
+  // a bear druid's too). By the power type, not the class (the Feral Druid, 11 Dec 2026).
+  for (const u of players) {
+    u.hp = u.maxHp;
+    const type = casterState(u)?.powerType;
+    const zero = u.cls === "deathknight" || u.cls === "warrior" || type === POWER.RUNIC_POWER || type === POWER.RAGE;
+    if (u.maxPower !== undefined && !zero) u.power = u.maxPower;
+  }
 }
 
 /**

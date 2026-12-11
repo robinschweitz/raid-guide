@@ -145,7 +145,7 @@ export function effectDispel(world: World, caster: Unit, target: Unit, spell: Sp
     reduceStacks(world, target, aura, removed, at);
     for (const name of scriptNamesOf(aura.spell)) {
       const hook = auraScripts[name]?.afterDispel;
-      if (hook) inScript(name, () => hook(world, target, aura, removed, at));
+      if (hook) inScript(name, () => hook(world, target, aura, removed, at, caster));
     }
   }
 }

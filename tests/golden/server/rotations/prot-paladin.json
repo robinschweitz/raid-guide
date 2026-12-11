@@ -1,0 +1,103 @@
+{
+  "spec": "paladin:tank",
+  "source": {
+    "site": "Wowhead",
+    "title": "Protection Paladin Tank Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+    "url": "https://www.wowhead.com/wotlk/guide/classes/paladin/protection/tank-rotation-cooldowns-abilities-pve",
+    "author": "WaltherLeopold",
+    "updated": "2023-02-22",
+    "read": "2026-12-05"
+  },
+  "notes": {
+    "enGB": "The guide's 969: a 6-second spell ({spell:61411}, {spell:53595}) alternates with a 9-second spell ({spell:48952}, {spell:48819}, the judgement), never two of one kind in a row; the 8 s cooldowns go on the 9 because of the global cooldown. The 6s carry the condition \"my last spell on the global cooldown was not a 6\", which lapses after an empty global cooldown. {spell:48806} below 20 % comes in place of the judgement, {spell:53601} above any 9 when missing on me. Before the pull the guide has {spell:31801} and {spell:48952} up ({spell:25780} and {spell:31801} are kept on me) and an Indestructible Potion, which is not modelled. {spell:48827}, {spell:48817} and {spell:48801} are for several targets and the ranged pull (off). The guide's AoE switches to Seal of Command, which this premade does not wear: a recorded deviation. The Hands before the rotation are not built. Our choices: {spell:54428} on cooldown (the T10 4P), {spell:48788} below 25 % health (mod-playerbots' critical health), and the judgement is the tactics' choice (Wisdom by default). {spell:62124}, {spell:31789}, {spell:498} and {spell:64205} belong to the tactics (taunt, defensive and Divine Sacrifice rules), not to the rotation.",
+    "deDE": "Das 969 des Leitfadens: ein 6-Sekunden-Zauber ({spell:61411}, {spell:53595}) wechselt sich mit einem 9-Sekunden-Zauber ab ({spell:48952}, {spell:48819}, das Richturteil), nie zwei derselben Art hintereinander; die Abklingzeiten von 8 s kommen wegen der globalen Abklingzeit auf die 9. Die 6er tragen die Bedingung „mein letzter Zauber mit globaler Abklingzeit war kein 6er“, die nach einer leeren globalen Abklingzeit verfällt. {spell:48806} unter 20 % kommt statt des Richturteils, {spell:53601} über jedem 9er, wenn er mir fehlt. Vor dem Pull hat der Leitfaden {spell:31801} und {spell:48952} aktiv ({spell:25780} und {spell:31801} bleiben auf mir) und einen Unzerstörbaren Trank, der nicht nachgebildet ist. {spell:48827}, {spell:48817} und {spell:48801} sind für mehrere Ziele und den Fernkampf-Pull (aus). Der AoE-Teil des Leitfadens wechselt zum Siegel des Befehls, das diese Vorlage nicht trägt: eine festgehaltene Abweichung. Die Hände vor der Rotation sind nicht gebaut. Unsere Wahl: {spell:54428} nach Abklingzeit (T10 4P), {spell:48788} unter 25 % Leben (kritisches Leben bei mod-playerbots), und das Richturteil ist die Wahl der Taktik (standardmäßig Weisheit). {spell:62124}, {spell:31789}, {spell:498} und {spell:64205} gehören zur Taktik (Spott-, Verteidigungs- und Göttliches-Opfer-Regeln), nicht zur Rotation."
+  },
+  "entries": [
+    {
+      "id": "lay-on-hands", "cast": "layOnHands", "target": "self", "when": [{ "healthBelow": 25 }],
+      "notes": {
+        "enGB": "Our choice: {spell:48788} on me below 25 % health, mod-playerbots' critical health (the guide gives no number). {spell:25771} blocks it after {spell:498}.",
+        "deDE": "Unsere Wahl: {spell:48788} auf mich unter 25 % Leben, das kritische Leben bei mod-playerbots (der Leitfaden nennt keine Zahl). {spell:25771} sperrt ihn nach {spell:498}."
+      }
+    },
+    {
+      "id": "shield-of-righteousness", "cast": "shieldOfRighteousness",
+      "when": [{ "lastCast": "shieldOfRighteousness", "is": false }, { "lastCast": "hammerOfTheRighteous", "is": false }],
+      "notes": {
+        "enGB": "A 6: {spell:61411}, the most damage per cast, unless my last spell on the global cooldown was a 6.",
+        "deDE": "Ein 6er: {spell:61411}, der meiste Schaden pro Zauber, außer mein letzter Zauber mit globaler Abklingzeit war ein 6er."
+      }
+    },
+    {
+      "id": "hammer-of-the-righteous", "cast": "hammerOfTheRighteous",
+      "when": [{ "lastCast": "shieldOfRighteousness", "is": false }, { "lastCast": "hammerOfTheRighteous", "is": false }],
+      "notes": {
+        "enGB": "A 6: {spell:53595}, which also hits two more targets, unless my last spell on the global cooldown was a 6.",
+        "deDE": "Ein 6er: {spell:53595}, der auch zwei weitere Ziele trifft, außer mein letzter Zauber mit globaler Abklingzeit war ein 6er."
+      }
+    },
+    {
+      "id": "holy-shield", "cast": "holyShield",
+      "notes": {
+        "enGB": "A 9: {spell:48952} on cooldown, kept up all the time (the guide), also before the pull.",
+        "deDE": "Ein 9er: {spell:48952} nach Abklingzeit, ständig aktiv (der Leitfaden), auch vor dem Pull."
+      }
+    },
+    {
+      "id": "sacred-shield", "cast": "sacredShield", "target": "self", "when": [{ "buff": "sacredShield", "up": false }],
+      "notes": {
+        "enGB": "{spell:53601} on me when it is missing: above any other 9 (the guide's defensive priority when the rotation breaks).",
+        "deDE": "{spell:53601} auf mich, wenn er fehlt: über jedem anderen 9er (die Verteidigungs-Priorität des Leitfadens, wenn die Rotation bricht)."
+      }
+    },
+    {
+      "id": "divine-plea", "cast": "divinePlea",
+      "notes": {
+        "enGB": "Our choice: {spell:54428} on cooldown, as a 9. The guide calls it strong with the T10 4P; mod-playerbots casts it at 65 % mana. Guarded by the Light keeps it up between casts.",
+        "deDE": "Unsere Wahl: {spell:54428} nach Abklingzeit, als 9er. Der Leitfaden nennt ihn mit T10 4P stark; mod-playerbots wirkt ihn bei 65 % Mana. Schutz des Lichts hält ihn zwischen den Zaubern aufrecht."
+      }
+    },
+    {
+      "id": "consecration", "cast": "consecration", "when": [{ "targetInMeleeRange": true }],
+      "notes": {
+        "enGB": "A 9: {spell:48819} on cooldown, while my target is within melee range. The range is mod-playerbots' gate, not the guide's: Consecration is a melee action there (PaladinActions.h l.42, the MELEE_ACTION macro AiObject.h l.252–257), useful only with the target within melee range (CastMeleeSpellAction::isUseful, GenericSpellActions.cpp l.251–258) [Fable, 6 Dec 2026].",
+        "deDE": "Ein 9er: {spell:48819} nach Abklingzeit, solange mein Ziel in Nahkampfreichweite ist. Die Reichweite ist die Sperre von mod-playerbots, nicht die des Leitfadens: Weihe ist dort eine Nahkampfaktion (PaladinActions.h Z. 42, das Makro MELEE_ACTION AiObject.h Z. 252–257), nur nützlich mit dem Ziel in Nahkampfreichweite (CastMeleeSpellAction::isUseful, GenericSpellActions.cpp Z. 251–258) [Fable, 6. Dez. 2026]."
+      }
+    },
+    {
+      "id": "hammer-of-wrath", "cast": "hammerOfWrath", "when": [{ "targetHpBelow": 20 }],
+      "notes": {
+        "enGB": "{spell:48806} when the target is below 20 %: cast as a 9, in place of the judgement (the guide).",
+        "deDE": "{spell:48806}, wenn das Ziel unter 20 % ist: als 9er gewirkt, statt des Richturteils (der Leitfaden)."
+      }
+    },
+    {
+      "id": "judgement", "cast": "judgement",
+      "notes": {
+        "enGB": "A 9: the judgement the tactics choose (Wisdom by default), the weakest 9, skipped first when the rotation breaks (the guide).",
+        "deDE": "Ein 9er: das Richturteil, das die Taktik wählt (standardmäßig Weisheit), der schwächste 9er, der zuerst entfällt, wenn die Rotation bricht (der Leitfaden)."
+      }
+    },
+    {
+      "id": "avengers-shield", "cast": "avengersShield", "off": true,
+      "notes": {
+        "enGB": "Off: for several targets and the ranged pull (the guide is hesitant on a single target). Switched on, it replaces the judgement.",
+        "deDE": "Aus: für mehrere Ziele und den Fernkampf-Pull (der Leitfaden zögert bei einem Ziel). Eingeschaltet ersetzt er das Richturteil."
+      }
+    },
+    {
+      "id": "holy-wrath", "cast": "holyWrath", "off": true, "when": [{ "targetInMeleeRange": true }],
+      "notes": {
+        "enGB": "Off: for several undead or demons (the guide's AoE). Switched on, it replaces the judgement, while my target is within melee range: mod-playerbots' gate, not the guide's (CastHolyWrathAction is a CastMeleeSpellAction, PaladinActions.h l.145–148; its isUseful, GenericSpellActions.cpp l.251–258) [Fable, 6 Dec 2026].",
+        "deDE": "Aus: für mehrere Untote oder Dämonen (der AoE-Teil des Leitfadens). Eingeschaltet ersetzt er das Richturteil, solange mein Ziel in Nahkampfreichweite ist: die Sperre von mod-playerbots, nicht die des Leitfadens (CastHolyWrathAction ist eine CastMeleeSpellAction, PaladinActions.h Z. 145–148; ihr isUseful, GenericSpellActions.cpp Z. 251–258) [Fable, 6. Dez. 2026]."
+      }
+    },
+    {
+      "id": "exorcism", "cast": "exorcism", "off": true,
+      "notes": {
+        "enGB": "Off: the guide's opener for a ranged pull; with its cast time it is skipped in melee.",
+        "deDE": "Aus: der Eröffner des Leitfadens für einen Fernkampf-Pull; mit seiner Zauberzeit entfällt er im Nahkampf."
+      }
+    }
+  ]
+}

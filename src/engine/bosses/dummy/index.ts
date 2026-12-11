@@ -116,7 +116,7 @@ export const dummy: BossModule = {
   show: { casts: [], swings: [], hud: [], timeline: [], icons: {}, zones: [] },
   texts: { names: texts.names, yells: texts.texts as BossText[] },
   spells: {},
-  units: { boss: { entry: DUMMY.entry, display: DUMMY.display, attackable: true, staysDead: true } },
+  units: { boss: { entry: DUMMY.entry, display: DUMMY.display, attackable: true, staysDead: true, inert: true } },
   timers: {},
   counters: {},
   triggers: [],

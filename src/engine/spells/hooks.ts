@@ -76,6 +76,12 @@ export interface AuraScript {
   /** AfterEffectApply by effect index (AURA_EFFECT_HANDLE_REAL: a new aura, not a refresh). */
   afterApply?: Record<number, ApplyHook>;
   /**
+   * OnEffectApply with AURA_EFFECT_HANDLE_CHANGE_AMOUNT by effect index: a held aura's new stack count (Aura::SetStackAmount SA l.1048–1076 →
+   * AuraEffect::ChangeAmount SAE l.713–745 → HandleEffect(CHANGE_AMOUNT)), after its amounts' recalculation (the Enhancement Shaman's Maelstrom
+   * Weapon, 11 Dec 2026). Not the first apply (AURA_EFFECT_HANDLE_REAL).
+   */
+  changeAmount?: Record<number, ApplyHook>;
+  /**
    * OnEffectUpdatePeriodic by effect index (AuraEffect::UpdatePeriodic SAE l.1057, called from AuraEffect::Update l.940–943 after
    * ++m_tickNumber and before PeriodicTick): `p` is the effect's periodic state (its `tick` already advanced); SetAmount sets `p.amount`.
    */
@@ -104,7 +110,7 @@ export interface AuraScript {
    * AfterDispel (Aura::CallScriptAfterDispel, U l.5020): after a dispel's ModStackAmount (dispel.ts effectDispel), with the charges it removed
    * (DispelInfo::GetRemovedCharges).
    */
-  afterDispel?: (world: World, holder: Unit, aura: Aura, removed: number, at: number) => void;
+  afterDispel?: (world: World, holder: Unit, aura: Aura, removed: number, at: number, dispeller: Unit) => void;
   /** The spells its hooks cast (scripts/casts.ts SCRIPT_CASTS): enableCaster checks them; any other cast is an error. */
   casts: readonly number[];
   /**
@@ -147,6 +153,17 @@ export interface SpellScript {
   checkCastResults?: Partial<Record<CastRefusal, string>>;
   effectHitTarget?: Record<number, (world: World, caster: Unit, target: Unit, spell: SpellInfo, value: number, at: number, explicit: Unit | null) => "prevent" | void>;
   /**
+   * OnEffectHit by effect index (CallScriptEffectHandlers at SPELL_EFFECT_HANDLE_HIT, once per cast in _handle_immediate_phase, S l.4388–4400,
+   * before the targets' hits), with the effect's value: Bloodthirst's DUMMY (spell_warr_bloodthirst, WAR l.484–488). A DUMMY so handled does
+   * nothing at HIT_TARGET. A missile spell with one is not built.
+   */
+  effectHit?: Record<number, (world: World, caster: Unit, spell: SpellInfo, value: number, at: number) => "prevent" | void>;
+  /**
+   * BeforeHit (Spell::CallScriptBeforeHitHandlers in DoAllEffectOnTarget, before its miss branch) with the target's SpellMissInfo: null for a
+   * hit, else the miss's result. Slam's and Execute's SendMiss (WAR l.330–343, l.396–409): the triggered spell's miss log too.
+   */
+  beforeHit?(world: World, caster: Unit, target: Unit, spell: SpellInfo, miss: "miss" | "dodge" | "parry" | "block" | "immune" | null): void;
+  /**
    * OnEffectLaunch and OnEffectLaunchTarget of a TRIGGER_SPELL effect by effect index (CallScriptEffectHandlers at HANDLE_LAUNCH,
    * S l.8621–8628, and at LAUNCH_TARGET, l.8710–8714): "prevent" is PreventHitDefaultEffect, so EffectTriggerSpell casts nothing. Arcane
    * Blast's (spell_mage_arcane_blast, MAGE l.85–111; charmed runners Task 11), which casts the trigger in its AfterCast instead.
@@ -177,11 +194,12 @@ export interface SpellScript {
   /**
    * OnObjectAreaTargetSelect by effect index (Spell::SelectImplicitAreaTargets S l.1371–1374, CallScriptObjectAreaTargetSelectHandlers):
    * the effect's area targets in, the kept ones out; `chosen` holds the lists the earlier effects ended with, in effect order. "finish":
-   * the script's FinishCast (SpellScript.cpp l.640–644), the cast ends before its launch (cast.ts selectTargets).
+   * the script's FinishCast (SpellScript.cpp l.640–644), the cast ends before its launch (cast.ts selectTargets). `explicit`: the cast's
+   * GetExplTargetUnit, or null.
    */
-  areaTargets?: Record<number, (world: World, caster: Unit, targets: Unit[], chosen: readonly Unit[][]) => Unit[] | "finish">;
+  areaTargets?: Record<number, (world: World, caster: Unit, targets: Unit[], chosen: readonly Unit[][], explicit?: Unit | null) => Unit[] | "finish">;
   /** AfterHit (S l.3087): after the target's damage, heal and procs. */
-  afterHit?(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext, at: number): void;
+  afterHit?(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext, at: number, damage: number): void;
   /**
    * AfterCast (Spell::CallScriptAfterCastHandlers at the end of Spell::_cast, S l.4200–4204: after handle_immediate's hits, before the cast
    * links) of an immediate spell (cast.ts launch). `targets`: the cast's unit targets in selection order; for a spell of one effect, that
@@ -256,6 +274,8 @@ export const castHooks: {
    * A slot, since cast.ts sits below character/held.ts (held.ts → swing.ts → cast.ts).
    */
   restoreForm?: (world: World, unit: Unit, form: number, at: number) => void;
+  /** Filled by selfRes.ts: the self-resurrection spell a dying player keeps (Player::setDeathState P l.1104–1112), read before the aura removals. */
+  selfResAtDeath?: (unit: Unit) => number | undefined;
 } = {};
 
 /**
@@ -280,6 +300,8 @@ export interface HitOpts { readonly charmedStandIn?: true }
 export const takenHooks: {
   damage?: (world: World, source: Unit, victim: Unit, spell: number, amount: number, extra: DamageExtra, opts?: HitOpts) => void;
   heal?: (world: World, source: Unit, victim: Unit, spell: number, amount: number) => void;
+  /** A rage user's rage from damage taken (spells/rage.ts takenRage), at combat.ts applyDamage. */
+  rage?: (world: World, source: Unit, victim: Unit, damage: number, absorbed: number) => void;
   swing?: (world: World, attacker: Unit, victim: Unit, base: number, at: number) => MeleeOutcome;
   meleeSpell?: (world: World, attacker: Unit, victim: Unit, base: number, spell: number, at: number) => MeleeOutcome;
   /**

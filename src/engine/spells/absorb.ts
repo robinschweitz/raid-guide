@@ -92,10 +92,12 @@ export function absorbDamage(world: World, attacker: Unit | null, victim: Unit, 
   const victimAuras = auraEffectsOf(victim);
   const unbuilt = victimAuras.find((e) => e.aura === AURA.MANA_SHIELD || e.aura === SPLIT_FLAT);
   if (unbuilt) throw new Error(`${victim.name} holds aura ${unbuilt.spell}: mana shields and the flat split (CalcAbsorbResist U l.2492–2618) are not built`);
-  const ignoring = attacker ? auraEffectsOf(attacker).find((e) => e.aura === TARGET_ABSORB || e.aura === TARGET_ABILITY_ABSORB) : undefined;
-  if (ignoring) throw new Error(`${attacker!.name} holds aura ${ignoring.spell}: ignoring absorbs (U l.2414–2428) is not built`);
   const splits = !split && victimAuras.some((e) => e.aura === SPLIT_PCT);
   if (!victimAuras.some((e) => e.aura === AURA.SCHOOL_ABSORB)) return splits ? splitDamage(world, attacker, victim, damage, 0, school, source, kind, at) : { damage, absorbed: 0 };
+  // auraAbsorbMod (U l.2417–2432) acts only on the victim's SCHOOL_ABSORB auras: an attacker holding one (Sanctified Wrath 57318) against a
+  // victim without them changes nothing; against one with them it is not built.
+  const ignoring = attacker ? auraEffectsOf(attacker).find((e) => (e.aura === TARGET_ABSORB || e.aura === TARGET_ABILITY_ABSORB) && e.amount > 0) : undefined;
+  if (ignoring) throw new Error(`${attacker!.name} holds aura ${ignoring.spell}: ignoring absorbs (U l.2414–2428) is not built`);
   let left = damage, absorbed = 0;
   for (const x of absorbersOf(world, victim)) {
     if (left <= 0) break;

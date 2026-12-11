@@ -6,7 +6,7 @@ import type { Unit, World } from "./types.ts";
 import type { CharacterInput } from "./character/sheet.ts";
 import { SPECS } from "./character/specs.ts";
 import { remadeSheet } from "./character/held.ts";
-import { AURA_EFFECTS, recordOf } from "./spells/data.ts";
+import { AURA_EFFECTS, POWER, recordOf } from "./spells/data.ts";
 import { AURA } from "./spells/mods.ts";
 import { auraHooks, castHooks } from "./spells/hooks.ts";
 import { casterState } from "./spells/state.ts";
@@ -45,7 +45,7 @@ function swapSheet(world: World, unit: Unit, input: CharacterInput, at: number):
   unit.maxHp = maxHealthAfter(unit, before, after);
   if (unit.hp > unit.maxHp) unit.hp = unit.maxHp;
   rescaleOnSheet(unit, () => { unit.sheet = after; }, at);
-  if (casterState(unit) && unit.cls !== "deathknight" && unit.maxPower !== undefined) {
+  if (casterState(unit)?.powerType === POWER.MANA && unit.maxPower !== undefined) {
     unit.maxPower = after.maxMana;
     if ((unit.power ?? 0) > unit.maxPower) unit.power = unit.maxPower;
   }

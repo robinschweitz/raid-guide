@@ -12,7 +12,7 @@ import { auraDurations } from "../src/engine/spells/auras.ts";
 import { spellInfo } from "../src/engine/spells/data.ts";
 import { lab } from "./spell-helpers.ts";
 
-const FILE = JSON.parse(readFileSync("server/rotations/fire-mage.json", "utf8")) as { source: { url: string; site: string }; entries: { id: string; notes?: unknown }[] };
+const FILE = JSON.parse(readFileSync("tests/golden/server/rotations/fire-mage.json", "utf8")) as { source: { url: string; site: string }; entries: { id: string; notes?: unknown }[] };
 
 test("the file loads at import, follows its guide, and the entries are in the planned order", () => {
   const r = ROTATIONS["mage:ranged"]!;
@@ -71,7 +71,7 @@ test("Improved Scorch is off by default; on, Scorch goes up first when its debuf
   const off = mageAt();
   run(off.world, 120_000, off.systems);
   assert.equal(launches(off.mage, SCORCH).length, 0);
-  const raw = JSON.parse(readFileSync("server/rotations/fire-mage.json", "utf8")) as { entries: { id: string; off?: true }[] };
+  const raw = JSON.parse(readFileSync("tests/golden/server/rotations/fire-mage.json", "utf8")) as { entries: { id: string; off?: true }[] };
   for (const e of raw.entries) if (e.id === "improved-scorch") delete e.off;
   const on = mageAt({}, loadRotation(raw));
   run(on.world, 10_000, on.systems);

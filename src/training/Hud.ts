@@ -98,6 +98,13 @@ const CSS = `
 #hud .enemy > i { background: linear-gradient(#e0473a, #8e1f17); }
 /* Runic power in PowerBarColor["RUNIC_POWER"] (0.00, 0.82, 1.00), FrameXML UnitFrame.lua l.9. */
 #hud .rp > i { background: linear-gradient(rgb(0,209,255), rgb(0,120,150)); }
+/* Rage in PowerBarColor["RAGE"] (1.00, 0.00, 0.00), FrameXML UnitFrame.lua. */
+#hud .rage > i { background: linear-gradient(rgb(255,0,0), rgb(140,0,0)); }
+/* Energy in PowerBarColor["ENERGY"] (1.00, 1.00, 0.00), FrameXML UnitFrame.lua; the combo points as five lamps (ComboFrame). */
+#hud .penergy > i { background: linear-gradient(rgb(255,255,0), rgb(150,150,0)); }
+#hud .combo { display: flex; gap: 4px; margin-top: 3px; }
+#hud .combo > b { width: 11px; height: 11px; border-radius: 50%; background: #2a2a2a; border: 1px solid #000; }
+#hud .combo > b.on { background: radial-gradient(#ffe36a, #d23c00); }
 /* A unit's power bar in the client's PowerBarColor (FrameXML UnitFrame.lua): MANA (0, 0, 1), ENERGY (1, 1, 0). */
 #hud .mana > i { background: linear-gradient(#3050ff, #0010c0); }
 #hud .mana.energy > i { background: linear-gradient(#ffff50, #b8b800); }
@@ -113,6 +120,9 @@ const CSS = `
 #hud .action.lit { outline: 2px solid #fff6a0; box-shadow: 0 0 8px #fff6a0; }
 #hud .action .cd { position: absolute; inset: 0; background: conic-gradient(rgba(0,0,0,.72) var(--cd, 0deg), transparent 0); }
 #hud .action .key { position: absolute; top: 1px; right: 3px; font-size: 11px; font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+#hud .selfres { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); }
+#hud .selfres button { font: 14px system-ui, sans-serif; padding: 8px 18px; background: rgba(10,12,16,.85); color: #ffd100; border: 1px solid #7a6a2a; border-radius: 6px; cursor: pointer; }
+#hud .action .count { position: absolute; bottom: 1px; right: 3px; font-size: 11px; font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 #hud .action .left { position: absolute; bottom: 1px; left: 0; right: 0; text-align: center; font-size: 13px; font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 #hud .action.unusable { filter: grayscale(.85) brightness(.55); }
 #hud .action.far { box-shadow: inset 0 0 0 99px rgba(200,30,30,.35); }
@@ -171,6 +181,8 @@ export class Hud {
   onAction: ((n: number) => void) | undefined;
   /** A raid row clicked: its member's unit (main.ts's input "target"). */
   onMember: ((unit: number) => void) | undefined;
+  /** The death dialog's Use Soulstone clicked (main.ts's input "selfRes"). */
+  onSelfRes: (() => void) | undefined;
   readonly #bar: ActionBar | null;
 
   readonly #options: HudOptions;
@@ -191,7 +203,7 @@ export class Hud {
     style.textContent = CSS;
     document.head.append(style);
     const el = (cls: string, html = "") => { const e = document.createElement("div"); e.className = cls; e.innerHTML = html; root.append(e); return e; };
-    this.#els.player = el("frame", `<div class="name"></div><div class="bar hp"><i></i><span></span></div><div class="bar mana pmana" style="height:12px"><i></i><span></span></div><div class="bar rp" style="height:12px"><i></i><span></span></div><div class="runes"></div><div class="auras"></div>`);
+    this.#els.player = el("frame", `<div class="name"></div><div class="bar hp"><i></i><span></span></div><div class="bar mana pmana" style="height:12px"><i></i><span></span></div><div class="bar rp" style="height:12px"><i></i><span></span></div><div class="bar rage" style="height:12px"><i></i><span></span></div><div class="bar penergy" style="height:12px"><i></i><span></span></div><div class="combo"><b></b><b></b><b></b><b></b><b></b></div><div class="runes"></div><div class="bar cast player-cast" style="height:18px" hidden><i></i><span></span></div><div class="auras"></div>`);
     Object.assign(this.#els.player.style, { left: "14px", top: "14px", width: "230px" });
     this.#els.target = el("frame", `<div class="name"></div><div class="bar enemy"><i></i><span></span></div><div class="bar mana" style="height:8px"><i></i><span></span></div><div class="auras"></div>`);
     Object.assign(this.#els.target.style, { left: "262px", top: "14px", width: "230px" });
@@ -241,6 +253,15 @@ export class Hud {
       root.append(box);
     }
     this.#els.errors = el("errors");
+    // The death dialog's self-resurrection (FrameXML StaticPopup DEATH: button2 USE_SOULSTONE when HasSoulstone()), shown while the
+    // dead player keeps a self-resurrection spell (Unit.selfRes, spells/selfRes.ts).
+    const selfRes = el("selfres interactive");
+    const useStone = document.createElement("button");
+    useStone.textContent = errorText(options.strings, "USE_SOULSTONE");
+    useStone.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); this.onSelfRes?.(); });
+    selfRes.append(useStone);
+    selfRes.hidden = true;
+    this.#els.selfres = selfRes;
     // The bar (actionBar.ts): the clicked second row above the keyed first, as the client's bottom bars sit over its main bar.
     const bar = el("actions interactive");
     const keyed = document.createElement("div"), clicked = document.createElement("div");
@@ -249,7 +270,7 @@ export class Hud {
     (options.bar?.spells ?? []).forEach((spell, i) => {
       const button = document.createElement("div");
       button.className = "action";
-      button.innerHTML = `<div class="cd"></div><div class="key">${BAR_KEYS[i]?.label ?? ""}</div><div class="left"></div>`;
+      button.innerHTML = `<div class="cd"></div><div class="key">${BAR_KEYS[i]?.label ?? ""}</div><div class="count"></div><div class="left"></div>`;
       const record = spells.get(spell);
       if (!record) throw new Error(`the action bar's spell ${spell} has no Spell.dbc record`);
       button.title = record.name;
@@ -335,10 +356,18 @@ export class Hud {
     if (me) {
       (player.querySelector(".name") as HTMLElement).innerHTML = `<span style="color:${CLASS_COLOR[me.cls ?? ""]}">${me.name}</span><span>${fmt(me.hp)}</span>`;
       bar(player, ".hp", me.hp, me.maxHp, `${Math.round((me.hp / me.maxHp) * 100)} %`);
+      this.#els.selfres!.hidden = me.alive || me.selfRes === undefined;
       this.#auras(player, me, world.time);
       // A character without a kit (scenario.ts) has no runner state: no power, runes or bar to show. The power from the caster's
       // part (casterView without spells); the buttons each at the target its press would take (actionBar.ts buttonStates).
       const state = casterState(me);
+      const cast = state?.casting;
+      const active = cast && cast.ends > world.time && cast.ends > cast.started;
+      (player.querySelector(".player-cast") as HTMLElement).hidden = !active;
+      if (active) {
+        const progress = cast.channel === "casting" ? cast.ends - world.time : world.time - cast.started;
+        bar(player, ".player-cast", progress, cast.ends - cast.started, this.#spells.get(cast.spell)?.name ?? "");
+      }
       const view = state ? casterView(world, me, me.target, world.time, []) : null;
       this.#power(player, view, bar);
       this.#buttons(state && this.#bar ? buttonStates(world, me, this.#bar, world.time) : null, state?.client.targeting ?? null, now);
@@ -530,7 +559,19 @@ export class Hud {
     runes.style.display = view?.runes ? "" : "none";
     // A mana user's mana (S3c2): {now} / {max} as numbers, in PowerBarColor MANA; runic power and runes stay hidden for him.
     mana.style.display = view && view.maxMana > 0 ? "" : "none";
+    // A warrior's rage (stored × 10, UNIT_FIELD_POWER2: shown ÷ 10, with its number), in PowerBarColor RAGE.
+    const rage = player.querySelector(".rage") as HTMLElement;
+    rage.style.display = view?.maxRage ? "" : "none";
+    // A rogue's energy (its number, in PowerBarColor ENERGY) and her combo points (ComboFrame's five, lit by the count).
+    const energy = player.querySelector(".penergy") as HTMLElement, combo = player.querySelector(".combo") as HTMLElement;
+    energy.style.display = view?.maxEnergy ? "" : "none";
+    combo.style.display = view?.maxEnergy ? "" : "none";
     if (!view) return;
+    if (view.maxEnergy) {
+      bar(player, ".penergy", view.energy!, view.maxEnergy, `${view.energy} / ${view.maxEnergy}`);
+      [...combo.children].forEach((b, i) => b.classList.toggle("on", i < (view.combo ?? 0)));
+    }
+    if (view.maxRage) bar(player, ".rage", view.rage! / 10, view.maxRage / 10, `${Math.floor(view.rage! / 10)} / ${Math.floor(view.maxRage / 10)}`);
     if (view.maxMana > 0) bar(player, ".pmana", view.mana, view.maxMana, `${Math.floor(view.mana)} / ${Math.floor(view.maxMana)}`);
     if (view.maxRunicPower > 0) bar(player, ".rp", view.runicPower / 10, view.maxRunicPower / 10, `${Math.floor(view.runicPower / 10)} / ${Math.floor(view.maxRunicPower / 10)}`);
     view.runes?.forEach((rune, i) => {
@@ -551,6 +592,7 @@ export class Hud {
       const state = states?.[i] ?? { left: 0, total: 0, unusable: true, far: false, lit: false };
       (button.querySelector(".cd") as HTMLElement).style.setProperty("--cd", `${state.left > 0 ? (state.left / state.total) * 360 : 0}deg`);
       (button.querySelector(".left") as HTMLElement).textContent = state.left > 1500 ? `${Math.ceil(state.left / 1000)}` : "";
+      (button.querySelector(".count") as HTMLElement).textContent = state.count === undefined ? "" : String(state.count);
       button.classList.toggle("unusable", state.unusable);
       button.classList.toggle("far", state.far);
       button.classList.toggle("lit", state.lit || targeting === spell);

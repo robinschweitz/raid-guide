@@ -212,7 +212,8 @@ test("enableCaster checks the whole kit: an effect the runner does not build is 
 
 test("enableCaster refuses a unit whose class and role have no kit", () => {
   const world = createWorld({ seed: 1, difficulty: "10n" });
+  // Every spec of SPECS has one since the bear (11 Dec 2026): a class in a role it cannot play, a warrior healer, has none.
   const sheet = sheetOf({ cls: "warrior", role: "tank", race: 1, icc: false, enhancements: false });
-  const warrior = addUnit(world, { kind: "player", name: "Warrior", cls: "warrior", role: "tank", pos: { x: 0, y: 0 }, maxHp: sheet.maxHealth, sheet });
+  const warrior = addUnit(world, { kind: "player", name: "Warrior", cls: "warrior", role: "healer", pos: { x: 0, y: 0 }, maxHp: sheet.maxHealth, sheet });
   assert.throws(() => enableCaster(warrior), /no kit/);
 });

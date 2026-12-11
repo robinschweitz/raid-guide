@@ -8,7 +8,7 @@ import { decide, loadRotation, type Rotation } from "../src/engine/rotation.ts";
 import type { CastRefusal } from "../src/engine/spells/castable.ts";
 import type { CasterView } from "../src/engine/spells/view.ts";
 
-const RAW = JSON.parse(readFileSync("server/rotations/blood-dk.json", "utf8")) as Rotation;
+const RAW = JSON.parse(readFileSync("tests/golden/server/rotations/blood-dk.json", "utf8")) as Rotation;
 const rotation = loadRotation(RAW);
 const DC = 49895, RS = 56815, IT = 49909, PS = 49921, PEST = 50842, DS = 49924, HS = 55262, RT = 48982, BT = 45529, ERW = 47568, FF = 55095, BP = 55078;
 const both = [{ spell: FF, remains: 10000, stacks: 1 }, { spell: BP, remains: 10000, stacks: 1 }];

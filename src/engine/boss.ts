@@ -127,6 +127,11 @@ export interface UnitDef {
   attackable: boolean;
   /** Still drawn once dead (a boss lies dead; a spike is gone). */
   staysDead: boolean;
+  /**
+   * It never acts: no movement, swing or cast of its own (the training dummy, npc_training_dummy: rooted, ATTACK_STOP). A stun or root on
+   * it changes only what its control state changes in others' rolls (no dodge, parry or block, U l.3489–3521; auras.ts applyAura).
+   */
+  inert?: true;
   /** Its power's kind (AzerothCore POWER_MANA, POWER_ENERGY) for its bar's colour; mana when absent. */
   power?: "mana" | "energy";
   /**

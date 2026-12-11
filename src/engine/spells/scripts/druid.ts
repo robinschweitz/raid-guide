@@ -2,21 +2,27 @@
 // DruidSpells l.31–105), registered by their spell_script_names names into hooks.ts. Each cites its class and lines.
 
 import { auraScripts, spellScripts } from "../hooks.ts";
-import { castTriggered } from "../cast.ts";
+import { castTriggered, randomResize } from "../cast.ts";
 import { removeAuraEntry } from "../../combat.ts";
-import { ATTR, AURA_EFFECTS, EFFECT, hasAttr, recordOf, spellInfo } from "../data.ts";
+import { ATTR, AURA_EFFECTS, EFFECT, firstRankOf, hasAttr, recordOf, spellInfo } from "../data.ts";
 import { directDamage, noInitialThreat } from "../threat.ts";
 import { PROC } from "../procs.ts";
 import { calcValue } from "../damage.ts";
 import { range, unitRng } from "../../rng.ts";
-import { healingDone, healingTaken } from "../heal.ts";
+import { healingDone, healingTaken, pctOfMaxHealth } from "../heal.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
-import { auraEffectByIcon, byHealthPct, holds, pctOf } from "./common.ts";
-import { addPct, AURA, auraEffectsOf } from "../mods.ts";
-import type { Aura } from "../../types.ts";
+import { auraEffectByIcon, byHealthPct, holds, pctOf, scriptState } from "./common.ts";
+import { rollChance } from "../rolls.ts";
+import { isTargetingArea } from "../aoe.ts";
+import { maxTicks } from "../auras.ts";
+import { castDelayedWithPeriodicAmount } from "./delayedPeriodic.ts";
+import { addPct, AURA, auraEffectsOf, isControlled } from "../mods.ts";
+import type { Aura, Unit } from "../../types.ts";
 import { inGroup, isInRaidWith } from "../friendly.ts";
 import { casterState } from "../state.ts";
 import { POWER } from "../data.ts";
+import { comboPointsOf } from "../combo.ts";
+import { totalAttackPower } from "../../character/sheet.ts";
 
 /** SPELL_DRUID_MOONGLADE_2P_BONUS (D l.64): the Moonglade Regalia's 2P bonus, 35 dodge rating. */
 const MOONGLADE_2P_BONUS = 37286;
@@ -216,7 +222,7 @@ auraScripts["spell_dru_moonkin_form_passive"] = {
   },
 };
 /** SPELL_DRUID_BALANCE_T10_BONUS, its proc (D l.90–91); SPELL_ICON_REVITALIZE (D l.108); SPELLFAMILY_DRUID 7; SPELL_EFFECT_CREATE_ITEM 24. */
-const BALANCE_T10_BONUS = 70718, ICON_REVITALIZE = 2862, FAMILY_DRUID = 7, CREATE_ITEM = 24;
+const BALANCE_T10_BONUS = 70718, BALANCE_T10_BONUS_PROC = 70721, ICON_REVITALIZE = 2862, FAMILY_DRUID = 7, CREATE_ITEM = 24;
 /** SPELL_ATTR0_ON_NEXT_SWING_NO_DAMAGE 0x4 and SPELL_ATTR0_ON_NEXT_SWING 0x400 (SharedDefines.h l.372, l.380). */
 const ON_NEXT_SWING_NO_DAMAGE = { ex: 0, bit: 0x4 }, ON_NEXT_SWING = { ex: 0, bit: 0x400 };
 
@@ -225,7 +231,7 @@ const ON_NEXT_SWING_NO_DAMAGE = { ex: 0, bit: 0x4 }, ON_NEXT_SWING = { ex: 0, bi
 //   next-swing spell; a spell with neither SPELL_ATTR0_CU_DIRECT_DAMAGE nor _NO_INITIAL_THREAT (HasAttribute of the two: either) only a
 //   druid spell without MOD_SHAPESHIFT; else not Revitalize's icon.
 // - HandleProc of effect 0 (l.277–282), without PreventDefaultAction: the default PROC_TRIGGER_SPELL casts Clearcasting 16870; with the
-//   Balance T10 bonus 70718 also 70721 (the premade holds none: an error where held).
+//   Balance T10 bonus 70718 the holder also casts 70721 (Omen of Doom) with no target (its effects at the caster), triggered, with the aura effect.
 auraScripts["spell_dru_omen_of_clarity"] = {
   checkProc: (c) => {
     const spell = c.ev.spell;
@@ -239,7 +245,7 @@ auraScripts["spell_dru_omen_of_clarity"] = {
   },
   effectProc: {
     0: (c) => {
-      if (holds(c.holder, BALANCE_T10_BONUS)) throw new Error(`${c.holder.name}: the Balance T10 bonus's 70721 (D l.280–281) is not built`);
+      if (holds(c.holder, BALANCE_T10_BONUS)) castTriggered(c.world, c.holder, null, BALANCE_T10_BONUS_PROC, c.ev.at, { triggeredBy: c.spell });
     },
   },
   casts: SCRIPT_CASTS.spell_dru_omen_of_clarity,
@@ -344,4 +350,389 @@ spellScripts["spell_dru_t10_restoration_4p_bonus"] = {
     },
   },
   casts: SCRIPT_CASTS.spell_dru_t10_restoration_4p_bonus,
+};
+
+// ---- The Balance Druid (manual starter, 11 Dec 2026) ----
+
+/** Eclipse (Lunar) 48518 after Wrath, (Solar) 48517 after Starfire (DRU l.72–73). */
+const ECLIPSE_LUNAR = 48518, ECLIPSE_SOLAR = 48517;
+/**
+ * -48516 Eclipse, the talent (spell_dru_eclipse, DRU l.1490–1560):
+ * - CheckProc: a spell of flag [0] 0x1 (Wrath) or 0x4 (Starfire); a player holder; the script's own 30 s cooldown per side (the aura's
+ *   members, here the holder's script state) not running; neither Eclipse held; roll_chance_f(the talent's ProcChance × 0.6 for Wrath, × 1 for
+ *   Starfire) on the holder's stream;
+ * - OnEffectProc of effect 0 (DUMMY), the default prevented: that side's cooldown set to now + 30000, the holder casts the Eclipse at
+ *   himself, triggered.
+ */
+auraScripts["spell_dru_eclipse"] = {
+  checkProc: ({ world, holder, spell, ev }) => {
+    const s = ev.spell;
+    if (!s || holder.kind !== "player") return false;
+    const wrath = (s.familyFlags[0] & 1) !== 0, starfire = (s.familyFlags[0] & 4) !== 0;
+    if (!wrath && !starfire) return false;
+    const state = scriptState(holder);
+    if (wrath && (state["eclipse:lunar"] ?? 0) > world.time) return false;
+    if (starfire && (state["eclipse:solar"] ?? 0) > world.time) return false;
+    if (holder.auras.some((a) => a.spell === ECLIPSE_LUNAR || a.spell === ECLIPSE_SOLAR)) return false;
+    const chance = Math.fround(recordOf(spell)!.procChance * (wrath ? Math.fround(0.6) : 1));
+    return rollChance(unitRng(world, holder), chance);
+  },
+  effectProc: {
+    0: ({ world, holder, spell, ev }) => {
+      const wrath = (ev.spell!.familyFlags[0] & 1) !== 0;
+      scriptState(holder)[wrath ? "eclipse:lunar" : "eclipse:solar"] = world.time + 30_000;
+      castTriggered(world, holder, holder, wrath ? ECLIPSE_LUNAR : ECLIPSE_SOLAR, ev.at, { triggeredBy: spell });
+      return "prevent";
+    },
+  },
+  prevents: [0],
+  casts: SCRIPT_CASTS.spell_dru_eclipse,
+};
+
+/** The Glyph of Starfire's Moonfire extension 54846 (DRU l.67); T8's Increased Moonfire Duration 38414 and Nature's Splendor 57865 (l.48, l.54). */
+const GLYPH_OF_STARFIRE_PROC = 54846, INCREASED_MOONFIRE_DURATION = 38414, NATURES_SPLENDOR = 57865;
+// 54845 the Glyph of Starfire (spell_dru_glyph_of_starfire_dummy, DRU l.1838–1857): OnEffectProc of effect 0 (DUMMY), the default prevented: the
+// actor casts 54846 at the action target, triggered.
+auraScripts["spell_dru_glyph_of_starfire_dummy"] = {
+  effectProc: {
+    0: ({ world, spell, ev }) => {
+      if (ev.target) castTriggered(world, ev.actor, ev.target, GLYPH_OF_STARFIRE_PROC, ev.at, { triggeredBy: spell });
+      return "prevent";
+    },
+  },
+  prevents: [0],
+  casts: SCRIPT_CASTS.spell_dru_glyph_of_starfire_dummy,
+};
+// 54846 (spell_dru_glyph_of_starfire, DRU l.555–591): OnEffectHitTarget of effect 0 (SCRIPT_EFFECT): the hit unit's PERIODIC_DAMAGE of the
+// druid family with flag [0] 0x2 (Moonfire) from the caster: countMin its max duration, countMax the spell's max duration + 9000 (+ 3000 for
+// 38414, + 3000 for Nature's Splendor 57865 held); below it, the duration + 3000 and the max duration countMin + 3000.
+spellScripts["spell_dru_glyph_of_starfire"] = {
+  effectHitTarget: {
+    0: (_world, caster, target) => {
+      const aura = target.auras.find((a) => a.source === caster.id && recordOf(a.spell)?.family === 7 && (recordOf(a.spell)!.familyFlags[0] & 0x2) !== 0
+        && recordOf(a.spell)!.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.PERIODIC_DAMAGE));
+      if (!aura) return;
+      if (aura.max === undefined) throw new Error(`aura ${aura.spell} on ${target.name}: not a runner aura (no maximum duration)`);
+      const countMin = aura.max;
+      let countMax = spellInfo(aura.spell).cast.duration + 9000;
+      if (holds(caster, INCREASED_MOONFIRE_DURATION)) countMax += 3000;
+      if (holds(caster, NATURES_SPLENDOR)) countMax += 3000;
+      if (countMin < countMax) {
+        aura.until += 3000;
+        aura.max = countMin + 3000;
+      }
+    },
+  },
+  casts: SCRIPT_CASTS.spell_dru_glyph_of_starfire,
+};
+
+/** The T8 Balance relic (DRU l.99). */
+const T8_BALANCE_RELIC = 64950;
+// -5570 Insect Swarm (spell_dru_insect_swarm, DRU l.2017–2032): DoEffectCalcAmount of effect 0 (PERIODIC_DAMAGE): + the caster's 64950 effect 0
+// amount / GetTotalTicks (integer).
+auraScripts["spell_dru_insect_swarm"] = {
+  calcAmount: {
+    0: (c) => {
+      const relic = auraEffectsOf(c.caster).find((e) => e.spell === T8_BALANCE_RELIC && e.i === 0);
+      if (!relic) return c.amount;
+      if (!c.totalTicks) throw new Error(`aura ${c.spell}: Insect Swarm's relic share without its total ticks`);
+      return c.amount + Math.trunc(relic.amount / c.totalTicks);
+    },
+  },
+  casts: SCRIPT_CASTS.spell_dru_insect_swarm,
+};
+spellScripts["spell_dru_insect_swarm"] = { casts: SCRIPT_CASTS.spell_dru_insect_swarm };
+
+// 48391 Owlkin Frenzy (spell_dru_owlkin_frenzy, DRU l.798–811): DoEffectCalcAmount of effect 2 (PERIODIC_ENERGIZE): CalculatePct(the owner's
+// GetCreatePowers(POWER_MANA), amount): the class's base mana (sheet.baseMana), uint32(base × float(amount) / 100).
+auraScripts["spell_dru_owlkin_frenzy"] = {
+  calcAmount: {
+    2: (c) => {
+      const base = c.holder.sheet?.baseMana;
+      if (base === undefined) throw new Error(`${c.holder.name}: Owlkin Frenzy without the sheet's base mana`);
+      return Math.trunc(Math.fround(Math.fround(base * c.amount) / 100));
+    },
+  },
+  casts: SCRIPT_CASTS.spell_dru_owlkin_frenzy,
+};
+spellScripts["spell_dru_owlkin_frenzy"] = { casts: SCRIPT_CASTS.spell_dru_owlkin_frenzy };
+
+/** CREATURE_TYPE_BEAST's shapeshift forms (FORM_CAT 1, FORM_BEAR 5, FORM_DIREBEAR 8; SpellShapeshiftForm.dbc creature type 1). */
+const BEAST_FORMS: ReadonlySet<number> = new Set([1, 5, 8]);
+// -50286 Starfall's star selection (spell_dru_starfall_dummy, DRU l.997–1044):
+// - OnObjectAreaTargetSelect of effect 0 (TARGET_UNIT_SRC_AREA_ENEMY): the targets out of the caster's line of sight go (the training arena
+//   holds nothing between units: none), then RandomResize to 2 (the caster's stream, cast.ts randomResize);
+// - OnEffectHitTarget of effect 0 (DUMMY): a caster in an animal form (a beast's creature type) or mounted removes the triggering aura
+//   (Starfall's), else, unless UNIT_STATE_CONTROLLED (mods.ts isControlled), casts the effect value (the star) at the hit unit, triggered.
+spellScripts["spell_dru_starfall_dummy"] = {
+  areaTargets: { 0: (world, caster, targets) => randomResize(world, caster, targets, 2) },
+  effectHitTarget: {
+    0: (world, caster, target, spell, value, at) => {
+      const form = auraEffectsOf(caster).find((e) => e.aura === AURA.MOD_SHAPESHIFT);
+      if (form && BEAST_FORMS.has(form.misc)) throw new Error(`spell ${spell.id}: Starfall in an animal form (its aura removed, DRU l.1027–1032) is not built`);
+      if (isControlled(caster)) return;
+      castTriggered(world, caster, target, value, at);
+    },
+  },
+  casts: SCRIPT_CASTS.spell_dru_starfall_dummy,
+};
+// -50294 Starfall's splash (spell_dru_starfall_aoe, DRU l.981–994): OnObjectAreaTargetSelect of effect 0 (TARGET_UNIT_DEST_AREA_ENEMY) removes the
+// explicit target (the star's).
+spellScripts["spell_dru_starfall_aoe"] = {
+  areaTargets: { 0: (_world, _caster, targets, _chosen, explicit) => targets.filter((u) => u !== explicit) },
+  casts: SCRIPT_CASTS.spell_dru_starfall_aoe,
+};
+
+/** The area aura effects (SpellEffectInfo::IsAreaAuraEffect SI l.410–419) and PERSISTENT_AREA_AURA 27. */
+const AREA_AURA_EFFECTS: ReadonlySet<number> = new Set([35, 65, 119, 128, 129, 143]);
+// 24905 Moonkin Form's passive proc (spell_dru_moonkin_form_passive_proc, DRU l.1270–1288): CheckProc: a spell that is not IsAffectingArea
+// (SI l.1015–1023: an effect targeting an area, a PERSISTENT_AREA_AURA or an area aura).
+auraScripts["spell_dru_moonkin_form_passive_proc"] = {
+  checkProc: ({ ev }) => !!ev.spell && !recordOf(ev.spell.id)!.effects.some((e) => e.effect !== 0 && (isTargetingArea(e) || e.effect === 27 || AREA_AURA_EFFECTS.has(e.effect))),
+  casts: SCRIPT_CASTS.spell_dru_moonkin_form_passive_proc,
+};
+
+/** Languish 71023 (DRU l.92). */
+const LANGUISH = 71023;
+// 70723 Item - Druid T10 Balance 4P Bonus (spell_dru_t10_balance_4p_bonus, DRU l.154–181): OnEffectProc of effect 0 (DUMMY), the default
+// prevented: no damage → nothing; amount = CalculatePct(int32(damage), the effect's amount) / 71023's GetMaxTicks (int32); the proc target's
+// CastDelayedSpellWithPeriodicAmount(the holder, 71023, PERIODIC_DAMAGE, amount) (scripts/delayedPeriodic.ts, as Piercing Shots).
+auraScripts["spell_dru_t10_balance_4p_bonus"] = {
+  effectProc: {
+    0: (c) => {
+      if (!c.ev.damage || !c.ev.target) return "prevent";
+      const ticks = maxTicks(spellInfo(LANGUISH));
+      if (ticks <= 0) throw new Error("Languish 71023 has no ticks");
+      const amount = Math.trunc(pctOf(c.ev.damage, c.amount(0)) / ticks);
+      castDelayedWithPeriodicAmount(c.world, c.ev.target, c.holder, LANGUISH, amount, c.ev.at);
+      return "prevent";
+    },
+  },
+  prevents: [0],
+  casts: SCRIPT_CASTS.spell_dru_t10_balance_4p_bonus,
+};
+
+// -1079 Rip (spell_dru_rip, DRU l.865–899): DoEffectCalcAmount of effect 0 (PERIODIC_DAMAGE), for a player caster (Load), not recalculated:
+// + the combo points × the Idol of Feral Shadows 34241's effect 0, else the Idol of Worship 60774's (GetAuraEffect), + int32(CalculatePct(the
+// melee attack power, the combo points)) (the Feral Druid, 11 Dec 2026).
+const IDOLS_OF_RIP = [34241, 60774];
+auraScripts["spell_dru_rip"] = {
+  casts: SCRIPT_CASTS.spell_dru_rip,
+  calcAmount: {
+    0: (c) => {
+      if (c.caster.kind !== "player") return c.amount;
+      const cp = comboPointsOf(c.caster);
+      let amount = c.amount;
+      for (const idol of IDOLS_OF_RIP) {
+        const e = auraEffectsOf(c.caster).find((x) => x.spell === idol && x.i === 0);
+        if (e) { amount += cp * e.amount; break; }
+      }
+      return amount + Math.trunc(Math.fround(Math.fround(totalAttackPower(c.caster.sheet!) * cp) / 100));
+    },
+  },
+};
+
+// 52610 Savage Roar (spell_dru_savage_roar and spell_dru_savage_roar_aura, DRU l.934–978; RegisterSpellAndAuraScriptPair l.2137: both under
+// the spell script's name):
+// - OnCheckCast: SPELL_FAILED_ONLY_SHAPESHIFT outside cat form (the sheet's form 1);
+// - AfterEffectApply of effect 1 (DUMMY, HANDLE_REAL): the holder casts 62071 (+damage done) at itself, triggered, by this aura's caster;
+// - AfterEffectRemove of effect 1: RemoveAurasDueToSpell(62071) (every caster's).
+const SAVAGE_ROAR_BUFF = 62071;
+spellScripts.spell_dru_savage_roar = {
+  casts: SCRIPT_CASTS.spell_dru_savage_roar,
+  checkCast: (_world, caster) => caster.sheet?.form === 1 ? null : { refusal: "shapeshift", result: "SPELL_FAILED_ONLY_SHAPESHIFT" },
+};
+auraScripts.spell_dru_savage_roar = {
+  casts: SCRIPT_CASTS.spell_dru_savage_roar,
+  afterApply: { 1: (world, holder, aura, at) => { castTriggered(world, holder, holder, SAVAGE_ROAR_BUFF, at, { triggeredBy: aura.spell, originalCaster: aura.source }); } },
+  afterRemove: { 1: (world, holder, _aura, _mode, at) => {
+    for (const held of holder.auras.filter((a) => a.spell === SAVAGE_ROAR_BUFF)) removeAuraEntry(world, holder, held, "default", at);
+  } },
+};
+
+// -5217 Tiger's Fury (spell_dru_tiger_s_fury, DRU l.1118–1132): AfterHit: with King of the Jungle (GetAuraEffectOfRankedSpell 48492, effect 1)
+// the hit unit casts 51178 at itself with that amount as base point 0, triggered.
+const KING_OF_THE_JUNGLE = 48492, TIGERS_FURY_ENERGIZE = 51178;
+spellScripts.spell_dru_tiger_s_fury = {
+  casts: SCRIPT_CASTS.spell_dru_tiger_s_fury,
+  afterHit: (world, _caster, target, _spell, _ctx, at) => {
+    const king = auraEffectsOf(target).find((e) => e.i === 1 && firstRankOf(e.spell) === KING_OF_THE_JUNGLE);
+    if (king) castTriggered(world, target, target, TIGERS_FURY_ENERGIZE, at, { amounts: { 0: king.amount } });
+  },
+};
+
+// 5229 Enrage (spell_dru_enrage, DRU l.498–553): AfterEffectApply of effect 0 (PERIODIC_ENERGIZE, HANDLE_REAL): with King of the Jungle
+// (GetAuraEffectOfRankedSpell 48492, effect 0) the holder casts 51185 at itself with that amount as base point 0, triggered; with the T10
+// Feral 4P bonus 70726 it casts 70725. Then RecalculateBaseArmor: the bear form passive's armour (spell_dru_bear_form_passive's −48 / −59
+// while Enrage is held) is the sheet's, made again by held.ts (SCRIPT_HELD). AfterEffectRemove: 51185 and 70725 go.
+const ENRAGE_MOD_DAMAGE = 51185, ENRAGED_DEFENSE = 70725, T10_FERAL_4P = 70726;
+auraScripts.spell_dru_enrage = {
+  casts: SCRIPT_CASTS.spell_dru_enrage,
+  afterApply: {
+    0: (world, holder, _aura, at) => {
+      const king = auraEffectsOf(holder).find((e) => e.i === 0 && firstRankOf(e.spell) === KING_OF_THE_JUNGLE);
+      if (king) castTriggered(world, holder, holder, ENRAGE_MOD_DAMAGE, at, { amounts: { 0: king.amount } });
+      if (holds(holder, T10_FERAL_4P)) castTriggered(world, holder, holder, ENRAGED_DEFENSE, at);
+    },
+  },
+  afterRemove: {
+    0: (world, holder, _aura, _mode, at) => {
+      for (const held of holder.auras.filter((a) => a.spell === ENRAGE_MOD_DAMAGE || a.spell === ENRAGED_DEFENSE)) removeAuraEntry(world, holder, held, "default", at);
+    },
+  },
+};
+
+// 22842 Frenzied Regeneration (spell_dru_frenzied_regeneration, DRU l.1984–2014): OnEffectPeriodic of effect 0 (PERIODIC_DUMMY): a holder
+// whose power is rage and who has some: mod = min(rage, 100) (rage ×10); regen = CalculatePct(GetMaxHealth(), points × mod / 100.f) with
+// points = Effects[EFFECT_1].CalcValue(target): uint32(max health × that / 100) in float; she casts 22845 at herself with it as base point
+// 0, triggered, by this aura; then SetPower(POWER_RAGE, rage − mod).
+const FRENZIED_REGENERATION_HEAL = 22845;
+auraScripts.spell_dru_frenzied_regeneration = {
+  casts: SCRIPT_CASTS.spell_dru_frenzied_regeneration,
+  effectPeriodic: {
+    0: (c) => {
+      const target = c.holder;
+      if (casterState(target)?.powerType !== POWER.RAGE) return;
+      const rage = target.power ?? 0;
+      if (!rage) return;
+      const mod = Math.min(rage, 100);
+      const points = calcValue(target, { ...recordOf(c.spell)!, id: c.spell }, 1, unitRng(c.world, target));
+      const regen = Math.trunc(Math.fround(Math.fround(target.maxHp * Math.fround(Math.fround(points * mod) / 100)) / 100));
+      castTriggered(c.world, target, target, FRENZIED_REGENERATION_HEAL, c.at, { amounts: { 0: regen }, triggeredBy: c.spell });
+      target.power = rage - mod;
+    },
+  },
+};
+
+// 61336 Survival Instincts (spell_dru_survival_instincts and its aura, a pair, DRU l.1047–1092): CheckCast: out of a feral form (IsInFeralForm:
+// cat, bear, dire bear) SPELL_FAILED_ONLY_SHAPESHIFT. AfterEffectApply of effect 0 (DUMMY): the holder casts 50322 at herself with
+// CountPctFromMaxHealth(the effect's amount) as base point 0, triggered; AfterEffectRemove: 50322 goes.
+const SURVIVAL_INSTINCTS_HEALTH = 50322;
+const inFeralForm = (unit: Unit) => { const form = unit.sheet?.form ?? 0; return form === 1 || form === 5 || form === 8; };
+spellScripts.spell_dru_survival_instincts = {
+  casts: SCRIPT_CASTS.spell_dru_survival_instincts,
+  checkCast: (_world, caster) => inFeralForm(caster) ? null : { refusal: "shapeshift", result: "SPELL_FAILED_ONLY_SHAPESHIFT" },
+};
+auraScripts.spell_dru_survival_instincts = {
+  casts: SCRIPT_CASTS.spell_dru_survival_instincts,
+  afterApply: {
+    0: (world, holder, aura, at) => {
+      const amount = aura.amounts?.[0];
+      if (amount === undefined) throw new Error(`aura ${aura.spell}: no amount of effect 0`);
+      castTriggered(world, holder, holder, SURVIVAL_INSTINCTS_HEALTH, at, { amounts: { 0: pctOfMaxHealth(holder, amount) } });
+    },
+  },
+  afterRemove: {
+    0: (world, holder, _aura, _mode, at) => {
+      for (const held of holder.auras.filter((a) => a.spell === SURVIVAL_INSTINCTS_HEALTH)) removeAuraEntry(world, holder, held, "default", at);
+    },
+  },
+};
+
+// 62606 Savage Defense (spell_dru_savage_defense, DRU l.902–931): Load: absorbPct = Effects[EFFECT_0].CalcValue(GetCaster()) (the holder,
+// its own proc); CalculateAmount of effect 0 (SCHOOL_ABSORB): unlimited (−1); OnEffectAbsorb: CalculatePct(GetTotalAttackPowerValue(BASE),
+// absorbPct), a uint32, and SetAmount(0): the aura counts its amount from then on, so one absorb ends it (CalcAbsorbResist U l.2474–2482).
+auraScripts.spell_dru_savage_defense = {
+  casts: SCRIPT_CASTS.spell_dru_savage_defense,
+  calcAmount: { 0: () => -1 },
+  absorb: {
+    0: (c) => {
+      const absorbPct = calcValue(c.holder, { ...recordOf(c.spell)!, id: c.spell }, 0, unitRng(c.world, c.holder));
+      if (!c.holder.sheet) throw new Error(`aura ${c.spell}: its holder has no sheet`);
+      const absorb = Math.trunc(Math.fround(Math.fround(Math.fround(totalAttackPower(c.holder.sheet)) * absorbPct) / 100));
+      if (c.held) c.held.amounts = { ...(c.held.amounts ?? {}), 0: 0 };
+      return absorb;
+    },
+  },
+};
+
+// 50334 Berserk (spell_dru_berserk, DRU l.1239–1267): AfterCast, a player caster: Tiger's Fury's every rank goes from her
+// (RemoveAurasDueToSpell), and Mangle (Bear)'s cooldowns end (RemoveSpellCooldown; the list's sixth entry is 0).
+const TIGERS_FURY_RANKS = [5217, 6793, 9845, 9846, 50212, 50213], MANGLE_BEAR_RANKS = [33878, 33986, 33987, 48563, 48564];
+spellScripts.spell_dru_berserk = {
+  casts: SCRIPT_CASTS.spell_dru_berserk,
+  afterCast: (world, caster, _spell, _targets, at) => {
+    if (caster.kind !== "player") return;
+    for (const held of caster.auras.filter((a) => TIGERS_FURY_RANKS.includes(a.spell))) removeAuraEntry(world, caster, held, "default", at);
+    const state = casterState(caster);
+    if (state) for (const id of MANGLE_BEAR_RANKS) delete state.cooldowns[id];
+  },
+};
+
+// -17002 Feral Swiftness, and Cat Form 5487 … (spell_dru_feral_swiftness, DRU l.209–231; on -17002, 5487 and 9634): AfterEffectApply of effect 0
+// (any aura, HANDLE_REAL): a player holder with the talent's rank 1 17002 casts 24867 at itself, with rank 2 24866 casts 24864, triggered, by
+// the aura's caster; AfterEffectRemove: both passives go. On the talent itself and the bear forms; a sheet's passive auras are applied whole by
+// the sheet: the cast passive is the sheet's (specs.ts SCRIPT_TRIGGERS), and this hook a check only.
+const FERAL_SWIFTNESS = [[17002, 24867], [24866, 24864]] as const;
+auraScripts.spell_dru_feral_swiftness = {
+  casts: SCRIPT_CASTS.spell_dru_feral_swiftness,
+  afterApply: { 0: (world, holder, aura, at) => {
+    if (holder.kind !== "player") return;
+    const rank = FERAL_SWIFTNESS.find(([talent]) => holds(holder, talent));
+    if (rank) castTriggered(world, holder, holder, rank[1], at, { triggeredBy: aura.spell, originalCaster: aura.source });
+  } },
+  afterRemove: { 0: (world, holder, _aura, _mode, at) => {
+    for (const held of holder.auras.filter((a) => a.spell === 24867 || a.spell === 24864)) removeAuraEntry(world, holder, held, "default", at);
+  } },
+};
+
+// -16972 Predatory Strikes (spell_dru_predatory_strikes, DRU l.814–829): After apply and remove, UpdateAttackPowerAndDamage; the sheet reads
+// its dummy effects in the attack power (sheet.ts: SpellIconID 1563), so no hook.
+auraScripts.spell_dru_predatory_strikes = { casts: SCRIPT_CASTS.spell_dru_predatory_strikes };
+
+// 1178 Bear Form (Passive), 9635 Dire Bear Form (Passive) (spell_dru_bear_form_passive, DRU l.112–151): DoEffectCalcAmount of effect 0
+// (MOD_BASE_RESISTANCE_PCT): −48 / −59 while Enrage 5229 is held without the T10 Feral 4P bonus. A sheet passive: sheet.ts takes it off with
+// Enrage in the held input (held.ts SCRIPT_HELD), so no hook.
+auraScripts.spell_dru_bear_form_passive = { casts: SCRIPT_CASTS.spell_dru_bear_form_passive };
+
+// 54815 Glyph of Shred (spell_dru_glyph_of_shred, DRU l.1791–1835): OnEffectProc of effect 0 (DUMMY), PreventDefaultAction: the action
+// target's PERIODIC_DAMAGE of the druid family with flag [0] 0x00800000 (Rip) from the actor: countMin its max duration, countMax the spell's
+// max duration + 3 × the glyph's amount s (+ 4 s with the Glyph of Rip 54818, + 4 s with the T7 bonus 60141); below it the duration + the
+// amount s and the max duration countMin + the amount s.
+const GLYPH_OF_RIP = 54818, RIP_T7_BONUS = 60141;
+auraScripts.spell_dru_glyph_of_shred = {
+  casts: SCRIPT_CASTS.spell_dru_glyph_of_shred,
+  prevents: [0],
+  effectProc: {
+    0: (c) => {
+      const caster = c.ev.actor, target = c.ev.target;
+      if (!target) return;
+      const rip = target.auras.find((a) => a.source === caster.id && recordOf(a.spell)?.family === 7 && (recordOf(a.spell)!.familyFlags[0] & 0x00800000) !== 0
+        && recordOf(a.spell)!.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.PERIODIC_DAMAGE));
+      if (!rip) return;
+      if (rip.max === undefined) throw new Error(`aura ${rip.spell} on ${target.name}: not a runner aura (no maximum duration)`);
+      const amount = c.amount(0);
+      const countMin = rip.max;
+      let countMax = spellInfo(rip.spell).cast.duration + 3 * amount * 1000;
+      if (holds(caster, GLYPH_OF_RIP)) countMax += 4000;
+      if (holds(caster, RIP_T7_BONUS)) countMax += 4000;
+      if (countMin < countMax) {
+        rip.until += amount * 1000;
+        rip.max = countMin + amount * 1000;
+      }
+    },
+  },
+};
+
+// 24932 Leader of the Pack (spell_dru_leader_of_the_pack, DRU l.1414–1453): OnEffectProc of effect 1 (DUMMY), PreventDefaultAction: with an
+// amount above 0 (Improved Leader of the Pack's) and no cooldown of 34299 on a player holder (HasSpellCooldown), the holder casts 34299 at
+// itself with CountPctFromMaxHealth(the amount) as base point 0, triggered; a player's 6 s cooldown of 34299 (AddSpellCooldown); for its
+// own aura (the caster the holder) also 68285 with CalculatePct(its maximum mana, 2 × the amount): EffectEnergize gives a cat nothing (her
+// power type is energy, HasActivePowerType P l.2780–2786).
+const LOTP_HEAL = 34299, LOTP_MANA = 68285;
+const lotpCooldown = new WeakMap<Unit, number>();
+auraScripts.spell_dru_leader_of_the_pack = {
+  casts: SCRIPT_CASTS.spell_dru_leader_of_the_pack,
+  prevents: [1],
+  effectProc: {
+    1: (c) => {
+      const holder = c.holder, amount = c.amount(1), at = c.ev.at;
+      if (amount <= 0) return;
+      if (holder.kind === "player" && (lotpCooldown.get(holder) ?? -Infinity) > at) return;
+      castTriggered(c.world, holder, holder, LOTP_HEAL, at, { amounts: { 0: pctOfMaxHealth(holder, amount) }, triggeredBy: c.spell });
+      if (holder.kind === "player") lotpCooldown.set(holder, at + 6000);
+      if ((c.held?.source ?? holder.id) === holder.id)
+        castTriggered(c.world, holder, holder, LOTP_MANA, at, { amounts: { 0: pctOf(holder.sheet?.maxMana ?? 0, amount * 2) }, triggeredBy: c.spell });
+    },
+  },
 };

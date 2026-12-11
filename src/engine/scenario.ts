@@ -15,8 +15,8 @@ import { enableCaster, spellRunner } from "./spells/runner.ts";
 // After the runner (areaAura.ts's kill hook first): the raid buff system wraps it (raidBuffs.ts unitDied).
 import { initRaidBuffs, raidBuffs } from "./raidBuffs.ts";
 import { HUMAN_SPECS, KITS } from "./character/specs.ts";
-import { casterDecider, casterOffGcdDecider, enableCasters } from "./casters.ts";
-import { enableAdvisor } from "./advice.ts";
+import { casterDecider, casterOffGcdDecider, enableCasters, enableCompanion } from "./casters.ts";
+import { clientCastAdvice, enableAdvisor } from "./advice.ts";
 import { coach } from "./coach.ts";
 import type { ResolvedRotation } from "./rotation.ts";
 import { raidOf } from "./raid.ts";
@@ -91,9 +91,13 @@ const starter: System = (world) => {
  * S5a3) map after the runner, as an aura's UpdateTargetMap runs in its owner's update. The pets' AI (petAI.ts, S8a2 Task 6) after the
  * runner: an owner's cast sends his pet at once (OwnerAttacked); without pets it does nothing. The combo trainer's coach (coach.ts, T1)
  * last: it reads the world as the step leaves it, the world the HUD draws.
+ * The runner's advise (advice.ts clientCastAdvice, T2) puts the combo trainer's advice into the stream with each client cast.
+ * `coach: false` (tests only) leaves out the coach and the advise: the run is the same (purity).
  */
-export const systemsFor = (module: BossModule): readonly System[] =>
-  [starter, director, threatUpdates, ...module.systems.ai, bots, spellRunner(casterDecider, casterOffGcdDecider), petAI, raidBuffs, ...module.systems.effects, expireAuras, movementWith(module.room.ground), coach];
+export const systemsFor = (module: BossModule, opts: { coach?: boolean } = {}): readonly System[] => {
+  const coached = opts.coach !== false;
+  return [starter, director, threatUpdates, ...module.systems.ai, bots, spellRunner(casterDecider, casterOffGcdDecider, coached ? clientCastAdvice : undefined), petAI, raidBuffs, ...module.systems.effects, expireAuras, movementWith(module.room.ground), ...(coached ? [coach] : [])];
+};
 
 export function buildScenario(options: ScenarioOptions): { world: World; systems: readonly System[] } {
   const world = createWorld({ seed: options.seed, difficulty: options.difficulty });
@@ -154,7 +158,11 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
       // KITS: S2 builds the Blood Death Knight, S1 the Fire Mage, S3 the Restoration Druid), or whose human HUD is not built (specs.ts
       // HUMAN_SPECS), plays without spells: it moves, and nothing else.
       // His rotation goes to the combo trainer's advisor (advice.ts), never to ai.rotation (the runner would cast it).
-      if (KITS[`${unit.cls}:${unit.role}`] && HUMAN_SPECS.has(`${unit.cls}:${unit.role}`)) { enableCaster(unit, world.time, world); enableAdvisor(world, unit, options.rotations); }
+      if (KITS[`${unit.cls}:${unit.role}`] && HUMAN_SPECS.has(`${unit.cls}:${unit.role}`)) {
+        enableCaster(unit, world.time, world);
+        enableCompanion(world, unit);
+        enableAdvisor(world, unit, options.rotations);
+      }
     }
   }
   // The spell runner's bots (casters.ts): after the human's slot is known, which enableCasters skips.

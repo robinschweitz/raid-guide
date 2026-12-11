@@ -64,12 +64,12 @@ export function runesState(state: RuneState, at: number): number {
  * (P l.2019–2020: SetPower(power, curValue, true, true) at the 2 s tick). A negative value (a uint32 in AzerothCore, which
  * ModifyPower never passes, l.10849–10853) is an error.
  */
-export function setRunicPower(world: World, unit: Unit, value: number, withPowerUpdate = true, fromRegenerate = false): void {
-  if (!(value >= 0) || !Number.isInteger(value)) throw new Error(`${unit.name}: runic power ${value} is not a uint32`);
+export function setRunicPower(world: World, unit: Unit, value: number, withPowerUpdate = true, fromRegenerate = false, power: number = POWER.RUNIC_POWER): void {
+  if (!(value >= 0) || !Number.isInteger(value)) throw new Error(`${unit.name}: power ${power} at ${value} is not a uint32`);
   if (!fromRegenerate && (unit.power ?? 0) === value) return;
   const v = Math.min(value, unit.maxPower ?? 0);
   unit.power = v;
-  if (withPowerUpdate) emit(world, { e: "powerUpdate", unit: unit.id, power: POWER.RUNIC_POWER, value: v });
+  if (withPowerUpdate) emit(world, { e: "powerUpdate", unit: unit.id, power, value: v });
 }
 
 /**
@@ -77,12 +77,12 @@ export function setRunicPower(world: World, unit: Unit, value: number, withPower
  * maximum already a gain sets nothing (l.10862); the value through SetPower with its SMSG_POWER_UPDATE unless
  * `withPowerUpdate` is false.
  */
-export function modifyRunicPower(world: World, unit: Unit, delta: number, withPowerUpdate = true): void {
+export function modifyRunicPower(world: World, unit: Unit, delta: number, withPowerUpdate = true, power: number = POWER.RUNIC_POWER): void {
   if (delta === 0) return;
   const current = unit.power ?? 0, max = unit.maxPower ?? 0, value = current + delta;
-  if (value <= 0) setRunicPower(world, unit, 0, withPowerUpdate);
-  else if (value < max) setRunicPower(world, unit, value, withPowerUpdate);
-  else if (current !== max) setRunicPower(world, unit, max, withPowerUpdate);
+  if (value <= 0) setRunicPower(world, unit, 0, withPowerUpdate, false, power);
+  else if (value < max) setRunicPower(world, unit, value, withPowerUpdate, false, power);
+  else if (current !== max) setRunicPower(world, unit, max, withPowerUpdate, false, power);
 }
 
 /**
@@ -319,16 +319,18 @@ export function exitCombat(state: RuneState, at: number): void {
  * - the value through SetPower(power, curValue, true, true) (l.2019–2020; at the tick m_regenTimerCount is 2 000), so its
  *   SMSG_POWER_UPDATE goes out even when the value did not change (setRunicPower's fromRegenerate).
  */
-export function regenRunicPower(world: World, unit: Unit, state: CasterState, at: number): void {
+export function regenRunicPower(world: World, unit: Unit, state: CasterState, at: number, power: number = POWER.RUNIC_POWER): void {
   const max = unit.maxPower ?? 0;
   if (!max) return;
   const auras = auraEffectsOf(unit);
-  if (auras.some((e) => e.aura === PREVENT_REGENERATE_POWER && e.misc === POWER.RUNIC_POWER + 1)) return;
+  if (auras.some((e) => e.aura === PREVENT_REGENERATE_POWER && e.misc === power + 1)) return;
   const inCombat = inCombatAt(world, at);
   let add = 0;
-  if (!inCombat && !auras.some((e) => e.aura === INTERRUPT_REGEN)) add = f(-30 * RP_LOSS);
-  add = f(add * auraProductF(unit, MOD_POWER_REGEN_PERCENT, (e) => e.misc === POWER.RUNIC_POWER));
-  if (inCombat) add = f(add + f(f(auraSum(unit, MOD_POWER_REGEN, (e) => e.misc === POWER.RUNIC_POWER) * 2000) / 5000));
+  // Rage (P l.1932–1939): −20 × RATE_POWER_RAGE_LOSS (1) out of combat; runic power −30 (l.1951–1957).
+  if (!inCombat && !auras.some((e) => e.aura === INTERRUPT_REGEN)) add = f((power === POWER.RAGE ? -20 : -30) * RP_LOSS);
+  add = f(add * auraProductF(unit, MOD_POWER_REGEN_PERCENT, (e) => e.misc === power));
+  // MOD_POWER_REGEN: rage's always, runic power's in combat only (l.1972–1974: "Butchery requires combat").
+  if (inCombat || power !== POWER.RUNIC_POWER) add = f(add + f(f(auraSum(unit, MOD_POWER_REGEN, (e) => e.misc === power) * 2000) / 5000));
   const current = unit.power ?? 0;
   if (add < 0 ? current === 0 : add > 0 ? current === max : true) return;
   add = f(add + state.powerFraction);
@@ -339,5 +341,5 @@ export function regenRunicPower(world: World, unit: Unit, state: CasterState, at
     else { value = 0; state.powerFraction = 0; }
   } else if (current + whole >= max) { value = max; state.powerFraction = 0; }
   else { value = current + whole; state.powerFraction = f(add - whole); }
-  setRunicPower(world, unit, value, true, true);
+  setRunicPower(world, unit, value, true, true, power);
 }

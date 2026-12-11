@@ -99,6 +99,14 @@ export class Adapter {
         if (object?.position) object.position.facing = event.facing;
         break;
       }
+      case "teleport": {
+        // A near teleport puts the unit at its new place at once (the controlled one's Mover follows it in main.ts).
+        const object = this.#objects.get(event.unit);
+        if (!object?.position || event.unit === this.controlled) break;
+        object.path = undefined;
+        object.position = { x: event.pos.x, y: event.pos.y, z: event.z ?? this.ground(event.pos.x, event.pos.y), facing: event.facing };
+        break;
+      }
       case "death": {
         const object = this.#objects.get(event.unit);
         if (object) object.path = undefined;

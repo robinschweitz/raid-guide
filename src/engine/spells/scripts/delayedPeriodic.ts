@@ -10,7 +10,7 @@ import { casterState } from "../state.ts";
 const MUNCHING_DELAY = 400;
 
 /**
- * `target`'s CastDelayedSpellWithPeriodicAmount(actor, spell, SPELL_AURA_PERIODIC_DAMAGE, amount) with effect index 0, at the proc's exact
+ * `target`'s CastDelayedSpellWithPeriodicAmount(actor, spell, `auraType` (PERIODIC_DAMAGE, or PERIODIC_HEAL for the Shaman T10 4P), amount) with effect index 0, at the proc's exact
  * ms. Its loop over the target's PERIODIC_DAMAGE effects (in the order applied, U l.15938–15947) stops at the actor's `spell` effect 0 with
  * total ticks, which adds its unticked rest now: GetOldAmount × max(total − ticks done, 0) / total in int32 (l.15945; the old amount is
  * the base points times the stacks, SetOldAmount SAE l.553). Without one the loop ends on the last effect it saw, which becomes the cast's
@@ -21,11 +21,11 @@ const MUNCHING_DELAY = 400;
  * triggering aura entry again when it runs (runner.ts, U l.15907–15917). The extra trigger flags (Ignite's TRIGGERED_DONT_ENTER_COMBAT)
  * change nothing the runner builds.
  */
-export function castDelayedWithPeriodicAmount(world: World, target: Unit, actor: Unit, spell: number, amount: number, at: number): void {
+export function castDelayedWithPeriodicAmount(world: World, target: Unit, actor: Unit, spell: number, amount: number, at: number, auraType: number = AURA.PERIODIC_DAMAGE): void {
   let trigger: Aura | null = null, triggerEffect = 0;
   search: for (const a of target.auras)
     for (const p of [a.periodic, ...(a.periodicAlso ?? [])]) {
-      if (!p || (p.kind ?? AURA.PERIODIC_DAMAGE) !== AURA.PERIODIC_DAMAGE) continue;
+      if (!p || (p.kind ?? AURA.PERIODIC_DAMAGE) !== auraType) continue;
       trigger = a;
       triggerEffect = p.effect;
       if (a.spell !== spell || a.source !== actor.id || p.effect !== 0 || !p.total) continue;

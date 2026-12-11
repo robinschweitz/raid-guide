@@ -8,7 +8,7 @@ import type { ClientLocale } from "../locale/ClientLocale.ts";
 import type { Strings } from "./GlobalStrings.ts";
 
 /** `slot` and `cls`: the human's character, by the playbook's slot and the engine's class key (scenario.ts controlledClass). */
-export interface StartChoice { boss: string; mode: "play" | "watch"; slot: string; cls: string; difficulty: "10n" | "10h"; start: string; locale: ClientLocale }
+export interface StartChoice { boss: string; mode: "play" | "watch"; slot: string; cls: string; difficulty: "10n" | "10h"; start: string; locale: ClientLocale; standIn?: string }
 
 export interface StartCharacter {
   slot: string;
@@ -25,6 +25,13 @@ export interface StartCharacter {
   role: string;
   color: string;
   playable: boolean;
+  /**
+   * The raid member the character replaces when the raid holds none of its class and role (raid.ts standInOf [Fable, 11 Dec 2026]): his
+   * name and his class's localized name, shown on the button; absent when the character takes its own member.
+   */
+  replaces?: { name: string; className: string };
+  /** The raid role the run's address carries for a stand-in (role=). */
+  raidRole: string;
 }
 
 export interface StartPageData {
@@ -46,8 +53,8 @@ export interface StartPageData {
 
 /** Our own labels (enGB and deDE). */
 const OWN: Record<ClientLocale, Record<string, string>> = {
-  enGB: { title: "Raid training", play: "Play", watch: "Watch (bots only)", startPoint: "Start point", boss: "Boss", pull: "Pull", soon: "soon", tactics: "Edit tactics" },
-  deDE: { title: "Raidtraining", play: "Spielen", watch: "Zuschauen (nur Bots)", startPoint: "Startpunkt", boss: "Boss", pull: "Pull", soon: "bald", tactics: "Taktik bearbeiten" },
+  enGB: { title: "Raid training", play: "Play", watch: "Watch (bots only)", startPoint: "Start point", boss: "Boss", pull: "Pull", soon: "soon", tactics: "Edit tactics", replaces: "replaces" },
+  deDE: { title: "Raidtraining", play: "Spielen", watch: "Zuschauen (nur Bots)", startPoint: "Startpunkt", boss: "Boss", pull: "Pull", soon: "bald", tactics: "Taktik bearbeiten", replaces: "ersetzt" },
 };
 
 const CSS = `
@@ -76,13 +83,13 @@ export function showStartPage(root: HTMLElement, data: StartPageData): Promise<S
   const own = OWN[data.locale];
   // GlobalStrings' text; a missing one is an error, never its key (decision 10).
   const g = (key: string) => { const text = data.strings.get(key); if (text === undefined) throw new Error(`GlobalStrings has no ${key}`); return text; };
-  const slot = data.initial.slot ?? "mt";
-  const first = data.characters.find((c) => c.slot === slot && (data.initial.cls === undefined || c.cls === data.initial.cls));
-  if (!first) throw new Error(`the start page has no character for slot ${slot}${data.initial.cls ? ` and class ${data.initial.cls}` : ""}`);
+  const first = data.characters.find((c) => c.playable && (data.initial.slot === undefined || c.slot === data.initial.slot) && (data.initial.cls === undefined || c.cls === data.initial.cls));
+  const canPlay = data.characters.some(c => c.playable);
+  if (!first && canPlay) throw new Error(`no playable character for slot ${data.initial.slot} and class ${data.initial.cls}`);
   const choice: StartChoice = {
     boss: data.boss,
-    mode: data.initial.mode ?? "play", slot, cls: first.cls, difficulty: data.initial.difficulty ?? "10n",
-    start: data.initial.start ?? "pull", locale: data.locale,
+    mode: canPlay ? data.initial.mode ?? "play" : "watch", slot: first?.slot ?? "", cls: first?.cls ?? "", difficulty: data.initial.difficulty ?? "10n",
+    start: data.initial.start ?? "pull", locale: data.locale, ...(first?.replaces ? { standIn: first.raidRole } : {}),
   };
   const style = document.createElement("style");
   style.textContent = CSS;
@@ -118,12 +125,17 @@ export function showStartPage(root: HTMLElement, data: StartPageData): Promise<S
       const boss = section(own.boss!);
       for (const b of data.bosses) button(boss, b.name, b.id === data.boss, () => { if (b.id !== data.boss) { page.remove(); style.remove(); resolve({ ...choice, boss: b.id }); } });
       const mode = section(g("MODE"));
-      button(mode, own.play!, choice.mode === "play", () => { choice.mode = "play"; });
+      button(mode, own.play!, choice.mode === "play", () => { choice.mode = "play"; }, undefined, undefined, !canPlay);
       button(mode, own.watch!, choice.mode === "watch", () => { choice.mode = "watch"; });
       if (choice.mode === "play") {
         const characters = section(`${g("CHARACTER")} · ${g("ROLE")}`);
-        for (const c of data.characters)
-          button(characters, `${c.spec} – ${c.className}`, choice.slot === c.slot && choice.cls === c.cls, () => { choice.slot = c.slot; choice.cls = c.cls; }, c.playable ? c.role : `${c.role} (${own.soon})`, c.icon, !c.playable);
+        for (const c of data.characters) {
+          const note = !c.playable ? `${c.role} (${own.soon})` : c.replaces ? `${c.role} · ${own.replaces} ${c.replaces.name} (${c.replaces.className})` : c.role;
+          button(characters, `${c.spec} – ${c.className}`, choice.slot === c.slot && choice.cls === c.cls, () => {
+            choice.slot = c.slot; choice.cls = c.cls;
+            if (c.replaces) choice.standIn = c.raidRole; else delete choice.standIn;
+          }, note, c.icon, !c.playable);
+        }
       }
       const difficulty = section(g("RAID_DIFFICULTY"));
       button(difficulty, g("RAID_DIFFICULTY1"), choice.difficulty === "10n", () => { choice.difficulty = "10n"; });

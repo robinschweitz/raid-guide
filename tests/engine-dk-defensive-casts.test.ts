@@ -52,8 +52,10 @@ test("Icebound Fortitude without its runic power is not requested (castable.ts d
 
 test("a runner unit whose kit lacks its class defensive is an error", () => {
   const { world, dk } = dkLab(() => null, { enable: true });
-  // A warrior tank has no kit (the paladin's took Divine Protection 498 in S6a Task 10).
+  // A Fury Warrior's kit has no Last Stand (the paladin's took Divine Protection 498 in S6a Task 10; the Protection Warrior's has it since
+  // 11 Dec 2026).
   dk.cls = "warrior";
+  dk.role = "melee";
   assert.throws(() => useDefensive(world, dk), /lacks its class defensive 12975/);
 });
 

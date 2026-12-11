@@ -6,7 +6,7 @@ import { MODULE_DAMAGE } from "./bosses/casts.ts";
 import { emit, inWorld } from "./world.ts";
 import { attackHooks, charmTables, damageHooks, deathHooks } from "./hooks.ts";
 import { auraHooks, auraScripts, castHooks, inScript, requireScript, takenHooks, type HitOpts, type RemoveMode } from "./spells/hooks.ts";
-import { AURA_EFFECTS, ATTR, auraLinksOf, removeLinksOf, isProviderDebuff, moduleSpellInfo, recordHasAttr, recordOf, scriptNamesOf, type EffectData, type SpellRecord } from "./spells/data.ts";
+import { AURA_EFFECTS, ATTR, auraLinksOf, removeLinksOf, isAbsentSpell, isProviderDebuff, moduleSpellInfo, recordHasAttr, recordOf, scriptNamesOf, type EffectData, type SpellRecord } from "./spells/data.ts";
 import { addPct, appliedEffects, AURA, auraKey, heldAmount, holdsConfuseOrBreakableStun } from "./spells/mods.ts";
 import { casterState } from "./spells/state.ts";
 import { removeRunesByAura } from "./spells/runes.ts";
@@ -185,7 +185,42 @@ export function addThreat(creature: Unit, unit: Unit, amount: number, opts: { ig
     if (suppress !== suppressed) setSuppressed(creature, unit.id, suppress);
     if (suppress) { creature.threat[unit.id] ??= 0; return; }
   }
-  creature.threat[unit.id] = f(f(creature.threat[unit.id] ?? 0) + value);
+  // ThreatReference::AddThreat (TM l.51–55): never below 0 (Feint's negative threat, the rogues, 11 Dec 2026).
+  creature.threat[unit.id] = Math.max(f(f(creature.threat[unit.id] ?? 0) + value), 0);
+}
+
+/**
+ * ThreatReference::GetThreat (ThreatManager.h l.274): max(_baseAmount + _tempModifier, 0) of the creature's reference to `id` (absent off the
+ * list: 0, ThreatManager::GetThreat's none).
+ */
+export function threatValue(creature: Unit, id: number): number {
+  const base = creature.threat[id];
+  if (base === undefined) return 0;
+  const temp = creature.threatTemp?.[id];
+  return temp ? Math.max(Math.fround(base + temp), 0) : base;
+}
+
+/** SPELL_AURA_MOD_TOTAL_THREAT (SAD l.166). */
+export const MOD_TOTAL_THREAT = 103;
+
+/**
+ * ThreatManager::UpdateMyTempModifiers (TM l.815–834) of `unit`, as HandleAuraModTotalThreat calls it for its caster (SAE l.3588–3602: a
+ * living player holder, a living caster): the sum of the unit's MOD_TOTAL_THREAT amounts (without `leaving`, an aura already unregistered at
+ * its removal) becomes the temporary modifier of every reference of the unit on the creatures' lists (_threatenedByMe); a later reference
+ * starts at 0 (ThreatReference's constructor, ThreatManager.h l.296).
+ */
+export function updateMyTempModifiers(world: World, unit: Unit, leaving?: Aura): void {
+  let mod = 0;
+  for (const aura of unit.auras) {
+    if (aura === leaving) continue;
+    const record = recordOf(aura.spell);
+    if (!record) continue;
+    for (const e of appliedEffects(unit, aura, record)) if (e.aura === MOD_TOTAL_THREAT) mod += aura.amounts?.[e.i] ?? 0;
+  }
+  for (const creature of inWorld(world)) {
+    if (creature.threat[unit.id] === undefined) continue;
+    (creature.threatTemp ??= [])[unit.id] = mod;
+  }
 }
 
 /**
@@ -309,8 +344,8 @@ function threatRefs(world: World, creature: Unit): ThreatRef[] {
   }
   const refs: ThreatRef[] = [];
   for (let id = 0; id < creature.threat.length; id++) {
-    const threat = creature.threat[id];
-    if (threat === undefined || !available(world, creature, id)) continue;
+    if (creature.threat[id] === undefined || !available(world, creature, id)) continue;
+    const threat = threatValue(creature, id);
     refs.push({ id, online: creature.threatSuppressed?.includes(id) ? ONLINE_STATE_SUPPRESSED : ONLINE_STATE_ONLINE, taunt: taunts.get(id) ?? TAUNT_STATE_NONE, threat });
   }
   return refs.sort((a, b) => (lowerThan(b, a, 1) ? -1 : lowerThan(a, b, 1) ? 1 : a.id - b.id));
@@ -497,6 +532,8 @@ export function applyDamage(world: World, source: Unit, unit: Unit, spell: numbe
   const hook = world.boss === undefined ? undefined : damageHooks[world.boss];
   if (hook) landed = Math.max(0, Math.round(hook(world, source, unit, landed, extra, spell)));
   const dealt = Math.min(unit.hp, landed);
+  // A rage user's rage from the damage taken (U l.1146–1151, l.1291–1297; spells/rage.ts through the hook the runner sets).
+  takenHooks.rage?.(world, source, unit, landed, extra.absorbed ?? 0);
   // A unit that keeps its health (the training dummy) logs the hit, as AzerothCore's combat log does, and loses nothing.
   if (!unit.keepsHealth) unit.hp -= dealt;
   emit(world, { e: "damage", source: source.id, unit: unit.id, spell, amount: dealt, ...extra });
@@ -610,6 +647,9 @@ export function kill(world: World, unit: Unit, killer?: Unit): void {
   if (killer) castHooks.procKill?.(world, killer, unit, world.time);
   // Player::setDeathState removes the player's pet first (RemovePet P l.1103), before Unit::setDeathState below (S8a2 pet.ts).
   if (unit.kind === "player" && unit.pet !== undefined) removePet(world, unit, world.time);
+  // Player::setDeathState keeps the self-resurrection spell before the auras go (P l.1104–1112, l.1133–1134; spells/selfRes.ts).
+  const selfRes = castHooks.selfResAtDeath?.(unit);
+  if (selfRes !== undefined) unit.selfRes = selfRes;
   unit.alive = false;
   unit.hp = 0;
   unit.move = { kind: "none" };
@@ -656,7 +696,7 @@ export function kill(world: World, unit: Unit, killer?: Unit): void {
 export function taunt(world: World, caster: Unit, creature: Unit, spell: number): boolean {
   // A creature immune to taunts ignores it (ApplySpellImmune IMMUNITY_STATE SPELL_AURA_MOD_TAUNT).
   if (creature.tauntImmune) return false;
-  const top = Math.max(0, ...creature.threat.filter((v) => v !== undefined));
+  const top = Math.max(0, ...creature.threat.flatMap((v, id) => (v === undefined ? [] : [threatValue(creature, id)])));
   creature.threat[caster.id] = top + 1;
   // A taunting reference is never suppressed (ShouldBeSuppressed TM l.125–126); its threat is added (AddThreat l.477–484).
   if (creature.threatSuppressed?.includes(caster.id)) setSuppressed(creature, caster.id, false);
@@ -757,6 +797,11 @@ export function removeAuraEntry(world: World, unit: Unit, aura: Aura, mode: Remo
       if (unit.alive) unit.hp = unit.hp > amount ? unit.hp - amount : 1;
       unit.maxHp -= amount;
     }
+    // HandleAuraModTotalThreat's removal (SAE l.3588–3602; Fade 586): a living player holder's living caster updates its references.
+    if (record?.effects.some((x) => x.i === i && AURA_EFFECTS.has(x.effect) && x.aura === MOD_TOTAL_THREAT) && unit.alive && unit.kind === "player") {
+      const caster = world.units[aura.source];
+      if (caster?.alive) updateMyTempModifiers(world, caster, aura);
+    }
     // HandleAuraConvertRune's removal (SAE l.5828–5829): Player::RemoveRunesByAuraEffect (P l.13759–13769) for a unit with runes.
     const runes = casterState(unit)?.runes;
     if (runes && record?.effects.some((x) => x.i === i && AURA_EFFECTS.has(x.effect) && x.aura === AURA.CONVERT_RUNE)) removeRunesByAura(world, unit, runes, auraKey(unit.id, aura));
@@ -797,7 +842,8 @@ export function removeAuraEntry(world: World, unit: Unit, aura: Aura, mode: Remo
  * carry with its duration is an error: the rule cannot be told.
  */
 function cleanupTriggered(world: World, unit: Unit, aura: Aura, record: SpellRecord, e: EffectData, at: number): void {
-  if (!e.trigger) return;
+  // No trigger, or one neither Spell.dbc nor spell_dbc has (GetSpellInfo null, l.1352–1354: Lightning Shield 49281's 26545): nothing.
+  if (!e.trigger || isAbsentSpell(e.trigger)) return;
   const trigger = recordOf(e.trigger);
   if (!trigger?.cast) throw new Error(`aura ${aura.spell} effect ${e.i}: its trigger spell ${e.trigger}'s duration is not in characters.json (CleanupTriggeredSpells, SAE l.1346–1366)`);
   if (trigger.cast.duration !== -1) return;

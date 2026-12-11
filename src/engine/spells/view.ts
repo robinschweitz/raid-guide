@@ -47,6 +47,10 @@ export interface CasterView {
   runes: { base: RuneType; type: RuneType; remains: number }[] | null;
   /** Runic power × 10 (UNIT_FIELD_POWER7) and its maximum; 0 for others. */
   runicPower: number; maxRunicPower: number;
+  /** A warrior's rage × 10 (UNIT_FIELD_POWER2) and its maximum; absent for others. */
+  rage?: number; maxRage?: number;
+  /** A rogue's energy (UNIT_FIELD_POWER4), its maximum and her combo points on her target (SMSG_UPDATE_COMBO_POINTS); absent for others. */
+  energy?: number; maxEnergy?: number; combo?: number;
   casting: { spell: number; target: number; ends: number } | null;
   missiles: { spell: number; target: number; lands: number }[];
   queued: { spell: number; target: number; at: number }[];
@@ -104,6 +108,8 @@ function casterPart(unit: Unit, state: NonNullable<ReturnType<typeof casterState
     at, unit: unit.id, hp: (unit.hp / unit.maxHp) * 100, buffs, cooldowns: left(state.cooldowns), gcd: left(state.gcd),
     mana: state.powerType === POWER.MANA ? unit.power ?? 0 : 0, maxMana: state.powerType === POWER.MANA ? unit.maxPower ?? 0 : 0,
     runicPower: state.powerType === POWER.RUNIC_POWER ? unit.power ?? 0 : 0, maxRunicPower: state.powerType === POWER.RUNIC_POWER ? unit.maxPower ?? 0 : 0,
+    ...(state.powerType === POWER.RAGE ? { rage: unit.power ?? 0, maxRage: unit.maxPower ?? 0 } : {}),
+    ...(state.powerType === POWER.ENERGY ? { energy: unit.power ?? 0, maxEnergy: unit.maxPower ?? 0, combo: state.combo?.points ?? 0 } : {}),
     runes: state.runes ? state.runes.runes.map((r) => ({ base: r.base, type: r.type, remains: Math.max(0, r.readyAt - at) })) : null,
     moving: isMoving(unit),
     casting: state.casting ? { spell: state.casting.spell, target: state.casting.target, ends: state.casting.ends } : null,

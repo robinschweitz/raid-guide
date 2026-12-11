@@ -659,7 +659,13 @@ export class UnitRenderer {
       gl.bindTexture(gl.TEXTURE_2D, this.#boneTexture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, Math.max(1, model.skeleton.bones.length * 4), 1, 0, gl.RGBA, gl.FLOAT, bones.length ? bones : new Float32Array(4));
       this.#uploaded = undefined;
-      const facing = (moving ? pathFacing(path, now) : undefined) ?? object.position?.facing ?? 0;
+      let facing = (moving ? pathFacing(path, now) : undefined) ?? object.position?.facing ?? 0;
+      // Align the walk cycle with the step, using the same lateral axis as Mover. Backpedalling
+      // already animates in reverse. This is a draw transform only; aiming and camera yaw stay put.
+      if (!moving && !seated && (flags & MOVE.strafe) && (wanted === ANIMATION.run || wanted === ANIMATION.walk || wanted === ANIMATION.walkBackwards)) {
+        const left = Number(Boolean(flags & 0x4)) - Number(Boolean(flags & 0x8));
+        facing += Math.atan2(flags & MOVE.backward ? -left : left, flags & (MOVE.forward | MOVE.backward) ? 1 : 0);
+      }
       const [c, s, k] = [Math.cos(facing), Math.sin(facing), state.scale];
       const placed = this.placement(object);
       const local = Float32Array.of(c * k, s * k, 0, 0, -s * k, c * k, 0, 0, 0, 0, k, 0, at.x, at.y, at.z, 1);

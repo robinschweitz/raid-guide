@@ -3,7 +3,7 @@
 //   /training.html?locale=deDE&boss=<id>&start=<start>[&mode=10n|10h][&seed=7][&watch | &slot=<slot>[&cls=<class>]]
 //   (without boss or start: the start page; cls: the human's class in a slot shared by classes, scenario.ts controlledClass)
 
-import { inWorld } from "../engine/world.ts";
+import { fightOver, inWorld } from "../engine/world.ts";
 import { isClientLocale, requireClientLocale, type ClientLocale } from "../locale/ClientLocale.ts";
 import { CharacterTables } from "../data/CharacterTables.ts";
 import { loadGlobalStrings } from "./GlobalStrings.ts";
@@ -15,7 +15,10 @@ import { buildScenario } from "../engine/scenario.ts";
 import { BOSSES, bossOf } from "../engine/bosses/index.ts";
 import { startOf } from "../engine/boss.ts";
 import { requireWords, type Playbook } from "../engine/playbook.ts";
-import type { World } from "../engine/types.ts";
+import { assignedSlots } from "../engine/director.ts";
+import { DEFAULT_RAID, labStandInPool, raidOf, standInOf, withStandIn } from "../engine/raid.ts";
+import type { Role, World } from "../engine/types.ts";
+import { HUMAN_SPECS } from "../engine/character/specs.ts";
 import { Driver } from "./Driver.ts";
 import { Adapter } from "./Adapter.ts";
 import { Overlay } from "./Overlay.ts";
@@ -24,11 +27,15 @@ import { installControls } from "./Controls.ts";
 import { Mover } from "../world3d/Mover.ts";
 import { decodeBlp } from "../render/Blp.ts";
 import { allGearEntries } from "./Gear.ts";
-import { barOf, hudSpells } from "./actionBar.ts";
+import { barOf, errorText, hudSpells } from "./actionBar.ts";
 import { rotationNotes } from "./adviceWords.ts";
 import { advisorOf } from "../engine/advice.ts";
 import { casterState } from "../engine/spells/state.ts";
 import { applyInputs, movedBy, type Input } from "./inputs.ts";
+import { attemptSpan, reviewOf, type Review } from "../engine/review.ts";
+import type { BaselineAnswer, BaselineRequest } from "../engine/baseline.ts";
+import { ReviewPanel } from "./Review.ts";
+import { reviewModel, type BaselineState, type ReviewNames } from "./reviewWords.ts";
 
 /** A yell without both languages is an error, never the other language (docs/SPEC-M1.md §2). */
 function requireTexts(module: BossModule): void {
@@ -74,6 +81,39 @@ function blpUrl(bytes: Uint8Array, name: string): string {
   return c.toDataURL();
 }
 
+async function loadPlaybook(id: string): Promise<Playbook> {
+  const response = await fetch(`/__playbook/${id}`);
+  if (!response.ok) throw new Error(`the playbook: ${response.status}`);
+  return requireWords(await response.json() as Playbook);
+}
+
+/** A missing practice character can train solo, using the lab's own slots. Never edit its saved roster. */
+function labChoices(book: Playbook) {
+  const raid = raidOf(book, { tank: false });
+  return DEFAULT_RAID.filter(m => !raid.some(r => r.cls === m.cls && r.role === m.role)).flatMap(member => {
+    const slot = assignedSlots([member], book).get(member);
+    return slot ? [{ member, slot }] : [];
+  });
+}
+
+/** The engine's class keys by ChrClasses.dbc ID. */
+const CLASS_IDS: Readonly<Record<string, number>> = { warrior: 1, paladin: 2, hunter: 3, rogue: 4, priest: 5, deathknight: 6, shaman: 7, mage: 8, warlock: 9, druid: 11 };
+
+/**
+ * The stand-in for a class and role the raid does not hold (raid.ts standInOf [Fable, 11 Dec 2026]) and its slot: in the lab from the
+ * members labChoices offers (the default raid's that the playbook's lacks), or the lab's raid when none has the role (raid.ts
+ * labStandInPool), in a fight from the playbook's raid.
+ */
+function standInChoice(book: Playbook, lab: boolean, cls: string, role: Role) {
+  const raid = raidOf(book, { tank: !lab });
+  const pool = lab ? labStandInPool(raid, role) : raid;
+  const s = standInOf(pool, cls, role);
+  if (!s) return undefined;
+  const members = lab ? [s.member] : withStandIn(raid, cls, role);
+  const slot = assignedSlots(members, book).get(lab ? s.member : members[s.index]!);
+  return slot ? { ...s, slot } : undefined;
+}
+
 /** The start page; its choice goes into the address, so a run can be linked and started again. */
 async function startPage(locale: ClientLocale, readBytes: (path: string) => Promise<Uint8Array | undefined>, gateway: string, iconUrl: (icon: string) => Promise<string | undefined>, shown: () => void): Promise<void> {
   // The boss the address names, else the registry's first fight: the page shows him and offers the others, the lab's dummy
@@ -82,22 +122,31 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
   const fights = Object.values(BOSSES);
   const module = bossOf(params.get("boss") ?? fights[0]!.id);
   const startSpells = module.starts.flatMap((s) => (s.label && "spell" in s.label ? [s.label.spell] : []));
-  const [strings, characters, world, records] = await Promise.all([
+  const [strings, characters, world, records, book] = await Promise.all([
     loadGlobalStrings(readBytes),
     CharacterTables.load(locale, readBytes),
     WorldTables.load(locale, readBytes),
     fetch(`${gateway}/v1/${locale}/spells?ids=${startSpells.join(",")}`).then((r) => r.json() as Promise<{ id: number; name: string }[]>),
+    loadPlaybook(module.id),
   ]);
+  const slots = [...assignedSlots(raidOf(book, { tank: !module.lab }), book)];
   const spellName = (id: number) => { const r = records.find((each) => each.id === id); if (!r) throw new Error(`no spell record ${id}`); return r.name; };
   const classes = characters.classes(0);
   // The owner's first characters (decision 5): class and spec names and icons from the DBCs.
   // `cls`: the engine's class key; the address carries slot and class (scenario.ts controlledClass: the healers slot holds a priest
   // and the druid). The healer is playable since S3c2, the off tank (the Protection Paladin, Durgur) since S6c2, the healers' priest
-  // (the Discipline Priest, Stalorent) since S7c2 (ChrClasses 5, TalentTab order 0 Discipline; RAID_CLASS_COLORS PRIEST 1.0, 1.0, 1.0);
-  // the mage has no bar yet (actionBar.ts barOf) and stays "soon".
-  const preset = (slot: string, cls: string, classId: number, tab: number, role: string, color: string, playable: boolean): StartCharacter => {
+  // (the Discipline Priest, Stalorent) since S7c2 (ChrClasses 5, TalentTab order 0 Discipline).
+  const preset = (raidRole: Role, cls: string, classId: number, tab: number, role: string, color: string): StartCharacter => {
+    const own = slots.find(([member]) => member.cls === cls && member.role === raidRole)?.[1]
+      ?? (module.lab ? labChoices(book).find(c => c.member.cls === cls && c.member.role === raidRole)?.slot : undefined);
+    // A class and role the raid does not hold: a stand-in (raid.ts standInOf [Fable, 11 Dec 2026]), shown with the member it replaces.
+    const stand = own === undefined ? standInChoice(book, module.lab === true, cls, raidRole) : undefined;
+    const slot = own ?? stand?.slot;
     const spec = world.talentTabs(classId).find((t) => t.order === tab);
-    return { slot, cls, className: classes.find((c) => c.id === classId)?.name ?? "", spec: spec?.name ?? "", icon: spec?.icon, role: strings.get(role) ?? role, color, playable };
+    const className = (key: string) => { const id = CLASS_IDS[key]; const c = id === undefined ? undefined : classes.find((x) => x.id === id); if (!c) throw new Error(`no ChrClasses name for ${key}`); return c.name; };
+    return { slot: slot ?? "", cls, className: className(cls), spec: spec?.name ?? "", icon: spec?.icon, role: strings.get(role) ?? role, color,
+      playable: slot !== undefined && HUMAN_SPECS.has(`${cls}:${raidRole}`), raidRole,
+      ...(stand ? { replaces: { name: stand.replaced.name, className: className(stand.replaced.cls) } } : {}) };
   };
   const loading = await readBytes(`${module.room.loadingScreen}.blp`).then((bytes) => (bytes ? blpUrl(bytes, module.room.loadingScreen.split("\\").at(-1)!) : undefined), () => undefined);
   shown();
@@ -105,11 +154,26 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
     locale, strings, raidName: requireMapName(world.mapName(module.room.map), module.room.map), bossName: creatureName(module, module.units["boss"]!.entry, locale),
     starts: module.starts.map((s) => ({ id: s.id, name: !s.label ? s.id : "spell" in s.label ? spellName(s.label.spell) : s.label.words[locale] })),
     characters: [
-      preset("mt", "deathknight", 6, 0, "TANK", "#c41f3b", true),
-      preset("ot", "paladin", 2, 1, "TANK", "#f58cba", true),
-      preset("bait2", "mage", 8, 1, "DAMAGER", "#69ccf0", false),
-      preset("healers", "druid", 11, 2, "HEALER", "#ff7d0a", true),
-      preset("healers", "priest", 5, 0, "HEALER", "#ffffff", true),
+      preset("tank", "deathknight", 6, 0, "TANK", "#c41f3b"),
+      preset("tank", "paladin", 2, 1, "TANK", "#f58cba"),
+      preset("tank", "warrior", 1, 2, "TANK", "#c79c6e"),
+      preset("tank", "druid", 11, 1, "TANK", "#ff7d0a"),
+      preset("ranged", "mage", 8, 1, "DAMAGER", "#69ccf0"),
+      preset("ranged", "warlock", 9, 0, "DAMAGER", "#9482c9"),
+      preset("ranged", "shaman", 7, 0, "DAMAGER", "#0070de"),
+      preset("ranged", "priest", 5, 2, "DAMAGER", "#ffffff"),
+      preset("ranged", "druid", 11, 0, "DAMAGER", "#ff7d0a"),
+      preset("melee", "deathknight", 6, 1, "DAMAGER", "#c41f3b"),
+      preset("melee", "warrior", 1, 1, "DAMAGER", "#c79c6e"),
+      preset("melee", "rogue", 4, 1, "DAMAGER", "#fff569"),
+      preset("melee", "paladin", 2, 2, "DAMAGER", "#f58cba"),
+      preset("melee", "shaman", 7, 1, "DAMAGER", "#0070de"),
+      preset("melee", "druid", 11, 1, "DAMAGER", "#ff7d0a"),
+      preset("hunter", "hunter", 3, 1, "DAMAGER", "#abd473"),
+      preset("healer", "druid", 11, 2, "HEALER", "#ff7d0a"),
+      preset("healer", "priest", 5, 0, "HEALER", "#ffffff"),
+      preset("healer", "paladin", 2, 0, "HEALER", "#f58cba"),
+      preset("healer", "shaman", 7, 2, "HEALER", "#0070de"),
     ],
     background: loading, iconUrl,
     bosses: fights.map((each) => ({ id: each.id, name: creatureName(each, each.units["boss"]!.entry, locale) })), boss: module.id,
@@ -121,7 +185,8 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
   if (choice.locale !== locale) { location.search = `?locale=${choice.locale}&boss=${module.id}`; return; }
   if (choice.boss !== module.id) { location.search = `?locale=${locale}&boss=${choice.boss}`; return; }
   const next = new URLSearchParams({ locale, boss: choice.boss, start: choice.start, mode: choice.difficulty });
-  if (choice.mode === "watch") next.set("watch", "1"); else { next.set("slot", choice.slot); next.set("cls", choice.cls); }
+  if (choice.mode === "watch") next.set("watch", "1");
+  else { next.set("slot", choice.slot); next.set("cls", choice.cls); if (choice.standIn) next.set("role", choice.standIn); }
   location.search = `?${next.toString()}`;
 }
 
@@ -153,15 +218,19 @@ async function boot(): Promise<void> {
     if (!response.ok) throw new Error(`gateway answered ${response.status} for item records`);
     for (const record of (await response.json()) as { id: number; display: number; inventoryType: number; sheath: number }[]) items.set(record.id, record);
   });
-  const [tables, playbook] = await Promise.all([
+  const [tables, savedBook] = await Promise.all([
     WorldTables.load(locale, readBytes),
-    fetch(`/__playbook/${bossOf(params.get("boss")!).id}`).then(async (response) => {
-      if (!response.ok) throw new Error(`the playbook: ${response.status}`);
-      return requireWords((await response.json()) as Playbook);
-    }),
+    loadPlaybook(bossOf(params.get("boss")!).id),
   ]);
 
-  const module = bossOf(playbook.boss);
+  const module = bossOf(savedBook.boss);
+  // The human's stand-in (role= in the address; raid.ts standInOf [Fable, 11 Dec 2026]): in the lab he is the run's one member, in a fight
+  // the playbook's raid holds him in the replaced member's place. The run's playbook carries it, so the recording and the replay have it.
+  const standRole = params.has("watch") ? null : params.get("role") as Role | null;
+  const stand = standRole ? standInChoice(savedBook, module.lab === true, params.get("cls")!, standRole) : undefined;
+  if (standRole && !stand) throw new Error(`no stand-in for ${params.get("cls")}:${standRole} in ${savedBook.boss}`);
+  const solo = module.lab && !params.has("watch") ? stand ?? labChoices(savedBook).find(c => c.slot === params.get("slot") && c.member.cls === params.get("cls")) : undefined;
+  const playbook = solo ? { ...savedBook, raid: [solo.member] } : stand ? { ...savedBook, raid: [...withStandIn(raidOf(savedBook), stand.member.cls, stand.member.role)] } : savedBook;
   requireTexts(module);
   // A start the boss does not have is an error (startOf throws), never another start.
   const start = startOf(module, params.get("start") ?? "pull").id;
@@ -224,6 +293,37 @@ async function boot(): Promise<void> {
     } : {}),
   });
 
+  // The combo trainer's review (T2): an attempt runs from the pull (review.ts attemptSpan) until the fight is over, the human dies, or he
+  // ends it by the button; the world then pauses, the review opens, and the bot's run on the same seed (baseline.ts) is computed in a Web
+  // Worker [Fable, 7 Dec 2026, Q5] and filled in when it comes. The client's own refusals are counted beside the stream [T2 plan Q2; Fable,
+  // 7 Dec 2026]: that figure cannot be recomputed from the stream until the human-requests stage.
+  const advisor = me ? advisorOf(me) : undefined;
+  const clientRefusals = new Map<string, number>();
+  let attempt: { review: Review; bot: BaselineState } | null = null;
+  const reviewNames: ReviewNames = {
+    spell: (id) => { const s = spells.get(id); if (!s) throw new Error(`the review names spell ${id}, whose Spell.dbc record is not loaded (actionBar.ts hudSpells)`); return s.name; },
+    error: (key) => errorText(strings, key),
+  };
+  const reload = (next: number): void => { const p = new URLSearchParams(location.search); p.set("seed", String(next)); location.search = p.toString(); };
+  const panel = me && spec !== null && advisor ? new ReviewPanel(document.getElementById("hud")!, {
+    locale, strings, spells, iconUrl,
+    onEnd: () => endAttempt(), onAgain: () => reload(seed), onNewSeed: () => reload(Math.floor(Math.random() * 1e9)),
+  }) : null;
+  const drawReview = (): void => { if (attempt && panel && advisor) panel.show(reviewModel(locale, attempt.review, advisor.rotation, attempt.bot, clientRefusals, reviewNames)); };
+  const endAttempt = (): void => {
+    if (attempt || !me || !advisor || spec === null || !panel || world.run!.counting) return;
+    driver.paused = true;
+    const span = attemptSpan(world.events, world.run!.countdownEnd, world.time);
+    const current = { review: reviewOf(world.events, { unit: me.id, spec, rotation: advisor.rotation, span, mainTank: world.run!.mainTank }), bot: { state: "computing" } as BaselineState };
+    attempt = current;
+    drawReview();
+    const worker = new Worker(new URL("./baselineWorker.ts", import.meta.url), { type: "module" });
+    const done = (bot: BaselineState): void => { worker.terminate(); current.bot = bot; drawReview(); };
+    worker.addEventListener("message", (event: MessageEvent<BaselineAnswer>) => done(event.data.ok ? { state: "done", baseline: event.data.baseline } : { state: "failed", error: event.data.error }));
+    worker.addEventListener("error", (event) => done({ state: "failed", error: event.message }));
+    worker.postMessage({ locale, playbook, seed, start, difficulty, unit: me.id, name: me.name, span } satisfies BaselineRequest);
+  };
+
   // The camera: in watch mode high over the room at the boss's spot; playing, behind the character.
   const spot = { x: playbook.middle[0], y: playbook.middle[1] };
   view.camera.distance = watch ? 45 : 14;
@@ -240,7 +340,16 @@ async function boot(): Promise<void> {
     mover = new Mover({ guid: 0x1000n + BigInt(me.id), send: () => {}, ground: (x, y, zz) => view.groundAt(x, y, zz), blocked: (a, b) => view.blocked(a, b), now: () => performance.now() },
       { map: module.room.map, x: me.pos.x, y: me.pos.y, z, facing: me.facing });
     const m = mover;
+    // The stream's position of the last step read for a near teleport of the human's character (teleport events).
+    let teleportsSeen = 0;
     driver.beforeStep = (w) => {
+      // A near teleport (Demonic Circle: Teleport; MSG_MOVE_TELEPORT_ACK) puts the player's mover where the engine put the character, before
+      // the mover's place goes back to the engine.
+      if (teleportsSeen > w.events.length) teleportsSeen = w.events.length;
+      for (; teleportsSeen < w.events.length; teleportsSeen++) {
+        const e = w.events[teleportsSeen]!;
+        if (e.e === "teleport" && e.unit === me.id) m.placed({ ...m.position, x: e.pos.x, y: e.pos.y, facing: e.facing });
+      }
       // Under a charm of the boss (Dominate Mind) the character is not the player's: no input moves it or casts its spells; the
       // character stays where the engine has it. Under a stun or root it cannot move, under a fear the server moves it; its presses
       // still go out (inputs.ts movedBy).
@@ -259,12 +368,18 @@ async function boot(): Promise<void> {
       // A character without a bar has no presses, targets or Escape of the client's built (they need its runner state).
       const step = inputs.splice(0);
       if (!bar) { if (step.length) throw new Error(`${me.name} plays without a runner state (no kit): his inputs (${step[0]!.kind}) are not built`); return; }
-      for (const key of applyInputs(w, me, bar, step, module.charms)) hud.error(key, performance.now());
+      for (const key of applyInputs(w, me, bar, step, module.charms)) {
+        hud.error(key, performance.now());
+        // The review's count of the client's own refusals (T2), from the pull on.
+        if (!w.run!.counting) clientRefusals.set(key, (clientRefusals.get(key) ?? 0) + 1);
+      }
     };
     const action = (n: number) => { inputs.push({ kind: "action", n }); hud.pressed(n, performance.now()); };
     hud.onAction = action;
     // A raid frame's click (SecureTemplates.lua SECURE_ACTIONS.target): the member as an input of the step (inputs.ts).
     hud.onMember = (unit) => { inputs.push({ kind: "target", unit }); };
+    // The death dialog's Use Soulstone (CMSG_SELF_RES; inputs.ts, spells/selfRes.ts).
+    hud.onSelfRes = () => { inputs.push({ kind: "selfRes" }); };
     installControls({
       mover: m, camera: view.camera, canvas, action,
       tab: () => inputs.push({ kind: "tab" }),
@@ -298,13 +413,17 @@ async function boot(): Promise<void> {
     const elapsed = now - last;
     last = now;
     const work = performance.now();
-    if (mover && me?.alive) {
+    // The Mover stands while the world is paused (the review, T2).
+    if (mover && me?.alive && !driver.paused) {
       const facing = mover.position.facing;
       // The Mover takes seconds; a long frame (a hidden tab) is capped as the client's frame loop does.
       mover.update(Math.min(0.25, elapsed / 1000));
       view.camera.yaw += mover.position.facing - facing;
     }
     driver.advance(elapsed, now);
+    // The attempt ends by itself when the fight is over or the human died (T2); the end button only between the pull and its end.
+    if (panel && me && !attempt && !world.run!.counting && (fightOver(world) !== null || !me.alive)) endAttempt();
+    panel?.endable(!attempt && !world.run!.counting);
     adapter.sync(world, now);
     visuals.sync((x, y) => view.groundAt(x, y, module.room.probe) ?? module.room.floor);
     if (mover && me) {
@@ -333,7 +452,7 @@ async function boot(): Promise<void> {
     view.render(canvas.width, canvas.height);
     hud.update(world, me, now);
   };
-  Object.assign(window, { training: { world, driver, adapter, view, frameTimes, seed, renderNow, mover, visuals, voice } });
+  Object.assign(window, { training: { world, driver, adapter, view, frameTimes, seed, renderNow, mover, visuals, voice, endAttempt, attempt: () => attempt } });
 }
 
 /** The viewer's sound switch from the browser's store; on when unset or unreadable. */

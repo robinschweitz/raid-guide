@@ -22,24 +22,29 @@ import { jumpTo, startFleeing, stopMoving } from "../movement.ts";
 import { range, unitRng, type Rng } from "../rng.ts";
 import { addDamageThreat, addThreat, applyDamage, attacked, removeAuraEntry, victim, type DamageExtra } from "../combat.ts";
 import { isAttackable, unitDef } from "../units.ts";
-import { ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, DIFFICULTY, DMG_CLASS, EFFECT, hasAttr, isAbsentSpell, POWER, PREVENTION, recordHasAttr, recordOf, scriptNamesOf, spellInfo, WEAPON_EFFECTS, type EffectData, type SpellInfo } from "./data.ts";
-import { applyModF, AURA, auraEffectsOf, isAffected, isControlled, OP, type CastContext } from "./mods.ts";
+import { ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, DIFFICULTY, DMG_CLASS, EFFECT, firstRankOf, hasAttr, isAbsentSpell, POWER, PREVENTION, recordHasAttr, recordOf, scriptNamesOf, spellInfo, trapObjectOf, WEAPON_EFFECTS, type EffectData, type SpellInfo } from "./data.ts";
+import { addPct, applyModF, AURA, auraEffectsOf, isAffected, isControlled, OP, type CastContext } from "./mods.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "./spellSpecific.ts";
 import { checkCritBuilt, critChance, critDoneChance, missChance, rollChance, rollMiss, rollSpellResist } from "./rolls.ts";
-import { castSpeedOf, cooldownOf, critDamage, damageDone, damageTaken, effectValue, threatOf } from "./damage.ts";
-import { applyAura, AURA_INTERRUPT, checkAuraBuilt, PERIODIC_HASTE, PERIODIC_MANA_LEECH, removeAurasWithInterruptFlags, removeSpellMods } from "./auras.ts";
-import { critHeal, healBySpell, healTick, launchHeal } from "./heal.ts";
+import { calcValue, castSpeedOf, cooldownOf, critDamage, damageDone, damageTaken, effectValue, threatOf } from "./damage.ts";
+import { applyAura, AURA_INTERRUPT, checkAuraBuilt, PERIODIC_HASTE, PERIODIC_LEECH_AURA, PERIODIC_MANA_LEECH, PERIODIC_TRIGGER_SPELL_WITH_VALUE, removeAurasWithInterruptFlags, removeSpellMods, setStackAmount } from "./auras.ts";
+import { critHeal, healBySpell, healingDone, healingTaken, healTick, launchHeal } from "./heal.ts";
+import { addItem, CREATE_ITEM, itemCooldownOf, takeItems } from "./items.ts";
+/** SPELL_EFFECT_MODIFY_THREAT_PERCENT (SharedDefines.h). */
+const MODIFY_THREAT_PERCENT = 125;
 import { isPositiveSpell, itemProcsOfSpell, procCast, procFinish, procFlagsOf, procHit, procPeriodic } from "./procs.ts";
 import { auraHooks, auraScripts, castHooks, checkScriptCast, inScript, outsideScripts } from "./hooks.ts";
 import { diminishHit, drGroupOf, registerDiminished } from "./diminishing.ts";
 import { casterState, missilesOf, type CasterState, type Missile, type Queued } from "./state.ts";
+import { addComboPointGain, comboFinish, comboPointsOf, needsComboPoints } from "./combo.ts";
+import { totalAttackPower } from "../character/sheet.ts";
 import { hasInArc } from "./meleeTable.ts";
-import { creatureTypeMask, hammerOfTheRighteousBonus, meleeSpellCritChance, shieldOfRighteousnessBonus, steadyShotBonus, takenCritOverride, meleeSpellDamageTaken, meleeSpellHit, resilienceReduced, weaponEffectDamage, type HitResult } from "./melee.ts";
+import { creatureTypeMask, hammerOfTheRighteousBonus, meleeSpellCritChance, shieldOfRighteousnessBonus, shieldSlamBonus, shockwaveBonus, steadyShotBonus, takenCritOverride, meleeSpellDamageTaken, meleeSpellHit, resilienceReduced, weaponEffectDamage, type HitResult } from "./melee.ts";
 import { leewayOf, meleeRangeF, withinMeleeRange } from "./reach.ts";
 import { activateRunes, emitRuneList, modifyRunicPower, runesState, sendsRuneList, takeRunePower } from "./runes.ts";
-import { EFFECT_CASTS } from "./scripts/casts.ts";
+import { EFFECT_CASTS, SCHOOL_DMG_CASTS } from "./scripts/casts.ts";
 import { holdRangedTimer, releaseRangedTimer, resetSwingOnCast, stopAttack, withinBoundaryRadius } from "./swing.ts";
-import { leewayRadius, silenceExempt } from "./castable.ts";
+import { leewayRadius, silenceExempt, targetFits } from "./castable.ts";
 import { anyScript, eachScript, oneScript, scriptCheckCast, spellScriptsOf } from "./scriptCalls.ts";
 import { checkAreaBuilt, createArea, pointDistSq, removeArea, type AreaAura } from "./area.ts";
 import { taunt, threatSpells } from "./threat.ts";
@@ -119,21 +124,29 @@ const HELD_RATINGS = (0b111 << 8) | (0b111 << 17);
 const LEAP_BACK = 138;
 /** SPELLFAMILY_HUNTER. */
 const FAMILY_HUNTER = 9;
-export const EFFECTS_BUILT: Set<number> = new Set([EFFECT.SCHOOL_DAMAGE, EFFECT.APPLY_AURA, EFFECT.ENERGIZE, EFFECT.ENERGIZE_PCT, EFFECT.POWER_BURN, EFFECT.TRIGGER_SPELL,
+export const EFFECTS_BUILT: Set<number> = new Set([MODIFY_THREAT_PERCENT, CREATE_ITEM, EFFECT.SCHOOL_DAMAGE, EFFECT.APPLY_AURA, EFFECT.ENERGIZE, EFFECT.ENERGIZE_PCT, EFFECT.POWER_BURN, EFFECT.TRIGGER_SPELL,
   EFFECT.WEAPON_DAMAGE_NOSCHOOL, EFFECT.WEAPON_PERCENT_DAMAGE, EFFECT.WEAPON_DAMAGE, EFFECT.NORMALIZED_WEAPON_DMG, EFFECT.HEAL, EFFECT.HEAL_PCT,
   EFFECT.PERSISTENT_AREA_AURA, EFFECT.ATTACK_ME, EFFECT.INTERRUPT_CAST, EFFECT.ACTIVATE_RUNE, EFFECT.DISPEL, EFFECT.HEAL_MAX_HEALTH, 142, 130,
   // SPELL_EFFECT_LEAP_BACK 138 (Disengage 781, S8a2 Task 14): at LAUNCH_TARGET (launchTargets, Spell::EffectLeapBack SE l.5311–5335).
-  LEAP_BACK]);
+  LEAP_BACK, 63,
+  // SPELL_EFFECT_ADD_COMBO_POINTS 80 (the rogues, 11 Dec 2026): effectHit and combo.ts.
+  EFFECT.ADD_COMBO_POINTS]);
 /** SPELL_EFFECT_REDIRECT_THREAT (SharedDefines.h). */
 const REDIRECT_THREAT_EFFECT = 130;
+/** SPELL_EFFECT_THREAT (SharedDefines.h). */
+const THREAT_EFFECT = 63;
 /** SPELL_EFFECT_TRIGGER_SPELL_WITH_VALUE (SharedDefines.h): Spell::EffectTriggerSpell with the effect's value as the trigger's base points 0–2 (SE l.963–971). */
 const TRIGGER_SPELL_WITH_VALUE = 142;
 /** The effects Spell::EffectTriggerSpell handles (SE l.808): TRIGGER_SPELL 64 and TRIGGER_SPELL_WITH_VALUE 142. */
 export const isTriggerEffect = (e: EffectData): boolean => e.effect === EFFECT.TRIGGER_SPELL || e.effect === TRIGGER_SPELL_WITH_VALUE;
 /** Revitalize's mana (EffectEnergize's case, SE l.2029–2030); the ids of EffectEnergize's other cases (SE l.2010–2037), not built. */
-const REVITALIZE_MANA = 48542, ENERGIZE_BY_ID: ReadonlySet<number> = new Set([9512, 24571, 24532, 31930, 63375, 68082, 71132]);
+const REVITALIZE_MANA = 48542, ENERGIZE_BY_ID: ReadonlySet<number> = new Set([9512, 24571, 24532, 71132]);
+/** EffectEnergize's percent of GetCreateMana (SE l.2024–2028): Judgements of the Wise 31930, Improved Stormstrike 63375, Glyph of Seal of Command 68082. */
+const CREATE_MANA_PCT: ReadonlySet<number> = new Set([31930, 63375, 68082]);
 /** SPELL_AURA_PERIODIC_HEAL 8 (S3a1): auras.ts periodicOf, heal.ts healTick. SPELL_AURA_PERIODIC_ENERGIZE 24 (S3a1 Task 7): tick's energize. */
 const PERIODIC_HEAL = 8, PERIODIC_ENERGIZE = 24;
+/** SPELL_AURA_PERIODIC_DUMMY 226 (SpellAuraDefines.h); GAMEOBJECT_TYPE_GENERIC 5 (SharedDefines.h). */
+const PERIODIC_DUMMY = 226, GAMEOBJECT_TYPE_GENERIC = 5;
 /** SPELL_AURA_REDUCE_PUSHBACK 149 (SpellAuraDefines.h l.212). */
 const REDUCE_PUSHBACK = 149;
 /** SPELL_ATTR7_ONLY_IN_SPELLBOOK_UNTIL_LEARNED (SharedDefines.h l.645): lets an energize fill a power that is not the holder's active one. */
@@ -208,11 +221,25 @@ const ONLY_IN_SPELLBOOK_UNTIL_LEARNED = { ex: 7, bit: 0x00010000 };
  * sheet's armour at TOTAL_PCT, HandleModResistancePercent SAE l.4166–4186) and of one stat other than stamina (the stat's TOTAL_PCT,
  * HandleModTotalPercentStat SAE l.4366–4400); another school, stamina or all stats not built (checkEffects).
  */
-export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMMY, AURA.ADD_FLAT_MODIFIER, AURA.ADD_PCT_MODIFIER, AURA.MOD_ATTACKER_SPELL_CRIT_CHANCE,
+export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring Plague: leechTick */, 227 /* PERIODIC_TRIGGER_SPELL_WITH_VALUE, Mind Flay: tick */, 28 /* REFLECT_SPELLS: held, its roll an error (rollHit, taken.ts) */, AURA.MOD_POWER_REGEN_PERCENT /* of energy only (checkEffects) */,
+  AURA.MOD_EXPERTISE /* held: character/held.ts folds it into the sheet (Seal of Vengeance 31801) */,
+  AURA.MELEE_SLOW /* 193: swing.ts attackSpeedOf and damage.ts castSpeedOf (Judgements of the Pure 54153) */,
+  194 /* MOD_TARGET_ABSORB_SCHOOL: an error only against a victim's SCHOOL_ABSORB (absorb.ts) */,
+  269 /* MOD_IGNORE_TARGET_RESIST_MODIFIERS: melee.ts ignoreTargetResistModifiers (Sanctified Wrath 57318) */,
+  136 /* MOD_HEALING_DONE_PERCENT: held, read by heal.ts pctHealingDone and the healing taken's cap (Avenging Wrath 31884) */,
+  AURA.MOD_CRIT_DAMAGE_BONUS /* held: read by every crit (damage.ts, melee.ts; Prey on the Weak 58670) */,
+  186 /* MOD_ATTACKER_SPELL_HIT_CHANCE: the runner's spell hit roll (rolls.ts); a module's spell at a holder an error (taken.ts) */,
+  185 /* MOD_ATTACKER_RANGED_HIT_CHANCE: the ranged miss roll's (melee.ts meleeOutcome; Evasion 26669) */,
+  AURA.MOD_WEAPON_CRIT_PERCENT /* 52 held, without an item requirement (checkEffects): melee.ts playerCritPercentage (Elemental Devastation 29178) */,
+  272 /* IGNORE_MELEE_RESET: swing.ts resetSwingOnCast (Maelstrom Weapon 53817) */,
+  AURA.MOD_MECHANIC_DAMAGE_TAKEN_PERCENT /* 255 on the victim: damage.ts damageTaken, melee.ts meleeDamageTaken (Mangle 48566) */,
+  229 /* MOD_AOE_DAMAGE_AVOIDANCE: a module's area damage at a runner (aoe.ts moduleAoeAtPet), the runner's own areas (cast.ts aoeDamageReduction) */, AURA.PERIODIC_DAMAGE, AURA.DUMMY, AURA.ADD_FLAT_MODIFIER, AURA.ADD_PCT_MODIFIER, AURA.MOD_ATTACKER_SPELL_CRIT_CHANCE,
   AURA.MOD_DAMAGE_DONE, AURA.OBS_MOD_HEALTH, AURA.OBS_MOD_POWER, AURA.PERIODIC_TRIGGER_SPELL, AURA.MOD_CASTING_SPEED_NOT_STACK, AURA.MOD_DAMAGE_PERCENT_DONE,
   AURA.MOD_HEALING_DONE, 138, 140, MOD_TAUNT, AURA.MOD_RATING, 56, AURA.MOD_INCREASE_HEALTH, 118, AURA.MOD_DAMAGE_PERCENT_TAKEN, 77, AURA.MOD_THREAT,
   AURA.MOD_BASE_RESISTANCE_PCT, AURA.CONVERT_RUNE, AURA.MOD_STAT, PERIODIC_HEAL, PERIODIC_ENERGIZE, REDUCE_PUSHBACK, AURA.PROC_TRIGGER_SPELL, AURA.MOD_POWER_REGEN,
   AURA.MOD_SPELL_CRIT_CHANCE, AURA.MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE, 92, 191, 99,
+  // INTERRUPT_REGEN 94: read by runes.ts regenRunicPower for rage and runic power (P l.1934, l.1953), HandleNoImmediateEffect (SAE l.159).
+  94,
   AURA.MOD_BLOCK_PERCENT, AURA.MOD_DODGE_PERCENT, AURA.MOD_PARRY_PERCENT, AURA.MOD_SHIELD_BLOCKVALUE, AURA.MOD_SHIELD_BLOCKVALUE_PCT, 43, 33, 12, AURA.SCHOOL_ABSORB, 81, 27, 283, 225, 235, AURA.MOD_POWER_COST_SCHOOL_PCT,
   AURA.MOD_INCREASE_ENERGY_PERCENT, AURA.MOD_RESISTANCE,
   // held.ts folds them, S12a2 Task 1.
@@ -220,7 +247,7 @@ export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMM
   // MOD_DAMAGE_FROM_CASTER 271 (Frost Vulnerability 51714, S12a2 Task 5; Serpent Sting's effect 1, base 0, S8a1 Task 8): HandleNoImmediateEffect
   // (SAE l.336); read at the victim from this caster on the spell's family and class mask by damage.ts damageTaken (SpellDamageBonusTaken
   // U l.8725–8733) and melee.ts meleeDamageTaken (MeleeDamageBonusTaken U l.10175–10182).
-  AURA.MOD_DAMAGE_FROM_CASTER,
+  AURA.MOD_DAMAGE_FROM_CASTER, AURA.MOD_SPELL_DAMAGE_OF_STAT_PERCENT, AURA.MOD_SPELL_HEALING_OF_STAT_PERCENT, 86, 216, 75, // Channel death item, casting speed, language (Tongues).
   // Hunter's Mark 53338 (S8a1 Task 9): MOD_STALKED 68, the hunter's tracking state, which Marked for Death reads (melee.ts markedForDeath:
   // U l.10096–10106, l.8379–8388); RANGED_ATTACK_POWER_ATTACKER_BONUS 127, read on the victim by a ranged attacker (melee.ts meleeDamageDone
   // U l.9993–9999, damage.ts damageDone U l.8661–8676).
@@ -245,6 +272,13 @@ export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMM
   // S l.7220–7225, creature.ts isPacified); DEFLECT_SPELLS 287 read by the hit rolls only (U l.3404–3418, O l.3668–3675): no runner spell rolls at
   // a player, and a module's hit at its holder is refused (taken.ts moduleDamage). Feign Death 5384's FEIGN_DEATH 66: auras.ts feignDeathApplied.
   25, 287, 66,
+  // Dispersion 47585 (the Shadow Priest, 11 Dec 2026): MOD_PACIFY_SILENCE 60 read by castable.ts (CheckCasterAuras S l.7220–7225, creature.ts
+  // isSilenced and isPacified, as 25 and 27); a caster runner does not swing, so the pacified melee is not met.
+  60,
+  // Fade 586: MOD_TOTAL_THREAT 103, the threat references' temporary modifier (combat.ts updateMyTempModifiers, threatValue).
+  103,
+  // Spirit Tap 15271: MOD_MANA_REGEN_INTERRUPT 134 held, runner.ts regenerate (UpdateManaRegen SS l.962–967).
+  AURA.MOD_MANA_REGEN_INTERRUPT,
   // S8a2 Task 15: Viper Sting 3034's PERIODIC_MANA_LEECH 64 (tick below); Scorpid Sting 3043's MOD_HIT_CHANCE 54 at a creature, read by melee.ts
   // creatureTable's miss (MeleeSpellMissChance U l.14984–14986, the creature's m_modMeleeHitChance); Chimera Shot - Scorpid 53359's MOD_DISARM 67:
   // the trained bosses are immune, a landing one is auras.ts's error [Q 8].
@@ -292,9 +326,21 @@ export const AURAS_BUILT: Set<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.DUMM
  * - Steady Shot 49052 effect 1 (DUMMY 175, no implicit target: it hits nobody, cast.ts hasNoTarget): EffectSchoolDMG reads its value for a
  *   dazed target (SE l.611–612); no EffectDummy case, no script in spell_hunter.cpp or spell_script_names for 49052 or its first rank 56641
  *   (a grep of both, 6 Dec 2026; S8a1 Task 4).
+ * - Divine Storm 53385 effects 0 and 1 (DUMMY at the caster): no EffectDummy case (SE's paladin cases name 53385 only in EffectWeaponDmg,
+ *   l.3663); spell_pal_divine_storm reads effect 1's value (PAL l.660–664) (the Retribution Paladin, 11 Dec 2026).
+ * - Holiness 70757 effect 1 (DUMMY at the caster; the T10 Holy 4P's proc): a grep of 70757 and 70756 in the server's source and in
+ *   spell_script_names finds nothing (11 Dec 2026, the Holy Paladin): no handler.
  */
-const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["64859:1", "47804:0", "50842:0", "50842:1", "31980:0", "41637:0", "51425:2", "66974:2", "66953:2", "51411:0", "70657:1",
-  "49052:1"]);
+const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["53385:0", "53385:1", "70757:1", "64859:1", "47804:0", "50842:0", "50842:1", "31980:0", "41637:0", "51425:2", "66974:2", "66953:2", "51411:0", "70657:1",
+  "49052:1", "37826:0", "46968:2",
+  // The rogue's finishers' DUMMY (EffectDummy's rogue case is Hunger for Blood 51662 only, SE l.769–776): Eviscerate's, Slice and Dice's,
+  // Rupture's, Expose Armor's and Kidney Shot's (the rogues, 11 Dec 2026).
+  "48668:1", "6774:0", "48672:1", "8647:1", "8643:1",
+  // The Feral Druid's (EffectDummy's family switch has GENERIC, PALADIN and ROGUE only, SE l.~640–720): Savage Roar's effect 0 (11 Dec 2026).
+  "52610:0",
+  // The bear's: Frenzied Regeneration's effect 1 (its points, read by spell_dru_frenzied_regeneration) and Survival Instincts' health 50322's
+  // effect 2 (no script, no family case).
+  "22842:1", "50322:2"]); // Seed of Corruption's detonation visual; Shockwave's percent (no target, read by SE l.373–379).
 /**
  * The SCRIPT_EFFECT effects whose Spell::EffectScriptEffect (SE l.4024–4218) does nothing, by "spell:index", each checked: no by-id or family
  * case (its family switch has GENERIC and ROGUE only, l.4036, l.4175), no spell_script_names row, no spell_scripts row for the DB scripts
@@ -302,8 +348,11 @@ const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["64859:1", "47804:0", "508
  * - Disengage 56446 effect 1 (at TARGET_UNIT_CASTER), the spell_linked_spell cast of Disengage 781 (spell_linked_spell base l.199): a grep of
  *   56446 in the server's source and SQL finds only that link (read 7 Dec 2026; S8a2 Task 14). Its effect 0 is the same LEAP_BACK as 781's,
  *   from the same position at the same moment: the same jump (movement.ts jumpTo).
+ * - Soulstone Resurrection 47883 effect 1 (the Demonic Soulstone's use spell): no spell_script_names row, no case in EffectScriptEffect; a grep
+ *   of 47883 in the server's source finds only Player::GetResurrectionSpellId (P l.12980: 47882 at death), read 10 Dec 2026. The
+ *   self-resurrection is a gap (docs/GAPS.md).
  */
-const SCRIPT_NO_EFFECT: ReadonlySet<string> = new Set(["56446:1"]);
+const SCRIPT_NO_EFFECT: ReadonlySet<string> = new Set(["56446:1", "47843:1", "47883:1"]); // UA's script handles dispel, not effect 1.
 /** The DUMMY effects whose Spell::EffectDummy case is built (effectHit): Righteous Defense's step 1 (SE l.738–766; S6a Task 8). */
 const DUMMY_BUILT: ReadonlySet<string> = new Set(["31789:0"]);
 
@@ -321,7 +370,7 @@ export function checkEffects(spell: SpellInfo): void {
   // Hammer of Wrath's TargetAuraState AURA_STATE_HEALTHLESS_20_PERCENT ([0, 2, 0, 0]: hasHealthless20State, planCast; S6a Task 7).
   const states = spell.cast.auraStates;
   if (states?.some((x) => x !== 0) && !(states[0] === 0 && (states[1] === AURA_STATE.SWIFTMEND || states[1] === AURA_STATE.HEALTHLESS_20_PERCENT) && states[2] === 0 && states[3] === 0)
-    && !(states[0] === AURA_STATE.JUDGEMENT && states[1] === 0 && states[2] === 0 && states[3] === 0))
+    && !((states[0] === AURA_STATE.JUDGEMENT || states[0] === AURA_STATE.DEFENSE) && states[1] === 0 && states[2] === 0 && states[3] === 0))
     throw new Error(`spell ${spell.id}: aura states ${states.join(", ")} (CheckCast S l.5997–6001) are not built in the runner`);
   for (const e of spell.effects) {
     // A held rating: the avoidance ones (avoidance.ts) or crit and haste (character/held.ts), not both in one effect; any other is not built.
@@ -332,25 +381,38 @@ export function checkEffects(spell: SpellInfo): void {
     // once (−1) is not built.
     if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_STAT && e.misc === -1)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_STAT of all stats held in the fight is not built in the runner (stamina.ts, character/held.ts)`);
-    // MOD_POWER_REGEN of a power other than mana (runner.ts regenerate) or runic power (runes.ts): not built.
-    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_POWER_REGEN && e.misc !== POWER.MANA && e.misc !== POWER.RUNIC_POWER)
+    // MOD_POWER_REGEN of a power other than mana (runner.ts regenerate), energy (regenerateEnergy) or runic power (runes.ts): not built.
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_POWER_REGEN && e.misc !== POWER.MANA && e.misc !== POWER.RUNIC_POWER && e.misc !== POWER.RAGE && e.misc !== POWER.ENERGY)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_POWER_REGEN of power ${e.misc} held in the fight is not built in the runner`);
+    // MOD_POWER_REGEN_PERCENT held in the fight: of energy (runner.ts regenerateEnergy: Adrenaline Rush 13750; the rogues, 11 Dec 2026); of mana
+    // (UpdateManaRegen's spirit part, StatSystem.cpp l.952) or another power not built.
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_POWER_REGEN_PERCENT && e.misc !== POWER.ENERGY)
+      throw new Error(`spell ${spell.id} effect ${e.i}: MOD_POWER_REGEN_PERCENT of power ${e.misc} held in the fight is not built in the runner`);
     // MOD_RESISTANCE of armour (SPELL_SCHOOL_MASK_NORMAL): character/held.ts; of another school (the resistances, SAE l.4127–4143) not built.
-    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_RESISTANCE && e.misc !== 1)
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_RESISTANCE && (e.misc <= 0 || (e.misc & ~127) !== 0))
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_RESISTANCE of school mask ${e.misc} held in the fight is not built in the runner`);
     // MOD_RESISTANCE_PCT held in the fight: only of armour (held.ts); MOD_TOTAL_STAT_PERCENTAGE: one stat other than stamina (held.ts).
     if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_RESISTANCE_PCT && e.misc !== 1)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_RESISTANCE_PCT of the schools ${e.misc} held in the fight is not built in the runner (character/held.ts)`);
     if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_TOTAL_STAT_PERCENTAGE && (e.misc === 2 || e.misc === -1))
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_TOTAL_STAT_PERCENTAGE of ${e.misc === 2 ? "stamina" : "all stats"} held in the fight is not built in the runner (character/held.ts)`);
+    // MOD_WEAPON_CRIT_PERCENT held in the fight (HandleAuraModWeaponCritPercent SAE l.4674–4685 → UpdateAllWeaponDependentCritAuras): one without an
+    // item requirement adds to every attack type's crit (melee.ts playerCritPercentage); one for a weapon class (its EquippedItemClass) is not built.
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_WEAPON_CRIT_PERCENT && (recordOf(spell.id)?.itemClass ?? -1) !== -1)
+      throw new Error(`spell ${spell.id} effect ${e.i}: MOD_WEAPON_CRIT_PERCENT for an item class held in the fight is not built in the runner`);
     // MOD_INCREASE_ENERGY_PERCENT of mana: character/held.ts; of another power (UNIT_MOD_POWER_START + misc, SAE l.4569) not built.
     if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_INCREASE_ENERGY_PERCENT && e.misc !== POWER.MANA)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_INCREASE_ENERGY_PERCENT of power ${e.misc} held in the fight is not built in the runner`);
     if (EFFECTS_BUILT.has(e.effect) && (e.effect !== EFFECT.APPLY_AURA || AURAS_BUILT.has(e.aura))) continue;
+    // A generic object at the caster's place (summonObject); a trap's (GameObject::Update's trap, GO l.556–1000) is not built.
+    if (isCasterObject(e) && trapObjectOf(e.misc).type === GAMEOBJECT_TYPE_GENERIC) continue;
+    // PERIODIC_DUMMY 226 held in the fight: its script's OnEffectPeriodic is the tick (HandlePeriodicDummyAuraTick's spell cases, SAE l.5933 on,
+    // have none of the kit's).
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === PERIODIC_DUMMY && scriptNamesOf(spell.id).some((name) => auraScripts[name]?.effectPeriodic?.[e.i])) continue;
     // A spec form's aura (specs.ts FORM_RECASTS: Tree of Life 33891's MOD_SHAPESHIFT and MECHANIC_IMMUNITY) is the caster's sheet: its cast
     // puts the form a charm took back on the sheet (hitTarget, charmAi.ts restoreForm; charmed runners Task 4).
     if (e.effect === EFFECT.APPLY_AURA && FORM_RECASTS.has(spell.id)) continue;
-    if (e.effect === EFFECT.DUMMY && (dummyHook(spell, e.i) || DUMMY_NO_EFFECT.has(`${spell.id}:${e.i}`) || DUMMY_BUILT.has(`${spell.id}:${e.i}`))) continue;
+    if (e.effect === EFFECT.DUMMY && (dummyHook(spell, e.i) || anyScript(spell, (s) => s.effectHit?.[e.i]) || DUMMY_NO_EFFECT.has(`${spell.id}:${e.i}`) || DUMMY_BUILT.has(`${spell.id}:${e.i}`))) continue;
     // SCRIPT_EFFECT with its OnEffectHitTarget hook: EffectScriptEffect's by-id and family cases (SE l.4024 on) have none of the kit's.
     if (e.effect === EFFECT.SCRIPT_EFFECT && (dummyHook(spell, e.i) || SCRIPT_NO_EFFECT.has(`${spell.id}:${e.i}`))) continue;
     // A cast's APPLY_AREA_AURA_PARTY 35 or _RAID 65 (an area aura the caster holds and spreads, areaAura.ts): built at the caster
@@ -382,7 +444,13 @@ const unitTargetOf = (spell: SpellInfo, e: EffectData): number => (casterAreaAur
  * SelectEffectTypeImplicitTargets adds nobody (S l.2076–2078) and it takes no part in the targets (S8a1 Task 4: Steady Shot's effect 1, the
  * dazed bonus EffectSchoolDMG reads, SE l.611–612).
  */
-const hasNoTarget = (e: EffectData): boolean => e.effect === EFFECT.DUMMY && e.target === 0 && e.targetB === 0;
+const hasNoTarget = (e: EffectData): boolean => (e.effect === EFFECT.DUMMY && e.target === 0 && e.targetB === 0) || isCasterObject(e);
+/**
+ * SPELL_EFFECT_SUMMON_OBJECT_SLOT1–4 (104–107) at TARGET_DEST_CASTER 18: a HANDLE_HIT effect at the caster's place (Spell::EffectSummonObject
+ * SE l.4787–4861; summonObject), no unit of its own. A GAMEOBJECT_TYPE_GENERIC object only (the warlock's Demonic Circle 191083); a trap is
+ * refused at enable (checkEffects).
+ */
+const isCasterObject = (e: EffectData): boolean => e.effect >= 104 && e.effect <= 107 && e.target === 18 && e.targetB === 0;
 
 /** SPELL_AURA_ABILITY_IGNORE_AURASTATE 262 (SpellAuraDefines.h). */
 const ABILITY_IGNORE_AURASTATE = 262;
@@ -417,6 +485,35 @@ export function hasJudgementState(caster: Unit, spell: SpellInfo): boolean {
   return (caster.sheet?.auras ?? []).some(seal) || caster.auras.some((a) => seal(a.spell));
 }
 
+/** Sunder Armor 58567 and the Glyph of Devastate 58388 (SE l.3599–3615). */
+const DEVASTATE_SUNDER = 58567, GLYPH_OF_DEVASTATE = 58388;
+/**
+ * A player's Devastate in EffectWeaponDmg (SE l.3596–3608): the caster casts Sunder Armor 58567 at the target, triggered; then, with that
+ * aura on the target, the Glyph of Devastate 58388 held adds one stack (Aura::ModStackAmount(1), auras.ts setStackAmount: the maximum
+ * caps it) and spell_bonus += (the stacks − 1) × CalculateSpellDamage(2) (CalcValue of effect 2 with the caster's mods).
+ */
+function devastateBonus(world: World, caster: Unit, target: Unit, spell: SpellInfo, rng: Rng, ctx: CastContext, at: number): number {
+  castTriggered(world, caster, target, DEVASTATE_SUNDER, at);
+  const aura = target.auras.find((a) => a.spell === DEVASTATE_SUNDER);
+  if (!aura) return 0;
+  if (caster.auras.some((a) => a.spell === GLYPH_OF_DEVASTATE) || (caster.sheet?.auras ?? []).includes(GLYPH_OF_DEVASTATE)) {
+    // ModStackAmount caps the stacks at the spell's StackAmount (SA l.1084–1090).
+    const max = spellInfo(DEVASTATE_SUNDER).cast.stackAmount;
+    if ((aura.stacks ?? 1) < max) setStackAmount(world, target, aura, (aura.stacks ?? 1) + 1, at);
+  }
+  return ((aura.stacks ?? 1) - 1) * calcValue(caster, { ...recordOf(spell.id)!, id: spell.id }, 2, rng, ctx);
+}
+
+/**
+ * The caster's AURA_STATE_DEFENSE (Revenge 57823's CasterAuraState; the warriors, 11 Dec 2026): set for 5 s after a dodge, parry or block of a
+ * melee-based hit (procs.ts reactives, CasterState.defenseUntil). ABILITY_IGNORE_AURASTATE affecting the spell (U l.7469–7472) is an error.
+ */
+export function hasDefenseState(caster: Unit, spell: SpellInfo, at: number): boolean {
+  const ignore = auraEffectsOf(caster).find((e) => e.aura === ABILITY_IGNORE_AURASTATE && isAffected(spell, e.family, e.classMask));
+  if (ignore) throw new Error(`${caster.name}: ABILITY_IGNORE_AURASTATE of aura ${ignore.spell} (U l.7469–7472) is not built`);
+  return (casterState(caster)?.defenseUntil ?? -1) > at;
+}
+
 /**
  * The target's AURA_STATE_HEALTHLESS_20_PERCENT (S6a Task 7, Hammer of Wrath): Unit::Update sets it each update to alive and HealthBelowPct(20)
  * (U l.638; Unit.h l.1130, l.1135: health < uint32(max × 20.0f / 100.0f)), read here at the moment of the check (the server's lags by up to
@@ -446,19 +543,30 @@ const ENTRY_TARGETS: ReadonlySet<number> = new Set([7, 8, 38, 40, 46, 60]);
 
 /**
  * Implicit targets the runner builds: TARGET_UNIT_CASTER 1, TARGET_UNIT_TARGET_ENEMY 6, TARGET_UNIT_TARGET_ALLY 21 (SharedDefines.h
- * l.1429; S3a1: a heal at a raid member), TARGET_UNIT_TARGET_ANY 25, TARGET_UNIT_TARGET_RAID 57 (SI l.270; S7a2 Task 2: Prayer of Mending).
+ * l.1429; S3a1: a heal at a raid member), TARGET_UNIT_TARGET_ANY 25, TARGET_UNIT_TARGET_RAID 57 (SI l.270; S7a2 Task 2: Prayer of Mending),
+ * TARGET_UNIT_TARGET_CHAINHEAL_ALLY 45 (SI l.258: TARGET_CHECK_ALLY, category DEFAULT, its chain by chainTargets; Chain Heal 55459).
  */
-const EXPLICIT_TARGETS: ReadonlySet<number> = new Set([6, 21, 25, 57]);
+const EXPLICIT_TARGETS: ReadonlySet<number> = new Set([6, 21, 25, 45, 57]);
 
 /** Every effect TARGET_DEST_TARGET_ENEMY 53 with TARGET_UNIT_DEST_AREA_ENEMY 16: an area at the explicit target (Living Bomb's explosion). */
 export const isTargetArea = (spell: SpellInfo): boolean => spell.effects.length > 0 && spell.effects.every((e) => e.target === 53 && e.targetB === 16);
 /**
  * Every effect TARGET_DEST_CASTER 18 with TARGET_UNIT_DEST_AREA_ENEMY 16: an area at the caster (Blood Boil 49941, Spell.dbc
- * fields 86 and 89, read 23 Nov 2026). TARGET_SRC_CASTER 22 with TARGET_UNIT_SRC_AREA_ENEMY 15 adds the moving caster's
- * leeway to the radius (S l.1393–1401): not built, an error in targetKind.
+ * fields 86 and 89, read 23 Nov 2026). Or every effect TARGET_SRC_CASTER 22 with TARGET_UNIT_SRC_AREA_ENEMY 15, whose radius takes the
+ * caster's leeway (S l.1393–1404: castable.ts leewayRadius; effectTargets); a TRIGGER_SPELL at 22 alone among them (Whirlwind 1680's
+ * off-hand 44949) takes no unit and fires at HANDLE_LAUNCH (launchTargets, SE l.943–961).
  */
+const isSrcAreaEffect = (e: EffectData): boolean => e.target === 22 && e.targetB === 15;
+const isSrcTrigger = (e: EffectData): boolean => e.target === 22 && e.targetB === 0 && isTriggerEffect(e);
 export const isCasterArea = (spell: SpellInfo): boolean => spell.effects.length > 0
-  && (spell.effects.every((e) => e.target === 18 && e.targetB === 16) || spell.effects.every((e) => e.target === 22 && e.targetB === 15));
+  && (spell.effects.every((e) => e.target === 18 && e.targetB === 16)
+    || (spell.effects.some(isSrcAreaEffect) && spell.effects.every((e) => isSrcAreaEffect(e) || isSrcTrigger(e) || isIdleCasterDummy(spell, e))));
+/**
+ * A DUMMY at the caster (TARGET_UNIT_CASTER 1) that EffectDummy does nothing with (DUMMY_NO_EFFECT) beside a caster area (Divine Storm 53385's
+ * effects 0 and 1, the Retribution Paladin, 11 Dec 2026: effect 1's value is its script's heal percent). [I] The caster's own hit by them (an
+ * AfterHit that returns at the caster, procs of a hit without damage) is left out: the spell takes the area's units only.
+ */
+const isIdleCasterDummy = (spell: SpellInfo, e: EffectData): boolean => e.effect === EFFECT.DUMMY && e.target === 1 && e.targetB === 0 && DUMMY_NO_EFFECT.has(`${spell.id}:${e.i}`);
 /**
  * An ally area at the explicit target (Wild Growth 53251, Spell.dbc read 25 Nov 2026: effect 0 TARGET_DEST_TARGET_ANY 63 with
  * TARGET_UNIT_DEST_AREA_ALLY 31, effect 1 TARGET_DEST_DEST 87 with 31): the first effect puts the destination on the explicit target's
@@ -520,9 +628,18 @@ export const isAllyAreaAtCaster = (spell: SpellInfo): boolean => spell.effects.l
  * target's combat reach added, O l.1354–1357) plus the caster's GetLeewayBonusRadius (S l.1396–1404: a moving player's; a pet has none [I]); then the
  * OnObjectAreaTargetSelect hooks (S l.1408). allyAreaLists runs it as an ally area at the caster.
  */
-export const isPartyAreaAtCaster = (spell: SpellInfo): boolean => spell.effects.length > 0 && spell.effects.every((e) => e.target === CASTER_AREA_PARTY && e.targetB === 0);
-/** TARGET_UNIT_PET, TARGET_UNIT_CASTER_AREA_PARTY, TARGET_UNIT_MASTER (SharedDefines.h). */
-const UNIT_PET = 5, CASTER_AREA_PARTY = 20, UNIT_MASTER = 27;
+// TARGET_UNIT_CASTER_AREA_RAID 56 (SI l.269: reference CASTER, category AREA, TARGET_CHECK_RAID; Ancestral Awakening's search 52759) the same
+// way with the raid check (S l.9436–9445: no totem, no uncontrollable guardian, IsValidAssistTarget, the referer's IsInRaidWith).
+// Beside them, effects at TARGET_UNIT_CASTER 1 alone (Vampiric Embrace's heal 15290: effect 0 the party at 20, effect 1 the priest at 1; the
+// Shadow Priest, 11 Dec 2026): each effect its own selection (S l.995–1007), the caster's the caster (SelectImplicitCasterObjectTargets
+// S l.1854–1863), merged per unit (allyAreaLists).
+export const isPartyAreaAtCaster = (spell: SpellInfo): boolean => {
+  const area = spell.effects.filter((e) => !(e.target === 1 && e.targetB === 0));
+  return area.length > 0
+    && (area.every((e) => e.target === CASTER_AREA_PARTY && e.targetB === 0) || area.every((e) => e.target === CASTER_AREA_RAID && e.targetB === 0));
+};
+/** TARGET_UNIT_PET, TARGET_UNIT_CASTER_AREA_PARTY, TARGET_UNIT_MASTER, TARGET_UNIT_CASTER_AREA_RAID (SharedDefines.h). */
+const UNIT_PET = 5, CASTER_AREA_PARTY = 20, UNIT_MASTER = 27, CASTER_AREA_RAID = 56;
 /** The largest EffectChainTarget of the spell's effects (S l.1929–1952: Heart Strike's 2). */
 const chainOf = (spell: SpellInfo): number => Math.max(0, ...spell.effects.map((e) => e.chain ?? 0));
 
@@ -594,7 +711,14 @@ export function effectTargets(world: World, caster: Unit, explicit: Unit | null,
     const dest = ctx?.channelDest;
     if (!dest) throw new Error(`spell ${spell.id}: TARGET_DEST_CHANNEL_TARGET without the channel's destination (SAE l.6256–6259)`);
     const radius = applyModF(caster, spell, OP.RADIUS, spell.effects[0]!.radius, ctx);
-    return limitTargets(world, caster, spell, areaAroundPoint(world, caster, dest, radius).filter((u) => checkTargetCreatureType(world, spell, u)));
+    const found = areaAroundPoint(world, caster, dest, radius).filter((u) => checkTargetCreatureType(world, spell, u));
+    // The script's OnObjectAreaTargetSelect of effect 0 (S l.1371–1374; Mind Sear's 53022, spell_pri_mind_sear), before the limit (l.1409–1418).
+    const area = oneScript(spell, "OnObjectAreaTargetSelect", (s) => s.areaTargets?.[0]);
+    if (spell.effects.length > 1 && spell.effects.some((e) => e.i > 0 && oneScript(spell, "OnObjectAreaTargetSelect", (s) => s.areaTargets?.[e.i])))
+      throw new Error(`spell ${spell.id}: an area hook on a later effect of a channel's area is not built`);
+    const kept = area ? inScript(area.name, () => area.hook(world, caster, found, [], explicit)) : found;
+    if (kept === "finish") throw new Error(`spell ${spell.id}: a FinishCast from a channel's area hook is not built`);
+    return limitTargets(world, caster, spell, kept);
   }
   if (kind === "chain" && spell.cast.targetCreatureType) throw new Error(`spell ${spell.id}: TargetCreatureType of a chain spell (CheckTarget SI l.1819 at each jump) is not built`);
   if (kind === "explicit") {
@@ -632,15 +756,32 @@ export function effectTargets(world: World, caster: Unit, explicit: Unit | null,
     return [explicit, ...area.filter((u) => u !== explicit).sort((a, b) => a.id - b.id)];
   }
   if (kind === "allyArea" || kind === "allyCasterArea") {
-    const lists = allyAreaLists(world, caster, allyAreaCentre(caster, explicit, spell, kind), spell, ctx);
+    const lists = allyAreaLists(world, caster, allyAreaCentre(caster, explicit, spell, kind), spell, ctx, explicit);
     if (!lists) throw new Error(`spell ${spell.id}: a script's FinishCast in the target selection (effectTargets) is selectTargets' case`);
     return [...new Set(lists.flat())].sort((a, b) => a.id - b.id);
   }
   const radius = applyModF(caster, spell, OP.RADIUS, spell.effects[0]!.radius, ctx);
   // CheckTarget's creature type for each area target (SI l.1819; Holy Wrath, S6a Task 7).
-  if (kind === "casterArea") return limitTargets(world, caster, spell, areaAround(world, caster, caster, radius).filter((u) => checkTargetCreatureType(world, spell, u)));
+  // TARGET_UNIT_SRC_AREA_ENEMY's radius + GetLeewayBonusRadius (S l.1398–1402); TARGET_UNIT_DEST_AREA_ENEMY's none.
+  const leeway = spell.effects.some(isSrcAreaEffect) ? leewayRadius(caster) : 0;
+  if (kind === "casterArea") return limitTargets(world, caster, spell, areaHook(world, caster, spell, explicit, areaAround(world, caster, caster, leeway ? f(radius + leeway) : radius).filter((u) => checkTargetCreatureType(world, spell, u))));
   if (!explicit) throw new Error(`spell ${spell.id}: an area at a target, cast without a target`);
-  return limitTargets(world, caster, spell, areaAround(world, caster, explicit, radius).filter((u) => checkTargetCreatureType(world, spell, u)));
+  return limitTargets(world, caster, spell, areaHook(world, caster, spell, explicit, areaAround(world, caster, explicit, radius).filter((u) => checkTargetCreatureType(world, spell, u))));
+}
+
+/**
+ * A script's OnObjectAreaTargetSelect (S l.1371–1374) on an enemy area at the caster or at the explicit target, before MaxAffectedTargets
+ * (l.1409–1418): Starfall's star choice 53198 (spell_dru_starfall_dummy) and its splash 53190 (spell_dru_starfall_aoe), the Balance Druid,
+ * 11 Dec 2026. Every effect of these kinds shares one selection here, so a hook on any but the first effect, or a FinishCast, is not built.
+ */
+function areaHook(world: World, caster: Unit, spell: SpellInfo, explicit: Unit | null, found: Unit[]): Unit[] {
+  if (spell.effects.some((e) => e.i > 0 && oneScript(spell, "OnObjectAreaTargetSelect", (s) => s.areaTargets?.[e.i])))
+    throw new Error(`spell ${spell.id}: an area hook on a later effect of a shared area selection is not built`);
+  const area = oneScript(spell, "OnObjectAreaTargetSelect", (s) => s.areaTargets?.[spell.effects[0]!.i]);
+  if (!area) return found;
+  const kept = inScript(area.name, () => area.hook(world, caster, found, [], explicit));
+  if (kept === "finish") throw new Error(`spell ${spell.id}: a FinishCast from an area hook is not built`);
+  return kept;
 }
 
 /**
@@ -660,7 +801,7 @@ export function selectTargets(world: World, caster: Unit, explicit: Unit | null,
     // Each effect's own selection (S l.995–1007), merged per unit (AddUnitTarget S l.2395–2459): the first effect's order, then the
     // later effects' new units. A script's FinishCast in the selection (SpellScript::FinishCast, SpellScript.cpp l.640–644) finishes the
     // spell: Spell::_cast returns before the launch (S l.4035–4042), `finished`.
-    const lists = allyAreaLists(world, caster, allyAreaCentre(caster, explicit, spell, kind), spell, ctx);
+    const lists = allyAreaLists(world, caster, allyAreaCentre(caster, explicit, spell, kind), spell, ctx, explicit);
     if (!lists) return { units: [], masks: null, finished: true };
     const units: Unit[] = [], bits: number[] = [];
     lists.forEach((list, k) => {
@@ -718,8 +859,17 @@ function limitTargets(world: World, caster: Unit, spell: SpellInfo, list: Unit[]
   if (!max || !list.length) return list;
   max += auraEffectsOf(caster).filter((e) => e.aura === MOD_MAX_AFFECTED_TARGETS && isAffected(spell, e.family, e.classMask)).reduce((a, e) => a + e.amount, 0);
   if (list.length <= max) return list;
+  return randomResize(world, caster, list, max);
+}
+
+/**
+ * Acore::Containers::RandomResize (Containers.h l.79–109) of a list longer than `max`, from the caster's random source: each candidate in turn
+ * is kept when urand(1, left to process) is at most the number still to keep. A list of `max` or fewer is kept as it is, with no draw.
+ */
+export function randomResize<T>(world: World, caster: Unit, list: T[], max: number): T[] {
+  if (list.length <= max) return list;
   const rng = unitRng(world, caster);
-  const kept: Unit[] = [];
+  const kept: T[] = [];
   let keep = max, left = list.length;
   for (const u of list) {
     if (range(rng, 1, left) <= keep) { kept.push(u); keep--; }
@@ -793,7 +943,7 @@ function distSqToPoint(a: Unit, p: Point): number {
  *   earlier effects ended with.
  * The order before the hooks is by unit id (the engine's area rule; AzerothCore's is the grid's).
  */
-function allyAreaLists(world: World, caster: Unit, centre: Unit, spell: SpellInfo, ctx?: CastContext): Unit[][] | null {
+function allyAreaLists(world: World, caster: Unit, centre: Unit, spell: SpellInfo, ctx?: CastContext, explicit: Unit | null = null): Unit[][] | null {
   const dest = { x: centre.pos.x, y: centre.pos.y, ...(centre.z !== undefined ? { z: centre.z } : {}) };
   // OnObjectAreaTargetSelect replaces the effect's list: one script's per effect (scriptCalls.ts oneScript).
   const areaHook = (i: number) => oneScript(spell, "OnObjectAreaTargetSelect", (s) => s.areaTargets?.[i]);
@@ -808,18 +958,25 @@ function allyAreaLists(world: World, caster: Unit, centre: Unit, spell: SpellInf
     const shared = spell.effects.slice(0, k).findIndex((o) => o.target === e.target && o.targetB === e.targetB
       && radiusOf(o) === radiusOf(e) && areaHook(o.i)?.hook === hook);
     if (shared >= 0) { lists.push(lists[shared]!); continue; }
+    // An effect at TARGET_UNIT_CASTER beside a party area (isPartyAreaAtCaster): the caster (S l.1854–1863), checked by CheckTarget (alive).
+    if (e.target === 1 && e.targetB === 0) {
+      if (area) throw new Error(`spell ${spell.id}: an area hook on an effect at the caster is not built`);
+      lists.push(caster.alive ? [caster] : []);
+      continue;
+    }
     const radius = radiusOf(e);
     // TARGET_UNIT_CASTER_AREA_PARTY (isPartyAreaAtCaster): the party check and IsWithinDist3d (O l.1354–1357: IsInDist with the target's
     // GetObjectSize, its combat reach; Position.h l.221–224: the squared distance below the squared sum).
-    const party = e.target === CASTER_AREA_PARTY;
+    const party = e.target === CASTER_AREA_PARTY || e.target === CASTER_AREA_RAID;
     const near = (u: Unit): boolean => {
       const sq = pointDistSq(dest, u.pos, u.z, `spell ${spell.id}'s destination and ${u.name}`);
       if (!party) return f(Math.sqrt(sq)) <= radius;
       const reach = f(radius + u.combatReach);
       return sq < f(reach * reach);
     };
-    const list = inWorld(world).filter((u) => u.alive && isValidAssistTarget(world, caster, u) && (!party || isInPartyWith(caster, u)) && near(u));
-    const kept = area ? inScript(area.name, () => area.hook(world, caster, list, lists)) : list;
+    const grouped = (u: Unit): boolean => (e.target === CASTER_AREA_RAID ? isInRaidWith(caster, u) : isInPartyWith(caster, u));
+    const list = inWorld(world).filter((u) => u.alive && isValidAssistTarget(world, caster, u) && (!party || grouped(u)) && near(u));
+    const kept = area ? inScript(area.name, () => area.hook(world, caster, list, lists, explicit)) : list;
     if (kept === "finish") return null;
     // After the script's area hook (S l.1409–1418).
     lists.push(limitTargets(world, caster, spell, kept));
@@ -839,6 +996,8 @@ function allyAreaCentre(caster: Unit, explicit: Unit | null, spell: SpellInfo, k
 
 /** SPELL_ATTR2_CHAIN_FROM_CASTER (SharedDefines.h l.456: Heart Strike 55262), SPELL_ATTR4_BOUNCY_CHAIN_MISSILES (l.536). */
 const CHAIN_FROM_CASTER = { ex: 2, bit: 0x00001000 }, BOUNCY_CHAIN_MISSILES = { ex: 4, bit: 0x00040000 };
+/** TARGET_UNIT_TARGET_CHAINHEAL_ALLY (SharedDefines.h). */
+const CHAINHEAL_ALLY = 45;
 
 /** SelectImplicitChainTargets's maxTargets (S l.1931–1933): ChainTarget with SPELLMOD_JUMP_TARGETS, a uint32. */
 const chainCount = (caster: Unit, spell: SpellInfo, ctx?: CastContext): number => Math.max(0, Math.trunc(applyModF(caster, spell, OP.JUMP_TARGETS, chainOf(spell), ctx)));
@@ -859,15 +1018,43 @@ const chainCount = (caster: Unit, spell: SpellInfo, ctx?: CastContext): number =
  * radius is the jump radius × `count` (l.2239–2241), with no in-front filter (l.2249), and the first candidate taken must be within the
  * jump radius of the source (IsWithinDist with both object sizes, O l.1261–1290; l.2270–2271), a closer one replacing it (l.2273–2274);
  * none within it ends the chain.
- * A ranged chain jumps 7.5 yd (l.2210–2212; Avenger's Shield 48827, bouncing). Magic and none chains and chain heals are not built (no kit
- * spell has one). Line of sight is not modelled (no arena here has walls).
+ * A ranged chain jumps 7.5 yd (l.2210–2212; Avenger's Shield 48827, bouncing); a magic one 10 yd, bouncing (Chain Lightning 49271). None
+ * chains and chain heals are not built. Line of sight is not modelled (no arena here has walls).
  */
 function chainTargets(world: World, caster: Unit, primary: Unit, spell: SpellInfo, count: number): Unit[] {
-  if (spell.cast.dmgClass !== DMG_CLASS.MELEE && spell.cast.dmgClass !== DMG_CLASS.RANGED)
-    throw new Error(`spell ${spell.id}: a chain of damage class ${spell.cast.dmgClass} (a magic chain, S l.2208–2238) is not built`);
-  // The jump radius: 10 yd for melee, 7.5 yd for ranged (S l.2208–2216; Avenger's Shield, S6a Task 7). spell_jump_distance is not exported.
+  // A chain heal (TARGET_UNIT_TARGET_CHAINHEAL_ALLY 45, S l.1944: isChainHeal; Chain Heal 55459): the jump radius 12.5 yd (l.2219–2222),
+  // bouncing far (a magic spell, l.2233–2236), the search radius 12.5 × count around the primary target, TARGET_CHECK_ALLY (SI l.258:
+  // IsValidAssistTarget, the caster too), without the primary (l.2246); each jump takes the candidate with the largest health deficit above
+  // 0 within the jump radius of the source (IsWithinDist with both object sizes, l.2258–2272), the first in the list on a tie, and becomes
+  // the source. None with a deficit ends the chain.
+  if (spell.effects.some((e) => e.target === CHAINHEAL_ALLY)) {
+    if (!spell.effects.every((e) => e.target === CHAINHEAL_ALLY)) throw new Error(`spell ${spell.id}: a chain heal beside other targets is not built`);
+    if (hasAttr(spell, CHAIN_FROM_CASTER)) throw new Error(`spell ${spell.id}: a chain heal from the caster is not built`);
+    const jumpHeal = 12.5, searchHeal = f(jumpHeal * count);
+    const pool = inWorld(world).filter((u) => u !== primary && u.alive && isValidAssistTarget(world, caster, u)
+      && distSq(u, primary) < f(f(searchHeal + f(u.combatReach)) * f(searchHeal + f(u.combatReach))));
+    const within = (from: Unit, u: Unit): boolean => { const max = f(f(jumpHeal + f(from.combatReach)) + f(u.combatReach)); return distSq(from, u) < f(max * max); };
+    const out: Unit[] = [];
+    let from = primary;
+    while (out.length < count) {
+      let best = -1, deficit = 0;
+      for (let i = 0; i < pool.length; i++) {
+        const u = pool[i]!, d = u.maxHp - u.hp;
+        if (d > deficit && within(from, u)) { best = i; deficit = d; }
+      }
+      if (best < 0) break;
+      const [next] = pool.splice(best, 1);
+      out.push(next!);
+      from = next!;
+    }
+    return out;
+  }
+  if (spell.cast.dmgClass !== DMG_CLASS.MELEE && spell.cast.dmgClass !== DMG_CLASS.RANGED && spell.cast.dmgClass !== DMG_CLASS.MAGIC)
+    throw new Error(`spell ${spell.id}: a chain of damage class ${spell.cast.dmgClass} (S l.2208–2238) is not built`);
+  // The jump radius: 10 yd for melee, 7.5 yd for ranged (S l.2208–2216; Avenger's Shield, S6a Task 7), 10 yd for a magic chain that is no
+  // chain heal (l.2217–2224; Chain Lightning). spell_jump_distance is not exported. A magic chain bounces far (l.2233–2236).
   const jump = spell.cast.dmgClass === DMG_CLASS.RANGED ? 7.5 : 10;
-  const bouncing = hasAttr(spell, BOUNCY_CHAIN_MISSILES);
+  const bouncing = hasAttr(spell, BOUNCY_CHAIN_MISSILES) || spell.cast.dmgClass === DMG_CLASS.MAGIC;
   const search = bouncing ? f(jump * count) : jump;
   const fromCaster = hasAttr(spell, CHAIN_FROM_CASTER);
   let source = fromCaster ? caster : primary;
@@ -936,14 +1123,17 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
     if (spell.cast.maxTargets > 0 || chainOf(spell) > 1) throw new Error(`spell ${spell.id}: MaxAffectedTargets or a chain with a destination and the caster is not built`);
     return "destAndCaster";
   }
-  // TARGET_UNIT_CONE_ENEMY_104 on every effect (Cone of Cold 42931, charmed runners Task 11): the enemies in a cone before the caster.
-  if (spell.effects.length > 0 && spell.effects.every((e) => e.target === CONE_ENEMY_104 && e.targetB === 0)) {
+  // TARGET_UNIT_CONE_ENEMY_104 on every effect (Cone of Cold 42931, charmed runners Task 11): the enemies in a cone before the caster. An
+  // effect without targets beside them (Shockwave 46968's effect 2, a DUMMY at no target: its value read by effect 1, SE l.373–379) takes
+  // none (hasNoTarget).
+  const coned = spell.effects.filter((e) => !hasNoTarget(e));
+  if (coned.length > 0 && coned.every((e) => e.target === CONE_ENEMY_104 && e.targetB === 0)) {
     if (spell.effects.some((e) => (e.chain ?? 0) > 1)) throw new Error(`spell ${spell.id}: a chain from a cone (S l.1929–1952) is not built`);
-    if (new Set(spell.effects.map((e) => e.radius)).size !== 1) throw new Error(`spell ${spell.id}: cone effects with different radii (S l.995–1007) are not built`);
+    if (new Set(coned.map((e) => e.radius)).size !== 1) throw new Error(`spell ${spell.id}: cone effects with different radii (S l.995–1007) are not built`);
     return "cone";
   }
   if (spell.effects.some((e) => CONE_TARGETS.has(e.target) || CONE_TARGETS.has(e.targetB))) throw new Error(`spell ${spell.id}: a cone other than TARGET_UNIT_CONE_ENEMY_104 on every effect is not built`);
-  if (isDestArea(spell)) {
+  if (isDestArea(spell) || (spell.effects.length > 0 && spell.effects.every(e => e.target === 16 && !e.targetB))) {
     if (spell.effects.some((e) => (e.chain ?? 0) > 1)) throw new Error(`spell ${spell.id}: a chain from an area target (S l.1929–1952) is not built`);
     if (new Set(spell.effects.filter((e) => e.target === 16).map((e) => e.radius)).size !== 1) throw new Error(`spell ${spell.id}: area effects with different radii (S l.995–1007) are not built`);
     return "destArea";
@@ -976,7 +1166,7 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
   }
   const area = isTargetArea(spell) ? "area" : isCasterArea(spell) ? "casterArea" : null;
   if (area) {
-    if (new Set(spell.effects.map((e) => e.radius)).size !== 1) throw new Error(`spell ${spell.id}: area effects with different radii (S l.995–1007) are not built`);
+    if (new Set(spell.effects.filter((e) => !isSrcTrigger(e) && !isIdleCasterDummy(spell, e)).map((e) => e.radius)).size !== 1) throw new Error(`spell ${spell.id}: area effects with different radii (S l.995–1007) are not built`);
     if (spell.effects.some((e) => (e.chain ?? 0) > 1)) throw new Error(`spell ${spell.id}: a chain from an area target (S l.1929–1952) is not built`);
     return area;
   }
@@ -999,6 +1189,10 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
     // Misdirection 34477, effect 0 at the explicit friend, effect 1 the DUMMY aura on the hunter): the friend's mask holds no aura effect
     // and the caster's all of them, so each holder's aura is whole (AddUnitTarget's mask, S l.2395–2459; EffectRedirectThreat SE l.6232–6243).
     const casterAura = (e: EffectData): boolean => e.effect === EFFECT.APPLY_AURA && e.target === 1 && e.targetB === 0 && spell.effects.every((o) => o === e || !AURA_EFFECTS.has(o.effect));
+    // APPLY_AURA at the explicit target when every aura effect of the spell is there and the caster's effects hold none (the rogue's
+    // finishers, 11 Dec 2026: Rupture 48672, Expose Armor 8647, Kidney Shot 8643 with a DUMMY at the caster 1): the target's aura is whole.
+    const targetAura = (e: EffectData): boolean => e.effect === EFFECT.APPLY_AURA && EXPLICIT_TARGETS.has(e.target) && e.targetB === 0
+      && spell.effects.every((o) => !AURA_EFFECTS.has(o.effect) || (o.target === e.target && o.targetB === 0));
     // SCHOOL_DAMAGE (Howling Blast 51411: effect 0 a DUMMY at the enemy 6, effect 1 at the area 53/16 around it; S12a1 Task 6): launchDamage
     // adds only the effects of the target's mask (DoAllEffectOnLaunchTarget S l.8710–8714, EffectSchoolDMG per target) and the hit deals the
     // target's launched damage; its AoE reduction is the area effect's (isTargetingArea).
@@ -1006,7 +1200,7 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
     // casts it once at HANDLE_LAUNCH at the explicit target (SE l.943–961, launchTargets), and does nothing at the caster's hit (l.810–812); the
     // caster stays a unit of the split with that effect's bit (SelectImplicitCasterObjectTargets S l.1854–1905, AddUnitTarget).
     const launchedTrigger = (e: EffectData): boolean => e.effect === EFFECT.TRIGGER_SPELL && e.target === 1 && e.targetB === 0 && !isAbsentSpell(e.trigger) && !launchTriggerNeedsTarget(spell, e);
-    if (!spell.effects.every((e) => e.effect === EFFECT.DUMMY || e.effect === EFFECT.SCRIPT_EFFECT || e.effect === EFFECT.HEAL || e.effect === EFFECT.SCHOOL_DAMAGE || e.effect === REDIRECT_THREAT_EFFECT || scriptedAbsentTrigger(e) || launchedTrigger(e) || channelAura(e) || casterAura(e))) throw new Error(`spell ${spell.id}: effects with their own targets other than DUMMY, SCRIPT_EFFECT, HEAL, SCHOOL_DAMAGE, REDIRECT_THREAT, a launched TRIGGER_SPELL at the caster, a channel's APPLY_AURA and the caster's only APPLY_AURA are not built`);
+    if (!spell.effects.every((e) => e.effect === EFFECT.DUMMY || e.effect === EFFECT.SCRIPT_EFFECT || e.effect === EFFECT.HEAL || e.effect === EFFECT.SCHOOL_DAMAGE || e.effect === REDIRECT_THREAT_EFFECT || e.effect === THREAT_EFFECT || scriptedAbsentTrigger(e) || launchedTrigger(e) || channelAura(e) || casterAura(e) || targetAura(e))) throw new Error(`spell ${spell.id}: effects with their own targets other than DUMMY, SCRIPT_EFFECT, HEAL, SCHOOL_DAMAGE, REDIRECT_THREAT, a launched TRIGGER_SPELL at the caster, a channel's APPLY_AURA, the caster's only APPLY_AURA and the target's only APPLY_AURAs are not built`);
     if (spell.effects.some((e) => (e.chain ?? 0) > 1)) throw new Error(`spell ${spell.id}: a chain with split targets is not built`);
     return "split";
   }
@@ -1025,6 +1219,9 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
  */
 export function rollHit(world: World, rng: Rng, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext): HitResult {
   if (isImmuneToSpell(world, target, spell, caster)) return "immune";
+  // The reflect roll (O l.3792–3803; Spell Reflection 23920, the warriors, 11 Dec 2026): not built, an error at an enemy holder.
+  if (target !== caster && auraEffectsOf(target).some((e) => e.aura === 28 || e.aura === 74) && isEnemyOf(world, caster, target))
+    throw new Error(`spell ${spell.id} at ${target.name}, who holds a reflect aura: the reflect roll (O l.3792–3803) is not built`);
   // isEnemyOf: a charmed player is an enemy (charmed runners Task 5)
   if (target === caster || (isPositiveSpell(spell) && !isEnemyOf(world, caster, target))) return "hit";
   switch (spell.cast.dmgClass) {
@@ -1049,7 +1246,9 @@ const isCritCapable = (spell: SpellInfo): boolean => spell.effects.some((e) => e
  * taken, its heal after done and taken (the negative part of TargetInfo::damage, S l.2688–2689; 0 for none), crit roll.
  * `mask`: TargetInfo::effectMask (selectTargets), bit i effect i; absent when the target takes every effect.
  */
-export interface TargetHit { unit: Unit; miss: boolean; result: HitResult; damage: number; heal: number; crit: boolean; mask?: number; rolled?: number }
+export interface TargetHit { unit: Unit; miss: boolean; result: HitResult; damage: number; heal: number; crit: boolean; mask?: number; rolled?: number;
+  /** The heal before SpellHealingBonusTaken (TargetInfo::damageBeforeTakenMods, S l.8742; Beacon of Light's HealInfo, l.2836–2846). */
+  beforeTaken?: number }
 
 /** Whether a target takes effect `e` (DoAllEffectOnLaunchTarget S l.8710–8712, DoAllEffectOnTarget S l.2632: its effect mask). */
 const inMask = (mask: number | undefined, e: EffectData): boolean => mask === undefined || ((mask >> e.i) & 1) === 1;
@@ -1065,25 +1264,33 @@ const inMask = (mask: number | undefined, e: EffectData): boolean => mask === un
  *   effect): int32(m_damage × m_damageMultipliers[i]), whose float starts at 1 and takes × the multiplier after each
  *   target launched before (l.8736–8740). `launched` counts those: a missed target returns before (l.8698–8706), so
  *   it advances no multiplier;
+ * A heal effect of the chain's mask takes the same multiplier (Chain Heal 55459).
  * then the crit roll, for every hit target (S l.8757–8760: a draw on every launch), at chance 0 for a spell that cannot crit (U l.8903, l.8989); a
  * melee spell's chance is melee.ts meleeSpellCritChance. The area auras (IsAreaAuraEffect) are not built (checkEffects).
  */
 export function launchDamage(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext, rng: Rng, amounts: Record<number, number> | undefined,
-  launched: number, targets: number, multipliers: Record<number, number> | null, at: number, mask?: number): { damage: number; heal: number; crit: boolean; rolled?: number } {
+  launched: number, targets: number, multipliers: Record<number, number> | null, at: number, mask?: number): { damage: number; heal: number; crit: boolean; rolled?: number; beforeTaken?: number } {
   let damage = 0, heal = 0;
-  const out: { rolled?: number } = {};
+  const out: { rolled?: number; beforeTaken?: number } = {};
   // EffectWeaponDmg's last weapon effect is the spell's (SE l.3557–3570), whatever the target's mask: one outside it is not built.
   const lastWeapon = spell.effects.reduce((last, e) => (WEAPON_EFFECTS.has(e.effect) ? e.i : last), -1);
   if (lastWeapon >= 0 && !inMask(mask, spell.effects.find((e) => e.i === lastWeapon)!)) throw new Error(`spell ${spell.id}: its weapon damage at a target immune to the last weapon effect is not built`);
   for (const e of spell.effects) {
     if (!target.alive || !inMask(mask, e)) continue;
     if (isHealEffect(e)) {
-      if (multipliers) throw new Error(`spell ${spell.id}: a chain heal (S l.2207–2299) is not built`);
       // The script's OnEffectLaunchTarget on this heal effect (SpellScript.launchTarget; Prayer of Mending's heal, S7a2 Task 2).
       const launchHook = oneScript(spell, "OnEffectLaunchTarget", (s) => s.launchTarget?.[e.i]);
       const original = ctx.originalCaster !== undefined ? world.units[ctx.originalCaster] ?? null : null;
       const setValue = launchHook ? (v: number): number => Math.trunc(inScript(launchHook.name, () => launchHook.hook(world, caster, original, target, spell, v))) : undefined;
-      heal += launchHeal(world, ctx.originalCaster !== undefined ? world.units[ctx.originalCaster]! : caster, target, spell, e, rng, ctx, at, amounts, caster, out, setValue);
+      let h = launchHeal(world, ctx.originalCaster !== undefined ? world.units[ctx.originalCaster]! : caster, target, spell, e, rng, ctx, at, amounts, caster, out, setValue);
+      // A chain heal's multiplier (S l.8736–8740): m_damage is the heal's negative, int32(m_damage × m_damageMultipliers[i]) truncates toward 0.
+      const healStep = multipliers?.[e.i];
+      if (healStep !== undefined) {
+        let mult = f(1);
+        for (let j = 0; j < launched; j++) mult = f(mult * healStep);
+        h = Math.trunc(f(h * mult));
+      }
+      heal += h;
       continue;
     }
     let d = 0;
@@ -1094,9 +1301,27 @@ export function launchDamage(world: World, caster: Unit, target: Unit, spell: Sp
       else if (spell.family === 10 && (spell.familyFlags[1]! & 0x00100000)) value += shieldOfRighteousnessBonus(caster, spell);
       // The hunter's Steady Shot (SE l.593–632, family 9 flag [1] 0x1; S8a1 Task 4).
       else if (spell.family === 9 && (spell.familyFlags[1]! & 0x1)) value += steadyShotBonus(caster, target, spell, rng);
+      // The warrior's Shield Slam and Shockwave (SE l.360–379; the warriors, 11 Dec 2026). Victory Rush (flag [1] 0x100) is not in a kit.
+      else if (spell.family === 4 && (spell.familyFlags[1]! & 0x200) && spell.cast.category === 1209) value += shieldSlamBonus(caster, spell, e.i, ctx);
+      else if (spell.family === 4 && (spell.familyFlags[1]! & 0x100)) throw new Error(`spell ${spell.id}: Victory Rush's attack power (SE l.370–372) is not built`);
+      else if (spell.id === 46968) value += shockwaveBonus(caster, spell, rng, ctx);
+      // The rogue's Eviscerate (SE l.558–572, family 8 flag [0] 0x20000): attack power × combo points × 0.07, + 40 a point with 37169.
+      // Envenom (flag [1] 0x8, l.515–556) is not built.
+      else if (spell.family === 8 && (spell.familyFlags[0]! & 0x00020000)) value += eviscerateBonus(caster);
+      else if (spell.family === 8 && (spell.familyFlags[1]! & 0x8)) throw new Error(`spell ${spell.id}: Envenom's doses (SE l.515–556) are not built`);
+      // The druid's Ferocious Bite and Wrath (SE l.486–508; the Feral Druid, 11 Dec 2026).
+      else if (spell.family === 7 && (spell.familyFlags[0]! & 0x00800000) && caster.kind === "player") value += ferociousBiteBonus(caster, spell, e);
+      else if (spell.family === 7 && (spell.familyFlags[0]! & 0x1)) value = improvedInsectSwarm(caster, target, value);
       const done = damageDone(world, caster, target, spell, e.i, Math.max(0, value), "direct", 1, ctx);
       d = damageTaken(caster, target, spell, done, "direct");
-    } else if (e.i === lastWeapon) d = weaponEffectDamage(world, caster, target, spell, ctx, rng, amounts);
+      // Shadow Bite (SE l.445–458): a pet whose player owner holds Improved Felhunter's ADD_FLAT_MODIFIER (warlock family, icon 214, effect
+      // 0) casts 54425 at itself, triggered, with basepoints 4 for rank 1 54037, else 8.
+      if (spell.family === 5 && (spell.familyFlags[1]! & 0x400000) && caster.kind === "pet") improvedFelhunter(world, caster, at);
+    } else if (e.i === lastWeapon) {
+      // Devastate's Sunder Armor and its stacks' bonus (SE l.3596–3608), before the weapon damage (the warriors, 11 Dec 2026).
+      const devastate = spell.family === 4 && (spell.familyFlags[1]! & 0x40) ? devastateBonus(world, caster, target, spell, rng, ctx, at) : 0;
+      d = weaponEffectDamage(world, caster, target, spell, ctx, rng, amounts, devastate);
+    }
     if (d > 0 && (isTargetingArea(e) || ((e.chain ?? 0) > 1 && spell.cast.dmgClass !== DMG_CLASS.MAGIC))) {
       // An NPC's AoE (S l.8719): an original caster no player controls, or SPELL_ATTR7_TREAT_AS_NPC_AOE.
       const by = ctx.originalCaster !== undefined ? world.units[ctx.originalCaster]! : caster;
@@ -1122,7 +1347,7 @@ export function launchDamage(world: World, caster: Unit, target: Unit, spell: Sp
   const chance = !isCritCapable(spell) ? 0 : override !== null ? override : spell.cast.dmgClass === DMG_CLASS.MELEE || spell.cast.dmgClass === DMG_CLASS.RANGED ? meleeSpellCritChance(world, by, target, spell, ctx)
     : critChance(by, target, spell, ctx, isPositiveSpell(spell));
   const crit = rollChance(rng, chance);
-  return { damage, heal, crit, ...(out.rolled !== undefined ? { rolled: out.rolled } : {}) };
+  return { damage, heal, crit, ...(out.rolled !== undefined ? { rolled: out.rolled } : {}), ...(out.beforeTaken !== undefined ? { beforeTaken: out.beforeTaken } : {}) };
 }
 
 /** Unit::CalculateAOEDamageReduction (U l.16029–16036): aoe.ts, re-exported here. */
@@ -1250,8 +1475,12 @@ export function launchTriggerNeedsTarget(spell: SpellInfo, e: EffectData): boole
   const kinds = trig.effects.map((x) => x.target);
   // TARGET_SRC_CASTER 22 (Righteous Defense's 31980, an area at the caster; S6a Task 8) needs no explicit unit, nor TARGET_UNIT_PET 5 (Kill
   // Command's 58914, S8a2 Task 9: its explicit target mask is TARGET_FLAG_NONE, SI l.1078–1086; SelectImplicitCasterObjectTargets picks the pet).
-  if (kinds.some((k) => k !== 1 && k !== UNIT_PET && k !== 22 && !EXPLICIT_TARGETS.has(k))) throw new Error(`spell ${trig.id}: implicit targets ${kinds.join(", ")} are not built for a triggered spell`);
-  return kinds.some((k) => EXPLICIT_TARGETS.has(k));
+  // TARGET_DEST_TARGET_ENEMY 53 with TARGET_UNIT_DEST_AREA_ENEMY 16 (Starfall's splash 53190 from its star 53195): its explicit target mask is
+  // TARGET_FLAG_UNIT_ENEMY (SI GetExplicitTargetMask; NeedsExplicitUnitTarget SI l.1078–1081), so it is cast at each hit target, as an area at it.
+  const destAtTarget = (x: EffectData): boolean => x.target === 53 && x.targetB === 16;
+  if (trig.effects.some((x) => x.target !== 1 && x.target !== UNIT_PET && x.target !== 22 && !EXPLICIT_TARGETS.has(x.target) && !destAtTarget(x)))
+    throw new Error(`spell ${trig.id}: implicit targets ${kinds.join(", ")} are not built for a triggered spell`);
+  return trig.effects.some((x) => EXPLICIT_TARGETS.has(x.target) || destAtTarget(x));
 }
 
 /** SpellInfo::IsChanneled (SI l.1301–1304): SPELL_ATTR1_IS_CHANNELED or SPELL_ATTR1_IS_SELF_CHANNELED. */
@@ -1321,8 +1550,11 @@ export function launch(world: World, caster: Unit, state: CasterState, spell: Sp
   // The hit rolls come with the target selection (AddUnitTarget S l.2462), before TakePower reads them (S l.5519–5534).
   const results = targets.map((unit) => rollHit(world, rng, caster, unit, spell, ctx));
   takePower(world, caster, state, spell, target, targets, results, cost, at, ctx, rng);
+  // TakeReagents after TakePower (S l.4069–4074), and the cast item (TakeCastItem, S l.4152 / l.4300: nothing between reads it here).
+  takeItems(caster, spell);
   // SendSpellCooldown skips a spell whose cooldown starts on its event (S l.4537–4542): its aura sets it (specificMods.ts, S7a2 Task 5).
-  const cooldown = cooldownOf(caster, spell, ctx);
+  // An item's spell takes the item's cooldowns (items.ts itemCooldownOf, P l.11122–11145).
+  const cooldown = itemCooldownOf(spell.id) ?? cooldownOf(caster, spell, ctx);
   if (cooldown && !hasAttr(spell, COOLDOWN_ON_EVENT)) state.cooldowns[spell.id] = at + cooldown;
   const hits = launchTargets(world, caster, target, spell, targets, masks, ctx, rng, at, undefined, results);
   // SMSG_SPELL_GO after the launch phase (HandleLaunchPhase S l.4090, then SendSpellGo l.4093), before the CAST procs; a
@@ -1337,13 +1569,14 @@ export function launch(world: World, caster: Unit, state: CasterState, spell: Sp
     }
     removeSpellMods(world, caster, ctx, at);
     checkMissileAfterCast(spell);
+    if (needsComboPoints(spell) || spell.effects.some((e) => e.effect === EFFECT.ADD_COMBO_POINTS)) throw new Error(`spell ${spell.id}: a missile's combo points (its finish phase at the landing) are not built`);
     const lands = hits.map((hit) => at + travelTime(caster, hit.unit, spell));
     // Several targets (Spell::handle_delayed S l.4310–4385): the threat at the first landing (the earliest, the first launched on a tie: the
     // runner offers equal landings in launch order), the FINISH at the last (the latest, the last launched on a tie).
     const first = lands.indexOf(Math.min(...lands)), last = lands.lastIndexOf(Math.max(...lands));
     hits.forEach((hit, k) => {
       const group = hits.length > 1 ? { explicit: target.id, ...(k === first ? { threat: hits.map((h) => ({ unit: h.unit.id, miss: h.miss })) } : {}), ...(k === last ? { finish: { crit: hits.some((h) => !h.miss && h.crit) } } : {}) } : undefined;
-      state.missiles.push({ spell: spell.id, target: hit.unit.id, launched: at, lands: lands[k]!, miss: hit.miss, result: hit.result, damage: hit.damage, heal: hit.heal, crit: hit.crit, ctx, ...(group ? { group } : {}) });
+      state.missiles.push({ spell: spell.id, target: hit.unit.id, launched: at, lands: lands[k]!, miss: hit.miss, result: hit.result, damage: hit.damage, heal: hit.heal, crit: hit.crit, ctx, ...(hit.beforeTaken !== undefined ? { beforeTaken: hit.beforeTaken } : {}), ...(group ? { group } : {}) });
     });
     // The swing timers' reset after the missile's launch (S l.4179–4196).
     resetSwingOnCast(caster, state, spell, ctx, at);
@@ -1414,10 +1647,19 @@ function landAll(world: World, caster: Unit, state: CasterState, spell: SpellInf
     if (!dest) throw new Error(`spell ${spell.id}: a persistent area aura without a destination`);
     createArea(world, caster, state, spell, e, dest, at, ctx);
   }
+  // The HANDLE_HIT summons in effect order (HandleEffects of each effect, S l.4398–4400): the object at the caster's place.
+  for (const e of spell.effects) if (isCasterObject(e)) summonObject(world, caster, spell, e, at);
+  // The scripts' OnEffectHit at HANDLE_HIT in effect order (SpellScript.effectHit).
+  for (const e of spell.effects) {
+    if (!anyScript(spell, (s) => s.effectHit?.[e.i])) continue;
+    const value = effectValue(caster, spell, e, unitRng(world, caster), ctx);
+    eachScript(world, spell, "OnEffectHit", (s) => s.effectHit?.[e.i], (hook) => hook(world, caster, spell, value, at));
+  }
   for (const hit of hits) {
     state.log.push({ spell: spell.id, launched: at, landed: at, miss: hit.miss });
     hitTarget(world, caster, spell, ctx, hit, at, explicit);
   }
+  comboFinish(world, caster, spell, ctx, hits.some((h) => h.miss && h.unit === explicit));
   procFinish(world, caster, spell, ctx, hits.some((h) => !h.miss && h.crit), at);
   if (!startsChannel(spell)) removeSpellMods(world, caster, ctx, at);
 }
@@ -1438,12 +1680,12 @@ function runeList(world: World, caster: Unit, spell: SpellInfo, ctx: CastContext
  * Spell::TakePower (S l.5504–5570) at the cast, after the hit rolls:
  * - mana in full, and the five-second rule's last spend (l.5566–5569);
  * - a rune spell's runes and runic power with the explicit target's hit (TakeRunePower, runes.ts);
- * - a runic-power spell's cost on a hit, else irand(0, cost / 4) of the cost after SPELLMOD_SPELL_COST_REFUND_ON_FAIL
+ * - a runic-power, rage or energy spell's cost on a hit, else irand(0, cost / 4) of the cost after SPELLMOD_SPELL_COST_REFUND_ON_FAIL
  *   (l.5519–5534, l.5560–5563), at least 0 left (ModifyPower); nothing, and no draw, for a cost of 0, also one the
  *   refund brought to 0 (l.5543–5544);
  * - a health cost (POWER_HEALTH, Blood Tap) as ModifyHealth(−cost) (l.5547–5552);
  * - a pet's focus in full (S8a2 Task 7).
- * A hit is a result other than a miss, dodge or parry (l.5527: block, absorb and reflect count as hits; none is built);
+ * A hit is a result other than a miss, dodge or parry (l.5527: block, absorb and reflect count as hits; the block is built);
  * a cast without a unit target hits. A cast by an item or a triggering aura takes none (l.5510): the runner's launch is
  * neither.
  */
@@ -1451,7 +1693,8 @@ function takePower(world: World, caster: Unit, state: CasterState, spell: SpellI
   // A cost of 0 takes nothing (S l.5543–5544; a refund on a miss cannot raise it); runes are counted by TakeRunePower (l.5537–5541).
   if (spell.cast.powerType !== POWER.RUNE && !cost) return;
   const i = targets.indexOf(target);
-  const hit = i < 0 || results[i] === "hit";
+  // A block counts as a hit (l.5527: SPELL_MISS_BLOCK; Shield Bash's complete block, the warriors).
+  const hit = i < 0 || results[i] === "hit" || results[i] === "block";
   switch (spell.cast.powerType) {
     case POWER.MANA:
       caster.power = (caster.power ?? 0) - cost;
@@ -1461,13 +1704,16 @@ function takePower(world: World, caster: Unit, state: CasterState, spell: SpellI
     // ModifyHealth(−cost) (S l.5547–5552), whatever the hit; CheckPower kept the health above the cost (castable.ts planCast).
     // AzerothCore logs no line for it, and no consumer rebuilds health from the stream (frames carry `hp`): no event.
     case POWER.HEALTH: caster.hp -= cost; return;
+    case POWER.RAGE:
+    case POWER.ENERGY:
     case POWER.RUNIC_POWER: {
+      // Rage and energy as runic power (l.5522: all refund on a miss; the warriors and the rogues, 11 Dec 2026).
       // The refund on a miss comes first (l.5530), so a cost it brings to 0 takes nothing and draws nothing (l.5543–5544).
       const left = hit ? cost : Math.trunc(applyModF(caster, spell, OP.SPELL_COST_REFUND_ON_FAIL, cost, ctx));
       if (!left) return;
       const taken = hit ? left : range(rng, 0, Math.trunc(left / 4));
       // ModifyPower(PowerType, −taken) (l.5560–5563), with its SMSG_POWER_UPDATE (runes.ts modifyRunicPower).
-      modifyRunicPower(world, caster, -taken);
+      modifyRunicPower(world, caster, -taken, true, spell.cast.powerType);
       return;
     }
     // Focus (S8a2 Task 7: a pet's): a caster that is no player always "hits" (the refund is a player's, l.5520–5535), ModifyPower(−cost)
@@ -1491,6 +1737,7 @@ function takePower(world: World, caster: Unit, state: CasterState, spell: SpellI
  */
 export function land(world: World, caster: Unit, state: CasterState | undefined, missile: Missile): void {
   const spell = spellInfo(missile.spell);
+  if (anyScript(spell, (s) => s.effectHit && Object.keys(s.effectHit).length > 0)) throw new Error(`spell ${spell.id}: a missile's OnEffectHit (HANDLE_HIT) is not built`);
   // One of several targets (Missile.group): the threat with the first landing, the FINISH with the last.
   const group = missile.group;
   if (!group) handleThreat(world, caster, spell, [{ unit: world.units[missile.target]!, miss: missile.miss }], missile.ctx);
@@ -1500,7 +1747,7 @@ export function land(world: World, caster: Unit, state: CasterState | undefined,
   // The explicit target (GetExplTargetUnit): the cast's unit target, for a chain's others too.
   // The heal launched with the missile (its TargetInfo's damage below 0, S l.2688–2689; handle_delayed S l.4310–4385; S7a2 Task 1: Penance's
   // 52985), with the crit rolled at the launch (S l.2462).
-  hitTarget(world, caster, spell, missile.ctx, { unit: world.units[missile.target]!, miss: missile.miss, result: missile.result, damage: missile.damage, heal: missile.heal, crit: missile.crit }, missile.lands, world.units[group ? group.explicit : missile.target]!, missile.amounts);
+  hitTarget(world, caster, spell, missile.ctx, { unit: world.units[missile.target]!, miss: missile.miss, result: missile.result, damage: missile.damage, heal: missile.heal, crit: missile.crit, ...(missile.beforeTaken !== undefined ? { beforeTaken: missile.beforeTaken } : {}) }, missile.lands, world.units[group ? group.explicit : missile.target]!, missile.amounts);
   if (group && !group.finish) return;
   procFinish(world, caster, spell, missile.ctx, group ? group.finish!.crit : !missile.miss && missile.crit, missile.lands);
   if (!startsChannel(spell)) removeSpellMods(world, caster, missile.ctx, missile.lands);
@@ -1585,6 +1832,8 @@ const holdsType = (a: Aura, type: number): boolean => (recordOf(a.spell)?.effect
 function stunOrRootHeld(world: World, unit: Unit, aura: Aura, applied: boolean, at: number): void {
   const stun = holdsType(aura, AURA.MOD_STUN), root = holdsType(aura, AURA.MOD_ROOT);
   if (!applied || (!stun && !root)) return;
+  // An inert module creature (UnitDef.inert, the dummy) has nothing to stop: its control state is read by the rolls only (mods.ts isControlled).
+  if (unit.kind !== "player" && unit.kind !== "pet" && unitDef(world, unit)?.inert) return;
   if (unit.kind !== "player") throw new Error(`${unit.name}: a ${stun ? "stun" : "root"} on a ${unit.kind} is not built`);
   if (unit.move.kind === "flee") throw new Error(`${unit.name}: a ${stun ? "stun" : "root"} on a fleeing player (U l.13986–13998 under FleeingMovementGenerator) is not built`);
   const others = unit.auras.filter((a) => a !== aura);
@@ -1642,8 +1891,10 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
   // (a player's school immunity, immunity.ts; a creature's template does not change after the launch's check, so it is not asked again).
   if (!t.miss && spell.cast.speed && target.kind === "player"
     && ((t.damage > 0 && isImmuneToDamage(world, target, spell, caster)) || isImmuneToSpell(world, target, spell, caster))) t = { ...t, miss: true, result: "immune" };
+  // Every script's BeforeHit with the miss (SpellScript.beforeHit).
+  eachScript(world, spell, "BeforeHit", (s) => s.beforeHit, (hook) => hook(world, caster, target, spell, t.miss ? t.result as "miss" | "dodge" | "parry" | "block" | "immune" : null));
   if (t.miss) {
-    emit(world, { e: "miss", source: caster.id, unit: target.id, spell: spell.id, ...(t.result !== "miss" ? { outcome: t.result as "dodge" | "parry" | "immune" } : {}) });
+    emit(world, { e: "miss", source: caster.id, unit: target.id, spell: spell.id, ...(t.result !== "miss" ? { outcome: t.result as "dodge" | "parry" | "block" | "immune" } : {}) });
     procHit(world, caster, target, spell, ctx, { damage: 0, crit: false, miss: true, result: t.result }, at);
     return;
   }
@@ -1744,10 +1995,10 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
   const critHook = oneScript(spell, "OnHit (the crit)", (s) => s.onHitCrit);
   const crit = critHook ? inScript(critHook.name, () => critHook.hook(world, caster, target, spell, t.crit, at)) : t.crit;
   // AfterHit (S l.3087), after the heal or the damage.
-  const afterHitHook = (): void => {
+  const afterHitHook = (damage = 0): void => {
     doTriggersOnSpellHit(world, caster, target, spell, at, rng);
     // Every script's AfterHit (CallScriptAfterHitHandlers, S l.3087).
-    eachScript(world, spell, "AfterHit", (s) => s.afterHit, (hook) => hook(world, caster, target, spell, ctx, at));
+    eachScript(world, spell, "AfterHit", (s) => s.afterHit, (hook) => hook(world, caster, target, spell, ctx, at, damage));
   };
   // The heal (m_healing > 0, S l.2827–2878), by the hit's caster, the original one (S l.2679): the crit bonus
   // (SpellCriticalHealingBonus without a victim), HealBySpell, the threat (gain × 0.5, a paladin's halved, through
@@ -1756,9 +2007,11 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
     if (onHit) throw new Error(`spell ${spell.id}: OnHit of a heal (SetHitHeal) is not built`);
     const healer = auraCaster;
     const heal = crit ? critHeal(healer, spell, launchedHeal, ctx) : launchedHeal;
+    // HealInfo's heal before the taken modifiers (S l.2836–2846): damageBeforeTakenMods's, with the crit bonus, else the heal.
+    const beforeTaken = t.beforeTaken ? (crit ? critHeal(healer, spell, t.beforeTaken, ctx) : t.beforeTaken) : heal;
     const gain = healBySpell(world, healer, target, spell, heal, crit, { at, ...(t.rolled !== undefined ? { rolled: t.rolled } : {}) });
     forwardAssistThreat(world, healer, target, f(f(gain * 0.5) * (healer.cls === "paladin" ? 0.5 : 1)), spell, { modifiers: true });
-    procHit(world, healer, target, spell, ctx, { damage: 0, heal, gain, crit, miss: false, result: "hit" }, at);
+    procHit(world, healer, target, spell, ctx, { damage: 0, heal, gain, crit, miss: false, result: "hit", beforeTaken }, at);
     afterHitHook();
     return;
   }
@@ -1795,7 +2048,7 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
   // Player::CastItemCombatSpell after the HIT procs (S l.2969–2971 with damage, l.2990–2994 without; S12a2 Task 5). The miss and heal paths
   // call nothing: a miss's hit mask is not NORMAL or CRITICAL, a heal is not this branch.
   itemProcsOfSpell(world, caster, target, spell, { struck: launched > 0, crit, blocked, absorbed }, at);
-  afterHitHook();
+  afterHitHook(dealt);
 }
 
 /**
@@ -1906,7 +2159,7 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
   // (EffectActivateRune returns outside LAUNCH, SE l.6094–6095).
   // A TRIGGER_SPELL's OnEffectHitTarget hook still runs at the hit (Righteous Defense's, PAL l.1158–1163).
   if (e.effect === EFFECT.SCHOOL_DAMAGE || AURA_EFFECTS.has(e.effect) || (isTriggerEffect(e) && !dummyHook(spell, e.i)) || WEAPON_EFFECTS.has(e.effect) || isHealEffect(e)
-    || e.effect === EFFECT.PERSISTENT_AREA_AURA || e.effect === EFFECT.INTERRUPT_CAST || e.effect === EFFECT.ACTIVATE_RUNE || e.effect === LEAP_BACK) return;
+    || e.effect === EFFECT.PERSISTENT_AREA_AURA || e.effect === EFFECT.INTERRUPT_CAST || e.effect === EFFECT.ACTIVATE_RUNE || e.effect === LEAP_BACK || isCasterObject(e)) return;
   const unit = e.target === 1 ? caster : target;
   const value = effectValue(caster, spell, e, rng, ctx, amounts?.[e.i]);
   // Every script's handler of the effect; any one's PreventHitDefaultEffect prevents the default (CallScriptEffectHandlers S l.5865–5869).
@@ -1914,6 +2167,15 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
   if (hooked.includes("prevent")) return;
   const onHit = hooked.length > 0;
   switch (e.effect) {
+    case EFFECT.ADD_COMBO_POINTS:
+      // Spell::EffectAddComboPoints at HIT_TARGET (SE l.4280–4293): a positive amount is the cast's gain on this unit (combo.ts).
+      if (value > 0) addComboPointGain(ctx, unit, value);
+      return;
+    case CREATE_ITEM:
+      // Spell::EffectCreateItem at HIT_TARGET (SE l.1869–1876), DoCreateItem (SE l.1739–1790): a player target stores `value` of the item
+      // (items.ts addItem; CheckItems made sure it fits). Another unit gets nothing (l.1745–1749).
+      if (unit.kind === "player") addItem(unit, e.item!, value);
+      return;
     case EFFECT.ENERGIZE: {
       // Spell::EffectEnergize (SE l.1975–2046): its power by misc, mana and runic power built; a dead unit gains nothing
       // (l.1986), a player without that active power (Player::HasActivePowerType P l.2780–2786: its power type; a mana unit
@@ -1937,20 +2199,23 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
         forwardAssistThreat(world, caster, unit, f(value / 2), spell);
         return;
       }
-      if (e.misc !== POWER.MANA && e.misc !== POWER.RUNIC_POWER) throw new Error(`spell ${spell.id}: energize of power ${e.misc} is not built`);
+      // Energy (the rogues, 11 Dec 2026: Combat Potency's 35548, the T10 2P's 70804) as mana: ModifyPower up to the maximum.
+      if (e.misc !== POWER.MANA && e.misc !== POWER.RUNIC_POWER && e.misc !== POWER.RAGE && e.misc !== POWER.ENERGY) throw new Error(`spell ${spell.id}: energize of power ${e.misc} is not built`);
       if (!unit.alive) return;
       const active = casterState(unit)?.powerType;
       if (unit.kind !== "player" || active === undefined) throw new Error(`spell ${spell.id}: energize of ${unit.name}, which is not a runner caster, is not built`);
       if (e.misc !== active || !unit.maxPower) return;
       if (ENERGIZE_BY_ID.has(spell.id)) throw new Error(`spell ${spell.id}: its case in EffectEnergize (SE l.2010–2037) is not built`);
-      const amount = spell.id === REVITALIZE_MANA ? Math.trunc(f(f(unit.maxPower * value) / 100)) : value;
+      if (CREATE_MANA_PCT.has(spell.id) && !unit.sheet) throw new Error(`spell ${spell.id}: ${unit.name}'s GetCreateMana needs a sheet`);
+      const amount = spell.id === REVITALIZE_MANA ? Math.trunc(f(f(unit.maxPower * value) / 100))
+        : CREATE_MANA_PCT.has(spell.id) ? Math.trunc(f(f(unit.sheet!.baseMana * value) / 100)) : value;
       if (amount < 0) return;
       const before = unit.power ?? 0;
       // ModifyPower(powerType, damage, false) (U l.8198): runic power without SMSG_POWER_UPDATE (no `powerUpdate`); then
       // SendEnergizeSpellLog(victim, spellID, damage, powerType) (l.8205), the `power` event: always, with the effect's amount,
       // also when the power was at its maximum and nothing was gained (S2b: the reference server's SMSG_SPELLENERGIZELOGs of
       // Blood Tap and Blood Boil at full runic power). Mana as before (no event of its value).
-      if (e.misc === POWER.RUNIC_POWER) modifyRunicPower(world, unit, amount, false);
+      if (e.misc === POWER.RUNIC_POWER || e.misc === POWER.RAGE) modifyRunicPower(world, unit, amount, false, e.misc);
       else unit.power = Math.min(unit.maxPower, before + amount);
       emit(world, { e: "power", source: caster.id, unit: unit.id, spell: spell.id, amount });
       forwardAssistThreat(world, caster, unit, f(amount / 2), spell);
@@ -1965,7 +2230,8 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
       if (hasAttr(spell, ONLY_IN_SPELLBOOK_UNTIL_LEARNED)) throw new Error(`spell ${spell.id}: SPELL_ATTR7_ONLY_IN_SPELLBOOK_UNTIL_LEARNED in EffectEnergizePct (SE l.2112) is not built`);
       if (!unit.alive) return;
       const active = casterState(unit)?.powerType;
-      if (unit.kind !== "player" || active === undefined) throw new Error(`spell ${spell.id}: energize of ${unit.name}, which is not a runner caster, is not built`);
+      if ((unit.kind !== "player" && unit.kind !== "pet") || active === undefined) throw new Error(`spell ${spell.id}: energize of ${unit.name}, which is not a runner caster, is not built`);
+      // A pet's GetMaxPower(POWER_MANA) is 0 unless mana is its power (a demon's; a hunter pet's focus gains nothing).
       if (active !== POWER.MANA || !unit.maxPower) return;
       const amount = Math.trunc(f(f(unit.maxPower * value) / 100));
       unit.power = Math.min(unit.maxPower, (unit.power ?? 0) + amount);
@@ -1976,6 +2242,21 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
     case EFFECT.DISPEL:
       // Spell::EffectDispel (SE l.2720–2815, dispel.ts) at HIT_TARGET.
       effectDispel(world, caster, unit, spell, e, rng, at, ctx);
+      return;
+    case MODIFY_THREAT_PERCENT: {
+      // Spell::EffectModifyThreatPercent at HIT_TARGET (SE l.5639–5652): the hit unit's reference to the caster scaled by
+      // 0.01 × (100 + value) (ThreatReference::ModifyThreatByPercent, ThreatManager.h l.286; ScaleThreat TM l.63–67). Soulshatter's 32835.
+      const current = unit.threat[caster.id];
+      if (current !== undefined && value) unit.threat[caster.id] = f(current * f(f(0.01) * (100 + value)));
+      return;
+    }
+    case THREAT_EFFECT:
+      // Spell::EffectThreat at HIT_TARGET (SE l.3889–3907; Sunder Armor's 58567, the warriors 11 Dec 2026): a living target that can have a
+      // threat list (not a player here) and is not friendly to the living caster (an attackable unit) takes the value as flat threat,
+      // AddThreat with the spell and ignoreModifiers (no threat modifiers, no redirect is skipped: AddThreat's own steps). Feint's 48659 is
+      // negative (the rogues, 11 Dec 2026): ThreatReference::AddThreat keeps the threat at least 0 (TM l.51–55, combat.ts addThreat).
+      if (!unit.alive || !caster.alive || unit.kind === "player" || !isAttackable(world, unit)) return;
+      addThreat(unit, caster, f(value), { ignoreModifiers: true, world });
       return;
     case REDIRECT_THREAT_EFFECT: {
       // Spell::EffectRedirectThreat (SE l.6232–6243) at HIT_TARGET: the caster's ThreatManager registers the hit unit for this spell with the
@@ -2007,7 +2288,7 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
       // DUMMY that a script's OnEffectHitTarget handled does nothing more there. Not modelled: its pet auras, the DB's
       // spell_scripts and the target creature's OnDummyEffect (l.781–805; none known for the kit). A DUMMY without that hook
       // is an error (its EffectDummy case is not built).
-      if (onHit || DUMMY_NO_EFFECT.has(`${spell.id}:${e.i}`)) return;
+      if (onHit || DUMMY_NO_EFFECT.has(`${spell.id}:${e.i}`) || anyScript(spell, (s) => s.effectHit?.[e.i])) return;
       throw new Error(`spell ${spell.id} effect ${e.i}: a DUMMY without a script hook (Spell::EffectDummy's cases) is not built`);
     case EFFECT.SCRIPT_EFFECT:
       // Spell::EffectScriptEffect (SE l.4024 on): no by-id or family case for the kit (read 24 Nov 2026), so its OnEffectHitTarget hook
@@ -2073,35 +2354,35 @@ const asksTickImmunity = (kind: number): boolean =>
 export function tick(world: World, caster: Unit, holder: Unit, held: Aura, p: Periodic): void {
   const at = p.next - p.every;
   // AuraEffect::Update (SAE l.937–943): ++m_tickNumber, then UpdatePeriodic with its OnEffectUpdatePeriodic hooks (SAE l.1057), then
-  // PeriodicTick. Built for PERIODIC_HEAL (Wild Growth's decay, D l.2089–2098), whose tick is counted here; the other kinds keep their
-  // count in their handlers below, and an OnEffectUpdatePeriodic of one is not built.
-  const heal = (p.kind ?? AURA.PERIODIC_DAMAGE) === PERIODIC_HEAL;
-  if (heal) p.tick = (p.tick ?? 0) + 1;
+  // PeriodicTick. Heals (Wild Growth) and damage (Curse of Agony) need their count before the update hook.
+  const kind = p.kind ?? AURA.PERIODIC_DAMAGE;
+  const counted = kind === PERIODIC_HEAL || kind === AURA.PERIODIC_DAMAGE || kind === PERIODIC_LEECH_AURA;
+  if (counted) p.tick = (p.tick ?? 0) + 1;
   for (const name of scriptNamesOf(held.spell)) {
     const hook = auraScripts[name]?.updatePeriodic?.[p.effect];
     if (!hook) continue;
-    if (!heal) throw new Error(`${name}: OnEffectUpdatePeriodic of periodic aura type ${p.kind} is not built`);
+    if (!counted) throw new Error(`${name}: OnEffectUpdatePeriodic of periodic aura type ${p.kind} is not built`);
     inScript(name, () => hook({ world, caster, holder, held, spell: held.spell, i: p.effect, at, p }));
   }
   // OnEffectPeriodic (CallScriptEffectPeriodicHandlers SAE l.1149): "prevent" skips the default tick (the tick still counts).
   for (const name of scriptNamesOf(held.spell)) {
     const hook = auraScripts[name]?.effectPeriodic?.[p.effect];
-    if (hook && inScript(name, () => hook({ world, caster, holder, held, spell: held.spell, i: p.effect, at })) === "prevent") { if (!heal) p.tick = (p.tick ?? 0) + 1; return; }
+    if (hook && inScript(name, () => hook({ world, caster, holder, held, spell: held.spell, i: p.effect, at })) === "prevent") { if (!counted) p.tick = (p.tick ?? 0) + 1; return; }
   }
   // The handlers' immunity first (charmed runners Task 11: a player's school immunity, immunity.ts): a periodic damage tick
   // IsImmunedToDamage (SAE l.6312–6316), a heal, health, energize, power or mana leech tick IsImmunedToAuraPeriodicTick (l.6603–6607,
   // l.6821, l.6854, l.6746): SendTickImmune and nothing else. Its tick still counts (AuraEffect::Update's ++m_tickNumber, SAE l.937).
   // A creature holder: its template holds no school immunity (immunity.ts templateOf's error, asked at the aura's hit), so it is not asked
   // again at each tick.
-  const kind = p.kind ?? AURA.PERIODIC_DAMAGE;
   const tickSpell = holder.kind === "player" ? spellInfo(held.spell) : null;
-  if (tickSpell && (kind === AURA.PERIODIC_DAMAGE ? isImmuneToDamage(world, holder, tickSpell, caster) : asksTickImmunity(kind) && isImmuneToPeriodicTick(world, holder, tickSpell, caster))) {
-    if (!heal) p.tick = (p.tick ?? 0) + 1;
+  if (tickSpell && (kind === AURA.PERIODIC_DAMAGE || kind === PERIODIC_LEECH_AURA ? isImmuneToDamage(world, holder, tickSpell, caster) : asksTickImmunity(kind) && isImmuneToPeriodicTick(world, holder, tickSpell, caster))) {
+    if (!counted) p.tick = (p.tick ?? 0) + 1;
     emit(world, { e: "miss", source: caster.id, unit: holder.id, spell: held.spell, outcome: "immune" });
     return;
   }
   switch (kind) {
     case AURA.PERIODIC_DAMAGE: damageTick(world, caster, holder, held, p, at); return;
+    case PERIODIC_LEECH_AURA: leechTick(world, caster, holder, held, p, at); return;
     case PERIODIC_HEAL: healTick(world, caster, holder, held, p, at); return;
     case PERIODIC_ENERGIZE: {
       // HandlePeriodicEnergizeAuraTick (SAE l.6844–6876): the misc's power; a player holder whose active power it is not gets nothing
@@ -2116,6 +2397,17 @@ export function tick(world: World, caster: Unit, holder: Unit, held: Aura, p: Pe
       const state = casterState(holder);
       if (!state) throw new Error(`aura ${held.spell}: an energize of ${holder.name}, which is not a runner caster (its power type unknown), is not built`);
       if (holder.kind === "player" && state.powerType !== e.misc && !hasAttr(spell, ONLY_IN_SPELLBOOK_UNTIL_LEARNED)) return;
+      // Rage and runic power (Bloodrage's 29131; the warriors, 11 Dec 2026): ModifyPower with its SMSG_POWER_UPDATE (runes.ts modifyRunicPower).
+      if ((e.misc === POWER.RAGE || e.misc === POWER.RUNIC_POWER) && state.powerType === e.misc) {
+        const max = holder.maxPower ?? 0, before = holder.power ?? 0;
+        if (!holder.alive || !max) return;
+        if (held.until === Infinity && before === max) return;
+        const amount = Math.max(p.amount, 0);
+        emit(world, { e: "power", source: caster.id, unit: holder.id, spell: held.spell, amount });
+        modifyRunicPower(world, holder, amount, true, e.misc);
+        forwardAssistThreat(world, caster, holder, f(((holder.power ?? 0) - before) * 0.5), spell);
+        return;
+      }
       if (e.misc !== POWER.MANA) throw new Error(`aura ${held.spell}: PERIODIC_ENERGIZE of power ${e.misc} is not built`);
       // Innervate has the attribute (AttributesEx7 0x10000): at a Death Knight it passes l.6848, and his maximum mana is 0 (l.6851–6852).
       // The runner keeps one power per unit: a second pool with a maximum is not built.
@@ -2150,13 +2442,25 @@ export function tick(world: World, caster: Unit, holder: Unit, held: Aura, p: Pe
       return;
     }
     case AURA.OBS_MOD_HEALTH: {
-      // HandlePeriodicHealAurasTick (SAE l.6598–6736): CountPctFromMaxHealth(amount) with the holder's healing taken
-      // mods. An amount of 0 (Evocation's, its glyph not worn) heals 0: no heal, no threat, and OBS_MOD_HEALTH raises no
-      // procs (l.6733–6735). Any other amount is not built.
+      // HandlePeriodicHealAurasTick (SAE l.6598–6736): a dead holder nothing (l.6600); a permanent aura at full health nothing
+      // (l.6614–6615); else CountPctFromMaxHealth(max(amount, 0)) × its taken mods (obsHealthTakenMod, l.6620–6658), as uint32. The tick's
+      // crit chance is 0 (GetCritChance: no OBS_MOD_HEALTH aura of the kits crits). Heal absorbs are healBySpell's. The threat: half the
+      // gain, halved again for a paladin caster, forwarded with modifiers (l.6702–6708). OBS_MOD_HEALTH raises no procs (l.6733–6735).
+      // An amount of 0 (Evocation's, its glyph not worn) heals 0. Fel Armor 47893's 2 % (S11 Manual warlock).
       p.tick = (p.tick ?? 0) + 1;
-      checkHealthTick(held.spell, p.amount);
+      if (!holder.alive || p.amount <= 0) return;
+      if (held.until === Infinity && holder.hp >= holder.maxHp) return;
+      const info = spellInfo(held.spell);
+      const heal = Math.trunc(Math.trunc(holder.maxHp * p.amount / 100) * obsHealthTakenMod(caster, holder, info));
+      const gain = healBySpell(world, caster, holder, info, heal, false, { at, tick: true });
+      let threat = f(gain * 0.5);
+      if (caster.cls === "paladin") threat = f(threat * 0.5);
+      if (gain) forwardAssistThreat(world, caster, holder, threat, info, { modifiers: true });
       return;
     }
+    // HandlePeriodicTriggerSpellWithValueAuraTick (SAE l.6273–6304; Mind Flay 48156's 58381, the Shadow Priest, 11 Dec 2026): the same cast with
+    // the aura effect's amount as base point 0 (l.6287–6288), and no by-id cases.
+    case PERIODIC_TRIGGER_SPELL_WITH_VALUE:
     case AURA.PERIODIC_TRIGGER_SPELL: {
       // HandlePeriodicTriggerSpellAuraTick (SAE l.6032–6270): its generic cast at the end (l.6248–6267), triggered
       // (TRIGGERED_FULL_MASK) at the holder, by the aura's caster when the trigger needs an explicit unit target
@@ -2181,10 +2485,12 @@ export function tick(world: World, caster: Unit, holder: Unit, held: Aura, p: Pe
       }
       // Unit::CastSpell with the triggering aura: the original caster is that aura's caster (U l.1387–1389).
       castTriggered(world, byCaster ? caster : holder, explicit, e.trigger, at, { triggeredBy: held.spell, originalCaster: caster.id, byAura: { holder, held, effect: p.effect },
-        ...(channelDest ? { channelDest } : {}) });
+        ...(channelDest ? { channelDest } : {}), ...(kind === PERIODIC_TRIGGER_SPELL_WITH_VALUE ? { amounts: { 0: p.amount } } : {}) });
       return;
     }
     case PERIODIC_MANA_LEECH: manaLeechTick(world, caster, holder, held, p, at); return;
+    // HandlePeriodicDummyAuraTick (SAE l.5933 on): no case for a kit spell; its script's OnEffectPeriodic did the tick (checkEffects).
+    case PERIODIC_DUMMY: return;
     default: throw new Error(`aura ${held.spell}: periodic aura type ${p.kind} is not built in the runner`);
   }
 }
@@ -2276,10 +2582,29 @@ function manaLeechTick(world: World, caster: Unit, holder: Unit, held: Aura, p: 
   removeAurasWithInterruptFlags(world, holder, AURA_INTERRUPT.TAKE_DAMAGE, at);
 }
 
-/** OBS_MOD_HEALTH: only an amount of 0 is built (tick). */
-function checkHealthTick(spell: number, amount: number): void {
-  if (amount !== 0) throw new Error(`aura ${spell}: health ticks (HandlePeriodicHealAurasTick) are not built`);
+/**
+ * HandlePeriodicHealAurasTick's taken mods of an OBS_MOD_HEALTH tick (SAE l.6620–6658): 1, plus Tenacity 58549's amount (not built: an
+ * error), the holder's lowest and highest SPELL_AURA_MOD_HEALING_PCT 118 and SPELL_AURA_MOD_HOT_PCT 259, its lowest
+ * SPELL_AURA_MOD_HEALING_DONE_PERCENT 136, each AddPct; at least 0; then for a warlock spell of family flags[1] 0x20000000 (Fel Armor,
+ * Demon Armor) the caster's ADD_PCT_MODIFIER of warlock icon 89 (Demonic Aegis), effect 0.
+ */
+function obsHealthTakenMod(caster: Unit, holder: Unit, spell: SpellInfo): number {
+  const held = auraEffectsOf(holder);
+  if (held.some((e) => e.spell === 58549 && e.i === 0)) throw new Error(`${holder.name}: Tenacity 58549 on an OBS_MOD_HEALTH tick (SAE l.6625–6626) is not built`);
+  const amounts = (aura: number): number[] => held.filter((e) => e.aura === aura).map((e) => e.amount);
+  let mod = 1;
+  const add = (pct: number): void => { if (pct) mod = f(mod + f(mod * pct / 100)); };
+  for (const aura of [MOD_HEALING_PCT, MOD_HOT_PCT]) { const a = amounts(aura); add(Math.min(0, ...a)); add(Math.max(0, ...a)); }
+  add(Math.min(0, ...amounts(MOD_HEALING_DONE_PERCENT)));
+  mod = Math.max(mod, 0);
+  if (spell.family === SPELLFAMILY_WARLOCK && (spell.familyFlags[1] & 0x20000000) !== 0) {
+    const aegis = auraEffectsOf(caster).find((e) => e.aura === AURA.ADD_PCT_MODIFIER && e.i === 0 && e.family === SPELLFAMILY_WARLOCK && recordOf(e.spell)?.icon === 89);
+    if (aegis) add(aegis.amount);
+  }
+  return mod;
 }
+/** SPELL_AURA_MOD_HEALING_PCT 118, _MOD_HOT_PCT 259, _MOD_HEALING_DONE_PERCENT 136 (SAD l.181, l.322, l.199); SPELLFAMILY_WARLOCK 5. */
+const MOD_HEALING_PCT = 118, MOD_HOT_PCT = 259, MOD_HEALING_DONE_PERCENT = 136, SPELLFAMILY_WARLOCK = 5;
 
 /**
  * The implicit targets whose object type is a unit (SI l.220–321), of those the runner meets in a periodic trigger: 1, 6, 16, 21, 25, 31, 34,
@@ -2333,7 +2658,6 @@ function damageTick(world: World, caster: Unit, holder: Unit, held: Aura, p: Per
   if (crit) damage = critDamage(caster, holder, spell, damage);
   // HandlePeriodicDamageAurasTick's resilience (SAE l.6409–6414; melee.ts resilienceReduced; charmed runners Task 7).
   damage = resilienceReduced(world, caster, holder, damage, crit);
-  p.tick = (p.tick ?? 0) + 1;
   let dealt = 0, absorbed = 0;
   if (damage > 0) {
     const resisted = rollSpellResist(rng, damage, caster, holder, spell.school);
@@ -2343,6 +2667,50 @@ function damageTick(world: World, caster: Unit, holder: Unit, held: Aura, p: Per
     strike(world, caster, holder, spell, dealt, { tick: true, ...(crit ? { crit: true as const } : {}), ...(resisted ? { resisted } : {}), ...(absorbed ? { absorbed } : {}) });
   }
   procPeriodic(world, caster, holder, spell, { damage: dealt, crit, ...(absorbed ? { absorbed } : {}) }, at);
+}
+
+/**
+ * AuraEffect::HandlePeriodicHealthLeechAuraTick (SAE l.6459–6569; Devouring Plague 48300, the Shadow Priest, 11 Dec 2026), the tick counted
+ * (tick's `counted`) and the immunity asked (IsImmunedToDamage, l.6464–6468) before:
+ * - a dead holder nothing (l.6461–6462); a PERSISTENT_AREA_AURA's hit roll (l.6470–6472) is not built;
+ * - max(amount, 0), damage taken (DOT), the crit by the chance kept at apply, the resilience, the resist and absorbs (l.6476–6514), as damageTick;
+ * - a holder with less health than the damage: ModifyDamage(damage − health) (l.6527–6530; DamageInfo::ModifyDamage U l.258–262 adds it,
+ *   so the damage becomes 2 × damage − health, the log's and the heal's);
+ * - the damage log, DealDamage (whose return is that damage, U l.990–1366) and the procs (l.6534–6541), as damageTick;
+ * - a caster gone or dead nothing more (l.6543–6544); the heal: uint32(SpellHealingBonusDone(caster, uint32(damage × CalcValueMultiplier),
+ *   DOT)) (l.6546–6548: the multiplier with SPELLMOD_VALUE_MULTIPLIER, SI l.533–539; the done bonus without power for a leech, U l.9459–9470),
+ *   SpellHealingBonusTaken (DOT), HealBySpell on the caster, and half the gain as threat, halved again for a paladin, forwarded
+ *   (l.6549–6556).
+ */
+function leechTick(world: World, caster: Unit, holder: Unit, held: Aura, p: Periodic, at: number): void {
+  if (!holder.alive) return;
+  const spell = spellInfo(held.spell);
+  const e = spell.effects.find((x) => x.i === p.effect)!;
+  if (e.effect === EFFECT.PERSISTENT_AREA_AURA) throw new Error(`aura ${held.spell}: a PERSISTENT_AREA_AURA health leech's hit roll (SAE l.6470–6472) is not built`);
+  const rng = unitRng(world, caster);
+  let damage = damageTaken(caster, holder, spell, Math.max(0, p.amount), "dot");
+  const crit = rollChance(rng, p.crit);
+  if (crit) damage = critDamage(caster, holder, spell, damage);
+  damage = resilienceReduced(world, caster, holder, damage, crit);
+  let dealt = 0, absorbed = 0, resisted = 0;
+  if (damage > 0) {
+    resisted = rollSpellResist(rng, damage, caster, holder, spell.school);
+    const ab = absorbDamage(world, caster, holder, damage - resisted, spell.school, spell, "dot", at);
+    dealt = ab.damage;
+    absorbed = ab.absorbed;
+  }
+  if (holder.hp < dealt) dealt += dealt - holder.hp;
+  if (dealt > 0 || absorbed) strike(world, caster, holder, spell, dealt, { tick: true, ...(crit ? { crit: true as const } : {}), ...(resisted ? { resisted } : {}), ...(absorbed ? { absorbed } : {}) });
+  procPeriodic(world, caster, holder, spell, { damage: dealt, crit, ...(absorbed ? { absorbed } : {}) }, at);
+  if (!caster.alive || !inWorld(world).includes(caster)) return;
+  if (e.valueMultiplier === undefined) throw new Error(`spell ${spell.id} effect ${e.i}: its EffectValueMultiplier is not exported (tools/character-data.ts)`);
+  const multiplier = applyModF(caster, spell, OP.VALUE_MULTIPLIER, f(e.valueMultiplier));
+  let heal = healingDone(caster, caster, spell, e.i, Math.trunc(f(dealt * multiplier)), undefined, { kind: "dot" });
+  heal = healingTaken(caster, caster, spell, heal, { kind: "dot" });
+  const gain = healBySpell(world, caster, caster, spell, heal, false, { at, tick: true });
+  let threat = f(gain * 0.5);
+  if (caster.cls === "paladin") threat = f(threat * 0.5);
+  if (gain) forwardAssistThreat(world, caster, caster, threat, spell, { modifiers: true });
 }
 
 /**
@@ -2398,6 +2766,18 @@ export interface TriggerOptions {
  * aura) and the effect's index. Needed when the triggering spell has a periodic effect: a failed cast may end it.
  */
 export interface TriggerAura { holder: Unit; held: Aura | null; effect: number; /** A persistent area aura's tick: its area (area.ts). */ area?: AreaAura }
+
+const IMPROVED_FELHUNTER_MANA = SCHOOL_DMG_CASTS[54053]![0]!;
+function improvedFelhunter(world: World, pet: Unit, at: number): void {
+  const owner = pet.owner === undefined ? undefined : world.units[pet.owner];
+  if (!owner || owner.kind !== "player") return;
+  const talent = [...(owner.sheet?.auras ?? []), ...owner.auras.map((a) => a.spell)].find((id) => {
+    const r = recordOf(id);
+    return r?.family === 5 && r.icon === 214 && r.effects.some((x) => x.i === 0 && AURA_EFFECTS.has(x.effect) && x.aura === AURA.ADD_FLAT_MODIFIER);
+  });
+  if (talent === undefined) return;
+  castTriggered(world, pet, pet, IMPROVED_FELHUNTER_MANA, at, { amounts: { 0: talent === 54037 ? 4 : 8 } });
+}
 
 /** SPELL_ATTR0_ALLOW_CAST_WHILE_DEAD, SPELL_ATTR2_ALLOW_DEAD_TARGET (SD l.393, l.444); SPELL_ATTR0_PASSIVE is ATTR.PASSIVE. */
 const PASSIVE = ATTR.PASSIVE, ALLOW_CAST_WHILE_DEAD = { ex: 0, bit: 0x00800000 }, ALLOW_DEAD_TARGET = { ex: 2, bit: 0x00000001 };
@@ -2478,7 +2858,25 @@ function checkCast(world: World, caster: Unit, explicit: Unit | null, spell: Spe
     const checked = opts.notTriggered === true || (trigger !== undefined && isPositiveSpell({ ...trigger, id: opts.triggeredBy! }));
     if (spell.cast.preventionType === PREVENTION.SILENCE && checked && !silenceExempt(caster, spell)) return false;
   }
+  if (weaponRefusal(caster, spell)) return false;
   return scriptCheckCast(world, caster, unit, spell) === null;
+}
+
+/**
+ * CheckItems' weapon presence (S l.8059–8090), never skipped for a triggered cast (l.8059's comment): for a player caster of a spell with an
+ * EquippedItemClass, SPELL_ATTR3_REQUIRES_MAIN_HAND_WEAPON needs a main-hand weapon and REQUIRES_OFF_HAND_WEAPON an off-hand one, each fit to
+ * the spell (Item::IsFitToSpellRequirements: the item class, subclass mask and inventory type mask); else SPELL_FAILED_EQUIPPED_ITEM_CLASS_
+ * MAINHAND or _OFFHAND. Broken items are not built (none breaks). Whirlwind's off-hand 44949 at a warrior with one two-hander (the warriors,
+ * 11 Dec 2026). True for a refusal.
+ */
+export function weaponRefusal(caster: Unit, spell: SpellInfo): boolean {
+  if (caster.kind !== "player" || spell.itemClass < 0) return false;
+  const fits = (w: { subclass: number; inventoryType: number } | null | undefined): boolean => !!w && spell.itemClass === 2
+    && (spell.itemSubclassMask === 0 || (spell.itemSubclassMask & (1 << w.subclass)) !== 0)
+    && (spell.itemInventoryMask === 0 || (spell.itemInventoryMask & (1 << w.inventoryType)) !== 0);
+  if (hasAttr(spell, ATTR.REQUIRES_MAIN_HAND_WEAPON) && !fits(caster.sheet?.mainHand)) return true;
+  if (hasAttr(spell, ATTR.REQUIRES_OFF_HAND_WEAPON) && !fits(caster.sheet?.offHand)) return true;
+  return false;
 }
 
 /** checkCast's target part, up to the range (S l.6097–6113, l.6252). */
@@ -2490,7 +2888,9 @@ function checkCastTarget(world: World, caster: Unit, unit: Unit | null, spell: S
   const skipExplicit = (hasAttr(spell, PASSIVE) && unit === caster) || (auraTriggered && unit === caster && enemy);
   if ((enemy || ally || raid) && !skipExplicit) {
     const by = ctx.originalCaster !== undefined ? world.units[ctx.originalCaster]! : caster;
-    if (by.kind !== "player") throw new Error(`spell ${spell.id}: IsValidAttackTarget or IsValidAssistTarget for a creature caster is not built`);
+    // A player's pet reacts as its owner (GetReactionTo through GetCharmerOrOwnerOrSelf and GetAffectingPlayer, U l.6894–7012, l.7541–7550):
+    // isEnemyOf and isValidAssistTarget read a pet as a raid unit (the Felhunter's Spell Lock silence 24259).
+    if (by.kind !== "player" && !(by.kind === "pet" && controlledByPlayer(world, by))) throw new Error(`spell ${spell.id}: IsValidAttackTarget or IsValidAssistTarget for a creature caster is not built`);
     // SI l.1884–1900: an enemy for an enemy spell, else an assist target for an ally spell, or for a raid spell one in the (original)
     // caster's raid (IsInRaidWith, l.1891; S7a2 Task 2). isEnemyOf: a charmed player is an enemy (charmed runners Task 5).
     const ok = (enemy && isEnemyOf(world, by, unit)) || ((ally || (raid && isInRaidWith(by, unit))) && isValidAssistTarget(world, by, unit));
@@ -2505,6 +2905,22 @@ function checkCastTarget(world: World, caster: Unit, unit: Unit | null, spell: S
   if (exclude && (unit.auras.some((a) => a.spell === exclude) || (unit.sheet?.auras ?? []).includes(exclude))) return false;
   if (unit !== caster && spell.cast.rangeIndex !== 1 && !inRange(caster, unit, spell, true, ctx)) return false;
   return true;
+}
+
+/**
+ * Spell::InitExplicitTargets without a unit target given (S l.784–807; Ruthlessness 14157 from a finishing move's FINISH proc, which has no
+ * action target, the rogues 11 Dec 2026): a player's selection when CheckExplicitTarget accepts it (castable.ts targetFits), else the caster for
+ * a raid, party or ally spell, else none. A creature's victim (l.799–800) is not built.
+ */
+function defaultUnitTarget(world: World, caster: Unit, spell: SpellInfo): Unit | null {
+  const needed = explicitTargetMask(spell);
+  let unit: Unit | null = null;
+  if (caster.kind === "player") {
+    const selected = caster.target === undefined || caster.target === null ? undefined : world.units.find((u) => u.id === caster.target);
+    if (selected && targetFits(world, caster, spell, selected)) unit = selected;
+  } else if (needed & (TF.UNIT_ENEMY | TF.UNIT)) throw new Error(`spell ${spell.id}: ${caster.name}'s triggered cast without a target takes a creature's victim (S l.799–800), not built`);
+  if (!unit && needed & (TF.UNIT_RAID | 0x8 | TF.UNIT_ALLY)) unit = caster;
+  return unit;
 }
 
 /** CheckExplicitTarget's target flags that checkCast does not build, for a spell that keeps a unit target. */
@@ -2555,7 +2971,7 @@ function checkTriggered(spell: SpellInfo): void {
  * The parts of a cast that depend on the spell alone, checked before a fight (runner.ts enableCaster) with the errors
  * the cast would raise: its effects (checkEffects), as a triggered cast (`triggered`: no travel time, no channel), its
  * targets (targetKind), its launch triggers (launchTriggerNeedsTarget), its aura's holder (auraOnCaster), its script
- * (checkScript), its periodic triggers (tick's periodicTrigger), its health ticks (checkHealthTick, with the effect's
+ * (checkScript), its periodic triggers (tick's periodicTrigger), its health ticks (OBS_MOD_HEALTH, built at any amount since the manual warlock; with the effect's
  * base value), its aura (auras.ts checkAuraBuilt), its crit roll at the launch (rolls.ts checkCritBuilt, for a spell
  * that can crit), the target flags of a triggered cast (checkCast's checkTargetFlags), a decider's channel with a cast
  * time (checkChannelCastTime, the base cast time), and its proc events' flags (procs.ts procFlagsOf: the positivity, the
@@ -2571,7 +2987,6 @@ export function checkCastable(spell: SpellInfo, triggered: boolean): void {
     if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.PERIODIC_TRIGGER_SPELL) periodicTrigger(spell, e);
     if (e.effect === EFFECT.PERSISTENT_AREA_AURA) checkAreaBuilt(spell, e);
     // The smallest and the largest roll (points + 0 … dieSides − 1).
-    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.OBS_MOD_HEALTH) { checkHealthTick(spell.id, e.points); checkHealthTick(spell.id, e.points + Math.max(e.dieSides - 1, 0)); }
   }
   if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect))) checkAuraBuilt(spell);
   if (isCritCapable(spell)) checkCritBuilt(spell);
@@ -2592,12 +3007,42 @@ export function checkCastable(spell: SpellInfo, triggered: boolean): void {
  * U l.3951–3958) until its first update 1 ms on (S l.3627–3628, l.3810–3812), when the runner's CAST_END launches it (runner.ts). Its caster
  * must be a runner caster with no cast under way (the triggering cast has left its container by then: an error otherwise).
  */
+/**
+ * Spell::EffectSummonObject (SE l.4787–4861) at the caster's place: the object in the effect's slot (m_ObjectSlot) goes first (a recast of
+ * the same spell zeroes its spell id so that its removal keeps the spell's auras, l.4821–4824; another spell's object takes its spell's
+ * auras with it, Unit::RemoveGameObject U l.6392–6396); then the new one, the caster's orientation, owned with the spell's id (AddGameObject;
+ * no SPELL_ATTR0_COOLDOWN_ON_EVENT spell is built). Its own respawn timer (the spell's duration, l.4851–4852) is not kept: the summon's
+ * aura removes it (spell_warl_demonic_circle_summon's HandleRemove, scripts/warlock.ts), as long as it lasts.
+ */
+function summonObject(world: World, caster: Unit, spell: SpellInfo, e: EffectData, at: number): void {
+  const slot = e.effect - 104;
+  const objects = (caster.objects ??= []);
+  const old = objects.find((o) => o.slot === slot);
+  if (old) {
+    removeObject(world, caster, old);
+    if (old.spell !== spell.id) for (const a of caster.auras.filter((x) => x.spell === old.spell)) removeAuraEntry(world, caster, a, "default", at);
+  }
+  const object = { entry: e.misc, spell: spell.id, slot, pos: { ...caster.pos }, ...(caster.z !== undefined ? { z: caster.z } : {}), facing: caster.facing };
+  objects.push(object);
+  emit(world, { e: "object", unit: caster.id, entry: object.entry, spell: spell.id, on: true, pos: { ...object.pos } });
+}
+
+/** An owner's object leaves the world (Unit::RemoveGameObject with del, U l.6380–6418 and l.6424–6448): out of its list and its slot. */
+export function removeObject(world: World, owner: Unit, object: NonNullable<Unit["objects"]>[number]): void {
+  const objects = owner.objects ?? [];
+  const at = objects.indexOf(object);
+  if (at < 0) return;
+  objects.splice(at, 1);
+  emit(world, { e: "object", unit: owner.id, entry: object.entry, spell: object.spell, on: false, pos: { ...object.pos } });
+}
+
 export function castTriggered(world: World, caster: Unit, explicit: Unit | null, id: number, at: number, opts: TriggerOptions = {}): void {
   checkScriptCast(id);
   outsideScripts(() => castTriggeredNow(world, caster, explicit, id, at, opts));
 }
 function castTriggeredNow(world: World, caster: Unit, explicit: Unit | null, id: number, at: number, opts: TriggerOptions): void {
   const spell = spellInfo(id);
+  if (!explicit && (explicitTargetMask(spell) & TF.UNIT_MASK)) explicit = defaultUnitTarget(world, caster, spell);
   // A script's cast that is not triggered goes through Spell::prepare's checks and takes its cost, cooldown and GCD
   // (S l.3564–3826): with any of them, a cast time or a caster aura spell (CheckCast S l.6003, not skipped), it is not built.
   if (opts.notTriggered && (spell.cast.manaCost || spell.cast.runeCost?.some((c, i) => i < 3 && c > 0) || spell.cast.recovery || spell.cast.categoryRecovery || spell.cast.gcd
@@ -2607,6 +3052,8 @@ function castTriggeredNow(world: World, caster: Unit, explicit: Unit | null, id:
   checkTriggered(spell);
   const ctx: CastContext = { spell: id, applied: [], ...(opts.notTriggered ? {} : { triggered: true as const }), ...(opts.triggeredBy !== undefined ? { triggeredBy: opts.triggeredBy } : {}),
     ...(opts.originalCaster !== undefined && opts.originalCaster !== caster.id ? { originalCaster: opts.originalCaster } : {}), ...(opts.channelDest ? { channelDest: opts.channelDest } : {}) };
+  // A scripted CastSpell(unit) supplies the unit's location to a destination-area spell (Seed).
+  if (explicit && targetKind(spell) === "destArea") ctx.dest = { ...explicit.pos, ...(explicit.z !== undefined ? { z: explicit.z } : {}) };
   // Spell::prepare's CheckCast (S l.3655), before the targets are selected.
   if (!checkCast(world, caster, explicit, spell, opts, ctx)) { failTriggered(caster, opts, at); return; }
   const rng = unitRng(world, caster);
@@ -2630,13 +3077,14 @@ function castTriggeredNow(world: World, caster: Unit, explicit: Unit | null, id:
     checkMissileAfterCast(spell);
     removeSpellMods(world, caster, ctx, at);
     missilesOf(caster).push({ spell: spell.id, target: hit.unit.id, launched: at, lands: at + travelTime(caster, hit.unit, spell), miss: hit.miss, result: hit.result, damage: hit.damage, heal: hit.heal, crit: hit.crit, ctx,
-      ...(opts.amounts ? { amounts: opts.amounts } : {}) });
+      ...(hit.beforeTaken !== undefined ? { beforeTaken: hit.beforeTaken } : {}), ...(opts.amounts ? { amounts: opts.amounts } : {}) });
     castLinks(world, caster, spell, takesUnitTarget(spell) ? explicit : null, at);
     return;
   }
   // handle_immediate's _handle_immediate_phase: a triggered cast goes through Spell::_cast as any (S l.4176), its threat first.
   handleThreat(world, caster, spell, hits, ctx);
   for (const hit of hits) hitTarget(world, caster, spell, ctx, hit, at, takesUnitTarget(spell) ? explicit : null, opts.amounts);
+  comboFinish(world, caster, spell, ctx, hits.some((h) => h.miss && h.unit === explicit));
   procFinish(world, caster, spell, ctx, hits.some((h) => !h.miss && h.crit), at);
   removeSpellMods(world, caster, ctx, at);
   // A cast that is not triggered resets the swing timers after handle_immediate as any (IsAutoActionResetSpell, S l.4094,
@@ -2677,4 +3125,41 @@ export function queueCast(caster: Unit, item: Queued): void {
   if (!state) throw new Error(`${caster.name} queues spell ${item.spell} but is not a caster (enableCaster)`);
   checkScriptCast(item.spell);
   state.queue.push(item);
+}
+
+/**
+ * Ferocious Bite's addition (SE l.491–499), a player's: the attack power (GetTotalAttackPowerValue(BASE_ATTACK), a float); multiple = ap / 410
+ * + the effect's DamageMultiplier; the energy taken, −ModifyPower(POWER_ENERGY, −30) (up to 30, at most what she has); + int32(energy ×
+ * multiple) + int32(CalculatePct(combo points × ap, 7)). The check of SpellVisual[0] 6587 is FB's chain here (firstRankOf 22568): the
+ * export carries no visual; another spell of the flag with a SCHOOL_DAMAGE effect is an error.
+ */
+function ferociousBiteBonus(caster: Unit, spell: SpellInfo, e: EffectData): number {
+  if (firstRankOf(spell.id) !== 22568) throw new Error(`spell ${spell.id}: a druid SCHOOL_DAMAGE of flag [0] 0x00800000 other than Ferocious Bite (SE l.491) is not built`);
+  if (casterState(caster)?.powerType !== POWER.ENERGY) throw new Error(`spell ${spell.id}: Ferocious Bite's energy out of cat form is not built`);
+  const ap = f(totalAttackPower(caster.sheet!));
+  const multiple = f(f(ap / 410) + f(e.damageMultiplier ?? 1));
+  const energy = Math.min(30, caster.power ?? 0);
+  caster.power = (caster.power ?? 0) - energy;
+  return Math.trunc(f(energy * multiple)) + Math.trunc(f(f(f(comboPointsOf(caster) * ap) * 7) / 100));
+}
+
+/**
+ * Wrath's Improved Insect Swarm (SE l.500–506): the caster's druid DUMMY of icon 1771 at effect 0 (GetDummyAuraEffect) and the target's
+ * PERIODIC_DAMAGE of the druid family with flag [0] 0x00200000 (Insect Swarm, any caster): AddPct(damage, its amount), an int32.
+ */
+function improvedInsectSwarm(caster: Unit, target: Unit, value: number): number {
+  const talent = auraEffectsOf(caster).find((x) => x.aura === AURA.DUMMY && x.i === 0 && x.family === 7 && recordOf(x.spell)?.icon === 1771);
+  if (!talent) return value;
+  const swarm = auraEffectsOf(target).some((x) => x.aura === AURA.PERIODIC_DAMAGE && x.family === 7 && ((recordOf(x.spell)?.familyFlags[0] ?? 0) & 0x00200000) !== 0);
+  return swarm ? addPct(value, talent.amount, true) : value;
+}
+
+/** Eviscerate's addition (SE l.558–572): int32(attack power × combo points × 0.07f) for a player, + combo × 40 with aura 37169. */
+function eviscerateBonus(caster: Unit): number {
+  const combo = caster.kind === "player" ? comboPointsOf(caster) : 0;
+  if (!combo) return 0;
+  const ap = f(totalAttackPower(caster.sheet!));
+  let add = Math.trunc(f(f(ap * combo) * f(0.07)));
+  if (caster.auras.some((a) => a.spell === 37169)) add += combo * 40;
+  return add;
 }

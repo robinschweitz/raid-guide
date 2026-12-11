@@ -15,7 +15,7 @@ import { bossOf } from "../src/engine/bosses/index.ts";
 import type { Mechanic, Playbook } from "../src/engine/playbook.ts";
 import type { Unit } from "../src/engine/types.ts";
 
-const DISC = loadRotation(JSON.parse(readFileSync("server/rotations/disc-priest.json", "utf8")));
+const DISC = loadRotation(JSON.parse(readFileSync("tests/golden/server/rotations/disc-priest.json", "utf8")));
 const rotations = { ...ROTATIONS, "priest:healer": DISC };
 const PI = 10060, PS = 33206;
 

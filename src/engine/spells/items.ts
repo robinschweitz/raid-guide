@@ -1,0 +1,99 @@
+// The items a runner carries: a count per item_template entry on the unit (Unit.items), the starting ones from its spec (specs.ts
+// SpecDef.carry). Spell::CheckItems' reagent, cast-item and CREATE_ITEM store parts (S l.7493–7740), TakeReagents (S l.5737–5783),
+// TakeCastItem (S l.5437–5490), DoCreateItem's count (SE l.1739–1790) and an item spell's cooldown (P l.11111–11145). Bags, bank,
+// soulbound and trade are not modelled: a player's bags hold anything (EQUIP_ERR_INVENTORY_FULL is never met).
+
+import type { Unit } from "../types.ts";
+import { carriedItem, carriedItems, type SpellInfo } from "./data.ts";
+
+/** Player::GetItemCount. */
+export const itemCount = (unit: Unit, entry: number): number => unit.items?.[entry] ?? 0;
+
+/** The item whose on-use spell this is (the cast's m_CastItem), or null for a spell cast without an item. */
+export function castItemOf(spell: number): number | null {
+  for (const [entry, item] of Object.entries(carriedItems())) if (item.use?.spell === spell) return Number(entry);
+  return null;
+}
+
+/**
+ * Player::CanStoreNewItem's limits for `count` more of `entry`: its maxcount (EQUIP_ERR_CANT_CARRY_MORE_OF_THIS) and its ItemLimitCategory's
+ * quantity over every item of the category (EQUIP_ERR_ITEM_MAX_LIMIT_CATEGORY_COUNT_EXCEEDED). Free bag space is not modelled.
+ */
+export function canStore(unit: Unit, entry: number, count: number): boolean {
+  const item = carriedItem(entry);
+  if (item.maxCount > 0 && itemCount(unit, entry) + count > item.maxCount) return false;
+  if (item.limitCategory) {
+    let held = 0;
+    for (const [other, def] of Object.entries(carriedItems())) if (def.limitCategory === item.limitCategory) held += itemCount(unit, Number(other));
+    if (held + count > item.limitCount!) return false;
+  }
+  return true;
+}
+
+/** Player::StoreNewItem of `count` (DoCreateItem: at least 1, at most GetMaxStackSize, SE l.1786–1789). */
+export function addItem(unit: Unit, entry: number, count: number): void {
+  const n = Math.min(Math.max(count, 1), Math.max(carriedItem(entry).stackable, 1));
+  if (!canStore(unit, entry, n)) throw new Error(`${unit.name}: cannot store ${n} of item ${entry} (CheckItems refuses such a cast first)`);
+  (unit.items ??= {})[entry] = itemCount(unit, entry) + n;
+}
+
+/** Player::DestroyItemCount. */
+function destroyItems(unit: Unit, entry: number, count: number): void {
+  const left = itemCount(unit, entry) - count;
+  if (left < 0) throw new Error(`${unit.name}: destroys ${count} of item ${entry} but holds ${itemCount(unit, entry)}`);
+  if (left === 0) delete unit.items![entry]; else unit.items![entry] = left;
+}
+
+/**
+ * Spell::CheckItems (S l.7493–7740) for a player's untriggered cast: its cast item held (SPELL_FAILED_ITEM_NOT_READY, l.7511–7524), the
+ * reagents, counting the cast item once more when it is one of them and is used up (SPELL_FAILED_REAGENTS, l.7605–7645), and a CREATE_ITEM
+ * effect's item storable at the explicit target or the caster (l.7697–7735: without an ItemLimitCategory SPELL_FAILED_DONT_REPORT with
+ * EQUIP_ERR_CANT_CARRY_MORE_OF_THIS, whose client text is ERR_ITEM_MAX_COUNT; with one SPELL_FAILED_TOO_MANY_OF_ITEM). The SpellCastResult
+ * (a GlobalStrings key) or null. A creature's cast is not asked (l.7499–7509). Totems and spell focus are none of the kits'.
+ */
+export function checkItems(caster: Unit, spell: SpellInfo, target: Unit | null): string | null {
+  if (caster.kind !== "player") return null;
+  const castItem = castItemOf(spell.id);
+  if (castItem !== null && itemCount(caster, castItem) < 1) return "SPELL_FAILED_ITEM_NOT_READY";
+  for (const [entry, count] of spell.cast.reagents ?? []) {
+    const usedUp = castItem === entry && (carriedItem(entry).use?.charges ?? 0) < 0;
+    if (itemCount(caster, entry) < count + (usedUp ? 1 : 0)) return "SPELL_FAILED_REAGENTS";
+  }
+  for (const e of spell.effects) {
+    if (e.effect !== CREATE_ITEM || !e.item) continue;
+    const at = target?.kind === "player" ? target : caster;
+    const item = carriedItem(e.item);
+    if (!canStore(at, e.item, Math.min(Math.max(e.points, 1), Math.max(item.stackable, 1)))) return item.limitCategory ? "SPELL_FAILED_TOO_MANY_OF_ITEM" : "ERR_ITEM_MAX_COUNT";
+  }
+  return null;
+}
+
+/** SPELL_EFFECT_CREATE_ITEM. */
+export const CREATE_ITEM = 24;
+
+/**
+ * Spell::_cast's TakeReagents (S l.4069–4074, after TakePower, before the effects) and TakeCastItem (S l.4152 for a missile, l.4300 after
+ * handle_immediate): the reagents, and the cast item when its charges are negative (expendable, used up at its last charge; an item of
+ * positive charges keeps itself: not built, none carried has one).
+ */
+export function takeItems(caster: Unit, spell: SpellInfo): void {
+  if (caster.kind !== "player") return;
+  for (const [entry, count] of spell.cast.reagents ?? []) destroyItems(caster, entry, count);
+  const castItem = castItemOf(spell.id);
+  if (castItem === null) return;
+  const charges = carriedItem(castItem).use!.charges;
+  if (charges > 0) throw new Error(`item ${castItem}: an item with positive charges (TakeCastItem S l.5463–5490) is not built`);
+  if (charges < 0) destroyItems(caster, castItem, 1);
+}
+
+/**
+ * An item spell's cooldown (Player::AddSpellAndCategoryCooldowns P l.11122–11145): the item's own spell cooldown, else its category's,
+ * when the item gives either; null when the spell's own apply (no cast item, or an item without them). A category cooldown shared by
+ * several spells is not built: each item spell keeps its own.
+ */
+export function itemCooldownOf(spell: number): number | null {
+  const castItem = castItemOf(spell);
+  const use = castItem === null ? undefined : carriedItem(castItem).use;
+  if (!use || (use.cooldown < 0 && use.categoryCooldown < 0)) return null;
+  return use.cooldown > 0 ? use.cooldown : Math.max(use.categoryCooldown, 0);
+}
