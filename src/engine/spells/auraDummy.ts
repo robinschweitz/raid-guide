@@ -13,20 +13,19 @@ import { auraHooks } from "./hooks.ts";
 import { castTriggered } from "./cast.ts";
 import { petAurasOf, spellInfo } from "./data.ts";
 import { setStackAmount } from "./auras.ts";
-import { petOf } from "../pet.ts";
 
 /** Kill Command, the hunter's buff and the pet's aura (spell_hunter.cpp enum HunterSpells: SPELL_HUNTER_KILL_COMMAND_HUNTER 34027, pet 58914). */
 const KILL_COMMAND = 34026, KILL_COMMAND_HUNTER = 34027, KILL_COMMAND_PET = 58914;
 
 /**
- * Kill Command 34026's apply (SAE l.5229–5246), on its holder (the hunter: TARGET_UNIT_CASTER): without a pet (GetGuardianPet; pet.ts petOf,
- * a live one) nothing. Else the holder casts 34027 at himself, triggered, with this aura effect as the triggering aura (its effect 2's
+ * Kill Command 34026's apply (SAE l.5229–5246), on its holder (the hunter: TARGET_UNIT_CASTER): without a pet (GetGuardianPet, a dead one
+ * included: the corpse stays the guardian pet until revived or dismissed) nothing. Else the holder casts 34027 at himself, triggered, with this aura effect as the triggering aura (its effect 2's
  * TRIGGER_SPELL brings the pet 58914); then his 34027 of this aura's caster (GetAura(34027, GetCasterGUID())) gets charges 0 and the stacks of
  * its record's StackAmount (3), and the pet's 58914 of that caster too (SetCharges(0), SetStackAmount(the owner aura's StackAmount)).
  */
 function killCommand(world: World, caster: Unit, holder: Unit, aura: Aura, effect: number, at: number): void {
   if (aura.spell !== KILL_COMMAND) return;
-  const pet = petOf(world, holder);
+  const pet = holder.pet === undefined ? undefined : world.units[holder.pet];
   if (!pet) return;
   castTriggered(world, holder, holder, KILL_COMMAND_HUNTER, at, { triggeredBy: KILL_COMMAND, byAura: { holder, held: aura, effect } });
   const ownerAura = holder.auras.find((a) => a.spell === KILL_COMMAND_HUNTER && a.source === caster.id);

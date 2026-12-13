@@ -5,10 +5,11 @@ import { readFileSync } from "node:fs";
 import { simulate } from "../src/engine/recording.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import { loadRotation } from "../src/engine/rotation.ts";
-import { ROTATIONS } from "../src/engine/rotations.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
+import { REFERENCE_ROTATIONS } from "./reference-rotations.ts";
 
-const rotations = { ...ROTATIONS, "druid:healer": loadRotation(JSON.parse(readFileSync("tests/golden/server/rotations/resto-druid.json", "utf8"))) };
+// The reference bots (tests/reference-rotations.ts) with the frozen resto rotation: the seeds below were measured in that raid.
+const rotations = { ...REFERENCE_ROTATIONS, "druid:healer": loadRotation(JSON.parse(readFileSync("tests/golden/server/rotations/resto-druid.json", "utf8"))) };
 
 for (const boss of ["marrowgar", "deathwhisper", "saurfang"]) {
   // 120 s, not 90 (S5a4, 5 Dec 2026): with the boss debuffs Judgements of the Just and Frost Fever slow the boss's swing (creature.ts
@@ -17,7 +18,8 @@ for (const boss of ["marrowgar", "deathwhisper", "saurfang"]) {
     const playbook = JSON.parse(readFileSync(`server/playbooks/${boss}.json`, "utf8")) as Playbook;
     const r = simulate({ profile: "azerothcore", playbook, seed: 1, start: "pull", difficulty: "10n", seconds: 120, every: 1000, rotations });
     const khaonan = r.frames[0]!.units.find((u) => u.name === "Khaonan")!;
-    const players = new Set(r.frames[0]!.units.filter((u) => u.kind === "player").map((u) => u.id));
+    // The raid's members: its players and their pets (mod-playerbots heals the members' pets, PartyMemberToHeal.cpp l.108–118).
+    const players = new Set(r.frames[0]!.units.filter((u) => u.kind === "player" || u.kind === "pet").map((u) => u.id));
     const casts = eventsOf(r.events, "decision").filter((d) => d.unit === khaonan.id && d.spell !== undefined);
     assert.ok(casts.length >= 20, `${casts.length} casts`);
     assert.ok(casts.every((d) => players.has(d.target!)), "every cast at a raid member");

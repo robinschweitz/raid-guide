@@ -22,14 +22,16 @@ import "./spells/scripts/index.ts";
 
 /** A condition (all of an entry's must hold). A debuff condition reads this caster's own debuffs (`mine`, implied). */
 export type Cond =
-  | { buff: string; up: boolean } | { buff: string; remainsBelow: number } | { buff: string; stacksAtLeast: number }
+  | { buff: string; up: boolean } | { buff: string; remainsBelow: number } | { buff: string; stacksAtLeast: number } | { buff: string; after: string }
   | { debuff: string; mine?: true; up: boolean } | { debuff: string; mine?: true; remainsBelow: number }
   | { cooldownReady: string } | { manaBelow: number } | { manaAtLeast: number } | { targetHpBelow: number } | { healthBelow: number } | { runicPowerAtLeast: number } | { moving: boolean }
   | { hot: string; up: boolean } | { hot: string; remainsBelow: number } | { hot: string; stacksBelow: number }
   | { membersBelow: number; count: number; group?: true }
   | { lastCast: string; is: boolean }
   | { targetInMeleeRange: boolean }
-  | { cooldownRunning: string; is: boolean };
+  | { cooldownRunning: string; is: boolean }
+  | { lifetimeAtLeast: number }
+  | { energyAtLeast: number } | { energyBelow: number } | { comboAtLeast: number } | { rageAtLeast: number };
 
 /**
  * Whom an entry casts at (S3c1): the aim (bots.ts's target, an enemy; absent in the file), the healer's pick (healTarget.ts healTarget),
@@ -61,13 +63,14 @@ export interface Entry {
 export interface RotationSource { site: string; title: string; url: string; read: string; author?: string; updated?: string }
 export interface Rotation { spec: string; source: RotationSource | RotationSource[]; notes?: Words; entries: Entry[] }
 
-export type CondKind = "buffUp" | "buffRemainsBelow" | "buffStacksAtLeast" | "debuffUp" | "debuffRemainsBelow" | "cooldownReady" | "manaBelow" | "manaAtLeast" | "targetHpBelow" | "healthBelow" | "runicPowerAtLeast" | "moving"
-  | "hotUp" | "hotRemainsBelow" | "hotStacksBelow" | "membersBelow" | "lastCast" | "targetInMeleeRange" | "cooldownRunning";
+export type CondKind = "buffUp" | "buffRemainsBelow" | "buffStacksAtLeast" | "buffAfter" | "debuffUp" | "debuffRemainsBelow" | "cooldownReady" | "manaBelow" | "manaAtLeast" | "targetHpBelow" | "healthBelow" | "runicPowerAtLeast" | "moving"
+  | "hotUp" | "hotRemainsBelow" | "hotStacksBelow" | "membersBelow" | "lastCast" | "targetInMeleeRange" | "cooldownRunning"
+  | "energyAtLeast" | "energyBelow" | "comboAtLeast" | "rageAtLeast" | "lifetimeAtLeast";
 /**
  * A condition resolved: its kind, its spell (0 for none), its argument (true for cooldownReady) and, for membersBelow, its count and (S7c1)
  * `group`: the count reads the entry target's subgroup (view.groupHp), not the pool.
  */
-export interface Check { kind: CondKind; spell: number; arg: number | boolean; count?: number; group?: true }
+export interface Check { kind: CondKind; spell: number; arg: number | boolean; count?: number; group?: true; other?: number }
 /**
  * `judgement` (S6c1): the entry casts the playbook's judgement (PLAYBOOK_JUDGEMENT); absent otherwise. `cureType` (S7c1): a `cure` entry's
  * dispel type, its spell's one SPELL_EFFECT_DISPEL MiscValue; absent on any other entry.
@@ -111,7 +114,7 @@ export interface RotationTables { kits: Readonly<Record<string, readonly number[
 interface Shape {
   name?: "buff" | "debuff" | "hot" | "cooldownReady" | "lastCast" | "cooldownRunning";
   arg?: string;
-  type: "boolean" | "seconds" | "stacks" | "percent" | "none";
+  type: "boolean" | "seconds" | "stacks" | "percent" | "points" | "combo" | "spell" | "none";
   /** A `count` beside the argument: a whole number, 1 or more. */
   count?: true;
 }
@@ -120,6 +123,8 @@ const SHAPES: readonly (readonly [CondKind, Shape])[] = [
   ["buffUp", { name: "buff", arg: "up", type: "boolean" }],
   ["buffRemainsBelow", { name: "buff", arg: "remainsBelow", type: "seconds" }],
   ["buffStacksAtLeast", { name: "buff", arg: "stacksAtLeast", type: "stacks" }],
+  // 13 Dec 2026, the Balance Druid's Eclipse (Wowhead: Starfire after a Lunar Eclipse until the Solar one): the buff came after the other.
+  ["buffAfter", { name: "buff", arg: "after", type: "spell" }],
   ["debuffUp", { name: "debuff", arg: "up", type: "boolean" }],
   ["debuffRemainsBelow", { name: "debuff", arg: "remainsBelow", type: "seconds" }],
   ["cooldownReady", { name: "cooldownReady", type: "none" }],
@@ -136,11 +141,17 @@ const SHAPES: readonly (readonly [CondKind, Shape])[] = [
   ["lastCast", { name: "lastCast", arg: "is", type: "boolean" }],
   ["targetInMeleeRange", { arg: "targetInMeleeRange", type: "boolean" }],
   ["cooldownRunning", { name: "cooldownRunning", arg: "is", type: "boolean" }],
+  ["energyAtLeast", { arg: "energyAtLeast", type: "points" }],
+  ["energyBelow", { arg: "energyBelow", type: "points" }],
+  ["comboAtLeast", { arg: "comboAtLeast", type: "combo" }],
+  ["rageAtLeast", { arg: "rageAtLeast", type: "points" }],
+  // 13 Dec 2026: mod-playerbots' DebuffTrigger lifetime test (lifetime.ts): the target's health over the estimated group dps, in seconds.
+  ["lifetimeAtLeast", { arg: "lifetimeAtLeast", type: "seconds" }],
 ];
 const ROTATION_KEYS = ["spec", "source", "notes", "entries"], ENTRY_KEYS = ["id", "cast", "target", "profile", "noTanks", "when", "off", "notes"];
 
 /** What is wrong with a rotation, as data for the pages (tactics/rotationWords.ts): a code and where (0-based). */
-export type RotationProblemCode = "shape" | "spec" | "source" | "words" | "spell" | "kit" | "id" | "boolean" | "seconds" | "stacks" | "count" | "percent" | "entries" | "castable" | "target" | "profile";
+export type RotationProblemCode = "shape" | "spec" | "source" | "words" | "spell" | "kit" | "id" | "boolean" | "seconds" | "stacks" | "count" | "percent" | "points" | "combo" | "entries" | "castable" | "target" | "profile";
 export interface RotationProblem { code: RotationProblemCode; entry?: number; cond?: number }
 /** loadRotation's error: its message names the rotation and the entry (the tools'); `problem` says the same as data. */
 export class RotationError extends Error {
@@ -198,7 +209,7 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
     const c = rawCond as Record<string, unknown>;
     const keys = Object.keys(c).filter((k) => k !== "mine" && k !== "group").sort().join(",");
     const found = SHAPES.find(([, shape]) => [shape.name, shape.arg, shape.count ? "count" : undefined].filter((k) => k !== undefined).sort().join(",") === keys);
-    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast, debuff up / remainsBelow, hot up / remainsBelow / stacksBelow, cooldownReady, manaBelow, manaAtLeast, targetHpBelow, healthBelow, runicPowerAtLeast, moving, membersBelow with count, lastCast with is, targetInMeleeRange, cooldownRunning with is)`, at);
+    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast / after, debuff up / remainsBelow, hot up / remainsBelow / stacksBelow, cooldownReady, manaBelow, manaAtLeast, targetHpBelow, healthBelow, runicPowerAtLeast, moving, membersBelow with count, lastCast with is, targetInMeleeRange, cooldownRunning with is, energyAtLeast, energyBelow, comboAtLeast, rageAtLeast)`, at);
     const [kind, shape] = found;
     if ("mine" in c && (shape.name !== "debuff" || c.mine !== true)) throw err("shape", `${path}: "mine" can only be true, on a debuff (a debuff condition reads this caster's own debuffs)`, at);
     // S7c1 [Fable, 6 Dec 2026, Q12]: "group" counts the entry target's subgroup (Prayer of Healing's party), only on membersBelow.
@@ -210,8 +221,12 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
       case "seconds": if (typeof value !== "number" || !Number.isFinite(value) || value < 0) throw err("seconds", `${path}: "${shape.arg}" needs seconds, 0 or more`, at); break;
       case "stacks": if (typeof value !== "number" || !Number.isInteger(value) || value < 1) throw err("stacks", `${path}: "${shape.arg}" needs a whole number of stacks, 1 or more`, at); break;
       case "percent": if (typeof value !== "number" || !(value > 0 && value <= 100)) throw err("percent", `${path}: "${shape.arg}" needs a percentage between 0 and 100`, at); break;
+      case "points": if (typeof value !== "number" || !Number.isInteger(value) || value < 1) throw err("points", `${path}: "${shape.arg}" needs a whole number, 1 or more`, at); break;
+      case "combo": if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 5) throw err("combo", `${path}: "${shape.arg}" needs a whole number of combo points, 1 to 5`, at); break;
+      case "spell": if (typeof value !== "string") throw err("spell", `${path}: "${shape.arg}" needs a spell name`, at); break;
       case "none": break;
     }
+    if (shape.type === "spell") return { kind, spell, arg: true, other: spellOf(value, path, at) };
     if (shape.count) {
       if (typeof c.count !== "number" || !Number.isInteger(c.count) || c.count < 1) throw err("count", `${path}: "count" needs a whole number of members, 1 or more`, at);
       return { kind, spell, arg: value as number, count: c.count, ...(c.group === true ? { group: true as const } : {}) };
@@ -314,6 +329,10 @@ export function decide(view: CasterView | ViewOf, rotation: ResolvedRotation, pr
     // AzerothCore itself lets a second one replace the first (Unit::SetCurrentCastedSpell); chosen again at the same ms, the
     // decider would replace it until runner.ts's decision guard throws.
     if (v.nextMelee?.spell === entry.spell && v.attacking !== null) { above.push({ entry: entry.id, queued: true }); continue; }
+    // An auto-repeat spell already held at the entry's target is passed over (13 Dec 2026, the bot hunter): mod-playerbots' Auto Shot is
+    // useful only while CURRENT_AUTOREPEAT_SPELL is not aimed at the current target (CastAutoShotAction::isUseful, PB
+    // Ai/Class/Hunter/HunterActions.cpp l.62–75). Cast again, Spell::prepare would restart it (startAutoRepeat).
+    if (v.autoRepeat && v.autoRepeat.spell === entry.spell && v.autoRepeat.target === v.target) { above.push({ entry: entry.id, queued: true }); continue; }
     // The threat hold's area share weighs an AoE action 0 before its castability is asked (PB Ai/Base/Strategy/ThreatStrategy.cpp
     // l.25–30, a multiplier on the action's relevance; isPossible comes when it is executed).
     if (v.threatHeld?.includes(entry.spell)) { above.push({ entry: entry.id, held: "threat" }); continue; }
@@ -369,6 +388,12 @@ export function evaluate(view: CasterView, c: Check): { holds: boolean; value: n
     case "buffUp": { const h = heldOf([view.buffs], c.spell); return { holds: h.up === c.arg, value: h.up }; }
     case "buffRemainsBelow": { const h = heldOf([view.buffs], c.spell); return { holds: h.remains !== null && h.remains < n * 1000, value: seconds(h.remains) }; }
     case "buffStacksAtLeast": { const h = heldOf([view.buffs], c.spell); return { holds: h.stacks >= n, value: h.stacks }; }
+    // The buff's last application came after the other's (view.gained, auras.ts applyAura); the other never applied counts as before.
+    case "buffAfter": {
+      const a = view.gained?.[c.spell], b = c.other === undefined ? undefined : view.gained?.[c.other];
+      const after = a !== undefined && (b === undefined || a > b);
+      return { holds: after, value: after };
+    }
     // A debuff on its way counts as applied (the spec: Living Bomb and Scorch are not cast twice).
     case "debuffUp": { const h = heldOf([view.debuffs, view.pending], c.spell); return { holds: h.up === c.arg, value: h.up }; }
     case "debuffRemainsBelow": { const h = heldOf([view.debuffs, view.pending], c.spell); return { holds: h.remains !== null && h.remains < n * 1000, value: seconds(h.remains) }; }
@@ -379,6 +404,13 @@ export function evaluate(view: CasterView, c: Check): { holds: boolean; value: n
     // 60, conf/playerbots.conf.dist l.504). The uint8 truncates, so "above 60" is a percent of at least 61: manaAtLeast 61 says exactly that.
     case "manaAtLeast": { const pct = view.maxMana > 0 ? (view.mana / view.maxMana) * 100 : 0; return { holds: pct >= n, value: pct }; }
     case "targetHpBelow": return { holds: view.targetHp !== null && view.targetHp < n, value: view.targetHp };
+    // DebuffTrigger::IsActive (PB Ai/Base/Trigger/GenericTriggers.cpp l.223–231): target health / "estimated group dps" ≥ needLifeTime
+    // (lifetime.ts); null without a target, which never holds.
+    case "lifetimeAtLeast": {
+      if (!view.lifetime) throw new Error("decide: lifetimeAtLeast needs view.lifetime (casterView builds it)");
+      const s = view.lifetime();
+      return { holds: s !== null && s >= n, value: s };
+    }
     case "healthBelow": return { holds: view.hp < n, value: view.hp };
     case "runicPowerAtLeast": { const pct = view.maxRunicPower > 0 ? (view.runicPower / view.maxRunicPower) * 100 : 0; return { holds: pct >= n, value: pct }; }
     case "moving": return { holds: view.moving === c.arg, value: view.moving };
@@ -405,5 +437,12 @@ export function evaluate(view: CasterView, c: Check): { holds: boolean; value: n
     // S7c1, a cooldown held as the server holds it (state.ts cooldowns): a kit spell's, or a talent's own (Rapture's 12 s on its rank,
     // SA l.1779–1790, specificMods.ts rapture) [Fable, 6 Dec 2026, Q2]. Its name is any rotation name (spellOf), not only a kit spell.
     case "cooldownRunning": { const running = (view.cooldowns[c.spell] ?? 0) > 0; return { holds: running === c.arg, value: running }; }
+    // The bot rotations of 13 Dec 2026 (the guides' "at 5 combo points", "Tiger's Fury below 30 energy", "Heroic Strike above 60 rage"):
+    // the caster's energy (UNIT_FIELD_POWER4) and rage in the game's points (the view holds rage × 10, UNIT_FIELD_POWER2), and its combo
+    // points on its target (SMSG_UPDATE_COMBO_POINTS). A caster without the power sees null, and the condition never holds.
+    case "energyAtLeast": return view.energy === undefined ? { holds: false, value: null } : { holds: view.energy >= n, value: view.energy };
+    case "energyBelow": return view.energy === undefined ? { holds: false, value: null } : { holds: view.energy < n, value: view.energy };
+    case "comboAtLeast": return view.combo === undefined ? { holds: false, value: null } : { holds: view.combo >= n, value: view.combo };
+    case "rageAtLeast": return view.rage === undefined ? { holds: false, value: null } : { holds: view.rage >= n * 10, value: view.rage / 10 };
   }
 }

@@ -13,6 +13,7 @@ import { charmRowOf } from "../src/engine/spells/data.ts";
 import { goldenPlaybook } from "../tools/golden.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { World } from "../src/engine/types.ts";
+import { REFERENCE_ROTATIONS } from "./reference-rotations.ts";
 
 const book = (boss: string): Playbook => JSON.parse(readFileSync(`server/playbooks/${boss}.json`, "utf8")) as Playbook;
 const mageOf = (world: World) => world.units.find((u) => u.cls === "mage" && u.role === "ranged")!;
@@ -31,7 +32,8 @@ test("with casters false nobody casts through the runner", () => {
 });
 
 test("with casters, the Fire Mage casts through the runner at the kill order's target, Valdris, Khaonan, Durgur and Stalorent too (S2c1 Task 12, S3c1 Task 11, S6c1 Task 9, S7c1 Task 13), the others keep their models", () => {
-  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book("marrowgar"), seed: 1, start: "pull", difficulty: "10n", casters: true });
+  // The five reference rotations (tests/reference-rotations.ts): the test is about them; the bots of 13 Dec 2026 have their own tests.
+  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book("marrowgar"), seed: 1, start: "pull", difficulty: "10n", casters: true, rotations: REFERENCE_ROTATIONS });
   const mage = mageOf(world);
   assert.ok(casterState(mage) && mage.ai.rotation, "the mage is enabled");
   const valdris = world.units.find((u) => u.name === "Valdris")!;

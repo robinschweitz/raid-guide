@@ -73,7 +73,7 @@ test("raid subgroups: five per group in the raid's order (scenario.ts); IsInPart
   const { world } = buildScenario({ profile: "azerothcore", playbook: goldenPlaybook(), start: "pull", difficulty: "10n", seed: 1 });
   const players = world.units.filter((u) => u.kind === "player");
   assert.deepEqual(players.map((u) => u.group), [1, 1, 1, 1, 1, 2, 2, 2, 2, 2]);
-  assert.ok(isInPartyWith(players[0]!, players[4]!) && !isInPartyWith(players[4]!, players[5]!));
+  assert.ok(isInPartyWith(players[0]!, players[4]!, world) && !isInPartyWith(players[4]!, players[5]!, world));
 });
 
 test("a player under Dominate Mind is out of the map: its charmer, Lady Deathwhisper, is not in raid with the owner (IsInRaidWith U l.14758–14778, AnyGroupedUnitInObjectRangeCheck GN l.1034–1052)", () => {

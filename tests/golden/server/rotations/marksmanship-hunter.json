@@ -1,0 +1,181 @@
+{
+  "spec": "hunter:hunter",
+  "source": {
+    "site": "Wowhead",
+    "title": "Marksmanship Hunter DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+    "url": "https://www.wowhead.com/wotlk/guide/classes/hunter/marksmanship/dps-rotation-cooldowns-abilities-pve",
+    "read": "2026-12-13",
+    "author": "Veramos",
+    "updated": "2023-10-22"
+  },
+  "notes": {
+    "enGB": "The guide's main rotation: {spell:61006} below 20 %, {spell:49001}, {spell:53209}, {spell:49050}, {spell:49052} as the filler; {spell:34490} and {spell:34026} off the global cooldown whenever ready; {spell:3045} on cooldown, {spell:23989} to reset it. {spell:53338} and the order of {spell:3045} and {spell:23989} follow mod-playerbots (the guide's opener puts {spell:23989} after {spell:49067}, which is not built). {spell:49067} is left out: traps are not built. {spell:49045} is left out: the guide drops it once armour penetration nears its cap, as with the template's ICC gear.",
+    "deDE": "Die Hauptrotation des Leitfadens: {spell:61006} unter 20 %, {spell:49001}, {spell:53209}, {spell:49050}, {spell:49052} als Füller; {spell:34490} und {spell:34026} außerhalb der globalen Abklingzeit, sobald bereit; {spell:3045} bei Abklingzeit, {spell:23989} zum Zurücksetzen. {spell:53338} und die Folge von {spell:3045} und {spell:23989} folgen mod-playerbots (der Eröffner des Leitfadens setzt {spell:23989} nach {spell:49067}, das nicht gebaut ist). {spell:49067} fehlt: Fallen sind nicht gebaut. {spell:49045} fehlt: der Leitfaden lässt ihn weg, sobald der Rüstungsdurchschlag nahe an seiner Grenze ist, wie mit der ICC-Ausrüstung der Vorlage."
+  },
+  "entries": [
+    {
+      "id": "auto-shot",
+      "cast": "autoShot",
+      "notes": {
+        "enGB": "{spell:75} on the target; passed over while it already shoots at it (mod-playerbots' Auto Shot).",
+        "deDE": "{spell:75} auf das Ziel; übersprungen, solange er schon darauf schießt (mod-playerbots' Automatischer Schuss)."
+      }
+    },
+    {
+      "id": "silencing-shot",
+      "cast": "silencingShot",
+      "notes": {
+        "enGB": "Off the global cooldown: on cooldown, for its damage (the guide's macro).",
+        "deDE": "Außerhalb der globalen Abklingzeit: bei Abklingzeit, für seinen Schaden (das Makro des Leitfadens)."
+      }
+    },
+    {
+      "id": "kill-command",
+      "cast": "killCommand",
+      "notes": {
+        "enGB": "Off the global cooldown: on cooldown (the guide's macro).",
+        "deDE": "Außerhalb der globalen Abklingzeit: bei Abklingzeit (das Makro des Leitfadens)."
+      }
+    },
+    {
+      "id": "rapid-fire",
+      "cast": "rapidFire",
+      "notes": {
+        "enGB": "{spell:3045} at the start and on cooldown.",
+        "deDE": "{spell:3045} zu Beginn und bei Abklingzeit."
+      }
+    },
+    {
+      "id": "readiness",
+      "cast": "readiness",
+      "when": [
+        {
+          "buff": "rapidFire",
+          "up": false
+        },
+        {
+          "cooldownRunning": "rapidFire",
+          "is": true
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:23989} once {spell:3045} has run out and waits for its cooldown: it resets it (mod-playerbots' Rapid Fire node, its alternative).",
+        "deDE": "{spell:23989}, sobald {spell:3045} abgelaufen ist und auf seine Abklingzeit wartet: er setzt sie zurück (mod-playerbots' Rapid-Fire-Knoten, seine Alternative)."
+      }
+    },
+    {
+      "id": "aspect-of-the-viper",
+      "cast": "aspectOfTheViper",
+      "when": [
+        {
+          "buff": "aspectOfTheViper",
+          "up": false
+        },
+        {
+          "manaBelow": 7
+        }
+      ],
+      "notes": {
+        "enGB": "Below 7 % mana {spell:34074} (mod-playerbots: below half its low-mana mark of 15 %, HunterTriggers.cpp l.84–93; the guide names none).",
+        "deDE": "Unter 7 % Mana {spell:34074} (mod-playerbots: unter der Hälfte seiner Mana-Schwelle von 15 %, HunterTriggers.cpp l.84–93; der Leitfaden nennt keine)."
+      }
+    },
+    {
+      "id": "aspect-of-the-dragonhawk",
+      "cast": "aspectOfTheDragonhawk",
+      "when": [
+        {
+          "buff": "aspectOfTheViper",
+          "up": true
+        },
+        {
+          "manaAtLeast": 60
+        }
+      ],
+      "notes": {
+        "enGB": "Back to {spell:61847} at 60 % mana (mod-playerbots, HunterTriggers.cpp l.30–48).",
+        "deDE": "Zurück zu {spell:61847} bei 60 % Mana (mod-playerbots, HunterTriggers.cpp l.30–48)."
+      }
+    },
+    {
+      "id": "misdirection",
+      "cast": "misdirection",
+      "target": "mainTank",
+      "notes": {
+        "enGB": "{spell:34477} on the main tank on cooldown (the guide: as often as possible).",
+        "deDE": "{spell:34477} auf den Haupttank bei Abklingzeit (der Leitfaden: so oft wie möglich)."
+      }
+    },
+    {
+      "id": "hunters-mark",
+      "cast": "huntersMark",
+      "when": [
+        {
+          "debuff": "huntersMark",
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 0.5
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:53338} on the target when it has none of mine (mod-playerbots' Hunter's Mark). Only on a target that lives at least 0.5 s by the group's estimated damage (mod-playerbots' HuntersMarkTrigger, PB Ai/Class/Hunter/HunterTriggers.h l.148; GenericTriggers.cpp l.223–231).",
+        "deDE": "{spell:53338} auf das Ziel, wenn es keines von mir hat (mod-playerbots' Mal des Jägers). Nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 0.5 s lebt (mod-playerbots, HuntersMarkTrigger)."
+      }
+    },
+    {
+      "id": "kill-shot",
+      "cast": "killShot",
+      "when": [
+        {
+          "targetHpBelow": 20
+        }
+      ],
+      "notes": {
+        "enGB": "Below 20 % health {spell:61006} comes first.",
+        "deDE": "Unter 20 % Leben kommt {spell:61006} zuerst."
+      }
+    },
+    {
+      "id": "serpent-sting",
+      "cast": "serpentSting",
+      "when": [
+        {
+          "debuff": "serpentSting",
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 8
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:49001} first; {spell:53209} refreshes it, so it is cast again only when it is gone. Only on a target that lives at least 8 s by the group's estimated damage (mod-playerbots' HunterNoStingsActiveTrigger (\"no stings\"), HunterTriggers.h l.169; GenericTriggers.cpp l.223–231).",
+        "deDE": "{spell:49001} zuerst; {spell:53209} frischt ihn auf, also nur neu, wenn er fehlt. Nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 8 s lebt (mod-playerbots, HunterNoStingsActiveTrigger (\"no stings\"))."
+      }
+    },
+    {
+      "id": "chimera-shot",
+      "cast": "chimeraShot",
+      "notes": {
+        "enGB": "{spell:53209} on cooldown, with {spell:49001} on the target.",
+        "deDE": "{spell:53209} bei Abklingzeit, mit {spell:49001} auf dem Ziel."
+      }
+    },
+    {
+      "id": "aimed-shot",
+      "cast": "aimedShot",
+      "notes": {
+        "enGB": "{spell:49050}, instant, after {spell:53209}.",
+        "deDE": "{spell:49050}, sofort, nach {spell:53209}."
+      }
+    },
+    {
+      "id": "steady-shot",
+      "cast": "steadyShot",
+      "notes": {
+        "enGB": "The filler: three or four between the shots above.",
+        "deDE": "Der Füller: drei oder vier zwischen den Schüssen darüber."
+      }
+    }
+  ]
+}

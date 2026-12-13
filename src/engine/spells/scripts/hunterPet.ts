@@ -64,8 +64,10 @@ spellScripts["spell_hun_invigoration"] = {
 /**
  * spell_hun_kill_command (HUN l.1523–1544; Kill Command 34026): OnCheckCast. A caster that is no player fails (SPELL_FAILED_NO_VALID_TARGETS,
  * l.1530–1531): not built, an error (only a player's kit holds it). No pet (Player::GetPet, a dead one included) fails SPELL_FAILED_NO_PET
- * (l.1533–1535): our "aura" refusal with that result for the HUD (checkCastResults). A dead pet passes the server's check; its 34027 and
- * 58914 (TARGET_UNIT_PET at a dead pet) are not built: an error.
+ * (l.1533–1535): our "aura" refusal with that result for the HUD (checkCastResults). A dead pet passes (GetPet holds the corpse until it is
+ * revived or dismissed): auraDummy.ts killCommand casts 34027 on the hunter, and its 58914 at TARGET_UNIT_PET finds no target (AddUnitTarget's
+ * SpellInfo::CheckTarget refuses a dead unit, SI l.1806–1807; cast.ts TARGET_UNIT_PET takes a live pet only) (13 Dec 2026, the bot hunter
+ * at Deathwhisper).
  */
 spellScripts["spell_hun_kill_command"] = {
   casts: SCRIPT_CASTS.spell_hun_kill_command,
@@ -73,7 +75,6 @@ spellScripts["spell_hun_kill_command"] = {
     if (caster.kind !== "player") throw new Error(`${caster.name}: Kill Command from a ${caster.kind} (SPELL_FAILED_NO_VALID_TARGETS, HUN l.1530–1531) is not built`);
     const pet = caster.pet === undefined ? undefined : world.units[caster.pet];
     if (!pet) return "aura";
-    if (!pet.alive) throw new Error(`${caster.name}: Kill Command with a dead pet (it passes GetPet, HUN l.1533) is not built`);
     return null;
   },
   checkCastResults: { aura: "SPELL_FAILED_NO_PET" },

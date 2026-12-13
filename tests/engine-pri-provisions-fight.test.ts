@@ -10,14 +10,15 @@ import { buildScenario } from "../src/engine/scenario.ts";
 import { inWorld, step } from "../src/engine/world.ts";
 import { kill } from "../src/engine/combat.ts";
 import { loadRotation } from "../src/engine/rotation.ts";
-import { ROTATIONS } from "../src/engine/rotations.ts";
 import { casterState } from "../src/engine/spells/state.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { Unit, World } from "../src/engine/types.ts";
+import { REFERENCE_ROTATIONS } from "./reference-rotations.ts";
 
 const DISC = loadRotation(JSON.parse(readFileSync("tests/golden/server/rotations/disc-priest.json", "utf8")));
-const rotations = { ...ROTATIONS, "priest:healer": DISC };
+// The reference bots (tests/reference-rotations.ts) with the disc rotation under test.
+const rotations = { ...REFERENCE_ROTATIONS, "priest:healer": DISC };
 const RENEWED_HOPE_BUFF = 63944, INSPIRATION = 15359, PWS = 48066;
 const FORTITUDE = 48162, SPIRIT = 48074, SHADOW_PROTECTION = 48170;
 const SECONDS = 180;
@@ -101,7 +102,12 @@ for (const bossId of BOSSES) {
     // The build's entry: initRaidBuffs shields the raid before the pull (raidBuffs.ts l.359–360, spec "They are up from the pull").
     const starts = [...new Set(seen.filter((s) => s.spell === RENEWED_HOPE_BUFF && s.at !== builtAt).map((s) => s.at))].sort((a, b) => a - b);
     assert.ok(starts.length >= 2, `renewals from her PW:S: ${starts.length}`);
-    const landed = new Set(eventsOf(world.events, "aura").filter((e) => e.on && e.spell === PWS && e.source === st.id).map((e) => e.t));
+    // Landed: a new shield (its aura event) or one renewed on a target still holding hers, which sends no aura event (seed 1's Valdris at
+    // 90.85 s on Deathwhisper: cast every ~16.6 s, a 30 s shield); her cast of it is that step's spell event (instant).
+    const landed = new Set([
+      ...eventsOf(world.events, "aura").filter((e) => e.on && e.spell === PWS && e.source === st.id).map((e) => e.t),
+      ...eventsOf(world.events, "spell").filter((e) => e.spell === PWS && e.unit === st.id).map((e) => e.t),
+    ]);
     for (const t of starts) assert.ok(landed.has(t), `63944 at ${t} without her PW:S landing then`);
     for (let i = 1; i < starts.length; i++) assert.ok(starts[i]! - starts[i - 1]! >= 15_000, `${starts[i - 1]} → ${starts[i]}`);
   });

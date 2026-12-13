@@ -7,7 +7,7 @@ import { run } from "../src/engine/world.ts";
 import { casterState } from "../src/engine/spells/state.ts";
 import { spellInfo } from "../src/engine/spells/data.ts";
 import { castTimeOf, damageDone } from "../src/engine/spells/damage.ts";
-import { swingTime } from "../src/engine/spells/swing.ts";
+import { getAttackTime, swingTime } from "../src/engine/spells/swing.ts";
 import { creatureOf } from "../src/engine/spells/melee.ts";
 import { isHonorOrXPTarget } from "../src/engine/spells/procs.ts";
 import { castSequence, secondDummy } from "./dk-helpers.ts";
@@ -34,6 +34,22 @@ test("Readiness ends Rapid Fire's and Aimed Shot's cooldowns, not its own (HUN l
   assert.equal(cd[RAPID_FIRE], undefined);
   assert.equal(cd[AIMED], undefined);
   assert.ok((cd[READINESS] ?? 0) > 5000);
+});
+
+test("Readiness after Chimera Shot (category 0, CategoryRecoveryTime 6000) keeps its own cooldown: category 0 is no category (DBCStores.cpp l.436–438)", () => {
+  const CHIMERA = 53209;
+  const l = hunterLab(castSequence([CHIMERA, READINESS]), { enable: true });
+  run(l.world, 5000, l.systems);
+  const state = casterState(l.hunter)!;
+  assert.ok(state.log.some((x) => x.spell === CHIMERA) && state.log.some((x) => x.spell === READINESS), "both were cast");
+  assert.equal(state.cooldowns[CHIMERA], undefined, "Chimera Shot's cooldown ended");
+  assert.ok((state.cooldowns[READINESS] ?? 0) > 5000, "Readiness keeps its own");
+});
+
+test("a player without a ranged weapon has the base ranged attack time 2000 (Player.cpp l.5494, Unit.h l.43)", () => {
+  const l = hunterLab(() => null, { enable: true });
+  const unarmed = { ...l.hunter, sheet: { ...l.hunter.sheet!, ranged: null } } as typeof l.hunter;
+  assert.equal(getAttackTime(unarmed, 2), 2000);
 });
 
 test("Rapid Killing: killing the dummy (level 83, not NO_XP) gives 35099; the next Arcane Shot is × 1.2: int32(f(1328 × 1.05) × 1.2) = 1673", () => {

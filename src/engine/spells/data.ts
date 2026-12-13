@@ -327,6 +327,8 @@ export const recordHasAttr = (record: SpellRecord, attr: { ex: number; bit: numb
 
 /** A spell's record, or undefined when characters.json does not carry it (a boss's spell). */
 export const recordOf = (id: number): SpellRecord | undefined => D.spells[id];
+/** Every exported spell record's id (the kits, their passives, talents and items, and the spells these trigger: tools/character-data.ts). */
+export const recordIds = (): number[] => Object.keys(D.spells).map(Number);
 
 /** A castable spell; an error when it is not a kit spell (run node tools/character-data.ts). */
 export function spellInfo(id: number): SpellInfo {

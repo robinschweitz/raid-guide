@@ -110,7 +110,7 @@ export function rangeTargetOf(world: World, caster: Unit, target: Unit): RangeTa
   return {
     ...rangeUnitOf(target), health: target.alive ? target.hp : 0, dynamicFlags: 0, unitFlags: 0, creatureType: 0, isPlayer: target.kind === "player",
     friendly, assistIgnoringImmune: friendly, attackable: isAttackable(world, target),
-    get inParty() { return isInPartyWith(caster, target); },
+    get inParty() { return isInPartyWith(caster, target, world); },
     inRaid: isInRaidWith(caster, target),
   };
 }
@@ -143,7 +143,7 @@ export function pressTargetFits(world: World, caster: Unit, spell: SpellInfo, ma
   if (dead ? (mask & 0x8600) === 0 && (ex(spell, 2) & 1) === 0 : (mask & 0x400) !== 0) return "no";
   const assists = () => isValidAssistTarget(world, caster, target);
   const player = target.kind === "player";
-  const fits = (mask & 8 && isInPartyWith(caster, target) && assists())
+  const fits = (mask & 8 && isInPartyWith(caster, target, world) && assists())
     || (mask & 4 && isInRaidWith(caster, target) && assists())
     || (mask & 0x100 && assists())
     || (mask & 0x80 && isAttackable(world, target))
@@ -186,7 +186,7 @@ export function impliedTarget(world: World, caster: Unit, _spell: SpellInfo, mas
     if (!isAttackable(world, unit)) return unit;
     const t = targetOf(unit);
     if (!t || !isValidAssistTarget(world, caster, t)) return null;
-    if ((mask & 8 && isInPartyWith(caster, t)) || (mask & 4 && isInRaidWith(caster, t)) || mask & 0x100) return t;
+    if ((mask & 8 && isInPartyWith(caster, t, world)) || (mask & 4 && isInRaidWith(caster, t)) || mask & 0x100) return t;
     return null;
   }
   if (mask & 0x80) {

@@ -7,17 +7,18 @@ import { loadRotation, RotationError, type Check, type Cond, type EntryTarget, t
 import type { HealProfile } from "../engine/healTarget.ts";
 import { KITS, ROTATION_SPELLS } from "../engine/character/specs.ts";
 
-export type FormKind = "buff" | "debuff" | "hot" | "cooldown" | "mana" | "targetHp" | "health" | "runicPower" | "members" | "moving" | "lastCast" | "targetInMelee" | "cooldownRunning";
-export type Compare = "up" | "down" | "remainsBelow" | "stacksAtLeast" | "stacksBelow" | "ready" | "below" | "atLeast" | "yes" | "no";
+export type FormKind = "buff" | "debuff" | "hot" | "cooldown" | "mana" | "targetHp" | "health" | "runicPower" | "members" | "moving" | "lastCast" | "targetInMelee" | "cooldownRunning"
+  | "energy" | "combo" | "rage" | "lifetime";
+export type Compare = "up" | "down" | "remainsBelow" | "stacksAtLeast" | "stacksBelow" | "ready" | "below" | "atLeast" | "yes" | "no" | "pointsAtLeast" | "pointsBelow" | "after" | "secondsAtLeast";
 /**
  * One condition in the form: its kind, its spell name (buff, debuff, hot, cooldown), its comparison and its number (null when empty);
  * the members kind (S3c1) also its count and (S7c1) its `group` flag (the target's group instead of my pool), the other kinds leave both out.
  */
-export interface CondForm { kind: FormKind; subject: string | null; compare: Compare; value: number | null; count?: number | null; group?: boolean }
+export interface CondForm { kind: FormKind; subject: string | null; compare: Compare; value: number | null; count?: number | null; group?: boolean; other?: string | null }
 
 /** Per kind: the names its subject is one of (any name a rotation reads, or the kit's casts, or none) and its comparisons, the first the default. */
 export const FORM: Readonly<Record<FormKind, { subject: "aura" | "kit" | null; compares: readonly Compare[] }>> = {
-  buff: { subject: "aura", compares: ["up", "down", "remainsBelow", "stacksAtLeast"] },
+  buff: { subject: "aura", compares: ["up", "down", "remainsBelow", "stacksAtLeast", "after"] },
   debuff: { subject: "aura", compares: ["up", "down", "remainsBelow"] },
   hot: { subject: "aura", compares: ["up", "down", "remainsBelow", "stacksBelow"] },
   cooldown: { subject: "kit", compares: ["ready"] },
@@ -35,10 +36,17 @@ export const FORM: Readonly<Record<FormKind, { subject: "aura" | "kit" | null; c
   // S7c1 (decision (a), accepted by Fable): a cooldown running on a spell (rotation.ts cooldownRunning): any name a rotation reads (a
   // talent's own, Rapture 47537), "yes" first, as the shield at the tank uses it.
   cooldownRunning: { subject: "aura", compares: ["yes", "no"] },
+  // The bot rotations of 13 Dec 2026: energy, combo points and rage in the game's points (rotation.ts energyAtLeast and the others).
+  energy: { subject: null, compares: ["pointsAtLeast", "pointsBelow"] },
+  combo: { subject: null, compares: ["pointsAtLeast"] },
+  rage: { subject: null, compares: ["pointsAtLeast"] },
+  // 13 Dec 2026: my target lives at least n s by mod-playerbots' group dps estimate (rotation.ts lifetimeAtLeast).
+  lifetime: { subject: null, compares: ["secondsAtLeast"] },
 };
 
 export const takesNumber = (compare: Compare): boolean =>
-  compare === "remainsBelow" || compare === "stacksAtLeast" || compare === "stacksBelow" || compare === "below" || compare === "atLeast";
+  compare === "remainsBelow" || compare === "stacksAtLeast" || compare === "stacksBelow" || compare === "below" || compare === "atLeast"
+  || compare === "pointsAtLeast" || compare === "pointsBelow" || compare === "secondsAtLeast";
 /**
  * A comparison's starting number: 3 s, 1 stack, fewer than 3 stacks (Lifebloom's three, the guide's), 35 % mana (the starting
  * rotation's Evocation), 50 % of my health (the Blood tank's Rune Tap), 85 % of the pool's members (the raid profile's Wild Growth,
@@ -51,6 +59,11 @@ function defaultValue(kind: FormKind, compare: Compare): number | null {
   if (compare === "stacksBelow") return 3;
   if (compare === "below") return kind === "mana" ? 35 : kind === "health" ? 50 : kind === "members" ? 85 : 20;
   if (compare === "atLeast") return kind === "mana" ? 61 : 100;
+  // 5 combo points (the finishers' "at 5"), 30 energy (Tiger's Fury's "below 30"), 60 rage (Heroic Strike's), 40 energy otherwise.
+  if (compare === "pointsAtLeast") return kind === "combo" ? 5 : kind === "rage" ? 60 : 40;
+  if (compare === "pointsBelow") return 30;
+  // mod-playerbots' default needLifeTime (GenericTriggers.h l.388–390).
+  if (compare === "secondsAtLeast") return 8;
   return null;
 }
 /** The members kind's starting count: at least 3 (the raid profile's Wild Growth, ours; mod-playerbots counts 2). */
@@ -74,6 +87,7 @@ export function formOf(c: Cond): CondForm {
     : "remainsBelow" in o ? { compare: "remainsBelow", value: o.remainsBelow as number | null }
     : "stacksBelow" in o ? { compare: "stacksBelow", value: o.stacksBelow as number | null }
     : { compare: "stacksAtLeast", value: o.stacksAtLeast as number | null };
+  if ("buff" in o && "after" in o) return { kind: "buff", subject: o.buff as string, compare: "after", value: null, other: o.after as string };
   if ("buff" in o) return { kind: "buff", subject: o.buff as string, ...compare() };
   if ("debuff" in o) return { kind: "debuff", subject: o.debuff as string, ...compare() };
   if ("hot" in o) return { kind: "hot", subject: o.hot as string, ...compare() };
@@ -88,6 +102,11 @@ export function formOf(c: Cond): CondForm {
   if ("lastCast" in o) return { kind: "lastCast", subject: o.lastCast as string, compare: o.is ? "yes" : "no", value: null };
   if ("targetInMeleeRange" in o) return { kind: "targetInMelee", subject: null, compare: o.targetInMeleeRange ? "yes" : "no", value: null };
   if ("cooldownRunning" in o) return { kind: "cooldownRunning", subject: o.cooldownRunning as string, compare: o.is ? "yes" : "no", value: null };
+  if ("energyAtLeast" in o) return { kind: "energy", subject: null, compare: "pointsAtLeast", value: o.energyAtLeast as number | null };
+  if ("energyBelow" in o) return { kind: "energy", subject: null, compare: "pointsBelow", value: o.energyBelow as number | null };
+  if ("comboAtLeast" in o) return { kind: "combo", subject: null, compare: "pointsAtLeast", value: o.comboAtLeast as number | null };
+  if ("rageAtLeast" in o) return { kind: "rage", subject: null, compare: "pointsAtLeast", value: o.rageAtLeast as number | null };
+  if ("lifetimeAtLeast" in o) return { kind: "lifetime", subject: null, compare: "secondsAtLeast", value: o.lifetimeAtLeast as number | null };
   throw new Error(`not a condition of the closed list: ${JSON.stringify(c)}`);
 }
 
@@ -95,7 +114,7 @@ export function formOf(c: Cond): CondForm {
 export function condOf(f: CondForm): Cond {
   const s = f.subject ?? "", n = f.value ?? Number.NaN;
   switch (f.kind) {
-    case "buff": return f.compare === "remainsBelow" ? { buff: s, remainsBelow: n } : f.compare === "stacksAtLeast" ? { buff: s, stacksAtLeast: n } : { buff: s, up: f.compare === "up" };
+    case "buff": return f.compare === "after" ? { buff: s, after: f.other ?? "" } : f.compare === "remainsBelow" ? { buff: s, remainsBelow: n } : f.compare === "stacksAtLeast" ? { buff: s, stacksAtLeast: n } : { buff: s, up: f.compare === "up" };
     case "debuff": return f.compare === "remainsBelow" ? { debuff: s, mine: true, remainsBelow: n } : { debuff: s, mine: true, up: f.compare === "up" };
     case "hot": return f.compare === "remainsBelow" ? { hot: s, remainsBelow: n } : f.compare === "stacksBelow" ? { hot: s, stacksBelow: n } : { hot: s, up: f.compare === "up" };
     case "cooldown": return { cooldownReady: s };
@@ -108,6 +127,10 @@ export function condOf(f: CondForm): Cond {
     case "lastCast": return { lastCast: s, is: f.compare === "yes" };
     case "targetInMelee": return { targetInMeleeRange: f.compare === "yes" };
     case "cooldownRunning": return { cooldownRunning: s, is: f.compare === "yes" };
+    case "energy": return f.compare === "pointsBelow" ? { energyBelow: n } : { energyAtLeast: n };
+    case "combo": return { comboAtLeast: n };
+    case "rage": return { rageAtLeast: n };
+    case "lifetime": return { lifetimeAtLeast: n };
   }
 }
 
@@ -123,6 +146,11 @@ export function withForm(form: CondForm, patch: Partial<CondForm>, spells: SpecS
   const subject = shape.subject === null ? null : patch.subject ?? (form.subject !== null && list.includes(form.subject) ? form.subject : list[0] ?? null);
   const compare = patch.compare ?? (shape.compares.includes(form.compare) ? form.compare : shape.compares[0]!);
   const value = "value" in patch ? patch.value ?? null : kind !== form.kind || compare !== form.compare ? defaultValue(kind, compare) : form.value;
+  // "after" (13 Dec 2026): the second buff keeps a name it can take, else the first aura other than the subject.
+  if (compare === "after") {
+    const other = patch.other ?? (form.other && list.includes(form.other) ? form.other : list.find((n) => n !== subject) ?? null);
+    return { kind, subject, compare, value: null, other };
+  }
   if (kind !== "members") return { kind, subject, compare, value };
   const count = "count" in patch ? patch.count ?? null : kind !== form.kind ? DEFAULT_COUNT : form.count ?? null;
   const group = "group" in patch ? patch.group === true : kind === form.kind && form.group === true;
@@ -138,7 +166,7 @@ export function checkOf(c: Cond, names: Readonly<Record<string, number>>): Check
   const spell = f.subject === null ? 0 : names[f.subject] ?? 0;
   const n = f.value ?? Number.NaN;
   switch (f.kind) {
-    case "buff": return f.compare === "remainsBelow" ? { kind: "buffRemainsBelow", spell, arg: n } : f.compare === "stacksAtLeast" ? { kind: "buffStacksAtLeast", spell, arg: n } : { kind: "buffUp", spell, arg: f.compare === "up" };
+    case "buff": return f.compare === "after" ? { kind: "buffAfter", spell, arg: true, other: names[f.other ?? ""] ?? 0 } : f.compare === "remainsBelow" ? { kind: "buffRemainsBelow", spell, arg: n } : f.compare === "stacksAtLeast" ? { kind: "buffStacksAtLeast", spell, arg: n } : { kind: "buffUp", spell, arg: f.compare === "up" };
     case "debuff": return f.compare === "remainsBelow" ? { kind: "debuffRemainsBelow", spell, arg: n } : { kind: "debuffUp", spell, arg: f.compare === "up" };
     case "hot": return f.compare === "remainsBelow" ? { kind: "hotRemainsBelow", spell, arg: n } : f.compare === "stacksBelow" ? { kind: "hotStacksBelow", spell, arg: n } : { kind: "hotUp", spell, arg: f.compare === "up" };
     case "cooldown": return { kind: "cooldownReady", spell, arg: true };
@@ -151,6 +179,10 @@ export function checkOf(c: Cond, names: Readonly<Record<string, number>>): Check
     case "lastCast": return { kind: "lastCast", spell, arg: f.compare === "yes" };
     case "targetInMelee": return { kind: "targetInMeleeRange", spell: 0, arg: f.compare === "yes" };
     case "cooldownRunning": return { kind: "cooldownRunning", spell, arg: f.compare === "yes" };
+    case "energy": return { kind: f.compare === "pointsBelow" ? "energyBelow" : "energyAtLeast", spell: 0, arg: n };
+    case "combo": return { kind: "comboAtLeast", spell: 0, arg: n };
+    case "rage": return { kind: "rageAtLeast", spell: 0, arg: n };
+    case "lifetime": return { kind: "lifetimeAtLeast", spell: 0, arg: n };
   }
 }
 

@@ -7,10 +7,19 @@ import bloodDk from "#rotations/blood-dk.json" with { type: "json" };
 import restoDruid from "#rotations/resto-druid.json" with { type: "json" };
 import protPaladin from "#rotations/prot-paladin.json" with { type: "json" };
 import discPriest from "#rotations/disc-priest.json" with { type: "json" };
+import afflictionWarlock from "#rotations/affliction-warlock.json" with { type: "json" };
+import marksmanshipHunter from "#rotations/marksmanship-hunter.json" with { type: "json" };
+import frostDk from "#rotations/frost-dk.json" with { type: "json" };
+import balanceDruid from "#rotations/balance-druid.json" with { type: "json" };
+import shadowPriest from "#rotations/shadow-priest.json" with { type: "json" };
+import elementalShaman from "#rotations/elemental-shaman.json" with { type: "json" };
+import enhancementShaman from "#rotations/enhancement-shaman.json" with { type: "json" };
+import retPaladin from "#rotations/ret-paladin.json" with { type: "json" };
+import holyPaladin from "#rotations/holy-paladin.json" with { type: "json" };
 import { loadRotation, type ResolvedRotation } from "./rotation.ts";
 
 /** The rotation files as written (server/rotations/<file>.json), by file name. */
-export const ROTATION_SOURCES: Readonly<Record<string, unknown>> = { "fire-mage": fireMage, "blood-dk": bloodDk, "resto-druid": restoDruid, "prot-paladin": protPaladin, "disc-priest": discPriest };
+export const ROTATION_SOURCES: Readonly<Record<string, unknown>> = { "fire-mage": fireMage, "blood-dk": bloodDk, "resto-druid": restoDruid, "prot-paladin": protPaladin, "disc-priest": discPriest, "affliction-warlock": afflictionWarlock, "marksmanship-hunter": marksmanshipHunter, "frost-dk": frostDk, "balance-druid": balanceDruid, "shadow-priest": shadowPriest, "elemental-shaman": elementalShaman, "enhancement-shaman": enhancementShaman, "ret-paladin": retPaladin, "holy-paladin": holyPaladin };
 
 const loaded = Object.entries(ROTATION_SOURCES).map(([file, raw]) => ({ file, rotation: loadRotation(raw) }));
 

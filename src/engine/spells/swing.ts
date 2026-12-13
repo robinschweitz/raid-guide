@@ -192,6 +192,10 @@ export const swingTime = swingOf;
  * haste (both carry each haste aura alike, ApplyAttackTimePercentMod U l.13141–13149); parry haste reads it (melee.ts parryHaste).
  */
 export function getAttackTime(unit: Unit, hand: AttackType): number {
+  // A player without a ranged weapon (a paladin's libram slot): Player::SetRegularAttackTime sets BASE_ATTACK_TIME, 2000 (Player.cpp
+  // l.5494, Unit.h l.43), and the haste multiplies the field and the percent alike, so GetAttackTime stays 2000. A PPM proc of his reads it
+  // when a ranged-weapon spell hits him (13 Dec 2026: the bot hunter's Misdirection on Durgur, procs.ts ppmChance). His ranged swing is not built.
+  if (hand === 2 && unit.kind === "player" && !unit.sheet?.ranged) return 2000;
   if (hand === 2) checkHeldRangedStats(unit); else checkHeldMeleeStats(unit);
   return attackTimeOf(attackSpeedOf(unit, hand));
 }

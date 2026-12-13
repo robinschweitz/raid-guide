@@ -198,15 +198,21 @@ function heroic(start: string, seed = 1) {
 }
 
 test("10H figures: her health and a fanatic's from the heroic entries; in 10N an Empowered Adherent is class 2", () => {
-  const { world, systems, her } = heroic("pull");
+  // Seed 2: since the reach rules walk by range (Order.reach, 13 Dec 2026) Teresa is the only model player left, and seed 1's 63 bolts in
+  // 180 s never reach her; seed 2's first bolt at her comes 6.1 s after the pull (measured 13 Dec 2026).
+  const { world, systems, her } = heroic("pull", 2);
   assert.equal(her.maxHp, 11156 * 600);
   run(world, 7000, systems);
   assert.equal(world.units.find((u) => u.kind === "fanatic")!.maxHp, 13481 * 15);
   // The module's figure at a model player: since S2c1 Task 12 a bolt at Valdris goes through his runner taken path (his absorbs and
-  // taken modifiers: seed 1's first bolt is his, 4708 with 3851 absorbed), so the figure is read at the first other target.
-  run(world, 4000, systems);
-  const bolt = eventsOf(world.events, "damage").find((e) => e.spell === S.shadowBolt && !casterState(world.units[e.unit]!));
-  assert.ok(bolt && bolt.amount >= 9188 * 0.99 && bolt.amount <= 11812, `a 10H Shadow Bolt: ${bolt?.amount}`);
+  // taken modifiers: seed 1's first bolt is his, 4708 with 3851 absorbed), so the figure is read at the first other target. Since 13 Dec 2026
+  // most of the raid are runners (the bot rotations), so the run goes on until a bolt reaches a model (at most 60 s more).
+  const atModel = () => eventsOf(world.events, "damage").find((e) => e.spell === S.shadowBolt && world.units[e.unit]!.kind === "player" && !casterState(world.units[e.unit]!));
+  for (let i = 0; i < 30 && !atModel(); i++) run(world, 2000, systems);
+  const bolt = atModel();
+  // The figure before absorbs (the priest's shields reach the models too).
+  const hit = bolt ? bolt.amount + (bolt.absorbed ?? 0) : undefined;
+  assert.ok(hit !== undefined && hit >= 9188 * 0.99 && hit <= 11812, `a 10H Shadow Bolt: ${hit}`);
 });
 
 test("10H Dominate Mind at 30 s: one player turns, and a bot of the control rule crowd-controls them", () => {

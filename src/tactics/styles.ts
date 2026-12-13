@@ -99,6 +99,7 @@ body { margin: 0; background: #0b0e13; color: #dde3ea; font: 13px system-ui, san
 #tactics .boss-frame .bar i { position: absolute; inset: 0 auto 0 0; }
 #tactics .boss-frame .bar.hp i { background: #b02020; }
 #tactics .boss-frame .bar.power.energy i { background: #c8c020; }
+#tactics .boss-frame .bar.power.rage i { background: #c02020; }
 #tactics .boss-frame .bar.power.mana i { background: #2850d0; }
 #tactics .boss-frame .bar span { position: relative; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #tactics .boss-frame .auras { display: flex; gap: 2px; margin-top: 2px; }

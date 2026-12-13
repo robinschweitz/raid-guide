@@ -15,6 +15,7 @@ import { creatureTable } from "../src/engine/spells/melee.ts";
 import { castSequence } from "./dk-helpers.ts";
 import { hunterLab, hunterSheet } from "./hunter-helpers.ts";
 import { heldOf } from "./priest-helpers.ts";
+import { REFERENCE_ROTATIONS } from "./reference-rotations.ts";
 
 const VIPER = 3034, SCORPID = 3043, CHIMERA = 53209, CHIMERA_VIPER = 53358, CHIMERA_SCORPID = 53359;
 const MECHANIC_DISARM = 3;
@@ -27,7 +28,8 @@ const powerOf = (world: World, spell: number, unit: number) => eventsOf(world.ev
  * facing her; a unit of no group, held out of the bots' decisions (ai.controlled).
  */
 function atDeathwhisper(): { world: World; systems: ReturnType<typeof buildScenario>["systems"]; her: Unit; hunter: Unit } {
-  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book("deathwhisper"), seed: 1, start: "pull", difficulty: "10n" });
+  // The reference bots (tests/reference-rotations.ts): the raid's own Ocnan stays a model, without a wolf, beside the hunter added here.
+  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book("deathwhisper"), seed: 1, start: "pull", difficulty: "10n", rotations: REFERENCE_ROTATIONS });
   const her = world.units.find((u) => u.kind === "boss")!;
   const sheet = hunterSheet([]);
   const hunter = addUnit(world, { kind: "player", name: "Ocnan", cls: "hunter", role: "hunter", pos: { x: her.pos.x + 25, y: her.pos.y }, ...(her.z !== undefined ? { z: her.z } : {}),

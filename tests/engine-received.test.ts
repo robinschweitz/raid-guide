@@ -97,10 +97,11 @@ test("a received buff on a unit without a sheet is an error", () => {
 import { readFileSync } from "node:fs";
 import { buildScenario } from "../src/engine/scenario.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
+import { REFERENCE_ROTATIONS } from "./reference-rotations.ts";
 
 test("S5a3: every player's received set is its composition's: one blessing each from Durgur (PB's planner); Gift of the Wild from Yegos (Khaonan's is the fixed share, last)", () => {
   const playbook = JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
-  const { world } = buildScenario({ profile: "azerothcore", playbook, start: "pull", difficulty: "10n", seed: 1 });
+  const { world } = buildScenario({ profile: "azerothcore", playbook, start: "pull", difficulty: "10n", seed: 1, rotations: REFERENCE_ROTATIONS });
   const players = world.units.filter((x) => x.kind === "player");
   assert.equal(players.length, 10);
   const durgur = players.find((u) => u.name === "Durgur")!, yegos = players.find((u) => u.name === "Yegos")!;

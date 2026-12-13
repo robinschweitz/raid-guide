@@ -26,19 +26,19 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Resto Druid (Khaonan) | done (S3a1, S3a2) | done (S3b) | done (S3c1) | done (S3c2) |
 | Prot Paladin (Durgur) | done (S6a) | done (S6b) | done (S6c1) | done (S6c2) |
 | Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1, S7c1b) | done (S7c2) |
-| MM Hunter (Ocnan) | done (S8a1, S8a2; traps out) | missing (S8b) | missing (S8c1); model | partial (bar on the dummy, 12 Dec 2026; S8c2 rest) |
+| MM Hunter (Ocnan) | done (S8a1, S8a2; traps out) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); pet and traps out | partial (bar on the dummy, 12 Dec 2026; S8c2 rest) |
 | Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026) | missing | missing; model | done (dummy) |
-| Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026) | missing | missing; model | done (dummy) |
-| Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | missing (S12c1); model | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
-| Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026) | missing | missing; model | done (dummy) |
+| Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); Horn of Winter out | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
+| Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | missing | done (dummy) |
 | Protection Warrior (stand-in for a tank) | partial (manual starter, 11 Dec 2026) | missing | missing | done (dummy) |
-| Elemental Shaman (stand-in for Yegos) | partial (manual starter, 11 Dec 2026) | missing | missing; model | done (dummy) |
+| Elemental Shaman (stand-in for Yegos) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems out | done (dummy) |
 | Restoration Shaman (stand-in for Khaonan) | partial (manual starter, 11 Dec 2026) | missing | missing | done (dummy) |
-| Enhancement Shaman (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | missing | done (dummy) |
-| Retribution Paladin (not in the raid) | partial (manual starter, 11 Dec 2026) | missing | missing | done (dummy) |
-| Holy Paladin (not in the raid) | partial (manual starter, 11 Dec 2026) | missing | missing | done (dummy) |
-| Shadow Priest (not in the raid) | partial (manual starter, 11 Dec 2026) | missing | missing | done (dummy) |
+| Enhancement Shaman (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems, Fire Nova out | done (dummy) |
+| Retribution Paladin (not in the raid) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Holy Paladin (not in the raid) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); reported, not judged | done (dummy) |
+| Shadow Priest (not in the raid) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); not passed | done (dummy) |
 | Feral Druid, cat (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | missing | done (dummy) |
 | Feral Druid, bear (stand-in for a tank) | partial (manual starter, 11 Dec 2026) | missing | missing | done (dummy) |
 
@@ -50,7 +50,9 @@ the combo trainer's T1 (the next-button hint, commit 2e4e065). In progress: the 
 
 "Human in the HUD: done (dummy)" means: a bar and a start-page entry, played by hand on the dummy in the browser; no boss fight
 played with it. Every spec of SPECS has one since 11 Dec 2026 (the mage, hunter and Frost DK bars checked in the browser on
-12 Dec 2026). A bot rotation (server/rotations/) exists only for Blood DK, Disc Priest, Fire Mage, Prot Paladin and Resto Druid.
+12 Dec 2026). A bot rotation (server/rotations/) exists for Blood DK, Disc Priest, Fire Mage, Prot Paladin and Resto Druid, and since 13 Dec 2026
+for Affliction, Marksmanship, Frost DK, Balance, Shadow, Elemental, Enhancement, Retribution and Holy Paladin (see Bot rotations).
+None yet for the rogue, the warriors, the cat, the bear and the Restoration Shaman.
 
 ## Blood Death Knight (Valdris)
 
@@ -435,7 +437,7 @@ Missing:
 - **Force of Nature** — not in the kit: three summoned treants (the pet unit builds one hunter pet).
 - **Starfall in an animal form** (its aura removed, DRU l.1027–1032) — an error where met; a Balance Druid in cat or bear form is not
   played.
-- **The Balance Druid's bot** — not built: Yegos the bot stays the model `ranged`; no parity run, no boss fight played.
+- **The Balance Druid's bot** — built 13 Dec 2026 (server/rotations/balance-druid.json; see Bot rotations); no parity run.
 - **Moonkin Aura, Earth and Moon, Faerie Fire from the provider table** — simplified (not his casts) — spec S5.
 - **The Feral Druid in cat form, a manual starter** (11 Dec 2026; tests/training-feral-druid.test.ts; stand-in for a melee). Built: the form held
   from the build; energy as her power (InitDataForForm); the form's weapon (SpellShapeshiftForm.dbc attackSpeed 1000 ms, the level-60 range
@@ -551,6 +553,76 @@ Missing:
 - **Whether Exhaustion survives death** — not checked (no result recorded) — heroism.ts — spec S5 §S5b.
 - **The Enhancement premade wears two unique-equippable Cudgels of Furious Justice 50050** — known wrong — src/training/
   Gear.ts `shaman:melee` — tests/gear-unique.test.ts OPEN (open with Fable).
+
+## Bot rotations (13 Dec 2026)
+
+Nine rotations from Wowhead's Wrath Classic guides (author and date in each file's `source`), each checked with
+`node tools/rotation-check.ts <spec>`: the bot's casts a minute on Saurfang 10N (rising-gods profile, seeds 1–5, the median) against
+the Rising Gods players' (tools/uwu-rotations.ts, the uwu-logs fixtures). Fable's rule: a spell the players cast at a median of 0.5 a
+minute or more passes inside their quartiles ×0.75…×1.25 (or ±1 cast a fight); healers and tanks are reported only. A spell neither
+in the kit nor in the rotation (Hyperspeed Accelerators, racials) is informational. The rotations follow the guides; nothing is fitted
+to the logs.
+
+- **Passed:** Marksmanship (every judged spell), Retribution (every judged spell), Elemental except Chain Lightning, Enhancement's
+  Stormstrike, Lava Lash, Lightning Bolt, Flame Shock, Shamanistic Rage.
+- **Not passed, and why:**
+  - **Affliction** — Drain Soul 0.66 a minute (band 1.17–2.92): the raid often wipes before 25 %.
+  - **Frost DK** — Pestilence low, Icy Touch and Plague Strike high (Rising Gods spreads the diseases to the Blood Beasts with
+    Pestilence; the rotation sees one target); Horn of Winter not in the kit (characters.json needs the AzerothCore database).
+  - **Balance** — Moonfire 0.25 (Rising Gods 2.34; the guide casts it only while moving); Insect Swarm high (recast on the beasts).
+  - **Shadow** — Mind Flay and Vampiric Touch low, Shadow Word: Pain high (the beasts), Mind Blast 3.88 where Rising Gods' median is
+    0 (the Wowhead guide against the 3.3 play; no 3.3-era source was reachable: web.archive.org is not allowed from this machine).
+  - **Elemental** — Chain Lightning: Rising Gods 3.83 a minute single target, the guide says Lightning Bolt (same open source question).
+  - **Enhancement** — Fire Nova (Rising Gods 8.9 a minute) needs a fire totem: totems are not built; Earth Shock high as its stand-in;
+    Lightning Shield low (recast only when gone); Chain Lightning on Maelstrom not in the rotation.
+  - **Holy Paladin** (reported) — Holy Light 18 a minute against 38 (the bot heals below 85 % only, mod-playerbots' AlmostFullHealth);
+    no judgement at all (a healer at range; Judgement is 10 yards); Beacon and Sacred Shield recast about twice as often (the main tank
+    changes on Saurfang). Cleanse is out (a cure entry takes one dispel effect).
+- **The common cause of the misses** — the bots dot and debuff every Blood Beast. mod-playerbots' DebuffTrigger casts a debuff only
+  when the target lives its trigger's time at the group's estimated damage (GenericTriggers.cpp l.223–231, EstimatedLifetimeValue.cpp
+  l.31–90). **Built (13 Dec 2026, later the same day):** src/engine/lifetime.ts with the rotation condition `lifetimeAtLeast`
+  (editor: "My target's lifetime", enGB and deDE). The gear score reads item level and quality from AzerothCore's world dump
+  (`node tools/item-levels.ts` writes src/generated/item-levels.json; no update in .pb-build/data/sql/updates changes either; Fable
+  found the route). Each class trigger's own time is in the rotations: Faerie Fire 25 s, Moonfire's and Insect Swarm's 8 s, Shadow
+  Word: Pain, Vampiric Touch, Devouring Plague and Serpent Sting 8 s, Flame Shock 6 s, Corruption, Unstable Affliction, Curse of
+  Agony and Hunter's Mark 0.5 s; Icy Touch, Plague Strike and Haunt have none. tests/engine-lifetime-13dec.test.ts. The human's
+  character counts as not a bot (PB leaves real players out); CanUseItem is taken as passing for the premades' own items.
+  **Rotation check rerun with it** (Saurfang 10N RG, with the far-spike walk below): Balance's Insect Swarm 3.17 and Shadow Word: Pain
+  0.61 now pass (were high); Drain Soul 1.32 passes. Now low where Rising Gods' players dot the beasts more than mod-playerbots' rule
+  lets the bot: Vampiric Touch 3.43 (band 5.21–13.85), Devouring Plague 2.14 (2.67–5.28), Flame Shock 1.73 (1.80–4.12), Lava Burst
+  4.01 (4.32–7.87), Corruption 2.37 (2.55–9.15). Unchanged misses: Moonfire, Mind Blast, Chain Lightning, Pestilence, Icy Touch and
+  Plague Strike high; the hunter's Aspect of the Viper 0.53 is judged a miss now. The rule is mod-playerbots', not fitted: whether
+  the bots should dot like the Rising Gods players instead is the owner's question.
+- **The far-spike rule's walk** (found by the same failing test, 13 Dec 2026): its spot lay in Coldflame in 10H seed 7, the ranged
+  stepped out (avoid aoe) and back every 100 ms and finished no cast; a spike lived 13.2 s. A reach rule's order now walks only while
+  the spike is out of reach from where the bot stands (Order.reach, bots.ts), longest spike life over seeds 1–12 6.6 s. Not done: the
+  rule's spot itself still ignores burning ground (a bot pushed out of reach by a zone walks back into it).
+- **No rotation yet:** Fury (built, then left out: Revitalize at a rage or energy runner needs the records 48541/48540, and
+  tools/character-data.ts needs the AzerothCore database), Protection Warrior, Combat Rogue (Rising Gods plays Slice and Dice with
+  Eviscerate, the guide Rupture; Fable: find a 3.3 source first), cat, bear, Restoration Shaman.
+- **Not in the kits** (all need the database): Horn of Winter, Killing Spree, Tricks of the Trade, Force of Nature.
+- **Browser** — seen in Saurfang 10N (13 Dec 2026): Ocnan, Stellena, Kalexand and Yegos decide their rotations' entries. The
+  shamans, Retribution, Holy and Shadow are not in the default raid; they were checked in the tool only.
+- **Built for these rotations:** conditions on energy, combo points and rage, "a buff came onto me after another" (Balance's eclipse
+  order), the auto-repeat pass-over (PB HunterActions.cpp l.62–75); fixes found on the way: a pet's mana energize, a player's ranged
+  attack time without a ranged weapon, Readiness resetting its own cooldown (category 0), Elemental Oath at a non-shaman,
+  Water Shield's charges held, Improved Lay on Hands' trigger read from its record (tests/engine-rotation-conditions-13dec.test.ts
+  covers the conditions; tests/engine-hun-rapid.test.ts Readiness after Chimera Shot and the 2000 ranged attack time; the other
+  fixes have no own test yet). Found by the full suite after the rotations went in: a heal at a player's pet (castable.ts: a raid-side
+  unit needs no unit definition, PB PartyMemberToHeal.cpp l.108–118), Kill Command with a dead pet (it passes, SI l.1806–1807),
+  Unit::IsInPartyWith for a pet (its owner's group, U l.14735–14747), the meters' page names for proc spells and the cast bar's
+  instants (only the boss's own casts). No own test yet for these but the suites they broke.
+- **Tests pinned to the five reference rotations** (tests/reference-rotations.ts): every test whose subject is not the new bots runs
+  with Blood DK, Fire, Restoration, Protection and Discipline only, as golden does, so the nine new runners do not move their figures.
+  Two tests moved seeds instead (Deathwhisper 10H's bolt on a model player, Saurfang's Frost Trap slowing a beast: seed 13 → 1, 29 of
+  seeds 1–60 slow one now).
+- **Engine speed (criterion 2, tests/engine-speed.perf.ts):** already over before this round (312 ms of thread CPU for a 30 s
+  Marrowgar storm run at ca479ed, limit 300 ms; measured alone 13 Dec 2026), now 609 ms: the nine new runners take part in every
+  fight. With the five reference rotations only it is 313 ms. The profile: the runner's scheduler (runner.ts spellRunner) rescans
+  every unit and aura for each event it runs (67 % of the time under it, 8.5 % its own), aura modifier reads (mods.ts heldViews,
+  auraEffectsOf, 11 %), proc triggers (procs.ts, 17 %). Not fixed: a due-time queue for the runner is the cause-level change.
+- **Still open:** Holy Wrath at a stun-immune boss (its missile path is not built), Cleanse with three dispel effects as one cure entry,
+  fear at a pet, a pet's bounding radius, charmer faction reactions across factions, Fire Nova and every totem.
 
 ## Shared systems
 
@@ -973,9 +1045,9 @@ The next-button hint (docs/superpowers/specs/2026-12-07-combo-trainer-design.md,
 - **The human's requests and movement are not in the stream: a human run is not yet replay and rewind** (owner decision 8). T2's
   `clientCast` is the first half; the rest is its own stage after T3 — not modelled — stream.ts, training/main.ts beforeStep — spec
   Gaps [Fable, 7 Dec 2026].
-- **No hint for a spec without a bot rotation** (the hint is the bots' own decision): only Blood DK, Disc Priest, Fire Mage, Prot
-  Paladin and Resto Druid have one (server/rotations/). The Frost DK showed none in the browser (12 Dec 2026); the hunter and every
-  spec added on 11 Dec 2026 have no rotation either — missing — server/rotations/, advice.ts — the status table above.
+- **No hint for a spec without a bot rotation** (the hint is the bots' own decision): since 13 Dec 2026 fourteen specs have one; the
+  rogue, the warriors, the cat, the bear and the Restoration Shaman have none — missing — server/rotations/, advice.ts — the status
+  table above. The hint of the nine new rotations was not looked at in the browser.
 
 ## Left out by the shortcut rule (6 Dec 2026)
 

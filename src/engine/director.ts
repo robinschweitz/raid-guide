@@ -274,7 +274,7 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
       .sort((x, y) => dist(x.pos, unit.pos) - dist(y.pos, unit.pos) || x.id - y.id)[0];
     if (!far) continue;
     const spot = offset(far.pos, angleTo(far.pos, order.spot), Math.max(1, reach(unit, far) - 3));
-    return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 1.5, why: { kind: "rule", rule: rule.id, unit: far.kind } };
+    return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 1.5, reach: far.id, why: { kind: "rule", rule: rule.id, unit: far.kind } };
   }
   return order;
 }

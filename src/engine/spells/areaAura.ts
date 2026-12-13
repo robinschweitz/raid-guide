@@ -61,7 +61,7 @@ export function inMap(world: World, owner: Unit, area: { spell: number; raid: bo
   const ownerCharmer = charmerOf(world, owner), charmer = charmerOf(world, u);
   if (ownerCharmer !== null || charmer !== null) {
     if (ownerCharmer !== charmer) return false;
-  } else if (area.raid ? !isValidAssistTarget(world, owner, u) : !(isInPartyWith(owner, u) && isValidAssistTarget(world, owner, u))) return false;
+  } else if (area.raid ? !isValidAssistTarget(world, owner, u) : !(isInPartyWith(owner, u, world) && isValidAssistTarget(world, owner, u))) return false;
   return withinDist(owner, area, u);
 }
 

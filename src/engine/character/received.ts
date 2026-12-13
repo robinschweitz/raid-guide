@@ -61,6 +61,10 @@ const PROC_BUILT: Readonly<Record<number, (unit: Unit) => string | null>> = {
   ...Object.fromEntries([20911, 25899].map((id) => [id, () => null])),
   // Focus Magic (S5b Task 27): its script (scripts/mage.ts), its caster the provider (procs.ts candidatesOf).
   54646: () => null,
+  // Elemental Oath 51470 (13 Dec 2026, the Elemental bot's raid buff): its spell_proc entry names SpellFamilyName 11 with family mask
+  // [0, 0x4000, 0] (a shaman's Clearcasting spells), and SpellMgr::CanSpellTriggerProcOnEvent refuses an event spell of another family (SpellMgr.cpp l.918, IsAffected):
+  // a receiver that is no shaman never meets it. A shaman receiver's proc is not built.
+  51470: (unit) => (unit.cls === "shaman" ? "Elemental Oath's proc on a shaman's spells" : null),
 };
 
 /**

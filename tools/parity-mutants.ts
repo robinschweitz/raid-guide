@@ -113,7 +113,7 @@ export const MUTANTS: readonly Mutant[] = [
   { suite: "druid", name: "SpellLevel threat not split over the targets", file: THREAT, find: "threat = f(threat / targets.length);", replace: "threat = f(threat);", fails: [D_EXACT] },
   { suite: "druid", name: "Wild Growth's decay from 7 %", file: DRUID, find: "const bonus = f(6 - reduction);", replace: "const bonus = f(7 - reduction);", fails: [D_EXACT] },
   { suite: "druid", name: "Wild Growth's glyph ignored", file: DRUID, find: "holds(caster, GLYPH_OF_WILD_GROWTH) ? 6 : 5", replace: "holds(caster, GLYPH_OF_WILD_GROWTH) ? 5 : 5", fails: [D_EXACT] },
-  { suite: "druid", name: "Tranquility on the raid, not the group", file: CAST, find: "isValidAssistTarget(world, caster, u) && isInPartyWith(caster, u)\n", replace: "isValidAssistTarget(world, caster, u)\n", fails: [D_EXACT] },
+  { suite: "druid", name: "Tranquility on the raid, not the group", file: CAST, find: "isValidAssistTarget(world, caster, u) && isInPartyWith(caster, u, world)\n", replace: "isValidAssistTarget(world, caster, u)\n", fails: [D_EXACT] },
   { suite: "druid", name: "Nourish × 1.25 with a HoT", file: HEAL, find: "mod = f(mod * f(1.2));", replace: "mod = f(mod * f(1.25));", fails: [D_EXACT] },
   { suite: "druid", name: "Nourish's glyph counts one HoT more", file: DRUID, find: "addPct(heal, glyph.amount * count, true)", replace: "addPct(heal, glyph.amount * (count + 1), true)", fails: [D_EXACT] },
   { suite: "druid", name: "Swiftmend takes 5 Rejuvenation ticks", file: HEAL, find: "REJUVENATION_FLAG ? 4 : 6", replace: "REJUVENATION_FLAG ? 5 : 6", fails: [D_EXACT] },

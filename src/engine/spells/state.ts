@@ -48,6 +48,8 @@ export interface Missile {
 export interface Queued { at: number; spell: number; target: number; amounts?: Record<number, number>; triggeredBy?: number; trigger?: { holder: number; key: string; effect: number } }
 
 export interface CasterState {
+  /** When each aura last came onto the caster (auras.ts applyAura), by spell; rotation.ts buffAfter reads it (13 Dec 2026). */
+  gained?: Record<number, number>;
   /**
    * AURA_STATE_DEFENSE's end (REACTIVE_DEFENSE, Unit::StartReactiveTimer Unit.h l.1875: REACTIVE_TIMER_START 5000 ms, l.623; cleared by
    * Unit::UpdateReactives U l.13018–13034): set when the unit dodges, parries or blocks a melee-based hit (procs.ts reactives). Revenge's

@@ -1,0 +1,166 @@
+{
+  "spec": "paladin:healer",
+  "source": {
+    "site": "Wowhead",
+    "title": "Holy Paladin Healer Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+    "url": "https://www.wowhead.com/wotlk/guide/classes/paladin/holy/healer-rotation-cooldowns-abilities-pve",
+    "read": "2026-12-13",
+    "author": "Wowhead",
+    "updated": "2022-09-07"
+  },
+  "notes": {
+    "enGB": "The guide's priority: {spell:53563} on the main tank, Judgements of the Pure kept up, {spell:53601} on the main tank, {spell:54428} for mana, then {spell:48782} on whoever needs it; {spell:48825} and {spell:48785} while moving. {spell:48788} in an emergency. The 25 % emergency, the 85 % heal threshold, the 65 % mana for {spell:54428} and the 40 % for {spell:31842} are mod-playerbots' (Playerbots.CriticalHealth 25, AlmostFullHealth 85, HighMana 65, MediumMana 40); the guide names none. {spell:4987} is left out: a cure entry takes one dispel effect, and Cleanse has three (rotation.ts).",
+    "deDE": "Die Priorität des Leitfadens: {spell:53563} auf den Haupttank, Richturteile des Reinen aufrecht, {spell:53601} auf den Haupttank, {spell:54428} für Mana, dann {spell:48782} auf wen es braucht; {spell:48825} und {spell:48785} in Bewegung. {spell:48788} im Notfall. Die 25 % für den Notfall, die 85 % Heilschwelle, die 65 % Mana für {spell:54428} und die 40 % für {spell:31842} sind die von mod-playerbots (Playerbots.CriticalHealth 25, AlmostFullHealth 85, HighMana 65, MediumMana 40); der Leitfaden nennt keine. {spell:4987} fehlt: ein Reinigungseintrag nimmt einen Bannungseffekt, Reinigung hat drei (rotation.ts)."
+  },
+  "entries": [
+    {
+      "id": "lay-on-hands",
+      "cast": "layOnHands",
+      "target": "heal",
+      "when": [
+        {
+          "targetHpBelow": 25
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48788} on someone below 25 %.",
+        "deDE": "{spell:48788} auf jemanden unter 25 %."
+      }
+    },
+    {
+      "id": "beacon-of-light",
+      "cast": "beaconOfLight",
+      "target": "mainTank",
+      "when": [
+        {
+          "hot": "beaconOfLight",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:53563} kept on the main tank.",
+        "deDE": "{spell:53563} auf dem Haupttank halten."
+      }
+    },
+    {
+      "id": "seal-of-wisdom",
+      "cast": "sealOfWisdom",
+      "target": "self",
+      "when": [
+        {
+          "buff": "sealOfWisdom",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:20166} kept on.",
+        "deDE": "{spell:20166} aktiv halten."
+      }
+    },
+    {
+      "id": "judgement",
+      "cast": "judgement",
+      "when": [
+        {
+          "buff": "judgementsOfThePure",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "A judgement when Judgements of the Pure is down.",
+        "deDE": "Ein Richturteil, wenn Richturteile des Reinen ausläuft."
+      }
+    },
+    {
+      "id": "sacred-shield",
+      "cast": "sacredShield",
+      "target": "mainTank",
+      "when": [
+        {
+          "hot": "sacredShield",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:53601} kept on the main tank.",
+        "deDE": "{spell:53601} auf dem Haupttank halten."
+      }
+    },
+    {
+      "id": "divine-plea",
+      "cast": "divinePlea",
+      "target": "self",
+      "when": [
+        {
+          "manaBelow": 65
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:54428} below 65 % mana.",
+        "deDE": "{spell:54428} unter 65 % Mana."
+      }
+    },
+    {
+      "id": "divine-illumination",
+      "cast": "divineIllumination",
+      "target": "self",
+      "when": [
+        {
+          "manaBelow": 40
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:31842} below 40 % mana.",
+        "deDE": "{spell:31842} unter 40 % Mana."
+      }
+    },
+    {
+      "id": "holy-shock-moving",
+      "cast": "holyShock",
+      "target": "heal",
+      "when": [
+        {
+          "moving": true
+        },
+        {
+          "targetHpBelow": 85
+        }
+      ],
+      "notes": {
+        "enGB": "Moving: {spell:48825}.",
+        "deDE": "In Bewegung: {spell:48825}."
+      }
+    },
+    {
+      "id": "flash-of-light-moving",
+      "cast": "flashOfLight",
+      "target": "heal",
+      "when": [
+        {
+          "moving": true
+        },
+        {
+          "targetHpBelow": 85
+        }
+      ],
+      "notes": {
+        "enGB": "Moving: {spell:48785}.",
+        "deDE": "In Bewegung: {spell:48785}."
+      }
+    },
+    {
+      "id": "holy-light",
+      "cast": "holyLight",
+      "target": "heal",
+      "when": [
+        {
+          "targetHpBelow": 85
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48782} on whoever is below 85 %.",
+        "deDE": "{spell:48782} auf wen unter 85 % ist."
+      }
+    }
+  ]
+}

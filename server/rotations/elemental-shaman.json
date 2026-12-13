@@ -1,0 +1,100 @@
+{
+  "spec": "shaman:ranged",
+  "source": {
+    "site": "Wowhead",
+    "title": "Elemental Shaman DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+    "url": "https://www.wowhead.com/wotlk/guide/classes/shaman/elemental/dps-rotation-cooldowns-abilities-pve",
+    "read": "2026-12-13",
+    "author": "Woah",
+    "updated": "2023-07-08"
+  },
+  "notes": {
+    "enGB": "The guide's single-target rotation: {spell:16166} when standing still, {spell:49233} kept up, {spell:60043} on cooldown while {spell:49233} is on the target, {spell:49238} as the filler, {spell:49236} while moving; {spell:57960} kept on. Left out: the totems, {spell:2894} and {spell:59159} (not built).",
+    "deDE": "Die Einzelziel-Rotation des Leitfadens: {spell:16166} im Stehen, {spell:49233} aufrecht, {spell:60043} bei Abklingzeit, solange {spell:49233} auf dem Ziel ist, {spell:49238} als Füller, {spell:49236} in Bewegung; {spell:57960} immer aktiv. Weggelassen: die Totems, {spell:2894} und {spell:59159} (nicht gebaut)."
+  },
+  "entries": [
+    {
+      "id": "water-shield",
+      "cast": "waterShield",
+      "target": "self",
+      "when": [
+        {
+          "buff": "waterShield",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:57960} kept on.",
+        "deDE": "{spell:57960} immer aktiv."
+      }
+    },
+    {
+      "id": "elemental-mastery",
+      "cast": "elementalMastery",
+      "target": "self",
+      "when": [
+        {
+          "moving": false
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:16166} when I can stand still.",
+        "deDE": "{spell:16166}, wenn ich stehen bleiben kann."
+      }
+    },
+    {
+      "id": "flame-shock",
+      "cast": "flameShock",
+      "when": [
+        {
+          "debuff": "flameShock",
+          "mine": true,
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 6
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:49233} kept on the target. Only on a target that lives at least 6 s by the group's estimated damage (mod-playerbots' FlameShockTrigger, PB Ai/Class/Shaman/ShamanTriggers.h l.222; GenericTriggers.cpp l.223–231).",
+        "deDE": "{spell:49233} auf dem Ziel halten. Nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 6 s lebt (mod-playerbots, FlameShockTrigger)."
+      }
+    },
+    {
+      "id": "lava-burst",
+      "cast": "lavaBurst",
+      "when": [
+        {
+          "debuff": "flameShock",
+          "mine": true,
+          "up": true
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:60043} on cooldown with {spell:49233} on the target (its crit).",
+        "deDE": "{spell:60043} bei Abklingzeit mit {spell:49233} auf dem Ziel (sein Krit)."
+      }
+    },
+    {
+      "id": "lightning-bolt",
+      "cast": "lightningBolt",
+      "notes": {
+        "enGB": "{spell:49238} when nothing else is ready.",
+        "deDE": "{spell:49238}, wenn nichts anderes bereit ist."
+      }
+    },
+    {
+      "id": "frost-shock-moving",
+      "cast": "frostShock",
+      "when": [
+        {
+          "moving": true
+        }
+      ],
+      "notes": {
+        "enGB": "Moving: {spell:49236}.",
+        "deDE": "In Bewegung: {spell:49236}."
+      }
+    }
+  ]
+}

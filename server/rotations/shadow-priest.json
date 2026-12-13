@@ -1,0 +1,113 @@
+{
+  "spec": "priest:ranged",
+  "source": {
+    "site": "Wowhead",
+    "title": "Shadow Priest DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+    "url": "https://www.wowhead.com/wotlk/guide/classes/priest/shadow/dps-rotation-cooldowns-abilities-pve",
+    "read": "2026-12-13",
+    "author": "Passion",
+    "updated": "2022-10-20"
+  },
+  "notes": {
+    "enGB": "The guide's priorities: apply {spell:48125} (then kept by {spell:48156} through Pain and Suffering), maintain {spell:48160} and {spell:48300}, cast {spell:48127}, fill with {spell:48156}; moving, {spell:48158} and {spell:48300}. Left out: waiting for five stacks of Shadow Weaving before {spell:48125} (the stack buff 15258 is not a name the rotation can read), {spell:34433} (not built) and the AoE part.",
+    "deDE": "Die Prioritäten des Leitfadens: {spell:48125} anwenden (danach hält es {spell:48156} über Schmerz und Leid), {spell:48160} und {spell:48300} halten, {spell:48127} wirken, mit {spell:48156} füllen; in Bewegung {spell:48158} und {spell:48300}. Weggelassen: das Warten auf fünf Stapel Schattenweben vor {spell:48125} (der Stapel-Buff 15258 ist kein Name, den die Rotation lesen kann), {spell:34433} (nicht gebaut) und der AoE-Teil."
+  },
+  "entries": [
+    {
+      "id": "shadow-word-pain",
+      "cast": "shadowWordPain",
+      "when": [
+        {
+          "debuff": "shadowWordPain",
+          "mine": true,
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 8
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48125} first; {spell:48156} refreshes it. Only on a target that lives at least 8 s by the group's estimated damage (mod-playerbots' ShadowWordPainTrigger, PB Ai/Class/Priest/PriestTriggers.h l.18 (DEBUFF_CHECKISOWNER_TRIGGER, AiObject.h l.86–91); GenericTriggers.cpp l.223–231).",
+        "deDE": "{spell:48125} zuerst; {spell:48156} frischt es auf. Nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 8 s lebt (mod-playerbots, ShadowWordPainTrigger)."
+      }
+    },
+    {
+      "id": "vampiric-touch",
+      "cast": "vampiricTouch",
+      "when": [
+        {
+          "debuff": "vampiricTouch",
+          "mine": true,
+          "remainsBelow": 1.5
+        },
+        {
+          "lifetimeAtLeast": 8
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48160} kept up: recast when less than its 1.5 s cast time is left. Only on a target that lives at least 8 s by the group's estimated damage (mod-playerbots' VampiricTouchTrigger, PriestTriggers.h l.20; GenericTriggers.cpp l.223–231).",
+        "deDE": "{spell:48160} aufrecht: neu, wenn weniger als seine Zauberzeit von 1,5 s übrig ist. Nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 8 s lebt (mod-playerbots, VampiricTouchTrigger)."
+      }
+    },
+    {
+      "id": "devouring-plague",
+      "cast": "devouringPlague",
+      "when": [
+        {
+          "debuff": "devouringPlague",
+          "mine": true,
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 8
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48300} kept up. Only on a target that lives at least 8 s by the group's estimated damage (mod-playerbots' DevouringPlagueTrigger, PriestTriggers.h l.34; GenericTriggers.cpp l.223–231).",
+        "deDE": "{spell:48300} aufrecht. Nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 8 s lebt (mod-playerbots, DevouringPlagueTrigger)."
+      }
+    },
+    {
+      "id": "mind-blast",
+      "cast": "mindBlast",
+      "notes": {
+        "enGB": "{spell:48127} on cooldown, with the DoTs up.",
+        "deDE": "{spell:48127} bei Abklingzeit, wenn die DoTs laufen."
+      }
+    },
+    {
+      "id": "mind-flay",
+      "cast": "mindFlay",
+      "notes": {
+        "enGB": "{spell:48156}, the filler.",
+        "deDE": "{spell:48156}, der Füller."
+      }
+    },
+    {
+      "id": "shadow-word-death-moving",
+      "cast": "shadowWordDeath",
+      "when": [
+        {
+          "moving": true
+        }
+      ],
+      "notes": {
+        "enGB": "Moving: {spell:48158} on cooldown.",
+        "deDE": "In Bewegung: {spell:48158} bei Abklingzeit."
+      }
+    },
+    {
+      "id": "devouring-plague-moving",
+      "cast": "devouringPlague",
+      "when": [
+        {
+          "moving": true
+        }
+      ],
+      "notes": {
+        "enGB": "Moving: {spell:48300} to fill the global cooldowns.",
+        "deDE": "In Bewegung: {spell:48300}, um die globalen Abklingzeiten zu füllen."
+      }
+    }
+  ]
+}

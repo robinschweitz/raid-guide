@@ -7,9 +7,10 @@ import { missingProvisions, raidProvisions, resolveReceived, strength } from "..
 import { castAmounts } from "../src/engine/character/sheet.ts";
 import { DEFAULT_RAID } from "../src/engine/raid.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
+import { REFERENCE_ROTATIONS } from "./reference-rotations.ts";
 
 const golden = () => JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
-const world = () => buildScenario({ profile: "azerothcore", playbook: golden(), start: "pull", difficulty: "10n", seed: 1 }).world;
+const world = () => buildScenario({ profile: "azerothcore", playbook: golden(), start: "pull", difficulty: "10n", seed: 1, rotations: REFERENCE_ROTATIONS }).world;
 const unit = (w: ReturnType<typeof world>, name: string) => w.units.find((u) => u.name === name)!;
 
 test("each member's provisions, with its caster's amounts; a runner's kit spells are not provisions, its uncast ones are the fixed share", () => {
@@ -82,7 +83,7 @@ test("a provision's amounts are its owner's (castAmounts): Yegos's Faerie Fire c
 test("a raid with a shaman runs; what it would bring that S5a does not build is listed, not thrown [Fable]", () => {
   const book = golden();
   book.raid = [...(book.raid ?? DEFAULT_RAID).slice(0, 9), { name: "Thrall", cls: "shaman", role: "melee" }];
-  const w = buildScenario({ profile: "azerothcore", playbook: book, start: "pull", difficulty: "10n", seed: 1 }).world;
+  const w = buildScenario({ profile: "azerothcore", playbook: book, start: "pull", difficulty: "10n", seed: 1, rotations: REFERENCE_ROTATIONS }).world;
   const thrall = unit(w, "Thrall");
   assert.doesNotThrow(() => raidProvisions(w));
   assert.ok(missingProvisions(w).some((m) => m.owner === thrall.id && m.why.startsWith("a totem")));

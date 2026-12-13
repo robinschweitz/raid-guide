@@ -11,9 +11,10 @@ import { run } from "../src/engine/world.ts";
 import { DEFAULT_RAID } from "../src/engine/raid.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { World } from "../src/engine/types.ts";
+import { REFERENCE_ROTATIONS } from "./reference-rotations.ts";
 
 const golden = () => JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
-const build = (book: Playbook) => buildScenario({ profile: "azerothcore", playbook: book, start: "pull", difficulty: "10n", seed: 1 });
+const build = (book: Playbook) => buildScenario({ profile: "azerothcore", playbook: book, start: "pull", difficulty: "10n", seed: 1, rotations: REFERENCE_ROTATIONS });
 /** Runs until Durgur's first judgement has landed (the guide's weakest 9: it may wait), at most 120 s. */
 function untilJudged(world: World, systems: Parameters<typeof run>[2], spell: number) {
   const durgur = world.units.find((u) => u.name === "Durgur")!;

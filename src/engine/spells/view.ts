@@ -8,6 +8,7 @@
 // as Improved Scorch's 22959 after a Scorch, is not pending. Scorch is safe only because it has no travel time: its
 // debuff is on the target in the step it lands. Building the view changes nothing in the world.
 
+import { estimatedLifetime } from "../lifetime.ts";
 import type { Aura, Unit, World } from "../types.ts";
 import { EFFECT, POWER, spellInfo } from "./data.ts";
 import type { RuneType } from "./runes.ts";
@@ -32,6 +33,8 @@ export interface CasterView {
    * isUseful, PB Ai/Base/Actions/GenericSpellActions.cpp l.251–258).
    */
   targetInMelee: boolean | null;
+  /** The target's lifetime in seconds by mod-playerbots' estimate (lifetime.ts estimatedLifetime), null without a target; read when asked. */
+  lifetime?: () => number | null;
   /** The caster's own health in percent (Rune Tap's condition, healthBelow). */
   hp: number;
   /** Its own auras: the held ones and the sheet's passive ones (no end). */
@@ -63,6 +66,10 @@ export interface CasterView {
   ask?: (spell: number) => CastRefusal | null | undefined;
   /** The unit it attacks and the spell queued for its next main-hand swing (CURRENT_MELEE_SPELL). */
   attacking: number | null; nextMelee: { spell: number; target: number } | null;
+  /** The held auto-repeat spell (CURRENT_AUTOREPEAT_SPELL: Auto Shot) and its target, or null (state.ts autoRepeat); absent: none (a test's view). */
+  /** When each aura last came onto the caster (state.ts gained); absent: none (a test's view). */
+  gained?: Readonly<Record<number, number>>;
+  autoRepeat?: { spell: number; target: number } | null;
   /**
    * Its last cast that triggered the global cooldown and the ms until that lapses (state.ts CasterState.lastGcd, S6c1's `lastCast`);
    * null before any and once lapsed (an empty GCD followed it).
@@ -84,7 +91,7 @@ export interface CasterView {
 
 /** The caster's own part of a view, the same whatever its target. */
 export type CasterPart = Pick<CasterView, "at" | "unit" | "hp" | "buffs" | "cooldowns" | "gcd" | "mana" | "maxMana" | "runicPower" | "maxRunicPower"
-  | "runes" | "moving" | "casting" | "missiles" | "queued" | "attacking" | "nextMelee" | "lastGcd">;
+  | "runes" | "moving" | "casting" | "missiles" | "queued" | "attacking" | "nextMelee" | "autoRepeat" | "gained" | "lastGcd">;
 
 /** A sheet's passive auras as held views, each spell once in the sheet's order, built once per list (frozen: readers only read). */
 const PASSIVE_BUFFS = new WeakMap<readonly number[], readonly HeldView[]>();
@@ -116,6 +123,8 @@ function casterPart(unit: Unit, state: NonNullable<ReturnType<typeof casterState
     missiles: state.missiles.map((m) => ({ spell: m.spell, target: m.target, lands: m.lands })),
     queued: state.queue.map((q) => ({ spell: q.spell, target: q.target, at: q.at })),
     attacking: state.melee.target, nextMelee: state.melee.next ? { spell: state.melee.next.spell, target: state.melee.next.target } : null,
+    gained: state.gained ?? {},
+    autoRepeat: state.autoRepeat ? { spell: state.autoRepeat.spell, target: state.autoRepeat.target } : null,
     lastGcd: state.lastGcd && state.lastGcd.lapses > at ? { spell: state.lastGcd.spell, remains: state.lastGcd.lapses - at } : null,
   };
 }
@@ -154,7 +163,8 @@ export function casterView(world: World, unit: Unit, target: number | null, at: 
   // Combo trainer T1: `askAt` asks the castability at another moment (the advisor's `next`: when the caster is free), `ignoreOwnCast`
   // takes the cast under way as finished (castable.ts CastOptions). The view's own part stays at `at`.
   const ask = (spell: number): CastRefusal | null => canCast(world, unit, { spell, target: target ?? -1 }, opts.askAt ?? at, opts.ignoreOwnCast ? { ignoreOwnCast: true } : {});
-  const view: CasterView = { ...part, target, targetHp: on ? (on.hp / on.maxHp) * 100 : null, targetInMelee: on ? withinMeleeRange(unit, on) : null, debuffs, pending, castable };
+  const view: CasterView = { ...part, target, targetHp: on ? (on.hp / on.maxHp) * 100 : null, targetInMelee: on ? withinMeleeRange(unit, on) : null, debuffs, pending, castable,
+    lifetime: () => (on ? estimatedLifetime(world, unit, on) : null) };
   if (opts.lazy) view.ask = (spell) => (spells.includes(spell) ? readingAuras(unit, () => ask(spell)) : undefined);
   else readingAuras(unit, () => { for (const spell of spells) castable[spell] = ask(spell); });
   return view;

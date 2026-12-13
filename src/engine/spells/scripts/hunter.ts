@@ -85,7 +85,10 @@ spellScripts["spell_hun_readiness"] = {
         if (recordOf(id)?.family !== FAMILY_HUNTER || id === READINESS || id === BESTIAL_WRATH || id === GIFT_OF_THE_NAARU) continue;
         const cast = castOf(id);
         if (cast.recovery > 0) spells.push(id);
-        if (cast.categoryRecovery > 0) categories.add(cast.category);
+        // RemoveCategoryCooldown(0) removes nothing: sSpellsByCategoryStore holds only spells with a Category (DBCStores.cpp l.436–438,
+        // P l.3713–3719). Chimera Shot 53209 (category 0, CategoryRecoveryTime 6000) inserts 0; taken as a category, it ended every
+        // category-0 cooldown, Readiness's own too (13 Dec 2026, the bot hunter's Readiness every 16 s).
+        if (cast.categoryRecovery > 0 && cast.category !== 0) categories.add(cast.category);
       }
       for (const id of spells) delete state.cooldowns[id];
       for (const key of Object.keys(state.cooldowns)) if (categories.has(castOf(Number(key)).category)) delete state.cooldowns[Number(key)];

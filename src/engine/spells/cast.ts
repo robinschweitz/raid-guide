@@ -740,7 +740,7 @@ export function effectTargets(world: World, caster: Unit, explicit: Unit | null,
     const dest = ctx?.channelDest;
     if (!dest) throw new Error(`spell ${spell.id}: TARGET_DEST_CHANNEL_TARGET without the channel's destination (SAE l.6256–6259)`);
     const radius = applyModF(caster, spell, OP.RADIUS, spell.effects[0]!.radius, ctx);
-    return limitTargets(world, caster, spell, inWorld(world).filter((u) => u.alive && isValidAssistTarget(world, caster, u) && isInPartyWith(caster, u)
+    return limitTargets(world, caster, spell, inWorld(world).filter((u) => u.alive && isValidAssistTarget(world, caster, u) && isInPartyWith(caster, u, world)
       && f(Math.sqrt(pointDistSq(dest, u.pos, u.z, `spell ${spell.id}'s channel destination and ${u.name}`))) <= radius));
   }
   if (kind === "partyAreaAtTarget") {
@@ -752,7 +752,7 @@ export function effectTargets(world: World, caster: Unit, explicit: Unit | null,
     const radius = applyModF(caster, spell, OP.RADIUS, spell.effects[0]!.radius, ctx);
     const centre = { x: explicit.pos.x, y: explicit.pos.y, ...(explicit.z !== undefined ? { z: explicit.z } : {}) };
     // MaxAffectedTargets cuts TargetB's area list, the explicit target in it when it is in the area (limitTargets).
-    const area = limitTargets(world, caster, spell, inWorld(world).filter((u) => u.alive && isValidAssistTarget(world, caster, u) && isInPartyWith(explicit, u)
+    const area = limitTargets(world, caster, spell, inWorld(world).filter((u) => u.alive && isValidAssistTarget(world, caster, u) && isInPartyWith(explicit, u, world)
       && f(Math.sqrt(pointDistSq(centre, u.pos, u.z, `spell ${spell.id}'s target ${explicit.name} and ${u.name}`))) <= radius));
     return [explicit, ...area.filter((u) => u !== explicit).sort((a, b) => a.id - b.id)];
   }
@@ -975,7 +975,7 @@ function allyAreaLists(world: World, caster: Unit, centre: Unit, spell: SpellInf
       const reach = f(radius + u.combatReach);
       return sq < f(reach * reach);
     };
-    const grouped = (u: Unit): boolean => (e.target === CASTER_AREA_RAID ? isInRaidWith(caster, u) : isInPartyWith(caster, u));
+    const grouped = (u: Unit): boolean => (e.target === CASTER_AREA_RAID ? isInRaidWith(caster, u) : isInPartyWith(caster, u, world));
     const list = inWorld(world).filter((u) => u.alive && isValidAssistTarget(world, caster, u) && (!party || grouped(u)) && near(u));
     const kept = area ? inScript(area.name, () => area.hook(world, caster, list, lists, explicit)) : list;
     if (kept === "finish") return null;
@@ -2204,7 +2204,10 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
       if (e.misc !== POWER.MANA && e.misc !== POWER.RUNIC_POWER && e.misc !== POWER.RAGE && e.misc !== POWER.ENERGY) throw new Error(`spell ${spell.id}: energize of power ${e.misc} is not built`);
       if (!unit.alive) return;
       const active = casterState(unit)?.powerType;
-      if (unit.kind !== "player" || active === undefined) throw new Error(`spell ${spell.id}: energize of ${unit.name}, which is not a runner caster, is not built`);
+      // A demon's mana as a player's (13 Dec 2026, the bot warlock's Felhunter: Judgement of Wisdom's 20268 on its Shadow Bite, whose
+      // CheckProc asks the actor's power type, PAL l.1375–1378, and whose amount is its GetCreateMana, pet_levelstats' mana, PET
+      // l.1166–1168, the pet sheet's baseMana). Another power of a pet is not built.
+      if ((unit.kind !== "player" && !(unit.kind === "pet" && e.misc === POWER.MANA)) || active === undefined) throw new Error(`spell ${spell.id}: energize of ${unit.name}, which is not a runner caster, is not built`);
       if (e.misc !== active || !unit.maxPower) return;
       if (ENERGIZE_BY_ID.has(spell.id)) throw new Error(`spell ${spell.id}: its case in EffectEnergize (SE l.2010–2037) is not built`);
       if (CREATE_MANA_PCT.has(spell.id) && !unit.sheet) throw new Error(`spell ${spell.id}: ${unit.name}'s GetCreateMana needs a sheet`);

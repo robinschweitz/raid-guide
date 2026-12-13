@@ -1,0 +1,106 @@
+{
+  "spec": "warrior:melee",
+  "source": {
+    "site": "Wowhead",
+    "title": "Fury Warrior DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+    "url": "https://www.wowhead.com/wotlk/guide/classes/warrior/fury/dps-rotation-cooldowns-abilities-pve",
+    "read": "2026-12-13",
+    "author": "Babyhoof",
+    "updated": "2024-01-04"
+  },
+  "notes": {
+    "enGB": "The guide's single-target priority: {spell:23881}, {spell:1680}, {spell:47475} on a Bloodsurge proc, {spell:47450} with excess rage, {spell:47471} last, even below 20 %; {spell:12292} on cooldown. {spell:2687}, {spell:47436} and the rage for {spell:47450} (40, \"medium rage\") follow mod-playerbots' Fury strategy (FuryWarriorStrategy.cpp l.128–186). Left out: {spell:47465} in Battle Stance (stance dancing is not built), {spell:1719} (the guide: before the fight), {spell:64382}.",
+    "deDE": "Die Einzelziel-Priorität des Leitfadens: {spell:23881}, {spell:1680}, {spell:47475} bei Blutschwall, {spell:47450} mit überschüssiger Wut, {spell:47471} zuletzt, auch unter 20 %; {spell:12292} bei Abklingzeit. {spell:2687}, {spell:47436} und die Wut für {spell:47450} (40, „mittlere Wut“) folgen mod-playerbots' Furor-Strategie (FuryWarriorStrategy.cpp l.128–186). Weggelassen: {spell:47465} in Kampfhaltung (Haltungswechsel sind nicht gebaut), {spell:1719} (der Leitfaden: vor dem Kampf), {spell:64382}."
+  },
+  "entries": [
+    {
+      "id": "battle-shout",
+      "cast": "battleShout",
+      "target": "self",
+      "when": [
+        {
+          "buff": "battleShout",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:47436} when it is missing (mod-playerbots).",
+        "deDE": "{spell:47436}, wenn er fehlt (mod-playerbots)."
+      }
+    },
+    {
+      "id": "death-wish",
+      "cast": "deathWish",
+      "target": "self",
+      "notes": {
+        "enGB": "{spell:12292} on cooldown.",
+        "deDE": "{spell:12292} bei Abklingzeit."
+      }
+    },
+    {
+      "id": "bloodrage",
+      "cast": "bloodrage",
+      "target": "self",
+      "notes": {
+        "enGB": "{spell:2687} on cooldown (mod-playerbots).",
+        "deDE": "{spell:2687} bei Abklingzeit (mod-playerbots)."
+      }
+    },
+    {
+      "id": "bloodthirst",
+      "cast": "bloodthirst",
+      "notes": {
+        "enGB": "{spell:23881} on cooldown.",
+        "deDE": "{spell:23881} bei Abklingzeit."
+      }
+    },
+    {
+      "id": "whirlwind",
+      "cast": "whirlwind",
+      "notes": {
+        "enGB": "{spell:1680} on cooldown.",
+        "deDE": "{spell:1680} bei Abklingzeit."
+      }
+    },
+    {
+      "id": "slam-bloodsurge",
+      "cast": "slam",
+      "when": [
+        {
+          "buff": "bloodsurge",
+          "up": true
+        }
+      ],
+      "notes": {
+        "enGB": "The instant {spell:47475} of a Bloodsurge proc.",
+        "deDE": "Der sofortige {spell:47475} durch Blutschwall."
+      }
+    },
+    {
+      "id": "heroic-strike",
+      "cast": "heroicStrike",
+      "when": [
+        {
+          "rageAtLeast": 40
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:47450} on the next swing with excess rage.",
+        "deDE": "{spell:47450} auf den nächsten Schlag bei überschüssiger Wut."
+      }
+    },
+    {
+      "id": "execute",
+      "cast": "execute",
+      "when": [
+        {
+          "targetHpBelow": 20
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:47471} last, with everything else on cooldown.",
+        "deDE": "{spell:47471} zuletzt, wenn alles andere abklingt."
+      }
+    }
+  ]
+}

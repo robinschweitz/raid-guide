@@ -23,12 +23,24 @@ export const isInRaidWith = (a: Unit, b: Unit): boolean => raidSide(a) && raidSi
 /** Player::GetGroup: a player is in the world's raid when the world holds another player (scenario.ts builds one raid); a pet has no group. */
 export const inGroup = (world: World, unit: Unit): boolean => unit.kind === "player" && inWorld(world).some((u) => u !== unit && u.kind === "player");
 
-/** Unit::IsInPartyWith: the same raid subgroup (Group::SameSubGroup); a unit with itself. Units without a group: an error. */
-export function isInPartyWith(a: Unit, b: Unit): boolean {
+/**
+ * Unit::IsInPartyWith (U l.14735–14747): the same raid subgroup (Group::SameSubGroup); a unit with itself. A pet stands for its owner
+ * (GetCharmerOrOwnerOrSelf, l.14740–14743: a pet with its owner is in party; else the owners' groups decide), 13 Dec 2026 (the bot hunter's
+ * wolf in a party aura's reach). Units without a group: an error.
+ */
+export function isInPartyWith(a: Unit, b: Unit, world: World): boolean {
   if (a === b) return true;
   if (!isInRaidWith(a, b)) return false;
-  if (a.group === undefined || b.group === undefined) throw new Error(`${a.name} or ${b.name} has no raid subgroup (Unit.group, scenario.ts)`);
-  return a.group === b.group;
+  const ownerOf = (u: Unit): Unit => {
+    if (u.kind !== "pet" || u.owner === undefined) return u;
+    const owner = world.units[u.owner];
+    if (!owner) throw new Error(`${u.name}: its owner ${u.owner} is not in the world`);
+    return owner;
+  };
+  const u1 = ownerOf(a), u2 = ownerOf(b);
+  if (u1 === u2) return true;
+  if (u1.group === undefined || u2.group === undefined) throw new Error(`${u1.name} or ${u2.name} has no raid subgroup (Unit.group, scenario.ts)`);
+  return u1.group === u2.group;
 }
 
 /**

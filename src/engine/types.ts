@@ -257,6 +257,12 @@ export interface Order {
   rule?: string;
   /** A trap rule's cycle: the boss timer's due time it lays its trap for. */
   cycle?: number;
+  /**
+   * A reach rule's unit (director.ts mechanics): the bot walks to the spot only while it cannot hit this unit from where it stands, not
+   * while it is off the spot by more than the leash. The rule asks for range, not for the point: 13 Dec 2026, a rule spot in Coldflame made
+   * the bot step out (avoid aoe) and walk back in every 100 ms, still in range, and its casts never finished.
+   */
+  reach?: number;
   why: Why;
 }
 

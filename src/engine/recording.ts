@@ -29,12 +29,13 @@ export interface FrameUnit {
   hp: number;
   maxHp: number;
   /**
-   * Its power (mana, a boss's energy, a runner Death Knight's runic power × 10), only when it has some, and its kind: a runner
-   * caster's power type (spells/state.ts powerType, S2c1 Task 12: Valdris's runic power is not mana), else UnitDef.power.
+   * Its power (mana, a boss's energy, a runner Death Knight's runic power × 10, a runner's rage × 10 or energy), only when it has some,
+   * and its kind: a runner caster's power type (spells/state.ts powerType, S2c1 Task 12: Valdris's runic power is not mana; 13 Dec 2026:
+   * the warrior, rogue and feral bots' rage and energy), else UnitDef.power.
    */
   power?: number;
   maxPower?: number;
-  powerType?: "mana" | "energy" | "runicPower";
+  powerType?: "mana" | "energy" | "runicPower" | "rage";
   alive: boolean;
   /** The spells of its auras (the 3D view shows their state kits, e.g. Bone Storm's whirl). */
   auras: number[];
@@ -114,6 +115,8 @@ export const END_TAIL = 5000;
 function framePowerType(world: World, u: Unit): NonNullable<FrameUnit["powerType"]> {
   const type = casterState(u)?.powerType;
   if (type === POWER.RUNIC_POWER) return "runicPower";
+  if (type === POWER.RAGE) return "rage";
+  if (type === POWER.ENERGY) return "energy";
   if (type !== undefined && type !== POWER.MANA) throw new Error(`${u.name}: a frame of power type ${type} is not built`);
   return unitDef(world, u)?.power ?? "mana";
 }

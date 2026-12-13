@@ -1,0 +1,119 @@
+{
+  "spec": "paladin:melee",
+  "source": {
+    "site": "Wowhead",
+    "title": "Retribution Paladin DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+    "url": "https://www.wowhead.com/wotlk/guide/classes/paladin/retribution/dps-rotation-cooldowns-abilities-pve",
+    "read": "2026-12-13",
+    "author": "terryn",
+    "updated": "2022-08-11"
+  },
+  "notes": {
+    "enGB": "The guide's single-target priority: {spell:35395}, the judgement, {spell:53385}, {spell:48819}, {spell:48801}; {spell:31884} early and on cooldown; {spell:31801} as the seal; {spell:54428} as needed. The guide's optional {spell:53601} in spare global cooldowns is left out. {spell:48806} below 20 % (the guide's execute) and {spell:48801} only on The Art of War (mod-playerbots' DPS strategy, DpsPaladinStrategy.cpp l.109) are placed by us. {spell:48817} is left out: at a boss immune to its stun its missile is not built (cast.ts launch).",
+    "deDE": "Die Einzelziel-Priorität des Leitfadens: {spell:35395}, das Richturteil, {spell:53385}, {spell:48819}, {spell:48801}; {spell:31884} früh und bei Abklingzeit; {spell:31801} als Siegel; {spell:54428} nach Bedarf. Das optionale {spell:53601} des Leitfadens in freien globalen Abklingzeiten fehlt. {spell:48806} unter 20 % (die Hinrichtung des Leitfadens) und {spell:48801} nur mit Die Kunst des Krieges (mod-playerbots' DPS-Strategie, DpsPaladinStrategy.cpp l.109) sind von uns eingeordnet. {spell:48817} fehlt: gegen einen Boss, der gegen seine Betäubung immun ist, ist sein Geschoss nicht gebaut (cast.ts launch)."
+  },
+  "entries": [
+    {
+      "id": "seal-of-vengeance",
+      "cast": "sealOfVengeance",
+      "target": "self",
+      "when": [
+        {
+          "buff": "sealOfVengeance",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:31801} kept on in single target.",
+        "deDE": "{spell:31801} im Einzelziel aktiv."
+      }
+    },
+    {
+      "id": "avenging-wrath",
+      "cast": "avengingWrath",
+      "target": "self",
+      "notes": {
+        "enGB": "{spell:31884} early and on cooldown.",
+        "deDE": "{spell:31884} früh und bei Abklingzeit."
+      }
+    },
+    {
+      "id": "hammer-of-wrath",
+      "cast": "hammerOfWrath",
+      "when": [
+        {
+          "targetHpBelow": 20
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48806}, the execute, below 20 %.",
+        "deDE": "{spell:48806}, die Hinrichtung, unter 20 %."
+      }
+    },
+    {
+      "id": "crusader-strike",
+      "cast": "crusaderStrike",
+      "notes": {
+        "enGB": "{spell:35395} first.",
+        "deDE": "{spell:35395} zuerst."
+      }
+    },
+    {
+      "id": "judgement",
+      "cast": "judgement",
+      "notes": {
+        "enGB": "The playbook's judgement (Wisdom by default).",
+        "deDE": "Das Richturteil des Playbooks (standardmäßig Weisheit)."
+      }
+    },
+    {
+      "id": "divine-storm",
+      "cast": "divineStorm",
+      "notes": {
+        "enGB": "{spell:53385}.",
+        "deDE": "{spell:53385}."
+      }
+    },
+    {
+      "id": "consecration",
+      "cast": "consecration",
+      "when": [
+        {
+          "targetInMeleeRange": true
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48819} with the target in melee range.",
+        "deDE": "{spell:48819}, wenn das Ziel in Nahkampfreichweite ist."
+      }
+    },
+    {
+      "id": "exorcism",
+      "cast": "exorcism",
+      "when": [
+        {
+          "buff": "artOfWar",
+          "up": true
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48801} on The Art of War (instant).",
+        "deDE": "{spell:48801} mit Die Kunst des Krieges (sofort)."
+      }
+    },
+    {
+      "id": "divine-plea",
+      "cast": "divinePlea",
+      "target": "self",
+      "notes": {
+        "enGB": "{spell:54428} as needed: below 65 % mana (mod-playerbots' \"high mana\" trigger, Playerbots.HighMana 65; the guide names no threshold).",
+        "deDE": "{spell:54428} nach Bedarf: unter 65 % Mana (mod-playerbots' Auslöser „high mana“, Playerbots.HighMana 65; der Leitfaden nennt keine Schwelle)."
+      },
+      "when": [
+        {
+          "manaBelow": 65
+        }
+      ]
+    }
+  ]
+}

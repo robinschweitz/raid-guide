@@ -8,9 +8,10 @@ import { kill } from "../src/engine/combat.ts";
 import { unitRng } from "../src/engine/rng.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { World } from "../src/engine/types.ts";
+import { REFERENCE_ROTATIONS } from "./reference-rotations.ts";
 
 const golden = () => JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
-const built = () => buildScenario({ profile: "azerothcore", playbook: golden(), start: "pull", difficulty: "10n", seed: 1 });
+const built = () => buildScenario({ profile: "azerothcore", playbook: golden(), start: "pull", difficulty: "10n", seed: 1, rotations: REFERENCE_ROTATIONS });
 const named = (world: World, name: string) => world.units.find((u) => u.name === name)!;
 const bossOf = (world: World) => world.units.find((u) => u.kind === "boss")!;
 /** Runs until Durgur's first judgement (the guide's weakest 9: it may wait) has landed, at most 120 s more. */
@@ -114,7 +115,7 @@ test("a warrior's Sunder Armor lies at its five stacks from the pull (the build-
   const { DEFAULT_RAID } = await import("../src/engine/raid.ts");
   const book = golden();
   book.raid = DEFAULT_RAID.map((m) => (m.name === "Kalexand" ? { ...m, cls: "warrior" } : { ...m }));
-  const { world } = buildScenario({ profile: "azerothcore", playbook: book, start: "pull", difficulty: "10n", seed: 1 });
+  const { world } = buildScenario({ profile: "azerothcore", playbook: book, start: "pull", difficulty: "10n", seed: 1, rotations: REFERENCE_ROTATIONS });
   const boss = bossOf(world);
   const sunder = boss.auras.find((a) => a.spell === 58567)!;
   assert.equal(world.units[sunder.source]!.name, "Kalexand");

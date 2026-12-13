@@ -1,0 +1,147 @@
+{
+  "spec": "warlock:ranged",
+  "source": {
+    "site": "Wowhead",
+    "title": "Affliction Warlock DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+    "url": "https://www.wowhead.com/wotlk/guide/classes/warlock/affliction/dps-rotation-cooldowns-abilities-pve",
+    "read": "2026-12-13",
+    "author": "Zephan",
+    "updated": "2022-12-26"
+  },
+  "notes": {
+    "enGB": "The guide's spell priority: the {spell:63320} buff, {spell:17800}, {spell:47813}, {spell:47843}, {spell:47864}, {spell:59164}, then {spell:47809}, or {spell:47855} below 25 % health. {spell:57946} for mana comes last, as mod-playerbots has it (the guide names no threshold): only when nothing above can be cast.",
+    "deDE": "Die Zauberpriorität des Leitfadens: der Buff von {spell:63320}, {spell:17800}, {spell:47813}, {spell:47843}, {spell:47864}, {spell:59164}, dann {spell:47809}, oder {spell:47855} unter 25 % Leben. {spell:57946} für Mana kommt zuletzt, wie bei mod-playerbots (der Leitfaden nennt keine Schwelle): nur, wenn nichts darüber gewirkt werden kann."
+  },
+  "entries": [
+    {
+      "id": "life-tap-glyph",
+      "cast": "lifeTap",
+      "when": [
+        {
+          "buff": "lifeTapGlyph",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "Keep the {spell:63320} buff up: whenever it is gone, {spell:57946} first (the guide's first priority).",
+        "deDE": "Den Buff von {spell:63320} halten: sobald er fehlt, zuerst {spell:57946} (die erste Priorität des Leitfadens)."
+      }
+    },
+    {
+      "id": "shadow-mastery",
+      "cast": "shadowBolt",
+      "when": [
+        {
+          "debuff": "shadowMastery",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:47809} while the target lacks {spell:17800}, before {spell:47813}: its 5 % crit rolls over into it.",
+        "deDE": "{spell:47809}, solange dem Ziel {spell:17800} fehlt, vor {spell:47813}: dessen 5 % Krit gehen in ihn über."
+      }
+    },
+    {
+      "id": "corruption",
+      "cast": "corruption",
+      "when": [
+        {
+          "debuff": "corruption",
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 0.5
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:47813} on the target; {spell:47205} keeps it rolling through {spell:47809}, {spell:47855} and {spell:59164}. Only on a target that lives at least 0.5 s by the group's estimated damage (mod-playerbots' CorruptionTrigger, PB Ai/Class/Warlock/WarlockTriggers.h l.175; GenericTriggers.cpp l.223–231).",
+        "deDE": "{spell:47813} auf dem Ziel; {spell:47205} hält ihn über {spell:47809}, {spell:47855} und {spell:59164} aufrecht. Nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 0.5 s lebt (mod-playerbots, CorruptionTrigger)."
+      }
+    },
+    {
+      "id": "unstable-affliction",
+      "cast": "unstableAffliction",
+      "when": [
+        {
+          "debuff": "unstableAffliction",
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 0.5
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:47843} up at all times, but allowed to run its full duration. Only on a target that lives at least 0.5 s by the group's estimated damage (mod-playerbots' UnstableAfflictionTrigger, WarlockTriggers.h l.209; GenericTriggers.cpp l.223–231).",
+        "deDE": "{spell:47843} immer aufrecht, aber über die volle Dauer laufen lassen. Nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 0.5 s lebt (mod-playerbots, UnstableAfflictionTrigger)."
+      }
+    },
+    {
+      "id": "curse-of-agony",
+      "cast": "curseOfAgony",
+      "when": [
+        {
+          "debuff": "curseOfAgony",
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 0.5
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:47864}, not {spell:47865}: the raid's {spell:48511} covers the spell damage debuff. Only on a target that lives at least 0.5 s by the group's estimated damage (mod-playerbots' CurseOfAgonyTrigger, WarlockTriggers.h l.229; GenericTriggers.cpp l.223–231).",
+        "deDE": "{spell:47864}, nicht {spell:47865}: {spell:48511} des Schlachtzugs deckt die Zauberschadensschwächung. Nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 0.5 s lebt (mod-playerbots, CurseOfAgonyTrigger)."
+      }
+    },
+    {
+      "id": "haunt",
+      "cast": "haunt",
+      "notes": {
+        "enGB": "{spell:59164} on cooldown keeps its 12 s debuff up on the primary target.",
+        "deDE": "{spell:59164} bei Abklingzeit hält seine 12 s Schwächung auf dem Hauptziel."
+      }
+    },
+    {
+      "id": "nightfall",
+      "cast": "shadowBolt",
+      "when": [
+        {
+          "buff": "shadowTrance",
+          "up": true
+        }
+      ],
+      "notes": {
+        "enGB": "With {spell:17941} up, {spell:47809} is instant: cast it, in the execute too.",
+        "deDE": "Mit {spell:17941} wirkt {spell:47809} sofort: wirken, auch in der Hinrichtungsphase."
+      }
+    },
+    {
+      "id": "drain-soul",
+      "cast": "drainSoul",
+      "when": [
+        {
+          "targetHpBelow": 25
+        }
+      ],
+      "notes": {
+        "enGB": "Below 25 % health {spell:47855} replaces {spell:47809} (four times the damage, with {spell:47200}).",
+        "deDE": "Unter 25 % Leben ersetzt {spell:47855} {spell:47809} (vierfacher Schaden, mit {spell:47200})."
+      }
+    },
+    {
+      "id": "shadow-bolt",
+      "cast": "shadowBolt",
+      "notes": {
+        "enGB": "The filler between the DoTs.",
+        "deDE": "Der Füller zwischen den DoTs."
+      }
+    },
+    {
+      "id": "life-tap-mana",
+      "cast": "lifeTap",
+      "notes": {
+        "enGB": "Out of mana: {spell:57946}, as mod-playerbots' low-priority Life Tap (AfflictionWarlockStrategy.cpp l.103–105).",
+        "deDE": "Ohne Mana: {spell:57946}, wie mod-playerbots' Life Tap mit niedriger Priorität (AfflictionWarlockStrategy.cpp l.103–105)."
+      }
+    }
+  ]
+}

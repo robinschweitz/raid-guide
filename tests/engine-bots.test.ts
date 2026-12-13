@@ -94,7 +94,9 @@ test("the playbook's kill order wins over the module's: only its slots hit the u
   // units within its radius, a spike beside him too (seed 1 since S2c2's off-GCD decisions, at 29 s).
   // Durgur's Hammer of the Righteous (53595) chains to two more targets beside his aim (ChainTarget 3), a spike beside Marrowgar too,
   // and the hit carries Seal of Vengeance's Holy Vengeance (31803, HandleApplyDoT on Hammer's icon 3023) onto it (S6c1, seed 1 at 31 s).
-  const SPLASH = new Set([55362, 12654, 55078, 55095, 53595, 31803]);
+  // Kalexand's Howling Blast (51411, an area of 10 yd around his aim) since the Frost DK's bot rotation (13 Dec 2026), and his Pestilence's
+  // diseases as Valdris's (seed 1 at 27 s and 33 s).
+  const SPLASH = new Set([55362, 12654, 55078, 55095, 53595, 31803, 51411]);
   const hitters = new Set(eventsOf(r.events, "damage").filter((e) => spikes.has(e.unit) && !SPLASH.has(e.spell)).map((e) => slotOf.get(e.source)));
   assert.ok(hitters.size > 0, "someone hits the spikes");
   assert.deepEqual([...hitters], ["ranged"]);

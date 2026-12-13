@@ -721,7 +721,10 @@ auraScripts["spell_pal_improved_lay_of_hands"] = {
   effectProc: {
     0: ({ world, holder, spell, ev }) => {
       if (!ev.target) throw new Error(`aura ${spell}: Improved Lay on Hands without an action target`);
-      castTriggered(world, ev.target, ev.target, spellInfo(spell).effects.find((e) => e.i === 0)!.trigger, ev.at, { originalCaster: holder.id });
+      // The talent is a passive aura: its record has no cast (spellInfo is for castable spells), only the effect's trigger is read.
+      const talent = recordOf(spell);
+      if (!talent) throw new Error(`aura ${spell}: Improved Lay on Hands has no record`);
+      castTriggered(world, ev.target, ev.target, talent.effects.find((e) => e.i === 0)!.trigger, ev.at, { originalCaster: holder.id });
       return "prevent";
     },
   },

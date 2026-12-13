@@ -11,9 +11,9 @@ import { kill } from "../src/engine/combat.ts";
 import { buildScenario } from "../src/engine/scenario.ts";
 import { readFileSync } from "node:fs";
 import { loadRotation } from "../src/engine/rotation.ts";
-import { ROTATIONS } from "../src/engine/rotations.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
+import { REFERENCE_ROTATIONS } from "./reference-rotations.ts";
 
 const PROT = loadRotation(JSON.parse(readFileSync("tests/golden/server/rotations/prot-paladin.json", "utf8")));
 const WISDOM_DEBUFF = 20186, JOTJ = 68055, HEART = 54499, BLESSINGS = [20217, 25898, 25899, 48932, 48934, 48936, 48938, 20911];
@@ -22,7 +22,7 @@ function lab(extra: Playbook["raid"] = []) {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8")) as Playbook;
   // Durgur is in the lab's raid since S6c1 Task 10.
   playbook.raid = [...(playbook.raid ?? []), ...(extra ?? [])];
-  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook, rotations: { ...ROTATIONS, "paladin:tank": PROT } });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook, rotations: { ...REFERENCE_ROTATIONS, "paladin:tank": PROT } });
   const durgur = inWorld(world).find((u) => u.name === "Durgur")!, dummy = inWorld(world).find((u) => u.kind === "boss")!;
   return { world, systems, durgur, dummy };
 }

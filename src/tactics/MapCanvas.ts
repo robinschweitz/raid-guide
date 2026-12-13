@@ -350,7 +350,7 @@ export class MapCanvas implements MapSurface {
         if (u.power !== undefined) {
           const manaShare = (u.maxPower ?? 0) > 0 ? Math.max(0, u.power / u.maxPower!) : 0;
           g.fillStyle = "#000"; g.fillRect(p.x - px(13), p.y + px(21), px(26), px(4));
-          g.fillStyle = u.powerType === "energy" ? "#e0e040" : "#3050ff"; g.fillRect(p.x - px(13), p.y + px(21), px(26) * manaShare, px(4));
+          g.fillStyle = u.powerType === "energy" ? "#e0e040" : u.powerType === "rage" ? "#d02020" : "#3050ff"; g.fillRect(p.x - px(13), p.y + px(21), px(26) * manaShare, px(4));
         }
       } else if (u.kind !== "player") {
         // Any other creature of the boss: its selection circle, its icon (the module's, by unit kind) in a frame.
@@ -415,7 +415,7 @@ export class MapCanvas implements MapSurface {
     const recording = this.#state.recording;
     if (recording) {
       const bosses = new Map(frame.units.filter((u) => u.kind === "boss" && u.alive).map((u) => [u.id, u]));
-      for (const cast of castsAt(recording.events, this.#state.t, (id) => bosses.has(id), bossOf(recording.boss).show.swings)) {
+      for (const cast of castsAt(recording.events, this.#state.t, (id) => bosses.has(id), bossOf(recording.boss).show.swings, bossOf(recording.boss).show.casts)) {
         const p = this.toScreen(bosses.get(cast.unit)!);
         drawCastBar(g, p.x, p.y - px(22), px, cast, castName(o.spellNames, cast.spell), this.icons);
       }

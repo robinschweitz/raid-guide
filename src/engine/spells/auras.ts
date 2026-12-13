@@ -175,6 +175,8 @@ export const PERIODIC_LEECH_AURA = 53;
 
 export function applyAura(world: World, caster: Unit, target: Unit, spell: SpellInfo, at: number, rng: Rng, opts: ApplyOptions = {}): Aura {
   const { ctx, amounts } = opts;
+  const holder = casterState(target);
+  if (holder) (holder.gained ??= {})[spell.id] = at;
   const casterAuras = auraEffectsOf(caster);
   const stackMax = spell.cast.stackAmount;
   checkAuraBuilt(spell);

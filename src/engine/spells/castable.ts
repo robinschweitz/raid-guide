@@ -198,8 +198,10 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   // A raid spell (TARGET_FLAG_UNIT_RAID) takes a raid member, a player or a pet (S8a2 Task 11: Misdirection at the hunter's pet): no unit
   // definition is needed either.
   const raid = unitTarget && (mask & UNIT_RAID) !== 0 && (mask & UNIT_ENEMY) === 0;
-  // A player target needs no unit definition: isEnemyOf answers for him (charmed runners Task 5).
-  if (unitTarget && !ally && !raid && target?.alive && target.kind !== "player" && !unitDef(world, target)) throw new Error(`${caster.name} casts ${spell.id} at ${target.name} (kind "${target.kind}"), which has no unit definition: the world has no boss module (world.boss ${world.boss ?? "unset"}) or the target is a player`);
+  // A player target needs no unit definition: isEnemyOf answers for him (charmed runners Task 5); nor does a player's pet (13 Dec 2026:
+  // a healer bot's Penance at the felhunter; mod-playerbots heals the members' pets, PB Ai/Base/Value/PartyMemberToHeal.cpp l.108–118),
+  // of the raid's side for isEnemyOf (friendly.ts raidSide).
+  if (unitTarget && !ally && !raid && target?.alive && !isInRaidWith(target, target) && !unitDef(world, target)) throw new Error(`${caster.name} casts ${spell.id} at ${target.name} (kind "${target.kind}"), which has no unit definition: the world has no boss module (world.boss ${world.boss ?? "unset"}) or the target is a player`);
   if (state.casting && !opts.ignoreOwnCast) return "casting";
   if (!caster.alive) return "dead";
   if ((state.cooldowns[spell.id] ?? 0) > at) return "cooldown";

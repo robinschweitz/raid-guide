@@ -6,12 +6,14 @@ import { inWorld, run } from "../src/engine/world.ts";
 import { bossOf } from "../src/engine/bosses/index.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { Unit, World } from "../src/engine/types.ts";
+import { REFERENCE_ROTATIONS } from "./reference-rotations.ts";
 
 export const DOMINATE_MIND = 71289, SCALE_AURA = 73261;
 
 export function charmWorld(seed = 1, seconds = 20_000) {
   const playbook = JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
-  const { world, systems } = buildScenario({ profile: "azerothcore", seed, start: "pull", difficulty: "10n", playbook });
+  // The golden raid's bots: the reference rotations (tests/reference-rotations.ts), as the golden playbook is frozen.
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed, start: "pull", difficulty: "10n", playbook, rotations: REFERENCE_ROTATIONS });
   run(world, seconds, systems);
   const unit = (name: string): Unit => { const u = inWorld(world).find((x) => x.name === name); if (!u) throw new Error(`no ${name}`); return u; };
   const boss = inWorld(world).find((u) => u.kind === "boss")!;

@@ -84,14 +84,16 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   "hunter:hunter": { spec: "marksmanship", premade: 1, self: [61847, 19884], held: [61847, 19884], pet: "wolf" },
   "rogue:melee": { spec: "combat", premade: 1, self: [] },
   "priest:healer": { spec: "discipline", premade: 0, self: [48168], held: [48168] }, // Inner Fire, held on a runner (S7a2 Task 10)
-  "priest:ranged": { spec: "shadow", premade: 2, self: [48168, 15473] },   // Inner Fire, Shadowform
+  // Inner Fire held on a runner as the Discipline Priest's (its charges; 13 Dec 2026: a passive Inner Fire threw at the boss's first hit), Shadowform.
+  "priest:ranged": { spec: "shadow", premade: 2, self: [48168, 15473], held: [48168] },
   "deathknight:tank": { spec: "blood", premade: 0, self: [48263] },        // Frost Presence (3.3.5's tank presence)
   "deathknight:melee": { spec: "frost", premade: 1, self: [48266] },       // Blood Presence
-  "shaman:healer": { spec: "restoration", premade: 2, self: [57960] },     // Water Shield
+  // Water Shield held as the runner's own cast aura (its charges, as Lightning Shield's; 13 Dec 2026: a passive one threw at a boss hit).
+  "shaman:healer": { spec: "restoration", premade: 2, self: [57960], held: [57960] },
   // Lightning Shield; Windfury Weapon on the main hand, Flametongue Weapon on the off hand (the imbues before the pull).
   // Lightning Shield held as the runner's own cast aura (its charges: Static Shock spends them).
   "shaman:melee": { spec: "enhancement", premade: 1, self: [49281], held: [49281], imbues: { 16: 58804, 17: 58790 } },
-  "shaman:ranged": { spec: "elemental", premade: 0, self: [57960] },       // Water Shield
+  "shaman:ranged": { spec: "elemental", premade: 0, self: [57960], held: [57960] }, // Water Shield, held as the healer's
   "mage:ranged": { spec: "fire", premade: 1, self: [43046] },              // Molten Armor
   "warlock:ranged": { spec: "affliction", premade: 0, self: [47893], held: [47893], carry: { 6265: 3 }, pet: "felhunter" }, // Fel Armor; three Soul Shards
   "druid:tank": { spec: "feral-bear", premade: 1, self: [9634] },          // Dire Bear Form
@@ -415,6 +417,20 @@ export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "pa
  * Fire 48168 are their kit spells' auras.
  */
 export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  // The Affliction Warlock's bot (13 Dec 2026, server/rotations/affliction-warlock.json, Wowhead's guide): its casts, and the auras its
+  // conditions read: the Glyph of Life Tap's buff 63321 (scripts/warlock.ts spell_warl_glyph_of_life_tap), Shadow Mastery 17800 (Improved
+  // Shadow Bolt's debuff on the target, procs.ts), Shadow Trance 17941 (Nightfall's instant Shadow Bolt), Fel Armor 47893 (SPECS).
+  // The Marksmanship Hunter's bot (13 Dec 2026, server/rotations/marksmanship-hunter.json, Wowhead's guide): its casts, and Hunter's Mark
+  // 53338 and Serpent Sting 49001 as the debuffs their own casts leave, Rapid Fire 3045 as its own buff.
+  "hunter:hunter": {
+    autoShot: 75, killShot: 61006, serpentSting: 49001, chimeraShot: 53209, aimedShot: 49050, steadyShot: 49052,
+    killCommand: 34026, silencingShot: 34490, rapidFire: 3045, readiness: 23989, huntersMark: 53338, misdirection: 34477,
+    aspectOfTheViper: 34074, aspectOfTheDragonhawk: 61847,
+  },
+  "warlock:ranged": {
+    shadowBolt: 47809, corruption: 47813, curseOfAgony: 47864, unstableAffliction: 47843, lifeTap: 57946, haunt: 59164, drainSoul: 47855,
+    lifeTapGlyph: 63321, shadowMastery: 17800, shadowTrance: 17941, felArmor: 47893,
+  },
   "mage:ranged": {
     fireball: 42833, pyroblast: 42891, scorch: 42859, fireBlast: 42873, livingBomb: 55360, evocation: 12051,
     hotStreak: 48108, improvedScorch: 22959, ignite: 12654, clearcasting: 12536, pushingTheLimit: 70753, moltenArmor: 43046,
@@ -424,6 +440,48 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     deathAndDecay: 49938, runeStrike: 56815, darkCommand: 56222, vampiricBlood: 55233, iceboundFortitude: 48792, mindFreeze: 47528,
     bloodTap: 45529, empowerRuneWeapon: 47568, pestilence: 50842, deathCoil: 49895,
     bloodPlague: 55078, frostFever: 55095, runeStrikeReady: 56817, bladeBarrier: 64859, frostPresence: 48263,
+  },
+  // The Frost Death Knight's bot (13 Dec 2026, server/rotations/frost-dk.json, Wowhead's guide): its casts, its diseases, Killing Machine
+  // 51124 and Rime's Freezing Fog 59052 as the procs it spends.
+  "deathknight:melee": {
+    icyTouch: 49909, plagueStrike: 49921, pestilence: 50842, bloodTap: 45529, unbreakableArmor: 51271, frostStrike: 55268, howlingBlast: 51411,
+    obliterate: 51425, bloodStrike: 49930, empowerRuneWeapon: 47568, frostFever: 55095, bloodPlague: 55078, killingMachine: 51124, freezingFog: 59052,
+  },
+  // The Balance Druid's bot (13 Dec 2026, server/rotations/balance-druid.json, Wowhead's guide): its casts, its debuffs, Eclipse (Lunar)
+  // 48518 and (Solar) 48517 as the buffs its filler follows.
+  "druid:ranged": {
+    wrath: 48461, starfire: 48465, moonfire: 48463, insectSwarm: 48468, starfall: 53201, faerieFire: 770, innervate: 29166, barkskin: 22812,
+    lunarEclipse: 48518, solarEclipse: 48517,
+  },
+  // The Shadow Priest's bot (13 Dec 2026, server/rotations/shadow-priest.json, Wowhead's guide): its casts and its DoTs.
+  "priest:ranged": {
+    vampiricTouch: 48160, devouringPlague: 48300, shadowWordPain: 48125, mindBlast: 48127, mindFlay: 48156, shadowWordDeath: 48158,
+  },
+  // The Fury Warrior's bot (13 Dec 2026, server/rotations/fury-warrior.json, Wowhead's guide): its casts and Bloodsurge's Slam! 46916.
+  "warrior:melee": {
+    bloodthirst: 23881, whirlwind: 1680, slam: 47475, heroicStrike: 47450, execute: 47471, deathWish: 12292, bloodrage: 2687,
+    battleShout: 47436, bloodsurge: 46916,
+  },
+  // The Elemental Shaman's bot (13 Dec 2026, server/rotations/elemental-shaman.json, Wowhead's guide): its casts and Flame Shock's DoT.
+  "shaman:ranged": {
+    lightningBolt: 49238, flameShock: 49233, lavaBurst: 60043, frostShock: 49236, elementalMastery: 16166, waterShield: 57960,
+  },
+  // The Enhancement Shaman's bot (13 Dec 2026, server/rotations/enhancement-shaman.json, Wowhead's guide): its casts, Flame Shock's DoT and
+  // Maelstrom Weapon's stacks 53817.
+  "shaman:melee": {
+    stormstrike: 17364, lavaLash: 60103, earthShock: 49231, flameShock: 49233, lightningBolt: 49238, shamanisticRage: 30823, lightningShield: 49281,
+    maelstromWeapon: 53817,
+  },
+  // The Retribution Paladin's bot (13 Dec 2026, server/rotations/ret-paladin.json, Wowhead's guide): its casts, Seal of Vengeance and The
+  // Art of War's buff 59578.
+  "paladin:melee": {
+    crusaderStrike: 35395, divineStorm: 53385, judgement: 53408, consecration: 48819, exorcism: 48801, hammerOfWrath: 48806, holyWrath: 48817,
+    avengingWrath: 31884, divinePlea: 54428, sealOfVengeance: 31801, sacredShield: 53601, artOfWar: 59578,
+  },
+  // The Holy Paladin's bot (13 Dec 2026, server/rotations/holy-paladin.json, Wowhead's guide): its casts and Judgements of the Pure 54153.
+  "paladin:healer": {
+    holyLight: 48782, flashOfLight: 48785, holyShock: 48825, beaconOfLight: 53563, sacredShield: 53601, judgement: 20271, divinePlea: 54428,
+    sealOfWisdom: 20166, divineIllumination: 31842, divineFavor: 20216, cleanse: 4987, layOnHands: 48788, judgementsOfThePure: 54153,
   },
   "druid:healer": {
     healingTouch: 48378, rejuvenation: 48441, regrowth: 48443, lifebloom: 48451, swiftmend: 18562, innervate: 29166, nourish: 50464,

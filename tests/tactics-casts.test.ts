@@ -32,6 +32,11 @@ test("an instant shows a short while after its go; his melee swing (Bone Slice) 
   assert.deepEqual(castsAt(events, 1000 + INSTANT_SHOWN, boss, [69055]), []);
 });
 
+test("with the module's casts given, an instant the boss casts for another's aura (Haunt's heal 48210) is not shown", () => {
+  const events: StreamEvent[] = [{ t: 1000, e: "spell", unit: 0, spell: 48210, target: 3 }, { t: 1000, e: "spell", unit: 0, spell: S.coldflame, target: 3 }];
+  assert.deepEqual(castsAt(events, 1200, boss, [69055], [S.coldflame]).map((c) => c.spell), [S.coldflame]);
+});
+
 test("a recorded run shows his Bone Storm cast before the storm", () => {
   const r = simulate({ profile: "azerothcore", playbook: JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook, start: "storm", difficulty: "10n", seed: 7, seconds: 20 });
   const cast = r.events.find((e) => e.e === "cast" && e.spell === S.boneStorm)!;
@@ -49,7 +54,7 @@ test("every spell a cast bar shows in a run is one of his module's casts (its na
       const bossId = r.frames[0]!.units.find((u) => u.kind === "boss")!.id;
       for (const ev of r.events) {
         if (ev.e !== "cast" && ev.e !== "spell") continue;
-        for (const cast of castsAt(r.events, ev.t + 1, (u) => u === bossId, bossOf("marrowgar").show.swings)) assert.ok(CAST_SPELLS.includes(cast.spell), `${difficulty} ${start}: spell ${cast.spell}`);
+        for (const cast of castsAt(r.events, ev.t + 1, (u) => u === bossId, bossOf("marrowgar").show.swings, CAST_SPELLS)) assert.ok(CAST_SPELLS.includes(cast.spell), `${difficulty} ${start}: spell ${cast.spell}`);
       }
     }
   }

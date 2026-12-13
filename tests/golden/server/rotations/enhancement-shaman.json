@@ -1,0 +1,104 @@
+{
+  "spec": "shaman:melee",
+  "source": {
+    "site": "Wowhead",
+    "title": "Enhancement Shaman DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+    "url": "https://www.wowhead.com/wotlk/guide/classes/shaman/enhancement/dps-rotation-cooldowns-abilities-pve",
+    "read": "2026-12-13",
+    "author": "Woah",
+    "updated": "2023-05-23"
+  },
+  "notes": {
+    "enGB": "The guide's single-target priority: {spell:49238} at five Maelstrom Weapon stacks, {spell:17364} on cooldown, {spell:30823} on cooldown, {spell:49233} kept up, {spell:49281} kept on, {spell:49231} with {spell:49233} up, {spell:60103} last. Left out: {spell:2894}, {spell:51533}, the totems and {spell:61657} (not built), and casting at three or four stacks between swings.",
+    "deDE": "Die Einzelziel-Priorität des Leitfadens: {spell:49238} bei fünf Stapeln Waffe des Mahlstroms, {spell:17364} bei Abklingzeit, {spell:30823} bei Abklingzeit, {spell:49233} aufrecht, {spell:49281} aktiv, {spell:49231} bei aktivem {spell:49233}, {spell:60103} zuletzt. Weggelassen: {spell:2894}, {spell:51533}, die Totems und {spell:61657} (nicht gebaut) sowie das Wirken mit drei oder vier Stapeln zwischen den Schlägen."
+  },
+  "entries": [
+    {
+      "id": "lightning-bolt-maelstrom",
+      "cast": "lightningBolt",
+      "when": [
+        {
+          "buff": "maelstromWeapon",
+          "stacksAtLeast": 5
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:49238} at five Maelstrom Weapon stacks (instant).",
+        "deDE": "{spell:49238} bei fünf Stapeln Waffe des Mahlstroms (sofort)."
+      }
+    },
+    {
+      "id": "stormstrike",
+      "cast": "stormstrike",
+      "notes": {
+        "enGB": "{spell:17364} on cooldown.",
+        "deDE": "{spell:17364} bei Abklingzeit."
+      }
+    },
+    {
+      "id": "shamanistic-rage",
+      "cast": "shamanisticRage",
+      "target": "self",
+      "notes": {
+        "enGB": "{spell:30823} on cooldown.",
+        "deDE": "{spell:30823} bei Abklingzeit."
+      }
+    },
+    {
+      "id": "flame-shock",
+      "cast": "flameShock",
+      "when": [
+        {
+          "debuff": "flameShock",
+          "mine": true,
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 6
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:49233} kept on the target. Only on a target that lives at least 6 s by the group's estimated damage (mod-playerbots' FlameShockTrigger, PB Ai/Class/Shaman/ShamanTriggers.h l.222; GenericTriggers.cpp l.223–231).",
+        "deDE": "{spell:49233} auf dem Ziel halten. Nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 6 s lebt (mod-playerbots, FlameShockTrigger)."
+      }
+    },
+    {
+      "id": "lightning-shield",
+      "cast": "lightningShield",
+      "target": "self",
+      "when": [
+        {
+          "buff": "lightningShield",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:49281} kept on (Static Shock).",
+        "deDE": "{spell:49281} aktiv halten (Statischer Schock)."
+      }
+    },
+    {
+      "id": "earth-shock",
+      "cast": "earthShock",
+      "when": [
+        {
+          "debuff": "flameShock",
+          "mine": true,
+          "up": true
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:49231} with {spell:49233} already up.",
+        "deDE": "{spell:49231}, wenn {spell:49233} schon läuft."
+      }
+    },
+    {
+      "id": "lava-lash",
+      "cast": "lavaLash",
+      "notes": {
+        "enGB": "{spell:60103} if nothing else is ready.",
+        "deDE": "{spell:60103}, wenn nichts anderes bereit ist."
+      }
+    }
+  ]
+}

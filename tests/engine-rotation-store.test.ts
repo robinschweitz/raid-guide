@@ -8,7 +8,11 @@ import { ROTATION_FILES } from "../src/engine/rotations.ts";
 const text = readFileSync("tests/golden/server/rotations/fire-mage.json", "utf8");
 
 test("the files are the rotations', by file name: fire-mage holds mage:ranged, blood-dk deathknight:tank (S2c1 Task 12), resto-druid druid:healer (S3c1 Task 11), prot-paladin paladin:tank (S6c1 Task 9), disc-priest priest:healer (S7c1 Task 13)", () => {
-  assert.deepEqual(ROTATION_FILES, { "mage:ranged": "fire-mage", "deathknight:tank": "blood-dk", "druid:healer": "resto-druid", "paladin:tank": "prot-paladin", "priest:healer": "disc-priest" });
+  assert.deepEqual(ROTATION_FILES, { "mage:ranged": "fire-mage", "deathknight:tank": "blood-dk", "druid:healer": "resto-druid", "paladin:tank": "prot-paladin", "priest:healer": "disc-priest",
+    // The bot rotations of 13 Dec 2026.
+    "warlock:ranged": "affliction-warlock", "hunter:hunter": "marksmanship-hunter", "deathknight:melee": "frost-dk", "druid:ranged": "balance-druid",
+    "priest:ranged": "shadow-priest", "shaman:ranged": "elemental-shaman", "shaman:melee": "enhancement-shaman", "paladin:melee": "ret-paladin",
+    "paladin:healer": "holy-paladin" });
   assert.deepEqual(rotationFile("fire-mage"), { status: 200, text: "ok", spec: "mage:ranged" });
   assert.equal(rotationFile("Fire_Mage").status, 400);
   assert.equal(rotationFile("frost-mage").status, 404);

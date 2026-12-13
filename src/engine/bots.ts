@@ -545,7 +545,9 @@ export const bots: System = (world) => {
 
     // The reflex the playbook allows ("avoid aoe"): out of burning ground.
     const fire = zones.find((z) => dist(z.pos, bot.pos) <= inside(z));
-    const walking = !kiting && order && dist(bot.pos, order.spot) > order.leash;
+    // A reach rule's order (Order.reach): walking while the unit is out of reach from here, wherever the bot stands within it.
+    const reachUnit = order?.reach === undefined ? undefined : world.units[order.reach];
+    const walking = !kiting && order && (reachUnit ? !inReach(bot, reachUnit) : dist(bot.pos, order.spot) > order.leash);
     if (fire && (world.playbook?.allow ?? ["avoid aoe"]).includes("avoid aoe")) {
       if (bot.move.kind !== "point" || bot.move.id !== 2) planMove(world, bot, "avoid-aoe", exit(bot.pos, fire, walking ? order.spot : null, zones), RUN, 2);
     } else if (walking) {

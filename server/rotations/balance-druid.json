@@ -1,0 +1,138 @@
+{
+  "spec": "druid:ranged",
+  "source": {
+    "site": "Wowhead",
+    "title": "Balance Druid DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+    "url": "https://www.wowhead.com/wotlk/guide/classes/druid/balance/dps-rotation-cooldowns-abilities-pve",
+    "read": "2026-12-13",
+    "author": "Lastcares",
+    "updated": "2023-10-26"
+  },
+  "notes": {
+    "enGB": "The guide's Phase 4 rotation (ICC, T10): {spell:770} kept up, {spell:53201} on cooldown, {spell:48468} kept up, {spell:48461} until a Lunar Eclipse, {spell:48465} during it and after it until a Solar Eclipse, {spell:48461} during that and after it until the next Lunar one; {spell:48463} only while moving. Left out: {spell:33831} (not built), the pre-pull {spell:48461}, the guide's \"no {spell:48468} in the last 5 s of a Lunar Eclipse\" (the conditions cannot say \"not both\"), and Meleekin.",
+    "deDE": "Die Rotation des Leitfadens für Phase 4 (ICC, T10): {spell:770} aufrecht, {spell:53201} bei Abklingzeit, {spell:48468} aufrecht, {spell:48461} bis zu einer Mondfinsternis, {spell:48465} währenddessen und danach bis zu einer Sonnenfinsternis, {spell:48461} währenddessen und danach bis zur nächsten Mondfinsternis; {spell:48463} nur in Bewegung. Weggelassen: {spell:33831} (nicht gebaut), {spell:48461} vor dem Pull, die Regel des Leitfadens „kein {spell:48468} in den letzten 5 s einer Mondfinsternis“ (die Bedingungen können „nicht beides“ nicht ausdrücken) und Meleekin."
+  },
+  "entries": [
+    {
+      "id": "faerie-fire",
+      "cast": "faerieFire",
+      "when": [
+        {
+          "debuff": "faerieFire",
+          "mine": true,
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 25
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:770} kept on the target (Improved Faerie Fire's hit for me). Only on a target that lives at least 25 s by the group's estimated damage (mod-playerbots' FaerieFireTrigger, PB Ai/Class/Druid/DruidTriggers.h l.114; GenericTriggers.cpp l.223–231).",
+        "deDE": "{spell:770} auf dem Ziel halten (Verbessertes Feenfeuer: Trefferchance für mich). Nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 25 s lebt (mod-playerbots, FaerieFireTrigger)."
+      }
+    },
+    {
+      "id": "innervate",
+      "cast": "innervate",
+      "target": "self",
+      "when": [
+        {
+          "manaBelow": 40
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:29166} on me below 40 % mana (mod-playerbots' medium mana, Playerbots.MediumMana 40; the guide names no threshold).",
+        "deDE": "{spell:29166} auf mich unter 40 % Mana (mod-playerbots' mittleres Mana, Playerbots.MediumMana 40; der Leitfaden nennt keine Schwelle)."
+      }
+    },
+    {
+      "id": "starfall",
+      "cast": "starfall",
+      "notes": {
+        "enGB": "{spell:53201} on cooldown.",
+        "deDE": "{spell:53201} bei Abklingzeit."
+      }
+    },
+    {
+      "id": "insect-swarm",
+      "cast": "insectSwarm",
+      "when": [
+        {
+          "debuff": "insectSwarm",
+          "mine": true,
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 8
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48468} kept up, let to fall off before it is cast again. Only on a target that lives at least 8 s by the group's estimated damage (mod-playerbots' InsectSwarmTrigger, DruidTriggers.h l.88; GenericTriggers.cpp l.223–231).",
+        "deDE": "{spell:48468} aufrecht halten, erst nach dem Auslaufen neu wirken. Nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 8 s lebt (mod-playerbots, InsectSwarmTrigger)."
+      }
+    },
+    {
+      "id": "starfire-lunar",
+      "cast": "starfire",
+      "when": [
+        {
+          "buff": "lunarEclipse",
+          "up": true
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48465} during a Lunar Eclipse.",
+        "deDE": "{spell:48465} während einer Mondfinsternis."
+      }
+    },
+    {
+      "id": "wrath-solar",
+      "cast": "wrath",
+      "when": [
+        {
+          "buff": "solarEclipse",
+          "up": true
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48461} during a Solar Eclipse.",
+        "deDE": "{spell:48461} während einer Sonnenfinsternis."
+      }
+    },
+    {
+      "id": "starfire-after-lunar",
+      "cast": "starfire",
+      "when": [
+        {
+          "buff": "lunarEclipse",
+          "after": "solarEclipse"
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48465} after a Lunar Eclipse until the Solar one comes.",
+        "deDE": "{spell:48465} nach einer Mondfinsternis, bis die Sonnenfinsternis kommt."
+      }
+    },
+    {
+      "id": "wrath",
+      "cast": "wrath",
+      "notes": {
+        "enGB": "{spell:48461} otherwise, until a Lunar Eclipse.",
+        "deDE": "Sonst {spell:48461}, bis zu einer Mondfinsternis."
+      }
+    },
+    {
+      "id": "moonfire-moving",
+      "cast": "moonfire",
+      "when": [
+        {
+          "moving": true
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48463} only while moving.",
+        "deDE": "{spell:48463} nur in Bewegung."
+      }
+    }
+  ]
+}

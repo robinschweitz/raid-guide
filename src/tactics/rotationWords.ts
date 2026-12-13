@@ -34,6 +34,7 @@ export function condText(l: Labels, c: Check, spell: (id: number) => string): st
     case "buffUp": return t(c.arg ? w.buffUp : w.buffDown);
     case "buffRemainsBelow": return t(w.buffRemainsBelow);
     case "buffStacksAtLeast": return t(w.buffStacksAtLeast);
+    case "buffAfter": return fill(w.buffAfter, { spell: subjectText(l, c.spell, spell), other: c.other ? subjectText(l, c.other, spell) : "?" });
     case "debuffUp": return t(c.arg ? w.debuffUp : w.debuffDown);
     case "debuffRemainsBelow": return t(w.debuffRemainsBelow);
     case "cooldownReady": return t(w.cooldownReady);
@@ -50,6 +51,11 @@ export function condText(l: Labels, c: Check, spell: (id: number) => string): st
     case "lastCast": return t(c.arg ? w.lastCastIs : w.lastCastIsNot);
     case "targetInMeleeRange": return t(c.arg ? w.targetInMelee : w.targetOutOfMelee);
     case "cooldownRunning": return t(c.arg ? w.cooldownRunningIs : w.cooldownRunningIsNot);
+    case "energyAtLeast": return t(w.energyAtLeast);
+    case "energyBelow": return t(w.energyBelow);
+    case "comboAtLeast": return t(w.comboAtLeast);
+    case "rageAtLeast": return t(w.rageAtLeast);
+    case "lifetimeAtLeast": return t(w.lifetimeAtLeast);
   }
 }
 
@@ -57,8 +63,9 @@ export function condText(l: Labels, c: Check, spell: (id: number) => string): st
 export function valueText(l: Labels, c: Check, value: number | boolean | null): string {
   const w = l.rotation;
   if (typeof value === "boolean") return value ? w.yes : w.no;
-  if (value === null) return c.kind === "targetHpBelow" || c.kind === "targetInMeleeRange" ? w.noTarget : w.noEnd;
-  if (c.kind === "buffStacksAtLeast" || c.kind === "hotStacksBelow" || c.kind === "membersBelow") return formatNumber(l, value, 0);
+  if (value === null) return c.kind === "targetHpBelow" || c.kind === "targetInMeleeRange" || c.kind === "lifetimeAtLeast" ? w.noTarget : w.noEnd;
+  if (c.kind === "buffStacksAtLeast" || c.kind === "hotStacksBelow" || c.kind === "membersBelow" || c.kind === "energyAtLeast" || c.kind === "energyBelow"
+    || c.kind === "comboAtLeast" || c.kind === "rageAtLeast") return formatNumber(l, value, 0);
   if (c.kind === "manaBelow" || c.kind === "manaAtLeast" || c.kind === "targetHpBelow" || c.kind === "healthBelow" || c.kind === "runicPowerAtLeast") return `${formatNumber(l, value, 1, true)} %`;
   return `${formatNumber(l, value, 1, true)} s`;
 }

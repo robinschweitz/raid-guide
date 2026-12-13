@@ -159,6 +159,8 @@ export class RotationTab {
       // An aura the client lacks (Rune Strike's window) reads as its client spell, usable (rotationWords.ts subjectText).
       if (subject) row.append(this.#select(spells[subject].map((k) => [k, subjectText(l, names[k]!, (id) => e.names.spell(id))] as const), form.subject ?? "", (v) => set({ subject: v })));
       if (FORM[form.kind].compares.length > 1) row.append(this.#select(FORM[form.kind].compares.map((k) => [k, w.compares[k]] as const), form.compare, (v) => set({ compare: v as Compare })));
+      // "after" (13 Dec 2026): the second buff.
+      if (form.compare === "after" && subject) row.append(this.#select(spells[subject].map((k) => [k, subjectText(l, names[k]!, (id) => e.names.spell(id))] as const), form.other ?? "", (v) => set({ other: v })));
       if (takesNumber(form.compare)) {
         const input = document.createElement("input"); input.type = "number"; input.step = form.compare === "stacksAtLeast" || form.compare === "stacksBelow" ? "1" : "0.5";
         input.value = form.value === null || Number.isNaN(form.value) ? "" : String(form.value);

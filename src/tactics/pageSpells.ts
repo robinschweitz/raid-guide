@@ -14,7 +14,7 @@ import { KITS, MELEE_SPECS, ROTATION_SPELLS } from "../engine/character/specs.ts
 import { SCRIPT_CASTS } from "../engine/spells/scripts/casts.ts";
 import { AUTO_ATTACK } from "../engine/spells/melee.ts";
 import { ROTATION_SOURCES } from "../engine/rotations.ts";
-import { isServerOnlySpell, notBuiltOf, providerDebuffSpells, spellInfo } from "../engine/spells/data.ts";
+import { isServerOnlySpell, notBuiltOf, providerDebuffSpells, recordIds, recordOf, spellInfo } from "../engine/spells/data.ts";
 import { CLASS_ROLES } from "../engine/raid.ts";
 import { BLESSING_SPELLS, EXHAUSTION, FOCUS_MAGIC, HEROISM, JUDGEMENT_DEBUFFS } from "../engine/character/providers.ts";
 
@@ -53,9 +53,21 @@ export function rotationSpells(): number[] {
  */
 function meterNames(id: number): boolean {
   if (!isServerOnlySpell(id)) return true;
-  if (spellInfo(id).effects.some((e) => [2, 9, 10, 17, 31, 58, 67, 121, 136].includes(e.effect))) throw new Error(`the script cast ${id} is server-only and damages or heals: the meter has no client name for it`);
+  if (spellInfo(id).effects.some((e) => DAMAGE_OR_HEAL.includes(e.effect))) throw new Error(`the script cast ${id} is server-only and damages or heals: the meter has no client name for it`);
   return false;
 }
+
+/** The effects that damage or heal (SharedDefines.h SpellEffects: school damage, health leech, heal, weapon damage, normalized weapon damage, ...), as meterNames reads them. */
+const DAMAGE_OR_HEAL = [2, 9, 10, 17, 31, 58, 67, 121, 136];
+/** TARGET_UNIT_TARGET_ENEMY (SharedDefines.h Targets 6): a spell at an enemy, whose resist or immunity the meter's miss line names. */
+const UNIT_TARGET_ENEMY = 6;
+/**
+ * Every client spell of the exported records that damages or heals, or lands on an enemy: a proc of a talent, a rune or an item (Razor Frost
+ * 50401, its Frost Vulnerability 51714 missed at an immune target, Wild Quiver's Auto Shot 53254; 13 Dec 2026: the bot rotations' runners),
+ * which the meter can name though no kit or script lists it.
+ */
+export const procSpells = (): number[] => recordIds().filter((id) => !isServerOnlySpell(id)
+  && recordOf(id)!.effects.some((e) => DAMAGE_OR_HEAL.includes(e.effect) || e.target === UNIT_TARGET_ENEMY));
 
 /** What any class and role would bring that S5a does not build (data.ts notBuiltOf): the batch line names them (S5a3 Task 14). */
 export const notBuiltSpells = (): number[] => Object.entries(CLASS_ROLES).flatMap(([cls, roles]) => roles.flatMap((role) => notBuiltOf(`${cls}:${role}`).map((n) => n.spell)));
@@ -74,5 +86,5 @@ export const raidBuffSpells = (): number[] => [...Object.values(BLESSING_SPELLS)
  */
 export function pageSpells(module: BossModule): number[] {
   return [...new Set([...spellsNamed(module), ...Object.values(module.spells), ...DEFENSIVE_SPELLS, ...rotationSpells(), ...notBuiltSpells(), ...raidBuffSpells(),
-    ...providerDebuffSpells()])];
+    ...providerDebuffSpells(), ...procSpells()])];
 }

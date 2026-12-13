@@ -101,6 +101,8 @@ test("a frame carries a unit's power only when it has some (her mana, the Fire M
     else if (u.id === durgur.id) assert.deepEqual([u.power, u.maxPower, u.powerType], [durgur.power, durgur.maxPower, "mana"]);
     else if (u.id === stalorent.id) assert.deepEqual([u.power, u.maxPower, u.powerType], [stalorent.power, stalorent.maxPower, "mana"]);
     else if (u.id === valdris.id) assert.deepEqual([u.power, u.maxPower, u.powerType], [valdris.power, valdris.maxPower, "runicPower"]);
+    // Since 13 Dec 2026 the bot rotations make Ocnan, Stellena, Kalexand and Yegos runners (and their pets): a unit with a power carries it.
+    else if (world.units[u.id]!.power !== undefined) assert.deepEqual([u.power, u.maxPower], [world.units[u.id]!.power, world.units[u.id]!.maxPower], `${u.name}'s power`);
     else assert.ok(!("power" in u) && !("maxPower" in u), `${u.name} carries no power`);
   }
   const boss = world.units.find((u) => u.kind === "boss")!;
