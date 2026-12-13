@@ -57,7 +57,7 @@ import { ATTR, AURA_EFFECTS, carriedItem, hasAttr, isAbsentSpell, isNextMeleeSpe
 import { auraScripts, inScript, provisionHooks, requireScript, takenHooks } from "./hooks.ts";
 import { isImmuneToModelHeal, isImmuneToOutsideHit, isImmuneToPhysical } from "./immunity.ts";
 import { AURA, auraKey, auraProductF, auraSum, heldSum, type CastContext } from "./mods.ts";
-import { KITS, MELEE_SPECS, RAID_CARRY, SPECS } from "../character/specs.ts";
+import { isMeleeSpec, KITS, RAID_CARRY, SPECS } from "../character/specs.ts";
 import { unitRng } from "../rng.ts";
 import { gcdOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState, type Missile } from "./state.ts";
@@ -775,7 +775,7 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     if (player) onCaster |= PROC.KILL;
     // A melee spec's white swings (stage S2a1, procs.ts procMelee): DONE_MELEE_AUTO_ATTACK with the hand's flag on the
     // caster, TAKEN_MELEE_AUTO_ATTACK and TAKEN_DAMAGE on the target.
-    if (MELEE_SPECS.has(`${unit.cls}:${unit.role}`)) {
+    if (isMeleeSpec(unit.cls, unit.role)) {
       onCaster |= PROC.DONE_MELEE_AUTO_ATTACK | PROC.DONE_MAINHAND_ATTACK | (unit.sheet!.offHand ? PROC.DONE_OFFHAND_ATTACK : 0);
       onTarget |= PROC.TAKEN_MELEE_AUTO_ATTACK | PROC.TAKEN_DAMAGE;
     }
@@ -1054,8 +1054,10 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
     // that work reads), so that no closure is made per offer (the engine-speed criterion, 13 Dec 2026); the work runs after the scan.
     let found = false, bAt = 0, bKind = 0, bUnit = 0, bSeq = 0, what = 0, num = 0;
     let on: Unit = null!, onState: CasterState = null!, ref: unknown = null, p: unknown = null;
+    // The step's time: nothing the runner does moves the world's clock (world.ts step).
+    const now = world.time;
     const offer = (at: number, kind: number, unit: number, seq: number): boolean => {
-      if (at > world.time) return false;
+      if (at > now) return false;
       if (found) {
         // Keep the earlier: by time, then kind, then unit id, then the unit's own order.
         if (bAt !== at) { if (bAt < at) return false; }
@@ -1078,17 +1080,17 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
         const unit = world.units[id]!;
         // Each periodic effect on its own timer (AuraEffect::Update SAE l.926–954), effect by effect; no tick past the
         // total ticks unless the aura is permanent (l.935–938: `m_tickNumber + 1 > totalTicks` stops it).
-        const auras = unit.auras;
-        if (unit.alive) for (let seq = 0; seq < auras.length; seq++) {
-          const held = auras[seq]!;
-          if (held.periodic) offerTick(unit, held, held.periodic, seq);
-          if (held.periodicAlso) for (const q of held.periodicAlso) offerTick(unit, held, q, seq);
-        }
         // The runner's auras go at their exact ms, after the last tick of that ms (U l.3780–3790; expireAuras
-        // takes the others at the step's end).
+        // takes the others at the step's end). One pass offers both: a tick and an expiry differ in kind, so their order of offering
+        // decides no tie.
+        const auras = unit.auras, alive = unit.alive;
         for (let seq = 0; seq < auras.length; seq++) {
           const held = auras[seq]!;
-          if (held.since !== undefined && held.until <= world.time && offer(held.until, EXPIRE, unit.id, seq)) { what = W_EXPIRE; on = unit; ref = held; }
+          if (alive) {
+            if (held.periodic) offerTick(unit, held, held.periodic, seq);
+            if (held.periodicAlso) for (const q of held.periodicAlso) offerTick(unit, held, q, seq);
+          }
+          if (held.since !== undefined && held.until <= now && offer(held.until, EXPIRE, unit.id, seq)) { what = W_EXPIRE; on = unit; ref = held; }
         }
         const state = casterState(unit);
         if (!state) {
@@ -1142,7 +1144,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
         if (!casting && unit.alive && offer(state.readyAt, DECISION, unit.id, 0)) { what = W_DECISION; on = unit; onState = state; }
         // The off-GCD ask (Decision timing, head of the file): at a step's time before the decider's next ask, never earlier
         // than the step's own time (the runner's work of this step is past). A cast it starts does not move readyAt earlier.
-        const offAt = Math.max(state.offGcdAt, world.time);
+        const offAt = Math.max(state.offGcdAt, now);
         if (offGcd && !casting && unit.alive && offAt < state.readyAt && offer(offAt, DECISION, unit.id, 1)) { what = W_OFF_GCD; on = unit; onState = state; }
         // The requests, each at its ms, in the order they came. A bot's (requestCast) refused is dropped (a dead unit's: canCast's
         // "dead"); a client's goes through AzerothCore's handlers (spellQueue.ts).

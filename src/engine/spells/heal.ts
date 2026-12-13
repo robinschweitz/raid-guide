@@ -14,7 +14,7 @@ import { forwardAssistThreat, hasSwiftmendState } from "./cast.ts";
 import { removeAuraEntry } from "../combat.ts";
 import { holds } from "./scripts/common.ts";
 import { procPeriodicHeal } from "./procs.ts";
-import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, auraProductF, auraSum, isAffected, OP, type CastContext } from "./mods.ts";
+import { addPct, applyModF, AURA, auraEffectsOf, auraProductF, auraSum, isAffected, OP, type CastContext } from "./mods.ts";
 import { effectValue } from "./damage.ts";
 import { casterState } from "./state.ts";
 
@@ -152,7 +152,7 @@ function hasAnyFlag(id: number, mask: [number, number, number]): boolean {
 export function healingTaken(caster: Unit, victim: Unit, spell: SpellInfo, amount: number, opts: { kind?: "direct" | "dot" } = {}): number {
   const held = auraEffectsOf(victim);
   let mod = f(1);
-  const pcts = auraEffectsOfType(victim, MOD_HEALING_PCT).map((e) => e.amount);
+  const pcts = held.filter((e) => e.aura === MOD_HEALING_PCT).map((e) => e.amount);
   const minval = Math.min(0, ...pcts), maxval = Math.max(0, ...pcts);
   if (minval) mod = addPct(mod, minval);
   if (maxval) mod = addPct(mod, maxval);
@@ -185,7 +185,7 @@ export function modelHealingTaken(victim: Unit, amount: number): number {
   const held = auraEffectsOf(victim);
   const spellBound = held.find((e) => e.aura === MOD_HEALING || e.aura === MOD_HEALING_RECEIVED || e.aura === SCHOOL_HEAL_ABSORB || e.spell === TENACITY);
   if (spellBound) throw new Error(`${victim.name} holds aura ${spellBound.spell} (aura type ${spellBound.aura}), which reads the heal's spell: a model's heal on it is not built`);
-  const pcts = auraEffectsOfType(victim, MOD_HEALING_PCT).map((e) => e.amount);
+  const pcts = held.filter((e) => e.aura === MOD_HEALING_PCT).map((e) => e.amount);
   let mod = f(1);
   const minval = Math.min(0, ...pcts), maxval = Math.max(0, ...pcts);
   if (minval) mod = addPct(mod, minval);

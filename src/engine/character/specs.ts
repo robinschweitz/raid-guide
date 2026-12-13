@@ -388,6 +388,10 @@ export const DRUID_S3A_DATA: readonly number[] = [48441, 48443, 48451, 53251, 50
 // deathknight:melee from S12a1 Task 7 (the lab's white swings for Killing Machine), not S12c1: it changes no fight, as paladin:tank in
 // S6a (only enabled bots swing, bots.ts).
 export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "paladin:tank", "deathknight:melee", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "shaman:melee", "druid:melee", "druid:tank"]);
+/** Whether `cls:role` is in MELEE_SPECS, by class and role without building the key (the bots' and the swing's per-step question). */
+const MELEE_ROLES = new Map<string, Set<string>>();
+for (const spec of MELEE_SPECS) { const [cls, role] = spec.split(":") as [string, string]; MELEE_ROLES.set(cls, (MELEE_ROLES.get(cls) ?? new Set()).add(role)); }
+export const isMeleeSpec = (cls: string | undefined, role: string | undefined): boolean => MELEE_ROLES.get(`${cls}`)?.has(`${role}`) === true;
 
 /**
  * The names a spec's rotation uses (server/rotations/*.json, src/engine/rotation.ts), by KITS key: its casts (each a

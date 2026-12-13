@@ -180,6 +180,8 @@ interface UnitViews {
   passives: PassiveViews; generation: number; auras: readonly Aura[]; spells: readonly number[]; entries: readonly (EntryViews | undefined)[];
   all: readonly AuraEffectView[]; mods: readonly AuraEffectView[]; held: readonly AuraEffectView[];
   allByType: (readonly AuraEffectView[] | undefined)[]; heldByType: (readonly AuraEffectView[] | undefined)[];
+  /** By spell mod op, `mods`' effects of that op (modsOfOp), filled on first read. */
+  modsByOp: (readonly AuraEffectView[] | undefined)[];
   /** By aura type, the indices of the entries whose record has an effect of that type (typedViews), filled on first read. */
   relevant: (readonly number[] | undefined)[];
 }
@@ -203,7 +205,7 @@ function unitViews(unit: Unit): UnitViews {
   const all = Object.freeze([...passives.all, ...own]);
   const mods = Object.freeze([...passives.mods, ...own.filter((e) => isSpellModAura(e.aura))]);
   const views: UnitViews = { passives, generation, auras: [...auras], spells: auras.map((a) => a.spell), entries, all, mods, held: own,
-    allByType: [], heldByType: same ? hit!.heldByType : [], relevant: same ? hit!.relevant : [] };
+    allByType: [], heldByType: same ? hit!.heldByType : [], modsByOp: [], relevant: same ? hit!.relevant : [] };
   unitCache.set(unit, views);
   return views;
 }
@@ -304,16 +306,23 @@ const ownModsOf = (unit: Unit): readonly AuraEffectView[] => (held?.unit === uni
  * other effect), so spellMod over either gives the same.
  */
 export const auraModsOf = ownModsOf;
+const NO_MODS: readonly AuraEffectView[] = Object.freeze([]);
 /**
- * The spell mods a unit's spells take: its spell mod owner's (Unit::GetSpellModOwner U l.12636–12650; Player::ApplySpellMod reads the player's
- * m_spellMods): a player's own; a pet's its owner player's (S8a2 Task 7: Kill Command's 34027 on the hunter raises his wolf's Bite). A pet's
- * own ADD_FLAT/PCT_MODIFIER auras are never mods (AuraEffect::ApplySpellMod SAE l.813–818: a player target only).
+ * The spell mods of one op a unit's spells take: its spell mod owner's (Unit::GetSpellModOwner U l.12636–12650; Player::ApplySpellMod reads the
+ * player's m_spellMods): a player's own; a pet's its owner player's (S8a2 Task 7: Kill Command's 34027 on the hunter raises his wolf's Bite). A
+ * pet's own ADD_FLAT/PCT_MODIFIER auras are never mods (AuraEffect::ApplySpellMod SAE l.813–818: a player target only). Those of the op only,
+ * in their order, kept with the views (the engine-speed criterion, 13 Dec 2026: a sheet holds dozens of talent mods and each cast asks several
+ * ops): spellMod passes over an effect of another op before it changes anything, so it gives the same.
  */
-const spellModsOf = (unit: Unit): readonly AuraEffectView[] => {
-  if (unit.kind !== "pet") return ownModsOf(unit);
-  const owner = registeredOwner(unit);
-  return owner.kind === "player" ? ownModsOf(owner) : [];
-};
+function spellModsOfOp(unit: Unit, op: number): readonly AuraEffectView[] {
+  let owner = unit;
+  if (unit.kind === "pet") {
+    owner = registeredOwner(unit);
+    if (owner.kind !== "player") return NO_MODS;
+  }
+  const views = held?.unit === owner ? held.views : typedViews(owner, MOD_TYPES);
+  return views.modsByOp[op] ??= Object.freeze(views.mods.filter((e) => e.misc === op));
+}
 
 /**
  * A held aura effect's amount (AuraEffect::GetAmount): the one the runner computed at apply and at each reapply
@@ -453,7 +462,7 @@ export function applyModF(unit: Unit, spell: SpellInfo, op: number, base: number
   if (op !== OP.DURATION && hasAttr(spell, ATTR.IGNORE_CASTER_MODIFIERS)) return Math.fround(base);
   // Player::IsAffectedBySpellmod (P l.10027–10029): no +duration for an infinite spell.
   if (op === OP.DURATION && spell.cast.duration === -1) return Math.fround(base);
-  return spellMod(spell, op, Math.fround(base), spellModsOf(unit), Math.fround, ctx);
+  return spellMod(spell, op, Math.fround(base), spellModsOfOp(unit, op), Math.fround, ctx);
 }
 
 /**

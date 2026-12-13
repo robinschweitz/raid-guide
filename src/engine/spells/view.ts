@@ -106,6 +106,12 @@ function passiveBuffs(auras: readonly number[]): readonly HeldView[] {
   return views;
 }
 
+/** The ms left of each running end at `at` (a cooldown's, a GCD category's), by id. */
+function left(ends: Readonly<Record<number, number>>, at: number): Record<number, number> {
+  const out: Record<number, number> = {};
+  for (const id in ends) { const end = ends[id]!; if (end > at) out[Number(id)] = end - at; }
+  return out;
+}
 function casterPart(unit: Unit, state: NonNullable<ReturnType<typeof casterState>>, at: number): CasterPart {
   // The held auras, then the sheet's passive ones not held (each spell once). When no held spell is a passive one, every passive one follows.
   const buffs: HeldView[] = [];
@@ -118,13 +124,8 @@ function casterPart(unit: Unit, state: NonNullable<ReturnType<typeof casterState
       for (const b of passives) if (!listed.has(b.spell)) buffs.push(b);
     }
   }
-  const left = (ends: Record<number, number>): Record<number, number> => {
-    const out: Record<number, number> = {};
-    for (const id in ends) { const end = ends[id]!; if (end > at) out[Number(id)] = end - at; }
-    return out;
-  };
   return {
-    at, unit: unit.id, hp: (unit.hp / unit.maxHp) * 100, buffs, cooldowns: left(state.cooldowns), gcd: left(state.gcd),
+    at, unit: unit.id, hp: (unit.hp / unit.maxHp) * 100, buffs, cooldowns: left(state.cooldowns, at), gcd: left(state.gcd, at),
     mana: state.powerType === POWER.MANA ? unit.power ?? 0 : 0, maxMana: state.powerType === POWER.MANA ? unit.maxPower ?? 0 : 0,
     runicPower: state.powerType === POWER.RUNIC_POWER ? unit.power ?? 0 : 0, maxRunicPower: state.powerType === POWER.RUNIC_POWER ? unit.maxPower ?? 0 : 0,
     ...(state.powerType === POWER.RAGE ? { rage: unit.power ?? 0, maxRage: unit.maxPower ?? 0 } : {}),

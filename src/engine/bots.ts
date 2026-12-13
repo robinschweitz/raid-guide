@@ -33,7 +33,7 @@ import { AURA, MODELLED_CONTROL, addPct, heldAmount, holdsControl } from "./spel
 import { setAim } from "./casters.ts";
 import { overThreat } from "./threatHold.ts";
 import { canCast, requestCast } from "./spells/runner.ts";
-import { FORM_RECASTS, INTERRUPT, KITS, MELEE_SPECS } from "./character/specs.ts";
+import { FORM_RECASTS, INTERRUPT, isMeleeSpec, KITS } from "./character/specs.ts";
 import { charmStep, formsTaken } from "./charmAi.ts";
 import { startAttack, stopAttack } from "./spells/swing.ts";
 import { healTarget } from "./healTarget.ts";
@@ -606,10 +606,14 @@ export const bots: System = (world) => {
     // A boss immune to taunts is swapped by threat: the rule's tanks both play for threat (threatFactor
     // below) and the main tank is whoever he attacks.
     if (b.tauntImmune && b.target !== null && world.units[b.target]?.role === "tank") run.mainTank = b.target;
-    if (bot.role === "tank" && b.alive && !ignoresTaunt(world, bot, b) && world.time >= ((bot.ai.tauntReady as number | undefined) ?? 0)) {
+    // Whether the boss ignores the taunt is asked once a rule of the bot's slots would taunt (it reads only the world, so asking it later
+    // changes nothing; the engine-speed criterion, 13 Dec 2026).
+    if (bot.role === "tank" && b.alive && world.time >= ((bot.ai.tauntReady as number | undefined) ?? 0)) {
       const holder = b.target === null ? undefined : world.units[b.target];
+      let ignored: boolean | undefined;
       for (const { rule, def } of rulesOf(world, module)) {
         if (def.rule !== "taunt-at-stacks" || !rule.slots.includes(run.slotOf[bot.id] ?? "") || !holder || holder.id === bot.id || holder.role !== "tank") continue;
+        if (ignored ??= ignoresTaunt(world, bot, b)) break;
         const aura = module.spells[def.aura];
         if (aura === undefined) throw new Error(`boss module "${module.id}" has no spell "${def.aura}"`);
         const held = stacksOf(holder, aura);
@@ -672,7 +676,7 @@ export const bots: System = (world) => {
     // (U l.7269–7300).
     if (spells) {
       setAim(bot, target.alive ? { target: target.id } : { hold: "target" });
-      if (MELEE_SPECS.has(`${bot.cls}:${bot.role}`)) {
+      if (isMeleeSpec(bot.cls, bot.role)) {
         if (!target.alive) stopAttack(bot);
         else if (spells.melee.target !== target.id) startAttack(bot, target.id, world.time);
       }

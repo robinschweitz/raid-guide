@@ -128,26 +128,27 @@ export const reachMask = (p: Provision): number => p.effects.reduce((m, e) => m 
 /** Every aura effect of the spell's record (a bit mask): what its owner holds of it. */
 const ownPassives = (unit: Unit): number[] => (unit.sheet?.auras ?? []).filter((id) => !unit.received?.some((r) => r.spell === id));
 /**
- * Whether an offered aura cannot stack with one of the unit's own passives (canStackWith, a pure function of the spells, whether the casters are
- * the same and the area flag), kept per own passive list: the sheet's auras and the received set it is made from (the engine-speed criterion,
- * 13 Dec 2026: asked for every offer at every resolution, a fortieth of a scenario's time).
+ * Whether an offered aura cannot stack with one of the unit's own passives (the sheet's auras not received): canStackWith is a pure function of
+ * the spells, whether the casters are the same and the area flag, so the sheet's auras that refuse an offer are kept per sheet aura list and
+ * offer (the engine-speed criterion, 13 Dec 2026: asked for every offer at every resolution, a fortieth of a scenario's time); the offer
+ * clashes when one of them is not received.
  */
-const passiveClashes = new WeakMap<readonly number[], { received: Unit["received"]; own: readonly number[]; clash: Map<string, boolean> }>();
+const passiveClashes = new WeakMap<readonly number[], Map<string, readonly number[]>>();
 function ownPassivesOf(unit: Unit): { own: readonly number[]; clashes: (p: Offer["provision"]) => boolean } {
   const auras = unit.sheet?.auras ?? NO_AURAS;
   let memo = passiveClashes.get(auras);
-  if (!memo || memo.received !== unit.received) passiveClashes.set(auras, (memo = { received: unit.received, own: ownPassives(unit), clash: new Map() }));
-  const { own, clash } = memo;
+  if (!memo) passiveClashes.set(auras, (memo = new Map()));
+  const clash = memo;
   return {
-    own,
+    own: ownPassives(unit),
     clashes: (p) => {
       const key = `${p.spell}:${p.owner === unit.id ? 1 : 0}:${p.kind === "area" ? 1 : 0}`;
-      let hit = clash.get(key);
-      if (hit === undefined) {
+      let refusing = clash.get(key);
+      if (refusing === undefined) {
         const next = { spell: p.spell, caster: p.owner, area: p.kind === "area" };
-        clash.set(key, (hit = own.some((s) => !canStackWith(next, { spell: s, caster: unit.id, area: false }))));
+        clash.set(key, (refusing = auras.filter((s) => !canStackWith(next, { spell: s, caster: unit.id, area: false }))));
       }
-      return hit;
+      return refusing.some((s) => !unit.received?.some((r) => r.spell === s));
     },
   };
 }

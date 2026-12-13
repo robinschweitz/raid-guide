@@ -7,7 +7,7 @@
 // which ES modules bind before any of the files runs.
 
 import type { Aura, Unit, World } from "../types.ts";
-import { MELEE_SPECS } from "../character/specs.ts";
+import { isMeleeSpec as meleeSpec } from "../character/specs.ts";
 import { ATTR, AURA_EFFECTS, hasAttr, recordOf, spellInfo, type SpellInfo } from "./data.ts";
 import { auraEffectsOf, hasteFactor, heldAmount, holdsControl, isAffected, type CastContext } from "./mods.ts";
 import { auraHooks } from "./hooks.ts";
@@ -58,7 +58,7 @@ export function initMelee(unit: Unit, at: number): MeleeState {
   return { target: null, main: at, off: unit.sheet?.offHand ? at : null, resume: at, offResume: at, next: null, ranged: at };
 }
 
-const isMeleeSpec = (unit: Unit): boolean => MELEE_SPECS.has(`${unit.cls}:${unit.role}`);
+const isMeleeSpec = (unit: Unit): boolean => meleeSpec(unit.cls, unit.role);
 /**
  * Whether the runner keeps the unit's melee timers: a melee spec's, and a pet's (S8a2 Task 4: its BASE_ATTACK timer, the white swing of
  * UnitAI::DoMeleeAttackIfReady, UnitAI.cpp l.41–70).

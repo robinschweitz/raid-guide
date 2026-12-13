@@ -29,7 +29,7 @@ import { casterState } from "./spells/state.ts";
 import { readingAuras } from "./spells/mods.ts";
 import { isAreaSpell } from "./spells/cast.ts";
 import { overThreat } from "./threatHold.ts";
-import { cureTarget, groupHealth, healProfileOf, healTarget, poolHealth, poolOfUnit, shieldTarget } from "./healTarget.ts";
+import { cureOrder, type CureOrder, cureTargetIn, groupHealth, healProfileOf, healTarget, poolHealth, poolOfUnit, shieldTarget } from "./healTarget.ts";
 import { SPECS } from "./character/specs.ts";
 import { petOf, summonPet } from "./pet.ts";
 import { petDecider } from "./petAI.ts";
@@ -119,19 +119,26 @@ export function rotationDecision(world: World, unit: Unit, rotation: ResolvedRot
   // is its cooldown, then the GCD (not casting and alive: the runner asks only then). The same answers, at a fraction of the cost.
   const held = duringGcd ? gcdHeld(unit, rotation.spells, at) : null;
   if (held && !rotation.entries.some((e) => !e.off && !held.has(e.spell))) return { decision: null };
+  // During the GCD the off-GCD probe (decideFor: `intentOnly`) asks only the entries that may give an intent: not off, not held by the GCD, and
+  // not on their cooldown (planCast refuses a spell whose cooldown runs at the ask's time, after only the checks that throw for a spell or target
+  // the runner does not build). With none it has no intent: the decision of no entry, without a view.
+  const probe = held && mode.intentOnly ? probeEntries(unit, rotation, held, mode.askAt ?? at) : null;
+  if (probe?.length === 0) return { decision: { entry: null, intent: null, above: [] } };
   // One view per entry target, and per cure type and shield option (S7c1): `cure:<dispel type>`, `shield:<all|noTanks>`.
   const keyOf = (kind: EntryTarget, entry?: ResolvedEntry): string =>
     kind === "cure" ? `cure:${entry!.cureType}` : kind === "shield" ? `shield:${entry?.noTanks ? "noTanks" : "all"}` : kind;
+  // The members to cure in their order, read once for every cure type of the decision (the world does not change while it decides).
+  let cures: CureOrder | undefined;
   const targetOf = (kind: EntryTarget, entry?: ResolvedEntry): number | null =>
     kind === "aim" ? aimed?.id ?? null
       : kind === "self" ? unit.id
         : kind === "mainTank" ? world.run?.mainTank ?? null
-          : kind === "cure" ? cureTarget(world, unit, entry!.cureType!)?.id ?? null
+          : kind === "cure" ? cureTargetIn(world, unit, cures ??= cureOrder(world, unit), entry!.cureType!)?.id ?? null
             : kind === "shield" ? shieldTarget(world, unit, { noTanks: entry?.noTanks === true })?.id ?? null
               : healTarget(world, unit)?.id ?? null;
   const areas = areaSpells(rotation.spells);
   // The pool's health for the count condition, once per decision and only for a rotation that reads it.
-  const poolHp = rotation.entries.some((e) => e.when.some((c) => c.kind === "membersBelow" && !c.group)) ? poolHealth(world, unit) : undefined;
+  const poolHp = readsPool(rotation.entries) ? poolHealth(world, unit) : undefined;
   // One view per entry target, built when an entry first reads it (a view changes nothing in the world, view.ts), with the
   // castability of that target's own spells. A rotation without targets reads one view, the aim's, as before S3c1.
   const views = new Map<string, CasterView>();
@@ -159,9 +166,9 @@ export function rotationDecision(world: World, unit: Unit, rotation: ResolvedRot
   // criterion with Khaonan's views).
   return { decision: readingAuras(unit, () => {
     const profile = rotation.profiled ? healProfileOf(poolOfUnit(world, unit)) : undefined;
-    if (held && mode.intentOnly) {
-      const probe = decide(viewOf, { ...rotation, entries: rotation.entries.filter((e) => !e.off && !held.has(e.spell)) }, profile);
-      if (!probe.intent) return probe;
+    if (probe) {
+      const decision = decide(viewOf, { ...rotation, entries: probe }, profile);
+      if (!decision.intent) return decision;
     }
     return decide(viewOf, rotation, profile);
   }) };
@@ -193,6 +200,19 @@ function decideFor(world: World, unit: Unit, at: number, duringGcd: boolean): Re
   if (!decision) return null;
   if (!duringGcd || decision.intent) note(world, unit, at, decision);
   return decision.intent;
+}
+
+function probeEntries(unit: Unit, rotation: ResolvedRotation, held: ReadonlySet<number>, at: number): ResolvedEntry[] {
+  const cooldowns = casterState(unit)!.cooldowns;
+  return rotation.entries.filter((e) => !e.off && !held.has(e.spell) && !((cooldowns[e.spell] ?? 0) > at));
+}
+
+/** Whether a rotation's entries read the pool's health (a membersBelow without `group`), kept per entry list. */
+const READS_POOL = new WeakMap<readonly ResolvedEntry[], boolean>();
+function readsPool(entries: readonly ResolvedEntry[]): boolean {
+  let reads = READS_POOL.get(entries);
+  if (reads === undefined) READS_POOL.set(entries, (reads = entries.some((e) => e.when.some((c) => c.kind === "membersBelow" && !c.group))));
+  return reads;
 }
 
 /** A rotation's area spells (cast.ts isAreaSpell), kept per spell list. */
