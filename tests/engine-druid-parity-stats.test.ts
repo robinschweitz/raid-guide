@@ -82,7 +82,7 @@ const OMEN = 16864, REVITALIZE = 48545;
  * listed auras are proc candidates, so the event's one draw is theirs.
  */
 function probeWorld(sheet: Sheet, auras: number[]): { w: World; d: Unit; t: Unit } {
-  const w = createWorld({ seed: 1, difficulty: "10n" });
+  const w = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const s = { ...sheet, auras };
   const d = addUnit(w, { kind: "player", name: "D", cls: "druid", role: "healer", pos: { x: 0, y: 0 }, maxHp: s.maxHealth, sheet: s });
   enableCaster(d, 0);

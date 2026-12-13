@@ -31,7 +31,7 @@ test("auraCount of a boss module's aura without a cast record: its stacks; stack
 
 function durgur() {
   const book = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;
-  const { world } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: book, controlled: "ot", controlledClass: "paladin" });
+  const { world } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: book, controlled: "ot", controlledClass: "paladin" });
   return { world, me: inWorld(world).find((u) => u.ai.controlled)! };
 }
 

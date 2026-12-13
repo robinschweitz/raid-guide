@@ -7,7 +7,7 @@ import { receivedInput, setReceived } from "../src/engine/character/received.ts"
 import { enableCaster } from "../src/engine/spells/runner.ts";
 
 const player = (cls: string, role: "tank" | "healer" | "ranged" | "melee", race: number) => {
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const sheet = sheetOf(receivedInput({ cls, role, race, icc: false }, []));
   const unit = addUnit(world, { kind: "player", name: "P", role, cls, level: 80, pos: { x: 0, y: 0 }, maxHp: sheet.maxHealth, sheet });
   unit.hp = unit.maxHp;
@@ -88,7 +88,7 @@ test("a received spell with a proc entry on a runner unit is not built: an error
 });
 
 test("a received buff on a unit without a sheet is an error", () => {
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const unit = addUnit(world, { kind: "player", name: "Q", role: "ranged", cls: "mage", level: 80, pos: { x: 0, y: 0 }, maxHp: 1000 });
   assert.throws(() => setReceived(world, unit, [{ spell: 48162, from: null }], 0), /sheet/);
 });
@@ -100,7 +100,7 @@ import type { Playbook } from "../src/engine/playbook.ts";
 
 test("S5a3: every player's received set is its composition's: one blessing each from Durgur (PB's planner); Gift of the Wild from Yegos (Khaonan's is the fixed share, last)", () => {
   const playbook = JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
-  const { world } = buildScenario({ playbook, start: "pull", difficulty: "10n", seed: 1 });
+  const { world } = buildScenario({ profile: "azerothcore", playbook, start: "pull", difficulty: "10n", seed: 1 });
   const players = world.units.filter((x) => x.kind === "player");
   assert.equal(players.length, 10);
   const durgur = players.find((u) => u.name === "Durgur")!, yegos = players.find((u) => u.name === "Yegos")!;

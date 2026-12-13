@@ -8,7 +8,7 @@ import { eventsOf } from "../src/engine/stream.ts";
 import { mageSheet } from "./spell-helpers.ts";
 
 function lab(decide: Decider) {
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   world.boss = "marrowgar";
   const sheet = mageSheet();
   const mage = addUnit(world, { kind: "player", name: "Mage", cls: "mage", role: "ranged", pos: { x: 0, y: 0 }, maxHp: sheet.maxHealth, sheet });

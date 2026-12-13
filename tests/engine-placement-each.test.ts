@@ -8,7 +8,7 @@ test("mode each: every member of a slot stands on its own spot, in member order;
   const book = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;
   const spots: [number, number][] = [[-520, 2200], [-520, 2222]];
   book.phases.find((p) => p.id === "countdown")!.places["ranged"] = { mode: "each", spots };
-  const r = simulate({ playbook: book, seed: 1, start: "pull", difficulty: "10n", seconds: 2 });
+  const r = simulate({ profile: "azerothcore", playbook: book, seed: 1, start: "pull", difficulty: "10n", seconds: 2 });
   const frame = r.frames.find((f) => f.stage === "countdown")!;
   const ranged = frame.units.filter((u) => u.slot === "ranged").sort((a, b) => a.id - b.id);
   assert.equal(ranged.length, 3);

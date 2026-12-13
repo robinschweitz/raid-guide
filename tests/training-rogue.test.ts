@@ -13,7 +13,7 @@ import { comboPointsOf } from "../src/engine/spells/combo.ts";
 function rogue() {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Schatten", cls: "rogue", role: "melee" }];
-  const { world, systems } = buildScenario({ seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "melee", controlledClass: "rogue" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "melee", controlledClass: "rogue" });
   const me = world.units.find(u => u.ai.controlled)!;
   me.target = 0;
   const dummy = world.units[0]!;

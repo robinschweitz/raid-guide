@@ -264,7 +264,7 @@ export class PriView {
     this.player = capture.player;
     this.serverAt = serverTimes(capture);
     for (const p of capture.packets) this.#runOfSeq.set(p.seq, p.run);
-    this.world = createWorld({ seed: 1, difficulty: "10n" });
+    this.world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
     this.world.boss = "dummy";
     const sheet = this.#sheetFor(capture.buffs);
     const me = capture.members.find((m) => m.guid === capture.player);

@@ -2,6 +2,8 @@
 // summary for comparison with AzerothCore runs (docs/NIGHT-REPORT.md).
 //   node tools/sim.ts --start pull --seed 7 --seconds 120 [--difficulty 10h] [--out run.jsonl] [--trace]
 //   node tools/sim.ts --batch 20 --start storm --seconds 40
+//   [--profile rising-gods]: Rising Gods' values where its logs differ (World.profile); without it AzerothCore's, the tool's
+//     purpose being the comparison with AzerothCore runs
 //   node tools/sim.ts --dps --playbook server/playbooks/saurfang.json --seconds 600 [--seeds 1,7,42] [--no-casters]:
 //     kill times and damage per second by player and spell, from the pull to the boss's death, and each player's damage
 //     taken per second from creatures, by spell (0: the white swing)
@@ -27,6 +29,8 @@ for (let i = 2; i < process.argv.length; i++) {
 const start = (args.get("start") ?? "pull") as Start;
 const seconds = Number(args.get("seconds") ?? 120);
 const difficulty = (args.get("difficulty") ?? "10n") as World["difficulty"];
+const profile = (args.get("profile") ?? "azerothcore") as World["profile"];
+if (profile !== "azerothcore" && profile !== "rising-gods") throw new Error(`--profile ${profile}: azerothcore or rising-gods`);
 const playbook = JSON.parse(readFileSync(args.get("playbook") ?? "server/playbooks/marrowgar.json", "utf8"));
 const batch = Number(args.get("batch") ?? 0);
 
@@ -35,7 +39,7 @@ interface Run { seed: number; ms: number; checks: { id: string; value: CheckValu
 // The checks are the boss module's (BossModule.checks), printed in this tool's own short form.
 function summarise(seed: number): Run {
   const t0 = performance.now();
-  const { summary: s } = simulate({ playbook, seed, start, difficulty, seconds, every: 500 });
+  const { summary: s } = simulate({ profile, playbook, seed, start, difficulty, seconds, every: 500 });
   const ms = performance.now() - t0;
   const zero = s.engaged ?? 0;
   return { seed, ms, checks: s.checks, bossOff: s.bossOff, deaths: s.deaths, stages: s.stages.map((e) => `${e.stage}@${((e.t - zero) / 1000).toFixed(1)}`), bossHp: s.bossHp };
@@ -61,7 +65,7 @@ if (batch > 0) {
   const loaded = file ? loadRotation(JSON.parse(readFileSync(file, "utf8"))) : null;
   const rotations = loaded ? { ...ROTATIONS, [loaded.spec]: loaded } : null;
   for (const seed of (args.get("seeds") ?? "1,7,42").split(",").map(Number)) {
-    const r = simulate({ playbook, seed, start, difficulty, seconds, toEnd: true, every: 1000, ...(args.has("no-casters") ? { casters: false } : {}), ...(rotations ? { rotations } : {}) });
+    const r = simulate({ profile, playbook, seed, start, difficulty, seconds, toEnd: true, every: 1000, ...(args.has("no-casters") ? { casters: false } : {}), ...(rotations ? { rotations } : {}) });
     const first = r.frames[0]!.units;
     const kindOf = new Map(first.map((u) => [u.id, u.kind]));
     const bossId = first.find((u) => u.kind === "boss")!.id;
@@ -97,7 +101,7 @@ if (batch > 0) {
   }
 } else {
   const seed = Number(args.get("seed") ?? 1);
-  const { world, systems } = buildScenario({ seed, start, difficulty, playbook });
+  const { world, systems } = buildScenario({ profile, seed, start, difficulty, playbook });
   const t0 = performance.now();
   run(world, seconds * 1000, systems);
   const ms = performance.now() - t0;

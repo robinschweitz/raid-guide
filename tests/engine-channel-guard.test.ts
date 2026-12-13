@@ -83,9 +83,9 @@ test("no channel: every kind moves, no event", () => {
   assert.equal(eventsOf(l.world.events, "channelWait").length, 0);
 });
 
-test("bots.ts: Stalorent off her spot during Hymn of Hope walks back only after the channel (Marrowgar 10N, seed 1)", () => {
+test("bots.ts: Stalorent off her spot during Hymn of Hope walks back only after the channel (Marrowgar 10N, seed 2)", () => {
   const book = JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8"));
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: book });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 2, start: "pull", difficulty: "10n", playbook: book });
   run(world, 30_000, systems);
   const priest = world.units.find((u) => u.name === "Stalorent")!;
   assert.ok(priest.alive && world.run!.orders[priest.id], "in the fight with an order");

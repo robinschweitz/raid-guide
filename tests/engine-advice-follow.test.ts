@@ -32,7 +32,7 @@ const rotationCasts = (world: World, unit: number, spells: readonly number[], n:
 
 /** The bot in the spec's slot on the dummy, alone in its run (no human). */
 function botRun(spec: string, until = LENGTH) {
-  const bot = buildScenario({ seed: SEED, start: "pull", difficulty: "10n", playbook: dummyBook });
+  const bot = buildScenario({ profile: "azerothcore", seed: SEED, start: "pull", difficulty: "10n", playbook: dummyBook });
   const unit = inWorld(bot.world).find((u) => `${u.cls}:${u.role}` === spec)!;
   run(bot.world, until, bot.systems);
   return { ...bot, unit };
@@ -46,7 +46,7 @@ interface Seen { t: number; locked: boolean; now: string | null; next: string | 
  * at the end of each step before his press (the world as the coach left it), for the asks of the cause test.
  */
 function humanRun(slot: string, spec: string, at?: (world: World, t: number) => void) {
-  const human = buildScenario({ seed: SEED, start: "pull", difficulty: "10n", playbook: dummyBook, controlled: slot });
+  const human = buildScenario({ profile: "azerothcore", seed: SEED, start: "pull", difficulty: "10n", playbook: dummyBook, controlled: slot });
   const me = inWorld(human.world).find((u) => u.ai.controlled)!;
   const dummy = human.world.units.find((u) => u.kind === "boss")!;
   const bar = barOf(spec);

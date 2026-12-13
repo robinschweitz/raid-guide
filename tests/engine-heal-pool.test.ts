@@ -35,13 +35,13 @@ test("a pool on a slot that is not a healer slot, or a malformed one, is the pla
   assert.throws(() => checkHealPools(b), /not a healer slot/);
   const c = book();
   c.slots.find((s) => s.id === "healers")!.healPool = [] as HealPoolMember[];
-  assert.throws(() => buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: c }), /empty/);
+  assert.throws(() => buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: c }), /empty/);
 });
 
 test("the members: mainTank is the run's main tank, tanks every tank, group:N the raid subgroup (Unit.group, five per group)", () => {
   const b = book();
   b.slots.find((s) => s.id === "healers")!.healPool = ["mainTank", "group:2"];
-  const { world } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: b, casters: false });
+  const { world } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: b, casters: false });
   const players = inWorld(world).filter((u) => u.kind === "player");
   const khaonan = players.find((u) => u.name === "Khaonan")!;
   const pool = poolOfUnit(world, khaonan);

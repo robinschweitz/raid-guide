@@ -10,7 +10,7 @@ import { mageSheet } from "./spell-helpers.ts";
 
 // A Fire Mage's Fireball on the Blood Death Knight (Frost Presence 48263: MOD_DAMAGE_PERCENT_TAKEN −8, misc 127).
 function setup() {
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   world.boss = "marrowgar";
   const mage = addUnit(world, { kind: "player", name: "Mage", cls: "mage", role: "ranged", pos: { x: 0, y: 0 }, sheet: mageSheet() });
   const sheet = sheetOf({ cls: "deathknight", role: "tank", race: 1, icc: false });

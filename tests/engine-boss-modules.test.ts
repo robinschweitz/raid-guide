@@ -45,7 +45,7 @@ test("every phase of a stored playbook names an engine trigger or one of its bos
 });
 
 test("Marrowgar's zones are his burning Coldflame patches (3 yd), his pursuit the storm charge", () => {
-  const { world, systems } = buildScenario({ seed: 7, start: "storm", difficulty: "10n", playbook: goldenPlaybook() });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, start: "storm", difficulty: "10n", playbook: goldenPlaybook() });
   const module = bossOf("marrowgar");
   let zone: Zone | undefined, pursuit: Pursuit | undefined;
   while (world.time < 30000 && !(zone && pursuit)) {
@@ -81,7 +81,7 @@ test("a run's start: the engine's pull or one of the boss's, with its countdown;
   assert.deepEqual(startOf(module, "storm"), { id: "storm", label: { spell: 69076 }, countdown: 3000, holds: "storm-soon" });
   assert.deepEqual(startOf(module, "spikes"), { id: "spikes", label: { spell: 69057 }, countdown: 3000 });
   assert.throws(() => startOf(module, "nowhere"), /boss module "marrowgar" has no start "nowhere"/);
-  assert.throws(() => buildScenario({ seed: 1, start: "nowhere", difficulty: "10n", playbook: goldenPlaybook() }), /no start "nowhere"/);
+  assert.throws(() => buildScenario({ profile: "azerothcore", seed: 1, start: "nowhere", difficulty: "10n", playbook: goldenPlaybook() }), /no start "nowhere"/);
 });
 
 test("Marrowgar's room and cap", () => {

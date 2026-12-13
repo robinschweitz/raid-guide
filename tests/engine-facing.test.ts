@@ -9,7 +9,7 @@ const book = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) 
 test("a bot standing still faces what it attacks (mod-playerbots AttackAction.cpp l.193–194: SetFacingTo the target)", () => {
   // The owner (22 Nov 2026): the off tank stood with his back to Saurfang. Bots kept the way they last
   // walked. At 60 s of seed 7 no beast lives: everyone who fights hits him.
-  const r = simulate({ playbook: book, seed: 7, start: "pull", difficulty: "10n", seconds: 80, every: 250 });
+  const r = simulate({ profile: "azerothcore", playbook: book, seed: 7, start: "pull", difficulty: "10n", seconds: 80, every: 250 });
   const frame = r.frames.find((f) => f.t >= r.summary.engaged! + 60000)!;
   assert.ok(!frame.units.some((u) => u.kind === "beast" && u.alive), "no beast alive then");
   const boss = frame.units.find((u) => u.kind === "boss")!;

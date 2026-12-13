@@ -41,7 +41,7 @@ test("a melee hit takes one charge; 32 hits remove it, and her armour falls by 2
 });
 
 test("enableCaster without the world, for a spec with held self buffs: an error", () => {
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const sheet = sheetOf({ cls: "priest", role: "healer", race: HUMAN, icc: false, enhancements: false });
   const priest = addUnit(world, { kind: "player", name: "Stalorent", cls: "priest", role: "healer", pos: { x: 0, y: 0 }, facing: 0, maxHp: sheet.maxHealth, sheet, group: 0 });
   assert.throws(() => enableCaster(priest), /held self buffs need the world/);

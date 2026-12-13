@@ -18,7 +18,7 @@ const book = (threatHold?: ThreatHold): Playbook => ({ boss: "marrowgar", middle
 
 /** Marrowgar's room in miniature: the boss, a main tank, an off tank, a mage; the boss attacks the main tank. */
 function raid(threatHold?: ThreatHold): { world: World; boss: Unit; mt: Unit; ot: Unit; mage: Unit; spike: Unit } {
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   world.boss = "marrowgar";
   world.playbook = book(threatHold);
   const boss = addUnit(world, { kind: "boss", name: "Marrowgar", pos: { x: 0, y: 0 }, maxHp: 1e7 });

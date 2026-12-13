@@ -8,7 +8,7 @@ import { dummy as dummyModule } from "../src/engine/bosses/dummy/index.ts";
 
 test("the Blood DK's full premade enables: every reachable spell, proc and script of its kit and sheet is built", () => {
   for (const icc of [false, true]) {
-    const world = createWorld({ seed: 1, difficulty: "10n" });
+    const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
     world.boss = "dummy";
     const sheet = sheetOf({ cls: "deathknight", role: "tank", race: 1, icc });
     const dk = addUnit(world, { kind: "player", name: "Valdris", cls: "deathknight", role: "tank", pos: { x: 0, y: 0 }, maxHp: sheet.maxHealth, sheet });

@@ -25,7 +25,7 @@ const f = Math.fround;
 
 test("the Protection Paladin's full premade enables: every reachable spell, proc and script of its kit and sheet is built", () => {
   for (const icc of [false, true]) {
-    const world = createWorld({ seed: 1, difficulty: "10n" });
+    const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
     world.boss = "dummy";
     const sheet = sheetOf({ cls: "paladin", role: "tank", race: DWARF, icc });
     const pal = addUnit(world, { kind: "player", name: "Durgur", cls: "paladin", role: "tank", pos: { x: 0, y: 0 }, maxHp: sheet.maxHealth, sheet });

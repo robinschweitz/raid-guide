@@ -65,7 +65,7 @@ const DIRECT = new Set<number>([SPELL.healingTouch, SPELL.regrowth, SPELL.nouris
 const HOTS = new Set<number>([SPELL.rejuvenation, SPELL.regrowth, SPELL.lifebloom, SPELL.wildGrowth, LOGGED.t10Rejuvenation]);
 /** The rolls' ranges: the engine's effect value (damage.ts effectValue: base points + 1 … + DieSides, with the spell mods) at its lowest and highest draw. */
 function rangeOf(sheet: ReturnType<DruidView["sheetAt"]>, id: number): [number, number] {
-  const w = createWorld({ seed: 1, difficulty: "10n" });
+  const w = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const d = addUnit(w, { kind: "player", name: "D", cls: "druid", role: "healer", pos: { x: 0, y: 0 }, maxHp: sheet.maxHealth, sheet });
   const spell = spellInfo(id), e = spell.effects.find((x) => x.effect === 10)!;
   return [effectValue(d, spell, e, scripted([0]), { spell: id, applied: [] }), effectValue(d, spell, e, scripted([0.999999]), { spell: id, applied: [] })];
@@ -308,7 +308,7 @@ for (const [name, load] of CAPTURES) {
 test("(j) the engine's premade holds Tree of Life's passive 5420: −20 % on the HoTs (the server character lacks it, finding 1)", () => {
   const costs = (without: number[]) => {
     const sheet = sheetOf({ cls: "druid", role: "healer", race: 4, icc: false, enhancements: false, buffs: SHEET_BUFFS, without });
-    const w = createWorld({ seed: 1, difficulty: "10n" });
+    const w = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
     const d = addUnit(w, { kind: "player", name: "D", cls: "druid", role: "healer", pos: { x: 0, y: 0 }, maxHp: sheet.maxHealth, sheet });
     enableCaster(d);
     return [SPELL.rejuvenation, SPELL.regrowth, SPELL.lifebloom, SPELL.wildGrowth, SPELL.healingTouch].map((id) => powerCostOf(d, spellInfo(id), { spell: id, applied: [] }));

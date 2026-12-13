@@ -353,7 +353,7 @@ for (const c of CASES) {
 function passedAt(b: Before, k: number, t: number): number {
   const r = b.runes[k]!;
   const grace = graceOf({ combatStart: b.combatStart } as World, r, t);
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   world.time = b.at;
   const runes: RuneState = { lastUsed: 0, runes: b.runes.map((x, j) => ({ ...x, readyAt: j === k ? b.at + baseCooldown(b.dk, x, grace) : -Infinity })) };
   emitRuneList(world, b.dk, runes, spellInfo(SPELL.heartStrike), 1 << k, b.at);
@@ -451,7 +451,7 @@ test("(g) no rune spell was refused in either capture; every refusal of the NPC 
   assert.ok(npcSwings.length > 300 && npcSwings.every((p) => p.d.target === NPC.player), "the NPC's victim is Valdris");
   assert.equal(NPC.units[0]!.entry, NPC_ENTRY);
   // The engine refuses the same way: its taunt (threat.ts taunt) adds nothing when the caster is the victim already.
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   world.boss = "dummy";
   const sheet = DUMMY_CASE.view.sheet;
   const me = addUnit(world, { kind: "player", name: "Valdris", cls: "deathknight", role: "tank", pos: { x: 0, y: 0 }, facing: 0, maxHp: sheet.maxHealth, sheet });

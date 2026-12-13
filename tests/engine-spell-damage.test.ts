@@ -12,7 +12,7 @@ const f = Math.fround;
 const base = { pos: { x: 0, y: 0 }, facing: 0, combatReach: 1.5, runSpeed: 7, hp: 1000000, maxHp: 1000000, alive: true, target: null, move: { kind: "none" as const }, threat: [], auras: [], cast: null, swingAt: 0, ai: {} };
 const mage = (): Unit => ({ ...base, id: 0, kind: "player", name: "M", cls: "mage", role: "ranged", level: 80, sheet: sheetOf({ cls: "mage", role: "ranged", race: 7, icc: false, enhancements: false }) });
 /** The damage done reads a world only for the victim's creature type (MOD_DAMAGE_DONE_VERSUS), which no aura of the mage has. */
-const WORLD = createWorld({ seed: 1, difficulty: "10n" });
+const WORLD = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
 const boss = (): Unit => ({ ...base, id: 1, kind: "boss", name: "Dummy", level: 83 });
 /** Fireball with changed fields, as a spell the data does not have. */
 const fireballWith = (id: number, cast: Partial<SpellInfo["cast"]>, attributes?: number): SpellInfo => {

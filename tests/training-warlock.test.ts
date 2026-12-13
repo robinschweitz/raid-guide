@@ -11,7 +11,7 @@ import { kill } from "../src/engine/combat.ts";
 test("Stellena's damage spells, Haunt's return heal and Life Tap through the player's bar", () => {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Stellena", cls: "warlock", role: "ranged" }];
-  const { world, systems } = buildScenario({ seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "warlock" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "warlock" });
   const me = world.units.find(u => u.ai.controlled)!;
   me.target = 0;
   const bar = barOf("warlock:ranged");
@@ -33,7 +33,7 @@ test("Drain Soul channels on the raid boss and its damage rises at the execute t
   function damage(fraction: number) {
     const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
     playbook.raid = [{ name: "Stellena", cls: "warlock", role: "ranged" }];
-    const { world, systems } = buildScenario({ seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "warlock" });
+    const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "warlock" });
     const me = world.units.find(u => u.ai.controlled)!;
     me.target = 0;
     world.units[0]!.hp = Math.trunc(world.units[0]!.maxHp * fraction);
@@ -49,7 +49,7 @@ test("Drain Soul channels on the raid boss and its damage rises at the execute t
 test("Seed detonates once after damage, hitting a nearby add but not a distant one", () => {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Stellena", cls: "warlock", role: "ranged" }];
-  const { world, systems } = buildScenario({ seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "warlock" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "warlock" });
   const boss = world.units[0]!, me = world.units.find(u => u.ai.controlled)!;
   const extra = (x: number) => addUnit(world, { kind: "boss", name: `Dummy ${x}`, level: 80, pos: { x: boss.pos.x + x, y: boss.pos.y }, maxHp: 1e6 });
   const near = extra(4), far = extra(30);
@@ -66,7 +66,7 @@ test("Seed detonates once after damage, hitting a nearby add but not a distant o
 test("the three raid curses replace one another; Shadow Ward absorbs shadow and Soulshatter halves existing threat", () => {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Stellena", cls: "warlock", role: "ranged" }];
-  const { world, systems } = buildScenario({ seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "warlock" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "warlock" });
   const me = world.units.find(u => u.ai.controlled)!, boss = world.units[0]!;
   me.target = boss.id;
   const bar = barOf("warlock:ranged");
@@ -90,7 +90,7 @@ test("the three raid curses replace one another; Shadow Ward absorbs shadow and 
 test("Soul Shards, Healthstone and Soulstone through the bar: reagents, item limits, use and cooldowns", () => {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Stellena", cls: "warlock", role: "ranged" }];
-  const { world, systems } = buildScenario({ seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "warlock" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "warlock" });
   const me = world.units.find(u => u.ai.controlled)!;
   const bar = barOf("warlock:ranged");
   // The client's own refusals and the server's (castFailed's named result, else the HUD's word for the reason).
@@ -139,7 +139,7 @@ test("Soul Shards, Healthstone and Soulstone through the bar: reagents, item lim
 test("Fel Armor heals 2 % of maximum health a tick while hurt", () => {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Stellena", cls: "warlock", role: "ranged" }];
-  const { world, systems } = buildScenario({ seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "warlock" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "warlock" });
   const me = world.units.find(u => u.ai.controlled)!;
   me.hp = Math.trunc(me.maxHp / 2);
   run(world, 11000, systems);
@@ -151,7 +151,7 @@ test("Fel Armor heals 2 % of maximum health a tick while hurt", () => {
 test("Soulstone Resurrection: a death under 47883 keeps Use Soulstone 47882; the death dialog's button brings the warlock back with 5300 health and 4300 mana (P l.12980, SE l.5090–5131)", () => {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Stellena", cls: "warlock", role: "ranged" }];
-  const { world, systems } = buildScenario({ seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "warlock" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "warlock" });
   const me = world.units.find(u => u.ai.controlled)!;
   const bar = barOf("warlock:ranged");
   me.target = me.id;
@@ -182,7 +182,7 @@ test("Soulstone Resurrection: a death under 47883 keeps Use Soulstone 47882; the
 test("Demonic Circle: the summon leaves the circle at the warlock's place; within 40 yd the teleport may be cast and brings her back; beyond it is refused (WARL l.883–955)", () => {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Stellena", cls: "warlock", role: "ranged" }];
-  const { world, systems } = buildScenario({ seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "warlock" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "warlock" });
   const me = world.units.find(u => u.ai.controlled)!;
   const bar = barOf("warlock:ranged");
   const press = (id: number) => {
@@ -221,7 +221,7 @@ test("the Felhunter: summoned with the warlock, its sheet from pet_levelstats 41
   const { buttonStates } = await import("../src/training/actionBar.ts");
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Stellena", cls: "warlock", role: "ranged" }];
-  const { world, systems } = buildScenario({ seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "warlock" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "warlock" });
   const me = world.units.find(u => u.ai.controlled)!, boss = world.units[0]!;
   const pet = world.units[me.pet!]!;
   assert.equal(pet.kind, "pet");

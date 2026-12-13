@@ -12,7 +12,7 @@ import { castSpeedOf } from "../src/engine/spells/damage.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 
 const golden = () => JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
-const built = () => buildScenario({ playbook: golden(), start: "pull", difficulty: "10n", seed: 1 });
+const built = () => buildScenario({ profile: "azerothcore", playbook: golden(), start: "pull", difficulty: "10n", seed: 1 });
 const spellsOf = (u: { received?: { spell: number }[] }) => (u.received ?? []).map((r) => r.spell);
 const named = (world: ReturnType<typeof built>["world"], name: string) => world.units.find((u) => u.name === name)!;
 
@@ -40,7 +40,7 @@ test("each change of a received set is a `received` event: unit, spell, provider
 test("a raid with a shaman runs; each provision S5a does not build is a `notBuilt` event at the build [Fable]", () => {
   const book = golden();
   book.raid = [...(book.raid ?? DEFAULT_RAID).slice(0, 9), { name: "Thrall", cls: "shaman", role: "melee" }];
-  const { world, systems } = buildScenario({ playbook: book, start: "pull", difficulty: "10n", seed: 1 });
+  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book, start: "pull", difficulty: "10n", seed: 1 });
   const thrall = named(world, "Thrall");
   assert.ok(eventsOf(world.events, "notBuilt").some((e) => e.unit === thrall.id && e.why.startsWith("a totem")));
   assert.doesNotThrow(() => run(world, 2000, systems));
@@ -149,8 +149,8 @@ import { simulate } from "../src/engine/recording.ts";
 test("a run's summary names what its raid would bring that S5a does not build; the default raid's has no such field", () => {
   const book = golden();
   book.raid = [...(book.raid ?? DEFAULT_RAID).slice(0, 9), { name: "Thrall", cls: "shaman", role: "melee" }];
-  const shaman = simulate({ playbook: book, seed: 1, start: "pull", difficulty: "10n", seconds: 2 }).summary;
+  const shaman = simulate({ profile: "azerothcore", playbook: book, seed: 1, start: "pull", difficulty: "10n", seconds: 2 }).summary;
   assert.ok(shaman.notBuilt!.length > 0 && shaman.notBuilt!.every((m) => m.unit === "Thrall" && m.why.startsWith("a totem")));
-  const plain = simulate({ playbook: golden(), seed: 1, start: "pull", difficulty: "10n", seconds: 2 }).summary;
+  const plain = simulate({ profile: "azerothcore", playbook: golden(), seed: 1, start: "pull", difficulty: "10n", seconds: 2 }).summary;
   assert.equal("notBuilt" in plain, false);
 });

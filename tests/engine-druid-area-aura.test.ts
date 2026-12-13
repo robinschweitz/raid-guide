@@ -25,7 +25,7 @@ test("Tree of Life's 34123: the raid within 100 yd holds it from the first map (
 });
 
 test("S5a3: Abomination's Might is Valdris's owned raid aura, Devotion Aura Durgur's, Tree of Life Khaonan's: in the others' received sets, from their owner", () => {
-  const { world, systems } = buildScenario({ playbook: goldenPlaybook(), start: "pull", difficulty: "10n", seed: 1 });
+  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: goldenPlaybook(), start: "pull", difficulty: "10n", seed: 1 });
   run(world, 600, systems);
   const named = (n: string) => world.units.find((u) => u.name === n)!;
   const valdris = named("Valdris"), durgur = named("Durgur"), khaonan = named("Khaonan"), mage = named("Almaamanar");
@@ -70,7 +70,7 @@ test("a model heal on a model unit under the runner Tree aura: × 1.06 (the mode
 });
 
 test("raid subgroups: five per group in the raid's order (scenario.ts); IsInPartyWith is the same subgroup", () => {
-  const { world } = buildScenario({ playbook: goldenPlaybook(), start: "pull", difficulty: "10n", seed: 1 });
+  const { world } = buildScenario({ profile: "azerothcore", playbook: goldenPlaybook(), start: "pull", difficulty: "10n", seed: 1 });
   const players = world.units.filter((u) => u.kind === "player");
   assert.deepEqual(players.map((u) => u.group), [1, 1, 1, 1, 1, 2, 2, 2, 2, 2]);
   assert.ok(isInPartyWith(players[0]!, players[4]!) && !isInPartyWith(players[4]!, players[5]!));

@@ -23,7 +23,7 @@ export function dkSheet(keep?: readonly number[]): Sheet {
 }
 
 export function dkLab(decide: Decider = () => null, opts: { seed?: number; distance?: number; enable?: boolean; keep?: readonly number[] } = {}) {
-  const world = createWorld({ seed: opts.seed ?? 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: opts.seed ?? 1, difficulty: "10n" });
   world.boss = "dummy";
   const sheet = dkSheet(opts.keep);
   const dk = addUnit(world, { kind: "player", name: "Valdris", cls: "deathknight", role: "tank", pos: { x: 0, y: 0 }, facing: 0, maxHp: sheet.maxHealth, sheet });

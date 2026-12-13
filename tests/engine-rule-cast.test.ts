@@ -15,7 +15,7 @@ const KEYS: RuleKeys = { spent: "divineSacrifice", asked: "divineSacrificeAsked"
 
 function fight(difficulty: World["difficulty"] = "10n") {
   const playbook = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty, playbook });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty, playbook });
   while (world.combatStart === null) step(world, systems);
   const by = (name: string) => inWorld(world).find((u) => u.name === name)!;
   const boss = inWorld(world).find((u) => u.kind === "boss")!;

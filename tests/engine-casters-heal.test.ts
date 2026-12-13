@@ -22,7 +22,7 @@ const rotations = { ...ROTATIONS, "druid:healer": healer };
 const book = (): Playbook => JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
 
 function scene() {
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: book(), rotations });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: book(), rotations });
   const by = (name: string) => inWorld(world).find((u) => u.name === name)!;
   return { world, systems, by, khaonan: by("Khaonan") };
 }
@@ -46,7 +46,7 @@ test("a heal entry casts at the chooser's pick", () => {
 test("a cure entry casts at the member to cure (Deathwhisper's Curse of Torpor 71237 on Stellena)", () => {
   const curer = loadRotation({ spec: "druid:healer", source: SOURCE, entries: [{ id: "decurse", cast: "removeCurse", target: "cure" }, { id: "nourish", cast: "nourish", target: "heal" }] });
   const dw = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
-  const { world } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: dw, rotations: { ...ROTATIONS, "druid:healer": curer } });
+  const { world } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: dw, rotations: { ...ROTATIONS, "druid:healer": curer } });
   const khaonan = inWorld(world).find((u) => u.name === "Khaonan")!, stellena = inWorld(world).find((u) => u.name === "Stellena")!;
   stellena.pos = { ...khaonan.pos };
   addAura(world, stellena, 71237, 15000, boss(world)!);

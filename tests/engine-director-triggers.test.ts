@@ -18,14 +18,14 @@ function withPhase(id: string, when: string, before: string | null): Playbook {
 }
 
 test("after-storm holds for 10 s once Bone Storm leaves him (10N storm start, seed 7)", () => {
-  const r = simulate({ playbook: withPhase("after", "after-storm", "normal"), start: "storm", difficulty: "10n", seed: 7, seconds: 60 });
+  const r = simulate({ profile: "azerothcore", playbook: withPhase("after", "after-storm", "normal"), start: "storm", difficulty: "10n", seed: 7, seconds: 60 });
   const off = r.events.find((e) => e.e === "aura" && e.unit === 0 && e.spell === 69076 && !e.on);
   assert.equal(off?.t, 31100);
   assert.deepEqual(r.summary.stages.slice(-2), [{ stage: "after", t: 31450 }, { stage: "normal", t: 41450 }]);
 });
 
 test("spikes holds while a Bone Spike stands (10N spikes start, seed 7)", () => {
-  const r = simulate({ playbook: withPhase("spike-up", "spikes", null), start: "spikes", difficulty: "10n", seed: 7, seconds: 40 });
+  const r = simulate({ profile: "azerothcore", playbook: withPhase("spike-up", "spikes", null), start: "spikes", difficulty: "10n", seed: 7, seconds: 40 });
   // Each Bone Spike's life (its spawn to its death) is a spike-up stage, entered and left within the
   // director's half-second (its 250 ms tick and the two ticks a new stage needs).
   const kinds = new Map<number, string>();

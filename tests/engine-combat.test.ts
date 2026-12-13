@@ -4,7 +4,7 @@ import { createWorld, addUnit, run } from "../src/engine/world.ts";
 import { addThreat, victim, dealDamage, addAura, hasAura, expireAuras, heal, addStack, stacksOf, removeAura } from "../src/engine/combat.ts";
 
 test("the boss's victim is the highest threat among the living; damage kills at 0 and emits death", () => {
-  const w = createWorld({ seed: 1, difficulty: "10n" });
+  const w = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const boss = addUnit(w, { kind: "boss", name: "B", level: 83, pos: { x: 0, y: 0 }, combatReach: 20.25, maxHp: 1000 });
   const a = addUnit(w, { kind: "player", name: "A", pos: { x: 5, y: 0 }, maxHp: 100 });
   const b = addUnit(w, { kind: "player", name: "B2", pos: { x: 6, y: 0 }, maxHp: 100 });
@@ -20,7 +20,7 @@ test("the boss's victim is the highest threat among the living; damage kills at 
 });
 
 test("healing stops at full health; auras run out with an aura-off event", () => {
-  const w = createWorld({ seed: 1, difficulty: "10n" });
+  const w = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const a = addUnit(w, { kind: "player", name: "A", pos: { x: 0, y: 0 }, maxHp: 100, hp: 90 });
   heal(w, a, a, 0, 50);
   assert.equal(a.hp, 100);
@@ -32,7 +32,7 @@ test("healing stops at full health; auras run out with an aura-off event", () =>
 });
 
 test("an aura's stacks and its threat factor: −20 % per stack of Touch of Insignificance, at most 5", () => {
-  const w = createWorld({ seed: 1, difficulty: "10n" });
+  const w = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const boss = addUnit(w, { kind: "boss", name: "B", pos: { x: 0, y: 0 } });
   const tank = addUnit(w, { kind: "player", name: "T", pos: { x: 1, y: 0 } });
   addThreat(boss, tank, 100);

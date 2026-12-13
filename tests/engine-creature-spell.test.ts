@@ -122,7 +122,7 @@ test("Necrotic Strike 70659 (DAMAGE_CLASS_NONE, WEAPON_PERCENT_DAMAGE): always h
 
 test("Deathwhisper's fanatics: Necrotic Strike's aura only on a target its strike reached (boss_lady_deathwhisper.cpp l.736: the spell alone)", () => {
   const playbook = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
-  const r = simulate({ playbook, seed: 1, start: "pull", difficulty: "10n", seconds: 150 });
+  const r = simulate({ profile: "azerothcore", playbook, seed: 1, start: "pull", difficulty: "10n", seconds: 150 });
   const NECROTIC_STRIKE = 70659;
   const auras = eventsOf(r.events, "aura").filter((e) => e.spell === NECROTIC_STRIKE && e.on);
   const struck = new Set(eventsOf(r.events, "damage").filter((e) => e.spell === NECROTIC_STRIKE).map((e) => `${e.t}:${e.unit}`));

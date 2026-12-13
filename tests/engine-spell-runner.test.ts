@@ -11,7 +11,7 @@ import { mageSheet, PROC_AURAS } from "./spell-helpers.ts";
 import type { World } from "../src/engine/types.ts";
 
 function setup(decide: Decider, seed = 1, without: readonly number[] = []) {
-  const world = createWorld({ seed, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed, difficulty: "10n" });
   // A boss module for the dummy's unit definition (isAttackable); S1d's target dummy brings its own module.
   world.boss = "marrowgar";
   // The premade's full sheet; a test that isolates one rule leaves procs off and says why.
@@ -200,7 +200,7 @@ test("enableCaster checks the whole kit: an effect the runner does not build is 
   const unbuilt: EffectData = { ...record.effects[0]!, i: record.effects.length, effect: 77, aura: 0 };
   record.effects.push(unbuilt);
   try {
-    const world = createWorld({ seed: 1, difficulty: "10n" });
+    const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
     const sheet = sheetOf({ cls: "mage", role: "ranged", race: 7, icc: false, enhancements: false });
     const mage = addUnit(world, { kind: "player", name: "Mage", cls: "mage", role: "ranged", pos: { x: 0, y: 0 }, maxHp: sheet.maxHealth, sheet });
     assert.throws(() => enableCaster(mage), /spell 55362 effect \d+: effect 77 aura 0 is not built in the runner/);
@@ -211,7 +211,7 @@ test("enableCaster checks the whole kit: an effect the runner does not build is 
 });
 
 test("enableCaster refuses a unit whose class and role have no kit", () => {
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   // Every spec of SPECS has one since the bear (11 Dec 2026): a class in a role it cannot play, a warrior healer, has none.
   const sheet = sheetOf({ cls: "warrior", role: "tank", race: 1, icc: false, enhancements: false });
   const warrior = addUnit(world, { kind: "player", name: "Warrior", cls: "warrior", role: "healer", pos: { x: 0, y: 0 }, maxHp: sheet.maxHealth, sheet });

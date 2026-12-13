@@ -22,7 +22,7 @@ const PI = 10060, PS = 33206;
 function saurfang(rules: Partial<Mechanic>[] = [], opts: Partial<ScenarioOptions> = {}) {
   const playbook = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;
   playbook.mechanics = [...(playbook.mechanics ?? []), ...rules.map((r, i) => ({ id: `rule-${i}`, kind: "power-infusion", slots: ["healers"], ...r }) as Mechanic)];
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook, rotations, ...opts });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook, rotations, ...opts });
   const by = (name: string): Unit => inWorld(world).find((u) => u.name === name)!;
   const st = by("Stalorent");
   const boss = inWorld(world).find((u) => u.kind === "boss")!;

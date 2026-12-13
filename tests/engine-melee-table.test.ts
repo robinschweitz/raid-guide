@@ -35,7 +35,7 @@ function legacy(world: World, attacker: Unit, victim: Unit): string {
 }
 
 test("the boss's rollMelee through meleeOutcome equals the old table, roll for roll (attackers of level 80–83)", () => {
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const victims = (["deathknight:tank", "paladin:tank", "mage:ranged", "druid:healer"] as const).map((key) => {
     const [cls, role] = key.split(":") as [string, "tank" | "ranged" | "healer"];
     return addUnit(world, { kind: "player", name: key, cls, role, pos: { x: 0, y: 0 }, sheet: sheetOf({ cls, role, race: cls === "druid" ? 4 : 1, icc: true }) });

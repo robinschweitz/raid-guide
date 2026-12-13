@@ -6,7 +6,7 @@ import { chase, movement } from "../src/engine/movement.ts";
 import { createWorld, addUnit, run } from "../src/engine/world.ts";
 
 function pair(gap: number) {
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const a = addUnit(world, { kind: "player", name: "A", level: 80, pos: { x: 0, y: 0 }, combatReach: 1.5, runSpeed: 7 });
   const b = addUnit(world, { kind: "player", name: "B", level: 80, pos: { x: gap, y: 0 }, combatReach: 1.5, runSpeed: 7 });
   return { world, a, b };

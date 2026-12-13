@@ -315,7 +315,7 @@ test("every key the priest's HUD can show is in GlobalStrings.lua in both locale
 });
 
 test("buttonStates over her bar with the boss selected: 18 states (the Fel Healthstone last); Binding Heal usable and not far; Penance far beyond 30 yd only", () => {
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: SAURFANG, controlled: "healers", controlledClass: "priest" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: SAURFANG, controlled: "healers", controlledClass: "priest" });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   const boss = world.units.find((u) => u.kind === "boss")!;
   run(world, 25000, systems);

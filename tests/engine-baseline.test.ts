@@ -11,9 +11,9 @@ import type { Playbook } from "../src/engine/playbook.ts";
 const book = (name: string) => JSON.parse(readFileSync(`server/playbooks/${name}.json`, "utf8")) as Playbook;
 
 function requestFor(playbook: Playbook, slot: string, cls?: string): BaselineRequest {
-  const human = buildScenario({ seed: 7, start: "pull", difficulty: "10n", playbook, controlled: slot, ...(cls ? { controlledClass: cls } : {}) });
+  const human = buildScenario({ profile: "azerothcore", seed: 7, start: "pull", difficulty: "10n", playbook, controlled: slot, ...(cls ? { controlledClass: cls } : {}) });
   const me = inWorld(human.world).find((u) => u.ai.controlled)!;
-  return { locale: "deDE", playbook, seed: 7, start: "pull", difficulty: "10n", unit: me.id, name: me.name, span: { from: 10000, to: 40000 } };
+  return { locale: "deDE", playbook, seed: 7, start: "pull", difficulty: "10n", profile: "azerothcore", unit: me.id, name: me.name, span: { from: 10000, to: 40000 } };
 }
 
 test("the bot baseline on the dummy: Valdris as a bot, his damage and diseases; deterministic and cloneable", () => {

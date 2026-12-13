@@ -35,7 +35,7 @@ test("the walk passes beside a patch on its line, or straight through a line wit
 });
 
 test("no bot hovers at a patch's edge: its walk does not turn back and forth (10N storm start)", () => {
-  const r = simulate({ playbook, seed: 3, start: "storm", difficulty: "10n", seconds: 45 });
+  const r = simulate({ profile: "azerothcore", playbook, seed: 3, start: "storm", difficulty: "10n", seconds: 45 });
   const recent = new Map<number, { t: number; to: { x: number; y: number } }[]>();
   let flips = 0;
   for (const e of r.events) {
@@ -50,10 +50,11 @@ test("no bot hovers at a patch's edge: its walk does not turn back and forth (10
 test("the far-spike rule: the ranged go to a spike they cannot hit from the stack, kill it, and go back (10H pull)", () => {
   const without = { ...structuredClone(playbook), mechanics: [] };
   let deathsWith = 0, deathsWithout = 0, longest = 0, ruled = 0;
-  for (let seed = 1; seed <= 6; seed++) {
-    const a = simulate({ playbook, seed, start: "pull", difficulty: "10h", seconds: 90 });
+  // Twelve seeds: a far spike is a matter of the draws (12 Dec 2026, Marrowgar's weapon roll: seeds 1–6 got none that mattered).
+  for (let seed = 1; seed <= 12; seed++) {
+    const a = simulate({ profile: "azerothcore", playbook, seed, start: "pull", difficulty: "10h", seconds: 90 });
     deathsWith += a.summary.deaths.length;
-    deathsWithout += simulate({ playbook: without, seed, start: "pull", difficulty: "10h", seconds: 90 }).summary.deaths.length;
+    deathsWithout += simulate({ profile: "azerothcore", playbook: without, seed, start: "pull", difficulty: "10h", seconds: 90 }).summary.deaths.length;
     const born = new Map<number, number>();
     for (const e of a.events) {
       if (e.e === "spawn" && e.kind === "spike") born.set(e.unit, e.t);
@@ -67,12 +68,12 @@ test("the far-spike rule: the ranged go to a spike they cannot hit from the stac
 });
 
 test("bots put threat on any attackable unit they hit, not only the boss (10H pull: the spikes)", () => {
-  const r = simulate({ playbook, seed: 1, start: "pull", difficulty: "10h", seconds: 60 });
+  const r = simulate({ profile: "azerothcore", playbook, seed: 1, start: "pull", difficulty: "10h", seconds: 60 });
   const spikes = new Set(eventsOf(r.events, "spawn").filter((e) => e.kind === "spike").map((e) => e.unit));
   const hits = eventsOf(r.events, "damage").filter((e) => spikes.has(e.unit));
   assert.ok(hits.length > 0, "the spikes are hit");
   // The recording keeps no threat lists: run the same world and read a spike's.
-  const { world, systems } = buildScenario({ playbook, seed: 1, start: "pull", difficulty: "10h" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", playbook, seed: 1, start: "pull", difficulty: "10h" });
   let seen = false;
   for (let t = 0; t < 60000 && !seen; t += world.step) {
     step(world, systems);
@@ -84,7 +85,7 @@ test("bots put threat on any attackable unit they hit, not only the boss (10H pu
 test("the playbook's kill order wins over the module's: only its slots hit the units it names (10H pull)", () => {
   // Only the ranged slot on spikes: the melee, the hunters and the baits hit him instead.
   const rangedOnly = { ...structuredClone(playbook), targets: [{ unit: "spike", slots: ["ranged"] }] };
-  const r = simulate({ playbook: rangedOnly, seed: 1, start: "pull", difficulty: "10h", seconds: 60 });
+  const r = simulate({ profile: "azerothcore", playbook: rangedOnly, seed: 1, start: "pull", difficulty: "10h", seconds: 60 });
   const spikes = new Set(eventsOf(r.events, "spawn").filter((e) => e.kind === "spike").map((e) => e.unit));
   const slotOf = new Map(r.frames[0]!.units.map((u) => [u.id, u.slot]));
   // A splash is no choice of target: the Fire Mage's Living Bomb explodes at the boss (55362, 10 yd around him) and can catch a

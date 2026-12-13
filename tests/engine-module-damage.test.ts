@@ -83,7 +83,7 @@ test("a model unit keeps combat.ts takenModifier (no runner state, no change)", 
 
 test("a model's landed hit raises the victim's TAKEN_MELEE_AUTO_ATTACK procs: Molten Armor 43046 casts 43044 at the attacker", () => {
   // spell_mage_molten_armor's CheckProc (spell_mage.cpp l.164–168): a melee auto attack always procs; 43044 is its fire damage.
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   world.boss = "dummy";
   const sheet = sheetOf({ cls: "mage", role: "ranged", race: 1, icc: false, enhancements: false });
   const mage = addUnit(world, { kind: "player", name: "Mage", cls: "mage", role: "ranged", pos: { x: 0, y: 0 }, facing: 0, maxHp: sheet.maxHealth, sheet });

@@ -38,7 +38,7 @@ const seed = Number(args.get("seed") ?? 7), seconds = Number(args.get("seconds")
 const start = (args.get("start") ?? "pull") as Start, difficulty = (args.get("difficulty") ?? "10n") as World["difficulty"];
 const follow = args.has("follow");
 
-const { world, systems } = buildScenario({ seed, start, difficulty, playbook, controlled: slot, ...(cls ? { controlledClass: cls } : {}) });
+const { world, systems } = buildScenario({ profile: "rising-gods", seed, start, difficulty, playbook, controlled: slot, ...(cls ? { controlledClass: cls } : {}) });
 const me = inWorld(world).find((u) => u.ai.controlled);
 if (!me) throw new Error(`the slot ${slot} holds no human`);
 const advisor = advisorOf(me);
@@ -78,7 +78,7 @@ const span = attemptSpan(world.events, world.run!.countdownEnd, world.time);
 const review = reviewOf(world.events, { unit: me.id, spec, rotation: advisor.rotation, span, mainTank: world.run!.mainTank });
 const t0 = performance.now();
 // The tool prints in English (its spell names are the engine's, from characters.json): the request's locale is enGB, never unset.
-const bot = botBaseline({ locale: "enGB", playbook, seed, start, difficulty, unit: me.id, name: me.name, span });
+const bot = botBaseline({ locale: "enGB", playbook, seed, start, difficulty, profile: world.profile, unit: me.id, name: me.name, span });
 const botMs = performance.now() - t0;
 
 const name = (id: number) => `${spellInfo(id).name} (${id})`;

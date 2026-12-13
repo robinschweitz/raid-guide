@@ -12,6 +12,36 @@ import { appliedEffects, hasteFactor, heldAmount } from "./spells/mods.ts";
 import { handlerApplied } from "./spells/stacking.ts";
 import { auraHooks, castHooks } from "./spells/hooks.ts";
 import { casterState } from "./spells/state.ts";
+import { range, type Rng } from "./rng.ts";
+
+/**
+ * A creature's melee weapon, as AzerothCore figures it: creature_classlevelstats' damage (the level's and expansion's
+ * damage_base) and attack power, creature_template's DamageModifier, BaseAttackTime and BaseVariance.
+ */
+export interface CreatureWeapon {
+  readonly base: number;
+  readonly attackPower: number;
+  readonly damageModifier: number;
+  readonly attackTime: number;
+  readonly variance?: number;
+}
+
+/**
+ * One swing's bounds before armour: Creature::SelectLevel sets the weapon to damage_base … 1.5 × it (Creature.cpp
+ * l.1553–1556); Creature::UpdateDamagePhysical (StatSystem.cpp l.1163–1172) adds attack power / 14 × BaseVariance and
+ * multiplies by DamageModifier and GetAPMultiplier, the attack time in seconds; in floats, then truncated for urand
+ * (Unit::CalculateDamage, Unit.cpp l.3245).
+ */
+export function weaponBounds(weapon: CreatureWeapon): [number, number] {
+  const ap = (weapon.attackPower / 14) * (weapon.variance ?? 1), mult = (weapon.damageModifier * weapon.attackTime) / 1000;
+  return [Math.trunc(Math.fround((weapon.base + ap) * mult)), Math.trunc(Math.fround((weapon.base * 1.5 + ap) * mult))];
+}
+
+/** One roll of a creature's weapon damage before armour (weaponBounds). */
+export function rollWeapon(rng: Rng, weapon: CreatureWeapon): number {
+  const [low, high] = weaponBounds(weapon);
+  return range(rng, low, high);
+}
 
 /**
  * A cast with a cast time (SMSG_SPELL_START): the unit casts until `ms` have passed; false when it cannot begin.
@@ -177,6 +207,27 @@ export function updateVictim(world: World, unit: Unit, passive: boolean): number
 
 /** SPELL_AURA_MOD_MELEE_HASTE 138, MOD_MELEE_RANGED_HASTE 192, MELEE_SLOW 193, 252 (HandleModCombatSpeedPct) (SAD). */
 const MELEE_HASTE = 138, MELEE_RANGED_HASTE = 192, MELEE_SLOW = 193, COMBAT_SPEED_252 = 252;
+const MOD_ATTACK_POWER = 99, MOD_ATTACK_POWER_PCT = 166;
+
+/**
+ * A creature's melee attack power with its held auras, from creature_classlevelstats' `base`: each applied MOD_ATTACK_POWER effect adds
+ * its amount to UNIT_MOD_ATTACK_POWER's TOTAL_VALUE (HandleAuraModAttackPower SAE l.4922–4930); Creature::UpdateAttackPowerAndDamage
+ * (SS l.1084–1105) keeps base and mods apart, and GetTotalAttackPowerValue (U l.11981–11990, no victim for the weapon: SS l.1163) sums
+ * them, 0 when below. The raid's AP debuffs are one at a time (group 1062, rule 4: auras.ts removeNoStackAuras). MOD_ATTACK_POWER_PCT
+ * on a creature (the multiplier) is not built (an error).
+ */
+export function creatureAttackPower(unit: Unit, base: number): number {
+  let mods = 0;
+  for (const aura of unit.auras) {
+    const record = recordOf(aura.spell);
+    if (!record) continue;
+    for (const e of appliedEffects(unit, aura, record)) {
+      if (e.aura === MOD_ATTACK_POWER_PCT) throw new Error(`${unit.name} holds aura ${aura.spell} (MOD_ATTACK_POWER_PCT): a creature's attack power multiplier is not built`);
+      if (e.aura === MOD_ATTACK_POWER) mods += heldAmount(aura, e);
+    }
+  }
+  return Math.max(0, base + mods);
+}
 
 /**
  * A creature's swing time and GetAttackTime from its base attack time with its held haste and slow auras (S5a4): each applied effect,

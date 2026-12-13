@@ -36,7 +36,7 @@ export function mirrored(sheet: Sheet): Sheet {
 export const scripted = (value: number, n = 64): Rng => ({ s: 0, script: Array<number>(n).fill(value) });
 
 export function frostLab(decide: Decider = () => null, opts: { seed?: number; distance?: number; enable?: boolean; keep?: readonly number[]; sheet?: Sheet } = {}) {
-  const world = createWorld({ seed: opts.seed ?? 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: opts.seed ?? 1, difficulty: "10n" });
   world.boss = "dummy";
   const sheet = opts.sheet ?? frostSheet(opts.keep ?? []);
   const dk = addUnit(world, { kind: "player", name: "Kalexand", cls: "deathknight", role: "melee", pos: { x: 0, y: 0 }, facing: 0, maxHp: sheet.maxHealth, sheet });

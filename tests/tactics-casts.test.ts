@@ -33,7 +33,7 @@ test("an instant shows a short while after its go; his melee swing (Bone Slice) 
 });
 
 test("a recorded run shows his Bone Storm cast before the storm", () => {
-  const r = simulate({ playbook: JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook, start: "storm", difficulty: "10n", seed: 7, seconds: 20 });
+  const r = simulate({ profile: "azerothcore", playbook: JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook, start: "storm", difficulty: "10n", seed: 7, seconds: 20 });
   const cast = r.events.find((e) => e.e === "cast" && e.spell === S.boneStorm)!;
   const shown = castsAt(r.events, cast.t + 1500, (u) => u === r.frames[0]!.units[0]!.id, bossOf("marrowgar").show.swings);
   assert.equal(shown.length, 1);
@@ -45,7 +45,7 @@ test("every spell a cast bar shows in a run is one of his module's casts (its na
   const playbook = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
   for (const difficulty of ["10n", "10h", "25h"] as const) {
     for (const start of ["pull", "storm"] as const) {
-      const r = simulate({ playbook, start, difficulty, seed: 3, seconds: 90 });
+      const r = simulate({ profile: "azerothcore", playbook, start, difficulty, seed: 3, seconds: 90 });
       const bossId = r.frames[0]!.units.find((u) => u.kind === "boss")!.id;
       for (const ev of r.events) {
         if (ev.e !== "cast" && ev.e !== "spell") continue;

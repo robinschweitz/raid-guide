@@ -46,7 +46,7 @@ test("it loads: every name a kit spell or an aura, the source Wowhead's guide (2
 function fight(bossId: string, difficulty: World["difficulty"] = "10n", seed = 1, edit?: (b: Playbook) => void) {
   const playbook = JSON.parse(readFileSync(`server/playbooks/${bossId}.json`, "utf8")) as Playbook;
   edit?.(playbook);
-  const { world, systems } = buildScenario({ seed, start: "pull", difficulty, playbook, rotations });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed, start: "pull", difficulty, playbook, rotations });
   const st = inWorld(world).find((u) => u.name === "Stalorent")!;
   return { world, systems, st };
 }
@@ -78,7 +78,7 @@ test("Stalorent is enabled with it (buildScenario rotations option, and ROTATION
   const { world, systems, st } = fight("marrowgar");
   assert.ok(casterState(st), "on the runner");
   assert.ok(st.ai.rotation);
-  const without = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) });
+  const without = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) });
   const fromRotations = inWorld(without.world).find((u) => u.name === "Stalorent")!;
   assert.ok(casterState(fromRotations) && (fromRotations.ai.rotation as { spec: string }).spec === "priest:healer", "ROTATIONS holds disc-priest.json since Task 13");
   const from = world.events.length;

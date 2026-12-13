@@ -8,7 +8,7 @@ import { movePoint, movement, movementWith } from "../src/engine/movement.ts";
 import { inReach } from "../src/engine/models.ts";
 
 function world() {
-  const w = createWorld({ seed: 1, difficulty: "10n" });
+  const w = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   w.boss = "marrowgar";
   return w;
 }

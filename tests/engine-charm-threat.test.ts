@@ -18,7 +18,7 @@ const DOMINATE_MIND = DEATHWHISPER.spells.dominateMind;
 
 /** A 10H Deathwhisper pull with casters, run until a cultist's victim is a player. */
 function cultistOnPlayer(): { world: World; systems: Parameters<typeof step>[1]; her: Unit; cultist: Unit; tank: Unit } {
-  const { world, systems } = buildScenario({ playbook: book, seed: 1, start: "pull", difficulty: "10h", casters: true });
+  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book, seed: 1, start: "pull", difficulty: "10h", casters: true });
   const her = inWorld(world).find((u) => u.kind === "boss")!;
   for (let i = 0; i < 1200; i++) {
     step(world, systems);
@@ -50,7 +50,7 @@ test("a cultist drops the player she charms at its next ask, keeps his threat, a
 });
 
 test("a 10H run with charms: no Deathwhisper creature targets or hits a player who was under Dominate Mind before the step", () => {
-  const { world, systems } = buildScenario({ playbook: book, seed: 7, start: "pull", difficulty: "10h", casters: true });
+  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book, seed: 7, start: "pull", difficulty: "10h", casters: true });
   const charmed = (u: Unit | undefined): boolean => !!u && u.kind === "player" && u.auras.some((a) => a.spell === DOMINATE_MIND);
   let seen = 0;
   for (let i = 0; i < 2400; i++) {

@@ -19,7 +19,7 @@ const REJUVENATION = 48441, NOURISH = 50464;
 const castsOf = (unit: Unit) => casterState(unit)!.requests.flatMap((r) => (r.kind === "cast" ? [r.intent] : []));
 
 function asHealer() {
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "healers", controlledClass: "druid" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "healers", controlledClass: "druid" });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   return { world, systems, me };
 }
@@ -61,12 +61,12 @@ test("with the boss targeted the heal goes to himself (autoSelfCast, 0x80cbd1)",
 });
 
 test("controlled healers without a class still takes the slot's first member (S2c2's rule); a class the slot lacks is an error", () => {
-  const { world } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "healers" });
+  const { world } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "healers" });
   const first = inWorld(world).find((u) => u.ai.controlled)!;
   assert.equal(first.name, "Stalorent");
   assert.ok(casterState(first), "the priest plays through the runner since S7c2 (HUMAN_SPECS priest:healer)");
   assert.throws(
-    () => buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "healers", controlledClass: "mage" }),
+    () => buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "healers", controlledClass: "mage" }),
     /healers.*mage/,
   );
 });

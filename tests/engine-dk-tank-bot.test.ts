@@ -25,7 +25,7 @@ const book = (boss: string) => JSON.parse(readFileSync(`server/playbooks/${boss}
  * of the dodge rating, held in the fight) reaches the creature table through spells/avoidance.ts since S2c1 Task 12.
  */
 function scenario(boss: string) {
-  const s = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: book(boss), rotations });
+  const s = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: book(boss), rotations });
   const valdris = inWorld(s.world).find((u) => u.name === "Valdris")!;
   return { ...s, valdris, boss: inWorld(s.world).find((u) => u.kind === "boss")! };
 }

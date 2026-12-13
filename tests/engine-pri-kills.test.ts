@@ -17,10 +17,14 @@ test("ROTATIONS carries the disc rotation for priest:healer", () => {
   assert.equal(ROTATIONS["priest:healer"]?.spec, "priest:healer");
 });
 
+// Deathwhisper's pull wipes in seed 1 since her and the cultists' melee follow AzerothCore's formula: her lowest killing seed, 2
+// (tests/engine-deathwhisper.test.ts PULL_KILLS).
+const seedOf = (boss: string): number => (boss === "deathwhisper" ? 2 : 1);
+
 for (const boss of ["marrowgar", "deathwhisper", "saurfang"]) {
-  test(`${boss} 10n, pull, seed 1: the boss dies; Stalorent cast her rotation; no model heal from her; a PW:S on a model member`, () => {
+  test(`${boss} 10n, pull, seed ${seedOf(boss)}: the boss dies; Stalorent cast her rotation; no model heal from her; a PW:S on a model member`, () => {
     const playbook = JSON.parse(readFileSync(`server/playbooks/${boss}.json`, "utf8")) as Playbook;
-    const r = simulate({ playbook, seed: 1, start: "pull", difficulty: "10n", seconds: 600, toEnd: true, every: 1000 });
+    const r = simulate({ profile: "azerothcore", playbook, seed: seedOf(boss), start: "pull", difficulty: "10n", seconds: 600, toEnd: true, every: 1000 });
     assert.equal(r.summary.over, "boss");
     const units = r.frames[0]!.units;
     const st = units.find((u) => u.name === "Stalorent")!;

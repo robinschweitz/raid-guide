@@ -59,7 +59,7 @@ const deathwhisperSystems: readonly System[] = [threatUpdates, deathwhisperAI, c
 const lost = (world: World, unit: number, spell: number): number[] => eventsOf(world.events, "damage").filter((e) => e.unit === unit && e.spell === spell).map((e) => e.amount);
 
 test("a creature's swing table at the wolf (U l.3012–3189): its dodge from behind, no parry, 5 % block in front, the creature miss rule", () => {
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   world.boss = "marrowgar";
   const boss = spawnMarrowgar(world, { x: -410.8, y: 2211.3 });
   const { pet, hunter } = room(world, boss, 10);
@@ -91,7 +91,7 @@ test("a creature's swing table at the wolf (U l.3012–3189): its dodge from beh
 test("Marrowgar: Bone Storm's ticks reach the wolf × 0.1; Coldflame's playerOnly selector never picks it (l.487–497)", () => {
   // Direct: the module path (taken.ts moduleDamage) of Bone Storm's 69075 (TARGET_UNIT_DEST_AREA_ENEMY) and Coldflame's tick 69146
   // (PERSISTENT_AREA_AURA): × 0.1 after the taken step; Ocnan takes them whole.
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   world.boss = "marrowgar";
   const boss = spawnMarrowgar(world, { x: -410.8, y: 2211.3 });
   const { pet, hunter } = room(world, boss, 37);
@@ -104,7 +104,7 @@ test("Marrowgar: Bone Storm's ticks reach the wolf × 0.1; Coldflame's playerOnl
   assert.deepEqual(lost(world, pet.id, MARROWGAR.spells.coldflameDamage), [600]);
   // A run: the storm's ticks at the wolf, and Coldflame always at a player, though the wolf stands outside his model on his list.
   for (const seed of [1, 2, 3, 4, 5, 6]) {
-    const w = createWorld({ seed, difficulty: "10n" });
+    const w = createWorld({ profile: "azerothcore", seed, difficulty: "10n" });
     w.boss = "marrowgar";
     const b = spawnMarrowgar(w, { x: -410.8, y: 2211.3 });
     const r = room(w, b, 37);
@@ -121,7 +121,7 @@ test("Marrowgar: Bone Storm's ticks reach the wolf × 0.1; Coldflame's playerOnl
 });
 
 test("Saurfang: Blood Nova and Boiling Blood reach the wolf × 0.1; the beasts' first target (SelectTarget(…, true)) is never it", () => {
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   world.boss = "saurfang";
   const boss = spawnSaurfang(world);
   const { pet } = room(world, boss, 20);
@@ -131,7 +131,7 @@ test("Saurfang: Blood Nova and Boiling Blood reach the wolf × 0.1; the beasts' 
   assert.deepEqual(lost(world, pet.id, SAURFANG.spells.bloodNova), [800]);
   assert.deepEqual(lost(world, pet.id, SAURFANG.spells.boilingBlood), [500]);
   for (const seed of [1, 2, 3, 4, 5, 6]) {
-    const w = createWorld({ seed, difficulty: "10n" });
+    const w = createWorld({ profile: "azerothcore", seed, difficulty: "10n" });
     w.boss = "saurfang";
     const b = spawnSaurfang(w);
     const r = room(w, b, 20);
@@ -144,7 +144,7 @@ test("Saurfang: Blood Nova and Boiling Blood reach the wolf × 0.1; the beasts' 
 });
 
 test("Deathwhisper: Death and Decay's ticks and Frostbolt Volley reach the wolf × 0.1; a cultist's first target is never it (l.489)", () => {
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   world.boss = "deathwhisper";
   const her = spawnDeathwhisper(world);
   const { pet } = room(world, her, 20);
@@ -156,7 +156,7 @@ test("Deathwhisper: Death and Decay's ticks and Frostbolt Volley reach the wolf 
   assert.deepEqual(lost(world, pet.id, DEATHWHISPER.spells.frostboltVolley), [900]);
   assert.deepEqual(lost(world, pet.id, DEATHWHISPER.spells.shadowBolt), [7000]);
   for (const seed of [1, 2, 3, 4, 5, 6]) {
-    const w = createWorld({ seed, difficulty: "10n" });
+    const w = createWorld({ profile: "azerothcore", seed, difficulty: "10n" });
     w.boss = "deathwhisper";
     const h = spawnDeathwhisper(w);
     const r = room(w, h, 20);

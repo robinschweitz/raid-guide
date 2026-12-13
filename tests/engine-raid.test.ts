@@ -33,7 +33,7 @@ test("a raid is checked: WotLK's class-role pairs only, a tank, unique names, at
 test("a run uses the playbook's raid: three healers, a warrior tank; the groups take them by role", () => {
   const book = saurfang();
   book.raid = DEFAULT_RAID.map((m) => (m.name === "Teresa" ? { name: "Lumira", cls: "shaman", role: "healer" as const } : m.name === "Durgur" ? { name: "Brakk", cls: "warrior", role: "tank" as const } : { ...m }));
-  const r = simulate({ playbook: book, seed: 1, start: "pull", difficulty: "10n", seconds: 2 });
+  const r = simulate({ profile: "azerothcore", playbook: book, seed: 1, start: "pull", difficulty: "10n", seconds: 2 });
   const players = r.frames[0]!.units.filter((u) => u.kind === "player");
   assert.equal(players.length, 10);
   assert.deepEqual(players.filter((u) => u.slot === "healers").map((u) => u.name).sort(), ["Khaonan", "Lumira", "Stalorent"]);

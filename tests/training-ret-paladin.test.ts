@@ -11,7 +11,7 @@ import { POWER } from "../src/engine/spells/data.ts";
 function ret() {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Lichtbringer", cls: "paladin", role: "melee" }];
-  const { world, systems } = buildScenario({ seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "melee", controlledClass: "paladin" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "melee", controlledClass: "paladin" });
   const me = world.units.find(u => u.ai.controlled)!;
   me.target = 0;
   const dummy = world.units[0]!;

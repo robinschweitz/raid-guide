@@ -11,7 +11,7 @@ import { next, shuffle } from "../../rng.ts";
 import { angleTo, dist, offset, type Vec } from "../../geometry.ts";
 import { addAura, addThreat, ENGAGE, aggroRange, dealDamage, expireAuras, hasAura, kill, removeAura, strike, threatUpdates, victim } from "../../combat.ts";
 import { movePoint, movement, stopMoving } from "../../movement.ts";
-import { endCast, melee, startCast, updateVictim } from "../../creature.ts";
+import { creatureAttackPower, endCast, melee, rollWeapon, startCast, updateVictim } from "../../creature.ts";
 import { raidUnits, zoneUnits } from "../../pet.ts";
 
 export const MARROWGAR = {
@@ -25,14 +25,23 @@ export const MARROWGAR = {
   combatReach: 20.25,
   /** His body: creature_model_info 31119 BoundingRadius × scale 1 (Creature.cpp sets UNIT_FIELD_BOUNDINGRADIUS). */
   boundingRadius: 4.5,
-  /** creature_classlevelstats level 83 class 1 basehp2 13945 × creature_template HealthModifier 500 (10N). */
-  health: 13945 * 500,
+  /**
+   * creature_classlevelstats level 83 class 1 basehp2 13945 × creature_template HealthModifier by difficulty: 500 (36612),
+   * 1700 (37957), 750 (37958), 2250 (37959) (data/sql/base/db_world/creature_template.sql l.28374, l.29169–29171).
+   */
+  health: { "10n": 13945 * 500, "25n": 13945 * 1700, "10h": 13945 * 750, "25h": 13945 * 2250 } as Record<World["difficulty"], number>,
   /** 7 yd/s × creature_template speed_run 1.21429. */
   runSpeed: 7 * 1.21429,
   /** creature_template BaseAttackTime. */
   attackTime: 1000,
-  /** [I] damage_exp2 177.074 × DamageModifier 112, as one swing's weapon damage before armour. */
-  weaponDamage: 177.074 * 112,
+  /**
+   * creature_template DamageModifier by difficulty: 112, 234, 177.82, 352 (the same rows). A swing rolls between
+   * (damage_exp2 177.074 + attack power 805 / 14) × modifier and (177.074 × 1.5 + 805 / 14) × modifier (Creature.cpp l.1553–1556:
+   * the weapon is base to base × 1.5; StatSystem.cpp l.1163–1171 Creature::CalculateMinMaxDamage with BaseVariance 1 and attack time
+   * 1000; creature_classlevelstats level 83 class 1, creature_classlevelstats.sql l.381; Unit.cpp l.3245 urand of the truncated
+   * bounds). World.profile "rising-gods" changes 10N's and 25N's (RISING_GODS).
+   */
+  damageModifier: { "10n": 112, "25n": 234, "10h": 177.82, "25h": 352 } as Record<World["difficulty"], number>,
   /** His spawn, the middle of the rune circle (the module's CIRCLE_MIDDLE). */
   home: { x: -401.4, y: 2211.1 } as Vec,
   /** His spawn's facing, towards the main gate (acore_world.creature guid 200992: orientation 0). */
@@ -40,15 +49,15 @@ export const MARROWGAR = {
   /** The main gate: nobody east of it is a target (l.90, l.310). */
   gateX: -337,
   spells: {
-    boneSlice: 69055,          // Bone Slice (guides call it Saber Lash): 200 % weapon damage, up to 2 targets within 5 yd (SpellInfoCorrections), split (l.641)
+    boneSlice: 69055,          // Bone Slice (guides call it Saber Lash): 200 % weapon damage (25-man 70814: 300 %), up to 2 targets within 5 yd (SpellInfoCorrections), split (l.641)
     boneStorm: 69076,          // 3 s cast; aura ticks 69075 every 2 s
-    boneStormDamage: 69075,    // 6000, 100 yd (SpellInfoCorrections), divided by sqrt(distance − 9) (l.612)
+    boneStormDamage: 69075,    // 6000 (by difficulty: STORM_DAMAGE), 100 yd (SpellInfoCorrections), divided by sqrt(distance − 9) (l.612)
     boneSpikeGraveyard: 69057, // 3 s cast
     impale: 69062,             // 9000 damage and the spike (36619)
     impaled: 69065,            // 10 % of maximum health every second until the spike dies
     coldflame: 69140,          // the line's head
     coldflameStorm: 72705,     // four heads on the diagonals
-    coldflameDamage: 69146,    // ground effect: 6000 a second within 3 yd (corrected from 5), 3 s
+    coldflameDamage: 69146,    // ground effect: 6000 a second (by difficulty: COLDFLAME_DAMAGE) within 3 yd (corrected from 5), 3 s
     berserk: 26662,            // +500 % damage, +150 % haste, 5 min
   },
   /** creature_template 36619: basehp2 12600 × HealthModifier 3.1. */
@@ -59,6 +68,64 @@ export const MARROWGAR = {
 const S = MARROWGAR.spells;
 
 // The AI's events (l.53–64).
+/**
+ * The spells' variants by difficulty (SpellDifficulty.dbc; SpellMgr::GetSpellIdForDifficulty, SpellMgr.cpp l.564–568, falls
+ * back from a heroic mode without its own entry to the normal one of its size). Spell.dbc base points: Bone Slice 69055/70814
+ * (200/300 % weapon damage, no heroic entries), Bone Storm 69075/70834/70835/70836, Coldflame 69146/70823/70824/70825. Rising
+ * Gods' 25N logs show 70814, 70834 and 70823, with Coldflame ticks up to 8820 (tests/fixtures/uwu/lord-marrowgar). The stream
+ * names the 10-normal id, as Deathwhisper's does.
+ */
+/**
+ * Rising Gods' differences from AzerothCore (World.profile "rising-gods"), from 24 kills of November and December 2026
+ * (tests/fixtures/uwu/lord-marrowgar: 6 in each mode; tools/uwu-fetch.ts) [Fable, 12 Dec 2026]:
+ * - firstSpikes: the first Impaled lands at 18.0–18.1 s in 23 of 24 kills (one 10H at 18.6), so Bone Spike Graveyard is cast
+ *   at a fixed 15 s (AzerothCore: 10–15 s, l.118). The later intervals, 15.3–19.9 s, match its 15–20 s.
+ * - storm: every complete storm lasts 20.0 s in 10N and 25N (11 ticks a player; Bone Slice is back 11.3–12.8 s after the last
+ *   tick, so the storm really ends there) and 30.0 s in 10H and 25H: by mode, not AzerothCore's by size (20/30, l.205).
+ * - damageModifier, calibrated (tools/uwu-calibrate.ts, 36 evenings of December 2026 on uwu-logs: each creature's own swings
+ *   (asked for by its guid) before mitigation, over its tank's share of a physical hit from Saurfang's Blood Nova that evening (no
+ *   armour guessed), over the weapon's mean at the attack power its debuffs leave (Vindication −574; a swing under a
+ *   talent-dependent AP debuff, two of them, or an aura change within 100 ms is left out; whole absorbs too), divided by its own
+ *   damage buffs (Vampiric Might ×1.25, Dark Transformation ×2, Saurfang's Blood Power): the value is the median of the tanks'
+ *   medians; it replaces AzerothCore's with 3 tanks or more, 10 swings or more and AzerothCore's outside the tanks' medians (with 6
+ *   tanks or more the farthest one left out) [Fable, 13 Dec 2026]): 10N 127.2 (the tanks' medians 118.5–135.8; 31 swings, 6 tanks), 25N
+ *   203.6 (194.4–208.0; 24, 4); 10H 214.0 (175.0–222.8; 17, 3) and 25H 351.1 (316.6–364.5; 44, 6) keep AzerothCore's 177.82 and
+ *   352, which lie inside.
+ * - coldflame25h: a 25H tick most often 12589 (138 of 448), 25N's most often 7760 = 8000 × 0.97 and 10H's 9000 = its base:
+ *   12589 / 0.97 ≈ 13000, where Spell.dbc 70825 has 11000 (no taken modifier lifts 11000 to 12589 in so many ticks).
+ */
+export const RISING_GODS = {
+  firstSpikes: 15000,
+  storm: { "10n": 20000, "25n": 20000, "10h": 30000, "25h": 30000 },
+  damageModifier: { "10n": 127.2, "25n": 203.6 } as Partial<Record<World["difficulty"], number>>,
+  coldflame25h: 13000,
+} as const;
+
+/** His DamageModifier on this run (MARROWGAR.damageModifier, RISING_GODS). */
+function damageModifier(world: World): number {
+  const d = world.difficulty;
+  return (world.profile === "rising-gods" ? RISING_GODS.damageModifier[d] : undefined) ?? MARROWGAR.damageModifier[d];
+}
+
+/** One roll of his weapon damage before armour (MARROWGAR.damageModifier's formula), at the attack power his debuffs leave. */
+function weaponRoll(world: World, boss: Unit): number {
+  return rollWeapon(world.rng, { base: 177.074, attackPower: creatureAttackPower(boss, 805), damageModifier: damageModifier(world), attackTime: 1000 });
+}
+
+/** Bone Storm's length: _boneStormDuration RAID_MODE(20000, 30000, 20000, 30000) (l.205), Rising Gods' by mode (RISING_GODS.storm). */
+function stormDuration(world: World): number {
+  if (world.profile === "rising-gods") return RISING_GODS.storm[world.difficulty];
+  return is25(world) ? 30000 : 20000;
+}
+
+export const SLICE_PCT: Record<World["difficulty"], number> = { "10n": 200, "25n": 300, "10h": 200, "25h": 300 };
+export const STORM_DAMAGE: Record<World["difficulty"], number> = { "10n": 6000, "25n": 6000, "10h": 12000, "25h": 14000 };
+export const COLDFLAME_DAMAGE: Record<World["difficulty"], number> = { "10n": 6000, "25n": 8000, "10h": 9000, "25h": 11000 };
+/** A Coldflame tick on this run (Spell.dbc 69146/70823/70824/70825; RISING_GODS.coldflame25h). */
+export function coldflameDamage(world: World): number {
+  return world.profile === "rising-gods" && world.difficulty === "25h" ? RISING_GODS.coldflame25h : COLDFLAME_DAMAGE[world.difficulty];
+}
+
 export const EVENT_ENABLE_BONE_SLICE = 1, EVENT_SPELL_BONE_SPIKE_GRAVEYARD = 2, EVENT_SPELL_COLDFLAME = 3,
   EVENT_SPELL_COLDFLAME_BONE_STORM = 4, EVENT_WARN_BONE_STORM = 5, EVENT_BEGIN_BONE_STORM = 6,
   EVENT_BONE_STORM_MOVE = 7, EVENT_END_BONE_STORM = 8, EVENT_ENRAGE = 9;
@@ -86,7 +153,7 @@ const state = (boss: Unit): MarrowgarState => boss.ai as unknown as MarrowgarSta
 export function spawnMarrowgar(world: World, at: Vec = MARROWGAR.home, facing = 0): Unit {
   return addUnit(world, {
     kind: "boss", name: "Lord Marrowgar", level: MARROWGAR.level, pos: at, facing,
-    combatReach: MARROWGAR.combatReach, runSpeed: MARROWGAR.runSpeed, maxHp: MARROWGAR.health,
+    combatReach: MARROWGAR.combatReach, runSpeed: MARROWGAR.runSpeed, maxHp: MARROWGAR.health[world.difficulty],
     ai: { script: "marrowgar", engaged: false, timers: [], boneSlice: false, lastSliceTargets: [], stormCharges: 0, chargeTarget: null },
   });
 }
@@ -105,6 +172,7 @@ export function engage(world: World, boss: Unit, by: Unit, start = "pull"): void
   const t = world.time, rng = world.rng, timers = ai.timers;
   schedule(timers, rng, t, EVENT_ENABLE_BONE_SLICE, 10000);
   if (start === "spikes") schedule(timers, rng, t, EVENT_SPELL_BONE_SPIKE_GRAVEYARD, 5000);
+  else if (world.profile === "rising-gods") schedule(timers, rng, t, EVENT_SPELL_BONE_SPIKE_GRAVEYARD, RISING_GODS.firstSpikes);
   else schedule(timers, rng, t, EVENT_SPELL_BONE_SPIKE_GRAVEYARD, 10000, 15000);
   schedule(timers, rng, t, EVENT_SPELL_COLDFLAME, 5000);
   if (start === "storm") schedule(timers, rng, t, EVENT_WARN_BONE_STORM, 5000);
@@ -167,7 +235,7 @@ function spawnColdflame(world: World, boss: Unit, at: Vec, facing: number): void
   });
 }
 
-/** The burning patch (69147 → 69146): 6000 a second within 3 yd, three ticks. */
+/** The burning patch (69147 → 69146): COLDFLAME_DAMAGE a second within 3 yd, three ticks. */
 function spawnPatch(world: World, head: Unit): void {
   addUnit(world, {
     kind: "coldflame", name: "Coldflame", pos: head.pos, facing: head.facing, maxHp: 1,
@@ -239,12 +307,11 @@ function execute(world: World, boss: Unit, event: number): void {
       schedule(timers, rng, t, EVENT_BEGIN_BONE_STORM, 3050);
       break;
     case EVENT_BEGIN_BONE_STORM: { // l.203–211
-      const duration = is25(world) ? 30000 : 20000;
+      const duration = stormDuration(world);
       const aura = boss.auras.find((a) => a.spell === S.boneStorm);
       if (aura) aura.until = t + duration;
       schedule(timers, rng, t, EVENT_BONE_STORM_MOVE, 0);
       schedule(timers, rng, t, EVENT_END_BONE_STORM, duration + 1);
-      ai.stormTickAt = t + 2000;
       ai.stormCharges = 0;
       break;
     }
@@ -272,7 +339,13 @@ function execute(world: World, boss: Unit, event: number): void {
 
 /** A cast that went off (creature.ts endCast): its effect. */
 function finishCast(world: World, boss: Unit, spell: number): void {
-  if (spell === S.boneStorm) addAura(world, boss, S.boneStorm, 60000, boss); // DBC duration; BEGIN sets 20/30 s
+  if (spell === S.boneStorm) {
+    addAura(world, boss, S.boneStorm, 60000, boss); // DBC duration; BEGIN sets 20/30 s
+    // 69076 has SPELL_ATTR5_EXTRA_INITIAL_PERIOD (AttributesEx5 0x200, SharedDefines.h l.564): its periodic timer starts at 0, so
+    // the first 69075 tick comes at apply, then every 2 s (SpellAuraEffects.cpp l.674–677). Rising Gods: 11 ticks a player in a
+    // 20 s storm (tests/fixtures/uwu/lord-marrowgar).
+    state(boss).stormTickAt = world.time;
+  }
   else if (spell === S.boneSpikeGraveyard) boneSpikes(world, boss);
 }
 
@@ -281,15 +354,15 @@ function swing(world: World, boss: Unit, target: Unit): void {
   const ai = state(boss);
   const berserk = hasAura(boss, S.berserk) ? 6 : 1;
   if (ai.boneSlice) {
-    // 200 % weapon damage on up to two targets within 5 yd of the victim, split between them (l.636–647).
+    // SLICE_PCT of weapon damage on up to two targets within 5 yd of the victim, split between them (l.636–647).
     const hit = units(world).filter((p) => dist(p.pos, target.pos) <= 5).sort((a, b) => dist(a.pos, target.pos) - dist(b.pos, target.pos) || a.id - b.id).slice(0, 2);
     ai.lastSliceTargets = hit.map((p) => p.id);
     emit(world, { e: "spell", unit: boss.id, spell: S.boneSlice, target: target.id });
     // [I] Bone Slice rolled on the attack table like a swing (a melee spell can be dodged, parried, blocked).
-    for (const p of hit) strike(world, boss, p, (MARROWGAR.weaponDamage * 2 * berserk) / hit.length, S.boneSlice);
+    for (const p of hit) strike(world, boss, p, (weaponRoll(world, boss) * SLICE_PCT[world.difficulty] / 100 * berserk) / hit.length, S.boneSlice);
   } else {
     ai.lastSliceTargets = [];
-    strike(world, boss, target, MARROWGAR.weaponDamage * berserk);
+    strike(world, boss, target, weaponRoll(world, boss) * berserk);
   }
 }
 
@@ -342,7 +415,7 @@ export const marrowgarAI: System = (world) => {
         for (const p of units(world)) {
           const d = dist(p.pos, boss.pos);
           if (d > 100) continue;
-          dealDamage(world, boss, p, S.boneStormDamage, 6000 / Math.max(Math.sqrt(Math.max(d - 9, 0)), 1));
+          dealDamage(world, boss, p, S.boneStormDamage, STORM_DAMAGE[world.difficulty] / Math.max(Math.sqrt(Math.max(d - 9, 0)), 1));
         }
       }
       continue;
@@ -371,7 +444,7 @@ export const marrowgarHazards: System = (world) => {
         if (world.time >= ai.nextTick && ai.nextTick <= ai.until) {
           ai.nextTick += 1000;
           const source = world.units[ai.source]!;
-          for (const p of units(world)) if (dist(p.pos, unit.pos) <= 3) dealDamage(world, source, p, S.coldflameDamage, 6000);
+          for (const p of units(world)) if (dist(p.pos, unit.pos) <= 3) dealDamage(world, source, p, S.coldflameDamage, coldflameDamage(world));
         }
         if (world.time >= ai.until) despawn(world, unit);
       }

@@ -25,7 +25,7 @@ const ICY_TOUCH = 49909, PLAGUE_STRIKE = 49921, REJUVENATION = 48441, NOURISH = 
 
 /** The human on the dummy as Valdris (mt), the dummy selected (main.ts `me.target = 0`), past the 10 s countdown. */
 function dkOnTheDummy() {
-  const { world, systems } = buildScenario({ seed: 7, start: "pull", difficulty: "10n", playbook: dummyBook, controlled: "mt" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, start: "pull", difficulty: "10n", playbook: dummyBook, controlled: "mt" });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   const dummy = world.units.find((u) => u.kind === "boss")!;
   me.target = dummy.id;
@@ -35,7 +35,7 @@ function dkOnTheDummy() {
 
 /** The human on Marrowgar 10N as Khaonan (healers, druid). */
 function druidOnMarrowgar() {
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "healers", controlledClass: "druid" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "healers", controlledClass: "druid" });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   return { world, systems, me };
 }
@@ -49,7 +49,7 @@ test("clientCastAdvice: the advice's now at that ms; no fit for a tank", () => {
 });
 
 test("clientCastAdvice: a hold is the advice; a unit without an advisor has none", () => {
-  const ot = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "ot" });
+  const ot = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "ot" });
   const paladin = inWorld(ot.world).find((u) => u.ai.controlled)!;
   paladin.target = ot.world.units.find((u) => u.kind === "boss")!.id;
   assert.deepEqual(clientCastAdvice(ot.world, paladin, { spell: 48952, target: paladin.target }, ot.world.time), { advised: { entry: null, hold: "pull" } });
@@ -114,7 +114,7 @@ test("clientCast: a queued request carries the advice at the ms it leaves the qu
 });
 
 test("clientCast: never for a bot's cast; a healer's carries fit", () => {
-  const bots = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar });
+  const bots = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar });
   run(bots.world, 20000, bots.systems);
   assert.equal(eventsOf(bots.world.events, "clientCast").length, 0, "a bots-only run has none");
   const { world, systems, me } = druidOnMarrowgar();
@@ -131,7 +131,7 @@ test("clientCast: never for a bot's cast; a healer's carries fit", () => {
 
 /** 70 s of Marrowgar 10N as `slot`/`cls`, the same presses in every run (T1's purity script); `coached` false: no coach, no advise. */
 function scripted(slot: string, cls: string | undefined, coached: boolean): World {
-  const { world, systems } = buildScenario({ seed: 3, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: slot, ...(cls ? { controlledClass: cls } : {}) });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 3, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: slot, ...(cls ? { controlledClass: cls } : {}) });
   const used = coached ? systems : systemsFor(bossOf("marrowgar"), { coach: false });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   const boss = world.units.find((u) => u.kind === "boss")!;

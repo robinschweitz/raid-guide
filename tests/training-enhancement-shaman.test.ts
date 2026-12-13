@@ -9,7 +9,7 @@ import { applyInputs } from "../src/training/inputs.ts";
 function enhancement() {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Sturmfaust", cls: "shaman", role: "melee" }];
-  const { world, systems } = buildScenario({ seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "melee", controlledClass: "shaman" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "melee", controlledClass: "shaman" });
   const me = world.units.find(u => u.ai.controlled)!;
   me.target = 0;
   const dummy = world.units[0]!;

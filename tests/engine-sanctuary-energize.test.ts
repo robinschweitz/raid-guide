@@ -16,7 +16,7 @@ const ENERGIZE_PCT = 2;
 test("Khaonan under Sanctuary: a dodged blow gives 57319's mana; a hit does not (hit mask 112)", () => {
   const book = JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
   book.buffs = { blessings: { small: { Khaonan: { Durgur: "sanctuary" } } } };
-  const { world } = buildScenario({ playbook: book, start: "pull", difficulty: "10n", seed: 1 });
+  const { world } = buildScenario({ profile: "azerothcore", playbook: book, start: "pull", difficulty: "10n", seed: 1 });
   const khaonan = world.units.find((u) => u.name === "Khaonan")!, boss = world.units.find((u) => u.kind === "boss")!;
   assert.ok(khaonan.received!.some((r) => r.spell === 20911));
   khaonan.power = 1000;
@@ -33,7 +33,7 @@ test("Khaonan under Sanctuary: a dodged blow gives 57319's mana; a hit does not 
 test("Valdris under Sanctuary (the planner's default): a parried blow gives a Death Knight nothing (CheckProc, PAL l.586–589)", () => {
   const book = JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
   book.buffs = { blessings: { small: { Valdris: { Durgur: "sanctuary" } } } };
-  const { world } = buildScenario({ playbook: book, start: "pull", difficulty: "10n", seed: 1 });
+  const { world } = buildScenario({ profile: "azerothcore", playbook: book, start: "pull", difficulty: "10n", seed: 1 });
   const valdris = world.units.find((u) => u.name === "Valdris")!, boss = world.units.find((u) => u.kind === "boss")!;
   assert.ok(valdris.received!.some((r) => r.spell === 20911));
   procModuleHit(world, boss, valdris, moduleSpellInfo(MARROWGAR.spells.boneSlice), { damage: 0, absorbed: 0, periodic: false, result: "parry" }, world.time);

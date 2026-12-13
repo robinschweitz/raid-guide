@@ -19,7 +19,7 @@ function lab(rule: Partial<Mechanic> | null = null) {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8")) as Playbook;
   playbook.raid = [...(playbook.raid ?? []), { name: "Teresa", cls: "rogue", role: "melee" }];
   if (rule) playbook.mechanics = [{ id: "ds", kind: "divine-sacrifice", slots: playbook.slots.map((s) => s.id), ...rule }];
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook });
   const unit = (name: string) => inWorld(world).find((u) => u.name === name)!;
   return { world, systems, durgur: unit("Durgur"), teresa: unit("Teresa"), dummy: inWorld(world).find((u) => u.kind === "boss")! };
 }

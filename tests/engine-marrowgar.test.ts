@@ -9,7 +9,7 @@ import { eventsOf } from "../src/engine/stream.ts";
 // The room as the playbook stands: the tank on his spot west of the boss, one player far on the right
 // bait spot, one in the stack 4.6 yd behind him.
 function room(seed = 1, start: "pull" | "storm" | "spikes" = "pull") {
-  const w = createWorld({ seed, difficulty: "10n" });
+  const w = createWorld({ profile: "azerothcore", seed, difficulty: "10n" });
   const boss = spawnMarrowgar(w, { x: -410.8, y: 2211.3 });
   const tank = addUnit(w, { kind: "player", name: "Tank", role: "tank", pos: { x: -424.4, y: 2211.3 }, maxHp: 1e9 });
   const far = addUnit(w, { kind: "player", name: "Far", role: "ranged", pos: { x: -390, y: 2179.3 }, maxHp: 1e9 });

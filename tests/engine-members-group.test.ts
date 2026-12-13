@@ -37,7 +37,7 @@ test("evaluate: group reads view.groupHp, not poolHp; without groupHp it throws 
 
 function raid() {
   const book = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
-  const { world } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: book, casters: false });
+  const { world } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: book, casters: false });
   const players = inWorld(world).filter((u) => u.kind === "player");
   const by = (name: string): Unit => players.find((u) => u.name === name)!;
   const priest = by("Stalorent");

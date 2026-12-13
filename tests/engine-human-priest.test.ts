@@ -9,6 +9,7 @@ import { run, inWorld } from "../src/engine/world.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import { casterState } from "../src/engine/spells/state.ts";
 import { spellInfo } from "../src/engine/spells/data.ts";
+import { KITS } from "../src/engine/character/specs.ts";
 import { casterView } from "../src/engine/spells/view.ts";
 import { clientClearTarget, clientPress, clientSpellTargetUnit, clientStopTargeting, clientTargetUnit } from "../src/engine/clientInput.ts";
 import { rangeSpellOf, rangeTargetOf, rangeUnitOf } from "../src/engine/clientTargets.ts";
@@ -24,7 +25,7 @@ const RAPTURE_MANA = 47755;
 const ALLY_SPELLS = [PW_SHIELD, FLASH_HEAL, 48063, 48068, 48072, 33206, 10060, 552];
 
 function asHealer() {
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: saurfang, controlled: "healers", controlledClass: "priest" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: saurfang, controlled: "healers", controlledClass: "priest" });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   const boss = world.units.find((u) => u.kind === "boss")!;
   const named = (name: string): Unit => inWorld(world).find((u) => u.name === name)!;
@@ -49,7 +50,9 @@ test("controlled healers + priest is Stalorent: a runner caster without a rotati
   assert.equal(me.ai.rotation, undefined);
   run(world, 40000, systems);
   assert.equal(eventsOf(world.events, "decision").filter((d) => d.unit === me.id).length, 0);
-  assert.equal(eventsOf(world.events, "spell").filter((e) => e.unit === me.id).length, 0, "no rotation, no Power Infusion or Pain Suppression rule");
+  // Her kit's spells only: a druid's Living Seed blooms by its holder at itself (48503, scripts/casts.ts), which is no cast of hers.
+  const kit = new Set(KITS["priest:healer"]);
+  assert.equal(eventsOf(world.events, "spell").filter((e) => e.unit === me.id && kit.has(e.spell)).length, 0, "no rotation, no Power Infusion or Pain Suppression rule");
 });
 
 test("Inner Fire is held from the build with 32 charges (20 + Improved Inner Fire's 12); her view has mana, no runes", () => {

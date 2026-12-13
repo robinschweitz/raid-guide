@@ -13,7 +13,7 @@ import { silenceApplied } from "../creature.ts";
 import { ATTR, AURA_EFFECTS, auraLinksOf, ccDamageCap, EFFECT, firstRankOf, hasAttr, isModuleCast, isModuleSpell, isProviderDebuff, moduleSpellInfo, procOf, recordHasAttr, recordOf, scriptNamesOf, spellInfo, type EffectData, type SpellInfo } from "./data.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "./spellSpecific.ts";
 import { diminishedDuration } from "./diminishing.ts";
-import { applyModF, auraEffectsOf, auraKey, AURA, isAffected, MODELLED_CONTROL, OP, type AuraEffectView, type CastContext } from "./mods.ts";
+import { applyModF, auraEffectsOf, auraKey, AURA, heldAmount, isAffected, MODELLED_CONTROL, OP, type AuraEffectView, type CastContext } from "./mods.ts";
 import { critDoneChance } from "./rolls.ts";
 import { castSpeedOf, damageDone, effectValue } from "./damage.ts";
 import { healingDone } from "./heal.ts";
@@ -21,7 +21,7 @@ import { auraHooks, auraScripts, castHooks, inScript, type RemoveMode } from "./
 import { casterState } from "./state.ts";
 import { convertRunesByAura } from "./runes.ts";
 import { feignDeathApplied } from "./feignDeath.ts";
-import { canStackWith, checkSpellGroupStackRules, STACK_RULE } from "./stacking.ts";
+import { canStackWith, checkSpellGroupStackRules, highestExclusive, STACK_RULE } from "./stacking.ts";
 import { isPositiveSpell } from "./procs.ts";
 
 const f = Math.fround;
@@ -234,7 +234,9 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   if (timers[0]) held.periodic = timers[0]; else delete held.periodic;
   if (timers.length > 1) held.periodicAlso = timers.slice(1); else delete held.periodicAlso;
   if (index < 0) {
-    removeNoStackAuras(world, caster, target, spell, at);
+    // Refused by a stronger held aura of its rule-4 group (IsHighestExclusiveAura, U l.4742–4746): created and removed at once, never
+    // applied; the caller gets it detached, run out.
+    if (!removeNoStackAuras(world, caster, target, spell, held, at)) { held.until = at; return held; }
     removeSingleTargetAuras(world, caster, spell, at);
     applyAuraLinks(world, caster, target, spell, at, rng);
     // The rest of Aura::HandleAuraSpecificMods' apply (SAU l.1418–1658, specificMods.ts), in the same call as the links and before the
@@ -381,23 +383,41 @@ export function removeAurasWithInterruptFlags(world: World, unit: Unit, flags: n
   }
 }
 
+/** An aura's effect mask (Aura::GetEffectMask): the bits of its record's aura effects. */
+export const recordMask = (spell: number): number => (recordOf(spell)?.effects ?? []).filter((e) => AURA_EFFECTS.has(e.effect) && e.aura).reduce((m, e) => m | (1 << e.i), 0);
+
 /**
- * Unit::_RemoveNoStackAurasDueToAura (U l.4731–4752), called first in _AddAura (l.4483) for a new aura: every runner aura on the target that
- * the new one cannot stack with (Aura::CanStackWith SA l.2061–2213, stacking.ts canStackWith) goes (Aura::Remove, AURA_REMOVE_BY_DEFAULT):
- * one aspect per caster (SPELL_SPECIFIC_ASPECT; S8a1 Task 10: Viper replaces Dragonhawk), one sting per caster, a same-caster spell group.
- * The new aura arrives whole (IsHighestExclusiveAura, l.4742–4746, for SPELL_GROUP_STACK_RULE_EXCLUSIVE_HIGHEST, is not built: an error where
- * it would decide). A unit aura is never an area's here (`area` false; the area auras are areaAura.ts's). Left out, [I]: the model's auras
- * (no `since`: the providers' buffs and debuffs, raidBuffs.ts keeps their own stacking) and auras without an exported record (a boss
- * module's mechanics).
+ * Unit::_RemoveNoStackAurasDueToAura (U l.4731–4752), called first in _AddAura (l.4483) for a new aura. First IsHighestExclusiveAura
+ * (l.4742–4746; U l.4357–4365 with removeOtherAuraApplications false): each aura effect of the new one against each held effect of the
+ * same aura type whose spell is in a SPELL_GROUP_STACK_RULE_EXCLUSIVE_HIGHEST group with it (stacking.ts highestExclusive, U l.4367–4411):
+ * a stronger held one refuses the new aura (false: Aura::Remove before it applies). Then every runner aura on the target that the new one
+ * cannot stack with (Aura::CanStackWith SA l.2061–2213, stacking.ts canStackWith; a rule-4 group's too, SA l.2107) goes (Aura::Remove,
+ * AURA_REMOVE_BY_DEFAULT): one aspect per caster (SPELL_SPECIFIC_ASPECT; S8a1 Task 10: Viper replaces Dragonhawk), one sting per caster, a
+ * same-caster spell group, the weaker or equal AP debuff (group 1062: Vindication, Demoralizing Shout and Roar, Curse of Weakness). A unit
+ * aura is never an area's here (`area` false; the area auras are areaAura.ts's). Left out, [I]: the model's auras (no `since`: the
+ * providers' buffs and debuffs, raidBuffs.ts keeps their own stacking) and auras without an exported record (a boss module's mechanics).
  */
-function removeNoStackAuras(world: World, caster: Unit, target: Unit, spell: SpellInfo, at: number): void {
+function removeNoStackAuras(world: World, caster: Unit, target: Unit, spell: SpellInfo, aura: Aura, at: number): boolean {
+  const mask = recordMask(spell.id), maxDuration = spell.cast.maxDuration;
+  for (const e of spell.effects) {
+    if (!AURA_EFFECTS.has(e.effect) || !e.aura || !inEffects(aura, e)) continue;
+    for (const a of target.auras) {
+      const record = recordOf(a.spell);
+      if (!record || checkSpellGroupStackRules(spell.id, a.spell) !== STACK_RULE.EXCLUSIVE_HIGHEST) continue;
+      for (const h of record.effects) {
+        if (!AURA_EFFECTS.has(h.effect) || h.aura !== e.aura || !inEffects(a, h)) continue;
+        const r = highestExclusive({ spell: spell.id, amount: aura.amounts?.[e.i] ?? 0, mask, maxDuration },
+          { spell: a.spell, amount: heldAmount(a, h), mask: recordMask(a.spell), maxDuration: a.max === Infinity ? -1 : a.max ?? -1 });
+        if (r === "refuse") return false;
+      }
+    }
+  }
   for (const a of [...target.auras]) {
     if (a.since === undefined || !recordOf(a.spell) || (a.spell === spell.id && a.source === caster.id)) continue;
     if (canStackWith({ spell: spell.id, caster: caster.id, area: false }, { spell: a.spell, caster: a.source, area: false })) continue;
-    if (checkSpellGroupStackRules(spell.id, a.spell) === STACK_RULE.EXCLUSIVE_HIGHEST)
-      throw new Error(`spell ${spell.id} on ${target.name}: IsHighestExclusiveAura against ${a.spell} (U l.4742–4746) is not built`);
     removeAuraEntry(world, target, a, "default", at);
   }
+  return true;
 }
 
 /** SPELL_ATTR5_LIMIT_N (SharedDefines.h l.560): SpellInfo::IsSingleTarget (SI l.1397–1404). */

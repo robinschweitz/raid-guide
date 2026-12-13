@@ -92,6 +92,8 @@ export interface SimulateOptions {
   seed: number;
   start: Start;
   difficulty: World["difficulty"];
+  /** The server the run follows (World.profile). */
+  profile: World["profile"];
   /** How long the run lasts at most (s of world time). */
   seconds: number;
   /** Stop END_TAIL after the fight is over (he died, or every player did), not at `seconds`. */
@@ -156,7 +158,7 @@ function notBuiltOf(world: World): { notBuilt?: NonNullable<Summary["notBuilt"]>
 /** Plays a scenario to its end and records it. */
 export function simulate(options: SimulateOptions): Recording {
   const every = options.every ?? 250;
-  const { world, systems } = buildScenario({ seed: options.seed, start: options.start, difficulty: options.difficulty, playbook: options.playbook, ...(options.casters === false ? { casters: false } : {}), ...(options.rotations ? { rotations: options.rotations } : {}) });
+  const { world, systems } = buildScenario({ seed: options.seed, start: options.start, difficulty: options.difficulty, profile: options.profile, playbook: options.playbook, ...(options.casters === false ? { casters: false } : {}), ...(options.rotations ? { rotations: options.rotations } : {}) });
   const frames: Frame[] = [frameOf(world)];
   let bossAt: { x: number; y: number } | null = null;
   let end = options.seconds * 1000;

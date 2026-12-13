@@ -200,7 +200,7 @@ export interface Placement { player: { x: number; y: number; facing: number }; u
 
 /** A world with Valdris and the capture's units (dummy-module units, see the head), in the capture's order. */
 function worldOf(capture: DkFixture, sheet: Sheet, opts: DkViewOptions = {}): { world: World; dk: Unit; units: Map<string, Unit> } {
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   world.boss = "dummy";
   const place = opts.place?.(capture);
   const dk = addUnit(world, { kind: "player", name: opts.name ?? "Valdris", cls: "deathknight", role: opts.role ?? "tank", pos: { x: place?.player.x ?? 0, y: place?.player.y ?? 0 },

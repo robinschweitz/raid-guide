@@ -66,7 +66,7 @@ test("at Deathwhisper the silence is immune (creature_immunities −286), the we
   // (its procs per minute read the paladin's ranged attack time, which is not built: Gaps).
   const book = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
   for (let seed = 1; seed <= 20; seed++) {
-    const { world, systems } = buildScenario({ playbook: book, seed, start: "phase-two", difficulty: "10n" });
+    const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book, seed, start: "phase-two", difficulty: "10n" });
     const her = world.units.find((u) => u.kind === "boss")!;
     for (let i = 0; i < 200 && !her.ai.engaged; i++) step(world, systems);
     const hunter = world.units.find((u) => u.cls === "hunter")!;

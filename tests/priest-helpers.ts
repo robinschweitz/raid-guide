@@ -23,7 +23,7 @@ export function priestSheet(keep?: readonly number[], opts: { icc?: boolean; enh
 }
 
 export function priestLab(decide: Decider = () => null, opts: { seed?: number; enable?: boolean; keep?: readonly number[]; sheet?: Sheet; runnerTank?: boolean; full?: boolean } = {}) {
-  const world = createWorld({ seed: opts.seed ?? 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: opts.seed ?? 1, difficulty: "10n" });
   world.boss = "dummy";
   // `full`: the whole premade sheet (every proc kept), for the kit check (Task 9).
   const sheet = opts.sheet ?? (opts.full ? priestSheet() : priestSheet(opts.keep ?? []));

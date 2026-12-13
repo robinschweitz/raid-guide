@@ -24,7 +24,7 @@ test("every bot crowd control is negative by its Spell.dbc fields (all at TARGET
 });
 
 test("a Polymorph on a charmed player outlasts the charm, and the priest's cure pick holds it after", () => {
-  const { world, systems } = buildScenario({ playbook: book, seed: 1, start: "pull", difficulty: "10h", casters: true });
+  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book, seed: 1, start: "pull", difficulty: "10h", casters: true });
   run(world, 5000, systems);
   const her = inWorld(world).find((u) => u.kind === "boss")!;
   const unit = (name: string) => inWorld(world).find((u) => u.name === name)!;

@@ -10,7 +10,7 @@ import { auraHooks } from "../src/engine/spells/hooks.ts";
 import type { World } from "../src/engine/types.ts";
 
 function list() {
-  const w = createWorld({ seed: 1, difficulty: "10n" });
+  const w = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const boss = addUnit(w, { kind: "boss", name: "Boss", level: 83, pos: { x: 0, y: 0 }, combatReach: 20.25, maxHp: 1e6 });
   const tank = addUnit(w, { kind: "player", name: "Tank", role: "tank", pos: { x: 5, y: 0 }, maxHp: 100 });
   const melee = addUnit(w, { kind: "player", name: "Melee", pos: { x: -5, y: 0 }, maxHp: 100 });

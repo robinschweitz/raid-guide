@@ -56,7 +56,7 @@ test("tauntBack: both on cooldown → nothing", () => {
 const book = (boss: string) => JSON.parse(readFileSync(`server/playbooks/${boss}.json`, "utf8")) as Playbook;
 
 test("Saurfang 10N: the rune swap's taunts are Hand of Reckoning through the runner, and Divine Protection is a real cast", () => {
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: book("saurfang"), rotations: { ...ROTATIONS, "paladin:tank": PROT } });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: book("saurfang"), rotations: { ...ROTATIONS, "paladin:tank": PROT } });
   const durgur = inWorld(world).find((u) => u.name === "Durgur")!;
   const boss = inWorld(world).find((u) => u.kind === "boss")!;
   run(world, 200_000, systems);
@@ -69,7 +69,7 @@ test("Saurfang 10N: the rune swap's taunts are Hand of Reckoning through the run
 });
 
 test("Deathwhisper 10N: Durgur taunts an add of the kill order off a non-tank (Hand of Reckoning at an add)", () => {
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: book("deathwhisper"), rotations: { ...ROTATIONS, "paladin:tank": PROT } });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: book("deathwhisper"), rotations: { ...ROTATIONS, "paladin:tank": PROT } });
   const durgur = inWorld(world).find((u) => u.name === "Durgur")!;
   run(world, 120_000, systems);
   const boss = inWorld(world).find((u) => u.kind === "boss")!;

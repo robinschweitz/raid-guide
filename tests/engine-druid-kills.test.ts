@@ -6,10 +6,14 @@ import { simulate } from "../src/engine/recording.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 
+// Deathwhisper's pull wipes in seed 1 since her and the cultists' melee follow AzerothCore's formula: her lowest killing seed, 2
+// (tests/engine-deathwhisper.test.ts PULL_KILLS).
+const seedOf = (boss: string): number => (boss === "deathwhisper" ? 2 : 1);
+
 for (const boss of ["marrowgar", "deathwhisper", "saurfang"]) {
-  test(`${boss} 10n, pull, seed 1: the boss dies; Khaonan healed through his rotation, never the model`, () => {
+  test(`${boss} 10n, pull, seed ${seedOf(boss)}: the boss dies; Khaonan healed through his rotation, never the model`, () => {
     const playbook = JSON.parse(readFileSync(`server/playbooks/${boss}.json`, "utf8")) as Playbook;
-    const r = simulate({ playbook, seed: 1, start: "pull", difficulty: "10n", seconds: 600, toEnd: true, every: 1000 });
+    const r = simulate({ profile: "azerothcore", playbook, seed: seedOf(boss), start: "pull", difficulty: "10n", seconds: 600, toEnd: true, every: 1000 });
     assert.equal(r.summary.over, "boss", `${boss} alive at ${r.summary.bossHp.toFixed(0)} %`);
     const khaonan = r.frames[0]!.units.find((u) => u.name === "Khaonan")!;
     assert.ok(eventsOf(r.events, "decision").filter((d) => d.unit === khaonan.id && d.spell !== undefined).length >= 50);

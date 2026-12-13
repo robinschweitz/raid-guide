@@ -8,7 +8,7 @@ import type { Playbook } from "../src/engine/playbook.ts";
 
 test("Moonkin Aura 24907 on Khaonan: its candidate's caster is Yegos; Khaonan's own talents keep him", () => {
   const book = JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
-  const { world } = buildScenario({ playbook: book, start: "pull", difficulty: "10n", seed: 1 });
+  const { world } = buildScenario({ profile: "azerothcore", playbook: book, start: "pull", difficulty: "10n", seed: 1 });
   const khaonan = world.units.find((u) => u.name === "Khaonan")!, yegos = world.units.find((u) => u.name === "Yegos")!;
   const cands = candidatesOf(world, khaonan);
   assert.equal(cands.find((c) => c.spell === 24907)!.caster, yegos);

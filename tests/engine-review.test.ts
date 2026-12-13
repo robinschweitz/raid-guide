@@ -178,7 +178,7 @@ test("output: damage to enemies, effective healing and overheal, damage taken, d
 const dummyBook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8")) as Playbook;
 
 test("a scripted human who presses the advice on the dummy: the review over his run", () => {
-  const { world, systems } = buildScenario({ seed: 7, start: "pull", difficulty: "10n", playbook: dummyBook, controlled: "mt" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, start: "pull", difficulty: "10n", playbook: dummyBook, controlled: "mt" });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   const dummy = world.units.find((u) => u.kind === "boss")!;
   const bar = barOf("deathknight:tank");

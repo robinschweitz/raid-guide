@@ -13,7 +13,7 @@ import { candidatesOf } from "../src/engine/spells/procs.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 
 const golden = () => JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
-const build = (book: Playbook) => buildScenario({ playbook: book, start: "pull", difficulty: "10n", seed: 1 });
+const build = (book: Playbook) => buildScenario({ profile: "azerothcore", playbook: book, start: "pull", difficulty: "10n", seed: 1 });
 const BLESSINGS = [25898, 25899, 48934, 48938, 20217, 20911, 48932, 48936];
 const blessingsOf = (u: { received?: { spell: number; from: number | null }[] }) => (u.received ?? []).filter((r) => BLESSINGS.includes(r.spell));
 const withRaid = (swap: Record<string, RaidMember>) => { const book = golden(); book.raid = (book.raid ?? DEFAULT_RAID).map((m) => swap[m.name] ?? m); return book; };

@@ -141,7 +141,7 @@ export class PalView {
     this.capture = capture;
     this.player = capture.player;
     this.sheet = sheetOf({ cls: "paladin", role: "tank", race: PAL_RACE, icc: false, enhancements: false, buffs: sheetBuffsOf(capture) });
-    this.world = createWorld({ seed: 1, difficulty: "10n" });
+    this.world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
     this.world.boss = "dummy";
     this.#pal = addUnit(this.world, { kind: "player", name: "Paritypal", cls: "paladin", role: "tank", pos: { x: 0, y: 0 }, facing: 0, maxHp: this.sheet.maxHealth, sheet: this.sheet });
     // The runner's state, so a held fight aura makes the sheet again (palAt, character/held.ts refreshHeld needs a caster).

@@ -18,7 +18,7 @@ const withShaman = (rule: Partial<NonNullable<Playbook["mechanics"]>[number]> = 
   book.mechanics = [...(book.mechanics ?? []), { id: "lust", kind: "heroism", slots: book.slots.map((s) => s.id), ...rule }];
   return book;
 };
-const build = (book: Playbook) => buildScenario({ playbook: book, start: "pull", difficulty: "10n", seed: 1 });
+const build = (book: Playbook) => buildScenario({ profile: "azerothcore", playbook: book, start: "pull", difficulty: "10n", seed: 1 });
 /** Runs until the world's time `t` (ms). */
 const runTo = (world: World, systems: readonly System[], t: number) => { if (t > world.time) run(world, t - world.time, systems); };
 /** Runs until the boss is engaged, then `ms` more. */

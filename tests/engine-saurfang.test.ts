@@ -20,7 +20,7 @@ const his_ = (u: { ai: unknown }) => u.ai as { timers: unknown[] };
 
 /** Pulled; `valdris` false: Valdris on MODELS (no rotation for deathknight:tank), the Fire Mage still on the runner. */
 function pulled(seed = 1, valdris = true) {
-  const s = buildScenario({ playbook: book, seed, start: "pull", difficulty: "10n", ...(valdris ? {} : { rotations: { "mage:ranged": ROTATIONS["mage:ranged"]! } }) });
+  const s = buildScenario({ profile: "azerothcore", playbook: book, seed, start: "pull", difficulty: "10n", ...(valdris ? {} : { rotations: { "mage:ranged": ROTATIONS["mage:ranged"]! } }) });
   const him = s.world.units.find((u) => u.kind === "boss")!;
   for (let i = 0; i < 400 && !him.ai.engaged; i++) step(s.world, s.systems);
   assert.ok(him.ai.engaged, "he is pulled");
@@ -31,7 +31,7 @@ test("he fights at the top of his stairs (deathbringerPos, z 541.1), not inside 
   assert.ok(Math.abs(ground(-496.3542, 2211.33, 545)! - 541.11) < 0.5);
   assert.ok(Math.abs(ground(-461.512, 2211.11, 545)! - 541.2) < 0.5, "the doorway behind him");
   assert.equal(ground(-440, 2211, 545), undefined);
-  const { world } = buildScenario({ playbook: book, seed: 1, start: "pull", difficulty: "10n" });
+  const { world } = buildScenario({ profile: "azerothcore", playbook: book, seed: 1, start: "pull", difficulty: "10n" });
   const him = world.units.find((u) => u.kind === "boss")!;
   assert.ok(Math.hypot(him.pos.x + 496.35, him.pos.y - 2211.33) < 0.2, `he stands at ${him.pos.x}, ${him.pos.y}`);
   assert.deepEqual([him.maxHp, him.power, him.maxPower], [8785350, 0, 100]);
@@ -63,7 +63,7 @@ test("Blood Power: not from his plain melee (Blood Link needs a spell, l.1710–
   assert.equal(him.power, 0);
 });
 
-test("the Mark: every swing hits the marked, landed or avoided (Rising Gods #17939); 4275–4725 through armour, never raised by Blood Power in normal (#17848)", () => {
+test("the Mark: every swing hits the marked, landed or avoided (Rising Gods #17939); 4275–4725 not through armour (SPELL_ATTR0_CU_IGNORE_ARMOR), never raised by Blood Power in normal (#17848)", () => {
   const { world, systems, him } = pulled(5);
   his_(him).timers = [];
   him.power = 100;
@@ -71,11 +71,11 @@ test("the Mark: every swing hits the marked, landed or avoided (Rising Gods #179
   const marked = world.units.find((u) => u.kind === "player" && hasAura(u, S.markOfTheFallenChampion))!;
   him.power = 80;
   const from = world.events.length;
-  // Through the marked player's armour (its sheet) and its damage taken auras, read at each step's start: since S7c1 Task 13 Stalorent's
-  // procs change them in the fight (Inspiration 15359 +25 % armour, Grace 47930 −3 % damage taken from her heals' target).
+  // Not through armour (spell_custom_attr 72255 32768), but through the marked player's damage taken auras, read at each step's start:
+  // since S7c1 Task 13 Stalorent's procs change them in the fight (Grace 47930 −3 % damage taken from her heals' target).
   const factorAt = new Map<number, number>();
   for (const end = world.time + 20000; world.time < end;) {
-    const armour = (1 - armorReduction(marked, him.level)) * takenModifier(marked, 1);
+    const armour = takenModifier(marked, 1);
     step(world, systems);
     factorAt.set(world.time, armour);
   }
@@ -124,7 +124,7 @@ test("Rune of Blood on his tank: the other tank taunts him off at once (the play
 });
 
 test("Blood Nova picks among the players at least 12 yd from him, or the 4 farthest when fewer stand that far (l.1805–1858)", () => {
-  const r = simulate({ playbook: book, seed: 2, start: "pull", difficulty: "10n", seconds: 120 });
+  const r = simulate({ profile: "azerothcore", playbook: book, seed: 2, start: "pull", difficulty: "10n", seconds: 120 });
   const frameAt = (t: number) => r.frames.reduce((best, f) => (Math.abs(f.t - t) < Math.abs(best.t - t) ? f : best));
   const casts = eventsOf(r.events, "cast").filter((e) => e.spell === S.bloodNovaCast);
   assert.ok(casts.length >= 3);
@@ -148,7 +148,7 @@ test("Frenzy once at 31 %", () => {
 
 test("his beasts: the hunter lays a Frost Trap at him just before they come and Disengages back; the trap slows them", () => {
   // The run counts the 10 s pull timer: 50 s are 40 s of the fight.
-  const r = simulate({ playbook: book, seed: 1, start: "pull", difficulty: "10n", seconds: 50 });
+  const r = simulate({ profile: "azerothcore", playbook: book, seed: 1, start: "pull", difficulty: "10n", seconds: 50 });
   const z = r.summary.engaged!;
   const trap = eventsOf(r.events, "spell").find((e) => e.spell === 13809);
   assert.ok(trap && trap.t - z >= 25000 && trap.t - z < 30000, `the trap at ${trap && trap.t - z}`);
@@ -158,13 +158,13 @@ test("his beasts: the hunter lays a Frost Trap at him just before they come and 
   // (ThreatManager::Update TM l.239–242), seed 1's beasts keep their first targets until the tanks taunt them and miss the
   // trap. Seed 2's second beast crossed it until S5a4 (5 Dec 2026): the boss debuffs and Frost Fever's slow on him change whom
   // the beasts chase; of seeds 1–60 a beast now crosses the trap within the 50 s in 13, 21, 34, 45, 50 and 58.
-  const r2 = simulate({ playbook: book, seed: 13, start: "pull", difficulty: "10n", seconds: 50 });
+  const r2 = simulate({ profile: "azerothcore", playbook: book, seed: 13, start: "pull", difficulty: "10n", seconds: 50 });
   const beasts = new Set(eventsOf(r2.events, "spawn").filter((e) => e.kind === "beast").map((e) => e.unit));
   assert.ok(eventsOf(r2.events, "aura").some((e) => e.spell === 13810 && e.on && beasts.has(e.unit)), "a beast is slowed");
 });
 
 test("the ranged take the farthest beast (crossed); a tank taunts a beast about to reach a ranged", () => {
-  const r = simulate({ playbook: book, seed: 2, start: "pull", difficulty: "10n", seconds: 200 });
+  const r = simulate({ profile: "azerothcore", playbook: book, seed: 2, start: "pull", difficulty: "10n", seconds: 200 });
   const frame = r.frames.find((f) => f.units.filter((u) => u.kind === "beast" && u.alive).length === 2 && f.t >= (r.summary.engaged ?? 0) + 32000)!;
   const beasts = frame.units.filter((u) => u.kind === "beast" && u.alive);
   const hits = eventsOf(r.events, "damage").filter((e) => e.t > frame.t && e.t <= frame.t + 250 && beasts.some((b) => b.id === e.unit));
@@ -183,7 +183,7 @@ test("a beast a tank taunted stays his until it dies: he hits it once it reaches
   // go of it the next step while it was still running to him (out of his reach), went back to the boss,
   // and no one could hit it any more: everyone stood at the 90 % threat cap under his taunted threat.
   for (const seed of [2, 7]) {
-    const r = simulate({ playbook: book, seed, start: "pull", difficulty: "10n", seconds: 110 });
+    const r = simulate({ profile: "azerothcore", playbook: book, seed, start: "pull", difficulty: "10n", seconds: 110 });
     const engaged = r.summary.engaged ?? 0;
     const wave = eventsOf(r.events, "spawn").filter((e) => e.kind === "beast" && e.t < engaged + 40000);
     assert.equal(wave.length, 2, `seed ${seed}: two beasts in the first wave`);

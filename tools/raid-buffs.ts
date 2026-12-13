@@ -13,7 +13,7 @@ import type { World } from "../src/engine/types.ts";
 
 const arg = (k: string, d: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1]! : d; };
 const playbook = JSON.parse(readFileSync(arg("playbook", "tests/golden/marrowgar.playbook.json"), "utf8"));
-const { world } = buildScenario({ playbook, start: arg("start", "pull") as Start, difficulty: arg("difficulty", "10n") as World["difficulty"], seed: 1 });
+const { world } = buildScenario({ profile: "rising-gods", playbook, start: arg("start", "pull") as Start, difficulty: arg("difficulty", "10n") as World["difficulty"], seed: 1 });
 const name = (id: number) => `${recordOf(id)?.name ?? "?"} ${id}`;
 const NUMBERS = ["maxHealth", "maxMana", "armor", "attackPower", "rangedAttackPower", "spellPower", "healingPower", "meleeCrit", "spellCrit", "meleeHaste", "spellHaste", "realDodge", "realParry", "mp5Casting"] as const;
 for (const u of world.units.filter((x) => x.kind === "player")) {

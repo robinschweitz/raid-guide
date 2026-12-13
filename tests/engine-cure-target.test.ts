@@ -13,7 +13,7 @@ import type { Playbook } from "../src/engine/playbook.ts";
 const TORPOR = 71237, DISPEL_CURSE = 2;
 function raid() {
   const book = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
-  const { world } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: book, casters: false });
+  const { world } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: book, casters: false });
   const players = inWorld(world).filter((u) => u.kind === "player");
   const by = (name: string) => players.find((u) => u.name === name)!;
   const khaonan = by("Khaonan");

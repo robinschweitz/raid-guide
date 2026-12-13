@@ -38,6 +38,8 @@ export interface ScenarioOptions {
   seed: number;
   start: Start;
   difficulty: World["difficulty"];
+  /** The server the run follows (World.profile). */
+  profile: World["profile"];
   playbook: Playbook;
   /** The slot a human plays (e.g. "mt"); its unit is moved and fought by input, not by the bots. */
   controlled?: string;
@@ -100,7 +102,7 @@ export const systemsFor = (module: BossModule, opts: { coach?: boolean } = {}): 
 };
 
 export function buildScenario(options: ScenarioOptions): { world: World; systems: readonly System[] } {
-  const world = createWorld({ seed: options.seed, difficulty: options.difficulty });
+  const world = createWorld({ seed: options.seed, difficulty: options.difficulty, profile: options.profile });
   const book = structuredClone(options.playbook);
   world.playbook = book;
   // The healer slots' pools (healTarget.ts): a malformed one is the playbook's error before any bot reads it.

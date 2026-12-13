@@ -12,7 +12,7 @@ import { lab } from "./spell-helpers.ts";
 
 const premade = (): Sheet => sheetOf({ cls: "mage", role: "ranged", race: 7, icc: true, enhancements: true });
 const mage = (sheet: Sheet = premade()) => {
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   return addUnit(world, { kind: "player", name: "Mage", cls: "mage", role: "ranged", pos: { x: 0, y: 0 }, maxHp: sheet.maxHealth, sheet });
 };
 /** A made-up passive aura on the premade's sheet: Arcane Concentration's record with other proc flags and aura types. */

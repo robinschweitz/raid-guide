@@ -25,7 +25,7 @@ const unit = (world: World, name: string) => world.units.find((u) => u.name === 
 const { "priest:healer": _disc, ...noPriestRotation } = ROTATIONS;
 
 function runnerPriest() {
-  const { world, systems } = buildScenario({ playbook: golden(), start: "pull", difficulty: "10n", seed: 1, rotations: noPriestRotation });
+  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: golden(), start: "pull", difficulty: "10n", seed: 1, rotations: noPriestRotation });
   const st = unit(world, "Stalorent");
   enableCaster(st, world.time, world);
   return { world, systems, st };

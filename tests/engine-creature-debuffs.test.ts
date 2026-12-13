@@ -10,14 +10,14 @@ import { spellInfo } from "../src/engine/spells/data.ts";
 import { unitRng } from "../src/engine/rng.ts";
 import { dealDamage, removeAuraEntry } from "../src/engine/combat.ts";
 import { addPct } from "../src/engine/spells/mods.ts";
-import { isProviderDebuff, UNREAD_ON_CREATURES } from "../src/engine/raidBuffs.ts";
-import { creatureAttackTime } from "../src/engine/creature.ts";
+import { isProviderDebuff } from "../src/engine/raidBuffs.ts";
+import { creatureAttackPower, creatureAttackTime } from "../src/engine/creature.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 
 const golden = () => JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
 /** The boss without any aura (from S5a4's step on, the build puts the raid's debuffs on him). */
 const lab = () => {
-  const { world } = buildScenario({ playbook: golden(), start: "pull", difficulty: "10n", seed: 1 });
+  const { world } = buildScenario({ profile: "azerothcore", playbook: golden(), start: "pull", difficulty: "10n", seed: 1 });
   const boss = world.units.find((u) => u.kind === "boss")!;
   for (const a of [...boss.auras]) removeAuraEntry(world, boss, a, "default", 0);
   return { world, boss };
@@ -55,11 +55,26 @@ test("a model's damage at a boss under Earth and Moon: its own amount (the model
   assert.equal(hp - boss.hp, 1000);
 });
 
-test("the provider debuffs are the table's; Vindication's MOD_ATTACK_POWER is the one unread type on a creature [Fable, decision 6]", () => {
+test("the provider debuffs are the table's", () => {
   for (const spell of [770, 16857, 60433, 8647, 58683, 54499, 26017, 68055, 17800]) assert.ok(isProviderDebuff(spell), `${spell}`);
   // Frost Fever is Valdris's kit (a DoT), Improved Scorch a runner's proc: neither is a provider debuff.
   assert.ok(!isProviderDebuff(55095));
-  assert.deepEqual(Object.keys(UNREAD_ON_CREATURES).map(Number), [99]);
+});
+
+// 13 Dec 2026: a creature's attack power reads its MOD_ATTACK_POWER auras (HandleAuraModAttackPower SAE l.4922–4930, GetTotalAttackPowerValue
+// U l.11981–11990), and the AP debuffs keep the strongest one (group 1062, rule 4: IsHighestExclusiveAura U l.4357–4411).
+test("Vindication takes 574 off the boss's attack power; a weaker Demoralizing Shout is refused, and the Shout stays out (U l.4742–4746)", () => {
+  const { world, boss } = lab();
+  const durgur = named(world, "Durgur"), other = world.units.find((u) => u.kind === "player" && u.cls !== "paladin")!;
+  assert.equal(creatureAttackPower(boss, 805), 805);
+  applyAura(world, durgur, boss, spellInfo(26017), 0, unitRng(world, durgur));
+  // Spell.dbc 26017: −47 + 1, −8.8 a level from SpellLevel 20 to the paladin's 80 (SpellEffectInfo::CalcValue): −574.
+  assert.equal(creatureAttackPower(boss, 805), 805 - 574);
+  applyAura(world, other, boss, spellInfo(47437), 0, unitRng(world, other));
+  assert.ok(!boss.auras.some((a) => a.spell === 47437), "Demoralizing Shout's −411 is weaker than −574: refused");
+  assert.equal(creatureAttackPower(boss, 805), 805 - 574);
+  // Below 0 the attack power is 0 (U l.11987–11988).
+  assert.equal(creatureAttackPower(boss, 500), 0);
 });
 
 // S5a4 Task 19, part 1: a creature's attack time with its held haste and slow auras (ApplyAttackTimePercentMod U l.13134–13151 through

@@ -343,6 +343,12 @@ export interface World {
   present: number[];
   events: StreamEvent[];
   difficulty: "10n" | "10h" | "25n" | "25h";
+  /**
+   * Whose server the run plays (docs/TRAINING-DESIGN.md §8 decision 10): "azerothcore" follows AzerothCore's source alone (the
+   * parity runs against its reference server); "rising-gods" takes what Rising Gods' combat logs show where it differs (timers and
+   * damage; a boss module's own table, each value citing its fixture). Always given, never a fallback [Fable, 12 Dec 2026].
+   */
+  profile: ServerProfile;
   /** When the boss was engaged, or null before. */
   combatStart: number | null;
   /** The boss module's id (the playbook's `boss`), set by buildScenario for a training run. */
@@ -351,6 +357,9 @@ export interface World {
   playbook?: import("./playbook.ts").Playbook;
   run?: RunState;
 }
+
+/** The server a run follows (World.profile). */
+export type ServerProfile = "azerothcore" | "rising-gods";
 
 export const isHeroic = (world: World): boolean => world.difficulty.endsWith("h");
 export const is25 = (world: World): boolean => world.difficulty.startsWith("25");

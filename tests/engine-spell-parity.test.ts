@@ -16,7 +16,7 @@ import { beforeResist, damageOf, EXACT, logRows, num, Replay, spellOf, STATS, Vi
 
 const stats = new View(STATS);
 /** The damage done reads a world only for the victim's creature type (MOD_DAMAGE_DONE_VERSUS), which no aura of the mage has. */
-const WORLD = createWorld({ seed: 1, difficulty: "10n" });
+const WORLD = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
 const exact = new View(EXACT);
 const f = Math.fround;
 const KIT_DIRECT = [42833, 42891, 42859, 42873, 55362] as const;

@@ -15,7 +15,7 @@ for (const boss of ["marrowgar", "deathwhisper", "saurfang"]) {
   // creatureAttackTime), the raid takes less, and Khaonan made 19 casts in Saurfang's first 90 s (33 and 47 at the others); 25 in 120 s.
   test(`${boss} 10n, pull, seed 1, 120 s: Khaonan casts his rotation at raid members; no model heal from him`, () => {
     const playbook = JSON.parse(readFileSync(`server/playbooks/${boss}.json`, "utf8")) as Playbook;
-    const r = simulate({ playbook, seed: 1, start: "pull", difficulty: "10n", seconds: 120, every: 1000, rotations });
+    const r = simulate({ profile: "azerothcore", playbook, seed: 1, start: "pull", difficulty: "10n", seconds: 120, every: 1000, rotations });
     const khaonan = r.frames[0]!.units.find((u) => u.name === "Khaonan")!;
     const players = new Set(r.frames[0]!.units.filter((u) => u.kind === "player").map((u) => u.id));
     const casts = eventsOf(r.events, "decision").filter((d) => d.unit === khaonan.id && d.spell !== undefined);
@@ -29,9 +29,11 @@ for (const boss of ["marrowgar", "deathwhisper", "saurfang"]) {
 // Seed 9, not 1: in seeds 1–10 the adherents curse a member within 180 s only in seeds 4 and 10 (measured 30 Nov 2026: the cultists
 // die before their first Curse of Torpor, 14–16 s after they come, script.ts l.516). With Stalorent on the runner (S7c1 Task 13) the
 // runs' draws moved: in seeds 1–20 only 9, 11 and 18 curse a member (measured 6 Dec 2026), each without deaths; seed 9 is the first.
-test("deathwhisper 10n, pull, seed 9 (seed 1 curses nobody), 180 s: a cursed member is decursed by Khaonan (Curse of Torpor 71237, Remove Curse 2782)", () => {
+// Since her and the cultists' melee follow AzerothCore's formula the draws moved again: in seeds 1–20, 11, 12, 13, 16 and 17
+// curse a member within 180 s (measured 12 Dec 2026); 11 is the first.
+test("deathwhisper 10n, pull, seed 11 (seed 1 curses nobody), 180 s: a cursed member is decursed by Khaonan (Curse of Torpor 71237, Remove Curse 2782)", () => {
   const playbook = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
-  const r = simulate({ playbook, seed: 9, start: "pull", difficulty: "10n", seconds: 180, every: 1000, rotations });
+  const r = simulate({ profile: "azerothcore", playbook, seed: 11, start: "pull", difficulty: "10n", seconds: 180, every: 1000, rotations });
   const khaonan = r.frames[0]!.units.find((u) => u.name === "Khaonan")!;
   const cursed = eventsOf(r.events, "aura").filter((e) => e.spell === 71237 && e.on);
   assert.ok(cursed.length > 0, "the adherents cursed someone (else pick a seed where they do, and say so)");

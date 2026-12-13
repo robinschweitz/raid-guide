@@ -17,7 +17,7 @@ const EVENT_FROST_FEVER = 23;
  * the systems as scenario.ts runs them: the module's AI before expireAuras.
  */
 function lab(): { world: World; p: Unit; a: Unit; b: Unit; systems: ((w: World) => void)[] } {
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const p = addUnit(world, { kind: "player", name: "Teresa", cls: "rogue", role: "melee", pos: { x: 0, y: 0 }, facing: 0, maxHp: 1_000_000 });
   const adherent = (name: string, x: number): Unit => {
     const u = addUnit(world, { kind: "adherent", name, level: 82, pos: { x, y: 1 }, facing: 0, combatReach: 1.5, maxHp: 1_000_000,

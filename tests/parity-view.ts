@@ -108,7 +108,7 @@ export class View {
     const missing = capture.buffs.filter((id) => !spells[id]);
     if (missing.length) throw new Error(`buffs ${missing.join(" ")} are not in characters.json`);
     this.sheet = sheetOf({ cls: "mage", role: "ranged", race: PARITYMAG_RACE, icc: false, enhancements: false, buffs: capture.buffs });
-    const world = createWorld({ seed: 1, difficulty: "10n" });
+    const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
     this.#mage = addUnit(world, { kind: "player", name: "Paritymag", cls: "mage", role: "ranged", pos: { x: 0, y: 0 }, maxHp: this.sheet.maxHealth, sheet: this.sheet });
     this.#dummy = addUnit(world, { kind: "boss", name: "Heroic Training Dummy", level: DUMMY_LEVEL, pos: { x: capture.distance, y: 0 }, maxHp: 50_000_000, combatReach: 2.5 });
     this.#mage.target = this.#dummy.id;
@@ -202,7 +202,7 @@ export class Replay {
 
   constructor(view: View, procAuras: readonly number[], seed = 1) {
     this.#view = view;
-    this.world = createWorld({ seed, difficulty: "10n" });
+    this.world = createWorld({ profile: "azerothcore", seed, difficulty: "10n" });
     // isAttackable needs a boss module (tests/spell-helpers.ts lab).
     this.world.boss = "marrowgar";
     const sheet = { ...view.sheet, auras: view.sheet.auras.filter((id) => !procOf(id) || procAuras.includes(id)) };

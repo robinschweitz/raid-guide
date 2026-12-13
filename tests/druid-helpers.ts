@@ -25,7 +25,7 @@ export function druidSheet(keep?: readonly number[], opts: { icc?: boolean; enha
 }
 
 export function druidLab(decide: Decider = () => null, opts: { seed?: number; enable?: boolean; keep?: readonly number[]; tankAt?: number; sheet?: Sheet } = {}) {
-  const world = createWorld({ seed: opts.seed ?? 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: opts.seed ?? 1, difficulty: "10n" });
   world.boss = "dummy";
   // `sheet`: a sheet of the test's own (Swiftmend's without its glyph) in place of druidSheet(keep).
   const sheet = opts.sheet ?? druidSheet(opts.keep ?? []);

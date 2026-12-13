@@ -63,7 +63,7 @@ test("on Teresa (a model): held, no error", () => {
 test("on a model in a fight: held and inert, its output over 10 s from 20 s unchanged (Saurfang 10N, seed 1) [Fable, 6 Dec 2026, Q2]", () => {
   const outputOf = (withPi: boolean) => {
     const playbook = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;
-    const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook, rotations: ROTATIONS });
+    const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook, rotations: ROTATIONS });
     const model = inWorld(world).find((u) => u.kind === "player" && !casterState(u) && u.role === "melee")!;
     run(world, 20_000, systems);
     if (withPi) {

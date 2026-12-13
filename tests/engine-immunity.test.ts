@@ -35,7 +35,7 @@ test("creature_immunities by entry and difficulty: bit i is mechanic i (−286: 
 });
 
 test("Silencing Shot at Deathwhisper: its silence (effect 1, MECHANIC_SILENCE) is immune, its weapon damage is not: not SPELL_MISS_IMMUNE", () => {
-  const { world } = buildScenario({ playbook: book("deathwhisper"), seed: 1, start: "pull", difficulty: "10n" });
+  const { world } = buildScenario({ profile: "azerothcore", playbook: book("deathwhisper"), seed: 1, start: "pull", difficulty: "10n" });
   const her = world.units.find((u) => u.kind === "boss")!;
   const shot = spellInfo(SILENCING_SHOT);
   assert.deepEqual(shot.effects.map((e) => isImmuneToEffect(world, her, shot, e)), [false, true]);
@@ -47,7 +47,7 @@ test("Silencing Shot at Deathwhisper: its silence (effect 1, MECHANIC_SILENCE) i
 });
 
 test("Marrowgar's Bone Spike (−374, MECHANIC_INTERRUPT): Mind Freeze and Counterspell are SPELL_MISS_IMMUNE", () => {
-  const { world } = buildScenario({ playbook: book("marrowgar"), seed: 1, start: "pull", difficulty: "10n" });
+  const { world } = buildScenario({ profile: "azerothcore", playbook: book("marrowgar"), seed: 1, start: "pull", difficulty: "10n" });
   const spike = BOSSES.marrowgar!.units.spike!;
   const unit = { ...world.units.find((u) => u.kind === "boss")!, kind: "spike" };
   assert.equal(spike.entry, 36619);
@@ -62,7 +62,7 @@ test("the table's Silencing Shot no longer cuts her Frostbolt: the shot is cast,
   // 2026: the received Horn's agility moves Valdris's rolls) seed 42 gives her no turn either; seeds 6–8 do.
   let found: ReturnType<typeof buildScenario> | null = null;
   for (const seed of [1, 2, 3, 42, 6, 7, 8]) {
-    const s = buildScenario({ playbook: book("deathwhisper"), seed, start: "pull", difficulty: "10n" });
+    const s = buildScenario({ profile: "azerothcore", playbook: book("deathwhisper"), seed, start: "pull", difficulty: "10n" });
     const boss = s.world.units.find((u) => u.kind === "boss")!;
     while (s.world.time < 600_000 && boss.alive) step(s.world, s.systems);
     if (eventsOf(s.world.events, "spell").some((e) => e.spell === SILENCING_SHOT && e.target === boss.id)) { found = s; break; }
@@ -77,7 +77,7 @@ test("the table's Silencing Shot no longer cuts her Frostbolt: the shot is cast,
 });
 
 test("a runner cast at a target immune to all its effects is SPELL_MISS_IMMUNE: Dark Command at heroic Deathwhisper (−287)", () => {
-  const { world, systems } = buildScenario({ playbook: book("deathwhisper"), seed: 1, start: "phase-two", difficulty: "10h" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book("deathwhisper"), seed: 1, start: "phase-two", difficulty: "10h" });
   const her = world.units.find((u) => u.kind === "boss")!;
   for (let i = 0; i < 200 && !her.ai.engaged; i++) step(world, systems);
   const dk = world.units.find((u) => u.cls === "deathknight" && u.role === "tank")!;

@@ -81,7 +81,7 @@ function skeleton(packets: DruidPacket[]): DruidFixture {
  * Paritydru's mana every 2 000 ms as SMSG_POWER_UPDATE; each NPC's list every 1 000 ms as SMSG_THREAT_UPDATE (uint32 of threat × 100).
  */
 function labCapture(): { fixture: DruidFixture; heals: CasterState["heals"]; mana: { t: number; value: number }[]; threat: { t: number; npc: string; value: number }[] } {
-  const world = createWorld({ seed: 7, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 7, difficulty: "10n" });
   world.boss = "dummy";
   world.step = 1;
   const sheet = new DruidView(skeleton([{ seq: 0, at: BASE, serverAt: BASE, opcode: "SMSG_POWER_UPDATE", d: { unit: PLAYER, power: 0, value: 0 }, run: 0 }])).sheetAt(0);

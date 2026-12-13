@@ -6,7 +6,7 @@ import { damageHooks } from "../src/engine/hooks.ts";
 import { BOSSES } from "../src/engine/bosses/index.ts";
 
 test("a boss module's damage hook decides what lands (DamageTaken); without one the damage lands as dealt", () => {
-  const w = createWorld({ seed: 1, difficulty: "10n" });
+  const w = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const player = addUnit(w, { kind: "player", name: "P", pos: { x: 0, y: 0 } });
   const boss = addUnit(w, { kind: "boss", name: "B", pos: { x: 1, y: 0 }, maxHp: 1000 });
   dealDamage(w, player, boss, 0, 100);
@@ -28,7 +28,7 @@ test("the registry puts every module's damage hook in the table", () => {
 });
 
 test("a unit that keeps its health (npc_training_dummy's DamageTaken) logs the whole hit, and its health does not move", () => {
-  const w = createWorld({ seed: 1, difficulty: "10n" });
+  const w = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const player = addUnit(w, { kind: "player", name: "P", pos: { x: 0, y: 0 } });
   const dummy = addUnit(w, { kind: "boss", name: "D", pos: { x: 1, y: 0 }, maxHp: 1000, keepsHealth: true });
   dealDamage(w, player, dummy, 42833, 500, { crit: true });

@@ -26,12 +26,12 @@ test("every unit a ranged bot can be sent to is one the raid fights (unitDef att
 });
 
 test("with casters false nobody casts through the runner", () => {
-  const { world } = buildScenario({ playbook: book("marrowgar"), seed: 1, start: "pull", difficulty: "10n", casters: false });
+  const { world } = buildScenario({ profile: "azerothcore", playbook: book("marrowgar"), seed: 1, start: "pull", difficulty: "10n", casters: false });
   assert.ok(world.units.every((u) => !casterState(u)));
 });
 
 test("with casters, the Fire Mage casts through the runner at the kill order's target, Valdris, Khaonan, Durgur and Stalorent too (S2c1 Task 12, S3c1 Task 11, S6c1 Task 9, S7c1 Task 13), the others keep their models", () => {
-  const { world, systems } = buildScenario({ playbook: book("marrowgar"), seed: 1, start: "pull", difficulty: "10n", casters: true });
+  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book("marrowgar"), seed: 1, start: "pull", difficulty: "10n", casters: true });
   const mage = mageOf(world);
   assert.ok(casterState(mage) && mage.ai.rotation, "the mage is enabled");
   const valdris = world.units.find((u) => u.name === "Valdris")!;
@@ -53,7 +53,7 @@ test("with casters, the Fire Mage casts through the runner at the kill order's t
 });
 
 test("the human's character casts through the runner with its kit but no rotation: never decided for (S2c2 Task 4)", () => {
-  const { world } = buildScenario({ playbook: book("deathwhisper"), seed: 1, start: "pull", difficulty: "10n", casters: true, controlled: "ranged" });
+  const { world } = buildScenario({ profile: "azerothcore", playbook: book("deathwhisper"), seed: 1, start: "pull", difficulty: "10n", casters: true, controlled: "ranged" });
   const mage = mageOf(world);
   assert.equal(mage.ai.controlled, true, "the ranged slot's first member is the mage (DEFAULT_RAID)");
   assert.ok(casterState(mage));
@@ -74,7 +74,7 @@ function untilCasting(world: World, systems: Parameters<typeof step>[1]) {
 // Since charmed runners Task 12 the charm's start (charmAi.ts's aura listener) stops the cast once, and the charm AI then casts his table's
 // spells (tests/engine-charm-run.test.ts); his rotation stays held.
 test("charmed: the cast under way stops and the caster holds (Unit::SetCharmedBy → CastStop)", () => {
-  const { world, systems } = buildScenario({ playbook: book("deathwhisper"), seed: 1, start: "pull", difficulty: "10n", casters: true });
+  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book("deathwhisper"), seed: 1, start: "pull", difficulty: "10n", casters: true });
   const mage = untilCasting(world, systems);
   const her = world.units.find((u) => u.kind === "boss")!;
   applyDominateMind(world, her, mage);
@@ -89,7 +89,7 @@ test("charmed: the cast under way stops and the caster holds (Unit::SetCharmedBy
 });
 
 test("impaled: the cast under way stops and the caster holds", () => {
-  const { world, systems } = buildScenario({ playbook: book("marrowgar"), seed: 1, start: "pull", difficulty: "10n", casters: true });
+  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book("marrowgar"), seed: 1, start: "pull", difficulty: "10n", casters: true });
   const mage = untilCasting(world, systems);
   const him = world.units.find((u) => u.kind === "boss")!;
   mage.auras.push({ spell: bossOf("marrowgar").incapacitating[0]!, until: world.time + 10_000, source: him.id });

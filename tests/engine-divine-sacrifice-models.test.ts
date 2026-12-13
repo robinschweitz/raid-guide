@@ -28,7 +28,7 @@ function lab(rule: Partial<Mechanic> | null = {}) {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8")) as Playbook;
   playbook.raid = [...(playbook.raid ?? []), { name: "Teresa", cls: "rogue", role: "melee" }];
   if (rule) playbook.mechanics = [{ id: "ds", kind: "divine-sacrifice", slots: playbook.slots.map((s) => s.id), ...rule }];
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook });
   const unit = (name: string) => inWorld(world).find((u) => u.name === name)!;
   return { world, systems, durgur: unit("Durgur"), teresa: unit("Teresa"), dummy: inWorld(world).find((u) => u.kind === "boss")! };
 }
@@ -94,15 +94,15 @@ test("the build: a rule in a fight whose module deals a magic school is refused 
     playbook.mechanics = [...(playbook.mechanics ?? []), { id: "ds", kind: "divine-sacrifice", slots: playbook.slots.map((s) => s.id) }];
     return playbook;
   };
-  assert.throws(() => buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: book("marrowgar") }), /69146.*school 16.*partial resist/);
-  assert.throws(() => buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: book("deathwhisper") }), /partial resist/);
-  assert.doesNotThrow(() => buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: book("saurfang") }));
+  assert.throws(() => buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: book("marrowgar") }), /69146.*school 16.*partial resist/);
+  assert.throws(() => buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: book("deathwhisper") }), /partial resist/);
+  assert.doesNotThrow(() => buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: book("saurfang") }));
 });
 
 test("Saurfang 10N with the default raid (models and runners) and the rule at the pull: 70940 on models, their splits on Durgur, no throw", () => {
   const playbook = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;
   playbook.mechanics = [...(playbook.mechanics ?? []), { id: "ds", kind: "divine-sacrifice", slots: playbook.slots.map((s) => s.id) }];
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook });
   const durgur = inWorld(world).find((u) => u.name === "Durgur")!;
   run(world, 60_000, systems);
   const models = new Set(inWorld(world).filter((u) => u.kind === "player" && !casterState(u)).map((u) => u.id));
@@ -114,7 +114,7 @@ test("every module's damage spell is in its spells and in MODULE_DAMAGE, and eve
   for (const boss of ["marrowgar", "deathwhisper", "saurfang"]) {
     const spells = new Set(Object.values(bossOf(boss).spells));
     const playbook = JSON.parse(readFileSync(`server/playbooks/${boss}.json`, "utf8")) as Playbook;
-    const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook });
+    const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook });
     run(world, 90_000, systems);
     const named = new Set(eventsOf(world.events, "damage").filter((e) => world.units[e.source]?.kind !== "player" && world.units[e.unit]?.kind === "player").map((e) => e.spell));
     for (const spell of named) assert.ok(spell === 6603 || (MODULE_DAMAGE.includes(spell) && spells.has(spell)), `${boss}: ${spell}`);

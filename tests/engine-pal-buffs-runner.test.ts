@@ -22,7 +22,7 @@ function lab(extra: Playbook["raid"] = []) {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8")) as Playbook;
   // Durgur is in the lab's raid since S6c1 Task 10.
   playbook.raid = [...(playbook.raid ?? []), ...(extra ?? [])];
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook, rotations: { ...ROTATIONS, "paladin:tank": PROT } });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook, rotations: { ...ROTATIONS, "paladin:tank": PROT } });
   const durgur = inWorld(world).find((u) => u.name === "Durgur")!, dummy = inWorld(world).find((u) => u.kind === "boss")!;
   return { world, systems, durgur, dummy };
 }

@@ -5,7 +5,7 @@ import { addThreat } from "../src/engine/combat.ts";
 import { endCast, melee, startCast, updateVictim } from "../src/engine/creature.ts";
 
 function setup() {
-  const w = createWorld({ seed: 1, difficulty: "10n" });
+  const w = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const boss = addUnit(w, { kind: "boss", name: "Boss", pos: { x: 0, y: 0 }, maxHp: 1000 });
   const tank = addUnit(w, { kind: "player", name: "Tank", pos: { x: 3, y: 0 }, maxHp: 1000 });
   return { w, boss, tank };

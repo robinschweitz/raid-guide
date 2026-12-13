@@ -22,7 +22,7 @@ export function hunterSheet(keep?: readonly number[], opts: { icc?: boolean; enh
 }
 
 export function hunterLab(decide: Decider = () => null, opts: { seed?: number; enable?: boolean; keep?: readonly number[]; sheet?: Sheet; distance?: number; pet?: boolean; autocast?: boolean } = {}) {
-  const world = createWorld({ seed: opts.seed ?? 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: opts.seed ?? 1, difficulty: "10n" });
   world.boss = "dummy";
   const sheet = opts.sheet ?? hunterSheet(opts.keep ?? []);
   const hunter = addUnit(world, { kind: "player", name: "Ocnan", cls: "hunter", role: "hunter", pos: { x: 0, y: 0 }, facing: 0, maxHp: sheet.maxHealth, sheet, group: 0 });

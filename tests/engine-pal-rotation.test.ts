@@ -20,7 +20,7 @@ const SIXES = new Set([SOR, HOTR]);
 export function palLabRun(ms: number, opts: { buffs?: Playbook["buffs"]; rotations?: Record<string, ResolvedRotation> } = {}) {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8")) as Playbook;
   if (opts.buffs) playbook.buffs = opts.buffs;
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook, rotations: opts.rotations ?? { ...ROTATIONS, "paladin:tank": PROT } });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook, rotations: opts.rotations ?? { ...ROTATIONS, "paladin:tank": PROT } });
   const durgur = inWorld(world).find((u) => u.name === "Durgur")!;
   run(world, ms, systems);
   const casts = eventsOf(world.events, "decision").filter((d) => d.unit === durgur.id && d.spell !== undefined).map((d) => ({ spell: d.spell!, at: d.at }));

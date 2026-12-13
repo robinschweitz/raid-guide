@@ -11,7 +11,7 @@ export const DOMINATE_MIND = 71289, SCALE_AURA = 73261;
 
 export function charmWorld(seed = 1, seconds = 20_000) {
   const playbook = JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
-  const { world, systems } = buildScenario({ seed, start: "pull", difficulty: "10n", playbook });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed, start: "pull", difficulty: "10n", playbook });
   run(world, seconds, systems);
   const unit = (name: string): Unit => { const u = inWorld(world).find((x) => x.name === name); if (!u) throw new Error(`no ${name}`); return u; };
   const boss = inWorld(world).find((u) => u.kind === "boss")!;

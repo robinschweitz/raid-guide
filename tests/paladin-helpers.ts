@@ -27,7 +27,7 @@ export function palSheet(keep?: readonly number[], opts: { icc?: boolean; enhanc
  * which the client's implied targeting reads: clientTargets.ts impliedTarget).
  */
 export function palLab(decide: Decider = () => null, opts: { seed?: number; distance?: number; enable?: boolean; keep?: readonly number[]; sheet?: Sheet; friendAt?: number } = {}) {
-  const world = createWorld({ seed: opts.seed ?? 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: opts.seed ?? 1, difficulty: "10n" });
   world.boss = "dummy";
   const sheet = opts.sheet ?? palSheet(opts.keep ?? []);
   const pal = addUnit(world, { kind: "player", name: "Durgur", cls: "paladin", role: "tank", pos: { x: 0, y: 0 }, facing: 0, maxHp: sheet.maxHealth, sheet });

@@ -33,7 +33,7 @@ const module: BossModule = {
 };
 
 function setup() {
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const boss = addUnit(world, { kind: "boss", name: "Boss", pos: { x: 0, y: 0 }, maxHp: 1000, ai: { timers: [] } });
   const run = newRunState(world, "pull");
   const at = (c: Condition, lead = 5) => holds(c, { world, run, boss, module, lead });

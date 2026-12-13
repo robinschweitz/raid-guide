@@ -39,7 +39,7 @@ interface FightRun {
 
 function fight(bossId: string, opts: { killAt?: number } = {}): FightRun {
   const playbook = JSON.parse(readFileSync(`server/playbooks/${bossId}.json`, "utf8")) as Playbook;
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook, rotations });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook, rotations });
   const st = inWorld(world).find((u) => u.name === "Stalorent")!;
   assert.ok(casterState(st), "Stalorent casts through the runner");
   const builtAt = world.time;

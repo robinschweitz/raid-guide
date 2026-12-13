@@ -114,7 +114,7 @@ test("schoolLocked: a unit never interrupted holds no lock and looks nothing up 
 const book = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
 
 test("the bots' table interrupt locks her school for its spell's duration (EffectInterruptCast SE l.3961–3964)", () => {
-  const { world, systems } = buildScenario({ playbook: book, seed: 1, start: "pull", difficulty: "10n" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book, seed: 1, start: "pull", difficulty: "10n" });
   const her = world.units.find((u) => u.kind === "boss")!;
   while (world.time < 600_000 && !eventsOf(world.events, "interrupt").length) step(world, systems);
   const cut = eventsOf(world.events, "interrupt")[0]!;
@@ -127,7 +127,9 @@ test("the bots' table interrupt locks her school for its spell's duration (Effec
 
 test("a locked frost school: her Frostbolt does not begin, her Frostbolt Volley is skipped (CheckCast S l.5913); she still dies", () => {
   const counts = (locked: boolean) => {
-    const { world, systems } = buildScenario({ playbook: book, seed: 1, start: "pull", difficulty: "10n" });
+    // Seed 2: her lowest seed whose pull kills since the creatures' melee follows AzerothCore's formula (seed 1 wipes at the
+    // third wave; tests/engine-deathwhisper.test.ts PULL_KILLS).
+    const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book, seed: 2, start: "pull", difficulty: "10n" });
     const her = world.units.find((u) => u.kind === "boss")!;
     if (locked) prohibitSpellSchool(her, FROST, world.time, 600_000);
     while (world.time < 600_000 && her.alive) step(world, systems);

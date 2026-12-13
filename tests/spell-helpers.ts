@@ -19,7 +19,7 @@ export function mageSheet(without: readonly number[] = []): Sheet {
 }
 
 export function lab(decide: Decider, opts: { seed?: number; without?: readonly number[]; distance?: number } = {}) {
-  const world = createWorld({ seed: opts.seed ?? 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: opts.seed ?? 1, difficulty: "10n" });
   world.boss = "marrowgar";
   const sheet = mageSheet(opts.without ?? []);
   const mage = addUnit(world, { kind: "player", name: "Mage", cls: "mage", role: "ranged", pos: { x: 0, y: 0 }, maxHp: sheet.maxHealth, sheet });

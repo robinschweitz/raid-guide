@@ -12,7 +12,7 @@ import { procMelee } from "../src/engine/spells/procs.ts";
 function warrior() {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Sturmklinge", cls: "warrior", role: "melee" }];
-  const { world, systems } = buildScenario({ seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "melee", controlledClass: "warrior" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "melee", controlledClass: "warrior" });
   const me = world.units.find(u => u.ai.controlled)!;
   me.target = 0;
   const dummy = world.units[0]!;
@@ -88,7 +88,7 @@ test("rage decays by 2 every 2 s out of combat (Player::Regenerate P l.1932–19
 function protWarrior() {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Schildwall", cls: "warrior", role: "tank" }];
-  const { world, systems } = buildScenario({ seed: 11, difficulty: "10n", start: "pull", playbook, controlled: "mt", controlledClass: "warrior" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 11, difficulty: "10n", start: "pull", playbook, controlled: "mt", controlledClass: "warrior" });
   const me = world.units.find(u => u.ai.controlled)!;
   me.target = 0;
   const dummy = world.units[0]!;

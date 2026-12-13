@@ -11,7 +11,7 @@ import { assignedSlots } from "../src/engine/director.ts";
 function shaman() {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Wolkenruf", cls: "shaman", role: "ranged" }];
-  const { world, systems } = buildScenario({ seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "shaman" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "shaman" });
   const me = world.units.find(u => u.ai.controlled)!;
   me.target = 0;
   const bar = barOf("shaman:ranged");
@@ -63,7 +63,7 @@ function restoShaman() {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Wellenruf", cls: "shaman", role: "healer" }, { name: "Valdris", cls: "deathknight", role: "tank" }, { name: "Almaamanar", cls: "mage", role: "ranged" }, { name: "Stellena", cls: "warlock", role: "ranged" }];
   const slot = assignedSlots(playbook.raid, playbook).get(playbook.raid[0]);
-  const { world, systems } = buildScenario({ seed: 7, difficulty: "10n", start: "pull", playbook, controlled: slot!, controlledClass: "shaman" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: slot!, controlledClass: "shaman" });
   const me = world.units.find(u => u.ai.controlled)!;
   const bar = barOf("shaman:healer");
   const byName = (name: string) => world.units.find(u => u.name === name)!;

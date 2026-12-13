@@ -91,7 +91,7 @@ test("Death and Decay's destination range: 30 yd + the leeway radius 2.66 + the 
  */
 function saurfangRoom(intent: (him: Unit) => Intent) {
   const book = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;
-  const { world } = buildScenario({ playbook: book, seed: 1, start: "pull", difficulty: "10n", casters: false });
+  const { world } = buildScenario({ profile: "azerothcore", playbook: book, seed: 1, start: "pull", difficulty: "10n", casters: false });
   const him = world.units.find((u) => u.kind === "boss")!;
   const sheet = dkSheet();
   const pos = { x: him.pos.x - 5, y: him.pos.y };

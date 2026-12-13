@@ -6,12 +6,12 @@
 
 import { addUnit, despawn, despawnSummons, emit, inWorld, type System } from "../../world.ts";
 import type { Unit, World } from "../../types.ts";
-import { isHeroic } from "../../types.ts";
+import { is25, isHeroic } from "../../types.ts";
 import { schedule, due, type Timer } from "../../timers.ts";
-import { next, pick, range } from "../../rng.ts";
+import { pick, range, shuffle } from "../../rng.ts";
 import { dist, offset, type Vec } from "../../geometry.ts";
 import { addAura, addThreat, ENGAGE, aggroRange, dealDamage, hasAura, heal, strike, throughArmor, victim } from "../../combat.ts";
-import { endCast, melee, startCast, updateVictim } from "../../creature.ts";
+import { creatureAttackPower, endCast, melee, rollWeapon, startCast, updateVictim } from "../../creature.ts";
 import { raidUnits, zoneUnits } from "../../pet.ts";
 import { ground } from "./ground.ts";
 
@@ -20,19 +20,20 @@ export const SAURFANG = {
   level: 83,
   /** creature_model_info 30790 CombatReach 0, so DEFAULT_COMBAT_REACH 1.5 (ObjectMgr.cpp l.1763). */
   combatReach: 1.5,
-  /** creature_classlevelstats level 83 class 4 basehp2 13945 × HealthModifier 630 (creature 201122: 8785350). */
-  health: 13945 * 630,
+  /**
+   * creature_classlevelstats level 83 class 4 basehp2 13945 × HealthModifier 630 (creature 201122: 8785350); the
+   * difficulty_entry rows 38402, 38582, 38583: 2250, 882, 3150 (creature_template.sql).
+   */
+  health: { "10n": 13945 * 630, "25n": 13945 * 2250, "10h": 13945 * 882, "25h": 13945 * 3150 },
   /** 7 yd/s × speed_run 1.42857. */
   runSpeed: 7 * 1.42857,
   /** creature_template BaseAttackTime. */
   attackTime: 1000,
   /**
-   * One swing's weapon damage before armour (Creature::SelectLevel, Creature.cpp l.1556–1557: the base
-   * to 1.5 times it; Creature::UpdateDamagePhysical, StatSystem.cpp l.1163–1172: plus attack power / 14
-   * × BaseVariance 1, times DamageModifier 50.5): creature_classlevelstats level 83 class 4,
-   * damage_exp2 177.074, attackpower 805.
+   * His weapon (creature.ts weaponBounds): creature_classlevelstats level 83 class 4, damage_exp2 177.074, attackpower
+   * 805; DamageModifier 50.5, 120.8, 84.1, 199 (37813, 38402, 38582, 38583), BaseVariance 1.
    */
-  weapon: { min: (177.074 + 805 / 14) * 50.5, max: (177.074 * 1.5 + 805 / 14) * 50.5 },
+  damageModifier: { "10n": 50.5, "25n": 120.8, "10h": 84.1, "25h": 199 },
   /**
    * Where he fights: deathbringerPos (l.267), the top of the stairs, where his intro walks him out of
    * the door (MovePoint(POINT_SAURFANG), l.679 and l.1019). His spawn (creature guid 201122,
@@ -62,12 +63,13 @@ export const SAURFANG = {
   /** creature_text groups (texts.json). */
   texts: { aggro: 7, mark: 8, bloodBeasts: 9, kill: 10, frenzy: 11, berserk: 12, death: 13 },
   /**
-   * creature_template 38508: level 82 class 1 basehp2 13481 × 7.425; its swings as his (damage_exp2
-   * 173.024, attackpower 782, DamageModifier 18.4, BaseVariance 1); 1 s swings; 7 × 1.14286 yd/s;
-   * creature_model_info 31107 CombatReach 2.
+   * creature_template 38508: level 82 class 1 basehp2 13481 × HealthModifier 7.425 (38596, 38597, 38598: 6.75, 10.395,
+   * 9.45); its weapon as his (damage_exp2 173.024, attackpower 782, DamageModifier 18.4 in every difficulty, BaseVariance 1);
+   * 1 s swings; 7 × 1.14286 yd/s; creature_model_info 31107 CombatReach 2.
    */
   beast: {
-    health: Math.round(13481 * 7.425), weapon: { min: (173.024 + 782 / 14) * 18.4, max: (173.024 * 1.5 + 782 / 14) * 18.4 },
+    health: { "10n": Math.round(13481 * 7.425), "25n": Math.round(13481 * 6.75), "10h": Math.round(13481 * 10.395), "25h": Math.round(13481 * 9.45) },
+    weapon: { base: 173.024, attackPower: 782, damageModifier: 18.4, attackTime: 1000 },
     attackTime: 1000, runSpeed: 7 * 1.14286, combatReach: 2,
   },
 } as const;
@@ -102,7 +104,7 @@ const floor = (x: number, y: number, z: number): number => ground(x, y, z) ?? z;
 export function spawnSaurfang(world: World, at: Vec = SAURFANG.home, facing: number = SAURFANG.facing): Unit {
   return addUnit(world, {
     kind: "boss", name: "Deathbringer Saurfang", level: SAURFANG.level, pos: at, z: floor(at.x, at.y, SAURFANG.z), facing,
-    combatReach: SAURFANG.combatReach, runSpeed: SAURFANG.runSpeed, maxHp: SAURFANG.health,
+    combatReach: SAURFANG.combatReach, runSpeed: SAURFANG.runSpeed, maxHp: SAURFANG.health[world.difficulty],
     power: 0, maxPower: SAURFANG.maxPower,
     ai: { script: "saurfang", engaged: false, timers: [], frenzied: false, marks: 0, boiling: [], healedFor: [] },
   });
@@ -117,9 +119,9 @@ export function engage(world: World, boss: Unit, by: Unit): void {
   addThreat(boss, by, 1, ENGAGE);
   for (const p of zoneUnits(world)) addThreat(boss, p, 0); // DoZoneInCombat (l.387; CAI l.142–158: each player, then its pet)
   const t = world.time, rng = world.rng;
-  schedule(ai.timers, rng, t, EVENT_SUMMON_BLOOD_BEAST, 30000);
+  schedule(ai.timers, rng, t, EVENT_SUMMON_BLOOD_BEAST, risingGods(world) ? RISING_GODS.firstBeasts : 30000);
   schedule(ai.timers, rng, t, EVENT_BERSERK, isHeroic(world) ? 360000 : 480000);
-  schedule(ai.timers, rng, t, EVENT_BOILING_BLOOD, 15500);
+  schedule(ai.timers, rng, t, EVENT_BOILING_BLOOD, risingGods(world) ? RISING_GODS.firstBoilingBlood : 15500);
   schedule(ai.timers, rng, t, EVENT_BLOOD_NOVA, 17000);
   schedule(ai.timers, rng, t, EVENT_RUNE_OF_BLOOD, 20000);
   emit(world, { e: "combat", on: true });
@@ -134,13 +136,66 @@ export function engage(world: World, boss: Unit, by: Unit): void {
  * Blood Power (a Boiling Blood tick, Rune of Blood's leech), a Blood Nova hit 2, a beast's landed hit 3
  * (spell_deathbringer_blood_beast_blood_link, l.1954–1972). His plain melee gives none: CheckProc
  * (l.1710–1714) wants a spell, and an auto attack has none (ProcEventInfo::GetSpellInfo, Unit.cpp
- * l.301–307); nor the Mark's damage (its icon 2731). [I] Rising Gods #39091 lists higher gains (Boiling
- * Blood 2, Nova 3, the Rune's application 1, its leech 2, a beast hit 6), perhaps heroic's: calibrate
- * from a Rising Gods log (the 72195 energize events). At 100 the aura's periodic tick marks a player
+ * l.301–307); nor the Mark's damage (its icon 2731). Rising Gods' heroic gains: RISING_GODS.heroicGains
+ * (the amounts come from `gains`). At 100 the aura's periodic tick marks a player
  * (ACTION_MARK_OF_THE_FALLEN_CHAMPION, l.545–556).
  */
 function gainPower(boss: Unit, amount: number): void {
   boss.power = Math.min(SAURFANG.maxPower, (boss.power ?? 0) + amount);
+}
+
+/**
+ * Rising Gods (World.profile "rising-gods"), against AzerothCore, from 20 kills on uwu-logs (tests/fixtures/uwu/
+ * deathbringer-saurfang, 6 10N, 6 10H, 6 25N, 2 25H, Dec 2026) [Fable, 12 Dec 2026]; the timers hold in all four modes:
+ * - fixed timers (spread at most 0.3 s): Boiling Blood at 15.0 s, then every 16.0 s (AzerothCore 15.5 s, then 15–20 s);
+ *   Blood Nova every 20.0 s (20–25 s); Rune of Blood every 21.0 s (20–25 s); the Blood Beasts first at 40 s (heroic Scent
+ *   of Blood at 49.9 s, the summon's 10 s later, l.525–526; AzerothCore 30 s), then every 40 s as in AzerothCore.
+ * - DamageModifier, calibrated (tools/uwu-calibrate.ts, 36 evenings of December 2026 on uwu-logs: each creature's own swings
+ *   (asked for by its guid) before mitigation, over its tank's share of a physical hit from Saurfang's Blood Nova that evening (no
+ *   armour guessed), over the weapon's mean at the attack power its debuffs leave (Vindication −574; a swing under a
+ *   talent-dependent AP debuff, two of them, or an aura change within 100 ms is left out; whole absorbs too), divided by its own
+ *   damage buffs (Vampiric Might ×1.25, Dark Transformation ×2, Saurfang's Blood Power): the value is the median of the tanks'
+ *   medians; it replaces AzerothCore's with 3 tanks or more, 10 swings or more and AzerothCore's outside the tanks' medians (with 6
+ *   tanks or more the farthest one left out) [Fable, 13 Dec 2026]; his Blood Power rebuilt from the log): 10N 150.5 (the tanks'
+ *   medians 147.6–156.0; 206 swings, 8 tanks), 10H 223.5 (191.5–238.3; 273, 8), 25N 212.7 (207.2–215.8; 119, 6), 25H 320.9
+ *   (295.1–371.3; 385, 11); AzerothCore 50.5, 84.1, 120.8, 199. Boiling Blood lands on 3 in every 25-player cast.
+ * - heroic Blood Power gains, Rising Gods #39091 (Live): a Boiling Blood tick 2, a Blood Nova hit 3, Rune of Blood's
+ *   application 1, its leech 2, a beast's landed hit 6; normal keeps AzerothCore's (the 10N kills' Marks agree).
+ */
+export const RISING_GODS = {
+  firstBoilingBlood: 15000, boilingBlood: 16000, bloodNova: 20000, runeOfBlood: 21000, firstBeasts: 40000,
+  damageModifier: { "10n": 150.5, "25n": 212.7, "10h": 223.5, "25h": 320.9 },
+  heroicGains: { boilingBlood: 2, bloodNova: 3, runeOfBlood: 1, runeLeech: 2, beast: 6 },
+} as const;
+
+/** AzerothCore's Blood Power gains (Blood Link, l.1726–1733; the beasts' l.1966): the Rune's application gives none. */
+export const GAINS = { boilingBlood: 1, bloodNova: 2, runeOfBlood: 0, runeLeech: 1, beast: 3 } as const;
+
+const risingGods = (world: World): boolean => world.profile === "rising-gods";
+
+/**
+ * The spells' rolls by raid size (Spell.dbc base points and dice; SpellDifficulty.dbc: the 10-player heroic ids 72439, 72448,
+ * 72445 roll as the normal ones, the 25-player 72438/72440, 72447/72449, 72444/72446 higher). Boiling Blood ticks 5000 in all.
+ * The stream names the 10-normal ids, as Marrowgar's does.
+ */
+const ROLLS = {
+  bloodNova: { 10: [7600, 8400], 25: [9500, 10500] },
+  runeLeech: { 10: [5100, 6900], 25: [5950, 8050] },
+  markDamage: { 10: [4275, 4725], 25: [6175, 6825] },
+} as const satisfies Record<string, Record<10 | 25, readonly [number, number]>>;
+function roll(world: World, spell: keyof typeof ROLLS): number {
+  const [low, high] = ROLLS[spell][is25(world) ? 25 : 10];
+  return range(world.rng, low, high);
+}
+
+/** The Blood Power each source gives him on this run (GAINS, RISING_GODS). */
+const gains = (world: World): typeof GAINS | typeof RISING_GODS.heroicGains =>
+  risingGods(world) && isHeroic(world) ? RISING_GODS.heroicGains : GAINS;
+
+/** His DamageModifier on this run (SAURFANG.damageModifier, RISING_GODS). */
+function damageModifier(world: World): number {
+  const d = world.difficulty;
+  return risingGods(world) ? RISING_GODS.damageModifier[d] : SAURFANG.damageModifier[d];
 }
 
 /** His damage: Blood Power's +1 % a point, and Berserk's +500 %. */
@@ -183,7 +238,7 @@ function novaTarget(world: World, boss: Unit): Unit | null {
   const list = units(world).sort((a, b) => dist(b.pos, boss.pos) - dist(a.pos, boss.pos) || a.id - b.id);
   let atRange = list.findIndex((p) => dist(p.pos, boss.pos) < 12);
   if (atRange < 0) atRange = list.length;
-  const count = Math.max(atRange, Math.min(list.length, 4));
+  const count = Math.max(atRange, Math.min(list.length, is25(world) ? 10 : 4)); // l.1820: 10 in 25-player
   return count ? list[range(world.rng, 0, count - 1)]! : null;
 }
 
@@ -193,11 +248,13 @@ function novaTarget(world: World, boss: Unit): Unit | null {
  */
 function summonBeasts(world: World, boss: Unit): void {
   emit(world, { e: "spell", unit: boss.id, spell: S.summonBloodBeast, target: null });
-  for (let i = 0; i < 2; i++) {
-    const at = offset(boss.pos, boss.facing + (i === 0 ? 1 : -1) * (Math.PI / 2), 7);
+  // Two, and three more in 25-player (72356–72358, l.518–522); [I] the 25-player three at his back and flanks, 7 yd.
+  const angles = is25(world) ? [1, -1, 0.5, -0.5, 0].map((k) => (k === 0 ? Math.PI : k * (Math.PI / 2))) : [Math.PI / 2, -Math.PI / 2];
+  for (const angle of angles) {
+    const at = offset(boss.pos, boss.facing + angle, 7);
     const beast = addUnit(world, {
       kind: "beast", name: "Blood Beast", level: 82, pos: at, z: floor(at.x, at.y, boss.z ?? SAURFANG.z), facing: boss.facing,
-      combatReach: SAURFANG.beast.combatReach, runSpeed: SAURFANG.beast.runSpeed, maxHp: SAURFANG.beast.health, summoner: boss.id,
+      combatReach: SAURFANG.beast.combatReach, runSpeed: SAURFANG.beast.runSpeed, maxHp: SAURFANG.beast.health[world.difficulty], summoner: boss.id,
       ai: { script: "beast", rootedUntil: world.time + 1500 },
     });
     addAura(world, beast, S.resistantSkin, Infinity, beast);
@@ -218,7 +275,8 @@ function execute(world: World, boss: Unit, event: number): void {
     case EVENT_BLOOD_NOVA: { // l.488–493: a 1 s cast at its target
       const target = novaTarget(world, boss);
       if (target) startCast(world, boss, S.bloodNovaCast, 1000, target.id);
-      schedule(ai.timers, rng, t, EVENT_BLOOD_NOVA, 20000, 25000);
+      if (risingGods(world)) schedule(ai.timers, rng, t, EVENT_BLOOD_NOVA, RISING_GODS.bloodNova);
+      else schedule(ai.timers, rng, t, EVENT_BLOOD_NOVA, 20000, 25000);
       break;
     }
     case EVENT_RUNE_OF_BLOOD: { // l.494–497: on his victim
@@ -226,19 +284,23 @@ function execute(world: World, boss: Unit, event: number): void {
       if (target?.alive) {
         emit(world, { e: "spell", unit: boss.id, spell: S.runeOfBlood, target: target.id });
         addAura(world, target, S.runeOfBlood, 20000, boss);
+        gainPower(boss, gains(world).runeOfBlood);
       }
-      schedule(ai.timers, rng, t, EVENT_RUNE_OF_BLOOD, 20000, 25000);
+      if (risingGods(world)) schedule(ai.timers, rng, t, EVENT_RUNE_OF_BLOOD, RISING_GODS.runeOfBlood);
+      else schedule(ai.timers, rng, t, EVENT_RUNE_OF_BLOOD, 20000, 25000);
       break;
     }
-    case EVENT_BOILING_BLOOD: { // l.498–501, spell_deathbringer_boiling_blood l.1862–1890: one in 10-player, not his victim
-      const target = nonTank(world, boss, () => false, units);
-      if (target) {
+    case EVENT_BOILING_BLOOD: { // l.498–501, spell_deathbringer_boiling_blood l.1871–1885: one in 10-player, three in 25, not his victim
+      const pool = is25(world) ? units(world).filter((p) => p.id !== boss.target && boss.threat[p.id] !== undefined) : [];
+      const targets = is25(world) ? shuffle(rng, pool).slice(0, 3) : [nonTank(world, boss, () => false, units)].filter((u): u is Unit => u !== null);
+      for (const target of targets) {
         emit(world, { e: "spell", unit: boss.id, spell: S.boilingBlood, target: target.id });
         addAura(world, target, S.boilingBlood, 15000, boss);
         ai.boiling = ai.boiling.filter((b) => b.target !== target.id);
         ai.boiling.push({ target: target.id, next: t + 3000, until: t + 15000 });
       }
-      schedule(ai.timers, rng, t, EVENT_BOILING_BLOOD, 15000, 20000);
+      if (risingGods(world)) schedule(ai.timers, rng, t, EVENT_BOILING_BLOOD, RISING_GODS.boilingBlood);
+      else schedule(ai.timers, rng, t, EVENT_BOILING_BLOOD, 15000, 20000);
       break;
     }
     case EVENT_BERSERK: // l.502–505
@@ -254,9 +316,9 @@ function finishCast(world: World, boss: Unit, spell: number, targetId: number | 
   if (!target?.alive) return;
   if (spell === S.bloodNovaCast) {
     emit(world, { e: "spell", unit: boss.id, spell: S.bloodNova, target: target.id });
-    const amount = his_(boss, range(world.rng, 7600, 8400));
+    const amount = his_(boss, roll(world, "bloodNova"));
     // Physical (SchoolMask 1): through each one's armour.
-    for (const p of units(world)) if (dist(p.pos, target.pos) <= 12) hit(world, boss, p, S.bloodNova, throughArmor(p, boss.level, amount), 2);
+    for (const p of units(world)) if (dist(p.pos, target.pos) <= 12) hit(world, boss, p, S.bloodNova, throughArmor(p, boss.level, amount), gains(world).bloodNova);
   } else if (spell === S.markOfTheFallenChampion) {
     addAura(world, target, S.markOfTheFallenChampion, Infinity, boss);
     emit(world, { e: "say", unit: boss.id, text: SAURFANG.texts.mark });
@@ -272,23 +334,28 @@ function finishCast(world: World, boss: Unit, spell: number, targetId: number | 
  */
 function swing(world: World, boss: Unit, target: Unit): void {
   if (target.alive) {
-    const weapon = SAURFANG.weapon.min + next(world.rng) * (SAURFANG.weapon.max - SAURFANG.weapon.min);
+    const weapon = rollWeapon(world.rng, { base: 177.074, attackPower: creatureAttackPower(boss, 805), damageModifier: damageModifier(world), attackTime: SAURFANG.attackTime });
     const outcome = strike(world, boss, target, his_(boss, weapon));
     if (outcome !== "miss" && outcome !== "dodge" && outcome !== "parry" && hasAura(target, S.runeOfBlood) && target.alive) {
       // 72409: physical health leech 5100–6900 (Blood Power raises it, AzerothCore: no attribute against
-      // caster modifiers), healing him tenfold what it takes (EffectMultipleValue 10); 1 Blood Power.
-      const amount = throughArmor(target, boss.level, his_(boss, range(world.rng, 5100, 6900)));
-      hit(world, boss, target, S.runeLeech, amount, 1);
+      // caster modifiers), healing him tenfold what it takes (EffectMultipleValue 10). Not through armour:
+      // spell_custom_attr SPELL_ATTR0_CU_IGNORE_ARMOR for 72409 and its difficulties (updates/db_world/
+      // 2026_07_25_06.sql l.37–40; Unit::IsDamageReducedByArmor, Unit.cpp l.2218); Rising Gods agrees (raw median
+      // 6358, up to 11309 with Blood Power).
+      const amount = his_(boss, roll(world, "runeLeech"));
+      hit(world, boss, target, S.runeLeech, amount, gains(world).runeLeech);
       heal(world, boss, boss, S.runeLeech, amount * 10);
     }
   }
-  // 72256 on him procs 72255: 4275–4725 physical, through armour. Raised by Blood Power and Berserk only
+  // 72256 on him procs 72255: 4275–4725 physical, not through armour (spell_custom_attr SPELL_ATTR0_CU_IGNORE_ARMOR
+  // for 72255 and 72444–72446, base/db_world/spell_custom_attr.sql l.435 and l.439–441; Rising Gods 10N: up to
+  // 4720, median 4381). Raised by Blood Power and Berserk only
   // in heroic (72445, 72446): Rising Gods #17848 and #9029 (the official log's Mark ticks did not grow;
   // AzerothCore would raise them). No Blood Power for it (l.1714, its icon 2731).
   for (const p of players(world)) {
     if (!hasAura(p, S.markOfTheFallenChampion)) continue;
-    const amount = range(world.rng, 4275, 4725);
-    dealDamage(world, boss, p, S.markDamage, throughArmor(p, boss.level, isHeroic(world) ? his_(boss, amount) : amount));
+    const amount = roll(world, "markDamage");
+    dealDamage(world, boss, p, S.markDamage, isHeroic(world) ? his_(boss, amount) : amount);
   }
 }
 
@@ -328,7 +395,7 @@ export const saurfangAI: System = (world) => {
       b.next += 3000;
       const target = world.units[b.target]!;
       // Physical, no bleed (Spell.dbc 72385 SchoolMask 1, no mechanic): through armour; 1 Blood Power.
-      if (target.alive) hit(world, boss, target, S.boilingBlood, throughArmor(target, boss.level, his_(boss, 5000)), 1);
+      if (target.alive) hit(world, boss, target, S.boilingBlood, throughArmor(target, boss.level, his_(boss, 5000)), gains(world).boilingBlood);
     }
     ai.boiling = ai.boiling.filter((b) => b.until > world.time);
     const victimId = updateVictim(world, boss, false);
@@ -376,9 +443,9 @@ export const beastsAI: System = (world) => {
     if (victimId === null) continue;
     const target = world.units[victimId]!;
     if (melee(world, unit, target, SAURFANG.beast.attackTime)) {
-      const weapon = SAURFANG.beast.weapon.min + next(world.rng) * (SAURFANG.beast.weapon.max - SAURFANG.beast.weapon.min);
+      const weapon = rollWeapon(world.rng, { ...SAURFANG.beast.weapon, attackPower: creatureAttackPower(unit, SAURFANG.beast.weapon.attackPower) });
       const outcome = strike(world, unit, target, weapon);
-      if (boss?.alive && outcome !== "miss" && outcome !== "dodge" && outcome !== "parry") gainPower(boss, 3);
+      if (boss?.alive && outcome !== "miss" && outcome !== "dodge" && outcome !== "parry") gainPower(boss, gains(world).beast);
     }
   }
 };

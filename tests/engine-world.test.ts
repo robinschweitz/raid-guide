@@ -9,7 +9,7 @@ const noise: System = (world) => {
 };
 
 test("fixed steps advance time; a snapshot restores an identical future", () => {
-  const w = createWorld({ seed: 9, difficulty: "10n" });
+  const w = createWorld({ profile: "azerothcore", seed: 9, difficulty: "10n" });
   addUnit(w, { kind: "player", name: "A", pos: { x: 0, y: 0 } });
   run(w, 1000, [noise]);
   assert.equal(w.time, 1000);
@@ -23,7 +23,7 @@ test("fixed steps advance time; a snapshot restores an identical future", () => 
 });
 
 test("a unit's id is its index, and spawning is in the stream", () => {
-  const w = createWorld({ seed: 1, difficulty: "10n" });
+  const w = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const a = addUnit(w, { kind: "player", name: "A", pos: { x: 1, y: 2 } });
   const b = addUnit(w, { kind: "boss", name: "B", pos: { x: 3, y: 4 } });
   assert.equal(a.id, 0);

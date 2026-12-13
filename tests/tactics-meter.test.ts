@@ -8,7 +8,7 @@ import { fightSeconds, meterParts, meterRows, meterSpells } from "../src/tactics
 import { AUTO_ATTACK } from "../src/engine/spells/melee.ts";
 
 const book = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;
-const r = simulate({ playbook: book, seed: 7, start: "pull", difficulty: "10n", seconds: 120, every: 1000 });
+const r = simulate({ profile: "azerothcore", playbook: book, seed: 7, start: "pull", difficulty: "10n", seconds: 120, every: 1000 });
 const end = r.seconds * 1000;
 const players = new Set(r.frames[0]!.units.filter((u) => u.kind === "player").map((u) => u.id));
 

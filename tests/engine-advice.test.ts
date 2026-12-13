@@ -25,7 +25,7 @@ const FLASH_HEAL = 48071;
 
 /** Marrowgar 10N, the human as Stalorent (healers, priest), past the 10 s countdown. */
 function priestAtThePull() {
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "healers", controlledClass: "priest" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "healers", controlledClass: "priest" });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   run(world, 10000, systems);
   return { world, systems, me };
@@ -47,7 +47,7 @@ test("castability at the free moment with the own cast taken as finished (planCa
 });
 
 test("the runner never casts the human's rotation: a controlled unit with ai.rotation is an error", () => {
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "mt" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "mt" });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   me.ai.rotation = structuredClone(ROTATIONS["deathknight:tank"]!);
   assert.throws(() => run(world, 1000, systems), /human's character/);
@@ -57,25 +57,25 @@ const ICY_TOUCH = 49909;
 const dummyBook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8")) as Playbook;
 
 test("the human's aim: the puller's opener, the others wait for the pull; a healer heals; a selection or none", () => {
-  const { world } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "mt" });
+  const { world } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "mt" });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   const boss = world.units.find((u) => u.kind === "boss")!;
   me.target = boss.id;
   assert.deepEqual(humanAim(world, me), { target: boss.id }, "mt is the playbook's pulling slot");
   me.target = null;
   assert.deepEqual(humanAim(world, me), { hold: "target" });
-  const ot = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "ot" });
+  const ot = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "ot" });
   const paladin = inWorld(ot.world).find((u) => u.ai.controlled)!;
   paladin.target = ot.world.units.find((u) => u.kind === "boss")!.id;
   assert.deepEqual(humanAim(ot.world, paladin), { hold: "pull" }, "not the pulling slot [Fable, 7 Dec 2026]");
   ot.world.combatStart = ot.world.time;
   assert.deepEqual(humanAim(ot.world, paladin), { target: paladin.target });
-  const healers = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "healers", controlledClass: "druid" });
+  const healers = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "healers", controlledClass: "druid" });
   const druid = inWorld(healers.world).find((u) => u.ai.controlled)!;
   assert.deepEqual(humanAim(healers.world, druid), { hold: "pull" });
   healers.world.combatStart = healers.world.time;
   assert.deepEqual(humanAim(healers.world, druid), { heal: true });
-  const lab = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: dummyBook, controlled: "ot" });
+  const lab = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: dummyBook, controlled: "ot" });
   const labPaladin = inWorld(lab.world).find((u) => u.ai.controlled)!;
   labPaladin.target = lab.world.units.find((u) => u.kind === "boss")!.id;
   assert.deepEqual(humanAim(lab.world, labPaladin), { target: labPaladin.target }, "a lab: the opener whenever an enemy is selected");
@@ -103,7 +103,7 @@ test("now and next on the dummy: Icy Touch, then during its GCD Blood Tap now an
 });
 
 test("enableAdvisor keeps the rotation in ai.advisor, never in ai.rotation; a bot gets none", () => {
-  const { world } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "mt" });
+  const { world } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "mt" });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   enableAdvisor(world, me);
   assert.equal(me.ai.rotation, undefined);
@@ -115,7 +115,7 @@ test("enableAdvisor keeps the rotation in ai.advisor, never in ai.rotation; a bo
 
 /** 70 s of Marrowgar 10N as `slot`/`cls`, the same presses in every run: from the pull, every 1.6 s the next of buttons 1–8 at the boss. */
 function scripted(slot: string, cls: string | undefined, withCoach: boolean): World {
-  const { world, systems } = buildScenario({ seed: 3, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: slot, ...(cls ? { controlledClass: cls } : {}) });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 3, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: slot, ...(cls ? { controlledClass: cls } : {}) });
   assert.ok(systems.includes(coach), "the coach is one of the step's systems");
   const used = withCoach ? systems : systems.filter((s) => s !== coach);
   const me = inWorld(world).find((u) => u.ai.controlled)!;
@@ -146,13 +146,13 @@ for (const [slot, cls] of [["mt", undefined], ["ot", undefined], ["healers", "dr
 }
 
 test("without a human there is no advice: a bots-only run emits no advice event", () => {
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar });
   run(world, 20000, systems);
   assert.equal(eventsOf(world.events, "advice").length, 0);
 });
 
 test("the advice event: once per change, the human's own, with the advice the HUD reads", () => {
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: dummyBook, controlled: "mt" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: dummyBook, controlled: "mt" });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   me.target = world.units.find((u) => u.kind === "boss")!.id;
   run(world, 2000, systems);

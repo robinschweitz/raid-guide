@@ -24,7 +24,7 @@ function until(world: World, systems: Parameters<typeof step>[1], done: () => bo
 }
 
 test("Deathwhisper's death (10H, a phase-two wave) despawns her cultists (alive, fallen or corpses) and her Vengeful Shades at once, after her yell", () => {
-  const { world, systems } = buildScenario({ playbook: book("deathwhisper"), seed: 1, start: "phase-two", difficulty: "10h" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book("deathwhisper"), seed: 1, start: "phase-two", difficulty: "10h" });
   const her = bossOf(world);
   const summoned = (): Unit[] => inWorld(world).filter((u) => u.summoner === her.id);
   until(world, systems, () => summoned().some((u) => u.kind === "shade") && summoned().some((u) => u.kind !== "shade"), 120000);
@@ -42,7 +42,7 @@ test("Deathwhisper's death (10H, a phase-two wave) despawns her cultists (alive,
 });
 
 test("Saurfang's death despawns his Blood Beasts before his yell (JustDied l.404, l.407)", () => {
-  const { world, systems } = buildScenario({ playbook: book("saurfang"), seed: 1, start: "pull", difficulty: "10n" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book("saurfang"), seed: 1, start: "pull", difficulty: "10n" });
   const him = bossOf(world);
   until(world, systems, () => inWorld(world).some((u) => u.kind === "beast"), 120000);
   const beasts = inWorld(world).filter((u) => u.kind === "beast");
@@ -55,7 +55,7 @@ test("Saurfang's death despawns his Blood Beasts before his yell (JustDied l.404
 });
 
 test("Marrowgar's death despawns his Coldflame heads; the Bone Spikes let their victims go at their next update", () => {
-  const { world, systems } = buildScenario({ playbook: book("marrowgar"), seed: 1, start: "spikes", difficulty: "10n" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book("marrowgar"), seed: 1, start: "spikes", difficulty: "10n" });
   const him = bossOf(world);
   const heads = (): Unit[] => inWorld(world).filter((u) => u.kind === "coldflame" && u.ai.head === true);
   until(world, systems, () => inWorld(world).some((u) => u.kind === "spike") && heads().length > 0, 60000);

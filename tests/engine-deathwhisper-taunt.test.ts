@@ -12,7 +12,7 @@ test("the row: heroic (38296, 38297) taunt-immune, normal (36855, 38106) not", (
 
 test("spawned: heroic Deathwhisper is taunt-immune from her spawn, in phase one; normal is not", () => {
   for (const difficulty of ["10n", "25n", "10h", "25h"] as const) {
-    const world = createWorld({ seed: 1, difficulty });
+    const world = createWorld({ profile: "azerothcore", seed: 1, difficulty });
     world.boss = "deathwhisper";
     const her = spawnDeathwhisper(world);
     assert.equal(her.tauntImmune === true, difficulty.endsWith("h"), difficulty);

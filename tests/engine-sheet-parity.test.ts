@@ -63,7 +63,7 @@ for (const { key, race } of REFERENCE) {
     // A spec with held self buffs (S7a2 Task 10: the priest's Inner Fire): the runner's sheet after enableCaster, without them, with the held
     // aura folded in (armour) or read at use (healing power), equals the reference too.
     if (SPECS[key]?.held?.length) {
-      const world = createWorld({ seed: 1, difficulty: "10n" });
+      const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
       // The candidates without the proc and script auras, as priestSheet([]) (tests/priest-helpers.ts: S7a2 builds some later, Task 15 enables
       // the full premade); the numbers stay.
       // The reference character's buffs list its own Inner Fire: the runner holds it from the build instead.

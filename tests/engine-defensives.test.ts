@@ -7,7 +7,7 @@ import { MODEL_DEFENSIVES } from "../src/engine/defensiveModels.ts";
 import type { World } from "../src/engine/types.ts";
 
 function two(cls: string): { world: World; tank: ReturnType<typeof addUnit>; boss: ReturnType<typeof addUnit> } {
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const tank = addUnit(world, { kind: "player", name: "Tank", role: "tank", cls, pos: { x: 0, y: 0 }, maxHp: 60000 });
   const boss = addUnit(world, { kind: "boss", name: "Boss", pos: { x: 2, y: 0 }, maxHp: 1e6 });
   return { world, tank, boss };

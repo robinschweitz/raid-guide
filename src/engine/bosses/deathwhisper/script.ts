@@ -12,7 +12,7 @@ import { next, pick, range, shuffle, unitRng } from "../../rng.ts";
 import { angleTo, dist, type Vec } from "../../geometry.ts";
 import { addAura, addAuraFrom, addStack, addThreat, ENGAGE, aggroRange, dealDamage, hasAura, removeAura, strike, victim } from "../../combat.ts";
 import { stopMoving } from "../../movement.ts";
-import { endCast, melee, schoolLocked, startCast, updateVictim } from "../../creature.ts";
+import { creatureAttackPower, endCast, melee, rollWeapon, schoolLocked, startCast, updateVictim } from "../../creature.ts";
 import { raidUnits, zoneUnits } from "../../pet.ts";
 import { ground } from "./ground.ts";
 import { spellInfo, templateTauntImmune } from "../../spells/data.ts";
@@ -23,16 +23,23 @@ export const DEATHWHISPER = {
   level: 83,
   /** creature_model_info 30893 CombatReach 6 × creature_template_model scale 1. */
   combatReach: 6,
-  /** creature_classlevelstats level 83 class 8 basehp2 11156 × HealthModifier 300 (10N; creature 201129: 3346800), 600 (10H, entry 38296). */
-  health: { n: 11156 * 300, h: 11156 * 600 },
-  /** basemana 9328 × ManaModifier 350 (creature 201129: 3264800): the Mana Barrier's store. */
-  mana: 9328 * 350,
+  /**
+   * creature_classlevelstats level 83 class 8 basehp2 11156 × HealthModifier 300 (10N; creature 201129: 3346800), 1200 (25N,
+   * entry 38106), 600 (10H, 38296), 2400 (25H, 38297).
+   */
+  health: { "10n": 11156 * 300, "25n": 11156 * 1200, "10h": 11156 * 600, "25h": 11156 * 2400 },
+  /** basemana 9328 × ManaModifier 350 (creature 201129: 3264800), 1200, 350, 1500: the Mana Barrier's store. */
+  mana: { "10n": 9328 * 350, "25n": 9328 * 1200, "10h": 9328 * 350, "25h": 9328 * 1500 },
   /** 7 yd/s × creature_template speed_run 1.14286. */
   runSpeed: 7 * 1.14286,
   /** creature_template BaseAttackTime. */
   attackTime: 2000,
-  /** [I] damage_exp2 165.503 × DamageModifier 69.3 (10N), 68.3 (10H), one swing's weapon damage before armour. */
-  weaponDamage: { n: 165.503 * 69.3, h: 165.503 * 68.3 },
+  /**
+   * Her weapon (creature.ts weaponBounds): creature_classlevelstats level 83 class 8, damage_exp2 165.503, attackpower
+   * 386; DamageModifier 69.3 (10N), 68.3 (10H, entry 38296), BaseVariance 1. Rising Gods agrees: her swings land every
+   * 2.4 s (2 s, slowed) for a post-armour median of 11985 (10N) and 9782 (10H), about 0.35 of 26.8k–38.2k.
+   */
+  weapon: { base: 165.503, attackPower: 386, damageModifier: { "10n": 69.3, "25n": 87.1, "10h": 68.3, "25h": 170 } },
   /** Her spawn (acore_world.creature guid 201129). */
   home: { x: -634.691, y: 2211.39 } as Vec,
   z: 51.9808,
@@ -115,49 +122,110 @@ export const ADHERENTS = ["adherent", "empoweredAdherent", "reanimatedAdherent"]
 const FALLEN = { fanatic: "fallenFanatic", adherent: "fallenAdherent" } as const;
 const CULTISTS: readonly string[] = [...FANATICS, ...ADHERENTS, FALLEN.fanatic, FALLEN.adherent];
 
-/** The difficulty's figures: 10-player normal or heroic ([I] the 25-player ones are not in scope and take these). */
-export type Tier = "n" | "h";
-export const tier = (world: World): Tier => (isHeroic(world) ? "h" : "n");
+/**
+ * Rising Gods (World.profile "rising-gods"), against AzerothCore, from 12 kills on uwu-logs (tests/fixtures/uwu/
+ * lady-deathwhisper, 6 10N and 6 10H, Dec 2026) [Fable, 12 Dec 2026]: her first Death and Decay cast at 13.2–19.1 s
+ * (AzerothCore 10 s, l.285); Frostbolt Volley every 20.0 s (35 gaps, 20.0–21.7; AzerothCore 13–15 s, l.431); Touch of
+ * Insignificance every 9–13 s (88 gaps, 9.0–13.4; AzerothCore 6–9 s, l.435); the 12 kills of 25N and 25H (December 2026)
+ * keep these timers.
+ * - melee: the DamageModifier by kind and difficulty, calibrated (tools/uwu-calibrate.ts, 36 evenings of December 2026 on uwu-logs: each creature's own swings
+ *   (asked for by its guid) before mitigation, over its tank's share of a physical hit from Saurfang's Blood Nova that evening (no
+ *   armour guessed), over the weapon's mean at the attack power its debuffs leave (Vindication −574; a swing under a
+ *   talent-dependent AP debuff, two of them, or an aura change within 100 ms is left out; whole absorbs too), divided by its own
+ *   damage buffs (Vampiric Might ×1.25, Dark Transformation ×2, Saurfang's Blood Power): the value is the median of the tanks'
+ *   medians; it replaces AzerothCore's with 3 tanks or more, 10 swings or more and AzerothCore's outside the tanks' medians (with 6
+ *   tanks or more the farthest one left out) [Fable, 13 Dec 2026]). In 10N, 10H, 25N, 25H (the tanks'
+ *   medians; swings, tanks), AzerothCore's in brackets: her 106.2 (87.9–110.6; 26, 4), 102.9 (89.2–112.5; 89, 7), 144.4
+ *   (124.1–183.5; 63, 8), 181.1 (175.1–189.4; 59, 4) (69.3, 68.3, 87.1, 170); a Fanatic 41.5 (31.4–43.3; 10, 4), 46.5 (43.6–50.4;
+ *   49, 6), 57.3 (52.2–62.7; 31, 6) keeps 56.3, 64.0 (58.9–70.3; 36, 4) (25.4, 53.8, 56.3, 80.5); an Adherent 18.1 (4 swings)
+ *   keeps 10.1, 23.3 (20.5–29.3; 11, 5) keeps 24.8, 54.4 (50.6–57.0; 26, 6), 62.4 (61.1–73.6; 20, 3) (10.1, 24.8, 18.4, 36.7).
+ *   A Deformed Fanatic takes the Fanatic's (measured, thin): its swings over Dark Transformation's ×2 are the Fanatic's in every
+ *   mode seen (10H 43.2, 4 swings; 25N 55.2 and 25H 57.3, 1 each), not AzerothCore's entry of 3 × (76.2, 161.4, 168.9, 241.5);
+ *   10N has no swing (the other modes' ratio). The Empowered and Reanimated kinds keep AzerothCore's (not seen).
+ *   Every spell keeps its difficulty's values, which the logs match in all four modes. The rest matches AzerothCore: Death and
+ * Decay's repeat, Dominate Mind, the waves.
+ */
+export const RISING_GODS = {
+  firstDeathAndDecay: [13000, 19000], frostboltVolley: 20000, touch: [9000, 13000],
+  melee: {
+    deathwhisper: { "10n": 106.2, "25n": 144.4, "10h": 102.9, "25h": 181.1 },
+    fanatic: { "10n": 41.5, "10h": 46.5, "25h": 64.0 },
+    deformedFanatic: { "10n": 41.5, "25n": 56.3, "10h": 46.5, "25h": 64.0 },
+    adherent: { "25n": 54.4, "25h": 62.4 },
+  },
+} as const;
+
+const risingGods = (world: World): boolean => world.profile === "rising-gods";
+
+/** The difficulty's figures are keyed by World.difficulty (creature_template difficulty_entry_1–3, SpellDifficulty.dbc). */
+type Tier = World["difficulty"];
+const tier = (world: World): Tier => world.difficulty;
 
 /**
  * Each kind's creature figures by tier: name (enGB, the stream's), health (creature_classlevelstats level
  * 82 basehp2 × HealthModifier: class 1 13481, class 8 10784, class 2 13481; 10H the difficulty_entry_2
- * rows), weapon damage [I] (damage_exp2 × DamageModifier: class 1 173.024, class 8 161.187, class 2
- * 173.266) and run speed. The Empowered and Reanimated Adherent are class 2 (paladin).
+ * rows), weapon (creature.ts weaponBounds; level 82 damage_exp2 and attackpower: class 1 173.024 and 782, class 8
+ * 161.187 and 350, class 2 173.266 and 726; DamageModifier by tier; BaseVariance 1, 2 s swings) and run speed. The
+ * Empowered and Reanimated Adherent are class 2 (paladin).
  */
-const CULTIST: Record<string, { name: string; health: Record<Tier, number>; weapon: Record<Tier, number>; speed: number }> = {
-  fanatic: { name: "Cult Fanatic", health: { n: 13481 * 10, h: 13481 * 15 }, weapon: { n: 173.024 * 25.4, h: 173.024 * 53.8 }, speed: 7 * 1.14286 },
-  deformedFanatic: { name: "Deformed Fanatic", health: { n: 13481 * 10, h: 13481 * 15 }, weapon: { n: 173.024 * 76.2, h: 173.024 * 161.4 }, speed: 7 * 0.57143 },
-  reanimatedFanatic: { name: "Reanimated Fanatic", health: { n: 13481 * 10, h: 13481 * 15 }, weapon: { n: 173.024 * 7.5, h: 173.024 * 7.5 }, speed: 7 * 1.14286 },
-  adherent: { name: "Cult Adherent", health: { n: 10784 * 10, h: 10784 * 14 }, weapon: { n: 161.187 * 10.1, h: 161.187 * 24.8 }, speed: 7 * 1.14286 },
-  empoweredAdherent: { name: "Empowered Adherent", health: { n: 13481 * 10, h: 13481 * 14 }, weapon: { n: 173.266 * 7.5, h: 173.266 * 7.5 }, speed: 7 * 1.14286 },
-  reanimatedAdherent: { name: "Reanimated Adherent", health: { n: 13481 * 10, h: 13481 * 14 }, weapon: { n: 173.266 * 7.5, h: 173.266 * 7.5 }, speed: 7 * 1.14286 },
+interface CultistWeapon { base: number; attackPower: number; damageModifier: Record<Tier, number> }
+/** basehp2 × HealthModifier in 10N, 25N, 10H, 25H (entry, difficulty_entry_1, _2, _3). */
+const hp = (base: number, n10: number, n25: number, h10: number, h25: number): Record<Tier, number> =>
+  ({ "10n": base * n10, "25n": base * n25, "10h": base * h10, "25h": base * h25 });
+/** DamageModifier in 10N, 25N, 10H, 25H. */
+const mods = (n10: number, n25: number, h10: number, h25: number): Record<Tier, number> => ({ "10n": n10, "25n": n25, "10h": h10, "25h": h25 });
+const WARRIOR_82 = { base: 173.024, attackPower: 782 }, MAGE_82 = { base: 161.187, attackPower: 350 }, PALADIN_82 = { base: 173.266, attackPower: 726 };
+export const CULTIST: Record<string, { name: string; health: Record<Tier, number>; weapon: CultistWeapon; speed: number }> = {
+  fanatic: { name: "Cult Fanatic", health: hp(13481, 10, 15, 15, 30), weapon: { ...WARRIOR_82, damageModifier: mods(25.4, 56.3, 53.8, 80.5) }, speed: 7 * 1.14286 },
+  deformedFanatic: { name: "Deformed Fanatic", health: hp(13481, 10, 15, 15, 30), weapon: { ...WARRIOR_82, damageModifier: mods(76.2, 168.9, 161.4, 241.5) }, speed: 7 * 0.57143 },
+  reanimatedFanatic: { name: "Reanimated Fanatic", health: hp(13481, 10, 15, 15, 30), weapon: { ...WARRIOR_82, damageModifier: mods(7.5, 7.5, 7.5, 7.5) }, speed: 7 * 1.14286 },
+  adherent: { name: "Cult Adherent", health: hp(10784, 10, 15, 14, 30), weapon: { ...MAGE_82, damageModifier: mods(10.1, 18.4, 24.8, 36.7) }, speed: 7 * 1.14286 },
+  empoweredAdherent: { name: "Empowered Adherent", health: hp(13481, 10, 15, 14, 30), weapon: { ...PALADIN_82, damageModifier: mods(7.5, 7.5, 7.5, 7.5) }, speed: 7 * 1.14286 },
+  reanimatedAdherent: { name: "Reanimated Adherent", health: hp(13481, 10, 15, 14, 30), weapon: { ...PALADIN_82, damageModifier: mods(7.5, 7.5, 7.5, 7.5) }, speed: 7 * 1.14286 },
 };
 
 /**
- * The spells' damage by tier (Spell.dbc base points; 10H the SpellDifficulty.dbc variant, field 3). The
+ * One roll of a weapon at this difficulty, 2 s swings (every kind here: creature_template BaseAttackTime 2000). On rising-gods
+ * her, a Fanatic, a Deformed Fanatic and an Adherent take Rising Gods' modifier (RISING_GODS.melee).
+ */
+function rollAt(world: World, unit: Unit, weapon: CultistWeapon | typeof DEATHWHISPER.weapon, kind?: string): number {
+  return rollWeapon(world.rng, { base: weapon.base, attackPower: creatureAttackPower(unit, weapon.attackPower), damageModifier: meleeModifier(world, weapon, kind), attackTime: 2000 });
+}
+/** The DamageModifier her (no kind) or a cultist's swing uses on this run. */
+export function meleeModifier(world: World, weapon: { damageModifier: Record<Tier, number> }, kind?: string): number {
+  const row: Partial<Record<Tier, number>> | undefined = risingGods(world) ? RISING_GODS.melee[(kind ?? "deathwhisper") as keyof typeof RISING_GODS.melee] : undefined;
+  return row?.[tier(world)] ?? weapon.damageModifier[tier(world)];
+}
+
+/** EffectBasePoints + 1 … + EffectDieSides in 10N, 25N, 10H, 25H. */
+function dice(...rows: [number, number][]): Record<Tier, readonly [number, number]> {
+  const [n10, n25, h10, h25] = rows.map(([base, die]) => [base, base + die - 1] as const);
+  return { "10n": n10!, "25n": n25!, "10h": h10!, "25h": h25! };
+}
+/**
+ * The spells' damage by difficulty (Spell.dbc base points and dice of the SpellDifficulty.dbc variants, read 12 Dec 2026). The
  * stream names the 10-normal id ([I] AzerothCore sends the variant; its name and icon are the same).
  */
 const ROLLS: Record<number, Record<Tier, readonly [number, number]>> = {
-  71254: { n: [7438, 9562], h: [9188, 11812] },     // Shadow Bolt / 72503
-  71420: { n: [40950, 43050], h: [50700, 53300] },  // Frostbolt / 72501
-  72905: { n: [8550, 10450], h: [10800, 13200] },   // Frostbolt Volley / 72907
-  71001: { n: [4500, 4500], h: [6000, 6000] },      // Death and Decay, a second / 72109
-  71544: { n: [17853, 19147], h: [17370, 18630] },  // Vengeful Blast / 72011
-  70670: { n: [14250, 15750], h: [19000, 21000] },  // Shadow Cleave / 72493
-  71236: { n: [12000, 12000], h: [25000, 25000] },  // Dark Martyrdom (fanatic) / 72496
-  70903: { n: [12000, 12000], h: [25000, 25000] },  // Dark Martyrdom (adherent) / 72499
-  70594: { n: [6938, 8062], h: [8788, 10212] },     // Deathchill Bolt / 72488
-  70906: { n: [9250, 10750], h: [11563, 13437] },   // Deathchill Blast / 72486
-  67767: { n: [1388, 1612], h: [1850, 2150] },      // Frost Fever, a tick / 67933
+  71254: dice([7438, 2125], [9188, 2625], [9188, 2625], [11375, 3251]),   // Shadow Bolt / 72008 / 72503 / 72504
+  71420: dice([40950, 2101], [44850, 2301], [50700, 2601], [58500, 3001]), // Frostbolt / 72007 / 72501 / 72502
+  72905: dice([8550, 1901], [10800, 2401], [10800, 2401], [14400, 3201]),  // Frostbolt Volley / 72906 / 72907 / 72908
+  71001: dice([4500, 1], [4500, 1], [6000, 1], [6000, 1]),                 // Death and Decay, a second / 72108 / 72109 / 72110
+  71544: dice([17853, 1295], [19300, 1401], [17370, 1261], [23160, 1681]), // Vengeful Blast / 72010 / 72011 / 72012
+  70670: dice([14250, 1501], [15913, 1675], [19000, 2001], [19000, 2001]), // Shadow Cleave / 72006 / 72493 / 72494
+  71236: dice([12000, 1], [12000, 1], [25000, 1], [25000, 1]),             // Dark Martyrdom (fanatic) / 72495 / 72496 / 72497
+  70903: dice([12000, 1], [12000, 1], [25000, 1], [25000, 1]),             // Dark Martyrdom (adherent) / 72498 / 72499 / 72500
+  70594: dice([6938, 1125], [8788, 1425], [8788, 1425], [11563, 1875]),    // Deathchill Bolt / 72005 / 72488 / 72489
+  70906: dice([9250, 1501], [11563, 1875], [11563, 1875], [14800, 2401]),  // Deathchill Blast / 72485 / 72486 / 72487
+  67767: dice([1388, 225], [1850, 301], [1850, 301], [2775, 451]),         // Frost Fever, a tick / 67932 / 67933 / 67934
 };
 /** A spell's damage at this difficulty. */
 function roll(world: World, spell: number): number {
   const [low, high] = ROLLS[spell]![tier(world)];
   return low === high ? low : range(world.rng, low, high);
 }
-/** Vengeful Blast's radius around its target: none in 10N (71544), 15 yd in 10H (72011). */
-const BLAST_RADIUS: Record<Tier, number> = { n: 0, h: 15 };
+/** Vengeful Blast's radius around its target: none in the normal modes (71544, 72010), 15 yd in 10H (72011, SpellRadius 18), 20 yd in 25H (72012, SpellRadius 9). */
+const BLAST_RADIUS: Record<Tier, number> = { "10n": 0, "25n": 0, "10h": 15, "25h": 20 };
 
 /** Her AI's state in unit.ai. */
 interface HerState {
@@ -206,7 +274,7 @@ export function spawnDeathwhisper(world: World, at: Vec = DEATHWHISPER.home, fac
   return addUnit(world, {
     kind: "boss", name: "Lady Deathwhisper", level: DEATHWHISPER.level, pos: at, z: floor(at.x, at.y, DEATHWHISPER.z), facing,
     combatReach: DEATHWHISPER.combatReach, runSpeed: DEATHWHISPER.runSpeed, maxHp: DEATHWHISPER.health[tier(world)],
-    power: DEATHWHISPER.mana, maxPower: DEATHWHISPER.mana,
+    power: DEATHWHISPER.mana[world.difficulty], maxPower: DEATHWHISPER.mana[world.difficulty],
     // Her template's taunt immunity, from her spawn (heroic's row −287, Creature.cpp l.700; spells/data.ts) [Fable].
     ...(templateTauntImmune(DEATHWHISPER.entry, world.difficulty) ? { tauntImmune: true } : {}),
     ai: { script: "deathwhisper", engaged: false, timers: [], phase: 1, waves: 0, barrierAt: 0, dnd: [], dndCount: 0 },
@@ -223,7 +291,8 @@ export function engage(world: World, boss: Unit, by: Unit): void {
   for (const p of zone(world)) addThreat(boss, p, 0); // DoZoneInCombat (l.280)
   const t = world.time, rng = world.rng;
   schedule(ai.timers, rng, t, EVENT_BERSERK, 600000);
-  schedule(ai.timers, rng, t, EVENT_DEATH_AND_DECAY, 10000);
+  if (risingGods(world)) schedule(ai.timers, rng, t, EVENT_DEATH_AND_DECAY, ...RISING_GODS.firstDeathAndDecay);
+  else schedule(ai.timers, rng, t, EVENT_DEATH_AND_DECAY, 10000);
   schedule(ai.timers, rng, t, EVENT_SHADOW_BOLT, 2000);
   // The training's starts: "wave" brings the first wave at once (it is due at 5 s, l.290).
   schedule(ai.timers, rng, t, EVENT_SUMMON_WAVE_P1, world.run?.start === "wave" ? 0 : 5000);
@@ -270,7 +339,10 @@ function summon(world: World, boss: Unit, kind: "fanatic" | "adherent", at: (typ
   if (first) addThreat(unit, first, 1, ENGAGE);
 }
 
-/** SummonWaveP1 (l.570–592), 10-player: three at one side's doors, the side alternating. */
+/**
+ * SummonWaveP1 (l.570–592): three at one side's doors, the side alternating; in 25-player three more at the other side's and
+ * one of a random entry at the landing.
+ */
 function summonWave(world: World, boss: Unit): void {
   const ai = her(boss);
   const index = ai.waves & 1, other = index ^ 1;
@@ -278,6 +350,12 @@ function summonWave(world: World, boss: Unit): void {
   summon(world, boss, entries[index]!, DEATHWHISPER.doors[index * 3]!);
   summon(world, boss, entries[other]!, DEATHWHISPER.doors[index * 3 + 1]!);
   summon(world, boss, entries[index]!, DEATHWHISPER.doors[index * 3 + 2]!);
+  if (is25(world)) {
+    summon(world, boss, entries[other]!, DEATHWHISPER.doors[other * 3]!);
+    summon(world, boss, entries[index]!, DEATHWHISPER.doors[other * 3 + 1]!);
+    summon(world, boss, entries[other]!, DEATHWHISPER.doors[other * 3 + 2]!);
+    summon(world, boss, pick(world.rng, entries), DEATHWHISPER.doors[6]!);
+  }
   ai.waves++;
 }
 
@@ -370,11 +448,18 @@ function execute(world: World, boss: Unit, event: number): void {
       schedule(ai.timers, rng, t, EVENT_DOMINATE_MIND, 40000, 45000);
       break;
     }
-    case EVENT_SUMMON_WAVE_P2: // l.437–439, SummonWaveP2 l.594–605: 10-player, one of a random entry at the landing
-      summon(world, boss, pick(rng, ["fanatic", "adherent"] as const), DEATHWHISPER.doors[6]!);
+    case EVENT_SUMMON_WAVE_P2: { // l.437–439, SummonWaveP2 l.594–605: 10-player one of a random entry at the landing, 25 three at a side's doors
+      const entries = ["fanatic", "adherent"] as const;
+      if (is25(world)) {
+        const index = ai.waves & 1;
+        summon(world, boss, entries[index]!, DEATHWHISPER.doors[index * 3]!);
+        summon(world, boss, entries[index ^ 1]!, DEATHWHISPER.doors[index * 3 + 1]!);
+        summon(world, boss, entries[index]!, DEATHWHISPER.doors[index * 3 + 2]!);
+      } else summon(world, boss, pick(rng, entries), DEATHWHISPER.doors[6]!);
       ai.waves++;
       schedule(ai.timers, rng, t, EVENT_SUMMON_WAVE_P2, 45000);
       break;
+    }
     case EVENT_FROSTBOLT: { // l.433–436: on her victim
       const target = boss.target === null ? null : world.units[boss.target]!;
       if (target?.alive) startCast(world, boss, S.frostbolt, 2000, target.id);
@@ -388,7 +473,8 @@ function execute(world: World, boss: Unit, event: number): void {
         emit(world, { e: "spell", unit: boss.id, spell: S.frostboltVolley, target: null });
         for (const p of units(world)) if (dist(p.pos, boss.pos) <= 200) dealDamage(world, boss, p, S.frostboltVolley, hers(boss, roll(world, S.frostboltVolley)));
       }
-      schedule(ai.timers, rng, t, EVENT_FROSTBOLT_VOLLEY, 13000, 15000);
+      if (risingGods(world)) schedule(ai.timers, rng, t, EVENT_FROSTBOLT_VOLLEY, RISING_GODS.frostboltVolley);
+      else schedule(ai.timers, rng, t, EVENT_FROSTBOLT_VOLLEY, 13000, 15000);
       break;
     case EVENT_TOUCH_OF_INSIGNIFICANCE: { // l.441–444: on her victim, a stack more
       const target = boss.target === null ? null : world.units[boss.target]!;
@@ -396,13 +482,14 @@ function execute(world: World, boss: Unit, event: number): void {
         emit(world, { e: "spell", unit: boss.id, spell: S.touchOfInsignificance, target: target.id });
         addStack(world, target, S.touchOfInsignificance, 30000, boss, 5, -20);
       }
-      schedule(ai.timers, rng, t, EVENT_TOUCH_OF_INSIGNIFICANCE, 6000, 9000);
+      if (risingGods(world)) schedule(ai.timers, rng, t, EVENT_TOUCH_OF_INSIGNIFICANCE, ...RISING_GODS.touch);
+      else schedule(ai.timers, rng, t, EVENT_TOUCH_OF_INSIGNIFICANCE, 6000, 9000);
       break;
     }
-    case EVENT_SUMMON_SHADE: { // l.449–465: 1 in 10-player, a random player who is not her victim
+    case EVENT_SUMMON_SHADE: { // l.442–458: 1, 2 in 25N, 3 in 25H, random players who are not her victim
       const candidates = players(world).filter((p) => p.id !== boss.target);
-      if (candidates.length) {
-        const target = pick(rng, candidates);
+      const count = world.difficulty === "25n" ? 2 : world.difficulty === "25h" ? 3 : 1;
+      for (const target of shuffle(rng, candidates).slice(0, count)) {
         emit(world, { e: "spell", unit: boss.id, spell: S.summonShade, target: target.id });
         summonShade(world, boss, target);
       }
@@ -515,7 +602,7 @@ export const deathwhisperAI: System = (world) => {
     }
     if (boss.cast || ai.phase === 1 || victimId === null) continue;
     const target = world.units[victimId]!;
-    if (melee(world, boss, target, DEATHWHISPER.attackTime)) strike(world, boss, target, hers(boss, DEATHWHISPER.weaponDamage[tier(world)]));
+    if (melee(world, boss, target, DEATHWHISPER.attackTime)) strike(world, boss, target, hers(boss, rollAt(world, boss, DEATHWHISPER.weapon)));
   }
 };
 
@@ -668,9 +755,12 @@ function executeCultist(world: World, unit: Unit, event: number, target: Unit | 
   }
 }
 
-/** A cultist's melee swing [I]: its kind's weapon damage, Vampiric Might +25 %, Dark Transformation +100 %. */
-const swingOf = (world: World, unit: Unit): number =>
-  (CULTIST[unit.kind]?.weapon[tier(world)] ?? 0) * (hasAura(unit, S.vampiricMight) ? 1.25 : 1) * (hasAura(unit, S.darkTransformation) ? 2 : 1);
+/** A cultist's melee swing [I]: a roll of its kind's weapon, Vampiric Might +25 %, Dark Transformation +100 %. */
+function swingOf(world: World, unit: Unit): number {
+  const figures = CULTIST[unit.kind];
+  if (!figures) return 0;
+  return rollAt(world, unit, figures.weapon, unit.kind) * (hasAura(unit, S.vampiricMight) ? 1.25 : 1) * (hasAura(unit, S.darkTransformation) ? 2 : 1);
+}
 
 /** The cultists' AI (npc_cult_fanatic, npc_cult_adherent UpdateAI), Frost Fever's ticks and their despawn. */
 export const cultistsAI: System = (world) => {

@@ -42,7 +42,7 @@ test("a unit that is not a caster cannot be asked to cast", () => {
 test("Deathwhisper's interrupt rule: a slot's Death Knight on the runner casts Mind Freeze through it; the table path stays for the others", () => {
   const book = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
   for (let seed = 1; seed <= 20; seed++) {
-    const { world, systems } = buildScenario({ playbook: book, seed, start: "phase-two", difficulty: "10n" });
+    const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book, seed, start: "phase-two", difficulty: "10n" });
     const her = world.units.find((u) => u.kind === "boss")!;
     for (let i = 0; i < 200 && !her.ai.engaged; i++) step(world, systems);
     const slots = book.mechanics?.find((m) => m.kind === "interrupt-frostbolt")?.slots ?? [];

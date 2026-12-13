@@ -471,7 +471,7 @@ export class DruidReplay {
     this.#first = 0;
     this.#until = opts.until ?? capture.packets.length - 1;
     this.t0 = opts.t0 ?? view.serverAt[0]! - 1;
-    const world = createWorld({ seed: 1, difficulty: "10n" });
+    const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
     world.boss = "dummy";
     world.step = 1;
     this.world = world;

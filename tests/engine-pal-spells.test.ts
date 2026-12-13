@@ -44,7 +44,7 @@ test("Avenger's Shield: a bouncing ranged chain missile, its target and the chai
 test("Exorcism: 100 % crit at undead or demons (U l.9088–9093), none of it at the mechanical dummy", () => {
   const { world, dummy } = palLab();
   assert.equal(takenCritOverride(world, dummy, spellInfo(EXORCISM)), null);
-  const icc = createWorld({ seed: 1, difficulty: "10n" });
+  const icc = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   icc.boss = "marrowgar";
   const boss = marrowgar.spawn(icc, { x: 10, y: 0 }, Math.PI); // creature_template 36612: type 6, undead
   assert.equal(takenCritOverride(icc, boss, spellInfo(EXORCISM)), 100);

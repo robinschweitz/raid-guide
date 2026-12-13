@@ -43,7 +43,7 @@ function tank(world: World, systems: readonly System[], me: Unit, boss: Unit, ms
 }
 
 function asOffTank(book: Playbook = saurfang) {
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: book, controlled: "ot", controlledClass: "paladin" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: book, controlled: "ot", controlledClass: "paladin" });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   const boss = world.units.find((u) => u.kind === "boss")!;
   return { world, systems, me, boss };
@@ -202,7 +202,7 @@ test("Righteous Defense at Valdris while the boss attacks him pulls the boss (31
 });
 
 test("the human DK main tank's taunt at the Rune of Blood on Durgur returns the main tank from the runner Durgur, who then keeps off [Fable, Q4]", () => {
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: saurfang, controlled: "mt" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: saurfang, controlled: "mt" });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   const boss = world.units.find((u) => u.kind === "boss")!;
   const durgur = inWorld(world).find((u) => u.name === "Durgur")!;
@@ -230,7 +230,7 @@ test("the human DK main tank's taunt at the Rune of Blood on Durgur returns the 
 });
 
 test("bound 1: a taunt aura from a human who is not a tank (the druid healer) moves no main tank; neither does a bot's [Fable, Q4]", () => {
-  const { world } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: saurfang, controlled: "healers", controlledClass: "druid" });
+  const { world } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: saurfang, controlled: "healers", controlledClass: "druid" });
   const boss = world.units.find((u) => u.kind === "boss")!;
   const druid = inWorld(world).find((u) => u.ai.controlled)!;
   const durgur = inWorld(world).find((u) => u.name === "Durgur")!;

@@ -20,7 +20,7 @@ const rotations = { ...ROTATIONS, "deathknight:tank": blood };
 function scenario(boss: string, withValdris = true) {
   const playbook = JSON.parse(readFileSync(`server/playbooks/${boss}.json`, "utf8")) as Playbook;
   // Without his rotation Valdris fights by MODELS (casters.ts: a spec without a rotation is not enabled).
-  const s = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook, rotations: withValdris ? rotations : { "mage:ranged": ROTATIONS["mage:ranged"]! } });
+  const s = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook, rotations: withValdris ? rotations : { "mage:ranged": ROTATIONS["mage:ranged"]! } });
   const units = inWorld(s.world);
   const valdris = units.find((u) => u.name === "Valdris")!;
   const other = units.find((u) => u.kind === "player" && u.role === "tank" && u !== valdris)!;

@@ -22,14 +22,14 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Class / spec (unit) | Engine kit | Parity on the reference server | Bot on the runner | Human in the HUD |
 | --- | --- | --- | --- | --- |
 | Blood DK (Valdris) | done (S2a1–S2a3) | done (S2b) | done (S2c1) | done (S2c2) |
-| Fire Mage (Almaamanar) | done (S1a, S1b) | done (S1b2) | done (S1c) | missing (no bar; start page "soon") |
+| Fire Mage (Almaamanar) | done (S1a, S1b) | done (S1b2) | done (S1c) | done (dummy, 12 Dec 2026) |
 | Resto Druid (Khaonan) | done (S3a1, S3a2) | done (S3b) | done (S3c1) | done (S3c2) |
 | Prot Paladin (Durgur) | done (S6a) | done (S6b) | done (S6c1) | done (S6c2) |
 | Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1, S7c1b) | done (S7c2) |
-| MM Hunter (Ocnan) | done (S8a1, S8a2; traps out) | missing (S8b) | missing (S8c1); model | missing (S8c2) |
+| MM Hunter (Ocnan) | done (S8a1, S8a2; traps out) | missing (S8b) | missing (S8c1); model | partial (bar on the dummy, 12 Dec 2026; S8c2 rest) |
 | Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026) | missing | missing; model | done (dummy) |
 | Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026) | missing | missing; model | done (dummy) |
-| Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | missing (S12c1); model | missing (S12c2) |
+| Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | missing (S12c1); model | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
 | Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026) | missing | missing; model | done (dummy) |
 | Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | missing | done (dummy) |
 | Protection Warrior (stand-in for a tank) | partial (manual starter, 11 Dec 2026) | missing | missing | done (dummy) |
@@ -44,8 +44,13 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 
 "Model" means the unit plays as models.ts MODELS (a damage or healing figure per second, no spells). The sheet itself is
 captured for deathknight-tank, druid-healer, mage-ranged, paladin-tank, priest-healer (tests/fixtures/sheets/) and
-deathknight-melee. Shared stages built: the pet unit (S8a2, the hunter's wolf), the channel guard. Not yet built: charmed
-runners (spec and plan approved; next on main), the combo trainer (spec approved), "before the pull" (named in spec S7), multiplayer.
+deathknight-melee. Shared stages built: the pet unit (S8a2, the hunter's wolf), the channel guard, charmed runners (commit befcbc9),
+the combo trainer's T1 (the next-button hint, commit 2e4e065). In progress: the combo trainer's T2 (the review; plan
+2026-12-07-combo-trainer-t2.md). Not yet built: "before the pull" (named in spec S7), multiplayer.
+
+"Human in the HUD: done (dummy)" means: a bar and a start-page entry, played by hand on the dummy in the browser; no boss fight
+played with it. Every spec of SPECS has one since 11 Dec 2026 (the mage, hunter and Frost DK bars checked in the browser on
+12 Dec 2026). A bot rotation (server/rotations/) exists only for Blood DK, Disc Priest, Fire Mage, Prot Paladin and Resto Druid.
 
 ## Blood Death Knight (Valdris)
 
@@ -83,8 +88,6 @@ runners (spec and plan approved; next on main), the combo trainer (spec approved
 
 ## Fire Mage (Almaamanar)
 
-- **The human mage** — not modelled — actionBar.ts ACTION_BARS (barOf throws), training start page ("soon") — RT S3c2;
-  plan S3c2 and S6c2 "What stays open".
 - **Combustion 11129, Mirror Image, the mana gem** — not modelled — KITS `mage:ranged`, fire-mage.json — spec S1 "Not in
   S1"; RT not-in-S1b.
 - **The T10 4P 70748 (Mirror Image's family mask)** — not checked (never procs without Mirror Image) — procs.ts — RT head.
@@ -318,11 +321,13 @@ Missing:
   Task 10".
 - **Traps and Disengage as bots.ts model reactions** — simplified — S8c1 rules, same triggers — spec S8 [Fable, Q11].
 - **His charm-table row and his pet while he is charmed; the whole spellbook in the export** — not modelled — moved from
-  S8a2 Task 17 to the charmed-runners stage / S8c1 (the charm table does not exist yet) — spec S8 [Fable, correction 7].
+  S8a2 Task 17 to the charmed-runners stage / S8c1 (the charm tables exist since the charmed runners, commit befcbc9; his row
+  there is not checked) — spec S8 [Fable, correction 7].
 - **Captures: Auto Shot timing, ranged speed, the pet, Misdirection, Kill Command, Chimera, Piercing Shots, charmed** —
   not checked — S8b — spec S8 §S8b.
 - **Ocnan on the runner: mm-hunter.json, aspect swaps, mana test, declared golden step** — not modelled — S8c1.
-- **The human hunter: pet frame, pet bar, auto-repeat traces** — not modelled — S8c2 — spec S8 §S8c2.
+- **The human hunter: pet frame, pet bar, auto-repeat traces** — not modelled — S8c2 — spec S8 §S8c2. His bar and start-page
+  entry exist (Auto Shot, the shots, the wolf at his side; browser, 12 Dec 2026).
 - **Taming, feeding, happiness, stable, loyalty; pet talents beyond the link (always happy)** — not modelled — spec S8
   "Not in S8" [Fable, Q2].
 - **Beast Mastery, Survival; tracking other than Track Undead; Raptor Strike, Wing Clip; a quiver** — not modelled — spec
@@ -401,7 +406,8 @@ Missing:
   decision on Task 10".
 - **Improved Icy Talons as his owned area aura** — not modelled (a provision today) — areaAura.ts, S12c1 — spec S12.
 - **Whether his slot stands behind the boss (parry haste)** — owner decision pending (playbook edits wait) — spec S12 [Q8].
-- **The human Frost DK** — not modelled — S12c2 — spec S12 §S12c2.
+- **The human Frost DK, beyond his bar** — not checked against spec S12 §S12c2 — S12c2. His bar and start-page entry exist (Icy
+  Touch, Plague Strike, Obliterate and the diseases on the dummy; browser, 12 Dec 2026).
 - **Raise Dead, Army of the Dead, Ghoul Frenzy, Death Pact; Glyph of Raise Dead inert** — not modelled (pets) — spec S12.
 - **Presence switches; Chains of Ice, Strangulate, Anti-Magic Shell** — not modelled — spec S12 "Not in S12".
 - **Threat of Thassarian casts Plague Strike's off-hand rank 1 (66216) for every rank** — not checked against Rising Gods
@@ -733,8 +739,9 @@ Missing:
 - **Two area auras of one rule-1 group at the same map: the lower unit id first** — simplified [I] — NR S5a3.
 - **The spawn event's `hp` is the member's own sheet; the received set at the build is in no event** — simplified — NR
   S5a3.
-- **Vindication applied and read nowhere** — known wrong (the boss's melee slightly too high) — UNREAD_ON_CREATURES — NR
-  S5a4 [Fable, decision 6].
+- **Vindication applied and read nowhere** — fixed 13 Dec 2026: a creature's attack power reads its MOD_ATTACK_POWER auras
+  (creature.ts creatureAttackPower), and the AP debuffs keep the strongest (IsHighestExclusiveAura, auras.ts
+  removeNoStackAuras; before, two of them were an error). A runner's MOD_ATTACK_POWER is still refused (melee.ts).
 - **The models' damage reads no debuff; a debuff application causes no threat; a creature's MELEE_SLOW** — not modelled
   — raidBuffs.ts, creature.ts — NR S5a4.
 - **The judgement default Wisdom** — owner decision pending (recommended: keep) — playbooks — NR S5b "Owner questions" 3.
@@ -772,8 +779,62 @@ Missing:
 - **Raids of more than ten** — not modelled (RAID_MAX 10, "25-player raids come later") — raid.ts l.26–27.
 - **Multiplayer; the raid leader's time controls; network latency** — not modelled (after the Marrowgar product) — AGENTS.md
   owner decisions; plan S2c2 "What stays open".
-- **Rising Gods timers and damage** — not checked (no logs recorded yet; the modules' figures stay [I]) — AGENTS.md;
-  plan S2c1.
+- **The three bosses against Rising Gods (12 Dec 2026)** — checked against uwu-logs kills of November and December 2026 in
+  all four modes (tests/fixtures/uwu/: 6 kills of each boss in each of 10N, 25N, 10H and 25H;
+  tests/engine-{marrowgar,deathwhisper,saurfang}-rising-gods.test.ts) [Fable, 12 Dec 2026]. `node tools/uwu-fetch.ts
+  list|modes|fetch` gets more kills from uwu-logs.xyz (it fails now and then: fetch again). The melee modifiers are
+  calibrated (13 Dec 2026; `node tools/uwu-calibrate.ts`, tests/engine-uwu-calibration.test.ts): each tank's share of a
+  physical hit from Saurfang's Blood Nova on it that evening (0.19–0.31), applied to its swings from all three bosses; 67
+  more fights of 23 evenings, trimmed to what the calibration reads, are in tests/fixtures/uwu/*/calibration/. A value
+  replaces AzerothCore's where at least 3 tanks give it and AzerothCore's lies outside their medians' range [Fable].
+  - **Fixed in the AzerothCore baseline (both profiles):**
+    - the creature weapon formula (creature.ts weaponBounds: attack power and attack time) for all three bosses, the Blood
+      Beasts and every cultist; before, base × DamageModifier;
+    - per-difficulty health, DamageModifier and spell variants in all four modes (Deathwhisper and Saurfang were 10-player
+      only); Saurfang's 25-player Boiling Blood on 3, five beasts, ten Blood Nova targets; Deathwhisper's 25-player waves of
+      seven, two or three Shades, 20 yd Vengeful Blast in 25H;
+    - Saurfang's Mark and Rune leech not through armour (spell_custom_attr; update 2026_07_25_06);
+    - Marrowgar's Bone Storm first tick at apply (11 ticks in 20 s).
+  - **Rising Gods only (World.profile "rising-gods", each script's RISING_GODS):**
+    - Marrowgar: the first spikes at a fixed 15 s; storms 20 s in normal and 30 s in heroic; DamageModifier 127.2 in 10N and
+      203.6 in 25N (10H and 25H keep AzerothCore's 177.82 and 352, which lie inside the tanks' medians); Coldflame 13000 in
+      25H.
+    - Deathwhisper: the first Death and Decay at 13–19 s, the Volley every 20 s, Touch every 9–13 s; melee (10N, 25N, 10H,
+      25H) her 106.2, 144.4, 102.9, 181.1; a Fanatic 41.5, AzerothCore's 56.3, 46.5, 64.0; an Adherent AzerothCore's 10.1,
+      54.4, AzerothCore's 24.8, 62.4; a Deformed Fanatic the Fanatic's (with Dark Transformation's ×2 as an aura).
+    - Saurfang: fixed timers (Boiling Blood 15 s then 16 s, Nova 20 s, Rune 21 s, beasts first at 40 s); DamageModifier
+      150.5, 212.7, 223.5, 320.9 (10N, 25N, 10H, 25H); heroic Blood Power gains (#39091).
+  - **How the modifiers are measured (13 Dec 2026, tools/uwu-calibrate.ts, 180 fights of 36 evenings):** each creature's own
+    swings (uwu-logs asked by its guid) before mitigation, over its tank's share of a physical hit from Saurfang's Blood Nova
+    that evening, over the weapon's mean at the attack power its debuffs leave (Vindication −574), divided by its own
+    damage buffs (Vampiric Might ×1.25, Dark Transformation ×2, Blood Power). Left out: swings under a talent-dependent AP
+    debuff (Demoralizing Shout and Roar, Curse of Weakness, Demoralizing Screech) or two debuffs, within 100 ms of an aura
+    change, and whole absorbs (MISSED ABSORB logs less than the hit: Blood Nova 258 and 773 against 2100 and more). The value
+    is the median of the tanks' medians; it replaces AzerothCore's with 3 tanks or more, 10 swings or more and AzerothCore's
+    outside the tanks' medians, with 6 tanks or more the farthest one left out [Fable, 13 Dec 2026].
+  - **Still uncertain:** the tanks' medians lie 5–30 % apart (each script's comment gives the range per cell). Kept at
+    AzerothCore's, by the rule: Marrowgar 10H (seen 214, 3 tanks, 17 swings) and 25H (351, inside); the Fanatic 25N (57.3,
+    inside); the Adherent 10N (4 swings) and 10H (inside). The Deformed Fanatic takes the Fanatic's from 6 swings in three
+    modes (each within 25 % of the Fanatic's, none near AzerothCore's 3 ×); 10N has none. The Empowered and Reanimated kinds
+    and the Blood Beasts are not calibrated. One death knight tank (Deathwhisper 25N, evening c0e6c10ba0) shows two
+    clusters of hits, about 7k and 14k, in one fight, unexplained (left out by the rule). Marrowgar's Bone Storm damage
+    (falls off with distance; positions are not in the logs). Fights whose kill the site cannot answer by guid add nothing.
+  - **Saurfang's Blood Beasts hit too softly** — not fixed: the engine's swings about 1360, Rising Gods' median 4495 (10N;
+    25N 2956); their DamageModifier 18.4 does not explain it.
+  - **Saurfang's Rune leech: about one per Rune in the engine, two on Rising Gods** — not checked.
+  - **Saurfang 10H in the engine: the first Marks at 56–85 s (Rising Gods 85–118 s), the raid wipes at 82–94 %** — the
+    taunt swap and Blood Power gains are not yet matched.
+  - **Deathwhisper 10N kills: 8 of 10 seeds within 600 s from the pull (azerothcore profile, the owner's playbook)** —
+    seeds 1 and 7 wipe when the third wave comes while the tanks still hold the second's adds: the new cultists first go to
+    the healers (healing threat), and Deformed Fanatics and Shadow Cleave reach the raid. The engine's raid reaches phase 2
+    at ~167 s, Rising Gods' at 40–125 s (more waves in phase 1). The whole-run tests use the lowest killing seeds
+    (tests/engine-deathwhisper.test.ts PULL_KILLS) [Fable]. A pick-up rule for new waves would be the playbook's (owner).
+  - **The spikes after a storm** — not modelled (in 9 of 12 normal kills the next Impaled lands 19.1–19.3 s after the last
+    storm tick, which looks like a fixed 15 s rather than AzerothCore's 15–20 s, l.247).
+  - **The tank swings' attack table** (RG: a third of slices dodged, parried or missed) and Marrowgar's second storm
+    interval (RG 91.8–96.7 s from tick to tick) — not checked in detail.
+  - **25N and 25H runs have ten players** (Raids of more than ten, above): with the true 25-man health and damage the
+    engine's raid wipes in them (golden runs only; the product offers 10N and 10H).
 - **Deathwhisper: Necrotic Strike's heal absorb, Vampiric Might's self-heal, Curse of Torpor's cooldown increase, the
   Frostbolt's and the Volley's slows** — not modelled [I] — bosses/deathwhisper/script.ts l.47–62.
 - **Saurfang's beasts' Resistant Skin (−95 % area damage)** — not modelled [I] (the bots deal none) — bosses/saurfang/
@@ -912,8 +973,9 @@ The next-button hint (docs/superpowers/specs/2026-12-07-combo-trainer-design.md,
 - **The human's requests and movement are not in the stream: a human run is not yet replay and rewind** (owner decision 8). T2's
   `clientCast` is the first half; the rest is its own stage after T3 — not modelled — stream.ts, training/main.ts beforeStep — spec
   Gaps [Fable, 7 Dec 2026].
-- **The Fire Mage, Frost DK and hunter have no bar: no hint for them** — missing — training/actionBar.ts ACTION_BARS — the status
-  table above.
+- **No hint for a spec without a bot rotation** (the hint is the bots' own decision): only Blood DK, Disc Priest, Fire Mage, Prot
+  Paladin and Resto Druid have one (server/rotations/). The Frost DK showed none in the browser (12 Dec 2026); the hunter and every
+  spec added on 11 Dec 2026 have no rotation either — missing — server/rotations/, advice.ts — the status table above.
 
 ## Left out by the shortcut rule (6 Dec 2026)
 

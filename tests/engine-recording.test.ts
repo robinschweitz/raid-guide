@@ -8,7 +8,7 @@ import type { Playbook } from "../src/engine/playbook.ts";
 const playbook = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
 
 test("a recording keeps a frame every 250 ms with every unit, the stage and the bots' orders", () => {
-  const r = simulate({ playbook, seed: 3, start: "storm", difficulty: "10n", seconds: 20 });
+  const r = simulate({ profile: "azerothcore", playbook, seed: 3, start: "storm", difficulty: "10n", seconds: 20 });
   assert.equal(r.frames.length, 20000 / 250 + 1);
   const last = r.frames.at(-1)!;
   assert.equal(last.t, 20000);
@@ -18,8 +18,8 @@ test("a recording keeps a frame every 250 ms with every unit, the stage and the 
 });
 
 test("the same plan and seed give the same recording; the storm start's first charge is the off tank's in 10N", () => {
-  const a = simulate({ playbook, seed: 5, start: "storm", difficulty: "10n", seconds: 30 });
-  const b = simulate({ playbook, seed: 5, start: "storm", difficulty: "10n", seconds: 30 });
+  const a = simulate({ profile: "azerothcore", playbook, seed: 5, start: "storm", difficulty: "10n", seconds: 30 });
+  const b = simulate({ profile: "azerothcore", playbook, seed: 5, start: "storm", difficulty: "10n", seconds: 30 });
   assert.deepEqual(a.summary, b.summary);
   assert.equal((checkValue(a.summary, "charges") as readonly { slot: string | null }[])[0]?.slot, "ot");
 });
@@ -27,14 +27,14 @@ test("the same plan and seed give the same recording; the storm start's first ch
 test("a changed plan changes the result: the off tank's storm spot moved into the stack loses him charge 1", () => {
   const moved = structuredClone(playbook);
   for (const phase of moved.phases) if (phase.places["ot"]) phase.places["ot"] = { mode: "boss", distance: 4.6, angle: 180 };
-  const r = simulate({ playbook: moved, seed: 5, start: "storm", difficulty: "10n", seconds: 30 });
+  const r = simulate({ profile: "azerothcore", playbook: moved, seed: 5, start: "storm", difficulty: "10n", seconds: 30 });
   assert.notEqual((checkValue(r.summary, "charges") as readonly { slot: string | null }[])[0]?.slot, "ot");
 });
 
 test("a pull start: everyone starts on their pull-timer spot; the main tank on his pull spot, which a moved entrance moves; his facing stays", () => {
   const moved = structuredClone(playbook);
   moved.entrance = [-340, 2190];
-  const run = simulate({ playbook: moved, seed: 3, start: "pull", difficulty: "10n", seconds: 1 });
+  const run = simulate({ profile: "azerothcore", playbook: moved, seed: 3, start: "pull", difficulty: "10n", seconds: 1 });
   const first = run.frames[0]!;
   // Each one stands on its own pull-timer order from the first frame on (decided 22 Nov 2026).
   for (const u of first.units.filter((u) => u.kind === "player")) {
@@ -53,7 +53,7 @@ test("a pull start: everyone starts on their pull-timer spot; the main tank on h
 test("a pull start: a slot with no spot of its own in the pull timer (stay) waits in the rows at the entrance", () => {
   const staying = structuredClone(playbook);
   for (const place of Object.values(staying.phases.find((p) => p.when === "countdown")!.places)) { place.mode = "stay"; delete place.at; }
-  const first = simulate({ playbook: staying, seed: 3, start: "pull", difficulty: "10n", seconds: 1 }).frames[0]!;
+  const first = simulate({ profile: "azerothcore", playbook: staying, seed: 3, start: "pull", difficulty: "10n", seconds: 1 }).frames[0]!;
   const players = first.units.filter((u) => u.kind === "player");
   const centre = players.reduce((c, u) => ({ x: c.x + u.x / players.length, y: c.y + u.y / players.length }), { x: 0, y: 0 });
   assert.ok(Math.hypot(centre.x + 331, centre.y - 2211.1) < 6, JSON.stringify(centre));
@@ -61,7 +61,7 @@ test("a pull start: a slot with no spot of its own in the pull timer (stay) wait
 
 test("a run to the end stops a few seconds after his death; without it the run keeps its length", async () => {
   const { END_TAIL } = await import("../src/engine/recording.ts");
-  const r = simulate({ playbook, seed: 7, start: "pull", difficulty: "10n", seconds: 700, toEnd: true, every: 1000 });
+  const r = simulate({ profile: "azerothcore", playbook, seed: 7, start: "pull", difficulty: "10n", seconds: 700, toEnd: true, every: 1000 });
   const boss = r.frames[0]!.units.find((u) => u.kind === "boss")!.id;
   const death = r.events.find((e) => e.e === "death" && e.unit === boss);
   assert.ok(death, "he dies within the cap");
@@ -73,14 +73,14 @@ test("a run to the end stops a few seconds after his death; without it the run k
   assert.ok(last.t >= death.t && last.t <= death.t + 250, `stage ended at ${last.t}, he died at ${death.t}`);
   assert.equal(r.frames.at(-1)!.stage, null);
   assert.ok(r.seconds * 1000 >= death.t + END_TAIL && r.seconds * 1000 < death.t + END_TAIL + 1000, `${r.seconds} s for a death at ${death.t} ms`);
-  const fixed = simulate({ playbook, seed: 7, start: "storm", difficulty: "10n", seconds: 20 });
+  const fixed = simulate({ profile: "azerothcore", playbook, seed: 7, start: "storm", difficulty: "10n", seconds: 20 });
   assert.equal(fixed.seconds, 20);
   assert.equal(fixed.summary.over, null);
 });
 
 test("a frame carries a unit's power only when it has some (her mana, the Fire Mage's, Khaonan's, Durgur's and Stalorent's, Valdris's runic power; no one else of Marrowgar's fight)", () => {
   const book = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
-  const { world } = buildScenario({ playbook: book, seed: 1, start: "pull", difficulty: "10n" });
+  const { world } = buildScenario({ profile: "azerothcore", playbook: book, seed: 1, start: "pull", difficulty: "10n" });
   // The Fire Mage casts through the spell runner (S1c's declared change), which gives it its mana (runner.ts enableCaster).
   const mage = world.units.find((u) => u.cls === "mage")!;
   assert.ok(mage.power !== undefined && mage.power > 0, "the mage has mana");

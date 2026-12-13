@@ -22,7 +22,7 @@ import { canStackWith, checkSpellGroupStackRules, highestExclusive, STACK_RULE }
 import { setReceived, type Received } from "./character/received.ts";
 import { inMap, UPDATE_TARGET_MAP_INTERVAL } from "./spells/areaAura.ts";
 import { castHooks, provisionHooks } from "./spells/hooks.ts";
-import { applyAura } from "./spells/auras.ts";
+import { applyAura, recordMask } from "./spells/auras.ts";
 import { hasAttr, isProviderDebuff, spellInfo } from "./spells/data.ts";
 import { isImmuneToEffect, isImmuneToSpell } from "./spells/immunity.ts";
 import { heldAmount } from "./spells/mods.ts";
@@ -31,14 +31,7 @@ import { isAttackable } from "./units.ts";
 import { unitRng } from "./rng.ts";
 import { bossOf } from "./bosses/index.ts";
 
-export { isProviderDebuff };
-/**
- * The provider debuffs' aura types on a creature that nothing reads, with the reason [Fable, 2 Dec 2026, decision 6: yes; named in the
- * night report as a deviation]: such a debuff is applied (the frames and the HUD show it) and read nowhere. MOD_ATTACK_POWER 99
- * (Vindication 26017): a boss module's melee damage is its own figure, not AzerothCore's attack power, so the boss's melee stays slightly
- * too high.
- */
-export const UNREAD_ON_CREATURES: Readonly<Record<number, string>> = { 99: "a creature's damage is its module's figure; its attack power is not read" };
+export { isProviderDebuff, recordMask };
 
 /** A member's provision in a run: the provider table's entry, its owner, the owner's amounts, whether it is a runner's fixed share. */
 export interface RaidProvision extends Provision { owner: number; amounts: Record<number, number>; fixed: boolean }
@@ -133,7 +126,6 @@ export interface Offer { provision: RaidProvision; mask: number; at: number; seq
 /** The effects of a provision that reach others (a bit mask). */
 export const reachMask = (p: Provision): number => p.effects.reduce((m, e) => m | (1 << e.i), 0);
 /** Every aura effect of the spell's record (a bit mask): what its owner holds of it. */
-export const recordMask = (spell: number): number => (recordOf(spell)?.effects ?? []).filter((e) => AURA_EFFECTS.has(e.effect) && e.aura).reduce((m, e) => m | (1 << e.i), 0);
 const ownPassives = (unit: Unit): number[] => (unit.sheet?.auras ?? []).filter((id) => !unit.received?.some((r) => r.spell === id));
 const isCast = (p: Provision): boolean => p.kind === "cast" || p.kind === "blessing";
 /** Cast buffs that do not arrive at the build (initRaidBuffs): their own moment gives them (Heroism: the playbook's rule, heroism.ts). */

@@ -25,7 +25,7 @@ const playbook: Playbook = JSON.parse(readFileSync("server/playbooks/marrowgar.j
 test("criterion 2: a 30 s scenario runs in under 0.3 s", () => {
   const runs: number[] = [];
   for (let k = 0; k < 5; k++) {
-    const { world, systems } = buildScenario({ seed: 1, start: "storm", difficulty: "10n", playbook });
+    const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "storm", difficulty: "10n", playbook });
     step(world, systems); // warm-up of the code paths
     const t0 = process.threadCpuUsage();
     run(world, 30000, systems);

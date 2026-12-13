@@ -60,7 +60,7 @@ test("a runner unit whose kit lacks its class defensive is an error", () => {
 });
 
 test("a model unit (no runner state) keeps applyDefensive's model numbers (defensiveModels.ts)", () => {
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const tank = addUnit(world, { kind: "player", name: "Tank", role: "tank", cls: "deathknight", pos: { x: 0, y: 0 }, maxHp: 60000 });
   assert.equal(useDefensive(world, tank), VAMPIRIC_BLOOD);
   const aura = tank.auras.find((a) => a.spell === VAMPIRIC_BLOOD)!;

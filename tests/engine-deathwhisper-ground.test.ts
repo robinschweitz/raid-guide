@@ -23,7 +23,7 @@ test("the field stands AzerothCore's points on the floor (within half a yard)", 
 
 // Walks from a point (feet at about `nearZ`, AzerothCore's height there) to another at 7 yd/s.
 function walk(from: { x: number; y: number }, nearZ: number, to: { x: number; y: number }) {
-  const w = createWorld({ seed: 1, difficulty: "10n" });
+  const w = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   const move = movementWith(ground);
   const walker = addUnit(w, { kind: "player", name: "Tank", pos: from, z: ground(from.x, from.y, nearZ)! });
   movePoint(w, walker, to, 7);

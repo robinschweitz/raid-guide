@@ -21,7 +21,7 @@ const BAR = barOf("deathknight:tank"), ACTION_BAR = BAR.spells;
 
 /** Marrowgar 10N with the human as "mt", run to the pull's end (its 10 s countdown), the human 4 yd in front of the boss. */
 function atThePull() {
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "mt" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "mt" });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   const boss = world.units.find((u) => u.kind === "boss")!;
   run(world, 10000, systems);
@@ -31,7 +31,7 @@ function atThePull() {
 }
 
 test("the controlled Valdris is a runner caster without a rotation; nothing casts for him", () => {
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "mt" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: marrowgar, controlled: "mt" });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   assert.equal(me.name, "Valdris");
   assert.ok(casterState(me));

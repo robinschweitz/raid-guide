@@ -12,7 +12,7 @@ function holy() {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Lichtbringer", cls: "paladin", role: "healer" }, { name: "Valdris", cls: "deathknight", role: "tank" }, { name: "Almaamanar", cls: "mage", role: "ranged" }];
   const slot = assignedSlots(playbook.raid, playbook).get(playbook.raid[0]);
-  const { world, systems } = buildScenario({ seed: 7, difficulty: "10n", start: "pull", playbook, controlled: slot!, controlledClass: "paladin" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: slot!, controlledClass: "paladin" });
   const me = world.units.find(u => u.ai.controlled)!;
   const dummy = world.units[0]!;
   me.pos = { x: dummy.pos.x + 20, y: dummy.pos.y };

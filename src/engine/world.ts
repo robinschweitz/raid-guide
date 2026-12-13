@@ -13,7 +13,7 @@ export type System = (world: World) => void;
 /** baseMoveSpeed[MOVE_RUN] (DefaultMoveSpeed, U l.81–92, at Rate.MoveSpeed 1): a unit's run speed at speed rate 1, yd/s. */
 export const BASE_RUN_SPEED = 7;
 
-export function createWorld(options: { seed: number; difficulty: World["difficulty"]; step?: number }): World {
+export function createWorld(options: { seed: number; difficulty: World["difficulty"]; profile: World["profile"]; step?: number }): World {
   return {
     time: 0,
     step: options.step ?? 50,
@@ -23,6 +23,7 @@ export function createWorld(options: { seed: number; difficulty: World["difficul
     present: [],
     events: [],
     difficulty: options.difficulty,
+    profile: options.profile,
     combatStart: null,
   };
 }

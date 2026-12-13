@@ -15,7 +15,7 @@ import { absorbDamage } from "../src/engine/spells/absorb.ts";
 function cat(behind = true) {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Krallenpfote", cls: "druid", role: "melee" }];
-  const { world, systems } = buildScenario({ seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "melee", controlledClass: "druid" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "melee", controlledClass: "druid" });
   const me = world.units.find(u => u.ai.controlled)!;
   me.target = 0;
   const dummy = world.units[0]!;
@@ -114,7 +114,7 @@ function bear() {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Tatze", cls: "druid", role: "tank" }];
   const slot = assignedSlots(playbook.raid, playbook).get(playbook.raid[0])!;
-  const { world, systems } = buildScenario({ seed: 7, difficulty: "10n", start: "pull", playbook, controlled: slot, controlledClass: "druid" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: slot, controlledClass: "druid" });
   const me = world.units.find(u => u.ai.controlled)!;
   me.target = 0;
   const bar = barOf("druid:tank");

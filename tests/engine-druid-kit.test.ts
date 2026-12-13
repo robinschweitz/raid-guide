@@ -9,7 +9,7 @@ import { useDefensive } from "../src/engine/defensives.ts";
 import { DEFENSIVES } from "../src/engine/defensiveTable.ts";
 
 function khaonan(icc: boolean, enhancements: boolean) {
-  const world = createWorld({ seed: 1, difficulty: "10n" });
+  const world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
   world.boss = "dummy";
   const sheet = sheetOf({ cls: "druid", role: "healer", race: 4, icc, enhancements });
   const druid = addUnit(world, { kind: "player", name: "Khaonan", cls: "druid", role: "healer", pos: { x: 0, y: 0 }, maxHp: sheet.maxHealth, sheet });

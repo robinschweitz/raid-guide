@@ -190,8 +190,9 @@ const ONLY_IN_SPELLBOOK_UNTIL_LEARNED = { ex: 7, bit: 0x00010000 };
  * - MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE 197 (Heart of the Crusader 54499): rolls.ts and melee.ts read it on the victim;
  * - PREVENTS_FLEEING 92 and USE_NORMAL_MOVEMENT_SPEED 191 (Judgement of Justice 20184): held, read by nobody: no boss module flees or
  *   moves faster than its normal speed (an open point for a module that would);
- * - MOD_ATTACK_POWER 99 (Vindication 26017, −46): on a creature nobody reads it (raidBuffs.ts UNREAD_ON_CREATURES: a creature's damage is
- *   its module's figure); on a runner it would change the weapon's numbers, which melee.ts checkHeldMeleeStats refuses.
+ * - MOD_ATTACK_POWER 99 (Vindication 26017, −574 from a level-80 paladin): on a creature creature.ts creatureAttackPower lowers its swings
+ *   (13 Dec 2026, replacing Fable's decision 6 of 2 Dec); on a runner it would change the weapon's numbers, which melee.ts
+ *   checkHeldMeleeStats refuses.
  * The held auras that move a runner's sheet (S6a Tasks 2 and 5: Holy Shield, Redoubt's 20132, Deliverance): MOD_BLOCK_PERCENT 51,
  * MOD_DODGE_PERCENT 49, MOD_PARRY_PERCENT 47, MOD_SHIELD_BLOCKVALUE 158 and _PCT 150, character/held.ts on a runner; on a creature melee.ts
  * blockOf, dodgeOf, parryOf read the percents. PROC_TRIGGER_DAMAGE 43 (Holy Shield's effect 1): procs.ts defaultProc.

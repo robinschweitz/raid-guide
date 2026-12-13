@@ -97,7 +97,7 @@ test("the preview casts by the edited rotation (simulate's rotations option)", (
   const casts = (r: Rotation | null, spell: number) => {
     const ok = r ? checkRotation(r) : null;
     if (ok && !ok.ok) assert.fail(JSON.stringify(ok.problem));
-    const run = simulate({ playbook: book, seed: 1, start: "pull", difficulty: "10n", seconds: 90, every: 5000, ...(ok ? { rotations: { "mage:ranged": ok.rotation } } : {}) });
+    const run = simulate({ profile: "azerothcore", playbook: book, seed: 1, start: "pull", difficulty: "10n", seconds: 90, every: 5000, ...(ok ? { rotations: { "mage:ranged": ok.rotation } } : {}) });
     const mage = run.frames[0]!.units.find((u) => u.cls === "mage")!;
     return eventsOf(run.events, "spell").filter((e) => e.unit === mage.id && e.spell === spell).length;
   };

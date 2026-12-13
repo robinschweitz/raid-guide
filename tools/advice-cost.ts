@@ -31,7 +31,7 @@ function measure(label: string, world: World, me: Unit): void {
 }
 
 function fight(playbook: Playbook, ms: number, slot: string, cls?: string): { world: World; me: Unit } {
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook, controlled: slot, ...(cls ? { controlledClass: cls } : {}) });
+  const { world, systems } = buildScenario({ profile: "rising-gods", seed: 1, start: "pull", difficulty: "10n", playbook, controlled: slot, ...(cls ? { controlledClass: cls } : {}) });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   me.target = world.units.find((u) => u.kind === "boss")!.id;
   run(world, ms, systems);

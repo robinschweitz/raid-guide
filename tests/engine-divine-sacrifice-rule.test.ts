@@ -20,7 +20,7 @@ const DIVINE_SACRIFICE = 64205, DIVINE_GUARDIAN = 70940;
 function saurfang(rule?: Partial<Mechanic>, ms = 30_000) {
   const playbook = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;
   if (rule) playbook.mechanics = [...(playbook.mechanics ?? []), { id: "ds", kind: "divine-sacrifice", slots: playbook.slots.map((s) => s.id), ...rule }];
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook, rotations: { ...ROTATIONS, "paladin:tank": PROT } });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook, rotations: { ...ROTATIONS, "paladin:tank": PROT } });
   const durgur = inWorld(world).find((u) => u.name === "Durgur")!;
   run(world, ms, systems);
   return { world, durgur, casts: casterState(durgur)!.log.filter((l) => l.spell === DIVINE_SACRIFICE) };
@@ -40,7 +40,7 @@ test("no rule: Durgur never casts Divine Sacrifice", () => {
 function lab(rule?: Partial<Mechanic>, ms = 30_000) {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8")) as Playbook;
   if (rule) playbook.mechanics = [{ id: "ds", kind: "divine-sacrifice", slots: playbook.slots.map((s) => s.id), ...rule }];
-  const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook, rotations: { ...ROTATIONS, "paladin:tank": PROT } });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook, rotations: { ...ROTATIONS, "paladin:tank": PROT } });
   const durgur = inWorld(world).find((u) => u.name === "Durgur")!;
   run(world, ms, systems);
   return { world, durgur, casts: casterState(durgur)!.log.filter((l) => l.spell === DIVINE_SACRIFICE) };
@@ -63,7 +63,7 @@ test("a rule with model members in the raid (Saurfang, physical damage): it fire
   assert.equal(casts[0]!.launched, world.combatStart!);
   const playbook = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
   playbook.mechanics = [...(playbook.mechanics ?? []), { id: "ds", kind: "divine-sacrifice", slots: playbook.slots.map((s) => s.id) }];
-  assert.throws(() => buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook }), /spell 69146 of school 16.*partial resist/);
+  assert.throws(() => buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook }), /spell 69146 of school 16.*partial resist/);
 });
 
 test("a rule at a boss health: not before the boss is at or below it", () => {
@@ -73,7 +73,7 @@ test("a rule at a boss health: not before the boss is at or below it", () => {
 test("a stage the playbook lacks, or a health outside 1–99, is the playbook's error at the build", () => {
   const playbook = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
   playbook.mechanics = [{ id: "ds", kind: "divine-sacrifice", slots: ["mt"], stage: "nope" }];
-  assert.throws(() => buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook }), /no stage "nope"/);
+  assert.throws(() => buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook }), /no stage "nope"/);
   playbook.mechanics = [{ id: "ds", kind: "divine-sacrifice", slots: ["mt"], health: 100 }];
-  assert.throws(() => buildScenario({ seed: 1, start: "pull", difficulty: "10n", playbook }), /health must be 1–99/);
+  assert.throws(() => buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook }), /health must be 1–99/);
 });
