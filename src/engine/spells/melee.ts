@@ -23,7 +23,7 @@ import { MODEL_DEFENSIVES } from "../defensiveModels.ts";
 import { totalAttackPower, weaponDamageRange, type Sheet, type Weapon } from "../character/sheet.ts";
 import { ATTR, creatureCombatOf, DMG_CLASS, EFFECT, effectPoints, hasAttr, moduleSpellInfo, recordOf, WEAPON_EFFECTS, type SpellInfo } from "./data.ts";
 import { DIFFICULTY, isImmuneToSchoolMask, isImmuneToSpell } from "./immunity.ts";
-import { addPct, applyModF, AURA, auraEffectsOf, auraProductF, auraSum, heldAmount, heldSum, isAffected, isControlled, OP, schoolThreatFactor, type CastContext } from "./mods.ts";
+import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, auraProductF, auraSum, heldAmount, heldSum, isAffected, isControlled, OP, schoolThreatFactor, type CastContext } from "./mods.ts";
 import { allEffectsMechanics, calcValue, classScript7277, diseasesByCaster, dkDummyAmount, effectValue, validateAttribute6 } from "./damage.ts";
 import { addComboPointGain } from "./combo.ts";
 import { rollChance } from "./rolls.ts";
@@ -569,11 +569,11 @@ export function armorReduced(world: World, attacker: Unit, victim: Unit, damage:
   armor = f(armor + auraSum(attacker, AURA.MOD_TARGET_RESISTANCE, (e) => (e.misc & 1) !== 0));
   if (spell) {
     armor = applyModF(attacker, spell, OP.IGNORE_ARMOR, armor, ctx);
-    if (auraEffectsOf(attacker).some((e) => e.aura === AURA.MOD_ABILITY_IGNORE_TARGET_RESIST && (e.misc & 1) !== 0 && isAffected(spell, e.family, e.classMask)))
+    if (auraEffectsOfType(attacker, AURA.MOD_ABILITY_IGNORE_TARGET_RESIST).some((e) => (e.misc & 1) !== 0 && isAffected(spell, e.family, e.classMask)))
       throw new Error(`spell ${spell.id}: MOD_ABILITY_IGNORE_TARGET_RESIST on armour (U l.2245–2249) is not built`);
   }
   if (attacker.kind === "player") {
-    const pen = auraEffectsOf(attacker).filter((e) => e.aura === AURA.MOD_ARMOR_PENETRATION_PCT);
+    const pen = auraEffectsOfType(attacker, AURA.MOD_ARMOR_PENETRATION_PCT);
     if (pen.some((e) => e.itemClass !== -1)) throw new Error(`${attacker.name}: item-dependent armour penetration (U l.2265–2269) is not built`);
     // The filter of l.2255–2264 (AuraEffect::IsAffectedOnSpell SAE l.1093–1103 is mods.ts isAffected).
     const bonusPct = pen.filter((e) => !spell || isAffected(spell, e.family, e.classMask) || (e.misc & spell.school) !== 0 || (!e.misc && !(e.classMask[0] | e.classMask[1] | e.classMask[2])))
@@ -718,7 +718,7 @@ export function meleeDamageDone(world: World, attacker: Unit, victim: Unit, dama
  */
 export function ignoreTargetResistModifiers(attacker: Unit, mod: number, school: number): number {
   if (mod >= 1) return mod;
-  const ignore = auraEffectsOf(attacker).filter((e) => e.aura === AURA.MOD_IGNORE_TARGET_RESIST_MODIFIERS);
+  const ignore = auraEffectsOfType(attacker, AURA.MOD_IGNORE_TARGET_RESIST_MODIFIERS);
   if (!ignore.length) return mod;
   let reduction = f(1 - mod);
   for (const e of ignore) if (e.misc & school) reduction = addPct(reduction, -e.amount);
@@ -1353,10 +1353,10 @@ export function meleeSpellHit(world: World, rng: Rng, attacker: Unit, victim: Un
   // canBlock (l.3392): SPELL_ATTR3_COMPLETELY_BLOCKED without SPELL_ATTR0_CU_DIRECT_DAMAGE; a block is then SPELL_MISS_BLOCK (l.3518–3527).
   let canBlock = hasAttr(spell, ATTR.COMPLETELY_BLOCKED) && !isDirectDamage(spell);
   if (hasAttr(spell, ATTR.NO_ACTIVE_DEFENSE)) return "hit";
-  if (auraEffectsOf(victim).some((e) => e.aura === AURA.MECHANIC_RESISTANCE)) throw new Error(`${victim.name}: the mechanic resist (U l.3398–3401) is not built`);
+  if (auraEffectsOfType(victim, AURA.MECHANIC_RESISTANCE).length > 0) throw new Error(`${victim.name}: the mechanic resist (U l.3398–3401) is not built`);
   if (ranged) {
     // In front and not stunned (l.3407): DEFLECT_SPELLS (none on the bosses: an error where held); then no dodge or parry (l.3416–3417).
-    if (auraEffectsOf(victim).some((e) => e.aura === AURA_DEFLECT_SPELLS)) throw new Error(`${victim.name}: DEFLECT_SPELLS (U l.3407–3414) is not built`);
+    if (auraEffectsOfType(victim, AURA_DEFLECT_SPELLS).length > 0) throw new Error(`${victim.name}: DEFLECT_SPELLS (U l.3407–3414) is not built`);
     return "hit";
   }
   let canDodge = !hasAttr(spell, ATTR.NO_ATTACK_DODGE), canParry = !hasAttr(spell, ATTR.NO_ATTACK_PARRY);

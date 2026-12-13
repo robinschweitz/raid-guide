@@ -50,7 +50,7 @@
 
 import { takenRage } from "./rage.ts";
 import "./scripts/index.ts";
-import type { Unit, World } from "../types.ts";
+import type { Aura, Periodic, Unit, World } from "../types.ts";
 import { emit, inWorld, type System } from "../world.ts";
 import { removeAuraEntry } from "../combat.ts";
 import { ATTR, AURA_EFFECTS, carriedItem, hasAttr, isAbsentSpell, isNextMeleeSpell, moduleSpellInfo, petAurasOf, petDataOf, POWER, procOf, recordOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
@@ -82,7 +82,7 @@ import { removeArea, tickArea, updateTargets } from "./area.ts";
 import { updateAreaTargets } from "./areaAura.ts";
 import { isPeriodicDamage, modelHeal, moduleDamage } from "./taken.ts";
 import { absorbDamage } from "./absorb.ts";
-import { creatureSpellStrike, creatureSwing } from "./melee.ts";
+import { creatureSpellStrike, creatureSwing, type Hand } from "./melee.ts";
 import { executableAt, handleAttack, handleAttackStop, handleCancelCast, handleCastRequest, processSpellQueue, type Begin } from "./spellQueue.ts";
 import type { AdvisedCast } from "../stream.ts";
 // The S5 provision hooks (raidBuffs.ts registers provisionHooks, S7a2 Task 13): loaded wherever a runner can proc.
@@ -966,6 +966,20 @@ function regenerateEnergy(caster: Unit, state: CasterState, elapsed: number, max
  * mod-playerbots trigger above the rotation's defaults).
  */
 const AREA_MAP = 0, TICK = 1, EXPIRE = 2, CAST_END = 3, MISSILE = 4, QUEUE = 5, SWING = 6, POWER_TICK = 7, REQUEST_FIRST = 8, DECISION = 9, REQUEST = 10, SPELL_QUEUE = 11;
+/** The work of a due offer (spellRunner's scan), by what it runs. */
+const W_TICK = 0, W_EXPIRE = 1, W_MODEL_MISSILE = 2, W_CAST_END = 3, W_MISSILE = 4, W_AREA_MAP = 5, W_AREA_TICK = 6, W_AREA_END = 7, W_AREA_AURA_MAP = 8,
+  W_QUEUE = 9, W_SWING = 10, W_AUTO_SHOT = 11, W_PASSIVE_TICK = 12, W_RUNIC_POWER = 13, W_RAGE = 14, W_FOCUS = 15, W_PET_MANA = 16, W_DECISION = 17,
+  W_OFF_GCD = 18, W_REQUEST = 19, W_SPELL_QUEUE = 20;
+/**
+ * The spell ids of a caster's passive timers in their key order (Object.keys), kept per timer set: passiveTimers makes the set once at
+ * enableCaster and nothing adds or removes a timer later (the scripts move a timer's `next` only).
+ */
+const tickIds = new WeakMap<object, readonly number[]>();
+function passiveTickIds(ticks: CasterState["passiveTicks"]): readonly number[] {
+  let ids = tickIds.get(ticks);
+  if (!ids) tickIds.set(ticks, (ids = Object.keys(ticks).map(Number)));
+  return ids;
+}
 /** An area's place in its caster's own order, after the auras it holds (seq is the aura's index there). */
 const AREA_SEQ = 10_000;
 /** More decisions than this for one unit at one millisecond means a decider that never waits. */
@@ -1017,43 +1031,144 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
     }
 
     let decisions = 0, decided = -1, decidedAt = -1;
+    // A request begins as Spell::prepare without moving the decider's wait earlier (requestCast).
+    const beginOf = (unit: Unit, state: CasterState): Begin => (intent, at) => {
+      const wait = state.readyAt;
+      if (!startCast(world, unit, state, intent, at)) return false;
+      state.readyAt = Math.max(state.readyAt, wait);
+      return true;
+    };
+    // A client's request (direct or from the spell queue) begins as any request; with the combo trainer's advise (T2) the advice at its
+    // exact ms, asked before it begins, goes into the stream with it (clientCast), only for a cast that began.
+    const clientBeginOf = (unit: Unit, state: CasterState): Begin => {
+      const begin = beginOf(unit, state);
+      return advise ? (intent, at) => {
+        const advice = advise(world, unit, intent, at);
+        if (!begin(intent, at)) return false;
+        if (advice) emit(world, { e: "clientCast", unit: unit.id, at, spell: intent.spell, target: intent.target >= 0 ? intent.target : null, advised: advice.advised, ...(advice.fit !== undefined ? { fit: advice.fit } : {}) });
+        return true;
+      } : begin;
+    };
+    // Each round scans every unit's due work and runs the earliest (by time, then kind, then unit id, then the unit's own order; of two
+    // equal keys the first offered). The scan keeps the best so far in these locals (`what` names its work, `on`, `ref`, `p`, `num` what
+    // that work reads), so that no closure is made per offer (the engine-speed criterion, 13 Dec 2026); the work runs after the scan.
+    let found = false, bAt = 0, bKind = 0, bUnit = 0, bSeq = 0, what = 0, num = 0;
+    let on: Unit = null!, onState: CasterState = null!, ref: unknown = null, p: unknown = null;
+    const offer = (at: number, kind: number, unit: number, seq: number): boolean => {
+      if (at > world.time) return false;
+      if (found) {
+        // Keep the earlier: by time, then kind, then unit id, then the unit's own order.
+        if (bAt !== at) { if (bAt < at) return false; }
+        else if (bKind !== kind) { if (bKind < kind) return false; }
+        else if (bUnit !== unit) { if (bUnit < unit) return false; }
+        else if (bSeq <= seq) return false;
+      }
+      found = true; bAt = at; bKind = kind; bUnit = unit; bSeq = seq;
+      return true;
+    };
+    // A periodic effect of a held aura, due at its next tick while the aura lasts and below its total ticks.
+    const offerTick = (unit: Unit, held: Aura, timer: Periodic, seq: number): void => {
+      if (!(timer.every > 0)) throw new Error(`aura ${held.spell} on ${unit.name}: a periodic interval of ${timer.every} ms would tick without end`);
+      const more = held.until === Infinity || timer.total === undefined || (timer.tick ?? 0) < timer.total;
+      if (timer.next <= held.until && more && offer(timer.next, TICK, unit.id, seq)) { what = W_TICK; on = unit; ref = held; p = timer; }
+    };
     for (;;) {
-      let best: { at: number; kind: number; unit: number; seq: number; run: () => void } | null = null;
-      const offer = (at: number, kind: number, unit: number, seq: number, run: () => void): void => {
-        if (at > world.time) return;
-        if (best) {
-          // Keep the earlier: by time, then kind, then unit id, then the unit's own order.
-          if (best.at !== at) { if (best.at < at) return; }
-          else if (best.kind !== kind) { if (best.kind < kind) return; }
-          else if (best.unit !== unit) { if (best.unit < unit) return; }
-          else if (best.seq <= seq) return;
-        }
-        best = { at, kind, unit, seq, run };
-      };
-      for (const unit of inWorld(world)) {
+      found = false;
+      for (const id of world.present) {
+        const unit = world.units[id]!;
         // Each periodic effect on its own timer (AuraEffect::Update SAE l.926–954), effect by effect; no tick past the
         // total ticks unless the aura is permanent (l.935–938: `m_tickNumber + 1 > totalTicks` stops it).
-        if (unit.alive) unit.auras.forEach((held, seq) => {
-          for (const p of held.periodic ? [held.periodic, ...(held.periodicAlso ?? [])] : held.periodicAlso ?? []) {
-            if (!(p.every > 0)) throw new Error(`aura ${held.spell} on ${unit.name}: a periodic interval of ${p.every} ms would tick without end`);
-            const more = held.until === Infinity || p.total === undefined || (p.tick ?? 0) < p.total;
-            if (p.next <= held.until && more) offer(p.next, TICK, unit.id, seq, () => { p.next += p.every; tick(world, world.units[held.source]!, unit, held, p); });
-          }
-        });
+        const auras = unit.auras;
+        if (unit.alive) for (let seq = 0; seq < auras.length; seq++) {
+          const held = auras[seq]!;
+          if (held.periodic) offerTick(unit, held, held.periodic, seq);
+          if (held.periodicAlso) for (const q of held.periodicAlso) offerTick(unit, held, q, seq);
+        }
         // The runner's auras go at their exact ms, after the last tick of that ms (U l.3780–3790; expireAuras
         // takes the others at the step's end).
-        unit.auras.forEach((held, seq) => {
-          if (held.since !== undefined && held.until <= world.time) offer(held.until, EXPIRE, unit.id, seq, () => removeAuraEntry(world, unit, held, "expire", held.until));
-        });
+        for (let seq = 0; seq < auras.length; seq++) {
+          const held = auras[seq]!;
+          if (held.since !== undefined && held.until <= world.time && offer(held.until, EXPIRE, unit.id, seq)) { what = W_EXPIRE; on = unit; ref = held; }
+        }
         const state = casterState(unit);
         if (!state) {
           // A model unit's missiles (state.ts missilesOf: Prayer of Mending's visual from a model holder, S7a2 Task 2), landed as a runner's.
           const own = unit.ai.missiles as Missile[] | undefined;
-          own?.forEach((missile, seq) => offer(missile.lands, MISSILE, unit.id, seq, () => { own.splice(seq, 1); land(world, unit, undefined, missile); }));
+          if (own) for (let seq = 0; seq < own.length; seq++) if (offer(own[seq]!.lands, MISSILE, unit.id, seq)) { what = W_MODEL_MISSILE; on = unit; ref = own; num = seq; }
           continue;
         }
         const casting = state.casting;
-        if (casting) offer(casting.ends, CAST_END, unit.id, 0, () => {
+        if (casting && offer(casting.ends, CAST_END, unit.id, 0)) { what = W_CAST_END; on = unit; onState = state; ref = casting; }
+        for (let seq = 0; seq < state.missiles.length; seq++) if (offer(state.missiles[seq]!.lands, MISSILE, unit.id, seq)) { what = W_MISSILE; on = unit; onState = state; num = seq; }
+        // The persistent area auras (area.ts), alive caster or dead (the area outlives its caster, area.ts head): the target
+        // map, the ticks while the duration lasts and below the total (SAE l.928–938), the end at the duration's end
+        // (DynamicObject::Update l.142–160, after that ms's map and tick).
+        for (let seq = 0; seq < state.areas.length; seq++) {
+          const area = state.areas[seq]!;
+          if (offer(area.mapAt, AREA_MAP, unit.id, AREA_SEQ + seq)) { what = W_AREA_MAP; on = unit; ref = area; }
+          if (area.next <= area.until && area.tick < area.total && offer(area.next, TICK, unit.id, AREA_SEQ + seq)) { what = W_AREA_TICK; on = unit; ref = area; }
+          if (offer(area.until, EXPIRE, unit.id, AREA_SEQ + seq)) { what = W_AREA_END; on = unit; onState = state; ref = area; }
+        }
+        // The unit's own area auras (areaAura.ts): each target map at its exact ms while the owner lives (the first at enableCaster's
+        // `at`, ApplyForTargets; then every 500 ms, SA l.832–835), after the persistent areas' maps.
+        if (unit.alive) for (let seq = 0; seq < state.areaAuras.length; seq++) {
+          if (offer(state.areaAuras[seq]!.mapAt, AREA_MAP, unit.id, 3 * AREA_SEQ + seq)) { what = W_AREA_AURA_MAP; on = unit; ref = state.areaAuras[seq]; }
+        }
+        // The delayed casts (Unit::m_Events): each at its exact ms, triggered; a target gone from the world casts nothing.
+        // AzerothCore runs an event at the first update of its owner whose clock has reached it (EventProcessor::Update
+        // EventProcessor.cpp l.46), so up to one world tick late; the runner runs it at its exact ms.
+        for (let seq = 0; seq < state.queue.length; seq++) if (offer(state.queue[seq]!.at, QUEUE, unit.id, seq)) { what = W_QUEUE; on = unit; onState = state; ref = state.queue[seq]; num = seq; }
+        // The swing (PU l.158–225) at its exact ms; the hand as the unit's own order (main 0, off 1).
+        const due = swingDue(world, unit, state);
+        if (due && offer(due.at, SWING, unit.id, due.hand)) { what = W_SWING; on = unit; onState = state; num = due.hand; }
+        // The ranged timer's Auto Shot (autoRepeat.ts, U l.3822–3879) as the hand after the melee ones (seq 2); a cast's end at the same ms
+        // comes first (CAST_END before SWING) [Q 7].
+        const shot = autoShotDue(world, unit, state);
+        if (shot !== null && offer(shot, SWING, unit.id, 2)) { what = W_AUTO_SHOT; on = unit; onState = state; }
+        // The sheet's passive auras' periodic effects (passiveTimers): the script's OnEffectPeriodic at its exact ms, after the
+        // unit's held auras' ticks (the AREA_SEQ offset past its areas).
+        if (unit.alive) for (const key of passiveTickIds(state.passiveTicks)) {
+          const timer = state.passiveTicks[key]!;
+          if (offer(timer.next, TICK, unit.id, 2 * AREA_SEQ + key)) { what = W_PASSIVE_TICK; on = unit; p = timer; num = key; }
+        }
+        // Runic power's 2 s tick (P l.1835–1848) at its exact ms.
+        if (state.powerType === POWER.RUNIC_POWER && unit.alive && offer(state.powerTickAt, POWER_TICK, unit.id, 0)) { what = W_RUNIC_POWER; on = unit; onState = state; }
+        // Rage's 2 s tick (P l.1835–1848: Regenerate(POWER_RAGE) at every 2 000 of m_regenTimerCount), as runic power's.
+        if (state.powerType === POWER.RAGE && unit.alive && offer(state.powerTickAt, POWER_TICK, unit.id, 0)) { what = W_RAGE; on = unit; onState = state; }
+        // A hunter pet's focus every PET_FOCUS_REGEN_INTERVAL 4 s (Pet::Update PET l.736–743) at its exact ms (S8a2 Task 6).
+        if (state.powerType === POWER.FOCUS && unit.alive && offer(state.powerTickAt, POWER_TICK, unit.id, 0)) { what = W_FOCUS; on = unit; onState = state; }
+        // A demon's mana every CREATURE_REGEN_INTERVAL 2 s (Creature::Update Creature.cpp l.908–936).
+        if (state.powerType === POWER.MANA && unit.kind === "pet" && unit.alive && offer(state.powerTickAt, POWER_TICK, unit.id, 0)) { what = W_PET_MANA; on = unit; onState = state; }
+        if (!casting && unit.alive && offer(state.readyAt, DECISION, unit.id, 0)) { what = W_DECISION; on = unit; onState = state; }
+        // The off-GCD ask (Decision timing, head of the file): at a step's time before the decider's next ask, never earlier
+        // than the step's own time (the runner's work of this step is past). A cast it starts does not move readyAt earlier.
+        const offAt = Math.max(state.offGcdAt, world.time);
+        if (offGcd && !casting && unit.alive && offAt < state.readyAt && offer(offAt, DECISION, unit.id, 1)) { what = W_OFF_GCD; on = unit; onState = state; }
+        // The requests, each at its ms, in the order they came. A bot's (requestCast) refused is dropped (a dead unit's: canCast's
+        // "dead"); a client's goes through AzerothCore's handlers (spellQueue.ts).
+        for (let seq = 0; seq < state.requests.length; seq++) {
+          const r = state.requests[seq]!;
+          if (offer(r.at, r.kind === "cast" && r.first ? REQUEST_FIRST : REQUEST, unit.id, seq)) { what = W_REQUEST; on = unit; onState = state; ref = r; num = seq; }
+        }
+        // The spell queue's front at the first ms it can execute (ProcessSpellQueue, spellQueue.ts); a death clears it
+        // (Player.cpp l.1092–1093).
+        if (!unit.alive) state.spellQueue.length = 0;
+        const front = state.spellQueue[0];
+        if (front && offer(executableAt(state, spellInfo(front.spell), front.at), SPELL_QUEUE, unit.id, 0)) { what = W_SPELL_QUEUE; on = unit; onState = state; }
+      }
+      if (!found) break;
+      const unit = on, state = onState, at = bAt;
+      switch (what) {
+        case W_TICK: {
+          const held = ref as Aura, timer = p as Periodic;
+          timer.next += timer.every;
+          tick(world, world.units[held.source]!, unit, held, timer);
+          break;
+        }
+        case W_EXPIRE: { const held = ref as Aura; removeAuraEntry(world, unit, held, "expire", held.until); break; }
+        case W_MODEL_MISSILE: { const own = ref as Missile[], missile = own[num]!; own.splice(num, 1); land(world, unit, undefined, missile); break; }
+        case W_CAST_END: {
+          const casting = ref as NonNullable<CasterState["casting"]>;
           state.casting = null;
           unit.cast = null;
           // UNIT_STATE_CASTING ends: the swing may come again from the cast's end (PU l.158).
@@ -1063,14 +1178,14 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
           if (casting.channel === "preparing") {
             // The spell's first update casts it (cast(true), S l.4578–4591): no CheckCast again; launch starts the channel.
             launch(world, unit, state, spell, target!, casting.ends, casting.cost, casting.ctx, casting.ctx.dest);
-            return;
+            break;
           }
           if (casting.channel === "casting") {
             // The channel's timer ran out (S l.4593–4615): Spell::finish(true) takes the cast's spell mods (S l.4713–4716).
             removeSpellMods(world, unit, casting.ctx, casting.ends);
             releaseRangedTimer(state, casting.ends);
             state.readyAt = Math.max(casting.ends, state.gcd[spell.cast.gcdCategory] ?? 0);
-            return;
+            break;
           }
           // CheckCast at the cast's end (S l.3990–4000): the target, the range with its tolerance and the minimum range (CheckRange S l.7413–7421),
           // the power (CheckPower by type). A destination spell (no unit target, castable.ts) checks its kept point's range, not strictly
@@ -1081,26 +1196,18 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
           } else if (target?.alive && targetFits(world, unit, spell, target) && inRange(unit, target, spell, false, casting.ctx) && !tooClose(unit, target, spell) && !lacksPower(unit, state, spell, casting.cost, casting.ends, casting.ctx))
             launch(world, unit, state, spell, target, casting.ends, casting.cost, casting.ctx);
           state.readyAt = Math.max(casting.ends, state.gcd[spell.cast.gcdCategory] ?? 0);
-        });
-        state.missiles.forEach((missile, seq) => offer(missile.lands, MISSILE, unit.id, seq, () => { state.missiles.splice(seq, 1); land(world, unit, state, missile); }));
-        // The persistent area auras (area.ts), alive caster or dead (the area outlives its caster, area.ts head): the target
-        // map, the ticks while the duration lasts and below the total (SAE l.928–938), the end at the duration's end
-        // (DynamicObject::Update l.142–160, after that ms's map and tick).
-        state.areas.forEach((area, seq) => {
-          offer(area.mapAt, AREA_MAP, unit.id, AREA_SEQ + seq, () => updateTargets(world, unit, area, area.mapAt));
-          if (area.next <= area.until && area.tick < area.total) offer(area.next, TICK, unit.id, AREA_SEQ + seq, () => tickArea(world, unit, area, area.next));
-          offer(area.until, EXPIRE, unit.id, AREA_SEQ + seq, () => removeArea(world, unit, state, area));
-        });
-        // The unit's own area auras (areaAura.ts): each target map at its exact ms while the owner lives (the first at enableCaster's
-        // `at`, ApplyForTargets; then every 500 ms, SA l.832–835), after the persistent areas' maps.
-        if (unit.alive) state.areaAuras.forEach((area, seq) => offer(area.mapAt, AREA_MAP, unit.id, 3 * AREA_SEQ + seq, () => updateAreaTargets(world, unit, area, area.mapAt)));
-        // The delayed casts (Unit::m_Events): each at its exact ms, triggered; a target gone from the world casts nothing.
-        // AzerothCore runs an event at the first update of its owner whose clock has reached it (EventProcessor::Update
-        // EventProcessor.cpp l.46), so up to one world tick late; the runner runs it at its exact ms.
-        state.queue.forEach((item, seq) => offer(item.at, QUEUE, unit.id, seq, () => {
-          state.queue.splice(seq, 1);
+          break;
+        }
+        case W_MISSILE: { const missile = state.missiles[num]!; state.missiles.splice(num, 1); land(world, unit, state, missile); break; }
+        case W_AREA_MAP: { const area = ref as CasterState["areas"][number]; updateTargets(world, unit, area, area.mapAt); break; }
+        case W_AREA_TICK: { const area = ref as CasterState["areas"][number]; tickArea(world, unit, area, area.next); break; }
+        case W_AREA_END: removeArea(world, unit, state, ref as CasterState["areas"][number]); break;
+        case W_AREA_AURA_MAP: { const area = ref as CasterState["areaAuras"][number]; updateAreaTargets(world, unit, area, area.mapAt); break; }
+        case W_QUEUE: {
+          const item = ref as CasterState["queue"][number];
+          state.queue.splice(num, 1);
           const target = world.units[item.target];
-          if (!target) return;
+          if (!target) break;
           // AuraMunchingQueue::Execute (U l.15907–15917): the triggering aura entry, if it is no longer held, is forgotten.
           // castTriggered runs Spell::prepare's CheckCast (a dead caster with a triggering aura fails, S l.5877).
           let triggeredBy = item.triggeredBy, byAura: TriggerAura | undefined;
@@ -1111,33 +1218,25 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
             else byAura = { holder: holder!, held, effect: item.trigger.effect };
           }
           castTriggered(world, unit, target, item.spell, item.at, { ...(item.amounts ? { amounts: item.amounts } : {}), ...(triggeredBy !== undefined ? { triggeredBy } : {}), ...(byAura ? { byAura } : {}) });
-        }));
-        // The swing (PU l.158–225) at its exact ms; the hand as the unit's own order (main 0, off 1).
-        const due = swingDue(world, unit, state);
-        if (due) offer(due.at, SWING, unit.id, due.hand, () => runSwing(world, unit, state, due.hand, due.at));
-        // The ranged timer's Auto Shot (autoRepeat.ts, U l.3822–3879) as the hand after the melee ones (seq 2); a cast's end at the same ms
-        // comes first (CAST_END before SWING) [Q 7].
-        const shot = autoShotDue(world, unit, state);
-        if (shot !== null) offer(shot, SWING, unit.id, 2, () => runAutoShot(world, unit, state, shot));
-        // The sheet's passive auras' periodic effects (passiveTimers): the script's OnEffectPeriodic at its exact ms, after the
-        // unit's held auras' ticks (the AREA_SEQ offset past its areas).
-        if (unit.alive) for (const [id, p] of Object.entries(state.passiveTicks)) offer(p.next, TICK, unit.id, 2 * AREA_SEQ + Number(id), () => {
-          const at = p.next;
-          p.next += p.every;
-          for (const name of scriptNamesOf(Number(id))) {
-            const hook = auraScripts[name]?.effectPeriodic?.[p.effect];
-            if (hook) inScript(name, () => hook({ world, caster: unit, holder: unit, held: null, spell: Number(id), i: p.effect, at }));
+          break;
+        }
+        case W_SWING: runSwing(world, unit, state, num as Hand, at); break;
+        case W_AUTO_SHOT: runAutoShot(world, unit, state, at); break;
+        case W_PASSIVE_TICK: {
+          const timer = p as CasterState["passiveTicks"][number], id = num;
+          const tickAt = timer.next;
+          timer.next += timer.every;
+          for (const name of scriptNamesOf(id)) {
+            const hook = auraScripts[name]?.effectPeriodic?.[timer.effect];
+            if (hook) inScript(name, () => hook({ world, caster: unit, holder: unit, held: null, spell: id, i: timer.effect, at: tickAt }));
           }
-        });
-        // Runic power's 2 s tick (P l.1835–1848) at its exact ms.
-        if (state.powerType === POWER.RUNIC_POWER && unit.alive) offer(state.powerTickAt, POWER_TICK, unit.id, 0, () => { regenRunicPower(world, unit, state, state.powerTickAt); state.powerTickAt += 2000; });
-        // Rage's 2 s tick (P l.1835–1848: Regenerate(POWER_RAGE) at every 2 000 of m_regenTimerCount), as runic power's.
-        if (state.powerType === POWER.RAGE && unit.alive) offer(state.powerTickAt, POWER_TICK, unit.id, 0, () => { regenRunicPower(world, unit, state, state.powerTickAt, POWER.RAGE); state.powerTickAt += 2000; });
-        // A hunter pet's focus every PET_FOCUS_REGEN_INTERVAL 4 s (Pet::Update PET l.736–743) at its exact ms (S8a2 Task 6).
-        if (state.powerType === POWER.FOCUS && unit.alive) offer(state.powerTickAt, POWER_TICK, unit.id, 0, () => { regenFocus(world, unit); state.powerTickAt += PET_FOCUS_REGEN_INTERVAL; });
-        // A demon's mana every CREATURE_REGEN_INTERVAL 2 s (Creature::Update Creature.cpp l.908–936).
-        if (state.powerType === POWER.MANA && unit.kind === "pet" && unit.alive) offer(state.powerTickAt, POWER_TICK, unit.id, 0, () => { regenPetMana(world, unit, state, state.powerTickAt); state.powerTickAt += CREATURE_REGEN_INTERVAL; });
-        if (!casting && unit.alive) offer(state.readyAt, DECISION, unit.id, 0, () => {
+          break;
+        }
+        case W_RUNIC_POWER: regenRunicPower(world, unit, state, state.powerTickAt); state.powerTickAt += 2000; break;
+        case W_RAGE: regenRunicPower(world, unit, state, state.powerTickAt, POWER.RAGE); state.powerTickAt += 2000; break;
+        case W_FOCUS: regenFocus(world, unit); state.powerTickAt += PET_FOCUS_REGEN_INTERVAL; break;
+        case W_PET_MANA: regenPetMana(world, unit, state, state.powerTickAt); state.powerTickAt += CREATURE_REGEN_INTERVAL; break;
+        case W_DECISION: {
           const at = state.readyAt;
           if (decided === unit.id && decidedAt === at) { if (++decisions > MAX_DECISIONS_AT_ONCE) throw new Error(`${unit.name}'s decider casts without end at ${at} ms`); }
           else { decided = unit.id; decidedAt = at; decisions = 1; }
@@ -1150,55 +1249,32 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
           // StartRecoveryCategory; the wolf's Dash, Rabid, Call of the Wild and Furious Howl have none): asked again at the next step's time,
           // one autocast per update (petAI.ts petDecider).
           if (unit.kind === "pet") { state.readyAt = world.time + world.step; state.offGcdAt = Infinity; }
-        });
-        // The off-GCD ask (Decision timing, head of the file): at a step's time before the decider's next ask, never earlier
-        // than the step's own time (the runner's work of this step is past). A cast it starts does not move readyAt earlier.
-        const offAt = Math.max(state.offGcdAt, world.time);
-        if (offGcd && !casting && unit.alive && offAt < state.readyAt) offer(offAt, DECISION, unit.id, 1, () => {
+          break;
+        }
+        case W_OFF_GCD: {
+          const offAt = at;
           state.offGcdAt = world.time + world.step;
-          const intent = offGcd(world, unit, offAt);
-          if (!intent) return;
+          const intent = offGcd!(world, unit, offAt);
+          if (!intent) break;
           const wait = state.readyAt;
           if (!startCast(world, unit, state, intent, offAt)) throw new Error(`${unit.name}: spell ${intent.spell}, chosen during the GCD at ${offAt}, did not begin`);
           state.readyAt = Math.max(state.readyAt, wait);
-        });
-        // A request begins as Spell::prepare without moving the decider's wait earlier (requestCast).
-        const begin = (intent: Intent, at: number): boolean => {
-          const wait = state.readyAt;
-          if (!startCast(world, unit, state, intent, at)) return false;
-          state.readyAt = Math.max(state.readyAt, wait);
-          return true;
-        };
-        // A client's request (direct or from the spell queue) begins as any request; with the combo trainer's advise (T2) the advice at its
-        // exact ms, asked before it begins, goes into the stream with it (clientCast), only for a cast that began.
-        const clientBegin: Begin = advise ? (intent, at) => {
-          const advice = advise(world, unit, intent, at);
-          if (!begin(intent, at)) return false;
-          if (advice) emit(world, { e: "clientCast", unit: unit.id, at, spell: intent.spell, target: intent.target >= 0 ? intent.target : null, advised: advice.advised, ...(advice.fit !== undefined ? { fit: advice.fit } : {}) });
-          return true;
-        } : begin;
-        // The requests, each at its ms, in the order they came. A bot's (requestCast) refused is dropped (a dead unit's: canCast's
-        // "dead"); a client's goes through AzerothCore's handlers (spellQueue.ts).
-        state.requests.forEach((r, seq) => offer(r.at, r.kind === "cast" && r.first ? REQUEST_FIRST : REQUEST, unit.id, seq, () => {
-          state.requests.splice(seq, 1);
-          if (r.kind === "cancel") return handleCancelCast(world, unit, state, r.spell, r.at);
-          if (r.kind === "attack") return handleAttack(world, unit, r.target, r.at);
-          if (r.kind === "stop") return handleAttackStop(unit);
-          if (r.origin === "client") return handleCastRequest(world, unit, state, r.intent, r.at, clientBegin);
-          if (canCast(world, unit, r.intent, r.at) !== null) return;
-          if (!begin(r.intent, r.at)) throw new Error(`${unit.name}: spell ${r.intent.spell} passed canCast at ${r.at} but did not begin`);
-        }));
-        // The spell queue's front at the first ms it can execute (ProcessSpellQueue, spellQueue.ts); a death clears it
-        // (Player.cpp l.1092–1093).
-        if (!unit.alive) state.spellQueue.length = 0;
-        const front = state.spellQueue[0];
-        if (front) {
-          const at = executableAt(state, spellInfo(front.spell), front.at);
-          offer(at, SPELL_QUEUE, unit.id, 0, () => processSpellQueue(world, unit, state, at, clientBegin));
+          break;
         }
+        case W_REQUEST: {
+          const r = ref as CasterState["requests"][number];
+          state.requests.splice(num, 1);
+          if (r.kind === "cancel") { handleCancelCast(world, unit, state, r.spell, r.at); break; }
+          if (r.kind === "attack") { handleAttack(world, unit, r.target, r.at); break; }
+          if (r.kind === "stop") { handleAttackStop(unit); break; }
+          if (r.origin === "client") { handleCastRequest(world, unit, state, r.intent, r.at, clientBeginOf(unit, state)); break; }
+          if (canCast(world, unit, r.intent, r.at) !== null) break;
+          if (!beginOf(unit, state)(r.intent, r.at)) throw new Error(`${unit.name}: spell ${r.intent.spell} passed canCast at ${r.at} but did not begin`);
+          break;
+        }
+        case W_SPELL_QUEUE: processSpellQueue(world, unit, state, at, clientBeginOf(unit, state)); break;
+        default: throw new Error(`the runner's due work ${what} is not known`);
       }
-      if (!best) break;
-      (best as { run: () => void }).run();
     }
 
     // Regeneration counts time alive only (PlayerUpdates.cpp l.312–316): a dead caster's clock follows the

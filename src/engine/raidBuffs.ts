@@ -247,7 +247,9 @@ function remap(world: World, at: number): void {
     const offers = offersTo(world, u);
     const key = offers.map((o) => `${o.provision.owner}/${o.provision.spell}/${o.mask}`).join(";");
     const last = resolved.get(u);
-    const list = last && last.offers === key && last.received === u.received ? last.list : damageReductionOf(world, u, resolveReceived(u, offers, u.received ?? []));
+    // The same offers against the set they gave: setReceived would find that set again (`same`) and change nothing.
+    if (last && last.offers === key && last.received === u.received) continue;
+    const list = damageReductionOf(world, u, resolveReceived(u, offers, u.received ?? []));
     setReceived(world, u, list, at);
     resolved.set(u, { offers: key, received: u.received!, list });
   }

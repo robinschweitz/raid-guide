@@ -13,7 +13,7 @@
 import type { Unit, World } from "../types.ts";
 import { range, type Rng } from "../rng.ts";
 import { ATTR, AURA_EFFECTS, bonusOf, DISPEL, DMG_CLASS, effectPoints, hasAttr, POWER, recordHasAttr, recordOf, threatPctOf, type EffectData, type SpellInfo, type SpellRecord } from "./data.ts";
-import { addPct, applyModF, auraEffectsOf, auraProductF, auraSum, AURA, heldAmount, isAffected, OP, schoolThreatFactor, spellMod, type AuraEffectView, type CastContext } from "./mods.ts";
+import { addPct, applyModF, AURA, auraEffectsOf, auraModsOf, auraProductF, auraSum, heldAmount, isAffected, OP, schoolThreatFactor, spellMod, type AuraEffectView, type CastContext } from "./mods.ts";
 import { comboPointsOf } from "./combo.ts";
 import { defensiveOfAura } from "../defensiveTable.ts";
 import { MODEL_DEFENSIVES } from "../defensiveModels.ts";
@@ -121,7 +121,7 @@ export function calcValue(caster: Unit | null, record: SpellRecord & { id: numbe
   const perCombo = record.effects.find((x) => x.i === i)?.perCombo;
   if (caster && perCombo) { const cp = comboPointsOf(caster); if (cp) pts = f(pts + f(perCombo * cp)); }
   if (!caster || recordHasAttr(record, ATTR.IGNORE_CASTER_MODIFIERS)) return Math.trunc(pts);
-  const mods = auraEffectsOf(caster);
+  const mods = auraModsOf(caster);
   let value = spellMod(record, OP.ALL_EFFECTS, pts, mods, f, ctx);
   value = spellMod(record, [OP.EFFECT1, OP.EFFECT2, OP.EFFECT3][i]!, value, mods, f, ctx);
   return Math.trunc(value);

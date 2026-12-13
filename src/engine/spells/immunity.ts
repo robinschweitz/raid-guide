@@ -20,7 +20,7 @@
 import type { Aura, Unit, World } from "../types.ts";
 import { unitDef } from "../units.ts";
 import { AURA_EFFECTS, creatureImmunityOf, DIFFICULTY, EFFECT, hasAttr, moduleSpellInfo, recordOf, spellInfo, type CreatureImmunity, type EffectData, type SpellInfo } from "./data.ts";
-import { appliedEffects, auraEffectsOf } from "./mods.ts";
+import { appliedEffects, auraEffectsOfType } from "./mods.ts";
 import { charmerOf, isEnemyOf } from "./friendly.ts";
 import { isPositiveSpell } from "./procs.ts";
 import { isPeriodicDamage } from "./aoe.ts";
@@ -36,7 +36,7 @@ const MECHANICAL = 9;
  * The aura types that grant immunities (SAD l.100–104, 140, 210, 330): EFFECT_IMMUNITY 37, STATE_IMMUNITY 38, SCHOOL_IMMUNITY 39,
  * DAMAGE_IMMUNITY 40, DISPEL_IMMUNITY 41, MECHANIC_IMMUNITY 77, MECHANIC_IMMUNITY_MASK 147, MOD_IMMUNE_AURA_APPLY_SCHOOL 267.
  */
-const IMMUNITY_AURAS: ReadonlySet<number> = new Set([37, 38, 39, 40, 41, 77, 147, 267]);
+const IMMUNITY_AURAS: readonly number[] = [37, 38, 39, 40, 41, 77, 147, 267];
 /** The map's difficulty index (data.ts DIFFICULTY), re-exported for the spell code. */
 export { DIFFICULTY };
 
@@ -46,7 +46,7 @@ export function templateOf(world: World, unit: Unit): CreatureImmunity | null {
   if (!def) return null;
   const t = creatureImmunityOf(def.entry, DIFFICULTY[world.difficulty]);
   if (t.school || t.immuneAoE || t.immuneChain) throw new Error(`${unit.name} (${def.entry}): a template school, AoE or chain immunity is not built`);
-  if (auraEffectsOf(unit).some((e) => IMMUNITY_AURAS.has(e.aura))) throw new Error(`${unit.name}: an immunity granted by a held aura is not built`);
+  if (IMMUNITY_AURAS.some((aura) => auraEffectsOfType(unit, aura).length > 0)) throw new Error(`${unit.name}: an immunity granted by a held aura is not built`);
   return t;
 }
 
