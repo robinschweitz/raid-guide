@@ -24,7 +24,7 @@ import { casterView, type CasterPart, type CasterView } from "./spells/view.ts";
 import { decide, evaluate, withJudgement, type Decision, type EntryTarget, type Hold, type ResolvedEntry, type ResolvedRotation, type ViewOf } from "./rotation.ts";
 import { DEFAULT_JUDGEMENT, JUDGEMENT_DEBUFFS } from "./character/providers.ts";
 import { ROTATIONS } from "./rotations.ts";
-import { spellInfo } from "./spells/data.ts";
+import { dataGeneration, spellInfo } from "./spells/data.ts";
 import { casterState } from "./spells/state.ts";
 import { readingAuras } from "./spells/mods.ts";
 import { isAreaSpell } from "./spells/cast.ts";
@@ -225,8 +225,17 @@ function areaSpells(spells: readonly number[]): number[] {
 
 /** The spells whose StartRecoveryCategory's GCD runs at `at` (castable.ts planCast's "gcd" test). */
 function gcdHeld(unit: Unit, spells: readonly number[], at: number): Set<number> {
-  const gcd = casterState(unit)!.gcd;
-  return new Set(spells.filter((s) => (gcd[spellInfo(s).cast.gcdCategory] ?? 0) > at));
+  const gcd = casterState(unit)!.gcd, categories = gcdCategories(spells), held = new Set<number>();
+  for (let k = 0; k < spells.length; k++) if ((gcd[categories[k]!] ?? 0) > at) held.add(spells[k]!);
+  return held;
+}
+/** Each spell's StartRecoveryCategory, kept per spell list while the data stays (data.ts dataGeneration). */
+const GCD_CATEGORIES = new WeakMap<readonly number[], { generation: number; categories: readonly number[] }>();
+function gcdCategories(spells: readonly number[]): readonly number[] {
+  const generation = dataGeneration();
+  let kept = GCD_CATEGORIES.get(spells);
+  if (!kept || kept.generation !== generation) GCD_CATEGORIES.set(spells, (kept = { generation, categories: spells.map((s) => spellInfo(s).cast.gcdCategory) }));
+  return kept.categories;
 }
 
 /** One decision event per cast; while it waits, one when the entries' reasons (not their values) change. */

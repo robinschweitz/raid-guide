@@ -176,11 +176,14 @@ export function highestExclusive(next: ExclusiveEffect, held: ExclusiveEffect): 
 export interface GroupedEffect { spell: number; aura: number; misc: number; amount: number }
 
 /** sameEffectGroup by (spell, aura, misc), kept: a pure function of the fixed data, read on every aura sum of the runner. */
-const GROUP_MEMO = new Map<string, number | null>();
+const GROUP_MEMO = new Map<number, Map<number, Map<number, number | null>>>();
 function groupOfEffect(e: GroupedEffect): number | null {
-  const key = `${e.spell}:${e.aura}:${e.misc}`;
-  let g = GROUP_MEMO.get(key);
-  if (g === undefined) { g = sameEffectGroup(e.spell, e.aura, e.misc); GROUP_MEMO.set(key, g); }
+  let bySpell = GROUP_MEMO.get(e.spell);
+  if (!bySpell) GROUP_MEMO.set(e.spell, (bySpell = new Map()));
+  let byAura = bySpell.get(e.aura);
+  if (!byAura) bySpell.set(e.aura, (byAura = new Map()));
+  let g = byAura.get(e.misc);
+  if (g === undefined) { g = sameEffectGroup(e.spell, e.aura, e.misc); byAura.set(e.misc, g); }
   return g;
 }
 
@@ -188,15 +191,17 @@ function groupOfEffect(e: GroupedEffect): number | null {
  * AddSameEffectStackRuleSpellGroups' accumulation (SM l.806–818): per group the largest amount by absolute value, the first on a tie;
  * the ungrouped effects go to `each` in their order. The groups come back ascending (std::map<SpellGroup, int32>, U l.6003, l.6032).
  */
-function splitGroups(effects: readonly GroupedEffect[], each: (amount: number) => void): number[] {
-  const best = new Map<number, number>();
+const NO_GROUPS: readonly number[] = Object.freeze([]);
+function splitGroups(effects: readonly GroupedEffect[], each: (amount: number) => void): readonly number[] {
+  let best: Map<number, number> | undefined;
   for (const e of effects) {
     const g = groupOfEffect(e);
     if (g === null) { each(e.amount); continue; }
+    best ??= new Map();
     const cur = best.get(g);
     if (cur === undefined || Math.abs(cur) < Math.abs(e.amount)) best.set(g, e.amount);
   }
-  return [...best].sort((x, y) => x[0] - y[0]).map(([, a]) => a);
+  return best ? [...best].sort((x, y) => x[0] - y[0]).map(([, a]) => a) : NO_GROUPS;
 }
 
 /** GetTotalAuraModifier (U l.5998–6024): the ungrouped amounts, plus each same-effect group's largest by absolute value (the first on a tie). */

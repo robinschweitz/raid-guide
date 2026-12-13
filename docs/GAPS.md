@@ -616,11 +616,17 @@ to the logs.
   with Blood DK, Fire, Restoration, Protection and Discipline only, as golden does, so the nine new runners do not move their figures.
   Two tests moved seeds instead (Deathwhisper 10H's bolt on a model player, Saurfang's Frost Trap slowing a beast: seed 13 → 1, 29 of
   seeds 1–60 slow one now).
-- **Engine speed (criterion 2, tests/engine-speed.perf.ts):** already over before this round (312 ms of thread CPU for a 30 s
-  Marrowgar storm run at ca479ed, limit 300 ms; measured alone 13 Dec 2026), now 609 ms: the nine new runners take part in every
-  fight. With the five reference rotations only it is 313 ms. The profile: the runner's scheduler (runner.ts spellRunner) rescans
-  every unit and aura for each event it runs (67 % of the time under it, 8.5 % its own), aura modifier reads (mods.ts heldViews,
-  auraEffectsOf, 11 %), proc triggers (procs.ts, 17 %). Not fixed: a due-time queue for the runner is the cause-level change.
+- **Engine speed (criterion 2, tests/engine-speed.perf.ts): still over the 300 ms limit.** 312 ms of thread CPU for a 30 s Marrowgar
+  storm run at ca479ed, 609 ms at 306102d (measured alone 13 Dec 2026): the four new runners and their two pets take part in every fight
+  (five casters before, nine and two pets now), and that work is real. Three exact speed rounds (13 Dec 2026, commits "Engine speed,
+  part 1–3"; golden hashes unchanged, no test moved) cut the run to about 0.62 of 306102d's, measured side by side on the same loaded
+  machine: 437 ms against 703 ms (an estimated 380 ms on a quiet machine). They are caches that change no result (aura views per unit and
+  per aura type, proc candidates, spell infos and proc entries, the spell mods of each op, passive buffs and their stack clashes), the
+  runner's scan without a closure per offer, and fewer views per decision (the off-GCD probe asks only entries that could be cast).
+  Where the time goes now: the runner's own work (casts, hits, procs, ticks) about 45 %, the bots' rotation decisions about 25 % (a view
+  per entry target and castability asks; a bot without an intent asks again at every step), the runner's scan about 8–10 % (so a
+  due-time queue alone cannot reach the limit), bots.ts 8 %, raid buffs 3 %; the profile is flat, no function above 3 %. Open: the
+  owner's call between a limit for nine casters, fewer runners in the measured scenario, or deeper work on the decisions.
 - **Still open:** Holy Wrath at a stun-immune boss (its missile path is not built), Cleanse with three dispel effects as one cure entry,
   fear at a pet, a pet's bounding radius, charmer faction reactions across factions, Fire Nova and every totem.
 
