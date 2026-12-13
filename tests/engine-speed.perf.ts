@@ -13,12 +13,21 @@
 //   in the thread's own CPU time, so neither the thread clock nor the minimum of repeated runs removes it (the minimum only removes
 //   bursts, and this load is sustained). Wall time and event-loop utilisation see the same slowdown and the waiting besides.
 // Windows charges thread time in clock ticks of 15.6 ms, so a single run reads to within one tick.
+//
+// The raid behind the figure (owner, 13 Dec 2026: "Ja, Grenze anpassen"; Fable's rule): the limit belongs to a number of units casting
+// through the runner, asserted below, so a raid that grows is a new decision, not a silent slowdown. Since the bot rotations of 13 Dec
+// 2026 that is 11 (9 players and 2 pets). The new limit for them waits for a quiet measurement of the speed work (docs/GAPS.md, "Engine
+// speed"); until then the limit stays 0.3 s and this test is red.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildScenario } from "../src/engine/scenario.ts";
 import { run, step } from "../src/engine/world.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
+import { casterState } from "../src/engine/spells/state.ts";
+
+/** The units casting through the runner in the scenario (players and pets with a caster state) that the limit was set for. */
+const RUNNERS = 11;
 
 const playbook: Playbook = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8"));
 
@@ -27,11 +36,13 @@ test("criterion 2: a 30 s scenario runs in under 0.3 s", () => {
   for (let k = 0; k < 5; k++) {
     const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "storm", difficulty: "10n", playbook });
     step(world, systems); // warm-up of the code paths
+    const runners = world.units.filter((u) => casterState(u)).length;
+    assert.equal(runners, RUNNERS, `the limit was set for ${RUNNERS} units casting through the runner; this raid has ${runners}`);
     const t0 = process.threadCpuUsage();
     run(world, 30000, systems);
     const used = process.threadCpuUsage(t0);
     runs.push((used.user + used.system) / 1000);
   }
   const ms = Math.min(...runs);
-  assert.ok(ms < 300, `took ${ms.toFixed(0)} ms of the thread's CPU at least (runs: ${runs.map((x) => x.toFixed(0)).join(", ")} ms)`);
+  assert.ok(ms < 300, `took ${ms.toFixed(0)} ms of the thread's CPU at least for ${RUNNERS} runner casters (runs: ${runs.map((x) => x.toFixed(0)).join(", ")} ms)`);
 });

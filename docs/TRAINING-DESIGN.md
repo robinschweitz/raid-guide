@@ -979,3 +979,8 @@ Fable recommends an own lean engine as a protocol server instead of AzerothCore,
     results within the spread of AzerothCore runs; median fight frame time ≤ 16 ms on the owner's
     PC; the owner finds the Death Knight plausible to play. The AzerothCore-side stages pause; the
     AzerothCore training server stays running as the reference.
+    *13 Dec 2026, the 0.3 s (owner: "Ja, Grenze anpassen"):* it was set when the bots were models and
+    only the player cast through the runner; with the nine bot rotations 11 units do (9 players, 2
+    pets). The limit now belongs to that count, which tests/engine-speed.perf.ts asserts, so a
+    bigger raid is a new decision. Its new figure waits for a quiet measurement of the speed work
+    (Fable: 500 ms if that work measures at or below about 420 ms); until then it stays 0.3 s.

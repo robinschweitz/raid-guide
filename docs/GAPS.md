@@ -620,7 +620,15 @@ to the logs.
   Marrowgar storm run at ca479ed, limit 300 ms; measured alone 13 Dec 2026), now 609 ms: the nine new runners take part in every
   fight. With the five reference rotations only it is 313 ms. The profile: the runner's scheduler (runner.ts spellRunner) rescans
   every unit and aura for each event it runs (67 % of the time under it, 8.5 % its own), aura modifier reads (mods.ts heldViews,
-  auraEffectsOf, 11 %), proc triggers (procs.ts, 17 %). Not fixed: a due-time queue for the runner is the cause-level change.
+  auraEffectsOf, 11 %), proc triggers (procs.ts, 17 %).
+  **Speed work** (session "Engine speed", branch `claude/wizardly-jang-ef4964`, commits 8def1bd–74452b3, not merged: the owner's
+  call): exact caches and a leaner runner scan, golden identical. It found the runner's scan only 8–10 % of the time; the rest is real
+  work of 11 runner casters. **The limit** (owner, 13 Dec 2026: "Ja, Grenze anpassen"): it now belongs to 11 runner casters, which
+  the perf test asserts; the figure is open. Fable's rule: 500 ms if the speed branch measures at or below about 420 ms on a quiet
+  machine. Not measurable today: the owner's apps keep the CPU at ~42 %. One-off minima (the test's scenario, alternating the two
+  commits): over 25 runs the branch 359, 360, 344 ms and 306102d 594, 626, 625; over 40 runs the branch 281, 344, 312 and 306102d
+  499, 561, 547. They do not agree within 3 %, so no figure is written; the limit stays 300 ms and the test is red (306102d: 735–828
+  ms in the test itself under that load).
 - **Still open:** Holy Wrath at a stun-immune boss (its missile path is not built), Cleanse with three dispel effects as one cure entry,
   fear at a pet, a pet's bounding radius, charmer faction reactions across factions, Fire Nova and every totem.
 
