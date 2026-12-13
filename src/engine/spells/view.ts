@@ -95,17 +95,29 @@ export type CasterPart = Pick<CasterView, "at" | "unit" | "hp" | "buffs" | "cool
 
 /** A sheet's passive auras as held views, each spell once in the sheet's order, built once per list (frozen: readers only read). */
 const PASSIVE_BUFFS = new WeakMap<readonly number[], readonly HeldView[]>();
+/** The spells of each passive list. */
+const PASSIVE_SPELLS = new WeakMap<readonly HeldView[], ReadonlySet<number>>();
 function passiveBuffs(auras: readonly number[]): readonly HeldView[] {
   let views = PASSIVE_BUFFS.get(auras);
-  if (!views) PASSIVE_BUFFS.set(auras, (views = [...new Set(auras)].map((spell) => Object.freeze({ spell, remains: null, stacks: 1 }))));
+  if (!views) {
+    PASSIVE_BUFFS.set(auras, (views = [...new Set(auras)].map((spell) => Object.freeze({ spell, remains: null, stacks: 1 }))));
+    PASSIVE_SPELLS.set(views, new Set(auras));
+  }
   return views;
 }
 
 function casterPart(unit: Unit, state: NonNullable<ReturnType<typeof casterState>>, at: number): CasterPart {
-  // The held auras, then the sheet's passive ones not held (each spell once).
-  const buffs = unit.auras.filter((a) => a.until > at).map((a) => heldAt(a, at));
-  const listed = new Set(buffs.map((b) => b.spell));
-  for (const b of unit.sheet ? passiveBuffs(unit.sheet.auras) : []) if (!listed.has(b.spell)) buffs.push(b);
+  // The held auras, then the sheet's passive ones not held (each spell once). When no held spell is a passive one, every passive one follows.
+  const buffs: HeldView[] = [];
+  for (const a of unit.auras) if (a.until > at) buffs.push(heldAt(a, at));
+  if (unit.sheet) {
+    const passives = passiveBuffs(unit.sheet.auras), spells = PASSIVE_SPELLS.get(passives)!;
+    if (!buffs.some((b) => spells.has(b.spell))) for (const b of passives) buffs.push(b);
+    else {
+      const listed = new Set(buffs.map((b) => b.spell));
+      for (const b of passives) if (!listed.has(b.spell)) buffs.push(b);
+    }
+  }
   const left = (ends: Record<number, number>): Record<number, number> => {
     const out: Record<number, number> = {};
     for (const id in ends) { const end = ends[id]!; if (end > at) out[Number(id)] = end - at; }

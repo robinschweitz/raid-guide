@@ -23,7 +23,7 @@ import { range, unitRng, type Rng } from "../rng.ts";
 import { addDamageThreat, addThreat, applyDamage, attacked, removeAuraEntry, victim, type DamageExtra } from "../combat.ts";
 import { isAttackable, unitDef } from "../units.ts";
 import { ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, DIFFICULTY, DMG_CLASS, EFFECT, firstRankOf, hasAttr, isAbsentSpell, POWER, PREVENTION, recordHasAttr, recordOf, scriptNamesOf, spellInfo, trapObjectOf, WEAPON_EFFECTS, type EffectData, type SpellInfo } from "./data.ts";
-import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, isAffected, isControlled, OP, type CastContext } from "./mods.ts";
+import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, holdsAuraType, isAffected, isControlled, OP, type CastContext } from "./mods.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "./spellSpecific.ts";
 import { checkCritBuilt, critChance, critDoneChance, missChance, rollChance, rollMiss, rollSpellResist } from "./rolls.ts";
 import { calcValue, castSpeedOf, cooldownOf, critDamage, damageDone, damageTaken, effectValue, threatOf } from "./damage.ts";
@@ -1208,6 +1208,8 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
   throw new Error(`spell ${spell.id}: implicit targets ${spell.effects.map((e) => `${e.target}/${e.targetB}`).join(", ")} are not built`);
 }
 
+/** SPELL_AURA_REFLECT_SPELLS 28, SPELL_AURA_REFLECT_SPELLS_SCHOOL 74. */
+const REFLECT_AURAS: readonly number[] = [28, 74];
 /**
  * WorldObject::SpellHitResult (O l.3750–3835) as the runner builds it: ALWAYS_HIT, a positive spell at a unit that is not
  * hostile (l.3760–3766; IsHostileTo: a creature the players attack, units.ts isAttackable; every positive spell here but Death
@@ -1221,7 +1223,7 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
 export function rollHit(world: World, rng: Rng, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext): HitResult {
   if (isImmuneToSpell(world, target, spell, caster)) return "immune";
   // The reflect roll (O l.3792–3803; Spell Reflection 23920, the warriors, 11 Dec 2026): not built, an error at an enemy holder.
-  if (target !== caster && (auraEffectsOfType(target, 28).length > 0 || auraEffectsOfType(target, 74).length > 0) && isEnemyOf(world, caster, target))
+  if (target !== caster && holdsAuraType(target, REFLECT_AURAS) && isEnemyOf(world, caster, target))
     throw new Error(`spell ${spell.id} at ${target.name}, who holds a reflect aura: the reflect roll (O l.3792–3803) is not built`);
   // isEnemyOf: a charmed player is an enemy (charmed runners Task 5)
   if (target === caster || (isPositiveSpell(spell) && !isEnemyOf(world, caster, target))) return "hit";

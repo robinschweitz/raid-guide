@@ -127,6 +127,31 @@ export interface Offer { provision: RaidProvision; mask: number; at: number; seq
 export const reachMask = (p: Provision): number => p.effects.reduce((m, e) => m | (1 << e.i), 0);
 /** Every aura effect of the spell's record (a bit mask): what its owner holds of it. */
 const ownPassives = (unit: Unit): number[] => (unit.sheet?.auras ?? []).filter((id) => !unit.received?.some((r) => r.spell === id));
+/**
+ * Whether an offered aura cannot stack with one of the unit's own passives (canStackWith, a pure function of the spells, whether the casters are
+ * the same and the area flag), kept per own passive list: the sheet's auras and the received set it is made from (the engine-speed criterion,
+ * 13 Dec 2026: asked for every offer at every resolution, a fortieth of a scenario's time).
+ */
+const passiveClashes = new WeakMap<readonly number[], { received: Unit["received"]; own: readonly number[]; clash: Map<string, boolean> }>();
+function ownPassivesOf(unit: Unit): { own: readonly number[]; clashes: (p: Offer["provision"]) => boolean } {
+  const auras = unit.sheet?.auras ?? NO_AURAS;
+  let memo = passiveClashes.get(auras);
+  if (!memo || memo.received !== unit.received) passiveClashes.set(auras, (memo = { received: unit.received, own: ownPassives(unit), clash: new Map() }));
+  const { own, clash } = memo;
+  return {
+    own,
+    clashes: (p) => {
+      const key = `${p.spell}:${p.owner === unit.id ? 1 : 0}:${p.kind === "area" ? 1 : 0}`;
+      let hit = clash.get(key);
+      if (hit === undefined) {
+        const next = { spell: p.spell, caster: p.owner, area: p.kind === "area" };
+        clash.set(key, (hit = own.some((s) => !canStackWith(next, { spell: s, caster: unit.id, area: false }))));
+      }
+      return hit;
+    },
+  };
+}
+const NO_AURAS: readonly number[] = [];
 const isCast = (p: Provision): boolean => p.kind === "cast" || p.kind === "blessing";
 /** Cast buffs that do not arrive at the build (initRaidBuffs): their own moment gives them (Heroism: the playbook's rule, heroism.ts). */
 const LATER: ReadonlySet<number> = new Set([HEROISM, RENEWED_HOPE_BUFF]);
@@ -150,7 +175,7 @@ const ofChain = (spell: number, first: number): boolean => firstRankOf(spell) ==
  * The received mask is kept against the record's effects (recordMask): a receiver holds only the effects that reach it.
  */
 export function resolveReceived(unit: Unit, offers: readonly Offer[], current: readonly Received[]): Received[] {
-  const own = ownPassives(unit);
+  const { own, clashes } = ownPassivesOf(unit);
   const heldOf = (o: Offer) => current.find((r) => r.spell === o.provision.spell && r.from === o.provision.owner);
   // The exception: one holder per cast buff offered by several.
   const chosen: Offer[] = [];
@@ -172,7 +197,7 @@ export function resolveReceived(unit: Unit, offers: readonly Offer[], current: r
     const p = o.provision;
     if (own.includes(p.spell)) continue;
     const next = { spell: p.spell, caster: p.owner, area: p.kind === "area" };
-    if (own.some((s) => !canStackWith(next, { spell: s, caster: unit.id, area: false }))) {
+    if (clashes(p)) {
       if (isCast(p)) throw new Error(`${unit.name}: cast buff ${p.spell} from unit ${p.owner} against its own passive is not built`);
       continue;
     }
