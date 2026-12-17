@@ -51,7 +51,13 @@ Not yet built: multiplayer.
 
 "Engine kit: partial (... full bar/kit ...)" means: every spell a raider of the spec has on the bar is built (the class guides cited at
 specs.ts KITS), but the spec has no parity run against the reference server, so the kit is not called done. "Human in the HUD: done (dummy)" means: a bar and a start-page entry, played by hand on the dummy in the browser; no boss fight
-played with it. Every spec of SPECS has one since 11 Dec 2026 (the mage, hunter and Frost DK bars checked in the browser on
+played with it. The start page lists every spec of SPECS (src/training/startCharacters.ts startSpecs, 17 Dec 2026): each class and role, then
+each of its specs, the default first, with the spec's own TalentTab.dbc name and icon (the tree of the premade build's most points,
+sheet.ts talentTabOf); a spec without a human HUD (HUMAN_SPECS) is shown "soon". The choice carries the spec's name to the address
+(`spec=`, beside `slot=` and `cls=`; an unknown one is an error) and to the run (scenario.ts controlledSpec; a stand-in's RaidMember.spec,
+raid.ts standInOf), so the bar, HUD and unit frames read the spec's key (specs.ts specKeyOf). Tested with a test-only spec only
+(tests/training-start-spec.test.ts): no further spec existed in SPECS when it was built, and the page was not checked in the browser
+with one. Every spec of SPECS has one since 11 Dec 2026 (the mage, hunter and Frost DK bars checked in the browser on
 12 Dec 2026). A bot rotation (server/rotations/) exists for Blood DK, Disc Priest, Fire Mage, Prot Paladin and Resto Druid, and since 13 Dec 2026
 for Affliction, Marksmanship, Frost DK, Balance, Shadow, Elemental, Enhancement, Retribution and Holy Paladin, since 17 Dec 2026 for
 Fury, Protection Warrior, Combat Rogue, the cat, the bear and Restoration Shaman (see Bot rotations): every spec of SPECS has one.
@@ -799,10 +805,11 @@ Missing:
   - **Feral Spirit** (two wolves) — built 17 Dec 2026, on the kit and the bar (see "The full-kits merge", Guardians); in the bot's
     enhancement rotation since the same day (Bot rotations, "Guardians in the rotations").
   - No bot rotation, no parity run, no boss fight played.
-- **A human in a class and role the raid does not hold** (shaman, and later warrior and other specs) — provisional [Fable, 11 Dec 2026]:
+- **A human in a class, role or spec the raid does not hold** (shaman, and later warrior and other specs) — provisional [Fable, 11 Dec 2026]:
   raid.ts standInOf puts the character in the last member of that role (name, role, place kept; class and spec changed; in the lab from
-  labChoices' pool). The start page shows "ersetzt Yegos (Druide)"; the address carries `role=`, and the run's playbook holds the changed
-  raid (recorded, replayed). Not done: a playbook step or `allow` entry bound to the replaced class (a decurse, a misdirect) is not
+  labChoices' pool). A member of the same class and role in another spec does not hold the spec (17 Dec 2026): the last such member plays
+  it in the chosen spec, before any other member of the role (ours [I]: the raid keeps its classes). The start page shows "ersetzt Yegos
+  (Druide)"; the address carries `role=` and `spec=`, and the run's playbook holds the changed raid (recorded, replayed). Not done: a playbook step or `allow` entry bound to the replaced class (a decurse, a misdirect) is not
   remapped or listed per fight; raid buffs follow the new composition (the replaced class's buffs go).
 - **The full shaman kits** (17 Dec 2026; tests/training-full-kits.test.ts; lists: Wowhead's Restoration, Elemental and Enhancement
   abilities guides and mod-playerbots' shaman strategies, cited at specs.ts KITS). New on every shaman bar (clicked, after the keyed row):

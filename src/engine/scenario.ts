@@ -14,7 +14,7 @@ import { bots, TAUNT } from "./bots.ts";
 import { enableCaster, spellRunner } from "./spells/runner.ts";
 // After the runner (areaAura.ts's kill hook first): the raid buff system wraps it (raidBuffs.ts unitDied).
 import { initRaidBuffs, raidBuffs } from "./raidBuffs.ts";
-import { HUMAN_SPECS, KITS, specKeyOf } from "./character/specs.ts";
+import { HUMAN_SPECS, KITS, SPECS, specKeyOf } from "./character/specs.ts";
 import { casterDecider, casterOffGcdDecider, enableCasters, enableCompanion } from "./casters.ts";
 import { clientCastAdvice, enableAdvisor } from "./advice.ts";
 import { coach } from "./coach.ts";
@@ -55,6 +55,12 @@ export interface ScenarioOptions {
    * does not hold is an error naming slot and class.
    */
   controlledClass?: string;
+  /**
+   * The human's spec within the slot and class (the start page's spec choice, its `spec=`): the slot's first member of controlledClass whose
+   * spec (specs.ts SpecDef.spec, the member's or its pair's default) has this name. Needs controlledClass; absent: any spec of the class. A
+   * spec the slot's members of the class do not have is an error naming slot, class and spec.
+   */
+  controlledSpec?: string;
   /**
    * The bots that cast through the spell runner (casters.ts; S1: the Fire Mage). On unless false (S1c's declared change,
    * docs/superpowers/plans/2026-11-23-spell-runner-s1c.md Task 8); false keeps every bot on its model, as before S1c
@@ -161,8 +167,10 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   if (options.controlled) {
     const members = run.members[options.controlled] ?? [];
     const cls = options.controlledClass;
-    const human = cls === undefined ? members[0] : members.find((id) => world.units[id]!.cls === cls);
-    if (cls !== undefined && human === undefined) throw new Error(`the slot ${options.controlled} holds no ${cls} for the human (controlledClass)`);
+    const spec = options.controlledSpec;
+    if (spec !== undefined && cls === undefined) throw new Error(`the human's spec ${spec} needs his class (controlledSpec without controlledClass)`);
+    const human = cls === undefined ? members[0] : members.find((id) => world.units[id]!.cls === cls && (spec === undefined || SPECS[specKeyOf(world.units[id]!)]!.spec === spec));
+    if (cls !== undefined && human === undefined) throw new Error(`the slot ${options.controlled} holds no ${spec === undefined ? "" : `${spec} `}${cls} for the human (controlledClass${spec === undefined ? "" : ", controlledSpec"})`);
     if (human !== undefined) {
       const unit = world.units[human]!;
       unit.ai.controlled = true;
