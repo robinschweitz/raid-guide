@@ -7,7 +7,7 @@ import { druidLab } from "./druid-helpers.ts";
 test("the druid's kit key exists and grows task by task from the S3a kit's data; the human plays through the runner as the DK, the mage, the druid since S3c2, the paladin since S6c2 and the priest since S7c2", () => {
   // Empty at Task 1; each task adds its spells, all of them from DRUID_S3A_DATA (exported ahead as data only).
   // The full bar's spells (all classes goal, 17 Dec 2026: specs.ts KITS) came after it.
-  const fullBar = [2893, 33786, 53308, 770, 48463, 48461, 9634];
+  const fullBar = [2893, 33786, 53308, 770, 48463, 48461, 9634, 18658]; // + Hibernate (the crowd control stage, 17 Dec 2026)
   assert.ok(KITS["druid:healer"]!.every((id) => DRUID_S3A_DATA.includes(id) || fullBar.includes(id)));
   // Manual play first (Dec 2026): the Frost DK, the hunter and the warlock play through the runner with their bars, before their bots.
   assert.deepEqual([...HUMAN_SPECS].sort(), ["deathknight:melee", "deathknight:tank", "druid:healer", "druid:melee", "druid:ranged", "druid:tank", "hunter:hunter", "mage:ranged", "paladin:healer", "paladin:melee", "paladin:tank", "priest:healer", "priest:ranged", "rogue:melee", "shaman:healer", "shaman:melee", "shaman:ranged", "warlock:ranged", "warrior:melee", "warrior:tank"]);

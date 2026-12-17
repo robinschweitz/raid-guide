@@ -103,10 +103,11 @@ test("the kit check adds the white swing's flags for a melee spec: a passive aur
   const { dk } = dkLab();
   const template = recordOf(49410)!;
   const id = 990602;
-  // Aura type 56 (TRANSFORM): its proc is not built (procs.ts HANDLE_NOT_BUILT; the crowd controls 5, 7, 12, 26 are since charmed runners Task 8).
-  t.after(defineSpellForTest(id, { ...template, procFlags: 0x4, procChance: 100, effects: [{ ...template.effects[0]!, aura: 56 }] } as SpellRecord));
+  // Aura type 223 (RAID_PROC_FROM_CHARGE): its proc is not built (procs.ts HANDLE_NOT_BUILT; the crowd controls 5, 7, 12, 26 are since
+  // charmed runners Task 8, TRANSFORM 56 since the crowd control stage, 17 Dec 2026).
+  t.after(defineSpellForTest(id, { ...template, procFlags: 0x4, procChance: 100, effects: [{ ...template.effects[0]!, aura: 223 }] } as SpellRecord));
   dk.sheet = { ...dk.sheet!, auras: [...dk.sheet!.auras, id] };
-  assert.throws(() => enableCaster(dk), /aura type 56 is not built/);
+  assert.throws(() => enableCaster(dk), /aura type 223 is not built/);
 });
 
 test("the Death Knight's full premade sheet enables (S2a2 built its scripts)", () => {

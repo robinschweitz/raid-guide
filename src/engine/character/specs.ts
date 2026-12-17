@@ -697,7 +697,7 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     hymnOfHope: 64901, dispelMagic: 988, abolishDisease: 552, innerFire: 48168,
     // The full bar's (17 Dec 2026): names for the human's spells; the bot's rotation casts none of them.
     fearWard: 6346, psychicScream: 10890, fade: 586, holyNova: 48078, smite: 48123, holyFire: 48135, mindBlast: 48127, shadowWordPain: 48125,
-    shadowWordDeath: 48158, devouringPlague: 48300, mindSear: 53023, shadowfiend: 34433,
+    shadowWordDeath: 48158, devouringPlague: 48300, mindSear: 53023, shadowfiend: 34433, shackleUndead: 10955,
     weakenedSoul: 6788, rapture: 47537, borrowedTime: 59891,
   },
 };
