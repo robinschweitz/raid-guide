@@ -45,8 +45,9 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 "Model" means the unit plays as models.ts MODELS (a damage or healing figure per second, no spells). The sheet itself is
 captured for deathknight-tank, druid-healer, mage-ranged, paladin-tank, priest-healer (tests/fixtures/sheets/) and
 deathknight-melee. Shared stages built: the pet unit (S8a2, the hunter's wolf), the channel guard, charmed runners (commit befcbc9),
-the combo trainer's T1 (the next-button hint, commit 2e4e065). In progress: the combo trainer's T2 (the review; plan
-2026-12-07-combo-trainer-t2.md). Not yet built: "before the pull" (named in spec S7), multiplayer.
+the combo trainer's T1 (the next-button hint, commit 2e4e065), the bots' time before the pull (17 Dec 2026: rotation.ts Entry.prePull;
+see "Before the pull" under Runner and bots). In progress: the combo trainer's T2 (the review; plan 2026-12-07-combo-trainer-t2.md).
+Not yet built: multiplayer.
 
 "Human in the HUD: done (dummy)" means: a bar and a start-page entry, played by hand on the dummy in the browser; no boss fight
 played with it. Every spec of SPECS has one since 11 Dec 2026 (the mage, hunter and Frost DK bars checked in the browser on
@@ -329,7 +330,9 @@ Missing:
   (GenericPriestStrategy.cpp l.29–33, playerbots.conf.dist l.450); Stalorent's lowest mana at Saurfang 10N (Rising Gods, seeds 1–5) was
   62–85 %, so it would not fire; and a healer's aim names no enemy (casters.ts `heal`), which the Shadowfiend's TARGET_DEST_TARGET_ENEMY
   needs. Built when the mana test needs it.
-- **Pre-pull shields, PoM and Penance** — not modelled (a cross-class stage "before the pull") — spec S7 [Fable, Q7].
+- **Pre-pull shields, PoM and Penance** — not modelled — spec S7 [Fable, Q7]. The mechanism exists since 17 Dec 2026 (rotation.ts
+  Entry.prePull, at a friend only: PW:S and PoM fit, Penance at the tank too); disc-priest.json does not use it yet, and the guide's
+  section names no seconds before the pull (each entry needs them).
 - **Holy and Shadow; Circle of Healing, Lightwell, Guardian Spirit** — not modelled (not the Discipline premade's talents) — spec S7 "Not in S7".
 - **Reflective Shield, Empowered Renew, Rapture's rage and energy 63653/63655, a CONTROL_VEHICLE aura** — not modelled
   (errors where reached) — scripts/priest.ts, cast.ts EffectEnergize — RT S7a1.
@@ -1299,7 +1302,35 @@ Nothing below is tuned; the numbers are the tool's.
   penetration; pets' resistances are zero and unread — rolls.ts victimResistance, petSheet.ts — charmed runners Task 7.
 - **The physical resist skip for creature victims at non-melee sites** — unchecked: built for a player victim
   (CalcAbsorbResist U l.2359) — rolls.ts rollSpellResist — charmed runners Task 7.
-- **Pre-pull casts for every class** — not modelled — a cross-class stage "before the pull" — spec S7 [Fable, Q7].
+- **Before the pull** (17 Dec 2026; the design names the countdown stage only for placing, TRAINING-DESIGN §3.4, and leaves the casts
+  open, spec S7 [Fable, Q7]; built as the smallest general mechanism, ours): a rotation entry's `prePull` (seconds) makes it an entry of
+  the run's countdown only (rotation.ts decide, casters.ts rotationDecision / prePullLeftOf): a bot that waits for the fight (hold
+  `fight`) asks the entries whose seconds before the pull have come, during a `pull` start's countdown before the fight (scenario.ts
+  starter; also the up to 3 s it waits for the puller), and never in the fight; without a cast among them it holds `fight` as before, so
+  a rotation without such an entry decides exactly as it did (the golden copies have none: golden runs unchanged). Built:
+  frost-dk.json's Army of the Dead 42650 10 s and Horn of Winter 57623 1 s before the pull, blood-dk.json's Army 6 s before it
+  (wowtbc.gg's Frost and Blood DK openers, read 17 Dec 2026; tests/engine-pre-pull.test.ts). Rising Gods agrees on the Army: in the
+  uwu-logs answers of data/uwu-cache (git-ignored; tools/uwu-fetch.ts), 42 of 51 Army casts came before the pull (t 0 the kill
+  segment's start), medians 8.5 s (Blood, n 5; Frost, n 5) and 7.6 s (Unholy, n 30) before it. Not built or left out:
+  - **A cast at the enemy before the pull** (the guides' pre-cast Fireball, Lightning Bolt, Starfire, Shadow Bolt) — not built: loadRotation
+    refuses a `prePull` entry at the aim (it would hit the boss before the tank's pull); a ground cast (Blood's Death and Decay "10 seconds
+    before pull for Runic Power", wowtbc.gg) the same.
+  - **Pre-pull casts without stated seconds** (wowtbc.gg: Fire's "Pre-cast" Mirror Image, Elemental's Call of the Elements and Water
+    Shield "pre-pull"; Restoration Shaman and Balance name none but a potion) — not added: an entry needs its seconds, and none is
+    guessed. Hunter Misdirection at the pull and the Discipline Priest's shields: their files are not this change's.
+  - **Presences, potions, flasks** (Frost's "Blood Presence 6 seconds before pull", Blood's Frost Presence, every pre-pot) — not modelled
+    as casts: the presence is held from the build (specs.ts), potions are not modelled.
+  - **The human gets no hint for an entry before the pull** (advice.ts humanAim holds `pull` or aims at his selection; decide passes the
+    entries before the pull over in the fight) — not built — the combo trainer's [Fable, 7 Dec 2026, Q4] covers only the opener.
+  - **The tactics editor has no field for `prePull`** (kept in the file through its edits; its entry line says "before the pull, from n s
+    before it") — not built — src/tactics/RotationTab.ts.
+  - **A later start (Marrowgar's storm, spikes) has no time before the pull** [ours]: its fight is the owner's chosen moment, so no entry
+    before the pull is cast there (prePullLeftOf).
+  - **The Blood tank pulls with his runes on cooldown**: Army 6 s before the pull costs a rune of each kind (10 s), so at Saurfang 10N
+    (rising-gods, seed 1) Valdris holds 1001 threat at the pull instead of 18832, Saurfang turns to a healer for one 50 ms step and the
+    tank taunts him back (tauntBack) at 10.95 s — measured, kept (the guide's timing).
+  - **Not checked against an AzerothCore reference run**; checked in the browser once (training.html, Saurfang 10N, seed 1, `watch`: the
+    same casts at 50, 4050 and 9000 ms, the pull at 10000 ms, 16 ghouls, 8 with threat on him at 15.65 s).
 - **TRAINING-DESIGN §7's decisions 4 (bot mistakes) and 11 (trainee guidance) are not in §8** — owner decision pending —
   docs/TRAINING-DESIGN.md §7, §8.
 
@@ -1680,8 +1711,16 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     — this now holds for the Mirror Images too), MoveInLineOfSight's aggro inside the world's fight (GetAggroRange C l.3475–3518 from
     creature_template.detection_range, now exported by tools/character-data.ts), OwnerAttackedBy (Unit::DealDamage U l.1014–1021).
     Not built or left out:
-    - **AzerothCore leaves Raise Dead without a cooldown**: HandleRaiseDead calls RemoveSpellCooldown(46584) (DK l.2188–2190), so the guardian
-      ghoul can be raised again at once (retail: 3 min). Built as AzerothCore; whether Rising Gods keeps it is unchecked [Q].
+    - **AzerothCore leaves Raise Dead without a cooldown**: HandleRaiseDead calls RemoveSpellCooldown(46584) (DK l.2174–2182 in today's
+      checkout; Spell::_cast sends the cooldown at S l.4082, before handle_immediate at l.4176, so the removal takes it), so the guardian
+      ghoul can be raised again at once (retail: 46584's category 1245, 180 s). Built as AzerothCore. Rising Gods, checked 17 Dec 2026: the
+      committed fixtures (tests/fixtures/uwu/) hold no player's own cast and no ghoul row (tools/uwu-fetch.ts l.110–112 drops them), so
+      the check read the same fetches' raw answers in data/uwu-cache (git-ignored, 2262 answers): 46584 cast 31 times in the 62 answers with a
+      ghoul spell, one Death Knight twice in one fight: a Blood DK (Heart Strike, Dancing Rune Weapon, Hysteria; so no Night of the Dead),
+      a 232 s kill, 46584 → 46585 at 51.4 s and again at 215.8 s: 164.4 s apart, under the 180 s cooldown and 104.4 s after the
+      first ghoul's 60 s ran out. One interval: Rising Gods does not hold the 3 min cooldown there, consistent with AzerothCore; the
+      engine stays as built. The 52150 casts of Unholy DKs without a 46584 cast or a summon (gaps 5.5–64.5 s, before the pulls) are read
+      as the permanent pet's resummons, not Raise Dead [I], and are not counted.
     - **Corpse Dust's take without the glyph** (ConsumeReagents, a raider with Corpse Dust and no glyph) throws; no premade needs it (both
       carry the glyph; RAID_CARRY unchanged). **Master of Ghouls 52143** (the pet ghoul) throws; no premade is Unholy. A guardian corpse of
       a humanoid creature entry throws; Ghoul Frenzy, Death Pact and the Glyph of the Ghoul 58686 held mid-fight throw.
@@ -1690,8 +1729,8 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
       CombatAI are not built (the ghouls have none); the creatures' mechanic immunities (CreatureImmunitiesId) are not read.
     - **OwnerAttackedBy for PetAI and the Mirror Images** — not built (only the ghouls' scripts take it).
     - **The ghoul's death unsummons at the next step; its events and its swing in one ms run events first [I].**
-    - **Bot rotations unchanged**: the guides cast Army of the Dead before the pull, but the rotation engine has no pre-pull phase
-      (rotation.ts decides in the fight); frost-dk.json and blood-dk's rotation do not cast Raise Dead or Army.
+    - **Bot rotations**: Army of the Dead before the pull since 17 Dec 2026 (see "Before the pull", Runner and bots); Raise Dead is in
+      neither DK rotation yet (wowtbc.gg's "Use Raise Dead" in the fight is not built in them).
     - **Not checked in the browser; no AzerothCore reference run** for the ghouls.
   - **PetAI's auto-select** (SelectNextTarget's allowAutoSelect) — built for the guardians on 17 Dec 2026 (petAI.ts nearestStartable: the
     Treant's, Shadowfiend's and Spirit Wolf's detection_range; another guardian's throws); the factions' reactions (every attackable module

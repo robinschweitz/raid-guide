@@ -288,6 +288,8 @@ const enGB = {
     groupField: "of the target's group",
     noTanks: "leave the tanks out",
     noTanksSuffix: " (tanks left out)",
+    /** 17 Dec 2026: an entry before the pull (rotation.ts Entry.prePull), its seconds. */
+    prePullSuffix: " (before the pull, from {n} s before it)",
     /** Whom an entry casts at (rotation.ts EntryTarget, S3c1). */
     targets: { aim: "my target", heal: "the member to heal", mainTank: "the main tank", self: "myself", cure: "a member to cure", shield: "the member to shield" } satisfies Record<EntryTarget, string>,
     at: "at {target}",
@@ -304,6 +306,7 @@ const enGB = {
       entries: "at least one entry", castable: "the engine cannot cast this spell yet",
       target: "not one of the targets (the member to heal, the main tank, myself, a member to cure, the member to shield); leaving the tanks out only for the member to shield",
       profile: "not a healing profile (raid or tank)",
+      prePull: "before the pull: seconds above 0, cast at a friend (myself, the main tank, the member to heal or to shield), never at the enemy",
     } satisfies Record<RotationProblemCode, string>,
   },
   editTactics: "Edit tactics",
@@ -577,6 +580,7 @@ const deDE: Labels = {
     groupField: "der Gruppe des Ziels",
     noTanks: "Tanks auslassen",
     noTanksSuffix: " (ohne Tanks)",
+    prePullSuffix: " (vor dem Pull, ab {n} s davor)",
     targets: { aim: "mein Ziel", heal: "das zu heilende Mitglied", mainTank: "der Haupttank", self: "ich selbst", cure: "ein zu reinigendes Mitglied", shield: "das abzuschirmende Mitglied" },
     at: "auf {target}",
     profiles: { both: "beide Profile", raid: "Schlachtzugsheilung", tank: "Tankheilung" },
@@ -591,6 +595,7 @@ const deDE: Labels = {
       entries: "mindestens ein Eintrag", castable: "die Engine kann diesen Zauber noch nicht wirken",
       target: "keines der Ziele (das zu heilende Mitglied, der Haupttank, ich selbst, ein zu reinigendes Mitglied, das abzuschirmende Mitglied); Tanks auslassen nur beim abzuschirmenden Mitglied",
       profile: "kein Heilprofil (Schlachtzug oder Tank)",
+      prePull: "vor dem Pull: Sekunden über 0, auf einen Verbündeten gewirkt (ich selbst, der Haupttank, das zu heilende oder abzuschirmende Mitglied), nie auf den Gegner",
     },
   },
   editTactics: "Taktik bearbeiten",

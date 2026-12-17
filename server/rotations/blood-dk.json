@@ -16,13 +16,26 @@
       "author": "Sellin",
       "updated": "2023-09-24",
       "read": "2026-11-23"
+    },
+    {
+      "site": "wowtbc.gg",
+      "title": "Blood Death Knight PvE Guide - Wrath Classic (WOTLK)",
+      "url": "https://wowtbc.gg/wotlk/class-guides/blood-tank-death-knight",
+      "read": "2026-12-17"
     }
   ],
   "notes": {
-    "enGB": "The two guides' single-target priority for a Blood tank in {spell:48263}: {spell:56815} as the runic power spender, {spell:55095} and {spell:55078} applied once, {spell:50842} refreshing both (Glyph of Disease), {spell:49924} for the frost and unholy runes, the blood runes on a strike, {spell:45529} and {spell:47568} in the opening. Three choices are ours, not the guides': {spell:55262} in place of {spell:49930} (both guides name {spell:49930}; the premade has {spell:55262}), {spell:48982} below 50 % health, and {spell:49924} whenever its runes allow (the guides: after taking a hit). {spell:49895} only at full runic power without a {spell:56815} (Wowhead, Mabrito). Not in this kit yet: Horn of Winter, Death Grip. {spell:49938} and {spell:49941} are for several targets (off). Dark Command, Mind Freeze, Vampiric Blood and Icebound Fortitude belong to the tactics (taunt, interrupt and defensive rules), not to the rotation.",
-    "deDE": "Die Einzelziel-Priorität beider Leitfäden für einen Blut-Tank in {spell:48263}: {spell:56815} verbraucht die Runenmacht, {spell:55095} und {spell:55078} einmal aufbringen, {spell:50842} frischt beide auf (Glyphe der Krankheit), {spell:49924} für die Frost- und Unheilig-Runen, die Blutrunen für einen Stoß, {spell:45529} und {spell:47568} zum Eröffnen. Drei Entscheidungen sind unsere, nicht die der Leitfäden: {spell:55262} statt {spell:49930} (beide Leitfäden nennen {spell:49930}; die Vorlage hat {spell:55262}), {spell:48982} unter 50 % Leben und {spell:49924}, sobald seine Runen es erlauben (die Leitfäden: nach einem erlittenen Treffer). {spell:49895} nur bei voller Runenmacht ohne {spell:56815} (Wowhead, Mabrito). Noch nicht im Kit: Horn des Winters, Todesgriff. {spell:49938} und {spell:49941} sind für mehrere Ziele (aus). Dunkler Befehl, Gedankenfrost, Vampirblut und Eisige Gegenwehr gehören zur Taktik (Spott-, Unterbrechungs- und Verteidigungsregeln), nicht zur Rotation."
+    "enGB": "The two guides' single-target priority for a Blood tank in {spell:48263}: {spell:56815} as the runic power spender, {spell:55095} and {spell:55078} applied once, {spell:50842} refreshing both (Glyph of Disease), {spell:49924} for the frost and unholy runes, the blood runes on a strike, {spell:45529} and {spell:47568} in the opening. Three choices are ours, not the guides': {spell:55262} in place of {spell:49930} (both guides name {spell:49930}; the premade has {spell:55262}), {spell:48982} below 50 % health, and {spell:49924} whenever its runes allow (the guides: after taking a hit). {spell:49895} only at full runic power without a {spell:56815} (Wowhead, Mabrito). Not in this kit yet: Horn of Winter, Death Grip. Before the pull (wowtbc.gg's opener): {spell:42650} 6 s before it; the guide's {spell:49938} 10 s before it is left out (a cast at a place on the ground before the pull is not built). {spell:49938} and {spell:49941} are for several targets (off). Dark Command, Mind Freeze, Vampiric Blood and Icebound Fortitude belong to the tactics (taunt, interrupt and defensive rules), not to the rotation.",
+    "deDE": "Die Einzelziel-Priorität beider Leitfäden für einen Blut-Tank in {spell:48263}: {spell:56815} verbraucht die Runenmacht, {spell:55095} und {spell:55078} einmal aufbringen, {spell:50842} frischt beide auf (Glyphe der Krankheit), {spell:49924} für die Frost- und Unheilig-Runen, die Blutrunen für einen Stoß, {spell:45529} und {spell:47568} zum Eröffnen. Drei Entscheidungen sind unsere, nicht die der Leitfäden: {spell:55262} statt {spell:49930} (beide Leitfäden nennen {spell:49930}; die Vorlage hat {spell:55262}), {spell:48982} unter 50 % Leben und {spell:49924}, sobald seine Runen es erlauben (die Leitfäden: nach einem erlittenen Treffer). {spell:49895} nur bei voller Runenmacht ohne {spell:56815} (Wowhead, Mabrito). Noch nicht im Kit: Horn des Winters, Todesgriff. Vor dem Pull (der Eröffnung von wowtbc.gg): {spell:42650} 6 s davor; {spell:49938} 10 s davor aus dem Leitfaden fehlt (ein Zauber auf einen Ort am Boden vor dem Pull ist nicht gebaut). {spell:49938} und {spell:49941} sind für mehrere Ziele (aus). Dunkler Befehl, Gedankenfrost, Vampirblut und Eisige Gegenwehr gehören zur Taktik (Spott-, Unterbrechungs- und Verteidigungsregeln), nicht zur Rotation."
   },
   "entries": [
+    {
+      "id": "army-of-the-dead-pre-pull", "cast": "armyOfTheDead", "target": "self", "prePull": 6,
+      "notes": {
+        "enGB": "wowtbc.gg's opener: {spell:42650} 6 seconds before the pull. Only before the pull; its ghouls attack only what is already fighting the Death Knight.",
+        "deDE": "Die Eröffnung von wowtbc.gg: {spell:42650} 6 Sekunden vor dem Pull. Nur vor dem Pull; seine Ghule greifen nur an, was schon mit dem Todesritter kämpft."
+      }
+    },
     {
       "id": "rune-strike", "cast": "runeStrike",
       "notes": {

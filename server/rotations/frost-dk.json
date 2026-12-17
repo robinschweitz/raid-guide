@@ -1,18 +1,46 @@
 {
   "spec": "deathknight:melee",
-  "source": {
-    "site": "Wowhead",
-    "title": "Frost Death Knight DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
-    "url": "https://www.wowhead.com/wotlk/guide/classes/death-knight/frost/dps-rotation-cooldowns-abilities-pve",
-    "read": "2026-12-13",
-    "author": "Deance",
-    "updated": "2022-09-19"
-  },
+  "source": [
+    {
+      "site": "Wowhead",
+      "title": "Frost Death Knight DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+      "url": "https://www.wowhead.com/wotlk/guide/classes/death-knight/frost/dps-rotation-cooldowns-abilities-pve",
+      "read": "2026-12-13",
+      "author": "Deance",
+      "updated": "2022-09-19"
+    },
+    {
+      "site": "wowtbc.gg",
+      "title": "Frost Death Knight PvE Guide - Wrath Classic (WOTLK)",
+      "url": "https://wowtbc.gg/wotlk/class-guides/frost-death-knight/",
+      "read": "2026-12-17"
+    }
+  ],
   "notes": {
-    "enGB": "The guide's single-target play: diseases first and kept up with {spell:50842}; {spell:45529} to free a death rune for {spell:51271}; {spell:51425} on the frost and unholy runes, {spell:49930} on the blood runes, {spell:55268} to spend runic power, {spell:51124} on {spell:55268} and Rime on {spell:51411}; {spell:47568} once the runes are spent. {spell:57623} kept up for the raid and pressed in empty globals; {spell:46584} and {spell:42650} are left out (not built; {spell:42650} goes before the pull).",
-    "deDE": "Das Einzelziel-Spiel des Leitfadens: zuerst die Krankheiten, gehalten mit {spell:50842}; {spell:45529} für eine Todesrune für {spell:51271}; {spell:51425} auf Frost- und Unheilig-Runen, {spell:49930} auf Blutrunen, {spell:55268} für die Runenmacht, {spell:51124} auf {spell:55268} und Raureif auf {spell:51411}; {spell:47568}, wenn die Runen verbraucht sind. {spell:57623} für den Raid aufrechterhalten und in leeren globalen Abklingzeiten gedrückt; {spell:46584} und {spell:42650} fehlen (nicht gebaut; {spell:42650} gehört vor den Pull)."
+    "enGB": "The guide's single-target play: diseases first and kept up with {spell:50842}; {spell:45529} to free a death rune for {spell:51271}; {spell:51425} on the frost and unholy runes, {spell:49930} on the blood runes, {spell:55268} to spend runic power, {spell:51124} on {spell:55268} and Rime on {spell:51411}; {spell:47568} once the runes are spent. {spell:57623} kept up for the raid and pressed in empty globals. Before the pull (wowtbc.gg's opener): {spell:42650} 10 s before it and {spell:57623} 1 s before it. {spell:46584} is not in this rotation yet.",
+    "deDE": "Das Einzelziel-Spiel des Leitfadens: zuerst die Krankheiten, gehalten mit {spell:50842}; {spell:45529} für eine Todesrune für {spell:51271}; {spell:51425} auf Frost- und Unheilig-Runen, {spell:49930} auf Blutrunen, {spell:55268} für die Runenmacht, {spell:51124} auf {spell:55268} und Raureif auf {spell:51411}; {spell:47568}, wenn die Runen verbraucht sind. {spell:57623} für den Raid aufrechterhalten und in leeren globalen Abklingzeiten gedrückt. Vor dem Pull (der Eröffnung von wowtbc.gg): {spell:42650} 10 s davor und {spell:57623} 1 s davor. {spell:46584} fehlt in dieser Rotation noch."
   },
   "entries": [
+    {
+      "id": "army-of-the-dead-pre-pull",
+      "cast": "armyOfTheDead",
+      "target": "self",
+      "prePull": 10,
+      "notes": {
+        "enGB": "wowtbc.gg's opener: {spell:42650} 10 seconds before the pull, so its ghouls stand when the boss is pulled. Only before the pull; its ghouls attack only what is already fighting the Death Knight.",
+        "deDE": "Die Eröffnung von wowtbc.gg: {spell:42650} 10 Sekunden vor dem Pull, damit seine Ghule stehen, wenn der Boss gezogen wird. Nur vor dem Pull; seine Ghule greifen nur an, was schon mit dem Todesritter kämpft."
+      }
+    },
+    {
+      "id": "horn-of-winter-pre-pull",
+      "cast": "hornOfWinter",
+      "target": "self",
+      "prePull": 1,
+      "notes": {
+        "enGB": "wowtbc.gg's opener: {spell:57623} 1 second before the pull (its buff for the raid, its runic power for the opening).",
+        "deDE": "Die Eröffnung von wowtbc.gg: {spell:57623} 1 Sekunde vor dem Pull (sein Buff für den Raid, seine Runenmacht für die Eröffnung)."
+      }
+    },
     {
       "id": "icy-touch",
       "cast": "icyTouch",

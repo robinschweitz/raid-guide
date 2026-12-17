@@ -56,6 +56,12 @@ export interface Entry {
   noTanks?: true;
   when?: Cond[];
   off?: true;
+  /**
+   * 17 Dec 2026, the time before the pull (the guides' "Army of the Dead 10 seconds before pull"): seconds before the pull from which the
+   * entry may be cast, during the run's countdown only (scenario.ts: start "pull", before the boss is engaged); such an entry is never
+   * cast in the fight. Its target is never the aim: a cast at the enemy would pull him before the tank (see decide).
+   */
+  prePull?: number;
   notes?: Words;
 }
 /**
@@ -78,7 +84,9 @@ export interface Check { kind: CondKind; spell: number; arg: number | boolean; c
  * `judgement` (S6c1): the entry casts the playbook's judgement (PLAYBOOK_JUDGEMENT); absent otherwise. `cureType` (S7c1): a `cure` entry's
  * dispel type, its spell's one SPELL_EFFECT_DISPEL MiscValue; absent on any other entry.
  */
-export interface ResolvedEntry { id: string; spell: number; off: boolean; when: Check[]; target: EntryTarget; profile: HealProfile | null; judgement?: true; cureType?: number; noTanks?: true }
+export interface ResolvedEntry { id: string; spell: number; off: boolean; when: Check[]; target: EntryTarget; profile: HealProfile | null; judgement?: true; cureType?: number; noTanks?: true;
+  /** Entry.prePull in ms; absent for an entry of the fight. */
+  prePull?: number }
 
 /**
  * The rotation name that stands for the playbook's judgement (S6c1, the spec's "the judgement entry resolves through the playbook's
@@ -109,6 +117,8 @@ export interface ResolvedRotation {
   spellsByTarget: Record<EntryTarget, number[]>;
   profiled: boolean;
   cureTypes: number[];
+  /** Whether an entry is cast before the pull (Entry.prePull); absent without one. */
+  prePull?: true;
 }
 
 /** The spell tables a rotation resolves against (tests pass their own). */
@@ -163,10 +173,10 @@ const SHAPES: readonly (readonly [CondKind, Shape])[] = [
   // totemSlotHeld): the guides' "maintain" each totem.
   ["totemUp", { name: "totem", arg: "up", type: "boolean" }],
 ];
-const ROTATION_KEYS = ["spec", "source", "notes", "entries"], ENTRY_KEYS = ["id", "cast", "target", "profile", "noTanks", "when", "off", "notes"];
+const ROTATION_KEYS = ["spec", "source", "notes", "entries"], ENTRY_KEYS = ["id", "cast", "target", "profile", "noTanks", "when", "off", "prePull", "notes"];
 
 /** What is wrong with a rotation, as data for the pages (tactics/rotationWords.ts): a code and where (0-based). */
-export type RotationProblemCode = "shape" | "spec" | "source" | "words" | "spell" | "kit" | "id" | "boolean" | "seconds" | "stacks" | "count" | "percent" | "points" | "combo" | "entries" | "castable" | "target" | "profile";
+export type RotationProblemCode = "shape" | "spec" | "source" | "words" | "spell" | "kit" | "id" | "boolean" | "seconds" | "stacks" | "count" | "percent" | "points" | "combo" | "entries" | "castable" | "target" | "profile" | "prePull";
 export interface RotationProblem { code: RotationProblemCode; entry?: number; cond?: number }
 /** loadRotation's error: its message names the rotation and the entry (the tools'); `problem` says the same as data. */
 export class RotationError extends Error {
@@ -267,11 +277,15 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
     if (e.noTanks !== undefined && e.noTanks !== true) throw err("shape", `${where}: "noTanks" is true or absent`, at);
     if (e.noTanks === true && e.target !== "shield") throw err("target", `${where}: noTanks is only for the member to shield`, at);
     if (e.profile !== undefined && !HEAL_PROFILES.includes(e.profile as never)) throw err("profile", `${where}: "profile" is raid or tank (absent: both)`, at);
+    if (e.prePull !== undefined && (typeof e.prePull !== "number" || !Number.isFinite(e.prePull) || e.prePull <= 0)) throw err("prePull", `${where}: "prePull" needs the seconds before the pull, above 0`, at);
+    // A cast at the aim before the pull would hit the boss before the tank's pull (a pre-cast Fireball): not built.
+    if (e.prePull !== undefined && e.target === undefined) throw err("prePull", `${where}: an entry before the pull casts at a friend (target self, mainTank, heal or shield), never at the enemy`, at);
     return {
       id: e.id, spell: kitSpell(e.cast, `${where} cast`, at), off: e.off === true, when,
       target: (e.target as EntryTarget | undefined) ?? "aim", profile: (e.profile as HealProfile | undefined) ?? null,
       ...(e.noTanks === true ? { noTanks: true as const } : {}),
       ...(e.cast === PLAYBOOK_JUDGEMENT ? { judgement: true as const } : {}),
+      ...(e.prePull !== undefined ? { prePull: Math.round((e.prePull as number) * 1000) } : {}),
     };
   });
   // Each `cure` entry's dispel type: its spell's one SPELL_EFFECT_DISPEL's MiscValue (Remove Curse 2782: DISPEL_CURSE 2; Dispel Magic 988:
@@ -293,7 +307,7 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
   }
   const spellsByTarget: Record<EntryTarget, number[]> = { aim: [], heal: [], mainTank: [], self: [], cure: [], shield: [] };
   for (const e of entries) if (!spellsByTarget[e.target].includes(e.spell)) spellsByTarget[e.target].push(e.spell);
-  return { spec, entries, spells, spellsByTarget, profiled: entries.some((e) => e.profile !== null), cureTypes };
+  return { spec, entries, spells, spellsByTarget, profiled: entries.some((e) => e.profile !== null), cureTypes, ...(entries.some((e) => e.prePull !== undefined) ? { prePull: true as const } : {}) };
 }
 
 /**
@@ -328,13 +342,17 @@ export type ViewOf = (target: EntryTarget, entry?: ResolvedEntry) => CasterView;
  * wanted" before "could it be cast". A self spell's intent names the view's target (or the caster); castable.ts ignores it
  * (InitExplicitTargets S l.773–783). `view`: one view for every entry, or a view per entry target. `profile`: the bot's healing
  * profile (healTarget.ts healProfileOf); a rotation with profiles needs one.
+ * `prePullLeft` (17 Dec 2026): the ms left before the pull, given only before it (casters.ts rotationDecision): then only the entries before
+ * the pull whose time has come (Entry.prePull at least the time left) are asked; without it those entries are passed over, as an entry of
+ * the other profile, without a trace.
  */
-export function decide(view: CasterView | ViewOf, rotation: ResolvedRotation, profile?: HealProfile): Decision {
+export function decide(view: CasterView | ViewOf, rotation: ResolvedRotation, profile?: HealProfile, prePullLeft?: number): Decision {
   if (rotation.profiled && profile === undefined) throw new Error(`decide: the rotation "${rotation.spec}" has healing profiles and no profile was given`);
   const viewOf: ViewOf = typeof view === "function" ? view : () => view;
   const above: TraceItem[] = [];
   for (const entry of rotation.entries) {
     if (entry.profile !== null && entry.profile !== profile) continue;
+    if (prePullLeft === undefined ? entry.prePull !== undefined : entry.prePull === undefined || entry.prePull < prePullLeft) continue;
     if (entry.off) { above.push({ entry: entry.id, off: true }); continue; }
     const v = viewOf(entry.target, entry);
     const failed = firstFailing(v, entry.when);
