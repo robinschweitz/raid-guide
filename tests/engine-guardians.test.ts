@@ -16,6 +16,7 @@ import { guardianStateOf } from "../src/engine/guardians.ts";
 import type { Unit } from "../src/engine/types.ts";
 import { totalAttackPower } from "../src/engine/character/sheet.ts";
 import { boundingRadiusOf } from "../src/engine/spells/jump.ts";
+import { threatValue } from "../src/engine/combat.ts";
 
 function priest(role: "ranged" | "healer") { return runner("priest", role); }
 function runner(cls: "priest" | "druid" | "shaman" | "mage" | "deathknight", role: string) {
@@ -213,4 +214,77 @@ test("Feral Spirit: Spirit Hunt 58877 heals the owner and the wolf for 150 % of 
   const heals = world.events.filter((e) => e.e === "heal" && e.source === swing.source && e.spell === 58879 && e.t === swing.t);
   assert.deepEqual(heals.map((h) => h.e === "heal" ? h.unit : -1), [me.id, swing.source], "the owner first, then the wolf (SHA l.1355–1357)");
   for (const h of heals) if (h.e === "heal") assert.equal(h.amount + (h.overheal ?? 0), pct(swing.amount, 150));
+});
+
+// Mirror Image 55342 (mirrorImage.ts): the mage first opens the fight (Fire Blast at the dummy), so that the dummy's threat list holds him.
+function mage() {
+  const r = runner("mage", "ranged");
+  r.me.pos = { x: r.dummy.pos.x + 25, y: r.dummy.pos.y };
+  r.cast(42873);
+  run(r.world, 1500, r.systems);
+  return r;
+}
+
+test("Mirror Image: three images at the mage, the owner's threat copied, his own dropped by 90000000, spell_mage_pet_scaling, dead at 29.5 s", () => {
+  const { world, systems, me, dummy, cast } = mage();
+  const threat = threatValue(dummy, me.id);
+  assert.ok(threat > 0, "the dummy's threat list holds the mage");
+  const at = { ...me.pos };
+  cast(55342);
+  const images = summonsOf(world, me);
+  assert.equal(images.length, 3, "58832's three summons 58833, 58831, 58834");
+  for (const img of images) {
+    assert.equal(img.name, "Mirror Image");
+    assert.equal(guardianStateOf(img)?.entry, 31216);
+    assert.equal(img.owner, me.id);
+    // In combat: NearTeleportTo urand(1, 5) yd from the summon point, the caster's place (TARGET_DEST_CASTER after SIC l.1116–1121).
+    const d = Math.hypot(img.pos.x - at.x, img.pos.y - at.y);
+    assert.ok(d >= 1 - 1e-3 && d <= 5 + 1e-3, `${d} yd from the mage (PM l.102–103)`);
+    assert.equal(threatValue(dummy, img.id), threat, "the owner's threat on the dummy (PM l.111–115)");
+    const sheet = img.sheet!;
+    for (const id of [32233, 61017, 35657, 35658, 35659, 35660]) assert.ok(sheet.auras.includes(id), `passive ${id}`);
+    assert.equal(sheet.spellPower, pct(Math.trunc(me.sheet!.spellPower), 33), "35657's MOD_DAMAGE_DONE: 33 % of the owner's frost spell power (MAG l.290–302)");
+    assert.ok(img.auras.some((a) => a.spell === 58836), "Initialize Images' aura 279 on each image (its conditions: entry 31216, owned by the caster)");
+  }
+  // SE l.6417–6418: the first image keeps its script's angle (58833: π); the next two follow at the angle from the owner to their summon point,
+  // his own place: 0.
+  assert.deepEqual(images.map((u) => guardianStateOf(u)!.followAngle), [Math.fround(Math.PI), 0, 0]);
+  assert.equal(threatValue(dummy, me.id), 0, "MOD_TOTAL_THREAT −90000000 on the mage (ThreatReference::GetThreat: never below 0)");
+  assert.ok(me.auras.some((a) => a.spell === 70747), "the premade's Mage T10 4P bonus 70748: Quad Core 70747 at the cast");
+  // The summons' time: the SPELL_GO of 58832 (the step the images entered the world).
+  const go = world.events.find((e) => e.e === "spell" && e.unit === me.id && e.spell === 58832);
+  const castAt = go?.e === "spell" ? go.t : Number.NaN;
+  run(world, Math.max(0, castAt + 29_400 - world.time), systems);
+  assert.ok(images.every((u) => u.alive), "alive before 29.5 s");
+  run(world, 300, systems);
+  assert.ok(images.every((u) => !u.alive), "Kill(me, me) at 29.5 s (PM l.141)");
+  run(world, 200, systems);
+  assert.equal(summonsOf(world, me).length, 0, "a dead summon unsummons");
+});
+
+test("Mirror Image: each image chases to 15 yd and casts Frostbolt 59638 and Fire Blast 59637 at its owner's target", () => {
+  const { world, systems, me, dummy, cast } = mage();
+  cast(55342);
+  const images = summonsOf(world, me);
+  run(world, 12_000, systems);
+  for (const img of images) {
+    const casts = world.events.filter((e) => e.e === "spell" && e.unit === img.id && e.target === 0).map((e) => (e.e === "spell" ? e.spell : 0));
+    assert.ok(casts.includes(59638) && casts.includes(59637), `${img.id} cast both: ${casts.join(",")}`);
+    assert.ok(world.events.some((e) => e.e === "damage" && e.source === img.id && e.unit === 0), "its spells hit the dummy");
+    // MoveChase(victim, m_attackDist): Fire Blast's 20 × 3 / 4 = 15 yd, plus both combat reaches (ChaseRange).
+    const d = Math.hypot(img.pos.x - dummy.pos.x, img.pos.y - dummy.pos.y);
+    assert.ok(d <= 15 + img.combatReach + dummy.combatReach + 2.5, `${d} yd from the dummy`);
+    assert.equal(casterState(img)!.melee.target, null, "no melee: Attack(victim, false)");
+  }
+});
+
+test("Mirror Image: Initialize Images moves an enemy's cast at the mage to an image (EffectForceDeselect's Mirror Image case)", () => {
+  const { world, systems, me, dummy, cast } = mage();
+  // A module cast at the mage, a spell with a unit effect and without SPELL_ATTR6_IGNORE_PHASE_SHIFT (the images' own Frostbolt's record).
+  dummy.cast = { spell: 59638, until: world.time + 10_000, target: me.id, started: world.time };
+  cast(55342);
+  const images = summonsOf(world, me);
+  assert.ok(images.some((u) => u.id === dummy.cast?.target), `the cast's target ${dummy.cast?.target} is an image`);
+  dummy.cast = null;
+  run(world, 100, systems);
 });

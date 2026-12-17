@@ -360,16 +360,16 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Scorch 42859, Fire Blast 42873, Living Bomb 55360 (its explosion 55362) and Evocation 12051: Frostfire Bolt 47610 (spell_mage_frostfire_bolt),
   // Flamestrike 42926, Combustion 11129 (spell_mage_combustion, _proc), Ice Block 45438, Counterspell 2139, Remove Curse 475, Frost Nova 42917,
   // Cone of Cold 42931, Arcane Explosion 42921, Fire Ward 43010 and Frost Ward 43012 (spell_mage_fire_frost_ward), Ice Lance
-  // 42914, Frostbolt 42842, Arcane Missiles 42846 (spell_mage_arcane_missiles), Arcane Blast 42897. Out (docs/GAPS.md): Mirror Image 55342
-  // (summoned guardians), Blink 1953 (LEAP), Slow Fall 130 (its reagent, a Light Feather 17056,
+  // 42914, Frostbolt 42842, Arcane Missiles 42846 (spell_mage_arcane_missiles), Arcane Blast 42897; Mirror Image 55342 (17 Dec 2026, the guardians: src/engine/mirrorImage.ts; three images
+  // that cast Frostbolt and Fire Blast). Out (docs/GAPS.md): Blink 1953 (LEAP), Slow Fall 130 (its reagent, a Light Feather 17056,
   // is not carried: RAID_CARRY), Spellsteal 30449, Invisibility 66, Mana Shield 43020 (MANA_SHIELD),
   // Focus Magic 54646 (a playbook provision), the Mana Gem and its conjuring, Arcane Intellect (a fixed-share provision), and Dragon's Breath,
   // Blast Wave, Icy Veins and Presence of Mind (not the premade's talents).
-  "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051, 47610, 42926, 11129, 45438, 2139, 475, 42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826],
+  "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051, 47610, 42926, 11129, 45438, 2139, 475, 42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826, 55342],
   // The Blood tank's full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/death-knight/blood/tank-rotation-cooldowns-abilities-pve,
   // mod-playerbots' Dk strategies the second source): + Strangulate 47476, the premade's talent Lichborne 49039, and the other presences Blood
   // 48266 and Unholy 48265 (stance.ts). Not built (docs/GAPS.md): Death Grip 49576, Chains of Ice 45524, Anti-Magic Shell 48707, Mark of Blood
-  // 49005, Hysteria 49016; Army of the Dead 42650, Raise Dead 46584 and Death Pact 48743 wait for the shared summon module.
+  // 49005, Hysteria 49016; Army of the Dead 42650, Raise Dead 46584 and Death Pact 48743 wait for their ghouls (docs/GAPS.md, Guardians).
   "deathknight:tank": [49930, 48982, 49921, 49909, 55262, 49924, 49941, 49938, 56815, 56222, 55233, 48792, 47528, 45529, 47568, 50842, 49895,
     47476, 49039, 48266, 48265],
   // The Restoration Druid's full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/druid/restoration/healer-rotation-cooldowns-abilities-pve,

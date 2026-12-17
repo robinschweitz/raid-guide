@@ -306,8 +306,8 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  * Each spell passes cast.ts checkCastable, each such aura procs.ts checkProcAura; and every passive aura of the sheet
  * with a ScriptName has it built.
  * An aura whose flags the kit never meets stays unchecked, as it never procs: Molten Armor's damage proc (taken melee
- * and spell hits: the runner raises no taken events on players from others until S2), the T10 4P bonus 70748 (Mirror
- * Image's family mask).
+ * and spell hits: the runner raises no taken events on players from others until S2). (The T10 4P bonus 70748, Mirror
+ * Image's family mask, is met since the kit holds Mirror Image 55342, 17 Dec 2026.)
  *
  * Not in S1b, with the reasons (docs/superpowers/plans/2026-11-22-spell-runner-s1b.md, Task 10):
  * - Combustion 11129: the spec leaves it out of S1; its aura appears only when cast, and no rotation casts it.
@@ -1043,7 +1043,8 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
         // more than 300 ms left finishes at the spell's next update (cast.ts finishLostChannel), the step's start here.
         if (!held && casting.ends - since > 300) { finishLostChannel(world, unit, since); continue; }
         if (!isMoving(unit) || !(spell.cast.channelInterruptFlags & AURA_INTERRUPT_MOVE)) continue;
-      } else if (!isMoving(unit)) continue;
+      // Spell::update cancels a moving caster's cast only for a player (S l.4566–4573: IsPlayer; the Mirror Image's Frostbolt, 17 Dec 2026).
+      } else if (!isMoving(unit) || unit.kind !== "player") continue;
       cancelCast(world, unit, since);
     }
 

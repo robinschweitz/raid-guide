@@ -26,6 +26,7 @@ import { hasInArc } from "./spells/meleeTable.ts";
 import { angleTo } from "./geometry.ts";
 import { range, unitRng } from "./rng.ts";
 import type { Decider } from "./spells/runner.ts";
+import { guardianScriptOf } from "./guardianScripts.ts";
 
 /** PetAI::StartChase's ChaseAngle (PAI l.663–674): behind a creature, π ± π/4, for a pet whose combat range is 0 (a melee pet). */
 const BEHIND = { rel: Math.PI, tol: Math.PI / 4 } as const;
@@ -78,6 +79,9 @@ export function petAttackStart(world: World, pet: Unit, target: Unit, at: number
 export function ownerAttacked(world: World, owner: Unit, target: Unit, at: number): void {
   for (const pet of controlledOf(world, owner)) {
     if (!pet.alive || !casterState(pet)) continue;
+    // A guardian with a creature script hears it in its own AI (CreatureAI::OwnerAttacked, guardianScripts.ts).
+    const script = guardianScriptOf(pet);
+    if (script) { script.ownerAttacked(world, pet, target, at); continue; }
     if (victimOf(world, pet)) continue;
     petAttackStart(world, pet, target, at);
   }
@@ -143,7 +147,8 @@ export function petKilledUnit(world: World, killer: Unit, victim: Unit): void {
   if (!owner || owner.kind !== "player") return;
   const pet = petOf(world, owner);
   if (pet) killedUnit(world, pet, owner, victim);
-  if (killer.kind === "pet" && killer.ai.guardian !== undefined && killer.alive) killedUnit(world, killer, owner, victim);
+  // A guardian with a creature script: its script's KilledUnit (CreatureAI's, empty for npc_pet_mage_mirror_image).
+  if (killer.kind === "pet" && killer.ai.guardian !== undefined && killer.alive && !guardianScriptOf(killer)) killedUnit(world, killer, owner, victim);
 }
 
 /** PetAI::KilledUnit (PAI l.414–436): unless the pet attacks another unit, it stops (AttackStop), then the next target or the way back. */
@@ -187,7 +192,13 @@ function updatePet(world: World, pet: Unit): void {
 
 /** The pets' AI: each live pet of a player on the runner (enablePet), in world order. */
 export const petAI: System = (world) => {
-  for (const pet of inWorld(world)) if (pet.kind === "pet" && pet.alive) updatePet(world, pet);
+  // A guardian with a creature script runs its own UpdateAI (its update here, its decide in petDecider below; guardianScripts.ts).
+  for (const pet of inWorld(world)) {
+    if (pet.kind !== "pet" || !pet.alive) continue;
+    const script = guardianScriptOf(pet);
+    if (script) script.update(world, pet, world.time);
+    else updatePet(world, pet);
+  }
 };
 
 castHooks.killedUnit = petKilledUnit;
@@ -257,6 +268,8 @@ function alliesOf(world: World, pet: Unit, owner: Unit): Unit[] {
  * spells are instant).
  */
 export const petDecider: Decider = (world, pet, at) => {
+  const script = guardianScriptOf(pet);
+  if (script) return pet.alive ? script.decide(world, pet, at) : null;
   const owner = ownerOf(world, pet);
   const state = casterState(pet);
   if (!owner || !state || state.casting) return null;

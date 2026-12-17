@@ -101,8 +101,10 @@ export const UNIT_DEST_AREA_ENTRY = 8;
  * l.1735–1772, traps.ts casterFrontPoint). Feral Spirit 51533's summon, with TargetB TARGET_UNIT_CASTER 1 (Spell.dbc read 17 Dec 2026).
  */
 export const DEST_CASTER_FRONT_SUMMON = 47;
-/** The summon places built: the totems' corners at the caster, the guardians' destination at the target, the cast's ground point or before the caster. */
-export const SUMMON_DEST_TARGETS: ReadonlySet<number> = new Set([...CASTER_DEST_TARGETS, DEST_TARGET_ENEMY, UNIT_DEST_AREA_ENTRY, DEST_CASTER_FRONT_SUMMON]);
+/** TARGET_DEST_CASTER 18 (SharedDefines.h): the caster's place (the Mirror Image's summons after SpellInfoCorrections l.1116–1121; guardians.ts). */
+export const DEST_CASTER_SUMMON = 18;
+/** The summon places built: the totems' corners at the caster, the guardians' destination at the target, the cast's ground point, before the caster or at him. */
+export const SUMMON_DEST_TARGETS: ReadonlySet<number> = new Set([...CASTER_DEST_TARGETS, DEST_TARGET_ENEMY, UNIT_DEST_AREA_ENTRY, DEST_CASTER_FRONT_SUMMON, DEST_CASTER_SUMMON]);
 
 /**
  * A built summon: SPELL_EFFECT_SUMMON 28 at a built place (SUMMON_DEST_TARGETS) with no TargetB, whose SummonProperties (EffectMiscValueB)

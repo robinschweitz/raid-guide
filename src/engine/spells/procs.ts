@@ -1107,6 +1107,16 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   51533, 58861, 58867,
   // Spirit Hunt's heal 58879 (HEAL at TARGET_UNIT_TARGET_ANY 25: always positive, SI l.3080–3086; no spell_custom_attr row).
   58879,
+  // Mirror Image 55342 and its images (mirrorImage.ts; Spell.dbc after SpellInfoCorrections and spell_custom_attr read 17 Dec 2026): 55342
+  // positive (MOD_TOTAL_THREAT, TRIGGER_SPELL and PERIODIC_DUMMY at TARGET_UNIT_CASTER 1: MOD_TOTAL_THREAT is none of the sign-dependent aura
+  // types, SI l.3120–3128); 58832 and the summons 58831, 58833, 58834 positive (at 1 and TARGET_DEST_CASTER 18; their rows 64 are
+  // SPELL_ATTR0_CU_DONT_BREAK_STEALTH only); Initialize Images 58836 positive (TARGET_UNIT_SRC_AREA_ENTRY 7 is no negative target, SI
+  // l.3274–3295: POSITIVE_AT_TARGET); the images' Frostbolt 59638 and Fire Blast 59637 negative (at TARGET_UNIT_TARGET_ENEMY 6).
+  55342, 58832, 58831, 58833, 58834, 58836, 59638, 59637,
+  // The Mage T10 4P bonus 70748's Quad Core 70747 (Spell.dbc read 17 Dec 2026, no spell_custom_attr row), reached once the kit holds Mirror
+  // Image (its spell_proc row: SpellFamilyMask1 0x200000, the cast phase): positive (MOD_DAMAGE_PERCENT_DONE 18 at TARGET_UNIT_CASTER 1, SI
+  // l.3120–3128: negative only below 0).
+  70747,
   59164, 48210, // Haunt at the enemy and its return heal.
   47855, // Drain Soul's channel on the enemy.
   47422, // Everlasting Affliction refreshes the caster's own Corruption on the enemy.
@@ -1451,7 +1461,9 @@ const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52
   // 17 Dec 2026 (POSITIVITY_CHECKED's note).
   35779, 34650,
   // Spirit Hunt's HEAL 58879 at TARGET_UNIT_TARGET_ANY 25 (always positive, SI l.3080–3086), 17 Dec 2026 (POSITIVITY_CHECKED's note).
-  58879]);
+  58879,
+  // Initialize Images 58836 (TargetB TARGET_UNIT_SRC_AREA_ENTRY 7, no negative target), 17 Dec 2026 (POSITIVITY_CHECKED's note).
+  58836]);
 /**
  * The ally targets _IsPositiveTarget lets through (SI l.3274–3295 lists only enemy targets as negative), of the kits: TARGET_UNIT_CASTER 1,
  * TARGET_DEST_CASTER 18, TARGET_UNIT_TARGET_ALLY 21, TARGET_DEST_DYNOBJ_ALLY 29, TARGET_UNIT_DEST_AREA_ALLY 31, TARGET_UNIT_DEST_AREA_PARTY 34,

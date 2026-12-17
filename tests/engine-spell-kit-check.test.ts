@@ -68,10 +68,12 @@ test("an aura whose proc flags the kit never raises is not a candidate: taken me
   enableCaster(mage(sheet));
 });
 
-test("an aura whose family mask no spell the kit casts meets is not a candidate (the T10 4P bonus 70748: Mirror Image only)", (t) => {
+// The T10 4P bonus 70748's entry with its Mirror Image mask (mask1 0x200000) moved to a mage family bit no spell of the kit has: the kit
+// holds Mirror Image 55342 since 17 Dec 2026 (the guardians), which meets the real mask.
+test("an aura whose family mask no spell the kit casts meets is not a candidate (the T10 4P bonus 70748's entry, another mage mask)", (t) => {
   const record = recordOf(ARCANE_CONCENTRATION)!;
   const effects = record.effects.map((e) => ({ ...e, aura: 223 }));
-  t.after(defineSpellForTest(MADE_UP, { ...record, effects }, { ...procOf(70748)!, procFlags: 0x10000 }));
+  t.after(defineSpellForTest(MADE_UP, { ...record, effects }, { ...procOf(70748)!, familyMask: [0, 0, 0x80000000], procFlags: 0x10000 }));
   const sheet = premade();
   enableCaster(mage({ ...sheet, auras: [...sheet.auras, MADE_UP] }));
 });

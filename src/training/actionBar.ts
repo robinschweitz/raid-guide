@@ -182,9 +182,9 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
     // Living Bomb's explosion (55362) is triggered, not a button. The full bar (17 Dec 2026, specs.ts KITS): the first six as before, then
     // the cooldowns and interrupts on keys (Combustion, Frostfire Bolt, Flamestrike, Counterspell, Ice Block, Remove Curse); the situational
     // rest clicked (Frost Nova, Cone of Cold, Arcane Explosion, Fire Ward, Frost Ward, Ice Lance, Frostbolt, Arcane Missiles,
-    // Arcane Blast; 17 Dec 2026, the crowd control stage: Polymorph 12826, clicked last). Its new auras, client spells (not serverOnlySpells): Combustion's stacks 28682, Frostfire Bolt's Permafrost 68391.
+    // Arcane Blast; 17 Dec 2026, the crowd control stage: Polymorph 12826; the guardians: Mirror Image 55342, clicked last). Its new auras, client spells (not serverOnlySpells): Combustion's stacks 28682, Frostfire Bolt's Permafrost 68391.
     spells: [42833, 55360, 42891, 42859, 42873, 12051, 11129, 47610, 42926, 2139, 45438, 475,
-      42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826],
+      42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826, 55342],
     auras: [48108, 22959, 12654, 12536, 70753, 43046, 28682, 68391],
   },
   "deathknight:tank": {

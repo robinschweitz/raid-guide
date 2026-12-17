@@ -1333,6 +1333,14 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[16166], (s) => classMask(s, 0, [0x00000003, 0x00001000, 0])],
   // SIC l.4519–4541, 4597–4601: Prayer of Fortitude, Gift of the Wild, Arcane Brilliance, Prayer of Spirit, Renewed Hope.
   [[21562, 21564, 25392, 48162, 21849, 21850, 26991, 48470, 69381, 23028, 27127, 43002, 27681, 32999, 48074, 63944], (s) => setAttrEx(s, 2, ATTR2_IGNORE_LINE_OF_SIGHT)],
+  // SIC l.1092–1096: the Mirror Image's Fire Blast 59637: SPELL_DAMAGE_CLASS_MAGIC (31707, 72898 are not exported).
+  [[59637], (s) => { if (s.cast) s.cast.dmgClass = 1; }],
+  // SIC l.1116–1121: the Mirror Image summons: effect 0 at TARGET_DEST_CASTER 18, RadiusEntry 0 (no radius).
+  [[58831, 58833, 58834, 65047], (s) => { const e = effectOf(s, 0); e.target = 18; e.radius = 0; }],
+  // SIC l.1123–1127: Initialize Images 58836: effect 1 (FORCE_DESELECT) at TARGET_UNIT_CASTER 1.
+  [[58836], (s) => { effectOf(s, 1).target = 1; }],
+  // SIC l.1142–1148: the Mirror Image's Frostbolt 59638: SPELL_DAMAGE_CLASS_MAGIC, SPELLFAMILY_MAGE 3, family flags 0x20, 0, 0.
+  [[59638], (s) => { if (s.cast) s.cast.dmgClass = 1; s.family = 3; s.familyFlags = [0x20, 0, 0]; }],
   // SIC l.4724–4732: the warrior stances' passives.
   [[2457, 2458, 7376], (s) => setAttrEx(s, 3, ATTR3_SUPPRESS_CASTER_PROCS)],
   // SIC l.4946–4970: Heart of the Crusader's effect 2: an APPLY_AURA DUMMY on TARGET_UNIT_TARGET_ENEMY 6 (SD l.1419],

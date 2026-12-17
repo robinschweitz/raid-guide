@@ -524,7 +524,19 @@ function applyAuraLinks(world: World, caster: Unit, target: Unit, spell: SpellIn
 function calculateAmounts(world: World, caster: Unit, target: Unit, spell: SpellInfo, held: Aura, at: number, rng: Rng, maxDuration: number, stacks: number,
   casterAuras: readonly AuraEffectView[], speed: number | undefined, ctx: CastContext | undefined, amounts: Record<number, number> | undefined): { amounts: Record<number, number>; timers: Periodic[] } {
   // Only the holder's effects (Aura.effects): the AuraEffects BuildEffectMaskForOwner keeps (SA l.242–282) are the ones created.
-  const periodic = spell.effects.filter((e) => e.effect === EFFECT.APPLY_AURA && PERIODIC_KINDS.has(e.aura) && inEffects(held, e));
+  // A script's DoEffectCalcPeriodic (AuraEffect::CalculatePeriodic SAE l.599–630) may make a periodic type not tick: null (Mirror Image
+  // 55342's effect 2, spell_mage_mirror_image; the guardians, 17 Dec 2026). Another amplitude on a held aura is not built.
+  const scriptPeriodic = (e: EffectData): boolean => {
+    for (const name of scriptNamesOf(spell.id)) {
+      const calc = auraScripts[name]?.calcPeriodic?.[e.i];
+      if (!calc) continue;
+      const every = calc(target);
+      if (every === null) return false;
+      throw new Error(`${name}: a DoEffectCalcPeriodic amplitude ${every} on a held aura of spell ${spell.id} is not built`);
+    }
+    return true;
+  };
+  const periodic = spell.effects.filter((e) => e.effect === EFFECT.APPLY_AURA && PERIODIC_KINDS.has(e.aura) && inEffects(held, e) && scriptPeriodic(e));
   const values: Record<number, number> = {};
   for (const e of spell.effects) if (AURA_EFFECTS.has(e.effect) && e.aura && inEffects(held, e)) values[e.i] = effectValue(caster, spell, e, rng, ctx, amounts?.[e.i]);
   // The crowd controls' amount (CalculateAmount SAE l.488–522; charmed runners Task 8 [Fable, 7 Dec 2026, Q2]): only for a spell with
