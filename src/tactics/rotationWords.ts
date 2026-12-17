@@ -60,6 +60,7 @@ export function condText(l: Labels, c: Check, spell: (id: number) => string): st
     case "anyDebuffUp": return t(c.arg ? w.anyDebuffUp : w.anyDebuffDown);
     case "anyDebuffRemainsBelow": return t(w.anyDebuffRemainsBelow);
     case "anyDebuffStacksBelow": return t(w.anyDebuffStacksBelow);
+    case "totemUp": return t(c.arg ? w.totemUp : w.totemDown);
   }
 }
 

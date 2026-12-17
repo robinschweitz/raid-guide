@@ -33,9 +33,9 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Protection Warrior (stand-in for a tank) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
-| Elemental Shaman (stand-in for Yegos) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems out | done (dummy) |
-| Restoration Shaman (stand-in for Khaonan) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged); totems out | done (dummy) |
-| Enhancement Shaman (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems, Fire Nova out | done (dummy) |
+| Elemental Shaman (stand-in for Yegos) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems (17 Dec 2026) | done (dummy) |
+| Restoration Shaman (stand-in for Khaonan) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged); totems and Mana Tide (17 Dec 2026) | done (dummy) |
+| Enhancement Shaman (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems and Fire Nova (17 Dec 2026) | done (dummy) |
 | Retribution Paladin (not in the raid) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Holy Paladin (not in the raid) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); reported, not judged | done (dummy) |
 | Shadow Priest (not in the raid) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); not passed | done (dummy) |
@@ -662,14 +662,14 @@ Missing:
   built (scripts/shaman.ts): Flame Shock's Lava Flows, Lightning Shield's charge damage, Elemental Focus, Lightning Overload, Clearcasting's
   Elemental Oath, the T10 2P (Elemental Mastery's cooldown) and 4P (Flame Shock longer, its ticks with it), the Thunderstorm glyph and the
   Totem of Wrath glyph's checks. Missing: **Thunderstorm** (its caster area beside an energize at the caster is not built: out of the kit);
-  **totems** (none on the bar; Totem of Wrath's glyph proc throws); Heroism and the heals are on her bar since 17 Dec 2026 (below);
+  totems (built 17 Dec 2026: see "The shaman's totems" below); Heroism and the heals are on her bar since 17 Dec 2026 (below);
   **Bloodlust, Fire Nova, Hex, Earth Shield** (other specs); **the shoulder visual 72958** (a cosmetic
   periodic trigger, skipped by runner.ts COSMETIC_PASSIVE_TRIGGERS); spell_jump_distance (not exported; no kit spell has a row checked);
   no bot rotation; no parity run.
 - **The Restoration Shaman, a manual starter** (11 Dec 2026; tests/training-shaman.test.ts; stand-in for Khaonan): Riptide, Chain Heal
   (its largest-deficit jumps and Riptide's × 1.25), Healing Wave, Lesser Healing Wave, Earth Shield, Nature's Swiftness, Tidal Force,
   Cleanse Spirit, Water Shield, Wind Shear. Ancestral Awakening 52759 is helpful (its target 56, read as harmful before 11 Dec 2026).
-  Missing: Mana Tide, totems, Healing Stream (Earthliving's weapon proc is built since 17 Dec 2026, below), no parity run; the browser
+  Missing (Mana Tide, the totems and Healing Stream built 17 Dec 2026: see below; Earthliving's weapon proc too): no parity run; the browser
   check of the stand-in for Khaonan is still owed.
 - **The Enhancement Shaman, a manual starter** (11 Dec 2026; tests/training-enhancement-shaman.test.ts; stand-in for a melee): auto attack,
   Stormstrike (its strikes 32175 and 32176; melee.ts weaponEffectDamage's shaman case), Lava Lash (spell_sha_lava_lash), Earth, Flame and Frost
@@ -685,7 +685,7 @@ Missing:
     against Rising Gods [Fable].
   - **The +25 % of every shaman weapon spell with Flametongue held** (SE l.3678–3680: AzerothCore's comment says Lava Lash, its code takes
     Stormstrike and Windfury Attack too; Lava Lash's own script adds its 25 % again) — built as AzerothCore; to check against Rising Gods [Fable].
-  - **Feral Spirit** (two wolves), **the totems**, **Fire Nova** — not in the kit (Heroism is, since 17 Dec 2026: below).
+  - **Feral Spirit** (two wolves) — not in the kit (Heroism is since 17 Dec 2026; the totems and Fire Nova: built 17 Dec 2026, below).
   - No bot rotation, no parity run, no boss fight played.
 - **A human in a class and role the raid does not hold** (shaman, and later warrior and other specs) — provisional [Fable, 11 Dec 2026]:
   raid.ts standInOf puts the character in the last member of that role (name, role, place kept; class and spec changed; in the lab from
@@ -717,8 +717,30 @@ Missing:
     Rockbiter Weapon** (no use in an ICC fight); **Earth Shield and Riptide on Elemental and Enhancement** (talents they lack); **casting an
     imbue at a weapon** (above).
 - **The shaman on the runner as a bot** (premades healer, melee, ranged; not in DEFAULT_RAID) — not modelled — no stage.
-- **Totems** — not modelled (a `notBuilt` event each) — raidBuffs.ts — NR S5a4; spec S5 "Missing".
-- **Bloodlust (Horde); Mana Tide** — not modelled — NR S5b "Gaps"; spec S5 §S5b.
+- **The shaman's totems** (17 Dec 2026; tests/engine-shaman-totems.test.ts) — built for a runner shaman. src/engine/summons.ts is the
+  generic temporary summon (Spell::EffectSummonType SE l.2448–2557 with SummonProperties' category, type and slot; TempSummon's timed
+  despawn TS l.66–90, its slot replacement TS l.229–244 and UnSummon TS l.292–330; the creature's name, reach and spells from
+  creature_template, tools/character-data.ts `summonCreatures`, `summonProperties`); src/engine/totems.ts the totem layer (Totem.cpp:
+  the owner's level, a passive totem casts its spells at itself, an active one is TotemAI's; its area auras are raid buff provisions
+  owned by the totem, so a real totem and an abstract buff are never both counted; the owner's death or absence unsummons it);
+  scripts/totems.ts Fire Nova (needs the fire totem: SPELL_FAILED_CUSTOM_ERROR_83, the shaman casts the burst at it), Totem of Wrath's
+  glyph (63283, the AfterCast and the proc), Mana Tide (16191 → 39610 → 39609; the totem's health 10 % of the owner's, SE l.2548–2549) and Healing Stream (58761 →
+  52042 with Restorative Totems and the glyph); the totems' spell power, hit and crit from the owner (U l.8216–8224, l.8544–8552,
+  l.8892–8980, l.9280–9370; O l.3614–3620). The rotation condition `totem` ("My totem": mod-playerbots' slot rule, ShamanTriggers.cpp
+  l.287–412: this totem within 30 yd, or Mana Tide in the water slot). Gaps:
+  - **The model shamans' totems** (a shaman that is no runner) — still `notBuilt` provisions; a runner's kit totems leave that list.
+  - **Not drawn** (no totem model or effect in the client view); no nameplate or target frame.
+  - **Not targetable, not damageable**: no unit targets a totem; a boss that took a totem on its threat list (Magma's or Searing's
+    damage) and swung at it would throw. Totem immunities (Totem::IsImmunedToSpellEffect TT l.182–217) are not built.
+  - **Totemic Recall, Call of the Elements 66842, Fire Elemental Totem 2894, Earthbind, Stoneclaw, Grounding, Tremor, Cleansing** — not in
+    the kits; Call of the Elements' action bar setup with it.
+  - **Searing Totem's attack** — TotemAI's victim and range rules (TotemAI.cpp l.63–127) without the owner's getAttackerForHelper
+    fallback; its 2.2 s cast is a wait then a triggered cast [I].
+  - **Mana Tide at a model member** — a member without runner state keeps no mana: it gets nothing [I].
+  - **MovePositionToFirstCollision** (S l.1769) for the place, and the totem's fall — not modelled (no walls near the casters) [I].
+  - **The other guardians** (Shadowfiend, Mirror Image, Force of Nature, Feral Spirit, Army of the Dead, Gargoyle, Raise Dead) — not
+    built; summons.ts throws for any SummonProperties kind but the totem slots (summonData.ts summonKindOf).
+- **Bloodlust (Horde); a model shaman's Mana Tide** (a runner's is built, 17 Dec 2026) — not modelled — NR S5b "Gaps"; spec S5 §S5b.
 - **Heroism's moment** (no playbook has a rule; no shaman in the default raid) — owner decision pending (recommended: wait
   for a shaman in a raid setup) — playbooks — NR S5b "Owner questions" 2.
 - **Whether Exhaustion survives death** — not checked (no result recorded) — heroism.ts — spec S5 §S5b.
@@ -747,6 +769,15 @@ to the logs.
   - **Elemental** — Chain Lightning: Rising Gods 3.83 a minute single target, the guide says Lightning Bolt (same open source question).
   - **Enhancement** — Fire Nova (Rising Gods 8.9 a minute) needs a fire totem: totems are not built; Earth Shock high as its stand-in;
     Lightning Shield low (recast only when gone); Chain Lightning on Maelstrom not in the rotation.
+    **17 Dec 2026, with the totems** (server/rotations/enhancement-shaman.json, Warcraft Tavern's totems and Fire Nova): Fire Nova 6.87
+    passes (band 2.76–12.75); Magma Totem 2.69 is high (Rising Gods 0.89, band 0.19–1.38: the guide keeps it up at all times, 21 s each;
+    the players also drop it with Call of the Elements, 0.55, not built); Earth Shock 6.87 still high (band 0.94–4.14); the 300 s totems
+    (Strength of Earth, Healing Stream, Windfury) once a fight, which the players place with Call of the Elements (no row of their own).
+  - **Elemental, 17 Dec 2026, with the totems** (wowtbc.gg: Totem of Wrath, Mana Spring, Wrath of Air, each once a fight): Elemental
+    Mastery 0.69 now just under its band (0.70–1.33); Flame Shock 1.68 and Chain Lightning as before.
+  - **Restoration, 17 Dec 2026, with the totems** (wowtbc.gg: Stoneskin, Healing Stream, Wrath of Air, Flametongue; Mana Tide below 40 %
+    mana, mod-playerbots' medium mana): reported, not judged; seed 1 casts Mana Tide once at 150 s and recasts Stoneskin once after
+    walking more than 30 yd from it at the pull.
   - **Holy Paladin** (reported) — Holy Light 18 a minute against 38 (the bot heals below 85 % only, mod-playerbots' AlmostFullHealth);
     no judgement at all (a healer at range; Judgement is 10 yards); Beacon and Sacred Shield recast about twice as often (the main tank
     changes on Saurfang). Cleanse is out (a cure entry takes one dispel effect).
@@ -812,8 +843,8 @@ to the logs.
   6.6 (Rising Gods 4.9), Healing Wave 2.1 (4.4), Earth Shield 2.7 (1.3), Lesser Healing Wave 14.0 (0.0), **Chain Heal 0** (19.4). The
   guide: Chain Heal "whenever multiple people are injured, as long as it hits the maximum amount of targets": 4 with the premade's
   Glyph of Chain Heal; injured is mod-playerbots' 85 %. Checked on our side (Saurfang 10N RG, seed 1, 200 s): never 4 members at or
-  below 85 %, 3 for 16 s; the likely cause was ours, the Blood Beasts' weak hits (calibrated 17 Dec 2026: recheck). Left out: totems, Mana
-  Tide, Cleanse Spirit (a cure entry takes one dispel effect), Wind Shear (the playbook's interrupts).
+  below 85 %, 3 for 16 s; the likely cause was ours, the Blood Beasts' weak hits (calibrated 17 Dec 2026: recheck). Totems and Mana Tide in since
+  17 Dec 2026 (see "Restoration, 17 Dec 2026" above). Left out: Cleanse Spirit (a cure entry takes one dispel effect), Wind Shear (the playbook's interrupts).
 - **Not in the kits:** Force of Nature (waits for the shared summon module; see Balance Druid). Horn of Winter, Killing Spree and
   Tricks of the Trade are in the kits and the rotations since 17 Dec 2026.
 - **Charm tables for every spec** (17 Dec 2026; a charmed hunter and a charmed Balance Druid had none, Deathwhisper 10H's Dominate
@@ -857,7 +888,7 @@ to the logs.
   runs the branch 359, 360, 344 ms and 306102d 594, 626, 625; over 40 runs the branch 281, 344, 312 and 306102d 499, 561, 547. They
   did not agree within 3 %, so no figure was written then.
 - **Still open:** Holy Wrath at a stun-immune boss (its missile path is not built), Cleanse with three dispel effects as one cure entry,
-  fear at a pet, a pet's bounding radius, charmer faction reactions across factions, Fire Nova and every totem.
+  fear at a pet, a pet's bounding radius, charmer faction reactions across factions (Fire Nova and the totems: built 17 Dec 2026, see Shaman).
 
 ## Shared systems
 

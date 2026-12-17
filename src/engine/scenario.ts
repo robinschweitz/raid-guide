@@ -30,6 +30,9 @@ import { sheetMemo } from "./character/sheet.ts";
 import { receivedInput } from "./character/received.ts";
 import { lookFor } from "../training/Looks.ts";
 import { petAI } from "./petAI.ts";
+// The temporary summons (summons.ts) and their totem layer (totems.ts registers it at import), 17 Dec 2026.
+import { summons } from "./summons.ts";
+import "./totems.ts";
 
 /** A run's start: "pull" (the engine's) or one of the boss module's starts. */
 export type Start = string;
@@ -91,14 +94,15 @@ const starter: System = (world) => {
  * spell runner (S1, src/engine/spells/runner.ts) comes before expireAuras, so a DoT's last tick lands
  * before its aura ends; its decider is casters.ts casterDecider, for the bots buildScenario enables. The raid's buffs (raidBuffs.ts,
  * S5a3) map after the runner, as an aura's UpdateTargetMap runs in its owner's update. The pets' AI (petAI.ts, S8a2 Task 6) after the
- * runner: an owner's cast sends his pet at once (OwnerAttacked); without pets it does nothing. The combo trainer's coach (coach.ts, T1)
+ * runner: an owner's cast sends his pet at once (OwnerAttacked); without pets it does nothing. The summons' timers and the totems' updates
+ * (summons.ts, 17 Dec 2026) after the pets and before the raid's buffs, so that a totem gone this step leaves the next map. The combo trainer's coach (coach.ts, T1)
  * last: it reads the world as the step leaves it, the world the HUD draws.
  * The runner's advise (advice.ts clientCastAdvice, T2) puts the combo trainer's advice into the stream with each client cast.
  * `coach: false` (tests only) leaves out the coach and the advise: the run is the same (purity).
  */
 export const systemsFor = (module: BossModule, opts: { coach?: boolean } = {}): readonly System[] => {
   const coached = opts.coach !== false;
-  return [starter, director, threatUpdates, ...module.systems.ai, bots, spellRunner(casterDecider, casterOffGcdDecider, coached ? clientCastAdvice : undefined), petAI, raidBuffs, ...module.systems.effects, expireAuras, movementWith(module.room.ground), ...(coached ? [coach] : [])];
+  return [starter, director, threatUpdates, ...module.systems.ai, bots, spellRunner(casterDecider, casterOffGcdDecider, coached ? clientCastAdvice : undefined), petAI, summons, raidBuffs, ...module.systems.effects, expireAuras, movementWith(module.room.ground), ...(coached ? [coach] : [])];
 };
 
 export function buildScenario(options: ScenarioOptions): { world: World; systems: readonly System[] } {

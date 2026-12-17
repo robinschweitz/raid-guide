@@ -8,6 +8,7 @@ import { next, type Rng } from "../rng.ts";
 import { ATTR, DMG_CLASS, hasAttr, recordOf, type SpellInfo } from "./data.ts";
 import { avoidanceSheet } from "./avoidance.ts";
 import { applyModF, auraEffectsOf, auraSum, AURA, heldSum, isAffected, OP, registerApplied, type CastContext } from "./mods.ts";
+import { registeredOwner } from "../petOwners.ts";
 
 const f = Math.fround;
 
@@ -32,7 +33,9 @@ export function missChance(caster: Unit, victim: Unit, spell: SpellInfo, ctx?: C
   modHit += auraSum(victim, AURA.MOD_ATTACKER_SPELL_HIT_CHANCE, (e) => (e.misc & spell.school) !== 0);
   // m_modSpellHitChance: the sheet's spellHit already holds the passive MOD_SPELL_HIT_CHANCE auras and the
   // rating; the auras held in the fight come on top.
-  const spellHit = (caster.sheet?.spellHit ?? 0) + heldSum(caster, AURA.MOD_SPELL_HIT_CHANCE);
+  // A totem caster (totems.ts, 17 Dec 2026) adds its owner's m_modSpellHitChance instead (O l.3614–3620).
+  const hitter = caster.kind === "totem" ? registeredOwner(caster) : caster;
+  const spellHit = (hitter.sheet?.spellHit ?? 0) + heldSum(hitter, AURA.MOD_SPELL_HIT_CHANCE);
   const hit = Math.min(10000, Math.max(100, modHit * 100 + Math.trunc(spellHit * 100)));
   return 10000 - hit;
 }
@@ -135,6 +138,7 @@ export function checkCritBuilt(spell: SpellInfo): void {
  * register in the cast (U l.8918–8930).
  */
 export function critDoneChance(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
+  if (caster.kind === "totem") return totemCritDoneChance(caster, spell, ctx);
   // A unit without a spell mod owner cannot crit (U l.8895); a player's pet will get its owner's sheet later.
   if (!caster.sheet) return -100;
   checkCritBuilt(spell);
@@ -162,6 +166,21 @@ export function critDoneChance(caster: Unit, spell: SpellInfo, ctx?: CastContext
   if (ctx) for (const e of auraEffectsOf(caster))
     if (e.aura === AURA.MOD_SPELL_CRIT_CHANCE || (e.aura === AURA.MOD_SPELL_CRIT_CHANCE_SCHOOL && (e.misc & spell.school) !== 0)) registerApplied(ctx, e.key);
   return applyModF(caster, spell, OP.CRITICAL_CHANCE, chance, ctx);
+}
+
+/**
+ * A totem's done crit chance (totems.ts, 17 Dec 2026): a creature with a spell mod owner (its owner player, GetSpellModOwner U
+ * l.12636–12650), so it can crit (U l.8895–8896). A magic spell of a school other than physical: m_baseSpellCritChance 5 (U l.418, l.8931–8935)
+ * plus its own MOD_SPELL_CRIT_CHANCE_SCHOOL; physical 0 (l.8910–8911); then the owner's CRITICAL_CHANCE spell mods (l.8974–8976, applyModF
+ * reads the owner's for a totem, mods.ts). A spell that is not of the magic class is not built (no totem spell of the kits has one).
+ */
+function totemCritDoneChance(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
+  if (hasAttr(spell, ATTR.CANT_CRIT)) return 0;
+  if (spell.cast.dmgClass === DMG_CLASS.NONE) return 0;
+  if (spell.cast.dmgClass !== DMG_CLASS.MAGIC) throw new Error(`spell ${spell.id}: a totem's crit of damage class ${spell.cast.dmgClass} is not built`);
+  let chance = spell.school & 1 ? 0 : f(5 + heldSum(caster, AURA.MOD_SPELL_CRIT_CHANCE_SCHOOL, (e) => (e.misc & spell.school) !== 0));
+  chance = applyModF(caster, spell, OP.CRITICAL_CHANCE, chance, ctx);
+  return chance;
 }
 
 /** roll_chance_f: rand_chance() < chance, rand_chance in [0, 100) (S l.8760). */

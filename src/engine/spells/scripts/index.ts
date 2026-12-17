@@ -9,6 +9,7 @@ import "./deathknight.ts";
 import "./druid.ts";
 import "./warlock.ts";
 import "./shaman.ts";
+import "./totems.ts";
 import "./warrior.ts";
 import "./generic.ts";
 import "./items.ts";

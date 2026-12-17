@@ -1,16 +1,25 @@
 {
   "spec": "shaman:melee",
-  "source": {
-    "site": "Wowhead",
-    "title": "Enhancement Shaman DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
-    "url": "https://www.wowhead.com/wotlk/guide/classes/shaman/enhancement/dps-rotation-cooldowns-abilities-pve",
-    "read": "2026-12-13",
-    "author": "Woah",
-    "updated": "2023-05-23"
-  },
+  "source": [
+    {
+      "site": "Wowhead",
+      "title": "Enhancement Shaman DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+      "url": "https://www.wowhead.com/wotlk/guide/classes/shaman/enhancement/dps-rotation-cooldowns-abilities-pve",
+      "read": "2026-12-13",
+      "author": "Woah",
+      "updated": "2023-05-23"
+    },
+    {
+      "site": "Warcraft Tavern",
+      "title": "Enhancement Shaman DPS Rotation, Cooldowns & Abilities - WotLK Classic",
+      "url": "https://www.warcrafttavern.com/wotlk/guides/pve-enhancement-shaman-rotation-cooldowns-abilities/",
+      "read": "2026-12-17",
+      "author": "Venesh"
+    }
+  ],
   "notes": {
-    "enGB": "The guide's single-target priority: {spell:49238} at five Maelstrom Weapon stacks, {spell:17364} on cooldown, {spell:30823} on cooldown, {spell:49233} kept up, {spell:49281} kept on, {spell:49231} with {spell:49233} up, {spell:60103} last. Left out: {spell:2894}, {spell:51533}, the totems and {spell:61657} (not built), and casting at three or four stacks between swings.",
-    "deDE": "Die Einzelziel-Priorität des Leitfadens: {spell:49238} bei fünf Stapeln Waffe des Mahlstroms, {spell:17364} bei Abklingzeit, {spell:30823} bei Abklingzeit, {spell:49233} aufrecht, {spell:49281} aktiv, {spell:49231} bei aktivem {spell:49233}, {spell:60103} zuletzt. Weggelassen: {spell:2894}, {spell:51533}, die Totems und {spell:61657} (nicht gebaut) sowie das Wirken mit drei oder vier Stapeln zwischen den Schlägen."
+    "enGB": "The guide's single-target priority: {spell:49238} at five Maelstrom Weapon stacks, {spell:17364} on cooldown, {spell:30823} on cooldown, {spell:49233} kept up, {spell:49281} kept on, {spell:49231} with {spell:49233} up, {spell:60103} last. The totems and {spell:61657} are Warcraft Tavern's (Wowhead's body could not be read): the totems placed after {spell:49233} ({spell:58643}, {spell:58734} at all times, {spell:58757}, {spell:8512}), {spell:61657} on cooldown after {spell:49231}. Left out: {spell:2894}, {spell:51533} (not built), {spell:66842} (each totem is placed on its own), and casting at three or four stacks between swings.",
+    "deDE": "Die Einzelziel-Priorität des Leitfadens: {spell:49238} bei fünf Stapeln Waffe des Mahlstroms, {spell:17364} bei Abklingzeit, {spell:30823} bei Abklingzeit, {spell:49233} aufrecht, {spell:49281} aktiv, {spell:49231} bei aktivem {spell:49233}, {spell:60103} zuletzt. Die Totems und {spell:61657} sind die von Warcraft Tavern (den Text von Wowhead konnten wir nicht lesen): die Totems nach {spell:49233} ({spell:58643}, {spell:58734} jederzeit, {spell:58757}, {spell:8512}), {spell:61657} bei Abklingzeit nach {spell:49231}. Weggelassen: {spell:2894}, {spell:51533} (nicht gebaut), {spell:66842} (jedes Totem wird einzeln gestellt) sowie das Wirken mit drei oder vier Stapeln zwischen den Schlägen."
   },
   "entries": [
     {
@@ -63,6 +72,66 @@
       }
     },
     {
+      "id": "strength-of-earth-totem",
+      "cast": "strengthOfEarthTotem",
+      "target": "self",
+      "when": [
+        {
+          "totem": "strengthOfEarthTotem",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "Warcraft Tavern: the totems after {spell:49233}; {spell:58643}. mod-playerbots recasts a totem when its slot is empty, holds another totem or stands more than 30 yd away (ShamanTriggers.cpp l.287–412).",
+        "deDE": "Warcraft Tavern: die Totems nach {spell:49233}; {spell:58643}. mod-playerbots stellt ein Totem neu, wenn sein Platz leer ist, ein anderes Totem hält oder weiter als 30 m entfernt steht (ShamanTriggers.cpp Z. 287–412)."
+      }
+    },
+    {
+      "id": "magma-totem",
+      "cast": "magmaTotem",
+      "target": "self",
+      "when": [
+        {
+          "totem": "magmaTotem",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "Warcraft Tavern: {spell:58734} at all times (it lasts 21 s).",
+        "deDE": "Warcraft Tavern: {spell:58734} jederzeit (es hält 21 s)."
+      }
+    },
+    {
+      "id": "healing-stream-totem",
+      "cast": "healingStreamTotem",
+      "target": "self",
+      "when": [
+        {
+          "totem": "healingStreamTotem",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "Warcraft Tavern: {spell:58757}.",
+        "deDE": "Warcraft Tavern: {spell:58757}."
+      }
+    },
+    {
+      "id": "windfury-totem",
+      "cast": "windfuryTotem",
+      "target": "self",
+      "when": [
+        {
+          "totem": "windfuryTotem",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "Warcraft Tavern: {spell:8512}.",
+        "deDE": "Warcraft Tavern: {spell:8512}."
+      }
+    },
+    {
       "id": "lightning-shield",
       "cast": "lightningShield",
       "target": "self",
@@ -90,6 +159,20 @@
       "notes": {
         "enGB": "{spell:49231} with {spell:49233} already up.",
         "deDE": "{spell:49231}, wenn {spell:49233} schon läuft."
+      }
+    },
+    {
+      "id": "fire-nova",
+      "cast": "fireNova",
+      "when": [
+        {
+          "totem": "magmaTotem",
+          "up": true
+        }
+      ],
+      "notes": {
+        "enGB": "Warcraft Tavern: {spell:61657} on cooldown, after {spell:49231}. It bursts from my fire totem (spell_sha_fire_nova, SHA l.755–806): only while {spell:58734} stands.",
+        "deDE": "Warcraft Tavern: {spell:61657} bei Abklingzeit, nach {spell:49231}. Sie geht von meinem Feuertotem aus (spell_sha_fire_nova): nur, solange {spell:58734} steht."
       }
     },
     {

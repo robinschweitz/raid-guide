@@ -23,6 +23,7 @@ import { attackSpeedOf, getAttackTime } from "./swing.ts";
 import { heldForm } from "./stealth.ts";
 import { removeAuraEntry } from "../combat.ts";
 import { handlerApplied, type GroupedEffect } from "./stacking.ts";
+import { registeredOwner } from "../petOwners.ts";
 
 const f = Math.fround;
 
@@ -337,6 +338,9 @@ export function spellPowerShare(caster: Unit, spell: SpellInfo, index: number, k
  */
 export function damageDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, index: number, value: number, kind: "direct" | "dot", stack = 1, ctx?: CastContext): number {
   if (hasAttr(spell, ATTR.IGNORE_CASTER_MODIFIERS)) return value;
+  // A totem's damage takes its owner's bonus (totems.ts, 17 Dec 2026): SpellDamageBonusDone returns the owner's (U l.8544–8552), whose
+  // SpellPctDamageModsDone is the owner's too (l.8216–8224).
+  if (caster.kind === "totem") return damageDone(world, registeredOwner(caster), victim, spell, index, value, kind, stack, ctx);
   const row = bonusOf(spell.id);
   // spell_bonus_data's attack-power coefficients (U l.8654–8680): int32(coefficient × stack × ApCoeffMod × (the victim's
   // MELEE_ATTACK_POWER_ATTACKER_BONUS + the total attack power)), for the main hand (a ranged spell is not built).

@@ -64,6 +64,7 @@ import { FORM_RECASTS, STANCE_SPELLS } from "../character/specs.ts";
 /** A spell whose aura is the caster's sheet: a spec form cast back after a charm (FORM_RECASTS), a stance cast in the fight (STANCE_SPELLS, stance.ts). */
 const isSheetStance = (id: number): boolean => FORM_RECASTS.has(id) || STANCE_SPELLS.has(id);
 import { ownerAttacked } from "../petAI.ts";
+import { isBuiltSummon, summonHooks } from "./summonData.ts";
 
 const f = Math.fround;
 
@@ -463,6 +464,8 @@ export function checkEffects(spell: SpellInfo): void {
     if (isCasterObject(e) && e.target === DEST_CASTER_FRONT) { checkEffects(spellInfo(checkTrap(spell, e))); continue; }
     // Stealth's MOD_SHAPESHIFT of FORM_STEALTH 30 held in the fight (17 Dec 2026): the form CheckCast reads (stealth.ts heldForm, castable.ts).
     if (e.effect === EFFECT.APPLY_AURA && e.aura === MOD_SHAPESHIFT && e.misc === FORM_STEALTH) continue;
+    // A built summon (summonData.ts; Spell::EffectSummonType SE l.2448–2557, the totems first): summons.ts at HANDLE_HIT (landAll).
+    if (isBuiltSummon(e)) continue;
     // PERIODIC_DUMMY 226 held in the fight: its script's OnEffectPeriodic is the tick (HandlePeriodicDummyAuraTick's spell cases, SAE l.5933 on,
     // have none of the kit's).
     if (e.effect === EFFECT.APPLY_AURA && e.aura === PERIODIC_DUMMY && scriptNamesOf(spell.id).some((name) => auraScripts[name]?.effectPeriodic?.[e.i])) continue;
@@ -505,7 +508,7 @@ const unitTargetOf = (spell: SpellInfo, e: EffectData): number => (casterAreaAur
  * SelectEffectTypeImplicitTargets adds nobody (S l.2076–2078) and it takes no part in the targets (S8a1 Task 4: Steady Shot's effect 1, the
  * dazed bonus EffectSchoolDMG reads, SE l.611–612).
  */
-const hasNoTarget = (e: EffectData): boolean => (e.effect === EFFECT.DUMMY && e.target === 0 && e.targetB === 0) || isCasterObject(e);
+const hasNoTarget = (e: EffectData): boolean => (e.effect === EFFECT.DUMMY && e.target === 0 && e.targetB === 0) || isCasterObject(e) || isBuiltSummon(e);
 /**
  * SPELL_EFFECT_SUMMON_OBJECT_SLOT1–4 (104–107) at TARGET_DEST_CASTER 18: a HANDLE_HIT effect at the caster's place (Spell::EffectSummonObject
  * SE l.4787–4861; summonObject), no unit of its own. A GAMEOBJECT_TYPE_GENERIC object only (the warlock's Demonic Circle 191083); a trap is
@@ -678,8 +681,16 @@ export const isDestAndCaster = (spell: SpellInfo): boolean => spell.effects.ever
  * 16's reference is DEST (SI l.220–273): SelectImplicitAreaTargets centres it on the explicit destination (S l.1373–1381, m_targets.GetDstPos),
  * the referer the caster (l.1346–1350), no leeway for 16 (l.1396–1404).
  */
-export const isDestArea = (spell: SpellInfo): boolean => spell.effects.every((e) => e.targetB === 0 && (DEST_TARGETS.has(e.target) || e.target === 16))
-  && spell.effects.some((e) => DEST_TARGETS.has(e.target)) && spell.effects.some((e) => e.target === 16);
+export const isDestArea = (spell: SpellInfo): boolean => isDestAreaEnemyOnly(spell) || (spell.effects.every((e) => e.targetB === 0 && (DEST_TARGETS.has(e.target) || e.target === 16))
+  && spell.effects.some((e) => DEST_TARGETS.has(e.target)) && spell.effects.some((e) => e.target === 16));
+/**
+ * Every effect TARGET_DEST_DEST 87 with TARGET_UNIT_DEST_AREA_ENEMY 16 as TargetB (the totems, 17 Dec 2026: Fire Nova's 61654, which the
+ * shaman casts at his fire totem, spell_sha_fire_nova SHA l.791–799): TargetA keeps the explicit destination (SelectImplicitDestDestTargets
+ * S l.1791–1840), TargetB the enemies around it (SelectImplicitAreaTargets S l.1341–1386), as Flamestrike's 16.
+ */
+const isDestAreaEnemyOnly = (spell: SpellInfo): boolean => spell.effects.length > 0 && spell.effects.every((e) => e.target === 87 && e.targetB === 16);
+/** An effect at the destination area's enemies: TargetA 16, or 87 with 16 (isDestArea). */
+const atDestAreaEnemy = (e: EffectData): boolean => e.target === 16 || (e.target === 87 && e.targetB === 16);
 /**
  * Every effect TARGET_UNIT_TARGET_ALLY 21 with TARGET_UNIT_LASTTARGET_AREA_PARTY 37 (Prayer of Healing 48072, Spell.dbc read 6 Dec 2026; S7a1
  * Task 7): the explicit target (TargetA), then the party of the last target added for the effect around it (TargetB: reference LAST,
@@ -775,8 +786,8 @@ export function effectTargets(world: World, caster: Unit, explicit: Unit | null,
     const pets = pet ? [pet] : [];
     return kind === "pet" ? pets : [caster, ...pets];
   }
-  // A destination's effects take no unit (their work is HANDLE_HIT's at the destination, landAll).
-  if (kind === "dest") return [];
+  // A destination's effects take no unit (their work is HANDLE_HIT's at the destination, landAll); a totem summon's neither.
+  if (kind === "dest" || kind === "summon") return [];
   if (kind === "destAndCaster") return [caster];
   if (kind === "cone") return limitTargets(world, caster, spell, coneTargets(world, caster, spell, ctx));
   if (kind === "destArea") {
@@ -784,7 +795,7 @@ export function effectTargets(world: World, caster: Unit, explicit: Unit | null,
     // enemyAreaAtChannel; the radius the area effect's with SPELLMOD_RADIUS (SI l.554–571).
     const dest = ctx?.dest;
     if (!dest) throw new Error(`spell ${spell.id}: TARGET_UNIT_DEST_AREA_ENEMY without the cast's destination (castable.ts planCast)`);
-    const radius = applyModF(caster, spell, OP.RADIUS, spell.effects.find((e) => e.target === 16)!.radius, ctx);
+    const radius = applyModF(caster, spell, OP.RADIUS, spell.effects.find(atDestAreaEnemy)!.radius, ctx);
     return limitTargets(world, caster, spell, areaAroundPoint(world, caster, dest, radius).filter((u) => checkTargetCreatureType(world, spell, u)));
   }
   if (kind === "enemyAreaAtChannel") {
@@ -915,7 +926,7 @@ export function selectTargets(world: World, caster: Unit, explicit: Unit | null,
   }
   if (kind === "destArea") {
     // The area's units take the effects at TARGET_UNIT_DEST_AREA_ENEMY only (AddUnitTarget's mask, S l.2395–2459); the destination's take none.
-    const area = spell.effects.reduce((m, e) => (e.target === 16 ? m | (1 << e.i) : m), 0);
+    const area = spell.effects.reduce((m, e) => (atDestAreaEnemy(e) ? m | (1 << e.i) : m), 0);
     const units = effectTargets(world, caster, explicit, spell, ctx);
     return { units, masks: units.map((u) => area & ~immuneBits(u)) };
   }
@@ -1207,7 +1218,7 @@ const DEST_TARGETS: ReadonlySet<number> = new Set([28, 87]);
 const SPLIT_PAIRS: ReadonlySet<string> = new Set(["6/0", "25/0", "47/0", "53/16", "21/0", "1/0", "57/0"]);
 
 /** The kind of targets effectTargets (selectTargets for "split") selects for the spell; the kinds and areas it does not build are an error. */
-export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "master" | "pet" | "casterAndPet" | "casterAndArea" | "explicit" | "chain" | "area" | "casterArea" | "allyArea" | "allyCasterArea" | "partyAreaAtChannel" | "partyAreaAtTarget" | "enemyAreaAtChannel" | "dest" | "destAndCaster" | "destArea" | "cone" | "split" {
+export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "master" | "pet" | "casterAndPet" | "casterAndArea" | "explicit" | "chain" | "area" | "casterArea" | "allyArea" | "allyCasterArea" | "partyAreaAtChannel" | "partyAreaAtTarget" | "enemyAreaAtChannel" | "dest" | "destAndCaster" | "destArea" | "cone" | "split" | "summon" {
   // Every effect TARGET_UNIT_CASTER 1 with TARGET_UNIT_MASTER 27 (Culling the Herd's 70893, S8a2 Task 7): TargetA adds the caster, TargetB
   // its GetCharmerOrOwnerUnit (SelectImplicitCasterObjectTargets S l.1854–1905: l.1865–1867, checked by AddUnitTarget's CheckTarget). Every
   // effect at TARGET_UNIT_MASTER alone (Invigoration's 53412): the master only.
@@ -1227,6 +1238,8 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
     if (new Set(spell.effects.filter(isCasterAreaDummy).map((e) => e.radius)).size !== 1) throw new Error(`spell ${spell.id}: area effects with different radii (S l.995–1007) are not built`);
     return "casterAndArea";
   }
+  // Every effect a built summon (summonData.ts): its destination at the caster takes no unit (SelectImplicitCasterDestTargets S l.1738–1775).
+  if (spell.effects.length > 0 && spell.effects.every(isBuiltSummon)) return "summon";
   if (isPartyAreaAtTarget(spell)) {
     if (spell.effects.some((e) => (e.chain ?? 0) > 1)) throw new Error(`spell ${spell.id}: a chain from an area target (S l.1929–1952) is not built`);
     if (new Set(spell.effects.map((e) => e.radius)).size !== 1) throw new Error(`spell ${spell.id}: area effects with different radii (S l.995–1007) are not built`);
@@ -1256,7 +1269,7 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
   if (spell.effects.some((e) => CONE_TARGETS.has(e.target) || CONE_TARGETS.has(e.targetB))) throw new Error(`spell ${spell.id}: a cone other than TARGET_UNIT_CONE_ENEMY_104 on every effect is not built`);
   if (isDestArea(spell) || (spell.effects.length > 0 && spell.effects.every(e => e.target === 16 && !e.targetB))) {
     if (spell.effects.some((e) => (e.chain ?? 0) > 1)) throw new Error(`spell ${spell.id}: a chain from an area target (S l.1929–1952) is not built`);
-    if (new Set(spell.effects.filter((e) => e.target === 16).map((e) => e.radius)).size !== 1) throw new Error(`spell ${spell.id}: area effects with different radii (S l.995–1007) are not built`);
+    if (new Set(spell.effects.filter(atDestAreaEnemy).map((e) => e.radius)).size !== 1) throw new Error(`spell ${spell.id}: area effects with different radii (S l.995–1007) are not built`);
     return "destArea";
   }
   // TARGET_DEST_CHANNEL_TARGET 76 with TARGET_UNIT_DEST_AREA_ENEMY 16 (Volley's tick 58433): the enemies around the channel's destination.
@@ -1811,6 +1824,11 @@ function landAll(world: World, caster: Unit, state: CasterState, spell: SpellInf
   }
   // The HANDLE_HIT summons in effect order (HandleEffects of each effect, S l.4398–4400): the object at the caster's place.
   for (const e of spell.effects) if (isCasterObject(e)) summonObject(world, caster, spell, e, at);
+  // The creature summons likewise (Spell::EffectSummonType at HANDLE_HIT, SE l.2448–2451; summons.ts).
+  for (const e of spell.effects) if (isBuiltSummon(e)) {
+    if (!summonHooks.summon) throw new Error(`spell ${spell.id}: a summon without summons.ts (its hook)`);
+    summonHooks.summon(world, caster, spell, e, at);
+  }
   // The scripts' OnEffectHit at HANDLE_HIT in effect order (SpellScript.effectHit).
   for (const e of spell.effects) {
     if (!anyScript(spell, (s) => s.effectHit?.[e.i])) continue;
@@ -3188,7 +3206,8 @@ function checkCastTarget(world: World, caster: Unit, unit: Unit | null, spell: S
     const by = ctx.originalCaster !== undefined ? world.units[ctx.originalCaster]! : caster;
     // A player's pet reacts as its owner (GetReactionTo through GetCharmerOrOwnerOrSelf and GetAffectingPlayer, U l.6894–7012, l.7541–7550):
     // isEnemyOf and isValidAssistTarget read a pet as a raid unit (the Felhunter's Spell Lock silence 24259).
-    if (by.kind !== "player" && !(by.kind === "pet" && controlledByPlayer(world, by))) throw new Error(`spell ${spell.id}: IsValidAttackTarget or IsValidAssistTarget for a creature caster is not built`);
+    // A shaman's totem likewise (friendly.ts: its owner's reactions; totems.ts).
+    if (by.kind !== "player" && by.kind !== "totem" && !(by.kind === "pet" && controlledByPlayer(world, by))) throw new Error(`spell ${spell.id}: IsValidAttackTarget or IsValidAssistTarget for a creature caster is not built`);
     // SI l.1884–1900: an enemy for an enemy spell, else an assist target for an ally spell, or for a raid spell one in the (original)
     // caster's raid (IsInRaidWith, l.1891; S7a2 Task 2). isEnemyOf: a charmed player is an enemy (charmed runners Task 5).
     const ok = (enemy && isEnemyOf(world, by, unit)) || ((ally || (raid && isInRaidWith(by, unit))) && isValidAssistTarget(world, by, unit));

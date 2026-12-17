@@ -1,16 +1,24 @@
 {
   "spec": "shaman:healer",
-  "source": {
-    "site": "Wowhead",
-    "title": "Restoration Shaman Healer Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
-    "url": "https://www.wowhead.com/wotlk/guide/classes/shaman/restoration/healer-rotation-cooldowns-abilities-pve",
-    "read": "2026-12-17",
-    "author": "Woah",
-    "updated": "2022-08-18"
-  },
+  "source": [
+    {
+      "site": "Wowhead",
+      "title": "Restoration Shaman Healer Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+      "url": "https://www.wowhead.com/wotlk/guide/classes/shaman/restoration/healer-rotation-cooldowns-abilities-pve",
+      "read": "2026-12-17",
+      "author": "Woah",
+      "updated": "2022-08-18"
+    },
+    {
+      "site": "wowtbc.gg",
+      "title": "Restoration Shaman Rotation & Talent Build - Wrath Classic (WOTLK)",
+      "url": "https://wowtbc.gg/wotlk/class-guides/restoration-shaman/",
+      "read": "2026-12-17"
+    }
+  ],
   "notes": {
-    "enGB": "The guide has no rotation for healers: {spell:57960} always on, {spell:49284} on the tank, {spell:61301} whenever possible, {spell:55459} for several injured, {spell:49273} for heavy damage, {spell:49276} to top off or stabilise, {spell:55198} with {spell:55459}, {spell:16188} for an emergency. The thresholds and order are mod-playerbots' (RestoShamanStrategy.cpp l.21–54). Left out: totems and {spell:16190} (not built), {spell:51886} (a cure entry takes one dispel effect, Cleanse Spirit has three: rotation.ts), {spell:57994} (the playbook's interrupts), mana saving.",
-    "deDE": "Der Leitfaden kennt keine Heilerrotation: {spell:57960} immer an, {spell:49284} auf dem Tank, {spell:61301}, wann immer möglich, {spell:55459} für mehrere Verletzte, {spell:49273} bei hohem Schaden, {spell:49276} zum Auffüllen oder Stabilisieren, {spell:55198} mit {spell:55459}, {spell:16188} im Notfall. Schwellen und Reihenfolge sind die von mod-playerbots (RestoShamanStrategy.cpp Z. 21–54). Weggelassen: Totems und {spell:16190} (nicht gebaut), {spell:51886} (ein Reinigungseintrag nimmt einen Bannungseffekt, Geist reinigen hat drei: rotation.ts), {spell:57994} (die Unterbrechungen des Playbooks), Manasparen."
+    "enGB": "The guide has no rotation for healers: {spell:57960} always on, {spell:49284} on the tank, {spell:61301} whenever possible, {spell:55459} for several injured, {spell:49273} for heavy damage, {spell:49276} to top off or stabilise, {spell:55198} with {spell:55459}, {spell:16188} for an emergency. The thresholds and order are mod-playerbots' (RestoShamanStrategy.cpp l.21–54). The totems are wowtbc.gg's: {spell:58753}, {spell:58757}, {spell:3738} and {spell:58656} kept standing, after the shields and {spell:16188} (mod-playerbots ranks its totems at 55, above every heal but the emergency, TotemsShamanStrategy.cpp l.30–93); {spell:16190} below 40 % mana (mod-playerbots' medium mana, RestoShamanStrategy.cpp l.23). Left out: {spell:51886} (a cure entry takes one dispel effect, Cleanse Spirit has three: rotation.ts), {spell:57994} (the playbook's interrupts), mana saving.",
+    "deDE": "Der Leitfaden kennt keine Heilerrotation: {spell:57960} immer an, {spell:49284} auf dem Tank, {spell:61301}, wann immer möglich, {spell:55459} für mehrere Verletzte, {spell:49273} bei hohem Schaden, {spell:49276} zum Auffüllen oder Stabilisieren, {spell:55198} mit {spell:55459}, {spell:16188} im Notfall. Schwellen und Reihenfolge sind die von mod-playerbots (RestoShamanStrategy.cpp Z. 21–54). Die Totems sind die von wowtbc.gg: {spell:58753}, {spell:58757}, {spell:3738} und {spell:58656} stehend halten, nach den Schilden und {spell:16188} (mod-playerbots stuft seine Totems mit 55 über jede Heilung außer dem Notfall ein, TotemsShamanStrategy.cpp Z. 30–93); {spell:16190} unter 40 % Mana (mod-playerbots' mittleres Mana, RestoShamanStrategy.cpp Z. 23). Weggelassen: {spell:51886} (ein Reinigungseintrag nimmt einen Bannungseffekt, Geist reinigen hat drei: rotation.ts), {spell:57994} (die Unterbrechungen des Playbooks), Manasparen."
   },
   "entries": [
     {
@@ -71,6 +79,80 @@
       "notes": {
         "enGB": "The guide: {spell:16188} makes the next {spell:49273} instant.",
         "deDE": "Der Leitfaden: {spell:16188} macht die nächste {spell:49273} sofort."
+      }
+    },
+    {
+      "id": "mana-tide-totem",
+      "cast": "manaTideTotem",
+      "target": "self",
+      "when": [
+        {
+          "manaBelow": 40
+        }
+      ],
+      "notes": {
+        "enGB": "wowtbc.gg: {spell:16190} when the group benefits most; below 40 % mana is mod-playerbots' (medium mana, RestoShamanStrategy.cpp l.23; Playerbots.MediumMana 40). It holds the water slot for 12 s.",
+        "deDE": "wowtbc.gg: {spell:16190}, wenn die Gruppe am meisten davon hat; unter 40 % Mana ist die Schwelle von mod-playerbots (mittleres Mana, RestoShamanStrategy.cpp Z. 23). Es hält den Wasserplatz 12 s."
+      }
+    },
+    {
+      "id": "stoneskin-totem",
+      "cast": "stoneskinTotem",
+      "target": "self",
+      "when": [
+        {
+          "totem": "stoneskinTotem",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "wowtbc.gg: {spell:58753} kept standing. mod-playerbots recasts a totem when its slot is empty, holds another totem or stands more than 30 yd away (ShamanTriggers.cpp l.287–412).",
+        "deDE": "wowtbc.gg: {spell:58753} stehend halten. mod-playerbots stellt ein Totem neu, wenn sein Platz leer ist, ein anderes Totem hält oder weiter als 30 m entfernt steht (ShamanTriggers.cpp Z. 287–412)."
+      }
+    },
+    {
+      "id": "healing-stream-totem",
+      "cast": "healingStreamTotem",
+      "target": "self",
+      "when": [
+        {
+          "totem": "healingStreamTotem",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "wowtbc.gg: {spell:58757} kept standing ({spell:16190} in its slot counts as standing, as mod-playerbots reads it).",
+        "deDE": "wowtbc.gg: {spell:58757} stehend halten ({spell:16190} in seinem Platz zählt als stehend, wie mod-playerbots es liest)."
+      }
+    },
+    {
+      "id": "wrath-of-air-totem",
+      "cast": "wrathOfAirTotem",
+      "target": "self",
+      "when": [
+        {
+          "totem": "wrathOfAirTotem",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "wowtbc.gg: {spell:3738} kept standing.",
+        "deDE": "wowtbc.gg: {spell:3738} stehend halten."
+      }
+    },
+    {
+      "id": "flametongue-totem",
+      "cast": "flametongueTotem",
+      "target": "self",
+      "when": [
+        {
+          "totem": "flametongueTotem",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "wowtbc.gg: {spell:58656} kept standing.",
+        "deDE": "wowtbc.gg: {spell:58656} stehend halten."
       }
     },
     {

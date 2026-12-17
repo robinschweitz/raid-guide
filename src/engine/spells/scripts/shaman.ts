@@ -110,17 +110,7 @@ auraScripts.spell_sha_lightning_overload = {
   },
 };
 
-/** SHAMAN_ICON_ID_TOTEM_OF_WRATH (SHA l.95). */
-const ICON_TOTEM_OF_WRATH = 2019;
-// 63280 Glyph of Totem of Wrath (spell_sha_glyph_of_totem_of_wrath SHA): CheckProc a spell with Totem of Wrath's icon; OnEffectProc 0
-// PreventDefaultAction, then the fire totem's spell power share 63283. The totems are not cast (the hand providers hold their buffs), so the
-// proc never fires; a Totem of Wrath cast reaching it is an error (the totem unit is not built).
-auraScripts.spell_sha_glyph_of_totem_of_wrath = {
-  casts: SCRIPT_CASTS.spell_sha_glyph_of_totem_of_wrath,
-  prevents: [0],
-  checkProc: (c) => c.ev.spell?.icon === ICON_TOTEM_OF_WRATH,
-  effectProc: { 0: (c) => { throw new Error(`${c.holder.name}: the Glyph of Totem of Wrath's 63283 needs the fire totem unit (not built)`); } },
-};
+// 63280 Glyph of Totem of Wrath (spell_sha_glyph_of_totem_of_wrath): scripts/totems.ts with the totems (17 Dec 2026).
 
 // 70817 Item - Shaman T10 Elemental 4P Bonus (spell_sha_t10_elemental_4p_bonus SHA; spell_proc 70817: SpellFamilyMask1 0x1000, Lava
 // Burst): OnEffectProc 0 PreventDefaultAction; the actor's Flame Shock on the action target (PERIODIC_DAMAGE, SHAMAN flags[0] 0x10000000,

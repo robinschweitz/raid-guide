@@ -154,6 +154,9 @@ export function auraDurations(caster: Unit, spell: SpellInfo, ctx?: CastContext,
   const cp = spell.cast.duration !== -1 && spell.cast.duration !== spell.cast.maxDuration ? comboPointsOf(caster) : 0;
   const base = cp ? spell.cast.duration + Math.trunc(((spell.cast.maxDuration - spell.cast.duration) * cp) / 5) : spell.cast.duration;
   let max = spell.cast.duration === -1 ? Infinity : Math.trunc(applyModF(caster, spell, OP.DURATION, base, ctx));
+  // A passive spell without a DurationEntry lasts (Aura::CalcMaxDuration SA l.908–909: -1): the totems' own passive auras (totems.ts,
+  // 17 Dec 2026: Magma 58736, Mana Tide 16191, Healing Stream 58765). [I] The export's 0 duration and maximum stand for no entry.
+  if (spell.cast.duration === 0 && spell.cast.maxDuration === 0 && hasAttr(spell, ATTR.PASSIVE)) max = Infinity;
   if (speed !== undefined) max = Math.trunc(f(max * speed));
   const glyph = spell.family === 3 && (spell.familyFlags[0] & 0x00000001) !== 0 && (spell.familyFlags[2] & 0x00000008) !== 0 && casterAuras.some((x) => x.spell === 56368);
   return { max, duration: glyph ? 0 : max };
