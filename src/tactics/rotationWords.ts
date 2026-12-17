@@ -97,8 +97,9 @@ export const holdText = (l: Labels, hold: Hold): string => l.rotation.holds[hold
 export const targetText = (l: Labels, target: EntryTarget): string => l.rotation.targets[target];
 
 /** An entry's target in its summary (`at {target}`), with S7c1's "leave the tanks out" on a shield entry. */
-export const entryTargetText = (l: Labels, entry: { target?: EntryTarget; noTanks?: true }): string =>
-  l.rotation.at.replace("{target}", targetText(l, entry.target ?? "aim")) + (entry.noTanks ? l.rotation.noTanksSuffix : "");
+export const entryTargetText = (l: Labels, entry: { target?: EntryTarget; noTanks?: true; prePull?: number }): string =>
+  l.rotation.at.replace("{target}", targetText(l, entry.target ?? "aim")) + (entry.noTanks ? l.rotation.noTanksSuffix : "")
+    + (entry.prePull !== undefined ? l.rotation.prePullSuffix.replace("{n}", String(entry.prePull)) : "");
 
 /** A problem with its place, counted from 1 for the reader. */
 export function problemText(l: Labels, p: RotationProblem): string {

@@ -624,6 +624,8 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     deathAndDecay: 49938, runeStrike: 56815, darkCommand: 56222, vampiricBlood: 55233, iceboundFortitude: 48792, mindFreeze: 47528,
     bloodTap: 45529, empowerRuneWeapon: 47568, pestilence: 50842, deathCoil: 49895,
     bloodPlague: 55078, frostFever: 55095, runeStrikeReady: 56817, bladeBarrier: 64859, frostPresence: 48263,
+    // 17 Dec 2026, before the pull (rotation.ts Entry.prePull): Army of the Dead (src/engine/ghouls.ts).
+    armyOfTheDead: 42650,
   },
   // The Frost Death Knight's bot (13 Dec 2026, server/rotations/frost-dk.json, Wowhead's guide): its casts, its diseases, Killing Machine
   // 51124 and Rime's Freezing Fog 59052 as the procs it spends.
@@ -631,6 +633,8 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     icyTouch: 49909, plagueStrike: 49921, pestilence: 50842, bloodTap: 45529, unbreakableArmor: 51271, frostStrike: 55268, howlingBlast: 51411,
     obliterate: 51425, bloodStrike: 49930, empowerRuneWeapon: 47568, frostFever: 55095, bloodPlague: 55078, killingMachine: 51124, freezingFog: 59052,
     hornOfWinter: 57623,
+    // 17 Dec 2026, before the pull (rotation.ts Entry.prePull): Army of the Dead (src/engine/ghouls.ts).
+    armyOfTheDead: 42650,
   },
   // The Balance Druid's bot (13 Dec 2026, server/rotations/balance-druid.json, Wowhead's guide): its casts, its debuffs, Eclipse (Lunar)
   // 48518 and (Solar) 48517 as the buffs its filler follows.

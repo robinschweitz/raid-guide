@@ -112,14 +112,34 @@ export type DecisionResult = { hold: Hold } | { decision: Decision | null };
  * views (which change nothing, view.ts) and asks rotation.ts decide; it writes nothing, emits nothing, draws no random number.
  */
 export function rotationDecision(world: World, unit: Unit, rotation: ResolvedRotation, aim: Aim, at: number, mode: DecisionMode): DecisionResult {
-  const duringGcd = mode.duringGcd;
   const aimed = "target" in aim ? world.units[aim.target] : undefined;
   // The playbook's threat hold (threatHold.ts) reads the aim's target only, an enemy: it holds every spell at it; its area share
   // the rotation's area spells (cast.ts isAreaSpell), which decide() passes over as mod-playerbots' ThreatMultiplier weighs an AoE
   // action 0 (PB Ai/Base/Strategy/ThreatStrategy.cpp l.25–30) and its engine takes the next action. A heal at a friend is never
   // held (S3c1): ThreatMultiplier weighs the bot's threat on its current target, an enemy (l.12–37), and a healer's aim names none.
   const hold: Hold | undefined = "hold" in aim ? aim.hold : aimed && overThreat(world, unit, aimed, false) ? "threat" : undefined;
-  if (hold) return { hold };
+  // Before the pull a bot that waits for the fight asks its entries before the pull (rotation.ts Entry.prePull) whose time has come; without
+  // a cast among them it waits as before (the same hold, so a rotation without such entries decides exactly as it did).
+  const prePullLeft = hold === "fight" && rotation.prePull ? prePullLeftOf(world, at) : undefined;
+  if (hold && prePullLeft === undefined) return { hold };
+  const result = decisionOf(world, unit, rotation, aimed, at, mode, prePullLeft);
+  return prePullLeft !== undefined && !("decision" in result && result.decision?.intent) ? { hold: "fight" } : result;
+}
+
+/**
+ * The ms left before the pull (17 Dec 2026): the run's countdown of a pull start (scenario.ts starter: the boss engaged at its end, or up to 3 s
+ * later while the puller reaches his spot: 0 then) before the fight; undefined at any other time. A later start (a boss module's: storm,
+ * spikes) has no time before the pull: its fight is already under way in the owner's chosen moment.
+ */
+export function prePullLeftOf(world: World, at: number): number | undefined {
+  const run = world.run;
+  if (!run || !run.counting || run.start !== "pull" || world.combatStart !== null) return undefined;
+  return Math.max(0, run.countdownEnd - at);
+}
+
+/** rotationDecision past its holds: the decision over the views; `prePullLeft` asks the entries before the pull (rotation.ts decide). */
+function decisionOf(world: World, unit: Unit, rotation: ResolvedRotation, aimed: Unit | undefined, at: number, mode: DecisionMode, prePullLeft: number | undefined): DecisionResult {
+  const duringGcd = mode.duringGcd;
   // During the GCD a spell the GCD holds is refused without its full check: planCast's order up to the GCD (S l.5901, l.5924)
   // is its cooldown, then the GCD (not casting and alive: the runner asks only then). The same answers, at a fraction of the cost.
   const held = duringGcd ? gcdHeld(unit, rotation.spells, at) : null;
@@ -174,10 +194,10 @@ export function rotationDecision(world: World, unit: Unit, rotation: ResolvedRot
   return { decision: readingAuras(unit, () => {
     const profile = rotation.profiled ? healProfileOf(poolOfUnit(world, unit)) : undefined;
     if (probe) {
-      const decision = decide(viewOf, { ...rotation, entries: probe }, profile);
+      const decision = decide(viewOf, { ...rotation, entries: probe }, profile, prePullLeft);
       if (!decision.intent) return decision;
     }
-    return decide(viewOf, rotation, profile);
+    return decide(viewOf, rotation, profile, prePullLeft);
   }) };
 }
 

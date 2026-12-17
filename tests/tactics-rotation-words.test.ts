@@ -120,6 +120,9 @@ test("S7c1: the member to shield, the tanks left out, the cooldown running and t
   assert.equal(entryTargetText(LABELS.enGB, { target: "shield", noTanks: true }), "at the member to shield (tanks left out)");
   assert.equal(entryTargetText(LABELS.deDE, { target: "shield", noTanks: true }), "auf das abzuschirmende Mitglied (ohne Tanks)");
   assert.equal(entryTargetText(LABELS.enGB, { target: "shield" }), "at the member to shield");
+  // 17 Dec 2026: an entry before the pull (rotation.ts Entry.prePull, its seconds as written).
+  assert.equal(entryTargetText(LABELS.enGB, { target: "self", prePull: 10 }), "at myself (before the pull, from 10 s before it)");
+  assert.equal(entryTargetText(LABELS.deDE, { target: "self", prePull: 10 }), "auf ich selbst (vor dem Pull, ab 10 s davor)");
   assert.equal(entryTargetText(LABELS.enGB, {}), "at my target");
   assert.equal(LABELS.enGB.rotation.noTanks, "leave the tanks out");
   assert.equal(LABELS.deDE.rotation.noTanks, "Tanks auslassen");
