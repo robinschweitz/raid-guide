@@ -1222,9 +1222,10 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[67, 26017], (s) => { effectOf(s, 0).misc = 0; }],
   // SIC l.651–655: Silencing Shot (only cast spells carry a speed).
   [[34490, 41084, 42671], (s) => { if (s.cast) s.cast.speed = 0; }],
-  // SIC l.43–58: SPELL_ATTR3_ALWAYS_HIT for Explosive Shot's damage 53352 (with Thorns, Slam's and Execute's triggered spells; the Survival
-  // Hunter, 17 Dec 2026).
-  [[53352], (s) => setAttrEx(s, 3, ATTR3_ALWAYS_HIT)],
+  // SIC l.43–58: SPELL_ATTR3_ALWAYS_HIT for Explosive Shot's damage 53352 (the Survival Hunter, 17 Dec 2026) and Slam's and Execute's
+  // triggered spells 50783 and 20647 (l.54–55; the Fury parity stage, 18 Dec 2026: without it the engine rolled a second miss, dodge,
+  // parry and block on the triggered hit after 47475's and 47471's own roll). Thorns' ranks are not in the data.
+  [[53352, 50783, 20647], (s) => setAttrEx(s, 3, ATTR3_ALWAYS_HIT)],
   // SIC l.664–668: Hunter's Mark, every rank: SPELL_DAMAGE_CLASS_MAGIC (cast spells only), SPELL_ATTR3_ALWAYS_HIT 0x40000 (SD l.499).
   [[1130, 14323, 14324, 14325, 53338], (s) => { if (s.cast) s.cast.dmgClass = 1; setAttrEx(s, 3, ATTR3_ALWAYS_HIT); }],
   // SIC l.670–681: Explosive Trap Effect, every rank: SPELL_DAMAGE_CLASS_MAGIC (cast spells only; 49065 is the trap's, 17 Dec 2026).
