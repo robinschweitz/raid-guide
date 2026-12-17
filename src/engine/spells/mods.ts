@@ -4,7 +4,7 @@
 // holds in the fight (Unit.auras, each effect at its base points or the amount its cast gave).
 
 import type { Aura, Unit } from "../types.ts";
-import { ATTR, AURA_EFFECTS, hasAttr, recordOf, scriptNamesOf, type SpellInfo, type SpellRecord } from "./data.ts";
+import { ATTR, AURA_EFFECTS, dataGeneration, hasAttr, recordOf, scriptNamesOf, type SpellInfo, type SpellRecord } from "./data.ts";
 import { auraScripts, inScript } from "./hooks.ts";
 import { totalModifier, totalMultiplier } from "./stacking.ts";
 import { registeredOwner } from "../petOwners.ts";
@@ -100,9 +100,9 @@ export interface AuraEffectView {
  * (each effect at its base points times its stacks; an aura whose spell characters.json does not carry,
  * a boss's mechanic, has none of the effects these rules read).
  */
-export function auraEffectsOf(unit: Unit): AuraEffectView[] {
-  if (held?.unit === unit) return [...held.all];
-  return heldViews(unit, [...passiveViews(unit).all], () => true);
+export function auraEffectsOf(unit: Unit): readonly AuraEffectView[] {
+  if (held?.unit === unit) return held.views.all;
+  return unitViews(unit).all;
 }
 
 /**
@@ -111,11 +111,11 @@ export function auraEffectsOf(unit: Unit): AuraEffectView[] {
  * of the same unit inside one keeps the outer views (S3c1: casters.ts decideFor reads one view per entry target inside one read); the
  * outer read's promise, nothing changes, covers it.
  */
-let held: { unit: Unit; all: readonly AuraEffectView[]; mods: AuraEffectView[] } | null = null;
+let held: { unit: Unit; views: UnitViews } | null = null;
 export function readingAuras<T>(unit: Unit, read: () => T): T {
   if (held?.unit === unit) return read();
   const before = held;
-  held = { unit, all: heldViews(unit, [...passiveViews(unit).all], () => true), mods: heldViews(unit, [...passiveViews(unit).mods], isSpellModAura) };
+  held = { unit, views: unitViews(unit) };
   try { return read(); } finally { held = before; }
 }
 
@@ -131,18 +131,130 @@ export function appliedEffects(unit: Unit, aura: Aura, record: SpellRecord): Spe
     && (aura.effects === undefined || ((aura.effects >> e.i) & 1) === 1));
 }
 
-/** The held auras' effects that pass `keep` (by aura type), after `out`, in auraEffectsOf's order. */
-function heldViews(unit: Unit, out: AuraEffectView[], keep: (aura: number) => boolean): AuraEffectView[] {
-  for (const aura of unit.auras) {
-    const record = recordOf(aura.spell);
-    if (!record) continue;
-    const key = auraKey(unit.id, aura);
-    for (const e of appliedEffects(unit, aura, record)) if (e.aura && keep(e.aura)) out.push({
-      spell: aura.spell, i: e.i, aura: e.aura, amount: heldAmount(aura, e), misc: e.misc, miscB: e.miscB, source: aura.source, family: record.family,
-      classMask: isSpellModAura(e.aura) ? spellModMask(aura.spell, e.i, e.classMask) : e.classMask, key, itemClass: record.itemClass, ...(aura.charges !== undefined ? { charges: aura.charges } : {}),
-    });
+/**
+ * The views of every aura effect a unit holds, kept while nothing they read changes (the engine-speed criterion, 13 Dec 2026: building
+ * them afresh at every read was a sixth of a scenario's time). The cache changes no result: an entry's views are a function of the entry's
+ * spell, its record, the holder's id, its area owner and effect mask (appliedEffects), its source and time applied (auraKey), its charges
+ * and each effect's heldAmount, and the spell mod masks' scripts (spellModMask: their hooks read only their arguments; the data's generation,
+ * data.ts dataGeneration, for a test's scripts); each read compares all of these and builds the views again when one differs. They are frozen, as the passive ones, so that no reader can change a shared one.
+ * - `all`: the sheet's passive views, then the held ones by entry (auraEffectsOf's order); `mods` the same of ADD_FLAT/PCT_MODIFIER only;
+ *   `held` the held ones alone (heldSum).
+ */
+interface EntryViews {
+  unit: number; spell: number; record: SpellRecord; source: number; since: number | undefined; area: number | undefined; effects: number | undefined;
+  charges: number | undefined; generation: number; applied: SpellRecord["effects"]; views: readonly AuraEffectView[];
+}
+const entryCache = new WeakMap<Aura, EntryViews>();
+function entryViews(unit: Unit, aura: Aura): EntryViews | undefined {
+  const record = recordOf(aura.spell);
+  if (!record) return undefined;
+  const hit = entryCache.get(aura), generation = dataGeneration();
+  if (hit && hit.generation === generation && hit.unit === unit.id && hit.spell === aura.spell && hit.record === record && hit.source === aura.source && hit.since === aura.since
+    && hit.area === aura.area && hit.effects === aura.effects && hit.charges === aura.charges && sameAmounts(hit, aura)) return hit;
+  const applied = appliedEffects(unit, aura, record).filter((e) => e.aura);
+  const key = auraKey(unit.id, aura);
+  const views = applied.map((e) => Object.freeze({
+    spell: aura.spell, i: e.i, aura: e.aura, amount: heldAmount(aura, e), misc: e.misc, miscB: e.miscB, source: aura.source, family: record.family,
+    classMask: isSpellModAura(e.aura) ? spellModMask(aura.spell, e.i, e.classMask) : e.classMask, key, itemClass: record.itemClass, ...(aura.charges !== undefined ? { charges: aura.charges } : {}),
+  }) as AuraEffectView);
+  const entry: EntryViews = { unit: unit.id, spell: aura.spell, record, source: aura.source, since: aura.since, area: aura.area, effects: aura.effects, charges: aura.charges, generation, applied, views: Object.freeze(views) };
+  entryCache.set(aura, entry);
+  return entry;
+}
+function sameAmounts(hit: EntryViews, aura: Aura): boolean {
+  for (let k = 0; k < hit.applied.length; k++) if (!Object.is(heldAmount(aura, hit.applied[k]!), hit.views[k]!.amount)) return false;
+  return true;
+}
+
+/** Whether a kept entry's views are still the ones entryViews would build (its record: the data's generation, compared by unitViews). */
+const stillHolds = (entry: EntryViews, unit: Unit, aura: Aura): boolean =>
+  entry.unit === unit.id && entry.spell === aura.spell && entry.source === aura.source && entry.since === aura.since && entry.area === aura.area
+    && entry.effects === aura.effects && entry.charges === aura.charges && sameAmounts(entry, aura);
+
+/**
+ * A unit's views, kept with the entries they came from: read again, each entry is compared as entryViews compares it (with the data's
+ * generation once for every record), so a unit whose auras did not change gets the same frozen lists. `allByType` and `heldByType` index
+ * `all` and `held` by aura type, filled on first read (auraEffectsOfType), in their order.
+ */
+interface UnitViews {
+  passives: PassiveViews; generation: number; auras: readonly Aura[]; spells: readonly number[]; entries: readonly (EntryViews | undefined)[];
+  all: readonly AuraEffectView[]; mods: readonly AuraEffectView[]; held: readonly AuraEffectView[];
+  allByType: (readonly AuraEffectView[] | undefined)[]; heldByType: (readonly AuraEffectView[] | undefined)[];
+  /** By spell mod op, `mods`' effects of that op (modsOfOp), filled on first read. */
+  modsByOp: (readonly AuraEffectView[] | undefined)[];
+  /** By aura type, the indices of the entries whose record has an effect of that type (typedViews), filled on first read. */
+  relevant: (readonly number[] | undefined)[];
+}
+const unitCache = new WeakMap<Unit, UnitViews>();
+function unitViews(unit: Unit): UnitViews {
+  const passives = passiveViews(unit), generation = dataGeneration();
+  const hit = unitCache.get(unit);
+  const auras = unit.auras;
+  let same = hit !== undefined && hit.generation === generation && hit.auras.length === auras.length;
+  for (let k = 0; same && k < auras.length; k++) {
+    const aura = auras[k]!, entry = hit!.entries[k];
+    same = hit!.auras[k] === aura && hit!.spells[k] === aura.spell && (entry === undefined || stillHolds(entry, unit, aura));
   }
+  if (same && hit!.passives === passives) return hit!;
+  let own: readonly AuraEffectView[], entries: readonly (EntryViews | undefined)[];
+  if (same) ({ held: own, entries } = hit!);
+  else {
+    entries = auras.map((a) => entryViews(unit, a));
+    own = Object.freeze(entries.flatMap((e) => e?.views ?? []));
+  }
+  const all = Object.freeze([...passives.all, ...own]);
+  const mods = Object.freeze([...passives.mods, ...own.filter((e) => isSpellModAura(e.aura))]);
+  const views: UnitViews = { passives, generation, auras: [...auras], spells: auras.map((a) => a.spell), entries, all, mods, held: own,
+    allByType: [], heldByType: same ? hit!.heldByType : [], modsByOp: [], relevant: same ? hit!.relevant : [] };
+  unitCache.set(unit, views);
+  return views;
+}
+
+/**
+ * The unit's views for a read of these aura types only: the kept views when the aura list holds the same entries of the same spells (the
+ * data's generation and the sheet's passive views the same) and each entry whose record has an effect of one of the types still holds
+ * (stillHolds); else unitViews. An entry whose record has no effect of a type has no view of it, whatever its other fields, so the lists of
+ * those types (allOfType, the held ones, the spell mods) are the ones unitViews would give (the engine-speed criterion, 13 Dec 2026: most reads
+ * ask one type, and comparing every entry at each was a twentieth of a scenario's time).
+ */
+function typedViews(unit: Unit, types: readonly number[]): UnitViews {
+  const hit = unitCache.get(unit), auras = unit.auras;
+  if (!hit || hit.generation !== dataGeneration() || hit.passives !== passiveViews(unit) || hit.auras.length !== auras.length) return unitViews(unit);
+  for (let k = 0; k < auras.length; k++) if (hit.auras[k] !== auras[k] || hit.spells[k] !== auras[k]!.spell) return unitViews(unit);
+  for (const type of types) {
+    for (const k of (hit.relevant[type] ??= relevantEntries(hit, type))) if (!stillHolds(hit.entries[k]!, unit, auras[k]!)) return unitViews(unit);
+  }
+  return hit;
+}
+function relevantEntries(views: UnitViews, type: number): readonly number[] {
+  const out: number[] = [];
+  views.entries.forEach((e, k) => { if (e && e.record.effects.some((x) => x.aura === type)) out.push(k); });
   return out;
+}
+const MOD_TYPES: readonly number[] = [AURA.ADD_FLAT_MODIFIER, AURA.ADD_PCT_MODIFIER];
+function ofType(byType: (readonly AuraEffectView[] | undefined)[], list: readonly AuraEffectView[], aura: number): readonly AuraEffectView[] {
+  return byType[aura] ??= Object.freeze(list.filter((e) => e.aura === aura));
+}
+/**
+ * `all`'s effects of one aura type, in its order: the passive ones of the type (kept per sheet), then the held ones of the type; the
+ * passive list itself when no held effect is of the type.
+ */
+function allOfType(views: UnitViews, aura: number): readonly AuraEffectView[] {
+  let list = views.allByType[aura];
+  if (list) return list;
+  const passive = ofType(views.passives.byType, views.passives.all, aura);
+  let out: AuraEffectView[] | null = null;
+  for (const e of views.held) if (e.aura === aura) (out ??= [...passive]).push(e);
+  return (views.allByType[aura] = out ? Object.freeze(out) : passive);
+}
+/** auraEffectsOf's effects of one aura type, in its order (the same list as filtering it by type). */
+export function auraEffectsOfType(unit: Unit, aura: number): readonly AuraEffectView[] {
+  return allOfType(held?.unit === unit ? held.views : typedViews(unit, [aura]), aura);
+}
+/** Whether auraEffectsOf holds an effect of any of these aura types (the views read once). */
+export function holdsAuraType(unit: Unit, auras: readonly number[]): boolean {
+  const views = held?.unit === unit ? held.views : typedViews(unit, auras);
+  return auras.some((aura) => allOfType(views, aura).length > 0);
 }
 
 /**
@@ -151,9 +263,9 @@ function heldViews(unit: Unit, out: AuraEffectView[], keep: (aura: number) => bo
  * avoidance folds into a copy, spells/avoidance.ts), and the data its views read is fixed, so the views are the ones it would
  * build again; they are frozen, so that no reader can change a shared one.
  */
-interface PassiveViews { unit: number; all: readonly AuraEffectView[]; mods: readonly AuraEffectView[] }
+interface PassiveViews { unit: number; all: readonly AuraEffectView[]; mods: readonly AuraEffectView[]; byType: (readonly AuraEffectView[] | undefined)[] }
 const passiveCache = new WeakMap<object, PassiveViews>();
-const NO_PASSIVES: PassiveViews = { unit: -1, all: [], mods: [] };
+const NO_PASSIVES: PassiveViews = { unit: -1, all: [], mods: [], byType: [] };
 function passiveViews(unit: Unit): PassiveViews {
   const effects = unit.sheet?.auraEffects;
   if (!effects) return NO_PASSIVES;
@@ -167,7 +279,7 @@ function passiveViews(unit: Unit): PassiveViews {
     const classMask: [number, number, number] = record.effects.find((x) => x.i === e.i)?.classMask ?? [0, 0, 0];
     views.push(Object.freeze({ ...e, source: unit.id, family: record.family, classMask: isSpellModAura(e.aura) ? spellModMask(e.spell, e.i, classMask) : classMask, key: passiveKey(e.spell), itemClass: record.itemClass } as AuraEffectView));
   }
-  const entry = { unit: unit.id, all: views, mods: views.filter((e) => isSpellModAura(e.aura)) };
+  const entry = { unit: unit.id, all: views, mods: views.filter((e) => isSpellModAura(e.aura)), byType: [] };
   passiveCache.set(effects, entry);
   return entry;
 }
@@ -188,17 +300,29 @@ function spellModMask(spell: number, i: number, classMask: [number, number, numb
   return mask;
 }
 /** auraEffectsOf's ADD_FLAT/PCT_MODIFIER effects only, in its order: the only ones spellMod reads (so its result is the same). */
-const ownModsOf = (unit: Unit): readonly AuraEffectView[] => (held?.unit === unit ? held.mods : heldViews(unit, [...passiveViews(unit).mods], isSpellModAura));
+const ownModsOf = (unit: Unit): readonly AuraEffectView[] => (held?.unit === unit ? held.views.mods : typedViews(unit, MOD_TYPES).mods);
 /**
- * The spell mods a unit's spells take: its spell mod owner's (Unit::GetSpellModOwner U l.12636–12650; Player::ApplySpellMod reads the player's
- * m_spellMods): a player's own; a pet's its owner player's (S8a2 Task 7: Kill Command's 34027 on the hunter raises his wolf's Bite). A pet's
- * own ADD_FLAT/PCT_MODIFIER auras are never mods (AuraEffect::ApplySpellMod SAE l.813–818: a player target only).
+ * auraEffectsOf's ADD_FLAT/PCT_MODIFIER effects of the unit itself, in its order: what spellMod reads of auraEffectsOf (it passes over every
+ * other effect), so spellMod over either gives the same.
  */
-const spellModsOf = (unit: Unit): readonly AuraEffectView[] => {
-  if (unit.kind !== "pet") return ownModsOf(unit);
-  const owner = registeredOwner(unit);
-  return owner.kind === "player" ? ownModsOf(owner) : [];
-};
+export const auraModsOf = ownModsOf;
+const NO_MODS: readonly AuraEffectView[] = Object.freeze([]);
+/**
+ * The spell mods of one op a unit's spells take: its spell mod owner's (Unit::GetSpellModOwner U l.12636–12650; Player::ApplySpellMod reads the
+ * player's m_spellMods): a player's own; a pet's its owner player's (S8a2 Task 7: Kill Command's 34027 on the hunter raises his wolf's Bite). A
+ * pet's own ADD_FLAT/PCT_MODIFIER auras are never mods (AuraEffect::ApplySpellMod SAE l.813–818: a player target only). Those of the op only,
+ * in their order, kept with the views (the engine-speed criterion, 13 Dec 2026: a sheet holds dozens of talent mods and each cast asks several
+ * ops): spellMod passes over an effect of another op before it changes anything, so it gives the same.
+ */
+function spellModsOfOp(unit: Unit, op: number): readonly AuraEffectView[] {
+  let owner = unit;
+  if (unit.kind === "pet") {
+    owner = registeredOwner(unit);
+    if (owner.kind !== "player") return NO_MODS;
+  }
+  const views = held?.unit === owner ? held.views : typedViews(owner, MOD_TYPES);
+  return views.modsByOp[op] ??= Object.freeze(views.mods.filter((e) => e.misc === op));
+}
 
 /**
  * A held aura effect's amount (AuraEffect::GetAmount): the one the runner computed at apply and at each reapply
@@ -208,7 +332,7 @@ const spellModsOf = (unit: Unit): readonly AuraEffectView[] => {
 export const heldAmount = (aura: Aura, e: { i: number; points: number }): number => aura.amounts?.[e.i] ?? (aura.base?.[e.i] ?? e.points) * (aura.stacks ?? 1);
 
 /** MOD_CONFUSE 5, MOD_FEAR 7, MOD_STUN 12 (SAD): UNIT_STATE_CONFUSED, _FLEEING, _STUNNED, which make UNIT_STATE_CONTROLLED (UnitDefines.h l.218). */
-const CONTROL_AURAS: ReadonlySet<number> = new Set([5, 7, 12]);
+const CONTROL_AURAS: readonly number[] = [5, 7, 12];
 /**
  * The modelled crowd controls (bots.ts CROWD_CONTROL: auras without a record, which auraEffectsOf cannot see) by whether
  * their Spell.dbc auras make UNIT_STATE_CONTROLLED (tools/spell-dump.ts, read 23 Nov 2026): Polymorph 12826 MOD_CONFUSE,
@@ -222,7 +346,7 @@ export const MODELLED_CONTROL: Readonly<Record<number, boolean>> = { 12826: true
  * mechanics none of which stuns, confuses or fears (Impaled 69065 lost its MOD_STUN, SIC l.2778–2782).
  */
 export const isControlled = (unit: Unit): boolean =>
-  unit.auras.some((a) => MODELLED_CONTROL[a.spell] === true) || auraEffectsOf(unit).some((e) => CONTROL_AURAS.has(e.aura));
+  unit.auras.some((a) => MODELLED_CONTROL[a.spell] === true) || holdsAuraType(unit, CONTROL_AURAS);
 
 /**
  * isControlled from the held auras alone (no sheet's passive aura stuns, confuses or fears): the modelled crowd controls and the runner auras
@@ -282,7 +406,7 @@ export function controlStateOf(unit: Unit): "stun" | "confuse" | "flee" | null {
  * largest amount once (stacking.ts totalModifier).
  */
 export const auraSum = (unit: Unit, aura: number, keep: (e: AuraEffectView) => boolean = () => true): number =>
-  totalModifier(auraEffectsOf(unit).filter((e) => e.aura === aura && keep(e)));
+  totalModifier(auraEffectsOfType(unit, aura).filter(keep));
 
 /**
  * auraSum over the auras the unit holds in the fight only. A sheet's numbers (spellHit, spellCrit, meleeHit, meleeCrit:
@@ -290,8 +414,8 @@ export const auraSum = (unit: Unit, aura: number, keep: (e: AuraEffectView) => b
  */
 export const heldSum = (unit: Unit, aura: number, keep: (e: AuraEffectView) => boolean = () => true): number => {
   if (!unit.auras.length) return 0;
-  const { sheet: _sheet, ...held } = unit;
-  return auraSum(held, aura, keep);
+  const views = typedViews(unit, [aura]);
+  return totalModifier(ofType(views.heldByType, views.held, aura).filter(keep));
 };
 
 /**
@@ -301,7 +425,8 @@ export const heldSum = (unit: Unit, aura: number, keep: (e: AuraEffectView) => b
  * once, after the others, the groups ascending (stacking.ts totalMultiplier).
  */
 export const auraProductF = (unit: Unit, aura: number, keep: (e: AuraEffectView) => boolean = () => true): number =>
-  totalMultiplier(auraEffectsOf(unit).filter((e) => e.aura === aura && keep(e)), (m, a) => addPct(m, a), 1);
+  totalMultiplier(auraEffectsOfType(unit, aura).filter(keep), (m, a) => addPct(m, a), 1);
+
 
 /**
  * The threatening unit's threat modifier for a school mask (ThreatManager::CalculateModifiedThreat TM l.729–766): one school reads
@@ -337,7 +462,7 @@ export function applyModF(unit: Unit, spell: SpellInfo, op: number, base: number
   if (op !== OP.DURATION && hasAttr(spell, ATTR.IGNORE_CASTER_MODIFIERS)) return Math.fround(base);
   // Player::IsAffectedBySpellmod (P l.10027–10029): no +duration for an infinite spell.
   if (op === OP.DURATION && spell.cast.duration === -1) return Math.fround(base);
-  return spellMod(spell, op, Math.fround(base), spellModsOf(unit), Math.fround, ctx);
+  return spellMod(spell, op, Math.fround(base), spellModsOfOp(unit, op), Math.fround, ctx);
 }
 
 /**

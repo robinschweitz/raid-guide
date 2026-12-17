@@ -127,6 +127,32 @@ export interface Offer { provision: RaidProvision; mask: number; at: number; seq
 export const reachMask = (p: Provision): number => p.effects.reduce((m, e) => m | (1 << e.i), 0);
 /** Every aura effect of the spell's record (a bit mask): what its owner holds of it. */
 const ownPassives = (unit: Unit): number[] => (unit.sheet?.auras ?? []).filter((id) => !unit.received?.some((r) => r.spell === id));
+/**
+ * Whether an offered aura cannot stack with one of the unit's own passives (the sheet's auras not received): canStackWith is a pure function of
+ * the spells, whether the casters are the same and the area flag, so the sheet's auras that refuse an offer are kept per sheet aura list and
+ * offer (the engine-speed criterion, 13 Dec 2026: asked for every offer at every resolution, a fortieth of a scenario's time); the offer
+ * clashes when one of them is not received.
+ */
+const passiveClashes = new WeakMap<readonly number[], Map<string, readonly number[]>>();
+function ownPassivesOf(unit: Unit): { own: readonly number[]; clashes: (p: Offer["provision"]) => boolean } {
+  const auras = unit.sheet?.auras ?? NO_AURAS;
+  let memo = passiveClashes.get(auras);
+  if (!memo) passiveClashes.set(auras, (memo = new Map()));
+  const clash = memo;
+  return {
+    own: ownPassives(unit),
+    clashes: (p) => {
+      const key = `${p.spell}:${p.owner === unit.id ? 1 : 0}:${p.kind === "area" ? 1 : 0}`;
+      let refusing = clash.get(key);
+      if (refusing === undefined) {
+        const next = { spell: p.spell, caster: p.owner, area: p.kind === "area" };
+        clash.set(key, (refusing = auras.filter((s) => !canStackWith(next, { spell: s, caster: unit.id, area: false }))));
+      }
+      return refusing.some((s) => !unit.received?.some((r) => r.spell === s));
+    },
+  };
+}
+const NO_AURAS: readonly number[] = [];
 const isCast = (p: Provision): boolean => p.kind === "cast" || p.kind === "blessing";
 /** Cast buffs that do not arrive at the build (initRaidBuffs): their own moment gives them (Heroism: the playbook's rule, heroism.ts). */
 const LATER: ReadonlySet<number> = new Set([HEROISM, RENEWED_HOPE_BUFF]);
@@ -150,7 +176,7 @@ const ofChain = (spell: number, first: number): boolean => firstRankOf(spell) ==
  * The received mask is kept against the record's effects (recordMask): a receiver holds only the effects that reach it.
  */
 export function resolveReceived(unit: Unit, offers: readonly Offer[], current: readonly Received[]): Received[] {
-  const own = ownPassives(unit);
+  const { own, clashes } = ownPassivesOf(unit);
   const heldOf = (o: Offer) => current.find((r) => r.spell === o.provision.spell && r.from === o.provision.owner);
   // The exception: one holder per cast buff offered by several.
   const chosen: Offer[] = [];
@@ -172,7 +198,7 @@ export function resolveReceived(unit: Unit, offers: readonly Offer[], current: r
     const p = o.provision;
     if (own.includes(p.spell)) continue;
     const next = { spell: p.spell, caster: p.owner, area: p.kind === "area" };
-    if (own.some((s) => !canStackWith(next, { spell: s, caster: unit.id, area: false }))) {
+    if (clashes(p)) {
       if (isCast(p)) throw new Error(`${unit.name}: cast buff ${p.spell} from unit ${p.owner} against its own passive is not built`);
       continue;
     }
@@ -247,7 +273,9 @@ function remap(world: World, at: number): void {
     const offers = offersTo(world, u);
     const key = offers.map((o) => `${o.provision.owner}/${o.provision.spell}/${o.mask}`).join(";");
     const last = resolved.get(u);
-    const list = last && last.offers === key && last.received === u.received ? last.list : damageReductionOf(world, u, resolveReceived(u, offers, u.received ?? []));
+    // The same offers against the set they gave: setReceived would find that set again (`same`) and change nothing.
+    if (last && last.offers === key && last.received === u.received) continue;
+    const list = damageReductionOf(world, u, resolveReceived(u, offers, u.received ?? []));
     setReceived(world, u, list, at);
     resolved.set(u, { offers: key, received: u.received!, list });
   }

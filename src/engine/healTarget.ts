@@ -223,11 +223,19 @@ function hasAuraToDispel(world: World, unit: Unit, dispelType: number): boolean 
  * (l.113); pets. Null: nobody to cure.
  */
 export function cureTarget(world: World, healer: Unit, dispelType: number): Unit | null {
+  return cureTargetIn(world, healer, cureOrder(world, healer), dispelType);
+}
+/** cureTarget's members in its order (healers, tanks, the others; see there), for one look at the world: casters.ts asks it once per decision. */
+export interface CureOrder { charms: readonly number[]; lists: readonly (readonly Unit[])[] }
+export function cureOrder(world: World, healer: Unit): CureOrder {
   const pool = poolOfUnit(world, healer);
-  const charms = charmsOf(world);
   const members = inWorld(world).filter((u) => u.kind === "player" && inPool(world, u, pool));
   const ordered = [...members.filter((u) => u.group === healer.group).reverse(), ...members.filter((u) => u.group !== healer.group)];
-  const lists = [ordered.filter((u) => u.role === "healer"), ordered.filter((u) => u.role === "tank"), ordered.filter((u) => u.role !== "healer" && u.role !== "tank")];
+  return { charms: charmsOf(world), lists: [ordered.filter((u) => u.role === "healer"), ordered.filter((u) => u.role === "tank"), ordered.filter((u) => u.role !== "healer" && u.role !== "tank")] };
+}
+/** cureTarget over an order cureOrder built for the same world. */
+export function cureTargetIn(world: World, healer: Unit, order: CureOrder, dispelType: number): Unit | null {
+  const { charms, lists } = order;
   for (const list of lists) for (const u of list) {
     if (!u.alive || charms.some((spell) => hasAura(u, spell)) || !hasAuraToDispel(world, u, dispelType)) continue;
     if (distance2d(healer, u) >= SPELL_DISTANCE * 2) continue;

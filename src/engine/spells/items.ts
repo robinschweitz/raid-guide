@@ -9,10 +9,21 @@ import { carriedItem, carriedItems, type SpellInfo } from "./data.ts";
 /** Player::GetItemCount. */
 export const itemCount = (unit: Unit, entry: number): number => unit.items?.[entry] ?? 0;
 
-/** The item whose on-use spell this is (the cast's m_CastItem), or null for a spell cast without an item. */
+/**
+ * The item whose on-use spell this is (the cast's m_CastItem), or null for a spell cast without an item: the first carried item in entry order
+ * whose on-use spell it is, looked up in an index kept per item table (the table is data, never changed in place; the engine-speed criterion,
+ * 13 Dec 2026: every cast check asked it by walking the table).
+ */
+const USE_INDEX = new WeakMap<object, ReadonlyMap<number, number>>();
 export function castItemOf(spell: number): number | null {
-  for (const [entry, item] of Object.entries(carriedItems())) if (item.use?.spell === spell) return Number(entry);
-  return null;
+  const items = carriedItems();
+  let index = USE_INDEX.get(items);
+  if (!index) {
+    const built = new Map<number, number>();
+    for (const [entry, item] of Object.entries(items)) if (item.use?.spell !== undefined && !built.has(item.use.spell)) built.set(item.use.spell, Number(entry));
+    USE_INDEX.set(items, (index = built));
+  }
+  return index.get(spell) ?? null;
 }
 
 /**

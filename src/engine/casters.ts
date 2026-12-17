@@ -24,12 +24,12 @@ import { casterView, type CasterPart, type CasterView } from "./spells/view.ts";
 import { decide, evaluate, withJudgement, type Decision, type EntryTarget, type Hold, type ResolvedEntry, type ResolvedRotation, type ViewOf } from "./rotation.ts";
 import { DEFAULT_JUDGEMENT, JUDGEMENT_DEBUFFS } from "./character/providers.ts";
 import { ROTATIONS } from "./rotations.ts";
-import { spellInfo } from "./spells/data.ts";
+import { dataGeneration, spellInfo } from "./spells/data.ts";
 import { casterState } from "./spells/state.ts";
 import { readingAuras } from "./spells/mods.ts";
 import { isAreaSpell } from "./spells/cast.ts";
 import { overThreat } from "./threatHold.ts";
-import { cureTarget, groupHealth, healProfileOf, healTarget, poolHealth, poolOfUnit, shieldTarget } from "./healTarget.ts";
+import { cureOrder, type CureOrder, cureTargetIn, groupHealth, healProfileOf, healTarget, poolHealth, poolOfUnit, shieldTarget } from "./healTarget.ts";
 import { SPECS } from "./character/specs.ts";
 import { petOf, summonPet } from "./pet.ts";
 import { petDecider } from "./petAI.ts";
@@ -91,7 +91,14 @@ export const casterOffGcdDecider: Decider = (world, unit, at) => (unit.kind === 
  * How a rotation decision asks (combo trainer T1): `duringGcd`, the runner's off-GCD ask (casterOffGcdDecider); `askAt` and
  * `ignoreOwnCast`, the advisor's look ahead (advice.ts `next`: the castability when the caster is free, view.ts casterView).
  */
-export interface DecisionMode { duringGcd: boolean; askAt?: number; ignoreOwnCast?: true }
+export interface DecisionMode { duringGcd: boolean; askAt?: number; ignoreOwnCast?: true;
+  /**
+   * The runner's off-GCD ask (decideFor), which keeps only a decision with an intent: during the GCD only an entry whose spell the GCD does
+   * not hold can be chosen (a held one is refused "gcd" or "cooldown"), so those entries are asked first, and the whole rotation, with its
+   * trace, only when one of them is chosen; its decision is then the same entry (the engine-speed criterion, 13 Dec 2026). Without a choice
+   * the decision's trace is the probe's, which the runner does not read.
+   */
+  intentOnly?: true }
 /** A rotation decision: why it holds, or the decision (null: during the GCD every entry's spell is held by it). */
 export type DecisionResult = { hold: Hold } | { decision: Decision | null };
 
@@ -112,19 +119,26 @@ export function rotationDecision(world: World, unit: Unit, rotation: ResolvedRot
   // is its cooldown, then the GCD (not casting and alive: the runner asks only then). The same answers, at a fraction of the cost.
   const held = duringGcd ? gcdHeld(unit, rotation.spells, at) : null;
   if (held && !rotation.entries.some((e) => !e.off && !held.has(e.spell))) return { decision: null };
+  // During the GCD the off-GCD probe (decideFor: `intentOnly`) asks only the entries that may give an intent: not off, not held by the GCD, and
+  // not on their cooldown (planCast refuses a spell whose cooldown runs at the ask's time, after only the checks that throw for a spell or target
+  // the runner does not build). With none it has no intent: the decision of no entry, without a view.
+  const probe = held && mode.intentOnly ? probeEntries(unit, rotation, held, mode.askAt ?? at) : null;
+  if (probe?.length === 0) return { decision: { entry: null, intent: null, above: [] } };
   // One view per entry target, and per cure type and shield option (S7c1): `cure:<dispel type>`, `shield:<all|noTanks>`.
   const keyOf = (kind: EntryTarget, entry?: ResolvedEntry): string =>
     kind === "cure" ? `cure:${entry!.cureType}` : kind === "shield" ? `shield:${entry?.noTanks ? "noTanks" : "all"}` : kind;
+  // The members to cure in their order, read once for every cure type of the decision (the world does not change while it decides).
+  let cures: CureOrder | undefined;
   const targetOf = (kind: EntryTarget, entry?: ResolvedEntry): number | null =>
     kind === "aim" ? aimed?.id ?? null
       : kind === "self" ? unit.id
         : kind === "mainTank" ? world.run?.mainTank ?? null
-          : kind === "cure" ? cureTarget(world, unit, entry!.cureType!)?.id ?? null
+          : kind === "cure" ? cureTargetIn(world, unit, cures ??= cureOrder(world, unit), entry!.cureType!)?.id ?? null
             : kind === "shield" ? shieldTarget(world, unit, { noTanks: entry?.noTanks === true })?.id ?? null
               : healTarget(world, unit)?.id ?? null;
   const areas = areaSpells(rotation.spells);
   // The pool's health for the count condition, once per decision and only for a rotation that reads it.
-  const poolHp = rotation.entries.some((e) => e.when.some((c) => c.kind === "membersBelow" && !c.group)) ? poolHealth(world, unit) : undefined;
+  const poolHp = readsPool(rotation.entries) ? poolHealth(world, unit) : undefined;
   // One view per entry target, built when an entry first reads it (a view changes nothing in the world, view.ts), with the
   // castability of that target's own spells. A rotation without targets reads one view, the aim's, as before S3c1.
   const views = new Map<string, CasterView>();
@@ -150,7 +164,14 @@ export function rotationDecision(world: World, unit: Unit, rotation: ResolvedRot
   };
   // One read of his aura effects for every view and condition (mods.ts readingAuras: nothing here changes the world; S3c1, the 30 s
   // criterion with Khaonan's views).
-  return { decision: readingAuras(unit, () => decide(viewOf, rotation, rotation.profiled ? healProfileOf(poolOfUnit(world, unit)) : undefined)) };
+  return { decision: readingAuras(unit, () => {
+    const profile = rotation.profiled ? healProfileOf(poolOfUnit(world, unit)) : undefined;
+    if (probe) {
+      const decision = decide(viewOf, { ...rotation, entries: probe }, profile);
+      if (!decision.intent) return decision;
+    }
+    return decide(viewOf, rotation, profile);
+  }) };
 }
 
 /**
@@ -173,12 +194,25 @@ function decideFor(world: World, unit: Unit, at: number, duringGcd: boolean): Re
   if (!rotation) return null;
   // The human's character casts by his presses only (scenario.ts); his rotation is the advisor's (advice.ts, unit.ai.advisor).
   if (unit.ai.controlled) throw new Error(`${unit.name} is the human's character and holds ai.rotation: the runner would cast it for him (his rotation belongs in ai.advisor, advice.ts)`);
-  const result = rotationDecision(world, unit, rotation, aimOf(unit), at, { duringGcd });
+  const result = rotationDecision(world, unit, rotation, aimOf(unit), at, duringGcd ? { duringGcd, intentOnly: true } : { duringGcd });
   if ("hold" in result) { if (!duringGcd) note(world, unit, at, { entry: null, intent: null, above: [] }, result.hold); return null; }
   const decision = result.decision;
   if (!decision) return null;
   if (!duringGcd || decision.intent) note(world, unit, at, decision);
   return decision.intent;
+}
+
+function probeEntries(unit: Unit, rotation: ResolvedRotation, held: ReadonlySet<number>, at: number): ResolvedEntry[] {
+  const cooldowns = casterState(unit)!.cooldowns;
+  return rotation.entries.filter((e) => !e.off && !held.has(e.spell) && !((cooldowns[e.spell] ?? 0) > at));
+}
+
+/** Whether a rotation's entries read the pool's health (a membersBelow without `group`), kept per entry list. */
+const READS_POOL = new WeakMap<readonly ResolvedEntry[], boolean>();
+function readsPool(entries: readonly ResolvedEntry[]): boolean {
+  let reads = READS_POOL.get(entries);
+  if (reads === undefined) READS_POOL.set(entries, (reads = entries.some((e) => e.when.some((c) => c.kind === "membersBelow" && !c.group))));
+  return reads;
 }
 
 /** A rotation's area spells (cast.ts isAreaSpell), kept per spell list. */
@@ -191,8 +225,17 @@ function areaSpells(spells: readonly number[]): number[] {
 
 /** The spells whose StartRecoveryCategory's GCD runs at `at` (castable.ts planCast's "gcd" test). */
 function gcdHeld(unit: Unit, spells: readonly number[], at: number): Set<number> {
-  const gcd = casterState(unit)!.gcd;
-  return new Set(spells.filter((s) => (gcd[spellInfo(s).cast.gcdCategory] ?? 0) > at));
+  const gcd = casterState(unit)!.gcd, categories = gcdCategories(spells), held = new Set<number>();
+  for (let k = 0; k < spells.length; k++) if ((gcd[categories[k]!] ?? 0) > at) held.add(spells[k]!);
+  return held;
+}
+/** Each spell's StartRecoveryCategory, kept per spell list while the data stays (data.ts dataGeneration). */
+const GCD_CATEGORIES = new WeakMap<readonly number[], { generation: number; categories: readonly number[] }>();
+function gcdCategories(spells: readonly number[]): readonly number[] {
+  const generation = dataGeneration();
+  let kept = GCD_CATEGORIES.get(spells);
+  if (!kept || kept.generation !== generation) GCD_CATEGORIES.set(spells, (kept = { generation, categories: spells.map((s) => spellInfo(s).cast.gcdCategory) }));
+  return kept.categories;
 }
 
 /** One decision event per cast; while it waits, one when the entries' reasons (not their values) change. */

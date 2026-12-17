@@ -616,19 +616,19 @@ to the logs.
   with Blood DK, Fire, Restoration, Protection and Discipline only, as golden does, so the nine new runners do not move their figures.
   Two tests moved seeds instead (Deathwhisper 10H's bolt on a model player, Saurfang's Frost Trap slowing a beast: seed 13 → 1, 29 of
   seeds 1–60 slow one now).
-- **Engine speed (criterion 2, tests/engine-speed.perf.ts):** already over before this round (312 ms of thread CPU for a 30 s
-  Marrowgar storm run at ca479ed, limit 300 ms; measured alone 13 Dec 2026), now 609 ms: the nine new runners take part in every
-  fight. With the five reference rotations only it is 313 ms. The profile: the runner's scheduler (runner.ts spellRunner) rescans
-  every unit and aura for each event it runs (67 % of the time under it, 8.5 % its own), aura modifier reads (mods.ts heldViews,
-  auraEffectsOf, 11 %), proc triggers (procs.ts, 17 %).
-  **Speed work** (session "Engine speed", branch `claude/wizardly-jang-ef4964`, commits 8def1bd–74452b3, not merged: the owner's
-  call): exact caches and a leaner runner scan, golden identical. It found the runner's scan only 8–10 % of the time; the rest is real
-  work of 11 runner casters. **The limit** (owner, 13 Dec 2026: "Ja, Grenze anpassen"): it now belongs to 11 runner casters, which
-  the perf test asserts; the figure is open. Fable's rule: 500 ms if the speed branch measures at or below about 420 ms on a quiet
-  machine. Not measurable today: the owner's apps keep the CPU at ~42 %. One-off minima (the test's scenario, alternating the two
-  commits): over 25 runs the branch 359, 360, 344 ms and 306102d 594, 626, 625; over 40 runs the branch 281, 344, 312 and 306102d
-  499, 561, 547. They do not agree within 3 %, so no figure is written; the limit stays 300 ms and the test is red (306102d: 735–828
-  ms in the test itself under that load).
+- **Engine speed (criterion 2, tests/engine-speed.perf.ts):** 312 ms of thread CPU for a 30 s Marrowgar storm run at ca479ed,
+  609 ms at 306102d (measured alone 13 Dec 2026): the new runners and their two pets take part in every fight (five casters before,
+  nine and two pets now), and that work is real. **Speed work merged** (17 Dec 2026, commits 8def1bd–74452b3, "Engine speed, part
+  1–4"; golden hashes unchanged, no test moved): caches that change no result (aura views per unit and per aura type, proc candidates,
+  spell infos and proc entries, the spell mods of each op, passive buffs and their stack clashes, GCD categories, the cast item index,
+  spell groups without key strings), the runner's scan without a closure per offer, and fewer views per decision (the off-GCD probe
+  asks only entries that could be cast). Where the time goes now: the runner's own work (casts, hits, procs, ticks) about 45 %, the
+  bots' rotation decisions about 25 %, the runner's scan about 8–10 % (so a due-time queue alone cannot reach the limit), bots.ts 8 %,
+  raid buffs 3 %; the profile is flat. **The limit** (owner, 13 Dec 2026: "Ja, Grenze anpassen"): it belongs to 11 runner casters,
+  which the perf test asserts; the figure is open. Fable's rule: 500 ms if the speed work measures at or below about 420 ms on a quiet
+  machine. One-off minima on 13 Dec 2026 under the owner's ~42 % CPU load (the test's scenario, alternating the two commits): over 25
+  runs the branch 359, 360, 344 ms and 306102d 594, 626, 625; over 40 runs the branch 281, 344, 312 and 306102d 499, 561, 547. They
+  did not agree within 3 %, so no figure was written then.
 - **Still open:** Holy Wrath at a stun-immune boss (its missile path is not built), Cleanse with three dispel effects as one cure entry,
   fear at a pet, a pet's bounding radius, charmer faction reactions across factions, Fire Nova and every totem.
 

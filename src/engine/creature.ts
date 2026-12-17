@@ -102,7 +102,8 @@ const MOD_SILENCE = 27, MOD_PACIFY_SILENCE = 60;
 export function isSilenced(unit: Unit): boolean {
   for (const aura of unit.auras) {
     const record = recordOf(aura.spell);
-    if (record && appliedEffects(unit, aura, record).some((e) => e.aura === MOD_SILENCE || e.aura === MOD_PACIFY_SILENCE)) return true;
+    // The record's effects first: appliedEffects keeps some of them, so a record without the type has none (a quick answer for every aura).
+    if (record && record.effects.some((e) => e.aura === MOD_SILENCE || e.aura === MOD_PACIFY_SILENCE) && appliedEffects(unit, aura, record).some((e) => e.aura === MOD_SILENCE || e.aura === MOD_PACIFY_SILENCE)) return true;
   }
   return false;
 }
@@ -117,7 +118,8 @@ const MOD_PACIFY = 25;
 export function isPacified(unit: Unit): boolean {
   for (const aura of unit.auras) {
     const record = recordOf(aura.spell);
-    if (record && appliedEffects(unit, aura, record).some((e) => e.aura === MOD_PACIFY || e.aura === MOD_PACIFY_SILENCE)) return true;
+    // The record's effects first: appliedEffects keeps some of them, so a record without the type has none (a quick answer for every aura).
+    if (record && record.effects.some((e) => e.aura === MOD_PACIFY || e.aura === MOD_PACIFY_SILENCE) && appliedEffects(unit, aura, record).some((e) => e.aura === MOD_PACIFY || e.aura === MOD_PACIFY_SILENCE)) return true;
   }
   return false;
 }

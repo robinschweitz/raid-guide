@@ -16,8 +16,8 @@ import type { Aura, Unit, World } from "../types.ts";
 import { emit, inWorld } from "../world.ts";
 import { unitRng } from "../rng.ts";
 import { removeAuraEntry } from "../combat.ts";
-import { ATTR, AURA_EFFECTS, DMG_CLASS, EFFECT, enchantProcOf, hasAttr, moduleSpellInfo, procConditionsOf, procOf, recordHasAttr, recordOf, scriptNamesOf, spellInfo, WEAPON_EFFECTS, type EffectData, type EnchantProcEntry, type ProcCondition, type ProcEntry, type SpellInfo, type SpellRecord } from "./data.ts";
-import { applyModF, AURA, auraEffectsOf, auraKey, heldAmount, isAffected, OP, passiveKey, spellMod, type CastContext } from "./mods.ts";
+import { ATTR, AURA_EFFECTS, dataGeneration, DMG_CLASS, EFFECT, enchantProcOf, hasAttr, moduleSpellInfo, procConditionsOf, procOf, recordHasAttr, recordOf, scriptNamesOf, spellInfo, WEAPON_EFFECTS, type EffectData, type EnchantProcEntry, type ProcCondition, type ProcEntry, type SpellInfo, type SpellRecord } from "./data.ts";
+import { applyModF, AURA, auraKey, auraModsOf, heldAmount, isAffected, OP, passiveKey, spellMod, type CastContext } from "./mods.ts";
 import { mostHpMissingInRaid } from "./friendly.ts";
 import { rollChance } from "./rolls.ts";
 import { auraScripts, castHooks, inScript, outsideScripts, provisionHooks, requireScript, type AuraScript, type HitOpts, type ProcCall } from "./hooks.ts";
@@ -158,22 +158,67 @@ export interface Candidate { holder: Unit; spell: number; record: SpellRecord; h
  * `heldOnly`: without the sheet's passives (a model unit's taken procs, procModelVictim).
  */
 export function candidatesOf(world: World, holder: Unit, heldOnly = false): Candidate[] {
+  const held: Candidate[] = [];
+  for (const aura of holder.auras) {
+    const c = heldCandidate(world, holder, aura);
+    if (c) held.push(c);
+  }
+  // Array.prototype.sort is stable: one id keeps the held in the order they came; merged after the passive ones of one id, as a stable sort
+  // of the passive ones then the held ones would order them.
+  held.sort((a, b) => a.spell - b.spell);
+  const passive = heldOnly ? [] : passiveCandidates(world, holder);
+  if (!passive.length) return held;
   const out: Candidate[] = [];
-  for (const spell of heldOnly ? [] : holder.sheet?.auras ?? []) {
+  let i = 0, j = 0;
+  while (i < passive.length && j < held.length) out.push(held[j]!.spell < passive[i]!.spell ? held[j++]! : passive[i++]!);
+  while (i < passive.length) out.push(passive[i++]!);
+  while (j < held.length) out.push(held[j++]!);
+  return out;
+}
+
+/**
+ * The sheet's passive candidates in spell-id order, kept per holder while their inputs are the same (the engine-speed criterion, 13 Dec 2026:
+ * made afresh at every proc event, a twentieth of a scenario's time): the sheet's aura list, the received buffs (a list replaced whole,
+ * received.ts setReceived), the world (a provider's unit) and the data's generation (a test's definition, data.ts dataGeneration). Frozen, so
+ * that no reader can change a shared one.
+ */
+interface PassiveCandidates { world: World; auras: readonly number[] | undefined; received: Unit["received"]; generation: number; list: readonly Candidate[] }
+const passiveCache = new WeakMap<Unit, PassiveCandidates>();
+function passiveCandidates(world: World, holder: Unit): readonly Candidate[] {
+  const auras = holder.sheet?.auras, generation = dataGeneration();
+  const hit = passiveCache.get(holder);
+  if (hit && hit.world === world && hit.auras === auras && hit.received === holder.received && hit.generation === generation) return hit.list;
+  const out: Candidate[] = [];
+  for (const spell of auras ?? []) {
     const record = recordOf(spell), entry = record && procOf(spell);
     // A received buff (character/received.ts) is its provider's aura on the holder: Aura::GetCaster is the provider (S5b Task 25; the S5a3
     // gap: Focus Magic's script reads it, MAG l.597–606). A provider gone from the world is an error (a received buff keeps its unit id).
     const from = holder.received?.find((r) => r.spell === spell)?.from;
     const caster = from == null ? holder : world.units[from];
     if (!caster) throw new Error(`${holder.name}: received buff ${spell} from unit ${from}, which is not in the world`);
-    if (record && entry) out.push({ holder, spell, record, held: null, key: passiveKey(spell), entry, caster });
+    if (record && entry) out.push(Object.freeze({ holder, spell, record, held: null, key: passiveKey(spell), entry, caster }));
   }
-  for (const held of holder.auras) {
-    const record = recordOf(held.spell), entry = record && procOf(held.spell);
-    if (record && entry) out.push({ holder, spell: held.spell, record, held, key: auraKey(holder.id, held), entry, caster: world.units[held.source] ?? holder });
-  }
-  // Array.prototype.sort is stable: one id keeps passive before held, and the held in the order they came.
-  return out.sort((a, b) => a.spell - b.spell);
+  // Array.prototype.sort is stable: one id keeps the sheet's order.
+  const list = Object.freeze(out.sort((a, b) => a.spell - b.spell));
+  passiveCache.set(holder, { world, auras, received: holder.received, generation, list });
+  return list;
+}
+
+/**
+ * A held aura's candidate, kept per entry while its inputs are the same (as passiveCandidates): the holder, the entry's spell, source and time
+ * applied (its key), the world (its caster's unit) and the data's generation. Frozen. Undefined for an aura without a record or proc entry.
+ */
+interface HeldCandidate { holder: Unit; world: World; spell: number; source: number; since: number | undefined; generation: number; candidate: Candidate | undefined }
+const heldCache = new WeakMap<Aura, HeldCandidate>();
+function heldCandidate(world: World, holder: Unit, aura: Aura): Candidate | undefined {
+  const generation = dataGeneration();
+  const hit = heldCache.get(aura);
+  if (hit && hit.holder === holder && hit.world === world && hit.spell === aura.spell && hit.source === aura.source && hit.since === aura.since && hit.generation === generation)
+    return hit.candidate;
+  const record = recordOf(aura.spell), entry = record && procOf(aura.spell);
+  const candidate = record && entry ? Object.freeze({ holder, spell: aura.spell, record, held: aura, key: auraKey(holder.id, aura), entry, caster: world.units[aura.source] ?? holder }) : undefined;
+  heldCache.set(aura, { holder, world, spell: aura.spell, source: aura.source, since: aura.since, generation, candidate });
+  return candidate;
 }
 
 /**
@@ -415,7 +460,7 @@ export function ppmChance(caster: Unit, aura: number, spell: SpellInfo | null, h
 export function ppmOfSpeed(caster: Unit, record: SpellRecord, speed: number, rate: number): number {
   let ppm = f(rate);
   if (ppm <= 0) return 0;
-  if (!recordHasAttr(record, IGNORE_CASTER_MODIFIERS)) ppm = spellMod(record, OP.PROC_PER_MINUTE, ppm, auraEffectsOf(caster), f);
+  if (!recordHasAttr(record, IGNORE_CASTER_MODIFIERS)) ppm = spellMod(record, OP.PROC_PER_MINUTE, ppm, auraModsOf(caster), f);
   return f(f(speed * ppm) / 600);
 }
 
@@ -424,7 +469,7 @@ function procChance(c: Candidate, ev: ProcEvent): number {
   let chance = f(c.entry.chance);
   if ((ev.damage !== null || ev.heal !== undefined) && c.entry.ppm) chance = ppmChance(c.caster, c.spell, ev.spell, ev.typeMask & P.DONE_OFFHAND_ATTACK ? 1 : 0);
   // Player::ApplySpellMod(GetId(), SPELLMOD_CHANCE_OF_SUCCESS) of the caster (l.2425–2427).
-  if (!recordHasAttr(c.record, IGNORE_CASTER_MODIFIERS)) chance = spellMod(c.record, OP.CHANCE_OF_SUCCESS, chance, auraEffectsOf(c.caster), f);
+  if (!recordHasAttr(c.record, IGNORE_CASTER_MODIFIERS)) chance = spellMod(c.record, OP.CHANCE_OF_SUCCESS, chance, auraModsOf(c.caster), f);
   if ((c.entry.attributes & ATTR_P.REDUCE_PROC_60) && ev.actor.level > 60) chance = Math.max(0, f(f(1 - f(f(ev.actor.level - 60) / 30)) * chance));
   return chance;
 }
@@ -1526,7 +1571,7 @@ export function castItemCombatSpell(world: World, player: Unit, target: Unit, ha
     let chance = f(p.amount);
     if (entry?.ppm) chance = ppmOfSpeed(player, record, getAttackTime(player, hand), entry.ppm);
     else if (entry?.customChance) chance = f(entry.customChance);
-    if (!recordHasAttr(record, IGNORE_CASTER_MODIFIERS)) chance = spellMod(record, OP.CHANCE_OF_SUCCESS, chance, auraEffectsOf(player), f);
+    if (!recordHasAttr(record, IGNORE_CASTER_MODIFIERS)) chance = spellMod(record, OP.CHANCE_OF_SUCCESS, chance, auraModsOf(player), f);
     if (!rollChance(unitRng(world, player), chance)) continue;
     castTriggered(world, player, on, p.spell, at);
   }

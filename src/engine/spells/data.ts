@@ -330,11 +330,20 @@ export const recordOf = (id: number): SpellRecord | undefined => D.spells[id];
 /** Every exported spell record's id (the kits, their passives, talents and items, and the spells these trigger: tools/character-data.ts). */
 export const recordIds = (): number[] => Object.keys(D.spells).map(Number);
 
-/** A castable spell; an error when it is not a kit spell (run node tools/character-data.ts). */
+/**
+ * A castable spell; an error when it is not a kit spell (run node tools/character-data.ts). Built once per record (the engine-speed
+ * criterion, 13 Dec 2026: a fresh copy per call was a tenth of a scenario's time): the info is the record with its id, a function of the
+ * record alone, frozen so that no reader can change the shared one; a test's record (defineSpellForTest) is another record, so it gets its own.
+ */
+const infoCache = new Map<number, { record: SpellRecord; info: SpellInfo }>();
 export function spellInfo(id: number): SpellInfo {
   const record = D.spells[id];
+  const hit = infoCache.get(id);
+  if (hit && hit.record === record) return hit.info;
   if (!record?.cast) throw new Error(`spell ${id} is not a kit spell in characters.json (src/engine/character/specs.ts KITS, then node tools/character-data.ts)`);
-  return { ...record, id, cast: record.cast };
+  const info: SpellInfo = Object.freeze({ ...record, id, cast: record.cast });
+  infoCache.set(id, { record, info });
+  return info;
 }
 
 /** A boss module's cast as EffectInterruptCast reads it (SE l.3953–3958), from bosses/casts.ts; one not listed there is an error. */
@@ -495,8 +504,21 @@ export function generatedProcEntry(r: SpellRecord): ProcEntry | undefined {
 /** SpellMgr::GetSpellEnchantProcEvent: the enchant's spell_enchant_proc_data row, or undefined (S12a2 Task 5). */
 export const enchantProcOf = (enchant: number): EnchantProcEntry | undefined => D.enchantProc[enchant];
 
+/**
+ * The proc entry is a function of the spell's spell_proc row and record: built once per pair (the engine-speed criterion, 13 Dec 2026),
+ * frozen, and built again when a test defines either anew (defineSpellForTest puts other objects in place).
+ */
+const procCache = new Map<number, { row: unknown; record: SpellRecord | undefined; entry: ProcEntry | undefined }>();
 export function procOf(id: number): ProcEntry | undefined {
   const row = D.spellProc[id], record = D.spells[id];
+  const hit = procCache.get(id);
+  if (hit && hit.row === row && hit.record === record) return hit.entry;
+  const built = buildProcEntry(row, record);
+  const entry = built && Object.freeze(built);
+  procCache.set(id, { row, record, entry });
+  return entry;
+}
+function buildProcEntry(row: ProcEntry | undefined, record: SpellRecord | undefined): ProcEntry | undefined {
   if (!row) return record ? generatedProcEntry(record) : undefined;
   const charges = row.charges || record?.procCharges || 0, chance = !row.chance && !row.ppm ? record?.procChance ?? 0 : row.chance;
   // The row's checks after the defaults (SM l.2132–2146): a negative chance or rate is 0, charges are at most 99.
@@ -651,7 +673,15 @@ export function defineSpellForTest(id: number, record: SpellRecord, proc?: ProcE
   };
 }
 
+/**
+ * The data's generation: it moves whenever a test's definition changes the data (showTestLayer). Caches of values made from the data
+ * (procs.ts candidatesOf) keep the generation they were made at and are made again after it moved.
+ */
+let generation = 0;
+export const dataGeneration = (): number => generation;
+
 function showTestLayer(id: number): void {
+  generation++;
   const entry = testLayers.get(id)!, top = entry.layers.at(-1);
   const shown = top ?? { record: entry.record, proc: entry.proc, bonus: entry.bonus, scripts: entry.scripts, conditions: entry.conditions };
   if (shown.record) D.spells[id] = shown.record; else delete D.spells[id];

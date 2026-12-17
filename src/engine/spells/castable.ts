@@ -16,7 +16,7 @@ import { pace } from "../movement.ts";
 import type { Point, Vec } from "../geometry.ts";
 import { AURA_EFFECTS, AURA_STATE, formFlagsOf, hasAttr, POWER, PREVENTION, recordOf, spellInfo, type SpellInfo } from "./data.ts";
 import { scriptCheckCast } from "./scriptCalls.ts";
-import { applyModF, appliedEffects, auraEffectsOf, controlStateOf, isAffected, OP, type CastContext } from "./mods.ts";
+import { appliedEffects, applyModF, auraEffectsOfType, controlStateOf, isAffected, OP, type CastContext } from "./mods.ts";
 import { castTimeOf, powerCostOf } from "./damage.ts";
 import { checkItems } from "./items.ts";
 import { casterState, type CasterState } from "./state.ts";
@@ -209,7 +209,7 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   // CheckCast's form check (S l.5943–5967: strict, untriggered, after the cooldown and the GCD, before the caster aura spell), for a
   // player's form (its sheet's). A held SPELL_AURA_MOD_IGNORE_SHAPESHIFT affecting the spell would skip it (l.5948–5955): not built.
   if (caster.sheet) {
-    const ignore = auraEffectsOf(caster).find((e) => e.aura === MOD_IGNORE_SHAPESHIFT && isAffected(spell, e.family, e.classMask));
+    const ignore = auraEffectsOfType(caster, MOD_IGNORE_SHAPESHIFT).find((e) => isAffected(spell, e.family, e.classMask));
     if (ignore) throw new Error(`${caster.name}: MOD_IGNORE_SHAPESHIFT of aura ${ignore.spell} (S l.5948–5955) is not built`);
     if (checkShapeshift(spell, caster.sheet.form)) return "shapeshift";
   }
