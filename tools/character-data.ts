@@ -1661,7 +1661,10 @@ const forms: Record<number, number> = {};
 // And its attackSpeed (field 22): Player::InitDataForForm's attack time in the form (P l.10778–10782) and IsAttackSpeedOverridenShapeShift
 // (U l.15171–15178: the form's weapon damage, SS l.590–595); 0 for a form without one (the Feral Druid, 11 Dec 2026).
 const formAttackSpeeds: Record<number, number> = {};
-for (const def of Object.values(SPECS)) for (const id of def.self) for (const e of spells[id]?.effects ?? [])
+// The forms of the spec self buffs, and of the charm tables' spells (17 Dec 2026: the shamans' Ghost Wolf 2645, form 16, a held form whose
+// sheet reads flags1 through CheckShapeshift; character/held.ts).
+const formSpells = new Set([...Object.values(SPECS).flatMap((def) => def.self), ...Object.values(charmSpells).flatMap((row) => Object.values(row.slots))]);
+for (const id of formSpells) for (const e of spells[id]?.effects ?? [])
   if (e.aura === 36) {
     const r = shapeshiftForms.row(e.misc); if (r === undefined) throw new Error(`form ${e.misc} of ${id}: no SpellShapeshiftForm row`);
     forms[e.misc] = shapeshiftForms.u32(r, 19); formAttackSpeeds[e.misc] = shapeshiftForms.u32(r, 22);

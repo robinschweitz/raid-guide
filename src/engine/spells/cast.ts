@@ -122,6 +122,10 @@ const HELD_RATINGS = (0b111 << 8) | (0b111 << 17);
 /** (S7a2 Task 2: + TRIGGER_SPELL_WITH_VALUE, launchTargets: Prayer of Mending's 48113. S8a2 Task 11: + REDIRECT_THREAT 130, Misdirection.) */
 /** SPELL_EFFECT_LEAP_BACK (SharedDefines.h). */
 const LEAP_BACK = 138;
+/** SPELL_EFFECT_KNOCK_BACK (SharedDefines.h l.864). */
+const KNOCK_BACK = 98;
+/** FORM_GHOSTWOLF (UnitDefines.h l.88). */
+const FORM_GHOSTWOLF = 16;
 /** SPELLFAMILY_HUNTER. */
 const FAMILY_HUNTER = 9;
 export const EFFECTS_BUILT: Set<number> = new Set([MODIFY_THREAT_PERCENT, CREATE_ITEM, EFFECT.SCHOOL_DAMAGE, EFFECT.APPLY_AURA, EFFECT.ENERGIZE, EFFECT.ENERGIZE_PCT, EFFECT.POWER_BURN, EFFECT.TRIGGER_SPELL,
@@ -294,7 +298,11 @@ export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring
   AURA.MOD_ROOT,
   // SCHOOL_IMMUNITY 39 on a player (charmed runners Task 11: Ice Block 45438, Cyclone 33786): HandleAuraModSchoolImmunity (SAE l.4012–4065),
   // auras.ts schoolImmunityApplied; read by immunity.ts at every hit, tick and swing; on a creature not built (immunity.ts templateOf).
-  AURA.SCHOOL_IMMUNITY]);
+  AURA.SCHOOL_IMMUNITY,
+  // MOD_SHAPESHIFT 36 held in the fight (Ghost Wolf 2645, the shamans' charm fast-run slot, 17 Dec 2026): AuraEffect::HandleAuraModShapeshift
+  // (SAE l.2009–2290) → SetShapeshiftForm, which character/held.ts folds into the holder's sheet (its form: CheckShapeshift, the form passives
+  // of HandleShapeshiftBoosts SAE l.1368–1650); of FORM_GHOSTWOLF 16 alone (checkEffects). A spec form's is the sheet's (FORM_RECASTS).
+  AURA.MOD_SHAPESHIFT]);
 
 /**
  * The DUMMY effects whose Spell::EffectDummy (SE l.691–806) does nothing, by "spell:index", each checked: no case of its family
@@ -406,6 +414,12 @@ export function checkEffects(spell: SpellInfo): void {
     // MOD_INCREASE_ENERGY_PERCENT of mana: character/held.ts; of another power (UNIT_MOD_POWER_START + misc, SAE l.4569) not built.
     if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_INCREASE_ENERGY_PERCENT && e.misc !== POWER.MANA)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_INCREASE_ENERGY_PERCENT of power ${e.misc} held in the fight is not built in the runner`);
+    // A held MOD_SHAPESHIFT (character/held.ts): FORM_GHOSTWOLF 16 only. Its handler for that form (SAE l.2009–2290): power stays mana (16 is
+    // among the mana forms, l.2036–2061), no polymorph or movement-impairing removal (l.2071–2097 lists druid forms), its display (l.2157–2169)
+    // the client's, HandleShapeshiftBoosts's 67116 (l.1433–1435; specs.ts FORM_PASSIVES), InitDataForForm's attack speed 0 (SpellShapeshiftForm
+    // .dbc: SetRegularAttackTime, P l.10778–10785), the druid-only parts skipped (l.2178–2183, l.2254–2286). Another form's handler is not built.
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_SHAPESHIFT && !FORM_RECASTS.has(spell.id) && e.misc !== FORM_GHOSTWOLF)
+      throw new Error(`spell ${spell.id} effect ${e.i}: MOD_SHAPESHIFT of form ${e.misc} held in the fight is not built in the runner (FORM_GHOSTWOLF 16 is, character/held.ts)`);
     if (EFFECTS_BUILT.has(e.effect) && (e.effect !== EFFECT.APPLY_AURA || AURAS_BUILT.has(e.aura))) continue;
     // A generic object at the caster's place (summonObject); a trap's (GameObject::Update's trap, GO l.556–1000) is not built.
     if (isCasterObject(e) && trapObjectOf(e.misc).type === GAMEOBJECT_TYPE_GENERIC) continue;
@@ -418,6 +432,10 @@ export function checkEffects(spell: SpellInfo): void {
     if (e.effect === EFFECT.DUMMY && (dummyHook(spell, e.i) || anyScript(spell, (s) => s.effectHit?.[e.i]) || DUMMY_NO_EFFECT.has(`${spell.id}:${e.i}`) || DUMMY_BUILT.has(`${spell.id}:${e.i}`))) continue;
     // SCRIPT_EFFECT with its OnEffectHitTarget hook: EffectScriptEffect's by-id and family cases (SE l.4024 on) have none of the kit's.
     if (e.effect === EFFECT.SCRIPT_EFFECT && (dummyHook(spell, e.i) || SCRIPT_NO_EFFECT.has(`${spell.id}:${e.i}`))) continue;
+    // KNOCK_BACK with its OnEffectHitTarget hook (Thunderstorm 59159's effect 2, spell_sha_thunderstorm SHA l.1253–1268): the hook prevents
+    // the default effect or throws (scripts/shaman.ts: the Glyph of Thunderstorm 62132's PreventHitDefaultEffect, the knockback itself not
+    // built). Spell::EffectKnockBack (SE l.5237 on, HIT_TARGET) has no handler here: effectHit's KNOCK_BACK case throws if it is reached.
+    if (e.effect === KNOCK_BACK && dummyHook(spell, e.i)) continue;
     // A cast's APPLY_AREA_AURA_PARTY 35 or _RAID 65 (an area aura the caster holds and spreads, areaAura.ts): built at the caster
     // (casterAreaAura: Tranquility's effect 0; TARGET_UNIT_CASTER 1 alone: Divine Sacrifice 64205 and Divine Guardian's 70940, S6a Task 10)
     // for an aura type the runner builds.
@@ -565,7 +583,14 @@ const isSrcAreaEffect = (e: EffectData): boolean => e.target === 22 && e.targetB
 const isSrcTrigger = (e: EffectData): boolean => e.target === 22 && e.targetB === 0 && isTriggerEffect(e);
 export const isCasterArea = (spell: SpellInfo): boolean => spell.effects.length > 0
   && (spell.effects.every((e) => e.target === 18 && e.targetB === 16)
-    || (spell.effects.some(isSrcAreaEffect) && spell.effects.every((e) => isSrcAreaEffect(e) || isSrcTrigger(e) || isIdleCasterDummy(spell, e))));
+    || (spell.effects.some(isSrcAreaEffect) && spell.effects.every((e) => isSrcAreaEffect(e) || isSrcTrigger(e) || isIdleCasterDummy(spell, e) || isCasterSelfEffect(spell, e))));
+/**
+ * An effect at TARGET_UNIT_CASTER 1 alone beside a caster area that is not an idle DUMMY (Thunderstorm 59159's ENERGIZE_PCT, effect 1; the
+ * Elemental Shaman's charm table, 17 Dec 2026): its own selection (SelectSpellTargets S l.869–946; effects share one only with the same
+ * target pair and radius, l.995–1007), the caster (SelectImplicitCasterObjectTargets S l.1854–1863), who joins the cast's targets with that
+ * effect's bit alone (AddUnitTarget S l.2395–2459; selectTargets). An aura effect there is refused by targetKind.
+ */
+const isCasterSelfEffect = (spell: SpellInfo, e: EffectData): boolean => e.target === 1 && e.targetB === 0 && !isIdleCasterDummy(spell, e);
 /**
  * A DUMMY at the caster (TARGET_UNIT_CASTER 1) that EffectDummy does nothing with (DUMMY_NO_EFFECT) beside a caster area (Divine Storm 53385's
  * effects 0 and 1, the Retribution Paladin, 11 Dec 2026: effect 1's value is its script's heal percent). [I] The caster's own hit by them (an
@@ -765,7 +790,9 @@ export function effectTargets(world: World, caster: Unit, explicit: Unit | null,
     if (!lists) throw new Error(`spell ${spell.id}: a script's FinishCast in the target selection (effectTargets) is selectTargets' case`);
     return [...new Set(lists.flat())].sort((a, b) => a.id - b.id);
   }
-  const radius = applyModF(caster, spell, OP.RADIUS, spell.effects[0]!.radius, ctx);
+  // The area effects' radius (one for all, targetKind): the first effect at an area (its TargetB 15 or 16), effect 0 of every area spell
+  // before Thunderstorm, whose effect 1 is at the caster alone (isCasterSelfEffect).
+  const radius = applyModF(caster, spell, OP.RADIUS, spell.effects.find((e) => e.targetB === 15 || e.targetB === 16)!.radius, ctx);
   // CheckTarget's creature type for each area target (SI l.1819; Holy Wrath, S6a Task 7).
   // TARGET_UNIT_SRC_AREA_ENEMY's radius + GetLeewayBonusRadius (S l.1398–1402); TARGET_UNIT_DEST_AREA_ENEMY's none.
   const leeway = spell.effects.some(isSrcAreaEffect) ? leewayRadius(caster) : 0;
@@ -820,6 +847,19 @@ export function selectTargets(world: World, caster: Unit, explicit: Unit | null,
     // The caster takes the effects at TARGET_UNIT_CASTER only (AddUnitTarget's mask, S l.2395–2459); the destination's take no unit.
     const mine = spell.effects.reduce((m, e) => (e.target === 1 ? m | (1 << e.i) : m), 0);
     return { units: [caster], masks: [mine & ~immuneBits(caster)] };
+  }
+  if (kind === "casterArea" && spell.effects.some((e) => isCasterSelfEffect(spell, e))) {
+    // Thunderstorm 59159: the area's units take the area effects (0 and 2: one selection, the same pair and radius, S l.995–1007), the caster
+    // the effects at TARGET_UNIT_CASTER alone (1), each unit added by the first effect that selects it, in effect order (SelectSpellTargets
+    // S l.869–946, AddUnitTarget S l.2395–2459). The caster is never in the enemy area (areaAround). The src triggers and idle DUMMYs keep
+    // their bits on the area's units as before.
+    const self = spell.effects.reduce((m, e) => (isCasterSelfEffect(spell, e) ? m | (1 << e.i) : m), 0);
+    const areaUnits = effectTargets(world, caster, explicit, spell, ctx);
+    const areaMasks = areaUnits.map((u) => (all & ~self) & ~immuneBits(u));
+    const firstSelf = spell.effects.find((e) => isCasterSelfEffect(spell, e))!.i, firstArea = spell.effects.find(isSrcAreaEffect)!.i;
+    const units = firstSelf < firstArea ? [caster, ...areaUnits] : [...areaUnits, caster];
+    const masks = firstSelf < firstArea ? [self & ~immuneBits(caster), ...areaMasks] : [...areaMasks, self & ~immuneBits(caster)];
+    return { units, masks };
   }
   if (kind === "destArea") {
     // The area's units take the effects at TARGET_UNIT_DEST_AREA_ENEMY only (AddUnitTarget's mask, S l.2395–2459); the destination's take none.
@@ -1171,7 +1211,11 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
   }
   const area = isTargetArea(spell) ? "area" : isCasterArea(spell) ? "casterArea" : null;
   if (area) {
-    if (new Set(spell.effects.filter((e) => !isSrcTrigger(e) && !isIdleCasterDummy(spell, e)).map((e) => e.radius)).size !== 1) throw new Error(`spell ${spell.id}: area effects with different radii (S l.995–1007) are not built`);
+    if (new Set(spell.effects.filter((e) => !isSrcTrigger(e) && !isIdleCasterDummy(spell, e) && !isCasterSelfEffect(spell, e)).map((e) => e.radius)).size !== 1) throw new Error(`spell ${spell.id}: area effects with different radii (S l.995–1007) are not built`);
+    // The caster's own effects beside the area (isCasterSelfEffect): an aura there would make the caster a second aura holder beside the
+    // area's units (auraOnCaster, hitTarget): not built.
+    if (area === "casterArea" && spell.effects.some((e) => isCasterSelfEffect(spell, e) && (AURA_EFFECTS.has(e.effect) || e.effect === EFFECT.PERSISTENT_AREA_AURA || isTriggerEffect(e))))
+      throw new Error(`spell ${spell.id}: an aura, a persistent area or a trigger at the caster beside a caster area is not built`);
     if (spell.effects.some((e) => (e.chain ?? 0) > 1)) throw new Error(`spell ${spell.id}: a chain from an area target (S l.1929–1952) is not built`);
     return area;
   }
@@ -2078,7 +2122,7 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
     if (leech) leechHeal(world, caster, auraCaster, target, spell, leech, dealt, ctx, at);
     strike(world, caster, target, spell, dealt, { ...(crit || ctx.forcedCrit ? { crit: true as const } : {}), ...(resisted ? { resisted } : {}), ...(blocked ? { blocked } : {}), ...(absorbed ? { absorbed } : {}) }, ctx);
   }
-  procHit(world, caster, target, spell, ctx, { damage: dealt, crit: crit || ctx.forcedCrit === true, miss: false, launched, result: "hit", unmitigated, ...(blocked ? { blocked } : {}), ...(absorbed ? { absorbed } : {}) }, at);
+  procHit(world, caster, target, spell, ctx, { damage: dealt, crit: crit || ctx.forcedCrit === true, miss: false, launched, result: "hit", unmitigated, ...(blocked ? { blocked } : {}), ...(absorbed ? { absorbed } : {}), ...(t.mask !== undefined ? { mask: t.mask } : {}) }, at);
   // Player::CastItemCombatSpell after the HIT procs (S l.2969–2971 with damage, l.2990–2994 without; S12a2 Task 5). The miss and heal paths
   // call nothing: a miss's hit mask is not NORMAL or CRITICAL, a heal is not this branch.
   itemProcsOfSpell(world, caster, target, spell, { struck: launched > 0, crit, blocked, absorbed }, at);
@@ -2377,6 +2421,10 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
       // is all (Pestilence's). One without a hook is an error.
       if (onHit || SCRIPT_NO_EFFECT.has(`${spell.id}:${e.i}`)) return;
       throw new Error(`spell ${spell.id} effect ${e.i}: a SCRIPT_EFFECT without a script hook (Spell::EffectScriptEffect's cases) is not built`);
+    case KNOCK_BACK:
+      // Spell::EffectKnockBack (SE l.5237 on, HIT_TARGET): a hook that prevented it returned above (Thunderstorm with its glyph, SHA
+      // l.1257–1262); the knockback itself is not built.
+      throw new Error(`spell ${spell.id} effect ${e.i}: knock back (Spell::EffectKnockBack SE l.5237 on) is not built`);
     default:
       throw new Error(`spell ${spell.id} effect ${e.i}: effect ${e.effect} has no hit handler in the runner (its scripts: ${scriptNamesOf(spell.id).join(", ") || "none"})`);
   }

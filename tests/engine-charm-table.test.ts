@@ -81,9 +81,9 @@ test("a lower rank in slot 2 climbs to the top rank (P l.15986–16003); passive
 
 // Dash 33357 is not built [Fable, 7 Dec 2026, "How much to build"]: the druid is in the Mages group, which never uses the fast-run slot (a Gap).
 // Intimidating Shout 5246 neither: a warrior plays the melee branch, which never asks the root-or-fear slot (PU l.2155–2191).
-// Not built yet, and asked (docs/GAPS.md, 17 Dec 2026, every spec's table): the shamans' Thunderstorm 59159 and Ghost Wolf 2645. The
-// warlock's Banish 18647, Death Coil 47860, Shadowflame 61290 and Curse of Doom 47867 are built (tests/engine-warlock-charm-spells.test.ts).
-const NOT_BUILT: ReadonlySet<number> = new Set([33357, 5246, 59159, 2645]);
+// The warlock's Banish 18647, Death Coil 47860, Shadowflame 61290 and Curse of Doom 47867 (tests/engine-warlock-charm-spells.test.ts) and the
+// shamans' Thunderstorm 59159 and Ghost Wolf 2645 (tests/engine-shaman-charm-spells.test.ts) are built (17 Dec 2026).
+const NOT_BUILT: ReadonlySet<number> = new Set([33357, 5246]);
 test("every spell in a table is buildable by the runner (an export error names it, never dropped) [Fable, 6 Dec 2026, Q2]", () => {
   for (const key of CHARM_PREMADES) for (const id of Object.values(charmRowOf(key).slots)) if (id && !NOT_BUILT.has(id)) checkCastable(spellInfo(id), false);
 });
