@@ -221,6 +221,10 @@ export const SCRIPT_CASTS = {
   spell_gen_allow_proc_from_spells_with_cost: [],
   // Echoes of Light's target filter casts nothing (spell_item.cpp l.1897–1918).
   spell_item_echoes_of_light: [],
+  // Val'anyr, Hammer of Ancient Kings (the Holy Priest's main hand, 17 Dec 2026): the equip aura 64415 only checks its proc (spell_item.cpp
+  // l.1638–1652; its PROC_TRIGGER_SPELL casts 64411); Blessing of Ancient Kings casts the absorb 64413 at the healed (l.1675–1728).
+  spell_item_valanyr_hammer_of_ancient_kings: [],
+  spell_item_blessing_of_ancient_kings: [64413],
   // Blood Draining's Blood Reserve (spell_item.cpp l.1221–1250, S6a Task 11): its heal 64569 at the struck holder under 35 %.
   spell_item_blood_draining_enchant: [64569],
   // Death's Verdict's choice: Paragon of strength 67708 or of agility 67703, at the actor (spell_item.cpp l.4594–4619; S12a2 Task 9).
@@ -301,8 +305,12 @@ export const SCRIPT_CASTS = {
   spell_pri_power_word_shield: [],
   // Shadow Word: Death's backlash 32409 at the caster (l.855–875; charmed runners Task 11).
   spell_pri_shadow_word_death: [32409],
-  // Renew's Empowered Renew branch (PRI l.835–845) needs the talent, which no unit takes: it is an error there, so 63544 is not declared.
-  spell_pri_renew: [],
+  // Renew's Empowered Renew branch (PRI l.835–845): the heal 63544 at the target (the Holy Priest, 17 Dec 2026).
+  spell_pri_renew: [63544],
+  // The Holy Priest's (17 Dec 2026): Circle of Healing only filters its targets (PRI l.172–199); Guardian Spirit's heal 48153 at the holder
+  // (PRI l.293–335).
+  spell_pri_circle_of_healing: [],
+  spell_pri_guardian_spirit: [48153],
   // The T10 2P's Blessed Healing 70772 (PRI l.1361).
   spell_pri_t10_heal_2p_bonus: [70772],
   // Divine Aegis's absorb 47753 (PRI l.229).

@@ -352,7 +352,7 @@ const ONLY_IN_SPELLBOOK_UNTIL_LEARNED = { ex: 7, bit: 0x00010000 };
  * sheet's armour at TOTAL_PCT, HandleModResistancePercent SAE l.4166–4186) and of one stat other than stamina (the stat's TOTAL_PCT,
  * HandleModTotalPercentStat SAE l.4366–4400); another school, stamina or all stats not built (checkEffects).
  */
-export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring Plague: leechTick */, 227 /* PERIODIC_TRIGGER_SPELL_WITH_VALUE, Mind Flay: tick */, 28 /* REFLECT_SPELLS: held, its roll an error (rollHit, taken.ts) */, 74 /* REFLECT_SPELLS_SCHOOL: the same; a 0 % one rolls nothing (taken.ts; the mage's wards) */, AURA.MOD_POWER_REGEN_PERCENT /* of energy only (checkEffects) */,
+export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring Plague: leechTick */, 227 /* PERIODIC_TRIGGER_SPELL_WITH_VALUE, Mind Flay: tick */, 28 /* REFLECT_SPELLS: held, its roll an error (rollHit, taken.ts) */, 74 /* REFLECT_SPELLS_SCHOOL: the same; a 0 % one rolls nothing (taken.ts; the mage's wards) */, AURA.MOD_POWER_REGEN_PERCENT /* of energy and mana only (checkEffects) */,
   AURA.MOD_EXPERTISE /* held: character/held.ts folds it into the sheet (Seal of Vengeance 31801) */,
   AURA.MOD_CONFUSE /* 5: on the inert dummy, a player (auras.ts applyAura; confuseHeld, movement.ts confused move) and Deathwhisper's cultists (spells/creatureControl.ts); mods.ts isControlled reads it (Blind 2094, Polymorph 12826, 17 Dec 2026) */,
   308 /* MOD_CRIT_CHANCE_FOR_CASTER on the victim: rolls.ts and melee.ts read it, by caster only (U l.3671–3674, l.9185–9189; Freezing Trap Effect 14309) */,
@@ -557,9 +557,10 @@ export function checkEffects(spell: SpellInfo): void {
     // MOD_POWER_REGEN of a power other than mana (runner.ts regenerate), energy (regenerateEnergy) or runic power (runes.ts): not built.
     if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_POWER_REGEN && e.misc !== POWER.MANA && e.misc !== POWER.RUNIC_POWER && e.misc !== POWER.RAGE && e.misc !== POWER.ENERGY)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_POWER_REGEN of power ${e.misc} held in the fight is not built in the runner`);
-    // MOD_POWER_REGEN_PERCENT held in the fight: of energy (runner.ts regenerateEnergy: Adrenaline Rush 13750; the rogues, 11 Dec 2026); of mana
-    // (UpdateManaRegen's spirit part, StatSystem.cpp l.952) or another power not built.
-    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_POWER_REGEN_PERCENT && e.misc !== POWER.ENERGY)
+    // MOD_POWER_REGEN_PERCENT held in the fight: of energy (runner.ts regenerateEnergy: Adrenaline Rush 13750; the rogues, 11 Dec 2026), of mana
+    // (runner.ts manaAdd: UpdateManaRegen's spirit part, StatSystem.cpp l.950–952; Holy Concentration 63725, the Holy Priest, 17 Dec 2026);
+    // another power not built.
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_POWER_REGEN_PERCENT && e.misc !== POWER.ENERGY && e.misc !== POWER.MANA)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_POWER_REGEN_PERCENT of power ${e.misc} held in the fight is not built in the runner`);
     // MOD_RESISTANCE of armour (SPELL_SCHOOL_MASK_NORMAL): character/held.ts; of another school (the resistances, SAE l.4127–4143) not built.
     if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_RESISTANCE && (e.misc <= 0 || (e.misc & ~127) !== 0))

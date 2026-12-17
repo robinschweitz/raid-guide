@@ -48,7 +48,9 @@ export interface CharmLookup {
  */
 export const CHARM_PREMADES: readonly string[] = ["deathknight:tank", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer",
   "hunter:hunter", "deathknight:melee", "rogue:melee", "warlock:ranged", "druid:ranged", "druid:melee", "druid:tank", "warrior:melee",
-  "warrior:tank", "shaman:ranged", "shaman:healer", "shaman:melee", "paladin:melee", "paladin:healer", "priest:ranged"];
+  "warrior:tank", "shaman:ranged", "shaman:healer", "shaman:melee", "paladin:melee", "paladin:healer", "priest:ranged",
+  // The further specs (spec keys, 17 Dec 2026).
+  "priest:healer:holy"];
 
 // SharedDefines.h.
 const SPELL_ATTR0_USES_RANGED_SLOT = 0x2, SPELL_ATTR0_PASSIVE = 0x40;

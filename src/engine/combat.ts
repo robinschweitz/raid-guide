@@ -693,10 +693,18 @@ export function heal(world: World, source: Unit, unit: Unit, spell: number, amou
   emit(world, { e: "heal", source: source.id, unit: unit.id, spell, amount: healed });
 }
 
+/** The Spirit of Redemption talent (Unit::Kill U l.13791: GetAuraEffectDummy(20711)). */
+const SPIRIT_OF_REDEMPTION_TALENT = 20711;
+
 export function kill(world: World, unit: Unit, killer?: Unit): void {
   // Unit::Kill's KILL proc of the killer (U l.13760–13778), before setDeathState (spells/procs.ts procKill; S8a1 Task 11). At the step's
   // time, as the cancel below [I]: applyDamage does not carry the exact ms. A death without a killer (a module's) raises none.
   if (killer) castHooks.procKill?.(world, killer, unit, world.time);
+  // Spirit of Redemption (Unit::Kill U l.13786–13823): a priest player holding the talent 20711's DUMMY effect does not die but casts 27827
+  // (the spirit form: RemoveAllAurasOnDeath, CombatStop, 15 s of healing, then the death). Not built (the Holy Priest, 17 Dec 2026; GAPS):
+  // an error where met, not a plain death.
+  if (unit.kind === "player" && unit.cls === "priest" && unit.sheet?.auras.includes(SPIRIT_OF_REDEMPTION_TALENT))
+    throw new Error(`${unit.name}: Spirit of Redemption at death (Unit::Kill U l.13786–13823, the spirit form 27827) is not built`);
   // Player::setDeathState removes the player's pet first (RemovePet P l.1103), before Unit::setDeathState below (S8a2 pet.ts).
   if (unit.kind === "player" && unit.pet !== undefined) removePet(world, unit, world.time);
   // Player::setDeathState keeps the self-resurrection spell before the auras go (P l.1104–1112, l.1133–1134; spells/selfRes.ts).

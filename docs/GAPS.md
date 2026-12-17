@@ -39,6 +39,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Retribution Paladin (not in the raid) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Holy Paladin (not in the raid) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); reported, not judged | done (dummy) |
 | Shadow Priest (not in the raid) | partial (manual starter, 11 Dec 2026; full bar 17 Dec 2026, commit 49f63c3) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); not passed | done (dummy) |
+| Holy Priest (not in the raid; spec key priest:healer:holy) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Feral Druid, cat (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full bar and form changes in the fight 17 Dec 2026, commit 2ca94c5) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Feral Druid, bear (stand-in for a tank) | partial (manual starter, 11 Dec 2026; full bar and form changes in the fight 17 Dec 2026, commit 2ca94c5) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
 
@@ -349,7 +350,7 @@ Missing:
 - **Pre-pull shields, PoM and Penance** — not modelled — spec S7 [Fable, Q7]. The mechanism exists since 17 Dec 2026 (rotation.ts
   Entry.prePull, at a friend only: PW:S and PoM fit, Penance at the tank too); disc-priest.json does not use it yet, and the guide's
   section names no seconds before the pull (each entry needs them).
-- **Holy and Shadow; Circle of Healing, Lightwell, Guardian Spirit** — not modelled (not the Discipline premade's talents) — spec S7 "Not in S7".
+- **Holy and Shadow; Circle of Healing, Lightwell, Guardian Spirit** — not modelled (not the Discipline premade's talents) — spec S7 "Not in S7". Circle of Healing and Guardian Spirit are built since 17 Dec 2026 for the Holy Priest (see Holy Priest); Lightwell is not.
 - **Reflective Shield, Empowered Renew, Rapture's rage and energy 63653/63655, a CONTROL_VEHICLE aura** — not modelled
   (errors where reached) — scripts/priest.ts, cast.ts EffectEnergize — RT S7a1.
 - **Pain Suppression's 44416 (−5 % threat) does nothing; Improved Flash Heal's crit part inert** — not checked against
@@ -380,6 +381,36 @@ Missing:
 - **T9 healer 2P 67201** — not modelled (error where reached) — scripts/priest.ts — PRI l.790–793; NR S7b "Gaps".
 - **Twin Disciplines twice on PoM's 33110; Penance's cooldown 7600 against the spec's 8000** — not checked against Rising
   Gods (the reference agrees with AzerothCore: (e), ≤7981–8261 ms) — P l.10109–10112; NR S7b.
+
+## Holy Priest (spec key priest:healer:holy, 17 Dec 2026)
+
+mod-playerbots' "holy pve" premade (PremadeSpecName.5.1); the kit, bar and gear in specs.ts KITS, actionBar.ts, Gear.ts; the bot
+server/rotations/holy-priest.json (Wowhead's Holy rotation guide, updated 2023-08-12, read 17 Dec 2026); tests/engine-spec-holy.test.ts.
+Built for it (each with the AzerothCore lines in its comment): Circle of Healing's target filter (spell_pri_circle_of_healing),
+Guardian Spirit (spell_pri_guardian_spirit, the heal 48153), Empowered Renew (spell_pri_renew's branch, 63544), Test of Faith's class
+scripts 21/6935/6918 and the T9 4P case of 63544 in SpellPctHealingModsDone (heal.ts), Holy Concentration's held MOD_POWER_REGEN_PERCENT
+of mana (runner.ts manaAdd), Val'anyr (spell_item_valanyr_hammer_of_ancient_kings, spell_item_blessing_of_ancient_kings, 64413).
+
+- **Spirit of Redemption 20711** — not built: a Holy Priest's death is an error (combat.ts kill), not the spirit form 27827 (Unit::Kill
+  U l.13786–13823; 27827 is not in the export). A run where she dies stops there.
+- **Not checked against the reference server** — no parity run: the new scripts are tests against the AzerothCore rules only;
+  Serendipity 63734 (stacks, consumed by Greater Heal and Prayer of Healing), Surge of Light 33151 (free, instant, no crit), Holy
+  Concentration's proc 63725, Inspiration 15359 and the Glyph of Circle of Healing's sixth target run through the generic proc and spell
+  mod paths, untested for this spec.
+- **Out of the kit** — Desperate Prayer 48173 and Lightwell 48087 (neither is a talent of the premade; the guide too says Lightwell is
+  rarely used), Mass Dispel and the single-target raid buffs (as the Discipline Priest's). Fortitude, Spirit and Shadow Protection stay
+  FIXED_SHARE (providers.ts), as hers.
+- **Spell hit 2.75 %** (46 rating, 1.75 %, and the Draenei's Heroic Presence 1 %) against the 17 % spell cap: 14.25 % short. Only her
+  damage spells can miss; the guide asks for no hit. No item swapped for it.
+- **Gear** — the neck is the first throughput row (Blood Queen's Crimson Choker): the guide's two "Best - Utility" necks above it (Eye
+  of the Night 24116, Chain of the Twilight Owl 24121) give the party spell power or crit, a provision not built. Glowing Twilight
+  Scale's use 75490 is not built (its 190 spell power is). Val'anyr has one version in item_template; the other items are each list's
+  first row in its lowest version (Gear.ts).
+- **Human in the HUD** — the bar exists (ACTION_BARS) and the spec is in HUMAN_SPECS, but the start page has no spec choice: a human
+  cannot pick it yet; not played in the browser.
+- **Bot rotation** — not run against Rising Gods logs and not judged by the training monitor; mod-playerbots' save-mana gate
+  is modelled as the Discipline Priest's (two health tiers), not its estAmount test. No casts before the pull (Prayer of Mending,
+  Renew on the tanks in the guide).
 
 ## Marksmanship Hunter (Ocnan)
 

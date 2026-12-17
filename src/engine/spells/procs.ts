@@ -1473,7 +1473,17 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // of 43263, whose targets are negative, so its check returns nothing, l.3151–3155; at 1). Negative: Claw 47468 (WEAPON_PERCENT_DAMAGE at
   // TARGET_UNIT_TARGET_ENEMY 6), Gnaw 47481 (MOD_STUN and WEAPON_PERCENT_DAMAGE at 6), Ghoul Taunt 43263 (ATTACK_ME and THREAT at TargetB
   // TARGET_UNIT_SRC_AREA_ENEMY 15), Risen Ghoul Self Stun 47466 (a single MOD_STUN, l.3162–3165).
-  42650, 42651, 46584, 46585, 48289, 47482, 47484, 43264, 47468, 47481, 43263, 47466]);
+  42650, 42651, 46584, 46585, 48289, 47482, 47484, 43264, 47468, 47481, 43263, 47466,
+  // The Holy Priest (17 Dec 2026), read from the export against _IsPositiveEffect (SI l.3057–3262) and _IsPositiveTarget (l.3274–3291); no
+  // spell_custom_attr row for any (base and updates read 17 Dec 2026); none has SPELL_ATTR0_AURA_IS_DEBUFF or Mechanic MECHANIC_IMMUNE_SHIELD.
+  // Positive: Circle of Healing 48089 (HEAL, always positive, l.3080–3086, at TARGET_DEST_TARGET_ANY 63 / TARGET_UNIT_DEST_AREA_ALLY 31),
+  // Guardian Spirit 47788 (MOD_HEALING_PCT +40, not below 0, l.3120–3128, and SCHOOL_ABSORB at TARGET_UNIT_TARGET_ALLY 21) and its heal
+  // 48153 (HEAL at the caster), Empowered Renew 63544 (HEAL at 21), Surge of Light 33151 (ADD_PCT_MODIFIER of SPELLMOD_COST at −100: only
+  // a positive cost mod counts, l.3210–3236; of the cast time and the crit chance; at the caster), Holy Concentration 63725
+  // (MOD_POWER_REGEN_PERCENT 110 at the caster), Serendipity 63734 (ADD_PCT_MODIFIER of the cast time at the caster), Inspiration 15359
+  // (MOD_DAMAGE_PERCENT_TAKEN 87 −10 at 21: not in the effect switch), Val'anyr's 64415 and Blessing of Ancient Kings 64411
+  // (PROC_TRIGGER_SPELL 42 / DUMMY 4 at the caster), Protection of Ancient Kings 64413 (SCHOOL_ABSORB at 21).
+  48089, 47788, 48153, 63544, 33151, 63725, 63734, 15359, 64415, 64411, 64413]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).

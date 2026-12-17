@@ -57,7 +57,7 @@ import { ATTR, AURA_EFFECTS, carriedItem, EFFECT, hasAttr, isAbsentSpell, isNext
 import { DEST_CASTER_FRONT } from "./traps.ts";
 import { auraScripts, castProvisions, inScript, provisionHooks, requireScript, takenHooks } from "./hooks.ts";
 import { isImmuneToModelHeal, isImmuneToOutsideHit, isImmuneToPhysical } from "./immunity.ts";
-import { AURA, auraKey, auraProductF, auraSum, heldSum, type CastContext } from "./mods.ts";
+import { AURA, auraKey, auraProductF, auraSum, heldProductF, heldSum, type CastContext } from "./mods.ts";
 import { isMeleeSpec, KITS, RAID_CARRY, SPECS, specKeyOf } from "../character/specs.ts";
 import { guardianKindOf } from "../character/guardianKinds.ts";
 import { summonCreatureOf } from "./summonData.ts";
@@ -988,11 +988,15 @@ function manaAdd(caster: Unit, state: CasterState, now: number, elapsed: number)
   // A held MOD_MANA_REGEN_INTERRUPT (Spirit Tap 15271): GetTotalAuraModifier over every aura, at most 100, of the spirit part only
   // (SS l.962–967); without one the sheet's figure exactly.
   const heldInterrupt = casting && caster.auras.length ? heldSum(caster, AURA.MOD_MANA_REGEN_INTERRUPT) : 0;
-  if (heldInterrupt) {
+  // A held MOD_POWER_REGEN_PERCENT of POWER_MANA (Holy Concentration 63725; the Holy Priest, 17 Dec 2026): GetTotalAuraMultiplierByMiscValue
+  // on the spirit part (SS l.950–952), before the interrupt's share of it (l.962–967); the sheet's spirit part holds the passive ones.
+  const heldPct = caster.auras.length ? heldProductF(caster, AURA.MOD_POWER_REGEN_PERCENT, (e) => e.misc === POWER.MANA) : 1;
+  if (heldInterrupt || heldPct !== 1) {
     const parts = sheet.manaRegenParts;
-    if (!parts) throw new Error(`${caster.name}: a held MOD_MANA_REGEN_INTERRUPT without the sheet's mana regeneration parts`);
-    const interrupt = Math.min(100, parts.interrupt + heldInterrupt);
-    mp5 = (parts.flat + (parts.spirit * interrupt) / 100) * 5;
+    if (!parts) throw new Error(`${caster.name}: a held MOD_MANA_REGEN_INTERRUPT or MOD_POWER_REGEN_PERCENT without the sheet's mana regeneration parts`);
+    const spirit = parts.spirit * heldPct;
+    const interrupt = casting ? Math.min(100, parts.interrupt + heldInterrupt) : 100;
+    mp5 = (parts.flat + (spirit * interrupt) / 100) * 5;
   }
   // The runner's MOD_POWER_REGEN entries of POWER_MANA (GetTotalAuraModifierByMiscValue, StatSystem.cpp l.954); without one the figure
   // stays the sheet's exactly (every golden run).

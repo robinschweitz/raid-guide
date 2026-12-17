@@ -217,6 +217,18 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
     raid: [{ spell: 48066 }, { spell: 6788, anyCaster: true }, { spell: 48111 }, { spell: 48068 }, { spell: 47930 }, { spell: 47753 },
       { spell: 33206 }, { spell: 10060 }],
   },
+  // The Holy Priest's (17 Dec 2026, KITS["priest:healer:holy"]): the keyed row in the order of the spells' first entry in
+  // server/rotations/holy-priest.json (Guardian Spirit, Dispel Magic, Inner Focus, Divine Hymn, Power Word: Shield, Prayer of Mending, Circle
+  // of Healing, Binding Heal, Flash Heal, Shadowfiend, Abolish Disease, Prayer of Healing), the rest clicked: Greater Heal, Renew, Hymn of
+  // Hope, Inner Fire, then the class's utility and damage spells as on the Discipline Priest's bar. Its auras: Serendipity 63734, Surge of
+  // Light 33151, Holy Concentration 63725, Weakened Soul 6788, Prayer of Mending's 48111, Guardian Spirit 47788, Inspiration 15359. Its raid
+  // frames: its Renew, Prayer of Mending and Guardian Spirit, any priest's Weakened Soul, its shield, Inspiration.
+  "priest:healer:holy": {
+    spells: [47788, 988, 14751, 64843, 48066, 48113, 48089, 48120, 48071, 34433, 552, 48072, 48063, 48068, 64901, 48168,
+      6346, 10890, 586, 48078, 48123, 48135, 48127, 48125, 48158, 48300, 53023, 10955],
+    auras: [63734, 33151, 63725, 6788, 48111, 47788, 15359],
+    raid: [{ spell: 48068 }, { spell: 48111 }, { spell: 47788 }, { spell: 6788, anyCaster: true }, { spell: 48066 }, { spell: 15359 }],
+  },
 };
 
 /**

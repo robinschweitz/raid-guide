@@ -66,6 +66,12 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   // Crimson Acolyte's Raiment (885, healer: 70798 "Priest T10 Healer"; the ten's healer wore 886, the
   // shadow set, before 22 Nov 2026), Abracadaver; Crimson Acolyte's Regalia (886, shadow), with a wand.
   "priest:healer": { ...set(50765, 50767, 50768, 50769, 50766), ...CLOTH, 15: CLOAKS.caster, 16: STAFF },
+  // The Holy Priest (17 Dec 2026): the healer set 885 as the Discipline Priest's, and the weapons of Wowhead's "Holy Priest Healer Phase 4
+  // Best in Slot Gear" (updated 2024-01-04, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/priest/holy/healer-bis-gear-pve-phase-4;
+  // its text read from the page's guide markup): the main hand's first row, Val'anyr, Hammer of Ancient Kings 46017 ("Best - Legendary", also
+  // the main hand of both of its gear-planner sets; one version in item_template), and the off hand's first row, Sundial of Eternal Dusk
+  // (50635, 25H) in its lowest version 50423 (264). The back is its first row, Cloak of Burning Dusk (54583) in its lowest version 53489.
+  "priest:healer:holy": { ...set(50765, 50767, 50768, 50769, 50766), ...CLOTH, 15: CLOAKS.caster, 16: 46017, 17: 50423 },
   "priest:ranged": { ...set(50392, 50396, 50394, 50393, 50391), ...CLOTH, 15: CLOAKS.caster, 16: STAFF, 18: 50033 },
   // Scourgelord's Plate (898, tank), the Enforcer's sword; Scourgelord's Battlegear (897), two Havoc's Calls, Blade of Lordaeron
   // Kings: the main- and off-hand best in slot of Wowhead's "Frost Death Knight DPS Phase 4 Best in Slot Gear" (Deance, updated
@@ -135,6 +141,12 @@ export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>>
   "rogue:melee": { 2: 50421, 11: 50376, 12: 49949, 13: 50362, 14: 50342, 18: 49981 },
   // Blood Queen's Crimson Choker; Ashen Band of Wisdom, Ring of Rapid Ascent; Althor's Abacus, Purified Lunar Dust; Corpse-Impaling Spike.
   "priest:healer": { 2: 50182, 11: 50378, 12: 50008, 13: 50359, 14: 50358, 18: 50033 },
+  // The Holy Priest (17 Dec 2026), from Wowhead's Holy Priest Phase 4 list (the URL at GEAR's entry), each table's first row in its lowest
+  // version: neck Blood Queen's Crimson Choker (50724 → 50182; the first throughput row: the two "Best - Utility" rows above it, Eye of the
+  // Night 24116 and Chain of the Twilight Owl 24121, give the party spell power or crit, a provision not built: docs/GAPS.md); rings Ring
+  // of Phased Regeneration (54585 → 53490) and Memory of Malygos (50636 → 50424); trinkets Glowing Twilight Scale (54589 → 54573; its use
+  // spell 75490 is not built, its 190 spell power is) and Althor's Abacus (50366 → 50359); wand Corpse-Impaling Spike (50684 → 50033).
+  "priest:healer:holy": { 2: 50182, 11: 53490, 12: 50424, 13: 54573, 14: 50359, 18: 50033 },
   // Blood Queen's Crimson Choker; Ashen Band of Destruction, Ring of Rapid Ascent; Phylactery of the Nameless Lich, Dislodged Foreign Object (Corpse-Impaling Spike in the visible table).
   "priest:ranged": { 2: 50182, 11: 50377, 12: 50008, 13: 50360, 14: 50353 },
   // Blood Queen's Crimson Choker; Ring of Rapid Ascent, Ashen Band of Wisdom; Althor's Abacus, Solace of the Defeated (the guide's Solace of the Fallen is the Horde's); Totem of Calming Tides.

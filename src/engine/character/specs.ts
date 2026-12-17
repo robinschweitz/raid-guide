@@ -91,6 +91,9 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   // Wowhead's Combat guide could not be read from here (rendered by script). The items' use spells (item_template 43231, 43233 spellid_1).
   "rogue:melee": { spec: "combat", premade: 1, self: [], imbues: { 16: 57968, 17: 57973 } },
   "priest:healer": { spec: "discipline", premade: 0, self: [48168], held: [48168] }, // Inner Fire, held on a runner (S7a2 Task 10)
+  // The Holy Priest (17 Dec 2026): mod-playerbots' "holy pve" premade (PremadeSpecName.5.1, playerbots.conf.dist l.2000–2003); Inner Fire
+  // held on a runner as the Discipline Priest's (its charges). No form: Holy has none in 3.3.5 (Chakra came with Cataclysm).
+  "priest:healer:holy": { spec: "holy", premade: 1, self: [48168], held: [48168] },
   // Inner Fire held on a runner as the Discipline Priest's (its charges; 13 Dec 2026: a passive Inner Fire threw at the boss's first hit), Shadowform.
   "priest:ranged": { spec: "shadow", premade: 2, self: [48168, 15473], held: [48168] },
   "deathknight:tank": { spec: "blood", premade: 0, self: [48263] },        // Frost Presence (3.3.5's tank presence)
@@ -532,6 +535,18 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Holy Nova 48078, and the damage spells a Discipline priest weaves in: Smite 48123, Holy Fire 48135, Mind Blast 48127, Shadow Word: Pain
   // 48125, Shadow Word: Death 48158, Devouring Plague 48300, Mind Sear 53023. Out (docs/GAPS.md): Mass Dispel 32375, the single-target raid buffs, Circle of Healing and Guardian Spirit (not the premade's talents).
   "priest:healer": [48066, 48071, 48063, 48120, 48173, 48068, 48072, 53007, 48113, 33206, 10060, 14751, 64843, 64901, 988, 552, 48168, 6346, 10890, 586, 48078, 48123, 48135, 48127, 48125, 48158, 48300, 53023, 10955, 34433],
+  // The Holy Priest's full bar (17 Dec 2026; Wowhead's "Holy Priest Healer Rotation, Cooldowns, and Abilities", updated 2023-08-12, read
+  // 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/priest/holy/healer-rotation-cooldowns-abilities-pve, its text read from the
+  // page's guide markup; mod-playerbots' HolyPriestStrategy and GenericPriestStrategy the second source, .pb-build/modules/mod-playerbots/src/
+  // Ai/Class/Priest): its healing spells Prayer of Mending 48113, Circle of Healing 48089, Flash Heal 48071, Binding Heal 48120, Renew 48068,
+  // Prayer of Healing 48072, Greater Heal 48063; its cooldowns Guardian Spirit 47788, Inner Focus 14751, Divine Hymn 64843, Hymn of Hope
+  // 64901, Shadowfiend 34433; Power Word: Shield 48066, Inner Fire 48168, Fade 586; the cures Dispel Magic 988 and Abolish Disease 552; and
+  // the class's raid utility and damage spells the Discipline kit has: Fear Ward 6346, Psychic Scream 10890, Holy Nova 48078, Smite 48123,
+  // Holy Fire 48135, Mind Blast 48127, Shadow Word: Pain 48125, Shadow Word: Death 48158, Devouring Plague 48300, Mind Sear 53023, Shackle
+  // Undead 10955. Out (docs/GAPS.md): Desperate Prayer 48173 and Lightwell 48087 (not the "holy pve" premade's talents; the guide too says
+  // Lightwell "is not used"), Mass Dispel 32375 and the single-target raid buffs (as the Discipline Priest's).
+  "priest:healer:holy": [48113, 48089, 48071, 48120, 48068, 48072, 48063, 988, 552, 47788, 64843, 14751, 48066, 64901, 48168, 586, 34433,
+    6346, 10890, 48078, 48123, 48135, 48127, 48125, 48158, 48300, 53023, 10955],
   // The Frost Death Knight (S12a1, docs/superpowers/plans/2026-12-07-frost-dk-s12a1.md), grown task by task: Obliterate 51425 (Task 2);
   // Icy Touch 49909, Plague Strike 49921, Blood Strike 49930 and Frost Strike 55268 (Task 3: Glacier Rot's melee case is Frost Strike's;
   // Task 5 tests its strike); Howling Blast 51411 (Task 6);
@@ -570,7 +585,9 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
  * and the Discipline Priest, a healer, whose bar and frames came with S7c2 (docs/superpowers/plans/2026-12-07-disc-priest-s7c2.md).
  * A kit alone does not put the human on the runner.
  */
-export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank"]);
+export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank",
+  // The further specs (spec keys, 17 Dec 2026).
+  "priest:healer:holy"]);
 
 /**
  * Spells the reference captures make others cast at a character (stage S2b, tools/parity-dk.ts npc): the level 83 NPC's
@@ -773,5 +790,18 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     fearWard: 6346, psychicScream: 10890, fade: 586, holyNova: 48078, smite: 48123, holyFire: 48135, mindBlast: 48127, shadowWordPain: 48125,
     shadowWordDeath: 48158, devouringPlague: 48300, mindSear: 53023, shadowfiend: 34433, shackleUndead: 10955,
     weakenedSoul: 6788, rapture: 47537, borrowedTime: 59891,
+  },
+  // The Holy Priest's bot (17 Dec 2026, server/rotations/holy-priest.json, Wowhead's Holy guide): its casts (KITS), and the auras its
+  // conditions read: Weakened Soul 6788 (as the Discipline Priest's), Surge of Light 33151 (the talent 33154's buff: a free, instant Flash
+  // Heal), Serendipity 63734 (the talent 63737's buff, stacking to 3: Greater Heal and Prayer of Healing faster), Renew 48068 as the HoT on the
+  // target; Inner Focus 14751 and Inner Fire 48168 are their kit spells' auras.
+  "priest:healer:holy": {
+    prayerOfMending: 48113, circleOfHealing: 48089, flashHeal: 48071, bindingHeal: 48120, renew: 48068, prayerOfHealing: 48072, greaterHeal: 48063,
+    dispelMagic: 988, abolishDisease: 552, guardianSpirit: 47788, divineHymn: 64843, innerFocus: 14751, powerWordShield: 48066, hymnOfHope: 64901,
+    innerFire: 48168, fade: 586, shadowfiend: 34433,
+    // The full bar's: names for the human's spells; the bot's rotation casts none of them.
+    fearWard: 6346, psychicScream: 10890, holyNova: 48078, smite: 48123, holyFire: 48135, mindBlast: 48127, shadowWordPain: 48125,
+    shadowWordDeath: 48158, devouringPlague: 48300, mindSear: 53023, shackleUndead: 10955,
+    weakenedSoul: 6788, surgeOfLight: 33151, serendipity: 63734,
   },
 };

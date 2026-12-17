@@ -35,8 +35,15 @@ const FAMILY_POTION = 13, FAMILY_DRUID = 7, FAMILY_DEATHKNIGHT = 15, TENACITY = 
 const IMPURITY_ICON = 1986;
 /** SPELL_ATTR6_IGNORE_HEALTH_MODIFIERS (SharedDefines.h l.619). */
 const IGNORE_HEALTH_MODIFIERS = { ex: 6, bit: 0x08000000 };
-/** The OVERRIDE_CLASS_SCRIPTS misc values the healing done reads (U l.9303–9327 in the percent, l.9387–9396 in the bonus). */
-const HEAL_CLASS_SCRIPTS: ReadonlySet<number> = new Set([21, 6935, 6918, 7798, 7871, 4415, 4953, 3736]);
+/**
+ * The OVERRIDE_CLASS_SCRIPTS misc values the healing done reads (U l.9303–9327 in the percent, l.9387–9396 in the bonus) that are not built:
+ * an error where met. Test of Faith's 21, 6935 and 6918 are built (pctHealingDone, the Holy Priest, 17 Dec 2026).
+ */
+const HEAL_CLASS_SCRIPTS: ReadonlySet<number> = new Set([7798, 7871, 4415, 4953, 3736]);
+/** Test of Faith's class scripts (U l.9313–9318: "case 21: // Test of Faith", 6935, 6918; the Holy premade's rank 3 47560 holds 6918). */
+const TEST_OF_FAITH_SCRIPTS: ReadonlySet<number> = new Set([21, 6935, 6918]);
+/** The Priest T9 Healing 4P bonus (U l.9353–9356: GetAuraEffect(67202, EFFECT_0) for the Empowered Renew heal 63544). */
+const PRIEST_T9_HEALING_4P = 67202, EMPOWERED_RENEW_HEAL = 63544;
 /** Rejuvenation, Regrowth, Lifebloom, Wild Growth: SpellFamilyFlags 0x50, 0x4000010, 0 (U l.9520–9524). */
 const NOURISH_HOTS: [number, number, number] = [0x50, 0x4000010, 0];
 /** AURA_STATE_SWIFTMEND (SharedDefines.h l.1295): the TargetAuraState EffectHeal's Swiftmend case reads (SE l.1578). */
@@ -52,14 +59,22 @@ export const pctOfMaxHealth = (unit: Unit, pct: number): number => Math.trunc(f(
 /**
  * Unit::SpellPctHealingModsDone (U l.9278–9362): 1 for SPELL_ATTR3_IGNORE_CASTER_MODIFIERS, SPELL_ATTR6_IGNORE_HEALTH_MODIFIERS
  * and a potion; else the product of MOD_HEALING_DONE_PERCENT (GetTotalAuraMultiplier) when `includeDonePct` (U l.9298–9299: false
- * for a HoT's amount at apply, CalculatePeriodicData SAE l.584–592, whose tick multiplies it, SAE l.6667–6668). Its class scripts
- * (Test of Faith, the glyphs of Regrowth and Lesser Healing Wave) and its by-id cases (Healing Stream Totem 52042, the priest's
- * 63544) are none of the kits': an error where met.
+ * for a HoT's amount at apply, CalculatePeriodicData SAE l.584–592, whose tick multiplies it, SAE l.6667–6668). Its class scripts,
+ * in the caster's aura order (l.9301–9333, IsAffectedOnSpell): Test of Faith (21, 6935, 6918) AddPct of its amount when the victim's
+ * HealthBelowPct(50) (Unit.h l.1130: GetHealth() < CountPctFromMaxHealth(50)); the glyphs of Regrowth and Lesser Healing Wave are an error
+ * (checkHealClassScripts). Its by-id cases: Healing Stream Totem 52042, and the priest's Empowered Renew heal 63544 with the T9 healing 4P
+ * 67202's effect 0 (l.9353–9356; the Holy Priest, 17 Dec 2026).
  */
-function pctHealingDone(caster: Unit, spell: SpellInfo, includeDonePct: boolean): number {
+function pctHealingDone(caster: Unit, victim: Unit, spell: SpellInfo, includeDonePct: boolean): number {
   if (hasAttr(spell, ATTR.IGNORE_CASTER_MODIFIERS) || hasAttr(spell, IGNORE_HEALTH_MODIFIERS) || spell.family === FAMILY_POTION) return f(1);
-  if (spell.id === 63544) throw new Error(`spell ${spell.id}: SpellPctHealingModsDone's case for it (U l.9339–9358) is not built`);
   let mod = includeDonePct ? f(auraProductF(caster, MOD_HEALING_DONE_PERCENT)) : f(1);
+  for (const e of auraEffectsOf(caster))
+    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && TEST_OF_FAITH_SCRIPTS.has(e.misc) && isAffected(spell, e.family, e.classMask) && victim.hp < pctOfMaxHealth(victim, 50))
+      mod = addPct(mod, e.amount);
+  if (spell.id === EMPOWERED_RENEW_HEAL) {
+    const t9 = auraEffectsOf(caster).find((e) => e.spell === PRIEST_T9_HEALING_4P && e.i === 0);
+    if (t9) mod = addPct(mod, t9.amount);
+  }
   // Healing Stream Totem's heal 52042 (U l.9341–9352; totems.ts, 17 Dec 2026), with `caster` the totem's owner (the redirect at the
   // function's head, l.9280–9283, and `owner = GetOwner() ? GetOwner() : this`, l.9303): the Glyph of Healing Stream Totem 55456's effect 0,
   // then Restorative Totems' DUMMY, GetDummyAuraEffect(SPELLFAMILY_SHAMAN, icon 338, effect 1) (U l.5597–5609), each AddPct.
@@ -133,7 +148,7 @@ export function healingDone(caster: Unit, _victim: Unit, spell: SpellInfo, i: nu
   const kind = opts.kind ?? "direct", stack = opts.stack ?? 1;
   if (spell.family === FAMILY_POTION) return amount;
   checkHealClassScripts(caster, spell);
-  const mod = pctHealingDone(caster, spell, opts.includeDonePct ?? true);
+  const mod = pctHealingDone(caster, _victim, spell, opts.includeDonePct ?? true);
   const row = bonusOf(spell.id);
   let coeff: number;
   // spell_bonus_data's AP share (U l.9422–9436; 17 Dec 2026: Seal of Light's heal 20167, ap_bonus 0.15): DoneTotal += int32(the share ×

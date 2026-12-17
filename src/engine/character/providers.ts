@@ -168,6 +168,8 @@ export const FIXED_SHARE: Readonly<Record<string, readonly number[]>> = {
   "priest:healer": [48074, 48162, 48170],
   // The Shadow Priest's likewise (the manual starter, 11 Dec 2026): his kit casts none of the three.
   "priest:ranged": [48074, 48162, 48170],
+  // The Holy Priest's likewise (17 Dec 2026): her kit casts none of the three.
+  "priest:healer:holy": [48074, 48162, 48170],
   "druid:ranged": [48470],          // Gift of the Wild (the Balance starter, 11 Dec 2026)
   "druid:melee": [48470],
   "druid:tank": [48470],            // Gift of the Wild (the bear starter, 11 Dec 2026)           // Gift of the Wild (the Feral starter, 11 Dec 2026)
