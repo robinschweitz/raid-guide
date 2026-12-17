@@ -449,11 +449,28 @@ Missing:
     (spells/stealth.ts: FORM_STEALTH held as the CheckCast form, MOD_STEALTH, refused in combat, AURA_STATE_FAERIE_FIRE; broken by a cast
     without ALLOW_WHILE_STEALTHED, a swing, a taken hostile hit's proc charge, a hostile negative spell's hit), Vanish (its buff, Vanish
     Purge's script, EffectSanctuary's threat at 0, Stealth cast triggered), Cheap Shot, Ambush and Garrote (ONLY_STEALTHED and the stealth
-    form; Ambush, Garrote and Backstab from behind: REQ_CASTER_BEHIND_TARGET), Backstab (the premade's daggers), Shiv (the weapon speed cost,
+    form; Ambush, Garrote and Backstab from behind: REQ_CASTER_BEHIND_TARGET), Backstab (a dagger: refused with the premade's axes since 17 Dec
+    2026, CheckItems' HasItemFitToSpellRequirements, items.ts; Ambush too), Shiv (the weapon speed cost,
     spell_rog_shiv's 5940), Fan of Knives (the dagger +50 % of EffectWeaponDmg, SE l.3622–3626, and its off-hand cast link 52874). The
     crowd controls break on damage (combat.ts applyDamage: AURA_INTERRUPT_FLAG_TAKE_DAMAGE, U l.1037–1048).
+  - **Her weapons and poisons (17 Dec 2026; tests/engine-rogue-poisons.test.ts)**: Havoc's Call 50012 (2.6 s axe) and Scourgeborne
+    Waraxe 50411 (1.5 s axe), the lowest versions of mod-playerbots' own Combat BiS pair (playerbots_bis_gear, 2026_04_28_00 l.2774–2775;
+    Gear.ts), which fit the premade's Hack and Slash 5/5. Instant Poison IX on the main hand, Deadly Poison IX on the off hand before the
+    pull (specs.ts SPECS imbues; Warcraft Tavern's Combat consumables guide): temporary enchants 3769 and 3771, after the permanent enchant
+    in Player::CastItemCombatSpell (procs.ts castItemCombatSpell, P l.7430–7604): Instant's 8.53 PPM, Deadly's 30 %, Improved Poisons'
+    +30 % PPM and +12 %, Vile Poisons' damage; Shiv's 100 % (P l.7584–7586); the castItem of the triggered poison (cast.ts TriggerOptions).
+    spell_rog_deadly_poison (ROG l.217–304): at 5 stacks a Deadly hit casts the other weapon's rogue poisons. Savage Combat 58683 from
+    Deadly Poison's proc, its 1 s check (spell_rog_savage_combat: DoEffectCalcPeriodic on an applied aura, auras.ts scriptedPeriodics;
+    OnEffectUpdatePeriodic ends it without her poison on the target). Extra attacks (extraAttacks.ts: Hack and Slash 66923; Unit's
+    AddExtraAttacks, the next update's swings, the chain guard SAE l.1278–1299). CheckItems' weapon parts at a player's own cast
+    (items.ts: HasItemFitToSpellRequirements, S l.7595–7602; REQUIRES_MAIN/OFF_HAND_WEAPON, S l.8059–8090).
   Missing:
-  - **Poisons** (weapon enchants: Instant, Deadly, Wound; Savage Combat from them; Shiv's off-hand poison) — not built.
+  - **Wound Poison VII** (3773, 57975, 21.43 PPM) — its data is exported but no premade carries it (the guide's choice is Instant and
+    Deadly); a rotation to switch poisons (an item use in the fight) — not built. **Master Poisoner, Envenom, Mutilate** (Assassination)
+    — not in the premade's talents or kit. **Anesthetic, Crippling, Mind-numbing Poison** — not built.
+  - **Extra attacks off the runner** (a model unit's Sword Specialization, Windfury) — an error (addExtraAttacks). The extra swing comes
+    one world step after the proc (the next Unit::Update) [I]; its line of sight test is not modelled (as for every swing).
+  - **HasItemFitToSpellRequirements for an armour class** (a shield spell) and for a triggered cast — not applied (unchanged) [I].
   - **Blade Flurry's copy** — an error when a second enemy stands within 5 yd (the unmitigated damage is not carried); the dummy fights alone.
   - **Dismantle** (the disarm auras 67, 254, 278 on a creature), **Deadly Throw**
     (a thrown weapon; the premade's ranged slot is a crossbow), **Distract**, **Envenom** (Assassination) — not in the kit.
@@ -467,8 +484,8 @@ Missing:
   - No bot rotation, no parity run, no boss fight played; the browser check is the dummy (energy, combo lamps, Sinister Strike, Rupture's
     ticks, Slice and Dice, Adrenaline Rush, the combo refusal's text).
 - **The rogue's bot on the runner** — not modelled (model `melee`, 5,000 per second; no stage designed) — raid.ts DEFAULT_RAID; models.ts.
-- **Her poisons; Savage Combat kept while she lives, her last poison's 12 s after death** — simplified [I] —
-  scripts/rogue.ts, raidBuffs.ts keepDebuff — scripts/rogue.ts head (ROG l.69–93).
+- **A model rogue's poisons; her Savage Combat kept while she lives, her last poison's 12 s after death** — simplified [I] (a runner
+  rogue's poisons and Savage Combat are built, 17 Dec 2026) — scripts/rogue.ts, raidBuffs.ts keepDebuff — scripts/rogue.ts (ROG l.69–93).
 - **Killing Spree 51690 and Tricks of the Trade 57934** — built 17 Dec 2026 (kit, bar, combat-rogue.json; scripts/rogue.ts
   spell_rog_killing_spree ROG l.305–421, spell_rog_tricks_of_the_trade(_proc) ROG l.620–698). Open points:
   - Killing Spree's teleport behind the target (SPELL_EFFECT_TELEPORT_UNITS at TARGET_DEST_TARGET_BACK, cast.ts) has no collision and
@@ -985,14 +1002,14 @@ Nothing below is tuned; the numbers are the tool's.
   window (12 of 33 kills); flasks are put up before it and show 11 times. The per-hit gaps above (Fireball 1.65 ×, Shadow Bolt 1.33 ×,
   Starfire 1.43 ×, Obliterate 1.52 ×) are what gear, consumables, Totem of Wrath, Demonic Pact and the 3 % damage buffs leave together;
   the logs cannot split them.
-- **Not fixed: the Combat Rogue** — her poisons are not built (Instant Poison 23.3 % and Deadly Poison 6.2 % of Rising Gods' Combat
-  rogues' boss damage; their spells are not in characters.json). Her weapons do not fit her talents: Gear.ts gives two
-  Flesh-Carving Scalpels 51011 (1.4 s daggers; its comment says "two Bloodsippers", 51384, a 1.8 s dagger), while the premade's
-  talents (mod-playerbots' "combat pve", 00532000523-0252051000035015223100501251) take Hack and Slash 5/5 (swords and axes) and no
-  Close Quarters Combat (daggers and fists); wowtbc.gg's Combat guide: "This build assumes you have Fists or Daggers equipped … move
-  them to Hack and Slash if you have Swords". Sinister Strike is normalised at 1.7 for a dagger (melee.ts apMultiplier) against
-  2.4 for a one-hander. A sourced weapon pair is needed (Wowhead's and Icy Veins' Phase 4 tables could not be read from here: rendered
-  by script, HTTP 403; Warcraft Tavern's page cut off before ICC) and a regenerated characters.json: for the owner.
+- **Combat Rogue: poisons and weapons built (17 Dec 2026), 2.99k → 6.31k against Rising Gods' 8.59k** (5 seeds, 10N). Her weapons
+  are mod-playerbots' own Combat BiS pair in their lowest versions (Havoc's Call 50012, Scourgeborne Waraxe 50411: two axes for her Hack
+  and Slash 5/5; Gear.ts), her poisons Instant IX main hand and Deadly IX off hand (Rogue). Per spell, ours | Rising Gods: Instant Poison
+  63.0 hits a minute, 32 % crit, 1259 a hit, 25.0 % of her damage | 81.6, 22 %, 1455, 24.3 %; Deadly Poison 18.9 ticks, 1665 | 19.3,
+  1945; Deadly Poison and Savage Combat up 95 % | 98 %; white 101.8 swings a minute (Hack and Slash's included), 798 a hit | 127.6, 928;
+  Sinister Strike 2142 a hit | 2358. Left: fewer white swings (Instant Poison follows them: 0.62 a swing against 0.64), Eviscerate 0.2 a
+  minute against 3.7 (the guide's Rupture and Expose Armor, see Bot rotations), the gear and buffs the logs cannot show. The crit
+  rates are above Rising Gods' (melee 60 % against 50 %, Instant 32 % against 22 %): not traced.
 - **Not fixed, the playbook's and the guides' choices:** the hunter's Auto Shots on the boss 18.2 a minute against 25.2 (23.7 on all
   targets, seed 1): he turns to each Blood Beast (Hunter's Mark 3.5 a minute against 0.3, the rotation's lifetime rule) and holds for
   threat at each new target; Misdirection on cooldown 2.1 a minute on the global cooldown (the guide: as often as possible), Rising

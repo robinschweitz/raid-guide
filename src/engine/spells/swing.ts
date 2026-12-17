@@ -20,6 +20,7 @@ import { ownerAttacked } from "../petAI.ts";
 import { controlledOf } from "../pet.ts";
 import { AURA_INTERRUPT, removeAurasWithInterruptFlags } from "./auras.ts";
 import { playerBoundingRadius } from "./scale.ts";
+import { forgetExtraAttackSpell } from "./extraAttacks.ts";
 
 const f = Math.fround;
 
@@ -321,6 +322,8 @@ function attackerStateUpdate(world: World, unit: Unit, state: CasterState, victi
   removeAurasWithInterruptFlags(world, unit, AURA_INTERRUPT.MELEE_ATTACK, at);
   // A player's melee swing tells his pets and guardians (m_Controlled; PetAI::OwnerAttacked, U l.2796–2804; petAI.ts, S8a2 Task 6).
   if (unit.kind === "player" && controlledOf(world, unit).length > 0) ownerAttacked(world, unit, victim, at);
+  // A swing that is not extra forgets the last extra attack spell (U l.2806–2809; extraAttacks.ts).
+  forgetExtraAttackSpell(unit);
   const next = hand === 0 ? state.melee.next : null;
   if (next) {
     state.melee.next = null;
@@ -329,6 +332,19 @@ function attackerStateUpdate(world: World, unit: Unit, state: CasterState, victi
     if (!NO_POWER.has(refusal)) return;
   }
   swing(world, unit, victim, hand, at);
+}
+
+/**
+ * AttackerStateUpdate(victim, BASE_ATTACK, extra true) (U l.2767–2874) of HandleProcExtraAttackFor (U l.2965–2972; extraAttacks.ts): no
+ * LOST_CONTROL or casting test (l.2776), a living victim (l.2781), the interrupt flags and the pets' notice as any swing (l.2790–2804), no
+ * next-melee spell in its place (l.2814: `!extra`), the main hand's white swing; no timer is reset (HandleProcExtraAttackFor resets none).
+ * [I] The line of sight test (l.2784) is not modelled, as for every swing here.
+ */
+export function extraAttackerStateUpdate(world: World, unit: Unit, victim: Unit, at: number): void {
+  if (!victim.alive) return;
+  removeAurasWithInterruptFlags(world, unit, AURA_INTERRUPT.MELEE_ATTACK, at);
+  if (unit.kind === "player" && controlledOf(world, unit).length > 0) ownerAttacked(world, unit, victim, at);
+  swing(world, unit, victim, 0, at);
 }
 
 /**

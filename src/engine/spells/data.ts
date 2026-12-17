@@ -240,6 +240,7 @@ export const EFFECT = {
   SCHOOL_DAMAGE: 2, DUMMY: 3, APPLY_AURA: 6, HEALTH_LEECH: 9, HEAL: 10, PERSISTENT_AREA_AURA: 27, ENERGIZE: 30, LEARN_SPELL: 36, POWER_BURN: 62, TRIGGER_SPELL: 64,
   INTERRUPT_CAST: 68, HEAL_MAX_HEALTH: 67, SCRIPT_EFFECT: 77, ATTACK_ME: 114, HEAL_PCT: 136, ENERGIZE_PCT: 137, ACTIVATE_RUNE: 146, DISPEL: 38,
   WEAPON_DAMAGE_NOSCHOOL: 17, WEAPON_PERCENT_DAMAGE: 31, WEAPON_DAMAGE: 58, NORMALIZED_WEAPON_DMG: 121, ADD_COMBO_POINTS: 80,
+  ADD_EXTRA_ATTACKS: 19,
 } as const;
 /** The weapon-damage effects, all handled by Spell::EffectWeaponDmg (SpellEffects.cpp l.89, 103, 130, 193). */
 export const WEAPON_EFFECTS: ReadonlySet<number> = new Set([EFFECT.WEAPON_DAMAGE_NOSCHOOL, EFFECT.WEAPON_PERCENT_DAMAGE, EFFECT.WEAPON_DAMAGE, EFFECT.NORMALIZED_WEAPON_DMG]);
@@ -462,7 +463,7 @@ export const threatEntryOf = (id: number): ThreatEntry | undefined => D.spellThr
 /** spell_threat's pctMod (TM l.721–723), 1 without a row. */
 export const threatPctOf = (id: number): number => D.spellThreat[id]?.pct ?? 1;
 /** DispelType (SharedDefines.h l.1374–1378). */
-export const DISPEL = { MAGIC: 1, DISEASE: 3 } as const;
+export const DISPEL = { MAGIC: 1, DISEASE: 3, POISON: 4 } as const;
 /**
  * Effect `i`'s BasePoints (+1 for DieSides > 0, as exported), DieSides and RealPointsPerLevel, also of an effect without an
  * Effect (valueOnly); zeros for an index with nothing.

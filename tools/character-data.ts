@@ -258,6 +258,12 @@ for (const [key, e] of Object.entries(ENHANCEMENTS))
   enhancements[key] = { meta: gems[e.meta]!, gem: gems[e.gem]!, enchants: Object.fromEntries(Object.entries(e.enchants).map(([slot, name]) => [slot, enchants[name]!])),
     ...(imbuesOf[key] ? { imbues: imbuesOf[key] } : {}) };
 for (const key of Object.keys(imbuesOf)) if (!enhancements[key]) throw new Error(`${key}: imbues without the premade's enhancements`);
+// An imbue's charges (SpellItemEnchantment.dbc field 1: EffectEnchantItemTmp's SetEnchantment(…, pEnchant->charges), SE l.3294; each proc
+// spends one, P l.7590–7600): the sheet carries none, so an imbue with charges is not built (a rogue's poisons have none).
+for (const id of new Set(Object.values(imbuesOf).flatMap((m) => Object.values(m)))) {
+  const charges = enchantDbc.u32(enchantDbc.row(id)!, 1);
+  if (charges) throw new Error(`imbue enchant ${id}: ${charges} charges (P l.7590–7600) are not built`);
+}
 
 // ---- the passive spells' effects ----
 const spellIds = new Set<number>([...RAID_BUFFS, CHILL_OF_THE_THRONE, ...Object.values(RACIALS).flat(), LEADER_OF_THE_PACK.aura, ...Object.values(SCRIPT_TRIGGERS).flat(), ...Object.values(CLASS_PASSIVES).flat(),

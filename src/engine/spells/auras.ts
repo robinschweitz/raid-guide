@@ -580,7 +580,12 @@ function calculateAmounts(world: World, caster: Unit, target: Unit, spell: Spell
     }
   }
   const computed = Object.fromEntries(Object.entries(values).map(([i, v]) => [i, v * stacks]));
-  const timers = periodic.map((e) => periodicOf(world, caster, target, spell, e, at, maxDuration, stacks, values[e.i]!, casterAuras, speed, ctx, healCalc[e.i]));
+  const scripted = scriptedPeriodics(spell, held, target);
+  const timers = spell.effects.flatMap((e) => {
+    if (periodic.includes(e)) return [periodicOf(world, caster, target, spell, e, at, maxDuration, stacks, values[e.i]!, casterAuras, speed, ctx, healCalc[e.i])];
+    const amplitude = scripted.get(e.i);
+    return amplitude === undefined ? [] : [scriptedPeriodicOf(caster, spell, e, amplitude, at, maxDuration, stacks, values[e.i]!, speed, ctx)];
+  });
   return { amounts: computed, timers };
 }
 
@@ -666,6 +671,39 @@ function applyIncreaseHealth(target: Unit, amount: number): void {
 
 /** Whether the held aura has effect `e` (Aura.effects, the holder's effect mask; absent: all). */
 const inEffects = (held: Aura, e: EffectData): boolean => held.effects === undefined || ((held.effects >> e.i) & 1) === 1;
+
+/**
+ * DoEffectCalcPeriodic (AuraEffect::CalculatePeriodic SAE l.630; hooks.ts calcPeriodic) of an applied aura's effect whose type is not
+ * periodic (l.604–628): the amplitude the script sets, by effect index (17 Dec 2026: Savage Combat 58683's 1 s, ROG l.73–77). A sheet's
+ * passive aura (SPELL_ATTR0_PASSIVE) is the runner's passiveTimers' (runner.ts), not here.
+ */
+function scriptedPeriodics(spell: SpellInfo, held: Aura, holder: Unit): Map<number, number> {
+  const out = new Map<number, number>();
+  if (hasAttr(spell, ATTR.PASSIVE)) return out;
+  for (const name of scriptNamesOf(spell.id)) {
+    const calc = auraScripts[name]?.calcPeriodic;
+    if (!calc) continue;
+    for (const e of spell.effects) {
+      if (!AURA_EFFECTS.has(e.effect) || !e.aura || PERIODIC_KINDS.has(e.aura) || !inEffects(held, e) || !calc[e.i]) continue;
+      const amplitude = inScript(name, () => calc[e.i]!(holder));
+      if (amplitude !== null) out.set(e.i, amplitude);
+    }
+  }
+  return out;
+}
+
+/**
+ * The timer of an effect a script made periodic (scriptedPeriodics): the script's amplitude (0 or less is 1000, SAE l.636–637) with the
+ * ACTIVATION_TIME spell mod and the haste attribute (l.639–653, amplitudeOf), the first tick one amplitude on, the amount the effect's;
+ * `scripted` marks it for cast.ts tick: AuraEffect::Update's ++m_tickNumber, UpdatePeriodic and PeriodicTick, whose switch has no case for
+ * the type (SAE l.1149–1209). SPELL_ATTR5_EXTRA_INITIAL_PERIOD on such a spell is not built.
+ */
+function scriptedPeriodicOf(caster: Unit, spell: SpellInfo, e: EffectData, amplitude: number, at: number, maxDuration: number, stacks: number, value: number,
+  speed: number | undefined, ctx: CastContext | undefined): Periodic {
+  if (hasAttr(spell, EXTRA_INITIAL_PERIOD)) throw new Error(`spell ${spell.id}: a script's periodic effect with SPELL_ATTR5_EXTRA_INITIAL_PERIOD is not built`);
+  const every = amplitudeOf(caster, spell, { ...e, amplitude }, speed, ctx);
+  return { amount: value * stacks, every, next: at + every, effect: e.i, crit: 0, tick: 0, total: totalTicksOf(maxDuration, every), old: value * stacks, kind: e.aura, scripted: true };
+}
 
 /** The aura types whose periodic effects the runner ticks (cast.ts tick); PERIODIC_HEAL from S3a1 (heal.ts healTick). */
 const PERIODIC_KINDS: ReadonlySet<number> = new Set([AURA.PERIODIC_DAMAGE, AURA.OBS_MOD_HEALTH, AURA.OBS_MOD_POWER, AURA.PERIODIC_TRIGGER_SPELL, PERIODIC_HEAL,

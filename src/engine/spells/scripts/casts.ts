@@ -335,6 +335,9 @@ export const SCRIPT_CASTS = {
   spell_rog_vanish: [1784],
   spell_rog_vanish_purge: [],
   spell_rog_shiv: [5940],
+  // Deadly Poison at five stacks applies the other weapon's rogue poisons (ROG l.252–295): the premade's Instant Poison IX 57965 on the main hand
+  // (specs.ts SPECS imbues); another poison there is an error at its cast (checkScriptCast).
+  spell_rog_deadly_poison: [57965],
 } as const satisfies Record<string, readonly number[]>;
 
 /**

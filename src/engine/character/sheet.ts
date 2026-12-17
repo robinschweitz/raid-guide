@@ -304,8 +304,11 @@ export interface Sheet {
   itemOnHitSpells: readonly { slot: number; spell: number }[];
 }
 
-/** One type-1 enchant spell of a weapon (ITEM_ENCHANTMENT_TYPE_COMBAT_SPELL): its hand (0 main, 1 off), the enchant, the spell and its amount (the chance; 0: spell_enchant_proc_data's PPM). */
-export interface WeaponEnchantProc { hand: 0 | 1; enchant: number; spell: number; amount: number }
+/**
+ * One type-1 enchant spell of a weapon (ITEM_ENCHANTMENT_TYPE_COMBAT_SPELL): its hand (0 main, 1 off), the enchant, the spell and its amount
+ * (the chance; 0: spell_enchant_proc_data's PPM); `temporary`: the weapon's TEMP_ENCHANTMENT_SLOT (an imbue: a rogue's poison).
+ */
+export interface WeaponEnchantProc { hand: 0 | 1; enchant: number; spell: number; amount: number; temporary?: true }
 
 /**
  * The type-1 enchant spells (ITEM_ENCHANTMENT_TYPE_COMBAT_SPELL) of the weapons' permanent enchants, in the hands' and the enchants'
@@ -509,13 +512,19 @@ export function sheetOf(input: CharacterInput): Sheet {
         throw new Error(`${cls}:${role}: item spell ${id} is refused in the held form ${form} (UpdateEquipSpellsAtFormChange PU l.1379–1415): not built`);
     }
   }
-  // The temporary enchants before the pull (specs.ts SPECS imbues): only ITEM_ENCHANTMENT_TYPE_EQUIP_SPELL, on a weapon the slot holds; its
-  // aura held with the slot as its cast item (imbueSlots).
+  // The temporary enchants before the pull (specs.ts SPECS imbues), on a weapon the slot holds: ITEM_ENCHANTMENT_TYPE_EQUIP_SPELL, its
+  // aura held with the slot as its cast item (imbueSlots); ITEM_ENCHANTMENT_TYPE_COMBAT_SPELL (a rogue's poison, 17 Dec 2026), the hand's
+  // combat spell for Player::CastItemCombatSpell (tempProcs, below). Any other type is not built.
   const imbueSlots: Record<number, number> = {};
+  const tempProcs: WeaponEnchantProc[] = [];
   if (input.enhancements !== false) for (const [slot, id] of Object.entries(D.enhancements[`${cls}:${role}`]?.imbues ?? {})) {
     const item = slotItem(Number(slot));
     if (!item || item.cls !== 2) throw new Error(`${cls}:${role}: the imbue ${id} on slot ${slot} without a weapon there`);
     for (const x of D.enchantments[id]?.effects ?? []) {
+      if (x.type === 1 && x.arg && D.spells[x.arg] && (slot === "16" || slot === "17")) {
+        tempProcs.push({ hand: slot === "16" ? 0 : 1, enchant: id, spell: x.arg, amount: x.amount, temporary: true });
+        continue;
+      }
       if (x.type !== 3 || !x.arg || !D.spells[x.arg]) throw new Error(`${cls}:${role}: the imbue ${id}'s enchant type ${x.type} (arg ${x.arg}) is not built`);
       if (imbueSlots[x.arg] !== undefined) throw new Error(`${cls}:${role}: one imbue aura ${x.arg} on two weapons (two auras of one spell) is not built`);
       add(x.arg);
@@ -936,10 +945,12 @@ export function sheetOf(input: CharacterInput): Sheet {
     ranged ? MAX_SKILL + Math.trunc(ratingF(0)) + Math.trunc(ratingF(22)) : 0];
   // ITEM_ENCHANTMENT_TYPE_COMBAT_SPELL on the weapons (P l.7522–7604 reads it per hand: the main hand's on BASE_ATTACK, the off hand's on
   // OFF_ATTACK).
-  const weaponEnchantProcs = input.enhancements === false ? [] : enchantProcsOf(([[16, 0], [17, 1]] as const).flatMap(([slot, hand]) => {
+  // Each hand's permanent enchant's spells, then its temporary one's (Player::CastItemCombatSpell's enchantment slots in order, P l.7522:
+  // PERM_ENCHANTMENT_SLOT 0 before TEMP_ENCHANTMENT_SLOT 1).
+  const weaponEnchantProcs = input.enhancements === false ? [] : ([[16, 0], [17, 1]] as const).flatMap(([slot, hand]) => {
     const id = D.enhancements[`${cls}:${role}`]?.enchants[slot];
-    return id ? [{ hand, enchant: id }] : [];
-  }));
+    return [...enchantProcsOf(id ? [{ hand, enchant: id }] : []), ...tempProcs.filter((p) => p.hand === hand)];
+  });
   // The items' own chance-on-hit spells (P l.7476–7519; S12a2 Task 5): carried for the runner's refusal (runner.ts checkKit).
   const itemOnHitSpells = bySlot.flatMap(([slot, item]) => item.onHit.map((spell) => ({ slot, spell })));
   const maxRunicPower = cls === "deathknight"

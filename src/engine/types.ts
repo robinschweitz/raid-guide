@@ -87,7 +87,9 @@ export interface Aura {
 }
 
 /** One periodic effect of an aura (Aura.periodic). */
-export interface Periodic { amount: number; every: number; next: number; effect: number; crit: number; tick?: number; total?: number; old?: number; kind?: number; baseTickAmount?: number }
+export interface Periodic { amount: number; every: number; next: number; effect: number; crit: number; tick?: number; total?: number; old?: number; kind?: number; baseTickAmount?: number;
+  /** An effect of a non-periodic type a script's DoEffectCalcPeriodic made tick (auras.ts scriptedPeriodicOf; Savage Combat 58683). */
+  scripted?: true }
 
 export type Move =
   | { kind: "none" }

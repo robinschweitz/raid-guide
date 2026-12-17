@@ -41,6 +41,7 @@ import { auraHooks, auraScripts, castHooks, castProvisions, checkScriptCast, inS
 import { diminishHit, drHitOf, registerDiminished } from "./diminishing.ts";
 import { casterState, missilesOf, type CasterState, type Missile, type Queued } from "./state.ts";
 import { keptOf, modifyKept } from "./power.ts";
+import { addExtraAttacks, noteDamaged } from "./extraAttacks.ts";
 import { addComboPointGain, comboFinish, comboPointsOf, needsComboPoints } from "./combo.ts";
 import { totalAttackPower } from "../character/sheet.ts";
 import { hasInArc } from "./meleeTable.ts";
@@ -152,6 +153,8 @@ export const EFFECTS_BUILT: Set<number> = new Set([MODIFY_THREAT_PERCENT, CREATE
   LEAP_BACK, 63,
   // SPELL_EFFECT_ADD_COMBO_POINTS 80 (the rogues, 11 Dec 2026): effectHit and combo.ts.
   EFFECT.ADD_COMBO_POINTS,
+  // SPELL_EFFECT_ADD_EXTRA_ATTACKS 19 (Hack and Slash 66923, 17 Dec 2026): effectHit, extraAttacks.ts.
+  EFFECT.ADD_EXTRA_ATTACKS,
   // SPELL_EFFECT_HEALTH_LEECH 9 (the charmed warlock's Death Coil 47860, 17 Dec 2026): hitTarget (healthLeechDamage, leechHeal).
   EFFECT.HEALTH_LEECH,
   // SPELL_EFFECT_TELEPORT_UNITS 5 at TARGET_UNIT_CASTER with TARGET_DEST_TARGET_BACK (Killing Spree's 57840, 17 Dec 2026) and
@@ -1713,7 +1716,23 @@ function startChannel(world: World, caster: Unit, state: CasterState, spell: Spe
  * and every channel (S l.4148), hits at once (handle_immediate S l.4176): a channel starts first (startChannel), then
  * its targets are hit.
  */
+/**
+ * The spells a unit's own casts are launching now (Spell::cast of a non-triggered spell, which is the caster's current spell while it
+ * hits: Spell::prepare's SetCurrentCastedSpell, S l.3790–3791, before its cast(true), l.3815–3816), innermost last. Not state: it holds only inside launch.
+ * Player::CastItemCombatSpell's FindCurrentSpellBySpellId(5938) reads it (Shiv's 100 % poison, P l.7584–7586; procs.ts).
+ */
+const launching = new WeakMap<Unit, number[]>();
+/** Unit::FindCurrentSpellBySpellId for a cast launching now (launching above). */
+export const isLaunching = (unit: Unit, spell: number): boolean => launching.get(unit)?.includes(spell) ?? false;
+
 export function launch(world: World, caster: Unit, state: CasterState, spell: SpellInfo, target: Unit, at: number, cost: number, ctx: CastContext, dest?: Point): void {
+  const list = launching.get(caster) ?? [];
+  launching.set(caster, list);
+  list.push(spell.id);
+  try { launchNow(world, caster, state, spell, target, at, cost, ctx, dest); } finally { list.pop(); }
+}
+
+function launchNow(world: World, caster: Unit, state: CasterState, spell: SpellInfo, target: Unit, at: number, cost: number, ctx: CastContext, dest?: Point): void {
   // Spell::_cast (S l.3966–3976): a player's harmful spell (DmgClass not NONE, not SUPPRESS_TARGET_PROCS) at a unit target tells his pets
   // and guardians (m_Controlled, pet.ts controlledOf; PetAI::OwnerAttacked; petAI.ts, S8a2 Task 6). A pre-death aura's spell (IsFromPreDeathAura) is none of the runner's.
   if (caster.kind === "player" && controlledOf(world, caster).length > 0 && !dest && target !== caster && (explicitTargetMask(spell) & TF.UNIT_MASK) !== 0
@@ -2320,6 +2339,8 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
   const launched = onHit ? Math.max(0, Math.trunc(inScript(onHit.name, () => onHit.hook(world, caster, target, spell, t.damage + leeched, at)))) : t.damage + leeched;
   // DoAllEffectOnTarget's damage immunity (S l.2889–2894, by the original caster, l.2679): m_damage 0, no damage log and no procs of
   // this branch; AfterHit still runs (l.3087). A player's school immunity (immunity.ts); a creature's template holds none.
+  // SetLastDamagedTargetGuid for damage above 0 (S l.2881–2883), before the immunity (extraAttacks.ts).
+  if (launched > 0) noteDamaged(caster, target, at);
   if (launched > 0 && target.kind === "player" && isImmuneToDamage(world, target, spell, auraCaster)) { afterHitHook(); return; }
   let dealt = 0, blocked = 0, absorbed = 0, unmitigated = 0;
   if (launched > 0) {
@@ -2531,6 +2552,10 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
     case SANCTUARY:
       // Spell::EffectSanctuary at HIT_TARGET (SE l.4220–4278): stealth.ts sanctuary.
       sanctuary(world, unit, at);
+      return;
+    case EFFECT.ADD_EXTRA_ATTACKS:
+      // Spell::EffectAddExtraAttacks at HIT_TARGET (SE l.4900–4915): a living unit owes `value` extra attacks (extraAttacks.ts).
+      if (unit.alive) addExtraAttacks(world, unit, value, at);
       return;
     case EFFECT.ADD_COMBO_POINTS:
       // Spell::EffectAddComboPoints at HIT_TARGET (SE l.4280–4293): a positive amount is the cast's gain on this unit (combo.ts).
@@ -2750,7 +2775,8 @@ export function tick(world: World, caster: Unit, holder: Unit, held: Aura, p: Pe
   // AuraEffect::Update (SAE l.937–943): ++m_tickNumber, then UpdatePeriodic with its OnEffectUpdatePeriodic hooks (SAE l.1057), then
   // PeriodicTick. Heals (Wild Growth) and damage (Curse of Agony) need their count before the update hook.
   const kind = p.kind ?? AURA.PERIODIC_DAMAGE;
-  const counted = kind === PERIODIC_HEAL || kind === AURA.PERIODIC_DAMAGE || kind === PERIODIC_LEECH_AURA;
+  // An effect a script made periodic (auras.ts scriptedPeriodicOf) counts here too; its PeriodicTick has no default (SAE l.1149–1209).
+  const counted = kind === PERIODIC_HEAL || kind === AURA.PERIODIC_DAMAGE || kind === PERIODIC_LEECH_AURA || p.scripted === true;
   if (counted) p.tick = (p.tick ?? 0) + 1;
   for (const name of scriptNamesOf(held.spell)) {
     const hook = auraScripts[name]?.updatePeriodic?.[p.effect];
@@ -2763,6 +2789,7 @@ export function tick(world: World, caster: Unit, holder: Unit, held: Aura, p: Pe
     const hook = auraScripts[name]?.effectPeriodic?.[p.effect];
     if (hook && inScript(name, () => hook({ world, caster, holder, held, spell: held.spell, i: p.effect, at })) === "prevent") { if (!counted) p.tick = (p.tick ?? 0) + 1; return; }
   }
+  if (p.scripted) return;
   // The handlers' immunity first (charmed runners Task 11: a player's school immunity, immunity.ts): a periodic damage tick
   // IsImmunedToDamage (SAE l.6312–6316), a heal, health, energize, power or mana leech tick IsImmunedToAuraPeriodicTick (l.6603–6607,
   // l.6821, l.6854, l.6746): SendTickImmune and nothing else. Its tick still counts (AuraEffect::Update's ++m_tickNumber, SAE l.937).
@@ -3166,6 +3193,8 @@ export interface TriggerOptions {
   notTriggered?: true;
   /** CustomSpellValues' SPELLVALUE_FORCED_CRIT_RESULT (S l.8865): the hit's crit flag, not its damage (S l.2917–2921; Blade Flurry). */
   forcedCrit?: true;
+  /** The cast item (CastSpell's castItem): the weapon's equipment slot (16, 17) of an enchant's combat spell (P l.7602; procs.ts castItemCombatSpell). */
+  castItem?: number;
 }
 
 /**
@@ -3500,7 +3529,7 @@ function castTriggeredNow(world: World, caster: Unit, explicit: Unit | null, id:
   checkTriggered(spell);
   const ctx: CastContext = { spell: id, applied: [], ...(opts.notTriggered ? {} : { triggered: true as const }), ...(opts.triggeredBy !== undefined ? { triggeredBy: opts.triggeredBy } : {}),
     ...(opts.originalCaster !== undefined && opts.originalCaster !== caster.id ? { originalCaster: opts.originalCaster } : {}), ...(opts.channelDest ? { channelDest: opts.channelDest } : {}),
-    ...(opts.forcedCrit ? { forcedCrit: true as const } : {}) };
+    ...(opts.forcedCrit ? { forcedCrit: true as const } : {}), ...(opts.castItem !== undefined ? { castItem: opts.castItem } : {}) };
   // A scripted CastSpell(unit) supplies the unit's location to a destination-area spell (Seed); without a unit the caster's own (InitExplicitTargets
   // S l.810–822: "or use self"; Intervene's 59667, CastSpell(nullptr), 17 Dec 2026).
   if (targetKind(spell) === "destArea") { const at = explicit ?? caster; ctx.dest = { ...at.pos, ...(at.z !== undefined ? { z: at.z } : {}) }; }

@@ -29,6 +29,7 @@ import { addComboPointGain } from "./combo.ts";
 import { rollChance, rollSpellResist } from "./rolls.ts";
 import { absorbDamage } from "./absorb.ts";
 import { castItemCombatSpell, isPositiveSpell, meleeHitMask, PROC, procMelee, procModuleHit } from "./procs.ts";
+import { noteDamaged } from "./extraAttacks.ts";
 import { leewayOf, withinMeleeRange } from "./reach.ts";
 import { casterState } from "./state.ts";
 import { getAttackTime } from "./swing.ts";
@@ -872,6 +873,8 @@ const meleeThreat = (attacker: Unit, damage: number, school: number): number => 
 export function swing(world: World, attacker: Unit, victim: Unit, hand: Hand, at: number): SwingResult {
   // AttackerStateUpdate's AtTargetAttacked (U l.2790), at any outcome, before the roll.
   attacked(world, attacker, victim, true);
+  // _lastDamagedTargetGuid (U l.2858): every swing's victim, at any outcome (extraAttacks.ts).
+  noteDamaged(attacker, victim, at);
   const rng = unitRng(world, attacker);
   let r = calculateSwing(world, attacker, victim, hand, rng);
   const school = weaponOfHand(attacker, hand).school;

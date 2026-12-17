@@ -60,7 +60,9 @@ export interface CastContext { spell: number; applied: string[]; castTime?: numb
   /** The combo points its hits gained (m_comboTarget, m_comboPointGain; combo.ts addComboPointGain), added in its finish phase. */
   comboGain?: { target: number; gain: number };
   /** SPELLVALUE_FORCED_CRIT_RESULT: the hit's crit flag only (S l.2917–2921, "only visual result"), for its event and its procs. */
-  forcedCrit?: true }
+  forcedCrit?: true;
+  /** GetCastItem: the weapon's equipment slot (16, 17) of an enchant's combat spell (cast.ts TriggerOptions.castItem). */
+  castItem?: number }
 
 /**
  * ApplyAttackTimePercentMod's factor for one amount (U l.13134–13151 with ApplyPercentModFloatVar l.13129–13132): a positive amount

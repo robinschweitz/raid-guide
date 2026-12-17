@@ -11,7 +11,7 @@ import { SCRIPT_CASTS } from "./casts.ts";
 import { castTriggered } from "../cast.ts";
 import { isEnemyOf } from "../friendly.ts";
 import { comboPointsOf } from "../combo.ts";
-import { plainValue } from "../data.ts";
+import { DISPEL, plainValue, recordOf, spellInfo } from "../data.ts";
 import { totalAttackPower } from "../../character/sheet.ts";
 import { inWorld } from "../../world.ts";
 import { dist3 } from "../../geometry.ts";
@@ -19,7 +19,7 @@ import { removeAuraEntry } from "../../combat.ts";
 import { pick, range, unitRng } from "../../rng.ts";
 import { AURA_INTERRUPT, removeAurasWithInterruptFlags } from "../auras.ts";
 import { AURA, auraEffectsOfType } from "../mods.ts";
-import { HIT } from "../procs.ts";
+import { HIT, isPositiveSpell } from "../procs.ts";
 import { unregisterRedirect } from "./common.ts";
 
 const f = Math.fround;
@@ -110,10 +110,22 @@ auraScripts["spell_rog_prey_on_the_weak"] = {
 };
 
 // 58683 / 58684 Savage Combat (spell_rog_savage_combat, ROG l.69–93): CalcPeriodic makes effect 0 (MOD_DAMAGE_PERCENT_TAKEN) periodic at
-// 1 s; each update ends the aura (SetDuration(0)) when its caster has no poison (Dispel DISPEL_POISON) on the holder. The rogue's poisons
-// are not modelled: while she lives the debuff is kept up (raidBuffs.ts keepDebuff), and at her death it lasts her last poison's 12 s
-// (raidBuffs.ts KEPT_BY_PROVIDER) [I]. No hook here: the check has nothing to read.
-auraScripts["spell_rog_savage_combat"] = { casts: SCRIPT_CASTS.spell_rog_savage_combat };
+// 1 s (auras.ts scriptedPeriodics); each update (OnEffectUpdatePeriodic) ends the aura (SetDuration(0): its expiry at this ms) when no aura
+// of the same caster with Dispel DISPEL_POISON is on the holder (GetAppliedAuras: any of the holder's auras, the debuff's own Dispel 0).
+// A runner rogue's debuff comes from her Deadly Poison's proc (Savage Combat 58413, 17 Dec 2026) and goes so. A model rogue's (raidBuffs.ts
+// keepDebuff) has no poisons to read: it is kept up while she lives and lasts her last poison's 12 s at her death (raidBuffs.ts
+// KEPT_BY_PROVIDER) [I]: the check is skipped for a caster off the runner (no CasterState), whose poisons are not modelled.
+auraScripts["spell_rog_savage_combat"] = {
+  casts: SCRIPT_CASTS.spell_rog_savage_combat,
+  calcPeriodic: { 0: () => 1000 },
+  updatePeriodic: {
+    0: ({ caster, holder, held, at }) => {
+      if (!casterState(caster)) return;
+      if (holder.auras.some((a) => a.source === held.source && recordOf(a.spell)?.dispel === DISPEL.POISON)) return;
+      if (held.until > at) held.until = at;
+    },
+  },
+};
 
 /** SPELL_ROGUE_TRICKS_OF_THE_TRADE 57934, _DMG_BOOST 57933 and _PROC 59628 (ROG enum l.44–46). */
 const TRICKS = 57934, TRICKS_DMG_BOOST = 57933, TRICKS_PROC = 59628;
@@ -296,10 +308,55 @@ spellScripts["spell_rog_vanish_purge"] = {
   },
 };
 
+/** SPELLFAMILY_ROGUE 8; Deadly Poison's family flags (0x10000, 0x80000, 0) (ROG l.238, l.284). */
+const FAMILY_ROGUE = 8, DEADLY_FLAGS = [0x10000, 0x80000, 0] as const;
+/** The Deadly Poison stacks BeforeHit read on the hit unit (ROG l.235–238: _stackAmount, a member of the cast's script), by caster; AfterHit reads it. */
+const deadlyStacks = new WeakMap<Unit, number>();
+// -2818 Deadly Poison (spell_rog_deadly_poison, ROG l.217–304; 17 Dec 2026), loaded for a player caster with a cast item (l.222–227: the weapon of
+// the enchant's combat spell, procs.ts castItemCombatSpell's castItem):
+// - BeforeHit: on a hit (no miss), the stack amount of the caster's own rogue PERIODIC_DAMAGE aura with Deadly Poison's family flags on the
+//   hit unit (GetAuraEffect(…, SPELLFAMILY_ROGUE, 0x10000, 0x80000, 0, caster): SpellFamilyFlags.HasFlag, any of the bits), before this hit's
+//   own application;
+// - AfterHit: at 5 or more, the other weapon (the main hand, or the off hand when the cast item is the main hand) casts each of its
+//   ITEM_ENCHANTMENT_TYPE_COMBAT_SPELL spells that is a rogue poison (SPELLFAMILY_ROGUE, DISPEL_POISON) and not Deadly Poison itself
+//   (SpellFamilyFlags.IsEqual(0x10000, 0x80000, 0)), triggered (CastSpell(…, true, item)), at the player for a positive spell, else the hit
+//   unit, with no chance roll (l.262–295). The enchants of a weapon slot: the sheet's weaponEnchantProcs of that hand (both enchant slots).
+spellScripts["spell_rog_deadly_poison"] = {
+  casts: SCRIPT_CASTS.spell_rog_deadly_poison,
+  beforeHit: (_world, caster, target, _spell, miss) => {
+    deadlyStacks.set(caster, 0);
+    if (miss !== null) return;
+    const held = target.auras.find((a) => {
+      if (a.source !== caster.id) return false;
+      const r = recordOf(a.spell);
+      return !!r && r.family === FAMILY_ROGUE && r.effects.some((e) => e.aura === AURA.PERIODIC_DAMAGE) && DEADLY_FLAGS.some((bit, k) => (r.familyFlags[k]! & bit) !== 0);
+    });
+    if (held) deadlyStacks.set(caster, held.stacks ?? 1);
+  },
+  afterHit: (world, caster, target, _spell, ctx, at) => {
+    if (caster.kind !== "player" || ctx.castItem === undefined) return;
+    const stacks = deadlyStacks.get(caster) ?? 0;
+    deadlyStacks.delete(caster);
+    if (stacks < 5) return;
+    const sheet = caster.sheet!;
+    const slot = ctx.castItem === 16 ? 17 : 16;
+    if (!(slot === 16 ? sheet.mainHand : sheet.offHand)) return;
+    for (const p of sheet.weaponEnchantProcs) {
+      if (p.hand !== (slot === 16 ? 0 : 1)) continue;
+      const r = recordOf(p.spell)!;
+      if (r.family !== FAMILY_ROGUE || r.dispel !== DISPEL.POISON) continue;
+      if (r.familyFlags.every((v, k) => v === DEADLY_FLAGS[k])) continue;
+      const info = spellInfo(p.spell);
+      castTriggered(world, caster, isPositiveSpell(info) ? caster : target, p.spell, at, { castItem: slot });
+    }
+  },
+};
+
 /** SPELL_ROGUE_SHIV_TRIGGERED 5940 (ROG enum). */
 const SHIV_TRIGGERED = 5940;
 // 5938 Shiv (spell_rog_shiv, ROG l.592–618; 17 Dec 2026), for a player caster (Load): OnEffectHitTarget of effect 0 (DUMMY) casts 5940 at the
-// hit unit, triggered (its combo point and the off hand's normalized weapon damage; the off hand's poison is not applied: no weapon poisons).
+// hit unit, triggered (its combo point and the off hand's normalized weapon damage); 5940's hit while Shiv 5938 is current applies the off hand's poison
+// always (Player::CastItemCombatSpell P l.7584–7586, procs.ts castItemCombatSpell; 17 Dec 2026).
 spellScripts["spell_rog_shiv"] = {
   casts: SCRIPT_CASTS.spell_rog_shiv,
   effectHitTarget: {
