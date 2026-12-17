@@ -34,9 +34,13 @@ test("the Protection Paladin's full premade enables: every reachable spell, proc
   }
 });
 
-test("the kit: S6's, without Devotion Aura and the self buffs", () => {
-  assert.deepEqual([...KITS["paladin:tank"]!].sort((a, b) => a - b),
-    [498, 20271, 31789, 48788, 48801, 48806, 48817, 48819, 48827, 48952, 53407, 53408, 53595, 53601, 54428, 61411, 62124, 64205]);
+test("the kit: S6's, without Devotion Aura and the self buffs, then the full bar's (17 Dec 2026)", () => {
+  const S6 = [498, 20271, 31789, 48788, 48801, 48806, 48817, 48819, 48827, 48952, 53407, 53408, 53595, 53601, 54428, 61411, 62124, 64205];
+  const kit = KITS["paladin:tank"]!;
+  for (const id of S6) assert.ok(kit.includes(id), `S6's ${id}`);
+  // The full bar's (tests/engine-paladin-kit.test.ts): Divine Shield, Hammer of Justice, Avenging Wrath, the four Hands, Cleanse, the seals
+  // of Righteousness, Justice, Light and Wisdom, Turn Evil.
+  assert.deepEqual(kit.filter((id) => !S6.includes(id)).sort((a, b) => a - b), [642, 1038, 1044, 4987, 6940, 10278, 10308, 10326, 20164, 20165, 20166, 21084, 31884]);
 });
 
 test("the T10 4P 70761: Divine Plea casts Deliverance 70760 (+12 % dodge, character/held.ts's fold)", () => {
