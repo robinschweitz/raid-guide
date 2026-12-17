@@ -437,6 +437,17 @@ export const heldSum = (unit: Unit, aura: number, keep: (e: AuraEffectView) => b
 };
 
 /**
+ * auraProductF over the auras the unit holds in the fight only (as heldSum: a sheet's numbers already count its passive auras). A held
+ * effect in a same-effect group with a passive one would need the whole group: none of the kits' (Holy Concentration 63725, the Holy
+ * Priest, 17 Dec 2026, has no group).
+ */
+export const heldProductF = (unit: Unit, aura: number, keep: (e: AuraEffectView) => boolean = () => true): number => {
+  if (!unit.auras.length) return 1;
+  const views = typedViews(unit, [aura]);
+  return totalMultiplier(ofType(views.heldByType, views.held, aura).filter(keep), (m, a) => addPct(m, a), 1);
+};
+
+/**
  * The product of (100 + amount) / 100 of one aura type in float32 (Unit::GetTotalAuraMultiplier
  * U l.6026–6051): AddPct(multiplier, amount) per effect, multiplier + CalculatePct(multiplier, amount)
  * (Util.h l.52–61), in the order the unit holds them; a same-effect group's (rule 3, U l.6041) largest amount

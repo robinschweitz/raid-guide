@@ -8,7 +8,7 @@ import { emit, inWorld } from "./world.ts";
 import { attackHooks, charmTables, damageHooks, deathHooks } from "./hooks.ts";
 import { auraHooks, auraScripts, castHooks, inScript, requireScript, takenHooks, type HitOpts, type RemoveMode, type StrikeHit } from "./spells/hooks.ts";
 import { AURA_EFFECTS, ATTR, auraLinksOf, removeLinksOf, isAbsentSpell, isModuleSpell, isProviderDebuff, moduleSpellInfo, recordHasAttr, recordOf, scriptNamesOf, type EffectData, type SpellRecord } from "./spells/data.ts";
-import { addPct, appliedEffects, AURA, auraKey, heldAmount, holdsConfuseOrBreakableStun } from "./spells/mods.ts";
+import { addPct, appliedEffects, AURA, auraKey, heldAmount, holdsAuraType, holdsConfuseOrBreakableStun } from "./spells/mods.ts";
 import { casterState } from "./spells/state.ts";
 import { removeRunesByAura } from "./spells/runes.ts";
 import { defensiveOfAura } from "./defensiveTable.ts";
@@ -207,6 +207,9 @@ export function addThreat(creature: Unit, unit: Unit, amount: number, opts: { ig
   // The reference's online state (TM l.469–497): a new one is SUPPRESSED when it should be (UpdateOffline l.88, its threat not added, l.496–497);
   // a SUPPRESSED one goes back ONLINE only when the unit causes threat and should no longer be (l.477–484), else its threat is not added
   // (l.486–487). Charmed runners Task 11.
+  // An offline reference (ShouldBeOffline TM l.112–121) takes no threat: a new one is made and stays at 0 (l.492–497), an existing one keeps
+  // its threat (l.485). Here a player the creature may not attack (isUnattackable: Spirit of Redemption's 27792, 17 Dec 2026).
+  if (isUnattackable(unit)) { creature.threat[unit.id] ??= 0; return; }
   const suppressed = creature.threatSuppressed?.includes(unit.id) ?? false;
   if (creature.threat[unit.id] === undefined || suppressed) {
     const suppress = shouldBeSuppressed(creature, unit);
@@ -216,6 +219,16 @@ export function addThreat(creature: Unit, unit: Unit, amount: number, opts: { ig
   // ThreatReference::AddThreat (TM l.51–55): never below 0 (Feint's negative threat, the rogues, 11 Dec 2026).
   creature.threat[unit.id] = Math.max(f(f(creature.threat[unit.id] ?? 0) + value), 0);
 }
+
+/**
+ * UNIT_FLAG_NON_ATTACKABLE of a player from a held SPELL_AURA_MOD_UNATTACKABLE 93 (HandleModUnattackable SAE l.3076–3096; Spirit of
+ * Redemption's 27792, the Holy Priest, 17 Dec 2026): Unit::isTargetableForAttack fails (U l.10524), so no creature accepts it as a target
+ * (Creature::_IsTargetAcceptable CR l.2629: its threat reference offline, TM l.116) and no hostile area spell selects it (_IsValidAttackTarget
+ * U l.10593, through WorldObjectSpellTargetCheck): the boss modules' target lists leave it out.
+ */
+export const isUnattackable = (unit: Unit): boolean => unit.kind === "player" && holdsAuraType(unit, [MOD_UNATTACKABLE]);
+/** SPELL_AURA_MOD_UNATTACKABLE (SpellAuraDefines.h l.156). */
+const MOD_UNATTACKABLE = 93;
 
 /**
  * ThreatReference::GetThreat (ThreatManager.h l.274): max(_baseAmount + _tempModifier, 0) of the creature's reference to `id` (absent off the
@@ -339,10 +352,13 @@ const ONLINE_STATE_ONLINE = 2, ONLINE_STATE_SUPPRESSED = 1;
  * ask and takes its next victim; the reference keeps its threat and is online again when the charm ends (Fable, 7 Dec 2026: the adds do
  * not follow a charmed tank). A raid pet's list is not one of these (it is hostile to a charmed player, isEnemyOf). A creature of
  * another faction than the charmer's (the Shade 974 against 21) with a charmed player on its list: its reaction is not built, an error.
- * The other ShouldBeOffline causes (CanSeeOrDetect, CanCreatureAttack, the IMMUNE_TO_PC flags) hold for no unit here.
+ * A player holding MOD_UNATTACKABLE (isUnattackable) is offline on every creature's list: _IsTargetAcceptable refuses a target that is not
+ * targetable for attack (CR l.2629: isTargetableForAttack U l.10524, UNIT_FLAG_NON_ATTACKABLE). The other ShouldBeOffline causes
+ * (CanSeeOrDetect, CanCreatureAttack, the IMMUNE_TO_PC flags) hold for no unit here.
  */
 function offline(world: World, creature: Unit, unit: Unit): boolean {
   if (creature.kind === "pet" || unit.kind !== "player") return false;
+  if (isUnattackable(unit)) return true;
   const table = world.boss === undefined ? undefined : charmTables[world.boss];
   if (!table) return false;
   const charm = unit.auras.find((a) => table.charms.includes(a.spell));
@@ -693,10 +709,21 @@ export function heal(world: World, source: Unit, unit: Unit, spell: number, amou
   emit(world, { e: "heal", source: source.id, unit: unit.id, spell, amount: healed });
 }
 
-export function kill(world: World, unit: Unit, killer?: Unit): void {
+/**
+ * Unit::Kill (U l.13760–13896) of a unit, or (`spiritOver`) Spirit of Redemption's end: HandleSpiritOfRedemption's removal calls
+ * setDeathState(JustDied) alone (SAE l.1909–1912), without Kill's procs, its Spirit of Redemption test and its killer's and module's hooks.
+ */
+export function kill(world: World, unit: Unit, killer?: Unit, opts: { spiritOver?: true } = {}): void {
   // Unit::Kill's KILL proc of the killer (U l.13760–13778), before setDeathState (spells/procs.ts procKill; S8a1 Task 11). At the step's
   // time, as the cancel below [I]: applyDamage does not carry the exact ms. A death without a killer (a module's) raises none.
-  if (killer) castHooks.procKill?.(world, killer, unit, world.time);
+  if (killer && !opts.spiritOver) castHooks.procKill?.(world, killer, unit, world.time);
+  // Spirit of Redemption (Unit::Kill U l.13786–13823; spells/spiritOfRedemption.ts, the Holy Priest, 17 Dec 2026): a priest player holding
+  // the talent 20711 does not die but becomes the spirit 27827; setDeathState waits for its end. Kill goes on without it (l.13827–13831):
+  // the killer's pet and a creature killer hear KilledUnit (l.13833–13840, l.13859–13861); JustDied is a creature victim's (l.13893–13896).
+  if (!opts.spiritOver && castHooks.spiritOfRedemption?.(world, unit, world.time)) {
+    if (killer) castHooks.killedUnit?.(world, killer, unit);
+    return;
+  }
   // Player::setDeathState removes the player's pet first (RemovePet P l.1103), before Unit::setDeathState below (S8a2 pet.ts).
   if (unit.kind === "player" && unit.pet !== undefined) removePet(world, unit, world.time);
   // Player::setDeathState keeps the self-resurrection spell before the auras go (P l.1104–1112, l.1133–1134; spells/selfRes.ts).
@@ -709,36 +736,49 @@ export function kill(world: World, unit: Unit, killer?: Unit): void {
   // Unit::setDeathState interrupts the casts under way (InterruptNonMeleeSpells U l.11200–11201: the spell runner's
   // Spell::cancel, spells/cast.ts cancelCast) before it removes the auras (U l.11205).
   castHooks.cancel?.(world, unit, world.time);
+  removeAllAurasOnDeath(world, unit);
+  emit(world, { e: "death", unit: unit.id });
+  leaveThreatLists(world, unit);
+  if (opts.spiritOver) return;
+  // Unit::Kill informs the killer's pet (KilledUnit, after setDeathState, U l.13832–13840) and a creature killer (l.13888–13891): petAI.ts.
+  if (killer) castHooks.killedUnit?.(world, killer, unit);
+  // The module's JustDied (hooks.ts deathHooks; Unit::Kill U l.13892–13896).
+  const died = world.boss === undefined ? undefined : deathHooks[world.boss];
+  died?.(world, unit);
+}
+
+/**
+ * Unit::RemoveAllAurasOnDeath (U l.5423–5444), for kill and Spirit of Redemption (Unit::Kill U l.13811).
+ */
+export function removeAllAurasOnDeath(world: World, unit: Unit): void {
   // RemoveAllAurasOnDeath's applied auras first (U l.5427–5434): the unit's applications of the persistent area auras
   // (spells/area.ts). The unit's own areas stay: setDeathState removes no dynamic object (area.ts head).
   castHooks.leaveAreas?.(world, unit);
   // A runner owner's area aura applications on the others (spells/areaAura.ts): its form, and with it the form's passive (Tree of
   // Life's 34123), goes at its death (RemoveAllAurasOnDeath; HandleShapeshiftBoosts' RemoveOwnedAura SAE l.1613–1618).
   castHooks.leaveOwnedAreas?.(world, unit, world.time);
-  // Unit::RemoveAllAurasOnDeath (U l.5423–5444): the auras the spell runner put on the unit go with mode death,
-  // unless passive (without SPELL_ATTR7_DISABLE_AURA_WHILE_DEAD) or death-persistent (SPELL_ATTR3_ALLOW_AURA_WHILE_DEAD,
-  // SpellInfo::IsDeathPersistent SI l.1262–1265). Only the unit's own: the auras it cast on others stay (they are
-  // owned by their holders). The boss modules' auras on a dead unit are left as before (no `since`).
+  // The auras the spell runner put on the unit go with mode death, unless passive (without SPELL_ATTR7_DISABLE_AURA_WHILE_DEAD) or
+  // death-persistent (SPELL_ATTR3_ALLOW_AURA_WHILE_DEAD, SpellInfo::IsDeathPersistent SI l.1262–1265). Only the unit's own: the auras it
+  // cast on others stay (they are owned by their holders). The boss modules' auras on a dead unit are left as before (no `since`).
   for (const aura of [...unit.auras]) {
     const record = aura.since === undefined ? undefined : recordOf(aura.spell);
     if (!record) continue;
     if ((!recordHasAttr(record, PASSIVE) || recordHasAttr(record, DISABLE_AURA_WHILE_DEAD)) && !recordHasAttr(record, ATTR.ALLOW_AURA_WHILE_DEAD))
       removeAuraEntry(world, unit, aura, "death");
   }
-  emit(world, { e: "death", unit: unit.id });
-  // setDeathState's CombatStop (U l.11197 → ClearInCombat U l.10469 → CombatManager::EndAllPvECombat CM l.347): the unit
-  // leaves every threat list (RemoveMeFromThreatLists TM l.806–813), and a creature whose victim it was reselects at once
-  // (ClearThreat TM l.584–590).
+}
+
+/**
+ * The unit leaves every threat list, a creature whose victim it was reselecting at once: setDeathState's CombatStop (U l.11197 →
+ * ClearInCombat U l.10469 → CombatManager::EndAllPvECombat CM l.347: RemoveMeFromThreatLists TM l.806–813, ClearThreat TM l.584–590), and
+ * Spirit of Redemption's CombatStop (Unit::Kill U l.13814).
+ */
+export function leaveThreatLists(world: World, unit: Unit): void {
   for (const other of inWorld(world)) {
     if (other.threat[unit.id] === undefined) continue;
     delete other.threat[unit.id];
     if (other.threatVictim === unit.id && other.alive) reselectVictim(world, other);
   }
-  // Unit::Kill informs the killer's pet (KilledUnit, after setDeathState, U l.13832–13840) and a creature killer (l.13888–13891): petAI.ts.
-  if (killer) castHooks.killedUnit?.(world, killer, unit);
-  // The module's JustDied (hooks.ts deathHooks; Unit::Kill U l.13892–13896).
-  const died = world.boss === undefined ? undefined : deathHooks[world.boss];
-  died?.(world, unit);
 }
 
 /**

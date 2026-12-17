@@ -56,7 +56,8 @@ export const CHARM_PREMADES: readonly string[] = ["deathknight:tank", "mage:rang
   // The Arms Warrior (spec key, 17 Dec 2026).
   "warrior:melee:arms",
   "rogue:melee:assassination",
-  "warrior:tank", "shaman:ranged", "shaman:healer", "shaman:melee", "paladin:melee", "paladin:healer", "priest:ranged", "warlock:ranged:destruction"];
+  "warrior:tank", "shaman:ranged", "shaman:healer", "shaman:melee", "paladin:melee", "paladin:healer", "priest:ranged", "warlock:ranged:destruction",
+  "priest:healer:holy"];
 
 // SharedDefines.h.
 const SPELL_ATTR0_USES_RANGED_SLOT = 0x2, SPELL_ATTR0_PASSIVE = 0x40;

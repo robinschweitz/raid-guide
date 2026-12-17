@@ -206,6 +206,21 @@
    "16": "Enchant Staff - Greater Spellpower"
   }
  },
+ "priest:healer:holy": {
+  "meta": "Insightful Earthsiege Diamond",
+  "gem": "Runed Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Blissful Mending",
+   "3": "Greater Inscription of the Crag",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Sapphire Spellthread",
+   "8": "Enchant Boots - Tuskarr's Vitality",
+   "9": "Enchant Bracers - Superior Spellpower",
+   "10": "Enchant Gloves - Exceptional Spellpower",
+   "15": "Enchant Cloak - Greater Speed",
+   "16": "Enchant Weapon - Mighty Spellpower"
+  }
+ },
  "priest:ranged": {
   "meta": "Chaotic Skyflare Diamond",
   "gem": "Runed Cardinal Ruby",

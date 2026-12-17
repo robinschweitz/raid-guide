@@ -142,6 +142,8 @@ const LEAP_BACK = 138;
 const KNOCK_BACK = 98;
 /** FORM_GHOSTWOLF (UnitDefines.h l.88). */
 const FORM_GHOSTWOLF = 16;
+/** FORM_SPIRITOFREDEMPTION (UnitDefines.h l.102). */
+const FORM_SPIRITOFREDEMPTION = 32;
 /** SPELLFAMILY_HUNTER. */
 const FAMILY_HUNTER = 9;
 /** SPELL_EFFECT_TELEPORT_UNITS, SPELL_EFFECT_FORCE_DESELECT (SharedDefines.h). */
@@ -355,7 +357,7 @@ const ONLY_IN_SPELLBOOK_UNTIL_LEARNED = { ex: 7, bit: 0x00010000 };
  * sheet's armour at TOTAL_PCT, HandleModResistancePercent SAE l.4166–4186) and of one stat other than stamina (the stat's TOTAL_PCT,
  * HandleModTotalPercentStat SAE l.4366–4400); another school, stamina or all stats not built (checkEffects).
  */
-export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring Plague: leechTick */, 227 /* PERIODIC_TRIGGER_SPELL_WITH_VALUE, Mind Flay: tick */, 28 /* REFLECT_SPELLS: held, its roll an error (rollHit, taken.ts) */, 74 /* REFLECT_SPELLS_SCHOOL: the same; a 0 % one rolls nothing (taken.ts; the mage's wards) */, AURA.MOD_POWER_REGEN_PERCENT /* of energy only (checkEffects) */,
+export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring Plague: leechTick */, 227 /* PERIODIC_TRIGGER_SPELL_WITH_VALUE, Mind Flay: tick */, 28 /* REFLECT_SPELLS: held, its roll an error (rollHit, taken.ts) */, 74 /* REFLECT_SPELLS_SCHOOL: the same; a 0 % one rolls nothing (taken.ts; the mage's wards) */, AURA.MOD_POWER_REGEN_PERCENT /* of energy and mana only (checkEffects) */,
   AURA.MOD_EXPERTISE /* held: character/held.ts folds it into the sheet (Seal of Vengeance 31801) */,
   AURA.MOD_CONFUSE /* 5: on the inert dummy, a player (auras.ts applyAura; confuseHeld, movement.ts confused move) and Deathwhisper's cultists (spells/creatureControl.ts); mods.ts isControlled reads it (Blind 2094, Polymorph 12826, 17 Dec 2026) */,
   308 /* MOD_CRIT_CHANCE_FOR_CASTER on the victim: rolls.ts and melee.ts read it, by caster only (U l.3671–3674, l.9185–9189; Freezing Trap Effect 14309) */,
@@ -455,6 +457,11 @@ export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring
   // MECHANIC_IMMUNITY_MASK 147 (61851's effect 1, mechanics 1733) held on the rogue: a player's mechanic immunity is the runner's open point, as
   // Icebound Fortitude's MECHANIC_IMMUNITY 77 (immunity.ts header); on a creature an error (immunity.ts templateOf).
   263, 147,
+  // Spirit of Redemption (the Holy Priest, 17 Dec 2026; spells/spiritOfRedemption.ts): WATER_BREATHING 82 of 27827 (HandleAuraWaterBreathing
+  // SAE: a flag the breath timer reads, which is not built: held and inert); MOD_UNATTACKABLE 93 of 27792 (combat.ts isUnattackable);
+  // SPIRIT_OF_REDEMPTION 176 of 27795 (spiritOfRedemption.ts); DAMAGE_IMMUNITY 40 of 62371 on a player (immunity.ts damageImmunitiesOf; on a
+  // creature an error, immunity.ts templateOf).
+  82, 93, 176, 40,
   // ABILITY_IGNORE_AURASTATE 262 (the Arms Warrior, 17 Dec 2026: Taste for Blood 60503, Sudden Death 52437, Juggernaut 64976's effect 0): read
   // by Unit::HasAuraState's callers (hasHealthless20State; castable.ts hasEnrageState, the NOT_IN_COMBAT lift, the combo points; the others throw).
   262]);
@@ -581,9 +588,10 @@ export function checkEffects(spell: SpellInfo): void {
     // MOD_POWER_REGEN of a power other than mana (runner.ts regenerate), energy (regenerateEnergy) or runic power (runes.ts): not built.
     if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_POWER_REGEN && e.misc !== POWER.MANA && e.misc !== POWER.RUNIC_POWER && e.misc !== POWER.RAGE && e.misc !== POWER.ENERGY)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_POWER_REGEN of power ${e.misc} held in the fight is not built in the runner`);
-    // MOD_POWER_REGEN_PERCENT held in the fight: of energy (runner.ts regenerateEnergy: Adrenaline Rush 13750; the rogues, 11 Dec 2026); of mana
-    // (UpdateManaRegen's spirit part, StatSystem.cpp l.952) or another power not built.
-    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_POWER_REGEN_PERCENT && e.misc !== POWER.ENERGY)
+    // MOD_POWER_REGEN_PERCENT held in the fight: of energy (runner.ts regenerateEnergy: Adrenaline Rush 13750; the rogues, 11 Dec 2026), of mana
+    // (runner.ts manaAdd: UpdateManaRegen's spirit part, StatSystem.cpp l.950–952; Holy Concentration 63725, the Holy Priest, 17 Dec 2026);
+    // another power not built.
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_POWER_REGEN_PERCENT && e.misc !== POWER.ENERGY && e.misc !== POWER.MANA)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_POWER_REGEN_PERCENT of power ${e.misc} held in the fight is not built in the runner`);
     // MOD_RESISTANCE of armour (SPELL_SCHOOL_MASK_NORMAL): character/held.ts; of another school (the resistances, SAE l.4127–4143) not built.
     if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_RESISTANCE && (e.misc <= 0 || (e.misc & ~127) !== 0))
@@ -605,7 +613,9 @@ export function checkEffects(spell: SpellInfo): void {
     // the client's, HandleShapeshiftBoosts's 67116 (l.1433–1435; specs.ts FORM_PASSIVES), InitDataForForm's attack speed 0 (SpellShapeshiftForm
     // .dbc: SetRegularAttackTime, P l.10778–10785), the druid-only parts skipped (l.2178–2183, l.2254–2286). Another form's handler is not built, but for
     // Stealth's FORM_STEALTH 30 (stealth.ts heldForm; merged 17 Dec 2026).
-    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_SHAPESHIFT && !isSheetStance(spell.id) && e.misc !== FORM_GHOSTWOLF && e.misc !== FORM_STEALTH)
+    // FORM_SPIRITOFREDEMPTION 32 (27827, spells/spiritOfRedemption.ts; 17 Dec 2026): a mana form (l.2036–2061), none of the druid parts, its
+    // boosts 27792 and 27795 (SAE l.1425–1428) cast by spiritOfRedemption.ts, InitDataForForm's attack speed 0 (a priest has no melee here).
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_SHAPESHIFT && !isSheetStance(spell.id) && e.misc !== FORM_GHOSTWOLF && e.misc !== FORM_STEALTH && e.misc !== FORM_SPIRITOFREDEMPTION)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_SHAPESHIFT of form ${e.misc} held in the fight is not built in the runner (FORM_GHOSTWOLF 16 is, character/held.ts)`);
     if (EFFECTS_BUILT.has(e.effect) && (e.effect !== EFFECT.APPLY_AURA || AURAS_BUILT.has(e.aura))) continue;
     // SPELL_EFFECT_JUMP_DEST 42 at the explicit unit's back (jump.ts; Spirit Wolf Leap 58867, 17 Dec 2026): at HANDLE_LAUNCH (launchTargets).

@@ -15,6 +15,8 @@ test("the files are the rotations', by file name: fire-mage holds mage:ranged, b
     "paladin:healer": "holy-paladin",
     // 17 Dec 2026.
     "warrior:melee": "fury-warrior", "warrior:tank": "prot-warrior", "rogue:melee": "combat-rogue", "druid:melee": "feral-cat", "druid:tank": "feral-bear", "shaman:healer": "resto-shaman",
+    // The Holy Priest, a second spec of priest:healer (17 Dec 2026).
+    "priest:healer:holy": "holy-priest",
     // The further specs (17 Dec 2026, specs.ts specKey).
     "mage:ranged:arcane": "arcane-mage", "hunter:hunter:survival": "survival-hunter",
     // The spec keys (17 Dec 2026).

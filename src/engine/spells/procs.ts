@@ -1532,6 +1532,21 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // TARGET_UNIT_TARGET_ENEMY 6), Gnaw 47481 (MOD_STUN and WEAPON_PERCENT_DAMAGE at 6), Ghoul Taunt 43263 (ATTACK_ME and THREAT at TargetB
   // TARGET_UNIT_SRC_AREA_ENEMY 15), Risen Ghoul Self Stun 47466 (a single MOD_STUN, l.3162–3165).
   42650, 42651, 46584, 46585, 48289, 47482, 47484, 43264, 47468, 47481, 43263, 47466,
+  // The Holy Priest (17 Dec 2026), read from the export against _IsPositiveEffect (SI l.3057–3262) and _IsPositiveTarget (l.3274–3291); no
+  // spell_custom_attr row for any (base and updates read 17 Dec 2026); none has SPELL_ATTR0_AURA_IS_DEBUFF or Mechanic MECHANIC_IMMUNE_SHIELD.
+  // Positive: Circle of Healing 48089 (HEAL, always positive, l.3080–3086, at TARGET_DEST_TARGET_ANY 63 / TARGET_UNIT_DEST_AREA_ALLY 31),
+  // Guardian Spirit 47788 (MOD_HEALING_PCT +40, not below 0, l.3120–3128, and SCHOOL_ABSORB at TARGET_UNIT_TARGET_ALLY 21) and its heal
+  // 48153 (HEAL at the caster), Empowered Renew 63544 (HEAL at 21), Surge of Light 33151 (ADD_PCT_MODIFIER of SPELLMOD_COST at −100: only
+  // a positive cost mod counts, l.3210–3236; of the cast time and the crit chance; at the caster), Holy Concentration 63725
+  // (MOD_POWER_REGEN_PERCENT 110 at the caster), Serendipity 63734 (ADD_PCT_MODIFIER of the cast time at the caster), Inspiration 15359
+  // (MOD_DAMAGE_PERCENT_TAKEN 87 −10 at 21: not in the effect switch), Val'anyr's 64415 and Blessing of Ancient Kings 64411
+  // (PROC_TRIGGER_SPELL 42 / DUMMY 4 at the caster), Protection of Ancient Kings 64413 (SCHOOL_ABSORB at 21).
+  48089, 47788, 48153, 63544, 33151, 63725, 63734, 15359, 64415, 64411, 64413,
+  // Spirit of Redemption (17 Dec 2026, the same reading; no spell_custom_attr row, no SpellInfoCorrections case): 27827 (positive: HEAL,
+  // always positive, l.3080–3086; WATER_BREATHING 82 and MOD_SHAPESHIFT 36, in no case; at the caster), 27792 (negative: MOD_ROOT 26 at
+  // the caster, l.3171–3179; beside MOD_UNATTACKABLE 93 and MOD_POWER_COST_SCHOOL_PCT 72, in no case), 27795 (positive: MOD_PACIFY 25, not
+  // MOD_PACIFY_SILENCE; SPIRIT_OF_REDEMPTION 176 and INTERRUPT_REGEN 94; at the caster), 62371 (positive: DAMAGE_IMMUNITY 40 at the caster).
+  27827, 27792, 27795, 62371,
   // ---- The Arcane Mage (17 Dec 2026), each read from the export; no spell_custom_attr row for any (acore_world spell_custom_attr, read 17 Dec
   // 2026). Positive: Arcane Power 12042 (three ADD_PCT_MODIFIER 108 at TARGET_UNIT_CASTER 1: SPELLMOD_DAMAGE 0, SPELLMOD_COST 14 at +20 and
   // misc 22; a positive COST mod is negative only when no other effect is positive, SI l.3208–3232: effects 0 and 2 are), Presence of Mind
@@ -1610,6 +1625,9 @@ const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 5, 18, 20, 21, 22, 27, 29,
  * POSITIVE_AT_TARGET; any other spell is an error. Every spell checked before S3a targets 1 or an enemy target, so its answer is
  * the one it had (tests/engine-druid-targets.test.ts).
  */
+/** SPELL_EFFECT_APPLY_AREA_AURA_FRIEND (SharedDefines.h); the aura types _IsPositiveEffect makes negative at once (SI l.3171–3179, SAD). */
+const APPLY_AREA_AURA_FRIEND = 128;
+const NEGATIVE_AURAS: ReadonlySet<number> = new Set([26, 7, 27, 95, 53, 68, 89, 314]);
 export function isPositiveSpell(spell: { id: number; attributes: number; effects: readonly { effect: number; aura: number; target: number; targetB: number }[] }): boolean {
   if (!POSITIVITY_CHECKED.has(spell.id)) throw new Error(`spell ${spell.id}: its positivity (SpellInfo::_IsPositiveEffect SI l.3057–3262) is not checked; check it and add it to procs.ts POSITIVITY_CHECKED`);
   // SPELL_ATTR0_AURA_IS_DEBUFF: never positive (_IsPositiveEffect SI l.3059–3061; S6a Task 10: Ardent Defender's 66233 on himself). Every spell
@@ -1620,6 +1638,11 @@ export function isPositiveSpell(spell: { id: number; attributes: number; effects
   if (spell.effects.some((e) => e.effect === EFFECT.APPLY_AURA && e.aura === AURA.PERIODIC_DAMAGE && e.target === 1)) return false;
   // SPELL_EFFECT_APPLY_AREA_AURA_ENEMY 129: never positive (SI l.3088–3089; the totems, 17 Dec 2026: Totem of Wrath's 30708 at 1).
   if (spell.effects.some((e) => e.effect === 129)) return false;
+  // An APPLY_AURA or APPLY_AREA_AURA_FRIEND effect of MOD_ROOT, MOD_FEAR, MOD_SILENCE, GHOST, PERIODIC_LEECH, MOD_STALKED,
+  // PERIODIC_DAMAGE_PERCENT or PREVENT_RESURRECTION: negative wherever it targets (SI l.3115–3118, l.3171–3179), and so the spell (IsPositive
+  // SI l.1282–1285: one negative effect; Spirit of Redemption's 27792 with its MOD_ROOT at the caster, 17 Dec 2026). Every checked spell with
+  // one targets an enemy, so their answers stay.
+  if (spell.effects.some((e) => (e.effect === EFFECT.APPLY_AURA || e.effect === APPLY_AREA_AURA_FRIEND) && NEGATIVE_AURAS.has(e.aura))) return false;
   return POSITIVE_AT_TARGET.has(spell.id) || spell.effects.every((e) => ALLY_TARGETS.has(e.target) && (e.targetB === 0 || ALLY_TARGETS.has(e.targetB)));
 }
 
