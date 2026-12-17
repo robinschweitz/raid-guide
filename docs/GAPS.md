@@ -43,7 +43,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Enhancement Shaman (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems and Fire Nova (17 Dec 2026) | done (dummy) |
 | Retribution Paladin (not in the raid) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing (capture tool tools/parity-ret.ts built 18 Dec 2026, not run; see Retribution below) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Holy Paladin (not in the raid) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); reported, not judged | done (dummy) |
-| Shadow Priest (not in the raid) | partial (manual starter, 11 Dec 2026; full bar 17 Dec 2026, commit 49f63c3) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); not passed | done (dummy) |
+| Shadow Priest (not in the raid) | partial (manual starter, 11 Dec 2026; full bar 17 Dec 2026, commit 49f63c3) | missing (tooling only, 18 Dec 2026: tools/parity-shadow.ts, no capture yet) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); not passed | done (dummy) |
 | Holy Priest (not in the raid; spec key priest:healer:holy) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Feral Druid, cat (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full bar and form changes in the fight 17 Dec 2026, commit 2ca94c5) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Feral Druid, bear (stand-in for a tank) | partial (manual starter, 11 Dec 2026; full bar and form changes in the fight 17 Dec 2026, commit 2ca94c5) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
@@ -367,6 +367,18 @@ Missing:
 - **A health leech's killing tick** — built as AzerothCore writes it (ModifyDamage adds damage − health), not checked in a test.
 - **The pacified melee under Dispersion** — not met: a caster runner does not swing.
 - No bot rotation, no parity run, no boss fight played; the browser check is the dummy.
+- **Parity on the reference server (18 Dec 2026, stopped by the owner before any capture)** — not checked — the plan
+  docs/superpowers/plans/2026-12-18-shadow-priest-b.md; the capture tool tools/parity-shadow.ts (setup, units, capture
+  costs|rotation|weaving, restore; the lock and S7b's snapshot), the view tests/parity-shadow-view.ts and the lab tests/parity-shadow-lab.ts
+  are written and type-check, never run live. Still to do: make Paritysha (Human Priest, `tools/parity-create.sh Paritysha 1 5 female`,
+  `tools/parity-character.ts setup priest:ranged`), read her sheet (tests/fixtures/sheets/priest-ranged.json, add priest:ranged to
+  tests/engine-sheet-parity.test.ts REFERENCE), run the capture, write the comparisons (Mind Blast, SW:D, Mind Flay 58381, Mind Sear 53022,
+  the DoT ticks, Devouring Plague's leech heal, Vampiric Embrace 15290, the costs, SW:D's backlash 32409, Improved Devouring Plague 63675).
+  Design points found: the target is the Unkillable Test Dummy 32854 frozen by `.freeze` (9454, MOD_STUN), not a training dummy, because
+  npc_training_dummy's DamageTaken sets the damage to 0 (npcs_special.cpp l.310–325) and Devouring Plague's heal is DealDamage's return
+  (SpellAuraEffects.cpp l.6545–6548); Devouring Plague's ticks are logged as SMSG_SPELLNONMELEEDAMAGELOG (SAE l.6532–6533), so the
+  reference client's combat log shows them as SPELL_DAMAGE; Shadow Weaving 15332 (SPELL_AURA_ADD_TARGET_TRIGGER 109 → 15258) is not built
+  and 15258 is not in characters.json, so the rotation segment unlearns the talent and a separate `weaving` segment captures the stacks.
 
 ## Discipline Priest (Stalorent)
 
