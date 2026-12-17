@@ -36,7 +36,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Destruction Warlock (warlock:ranged:destruction) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Horn of Winter 17 Dec 2026; Rising Gods check: see Bot rotations) | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
 | Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026; full bar 17 Dec 2026, commit 2ca94c5) | partial (sheet only, 18 Dec 2026; spell capture not taken) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
-| Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | partial (18 Dec 2026: a static check against AzerothCore and two fixes; no capture yet, see Warrior) | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Protection Warrior (stand-in for a tank) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
 | Arms Warrior (spec key warrior:melee:arms; not in the raid) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Elemental Shaman (stand-in for Yegos) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems (17 Dec 2026) | done (dummy) |
@@ -1065,6 +1065,23 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
   - **Left out of the gear**: Shadowmourne (a legendary) and the Ruby Sanctum items (Penumbra Pendant, Sharpened Twilight Scale), as for
     every premade.
   - No parity run against the reference server; no browser check; the start page has no spec choice, so a human cannot pick Arms.
+- **Fury's parity on the reference server** (18 Dec 2026, stopped by the owner's call before any capture: "weniger tests mehr entwickeln")
+  — not checked — a tools/parity-warrior.ts after tools/parity-frostdk.ts, a fixture, tests as engine-fdk-parity*.test.ts. Done so far: a
+  static comparison of the Fury rules with AzerothCore. It found two errors, both fixed. (1) Slam's and Execute's triggered spells 50783
+  and 20647 lacked SPELL_ATTR3_ALWAYS_HIT (SpellInfoCorrections.cpp l.43–58; tools/character-data.ts). The engine rolled a second miss,
+  dodge, parry and block on them. (2) rage.ts read aura 223 as MOD_RAGE_FROM_DAMAGE_DEALT; it is 213 (SpellAuraDefines.h l.276). Fury holds
+  neither; Arms' Endless Rage 29623 does. Missing:
+  - **The capture**: Paritywar (a Draenei warrior on account 2, not made yet), the sheet fixture warrior-melee.json and a kit session. It
+    would hold dummies A, B and E within Whirlwind's 8 yd and Cleave's three targets, C outside, and 32854 hitting him for the rage taken,
+    then brought below 20 % for Execute.
+  - **The comparisons not done**: the swings of both hands under Titan's Grip; the strikes (Bloodthirst, Whirlwind and its off hand,
+    Slam, Heroic Strike, Cleave, Execute); Deep Wounds' ticks; rage per swing and per hit taken (Unit::RewardRage U l.15748–15779);
+    Unbridled Wrath's PPM; Bloodsurge's Slam!; Flurry's charges and haste; Recklessness' charges; Glyph of Heroic Strike's refund;
+    Improved Berserker Rage; Bloodrage.
+  - **Rage edge cases where the engine differs, with no effect against a boss**. AzerothCore gives the attacker rage for fully absorbed
+    spell and periodic damage too (U l.1146–1154); the engine gives it for white swings only. AzerothCore gives the victim rage only
+    when it survives the hit (U l.1292–1297); the engine's takenRage runs before the death check (combat.ts l.578).
+  - **Enrage and Wrecking Crew**: the premade holds neither talent (characters.json specs warrior:melee), so neither is captured.
 - **Thunder Clap and Demoralizing Shout (and a druid tank's Demoralizing Roar)** — not modelled (`notBuilt` events) —
   providers, raidBuffs.ts — NR S5a4.
 - **Sunder Armor's build-up** — simplified (five stacks from the pull [I]) — raidBuffs.ts — engine-raid-debuffs.test.ts

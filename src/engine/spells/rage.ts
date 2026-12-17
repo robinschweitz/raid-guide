@@ -14,8 +14,8 @@ import type { AttackType } from "./melee.ts";
 const f = Math.fround;
 /** RATE_POWER_RAGE_INCOME (Rate.Rage.Gain, worldserver.conf.dist: 1). */
 const RAGE_INCOME = 1;
-/** SPELL_AURA_MOD_RAGE_FROM_DAMAGE_DEALT (SAD l.230). */
-const MOD_RAGE_FROM_DAMAGE_DEALT = 223;
+/** SPELL_AURA_MOD_RAGE_FROM_DAMAGE_DEALT (SpellAuraDefines.h l.276: 213; 223 is RAID_PROC_FROM_CHARGE, l.286). Fury holds none; Arms' Endless Rage 29623 does. */
+const MOD_RAGE_FROM_DAMAGE_DEALT = 213;
 /** Berserker Rage (U l.15771: HasAura(18499)). */
 const BERSERKER_RAGE = 18499;
 
