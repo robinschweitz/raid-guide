@@ -9,8 +9,8 @@
     "updated": "2022-12-26"
   },
   "notes": {
-    "enGB": "The guide's spell priority: the {spell:63320} buff, {spell:17800}, {spell:47813}, {spell:47843}, {spell:47864}, {spell:59164}, then {spell:47809}, or {spell:47855} below 25 % health. {spell:57946} for mana comes last, as mod-playerbots has it (the guide names no threshold): only when nothing above can be cast.",
-    "deDE": "Die Zauberpriorität des Leitfadens: der Buff von {spell:63320}, {spell:17800}, {spell:47813}, {spell:47843}, {spell:47864}, {spell:59164}, dann {spell:47809}, oder {spell:47855} unter 25 % Leben. {spell:57946} für Mana kommt zuletzt, wie bei mod-playerbots (der Leitfaden nennt keine Schwelle): nur, wenn nichts darüber gewirkt werden kann."
+    "enGB": "The guide's spell priority: the {spell:63320} buff, {spell:17800}, {spell:47813}, {spell:47843}, {spell:47864}, {spell:59164}, then {spell:47809}, or {spell:47855} below 25 % health. {spell:57946} for mana comes last, as mod-playerbots has it (the guide names no threshold): only when nothing above can be cast, below 85 % mana.",
+    "deDE": "Die Zauberpriorität des Leitfadens: der Buff von {spell:63320}, {spell:17800}, {spell:47813}, {spell:47843}, {spell:47864}, {spell:59164}, dann {spell:47809}, oder {spell:47855} unter 25 % Leben. {spell:57946} für Mana kommt zuletzt, wie bei mod-playerbots (der Leitfaden nennt keine Schwelle): nur, wenn nichts darüber gewirkt werden kann, unter 85 % Mana."
   },
   "entries": [
     {
@@ -20,11 +20,14 @@
         {
           "buff": "lifeTapGlyph",
           "up": false
+        },
+        {
+          "healthAtLeast": 46
         }
       ],
       "notes": {
-        "enGB": "Keep the {spell:63320} buff up: whenever it is gone, {spell:57946} first (the guide's first priority).",
-        "deDE": "Den Buff von {spell:63320} halten: sobald er fehlt, zuerst {spell:57946} (die erste Priorität des Leitfadens)."
+        "enGB": "Keep the {spell:63320} buff up: whenever it is gone, {spell:57946} first (the guide's first priority). Not at 45 % health or below: mod-playerbots' Life Tap is useful only above Playerbots.LowHealth 45 (PB Ai/Class/Warlock/WarlockActions.cpp l.28).",
+        "deDE": "Den Buff von {spell:63320} halten: sobald er fehlt, zuerst {spell:57946} (die erste Priorität des Leitfadens). Nicht bei 45 % Leben oder weniger: mod-playerbots wirkt Aderlass nur über Playerbots.LowHealth 45."
       }
     },
     {
@@ -138,9 +141,17 @@
     {
       "id": "life-tap-mana",
       "cast": "lifeTap",
+      "when": [
+        {
+          "manaBelow": 85
+        },
+        {
+          "healthAtLeast": 46
+        }
+      ],
       "notes": {
-        "enGB": "Out of mana: {spell:57946}, as mod-playerbots' low-priority Life Tap (AfflictionWarlockStrategy.cpp l.103–105).",
-        "deDE": "Ohne Mana: {spell:57946}, wie mod-playerbots' Life Tap mit niedriger Priorität (AfflictionWarlockStrategy.cpp l.103–105)."
+        "enGB": "When nothing above can be cast: {spell:57946} below 85 % mana and above 45 % health, as mod-playerbots' low-priority Life Tap (AfflictionWarlockStrategy.cpp l.103–105; its trigger LifeTapTrigger::IsActive, WarlockTriggers.cpp l.94–105: mana below 85, health above Playerbots.LowHealth 45). Without the two, the bot tapped at full mana while out of reach at the pull.",
+        "deDE": "Wenn nichts darüber gewirkt werden kann: {spell:57946} unter 85 % Mana und über 45 % Leben, wie mod-playerbots' Aderlass mit niedriger Priorität (sein Auslöser LifeTapTrigger: Mana unter 85, Leben über Playerbots.LowHealth 45). Ohne beides zapfte der Bot beim Pull außer Reichweite mit vollem Mana."
       }
     }
   ]

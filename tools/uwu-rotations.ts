@@ -44,8 +44,8 @@ const cached = <T>(path: string, body: unknown): T | null => {
 };
 
 type TopRow = [string, number, string, string, number, number, number, unknown];
-type Event = [number, string, string, string, string, string];
-interface Casts { DATA: Record<string, Event[]>; SPELLS: Record<string, { name: string }>; RDURATION: string }
+export type Event = [number, string, string, string, string, string];
+export interface Casts { DATA: Record<string, Event[]>; SPELLS: Record<string, { name: string }>; RDURATION: string }
 
 /** The fixtures' evenings (the report's hash, tools/uwu-fetch.ts) by boss and mode. */
 function evenings(): Set<string> {
@@ -64,11 +64,17 @@ export interface PlayerRow { spec: string; boss: string; mode: string; minutes: 
 export interface SpellFigure { spell: number; name: string; players: number; median: number; low: number; high: number }
 export interface SpecTable { spec: string; players: number; fights: number; spells: SpellFigure[] }
 
-/** Every player of the fixtures' kills with a spec we have a kit for: their casts by spell. */
-export function players(only?: string): { rows: PlayerRow[]; names: Map<number, string> } {
+/** A player of a fixture's kill: /top's row (spec code, damage) and the player's own events (the casts query), when cached. */
+export interface KillPlayer { name: string; cls: string; tree: number; spec: string | undefined; seconds: number; useful: number; answer: Casts | null }
+export interface Kill { slug: string; boss: string; mode: string; report: string; seconds: number; players: KillPlayer[] }
+
+/**
+ * Every kill of the fixtures' evenings (the boss's last Kill slice of the report) with all its players from /top, in /top's order. The
+ * spec is our KITS key (uwu-logs' Feral player who casts a bear's spell is druid:tank), undefined for a tree we have no kit for.
+ */
+export function kills(only?: string): Kill[] {
   const wanted = evenings();
-  const rows: PlayerRow[] = [];
-  const names = new Map<number, string>();
+  const out: Kill[] = [];
   for (const [slug, boss] of Object.entries(BOSSES).filter(([s]) => !only || s === only)) for (const mode of MODES) {
     const top = cached<TopRow[]>("/top", { server: SERVER, boss, mode, best_only: false, class_i: "-1", spec_i: "-1", sort_by: "head-date", limit: 10000, externals: false });
     if (!top) continue;
@@ -81,28 +87,40 @@ export function players(only?: string): { rows: PlayerRow[]; names: Map<number, 
       const slices = cached<string[]>(`/reports/${report}/report_slices/`, { boss: slug });
       const kill = slices?.map((s, i) => [s, i] as const).filter(([s]) => s.endsWith("Kill")).at(-1);
       if (!kill) continue;
+      const players: KillPlayer[] = [];
       for (const [, duration, , name, useful, , code] of list) {
-        const cls = CLASSES[Math.floor(code / 4)], tree = code % 4;
-        let spec = cls ? TREES[cls]?.[tree] : undefined;
-        if (!spec) continue;
+        const cls = CLASSES[Math.floor(code / 4)] ?? "?", tree = code % 4;
         const answer = cached<Casts>(`/reports/${report}/casts/`, { name, boss: slug, attempt: String(kill[1]) });
-        if (!answer) continue;
-        const success = new Map<number, number>(), start = new Map<number, number>();
-        for (const [id, list] of Object.entries(answer.DATA ?? {})) for (const [, ev, src] of list) {
-          if (src !== name) continue;
-          const spell = Number(id);
-          if (ev === "SPELL_CAST_SUCCESS") success.set(spell, (success.get(spell) ?? 0) + 1);
-          else if (ev === "SPELL_CAST_START") start.set(spell, (start.get(spell) ?? 0) + 1);
-          const n = answer.SPELLS?.[id]?.name;
-          if (n && !names.has(spell)) names.set(spell, n);
-        }
-        const casts: Record<number, number> = {};
-        for (const spell of new Set([...success.keys(), ...start.keys()])) casts[spell] = success.get(spell) ?? start.get(spell)!;
-        if (!Object.keys(casts).length) continue;
-        if (spec === "druid:melee" && Object.keys(casts).some((s) => BEAR.has(Number(s)))) spec = "druid:tank";
-        rows.push({ spec, boss: slug, mode, minutes: duration / 60, dps: useful / duration, casts });
+        let spec = TREES[cls]?.[tree];
+        if (spec === "druid:melee" && answer && Object.entries(answer.DATA ?? {}).some(([s, l]) => BEAR.has(Number(s)) && l.some((e) => e[2] === name && (e[1] === "SPELL_CAST_SUCCESS" || e[1] === "SPELL_CAST_START")))) spec = "druid:tank";
+        players.push({ name, cls, tree, spec, seconds: duration, useful, answer });
       }
+      out.push({ slug, boss, mode, report, seconds: Math.max(...list.map((r) => r[1])), players });
     }
+  }
+  return out;
+}
+
+/** Every player of the fixtures' kills with a spec we have a kit for: their casts by spell. */
+export function players(only?: string): { rows: PlayerRow[]; names: Map<number, string> } {
+  const rows: PlayerRow[] = [];
+  const names = new Map<number, string>();
+  for (const k of kills(only)) for (const { name, spec: kitSpec, seconds, useful, answer } of k.players) {
+    const spec = kitSpec;
+    if (!spec || !answer) continue;
+    const success = new Map<number, number>(), start = new Map<number, number>();
+    for (const [id, list] of Object.entries(answer.DATA ?? {})) for (const [, ev, src] of list) {
+      if (src !== name) continue;
+      const spell = Number(id);
+      if (ev === "SPELL_CAST_SUCCESS") success.set(spell, (success.get(spell) ?? 0) + 1);
+      else if (ev === "SPELL_CAST_START") start.set(spell, (start.get(spell) ?? 0) + 1);
+      const n = answer.SPELLS?.[id]?.name;
+      if (n && !names.has(spell)) names.set(spell, n);
+    }
+    const casts: Record<number, number> = {};
+    for (const spell of new Set([...success.keys(), ...start.keys()])) casts[spell] = success.get(spell) ?? start.get(spell)!;
+    if (!Object.keys(casts).length) continue;
+    rows.push({ spec, boss: k.slug, mode: k.mode, minutes: seconds / 60, dps: useful / seconds, casts });
   }
   return { rows, names };
 }

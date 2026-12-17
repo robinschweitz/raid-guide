@@ -24,7 +24,7 @@ import "./spells/scripts/index.ts";
 export type Cond =
   | { buff: string; up: boolean } | { buff: string; remainsBelow: number } | { buff: string; stacksAtLeast: number } | { buff: string; after: string }
   | { debuff: string; mine?: true; up: boolean } | { debuff: string; mine?: true; remainsBelow: number }
-  | { cooldownReady: string } | { manaBelow: number } | { manaAtLeast: number } | { targetHpBelow: number } | { healthBelow: number } | { runicPowerAtLeast: number } | { moving: boolean }
+  | { cooldownReady: string } | { manaBelow: number } | { manaAtLeast: number } | { targetHpBelow: number } | { healthBelow: number } | { healthAtLeast: number } | { runicPowerAtLeast: number } | { moving: boolean }
   | { hot: string; up: boolean } | { hot: string; remainsBelow: number } | { hot: string; stacksBelow: number }
   | { membersBelow: number; count: number; group?: true }
   | { lastCast: string; is: boolean }
@@ -65,7 +65,7 @@ export interface Entry {
 export interface RotationSource { site: string; title: string; url: string; read: string; author?: string; updated?: string }
 export interface Rotation { spec: string; source: RotationSource | RotationSource[]; notes?: Words; entries: Entry[] }
 
-export type CondKind = "buffUp" | "buffRemainsBelow" | "buffStacksAtLeast" | "buffAfter" | "debuffUp" | "debuffRemainsBelow" | "cooldownReady" | "manaBelow" | "manaAtLeast" | "targetHpBelow" | "healthBelow" | "runicPowerAtLeast" | "moving"
+export type CondKind = "buffUp" | "buffRemainsBelow" | "buffStacksAtLeast" | "buffAfter" | "debuffUp" | "debuffRemainsBelow" | "cooldownReady" | "manaBelow" | "manaAtLeast" | "targetHpBelow" | "healthBelow" | "healthAtLeast" | "runicPowerAtLeast" | "moving"
   | "hotUp" | "hotRemainsBelow" | "hotStacksBelow" | "membersBelow" | "lastCast" | "targetInMeleeRange" | "cooldownRunning"
   | "energyAtLeast" | "energyBelow" | "comboAtLeast" | "comboBelow" | "rageAtLeast" | "lifetimeAtLeast"
   | "anyDebuffUp" | "anyDebuffRemainsBelow" | "anyDebuffStacksBelow" | "totemUp";
@@ -135,6 +135,8 @@ const SHAPES: readonly (readonly [CondKind, Shape])[] = [
   ["manaAtLeast", { arg: "manaAtLeast", type: "percent" }],
   ["targetHpBelow", { arg: "targetHpBelow", type: "percent" }],
   ["healthBelow", { arg: "healthBelow", type: "percent" }],
+  // 17 Dec 2026, the warlock's Life Tap: mod-playerbots' "health > LowHealth" (see evaluate).
+  ["healthAtLeast", { arg: "healthAtLeast", type: "percent" }],
   ["runicPowerAtLeast", { arg: "runicPowerAtLeast", type: "percent" }],
   ["moving", { arg: "moving", type: "boolean" }],
   ["hotUp", { name: "hot", arg: "up", type: "boolean" }],
@@ -222,7 +224,7 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
     const c = rawCond as Record<string, unknown>;
     const keys = Object.keys(c).filter((k) => k !== "mine" && k !== "group").sort().join(",");
     const found = SHAPES.find(([, shape]) => [shape.name, shape.arg, shape.count ? "count" : undefined].filter((k) => k !== undefined).sort().join(",") === keys);
-    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast / after, debuff up / remainsBelow, hot up / remainsBelow / stacksBelow, cooldownReady, manaBelow, manaAtLeast, targetHpBelow, healthBelow, runicPowerAtLeast, moving, membersBelow with count, lastCast with is, targetInMeleeRange, cooldownRunning with is, energyAtLeast, energyBelow, comboAtLeast, comboBelow, rageAtLeast, lifetimeAtLeast, anyDebuff up / remainsBelow / stacksBelow, totem up)`, at);
+    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast / after, debuff up / remainsBelow, hot up / remainsBelow / stacksBelow, cooldownReady, manaBelow, manaAtLeast, targetHpBelow, healthBelow, healthAtLeast, runicPowerAtLeast, moving, membersBelow with count, lastCast with is, targetInMeleeRange, cooldownRunning with is, energyAtLeast, energyBelow, comboAtLeast, comboBelow, rageAtLeast, lifetimeAtLeast, anyDebuff up / remainsBelow / stacksBelow, totem up)`, at);
     const [kind, shape] = found;
     if ("mine" in c && (shape.name !== "debuff" || c.mine !== true)) throw err("shape", `${path}: "mine" can only be true, on a debuff (a debuff condition reads this caster's own debuffs)`, at);
     // S7c1 [Fable, 6 Dec 2026, Q12]: "group" counts the entry target's subgroup (Prayer of Healing's party), only on membersBelow.
@@ -425,6 +427,11 @@ export function evaluate(view: CasterView, c: Check): { holds: boolean; value: n
       return { holds: s !== null && s >= n, value: s };
     }
     case "healthBelow": return { holds: view.hp < n, value: view.hp };
+    // 17 Dec 2026, the warlock's Life Tap: CastLifeTapAction::isUseful and LifeTapTrigger::IsActive want
+    // `AI_VALUE2(uint8, "health", "self target") > sPlayerbotAIConfig.LowHealth` (PB Ai/Class/Warlock/WarlockActions.cpp l.28,
+    // WarlockTriggers.cpp l.94–105; Playerbots.LowHealth 45, conf/playerbots.conf.dist l.446). The uint8 truncates, so "above 45" is a
+    // percent of at least 46: healthAtLeast 46 says exactly that (as manaAtLeast 61 above).
+    case "healthAtLeast": return { holds: view.hp >= n, value: view.hp };
     // Anyone's aura on the target (17 Dec 2026): the target's auras with this caster's own on their way; remainsBelow and stacksBelow as
     // the debuff and HoT ones (absent: ending, 0 stacks).
     case "anyDebuffUp": case "anyDebuffRemainsBelow": case "anyDebuffStacksBelow": {
