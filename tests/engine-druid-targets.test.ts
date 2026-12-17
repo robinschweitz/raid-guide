@@ -121,7 +121,10 @@ test("the ally targets leave the positivity of every spell checked before S3a as
     58831, 58833, 58834, 58836,
     // The Death Knight's ghouls (17 Dec 2026, ghouls.ts; procs.ts's notes): Raise Dead 46584 (18/8, POSITIVE_AT_TARGET), 46585 (87/86), 42651
     // (72, 86), Leap 47482 (25, 65/86), Claw 47468 and Gnaw 47481 (6), Ghoul Taunt 43263 (22/15).
-    46584, 46585, 42651, 47482, 47468, 47481, 43263]);
+    46584, 46585, 42651, 47482, 47468, 47481, 43263,
+    // The Beast Mastery Hunter (17 Dec 2026, procs.ts's notes, tests/engine-spec-beast-mastery.test.ts): Bestial Wrath 19574 and Intimidation
+    // 19577 at the pet (5), Intimidation's stun 24394 (6).
+    19574, 19577, 24394]);
   for (const id of POSITIVITY_CHECKED) {
     if (s3a.has(id)) continue;
     const r = recordOf(id)!;

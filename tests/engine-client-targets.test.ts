@@ -125,8 +125,9 @@ test("0x80bc80's measure is 0x803850's, inclusive at the maximum: 40 yd + both c
 
 // Holy Wrath 48817 has TargetCreatureType 36 (demons and undead), but its targets are the caster's area (mask 0): 0x809610 never measures
 // a unit for it, whatever the type (clientTargets.ts rangeSpellOf, S6c2 Task 4).
-// Mend Pet 48990 (the hunter's full bar, 17 Dec 2026): TargetCreatureType 1 (beast) at TARGET_UNIT_PET 5, whose mask takes no unit either.
-const TYPED_WITHOUT_UNIT: ReadonlyMap<number, number> = new Map([[48817, 36], [48990, 1]]);
+// Mend Pet 48990 (the hunter's full bar, 17 Dec 2026): TargetCreatureType 1 (beast) at TARGET_UNIT_PET 5, whose mask takes no unit either;
+// Bestial Wrath 19574 and Intimidation 19577 (the Beast Mastery Hunter, 17 Dec 2026, both at 5) the same.
+const TYPED_WITHOUT_UNIT: ReadonlyMap<number, number> = new Map([[48817, 36], [48990, 1], [19574, 1], [19577, 1]]);
 // The full warrior and paladin kits (17 Dec 2026): Repentance 20066 (118) and Turn Evil 10326 (36) are measured by the unit's type
 // (clientTargets.ts clientCreatureType); Charge 11578 and Intercept 20252 have SpellRange 8–8 yd minimums (spellRange.ts).
 // The crowd control stage (17 Dec 2026): Sap 51724 (71), Hex 51514 (65), Polymorph 12826 (193), Shackle Undead 10955 (32), Hibernate 18658 (3).

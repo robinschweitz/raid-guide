@@ -190,6 +190,15 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
       19884, 2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809, 49012],
     auras: [61847, 34074, 5118, 3045, 56453, 64420],
   },
+  "hunter:hunter:beast-mastery": {
+    // The Beast Mastery Hunter (17 Dec 2026, specs.ts KITS): the rotation's order on the keys (server/rotations/beast-mastery-hunter.json):
+    // Auto Shot, Steady Shot, Arcane Shot, Kill Command, Serpent Sting, Kill Shot, Bestial Wrath, Rapid Fire, Hunter's Mark, Misdirection,
+    // Multi-Shot, Volley; the rest clicked as the Marksmanship bar's (the aspects, Track Undead, Intimidation, the defensives, the stings, the
+    // utility shots, Mend Pet, the traps). The frames show the aspects, Rapid Fire and The Beast Within 34471.
+    spells: [75, 49052, 49045, 34026, 49001, 61006, 19574, 3045, 53338, 34477, 49048, 58434, 61847, 34074, 19884, 19577, 781, 5384, 19263, 3034, 3043,
+      2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809],
+    auras: [61847, 34074, 5118, 3045, 34471],
+  },
   "mage:ranged": {
     // Living Bomb's explosion (55362) is triggered, not a button. The full bar (17 Dec 2026, specs.ts KITS): the first six as before, then
     // the cooldowns and interrupts on keys (Combustion, Frostfire Bolt, Flamestrike, Counterspell, Ice Block, Remove Curse); the situational

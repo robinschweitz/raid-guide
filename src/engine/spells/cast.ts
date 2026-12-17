@@ -531,7 +531,10 @@ const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["53385:0", "53385:1", "707
 // - Army of the Dead 42650 effect 2 (at TARGET_UNIT_CASTER; 17 Dec 2026): EffectScriptEffect's family switch has GENERIC and ROGUE only (SE
 //   l.4036, l.4175), no spell_script_names or spell_scripts row for 42650 (acore_world, read 17 Dec 2026); a grep of 42650 in the server's
 //   source finds nothing.
-const SCRIPT_NO_EFFECT: ReadonlySet<string> = new Set(["56446:1", "47843:1", "47883:1", "47811:2", "42650:2"]); // UA's script handles dispel, not effect 1.
+// - Intimidation 19577 effect 1 (at TARGET_UNIT_PET 5; the Beast Mastery Hunter, 17 Dec 2026): no hunter case in EffectScriptEffect; its
+//   spell_script_names row (spell_hun_intimidation, spell_script_names.sql l.377) is an AuraScript with CheckProc only (HUN l.1284–1303), no
+//   spell_scripts row (spell_scripts.sql, read 17 Dec 2026).
+const SCRIPT_NO_EFFECT: ReadonlySet<string> = new Set(["56446:1", "47843:1", "47883:1", "47811:2", "42650:2", "19577:1"]); // UA's script handles dispel, not effect 1.
 /** The DUMMY effects whose Spell::EffectDummy case is built (effectHit): Righteous Defense's step 1 (SE l.738–766; S6a Task 8). */
 const DUMMY_BUILT: ReadonlySet<string> = new Set(["31789:0"]);
 

@@ -196,6 +196,8 @@ export interface PetData {
   damageModifier?: number; variance?: number;
   /** A guardian (guardians.ts): no pet of Player::GetPet; its data is built from summonCreatures by entry, not read from `pets`. */
   guardian?: true;
+  /** A hunter pet's native scale at level 80 (Pet::GetNativeObjectScale PET l.2502–2551; tools/character-data.ts); its combatReach is 1.5 times it. */
+  scale?: number;
 }
 /** The guardians' pet data by kind ("guardian:<entry>"), filled by guardians.ts (a hook: data.ts imports no engine module). */
 export const petDataHooks: { guardian?: (kind: string) => PetData | undefined } = {};

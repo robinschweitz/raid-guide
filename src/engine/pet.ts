@@ -16,6 +16,8 @@ import { reselectVictim } from "./combat.ts";
 export interface PetDef { data: string; name: string; followDist: number; followAngle: number }
 export const PETS: Readonly<Record<string, PetDef>> = {
   wolf: { data: "wolf", name: "Wolf", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
+  // The Beast Mastery Hunter's wolf: the 20-point talent link (specs.ts PET_KINDS).
+  "wolf-beast-mastery": { data: "wolf-beast-mastery", name: "Wolf", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
   felhunter: { data: "felhunter", name: "Felhunter", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
 };
 
