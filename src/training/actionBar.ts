@@ -191,6 +191,15 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
       42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826, 55342],
     auras: [48108, 22959, 12654, 12536, 70753, 43046, 28682, 68391],
   },
+  "mage:ranged:arcane": {
+    // The Arcane Mage (17 Dec 2026, specs.ts KITS): the guide's spells and cooldowns on the keys (Arcane Blast, Arcane Missiles, Arcane
+    // Barrage, Arcane Power, Presence of Mind, Icy Veins, Evocation, the Mana Sapphire, Mirror Image, Counterspell, Ice Block, Remove Curse),
+    // the Fire Mage's situational rest clicked (not Frostbolt and Cone of Cold: specs.ts KITS). Its frames show Arcane Blast's stacks 36032, Missile Barrage 44401, Clearcasting 12536, Arcane
+    // Power, Presence of Mind, Icy Veins and Molten Armor.
+    spells: [42897, 42846, 44781, 12042, 12043, 12472, 12051, 42987, 55342, 2139, 45438, 475,
+      42921, 42873, 42926, 42917, 43010, 43012, 42914, 42833, 42859, 12826],
+    auras: [36032, 44401, 12536, 12042, 12043, 12472, 43046],
+  },
   "deathknight:tank": {
     // The full bar's spells (17 Dec 2026, specs.ts KITS) clicked after the S2c2 ones: Strangulate, Lichborne, and the presences (Frost is the
     // sheet's own, lit while held; stance.ts).

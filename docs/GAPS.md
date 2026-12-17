@@ -23,6 +23,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | --- | --- | --- | --- | --- |
 | Blood DK (Valdris) | done (S2a1–S2a3) | done (S2b) | done (S2c1) | done (S2c2) |
 | Fire Mage (Almaamanar) | done (S1a, S1b) | done (S1b2) | done (S1c) | done (dummy, 12 Dec 2026) |
+| Arcane Mage (`mage:ranged:arcane`, further spec) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Resto Druid (Khaonan) | done (S3a1, S3a2) | done (S3b) | done (S3c1) | done (S3c2) |
 | Prot Paladin (Durgur) | done (S6a) | done (S6b) | done (S6c1) | done (S6c2) |
 | Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1, S7c1b) | done (S7c2) |
@@ -115,8 +116,9 @@ Frostbolt, Arcane Missiles (spell_mage_arcane_missiles: no T10 2P without Missil
 - **Mirror Image 55342** — built 17 Dec 2026 (src/engine/mirrorImage.ts; tests/engine-guardians.test.ts), on the kit and the bar (clicked
   last). In fire-mage.json since the same day (see Bot rotations, "Guardians in the rotations"). What is left out: "The full-kits
   merge", Guardians.
-- **The mana gem (Mana Sapphire 33312, Replenish Mana 42987) and Conjure Mana Gem 42985** — not built: the item's three charges (items.ts
-  takeItems destroys an item at its first use) and the conjure's DUMMY 3 → 54409 CREATE_MANA_GEM (SE l.6597 EffectRechargeManaGem).
+- **The mana gem (Mana Sapphire 33312, Replenish Mana 42987) and Conjure Mana Gem 42985** — the item's three charges are built since
+  17 Dec 2026 (items.ts takeItems, Spell::TakeCastItem; the Arcane Mage carries one, see "Arcane Mage"); the Fire Mage carries none. The
+  conjure's DUMMY 3 → 54409 CREATE_MANA_GEM (SE l.6597 EffectRechargeManaGem) is not built.
 - **Blink 1953** — not built: SPELL_EFFECT_LEAP 29 at TARGET_DEST_CASTER_FRONT_LEAP 55 (the collision-checked destination).
 - **Spellsteal 30449** — not built: SPELL_EFFECT_STEAL_BENEFICIAL_BUFF 126.
 - **Polymorph 12826** — on the bar since the crowd control stage (17 Dec 2026): on a charmed player built (the confused walk, the fast
@@ -152,6 +154,45 @@ Frostbolt, Arcane Missiles (spell_mage_arcane_missiles: no T10 2P without Missil
 - **One Surging Power removal 0.67 s early** — not checked (unexplained, after `.aura` re-buffs) — NR S1b2 "Known limits".
 - **Cast time by buff order** — simplified (the server's cast-speed field depends on apply/remove order; up to 1 ms) —
   damage.ts — NR S1a.
+
+## Arcane Mage (`mage:ranged:arcane`, 17 Dec 2026)
+
+The further spec under the Fire Mage's class and role (specs.ts specKey): mod-playerbots' "arcane pve" premade (PremadeSpecName.8.0),
+Molten Armor, one Mana Sapphire carried. Kit and bar (specs.ts KITS, actionBar.ts ACTION_BARS): Arcane Blast, Arcane Missiles, Arcane
+Barrage, Arcane Power, Presence of Mind, Icy Veins, Evocation, Replenish Mana, Mirror Image and the Fire Mage's utility. Built for it
+(tests/engine-spec-arcane.test.ts): Missile Barrage (spell_mage_missile_barrage, _proc: Arcane Blast always passes the script, another spell
+50 %), Arcane Missiles' T10 2P after a barrage channel (spell_mage_arcane_missiles, 70753), Arcane Potency (spell_mage_arcane_potency: 57529
+or 57531 on Clearcasting's or Presence of Mind's spend), Reign of the Unliving (spell_item_toc25_caster_trinket_normal: three Motes of Flame
+67713, then Pillar of Flame 67714 at the target) and the Mana Sapphire's three charges (items.ts takeItems). The bot: server/rotations/
+arcane-mage.json (wowtbc.gg's Arcane Mage PvE guide, read 17 Dec 2026, and mod-playerbots' ArcaneMageStrategy); about 8,100 damage per
+second on the dummy (seed 1, 110 s), not compared with anything. Not built or not checked:
+- **Parity on the reference server** — missing: no run of the Arcane premade against AzerothCore; the kit is "partial" until then.
+- **Human in the HUD** — missing: the start page offers one spec per class and role; the Arcane bar exists (actionBar.ts) but no page
+  picks it.
+- **Rising Gods check** — missing: the bot's damage is not compared with Rising Gods logs.
+- **Frostbolt 42842 and Cone of Cold 42931** — not on the kit: the premade's Frostbite 12496 is an SPELL_AURA_ADD_TARGET_TRIGGER 109
+  (Spell::PrepareTriggersExecutedOnHit S l.9214–9238, DoTriggersOnSpellHit l.3378–3407: 10 % per hit to cast 12494 Frostbite), which the
+  runner does not build. mod-playerbots casts Frostbolt only at an arcane-immune target; none in the fights.
+- **Focus Magic 54646** — not on the bar: a playbook provision (providers.ts deferred), as the Fire Mage's.
+- **Conjure Mana Gem 42985** — not built (see the Fire Mage); the gem is carried from the start, one per fight. With one gem of three
+  charges the item's charges are kept per entry (Unit.itemCharges): two gems of one entry with more than one charge each throw.
+- **Arcane Intellect, Blink, Slow Fall, Spellsteal, Invisibility, Mana Shield** — as the Fire Mage's.
+- **Torment the Weak 55340** — not modelled (nothing in the kit or the fights snares), as the Fire Mage's.
+- **Arcane Empowerment 31583** — its raid aura (+3 % damage, APPLY_AREA_AURA_RAID) is derived as a provision (providers.ts) but the
+  Arcane Mage is in no default raid; not checked in a fight.
+- **Missile Barrage with the T8 4P** — the proc script throws (spell_mage_missile_barrage_proc's T8 4P branch, MAGE l.1588–1600); no set
+  of T8 is worn.
+- **Conserve phase** — the rotation's "conserve" entry (Arcane Missiles at three stacks) is off: the guide names no mana level for
+  switching from burn to conserve, mod-playerbots none either. The bot burns (Arcane Blast to four stacks, Missiles on a barrage) and
+  refills with the gem (below 65 % mana, mod-playerbots' high mana) and Evocation (below 15 %, its low mana).
+- **Gear sources** — Wowhead's Arcane Phase 4 best-in-slot and rotation pages render by script and could not be read, Icy Veins refused
+  the fetch (403); the cloak and weapons are mod-playerbots' playerbots_bis_gear Arcane rows (Gear.ts), the cloak confirmed by Warcraft
+  Tavern's list. The second ring and second trinket are the Fire Mage's (the Phase 4 rows name none).
+- **Gems and enchants** — the Fire Mage's but for the main hand (Enchant Weapon - Mighty Spellpower for the one-hander); no Arcane enchant
+  or gem guide was read.
+- **Spell hit** — the sheet's 12.45 % (9.45 % from rating, Precision 3 %); Arcane Focus adds 3 % to the arcane spells: 15.45 % against
+  the 17 % a level-83 boss needs, 1.55 % short. A raid's spell hit debuff (Misery, Improved Faerie Fire: 3 %) covers it; without one the
+  items are kept (no sourced swap).
 
 ## Restoration Druid (Khaonan)
 

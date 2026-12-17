@@ -106,6 +106,12 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   // Shaman guide, https://www.wowhead.com/wotlk/guide/classes/shaman/elemental/dps-abilities-pve).
   "shaman:ranged": { spec: "elemental", premade: 0, self: [57960], held: [57960], imbues: { 16: 58790 } },
   "mage:ranged": { spec: "fire", premade: 1, self: [43046] },              // Molten Armor
+  // The Arcane Mage (17 Dec 2026): mod-playerbots' "arcane pve" premade (playerbots.conf.dist PremadeSpecName.8.0, l.2099–2102). Molten
+  // Armor as the Fire Mage's: the premade's Glyph of Molten Armor (PremadeSpecGlyph.8.0's 42751) and wowtbc.gg's "Arcane Mage PvE Guide -
+  // Wrath Classic (WOTLK)" (read 17 Dec 2026, https://wowtbc.gg/wotlk/class-guides/arcane-mage/): "Use Molten Armor." One Mana Sapphire 33312
+  // (Conjure Mana Gem's item at 80; its use 42987 Replenish Mana, three charges, item_template spellcharges_2 -3), conjured before the pull as
+  // the warlock's Soul Shards are carried: Conjure Mana Gem itself is not on the bar (docs/GAPS.md).
+  "mage:ranged:arcane": { spec: "arcane", premade: 0, self: [43046], carry: { 33312: 1 } },
   "warlock:ranged": { spec: "affliction", premade: 0, self: [47893], held: [47893], carry: { 6265: 3 }, pet: "felhunter" }, // Fel Armor; three Soul Shards
   "druid:tank": { spec: "feral-bear", premade: 1, self: [9634] },          // Dire Bear Form
   "druid:healer": { spec: "restoration", premade: 2, self: [33891] },      // Tree of Life
@@ -424,6 +430,22 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Focus Magic 54646 (a playbook provision), the Mana Gem and its conjuring, Arcane Intellect (a fixed-share provision), and Dragon's Breath,
   // Blast Wave, Icy Veins and Presence of Mind (not the premade's talents).
   "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051, 47610, 42926, 11129, 45438, 2139, 475, 42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826, 55342],
+  // The Arcane Mage's bar (17 Dec 2026; wowtbc.gg's "Arcane Mage PvE Guide - Wrath Classic (WOTLK)", read 17 Dec 2026,
+  // https://wowtbc.gg/wotlk/class-guides/arcane-mage/, and mod-playerbots' ArcaneMageStrategy and GenericMageStrategy as the second source,
+  // .pb-build/modules/mod-playerbots/src/Ai/Class/Mage/Strategy; Wowhead's "Arcane Mage DPS Rotation, Cooldowns, and Abilities",
+  // https://www.wowhead.com/wotlk/guide/classes/mage/arcane/dps-rotation-cooldowns-abilities-pve, renders by script and could not be read):
+  // Arcane Blast 42897 (spell_mage_arcane_blast), Arcane Missiles 42846 (spell_mage_arcane_missiles; Missile Barrage's spell_mage_missile_barrage
+  // and _proc, scripts/mage.ts), Arcane Barrage 44781 (the premade's talent at rank 3; PB's moving spell), Arcane Power 12042 and Icy Veins 12472
+  // (the guide's cooldowns; PB's MageBoostStrategy), Presence of Mind 12043 (the guide's "Cast Presence of Mind with Arcane Blast"),
+  // Evocation 12051, Replenish Mana 42987 (the Mana Sapphire's use, SPECS carry; PB's "use mana sapphire" at its "high mana" trigger), Mirror
+  // Image 55342, and the class's utility the Fire Mage's bar holds: Counterspell 2139, Ice Block 45438, Remove Curse 475, Arcane Explosion
+  // 42921, Fire Blast 42873 (the guide's spell while moving), Flamestrike 42926, Frost Nova 42917, Fire Ward 43010, Frost Ward 43012, Ice Lance
+  // 42914, Fireball 42833, Scorch 42859, Polymorph 12826. Out (docs/GAPS.md): Frostbolt 42842 (PB's spell for an arcane-immune target) and Cone
+  // of Cold 42931, the spells the premade's Frostbite 12496 affects: its SPELL_AURA_ADD_TARGET_TRIGGER 109 (Spell::PrepareTriggersExecutedOnHit
+  // S l.9214–9238, DoTriggersOnSpellHit l.3378–3407) is not built; Focus Magic 54646 (a playbook provision, as the Fire Mage's), Conjure Mana
+  // Gem 42985, Arcane Intellect (a fixed-share provision), Blink, Slow Fall, Spellsteal, Invisibility, Mana Shield (as the Fire Mage's).
+  "mage:ranged:arcane": [42897, 42846, 44781, 12042, 12043, 12472, 12051, 42987, 55342, 2139, 45438, 475, 42921, 42873, 42926, 42917,
+    43010, 43012, 42914, 42833, 42859, 12826],
   // The Blood tank's full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/death-knight/blood/tank-rotation-cooldowns-abilities-pve,
   // mod-playerbots' Dk strategies the second source): + Strangulate 47476, the premade's talent Lichborne 49039, and the other presences Blood
   // 48266 and Unholy 48265 (stance.ts). Not built (docs/GAPS.md): Death Grip 49576, Chains of Ice 45524, Anti-Magic Shell 48707, Mark of Blood
@@ -570,7 +592,7 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
  * and the Discipline Priest, a healer, whose bar and frames came with S7c2 (docs/superpowers/plans/2026-12-07-disc-priest-s7c2.md).
  * A kit alone does not put the human on the runner.
  */
-export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank"]);
+export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank", "mage:ranged:arcane"]);
 
 /**
  * Spells the reference captures make others cast at a character (stage S2b, tools/parity-dk.ts npc): the level 83 NPC's
@@ -660,6 +682,14 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     hotStreak: 48108, improvedScorch: 22959, ignite: 12654, clearcasting: 12536, pushingTheLimit: 70753, moltenArmor: 43046,
     // 17 Dec 2026, the guardians in the bot rotations: Mirror Image (src/engine/mirrorImage.ts).
     mirrorImage: 55342,
+  },
+  // 17 Dec 2026, the Arcane Mage's bot (server/rotations/arcane-mage.json): its casts, and the auras its conditions read: Arcane Blast's
+  // stacking debuff on the mage 36032 (spell_mage_arcane_blast's trigger), Missile Barrage 44401 (the talent's buff), Clearcasting 12536
+  // (Arcane Concentration's), Arcane Power 12042 and Presence of Mind 12043 (their own auras), Molten Armor 43046 (SPECS).
+  "mage:ranged:arcane": {
+    arcaneBlast: 42897, arcaneMissiles: 42846, arcaneBarrage: 44781, arcanePower: 12042, presenceOfMind: 12043, icyVeins: 12472,
+    evocation: 12051, manaSapphire: 42987, mirrorImage: 55342, fireBlast: 42873,
+    arcaneBlastStack: 36032, missileBarrage: 44401, clearcasting: 12536, moltenArmor: 43046,
   },
   "deathknight:tank": {
     bloodStrike: 49930, runeTap: 48982, plagueStrike: 49921, icyTouch: 49909, heartStrike: 55262, deathStrike: 49924, bloodBoil: 49941,

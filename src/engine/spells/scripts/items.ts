@@ -131,6 +131,34 @@ auraScripts["spell_item_tiny_abomination_in_a_jar"] = {
   casts: SCRIPT_CASTS.spell_item_tiny_abomination_in_a_jar,
 };
 
+/** SPELL_TOC25_CASTER_TRINKET_NORMAL_STACK and _TRIGGER (I l.72–73): Reign of the Unliving's Mote of Flame and Pillar of Flame. */
+const TOC25_CASTER_STACK = 67713, TOC25_CASTER_TRIGGER = 67714;
+// 67712 Item - Coliseum 25 Normal Caster Trinket, Reign of the Unliving 47182's equip spell (spell_item_toc25_caster_trinket_normal, the template
+// spell_item_trinket_stack<67713, 67714>, I l.4628–4673; the Arcane Mage, 17 Dec 2026). Its spell_proc row (67712): a spell crit (hit mask 2) of
+// DONE_SPELL_MAGIC_DMG_CLASS_NEG (0x10000) or DONE_SPELL_NONE_DMG_CLASS_NEG (0x1000) at HIT with a damage, cooldown 2 s.
+// - OnEffectProc of effect 0 (PROC_TRIGGER_SPELL; l.4643–4656): PreventDefaultAction; the actor casts the stack 67713 at himself, triggered
+//   (CastSpell(caster, StackSpell, aurEff) takes the aura effect pointer as the bool `triggered`, Unit.h l.1692: no triggering aura); with fewer stacks than effect 0's amount nothing more; else the stacks go
+//   (RemoveAurasDueToSpell, AURA_REMOVE_BY_DEFAULT) and, with an action target, the actor casts 67714 at it, triggered, likewise.
+// - AfterEffectRemove of effect 0 (REAL; l.4658–4661): the holder loses the stacks.
+auraScripts["spell_item_toc25_caster_trinket_normal"] = {
+  effectProc: {
+    0: (c) => {
+      const actor = c.ev.actor;
+      castTriggered(c.world, actor, actor, TOC25_CASTER_STACK, c.ev.at);
+      const stack = actor.auras.find((a) => a.spell === TOC25_CASTER_STACK);
+      if (!stack || (stack.stacks ?? 1) < c.amount(0)) return "prevent";
+      for (const a of actor.auras.filter((x) => x.spell === TOC25_CASTER_STACK)) removeAuraEntry(c.world, actor, a, "default", c.ev.at);
+      if (c.ev.target) castTriggered(c.world, actor, c.ev.target, TOC25_CASTER_TRIGGER, c.ev.at);
+      return "prevent";
+    },
+  },
+  afterRemove: { 0: (world, holder, _aura, _mode, at) => {
+    for (const a of holder.auras.filter((x) => x.spell === TOC25_CASTER_STACK)) removeAuraEntry(world, holder, a, "default", at);
+  } },
+  prevents: [0],
+  casts: SCRIPT_CASTS.spell_item_toc25_caster_trinket_normal,
+};
+
 // 60510 Soul Preserver (spell_item_soul_preserver, spell_item.cpp l.4677–4721): OnEffectProc of effect 0 (PROC_TRIGGER_SPELL), the default
 // prevented: the actor casts his class's at himself (druid 60512, paladin 60513, priest 60514, shaman 60515), triggered; another class none.
 const SOUL_PRESERVER: Readonly<Record<string, number>> = { druid: 60512, paladin: 60513, priest: 60514, shaman: 60515 };

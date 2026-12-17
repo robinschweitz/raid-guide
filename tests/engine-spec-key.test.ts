@@ -11,12 +11,17 @@ test("a pair's default spec is keyed class:role, also when named", () => {
   for (const [cls, roles] of Object.entries(CLASS_ROLES)) for (const role of roles) {
     assert.equal(specKey(cls, role), `${cls}:${role}`);
     assert.equal(specKey(cls, role, SPECS[`${cls}:${role}`]!.spec), `${cls}:${role}`);
-    assert.deepEqual(specsOf(cls, role), [SPECS[`${cls}:${role}`]!.spec], "one spec per pair for now, the default first");
+    // The default first, then the further specs (`class:role:spec`, 17 Dec 2026: the Arcane Mage), each keyed by its name.
+    const further = Object.keys(SPECS).filter((k) => k.startsWith(`${cls}:${role}:`));
+    assert.deepEqual(specsOf(cls, role), [SPECS[`${cls}:${role}`]!.spec, ...further.map((k) => SPECS[k]!.spec)], "the default first");
+    for (const k of further) assert.equal(specKey(cls, role, SPECS[k]!.spec), k);
   }
+  assert.deepEqual(specsOf("mage", "ranged"), ["fire", "arcane"]);
+  assert.equal(specKey("mage", "ranged", "arcane"), "mage:ranged:arcane");
 });
 
 test("an unknown spec or pair is an error, never the default", () => {
-  assert.throws(() => specKey("mage", "ranged", "arcane"), /no spec "arcane" for a mage playing ranged/);
+  assert.throws(() => specKey("mage", "ranged", "frostfire"), /no spec "frostfire" for a mage playing ranged/);
   assert.throws(() => specKey("mage", "tank"), /no spec for a mage playing tank/);
   assert.throws(() => specKey("bard", "ranged"), /no spec for a bard playing ranged/);
   assert.throws(() => specOf("mage", "ranged", "frost"), /no spec "frost"/);
@@ -35,6 +40,7 @@ test("a unit or member keys by its class, role and spec; without a class or role
 test("raidProblem accepts a member's default spec by name and rejects an unknown one", () => {
   assert.equal(raidProblem(DEFAULT_RAID), null);
   assert.equal(raidProblem(DEFAULT_RAID.map((m) => (m.cls === "mage" ? { ...m, spec: "fire" } : m))), null);
-  const raid = DEFAULT_RAID.map((m) => (m.cls === "mage" ? { ...m, spec: "arcane" } : m));
-  assert.equal(raidProblem(raid), `Almaamanar: no spec "arcane" for a mage playing ranged`);
+  assert.equal(raidProblem(DEFAULT_RAID.map((m) => (m.cls === "mage" ? { ...m, spec: "arcane" } : m))), null, "a further spec (17 Dec 2026)");
+  const raid = DEFAULT_RAID.map((m) => (m.cls === "mage" ? { ...m, spec: "frostfire" } : m));
+  assert.equal(raidProblem(raid), `Almaamanar: no spec "frostfire" for a mage playing ranged`);
 });

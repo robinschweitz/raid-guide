@@ -84,6 +84,17 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   "shaman:ranged": { ...set(50843, 50845, 50841, 50844, 50842), ...MAIL, 15: CLOAKS.caster, 16: STAFF },
   // Bloodmage's Regalia (883), Abracadaver and Lana'thel's Bloody Nail.
   "mage:ranged": { ...set(50276, 50279, 50278, 50277, 50275), ...CLOTH, 15: CLOAKS.caster, 16: STAFF, 18: 50033 },
+  // The Arcane Mage (17 Dec 2026): the same Bloodmage's Regalia (883, the mage's only T10 set) and cloth; the cloak and weapons of
+  // mod-playerbots' own best-in-slot table for its premade (playerbots_bis_gear class 8, tab 0 Arcane; data/sql/playerbots/updates/
+  // 2026_04_28_00_playerbots_bis_gear.sql): "Phase 4" (auto_gear_score_limit 264) Back Frostbinder's Shredded Cape 50628 and MainHand
+  // Bloodsurge, Kel'Thuzad's Blade of Agony 50732 (l.5233–5234); its Phase 4 rows name no off hand, its "Phase 5" row Shadow Silk Spindle
+  // 50719 (l.5254). Each in its lowest version in item_template, as the entries above: 50205 (264), 50427 (271), 50173 (264). Warcraft
+  // Tavern's "PvE Arcane Mage Best in Slot (BiS) & Pre-Raid Gear" (Nevermore, read 17 Dec 2026, https://www.warcrafttavern.com/wotlk/guides/
+  // pve-arcane-mage-best-in-slot-bis-pre-raid-gear/) names the same cloak first in its ICC list. Wowhead's Phase 4 list
+  // (https://www.wowhead.com/wotlk/guide/classes/mage/arcane/dps-bis-gear-pve-phase-4) renders by script and could not be read from here.
+  // Its gems and enchants (enhancements.json) are the Fire Mage's but for the main hand: a one-hander takes Enchant Weapon - Mighty Spellpower
+  // (the Restoration Shaman's, +63 spell power) where the staff took Greater Spellpower (+81); the Arcane enchant guide was not read (docs/GAPS.md).
+  "mage:ranged:arcane": { ...set(50276, 50279, 50278, 50277, 50275), ...CLOTH, 15: 50205, 16: 50427, 17: 50173, 18: 50033 },
   // Dark Coven's Regalia (884), Abracadaver.
   "warlock:ranged": { ...set(50241, 50244, 50243, 50242, 50240), ...CLOTH, 15: CLOAKS.caster, 16: STAFF },
   // Lasherweave Battlegear (889, feral) for bear and cat, Hersir's Greatspear; Garb (887, restoration)
@@ -145,6 +156,11 @@ export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>>
   "shaman:ranged": { 2: 50005, 11: 50008, 12: 50377, 13: 50353, 14: 50360, 18: 50458 },
   // Blood Queen's Crimson Choker; Ashen Band of Destruction, Ring of Rapid Ascent; Dislodged Foreign Object, Phylactery of the Nameless Lich (Corpse-Impaling Spike in the visible table).
   "mage:ranged": { 2: 50182, 11: 50377, 12: 50008, 13: 50353, 14: 50360 },
+  // The Arcane Mage (17 Dec 2026): mod-playerbots' Arcane "Phase 4" rows (above GEAR's note): Neck Blood Queen's Crimson Choker, Finger1 an
+  // Ashen Verdict caster ring (here its first tier, Ashen Band of Destruction, as every ring of this table), Trinket1 Reign of the Unliving
+  // (Alliance, l.5231) in its lowest version 47182 (245); its Phase 4 rows name no second ring or trinket: the Fire Mage's (Ring of Rapid
+  // Ascent; Dislodged Foreign Object, which its Phase 5 row l.5251 names too).
+  "mage:ranged:arcane": { 2: 50182, 11: 50377, 12: 50008, 13: 50353, 14: 47182 },
   // Blood Queen's Crimson Choker; Ashen Band of Destruction, Ring of Rapid Ascent; Phylactery of the Nameless Lich, Dislodged Foreign Object; Corpse-Impaling Spike.
   "warlock:ranged": { 2: 50182, 11: 50377, 12: 50008, 13: 50360, 14: 50353, 18: 50033 },
   // Bile-Encrusted Medallion; Devium's Eternally Cold Ring, Ashen Band of Courage; Satrina's Impeding Scarab (the guide's Juggernaut's Vitality is the Horde's), Sindragosa's Flawless Fang; Idol of the Crying Moon.
