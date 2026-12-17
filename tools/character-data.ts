@@ -17,7 +17,7 @@ import { SpellRecords } from "../src/gateway/SpellRecords.ts";
 import { allSheetEntries, AMMO, ENHANCEMENTS } from "../src/training/Gear.ts";
 import { CLASS_RACES } from "../src/training/Looks.ts";
 import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, HELLSCREAMS_WARSONG, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, PET_KINDS, RACIALS, RAID_BUFFS, RAID_CARRY, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS, STANCE_SPELLS, STRENGTH_OF_WRYNN } from "../src/engine/character/specs.ts";
-import { AURA_CASTS, DUMMY_CASTS, EFFECT_CASTS, SCHOOL_DMG_CASTS, DISPEL_CASTS, SCRIPT_CASTS, SCRIPT_ITEMS, SCRIPT_READS, SELF_RES, REINCARNATION, SCRIPT_RANK_CHAINS, SHAPESHIFT_CASTS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
+import { AURA_CASTS, DUMMY_CASTS, PERIODIC_DUMMY_CASTS, EFFECT_CASTS, SCHOOL_DMG_CASTS, DISPEL_CASTS, SCRIPT_CASTS, SCRIPT_ITEMS, SCRIPT_READS, SELF_RES, REINCARNATION, SCRIPT_RANK_CHAINS, SHAPESHIFT_CASTS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
 import { CROWD_CONTROL_CASTS, MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES, REFERENCE_ENTRIES } from "../src/engine/bosses/entries.ts";
 import { BLESSING_TARGET, BUFF_AURAS, CAST_BUFF_MIN_MS, CHOICE_DEFAULTS, DAMAGE_AURAS, DAMAGE_EFFECTS, DEBUFF_AURAS, DEFERRED, ENEMY_TARGET, HAND_PROVIDERS, JUDGEMENT_DEBUFFS, PARTY_TARGETS, HEROISM, EXHAUSTION, SATED, FOCUS_MAGIC,
@@ -397,6 +397,8 @@ for (const id of [71289, 73261]) castIds.add(id);
 // S8a2 Task 9: the spells AuraEffect::HandleAuraDummy casts (casts.ts DUMMY_CASTS: Kill Command's 34027, SAE l.5224–5243).
 for (const id of Object.values(DUMMY_CASTS).flat()) castIds.add(id);
 for (const id of Object.values(SCHOOL_DMG_CASTS).flat()) castIds.add(id);
+// The Survival Hunter (17 Dec 2026): the spells HandlePeriodicDummyAuraTick casts (casts.ts PERIODIC_DUMMY_CASTS: Explosive Shot's 53352).
+for (const id of Object.values(PERIODIC_DUMMY_CASTS).flat()) castIds.add(id);
 // Devour Magic's heal 19658 (casts.ts DISPEL_CASTS, SE l.2822–2832).
 for (const id of Object.values(DISPEL_CASTS).flat()) castIds.add(id);
 // The spells HandleAuraModShapeshift casts at a form's apply (casts.ts SHAPESHIFT_CASTS: Furor's 17099 and 17057, SAE l.2115–2151).
@@ -1220,6 +1222,9 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[67, 26017], (s) => { effectOf(s, 0).misc = 0; }],
   // SIC l.651–655: Silencing Shot (only cast spells carry a speed).
   [[34490, 41084, 42671], (s) => { if (s.cast) s.cast.speed = 0; }],
+  // SIC l.43–58: SPELL_ATTR3_ALWAYS_HIT for Explosive Shot's damage 53352 (with Thorns, Slam's and Execute's triggered spells; the Survival
+  // Hunter, 17 Dec 2026).
+  [[53352], (s) => setAttrEx(s, 3, ATTR3_ALWAYS_HIT)],
   // SIC l.664–668: Hunter's Mark, every rank: SPELL_DAMAGE_CLASS_MAGIC (cast spells only), SPELL_ATTR3_ALWAYS_HIT 0x40000 (SD l.499).
   [[1130, 14323, 14324, 14325, 53338], (s) => { if (s.cast) s.cast.dmgClass = 1; setAttrEx(s, 3, ATTR3_ALWAYS_HIT); }],
   // SIC l.670–681: Explosive Trap Effect, every rank: SPELL_DAMAGE_CLASS_MAGIC (cast spells only; 49065 is the trap's, 17 Dec 2026).

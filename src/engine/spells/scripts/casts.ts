@@ -352,6 +352,15 @@ export const SCRIPT_CASTS = {
   spell_hun_check_pet_los: [],
   // The Glyph of Mend Pet's happiness 57894 at the pet (HUN l.1486–1493), built with Mend Pet.
   spell_hun_glyph_of_mend_pet: [57894],
+  // The Survival Hunter (17 Dec 2026): Explosive Shot's AfterCast takes ammunition only (HUN l.1502–1520); Lock and Load's free shots 56453 and
+  // marker 67544 (HUN l.1264–1271); Thrill of the Hunt's mana 34720 (HUN l.1412–1415); Hunting Party's Replenishment 57669 (HUN l.1436–1440);
+  // Sniper Training's buffs by rank 64418–64420 (HUN l.762–764); Wyvern Sting's rank-6 DoT 49010 (HUN l.143–147).
+  spell_hun_explosive_shot: [],
+  spell_hun_lock_and_load: [56453, 67544],
+  spell_hun_thrill_of_the_hunt: [34720],
+  spell_hun_hunting_party: [57669],
+  spell_hun_sniper_training: [64418, 64419, 64420],
+  spell_hun_wyvern_sting: [49010],
   // Vanish (ROG l.757–790): Stealth 1784 when not held (Clean Escape 23582 is not in the premade: an error where held); Vanish Purge's script
   // removes by mechanic (ROG l.727–754); Shiv casts 5940 (ROG l.593–618).
   spell_rog_vanish: [1784],
@@ -405,6 +414,13 @@ export const SPECIFIC_MOD_CASTS: Readonly<Record<number, readonly number[]>> = {
  * S8a2 Task 9), whose effect 2 (TRIGGER_SPELL) brings the pet's 58914 through the export's trigger closure.
  */
 export const DUMMY_CASTS: Readonly<Record<number, readonly number[]>> = { 34026: [34027], 55198: [55166] };
+
+/**
+ * The spells AuraEffect::HandlePeriodicDummyAuraTick casts by id at a tick (SAE l.5975–6033; cast.ts tick), by the ticking aura's spell:
+ * runner.ts checkKit adds them for that spell; the export gives them cast fields. Explosive Shot 60053 (SPELLFAMILY_HUNTER, family flags
+ * [1] 0x80000000): its damage 53352 at the holder with the effect's amount (l.5980–5986; the Survival Hunter, 17 Dec 2026).
+ */
+export const PERIODIC_DUMMY_CASTS: Readonly<Record<number, readonly number[]>> = { 60053: [53352] };
 
 /**
  * The spells AuraEffect::HandleAuraModShapeshift casts by id at a form's apply (SAE l.2115–2151), by the form (its MOD_SHAPESHIFT misc):

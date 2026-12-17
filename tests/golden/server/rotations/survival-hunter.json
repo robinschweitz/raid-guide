@@ -1,0 +1,168 @@
+{
+  "spec": "hunter:hunter:survival",
+  "source": [
+    {
+      "site": "Wowhead",
+      "title": "Survival Hunter DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+      "url": "https://www.wowhead.com/wotlk/guide/classes/hunter/survival/dps-rotation-cooldowns-abilities-pve",
+      "read": "2026-12-17",
+      "author": "Veramos",
+      "updated": "2023-11-05"
+    }
+  ],
+  "notes": {
+    "enGB": "The guide's priority: {spell:61006} below 20 %, {spell:60053} (on cooldown and on each {spell:56453}), {spell:49001} when it has fallen off, {spell:63672}, {spell:49050}, {spell:49052} as the filler; {spell:34026} off the global cooldown, {spell:3045} on cooldown, {spell:34477} on the tank. Left out: the guide's \"434\" (a rank-3 {spell:60053} between two of rank 4 during {spell:56453}: the ranks' periodic effects do not overwrite each other), and {spell:49067} with Trap Launcher (not in 3.3.5a).",
+    "deDE": "Die Priorität des Leitfadens: {spell:61006} unter 20 %, {spell:60053} (bei Abklingzeit und bei jedem {spell:56453}), {spell:49001}, wenn er abgelaufen ist, {spell:63672}, {spell:49050}, {spell:49052} als Füller; {spell:34026} außerhalb der globalen Abklingzeit, {spell:3045} bei Abklingzeit, {spell:34477} auf den Tank. Weggelassen: das „434“ des Leitfadens (ein {spell:60053} des Rangs 3 zwischen zweien des Rangs 4 während {spell:56453}: die periodischen Effekte der Ränge überschreiben sich nicht) und {spell:49067} mit dem Fallenwerfer (nicht in 3.3.5a)."
+  },
+  "entries": [
+    {
+      "id": "auto-shot",
+      "cast": "autoShot",
+      "notes": {
+        "enGB": "{spell:75} on the target; passed over while it already shoots at it (mod-playerbots' Auto Shot, as the Marksmanship rotation).",
+        "deDE": "{spell:75} auf das Ziel; übersprungen, solange er schon darauf schießt (mod-playerbots' Automatischer Schuss, wie die Treffsicherheits-Rotation)."
+      }
+    },
+    {
+      "id": "kill-command",
+      "cast": "killCommand",
+      "notes": {
+        "enGB": "Off the global cooldown: on cooldown (the guide puts it in macros with the other shots).",
+        "deDE": "Außerhalb der globalen Abklingzeit: bei Abklingzeit (der Leitfaden legt es mit den anderen Schüssen in Makros)."
+      }
+    },
+    {
+      "id": "rapid-fire",
+      "cast": "rapidFire",
+      "notes": {
+        "enGB": "{spell:3045} at the start and on cooldown (the guide's cooldowns).",
+        "deDE": "{spell:3045} zu Beginn und bei Abklingzeit (die Abklingzeiten des Leitfadens)."
+      }
+    },
+    {
+      "id": "aspect-of-the-viper",
+      "cast": "aspectOfTheViper",
+      "when": [
+        {
+          "buff": "aspectOfTheViper",
+          "up": false
+        },
+        {
+          "manaBelow": 7
+        }
+      ],
+      "notes": {
+        "enGB": "Below 7 % mana {spell:34074} (mod-playerbots: below half its low-mana mark of 15 %, HunterTriggers.cpp l.84–93; the guide names none), as the Marksmanship rotation.",
+        "deDE": "Unter 7 % Mana {spell:34074} (mod-playerbots: unter der Hälfte seiner Mana-Schwelle von 15 %, HunterTriggers.cpp Z. 84–93; der Leitfaden nennt keine), wie die Treffsicherheits-Rotation."
+      }
+    },
+    {
+      "id": "aspect-of-the-dragonhawk",
+      "cast": "aspectOfTheDragonhawk",
+      "when": [
+        {
+          "buff": "aspectOfTheViper",
+          "up": true
+        },
+        {
+          "manaAtLeast": 60
+        }
+      ],
+      "notes": {
+        "enGB": "Back to {spell:61847} at 60 % mana (mod-playerbots, HunterTriggers.cpp l.30–48).",
+        "deDE": "Zurück zu {spell:61847} bei 60 % Mana (mod-playerbots, HunterTriggers.cpp Z. 30–48)."
+      }
+    },
+    {
+      "id": "misdirection",
+      "cast": "misdirection",
+      "target": "mainTank",
+      "notes": {
+        "enGB": "{spell:34477} on the main tank on cooldown: the Survival guide's own advice. The Marksmanship rotation casts it only at the pull and after Readiness (Fable's choice of Warcraft Tavern's Marksmanship guide, 17 Dec 2026); Survival has no Readiness, and its guide names no condition.",
+        "deDE": "{spell:34477} auf den Haupttank bei Abklingzeit: der Rat des Überlebens-Leitfadens selbst. Die Treffsicherheits-Rotation wirkt es nur beim Pull und nach Bereitschaft (Fables Wahl des Treffsicherheits-Leitfadens von Warcraft Tavern, 17. Dez. 2026); Überleben hat keine Bereitschaft, und sein Leitfaden nennt keine Bedingung."
+      }
+    },
+    {
+      "id": "hunters-mark",
+      "cast": "huntersMark",
+      "when": [
+        {
+          "debuff": "huntersMark",
+          "up": false
+        },
+        {
+          "targetIsBoss": true
+        },
+        {
+          "lifetimeAtLeast": 0.5
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:53338} on the boss only, when it has none of mine: the Marksmanship rotation's rule (Fable, 17 Dec 2026), only on a target that lives at least 0.5 s by the group's estimated damage (mod-playerbots' HuntersMarkTrigger, HunterTriggers.h l.148).",
+        "deDE": "{spell:53338} nur auf den Boss, wenn er keines von mir hat: die Regel der Treffsicherheits-Rotation (Fable, 17. Dez. 2026), nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 0,5 s lebt (mod-playerbots, HuntersMarkTrigger, HunterTriggers.h Z. 148)."
+      }
+    },
+    {
+      "id": "kill-shot",
+      "cast": "killShot",
+      "when": [
+        {
+          "targetHpBelow": 20
+        }
+      ],
+      "notes": {
+        "enGB": "Below 20 % health {spell:61006} comes first (the guide's priority).",
+        "deDE": "Unter 20 % Leben kommt {spell:61006} zuerst (die Priorität des Leitfadens)."
+      }
+    },
+    {
+      "id": "explosive-shot",
+      "cast": "explosiveShot",
+      "notes": {
+        "enGB": "{spell:60053} on cooldown; {spell:56453} takes its cooldown and cost away, so it is cast again at once (the guide: Explosive Shot on cooldown and on every Lock and Load proc).",
+        "deDE": "{spell:60053} bei Abklingzeit; {spell:56453} nimmt seine Abklingzeit und Kosten weg, also wird er sofort wieder gewirkt (der Leitfaden: Explosivschuss bei Abklingzeit und bei jedem Sichern-und-Laden-Effekt)."
+      }
+    },
+    {
+      "id": "serpent-sting",
+      "cast": "serpentSting",
+      "when": [
+        {
+          "debuff": "serpentSting",
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 8
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:49001} only once it has fallen off: the guide never refreshes it early. Only on a target that lives at least 8 s by the group's estimated damage (mod-playerbots' HunterNoStingsActiveTrigger, HunterTriggers.h l.169).",
+        "deDE": "{spell:49001} erst, wenn er abgelaufen ist: der Leitfaden frischt ihn nie früher auf. Nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 8 s lebt (mod-playerbots, HunterNoStingsActiveTrigger, HunterTriggers.h Z. 169)."
+      }
+    },
+    {
+      "id": "black-arrow",
+      "cast": "blackArrow",
+      "notes": {
+        "enGB": "{spell:63672} on cooldown: the guide's choice beside {spell:49067} with Trap Launcher, which the 3.3.5a game does not have (a trap lies at the hunter's feet, and the bots keep their range). Its ticks give {spell:56344} its chance.",
+        "deDE": "{spell:63672} bei Abklingzeit: die Wahl des Leitfadens neben {spell:49067} mit dem Fallenwerfer, den das Spiel 3.3.5a nicht hat (eine Falle liegt zu Füßen des Jägers, und die Bots halten ihren Abstand). Seine Ticks geben {spell:56344} seine Chance."
+      }
+    },
+    {
+      "id": "aimed-shot",
+      "cast": "aimedShot",
+      "notes": {
+        "enGB": "{spell:49050} on cooldown: the guide's choice on a single target over {spell:49048}, for Sniper Training.",
+        "deDE": "{spell:49050} bei Abklingzeit: die Wahl des Leitfadens auf ein einzelnes Ziel statt {spell:49048}, wegen des Scharfschützentrainings."
+      }
+    },
+    {
+      "id": "steady-shot",
+      "cast": "steadyShot",
+      "notes": {
+        "enGB": "The filler (the guide). {spell:49045} is never cast: it shares {spell:60053}'s cooldown.",
+        "deDE": "Der Füller (der Leitfaden). {spell:49045} wird nie gewirkt: er teilt die Abklingzeit von {spell:60053}."
+      }
+    }
+  ]
+}

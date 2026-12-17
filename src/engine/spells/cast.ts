@@ -50,7 +50,7 @@ import { hasInArc } from "./meleeTable.ts";
 import { creatureOf, creatureTypeMask, hammerOfTheRighteousBonus, meleeSpellCritChance, shieldOfRighteousnessBonus, shieldSlamBonus, shockwaveBonus, steadyShotBonus, takenCritOverride, meleeSpellDamageTaken, meleeSpellHit, armorReduced, resilienceReduced, weaponEffectDamage, type HitResult } from "./melee.ts";
 import { leewayOf, meleeRangeF, withinMeleeRange } from "./reach.ts";
 import { activateRunes, emitRuneList, modifyRunicPower, runesState, sendsRuneList, takeRunePower } from "./runes.ts";
-import { EFFECT_CASTS, SCHOOL_DMG_CASTS } from "./scripts/casts.ts";
+import { EFFECT_CASTS, PERIODIC_DUMMY_CASTS, SCHOOL_DMG_CASTS } from "./scripts/casts.ts";
 import { holdRangedTimer, releaseMeleeTimers, releaseRangedTimer, resetSwingOnCast, stopAttack, withinBoundaryRadius } from "./swing.ts";
 import { leewayRadius, silenceExempt, targetFits } from "./castable.ts";
 import { anyScript, eachScript, oneScript, scriptCheckCast, spellScriptsOf } from "./scriptCalls.ts";
@@ -276,6 +276,8 @@ const PERIODIC_DUMMY = 226, GAMEOBJECT_TYPE_GENERIC = 5;
  * _DEATHKNIGHT cases only): Force of Nature 33831's effect 1 on the destination's enemies (SPELLFAMILY_DRUID; no spell_script_names row).
  */
 const PERIODIC_DUMMY_NO_TICK: ReadonlySet<string> = new Set(["33831:1"]);
+/** HandlePeriodicDummyAuraTick's Explosive Shot case (SAE l.5979–5986): SPELLFAMILY_HUNTER 9 with family flags [1] 0x80000000. */
+const isExplosiveShotDummy = (spell: SpellInfo): boolean => spell.family === 9 && (spell.familyFlags[1]! & 0x80000000) !== 0;
 /** SPELL_AURA_REDUCE_PUSHBACK 149 (SpellAuraDefines.h l.212). */
 const REDUCE_PUSHBACK = 149;
 /** SPELL_ATTR7_ONLY_IN_SPELLBOOK_UNTIL_LEARNED (SharedDefines.h l.645): lets an energize fill a power that is not the holder's active one. */
@@ -386,6 +388,9 @@ export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring
   // U l.10096–10106, l.8379–8388); RANGED_ATTACK_POWER_ATTACKER_BONUS 127, read on the victim by a ranged attacker (melee.ts meleeDamageDone
   // U l.9993–9999, damage.ts damageDone U l.8661–8676).
   AURA.MOD_STALKED, AURA.RANGED_ATTACK_POWER_ATTACKER_BONUS,
+  // SPELL_AURA_ABILITY_CONSUME_NO_AMMO 274 (Lock and Load's 56453, the Survival Hunter 17 Dec 2026): HandleNoImmediateEffect, read only by
+  // Spell::TakeAmmo; a premade's ammunition is never consumed (Gear.ts AMMO [Fable, 6 Dec 2026, S8 Q14]).
+  274,
   // SPELL_AURA_INITIALIZE_IMAGES 279 (Initialize Images 58836 on the Mirror Images, the guardians 17 Dec 2026): HandleNoImmediateEffect (SAE
   // l.344), and no server code reads it.
   279,
@@ -408,6 +413,10 @@ export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring
   // the largest positive, AddPct); MOD_ATTACK_POWER_PCT 166 and MOD_RANGED_ATTACK_POWER_PCT 167 (Rabid Power 53403, Call of the Wild 53434)
   // are folded by character/held.ts on a player and petSheet.ts on a pet.
   31, AURA.MOD_ATTACK_POWER_PCT, AURA.MOD_RANGED_ATTACK_POWER_PCT,
+  // MOD_ATTACK_POWER_OF_STAT_PERCENT 268 and MOD_RANGED_ATTACK_POWER_OF_STAT_PERCENT 212 (Expose Weakness's 34501, the Survival Hunter
+  // 17 Dec 2026): folded by character/held.ts (HandleAuraModAttackPowerOfStatPercent SAE l.4994–5009, HandleAuraModRangedAttackPowerOfStatPercent
+  // l.4982–4992: UpdateAttackPowerAndDamage, the ranged one for a class that is not a wand user).
+  AURA.MOD_ATTACK_POWER_OF_STAT_PERCENT, AURA.MOD_RANGED_ATTACK_POWER_OF_STAT_PERCENT,
   // Deterrence 19263 (S8a2 Task 14): MOD_PARRY_PERCENT 47 (above) folded by character/held.ts; MOD_PACIFY 25 read by castable.ts (CheckCasterAuras
   // S l.7220–7225, creature.ts isPacified); DEFLECT_SPELLS 287 read by the hit rolls only (U l.3404–3418, O l.3668–3675): no runner spell rolls at
   // a player, and a module's hit at its holder is refused (taken.ts moduleDamage). Feign Death 5384's FEIGN_DEATH 66: auras.ts feignDeathApplied.
@@ -598,6 +607,9 @@ export function checkEffects(spell: SpellInfo): void {
     // PERIODIC_DUMMY 226 held in the fight: its script's OnEffectPeriodic is the tick (HandlePeriodicDummyAuraTick's spell cases, SAE l.5933 on,
     // have none of the kit's).
     if (e.effect === EFFECT.APPLY_AURA && e.aura === PERIODIC_DUMMY && scriptNamesOf(spell.id).some((name) => auraScripts[name]?.effectPeriodic?.[e.i])) continue;
+    // PERIODIC_DUMMY 226 of the hunter's Explosive Shot: HandlePeriodicDummyAuraTick's own case (SAE l.5980–5986; tick), its cast listed in
+    // scripts/casts.ts PERIODIC_DUMMY_CASTS.
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === PERIODIC_DUMMY && isExplosiveShotDummy(spell) && PERIODIC_DUMMY_CASTS[spell.id]) continue;
     // PERIODIC_DUMMY 226 whose tick does nothing: HandlePeriodicDummyAuraTick (SAE l.5975–6033) has cases for the hunter's and the death
     // knight's family only, and the spell has no script (tick's PERIODIC_DUMMY case returns).
     if (e.effect === EFFECT.APPLY_AURA && e.aura === PERIODIC_DUMMY && PERIODIC_DUMMY_NO_TICK.has(`${spell.id}:${e.i}`)) continue;
@@ -3134,8 +3146,18 @@ export function tick(world: World, caster: Unit, holder: Unit, held: Aura, p: Pe
       return;
     }
     case PERIODIC_MANA_LEECH: manaLeechTick(world, caster, holder, held, p, at); return;
-    // HandlePeriodicDummyAuraTick (SAE l.5933 on): no case for a kit spell; its script's OnEffectPeriodic did the tick (checkEffects).
-    case PERIODIC_DUMMY: return;
+    // HandlePeriodicDummyAuraTick (SAE l.5975–6033): the hunter's Explosive Shot (SPELLFAMILY_HUNTER, family flags [1] 0x80000000,
+    // l.5980–5986): its caster, if any, casts 53352 at the holder with base point 0 the effect's amount (m_amount: CalcValue, CalculateAmount
+    // SAE l.452–582 has no case for it), triggered by this aura effect. No other case is a kit spell's; a script's OnEffectPeriodic did
+    // any other tick (checkEffects).
+    case PERIODIC_DUMMY: {
+      const spell = spellInfo(held.spell);
+      if (isExplosiveShotDummy(spell)) {
+        castTriggered(world, caster, holder, PERIODIC_DUMMY_CASTS[held.spell]![0]!, at, { amounts: { 0: p.amount }, triggeredBy: held.spell, originalCaster: caster.id,
+          byAura: { holder, held, effect: p.effect } });
+      }
+      return;
+    }
     default: throw new Error(`aura ${held.spell}: periodic aura type ${p.kind} is not built in the runner`);
   }
 }

@@ -79,7 +79,7 @@ import { autoShotDue, runAutoShot, startAutoRepeat } from "./autoRepeat.ts";
 import "./stamina.ts";
 // The held auras that move a runner's sheet (S6a Task 2): its listener registers at import.
 import { refreshHeld, remadeSheet } from "../character/held.ts";
-import { AURA_CASTS, DISPEL_CASTS, DUMMY_CASTS, SCHOOL_DMG_CASTS, EFFECT_CASTS, SPECIFIC_MOD_CASTS } from "./scripts/casts.ts";
+import { AURA_CASTS, DISPEL_CASTS, DUMMY_CASTS, PERIODIC_DUMMY_CASTS, SCHOOL_DMG_CASTS, EFFECT_CASTS, SPECIFIC_MOD_CASTS } from "./scripts/casts.ts";
 // Aura::HandleAuraSpecificMods' cases (S7a1 Task 5): its listener registers at import.
 import "./specificMods.ts";
 import "./auraDummy.ts";
@@ -761,6 +761,8 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     for (const cast of SPECIFIC_MOD_CASTS[id] ?? []) add(cast, true, `spell ${named(id)}'s aura casts ${cast} (Aura::HandleAuraSpecificMods)`);
     // The spells its aura's DUMMY handler casts (scripts/casts.ts DUMMY_CASTS: Kill Command's 34027, SAE l.5224–5243).
     for (const cast of DUMMY_CASTS[id] ?? []) add(cast, true, `spell ${named(id)}'s aura casts ${cast} (AuraEffect::HandleAuraDummy)`);
+    // The spells its PERIODIC_DUMMY's tick casts (scripts/casts.ts PERIODIC_DUMMY_CASTS: Explosive Shot's 53352, SAE l.5980–5986).
+    for (const cast of PERIODIC_DUMMY_CASTS[id] ?? []) add(cast, true, `spell ${named(id)}'s periodic dummy casts ${cast} (AuraEffect::HandlePeriodicDummyAuraTick)`);
     // The spells its damage effect casts (scripts/casts.ts SCHOOL_DMG_CASTS: Shadow Bite's Improved Felhunter 54425, SE l.445–458).
     for (const cast of SCHOOL_DMG_CASTS[id] ?? []) add(cast, true, `spell ${named(id)}'s damage casts ${cast} (Spell::EffectSchoolDMG)`);
     // The spells its dispel casts on a success (scripts/casts.ts DISPEL_CASTS: Devour Magic's 19658, SE l.2822–2832).
