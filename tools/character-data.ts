@@ -853,7 +853,9 @@ const CHARM_INFO_PREMADES: string[] = [];
 }
 // The closure of triggered spells: an aura effect (SpellEffectInfo::IsAura, SI l.363–366, 378–407) of
 // PROC_TRIGGER_SPELL 42 or DUMMY 4 (both AuraEffect::HandleProcTriggerSpellAuraProc, SAE l.1323–1325, l.6935–6950; the Retribution T10 2P
-// 70765's 70769, 11 Dec 2026), PERIODIC_TRIGGER_SPELL 23
+// 70765's 70769, 11 Dec 2026), ADD_TARGET_TRIGGER 109 (Spell::PrepareTriggersExecutedOnHit S l.9214–9238, cast at each hit target by
+// DoTriggersOnSpellHit l.3378–3407; Shadow Weaving's 15258, Blood Frenzy's 30070, Frostbite's 12494, Predatory Strikes' 69369, 18 Dec 2026),
+// PERIODIC_TRIGGER_SPELL 23
 // (SAE l.6032), their _WITH_VALUE forms 231 (SAE l.6952) and 227 (SAE l.6273), or the effects TRIGGER_SPELL 64
 // (Spell::EffectTriggerSpell, SpellEffects.cpp l.808), TRIGGER_MISSILE 32 (l.984), TRIGGER_SPELL_WITH_VALUE 142 and TRIGGER_MISSILE_SPELL_WITH_VALUE 148 (l.220)
 // names a spell the runner casts. A trigger id Spell.dbc does not have is nothing in AzerothCore too
@@ -935,7 +937,7 @@ const absent = new Set<number>();
         castIds.add(cast);
         if (!seen.has(cast)) { seen.add(cast); queue.push(cast); }
       }
-      const triggers = trigger && ((TRIGGER_AURA_EFFECTS.has(effect) && [42, 23, 231, 227, 4].includes(aura)) || [64, 32, 142, 148].includes(effect));
+      const triggers = trigger && ((TRIGGER_AURA_EFFECTS.has(effect) && [42, 23, 231, 227, 4, 109].includes(aura)) || [64, 32, 142, 148].includes(effect));
       if (!triggers || castIds.has(trigger)) continue;
       // A trigger neither Spell.dbc nor spell_dbc has: EffectTriggerSpell logs and does nothing (SE l.931–937); the runner skips
       // exactly these (data.ts isAbsentSpell).
@@ -1407,7 +1409,7 @@ function applyGeneralFixes(id: string, s: SpellOut): void {
 for (const [id, s] of [...Object.entries(spells), ...Object.entries(moduleSpells)]) applyGeneralFixes(id, s);
 // The closure above read Spell.dbc before the corrections: no correction may add a trigger it did not follow.
 for (const [id, s] of Object.entries(spells)) for (const e of s.effects) {
-  const triggers = e.trigger && ((TRIGGER_AURA_EFFECTS.has(e.effect) && [42, 23, 231, 227].includes(e.aura)) || [64, 32, 142, 148].includes(e.effect));
+  const triggers = e.trigger && ((TRIGGER_AURA_EFFECTS.has(e.effect) && [42, 23, 231, 227, 109].includes(e.aura)) || [64, 32, 142, 148].includes(e.effect));
   if (triggers && !spells[e.trigger] && spellDbc.row(e.trigger) !== undefined) throw new Error(`spell ${id}: a correction makes it trigger ${e.trigger}, which the closure did not export`);
 }
 /**
