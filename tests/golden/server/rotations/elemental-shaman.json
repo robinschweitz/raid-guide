@@ -1,16 +1,24 @@
 {
   "spec": "shaman:ranged",
-  "source": {
-    "site": "Wowhead",
-    "title": "Elemental Shaman DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
-    "url": "https://www.wowhead.com/wotlk/guide/classes/shaman/elemental/dps-rotation-cooldowns-abilities-pve",
-    "read": "2026-12-13",
-    "author": "Woah",
-    "updated": "2023-07-08"
-  },
+  "source": [
+    {
+      "site": "Wowhead",
+      "title": "Elemental Shaman DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+      "url": "https://www.wowhead.com/wotlk/guide/classes/shaman/elemental/dps-rotation-cooldowns-abilities-pve",
+      "read": "2026-12-13",
+      "author": "Woah",
+      "updated": "2023-07-08"
+    },
+    {
+      "site": "wowtbc.gg",
+      "title": "Elemental Shaman PvE Guide - Wrath Classic (WOTLK)",
+      "url": "https://wowtbc.gg/wotlk/class-guides/elemental-shaman/",
+      "read": "2026-12-17"
+    }
+  ],
   "notes": {
-    "enGB": "The guide's single-target rotation: {spell:16166} when standing still, {spell:49233} kept up, {spell:60043} on cooldown while {spell:49233} is on the target, {spell:49238} as the filler, {spell:49236} while moving; {spell:57960} kept on. Left out: the totems, {spell:2894} and {spell:59159} (not built).",
-    "deDE": "Die Einzelziel-Rotation des Leitfadens: {spell:16166} im Stehen, {spell:49233} aufrecht, {spell:60043} bei Abklingzeit, solange {spell:49233} auf dem Ziel ist, {spell:49238} als Füller, {spell:49236} in Bewegung; {spell:57960} immer aktiv. Weggelassen: die Totems, {spell:2894} und {spell:59159} (nicht gebaut)."
+    "enGB": "The guide's single-target rotation: {spell:16166} when standing still, {spell:49233} kept up, {spell:60043} on cooldown while {spell:49233} is on the target, {spell:49238} as the filler, {spell:49236} while moving; {spell:57960} kept on. The totems are wowtbc.gg's (Wowhead's body could not be read): {spell:57722}, {spell:58774} and {spell:3738} kept standing. Left out: {spell:58704} (the guide's when {spell:2894} is on cooldown) and {spell:2894} and {spell:59159} (not built); an earth totem (the guide names none).",
+    "deDE": "Die Einzelziel-Rotation des Leitfadens: {spell:16166} im Stehen, {spell:49233} aufrecht, {spell:60043} bei Abklingzeit, solange {spell:49233} auf dem Ziel ist, {spell:49238} als Füller, {spell:49236} in Bewegung; {spell:57960} immer aktiv. Die Totems sind die von wowtbc.gg (den Text von Wowhead konnten wir nicht lesen): {spell:57722}, {spell:58774} und {spell:3738} stehend halten. Weggelassen: {spell:58704} (laut Leitfaden, wenn {spell:2894} Abklingzeit hat) sowie {spell:2894} und {spell:59159} (nicht gebaut); ein Erdtotem (der Leitfaden nennt keins)."
   },
   "entries": [
     {
@@ -26,6 +34,51 @@
       "notes": {
         "enGB": "{spell:57960} kept on.",
         "deDE": "{spell:57960} immer aktiv."
+      }
+    },
+    {
+      "id": "totem-of-wrath",
+      "cast": "totemOfWrath",
+      "target": "self",
+      "when": [
+        {
+          "totem": "totemOfWrath",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "wowtbc.gg: {spell:57722} kept standing (its spell power for me and the group, and the spell crit on the boss). mod-playerbots recasts a totem when its slot is empty, holds another totem or stands more than 30 yd away (ShamanTriggers.cpp l.287–412).",
+        "deDE": "wowtbc.gg: {spell:57722} stehend halten (Zaubermacht für mich und die Gruppe, kritische Zaubertreffer auf dem Boss). mod-playerbots stellt ein Totem neu, wenn sein Platz leer ist, ein anderes Totem hält oder weiter als 30 m entfernt steht (ShamanTriggers.cpp Z. 287–412)."
+      }
+    },
+    {
+      "id": "mana-spring-totem",
+      "cast": "manaSpringTotem",
+      "target": "self",
+      "when": [
+        {
+          "totem": "manaSpringTotem",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "wowtbc.gg: {spell:58774} kept standing.",
+        "deDE": "wowtbc.gg: {spell:58774} stehend halten."
+      }
+    },
+    {
+      "id": "wrath-of-air-totem",
+      "cast": "wrathOfAirTotem",
+      "target": "self",
+      "when": [
+        {
+          "totem": "wrathOfAirTotem",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "wowtbc.gg: {spell:3738} kept standing.",
+        "deDE": "wowtbc.gg: {spell:3738} stehend halten."
       }
     },
     {

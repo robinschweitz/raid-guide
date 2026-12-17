@@ -1088,6 +1088,17 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // Evasion 26669, Cloak of Shadows 31224 and its immunity 35729, Sprint 11305, Combat Potency's energy 35548, Prey on the Weak 58670.
   // No other spell_custom_attr row (checked 11 Dec 2026).
   58670, 70802, 35548, 51585, 14157, 8643, 11305, 35729, 31224, 26669, 48659, 22482, 13877, 13750, 1766, 8647, 48672, 6774, 48668, 48638,
+  // The shaman's totems (17 Dec 2026, src/engine/totems.ts), each read in Spell.dbc: the summons (SUMMON 28 at the caster's corners 41–44,
+  // not negative targets, SI l.3274–3295) 58643, 58753, 8512, 3738, 58656, 58774, 57722, 58704, 58734, 16190, 58757; the totems' area
+  // auras at 1 (APPLY_AREA_AURA_RAID 65) 8515, 2895, 57663, 58646, 58655, 58754, 58777; their periodic triggers on themselves 16191,
+  // 58736, 58765 (PERIODIC_TRIGGER_SPELL: the triggered 39610 and 58761 are DUMMY at the caster's party area 20, positive; Magma's 58735
+  // targets the enemy area 22/15, a negative target, so it does not count, SI l.3141–3157); Mana Tide's 39610 and 39609 (ENERGIZE at
+  // 21), Healing Stream's 58761 and 52042 (HEAL at 21), Totem of Wrath's glyph share 63283 (MOD_DAMAGE_DONE at 1, above 0), Fire Nova
+  // 61657 (DUMMY at 1): positive. Harmful: Totem of Wrath's 30708 (APPLY_AREA_AURA_ENEMY: never positive, SI l.3088–3089; and its
+  // spell_custom_attr 4096, SPELL_ATTR0_CU_NEGATIVE_EFF0), Searing Totem's 58702 (at the enemy 6), Fire Nova's 61654 and Magma's 58735
+  // (SCHOOL_DAMAGE alone).
+  58643, 58753, 8512, 3738, 58656, 58774, 57722, 58704, 58734, 16190, 58757, 8515, 2895, 57663, 58646, 58655, 58754, 58777, 16191, 58736,
+  58765, 39610, 39609, 58761, 52042, 63283, 61657, 30708, 58702, 61654, 58735,
   // The Retribution and Holy Paladins (11 Dec 2026), by _IsPositiveEffect's targets (SI l.3274–3295). Harmful: Crusader Strike 35395,
   // Divine Storm 53385 (its weapon damage at the caster's area 22/15), Righteous Vengeance's DoT 61840, Holy Shock 48825 and its damage
   // 48823, the Tiny Abomination's Manifest Anger 71433 and the Anger Capacitor's 18350. Helpful on the caster 1, a friend 21, the raid 56/57
@@ -1293,7 +1304,8 @@ const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52
  * Task 9: Kill Command's 58914).
  */
 // TARGET_UNIT_CASTER_AREA_RAID 56 (the warriors, 11 Dec 2026: Battle Shout 47436; Ancestral Awakening 52759 was read as harmful before it).
-const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 5, 18, 20, 21, 22, 27, 29, 30, 31, 34, 37, 56, 57, 63, 76, 87]);
+// TARGET_DEST_CASTER_FRONT_LEFT 41, BACK_LEFT 42, BACK_RIGHT 43, FRONT_RIGHT 44 (the totems, 17 Dec 2026: their SUMMON effects).
+const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 5, 18, 20, 21, 22, 27, 29, 30, 31, 34, 37, 41, 42, 43, 44, 56, 57, 63, 76, 87]);
 
 /**
  * SpellInfo::IsPositive for a checked spell: positive when every effect's targets are ally targets (ALLY_TARGETS), or one of
@@ -1308,6 +1320,8 @@ export function isPositiveSpell(spell: { id: number; attributes: number; effects
   // A PERIODIC_DAMAGE aura at TARGET_UNIT_CASTER: negative ("part of negative spell if casted at self", SI l.3180–3183; charmed runners Task 11:
   // Shadow Word: Death's backlash 32409). No spell checked before has one, so their answers stay.
   if (spell.effects.some((e) => e.effect === EFFECT.APPLY_AURA && e.aura === AURA.PERIODIC_DAMAGE && e.target === 1)) return false;
+  // SPELL_EFFECT_APPLY_AREA_AURA_ENEMY 129: never positive (SI l.3088–3089; the totems, 17 Dec 2026: Totem of Wrath's 30708 at 1).
+  if (spell.effects.some((e) => e.effect === 129)) return false;
   return POSITIVE_AT_TARGET.has(spell.id) || spell.effects.every((e) => ALLY_TARGETS.has(e.target) && (e.targetB === 0 || ALLY_TARGETS.has(e.targetB)));
 }
 

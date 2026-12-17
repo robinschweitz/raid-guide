@@ -22,7 +22,15 @@ export const SCRIPT_CASTS = {
   spell_sha_lightning_shield: [49279],
   spell_sha_elemental_focus: [],
   spell_sha_lightning_overload: [45284, 45297],
-  spell_sha_glyph_of_totem_of_wrath: [],
+  // The totems (17 Dec 2026, scripts/totems.ts): the glyph's and Totem of Wrath's spell power 63283 (SHA l.1649–1667, l.111–131), Fire
+  // Nova's triggered rank 9 61654 (spell_ranks of 8349; SHA l.789–798), Mana Tide's trigger 39610 and its energize 39609 (SHA l.1091–1145),
+  // Healing Stream's heal 52042 (SHA l.840–879).
+  spell_sha_glyph_of_totem_of_wrath: [63283],
+  spell_sha_totem_of_wrath: [63283],
+  spell_sha_fire_nova: [61654],
+  spell_sha_mana_tide: [39610],
+  spell_sha_mana_tide_totem: [39609],
+  spell_sha_healing_stream_totem: [52042],
   // The warriors (scripts/warrior.ts, 11 Dec 2026).
   spell_warr_bloodthirst: [23885],
   spell_warr_bloodthirst_heal: [],

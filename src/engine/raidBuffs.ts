@@ -102,8 +102,10 @@ export function raidProvisions(world: World): RaidProvision[] {
  * member [Fable, 2 Dec 2026: the run starts; Task 12 logs each as a `notBuilt` event, Task 14 lists them in the editor and the tool].
  */
 export function missingProvisions(world: World): { owner: number; spell: number; why: string }[] {
+  // A runner's kit spells are not missing: it casts them (17 Dec 2026, a runner shaman's totems: totems.ts).
+  const cast = (u: Unit, spell: number): boolean => casterState(u) !== undefined && (KITS[`${u.cls}:${u.role}`]?.includes(spell) ?? false);
   return inWorld(world).filter((u) => u.kind === "player" && u.cls && u.role)
-    .flatMap((u) => notBuiltOf(`${u.cls}:${u.role}`).map((n) => ({ owner: u.id, spell: n.spell, why: n.why })));
+    .flatMap((u) => notBuiltOf(`${u.cls}:${u.role}`).filter((n) => !cast(u, n.spell)).map((n) => ({ owner: u.id, spell: n.spell, why: n.why })));
 }
 
 /** A provision's strength: the sum of its amounts' absolute values (the talents' mods included). */

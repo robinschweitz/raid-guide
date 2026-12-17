@@ -279,8 +279,9 @@ const enGB = {
       anyDebuffUp: "{spell} from anyone is on the target", anyDebuffDown: "{spell} from no one is on the target",
       anyDebuffRemainsBelow: "{spell} from anyone on the target is missing or ends within {n} s",
       anyDebuffStacksBelow: "{spell} from anyone on the target has fewer than {n} stacks",
+      totemUp: "my {spell} stands within 30 yd (its slot held as the bots read it)", totemDown: "my {spell} does not stand within 30 yd (its slot free as the bots read it)",
     },
-    kinds: { buff: "Buff on me", debuff: "My debuff on the target", hot: "My HoT on the target", cooldown: "Cooldown", mana: "My mana", targetHp: "Target's health", health: "My health", runicPower: "My runic power", members: "Members of my pool", moving: "Moving", lastCast: "My last spell on the global cooldown", targetInMelee: "My target in melee range", cooldownRunning: "Cooldown running", energy: "My energy", combo: "My combo points", rage: "My rage", lifetime: "My target's lifetime", anyDebuff: "A debuff from anyone on the target" },
+    kinds: { buff: "Buff on me", debuff: "My debuff on the target", hot: "My HoT on the target", cooldown: "Cooldown", mana: "My mana", targetHp: "Target's health", health: "My health", runicPower: "My runic power", members: "Members of my pool", moving: "Moving", lastCast: "My last spell on the global cooldown", targetInMelee: "My target in melee range", cooldownRunning: "Cooldown running", energy: "My energy", combo: "My combo points", rage: "My rage", lifetime: "My target's lifetime", anyDebuff: "A debuff from anyone on the target", totem: "My totem" },
     /** The members kind's second number (S3c1). */
     countField: "how many, at least",
     /** S7c1: the members kind's flag (the target's group instead of my pool) and a shield entry's option with its summary suffix. */
@@ -569,8 +570,9 @@ const deDE: Labels = {
       anyDebuffUp: "{spell} von irgendwem ist auf dem Ziel", anyDebuffDown: "{spell} von niemandem ist auf dem Ziel",
       anyDebuffRemainsBelow: "{spell} von irgendwem auf dem Ziel fehlt oder endet in unter {n} s",
       anyDebuffStacksBelow: "{spell} von irgendwem auf dem Ziel hat weniger als {n} Stapel",
+      totemUp: "mein {spell} steht in 30 m Umkreis (sein Platz belegt, wie die Bots ihn lesen)", totemDown: "mein {spell} steht nicht in 30 m Umkreis (sein Platz frei, wie die Bots ihn lesen)",
     },
-    kinds: { buff: "Stärkung auf mir", debuff: "Meine Schwächung auf dem Ziel", hot: "Meine Heilung über Zeit auf dem Ziel", cooldown: "Abklingzeit", mana: "Mein Mana", targetHp: "Leben des Ziels", health: "Mein Leben", runicPower: "Meine Runenmacht", members: "Mitglieder meines Pools", moving: "Bewegung", lastCast: "Mein letzter Zauber mit globaler Abklingzeit", targetInMelee: "Mein Ziel in Nahkampfreichweite", cooldownRunning: "Laufende Abklingzeit", energy: "Meine Energie", combo: "Meine Combopunkte", rage: "Meine Wut", lifetime: "Lebensdauer meines Ziels", anyDebuff: "Eine Schwächung von irgendwem auf dem Ziel" },
+    kinds: { buff: "Stärkung auf mir", debuff: "Meine Schwächung auf dem Ziel", hot: "Meine Heilung über Zeit auf dem Ziel", cooldown: "Abklingzeit", mana: "Mein Mana", targetHp: "Leben des Ziels", health: "Mein Leben", runicPower: "Meine Runenmacht", members: "Mitglieder meines Pools", moving: "Bewegung", lastCast: "Mein letzter Zauber mit globaler Abklingzeit", targetInMelee: "Mein Ziel in Nahkampfreichweite", cooldownRunning: "Laufende Abklingzeit", energy: "Meine Energie", combo: "Meine Combopunkte", rage: "Meine Wut", lifetime: "Lebensdauer meines Ziels", anyDebuff: "Eine Schwächung von irgendwem auf dem Ziel", totem: "Mein Totem" },
     countField: "wie viele, mindestens",
     groupField: "der Gruppe des Ziels",
     noTanks: "Tanks auslassen",

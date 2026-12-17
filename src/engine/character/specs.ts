@@ -253,11 +253,16 @@ export const INTERRUPT: Readonly<Record<string, { spell: number; range: number; 
 export const KITS: Readonly<Record<string, readonly number[]>> = {
   // The Elemental Shaman (manual starter): Lightning Bolt 49238, Chain Lightning 49271, Flame Shock 49233, Lava Burst 60043, Earth Shock
   // 49231, Frost Shock 49236, Elemental Mastery 16166, Wind Shear 57994, Purge 8012, Water Shield 57960, Lightning
-  // Shield 49281 (the guides' ICC kit: Lava Burst on Flame Shock, Lightning Bolt filler, Chain Lightning on packs). Totems stay the hand
-  // providers (providers.ts). Thunderstorm 59159 is out: its caster area (22/15) beside an energize at the caster (1) is not built.
+  // Shield 49281 (the guides' ICC kit: Lava Burst on Flame Shock, Lightning Bolt filler, Chain Lightning on packs). Thunderstorm 59159 is
+  // out: its caster area (22/15) beside an energize at the caster (1) is not built. Its totems (17 Dec 2026, src/engine/totems.ts): Stoneskin
+  // 58753, Totem of Wrath 57722 (the talent's top rank), Mana Spring 58774 and Wrath of Air 3738 (mod-playerbots' Elemental totems, PB
+  // Bot/Factory/AiFactory.cpp l.333–334; wowtbc.gg's Elemental guide keeps Totem of Wrath, Mana Spring and Wrath of Air), and Searing
+  // Totem 58704 (the guide's fire totem when Totem of Wrath's buffs come from someone else).
   // The Restoration Shaman, a manual starter (11 Dec 2026, a stand-in for Khaonan, raid.ts standInOf): Riptide 61301, Chain Heal 55459,
   // Healing Wave 49273, Lesser Healing Wave 49276, Earth Shield 49284, Nature's Swiftness 16188, Tidal Force 55198, Cleanse Spirit 51886,
-  // Water Shield 57960, Wind Shear 57994. Totems are hand providers (providers.ts); Earthliving Weapon is the premade's enchant.
+  // Water Shield 57960, Wind Shear 57994; Earthliving Weapon is the premade's enchant. Its totems (17 Dec 2026, src/engine/totems.ts):
+  // Stoneskin 58753, Flametongue 58656, Healing Stream 58757 and Wrath of Air 3738 (wowtbc.gg's Restoration guide), Mana Spring 58774
+  // (mod-playerbots' Restoration water totem, PB Bot/Factory/AiFactory.cpp l.335–336) and the talent's Mana Tide Totem 16190.
   // The Fury Warrior, a manual starter (11 Dec 2026, in Berserker Stance, SPECS self 2458): Bloodthirst 23881, Whirlwind 1680, Slam 47475,
   // Heroic Strike 47450, Cleave 47520, Execute 47471, Berserker Rage 18499, Recklessness 1719, Death Wish 12292, Battle Shout 47436, Pummel
   // 6552, Bloodrage 2687, Heroic Fury 60970, and Sunder Armor 7386: the warrior's provision 58567 (providers' `via`) comes from his own
@@ -273,8 +278,8 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Shield Wall 871, Last Stand 12975, Demoralizing Shout 47437, Shield Bash 72, Spell Reflection 23920, Bloodrage 2687, and his provisions'
   // casts: Battle Shout 47436 and Sunder Armor 7386 (providers' `via`).
   "warrior:tank": [47488, 57823, 47498, 47502, 46968, 12809, 47450, 47520, 2565, 355, 871, 12975, 47437, 72, 23920, 2687, 47436, 7386],
-  "shaman:healer": [61301, 55459, 49273, 49276, 49284, 16188, 55198, 51886, 57960, 57994],
-  "shaman:ranged": [49238, 49271, 49233, 60043, 49231, 49236, 16166, 57994, 8012, 57960, 49281],
+  "shaman:healer": [61301, 55459, 49273, 49276, 49284, 16188, 55198, 51886, 57960, 57994, 58753, 58656, 58757, 3738, 58774, 16190],
+  "shaman:ranged": [49238, 49271, 49233, 60043, 49231, 49236, 16166, 57994, 8012, 57960, 49281, 58753, 57722, 58774, 3738, 58704],
   "warlock:ranged": [47809, 47813, 47864, 47843, 57946, 59164, 47855, 47836, 47865, 11719, 50511, 47891, 29858, 47893, 47878, 47875, 47884, 47883, 48018, 48020],
   "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051],
   "deathknight:tank": [49930, 48982, 49921, 49909, 55262, 49924, 49941, 49938, 56815, 56222, 55233, 48792, 47528, 45529, 47568, 50842, 49895],
@@ -309,8 +314,10 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // (HUMAN_SPECS).
   // The Enhancement Shaman (manual starter, 11 Dec 2026; the premade's talents): Stormstrike 17364, Lava Lash 60103, Earth Shock 49231, Flame
   // Shock 49233, Frost Shock 49236, Lightning Bolt 49238, Chain Lightning 49271, Shamanistic Rage 30823, Wind Shear 57994, Lightning Shield
-  // 49281. Not built (docs/GAPS.md): Feral Spirit 51533 (two summoned wolves), the totems and Fire Nova 61657.
-  "shaman:melee": [17364, 60103, 49231, 49233, 49236, 49238, 49271, 30823, 57994, 49281],
+  // 49281. Its totems (17 Dec 2026, src/engine/totems.ts): Strength of Earth 58643, Magma 58734, Healing Stream 58757 and Windfury 8512
+  // (Warcraft Tavern's Enhancement guide and mod-playerbots' Enhancement totems, PB Bot/Factory/AiFactory.cpp l.337–338), and Fire Nova
+  // 61657 (cast from the fire totem, spell_sha_fire_nova). Not built (docs/GAPS.md): Feral Spirit 51533 (two summoned wolves).
+  "shaman:melee": [17364, 60103, 49231, 49233, 49236, 49238, 49271, 30823, 57994, 49281, 58643, 58734, 58757, 8512, 61657],
   // The Balance Druid (manual starter, 11 Dec 2026; the premade's talents): Wrath 48461, Starfire 48465, Moonfire 48463, Insect Swarm 48468,
   // Starfall 53201, Faerie Fire 770, Innervate 29166, Barkskin 22812. Not built (docs/GAPS.md): Typhoon 61384 (its trigger at TARGET_DEST_TRAJ,
   // SIC l.5279–5294), Hurricane 48467 (a persistent area with MOD_DECREASE_SPEED and MOD_MELEE_HASTE effects, area.ts checkAreaBuilt), Force of
@@ -497,16 +504,22 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "shaman:healer": {
     waterShield: 57960, earthShield: 49284, naturesSwiftness: 16188, healingWave: 49273, riptide: 61301, tidalForce: 55198, chainHeal: 55459,
     lesserHealingWave: 49276,
+    // 17 Dec 2026, its totems (src/engine/totems.ts).
+    stoneskinTotem: 58753, flametongueTotem: 58656, healingStreamTotem: 58757, wrathOfAirTotem: 3738, manaSpringTotem: 58774, manaTideTotem: 16190,
   },
   // The Elemental Shaman's bot (13 Dec 2026, server/rotations/elemental-shaman.json, Wowhead's guide): its casts and Flame Shock's DoT.
   "shaman:ranged": {
     lightningBolt: 49238, flameShock: 49233, lavaBurst: 60043, frostShock: 49236, elementalMastery: 16166, waterShield: 57960,
+    // 17 Dec 2026, its totems (src/engine/totems.ts).
+    stoneskinTotem: 58753, totemOfWrath: 57722, manaSpringTotem: 58774, wrathOfAirTotem: 3738, searingTotem: 58704,
   },
   // The Enhancement Shaman's bot (13 Dec 2026, server/rotations/enhancement-shaman.json, Wowhead's guide): its casts, Flame Shock's DoT and
   // Maelstrom Weapon's stacks 53817.
   "shaman:melee": {
     stormstrike: 17364, lavaLash: 60103, earthShock: 49231, flameShock: 49233, lightningBolt: 49238, shamanisticRage: 30823, lightningShield: 49281,
     maelstromWeapon: 53817,
+    // 17 Dec 2026, its totems and Fire Nova (src/engine/totems.ts).
+    strengthOfEarthTotem: 58643, magmaTotem: 58734, healingStreamTotem: 58757, windfuryTotem: 8512, fireNova: 61657,
   },
   // The Retribution Paladin's bot (13 Dec 2026, server/rotations/ret-paladin.json, Wowhead's guide): its casts, Seal of Vengeance and The
   // Art of War's buff 59578.

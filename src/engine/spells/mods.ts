@@ -318,7 +318,8 @@ const NO_MODS: readonly AuraEffectView[] = Object.freeze([]);
  */
 function spellModsOfOp(unit: Unit, op: number): readonly AuraEffectView[] {
   let owner = unit;
-  if (unit.kind === "pet") {
+  // A totem's too (totems.ts; GetSpellModOwner U l.12636–12650: IsPet() || IsTotem() → the owner player).
+  if (unit.kind === "pet" || unit.kind === "totem") {
     owner = registeredOwner(unit);
     if (owner.kind !== "player") return NO_MODS;
   }

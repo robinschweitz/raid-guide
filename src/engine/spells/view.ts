@@ -18,6 +18,7 @@ import { canCast, type CastRefusal } from "./castable.ts";
 import { withinMeleeRange } from "./reach.ts";
 import { casterState } from "./state.ts";
 import { readingAuras } from "./mods.ts";
+import { totemSlotHeld } from "./summonData.ts";
 
 /** An aura as a player sees it: its spell, the ms it has left (null: no end) and its stacks. */
 export interface HeldView { spell: number; remains: number | null; stacks: number }
@@ -46,6 +47,8 @@ export interface CasterView {
    * GetAura), read when asked; empty without a target.
    */
   targetAuras?: () => HeldView[];
+  /** Whether the caster's totem slot of a summon spell is held (17 Dec 2026, rotation.ts totemUp: summonData.ts totemSlotHeld), read when asked. */
+  totemUp?: (spell: number) => boolean;
   /** This caster's auras on their way to the target (debuffs or HoTs): the cast under way, a missile in flight, a queued cast. */
   pending: HeldView[];
   /** The ms left of each running cooldown by spell, and of each running GCD by category. */
@@ -183,7 +186,8 @@ export function casterView(world: World, unit: Unit, target: number | null, at: 
   const ask = (spell: number): CastRefusal | null => canCast(world, unit, { spell, target: target ?? -1 }, opts.askAt ?? at, opts.ignoreOwnCast ? { ignoreOwnCast: true } : {});
   const view: CasterView = { ...part, target, targetHp: on ? (on.hp / on.maxHp) * 100 : null, targetInMelee: on ? withinMeleeRange(unit, on) : null, debuffs, pending, castable,
     lifetime: () => (on ? estimatedLifetime(world, unit, on) : null),
-    targetAuras: () => (on ? on.auras.filter((a) => a.until > at).map((a) => heldAt(a, at)) : []) };
+    targetAuras: () => (on ? on.auras.filter((a) => a.until > at).map((a) => heldAt(a, at)) : []),
+    totemUp: (spell) => totemSlotHeld(world, unit, spell) };
   if (opts.lazy) view.ask = (spell) => (spells.includes(spell) ? readingAuras(unit, () => ask(spell)) : undefined);
   else readingAuras(unit, () => { for (const spell of spells) castable[spell] = ask(spell); });
   return view;
