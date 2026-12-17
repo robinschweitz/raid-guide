@@ -65,7 +65,8 @@ test("a press sends no unit exactly when the runner drops the unit: clientMask 0
   // the runner keeps it (63 is reference TARGET, check DEFAULT: TARGET_FLAG_UNIT, SpellImplicitTargetInfo::GetExplicitTargetMask
   // SI l.127–185, the table l.276; cast.ts TARGET_REFERENCE_FLAGS). Before it the runner centred Wild Growth on the caster.
   assert.ok(takesUnitTarget(spellInfo(WILD_GROWTH)), "Wild Growth keeps its unit target");
-  const disagree = new Set([DEATH_AND_DECAY, 58434, 42926, 47820]); // Volley, Flamestrike and Rain of Fire (17 Dec 2026) are also aimed at the ground.
+  // Volley, Flamestrike and Rain of Fire (17 Dec 2026) are also aimed at the ground, and Force of Nature (the guardians, 17 Dec 2026).
+  const disagree = new Set([DEATH_AND_DECAY, 58434, 42926, 47820, 33831]);
   for (const spec of BAR_SPECS) for (const id of KITS[spec]!) {
     const same = (clientMask(spellInfo(id)) === 0) === !takesUnitTarget(spellInfo(id));
     assert.equal(same, !disagree.has(id), `${spec} ${id}`);

@@ -16,6 +16,7 @@
 // Not built: minions, puppets and vehicles, a totem's death by damage (no boss targets one), TEMPSUMMON_DEAD_DESPAWN corpses.
 
 import type { Unit, World } from "./types.ts";
+import type { Point } from "./geometry.ts";
 import { addUnit, despawn, inWorld, type System } from "./world.ts";
 import { registerPetOwner } from "./petOwners.ts";
 import { castHooks } from "./spells/hooks.ts";
@@ -43,9 +44,10 @@ export interface SummonLayer {
   /**
    * Its own case of Spell::EffectSummonType in place of the generic one (guardians.ts: Spell::SummonGuardian, SE l.6291–6430: several units,
    * their places and levels); it makes each unit with makeSummonUnit. `explicit` is the cast's unit target (the destination's reference for
-   * TARGET_DEST_TARGET_ENEMY). The generic `health` and `init` are then not called.
+   * TARGET_DEST_TARGET_ENEMY), `dest` the cast's destination (m_destTargets of the effect, S l.899–900: a ground-targeted cast's point). The
+   * generic `health` and `init` are then not called.
    */
-  summon?(world: World, owner: Unit, spell: SpellInfo, e: EffectData, properties: SummonPropertiesData, explicit: Unit | null, at: number): Unit[];
+  summon?(world: World, owner: Unit, spell: SpellInfo, e: EffectData, properties: SummonPropertiesData, explicit: Unit | null, at: number, dest?: Point): Unit[];
 }
 const layers: Partial<Record<SummonKind, SummonLayer>> = {};
 /** A kind's layer (totems.ts registers "totem" at import). */
@@ -97,12 +99,12 @@ export function durationOf(owner: Unit, spell: SpellInfo): number {
  * EffectMiscValueB, owned by the caster (m_originalCaster, l.2466–2467): the units made (a kind's own case, SummonLayer.summon, or the
  * generic one: a single unit at the caster's corner).
  */
-export function summonCreature(world: World, owner: Unit, spell: SpellInfo, e: EffectData, at: number, explicit: Unit | null = null): Unit[] {
+export function summonCreature(world: World, owner: Unit, spell: SpellInfo, e: EffectData, at: number, explicit: Unit | null = null, dest?: Point): Unit[] {
   const properties: SummonPropertiesData = summonPropertiesOf(e.miscB);
   const kind = summonKindOf(properties);
   if (!kind) throw new Error(`spell ${spell.id}: SummonProperties ${e.miscB} (category ${properties.category}, type ${properties.type}) is not built`);
   const layer = layerOf(kind);
-  if (layer.summon) return layer.summon(world, owner, spell, e, properties, explicit, at);
+  if (layer.summon) return layer.summon(world, owner, spell, e, properties, explicit, at, dest);
   const creature = summonCreatureOf(e.misc);
   const pos = placeAtCaster(owner, e);
   const maxHp = layer.health(world, owner, spell, e);
@@ -138,7 +140,7 @@ export function makeSummonUnit(world: World, owner: Unit, spell: SpellInfo, e: E
   }
   return unit;
 }
-summonHooks.summon = (world, caster, spell, e, at, explicit) => { summonCreature(world, caster, spell, e, at, explicit); };
+summonHooks.summon = (world, caster, spell, e, at, explicit, dest) => { summonCreature(world, caster, spell, e, at, explicit, dest); };
 
 /**
  * TempSummon::UnSummon (TS l.292–330) with the kind's part first: the owner's slot cleared, its cast cancelled, its auras and its owned area

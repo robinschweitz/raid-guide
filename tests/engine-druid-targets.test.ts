@@ -109,7 +109,9 @@ test("the ally targets leave the positivity of every spell checked before S3a as
     50720, 59665, 1038, 47440,
     // The Shadowfiend (17 Dec 2026, guardians.ts; procs.ts's notes, tests/engine-guardians.test.ts): its summon at 53, Shadowcrawl at 6, Warp
     // (1 with 65) and Mana Leech's return at 25.
-    34433, 63619, 35779, 34650]);
+    34433, 63619, 35779, 34650,
+    // Force of Nature 33831 (its summon at 8, its PERIODIC_DUMMY at 16; procs.ts's notes, tests/engine-guardians.test.ts).
+    33831]);
   for (const id of POSITIVITY_CHECKED) {
     if (s3a.has(id)) continue;
     const r = recordOf(id)!;

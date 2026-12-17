@@ -75,6 +75,7 @@ export function scalingAmounts(pet: Unit, owner: Unit, spell: number, wildHunt: 
   if (!o) throw new Error(`${owner.name}: a pet's owner without a sheet`);
   if (spell === HIT_EXPERTISE_SCALING && owner.cls !== "hunter") return hitExpertiseScaling(owner);
   if (SHADOWFIEND_SCALING.has(spell)) return shadowfiendScaling(owner, spell);
+  if (TREANT_SCALING.has(spell)) return treantScaling(owner, spell);
   if (owner.cls === "warlock") return warlockScaling(owner, spell);
   if (owner.cls !== "hunter") throw new Error(`${pet.name}: the scaling of a ${owner.cls ?? owner.kind}'s pet (SG l.537–541: by power type) is not built`);
   if (o.auras.includes(LEGGINGS_OF_BEAST_MASTERY) || owner.auras.some((a) => a.spell === LEGGINGS_OF_BEAST_MASTERY)) throw new Error(`${owner.name}: the Leggings of Beast Mastery's pet bonus (HUN l.184–187, 205–208, 225–228) is not built`);
@@ -175,19 +176,10 @@ export const SHADOWFIEND_SCALING: ReadonlySet<number> = new Set([35661, 35662, 3
  */
 function shadowfiendScaling(owner: Unit, spell: number): number[] {
   const o = owner.sheet!;
-  const pct = (base: number, p: number): number => Math.trunc(f(f(base * f(p)) / 100));        // CalculatePct, Util.h l.52–55
-  // SpellBaseDamageBonusDone(SPELL_SCHOOL_MASK_SHADOW) of the owner (U l.8847–8877), at least 0: damage.ts spellBaseDamageBonusDone's reading
-  // (the sheet's spell power and the held MOD_DAMAGE_DONE of the school needing no item), not imported: damage.ts reaches this module.
-  const { sheet: _ownSheet, ...fight } = owner;
-  const held = owner.auras.length === 0 ? 0 : auraSum(fight, AURA.MOD_DAMAGE_DONE, (e) => (e.misc & 32) !== 0 && e.itemClass === -1 && recordOf(e.spell)?.itemInventoryMask === 0);
-  const shadow = Math.max(0, Math.trunc(o.spellPower) + held);
+  const shadow = Math.max(0, ownerSpellBase(owner, 32));
   return recordOf(spell)!.effects.map((e) => {
     if (!AURA_EFFECTS.has(e.effect)) return 0;
-    if (e.aura === AURA.MOD_RESISTANCE && spell !== 35661) {
-      const school = 31 - Math.clz32(e.misc);
-      if (e.misc !== 1 << school) throw new Error(`spell ${spell} effect ${e.i}: a resistance of several schools`);
-      return pct(Math.max(0, o.resistances[school] ?? 0), school === 0 ? 35 : 40);
-    }
+    if (e.aura === AURA.MOD_RESISTANCE && spell !== 35661) return ownerResistanceShare(o, spell, e);
     if (e.aura === AURA.MOD_STAT && (spell === 35661 || spell === 35662)) return pct(Math.max(0, e.misc === 2 ? ownerStamina(owner) : o.stats[e.misc]!), e.misc === 2 ? 65 : 30);
     if (e.aura === AURA.MOD_ATTACK_POWER && spell === 35661) return pct(shadow, 300);
     if (e.aura === AURA.MOD_DAMAGE_DONE && spell === 35661) return pct(shadow, 30);
@@ -195,8 +187,55 @@ function shadowfiendScaling(owner: Unit, spell: number): number[] {
   });
 }
 
+/** CalculatePct on an int32 (Util.h l.52–55). */
+const pct = (base: number, p: number): number => Math.trunc(f(f(base * f(p)) / 100));
+/**
+ * SpellBaseDamageBonusDone of a school mask of the owner (U l.8847–8877): damage.ts spellBaseDamageBonusDone's reading (the sheet's spell
+ * power and the held MOD_DAMAGE_DONE of the school needing no item), not imported: damage.ts reaches this module.
+ */
+function ownerSpellBase(owner: Unit, mask: number): number {
+  const { sheet, ...fight } = owner;
+  const held = owner.auras.length === 0 ? 0 : auraSum(fight, AURA.MOD_DAMAGE_DONE, (e) => (e.misc & mask) !== 0 && e.itemClass === -1 && recordOf(e.spell)?.itemInventoryMask === 0);
+  return Math.trunc(sheet!.spellPower) + held;
+}
+/** The guardians' resistance share (PRI l.100–109, DRU l.378–387, SHA l.211–220): CalculatePct(max(0, owner GetResistance(mask)), 35 for armour, 40 else). */
+function ownerResistanceShare(o: Sheet, spell: number, e: { i: number; misc: number }): number {
+  const school = 31 - Math.clz32(e.misc);
+  if (e.misc !== 1 << school) throw new Error(`spell ${spell} effect ${e.i}: a resistance of several schools`);
+  return pct(Math.max(0, o.resistances[school] ?? 0), school === 0 ? 35 : 40);
+}
+
+/** SPELL_TREANT_SCALING_01–04 35669–35672 (PetDefines.h; spell_dbc rows, read 17 Dec 2026). */
+export const TREANT_SCALING: ReadonlySet<number> = new Set([35669, 35670, 35671, 35672]);
+/**
+ * The treant's scaling (spell_dru_treant_scaling DRU l.374–449), its DoEffectCalcAmount hooks on the owner (GetUnitOwner()->GetOwner()):
+ * - MOD_RESISTANCE of 35670–35672 (l.378–387, registered for all but 35669, l.438–439): 35 % of armour, 40 % of a magic school;
+ * - MOD_STAT of 35669 and 35670 (l.389–397, l.441–442): CalculatePct(max(0, owner GetStat(stat)), 30);
+ * - MOD_ATTACK_POWER of 35669 (l.399–411): CalculatePct(max(0, owner SpellBaseDamageBonusDone(NATURE)), 105), with AddPct of the owner's
+ *   Brambles (GetAuraEffect(ADD_FLAT_MODIFIER, SPELLFAMILY_DRUID, icon 53, effect 2)): not built, an error (no premade has the talent);
+ * - MOD_DAMAGE_DONE of 35669 (l.413–425): CalculatePct(max(0, the same), 15).
+ * No CalcPeriodic. OnEffectApply's immunity (l.427–434) as the Shadowfiend's: no buff reaches a guardian in the engine.
+ */
+function treantScaling(owner: Unit, spell: number): number[] {
+  const o = owner.sheet!;
+  const brambles = o.auras.concat(owner.auras.map((a) => a.spell)).some((id) => {
+    const r = recordOf(id);
+    return r?.family === 7 && r.icon === 53 && r.effects.some((e) => e.i === 2 && AURA_EFFECTS.has(e.effect) && e.aura === AURA.ADD_FLAT_MODIFIER);
+  });
+  if (brambles) throw new Error(`${owner.name}: Brambles' share of the treant's attack power (DRU l.407–409) is not built`);
+  const nature = Math.max(0, ownerSpellBase(owner, 8));
+  return recordOf(spell)!.effects.map((e) => {
+    if (!AURA_EFFECTS.has(e.effect)) return 0;
+    if (e.aura === AURA.MOD_RESISTANCE && spell !== 35669) return ownerResistanceShare(o, spell, e);
+    if (e.aura === AURA.MOD_STAT && (spell === 35669 || spell === 35670)) return pct(Math.max(0, e.misc === 2 ? ownerStamina(owner) : o.stats[e.misc]!), 30);
+    if (e.aura === AURA.MOD_ATTACK_POWER && spell === 35669) return pct(nature, 105);
+    if (e.aura === AURA.MOD_DAMAGE_DONE && spell === 35669) return pct(nature, 15);
+    throw new Error(`spell ${spell} effect ${e.i}: aura ${e.aura} without spell_dru_treant_scaling's amount`);
+  });
+}
+
 /** The scaling auras whose amounts a script computes from the owner (scalingAmounts): the periodic ones (PET_SCALING) and the guardians'. */
-const SCALED: ReadonlySet<number> = new Set([...Object.keys(PET_SCALING).map(Number), ...SHADOWFIEND_SCALING]);
+const SCALED: ReadonlySet<number> = new Set([...Object.keys(PET_SCALING).map(Number), ...SHADOWFIEND_SCALING, ...TREANT_SCALING]);
 
 /** The pet's current scaling amounts (ai.petScaling, by spell), set at the summon and at each periodic recalculation. */
 export const scalingOf = (pet: Unit): Record<number, number[]> => {

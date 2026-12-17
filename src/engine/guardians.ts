@@ -23,13 +23,15 @@
 // U l.7629–7632), a destination other than TARGET_DEST_TARGET_ENEMY, a guardian with a creature script or AI name.
 
 import type { Unit, World } from "./types.ts";
+import type { Point } from "./geometry.ts";
 import { BASE_RUN_SPEED } from "./world.ts";
 import { controlledOf } from "./pet.ts";
 import { makeSummonUnit, registerSummonKind, summonsOf, unsummon } from "./summons.ts";
-import { DEST_TARGET_ENEMY, SUMMON_ROWS_LEVEL, summonCreatureOf, summonStateOf, SUMMON_CATEGORY, type SummonPropertiesData } from "./spells/summonData.ts";
+import { DEST_TARGET_ENEMY, UNIT_DEST_AREA_ENTRY, SUMMON_ROWS_LEVEL, summonCreatureOf, summonStateOf, SUMMON_CATEGORY, type SummonPropertiesData } from "./spells/summonData.ts";
 import { petDataHooks, recordOf, spellInfo, type EffectData, type PetData, type SpellInfo } from "./spells/data.ts";
 import { effectValue } from "./spells/damage.ts";
 import { takesUnitTarget } from "./spells/cast.ts";
+import { applyAura } from "./spells/auras.ts";
 import { petSheet } from "./character/petSheet.ts";
 import { guardianKindOf } from "./character/guardianKinds.ts";
 import { enablePet } from "./spells/runner.ts";
@@ -111,7 +113,7 @@ petDataHooks.guardian = (kind: string): PetData | undefined => {
 /**
  * Spell::EffectSummonType's guardian cases and Spell::SummonGuardian (the file's head) for one effect: the units made.
  */
-function summonGuardian(world: World, owner: Unit, spell: SpellInfo, e: EffectData, properties: SummonPropertiesData, explicit: Unit | null, at: number): Unit[] {
+function summonGuardian(world: World, owner: Unit, spell: SpellInfo, e: EffectData, properties: SummonPropertiesData, explicit: Unit | null, at: number, castDest?: Point): Unit[] {
   if (owner.kind !== "player") throw new Error(`${owner.name}: a guardian of a ${owner.kind} (SummonGuardian's caster, SE l.6297–6302) is not built`);
   if (owner.level !== SUMMON_ROWS_LEVEL) throw new Error(`${owner.name}: a guardian at level ${owner.level} (the export's stats are level ${SUMMON_ROWS_LEVEL}) is not built`);
   // SUMMON_CATEGORY_PET: Unit::RemoveAllMinionsByEntry first (SE l.2633–2635; U: each controlled summon of that entry unsummons).
@@ -120,10 +122,7 @@ function summonGuardian(world: World, owner: Unit, spell: SpellInfo, e: EffectDa
   const rng = unitRng(world, owner);
   const value = COUNTED_PROPERTIES.has(e.miscB) ? effectValue(owner, spell, e, rng) : 1;
   const count = COUNTED_PROPERTIES.has(e.miscB) ? (value > 0 ? value : 1) : 1;
-  // The destination (Spell::SelectImplicitTargetDestTargets S l.1781–1815): TARGET_DEST_TARGET_ENEMY 53, the explicit unit's position.
-  if (e.target !== DEST_TARGET_ENEMY) throw new Error(`spell ${spell.id}: a guardian at target ${e.target} is not built`);
-  if (!explicit) throw new Error(`spell ${spell.id}: TARGET_DEST_TARGET_ENEMY without its explicit unit`);
-  const dest = { x: explicit.pos.x, y: explicit.pos.y };
+  const dest = guardianDest(spell, e, explicit, castDest);
   const data = petDataHooks.guardian!(guardianPetKind(e.misc))!;
   const creature = summonCreatureOf(e.misc);
   const total = count + controlledOf(world, owner).length;
@@ -149,11 +148,31 @@ function summonGuardian(world: World, owner: Unit, spell: SpellInfo, e: EffectDa
     unit.sheet = petSheet(world, unit, owner);
     unit.maxHp = unit.hp = unit.sheet.maxHealth;
     enablePet(world, unit, at);
+    // Creature::LoadCreaturesAddon's AddAura (Creature.cpp l.2836–2858) of a spell that is no passive one (the treant's Brambles 50419,
+    // attributes 0x180): an aura the guardian holds from itself; the passive ones are its sheet's (character/petSheet.ts petPassives).
+    for (const id of data.passives) if (((recordOf(id)?.attributes ?? 0) & PASSIVE) === 0) applyAura(world, unit, unit, spellInfo(id), at, unitRng(world, unit));
     // SE l.6423–6428: MoveFollow(caster, PET_FOLLOW_DIST, its follow angle) unless in combat.
     follow(unit, owner, PET_FOLLOW_DIST, followAngle);
     out.push(unit);
   }
   return out;
+}
+
+/**
+ * The effect's destination (m_destTargets, SummonGuardian's destTarget):
+ * - TARGET_DEST_TARGET_ENEMY 53 (Spell::SelectImplicitTargetDestTargets S l.1781–1815): the explicit unit's position;
+ * - TARGET_UNIT_DEST_AREA_ENTRY 8 (summonData.ts): the cast's ground point (AddDestTarget of m_targets' dst, S l.899–900).
+ */
+function guardianDest(spell: SpellInfo, e: EffectData, explicit: Unit | null, castDest: Point | undefined): Point {
+  if (e.target === DEST_TARGET_ENEMY) {
+    if (!explicit) throw new Error(`spell ${spell.id}: TARGET_DEST_TARGET_ENEMY without its explicit unit`);
+    return { x: explicit.pos.x, y: explicit.pos.y };
+  }
+  if (e.target === UNIT_DEST_AREA_ENTRY) {
+    if (!castDest) throw new Error(`spell ${spell.id}: a summon at the cast's destination without one (castable.ts planCast)`);
+    return { x: castDest.x, y: castDest.y };
+  }
+  throw new Error(`spell ${spell.id}: a guardian at target ${e.target} is not built`);
 }
 
 /**

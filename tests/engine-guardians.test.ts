@@ -1,5 +1,5 @@
 // The guardians (17 Dec 2026): src/engine/guardians.ts on the generic summons (summons.ts), their sheet (character/petSheet.ts), their AI
-// (petAI.ts) and their scripts. The Shadowfiend 34433 first.
+// (petAI.ts) and their scripts. The Shadowfiend 34433 first, then Force of Nature 33831.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -15,24 +15,26 @@ import { kill } from "../src/engine/combat.ts";
 import { guardianStateOf } from "../src/engine/guardians.ts";
 import type { Unit } from "../src/engine/types.ts";
 
-function priest(role: "ranged" | "healer") {
+function priest(role: "ranged" | "healer") { return runner("priest", role); }
+function runner(cls: "priest" | "druid" | "shaman" | "mage" | "deathknight", role: string) {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
-  playbook.raid = [{ name: "Schattenruf", cls: "priest", role }];
+  playbook.raid = [{ name: "Wächter", cls, role }];
   const slot = assignedSlots(playbook.raid, playbook).get(playbook.raid[0]);
-  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: slot!, controlledClass: "priest" });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: slot!, controlledClass: cls });
   const me = world.units.find((u) => u.ai.controlled)!;
   me.target = 0;
   const dummy = world.units[0]!;
   me.pos = { x: dummy.pos.x + 10, y: dummy.pos.y };
   me.facing = Math.PI;
-  const bar = barOf(`priest:${role}`);
-  const press = (spell: number) => {
+  const bar = barOf(`${cls}:${role}`);
+  // A ground-targeted spell takes the click on the dummy (clientSpellTargetUnit: its position).
+  const press = (spell: number, ground = false) => {
     const n = bar.spells.indexOf(spell) + 1;
     assert.ok(n > 0, `${spell} on the bar`);
-    return applyInputs(world, me, bar, [{ kind: "action", n }], []);
+    return applyInputs(world, me, bar, ground ? [{ kind: "action", n }, { kind: "target", unit: 0 }] : [{ kind: "action", n }], []);
   };
-  const cast = (spell: number) => {
-    for (let i = 0; i < 20 && !world.events.some((e) => e.e === "spell" && e.unit === me.id && e.spell === spell); i++) { press(spell); run(world, 100, systems); }
+  const cast = (spell: number, ground = false) => {
+    for (let i = 0; i < 30 && !world.events.some((e) => e.e === "spell" && e.unit === me.id && e.spell === spell); i++) { press(spell, ground); run(world, 100, systems); }
     assert.ok(world.events.some((e) => e.e === "spell" && e.unit === me.id && e.spell === spell), `${spell} was cast`);
   };
   return { world, systems, me, dummy, cast };
@@ -98,4 +100,38 @@ test("Shadowfiend: its owner's death unsummons it (RemoveAllControlled(true), U 
   kill(world, me);
   run(world, 200, systems);
   assert.equal(summonsOf(world, me).length, 0);
+});
+
+test("Force of Nature: three treants around the ground point, the class's base stats, 30 s, and they join the owner's attack", () => {
+  const { world, systems, me, dummy, cast } = runner("druid", "ranged");
+  const at = { ...dummy.pos };
+  cast(33831, true);
+  const treants = summonsOf(world, me);
+  assert.equal(treants.length, 3, "the properties 1562's count: the effect's 3 (SE l.2484–2507)");
+  const client = world.events.find((e) => e.e === "clientCast" && e.unit === me.id && e.spell === 33831);
+  const castAt = client?.e === "clientCast" ? client.at : Number.NaN;
+  for (const t of treants) {
+    assert.equal(t.name, "Treant");
+    assert.equal(guardianStateOf(t)?.entry, 1964);
+    assert.ok(Math.hypot(t.pos.x - at.x, t.pos.y - at.y) <= 5, "GetRandomPoint(dest, 5) (SE l.6399–6404)");
+    const sheet = t.sheet!;
+    // No pet_levelstats row: warrior class 80's BaseHealth[1] 9215 × min(1, ModHealth 0.45) = 4146, + (stamina − 25) × 10 (PET l.1181–1197).
+    assert.equal(sheet.maxHealth, 4146 + (sheet.stats[2]! - 25) * 10);
+    assert.equal(sheet.mainHand!.school, 1);
+    assert.equal(sheet.mainHand!.min, 80 * 2.5 - 80);
+    assert.equal(sheet.mainHand!.max, 80 * 2.5 + 80);
+    assert.equal(sheet.mainHand!.delay, 2000);
+    for (const id of [32233, 61017, 35669, 35670, 35671, 35672]) assert.ok(sheet.auras.includes(id), `passive ${id}`);
+    assert.ok(t.auras.some((a) => a.spell === 50419 && a.source === t.id), "Brambles, its addon aura held (LoadCreaturesAddon)");
+    assert.equal(summonStateOf(t)!.until, castAt + 30_000);
+  }
+  // Effect 1's PERIODIC_DUMMY on the enemies within 2 yd of the point: the dummy (no tick, SAE l.5975–6033).
+  assert.ok(dummy.auras.some((a) => a.spell === 33831), "the destination's enemy holds effect 1");
+  // Wrath at the dummy: OwnerAttacked to every controlled unit (S l.3966–3976), and they swing.
+  cast(48461);
+  run(world, 5000, systems);
+  for (const t of treants) assert.equal(casterState(t)!.melee.target, 0, `${t.id} attacks the owner's target`);
+  assert.ok(world.events.some((e) => e.e === "damage" && treants.some((t) => t.id === e.source) && e.unit === 0), "their swings land");
+  run(world, 26_000, systems);
+  assert.equal(summonsOf(world, me).length, 0, "gone after their 30 s");
 });

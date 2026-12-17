@@ -65,7 +65,7 @@ import { FORM_RECASTS, STANCE_SPELLS } from "../character/specs.ts";
 /** A spell whose aura is the caster's sheet: a spec form cast back after a charm (FORM_RECASTS), a stance cast in the fight (STANCE_SPELLS, stance.ts). */
 const isSheetStance = (id: number): boolean => FORM_RECASTS.has(id) || STANCE_SPELLS.has(id);
 import { ownerAttacked } from "../petAI.ts";
-import { isBuiltSummon, summonHooks } from "./summonData.ts";
+import { isBuiltSummon, summonHooks, UNIT_DEST_AREA_ENTRY } from "./summonData.ts";
 
 const f = Math.fround;
 
@@ -176,6 +176,11 @@ const CREATE_MANA_PCT: ReadonlySet<number> = new Set([31930, 63375, 68082]);
 const PERIODIC_HEAL = 8, PERIODIC_ENERGIZE = 24;
 /** SPELL_AURA_PERIODIC_DUMMY 226 (SpellAuraDefines.h); GAMEOBJECT_TYPE_GENERIC 5 (SharedDefines.h). */
 const PERIODIC_DUMMY = 226, GAMEOBJECT_TYPE_GENERIC = 5;
+/**
+ * PERIODIC_DUMMY effects without a script whose tick does nothing (HandlePeriodicDummyAuraTick SAE l.5975–6033: SPELLFAMILY_HUNTER and
+ * _DEATHKNIGHT cases only): Force of Nature 33831's effect 1 on the destination's enemies (SPELLFAMILY_DRUID; no spell_script_names row).
+ */
+const PERIODIC_DUMMY_NO_TICK: ReadonlySet<string> = new Set(["33831:1"]);
 /** SPELL_AURA_REDUCE_PUSHBACK 149 (SpellAuraDefines.h l.212). */
 const REDUCE_PUSHBACK = 149;
 /** SPELL_ATTR7_ONLY_IN_SPELLBOOK_UNTIL_LEARNED (SharedDefines.h l.645): lets an energize fill a power that is not the holder's active one. */
@@ -476,6 +481,9 @@ export function checkEffects(spell: SpellInfo): void {
     // PERIODIC_DUMMY 226 held in the fight: its script's OnEffectPeriodic is the tick (HandlePeriodicDummyAuraTick's spell cases, SAE l.5933 on,
     // have none of the kit's).
     if (e.effect === EFFECT.APPLY_AURA && e.aura === PERIODIC_DUMMY && scriptNamesOf(spell.id).some((name) => auraScripts[name]?.effectPeriodic?.[e.i])) continue;
+    // PERIODIC_DUMMY 226 whose tick does nothing: HandlePeriodicDummyAuraTick (SAE l.5975–6033) has cases for the hunter's and the death
+    // knight's family only, and the spell has no script (tick's PERIODIC_DUMMY case returns).
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === PERIODIC_DUMMY && PERIODIC_DUMMY_NO_TICK.has(`${spell.id}:${e.i}`)) continue;
     // A spec form's aura (specs.ts FORM_RECASTS: Tree of Life 33891's MOD_SHAPESHIFT and MECHANIC_IMMUNITY) is the caster's sheet: its cast
     // puts the form a charm took back on the sheet (hitTarget, charmAi.ts restoreForm; charmed runners Task 4).
     if (e.effect === EFFECT.APPLY_AURA && isSheetStance(spell.id)) continue;
@@ -1252,7 +1260,8 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
     return "casterAndArea";
   }
   // Every effect a built summon (summonData.ts): its destination at the caster takes no unit (SelectImplicitCasterDestTargets S l.1738–1775).
-  if (spell.effects.length > 0 && spell.effects.every(isBuiltSummon)) return "summon";
+  // A summon at the cast's ground point (TARGET_UNIT_DEST_AREA_ENTRY 8 with radius 0, summonData.ts) needs the destination: "dest".
+  if (spell.effects.length > 0 && spell.effects.every(isBuiltSummon)) return spell.effects.some((e) => e.target === UNIT_DEST_AREA_ENTRY) ? "dest" : "summon";
   if (isPartyAreaAtTarget(spell)) {
     if (spell.effects.some((e) => (e.chain ?? 0) > 1)) throw new Error(`spell ${spell.id}: a chain from an area target (S l.1929–1952) is not built`);
     if (new Set(spell.effects.map((e) => e.radius)).size !== 1) throw new Error(`spell ${spell.id}: area effects with different radii (S l.995–1007) are not built`);
@@ -1280,7 +1289,12 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
     return "cone";
   }
   if (spell.effects.some((e) => CONE_TARGETS.has(e.target) || CONE_TARGETS.has(e.targetB))) throw new Error(`spell ${spell.id}: a cone other than TARGET_UNIT_CONE_ENEMY_104 on every effect is not built`);
-  if (isDestArea(spell) || (spell.effects.length > 0 && spell.effects.every(atDestArea))) {
+  // Force of Nature 33831 (17 Dec 2026): its summon at the cast's destination (8, summonData.ts) beside an effect at the destination area's
+  // enemies (16): the area's units take that one (the destArea masks), the summon none (landAll, at HANDLE_HIT).
+  const unsummoned = spell.effects.filter((e) => !isBuiltSummon(e));
+  const destSummon = unsummoned.length > 0 && unsummoned.length < spell.effects.length && spell.effects.some((e) => isBuiltSummon(e) && e.target === UNIT_DEST_AREA_ENTRY)
+    && unsummoned.every(atDestArea);
+  if (isDestArea(spell) || (spell.effects.length > 0 && spell.effects.every(atDestArea)) || destSummon) {
     if (spell.effects.some((e) => (e.chain ?? 0) > 1)) throw new Error(`spell ${spell.id}: a chain from an area target (S l.1929–1952) is not built`);
     if (new Set(spell.effects.filter(atDestAreaEnemy).map((e) => e.radius)).size !== 1) throw new Error(`spell ${spell.id}: area effects with different radii (S l.995–1007) are not built`);
     return "destArea";
@@ -1849,7 +1863,7 @@ function landAll(world: World, caster: Unit, state: CasterState, spell: SpellInf
   // The creature summons likewise (Spell::EffectSummonType at HANDLE_HIT, SE l.2448–2451; summons.ts).
   for (const e of spell.effects) if (isBuiltSummon(e)) {
     if (!summonHooks.summon) throw new Error(`spell ${spell.id}: a summon without summons.ts (its hook)`);
-    summonHooks.summon(world, caster, spell, e, at, explicit);
+    summonHooks.summon(world, caster, spell, e, at, explicit, dest);
   }
   // The scripts' OnEffectHit at HANDLE_HIT in effect order (SpellScript.effectHit).
   for (const e of spell.effects) {

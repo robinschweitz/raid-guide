@@ -5,6 +5,7 @@
 
 import data from "../../generated/characters.json" with { type: "json" };
 import type { Unit, World } from "../types.ts";
+import type { Point } from "../geometry.ts";
 import { spellInfo, type EffectData, type SpellInfo } from "./data.ts";
 
 /** SummonProperties.dbc's row (fields 1 Category, 2 Faction, 3 Type, 4 Slot, 5 Flags). */
@@ -87,8 +88,16 @@ export const CASTER_DEST_TARGETS: ReadonlySet<number> = new Set([41, 42, 43, 44]
  * no offset for 53). The Shadowfiend 34433's summon (17 Dec 2026).
  */
 export const DEST_TARGET_ENEMY = 53;
-/** The summon places built: the totems' corners at the caster, the guardians' destination at the target. */
-export const SUMMON_DEST_TARGETS: ReadonlySet<number> = new Set([...CASTER_DEST_TARGETS, DEST_TARGET_ENEMY]);
+/**
+ * TARGET_UNIT_DEST_AREA_ENTRY 8 (SharedDefines.h l.1421) of a summon with radius 0 (Force of Nature 33831's effect 0, Spell.dbc read 17 Dec
+ * 2026): a unit target type, but Spell::SelectSpellTargets gives every effect the cast's destination (AddDestTarget of m_targets' dst, S
+ * l.899–900), where EffectSummonType summons at HANDLE_HIT (SE l.2448–2451). Its units at the destination within radius 0 (its conditions'
+ * TypeMask 144, conditions SourceType 13) take nothing from the effect (EffectSummonType returns at HANDLE_HIT_TARGET); they are not
+ * selected [I]: no hit, no proc.
+ */
+export const UNIT_DEST_AREA_ENTRY = 8;
+/** The summon places built: the totems' corners at the caster, the guardians' destination at the target or the cast's ground point. */
+export const SUMMON_DEST_TARGETS: ReadonlySet<number> = new Set([...CASTER_DEST_TARGETS, DEST_TARGET_ENEMY, UNIT_DEST_AREA_ENTRY]);
 
 /**
  * A built summon: SPELL_EFFECT_SUMMON 28 at a built place (SUMMON_DEST_TARGETS) with no TargetB, whose SummonProperties (EffectMiscValueB)
@@ -97,6 +106,7 @@ export const SUMMON_DEST_TARGETS: ReadonlySet<number> = new Set([...CASTER_DEST_
  */
 export function isBuiltSummon(e: EffectData): boolean {
   if (e.effect !== 28 || !SUMMON_DEST_TARGETS.has(e.target) || e.targetB !== 0) return false;
+  if (e.target === UNIT_DEST_AREA_ENTRY && e.radius !== 0) return false;
   const p = D.summonProperties?.[e.miscB];
   return p !== undefined && D.summonCreatures?.[e.misc] !== undefined && summonKindOf(p) !== null;
 }
@@ -105,7 +115,7 @@ export function isBuiltSummon(e: EffectData): boolean {
  * Filled by summons.ts: Spell::EffectSummonType (SE l.2448–2557) for one effect of a cast, at its HANDLE_HIT. A slot rather than an import:
  * summons.ts casts through cast.ts.
  */
-export const summonHooks: { summon?: (world: World, caster: Unit, spell: SpellInfo, e: EffectData, at: number, explicit: Unit | null) => void } = {};
+export const summonHooks: { summon?: (world: World, caster: Unit, spell: SpellInfo, e: EffectData, at: number, explicit: Unit | null, dest?: Point) => void } = {};
 
 /**
  * A summon's own state (Unit.ai.summon; TempSummon's): the spell that made it (UNIT_CREATED_BY_SPELL), its creature entry, its

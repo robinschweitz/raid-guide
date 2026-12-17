@@ -1095,6 +1095,9 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // Glyph of Shadowfiend's mana 58227 (ENERGIZE_PCT at TARGET_UNIT_CASTER 1: positive); Shadowfiend's effect 1 trigger, Pet Aggro Spell
   // 41967 (spell_dbc: no effect at all, so each _IsPositiveEffect falls to _IsPositiveTarget(0, 0): positive).
   34433, 63619, 35779, 34650, 58227, 41967,
+  // Force of Nature 33831 (17 Dec 2026, guardians.ts; Spell.dbc read that day, no spell_custom_attr row): negative (effect 1 APPLY_AURA at
+  // TARGET_UNIT_DEST_AREA_ENEMY 16, a negative target, SI l.3276–3287; effect 0's SUMMON at TARGET_UNIT_DEST_AREA_ENTRY 8).
+  33831,
   59164, 48210, // Haunt at the enemy and its return heal.
   47855, // Drain Soul's channel on the enemy.
   47422, // Everlasting Affliction refreshes the caster's own Corruption on the enemy.

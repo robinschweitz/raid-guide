@@ -424,12 +424,12 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
     58643, 58734, 58757, 8512, 61657],
   // The Balance Druid (manual starter, 11 Dec 2026; the premade's talents): Wrath 48461, Starfire 48465, Moonfire 48463, Insect Swarm 48468,
   // Starfall 53201, Faerie Fire 770, Innervate 29166, Barkskin 22812. Not built (docs/GAPS.md): Typhoon 61384 (its trigger at TARGET_DEST_TRAJ,
-  // SIC l.5279–5294), Hurricane 48467 (a persistent area with MOD_DECREASE_SPEED and MOD_MELEE_HASTE effects, area.ts checkAreaBuilt), Force of
-  // Nature 33831 (summoned treants).
+  // SIC l.5279–5294), Hurricane 48467 (a persistent area with MOD_DECREASE_SPEED and MOD_MELEE_HASTE effects, area.ts checkAreaBuilt). Force of
+  // Nature 33831 (17 Dec 2026, the guardians: src/engine/guardians.ts; the guide's cooldown), aimed at the ground.
   // The full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/druid/balance/dps-rotation-cooldowns-abilities-pve):
   // + Abolish Poison 2893, Remove Curse 2782, Cyclone 33786, Entangling Roots 53308, the caster form's Rejuvenation 48441, Regrowth 48443 and
   // Tranquility 48447, and Dire Bear Form 9634. Rebirth 48477 is not built (docs/GAPS.md).
-  "druid:ranged": [48461, 48465, 48463, 48468, 53201, 770, 29166, 22812, 2893, 2782, 33786, 53308, 48441, 48443, 48447, 9634],
+  "druid:ranged": [48461, 48465, 48463, 48468, 53201, 770, 29166, 22812, 2893, 2782, 33786, 53308, 48441, 48443, 48447, 9634, 33831],
   // The Feral Druid in cat form (11 Dec 2026), a manual starter: Mangle (Cat), Shred, Rake, Rip, Ferocious Bite, Savage Roar, Tiger's Fury,
   // Berserk, Faerie Fire (Feral), Swipe (Cat), Claw, Maim. Out of the kit: Pounce and Ravage (stealth: Prowl is not built), Dash, Cower.
   // The full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/druid/feral/dps-rotation-cooldowns-abilities-pve):

@@ -483,6 +483,9 @@ const summonCreatures: Record<number, SummonCreatureOut> = {};
       const addonAuras = (addon?.[0] ?? "").split(/\s+/).filter(Boolean).map(Number);
       summonCreatures[entry]!.guardian = { rank, exp, school, family, variance, addonAuras, levelStats, classStats: { health: Number(cs[exp]), mana: Number(cs[3]) } };
       for (const id of [...kind.auras, ...addonAuras, ...(kind.orcCast ? [kind.orcCast] : [])]) spellIds.add(id);
+      // A non-passive one (SPELL_ATTR0_PASSIVE 0x40 clear) is an aura the guardian holds (AddAura: the runner's applyAura, guardians.ts), a
+      // cast spell's record.
+      for (const id of [...kind.auras, ...addonAuras, ...(kind.orcCast ? [kind.orcCast] : [])]) if ((spellRows.u32(spellRows.row(id)!, 4) & 0x40) === 0) castIds.add(id);
     }
   }
 }
