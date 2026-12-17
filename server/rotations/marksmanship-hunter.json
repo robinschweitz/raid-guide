@@ -1,13 +1,30 @@
 {
   "spec": "hunter:hunter",
-  "source": {
-    "site": "Wowhead",
-    "title": "Marksmanship Hunter DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
-    "url": "https://www.wowhead.com/wotlk/guide/classes/hunter/marksmanship/dps-rotation-cooldowns-abilities-pve",
-    "read": "2026-12-13",
-    "author": "Veramos",
-    "updated": "2023-10-22"
-  },
+  "source": [
+    {
+      "site": "Wowhead",
+      "title": "Marksmanship Hunter DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+      "url": "https://www.wowhead.com/wotlk/guide/classes/hunter/marksmanship/dps-rotation-cooldowns-abilities-pve",
+      "read": "2026-12-13",
+      "author": "Veramos",
+      "updated": "2023-10-22"
+    },
+    {
+      "site": "Warcraft Tavern",
+      "title": "PvE Marksmanship Hunter Rotation & Abilities - WotLK Classic",
+      "url": "https://warcrafttavern.com/wotlk/guides/pve-marksmanship-hunter-rotation-abilities",
+      "read": "2026-12-17",
+      "author": "Nevermore"
+    },
+    {
+      "site": "WoW Insider (Engadget)",
+      "title": "Scattered Shots: Hunting the ICC lower spire",
+      "url": "https://www.engadget.com/2010/01/21/scattered-shots-hunting-the-icc-lower-spire/",
+      "read": "2026-12-17",
+      "author": "Brian Wood",
+      "updated": "2010-01-21"
+    }
+  ],
   "notes": {
     "enGB": "The guide's main rotation: {spell:61006} below 20 %, {spell:49001}, {spell:53209}, {spell:49050}, {spell:49052} as the filler; {spell:34490} and {spell:34026} off the global cooldown whenever ready; {spell:3045} on cooldown, {spell:23989} to reset it. {spell:53338} and the order of {spell:3045} and {spell:23989} follow mod-playerbots (the guide's opener puts {spell:23989} after {spell:49067}). {spell:49067} is left out: the guide throws it with Trap Launcher, which the 3.3.5a game does not have, so a trap lies at the hunter's feet, and the bots keep their range. {spell:49045} is left out: the guide drops it once armour penetration nears its cap, as with the template's ICC gear.",
     "deDE": "Die Hauptrotation des Leitfadens: {spell:61006} unter 20 %, {spell:49001}, {spell:53209}, {spell:49050}, {spell:49052} als Füller; {spell:34490} und {spell:34026} außerhalb der globalen Abklingzeit, sobald bereit; {spell:3045} bei Abklingzeit, {spell:23989} zum Zurücksetzen. {spell:53338} und die Folge von {spell:3045} und {spell:23989} folgen mod-playerbots (der Eröffner des Leitfadens setzt {spell:23989} nach {spell:49067}). {spell:49067} fehlt: der Leitfaden wirft sie mit dem Fallenwerfer, den das Spiel 3.3.5a nicht hat, also liegt eine Falle zu Füßen des Jägers, und die Bots halten ihren Abstand. {spell:49045} fehlt: der Leitfaden lässt ihn weg, sobald der Rüstungsdurchschlag nahe an seiner Grenze ist, wie mit der ICC-Ausrüstung der Vorlage."
@@ -102,9 +119,15 @@
       "cast": "misdirection",
       "target": "mainTank",
       "notes": {
-        "enGB": "{spell:34477} on the main tank on cooldown (the guide: as often as possible).",
-        "deDE": "{spell:34477} auf den Haupttank bei Abklingzeit (der Leitfaden: so oft wie möglich)."
-      }
+        "enGB": "{spell:34477} on the main tank at the pull and once after each {spell:23989}, which resets its cooldown: Warcraft Tavern's Marksmanship guide (Nevermore), whose Misdirection rotation opens with it and casts it right after {spell:23989}. Not on its cooldown: Wowhead's guide says to use it \"as much as possible on cooldown\", but three of the four sources make it conditional: Warcraft Tavern; mod-playerbots, only while the bot's threat is above half the main tank's (GenericHunterStrategy.cpp l.68, LowTankThreatTrigger GenericTriggers.cpp l.178–192); wowtbc.gg's opener, \"if appropriate\". Fable chose Warcraft Tavern's (17 Dec 2026).",
+        "deDE": "{spell:34477} auf den Haupttank beim Pull und einmal nach jeder {spell:23989}, die seine Abklingzeit zurücksetzt: der Treffsicherheits-Leitfaden von Warcraft Tavern (Nevermore), dessen Irreführungs-Rotation damit beginnt und es direkt nach {spell:23989} wirkt. Nicht nach Abklingzeit: der Leitfaden von Wowhead sagt, es so oft wie möglich nach Abklingzeit zu nutzen, aber drei der vier Quellen machen es von einer Bedingung abhängig: Warcraft Tavern; mod-playerbots, nur solange die Bedrohung des Bots über der Hälfte der des Haupttanks liegt (GenericHunterStrategy.cpp Z. 68, LowTankThreatTrigger GenericTriggers.cpp Z. 178–192); der Eröffner von wowtbc.gg, „wenn angebracht“. Fable wählte den von Warcraft Tavern (17. Dez. 2026)."
+      },
+      "when": [
+        {
+          "castSince": "readiness",
+          "is": false
+        }
+      ]
     },
     {
       "id": "hunters-mark",
@@ -115,12 +138,15 @@
           "up": false
         },
         {
+          "targetIsBoss": true
+        },
+        {
           "lifetimeAtLeast": 0.5
         }
       ],
       "notes": {
-        "enGB": "{spell:53338} on the target when it has none of mine (mod-playerbots' Hunter's Mark). Only on a target that lives at least 0.5 s by the group's estimated damage (mod-playerbots' HuntersMarkTrigger, PB Ai/Class/Hunter/HunterTriggers.h l.148; GenericTriggers.cpp l.223–231).",
-        "deDE": "{spell:53338} auf das Ziel, wenn es keines von mir hat (mod-playerbots' Mal des Jägers). Nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 0.5 s lebt (mod-playerbots, HuntersMarkTrigger)."
+        "enGB": "{spell:53338} on the boss only, when it has none of mine. Warcraft Tavern's guide calls the mark mandatory; WoW Insider's guide to the ICC lower spire (Brian Wood, 2010) leaves it off Lord Marrowgar's Bone Spikes and off Lady Deathwhisper's adds (there: \"Don't bother with Hunter's Mark\"); wowtbc.gg marks \"if assigned\". The boss only is our reading of these (Fable, 17 Dec 2026). Whether the hunter marks Deathbringer Saurfang's Blood Beasts, which the playbook makes it kill first, is the playbook's question for the owner; none of these sources says. Kept from mod-playerbots: only on a target that lives at least 0.5 s by the group's estimated damage (HuntersMarkTrigger, HunterTriggers.h l.148; GenericTriggers.cpp l.223–231); mod-playerbots itself marks every target (GenericHunterStrategy.cpp l.62).",
+        "deDE": "{spell:53338} nur auf den Boss, wenn er keines von mir hat. Der Leitfaden von Warcraft Tavern nennt das Mal Pflicht; der Leitfaden von WoW Insider zur unteren Spitze von Eiskrone (Brian Wood, 2010) lässt es bei den Knochenstacheln von Lord Mark'gar und den Anhängern von Lady Todeswisper weg; wowtbc.gg markiert „falls zugewiesen“. Nur der Boss ist unsere Lesart davon (Fable, 17. Dez. 2026). Ob der Jäger die Blutbestien von Todesbringer Saurfang markiert, die er laut Taktik zuerst tötet, ist eine Frage der Taktik an den Besitzer; keine dieser Quellen sagt es. Von mod-playerbots behalten: nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 0,5 s lebt (HuntersMarkTrigger, HunterTriggers.h Z. 148; GenericTriggers.cpp Z. 223–231); mod-playerbots selbst markiert jedes Ziel (GenericHunterStrategy.cpp Z. 62)."
       }
     },
     {

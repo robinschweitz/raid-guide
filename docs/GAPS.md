@@ -283,8 +283,8 @@ Missing:
   immune), Fear Ward, Dispel Magic, Abolish Disease and Inner Fire (Wowhead's Shadow Priest abilities guide; mod-playerbots'
   ShadowPriestStrategy). A fear on a pet (a charmed priest's scream at a hunter's wolf) stays held without its flee, as before.
 - **Shadowfiend 34433** — built 17 Dec 2026 (src/engine/guardians.ts; tests/engine-guardians.test.ts), on the Shadow and Discipline
-  kits and bars; in shadow-priest.json since the same day (Bot rotations, "Guardians in the rotations"), not in disc-priest.json. See
-  "The full-kits merge", Guardians.
+  kits and bars; in shadow-priest.json since the same day (Bot rotations, "Guardians in the rotations"), in disc-priest.json at 45 %
+  mana since the same day (Discipline Priest). See "The full-kits merge", Guardians.
 - **Hymn of Hope, Divine Hymn, Holy Nova, Smite, the other heals** — not on the bar (Shadowform refuses them: StancesNot FORM_SHADOW,
   SpellInfo::CheckShapeshift SI l.1468–1520). Leaving Shadowform is built (17 Dec 2026, the toggles: Shadowform 15473 on the bar, a
   stance of the sheet, stance.ts; Flash Heal 48071 and Renew 48068 on the bar, whose press in the form cancels it by autoUnshift); the
@@ -324,11 +324,26 @@ Missing:
   training use or lower ranks). Shackle Undead is on it since the crowd control stage.
 - **Fortitude, Spirit and Shadow Protection as casts** — simplified (FIXED_SHARE 48074, 48162, 48170) — providers.ts —
   spec S7 "Not in S7".
-- **The Shadowfiend 34433 and its glyph** — the human's since 17 Dec 2026 (the Discipline bar; guardians.ts); the bot's rotation
-  (disc-priest.json) does not cast it — spec S7 [Fable, Q4]. Checked 17 Dec 2026: mod-playerbots casts it at medium mana, below 40 %
-  (GenericPriestStrategy.cpp l.29–33, playerbots.conf.dist l.450); Stalorent's lowest mana at Saurfang 10N (Rising Gods, seeds 1–5) was
-  62–85 %, so it would not fire; and a healer's aim names no enemy (casters.ts `heal`), which the Shadowfiend's TARGET_DEST_TARGET_ENEMY
-  needs. Built when the mana test needs it.
+- **The Shadowfiend 34433 and its glyph** — the human's since 17 Dec 2026 (the Discipline bar; guardians.ts); the bot's since the same
+  day [Fable]: disc-priest.json casts it below 45 % mana at the boss (Wowhead's Discipline guide: "whenever you are at 45% mana or
+  below"; mod-playerbots' 40 %, GenericPriestStrategy.cpp l.29–33, playerbots.conf.dist l.450, only where no guide says). A healer's aim
+  names no enemy, so the entry's target is the new `boss` (rotation.ts ENTRY_TARGETS; casters.ts targetOf: the living boss).
+  tests/engine-rotation-cast-since.test.ts. Measured (Rising Gods profile): Saurfang 10N seeds 1–5 it never fires (lowest mana 56.3 /
+  78.8 / 65.0 / 70.3 / 51.8 %, unchanged); Deathwhisper 10H seeds 1 and 42, lowest mana 0.0 → 21.0 % and 1.1 → 43.6 % (seed 1 twice,
+  Mana Leech 9.3k), seed 7 43.8 % with it (without it seed 7 throws "a silence on Wolf (a pet's casts) is not built", Deathwhisper's
+  charm area, not traced here). Not checked in the browser; no AzerothCore reference run.
+- **Stalorent's mana at Saurfang 10N, checked 17 Dec 2026: no engine error** (Rising Gods profile, seeds 1–5, 143–153 s). Costs as
+  AzerothCore's CalcPowerCost (SpellInfo.cpp l.2847–2911; damage.ts powerCostOf) from base mana 3863: Power Word: Shield 23 % = 888 ×
+  (1 − Mental Agility 10 % − Soul Warding 15 %) = 666, Penance 16 % = 618, Prayer of Mending 15 % × 0.9 = 521, Flash Heal 18 % × 0.75
+  (Improved Flash Heal, Glyph) = 521, Binding Heal 27 % = 1043. Regeneration as Player::UpdateManaRegen (StatSystem.cpp l.939–971;
+  sheet.ts l.834–841, runner.ts regenerate): 460 mp5 casting, 875 resting, under the five-second rule 91–98 % of the fight. Rapture as
+  SpellAuras.cpp l.1773–1832 (2.5 % of 30898 = 772, 12 s cooldown). She casts 13.7–17.0k mana a minute (PW:S 6.9–12.2, Penance 6.0–6.9,
+  PoM 5.8–6.1, Flash Heal 2.0–4.6 a minute) and receives 7.7–14.2k a fight (Revitalize 4.3–7.1k, Rapture 2.3–4.6k + 0–1.2k, the meta
+  gem's Mana Restore 55382 1.2–2.4k). Rising Gods: the committed fixtures (tests/fixtures/uwu) hold only tank auras; data/uwu-cache's per-player
+  casts hold one Discipline Priest at 10N Saurfang (Kiitos, 136.5 s): PW:S 14.5, Flash Heal 2.6, PoM 2.2, Penance about 3.5 a minute,
+  Hymn of Hope at 104 s, Shadowfiend at 125 s, a Runic Mana Potion; about 14.6k a minute at our costs, the same as ours. Combat logs carry
+  no power values, so his pool (ours 30.9k) cannot be compared: one player, not a pattern. The high floor is the pool, Revitalize and
+  the short fight, not a cost or regeneration error.
 - **Pre-pull shields, PoM and Penance** — not modelled (a cross-class stage "before the pull") — spec S7 [Fable, Q7].
 - **Holy and Shadow; Circle of Healing, Lightwell, Guardian Spirit** — not modelled (not the Discipline premade's talents) — spec S7 "Not in S7".
 - **Reflective Shield, Empowered Renew, Rapture's rage and energy 63653/63655, a CONTROL_VEHICLE aura** — not modelled
@@ -993,18 +1008,38 @@ to the logs.
     member within 180 s). Not changed: tests/training-warlock.test.ts's Felhunter health (17560 for 13508 = × 1.3) fails at 9bd9b7b too,
     the ICC buff on the pet (Pet::AddToWorld).
 
-  - Not in the rotations: the Discipline Shadowfiend (see Discipline Priest). Not checked in the browser; no AzerothCore reference run.
+  - Discipline: Shadowfiend 34433 below 45 % mana at the boss since the same day (Wowhead's Discipline guide; see Discipline Priest).
+    Not checked in the browser; no AzerothCore reference run.
 - Horn of Winter, Killing Spree and Tricks of the Trade are in the kits and the rotations since 17 Dec 2026.
 - **Combat Rogue's Eviscerate, checked 17 Dec 2026, unchanged:** the rotation's guide (Wowhead, Simonize), mod-playerbots
   (CombatRogueStrategy.cpp l.95–99: at 5 combo points Rupture ACTION_HIGH + 1 before Eviscerate ACTION_HIGH; Expose Armor ACTION_HIGH + 3,
   l.114–117) and Icy Veins' WotLK Combat guide (with Expose Armor duty the rogue keeps Expose Armor and Slice and Dice and spends the rest
-  on Rupture; without it on Eviscerate) agree with the rotation: the low Eviscerate follows from Expose Armor and Rupture. Whether this
-  raid's rogue holds Expose Armor (no warrior sunders) is the owner's question.
-- **Marksmanship's Hunter's Mark and Misdirection, checked 17 Dec 2026, unchanged (the sources disagree):** mod-playerbots marks every
-  target (GenericHunterStrategy.cpp l.62, HuntersMarkTrigger HunterTriggers.h l.148–151) and casts Misdirection on the main tank only at
-  low tank threat (l.68; LowTankThreatTrigger GenericTriggers.cpp l.178–192: the bot's threat above half the main tank's); Wowhead: as often
-  as possible; Warcraft Tavern's Marksmanship guide (Nevermore): Misdirection at the start and after Readiness; wowtbc.gg: "if
-  appropriate", Hunter's Mark "if assigned". Which targets get the mark (the Blood Beasts) is the playbook's (the owner's).
+  on Rupture; without it on Eviscerate) agree with the rotation: the low Eviscerate follows from Expose Armor and Rupture. Fable kept
+  Expose Armor (17 Dec 2026). The guides state it as conditional on a warrior: Wowhead "In raids without Warriors for Sunder Armor, you
+  will want to apply Expose Armor"; Icy Veins "If there is a Warrior in your group or another Rogue applying Expose Armor, then you will
+  not need to use it yourself". combat-rogue.json already reads so (unchanged): Expose Armor only while no Sunder Armor 58567 is on the
+  target (Sunder Armor 7386 has one rank in 3.3.5a, no spell_ranks chain, and triggers the aura 58567; Devastate casts 58567 too). Measured
+  at Saurfang 10N (Rising Gods, seeds 1–5): this raid (no warrior) Expose Armor 2.0–2.4, Eviscerate 0–0.41, Rupture 1.2–2.0 a minute; with
+  a Fury warrior stand-in for Kalexand, Expose Armor 0–0.39 (before the first Sunder), Eviscerate 0–0.78, Rupture 1.2–2.3.
+  **The Rising Gods gap (Eviscerate 0.2 a minute against 3.7) is raid composition:** in data/uwu-cache's per-player casts 46 Combat
+  rogues (ICC lower spire, all modes) cast Eviscerate 3.7 a minute (median) and Expose Armor 0 (one cast in all 46), and 45 of their 46
+  fights show Sunder Armor or Devastate casts in the cached answers: their raids had a warrior. Ours has none, so the rogue holds Expose
+  Armor. With a warrior the rest of the gap is the guide's Rupture at 5 combo points (most of Rising Gods' rogues cast none); the guide
+  wins (Fable's rule). Whether this raid gets a warrior is the owner's.
+- **Marksmanship's Hunter's Mark and Misdirection, decided 17 Dec 2026 [Fable]:** Misdirection at the pull and once after each
+  Readiness, as Warcraft Tavern's Marksmanship guide (Nevermore). Wowhead says to use it "as much as possible on cooldown"; three of four
+  sources make it conditional: Warcraft Tavern, mod-playerbots (only at low tank threat, GenericHunterStrategy.cpp l.68; LowTankThreatTrigger
+  GenericTriggers.cpp l.178–192: the bot's threat above half the main tank's) and wowtbc.gg ("if appropriate"). Hunter's Mark on the boss
+  only: Warcraft Tavern calls the mark mandatory; WoW Insider's lower-spire guide (Brian Wood, 21 Jan 2010) leaves it off Marrowgar's Bone
+  Spikes and Deathwhisper's adds; wowtbc.gg "if assigned"; the boss only is our reading. mod-playerbots marks every target
+  (GenericHunterStrategy.cpp l.62, HuntersMarkTrigger HunterTriggers.h l.148). Built for it: the conditions `castSince` (my cast of the
+  entry's spell since my last cast of another, by the order of my own casts, state.ts castOrder, counted in cast.ts launch and launchNow)
+  and `targetIsBoss` (view.ts targetBoss), with the tactics editor's forms and words in enGB and deDE; tests/engine-rotation-cast-since
+  .test.ts. Measured at Saurfang 10N (Rising Gods, seeds 1–5): Misdirection 2.0–2.4 → 0.76–0.81 a minute (10.0 s and 27.4 s, after
+  Readiness at 26.4 s; Rising Gods 0.2), Hunter's Mark 2.8–3.5 → 0.38–0.41 (once, on Saurfang at 11.5 s; Rising Gods 0.3), own damage
+  8.0k → 8.2k a second (mean; seeds 7.2–8.7k → 7.9–8.4k). **For the owner:** saurfang.json sends the ranged and the hunters to the Blood
+  Beasts first (targets: beast, slots ranged and hunters, pick farthest; the hunters' note "kill the Blood Beasts first"); the old
+  rotation marked each beast, the new one marks none. Whether the hunter marks the beasts is the playbook's; no source above says.
 - **Charm tables for every spec** (17 Dec 2026; a charmed hunter and a charmed Balance Druid had none, Deathwhisper 10H's Dominate
   Mind): charm.ts CHARM_PREMADES lists all 20. Built for them: the spell_linked_spell hit links (Repentance's −61840, Spell::
   DoTriggersOnSpellHit S l.3411–3424), the positivity of seven slot spells, every spec form cast back after a charm (Moonkin, Cat, Dire
@@ -1142,9 +1177,9 @@ Nothing below is tuned; the numbers are the tool's.
   minute against 3.7 (the guide's Rupture and Expose Armor, see Bot rotations), the gear and buffs the logs cannot show. The crit
   rates are above Rising Gods' (melee 60 % against 50 %, Instant 32 % against 22 %): not traced.
 - **Not fixed, the playbook's and the guides' choices:** the hunter's Auto Shots on the boss 18.2 a minute against 25.2 (23.7 on all
-  targets, seed 1): he turns to each Blood Beast (Hunter's Mark 3.5 a minute against 0.3, the rotation's lifetime rule) and holds for
-  threat at each new target; Misdirection on cooldown 2.1 a minute on the global cooldown (the guide: as often as possible), Rising
-  Gods 0.2. Balance's Moonfire as before ("Bot rotations").
+  targets, seed 1): he turns to each Blood Beast (the playbook) and holds for threat at each new target. Since 17 Dec 2026 Hunter's Mark
+  on the boss only (0.4 a minute against 0.3) and Misdirection at the pull and after Readiness (0.8 against 0.2), Warcraft Tavern's guide
+  (Bot rotations). Balance's Moonfire as before ("Bot rotations").
 - **Idle as measured** (nothing cast 1.5 s after an instant or 3 s after a cast start; deaths, waits out of reach and channels count):
   ours 9 / 5 / 15 / 6 / 5 / 28 % (Frost DK, Balance, Affliction, Fire, Marksmanship, Combat), Rising Gods' medians 12 / 1 / 7 / 1 / 7 /
   30 %. Not split further.
@@ -1732,7 +1767,7 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
   - **Guardians' magic resistances from their creature_template** — not read (the dummy's spells are physical); the totems are not in
     pet.ts controlledOf (OwnerAttacked reaches no totem: AC's totems have their own AI).
   - **Bot rotations** — the Shadow Priest, Balance Druid, Enhancement Shaman and Fire Mage cast their guardians since 17 Dec 2026 (Bot
-    rotations, "Guardians in the rotations"); the Discipline Priest does not.
+    rotations, "Guardians in the rotations"); the Discipline Priest since the same day below 45 % mana (Discipline Priest).
   - **Not checked in the browser**; no AzerothCore reference run for the wolves or the images.
 - The Mana Gem's charges; the pets' command bars; Fear, Hex and Polymorph on
   creatures with an AI other than Deathwhisper's cultists — not built (the crowd control stage below).
