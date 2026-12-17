@@ -57,6 +57,25 @@ for Affliction, Marksmanship, Frost DK, Balance, Shadow, Elemental, Enhancement,
 Fury, Protection Warrior, Combat Rogue, the cat, the bear and Restoration Shaman (see Bot rotations): every spec of SPECS has one.
 Since the rogue's, every member of the default raid is a runner (no model players left).
 
+## Unholy Death Knight (deathknight:melee:unholy, work in progress, 18 Dec 2026)
+
+Built on branch worktree-agent-a893cdc28ace66611: SpecDef (premade "unholy pve", Blood Presence), gear (T10 melee set, Shadowmourne
+49623, Wowhead P4 jewellery in lowest versions), enhancements (the Frost DK's with Fallen Crusader on the two-hander), KITS entry, charm
+row, Summon Gargoyle (src/engine/gargoyle.ts), Master of Ghouls' pet ghoul (src/engine/petSummon.ts, PET_KINDS ghoul), Shadowmourne's
+procs (scripts/items.ts), Unholy Blight and Wandering Plague (scripts/deathknightUnholy.ts). character-data skips negative item spell ids.
+
+Unfinished (the kit check still refuses the spec, so it is not playable yet):
+- Not built: spell_dk_scourge_strike (55271 and its shadow part 70890; call items.ts shadowmourneSoulFragment for DK l.2283–2297),
+  spell_dk_butchery, Rage of Rivendare (OVERRIDE_CLASS_SCRIPTS 7293 in MeleeDamageBonusDone, throws on every strike), the positivity
+  checks of Dirge 51206, Desolation 66803, Bone Shield 49222 and Scourge Strike 55271; runtime checks of Crypt Fever / Ebon Plaguebringer
+  (SpellAuras.cpp l.1589–1627), Desolation, Dirge, Morbidity, Outbreak, Impurity, Night of the Dead on the pet ghoul.
+- Missing: ACTION_BARS entry (with pet: [47481, 47482, 47484]), ROTATION_SPELLS and server/rotations/unholy-dk.json (Wowhead's Scourge
+  Strike variant and wowtbc.gg's opener: Unholy Presence for Gargoyle, then Blood Presence), HUMAN_SPECS was added before the kit check
+  passes, tests/engine-spec-key.test.ts still asserts one spec per pair, the spec's smoke test on the dummy.
+- Hit: the sheet's melee hit is 7.80 % against the 8 % cap (Draenei, no hit talents in the premade): a 0.2 % shortfall, items not swapped.
+- Shadowmourne is item level 284 (the guide's and mod-playerbots' two-hander for this 2H premade), above the other premades' 251–271.
+- Not run after the last merges: golden, the spec, kit, bar, charm and rotation suites; training-engine not merged in.
+
 ## Blood Death Knight (Valdris)
 
 - **Death Pact 48743** (both DK specs) — not modelled — spec S2 "Not in S2"; all classes goal 17 Dec 2026. Army of the Dead 42650 and
