@@ -115,7 +115,9 @@ function grounds(): Plugin {
 
 export default defineConfig({
   plugins: [playbooks(), rotations(), grounds()],
-  server: { host: "127.0.0.1", port: 5174, strictPort: true },
+  // The watcher leaves out the agents' worktrees (.claude/worktrees, each with its own .pb-build junction to the AzerothCore source),
+  // .pb-build itself and the uwu log cache: watching those trees made the dev server reload on their files and stop answering.
+  server: { host: "127.0.0.1", port: 5174, strictPort: true, watch: { ignored: ["**/.claude/**", "**/.pb-build/**", "**/data/uwu-cache/**"] } },
   preview: { host: "127.0.0.1", port: 5174, strictPort: true },
   build: { target: "es2022" },
   // Lua (lua51.wasm) is instantiated with a top-level await.
