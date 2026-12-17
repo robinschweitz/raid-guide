@@ -62,6 +62,22 @@
    "18": "Heartseeker Scope"
   }
  },
+ "warrior:melee:arms": {
+  "meta": "Relentless Earthsiege Diamond",
+  "gem": "Bold Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Torment",
+   "3": "Greater Inscription of the Axe",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Icescale Leg Armor",
+   "8": "Enchant Boots - Cat's Swiftness",
+   "9": "Enchant Bracers - Greater Assault",
+   "10": "Enchant Gloves - Crusher",
+   "15": "Enchant Cloak - Major Agility",
+   "16": "Enchant Weapon - Berserking",
+   "18": "Heartseeker Scope"
+  }
+ },
  "paladin:tank": {
   "meta": "Austere Earthsiege Diamond",
   "gem": "Solid Majestic Zircon",
@@ -144,6 +160,23 @@
  "rogue:melee": {
   "meta": "Relentless Earthsiege Diamond",
   "gem": "Delicate Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Torment",
+   "3": "Greater Inscription of the Axe",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Icescale Leg Armor",
+   "8": "Enchant Boots - Icewalker",
+   "9": "Enchant Bracers - Greater Assault",
+   "10": "Enchant Gloves - Crusher",
+   "15": "Enchant Cloak - Major Agility",
+   "16": "Enchant Weapon - Berserking",
+   "17": "Enchant Weapon - Berserking",
+   "18": "Heartseeker Scope"
+  }
+ },
+ "rogue:melee:assassination": {
+  "meta": "Relentless Earthsiege Diamond",
+  "gem": "Bright Cardinal Ruby",
   "enchants": {
    "1": "Arcanum of Torment",
    "3": "Greater Inscription of the Axe",
@@ -266,6 +299,21 @@
   }
  },
  "warlock:ranged": {
+  "meta": "Chaotic Skyflare Diamond",
+  "gem": "Runed Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Burning Mysteries",
+   "3": "Greater Inscription of the Storm",
+   "5": "Enchant Chest - Major Spirit",
+   "7": "Brilliant Spellthread",
+   "8": "Enchant Boots - Tuskarr's Vitality",
+   "9": "Enchant Bracers - Superior Spellpower",
+   "10": "Enchant Gloves - Exceptional Spellpower",
+   "15": "Enchant Cloak - Greater Speed",
+   "16": "Enchant Staff - Greater Spellpower"
+  }
+ },
+ "warlock:ranged:destruction": {
   "meta": "Chaotic Skyflare Diamond",
   "gem": "Runed Cardinal Ruby",
   "enchants": {

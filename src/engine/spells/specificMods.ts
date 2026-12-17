@@ -6,6 +6,7 @@
 // - the apply part's Devouring Plague case (SAU l.1534–1547; the Shadow Priest, 11 Dec 2026): Improved Devouring Plague;
 // - the removal part's Power Word: Shield case (SAU l.1773–1832; S7a1 Task 6): Rapture.
 // - the apply-or-remove part's Kill Command case (SAU l.1979–1988; S8a2 Task 9): its Dungeon Set 3 branch throws.
+// - the apply-or-remove part's Stealth case (SAU l.1931–1960; the Assassination Rogue, 17 Dec 2026): Overkill; Master of Subtlety throws.
 // Every other case of the switch is not built; the auras the runners apply reach none of them (the families' cases name their spells).
 // Registered here too, at the same apply and removal points: the cooldown that starts on the aura's event (Aura::_ApplyForTarget and
 // _UnapplyForTarget, SAU l.458–469, l.494–528; S7a2 Task 5: Inner Focus).
@@ -18,6 +19,7 @@ import { AURA, auraEffectsOf } from "./mods.ts";
 import { casterState } from "./state.ts";
 import { cooldownOf, damageTaken } from "./damage.ts";
 import { range, unitRng } from "../rng.ts";
+import { removeAuraEntry } from "../combat.ts";
 
 /** SPELLFAMILY_PRIEST (SharedDefines.h). */
 const FAMILY_PRIEST = 6;
@@ -157,4 +159,25 @@ auraHooks.onSpecificMods((_world, caster, _holder, aura, apply) => {
   if (aura.spell !== KILL_COMMAND || !apply || !caster) return;
   if (caster.sheet?.auras.includes(DUNGEON_SET_3) || caster.auras.some((a) => a.spell === DUNGEON_SET_3))
     throw new Error(`${caster.name}: Kill Command's Dungeon Set 3 case (37483 casts 37482, SAU l.1979–1988) is not built`);
+});
+
+/** Overkill's talent, its buff and its counter (SAU l.1948–1959); Master of Subtlety's first rank (l.1935). */
+const OVERKILL_TALENT = 58426, OVERKILL_BUFF = 58427, OVERKILL_COUNTER = 58428, MASTER_OF_SUBTLETY = 31221;
+/**
+ * The apply-or-remove part's SPELLFAMILY_ROGUE case for Stealth (SAU l.1931–1960; the Assassination Rogue, 17 Dec 2026): an aura of the rogue
+ * family whose flags hold [0] 0x00400000, at its holder (with or without a caster):
+ * - Master of Subtlety (GetAuraEffectOfRankedSpell(31221, 0), l.1935–1946): not built (no kit takes the talent): an error;
+ * - Overkill, while the holder holds 58426 (HasAura: the sheet's passive talent or a held one, l.1948–1959): at the apply the counter 58428 goes
+ *   (RemoveAurasDueToSpell) and the holder casts 58427 at herself, triggered; at the removal she casts 58428 at herself, triggered (its
+ *   SCRIPT_EFFECT gives 58427 20 s, cast.ts). At every apply, a reapply too (the case reads no onReapply).
+ */
+auraHooks.onSpecificMods((world, _caster, holder, aura, apply, _onReapply, at) => {
+  const record = recordOf(aura.spell);
+  if (!record || record.family !== 8 || !(record.familyFlags[0]! & 0x00400000)) return;
+  if (chainOf(MASTER_OF_SUBTLETY).some((id) => holder.sheet?.auras.includes(id) || holder.auras.some((a) => a.spell === id)))
+    throw new Error(`${holder.name}: Master of Subtlety at Stealth (SAU l.1935–1946) is not built`);
+  if (!holder.sheet?.auras.includes(OVERKILL_TALENT) && !holder.auras.some((a) => a.spell === OVERKILL_TALENT)) return;
+  if (!apply) { castTriggered(world, holder, holder, OVERKILL_COUNTER, at); return; }
+  for (const held of holder.auras.filter((a) => a.spell === OVERKILL_COUNTER)) removeAuraEntry(world, holder, held, "default", at);
+  castTriggered(world, holder, holder, OVERKILL_BUFF, at);
 });

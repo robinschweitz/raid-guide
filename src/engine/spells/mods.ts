@@ -59,6 +59,11 @@ export interface CastContext { spell: number; applied: string[]; castTime?: numb
   dest?: { x: number; y: number; z?: number };
   /** The combo points its hits gained (m_comboTarget, m_comboPointGain; combo.ts addComboPointGain), added in its finish phase. */
   comboGain?: { target: number; gain: number };
+  /**
+   * m_needComboPoints false by a held ABILITY_IGNORE_AURASTATE affecting the spell (CheckCast S l.5978–5990: Taste for Blood 60503 for
+   * Overpower): no combo point needed (S l.7073–7090) and none cleared at the finish (S l.4421–4425). castable.ts planCast sets it.
+   */
+  noComboPoints?: true;
   /** SPELLVALUE_FORCED_CRIT_RESULT: the hit's crit flag only (S l.2917–2921, "only visual result"), for its event and its procs. */
   forcedCrit?: true;
   /**
@@ -332,7 +337,7 @@ const NO_MODS: readonly AuraEffectView[] = Object.freeze([]);
  * in their order, kept with the views (the engine-speed criterion, 13 Dec 2026: a sheet holds dozens of talent mods and each cast asks several
  * ops): spellMod passes over an effect of another op before it changes anything, so it gives the same.
  */
-function spellModsOfOp(unit: Unit, op: number): readonly AuraEffectView[] {
+export function spellModsOfOp(unit: Unit, op: number): readonly AuraEffectView[] {
   let owner = unit;
   // A totem's too (totems.ts; GetSpellModOwner U l.12636–12650: IsPet() || IsTotem() → the owner player).
   if (unit.kind === "pet" || unit.kind === "totem") {

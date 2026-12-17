@@ -1,0 +1,179 @@
+{
+  "spec": "warlock:ranged:destruction",
+  "source": [
+    {
+      "site": "Warcraft Tavern",
+      "title": "Destruction Warlock DPS Rotation & Cooldowns - WotLK Classic",
+      "url": "https://www.warcrafttavern.com/wotlk/guides/pve-destruction-warlock-rotation-cooldowns/",
+      "read": "2026-12-17",
+      "author": "Zephan"
+    },
+    {
+      "site": "mod-playerbots",
+      "title": "DestructionWarlockStrategy.cpp (Shadowburn on the target's critical health; Immolate's 0.5 s lifetime)",
+      "url": ".pb-build/modules/mod-playerbots/src/Ai/Class/Warlock/Strategy/DestructionWarlockStrategy.cpp",
+      "read": "2026-12-17"
+    }
+  ],
+  "notes": {
+    "enGB": "The guide's single-target priority: the curse, {spell:47811}, {spell:17962} on cooldown, {spell:59172} on cooldown, {spell:47838} as the filler, {spell:57946} for its buff and for mana. Wowhead's Destruction rotation page (Zephan) renders by script and could not be read; Warcraft Tavern's guide is by the same author. {spell:47827} below 20 % health is mod-playerbots' (the guide's text names no execute).",
+    "deDE": "Die Einzelziel-Priorität des Leitfadens: der Fluch, {spell:47811}, {spell:17962} bei Abklingzeit, {spell:59172} bei Abklingzeit, {spell:47838} als Füller, {spell:57946} für seinen Buff und für Mana. Wowheads Seite zur Zerstörungs-Rotation (Zephan) wird per Skript erzeugt und war nicht lesbar; der Leitfaden von Warcraft Tavern ist vom selben Autor. {spell:47827} unter 20 % Leben stammt von mod-playerbots (der Leitfaden nennt keinen Hinrichtungszauber)."
+  },
+  "entries": [
+    {
+      "id": "life-tap-glyph",
+      "cast": "lifeTap",
+      "when": [
+        { "buff": "lifeTapGlyph", "up": false },
+        { "healthAtLeast": 46 }
+      ],
+      "notes": {
+        "enGB": "Keep the {spell:63320} buff up (the guide: Life Tap keeps the buff up). Not at 45 % health or below: mod-playerbots' Life Tap is useful only above Playerbots.LowHealth 45 (PB WarlockActions.cpp l.28).",
+        "deDE": "Den Buff von {spell:63320} halten (der Leitfaden: Aderlass, um den Buff zu halten). Nicht bei 45 % Leben oder weniger: mod-playerbots wirkt Aderlass nur über Playerbots.LowHealth 45."
+      }
+    },
+    {
+      "id": "curse-of-the-elements",
+      "cast": "curseOfTheElements",
+      "when": [
+        { "anyDebuff": "earthAndMoon", "up": false },
+        { "anyDebuff": "curseOfTheElements", "up": false },
+        { "lifetimeAtLeast": 0.5 }
+      ],
+      "notes": {
+        "enGB": "{spell:47865} when no one else applies the spell damage debuff (the guide: \"No one else applies a damage % debuff\"): neither {spell:48511}'s debuff nor another warlock's curse on the target.",
+        "deDE": "{spell:47865}, wenn niemand sonst die Zauberschadensschwächung aufbringt (der Leitfaden): weder die Schwächung von {spell:48511} noch der Fluch eines anderen Hexenmeisters auf dem Ziel."
+      }
+    },
+    {
+      "id": "curse-of-doom-moonkin",
+      "cast": "curseOfDoom",
+      "when": [
+        { "debuff": "curseOfTheElements", "up": false },
+        { "anyDebuff": "earthAndMoon", "up": true },
+        { "debuff": "curseOfDoom", "up": false },
+        { "lifetimeAtLeast": 60 }
+      ],
+      "notes": {
+        "enGB": "With the spell damage debuff from {spell:48511}: {spell:47867} on a target that lives at least another minute (the guide: \"When the target lives at least another minute\").",
+        "deDE": "Mit der Zauberschadensschwächung von {spell:48511}: {spell:47867} auf ein Ziel, das noch mindestens eine Minute lebt (der Leitfaden)."
+      }
+    },
+    {
+      "id": "curse-of-doom-elements",
+      "cast": "curseOfDoom",
+      "when": [
+        { "debuff": "curseOfTheElements", "up": false },
+        { "anyDebuff": "curseOfTheElements", "up": true },
+        { "debuff": "curseOfDoom", "up": false },
+        { "lifetimeAtLeast": 60 }
+      ],
+      "notes": {
+        "enGB": "Another warlock's {spell:47865} on the target: {spell:47867} on a target that lives at least another minute.",
+        "deDE": "Der {spell:47865} eines anderen Hexenmeisters auf dem Ziel: {spell:47867} auf ein Ziel, das noch mindestens eine Minute lebt."
+      }
+    },
+    {
+      "id": "curse-of-agony-moonkin",
+      "cast": "curseOfAgony",
+      "when": [
+        { "debuff": "curseOfTheElements", "up": false },
+        { "anyDebuff": "earthAndMoon", "up": true },
+        { "debuff": "curseOfDoom", "up": false },
+        { "debuff": "curseOfAgony", "up": false },
+        { "lifetimeAtLeast": 0.5 }
+      ],
+      "notes": {
+        "enGB": "{spell:47864} when the target \"doesn't live long enough\" for {spell:47867} (the guide).",
+        "deDE": "{spell:47864}, wenn das Ziel für {spell:47867} nicht lange genug lebt (der Leitfaden)."
+      }
+    },
+    {
+      "id": "curse-of-agony-elements",
+      "cast": "curseOfAgony",
+      "when": [
+        { "debuff": "curseOfTheElements", "up": false },
+        { "anyDebuff": "curseOfTheElements", "up": true },
+        { "debuff": "curseOfDoom", "up": false },
+        { "debuff": "curseOfAgony", "up": false },
+        { "lifetimeAtLeast": 0.5 }
+      ],
+      "notes": {
+        "enGB": "The same with another warlock's {spell:47865} on the target.",
+        "deDE": "Dasselbe mit dem {spell:47865} eines anderen Hexenmeisters auf dem Ziel."
+      }
+    },
+    {
+      "id": "immolate",
+      "cast": "immolate",
+      "when": [
+        { "debuff": "immolate", "up": false },
+        { "lifetimeAtLeast": 0.5 }
+      ],
+      "notes": {
+        "enGB": "{spell:47811} up: it raises {spell:47838} and \"enables us to use Conflagrate\" (the guide). Only on a target that lives at least 0.5 s by the group's estimated damage (mod-playerbots' ImmolateTrigger, WarlockTriggers.h l.198).",
+        "deDE": "{spell:47811} aufrecht: es verstärkt {spell:47838} und ermöglicht {spell:17962} (der Leitfaden). Nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 0.5 s lebt (mod-playerbots, ImmolateTrigger)."
+      }
+    },
+    {
+      "id": "conflagrate",
+      "cast": "conflagrate",
+      "notes": {
+        "enGB": "{spell:17962} on cooldown: \"we use it as frequently as possible\" (the guide). It needs this warlock's {spell:47811} on the target; with {spell:56235} it leaves it there.",
+        "deDE": "{spell:17962} bei Abklingzeit, so oft wie möglich (der Leitfaden). Es braucht das eigene {spell:47811} auf dem Ziel; mit {spell:56235} bleibt es dort."
+      }
+    },
+    {
+      "id": "chaos-bolt",
+      "cast": "chaosBolt",
+      "notes": {
+        "enGB": "{spell:59172} on cooldown: \"we want to use it as much as possible\" (the guide).",
+        "deDE": "{spell:59172} bei Abklingzeit, so oft wie möglich (der Leitfaden)."
+      }
+    },
+    {
+      "id": "shadowburn",
+      "cast": "shadowburn",
+      "when": [
+        { "targetHpBelow": 20 }
+      ],
+      "notes": {
+        "enGB": "{spell:47827} below 20 % health, as mod-playerbots' \"target critical health\" trigger (DestructionWarlockStrategy.cpp; TargetCriticalHealthTrigger, HealthTriggers.h l.140–144). It costs a Soul Shard.",
+        "deDE": "{spell:47827} unter 20 % Leben, wie mod-playerbots' Auslöser für kritisches Zielleben. Es kostet einen Seelensplitter."
+      }
+    },
+    {
+      "id": "corruption-moving",
+      "cast": "corruption",
+      "when": [
+        { "moving": true },
+        { "debuff": "corruption", "up": false },
+        { "lifetimeAtLeast": 0.5 }
+      ],
+      "notes": {
+        "enGB": "{spell:47813} is \"useful, whenever you are on the move\" (the guide): an instant while moving.",
+        "deDE": "{spell:47813} ist in Bewegung nützlich (der Leitfaden): ein Spontanzauber beim Laufen."
+      }
+    },
+    {
+      "id": "incinerate",
+      "cast": "incinerate",
+      "notes": {
+        "enGB": "{spell:47838} is the filler; a missing {spell:47811} comes first (the entry above).",
+        "deDE": "{spell:47838} ist der Füller; ein fehlendes {spell:47811} kommt zuerst (der Eintrag darüber)."
+      }
+    },
+    {
+      "id": "life-tap-mana",
+      "cast": "lifeTap",
+      "when": [
+        { "manaBelow": 85 },
+        { "healthAtLeast": 46 }
+      ],
+      "notes": {
+        "enGB": "When nothing above can be cast: {spell:57946} for mana below 85 % mana and above 45 % health, as mod-playerbots' low-priority Life Tap (DestructionWarlockStrategy.cpp; LifeTapTrigger, WarlockTriggers.cpp l.94–105).",
+        "deDE": "Wenn nichts darüber gewirkt werden kann: {spell:57946} für Mana unter 85 % Mana und über 45 % Leben, wie mod-playerbots' Aderlass mit niedriger Priorität."
+      }
+    }
+  ]
+}

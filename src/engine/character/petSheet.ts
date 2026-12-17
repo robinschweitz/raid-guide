@@ -21,9 +21,11 @@ export const PET_SCALING: Readonly<Record<number, number>> = { 34902: 2000, 3490
   34947: 2000, 34956: 2000, 34957: 2000, 34958: 2000, 61013: 3000 };
 /**
  * Guardian::UpdateMaxHealth's and UpdateMaxPower's multiplicators by the pet's entry (SS l.1244–1273, l.1290–1305): the Felhunter's
- * 9.5 and 11.5 (NPC_FELHUNTER 417); every other entry 10 and 15 (the hunter pet's).
+ * 9.5 and 11.5 (NPC_FELHUNTER 417), the Imp's 8.4 and 4.95 (NPC_IMP 416, PetDefines.h l.96); every other entry 10 and 15 (the hunter pet's).
  */
-const GUARDIAN_MULTIPLICATORS: Readonly<Record<number, readonly [number, number]>> = { 417: [9.5, 11.5] };
+const GUARDIAN_MULTIPLICATORS: Readonly<Record<number, readonly [number, number]>> = { 417: [9.5, 11.5], 416: [8.4, 4.95] };
+/** NPC_IMP (PetDefines.h l.96): Guardian::UpdateAttackPowerAndDamage's "imp's attack power" (SS l.1327–1328). */
+const NPC_IMP = 416;
 /** UNIT_MOD_MANA's auras: MOD_INCREASE_ENERGY 35 (TOTAL_VALUE) and MOD_INCREASE_ENERGY_PERCENT 132 (TOTAL_PCT) of POWER_MANA 0 (SAE l.4511–4560). */
 const MOD_INCREASE_ENERGY = 35, MOD_INCREASE_ENERGY_PERCENT = 132;
 /** MOD_ATTACK_POWER_PCT 166, MOD_EXPERTISE 240, MOD_CRIT_PCT 290 (SAD). */
@@ -505,9 +507,10 @@ export function petSheet(_world: World, pet: Unit, owner: Unit): Sheet {
   const armorTotal = sum(AURA.MOD_RESISTANCE, physical);
   const armorTotalPct = product(AURA.MOD_RESISTANCE_PCT, physical);
   const armor = Math.trunc(f(f(f(f(f(data.levelStats.armor) * armorBasePct) + f(Math.max(stats[1]! - create[1]!, 0) * 2)) + armorTotal) * armorTotalPct));
-  // ---- attack power: Guardian::UpdateAttackPowerAndDamage (SS l.1319–1350): BASE_VALUE 2 × str − 20, a ghoul's (IsPetGhoul, l.1328–1329)
-  // 589 + str + agi; mods TOTAL_VALUE; multiplier TOTAL_PCT − 1 ----
-  const apBase = data.entry !== undefined && PET_GHOULS.has(data.entry) ? Math.trunc(f(f(589 + stats[0]!) + stats[1]!)) : Math.trunc(f(2 * stats[0]! - 20));
+  // ---- attack power: Guardian::UpdateAttackPowerAndDamage (SS l.1319–1350): BASE_VALUE 2 × str − 20, the Imp's str − 10 (l.1327–1328), a
+  // ghoul's (IsPetGhoul, l.1328–1329) 589 + str + agi; mods TOTAL_VALUE; multiplier TOTAL_PCT − 1 ----
+  const apBase = data.entry === NPC_IMP ? Math.trunc(f(stats[0]! - 10))
+    : data.entry !== undefined && PET_GHOULS.has(data.entry) ? Math.trunc(f(f(589 + stats[0]!) + stats[1]!)) : Math.trunc(f(2 * stats[0]! - 20));
   const apMods = Math.trunc(sum(AURA.MOD_ATTACK_POWER));
   const apMultiplier = f(product(MOD_ATTACK_POWER_PCT) - 1);
   const attackPowerFields = { base: apBase, mods: apMods, multiplier: apMultiplier };

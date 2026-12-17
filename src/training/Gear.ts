@@ -48,6 +48,14 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   // about 10 white swings a minute against their 30).
   "warrior:tank": { ...set(50848, 50846, 50850, 50847, 50849), ...PLATE, 15: CLOAKS.tank, 16: MACE, 17: SHIELD },
   "warrior:melee": { ...set(50080, 50082, 50078, 50081, 50079), ...PLATE, 15: CLOAKS.agility, 16: 50070, 17: 50070 },
+  // The Arms Warrior (17 Dec 2026): the Fury Warrior's Ymirjar Lord's Battlegear (895: its bonus spells 70854 and 70847 are the melee
+  // warrior's, ItemSet.dbc), the plate set and Vereesa's Dexterity, the first row of the "Back" table of Wowhead's "Arms Warrior DPS
+  // Phase 4 Best in Slot Gear" (Babyhoof, updated 2024-01-07, read 17 Dec 2026,
+  // https://www.wowhead.com/wotlk/guide/classes/warrior/arms/dps-bis-gear-pve-phase-4). One two-hander: Oathbinder, Charge of the
+  // Ranger-General, the guide's best two-hander after the legendary ("[Oathbinder] is the best 284 Two handed weapon from Heroic Lich King
+  // for Arms, as [Glorenzelg] overcaps our expertise"), a polearm, in its lowest version 50425 (271, item_template: class 2, subclass 6),
+  // as the Fury Warrior's Glorenzelg. Shadowmourne, the legendary, is left out as for every premade.
+  "warrior:melee:arms": { ...set(50080, 50082, 50078, 50081, 50079), ...PLATE, 15: CLOAKS.agility, 16: 50425 },
   // Lightsworn Plate (901, protection), Bonebreaker Scepter and Neverending Winter.
   "paladin:tank": { ...set(50862, 50860, 50864, 50861, 50863), ...PLATE, 15: CLOAKS.tank, 16: MACE, 17: SHIELD },
   // Lightsworn Garb (899, holy), mace and shield; Lightsworn Battlegear (900, retribution), the Claymore.
@@ -69,6 +77,16 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   // (264). Two axes fit the premade's Hack and Slash 5/5 (13964: swords and axes). Before: two Flesh-Carving Scalpels 51011 (1.4 s daggers,
   // from the spike, no source), against those talents.
   "rogue:melee": { ...set(50089, 50105, 50087, 50090, 50088), ...LEATHER, 15: CLOAKS.agility, 16: 50012, 17: 50411 },
+  // The Assassination Rogue (17 Dec 2026): Shadowblade's Battlegear (890) as the Combat rogue's; the back and the two daggers Mutilate needs
+  // (EquippedItemSubClassMask 0x8000, daggers, in both hands) from Wowhead's "Assassination Rogue DPS Phase 4 Best in Slot Gear" (Simonize,
+  // updated 2024/01/05, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/rogue/assassination/dps-bis-gear-pve-phase-4): the
+  // "Back" table's first row, Shadowvault Slayer's Cloak (50653, 277), in its lowest version 49998 (264, CLOAKS.slayer); the weapon table's
+  // two "Best" rows, Lungbreaker 50621 (main hand, a 1.4 s dagger) and Heaven's Fall, Kryss of a Thousand Lies 50736 (off hand, 1.8 s), in
+  // their lowest versions 50183 (264) and 50426 (271). Its enhancements (enhancements.json) are the Combat rogue's but for the gem: Bright
+  // Cardinal Ruby 40114 (Wowhead's "Assassination Rogue DPS Enchants and Gems", Simonize, read 17 Dec 2026,
+  // https://www.wowhead.com/wotlk/guide/classes/rogue/assassination/dps-enchants-gems-pve: "Raw attack power gems ... your go-to option" once
+  // the poison hit and expertise caps are reached; this gear is below both, docs/GAPS.md); its enchant picks match the Combat rogue's.
+  "rogue:melee:assassination": { ...set(50089, 50105, 50087, 50090, 50088), ...LEATHER, 15: CLOAKS.slayer, 16: 50183, 17: 50426 },
   // Crimson Acolyte's Raiment (885, healer: 70798 "Priest T10 Healer"; the ten's healer wore 886, the
   // shadow set, before 22 Nov 2026), Abracadaver; Crimson Acolyte's Regalia (886, shadow), with a wand.
   "priest:healer": { ...set(50765, 50767, 50768, 50769, 50766), ...CLOTH, 15: CLOAKS.caster, 16: STAFF },
@@ -103,6 +121,13 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   "mage:ranged:arcane": { ...set(50276, 50279, 50278, 50277, 50275), ...CLOTH, 15: 50205, 16: 50427, 17: 50173, 18: 50033 },
   // Dark Coven's Regalia (884), Abracadaver.
   "warlock:ranged": { ...set(50241, 50244, 50243, 50242, 50240), ...CLOTH, 15: CLOAKS.caster, 16: STAFF },
+  // The Destruction Warlock (17 Dec 2026): the same Dark Coven's Regalia (ItemSet.dbc 884, the warlock's one T10 set: 70839 at two pieces,
+  // 70841 at four), Abracadaver and the Cloak of Burning Dusk. Wowhead's "Destruction Warlock DPS Phase 4 Best in Slot Gear" (Zephan, updated
+  // 2024/03/07, https://www.wowhead.com/wotlk/guide/classes/warlock/destruction/dps-bis-gear-pve-phase-4) renders its tables by script and
+  // could not be read from here (17 Dec 2026), nor Icy Veins' (403); mod-playerbots' own best-in-slot table lists the same item in every slot
+  // for Destruction as for Affliction (playerbots_bis_gear class 9, tabs 0 and 2, data/sql/playerbots/updates/2026_04_28_00_playerbots_bis_gear.sql
+  // l.6155–6171 and l.6799–6815), so the Affliction premade's choice stands (docs/GAPS.md, the Destruction Warlock).
+  "warlock:ranged:destruction": { ...set(50241, 50244, 50243, 50242, 50240), ...CLOTH, 15: CLOAKS.caster, 16: STAFF },
   // Lasherweave Battlegear (889, feral) for bear and cat, Hersir's Greatspear; Garb (887, restoration)
   // and Regalia (888, balance), Abracadaver.
   "druid:tank": { ...set(50826, 50824, 50828, 50825, 50827), ...LEATHER, 15: CLOAKS.bear, 16: 51022 },
@@ -140,6 +165,12 @@ export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>>
   "warrior:tank": { 2: 50023, 11: 50375, 12: 50185, 13: 50361, 14: 50356, 18: 51561 },
   // Lana'thel's Chain of Flagellation; Ashen Band of Vengeance, Frostbrood Sapphire Ring; Deathbringer's Will, Whispering Fanged Skull; Fal'inrush.
   "warrior:melee": { 2: 50180, 11: 50376, 12: 50186, 13: 50362, 14: 50342, 18: 49981 },
+  // The Arms Warrior: Wowhead's Arms Phase 4 list above, its ICC rows in their lowest versions (the Ruby Sanctum rows, Penumbra Pendant and
+  // Sharpened Twilight Scale, stay out as for every premade: ICC gear): Lana'thel's Chain of Flagellation 50180 (the guide: "unlike Fury,
+  // the BQL 25M Neck is our preferred choice"); Ashen Band of Endless Vengeance in its first tier, Ashen Band of Vengeance 50376, and
+  // Frostbrood Sapphire Ring 50186; Deathbringer's Will 50362 and Death's Verdict 47115 (the guide's 47131 "inches out" Whispering Fanged
+  // Skull; the Alliance twin of Death's Choice, its lowest version); Fal'inrush 49981.
+  "warrior:melee:arms": { 2: 50180, 11: 50376, 12: 50186, 13: 50362, 14: 47115, 18: 49981 },
   // Bile-Encrusted Medallion; Devium's Eternally Cold Ring, Juggernaut Band; Corroded Skeleton Key, Sindragosa's Flawless Fang; Libram of Valiance.
   "paladin:tank": { 2: 50023, 11: 50185, 12: 49985, 13: 50356, 14: 50361, 18: 47661 },
   // Blood Queen's Crimson Choker; Ashen Band of Wisdom, Ring of Rapid Ascent; Soul Preserver, Meteorite Crystal; Libram of Renewal.
@@ -154,6 +185,11 @@ export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>>
   "hunter:hunter:survival": { 2: 50421, 11: 50186, 12: 53133, 13: 50362, 14: 54569 },
   // Sindragosa's Cruel Claw; Ashen Band of Vengeance, Band of the Bone Colossus; Deathbringer's Will, Whispering Fanged Skull; Fal'inrush.
   "rogue:melee": { 2: 50421, 11: 50376, 12: 49949, 13: 50362, 14: 50342, 18: 49981 },
+  // The Assassination Rogue (17 Dec 2026), from Wowhead's Assassination Phase 4 list (Gear.ts GEAR's note: the "Best" rows of each table, in
+  // their lowest versions): Sindragosa's Cruel Claw (50633 → 50421); Ashen Band of Endless Vengeance (50402, the Ashen Verdict's fourth tier
+  // → its first, Ashen Band of Vengeance 50376, 251), Signet of Twilight (54576 → 53133, 271); Deathbringer's Will (50363 → 50362), Sharpened
+  // Twilight Scale (54590 → 54569, 271); Fal'inrush, Defender of Quel'thalas (50733 → 49981).
+  "rogue:melee:assassination": { 2: 50421, 11: 50376, 12: 53133, 13: 50362, 14: 54569, 18: 49981 },
   // Blood Queen's Crimson Choker; Ashen Band of Wisdom, Ring of Rapid Ascent; Althor's Abacus, Purified Lunar Dust; Corpse-Impaling Spike.
   "priest:healer": { 2: 50182, 11: 50378, 12: 50008, 13: 50359, 14: 50358, 18: 50033 },
   // Blood Queen's Crimson Choker; Ashen Band of Destruction, Ring of Rapid Ascent; Phylactery of the Nameless Lich, Dislodged Foreign Object (Corpse-Impaling Spike in the visible table).
@@ -173,6 +209,8 @@ export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>>
   "mage:ranged:arcane": { 2: 50182, 11: 50377, 12: 50008, 13: 50353, 14: 47182 },
   // Blood Queen's Crimson Choker; Ashen Band of Destruction, Ring of Rapid Ascent; Phylactery of the Nameless Lich, Dislodged Foreign Object; Corpse-Impaling Spike.
   "warlock:ranged": { 2: 50182, 11: 50377, 12: 50008, 13: 50360, 14: 50353, 18: 50033 },
+  // The Destruction Warlock: the Affliction warlock's (GEAR's comment: mod-playerbots' table gives both specs the same items).
+  "warlock:ranged:destruction": { 2: 50182, 11: 50377, 12: 50008, 13: 50360, 14: 50353, 18: 50033 },
   // Bile-Encrusted Medallion; Devium's Eternally Cold Ring, Ashen Band of Courage; Satrina's Impeding Scarab (the guide's Juggernaut's Vitality is the Horde's), Sindragosa's Flawless Fang; Idol of the Crying Moon.
   "druid:tank": { 2: 50023, 11: 50185, 12: 50375, 13: 47080, 14: 50361, 18: 50456 },
   // Bone Sentinel's Amulet; Memory of Malygos, Ashen Band of Wisdom; Althor's Abacus, Solace of the Defeated (the guide's Solace of the Fallen is the Horde's); Idol of the Black Willow.
