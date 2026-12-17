@@ -113,6 +113,11 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   // https://www.wowhead.com/wotlk/guide/classes/rogue/assassination/dps-bis-gear-pve-phase-4) pairs them in its weapon table: [item=43233]
   // on the 1.4 s dagger, [item=43231] on the 1.8 s one, for that very pair (rank 1, the heroic versions 50621 and 50736).
   "rogue:melee:assassination": { spec: "assassination", premade: 0, self: [], imbues: { 16: 57973, 17: 57968 } },
+  // The Subtlety Rogue (17 Dec 2026): mod-playerbots' "subtlety pve" premade (playerbots.conf.dist PremadeSpecName.4.2, its link and glyphs
+  // l.1971–1974). Instant Poison IX on the main hand, Deadly Poison IX on the off hand, as the Combat Rogue's: Wowhead's "Subtlety Rogue DPS
+  // Talent Builds and Glyphs" (WotLK Classic, updated 2023/09/22, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/rogue/subtlety/
+  // dps-talent-builds-glyphs-pve): "[the main hand] with [spell=57968] … The offhand … have [spell=57973] on it".
+  "rogue:melee:subtlety": { spec: "subtlety", premade: 2, self: [], imbues: { 16: 57968, 17: 57973 } },
   "priest:healer": { spec: "discipline", premade: 0, self: [48168], held: [48168] }, // Inner Fire, held on a runner (S7a2 Task 10)
   // The Holy Priest (17 Dec 2026): mod-playerbots' "holy pve" premade (PremadeSpecName.5.1, playerbots.conf.dist l.2000–2003); Inner Fire
   // held on a runner as the Discipline Priest's (its charges). No form: Holy has none in 3.3.5 (Chakra came with Cataclysm).
@@ -433,6 +438,19 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // (TargetCreatureType 71: the dummy is mechanical, the cultists are immune to MECHANIC_SAPPED, and every trained target is in combat once
   // the fight is on, SPELL_ATTR1_ONLY_PEACEFUL_TARGETS: it lands only before a pull on a humanoid). Not built or left out (docs/GAPS.md): Dismantle 51722 (the disarm auras 67, 254, 278 on a creature), Deadly Throw (a thrown weapon; the premade carries a crossbow), Envenom (built for the Assassination Rogue below, 17 Dec 2026; it needs Deadly Poison on the target, TargetAuraState 16), Distract.
   "rogue:melee": [48638, 48668, 6774, 48672, 8647, 1766, 13750, 13877, 48659, 26669, 31224, 11305, 8643, 1776, 2094, 26889, 1784, 1833, 48691, 48676, 48657, 5938, 51723, 51690, 57934, 51724],
+  // The Subtlety Rogue (17 Dec 2026): Wowhead's "Subtlety Rogue DPS Rotation, Cooldowns, and Abilities" (WotLK Classic, Simonize, updated
+  // 2022/08/09, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/rogue/subtlety/dps-rotation-cooldowns-abilities-pve; its text is
+  // the page's embedded guide markup) and mod-playerbots' rogue actions (.pb-build/modules/mod-playerbots/src/Ai/Class/Rogue), only the
+  // premade's spells (characters.json specs known and talents). The keyed row, the guide's rotation and cooldowns: Hemorrhage 48660 ("a very
+  // cheap combo point builder"), Eviscerate 48668, Slice and Dice 6774, Rupture 48672, Expose Armor 8647 (its "highest priority debuff"), Shadow
+  // Dance 51713, Ambush 48691 and Garrote 48676 (in the dance), Shadowstep 36554, Premeditation 14183, Preparation 14185, Vanish 26889 ("into
+  // Master of Subtlety"); then Stealth 1784, Tricks of the Trade 57934, Kick 1766, and the class's shared spells of the Combat Rogue's bar:
+  // Backstab 48657, Sinister Strike 48638, Fan of Knives 51723 (the guide's AoE at six enemies), Feint 48659, Evasion 26669, Cloak of Shadows
+  // 31224, Sprint 11305, Kidney Shot 8643, Cheap Shot 1833, Gouge 1776, Blind 2094, Shiv 5938, Sap 51724. Not the premade's talents: Ghostly
+  // Strike (the guide's), Adrenaline Rush, Blade Flurry, Killing Spree, Cold Blood. Left out (docs/GAPS.md): Dismantle, Deadly Throw, Envenom,
+  // Distract, as the Combat Rogue's.
+  "rogue:melee:subtlety": [48660, 48668, 6774, 48672, 8647, 51713, 48691, 48676, 36554, 14183, 14185, 26889, 1784, 57934, 1766, 48657, 48638, 51723,
+    48659, 26669, 31224, 11305, 8643, 1833, 1776, 2094, 5938, 51724],
   // The Assassination Rogue (17 Dec 2026; mod-playerbots' "as pve" premade, PremadeSpecName.4.0): the list is Wowhead's "Assassination Rogue
   // DPS Rotation, Cooldowns, and Abilities" (Simonize, updated 2023/09/07, read 17 Dec 2026,
   // https://www.wowhead.com/wotlk/guide/classes/rogue/assassination/dps-rotation-cooldowns-abilities-pve): its rotation Mutilate 48666, Envenom
@@ -684,7 +702,8 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
  * A kit alone does not put the human on the runner.
  */
 export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank", "mage:ranged:arcane", "hunter:hunter:survival", "warrior:melee:arms", "rogue:melee:assassination", "warlock:ranged:destruction",
-  "priest:healer:holy"]);
+  "priest:healer:holy",
+  "rogue:melee:subtlety"]);
 
 /**
  * Spells the reference captures make others cast at a character (stage S2b, tools/parity-dk.ts npc): the level 83 NPC's
@@ -721,7 +740,8 @@ export const DRUID_S3A_DATA: readonly number[] = [48441, 48443, 48451, 53251, 50
  */
 // deathknight:melee from S12a1 Task 7 (the lab's white swings for Killing Machine), not S12c1: it changes no fight, as paladin:tank in
 // S6a (only enabled bots swing, bots.ts).
-export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "paladin:tank", "deathknight:melee", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "shaman:melee", "druid:melee", "druid:tank", "warrior:melee:arms", "rogue:melee:assassination"]);
+export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "paladin:tank", "deathknight:melee", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "shaman:melee", "druid:melee", "druid:tank", "warrior:melee:arms", "rogue:melee:assassination",
+  "rogue:melee:subtlety"]);
 /** Whether `cls:role` is in MELEE_SPECS, by class and role without building the key (the bots' and the swing's per-step question). */
 const MELEE_ROLES = new Map<string, Set<string>>();
 for (const spec of MELEE_SPECS) { const [cls, role] = spec.split(":") as [string, string]; MELEE_ROLES.set(cls, (MELEE_ROLES.get(cls) ?? new Set()).add(role)); }
@@ -849,6 +869,12 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "rogue:melee": {
     sinisterStrike: 48638, eviscerate: 48668, sliceAndDice: 6774, rupture: 48672, exposeArmor: 8647, adrenalineRush: 13750,
     bladeFlurry: 13877, sunderArmorDebuff: 58567, killingSpree: 51690, tricksOfTheTrade: 57934,
+  },
+  // 17 Dec 2026, the Subtlety Rogue's bot (server/rotations/subtlety-rogue.json, Wowhead's guide): its casts, Shadow Dance as its buff and
+  // cooldown, Sunder Armor's debuff 58567 (Expose Armor does not stack with it).
+  "rogue:melee:subtlety": {
+    hemorrhage: 48660, eviscerate: 48668, sliceAndDice: 6774, rupture: 48672, exposeArmor: 8647, sunderArmorDebuff: 58567, shadowDance: 51713,
+    ambush: 48691, garrote: 48676, shadowstep: 36554, vanish: 26889, tricksOfTheTrade: 57934,
   },
   // 17 Dec 2026, the Assassination Rogue's bot (server/rotations/assassination-rogue.json): its casts, Hunger for Blood's buff 63848,
   // Overkill's 58427, a warrior's Sunder Armor debuff 58567.

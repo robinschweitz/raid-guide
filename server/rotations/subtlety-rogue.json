@@ -1,0 +1,288 @@
+{
+  "spec": "rogue:melee:subtlety",
+  "source": {
+    "site": "Wowhead",
+    "title": "Subtlety Rogue DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+    "url": "https://www.wowhead.com/wotlk/guide/classes/rogue/subtlety/dps-rotation-cooldowns-abilities-pve",
+    "read": "2026-12-17",
+    "author": "Simonize",
+    "updated": "2022-08-09"
+  },
+  "notes": {
+    "enGB": "The guide's raid rotation: {spell:8647} first, then {spell:6774}, then {spell:48672}, {spell:48668} as the filler, the finishers at 4 or 5 combo points ({spell:51701} gives many) and a low-point {spell:8647} or {spell:6774} rather than a gap; {spell:48660} to build. Once a minute {spell:51713} at near-full energy, after {spell:26889} for {spell:31223} when it is ready: {spell:48676} first, then {spell:48691} instead of {spell:48660}. {spell:36554} before a big {spell:48672}, {spell:57934} on the tank on its cooldown. Left out: {spell:51723} (only at six or more enemies), {spell:14278} (the premade has no Ghostly Strike), {spell:14183} and {spell:14185} (the guide's rotation names neither), {spell:1766}, the defensives. \"Near-full energy\" is read as 100 (the base maximum; Vigor makes it 110): the guide gives no number.",
+    "deDE": "Die Raid-Rotation des Leitfadens: zuerst {spell:8647}, dann {spell:6774}, dann {spell:48672}, {spell:48668} als Füller, die Finisher mit 4 oder 5 Combopunkten ({spell:51701} gibt viele) und lieber ein {spell:8647} oder {spell:6774} mit wenigen Punkten als eine Lücke; {spell:48660} zum Aufbauen. Einmal pro Minute {spell:51713} bei fast voller Energie, nach {spell:26889} für {spell:31223}, wenn es bereit ist: zuerst {spell:48676}, dann {spell:48691} statt {spell:48660}. {spell:36554} vor einem großen {spell:48672}, {spell:57934} mit seiner Abklingzeit auf den Tank. Weggelassen: {spell:51723} (erst ab sechs Gegnern), {spell:14278} (die Vorlage hat keinen Geisterhaften Stoß), {spell:14183} und {spell:14185} (die Rotation des Leitfadens nennt keinen), {spell:1766}, die Verteidigungen. „Fast volle Energie“ ist als 100 gelesen (das Grundmaximum; Elan macht es 110): der Leitfaden nennt keine Zahl."
+  },
+  "entries": [
+    {
+      "id": "vanish-for-dance",
+      "cast": "vanish",
+      "when": [
+        {
+          "cooldownReady": "shadowDance"
+        },
+        {
+          "buff": "sliceAndDice",
+          "up": true
+        },
+        {
+          "debuff": "rupture",
+          "up": true
+        },
+        {
+          "energyAtLeast": 100
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:26889} at near-full energy when {spell:51713} is ready and the buffs are up, for {spell:31223} (the guide: \"Vanish to get Master of Subtlety, and then activate the Shadow Dance\").",
+        "deDE": "{spell:26889} bei fast voller Energie, wenn {spell:51713} bereit ist und die Effekte laufen, für {spell:31223} (der Leitfaden: erst Verschwinden, dann Schattentanz)."
+      }
+    },
+    {
+      "id": "shadow-dance",
+      "cast": "shadowDance",
+      "when": [
+        {
+          "buff": "sliceAndDice",
+          "up": true
+        },
+        {
+          "debuff": "rupture",
+          "up": true
+        },
+        {
+          "energyAtLeast": 100
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:51713} once a minute at near-full energy, the main buffs and debuffs established (the guide), right after {spell:26889} when that was ready.",
+        "deDE": "{spell:51713} einmal pro Minute bei fast voller Energie, wenn die wichtigsten Effekte laufen (der Leitfaden), direkt nach {spell:26889}, wenn das bereit war."
+      }
+    },
+    {
+      "id": "tricks-of-the-trade",
+      "cast": "tricksOfTheTrade",
+      "target": "mainTank",
+      "notes": {
+        "enGB": "{spell:57934} every time it is ready; the guide's opener casts it on the tank.",
+        "deDE": "{spell:57934}, sooft es bereit ist; der Eröffner des Leitfadens wirkt es auf den Tank."
+      }
+    },
+    {
+      "id": "garrote-in-dance",
+      "cast": "garrote",
+      "when": [
+        {
+          "buff": "shadowDance",
+          "up": true
+        },
+        {
+          "debuff": "garrote",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48676} first in {spell:51713} (the guide).",
+        "deDE": "{spell:48676} als Erstes im {spell:51713} (der Leitfaden)."
+      }
+    },
+    {
+      "id": "expose-armor",
+      "cast": "exposeArmor",
+      "when": [
+        {
+          "anyDebuff": "sunderArmorDebuff",
+          "up": false
+        },
+        {
+          "anyDebuff": "exposeArmor",
+          "up": false
+        },
+        {
+          "comboAtLeast": 1
+        },
+        {
+          "lifetimeAtLeast": 8
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:8647} when no one's {spell:7386} or {spell:8647} is on the target, with any combo points: the guide's highest priority, a low-point one to establish it rather than a gap. Its lifetime: mod-playerbots' Expose Armor trigger (DebuffTrigger, 8 s; RogueTriggers.cpp l.115–120).",
+        "deDE": "{spell:8647}, wenn weder {spell:7386} noch {spell:8647} von irgendwem auf dem Ziel ist, mit beliebig vielen Combopunkten: die höchste Priorität des Leitfadens, eines mit wenigen Punkten zum Aufbauen statt einer Lücke. Die Lebensdauer: mod-playerbots' Auslöser (DebuffTrigger, 8 s; RogueTriggers.cpp l.115–120)."
+      }
+    },
+    {
+      "id": "slice-and-dice",
+      "cast": "sliceAndDice",
+      "when": [
+        {
+          "buff": "sliceAndDice",
+          "up": false
+        },
+        {
+          "comboAtLeast": 1
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:6774} when it is missing, with any combo points: the guide's second priority, a low-point one to establish it rather than a gap.",
+        "deDE": "{spell:6774}, wenn es fehlt, mit beliebig vielen Combopunkten: die zweite Priorität des Leitfadens, eines mit wenigen Punkten zum Aufbauen statt einer Lücke."
+      }
+    },
+    {
+      "id": "expose-armor-refresh",
+      "cast": "exposeArmor",
+      "when": [
+        {
+          "anyDebuff": "exposeArmor",
+          "remainsBelow": 6
+        },
+        {
+          "comboAtLeast": 4
+        },
+        {
+          "lifetimeAtLeast": 8
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:8647} refreshed with four or five combo points (the guide: establish it low, \"then refresh them later with 4 or 5 point finishing moves\"). The 6 s window is ours: the guide names no time.",
+        "deDE": "{spell:8647} mit vier oder fünf Combopunkten erneuert (der Leitfaden: niedrig aufbauen, dann mit 4 oder 5 Punkten erneuern). Das Fenster von 6 s ist unseres: der Leitfaden nennt keine Zeit."
+      }
+    },
+    {
+      "id": "slice-and-dice-refresh",
+      "cast": "sliceAndDice",
+      "when": [
+        {
+          "buff": "sliceAndDice",
+          "remainsBelow": 6
+        },
+        {
+          "comboAtLeast": 4
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:6774} refreshed with four or five combo points (the guide, as {spell:8647}); the 6 s window is ours.",
+        "deDE": "{spell:6774} mit vier oder fünf Combopunkten erneuert (der Leitfaden, wie {spell:8647}); das Fenster von 6 s ist unseres."
+      }
+    },
+    {
+      "id": "shadowstep-before-rupture",
+      "cast": "shadowstep",
+      "when": [
+        {
+          "debuff": "rupture",
+          "up": false
+        },
+        {
+          "comboAtLeast": 4
+        },
+        {
+          "lifetimeAtLeast": 14
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:36554} to boost a big {spell:48672} (the guide).",
+        "deDE": "{spell:36554}, um ein großes {spell:48672} zu verstärken (der Leitfaden)."
+      }
+    },
+    {
+      "id": "rupture",
+      "cast": "rupture",
+      "when": [
+        {
+          "debuff": "rupture",
+          "up": false
+        },
+        {
+          "comboAtLeast": 4
+        },
+        {
+          "lifetimeAtLeast": 14
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48672} with four or five combo points when the target lives for its full damage (the guide; four points last 14 s: WorldObject::CalcSpellDuration, 6 s + 10 s × 4 / 5).",
+        "deDE": "{spell:48672} mit vier oder fünf Combopunkten, wenn das Ziel für den vollen Schaden lebt (der Leitfaden; vier Punkte dauern 14 s: WorldObject::CalcSpellDuration, 6 s + 10 s × 4 / 5)."
+      }
+    },
+    {
+      "id": "eviscerate",
+      "cast": "eviscerate",
+      "when": [
+        {
+          "comboAtLeast": 4
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48668} as the filler with four or five combo points: when {spell:8647}, {spell:6774} and {spell:48672} have plenty left (the entries above take the points otherwise), or the target will not live for {spell:48672}'s full damage (the guide).",
+        "deDE": "{spell:48668} als Füller mit vier oder fünf Combopunkten: wenn {spell:8647}, {spell:6774} und {spell:48672} noch lange laufen (sonst nehmen die Einträge darüber die Punkte), oder das Ziel nicht für den vollen Schaden von {spell:48672} lebt (der Leitfaden)."
+      }
+    },
+    {
+      "id": "ambush-in-dance",
+      "cast": "ambush",
+      "when": [
+        {
+          "buff": "shadowDance",
+          "up": true
+        },
+        {
+          "comboBelow": 5
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48691} instead of {spell:48660} in {spell:51713} (the guide).",
+        "deDE": "{spell:48691} statt {spell:48660} im {spell:51713} (der Leitfaden)."
+      }
+    },
+    {
+      "id": "hemorrhage",
+      "cast": "hemorrhage",
+      "when": [
+        {
+          "cooldownRunning": "shadowDance",
+          "is": true
+        },
+        {
+          "comboBelow": 5
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48660} builds the combo points while {spell:51713} cools down (the guide).",
+        "deDE": "{spell:48660} baut die Combopunkte auf, während {spell:51713} abklingt (der Leitfaden)."
+      }
+    },
+    {
+      "id": "hemorrhage-no-slice",
+      "cast": "hemorrhage",
+      "when": [
+        {
+          "buff": "sliceAndDice",
+          "up": false
+        },
+        {
+          "comboBelow": 5
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48660} to establish {spell:6774} before the dance (the guide's opener).",
+        "deDE": "{spell:48660}, um {spell:6774} vor dem Tanz aufzubauen (der Eröffner des Leitfadens)."
+      }
+    },
+    {
+      "id": "hemorrhage-no-rupture",
+      "cast": "hemorrhage",
+      "when": [
+        {
+          "debuff": "rupture",
+          "up": false
+        },
+        {
+          "comboBelow": 5
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48660} to establish {spell:48672} before the dance; otherwise the energy pools for it (the guide: hold off while the energy builds up).",
+        "deDE": "{spell:48660}, um {spell:48672} vor dem Tanz aufzubauen; sonst sammelt sich die Energie dafür (der Leitfaden: zurückhalten, während sich die Energie aufbaut)."
+      }
+    }
+  ]
+}

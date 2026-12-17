@@ -22,7 +22,9 @@ test("the files are the rotations', by file name: fire-mage holds mage:ranged, b
     // The spec keys (17 Dec 2026).
     "warrior:melee:arms": "arms-warrior",
     "rogue:melee:assassination": "assassination-rogue",
-    "warlock:ranged:destruction": "destruction-warlock" });
+    "warlock:ranged:destruction": "destruction-warlock",
+    // The Subtlety Rogue (17 Dec 2026, specs.ts specKey).
+    "rogue:melee:subtlety": "subtlety-rogue" });
   assert.deepEqual(rotationFile("fire-mage"), { status: 200, text: "ok", spec: "mage:ranged" });
   assert.equal(rotationFile("Fire_Mage").status, 400);
   assert.equal(rotationFile("frost-mage").status, 404);

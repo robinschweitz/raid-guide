@@ -1246,7 +1246,7 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
     s.effects.sort((a, b) => a.i - b.i);
     if (s.valueOnly?.length) throw new Error(`spell ${s.name}: Envenom's effect swap with value-only effects is not built`);
   }],
-  // SIC l.729–735: Overkill's counter 58428 (31666 is not exported): effect 0 becomes SPELL_EFFECT_SCRIPT_EFFECT 77 (no aura: the rogue case
+  // SIC l.729–735: Overkill's counter 58428 (Master of Subtlety's 31666 below): effect 0 becomes SPELL_EFFECT_SCRIPT_EFFECT 77 (no aura: the rogue case
   // of Spell::EffectScriptEffect, SE l.4194–4206; the Assassination Rogue, 17 Dec 2026).
   [[58428], (s) => { const e = effectOf(s, 0); e.effect = 77; e.aura = 0; }],
   // SIC l.772–776: Killing Spree.
@@ -1399,7 +1399,11 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   // triggering its rank's debuff.
   ...([[20335, 21183], [20336, 54498], [20337, 54499]] as const).map(([id, debuff]): [readonly number[], (s: SpellOut) => void] => [[id], (s) => {
     const e = effectOf(s, 1); e.effect = 6; e.target = 6; e.aura = 4; e.trigger = debuff;
-  }]),
+  }]),  // SIC l.723–726: Master of Subtlety 31221–31223: SPELLFAMILY_ROGUE 8 (the Subtlety Rogue, 17 Dec 2026).
+  [[31221, 31222, 31223], (s) => { s.family = 8; }],
+  // SIC l.728–735: Master of Subtlety's 31666: effect 0 SPELL_EFFECT_SCRIPT_EFFECT 77 (EffectScriptEffect's rogue case, SE l.4180–4192; the
+  // Subtlety Rogue, 17 Dec 2026; Overkill's 58428 above).
+  [[31666], (s) => { effectOf(s, 0).effect = 77; }],
 ];
 // Both stores take them: a module spell is a spell AzerothCore corrects like any other.
 for (const store of [spells, moduleSpells]) for (const [ids, fix] of CORRECTIONS) for (const id of ids) if (store[id]) fix(store[id]!);

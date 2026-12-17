@@ -171,6 +171,10 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   "paladin:melee": { spells: [ATTACK_BUTTON, ...KITS["paladin:melee"]!], auras: [31801, 31803, 59578, 31884, 54428, 25771, 53601, 61840, 21084, 20164, 20165, 20166, 498], attack: true },
   // + Killing Spree 51690 and its 61851, Tricks of the Trade 57934 and its 59628 (17 Dec 2026).
   "rogue:melee": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee"]!], auras: [6774, 13750, 13877, 26669, 31224, 11305, 48659, 51690, 61851, 57934, 59628, 1784, 26888], attack: true },
+  // The Subtlety Rogue (17 Dec 2026): Attack and the kit; its auras: Slice and Dice, Shadow Dance 51713, Shadowstep's 36563, Master of
+  // Subtlety's 31665, Premeditation 14183, Hemorrhage's debuff 48660, Evasion, Cloak of Shadows, Sprint, Feint, Tricks of the Trade and its
+  // 59628, Stealth and Vanish's 26888, Cheating Death 45182.
+  "rogue:melee:subtlety": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee:subtlety"]!], auras: [6774, 51713, 36563, 31665, 14183, 48660, 26669, 31224, 11305, 48659, 57934, 59628, 1784, 26888, 45182], attack: true },
   // The Assassination Rogue (17 Dec 2026): Attack and the kit in its order (the guide's rotation and cooldowns on the keys). Her frames show
   // Slice and Dice, Envenom's buff 57993, Hunger for Blood's 63848, Cold Blood 14177, Overkill 58427, the defensives, Tricks of the Trade and
   // its 59628, Stealth and Vanish's 26888.

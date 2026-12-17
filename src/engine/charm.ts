@@ -57,7 +57,10 @@ export const CHARM_PREMADES: readonly string[] = ["deathknight:tank", "mage:rang
   "warrior:melee:arms",
   "rogue:melee:assassination",
   "warrior:tank", "shaman:ranged", "shaman:healer", "shaman:melee", "paladin:melee", "paladin:healer", "priest:ranged", "warlock:ranged:destruction",
-  "priest:healer:holy"];
+  "priest:healer:holy",
+
+  // 17 Dec 2026, the further specs (specs.ts specKey): each long key's premade.
+  "rogue:melee:subtlety"];
 
 // SharedDefines.h.
 const SPELL_ATTR0_USES_RANGED_SLOT = 0x2, SPELL_ATTR0_PASSIVE = 0x40;

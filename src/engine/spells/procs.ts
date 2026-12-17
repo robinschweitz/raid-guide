@@ -1547,6 +1547,17 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // the caster, l.3171–3179; beside MOD_UNATTACKABLE 93 and MOD_POWER_COST_SCHOOL_PCT 72, in no case), 27795 (positive: MOD_PACIFY 25, not
   // MOD_PACIFY_SILENCE; SPIRIT_OF_REDEMPTION 176 and INTERRUPT_REGEN 94; at the caster), 62371 (positive: DAMAGE_IMMUNITY 40 at the caster).
   27827, 27792, 27795, 62371,
+  // The Subtlety Rogue (17 Dec 2026), each read from the export against _IsPositiveEffect (SI l.3057–3262) and _IsPositiveTarget (l.3274–3291);
+  // none has SPELL_ATTR0_AURA_IS_DEBUFF, Mechanic MECHANIC_IMMUNE_SHIELD, a stealth aura, or a spell_custom_attr POSITIVE_EFF/NEGATIVE_EFF row.
+  // Negative, an effect at TARGET_UNIT_TARGET_ENEMY 6: Hemorrhage 48660 (weapon damage, MOD_DAMAGE_TAKEN +75, also negative by its sign,
+  // l.3128–3131), Premeditation 14183 (ADD_COMBO_POINTS at 6), Shadowstep 36554 (effect 0's TRIGGER_SPELL at 6), Honor Among Thieves' 51699
+  // (ADD_COMBO_POINTS at 6). Positive, every effect at the caster or an ally target: Shadow Dance 51713 (IGNORE_SHAPESHIFT 275, MOD_SHAPESHIFT
+  // at 1), Preparation 14185 (DUMMY at 1), Shadowstep's speed 44373 (ADD_PCT_MODIFIER, not SPELLMOD_COST, at 1), Honor Among Thieves' 52916
+  // (DUMMY at TARGET_UNIT_CASTER_AREA_PARTY 20), Cheat Death's 31231 (DUMMY effect at 1) and Cheating Death 45182 (DUMMY aura at 1), Invigoration
+  // 71881–71884 (PERIODIC_ENERGIZE at 1, mana, energy, rage, runic power), Piercing Twilight 75458 (the Sharpened Twilight Scale's MOD_ATTACK_POWER and MOD_RANGED_ATTACK_POWER at 1);
+  // Master of Subtlety's 31665 (MOD_DAMAGE_PERCENT_DONE 79 at 1, its CalcValue 1 > 0, l.3119–3127) and 31666 (SCRIPT_EFFECT after SIC l.728–735,
+  // at 1); Shadowstep's 36563 (TELEPORT_UNITS at 1/TARGET_DEST_TARGET_BACK 65, mods at 1: POSITIVE_AT_TARGET below).
+  31665, 31666, 48660, 14183, 36554, 51699, 51713, 14185, 44373, 52916, 31231, 45182, 71881, 71882, 71883, 71884, 36563,
   // ---- The Arcane Mage (17 Dec 2026), each read from the export; no spell_custom_attr row for any (acore_world spell_custom_attr, read 17 Dec
   // 2026). Positive: Arcane Power 12042 (three ADD_PCT_MODIFIER 108 at TARGET_UNIT_CASTER 1: SPELLMOD_DAMAGE 0, SPELLMOD_COST 14 at +20 and
   // misc 22; a positive COST mod is negative only when no other effect is positive, SI l.3208–3232: effects 0 and 2 are), Presence of Mind
@@ -1602,7 +1613,9 @@ const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52
   58836,
   // Leap 47482 (TARGET_UNIT_TARGET_ANY 25, TargetB 86) and Raise Dead 46584 (TARGET_UNIT_DEST_AREA_ENTRY 8: the corpse), 17 Dec 2026
   // (POSITIVITY_CHECKED's note).
-  47482, 46584]);
+  47482, 46584,
+  // Shadowstep's 36563 (TargetB TARGET_DEST_TARGET_BACK 65, as 57840), 17 Dec 2026 (POSITIVITY_CHECKED's note, the Subtlety Rogue).
+  36563]);
 /**
  * The ally targets _IsPositiveTarget lets through (SI l.3274–3295 lists only enemy targets as negative), of the kits: TARGET_UNIT_CASTER 1,
  * TARGET_DEST_CASTER 18, TARGET_UNIT_TARGET_ALLY 21, TARGET_DEST_DYNOBJ_ALLY 29, TARGET_UNIT_DEST_AREA_ALLY 31, TARGET_UNIT_DEST_AREA_PARTY 34,

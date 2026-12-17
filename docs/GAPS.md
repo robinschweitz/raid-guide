@@ -31,6 +31,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Survival Hunter (key hunter:hunter:survival, not in the raid) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026; full bar with Stealth and Vanish 17 Dec 2026; Instant and Deadly Poison IX and the axes 17 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Assassination Rogue (rogue:melee:assassination) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
+| Subtlety Rogue (a second rogue spec, `rogue:melee:subtlety`; not in the default raid) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Destruction Warlock (warlock:ranged:destruction) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Horn of Winter 17 Dec 2026; Rising Gods check: see Bot rotations) | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
@@ -705,6 +706,46 @@ Tests: tests/engine-spec-survival.test.ts. Not checked: a reference run, Rising 
 - **Kick through bots.ts's table** — simplified (no GCD, no cost) — bots.ts INTERRUPT — RT S1c.
 - **Expose Armor and Savage Combat from the provider table, not her casts** — simplified — providers.ts — spec S5.
 
+## Subtlety Rogue (17 Dec 2026)
+
+A second rogue spec beside the Combat default (specs.ts SPECS["rogue:melee:subtlety"], mod-playerbots' PremadeSpecName.4.2 "subtlety pve",
+premade 2); tests/engine-spec-subtlety.test.ts. Its gear is the T10 set and Wowhead's Phase 4 BiS (src/training/Gear.ts), its rotation
+Wowhead's Subtlety guide (Simonize, updated 2022-08-09, read 17 Dec 2026; server/rotations/subtlety-rogue.json). Built for it:
+Hemorrhage (its combo point and the dagger's +50 %, SE l.3612–3627; its debuff's flat +75, ×1.4 with the glyph, as damage taken:
+damage.ts spellBaseDamageBonusTaken, U l.8764–8890), Shadow Dance (FORM_SHADOW_DANCE 13 and MOD_IGNORE_SHAPESHIFT), Premeditation
+(RETAIN_COMBO_POINTS 148: spells/combo.ts), Preparation, Shadowstep, Master of Subtlety (SAU l.1928–1946, SE l.4180–4192), Honor Among
+Thieves (the rogue's party aura as a provision, received.ts PROC_BUILT, the scripts ROG l.957–1036), Cheat Death, Dirty Deeds (U l.8389–8402,
+l.10107–10117), Heartpierce's Invigoration (IT l.5462–5507; PERIODIC_ENERGIZE of energy), and a bot's selection (bots.ts: mod-playerbots'
+SetSelection, AttackAction.cpp l.177–178), which a triggered cast without a target takes (51699, Ruthlessness 14157). Golden unchanged.
+
+- **The bot's selection changes the default raid's fights (open, for a decision):** with it Teresa's Ruthlessness 14157 lands (12 casts in
+  Saurfang 10N seed 1, none before), and the run diverges. Golden stays identical, but three Saurfang tests that pick seeds or floors by
+  the fight's length fail: tests/engine-druid-kills.test.ts (Saurfang seed 1: 12.46 decisions a minute, the floor 13.25),
+  tests/engine-pal-tank-bot.test.ts (Saurfang seed 1: no Divine Protection) and tests/engine-saurfang.test.ts (the tanks' cooldowns, seed 2).
+  Each passes with the selection line in bots.ts taken out (checked for the second).
+- **Expertise 16 of 26** against a level-83 boss (the hit 8.02 %, at the cap): 10 short with the guide's gear (no expertise gem or
+  enchant in it); the Combat Rogue has 19.
+- **Not built or not checked:**
+  - Find Weakness and Ghostly Strike: not in the premade's talents (Ghostly Strike's EffectWeaponDmg case still an error).
+  - Overkill (SAU l.1947–1958): the Assassination Rogue's; specificMods.ts runs both branches of Stealth's case, as the server.
+  - The form a shapeshift aura leaves when another is still held (stealth.ts heldForm takes the last applied held one; the server keeps the
+    last applied form after its aura goes): not built.
+  - The taken flat benefit's level penalty for a player victim (CalculateLevelPenalty U l.3248–3267) and CalculateDefaultCoefficient for a
+    creature caster: errors where met.
+  - Honor Among Thieves from a model member (a unit without the runner): none (every member of the default raid is a runner).
+  - Whether the T10 items 50087–50090 and 50105 are ItemSet 890's (the set bonuses 70803, 70805) is read from the export, not checked
+    against the client.
+  - Shadowstep's +20 % (36563's ADD_PCT_MODIFIER on the next ability) and its speed 44373: built by the generic spell mods and auras, not
+    checked against a reference run; its charges' use by a later ability is not tested.
+  - Serrated Blades (MOD_ARMOR_PENETRATION_PCT 280), Initiative and Relentless Strikes (ADD_TARGET_TRIGGER 109), Improved Ambush, Sinister
+    Calling, Slaughter from the Shadows: generic auras and spell mods, passed the kit check, not checked on their own.
+  - The rotation's thresholds are ours where the guide gives none: Vanish and Shadow Dance at 100 energy ("near maximum"), the 6 s
+    refresh window of Expose Armor and Slice and Dice at 4 combo points. Fan of Knives (6+ targets), Premeditation and Preparation are
+    left out of the rotation (the guide's rotation names none of them). No Rising Gods check (0.02 % of the rows are Subtlety).
+  - In the dance the bot casts Hemorrhage when Ambush's cost is not there (seen once in a dummy run, not traced to the decider): the
+    guide's four Ambushes a dance are one or two in the dummy run.
+  - The human's start-page spec choice (the HUD's bar exists: actionBar.ts).
+
 ## Assassination Rogue (rogue:melee:assassination, 17 Dec 2026)
 
 A second spec beside the Combat default (specs.ts specKey; mod-playerbots' "as pve" premade, PremadeSpecName.4.0). Tests:
@@ -720,7 +761,8 @@ tests/engine-spec-assassination.test.ts.
     POSITIVE_EFF0–2 (procs.ts POSITIVE_AT_TARGET); its two caster auras beside the enemy's damage (cast.ts split targets).
   - Hunger for Blood 51662: TargetAuraState AURA_STATE_BLEEDING (cast.ts hasBleedingState) and EffectDummy's 63848 (SE l.769–776).
   - Overkill: Stealth's apply/remove case (SAU l.1948–1959, specificMods.ts), 58428's SCRIPT_EFFECT (SIC l.729–735, SE l.4194–4206);
-    spell_rog_overkill registered as inert (its handlers bind an aura effect 58428 no longer has). Master of Subtlety's branch throws.
+    spell_rog_overkill registered as inert (its handlers bind an aura effect 58428 no longer has). Master of Subtlety's branch is the
+    Subtlety Rogue's (merged 18 Dec 2026).
   - Cut to the Chase (ROG l.860–882), Focused Attacks (ROG l.1082–1104); Seal Fate, Master Poisoner's 45176, Relentless Strikes, Murder,
     Find Weakness and the glyphs through the generic proc and spell-mod paths.
 - **Gear** (Gear.ts, Wowhead Phase 4 BiS, Simonize, read 17 Dec 2026): T10 as Combat; Lungbreaker 50183 (main hand, 1.4 s) and Heaven's

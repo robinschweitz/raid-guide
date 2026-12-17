@@ -1079,7 +1079,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
       state.inCombat = fighting;
       // Unit::UpdateReactives (U l.13015–13056, from Unit::Update l.636): REACTIVE_OVERPOWER's end clears a warrior's combo points
       // (l.13038–13043; procs.ts attackerReactives), at the step as the server's at its update.
-      if (state.overpowerUntil !== undefined && state.overpowerUntil <= world.time) { delete state.overpowerUntil; if (unit.cls === "warrior") clearComboPoints(unit); }
+      if (state.overpowerUntil !== undefined && state.overpowerUntil <= world.time) { delete state.overpowerUntil; if (unit.cls === "warrior") clearComboPoints(world, unit, world.time); }
     }
     // Moving cancels a cast under way (cast.ts cancelCast: Spell::cancel S l.3829–3911, no cost; a cast with a cast time
     // loses its GCD, a channel keeps it). The movement is seen in this step, so it counts from the step's start: no
