@@ -138,12 +138,21 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   // The full kits (17 Dec 2026, specs.ts KITS): the new spells come after each kit's starter, so the keyed row (the first 12) is unchanged
   // and the new ones are clicked; the shamans' frames show Heroism 32182 and Exhaustion 57723 too.
   "warlock:ranged": { spells: [...KITS["warlock:ranged"]!, 19647, 48011], auras: [17941, 63321, 64371, 48018], pet: [19647, 48011] },
+  // The Destruction Warlock (17 Dec 2026): its kit, the rotation's spells on the keys (specs.ts KITS: the first 12), and the Imp's Firebolt 47964
+  // as a clicked pet button, as the Felhunter's Spell Lock (it also autocasts, specs.ts PET_KINDS imp). Its auras: Backdraft 54277, Backlash 34936, Pyroclasm 63244, Empowered Imp 47283, the Glyph of Life Tap's 63321
+  // and Demonic Circle: Summon 48018.
+  "warlock:ranged:destruction": { spells: [...KITS["warlock:ranged:destruction"]!, 47964], auras: [54277, 34936, 63244, 47283, 63321, 48018], pet: [47964] },
   // The warriors' bars are Attack and the kit in its order (17 Dec 2026: the full kits; the rotation's spells on the keys, the rest clicked in
   // rows of twelve, Hud.ts). Their auras add Retaliation 20230, Enraged Regeneration 55694 and Berserker Rage 18499 (the tank's), Vigilance
   // 50720 on its holder is a raid frame's.
   "warrior:tank": { spells: [ATTACK_BUTTON, ...KITS["warrior:tank"]!], auras: [2565, 871, 12975, 47436, 2687, 23920, 50227, 20230, 55694, 18499], attack: true },
   // A warrior starts at 0 rage: his first swing comes from the Attack button (ActionBar.attack).
   "warrior:melee": { spells: [ATTACK_BUTTON, ...KITS["warrior:melee"]!], auras: [18499, 1719, 12292, 47436, 2687, 46916, 20230, 55694], attack: true },
+  // The Arms Warrior (17 Dec 2026): Attack and the kit in its order (the rotation on the keys). Its frames: Taste for Blood 60503 and Sudden
+  // Death 52437 (the procs the guide spends), Rend 47465 and Mortal Strike 47486 on the target, Sweeping Strikes 12328, Bladestorm 46924,
+  // Recklessness 1719, Battle Shout 47436, Bloodrage 2687, Berserker Rage 18499, Retaliation 20230, Enraged Regeneration 55694, Trauma 46857 and
+  // Blood Frenzy 30070 on the target.
+  "warrior:melee:arms": { spells: [ATTACK_BUTTON, ...KITS["warrior:melee:arms"]!], auras: [60503, 52437, 47465, 47486, 12328, 46924, 1719, 47436, 2687, 18499, 20230, 55694, 46857, 30070], attack: true },
   // Beacon of Light, Sacred Shield, Seal of Wisdom, Divine Favor, Divine Illumination, Infusion of Light, Light's Grace, Divine Plea, Forbearance.
   // Shadowform, Vampiric Embrace, Dispersion, Fade, Power Word: Shield, Weakened Soul, Shadow Weaving, Mind Melt, Improved Spirit Tap, Inner Fire.
   // Its bar is the kit's order (17 Dec 2026): the twelve damage spells and defensives up to Psychic Scream on keys, then Fear Ward, Dispel
@@ -166,6 +175,10 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   // Subtlety's 31665, Premeditation 14183, Hemorrhage's debuff 48660, Evasion, Cloak of Shadows, Sprint, Feint, Tricks of the Trade and its
   // 59628, Stealth and Vanish's 26888, Cheating Death 45182.
   "rogue:melee:subtlety": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee:subtlety"]!], auras: [6774, 51713, 36563, 31665, 14183, 48660, 26669, 31224, 11305, 48659, 57934, 59628, 1784, 26888, 45182], attack: true },
+  // The Assassination Rogue (17 Dec 2026): Attack and the kit in its order (the guide's rotation and cooldowns on the keys). Her frames show
+  // Slice and Dice, Envenom's buff 57993, Hunger for Blood's 63848, Cold Blood 14177, Overkill 58427, the defensives, Tricks of the Trade and
+  // its 59628, Stealth and Vanish's 26888.
+  "rogue:melee:assassination": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee:assassination"]!], auras: [6774, 57993, 63848, 14177, 58427, 26669, 31224, 11305, 48659, 57934, 59628, 1784, 26888], attack: true },
   "shaman:healer": { spells: KITS["shaman:healer"]!, auras: [61301, 49284, 55198, 16188, 57960, 32182, 57723] },
   "shaman:ranged": { spells: KITS["shaman:ranged"]!, auras: [49233, 16246, 16166, 57960, 49281, 32182, 57723] }, // Flame Shock, Clearcasting, Elemental Mastery, the shields.
   "deathknight:melee": {
@@ -186,6 +199,14 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
       2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809],
     auras: [61847, 34074, 5118, 3045],
   },
+  "hunter:hunter:survival": {
+    // The Survival Hunter (17 Dec 2026, specs.ts KITS): the guide's priority on the keys (Explosive Shot, Black Arrow, Serpent Sting, Aimed
+    // Shot, Steady Shot, Kill Shot), then Hunter's Mark, Kill Command, Rapid Fire, Misdirection, Multi-Shot and Volley; the rest clicked, as
+    // the Marksmanship bar. The frames show the aspects, Rapid Fire, Lock and Load 56453 and Sniper Training's buff 64420.
+    spells: [75, 60053, 63672, 49001, 49050, 49052, 61006, 53338, 34026, 3045, 34477, 49048, 58434, 781, 5384, 19263, 3034, 3043, 61847, 34074,
+      19884, 2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809, 49012],
+    auras: [61847, 34074, 5118, 3045, 56453, 64420],
+  },
   "mage:ranged": {
     // Living Bomb's explosion (55362) is triggered, not a button. The full bar (17 Dec 2026, specs.ts KITS): the first six as before, then
     // the cooldowns and interrupts on keys (Combustion, Frostfire Bolt, Flamestrike, Counterspell, Ice Block, Remove Curse); the situational
@@ -194,6 +215,15 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
     spells: [42833, 55360, 42891, 42859, 42873, 12051, 11129, 47610, 42926, 2139, 45438, 475,
       42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826, 55342],
     auras: [48108, 22959, 12654, 12536, 70753, 43046, 28682, 68391],
+  },
+  "mage:ranged:arcane": {
+    // The Arcane Mage (17 Dec 2026, specs.ts KITS): the guide's spells and cooldowns on the keys (Arcane Blast, Arcane Missiles, Arcane
+    // Barrage, Arcane Power, Presence of Mind, Icy Veins, Evocation, the Mana Sapphire, Mirror Image, Counterspell, Ice Block, Remove Curse),
+    // the Fire Mage's situational rest clicked (not Frostbolt and Cone of Cold: specs.ts KITS). Its frames show Arcane Blast's stacks 36032, Missile Barrage 44401, Clearcasting 12536, Arcane
+    // Power, Presence of Mind, Icy Veins and Molten Armor.
+    spells: [42897, 42846, 44781, 12042, 12043, 12472, 12051, 42987, 55342, 2139, 45438, 475,
+      42921, 42873, 42926, 42917, 43010, 43012, 42914, 42833, 42859, 12826],
+    auras: [36032, 44401, 12536, 12042, 12043, 12472, 43046],
   },
   "deathknight:tank": {
     // The full bar's spells (17 Dec 2026, specs.ts KITS) clicked after the S2c2 ones: Strangulate, Lichborne, and the presences (Frost is the

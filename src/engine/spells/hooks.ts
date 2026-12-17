@@ -59,6 +59,11 @@ export interface ProcCall {
 export interface AuraScript {
   /** DoCheckProc (Aura::CallScriptCheckProcHandlers, SA l.2330). */
   checkProc?(c: ProcCall): boolean;
+  /**
+   * DoCheckEffectProc by effect index (Aura::CallScriptCheckEffectProcHandlers, called first in AuraEffect::CheckEffectProc SAE l.1214–1218):
+   * false leaves the effect out of the proc's effect mask (Aura::GetProcEffectMask SA l.2333–2340). Lock and Load's (the Survival Hunter).
+   */
+  checkEffectProc?: Record<number, (c: ProcCall) => boolean>;
   /** OnProc: the whole aura, before its effects (Aura::TriggerProcOnEvent SA l.2439). */
   proc?(c: ProcCall): "prevent" | void;
   /** OnEffectProc by effect index (AuraEffect::HandleProc SAE l.1310–1312). */

@@ -29,6 +29,8 @@ import { angleTo } from "./geometry.ts";
 import { range, unitRng } from "./rng.ts";
 import type { Decider } from "./spells/runner.ts";
 import { guardianScriptOf } from "./guardianScripts.ts";
+import { powerCostOf } from "./spells/damage.ts";
+import { CONTACT_DISTANCE } from "./combat.ts";
 
 /** PetAI::StartChase's ChaseAngle (PAI l.663–674): behind a creature, π ± π/4, for a pet whose combat range is 0 (a melee pet). */
 const BEHIND = { rel: Math.PI, tol: Math.PI / 4 } as const;
@@ -55,16 +57,42 @@ function canAttack(world: World, _pet: Unit, target: Unit): boolean {
   return canCreatureAttack(world, target);
 }
 
+/** ENTRY_IMP 416 and IMP_FIREBOLT_RANK_1–9 (PetAI.h l.27–44); the water elementals of the same list are no pet of ours. */
+const ENTRY_IMP = 416;
+const IMP_FIREBOLTS: ReadonlySet<number> = new Set([3110, 7799, 7800, 7801, 7802, 11762, 11763, 27267, 47964]);
+
+/**
+ * PetAI::_canMeleeAttack (PAI l.100–144) and the combatRange it sets: any pet but the Imp may (combat range 0); the Imp (the Destruction
+ * Warlock's, 17 Dec 2026) only while one of its autocast spells (GetPetAutoSpellOnPos: petAI.ts autocastSpells) is a Firebolt whose power
+ * cost (SpellInfo::CalcPowerCost: damage.ts powerCostOf) its mana pays, its combat range then the Firebolt's GetMaxRange (30 yd). Read by
+ * StartChase (l.663–674) and by _doMeleeAttack (l.91–98: "Imps cannot attack with melee" without it; swing.ts runPetSwing).
+ */
+export function petMeleeReach(pet: Unit): { melee: boolean; combatRange: number } {
+  if (petKindOf(pet).entry !== ENTRY_IMP) return { melee: true, combatRange: 0 };
+  for (const id of autocastSpells(pet)) {
+    if (!IMP_FIREBOLTS.has(id)) continue;
+    const spell = spellInfo(id);
+    if ((pet.power ?? 0) >= powerCostOf(pet, spell)) return { melee: true, combatRange: spell.cast.range };
+  }
+  return { melee: false, combatRange: 0 };
+}
+
 /**
  * PetAI::DoAttack (PAI l.627–661) with chase: Unit::Attack(target, true) (the melee timer, swing.ts startAttack), the charm info's flags
- * cleared, StartChase (l.663–674: ChaseRange(0, combatRange 0) and the angle behind a creature, none behind a player or a pet).
+ * cleared, StartChase (l.663–674): nothing when _canMeleeAttack refuses (an Imp without the mana for its Firebolt: it stays); else
+ * ChaseRange(0, combatRange) with the angle behind a creature for a combat range of 0 (none behind a player or a pet). ChaseRange(0, max)
+ * (MotionMaster.cpp l.47) has MaxRange max and MaxTolerance max − CONTACT_DISTANCE: movement.ts chase's range r gives MaxRange r +
+ * CONTACT_DISTANCE and MaxTolerance r (ChaseRange(float), l.46), so r = max − CONTACT_DISTANCE is the same chase.
  */
 function doAttack(pet: Unit, target: Unit, at: number): void {
   pet.target = target.id;
   startAttack(pet, target.id, at);
   pet.ai.petReturning = false;
   pet.ai.petFollowing = false;
-  chase(pet, target, target.kind === "player" || target.kind === "pet" ? undefined : BEHIND);
+  const reach = petMeleeReach(pet);
+  if (!reach.melee) return;
+  if (reach.combatRange === 0) chase(pet, target, target.kind === "player" || target.kind === "pet" ? undefined : BEHIND);
+  else chase(pet, target, undefined, reach.combatRange - CONTACT_DISTANCE);
 }
 
 /** PetAI::AttackStart (PAI l.438–449): CanAttack, then DoAttack with chase (no COMMAND_STAY). */

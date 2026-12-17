@@ -23,17 +23,22 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | --- | --- | --- | --- | --- |
 | Blood DK (Valdris) | done (S2a1–S2a3) | done (S2b) | done (S2c1) | done (S2c2) |
 | Fire Mage (Almaamanar) | done (S1a, S1b) | done (S1b2) | done (S1c) | done (dummy, 12 Dec 2026) |
+| Arcane Mage (`mage:ranged:arcane`, further spec) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Resto Druid (Khaonan) | done (S3a1, S3a2) | done (S3b) | done (S3c1) | done (S3c2) |
 | Prot Paladin (Durgur) | done (S6a) | done (S6b) | done (S6c1) | done (S6c2) |
 | Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1, S7c1b) | done (S7c2) |
 | MM Hunter (Ocnan) | done (S8a1, S8a2; full bar 17 Dec 2026: Freezing and Immolation Trap built; Explosive and Frost Trap 17 Dec 2026, cast by the trap object) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); traps in the kit 17 Dec 2026, not in the rotation | partial (bar on the dummy, 12 Dec 2026; S8c2 rest) |
+| Survival Hunter (key hunter:hunter:survival, not in the raid) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026; full bar with Stealth and Vanish 17 Dec 2026; Instant and Deadly Poison IX and the axes 17 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Assassination Rogue (rogue:melee:assassination) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Subtlety Rogue (a second rogue spec, `rogue:melee:subtlety`; not in the default raid) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Destruction Warlock (warlock:ranged:destruction) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Horn of Winter 17 Dec 2026; Rising Gods check: see Bot rotations) | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
 | Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026; full bar 17 Dec 2026, commit 2ca94c5) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Protection Warrior (stand-in for a tank) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
+| Arms Warrior (spec key warrior:melee:arms; not in the raid) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Elemental Shaman (stand-in for Yegos) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems (17 Dec 2026) | done (dummy) |
 | Restoration Shaman (stand-in for Khaonan) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged); totems and Mana Tide (17 Dec 2026) | done (dummy) |
 | Enhancement Shaman (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems and Fire Nova (17 Dec 2026) | done (dummy) |
@@ -52,7 +57,13 @@ Not yet built: multiplayer.
 
 "Engine kit: partial (... full bar/kit ...)" means: every spell a raider of the spec has on the bar is built (the class guides cited at
 specs.ts KITS), but the spec has no parity run against the reference server, so the kit is not called done. "Human in the HUD: done (dummy)" means: a bar and a start-page entry, played by hand on the dummy in the browser; no boss fight
-played with it. Every spec of SPECS has one since 11 Dec 2026 (the mage, hunter and Frost DK bars checked in the browser on
+played with it. The start page lists every spec of SPECS (src/training/startCharacters.ts startSpecs, 17 Dec 2026): each class and role, then
+each of its specs, the default first, with the spec's own TalentTab.dbc name and icon (the tree of the premade build's most points,
+sheet.ts talentTabOf); a spec without a human HUD (HUMAN_SPECS) is shown "soon". The choice carries the spec's name to the address
+(`spec=`, beside `slot=` and `cls=`; an unknown one is an error) and to the run (scenario.ts controlledSpec; a stand-in's RaidMember.spec,
+raid.ts standInOf), so the bar, HUD and unit frames read the spec's key (specs.ts specKeyOf). Tested with a test-only spec only
+(tests/training-start-spec.test.ts): no further spec existed in SPECS when it was built, and the page was not checked in the browser
+with one. Every spec of SPECS has one since 11 Dec 2026 (the mage, hunter and Frost DK bars checked in the browser on
 12 Dec 2026). A bot rotation (server/rotations/) exists for Blood DK, Disc Priest, Fire Mage, Prot Paladin and Resto Druid, and since 13 Dec 2026
 for Affliction, Marksmanship, Frost DK, Balance, Shadow, Elemental, Enhancement, Retribution and Holy Paladin, since 17 Dec 2026 for
 Fury, Protection Warrior, Combat Rogue, the cat, the bear and Restoration Shaman (see Bot rotations): every spec of SPECS has one.
@@ -116,8 +127,9 @@ Frostbolt, Arcane Missiles (spell_mage_arcane_missiles: no T10 2P without Missil
 - **Mirror Image 55342** — built 17 Dec 2026 (src/engine/mirrorImage.ts; tests/engine-guardians.test.ts), on the kit and the bar (clicked
   last). In fire-mage.json since the same day (see Bot rotations, "Guardians in the rotations"). What is left out: "The full-kits
   merge", Guardians.
-- **The mana gem (Mana Sapphire 33312, Replenish Mana 42987) and Conjure Mana Gem 42985** — not built: the item's three charges (items.ts
-  takeItems destroys an item at its first use) and the conjure's DUMMY 3 → 54409 CREATE_MANA_GEM (SE l.6597 EffectRechargeManaGem).
+- **The mana gem (Mana Sapphire 33312, Replenish Mana 42987) and Conjure Mana Gem 42985** — the item's three charges are built since
+  17 Dec 2026 (items.ts takeItems, Spell::TakeCastItem; the Arcane Mage carries one, see "Arcane Mage"); the Fire Mage carries none. The
+  conjure's DUMMY 3 → 54409 CREATE_MANA_GEM (SE l.6597 EffectRechargeManaGem) is not built.
 - **Blink 1953** — not built: SPELL_EFFECT_LEAP 29 at TARGET_DEST_CASTER_FRONT_LEAP 55 (the collision-checked destination).
 - **Spellsteal 30449** — not built: SPELL_EFFECT_STEAL_BENEFICIAL_BUFF 126.
 - **Polymorph 12826** — on the bar since the crowd control stage (17 Dec 2026): on a charmed player built (the confused walk, the fast
@@ -153,6 +165,45 @@ Frostbolt, Arcane Missiles (spell_mage_arcane_missiles: no T10 2P without Missil
 - **One Surging Power removal 0.67 s early** — not checked (unexplained, after `.aura` re-buffs) — NR S1b2 "Known limits".
 - **Cast time by buff order** — simplified (the server's cast-speed field depends on apply/remove order; up to 1 ms) —
   damage.ts — NR S1a.
+
+## Arcane Mage (`mage:ranged:arcane`, 17 Dec 2026)
+
+The further spec under the Fire Mage's class and role (specs.ts specKey): mod-playerbots' "arcane pve" premade (PremadeSpecName.8.0),
+Molten Armor, one Mana Sapphire carried. Kit and bar (specs.ts KITS, actionBar.ts ACTION_BARS): Arcane Blast, Arcane Missiles, Arcane
+Barrage, Arcane Power, Presence of Mind, Icy Veins, Evocation, Replenish Mana, Mirror Image and the Fire Mage's utility. Built for it
+(tests/engine-spec-arcane.test.ts): Missile Barrage (spell_mage_missile_barrage, _proc: Arcane Blast always passes the script, another spell
+50 %), Arcane Missiles' T10 2P after a barrage channel (spell_mage_arcane_missiles, 70753), Arcane Potency (spell_mage_arcane_potency: 57529
+or 57531 on Clearcasting's or Presence of Mind's spend), Reign of the Unliving (spell_item_toc25_caster_trinket_normal: three Motes of Flame
+67713, then Pillar of Flame 67714 at the target) and the Mana Sapphire's three charges (items.ts takeItems). The bot: server/rotations/
+arcane-mage.json (wowtbc.gg's Arcane Mage PvE guide, read 17 Dec 2026, and mod-playerbots' ArcaneMageStrategy); about 8,100 damage per
+second on the dummy (seed 1, 110 s), not compared with anything. Not built or not checked:
+- **Parity on the reference server** — missing: no run of the Arcane premade against AzerothCore; the kit is "partial" until then.
+- **Human in the HUD** — missing: the start page offers one spec per class and role; the Arcane bar exists (actionBar.ts) but no page
+  picks it.
+- **Rising Gods check** — missing: the bot's damage is not compared with Rising Gods logs.
+- **Frostbolt 42842 and Cone of Cold 42931** — not on the kit: the premade's Frostbite 12496 is an SPELL_AURA_ADD_TARGET_TRIGGER 109
+  (Spell::PrepareTriggersExecutedOnHit S l.9214–9238, DoTriggersOnSpellHit l.3378–3407: 10 % per hit to cast 12494 Frostbite), which the
+  runner does not build. mod-playerbots casts Frostbolt only at an arcane-immune target; none in the fights.
+- **Focus Magic 54646** — not on the bar: a playbook provision (providers.ts deferred), as the Fire Mage's.
+- **Conjure Mana Gem 42985** — not built (see the Fire Mage); the gem is carried from the start, one per fight. With one gem of three
+  charges the item's charges are kept per entry (Unit.itemCharges): two gems of one entry with more than one charge each throw.
+- **Arcane Intellect, Blink, Slow Fall, Spellsteal, Invisibility, Mana Shield** — as the Fire Mage's.
+- **Torment the Weak 55340** — not modelled (nothing in the kit or the fights snares), as the Fire Mage's.
+- **Arcane Empowerment 31583** — its raid aura (+3 % damage, APPLY_AREA_AURA_RAID) is derived as a provision (providers.ts) but the
+  Arcane Mage is in no default raid; not checked in a fight.
+- **Missile Barrage with the T8 4P** — the proc script throws (spell_mage_missile_barrage_proc's T8 4P branch, MAGE l.1588–1600); no set
+  of T8 is worn.
+- **Conserve phase** — the rotation's "conserve" entry (Arcane Missiles at three stacks) is off: the guide names no mana level for
+  switching from burn to conserve, mod-playerbots none either. The bot burns (Arcane Blast to four stacks, Missiles on a barrage) and
+  refills with the gem (below 65 % mana, mod-playerbots' high mana) and Evocation (below 15 %, its low mana).
+- **Gear sources** — Wowhead's Arcane Phase 4 best-in-slot and rotation pages render by script and could not be read, Icy Veins refused
+  the fetch (403); the cloak and weapons are mod-playerbots' playerbots_bis_gear Arcane rows (Gear.ts), the cloak confirmed by Warcraft
+  Tavern's list. The second ring and second trinket are the Fire Mage's (the Phase 4 rows name none).
+- **Gems and enchants** — the Fire Mage's but for the main hand (Enchant Weapon - Mighty Spellpower for the one-hander); no Arcane enchant
+  or gem guide was read.
+- **Spell hit** — the sheet's 12.45 % (9.45 % from rating, Precision 3 %); Arcane Focus adds 3 % to the arcane spells: 15.45 % against
+  the 17 % a level-83 boss needs, 1.55 % short. A raid's spell hit debuff (Misery, Improved Faerie Fire: 3 %) covers it; without one the
+  items are kept (no sourced swap).
 
 ## Restoration Druid (Khaonan)
 
@@ -410,7 +461,8 @@ Missing:
     behaviour, so the golden runs do not move. [I]
   - **Procs of a spell cast by a trap object** — simplified [I]: the object is no unit here; its spells are the hunter's triggered
     casts with the object's place and value rules (cast.ts castFromObject), so the hunter's triggered-cast proc rules apply.
-  - **Lock and Load, Entrapment, T.N.T., Trap Mastery, Resourcefulness** — not the Marksmanship premade's talents; not built.
+  - **Lock and Load, Entrapment, T.N.T., Trap Mastery, Resourcefulness** — not the Marksmanship premade's talents; Lock and Load built
+    for the Survival Hunter (17 Dec 2026, below); Entrapment not built.
   - **movement.ts** reads a `dynamic` aura entry's held MOD_DECREASE_SPEED (one guarded line in pace and walkPace): merge attention
     with the crowd control stage, which owns movement.ts.
   - **The Saurfang trap rule** (bots.ts layTrap/traps, director.ts) still lays its own model of Frost Trap (a 2 yd trigger, a 10 yd
@@ -472,8 +524,44 @@ Missing:
   entry exist (Auto Shot, the shots, the wolf at his side; browser, 12 Dec 2026).
 - **Taming, feeding, happiness, stable, loyalty; pet talents beyond the link (always happy)** — not modelled — spec S8
   "Not in S8" [Fable, Q2].
-- **Beast Mastery, Survival; tracking other than Track Undead; Raptor Strike; a quiver** — not modelled — spec S8 "Not in S8".
+- **Beast Mastery; tracking other than Track Undead; Raptor Strike; a quiver** — not modelled — spec S8 "Not in S8". Survival: its own
+  section below (17 Dec 2026).
 - **Explosive Trap at his feet** — simplified (no Trap Launcher on 3.3.5a; an `off` entry for a rule) — spec S8 [Q5].
+
+## Survival Hunter (17 Dec 2026)
+
+Key `hunter:hunter:survival` (specs.ts SPECS, premade 2 "surv pve", mod-playerbots' PremadeSpecName.3.2), the wolf (Wowhead's Survival
+rotation guide lists "Furious Howl - (Wolf pet only)"). Gear (src/training/Gear.ts): T10 as the default, the weapons, trinkets, cloak and
+jewellery from Wowhead's Survival Phase 4 BiS guide (Veramos, updated 2024-01-06, read 17 Dec 2026), the lowest item_template version;
+enchants and gems as the Marksmanship Hunter's (Wowhead's Survival enchants and gems guide, updated 2023-06-13, names the same).
+Rotation: server/rotations/survival-hunter.json (Wowhead's Survival rotation guide, Veramos, updated 2023-11-05, read 17 Dec 2026).
+Tests: tests/engine-spec-survival.test.ts. Not checked: a reference run, Rising Gods, the browser.
+
+- **Hit below the cap** — the sheet's ranged hit is 4.39 % (the gear's hit rating; a Night Elf has no racial hit), the guide says "Aim
+  for 8% Hit Rating", of which 3 % come from Focused Aim in its full BiS build; the premade "surv pve" has no Focused Aim. The items are
+  not swapped (no sourced choice); about 3.6 % short.
+- **Built for it (17 Dec 2026)**, each with AzerothCore's file and line in the code: Explosive Shot's PERIODIC_DUMMY tick casting 53352
+  with the aura's amount (HandlePeriodicDummyAuraTick SAE l.5979–5986; cast.ts tick, casts.ts PERIODIC_DUMMY_CASTS; 53352 always hits,
+  SIC l.43–58); Lock and Load (spell_hun_lock_and_load HUN l.1215–1282, the new AuraScript `checkEffectProc` hook, DoCheckEffectProc
+  SAE l.1214–1218; ABILITY_CONSUME_NO_AMMO 274 inert, no ammunition is consumed); Thrill of the Hunt (HUN l.1365–1425); Hunting Party
+  (HUN l.1428–1447); Sniper Training (HUN l.747–791); Wyvern Sting's DoT at the removal (HUN l.139–153); Hunter vs. Wild in the pet's
+  attack power share (HUN l.217–221, petSheet.ts); Expose Weakness's held MOD_(RANGED_)ATTACK_POWER_OF_STAT_PERCENT (held.ts,
+  SAE l.4982–5009); the positivity of the new spells and of Piercing Twilight 75458 (procs.ts POSITIVITY_CHECKED). bots.ts skips a
+  class interrupt that is a talent the premade lacks (specs.ts INTERRUPT `talent`: Silencing Shot).
+- **The guide's "434"** (a rank-3 Explosive Shot between two of rank 4 during Lock and Load, so the periodic effects do not overwrite)
+  — not built: the kit holds rank 4 only; a second rank-4 shot refreshes the first's aura as AzerothCore does.
+- **Explosive Trap and trap weaving in the rotation** — left out, as for Marksmanship: the guide throws it with Trap Launcher, which
+  3.3.5a does not have; Black Arrow is the guide's alternative and the rotation casts it. Lock and Load's trap trigger (effect 0, trap
+  activation) is built but no bot lays a trap.
+- **Misdirection on cooldown** — the Survival guide's own advice; the Marksmanship rotation casts it only at the pull and after
+  Readiness [Fable, 17 Dec 2026], which Survival lacks. A question for Fable whether Survival should follow the Marksmanship choice.
+- **Arcane Shot, Chimera Shot, Readiness, Silencing Shot** — not in the kit (Arcane Shot shares Explosive Shot's cooldown and the guide
+  never casts it; the others are not the premade's talents). So the Survival Hunter has no interrupt.
+- **Noxious Stings' OVERRIDE_CLASS_SCRIPTS 7989** and **T.N.T.'s DUMMY** — inert: no AzerothCore code reads them (grep of
+  src/server, 17 Dec 2026). Not checked against a capture.
+- **Charm table row** — exported (charm.ts CHARM_PREMADES), not checked against a reference run.
+- **Parity** — missing (no reference captures). **Human in the HUD** — missing: the bar exists (actionBar.ts), the start page has no
+  spec choice.
 
 ## Rogue (Teresa)
 
@@ -571,8 +659,8 @@ SetSelection, AttackAction.cpp l.177–178), which a triggered cast without a ta
 - **Expertise 16 of 26** against a level-83 boss (the hit 8.02 %, at the cap): 10 short with the guide's gear (no expertise gem or
   enchant in it); the Combat Rogue has 19.
 - **Not built or not checked:**
-  - Find Weakness and Ghostly Strike: not in the premade's talents (Ghostly Strike's EffectWeaponDmg case still an error), nor Mutilate's.
-  - Overkill (SAU l.1947–1958): the Assassination Rogue's.
+  - Find Weakness and Ghostly Strike: not in the premade's talents (Ghostly Strike's EffectWeaponDmg case still an error).
+  - Overkill (SAU l.1947–1958): the Assassination Rogue's; specificMods.ts runs both branches of Stealth's case, as the server.
   - The form a shapeshift aura leaves when another is still held (stealth.ts heldForm takes the last applied held one; the server keeps the
     last applied form after its aura goes): not built.
   - The taken flat benefit's level penalty for a player victim (CalculateLevelPenalty U l.3248–3267) and CalculateDefaultCoefficient for a
@@ -590,6 +678,42 @@ SetSelection, AttackAction.cpp l.177–178), which a triggered cast without a ta
   - In the dance the bot casts Hemorrhage when Ambush's cost is not there (seen once in a dummy run, not traced to the decider): the
     guide's four Ambushes a dance are one or two in the dummy run.
   - The human's start-page spec choice (the HUD's bar exists: actionBar.ts).
+
+## Assassination Rogue (rogue:melee:assassination, 17 Dec 2026)
+
+A second spec beside the Combat default (specs.ts specKey; mod-playerbots' "as pve" premade, PremadeSpecName.4.0). Tests:
+tests/engine-spec-assassination.test.ts.
+
+- **Built** (every kit spell passes enableCaster; AzerothCore cited in the code):
+  - Mutilate 48666 and its strikes 48664/48665: the dagger strikes' +20 % on a poisoned target (melee.ts mutilatePoisoned, SE l.3628–3651);
+    spell_rog_mutilate's AfterCast and spell_rog_cold_blood's CheckProc (ROG l.1106–1141, l.1178–1212: Cold Blood's crit for both strikes,
+    then removed); Remorseless Attacks' branch throws (not in a premade).
+  - Envenom 57993: SpellInfoCorrections' Dispel = DISPEL_NONE (SIC l.745–749) and LoadSpellInfoCustomAttributes' swap of effects 0 and 2
+    (SM l.3541–3553) in tools/character-data.ts; its damage (SE l.515–556: doses, Master Poisoner's roll, 0.09 × AP a point, 37169); its
+    TargetAuraState AURA_STATE_DEADLY_POISON, per caster (cast.ts hasDeadlyPoisonState, U l.7476–7483); its spell_custom_attr
+    POSITIVE_EFF0–2 (procs.ts POSITIVE_AT_TARGET); its two caster auras beside the enemy's damage (cast.ts split targets).
+  - Hunger for Blood 51662: TargetAuraState AURA_STATE_BLEEDING (cast.ts hasBleedingState) and EffectDummy's 63848 (SE l.769–776).
+  - Overkill: Stealth's apply/remove case (SAU l.1948–1959, specificMods.ts), 58428's SCRIPT_EFFECT (SIC l.729–735, SE l.4194–4206);
+    spell_rog_overkill registered as inert (its handlers bind an aura effect 58428 no longer has). Master of Subtlety's branch is the
+    Subtlety Rogue's (merged 18 Dec 2026).
+  - Cut to the Chase (ROG l.860–882), Focused Attacks (ROG l.1082–1104); Seal Fate, Master Poisoner's 45176, Relentless Strikes, Murder,
+    Find Weakness and the glyphs through the generic proc and spell-mod paths.
+- **Gear** (Gear.ts, Wowhead Phase 4 BiS, Simonize, read 17 Dec 2026): T10 as Combat; Lungbreaker 50183 (main hand, 1.4 s) and Heaven's
+  Fall 50426 (off hand, 1.8 s); Deadly Poison IX on the main hand, Instant Poison IX on the off hand (the guide's weapon table). The red gem
+  Bright Cardinal Ruby (the guide's raw attack power gem).
+- **Hit and expertise below the caps** — the sheet: melee hit 11.77 % (cap 8 %, met), spell (poison) hit 13.46 % (cap 17 %: 3.54 % short,
+  about 93 hit rating), expertise 9 (cap 26: 17 short, about 139 expertise rating). The guide gems hit and expertise up to the caps before
+  attack power; enhancements.json holds one gem per spec, so its AP gem fills every socket (not modelled).
+- **Not built or not checked**:
+  - Fan of Knives is in the kit but not the rotation (the guide: from six enemies; rotation.ts counts no enemies).
+  - Cold Blood's RestoreSpellMods on a missed, dodged or parried combo point spell (S l.2761–2769) is not modelled itself: Cold Blood has a
+    generated proc entry, so its charge goes only by a proc on a hit (removeSpellMods leaves it), which keeps it on a miss as well [I].
+  - Envenom without the caster's Deadly Poison (SE l.515–556's other path) cannot be cast (its TargetAuraState), so it is untested.
+  - Parity against the AzerothCore reference server: missing (Mutilate, Envenom and Hunger for Blood numbers unchecked).
+  - Rising Gods rate check of the rotation: not done. On the dummy (no warrior) Expose Armor at 4–5 points takes about a third of her
+    finishers, as the guide orders; Envenom about 1–2 a minute there.
+  - The human: the start page offers no spec choice yet (the HUD bar exists: actionBar.ts). Not checked in the browser.
+  - Left out of the kit as for Combat: Dismantle, Deadly Throw, Distract.
 
 ## Warlock (Stellena)
 
@@ -623,6 +747,37 @@ SetSelection, AttackAction.cpp l.177–178), which a triggered cast without a ta
     Unending Breath 5697, Eye of Kilrogg 126, Sense Demons 5500, Drain Mana 5138, Create Firestone 60220, Create Spellstone 47888, the
     mounts** — no training use in an ICC fight (the Felhunter is summoned at the pull; its re-summon after a death is missing, above).
   - **Dark Pact, Shadowfury, Curse of Exhaustion** — not the premade's talents.
+
+## Destruction Warlock (17 Dec 2026)
+
+The second warlock spec, `warlock:ranged:destruction` (mod-playerbots' premade 9.2 "destro pve"), with the Imp; tests/engine-spec-destruction.test.ts.
+Built for it: Conflagrate (SE l.398–441, its DoT's base points from the launch, the Glyph of Conflagrate kept), Incinerate's Immolate bonus
+(SE l.388–397), Fire and Brimstone (U l.8491–8501), AURA_STATE_CONFLAGRATE per caster (U l.7463–7487), Chaos Bolt Passive 58284 (SIC
+l.4003–4012: the partial resist undone, U l.2388–2401, and the attacker's absorb ignore, U l.2416–2467, now built for every attacker), Soul Leech
+with Improved Soul Leech, Fel Synergy, spell_warl_shadowburn, Empowered Imp's chance from the owner's spell mods (SA l.2425–2427: a pet's
+SPELLMOD_CHANCE_OF_SUCCESS is its owner's), the Imp (pet_levelstats 416, Guardian multiplicators 8.4 and 4.95, attack power str − 10, no melee,
+the chase at Firebolt's range: PAI l.91–144, l.663–674).
+
+- **Gear** — the Affliction warlock's (Dark Coven's Regalia, Abracadaver, the same jewellery): Wowhead's Destruction Phase 4 BiS page renders by
+  script and Icy Veins refused (17 Dec 2026); mod-playerbots' playerbots_bis_gear gives both specs the same items (Gear.ts). Not checked
+  against a readable Destruction BiS list.
+- **Hit** — 236 hit rating, 9.0 % spell hit; no hit talent for the Destruction spells (Suppression's +3 % reaches its class mask only:
+  Corruption, the curses, Drain Life and Drain Soul; Spell.dbc 18176). Against a level 83 boss (17 % cap) Immolate, Conflagrate, Chaos Bolt,
+  Incinerate, Shadowburn and Soul Fire are 8.0 points short (about 210 rating), the curses and Corruption 5.0; a raid's Misery or Improved
+  Faerie Fire (+3 %) is not in the dummy lab. No item swapped (no source).
+- **Blood Pact 47982** — not built: its APPLY_AREA_AURA_RAID of SPELL_AURA_MOD_INCREASE_HEALTH_2 230 (as Commanding Shout's); off the Imp's
+  autocast. Fire Shield 47983 and Phase Shift 4511 are off its autocast too [I].
+- **The Firestone** — mod-playerbots' "firestone" strategy for the Destruction tab (AiFactory.cpp l.563–564); Create Firestone 60220 and the
+  weapon's fire stone imbue are not built: the Destruction warlock's weapon has no imbue.
+- **A Soul Shard from a kill under Shadowburn** (CHANNEL_DEATH_ITEM's default, AuraEffect::HandleChannelDeathItem) — not built, as Drain
+  Soul's; spell_warl_shadowburn only prevents it otherwise.
+- **Not in the premade, so not built:** Improved Shadow Bolt's debuff, Molten Core, Decimation (Soul Fire is plain), Summon Infernal.
+- **Generic procs not checked by their own test:** Backdraft (cast time and GCD −30 %, its GCD mod only with its cast time mod applied,
+  P l.10081–10086), Backlash, Pyroclasm, Aftermath's daze, Improved Immolate's ABILITY_PERIODIC_CRIT on Conflagrate's DoT.
+- **The Imp's re-summon after its death** — missing, as the Felhunter's (the pet is summoned at the pull).
+- **Death Coil 47860, Banish 18647, Health Funnel 47856** — off the bar as on the Affliction bar (above).
+- **Parity** — missing (no reference run of this spec). **Bot** — not checked against Rising Gods logs. **Human** — plays from the bar in
+  the tests; the start page has no spec choice yet.
 
 ## Frost Death Knight (Kalexand)
 
@@ -769,7 +924,7 @@ SetSelection, AttackAction.cpp l.177–178), which a triggered cast without a ta
   - The training dummy is inert (UnitDef.inert): a stun or root lands and only removes its dodge, parry and block.
   Missing:
   - **Spell Reflection's reflect roll** — not built (an error at a direct module or runner spell at a holder; taken.ts, cast.ts rollHit).
-  - **Sudden Death and the T10 4P's Sudden Death path** — not built (an error where reached; the premade holds neither).
+  - **Sudden Death and the T10 4P's Sudden Death path** — built for the Arms Warrior (17 Dec 2026, below).
   - **The full kits** (17 Dec 2026; tests/engine-warrior-kit.test.ts). Built: the stances as casts (specs.ts STANCE_SPELLS, stance.ts setStance:
     the sheet remade with CharacterInput.stance, rage cut to Stance Mastery's and Tactical Mastery's 250 by keptRage, SAE l.2203–2242; the
     stance's own held auras dropped by IsRemovedOnShapeLost; the client drops a press of the held stance, Wow.exe 0x802cb0/0x802f80,
@@ -781,13 +936,15 @@ SetSelection, AttackAction.cpp l.177–178), which a triggered cast without a ta
     Vigilance (spell_warr_vigilance: 68066 and the threat redirect 59665, the Taunt reset 50725), Recklessness and Pummel for Protection.
   - **Commanding Shout** — not in the kit: MOD_INCREASE_HEALTH_2 (230) and its raid provision with Blood Pact are not built.
   - **Intervene** — not in the kit: its aura 59667 (SPELL_AURA_ADD_CASTER_HIT_TRIGGER 111, the intercept of the next attack) is not built.
-  - **Overpower, Victory Rush, Hamstring, Piercing Howl, Intimidating Shout, Disarm, Rend** — not in the kits (no raid use in the
-    premades' play: the guides' lists name none of them for an ICC raider of these specs).
+  - **Victory Rush, Hamstring, Piercing Howl, Intimidating Shout, Disarm** — not in the kits (no raid use in the premades' play: the
+    guides' lists name none of them for an ICC raider of these specs). Overpower and Rend are in the Arms kit (17 Dec 2026, below).
   - **Defensive Tactics** (override 831) — an error at a stance change (stance.ts keptRage); no premade holds it.
   - **Glyphs of Vigilance and of Salvation** — errors where met (scripts); no premade holds them.
   - **A charge's path** — straight, no collision or path (an open room only).
   - **Retaliation across a stance change** — stays, as AzerothCore's SPELL_ATTR0 0x10000 keeps it (IsRemovedOnShapeLost).
-  - **The attacker's reactive states** (Overpower's REACTIVE_OVERPOWER, a warrior's combo points on a dodge) — not built.
+  - **The attacker's reactive states** — built 17 Dec 2026 for a warrior (procs.ts attackerReactives, U l.12506–12517): a dodged
+    melee-based hit gives one combo point on the target, cleared 5 s later (runner.ts, UpdateReactives U l.13038–13043). Fury and
+    Protection gain it too and cast no Overpower; golden unchanged. A hunter pet's Wolverine Bite (l.12519–12523) is not built.
   - **The Hunter's parry state** (AURA_STATE_HUNTER_PARRY) — not built (a hunter's parry sets nothing).
   - **A stun or root on a creature that acts** (a boss) — still an error; only the inert dummy takes one (and since 17 Dec 2026 the
     Blood Beasts, the controlled creatures and the pets and guardians: see Bot rotations, "Guardians in the rotations").
@@ -800,6 +957,36 @@ SetSelection, AttackAction.cpp l.177–178), which a triggered cast without a ta
   - **Titan's Grip** (17 Dec 2026): the Fury premade holds two Glorenzelg 50070 (Wowhead's Phase 4 BiS list names only two-handers;
     the lowest version, as Fable's Frost DK rule of 6 Dec 2026), the talent's effect 155 adds 49152, whose −10 % damage AzerothCore
     sets in AuraEffect::CalculateAmount (SAE l.528–547) when both hands hold a weapon or shield and one is a two-hander (sheet.ts).
+- **Arms Warrior** (spec key `warrior:melee:arms`, 17 Dec 2026; tests/engine-spec-arms.test.ts; not in the default raid). The
+  premade `PremadeSpecName.1.0 = arms pve`, Battle Stance held (mod-playerbots' ArmsWarriorStrategy.cpp l.100–107; Wowhead's PvE rotation
+  has no stance dance). Gear from Wowhead's Arms Phase 4 BiS list (Babyhoof, updated 2024-01-07, read 17 Dec 2026): the T10 set, Oathbinder
+  50425 (a polearm: Poleaxe Specialization), Lana'thel's Chain, Ashen Band of Vengeance, Frostbrood Sapphire Ring, Deathbringer's Will,
+  Death's Verdict, Fal'inrush; enchants and gems as Fury's (the Arms enchant guide agrees). Built:
+  - Mortal Strike, Rend (spell_warr_rend: the weapon part, +35 % above 75 % health), Overpower (the dodge's combo point; Taste for Blood
+    60503 by ABILITY_IGNORE_AURASTATE: no combo point needed, none taken, S l.5978–5990; Unrelenting Assault's 64849/64850 at a casting
+    player, spell_warr_overpower), Bladestorm (its Whirlwind 50622, ALLOW_ONLY_ABILITY), Sweeping Strikes (spell_warr_sweeping_strikes:
+    12723 with the unmitigated damage at a nearby enemy, 26654 for Execute above 20 %), Sudden Death (spell_warr_extra_proc and
+    spell_warr_weapon_required_proc; 52437 lets Execute go above 20 %, U l.7469–7472, and Execute keeps the talent's 10 rage), the T10 4P's
+    Sudden Death path (70849, 52437, 71069), Juggernaut (spell_warr_charge's 65156; Charge in combat by its ABILITY_IGNORE_AURASTATE of
+    misc 1). Trauma 46857, Wrecking Crew's Enrage 57522, Taste for Blood, Deep Wounds as default procs.
+  - Bot rotation server/rotations/arms-warrior.json (Wowhead's Arms rotation, Babyhoof, read 17 Dec 2026; mod-playerbots for Battle Shout,
+    Bloodrage and Heroic Strike's 60 rage). On the dummy (seed 1, 120 s): about 6,700 damage per second, Overpower 17, Execute by Sudden
+    Death 8, Mortal Strike 12, Slam 18, Bladestorm 2.
+  Missing:
+  - **Hit and expertise** — the BiS list's gear gives 6.215 % melee hit (171 rating and the race's 1 %) against the 8 % cap of a level 83
+    boss, 1.785 % short, and 19 expertise (125 rating and Strength of Arms' 4) against 26 for dodge, 7 short. No item swapped (the
+    brief's rule); the premade misses and is dodged more than a capped Arms Warrior.
+  - **Blood Frenzy** (29859) — its SPELL_AURA_ADD_TARGET_TRIGGER 109 (Spell::PrepareTriggersExecutedOnHit S l.9214–9245,
+    DoTriggersOnSpellHit S l.3378–3409) is not built: 30070 (+4 % physical damage taken) never lands, and nothing reports it (a held 109
+    is skipped, not an error). The same shared gap: Shadow Weaving 15332's 15258 and Predatory Strikes 16975's 69369. Its 138 haste part
+    is the sheet's.
+  - **Not in the kit**: Commanding Shout (MOD_INCREASE_HEALTH_2 not built, as above), Intervene (as above), Hamstring, Piercing Howl,
+    Intimidating Shout, Victory Rush, Disarm (the guide names none for a raid); Bloodthirst, Death Wish and Heroic Fury (Fury talents).
+  - **The rotation** leaves out Recklessness (Berserker Stance only: no stance dance), Sweeping Strikes (the guide's AoE rotation) and
+    Shattering Throw, and the guide's check that Rend outlasts Bladestorm (no condition reads a debuff's time left as at least).
+  - **Left out of the gear**: Shadowmourne (a legendary) and the Ruby Sanctum items (Penumbra Pendant, Sharpened Twilight Scale), as for
+    every premade.
+  - No parity run against the reference server; no browser check; the start page has no spec choice, so a human cannot pick Arms.
 - **Thunder Clap and Demoralizing Shout (and a druid tank's Demoralizing Roar)** — not modelled (`notBuilt` events) —
   providers, raidBuffs.ts — NR S5a4.
 - **Sunder Armor's build-up** — simplified (five stacks from the pull [I]) — raidBuffs.ts — engine-raid-debuffs.test.ts
@@ -840,10 +1027,11 @@ SetSelection, AttackAction.cpp l.177–178), which a triggered cast without a ta
   - **Feral Spirit** (two wolves) — built 17 Dec 2026, on the kit and the bar (see "The full-kits merge", Guardians); in the bot's
     enhancement rotation since the same day (Bot rotations, "Guardians in the rotations").
   - No bot rotation, no parity run, no boss fight played.
-- **A human in a class and role the raid does not hold** (shaman, and later warrior and other specs) — provisional [Fable, 11 Dec 2026]:
+- **A human in a class, role or spec the raid does not hold** (shaman, and later warrior and other specs) — provisional [Fable, 11 Dec 2026]:
   raid.ts standInOf puts the character in the last member of that role (name, role, place kept; class and spec changed; in the lab from
-  labChoices' pool). The start page shows "ersetzt Yegos (Druide)"; the address carries `role=`, and the run's playbook holds the changed
-  raid (recorded, replayed). Not done: a playbook step or `allow` entry bound to the replaced class (a decurse, a misdirect) is not
+  labChoices' pool). A member of the same class and role in another spec does not hold the spec (17 Dec 2026): the last such member plays
+  it in the chosen spec, before any other member of the role (ours [I]: the raid keeps its classes). The start page shows "ersetzt Yegos
+  (Druide)"; the address carries `role=` and `spec=`, and the run's playbook holds the changed raid (recorded, replayed). Not done: a playbook step or `allow` entry bound to the replaced class (a decurse, a misdirect) is not
   remapped or listed per fight; raid buffs follow the new composition (the replaced class's buffs go).
 - **The full shaman kits** (17 Dec 2026; tests/training-full-kits.test.ts; lists: Wowhead's Restoration, Elemental and Enhancement
   abilities guides and mod-playerbots' shaman strategies, cited at specs.ts KITS). New on every shaman bar (clicked, after the keyed row):

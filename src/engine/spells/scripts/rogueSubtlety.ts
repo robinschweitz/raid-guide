@@ -3,15 +3,13 @@
 // hooks.ts. A file of its own beside scripts/rogue.ts (the Combat Rogue's), so that each rogue spec adds its scripts without touching the
 // others'.
 
-import { auraHooks, auraScripts, spellScripts } from "../hooks.ts";
+import { auraScripts, spellScripts } from "../hooks.ts";
 import { casterState } from "../state.ts";
 import { plainValue, POWER, recordOf } from "../data.ts";
 import { castTriggered } from "../cast.ts";
 import { pctOfMaxHealth } from "../heal.ts";
 import { range, unitRng } from "../../rng.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
-import { auraEffectsOf } from "../mods.ts";
-import { removeAuraEntry } from "../../combat.ts";
 import type { Aura, Unit, World } from "../../types.ts";
 
 /** SPELLFAMILY_ROGUE 8; SPELL_ROGUE_GLYPH_OF_PREPARATION 56819 (ROG enum l.35). */
@@ -145,29 +143,6 @@ auraScripts["spell_item_heartpierce"] = {
     },
   },
 };
-
-/** Master of Subtlety's ranks (spell_ranks from 31221), its buff and its end trigger (SAU l.1933–1946). */
-const MOS_RANKS: ReadonlySet<number> = new Set([31221, 31222, 31223]), MOS_BUFF = 31665, MOS_END = 31666;
-
-/**
- * Aura::HandleAuraSpecificMods' SPELLFAMILY_ROGUE case for Stealth (SAU l.1928–1946; a held aura of the rogue family whose flags hold [0]
- * 0x00400000: Stealth 1784, which Vanish casts too), at the apply and at the removal, when the holder has Master of Subtlety's effect 0
- * (GetAuraEffectOfRankedSpell(31221, 0): the talent on the sheet):
- * - apply: RemoveAurasDueToSpell(31666), then CastCustomSpell(holder, 31665, the talent's amount, triggered);
- * - removal: CastSpell(holder, 31666, triggered), whose SCRIPT_EFFECT (SIC l.728–735) gives 31665 its 6 s (cast.ts effectHit).
- * Registered here, not in specificMods.ts, so that the rogue specs' additions stay apart (17 Dec 2026). Overkill's branch (58426, l.1947–1958)
- * is the Assassination Rogue's.
- */
-auraHooks.onSpecificMods((world, _caster, holder, aura, apply, _onReapply, at) => {
-  if (aura.since === undefined) return;
-  const record = recordOf(aura.spell);
-  if (!record || record.family !== 8 || !(record.familyFlags[0]! & 0x00400000)) return;
-  const talent = auraEffectsOf(holder).find((e) => MOS_RANKS.has(e.spell) && e.i === 0);
-  if (!talent) return;
-  if (!apply) { castTriggered(world, holder, holder, MOS_END, at); return; }
-  for (const held of holder.auras.filter((a) => a.spell === MOS_END)) removeAuraEntry(world, holder, held, "default", at);
-  castTriggered(world, holder, holder, MOS_BUFF, at, { amounts: { 0: talent.amount } });
-});
 
 /**
  * 31666 Master of Subtlety (spell_rog_master_of_subtlety, spell_rog_stealth_buff_tracker<31665>, ROG l.825–857): its AfterEffectApply and

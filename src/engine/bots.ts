@@ -18,7 +18,7 @@ import { movePoint, stopMoving } from "./movement.ts";
 import { planMove, waitsForChannel } from "./channelGuard.ts";
 import { interruptCastEffect, interruptModuleCast, isSilenced, moduleCastRefusal, startCast } from "./creature.ts";
 import { CROWD_CONTROL_CASTS } from "./bosses/casts.ts";
-import { AURA_EFFECTS, EFFECT, moduleCastOf, PREVENTION, recordOf, spellInfo } from "./spells/data.ts";
+import { AURA_EFFECTS, EFFECT, moduleCastOf, PREVENTION, recordOf, specTalentsOf, spellInfo } from "./spells/data.ts";
 import { isImmuneToEffect, isImmuneToSpell } from "./spells/immunity.ts";
 import { emit, inWorld, type System } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
@@ -279,6 +279,8 @@ function interrupts(world: World, run: RunState, module: BossModule, b: Unit): v
       if (module.incapacitating.some((spell) => hasAura(bot, spell))) continue;
       const kick = INTERRUPT[bot.cls ?? ""];
       if (!kick) continue;
+      // A talent interrupt the bot's premade lacks (Silencing Shot of a Survival Hunter): it has none.
+      if (kick.talent && !specTalentsOf(specKeyOf(bot)).includes(kick.spell)) continue;
       // A unit on the runner whose kit has its class interrupt casts it through the runner (Mind Freeze 47528: cost, cooldown, range and
       // its INTERRUPT_CAST effect are the spell's, spells/cast.ts); the table's numbers stay for the others (mod-playerbots' interrupt actions).
       if (casterState(bot) && KITS[specKeyOf(bot)]?.includes(kick.spell)) {

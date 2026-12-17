@@ -285,13 +285,82 @@ auraScripts["spell_mage_combustion_proc"] = {
   afterRemove: { 0: (world, holder, _aura, _mode, at) => { for (const a of [...holder.auras]) if (a.spell === COMBUSTION) removeAuraEntry(world, holder, a, "default", at); } },
 };
 
+/** SPELL_MAGE_ARCANE_MISSILES_R1 (MAGE enum l.33). */
+const ARCANE_MISSILES_R1 = 5143;
+/** spell_mage_arcane_missiles' _canProcT10, one per Arcane Missiles aura (a script object per Aura): keyed by the aura entry (mods.ts auraKey). */
+const t10Key = (holder: Unit, aura: Aura): string => `spell_mage_arcane_missiles:${auraKey(holder.id, aura)}`;
 // -5143 Arcane Missiles (spell_mage_arcane_missiles, MAGE l.1451–1478): AfterEffectRemove of effect 1 (PERIODIC_TRIGGER_SPELL, REAL): with the
-// T10 2P bonus 70752 and the script's _canProcT10, the holder casts 70753 at himself. _canProcT10 is set only by AllowT10Proc, which
-// spell_mage_missile_barrage_proc calls when Missile Barrage 44401 is spent (l.1576–1621): not built, and a holder with the talent is refused at
-// that script (runner.ts checkKit). Without it the flag stays false: the hook does nothing.
+// T10 2P bonus 70752 and the script's _canProcT10, the holder casts 70753 at himself, triggered, with the aura effect (l.1460–1464).
+// _canProcT10 is set only by AllowT10Proc, which spell_mage_missile_barrage_proc calls when Missile Barrage 44401 is spent (below).
 auraScripts["spell_mage_arcane_missiles"] = {
   casts: SCRIPT_CASTS.spell_mage_arcane_missiles,
-  afterRemove: { 1: () => undefined },
+  afterRemove: {
+    1: (world, holder, aura, _mode, at) => {
+      const state = scriptState(holder), key = t10Key(holder, aura), canProc = state[key] === 1;
+      delete state[key];
+      if (holds(holder, T10_2P) && canProc) castTriggered(world, holder, holder, T10_2P_EFFECT, at, { triggeredBy: aura.spell, byAura: { holder, held: aura, effect: 1 } });
+    },
+  },
+};
+
+/** SPELL_MAGE_ARCANE_POTENCY_RANK_1 / _RANK_2 and the icons MAGE_ICON_CLEARCASTING, MAGE_ICON_PRESENCE_OF_MIND (MAGE enums l.61–62, l.80–81). */
+const ARCANE_POTENCY_R1 = 57529, ARCANE_POTENCY_R2 = 57531, ICON_CLEARCASTING = 212, ICON_PRESENCE_OF_MIND = 139;
+// -31571 Arcane Potency (spell_mage_arcane_potency, MAGE l.1009–1046; the Arcane Mage, 17 Dec 2026). Its spell_proc row (-31571): FINISH phase
+// of DONE_SPELL_MAGIC_DMG_CLASS_POS (procFlags 0x4000), family mask [0, 0x22] (Clearcasting 12536's and Presence of Mind 12043's flags), with
+// PROC_ATTR_TRIGGERED_CAN_PROC: the triggered Clearcasting's own cast and the Presence of Mind cast.
+auraScripts["spell_mage_arcane_potency"] = {
+  casts: SCRIPT_CASTS.spell_mage_arcane_potency,
+  // CheckProc (l.1023–1033): a spell info whose SpellIconID is Clearcasting's 212 or Presence of Mind's 139.
+  checkProc: (c) => c.ev.spell !== null && (c.ev.spell.icon === ICON_CLEARCASTING || c.ev.spell.icon === ICON_PRESENCE_OF_MIND),
+  effectProc: {
+    0: (c) => {
+      // HandleProc (l.1035–1040): PreventDefaultAction; rank 1 casts 57529, any other rank 57531, at the holder, triggered, with the aura effect.
+      const id = (rankOf(c.spell) || 1) === 1 ? ARCANE_POTENCY_R1 : ARCANE_POTENCY_R2;
+      castTriggered(c.world, c.holder, c.holder, id, c.ev.at, { triggeredBy: c.spell, byAura: { holder: c.holder, held: c.held, effect: 0 } });
+      return "prevent";
+    },
+  },
+};
+
+/** Arcane Blast's SpellFamilyFlags[0] (MAGE l.1384–1385). */
+const ARCANE_BLAST_FLAG = 0x20000000;
+// -44404 Missile Barrage (spell_mage_missile_barrage, MAGE l.1372–1395; the Arcane Mage, 17 Dec 2026): DoCheckProc on the talent's spell_proc
+// row (-44404: HIT phase of a damage, the family mask of Arcane Blast, Fireball, Frostbolt, Arcane Barrage and Frostfire Bolt; the DBC's
+// procFlags DONE_SPELL_MAGIC_DMG_CLASS_NEG and its 40 % chance at rank 5, rolled before the check, U l.10287–10302): Arcane Blast always,
+// any other spell roll_chance_i(50) (one more draw from the holder's stream), so 20 % in all.
+auraScripts["spell_mage_missile_barrage"] = {
+  casts: SCRIPT_CASTS.spell_mage_missile_barrage,
+  checkProc: (c) => {
+    const spell = c.ev.spell;
+    if (!spell) return false;
+    if (spell.familyFlags[0] & ARCANE_BLAST_FLAG) return true;
+    return rollChance(unitRng(c.world, c.holder), 50);
+  },
+};
+
+// 44401 Missile Barrage, the buff (spell_mage_missile_barrage_proc, MAGE l.1575–1621; the Arcane Mage, 17 Dec 2026). Its spell_proc row (44401):
+// FINISH phase of DONE_SPELL_MAGIC_DMG_CLASS_NEG or DONE_SPELL_NONE_DMG_CLASS_NEG (0x11000), REQ_SPELLMOD, one charge: the Arcane Missiles that
+// took its mods (cost −100 %, duration −2.5 s, tick period −0.5 s) spends it.
+auraScripts["spell_mage_missile_barrage_proc"] = {
+  casts: SCRIPT_CASTS.spell_mage_missile_barrage_proc,
+  checkProc: (c) => {
+    // CheckProc (l.1586–1600): not when the actor is the action target ("Prevent double proc for Arcane Missiles"); the T8 4P bonus keeps the
+    // buff at its chance (not built: no premade wears T8).
+    if (c.ev.target === c.ev.actor) return false;
+    if (holds(c.ev.actor, T8_4P)) throw new Error("the T8 4P bonus 64869 on Missile Barrage (MAGE l.1594–1597) is not built: no premade wears it");
+    return true;
+  },
+  afterRemove: {
+    // OnRemove, AfterEffectRemove of effect 0 (ADD_FLAT_MODIFIER, REAL; l.1602–1614): with the T10 2P bonus, the holder's Arcane Missiles aura
+    // (GetAuraOfRankedSpell(5143): any rank, any caster; the channel is on the mage himself) has AllowT10Proc called on its script.
+    0: (_world, holder) => {
+      if (!holds(holder, T10_2P)) return;
+      const chain = chainOf(ARCANE_MISSILES_R1);
+      if (!chain.length) throw new Error(`Arcane Missiles' rank chain (${ARCANE_MISSILES_R1}) is not in characters.json (node tools/character-data.ts)`);
+      const missiles = holder.auras.find((a) => chain.includes(a.spell));
+      if (missiles) scriptState(holder)[t10Key(holder, missiles)] = 1;
+    },
+  },
 };
 
 /**
