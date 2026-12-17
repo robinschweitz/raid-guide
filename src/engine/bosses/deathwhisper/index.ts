@@ -106,16 +106,19 @@ export const deathwhisper: BossModule = {
   // creature_template entries and creature_template_model displays; a fallen cultist (feigning death
   // after Dark Martyrdom, UNIT_FLAG_NOT_SELECTABLE) is not fought.
   // Factions: creature_template.faction, acore_world read 7 Dec 2026 (spells/friendly.ts isEnemyOf): 21 (Scourge), the Shade 974.
+  // `controlled`: every cultist's AI asks its control state (script.ts cultistsAI; the crowd control on the cultists, 17 Dec 2026); a fallen
+  // one (the same npc_cult_fanatic or npc_cult_adherent, feigning death) is not selectable, and its controls go as it falls (its debuffs
+  // cleared, l.762, l.883: their removal is spells/creatureControl.ts's).
   units: {
     boss: { entry: 36855, display: 30893, attackable: true, staysDead: true, faction: 21 },
-    fanatic: { entry: 37890, display: 30967, attackable: true, staysDead: false, faction: 21 },
-    deformedFanatic: { entry: 38135, display: 22124, attackable: true, staysDead: false, faction: 21 },
-    reanimatedFanatic: { entry: 38009, display: 30968, attackable: true, staysDead: false, faction: 21 },
-    adherent: { entry: 37949, display: 30965, attackable: true, staysDead: false, faction: 21 },
-    empoweredAdherent: { entry: 38136, display: 30965, attackable: true, staysDead: false, faction: 21 },
-    reanimatedAdherent: { entry: 38010, display: 30966, attackable: true, staysDead: false, faction: 21 },
-    fallenFanatic: { entry: 37890, display: 30967, attackable: false, staysDead: false, faction: 21 },
-    fallenAdherent: { entry: 37949, display: 30965, attackable: false, staysDead: false, faction: 21 },
+    fanatic: { entry: 37890, display: 30967, attackable: true, staysDead: false, faction: 21, controlled: true },
+    deformedFanatic: { entry: 38135, display: 22124, attackable: true, staysDead: false, faction: 21, controlled: true },
+    reanimatedFanatic: { entry: 38009, display: 30968, attackable: true, staysDead: false, faction: 21, controlled: true },
+    adherent: { entry: 37949, display: 30965, attackable: true, staysDead: false, faction: 21, controlled: true },
+    empoweredAdherent: { entry: 38136, display: 30965, attackable: true, staysDead: false, faction: 21, controlled: true },
+    reanimatedAdherent: { entry: 38010, display: 30966, attackable: true, staysDead: false, faction: 21, controlled: true },
+    fallenFanatic: { entry: 37890, display: 30967, attackable: false, staysDead: false, faction: 21, controlled: true },
+    fallenAdherent: { entry: 37949, display: 30965, attackable: false, staysDead: false, faction: 21, controlled: true },
     // npc_vengeful_shade 38222: unit_flags 0x2000002 (not attackable, not selectable).
     shade: { entry: 38222, display: 31553, attackable: false, staysDead: false, faction: 974 },
   },

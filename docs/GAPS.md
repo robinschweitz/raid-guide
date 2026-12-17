@@ -119,7 +119,8 @@ Frostbolt, Arcane Missiles (spell_mage_arcane_missiles: no T10 2P without Missil
 - **Blink 1953** — not built: SPELL_EFFECT_LEAP 29 at TARGET_DEST_CASTER_FRONT_LEAP 55 (the collision-checked destination).
 - **Spellsteal 30449** — not built: SPELL_EFFECT_STEAL_BENEFICIAL_BUFF 126.
 - **Polymorph 12826** — on the bar since the crowd control stage (17 Dec 2026): on a charmed player built (the confused walk, the fast
-  regeneration); on a creature with an AI not built (see "The crowd control stage").
+  regeneration); on Deathwhisper's cultists built (the confused walk, the 2 s regeneration block, the kept victim: "The crowd control on the
+  cultists"); on another creature with an AI not built.
 - **Invisibility 66** — not built: its threat drop 35009 (SPELL_EFFECT 125 at the caster's area) and the expiry's 32612 (SpellAuras.cpp
   l.1697–1701: MOD_INVISIBILITY, CombatStop).
 - **Mana Shield 43020** — not built: MANA_SHIELD 97 (CalcAbsorbResist U l.2490–2545: the mana per point by EffectValueMultiplier, not exported).
@@ -963,8 +964,8 @@ to the logs.
 - **Scripts' own state never pruned when its aura goes** — simplified — scripts scriptState — RT S1b.
 - **Area targets, dispel picks and ties by unit id or raid order, not the grid's** — simplified [I] — cast.ts
   effectTargets, friendly.ts — RT S1b, S3a, S7a2.
-- **Immunities from auras and scripts (ApplySpellImmune: the cultists in Dark Martyrdom)** — not modelled (errors) —
-  spells/immunity.ts — RT S2a3.
+- **Immunities from auras and scripts** — not modelled (errors) — spells/immunity.ts — RT S2a3. The cultists' mechanic immunity in Dark
+  Martyrdom (ApplyMechanicImmune) is built since 17 Dec 2026 (Unit.scriptMechanicImmune).
 - **Partial immunity masks; interrupts of a player's cast or a module channel** — not modelled (errors) — RT S2a3.
 - **A creature's cast through the runner** — not modelled — RT S3a.
 - **Bouncing chains and chain heals** — not modelled (only a melee chain) — cast.ts — RT S2a2.
@@ -1272,7 +1273,8 @@ to the logs.
 - **Saurfang's beasts' Resistant Skin (−95 % area damage)** — not modelled [I] (the bots deal none) — bosses/saurfang/
   script.ts l.59.
 - **Heroic Deathwhisper's taunt immunity from spawn (row −287)** — not checked against Rising Gods — RT S2c1 [Fable].
-- **The modules' instant casts other than the Frostbolt Volley and the school lock** — not modelled — creature.ts — RT S2a3.
+- **The modules' instant casts other than the Frostbolt Volley's and the cultists' (Necrotic Strike, Shadow Cleave, Vampiric Might, Frost
+  Fever, Shroud of the Occult: CheckCasterAuras since 17 Dec 2026)** — not modelled — creature.ts moduleCastRefusal — RT S2a3.
 - **Marrowgar's spike selector leaves out GetVictim (l.551)** — not checked (10H storm 7 impales Ocnan) — NR "Engine
   fixes after S2".
 - **Boss spells reading player resistances** — not modelled (a separate declared golden step) — spec charmed runners [Q6].
@@ -1465,7 +1467,7 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     pet.ts controlledOf (OwnerAttacked reaches no totem: AC's totems have their own AI).
   - **Bot rotations** — no rotation casts a guardian (shadow-priest.json, disc-priest.json, balance-druid.json unchanged).
 - The Mana Gem's charges; Explosive and Frost Trap; the pets' command bars; Fear, Hex and Polymorph on
-  creatures with an AI — not built (the crowd control stage below).
+  creatures with an AI other than Deathwhisper's cultists — not built (the crowd control stage below).
 - **Horn of Winter in the default raid has one source** (the runner Frost DK); the takeover test runs in a raid of two Blood DK tanks.
 - **The Warbringer client-side shapeshift skip** uses the server's affect test as a stand-in; the client's own (0x7283a0) is untraced.
 - **Saurfang 10H** still wipes to his melee on the tanks; rising-gods 10N wipes in seeds 1, 3, 4 — causes measured (17 Dec 2026, see
@@ -1490,13 +1492,53 @@ Who takes what (creature_immunities, tests/engine-crowd-control.test.ts): the Cu
 sleep, shackle, turn, root and disoriented, not to fear, polymorph, knockout, stun or freeze; their risen forms (undead) also to fear and
 polymorph; Saurfang's Blood Beast takes only stun, root and knockout; the bosses take none; the dummy (mechanical) all but grip.
 
-- **A control on a creature with an AI** (the cultists' fear, polymorph, hex, stun, freeze; a fear, confuse or sleep on a Blood Beast,
-  which is immune to them anyway) — not built: auras.ts throws for a fear, confuse, pacify-silence (Hex) or stun on a boss module's kind
-  other than the Blood Beast's (stun, root). The cultists' script (bosses/deathwhisper/script.ts executeCultist) fires its spells without asking the unit's
-  control state, where AzerothCore's CastSpell(…, false) fails in CheckCast while stunned, feared or confused (boss_lady_deathwhisper.cpp
-  l.721–860); the script owner has to add the check before these controls can land there. A creature's confused and fleeing moves
-  (ConfusedMovementGenerator<Creature>, FleeingMovementGenerator<Creature>) and a creature's polymorph regeneration (Creature::Update
-  CR l.913–915, RegenerateHealth CR l.1056–1085) are not built with them.
+- **A control on a creature with an AI other than the cultists** (a fear, confuse or sleep on a Blood Beast, which is immune to them anyway;
+  any control on another module's kind) — not built: auras.ts throws for a fear, confuse, pacify-silence (Hex) or stun on a module kind
+  without UnitDef.controlled, other than the Blood Beast's stun and root and the inert dummy. Built for Deathwhisper's cultists: below.
+
+### The crowd control on the cultists (17 Dec 2026)
+
+A player's Fear, Polymorph, Hex, Hammer of Justice, Repentance, Blind, Cheap Shot and the other controls land on every cultist kind
+(UnitDef.controlled in bosses/deathwhisper/index.ts); their creature_immunities still decide which mechanics land (immunity.ts). Built:
+- **CheckCast's caster auras for a module cast** (creature.ts moduleCastRefusal, Spell::CheckCasterAuras S l.7138–7226 called from
+  CheckCast l.6269–6273): stunned → SPELL_FAILED_STUNNED unless SPELL_ATTR5_ALLOW_WHILE_STUNNED and every stun's mechanic is stun, freeze
+  or horror (l.7185–7212); confused, fleeing unless their ATTR5 bits; silenced with PreventionType SILENCE, pacified with PACIFY; the school
+  lock as before; SPELL_ATTR6_NOT_AN_ATTACK skips. startCast asks it (a cultist's Deathchill Bolt and Blast, Curse of Torpor, Dark
+  Martyrdom, Dark Transformation, Dark Empowerment) and so do the cultists' instants (Necrotic Strike, Shadow Cleave, Vampiric Might, Frost
+  Fever, Shroud of the Occult: bosses/casts.ts MODULE_INSTANTS with AttributesEx to AttributesEx7 now exported, tools/character-data.ts);
+  a refused cast does nothing and its event repeats (UpdateAI's events.Repeat after CastSpell, boss_lady_deathwhisper.cpp l.736–745,
+  l.849–866). The bots' crowd control choice asks it too (bots.ts, PB PlayerbotAI.cpp l.3534).
+- **SetControlled on a cultist** (spells/creatureControl.ts, U l.13983–14290): a stun stops it and ends its cast under way (SetStunned,
+  CastStop l.14102–14120); a root stops it; a confuse (not under a stun) starts the confused walk (MoveConfused in the controlled slot,
+  movement.ts startConfused) and a fear (not under a stun or confuse) the flight from its caster (MoveFleeing, startFleeing), both ending
+  its cast; a removal re-applies what is still held (l.14068–14096). The chase does not override the controlled move (creature.ts melee);
+  a cast pauses the controlled move without ending it (movement.ts, IsMovementPreventedByCasting U l.4118–4140); a stunned or rooted unit
+  of any kind does not move (movement.ts moveAll).
+- **The swings**: DoMeleeAttackIfReady loses a swing that comes due while the unit is pacified or controlled (AttackerStateUpdate returns,
+  U l.2767–2779; resetAttackTimer regardless, UnitAI.cpp l.41–62); the Blood Beasts' stunned swings now go the same way (before, the swing
+  waited for the stun's end, which AzerothCore does not do).
+- **Hex ends a cast of PreventionType SILENCE under way** (HandleAuraModPacifyAndSilence → HandleAuraModSilence, SAE l.3174–3185,
+  l.3217–3231: auras.ts silenceApplied for aura 60 too).
+- **A polymorphed cultist keeps its victim** (Unit::Attack refuses a polymorphed creature, U l.7133–7137); with none left, UpdateVictim is
+  false and its events wait (CreatureAI.cpp l.350–381, UpdateAI l.725–728).
+- **A polymorphed cultist's regeneration** (script.ts regenerate: Creature::Update CR l.907–935 every 2000 ms from its summon,
+  RegenerateHealth CR l.1052–1083: maxHealth / 3; RegenHealth 1 for every cultist entry, acore_world read 17 Dec 2026).
+- **Dark Martyrdom's mechanic immunity** (ApplyMechanicImmune l.226–239 at the 70897 hit l.700–710, removed at the martyrdom's hit
+  l.711–717: Unit.scriptMechanicImmune read by immunity.ts where U l.9845–9853 and l.9926–9934 read m_spellImmune); a stunned cultist's
+  martyrdom fails (SPELL_FAILED_STUNNED) and it stays passive and immune, as in AzerothCore; a feared or confused one's MovementExpired
+  clears the flag and the martyrdom is cast.
+Tests: tests/engine-cultist-control.test.ts (Fear, Polymorph and its regeneration, Hammer of Justice, Hex, the adherent's interrupted
+Deathchill Bolt, the risen forms' and the martyrdom's immunities), tests/engine-dk-s2a3-data.test.ts (the instants' fields).
+Not built or not checked:
+- **A creature's polymorph regeneration with MOD_REGEN or MOD_HEALTH_REGEN_PERCENT** (CR l.1075–1080) — throws (script.ts regenerate).
+- **A control under which the revive event's Determination is cast** — throws (a fallen cultist holds none: its debuffs cleared l.762,
+  l.883; Determination's PreventionType is not exported).
+- **SetTarget under a control** (UNIT_FIELD_TARGET, U l.14103, l.14229, l.14264) — not modelled [I], as for a player.
+- **ThreatManager::EvaluateSuppressed for a controlled cultist** (SAE l.3642–3644, l.3665–3667) — does nothing here: the cultists hold no
+  threat list anyone reads for suppression (recorded in spells/creatureControl.ts).
+- **The confused walk's line-of-sight and water tests** on a creature (CMG l.54–75) — as for a player, not built.
+- **A player's cast pause under his own controlled move** — the player's movement is his input's; unchanged.
+- **Not seen in the browser**: a human player's controls on the cultists; the golden and reference runs were not rerun (the task's limits).
 - **Sap** — lands only out of combat (SPELL_ATTR1_ONLY_PEACEFUL_TARGETS; the engine's combat is the world's, runes.ts inCombatAt) on a
   humanoid, beast, demon or dragonkin: no trained target qualifies (the dummy is mechanical, the cultists are immune to MECHANIC_SAPPED and
   spawn in the fight). Tested with the dummy given a humanoid type.

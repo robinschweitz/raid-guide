@@ -12,8 +12,8 @@
 // IMMUNITY_SCHOOL, misc)), read below as the server reads it. Not built:
 // - immunities from other auras (SPELL_AURA_*_IMMUNITY on a creature: an error; on a player, DAMAGE_IMMUNITY where the damage checks
 //   read it: an error; the ID, dispel, mechanic, effect and state immunities, Icebound Fortitude's stun immunity among them: the runner's
-//   open point) and from scripts (ApplySpellImmune in a boss script: Deathwhisper's cultists during Dark Martyrdom,
-//   boss_lady_deathwhisper.cpp l.226–238, l.704, l.817; her phase-two taunt immunity l.326–327, the module's tauntImmune);
+//   open point) and from scripts other than a mechanic immunity (Unit.scriptMechanicImmune, built for Deathwhisper's cultists during Dark
+//   Martyrdom, boss_lady_deathwhisper.cpp l.226–239, l.704, l.715; her phase-two taunt immunity l.326–327 is the module's tauntImmune);
 // - a template school immunity (HasSchoolImmunityForMask), ImmuneAoE and ImmuneChain (none of the modules' entries has one: an error);
 // - SPELL_ATTR0_CU_BYPASS_MECHANIC_IMMUNITY (spell_custom_attr: 37546 and 38510 only, read 24 Nov 2026; neither is exported).
 
@@ -193,13 +193,22 @@ export function isImmuneToSchoolMask(world: World, unit: Unit, mask: number): bo
 
 const holdsMechanic = (t: CreatureImmunity, mechanic: number | undefined): boolean => mechanic !== undefined && mechanic > 0 && Math.floor(t.mechanic / 2 ** mechanic) % 2 === 1;
 
-/** Creature::IsImmunedToSpellEffect (CR l.2338–2350, U l.9898–9954) of the template for effect `e`. */
-function immuneEffect(t: CreatureImmunity, spell: SpellInfo, e: EffectData): boolean {
+/**
+ * A script's mechanic immunity (Unit::scriptMechanicImmune: ApplySpellImmune(0, IMMUNITY_MECHANIC, …), U l.10246–10275) holds `mechanic`: an
+ * entry of m_spellImmune[IMMUNITY_MECHANIC] beside the template's, read where Unit::IsImmunedToSpell (U l.9845–9853) and
+ * Unit::IsImmunedToSpellEffect (U l.9926–9934) read that list (not by Creature::HasMechanicTemplateImmunity, CR l.2258–2268).
+ */
+const scriptHolds = (unit: Unit, mechanic: number | undefined): boolean =>
+  mechanic !== undefined && mechanic > 0 && unit.scriptMechanicImmune !== undefined && Math.floor(unit.scriptMechanicImmune / 2 ** mechanic) % 2 === 1;
+
+/** Creature::IsImmunedToSpellEffect (CR l.2338–2350, U l.9898–9954) of the template and the unit's script immunities for effect `e`. */
+function immuneEffect(unit: Unit, t: CreatureImmunity, spell: SpellInfo, e: EffectData): boolean {
   if (holdsMechanic(t, e.mechanic)) return true;
   if (t.type === MECHANICAL && e.effect === EFFECT.HEAL) return true;
   if (hasAttr(spell, OWNER_POWER_SCALING) || hasAttr(spell, NO_IMMUNITIES)) return false;
   if (t.effects.includes(e.effect)) return true;
-  // The mechanic again through m_spellImmune (U l.9926–9934): the template's, already asked above.
+  // The mechanic again through m_spellImmune (U l.9926–9934): the template's, already asked above; a script's here.
+  if (scriptHolds(unit, e.mechanic)) return true;
   if (!hasAttr(spell, ALWAYS_HIT) && e.aura && t.auras.includes(e.aura)) return true;
   return false;
 }
@@ -207,7 +216,7 @@ function immuneEffect(t: CreatureImmunity, spell: SpellInfo, e: EffectData): boo
 /** Whether the unit is immune to effect `e` of the spell (an effect AddUnitTarget drops from the target's mask, S l.2414–2416). */
 export function isImmuneToEffect(world: World, unit: Unit, spell: SpellInfo, e: EffectData): boolean {
   const t = templateOf(world, unit);
-  return t !== null && immuneEffect(t, spell, e);
+  return t !== null && immuneEffect(unit, t, spell, e);
 }
 
 /**
@@ -223,11 +232,13 @@ export function isImmuneToSpell(world: World, unit: Unit, spell: SpellInfo, cast
   // HasSchoolImmunityForMask with the spell's school mask (l.9876–9880). SpellHitResult's caster is the casting unit (U l.9893).
   if (!t) return unit.kind === "player" && !hasAttr(spell, NO_IMMUNITIES) && !hasAttr(spell, NO_SCHOOL_IMMUNITIES) && hasSchoolImmunityForMask(world, unit, spell.school, caster, spell);
   if (holdsMechanic(t, spell.mechanic)) return true;
-  if (spell.effects.every((e) => immuneEffect(t, spell, e))) return true;
+  if (spell.effects.every((e) => immuneEffect(unit, t, spell, e))) return true;
   if (hasAttr(spell, NO_IMMUNITIES)) return false;
   if (spell.dispel && Math.floor(t.dispel / 2 ** spell.dispel) % 2 === 1) return true;
+  // Unit::IsImmunedToSpell's m_spellImmune[IMMUNITY_MECHANIC] for the spell's Mechanic (U l.9845–9853): a script's (the template's above).
+  if (scriptHolds(unit, spell.mechanic)) return true;
   // One immune effect makes a SPELL_AURA_TRANSFORM spell immune (U l.9861–9862), any spell with SPELL_ATTR4_NO_PARTIAL_IMMUNITY (U l.938–939).
-  const partly = spell.effects.some((e) => immuneEffect(t, spell, e));
+  const partly = spell.effects.some((e) => immuneEffect(unit, t, spell, e));
   return partly && (hasAttr(spell, NO_PARTIAL_IMMUNITY) || spell.effects.some((e) => e.aura === TRANSFORM));
 }
 

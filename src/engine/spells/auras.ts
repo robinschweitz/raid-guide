@@ -172,6 +172,8 @@ function periodicSpeed(caster: Unit, spell: SpellInfo, effects: readonly AuraEff
 export const BREAKABLE_CC: ReadonlySet<number> = new Set([5, 7, 12, 26, 56]);
 /** SPELL_AURA_MOD_SILENCE, SPELL_AURA_FEIGN_DEATH, SPELL_AURA_MOD_DISARM (SAD l.90, l.129, l.130). */
 const MOD_SILENCE = 27, FEIGN_DEATH = 66, MOD_DISARM = 67;
+/** SPELL_AURA_MOD_PACIFY_SILENCE (SAD l.123). */
+const MOD_PACIFY_SILENCE = 60;
 /** SPELL_AURA_PERIODIC_MANA_LEECH 64 (SAD l.127): Viper Sting 3034 (S8a2 Task 15), cast.ts tick. */
 export const PERIODIC_MANA_LEECH = 64;
 /** SPELL_AURA_PERIODIC_LEECH 53 (SAD l.116): Devouring Plague 48300 (the Shadow Priest, 11 Dec 2026), cast.ts leechTick. */
@@ -188,35 +190,47 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   const auraBits = spell.effects.reduce((m, e) => (AURA_EFFECTS.has(e.effect) ? m | (1 << e.i) : m), 0);
   const effectMask = opts.mask !== undefined && (opts.mask & auraBits) !== auraBits ? opts.mask & auraBits : undefined;
   if (effectMask === 0) throw new Error(`spell ${spell.id}: an aura on ${target.name} with none of its effects in the mask`);
-  // A stun that lands (MOD_STUN 12: Holy Wrath's at a unit not immune to it; S6a Task 7): a stunned creature's AI, swings and casts are not
-  // built; a player's are (cast.ts stunOrRootHeld; charmed runners Task 11). A root (MOD_ROOT 26) the same.
+  // The controls that land on a module creature with an AI (17 Dec 2026, the crowd control on the cultists). A creature whose AI asks its
+  // control state (UnitDef.controlled: Deathwhisper's cultists, every form) takes a stun, root, fear, confuse and pacify-silence: its casts go
+  // through CheckCast's caster auras (creature.ts moduleCastRefusal, S l.7138–7226: npc_cult_fanatic and npc_cult_adherent cast with
+  // CastSpell(…, false), boss_lady_deathwhisper.cpp l.736–744, l.849–865), its swings stop while it is pacified or under UNIT_STATE_LOST_CONTROL
+  // (creature.ts melee, U l.2767–2779), SetControlled roots, stops, moves it fleeing or confused and ends its cast (spells/creatureControl.ts,
+  // U l.13983–14290; movement.ts); its creature_immunities say which mechanics land (immunity.ts; the risen forms resist fear and polymorph).
+  const controlled = target.kind !== "player" && target.kind !== "pet" && unitDef(world, target)?.controlled === true;
+  // A stun that lands (MOD_STUN 12: Holy Wrath's at a unit not immune to it; S6a Task 7): a player's AI, swings and casts are built (cast.ts
+  // stunOrRootHeld; charmed runners Task 11). A root (MOD_ROOT 26) the same.
   // An inert module creature (UnitDef.inert: the dummy) takes it: it has no AI to stop (the warriors' Concussion Blow, 11 Dec 2026).
   // Saurfang's Blood Beasts take it (17 Dec 2026, the Protection Warrior's Shockwave; their creature_immunities −205 lack MECHANIC_STUN
   // and MECHANIC_ROOT): their AI only chases and swings, and both stop (creature.ts melee, movement.ts moveAll; Unit::SetStunned
-  // U l.14102–14120: rooted, CastStop with nothing to stop). Another creature's AI (its casts, CheckCast's SPELL_FAILED_STUNNED) is not built.
-  if (target.kind !== "player" && target.kind !== "beast" && !(target.kind !== "pet" && unitDef(world, target)?.inert)
+  // U l.14102–14120: rooted, CastStop with nothing to stop). A controlled creature (above). Another creature's AI (its casts, CheckCast's
+  // SPELL_FAILED_STUNNED) is not built.
+  if (target.kind !== "player" && target.kind !== "beast" && !controlled && !(target.kind !== "pet" && unitDef(world, target)?.inert)
     && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && (e.aura === AURA.MOD_STUN || e.aura === AURA.MOD_ROOT)))
     throw new Error(`spell ${spell.id}: a stun or root on ${target.name} (a ${target.kind}: MOD_STUN or MOD_ROOT, UNIT_STATE_STUNNED or _ROOT) is not built`);
   // A fear that lands on a module creature (MOD_FEAR 7: HandleModFear SAE l.3647–3655 → SetControlled(UNIT_STATE_FLEEING), Unit::SetFeared
-  // U l.14227): not built, an error (17 Dec 2026, Psychic Scream 10890 on the priests' bars; the bosses are immune to MECHANIC_FEAR, their
-  // creature_immunities, so the effect leaves them before here). A player's is cast.ts fearHeld; a pet's (a charmed priest's scream at a
-  // hunter's wolf) stays held without the fleeing, as before (docs/GAPS.md).
-  if (target.kind !== "player" && target.kind !== "pet" && !unitDef(world, target)?.inert
+  // U l.14227): a controlled creature's is spells/creatureControl.ts (FleeingMovementGenerator<Creature>); another creature's is not built, an
+  // error (17 Dec 2026, Psychic Scream 10890 on the priests' bars; the bosses are immune to MECHANIC_FEAR, their creature_immunities, so the
+  // effect leaves them before here). A player's is cast.ts fearHeld; a pet's (a charmed priest's scream at a hunter's wolf) stays held without
+  // the fleeing, as before (docs/GAPS.md).
+  if (target.kind !== "player" && target.kind !== "pet" && !controlled && !unitDef(world, target)?.inert
     && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_FEAR))
     throw new Error(`spell ${spell.id}: a fear on ${target.name} (a ${target.kind}: MOD_FEAR, UNIT_STATE_FLEEING) is not built`);
   // A confuse that lands (MOD_CONFUSE 5: Blind 2094, the Combat Rogue 17 Dec 2026; Polymorph 12826): HandleModConfuse (SAE l.3635 on) →
   // SetControlled(true, UNIT_STATE_CONFUSED) stops the swings and casts (mods.ts isControlled) and moves the unit at random
-  // (ConfusedMovementGenerator): a player's (a charmed one) is cast.ts confuseHeld with movement.ts's confused move; an inert module creature
-  // (the dummy, no AI to stop or move) takes it; a creature with an AI or a pet is an error (its scripted actions do not ask the state:
-  // docs/GAPS.md). The trained bosses are immune to MECHANIC_DISORIENTED and MECHANIC_POLYMORPH, the cultists to MECHANIC_DISORIENTED, the
-  // Blood Beasts to both (creature_immunities, immunity.ts: the hit is SPELL_MISS_IMMUNE).
-  if (target.kind !== "player" && !(target.kind !== "pet" && unitDef(world, target)?.inert)
+  // (ConfusedMovementGenerator): a player's (a charmed one) is cast.ts confuseHeld with movement.ts's confused move; a controlled creature's
+  // spells/creatureControl.ts; an inert module creature (the dummy, no AI to stop or move) takes it; another creature with an AI or a pet is an
+  // error (its scripted actions do not ask the state: docs/GAPS.md). The trained bosses are immune to MECHANIC_DISORIENTED and
+  // MECHANIC_POLYMORPH, the cultists to MECHANIC_DISORIENTED (their risen forms to MECHANIC_POLYMORPH too), the Blood Beasts to both
+  // (creature_immunities, immunity.ts: the hit is SPELL_MISS_IMMUNE).
+  if (target.kind !== "player" && !controlled && !(target.kind !== "pet" && unitDef(world, target)?.inert)
     && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_CONFUSE))
     throw new Error(`spell ${spell.id}: a confuse on ${target.name} (a ${target.kind}: MOD_CONFUSE, UNIT_STATE_CONFUSED and its random movement) is not built`);
   // A pacify-silence on a creature with an AI or a pet (MOD_PACIFY_SILENCE 60: Hex 51514, the crowd control stage 17 Dec 2026): UNIT_FLAG_PACIFIED
-  // and _SILENCED stop its swings and casts (HandleAuraModPacifyAndSilence SAE l.3217–3237), which the boss modules' scripted events do not ask
-  // (docs/GAPS.md "The crowd control stage"): an error. A player's is read by castable.ts and creature.ts; the inert dummy has nothing to stop.
-  if (target.kind !== "player" && !(target.kind !== "pet" && unitDef(world, target)?.inert)
+  // and _SILENCED stop its swings and casts (HandleAuraModPacifyAndSilence SAE l.3217–3237): a controlled creature's AI asks them (creature.ts
+  // melee and moduleCastRefusal; its cast of PreventionType SILENCE under way ends, silenceApplied below); the other boss modules' scripted
+  // events do not ask them (docs/GAPS.md "The crowd control stage"): an error. A player's is read by castable.ts and creature.ts; the inert
+  // dummy has nothing to stop.
+  if (target.kind !== "player" && !controlled && !(target.kind !== "pet" && unitDef(world, target)?.inert)
     && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === 60))
     throw new Error(`spell ${spell.id}: a pacify-silence on ${target.name} (a ${target.kind}: MOD_PACIFY_SILENCE, its scripted actions unchecked) is not built`);
   // SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC: the duration (S l.3307–3309) and each amplitude (SAE l.645–653) times
@@ -292,8 +306,9 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
       // HandleAuraDummy's apply (SAE l.5192–5420; auraDummy.ts: Kill Command's 34026, S8a2 Task 9).
       if (AURA_EFFECTS.has(e.effect) && e.aura === AURA.DUMMY) auraHooks.dummyApplied(world, caster, target, held, e.i, at);
       // HandleAuraModSilence's apply (SAE l.3174–3185; S8a2 Task 12: Silencing Shot's 34490, Shield of the Templar's 63529): a module's cast of
-      // PreventionType SILENCE under way ends; creature.ts startCast refuses one while the silence is held.
-      if (AURA_EFFECTS.has(e.effect) && e.aura === MOD_SILENCE) silenceApplied(world, target, caster, at);
+      // PreventionType SILENCE under way ends; creature.ts startCast refuses one while the silence is held. HandleAuraModPacifyAndSilence's
+      // apply runs it too (SAE l.3217–3231: Hex 51514 on a cultist ends its Deathchill Bolt; the crowd control on the cultists, 17 Dec 2026).
+      if (AURA_EFFECTS.has(e.effect) && (e.aura === MOD_SILENCE || e.aura === MOD_PACIFY_SILENCE)) silenceApplied(world, target, caster, at);
       // HandleAuraModTotalThreat's apply (SAE l.3588–3602; Fade 586, the Shadow Priest, 11 Dec 2026): a living player holder's living caster
       // updates its references (combat.ts updateMyTempModifiers).
       if (AURA_EFFECTS.has(e.effect) && e.aura === MOD_TOTAL_THREAT && target.kind === "player" && target.alive && caster.alive) updateMyTempModifiers(world, caster);

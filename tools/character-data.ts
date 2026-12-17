@@ -1642,14 +1642,18 @@ for (const [key, s] of Object.entries(specs)) {
 // the dispel type a healer's cleanse reads (Remove Curse, S3a2). Attributes (field 4) and each effect's Effect, EffectApplyAuraName and
 // EffectImplicitTargetA/B (fields 71, 95, 86, 89 + i): SpellInfo::IsPositive's reads (procs.ts isPositiveSpell), which a healer's
 // HasAuraToDispel asks of a bot's crowd control on a raid player charmed when it landed (healTarget.ts positiveOn; charmed runners, Fable
-// 7 Dec 2026). SpellInfoCorrections touches none of CROWD_CONTROL_CASTS (read 7 Dec 2026).
+// 7 Dec 2026). SpellInfoCorrections touches none of CROWD_CONTROL_CASTS (read 7 Dec 2026). AttributesEx to AttributesEx7 (fields 5–11):
+// Spell::CheckCasterAuras' reads of a module's cast (S l.7144–7216: SPELL_ATTR6_NOT_AN_ATTACK, SPELL_ATTR1_IMMUNITY_PURGES_EFFECT,
+// SPELL_ATTR5_ALLOW_WHILE_STUNNED, _CONFUSED, _FLEEING; creature.ts moduleCastRefusal; the crowd control on the cultists, 17 Dec 2026).
+// SpellInfoCorrections touches none of MODULE_INSTANTS' cultist spells nor the cultists' casts (read 17 Dec 2026).
 const moduleCasts: Record<number, { name: string; school: number; preventionType: number; interruptFlags: number; channelInterruptFlags: number; dispel: number;
-  attributes: number; effects: { effect: number; aura: number; target: number; targetB: number }[] }> = {};
+  attributes: number; attributesEx: number[]; effects: { effect: number; aura: number; target: number; targetB: number }[] }> = {};
 for (const id of [...MODULE_CASTS, ...MODULE_INSTANTS, ...CROWD_CONTROL_CASTS]) {
   const row = spellDbc.row(id);
   if (row === undefined) throw new Error(`module cast ${id} (bosses/casts.ts) is not in Spell.dbc`);
   moduleCasts[id] = { name: spellDbc.localized(row, 136, "enGB"), school: spellDbc.u32(row, 225), preventionType: spellDbc.u32(row, 214),
     interruptFlags: spellDbc.u32(row, 31), channelInterruptFlags: spellDbc.u32(row, 33), dispel: spellDbc.u32(row, 2), attributes: spellDbc.u32(row, 4),
+    attributesEx: [5, 6, 7, 8, 9, 10, 11].map((f) => spellDbc.u32(row, f)),
     effects: [0, 1, 2].filter((e) => spellDbc.u32(row, 71 + e) !== 0).map((e) => ({ effect: spellDbc.u32(row, 71 + e), aura: spellDbc.u32(row, 95 + e), target: spellDbc.u32(row, 86 + e), targetB: spellDbc.u32(row, 89 + e) })) };
 }
 // The boss modules' creatures (src/engine/bosses/entries.ts) and their other difficulties' entries (creature_template

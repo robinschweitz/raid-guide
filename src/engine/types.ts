@@ -203,6 +203,12 @@ export interface Unit {
   cast: { spell: number; until: number; target: number | null; started?: number } | null;
   /** Creature::m_ProhibitSchoolTime by school index (0 physical … 6 arcane): the ms until which a school is locked (CR l.2970–2979); absent: none. */
   prohibited?: number[];
+  /**
+   * The mechanics a boss script made it immune to, bit i mechanic i: Unit::ApplySpellImmune(0, IMMUNITY_MECHANIC, mechanic, true) (U l.10246–
+   * 10275), read with the template's m_spellImmune entries (spells/immunity.ts); absent: none. Deathwhisper's cultists while they cast Dark
+   * Martyrdom (ApplyMechanicImmune, boss_lady_deathwhisper.cpp l.226–239).
+   */
+  scriptMechanicImmune?: number;
   /** The world time of its next melee swing. */
   swingAt: number;
   /**

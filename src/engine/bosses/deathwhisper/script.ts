@@ -12,11 +12,13 @@ import { next, pick, range, shuffle, unitRng } from "../../rng.ts";
 import { angleTo, dist, type Vec } from "../../geometry.ts";
 import { addAura, addAuraFrom, addStack, addThreat, ENGAGE, aggroRange, dealDamage, hasAura, removeAura, strike, victim } from "../../combat.ts";
 import { stopMoving } from "../../movement.ts";
-import { creatureAttackPower, endCast, melee, rollWeapon, schoolLocked, startCast, updateVictim } from "../../creature.ts";
+import { creatureAttackPower, endCast, isPacified, isSilenced, melee, moduleCastRefusal, rollWeapon, schoolLocked, startCast, updateVictim } from "../../creature.ts";
 import { raidUnits, zoneUnits } from "../../pet.ts";
 import { ground } from "./ground.ts";
 import { spellInfo, templateTauntImmune } from "../../spells/data.ts";
 import { castHooks } from "../../spells/hooks.ts";
+import { isPolymorphed } from "../../spells/polymorph.ts";
+import { holdsAuraType, isControlled } from "../../spells/mods.ts";
 
 export const DEATHWHISPER = {
   entry: 36855,
@@ -252,6 +254,11 @@ interface CultistState {
   dots: { target: number; next: number; until: number }[];
   /** When it died (it despawns 10 s later). */
   diedAt?: number;
+  /**
+   * Its next regeneration block (Creature::Update CR l.907–935: m_regenTimer, CREATURE_REGEN_INTERVAL 2000 ms from its creation, CR l.274,
+   * CreatureData.h l.32); regenerate below.
+   */
+  regenAt?: number;
 }
 
 const her = (boss: Unit): HerState => boss.ai as unknown as HerState;
@@ -328,7 +335,7 @@ function summon(world: World, boss: Unit, kind: "fanatic" | "adherent", at: (typ
   const unit = addUnit(world, {
     kind, name: figures.name, level: 82, pos: { x: at.x, y: at.y }, z: floor(at.x, at.y, at.z), facing: at.facing,
     combatReach: 1.5, runSpeed: figures.speed, maxHp: figures.health[tier(world)], summoner: boss.id,
-    ai: { script: "cultist", timers: [], passive: false, shroud: 0, dots: [] },
+    ai: { script: "cultist", timers: [], passive: false, shroud: 0, dots: [], regenAt: world.time + CREATURE_REGEN_INTERVAL },
   });
   emit(world, { e: "spell", unit: unit.id, spell: S.teleportVisual, target: null });
   resetCultist(world, unit);
@@ -359,26 +366,56 @@ function summonWave(world: World, boss: Unit): void {
   ai.waves++;
 }
 
-/** EmpowerCultist (l.618–645): a random Cult Fanatic or Cult Adherent, martyred or transformed. */
+/**
+ * ApplyMechanicImmune (l.226–239): fear, interrupt, knockout, silence, stun, disoriented, polymorph, sleep, freeze, horror and charm
+ * (MECHANIC_* SharedDefines.h l.1313–1343), bit i mechanic i (Unit.scriptMechanicImmune, spells/immunity.ts).
+ */
+const MARTYRDOM_IMMUNE = [5, 26, 14, 9, 12, 2, 17, 10, 13, 24, 1].reduce((m, b) => m | (1 << b), 0);
+
+/**
+ * A cast's stop: a creature's movement generators stand while it casts (IsMovementPreventedByCasting U l.4118–4140): a chase ends here; a
+ * fleeing or confused move (MOTION_SLOT_CONTROLLED) stays and waits for the cast's end (movement.ts moveAll).
+ */
+function haltForCast(world: World, unit: Unit): void {
+  if (unit.move.kind !== "flee" && unit.move.kind !== "confused") stopMoving(world, unit);
+}
+
+/**
+ * A cultist's cast-time CastSpell(…, false) (l.854–861): CheckCast first (creature.ts moduleCastRefusal: a stunned, confused, fleeing,
+ * silenced cultist's spell of PreventionType SILENCE fails, the event still repeats); the cast stops its chase.
+ */
+function beginCast(world: World, unit: Unit, spell: number, ms: number, target: number | null): void {
+  if (moduleCastRefusal(world, unit, spell)) return;
+  haltForCast(world, unit);
+  startCast(world, unit, spell, ms, target);
+}
+
+/** EmpowerCultist (l.620–647): a random Cult Fanatic or Cult Adherent, martyred or transformed. */
 function empowerCultist(world: World, boss: Unit): void {
   const candidates = inWorld(world).filter((u) => u.alive && (u.kind === "fanatic" || u.kind === "adherent"));
   if (!candidates.length) return;
   const unit = pick(world.rng, candidates);
   const ai = cultist(unit);
   if (next(world.rng) < 0.5) {
-    // Dark Martyrdom: passive, it stops and casts its own (SpellHit, l.687–697).
+    // Dark Martyrdom: SpellHit of 70897 (l.700–710, l.813–823): REACT_PASSIVE, InterruptNonMeleeSpells, ApplyMechanicImmune, AttackStop,
+    // MovementExpired, MoveIdle and StopMoving (a fleeing or confused move expires with its flag, FMG l.59–62, CMG l.164–168), then its own
+    // CastSpell(…, false): a stunned cultist's fails (SPELL_FAILED_STUNNED, Dark Martyrdom has no SPELL_ATTR5_ALLOW_WHILE_STUNNED) and it
+    // stays passive and immune (the immunity goes only at the martyrdom's hit, l.711–717).
     emit(world, { e: "spell", unit: boss.id, spell: S.darkMartyrdomT, target: unit.id });
     ai.passive = true;
-    stopMoving(world, unit);
     unit.cast = null;
+    unit.scriptMechanicImmune = MARTYRDOM_IMMUNE;
+    stopMoving(world, unit);
     startCast(world, unit, unit.kind === "fanatic" ? S.darkMartyrdomFanatic : S.darkMartyrdomAdherent, 4000, null);
   } else {
     const fanatic = unit.kind === "fanatic";
     emit(world, { e: "spell", unit: boss.id, spell: fanatic ? S.darkTransformationT : S.darkEmpowermentT, target: unit.id });
     emit(world, { e: "say", unit: boss.id, text: fanatic ? DEATHWHISPER.texts.darkTransformation : DEATHWHISPER.texts.darkEmpowerment });
+    // SpellHit of 70895 / 70896 (l.696–699, l.809–812): InterruptNonMeleeSpells, then CastSpell(…, false): 70900 and 70901 have
+    // SPELL_ATTR5_ALLOW_WHILE_STUNNED, _FLEEING and _CONFUSED (AttributesEx5 0x60008) and PreventionType 0, so only a stun of another
+    // mechanic than stun, freeze or horror refuses them (creature.ts moduleCastRefusal).
     unit.cast = null;
-    stopMoving(world, unit);
-    startCast(world, unit, fanatic ? S.darkTransformation : S.darkEmpowerment, fanatic ? 2500 : 2000, null);
+    beginCast(world, unit, fanatic ? S.darkTransformation : S.darkEmpowerment, fanatic ? 2500 : 2000, null);
   }
 }
 
@@ -649,7 +686,9 @@ function finishCultistCast(world: World, unit: Unit, spell: number, target: numb
   const ai = cultist(unit), t = world.time;
   const victimUnit = target === null ? null : world.units[target]!;
   if (spell === S.darkMartyrdomFanatic || spell === S.darkMartyrdomAdherent) {
-    // The explosion (12000, 10H 25000, within 15 yd), then its feign death 5 ms later (l.698–700, 742–752).
+    // The explosion (12000, 10H 25000, within 15 yd), then its feign death 5 ms later (l.698–700, 742–752); its hit on the cultist ends
+    // the mechanic immunity (SpellHit l.711–717, l.824–830: ApplyMechanicImmune(me, false)).
+    delete unit.scriptMechanicImmune;
     const amount = roll(world, spell);
     for (const p of units(world)) if (dist(p.pos, unit.pos) <= 15) dealDamage(world, unit, p, spell, amount);
     schedule(ai.timers, world.rng, t, EVENT_CULTIST_DARK_MARTYRDOM, 5);
@@ -677,7 +716,9 @@ function executeCultist(world: World, unit: Unit, event: number, target: Unit | 
   const empowered = unit.kind === "empoweredAdherent";
   switch (event) {
     case EVENT_NECROTIC_STRIKE: // l.715–718: 70 % weapon damage
-      if (target) {
+      // Each instant's CastSpell(…, false) goes through CheckCast (creature.ts moduleCastRefusal, the crowd control on the cultists 17 Dec
+      // 2026): refused, nothing happens and the event repeats (events.Repeat after the cast, l.736–745, l.849–866).
+      if (target && !moduleCastRefusal(world, unit, S.necroticStrike)) {
         emit(world, { e: "spell", unit: unit.id, spell: S.necroticStrike, target: target.id });
         // AzerothCore casts 70659 alone (boss_lady_deathwhisper.cpp l.736): its heal absorb is the spell's own aura effect, which
         // a missed, dodged or parried target never takes (DoAllEffectOnTarget S l.2771–2787 returns before DoSpellHitOnUnit).
@@ -687,7 +728,7 @@ function executeCultist(world: World, unit: Unit, event: number, target: Unit | 
       schedule(ai.timers, rng, t, EVENT_NECROTIC_STRIKE, 11000, 13000);
       break;
     case EVENT_SHADOW_CLEAVE: // l.719–722, at its victim
-      if (target) {
+      if (target && !moduleCastRefusal(world, unit, S.shadowCleave)) {
         // Spell.dbc 70670: implicit target 104, a 104° cone in front of the fanatic (Spell.cpp
         // SelectImplicitConeTargets), 8 yd counted between the bodies (GetDistance less both sizes).
         emit(world, { e: "spell", unit: unit.id, spell: S.shadowCleave, target: target.id });
@@ -702,12 +743,14 @@ function executeCultist(world: World, unit: Unit, event: number, target: Unit | 
       schedule(ai.timers, rng, t, EVENT_SHADOW_CLEAVE, 9500, 11000);
       break;
     case EVENT_VAMPIRIC_MIGHT: // l.723–726
-      emit(world, { e: "spell", unit: unit.id, spell: S.vampiricMight, target: unit.id });
-      addAura(world, unit, S.vampiricMight, 15000, unit);
+      if (!moduleCastRefusal(world, unit, S.vampiricMight)) {
+        emit(world, { e: "spell", unit: unit.id, spell: S.vampiricMight, target: unit.id });
+        addAura(world, unit, S.vampiricMight, 15000, unit);
+      }
       schedule(ai.timers, rng, t, EVENT_VAMPIRIC_MIGHT, 20000, 27000);
       break;
     case EVENT_FROST_FEVER: // l.830–833
-      if (target) {
+      if (target && !moduleCastRefusal(world, unit, S.frostFever)) {
         emit(world, { e: "spell", unit: unit.id, spell: S.frostFever, target: target.id });
         // One aura per cultist on a target, refreshed by its own caster (combat.ts addAuraFrom; Aura::CanStackWith SA l.2122–2151: a
         // non-area PERIODIC_DAMAGE from another caster stacks) [Fable, 6 Dec 2026, Q11; correction 11].
@@ -718,19 +761,21 @@ function executeCultist(world: World, unit: Unit, event: number, target: Unit | 
       schedule(ai.timers, rng, t, EVENT_FROST_FEVER, 9000, 13000);
       break;
     case EVENT_DEATHCHILL: // l.834–840
-      if (target) { stopMoving(world, unit); startCast(world, unit, empowered ? S.deathchillBlast : S.deathchillBolt, 2000, target.id); }
+      if (target) beginCast(world, unit, empowered ? S.deathchillBlast : S.deathchillBolt, 2000, target.id);
       schedule(ai.timers, rng, t, EVENT_DEATHCHILL, 9000, 13000);
       break;
     case EVENT_CURSE_OF_TORPOR: { // l.841–845: a random player of its list
       const listed = units(world).filter((p) => unit.threat[p.id] !== undefined);
-      if (listed.length) { stopMoving(world, unit); startCast(world, unit, S.curseOfTorpor, 1000, pick(rng, listed).id); }
+      if (listed.length) beginCast(world, unit, S.curseOfTorpor, 1000, pick(rng, listed).id);
       schedule(ai.timers, rng, t, EVENT_CURSE_OF_TORPOR, 9000, 13000);
       break;
     }
     case EVENT_SHROUD: // l.846–849
-      emit(world, { e: "spell", unit: unit.id, spell: S.shroud, target: unit.id });
-      addAura(world, unit, S.shroud, Infinity, unit);
-      ai.shroud = 50000;
+      if (!moduleCastRefusal(world, unit, S.shroud)) {
+        emit(world, { e: "spell", unit: unit.id, spell: S.shroud, target: unit.id });
+        addAura(world, unit, S.shroud, Infinity, unit);
+        ai.shroud = 50000;
+      }
       schedule(ai.timers, rng, t, EVENT_SHROUD, 27000, 32000);
       break;
     case EVENT_CULTIST_DARK_MARTYRDOM: { // l.742–752: feign death, full health, debuffs gone, Reset, revive in 6 s
@@ -742,6 +787,9 @@ function executeCultist(world: World, unit: Unit, event: number, target: Unit | 
       break;
     }
     case EVENT_DARK_MARTYRDOM_REVIVE: { // l.728–741: Reanimated, aggressive, its Determination; she yells
+      // Its Determination is CastSpell(me, 71235 / 71234) not triggered (l.755, l.876): CheckCast would read a control held now, which a
+      // fallen cultist cannot hold (its debuffs cleared, l.762, l.883; not selectable while it feigns death). Its PreventionType is not exported.
+      if (isControlled(unit) || isSilenced(unit) || isPacified(unit)) throw new Error(`${unit.name}: its Determination's cast under a control (CheckCasterAuras) is not built`);
       const fanatic = unit.kind === FALLEN.fanatic;
       becomes(world, unit, fanatic ? "reanimatedFanatic" : "reanimatedAdherent");
       unit.hp = unit.maxHp;
@@ -762,7 +810,34 @@ function swingOf(world: World, unit: Unit): number {
   return rollAt(world, unit, figures.weapon, unit.kind) * (hasAura(unit, S.vampiricMight) ? 1.25 : 1) * (hasAura(unit, S.darkTransformation) ? 2 : 1);
 }
 
-/** The cultists' AI (npc_cult_fanatic, npc_cult_adherent UpdateAI), Frost Fever's ticks and their despawn. */
+/** CREATURE_REGEN_INTERVAL (CreatureData.h l.32). */
+const CREATURE_REGEN_INTERVAL = 2000;
+/** SPELL_AURA_MOD_REGEN 84, SPELL_AURA_MOD_HEALTH_REGEN_PERCENT 88 (SAD): Creature::RegenerateHealth's modifiers. */
+const MOD_REGEN = 84, MOD_HEALTH_REGEN_PERCENT = 88;
+
+/**
+ * Creature::Update's regeneration block (CR l.907–935) after its AI: every CREATURE_REGEN_INTERVAL from its creation, health while out of
+ * combat or polymorphed (l.913–915; a cultist is summoned into the fight, so only polymorphed: Unit::IsPolymorphed, spells/polymorph.ts).
+ * Creature::RegenerateHealth (CR l.1052–1083): with RegenHealth (1 for every cultist entry and difficulty, creature_template, acore_world read
+ * 17 Dec 2026), health below its maximum gains maxHealth / 3 (uint32, l.1065–1067: no charmer), × MOD_HEALTH_REGEN_PERCENT, + MOD_REGEN × 2 / 5
+ * (l.1078–1080; a cultist holding either is an error, not built), ModifyHealth (no heal event, no threat). HandleAuraTransform moves no
+ * creature's regeneration timer (SAE l.2882–2891: a player's only).
+ */
+function regenerate(world: World, unit: Unit): void {
+  const ai = cultist(unit);
+  if (ai.regenAt === undefined) {
+    if (isPolymorphed(unit)) throw new Error(`${unit.name}: a polymorphed cultist without its regeneration clock (summon's regenAt) is not built`);
+    return;
+  }
+  while (world.time >= ai.regenAt) {
+    ai.regenAt += CREATURE_REGEN_INTERVAL;
+    if (!isPolymorphed(unit) || unit.hp >= unit.maxHp) continue;
+    if (holdsAuraType(unit, [MOD_REGEN, MOD_HEALTH_REGEN_PERCENT])) throw new Error(`${unit.name}: a polymorphed creature's MOD_REGEN or MOD_HEALTH_REGEN_PERCENT (CR l.1075–1080) is not built`);
+    unit.hp = Math.min(unit.maxHp, unit.hp + Math.trunc(unit.maxHp / 3));
+  }
+}
+
+/** The cultists' AI (npc_cult_fanatic, npc_cult_adherent UpdateAI), Frost Fever's ticks, their regeneration and their despawn. */
 export const cultistsAI: System = (world) => {
   for (const unit of inWorld(world)) {
     if (!CULTISTS.includes(unit.kind)) continue;
@@ -773,6 +848,15 @@ export const cultistsAI: System = (world) => {
       if (world.time >= ai.diedAt + 10000) despawn(world, unit);
       continue;
     }
+    cultistAI(world, unit);
+    if (unit.alive) regenerate(world, unit);
+  }
+};
+
+/** One cultist's step: Frost Fever's ticks, then UpdateAI (l.723–773, l.836–896). */
+function cultistAI(world: World, unit: Unit): void {
+  const ai = cultist(unit);
+  {
     for (const d of ai.dots) {
       if (world.time < d.next || d.next > d.until) continue;
       d.next += 3000;
@@ -785,18 +869,31 @@ export const cultistsAI: System = (world) => {
     }
     ai.dots = ai.dots.filter((d) => d.until > world.time);
     const fallen = unit.kind === FALLEN.fanatic || unit.kind === FALLEN.adherent;
-    const victimId = updateVictim(world, unit, ai.passive || fallen);
+    let victimId: number | null;
+    if (!ai.passive && !fallen && isPolymorphed(unit)) {
+      // UpdateVictim (CreatureAI.cpp l.365–371) of a polymorphed cultist: Unit::Attack refuses a polymorphed creature (U l.7133–7137), so
+      // AttackStart changes no victim and it keeps the one it had (m_attacking); with none (its victim died: AttackStop), UpdateVictim is
+      // false and UpdateAI returns before events.Update (l.725–728): its events wait.
+      const held = unit.target !== null && world.units[unit.target]!.alive ? unit.target : null;
+      if (held === null) {
+        updateVictim(world, unit, true);
+        for (const timer of ai.timers) timer.at += world.step;
+        return;
+      }
+      victimId = held;
+    } else victimId = updateVictim(world, unit, ai.passive || fallen);
     const done = endCast(world, unit);
     if (done) finishCultistCast(world, unit, done.spell, done.target);
     if (!unit.cast) {
       const event = due(ai.timers, world.time);
       if (event !== null) executeCultist(world, unit, event, victimId === null ? null : world.units[victimId]!);
     }
-    if (unit.cast || ai.passive || fallen || victimId === null) continue;
+    if (unit.cast || ai.passive || fallen || victimId === null) return;
     const target = world.units[victimId]!;
+    // DoMeleeAttackIfReady (l.772, l.895): no swing while pacified or controlled (creature.ts melee).
     if (melee(world, unit, target, 2000)) strike(world, unit, target, swingOf(world, unit));
   }
-};
+}
 
 /** decision 7: a bot's damage school by its role [I]: tanks, melee and hunters physical, the ranged magic. */
 const physical = (role: Role | undefined): boolean => role === "tank" || role === "melee" || role === "hunter";

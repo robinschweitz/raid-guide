@@ -132,6 +132,13 @@ export interface UnitDef {
    * it changes only what its control state changes in others' rolls (no dodge, parry or block, U l.3489–3521; auras.ts applyAura).
    */
   inert?: true;
+  /**
+   * Its AI asks its control state, so a stun, root, fear, confuse or pacify-silence may land on it (spells/auras.ts applyAura): its casts go
+   * through CheckCast's caster auras (creature.ts moduleCastRefusal), its swings stop while it is pacified or under UNIT_STATE_LOST_CONTROL
+   * (creature.ts melee), and SetControlled moves it (spells/creatureControl.ts: rooted, fleeing, confused). Deathwhisper's cultists (the
+   * crowd control on the cultists, 17 Dec 2026).
+   */
+  controlled?: true;
   /** Its power's kind (AzerothCore POWER_MANA, POWER_ENERGY) for its bar's colour; mana when absent. */
   power?: "mana" | "energy";
   /**

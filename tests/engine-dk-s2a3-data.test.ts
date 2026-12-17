@@ -23,6 +23,18 @@ test("a module cast's interrupt fields come from Spell.dbc (EffectInterruptCast 
   assert.throws(() => moduleCastOf(1), /bosses\/casts\.ts/);
   // An instant cast that checks the school lock (MODULE_INSTANTS): Deathwhisper's Frostbolt Volley, frost.
   assert.equal(moduleCastOf(72905).school, 16);
+  // The cultists' instants (the crowd control on the cultists, 17 Dec 2026; Spell.dbc read the same day): CheckCasterAuras reads their
+  // PreventionType and AttributesEx5 (S l.7138–7226). Necrotic Strike and Frost Fever none, Shadow Cleave PACIFY, Vampiric Might and Shroud
+  // SILENCE; none allows a cast while stunned, fleeing or confused. Dark Transformation 70900 allows all three (AttributesEx5 0x60008).
+  const fields = (id: number) => [moduleCastOf(id).preventionType, moduleCastOf(id).attributesEx[4]];
+  assert.deepEqual(fields(70659), [0, 0]);
+  assert.deepEqual(fields(70670), [PREVENTION.PACIFY, 0x9000]);
+  assert.equal(fields(70674)[0], PREVENTION.SILENCE);
+  assert.equal(fields(67767)[0], 0);
+  assert.equal(moduleCastOf(67767).school, 16);
+  assert.equal(fields(70768)[0], PREVENTION.SILENCE);
+  assert.deepEqual(fields(70900), [0, 0x60008]);
+  assert.equal(moduleCastOf(70659).attributesEx.length, 7, "AttributesEx to AttributesEx7");
 });
 
 test("the cast fields carry PreventionType (Spell.dbc field 214)", () => {

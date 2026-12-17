@@ -7,10 +7,11 @@
 // - in that block, while polymorphed, Player::RegenerateHealth (P l.2025–2077): health below its maximum gains maxHealth / 3 (float), plus
 //   the MOD_HEALTH_REGEN_IN_COMBAT total and m_baseHealthRegen / 2.5, as int32 (ModifyHealth: no heal event, no threat). The premades' items
 //   carry no ITEM_MOD_HEALTH_REGEN 46 stat (characters.json, read 17 Dec 2026): m_baseHealthRegen is 0.
+// A polymorphed creature's regeneration (Creature::Update CR l.907–935, Creature::RegenerateHealth CR l.1052–1083) is its module's: the
+// cultists' (bosses/deathwhisper/script.ts regenerate; the crowd control on the cultists, 17 Dec 2026), the only module creatures a polymorph
+// lands on (auras.ts applyAura).
 // Not built: a polymorph from a creature caster (the regen clock is not moved, and a mana user's clock is not kept by the runner), a second
-// transform aura beside the polymorph (setTransForm's order, SAE l.2877–2880), a creature's polymorph regeneration (Creature::RegenerateHealth
-// CR l.1050–1081: the cultists are immune to MECHANIC_POLYMORPH in their transformed forms only, and a confuse on a creature with an AI is not
-// built, auras.ts).
+// transform aura beside the polymorph (setTransForm's order, SAE l.2877–2880).
 
 import type { Aura, Unit, World } from "../types.ts";
 import { AURA_EFFECTS, recordOf, type SpellRecord } from "./data.ts";

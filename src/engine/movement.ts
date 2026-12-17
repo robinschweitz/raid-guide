@@ -89,7 +89,8 @@ export function fleePointFor(pos: Vec, _facing: number, casterPos: Vec | null, c
 /**
  * MotionMaster::MoveFleeing of a player (MM l.901–914; SetFeared U l.14227–14256, from HandleModFear SAE through SetControlled): the
  * fleeing move in the controlled slot, its first point at once (DoInitialize FMG l.31–43: StopMoving, then SetTargetLocation): the next
- * movement step picks it.
+ * movement step picks it. A creature's the same (MM l.915–922: a fear's SetFeared passes time 0, FleeingMovementGenerator<Creature>, whose
+ * DoInitialize, DoUpdate and SetTargetLocation are the player's template, FMG l.30–223; spells/creatureControl.ts).
  */
 export function startFleeing(world: World, unit: Unit, from: Unit, at: number): void {
   stopMoving(world, unit);
@@ -101,7 +102,8 @@ const CONF_WAYPOINTS = 24, WANDER = 4, WALK_SPEED = 2.5;
 
 /**
  * MotionMaster::MoveConfused of a player (SetConfused U l.14262–14268, from HandleModConfuse SAE through SetControlled U l.14001–14009): the
- * confused move in the controlled slot. DoInitialize (CMG l.24–94: StopMoving, the waypoints, DoUpdate(1)) runs at the next movement step,
+ * confused move in the controlled slot; a creature's the same (MM l.306–310, ConfusedMovementGenerator<Creature>: the template's DoInitialize
+ * and DoUpdate, CMG l.24–145; spells/creatureControl.ts). DoInitialize (CMG l.24–94: StopMoving, the waypoints, DoUpdate(1)) runs at the next movement step,
  * where the room's floor is known [I: the same ms in the server].
  */
 export function startConfused(world: World, unit: Unit): void {
@@ -328,8 +330,17 @@ function moveAll(world: World, ground: RoomDef["ground"]): void {
     if (!unit.alive) continue;
     const move = unit.move;
     // A stunned or rooted player (cast.ts stunOrRootHeld; SetRooted, U l.14148–14156: SendMoveRoot) does not move; a move asked meanwhile
-    // waits for the root's end [I] (charmed runners Task 11). A stunned or rooted Blood Beast the same (auras.ts applyAura, 17 Dec 2026).
-    if (move.kind !== "none" && move.kind !== "confused" && (unit.kind === "player" || unit.kind === "beast") && immobilized(unit)) continue;
+    // waits for the root's end [I] (charmed runners Task 11). A stunned or rooted creature the same (UNIT_STATE_NOT_MOVE: the chase, the
+    // fleeing move FMG l.84–90; the confused move stops in its own step, CMG l.115–119): Saurfang's Blood Beasts (17 Dec 2026), Deathwhisper's
+    // cultists (spells/creatureControl.ts); another creature's stun or root throws in auras.ts applyAura before it lands.
+    if (move.kind !== "none" && move.kind !== "confused" && immobilized(unit)) continue;
+    // A creature's fleeing or confused move while it casts (IsMovementPreventedByCasting U l.4118–4140, read by FMG l.84–90 and CMG l.115–119):
+    // StopMoving, its timers held. A cultist's Dark Transformation under a fear or confuse (SPELL_ATTR5_ALLOW_WHILE_FLEEING and _CONFUSED,
+    // creature.ts moduleCastRefusal). A player's cast under a control (castable.ts: only with those attributes, none on the kits) is not met.
+    if ((move.kind === "flee" || move.kind === "confused") && unit.kind !== "player" && unit.cast) {
+      if (move.to !== undefined) { delete move.to; emit(world, stopEvent(unit)); }
+      continue;
+    }
     if (move.kind === "point") {
       const step = move.speed * (move.jump || move.charge !== undefined ? 1 : pace(unit)) * seconds;
       if (unit.fly && move.z !== undefined && unit.z !== undefined) {
