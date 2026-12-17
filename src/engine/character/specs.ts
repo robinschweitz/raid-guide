@@ -376,16 +376,16 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Scorch 42859, Fire Blast 42873, Living Bomb 55360 (its explosion 55362) and Evocation 12051: Frostfire Bolt 47610 (spell_mage_frostfire_bolt),
   // Flamestrike 42926, Combustion 11129 (spell_mage_combustion, _proc), Ice Block 45438, Counterspell 2139, Remove Curse 475, Frost Nova 42917,
   // Cone of Cold 42931, Arcane Explosion 42921, Fire Ward 43010 and Frost Ward 43012 (spell_mage_fire_frost_ward), Ice Lance
-  // 42914, Frostbolt 42842, Arcane Missiles 42846 (spell_mage_arcane_missiles), Arcane Blast 42897. Out (docs/GAPS.md): Mirror Image 55342
-  // (summoned guardians), Blink 1953 (LEAP), Slow Fall 130 (its reagent, a Light Feather 17056,
+  // 42914, Frostbolt 42842, Arcane Missiles 42846 (spell_mage_arcane_missiles), Arcane Blast 42897; Mirror Image 55342 (17 Dec 2026, the guardians: src/engine/mirrorImage.ts; three images
+  // that cast Frostbolt and Fire Blast). Out (docs/GAPS.md): Blink 1953 (LEAP), Slow Fall 130 (its reagent, a Light Feather 17056,
   // is not carried: RAID_CARRY), Spellsteal 30449, Invisibility 66, Mana Shield 43020 (MANA_SHIELD),
   // Focus Magic 54646 (a playbook provision), the Mana Gem and its conjuring, Arcane Intellect (a fixed-share provision), and Dragon's Breath,
   // Blast Wave, Icy Veins and Presence of Mind (not the premade's talents).
-  "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051, 47610, 42926, 11129, 45438, 2139, 475, 42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826],
+  "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051, 47610, 42926, 11129, 45438, 2139, 475, 42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826, 55342],
   // The Blood tank's full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/death-knight/blood/tank-rotation-cooldowns-abilities-pve,
   // mod-playerbots' Dk strategies the second source): + Strangulate 47476, the premade's talent Lichborne 49039, and the other presences Blood
   // 48266 and Unholy 48265 (stance.ts). Not built (docs/GAPS.md): Death Grip 49576, Chains of Ice 45524, Anti-Magic Shell 48707, Mark of Blood
-  // 49005, Hysteria 49016; Army of the Dead 42650, Raise Dead 46584 and Death Pact 48743 wait for the shared summon module.
+  // 49005, Hysteria 49016; Army of the Dead 42650, Raise Dead 46584 and Death Pact 48743 wait for their ghouls (docs/GAPS.md, Guardians).
   "deathknight:tank": [49930, 48982, 49921, 49909, 55262, 49924, 49941, 49938, 56815, 56222, 55233, 48792, 47528, 45529, 47568, 50842, 49895,
     47476, 49039, 48266, 48265],
   // The Restoration Druid's full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/druid/restoration/healer-rotation-cooldowns-abilities-pve,
@@ -438,16 +438,16 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // (HUMAN_SPECS).
   // The Enhancement Shaman (manual starter, 11 Dec 2026; the premade's talents): Stormstrike 17364, Lava Lash 60103, Earth Shock 49231, Flame
   // Shock 49233, Frost Shock 49236, Lightning Bolt 49238, Chain Lightning 49271, Shamanistic Rage 30823, Wind Shear 57994, Lightning Shield
-  // 49281. Not built (docs/GAPS.md): Feral Spirit 51533 (two summoned wolves), the totems and Fire Nova 61657.
+  // 49281. Not built then (docs/GAPS.md): Feral Spirit 51533 (two summoned wolves), the totems and Fire Nova 61657.
   // + The full kit (17 Dec 2026, the lists above the Restoration Shaman's): Heroism 32182, Purge 8012, Healing Wave 49273, Lesser Healing
   // Wave 49276, Chain Heal 55459, Cure Toxins 526.
   // Its totems (17 Dec 2026, src/engine/totems.ts): Strength of Earth 58643, Magma 58734, Healing Stream 58757 and Windfury 8512
   // (Warcraft Tavern's Enhancement guide and mod-playerbots' Enhancement totems, PB Bot/Factory/AiFactory.cpp l.337–338), and Fire Nova
-  // 61657 (cast from the fire totem, spell_sha_fire_nova). Not built (docs/GAPS.md): Feral Spirit 51533. Its summon is (guardians.ts: two
-  // wolves before the shaman), but each wolf autocasts Bash 58861 and Spirit Wolf Leap 58867 (CharmInfo::InitCharmCreateSpells: autocastable,
-  // an explicit unit target), and the Leap's JUMP_DEST 42 (Spell::EffectJumpDest SE l.1145–1210, MoveJump) is not built.
+  // 61657 (cast from the fire totem, spell_sha_fire_nova). Feral Spirit 51533 (17 Dec 2026, the guardians: src/engine/guardians.ts; two wolves
+  // before the shaman, each autocasting Bash 58861 and Spirit Wolf Leap 58867, whose JUMP_DEST is spells/jump.ts): a cooldown of mod-playerbots' Enhancement default actions (PB
+  // Ai/Class/Shaman/Strategy/EnhancementShamanStrategy.cpp l.42).
   "shaman:melee": [17364, 60103, 49231, 49233, 49236, 49238, 49271, 30823, 57994, 49281, 32182, 8012, 49273, 49276, 55459, 526, 2645,
-    58643, 58734, 58757, 8512, 61657, 51514],
+    58643, 58734, 58757, 8512, 61657, 51514, 51533],
   // The Balance Druid (manual starter, 11 Dec 2026; the premade's talents): Wrath 48461, Starfire 48465, Moonfire 48463, Insect Swarm 48468,
   // Starfall 53201, Faerie Fire 770, Innervate 29166, Barkskin 22812. Not built (docs/GAPS.md): Typhoon 61384 (its trigger at TARGET_DEST_TRAJ,
   // SIC l.5279–5294), Hurricane 48467 (a persistent area with MOD_DECREASE_SPEED and MOD_MELEE_HASTE effects, area.ts checkAreaBuilt). Force of

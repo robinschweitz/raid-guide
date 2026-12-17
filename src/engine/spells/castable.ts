@@ -355,8 +355,9 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   checkChannelCastTime(spell, time);
   // A channel or a cast with a cast time does not begin while the player moves when the spell has
   // SPELL_INTERRUPT_FLAG_MOVEMENT (S l.3690; the runner casts no triggered spell here); a channel without a cast time
-  // still may when it allows actions during the channel (S l.3692–3693, IsActionAllowedChannel).
-  if ((channel || time > 0) && isMoving(caster) && spell.cast.interruptFlags & INTERRUPT_MOVEMENT && (time > 0 || !hasAttr(spell, ALLOW_ACTION_DURING_CHANNEL))) return "moving";
+  // still may when it allows actions during the channel (S l.3692–3693, IsActionAllowedChannel). A player only (S l.3690: IsPlayer):
+  // a creature caster (the Mirror Image's Frostbolt, 17 Dec 2026) is not refused.
+  if ((channel || time > 0) && caster.kind === "player" && isMoving(caster) && spell.cast.interruptFlags & INTERRUPT_MOVEMENT && (time > 0 || !hasAttr(spell, ALLOW_ACTION_DURING_CHANNEL))) return "moving";
   return { spell, target, ctx, cost, time, channel, ...(dest ? { dest } : {}) };
 }
 

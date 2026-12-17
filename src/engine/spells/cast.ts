@@ -17,6 +17,7 @@
 
 import type { Aura, Periodic, Unit, World } from "../types.ts";
 import { CHARGE_EFFECT, chargeTo } from "./charge.ts";
+import { destTargetBack, effectJumpDest, isBuiltJumpDest, JUMP_DEST } from "./jump.ts";
 import type { Point } from "../geometry.ts";
 import { emit, inWorld } from "../world.ts";
 import { jumpTo, startConfused, startFleeing, stopMoving } from "../movement.ts";
@@ -26,7 +27,7 @@ import { isAttackable, unitDef } from "../units.ts";
 import { isControlledCreature } from "./creatureControl.ts";
 import { AURA_STATE_FAERIE_FIRE, FORM_STEALTH, MOD_SHAPESHIFT, removeStealth, sanctuary } from "./stealth.ts";
 import { casterFrontPoint, checkTrap, DEST_CASTER_FRONT, setTrapTargetCheck, trapStateAt, updateTrap } from "./traps.ts";
-import { ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, hitLinksOf, DIFFICULTY, DMG_CLASS, EFFECT, firstRankOf, hasAttr, isAbsentSpell, POWER, PREVENTION, recordHasAttr, recordIds, recordOf, scriptNamesOf, spellInfo, trapObjectOf, WEAPON_EFFECTS, type EffectData, type SpellInfo } from "./data.ts";
+import { ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, hitLinksOf, DIFFICULTY, DMG_CLASS, EFFECT, firstRankOf, hasAttr, isAbsentSpell, POWER, PREVENTION, recordHasAttr, recordIds, recordOf, scriptNamesOf, spellInfo, trapObjectOf, WEAPON_EFFECTS, type EffectData, type SpellInfo, isModuleSpell, moduleSpellInfo } from "./data.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, holdsAuraType, isAffected, isControlled, OP, type CastContext } from "./mods.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "./spellSpecific.ts";
 import { checkCritBuilt, critChance, critDoneChance, missChance, rollChance, rollMiss, rollSpellResist } from "./rolls.ts";
@@ -50,7 +51,6 @@ import { leewayOf, meleeRangeF, withinMeleeRange } from "./reach.ts";
 import { activateRunes, emitRuneList, modifyRunicPower, runesState, sendsRuneList, takeRunePower } from "./runes.ts";
 import { EFFECT_CASTS, SCHOOL_DMG_CASTS } from "./scripts/casts.ts";
 import { holdRangedTimer, releaseRangedTimer, resetSwingOnCast, stopAttack, withinBoundaryRadius } from "./swing.ts";
-import { playerBoundingRadius } from "./scale.ts";
 import { leewayRadius, silenceExempt, targetFits } from "./castable.ts";
 import { anyScript, eachScript, oneScript, scriptCheckCast, spellScriptsOf } from "./scriptCalls.ts";
 import { checkAreaBuilt, createArea, pointDistSq, removeArea, type AreaAura } from "./area.ts";
@@ -144,6 +144,67 @@ const FORM_GHOSTWOLF = 16;
 const FAMILY_HUNTER = 9;
 /** SPELL_EFFECT_TELEPORT_UNITS, SPELL_EFFECT_FORCE_DESELECT (SharedDefines.h). */
 const TELEPORT_UNITS = 5, FORCE_DESELECT = 93;
+/** Initialize Images 58836 (Mirror Image 55342's, spell_mage_mirror_image): EffectForceDeselect's Mirror Image case. NPC_MIRROR_IMAGE 31216. */
+const INITIALIZE_IMAGES = 58836, NPC_MIRROR_IMAGE = 31216;
+/** SPELL_ATTR6_IGNORE_PHASE_SHIFT 0x2000 (SharedDefines.h l.605); CREATURE_FLAG_EXTRA_DUNGEON_BOSS 0x10000000 (CreatureData.h l.74). */
+const IGNORE_PHASE_SHIFT = 0x2000, DUNGEON_BOSS = 0x10000000;
+/** SPELL_ATTR1_IS_CHANNELED 0x4, SPELL_ATTR1_IS_SELF_CHANNELED 0x40 (SharedDefines.h): a cast in CURRENT_CHANNELED_SPELL. */
+const CHANNELED_ATTRS = 0x44;
+/**
+ * The effects whose SpellEffectInfo::GetUsedTargetObjectType (SpellInfo.cpp l.607–610, the table l.620–790) is neither UNIT nor UNIT_AND_DEST:
+ * NONE, DEST, ITEM, GOBJ, GOBJ_ITEM and the corpses (read 17 Dec 2026).
+ */
+const NON_UNIT_OBJECT_EFFECTS: ReadonlySet<number> = new Set([0, 3, 4, 12, 13, 14, 15, 18, 27, 28, 32, 33, 42, 50, 53, 54, 56, 61, 64, 72, 76, 77, 81, 85,
+  86, 87, 88, 89, 99, 101, 104, 105, 106, 107, 109, 113, 116, 122, 127, 135, 148, 149, 151, 152, 156, 158]);
+/**
+ * Spell::EffectForceDeselect's Mirror Image case (SE l.5040–5086), Initialize Images 58836 at its caster: with images among his controlled
+ * units (m_Controlled of entry 31216), every unfriendly unit within his visibility range (all of the room [I]) casting a generic spell
+ * (CURRENT_GENERIC_SPELL: not a channel) at him has that cast's unit target moved to a random image (urand(0, size − 1), the caster's stream
+ * [I]), unless the spell has SPELL_ATTR6_IGNORE_PHASE_SHIFT and its caster is a boss (a world boss rank, isWorldBoss or IsDungeonBoss:
+ * CreatureCombat.worldBoss, the type flag, or flags_extra's DUNGEON_BOSS; the rank alone is not exported [I]), or none of its effects
+ * targets a unit (GetUsedTargetObjectType). A module's cast is its `cast` (creature.ts); a runner caster's cast at him is not built.
+ */
+function initializeImages(world: World, caster: Unit, rng: Rng): void {
+  const images = controlledOf(world, caster).filter((u) => (u.ai.guardian as { entry?: number } | undefined)?.entry === NPC_MIRROR_IMAGE);
+  if (images.length === 0) return;
+  for (const u of inWorld(world)) {
+    if (!u.alive || u.kind === "player" || u.kind === "pet") continue;
+    if (casterState(u)?.casting?.target === caster.id) throw new Error(`${u.name}: a runner caster's cast at ${caster.name} retargeted to a Mirror Image (SE l.5054–5085) is not built`);
+    const cast = u.cast;
+    if (!cast || cast.target !== caster.id) continue;
+    const record = recordOf(cast.spell) ?? (isModuleSpell(cast.spell) ? moduleSpellInfo(cast.spell) : undefined);
+    if (!record) throw new Error(`${u.name}: its cast ${cast.spell} at ${caster.name}, without a record, retargeted to a Mirror Image (SE l.5060–5084) is not built`);
+    if (((record.attributesEx[0] ?? 0) & CHANNELED_ATTRS) !== 0) continue;
+    if (((record.attributesEx[5] ?? 0) & IGNORE_PHASE_SHIFT) !== 0) {
+      const c = creatureOf(world, u);
+      if (c.worldBoss || (c.flagsExtra & DUNGEON_BOSS) !== 0) continue;
+    }
+    if (record.effects.some((e) => e.effect !== 0 && !NON_UNIT_OBJECT_EFFECTS.has(e.effect))) cast.target = images[range(rng, 0, images.length - 1)]!.id;
+  }
+}
+/** TARGET_SRC_CASTER 22, TARGET_UNIT_SRC_AREA_ENTRY 7 (SharedDefines.h). */
+const SRC_CASTER = 22, UNIT_SRC_AREA_ENTRY = 7;
+/**
+ * The implicit-target conditions (conditions SourceTypeOrReferenceId 13, CONDITION_SOURCE_TYPE_SPELL_IMPLICIT_TARGET) of the entry areas
+ * built, by spell and effect mask (SourceGroup), read from acore_world 17 Dec 2026: Initialize Images 58836's effect 0 (mask 1): CONDITION_
+ * OBJECT_ENTRY_GUID 31 (TYPEID_UNIT 3, entry 31216, the Mirror Image) and CONDITION_RELATION_TO 33 (ConditionValue1 1: the caster;
+ * RELATION_OWNED_BY 3). Another spell's entry area is not built.
+ */
+const ENTRY_AREA_CONDITIONS: Readonly<Record<string, { entry: number; ownedByCaster: true }>> = { "58836:0": { entry: 31216, ownedByCaster: true } };
+const isEntryAreaEffect = (spell: SpellInfo, e: EffectData): boolean =>
+  e.target === SRC_CASTER && e.targetB === UNIT_SRC_AREA_ENTRY && ENTRY_AREA_CONDITIONS[`${spell.id}:${e.i}`] !== undefined;
+/**
+ * The units of an entry area at the caster (SelectImplicitAreaTargets with TARGET_CHECK_ENTRY, WorldObjectSpellAreaTargetCheck S l.9488–9535):
+ * within the effect's radius with SPELLMOD_RADIUS in the plane for a non-player (S l.9513–9517; a player-controlled caster adds a
+ * non-player-controlled target's combat reach, l.9506–9511), meeting the conditions (a summon's entry, its owner the caster). By unit id [I:
+ * the grid's order].
+ */
+function entryAreaUnits(world: World, caster: Unit, spell: SpellInfo, e: EffectData, ctx?: CastContext): Unit[] {
+  const cond = ENTRY_AREA_CONDITIONS[`${spell.id}:${e.i}`]!;
+  const radius = applyModF(caster, spell, OP.RADIUS, e.radius, ctx);
+  return inWorld(world).filter((u) => u.alive && (u.ai.summon as { entry?: number } | undefined)?.entry === cond.entry && u.owner === caster.id
+    && u.kind !== "player" && Math.hypot(u.pos.x - caster.pos.x, u.pos.y - caster.pos.y) <= radius);
+}
 /** TARGET_DEST_TARGET_BACK (SharedDefines.h): a destination behind the explicit target, SpellImplicitTargetInfo's TARGET_DIR_BACK. */
 const DEST_TARGET_BACK = 65;
 export const EFFECTS_BUILT: Set<number> = new Set([MODIFY_THREAT_PERCENT, CREATE_ITEM, EFFECT.SCHOOL_DAMAGE, EFFECT.APPLY_AURA, EFFECT.ENERGIZE, EFFECT.ENERGIZE_PCT, EFFECT.POWER_BURN, EFFECT.TRIGGER_SPELL,
@@ -295,6 +356,9 @@ export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring
   // U l.10096–10106, l.8379–8388); RANGED_ATTACK_POWER_ATTACKER_BONUS 127, read on the victim by a ranged attacker (melee.ts meleeDamageDone
   // U l.9993–9999, damage.ts damageDone U l.8661–8676).
   AURA.MOD_STALKED, AURA.RANGED_ATTACK_POWER_ATTACKER_BONUS,
+  // SPELL_AURA_INITIALIZE_IMAGES 279 (Initialize Images 58836 on the Mirror Images, the guardians 17 Dec 2026): HandleNoImmediateEffect (SAE
+  // l.344), and no server code reads it.
+  279,
   // Charmed runners Task 1: SPELL_AURA_AOE_CHARM 177 (HandleCharmConvert SAE l.3787–3799 → Unit::SetCharmedBy) is the charm state, which
   // the engine keeps as the boss module's charms (bots.ts charmed, friendly.ts charmerOf) and its start and end (charmAi.ts, auraHooks); its
   // handler has nothing else to do here. SPELL_AURA_MOD_SCALE 61 (73261's +100 % size): a player's object scale, his combat reach and
@@ -482,6 +546,8 @@ export function checkEffects(spell: SpellInfo): void {
     if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_SHAPESHIFT && !isSheetStance(spell.id) && e.misc !== FORM_GHOSTWOLF && e.misc !== FORM_STEALTH)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_SHAPESHIFT of form ${e.misc} held in the fight is not built in the runner (FORM_GHOSTWOLF 16 is, character/held.ts)`);
     if (EFFECTS_BUILT.has(e.effect) && (e.effect !== EFFECT.APPLY_AURA || AURAS_BUILT.has(e.aura))) continue;
+    // SPELL_EFFECT_JUMP_DEST 42 at the explicit unit's back (jump.ts; Spirit Wolf Leap 58867, 17 Dec 2026): at HANDLE_LAUNCH (launchTargets).
+    if (isBuiltJumpDest(e)) continue;
     // A generic object at the caster's place (summonObject); a trap's (GameObject::Update's trap, GO l.556–1000) is not built.
     if (isCasterObject(e) && e.target === 18 && trapObjectOf(e.misc).type === GAMEOBJECT_TYPE_GENERIC) continue;
     // A hunter's trap before the caster (TARGET_DEST_CASTER_FRONT 47, 17 Dec 2026): traps.ts, its spell checked as its object casts it (checkTrap,
@@ -497,6 +563,9 @@ export function checkEffects(spell: SpellInfo): void {
     // PERIODIC_DUMMY 226 whose tick does nothing: HandlePeriodicDummyAuraTick (SAE l.5975–6033) has cases for the hunter's and the death
     // knight's family only, and the spell has no script (tick's PERIODIC_DUMMY case returns).
     if (e.effect === EFFECT.APPLY_AURA && e.aura === PERIODIC_DUMMY && PERIODIC_DUMMY_NO_TICK.has(`${spell.id}:${e.i}`)) continue;
+    // PERIODIC_DUMMY 226 that its script makes no periodic aura (DoEffectCalcPeriodic, auras.ts calculateAmounts) and whose apply hook is
+    // its effect: Mirror Image 55342's effect 2 (spell_mage_mirror_image, the guardians 17 Dec 2026).
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === PERIODIC_DUMMY && scriptNamesOf(spell.id).some((name) => auraScripts[name]?.calcPeriodic?.[e.i] && auraScripts[name]?.afterApply?.[e.i])) continue;
     // A spec form's aura (specs.ts FORM_RECASTS: Tree of Life 33891's MOD_SHAPESHIFT and MECHANIC_IMMUNITY) is the caster's sheet: its cast
     // puts the form a charm took back on the sheet (hitTarget, charmAi.ts restoreForm; charmed runners Task 4).
     if (e.effect === EFFECT.APPLY_AURA && isSheetStance(spell.id)) continue;
@@ -537,7 +606,9 @@ const unitTargetOf = (spell: SpellInfo, e: EffectData): number => (casterAreaAur
  * SelectEffectTypeImplicitTargets adds nobody (S l.2076–2078) and it takes no part in the targets (S8a1 Task 4: Steady Shot's effect 1, the
  * dazed bonus EffectSchoolDMG reads, SE l.611–612).
  */
-const hasNoTarget = (e: EffectData): boolean => (e.effect === EFFECT.DUMMY && e.target === 0 && e.targetB === 0) || isCasterObject(e) || (isBuiltSummon(e) && e.targetB === 0);
+const hasNoTarget = (e: EffectData): boolean => (e.effect === EFFECT.DUMMY && e.target === 0 && e.targetB === 0) || isCasterObject(e) || (isBuiltSummon(e) && e.targetB === 0)
+  // A JUMP_DEST at a destination (jump.ts): TARGET_OBJECT_TYPE_DEST adds no unit (SelectImplicitTargetDestTargets S l.1781–1816).
+  || isBuiltJumpDest(e);
 /**
  * SPELL_EFFECT_SUMMON_OBJECT_SLOT1–4 (104–107) at TARGET_DEST_CASTER 18: a HANDLE_HIT effect at the caster's place (Spell::EffectSummonObject
  * SE l.4787–4861; summonObject), no unit of its own. A GAMEOBJECT_TYPE_GENERIC object only (the warlock's Demonic Circle 191083); a trap is
@@ -824,7 +895,7 @@ export const isAreaSpell = (spell: SpellInfo): boolean => spell.effects.some(isT
  */
 export function effectTargets(world: World, caster: Unit, explicit: Unit | null, spell: SpellInfo, ctx?: CastContext): Unit[] {
   const kind = targetKind(spell);
-  if (kind === "split" || kind === "casterAndArea") throw new Error(`spell ${spell.id}: selectTargets gives a ${kind} spell's targets with their masks`);
+  if (kind === "split" || kind === "casterAndArea" || kind === "entryArea") throw new Error(`spell ${spell.id}: selectTargets gives a ${kind} spell's targets with their masks`);
   if (kind === "caster") return [caster];
   if (kind === "casterAndMaster" || kind === "master") {
     const master = caster.owner === undefined ? undefined : world.units[caster.owner];
@@ -959,6 +1030,17 @@ export function selectTargets(world: World, caster: Unit, explicit: Unit | null,
     });
     const masks = units.map((u, k) => bits[k]! & ~immuneBits(u));
     return { units, masks: masks.every((m) => m === all) ? null : masks };
+  }
+  if (kind === "entryArea") {
+    // Each effect in index order adds its units (SelectSpellTargets S l.869–946, AddUnitTarget S l.2395–2459): the caster's, or the entry
+    // area's (entryAreaUnits).
+    const units: Unit[] = [], bits: number[] = [];
+    const add = (u: Unit, i: number): void => { const k = units.indexOf(u); if (k >= 0) bits[k]! |= 1 << i; else { units.push(u); bits.push(1 << i); } };
+    for (const e of spell.effects) {
+      if (e.target === 1) add(caster, e.i);
+      else for (const u of entryAreaUnits(world, caster, spell, e, ctx)) add(u, e.i);
+    }
+    return { units, masks: units.map((u, k) => bits[k]! & ~immuneBits(u)) };
   }
   if (kind === "destAndCaster") {
     // The caster takes the effects at TARGET_UNIT_CASTER only (AddUnitTarget's mask, S l.2395–2459); the destination's take no unit.
@@ -1275,10 +1357,13 @@ const DEST_TARGETS: ReadonlySet<number> = new Set([28, 87]);
 const SPLIT_PAIRS: ReadonlySet<string> = new Set(["6/0", "25/0", "47/0", "53/16", "21/0", "1/0", "57/0"]);
 
 /** The kind of targets effectTargets (selectTargets for "split") selects for the spell; the kinds and areas it does not build are an error. */
-export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "master" | "pet" | "casterAndPet" | "casterAndArea" | "explicit" | "chain" | "area" | "casterArea" | "allyArea" | "allyCasterArea" | "partyAreaAtChannel" | "partyAreaAtTarget" | "enemyAreaAtChannel" | "dest" | "destAndCaster" | "destArea" | "cone" | "split" | "summon" | "objectTriggers" {
+export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "master" | "pet" | "casterAndPet" | "casterAndArea" | "explicit" | "chain" | "area" | "casterArea" | "allyArea" | "allyCasterArea" | "partyAreaAtChannel" | "partyAreaAtTarget" | "enemyAreaAtChannel" | "dest" | "destAndCaster" | "destArea" | "cone" | "split" | "summon" | "objectTriggers" | "entryArea" {
   // Every effect TARGET_UNIT_CASTER 1 with TARGET_UNIT_MASTER 27 (Culling the Herd's 70893, S8a2 Task 7): TargetA adds the caster, TargetB
   // its GetCharmerOrOwnerUnit (SelectImplicitCasterObjectTargets S l.1854–1905: l.1865–1867, checked by AddUnitTarget's CheckTarget). Every
   // effect at TARGET_UNIT_MASTER alone (Invigoration's 53412): the master only.
+  // TARGET_UNIT_SRC_AREA_ENTRY 7 at TARGET_SRC_CASTER 22 by its implicit-target conditions (ENTRY_AREA_CONDITIONS), beside effects at the
+  // caster: each effect its own selection (SelectSpellTargets S l.869–946), merged per unit (selectTargets).
+  if (spell.effects.some((e) => e.targetB === UNIT_SRC_AREA_ENTRY) && spell.effects.every((e) => isEntryAreaEffect(spell, e) || (e.target === 1 && e.targetB === 0))) return "entryArea";
   if (spell.effects.length > 0 && spell.effects.every((e) => e.target === 1 && e.targetB === UNIT_MASTER)) return "casterAndMaster";
   if (spell.effects.length > 0 && spell.effects.every((e) => e.target === UNIT_MASTER && e.targetB === 0)) return "master";
   if (spell.effects.some((e) => e.target === UNIT_MASTER || e.targetB === UNIT_MASTER)) throw new Error(`spell ${spell.id}: TARGET_UNIT_MASTER beside other targets is not built`);
@@ -1597,6 +1682,9 @@ function launchTargets(world: World, caster: Unit, explicit: Unit | null, spell:
   for (const e of spell.effects) {
     if (triggers(e) && !needsTarget(e)) { if (!launchPrevented(world, caster, spell, e)) fire(e, explicit ?? caster); }
     else if (e.effect === EFFECT.ACTIVATE_RUNE) activateRuneEffect(world, caster, spell, e, rng, ctx, at);
+    // Spell::EffectJumpDest (SE l.1145–1210) at HANDLE_LAUNCH: the caster's MoveJump to the destination (jump.ts), selected after the unit
+    // targets' hit rolls (SelectSpellTargets' effect order, S l.869–946).
+    else if (isBuiltJumpDest(e)) effectJumpDest(world, caster, spell, e, explicit, rng, ctx);
   }
   // The chain's damage multipliers (S l.8629–8632): CalcDamageMultiplier (SI l.541–547: DamageMultiplier with
   // SPELLMOD_DAMAGE_MULTIPLIER) of each effect in m_applyMultiplierMask, once per cast; the mask is the chain's effects
@@ -1695,7 +1783,8 @@ export function launchTriggerNeedsTarget(spell: SpellInfo, e: EffectData): boole
   // TARGET_DEST_TARGET_ENEMY 53 with TARGET_UNIT_DEST_AREA_ENEMY 16 (Starfall's splash 53190 from its star 53195): its explicit target mask is
   // TARGET_FLAG_UNIT_ENEMY (SI GetExplicitTargetMask; NeedsExplicitUnitTarget SI l.1078–1081), so it is cast at each hit target, as an area at it.
   const destAtTarget = (x: EffectData): boolean => x.target === 53 && x.targetB === 16;
-  if (trig.effects.some((x) => x.target !== 1 && x.target !== UNIT_PET && x.target !== 22 && !EXPLICIT_TARGETS.has(x.target) && !destAtTarget(x)))
+  // TARGET_DEST_CASTER 18 (the Mirror Image's summons 58831, 58833, 58834 from 58832, 17 Dec 2026): reference CASTER, no explicit target.
+  if (trig.effects.some((x) => x.target !== 1 && x.target !== UNIT_PET && x.target !== 22 && x.target !== 18 && !EXPLICIT_TARGETS.has(x.target) && !destAtTarget(x)))
     throw new Error(`spell ${trig.id}: implicit targets ${kinds.join(", ")} are not built for a triggered spell`);
   // A TargetB TARGET_DEST_TARGET_BACK 65 (Warp 35779, the Shadowfiend's Shadowcrawl trigger, 17 Dec 2026) adds TARGET_FLAG_UNIT to the
   // explicit target mask (TARGET_REFERENCE_FLAGS: reference TARGET), so the trigger is cast at the hit target: its destination is behind it.
@@ -2575,6 +2664,8 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
   // DoT (spell_warl_shadowflame, WARL l.146–160), before the hit's damage is dealt (DoAllEffectOnTarget S l.2880 on, after DoSpellHitOnUnit).
   if ((e.effect === EFFECT.SCHOOL_DAMAGE && !dummyHook(spell, e.i)) || AURA_EFFECTS.has(e.effect) || (isTriggerEffect(e) && !dummyHook(spell, e.i)) || WEAPON_EFFECTS.has(e.effect) || isHealEffect(e)
     || e.effect === EFFECT.PERSISTENT_AREA_AURA || e.effect === EFFECT.INTERRUPT_CAST || e.effect === EFFECT.ACTIVATE_RUNE || e.effect === LEAP_BACK || e.effect === CHARGE_EFFECT || isCasterObject(e)
+    // A jump is the launch's (EffectJumpDest returns outside HANDLE_LAUNCH, SE l.1151–1152).
+    || e.effect === JUMP_DEST
     // A health leech's damage is hitTarget's (healthLeechDamage), which adds it to the hit's damage.
     || e.effect === EFFECT.HEALTH_LEECH) return;
   const unit = e.target === 1 ? caster : target;
@@ -2703,10 +2794,8 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
       // check (CheckCollisionAndGetValidCoords; the trained arenas have no walls) and the ground height. Player::NearTeleportTo (same map).
       if (e.target !== 1 || e.targetB !== DEST_TARGET_BACK) throw new Error(`spell ${spell.id} effect ${e.i}: TELEPORT_UNITS at ${e.target}/${e.targetB} is not built`);
       if (!explicit) throw new Error(`spell ${spell.id} effect ${e.i}: TARGET_DEST_TARGET_BACK without an explicit target`);
-      const bounding = explicit.kind === "player" ? playerBoundingRadius(explicit) : f(creatureOf(world, explicit).boundingRadius);
-      const dist = f(f(e.radius) + bounding), angle = f(Math.PI + explicit.facing);
-      const pos = { x: f(explicit.pos.x + f(dist * f(Math.cos(angle)))), y: f(explicit.pos.y + f(dist * f(Math.sin(angle)))) };
-      nearTeleport(world, unit, pos, explicit.z, explicit.facing);
+      const back = destTargetBack(world, explicit, e);
+      nearTeleport(world, unit, { x: back.x, y: back.y }, explicit.z, explicit.facing);
       return;
     }
     case FORCE_DESELECT:
@@ -2714,6 +2803,7 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
       // selection, a client's) and AttackStop of the caster's attackers that keep no threat list (CanHaveThreatList false: a player's pets and
       // totems, none of which attacks a raid player here); the Mirror Image case is 58836's. Nothing of the engine's changes (Killing Spree's
       // 61851, 17 Dec 2026).
+      if (spell.id === INITIALIZE_IMAGES) initializeImages(world, caster, rng);
       return;
     case EFFECT.ATTACK_ME:
       // Spell::EffectTaunt (SE l.3512–3543, threat.ts taunt; Hand of Reckoning's 67485 by the spell).
@@ -3741,6 +3831,12 @@ function castTriggeredNow(world: World, caster: Unit, explicit: Unit | null, id:
   // Then its HANDLE_HIT effects (S l.4398–4400): a trap object's persistent area at its destination (EffectPersistentAA SE l.1937–1971 with
   // GetUnitCasterForEffectHandlers, the owner, S l.8496–8502: the dynamic object is the owner's), before the targets (Explosive Trap Effect).
   if (ctx.object && spell.effects.some((e) => e.effect === EFFECT.PERSISTENT_AREA_AURA)) objectArea(world, caster, spell, ctx.dest ?? ctx.object, at, ctx);
+  // Its HANDLE_HIT creature summons once per cast, as landAll's (Spell::EffectSummonType SE l.2448–2451; the Mirror Image's 58831, 58833 and
+  // 58834 from 58832, 17 Dec 2026).
+  for (const e of spell.effects) if (isBuiltSummon(e)) {
+    if (!summonHooks.summon) throw new Error(`spell ${spell.id}: a summon without summons.ts (its hook)`);
+    summonHooks.summon(world, caster, spell, e, at, explicit);
+  }
   for (const hit of hits) hitTarget(world, caster, spell, ctx, hit, at, takesUnitTarget(spell) ? explicit : null, opts.amounts);
   comboFinish(world, caster, spell, ctx, hits.some((h) => h.miss && h.unit === explicit));
   procFinish(world, caster, spell, ctx, hits.some((h) => !h.miss && h.crit), at);

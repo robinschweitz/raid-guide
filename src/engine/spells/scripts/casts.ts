@@ -40,6 +40,10 @@ export const SCRIPT_CASTS = {
   spell_sha_mana_tide: [39610],
   spell_sha_mana_tide_totem: [39609],
   spell_sha_healing_stream_totem: [52042],
+  // The Feral Spirit wolves' (17 Dec 2026, guardians.ts): Spirit Hunt's heal 58879 at the owner and the wolf (SHA l.1355–1357); the scaling's
+  // amounts cast nothing (SHA l.207–315).
+  spell_sha_spirit_hunt: [58879],
+  spell_sha_feral_spirit_scaling: [],
   // The warriors (scripts/warrior.ts, 11 Dec 2026).
   spell_warr_bloodthirst: [23885],
   spell_warr_bloodthirst_heal: [],
@@ -109,6 +113,10 @@ export const SCRIPT_CASTS = {
   spell_mage_combustion_proc: [],
   spell_mage_arcane_missiles: [],
   spell_mage_fire_frost_ward: [],
+  // Mirror Image 55342 (the guardians, 17 Dec 2026): effect 2's TriggerSpell, Initialize Images 58836 (l.192–195); the summons' stats
+  // (spell_mage_pet_scaling, l.260–368) are amounts only.
+  spell_mage_mirror_image: [58836],
+  spell_mage_pet_scaling: [],
 
   // The Death Knight's scripts (spell_dk.cpp, DK; enum DeathKnightSpells l.34–110).
   // Death Strike's heal 45470 (DK l.1660), cast not triggered.

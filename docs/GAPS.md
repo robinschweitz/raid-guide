@@ -58,7 +58,7 @@ Since the rogue's, every member of the default raid is a runner (no model player
 ## Blood Death Knight (Valdris)
 
 - **Army of the Dead 42650, Raise Dead 46584, Death Pact 48743** (both DK specs) — not modelled — the guardian layer exists since 17 Dec
-  2026 (src/engine/guardians.ts; what the ghouls still need: "The full-kits merge", Guardians), then
+  2026 (src/engine/guardians.ts; what the ghouls still need: "The full-kits merge", Guardians; no premade DK carries Corpse Dust 37201), then
   KITS `deathknight:tank` and `deathknight:melee` — spec S2 "Not in S2"; all classes goal 17 Dec 2026. Dancing Rune Weapon 49028, Bone
   Shield 49222, Hungering Cold 49203 and Anti-Magic Zone 51052: neither premade has the talent (characters.json specs), so none is on a bar.
 - **Chains of Ice 45524** (both DK specs) — not modelled: spell_dk_chains_of_ice's AfterCast Frost Fever on a hit or immune target and
@@ -110,10 +110,8 @@ reapply, hooks.ts afterReapply), Flamestrike (the client's A[0] 16 for a ground 
 stack 1 ms on, Queued.ifHolds; crits take the 3 charges), Ice Block, Counterspell, Remove Curse, Frost Nova, Cone of Cold, Arcane
 Explosion, Fire Ward and Frost Ward (spell_mage_fire_frost_ward's spell power; a 0 % reflect rolls nothing, taken.ts), Ice Lance,
 Frostbolt, Arcane Missiles (spell_mage_arcane_missiles: no T10 2P without Missile Barrage) and Arcane Blast. Not on it:
-- **Mirror Image 55342** — not built: three guardians 31216 (58831/58833/58834; Guardian::InitStatsForLevel's NPC_MIRROR_IMAGE case, PET
-  l.1357–1371, the mage pet scaling auras), npc_pet_mage_mirror_image's AI (pet_mage.cpp: the owner's threat copied, Frostbolt 59638 and
-  Fire Blast 59637), spell_mage_mirror_image. The guardian layer exists since 17 Dec 2026 (src/engine/guardians.ts); what the images
-  still need: "The full-kits merge", Guardians.
+- **Mirror Image 55342** — built 17 Dec 2026 (src/engine/mirrorImage.ts; tests/engine-guardians.test.ts), on the kit and the bar (clicked
+  last). Not in fire-mage.json (the bot's rotation unchanged). What is left out: "The full-kits merge", Guardians.
 - **The mana gem (Mana Sapphire 33312, Replenish Mana 42987) and Conjure Mana Gem 42985** — not built: the item's three charges (items.ts
   takeItems destroys an item at its first use) and the conjure's DUMMY 3 → 54409 CREATE_MANA_GEM (SE l.6597 EffectRechargeManaGem).
 - **Blink 1953** — not built: SPELL_EFFECT_LEAP 29 at TARGET_DEST_CASTER_FRONT_LEAP 55 (the collision-checked destination).
@@ -135,7 +133,8 @@ Frostbolt, Arcane Missiles (spell_mage_arcane_missiles: no T10 2P without Missil
 - **Portals, teleports, Conjure Food/Water, Ritual of Refreshment, Amplify/Dampen Magic, Remove Curse's party use by the bots** — no
   training use.
 - **The bot (fire-mage.json)** casts none of the new spells; its rotation is unchanged.
-- **The T10 4P 70748 (Mirror Image's family mask)** — not checked (never procs without Mirror Image) — procs.ts — RT head.
+- **The T10 4P 70748 (Mirror Image's family mask)** — checked since Mirror Image is on the kit (17 Dec 2026): Quad Core 70747 at its cast
+  (tests/engine-guardians.test.ts); its 18 % haste for 30 s is not compared against Rising Gods.
 - **Torment the Weak 55340** — not modelled (nothing in the kit or the fights snares) — damage.ts — RT not-in-S1b
   (U l.8424–8428).
 - **Molten Armor's damage proc 43044 (taken melee and spell hits)** — not checked — procs.ts — RT not-in-S1b.
@@ -763,7 +762,8 @@ Missing:
     against Rising Gods [Fable].
   - **The +25 % of every shaman weapon spell with Flametongue held** (SE l.3678–3680: AzerothCore's comment says Lava Lash, its code takes
     Stormstrike and Windfury Attack too; Lava Lash's own script adds its 25 % again) — built as AzerothCore; to check against Rising Gods [Fable].
-  - **Feral Spirit** (two wolves) — not in the kit (Heroism is since 17 Dec 2026; the totems and Fire Nova: built 17 Dec 2026, below).
+  - **Feral Spirit** (two wolves) — built 17 Dec 2026, on the kit and the bar (see "The full-kits merge", Guardians); not in the bot's
+    enhancement rotation, though mod-playerbots' EnhancementShamanStrategy.cpp l.42 casts "feral spirit" (the rotations are another stage's).
   - No bot rotation, no parity run, no boss fight played.
 - **A human in a class and role the raid does not hold** (shaman, and later warrior and other specs) — provisional [Fable, 11 Dec 2026]:
   raid.ts standInOf puts the character in the last member of that role (name, role, place kept; class and spec changed; in the lab from
@@ -788,8 +788,7 @@ Missing:
     lives with 20 % health and mana. Bot shamans keep it at death but never use it — missing.
   - **Thunderstorm 59159** (Elemental) and **Ghost Wolf 2645** (every shaman): the charm stage's (17 Dec 2026), on the bars since its merge.
   - Left out: **the totems, Fire Nova, Mana Tide, Call of the Elements** (another stage, 17 Dec 2026);
-    **Feral Spirit 51533** (two Spirit Wolves 29264 at TARGET_DEST_CASTER_FRONT, SummonProperties 1161, 45 s): its summon is built
-    (guardians.ts, 17 Dec 2026), the wolves are not (see "The full-kits merge", Guardians), so it stays off the kit; **Hex 51514** (a creature's polymorph is not built; the bosses are immune, adds are not);
+    **Hex 51514** (a creature's polymorph is not built; the bosses are immune, adds are not);
     **Bloodlust** (Horde); **Ancestral Spirit, Water Walking, Water Breathing, Astral Recall, Far Sight,
     Rockbiter Weapon** (no use in an ICC fight); **Earth Shield and Riptide on Elemental and Enhancement** (talents they lack); **casting an
     imbue at a weapon** (above).
@@ -815,8 +814,8 @@ Missing:
     fallback; its 2.2 s cast is a wait then a triggered cast [I].
   - **Mana Tide at a model member** — a member without runner state keeps no mana: it gets nothing [I].
   - **MovePositionToFirstCollision** (S l.1769) for the place, and the totem's fall — not modelled (no walls near the casters) [I].
-  - **The other guardians** — the guardian layer since 17 Dec 2026 (guardians.ts): the Shadowfiend and Force of Nature built; Mirror
-    Image, Feral Spirit, Army of the Dead, the Gargoyle and Raise Dead not (see "The full-kits merge", Guardians).
+  - **The other guardians** — the guardian layer since 17 Dec 2026 (guardians.ts): the Shadowfiend, Force of Nature, Feral Spirit and
+    Mirror Image built; Army of the Dead, the Gargoyle and Raise Dead not (see "The full-kits merge", Guardians).
 - **Bloodlust (Horde); a model shaman's Mana Tide** (a runner's is built, 17 Dec 2026) — not modelled — NR S5b "Gaps"; spec S5 §S5b.
 - **Heroism's moment** (no playbook has a rule; no shaman in the default raid) — owner decision pending (recommended: wait
   for a shaman in a raid setup) — playbooks — NR S5b "Owner questions" 2.
@@ -1073,8 +1072,9 @@ Nothing below is tuned; the numbers are the tool's.
 ### Engine
 
 - **Temporary summoned guardians** — the layer is built (17 Dec 2026, src/engine/guardians.ts on summons.ts: SummonGuardian, InitStatsForLevel's
-  default branch per entry, several controlled units per owner, PetAI for a controllable guardian); built guardians: the Shadowfiend and
-  Force of Nature's treants. The rest: "The full-kits merge", Guardians.
+  default branch per entry, several controlled units per owner, PetAI for a controllable guardian, a creature script for the Mirror Image:
+  guardianScripts.ts); built guardians: the Shadowfiend, Force of Nature's treants, Feral Spirit's wolves and the Mirror Images. The rest:
+  "The full-kits merge", Guardians.
 - **Held MOD_RESISTANCE_PCT 101 of a magic school (the resistances)** — not modelled (cast.ts checkEffects refuses it) — held.ts
   — SAE l.4166–4186; FNR S12a2 Task 1.
 - **Held MOD_TOTAL_STAT_PERCENTAGE 137 of stamina or all stats** — not modelled (refused) — held.ts, spells/stamina.ts —
@@ -1085,8 +1085,9 @@ Nothing below is tuned; the numbers are the tool's.
 - **Line of sight** — not modelled (no arena has walls) — cast.ts, castable.ts — RT S1b (S l.6131–6150, l.8417–8429).
 - **Spell facing (FacingCasterFlags) and minimum ranges** — not modelled — castable.ts — RT S2a1 (S l.7398–7400).
 - **Spell pushback (REDUCE_PUSHBACK held, read by nobody)** — not modelled — runner — RT S3a.
-- **Other pets and guardians** (DRW, Army, ghoul, Mirror Image) — not modelled; the pet unit exists since S8a2 (pet.ts, petAI.ts,
-  petSheet.ts), the guardian layer since 17 Dec 2026 (guardians.ts: the Shadowfiend, the treants) — each in its class's stage — spec S8.
+- **Other pets and guardians** (DRW, Army, ghoul, Gargoyle) — not modelled; the pet unit exists since S8a2 (pet.ts, petAI.ts,
+  petSheet.ts), the guardian layer since 17 Dec 2026 (guardians.ts: the Shadowfiend, the treants, the Spirit Wolves, the Mirror Images) —
+  each in its class's stage — spec S8.
 - **Rage and energy; runic power for other classes stays 0 (GetCreatePowers gives 1000)** — not modelled — cast.ts,
   runes.ts — RT S2a1, S7a1.
 - **"In combat" is the fight's, not Unit::IsInCombat per unit** — simplified — world.combatStart — RT S2a1.
@@ -1586,17 +1587,33 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
   Discipline kits and bars; **Force of Nature 33831** (three treants 1964 at the ground point, the class's base stats, spell_dru_treant_scaling,
   Brambles 50419 held, effect 1's PERIODIC_DUMMY without a tick) on the Balance kit and bar. The guardians follow PetAI (OwnerAttacked to every
   controlled unit, SelectNextTarget, KilledUnit, their own follow angle). Not checked in the browser; no AzerothCore reference run.
+  Built later the same day: **Feral Spirit 51533** (two Spirit Wolves 29264 before the shaman, TARGET_DEST_CASTER_FRONT 47; the ×4 weapon of
+  InitStatsForLevel's case; spell_sha_feral_spirit_scaling 35674–35676 every 1 s from the owner's attack power, with the Glyph of Feral Spirit;
+  Spirit Hunt 58877 → 58879 at the owner and the wolf, spell_sha_spirit_hunt; Bash 58861 autocast at the victim; Spirit Wolf Leap 58867, whose
+  SPELL_EFFECT_JUMP_DEST 42 is a generic engine effect: spells/jump.ts, EffectJumpDest at HANDLE_LAUNCH SE l.1145–1210, CalculateJumpSpeeds
+  SE l.1212–1239, the place at TARGET_DEST_TARGET_BACK 65 / DEST_DEST_RANDOM 86, movement.ts moveJump keeping the chase under the jump) on
+  the Enhancement kit and bar; **Mirror Image 55342** (src/engine/mirrorImage.ts on guardianScripts.ts: npc_pet_mage_mirror_image,
+  pet_mage.cpp l.59–249, with CasterAI's InitializeAI and JustEngagedWith, CombatAI.cpp l.105–173: the 1.2 s delay, the follow angles and
+  the urand(1, 5) teleport, the owner's threat copied onto every creature whose list holds him, Frostbolt 59638 and Fire Blast 59637 on
+  AISpellInfo's cooldowns and the 2.5 s / 6.5 s reschedules, the chase to Fire Blast's 15 yd, MySelectNextTarget, EnterEvadeMode, the
+  Frostbolt interrupt at a Polymorphed victim, Kill(me, me) at 29.5 s; spell_mage_mirror_image: 58836 at the apply of 55342's effect 2, a
+  tick-less PERIODIC_DUMMY, with its conditions' entry and owner and its aura 279; Initialize Images' FORCE_DESELECT moving a module
+  creature's generic cast at the mage to a random image, SE l.5040–5086; spell_mage_pet_scaling 35657–35660; the summons at
+  TARGET_DEST_CASTER 18 and the SpellInfoCorrections for 58831/58833/58834/58836/59637/59638 in tools/character-data.ts) on the Fire Mage
+  kit and bar. Small engine changes with it: a creature
+  caster (kind "pet") is neither refused nor cancelled for moving (S l.3690 and l.4566–4573 read IsPlayer), a triggered spell's creature
+  summons run (castTriggeredNow, as landAll's), a script's CalcPeriodic may make a PERIODIC_DUMMY not periodic (auras.ts).
   Not built or left out:
-  - **Feral Spirit 51533** — the summon is (two wolves before the shaman: TARGET_DEST_CASTER_FRONT 47 with the caster as TargetB), the
-    wolves are not: each autocasts Bash 58861 (MOD_STUN; against the bosses' immunity) and Spirit Wolf Leap 58867 (CharmInfo::InitCharmCreateSpells:
-    autocastable with an explicit unit target), whose JUMP_DEST 42 (Spell::EffectJumpDest SE l.1145–1210: MoveJump at CalculateJumpSpeeds'
-    speed to TARGET_DEST_TARGET_BACK 65 / DEST_DEST_RANDOM 86) is not built; then spell_sha_feral_spirit_scaling (its 1 s CalcPeriodic, SHA
-    l.207–315), Spirit Hunt 58877 (SHA l.1333–1364) and the orc's Command 65223. The kit check refuses a guardian summon whose autocasts are
-    not built (summonHooks.check), so it stays off the Enhancement kit.
-  - **Mirror Image 55342** — npc_pet_mage_mirror_image (pet_mage.cpp l.58–247: CasterAI with AISpellInfo's cooldowns, Frostbolt 59638 every
-    2.5 s and Fire Blast 59637 every 6.5 s, the owner's threat copied onto each boss, his visible auras copied, Clone Me! 45204, death at
-    29.5 s, REACT_DEFENSIVE), spell_mage_mirror_image (55342's 58836 PERIODIC_DUMMY), spell_mage_pet_scaling 35657–35660, and the summons at
-    TARGET_DEST_CASTER 18 after SpellInfoCorrections l.1118–1122. guardians.ts throws for a creature with a ScriptName.
+  - **Feral Spirit**: the orc owner's Command 65223 on the wolves (PET l.1351–1354; no premade is an orc) throws; EffectJumpDest's speed
+    overrides by id (SE l.1171–1193) and a module creature's jump throw; SPELL_EFFECT_JUMP 41 is not built (no kit spell has it); the flight's
+    height (speedZ) is not kept and the random point's draws (the caster's stream) are [I]. Bash on the cultists meets the crowd-control
+    stage's stun guards.
+  - **Mirror Image**: Clone Me! 45204 and the weapon copies 41054/45205 (spell_gen_clone, spell_gen_clone_weapon_aura) change only what the
+    client draws: not cast, so the images look like Mirror Image's model, not the mage's [I]; the visible-aura copy (PM l.119–139) copies
+    nothing and is left out; the Ebon Gargoyle's attack on the first image (an owner holding 49206) throws; the Glyph of Mirror Image 65047
+    (a fourth image) is not on the premade; a runner caster's (a charmed player's) cast at the mage at Initialize Images throws; the images'
+    combat (the world's fight and their references), their sight (every unit seen), their rand()/urand draws (their own stream) and the
+    chase paused while they cast are [I]; the boss test of FORCE_DESELECT reads CreatureCombat.worldBoss and flags_extra, not the rank [I].
   - **Raise Dead 46584 and Army of the Dead 42650** — spell_dk_raise_dead (the corpse or Corpse Dust), npc_pet_dk_ghoul and
     npc_pet_dk_army_of_the_dead (their creature scripts), the ghouls' energy (Unit::SetMinion U l.7663–7665; enablePet throws for 24207),
     Claw 47468 and Leap 47482, the Army's channel of 42651 every 500 ms at TARGET_DEST_DEST_RANDOM 86, spell_dk_pet_scaling and
@@ -1607,7 +1624,9 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     0 (effect 0's TARGET_UNIT_DEST_AREA_ENTRY) are not selected [I]; GetRandomPoint's draws come from the owner's random source [I].
   - **Guardians' magic resistances from their creature_template** — not read (the dummy's spells are physical); the totems are not in
     pet.ts controlledOf (OwnerAttacked reaches no totem: AC's totems have their own AI).
-  - **Bot rotations** — no rotation casts a guardian (shadow-priest.json, disc-priest.json, balance-druid.json unchanged).
+  - **Bot rotations** — no rotation casts a guardian (shadow-priest.json, disc-priest.json, balance-druid.json, enhancement and fire-mage
+    rotations unchanged; mod-playerbots' EnhancementShamanStrategy.cpp l.42 casts Feral Spirit, the rotations are another stage's).
+  - **Not checked in the browser**; no AzerothCore reference run for the wolves or the images.
 - The Mana Gem's charges; the pets' command bars; Fear, Hex and Polymorph on
   creatures with an AI other than Deathwhisper's cultists — not built (the crowd control stage below).
 - **Horn of Winter in the default raid has one source** (the runner Frost DK); the takeover test runs in a raid of two Blood DK tanks.

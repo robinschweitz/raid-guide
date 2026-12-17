@@ -14,6 +14,9 @@ import { casterState } from "../src/engine/spells/state.ts";
 import { kill } from "../src/engine/combat.ts";
 import { guardianStateOf } from "../src/engine/guardians.ts";
 import type { Unit } from "../src/engine/types.ts";
+import { totalAttackPower } from "../src/engine/character/sheet.ts";
+import { boundingRadiusOf } from "../src/engine/spells/jump.ts";
+import { threatValue } from "../src/engine/combat.ts";
 
 function priest(role: "ranged" | "healer") { return runner("priest", role); }
 function runner(cls: "priest" | "druid" | "shaman" | "mage" | "deathknight", role: string) {
@@ -136,3 +139,152 @@ test("Force of Nature: three treants around the ground point, the class's base s
   assert.equal(summonsOf(world, me).length, 0, "gone after their 30 s");
 });
 
+
+/** CalculatePct on an int32 (Util.h l.52–55). */
+const pct = (base: number, p: number): number => Math.trunc(Math.fround(Math.fround(base * p) / 100));
+
+test("Feral Spirit: two wolves before the shaman, InitStatsForLevel's ×4 weapon, the scaling from his attack power, 45 s", () => {
+  const { world, systems, me, cast } = runner("shaman", "melee");
+  const front = { x: me.pos.x + 2 * Math.cos(me.facing), y: me.pos.y + 2 * Math.sin(me.facing) };
+  cast(51533);
+  const wolves = summonsOf(world, me);
+  assert.equal(wolves.length, 2, "the properties 1161's count: the effect's 2 (SE l.2484–2507)");
+  const client = world.events.find((e) => e.e === "clientCast" && e.unit === me.id && e.spell === 51533);
+  const castAt = client?.e === "clientCast" ? client.at : Number.NaN;
+  // 35674's attack power and spell damage: 30 % + the premade's Glyph of Feral Spirit 63271 (30) of the owner's (SHA l.232–260).
+  const share = pct(Math.max(0, Math.trunc(totalAttackPower(me.sheet!))), 60);
+  for (const w of wolves) {
+    assert.equal(w.name, "Spirit Wolf");
+    assert.equal(guardianStateOf(w)?.entry, 29264);
+    assert.ok(Math.hypot(w.pos.x - front.x, w.pos.y - front.y) <= 5 + 1e-3, "GetRandomPoint(2 yd before him, 5) (SE l.6399–6404)");
+    const sheet = w.sheet!;
+    assert.equal(sheet.mainHand!.min, 80 * 4 - 80, "PET l.1340–1341");
+    assert.equal(sheet.mainHand!.max, 80 * 4 + 80);
+    assert.equal(sheet.mainHand!.delay, 1500, "BaseAttackTime 1500");
+    for (const id of [32233, 58877, 61017, 35674, 35675, 35676]) assert.ok(sheet.auras.includes(id), `passive ${id}`);
+    assert.equal(sheet.attackPower, 2 * 22 - 20 + share, "Guardian::UpdateAttackPowerAndDamage: 2 × str − 20 + 35674's share");
+    assert.equal(sheet.spellPower, share, "35674's MOD_DAMAGE_DONE (misc 126)");
+    assert.equal(sheet.armor, 80 * 50, "35676's armour keeps the DBC's 0 (no amount hook for it, SHA l.295–296)");
+    assert.equal(summonStateOf(w)!.until, castAt + 45_000);
+  }
+  // HandlePeriodic every 1 s (SHA l.272–292): the owner's attack power again.
+  me.sheet = { ...me.sheet!, attackPowerFields: { ...me.sheet!.attackPowerFields, mods: me.sheet!.attackPowerFields.mods + 1000 } };
+  run(world, 1100, systems);
+  const after = pct(Math.max(0, Math.trunc(totalAttackPower(me.sheet!))), 60);
+  for (const w of wolves) assert.equal(w.sheet!.attackPower, 2 * 22 - 20 + after, "recalculated within 1 s");
+  run(world, 45_000, systems);
+  assert.equal(summonsOf(world, me).length, 0, "gone after their 45 s");
+});
+
+test("Feral Spirit: each wolf leaps behind its owner's target (Spirit Wolf Leap 58867, JUMP_DEST at CalculateJumpSpeeds' 60 yd/s), bashes and swings", () => {
+  const { world, systems, me, dummy, cast } = runner("shaman", "melee");
+  me.pos = { x: dummy.pos.x + 25, y: dummy.pos.y };
+  me.target = 0;
+  cast(51533);
+  const wolves = summonsOf(world, me);
+  // The owner's harmful spell tells them (OwnerAttacked): Earth Shock at the dummy.
+  cast(49231);
+  run(world, 6000, systems);
+  // TARGET_DEST_TARGET_BACK 65: radius 1 + the dummy's bounding radius behind it; TARGET_DEST_DEST_RANDOM 86: within 1 yd of that.
+  const behind = 1 + boundingRadiusOf(world, dummy);
+  const back = { x: dummy.pos.x + behind * Math.cos(dummy.facing + Math.PI), y: dummy.pos.y + behind * Math.sin(dummy.facing + Math.PI) };
+  for (const w of wolves) {
+    const leap = world.events.find((e) => e.e === "spell" && e.unit === w.id && e.spell === 58867);
+    assert.ok(leap?.e === "spell" && leap.target === 0, `${w.id} leapt at the dummy`);
+    const jump = world.events.find((e) => e.e === "move" && e.unit === w.id && e.speed > 50);
+    assert.ok(jump?.e === "move", "its jump");
+    // runSpeed 7 × speed_run 2.14286 × 3 × ValueMultiplier 3 = 135, against max(28, GetSpeed(MOVE_RUN) 15 × 4): 60 (SE l.1219–1223).
+    assert.ok(Math.abs(jump.speed - 60) < 1e-3, `speedXY ${jump.speed}`);
+    assert.ok(Math.hypot(jump.to.x - back.x, jump.to.y - back.y) <= 1 + 1e-3, "within 1 yd of the dummy's back");
+    assert.equal(casterState(w)!.melee.target, 0, "then its chase and swings go on");
+  }
+  assert.ok(world.events.some((e) => e.e === "aura" && e.unit === 0 && e.spell === 58861 && e.on), "Bash 58861 stuns the dummy (mechanical: not immune to stun)");
+  assert.ok(world.events.some((e) => e.e === "damage" && wolves.some((w) => w.id === e.source) && e.unit === 0), "their swings land");
+});
+
+test("Feral Spirit: Spirit Hunt 58877 heals the owner and the wolf for 150 % of each swing's damage (spell_sha_spirit_hunt)", () => {
+  const { world, systems, me, cast } = runner("shaman", "melee");
+  cast(51533);
+  const wolves = summonsOf(world, me);
+  me.hp = me.maxHp - 20_000;
+  cast(49231);
+  run(world, 4000, systems);
+  const swing = world.events.find((e) => e.e === "damage" && wolves.some((w) => w.id === e.source) && e.spell === 6603 && e.amount > 0);
+  assert.ok(swing?.e === "damage", "a landed swing");
+  const heals = world.events.filter((e) => e.e === "heal" && e.source === swing.source && e.spell === 58879 && e.t === swing.t);
+  assert.deepEqual(heals.map((h) => h.e === "heal" ? h.unit : -1), [me.id, swing.source], "the owner first, then the wolf (SHA l.1355–1357)");
+  for (const h of heals) if (h.e === "heal") assert.equal(h.amount + (h.overheal ?? 0), pct(swing.amount, 150));
+});
+
+// Mirror Image 55342 (mirrorImage.ts): the mage first opens the fight (Fire Blast at the dummy), so that the dummy's threat list holds him.
+function mage() {
+  const r = runner("mage", "ranged");
+  r.me.pos = { x: r.dummy.pos.x + 25, y: r.dummy.pos.y };
+  r.cast(42873);
+  run(r.world, 1500, r.systems);
+  return r;
+}
+
+test("Mirror Image: three images at the mage, the owner's threat copied, his own dropped by 90000000, spell_mage_pet_scaling, dead at 29.5 s", () => {
+  const { world, systems, me, dummy, cast } = mage();
+  const threat = threatValue(dummy, me.id);
+  assert.ok(threat > 0, "the dummy's threat list holds the mage");
+  const at = { ...me.pos };
+  cast(55342);
+  const images = summonsOf(world, me);
+  assert.equal(images.length, 3, "58832's three summons 58833, 58831, 58834");
+  for (const img of images) {
+    assert.equal(img.name, "Mirror Image");
+    assert.equal(guardianStateOf(img)?.entry, 31216);
+    assert.equal(img.owner, me.id);
+    // In combat: NearTeleportTo urand(1, 5) yd from the summon point, the caster's place (TARGET_DEST_CASTER after SIC l.1116–1121).
+    const d = Math.hypot(img.pos.x - at.x, img.pos.y - at.y);
+    assert.ok(d >= 1 - 1e-3 && d <= 5 + 1e-3, `${d} yd from the mage (PM l.102–103)`);
+    assert.equal(threatValue(dummy, img.id), threat, "the owner's threat on the dummy (PM l.111–115)");
+    const sheet = img.sheet!;
+    for (const id of [32233, 61017, 35657, 35658, 35659, 35660]) assert.ok(sheet.auras.includes(id), `passive ${id}`);
+    assert.equal(sheet.spellPower, pct(Math.trunc(me.sheet!.spellPower), 33), "35657's MOD_DAMAGE_DONE: 33 % of the owner's frost spell power (MAG l.290–302)");
+    assert.ok(img.auras.some((a) => a.spell === 58836), "Initialize Images' aura 279 on each image (its conditions: entry 31216, owned by the caster)");
+  }
+  // SE l.6417–6418: the first image keeps its script's angle (58833: π); the next two follow at the angle from the owner to their summon point,
+  // his own place: 0.
+  assert.deepEqual(images.map((u) => guardianStateOf(u)!.followAngle), [Math.fround(Math.PI), 0, 0]);
+  assert.equal(threatValue(dummy, me.id), 0, "MOD_TOTAL_THREAT −90000000 on the mage (ThreatReference::GetThreat: never below 0)");
+  assert.ok(me.auras.some((a) => a.spell === 70747), "the premade's Mage T10 4P bonus 70748: Quad Core 70747 at the cast");
+  // The summons' time: the SPELL_GO of 58832 (the step the images entered the world).
+  const go = world.events.find((e) => e.e === "spell" && e.unit === me.id && e.spell === 58832);
+  const castAt = go?.e === "spell" ? go.t : Number.NaN;
+  run(world, Math.max(0, castAt + 29_400 - world.time), systems);
+  assert.ok(images.every((u) => u.alive), "alive before 29.5 s");
+  run(world, 300, systems);
+  assert.ok(images.every((u) => !u.alive), "Kill(me, me) at 29.5 s (PM l.141)");
+  run(world, 200, systems);
+  assert.equal(summonsOf(world, me).length, 0, "a dead summon unsummons");
+});
+
+test("Mirror Image: each image chases to 15 yd and casts Frostbolt 59638 and Fire Blast 59637 at its owner's target", () => {
+  const { world, systems, me, dummy, cast } = mage();
+  cast(55342);
+  const images = summonsOf(world, me);
+  run(world, 12_000, systems);
+  for (const img of images) {
+    const casts = world.events.filter((e) => e.e === "spell" && e.unit === img.id && e.target === 0).map((e) => (e.e === "spell" ? e.spell : 0));
+    assert.ok(casts.includes(59638) && casts.includes(59637), `${img.id} cast both: ${casts.join(",")}`);
+    assert.ok(world.events.some((e) => e.e === "damage" && e.source === img.id && e.unit === 0), "its spells hit the dummy");
+    // MoveChase(victim, m_attackDist): Fire Blast's 20 × 3 / 4 = 15 yd, plus both combat reaches (ChaseRange).
+    const d = Math.hypot(img.pos.x - dummy.pos.x, img.pos.y - dummy.pos.y);
+    assert.ok(d <= 15 + img.combatReach + dummy.combatReach + 2.5, `${d} yd from the dummy`);
+    assert.equal(casterState(img)!.melee.target, null, "no melee: Attack(victim, false)");
+  }
+});
+
+test("Mirror Image: Initialize Images moves an enemy's cast at the mage to an image (EffectForceDeselect's Mirror Image case)", () => {
+  const { world, systems, me, dummy, cast } = mage();
+  // A module cast at the mage, a spell with a unit effect and without SPELL_ATTR6_IGNORE_PHASE_SHIFT (the images' own Frostbolt's record).
+  dummy.cast = { spell: 59638, until: world.time + 10_000, target: me.id, started: world.time };
+  cast(55342);
+  const images = summonsOf(world, me);
+  assert.ok(images.some((u) => u.id === dummy.cast?.target), `the cast's target ${dummy.cast?.target} is an image`);
+  dummy.cast = null;
+  run(world, 100, systems);
+});

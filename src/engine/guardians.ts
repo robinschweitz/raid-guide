@@ -1,7 +1,8 @@
 // The guardians of the kits (17 Dec 2026), the "guardian" layer of the generic summons (summons.ts): AzerothCore's Guardian
 // (TemporarySummon.cpp "TS" below, l.357–460) made by Spell::SummonGuardian (SpellEffects.cpp "SE", l.6291–6436), its stats from
 // Guardian::InitStatsForLevel (Pet.cpp "PET", l.1069–1470; character/guardianKinds.ts holds its entry's part) and its AI. Built: the
-// Shadowfiend 34433 (19668) and Force of Nature 33831's treants (1964). A guardian is a "pet" unit of the runner (pet.ts: a Guardian of a player, its sheet, auras and swing timer), with
+// Shadowfiend 34433 (19668), Force of Nature 33831's treants (1964) and Feral Spirit 51533's wolves (29264: their Spirit Wolf Leap's JUMP_DEST
+// is spells/jump.ts, their scripts scripts/shaman.ts). A guardian is a "pet" unit of the runner (pet.ts: a Guardian of a player, its sheet, auras and swing timer), with
 // `ai.guardian` set; it is never its owner's Player::GetPet (Unit.pet stays unset: ObjectAccessor::GetPet finds only HighGuid::Pet objects).
 //
 // What this layer does:
@@ -21,7 +22,8 @@
 // when its template has no ScriptName or AIName; CreatureAISelector.cpp l.78–89 tries the script first), aggressive (TS l.445).
 // Not built (errors): a guardian of a non-player, a level other than the export's, an owner with a Pet when a guardian pet comes (Pet::Remove,
 // U l.7629–7632), a destination other than TARGET_DEST_TARGET_ENEMY 53, the cast's ground point (8) and TARGET_DEST_CASTER_FRONT 47, a
-// guardian with a creature script or AI name, and (at the kit check, summonHooks.check) one whose autocasts are not built.
+// guardian with a creature script or AI name, an orc owner's racial cast on it (the Feral Spirit's Command 65223), and (at the kit check,
+// summonHooks.check) one whose autocasts are not built.
 
 import type { Unit, World } from "./types.ts";
 import type { Point } from "./geometry.ts";
@@ -40,6 +42,9 @@ import { guardianKindOf } from "./character/guardianKinds.ts";
 import { enablePet } from "./spells/runner.ts";
 import { follow } from "./movement.ts";
 import { next, unitRng } from "./rng.ts";
+import { guardianScripts } from "./guardianScripts.ts";
+// The guardian creature scripts register themselves (guardianScripts.ts).
+import "./mirrorImage.ts";
 
 const f = Math.fround;
 
@@ -53,6 +58,10 @@ export const PET_FOLLOW_DIST = 2, PET_FOLLOW_ANGLE = f(Math.PI / 2);
 const SUMMON_RADIUS = 5;
 /** The SummonProperties ids whose effect value counts the units (SE l.2484–2507); any other summons one. */
 const COUNTED_PROPERTIES: ReadonlySet<number> = new Set([64, 61, 1101, 66, 648, 2301, 1061, 1261, 629, 181, 715, 1562, 833, 1161, 713]);
+/** TARGET_DEST_CASTER 18 (SharedDefines.h). */
+const DEST_CASTER = 18;
+/** RACE_ORC (SharedDefines.h). */
+const RACE_ORC = 2;
 /** SPELL_ATTR0_PASSIVE (SharedDefines.h l.376), SPELL_ATTR1_NO_AUTOCAST_AI (l.424): SpellInfo::IsAutocastable (SI l.1148–1155). */
 const PASSIVE = 0x40, NO_AUTOCAST_AI = 0x20000;
 
@@ -79,7 +88,9 @@ function guardianData(entry: number): PetData {
   const creature = summonCreatureOf(entry);
   const rows = creature.guardian;
   if (!rows) throw new Error(`guardian ${entry}: no guardian rows (character/guardianKinds.ts GUARDIAN_KINDS; run node tools/character-data.ts)`);
-  if (creature.scriptName || creature.aiName) throw new Error(`guardian ${entry}: its creature AI ${creature.scriptName || creature.aiName} (CreatureAISelector.cpp l.78–89) is not built`);
+  // A creature script runs instead of PetAI (CreatureAISelector.cpp l.78–89): only the built ones (guardianScripts.ts; mirrorImage.ts).
+  if (creature.aiName || (creature.scriptName && guardianScripts[entry]?.name !== creature.scriptName))
+    throw new Error(`guardian ${entry}: its creature AI ${creature.scriptName || creature.aiName} (CreatureAISelector.cpp l.78–89) is not built`);
   const kind = guardianKindOf(entry);
   const level = SUMMON_ROWS_LEVEL;
   if (rows.rank !== 0) throw new Error(`guardian ${entry}: rank ${rows.rank}'s _GetHealthMod (Creature.cpp l.1574–1595) is not built`);
@@ -87,8 +98,10 @@ function guardianData(entry: number): PetData {
     ? { health: rows.levelStats.health, mana: rows.levelStats.mana, armor: rows.levelStats.armor > 0 ? rows.levelStats.armor : level * 50, stats: rows.levelStats.stats }
     : { health: Math.max(1, Math.trunc(f(rows.classStats.health * f(Math.min(1, creature.healthModifier))))),
         mana: Math.trunc(f(rows.classStats.mana * f(Math.min(1, creature.manaModifier)))), armor: level * 50, stats: [22, 22, 25, 28, 27] };
-  if (kind.damage === null) throw new Error(`guardian ${entry}: its weapon damage from Creature::SelectLevel (no InitStatsForLevel case sets one) is not built`);
-  const damage: [number, number] = kind.damage === "quarter"
+  // A guardian whose entry sets no weapon swings with Creature::SelectLevel's damage: not built, unless its script never swings (the Mirror
+  // Image's CasterAI attacks with Attack(victim, false), UnitAI.cpp l.35–39): its weapon is then never read, and held as 0–0.
+  if (kind.damage === null && guardianScripts[entry]?.melee !== false) throw new Error(`guardian ${entry}: its weapon damage from Creature::SelectLevel (no InitStatsForLevel case sets one) is not built`);
+  const damage: [number, number] = kind.damage === null ? [0, 0] : kind.damage === "quarter"
     ? [level - Math.trunc(level / 4), level + Math.trunc(level / 4)]
     : [f(f(level * f(kind.damage.mul)) - level), f(f(level * f(kind.damage.mul)) + level)];
   const autocastable = (id: number): boolean => {
@@ -142,20 +155,28 @@ function summonGuardian(world: World, owner: Unit, spell: SpellInfo, e: EffectDa
     const unit = makeSummonUnit(world, owner, spell, e, properties, "guardian",
       { name: creature.name, level: owner.level, pos, combatReach: data.combatReach, maxHp: 1, runSpeed: f(f(data.speedRate) * BASE_RUN_SPEED) }, at);
     unit.ai.petKind = guardianPetKind(e.misc);
-    // SE l.6417–6418: several guardians follow at the absolute angle from the owner to their place (WorldObject::GetAbsoluteAngle).
-    const followAngle = total > 1 ? f(Math.atan2(pos.y - owner.pos.y, pos.x - owner.pos.x)) : PET_FOLLOW_ANGLE;
-    const state: GuardianState = { entry: e.misc, category: properties.category, followAngle };
+    const state: GuardianState = { entry: e.misc, category: properties.category, followAngle: PET_FOLLOW_ANGLE };
     unit.ai.guardian = state;
     replaceGuardianPet(world, owner, unit, properties, at);
     // Guardian::InitStats → InitStatsForLevel (TS l.433–441; PET l.1435–1470: UpdateAllStats, full health and mana).
     unit.sheet = petSheet(world, unit, owner);
     unit.maxHp = unit.hp = unit.sheet.maxHealth;
     enablePet(world, unit, at);
+    // The entry's cast at itself when its owner is an orc (the Feral Spirit's Command 65223, PET l.1351–1354): not built (no premade is an orc).
+    const orcCast = guardianKindOf(e.misc).orcCast;
+    if (orcCast !== undefined && owner.sheet?.race === RACE_ORC) throw new Error(`${owner.name}: the orc owner's ${orcCast} on his guardian ${e.misc} (PET l.1351–1354) is not built`);
     // Creature::LoadCreaturesAddon's AddAura (Creature.cpp l.2836–2858) of a spell that is no passive one (the treant's Brambles 50419,
     // attributes 0x180): an aura the guardian holds from itself; the passive ones are its sheet's (character/petSheet.ts petPassives).
     for (const id of data.passives) if (((recordOf(id)?.attributes ?? 0) & PASSIVE) === 0) applyAura(world, unit, unit, spellInfo(id), at, unitRng(world, unit));
-    // SE l.6423–6428: MoveFollow(caster, PET_FOLLOW_DIST, its follow angle) unless in combat.
-    follow(unit, owner, PET_FOLLOW_DIST, followAngle);
+    // A creature script's InitializeAI (AddToMap's AI, before the rest of SummonGuardian): its follow angle, its combat (guardianScripts.ts).
+    const script = guardianScripts[e.misc];
+    const init = script ? script.init(world, unit, owner, spell, at) : { followAngle: PET_FOLLOW_ANGLE, inCombat: false };
+    // SE l.6417–6418: several guardians follow at the absolute angle from the owner to their place (WorldObject::GetAbsoluteAngle: atan2 in
+    // [0, 2π); the place itself, not where InitializeAI moved the unit).
+    if (total > 1) { const a = Math.atan2(pos.y - owner.pos.y, pos.x - owner.pos.x); state.followAngle = f(a >= 0 ? a : 2 * Math.PI + a); }
+    else state.followAngle = init.followAngle;
+    // SE l.6421–6426: MoveFollow(caster, PET_FOLLOW_DIST, its follow angle) unless in combat.
+    if (!init.inCombat) follow(unit, owner, PET_FOLLOW_DIST, state.followAngle);
     out.push(unit);
   }
   return out;
@@ -175,6 +196,9 @@ function guardianDest(owner: Unit, spell: SpellInfo, e: EffectData, explicit: Un
     if (!castDest) throw new Error(`spell ${spell.id}: a summon at the cast's destination without one (castable.ts planCast)`);
     return { x: castDest.x, y: castDest.y };
   }
+  // TARGET_DEST_CASTER 18 (SelectImplicitCasterDestTargets S l.1431–1440): the caster's place (the Mirror Image's summons after
+  // SpellInfoCorrections l.1116–1121).
+  if (e.target === DEST_CASTER) return { x: owner.pos.x, y: owner.pos.y };
   // TARGET_DEST_CASTER_FRONT 47 (SelectImplicitCasterDestTargets S l.1735–1772): the effect's radius before the caster.
   if (e.target === DEST_CASTER_FRONT_SUMMON) return casterFrontPoint(owner, spell, e);
   throw new Error(`spell ${spell.id}: a guardian at target ${e.target} is not built`);

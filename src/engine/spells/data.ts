@@ -19,7 +19,8 @@ export interface EffectData {
   mechanic?: number;
   /**
    * EffectValueMultiplier (Spell.dbc fields 101–103), exported for the effects that read it: PERIODIC_MANA_LEECH and PERIODIC_LEECH auras
-   * (S8a2 Task 15: cast.ts tick) and HEALTH_LEECH 9 (DoAllEffectOnTarget's leech heal, S l.2925–2946; Death Coil 47860).
+   * (S8a2 Task 15: cast.ts tick), HEALTH_LEECH 9 (DoAllEffectOnTarget's leech heal, S l.2925–2946; Death Coil 47860) and JUMP_DEST 42
+   * (CalculateJumpSpeeds' multiplier, SE l.1219–1223; spells/jump.ts).
    */
   valueMultiplier?: number;
   /** EffectItemType (Spell.dbc fields 107–109): a CREATE_ITEM effect's item (SE l.1869–1876); absent: none. */

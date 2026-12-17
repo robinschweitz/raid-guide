@@ -331,3 +331,22 @@ spellScripts["spell_mage_ice_block"] = {
     castTriggered(world, caster, caster, hypothermia, at);
   },
 };
+
+// 55342 Mirror Image (spell_mage_mirror_image, MAGE l.188–207): effect 2's PERIODIC_DUMMY is no periodic aura (DoEffectCalcPeriodic sets
+// isPeriodic false, l.197–200); its OnEffectApply (REAL, l.192–195) has the holder cast the effect's TriggerSpell, Initialize Images 58836,
+// with no target, triggered (CastSpell(nullptr, id, true)).
+auraScripts["spell_mage_mirror_image"] = {
+  casts: SCRIPT_CASTS.spell_mage_mirror_image,
+  calcPeriodic: { 2: () => null },
+  afterApply: {
+    2: (world, holder, aura, at) => {
+      const trigger = recordOf(aura.spell)!.effects.find((e) => e.i === 2)!.trigger;
+      castTriggered(world, holder, null, trigger, at, { triggeredBy: aura.spell, byAura: { holder, held: aura, effect: 2 } });
+    },
+  },
+};
+
+// 35657–35660 the Mirror Image's scaling (spell_mage_pet_scaling, MAGE l.260–368): its DoEffectCalcAmount hooks are character/petSheet.ts
+// mirrorImageScaling (the amounts from the owner at the apply; CalcPeriodic makes them periodic only on a Pet, which the image is not).
+// Its OnEffectApply immunities (l.304–314) keep the raid's buffs of those types off it: none reaches a guardian in the engine.
+auraScripts["spell_mage_pet_scaling"] = { casts: SCRIPT_CASTS.spell_mage_pet_scaling };

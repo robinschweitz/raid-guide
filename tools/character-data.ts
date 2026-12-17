@@ -943,6 +943,8 @@ const spellRadius = dbc("SpellRadius.dbc");
 const PERIODIC_MANA_LEECH = 64, PERIODIC_LEECH = 53;
 /** SPELL_EFFECT_HEALTH_LEECH (SharedDefines.h): its EffectValueMultiplier is the leech heal's (S l.2925–2946). */
 const HEALTH_LEECH = 9;
+/** SPELL_EFFECT_JUMP_DEST (SharedDefines.h): its EffectValueMultiplier is CalculateJumpSpeeds' multiplier (SE l.1212–1239). */
+const JUMP_DEST = 42;
 const radiusOf = (index: number): number => {
   const r = spellRadius.row(index);
   return r === undefined ? 0 : Math.min(spellRadius.f32(r, 1) + spellRadius.f32(r, 2) * LEVEL, spellRadius.f32(r, 3));
@@ -976,8 +978,9 @@ const dbcRecord = (id: number, withCast: boolean): SpellOut | undefined => {
       chain: u(104 + e), damageMultiplier: spellDbc.f32(row, 216 + e), ...(u(83 + e) ? { mechanic: u(83 + e) } : {}), ...(u(107 + e) ? { item: u(107 + e) } : {}),
       // EffectValueMultiplier (fields 101–103, DBCStructure.h l.1743; SpellEffectInfo::CalcValueMultiplier SI l.533–539): read by the
       // PERIODIC_MANA_LEECH tick (SAE l.6780; S8a2 Task 15, Viper Sting's gain × 3), the PERIODIC_LEECH tick (SAE l.6546–6548) and the
-      // HEALTH_LEECH effect's heal (DoAllEffectOnTarget S l.2925–2946; Death Coil 47860, 17 Dec 2026), exported for those.
-      ...(u(95 + e) === PERIODIC_MANA_LEECH || u(95 + e) === PERIODIC_LEECH || u(71 + e) === HEALTH_LEECH ? { valueMultiplier: spellDbc.f32(row, 101 + e) } : {}),
+      // HEALTH_LEECH effect's heal (DoAllEffectOnTarget S l.2925–2946; Death Coil 47860, 17 Dec 2026) and the JUMP_DEST effect's speed
+      // (CalculateJumpSpeeds SE l.1219–1223: the raw ValueMultiplier; Spirit Wolf Leap 58867), exported for those.
+      ...(u(95 + e) === PERIODIC_MANA_LEECH || u(95 + e) === PERIODIC_LEECH || u(71 + e) === HEALTH_LEECH || u(71 + e) === JUMP_DEST ? { valueMultiplier: spellDbc.f32(row, 101 + e) } : {}),
       // EffectPointsPerComboPoint (fields 119–121; SpellEffectInfo::CalcValue SI l.455–459): a finishing move's amount per combo point.
       ...(spellDbc.f32(row, 119 + e) ? { perCombo: spellDbc.f32(row, 119 + e) } : {}) });
   }
@@ -1071,7 +1074,7 @@ if (missing.length) {
         perLevel: ev("EffectRealPointsPerLevel"), bonusMultiplier: ev("EffectBonusMultiplier"), target: ev("ImplicitTargetA"), targetB: ev("ImplicitTargetB"), radius: radiusOf(ev("EffectRadiusIndex")),
         misc: ev("EffectMiscValue"), miscB: ev("EffectMiscValueB"), trigger: ev("EffectTriggerSpell"), amplitude: ev("EffectAuraPeriod"),
         classMask: [1, 2, 3].map((w) => v(`EffectSpellClassMask${"ABC"[i - 1]}_${w}`) >>> 0) as [number, number, number], chain: ev("EffectChainTargets"), damageMultiplier: ev("EffectChainAmplitude"),
-        ...(ev("EffectMechanic") ? { mechanic: ev("EffectMechanic") } : {}), ...(ev("EffectAura") === PERIODIC_MANA_LEECH || ev("EffectAura") === PERIODIC_LEECH || ev("Effect") === HEALTH_LEECH ? { valueMultiplier: ev("EffectMultipleValue") } : {}),
+        ...(ev("EffectMechanic") ? { mechanic: ev("EffectMechanic") } : {}), ...(ev("EffectAura") === PERIODIC_MANA_LEECH || ev("EffectAura") === PERIODIC_LEECH || ev("Effect") === HEALTH_LEECH || ev("Effect") === JUMP_DEST ? { valueMultiplier: ev("EffectMultipleValue") } : {}),
         ...(ev("EffectPointsPerCombo") ? { perCombo: ev("EffectPointsPerCombo") } : {}) });
     }
     const attributesEx = ["AttributesEx", "AttributesEx2", "AttributesEx3", "AttributesEx4", "AttributesEx5", "AttributesEx6", "AttributesEx7"].map((c) => v(c) >>> 0);
@@ -1342,6 +1345,14 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[16166], (s) => classMask(s, 0, [0x00000003, 0x00001000, 0])],
   // SIC l.4519–4541, 4597–4601: Prayer of Fortitude, Gift of the Wild, Arcane Brilliance, Prayer of Spirit, Renewed Hope.
   [[21562, 21564, 25392, 48162, 21849, 21850, 26991, 48470, 69381, 23028, 27127, 43002, 27681, 32999, 48074, 63944], (s) => setAttrEx(s, 2, ATTR2_IGNORE_LINE_OF_SIGHT)],
+  // SIC l.1092–1096: the Mirror Image's Fire Blast 59637: SPELL_DAMAGE_CLASS_MAGIC (31707, 72898 are not exported).
+  [[59637], (s) => { if (s.cast) s.cast.dmgClass = 1; }],
+  // SIC l.1116–1121: the Mirror Image summons: effect 0 at TARGET_DEST_CASTER 18, RadiusEntry 0 (no radius).
+  [[58831, 58833, 58834, 65047], (s) => { const e = effectOf(s, 0); e.target = 18; e.radius = 0; }],
+  // SIC l.1123–1127: Initialize Images 58836: effect 1 (FORCE_DESELECT) at TARGET_UNIT_CASTER 1.
+  [[58836], (s) => { effectOf(s, 1).target = 1; }],
+  // SIC l.1142–1148: the Mirror Image's Frostbolt 59638: SPELL_DAMAGE_CLASS_MAGIC, SPELLFAMILY_MAGE 3, family flags 0x20, 0, 0.
+  [[59638], (s) => { if (s.cast) s.cast.dmgClass = 1; s.family = 3; s.familyFlags = [0x20, 0, 0]; }],
   // SIC l.4724–4732: the warrior stances' passives.
   [[2457, 2458, 7376], (s) => setAttrEx(s, 3, ATTR3_SUPPRESS_CASTER_PROCS)],
   // SIC l.4946–4970: Heart of the Crusader's effect 2: an APPLY_AURA DUMMY on TARGET_UNIT_TARGET_ENEMY 6 (SD l.1419],

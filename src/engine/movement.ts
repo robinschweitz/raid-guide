@@ -44,6 +44,26 @@ export function jumpTo(world: World, unit: Unit, speedXY: number, speedZ: number
   unit.move = { kind: "point", to, speed: speedXY, id: 0, jump: true };
   emit(world, { e: "move", unit: unit.id, to: { ...to }, speed: speedXY });
 }
+/**
+ * MotionMaster::MoveJump(x, y, z, speedXY, speedZ) (MotionMaster.cpp l.676–695; Spell::EffectJumpDest, spells/jump.ts): no jump at speedXY ≤ 0.1
+ * (l.681–682); else a parabolic spline at speedXY in an EffectMovementGenerator of MOTION_SLOT_CONTROLLED. The spline's duration is its path's
+ * length / speedXY (the parabola changes only the height, MoveSpline.cpp l.68–78, l.180–190): the engine moves the unit there in a straight line
+ * at speedXY, no speed aura, the flight's height not kept [I], facing its way (no SetFacing without a target, l.690–691). A creature's active
+ * generator (its chase or follow) stays under it (`resume`) and goes on at its end (MotionMaster's slots); a MoveChase or MoveFollow meanwhile
+ * replaces that one, not the jump (chase, follow: MOTION_SLOT_ACTIVE). A player's movement after it is his controller's. A room with a floor
+ * (the landing's height) is not built.
+ */
+export function moveJump(world: World, unit: Unit, to: Vec, speedXY: number): void {
+  if (speedXY <= 0.1) return;
+  if (unit.z !== undefined) throw new Error(`${unit.name}: a jump's landing on a room's floor is not built`);
+  const under = unit.move.kind === "point" && unit.move.resume !== undefined ? unit.move.resume : unit.move;
+  unit.move = { kind: "point", to: { ...to }, speed: speedXY, id: 0, jump: true, ...(unit.kind !== "player" ? { resume: under } : {}) };
+  unit.facing = angleTo(unit.pos, to);
+  emit(world, { e: "move", unit: unit.id, to: { ...to }, speed: speedXY });
+}
+/** The jump a creature's MoveChase or MoveFollow goes under (moveJump), or null. */
+const controlledJump = (unit: Unit): Extract<Unit["move"], { kind: "point" }> | null => (unit.move.kind === "point" && unit.move.resume !== undefined ? unit.move : null);
+
 /** A stop event at the unit's place (its height only when it has one). */
 const stopEvent = (unit: Unit) => ({ e: "stop" as const, unit: unit.id, pos: { ...unit.pos }, ...(unit.z !== undefined ? { z: unit.z } : {}) });
 
@@ -230,15 +250,19 @@ function fleeTarget(world: World, unit: Unit, move: Extract<Unit["move"], { kind
  */
 export function chase(unit: Unit, target: Unit, angle?: { rel: number; tol: number }, range?: number): void {
   if (angle && range !== undefined) throw new Error(`${unit.name}: a chase with both an angle and a range is not built (no caller asks for one)`);
-  if (unit.move.kind === "chase" && unit.move.target === target.id && unit.move.angle?.rel === angle?.rel && unit.move.angle?.tol === angle?.tol
-    && unit.move.range === range) return;
-  unit.move = { kind: "chase", target: target.id, moving: false, ...(angle ? { angle: { ...angle } } : {}), ...(range !== undefined ? { range } : {}) };
+  const jump = controlledJump(unit), current = jump ? jump.resume! : unit.move;
+  if (current.kind === "chase" && current.target === target.id && current.angle?.rel === angle?.rel && current.angle?.tol === angle?.tol
+    && current.range === range) return;
+  const move: Unit["move"] = { kind: "chase", target: target.id, moving: false, ...(angle ? { angle: { ...angle } } : {}), ...(range !== undefined ? { range } : {}) };
+  if (jump) jump.resume = move; else unit.move = move;
 }
 
 /** MoveFollow (MotionMaster::MoveFollow): following `target` at `dist` past the follower's combat reach, at the target's facing + `angle`. */
 export function follow(unit: Unit, target: Unit, dist: number, angle: number): void {
-  if (unit.move.kind === "follow" && unit.move.target === target.id && unit.move.dist === dist && unit.move.angle === angle) return;
-  unit.move = { kind: "follow", target: target.id, dist, angle };
+  const jump = controlledJump(unit), current = jump ? jump.resume! : unit.move;
+  if (current.kind === "follow" && current.target === target.id && current.dist === dist && current.angle === angle) return;
+  const move: Unit["move"] = { kind: "follow", target: target.id, dist, angle };
+  if (jump) jump.resume = move; else unit.move = move;
 }
 
 /** Position::NormalizeOrientation: an angle in [0, 2π). */
@@ -357,7 +381,8 @@ function moveAll(world: World, ground: RoomDef["ground"]): void {
         unit.z = share === 1 ? move.z : unit.z + rise * share;
       } else unit.pos = moveTowards(unit.pos, move.to, step);
       if (unit.pos.x === move.to.x && unit.pos.y === move.to.y && (!unit.fly || move.z === undefined || unit.z === move.z)) {
-        unit.move = { kind: "none" };
+        // A creature's jump ends into the generator under it (moveJump).
+        unit.move = move.resume ?? { kind: "none" };
         unit.ai.arrived = move.id;
         emit(world, stopEvent(unit));
         if (move.charge !== undefined) chargeHooks.arrived!(world, unit, move.charge);

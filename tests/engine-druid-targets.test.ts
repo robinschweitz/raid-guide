@@ -112,7 +112,13 @@ test("the ally targets leave the positivity of every spell checked before S3a as
     // (1 with 65) and Mana Leech's return at 25.
     34433, 63619, 35779, 34650,
     // Force of Nature 33831 (its summon at 8, its PERIODIC_DUMMY at 16; procs.ts's notes, tests/engine-guardians.test.ts).
-    33831]);
+    33831,
+    // Feral Spirit 51533 (its summon at 47 with 1), the wolves' Bash 58861 (6), Spirit Wolf Leap 58867 (25, 65/86) and Spirit Hunt's heal 58879
+    // (25) (procs.ts's notes, tests/engine-guardians.test.ts).
+    51533, 58861, 58867, 58879,
+    // Mirror Image 55342's summons 58831, 58833, 58834 (18) and Initialize Images 58836 (22/7, POSITIVE_AT_TARGET) (17 Dec 2026,
+    // mirrorImage.ts; procs.ts's notes).
+    58831, 58833, 58834, 58836]);
   for (const id of POSITIVITY_CHECKED) {
     if (s3a.has(id)) continue;
     const r = recordOf(id)!;

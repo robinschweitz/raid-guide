@@ -17,6 +17,7 @@ import { attackSpeedOf } from "../swing.ts";
 import { totalAttackPower } from "../../character/sheet.ts";
 import { PROC } from "../procs.ts";
 import { AURA, auraSum } from "../mods.ts";
+import { recalculateScaling, FERAL_SPIRIT_SCALING } from "../../character/petSheet.ts";
 
 /** SPELL_SHAMAN_* (SHA l.36–107). */
 const GLYPH_OF_THUNDERSTORM = 62132, LAVA_FLOWS_R1 = 51480, LAVA_FLOWS_TRIGGERED_R1 = 64694, LIGHTNING_SHIELD_DAMAGE_R1 = 26364;
@@ -561,5 +562,50 @@ auraScripts.spell_sha_earthliving_weapon = {
       chance += e.points;
     }
     return chance > range(unitRng(c.world, c.holder), 0, 99);
+  },
+};
+
+/**
+ * spell_sha_feral_spirit_scaling (SHA l.207–315; 35674–35676, the Feral Spirit's InitStatsForLevel auras, PET l.1338–1356): its DoEffectCalcAmount
+ * hooks are character/petSheet.ts feralSpiritScaling; DoEffectCalcPeriodic makes every effect tick each 1 s (l.272–276, registered for every
+ * effect and aura type, l.306–313) and HandlePeriodic prevents the default and recalculates the amount from the owner (l.278–292: a stamina or
+ * intellect change keeps the health or mana, capped at the new maximum: refreshPetSheet). The effects share the amplitude and the apply, so the
+ * runner's one timer per aura (runner.ts passiveTimers) recalculates the three together. OnEffectApply's immunities (l.262–270) keep the raid's
+ * buffs of those types off the wolf: no buff reaches a guardian in the engine.
+ */
+auraScripts["spell_sha_feral_spirit_scaling"] = {
+  casts: SCRIPT_CASTS.spell_sha_feral_spirit_scaling,
+  calcPeriodic: Object.fromEntries([0, 1, 2].map((i) => [i, (holder: Unit) => {
+    if (holder.kind !== "pet" || holder.ai.guardian === undefined) throw new Error(`${holder.name}: spell_sha_feral_spirit_scaling on a ${holder.kind} that is no guardian is not built`);
+    return 1000;
+  }])),
+  effectPeriodic: Object.fromEntries([0, 1, 2].map((i) => [i, (c) => {
+    if (!FERAL_SPIRIT_SCALING.has(c.spell)) throw new Error(`spell_sha_feral_spirit_scaling on spell ${c.spell}: not a Feral Spirit scaling aura`);
+    recalculateScaling(c.world, c.holder, c.spell);
+    return "prevent" as const;
+  }])),
+};
+
+/**
+ * spell_sha_spirit_hunt (SHA l.1333–1364; Spirit Hunt 58877, the Feral Spirit's InitStatsForLevel aura, passive): OnEffectProc of effect 0 (DUMMY):
+ * PreventDefaultAction; with damage (DamageInfo::GetDamage above 0) and an owner, bp = CalculatePct(int32 damage, the effect's amount 150); the
+ * wolf casts Spirit Hunt 58879 (HEAL at TARGET_UNIT_TARGET_ANY 25) with BASE_POINT0 bp at its owner, then at itself, triggered, by this aura
+ * effect. Its spell_proc row is all zeros: the DBC's PROC_FLAG_DONE_MELEE_AUTO_ATTACK 4 and chance 100 hold (procs.ts), each white swing.
+ */
+const SPIRIT_HUNT_HEAL = 58879;
+auraScripts["spell_sha_spirit_hunt"] = {
+  casts: SCRIPT_CASTS.spell_sha_spirit_hunt,
+  prevents: [0],
+  effectProc: {
+    0: (c) => {
+      if (!c.ev.damage) return "prevent";
+      const owner = c.holder.owner === undefined ? undefined : c.world.units[c.holder.owner];
+      if (!owner) return "prevent";
+      const bp = pctOf(c.ev.damage, c.amount(0));
+      const opts = { amounts: { 0: bp }, triggeredBy: c.spell, ...(c.held ? { byAura: { holder: c.holder, held: c.held, effect: 0 } } : {}) };
+      castTriggered(c.world, c.holder, owner, SPIRIT_HUNT_HEAL, c.ev.at, opts);
+      castTriggered(c.world, c.holder, c.holder, SPIRIT_HUNT_HEAL, c.ev.at, opts);
+      return "prevent";
+    },
   },
 };
