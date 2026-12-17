@@ -17,7 +17,7 @@ import { SpellRecords } from "../src/gateway/SpellRecords.ts";
 import { allSheetEntries, AMMO, ENHANCEMENTS } from "../src/training/Gear.ts";
 import { CLASS_RACES } from "../src/training/Looks.ts";
 import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, HELLSCREAMS_WARSONG, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, PET_KINDS, RACIALS, RAID_BUFFS, RAID_CARRY, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS, STANCE_SPELLS, STRENGTH_OF_WRYNN } from "../src/engine/character/specs.ts";
-import { AURA_CASTS, DUMMY_CASTS, PERIODIC_DUMMY_CASTS, EFFECT_CASTS, SCHOOL_DMG_CASTS, DISPEL_CASTS, SCRIPT_CASTS, SCRIPT_ITEMS, SCRIPT_READS, SELF_RES, REINCARNATION, SCRIPT_RANK_CHAINS, SHAPESHIFT_CASTS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
+import { AURA_CASTS, DUMMY_CASTS, PERIODIC_DUMMY_CASTS, EFFECT_CASTS, SCHOOL_DMG_CASTS, DISPEL_CASTS, SCRIPT_CASTS, SCRIPT_ITEMS, SCRIPT_READS, SELF_RES, REINCARNATION, SCRIPT_RANK_CHAINS, SHAPESHIFT_CASTS, SPECIFIC_MOD_CASTS, EFFECT_DUMMY_CASTS } from "../src/engine/spells/scripts/casts.ts";
 import { CROWD_CONTROL_CASTS, MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES, REFERENCE_ENTRIES } from "../src/engine/bosses/entries.ts";
 import { BLESSING_TARGET, BUFF_AURAS, CAST_BUFF_MIN_MS, CHOICE_DEFAULTS, DAMAGE_AURAS, DAMAGE_EFFECTS, DEBUFF_AURAS, DEFERRED, ENEMY_TARGET, HAND_PROVIDERS, JUDGEMENT_DEBUFFS, PARTY_TARGETS, HEROISM, EXHAUSTION, SATED, FOCUS_MAGIC,
@@ -399,6 +399,8 @@ for (const id of Object.values(DUMMY_CASTS).flat()) castIds.add(id);
 for (const id of Object.values(SCHOOL_DMG_CASTS).flat()) castIds.add(id);
 // The Survival Hunter (17 Dec 2026): the spells HandlePeriodicDummyAuraTick casts (casts.ts PERIODIC_DUMMY_CASTS: Explosive Shot's 53352).
 for (const id of Object.values(PERIODIC_DUMMY_CASTS).flat()) castIds.add(id);
+// The spells Spell::EffectDummy casts (casts.ts EFFECT_DUMMY_CASTS: Hunger for Blood's 63848, SE l.769–776; 17 Dec 2026).
+for (const id of Object.values(EFFECT_DUMMY_CASTS).flat()) castIds.add(id);
 // Devour Magic's heal 19658 (casts.ts DISPEL_CASTS, SE l.2822–2832).
 for (const id of Object.values(DISPEL_CASTS).flat()) castIds.add(id);
 // The spells HandleAuraModShapeshift casts at a form's apply (casts.ts SHAPESHIFT_CASTS: Furor's 17099 and 17057, SAE l.2115–2151).
@@ -1198,6 +1200,9 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[16834, 16835], (s) => { if (s.cast) { const d = durations.row(21)!; s.cast.duration = durations.i32(d, 1); s.cast.maxDuration = durations.i32(d, 3); } }],
   // SIC l.385–391: Wind Shear's effect 1 SPELL_EFFECT_MODIFY_THREAT_PERCENT 125, BasePoints −6.
   [[57994], (s) => { const e = effectOf(s, 1); e.effect = 125; e.points = -6 + (e.dieSides > 0 ? 1 : 0); }],
+  // SIC l.4003–4012: Chaos Bolt Passive's effect 1 APPLY_AURA of SPELL_AURA_MOD_ABILITY_IGNORE_TARGET_RESIST 270 (SAD l.333), BasePoints 100,
+  // TARGET_UNIT_CASTER, misc 127, class mask [1] 0x00020000 (Chaos Bolt). `points` holds the +1 of a die (as Wind Shear's).
+  [[58284], (s) => { const e = effectOf(s, 1); e.effect = 6; e.aura = 270; e.points = 100 + (e.dieSides > 0 ? 1 : 0); e.target = 1; e.misc = 127; e.classMask = [e.classMask[0], 0x00020000, e.classMask[2]]; }],
   // SIC l.408–412: Marked for Death.
   [[53241, 53243, 53244, 53245, 53246], (s) => classMask(s, 0, [399361, 276955137, 1])],
   // SIC l.414–421: Exploit Weakness, Devious Minds: TARGET_UNIT_CASTER 1, TARGET_UNIT_PET 5 (SD l.1414, 1418).
@@ -1229,6 +1234,19 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[1130, 14323, 14324, 14325, 53338], (s) => { if (s.cast) s.cast.dmgClass = 1; setAttrEx(s, 3, ATTR3_ALWAYS_HIT); }],
   // SIC l.670–681: Explosive Trap Effect, every rank: SPELL_DAMAGE_CLASS_MAGIC (cast spells only; 49065 is the trap's, 17 Dec 2026).
   [[13812, 14314, 14315, 27026, 49064, 49065], (s) => { if (s.cast) s.cast.dmgClass = 1; }],
+  // SIC l.745–749: Envenom, every rank: Dispel = DISPEL_NONE (the Assassination Rogue, 17 Dec 2026). Then SpellMgr::
+  // LoadSpellInfoCustomAttributes (SM l.3541–3553, after the corrections): its effects 0 and 2 swap places (the SCHOOL_DAMAGE becomes effect
+  // 2, the Deadly Poison chance's ADD_FLAT_MODIFIER effect 0). The struct copy keeps each one's own EffectIndex, read only by SpellInfo's
+  // immunity and an aura's HasEffect (SI l.2520, l.2665, SAU l.1132), none of which an Envenom reaches here [I].
+  [[32645, 32684, 57992, 57993], (s) => {
+    s.dispel = 0;
+    for (const e of s.effects) e.i = e.i === 0 ? 2 : e.i === 2 ? 0 : e.i;
+    s.effects.sort((a, b) => a.i - b.i);
+    if (s.valueOnly?.length) throw new Error(`spell ${s.name}: Envenom's effect swap with value-only effects is not built`);
+  }],
+  // SIC l.729–735: Overkill's counter 58428 (31666 is not exported): effect 0 becomes SPELL_EFFECT_SCRIPT_EFFECT 77 (no aura: the rogue case
+  // of Spell::EffectScriptEffect, SE l.4194–4206; the Assassination Rogue, 17 Dec 2026).
+  [[58428], (s) => { const e = effectOf(s, 0); e.effect = 77; e.aura = 0; }],
   // SIC l.772–776: Killing Spree.
   [[51690], (s) => setAttrEx(s, 1, ATTR1_ALLOW_WHILE_STEALTHED)],
   // SIC l.778–784: Blood Tap's visual 47804 (EffectActivateRune's cast): effects 1 and 2 removed, RuneCostID 442 (SpellRuneCost.dbc:

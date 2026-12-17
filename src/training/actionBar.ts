@@ -139,6 +139,10 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   // The full kits (17 Dec 2026, specs.ts KITS): the new spells come after each kit's starter, so the keyed row (the first 12) is unchanged
   // and the new ones are clicked; the shamans' frames show Heroism 32182 and Exhaustion 57723 too.
   "warlock:ranged": { spells: [...KITS["warlock:ranged"]!, 19647, 48011], auras: [17941, 63321, 64371, 48018], pet: [19647, 48011] },
+  // The Destruction Warlock (17 Dec 2026): its kit, the rotation's spells on the keys (specs.ts KITS: the first 12), and the Imp's Firebolt 47964
+  // as a clicked pet button, as the Felhunter's Spell Lock (it also autocasts, specs.ts PET_KINDS imp). Its auras: Backdraft 54277, Backlash 34936, Pyroclasm 63244, Empowered Imp 47283, the Glyph of Life Tap's 63321
+  // and Demonic Circle: Summon 48018.
+  "warlock:ranged:destruction": { spells: [...KITS["warlock:ranged:destruction"]!, 47964], auras: [54277, 34936, 63244, 47283, 63321, 48018], pet: [47964] },
   // The warriors' bars are Attack and the kit in its order (17 Dec 2026: the full kits; the rotation's spells on the keys, the rest clicked in
   // rows of twelve, Hud.ts). Their auras add Retaliation 20230, Enraged Regeneration 55694 and Berserker Rage 18499 (the tank's), Vigilance
   // 50720 on its holder is a raid frame's.
@@ -168,6 +172,10 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   "paladin:melee": { spells: [ATTACK_BUTTON, ...KITS["paladin:melee"]!], auras: [31801, 31803, 59578, 31884, 54428, 25771, 53601, 61840, 21084, 20164, 20165, 20166, 498], attack: true },
   // + Killing Spree 51690 and its 61851, Tricks of the Trade 57934 and its 59628 (17 Dec 2026).
   "rogue:melee": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee"]!], auras: [6774, 13750, 13877, 26669, 31224, 11305, 48659, 51690, 61851, 57934, 59628, 1784, 26888], attack: true },
+  // The Assassination Rogue (17 Dec 2026): Attack and the kit in its order (the guide's rotation and cooldowns on the keys). Her frames show
+  // Slice and Dice, Envenom's buff 57993, Hunger for Blood's 63848, Cold Blood 14177, Overkill 58427, the defensives, Tricks of the Trade and
+  // its 59628, Stealth and Vanish's 26888.
+  "rogue:melee:assassination": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee:assassination"]!], auras: [6774, 57993, 63848, 14177, 58427, 26669, 31224, 11305, 48659, 57934, 59628, 1784, 26888], attack: true },
   "shaman:healer": { spells: KITS["shaman:healer"]!, auras: [61301, 49284, 55198, 16188, 57960, 32182, 57723] },
   "shaman:ranged": { spells: KITS["shaman:ranged"]!, auras: [49233, 16246, 16166, 57960, 49281, 32182, 57723] }, // Flame Shock, Clearcasting, Elemental Mastery, the shields.
   "deathknight:melee": {

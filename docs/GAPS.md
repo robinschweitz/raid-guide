@@ -27,10 +27,12 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Resto Druid (Khaonan) | done (S3a1, S3a2) | done (S3b) | done (S3c1) | done (S3c2) |
 | Prot Paladin (Durgur) | done (S6a) | done (S6b) | done (S6c1) | done (S6c2) |
 | Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1, S7c1b) | done (S7c2) |
-| MM Hunter (Ocnan) | done (S8a1, S8a2; full bar 17 Dec 2026: Freezing and Immolation Trap built; Explosive and Frost Trap 17 Dec 2026, cast by the trap object) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); traps in the kit 17 Dec 2026, not in the rotation | partial (bar on the dummy, 12 Dec 2026; S8c2 rest) |
+| MM Hunter (Ocnan) | done (S8a1, S8a2; full bar 17 Dec 2026: Freezing and Immolation Trap built; Explosive and Frost Trap 17 Dec 2026, cast by the trap object) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); traps in the kit 17 Dec 2026, not in the rotation | partial (bar on the dummy, 12 Dec 2026; pet frame and pet bar 18 Dec 2026, tests only, not seen in the browser; S8c2's auto-repeat traces and checks open) |
 | Survival Hunter (key hunter:hunter:survival, not in the raid) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026; full bar with Stealth and Vanish 17 Dec 2026; Instant and Deadly Poison IX and the axes 17 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
-| Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Assassination Rogue (rogue:melee:assassination) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
+| Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy); pet frame and pet bar 18 Dec 2026 (tests only, not seen in the browser) |
+| Destruction Warlock (warlock:ranged:destruction) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Horn of Winter 17 Dec 2026; Rising Gods check: see Bot rotations) | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
 | Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026; full bar 17 Dec 2026, commit 2ca94c5) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
@@ -470,8 +472,20 @@ Missing:
   fights' scope), Master's Call 53271 (the pet's charge 54216 and the freedom auras; low use), Aspects of the Hawk, Pack, Wild and
   Monkey (Dragonhawk covers the raid's play), Call Pet, Revive Pet, Dismiss Pet (the pet's lifecycle), Snake Trap, Freezing Arrow,
   Trueshot Aura (the raid's provision, providers.ts), Scatter Shot (not the premade's talent), Track Humanoids and the other trackings.
-- **Pet bar and pet commands** (attack, follow, stay, passive/defensive/aggressive, the wolf's abilities with autocast toggles) — not
-  built: the wolf's autocast AI plays (petAI.ts); petAction exists for one clicked spell (the warlock's Spell Lock).
+- **Pet bar and pet frame** (18 Dec 2026; training/petBar.ts, Hud.ts, inputs.ts; engine petAI.ts petCommand, petSetReact,
+  petToggleAutocast) — built, for every pet kind: the frame (CreatureFamily.dbc's name and icon, health, focus or mana or energy) under the
+  player frame, hidden without a live pet; the bar Attack, Follow, Stay, the pet's spells, Aggressive, Defensive, Passive (CharmInfo::
+  InitPetActionBar's order), a right click toggles autocast (Pet::ToggleAutocast). Checked by tests/training-hud-pet.test.ts only: the
+  preview servers serve the main checkout, so the branch was **not seen in the browser** — missing. Simplified or missing:
+  - the bar holds every built non-passive pet spell, not the client's four slots [I]; Cower 1742 (spell_hun_cower) and Growl 61676 (its
+    positivity unchecked) are left off the bar, their casts not built; the Felhunter's Fel Intelligence 57567 likewise;
+  - Aggressive is dim for the wolf: a tamed wolf's creature entry (detection_range 20, 18, 10 or 2 by the wolf) is not one value — open
+    question for Fable; the Felhunter's and the Imp's are read (18);
+  - the pet's name is its family's (CreatureFamily.dbc: "Wolf", "Teufelsjäger"), not a hunter pet's own or a demon's generated name [I];
+  - not built: the owner's pacify check on Attack, ClearInPetCombat, the pet's sounds, the client's IsPetAttackActive (read as the server's
+    IsCommandAttack), PetStopAttack and Dismiss, keyboard bindings (BONUSACTIONBUTTON), the AutoCastable/shine textures (drawn in CSS),
+    the client's dead-pet frame, the pet's auras on its frame, SMSG_PET_CAST_FAILED's error line.
+  - Open for the owner: the warlock's Spell Lock and Devour Magic are both on her own bar (clicked, Fable 10 Dec 2026) and on the pet bar.
 - **A disarm landing on a non-immune unit** (the training dummy 31146: Scorpid Sting plus Chimera Shot) — not built (throws) —
   **an S8c2 prerequisite** [Fable]: build it or refuse it cleanly before the human hunter ships — scripts/hunter.ts.
 - **Feign Death's feigned-state readers and the cast interrupts aimed at him; Disengage on a floor with height (flat model);
@@ -517,8 +531,8 @@ Missing:
 - **Captures: Auto Shot timing, ranged speed, the pet, Misdirection, Kill Command, Chimera, Piercing Shots, charmed** —
   not checked — S8b — spec S8 §S8b.
 - **Ocnan on the runner: mm-hunter.json, aspect swaps, mana test, declared golden step** — not modelled — S8c1.
-- **The human hunter: pet frame, pet bar, auto-repeat traces** — not modelled — S8c2 — spec S8 §S8c2. His bar and start-page
-  entry exist (Auto Shot, the shots, the wolf at his side; browser, 12 Dec 2026).
+- **The human hunter: auto-repeat traces, browser checks** — not modelled — S8c2 — spec S8 §S8c2. His bar and start-page
+  entry exist (Auto Shot, the shots, the wolf at his side; browser, 12 Dec 2026); the pet frame and pet bar since 18 Dec 2026 (above).
 - **Taming, feeding, happiness, stable, loyalty; pet talents beyond the link (always happy)** — not modelled — spec S8
   "Not in S8" [Fable, Q2].
 - **Beast Mastery; tracking other than Track Undead; Raptor Strike; a quiver** — not modelled — spec S8 "Not in S8". Survival: its own
@@ -636,6 +650,41 @@ Tests: tests/engine-spec-survival.test.ts. Not checked: a reference run, Rising 
 - **Kick through bots.ts's table** — simplified (no GCD, no cost) — bots.ts INTERRUPT — RT S1c.
 - **Expose Armor and Savage Combat from the provider table, not her casts** — simplified — providers.ts — spec S5.
 
+## Assassination Rogue (rogue:melee:assassination, 17 Dec 2026)
+
+A second spec beside the Combat default (specs.ts specKey; mod-playerbots' "as pve" premade, PremadeSpecName.4.0). Tests:
+tests/engine-spec-assassination.test.ts.
+
+- **Built** (every kit spell passes enableCaster; AzerothCore cited in the code):
+  - Mutilate 48666 and its strikes 48664/48665: the dagger strikes' +20 % on a poisoned target (melee.ts mutilatePoisoned, SE l.3628–3651);
+    spell_rog_mutilate's AfterCast and spell_rog_cold_blood's CheckProc (ROG l.1106–1141, l.1178–1212: Cold Blood's crit for both strikes,
+    then removed); Remorseless Attacks' branch throws (not in a premade).
+  - Envenom 57993: SpellInfoCorrections' Dispel = DISPEL_NONE (SIC l.745–749) and LoadSpellInfoCustomAttributes' swap of effects 0 and 2
+    (SM l.3541–3553) in tools/character-data.ts; its damage (SE l.515–556: doses, Master Poisoner's roll, 0.09 × AP a point, 37169); its
+    TargetAuraState AURA_STATE_DEADLY_POISON, per caster (cast.ts hasDeadlyPoisonState, U l.7476–7483); its spell_custom_attr
+    POSITIVE_EFF0–2 (procs.ts POSITIVE_AT_TARGET); its two caster auras beside the enemy's damage (cast.ts split targets).
+  - Hunger for Blood 51662: TargetAuraState AURA_STATE_BLEEDING (cast.ts hasBleedingState) and EffectDummy's 63848 (SE l.769–776).
+  - Overkill: Stealth's apply/remove case (SAU l.1948–1959, specificMods.ts), 58428's SCRIPT_EFFECT (SIC l.729–735, SE l.4194–4206);
+    spell_rog_overkill registered as inert (its handlers bind an aura effect 58428 no longer has). Master of Subtlety's branch throws.
+  - Cut to the Chase (ROG l.860–882), Focused Attacks (ROG l.1082–1104); Seal Fate, Master Poisoner's 45176, Relentless Strikes, Murder,
+    Find Weakness and the glyphs through the generic proc and spell-mod paths.
+- **Gear** (Gear.ts, Wowhead Phase 4 BiS, Simonize, read 17 Dec 2026): T10 as Combat; Lungbreaker 50183 (main hand, 1.4 s) and Heaven's
+  Fall 50426 (off hand, 1.8 s); Deadly Poison IX on the main hand, Instant Poison IX on the off hand (the guide's weapon table). The red gem
+  Bright Cardinal Ruby (the guide's raw attack power gem).
+- **Hit and expertise below the caps** — the sheet: melee hit 11.77 % (cap 8 %, met), spell (poison) hit 13.46 % (cap 17 %: 3.54 % short,
+  about 93 hit rating), expertise 9 (cap 26: 17 short, about 139 expertise rating). The guide gems hit and expertise up to the caps before
+  attack power; enhancements.json holds one gem per spec, so its AP gem fills every socket (not modelled).
+- **Not built or not checked**:
+  - Fan of Knives is in the kit but not the rotation (the guide: from six enemies; rotation.ts counts no enemies).
+  - Cold Blood's RestoreSpellMods on a missed, dodged or parried combo point spell (S l.2761–2769) is not modelled itself: Cold Blood has a
+    generated proc entry, so its charge goes only by a proc on a hit (removeSpellMods leaves it), which keeps it on a miss as well [I].
+  - Envenom without the caster's Deadly Poison (SE l.515–556's other path) cannot be cast (its TargetAuraState), so it is untested.
+  - Parity against the AzerothCore reference server: missing (Mutilate, Envenom and Hunger for Blood numbers unchecked).
+  - Rising Gods rate check of the rotation: not done. On the dummy (no warrior) Expose Armor at 4–5 points takes about a third of her
+    finishers, as the guide orders; Envenom about 1–2 a minute there.
+  - The human: the start page offers no spec choice yet (the HUD bar exists: actionBar.ts). Not checked in the browser.
+  - Left out of the kit as for Combat: Dismantle, Deadly Throw, Distract.
+
 ## Warlock (Stellena)
 
 - **The warlock on the runner** — not modelled (model `ranged`; no KITS entry, no stage designed) — specs.ts KITS.
@@ -659,15 +708,46 @@ Tests: tests/engine-spec-survival.test.ts. Not checked: a reference run, Rising 
     Little raid use (the Felhunter rarely takes damage in ICC).
   - **Fear 6215, Howl of Terror 17928** — not built: a creature's fear (cast.ts fearHeld is a player's only); the bosses are immune, but the
     adds the warlock might fear (Vengeful Shades, Risen Reavers, the dummies) are not.
-  - **The pet bar's commands** (attack, follow, stay; passive, defensive, aggressive; autocast toggles) — not built: petAI.ts keeps
-    mod-playerbots' defensive following pet only (PetHandler.cpp HandlePetActionHelper ACT_COMMAND and ACT_REACTION, PetAI react states).
-    The same holds for the hunter's wolf.
+  - **The pet bar's commands** (attack, follow, stay; passive, defensive, aggressive; autocast toggles) — built 18 Dec 2026 for the
+    human's pet (petAI.ts petCommand, petSetReact, petToggleAutocast; the hunter's section "Pet bar and pet frame"); bots' pets stay
+    mod-playerbots' defensive following pets.
   - **Ritual of Souls 58887, Ritual of Summoning 698** — not built: game objects that other players click (every player starts with a Fel
     Healthstone instead, RAID_CARRY).
   - **Summon Felhunter 691 and the other demons, Fel Domination 18708, Enslave Demon 61191, Demon Armor 47889, Detect Invisibility 132,
     Unending Breath 5697, Eye of Kilrogg 126, Sense Demons 5500, Drain Mana 5138, Create Firestone 60220, Create Spellstone 47888, the
     mounts** — no training use in an ICC fight (the Felhunter is summoned at the pull; its re-summon after a death is missing, above).
   - **Dark Pact, Shadowfury, Curse of Exhaustion** — not the premade's talents.
+
+## Destruction Warlock (17 Dec 2026)
+
+The second warlock spec, `warlock:ranged:destruction` (mod-playerbots' premade 9.2 "destro pve"), with the Imp; tests/engine-spec-destruction.test.ts.
+Built for it: Conflagrate (SE l.398–441, its DoT's base points from the launch, the Glyph of Conflagrate kept), Incinerate's Immolate bonus
+(SE l.388–397), Fire and Brimstone (U l.8491–8501), AURA_STATE_CONFLAGRATE per caster (U l.7463–7487), Chaos Bolt Passive 58284 (SIC
+l.4003–4012: the partial resist undone, U l.2388–2401, and the attacker's absorb ignore, U l.2416–2467, now built for every attacker), Soul Leech
+with Improved Soul Leech, Fel Synergy, spell_warl_shadowburn, Empowered Imp's chance from the owner's spell mods (SA l.2425–2427: a pet's
+SPELLMOD_CHANCE_OF_SUCCESS is its owner's), the Imp (pet_levelstats 416, Guardian multiplicators 8.4 and 4.95, attack power str − 10, no melee,
+the chase at Firebolt's range: PAI l.91–144, l.663–674).
+
+- **Gear** — the Affliction warlock's (Dark Coven's Regalia, Abracadaver, the same jewellery): Wowhead's Destruction Phase 4 BiS page renders by
+  script and Icy Veins refused (17 Dec 2026); mod-playerbots' playerbots_bis_gear gives both specs the same items (Gear.ts). Not checked
+  against a readable Destruction BiS list.
+- **Hit** — 236 hit rating, 9.0 % spell hit; no hit talent for the Destruction spells (Suppression's +3 % reaches its class mask only:
+  Corruption, the curses, Drain Life and Drain Soul; Spell.dbc 18176). Against a level 83 boss (17 % cap) Immolate, Conflagrate, Chaos Bolt,
+  Incinerate, Shadowburn and Soul Fire are 8.0 points short (about 210 rating), the curses and Corruption 5.0; a raid's Misery or Improved
+  Faerie Fire (+3 %) is not in the dummy lab. No item swapped (no source).
+- **Blood Pact 47982** — not built: its APPLY_AREA_AURA_RAID of SPELL_AURA_MOD_INCREASE_HEALTH_2 230 (as Commanding Shout's); off the Imp's
+  autocast. Fire Shield 47983 and Phase Shift 4511 are off its autocast too [I].
+- **The Firestone** — mod-playerbots' "firestone" strategy for the Destruction tab (AiFactory.cpp l.563–564); Create Firestone 60220 and the
+  weapon's fire stone imbue are not built: the Destruction warlock's weapon has no imbue.
+- **A Soul Shard from a kill under Shadowburn** (CHANNEL_DEATH_ITEM's default, AuraEffect::HandleChannelDeathItem) — not built, as Drain
+  Soul's; spell_warl_shadowburn only prevents it otherwise.
+- **Not in the premade, so not built:** Improved Shadow Bolt's debuff, Molten Core, Decimation (Soul Fire is plain), Summon Infernal.
+- **Generic procs not checked by their own test:** Backdraft (cast time and GCD −30 %, its GCD mod only with its cast time mod applied,
+  P l.10081–10086), Backlash, Pyroclasm, Aftermath's daze, Improved Immolate's ABILITY_PERIODIC_CRIT on Conflagrate's DoT.
+- **The Imp's re-summon after its death** — missing, as the Felhunter's (the pet is summoned at the pull).
+- **Death Coil 47860, Banish 18647, Health Funnel 47856** — off the bar as on the Affliction bar (above).
+- **Parity** — missing (no reference run of this spec). **Bot** — not checked against Rising Gods logs. **Human** — plays from the bar in
+  the tests; the start page has no spec choice yet.
 
 ## Frost Death Knight (Kalexand)
 
@@ -1815,7 +1895,7 @@ Decisions on the ICC kit's rest [Fable, 10 Dec 2026; the owner asked for the gap
   - Spell Lock is the last clicked button of the warlock's bar: the pet casts it at her target (HandlePetActionHelper ACT_ENABLED). The pet's refusal (SMSG_PET_CAST_FAILED) is not shown in the HUD — missing. The client's CastPetAction target is assumed to be "target" [I], not traced in Wow.exe.
   - Demonic Pact's passive is scripted to do nothing; an owner holding the Demonic Pact talent is an error (not built).
   - Devour Magic 48011 is the bar's second pet button (17 Dec 2026): the pet dispels one magic aura at the selection, friend or enemy, and on a success heals itself with 19658 for effect 1's 1150 (SE l.2822–2832, dispel.ts devourMagicHeal); the Glyph of Felhunter's heal of the owner is built but no premade holds it. Its autocast stays off (the pet data's autocastOff).
-  - Missing: Fel Intelligence from the pet (it stays the hand provider, providers.ts, without Improved Felhunter's +10 %), the Void Star Talisman's resistances (an error), a pet bar with stay/follow/attack and autocast toggles, re-summon after its death, its model in the 3D view and a raid-frame row, its localized name (the engine's "Felhunter"), and bot warlocks' pets (golden runs keep Stellena without one: no warlock rotation).
+  - Missing: Fel Intelligence from the pet (it stays the hand provider, providers.ts, without Improved Felhunter's +10 %), the Void Star Talisman's resistances (an error), re-summon after its death, its model in the 3D view and a raid-frame row, its localized name in the world (the engine's "Felhunter"; the HUD's pet frame shows CreatureFamily.dbc's since 18 Dec 2026), and bot warlocks' pets (golden runs keep Stellena without one: no warlock rotation).
   - Numerical parity of the pet with AzerothCore is unverified.
 - **The Healthstone and Soulstone buttons show the spell's icon, not the item's** — simplified — training/Hud.ts. The count bottom right is the item's (or the first reagent's: the shards on Create Healthstone, Create Soulstone and Soulshatter).
 

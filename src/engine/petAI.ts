@@ -36,6 +36,8 @@ import { range, unitRng } from "./rng.ts";
 import { withinMeleeRange } from "./spells/reach.ts";
 import type { Decider } from "./spells/runner.ts";
 import { guardianScriptOf } from "./guardianScripts.ts";
+import { powerCostOf } from "./spells/damage.ts";
+import { CONTACT_DISTANCE } from "./combat.ts";
 
 /** PetAI::StartChase's ChaseAngle (PAI l.663–674): behind a creature, π ± π/4, for a pet whose combat range is 0 (a melee pet). */
 const BEHIND = { rel: Math.PI, tol: Math.PI / 4 } as const;
@@ -78,6 +80,26 @@ function clearCharmInfoFlags(pet: Unit): void {
   pet.ai.petReturning = false;
 }
 
+/** ENTRY_IMP 416 and IMP_FIREBOLT_RANK_1–9 (PetAI.h l.27–44); the water elementals of the same list are no pet of ours. */
+const ENTRY_IMP = 416;
+const IMP_FIREBOLTS: ReadonlySet<number> = new Set([3110, 7799, 7800, 7801, 7802, 11762, 11763, 27267, 47964]);
+
+/**
+ * PetAI::_canMeleeAttack (PAI l.100–144) and the combatRange it sets: any pet but the Imp may (combat range 0); the Imp (the Destruction
+ * Warlock's, 17 Dec 2026) only while one of its autocast spells (GetPetAutoSpellOnPos: petAI.ts autocastSpells) is a Firebolt whose power
+ * cost (SpellInfo::CalcPowerCost: damage.ts powerCostOf) its mana pays, its combat range then the Firebolt's GetMaxRange (30 yd). Read by
+ * StartChase (l.663–674) and by _doMeleeAttack (l.91–98: "Imps cannot attack with melee" without it; swing.ts runPetSwing).
+ */
+export function petMeleeReach(pet: Unit): { melee: boolean; combatRange: number } {
+  if (petKindOf(pet).entry !== ENTRY_IMP) return { melee: true, combatRange: 0 };
+  for (const id of autocastSpells(pet)) {
+    if (!IMP_FIREBOLTS.has(id)) continue;
+    const spell = spellInfo(id);
+    if ((pet.power ?? 0) >= powerCostOf(pet, spell)) return { melee: true, combatRange: spell.cast.range };
+  }
+  return { melee: false, combatRange: 0 };
+}
+
 /**
  * MotionMaster's MOTION_SLOT_CONTROLLED of a pet as the engine holds it: a fear or confuse, a charge or a creature's jump (movement.ts
  * moveJump's `resume`) moves it, not its AI.
@@ -108,8 +130,7 @@ function canAttack(world: World, pet: Unit, target: Unit): boolean {
 
 /**
  * PetAI::DoAttack (PAI l.627–661): Unit::Attack(target, true) (the melee timer, swing.ts startAttack); with chase the charm info's flags cleared
- * but IsCommandAttack kept (l.645–648) and StartChase (l.663–674: ChaseRange(0, combatRange 0) and the angle behind a creature, none behind a
- * player or a pet); without (a pet at stay within melee range, l.651–657) the flags cleared, IsAtStay, and MoveIdle.
+ * but IsCommandAttack kept (l.645–648) and StartChase (below); without (a pet at stay within melee range, l.651–657) the flags cleared, IsAtStay, and MoveIdle.
  */
 function doAttack(world: World, pet: Unit, target: Unit, at: number, chaseIt = true): void {
   pet.target = target.id;
@@ -118,7 +139,14 @@ function doAttack(world: World, pet: Unit, target: Unit, at: number, chaseIt = t
     const command = petCommandAttack(pet);
     clearCharmInfoFlags(pet);
     setFlag(pet, "petCommandAttack", command);
-    chase(pet, target, target.kind === "player" || target.kind === "pet" ? undefined : BEHIND);
+    // StartChase (l.663–674): nothing when _canMeleeAttack refuses (an Imp without the mana for its Firebolt: it stays); else ChaseRange(0,
+    // combatRange) with the angle behind a creature for a combat range of 0 (none behind a player or a pet). ChaseRange(0, max)
+    // (MotionMaster.cpp l.47) has MaxRange max and MaxTolerance max − CONTACT_DISTANCE: movement.ts chase's range r gives MaxRange r +
+    // CONTACT_DISTANCE and MaxTolerance r (ChaseRange(float), l.46), so r = max − CONTACT_DISTANCE is the same chase.
+    const reach = petMeleeReach(pet);
+    if (!reach.melee) return;
+    if (reach.combatRange === 0) chase(pet, target, target.kind === "player" || target.kind === "pet" ? undefined : BEHIND);
+    else chase(pet, target, undefined, reach.combatRange - CONTACT_DISTANCE);
     return;
   }
   clearCharmInfoFlags(pet);
@@ -193,11 +221,12 @@ function selectNextTarget(world: World, pet: Unit, owner: Unit, allowAutoSelect 
  * creature_template.detection_range of the guardian entries (Creature::UpdateEntry's SetDetectionDistance, Creature.cpp l.693), read 17 Dec
  * 2026 from AzerothCore's world dump (.pb-build data/sql/base/db_world/creature_template.sql l.1718 Treant 1964, l.13798 Shadowfiend 19668,
  * l.22967 Spirit Wolf 29264; no update in data/sql/updates changes it). Another guardian's is not read: an error at its auto selection.
- * The Felhunter 417 (l.369, read 18 Dec 2026), a summoned pet of its own entry (PetData.entry), for an aggressive pet's auto selection. The
+ * The Imp 416 (l.368) and the Felhunter 417 (l.369), read 18 Dec 2026: summoned pets of their own entry (PetData.entry), for an aggressive
+ * pet's auto selection. The
  * hunter's wolf has none: mod-playerbots tames a random wolf (PlayerbotFactory::InitPet), whose detection_range is 20, 18, 10 or 2 by the
  * wolf (the 129 tameable wolves of the dump, read 18 Dec 2026): petReactBuilt refuses its aggressive state.
  */
-const DETECTION_RANGE: Readonly<Record<number, number>> = { 1964: 18, 19668: 20, 29264: 18, 417: 18 };
+const DETECTION_RANGE: Readonly<Record<number, number>> = { 1964: 18, 19668: 20, 29264: 18, 416: 18, 417: 18 };
 /** CREATURE_Z_ATTACK_RANGE (Creature.h l.38); Rate.Creature.Aggro's default 1 (worldserver.conf.dist l.2999–3005). */
 const Z_ATTACK_RANGE = 3, AGGRO_RATE = 1;
 /** SPELL_AURA_MOD_DETECT_RANGE 91 and SPELL_AURA_MOD_DETECTED_RANGE 152 (SpellAuraDefines.h l.154, l.215). */

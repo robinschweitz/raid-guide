@@ -66,6 +66,13 @@ export const PET_KINDS: Readonly<Record<string, PetKind>> = {
   // hand provider (providers.ts), so its 57567 is off; Devour Magic (its heal 19658, SE l.2824–2831) is not built, off; Spell Lock is the
   // warlock's clicked button (training/actionBar.ts), off.
   felhunter: { family: 15, levelStats: 417, autocastOff: [57567, 48011, 19647], summon: true },
+  // The Destruction warlock's Imp (creature 416, CREATURE_FAMILY_IMP 23; PB's "imp" strategy for the Destruction tab, PB Bot/Factory/
+  // AiFactory.cpp l.563–564, WarlockTriggers.cpp l.174 {"imp", 688, 416}; Warcraft Tavern's Destruction guide: "Destruction Warlocks already
+  // run around with their Machinegun Imp out"; read 17 Dec 2026, https://www.warcrafttavern.com/wotlk/guides/pve-destruction-warlock/). Firebolt
+  // 47964 autocasts, the guide's filler of the Imp; Blood Pact 47982 is off: its APPLY_AREA_AURA_RAID of SPELL_AURA_MOD_INCREASE_HEALTH_2 230 is
+  // not built (as Commanding Shout's, docs/GAPS.md); Fire Shield 47983 and Phase Shift 4511 are off (ours [I], as the Felhunter's choice
+  // [Fable, 10 Dec 2026]: a new pet's spells start ACT_DISABLED, Pet::addSpell PET l.1838–1842; Phase Shift would keep the Imp from attacking).
+  imp: { family: 23, levelStats: 416, autocastOff: [47982, 47983, 4511], summon: true },
 };
 
 /**
@@ -101,6 +108,11 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   // gems-enchants-consumables/): "You should be using Instant Poison IX on your main hand, and Deadly Poison IX on your off-hand weapon".
   // Wowhead's Combat guide could not be read from here (rendered by script). The items' use spells (item_template 43231, 43233 spellid_1).
   "rogue:melee": { spec: "combat", premade: 1, self: [], imbues: { 16: 57968, 17: 57973 } },
+  // Assassination (17 Dec 2026): Deadly Poison IX on the main hand's 1.4 s Lungbreaker, Instant Poison IX on the off hand's 1.8 s Heaven's
+  // Fall, as Wowhead's "Assassination Rogue DPS Phase 4 Best in Slot Gear" (Simonize, updated 2024/01/05, read 17 Dec 2026,
+  // https://www.wowhead.com/wotlk/guide/classes/rogue/assassination/dps-bis-gear-pve-phase-4) pairs them in its weapon table: [item=43233]
+  // on the 1.4 s dagger, [item=43231] on the 1.8 s one, for that very pair (rank 1, the heroic versions 50621 and 50736).
+  "rogue:melee:assassination": { spec: "assassination", premade: 0, self: [], imbues: { 16: 57973, 17: 57968 } },
   "priest:healer": { spec: "discipline", premade: 0, self: [48168], held: [48168] }, // Inner Fire, held on a runner (S7a2 Task 10)
   // Inner Fire held on a runner as the Discipline Priest's (its charges; 13 Dec 2026: a passive Inner Fire threw at the boss's first hit), Shadowform.
   "priest:ranged": { spec: "shadow", premade: 2, self: [48168, 15473], held: [48168] },
@@ -124,6 +136,9 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   // the warlock's Soul Shards are carried: Conjure Mana Gem itself is not on the bar (docs/GAPS.md).
   "mage:ranged:arcane": { spec: "arcane", premade: 0, self: [43046], carry: { 33312: 1 } },
   "warlock:ranged": { spec: "affliction", premade: 0, self: [47893], held: [47893], carry: { 6265: 3 }, pet: "felhunter" }, // Fel Armor; three Soul Shards
+  // The Destruction Warlock (17 Dec 2026): mod-playerbots' "destro pve" (PremadeSpecName.9.2, conf l.2146–2149); Fel Armor held as the
+  // Affliction warlock's; three Soul Shards (Shadowburn and Soul Fire each take one, Spell.dbc Reagent 6265); the Imp.
+  "warlock:ranged:destruction": { spec: "destruction", premade: 2, self: [47893], held: [47893], carry: { 6265: 3 }, pet: "imp" },
   "druid:tank": { spec: "feral-bear", premade: 1, self: [9634] },          // Dire Bear Form
   "druid:healer": { spec: "restoration", premade: 2, self: [33891] },      // Tree of Life
   "druid:melee": { spec: "feral-cat", premade: 3, self: [768] },           // Cat Form
@@ -310,6 +325,10 @@ export const CLASS_PASSIVES: Readonly<Record<string, readonly number[]>> = {
   // Stance Mastery 12678 (a trainer spell of SpellIconID 139, family 4; 17 Dec 2026): the rage a warrior keeps at a stance change
   // (HandleAuraModShapeshift SAE l.2216–2226 reads it from the spell map; stance.ts setStance).
   warrior: [12678],
+  // Chaos Bolt Passive 58284 (the Destruction Warlock, 17 Dec 2026): SkillLineAbility.dbc row 19982 gives it to the warlock (ClassMask 256)
+  // with skill line 593 (Destruction), AcquireMethod 2 (LEARNED_ON_SKILL_LEARN), so every warlock holds it. Its effect 1 after SIC
+  // l.4003–4012: MOD_ABILITY_IGNORE_TARGET_RESIST +100 % for Chaos Bolt (class mask [1] 0x20000), the partial resist undone (U l.2388–2401).
+  warlock: [58284],
 };
 
 /**
@@ -409,8 +428,20 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // the held form 30 and its break rules), Cheap Shot 1833, Ambush 48691, Garrote 48676 (from stealth; Ambush and Garrote from behind),
   // Backstab 48657 (from behind; a dagger, which the premade's axes are not since 17 Dec 2026, Gear.ts: CheckItems refuses it), Shiv 5938, Fan of Knives 51723; Sap 51724 since the crowd control stage
   // (TargetCreatureType 71: the dummy is mechanical, the cultists are immune to MECHANIC_SAPPED, and every trained target is in combat once
-  // the fight is on, SPELL_ATTR1_ONLY_PEACEFUL_TARGETS: it lands only before a pull on a humanoid). Not built or left out (docs/GAPS.md): Dismantle 51722 (the disarm auras 67, 254, 278 on a creature), Deadly Throw (a thrown weapon; the premade carries a crossbow), Envenom, Distract.
+  // the fight is on, SPELL_ATTR1_ONLY_PEACEFUL_TARGETS: it lands only before a pull on a humanoid). Not built or left out (docs/GAPS.md): Dismantle 51722 (the disarm auras 67, 254, 278 on a creature), Deadly Throw (a thrown weapon; the premade carries a crossbow), Envenom (built for the Assassination Rogue below, 17 Dec 2026; it needs Deadly Poison on the target, TargetAuraState 16), Distract.
   "rogue:melee": [48638, 48668, 6774, 48672, 8647, 1766, 13750, 13877, 48659, 26669, 31224, 11305, 8643, 1776, 2094, 26889, 1784, 1833, 48691, 48676, 48657, 5938, 51723, 51690, 57934, 51724],
+  // The Assassination Rogue (17 Dec 2026; mod-playerbots' "as pve" premade, PremadeSpecName.4.0): the list is Wowhead's "Assassination Rogue
+  // DPS Rotation, Cooldowns, and Abilities" (Simonize, updated 2023/09/07, read 17 Dec 2026,
+  // https://www.wowhead.com/wotlk/guide/classes/rogue/assassination/dps-rotation-cooldowns-abilities-pve): its rotation Mutilate 48666, Envenom
+  // 57993, Slice and Dice 6774, Hunger for Blood 51662 and Rupture 48672 (the bleed Hunger for Blood needs), Expose Armor 8647 in a raid without
+  // a warrior; its cooldowns Cold Blood 14177 and Vanish 26889 (into Overkill); Tricks of the Trade 57934 every 30 s; Fan of Knives 51723 from
+  // six enemies; then the abilities it lists, the Combat Rogue's shared ones: Kick 1766, Feint 48659, Evasion 26669, Cloak of Shadows 31224,
+  // Sprint 11305, Kidney Shot 8643, Eviscerate 48668, Sinister Strike 48638, Backstab 48657 (a dagger: the premade's), Gouge 1776, Blind 2094,
+  // Stealth 1784, Cheap Shot 1833, Ambush 48691, Garrote 48676, Shiv 5938, Sap 51724. The talents' passives (Seal Fate, Focused Attacks, Master
+  // Poisoner, Overkill, Cut to the Chase, Murder, …) are the sheet's (scripts/rogue.ts). Left out (docs/GAPS.md): as the Combat Rogue's,
+  // Dismantle 51722, Deadly Throw and Distract.
+  "rogue:melee:assassination": [48666, 57993, 6774, 51662, 48672, 8647, 14177, 57934, 26889, 1766, 51723, 48659, 26669, 31224, 11305, 8643, 48668,
+    48638, 48657, 1776, 2094, 1784, 1833, 48691, 48676, 5938, 51724],
   // The Protection Warrior, a manual starter (11 Dec 2026, in Defensive Stance, SPECS self 71): Shield Slam 47488, Revenge 57823, Devastate
   // 47498, Thunder Clap 47502, Shockwave 46968, Concussion Blow 12809, Heroic Strike 47450, Cleave 47520, Shield Block 2565, Taunt 355,
   // Shield Wall 871, Last Stand 12975, Demoralizing Shout 47437, Shield Bash 72, Spell Reflection 23920, Bloodrage 2687, and his provisions'
@@ -445,6 +476,17 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // The Affliction Warlock's full kit (17 Dec 2026, the lists above), after the starter: Drain Life 47857, Immolate 47811, Incinerate 47838,
   // Searing Pain 47815, Soul Fire 47825, Rain of Fire 47820, Hellfire 47823; the Felhunter's Devour Magic 48011 is a pet button (actionBar.ts).
   "warlock:ranged": [47809, 47813, 47864, 47843, 57946, 59164, 47855, 47836, 47865, 11719, 50511, 47891, 29858, 47893, 47878, 47875, 47884, 47883, 48018, 48020, 47857, 47811, 47838, 47815, 47825, 47820, 47823, 47867, 61290, 6215],
+  // The Destruction Warlock's kit (17 Dec 2026). First the spells of Warcraft Tavern's "Destruction Warlock DPS Rotation & Cooldowns - WotLK
+  // Classic" (Zephan, read 17 Dec 2026, https://www.warcrafttavern.com/wotlk/guides/pve-destruction-warlock-rotation-cooldowns/; Wowhead's page
+  // by the same author renders by script): Immolate 47811, Conflagrate 17962, Chaos Bolt 59172, Incinerate 47838, Curse of the Elements 47865,
+  // Curse of Doom 47867, Life Tap 57946; Shadowburn 47827 (mod-playerbots' DestructionWarlockStrategy.cpp, below 20 %); Soul Fire 47825 and
+  // Shadowfury 47847 (premade-known: the talent and the trainer's spell); Corruption 47813 (the guide: on the move). Then every spell of the
+  // Affliction kit the "destro pve" premade knows (the class's shared spells: curses, drains, fire area spells, armours, stones, Soulshatter,
+  // Demonic Circle, Shadow Ward, Shadowflame, Seed of Corruption, Fear); Unstable Affliction and Haunt are Affliction talents it lacks. Left out
+  // as on the Affliction bar: Death Coil 47860, Banish 18647, Health Funnel 47856 (known by the premade); Summon Infernal is not known
+  // (docs/GAPS.md, the Destruction Warlock).
+  "warlock:ranged:destruction": [47811, 17962, 59172, 47838, 47865, 47867, 57946, 47827, 47825, 47847, 47813, 47815, 47809, 47864, 47836, 61290, 47820, 47823, 47857, 47855,
+    11719, 50511, 47891, 29858, 47893, 47878, 47875, 47884, 47883, 48018, 48020, 6215],
   // The Fire Mage's full bar (17 Dec 2026; Wowhead's "Fire Mage DPS Rotation, Cooldowns, and Abilities",
   // https://www.wowhead.com/wotlk/guide/classes/mage/fire/dps-rotation-cooldowns-abilities-pve, with mod-playerbots' FireMageStrategy and
   // GenericMageStrategy as the second source, .pb-build/modules/mod-playerbots/src/Ai/Class/Mage): beside Fireball 42833, Pyroblast 42891,
@@ -626,7 +668,7 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
  * and the Discipline Priest, a healer, whose bar and frames came with S7c2 (docs/superpowers/plans/2026-12-07-disc-priest-s7c2.md).
  * A kit alone does not put the human on the runner.
  */
-export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank", "mage:ranged:arcane", "hunter:hunter:survival", "warrior:melee:arms"]);
+export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank", "mage:ranged:arcane", "hunter:hunter:survival", "warrior:melee:arms", "rogue:melee:assassination", "warlock:ranged:destruction"]);
 
 /**
  * Spells the reference captures make others cast at a character (stage S2b, tools/parity-dk.ts npc): the level 83 NPC's
@@ -663,7 +705,7 @@ export const DRUID_S3A_DATA: readonly number[] = [48441, 48443, 48451, 53251, 50
  */
 // deathknight:melee from S12a1 Task 7 (the lab's white swings for Killing Machine), not S12c1: it changes no fight, as paladin:tank in
 // S6a (only enabled bots swing, bots.ts).
-export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "paladin:tank", "deathknight:melee", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "shaman:melee", "druid:melee", "druid:tank", "warrior:melee:arms"]);
+export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "paladin:tank", "deathknight:melee", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "shaman:melee", "druid:melee", "druid:tank", "warrior:melee:arms", "rogue:melee:assassination"]);
 /** Whether `cls:role` is in MELEE_SPECS, by class and role without building the key (the bots' and the swing's per-step question). */
 const MELEE_ROLES = new Map<string, Set<string>>();
 for (const spec of MELEE_SPECS) { const [cls, role] = spec.split(":") as [string, string]; MELEE_ROLES.set(cls, (MELEE_ROLES.get(cls) ?? new Set()).add(role)); }
@@ -716,6 +758,13 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "warlock:ranged": {
     shadowBolt: 47809, corruption: 47813, curseOfAgony: 47864, unstableAffliction: 47843, lifeTap: 57946, haunt: 59164, drainSoul: 47855,
     lifeTapGlyph: 63321, shadowMastery: 17800, shadowTrance: 17941, felArmor: 47893,
+  },
+  // 17 Dec 2026, the Destruction Warlock's bot (server/rotations/destruction-warlock.json, Warcraft Tavern's Destruction rotation guide):
+  // its casts, the curses' debuffs, Earth and Moon 60433 (the raid's 13 % spell damage taken, which Curse of the Elements does not stack with,
+  // procs.ts), the Glyph of Life Tap's buff 63321 and the procs its bar shows: Backdraft 54277, Backlash 34936.
+  "warlock:ranged:destruction": {
+    immolate: 47811, conflagrate: 17962, chaosBolt: 59172, incinerate: 47838, curseOfTheElements: 47865, curseOfDoom: 47867, curseOfAgony: 47864,
+    lifeTap: 57946, shadowburn: 47827, corruption: 47813, lifeTapGlyph: 63321, earthAndMoon: 60433, felArmor: 47893, backdraft: 54277, backlash: 34936,
   },
   "mage:ranged": {
     fireball: 42833, pyroblast: 42891, scorch: 42859, fireBlast: 42873, livingBomb: 55360, evocation: 12051,
@@ -784,6 +833,12 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "rogue:melee": {
     sinisterStrike: 48638, eviscerate: 48668, sliceAndDice: 6774, rupture: 48672, exposeArmor: 8647, adrenalineRush: 13750,
     bladeFlurry: 13877, sunderArmorDebuff: 58567, killingSpree: 51690, tricksOfTheTrade: 57934,
+  },
+  // 17 Dec 2026, the Assassination Rogue's bot (server/rotations/assassination-rogue.json): its casts, Hunger for Blood's buff 63848,
+  // Overkill's 58427, a warrior's Sunder Armor debuff 58567.
+  "rogue:melee:assassination": {
+    mutilate: 48666, envenom: 57993, sliceAndDice: 6774, hungerForBlood: 51662, hungerForBloodBuff: 63848, rupture: 48672, exposeArmor: 8647,
+    coldBlood: 14177, tricksOfTheTrade: 57934, vanish: 26889, overkill: 58427, sunderArmorDebuff: 58567,
   },
   // 17 Dec 2026, the Feral cat's bot (server/rotations/feral-cat.json): its casts, Clearcasting 16870 and the Mangle debuffs (a bear's
   // 48564, an Arms Warrior's Trauma 46857).

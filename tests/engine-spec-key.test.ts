@@ -20,6 +20,17 @@ test("a pair's default spec is keyed class:role, also when named", () => {
   assert.equal(specKey("mage", "ranged", "arcane"), "mage:ranged:arcane");
 });
 
+test("a pair's further spec has its long key: the Assassination Rogue beside the Combat default", () => {
+  assert.deepEqual(specsOf("rogue", "melee").slice(0, 2), ["combat", "assassination"]);
+  assert.equal(specKey("rogue", "melee", "assassination"), "rogue:melee:assassination");
+  assert.equal(specOf("rogue", "melee", "assassination"), SPECS["rogue:melee:assassination"]);
+  assert.equal(specKeyOf({ cls: "rogue", role: "melee", spec: "assassination" }), "rogue:melee:assassination");
+  // The Destruction Warlock (17 Dec 2026), the warlock's second spec.
+  assert.deepEqual(specsOf("warlock", "ranged").slice(0, 2), ["affliction", "destruction"]);
+  assert.equal(specKey("warlock", "ranged", "destruction"), "warlock:ranged:destruction");
+  assert.equal(specKeyOf({ cls: "warlock", role: "ranged", spec: "destruction" }), "warlock:ranged:destruction");
+});
+
 test("an unknown spec or pair is an error, never the default", () => {
   assert.throws(() => specKey("mage", "ranged", "frostfire"), /no spec "frostfire" for a mage playing ranged/);
   assert.throws(() => specKey("mage", "tank"), /no spec for a mage playing tank/);
