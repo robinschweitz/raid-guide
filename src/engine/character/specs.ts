@@ -159,6 +159,9 @@ export const FORM_PASSIVES: Readonly<Record<number, { spells: readonly number[];
   2: { spells: [34123] },                              // FORM_TREE
   5: { spells: [1178, 21178], heartOfTheWild: 24899 }, // FORM_BEAR
   8: { spells: [9635, 21178], heartOfTheWild: 24899 }, // FORM_DIREBEAR
+  // FORM_GHOSTWOLF (SAE l.1433–1435): 67116's MOD_MINIMUM_SPEED 305 (movement.ts pace). The shamans' Ghost Wolf 2645, held in the fight
+  // (character/held.ts folds its MOD_SHAPESHIFT into the sheet's form; 17 Dec 2026, the charm tables' fast-run slot).
+  16: { spells: [67116] },
   17: { spells: [21156] },                             // FORM_BATTLESTANCE
   18: { spells: [7376] },                              // FORM_DEFENSIVESTANCE
   19: { spells: [7381] },                              // FORM_BERSERKERSTANCE

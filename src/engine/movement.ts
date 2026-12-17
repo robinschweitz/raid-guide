@@ -190,20 +190,39 @@ export const movement: System = movementWith(undefined);
  * GetMaxNegativeAuraModifier, U l.11092–11095), times the model ones. The held MOD_INCREASE_SPEED auras (the wolf's Dash 61684, S8a2
  * Task 7) count their strongest alone first (GetMaxPositiveAuraModifier U l.10957, AddPct l.11026–11027).
  */
+/**
+ * Then the floor of SPELL_AURA_MOD_MINIMUM_SPEED (U l.11097–11103: the largest positive amount, GetMaxPositiveAuraModifier; the speed at least
+ * the base speed × amount / 100, the base 1.0 for a player and the template's speed_run for a creature, so the same factor of each unit's own
+ * base here), after every slow (a model aura's `speed` stands for one): Ghost Wolf's form boost 67116 (100, a sheet passive in FORM_GHOSTWOLF,
+ * specs.ts FORM_PASSIVES; 17 Dec 2026) and any held one.
+ */
 export const pace = (unit: Unit): number => {
-  let runner = 0, fast = 0;
+  let runner = 0, fast = 0, floor = minimumSpeedOf(unit.sheet);
   for (const a of unit.auras) {
     if (a.since === undefined) continue;
     for (const e of recordOf(a.spell)?.effects ?? []) {
       if (!AURA_EFFECTS.has(e.effect)) continue;
       if (e.aura === MOD_DECREASE_SPEED) runner = Math.min(runner, heldAmount(a, e));
       else if (e.aura === MOD_INCREASE_SPEED) fast = Math.max(fast, heldAmount(a, e));
+      else if (e.aura === MOD_MINIMUM_SPEED) floor = Math.max(floor, heldAmount(a, e));
     }
   }
-  return unit.auras.reduce((f, a) => (a.speed === undefined ? f : f * Math.max(0, 1 + a.speed / 100)), (1 + fast / 100) * Math.max(0, 1 + runner / 100));
+  const speed = unit.auras.reduce((f, a) => (a.speed === undefined ? f : f * Math.max(0, 1 + a.speed / 100)), (1 + fast / 100) * Math.max(0, 1 + runner / 100));
+  return floor > 0 ? Math.max(speed, floor / 100) : speed;
 };
-/** SPELL_AURA_MOD_INCREASE_SPEED, SPELL_AURA_MOD_DECREASE_SPEED (SAD). */
-const MOD_INCREASE_SPEED = 31, MOD_DECREASE_SPEED = 33;
+/** SPELL_AURA_MOD_INCREASE_SPEED, SPELL_AURA_MOD_DECREASE_SPEED (SAD), SPELL_AURA_MOD_MINIMUM_SPEED (SAD l.368). */
+const MOD_INCREASE_SPEED = 31, MOD_DECREASE_SPEED = 33, MOD_MINIMUM_SPEED = 305;
+/** The sheet's largest positive MOD_MINIMUM_SPEED amount (0 without one), by sheet (a sheet never changes; a new one replaces it). */
+const minimumSpeeds = new WeakMap<object, number>();
+function minimumSpeedOf(sheet: Unit["sheet"]): number {
+  if (!sheet) return 0;
+  let v = minimumSpeeds.get(sheet);
+  if (v === undefined) {
+    v = sheet.auraEffects.reduce((m, e) => (e.aura === MOD_MINIMUM_SPEED && e.amount > m ? e.amount : m), 0);
+    minimumSpeeds.set(sheet, v);
+  }
+  return v;
+}
 
 /** A held runner aura with MOD_STUN 12 or MOD_ROOT 26 (UNIT_STATE_STUNNED or _ROOT, IsImmobilizedState). */
 const immobilizing = new Map<number, boolean>();

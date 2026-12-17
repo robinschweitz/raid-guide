@@ -1039,6 +1039,13 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // combo point, MOD_STUN) and Repentance 20066 (MOD_STUN), all at TARGET_UNIT_TARGET_ENEMY: negative. Aspect of the Pack 13159 (two
   // APPLY_AREA_AURA_RAID effects at the caster): positive.
   14327, 53339, 47838, 57755, 1776, 20066, 13159,
+  // The shamans' charm spells (17 Dec 2026; Spell.dbc read that day, no spell_custom_attr row for any): Thunderstorm 59159 (negative): effect 0
+  // SCHOOL_DAMAGE, whose "only school damage" loop reads its own effect three times (SI l.3091–3104) and returns false, at TARGET_UNIT_SRC_AREA_ENEMY
+  // 15 (non-positive, SI l.3274–3290); Attributes 0x10000, no Mechanic. Ghost Wolf 2645 (positive): MOD_SHAPESHIFT 36, MOD_INCREASE_SPEED 31 and
+  // OBS_MOD_HEALTH 20 fall to the aura switch's default (SI l.3115–3246), all at TARGET_UNIT_CASTER 1; Attributes 0x18000 (no AURA_IS_DEBUFF), no
+  // Mechanic, no stealth aura. Its form boost 67116 (positive; HandleShapeshiftBoosts SAE l.1433–1435): MOD_MINIMUM_SPEED 305 at 1, the same
+  // default; Attributes 0x18180, no Mechanic.
+  59159, 2645, 67116,
   // The spec forms cast back after a charm (specs.ts FORM_RECASTS): every effect at TARGET_UNIT_CASTER, positive.
   24858, 768, 9634, 15473, 71, 2458,
   47843, 31117, 57946, 31818, // Unstable Affliction and its backlash; Life Tap and its mana gain on self.
@@ -1382,7 +1389,7 @@ export function procFinish(world: World, caster: Unit, spell: SpellInfo, ctx: Ca
  * roll's (cast.ts HitResult); `blocked`: the points a block took off; `absorbed`: the points an absorb took.
  */
 export function procHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext,
-  r: { damage: number; crit: boolean; miss: boolean; launched?: number; result?: string; blocked?: number; absorbed?: number; heal?: number; gain?: number; beforeTaken?: number; unmitigated?: number }, at: number): void {
+  r: { damage: number; crit: boolean; miss: boolean; launched?: number; result?: string; blocked?: number; absorbed?: number; heal?: number; gain?: number; beforeTaken?: number; unmitigated?: number; mask?: number }, at: number): void {
   if (hasAttr(spell, ATTR.SUPPRESS_CASTER_PROCS) || !canProc(target)) return;
   if (r.heal !== undefined) {
     // A heal (S l.2827–2878): positive (m_healing > 0, S l.2778–2780); the HealInfo's hit mask CRITICAL or NORMAL, with
@@ -1395,7 +1402,11 @@ export function procHit(world: World, caster: Unit, target: Unit, spell: SpellIn
     return;
   }
   const struck = !r.miss && (r.launched ?? r.damage) > 0;
-  const [done, taken] = classFlags(spell, !struck && isPositiveSpell(spell));
+  // DoAllEffectOnTarget's positivity of a hit without damage or heal (S l.2777–2789): every effect of the target's mask IsPositiveEffect. The
+  // spell's own answer stands for every mask (isPositiveSpell), but for a mask of always-positive effects alone (HEAL, HEAL_PCT, ENERGIZE_PCT,
+  // LEARN_SPELL, SKILL_STEP: _IsPositiveEffect SI l.3080–3086, before any target check) in a negative spell: Thunderstorm 59159's caster,
+  // whose mask holds its ENERGIZE_PCT alone (cast.ts selectTargets), takes the POS flags.
+  const [done, taken] = classFlags(spell, !struck && (isPositiveSpell(spell) || (r.mask !== undefined && alwaysPositiveMask(spell, r.mask))));
   const base = { actor: caster, target, spellTypeMask: r.damage > 0 ? TYPE.DAMAGE : TYPE.NO_DMG_HEAL, phase: PHASE.HIT,
     // SPELL_MISS_BLOCK gives PROC_HIT_BLOCK (DamageInfo U l.219–221).
     hitMask: (r.miss ? (r.result === "dodge" ? HIT.DODGE : r.result === "parry" ? HIT.PARRY : r.result === "block" ? HIT.BLOCK : r.result === "immune" ? HIT.IMMUNE : HIT.MISS) : struck && r.crit ? HIT.CRITICAL : HIT.NORMAL) | (r.blocked ? HIT.BLOCK : 0)
@@ -1406,6 +1417,19 @@ export function procHit(world: World, caster: Unit, target: Unit, spell: SpellIn
 
 /** SPELL_AURA_PERIODIC_HEAL 8 (SAD). */
 const PERIODIC_HEAL = 8;
+
+/**
+ * The effects _IsPositiveEffect calls positive before the target checks (SI l.3080–3086; SharedDefines.h l.776, l.802, l.810, l.902–903): HEAL 10,
+ * LEARN_SPELL 36, SKILL_STEP 44, HEAL_PCT 136, ENERGIZE_PCT 137. Only SPELL_ATTR0_AURA_IS_DEBUFF (l.3059–3061), MECHANIC_IMMUNE_SHIELD (positive,
+ * l.3063–3069) and a stealth aura (positive, l.3071–3076) come before; no spell_custom_attr row of the spells met (checked 17 Dec 2026).
+ */
+const ALWAYS_POSITIVE_EFFECTS: ReadonlySet<number> = new Set([10, 36, 44, 136, 137]);
+/** A target's effect mask that holds effects and only always-positive ones (ALWAYS_POSITIVE_EFFECTS), of a spell without AURA_IS_DEBUFF. */
+const alwaysPositiveMask = (spell: SpellInfo, mask: number): boolean => {
+  if (spell.attributes & 0x04000000) return false;
+  const held = spell.effects.filter((e) => (mask & (1 << e.i)) !== 0);
+  return held.length > 0 && held.every((e) => ALWAYS_POSITIVE_EFFECTS.has(e.effect));
+};
 
 /**
  * A HoT's tick (SAE l.6729–6735): DONE_PERIODIC on the caster, TAKEN_PERIODIC on the holder, phase HIT, PROC_EX_INTERNAL_HOT with
