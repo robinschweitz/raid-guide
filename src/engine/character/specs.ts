@@ -265,9 +265,16 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   "warrior:melee": [23881, 1680, 47475, 47450, 47520, 47471, 18499, 1719, 12292, 47436, 6552, 2687, 60970, 7386],
   // The Combat Rogue, a manual starter (11 Dec 2026): Sinister Strike 48638, Eviscerate 48668, Slice and Dice 6774, Rupture 48672, Expose
   // Armor 8647, Kick 1766, Adrenaline Rush 13750, Blade Flurry 13877, Feint 48659, Evasion 26669, Cloak of Shadows 31224, Sprint 11305,
-  // Kidney Shot 8643. Energy and combo points are spells/runner.ts and spells/combo.ts; the poisons (weapon enchants), Killing Spree 51690,
-  // Tricks of the Trade 57934 and Dismantle 51722 (the disarm auras 67, 254, 278 on a creature) are not built (docs/GAPS.md).
-  "rogue:melee": [48638, 48668, 6774, 48672, 8647, 1766, 13750, 13877, 48659, 26669, 31224, 11305, 8643],
+  // Kidney Shot 8643. Energy and combo points are spells/runner.ts and spells/combo.ts.
+  // The full bar (17 Dec 2026; the list: Wowhead's Combat Rogue abilities guide,
+  // https://www.wowhead.com/wotlk/guide/classes/rogue/combat/dps-rotation-cooldowns-abilities-pve, and mod-playerbots' rogue actions,
+  // .pb-build/modules/mod-playerbots/src/Ai/Class/Rogue): + Gouge 1776 (the target must face the rogue, castable.ts), Blind 2094 (a confuse,
+  // the inert dummy only: auras.ts), Sap 51724, Vanish 26889 (spells/stealth.ts sanctuary, scripts/rogue.ts), Stealth 1784 (spells/stealth.ts:
+  // the held form 30 and its break rules), Cheap Shot 1833, Ambush 48691, Garrote 48676 (from stealth; Ambush and Garrote from behind),
+  // Backstab 48657 (the premade's daggers, from behind), Shiv 5938, Fan of Knives 51723. Not built or left out (docs/GAPS.md): the poisons
+  // (weapon enchants), Killing Spree 51690 and Tricks of the Trade 57934 (another branch), Dismantle 51722 (the disarm auras 67, 254, 278 on a
+  // creature), Deadly Throw (a thrown weapon; the premade carries a crossbow), Envenom, Distract.
+  "rogue:melee": [48638, 48668, 6774, 48672, 8647, 1766, 13750, 13877, 48659, 26669, 31224, 11305, 8643, 1776, 2094, 51724, 26889, 1784, 1833, 48691, 48676, 48657, 5938, 51723],
   // The Protection Warrior, a manual starter (11 Dec 2026, in Defensive Stance, SPECS self 71): Shield Slam 47488, Revenge 57823, Devastate
   // 47498, Thunder Clap 47502, Shockwave 46968, Concussion Blow 12809, Heroic Strike 47450, Cleave 47520, Shield Block 2565, Taunt 355,
   // Shield Wall 871, Last Stand 12975, Demoralizing Shout 47437, Shield Bash 72, Spell Reflection 23920, Bloodrage 2687, and his provisions'
@@ -340,10 +347,16 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Aspect of the Dragonhawk 61847 and Aspect of the Viper 34074 (Task 10), Rapid Fire 3045 and Readiness 23989 (Task 11), Chimera Shot
   // 53209 (Task 14), Track Undead 19884 (Task 15). Ocnan stays on the model until S8c1. S8a2 (docs/superpowers/plans/2026-12-07-hunter-s8a2.md):
   // Kill Command 34026 (Task 9), Misdirection 34477 (Task 11), Silencing Shot 34490 (Task 12), Volley 58434 (Task 13); Disengage 781, Feign
-  // Death 5384, Deterrence 19263 (Task 14); Viper Sting 3034, Scorpid Sting 3043 (Task 15). Explosive Trap 49067 and Frost Trap 13809 (Task 14)
-  // are not in it: their game objects (SUMMON_OBJECT_SLOT1/2, GameObject::Update's trap, GO l.556–1000) are not built (the branch report's Gaps).
+  // Death 5384, Deterrence 19263 (Task 14); Viper Sting 3034, Scorpid Sting 3043 (Task 15).
+  // The full bar (17 Dec 2026; the list: Wowhead's Marksmanship Hunter abilities guide,
+  // https://www.wowhead.com/wotlk/guide/classes/hunter/marksmanship/dps-rotation-cooldowns-abilities-pve, and mod-playerbots' hunter actions,
+  // .pb-build/modules/mod-playerbots/src/Ai/Class/Hunter): + Wing Clip 2974, Concussive Shot 5116, Distracting Shot 20736, Tranquilizing Shot
+  // 19801, Mend Pet 48990 (scripts/hunter.ts), Aspect of the Cheetah 5118, Freezing Trap 14311 and Immolation Trap 49056 (spells/traps.ts:
+  // GameObject::Update's trap, GO l.556–1000). Not built or left out (docs/GAPS.md): Explosive Trap 49067 and Frost Trap 13809 (their spells
+  // start at the trap object itself), Raptor Strike, Mongoose Bite, Flare, Scare Beast, Master's Call, the other aspects, Call/Revive/Dismiss
+  // Pet, Snake Trap, Freezing Arrow; Trueshot Aura is the raid's provision; Scatter Shot is not the premade's talent.
   "hunter:hunter": [75, 49050, 49052, 49045, 49048, 61006, 49001, 53338, 61847, 34074, 3045, 23989, 53209, 19884, 34026, 34477, 34490, 58434,
-    781, 5384, 19263, 3034, 3043],
+    781, 5384, 19263, 3034, 3043, 2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056],
 };
 
 /**

@@ -146,7 +146,7 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   "paladin:healer": { spells: KITS["paladin:healer"]!, auras: [53563, 53601, 20166, 20216, 31842, 54149, 31834, 54428, 25771] },
   // Seal of Vengeance and its stacks, The Art of War, Avenging Wrath, Divine Plea, Forbearance, Sacred Shield, Righteous Vengeance.
   "paladin:melee": { spells: [ATTACK_BUTTON, ...KITS["paladin:melee"]!], auras: [31801, 31803, 59578, 31884, 54428, 25771, 53601, 61840], attack: true },
-  "rogue:melee": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee"]!], auras: [6774, 13750, 13877, 26669, 31224, 11305, 48659], attack: true },
+  "rogue:melee": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee"]!], auras: [6774, 13750, 13877, 26669, 31224, 11305, 48659, 1784, 26888], attack: true },
   "shaman:healer": { spells: KITS["shaman:healer"]!, auras: [61301, 49284, 55198, 16188, 57960] },
   "shaman:ranged": { spells: KITS["shaman:ranged"]!, auras: [49233, 16246, 16166, 57960, 49281] }, // Flame Shock, Clearcasting, Elemental Mastery, the shields.
   "deathknight:melee": {
@@ -154,8 +154,11 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
     auras: [55095, 55078, 51124, 59052, 48266],
   },
   "hunter:hunter": {
-    spells: [75, 49001, 53209, 49050, 49052, 49045, 49048, 61006, 53338, 34490, 3045, 34026, 23989, 34477, 58434, 781, 5384, 19263, 3034, 3043, 61847, 34074, 19884],
-    auras: [],
+    // 17 Dec 2026, the full bar (specs.ts KITS): + Wing Clip, Concussive Shot, Distracting Shot, Tranquilizing Shot, Mend Pet, Aspect of the
+    // Cheetah, Freezing Trap, Immolation Trap, clicked after the keys. The frames show the aspects and Rapid Fire.
+    spells: [75, 49001, 53209, 49050, 49052, 49045, 49048, 61006, 53338, 34490, 3045, 34026, 23989, 34477, 58434, 781, 5384, 19263, 3034, 3043, 61847, 34074, 19884,
+      2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056],
+    auras: [61847, 34074, 5118, 3045],
   },
   "mage:ranged": {
     // Living Bomb's explosion (55362) is triggered, not a button.

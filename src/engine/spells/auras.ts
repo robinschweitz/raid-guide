@@ -21,6 +21,7 @@ import { auraHooks, auraScripts, castHooks, inScript, type RemoveMode } from "./
 import { casterState } from "./state.ts";
 import { convertRunesByAura } from "./runes.ts";
 import { feignDeathApplied } from "./feignDeath.ts";
+import { MOD_STEALTH, stealthApplied } from "./stealth.ts";
 import { canStackWith, checkSpellGroupStackRules, highestExclusive, STACK_RULE } from "./stacking.ts";
 import { isPositiveSpell } from "./procs.ts";
 
@@ -193,6 +194,13 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   if (target.kind !== "player" && target.kind !== "beast" && !(target.kind !== "pet" && unitDef(world, target)?.inert)
     && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && (e.aura === AURA.MOD_STUN || e.aura === AURA.MOD_ROOT)))
     throw new Error(`spell ${spell.id}: a stun or root on ${target.name} (a ${target.kind}: MOD_STUN or MOD_ROOT, UNIT_STATE_STUNNED or _ROOT) is not built`);
+  // A confuse that lands (MOD_CONFUSE 5: Blind 2094, the Combat Rogue 17 Dec 2026): HandleModConfuse (SAE l.3635 on) → SetControlled(true,
+  // UNIT_STATE_CONFUSED) stops the swings and casts (mods.ts isControlled) and moves the unit at random (ConfusedMovementGenerator), which is
+  // not built: only an inert module creature (the dummy, no AI to stop or move) takes it; any other unit is an error. The trained bosses are
+  // immune to MECHANIC_DISORIENTED (creature_immunities, immunity.ts: the hit is SPELL_MISS_IMMUNE).
+  if (!(target.kind !== "player" && target.kind !== "pet" && unitDef(world, target)?.inert)
+    && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_CONFUSE))
+    throw new Error(`spell ${spell.id}: a confuse on ${target.name} (a ${target.kind}: MOD_CONFUSE, UNIT_STATE_CONFUSED and its random movement) is not built`);
   // SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC: the duration (S l.3307–3309) and each amplitude (SAE l.645–653) times
   // UNIT_MOD_CAST_SPEED, as int32.
   const speed = periodicSpeed(caster, spell, casterAuras);
@@ -273,6 +281,8 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
       if (AURA_EFFECTS.has(e.effect) && e.aura === MOD_TOTAL_THREAT && target.kind === "player" && target.alive && caster.alive) updateMyTempModifiers(world, caster);
       // HandleFeignDeath's apply (SAE l.2957–3053; S8a2 Task 14: Feign Death 5384): feignDeath.ts.
       if (AURA_EFFECTS.has(e.effect) && e.aura === FEIGN_DEATH) feignDeathApplied(world, target, caster, held, at);
+      // HandleModStealth's apply (SAE l.1788–1834; Stealth 1784 and Vanish 26888, 17 Dec 2026): stealth.ts.
+      if (AURA_EFFECTS.has(e.effect) && e.aura === MOD_STEALTH) stealthApplied(world, target, at);
       // HandleAuraModDisarm (SAE l.3098–3165; S8a2 Task 15, Chimera Shot - Scorpid 53359) [Q 8]: the trained bosses are immune to MECHANIC_DISARM
       // (their creature_immunities, immunity.ts: the hit is SPELL_MISS_IMMUNE before any aura); one landing on another unit is not built.
       if (AURA_EFFECTS.has(e.effect) && e.aura === MOD_DISARM) throw new Error(`spell ${spell.id}: a disarm (HandleAuraModDisarm SAE l.3098–3165) landing on ${target.name} is not built [Q 8]`);
@@ -313,7 +323,7 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
 }
 
 /** AURA_INTERRUPT_FLAG_TAKE_DAMAGE, _CAST, _MOVE, _SPELL_ATTACK (SpellDefines.h l.52–64). */
-export const AURA_INTERRUPT = { TAKE_DAMAGE: 0x2, CAST: 0x4, MOVE: 0x8, SPELL_ATTACK: 0x2000 } as const;
+export const AURA_INTERRUPT = { TAKE_DAMAGE: 0x2, CAST: 0x4, MOVE: 0x8, MELEE_ATTACK: 0x1000, SPELL_ATTACK: 0x2000 } as const;
 /** AURA_INTERRUPT_FLAG_IMMUNE_OR_LOST_SELECTION (SpellDefines.h l.71). */
 const IMMUNE_OR_LOST_SELECTION = 0x00100000;
 /** SPELL_ATTR1_IMMUNITY_PURGES_EFFECT (SD l.422), SPELL_ATTR2_FAIL_ON_ALL_TARGETS_IMMUNE (SD l.465), SPELL_ATTR0_NO_IMMUNITIES (SD l.399). */
@@ -378,8 +388,8 @@ function purgeNegative(world: World, holder: Unit, immunity: Aura, misc: number,
  * Unit::RemoveAurasWithInterruptFlags (U l.5249–5266) for the runner's auras: each held aura whose AuraInterruptFlags meet `flags` goes
  * (RemoveAura, AURA_REMOVE_BY_DEFAULT). Its channel part (l.5268–5279) is the runner's own (the cast and movement cancels). Callers (S8a2
  * Task 14, Feign Death 5384 the one exported aura with these flags): runner.ts at a cast's prepare (CAST and SPELL_ATTACK, S l.3775–3788) and
- * at a runner's movement (MOVE); cast.ts's mana leech tick (TAKE_DAMAGE, SAE l.6791; S8a2 Task 15). The damage paths' own TAKE_DAMAGE removal
- * (Unit::DealDamage) is not built.
+ * at a runner's movement (MOVE); cast.ts's mana leech tick (TAKE_DAMAGE, SAE l.6791; S8a2 Task 15); swing.ts at a swing (MELEE_ATTACK, U l.2791).
+ * The damage paths' own TAKE_DAMAGE removal (Unit::DealDamage U l.1037–1048) is combat.ts applyDamage's (17 Dec 2026).
  */
 export function removeAurasWithInterruptFlags(world: World, unit: Unit, flags: number, at: number): void {
   for (const aura of [...unit.auras]) {

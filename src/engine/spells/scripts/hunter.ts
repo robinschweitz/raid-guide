@@ -99,20 +99,36 @@ spellScripts["spell_hun_readiness"] = {
 /** SPELL_HUNTER_GLYPH_OF_MEND_PET_HAPPINESS (HUN enum l.76). */
 const GLYPH_OF_MEND_PET_HAPPINESS = 57894;
 /**
- * 57870 Glyph of Mend Pet (spell_hun_glyph_of_mend_pet, HUN l.1475–1499; S8a2 Task 16) on its DUMMY effect 0: OnEffectProc PreventDefaultAction,
- * then the action target casts 57894 (the pet's happiness) at itself with the glyph's holder as original caster. Its spell_proc row meets
- * PROC_FLAG_DONE_PERIODIC of Mend Pet's family mask (0x800000) only [Q 6]: Mend Pet is not built (its due stage S8c1, the report's Gaps),
- * so it never procs; the happiness 57894 is not built either (no happiness: the wolf is always happy, petSheet.ts), and the proc throws
- * where it would be reached. Its cast list stays empty so the kit check takes the glyph without 57894.
+ * 57870 Glyph of Mend Pet (spell_hun_glyph_of_mend_pet, HUN l.1475–1499; S8a2 Task 16, built with Mend Pet 17 Dec 2026) on its DUMMY effect 0:
+ * OnEffectProc PreventDefaultAction (l.1484), then the action target casts 57894 at itself, triggered, with the glyph's holder as original
+ * caster (l.1486–1493). Its spell_proc row meets PROC_FLAG_DONE_PERIODIC of Mend Pet's family mask (0x800000), a heal tick. 57894 is an
+ * ENERGIZE_PCT of POWER_HAPPINESS (cast.ts energizeHappinessPct: the always happy wolf gains nothing).
  */
 auraScripts["spell_hun_glyph_of_mend_pet"] = {
-  casts: [],
+  casts: SCRIPT_CASTS.spell_hun_glyph_of_mend_pet,
   prevents: [0],
   effectProc: {
     0: (c) => {
-      if (!c.ev.target) return "prevent";
-      throw new Error(`aura ${c.spell}: the Glyph of Mend Pet's ${GLYPH_OF_MEND_PET_HAPPINESS} (HUN l.1486–1493) on ${c.ev.target.name} is not built [Q 6]`);
+      const target = c.ev.target;
+      if (target) castTriggered(c.world, target, target, GLYPH_OF_MEND_PET_HAPPINESS, c.ev.at, { triggeredBy: c.spell, originalCaster: c.holder.id });
+      return "prevent";
     },
+  },
+};
+
+/**
+ * Mend Pet 48990 (spell_hun_check_pet_los, HUN l.92–121; 17 Dec 2026): CheckCast refuses without a guardian pet (or a charm: none here),
+ * SPELL_FAILED_NO_PET; a dead pet with SPELL_CUSTOM_ERROR_PET_IS_DEAD 63 (SharedDefines.h l.1194), which the client words by GlobalStrings'
+ * SPELL_FAILED_CUSTOM_ERROR_63 [I: the key after the client's naming of its custom errors, not traced in Wow.exe]; its line of sight is the
+ * flat model's (always in sight).
+ */
+spellScripts["spell_hun_check_pet_los"] = {
+  casts: SCRIPT_CASTS.spell_hun_check_pet_los,
+  checkCast: (world, caster) => {
+    const pet = caster.pet !== undefined ? world.units[caster.pet] : undefined;
+    if (!pet) return { refusal: "target", result: "SPELL_FAILED_NO_PET" };
+    if (!pet.alive) return { refusal: "target", result: "SPELL_FAILED_CUSTOM_ERROR_63" };
+    return null;
   },
 };
 

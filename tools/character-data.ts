@@ -1658,7 +1658,8 @@ const forms: Record<number, number> = {};
 // And its attackSpeed (field 22): Player::InitDataForForm's attack time in the form (P l.10778–10782) and IsAttackSpeedOverridenShapeShift
 // (U l.15171–15178: the form's weapon damage, SS l.590–595); 0 for a form without one (the Feral Druid, 11 Dec 2026).
 const formAttackSpeeds: Record<number, number> = {};
-for (const def of Object.values(SPECS)) for (const id of def.self) for (const e of spells[id]?.effects ?? [])
+// And the forms a kit spell's aura gives in the fight (Stealth 1784's FORM_STEALTH 30, the Combat Rogue 17 Dec 2026; spells/stealth.ts heldForm).
+for (const id of [...Object.values(SPECS).flatMap((def) => def.self), ...Object.values(KITS).flat()]) for (const e of spells[id]?.effects ?? [])
   if (e.aura === 36) {
     const r = shapeshiftForms.row(e.misc); if (r === undefined) throw new Error(`form ${e.misc} of ${id}: no SpellShapeshiftForm row`);
     forms[e.misc] = shapeshiftForms.u32(r, 19); formAttackSpeeds[e.misc] = shapeshiftForms.u32(r, 22);

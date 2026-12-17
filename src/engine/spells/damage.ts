@@ -12,14 +12,15 @@
 
 import type { Unit, World } from "../types.ts";
 import { range, type Rng } from "../rng.ts";
-import { ATTR, AURA_EFFECTS, bonusOf, DISPEL, DMG_CLASS, effectPoints, hasAttr, POWER, recordHasAttr, recordOf, threatPctOf, type EffectData, type SpellInfo, type SpellRecord } from "./data.ts";
+import { ATTR, AURA_EFFECTS, bonusOf, DISPEL, DMG_CLASS, effectPoints, formAttackSpeedOf, hasAttr, POWER, recordHasAttr, recordOf, threatPctOf, type EffectData, type SpellInfo, type SpellRecord } from "./data.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, auraModsOf, auraProductF, auraSum, heldAmount, isAffected, OP, schoolThreatFactor, spellMod, type AuraEffectView, type CastContext } from "./mods.ts";
 import { comboPointsOf } from "./combo.ts";
 import { defensiveOfAura } from "../defensiveTable.ts";
 import { MODEL_DEFENSIVES } from "../defensiveModels.ts";
 import { totalAttackPower } from "../character/sheet.ts";
 import { creatureTypeMask, ignoreTargetResistModifiers, isRangedWeaponSpell, markedForDeath } from "./melee.ts";
-import { attackSpeedOf } from "./swing.ts";
+import { attackSpeedOf, getAttackTime } from "./swing.ts";
+import { heldForm } from "./stealth.ts";
 import { removeAuraEntry } from "../combat.ts";
 import { handlerApplied, type GroupedEffect } from "./stacking.ts";
 
@@ -516,14 +517,16 @@ export function cooldownOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): n
  * school's flat mod, the COST spell mod and the multiplier as for mana (SI l.2868–2908: none asks the power type, and
  * HandleModPowerCost and HandleModPowerCostPCT SAE l.5108–5131 set them by school only).
  */
+/** SPELL_ATTR4_WEAPON_SPEED_COST_SCALING, SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON (SharedDefines.h l.528, l.505). */
+const WEAPON_SPEED_COST_SCALING = { ex: 4, bit: 0x00000400 }, REQUIRES_OFF_HAND_WEAPON = { ex: 3, bit: 0x01000000 };
 export function powerCostOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
   // Rage as runic power (ManaCost × 10 in Spell.dbc; the warriors, 11 Dec 2026). Energy (the rogues, 11 Dec 2026) as Spell.dbc has it, its
-  // percentage of GetMaxPower (SI l.2863–2867); SPELL_ATTR4_WEAPON_SPEED_COST_SCALING (0x00000400, SharedDefines.h l.528: Shiv, l.2882–2896) is not built. The others are not
+  // percentage of GetMaxPower (SI l.2863–2867); SPELL_ATTR4_WEAPON_SPEED_COST_SCALING (0x00000400, SharedDefines.h l.528: Shiv, l.2882–2896) below. The others are not
   // built; a cost of 0 in them is 0 (Dark Command's rage), which CheckPower passes and
   // TakePower skips (S l.7484–7487, l.5543–5544).
   // Focus (S8a2 Task 7): a hunter pet's, its ManaCost as Spell.dbc has it (Bite's 25), with the same mods (SI l.2847–2911 ask no power type).
   const known = spell.cast.powerType === POWER.MANA || spell.cast.powerType === POWER.RUNE || spell.cast.powerType === POWER.RUNIC_POWER || spell.cast.powerType === POWER.RAGE || spell.cast.powerType === POWER.HEALTH || spell.cast.powerType === POWER.FOCUS || spell.cast.powerType === POWER.ENERGY;
-  if (spell.cast.powerType === POWER.ENERGY && hasAttr(spell, { ex: 4, bit: 0x00000400 })) throw new Error(`spell ${spell.id}: SPELL_ATTR4_WEAPON_SPEED_COST_SCALING's cost (SI l.2882–2896) is not built`);
+  if (hasAttr(spell, WEAPON_SPEED_COST_SCALING) && spell.cast.powerType !== POWER.ENERGY) throw new Error(`spell ${spell.id}: SPELL_ATTR4_WEAPON_SPEED_COST_SCALING on a cost other than energy is not built`);
   if (spell.cast.powerType === POWER.RUNE && spell.cast.manaCost) throw new Error(`spell ${spell.id}: a rune spell with a ManaCost (GetPower(POWER_RUNE), S l.7484–7487) is not built`);
   const school = firstSchoolBit(spell.school);
   let cost = spell.cast.manaCost;
@@ -535,6 +538,13 @@ export function powerCostOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): 
     cost += Math.trunc(f(f(caster.sheet.baseHealth * spell.cast.manaCostPct) / 100));
   }
   cost += auraSum(caster, AURA.MOD_POWER_COST_SCHOOL, (e) => (e.misc & school) !== 0);
+  // SPELL_ATTR4_WEAPON_SPEED_COST_SCALING (SI l.2882–2896; Shiv 5938, 17 Dec 2026): + the speed / 100, the form's attackSpeed for a form with
+  // a SpellShapeshiftForm row (Stealth's 0), else GetAttackTime of the off hand for SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON, of the main hand otherwise.
+  if (hasAttr(spell, WEAPON_SPEED_COST_SCALING)) {
+    const form = heldForm(caster);
+    const speed = form ? formAttackSpeedOf(form) : getAttackTime(caster, hasAttr(spell, REQUIRES_OFF_HAND_WEAPON) ? 1 : 0);
+    cost += Math.trunc(speed / 100);
+  }
   cost = Math.trunc(applyModF(caster, spell, OP.COST, cost, ctx));
   const multiplier = auraEffectsOf(caster).filter((e) => e.aura === AURA.MOD_POWER_COST_SCHOOL_PCT && (e.misc & school) !== 0).reduce((a, e) => f(a + f(e.amount / 100)), 0);
   cost = Math.trunc(f(cost * f(1 + multiplier)));
