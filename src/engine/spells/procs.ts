@@ -1100,6 +1100,13 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // Force of Nature 33831 (17 Dec 2026, guardians.ts; Spell.dbc read that day, no spell_custom_attr row): negative (effect 1 APPLY_AURA at
   // TARGET_UNIT_DEST_AREA_ENEMY 16, a negative target, SI l.3276–3287; effect 0's SUMMON at TARGET_UNIT_DEST_AREA_ENTRY 8).
   33831,
+  // Feral Spirit 51533 and its wolves' autocasts (guardians.ts; Spell.dbc and spell_custom_attr read 17 Dec 2026): 51533 positive (SUMMON at
+  // TARGET_DEST_CASTER_FRONT 47 with TargetB TARGET_UNIT_CASTER 1, no AURA_IS_DEBUFF, no row); Bash 58861 negative (MOD_STUN at
+  // TARGET_UNIT_TARGET_ENEMY 6); Spirit Wolf Leap 58867 negative (its row 12288: SPELL_ATTR0_CU_NEGATIVE_EFF0 | _EFF1, SpellInfo.h l.189–190,
+  // read by IsPositiveEffect SI l.1288–1297; its THREAT at TARGET_UNIT_TARGET_ANY 25 and JUMP_DEST at 65/86 are not in ALLY_TARGETS).
+  51533, 58861, 58867,
+  // Spirit Hunt's heal 58879 (HEAL at TARGET_UNIT_TARGET_ANY 25: always positive, SI l.3080–3086; no spell_custom_attr row).
+  58879,
   59164, 48210, // Haunt at the enemy and its return heal.
   47855, // Drain Soul's channel on the enemy.
   47422, // Everlasting Affliction refreshes the caster's own Corruption on the enemy.
@@ -1442,7 +1449,9 @@ const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52
   57840, 57623,
   // Warp 35779 (TargetB 65, as 57840) and Mana Leech's ENERGIZE_PCT 34650 at TARGET_UNIT_TARGET_ANY 25 (always positive, SI l.3080–3085),
   // 17 Dec 2026 (POSITIVITY_CHECKED's note).
-  35779, 34650]);
+  35779, 34650,
+  // Spirit Hunt's HEAL 58879 at TARGET_UNIT_TARGET_ANY 25 (always positive, SI l.3080–3086), 17 Dec 2026 (POSITIVITY_CHECKED's note).
+  58879]);
 /**
  * The ally targets _IsPositiveTarget lets through (SI l.3274–3295 lists only enemy targets as negative), of the kits: TARGET_UNIT_CASTER 1,
  * TARGET_DEST_CASTER 18, TARGET_UNIT_TARGET_ALLY 21, TARGET_DEST_DYNOBJ_ALLY 29, TARGET_UNIT_DEST_AREA_ALLY 31, TARGET_UNIT_DEST_AREA_PARTY 34,

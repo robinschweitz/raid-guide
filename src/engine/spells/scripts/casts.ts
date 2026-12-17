@@ -40,6 +40,10 @@ export const SCRIPT_CASTS = {
   spell_sha_mana_tide: [39610],
   spell_sha_mana_tide_totem: [39609],
   spell_sha_healing_stream_totem: [52042],
+  // The Feral Spirit wolves' (17 Dec 2026, guardians.ts): Spirit Hunt's heal 58879 at the owner and the wolf (SHA l.1355–1357); the scaling's
+  // amounts cast nothing (SHA l.207–315).
+  spell_sha_spirit_hunt: [58879],
+  spell_sha_feral_spirit_scaling: [],
   // The warriors (scripts/warrior.ts, 11 Dec 2026).
   spell_warr_bloodthirst: [23885],
   spell_warr_bloodthirst_heal: [],

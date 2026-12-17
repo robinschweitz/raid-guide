@@ -76,6 +76,7 @@ export function scalingAmounts(pet: Unit, owner: Unit, spell: number, wildHunt: 
   if (spell === HIT_EXPERTISE_SCALING && owner.cls !== "hunter") return hitExpertiseScaling(owner);
   if (SHADOWFIEND_SCALING.has(spell)) return shadowfiendScaling(owner, spell);
   if (TREANT_SCALING.has(spell)) return treantScaling(owner, spell);
+  if (FERAL_SPIRIT_SCALING.has(spell)) return feralSpiritScaling(owner, spell);
   if (owner.cls === "warlock") return warlockScaling(owner, spell);
   if (owner.cls !== "hunter") throw new Error(`${pet.name}: the scaling of a ${owner.cls ?? owner.kind}'s pet (SG l.537–541: by power type) is not built`);
   if (o.auras.includes(LEGGINGS_OF_BEAST_MASTERY) || owner.auras.some((a) => a.spell === LEGGINGS_OF_BEAST_MASTERY)) throw new Error(`${owner.name}: the Leggings of Beast Mastery's pet bonus (HUN l.184–187, 205–208, 225–228) is not built`);
@@ -234,8 +235,36 @@ function treantScaling(owner: Unit, spell: number): number[] {
   });
 }
 
+/** SPELL_FERAL_SPIRIT_SCALING_01–03 35674–35676 (PetDefines.h; spell_dbc rows, read 17 Dec 2026). */
+export const FERAL_SPIRIT_SCALING: ReadonlySet<number> = new Set([35674, 35675, 35676]);
+/** SPELL_SHAMAN_GLYPH_OF_FERAL_SPIRIT (SHA l.34). */
+const GLYPH_OF_FERAL_SPIRIT = 63271;
+/**
+ * The Feral Spirit's scaling (spell_sha_feral_spirit_scaling SHA l.207–315), its DoEffectCalcAmount hooks on the owner (GetUnitOwner()->GetOwner()),
+ * registered by m_scriptSpellId (l.295–304):
+ * - 35675's MOD_RESISTANCE (l.211–220): CalculatePct(max(0, owner GetResistance(mask)), 35 for armour, 40 for a magic school);
+ * - 35674's MOD_STAT (l.222–230): CalculatePct(max(0, owner GetStat(stat)), 30); its MOD_ATTACK_POWER (l.232–243) and MOD_DAMAGE_DONE (l.245–260):
+ *   CalculatePct(max(0, owner GetTotalAttackPowerValue(BASE_ATTACK)), 30 + the owner's Glyph of Feral Spirit 63271 effect 0 amount);
+ * - 35676 has no amount hook: its MOD_RESISTANCE effects (shadow, arcane, armour) keep the DBC's 0, as each periodic RecalculateAmount does.
+ * Each effect ticks every 1 s (CalcPeriodic l.272–276; scripts/shaman.ts), recalculated from the owner (HandlePeriodic l.278–292).
+ */
+function feralSpiritScaling(owner: Unit, spell: number): number[] {
+  const o = owner.sheet!;
+  const glyph = o.auras.includes(GLYPH_OF_FERAL_SPIRIT) || owner.auras.some((a) => a.spell === GLYPH_OF_FERAL_SPIRIT)
+    ? recordOf(GLYPH_OF_FERAL_SPIRIT)!.effects.find((e) => e.i === 0)!.points : 0;
+  const ap = Math.max(0, Math.trunc(totalAttackPower(o)));
+  return recordOf(spell)!.effects.map((e) => {
+    if (!AURA_EFFECTS.has(e.effect)) return 0;
+    if (spell === 35675 && e.aura === AURA.MOD_RESISTANCE) return ownerResistanceShare(o, spell, e);
+    if (spell === 35674 && e.aura === AURA.MOD_STAT) return pct(Math.max(0, e.misc === 2 ? ownerStamina(owner) : o.stats[e.misc]!), 30);
+    if (spell === 35674 && (e.aura === AURA.MOD_ATTACK_POWER || e.aura === AURA.MOD_DAMAGE_DONE)) return pct(ap, 30 + glyph);
+    if (spell === 35676) return e.points;
+    throw new Error(`spell ${spell} effect ${e.i}: aura ${e.aura} without spell_sha_feral_spirit_scaling's amount`);
+  });
+}
+
 /** The scaling auras whose amounts a script computes from the owner (scalingAmounts): the periodic ones (PET_SCALING) and the guardians'. */
-const SCALED: ReadonlySet<number> = new Set([...Object.keys(PET_SCALING).map(Number), ...SHADOWFIEND_SCALING, ...TREANT_SCALING]);
+const SCALED: ReadonlySet<number> = new Set([...Object.keys(PET_SCALING).map(Number), ...SHADOWFIEND_SCALING, ...TREANT_SCALING, ...FERAL_SPIRIT_SCALING]);
 
 /** The pet's current scaling amounts (ai.petScaling, by spell), set at the summon and at each periodic recalculation. */
 export const scalingOf = (pet: Unit): Record<number, number[]> => {

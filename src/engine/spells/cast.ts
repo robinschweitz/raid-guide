@@ -17,6 +17,7 @@
 
 import type { Aura, Periodic, Unit, World } from "../types.ts";
 import { CHARGE_EFFECT, chargeTo } from "./charge.ts";
+import { destTargetBack, effectJumpDest, isBuiltJumpDest, JUMP_DEST } from "./jump.ts";
 import type { Point } from "../geometry.ts";
 import { emit, inWorld } from "../world.ts";
 import { jumpTo, startConfused, startFleeing, stopMoving } from "../movement.ts";
@@ -43,12 +44,11 @@ import { keptOf, modifyKept } from "./power.ts";
 import { addComboPointGain, comboFinish, comboPointsOf, needsComboPoints } from "./combo.ts";
 import { totalAttackPower } from "../character/sheet.ts";
 import { hasInArc } from "./meleeTable.ts";
-import { creatureOf, creatureTypeMask, hammerOfTheRighteousBonus, meleeSpellCritChance, shieldOfRighteousnessBonus, shieldSlamBonus, shockwaveBonus, steadyShotBonus, takenCritOverride, meleeSpellDamageTaken, meleeSpellHit, armorReduced, resilienceReduced, weaponEffectDamage, type HitResult } from "./melee.ts";
+import { creatureTypeMask, hammerOfTheRighteousBonus, meleeSpellCritChance, shieldOfRighteousnessBonus, shieldSlamBonus, shockwaveBonus, steadyShotBonus, takenCritOverride, meleeSpellDamageTaken, meleeSpellHit, armorReduced, resilienceReduced, weaponEffectDamage, type HitResult } from "./melee.ts";
 import { leewayOf, meleeRangeF, withinMeleeRange } from "./reach.ts";
 import { activateRunes, emitRuneList, modifyRunicPower, runesState, sendsRuneList, takeRunePower } from "./runes.ts";
 import { EFFECT_CASTS, SCHOOL_DMG_CASTS } from "./scripts/casts.ts";
 import { holdRangedTimer, releaseRangedTimer, resetSwingOnCast, stopAttack, withinBoundaryRadius } from "./swing.ts";
-import { playerBoundingRadius } from "./scale.ts";
 import { leewayRadius, silenceExempt, targetFits } from "./castable.ts";
 import { anyScript, eachScript, oneScript, scriptCheckCast, spellScriptsOf } from "./scriptCalls.ts";
 import { checkAreaBuilt, createArea, pointDistSq, removeArea, type AreaAura } from "./area.ts";
@@ -470,6 +470,8 @@ export function checkEffects(spell: SpellInfo): void {
     if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_SHAPESHIFT && !isSheetStance(spell.id) && e.misc !== FORM_GHOSTWOLF && e.misc !== FORM_STEALTH)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_SHAPESHIFT of form ${e.misc} held in the fight is not built in the runner (FORM_GHOSTWOLF 16 is, character/held.ts)`);
     if (EFFECTS_BUILT.has(e.effect) && (e.effect !== EFFECT.APPLY_AURA || AURAS_BUILT.has(e.aura))) continue;
+    // SPELL_EFFECT_JUMP_DEST 42 at the explicit unit's back (jump.ts; Spirit Wolf Leap 58867, 17 Dec 2026): at HANDLE_LAUNCH (launchTargets).
+    if (isBuiltJumpDest(e)) continue;
     // A generic object at the caster's place (summonObject); a trap's (GameObject::Update's trap, GO l.556–1000) is not built.
     if (isCasterObject(e) && e.target === 18 && trapObjectOf(e.misc).type === GAMEOBJECT_TYPE_GENERIC) continue;
     // A hunter's trap before the caster (TARGET_DEST_CASTER_FRONT 47, 17 Dec 2026): traps.ts, its spell checked as a kit spell (checkTrap).
@@ -524,7 +526,9 @@ const unitTargetOf = (spell: SpellInfo, e: EffectData): number => (casterAreaAur
  * SelectEffectTypeImplicitTargets adds nobody (S l.2076–2078) and it takes no part in the targets (S8a1 Task 4: Steady Shot's effect 1, the
  * dazed bonus EffectSchoolDMG reads, SE l.611–612).
  */
-const hasNoTarget = (e: EffectData): boolean => (e.effect === EFFECT.DUMMY && e.target === 0 && e.targetB === 0) || isCasterObject(e) || (isBuiltSummon(e) && e.targetB === 0);
+const hasNoTarget = (e: EffectData): boolean => (e.effect === EFFECT.DUMMY && e.target === 0 && e.targetB === 0) || isCasterObject(e) || (isBuiltSummon(e) && e.targetB === 0)
+  // A JUMP_DEST at a destination (jump.ts): TARGET_OBJECT_TYPE_DEST adds no unit (SelectImplicitTargetDestTargets S l.1781–1816).
+  || isBuiltJumpDest(e);
 /**
  * SPELL_EFFECT_SUMMON_OBJECT_SLOT1–4 (104–107) at TARGET_DEST_CASTER 18: a HANDLE_HIT effect at the caster's place (Spell::EffectSummonObject
  * SE l.4787–4861; summonObject), no unit of its own. A GAMEOBJECT_TYPE_GENERIC object only (the warlock's Demonic Circle 191083); a trap is
@@ -1557,6 +1561,9 @@ function launchTargets(world: World, caster: Unit, explicit: Unit | null, spell:
   for (const e of spell.effects) {
     if (triggers(e) && !needsTarget(e)) { if (!launchPrevented(world, caster, spell, e)) fire(e, explicit ?? caster); }
     else if (e.effect === EFFECT.ACTIVATE_RUNE) activateRuneEffect(world, caster, spell, e, rng, ctx, at);
+    // Spell::EffectJumpDest (SE l.1145–1210) at HANDLE_LAUNCH: the caster's MoveJump to the destination (jump.ts), selected after the unit
+    // targets' hit rolls (SelectSpellTargets' effect order, S l.869–946).
+    else if (isBuiltJumpDest(e)) effectJumpDest(world, caster, spell, e, explicit, rng, ctx);
   }
   // The chain's damage multipliers (S l.8629–8632): CalcDamageMultiplier (SI l.541–547: DamageMultiplier with
   // SPELLMOD_DAMAGE_MULTIPLIER) of each effect in m_applyMultiplierMask, once per cast; the mask is the chain's effects
@@ -2510,6 +2517,8 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
   // DoT (spell_warl_shadowflame, WARL l.146–160), before the hit's damage is dealt (DoAllEffectOnTarget S l.2880 on, after DoSpellHitOnUnit).
   if ((e.effect === EFFECT.SCHOOL_DAMAGE && !dummyHook(spell, e.i)) || AURA_EFFECTS.has(e.effect) || (isTriggerEffect(e) && !dummyHook(spell, e.i)) || WEAPON_EFFECTS.has(e.effect) || isHealEffect(e)
     || e.effect === EFFECT.PERSISTENT_AREA_AURA || e.effect === EFFECT.INTERRUPT_CAST || e.effect === EFFECT.ACTIVATE_RUNE || e.effect === LEAP_BACK || e.effect === CHARGE_EFFECT || isCasterObject(e)
+    // A jump is the launch's (EffectJumpDest returns outside HANDLE_LAUNCH, SE l.1151–1152).
+    || e.effect === JUMP_DEST
     // A health leech's damage is hitTarget's (healthLeechDamage), which adds it to the hit's damage.
     || e.effect === EFFECT.HEALTH_LEECH) return;
   const unit = e.target === 1 ? caster : target;
@@ -2634,10 +2643,8 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
       // check (CheckCollisionAndGetValidCoords; the trained arenas have no walls) and the ground height. Player::NearTeleportTo (same map).
       if (e.target !== 1 || e.targetB !== DEST_TARGET_BACK) throw new Error(`spell ${spell.id} effect ${e.i}: TELEPORT_UNITS at ${e.target}/${e.targetB} is not built`);
       if (!explicit) throw new Error(`spell ${spell.id} effect ${e.i}: TARGET_DEST_TARGET_BACK without an explicit target`);
-      const bounding = explicit.kind === "player" ? playerBoundingRadius(explicit) : f(creatureOf(world, explicit).boundingRadius);
-      const dist = f(f(e.radius) + bounding), angle = f(Math.PI + explicit.facing);
-      const pos = { x: f(explicit.pos.x + f(dist * f(Math.cos(angle)))), y: f(explicit.pos.y + f(dist * f(Math.sin(angle)))) };
-      nearTeleport(world, unit, pos, explicit.z, explicit.facing);
+      const back = destTargetBack(world, explicit, e);
+      nearTeleport(world, unit, { x: back.x, y: back.y }, explicit.z, explicit.facing);
       return;
     }
     case FORCE_DESELECT:

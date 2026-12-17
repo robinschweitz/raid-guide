@@ -93,8 +93,12 @@ export type Move =
   | { kind: "none" }
   /** `z`: the height a flier rises or sinks to (a walker's follows the floor). */
   | { kind: "point"; to: Vec; z?: number; speed: number; id: number;
-    /** A player's knockback flight (Unit::JumpTo U l.15181–15201, movement.ts jumpTo): at its own speed, no speed aura, the facing kept. */
+    /** A player's knockback flight (Unit::JumpTo U l.15181–15201, movement.ts jumpTo) or a MoveJump (movement.ts moveJump): at its own speed, no
+     * speed aura. */
     jump?: true;
+    /** A creature's MoveJump (movement.ts moveJump): its active generator under the jump (MOTION_SLOT_ACTIVE under _CONTROLLED), which goes on
+     * at the jump's end. */
+    resume?: Move;
     /**
      * A charge (MoveCharge, spells/charge.ts; UNIT_STATE_CHARGING until it ends): the unit to attack on arrival, or null for none
      * (PointMovementGenerator::DoFinalize PMG l.258–271). A spline at its own speed, as a knockback's.

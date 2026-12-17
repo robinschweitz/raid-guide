@@ -1,7 +1,8 @@
 // The guardians of the kits (17 Dec 2026), the "guardian" layer of the generic summons (summons.ts): AzerothCore's Guardian
 // (TemporarySummon.cpp "TS" below, l.357–460) made by Spell::SummonGuardian (SpellEffects.cpp "SE", l.6291–6436), its stats from
 // Guardian::InitStatsForLevel (Pet.cpp "PET", l.1069–1470; character/guardianKinds.ts holds its entry's part) and its AI. Built: the
-// Shadowfiend 34433 (19668) and Force of Nature 33831's treants (1964). A guardian is a "pet" unit of the runner (pet.ts: a Guardian of a player, its sheet, auras and swing timer), with
+// Shadowfiend 34433 (19668), Force of Nature 33831's treants (1964) and Feral Spirit 51533's wolves (29264: their Spirit Wolf Leap's JUMP_DEST
+// is spells/jump.ts, their scripts scripts/shaman.ts). A guardian is a "pet" unit of the runner (pet.ts: a Guardian of a player, its sheet, auras and swing timer), with
 // `ai.guardian` set; it is never its owner's Player::GetPet (Unit.pet stays unset: ObjectAccessor::GetPet finds only HighGuid::Pet objects).
 //
 // What this layer does:
@@ -21,7 +22,8 @@
 // when its template has no ScriptName or AIName; CreatureAISelector.cpp l.78–89 tries the script first), aggressive (TS l.445).
 // Not built (errors): a guardian of a non-player, a level other than the export's, an owner with a Pet when a guardian pet comes (Pet::Remove,
 // U l.7629–7632), a destination other than TARGET_DEST_TARGET_ENEMY 53, the cast's ground point (8) and TARGET_DEST_CASTER_FRONT 47, a
-// guardian with a creature script or AI name, and (at the kit check, summonHooks.check) one whose autocasts are not built.
+// guardian with a creature script or AI name, an orc owner's racial cast on it (the Feral Spirit's Command 65223), and (at the kit check,
+// summonHooks.check) one whose autocasts are not built.
 
 import type { Unit, World } from "./types.ts";
 import type { Point } from "./geometry.ts";
@@ -53,6 +55,8 @@ export const PET_FOLLOW_DIST = 2, PET_FOLLOW_ANGLE = f(Math.PI / 2);
 const SUMMON_RADIUS = 5;
 /** The SummonProperties ids whose effect value counts the units (SE l.2484–2507); any other summons one. */
 const COUNTED_PROPERTIES: ReadonlySet<number> = new Set([64, 61, 1101, 66, 648, 2301, 1061, 1261, 629, 181, 715, 1562, 833, 1161, 713]);
+/** RACE_ORC (SharedDefines.h). */
+const RACE_ORC = 2;
 /** SPELL_ATTR0_PASSIVE (SharedDefines.h l.376), SPELL_ATTR1_NO_AUTOCAST_AI (l.424): SpellInfo::IsAutocastable (SI l.1148–1155). */
 const PASSIVE = 0x40, NO_AUTOCAST_AI = 0x20000;
 
@@ -151,6 +155,9 @@ function summonGuardian(world: World, owner: Unit, spell: SpellInfo, e: EffectDa
     unit.sheet = petSheet(world, unit, owner);
     unit.maxHp = unit.hp = unit.sheet.maxHealth;
     enablePet(world, unit, at);
+    // The entry's cast at itself when its owner is an orc (the Feral Spirit's Command 65223, PET l.1351–1354): not built (no premade is an orc).
+    const orcCast = guardianKindOf(e.misc).orcCast;
+    if (orcCast !== undefined && owner.sheet?.race === RACE_ORC) throw new Error(`${owner.name}: the orc owner's ${orcCast} on his guardian ${e.misc} (PET l.1351–1354) is not built`);
     // Creature::LoadCreaturesAddon's AddAura (Creature.cpp l.2836–2858) of a spell that is no passive one (the treant's Brambles 50419,
     // attributes 0x180): an aura the guardian holds from itself; the passive ones are its sheet's (character/petSheet.ts petPassives).
     for (const id of data.passives) if (((recordOf(id)?.attributes ?? 0) & PASSIVE) === 0) applyAura(world, unit, unit, spellInfo(id), at, unitRng(world, unit));

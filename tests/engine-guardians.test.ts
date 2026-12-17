@@ -14,6 +14,8 @@ import { casterState } from "../src/engine/spells/state.ts";
 import { kill } from "../src/engine/combat.ts";
 import { guardianStateOf } from "../src/engine/guardians.ts";
 import type { Unit } from "../src/engine/types.ts";
+import { totalAttackPower } from "../src/engine/character/sheet.ts";
+import { boundingRadiusOf } from "../src/engine/spells/jump.ts";
 
 function priest(role: "ranged" | "healer") { return runner("priest", role); }
 function runner(cls: "priest" | "druid" | "shaman" | "mage" | "deathknight", role: string) {
@@ -136,3 +138,79 @@ test("Force of Nature: three treants around the ground point, the class's base s
   assert.equal(summonsOf(world, me).length, 0, "gone after their 30 s");
 });
 
+
+/** CalculatePct on an int32 (Util.h l.52–55). */
+const pct = (base: number, p: number): number => Math.trunc(Math.fround(Math.fround(base * p) / 100));
+
+test("Feral Spirit: two wolves before the shaman, InitStatsForLevel's ×4 weapon, the scaling from his attack power, 45 s", () => {
+  const { world, systems, me, cast } = runner("shaman", "melee");
+  const front = { x: me.pos.x + 2 * Math.cos(me.facing), y: me.pos.y + 2 * Math.sin(me.facing) };
+  cast(51533);
+  const wolves = summonsOf(world, me);
+  assert.equal(wolves.length, 2, "the properties 1161's count: the effect's 2 (SE l.2484–2507)");
+  const client = world.events.find((e) => e.e === "clientCast" && e.unit === me.id && e.spell === 51533);
+  const castAt = client?.e === "clientCast" ? client.at : Number.NaN;
+  // 35674's attack power and spell damage: 30 % + the premade's Glyph of Feral Spirit 63271 (30) of the owner's (SHA l.232–260).
+  const share = pct(Math.max(0, Math.trunc(totalAttackPower(me.sheet!))), 60);
+  for (const w of wolves) {
+    assert.equal(w.name, "Spirit Wolf");
+    assert.equal(guardianStateOf(w)?.entry, 29264);
+    assert.ok(Math.hypot(w.pos.x - front.x, w.pos.y - front.y) <= 5 + 1e-3, "GetRandomPoint(2 yd before him, 5) (SE l.6399–6404)");
+    const sheet = w.sheet!;
+    assert.equal(sheet.mainHand!.min, 80 * 4 - 80, "PET l.1340–1341");
+    assert.equal(sheet.mainHand!.max, 80 * 4 + 80);
+    assert.equal(sheet.mainHand!.delay, 1500, "BaseAttackTime 1500");
+    for (const id of [32233, 58877, 61017, 35674, 35675, 35676]) assert.ok(sheet.auras.includes(id), `passive ${id}`);
+    assert.equal(sheet.attackPower, 2 * 22 - 20 + share, "Guardian::UpdateAttackPowerAndDamage: 2 × str − 20 + 35674's share");
+    assert.equal(sheet.spellPower, share, "35674's MOD_DAMAGE_DONE (misc 126)");
+    assert.equal(sheet.armor, 80 * 50, "35676's armour keeps the DBC's 0 (no amount hook for it, SHA l.295–296)");
+    assert.equal(summonStateOf(w)!.until, castAt + 45_000);
+  }
+  // HandlePeriodic every 1 s (SHA l.272–292): the owner's attack power again.
+  me.sheet = { ...me.sheet!, attackPowerFields: { ...me.sheet!.attackPowerFields, mods: me.sheet!.attackPowerFields.mods + 1000 } };
+  run(world, 1100, systems);
+  const after = pct(Math.max(0, Math.trunc(totalAttackPower(me.sheet!))), 60);
+  for (const w of wolves) assert.equal(w.sheet!.attackPower, 2 * 22 - 20 + after, "recalculated within 1 s");
+  run(world, 45_000, systems);
+  assert.equal(summonsOf(world, me).length, 0, "gone after their 45 s");
+});
+
+test("Feral Spirit: each wolf leaps behind its owner's target (Spirit Wolf Leap 58867, JUMP_DEST at CalculateJumpSpeeds' 60 yd/s), bashes and swings", () => {
+  const { world, systems, me, dummy, cast } = runner("shaman", "melee");
+  me.pos = { x: dummy.pos.x + 25, y: dummy.pos.y };
+  me.target = 0;
+  cast(51533);
+  const wolves = summonsOf(world, me);
+  // The owner's harmful spell tells them (OwnerAttacked): Earth Shock at the dummy.
+  cast(49231);
+  run(world, 6000, systems);
+  // TARGET_DEST_TARGET_BACK 65: radius 1 + the dummy's bounding radius behind it; TARGET_DEST_DEST_RANDOM 86: within 1 yd of that.
+  const behind = 1 + boundingRadiusOf(world, dummy);
+  const back = { x: dummy.pos.x + behind * Math.cos(dummy.facing + Math.PI), y: dummy.pos.y + behind * Math.sin(dummy.facing + Math.PI) };
+  for (const w of wolves) {
+    const leap = world.events.find((e) => e.e === "spell" && e.unit === w.id && e.spell === 58867);
+    assert.ok(leap?.e === "spell" && leap.target === 0, `${w.id} leapt at the dummy`);
+    const jump = world.events.find((e) => e.e === "move" && e.unit === w.id && e.speed > 50);
+    assert.ok(jump?.e === "move", "its jump");
+    // runSpeed 7 × speed_run 2.14286 × 3 × ValueMultiplier 3 = 135, against max(28, GetSpeed(MOVE_RUN) 15 × 4): 60 (SE l.1219–1223).
+    assert.ok(Math.abs(jump.speed - 60) < 1e-3, `speedXY ${jump.speed}`);
+    assert.ok(Math.hypot(jump.to.x - back.x, jump.to.y - back.y) <= 1 + 1e-3, "within 1 yd of the dummy's back");
+    assert.equal(casterState(w)!.melee.target, 0, "then its chase and swings go on");
+  }
+  assert.ok(world.events.some((e) => e.e === "aura" && e.unit === 0 && e.spell === 58861 && e.on), "Bash 58861 stuns the dummy (mechanical: not immune to stun)");
+  assert.ok(world.events.some((e) => e.e === "damage" && wolves.some((w) => w.id === e.source) && e.unit === 0), "their swings land");
+});
+
+test("Feral Spirit: Spirit Hunt 58877 heals the owner and the wolf for 150 % of each swing's damage (spell_sha_spirit_hunt)", () => {
+  const { world, systems, me, cast } = runner("shaman", "melee");
+  cast(51533);
+  const wolves = summonsOf(world, me);
+  me.hp = me.maxHp - 20_000;
+  cast(49231);
+  run(world, 4000, systems);
+  const swing = world.events.find((e) => e.e === "damage" && wolves.some((w) => w.id === e.source) && e.spell === 6603 && e.amount > 0);
+  assert.ok(swing?.e === "damage", "a landed swing");
+  const heals = world.events.filter((e) => e.e === "heal" && e.source === swing.source && e.spell === 58879 && e.t === swing.t);
+  assert.deepEqual(heals.map((h) => h.e === "heal" ? h.unit : -1), [me.id, swing.source], "the owner first, then the wolf (SHA l.1355–1357)");
+  for (const h of heals) if (h.e === "heal") assert.equal(h.amount + (h.overheal ?? 0), pct(swing.amount, 150));
+});
