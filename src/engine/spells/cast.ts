@@ -449,8 +449,9 @@ export function checkEffects(spell: SpellInfo): void {
     // A held MOD_SHAPESHIFT (character/held.ts): FORM_GHOSTWOLF 16 only. Its handler for that form (SAE l.2009–2290): power stays mana (16 is
     // among the mana forms, l.2036–2061), no polymorph or movement-impairing removal (l.2071–2097 lists druid forms), its display (l.2157–2169)
     // the client's, HandleShapeshiftBoosts's 67116 (l.1433–1435; specs.ts FORM_PASSIVES), InitDataForForm's attack speed 0 (SpellShapeshiftForm
-    // .dbc: SetRegularAttackTime, P l.10778–10785), the druid-only parts skipped (l.2178–2183, l.2254–2286). Another form's handler is not built.
-    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_SHAPESHIFT && !FORM_RECASTS.has(spell.id) && e.misc !== FORM_GHOSTWOLF)
+    // .dbc: SetRegularAttackTime, P l.10778–10785), the druid-only parts skipped (l.2178–2183, l.2254–2286). Another form's handler is not built, but for
+    // Stealth's FORM_STEALTH 30 (stealth.ts heldForm; merged 17 Dec 2026).
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_SHAPESHIFT && !FORM_RECASTS.has(spell.id) && e.misc !== FORM_GHOSTWOLF && e.misc !== FORM_STEALTH)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_SHAPESHIFT of form ${e.misc} held in the fight is not built in the runner (FORM_GHOSTWOLF 16 is, character/held.ts)`);
     if (EFFECTS_BUILT.has(e.effect) && (e.effect !== EFFECT.APPLY_AURA || AURAS_BUILT.has(e.aura))) continue;
     // A generic object at the caster's place (summonObject); a trap's (GameObject::Update's trap, GO l.556–1000) is not built.
