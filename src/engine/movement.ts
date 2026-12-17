@@ -2,7 +2,7 @@
 // ChaseMovementGenerator (src/server/game/Movement/MovementGenerators/TargetedMovementGenerator.cpp).
 
 import { angleTo, dist, moveTowards, type Vec } from "./geometry.ts";
-import type { Unit, World } from "./types.ts";
+import type { Aura, Unit, World } from "./types.ts";
 import { CONTACT_DISTANCE, meleeRange } from "./combat.ts";
 import { emit, inWorld, type System } from "./world.ts";
 import type { RoomDef } from "./boss.ts";
@@ -137,7 +137,7 @@ const walkPace = (unit: Unit): number => {
   for (const a of unit.auras) {
     if (a.since === undefined) continue;
     for (const e of recordOf(a.spell)?.effects ?? []) {
-      if (!AURA_EFFECTS.has(e.effect)) continue;
+      if (!AURA_EFFECTS.has(e.effect) && !dynamicHeld(a, e)) continue;
       if (e.aura === MOD_DECREASE_SPEED) slow = Math.min(slow, heldAmount(a, e));
       else if (e.aura === MOD_MINIMUM_SPEED) floor = Math.max(floor, heldAmount(a, e));
     }
@@ -289,7 +289,7 @@ export const pace = (unit: Unit): number => {
   for (const a of unit.auras) {
     if (a.since === undefined) continue;
     for (const e of recordOf(a.spell)?.effects ?? []) {
-      if (!AURA_EFFECTS.has(e.effect)) continue;
+      if (!AURA_EFFECTS.has(e.effect) && !dynamicHeld(a, e)) continue;
       if (e.aura === MOD_DECREASE_SPEED) runner = Math.min(runner, heldAmount(a, e));
       else if (e.aura === MOD_INCREASE_SPEED) fast = Math.max(fast, heldAmount(a, e));
       else if (e.aura === MOD_MINIMUM_SPEED) floor = Math.max(floor, heldAmount(a, e));
@@ -298,6 +298,12 @@ export const pace = (unit: Unit): number => {
   const speed = unit.auras.reduce((f, a) => (a.speed === undefined ? f : f * Math.max(0, 1 + a.speed / 100)), (1 + fast / 100) * Math.max(0, 1 + runner / 100));
   return floor > 0 ? Math.max(speed, floor / 100) : speed;
 };
+/**
+ * A persistent area aura's effect a unit holds through its dynamic object's application (Aura.dynamic, spells/area.ts; Frost Trap Aura 13810's
+ * MOD_DECREASE_SPEED): the PERSISTENT_AREA_AURA 27 effects of the entry's mask (mods.ts appliedEffects), which Unit::UpdateSpeed reads as any
+ * aura effect of its type (GetMaxNegativeAuraModifier U l.11092–11095).
+ */
+const dynamicHeld = (a: Aura, e: { i: number; effect: number }): boolean => a.dynamic === true && e.effect === 27 && a.effects !== undefined && ((a.effects >> e.i) & 1) === 1;
 /** SPELL_AURA_MOD_INCREASE_SPEED, SPELL_AURA_MOD_DECREASE_SPEED (SAD), SPELL_AURA_MOD_MINIMUM_SPEED (SAD l.368). */
 const MOD_INCREASE_SPEED = 31, MOD_DECREASE_SPEED = 33, MOD_MINIMUM_SPEED = 305;
 /** The sheet's largest positive MOD_MINIMUM_SPEED amount (0 without one), by sheet (a sheet never changes; a new one replaces it). */

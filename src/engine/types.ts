@@ -82,6 +82,12 @@ export interface Aura {
    * the owner's amounts, and goes with the owner's target map.
    */
   area?: number;
+  /**
+   * A persistent area aura's application on a unit in its dynamic object's range (DynObjAura::FillTargetMap SA l.3013–3071, area.ts): the
+   * entry carries the spell's PERSISTENT_AREA_AURA effects of its mask (`effects`) that the unit holds as aura effects (13810's
+   * MOD_DECREASE_SPEED); the area's own periodic effect ticks from the area (area.ts tickArea). It goes with the area's target map.
+   */
+  dynamic?: true;
   /** Further periodic effects, each on its own timer (AuraEffect::Update SAE l.926–954). */
   periodicAlso?: Periodic[];
 }

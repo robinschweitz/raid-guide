@@ -511,6 +511,17 @@ export function cooldownOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): n
 }
 
 /**
+ * The category's time after the COOLDOWN spell mod (catrecTime, P l.11163–11194), which the category's other spells of the
+ * same family take (P l.11198–11240; cast.ts shareCategoryCooldown). 0 without a category.
+ */
+export function categoryCooldownOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
+  if (!spell.cast.category) return 0;
+  let catrec = spell.cast.categoryRecovery;
+  if (catrec > 0 && !hasAttr(spell, ATTR.NO_CATEGORY_COOLDOWN_MODS)) catrec = Math.trunc(applyModF(caster, spell, OP.COOLDOWN, catrec, ctx));
+  return Math.max(0, catrec);
+}
+
+/**
  * The mana cost (SI l.2829–2915): ManaCost + int32(CalculatePct(base mana, ManaCostPercentage)) (SI l.2852,
  * GetCreateMana), + UNIT_FIELD_POWER_COST_MODIFIER of the mask's first school (MOD_POWER_COST_SCHOOL,
  * SI l.2868–2871, SAE l.5121–5131), the COST spell mod (SI l.2891–2893, int32), × (1 +

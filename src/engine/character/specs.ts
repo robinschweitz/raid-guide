@@ -280,7 +280,8 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // (mage), Hex 51514 (every shaman), Hibernate 18658 (Restoration and Balance), Shackle Undead 10955 (both priests), each the last of its
   // kit. Their creature types (TargetCreatureType, clientTargets.ts clientCreatureType) and the creature_immunities decide who takes them;
   // a creature with an AI takes none but a stun or root on a Blood Beast (auras.ts; docs/GAPS.md "The crowd control stage"). Wyvern Sting is
-  // a Survival talent (not the Marksmanship premade's); Explosive Trap 49067 and Frost Trap 13809 stay out (below).
+  // a Survival talent (not the Marksmanship premade's); Frost Trap 13809 is the hunter's (below; the guide's "crowd control with either Frost
+  // Trap or Freezing Trap").
   // The Elemental Shaman (manual starter): Lightning Bolt 49238, Chain Lightning 49271, Flame Shock 49233, Lava Burst 60043, Earth Shock
   // 49231, Frost Shock 49236, Elemental Mastery 16166, Wind Shear 57994, Purge 8012, Water Shield 57960, Lightning
   // Shield 49281 (the guides' ICC kit: Lava Burst on Flame Shock, Lightning Bolt filler, Chain Lightning on packs). Thunderstorm 59159 is
@@ -492,11 +493,12 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // https://www.wowhead.com/wotlk/guide/classes/hunter/marksmanship/dps-rotation-cooldowns-abilities-pve, and mod-playerbots' hunter actions,
   // .pb-build/modules/mod-playerbots/src/Ai/Class/Hunter): + Wing Clip 2974, Concussive Shot 5116, Distracting Shot 20736, Tranquilizing Shot
   // 19801, Mend Pet 48990 (scripts/hunter.ts), Aspect of the Cheetah 5118, Freezing Trap 14311 and Immolation Trap 49056 (spells/traps.ts:
-  // GameObject::Update's trap, GO l.556–1000). Not built or left out (docs/GAPS.md): Explosive Trap 49067 and Frost Trap 13809 (their spells
-  // start at the trap object itself), Raptor Strike, Mongoose Bite, Flare, Scare Beast, Master's Call, the other aspects, Call/Revive/Dismiss
+  // GameObject::Update's trap, GO l.556–1000), Explosive Trap 49067 and Frost Trap 13809 (17 Dec 2026, the traps as game objects: their spells
+  // cast by the trap object, cast.ts castFromObject; the guide's AoE rotation, "Place your explosive trap as best you can in the middle of
+  // the pack", and its utility, "crowd control with either Frost Trap or Freezing Trap"). Not built or left out (docs/GAPS.md): Raptor Strike, Mongoose Bite, Flare, Scare Beast, Master's Call, the other aspects, Call/Revive/Dismiss
   // Pet, Snake Trap, Freezing Arrow; Trueshot Aura is the raid's provision; Scatter Shot is not the premade's talent.
   "hunter:hunter": [75, 49050, 49052, 49045, 49048, 61006, 49001, 53338, 61847, 34074, 3045, 23989, 53209, 19884, 34026, 34477, 34490, 58434,
-    781, 5384, 19263, 3034, 3043, 2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056],
+    781, 5384, 19263, 3034, 3043, 2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809],
 };
 
 /**

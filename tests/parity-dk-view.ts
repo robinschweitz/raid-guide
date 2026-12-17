@@ -1163,9 +1163,9 @@ export class DkReplay {
       return;
     }
     // landAll (l.640–651): the persistent area at its destination (the first unit's place, the head), each target, the FINISH procs.
-    for (const e of spell.effects) if (e.effect === EFFECT.PERSISTENT_AREA_AURA) {
+    if (spell.effects.some((e) => e.effect === EFFECT.PERSISTENT_AREA_AURA)) {
       this.#stream([]);
-      createArea(world, dk, state, spell, e, { x: explicit.pos.x, y: explicit.pos.y }, at, ctx);
+      createArea(world, dk, state, spell, { x: explicit.pos.x, y: explicit.pos.y }, at, ctx);
     }
     for (const hit of hits) {
       const guid = this.view.guidOf(hit.unit);

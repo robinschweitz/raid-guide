@@ -60,7 +60,13 @@ export interface CastContext { spell: number; applied: string[]; castTime?: numb
   /** The combo points its hits gained (m_comboTarget, m_comboPointGain; combo.ts addComboPointGain), added in its finish phase. */
   comboGain?: { target: number; gain: number };
   /** SPELLVALUE_FORCED_CRIT_RESULT: the hit's crit flag only (S l.2917–2921, "only visual result"), for its event and its procs. */
-  forcedCrit?: true }
+  forcedCrit?: true;
+  /**
+   * `object`: the cast's m_caster is a GameObject at this place (the hunter's trap, GameObject::Update GO l.892–897; spells/traps.ts) and the
+   * casting unit is its owner, the original caster: TARGET_SRC_CASTER and TARGET_DEST_CASTER and CheckDst are the object's place (S l.1041–1046,
+   * l.1431, l.1793–1797), its area check adds no target reach (S l.9503–9508: no unit caster), its effect values have no unit caster (SI l.415).
+   */
+  object?: { x: number; y: number; z?: number } }
 
 /**
  * ApplyAttackTimePercentMod's factor for one amount (U l.13134–13151 with ApplyPercentModFloatVar l.13129–13132): a positive amount
@@ -125,9 +131,11 @@ export function readingAuras<T>(unit: Unit, read: () => T): T {
  * The aura effects a held entry applies on its holder: every aura effect of its spell, or for an area aura's application on a unit
  * other than its owner (Aura.area) its area effects only, APPLY_AREA_AURA_PARTY 35, _RAID 65 and _PET 119 (FillTargetMap SA l.2933–2937: an
  * APPLY_AURA effect goes to the owner alone); of a channel's aura on one of its two holders, the effects of its mask (Aura.effects: the aura's
- * effect mask, SA l.242–282; S7a2 Task 1).
+ * effect mask, SA l.242–282; S7a2 Task 1). A persistent area aura's application (Aura.dynamic, area.ts): its PERSISTENT_AREA_AURA 27 effects
+ * of its mask (the DynObjAura's effects on the unit, SA l.3013–3071), no other.
  */
 export function appliedEffects(unit: Unit, aura: Aura, record: SpellRecord): SpellRecord["effects"] {
+  if (aura.dynamic) return record.effects.filter((e) => e.effect === 27 && aura.effects !== undefined && ((aura.effects >> e.i) & 1) === 1);
   const application = aura.area !== undefined && aura.area !== unit.id;
   return record.effects.filter((e) => AURA_EFFECTS.has(e.effect) && (!application || e.effect === 35 || e.effect === 65 || e.effect === 119)
     && (aura.effects === undefined || ((aura.effects >> e.i) & 1) === 1));
