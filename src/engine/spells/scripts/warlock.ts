@@ -1,17 +1,21 @@
 import { auraScripts, spellScripts } from "../hooks.ts";
 import { castTriggered, nearTeleport, removeObject } from "../cast.ts";
-import { calcValue, damageDone } from "../damage.ts";
+import { calcValue, damageDone, spellBaseDamageBonusDone } from "../damage.ts";
 import { recordOf, spellInfo } from "../data.ts";
 import { dist3 } from "../../geometry.ts";
 import { unitRng } from "../../rng.ts";
-import { auraEffectsOf } from "../mods.ts";
+import { AURA, auraEffectsOf } from "../mods.ts";
 import { SCRIPT_CASTS, SCRIPT_ITEMS } from "./casts.ts";
 import { addItem, canStore } from "../items.ts";
 import { removeAuraEntry } from "../../combat.ts";
-import { hasMechanic, MECHANIC_SNARE } from "./common.ts";
-import type { Unit, World } from "../../types.ts";
+import { auraEffectAmountByIcon, hasMechanic, MECHANIC_SNARE } from "./common.ts";
+import type { Aura, Unit, World } from "../../types.ts";
 import { auraDurations, recalculateEffect, refreshDuration } from "../auras.ts";
 import { isHonorOrXPTarget } from "../procs.ts";
+import { changeAreaAmounts } from "../areaAura.ts";
+import { petKindOf } from "../../character/petSheet.ts";
+
+const f = Math.fround;
 
 // spell_warlock.cpp:769–807, 1389–1407, 1467–1486. Proc eligibility and chance come from spell_proc.
 for (const [name, trigger] of [["spell_warl_nightfall", 17941], ["spell_warl_glyph_of_life_tap", 63321]] as const) {
@@ -186,15 +190,29 @@ auraScripts.spell_warl_demonic_circle_teleport = {
   } },
 };
 
-/** WARLOCK_ICON_ID_DEMONIC_PACT (WARL l.100). */
-const ICON_DEMONIC_PACT = 3220;
-// 53646 Demonic Pact, every demon's family passive (spell_warl_demonic_pact WARL l.1431–1464): CheckProc the actor is a pet (l.1440–1443);
-// OnEffectProc 0 PreventDefaultAction (l.1447), then 48090 from the owner's GetDummyAuraEffect(WARLOCK, icon 3220, 0), the talent: an
-// owner holding it is not built (an error at the kit check), so without it the proc does nothing.
-const holdsDemonicPact = (owner: Unit): boolean => [...(owner.sheet?.auras ?? []), ...owner.auras.map((a) => a.spell)].some((id) => {
-  const r = recordOf(id);
-  return r?.family === 5 && r.icon === ICON_DEMONIC_PACT && r.effects.some((e) => e.i === 0 && e.aura === 4);
-});
+/** WARLOCK_ICON_ID_DEMONIC_PACT (WARL l.100); SPELL_WARLOCK_DEMONIC_PACT_PROC 48090 (l.38). */
+const ICON_DEMONIC_PACT = 3220, DEMONIC_PACT_PROC = 48090;
+/** SPELL_SCHOOL_MASK_MAGIC (SharedDefines.h): every school but physical. */
+const SCHOOL_MASK_MAGIC = 126;
+/**
+ * A custom base point's DieSides 1 (SpellEffectInfo::CalcValue SI l.412–440): AzerothCore adds its +1 to the custom value as to the DBC's
+ * (`basePoints = bp ? *bp : BasePoints`, then `case 1: basePoints += 1`). Our effectValue takes a custom base as the final base (damage.ts:
+ * the exported points hold the +1), so a script whose cast has a DieSides-1 effect adds it here. 0 for DieSides 0; another DieSides is an error.
+ */
+function customDieSides(spell: number, i: number): number {
+  const e = recordOf(spell)?.effects.find((x) => x.i === i);
+  if (!e) throw new Error(`spell ${spell} effect ${i}: no record`);
+  if (e.dieSides === 0) return 0;
+  if (e.dieSides === 1) return 1;
+  throw new Error(`spell ${spell} effect ${i}: a custom base point with DieSides ${e.dieSides} (a roll) is not built`);
+}
+// 53646 Demonic Pact, every demon's family passive (spell_warl_demonic_pact WARL l.1431–1464; spell_proc 53646: SpellTypeMask 1, HitMask 2
+// (a critical hit), Cooldown 20 s; DBC chance 0, raised to 100 by the talent's SPELLMOD_CHANCE_OF_SUCCESS on the owner, procs.ts procChance):
+// CheckProc the actor is a pet (l.1440–1443); OnEffectProc 0 PreventDefaultAction (l.1447), then with the owner's GetDummyAuraEffect(WARLOCK,
+// icon 3220, 0), the talent 47240 (its effect 0, 10 at rank 5): bp = int32((amount × SpellBaseDamageBonusDone(SPELL_SCHOOL_MASK_MAGIC) +
+// 100.0f) / 100.0f), cast by the owner at himself with bp for effects 0 and 1, triggered (l.1449–1455). 48090: MOD_DAMAGE_DONE and
+// MOD_HEALING_DONE at TARGET_UNIT_CASTER_AREA_RAID 56, 100 yd, 45 s; spell_group 1047 in 1048 (EXCLUSIVE_HIGHEST with Flametongue Totem
+// 52109 and Totem of Wrath 57658, stacking.ts). Without the talent the proc does nothing.
 auraScripts["spell_warl_demonic_pact"] = {
   casts: SCRIPT_CASTS.spell_warl_demonic_pact,
   prevents: [0],
@@ -202,10 +220,90 @@ auraScripts["spell_warl_demonic_pact"] = {
   effectProc: {
     0: (c) => {
       const owner = c.ev.actor.owner === undefined ? undefined : c.world.units[c.ev.actor.owner];
-      if (owner && holdsDemonicPact(owner)) throw new Error(`${owner.name}: Demonic Pact's spell power 48090 (WARL l.1449–1455) is not built`);
+      const talent = owner && auraEffectAmountByIcon(owner, AURA.DUMMY, 5, ICON_DEMONIC_PACT, 0);
+      if (!owner || !talent) return "prevent";
+      const bp = Math.trunc(f(f(talent.amount * spellBaseDamageBonusDone(owner, SCHOOL_MASK_MAGIC) + 100) / 100));
+      castTriggered(c.world, owner, owner, DEMONIC_PACT_PROC, c.ev.at, { amounts: { 0: bp + customDieSides(DEMONIC_PACT_PROC, 0), 1: bp + customDieSides(DEMONIC_PACT_PROC, 1) }, triggeredBy: c.spell });
       return "prevent";
     },
   },
+};
+
+/** SPELL_WARLOCK_FEL_SYNERGY_HEAL (WARL l.51). */
+const FEL_SYNERGY_HEAL = 54181;
+// -47230 Fel Synergy (spell_warl_fel_synergy WARL l.956–993; spell_proc -47230: SpellTypeMask 1 damage, SpellPhaseMask 2 hit, AttributesMask
+// 2 PROC_ATTR_TRIGGERED_CAN_PROC): CheckProc a damage info with damage and a guardian pet or charm (GetGuardianPet || GetCharm, l.964–975;
+// no runner unit charms another, only the boss modules charm players, friendly.ts charmerOf: the warlock's pet alone); OnEffectProc PreventDefaultAction, then CalculatePct(int32 damage, the amount) as base point
+// 0 of 54181, triggered, at TARGET_UNIT_PET (l.979–986).
+auraScripts["spell_warl_fel_synergy"] = {
+  casts: SCRIPT_CASTS.spell_warl_fel_synergy,
+  prevents: [0],
+  checkProc: (c) => {
+    if (!c.ev.damage) return false;
+    return c.holder.pet !== undefined && c.world.units[c.holder.pet] !== undefined;
+  },
+  effectProc: {
+    0: (c) => {
+      const heal = Math.trunc((c.ev.damage! * c.amount(0)) / 100);
+      castTriggered(c.world, c.holder, null, FEL_SYNERGY_HEAL, c.ev.at, { amounts: { 0: heal + customDieSides(FEL_SYNERGY_HEAL, 0) }, triggeredBy: c.spell });
+      return "prevent";
+    },
+  },
+};
+
+/** SPELL_WARLOCK_DEMONIC_EMPOWERMENT_FELGUARD (WARL l.48); CREATURE_FAMILY_FELGUARD 29 (SharedDefines.h). */
+const DEMONIC_EMPOWERMENT_FELGUARD = 54508, FAMILY_FELGUARD = 29;
+// 47193 Demonic Empowerment (spell_warl_demonic_empowerment WARL l.544–599): OnEffectHitTarget of effect 0 (SCRIPT_EFFECT at TARGET_UNIT_PET)
+// on a hit creature that is a pet, by its template's family (l.562–593): the Felguard casts 54508 at itself, triggered (l.581–583: +20 %
+// MELEE_SLOW, the attack speed, and MECHANIC_IMMUNITY, widened to stun, snare and root, SI l.2461–2463; 15 s). The other families' casts
+// (Succubus 54435, Voidwalker 54443, Felhunter 54509, Imp 54444) are not built: an error.
+spellScripts["spell_warl_demonic_empowerment"] = {
+  casts: SCRIPT_CASTS.spell_warl_demonic_empowerment,
+  effectHitTarget: {
+    0: (world, _caster, target, _spell, _value, at) => {
+      if (target.kind !== "pet") return;
+      const family = petKindOf(target).family;
+      if (family !== FAMILY_FELGUARD) throw new Error(`${target.name}: Demonic Empowerment for creature family ${family} (WARL l.568–591) is not built`);
+      castTriggered(world, target, target, DEMONIC_EMPOWERMENT_FELGUARD, at);
+    },
+  },
+};
+
+// -35696 Demonic Knowledge (spell_warl_demonic_knowledge WARL l.273–305), the Felguard's AREA_AURA_OWNER aura on the warlock (runner.ts
+// castPetAuras, Unit::CastPetAura's custom base point: the talent's 12 at rank 3). DoEffectCalcAmount of effect 0 (MOD_DAMAGE_DONE): with its
+// caster (the pet), pct = uint8(GetBaseAmount() + GetDieSides()) (the custom 12 + DieSides 1 = 13: AzerothCore's sum, not the tooltip's 12 %),
+// amount = CalculatePct(float(Stamina + Intellect) of the pet, pct) as int32 (l.280–284; Util.h l.52–55). DoEffectCalcPeriodic 5 s (l.287–291);
+// OnEffectPeriodic PreventDefaultAction and RecalculateAmount (l.293–297): the new amount on the pet's aura and its application on the owner
+// (areaAura.ts changeAreaAmounts).
+const demonicKnowledge = (pet: Unit, held: Aura | null): number => {
+  if (!held) throw new Error(`${pet.name}: Demonic Knowledge on a sheet's passive is not built`);
+  if (pet.kind !== "pet" || !pet.sheet) throw new Error(`${pet.name}: Demonic Knowledge's caster is not a pet with a sheet`);
+  const base = held.base?.[0];
+  if (base === undefined) throw new Error(`${pet.name}: Demonic Knowledge without Unit::CastPetAura's custom base point`);
+  const pct = (base + (recordOf(35696)!.effects.find((e) => e.i === 0)!.dieSides)) & 0xff;
+  return Math.trunc(f(f(f(pet.sheet.stats[2]! + pet.sheet.stats[3]!) * pct) / 100));
+};
+auraScripts["spell_warl_demonic_knowledge"] = {
+  casts: SCRIPT_CASTS.spell_warl_demonic_knowledge,
+  calcAmount: { 0: (c) => demonicKnowledge(c.caster, c.held) },
+  calcPeriodic: { 0: () => 5000 },
+  effectPeriodic: {
+    0: (c) => {
+      if (!c.held || c.holder !== c.caster) throw new Error(`Demonic Knowledge's tick off its pet is not built`);
+      changeAreaAmounts(c.world, c.holder, c.held, 0, demonicKnowledge(c.caster, c.held));
+      return "prevent";
+    },
+  },
+};
+
+// -54347 Improved Demonic Tactics (spell_warl_improved_demonic_tactics WARL l.187–237), the Demonology premade's rank 2 54348: Load for a
+// player owner (l.191–194); its DUMMY effects tick every 10 s (DoEffectCalcPeriodic l.196–200) and RecalculateAmount (OnEffectPeriodic with
+// PreventDefaultAction, l.224–228). Their amounts and spell mods are character/petSheet.ts improvedDemonicTactics, read when the pet's sheet
+// takes its 35695 (no pet aura reads the mod again in AzerothCore), so the tick changes nothing here.
+auraScripts["spell_warl_improved_demonic_tactics"] = {
+  casts: SCRIPT_CASTS.spell_warl_improved_demonic_tactics,
+  calcPeriodic: { 0: (holder) => { if (holder.kind !== "player") throw new Error(`${holder.name}: Improved Demonic Tactics off a player (Load, WARL l.191–194) is not built`); return 10000; } },
+  effectPeriodic: { 0: () => "prevent" },
 };
 
 // The charm table's warlock spells (17 Dec 2026; a charmed Affliction warlock's Banish 18647, Shadowflame 61290 and Curse of Doom 47867).

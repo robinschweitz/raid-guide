@@ -255,9 +255,11 @@ export const PREVENTION = { SILENCE: 1, PACIFY: 2 } as const;
 /**
  * SpellEffects that put an aura on the unit: APPLY_AURA 6 and the area auras on the caster's group,
  * APPLY_AREA_AURA_PARTY 35 and _RAID 65: the part of SpellEffectInfo::IsUnitOwnedAuraEffect (SI l.378–388,
- * 404–407) that the player kits use. The sheet and the runner read the same set.
+ * 404–407) that the player kits use. The sheet and the runner read the same set. APPLY_AREA_AURA_PET 119 (Focused Fire, Master
+ * Demonologist) and APPLY_AREA_AURA_OWNER 143 (Demonic Knowledge 35696, the Demonology warlock 17 Dec 2026): a pet's, its owner gets the
+ * application (areaAura.ts); the 143 aura's own holder has none of its effect (mods.ts appliedEffects).
  */
-export const AURA_EFFECTS: ReadonlySet<number> = new Set([EFFECT.APPLY_AURA, 35, 65, 119]);
+export const AURA_EFFECTS: ReadonlySet<number> = new Set([EFFECT.APPLY_AURA, 35, 65, 119, 143]);
 /** SpellDmgClass. */
 export const DMG_CLASS = { NONE: 0, MAGIC: 1, MELEE: 2, RANGED: 3 } as const;
 /**

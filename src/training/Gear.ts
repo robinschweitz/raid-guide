@@ -86,6 +86,11 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   "mage:ranged": { ...set(50276, 50279, 50278, 50277, 50275), ...CLOTH, 15: CLOAKS.caster, 16: STAFF, 18: 50033 },
   // Dark Coven's Regalia (884), Abracadaver.
   "warlock:ranged": { ...set(50241, 50244, 50243, 50242, 50240), ...CLOTH, 15: CLOAKS.caster, 16: STAFF },
+  // The Demonology Warlock (17 Dec 2026): the same Dark Coven's Regalia; Wowhead's "Demonology Warlock DPS Phase 4 Best in Slot Gear"
+  // (Zephan, updated 2024/03/07, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/warlock/demonology/dps-bis-gear-pve-phase-4)
+  // prefers Bloodsurge, Kel'Thuzad's Blade of Agony with Sundial of Eternal Dusk to the staff, and Nightmare Ender as the wand; each in its
+  // lowest version in item_template (50427, 271; 50423, 264; 50472, 264). Its cloak is the caster cloak (Cloak of Burning Dusk 53489).
+  "warlock:ranged:demonology": { ...set(50241, 50244, 50243, 50242, 50240), ...CLOTH, 15: CLOAKS.caster, 16: 50427, 17: 50423, 18: 50472 },
   // Lasherweave Battlegear (889, feral) for bear and cat, Hersir's Greatspear; Garb (887, restoration)
   // and Regalia (888, balance), Abracadaver.
   "druid:tank": { ...set(50826, 50824, 50828, 50825, 50827), ...LEATHER, 15: CLOAKS.bear, 16: 51022 },
@@ -147,6 +152,11 @@ export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>>
   "mage:ranged": { 2: 50182, 11: 50377, 12: 50008, 13: 50353, 14: 50360 },
   // Blood Queen's Crimson Choker; Ashen Band of Destruction, Ring of Rapid Ascent; Phylactery of the Nameless Lich, Dislodged Foreign Object; Corpse-Impaling Spike.
   "warlock:ranged": { 2: 50182, 11: 50377, 12: 50008, 13: 50360, 14: 50353, 18: 50033 },
+  // The Demonology Warlock (17 Dec 2026), from the same Wowhead Phase 4 list as its GEAR row, each item's first row in its lowest version:
+  // Amulet of the Silent Eulogy 50005 (the guide's 50658); Memory of Malygos 50424 (50636), Ashen Band of Destruction 50377 (the first tier
+  // of the guide's Ashen Band of Endless Destruction 50398, as every other spec's Ashen Verdict ring); Charred Twilight Scale 54572 (54588),
+  // Phylactery of the Nameless Lich 50360 (50365). The wand is in GEAR.
+  "warlock:ranged:demonology": { 2: 50005, 11: 50424, 12: 50377, 13: 54572, 14: 50360 },
   // Bile-Encrusted Medallion; Devium's Eternally Cold Ring, Ashen Band of Courage; Satrina's Impeding Scarab (the guide's Juggernaut's Vitality is the Horde's), Sindragosa's Flawless Fang; Idol of the Crying Moon.
   "druid:tank": { 2: 50023, 11: 50185, 12: 50375, 13: 47080, 14: 50361, 18: 50456 },
   // Bone Sentinel's Amulet; Memory of Malygos, Ashen Band of Wisdom; Althor's Abacus, Solace of the Defeated (the guide's Solace of the Fallen is the Horde's); Idol of the Black Willow.

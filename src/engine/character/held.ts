@@ -46,6 +46,9 @@
 //   InitDataForForm (P l.10773–10818); the sheet's form reads it (sheet.ts), so CheckShapeshift (castable.ts) and the form passives follow.
 //   At the removal, the holder's own auras that IsRemovedOnShapeLost (SA l.1158–1161) would take (SAE l.1641–1650) and a next-swing spell
 //   CheckShapeshift would cancel (l.1652–1655) are not built (heldFormRemoved): no shaman holds one.
+// - MOD_BASE_RESISTANCE_PCT 142 of armour (misc 1; Metamorphosis 47241's +600 %, the Demonology Warlock, 17 Dec 2026):
+//   HandleAuraModBaseResistancePCT (SAE l.4145–4164) → UNIT_MOD_ARMOR's BASE_PCT → UpdateArmor (SS l.269–295); the sheet's armour reads it
+//   (sheet.ts armorMod.basePct). Another school is refused (cast.ts checkEffects).
 // - MOD_INCREASE_HEALTH_PERCENT 133 (the ICC zone buff, src/engine/iccBuff.ts, 17 Dec 2026): HandleAuraModIncreaseHealthPercent
 //   (SAE l.4583–4605) → UNIT_MOD_HEALTH's TOTAL_PCT → UpdateMaxHealth; the sheet's maximum health (healthParts.totalPct) reads it. Unlike
 //   the other folds, its holder keeps its health percent (l.4590–4604: GetHealthPct before, then SetHealth(CalculatePct(the new maximum,
@@ -69,7 +72,7 @@ const STAT_STAMINA = 2;
 const HELD: ReadonlySet<number> = new Set([AURA.MOD_STAT, AURA.MOD_BLOCK_PERCENT, AURA.MOD_DODGE_PERCENT, AURA.MOD_PARRY_PERCENT, AURA.MOD_SHIELD_BLOCKVALUE, AURA.MOD_SHIELD_BLOCKVALUE_PCT,
   AURA.MOD_INCREASE_ENERGY_PERCENT, AURA.MOD_RESISTANCE, AURA.MOD_RESISTANCE_PCT, AURA.MOD_TOTAL_STAT_PERCENTAGE, AURA.MOD_RANGED_ATTACK_POWER,
   AURA.MOD_DAMAGE_PERCENT_DONE, AURA.MOD_RATING, AURA.MOD_ATTACK_POWER, AURA.MOD_ATTACK_POWER_PCT, AURA.MOD_RANGED_ATTACK_POWER_PCT, AURA.MOD_SPELL_DAMAGE_OF_STAT_PERCENT, AURA.MOD_SPELL_HEALING_OF_STAT_PERCENT,
-  AURA.MOD_EXPERTISE, AURA.MOD_DAMAGE_DONE, AURA.MOD_SHAPESHIFT, AURA.MOD_INCREASE_HEALTH_PERCENT]);
+  AURA.MOD_EXPERTISE, AURA.MOD_DAMAGE_DONE, AURA.MOD_SHAPESHIFT, AURA.MOD_INCREASE_HEALTH_PERCENT, AURA.MOD_BASE_RESISTANCE_PCT]);
 // MOD_DAMAGE_DONE with a magic school is not folded: damage.ts spellPowerShare adds a held aura's own at read time (Fel Armor's 180 counts once).
 /**
  * Held auras that move the sheet through another aura's script, not by their own type (bit 0 marks them): Enrage 5229, whose holding
@@ -99,6 +102,8 @@ export function heldMask(aura: Aura): number {
     if (e.aura === AURA.MOD_DAMAGE_PERCENT_DONE && (e.misc & 1) === 0) continue;
     // MOD_DAMAGE_DONE: of the physical school alone (the weapons' TOTAL_VALUE); with a magic school it stays read at use.
     if (e.aura === AURA.MOD_DAMAGE_DONE && e.misc !== 1) continue;
+    // MOD_BASE_RESISTANCE_PCT: of armour alone (misc 1; cast.ts checkEffects refuses another school).
+    if (e.aura === AURA.MOD_BASE_RESISTANCE_PCT && e.misc !== 1) continue;
     // MOD_RATING: crit and haste only (the avoidance ratings stay avoidance.ts's read-time fold; cast.ts refuses a mix).
     if (e.aura === AURA.MOD_RATING && (e.misc & ~FOLDED_RATINGS) !== 0) continue;
     mask |= 1 << e.i;

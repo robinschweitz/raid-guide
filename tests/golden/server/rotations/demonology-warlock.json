@@ -1,0 +1,109 @@
+{
+  "spec": "warlock:ranged:demonology",
+  "source": {
+    "site": "Wowhead",
+    "title": "x",
+    "url": "https://www.wowhead.com/wotlk/guide/classes/warlock/demonology/dps-rotation-cooldowns-abilities-pve",
+    "read": "2026-12-17"
+  },
+  "entries": [
+    {
+      "id": "life-tap-glyph",
+      "cast": "lifeTap",
+      "when": [
+        {
+          "buff": "lifeTapGlyph",
+          "up": false
+        },
+        {
+          "healthAtLeast": 46
+        }
+      ]
+    },
+    {
+      "id": "shadow-mastery",
+      "cast": "shadowBolt",
+      "when": [
+        {
+          "debuff": "shadowMastery",
+          "up": false
+        }
+      ]
+    },
+    {
+      "id": "curse-of-doom",
+      "cast": "curseOfDoom",
+      "when": [
+        {
+          "debuff": "curseOfDoom",
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 60
+        }
+      ]
+    },
+    {
+      "id": "corruption",
+      "cast": "corruption",
+      "when": [
+        {
+          "debuff": "corruption",
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 0.5
+        }
+      ]
+    },
+    {
+      "id": "immolate",
+      "cast": "immolate",
+      "when": [
+        {
+          "debuff": "immolate",
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 0.5
+        }
+      ]
+    },
+    {
+      "id": "soul-fire",
+      "cast": "soulFire",
+      "when": [
+        {
+          "buff": "decimation",
+          "up": true
+        }
+      ]
+    },
+    {
+      "id": "incinerate",
+      "cast": "incinerate",
+      "when": [
+        {
+          "buff": "moltenCore",
+          "up": true
+        }
+      ]
+    },
+    {
+      "id": "shadow-bolt",
+      "cast": "shadowBolt"
+    },
+    {
+      "id": "life-tap-mana",
+      "cast": "lifeTap",
+      "when": [
+        {
+          "manaBelow": 85
+        },
+        {
+          "healthAtLeast": 46
+        }
+      ]
+    }
+  ]
+}

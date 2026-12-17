@@ -135,6 +135,8 @@ interface ImmunityInfo { school: number; harmfulApply: number; mechanics: Readon
  */
 const OWN_MECHANIC_MASK: ReadonlySet<number> = new Set([34471, 19574, 42292, 46227, 59752, 53490, 65547, 134946, 134956, 195710, 208683, 54508]);
 /** SPELL_AURA_MECHANIC_IMMUNITY 77, SPELL_AURA_MECHANIC_IMMUNITY_MASK 147, SPELL_AURA_EFFECT_IMMUNITY 37, SPELL_AURA_STATE_IMMUNITY 38, SPELL_AURA_DISPEL_IMMUNITY 41, SPELL_AURA_MOD_IMMUNE_AURA_APPLY_SCHOOL 267 (SAD). */
+/** Demonic Empowerment's Felguard spell; MECHANIC_SNARE 11, MECHANIC_ROOT 7, MECHANIC_STUN 12 (SharedDefines.h). */
+const DEMONIC_EMPOWERMENT_FELGUARD = 54508, MECHANIC_SNARE_11 = 11, MECHANIC_ROOT_7 = 7, MECHANIC_STUN_12 = 12;
 const MECHANIC_IMMUNITY = 77, MECHANIC_IMMUNITY_MASK = 147, EFFECT_IMMUNITY = 37, STATE_IMMUNITY = 38, DISPEL_IMMUNITY = 41, IMMUNE_AURA_APPLY_SCHOOL = 267;
 /**
  * SpellInfo::_LoadImmunityInfo (SI l.2256–2512) for one effect of `spell`, keyed by its ApplyAuraName (whatever the effect). Not built, an
@@ -146,6 +148,9 @@ function immunityInfoOf(spell: SpellInfo, e: EffectData): ImmunityInfo {
   switch (e.aura) {
     case MECHANIC_IMMUNITY_MASK: throw new Error(`spell ${spell.id}: the immunity info of SPELL_AURA_MECHANIC_IMMUNITY_MASK (SI l.2277–2414) is not built`);
     case MECHANIC_IMMUNITY:
+      // Demonic Empowerment's Felguard 54508 (SI l.2461–2463): the snare 11, the root 7 and the stun 12 in place of its misc (the Demonology
+      // warlock, 17 Dec 2026).
+      if (spell.id === DEMONIC_EMPOWERMENT_FELGUARD) { for (const m of [MECHANIC_SNARE_11, MECHANIC_ROOT_7, MECHANIC_STUN_12]) info.mechanics.add(m); break; }
       if (OWN_MECHANIC_MASK.has(spell.id)) throw new Error(`spell ${spell.id}: its own mechanic immunity mask (SI l.2422–2440) is not built`);
       if (e.misc >= 1) info.mechanics.add(e.misc);
       break;

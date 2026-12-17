@@ -13,6 +13,9 @@
 // APPLY_AREA_AURA_PET 119 (S8a2 Task 10: Focused Fire's 35061, cast by the pet at itself, Unit::CastPetAura U l.13408–13420): the owner holds
 // its effect and its own owner (GetCharmerOrOwner) gets the application while IsWithinDistInMap of the radius (SA l.2967–2975: the PET case
 // falls through to the OWNER case; no group, hostility or life check).
+// APPLY_AREA_AURA_OWNER 143 (Demonic Knowledge 35696, the Demonology warlock 17 Dec 2026; cast by the pet at itself as Unit::CastPetAura's
+// custom spell): the OWNER case alone, the owner's GetCharmerOrOwner within the radius (SA l.2973–2979); the pet holds the aura without its
+// effect (mods.ts appliedEffects). Its amount changes (spell_warl_demonic_knowledge's RecalculateAmount) reach the application (changeAreaAmounts).
 // Not built: the BANISHED state (SA l.2942), vehicles (GN l.1040), an area aura of a creature, a RADIUS spell mod on one.
 
 import type { Aura, Unit, World } from "../types.ts";
@@ -28,8 +31,8 @@ import { casterState } from "./state.ts";
 const f = Math.fround;
 /** UPDATE_TARGET_MAP_INTERVAL (SA l.45). */
 export const UPDATE_TARGET_MAP_INTERVAL = 500;
-/** SPELL_EFFECT_APPLY_AREA_AURA_PARTY 35, _RAID 65, _PET 119 (SharedDefines.h). */
-const AREA_PARTY = 35, AREA_RAID = 65, AREA_PET = 119;
+/** SPELL_EFFECT_APPLY_AREA_AURA_PARTY 35, _RAID 65, _PET 119, _OWNER 143 (SharedDefines.h). */
+const AREA_PARTY = 35, AREA_RAID = 65, AREA_PET = 119, AREA_OWNER = 143;
 
 /**
  * An owned area aura: its spell, its kind (65 raid, 35 party, 119 `pet`: the owner's own owner), radius, area effects with the owner's
@@ -37,12 +40,27 @@ const AREA_PARTY = 35, AREA_RAID = 65, AREA_PET = 119;
  */
 export interface OwnedArea { spell: number; raid: boolean; pet?: true; radius: number; amounts: Record<number, number>; mapAt: number; until: number; held?: true }
 
-/** The area effects of a spell (35, 65, 119): their kind and their one radius; none is null; several kinds or radii are an error. */
+/**
+ * The area effects of a spell (35, 65, 119, 143): their kind and their one radius; none is null; several kinds or radii are an error. 119 and
+ * 143 are both the `pet` kind: their applications are the owner's alone (inMap); only the holder's own effects differ (mods.ts appliedEffects).
+ */
 export function areaOf(spell: number): { raid: boolean; pet?: true; radius: number; effects: number[] } | null {
-  const effects = (recordOf(spell)?.effects ?? []).filter((e) => e.effect === AREA_PARTY || e.effect === AREA_RAID || e.effect === AREA_PET);
+  const effects = (recordOf(spell)?.effects ?? []).filter((e) => e.effect === AREA_PARTY || e.effect === AREA_RAID || e.effect === AREA_PET || e.effect === AREA_OWNER);
   if (!effects.length) return null;
   if (new Set(effects.map((e) => `${e.effect}/${e.radius}`)).size !== 1) throw new Error(`spell ${spell}: area aura effects of different kinds or radii are not built`);
-  return { raid: effects[0]!.effect === AREA_RAID, ...(effects[0]!.effect === AREA_PET ? { pet: true as const } : {}), radius: effects[0]!.radius, effects: effects.map((e) => e.i) };
+  const pet = effects[0]!.effect === AREA_PET || effects[0]!.effect === AREA_OWNER;
+  return { raid: effects[0]!.effect === AREA_RAID, ...(pet ? { pet: true as const } : {}), radius: effects[0]!.radius, effects: effects.map((e) => e.i) };
+}
+
+/**
+ * AuraEffect::ChangeAmount of an owned area aura's effect (SAE l.713–745: the one AuraEffect's new amount, handled again on every
+ * application): the owner's held aura, its owned area's amounts and each application's take `amount` (spell_warl_demonic_knowledge's
+ * RecalculateAmount, WARL l.290–294).
+ */
+export function changeAreaAmounts(world: World, owner: Unit, aura: Aura, i: number, amount: number): void {
+  aura.amounts = { ...(aura.amounts ?? {}), [i]: amount };
+  for (const area of casterState(owner)?.areaAuras ?? []) if (area.spell === aura.spell && area.held) area.amounts = { ...area.amounts, [i]: amount };
+  for (const u of inWorld(world)) for (const a of u.auras) if (a !== aura && a.area === owner.id && a.spell === aura.spell) a.amounts = { ...(a.amounts ?? {}), [i]: amount };
 }
 
 /**

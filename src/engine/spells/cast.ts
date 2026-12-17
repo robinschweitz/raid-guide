@@ -141,6 +141,8 @@ const LEAP_BACK = 138;
 const KNOCK_BACK = 98;
 /** FORM_GHOSTWOLF (UnitDefines.h l.88). */
 const FORM_GHOSTWOLF = 16;
+/** FORM_METAMORPHOSIS (UnitDefines.h l.94): the Demonology Warlock's Metamorphosis 47241, held in the fight (17 Dec 2026). */
+const FORM_METAMORPHOSIS = 22;
 /** SPELLFAMILY_HUNTER. */
 const FAMILY_HUNTER = 9;
 /** SPELL_EFFECT_TELEPORT_UNITS, SPELL_EFFECT_FORCE_DESELECT (SharedDefines.h). */
@@ -567,6 +569,9 @@ export function checkEffects(spell: SpellInfo): void {
     // MOD_RESISTANCE_PCT held in the fight: only of armour (held.ts); MOD_TOTAL_STAT_PERCENTAGE: one stat other than stamina (held.ts).
     if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_RESISTANCE_PCT && e.misc !== 1)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_RESISTANCE_PCT of the schools ${e.misc} held in the fight is not built in the runner (character/held.ts)`);
+    // MOD_BASE_RESISTANCE_PCT held in the fight: only of armour (held.ts; Metamorphosis 47241, 17 Dec 2026); a spec stance's is its sheet's.
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_BASE_RESISTANCE_PCT && e.misc !== 1 && !isSheetStance(spell.id))
+      throw new Error(`spell ${spell.id} effect ${e.i}: MOD_BASE_RESISTANCE_PCT of the schools ${e.misc} held in the fight is not built in the runner (character/held.ts)`);
     if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_TOTAL_STAT_PERCENTAGE && (e.misc === 2 || e.misc === -1))
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_TOTAL_STAT_PERCENTAGE of ${e.misc === 2 ? "stamina" : "all stats"} held in the fight is not built in the runner (character/held.ts)`);
     // MOD_WEAPON_CRIT_PERCENT held in the fight (HandleAuraModWeaponCritPercent SAE l.4674–4685 → UpdateAllWeaponDependentCritAuras): one without an
@@ -581,7 +586,11 @@ export function checkEffects(spell: SpellInfo): void {
     // the client's, HandleShapeshiftBoosts's 67116 (l.1433–1435; specs.ts FORM_PASSIVES), InitDataForForm's attack speed 0 (SpellShapeshiftForm
     // .dbc: SetRegularAttackTime, P l.10778–10785), the druid-only parts skipped (l.2178–2183, l.2254–2286). Another form's handler is not built, but for
     // Stealth's FORM_STEALTH 30 (stealth.ts heldForm; merged 17 Dec 2026).
-    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_SHAPESHIFT && !isSheetStance(spell.id) && e.misc !== FORM_GHOSTWOLF && e.misc !== FORM_STEALTH)
+    // FORM_METAMORPHOSIS 22 (Metamorphosis 47241, 17 Dec 2026) alike: mana stays the power (l.2036–2061: 22 is among the mana forms, l.2052), no
+    // polymorph or movement-impairing removal (l.2071–2097: druid forms only), its model the client's (l.2157–2169), HandleShapeshiftBoosts's
+    // 54817 and 54879 (l.1421–1424; specs.ts FORM_PASSIVES); InitDataForForm's attack time (P l.10778–10785) moves no swing: the warlock
+    // has none (not a MELEE_SPECS spec).
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_SHAPESHIFT && !isSheetStance(spell.id) && e.misc !== FORM_GHOSTWOLF && e.misc !== FORM_STEALTH && e.misc !== FORM_METAMORPHOSIS)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_SHAPESHIFT of form ${e.misc} held in the fight is not built in the runner (FORM_GHOSTWOLF 16 is, character/held.ts)`);
     if (EFFECTS_BUILT.has(e.effect) && (e.effect !== EFFECT.APPLY_AURA || AURAS_BUILT.has(e.aura))) continue;
     // SPELL_EFFECT_JUMP_DEST 42 at the explicit unit's back (jump.ts; Spirit Wolf Leap 58867, 17 Dec 2026): at HANDLE_LAUNCH (launchTargets).
@@ -620,6 +629,8 @@ export function checkEffects(spell: SpellInfo): void {
     if ((e.effect === 35 || e.effect === 65) && (casterAreaAura(spell, e) || (e.target === 1 && e.targetB === 0)) && AURAS_BUILT.has(e.aura)) continue;
     // APPLY_AREA_AURA_PET 119 at TARGET_UNIT_CASTER (S8a2 Task 10: Focused Fire's 35061, cast by the pet at itself; areaAura.ts).
     if (e.effect === 119 && e.target === 1 && e.targetB === 0 && AURAS_BUILT.has(e.aura)) continue;
+    // APPLY_AREA_AURA_OWNER 143 at TARGET_UNIT_CASTER (Demonic Knowledge 35696, cast by the pet at itself; areaAura.ts).
+    if (e.effect === 143 && e.target === 1 && e.targetB === 0 && AURAS_BUILT.has(e.aura)) continue;
     if (e.effect === 35 || e.effect === 65 || e.effect === 119) throw new Error(`spell ${spell.id} effect ${e.i}: a cast area aura (effect ${e.effect}, aura ${e.aura}; areaAura.ts) is not built in the runner`);
     throw new Error(`spell ${spell.id} effect ${e.i}: effect ${e.effect} aura ${e.aura} is not built in the runner`);
   }

@@ -249,6 +249,21 @@
    "16": "Enchant Staff - Greater Spellpower"
   }
  },
+ "warlock:ranged:demonology": {
+  "meta": "Chaotic Skyflare Diamond",
+  "gem": "Runed Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Burning Mysteries",
+   "3": "Greater Inscription of the Storm",
+   "5": "Enchant Chest - Major Spirit",
+   "7": "Brilliant Spellthread",
+   "8": "Enchant Boots - Tuskarr's Vitality",
+   "9": "Enchant Bracers - Superior Spellpower",
+   "10": "Enchant Gloves - Exceptional Spellpower",
+   "15": "Enchant Cloak - Greater Speed",
+   "16": "Enchant Weapon - Mighty Spellpower"
+  }
+ },
  "druid:tank": {
   "meta": "Austere Earthsiege Diamond",
   "gem": "Solid Majestic Zircon",

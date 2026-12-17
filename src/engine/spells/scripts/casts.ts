@@ -15,7 +15,13 @@ export const SCRIPT_CASTS = {
   spell_warl_haunt: [48210], // RegisterSpellAndAuraScriptPair uses the spell script's name for both.
   spell_warl_life_tap: [31818], // The Affliction raid build does not take Mana Feed.
   spell_warl_demonic_circle_summon: [62388],
-  spell_warl_demonic_pact: [],
+  spell_warl_demonic_pact: [48090],
+  // The Demonology warlock (17 Dec 2026): Demonic Empowerment's Felguard case 54508 (WARL l.581–583; the other families' casts are not built,
+  // their hook throws before them); Fel Synergy's heal 54181 (WARL l.985); Demonic Knowledge and Improved Demonic Tactics cast nothing (WARL l.273–305, l.187–237).
+  spell_warl_demonic_empowerment: [54508],
+  spell_warl_fel_synergy: [54181],
+  spell_warl_demonic_knowledge: [],
+  spell_warl_improved_demonic_tactics: [],
   // The charm table's warlock spells (17 Dec 2026): Shadowflame's DoT, 47960 for rank 1 47897, else 61291 (WARL l.146–160); Banish casts
   // nothing (WARL l.517–542); Curse of Doom's Doomguard 18662 (WARL l.1066–1097) is not built: its hook throws before the cast.
   spell_warl_shadowflame: [47960, 61291],

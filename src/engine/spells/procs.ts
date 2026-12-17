@@ -18,7 +18,7 @@ import { emit, inWorld } from "../world.ts";
 import { unitRng } from "../rng.ts";
 import { removeAuraEntry } from "../combat.ts";
 import { ATTR, AURA_EFFECTS, dataGeneration, DMG_CLASS, EFFECT, enchantProcOf, hasAttr, moduleSpellInfo, procConditionsOf, procOf, recordHasAttr, recordOf, scriptNamesOf, spellInfo, WEAPON_EFFECTS, type EffectData, type EnchantProcEntry, type ProcCondition, type ProcEntry, type SpellInfo, type SpellRecord } from "./data.ts";
-import { applyModF, AURA, auraKey, auraModsOf, heldAmount, isAffected, OP, passiveKey, spellMod, type CastContext } from "./mods.ts";
+import { applyModF, AURA, auraKey, auraModsOf, heldAmount, isAffected, OP, passiveKey, spellMod, spellModsOfOp, type CastContext } from "./mods.ts";
 import { isEnemyOf, mostHpMissingInRaid } from "./friendly.ts";
 import { rollChance } from "./rolls.ts";
 import { auraScripts, castHooks, inScript, outsideScripts, provisionHooks, requireScript, type AuraScript, type HitOpts, type ProcCall } from "./hooks.ts";
@@ -490,8 +490,9 @@ export function ppmOfSpeed(caster: Unit, record: SpellRecord, speed: number, rat
 function procChance(c: Candidate, ev: ProcEvent): number {
   let chance = f(c.entry.chance);
   if ((ev.damage !== null || ev.heal !== undefined) && c.entry.ppm) chance = ppmChance(c.caster, c.spell, ev.spell, ev.typeMask & P.DONE_OFFHAND_ATTACK ? 1 : 0);
-  // Player::ApplySpellMod(GetId(), SPELLMOD_CHANCE_OF_SUCCESS) of the caster (l.2425–2427).
-  if (!recordHasAttr(c.record, IGNORE_CASTER_MODIFIERS)) chance = spellMod(c.record, OP.CHANCE_OF_SUCCESS, chance, auraModsOf(c.caster), f);
+  // Player::ApplySpellMod(GetId(), SPELLMOD_CHANCE_OF_SUCCESS) of the caster's GetSpellModOwner (l.2425–2427): a pet's or a totem's owner
+  // player (mods.ts spellModsOfOp; Demonic Pact 53646 on a demon, its 0 % raised by the owner's talent 47240, the Demonology warlock 17 Dec 2026).
+  if (!recordHasAttr(c.record, IGNORE_CASTER_MODIFIERS)) chance = spellMod(c.record, OP.CHANCE_OF_SUCCESS, chance, c.caster.kind === "player" ? auraModsOf(c.caster) : spellModsOfOp(c.caster, OP.CHANCE_OF_SUCCESS), f);
   if ((c.entry.attributes & ATTR_P.REDUCE_PROC_60) && ev.actor.level > 60) chance = Math.max(0, f(f(1 - f(f(ev.actor.level - 60) / 30)) * chance));
   return chance;
 }
@@ -1473,7 +1474,28 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // of 43263, whose targets are negative, so its check returns nothing, l.3151–3155; at 1). Negative: Claw 47468 (WEAPON_PERCENT_DAMAGE at
   // TARGET_UNIT_TARGET_ENEMY 6), Gnaw 47481 (MOD_STUN and WEAPON_PERCENT_DAMAGE at 6), Ghoul Taunt 43263 (ATTACK_ME and THREAT at TargetB
   // TARGET_UNIT_SRC_AREA_ENEMY 15), Risen Ghoul Self Stun 47466 (a single MOD_STUN, l.3162–3165).
-  42650, 42651, 46584, 46585, 48289, 47482, 47484, 43264, 47468, 47481, 43263, 47466]);
+  42650, 42651, 46584, 46585, 48289, 47482, 47484, 43264, 47468, 47481, 43263, 47466,
+  // The Demonology Warlock's Metamorphosis (17 Dec 2026; Spell.dbc read that day from the export, no spell_custom_attr row for any, acore_world
+  // read 17 Dec 2026). Positive: Metamorphosis 47241 (MOD_SHAPESHIFT 36, MOD_BASE_RESISTANCE_PCT 142 and MOD_DAMAGE_PERCENT_DONE 79 of +20, not
+  // below 0, SI l.3118–3127, all at TARGET_UNIT_CASTER 1; Attributes 0x10, no Mechanic) and its form boosts 54817 (MECHANIC_DURATION_MOD 232,
+  // MOD_ATTACK_POWER 99 at 1) and 54879 (MOD_ATTACKER_MELEE_CRIT_CHANCE 187, MOD_LANGUAGE 75, MOD_IGNORE_SHAPESHIFT 275 at 1), none in the aura
+  // switch; Attributes 0x190. Negative: Immolation Aura 50589 (Attributes 0x10000): its effect 0 PERIODIC_TRIGGER_SPELL of 50590 at 1 has no
+  // answer (the trigger's target 16 is not positive, l.3149–3159, so its own check is skipped), but its effect 2 MECHANIC_IMMUNITY of
+  // MECHANIC_BANDAGE 16 is a non-positive immunity (l.3196–3209): negative as Hellfire 47823 (isPositiveSpell's MECHANIC_IMMUNITY rule); its
+  // tick 50590 (SCHOOL_DAMAGE alone, l.3091–3105, at TARGET_DEST_CASTER 18 / TARGET_UNIT_DEST_AREA_ENEMY 16).
+  47241, 54817, 54879, 50589, 50590,
+  // The Felguard and the Demonology talents' pet side (17 Dec 2026; Spell.dbc read that day; no spell_custom_attr row for any, acore_world
+  // checked that day; none has SPELL_ATTR0_AURA_IS_DEBUFF 0x04000000 or Mechanic MECHANIC_IMMUNE_SHIELD 29, SI l.3059–3069). Negative, each
+  // at TARGET_UNIT_TARGET_ENEMY 6, a non-positive target (l.3248–3249, l.3274–3290): Cleave 47994 (WEAPON_DAMAGE 58; Attributes 0x50010),
+  // Intercept 47996 (CHARGE 96 and TRIGGER_SPELL 64; 0x20050010), its stun 47995 (MOD_STUN 12 at effect 0 beside SCHOOL_DAMAGE at effect 1:
+  // no answer from the stun case, l.3162–3165; 0x50010), Anguish 47993 (THREAT 63; 0). Positive, at ally targets only: Demonic Frenzy's
+  // buff 32851 (MOD_ATTACK_POWER_PCT 166 at TARGET_UNIT_CASTER 1; 0x10), Demonic Empowerment 47193 (SCRIPT_EFFECT at TARGET_UNIT_PET 5)
+  // and the Felguard's 54508 (MELEE_SLOW 193 +20 and MECHANIC_IMMUNITY 77 of the stun, not a non-positive immunity, l.3193–3205, at 1;
+  // 0x28050010), Master Demonologist's 35706 (APPLY_AREA_AURA_PET 119, outside the aura switch, which reads APPLY_AURA and AREA_AURA_FRIEND
+  // only, l.3115–3116, at 1), Demonic Knowledge's 35696 (APPLY_AREA_AURA_OWNER 143 at 1), Demonic Pact's 48090 (MOD_DAMAGE_DONE and
+  // MOD_HEALING_DONE of 1, not below 0, l.3120–3128, at TARGET_UNIT_CASTER_AREA_RAID 56; 0), Fel Synergy's heal 54181 (HEAL 10, always
+  // positive, l.3080–3086, at 5), Mana Feed's 32553 (ENERGIZE 30 at 5).
+  47994, 47996, 47995, 47993, 32851, 47193, 54508, 35706, 35696, 48090, 54181, 32553]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).
@@ -1513,7 +1535,7 @@ const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 5, 18, 20, 21, 22, 27, 29,
  * POSITIVE_AT_TARGET; any other spell is an error. Every spell checked before S3a targets 1 or an enemy target, so its answer is
  * the one it had (tests/engine-druid-targets.test.ts).
  */
-export function isPositiveSpell(spell: { id: number; attributes: number; effects: readonly { effect: number; aura: number; target: number; targetB: number }[] }): boolean {
+export function isPositiveSpell(spell: { id: number; attributes: number; effects: readonly { effect: number; aura: number; target: number; targetB: number; misc?: number }[] }): boolean {
   if (!POSITIVITY_CHECKED.has(spell.id)) throw new Error(`spell ${spell.id}: its positivity (SpellInfo::_IsPositiveEffect SI l.3057–3262) is not checked; check it and add it to procs.ts POSITIVITY_CHECKED`);
   // SPELL_ATTR0_AURA_IS_DEBUFF: never positive (_IsPositiveEffect SI l.3059–3061; S6a Task 10: Ardent Defender's 66233 on himself). Every spell
   // checked before had it only with enemy targets, so its answer is the one it had.
@@ -1523,6 +1545,10 @@ export function isPositiveSpell(spell: { id: number; attributes: number; effects
   if (spell.effects.some((e) => e.effect === EFFECT.APPLY_AURA && e.aura === AURA.PERIODIC_DAMAGE && e.target === 1)) return false;
   // SPELL_EFFECT_APPLY_AREA_AURA_ENEMY 129: never positive (SI l.3088–3089; the totems, 17 Dec 2026: Totem of Wrath's 30708 at 1).
   if (spell.effects.some((e) => e.effect === 129)) return false;
+  // MECHANIC_IMMUNITY 77 of MECHANIC_BANDAGE 16, SHIELD 19, MOUNT 21 or INVULNERABILITY 25: a non-positive immunity (SI l.3196–3209; 17 Dec
+  // 2026, Immolation Aura 50589's bandage immunity at TARGET_UNIT_CASTER). The checked spells holding one before (Forbearance 25771, Weakened
+  // Soul 6788: AURA_IS_DEBUFF; Hellfire 47823: PERIODIC_DAMAGE at the caster) were negative already, so their answers stay.
+  if (spell.effects.some((e) => e.effect === EFFECT.APPLY_AURA && e.aura === 77 && [16, 19, 21, 25].includes(e.misc ?? -1))) return false;
   return POSITIVE_AT_TARGET.has(spell.id) || spell.effects.every((e) => ALLY_TARGETS.has(e.target) && (e.targetB === 0 || ALLY_TARGETS.has(e.targetB)));
 }
 

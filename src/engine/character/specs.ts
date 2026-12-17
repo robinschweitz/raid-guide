@@ -66,6 +66,12 @@ export const PET_KINDS: Readonly<Record<string, PetKind>> = {
   // hand provider (providers.ts), so its 57567 is off; Devour Magic (its heal 19658, SE l.2824–2831) is not built, off; Spell Lock is the
   // warlock's clicked button (training/actionBar.ts), off.
   felhunter: { family: 15, levelStats: 417, autocastOff: [57567, 48011, 19647], summon: true },
+  // The Demonology warlock's Felguard (creature 17252, CREATURE_FAMILY_FELGUARD 29): every non-passive spell autocast, as PB's bot has it.
+  // PlayerbotFactory::InitPet (l.1613–1627) switches every non-passive spell on; GenericWarlockNonCombatStrategy (l.82) runs "toggle pet spell",
+  // whose TogglePetSpellAutoCastAction (PetsAction.cpp l.342–405) switches off only its disabledPetSpells (l.41–47: Prowl, Cower, Leap, Spell
+  // Lock, Devour Magic, Spirit Wolf Leap), none of the Felguard's. So Cleave 47994, Intercept 47996 and Anguish 47993 stay on (Pet::addSpell's
+  // ACT_DECIDE becomes the autocast state PB sets, Pet.cpp l.1838–1844). No guide we follow speaks of Intercept's autocast.
+  felguard: { family: 29, levelStats: 17252, autocastOff: [], summon: true },
 };
 
 /**
@@ -107,6 +113,7 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   "shaman:ranged": { spec: "elemental", premade: 0, self: [57960], held: [57960], imbues: { 16: 58790 } },
   "mage:ranged": { spec: "fire", premade: 1, self: [43046] },              // Molten Armor
   "warlock:ranged": { spec: "affliction", premade: 0, self: [47893], held: [47893], carry: { 6265: 3 }, pet: "felhunter" }, // Fel Armor; three Soul Shards
+  "warlock:ranged:demonology": { spec: "demonology", premade: 1, self: [47893], held: [47893], carry: { 6265: 3 }, pet: "felguard" },
   "druid:tank": { spec: "feral-bear", premade: 1, self: [9634] },          // Dire Bear Form
   "druid:healer": { spec: "restoration", premade: 2, self: [33891] },      // Tree of Life
   "druid:melee": { spec: "feral-cat", premade: 3, self: [768] },           // Cat Form
@@ -237,6 +244,9 @@ export const FORM_PASSIVES: Readonly<Record<number, { spells: readonly number[];
   19: { spells: [7381] },                              // FORM_BERSERKERSTANCE
   28: { spells: [49868, 71167] },                      // FORM_SHADOW
   31: { spells: [24905, 69366] },                      // FORM_MOONKIN
+  // FORM_METAMORPHOSIS 22 (UnitDefines.h l.94; the Demonology Warlock's Metamorphosis 47241, held in the fight, 17 Dec 2026): 54817 and
+  // 54879 (SAE l.1421–1424, cast on apply l.1450–1462, removed on unapply l.1615–1654).
+  22: { spells: [54817, 54879] },
 };
 
 /**
@@ -412,6 +422,8 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // The Affliction Warlock's full kit (17 Dec 2026, the lists above), after the starter: Drain Life 47857, Immolate 47811, Incinerate 47838,
   // Searing Pain 47815, Soul Fire 47825, Rain of Fire 47820, Hellfire 47823; the Felhunter's Devour Magic 48011 is a pet button (actionBar.ts).
   "warlock:ranged": [47809, 47813, 47864, 47843, 57946, 59164, 47855, 47836, 47865, 11719, 50511, 47891, 29858, 47893, 47878, 47875, 47884, 47883, 48018, 48020, 47857, 47811, 47838, 47815, 47825, 47820, 47823, 47867, 61290, 6215],
+  "warlock:ranged:demonology": [47809, 47811, 47813, 47867, 47838, 47825, 57946, 47865, 47864, 47836, 61290,
+    47855, 11719, 50511, 47891, 29858, 47893, 47878, 47875, 47884, 47883, 48018, 48020, 47857, 47815, 47820, 47823, 6215, 47241, 50589, 47193],
   // The Fire Mage's full bar (17 Dec 2026; Wowhead's "Fire Mage DPS Rotation, Cooldowns, and Abilities",
   // https://www.wowhead.com/wotlk/guide/classes/mage/fire/dps-rotation-cooldowns-abilities-pve, with mod-playerbots' FireMageStrategy and
   // GenericMageStrategy as the second source, .pb-build/modules/mod-playerbots/src/Ai/Class/Mage): beside Fireball 42833, Pyroblast 42891,
@@ -654,6 +666,11 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "warlock:ranged": {
     shadowBolt: 47809, corruption: 47813, curseOfAgony: 47864, unstableAffliction: 47843, lifeTap: 57946, haunt: 59164, drainSoul: 47855,
     lifeTapGlyph: 63321, shadowMastery: 17800, shadowTrance: 17941, felArmor: 47893,
+  },
+  "warlock:ranged:demonology": {
+    shadowBolt: 47809, immolate: 47811, corruption: 47813, curseOfDoom: 47867, curseOfAgony: 47864, incinerate: 47838, soulFire: 47825,
+    lifeTap: 57946, demonicEmpowerment: 47193,
+    lifeTapGlyph: 63321, shadowMastery: 17800, moltenCore: 71165, decimation: 63167, felArmor: 47893,
   },
   "mage:ranged": {
     fireball: 42833, pyroblast: 42891, scorch: 42859, fireBlast: 42873, livingBomb: 55360, evocation: 12051,

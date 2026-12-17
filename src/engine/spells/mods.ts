@@ -139,7 +139,9 @@ export function readingAuras<T>(unit: Unit, read: () => T): T {
 export function appliedEffects(unit: Unit, aura: Aura, record: SpellRecord): SpellRecord["effects"] {
   if (aura.dynamic) return record.effects.filter((e) => e.effect === 27 && aura.effects !== undefined && ((aura.effects >> e.i) & 1) === 1);
   const application = aura.area !== undefined && aura.area !== unit.id;
-  return record.effects.filter((e) => AURA_EFFECTS.has(e.effect) && (!application || e.effect === 35 || e.effect === 65 || e.effect === 119)
+  // APPLY_AREA_AURA_OWNER 143 (Demonic Knowledge 35696): UnitAura::FillTargetMap's OWNER case targets the aura owner's GetCharmerOrOwner
+  // only, never the aura owner itself (SA l.2970–2979, unlike the PET case's fallthrough), so the holder of its own cast has no such effect.
+  return record.effects.filter((e) => AURA_EFFECTS.has(e.effect) && (application ? e.effect === 35 || e.effect === 65 || e.effect === 119 || e.effect === 143 : e.effect !== 143)
     && (aura.effects === undefined || ((aura.effects >> e.i) & 1) === 1));
 }
 
@@ -326,7 +328,7 @@ const NO_MODS: readonly AuraEffectView[] = Object.freeze([]);
  * in their order, kept with the views (the engine-speed criterion, 13 Dec 2026: a sheet holds dozens of talent mods and each cast asks several
  * ops): spellMod passes over an effect of another op before it changes anything, so it gives the same.
  */
-function spellModsOfOp(unit: Unit, op: number): readonly AuraEffectView[] {
+export function spellModsOfOp(unit: Unit, op: number): readonly AuraEffectView[] {
   let owner = unit;
   // A totem's too (totems.ts; GetSpellModOwner U l.12636–12650: IsPet() || IsTotem() → the owner player).
   if (unit.kind === "pet" || unit.kind === "totem") {
