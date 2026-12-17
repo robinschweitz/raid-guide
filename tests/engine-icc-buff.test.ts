@@ -29,10 +29,11 @@ const iccAura = (u: Unit) => u.auras.find((a) => WRYNN.includes(a.spell) || WARS
 const done = (u: Unit, school: number) => auraProductF(u, AURA.MOD_DAMAGE_PERCENT_DONE, (e) => e.spell === iccAura(u)!.spell && (e.misc & school) !== 0);
 const healDone = (u: Unit) => auraProductF(u, MOD_HEALING_DONE_PERCENT, (e) => e.spell === iccAura(u)!.spell);
 
-test("the ranks by profile and mode: AzerothCore's config 30 % in every mode, Rising Gods 15 %", () => {
+test("the ranks by profile and mode: AzerothCore's config 30 % in every mode, Rising Gods 30 % in normal and 15 % in heroic", () => {
   for (const d of ["10n", "10h", "25n", "25h"] as const) assert.deepEqual(iccBuffOf("azerothcore", d), { alliance: 73828, horde: 73822 });
-  for (const d of ["10n", "10h", "25n", "25h"] as const) assert.deepEqual(iccBuffOf("rising-gods", d), { alliance: 73825, horde: 73819 });
-  assert.deepEqual(ICC_BUFF_PERCENT, { azerothcore: { normal: 30, heroic: 30 }, "rising-gods": { normal: 15, heroic: 15 } });
+  for (const d of ["10n", "25n"] as const) assert.deepEqual(iccBuffOf("rising-gods", d), { alliance: 73828, horde: 73822 });
+  for (const d of ["10h", "25h"] as const) assert.deepEqual(iccBuffOf("rising-gods", d), { alliance: 73825, horde: 73819 });
+  assert.deepEqual(ICC_BUFF_PERCENT, { azerothcore: { normal: 30, heroic: 30 }, "rising-gods": { normal: 30, heroic: 15 } });
 });
 
 for (const profile of ["azerothcore", "rising-gods"] as const) {
@@ -109,7 +110,7 @@ test("the buff stays at death (SPELL_ATTR3_ALLOW_AURA_WHILE_DEAD, RemoveAllAuras
   const { world, unit } = runner("rising-gods", 1);
   applyIccBuffToPlayers(world, 0);
   kill(world, unit);
-  assert.equal(iccAura(unit)?.spell, 73825);
+  assert.equal(iccAura(unit)?.spell, 73828); // Rising Gods 10N: 30 %
 });
 
 test("outside ICC (no World.iccBuff) nobody takes it", () => {

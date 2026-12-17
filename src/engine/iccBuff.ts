@@ -39,14 +39,14 @@ export const ICC_RACEMASK_ALLIANCE = 1101, ICC_RACEMASK_HORDE = 690;
  * - "azerothcore": the reference server's own setting, ICC.Buff.Alliance = 73828 and ICC.Buff.Horde = 73822 (30 %): the container
  *   wotlk-browser-ac-worldserver's /azerothcore/env/dist/etc/worldserver.conf l.4739–4740, its log ">> Using ICC Buff Alliance: 73828",
  *   ">> Using ICC Buff Horde: 73822"; the source's defaults are the same (WorldConfig.cpp l.657–658). One setting for every mode.
- * - "rising-gods": 15 % in normal [Fable, 17 Dec 2026, from 27 of 33 normal Saurfang kills; those are the rows that take the buff off at a
- *   map change (the ranks' AURA_INTERRUPT_FLAG_CHANGE_MAP), and the rows that put it on in normal say 30 % in 46 of 51
- *   (tools/uwu-icc-buff.ts): open, docs/GAPS.md "Open: Rising Gods' rank in normal"], 15 % in heroic [measured in 6 of 35 heroic kills,
- *   not observable in the rest; tools/uwu-icc-buff.ts: the rows that put it on in heroic are 15 % in 74 of 74].
+ * - "rising-gods": 30 % in normal, 15 % in heroic [measured; Fable, 17 Dec 2026]: counted over the rows that put the buff ON
+ *   (tools/uwu-icc-buff.ts), normal 30 % in 46 of 51, heroic 15 % in 74 of 74. The rows that take it off (every player at once, the ranks'
+ *   AURA_INTERRUPT_FLAG_CHANGE_MAP, SpellDefines.h l.70: a difficulty switch is a map change) are not counted: they name the rank of the
+ *   previous map's mode. The 5 normal rows at 15 % are open (docs/GAPS.md: leftovers of a preceding heroic kill?).
  */
 export const ICC_BUFF_PERCENT: Readonly<Record<ServerProfile, { normal: number; heroic: number }>> = {
   azerothcore: { normal: 30, heroic: 30 },
-  "rising-gods": { normal: 15, heroic: 15 },
+  "rising-gods": { normal: 30, heroic: 15 },
 };
 
 /** The ranks a run in ICC gives (World.iccBuff), from its profile and mode. */

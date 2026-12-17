@@ -1025,16 +1025,12 @@ Nothing below is tuned; the numbers are the tool's.
   - **Changed by it (every fight's damage, healing and health):** tests/engine-saurfang.test.ts "his tanks' cooldowns" fails: with 30 %
     (azerothcore, seed 3, reference rotations) Saurfang dies at 175.9 s with his Blood Power at 68 at most, so the tanks' rule of 70 never
     fires (before: 236 s, 99). The test's fight needs a longer run or another seed: for the owner. Every golden and recording changes.
-- **Open: Rising Gods' rank in normal** — not built as measured — iccBuff.ts ICC_BUFF_PERCENT — `node tools/uwu-icc-buff.ts` (17 Dec
-  2026, every cached player answer of every attempt of Marrowgar, Deathwhisper and Saurfang): the rows that put the buff on are 30 % in
-  46 of 51 in the normal modes' windows (40 of them on the log's uploader) and 15 % in 74 of 74 in the heroic ones. The 15 % that 27 of 33
-  normal Saurfang kills showed are rows that take it off (399 + 40 in normal), all players at one moment together with every other aura:
-  the ranks carry AURA_INTERRUPT_FLAG_CHANGE_MAP 0x80000 (SpellDefines.h l.70), and a difficulty switch inside the instance is a map
-  change. Where the encounter before is in the cache it was of the other mode (25N Deathwhisper after 25H Marrowgar: 15 % off for 17
-  players, 30 % on for one, 7 s before the pull; 10H Deathwhisper after 10N Marrowgar: 30 % off, 15 % on); before a normal Saurfang in
-  all-normal reports the encounter before, the Gunship Battle, is not in the cache, so a heroic Gunship there is not shown. Read so,
-  Rising Gods gives 30 % in normal and 15 % in heroic. Recommendation: normal 30 % (one line in ICC_BUFF_PERCENT); for Fable and the
-  owner.
+- **Rising Gods' rank: 30 % in normal, 15 % in heroic** — built 17 Dec 2026 [measured; Fable] — iccBuff.ts ICC_BUFF_PERCENT —
+  `node tools/uwu-icc-buff.ts` over every cached player answer: the rows that put the buff on are 30 % in 46 of 51 in normal and 15 % in
+  74 of 74 in heroic; the 15 % rows behind the earlier "27 of 33 normal kills" take it off at a map change (AURA_INTERRUPT_FLAG_CHANGE_MAP,
+  SpellDefines.h l.70; a difficulty switch is a map change). **Open:** the 5 normal rows at 15 % (leftovers of a preceding heroic kill?
+  not checked: the encounter before, the Gunship Battle, is not in the cache). The log cache was lost on 17 Dec 2026 (a worktree
+  removal followed its junction) and refetched for the 72 fixture fights only; the calibration evenings are not in it again.
 - **Open: Rising Gods' rank in heroic** — 15 % [measured in 6 of 35 heroic kills, not observable in the rest] — iccBuff.ts — the
   application rows above (74 of 74 at 15 %) support it; the 30 % rows in heroic windows (47, all removals: 10H 15 and 19 Nov, 25H 5 and
   11 Dec among others) are taken off at a switch from normal. The tool's by-date table: 15 % and 30 % on every evening of both modes, in that pattern.

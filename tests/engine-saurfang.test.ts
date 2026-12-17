@@ -203,7 +203,9 @@ test("a beast a tank taunted stays his until it dies: he hits it once it reaches
 
 test("his tanks' cooldowns: the tank who holds him uses his next defensive once his Blood Power reaches the rule's 70, never two at once", async () => {
   const { DEFENSIVE_SPELLS } = await import("../src/engine/defensives.ts");
-  const { world, systems, him } = pulled(3);
+  // Seed 2: since the ICC zone buff (17 Dec 2026, +30 % damage) he dies sooner; at seed 3 his Blood Power reaches 70 only once
+  // (Icebound Fortitude, then the kill), at seed 2 it peaks at 90 and both tanks' rules come.
+  const { world, systems, him } = pulled(2);
   const used: { spell: number; tank: string; power: number }[] = [];
   let seen = world.events.length;
   while (world.time < 240000 && him.alive) {
