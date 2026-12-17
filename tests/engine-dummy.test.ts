@@ -41,8 +41,11 @@ test("it stands in Lord Marrowgar's room; the sheets there have Chill of the Thr
   assert.deepEqual(module.room.lines, []);
   const { world } = buildScenario({ profile: "azerothcore", playbook: book(), seed: 1, start: "pull", difficulty: "10n" });
   const mage = world.units.find((u) => u.cls === "mage")!;
-  // S5a3: the sheet is its own (ICC's) with the buffs its raid's composition gives it (raidBuffs.ts).
-  assert.deepEqual(mage.sheet, sheetOf(receivedInput({ cls: "mage", role: "ranged", race: lookFor(mage.name, "mage").race, icc: true }, mage.received!)));
+  // S5a3: the sheet is its own (ICC's) with the buffs its raid's composition gives it (raidBuffs.ts), and the ICC zone buff it holds in
+  // map 631 (iccBuff.ts, 17 Dec 2026: AzerothCore's config 30 %, Strength of Wrynn 73828 for her race) as one more held aura.
+  const icc = (mage.sheet!.input.held ?? []).filter((h) => h.spell === 73828);
+  assert.equal(icc.length, 1, "she holds the ICC buff");
+  assert.deepEqual(mage.sheet, sheetOf({ ...receivedInput({ cls: "mage", role: "ranged", race: lookFor(mage.name, "mage").race, icc: true }, mage.received!), held: [...(receivedInput({ cls: "mage", role: "ranged", race: lookFor(mage.name, "mage").race, icc: true }, mage.received!).held ?? []), ...icc] }));
   const tank = (icc: boolean) => sheetOf({ cls: "deathknight", role: "tank", race: 1, icc });
   assert.notEqual(tank(true).realDodge, tank(false).realDodge);
   for (const key of ["spellCrit", "spellHit", "spellHaste", "meleeCrit", "maxHealth", "maxMana"] as const) assert.equal(tank(true)[key], tank(false)[key], key);
