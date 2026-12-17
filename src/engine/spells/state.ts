@@ -31,6 +31,8 @@ export interface Missile {
   heal: number;
   /** TargetInfo::damageBeforeTakenMods's heal (S l.8742, l.2838–2846): the heal after done, before taken; absent where it is the heal. */
   beforeTaken?: number;
+  /** TargetInfo::effectMask (cast.ts selectTargets, AddUnitTarget S l.2413–2416), read at the landing; absent when the target takes every effect. */
+  mask?: number;
   /**
    * One of a missile cast's several targets (S6a Task 6: Hammer of the Righteous's chain; Spell::handle_delayed S l.4310–4385): `threat`
    * on the one that lands first holds every target with its miss (_handle_immediate_phase's HandleThreatSpells at the first delayed

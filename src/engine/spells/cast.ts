@@ -1921,9 +1921,6 @@ function launchNow(world: World, caster: Unit, state: CasterState, spell: SpellI
   else emit(world, { e: "spell", unit: caster.id, spell: spell.id, target: target.id });
   procCast(world, caster, spell, ctx, hits.some((h) => !h.miss && h.crit), at);
   if (spell.cast.speed > 0 && !channel) {
-    for (const hit of hits) {
-      if (hit.mask !== undefined) throw new Error(`spell ${spell.id}: a missile at a target immune to some of its effects is not built`);
-    }
     removeSpellMods(world, caster, ctx, at);
     checkMissileAfterCast(spell);
     if (needsComboPoints(spell) || spell.effects.some((e) => e.effect === EFFECT.ADD_COMBO_POINTS)) throw new Error(`spell ${spell.id}: a missile's combo points (its finish phase at the landing) are not built`);
@@ -1933,7 +1930,7 @@ function launchNow(world: World, caster: Unit, state: CasterState, spell: SpellI
     const first = lands.indexOf(Math.min(...lands)), last = lands.lastIndexOf(Math.max(...lands));
     hits.forEach((hit, k) => {
       const group = hits.length > 1 ? { explicit: target.id, ...(k === first ? { threat: hits.map((h) => ({ unit: h.unit.id, miss: h.miss })) } : {}), ...(k === last ? { finish: { crit: hits.some((h) => !h.miss && h.crit) } } : {}) } : undefined;
-      state.missiles.push({ spell: spell.id, target: hit.unit.id, launched: at, lands: lands[k]!, miss: hit.miss, result: hit.result, damage: hit.damage, heal: hit.heal, crit: hit.crit, ctx, ...(hit.beforeTaken !== undefined ? { beforeTaken: hit.beforeTaken } : {}), ...(group ? { group } : {}) });
+      state.missiles.push({ spell: spell.id, target: hit.unit.id, launched: at, lands: lands[k]!, miss: hit.miss, result: hit.result, damage: hit.damage, heal: hit.heal, crit: hit.crit, ctx, ...(hit.beforeTaken !== undefined ? { beforeTaken: hit.beforeTaken } : {}), ...(hit.mask !== undefined ? { mask: hit.mask } : {}), ...(group ? { group } : {}) });
     });
     // The swing timers' reset after the missile's launch (S l.4179–4196).
     resetSwingOnCast(caster, state, spell, ctx, at);
@@ -2114,7 +2111,10 @@ export function land(world: World, caster: Unit, state: CasterState | undefined,
   // The explicit target (GetExplTargetUnit): the cast's unit target, for a chain's others too.
   // The heal launched with the missile (its TargetInfo's damage below 0, S l.2688–2689; handle_delayed S l.4310–4385; S7a2 Task 1: Penance's
   // 52985), with the crit rolled at the launch (S l.2462).
-  hitTarget(world, caster, spell, missile.ctx, { unit: world.units[missile.target]!, miss: missile.miss, result: missile.result, damage: missile.damage, heal: missile.heal, crit: missile.crit, ...(missile.beforeTaken !== undefined ? { beforeTaken: missile.beforeTaken } : {}) }, missile.lands, world.units[group ? group.explicit : missile.target]!, missile.amounts);
+  // The target's effect mask from the launch (TargetInfo::effectMask, AddUnitTarget S l.2413–2416), which DoAllEffectOnTarget reads at the
+  // landing (S l.2632): a target immune to some effects takes the rest (17 Dec 2026, the Mirror Images' Frostbolt 59638 at a boss immune to
+  // its snare).
+  hitTarget(world, caster, spell, missile.ctx, { unit: world.units[missile.target]!, miss: missile.miss, result: missile.result, damage: missile.damage, heal: missile.heal, crit: missile.crit, ...(missile.beforeTaken !== undefined ? { beforeTaken: missile.beforeTaken } : {}), ...(missile.mask !== undefined ? { mask: missile.mask } : {}) }, missile.lands, world.units[group ? group.explicit : missile.target]!, missile.amounts);
   if (group && !group.finish) return;
   procFinish(world, caster, spell, missile.ctx, group ? group.finish!.crit : !missile.miss && missile.crit, missile.lands);
   if (!startsChannel(spell)) removeSpellMods(world, caster, missile.ctx, missile.lands);
@@ -2243,8 +2243,8 @@ const holdsType = (a: Aura, type: number): boolean => (recordOf(a.spell)?.effect
  * - a root, SetControlled(ROOT) (l.13996–13998): SetRooted(true) unless stunned: StopMoving.
  * While either holds, the unit does not move (movement.ts moveAll), swings nothing (swing.ts attackerStateUpdate, U l.2776–2779: a stun) and
  * casts nothing (castable.ts, CheckCasterAuras S l.7182–7211: a stun). At the end nothing is restored but the target field (l.14122–14123).
- * Not built: a stun or root on a fleeing player (its flee generator under the root), and on a creature but Saurfang's Blood Beasts (auras.ts
- * applyAura).
+ * Not built: a stun or root on a fleeing player (its flee generator under the root), and on a creature but Saurfang's Blood Beasts, the pets
+ * and guardians (17 Dec 2026) and the controlled creatures (auras.ts applyAura).
  */
 function stunOrRootHeld(world: World, unit: Unit, aura: Aura, applied: boolean, at: number): void {
   const stun = holdsType(aura, AURA.MOD_STUN), root = holdsType(aura, AURA.MOD_ROOT);
@@ -2256,7 +2256,8 @@ function stunOrRootHeld(world: World, unit: Unit, aura: Aura, applied: boolean, 
   // Saurfang's Blood Beasts (auras.ts applyAura, 17 Dec 2026): rooted and stopped as a player; they cast nothing (a module cast under it,
   // CastStop of a creature's spell, is not built).
   if (unit.kind === "beast" && unit.cast) throw new Error(`${unit.name}: a ${stun ? "stun" : "root"} stopping a creature's cast (CastStop, U l.14119) is not built`);
-  if (unit.kind !== "player" && unit.kind !== "beast") throw new Error(`${unit.name}: a ${stun ? "stun" : "root"} on a ${unit.kind} is not built`);
+  // A pet or guardian (17 Dec 2026, auras.ts applyAura): rooted and stopped as a player, its cast (a Mirror Image's Frostbolt) stopped.
+  if (unit.kind !== "player" && unit.kind !== "beast" && unit.kind !== "pet") throw new Error(`${unit.name}: a ${stun ? "stun" : "root"} on a ${unit.kind} is not built`);
   if (unit.move.kind === "flee") throw new Error(`${unit.name}: a ${stun ? "stun" : "root"} on a fleeing player (U l.13986–13998 under FleeingMovementGenerator) is not built`);
   const others = unit.auras.filter((a) => a !== aura);
   if (stun) {
@@ -3818,11 +3819,10 @@ function castTriggeredNow(world: World, caster: Unit, explicit: Unit | null, id:
   if (spell.cast.speed > 0 && !isChanneled(spell)) {
     if (hits.length !== 1) throw new Error(`spell ${spell.id}: a triggered missile with ${hits.length} targets is not built`);
     const hit = hits[0]!;
-    if (hit.mask !== undefined) throw new Error(`spell ${spell.id}: a missile at a target immune to some of its effects is not built`);
     checkMissileAfterCast(spell);
     removeSpellMods(world, caster, ctx, at);
     missilesOf(caster).push({ spell: spell.id, target: hit.unit.id, launched: at, lands: at + travelTime(caster, hit.unit, spell), miss: hit.miss, result: hit.result, damage: hit.damage, heal: hit.heal, crit: hit.crit, ctx,
-      ...(hit.beforeTaken !== undefined ? { beforeTaken: hit.beforeTaken } : {}), ...(opts.amounts ? { amounts: opts.amounts } : {}) });
+      ...(hit.beforeTaken !== undefined ? { beforeTaken: hit.beforeTaken } : {}), ...(hit.mask !== undefined ? { mask: hit.mask } : {}), ...(opts.amounts ? { amounts: opts.amounts } : {}) });
     castLinks(world, caster, spell, takesUnitTarget(spell) ? explicit : null, at);
     return;
   }

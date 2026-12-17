@@ -50,12 +50,15 @@ export function jumpTo(world: World, unit: Unit, speedXY: number, speedZ: number
  * length / speedXY (the parabola changes only the height, MoveSpline.cpp l.68–78, l.180–190): the engine moves the unit there in a straight line
  * at speedXY, no speed aura, the flight's height not kept [I], facing its way (no SetFacing without a target, l.690–691). A creature's active
  * generator (its chase or follow) stays under it (`resume`) and goes on at its end (MotionMaster's slots); a MoveChase or MoveFollow meanwhile
- * replaces that one, not the jump (chase, follow: MOTION_SLOT_ACTIVE). A player's movement after it is his controller's. A room with a floor
- * (the landing's height) is not built.
+ * replaces that one, not the jump (chase, follow: MOTION_SLOT_ACTIVE). A player's movement after it is his controller's. On a room with a floor
+ * the unit lands on the floor (below).
  */
 export function moveJump(world: World, unit: Unit, to: Vec, speedXY: number): void {
   if (speedXY <= 0.1) return;
-  if (unit.z !== undefined) throw new Error(`${unit.name}: a jump's landing on a room's floor is not built`);
+  // A room with a floor (17 Dec 2026, the Spirit Wolves' Leap 58867 on Saurfang's platform): the walker keeps to the floor on its way (moveAll's
+  // ground step; the flight's height is not kept [I], as above) and so lands on the floor at the destination, which the server puts on the
+  // ground too (GetRandomPoint's UpdateGroundPositionZ, Object.cpp l.1585, for DEST_DEST_RANDOM 86; DEST_TARGET_BACK 65 at the target's own
+  // height, the same floor [I]).
   const under = unit.move.kind === "point" && unit.move.resume !== undefined ? unit.move.resume : unit.move;
   unit.move = { kind: "point", to: { ...to }, speed: speedXY, id: 0, jump: true, ...(unit.kind !== "player" ? { resume: under } : {}) };
   unit.facing = angleTo(unit.pos, to);

@@ -611,6 +611,8 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "mage:ranged": {
     fireball: 42833, pyroblast: 42891, scorch: 42859, fireBlast: 42873, livingBomb: 55360, evocation: 12051,
     hotStreak: 48108, improvedScorch: 22959, ignite: 12654, clearcasting: 12536, pushingTheLimit: 70753, moltenArmor: 43046,
+    // 17 Dec 2026, the guardians in the bot rotations: Mirror Image (src/engine/mirrorImage.ts).
+    mirrorImage: 55342,
   },
   "deathknight:tank": {
     bloodStrike: 49930, runeTap: 48982, plagueStrike: 49921, icyTouch: 49909, heartStrike: 55262, deathStrike: 49924, bloodBoil: 49941,
@@ -630,6 +632,8 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "druid:ranged": {
     wrath: 48461, starfire: 48465, moonfire: 48463, insectSwarm: 48468, starfall: 53201, faerieFire: 770, innervate: 29166, barkskin: 22812,
     lunarEclipse: 48518, solarEclipse: 48517,
+    // 17 Dec 2026, the guardians in the bot rotations: Force of Nature (src/engine/guardians.ts).
+    forceOfNature: 33831,
   },
   // The Shadow Priest's bot (13 Dec 2026, server/rotations/shadow-priest.json, Wowhead's guide): its casts and its DoTs.
   "priest:ranged": {
@@ -685,6 +689,8 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     maelstromWeapon: 53817,
     // 17 Dec 2026, its totems and Fire Nova (src/engine/totems.ts).
     strengthOfEarthTotem: 58643, magmaTotem: 58734, healingStreamTotem: 58757, windfuryTotem: 8512, fireNova: 61657,
+    // 17 Dec 2026, the guardians in the bot rotations: Feral Spirit (src/engine/guardians.ts).
+    feralSpirit: 51533,
   },
   // The Retribution Paladin's bot (13 Dec 2026, server/rotations/ret-paladin.json, Wowhead's guide): its casts, Seal of Vengeance and The
   // Art of War's buff 59578.

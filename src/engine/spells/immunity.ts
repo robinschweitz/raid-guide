@@ -58,6 +58,13 @@ const SCHOOL_IMMUNITY = 39, DAMAGE_IMMUNITY = 40;
  */
 const PURGES_EFFECT = { ex: 1, bit: 0x00008000 }, HOSTILE_AND_FRIENDLY = { ex: 1, bit: 0x00010000 }, NO_SCHOOL_IMMUNITIES = { ex: 2, bit: 0x04000000 };
 
+/**
+ * Whether the unit's school immunities come from its held auras alone: a player, and a pet or guardian (17 Dec 2026, a charmed Balance
+ * Druid's Cyclone 33786 at his own treant: the summons have no module template here, unitDef, so their m_spellImmune holds only what
+ * their auras apply, as a player's).
+ */
+const auraImmune = (unit: Unit): boolean => unit.kind === "player" || unit.kind === "pet";
+
 /** One entry of a player's m_spellImmune[IMMUNITY_SCHOOL]: the school mask (the effect's misc) and the aura's spell. */
 export interface SchoolImmunity { mask: number; spell: number }
 
@@ -104,6 +111,10 @@ const heldSchoolMiscs = (unit: Unit, a: Aura): number[] => appliedEffects(unit, 
 function friendlyTo(world: World, caster: Unit, unit: Unit): boolean {
   if (caster === unit) return true;
   if (caster.kind === "player" || caster.kind === "pet") return !isEnemyOf(world, caster, unit);
+  // A pet or guardian holds its owner's faction from its summoning (TempSummon::InitStats TemporarySummon.cpp l.219–254, Pet.cpp l.273),
+  // which his charm does not change (SetCharmedBy sets his own, U l.14377–14378): a creature's GetFactionReactionTo (U l.7014–7040) to a
+  // unit a player affects, of a faction template hostile to players (21), is hostile.
+  if (unit.kind === "pet") return false;
   if (unit.kind !== "player") throw new Error(`${caster.name} at ${unit.name}: a creature's reaction to a ${unit.kind} holding a school immunity is not built`);
   return charmerOf(world, unit) !== null;
 }
@@ -151,7 +162,7 @@ function hasSchoolImmunityForMask(world: World, unit: Unit, mask: number, caster
  * DAMAGE_IMMUNITY is not built (checkDamageImmunity). (S6a Task 5: HandleProcTriggerDamageAuraProc's check, SAE l.6980.)
  */
 export function isImmuneToDamage(world: World, unit: Unit, spell: SpellInfo, caster: Unit | null): boolean {
-  if (unit.kind !== "player") { templateOf(world, unit); return false; }
+  if (!auraImmune(unit)) { templateOf(world, unit); return false; }
   if (hasAttr(spell, NO_IMMUNITIES) || hasAttr(spell, NO_SCHOOL_IMMUNITIES) || spell.school === 0) return false;
   checkDamageImmunity(unit);
   const list = schoolImmunitiesOf(unit);
@@ -170,7 +181,7 @@ export function isImmuneToDamage(world: World, unit: Unit, spell: SpellInfo, cas
  * isImmuneToDamage with the school immunities only and no pierce. A creature: its template holds no school immunity (templateOf).
  */
 export function isImmuneToPeriodicTick(world: World, unit: Unit, spell: SpellInfo, caster: Unit | null): boolean {
-  if (unit.kind !== "player") { templateOf(world, unit); return false; }
+  if (!auraImmune(unit)) { templateOf(world, unit); return false; }
   if (hasAttr(spell, NO_IMMUNITIES) || hasAttr(spell, NO_SCHOOL_IMMUNITIES) || spell.school === 0) return false;
   const list = schoolImmunitiesOf(unit);
   if (list.length === 0) return false;
@@ -185,7 +196,7 @@ export function isImmuneToPeriodicTick(world: World, unit: Unit, spell: SpellInf
  * (CalculateMeleeDamage U l.1728–1747). A creature: its template holds none (templateOf).
  */
 export function isImmuneToSchoolMask(world: World, unit: Unit, mask: number): boolean {
-  if (unit.kind !== "player") { templateOf(world, unit); return false; }
+  if (!auraImmune(unit)) { templateOf(world, unit); return false; }
   if (mask === 0) return false;
   checkDamageImmunity(unit);
   return schoolImmunitiesOf(unit).some((imm) => (imm.mask & mask) === mask);
@@ -230,7 +241,7 @@ export function isImmuneToSpell(world: World, unit: Unit, spell: SpellInfo, cast
   // A player (no template; U l.9816–9885): no ID, dispel, mechanic or effect immunity (schoolImmunitiesOf's error for any other immunity
   // aura); SPELL_ATTR0_NO_IMMUNITIES hits (l.9835–9836; Spirit of Redemption is no runner's); then, without SPELL_ATTR2_NO_SCHOOL_IMMUNITIES,
   // HasSchoolImmunityForMask with the spell's school mask (l.9876–9880). SpellHitResult's caster is the casting unit (U l.9893).
-  if (!t) return unit.kind === "player" && !hasAttr(spell, NO_IMMUNITIES) && !hasAttr(spell, NO_SCHOOL_IMMUNITIES) && hasSchoolImmunityForMask(world, unit, spell.school, caster, spell);
+  if (!t) return auraImmune(unit) && !hasAttr(spell, NO_IMMUNITIES) && !hasAttr(spell, NO_SCHOOL_IMMUNITIES) && hasSchoolImmunityForMask(world, unit, spell.school, caster, spell);
   if (holdsMechanic(t, spell.mechanic)) return true;
   if (spell.effects.every((e) => immuneEffect(unit, t, spell, e))) return true;
   if (hasAttr(spell, NO_IMMUNITIES)) return false;
@@ -243,7 +254,7 @@ export function isImmuneToSpell(world: World, unit: Unit, spell: SpellInfo, cast
 }
 
 /** isImmuneToSchoolMask for the physical school, of a player (a creature's template holds no school immunity): combat.ts's suppression. */
-export const isImmuneToPhysical = (unit: Unit): boolean => unit.kind === "player" && schoolImmunitiesOf(unit).length > 0 && (checkDamageImmunity(unit), schoolImmunitiesOf(unit).some((imm) => (imm.mask & 1) === 1));
+export const isImmuneToPhysical = (unit: Unit): boolean => auraImmune(unit) && schoolImmunitiesOf(unit).length > 0 && (checkDamageImmunity(unit), schoolImmunitiesOf(unit).some((imm) => (imm.mask & 1) === 1));
 
 /**
  * A hit from outside the runner (combat.ts dealDamage and strike: a boss module's spell, a model's or a charmed stand-in's [I] hit) at a
@@ -253,7 +264,7 @@ export const isImmuneToPhysical = (unit: Unit): boolean => unit.kind === "player
  * Not a player: false (a creature's template holds no school immunity, templateOf).
  */
 export function isImmuneToOutsideHit(world: World, source: Unit, victim: Unit, spell: number, tick: boolean): boolean {
-  if (victim.kind !== "player" || schoolImmunitiesOf(victim).length === 0) return false;
+  if (!auraImmune(victim) || schoolImmunitiesOf(victim).length === 0) return false;
   if (spell === 0) return isImmuneToSchoolMask(world, victim, 1);
   const info = moduleSpellInfo(spell);
   return tick || isPeriodicDamage(info) ? isImmuneToDamage(world, victim, info, source) : isImmuneToSpell(world, victim, info, source);
@@ -268,7 +279,7 @@ const MAGIC = 126;
  * (SpellHitResult O l.3755–3758, HasSchoolImmunityForMask U l.9666–9691). One covering some magic schools only is not built (an error).
  */
 export function isImmuneToModelHeal(world: World, source: Unit, victim: Unit): boolean {
-  if (victim.kind !== "player") return false;
+  if (!auraImmune(victim)) return false;
   let acc = 0;
   for (const imm of schoolImmunitiesOf(victim)) if (!ignoredByFriend(world, source, victim, imm)) acc |= imm.mask;
   if ((acc & MAGIC) === 0) return false;

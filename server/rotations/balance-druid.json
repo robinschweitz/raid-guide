@@ -1,16 +1,24 @@
 {
   "spec": "druid:ranged",
-  "source": {
-    "site": "Wowhead",
-    "title": "Balance Druid DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
-    "url": "https://www.wowhead.com/wotlk/guide/classes/druid/balance/dps-rotation-cooldowns-abilities-pve",
-    "read": "2026-12-13",
-    "author": "Lastcares",
-    "updated": "2023-10-26"
-  },
+  "source": [
+    {
+      "site": "Wowhead",
+      "title": "Balance Druid DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+      "url": "https://www.wowhead.com/wotlk/guide/classes/druid/balance/dps-rotation-cooldowns-abilities-pve",
+      "read": "2026-12-13",
+      "author": "Lastcares",
+      "updated": "2023-10-26"
+    },
+    {
+      "site": "wowtbc.gg",
+      "title": "Balance Druid PvE Guide - Wrath Classic (WOTLK)",
+      "url": "https://wowtbc.gg/wotlk/class-guides/balance-druid",
+      "read": "2026-12-17"
+    }
+  ],
   "notes": {
-    "enGB": "The guide's Phase 4 rotation (ICC, T10): {spell:770} kept up, {spell:53201} on cooldown, {spell:48468} kept up, {spell:48461} until a Lunar Eclipse, {spell:48465} during it and after it until a Solar Eclipse, {spell:48461} during that and after it until the next Lunar one; {spell:48463} only while moving. Left out: {spell:33831} (not built), the pre-pull {spell:48461}, the guide's \"no {spell:48468} in the last 5 s of a Lunar Eclipse\" (the conditions cannot say \"not both\"), and Meleekin.",
-    "deDE": "Die Rotation des Leitfadens für Phase 4 (ICC, T10): {spell:770} aufrecht, {spell:53201} bei Abklingzeit, {spell:48468} aufrecht, {spell:48461} bis zu einer Mondfinsternis, {spell:48465} währenddessen und danach bis zu einer Sonnenfinsternis, {spell:48461} währenddessen und danach bis zur nächsten Mondfinsternis; {spell:48463} nur in Bewegung. Weggelassen: {spell:33831} (nicht gebaut), {spell:48461} vor dem Pull, die Regel des Leitfadens „kein {spell:48468} in den letzten 5 s einer Mondfinsternis“ (die Bedingungen können „nicht beides“ nicht ausdrücken) und Meleekin."
+    "enGB": "The guide's Phase 4 rotation (ICC, T10): {spell:770} kept up, {spell:53201} on cooldown, {spell:48468} kept up, {spell:48461} until a Lunar Eclipse, {spell:48465} during it and after it until a Solar Eclipse, {spell:48461} during that and after it until the next Lunar one; {spell:48463} only while moving. {spell:33831} after {spell:770}, on cooldown (wowtbc.gg's opener and mod-playerbots). Left out: the pre-pull {spell:48461}, the guide's \"no {spell:48468} in the last 5 s of a Lunar Eclipse\" (the conditions cannot say \"not both\"), and Meleekin.",
+    "deDE": "Die Rotation des Leitfadens für Phase 4 (ICC, T10): {spell:770} aufrecht, {spell:53201} bei Abklingzeit, {spell:48468} aufrecht, {spell:48461} bis zu einer Mondfinsternis, {spell:48465} währenddessen und danach bis zu einer Sonnenfinsternis, {spell:48461} währenddessen und danach bis zur nächsten Mondfinsternis; {spell:48463} nur in Bewegung. {spell:33831} nach {spell:770}, bei Abklingzeit (die Eröffnung von wowtbc.gg und mod-playerbots). Weggelassen: {spell:48461} vor dem Pull, die Regel des Leitfadens „kein {spell:48468} in den letzten 5 s einer Mondfinsternis“ (die Bedingungen können „nicht beides“ nicht ausdrücken) und Meleekin."
   },
   "entries": [
     {
@@ -29,6 +37,14 @@
       "notes": {
         "enGB": "{spell:770} kept on the target (Improved Faerie Fire's hit for me). Only on a target that lives at least 25 s by the group's estimated damage (mod-playerbots' FaerieFireTrigger, PB Ai/Class/Druid/DruidTriggers.h l.114; GenericTriggers.cpp l.223–231).",
         "deDE": "{spell:770} auf dem Ziel halten (Verbessertes Feenfeuer: Trefferchance für mich). Nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 25 s lebt (mod-playerbots, FaerieFireTrigger)."
+      }
+    },
+    {
+      "id": "force-of-nature",
+      "cast": "forceOfNature",
+      "notes": {
+        "enGB": "{spell:33831} on cooldown, at my target's place. wowtbc.gg's opener: {spell:770}, then {spell:33831} (before Bloodlust), then {spell:53201} and {spell:48468}. mod-playerbots' Balance Druid casts it whenever it can in a boss fight, right below {spell:770} (DruidBoostStrategy, GenericDruidStrategy.cpp l.100–103: 29.0 against 29.5, BalanceDruidStrategy.cpp l.192; BoostTrigger, GenericTriggers.cpp l.315–325), at its current target's position (PlayerbotAI::CastSpell, PlayerbotAI.cpp l.3799–3804: a TARGET_FLAG_DEST_LOCATION spell's destination is the target), as this entry does (castable.ts: a destination spell without a point takes the target unit's).",
+        "deDE": "{spell:33831} bei Abklingzeit, am Ort meines Ziels. Die Eröffnung von wowtbc.gg: {spell:770}, dann {spell:33831} (vor Kampfrausch), dann {spell:53201} und {spell:48468}. Der Gleichgewichtsdruide von mod-playerbots wirkt sie in einem Bosskampf, sobald er kann, direkt unter {spell:770} (DruidBoostStrategy, GenericDruidStrategy.cpp Z. 100–103; BoostTrigger, GenericTriggers.cpp Z. 315–325), an der Position seines Ziels (PlayerbotAI.cpp Z. 3799–3804), wie dieser Eintrag."
       }
     },
     {

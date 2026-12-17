@@ -1,16 +1,25 @@
 {
   "spec": "priest:ranged",
-  "source": {
-    "site": "Wowhead",
-    "title": "Shadow Priest DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
-    "url": "https://www.wowhead.com/wotlk/guide/classes/priest/shadow/dps-rotation-cooldowns-abilities-pve",
-    "read": "2026-12-13",
-    "author": "Passion",
-    "updated": "2022-10-20"
-  },
+  "source": [
+    {
+      "site": "Wowhead",
+      "title": "Shadow Priest DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+      "url": "https://www.wowhead.com/wotlk/guide/classes/priest/shadow/dps-rotation-cooldowns-abilities-pve",
+      "read": "2026-12-13",
+      "author": "Passion",
+      "updated": "2022-10-20"
+    },
+    {
+      "site": "Warcraft Tavern",
+      "title": "Shadow Priest DPS Rotation, Cooldowns & Abilities - WotLK Classic",
+      "url": "https://www.warcrafttavern.com/wotlk/guides/pve-shadow-priest-rotation-cooldowns-abilities/",
+      "read": "2026-12-17",
+      "author": "Passion"
+    }
+  ],
   "notes": {
-    "enGB": "The guide's priorities: apply {spell:48125} (then kept by {spell:48156} through Pain and Suffering), maintain {spell:48160} and {spell:48300}, cast {spell:48127}, fill with {spell:48156}; moving, {spell:48158} and {spell:48300}. Left out: waiting for five stacks of Shadow Weaving before {spell:48125} (the stack buff 15258 is not a name the rotation can read), {spell:34433} (not built) and the AoE part.",
-    "deDE": "Die Prioritäten des Leitfadens: {spell:48125} anwenden (danach hält es {spell:48156} über Schmerz und Leid), {spell:48160} und {spell:48300} halten, {spell:48127} wirken, mit {spell:48156} füllen; in Bewegung {spell:48158} und {spell:48300}. Weggelassen: das Warten auf fünf Stapel Schattenweben vor {spell:48125} (der Stapel-Buff 15258 ist kein Name, den die Rotation lesen kann), {spell:34433} (nicht gebaut) und der AoE-Teil."
+    "enGB": "The guide's priorities: apply {spell:48125} (then kept by {spell:48156} through Pain and Suffering), maintain {spell:48160} and {spell:48300}, cast {spell:48127}, fill with {spell:48156}; moving, {spell:48158} and {spell:48300}. Left out: waiting for five stacks of Shadow Weaving before {spell:48125} (the stack buff 15258 is not a name the rotation can read), and the AoE part. {spell:34433} at the start of the fight, then on cooldown (the same author on Warcraft Tavern).",
+    "deDE": "Die Prioritäten des Leitfadens: {spell:48125} anwenden (danach hält es {spell:48156} über Schmerz und Leid), {spell:48160} und {spell:48300} halten, {spell:48127} wirken, mit {spell:48156} füllen; in Bewegung {spell:48158} und {spell:48300}. Weggelassen: das Warten auf fünf Stapel Schattenweben vor {spell:48125} (der Stapel-Buff 15258 ist kein Name, den die Rotation lesen kann), und der AoE-Teil. {spell:34433} zu Beginn des Kampfes, danach bei Abklingzeit (derselbe Autor bei Warcraft Tavern)."
   },
   "entries": [
     {
@@ -65,6 +74,14 @@
       "notes": {
         "enGB": "{spell:48300} kept up. Only on a target that lives at least 8 s by the group's estimated damage (mod-playerbots' DevouringPlagueTrigger, PriestTriggers.h l.34; GenericTriggers.cpp l.223–231).",
         "deDE": "{spell:48300} aufrecht. Nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 8 s lebt (mod-playerbots, DevouringPlagueTrigger)."
+      }
+    },
+    {
+      "id": "shadowfiend",
+      "cast": "shadowfiend",
+      "notes": {
+        "enGB": "{spell:34433} as a damage cooldown: the guide's author (Passion, in his answer under the Warcraft Tavern guide) uses it at the start of the fight or just before Bloodlust, else with the procs lined up; wowtbc.gg: right before Bloodlust. The default raid has no Bloodlust, so at the start, after the DoTs, and then on cooldown. mod-playerbots differs: it casts it below 40 % mana (GenericPriestStrategy.cpp l.29–33, Playerbots.MediumMana 40, conf l.450); the guide wins.",
+        "deDE": "{spell:34433} als Schadens-Abklingzeit: der Autor des Leitfadens (Passion, in seiner Antwort unter dem Leitfaden bei Warcraft Tavern) setzt ihn zu Beginn des Kampfes oder kurz vor Kampfrausch ein, sonst mit den Procs; wowtbc.gg: kurz vor Kampfrausch. Der Standard-Schlachtzug hat keinen Kampfrausch, also zu Beginn, nach den DoTs, danach bei Abklingzeit. mod-playerbots weicht ab: unter 40 % Mana (GenericPriestStrategy.cpp Z. 29–33); der Leitfaden gilt."
       }
     },
     {

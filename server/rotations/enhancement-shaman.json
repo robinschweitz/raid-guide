@@ -18,8 +18,8 @@
     }
   ],
   "notes": {
-    "enGB": "The guide's single-target priority: {spell:49238} at five Maelstrom Weapon stacks, {spell:17364} on cooldown, {spell:30823} on cooldown, {spell:49233} kept up, {spell:49281} kept on, {spell:49231} with {spell:49233} up, {spell:60103} last. The totems and {spell:61657} are Warcraft Tavern's (Wowhead's body could not be read): the totems placed after {spell:49233} ({spell:58643}, {spell:58734} at all times, {spell:58757}, {spell:8512}), {spell:61657} on cooldown after {spell:49231}. Left out: {spell:2894}, {spell:51533} (not built), {spell:66842} (each totem is placed on its own), and casting at three or four stacks between swings.",
-    "deDE": "Die Einzelziel-Priorität des Leitfadens: {spell:49238} bei fünf Stapeln Waffe des Mahlstroms, {spell:17364} bei Abklingzeit, {spell:30823} bei Abklingzeit, {spell:49233} aufrecht, {spell:49281} aktiv, {spell:49231} bei aktivem {spell:49233}, {spell:60103} zuletzt. Die Totems und {spell:61657} sind die von Warcraft Tavern (den Text von Wowhead konnten wir nicht lesen): die Totems nach {spell:49233} ({spell:58643}, {spell:58734} jederzeit, {spell:58757}, {spell:8512}), {spell:61657} bei Abklingzeit nach {spell:49231}. Weggelassen: {spell:2894}, {spell:51533} (nicht gebaut), {spell:66842} (jedes Totem wird einzeln gestellt) sowie das Wirken mit drei oder vier Stapeln zwischen den Schlägen."
+    "enGB": "The guide's single-target priority: {spell:49238} at five Maelstrom Weapon stacks, {spell:17364} on cooldown, {spell:30823} on cooldown, {spell:49233} kept up, {spell:49281} kept on, {spell:49231} with {spell:49233} up, {spell:60103} last. The totems and {spell:61657} are Warcraft Tavern's (Wowhead's body could not be read): the totems placed after {spell:49233} ({spell:58643}, {spell:58734} at all times, {spell:58757}, {spell:8512}), {spell:61657} on cooldown after {spell:49231}. {spell:51533} on cooldown after the totems (Warcraft Tavern: as soon as possible and every time it is available; mod-playerbots' place). Left out: {spell:2894}, {spell:66842} (each totem is placed on its own), and casting at three or four stacks between swings.",
+    "deDE": "Die Einzelziel-Priorität des Leitfadens: {spell:49238} bei fünf Stapeln Waffe des Mahlstroms, {spell:17364} bei Abklingzeit, {spell:30823} bei Abklingzeit, {spell:49233} aufrecht, {spell:49281} aktiv, {spell:49231} bei aktivem {spell:49233}, {spell:60103} zuletzt. Die Totems und {spell:61657} sind die von Warcraft Tavern (den Text von Wowhead konnten wir nicht lesen): die Totems nach {spell:49233} ({spell:58643}, {spell:58734} jederzeit, {spell:58757}, {spell:8512}), {spell:61657} bei Abklingzeit nach {spell:49231}. {spell:51533} bei Abklingzeit nach den Totems (Warcraft Tavern: so früh wie möglich und jedes Mal, wenn er bereit ist; der Platz von mod-playerbots). Weggelassen: {spell:2894}, {spell:66842} (jedes Totem wird einzeln gestellt) sowie das Wirken mit drei oder vier Stapeln zwischen den Schlägen."
   },
   "entries": [
     {
@@ -144,6 +144,14 @@
       "notes": {
         "enGB": "{spell:49281} kept on (Static Shock).",
         "deDE": "{spell:49281} aktiv halten (Statischer Schock)."
+      }
+    },
+    {
+      "id": "feral-spirit",
+      "cast": "feralSpirit",
+      "notes": {
+        "enGB": "{spell:51533} on cooldown. Warcraft Tavern: \"use it as soon as possible\", \"every time it's available\"; its opener is {spell:49233}, the totems, {spell:51533}, {spell:17364}. mod-playerbots casts it right below {spell:17364} and above {spell:49231} and {spell:60103} (EnhancementShamanStrategy.cpp l.41–44), below every trigger ({spell:49233}, {spell:49281}, the totems): here, after them. It is cast at my front (TARGET_DEST_CASTER_FRONT); the wolves attack my target.",
+        "deDE": "{spell:51533} bei Abklingzeit. Warcraft Tavern: so früh wie möglich, jedes Mal, wenn er bereit ist; seine Eröffnung ist {spell:49233}, die Totems, {spell:51533}, {spell:17364}. mod-playerbots wirkt ihn direkt unter {spell:17364} und über {spell:49231} und {spell:60103} (EnhancementShamanStrategy.cpp Z. 41–44), unter jedem Auslöser ({spell:49233}, {spell:49281}, die Totems): hier nach ihnen. Er wird vor mir gewirkt; die Wölfe greifen mein Ziel an."
       }
     },
     {
