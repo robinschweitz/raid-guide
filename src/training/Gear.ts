@@ -86,6 +86,13 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   "mage:ranged": { ...set(50276, 50279, 50278, 50277, 50275), ...CLOTH, 15: CLOAKS.caster, 16: STAFF, 18: 50033 },
   // Dark Coven's Regalia (884), Abracadaver.
   "warlock:ranged": { ...set(50241, 50244, 50243, 50242, 50240), ...CLOTH, 15: CLOAKS.caster, 16: STAFF },
+  // The Destruction Warlock (17 Dec 2026): the same Dark Coven's Regalia (ItemSet.dbc 884, the warlock's one T10 set: 70839 at two pieces,
+  // 70841 at four), Abracadaver and the Cloak of Burning Dusk. Wowhead's "Destruction Warlock DPS Phase 4 Best in Slot Gear" (Zephan, updated
+  // 2024/03/07, https://www.wowhead.com/wotlk/guide/classes/warlock/destruction/dps-bis-gear-pve-phase-4) renders its tables by script and
+  // could not be read from here (17 Dec 2026), nor Icy Veins' (403); mod-playerbots' own best-in-slot table lists the same item in every slot
+  // for Destruction as for Affliction (playerbots_bis_gear class 9, tabs 0 and 2, data/sql/playerbots/updates/2026_04_28_00_playerbots_bis_gear.sql
+  // l.6155–6171 and l.6799–6815), so the Affliction premade's choice stands (docs/GAPS.md, the Destruction Warlock).
+  "warlock:ranged:destruction": { ...set(50241, 50244, 50243, 50242, 50240), ...CLOTH, 15: CLOAKS.caster, 16: STAFF },
   // Lasherweave Battlegear (889, feral) for bear and cat, Hersir's Greatspear; Garb (887, restoration)
   // and Regalia (888, balance), Abracadaver.
   "druid:tank": { ...set(50826, 50824, 50828, 50825, 50827), ...LEATHER, 15: CLOAKS.bear, 16: 51022 },
@@ -147,6 +154,8 @@ export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>>
   "mage:ranged": { 2: 50182, 11: 50377, 12: 50008, 13: 50353, 14: 50360 },
   // Blood Queen's Crimson Choker; Ashen Band of Destruction, Ring of Rapid Ascent; Phylactery of the Nameless Lich, Dislodged Foreign Object; Corpse-Impaling Spike.
   "warlock:ranged": { 2: 50182, 11: 50377, 12: 50008, 13: 50360, 14: 50353, 18: 50033 },
+  // The Destruction Warlock: the Affliction warlock's (GEAR's comment: mod-playerbots' table gives both specs the same items).
+  "warlock:ranged:destruction": { 2: 50182, 11: 50377, 12: 50008, 13: 50360, 14: 50353, 18: 50033 },
   // Bile-Encrusted Medallion; Devium's Eternally Cold Ring, Ashen Band of Courage; Satrina's Impeding Scarab (the guide's Juggernaut's Vitality is the Horde's), Sindragosa's Flawless Fang; Idol of the Crying Moon.
   "druid:tank": { 2: 50023, 11: 50185, 12: 50375, 13: 47080, 14: 50361, 18: 50456 },
   // Bone Sentinel's Amulet; Memory of Malygos, Ashen Band of Wisdom; Althor's Abacus, Solace of the Defeated (the guide's Solace of the Fallen is the Horde's); Idol of the Black Willow.

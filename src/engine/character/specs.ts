@@ -66,6 +66,13 @@ export const PET_KINDS: Readonly<Record<string, PetKind>> = {
   // hand provider (providers.ts), so its 57567 is off; Devour Magic (its heal 19658, SE l.2824–2831) is not built, off; Spell Lock is the
   // warlock's clicked button (training/actionBar.ts), off.
   felhunter: { family: 15, levelStats: 417, autocastOff: [57567, 48011, 19647], summon: true },
+  // The Destruction warlock's Imp (creature 416, CREATURE_FAMILY_IMP 23; PB's "imp" strategy for the Destruction tab, PB Bot/Factory/
+  // AiFactory.cpp l.563–564, WarlockTriggers.cpp l.174 {"imp", 688, 416}; Warcraft Tavern's Destruction guide: "Destruction Warlocks already
+  // run around with their Machinegun Imp out"; read 17 Dec 2026, https://www.warcrafttavern.com/wotlk/guides/pve-destruction-warlock/). Firebolt
+  // 47964 autocasts, the guide's filler of the Imp; Blood Pact 47982 is off: its APPLY_AREA_AURA_RAID of SPELL_AURA_MOD_INCREASE_HEALTH_2 230 is
+  // not built (as Commanding Shout's, docs/GAPS.md); Fire Shield 47983 and Phase Shift 4511 are off (ours [I], as the Felhunter's choice
+  // [Fable, 10 Dec 2026]: a new pet's spells start ACT_DISABLED, Pet::addSpell PET l.1838–1842; Phase Shift would keep the Imp from attacking).
+  imp: { family: 23, levelStats: 416, autocastOff: [47982, 47983, 4511], summon: true },
 };
 
 /**
@@ -107,6 +114,9 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   "shaman:ranged": { spec: "elemental", premade: 0, self: [57960], held: [57960], imbues: { 16: 58790 } },
   "mage:ranged": { spec: "fire", premade: 1, self: [43046] },              // Molten Armor
   "warlock:ranged": { spec: "affliction", premade: 0, self: [47893], held: [47893], carry: { 6265: 3 }, pet: "felhunter" }, // Fel Armor; three Soul Shards
+  // The Destruction Warlock (17 Dec 2026): mod-playerbots' "destro pve" (PremadeSpecName.9.2, conf l.2146–2149); Fel Armor held as the
+  // Affliction warlock's; three Soul Shards (Shadowburn and Soul Fire each take one, Spell.dbc Reagent 6265); the Imp.
+  "warlock:ranged:destruction": { spec: "destruction", premade: 2, self: [47893], held: [47893], carry: { 6265: 3 }, pet: "imp" },
   "druid:tank": { spec: "feral-bear", premade: 1, self: [9634] },          // Dire Bear Form
   "druid:healer": { spec: "restoration", premade: 2, self: [33891] },      // Tree of Life
   "druid:melee": { spec: "feral-cat", premade: 3, self: [768] },           // Cat Form
@@ -291,6 +301,10 @@ export const CLASS_PASSIVES: Readonly<Record<string, readonly number[]>> = {
   // Stance Mastery 12678 (a trainer spell of SpellIconID 139, family 4; 17 Dec 2026): the rage a warrior keeps at a stance change
   // (HandleAuraModShapeshift SAE l.2216–2226 reads it from the spell map; stance.ts setStance).
   warrior: [12678],
+  // Chaos Bolt Passive 58284 (the Destruction Warlock, 17 Dec 2026): SkillLineAbility.dbc row 19982 gives it to the warlock (ClassMask 256)
+  // with skill line 593 (Destruction), AcquireMethod 2 (LEARNED_ON_SKILL_LEARN), so every warlock holds it. Its effect 1 after SIC
+  // l.4003–4012: MOD_ABILITY_IGNORE_TARGET_RESIST +100 % for Chaos Bolt (class mask [1] 0x20000), the partial resist undone (U l.2388–2401).
+  warlock: [58284],
 };
 
 /**
@@ -412,6 +426,17 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // The Affliction Warlock's full kit (17 Dec 2026, the lists above), after the starter: Drain Life 47857, Immolate 47811, Incinerate 47838,
   // Searing Pain 47815, Soul Fire 47825, Rain of Fire 47820, Hellfire 47823; the Felhunter's Devour Magic 48011 is a pet button (actionBar.ts).
   "warlock:ranged": [47809, 47813, 47864, 47843, 57946, 59164, 47855, 47836, 47865, 11719, 50511, 47891, 29858, 47893, 47878, 47875, 47884, 47883, 48018, 48020, 47857, 47811, 47838, 47815, 47825, 47820, 47823, 47867, 61290, 6215],
+  // The Destruction Warlock's kit (17 Dec 2026). First the spells of Warcraft Tavern's "Destruction Warlock DPS Rotation & Cooldowns - WotLK
+  // Classic" (Zephan, read 17 Dec 2026, https://www.warcrafttavern.com/wotlk/guides/pve-destruction-warlock-rotation-cooldowns/; Wowhead's page
+  // by the same author renders by script): Immolate 47811, Conflagrate 17962, Chaos Bolt 59172, Incinerate 47838, Curse of the Elements 47865,
+  // Curse of Doom 47867, Life Tap 57946; Shadowburn 47827 (mod-playerbots' DestructionWarlockStrategy.cpp, below 20 %); Soul Fire 47825 and
+  // Shadowfury 47847 (premade-known: the talent and the trainer's spell); Corruption 47813 (the guide: on the move). Then every spell of the
+  // Affliction kit the "destro pve" premade knows (the class's shared spells: curses, drains, fire area spells, armours, stones, Soulshatter,
+  // Demonic Circle, Shadow Ward, Shadowflame, Seed of Corruption, Fear); Unstable Affliction and Haunt are Affliction talents it lacks. Left out
+  // as on the Affliction bar: Death Coil 47860, Banish 18647, Health Funnel 47856 (known by the premade); Summon Infernal is not known
+  // (docs/GAPS.md, the Destruction Warlock).
+  "warlock:ranged:destruction": [47811, 17962, 59172, 47838, 47865, 47867, 57946, 47827, 47825, 47847, 47813, 47815, 47809, 47864, 47836, 61290, 47820, 47823, 47857, 47855,
+    11719, 50511, 47891, 29858, 47893, 47878, 47875, 47884, 47883, 48018, 48020, 6215],
   // The Fire Mage's full bar (17 Dec 2026; Wowhead's "Fire Mage DPS Rotation, Cooldowns, and Abilities",
   // https://www.wowhead.com/wotlk/guide/classes/mage/fire/dps-rotation-cooldowns-abilities-pve, with mod-playerbots' FireMageStrategy and
   // GenericMageStrategy as the second source, .pb-build/modules/mod-playerbots/src/Ai/Class/Mage): beside Fireball 42833, Pyroblast 42891,
@@ -570,7 +595,7 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
  * and the Discipline Priest, a healer, whose bar and frames came with S7c2 (docs/superpowers/plans/2026-12-07-disc-priest-s7c2.md).
  * A kit alone does not put the human on the runner.
  */
-export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank"]);
+export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank", "warlock:ranged:destruction"]);
 
 /**
  * Spells the reference captures make others cast at a character (stage S2b, tools/parity-dk.ts npc): the level 83 NPC's
@@ -654,6 +679,13 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "warlock:ranged": {
     shadowBolt: 47809, corruption: 47813, curseOfAgony: 47864, unstableAffliction: 47843, lifeTap: 57946, haunt: 59164, drainSoul: 47855,
     lifeTapGlyph: 63321, shadowMastery: 17800, shadowTrance: 17941, felArmor: 47893,
+  },
+  // 17 Dec 2026, the Destruction Warlock's bot (server/rotations/destruction-warlock.json, Warcraft Tavern's Destruction rotation guide):
+  // its casts, the curses' debuffs, Earth and Moon 60433 (the raid's 13 % spell damage taken, which Curse of the Elements does not stack with,
+  // procs.ts), the Glyph of Life Tap's buff 63321 and the procs its bar shows: Backdraft 54277, Backlash 34936.
+  "warlock:ranged:destruction": {
+    immolate: 47811, conflagrate: 17962, chaosBolt: 59172, incinerate: 47838, curseOfTheElements: 47865, curseOfDoom: 47867, curseOfAgony: 47864,
+    lifeTap: 57946, shadowburn: 47827, corruption: 47813, lifeTapGlyph: 63321, earthAndMoon: 60433, felArmor: 47893, backdraft: 54277, backlash: 34936,
   },
   "mage:ranged": {
     fireball: 42833, pyroblast: 42891, scorch: 42859, fireBlast: 42873, livingBomb: 55360, evocation: 12051,

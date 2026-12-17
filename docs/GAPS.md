@@ -29,6 +29,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | MM Hunter (Ocnan) | done (S8a1, S8a2; full bar 17 Dec 2026: Freezing and Immolation Trap built; Explosive and Frost Trap 17 Dec 2026, cast by the trap object) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); traps in the kit 17 Dec 2026, not in the rotation | partial (bar on the dummy, 12 Dec 2026; S8c2 rest) |
 | Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026; full bar with Stealth and Vanish 17 Dec 2026; Instant and Deadly Poison IX and the axes 17 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Destruction Warlock (warlock:ranged:destruction) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Horn of Winter 17 Dec 2026; Rising Gods check: see Bot rotations) | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
 | Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026; full bar 17 Dec 2026, commit 2ca94c5) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
@@ -582,6 +583,37 @@ Missing:
     Unending Breath 5697, Eye of Kilrogg 126, Sense Demons 5500, Drain Mana 5138, Create Firestone 60220, Create Spellstone 47888, the
     mounts** — no training use in an ICC fight (the Felhunter is summoned at the pull; its re-summon after a death is missing, above).
   - **Dark Pact, Shadowfury, Curse of Exhaustion** — not the premade's talents.
+
+## Destruction Warlock (17 Dec 2026)
+
+The second warlock spec, `warlock:ranged:destruction` (mod-playerbots' premade 9.2 "destro pve"), with the Imp; tests/engine-spec-destruction.test.ts.
+Built for it: Conflagrate (SE l.398–441, its DoT's base points from the launch, the Glyph of Conflagrate kept), Incinerate's Immolate bonus
+(SE l.388–397), Fire and Brimstone (U l.8491–8501), AURA_STATE_CONFLAGRATE per caster (U l.7463–7487), Chaos Bolt Passive 58284 (SIC
+l.4003–4012: the partial resist undone, U l.2388–2401, and the attacker's absorb ignore, U l.2416–2467, now built for every attacker), Soul Leech
+with Improved Soul Leech, Fel Synergy, spell_warl_shadowburn, Empowered Imp's chance from the owner's spell mods (SA l.2425–2427: a pet's
+SPELLMOD_CHANCE_OF_SUCCESS is its owner's), the Imp (pet_levelstats 416, Guardian multiplicators 8.4 and 4.95, attack power str − 10, no melee,
+the chase at Firebolt's range: PAI l.91–144, l.663–674).
+
+- **Gear** — the Affliction warlock's (Dark Coven's Regalia, Abracadaver, the same jewellery): Wowhead's Destruction Phase 4 BiS page renders by
+  script and Icy Veins refused (17 Dec 2026); mod-playerbots' playerbots_bis_gear gives both specs the same items (Gear.ts). Not checked
+  against a readable Destruction BiS list.
+- **Hit** — 236 hit rating, 9.0 % spell hit; no hit talent for the Destruction spells (Suppression's +3 % reaches its class mask only:
+  Corruption, the curses, Drain Life and Drain Soul; Spell.dbc 18176). Against a level 83 boss (17 % cap) Immolate, Conflagrate, Chaos Bolt,
+  Incinerate, Shadowburn and Soul Fire are 8.0 points short (about 210 rating), the curses and Corruption 5.0; a raid's Misery or Improved
+  Faerie Fire (+3 %) is not in the dummy lab. No item swapped (no source).
+- **Blood Pact 47982** — not built: its APPLY_AREA_AURA_RAID of SPELL_AURA_MOD_INCREASE_HEALTH_2 230 (as Commanding Shout's); off the Imp's
+  autocast. Fire Shield 47983 and Phase Shift 4511 are off its autocast too [I].
+- **The Firestone** — mod-playerbots' "firestone" strategy for the Destruction tab (AiFactory.cpp l.563–564); Create Firestone 60220 and the
+  weapon's fire stone imbue are not built: the Destruction warlock's weapon has no imbue.
+- **A Soul Shard from a kill under Shadowburn** (CHANNEL_DEATH_ITEM's default, AuraEffect::HandleChannelDeathItem) — not built, as Drain
+  Soul's; spell_warl_shadowburn only prevents it otherwise.
+- **Not in the premade, so not built:** Improved Shadow Bolt's debuff, Molten Core, Decimation (Soul Fire is plain), Summon Infernal.
+- **Generic procs not checked by their own test:** Backdraft (cast time and GCD −30 %, its GCD mod only with its cast time mod applied,
+  P l.10081–10086), Backlash, Pyroclasm, Aftermath's daze, Improved Immolate's ABILITY_PERIODIC_CRIT on Conflagrate's DoT.
+- **The Imp's re-summon after its death** — missing, as the Felhunter's (the pet is summoned at the pull).
+- **Death Coil 47860, Banish 18647, Health Funnel 47856** — off the bar as on the Affliction bar (above).
+- **Parity** — missing (no reference run of this spec). **Bot** — not checked against Rising Gods logs. **Human** — plays from the bar in
+  the tests; the start page has no spec choice yet.
 
 ## Frost Death Knight (Kalexand)
 

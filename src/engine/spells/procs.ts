@@ -18,7 +18,7 @@ import { emit, inWorld } from "../world.ts";
 import { unitRng } from "../rng.ts";
 import { removeAuraEntry } from "../combat.ts";
 import { ATTR, AURA_EFFECTS, dataGeneration, DMG_CLASS, EFFECT, enchantProcOf, hasAttr, moduleSpellInfo, procConditionsOf, procOf, recordHasAttr, recordOf, scriptNamesOf, spellInfo, WEAPON_EFFECTS, type EffectData, type EnchantProcEntry, type ProcCondition, type ProcEntry, type SpellInfo, type SpellRecord } from "./data.ts";
-import { applyModF, AURA, auraKey, auraModsOf, heldAmount, isAffected, OP, passiveKey, spellMod, type CastContext } from "./mods.ts";
+import { applyModF, AURA, auraKey, auraModsOf, heldAmount, isAffected, OP, passiveKey, spellMod, spellModsOfOp, type CastContext } from "./mods.ts";
 import { isEnemyOf, mostHpMissingInRaid } from "./friendly.ts";
 import { rollChance } from "./rolls.ts";
 import { auraScripts, castHooks, inScript, outsideScripts, provisionHooks, requireScript, type AuraScript, type HitOpts, type ProcCall } from "./hooks.ts";
@@ -490,8 +490,9 @@ export function ppmOfSpeed(caster: Unit, record: SpellRecord, speed: number, rat
 function procChance(c: Candidate, ev: ProcEvent): number {
   let chance = f(c.entry.chance);
   if ((ev.damage !== null || ev.heal !== undefined) && c.entry.ppm) chance = ppmChance(c.caster, c.spell, ev.spell, ev.typeMask & P.DONE_OFFHAND_ATTACK ? 1 : 0);
-  // Player::ApplySpellMod(GetId(), SPELLMOD_CHANCE_OF_SUCCESS) of the caster (l.2425–2427).
-  if (!recordHasAttr(c.record, IGNORE_CASTER_MODIFIERS)) chance = spellMod(c.record, OP.CHANCE_OF_SUCCESS, chance, auraModsOf(c.caster), f);
+  // Player::ApplySpellMod(GetId(), SPELLMOD_CHANCE_OF_SUCCESS) of the caster's GetSpellModOwner (l.2425–2427): a pet's owner player (the
+  // Destruction Warlock, 17 Dec 2026: Empowered Imp 47223's +100 on the Imp's 54278, whose chance is 0).
+  if (!recordHasAttr(c.record, IGNORE_CASTER_MODIFIERS)) chance = spellMod(c.record, OP.CHANCE_OF_SUCCESS, chance, spellModsOfOp(c.caster, OP.CHANCE_OF_SUCCESS), f);
   if ((c.entry.attributes & ATTR_P.REDUCE_PROC_60) && ev.actor.level > 60) chance = Math.max(0, f(f(1 - f(f(ev.actor.level - 60) / 30)) * chance));
   return chance;
 }
@@ -1091,6 +1092,19 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   47476, 49039, 48266, 48265, 33891, 24867, 24864, 17099, 17057, 2893, 3137, 48575, 8983, // The Death Knight and druid kits (17 Dec 2026, above).
   47843, 31117, 57946, 31818, // Unstable Affliction and its backlash; Life Tap and its mana gain on self.
   70840, // Devious Minds: damage bonus on self (warlock T10 four-piece).
+  // The Destruction Warlock (17 Dec 2026; Spell.dbc read that day; spell_custom_attr: Conflagrate's only row, CU_NO_POSITIVE_TAKEN_BONUS
+  // 0x200000, db_world 2026_07_25_06.sql l.48, no CU_POSITIVE/NEGATIVE bit). Negative, at TARGET_UNIT_TARGET_ENEMY 6 (a non-positive target,
+  // SI l.3248–3249) or TARGET_UNIT_DEST_AREA_ENEMY 16: Conflagrate 17962 (SCHOOL_DAMAGE, PERIODIC_DAMAGE at 6), Chaos Bolt 59172 and the Imp's
+  // Firebolt 47964 (SCHOOL_DAMAGE alone, SI l.3091–3105), Shadowburn 47827 (TRIGGER_SPELL, SCHOOL_DAMAGE at 6) and its 29341 (CHANNEL_DEATH_ITEM
+  // 86 at 6; Attributes 0x08010000, no AURA_IS_DEBUFF), Shadowfury 47847 (SCHOOL_DAMAGE and MOD_STUN at 16), Aftermath's daze 18118
+  // (MOD_DECREASE_SPEED 33 at 6). Positive, all at TARGET_UNIT_CASTER 1 or TARGET_UNIT_MASTER 27: Backdraft 54277 (ADD_PCT_MODIFIER 108 of
+  // SPELLMOD_CASTING_TIME 10 and SPELLMOD_GLOBAL_COOLDOWN 21, −30: only SPELLMOD_COST counts, SI l.3210–3236), Backlash 34936 (the same of 10,
+  // −100), Pyroclasm 63244 (MOD_DAMAGE_PERCENT_DONE 79, +6: negative below 0 only, l.3121–3128), Empowered Imp 47283 (ADD_FLAT_MODIFIER 107
+  // of SPELLMOD_CRITICAL_CHANCE 7, +100, at 27).
+  17962, 59172, 47964, 47827, 29341, 47847, 18118, 54277, 34936, 63244, 47283,
+  // Fel Synergy's 54181 (HEAL 10 at TARGET_UNIT_PET 5), Soul Leech's 30294 (HEAL at 1) and Improved Soul Leech's mana 54300, 59117 (ENERGIZE_PCT
+  // 137 at 1) and 54607, 59118 (the same at 5): HEAL and ENERGIZE_PCT are always positive (SI l.3080–3086); no spell_custom_attr row.
+  54181, 30294, 54300, 59117, 54607, 59118,
   // The Shadowfiend (17 Dec 2026, guardians.ts; Spell.dbc read that day, no spell_custom_attr row for any): Shadowfiend 34433 (negative:
   // effect 0 SUMMON at TARGET_DEST_TARGET_ENEMY 53, a non-positive target, SI l.3276–3287; attributes 0x50000, no AURA_IS_DEBUFF);
   // Shadowcrawl 63619, the Shadowfiend's autocast (negative: effect 0 TRIGGER_SPELL at TARGET_UNIT_TARGET_ENEMY 6); its Warp 35779

@@ -326,7 +326,7 @@ const NO_MODS: readonly AuraEffectView[] = Object.freeze([]);
  * in their order, kept with the views (the engine-speed criterion, 13 Dec 2026: a sheet holds dozens of talent mods and each cast asks several
  * ops): spellMod passes over an effect of another op before it changes anything, so it gives the same.
  */
-function spellModsOfOp(unit: Unit, op: number): readonly AuraEffectView[] {
+export function spellModsOfOp(unit: Unit, op: number): readonly AuraEffectView[] {
   let owner = unit;
   // A totem's too (totems.ts; GetSpellModOwner U l.12636–12650: IsPet() || IsTotem() → the owner player).
   if (unit.kind === "pet" || unit.kind === "totem") {

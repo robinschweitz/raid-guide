@@ -9,7 +9,7 @@ import { next, type Rng } from "../rng.ts";
 import { charmTables } from "../hooks.ts";
 import { ATTR, creatureCombatOf, DIFFICULTY, DMG_CLASS, EFFECT, hasAttr, recordOf, type SpellInfo } from "./data.ts";
 import { avoidanceSheet } from "./avoidance.ts";
-import { applyModF, auraEffectsOf, auraEffectsOfType, auraSum, AURA, controlStateOf, heldSum, isAffected, OP, registerApplied, type CastContext } from "./mods.ts";
+import { applyModF, auraEffectsOf, auraEffectsOfType, auraProductF, auraSum, AURA, controlStateOf, heldSum, isAffected, OP, registerApplied, type CastContext } from "./mods.ts";
 import { registeredOwner } from "../petOwners.ts";
 import { hasInArc } from "./meleeTable.ts";
 import { isAffectingArea } from "./aoe.ts";
@@ -226,9 +226,23 @@ export function victimResistance(attacker: Unit, victim: Unit, school: number): 
  * player (`!(schoolMask & HOLY) || victim->IsCreature()`): no roll and no random draw; else rollResist with victimResistance. A creature or
  * pet victim keeps the runner's rule as it was (rollResist at 0, the physical bit at the melee and ranged sites only: Gaps).
  */
-export function rollSpellResist(rng: Rng, damage: number, attacker: Unit, victim: Unit, school: number): number {
+export function rollSpellResist(rng: Rng, damage: number, attacker: Unit, victim: Unit, school: number, spell?: SpellInfo): number {
   if (victim.kind === "player" && school & 0b11) return 0;
-  return rollResist(rng, damage, attacker.level, victim.level, victimResistance(attacker, victim, school));
+  const resisted = rollResist(rng, damage, attacker.level, victim.level, victimResistance(attacker, victim, school));
+  return resisted && spell ? ignoreTargetResist(attacker, resisted, school, spell) : resisted;
+}
+
+/**
+ * The attacker's MOD_ABILITY_IGNORE_TARGET_RESIST on a resisted part (U l.2388–2401; Chaos Bolt Passive 58284, the Destruction Warlock, 17 Dec
+ * 2026): mult = GetTotalAuraMultiplier of the effects whose misc meets the school mask and that affect the spell (IsAffectedOnSpell);
+ * damageResisted −= damageResisted × (mult − 1) in float, then uint32 (l.2414). A part below 0 (an amount above 100) is not built.
+ */
+function ignoreTargetResist(attacker: Unit, resisted: number, school: number, spell: SpellInfo): number {
+  const mult = auraProductF(attacker, AURA.MOD_ABILITY_IGNORE_TARGET_RESIST, (e) => (e.misc & school) !== 0 && isAffected(spell, e.family, e.classMask));
+  if (mult === 1) return resisted;
+  const left = Math.fround(resisted - Math.fround(resisted * Math.fround(mult - 1)));
+  if (left < 0) throw new Error(`spell ${spell.id}: MOD_ABILITY_IGNORE_TARGET_RESIST above 100 % (a resisted part below 0, U l.2401) is not built`);
+  return Math.trunc(left);
 }
 
 /**
@@ -240,7 +254,7 @@ export function rollSpellResist(rng: Rng, damage: number, attacker: Unit, victim
  *   player victim).
  * - Binary spells: they never get a partial resist (SPELL_ATTR0_CU_BINARY_SPELL, U l.2359). Every fire
  *   spell of the kit has a school-damage or periodic-damage effect, so none is binary (SpellMgr.cpp l.3440–3492).
- * - Absorbs, and MOD_ABILITY_IGNORE_TARGET_RESIST (U l.2391).
+ * - Absorbs; MOD_ABILITY_IGNORE_TARGET_RESIST (U l.2388–2401) is rollSpellResist's, for the spell it is given.
  */
 export function rollResist(rng: Rng, damage: number, casterLevel: number, victimLevel: number, resistance: number): number {
   const p = resistTable(casterLevel, victimLevel, resistance);
