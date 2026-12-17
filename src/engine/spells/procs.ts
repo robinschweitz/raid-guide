@@ -1310,12 +1310,26 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // SCHOOL_DAMAGE alone at the channel target 77 is not positive, l.3141–3160) and its missile 42845, Frostfire Bolt's Permafrost 68391
   // (attributes 0x190; its only effect, index 2, MOD_HEALING_PCT of 0 at 6: not below 0, but an enemy target).
   68391, 6346, 130, 475, 43010, 43012, 11129, 28682,
-  48123, 42914, 42921, 2139, 42917, 42842, 47610, 42846, 42845]);
+  48123, 42914, 42921, 2139, 42917, 42842, 47610, 42846, 42845,
+  // Killing Spree, Tricks of the Trade, Horn of Winter (17 Dec 2026; no spell_custom_attr row for any, read from acore_world the same day; no
+  // AURA_IS_DEBUFF, no MECHANIC_IMMUNE_SHIELD, no MOD_STEALTH). Killing Spree 51690: effect 1's TargetB TARGET_UNIT_DEST_AREA_ENEMY 16 is a
+  // negative target (_IsPositiveTarget SI l.3271–3291): negative. 61851 (FORCE_DESELECT, MECHANIC_IMMUNITY_MASK, MOD_DAMAGE_PERCENT_DONE +20, all at
+  // TARGET_UNIT_CASTER 1; none negative in the aura switch, SI l.3115–3246): positive. 57840 (TELEPORT_UNITS at 1 with TARGET_DEST_TARGET_BACK
+  // 65, neither in the negative list): positive (POSITIVE_AT_TARGET). 57841 and 57842 (NORMALIZED_WEAPON_DMG and TRIGGER_SPELL at
+  // TARGET_UNIT_TARGET_ENEMY 6): negative. Tricks of the Trade 57934 (REDIRECT_THREAT at TARGET_UNIT_TARGET_RAID 57, a DUMMY aura at 1), 57933
+  // (MOD_DAMAGE_PERCENT_DONE +15 at 57) and 59628 (DUMMY at 1): positive. Horn of Winter 57623 (MOD_STAT +155 at TARGET_UNIT_CASTER_AREA_RAID
+  // 56, effect 1's TargetA 0 after SpellInfoCorrections: _IsPositiveTarget(0, 56) falls to 56): positive (POSITIVE_AT_TARGET).
+  51690, 61851, 57840, 57841, 57842, 57934, 57933, 59628, 57623,
+  // The rogue T10 2P bonus's 70804 (ENERGIZE 15 energy at TARGET_UNIT_CASTER 1; attributes 0; no spell_custom_attr row): positive. Its aura
+  // 70805 procs from Tricks of the Trade's cast (spell_proc: family mask [0, 0x20000, 0], NO_DMG_HEAL, HIT).
+  70804]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).
  */
-const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52985, 41637, 988]);
+const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52985, 41637, 988,
+  // Killing Spree's teleport 57840 (TargetB TARGET_DEST_TARGET_BACK 65) and Horn of Winter 57623 (effect 1's TargetA 0), 17 Dec 2026 (above).
+  57840, 57623]);
 /**
  * The ally targets _IsPositiveTarget lets through (SI l.3274–3295 lists only enemy targets as negative), of the kits: TARGET_UNIT_CASTER 1,
  * TARGET_DEST_CASTER 18, TARGET_UNIT_TARGET_ALLY 21, TARGET_DEST_DYNOBJ_ALLY 29, TARGET_UNIT_DEST_AREA_ALLY 31, TARGET_UNIT_DEST_AREA_PARTY 34,

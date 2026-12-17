@@ -1,9 +1,8 @@
 import { auraScripts, spellScripts } from "../hooks.ts";
-import { castTriggered, removeObject } from "../cast.ts";
+import { castTriggered, nearTeleport, removeObject } from "../cast.ts";
 import { calcValue, damageDone } from "../damage.ts";
 import { recordOf, spellInfo } from "../data.ts";
 import { dist3 } from "../../geometry.ts";
-import { emit } from "../../world.ts";
 import { unitRng } from "../../rng.ts";
 import { auraEffectsOf } from "../mods.ts";
 import { SCRIPT_CASTS, SCRIPT_ITEMS } from "./casts.ts";
@@ -186,15 +185,6 @@ auraScripts.spell_warl_demonic_circle_teleport = {
     for (const a of holder.auras.filter((x) => hasMechanic(x.spell, MECHANIC_SNARE))) removeAuraEntry(world, holder, a, "default", at);
   } },
 };
-
-/** Player::NearTeleportTo (P l.1555 on) for the training: the new place at once, no movement, and the stream's teleport event. */
-function nearTeleport(world: World, unit: Unit, pos: { x: number; y: number }, z: number | undefined, facing: number): void {
-  unit.pos = { ...pos };
-  if (z !== undefined) unit.z = z; else delete unit.z;
-  unit.facing = facing;
-  unit.move = { kind: "none" };
-  emit(world, { e: "teleport", unit: unit.id, pos: { ...pos }, ...(z !== undefined ? { z } : {}), facing });
-}
 
 /** WARLOCK_ICON_ID_DEMONIC_PACT (WARL l.100). */
 const ICON_DEMONIC_PACT = 3220;

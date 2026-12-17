@@ -54,7 +54,7 @@ import type { Aura, Periodic, Unit, World } from "../types.ts";
 import { emit, inWorld, type System } from "../world.ts";
 import { removeAuraEntry } from "../combat.ts";
 import { ATTR, AURA_EFFECTS, carriedItem, hasAttr, isAbsentSpell, isNextMeleeSpell, moduleSpellInfo, petAurasOf, petDataOf, POWER, procOf, recordOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
-import { auraScripts, inScript, provisionHooks, requireScript, takenHooks } from "./hooks.ts";
+import { auraScripts, castProvisions, inScript, provisionHooks, requireScript, takenHooks } from "./hooks.ts";
 import { isImmuneToModelHeal, isImmuneToOutsideHit, isImmuneToPhysical } from "./immunity.ts";
 import { AURA, auraKey, auraProductF, auraSum, heldSum, type CastContext } from "./mods.ts";
 import { isMeleeSpec, KITS, RAID_CARRY, SPECS } from "../character/specs.ts";
@@ -766,6 +766,8 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     for (const { spell, by } of all) where(by, () => {
       const flags = procFlagsOf(spell);
       onCaster |= flags.done;
+      // A provision cast hits no unit (cast.ts launch: hooks.ts castProvisions), so its taken flags reach nobody.
+      if (castProvisions.has(spell.id)) return;
       if (targetKind(spell) === "caster") onCaster |= flags.taken; else onTarget |= flags.taken;
     });
     const spellInfos = all.map((x) => x.spell);
@@ -781,7 +783,8 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     // The candidates: the sheet's passive auras on the caster, and each cast spell's aura on its holder.
     const candidates: { id: number; passive: boolean; holder: "caster" | "target"; holderIsPlayer: boolean }[] = unit.sheet!.auras.map((id) => ({ id, passive: true, holder: "caster", holderIsPlayer: player }));
     for (const { spell } of all) {
-      if (!spell.effects.some((e) => AURA_EFFECTS.has(e.effect))) continue;
+      // A provision cast's aura is held by nobody: its buff is the raid's received set (raidBuffs.ts).
+      if (!spell.effects.some((e) => AURA_EFFECTS.has(e.effect)) || castProvisions.has(spell.id)) continue;
       const self = auraOnCaster(spell);
       // The target of a hostile aura is a creature in S1 (cast.ts checkCast throws for a player target).
       candidates.push({ id: spell.id, passive: false, holder: self ? "caster" : "target", holderIsPlayer: self && player });
