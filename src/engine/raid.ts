@@ -4,7 +4,7 @@
 
 import type { Role } from "./types.ts";
 import type { Playbook } from "./playbook.ts";
-import { specKey } from "./character/specs.ts";
+import { specKey, specKeyOf } from "./character/specs.ts";
 
 /** `spec`: its spec's name (character/specs.ts SpecDef.spec, keyed by specKey); absent, the pair's default. */
 export interface RaidMember { name: string; cls: string; role: Role; spec?: string }
@@ -68,31 +68,37 @@ export function raidOf(book: Playbook, needs: { tank: boolean } = { tank: true }
 }
 
 /**
- * The human's character in a class and role the raid does not hold [Fable, 11 Dec 2026, provisional, docs/GAPS.md]: the last member of that
- * role plays it. Name, role and place stay, so the slot's playbook steps still apply and the raid keeps its size; class and spec change (the
- * pair's spec, specs.ts SPECS). Null when the raid holds the pair already (the human takes that member) or no member has the role.
+ * The human's character in a class, role and spec the raid does not hold [Fable, 11 Dec 2026, provisional, docs/GAPS.md]: the last member of
+ * that role plays it. Name, role and place stay, so the slot's playbook steps still apply and the raid keeps its size; class and spec change
+ * (specs.ts SPECS by specKey). `spec`: the spec's name (SpecDef.spec); absent, the pair's default. A member of the same class and role in
+ * another spec does not hold it: the last such member plays it in the chosen spec (its class and slot kept), before any other member of
+ * the role. The member carries `spec` only for a spec other than the pair's default (RaidMember.spec). Null when the raid holds the spec
+ * already (the human takes that member) or no member has the role; an unknown spec is an error.
  */
-export function standInOf(raid: readonly RaidMember[], cls: string, role: Role): { index: number; member: RaidMember; replaced: RaidMember } | null {
-  if (raid.some((m) => m.cls === cls && m.role === role)) return null;
+export function standInOf(raid: readonly RaidMember[], cls: string, role: Role, spec?: string): { index: number; member: RaidMember; replaced: RaidMember } | null {
   if (!CLASS_ROLES[cls]?.includes(role)) throw new Error(`a ${cls} cannot play ${role}`);
-  const index = raid.map((m) => m.role).lastIndexOf(role);
+  const key = specKey(cls, role, spec);
+  if (raid.some((m) => m.cls === cls && m.role === role && specKey(m.cls, m.role, m.spec) === key)) return null;
+  const sameClass = raid.map((m) => m.cls === cls && m.role === role).lastIndexOf(true);
+  const index = sameClass >= 0 ? sameClass : raid.map((m) => m.role).lastIndexOf(role);
   if (index < 0) return null;
   const replaced = raid[index]!;
-  return { index, member: { name: replaced.name, cls, role }, replaced };
+  const named = key === specKey(cls, role) ? {} : { spec: spec! };
+  return { index, member: { name: replaced.name, cls, role, ...named }, replaced };
 }
 
 /**
- * The members a lab stand-in comes from (the start page's standInChoice): the default raid's members whose class and role the lab's raid lacks
- * (its labChoices); when none of them has the role, the lab's raid itself [Fable, 11 Dec 2026]: the Protection Warrior replaces the dummy's
- * last tank, Durgur, as in a fight. By role, never by class.
+ * The members a lab stand-in comes from (the start page's standInChoice): the default raid's members whose spec (class, role and spec,
+ * specs.ts specKey) the lab's raid lacks (its labChoices); when none of them has the role, the lab's raid itself [Fable, 11 Dec 2026]: the
+ * Protection Warrior replaces the dummy's last tank, Durgur, as in a fight. By role, never by class.
  */
 export function labStandInPool(labRaid: readonly RaidMember[], role: Role): readonly RaidMember[] {
-  const pool = DEFAULT_RAID.filter((m) => !labRaid.some((r) => r.cls === m.cls && r.role === m.role));
+  const pool = DEFAULT_RAID.filter((m) => !labRaid.some((r) => specKeyOf(r) === specKeyOf(m)));
   return pool.some((m) => m.role === role) ? pool : labRaid;
 }
 
 /** The raid with standInOf's member in its place; the raid itself when there is none. */
-export function withStandIn(raid: readonly RaidMember[], cls: string, role: Role): readonly RaidMember[] {
-  const s = standInOf(raid, cls, role);
+export function withStandIn(raid: readonly RaidMember[], cls: string, role: Role, spec?: string): readonly RaidMember[] {
+  const s = standInOf(raid, cls, role, spec);
   return s ? raid.map((m, i) => (i === s.index ? s.member : m)) : raid;
 }

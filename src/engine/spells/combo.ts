@@ -7,8 +7,10 @@
  * (S l.2761–2764) or the cast is triggered or from an item (TRIGGERED_IGNORE_COMBO_POINTS, S l.3651–3653), then the gain is added.
  * S = Spells/Spell.cpp, SE = Spells/SpellEffects.cpp, SI = Spells/SpellInfo.cpp, U = Entities/Unit/Unit.cpp under .pb-build/src/server/game/.
  *
+ * A warrior's dodged melee-based hit adds one on the target for REACTIVE_OVERPOWER's 5 s (U l.12506–12517; procs.ts attackerReactives,
+ * runner.ts's clear at its end), for Overpower (the Arms Warrior, 17 Dec 2026).
  * Not built: SPELL_AURA_RETAIN_COMBO_POINTS (Premeditation, U l.12945, S l.4430–4434), the combo points of a hunter pet's Wolverine
- * Bite and a warrior's Overpower (U l.12510–12523; not the rogue's), the clear at the combo target's death (Unit::setDeathState's
+ * Bite (U l.12519–12523), the clear at the combo target's death (Unit::setDeathState's
  * ClearComboPointHolders) and a missile finisher (Deadly Throw; launch throws).
  */
 import type { Unit, World } from "../types.ts";
@@ -48,10 +50,11 @@ export function addComboPointGain(ctx: CastContext, target: Unit, amount: number
 
 /**
  * The combo point part of Spell::_handle_finish_phase (S l.4421–4438), before its FINISH procs: a finishing move's clear unless its
- * explicit target was missed (S l.2761–2764: `explicitMissed`) or the cast is triggered (m_needComboPoints false, S l.3651–3653), then the gain.
+ * explicit target was missed (S l.2761–2764: `explicitMissed`) or the cast is triggered (m_needComboPoints false, S l.3651–3653) or a held
+ * ABILITY_IGNORE_AURASTATE lifted the need (`noComboPoints`, S l.5978–5990), then the gain.
  */
 export function comboFinish(world: World, caster: Unit, spell: SpellInfo, ctx: CastContext, explicitMissed: boolean): void {
-  if (needsComboPoints(spell) && !ctx.triggered && !explicitMissed) clearComboPoints(caster);
+  if (needsComboPoints(spell) && !ctx.triggered && !ctx.noComboPoints && !explicitMissed) clearComboPoints(caster);
   const gain = ctx.comboGain;
   if (gain && gain.gain) {
     const unit = world.units.find((u) => u.id === gain.target);

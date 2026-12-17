@@ -125,7 +125,10 @@ test("the ally targets leave the positivity of every spell checked before S3a as
     // The Holy Priest (17 Dec 2026, procs.ts's notes, tests/engine-spec-holy.test.ts): Circle of Healing 48089 (63/31), Guardian Spirit 47788,
     // Empowered Renew 63544, Inspiration 15359 and Protection of Ancient Kings 64413 (21); Spirit of Redemption's 27792 (MOD_ROOT at the
     // caster: negative, SI l.3171–3179).
-    48089, 47788, 63544, 15359, 64413, 27792]);
+    48089, 47788, 63544, 15359, 64413, 27792,
+    // The Destruction Warlock (17 Dec 2026; procs.ts's notes, tests/engine-spec-destruction.test.ts): Empowered Imp 47283 (at the master 27),
+    // Fel Synergy's heal 54181 and Improved Soul Leech's pet mana 54607, 59118 (at the pet 5).
+    47283, 54181, 54607, 59118]);
   for (const id of POSITIVITY_CHECKED) {
     if (s3a.has(id)) continue;
     const r = recordOf(id)!;

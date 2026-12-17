@@ -119,17 +119,27 @@ export const CREATE_ITEM = 24;
 
 /**
  * Spell::_cast's TakeReagents (S l.4069–4074, after TakePower, before the effects) and TakeCastItem (S l.4152 for a missile, l.4300 after
- * handle_immediate): the reagents, and the cast item when its charges are negative (expendable, used up at its last charge; an item of
- * positive charges keeps itself: not built, none carried has one).
+ * handle_immediate): the reagents, and the cast item's charges when its template has any (S l.5463–5488): the item's charges (the template's
+ * at creation, Item::Create) one nearer to 0, kept on the item only when its stack size is 1 (l.5479–5480, Unit.itemCharges); an expendable
+ * item (negative charges) is used up at 0 (l.5490–5500: one of it destroyed). The Fel Healthstone's −1 goes at its first use, the Mana
+ * Sapphire's −3 at its third (17 Dec 2026). An item of positive charges keeps itself at 0: not built, none carried has one. The charges are
+ * the first item's of its entry: two expendable items of one entry with charges above 1 are not built (an ItemLimitCategory keeps each carried
+ * one single).
  */
 export function takeItems(caster: Unit, spell: SpellInfo): void {
   if (caster.kind !== "player") return;
   for (const [entry, count] of spell.cast.reagents ?? []) destroyItems(caster, entry, count);
   const castItem = castItemOf(spell.id);
   if (castItem === null) return;
-  const charges = carriedItem(castItem).use!.charges;
+  const item = carriedItem(castItem), charges = item.use!.charges;
   if (charges > 0) throw new Error(`item ${castItem}: an item with positive charges (TakeCastItem S l.5463–5490) is not built`);
-  if (charges < 0) destroyItems(caster, castItem, 1);
+  if (charges === 0) return;
+  if (charges < -1 && itemCount(caster, castItem) > 1) throw new Error(`${caster.name}: two items ${castItem} of ${-charges} charges each (one charge count per entry) are not built`);
+  const left = (caster.itemCharges?.[castItem] ?? charges) + 1;
+  if (left === 0) {
+    destroyItems(caster, castItem, 1);
+    if (caster.itemCharges) delete caster.itemCharges[castItem];
+  } else if (item.stackable === 1) (caster.itemCharges ??= {})[castItem] = left;
 }
 
 /**
