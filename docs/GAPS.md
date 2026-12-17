@@ -1619,7 +1619,14 @@ Nothing below is tuned; the numbers are the tool's.
 
 ### HUD, client input and the editor
 
-- **The training HUD's player and raid frames show no received buffs** — not modelled — unitFrames.ts — NR S5b "Gaps".
+- **The training HUD's player and raid frames show no received buffs** — in progress (18 Dec 2026, unfinished WIP): the data side is built
+  (training/auraFrames.ts: visible auras by Aura::CanBeSentToClient SA l.1210–1213, helpful/harmful by our whole-spell reading of
+  _InitFlags, SecondsToTimeAbbrev with the |4 plural escape, DebuffTypeColor, the flash, own dispels, raid debuffs; gateway SpellRecords
+  dispel, implicitTargetsB, auraDescription; inputs.ts cancelAura from Lua CancelUnitBuff 0x804220 → 0x802f80; raidFrames.ts own HoTs after
+  a raid list; paladin:healer and shaman:healer raid lists). Not done: Hud.ts drawing (BuffFrame top right, target/boss aura layout 21/17 px,
+  raid debuff strip, tooltip with AuraDescription through world/SpellText.ts), main.ts lazy spell loading and the right-click wiring,
+  TemporaryEnchantFrame, focus frame (no focus in the engine). Cancel not built for received raid buffs, sheet self buffs other than stances,
+  spells without a cast record or unchecked positivity. tsc clean; not checked: golden, browser.
 - **The tactics editor's boss frames show only the module's auras, not the raid's debuffs** — not modelled — NR S5a4.
 - **Mouseover casting, the Alt self-cast modifier** — not modelled [Owner: later, with DBM] — clientInput.ts — RT S3c2;
   spec S3.

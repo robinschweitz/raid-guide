@@ -1603,7 +1603,7 @@ const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52
 // TARGET_DEST_CASTER_FRONT 47 (17 Dec 2026: the hunter's traps' SUMMON_OBJECT_SLOT effects; Pestilence's DUMMY there keeps its answer, its
 // effect 0 at 6 decides).
 // TARGET_DEST_CASTER_FRONT_LEFT 41, BACK_LEFT 42, BACK_RIGHT 43, FRONT_RIGHT 44 (the totems, 17 Dec 2026: their SUMMON effects).
-const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 5, 18, 20, 21, 22, 27, 29, 30, 31, 34, 37, 41, 42, 43, 44, 47, 56, 57, 63, 76, 87]);
+export const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 5, 18, 20, 21, 22, 27, 29, 30, 31, 34, 37, 41, 42, 43, 44, 47, 56, 57, 63, 76, 87]);
 
 /**
  * SpellInfo::IsPositive for a checked spell: positive when every effect's targets are ally targets (ALLY_TARGETS), or one of
