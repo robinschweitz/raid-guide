@@ -12,7 +12,7 @@ import { ATTR, AURA_EFFECTS, auraLinksOf, recordHasAttr, recordOf } from "../spe
 import { AURA, spellMod, type SpellModView } from "../spells/mods.ts";
 import { handlerApplied, totalModifier, totalMultiplier } from "../spells/stacking.ts";
 import { checkShapeshiftWith } from "../spells/shapeshift.ts";
-import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, SCRIPT_TRIGGERS, specOf } from "./specs.ts";
+import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, SCRIPT_TRIGGERS, specOf, STANCE_SPELLS } from "./specs.ts";
 
 /** Titan's Grip's damage reduction (EffectTitanGrip SE l.6226: CastSpell(unitTarget, 49152, true)). */
 const TITANS_GRIP_PENALTY = 49152;
@@ -90,6 +90,13 @@ export interface CharacterInput {
   held?: readonly { spell: number; mask: number; amounts: Readonly<Record<number, number>> }[];
   /** A runner's sheet (S7a2 Task 10): the spec's `held` self buffs are left out of `self`; enableCaster applies them as held auras. */
   runner?: true;
+  /**
+   * The stance self buff the character holds now in place of its spec's own (specs.ts SPECS.self, STANCE_SPELLS: a druid's shapeshift
+   * form, a Death Knight's presence), since a cast or a cancel in the fight changed it (stance.ts setStance; AuraEffect::HandleAuraModShapeshift
+   * SAE l.2009–2270, the presences' SPELL_SPECIFIC_PRESENCE exclusivity SI l.1405–1445); 0: none of that kind (a druid's caster form).
+   * Absent: the spec's own. The stance's own SCRIPT_TRIGGERS and its form's passives come with it, as the spec's own do.
+   */
+  stance?: number;
 }
 
 export const STAT_NAMES = ["strength", "agility", "stamina", "intellect", "spirit"] as const;
@@ -432,7 +439,10 @@ export function sheetOf(input: CharacterInput): Sheet {
   const without = new Set(input.without ?? []);
   const add = (id: number) => { if (!without.has(id) && !auras.includes(id)) auras.push(id); };
   for (const id of RACIALS[race] ?? []) add(id);
-  for (const id of def.self) {
+  // A stance changed in the fight (CharacterInput.stance) stands in for the spec's own stance self buffs (STANCE_SPELLS).
+  const self = input.stance === undefined ? def.self : [...def.self.filter((id) => !STANCE_SPELLS.has(id)), ...(input.stance ? [input.stance] : [])];
+  if (input.stance && !STANCE_SPELLS.has(input.stance)) throw new Error(`${cls}:${role}: stance ${input.stance} is not one of specs.ts STANCE_SPELLS`);
+  for (const id of self) {
     if (without.has(id) || (input.runner && def.held?.includes(id))) continue;
     add(id);
     for (const t of SCRIPT_TRIGGERS[id] ?? []) add(t);

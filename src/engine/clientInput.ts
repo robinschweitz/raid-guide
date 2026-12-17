@@ -111,7 +111,9 @@ import type { Unit, World } from "./types.ts";
 import { hasAttr, spellInfo, type SpellInfo } from "./spells/data.ts";
 import type { Intent } from "./spells/castable.ts";
 import { casterState } from "./spells/state.ts";
-import { serverAttack, serverAttackStop, serverCancelCast, serverCastRequest } from "./spells/spellQueue.ts";
+import { serverAttack, serverAttackStop, serverCancelAura, serverCancelCast, serverCastRequest } from "./spells/spellQueue.ts";
+import { formFlagsOf } from "./spells/data.ts";
+import { STANCE_SPELLS } from "./character/specs.ts";
 import { spellReach, targetMask } from "./spellRange.ts";
 import { clientMask, impliedTarget, isImpliedTargeting, pressTargetFits, rangeSpellOf, rangeTargetOf, rangeUnitOf } from "./clientTargets.ts";
 import { isValidAssistTarget } from "./spells/friendly.ts";
@@ -124,7 +126,7 @@ const ALLOW_CAST_WHILE_DEAD = { ex: 0, bit: 0x800000 };
 
 /** The client's local refusals that are built, by their SpellCastResult names (src/generated/protocol.ts). */
 export type ClientRefusal = "SPELL_FAILED_CASTER_DEAD" | "SPELL_FAILED_NOT_READY" | "SPELL_FAILED_OUT_OF_RANGE" | "SPELL_FAILED_TOO_CLOSE"
-  | "SPELL_FAILED_BAD_TARGETS" | "SPELL_FAILED_BAD_IMPLICIT_TARGETS";
+  | "SPELL_FAILED_BAD_TARGETS" | "SPELL_FAILED_BAD_IMPLICIT_TARGETS" | "SPELL_FAILED_NOT_SHAPESHIFT" | "SPELL_FAILED_ONLY_SHAPESHIFT";
 /**
  * A press's outcome: sent (and whether an attack swing followed), refused locally with the client's error, dropped without a word (the
  * pending next-swing spell; the spell waiting for a unit pressed again, which only ends targeting mode), or waiting for a unit
@@ -234,6 +236,69 @@ function onCooldown(unit: Unit, spell: SpellInfo, at: number): boolean {
   return spell.cast.gcdCategory !== 0 && (state.gcd[spell.cast.gcdCategory] ?? 0) > at;
 }
 
+/** SPELL_ATTR0_NOT_SHAPESHIFTED 0x10000 (Attributes), SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED 0x80000 (AttributesEx2) (SharedDefines.h). */
+const NOT_SHAPESHIFTED = 0x10000, ALLOW_WHILE_NOT_SHAPESHIFTED = 0x80000;
+/** SpellShapeshiftForm flags1: SHAPESHIFT_FLAG_STANCE 0x1, SHAPESHIFT_FLAG_DONT_AUTO_UNSHIFT 0x100, SHAPESHIFT_FLAG_CAN_ONLY_CAST_SHAPESHIFT_SPELLS 0x400 (UnitDefines.h l.107–117). */
+const FLAG_STANCE = 0x1, DONT_AUTO_UNSHIFT = 0x100, CAN_ONLY_CAST_SHAPESHIFT_SPELLS = 0x400;
+/** CVar autoUnshift (string at 0xa02868, registered at 0x51da9f, its object at [0xbd0904], value +0x30). Only its default "1" (0x9e1464) is built. */
+const AUTO_UNSHIFT = true;
+
+/**
+ * The client's shapeshift check of a cast (0x72bac0): null when the spell may be cast in the player's form, else its SpellCastResult. Its form
+ * is UNIT_FIELD_BYTES_2's byte (+0x1d3), none while +0x9f4 is set (not reached here). StancesNot holding the form (0x7fe890): 0x44
+ * SPELL_FAILED_NOT_SHAPESHIFT; Stances holding it (0x7fe850): fine. In a form without SHAPESHIFT_FLAG_STANCE (0x721ca0): 0x44 for
+ * SPELL_ATTR0_NOT_SHAPESHIFTED or a form of SHAPESHIFT_FLAG_CAN_ONLY_CAST_SHAPESHIFT_SPELLS; out of one, SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED
+ * is fine. Then Stances set: 0x5e SPELL_FAILED_ONLY_SHAPESHIFT. Each 0x44 yields to a held SPELL_AURA 275 of the spell (0x7283a0(0x113)):
+ * none here.
+ */
+function clientShapeshift(unit: Unit, spell: SpellInfo): "SPELL_FAILED_NOT_SHAPESHIFT" | "SPELL_FAILED_ONLY_SHAPESHIFT" | null {
+  const form = unit.sheet?.form ?? 0;
+  const mask = form ? (1 << (form - 1)) >>> 0 : 0;
+  if (mask & (spell.stancesNot >>> 0)) return "SPELL_FAILED_NOT_SHAPESHIFT";
+  if (mask & (spell.stances >>> 0)) return null;
+  const flags = form ? formFlagsOf(form) : 0;
+  if (form && !(flags & FLAG_STANCE)) {
+    if (spell.attributes & NOT_SHAPESHIFTED) return "SPELL_FAILED_NOT_SHAPESHIFT";
+    if (flags & CAN_ONLY_CAST_SHAPESHIFT_SPELLS) return "SPELL_FAILED_NOT_SHAPESHIFT";
+  } else if ((spell.cast.attributesEx[1] ?? 0) & ALLOW_WHILE_NOT_SHAPESHIFTED) return null;
+  return spell.stances ? "SPELL_FAILED_ONLY_SHAPESHIFT" : null;
+}
+
+/**
+ * The autoUnshift predicate (0x71b130, its only reader of the CVar at 0x71b163): the active player, the CVar on, not mounted ([0xbd0900]),
+ * and the current form's flags without SHAPESHIFT_FLAG_DONT_AUTO_UNSHIFT (SpellShapeshiftForm flags1 & 0x100).
+ */
+function autoUnshifts(unit: Unit): boolean {
+  const form = unit.sheet?.form ?? 0;
+  return AUTO_UNSHIFT && form !== 0 && (formFlagsOf(form) & DONT_AUTO_UNSHIFT) === 0;
+}
+
+/**
+ * The cast send's shapeshift step (0x80ac90, Spell_C.cpp): the client check (0x72bac0) failing with ONLY_SHAPESHIFT, or with autoUnshift
+ * off, refuses the press (0x808200); failing otherwise, 0x726ce0 cancels the form first (for each aura of SPELL_AURA_MOD_SHAPESHIFT 0x24 whose
+ * misc is the current form, 0x802f80 sends CMSG_CANCEL_AURA: spellQueue.ts serverCancelAura) and the cast goes on. A form the server keeps on
+ * the sheet (specs.ts STANCE_SPELLS) is that aura.
+ */
+function unshiftRefusal(world: World, unit: Unit, spell: SpellInfo, at: number): ClientRefusal | null {
+  const failed = clientShapeshift(unit, spell);
+  if (!failed) return null;
+  if (failed === "SPELL_FAILED_ONLY_SHAPESHIFT" || !autoUnshifts(unit)) return failed;
+  const form = unit.sheet!.form;
+  for (const id of unit.sheet!.auras) if (STANCE_SPELLS.has(id) && spellInfo(id).effects.some((e) => e.aura === 36 && e.misc === form)) serverCancelAura(world, unit, id, at);
+  return null;
+}
+
+/**
+ * The press of a spell whose aura the player holds (0x80da80 → 0x802cb0, before every other step): a spell with an activeIconID (Spell.dbc
+ * field 134) and a positive aura of it on the player (its aura flags & 0x10). 0x802f80 then sends CMSG_CANCEL_AURA (spellQueue.ts
+ * serverCancelAura) and nothing else: the form's button takes a druid back to her caster form, a presence's is refused by the server
+ * (SPELL_ATTR0_NO_AURA_CANCEL). Built for the stances the sheet holds (specs.ts STANCE_SPELLS; their activeIconID 122, 2632, 2636, read from
+ * Spell.dbc 17 Dec 2026); another spell's toggle (Prowl's activeIconID 30) needs the field exported. CVar secureAbilityToggle (0xa015c8,
+ * default "1" at 0x9e1464, its object at [0xbd097c]) skips the cancel while 0x807d40 finds the spell in the list at 0xd3f5ac less than
+ * 1500 ms old; that list's lifetime is not traced: the guard is not built.
+ */
+const toggles = (unit: Unit, spell: number): boolean => STANCE_SPELLS.has(spell) && (unit.sheet?.auras ?? []).includes(spell);
+
 /**
  * A press of `intent.spell` at `at`, the bar's key (UseAction 0x5ac000 → 0x80da80 → 0x80cce0; S3c2 Task 1 (m)): the client's gate in
  * that order, then what it sends. `intent.target` is the press's unit; absent (or -1, the S2c2 page's "no selection"), the selection.
@@ -252,6 +317,10 @@ export function clientPress(world: World, unit: Unit, intent: PressIntent, at: n
   const state = casterState(unit);
   if (!state) throw new Error(`${unit.name} presses spell ${intent.spell} but is not a caster (enableCaster)`);
   const spell = spellInfo(intent.spell);
+  if (toggles(unit, spell.id)) {
+    serverCancelAura(world, unit, spell.id, at);
+    return { sent: true, attack: false };
+  }
   if (state.client.targeting === spell.id) {
     state.client.targeting = null;
     return { sent: false, dropped: "stopTargeting" };
@@ -269,6 +338,8 @@ export function clientPress(world: World, unit: Unit, intent: PressIntent, at: n
     state.client.targeting = spell.id;
     return { sent: false, targeting: true };
   }
+  const unshift = unshiftRefusal(world, unit, spell, at);
+  if (unshift) return { sent: false, refused: unshift };
   const target = choice.send ?? -1;
   serverCastRequest(world, unit, { ...intent, spell: spell.id, target }, at);
   const startsAttack = (hasAttr(spell, NEXT_SWING) || hasAttr(spell, INITIATE_COMBAT)) && !hasAttr(spell, INITIATE_COMBAT_POST_CAST);

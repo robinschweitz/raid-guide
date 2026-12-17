@@ -16,8 +16,8 @@ import { ClientFiles } from "../src/gateway/ClientFiles.ts";
 import { SpellRecords } from "../src/gateway/SpellRecords.ts";
 import { allSheetEntries, AMMO, ENHANCEMENTS } from "../src/training/Gear.ts";
 import { CLASS_RACES } from "../src/training/Looks.ts";
-import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, PET_KINDS, RACIALS, RAID_BUFFS, RAID_CARRY, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
-import { AURA_CASTS, DUMMY_CASTS, EFFECT_CASTS, SCHOOL_DMG_CASTS, DISPEL_CASTS, SCRIPT_CASTS, SCRIPT_ITEMS, SCRIPT_READS, SELF_RES, REINCARNATION, SCRIPT_RANK_CHAINS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
+import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, PET_KINDS, RACIALS, RAID_BUFFS, RAID_CARRY, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS, STANCE_SPELLS } from "../src/engine/character/specs.ts";
+import { AURA_CASTS, DUMMY_CASTS, EFFECT_CASTS, SCHOOL_DMG_CASTS, DISPEL_CASTS, SCRIPT_CASTS, SCRIPT_ITEMS, SCRIPT_READS, SELF_RES, REINCARNATION, SCRIPT_RANK_CHAINS, SHAPESHIFT_CASTS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
 import { CROWD_CONTROL_CASTS, MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES, REFERENCE_ENTRIES } from "../src/engine/bosses/entries.ts";
 import { BLESSING_TARGET, BUFF_AURAS, CAST_BUFF_MIN_MS, CHOICE_DEFAULTS, DAMAGE_AURAS, DAMAGE_EFFECTS, DEBUFF_AURAS, DEFERRED, ENEMY_TARGET, HAND_PROVIDERS, JUDGEMENT_DEBUFFS, PARTY_TARGETS, HEROISM, EXHAUSTION, SATED, FOCUS_MAGIC,
@@ -388,6 +388,8 @@ for (const id of Object.values(DUMMY_CASTS).flat()) castIds.add(id);
 for (const id of Object.values(SCHOOL_DMG_CASTS).flat()) castIds.add(id);
 // Devour Magic's heal 19658 (casts.ts DISPEL_CASTS, SE l.2822–2832).
 for (const id of Object.values(DISPEL_CASTS).flat()) castIds.add(id);
+// The spells HandleAuraModShapeshift casts at a form's apply (casts.ts SHAPESHIFT_CASTS: Furor's 17099 and 17057, SAE l.2115–2151).
+for (const id of Object.values(SHAPESHIFT_CASTS).flat()) castIds.add(id);
 // The self-resurrection spells a dummy aura gives at death (casts.ts SELF_RES: Soulstone Resurrection's 47882, P l.12980).
 for (const id of Object.values(SELF_RES)) castIds.add(id);
 // Reincarnation's 21169 (casts.ts REINCARNATION, P l.12998–13000).
@@ -1668,8 +1670,8 @@ const forms: Record<number, number> = {};
 const formAttackSpeeds: Record<number, number> = {};
 // The forms of the spec self buffs, and of the charm tables' spells (17 Dec 2026: the shamans' Ghost Wolf 2645, form 16, a held form whose
 // sheet reads flags1 through CheckShapeshift; character/held.ts), and the forms a kit spell's aura gives in the fight (Stealth 1784's
-// FORM_STEALTH 30, the Combat Rogue 17 Dec 2026; spells/stealth.ts heldForm).
-const formSpells = new Set([...Object.values(SPECS).flatMap((def) => def.self), ...Object.values(charmSpells).flatMap((row) => Object.values(row.slots)), ...Object.values(KITS).flat()]);
+// FORM_STEALTH 30, the Combat Rogue 17 Dec 2026; spells/stealth.ts heldForm), and the stances a runner casts in the fight (specs.ts STANCE_SPELLS).
+const formSpells = new Set([...Object.values(SPECS).flatMap((def) => def.self), ...Object.values(charmSpells).flatMap((row) => Object.values(row.slots)), ...Object.values(KITS).flat(), ...STANCE_SPELLS]);
 for (const id of formSpells) for (const e of spells[id]?.effects ?? [])
   if (e.aura === 36) {
     const r = shapeshiftForms.row(e.misc); if (r === undefined) throw new Error(`form ${e.misc} of ${id}: no SpellShapeshiftForm row`);

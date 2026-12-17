@@ -38,6 +38,7 @@ import { isPositiveSpell, itemProcsOfSpell, procCast, procFinish, procFlagsOf, p
 import { auraHooks, auraScripts, castHooks, castProvisions, checkScriptCast, inScript, outsideScripts, provisionHooks } from "./hooks.ts";
 import { diminishHit, drGroupOf, registerDiminished } from "./diminishing.ts";
 import { casterState, missilesOf, type CasterState, type Missile, type Queued } from "./state.ts";
+import { keptOf, modifyKept } from "./power.ts";
 import { addComboPointGain, comboFinish, comboPointsOf, needsComboPoints } from "./combo.ts";
 import { totalAttackPower } from "../character/sheet.ts";
 import { hasInArc } from "./meleeTable.ts";
@@ -59,7 +60,9 @@ import { isImmuneToDamage, isImmuneToEffect, isImmuneToPeriodicTick, isImmuneToS
 import { effectDispel } from "./dispel.ts";
 import { aoeDamageReduction, isTargetingArea, TREAT_AS_NPC_AOE } from "./aoe.ts";
 import { controlledByPlayer, petOf } from "../pet.ts";
-import { FORM_RECASTS } from "../character/specs.ts";
+import { FORM_RECASTS, STANCE_SPELLS } from "../character/specs.ts";
+/** A spell whose aura is the caster's sheet: a spec form cast back after a charm (FORM_RECASTS), a stance cast in the fight (STANCE_SPELLS, stance.ts). */
+const isSheetStance = (id: number): boolean => FORM_RECASTS.has(id) || STANCE_SPELLS.has(id);
 import { ownerAttacked } from "../petAI.ts";
 
 const f = Math.fround;
@@ -465,7 +468,7 @@ export function checkEffects(spell: SpellInfo): void {
     if (e.effect === EFFECT.APPLY_AURA && e.aura === PERIODIC_DUMMY && scriptNamesOf(spell.id).some((name) => auraScripts[name]?.effectPeriodic?.[e.i])) continue;
     // A spec form's aura (specs.ts FORM_RECASTS: Tree of Life 33891's MOD_SHAPESHIFT and MECHANIC_IMMUNITY) is the caster's sheet: its cast
     // puts the form a charm took back on the sheet (hitTarget, charmAi.ts restoreForm; charmed runners Task 4).
-    if (e.effect === EFFECT.APPLY_AURA && FORM_RECASTS.has(spell.id)) continue;
+    if (e.effect === EFFECT.APPLY_AURA && isSheetStance(spell.id)) continue;
     if (e.effect === EFFECT.DUMMY && (dummyHook(spell, e.i) || anyScript(spell, (s) => s.effectHit?.[e.i]) || DUMMY_NO_EFFECT.has(`${spell.id}:${e.i}`) || DUMMY_BUILT.has(`${spell.id}:${e.i}`))) continue;
     // SCRIPT_EFFECT with its OnEffectHitTarget hook: EffectScriptEffect's by-id and family cases (SE l.4024 on) have none of the kit's.
     if (e.effect === EFFECT.SCRIPT_EFFECT && (dummyHook(spell, e.i) || SCRIPT_NO_EFFECT.has(`${spell.id}:${e.i}`))) continue;
@@ -1856,7 +1859,9 @@ function takePower(world: World, caster: Unit, state: CasterState, spell: SpellI
   const hit = i < 0 || results[i] === "hit" || results[i] === "block";
   switch (spell.cast.powerType) {
     case POWER.MANA:
-      caster.power = (caster.power ?? 0) - cost;
+      // A druid's mana beside her form's power (CasterState.kept: ModifyPower(POWER_MANA), the field of its own, l.5560–5561).
+      if (state.powerType !== POWER.MANA) modifyKept(caster, POWER.MANA, -cost);
+      else caster.power = (caster.power ?? 0) - cost;
       if (cost > 0) state.lastSpend = at;
       return;
     case POWER.RUNE: takeRunePower(world, caster, state, spell, hit, at, ctx); return;
@@ -1871,6 +1876,8 @@ function takePower(world: World, caster: Unit, state: CasterState, spell: SpellI
       const left = hit ? cost : Math.trunc(applyModF(caster, spell, OP.SPELL_COST_REFUND_ON_FAIL, cost, ctx));
       if (!left) return;
       const taken = hit ? left : range(rng, 0, Math.trunc(left / 4));
+      // A druid's kept energy (CasterState.kept): ModifyPower of its field (l.5560–5563); the client shows the active power only.
+      if (spell.cast.powerType !== state.powerType && keptOf(state, spell.cast.powerType)) { modifyKept(caster, spell.cast.powerType, -taken); return; }
       // ModifyPower(PowerType, −taken) (l.5560–5563), with its SMSG_POWER_UPDATE (runes.ts modifyRunicPower).
       modifyRunicPower(world, caster, -taken, true, spell.cast.powerType);
       return;
@@ -2119,7 +2126,13 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
     // A spec form a charm took (specs.ts FORM_RECASTS; Unit::SetCharmedBy U l.14487–14488): its cast puts it back on the caster's sheet,
     // which holds the form (Fable's decision 4, 25 Nov 2026; charmed runners Task 4). Cast at anyone else, or with the form not taken, is
     // not built.
-    if (FORM_RECASTS.has(spell.id) && !sheetSelf) {
+    // A stance cast in the fight (specs.ts STANCE_SPELLS: a druid's form, a Death Knight's presence) becomes the caster's sheet's
+    // (stance.ts setStance, HandleAuraModShapeshift SAE l.2009–2270), the form a charm took included.
+    if (STANCE_SPELLS.has(spell.id) && !sheetSelf) {
+      if (holder !== auraCaster) throw new Error(`spell ${spell.id}: a stance cast at another unit (${holder.name}) is not built`);
+      if (!castHooks.setStance) throw new Error(`spell ${spell.id}: stance.ts is not loaded (castHooks.setStance)`);
+      castHooks.setStance(world, holder, spell.id, at);
+    } else if (FORM_RECASTS.has(spell.id) && !sheetSelf) {
       if (holder !== auraCaster) throw new Error(`spell ${spell.id}: a spec form cast at another unit (${holder.name}) is not built`);
       const restore = castHooks.restoreForm;
       if (!restore) throw new Error(`spell ${spell.id}: charmAi.ts is not loaded (castHooks.restoreForm)`);
@@ -2675,10 +2688,20 @@ export function tick(world: World, caster: Unit, holder: Unit, held: Aura, p: Pe
         return;
       }
       if (e.misc !== POWER.MANA) throw new Error(`aura ${held.spell}: PERIODIC_ENERGIZE of power ${e.misc} is not built`);
-      // Innervate has the attribute (AttributesEx7 0x10000): at a Death Knight it passes l.6848, and his maximum mana is 0 (l.6851–6852).
-      // The runner keeps one power per unit: a second pool with a maximum is not built.
+      // Innervate has the attribute (AttributesEx7 0x10000): at a Death Knight it passes l.6848, and his maximum mana is 0 (l.6851–6852);
+      // at a druid in a form her mana beside the form's power (CasterState.kept, spells/power.ts: GetMaxPower and ModifyPower of the mana
+      // field, l.6851–6872) gains it, as her active mana would.
       if (state.powerType !== POWER.MANA) {
-        if (holder.sheet?.maxMana) throw new Error(`aura ${held.spell}: ${holder.name}'s mana beside its power ${state.powerType} is not built`);
+        const kept = keptOf(state, POWER.MANA);
+        if (!kept) {
+          if (holder.sheet?.maxMana) throw new Error(`aura ${held.spell}: ${holder.name}'s mana beside its power ${state.powerType}, not kept, is not built`);
+          return;
+        }
+        if (!holder.alive) return;
+        if (held.until === Infinity && kept.value === holder.sheet!.maxMana) return;
+        const amount = Math.max(p.amount, 0);
+        emit(world, { e: "power", source: caster.id, unit: holder.id, spell: held.spell, amount });
+        forwardAssistThreat(world, caster, holder, f(modifyKept(holder, POWER.MANA, amount) * 0.5), spell);
         return;
       }
       const max = holder.maxPower ?? 0, before = holder.power ?? 0;
@@ -2782,7 +2805,8 @@ function hasActivePowerType(world: World, unit: Unit, power: number): boolean {
  */
 export function maxManaOf(world: World, unit: Unit): number {
   const state = casterState(unit);
-  if (state) return state.powerType === POWER.MANA ? unit.maxPower ?? 0 : 0;
+  // A druid's mana beside her form's power keeps its maximum (UNIT_FIELD_MAXPOWER1: CasterState.kept, spells/power.ts).
+  if (state) return state.powerType === POWER.MANA ? unit.maxPower ?? 0 : keptOf(state, POWER.MANA) ? unit.sheet!.maxMana : 0;
   const def = unitDef(world, unit);
   if (!def) throw new Error(`${unit.name}: the mana of a unit off the runner and outside the boss module is not built`);
   const mana = creatureCombatOf(def.entry, DIFFICULTY[world.difficulty]).mana;
@@ -3267,11 +3291,11 @@ export function checkCastable(spell: SpellInfo, triggered: boolean): void {
     if (isTriggerEffect(e) && !isAbsentSpell(e.trigger)) launchTriggerNeedsTarget(spell, e);
     // A spec form's aura comes back on the sheet, not as a held aura (FORM_RECASTS, hitTarget): Cat Form 768's empty periodic trigger is
     // the sheet's.
-    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.PERIODIC_TRIGGER_SPELL && !FORM_RECASTS.has(spell.id)) periodicTrigger(spell, e);
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.PERIODIC_TRIGGER_SPELL && !isSheetStance(spell.id)) periodicTrigger(spell, e);
     if (e.effect === EFFECT.PERSISTENT_AREA_AURA) checkAreaBuilt(spell, e);
     // The smallest and the largest roll (points + 0 … dieSides − 1).
   }
-  if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect)) && !FORM_RECASTS.has(spell.id)) checkAuraBuilt(spell);
+  if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect)) && !isSheetStance(spell.id)) checkAuraBuilt(spell);
   if (isCritCapable(spell)) checkCritBuilt(spell);
   if (spell.effects.some((e) => e.effect === EFFECT.APPLY_AURA)) auraOnCaster(spell);
   checkScript(spell);

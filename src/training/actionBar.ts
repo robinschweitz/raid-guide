@@ -13,7 +13,7 @@ import { spellScriptsOf } from "../engine/spells/scriptCalls.ts";
 import { spellsNamed } from "../engine/names.ts";
 import type { BossModule } from "../engine/boss.ts";
 import { hintSpells } from "./adviceWords.ts";
-import { KITS, RAID_CARRY } from "../engine/character/specs.ts";
+import { KITS, RAID_CARRY, STANCE_SPELLS } from "../engine/character/specs.ts";
 import { REINCARNATION, SELF_RES } from "../engine/spells/scripts/casts.ts";
 import { castItemOf, itemCount } from "../engine/spells/items.ts";
 import { petOf } from "../engine/pet.ts";
@@ -41,20 +41,22 @@ export const ATTACK_BUTTON = 6603;
 /**
  * The bars by KITS key (specs.ts).
  *
- * The Blood Death Knight's (S2c2, unchanged; the kit, KITS["deathknight:tank"]): the first row on keys, the second clicked.
+ * The Blood Death Knight's (S2c2; the kit, KITS["deathknight:tank"], and the presences): the first row on keys, the second clicked.
  * - The first row (ACTIONBUTTON1–12) holds the guide's spells (server/rotations/blood-dk.json, S2c1 Task 9) and, in Empower
  *   Rune Weapon's place, Dark Command (Fable, 24 Nov 2026): Rune Strike, Icy Touch, Plague Strike, Pestilence, Death Strike,
  *   Heart Strike, Rune Tap, Blood Boil, Death and Decay, Blood Tap, Dark Command, Mind Freeze.
  * - The second row, clicks only until the owner binds them: Empower Rune Weapon, Vampiric Blood, Icebound Fortitude, Blood Strike
  *   (an `off` entry of the rotation: the guides' blood-rune spender, which the owner may switch to) and Death Coil.
- * Frost Presence 48263 is the sheet's self buff, not a kit spell (runner.ts "Not in S2"). Its auras: the diseases Blood Plague 55078
+ * - After them (17 Dec 2026, the full bar): Strangulate, Lichborne and the three presences (stance.ts setStance; the held one lit).
+ * Frost Presence 48263 is the sheet's self buff, not a kit spell (runner.ts "Not in S2"); its button swaps back to it. Its auras: the diseases Blood Plague 55078
  * and Frost Fever 55095, Blade Barrier 64859. Rune Strike's window 56817 is not one: the client's Spell.dbc has no row for it (a
  * server-only spell, data.ts isServerOnlySpell), so the client never shows it as an aura; it shows only as Rune Strike's button
  * becoming usable (buttonState).
  *
  * The Restoration Druid's (S3c2; our layout after the rotation's priority [Owner]): the kit's twelve spells in the order of their
- * first entry in server/rotations/resto-druid.json (read 30 Nov 2026), all on the keyed row, no second row. Fixed data: a later
- * change of the rotation does not move the keys.
+ * first entry in server/rotations/resto-druid.json (read 30 Nov 2026), all on the keyed row. Fixed data: a later change of the
+ * rotation does not move the keys. The full bar's spells (17 Dec 2026) are clicked on the second row, Tree of Life first (its press
+ * takes her to caster form, a second press back into the tree).
  *
  * | Key | Spell | First entry |
  * | --- | --- | --- |
@@ -145,9 +147,9 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   // Maelstrom Weapon, Stormstrike's debuff, Flurry, Shamanistic Rage, Lightning Shield, Flame Shock.
   "shaman:melee": { spells: [ATTACK_BUTTON, ...KITS["shaman:melee"]!], auras: [53817, 17364, 16280, 30823, 49281, 49233, 32182, 57723], attack: true },
   // Moonkin Form, Eclipse (Solar, Lunar), Nature's Grace, Owlkin Frenzy, Barkskin, Innervate.
-  "druid:ranged": { spells: KITS["druid:ranged"]!, auras: [24858, 48517, 48518, 16886, 48391, 22812, 29166] },
-  "druid:tank": { spells: [ATTACK_BUTTON, ...KITS["druid:tank"]!], auras: [9634, 48564, 48568, 48560, 16857, 5229, 22842, 61336, 22812, 50334], attack: true },
-  "druid:melee": { spells: [ATTACK_BUTTON, ...KITS["druid:melee"]!], auras: [768, 52610, 50213, 50334, 16870, 48566, 48574, 49800], attack: true },
+  "druid:ranged": { spells: [...KITS["druid:ranged"]!, 24858], auras: [24858, 48517, 48518, 16886, 48391, 22812, 29166, 9634] },
+  "druid:tank": { spells: [ATTACK_BUTTON, ...KITS["druid:tank"]!, 9634], auras: [768, 9634, 48564, 48568, 48560, 16857, 5229, 22842, 61336, 22812, 50334], attack: true },
+  "druid:melee": { spells: [ATTACK_BUTTON, ...KITS["druid:melee"]!, 768], auras: [9634, 768, 52610, 50213, 50334, 16870, 48566, 48574, 49800], attack: true },
   "priest:ranged": { spells: KITS["priest:ranged"]!, auras: [15473, 15286, 47585, 586, 48066, 6788, 15258, 33405, 59000, 48168] },
   "paladin:healer": { spells: KITS["paladin:healer"]!, auras: [53563, 53601, 20166, 20216, 31842, 54149, 31834, 54428, 25771] },
   // Seal of Vengeance and its stacks, The Art of War, Avenging Wrath, Divine Plea, Forbearance, Sacred Shield, Righteous Vengeance.
@@ -158,8 +160,10 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   "shaman:ranged": { spells: KITS["shaman:ranged"]!, auras: [49233, 16246, 16166, 57960, 49281, 32182, 57723] }, // Flame Shock, Clearcasting, Elemental Mastery, the shields.
   "deathknight:melee": {
     // Horn of Winter 57623 (17 Dec 2026) the thirteenth button, clicked: its buff reaches the raid through the cast lists (raidBuffs.ts).
-    spells: [49909, 49921, 51425, 49930, 55268, 51411, 50842, 49938, 51271, 45529, 47568, 47528, 57623],
-    auras: [55095, 55078, 51124, 59052, 48266],
+    // The full bar's spells (17 Dec 2026, specs.ts KITS) clicked on the second row: Death Strike, Death Coil, Blood Boil, Dark Command,
+    // Icebound Fortitude, Strangulate, and the presences Frost and Unholy (stance.ts; Blood is the sheet's own, lit while held).
+    spells: [49909, 49921, 51425, 49930, 55268, 51411, 50842, 49938, 51271, 45529, 47568, 47528, 57623, 49924, 49895, 49941, 56222, 48792, 47476, 48266, 48263, 48265],
+    auras: [55095, 55078, 51124, 59052, 48266, 48263, 48265],
   },
   "hunter:hunter": {
     // 17 Dec 2026, the full bar (specs.ts KITS): + Wing Clip, Concussive Shot, Distracting Shot, Tranquilizing Shot, Mend Pet, Aspect of the
@@ -178,12 +182,16 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
     auras: [48108, 22959, 12654, 12536, 70753, 43046, 28682, 68391],
   },
   "deathknight:tank": {
-    spells: [56815, 49909, 49921, 50842, 49924, 55262, 48982, 49941, 49938, 45529, 56222, 47528, 47568, 55233, 48792, 49930, 49895],
-    auras: [55078, 55095, 64859],
+    // The full bar's spells (17 Dec 2026, specs.ts KITS) clicked after the S2c2 ones: Strangulate, Lichborne, and the presences (Frost is the
+    // sheet's own, lit while held; stance.ts).
+    spells: [56815, 49909, 49921, 50842, 49924, 55262, 48982, 49941, 49938, 45529, 56222, 47528, 47568, 55233, 48792, 49930, 49895, 47476, 49039, 48263, 48266, 48265],
+    auras: [55078, 55095, 64859, 49039, 48263, 48266, 48265],
   },
   "druid:healer": {
-    spells: [48378, 2782, 18562, 17116, 29166, 22812, 48441, 53251, 48443, 48451, 50464, 48447],
-    auras: [33891, 16870, 48504, 16886],
+    // The full bar's spells (17 Dec 2026, specs.ts KITS) clicked on the second row: Tree of Life (lit while held; its press takes her to her
+    // caster form, clientInput.ts), Dire Bear Form, Abolish Poison, Cyclone, Entangling Roots, Faerie Fire, Moonfire and Wrath.
+    spells: [48378, 2782, 18562, 17116, 29166, 22812, 48441, 53251, 48443, 48451, 50464, 48447, 33891, 9634, 2893, 33786, 53308, 770, 48463, 48461],
+    auras: [33891, 16870, 48504, 16886, 9634, 2893],
   },
   "paladin:tank": {
     spells: [61411, 53595, 48952, 53601, 54428, 48819, 48806, 53408, 48827, 48817, 48801, 62124, 48788, 31789, 498, 64205, 20271, 53407],
@@ -352,7 +360,9 @@ export function buttonStates(world: World, me: Unit, bar: ActionBar, at: number)
   return bar.spells.map((id) => {
     // Attack: lit while the player swings (IsCurrentAction of the auto attack), never dimmed.
     if (isAttack(id)) return { left: 0, total: 0, unusable: false, far: false, lit: casterState(me)?.melee.target != null };
-    if (!bar.pet?.includes(id)) return ownStates[own.indexOf(id)]!;
+    // A stance the sheet holds (specs.ts STANCE_SPELLS: the druid's form, the Death Knight's presence) is lit: its press cancels it (the
+    // client's toggle, 0x80da80 → 0x802cb0, clientInput.ts). Our HUD's sign of it; the default UI's checked state is not traced.
+    if (!bar.pet?.includes(id)) { const state = ownStates[own.indexOf(id)]!; return STANCE_SPELLS.has(id) && (me.sheet?.auras ?? []).includes(id) ? { ...state, lit: true } : state; }
     if (!pet || !pet.alive || !pet.ai.caster) return { left: 0, total: 0, unusable: true, far: false, lit: false };
     const target = me.target ?? null;
     const state = buttonState(casterView(world, pet, target, at, [id]), id);

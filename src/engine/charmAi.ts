@@ -3,15 +3,13 @@
 // Charmed runners Task 4: the forms; Task 10: the AI.
 
 import type { Unit, World } from "./types.ts";
-import type { CharacterInput } from "./character/sheet.ts";
 import { SPECS } from "./character/specs.ts";
-import { remadeSheet } from "./character/held.ts";
+import { swapSheet } from "./stance.ts";
 import { AURA_EFFECTS, POWER, recordOf } from "./spells/data.ts";
+import { setPowerType } from "./spells/power.ts";
 import { AURA } from "./spells/mods.ts";
 import { auraHooks, castHooks } from "./spells/hooks.ts";
 import { casterState } from "./spells/state.ts";
-import { maxHealthAfter } from "./spells/stamina.ts";
-import { rescaleOnSheet } from "./spells/swing.ts";
 import { bossOf } from "./bosses/index.ts";
 import { emit, inWorld } from "./world.ts";
 import { chase, follow, stopMoving } from "./movement.ts";
@@ -30,29 +28,12 @@ import { removeAuraEntry } from "./combat.ts";
 import type { CasterState } from "./spells/state.ts";
 import type { CharmSlot } from "./charm.ts";
 
-/** The spec's self buffs that are a shapeshift (an APPLY_AURA SPELL_AURA_MOD_SHAPESHIFT 36): Tree of Life 33891, Moonkin, Cat, Bear, the stances. */
-export const formBuffsOf = (unit: Unit): number[] =>
-  unit.role ? (SPECS[`${unit.cls}:${unit.role}`]?.self ?? []).filter((id) => (recordOf(id)?.effects ?? []).some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_SHAPESHIFT)) : [];
-
 /**
- * The unit's sheet made from `input`, swapped in as received.ts setReceived swaps one: the maximum health moved (maxHealthAfter), the
- * health cut to a lower maximum (SetMaxHealth U l.12103–12104), the swing timers rescaled (rescaleOnSheet), a mana caster's maximum mana
- * set and its mana cut to a lower one (SetMaxPower U l.12183–12184). The raid buffs map again (an owned area aura of the form, Tree of
- * Life's 34123, comes and goes with the sheet's auras: raidBuffs.ts offersTo).
+ * The spec's self buffs that are a shapeshift (an APPLY_AURA SPELL_AURA_MOD_SHAPESHIFT 36): Tree of Life 33891, Moonkin, Cat, Bear, the stances;
+ * and a druid's form taken in the fight (specs.ts STANCE_SPELLS, stance.ts setStance: the sheet's CharacterInput.stance).
  */
-function swapSheet(world: World, unit: Unit, input: CharacterInput, at: number): void {
-  const before = unit.sheet!;
-  const after = remadeSheet(unit.name, before, input);
-  if (after === before) return;
-  unit.maxHp = maxHealthAfter(unit, before, after);
-  if (unit.hp > unit.maxHp) unit.hp = unit.maxHp;
-  rescaleOnSheet(unit, () => { unit.sheet = after; }, at);
-  if (casterState(unit)?.powerType === POWER.MANA && unit.maxPower !== undefined) {
-    unit.maxPower = after.maxMana;
-    if ((unit.power ?? 0) > unit.maxPower) unit.power = unit.maxPower;
-  }
-  if (world.run?.buffs) world.run.buffs.dirty = true;
-}
+export const formBuffsOf = (unit: Unit): number[] =>
+  unit.role ? [...new Set([...(SPECS[`${unit.cls}:${unit.role}`]?.self ?? []), ...(unit.sheet?.input.stance ? [unit.sheet.input.stance] : [])])].filter((id) => (recordOf(id)?.effects ?? []).some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_SHAPESHIFT)) : [];
 
 /**
  * SetCharmedBy's RemoveAurasByType(SPELL_AURA_MOD_SHAPESHIFT) for a player charmed by a non-player (U l.14487–14488): the sheet remade
@@ -69,6 +50,10 @@ export function removeForms(world: World, unit: Unit, at: number): void {
   if (!forms.length) return;
   unit.ai.formsTaken = [...formsTaken(unit), ...forms];
   swapSheet(world, unit, { ...unit.sheet.input, without: [...(unit.sheet.input.without ?? []), ...forms] }, at);
+  // A druid out of every form: HandleAuraModShapeshift's removal sets her power type to mana (SAE l.2177–2180; spells/power.ts, her energy
+  // kept beside it).
+  const state = casterState(unit);
+  if (state && unit.cls === "druid") setPowerType(unit, state, POWER.MANA);
 }
 
 /** Whether a spell's aura holds a SPELL_AURA_MOD_SHAPESHIFT effect. */

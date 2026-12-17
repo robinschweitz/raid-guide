@@ -286,6 +286,12 @@ export const castHooks: {
    * A slot, since cast.ts sits below character/held.ts (held.ts → swing.ts → cast.ts).
    */
   restoreForm?: (world: World, unit: Unit, form: number, at: number) => void;
+  /**
+   * Filled by stance.ts: a stance spell (specs.ts STANCE_SPELLS: a druid's forms, a Death Knight's presences) cast in the fight, or 0 for her
+   * caster form (a cancelled form: HandleCancelAuraOpcode, spellQueue.ts handleCancelAura), becomes the caster's sheet's (setStance). A slot,
+   * since cast.ts sits below character/held.ts.
+   */
+  setStance?: (world: World, unit: Unit, spell: number, at: number) => void;
   /** Filled by selfRes.ts: the self-resurrection spell a dying player keeps (Player::setDeathState P l.1104–1112), read before the aura removals. */
   selfResAtDeath?: (unit: Unit, at: number) => number | undefined;
 } = {};

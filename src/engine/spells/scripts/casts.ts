@@ -358,6 +358,14 @@ export const SPECIFIC_MOD_CASTS: Readonly<Record<number, readonly number[]>> = {
 export const DUMMY_CASTS: Readonly<Record<number, readonly number[]>> = { 34026: [34027], 55198: [55166] };
 
 /**
+ * The spells AuraEffect::HandleAuraModShapeshift casts by id at a form's apply (SAE l.2115–2151), by the form (its MOD_SHAPESHIFT misc):
+ * Furor's energy 17099 entering cat (CastCustomSpell with min(the energy before, Furor's chance), l.2128–2134) and its rage 17057 entering
+ * bear or dire bear (urand(0, 99) < the chance, l.2135–2139). runner.ts checkKit adds them for a kit spell holding that form; the export
+ * gives them cast fields (stance.ts setStance casts them).
+ */
+export const SHAPESHIFT_CASTS: Readonly<Record<number, readonly number[]>> = { 1: [17099], 5: [17057], 8: [17057] };
+
+/**
  * The spells Spell::EffectSchoolDMG casts by id, by the damage spell: runner.ts checkKit adds them; the export gives them cast fields.
  * Shadow Bite 54053: Improved Felhunter's mana 54425 for the pet of an owner with the talent (SE l.445–458).
  */
