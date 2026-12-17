@@ -59,8 +59,8 @@ Since the rogue's, every member of the default raid is a runner (no model player
 
 - **Army of the Dead 42650, Raise Dead 46584, Death Pact 48743** (both DK specs) — not modelled — waiting for the shared temporary-summon
   module (SPELL_EFFECT_SUMMON with SummonProperties, timed despawn; another agent builds it with the shaman's totems, 17 Dec 2026), then
-  KITS `deathknight:tank` and `deathknight:melee` — spec S2 "Not in S2"; all classes goal 17 Dec 2026. Dancing Rune Weapon and Bone
-  Shield: the premade has neither talent.
+  KITS `deathknight:tank` and `deathknight:melee` — spec S2 "Not in S2"; all classes goal 17 Dec 2026. Dancing Rune Weapon 49028, Bone
+  Shield 49222, Hungering Cold 49203 and Anti-Magic Zone 51052: neither premade has the talent (characters.json specs), so none is on a bar.
 - **Chains of Ice 45524** (both DK specs) — not modelled: spell_dk_chains_of_ice's AfterCast Frost Fever on a hit or immune target and
   spell_dk_chains_of_ice_aura's periodic recovery of the snare (ChangeAmount of effect 0, DK l.418–463) — scripts/deathknight.ts — all
   classes goal 17 Dec 2026.
@@ -76,10 +76,7 @@ Since the rogue's, every member of the default raid is a runner (no model player
 - **Horn of Winter 57623 as a cast** — simplified (FIXED_SHARE on Valdris) — providers.ts FIXED_SHARE; moves in S12c1 with
   the one-source test — RT not-in-S2; spec S12 §S12c1; FNR "Fable's decision on Task 10".
 - **Death Grip 49576** — not modelled — kit and an add-pickup rule — RT not-in-S2 [Fable, 24 Nov 2026]; NR "S2c2 end".
-- **Presence switches; Frost Presence 48263 cast in the fight (its 61261, aura 137 of stamina)** — not modelled — scripts/
-  deathknight.ts spell_dk_presence, cast.ts checkEffects — RT not-in-S2; FNR S12a2 "Gaps" (137 of stamina refused).
-- **Mark of Blood 49005, Hysteria 49016, Lichborne 49039** — not modelled — kit; Hysteria as a playbook step — RT
-  not-in-S2; spec S5 §S5b ("later, as playbook steps").
+- **Hysteria as a playbook step** (the bot's) — not modelled (Hysteria itself above) — spec S5 §S5b ("later, as playbook steps").
 - **Death Coil's heal at a friendly undead; Sigil of the Vengeful Heart** — not modelled — scripts/deathknight.ts — NR S2c1
   "Open points".
 - **Talents and glyphs outside the premade** (Butchery, Scent of Blood, Bloody Vengeance, Reaping, Glyphs of Icebound
