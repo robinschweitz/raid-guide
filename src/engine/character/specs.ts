@@ -90,6 +90,11 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   // gems-enchants-consumables/): "You should be using Instant Poison IX on your main hand, and Deadly Poison IX on your off-hand weapon".
   // Wowhead's Combat guide could not be read from here (rendered by script). The items' use spells (item_template 43231, 43233 spellid_1).
   "rogue:melee": { spec: "combat", premade: 1, self: [], imbues: { 16: 57968, 17: 57973 } },
+  // The Subtlety Rogue (17 Dec 2026): mod-playerbots' "subtlety pve" premade (playerbots.conf.dist PremadeSpecName.4.2, its link and glyphs
+  // l.1971–1974). Instant Poison IX on the main hand, Deadly Poison IX on the off hand, as the Combat Rogue's: Wowhead's "Subtlety Rogue DPS
+  // Talent Builds and Glyphs" (WotLK Classic, updated 2023/09/22, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/rogue/subtlety/
+  // dps-talent-builds-glyphs-pve): "[the main hand] with [spell=57968] … The offhand … have [spell=57973] on it".
+  "rogue:melee:subtlety": { spec: "subtlety", premade: 2, self: [], imbues: { 16: 57968, 17: 57973 } },
   "priest:healer": { spec: "discipline", premade: 0, self: [48168], held: [48168] }, // Inner Fire, held on a runner (S7a2 Task 10)
   // Inner Fire held on a runner as the Discipline Priest's (its charges; 13 Dec 2026: a passive Inner Fire threw at the boss's first hit), Shadowform.
   "priest:ranged": { spec: "shadow", premade: 2, self: [48168, 15473], held: [48168] },
@@ -378,6 +383,19 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // (TargetCreatureType 71: the dummy is mechanical, the cultists are immune to MECHANIC_SAPPED, and every trained target is in combat once
   // the fight is on, SPELL_ATTR1_ONLY_PEACEFUL_TARGETS: it lands only before a pull on a humanoid). Not built or left out (docs/GAPS.md): Dismantle 51722 (the disarm auras 67, 254, 278 on a creature), Deadly Throw (a thrown weapon; the premade carries a crossbow), Envenom, Distract.
   "rogue:melee": [48638, 48668, 6774, 48672, 8647, 1766, 13750, 13877, 48659, 26669, 31224, 11305, 8643, 1776, 2094, 26889, 1784, 1833, 48691, 48676, 48657, 5938, 51723, 51690, 57934, 51724],
+  // The Subtlety Rogue (17 Dec 2026): Wowhead's "Subtlety Rogue DPS Rotation, Cooldowns, and Abilities" (WotLK Classic, Simonize, updated
+  // 2022/08/09, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/rogue/subtlety/dps-rotation-cooldowns-abilities-pve; its text is
+  // the page's embedded guide markup) and mod-playerbots' rogue actions (.pb-build/modules/mod-playerbots/src/Ai/Class/Rogue), only the
+  // premade's spells (characters.json specs known and talents). The keyed row, the guide's rotation and cooldowns: Hemorrhage 48660 ("a very
+  // cheap combo point builder"), Eviscerate 48668, Slice and Dice 6774, Rupture 48672, Expose Armor 8647 (its "highest priority debuff"), Shadow
+  // Dance 51713, Ambush 48691 and Garrote 48676 (in the dance), Shadowstep 36554, Premeditation 14183, Preparation 14185, Vanish 26889 ("into
+  // Master of Subtlety"); then Stealth 1784, Tricks of the Trade 57934, Kick 1766, and the class's shared spells of the Combat Rogue's bar:
+  // Backstab 48657, Sinister Strike 48638, Fan of Knives 51723 (the guide's AoE at six enemies), Feint 48659, Evasion 26669, Cloak of Shadows
+  // 31224, Sprint 11305, Kidney Shot 8643, Cheap Shot 1833, Gouge 1776, Blind 2094, Shiv 5938, Sap 51724. Not the premade's talents: Ghostly
+  // Strike (the guide's), Adrenaline Rush, Blade Flurry, Killing Spree, Cold Blood. Left out (docs/GAPS.md): Dismantle, Deadly Throw, Envenom,
+  // Distract, as the Combat Rogue's.
+  "rogue:melee:subtlety": [48660, 48668, 6774, 48672, 8647, 51713, 48691, 48676, 36554, 14183, 14185, 26889, 1784, 57934, 1766, 48657, 48638, 51723,
+    48659, 26669, 31224, 11305, 8643, 1833, 1776, 2094, 5938, 51724],
   // The Protection Warrior, a manual starter (11 Dec 2026, in Defensive Stance, SPECS self 71): Shield Slam 47488, Revenge 57823, Devastate
   // 47498, Thunder Clap 47502, Shockwave 46968, Concussion Blow 12809, Heroic Strike 47450, Cleave 47520, Shield Block 2565, Taunt 355,
   // Shield Wall 871, Last Stand 12975, Demoralizing Shout 47437, Shield Bash 72, Spell Reflection 23920, Bloodrage 2687, and his provisions'
@@ -570,7 +588,8 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
  * and the Discipline Priest, a healer, whose bar and frames came with S7c2 (docs/superpowers/plans/2026-12-07-disc-priest-s7c2.md).
  * A kit alone does not put the human on the runner.
  */
-export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank"]);
+export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank",
+  "rogue:melee:subtlety"]);
 
 /**
  * Spells the reference captures make others cast at a character (stage S2b, tools/parity-dk.ts npc): the level 83 NPC's
@@ -607,7 +626,8 @@ export const DRUID_S3A_DATA: readonly number[] = [48441, 48443, 48451, 53251, 50
  */
 // deathknight:melee from S12a1 Task 7 (the lab's white swings for Killing Machine), not S12c1: it changes no fight, as paladin:tank in
 // S6a (only enabled bots swing, bots.ts).
-export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "paladin:tank", "deathknight:melee", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "shaman:melee", "druid:melee", "druid:tank"]);
+export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "paladin:tank", "deathknight:melee", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "shaman:melee", "druid:melee", "druid:tank",
+  "rogue:melee:subtlety"]);
 /** Whether `cls:role` is in MELEE_SPECS, by class and role without building the key (the bots' and the swing's per-step question). */
 const MELEE_ROLES = new Map<string, Set<string>>();
 for (const spec of MELEE_SPECS) { const [cls, role] = spec.split(":") as [string, string]; MELEE_ROLES.set(cls, (MELEE_ROLES.get(cls) ?? new Set()).add(role)); }
@@ -708,6 +728,12 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "rogue:melee": {
     sinisterStrike: 48638, eviscerate: 48668, sliceAndDice: 6774, rupture: 48672, exposeArmor: 8647, adrenalineRush: 13750,
     bladeFlurry: 13877, sunderArmorDebuff: 58567, killingSpree: 51690, tricksOfTheTrade: 57934,
+  },
+  // 17 Dec 2026, the Subtlety Rogue's bot (server/rotations/subtlety-rogue.json, Wowhead's guide): its casts, Shadow Dance as its buff and
+  // cooldown, Sunder Armor's debuff 58567 (Expose Armor does not stack with it).
+  "rogue:melee:subtlety": {
+    hemorrhage: 48660, eviscerate: 48668, sliceAndDice: 6774, rupture: 48672, exposeArmor: 8647, sunderArmorDebuff: 58567, shadowDance: 51713,
+    ambush: 48691, garrote: 48676, shadowstep: 36554, vanish: 26889, tricksOfTheTrade: 57934,
   },
   // 17 Dec 2026, the Feral cat's bot (server/rotations/feral-cat.json): its casts, Clearcasting 16870 and the Mangle debuffs (a bear's
   // 48564, an Arms Warrior's Trauma 46857).

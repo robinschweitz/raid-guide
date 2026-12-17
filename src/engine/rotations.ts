@@ -22,10 +22,12 @@ import combatRogue from "#rotations/combat-rogue.json" with { type: "json" };
 import feralCat from "#rotations/feral-cat.json" with { type: "json" };
 import feralBear from "#rotations/feral-bear.json" with { type: "json" };
 import restoShaman from "#rotations/resto-shaman.json" with { type: "json" };
+import subtletyRogue from "#rotations/subtlety-rogue.json" with { type: "json" };
 import { loadRotation, type ResolvedRotation } from "./rotation.ts";
 
 /** The rotation files as written (server/rotations/<file>.json), by file name. */
-export const ROTATION_SOURCES: Readonly<Record<string, unknown>> = { "fire-mage": fireMage, "blood-dk": bloodDk, "resto-druid": restoDruid, "prot-paladin": protPaladin, "disc-priest": discPriest, "affliction-warlock": afflictionWarlock, "marksmanship-hunter": marksmanshipHunter, "frost-dk": frostDk, "balance-druid": balanceDruid, "shadow-priest": shadowPriest, "elemental-shaman": elementalShaman, "enhancement-shaman": enhancementShaman, "ret-paladin": retPaladin, "holy-paladin": holyPaladin, "fury-warrior": furyWarrior, "prot-warrior": protWarrior, "combat-rogue": combatRogue, "feral-cat": feralCat, "feral-bear": feralBear, "resto-shaman": restoShaman };
+export const ROTATION_SOURCES: Readonly<Record<string, unknown>> = { "fire-mage": fireMage, "blood-dk": bloodDk, "resto-druid": restoDruid, "prot-paladin": protPaladin, "disc-priest": discPriest, "affliction-warlock": afflictionWarlock, "marksmanship-hunter": marksmanshipHunter, "frost-dk": frostDk, "balance-druid": balanceDruid, "shadow-priest": shadowPriest, "elemental-shaman": elementalShaman, "enhancement-shaman": enhancementShaman, "ret-paladin": retPaladin, "holy-paladin": holyPaladin, "fury-warrior": furyWarrior, "prot-warrior": protWarrior, "combat-rogue": combatRogue, "feral-cat": feralCat, "feral-bear": feralBear, "resto-shaman": restoShaman,
+  "subtlety-rogue": subtletyRogue };
 
 const loaded = Object.entries(ROTATION_SOURCES).map(([file, raw]) => ({ file, rotation: loadRotation(raw) }));
 

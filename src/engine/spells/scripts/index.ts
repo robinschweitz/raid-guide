@@ -15,6 +15,7 @@ import "./generic.ts";
 import "./items.ts";
 import "./paladin.ts";
 import "./rogue.ts";
+import "./rogueSubtlety.ts";
 import "./priest.ts";
 import "./hunter.ts";
 import "./hunterPet.ts";

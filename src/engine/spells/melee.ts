@@ -24,7 +24,7 @@ import { totalAttackPower, weaponDamageRange, type Sheet, type Weapon } from "..
 import { ATTR, creatureCombatOf, DMG_CLASS, EFFECT, effectPoints, hasAttr, moduleSpellInfo, recordOf, WEAPON_EFFECTS, type SpellInfo } from "./data.ts";
 import { DIFFICULTY, isImmuneToSchoolMask, isImmuneToSpell } from "./immunity.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, auraProductF, auraSum, heldAmount, heldSum, isAffected, isControlled, OP, schoolThreatFactor, type CastContext } from "./mods.ts";
-import { allEffectsMechanics, calcValue, classScript7277, diseasesByCaster, dkDummyAmount, effectValue, validateAttribute6 } from "./damage.ts";
+import { allEffectsMechanics, calcValue, classScript7277, DIRTY_DEEDS_MELEE, dirtyDeeds, diseasesByCaster, dkDummyAmount, effectValue, validateAttribute6 } from "./damage.ts";
 import { addComboPointGain } from "./combo.ts";
 import { rollChance, rollSpellResist } from "./rolls.ts";
 import { absorbDamage } from "./absorb.ts";
@@ -597,11 +597,11 @@ export function armorReduced(world: World, attacker: Unit, victim: Unit, damage:
 }
 
 /**
- * The OVERRIDE_CLASS_SCRIPTS cases of MeleeDamageBonusDone (U l.10068–10119), not built: Rage of Rivendare, Dirty Deeds.
+ * The OVERRIDE_CLASS_SCRIPTS cases of MeleeDamageBonusDone (U l.10068–10119), not built: Rage of Rivendare.
  * Merciless Combat and Tundra Stalker's 7277 are built (S12a1 Task 3, damage.ts classScript7277); Marked for Death's 7598–7602 (S8a1 Task 3,
- * markedForDeath).
+ * markedForDeath); Dirty Deeds' 6427 and 6428 (the Subtlety Rogue, 17 Dec 2026, damage.ts dirtyDeeds).
  */
-const DONE_SCRIPTS_NOT_BUILT: ReadonlySet<number> = new Set([7293, 6427, 6428]);
+const DONE_SCRIPTS_NOT_BUILT: ReadonlySet<number> = new Set([7293]);
 /**
  * Steady Shot's additions in EffectSchoolDMG (SE l.593–632, family 9, flag [1] 0x1; S8a1 Task 4): + effect 1's CalcValue() (no caster: no
  * spell mods) when the target holds a MOD_DECREASE_SPEED aura of icon 15 and dispel 0 (dazed); for a player caster + irand(int32 of the ranged
@@ -698,8 +698,10 @@ export function meleeDamageDone(world: World, attacker: Unit, victim: Unit, dama
   // IsAffectedOnSpell, which is false for a white swing): Merciless Combat + its amount at !HealthAbovePct(35); else Tundra Stalker + its
   // amount while the victim holds Frost Fever 55095 of any caster (damage.ts classScript7277).
   // Marked for Death (7598–7602, U l.10096–10106): + its amount while the victim holds a Hunter's Mark (markedForDeath); in the same list order.
-  if (spell) for (const e of auras) if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 7277 || MARKED_FOR_DEATH.has(e.misc)) && validateAttribute6(spell, "direct") && isAffected(spell, e.family, e.classMask)) {
+  // Dirty Deeds' 6427 and 6428 (U l.10107–10117; the Subtlety Rogue, 17 Dec 2026): damage.ts dirtyDeeds, in the same list order.
+  if (spell) for (const e of auras) if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 7277 || MARKED_FOR_DEATH.has(e.misc) || DIRTY_DEEDS_MELEE.has(e.misc)) && validateAttribute6(spell, "direct") && isAffected(spell, e.family, e.classMask)) {
     if (e.misc === 7277) mod = addPct(mod, classScript7277(victim, e, null));
+    else if (DIRTY_DEEDS_MELEE.has(e.misc)) mod = addPct(mod, dirtyDeeds(attacker, victim, e, spell));
     else if (markedForDeath(victim)) mod = addPct(mod, e.amount);
   }
   // Glacier Rot (U l.10122–10133): SPELLFAMILY_DEATHKNIGHT, w0 0x2 or w1 0x6, GetDummyAuraEffect(SPELLFAMILY_DEATHKNIGHT, icon 196, 0),
@@ -1201,8 +1203,11 @@ export function weaponEffectDamage(world: World, caster: Unit, target: Unit, spe
     // 52874 has SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON, attackTypeOf). Hemorrhage's combo point (l.3618–3621), Ghostly Strike and Mutilate ([1]
     // 0x6: +20 % on a poisoned target, l.3628–3651) are not in the premade's book: an error. Sinister Strike and the others have no case
     // (the rogues, 11 Dec 2026).
-    if ((spell.familyFlags[0]! & 0x6000000) || (spell.familyFlags[1]! & 0x6)) throw new Error(`spell ${spell.id}: EffectWeaponDmg's rogue case for Hemorrhage, Ghostly Strike or Mutilate (SE l.3612–3653) is not built`);
-    if ((spell.familyFlags[1]! & 0x40000) && caster.kind === "player" && w.subclass === 15) totalPct = addPct(totalPct, 50);
+    // Hemorrhage ([0] 0x2000000; the Subtlety Rogue, 17 Dec 2026): its combo point on the target (AddComboPointGain, l.3618–3621) and the
+    // dagger's 50 %, as Fan of Knives. Ghostly Strike ([0] 0x4000000) is not in the premade's book: still an error.
+    if ((spell.familyFlags[0]! & 0x4000000) || (spell.familyFlags[1]! & 0x6)) throw new Error(`spell ${spell.id}: EffectWeaponDmg's rogue case for Ghostly Strike or Mutilate (SE l.3612–3653) is not built`);
+    if (spell.familyFlags[0]! & 0x2000000) addComboPointGain(ctx, target, 1);
+    if (((spell.familyFlags[1]! & 0x40000) || (spell.familyFlags[0]! & 0x2000000)) && caster.kind === "player" && w.subclass === 15) totalPct = addPct(totalPct, 50);
   } else if (spell.family === 11) {
     // The shaman's case (SE l.3671–3681; the Enhancement Shaman, 11 Dec 2026): the Skyshatter Harness's OVERRIDE_CLASS_SCRIPTS 5634 (not in the
     // premade: an error where held); any shaman weapon spell + 25 % while a DUMMY of the shaman family with SpellIconID 688 at effect 0 is held

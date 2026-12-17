@@ -50,6 +50,9 @@ const BUILT_SCRIPTS: Readonly<Record<string, string>> = {
   spell_sha_heroism: "OnObjectAreaTargetSelect and AfterHit: heroism.ts heroismRules (the targets, Exhaustion)",
   // Focus Magic (S5b Task 27): CheckProc and HandleProc, scripts/mage.ts (the caster through procs.ts candidatesOf): PROC_BUILT.
   spell_mage_focus_magic: "CheckProc and HandleProc: scripts/mage.ts",
+  // Honor Among Thieves (the Subtlety Rogue, 17 Dec 2026): CheckProc and HandleProc, scripts/rogueSubtlety.ts (the rogue through procs.ts
+  // candidatesOf): PROC_BUILT.
+  spell_rog_honor_among_thieves: "CheckProc and HandleProc: scripts/rogueSubtlety.ts",
 };
 
 /**
@@ -65,6 +68,9 @@ const PROC_BUILT: Readonly<Record<number, (unit: Unit) => string | null>> = {
   // [0, 0x4000, 0] (a shaman's Clearcasting spells), and SpellMgr::CanSpellTriggerProcOnEvent refuses an event spell of another family (SpellMgr.cpp l.918, IsAffected):
   // a receiver that is no shaman never meets it. A shaman receiver's proc is not built.
   51470: (unit) => (unit.cls === "shaman" ? "Elemental Oath's proc on a shaman's spells" : null),
+  // Honor Among Thieves 51701 (the Subtlety Rogue's party aura, 17 Dec 2026): its spell_proc entry (a damage or heal crit, 1 s cooldown per
+  // holder) and its script (scripts/rogueSubtlety.ts), the rogue its caster (procs.ts candidatesOf).
+  51701: () => null,
 };
 
 /**

@@ -63,6 +63,13 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   // (264). Two axes fit the premade's Hack and Slash 5/5 (13964: swords and axes). Before: two Flesh-Carving Scalpels 51011 (1.4 s daggers,
   // from the spike, no source), against those talents.
   "rogue:melee": { ...set(50089, 50105, 50087, 50090, 50088), ...LEATHER, 15: CLOAKS.agility, 16: 50012, 17: 50411 },
+  // The Subtlety Rogue (17 Dec 2026): the same Shadowblade's Battlegear (890, the rogue's only T10 set: ItemSet.dbc 890's 4P bonus 70803 "Item -
+  // Rogue T10 4P Bonus") and leather; its own cloak and weapons from Wowhead's "Subtlety Rogue DPS Phase 4 Best in Slot Gear" (WotLK Classic,
+  // updated 2024/01/05, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/rogue/subtlety/dps-bis-gear-pve-phase-4), each table's
+  // "Best" row in its lowest version in item_template: back Shawl of Nerubian Silk 51933 → 50764 (251); main hand Heartpierce 50641 → 49982
+  // (264, a 1.8 s dagger: "you want a slow dagger for big [Ambush] damage during your [Shadow Dance]"); off hand Lungbreaker 50621 → 50183
+  // (264, a 1.4 s dagger).
+  "rogue:melee:subtlety": { ...set(50089, 50105, 50087, 50090, 50088), ...LEATHER, 15: 50764, 16: 49982, 17: 50183 },
   // Crimson Acolyte's Raiment (885, healer: 70798 "Priest T10 Healer"; the ten's healer wore 886, the
   // shadow set, before 22 Nov 2026), Abracadaver; Crimson Acolyte's Regalia (886, shadow), with a wand.
   "priest:healer": { ...set(50765, 50767, 50768, 50769, 50766), ...CLOTH, 15: CLOAKS.caster, 16: STAFF },
@@ -133,6 +140,11 @@ export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>>
   "hunter:hunter": { 2: 50421, 11: 50186, 12: 50376, 13: 50362, 14: 50342 },
   // Sindragosa's Cruel Claw; Ashen Band of Vengeance, Band of the Bone Colossus; Deathbringer's Will, Whispering Fanged Skull; Fal'inrush.
   "rogue:melee": { 2: 50421, 11: 50376, 12: 49949, 13: 50362, 14: 50342, 18: 49981 },
+  // The Subtlety Rogue (17 Dec 2026): Wowhead's Subtlety Phase 4 list (GEAR above), each table's "Best" rows in their lowest versions: neck
+  // Sindragosa's Cruel Claw 50633 → 50421; rings Ashen Band of Endless Vengeance 50402 → the first tier Ashen Band of Vengeance 50376 and
+  // Signet of Twilight 54576 → 53133 (271); trinkets Sharpened Twilight Scale 54590 → 54569 (271) and Deathbringer's Will 50363 → 50362; ranged
+  // Fal'inrush 50733 → 49981.
+  "rogue:melee:subtlety": { 2: 50421, 11: 50376, 12: 53133, 13: 54569, 14: 50362, 18: 49981 },
   // Blood Queen's Crimson Choker; Ashen Band of Wisdom, Ring of Rapid Ascent; Althor's Abacus, Purified Lunar Dust; Corpse-Impaling Spike.
   "priest:healer": { 2: 50182, 11: 50378, 12: 50008, 13: 50359, 14: 50358, 18: 50033 },
   // Blood Queen's Crimson Choker; Ashen Band of Destruction, Ring of Rapid Ascent; Phylactery of the Nameless Lich, Dislodged Foreign Object (Corpse-Impaling Spike in the visible table).

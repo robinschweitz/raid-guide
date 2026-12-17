@@ -204,9 +204,10 @@ export interface SpellScript {
    * the effect's area targets in, the kept ones out; `chosen` holds the lists the earlier effects ended with, in effect order. "finish":
    * the script's FinishCast (SpellScript.cpp l.640–644), the cast ends before its launch (cast.ts selectTargets). `explicit`: the cast's
    * GetExplTargetUnit, or null. `at`: the cast's ms, where the selection knows it (cast.ts selectTargets of a "casterAndArea" spell: Killing
-   * Spree's aura removals, ROG l.406–409).
+   * Spree's aura removals, ROG l.406–409). `original`: the cast's GetOriginalCaster where the selection passes it (cast.ts allyAreaLists:
+   * Honor Among Thieves' 52916, ROG l.1000–1008; 17 Dec 2026).
    */
-  areaTargets?: Record<number, (world: World, caster: Unit, targets: Unit[], chosen: readonly Unit[][], explicit?: Unit | null, at?: number) => Unit[] | "finish">;
+  areaTargets?: Record<number, (world: World, caster: Unit, targets: Unit[], chosen: readonly Unit[][], explicit?: Unit | null, at?: number, original?: Unit | null) => Unit[] | "finish">;
   /**
    * OnObjectTargetSelect by effect index (CallScriptObjectTargetSelectHandlers in SelectImplicitCasterObjectTargets, S l.1854–1905): the
    * effect's one unit in, the unit kept out, or null (no unit added). Built for an entry area's caster effect (cast.ts selectTargets

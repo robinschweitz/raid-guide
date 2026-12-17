@@ -1473,7 +1473,18 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // of 43263, whose targets are negative, so its check returns nothing, l.3151–3155; at 1). Negative: Claw 47468 (WEAPON_PERCENT_DAMAGE at
   // TARGET_UNIT_TARGET_ENEMY 6), Gnaw 47481 (MOD_STUN and WEAPON_PERCENT_DAMAGE at 6), Ghoul Taunt 43263 (ATTACK_ME and THREAT at TargetB
   // TARGET_UNIT_SRC_AREA_ENEMY 15), Risen Ghoul Self Stun 47466 (a single MOD_STUN, l.3162–3165).
-  42650, 42651, 46584, 46585, 48289, 47482, 47484, 43264, 47468, 47481, 43263, 47466]);
+  42650, 42651, 46584, 46585, 48289, 47482, 47484, 43264, 47468, 47481, 43263, 47466,
+  // The Subtlety Rogue (17 Dec 2026), each read from the export against _IsPositiveEffect (SI l.3057–3262) and _IsPositiveTarget (l.3274–3291);
+  // none has SPELL_ATTR0_AURA_IS_DEBUFF, Mechanic MECHANIC_IMMUNE_SHIELD, a stealth aura, or a spell_custom_attr POSITIVE_EFF/NEGATIVE_EFF row.
+  // Negative, an effect at TARGET_UNIT_TARGET_ENEMY 6: Hemorrhage 48660 (weapon damage, MOD_DAMAGE_TAKEN +75, also negative by its sign,
+  // l.3128–3131), Premeditation 14183 (ADD_COMBO_POINTS at 6), Shadowstep 36554 (effect 0's TRIGGER_SPELL at 6), Honor Among Thieves' 51699
+  // (ADD_COMBO_POINTS at 6). Positive, every effect at the caster or an ally target: Shadow Dance 51713 (IGNORE_SHAPESHIFT 275, MOD_SHAPESHIFT
+  // at 1), Preparation 14185 (DUMMY at 1), Shadowstep's speed 44373 (ADD_PCT_MODIFIER, not SPELLMOD_COST, at 1), Honor Among Thieves' 52916
+  // (DUMMY at TARGET_UNIT_CASTER_AREA_PARTY 20), Cheat Death's 31231 (DUMMY effect at 1) and Cheating Death 45182 (DUMMY aura at 1), Invigoration
+  // 71881–71884 (PERIODIC_ENERGIZE at 1, mana, energy, rage, runic power), Piercing Twilight 75458 (the Sharpened Twilight Scale's MOD_ATTACK_POWER and MOD_RANGED_ATTACK_POWER at 1);
+  // Master of Subtlety's 31665 (MOD_DAMAGE_PERCENT_DONE 79 at 1, its CalcValue 1 > 0, l.3119–3127) and 31666 (SCRIPT_EFFECT after SIC l.728–735,
+  // at 1); Shadowstep's 36563 (TELEPORT_UNITS at 1/TARGET_DEST_TARGET_BACK 65, mods at 1: POSITIVE_AT_TARGET below).
+  31665, 31666, 48660, 14183, 36554, 51699, 51713, 14185, 44373, 52916, 31231, 45182, 71881, 71882, 71883, 71884, 75458, 36563]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).
@@ -1490,7 +1501,9 @@ const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52
   58836,
   // Leap 47482 (TARGET_UNIT_TARGET_ANY 25, TargetB 86) and Raise Dead 46584 (TARGET_UNIT_DEST_AREA_ENTRY 8: the corpse), 17 Dec 2026
   // (POSITIVITY_CHECKED's note).
-  47482, 46584]);
+  47482, 46584,
+  // Shadowstep's 36563 (TargetB TARGET_DEST_TARGET_BACK 65, as 57840), 17 Dec 2026 (POSITIVITY_CHECKED's note, the Subtlety Rogue).
+  36563]);
 /**
  * The ally targets _IsPositiveTarget lets through (SI l.3274–3295 lists only enemy targets as negative), of the kits: TARGET_UNIT_CASTER 1,
  * TARGET_DEST_CASTER 18, TARGET_UNIT_TARGET_ALLY 21, TARGET_DEST_DYNOBJ_ALLY 29, TARGET_UNIT_DEST_AREA_ALLY 31, TARGET_UNIT_DEST_AREA_PARTY 34,

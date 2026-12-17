@@ -354,6 +354,15 @@ export const SCRIPT_CASTS = {
   // Deadly Poison at five stacks applies the other weapon's rogue poisons (ROG l.252–295): the premade's Instant Poison IX 57965 on the main hand
   // (specs.ts SPECS imbues); another poison there is an error at its cast (checkScriptCast).
   spell_rog_deadly_poison: [57965],
+  // The Subtlety Rogue (17 Dec 2026, scripts/rogueSubtlety.ts): Preparation ends cooldowns and casts nothing (ROG l.456–514).
+  spell_rog_preparation: [],
+  // Cheat Death's cooldown marker 31231 and Cheating Death 45182 (ROG l.197–198).
+  spell_rog_cheat_death: [31231, 45182],
+  // Honor Among Thieves: the talent's aura casts its trigger 52916 (ROG l.976–986); 52916's aura casts 51699 (ROG l.1021–1028).
+  spell_rog_honor_among_thieves: [52916],
+  spell_rog_honor_among_thieves_proc: [51699],
+  // Heartpierce's Invigoration by power type (IT l.5476–5500; the Subtlety Rogue's main hand).
+  spell_item_heartpierce: [71881, 71882, 71883, 71884],
 } as const satisfies Record<string, readonly number[]>;
 
 /**
@@ -391,7 +400,10 @@ export const AURA_CASTS: Readonly<Record<number, readonly number[]>> = { 225: [4
  * Rapture's mana 47755 for the caster and its gains for the holder by power type, 63654 mana, 63653 rage, 63655 energy, 63652 runic power,
  * at its removal by an enemy spell (SAU l.1773–1832; S7a1 Task 6).
  */
-export const SPECIFIC_MOD_CASTS: Readonly<Record<number, readonly number[]>> = { 48066: [56160, 47755, 63654, 63653, 63655, 63652], 48300: [63675, 75999] };
+export const SPECIFIC_MOD_CASTS: Readonly<Record<number, readonly number[]>> = { 48066: [56160, 47755, 63654, 63653, 63655, 63652], 48300: [63675, 75999],
+  // Stealth 1784: Master of Subtlety's 31665 at the apply and 31666 at the removal (SAU l.1928–1946; the Subtlety Rogue, 17 Dec 2026).
+  1784: [31665, 31666],
+};
 
 /**
  * The spells AuraEffect::HandleAuraDummy casts by id at an aura's apply (SAE l.5192–5420; spells/auraDummy.ts), by the applied aura's spell:
