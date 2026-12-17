@@ -8,7 +8,7 @@ import { spellInfo, type SpellInfo } from "../src/engine/spells/data.ts";
 import { clientMask, impliedTarget, pressTargetFits, rangeSpellOf, rangeTargetOf } from "../src/engine/clientTargets.ts";
 import { targetMask } from "../src/engine/spellRange.ts";
 import { takesUnitTarget } from "../src/engine/spells/cast.ts";
-import { KITS } from "../src/engine/character/specs.ts";
+import { KITS, STANCE_SPELLS } from "../src/engine/character/specs.ts";
 import { ACTION_BARS } from "../src/training/actionBar.ts";
 import { ClientArchives } from "../src/gateway/ClientArchives.ts";
 import { Dbc } from "../src/data/Dbc.ts";
@@ -124,7 +124,8 @@ test("the cast records carry TargetCreatureType and the minimum ranges (characte
 test("the client's DBCs agree: the kits' Targets and implicit targets are the DBC's; no creature type, minimum range, ActiveIconID or MOUNTED aura", withClient, async () => {
   // The client reads Spell.dbc as it is; the export (characters.json) holds AzerothCore's corrected records and drops the effects
   // without an Effect. ActiveIconID (field 134) or a MOUNTED aura (78) makes UseAction's 0x80da80 cancel the spell's own aura instead
-  // (0x802cb0 at 0x80dae0, 0x8009b0, 0x802f80): not built, so no bar spell may have one.
+  // (0x802cb0 at 0x80dae0, 0x8009b0, 0x802f80): built for the stances the sheet holds (specs.ts STANCE_SPELLS, clientInput.ts toggles, 17 Dec
+  // 2026), so no other bar spell may have one.
   const chain = await ClientArchives.open(CLIENT_DIR, "enGB");
   const sep = String.fromCharCode(92);
   const spells = new Dbc(chain.read(`DBFilesClient${sep}Spell.dbc`)!, "Spell.dbc");
@@ -138,7 +139,7 @@ test("the client's DBCs agree: the kits' Targets and implicit targets are the DB
     assert.equal(u(17), TYPED_WITHOUT_UNIT.get(id) ?? 0, `${spec} ${id}: TargetCreatureType`);
     const r = ranges.row(u(46))!;
     assert.deepEqual([ranges.f32(r, 1), ranges.f32(r, 2)], [0, 0], `${spec} ${id}: minimum range`);
-    assert.equal(u(134), [75, 61847, 34074].includes(id) ? 122 : 0, `${spec} ${id}: ActiveIconID`);
+    if (!STANCE_SPELLS.has(id)) assert.equal(u(134), [75, 61847, 34074].includes(id) ? 122 : 0, `${spec} ${id}: ActiveIconID`);
     assert.ok(![95, 96, 97].some((f) => u(f) === 78), `${spec} ${id}: a MOUNTED aura`);
   }
 });

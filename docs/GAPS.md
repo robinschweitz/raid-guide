@@ -57,8 +57,22 @@ Since the rogue's, every member of the default raid is a runner (no model player
 
 ## Blood Death Knight (Valdris)
 
-- **Dancing Rune Weapon, Army of the Dead** — not modelled — the pet unit (S8a2), then KITS `deathknight:tank` — spec S2
-  "Not in S2" (owner: pets later); RT not-in-S2.
+- **Army of the Dead 42650, Raise Dead 46584, Death Pact 48743** (both DK specs) — not modelled — waiting for the shared temporary-summon
+  module (SPELL_EFFECT_SUMMON with SummonProperties, timed despawn; another agent builds it with the shaman's totems, 17 Dec 2026), then
+  KITS `deathknight:tank` and `deathknight:melee` — spec S2 "Not in S2"; all classes goal 17 Dec 2026. Dancing Rune Weapon and Bone
+  Shield: the premade has neither talent.
+- **Chains of Ice 45524** (both DK specs) — not modelled: spell_dk_chains_of_ice's AfterCast Frost Fever on a hit or immune target and
+  spell_dk_chains_of_ice_aura's periodic recovery of the snare (ChangeAmount of effect 0, DK l.418–463) — scripts/deathknight.ts — all
+  classes goal 17 Dec 2026.
+- **Anti-Magic Shell 48707** (both DK specs) — not modelled: spell_dk_anti_magic_shell_self (DK l.1075–1129: the absorb of 75 % of magic
+  damage up to 50 % of the maximum health, the runic power of 20 % of the absorbed, the Cyclone immunity) — scripts/deathknight.ts, absorb.ts
+  — all classes goal 17 Dec 2026.
+- **Mark of Blood 49005** — not modelled: spell_dk_mark_of_blood's proc on the marked boss heals its victim (DK l.2507–2525); a proc of a
+  boss module unit's aura — scripts/deathknight.ts, procs.ts — all classes goal 17 Dec 2026.
+- **Hysteria 49016** — not modelled: its PERIODIC_DUMMY tick, 1 % of the holder's maximum health as damage each second
+  (HandlePeriodicDummyAuraTick SAE l.6008–6011) — cast.ts periodic ticks — all classes goal 17 Dec 2026.
+- **Presences in the fight** — built 17 Dec 2026 (stance.ts setStance: the sheet's swap with spell_dk_presence's triggers). Not checked against
+  a reference run: the rune cost, the 1 s category cooldown, the swing timer when the haste of Unholy Presence comes or goes.
 - **Horn of Winter 57623 as a cast** — simplified (FIXED_SHARE on Valdris) — providers.ts FIXED_SHARE; moves in S12c1 with
   the one-source test — RT not-in-S2; spec S12 §S12c1; FNR "Fable's decision on Task 10".
 - **Death Grip 49576** — not modelled — kit and an add-pickup rule — RT not-in-S2 [Fable, 24 Nov 2026]; NR "S2c2 end".
@@ -111,8 +125,12 @@ Since the rogue's, every member of the default raid is a runner (no model player
 
 ## Restoration Druid (Khaonan)
 
-- **Rebirth 48477, Abolish Poison 2893** — not modelled (a battle res needs its own playbook rule) — KITS `druid:healer`,
-  a playbook rule — spec S3 "Not in S3"; RT not-in-S3.
+- **Rebirth 48477** (every druid spec) — not modelled: SPELL_EFFECT_RESURRECT_NEW 113 at a dead player and the player's accept (a
+  battle res needs its own playbook rule) — cast.ts, KITS — spec S3 "Not in S3"; RT not-in-S3; all classes goal 17 Dec 2026.
+- **Abolish Poison 2893** — in every druid's kit since 17 Dec 2026; no bot casts it (server/rotations unchanged).
+- **Nature's Grasp 53312, Thorns 53307, Hibernate 18658, Mark/Gift of the Wild 48469/48470** — left out of the bars: no training use in
+  ICC (no attackers to root, no beast or dragonkin to sleep; the Wild and Thorns come from the raid buffs before the pull, raidBuffs.ts) —
+  all classes goal 17 Dec 2026.
 - **The guide's blanket of Rejuvenation (raid rule 1)** — simplified (`rejuvenation-hurt`, PB l.73–79), to follow after
   the mana buffs — server/rotations/resto-druid.json — plan S3c1 Fable's decision 2; NR S3c1.
 - **Revitalize's rage and energy 48541, 48540** — not modelled (no runner unit has rage or energy) — scripts/druid.ts —
@@ -450,8 +468,11 @@ Missing:
   folded into the weapon: held.ts MOD_DAMAGE_DONE of the physical school), Berserk, Faerie Fire (Feral), Swipe (Cat), Claw, Maim; Leader of
   the Pack's heal (Improved), Glyph of Shred, Feral Swiftness's dodge (a talent's script cast in the sheet), Predatory Strikes. Wrath's
   Improved Insect Swarm (the Balance Druid's) came with Ferocious Bite's EffectSchoolDMG case. Missing:
-  - **Shifting** (out of cat, into bear or caster): the form is held the whole attempt; her mana is not kept in the form.
-  - **Prowl, Pounce, Ravage, Dash, Cower, Feral Charge** — not in the kit.
+  - **Prowl, Pounce, Ravage** — not in the kit: Prowl cannot be cast in combat (Spell.dbc Attributes 0x1a140010 holds SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL 0x10000000), so the two openers
+    have no use once the boss is pulled.
+  - **Dash 33357** — not in the kit: spell_dru_dash (its speed only in cat form) and a speed aura on the human's mover.
+  - **Feral Charge - Cat 49376 and - Bear 16979** — not in the kit: the leap (SPELL_EFFECT_CHARGE 96 and JUMP_DEST 42 at the target's back)
+    and its triggers (root 45334, interrupt 19675, daze 50259, the leap 61138).
   - **Weapon enchants in the form**: AzerothCore lets them proc in cat (CastItemCombatSpell P l.7435–7438); ours follow the sheet's hand as
     before — not checked against a reference run.
   - **The cat's sheet** — no parity fixture against the reference server (the feral attack power and the form damage are read from the
@@ -464,12 +485,27 @@ Missing:
   into the sheet: held.ts SCRIPT_HELD), Frenzied Regeneration (spell_dru_frenzied_regeneration), Survival Instincts (its health 50322 with
   the glyph's 45 %), Savage Defense (a class passive now, specs.ts CLASS_PASSIVES gated by the form; spell_dru_savage_defense's one-hit
   absorb of 25 % attack power). Missing:
-  - **Feral Charge (Bear), Bash, Feral Charge's root** — not in the kit; Maul is not checked as an on-next-swing replacement against a
-    reference run (it hits through the runner's Heroic Strike path).
+  - **Feral Charge (Bear)** — not in the kit (above); Maul is not checked as an on-next-swing replacement against a reference run (it hits
+    through the runner's Heroic Strike path).
   - **The bear's threat** (the form's threat modifier, Maul's and Lacerate's bonus threat) — read from the generic paths, not checked
     against a reference run; no tank swap or boss fight played.
   - **The bear's sheet** — no parity fixture (armour, attack power, avoidance read from the source only).
-  - **Shifting** between bear, cat and caster — not built (the form is held the whole attempt).
+- **A druid's forms in the fight** — built 17 Dec 2026 (stance.ts setStance, spells/power.ts, clientInput.ts): every druid's bar has her
+  other form (Dire Bear for Restoration, Balance and cat; Cat for the bear) and, through autoUnshift, her caster-form spells. Built from the
+  source: HandleAuraModShapeshift's apply and removal (SAE l.2009–2270: the movement impairing auras, IsRemovedOnShapeLost, the next-swing
+  spell's cancel, rage from 0, energy kept, Furor's 17099 and 17057), the kept mana and energy with their regeneration (Player::RegenerateAll),
+  the form's cost from the kept mana, Innervate in a form, HandleCancelAuraOpcode, the client's toggle of an active form (0x80da80 →
+  0x802cb0) and its autoUnshift (0x80ac90, 0x72bac0, 0x71b130, 0x726ce0). Missing:
+  - **secureAbilityToggle's 1.5 s guard** (0x807d40 over the list at 0xd3f5ac): the list's lifetime is not traced; a press of the active
+    form always cancels it — simplified — clientInput.ts toggles.
+  - **The toggle of other spells with an activeIconID** (Prowl's 30, the hunters' aspects' 122) — not modelled (the field is not exported).
+  - **Nordrassil Harness's and Regalia's bonuses at the form's end, the Improved Barkskin armour, Dash's recalculation, a disarm in a form**
+    (SAE l.2186–2198, l.1517–1522, l.2260–2270) — not modelled: none of the premades holds them; the Master Shapeshifter and Heart of the Wild
+    boosts come with the sheet.
+  - **The swing timer at a form change**: kept (InitDataForForm's SetAttackTime leaves m_attackTimer), moved only by a change of the attack
+    speed percentage — not checked against a reference run.
+  - **The bots never shift** (server/rotations unchanged); a bot's cast of another form would work through the same path.
+  - **No reference run** of a shift (the power values, Furor's rolls, the kept mana's regeneration) — not checked.
   - **The form's model**: cat and bear show the druid's own model in the 3D view, not the form's display (SpellShapeshiftForm.dbc
     creature display by race) — seen in the browser, 11 Dec 2026.
   - No bot rotation, no parity run.

@@ -16,8 +16,8 @@ import { ClientFiles } from "../src/gateway/ClientFiles.ts";
 import { SpellRecords } from "../src/gateway/SpellRecords.ts";
 import { allSheetEntries, AMMO, ENHANCEMENTS } from "../src/training/Gear.ts";
 import { CLASS_RACES } from "../src/training/Looks.ts";
-import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, PET_KINDS, RACIALS, RAID_BUFFS, RAID_CARRY, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
-import { AURA_CASTS, DUMMY_CASTS, EFFECT_CASTS, SCHOOL_DMG_CASTS, SCRIPT_CASTS, SCRIPT_ITEMS, SCRIPT_READS, SELF_RES, SCRIPT_RANK_CHAINS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
+import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, PET_KINDS, RACIALS, RAID_BUFFS, RAID_CARRY, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS, STANCE_SPELLS } from "../src/engine/character/specs.ts";
+import { AURA_CASTS, DUMMY_CASTS, EFFECT_CASTS, SCHOOL_DMG_CASTS, SCRIPT_CASTS, SCRIPT_ITEMS, SCRIPT_READS, SELF_RES, SCRIPT_RANK_CHAINS, SHAPESHIFT_CASTS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
 import { CROWD_CONTROL_CASTS, MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES, REFERENCE_ENTRIES } from "../src/engine/bosses/entries.ts";
 import { BLESSING_TARGET, BUFF_AURAS, CAST_BUFF_MIN_MS, CHOICE_DEFAULTS, DAMAGE_AURAS, DAMAGE_EFFECTS, DEBUFF_AURAS, DEFERRED, ENEMY_TARGET, HAND_PROVIDERS, JUDGEMENT_DEBUFFS, PARTY_TARGETS, HEROISM, EXHAUSTION, SATED, FOCUS_MAGIC,
@@ -386,6 +386,8 @@ for (const id of [71289, 73261]) castIds.add(id);
 // S8a2 Task 9: the spells AuraEffect::HandleAuraDummy casts (casts.ts DUMMY_CASTS: Kill Command's 34027, SAE l.5224–5243).
 for (const id of Object.values(DUMMY_CASTS).flat()) castIds.add(id);
 for (const id of Object.values(SCHOOL_DMG_CASTS).flat()) castIds.add(id);
+// The spells HandleAuraModShapeshift casts at a form's apply (casts.ts SHAPESHIFT_CASTS: Furor's 17099 and 17057, SAE l.2115–2151).
+for (const id of Object.values(SHAPESHIFT_CASTS).flat()) castIds.add(id);
 // The self-resurrection spells a dummy aura gives at death (casts.ts SELF_RES: Soulstone Resurrection's 47882, P l.12980).
 for (const id of Object.values(SELF_RES)) castIds.add(id);
 // The items a runner carries (spells/items.ts): the kits' reagents (Spell.dbc 52–59 Reagent, 60–67 ReagentCount; Spell::CheckItems S
@@ -1658,7 +1660,8 @@ const forms: Record<number, number> = {};
 // And its attackSpeed (field 22): Player::InitDataForForm's attack time in the form (P l.10778–10782) and IsAttackSpeedOverridenShapeShift
 // (U l.15171–15178: the form's weapon damage, SS l.590–595); 0 for a form without one (the Feral Druid, 11 Dec 2026).
 const formAttackSpeeds: Record<number, number> = {};
-for (const def of Object.values(SPECS)) for (const id of def.self) for (const e of spells[id]?.effects ?? [])
+// The stances a runner casts in the fight (specs.ts STANCE_SPELLS: a druid's forms) beside the specs' own.
+for (const id of new Set([...Object.values(SPECS).flatMap((def) => def.self), ...STANCE_SPELLS])) for (const e of spells[id]?.effects ?? [])
   if (e.aura === 36) {
     const r = shapeshiftForms.row(e.misc); if (r === undefined) throw new Error(`form ${e.misc} of ${id}: no SpellShapeshiftForm row`);
     forms[e.misc] = shapeshiftForms.u32(r, 19); formAttackSpeeds[e.misc] = shapeshiftForms.u32(r, 22);

@@ -1030,6 +1030,17 @@ export function canMeet(entry: ProcEntry, flags: number, spells: readonly SpellI
  *   0x40110000, 0x40010000, 0x40110010 (no AURA_IS_DEBUFF 0x04000000); Mechanic 17, 17, 5, 2 (Spell.dbc field 3, read 7 Dec 2026), none
  *   MECHANIC_IMMUNE_SHIELD 29 (l.3063–3069); no spell_custom_attr row (spell_custom_attr.sql and the updates, checked 7 Dec 2026). Cyclone
  *   33786 is above.
+ * - The Death Knight and druid kits (all classes goal, 17 Dec 2026; no spell_custom_attr row for any, checked 17 Dec 2026; none has
+ *   SPELL_ATTR0_AURA_IS_DEBUFF or Mechanic MECHANIC_IMMUNE_SHIELD 29, SI l.3059–3069): Strangulate 47476 (negative): MOD_SILENCE 27 (SI
+ *   l.3171–3179) and DUMMY at TARGET_UNIT_TARGET_ENEMY 6. Lichborne 49039 (positive): three
+ *   MECHANIC_IMMUNITY 77 of mechanics 1, 5 and 10, none of the non-positive immunities (l.3196–3209), at the caster. Blood Presence 48266 and
+ *   Unholy Presence 48265 (positive): MOD_DAMAGE_PERCENT_DONE +15, MOD_HEALING_PCT 118 0 (not below 0), MOD_THREAT 10, MOD_MELEE_HASTE 138
+ *   and ADD_FLAT_MODIFIER 107 of SPELLMOD 21 (only SPELLMOD_COST counts, l.3210–3236), all at the caster. Tree of Life 33891 (positive):
+ *   MOD_SHAPESHIFT 36 and MECHANIC_IMMUNITY of mechanic 17 at the caster, as the other forms. Feral Swiftness 24867 and 24864 (positive):
+ *   MOD_DODGE_PERCENT 49 +2 and +4 at the caster. Furor's 17099 and 17057 (positive): ENERGIZE 30 and INTERRUPT_REGEN 94 at the caster. Abolish Poison 2893 and its tick
+ *   3137 (positive), as Abolish Disease 552: PERIODIC_TRIGGER_SPELL of 3137, whose DISPEL at 21 is positive, and DISPEL at 21. Cower 48575
+ *   (negative): THREAT 63 at TARGET_UNIT_TARGET_ENEMY 6 (a non-positive target, l.3248–3249). Bash 8983 (negative): a single MOD_STUN 12
+ *   (l.3163–3165) at 6.
  * Tasks that add spells check them and add them here.
  */
 export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 51514, 6215, 2094, 41425, 73261, 32409, 42926, 42931, 42897, 36032, 10278, 10890, 53308, 48076, 48461, 48127, 48158, 48463, 48135, 48125, 48078, 10308, 10955, 10326, 42833, 42891, 42859, 42873, 55360, 55362, 12536, 48108, 22959, 29077, 44450, 67545, 70753, 71601, 71600, 71605, 12654, 12051, 49930, 48982,
@@ -1041,6 +1052,7 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   14327, 53339, 47838, 57755, 1776, 20066, 13159,
   // The spec forms cast back after a charm (specs.ts FORM_RECASTS): every effect at TARGET_UNIT_CASTER, positive.
   24858, 768, 9634, 15473, 71, 2458,
+  47476, 49039, 48266, 48265, 33891, 24867, 24864, 17099, 17057, 2893, 3137, 48575, 8983, // The Death Knight and druid kits (17 Dec 2026, above).
   47843, 31117, 57946, 31818, // Unstable Affliction and its backlash; Life Tap and its mana gain on self.
   70840, // Devious Minds: damage bonus on self (warlock T10 four-piece).
   59164, 48210, // Haunt at the enemy and its return heal.

@@ -36,10 +36,10 @@ function view(over: Partial<CasterView> = {}, refused: Record<number, CastRefusa
   };
 }
 
-test("the bar holds the kit, every spell once: KITS[\"deathknight:tank\"] and ACTION_BAR are the same set", () => {
+test("the bar holds the kit and the sheet's own presence (Frost 48263, stance.ts), every spell once: KITS[\"deathknight:tank\"] and ACTION_BAR", () => {
   const kit = KITS["deathknight:tank"]!;
   assert.equal(new Set(ACTION_BAR).size, ACTION_BAR.length, "no spell twice");
-  assert.deepEqual([...ACTION_BAR].sort((a, b) => a - b), [...kit].sort((a, b) => a - b));
+  assert.deepEqual([...ACTION_BAR].sort((a, b) => a - b), [...kit, 48263].sort((a, b) => a - b));
 });
 
 test("the keyed row: twelve buttons, Dark Command in Empower Rune Weapon's place; ERW, Blood Strike and Death Coil are clicked (Fable)", () => {
@@ -117,17 +117,18 @@ test("the real client's GlobalStrings.lua holds every error key, in both locales
   }
 });
 
-test("the druid's bar is his kit, every spell once, in the rotation's order of first entries (resto-druid.json, 30 Nov 2026)", () => {
+test("the druid's bar is her kit and Tree of Life, every spell once; the keyed row in the rotation's order of first entries (resto-druid.json, 30 Nov 2026), the full bar's spells clicked (17 Dec 2026)", () => {
   const spells = own("druid:healer");
-  assert.deepEqual([...spells].sort((a, b) => a - b), [...KITS["druid:healer"]!].sort((a, b) => a - b));
-  assert.deepEqual(spells, [48378, 2782, 18562, 17116, 29166, 22812, 48441, 53251, 48443, 48451, 50464, 48447]);
-  assert.equal(spells.length, BAR_KEYS.length, "all on keys");
-  assert.deepEqual(barOf("druid:healer").spells.slice(BAR_KEYS.length), [47875], "the Fel Healthstone clicked");
+  assert.deepEqual([...spells].sort((a, b) => a - b), [...KITS["druid:healer"]!, 33891].sort((a, b) => a - b));
+  assert.deepEqual(spells.slice(0, BAR_KEYS.length), [48378, 2782, 18562, 17116, 29166, 22812, 48441, 53251, 48443, 48451, 50464, 48447]);
+  assert.deepEqual(spells.slice(BAR_KEYS.length), [33891, 9634, 2893, 33786, 53308, 770, 48463, 48461]);
+  assert.deepEqual(barOf("druid:healer").spells.slice(spells.length), [47875], "the Fel Healthstone clicked");
 });
 
 test("the DK's bar is unchanged (S2c2); a spec without a bar is an error naming it", () => {
-  assert.deepEqual(own("deathknight:tank"), [56815, 49909, 49921, 50842, 49924, 55262, 48982, 49941, 49938, 45529, 56222, 47528, 47568, 55233, 48792, 49930, 49895]);
-  assert.deepEqual(barOf("deathknight:tank").auras, [55078, 55095, 64859]);
+  assert.deepEqual(own("deathknight:tank").slice(0, 17), [56815, 49909, 49921, 50842, 49924, 55262, 48982, 49941, 49938, 45529, 56222, 47528, 47568, 55233, 48792, 49930, 49895]);
+  assert.deepEqual(own("deathknight:tank").slice(17), [47476, 49039, 48263, 48266, 48265], "the full bar's spells clicked after (17 Dec 2026)");
+  assert.deepEqual(barOf("deathknight:tank").auras, [55078, 55095, 64859, 49039, 48263, 48266, 48265]);
   assert.throws(() => barOf("unknown:ranged"), /unknown:ranged.*no action bar/);
 });
 
@@ -136,7 +137,7 @@ test("the mage can press every kit spell except Living Bomb's triggered explosio
 });
 
 test("the druid's frames show Tree of Life, Clearcasting, Living Seed and Nature's Grace, each a client spell (Spell.dbc has a row)", () => {
-  assert.deepEqual(barOf("druid:healer").auras, [33891, 16870, 48504, 16886]);
+  assert.deepEqual(barOf("druid:healer").auras, [33891, 16870, 48504, 16886, 9634, 2893]);
   for (const id of barOf("druid:healer").auras) assert.ok(!isServerOnlySpell(id), String(id));
 });
 

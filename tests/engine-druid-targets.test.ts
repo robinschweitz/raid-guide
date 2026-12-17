@@ -88,7 +88,9 @@ test("the ally targets leave the positivity of every spell checked before S3a as
     // Revitalize's rage and energy at the Lifebloom's friend (21, as its mana 48542; 17 Dec 2026, the Fury Warrior's bot).
     48541, 48540,
     // The bots' crowd controls without a record (their positivity from the module casts' export: tests/engine-charm-control-outlasts.test.ts).
-    12826, 51514, 6215, 2094]);
+    12826, 51514, 6215, 2094,
+    // Abolish Poison 2893 and its tick 3137 at a friend (21; the druids' full bars, 17 Dec 2026, procs.ts's notes).
+    2893, 3137]);
   for (const id of POSITIVITY_CHECKED) {
     if (s3a.has(id)) continue;
     const r = recordOf(id)!;

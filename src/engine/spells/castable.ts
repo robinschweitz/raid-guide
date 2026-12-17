@@ -21,6 +21,7 @@ import { castTimeOf, powerCostOf } from "./damage.ts";
 import { checkItems } from "./items.ts";
 import { casterState, type CasterState } from "./state.ts";
 import { checkRuneCost } from "./runes.ts";
+import { keptOf } from "./power.ts";
 import { checkShapeshiftWith } from "./shapeshift.ts";
 import { checkChannelCastTime, checkEffects, checkTargetCreatureType, explicitTargetMask, hasHealthless20State, hasDefenseState, hasJudgementState, hasSwiftmendState, inRange, isChanneled, isMoving, takesUnitTarget, tooClose } from "./cast.ts";
 import { isEnemyOf, isInRaidWith, isValidAssistTarget } from "./friendly.ts";
@@ -314,7 +315,8 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
 export function powerRefusal(caster: Unit, state: CasterState, spell: SpellInfo, cost: number, at: number, ctx?: CastContext): "runes" | "runicPower" | "rage" | "energy" | "power" | null {
   if (spell.cast.powerType === POWER.HEALTH) throw new Error(`spell ${spell.id}: a health cost is planCast's check (CheckPower S l.7463–7468), not powerRefusal's`);
   if (spell.cast.powerType === POWER.RUNE) return state.runes !== null && !checkRuneCost(caster, state.runes, spell, at, ctx) ? "runes" : null;
-  if ((spell.cast.powerType === state.powerType ? caster.power ?? 0 : 0) >= cost) return null;
+  // GetPower(PowerType) (S l.7486): the field of the spell's power, a druid's kept one beside her active power too (spells/power.ts).
+  if ((spell.cast.powerType === state.powerType ? caster.power ?? 0 : keptOf(state, spell.cast.powerType)?.value ?? 0) >= cost) return null;
   return spell.cast.powerType === POWER.RUNIC_POWER ? "runicPower" : spell.cast.powerType === POWER.RAGE ? "rage" : spell.cast.powerType === POWER.ENERGY ? "energy" : "power";
 }
 

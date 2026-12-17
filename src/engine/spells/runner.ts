@@ -61,6 +61,7 @@ import { isMeleeSpec, KITS, RAID_CARRY, SPECS } from "../character/specs.ts";
 import { unitRng } from "../rng.ts";
 import { gcdOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState, type Missile } from "./state.ts";
+import { initialKept, keptOf, maxPowerOf } from "./power.ts";
 import { autocastSpells } from "../petAI.ts";
 import { auraOnCaster, cancelCast, castTriggered, finishLostChannel, checkCastable, inRange, isChanneled, isMoving, isTriggerEffect, land, launch, PERIODIC_AURAS, targetKind, tick, tooClose, type TriggerAura } from "./cast.ts";
 import { canMeet, checkProcAura, PROC, procFlagsOf, procModelVictim } from "./procs.ts";
@@ -83,7 +84,7 @@ import { updateAreaTargets } from "./areaAura.ts";
 import { isPeriodicDamage, modelHeal, moduleDamage } from "./taken.ts";
 import { absorbDamage } from "./absorb.ts";
 import { creatureSpellStrike, creatureSwing, type Hand } from "./melee.ts";
-import { executableAt, handleAttack, handleAttackStop, handleCancelCast, handleCastRequest, processSpellQueue, type Begin } from "./spellQueue.ts";
+import { executableAt, handleAttack, handleAttackStop, handleCancelAura, handleCancelCast, handleCastRequest, processSpellQueue, type Begin } from "./spellQueue.ts";
 import type { AdvisedCast } from "../stream.ts";
 // The S5 provision hooks (raidBuffs.ts registers provisionHooks, S7a2 Task 13): loaded wherever a runner can proc.
 import "../raidBuffs.ts";
@@ -143,7 +144,8 @@ export function enableCaster(unit: Unit, at = 0, world?: World): void {
   // MOD_INCREASE_ENERGY is not built: the sheet folds no energy), the others' mana full.
   // A druid's power is her form's (Player::InitDataForForm P l.10786–10799: setPowerType POWER_ENERGY in cat, POWER_RAGE in bear and dire bear;
   // Unit::setPowerType gives rage its maximum and 0, energy its maximum GetCreatePowers 100 and the energy she had, full before the pull:
-  // Player::Regenerate refills every power, l.~1760; the Feral Druid, 11 Dec 2026). Her mana in the form is not kept.
+  // Player::Regenerate refills every power, l.~1760; the Feral Druid, 11 Dec 2026). Her mana in the form, and her energy out of cat form,
+  // are kept beside it, full (CasterState.kept, spells/power.ts initialKept: InitStatsForLevel's SetPower of both, P l.2548–2549).
   const druidForm = unit.cls === "druid" ? unit.sheet.form : 0;
   const runic = unit.cls === "deathknight", rage = unit.cls === "warrior" || druidForm === 5 || druidForm === 8, energy = unit.cls === "rogue" || druidForm === 1;
   // The starting items (specs.ts RAID_CARRY and SpecDef.carry; spells/items.ts), for a player once per attempt.
@@ -151,7 +153,7 @@ export function enableCaster(unit: Unit, at = 0, world?: World): void {
   unit.maxPower = runic ? unit.sheet.maxRunicPower : rage ? 1000 : energy ? 100 : unit.sheet.maxMana;
   unit.power = runic || rage ? 0 : energy ? 100 : unit.sheet.maxMana;
   const state: CasterState = { gcd: {}, cooldowns: {}, casting: null, lastGcd: null, readyAt: at, offGcdAt: Infinity, missiles: [], queue: [], eventOffset: 0, lastSpend: -1e9, regenAt: at, regenFraction: 0, log: [], heals: [],
-    powerType: runic ? POWER.RUNIC_POWER : rage ? POWER.RAGE : energy ? POWER.ENERGY : POWER.MANA, runes: runic ? initRunes(at) : null, powerTickAt: at + 2000, powerFraction: 0, inCombat: false,
+    powerType: runic ? POWER.RUNIC_POWER : rage ? POWER.RAGE : energy ? POWER.ENERGY : POWER.MANA, runes: runic ? initRunes(at) : null, powerTickAt: at + 2000, powerFraction: 0, inCombat: false, ...(unit.cls === "druid" ? { kept: initialKept(unit, runic ? POWER.RUNIC_POWER : rage ? POWER.RAGE : energy ? POWER.ENERGY : POWER.MANA) } : {}),
     melee: initMelee(unit, at), areas: [], areaAuras: [], passiveTicks: passiveTimers(unit, at), requests: [], spellQueue: [], client: { targeting: null }, autoRepeat: null };
   unit.ai.caster = state;
   for (const id of held) applyAura(world!, unit, unit, spellInfo(id), at, unitRng(world!, unit));
@@ -909,9 +911,24 @@ const MANA_RATE = 1;
 function regenerate(caster: Unit, state: CasterState, now: number): void {
   const elapsed = now - state.regenAt;
   state.regenAt = now;
-  const max = caster.maxPower ?? 0, current = caster.power ?? 0;
-  if (!max || current >= max) return;
-  if (state.powerType === POWER.ENERGY) return regenerateEnergy(caster, state, elapsed, max, current);
+  // Player::RegenerateAll regenerates energy, then mana (P l.1811–1813), whatever the active power: a druid's other one is kept beside it
+  // (CasterState.kept, spells/power.ts), with its own fraction (Player::Regenerate's m_powerFraction[power], P l.1985–2020).
+  for (const power of [POWER.ENERGY, POWER.MANA]) {
+    const kept = state.powerType === power ? undefined : keptOf(state, power);
+    if (state.powerType !== power && !kept) continue;
+    const max = kept ? maxPowerOf(caster, power) : caster.maxPower ?? 0, current = kept ? kept.value : caster.power ?? 0;
+    if (!max || current >= max) continue;
+    const add = power === POWER.ENERGY ? energyAdd(caster, elapsed) : manaAdd(caster, state, now, elapsed);
+    if (!(add > 0)) continue;
+    const sum = f(add + (kept ? kept.fraction : state.regenFraction));
+    const whole = Math.trunc(sum);
+    const [value, fraction] = current + whole >= max ? [max, 0] : [current + whole, f(sum - whole)];
+    if (kept) { kept.value = value; kept.fraction = fraction; } else { caster.power = value; state.regenFraction = fraction; }
+  }
+}
+
+/** The mana regeneration's gain before the fraction (above): the sheet's mp5 by the five-second rule, the held modifiers, × 0.001 × the elapsed ms. */
+function manaAdd(caster: Unit, state: CasterState, now: number, elapsed: number): number {
   const sheet = caster.sheet!;
   const casting = now - state.lastSpend < 5000;
   let mp5 = casting ? sheet.mp5Casting : sheet.mp5Resting;
@@ -928,12 +945,7 @@ function regenerate(caster: Unit, state: CasterState, now: number): void {
   // stays the sheet's exactly (every golden run).
   const held = caster.auras.length ? heldSum(caster, AURA.MOD_POWER_REGEN, (e) => e.misc === POWER.MANA) : 0;
   const perSecond = f((held ? f(mp5 + held) : mp5) / 5);
-  let add = f(f(f(perSecond * MANA_RATE) * f(0.001)) * elapsed);
-  if (!(add > 0)) return;
-  add = f(add + state.regenFraction);
-  const whole = Math.trunc(add);
-  if (current + whole >= max) { caster.power = max; state.regenFraction = 0; }
-  else { caster.power = current + whole; state.regenFraction = f(add - whole); }
+  return f(f(f(perSecond * MANA_RATE) * f(0.001)) * elapsed);
 }
 
 /** RATE_POWER_ENERGY (worldserver.conf Rate.Energy), 1 by default. */
@@ -945,17 +957,12 @@ const ENERGY_RATE = 1;
  * MOD_POWER_REGEN_PERCENT of POWER_ENERGY (Adrenaline Rush), + MOD_POWER_REGEN of POWER_ENERGY over 5000 (as AzerothCore divides it), − 10;
  * × 0.001 × the elapsed ms × the rate, in float. Every aura counts here, the sheet's passive ones too (the sheet folds no energy).
  */
-function regenerateEnergy(caster: Unit, state: CasterState, elapsed: number, max: number, current: number): void {
+function energyAdd(caster: Unit, elapsed: number): number {
   let perSecond = f(f(10) * auraProductF(caster, AURA.MOD_POWER_REGEN_PERCENT, (e) => e.misc === POWER.ENERGY));
   perSecond = f(perSecond + f(auraSum(caster, AURA.MOD_POWER_REGEN, (e) => e.misc === POWER.ENERGY) / 5000));
   const field = f(perSecond - 10);
-  let add = f(f(f(field + 10) * f(0.001)) * elapsed);
-  add = f(add * ENERGY_RATE);
-  if (!(add > 0)) return;
-  add = f(add + state.regenFraction);
-  const whole = Math.trunc(add);
-  if (current + whole >= max) { caster.power = max; state.regenFraction = 0; }
-  else { caster.power = current + whole; state.regenFraction = f(add - whole); }
+  const add = f(f(f(field + 10) * f(0.001)) * elapsed);
+  return f(add * ENERGY_RATE);
 }
 
 /**
@@ -1266,6 +1273,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
           const r = ref as CasterState["requests"][number];
           state.requests.splice(num, 1);
           if (r.kind === "cancel") { handleCancelCast(world, unit, state, r.spell, r.at); break; }
+          if (r.kind === "cancelAura") { handleCancelAura(world, unit, state, r.spell, r.at); break; }
           if (r.kind === "attack") { handleAttack(world, unit, r.target, r.at); break; }
           if (r.kind === "stop") { handleAttackStop(unit); break; }
           if (r.origin === "client") { handleCastRequest(world, unit, state, r.intent, r.at, clientBeginOf(unit, state)); break; }
@@ -1283,7 +1291,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
     for (const unit of inWorld(world)) {
       const state = casterState(unit);
       if (!state) continue;
-      if (unit.alive) { if ((state.powerType === POWER.MANA || state.powerType === POWER.ENERGY) && unit.kind !== "pet") regenerate(unit, state, world.time); }
+      if (unit.alive) { if ((state.powerType === POWER.MANA || state.powerType === POWER.ENERGY || state.kept) && unit.kind !== "pet") regenerate(unit, state, world.time); }
       else {
         // RegenerateAll runs only while alive (PU l.312–316): the 2 s clock and the cooling runes stand still.
         state.regenAt = world.time;

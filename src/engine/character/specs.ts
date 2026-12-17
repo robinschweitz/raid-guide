@@ -114,6 +114,16 @@ export const FORM_RECASTS: ReadonlySet<number> = new Set([33891,
   // Shadowform 15473, Defensive Stance 71 and Berserker Stance 2458, each a self MOD_SHAPESHIFT the charm removes (U l.14487–14488).
   24858, 768, 9634, 15473, 71, 2458]);
 
+/**
+ * The stance self buffs a runner casts in the fight in place of its sheet's (stance.ts setStance, sheet.ts CharacterInput.stance): the
+ * druid's forms, each an APPLY_AURA SPELL_AURA_MOD_SHAPESHIFT at the caster whose apply removes any other shapeshift (HandleAuraModShapeshift
+ * SAE l.2099–2102) and whose removal leaves the caster form (l.2171–2184): Cat Form 768, Dire Bear Form 9634, Moonkin Form 24858, Tree of
+ * Life 33891; and the Death Knight's presences, SPELL_SPECIFIC_PRESENCE (SI l.2222–2223), each exclusive with the others (SI l.1405–1445):
+ * Frost Presence 48263, Unholy Presence 48265, Blood Presence 48266. Ours [I] (all classes goal, 17 Dec 2026): a spell is here once its
+ * sheet in the stance is built (FORM_PASSIVES, SCRIPT_TRIGGERS); the others (Travel, Aquatic and Flight Form) have no training use.
+ */
+export const STANCE_SPELLS: ReadonlySet<number> = new Set([768, 9634, 24858, 33891, 48263, 48265, 48266]);
+
 export const specOf = (cls: string, role: Role): SpecDef => {
   const def = SPECS[`${cls}:${role}`];
   if (!def) throw new Error(`no spec for a ${cls} playing ${role}`);
@@ -277,8 +287,17 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   "shaman:ranged": [49238, 49271, 49233, 60043, 49231, 49236, 16166, 57994, 8012, 57960, 49281],
   "warlock:ranged": [47809, 47813, 47864, 47843, 57946, 59164, 47855, 47836, 47865, 11719, 50511, 47891, 29858, 47893, 47878, 47875, 47884, 47883, 48018, 48020],
   "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051],
-  "deathknight:tank": [49930, 48982, 49921, 49909, 55262, 49924, 49941, 49938, 56815, 56222, 55233, 48792, 47528, 45529, 47568, 50842, 49895],
-  "druid:healer": [48378, 48441, 48443, 48451, 18562, 29166, 50464, 53251, 48447, 17116, 22812, 2782],
+  // The Blood tank's full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/death-knight/blood/tank-rotation-cooldowns-abilities-pve,
+  // mod-playerbots' Dk strategies the second source): + Strangulate 47476, the premade's talent Lichborne 49039, and the other presences Blood
+  // 48266 and Unholy 48265 (stance.ts). Not built (docs/GAPS.md): Death Grip 49576, Chains of Ice 45524, Anti-Magic Shell 48707, Mark of Blood
+  // 49005, Hysteria 49016; Army of the Dead 42650, Raise Dead 46584 and Death Pact 48743 wait for the shared summon module.
+  "deathknight:tank": [49930, 48982, 49921, 49909, 55262, 49924, 49941, 49938, 56815, 56222, 55233, 48792, 47528, 45529, 47568, 50842, 49895,
+    47476, 49039, 48266, 48265],
+  // The Restoration Druid's full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/druid/restoration/healer-rotation-cooldowns-abilities-pve,
+  // mod-playerbots' Druid strategies the second source): + Rebirth 48477, Abolish Poison 2893, Cyclone 33786, Entangling Roots 53308, Faerie
+  // Fire 770, Moonfire 48463, Wrath 48461 (out of Tree of Life: the client cancels the form, clientInput.ts autoUnshift) and Dire Bear Form 9634.
+  // Not built (docs/GAPS.md): Rebirth 48477 (SPELL_EFFECT_RESURRECT_NEW 113 and the dead player's accept).
+  "druid:healer": [48378, 48441, 48443, 48451, 18562, 29166, 50464, 53251, 48447, 17116, 22812, 2782, 2893, 33786, 53308, 770, 48463, 48461, 9634],
   // The Protection Paladin (S6a, docs/superpowers/plans/2026-12-05-prot-paladin-s6a.md), grown task by task: the judgements of Wisdom
   // 53408, Light 20271 and Justice 53407 (spell_pal_judgement, PAL l.954–1022; Task 4); Holy Shield 48952 (Task 5); Shield of
   // Righteousness 61411 and Hammer of the Righteous 53595 (Task 6); Consecration 48819, Avenger's Shield 48827, Exorcism 48801, Holy
@@ -315,13 +334,22 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Starfall 53201, Faerie Fire 770, Innervate 29166, Barkskin 22812. Not built (docs/GAPS.md): Typhoon 61384 (its trigger at TARGET_DEST_TRAJ,
   // SIC l.5279–5294), Hurricane 48467 (a persistent area with MOD_DECREASE_SPEED and MOD_MELEE_HASTE effects, area.ts checkAreaBuilt), Force of
   // Nature 33831 (summoned treants).
-  "druid:ranged": [48461, 48465, 48463, 48468, 53201, 770, 29166, 22812],
+  // The full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/druid/balance/dps-rotation-cooldowns-abilities-pve):
+  // + Abolish Poison 2893, Remove Curse 2782, Cyclone 33786, Entangling Roots 53308, the caster form's Rejuvenation 48441, Regrowth 48443 and
+  // Tranquility 48447, and Dire Bear Form 9634. Rebirth 48477 is not built (docs/GAPS.md).
+  "druid:ranged": [48461, 48465, 48463, 48468, 53201, 770, 29166, 22812, 2893, 2782, 33786, 53308, 48441, 48443, 48447, 9634],
   // The Feral Druid in cat form (11 Dec 2026), a manual starter: Mangle (Cat), Shred, Rake, Rip, Ferocious Bite, Savage Roar, Tiger's Fury,
   // Berserk, Faerie Fire (Feral), Swipe (Cat), Claw, Maim. Out of the kit: Pounce and Ravage (stealth: Prowl is not built), Dash, Cower.
-  "druid:melee": [48566, 48572, 48574, 49800, 48577, 52610, 50213, 50334, 16857, 62078, 48570, 49802],
+  // The full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/druid/feral/dps-rotation-cooldowns-abilities-pve):
+  // + Dire Bear Form 9634 (bear-weaving), Cower 48575, Barkskin 22812, and out of the form Innervate 29166, Remove Curse 2782, Abolish Poison
+  // 2893, Cyclone 33786 and Entangling Roots 53308. Not built (docs/GAPS.md): Dash 33357, Feral Charge - Cat 49376, Rebirth 48477.
+  "druid:melee": [48566, 48572, 48574, 49800, 48577, 52610, 50213, 50334, 16857, 62078, 48570, 49802, 9634, 48575, 22812, 29166, 2782, 2893, 33786, 53308],
   // The Feral Druid as a bear (manual starter, 11 Dec 2026): Mangle (Bear), Lacerate, Maul, Swipe (Bear), Faerie Fire (Feral), Demoralizing
   // Roar, Growl, Challenging Roar, Enrage, Frenzied Regeneration, Survival Instincts, Barkskin, Berserk.
-  "druid:tank": [48564, 48568, 48480, 48562, 16857, 48560, 6795, 5209, 5229, 22842, 61336, 22812, 50334],
+  // The full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/druid/feral/tank-overview-pve): + Bash 8983,
+  // Cat Form 768, and out of the form Innervate 29166, Remove Curse 2782 and Abolish Poison 2893. Not built (docs/GAPS.md): Feral Charge -
+  // Bear 16979, Rebirth 48477.
+  "druid:tank": [48564, 48568, 48480, 48562, 16857, 48560, 6795, 5209, 5229, 22842, 61336, 22812, 50334, 8983, 768, 29166, 2782, 2893],
   // The Shadow Priest (manual starter, 11 Dec 2026; the premade's talents): Vampiric Touch 48160, Devouring Plague 48300, Shadow Word: Pain
   // 48125, Mind Blast 48127, Mind Flay 48156, Shadow Word: Death 48158, Mind Sear 53023, Vampiric Embrace 15286, Dispersion 47585,
   // Fade 586, Power Word: Shield 48066. Not built (docs/GAPS.md): Shadowfiend 34433 (a summoned guardian with its own AI), Psychic Scream 10890
@@ -334,7 +362,11 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Pestilence 50842, Blood Tap 45529, Empower Rune Weapon 47568, Mind Freeze 47528, Death and Decay 49938 (Task 9); Horn of Winter
   // 57623 (Task 10, left out: Fable, S12c1). S12a2 (docs/superpowers/plans/2026-12-07-frost-dk-s12a2.md): Unbreakable Armor 51271
   // (Task 1: held 101 and 137, character/held.ts). Kalexand stays on the model until S12c1.
-  "deathknight:melee": [51425, 49909, 49921, 49930, 55268, 51411, 50842, 45529, 47568, 47528, 49938, 51271],
+  // The full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/death-knight/overview, mod-playerbots' Dk
+  // strategies the second source): + Death Strike 49924, Death Coil 49895, Blood Boil 49941, Dark Command 56222, Icebound Fortitude 48792,
+  // Strangulate 47476, and the presences Frost 48263 and Unholy 48265. Not built (docs/GAPS.md): Death Grip 49576, Chains of Ice 45524,
+  // Anti-Magic Shell 48707.
+  "deathknight:melee": [51425, 49909, 49921, 49930, 55268, 51411, 50842, 45529, 47568, 47528, 49938, 51271, 49924, 49895, 49941, 56222, 48792, 47476, 48263, 48265],
   // The Marksmanship Hunter (S8a1, docs/superpowers/plans/2026-12-07-hunter-s8a1.md), grown task by task: Auto Shot 75 (Task 1), Aimed Shot 49050 (Task 3), Steady Shot 49052
   // (Task 4), Arcane Shot 49045, Multi-Shot 49048, Kill Shot 61006 (Task 6), Serpent Sting 49001 (Task 8), Hunter's Mark 53338 (Task 9),
   // Aspect of the Dragonhawk 61847 and Aspect of the Viper 34074 (Task 10), Rapid Fire 3045 and Readiness 23989 (Task 11), Chimera Shot

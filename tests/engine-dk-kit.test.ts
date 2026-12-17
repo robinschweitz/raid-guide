@@ -17,7 +17,7 @@ test("the Blood DK's full premade enables: every reachable spell, proc and scrip
   }
 });
 
-test("the kit is S2's Blood kit with S2a3's and Death Coil 49895 (S2c1 Task 12), without Frost Presence 48263 (the sheet's self buff; its cast in the fight is not built)", () => {
+test("the kit is S2's Blood kit with S2a3's, Death Coil 49895 (S2c1 Task 12) and the full bar's Strangulate, Lichborne and the other presences (17 Dec 2026); Frost Presence 48263 is the sheet's self buff", () => {
   assert.deepEqual([...KITS["deathknight:tank"]!].sort((a, b) => a - b),
-    [45529, 47528, 47568, 48792, 48982, 49895, 49909, 49921, 49924, 49930, 49938, 49941, 50842, 55233, 55262, 56222, 56815]);
+    [45529, 47476, 47528, 47568, 48265, 48266, 48792, 48982, 49039, 49895, 49909, 49921, 49924, 49930, 49938, 49941, 50842, 55233, 55262, 56222, 56815]);
 });
