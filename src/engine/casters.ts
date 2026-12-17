@@ -140,7 +140,9 @@ export function rotationDecision(world: World, unit: Unit, rotation: ResolvedRot
         : kind === "mainTank" ? world.run?.mainTank ?? null
           : kind === "cure" ? cureTargetIn(world, unit, cures ??= cureOrder(world, unit), entry!.cureType!)?.id ?? null
             : kind === "shield" ? shieldTarget(world, unit, { noTanks: entry?.noTanks === true })?.id ?? null
-              : healTarget(world, unit)?.id ?? null;
+              // 17 Dec 2026: the fight's boss, alive (a healer's Shadowfiend; rotation.ts EntryTarget).
+              : kind === "boss" ? inWorld(world).find((u) => u.kind === "boss" && u.alive)?.id ?? null
+                : healTarget(world, unit)?.id ?? null;
   const areas = areaSpells(rotation.spells);
   // The pool's health for the count condition, once per decision and only for a rotation that reads it.
   const poolHp = readsPool(rotation.entries) ? poolHealth(world, unit) : undefined;

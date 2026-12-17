@@ -8,7 +8,7 @@ import type { HealProfile } from "../engine/healTarget.ts";
 import { KITS, ROTATION_SPELLS } from "../engine/character/specs.ts";
 
 export type FormKind = "buff" | "debuff" | "hot" | "cooldown" | "mana" | "targetHp" | "health" | "runicPower" | "members" | "moving" | "lastCast" | "targetInMelee" | "cooldownRunning"
-  | "energy" | "combo" | "rage" | "lifetime" | "anyDebuff" | "totem";
+  | "energy" | "combo" | "rage" | "lifetime" | "anyDebuff" | "totem" | "castSince" | "targetBoss";
 export type Compare = "up" | "down" | "remainsBelow" | "stacksAtLeast" | "stacksBelow" | "ready" | "below" | "atLeast" | "yes" | "no" | "pointsAtLeast" | "pointsBelow" | "after" | "secondsAtLeast";
 /**
  * One condition in the form: its kind, its spell name (buff, debuff, hot, cooldown), its comparison and its number (null when empty);
@@ -47,6 +47,11 @@ export const FORM: Readonly<Record<FormKind, { subject: "aura" | "kit" | null; c
   anyDebuff: { subject: "aura", compares: ["up", "down", "remainsBelow", "stacksBelow"] },
   // 17 Dec 2026: the kit totem's slot held (rotation.ts totemUp): "down" first, as the totem entries use it.
   totem: { subject: "kit", compares: ["down", "up"] },
+  // 17 Dec 2026: the entry's spell since my last cast of the subject (rotation.ts castSince, the hunter's Misdirection after Readiness): "no"
+  // first, as the Misdirection entry uses it.
+  castSince: { subject: "kit", compares: ["no", "yes"] },
+  // 17 Dec 2026: my target is the boss (rotation.ts targetIsBoss, the hunter's Hunter's Mark): "yes" first.
+  targetBoss: { subject: null, compares: ["yes", "no"] },
 };
 
 export const takesNumber = (compare: Compare): boolean =>
@@ -116,6 +121,8 @@ export function formOf(c: Cond): CondForm {
   if ("rageAtLeast" in o) return { kind: "rage", subject: null, compare: "pointsAtLeast", value: o.rageAtLeast as number | null };
   if ("totem" in o) return { kind: "totem", subject: o.totem as string, compare: o.up ? "up" : "down", value: null };
   if ("lifetimeAtLeast" in o) return { kind: "lifetime", subject: null, compare: "secondsAtLeast", value: o.lifetimeAtLeast as number | null };
+  if ("castSince" in o) return { kind: "castSince", subject: o.castSince as string, compare: o.is ? "yes" : "no", value: null };
+  if ("targetIsBoss" in o) return { kind: "targetBoss", subject: null, compare: o.targetIsBoss ? "yes" : "no", value: null };
   throw new Error(`not a condition of the closed list: ${JSON.stringify(c)}`);
 }
 
@@ -142,6 +149,8 @@ export function condOf(f: CondForm): Cond {
     case "lifetime": return { lifetimeAtLeast: n };
     case "totem": return { totem: s, up: f.compare === "up" };
     case "anyDebuff": return f.compare === "remainsBelow" ? { anyDebuff: s, remainsBelow: n } : f.compare === "stacksBelow" ? { anyDebuff: s, stacksBelow: n } : { anyDebuff: s, up: f.compare === "up" };
+    case "castSince": return { castSince: s, is: f.compare === "yes" };
+    case "targetBoss": return { targetIsBoss: f.compare === "yes" };
   }
 }
 
@@ -171,8 +180,11 @@ export function withForm(form: CondForm, patch: Partial<CondForm>, spells: SpecS
 /** A new condition: the first aura is up. */
 export const newCond = (spells: SpecSpells): Cond => condOf(withForm({ kind: "buff", subject: null, compare: "up", value: null }, {}, spells));
 
-/** A condition as decide() reads it (rotation.ts Check), for its words; the draft's own spell names. */
-export function checkOf(c: Cond, names: Readonly<Record<string, number>>): Check {
+/**
+ * A condition as decide() reads it (rotation.ts Check), for its words; the draft's own spell names. `cast`: the entry's spell, which castSince
+ * reads (its `other`; 0 without it).
+ */
+export function checkOf(c: Cond, names: Readonly<Record<string, number>>, cast?: string): Check {
   const f = formOf(c);
   const spell = f.subject === null ? 0 : names[f.subject] ?? 0;
   const n = f.value ?? Number.NaN;
@@ -196,6 +208,8 @@ export function checkOf(c: Cond, names: Readonly<Record<string, number>>): Check
     case "lifetime": return { kind: "lifetimeAtLeast", spell: 0, arg: n };
     case "totem": return { kind: "totemUp", spell, arg: f.compare === "up" };
     case "anyDebuff": return f.compare === "remainsBelow" ? { kind: "anyDebuffRemainsBelow", spell, arg: n } : f.compare === "stacksBelow" ? { kind: "anyDebuffStacksBelow", spell, arg: n } : { kind: "anyDebuffUp", spell, arg: f.compare === "up" };
+    case "castSince": return { kind: "castSince", spell, arg: f.compare === "yes", other: cast === undefined ? 0 : names[cast] ?? 0 };
+    case "targetBoss": return { kind: "targetIsBoss", spell: 0, arg: f.compare === "yes" };
   }
 }
 

@@ -89,7 +89,7 @@ export class RotationTab {
     const words = document.createElement("div"); words.className = "hint rotation-words";
     const conds = entry.when ?? [];
     const at = entryTargetText(l, entry);
-    words.textContent = `${at} · ${conds.length ? conds.map((c) => condText(l, checkOf(c, names), (s) => e.names.spell(s))).join(` ${w.and} `) : w.always}`;
+    words.textContent = `${at} · ${conds.length ? conds.map((c) => condText(l, checkOf(c, names, entry.cast), (s) => e.names.spell(s))).join(` ${w.and} `) : w.always}`;
     li.append(words);
     if (entry.notes) li.title = fillNames(entry.notes[e.locale], e.names);
     this.#controls(spec, draft, entry, i, li);

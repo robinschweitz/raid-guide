@@ -280,8 +280,10 @@ const enGB = {
       anyDebuffRemainsBelow: "{spell} from anyone on the target is missing or ends within {n} s",
       anyDebuffStacksBelow: "{spell} from anyone on the target has fewer than {n} stacks",
       totemUp: "my {spell} stands within 30 yd (its slot held as the bots read it)", totemDown: "my {spell} does not stand within 30 yd (its slot free as the bots read it)",
+      castSinceIs: "I cast {other} since my last {spell}", castSinceIsNot: "I have not cast {other} since my last {spell} (nor since the start, before any {spell})",
+      targetIsBoss: "my target is the boss", targetIsNotBoss: "my target is not the boss",
     },
-    kinds: { buff: "Buff on me", debuff: "My debuff on the target", hot: "My HoT on the target", cooldown: "Cooldown", mana: "My mana", targetHp: "Target's health", health: "My health", runicPower: "My runic power", members: "Members of my pool", moving: "Moving", lastCast: "My last spell on the global cooldown", targetInMelee: "My target in melee range", cooldownRunning: "Cooldown running", energy: "My energy", combo: "My combo points", rage: "My rage", lifetime: "My target's lifetime", anyDebuff: "A debuff from anyone on the target", totem: "My totem" },
+    kinds: { buff: "Buff on me", debuff: "My debuff on the target", hot: "My HoT on the target", cooldown: "Cooldown", mana: "My mana", targetHp: "Target's health", health: "My health", runicPower: "My runic power", members: "Members of my pool", moving: "Moving", lastCast: "My last spell on the global cooldown", targetInMelee: "My target in melee range", cooldownRunning: "Cooldown running", energy: "My energy", combo: "My combo points", rage: "My rage", lifetime: "My target's lifetime", anyDebuff: "A debuff from anyone on the target", totem: "My totem", castSince: "This spell since my last", targetBoss: "My target is the boss" },
     /** The members kind's second number (S3c1). */
     countField: "how many, at least",
     /** S7c1: the members kind's flag (the target's group instead of my pool) and a shield entry's option with its summary suffix. */
@@ -289,7 +291,7 @@ const enGB = {
     noTanks: "leave the tanks out",
     noTanksSuffix: " (tanks left out)",
     /** Whom an entry casts at (rotation.ts EntryTarget, S3c1). */
-    targets: { aim: "my target", heal: "the member to heal", mainTank: "the main tank", self: "myself", cure: "a member to cure", shield: "the member to shield" } satisfies Record<EntryTarget, string>,
+    targets: { aim: "my target", heal: "the member to heal", mainTank: "the main tank", self: "myself", cure: "a member to cure", shield: "the member to shield", boss: "the boss" } satisfies Record<EntryTarget, string>,
     at: "at {target}",
     /** An entry's healing profile (rotation.ts Entry.profile; a healer slot's pool implies one, healTarget.ts healProfileOf). */
     profiles: { both: "both profiles", raid: "raid healing", tank: "tank healing" } satisfies Record<HealProfile | "both", string>,
@@ -571,13 +573,15 @@ const deDE: Labels = {
       anyDebuffRemainsBelow: "{spell} von irgendwem auf dem Ziel fehlt oder endet in unter {n} s",
       anyDebuffStacksBelow: "{spell} von irgendwem auf dem Ziel hat weniger als {n} Stapel",
       totemUp: "mein {spell} steht in 30 m Umkreis (sein Platz belegt, wie die Bots ihn lesen)", totemDown: "mein {spell} steht nicht in 30 m Umkreis (sein Platz frei, wie die Bots ihn lesen)",
+      castSinceIs: "ich habe {other} seit meinem letzten {spell} gewirkt", castSinceIsNot: "ich habe {other} seit meinem letzten {spell} nicht gewirkt (auch nicht seit dem Beginn, vor jedem {spell})",
+      targetIsBoss: "mein Ziel ist der Boss", targetIsNotBoss: "mein Ziel ist nicht der Boss",
     },
-    kinds: { buff: "Stärkung auf mir", debuff: "Meine Schwächung auf dem Ziel", hot: "Meine Heilung über Zeit auf dem Ziel", cooldown: "Abklingzeit", mana: "Mein Mana", targetHp: "Leben des Ziels", health: "Mein Leben", runicPower: "Meine Runenmacht", members: "Mitglieder meines Pools", moving: "Bewegung", lastCast: "Mein letzter Zauber mit globaler Abklingzeit", targetInMelee: "Mein Ziel in Nahkampfreichweite", cooldownRunning: "Laufende Abklingzeit", energy: "Meine Energie", combo: "Meine Combopunkte", rage: "Meine Wut", lifetime: "Lebensdauer meines Ziels", anyDebuff: "Eine Schwächung von irgendwem auf dem Ziel", totem: "Mein Totem" },
+    kinds: { buff: "Stärkung auf mir", debuff: "Meine Schwächung auf dem Ziel", hot: "Meine Heilung über Zeit auf dem Ziel", cooldown: "Abklingzeit", mana: "Mein Mana", targetHp: "Leben des Ziels", health: "Mein Leben", runicPower: "Meine Runenmacht", members: "Mitglieder meines Pools", moving: "Bewegung", lastCast: "Mein letzter Zauber mit globaler Abklingzeit", targetInMelee: "Mein Ziel in Nahkampfreichweite", cooldownRunning: "Laufende Abklingzeit", energy: "Meine Energie", combo: "Meine Combopunkte", rage: "Meine Wut", lifetime: "Lebensdauer meines Ziels", anyDebuff: "Eine Schwächung von irgendwem auf dem Ziel", totem: "Mein Totem", castSince: "Dieser Zauber seit meinem letzten", targetBoss: "Mein Ziel ist der Boss" },
     countField: "wie viele, mindestens",
     groupField: "der Gruppe des Ziels",
     noTanks: "Tanks auslassen",
     noTanksSuffix: " (ohne Tanks)",
-    targets: { aim: "mein Ziel", heal: "das zu heilende Mitglied", mainTank: "der Haupttank", self: "ich selbst", cure: "ein zu reinigendes Mitglied", shield: "das abzuschirmende Mitglied" },
+    targets: { aim: "mein Ziel", heal: "das zu heilende Mitglied", mainTank: "der Haupttank", self: "ich selbst", cure: "ein zu reinigendes Mitglied", shield: "das abzuschirmende Mitglied", boss: "der Boss" },
     at: "auf {target}",
     profiles: { both: "beide Profile", raid: "Schlachtzugsheilung", tank: "Tankheilung" },
     compares: { up: "ist aktiv", down: "ist nicht aktiv", remainsBelow: "fehlt oder endet in unter (s)", stacksAtLeast: "Stapel mindestens", stacksBelow: "weniger Stapel als", after: "kam nach", ready: "ist bereit", below: "unter (%)", atLeast: "mindestens (%)", yes: "ja", no: "nein", pointsAtLeast: "mindestens", pointsBelow: "unter", secondsAtLeast: "mindestens (s)" },

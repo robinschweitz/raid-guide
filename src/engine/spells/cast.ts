@@ -1871,6 +1871,7 @@ function launchNow(world: World, caster: Unit, state: CasterState, spell: SpellI
   if (castProvisions.has(spell.id) && !provision) throw new Error(`spell ${spell.id}: a provision cast without its provision hook (raidBuffs.ts)`);
   if (provision) {
     if (dest || spell.cast.speed > 0 || startsChannel(spell)) throw new Error(`spell ${spell.id}: a provision cast at a destination, with a speed or channelled is not built`);
+    rememberCast(state, spell.id);
     takePower(world, caster, state, spell, target, [], [], cost, at, ctx, rng);
     takeItems(caster, spell);
     const provisionCooldown = itemCooldownOf(spell.id) ?? cooldownOf(caster, spell, ctx);
@@ -1898,6 +1899,7 @@ function launchNow(world: World, caster: Unit, state: CasterState, spell: SpellI
     emit(world, { e: "castFailed", unit: caster.id, spell: spell.id, reason: "range" });
     return;
   }
+  rememberCast(state, spell.id);
   const channel = startsChannel(spell);
   // A channel's cancel ends its aura on each holder (cancelCast): a channel carries one target, or with split targets (S7a2 Task 1:
   // Penance's channels) the explicit target and the caster. A missile may carry several (a chain: each lands after its own delay,
@@ -1951,6 +1953,15 @@ function launchNow(world: World, caster: Unit, state: CasterState, spell: SpellI
   resetSwingOnCast(caster, state, spell, ctx, at);
   runAfterCast(world, caster, spell, targets, at);
   castLinks(world, caster, spell, takesUnitTarget(spell) ? target : null, at);
+}
+
+/**
+ * The caster's own cast went off (state.ts castOrder, rotation.ts castSince): its number in the caster's order of casts. Our own bookkeeping
+ * beside Spell::_cast; it changes nothing the server does. A triggered cast (castTriggered) is not the caster's choice and is not counted.
+ */
+function rememberCast(state: CasterState, spell: number): void {
+  state.castCount = (state.castCount ?? 0) + 1;
+  (state.castOrder ??= {})[spell] = state.castCount;
 }
 
 /** The spell script's AfterCast (S l.4200–4204) of an immediate cast, before its cast links (S l.4204–4215; SpellScript.afterCast). */

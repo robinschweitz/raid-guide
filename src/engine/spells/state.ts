@@ -56,6 +56,14 @@ export interface CasterState {
   /** When each aura last came onto the caster (auras.ts applyAura), by spell; rotation.ts buffAfter reads it (13 Dec 2026). */
   gained?: Record<number, number>;
   /**
+   * The order of the caster's own casts (17 Dec 2026, rotation.ts castSince: Warcraft Tavern's Misdirection "after Readiness"): by spell, the
+   * number of its last cast that went off (cast.ts launch: SMSG_SPELL_GO's moment, not a FinishCast in the target selection), counted from 1
+   * by `castCount`. A count, not a time: two casts in the same millisecond keep their order. Our own bookkeeping; the server keeps no such
+   * field. Absent: none yet.
+   */
+  castOrder?: Record<number, number>;
+  castCount?: number;
+  /**
    * AURA_STATE_DEFENSE's end (REACTIVE_DEFENSE, Unit::StartReactiveTimer Unit.h l.1875: REACTIVE_TIMER_START 5000 ms, l.623; cleared by
    * Unit::UpdateReactives U l.13018–13034): set when the unit dodges, parries or blocks a melee-based hit (procs.ts reactives). Revenge's
    * CasterAuraState. Absent: never set.

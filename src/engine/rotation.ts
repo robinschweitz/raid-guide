@@ -33,16 +33,19 @@ export type Cond =
   | { lifetimeAtLeast: number }
   | { anyDebuff: string; up: boolean } | { anyDebuff: string; remainsBelow: number } | { anyDebuff: string; stacksBelow: number }
   | { energyAtLeast: number } | { energyBelow: number } | { comboAtLeast: number } | { comboBelow: number } | { rageAtLeast: number }
-  | { totem: string; up: boolean };
+  | { totem: string; up: boolean }
+  | { castSince: string; is: boolean }
+  | { targetIsBoss: boolean };
 
 /**
  * Whom an entry casts at (S3c1): the aim (bots.ts's target, an enemy; absent in the file), the healer's pick (healTarget.ts healTarget),
  * the run's main tank, the caster, the member to shield (S7c1: healTarget.ts shieldTarget, mod-playerbots' "power word: shield on not
  * full" chooser in the pool, without the tanks under the entry's `noTanks`), the member to cure (healTarget.ts cureTarget, with the entry's cureType; S7c1: a rotation may cure two
- * dispel types, each entry its own).
+ * dispel types, each entry its own), the fight's boss (17 Dec 2026: a healer's Shadowfiend, whose TARGET_DEST_TARGET_ENEMY needs an enemy
+ * and whose healer aims at none; casters.ts, the living unit of kind "boss").
  */
-export type EntryTarget = "aim" | "heal" | "mainTank" | "self" | "cure" | "shield";
-export const ENTRY_TARGETS: readonly Exclude<EntryTarget, "aim">[] = ["heal", "mainTank", "self", "cure", "shield"];
+export type EntryTarget = "aim" | "heal" | "mainTank" | "self" | "cure" | "shield" | "boss";
+export const ENTRY_TARGETS: readonly Exclude<EntryTarget, "aim">[] = ["heal", "mainTank", "self", "cure", "shield", "boss"];
 export const HEAL_PROFILES: readonly HealProfile[] = ["raid", "tank"];
 
 export interface Entry {
@@ -68,7 +71,7 @@ export interface Rotation { spec: string; source: RotationSource | RotationSourc
 export type CondKind = "buffUp" | "buffRemainsBelow" | "buffStacksAtLeast" | "buffAfter" | "debuffUp" | "debuffRemainsBelow" | "cooldownReady" | "manaBelow" | "manaAtLeast" | "targetHpBelow" | "healthBelow" | "healthAtLeast" | "runicPowerAtLeast" | "moving"
   | "hotUp" | "hotRemainsBelow" | "hotStacksBelow" | "membersBelow" | "lastCast" | "targetInMeleeRange" | "cooldownRunning"
   | "energyAtLeast" | "energyBelow" | "comboAtLeast" | "comboBelow" | "rageAtLeast" | "lifetimeAtLeast"
-  | "anyDebuffUp" | "anyDebuffRemainsBelow" | "anyDebuffStacksBelow" | "totemUp";
+  | "anyDebuffUp" | "anyDebuffRemainsBelow" | "anyDebuffStacksBelow" | "totemUp" | "castSince" | "targetIsBoss";
 /**
  * A condition resolved: its kind, its spell (0 for none), its argument (true for cooldownReady) and, for membersBelow, its count and (S7c1)
  * `group`: the count reads the entry target's subgroup (view.groupHp), not the pool.
@@ -115,7 +118,7 @@ export interface ResolvedRotation {
 export interface RotationTables { kits: Readonly<Record<string, readonly number[]>>; names: Readonly<Record<string, Readonly<Record<string, number>>>> }
 
 interface Shape {
-  name?: "buff" | "debuff" | "hot" | "cooldownReady" | "lastCast" | "cooldownRunning" | "anyDebuff" | "totem";
+  name?: "buff" | "debuff" | "hot" | "cooldownReady" | "lastCast" | "cooldownRunning" | "anyDebuff" | "totem" | "castSince";
   arg?: string;
   type: "boolean" | "seconds" | "stacks" | "percent" | "points" | "combo" | "spell" | "none";
   /** A `count` beside the argument: a whole number, 1 or more. */
@@ -162,6 +165,12 @@ const SHAPES: readonly (readonly [CondKind, Shape])[] = [
   // 17 Dec 2026, the shamans' totems: the kit totem's slot held as mod-playerbots' No<Element>TotemTrigger reads it (summonData.ts
   // totemSlotHeld): the guides' "maintain" each totem.
   ["totemUp", { name: "totem", arg: "up", type: "boolean" }],
+  // 17 Dec 2026, the Marksmanship Hunter's Misdirection (Warcraft Tavern's Marksmanship guide: at the start and after Readiness): whether I
+  // cast the entry's own spell since my last cast of the named one (since the run's start when I never cast it). The named spell is a kit
+  // spell; the entry's spell is the other (Check.other).
+  ["castSince", { name: "castSince", arg: "is", type: "boolean" }],
+  // 17 Dec 2026, the Marksmanship Hunter's Hunter's Mark on the boss only: whether the target is the fight's boss (view.targetBoss).
+  ["targetIsBoss", { arg: "targetIsBoss", type: "boolean" }],
 ];
 const ROTATION_KEYS = ["spec", "source", "notes", "entries"], ENTRY_KEYS = ["id", "cast", "target", "profile", "noTanks", "when", "off", "notes"];
 
@@ -219,17 +228,18 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
     if (!kit.includes(id)) throw err("kit", `${path}: ${String(name)} (${id}) is not a spell of the kit (src/engine/character/specs.ts KITS["${spec}"])`, at);
     return id;
   };
-  const check = (rawCond: unknown, path: string, at: At): Check => {
+  // `cast`: the entry's own spell (castSince reads it).
+  const check = (rawCond: unknown, path: string, at: At, cast: number): Check => {
     if (typeof rawCond !== "object" || rawCond === null || Array.isArray(rawCond)) throw err("shape", `${path}: a condition is an object`, at);
     const c = rawCond as Record<string, unknown>;
     const keys = Object.keys(c).filter((k) => k !== "mine" && k !== "group").sort().join(",");
     const found = SHAPES.find(([, shape]) => [shape.name, shape.arg, shape.count ? "count" : undefined].filter((k) => k !== undefined).sort().join(",") === keys);
-    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast / after, debuff up / remainsBelow, hot up / remainsBelow / stacksBelow, cooldownReady, manaBelow, manaAtLeast, targetHpBelow, healthBelow, healthAtLeast, runicPowerAtLeast, moving, membersBelow with count, lastCast with is, targetInMeleeRange, cooldownRunning with is, energyAtLeast, energyBelow, comboAtLeast, comboBelow, rageAtLeast, lifetimeAtLeast, anyDebuff up / remainsBelow / stacksBelow, totem up)`, at);
+    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast / after, debuff up / remainsBelow, hot up / remainsBelow / stacksBelow, cooldownReady, manaBelow, manaAtLeast, targetHpBelow, healthBelow, healthAtLeast, runicPowerAtLeast, moving, membersBelow with count, lastCast with is, targetInMeleeRange, cooldownRunning with is, energyAtLeast, energyBelow, comboAtLeast, comboBelow, rageAtLeast, lifetimeAtLeast, anyDebuff up / remainsBelow / stacksBelow, totem up, castSince with is, targetIsBoss)`, at);
     const [kind, shape] = found;
     if ("mine" in c && (shape.name !== "debuff" || c.mine !== true)) throw err("shape", `${path}: "mine" can only be true, on a debuff (a debuff condition reads this caster's own debuffs)`, at);
     // S7c1 [Fable, 6 Dec 2026, Q12]: "group" counts the entry target's subgroup (Prayer of Healing's party), only on membersBelow.
     if ("group" in c && (kind !== "membersBelow" || c.group !== true)) throw err("shape", `${path}: "group" can only be true, on membersBelow (the target's group instead of my pool)`, at);
-    const spell = shape.name === "cooldownReady" || shape.name === "lastCast" || shape.name === "totem" ? kitSpell(c[shape.name], path, at) : shape.name ? spellOf(c[shape.name], path, at) : 0;
+    const spell = shape.name === "cooldownReady" || shape.name === "lastCast" || shape.name === "totem" || shape.name === "castSince" ? kitSpell(c[shape.name], path, at) : shape.name ? spellOf(c[shape.name], path, at) : 0;
     const value = shape.arg === undefined ? true : c[shape.arg];
     switch (shape.type) {
       case "boolean": if (typeof value !== "boolean") throw err("boolean", `${path}: "${shape.arg}" needs a boolean`, at); break;
@@ -242,6 +252,9 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
       case "none": break;
     }
     if (shape.type === "spell") return { kind, spell, arg: true, other: spellOf(value, path, at) };
+    // castSince naming the entry's own spell is not refused (the tactics editor's default subject can be it): a cast is never after
+    // itself, so it reads "not since" always.
+    if (kind === "castSince") return { kind, spell, arg: value as boolean, other: cast };
     if (shape.count) {
       if (typeof c.count !== "number" || !Number.isInteger(c.count) || c.count < 1) throw err("count", `${path}: "count" needs a whole number of members, 1 or more`, at);
       return { kind, spell, arg: value as number, count: c.count, ...(c.group === true ? { group: true as const } : {}) };
@@ -262,13 +275,14 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
     if (e.off !== undefined && e.off !== true) throw err("shape", `${where}: "off" is true or absent`, at);
     if (e.when !== undefined && !Array.isArray(e.when)) throw err("shape", `${where}: "when" is a list of conditions`, at);
     words(e.notes, `${where}'s notes`, at);
-    const when = ((e.when ?? []) as unknown[]).map((c, i) => check(c, `${where} condition ${i}`, { entry: n, cond: i }));
-    if (e.target !== undefined && !ENTRY_TARGETS.includes(e.target as never)) throw err("target", `${where}: "target" is heal, mainTank, self, cure or shield (absent: the aim)`, at);
+    const cast = kitSpell(e.cast, `${where} cast`, at);
+    const when = ((e.when ?? []) as unknown[]).map((c, i) => check(c, `${where} condition ${i}`, { entry: n, cond: i }, cast));
+    if (e.target !== undefined && !ENTRY_TARGETS.includes(e.target as never)) throw err("target", `${where}: "target" is heal, mainTank, self, cure, shield or boss (absent: the aim)`, at);
     if (e.noTanks !== undefined && e.noTanks !== true) throw err("shape", `${where}: "noTanks" is true or absent`, at);
     if (e.noTanks === true && e.target !== "shield") throw err("target", `${where}: noTanks is only for the member to shield`, at);
     if (e.profile !== undefined && !HEAL_PROFILES.includes(e.profile as never)) throw err("profile", `${where}: "profile" is raid or tank (absent: both)`, at);
     return {
-      id: e.id, spell: kitSpell(e.cast, `${where} cast`, at), off: e.off === true, when,
+      id: e.id, spell: cast, off: e.off === true, when,
       target: (e.target as EntryTarget | undefined) ?? "aim", profile: (e.profile as HealProfile | undefined) ?? null,
       ...(e.noTanks === true ? { noTanks: true as const } : {}),
       ...(e.cast === PLAYBOOK_JUDGEMENT ? { judgement: true as const } : {}),
@@ -291,7 +305,7 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
       throw err("castable", `${name} (${id}): ${(error as Error).message}`, { entry: entries.findIndex((e) => e.spell === id) });
     }
   }
-  const spellsByTarget: Record<EntryTarget, number[]> = { aim: [], heal: [], mainTank: [], self: [], cure: [], shield: [] };
+  const spellsByTarget: Record<EntryTarget, number[]> = { aim: [], heal: [], mainTank: [], self: [], cure: [], shield: [], boss: [] };
   for (const e of entries) if (!spellsByTarget[e.target].includes(e.spell)) spellsByTarget[e.target].push(e.spell);
   return { spec, entries, spells, spellsByTarget, profiled: entries.some((e) => e.profile !== null), cureTypes };
 }
@@ -479,6 +493,20 @@ export function evaluate(view: CasterView, c: Check): { holds: boolean; value: n
       if (!view.totemUp) throw new Error("decide: totem up needs view.totemUp (casterView builds it)");
       const up = view.totemUp(c.spell);
       return { holds: up === c.arg, value: up };
+    }
+    // 17 Dec 2026 (Warcraft Tavern's Misdirection at the start and after Readiness): whether my last cast of the entry's spell (c.other) came
+    // after my last cast of the named one (c.spell), by the order of my casts (state.ts castOrder); never cast: not since; the named one never
+    // cast: since the run's start, whenever the entry's spell was cast.
+    case "castSince": {
+      if (!view.castOrder) throw new Error("decide: castSince needs view.castOrder (casterView builds it)");
+      const mine = view.castOrder[c.other!], since = view.castOrder[c.spell];
+      const was = mine !== undefined && (since === undefined || mine > since);
+      return { holds: was === c.arg, value: was };
+    }
+    // 17 Dec 2026: the target is the fight's boss (view.targetBoss); without a target neither.
+    case "targetIsBoss": {
+      if (view.targetBoss === undefined) throw new Error("decide: targetIsBoss needs view.targetBoss (casterView builds it)");
+      return { holds: view.targetBoss !== null && view.targetBoss === c.arg, value: view.targetBoss };
     }
   }
 }
