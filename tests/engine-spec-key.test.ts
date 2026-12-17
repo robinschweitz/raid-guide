@@ -15,9 +15,19 @@ test("a pair's default spec is keyed class:role, also when named", () => {
     const further = Object.keys(SPECS).filter((k) => k.startsWith(`${cls}:${role}:`));
     assert.deepEqual(specsOf(cls, role), [SPECS[`${cls}:${role}`]!.spec, ...further.map((k) => SPECS[k]!.spec)], "the default first");
     for (const k of further) assert.equal(specKey(cls, role, SPECS[k]!.spec), k);
+    const specs = specsOf(cls, role);
+    assert.equal(specs[0], SPECS[`${cls}:${role}`]!.spec, "the default first");
+    for (const spec of specs.slice(1)) assert.equal(specKey(cls, role, spec), `${cls}:${role}:${spec}`, "a further spec's long key");
   }
   assert.deepEqual(specsOf("mage", "ranged").slice(0, 2), ["fire", "arcane"]);
   assert.equal(specKey("mage", "ranged", "arcane"), "mage:ranged:arcane");
+});
+
+test("a pair's further spec has its long key: the Assassination Rogue beside the Combat default", () => {
+  assert.deepEqual(specsOf("rogue", "melee").slice(0, 2), ["combat", "assassination"]);
+  assert.equal(specKey("rogue", "melee", "assassination"), "rogue:melee:assassination");
+  assert.equal(specOf("rogue", "melee", "assassination"), SPECS["rogue:melee:assassination"]);
+  assert.equal(specKeyOf({ cls: "rogue", role: "melee", spec: "assassination" }), "rogue:melee:assassination");
 });
 
 test("an unknown spec or pair is an error, never the default", () => {

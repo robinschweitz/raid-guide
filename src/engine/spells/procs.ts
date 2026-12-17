@@ -1540,12 +1540,28 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // SPELLMOD_DAMAGE and SPELLMOD_DOT).
   // The Sharpened Twilight Scale 54569's proc (the Survival Hunter's trinket): Piercing Twilight 75458 (positive: MOD_ATTACK_POWER 99 and
   // MOD_RANGED_ATTACK_POWER 124 at TARGET_UNIT_CASTER 1, neither in the aura switch; no spell_custom_attr row, read 17 Dec 2026).
-  60053, 53352, 63672, 49012, 49010, 56453, 67544, 34501, 34837, 34720, 64418, 64419, 64420, 75458]);
+  60053, 53352, 63672, 49012, 49010, 56453, 67544, 34501, 34837, 34720, 64418, 64419, 64420, 75458,
+  // The Assassination Rogue (17 Dec 2026; Spell.dbc as exported, spell_custom_attr read 17 Dec 2026: a row for Envenom 57993 alone). Negative:
+  // Mutilate 48666 (ADD_COMBO_POINTS and two TRIGGER_SPELL at TARGET_UNIT_TARGET_ENEMY 6), its strikes 48664 and 48665 (NORMALIZED_WEAPON_DMG at
+  // 6), Hunger for Blood 51662 (DUMMY at 6). Positive, at TARGET_UNIT_CASTER 1, no SPELL_ATTR0_AURA_IS_DEBUFF: Hunger for Blood's buff 63848
+  // (MOD_DAMAGE_PERCENT_DONE +5: SI l.3120–3128 tests its sign), Overkill 58427 (MOD_POWER_REGEN_PERCENT +30, not in the switch), Overkill's
+  // counter 58428 (a SCRIPT_EFFECT since SIC l.729–735), Cold Blood 14177 (ADD_FLAT_MODIFIER on SPELLMOD_CRITICAL_CHANCE: only SPELLMOD_COST is
+  // tested, SI l.3215–3240). Envenom 57993: its spell_custom_attr row 0x0E000000 is SPELL_ATTR0_CU_POSITIVE_EFF0|1|2 (SpellInfo.h l.202–204),
+  // so SpellInfo::IsPositive() holds (SI l.1282–1285) although its damage effect is at 6: in POSITIVE_AT_TARGET below.
+  48666, 48664, 48665, 51662, 63848, 58427, 58428, 14177, 57993,
+  // Its talents' casts: Seal Fate's 14189 (ADD_COMBO_POINTS at 6: negative), Master Poisoner's 45176 (APPLY_AURA MOD_CRIT_CHANCE_FOR_CASTER at
+  // 6, not in the switch: negative), Focused Attacks' 51637 (ENERGIZE at TARGET_UNIT_CASTER 1: always positive, SI l.3080–3086).
+  14189, 45176, 51637,
+  // Its trinket Sharpened Twilight Scale's Piercing Twilight 75458 (MOD_ATTACK_POWER and MOD_RANGED_ATTACK_POWER +1304 at TARGET_UNIT_CASTER 1,
+  // neither in the switch; no SPELL_ATTR0_AURA_IS_DEBUFF): positive.
+  75458]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).
  */
 const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52985, 41637, 988, 48011, 19658,
+  // Envenom 57993: every effect SPELL_ATTR0_CU_POSITIVE_EFFn by its spell_custom_attr row (POSITIVITY_CHECKED's note; the Assassination Rogue).
+  57993,
   // Killing Spree's teleport 57840 (TargetB TARGET_DEST_TARGET_BACK 65) and Horn of Winter 57623 (effect 1's TargetA 0), 17 Dec 2026 (above).
   57840, 57623,
   // Warp 35779 (TargetB 65, as 57840) and Mana Leech's ENERGIZE_PCT 34650 at TARGET_UNIT_TARGET_ANY 25 (always positive, SI l.3080–3085),

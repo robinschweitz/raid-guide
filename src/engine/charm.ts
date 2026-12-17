@@ -54,7 +54,8 @@ export const CHARM_PREMADES: readonly string[] = ["deathknight:tank", "mage:rang
   // 17 Dec 2026: the Survival Hunter.
   "hunter:hunter:survival",
   // The Arms Warrior (spec key, 17 Dec 2026).
-  "warrior:melee:arms"];
+  "warrior:melee:arms",
+  "rogue:melee:assassination"];
 
 // SharedDefines.h.
 const SPELL_ATTR0_USES_RANGED_SLOT = 0x2, SPELL_ATTR0_PASSIVE = 0x40;

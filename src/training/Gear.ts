@@ -77,6 +77,16 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   // (264). Two axes fit the premade's Hack and Slash 5/5 (13964: swords and axes). Before: two Flesh-Carving Scalpels 51011 (1.4 s daggers,
   // from the spike, no source), against those talents.
   "rogue:melee": { ...set(50089, 50105, 50087, 50090, 50088), ...LEATHER, 15: CLOAKS.agility, 16: 50012, 17: 50411 },
+  // The Assassination Rogue (17 Dec 2026): Shadowblade's Battlegear (890) as the Combat rogue's; the back and the two daggers Mutilate needs
+  // (EquippedItemSubClassMask 0x8000, daggers, in both hands) from Wowhead's "Assassination Rogue DPS Phase 4 Best in Slot Gear" (Simonize,
+  // updated 2024/01/05, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/rogue/assassination/dps-bis-gear-pve-phase-4): the
+  // "Back" table's first row, Shadowvault Slayer's Cloak (50653, 277), in its lowest version 49998 (264, CLOAKS.slayer); the weapon table's
+  // two "Best" rows, Lungbreaker 50621 (main hand, a 1.4 s dagger) and Heaven's Fall, Kryss of a Thousand Lies 50736 (off hand, 1.8 s), in
+  // their lowest versions 50183 (264) and 50426 (271). Its enhancements (enhancements.json) are the Combat rogue's but for the gem: Bright
+  // Cardinal Ruby 40114 (Wowhead's "Assassination Rogue DPS Enchants and Gems", Simonize, read 17 Dec 2026,
+  // https://www.wowhead.com/wotlk/guide/classes/rogue/assassination/dps-enchants-gems-pve: "Raw attack power gems ... your go-to option" once
+  // the poison hit and expertise caps are reached; this gear is below both, docs/GAPS.md); its enchant picks match the Combat rogue's.
+  "rogue:melee:assassination": { ...set(50089, 50105, 50087, 50090, 50088), ...LEATHER, 15: CLOAKS.slayer, 16: 50183, 17: 50426 },
   // Crimson Acolyte's Raiment (885, healer: 70798 "Priest T10 Healer"; the ten's healer wore 886, the
   // shadow set, before 22 Nov 2026), Abracadaver; Crimson Acolyte's Regalia (886, shadow), with a wand.
   "priest:healer": { ...set(50765, 50767, 50768, 50769, 50766), ...CLOTH, 15: CLOAKS.caster, 16: STAFF },
@@ -168,6 +178,11 @@ export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>>
   "hunter:hunter:survival": { 2: 50421, 11: 50186, 12: 53133, 13: 50362, 14: 54569 },
   // Sindragosa's Cruel Claw; Ashen Band of Vengeance, Band of the Bone Colossus; Deathbringer's Will, Whispering Fanged Skull; Fal'inrush.
   "rogue:melee": { 2: 50421, 11: 50376, 12: 49949, 13: 50362, 14: 50342, 18: 49981 },
+  // The Assassination Rogue (17 Dec 2026), from Wowhead's Assassination Phase 4 list (Gear.ts GEAR's note: the "Best" rows of each table, in
+  // their lowest versions): Sindragosa's Cruel Claw (50633 → 50421); Ashen Band of Endless Vengeance (50402, the Ashen Verdict's fourth tier
+  // → its first, Ashen Band of Vengeance 50376, 251), Signet of Twilight (54576 → 53133, 271); Deathbringer's Will (50363 → 50362), Sharpened
+  // Twilight Scale (54590 → 54569, 271); Fal'inrush, Defender of Quel'thalas (50733 → 49981).
+  "rogue:melee:assassination": { 2: 50421, 11: 50376, 12: 53133, 13: 50362, 14: 54569, 18: 49981 },
   // Blood Queen's Crimson Choker; Ashen Band of Wisdom, Ring of Rapid Ascent; Althor's Abacus, Purified Lunar Dust; Corpse-Impaling Spike.
   "priest:healer": { 2: 50182, 11: 50378, 12: 50008, 13: 50359, 14: 50358, 18: 50033 },
   // Blood Queen's Crimson Choker; Ashen Band of Destruction, Ring of Rapid Ascent; Phylactery of the Nameless Lich, Dislodged Foreign Object (Corpse-Impaling Spike in the visible table).
