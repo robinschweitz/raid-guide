@@ -1123,6 +1123,9 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
     12721 put 30070 (+4 % physical damage taken) on the target at 100 %, its endless duration set to the cast spell's own aura's (S
     l.3392–3405); tests/engine-add-target-trigger.test.ts. Its 138 haste part is the sheet's. 30070 and a rogue's Savage Combat 58683 share
     spell_group 1108 (their first ranks 30069 and 58684, rule 4), which stacking.ts applies; not checked in a fight holding both.
+    Unfinished (18 Dec 2026): after the second merge of training-engine (Holy Priest, Subtlety Rogue, Beast Mastery Hunter) the export,
+    tsc, golden and tests/engine-add-target-trigger.test.ts were not run again; the new specs' 109 auras (a Subtlety Rogue's Relentless
+    Strikes?) are not listed or checked.
   - **Not in the kit**: Commanding Shout (MOD_INCREASE_HEALTH_2 not built, as above), Intervene (as above), Hamstring, Piercing Howl,
     Intimidating Shout, Victory Rush, Disarm (the guide names none for a raid); Bloodthirst, Death Wish and Heroic Fury (Fury talents).
   - **The rotation** leaves out Recklessness (Berserker Stance only: no stance dance), Sweeping Strikes (the guide's AoE rotation) and
