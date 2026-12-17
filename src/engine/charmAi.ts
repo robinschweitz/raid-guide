@@ -25,6 +25,8 @@ import { stopAutoRepeat } from "./spells/autoRepeat.ts";
 import { setAim } from "./casters.ts";
 import { requestCast } from "./spells/runner.ts";
 import { castTriggered } from "./spells/cast.ts";
+import { planCast } from "./spells/castable.ts";
+import { removeAuraEntry } from "./combat.ts";
 import type { CasterState } from "./spells/state.ts";
 import type { CharmSlot } from "./charm.ts";
 
@@ -59,12 +61,18 @@ function swapSheet(world: World, unit: Unit, input: CharacterInput, at: number):
  * provision only while its owner's sheet holds it). Nothing puts it back at the charm's end (U l.14501–14626) [Fable, 6 Dec 2026, Q7].
  */
 export function removeForms(world: World, unit: Unit, at: number): void {
+  // A held shapeshift (Ghost Wolf 2645 a charm AI cast, character/held.ts) goes the same way, AURA_REMOVE_BY_DEFAULT (RemoveAurasByType's
+  // default mode), its sheet form with it (held.ts refreshHeld); nothing puts it back.
+  for (const a of unit.auras.filter((x) => x.since !== undefined && isShapeshiftAura(x.spell))) removeAuraEntry(world, unit, a, "default", at);
   if (!unit.sheet) return;
   const forms = formBuffsOf(unit).filter((id) => unit.sheet!.auras.includes(id));
   if (!forms.length) return;
   unit.ai.formsTaken = [...formsTaken(unit), ...forms];
   swapSheet(world, unit, { ...unit.sheet.input, without: [...(unit.sheet.input.without ?? []), ...forms] }, at);
 }
+
+/** Whether a spell's aura holds a SPELL_AURA_MOD_SHAPESHIFT effect. */
+const isShapeshiftAura = (id: number): boolean => (recordOf(id)?.effects ?? []).some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_SHAPESHIFT);
 
 /**
  * The forms a charm took and nothing has put back yet (unit.ai.formsTaken): only these come back, so a sheet made without its form on
@@ -262,18 +270,31 @@ function updateCharmedAI(world: World, unit: Unit, charmer: Unit): void {
     return;
   }
   // Melee (PU l.2155–2191): beyond 10 yd a 2 yd chase and the charge, else the fast run at itself.
-  let chased = false;
+  let chased = false, started = false;
   if (distance > 10) {
     chase(unit, victim, undefined, 2);
     chased = true;
-    if (!ask("charge", victim) && !ask("fastRun", unit)) note(world, unit, "chase", victim);
+    if (ask("charge", victim)) started = beginsCast(world, unit, slots.charge, victim, at);
+    else if (ask("fastRun", unit)) started = beginsCast(world, unit, slots.fastRun, unit, at);
+    else note(world, unit, "chase", victim);
   }
-  // `if (HasUnitState(UNIT_STATE_CASTING)) return` (PU l.2167–2168): the state before this decision's requests, which the runner starts
-  // later; every charge and fast-run spell of the five tables is instant (Task 3), so the server's check reads the same [I].
-  if (state.casting) return;
+  // `if (HasUnitState(UNIT_STATE_CASTING)) return` (PU l.2167–2168): the cast under way, or the one the charge or fast run just began. The
+  // runner starts the request later; Spell::prepare would set the state at once for a cast time (SetCurrentCastedSpell U l.3946–3947, after a
+  // passed CheckCast): the shamans' Ghost Wolf 2645, 2 s (17 Dec 2026), whose plan now (castable.ts planCast, the request's own check) tells.
+  if (state.casting || started) return;
   const k = range(rng, 0, 2);
   if (k === 0 ? ask(instant, victim) : k === 1 ? ask(high, victim) : ask("dot", victim)) return;
   if (!chased) note(world, unit, "none", victim);
+}
+
+/**
+ * Whether CastSpell(target, id, false) would leave the unit in UNIT_STATE_CASTING: Spell::prepare passes CheckCast (planCast: the same checks
+ * the runner's request meets, the world unchanged) and the cast has a cast time (SetCurrentCastedSpell U l.3946–3947) or is a channel
+ * (U l.3965).
+ */
+function beginsCast(world: World, unit: Unit, id: number, target: Unit, at: number): boolean {
+  const plan = planCast(world, unit, { spell: id, target: target.id }, at);
+  return typeof plan !== "string" && (plan.time > 0 || !!plan.channel);
 }
 
 /**

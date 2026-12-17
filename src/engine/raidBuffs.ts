@@ -21,27 +21,33 @@ import { POWER } from "./spells/data.ts";
 import { canStackWith, checkSpellGroupStackRules, highestExclusive, STACK_RULE } from "./spells/stacking.ts";
 import { setReceived, type Received } from "./character/received.ts";
 import { inMap, UPDATE_TARGET_MAP_INTERVAL } from "./spells/areaAura.ts";
-import { castHooks, provisionHooks } from "./spells/hooks.ts";
-import { applyAura, recordMask } from "./spells/auras.ts";
+import { castHooks, castProvisions, provisionHooks } from "./spells/hooks.ts";
+import { applyAura, auraDurations, recordMask } from "./spells/auras.ts";
 import { hasAttr, isProviderDebuff, spellInfo } from "./spells/data.ts";
 import { isImmuneToEffect, isImmuneToSpell } from "./spells/immunity.ts";
 import { heldAmount } from "./spells/mods.ts";
 import { removeAuraEntry } from "./combat.ts";
 import { isAttackable } from "./units.ts";
+import { isInRaidWith, isValidAssistTarget } from "./spells/friendly.ts";
 import { unitRng } from "./rng.ts";
 import { bossOf } from "./bosses/index.ts";
 
 export { isProviderDebuff, recordMask };
 
-/** A member's provision in a run: the provider table's entry, its owner, the owner's amounts, whether it is a runner's fixed share. */
-export interface RaidProvision extends Provision { owner: number; amounts: Record<number, number>; fixed: boolean }
+/**
+ * A member's provision in a run: the provider table's entry, its owner, the owner's amounts, whether it is a runner's fixed share; `byCast`:
+ * a runner's kit cast whose buff is the provision (hooks.ts castProvisions), whose cast lists his casts write (castProvisionFrom).
+ */
+export interface RaidProvision extends Provision { owner: number; amounts: Record<number, number>; fixed: boolean; byCast?: true }
 
 /**
  * The raid's provisions in the raid's order (unit id), each member's in the table's order. A runner (a unit with casterState) gives:
  * - its area auras (owned, as a model's);
  * - not its procs and hand-named ones: its runner procs and scripts give them (Improved Scorch through Almaamanar's Scorch);
- * - its cast buffs and debuffs whose `via` its kit casts: none today (they would be its own casts); the others are its fixed share, each
- *   named in FIXED_SHARE (an unnamed one is an error in the data).
+ * - its cast buffs and debuffs whose `via` its kit casts: none (they are its own casts), but a provision cast's (hooks.ts castProvisions:
+ *   Horn of Winter, Fable's decision on S12a1 Task 10, 6 Dec 2026, route (B)), kept as his, not fixed (`byCast`); the others are its fixed
+ *   share, each named in FIXED_SHARE (an unnamed one is an error in the data). A fixed share yields to another runner's provision cast of
+ *   the same spell, so the raid has one source (spec S12 Q5: Valdris's Horn of Winter while Kalexand casts his).
  * A model member gives all of its provisions. Amounts: each as its owner casts it (castAmounts: its spell mods, a debuff's per-level part).
  * What a member would bring that S5a does not build is not here: missingProvisions.
  * S5b's provisions: each paladin's judgement debuff, a mage's Focus Magic, a model priest's Renewed Hope and Inspiration, a warlock's Fel
@@ -57,8 +63,12 @@ export function raidProvisions(world: World): RaidProvision[] {
       let fixed = false;
       if (runner && p.kind !== "area") {
         if (p.source === "proc" || p.source === "hand") continue;
-        if (KITS[key]?.includes(p.via)) continue;
+        if (KITS[key]?.includes(p.via)) {
+          if (castProvisions.has(p.via)) out.push({ ...p, effects: p.effects.map((e) => ({ ...e })), owner: u.id, amounts: castAmounts(u.sheet, p.spell), fixed: false, byCast: true });
+          continue;
+        }
         if (!FIXED_SHARE[key]?.includes(p.spell)) throw new Error(`${u.name}: ${p.spell} is neither cast by its kit nor named in FIXED_SHARE (providers.ts)`);
+        if (castProvisions.has(p.via) && inWorld(world).some((o) => o !== u && o.kind === "player" && casterState(o) !== undefined && KITS[`${o.cls}:${o.role}`]?.includes(p.via))) continue;
         fixed = true;
       }
       out.push({ ...p, effects: p.effects.map((e) => ({ ...e })), owner: u.id, amounts: castAmounts(u.sheet, p.spell), fixed });
@@ -340,6 +350,38 @@ export function inspirationOn(world: World, healer: Unit, target: Unit): void {
  * the hooks exist wherever a runner priest procs.
  */
 provisionHooks.set(RENEWED_HOPE_BUFF, (w, priest) => { if (w.run?.buffs) renewedHopeFrom(w, priest); });
+
+/** Horn of Winter 57623 (the Frost DK's kit since 17 Dec 2026). */
+export const HORN_OF_WINTER = 57623;
+/**
+ * A provision cast's buff (hooks.ts castProvisions; Fable's decision on S12a1 Task 10, 6 Dec 2026, route (B)): Horn of Winter's effects at
+ * TARGET_UNIT_CASTER_AREA_RAID 56 (effect 0's TargetA, effect 1's TargetB after SIC l.846–851), both 30 yd: SelectImplicitAreaTargets
+ * (S l.1341–1424), the reference the caster (SI l.269), with TARGET_CHECK_RAID (S l.9433–9442: a valid assist target in the caster's raid,
+ * friendly.ts) and the caster reference's distance (S l.9521–9524: IsWithinDist3d O l.1359–1362, the exact 3D distance below the radius + the
+ * member's object size, his combat reach, O l.2904–2907): the living raid players so near, the caster among them. Each one's cast list holds it
+ * from the caster for its duration (SpellDuration 2 min with the caster's SPELLMOD_DURATION: the Glyph of Horn of Winter 58680's +1 min when
+ * held; auras.ts auraDurations), replacing his older one; a member out of range keeps the older until it runs out. At the caster's death
+ * the buffs run out at their own time (unitDied: a finite cast buff keeps its `until`), so they lapse unless another cast renews them.
+ * [I] The raid's pets are not given it (the cast lists are the players'; the server's TARGET_CHECK_RAID takes a member's pet too).
+ */
+export function castProvisionFrom(world: World, caster: Unit, spell: number, at: number, prePull = false): void {
+  if (spell !== HORN_OF_WINTER) throw new Error(`${caster.name}: the provision cast of ${spell} is not built`);
+  const b = world.run!.buffs!, info = spellInfo(spell);
+  const radius = info.effects[0]!.radius;
+  if (info.effects.some((e) => e.radius !== radius)) throw new Error(`spell ${spell}: effects of different radii are not built`);
+  const until = at + auraDurations(caster, info).max;
+  for (const u of inWorld(world)) {
+    if (u.kind !== "player" || !u.alive || !isValidAssistTarget(world, caster, u) || !isInRaidWith(caster, u)) continue;
+    // The cast before the pull reaches the whole raid: the raid buffs gathered, before anyone takes the start's place (initRaidBuffs'
+    // rule for every pre-pull buff, raid or party reach given by group without distance).
+    if (!prePull && !(dist3(u.pos, u.z, caster.pos, caster.z) < radius + u.combatReach)) continue;
+    b.cast[u.id] = [...(b.cast[u.id] ?? []).filter((r) => !(r.spell === spell && r.from === caster.id)), { spell, from: caster.id, at, until }];
+  }
+  b.dirty = true;
+}
+// A runner Frost DK's Horn of Winter cast (cast.ts launch). A world without S5's raid buffs (a lab) has no cast list: the cast gives nothing.
+provisionHooks.set(HORN_OF_WINTER, (w, dk, _target, at) => { if (w.run?.buffs) castProvisionFrom(w, dk, HORN_OF_WINTER, at); });
+castProvisions.add(HORN_OF_WINTER);
 provisionHooks.set(INSPIRATION, (w, healer, target) => { if (w.run?.buffs && target) inspirationOn(w, healer, target); });
 
 /**
@@ -368,7 +410,7 @@ export function initRaidBuffs(world: World): void {
   for (const u of players) setReceived(world, u, [], world.time);
   const provisions = raidProvisions(world);
   const cast: Record<number, CastHeld[]> = {};
-  for (const u of players) cast[u.id] = provisions.filter((p) => p.kind === "cast" && !p.single && !LATER.has(p.spell) && (p.reach === "raid" || world.units[p.owner]!.group === u.group))
+  for (const u of players) cast[u.id] = provisions.filter((p) => p.kind === "cast" && !p.single && !p.byCast && !LATER.has(p.spell) && (p.reach === "raid" || world.units[p.owner]!.group === u.group))
     .map((p) => ({ spell: p.spell, from: p.owner, at: world.time }));
   assignBlessings(world, provisions, cast);
   // Focus Magic on its target (S5b Task 27): the playbook's, else mod-playerbots' choice (raidChoices.ts focusMagicTargetOf) in the raid's order.
@@ -382,6 +424,9 @@ export function initRaidBuffs(world: World): void {
   run.buffs = { provisions, cast, mapAt: world.time + UPDATE_TARGET_MAP_INTERVAL };
   // Renewed Hope from each priest that gives it (S5b Task 28): the raid is shielded before the pull (spec "They are up from the pull").
   for (const p of provisions.filter((x) => x.spell === RENEWED_HOPE_BUFF)) renewedHopeFrom(world, world.units[p.owner]!);
+  // A provision cast's buff is up at the pull as his cast before it (spec S12 Q5: "the pull: his sheet holds it, his rotation renews it"),
+  // its duration from the build, as Renewed Hope's shield above.
+  for (const p of provisions.filter((x) => x.byCast)) castProvisionFrom(world, world.units[p.owner]!, p.spell, world.time, true);
   for (const m of missingProvisions(world)) emit(world, { e: "notBuilt", unit: m.owner, spell: m.spell, why: m.why });
   remap(world, world.time);
   // The debuffs lie from the pull on (spec "They are up from the pull"): at the build the boss holds them already.

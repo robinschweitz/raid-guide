@@ -149,7 +149,9 @@ export const CHOICE_DEFAULTS: Readonly<Record<string, Readonly<Record<string, nu
  * the same list from the provider table (cast and non-proc, non-hand debuff provisions whose `via` the kit lacks).
  */
 export const FIXED_SHARE: Readonly<Record<string, readonly number[]>> = {
-  "deathknight:tank": [57623],      // Horn of Winter (Valdris)
+  // Horn of Winter (Valdris): it yields to a runner Frost DK's cast of it (raidBuffs.ts raidProvisions: one source, spec S12 Q5), so it is
+  // read only in a raid without one.
+  "deathknight:tank": [57623],
   "druid:healer": [48470],          // Gift of the Wild (Khaonan; Faerie Fire's StancesNot holds Tree of Life)
   "mage:ranged": [43002],           // Arcane Brilliance (Almaamanar)
   // The blessings stay the planner's at the build (blessingPlan.ts), as Durgur's named fixed share [Fable, 5 Dec 2026, answer 4]:
@@ -169,9 +171,7 @@ export const FIXED_SHARE: Readonly<Record<string, readonly number[]>> = {
   "druid:ranged": [48470],          // Gift of the Wild (the Balance starter, 11 Dec 2026)
   "druid:melee": [48470],
   "druid:tank": [48470],            // Gift of the Wild (the bear starter, 11 Dec 2026)           // Gift of the Wild (the Feral starter, 11 Dec 2026)
-  // Horn of Winter 57623 (Kalexand): named since his kit exists (S12a1 Task 1), as Stalorent's; he stays on the model until S12c1, so it is
-  // read only then. It goes when Horn of Winter joins his kit by the provision route (S12c1, Fable 6 Dec 2026).
-  "deathknight:melee": [57623],
+  // Kalexand's Horn of Winter 57623 left with its joining his kit by the provision route (17 Dec 2026; Fable 6 Dec 2026, route (B)).
 };
 
 /**

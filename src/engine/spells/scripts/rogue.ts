@@ -3,7 +3,7 @@
 // Rogue's on the runner (11 Dec 2026, character/specs.ts KITS). Combo points are spells/combo.ts.
 
 import type { Unit, World } from "../../types.ts";
-import { auraScripts } from "../hooks.ts";
+import { auraScripts, spellScripts } from "../hooks.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
 import { castTriggered } from "../cast.ts";
 import { isEnemyOf } from "../friendly.ts";
@@ -13,8 +13,11 @@ import { totalAttackPower } from "../../character/sheet.ts";
 import { inWorld } from "../../world.ts";
 import { dist3 } from "../../geometry.ts";
 import { removeAuraEntry } from "../../combat.ts";
-import { pick, unitRng } from "../../rng.ts";
+import { pick, range, unitRng } from "../../rng.ts";
+import { AURA_INTERRUPT, removeAurasWithInterruptFlags } from "../auras.ts";
+import { AURA, auraEffectsOfType } from "../mods.ts";
 import { HIT } from "../procs.ts";
+import { unregisterRedirect } from "./common.ts";
 
 const f = Math.fround;
 /** SPELL_ROGUE_BLADE_FLURRY_EXTRA_ATTACK 22482, SPELL_ROGUE_PREY_ON_THE_WEAK 58670 (ROG enum l.30–60). */
@@ -108,3 +111,142 @@ auraScripts["spell_rog_prey_on_the_weak"] = {
 // are not modelled: while she lives the debuff is kept up (raidBuffs.ts keepDebuff), and at her death it lasts her last poison's 12 s
 // (raidBuffs.ts KEPT_BY_PROVIDER) [I]. No hook here: the check has nothing to read.
 auraScripts["spell_rog_savage_combat"] = { casts: SCRIPT_CASTS.spell_rog_savage_combat };
+
+/** SPELL_ROGUE_TRICKS_OF_THE_TRADE 57934, _DMG_BOOST 57933 and _PROC 59628 (ROG enum l.44–46). */
+const TRICKS = 57934, TRICKS_DMG_BOOST = 57933, TRICKS_PROC = 59628;
+/** The redirect target's unit id in the aura's members (Aura.scripts; ROG l.656 _redirectTarget); −1 is ObjectGuid::Empty. */
+const TRICKS_SCRIPT = "spell_rog_tricks_of_the_trade";
+
+/**
+ * 57934 Tricks of the Trade, the SpellScript (spell_rog_tricks_of_the_trade, ROG l.661–682). Its effect 0 REDIRECT_THREAT 100 at the raid
+ * member (TARGET_UNIT_TARGET_RAID 57) registers the rogue's redirect to it (cast.ts, EffectRedirectThreat SE l.6232–6243); effect 1 the DUMMY
+ * aura on the rogue (30 s). AfterHit: on the hit that applied the aura (GetHitAura: the rogue's own), its script keeps the cast's explicit unit
+ * (GetExplTargetUnit) as the redirect target, else Empty (l.666–676).
+ */
+spellScripts[TRICKS_SCRIPT] = {
+  casts: SCRIPT_CASTS.spell_rog_tricks_of_the_trade,
+  afterHit: (_world, caster, target, spell, _ctx, _at, _damage, explicit) => {
+    const aura = target.auras.find((a) => a.spell === spell.id && a.source === caster.id);
+    if (!aura) return;
+    (aura.scripts ??= {})[TRICKS_SCRIPT] = { target: explicit ? explicit.id : -1 };
+  },
+};
+
+/**
+ * 57934 Tricks of the Trade, the AuraScript (spell_rog_tricks_of_the_trade_aura, ROG l.620–659). No spell_proc row: SpellMgr's generated
+ * entry from the DBC's ProcFlags 0x154 (her white swings, melee and ranged spells and auto shots), chance 100, no charges (data.ts
+ * generatedProcEntry, SM l.2208–2329).
+ * - OnEffectProc of effect 1 (DUMMY): PreventDefaultAction; with the redirect target found (ObjectAccessor::GetUnit), 57933 at it and 59628 at
+ *   the rogue, triggered, by this aura effect (l.636–646); then the aura goes, removed by default (l.647). A dead target refuses 57933 (its
+ *   TARGET_UNIT_TARGET_RAID takes a living unit: SpellInfo::CheckTarget, SI l.1806–1807), as the server's triggered cast fails there.
+ *   59628's cast also removes 57934 through spell_linked_spell (59628, −57934, type 0: Spell::_cast's cast links, cast.ts), by default, after
+ *   59628 is held; the script's own Remove then finds nothing.
+ * - AfterEffectRemove of effect 1: unless removed by default with 59628 held, the rogue's redirect of 57934 goes (l.630–634: the expiry at
+ *   30 s without a hit, death, a cancel).
+ */
+auraScripts[TRICKS_SCRIPT] = {
+  casts: SCRIPT_CASTS.spell_rog_tricks_of_the_trade,
+  prevents: [1],
+  effectProc: {
+    1: (c) => {
+      const id = c.held?.scripts?.[TRICKS_SCRIPT]?.["target"];
+      const target = id === undefined || id < 0 ? undefined : c.world.units[id];
+      const byAura = { holder: c.holder, held: c.held, effect: 1 };
+      if (target) {
+        if (target.alive) castTriggered(c.world, c.holder, target, TRICKS_DMG_BOOST, c.ev.at, { triggeredBy: c.spell, byAura });
+        castTriggered(c.world, c.holder, c.holder, TRICKS_PROC, c.ev.at, { triggeredBy: c.spell, byAura });
+      }
+      const held = c.held && c.holder.auras.includes(c.held) ? c.held : undefined;
+      if (held) removeAuraEntry(c.world, c.holder, held, "default", c.ev.at);
+      return "prevent";
+    },
+  },
+  afterRemove: {
+    1: (_world, holder, _aura, mode) => {
+      if (mode !== "default" || !holder.auras.some((a) => a.spell === TRICKS_PROC)) unregisterRedirect(holder, TRICKS);
+    },
+  },
+};
+
+/** 59628 Tricks of the Trade, the proc's aura (spell_rog_tricks_of_the_trade_proc, ROG l.684–698; 6 s): AfterEffectRemove of effect 0 (DUMMY) unregisters 57934's redirect. */
+auraScripts["spell_rog_tricks_of_the_trade_proc"] = {
+  casts: SCRIPT_CASTS.spell_rog_tricks_of_the_trade_proc,
+  afterRemove: { 0: (_world, holder) => unregisterRedirect(holder, TRICKS) },
+};
+
+/**
+ * SPELL_ROGUE_KILLING_SPREE 51690, _TELEPORT 57840, _WEAPON_DMG 57841, _DMG_BUFF 61851 (ROG enum l.38–41). The aura's target list
+ * (_targets, a GuidList: ROG l.370) is kept in the aura's members (Aura.scripts) as unit ids by position "0", "1", … (numeric keys keep
+ * their order).
+ */
+const KILLING_SPREE = 51690, KILLING_SPREE_TELEPORT = 57840, KILLING_SPREE_WEAPON_DMG = 57841, KILLING_SPREE_DMG_BUFF = 61851;
+const KILLING_SPREE_SCRIPT = "spell_rog_killing_spree";
+const spreeTargets = (aura: { scripts?: Record<string, Record<string, number>> }): number[] => Object.values(aura.scripts?.[KILLING_SPREE_SCRIPT] ?? {});
+const setSpreeTargets = (aura: { scripts?: Record<string, Record<string, number>> }, list: readonly number[]): void => {
+  (aura.scripts ??= {})[KILLING_SPREE_SCRIPT] = Object.fromEntries(list.map((id, k) => [String(k), id]));
+};
+
+/**
+ * 51690 Killing Spree, the AuraScript (spell_rog_killing_spree_aura, ROG l.305–372), on the rogue for 2 s; effect 0 PERIODIC_DUMMY every
+ * 500 ms with SPELL_ATTR5_EXTRA_INITIAL_PERIOD (a tick at the apply, five in all: auras.ts).
+ * - AfterEffectApply of effect 0 (REAL): 61851 at the rogue, triggered (l.320–323): +20 % damage done.
+ * - OnEffectPeriodic of effect 0 (l.325–350): while targets are left, one picked at random (SelectRandomContainerElement: urand(0, size − 1),
+ *   Containers.h, one draw from the rogue's stream); a unit gone, no longer a valid attack target (alive and hostile: friendly.ts isEnemyOf) or
+ *   stealthed or invisible (none of the trained creatures is) leaves the list and the loop picks again; else 57840 at it (the teleport behind
+ *   it: cast.ts effectHit's TELEPORT_UNITS; UpdatePosition at once, l.340–342), then 57841 at it (the main hand's normalized weapon damage, its
+ *   TRIGGER_SPELL the off hand's 57842), TRIGGERED_FULL_MASK & ~TRIGGERED_DONT_REPORT_CAST_ERROR (no other bit of it changes the cast here).
+ * - AfterEffectRemove of effect 0 (REAL): RemoveAurasDueToSpell(61851), every caster's, by default (l.352–355).
+ */
+auraScripts[KILLING_SPREE_SCRIPT] = {
+  casts: SCRIPT_CASTS.spell_rog_killing_spree,
+  afterApply: { 0: (world, holder, _aura, at) => castTriggered(world, holder, holder, KILLING_SPREE_DMG_BUFF, at) },
+  effectPeriodic: {
+    0: (c) => {
+      if (!c.held) throw new Error(`${c.holder.name}: Killing Spree's tick without its held aura`);
+      const list = spreeTargets(c.held);
+      while (list.length > 0) {
+        const k = range(unitRng(c.world, c.holder), 0, list.length - 1);
+        const target = c.world.units[list[k]!];
+        if (!target || !inWorld(c.world).includes(target) || !target.alive || !isEnemyOf(c.world, c.holder, target)) { list.splice(k, 1); continue; }
+        castTriggered(c.world, c.holder, target, KILLING_SPREE_TELEPORT, c.at, { triggeredBy: c.spell });
+        castTriggered(c.world, c.holder, target, KILLING_SPREE_WEAPON_DMG, c.at, { triggeredBy: c.spell });
+        break;
+      }
+      setSpreeTargets(c.held, list);
+    },
+  },
+  afterRemove: {
+    0: (world, holder, _aura, _mode, at) => {
+      for (const a of holder.auras.filter((x) => x.spell === KILLING_SPREE_DMG_BUFF)) removeAuraEntry(world, holder, a, "default", at);
+    },
+  },
+};
+
+/**
+ * 51690 Killing Spree, the SpellScript (spell_rog_killing_spree, ROG l.375–421):
+ * - OnCheckCast: Kologarn's area in Ulduar refuses it (l.387–393): no trained boss is there.
+ * - OnObjectAreaTargetSelect of effect 1 (TARGET_UNIT_DEST_AREA_ENEMY within 10 yd of the rogue): no target, a vehicle (none here) or the
+ *   rogue rooted (UNIT_STATE_ROOT: a held MOD_ROOT, SetControlled U l.13996–13998; a stun sets UNIT_STATE_STUNNED and refuses the cast
+ *   before) finishes the cast with SPELL_FAILED_OUT_OF_RANGE (FinishCast: cast.ts launch); else the rogue's auras with
+ *   AURA_INTERRUPT_FLAG_CAST, then _SPELL_ATTACK go (l.401–410: the spell does not break stealth, SPELL_ATTR1_ALLOW_WHILE_STEALTHED).
+ * - OnEffectHitTarget of effect 1 (DUMMY): the hit unit joins the target list of the rogue's Killing Spree aura (GetAura(51690): its own,
+ *   applied by effects 0 and 2 at the rogue, the first unit of the cast; l.412–419).
+ */
+spellScripts[KILLING_SPREE_SCRIPT] = {
+  casts: SCRIPT_CASTS.spell_rog_killing_spree,
+  areaTargets: {
+    1: (world, caster, targets, _chosen, _explicit, at) => {
+      if (targets.length === 0 || auraEffectsOfType(caster, AURA.MOD_ROOT).length > 0) return "finish";
+      if (at === undefined) throw new Error(`${caster.name}: Killing Spree's target selection without the cast's ms`);
+      removeAurasWithInterruptFlags(world, caster, AURA_INTERRUPT.CAST, at);
+      removeAurasWithInterruptFlags(world, caster, AURA_INTERRUPT.SPELL_ATTACK, at);
+      return targets;
+    },
+  },
+  effectHitTarget: {
+    1: (_world, caster, target) => {
+      const aura = caster.auras.find((a) => a.spell === KILLING_SPREE);
+      if (aura) setSpreeTargets(aura, [...spreeTargets(aura), target.id]);
+    },
+  },
+};

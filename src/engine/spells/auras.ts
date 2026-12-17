@@ -193,6 +193,13 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   if (target.kind !== "player" && target.kind !== "beast" && !(target.kind !== "pet" && unitDef(world, target)?.inert)
     && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && (e.aura === AURA.MOD_STUN || e.aura === AURA.MOD_ROOT)))
     throw new Error(`spell ${spell.id}: a stun or root on ${target.name} (a ${target.kind}: MOD_STUN or MOD_ROOT, UNIT_STATE_STUNNED or _ROOT) is not built`);
+  // A fear that lands on a module creature (MOD_FEAR 7: HandleModFear SAE l.3647–3655 → SetControlled(UNIT_STATE_FLEEING), Unit::SetFeared
+  // U l.14227): not built, an error (17 Dec 2026, Psychic Scream 10890 on the priests' bars; the bosses are immune to MECHANIC_FEAR, their
+  // creature_immunities, so the effect leaves them before here). A player's is cast.ts fearHeld; a pet's (a charmed priest's scream at a
+  // hunter's wolf) stays held without the fleeing, as before (docs/GAPS.md).
+  if (target.kind !== "player" && target.kind !== "pet" && !unitDef(world, target)?.inert
+    && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_FEAR))
+    throw new Error(`spell ${spell.id}: a fear on ${target.name} (a ${target.kind}: MOD_FEAR, UNIT_STATE_FLEEING) is not built`);
   // SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC: the duration (S l.3307–3309) and each amplitude (SAE l.645–653) times
   // UNIT_MOD_CAST_SPEED, as int32.
   const speed = periodicSpeed(caster, spell, casterAuras);
@@ -308,7 +315,19 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   // A refresh: ModStackAmount → SetStackAmount's HandleAuraSpecificMods(apply, onReapply) after the amounts' recalculation (SA l.1076–1078;
   // specificMods.ts). Its unapply half before them (l.1068–1070, remove mode none) reaches no built case: Rapture's needs
   // AURA_REMOVE_BY_ENEMY_SPELL.
-  if (index >= 0) auraHooks.specificMods(world, caster, target, held, true, true, at);
+  if (index >= 0) {
+    // SetStackAmount's ChangeAmount(…, onStackOrReapply true) per effect (SA l.1072–1074): HandleEffect with AURA_EFFECT_HANDLE_REAPPLY, so a
+    // script's AfterEffectApply of AURA_EFFECT_HANDLE_REAL_OR_REAPPLY_MASK runs (hooks.ts afterReapply), before the apply half of the specific
+    // mods (l.1076–1078).
+    for (const e of spell.effects) {
+      if (!inEffects(held, e)) continue;
+      for (const name of scriptNamesOf(spell.id)) {
+        const hook = auraScripts[name]?.afterReapply?.[e.i];
+        if (hook) inScript(name, () => hook(world, target, held, at));
+      }
+    }
+    auraHooks.specificMods(world, caster, target, held, true, true, at);
+  }
   return held;
 }
 

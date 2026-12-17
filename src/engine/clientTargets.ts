@@ -46,14 +46,18 @@ function implicitTargetsA(spell: SpellInfo): readonly [number, number, number] {
  * The needed-target mask of a press: 0x80c790's switch (0x80c7c5, its table at 0x80cc44) on EffectImplicitTargetA[0] only (record
  * +0x158, read at 0x80c79f; the DBC's value), over the whole Targets word (+0x40, 0x80c7a5; 0x809610 keeps 16 bits). 1 clears 0x400;
  * 5 clears 0x8000; 6 and 53 add 0x80 (UNIT_ENEMY); 21 and 45 add 0x100 (UNIT_ALLY); 23 adds 0x800; 25, 63–71, 74 and 75 add 2 (UNIT); 26 adds 0x4000; 35 adds 8 (party); 57 and 61
- * add 4 (raid); 90 adds 0x10000. Not built, each an error: 16 (the unit path skipped), 89 (Targets 0x40 cleared by an item), Targets
+ * add 4 (raid); 90 adds 0x10000; 16 keeps Targets (the unit path skipped: built for a ground spell only). Not built, each an error: 16 without Targets 0x40, 89 (Targets 0x40 cleared by an item), Targets
  * 0x2000 (a string, 0x80c84d) and Attributes HELD_ITEM_ONLY (0x80c96f, 0x80d771). AttributesEx5 IMPLIED_TARGETING is the callers'
  * (0x80c8b4 → 0x7ffc40, after this switch: clientInput.ts clientCastTarget, S6c2).
  */
 export function clientMask(spell: SpellInfo): number {
   let mask = spell.cast.targets >>> 0;
   const a = implicitTargetsA(spell)[0];
-  if (a === 0x10 || a === 0x59) throw new Error(`spell ${spell.id}: EffectImplicitTargetA[0] ${a} in the client's press (0x80c790) is not built`);
+  // 16 (0x80c80b): the mask stays Targets and a flag ([ebp−1]) skips the unit at 0x80c932 → 0x80cc3b, as a unit −1/−1 does. A ground spell
+  // (Targets 0x40: Flamestrike 42926, 17 Dec 2026) never reaches the unit path (clientInput.ts clientCastTarget's DEST_LOCATION rule), so
+  // there the flag changes nothing; without 0x40 the skipped unit (targeting mode) is not built.
+  if (a === 0x10 && (mask & 0x40) === 0) throw new Error(`spell ${spell.id}: EffectImplicitTargetA[0] 16 without Targets 0x40 in the client's press (0x80c790: the unit skipped, 0x80c932) is not built`);
+  if (a === 0x59) throw new Error(`spell ${spell.id}: EffectImplicitTargetA[0] ${a} in the client's press (0x80c790) is not built`);
   if (a === 1) mask &= ~0x400;
   else if (a === 5) mask &= ~0x8000;
   else if (a === 6 || a === 0x35) mask |= 0x80;

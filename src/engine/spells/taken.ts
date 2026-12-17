@@ -30,7 +30,10 @@ import { auraEffectsOf } from "./mods.ts";
 /** SPELL_AURA_DEFLECT_SPELLS (SpellAuraDefines.h l.350). */
 const DEFLECT_SPELLS = 287;
 /** SPELL_AURA_REFLECT_SPELLS 28 and REFLECT_SPELLS_SCHOOL 74 (SpellAuraDefines.h l.91, l.137): Spell Reflection 23920. */
-const REFLECT_SPELLS = new Set([28, 74]);
+const REFLECT_SPELLS = 28, REFLECT_SPELLS_SCHOOL = 74;
+/** SpellHitResult's reflect chance (O l.3715–3716): every REFLECT_SPELLS amount plus the REFLECT_SPELLS_SCHOOL amounts whose misc holds the school. */
+const reflectChance = (victim: Unit, school: number): number =>
+  auraEffectsOf(victim).reduce((sum, e) => sum + (e.aura === REFLECT_SPELLS || (e.aura === REFLECT_SPELLS_SCHOOL && (e.misc & school) !== 0) ? e.amount : 0), 0);
 
 /** A module spell whose damage is a periodic aura's tick (aoe.ts), re-exported here. */
 export { isPeriodicDamage };
@@ -52,7 +55,9 @@ export function moduleDamage(world: World, source: Unit, victim: Unit, spell: nu
     throw new Error(`${source.name}'s spell ${spell} at ${victim.name}, who holds MOD_ATTACKER_SPELL_HIT_CHANCE: the module's hit roll with it (O l.3601) is not built`);
   // Spell Reflection (SpellHitResult's reflect roll, O l.3792–3803, for a reflectable spell: Spell::m_canReflect, S l.~600) is the hit roll's
   // too: not built, an error for a direct module spell at a holder (the warriors, 11 Dec 2026; docs/GAPS.md).
-  if (info && !extra.tick && !isPeriodicDamage(info) && auraEffectsOf(victim).some((e) => REFLECT_SPELLS.has(e.aura)))
+  // SpellHitResult rolls only for a reflect chance above 0 (O l.3714–3719: GetTotalAuraModifier(REFLECT_SPELLS) + the REFLECT_SPELLS_SCHOOL
+  // amounts of the spell's school): a Fire or Frost Ward without Frost Warding holds a 0 % reflect (17 Dec 2026) and rolls nothing.
+  if (info && !extra.tick && !isPeriodicDamage(info) && reflectChance(victim, info.school) > 0)
     throw new Error(`${source.name}'s spell ${spell} at ${victim.name}, who holds a reflect aura: the reflect roll (O l.3792–3803) is not built`);
   // DOT for a periodic aura's spell or a tick, SPELL_DIRECT_DAMAGE for a direct spell, DIRECT_DAMAGE for a model's hit.
   const kind: DamageKind = info === null ? "melee" : extra.tick || isPeriodicDamage(info) ? "dot" : "direct";

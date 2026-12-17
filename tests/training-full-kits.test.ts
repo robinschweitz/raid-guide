@@ -152,3 +152,22 @@ test("Devour Magic from the bar: the Felhunter dispels a magic aura at the selec
   run(world, 1500, systems);
   assert.equal(world.events.filter(e => e.e === "heal" && e.spell === 19658).length, heals, "no heal without a dispel");
 });
+
+test("the other stages' spells on the full bars: Curse of Doom and Shadowflame at the dummy; Thunderstorm; Ghost Wolf", () => {
+  {
+    const { world, systems, me, press, waitCooldown } = raid("warlock", "ranged");
+    for (const spell of [47867, 61290]) { waitCooldown(spell); press(spell); run(world, 2000, systems); }
+    assert.ok(world.units[0]!.auras.some(a => a.spell === 47867 && a.source === me.id), "Curse of Doom on the dummy");
+    assert.ok(world.events.some(e => e.e === "spell" && e.unit === me.id && e.spell === 61290), "Shadowflame cast");
+  }
+  for (const role of ["healer", "ranged", "melee"]) {
+    const { world, systems, me, press } = raid("shaman", role);
+    press(2645, me.id); run(world, 2600, systems);
+    assert.ok(me.auras.some(a => a.spell === 2645), `${role}: Ghost Wolf held`);
+  }
+  {
+    const { world, systems, me, press } = raid("shaman", "ranged");
+    press(59159, me.id); run(world, 1000, systems);
+    assert.ok(world.events.some(e => e.e === "spell" && e.unit === me.id && e.spell === 59159), "Thunderstorm cast");
+  }
+});

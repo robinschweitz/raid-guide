@@ -1,9 +1,8 @@
 import { auraScripts, spellScripts } from "../hooks.ts";
-import { castTriggered, removeObject } from "../cast.ts";
+import { castTriggered, nearTeleport, removeObject } from "../cast.ts";
 import { calcValue, damageDone } from "../damage.ts";
 import { recordOf, spellInfo } from "../data.ts";
 import { dist3 } from "../../geometry.ts";
-import { emit } from "../../world.ts";
 import { unitRng } from "../../rng.ts";
 import { auraEffectsOf } from "../mods.ts";
 import { SCRIPT_CASTS, SCRIPT_ITEMS } from "./casts.ts";
@@ -12,6 +11,7 @@ import { removeAuraEntry } from "../../combat.ts";
 import { hasMechanic, MECHANIC_SNARE } from "./common.ts";
 import type { Unit, World } from "../../types.ts";
 import { auraDurations, recalculateEffect, refreshDuration } from "../auras.ts";
+import { isHonorOrXPTarget } from "../procs.ts";
 
 // spell_warlock.cpp:769–807, 1389–1407, 1467–1486. Proc eligibility and chance come from spell_proc.
 for (const [name, trigger] of [["spell_warl_nightfall", 17941], ["spell_warl_glyph_of_life_tap", 63321]] as const) {
@@ -186,15 +186,6 @@ auraScripts.spell_warl_demonic_circle_teleport = {
   } },
 };
 
-/** Player::NearTeleportTo (P l.1555 on) for the training: the new place at once, no movement, and the stream's teleport event. */
-function nearTeleport(world: World, unit: Unit, pos: { x: number; y: number }, z: number | undefined, facing: number): void {
-  unit.pos = { ...pos };
-  if (z !== undefined) unit.z = z; else delete unit.z;
-  unit.facing = facing;
-  unit.move = { kind: "none" };
-  emit(world, { e: "teleport", unit: unit.id, pos: { ...pos }, ...(z !== undefined ? { z } : {}), facing });
-}
-
 /** WARLOCK_ICON_ID_DEMONIC_PACT (WARL l.100). */
 const ICON_DEMONIC_PACT = 3220;
 // 53646 Demonic Pact, every demon's family passive (spell_warl_demonic_pact WARL l.1431–1464): CheckProc the actor is a pet (l.1440–1443);
@@ -216,3 +207,32 @@ auraScripts["spell_warl_demonic_pact"] = {
     },
   },
 };
+
+// The charm table's warlock spells (17 Dec 2026; a charmed Affliction warlock's Banish 18647, Shadowflame 61290 and Curse of Doom 47867).
+
+// -47897 Shadowflame (spell_warl_shadowflame, WARL l.146–160): OnEffectHitTarget of effect 0 (SCHOOL_DAMAGE) at each hit unit, the caster
+// casts the DoT at it, triggered (CastSpell(target, id, true): no original caster or triggering aura): 47960 for rank 1 47897, else 61291.
+spellScripts.spell_warl_shadowflame = { casts: SCRIPT_CASTS.spell_warl_shadowflame, effectHitTarget: { 0: (world, caster, target, spell, _value, at) => {
+  castTriggered(world, caster, target, spell.id === 47897 ? 47960 : 61291, at);
+} } };
+
+// -710 Banish (spell_warl_banish, WARL l.517–542): BeforeHit with SPELL_MISS_IMMUNE removes the caster's own Banish of this id from the
+// target (GetAura(GetSpellInfo()->Id, GetCaster()->GetGUID()) → Aura::Remove(), AURA_REMOVE_BY_DEFAULT): a second Banish ends the first.
+spellScripts.spell_warl_banish = { casts: SCRIPT_CASTS.spell_warl_banish, beforeHit: (world, caster, target, spell, miss, at) => {
+  if (miss !== "immune") return;
+  const banished = target.auras.find((a) => a.spell === spell.id && a.source === caster.id);
+  if (banished) removeAuraEntry(world, target, banished, "default", at);
+} };
+
+// -603 Curse of Doom (spell_warl_curse_of_doom, WARL l.1066–1097): Load needs a player caster (l.1075–1078; a script not loaded runs no hook,
+// so an aura of another caster does nothing). AfterEffectRemove of effect 0 (PERIODIC_DAMAGE): a caster gone, nothing (l.1082–1083); only a
+// removal by death of an expired aura (l.1085–1087: Aura::IsExpired, !GetDuration(), SpellAuras.h l.140; the runner's last tick at the
+// aura's end kills, runner.ts) at an isHonorOrXPTarget holder casts the Doomguard 18662 (l.1089–1090). The summon is not built: an error
+// in exactly that case, never skipped.
+auraScripts.spell_warl_curse_of_doom = { casts: SCRIPT_CASTS.spell_warl_curse_of_doom, afterRemove: { 0: (world, holder, aura, mode, at) => {
+  const caster = world.units[aura.source];
+  if (!caster || caster.kind !== "player") return;
+  if (mode !== "death" || aura.until > at) return;
+  if (isHonorOrXPTarget(world, caster, holder))
+    throw new Error(`${caster.name}: Curse of Doom's Doomguard 18662 at ${holder.name}'s death (spell_warl_curse_of_doom, WARL l.1089–1090) is not built`);
+} } };

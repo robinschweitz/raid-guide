@@ -65,7 +65,7 @@ test("a press sends no unit exactly when the runner drops the unit: clientMask 0
   // the runner keeps it (63 is reference TARGET, check DEFAULT: TARGET_FLAG_UNIT, SpellImplicitTargetInfo::GetExplicitTargetMask
   // SI l.127–185, the table l.276; cast.ts TARGET_REFERENCE_FLAGS). Before it the runner centred Wild Growth on the caster.
   assert.ok(takesUnitTarget(spellInfo(WILD_GROWTH)), "Wild Growth keeps its unit target");
-  const disagree = new Set([DEATH_AND_DECAY, 58434]); // Volley is also aimed at the ground.
+  const disagree = new Set([DEATH_AND_DECAY, 58434, 42926]); // Volley and Flamestrike (17 Dec 2026) are also aimed at the ground.
   for (const spec of BAR_SPECS) for (const id of KITS[spec]!) {
     const same = (clientMask(spellInfo(id)) === 0) === !takesUnitTarget(spellInfo(id));
     assert.equal(same, !disagree.has(id), `${spec} ${id}`);
@@ -138,7 +138,9 @@ test("the client's DBCs agree: the kits' Targets and implicit targets are the DB
     assert.equal(u(17), TYPED_WITHOUT_UNIT.get(id) ?? 0, `${spec} ${id}: TargetCreatureType`);
     const r = ranges.row(u(46))!;
     assert.deepEqual([ranges.f32(r, 1), ranges.f32(r, 2)], [0, 0], `${spec} ${id}: minimum range`);
-    assert.equal(u(134), [75, 61847, 34074].includes(id) ? 122 : 0, `${spec} ${id}: ActiveIconID`);
+    // Ice Block 45438 (the Fire Mage's full bar, 17 Dec 2026) has one too: its press while held would cancel it (0x80da80), not built
+    // (docs/GAPS.md); its 5 min cooldown refuses the press meanwhile.
+    assert.equal(u(134), [75, 61847, 34074, 45438].includes(id) ? 122 : 0, `${spec} ${id}: ActiveIconID`);
     assert.ok(![95, 96, 97].some((f) => u(f) === 78), `${spec} ${id}: a MOUNTED aura`);
   }
 });

@@ -16,6 +16,11 @@ export const SCRIPT_CASTS = {
   spell_warl_life_tap: [31818], // The Affliction raid build does not take Mana Feed.
   spell_warl_demonic_circle_summon: [62388],
   spell_warl_demonic_pact: [],
+  // The charm table's warlock spells (17 Dec 2026): Shadowflame's DoT, 47960 for rank 1 47897, else 61291 (WARL l.146–160); Banish casts
+  // nothing (WARL l.517–542); Curse of Doom's Doomguard 18662 (WARL l.1066–1097) is not built: its hook throws before the cast.
+  spell_warl_shadowflame: [47960, 61291],
+  spell_warl_banish: [],
+  spell_warl_curse_of_doom: [],
   // The Elemental Shaman (scripts/shaman.ts): Lava Flows' haste ranks, Lightning Shield's damage rank 11, Lightning Overload's two copies.
   spell_sha_flame_shock: [64694, 65263, 65264],
   spell_sha_thunderstorm: [],
@@ -80,6 +85,14 @@ export const SCRIPT_CASTS = {
   spell_mage_molten_armor: [],
   // Focus Magic's return 54648, cast by its target at the mage (MAG l.608–616; S5b Task 27).
   spell_mage_focus_magic: [54648],
+  // The Fire Mage's full bar (17 Dec 2026): Frostfire Bolt's Permafrost 68391 (l.1513); Combustion's stack 28682 (l.1071); Arcane Missiles'
+  // T10 2P 70753 is cast only after Missile Barrage (not built: never); the wards cast only with talents the premade lacks (refused).
+  spell_mage_frostfire_bolt: [68391],
+  spell_mage_combustion: [28682],
+  // 28682's remove takes Combustion 11129 (l.414–434): a removal, no cast.
+  spell_mage_combustion_proc: [],
+  spell_mage_arcane_missiles: [],
+  spell_mage_fire_frost_ward: [],
 
   // The Death Knight's scripts (spell_dk.cpp, DK; enum DeathKnightSpells l.34–110).
   // Death Strike's heal 45470 (DK l.1660), cast not triggered.
@@ -237,6 +250,14 @@ export const SCRIPT_CASTS = {
   spell_rog_blade_flurry: [22482],
   spell_rog_combat_potency: [],
   spell_rog_prey_on_the_weak: [58670],
+  // Killing Spree 51690 (ROG l.305–421; spell_script_names one name for the SpellScript and the AuraScript, RegisterSpellAndAuraScriptPair
+  // l.1219): the aura's apply casts 61851 at the rogue (l.322–325), each tick 57840 (the teleport) and 57841 (the weapon damage) at a
+  // target of its list (l.327–354).
+  spell_rog_killing_spree: [61851, 57840, 57841],
+  // Tricks of the Trade 57934 (ROG l.620–683, the pair registered l.1225): its proc casts 57933 at the redirect target and 59628 at the
+  // rogue (l.637–648); 59628's script only unregisters (l.684–698).
+  spell_rog_tricks_of_the_trade: [57933, 59628],
+  spell_rog_tricks_of_the_trade_proc: [],
 
   // The priest's scripts (spell_priest.cpp, PRI; stage S7a).
   // Power Word: Shield (PRI l.660–768, one name for the SpellScript and the AuraScript, RegisterSpellAndAuraScriptPair l.1444): the

@@ -10,9 +10,10 @@ import { is25, isHeroic } from "../../types.ts";
 import { schedule, due, type Timer } from "../../timers.ts";
 import { pick, range, shuffle } from "../../rng.ts";
 import { dist, offset, type Vec } from "../../geometry.ts";
-import { addAura, addThreat, ENGAGE, aggroRange, dealDamage, hasAura, heal, strike, throughArmor, victim } from "../../combat.ts";
-import { creatureAttackPower, endCast, melee, rollWeapon, startCast, updateVictim } from "../../creature.ts";
+import { addAura, addThreat, ENGAGE, aggroRange, dealDamage, hasAura, heal, strikeHit, throughArmor, victim } from "../../combat.ts";
+import { creatureAttackPower, endCast, melee, procsOnDoneHit, rollWeapon, startCast, updateVictim } from "../../creature.ts";
 import { raidUnits, zoneUnits } from "../../pet.ts";
+import { isControlled } from "../../spells/mods.ts";
 import { ground } from "./ground.ts";
 
 export const SAURFANG = {
@@ -50,7 +51,7 @@ export const SAURFANG = {
     bloodLink: 72178,           // his damage gives him Blood Power (spell_deathbringer_blood_link_aura)
     markOfTheFallenChampion: 72293, // at 100: 1.5 s cast on a player who is no tank (Rising Gods #16112); his melee also hits the marked; a marked death heals him 5 %
     markDamage: 72255,          // 4275–4725 (physical) to every marked player at each swing of his, landed or not (Rising Gods #17939)
-    runeOfBlood: 72410,         // on his victim, 20 s: his swings at it leech 5100–6900, healing him tenfold (72409)
+    runeOfBlood: 72410,         // on his victim, 20 s: his swings at it leech 5100–6900, healing him tenfold (72409; heroic twentyfold)
     runeLeech: 72409,
     boilingBlood: 72385,        // a random player not his victim, 5000 every 3 s for 15 s
     bloodNovaCast: 72378,       // 1 s cast
@@ -59,9 +60,11 @@ export const SAURFANG = {
     frenzy: 72737,              // at 30 %: +30 % attack speed
     berserk: 26662,             // +500 % damage
     resistantSkin: 72723,       // the beasts' (−95 % area damage taken [I] not modelled: the bots deal none)
+    scentOfBlood: 72769,        // heroic: each beast's cast 10 s after a summon; its −80 % speed on the raid (100 yd) not modelled
+    scentOfBloodBuff: 72771,    // on the beast, 10 s: +300 % physical damage done (and +50 % size)
   },
   /** creature_text groups (texts.json). */
-  texts: { aggro: 7, mark: 8, bloodBeasts: 9, kill: 10, frenzy: 11, berserk: 12, death: 13 },
+  texts: { aggro: 7, mark: 8, bloodBeasts: 9, kill: 10, frenzy: 11, berserk: 12, death: 13, scentOfBlood: 14 },
   /**
    * creature_template 38508: level 82 class 1 basehp2 13481 × HealthModifier 7.425 (38596, 38597, 38598: 6.75, 10.395,
    * 9.45); its weapon as his (damage_exp2 173.024, attackpower 782, DamageModifier 18.4 in every difficulty, BaseVariance 1);
@@ -77,7 +80,7 @@ export const SAURFANG = {
 const S = SAURFANG.spells;
 
 // His events (EventTypes, l.118–143).
-export const EVENT_BERSERK = 18, EVENT_SUMMON_BLOOD_BEAST = 19, EVENT_BOILING_BLOOD = 20, EVENT_BLOOD_NOVA = 21, EVENT_RUNE_OF_BLOOD = 22;
+export const EVENT_BERSERK = 18, EVENT_SUMMON_BLOOD_BEAST = 19, EVENT_BOILING_BLOOD = 20, EVENT_BLOOD_NOVA = 21, EVENT_RUNE_OF_BLOOD = 22, EVENT_BLOOD_BEAST_SCENT_OF_BLOOD = 100;
 
 interface HisState {
   script: "saurfang";
@@ -161,10 +164,21 @@ function gainPower(boss: Unit, amount: number): void {
  *   (295.1–371.3; 385, 11); AzerothCore 50.5, 84.1, 120.8, 199. Boiling Blood lands on 3 in every 25-player cast.
  * - heroic Blood Power gains, Rising Gods #39091 (Live): a Boiling Blood tick 2, a Blood Nova hit 3, Rune of Blood's
  *   application 1, its leech 2, a beast's landed hit 6; normal keeps AzerothCore's (the 10N kills' Marks agree).
+ * - the Blood Beasts' DamageModifier, calibrated by the same rule (tools/uwu-calibrate.ts beastEstimates, 17 Dec 2026): their swings
+ *   come from the victims' answers, which do not name the beast, so a swing while any beast holds one of the raid's attack-power
+ *   debuffs (the appliers' answers, Fixture.beastAuras) is left out, and in heroic one inside a Scent of Blood window (72771's
+ *   10 s from its cast on the raid); the beasts have no Blood Power. 10N 40.7 (the tanks' medians 37.2–42.7; 23 swings, 5 tanks),
+ *   25N 47.7 (41.4–48.6; 18, 4), 25H 102.5 (91.5–115.9; 17, 5); AzerothCore 18.4 in every mode (creature_template 38508,
+ *   38596–38598), so on Rising Gods a 10N beast swings about 2.2 times as hard (on a tank about 2900 against the engine's
+ *   ~1360 before). 10H keeps AzerothCore's 18.4: no swing on a calibrated tank is left (6 landed in all, each in a Scent of
+ *   Blood window or while a beast held Vindication). The tanks' shares come from his level-83 Blood Nova, the beasts are level 82, whose
+ *   swings armour takes slightly more of (Unit::CalcArmorReducedDamage's 467.5 × level − 22167.5: 16167.5 against 16635), so the
+ *   values read about 2 % low for a tank's 20000–35000 armour (as Deathwhisper's level-82 cultists).
  */
 export const RISING_GODS = {
   firstBoilingBlood: 15000, boilingBlood: 16000, bloodNova: 20000, runeOfBlood: 21000, firstBeasts: 40000,
   damageModifier: { "10n": 150.5, "25n": 212.7, "10h": 223.5, "25h": 320.9 },
+  beastDamageModifier: { "10n": 40.7, "25n": 47.7, "25h": 102.5 } as Partial<Record<World["difficulty"], number>>,
   heroicGains: { boilingBlood: 2, bloodNova: 3, runeOfBlood: 1, runeLeech: 2, beast: 6 },
 } as const;
 
@@ -191,6 +205,11 @@ function roll(world: World, spell: keyof typeof ROLLS): number {
 /** The Blood Power each source gives him on this run (GAINS, RISING_GODS). */
 const gains = (world: World): typeof GAINS | typeof RISING_GODS.heroicGains =>
   risingGods(world) && isHeroic(world) ? RISING_GODS.heroicGains : GAINS;
+
+/** A Blood Beast's DamageModifier on this run: Rising Gods' where calibrated (RISING_GODS.beastDamageModifier), else creature_template's. */
+export function beastModifier(world: World): number {
+  return (risingGods(world) ? RISING_GODS.beastDamageModifier[world.difficulty] : undefined) ?? SAURFANG.beast.weapon.damageModifier;
+}
 
 /** His DamageModifier on this run (SAURFANG.damageModifier, RISING_GODS). */
 function damageModifier(world: World): number {
@@ -265,12 +284,34 @@ function summonBeasts(world: World, boss: Unit): void {
   emit(world, { e: "say", unit: boss.id, text: SAURFANG.texts.bloodBeasts });
 }
 
+/**
+ * Heroic Scent of Blood (l.528–531): summons.DoAction(ACTION_GAIN_SCENT_OF_BLOOD) makes each of his summons cast 72769 on itself
+ * (npc_icc_blood_beast DoAction, l.1924–1928; CastSpell(me, …, false), not triggered). Its effect 1 triggers 72771 on the Blood
+ * Beasts within its radius, the caster among them (conditions SourceTypeOrReferenceId 13, entry 38508): +300 % physical damage done
+ * (Spell.dbc 72771: SPELL_AURA_MOD_DAMAGE_PERCENT_DONE, misc 1, base points 299 + 1) and +50 % size, 10 s (beastsAI multiplies the
+ * swing). A dead beast casts nothing (Spell::CheckCast, its caster dead), nor a stunned, confused or fleeing one (Spell::CheckCasterAuras,
+ * Spell.cpp l.7185–7216: 72769 has none of SPELL_ATTR5_ALLOW_WHILE_STUNNED, _CONFUSED, _FLEEING). Not modelled: 72769's −80 % speed
+ * on every enemy within 100 yd for 10 s (effect 0, SpellInfoCorrections.cpp l.2811–2830: radius 100 yd), as no module slows a player.
+ */
+function scentOfBlood(world: World, boss: Unit): void {
+  for (const beast of inWorld(world)) {
+    if (beast.kind !== "beast" || beast.summoner !== boss.id || !beast.alive || isControlled(beast)) continue;
+    emit(world, { e: "spell", unit: beast.id, spell: S.scentOfBlood, target: beast.id });
+    addAura(world, beast, S.scentOfBloodBuff, 10000, beast);
+  }
+}
+
 function execute(world: World, boss: Unit, event: number): void {
   const ai = his(boss), t = world.time, rng = world.rng;
   switch (event) {
-    case EVENT_SUMMON_BLOOD_BEAST: // l.472–482
+    case EVENT_SUMMON_BLOOD_BEAST: // l.517–527
       summonBeasts(world, boss);
       schedule(ai.timers, rng, t, EVENT_SUMMON_BLOOD_BEAST, 40000);
+      if (isHeroic(world)) schedule(ai.timers, rng, t, EVENT_BLOOD_BEAST_SCENT_OF_BLOOD, 10000); // l.525–526
+      break;
+    case EVENT_BLOOD_BEAST_SCENT_OF_BLOOD: // l.528–531
+      emit(world, { e: "say", unit: boss.id, text: SAURFANG.texts.scentOfBlood });
+      scentOfBlood(world, boss);
       break;
     case EVENT_BLOOD_NOVA: { // l.488–493: a 1 s cast at its target
       const target = novaTarget(world, boss);
@@ -326,25 +367,34 @@ function finishCast(world: World, boss: Unit, spell: number, targetId: number | 
 }
 
 /**
- * One swing at his victim, rolled on the attack table against the victim's sheet (combat.ts strike):
+ * One swing at his victim, rolled on the attack table against the victim's sheet (combat.ts strikeHit):
  * a landed swing deals his weapon damage (raised by Blood Power) through armour, gives no Blood Power
- * (Blood Link wants a spell), and on a runed victim procs the Rune's leech. Every swing, landed or not,
+ * (Blood Link wants a spell), and on a runed victim procs the Rune's leech unless the swing was nullified
+ * (creature.ts procsOnDoneHit: missed, dodged, parried or wholly blocked). Every swing, landed or not,
  * deals the Mark's damage to every marked player (Rising Gods #17939, after official logs: also when the
  * swing is dodged, parried, blocked or misses; AzerothCore's spell_proc 72256 would want a landed hit).
  */
 function swing(world: World, boss: Unit, target: Unit): void {
   if (target.alive) {
     const weapon = rollWeapon(world.rng, { base: 177.074, attackPower: creatureAttackPower(boss, 805), damageModifier: damageModifier(world), attackTime: SAURFANG.attackTime });
-    const outcome = strike(world, boss, target, his_(boss, weapon));
-    if (outcome !== "miss" && outcome !== "dodge" && outcome !== "parry" && hasAura(target, S.runeOfBlood) && target.alive) {
+    const struck = strikeHit(world, boss, target, his_(boss, weapon));
+    // Rune of Blood S 72408 on him (cast in Reset, l.360): SPELL_AURA_PROC_TRIGGER_SPELL 72409 on his auto attacks (Spell.dbc procFlags
+    // 0x4 PROC_FLAG_DONE_MELEE_AUTO_ATTACK, procChance 100; no spell_proc row: the default hit mask, procsOnDoneHit); 72409 needs 72410 on
+    // its target (Spell.dbc TargetAuraSpell 72410). So one leech for each of his swings that lands on the runed victim.
+    if (procsOnDoneHit(struck) && hasAura(target, S.runeOfBlood) && target.alive) {
       // 72409: physical health leech 5100–6900 (Blood Power raises it, AzerothCore: no attribute against
-      // caster modifiers), healing him tenfold what it takes (EffectMultipleValue 10). Not through armour:
+      // caster modifiers). Not through armour:
       // spell_custom_attr SPELL_ATTR0_CU_IGNORE_ARMOR for 72409 and its difficulties (updates/db_world/
       // 2026_07_25_06.sql l.37–40; Unit::IsDamageReducedByArmor, Unit.cpp l.2218); Rising Gods agrees (raw median
       // 6358, up to 11309 with Blood Power).
-      const amount = his_(boss, roll(world, "runeLeech"));
+      const amount = his_(boss, roll(world, "runeLeech")), from = world.events.length;
       hit(world, boss, target, S.runeLeech, amount, gains(world).runeLeech);
-      heal(world, boss, boss, S.runeLeech, amount * 10);
+      // The heal (Spell::DoSpellHitOnUnit's health leech, Spell.cpp l.2925–2945): what the victim lost after its taken modifiers and
+      // absorbs, capped at its health (GetHealthGain, U l.10815–10840: the damage event's amount), times EffectMultipleValue: 10 in
+      // normal (72409, 72447), 20 in heroic (72448, 72449; SpellDifficulty.dbc), truncated; none when he is dead.
+      const dealt = world.events.slice(from).find((e) => e.e === "damage" && e.spell === S.runeLeech && e.unit === target.id);
+      const lost = dealt?.e === "damage" ? dealt.amount : 0;
+      if (lost > 0 && boss.alive) heal(world, boss, boss, S.runeLeech, Math.trunc(lost * (isHeroic(world) ? 20 : 10)));
     }
   }
   // 72256 on him procs 72255: 4275–4725 physical, not through armour (spell_custom_attr SPELL_ATTR0_CU_IGNORE_ARMOR
@@ -425,8 +475,10 @@ export const saurfangAI: System = (world) => {
 
 /**
  * The Blood Beasts (npc_icc_blood_beast, l.1909–1950): rooted 1.5 s, then they chase and swing on the
- * attack table (combat.ts strike), and each landed hit gives him 3 Blood Power (72176's proc
- * wants a landed hit: spell_proc HitMask 0, SpellMgr.cpp l.941–953). Scent of Blood is heroic's (l.111).
+ * attack table (combat.ts strikeHit), and each hit not nullified gives him 3 Blood Power (Rising Gods' heroic 6): 72176's proc
+ * (spell_proc HitMask 0: the default, creature.ts procsOnDoneHit) wants a hit that was not missed, dodged, parried or wholly blocked; a wholly
+ * absorbed one counts (PROC_HIT_ABSORB). Their weapon takes beastModifier; heroic Scent of Blood's 72771 makes a swing four times
+ * as hard (scentOfBlood).
  */
 export const beastsAI: System = (world) => {
   const boss = inWorld(world).find((u) => u.kind === "boss" && u.ai.script === "saurfang");
@@ -443,9 +495,10 @@ export const beastsAI: System = (world) => {
     if (victimId === null) continue;
     const target = world.units[victimId]!;
     if (melee(world, unit, target, SAURFANG.beast.attackTime)) {
-      const weapon = rollWeapon(world.rng, { ...SAURFANG.beast.weapon, attackPower: creatureAttackPower(unit, SAURFANG.beast.weapon.attackPower) });
-      const outcome = strike(world, unit, target, weapon);
-      if (boss?.alive && outcome !== "miss" && outcome !== "dodge" && outcome !== "parry") gainPower(boss, gains(world).beast);
+      const weapon = rollWeapon(world.rng, { ...SAURFANG.beast.weapon, attackPower: creatureAttackPower(unit, SAURFANG.beast.weapon.attackPower), damageModifier: beastModifier(world) });
+      // 72771: MeleeDamageBonusDone's MOD_DAMAGE_PERCENT_DONE for the physical school, before armour (CalculateMeleeDamage U l.1752–1781).
+      const struck = strikeHit(world, unit, target, weapon * (hasAura(unit, S.scentOfBloodBuff) ? 4 : 1));
+      if (boss?.alive && procsOnDoneHit(struck)) gainPower(boss, gains(world).beast);
     }
   }
 };

@@ -9,13 +9,14 @@ import { AURA_EFFECTS, recordOf, type SpellInfo } from "./data.ts";
 import { auraHooks } from "./hooks.ts";
 
 /** A diminishing group as the server names it, its type and whether a player's control in it is limited to 10 s at a player. */
-export interface DrGroup { group: "controlledStun" | "controlledRoot" | "fear" | "cyclone" | "silence"; type: "all" | "player"; limited: boolean }
+export interface DrGroup { group: "controlledStun" | "controlledRoot" | "fear" | "cyclone" | "silence" | "horror"; type: "all" | "player"; limited: boolean }
 
 const CONTROLLED_STUN: DrGroup = { group: "controlledStun", type: "all", limited: true };
 const CONTROLLED_ROOT: DrGroup = { group: "controlledRoot", type: "player", limited: true };
 const FEAR: DrGroup = { group: "fear", type: "player", limited: true };
 const CYCLONE: DrGroup = { group: "cyclone", type: "all", limited: true };
 const SILENCE: DrGroup = { group: "silence", type: "player", limited: false };
+const HORROR: DrGroup = { group: "horror", type: "player", limited: true };
 
 /**
  * The charm tables' control spells and their group (only these are exported [Fable, 7 Dec 2026]; tests/engine-charm-diminishing.test.ts reads
@@ -29,8 +30,12 @@ const SILENCE: DrGroup = { group: "silence", type: "player", limited: false };
  * - Shield of the Templar's silence 63529 (the silence primitive [Fable, 7 Dec 2026]): SpellFamilyName 8 (SPELLFAMILY_ROGUE) with SpellFamilyFlags
  *   all 0 and SpellIconID 3016, so no rogue case (l.199–214: Gouge, Blind, Cheap Shot by flags, Crippling Poison by icon 163); Mechanic 9, silence: DIMINISHING_SILENCE (l.269–270), type PLAYER (l.308–309), not duration limited (l.379–401:
  *   not listed). Triggered or not, the same group.
+ * - Death Coil 47860 (the warlock's charm table, 17 Dec 2026): a warlock spell with SpellFamilyFlags [0x80000, 0, 0], so neither the curses'
+ *   flags ([0] & 0x80000000, [1] & 0x200) nor Seduction's ([1] & 0x10000000) (l.169–178); no spell Mechanic, its effect 1's Mechanic 24
+ *   MECHANIC_HORROR (GetAllEffectsMechanicMask, l.266), no earlier mechanic of l.267–287: DIMINISHING_HORROR (l.288–289), type PLAYER (the
+ *   default, l.308–309), duration limited (l.390) to 10 s (l.376: none of the warlock cases of l.356–371 holds its flags).
  */
-export const DR_GROUPS: Readonly<Record<number, DrGroup>> = { 10308: CONTROLLED_STUN, 10890: FEAR, 53308: CONTROLLED_ROOT, 33786: CYCLONE, 63529: SILENCE };
+export const DR_GROUPS: Readonly<Record<number, DrGroup>> = { 10308: CONTROLLED_STUN, 10890: FEAR, 53308: CONTROLLED_ROOT, 33786: CYCLONE, 63529: SILENCE, 47860: HORROR };
 
 /** The control auras whose spells need a group: MOD_CONFUSE 5, MOD_FEAR 7, MOD_STUN 12, MOD_ROOT 26, MOD_SILENCE 27. */
 const CONTROL_TYPES: ReadonlySet<number> = new Set([5, 7, 12, 26, 27]);

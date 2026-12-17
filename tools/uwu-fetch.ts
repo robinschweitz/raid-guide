@@ -18,11 +18,18 @@
 // cooldowns), for the extra evenings under <boss-slug>/calibration/.
 // An event is [t ms from the pull, event, source, target, spell, fields] as the site gives it (fields: the combat log's suffix,
 // e.g. SPELL_DAMAGE "school,amount,overkill,school,resisted,blocked,absorbed,critical,glancing,crushing").
+// A Saurfang fight also keeps the raid's attack-power debuffs on his Blood Beasts (Fixture.beastAuras), for their calibration.
+//
+//   node tools/uwu-fetch.ts beast-auras [dir]
+//       offline, from data/uwu-cache only: adds beastAuras to the Saurfang fixtures under dir (tests/fixtures/uwu/
+//       deathbringer-saurfang), and to its calibration/ fixtures Scent of Blood's rows (the beasts' 72769 on the raid), as a fetch
+//       now keeps them. The fixtures name no report, so each cached answer is matched to its fight by its rows (time, event,
+//       spell and fields of the rows a fixture keeps) and to its player's alias by the rows on that player.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
-import { AP_DEBUFFS, ATTACKER_NAMES, CALIBRATION_SPELLS, COOLDOWNS } from "./uwu-calibrate.ts";
+import { AP_DEBUFFS, ATTACKER_NAMES, BLOOD_BEAST, CALIBRATION_SPELLS, COOLDOWNS, SCENT_OF_BLOOD, type Fixture, type Row } from "./uwu-calibrate.ts";
 
 const SITE = "https://uwu-logs.xyz";
 const SERVER = "Rising-Gods";
@@ -87,9 +94,11 @@ async function fetchFight(report: string, slug: string, mode: string, out?: stri
   const swings = new Map<string, string>(); // a swing seen in both players' answers once: its target
   let duration = 0;
   const players: { id: string; cls: string; present: boolean }[] = [];
+  const answers: { player: string; alias: string; data: Record<string, Event[]> }[] = [];
   for (const name of names) {
     const answer = JSON.parse(await post(`/reports/${report}/casts/`, { name, boss: slug, attempt })) as { DATA: Record<string, Event[]>; RDURATION: string };
     const data = answer.DATA ?? {};
+    answers.push({ player: name, alias: alias.get(name)!, data });
     duration = Math.max(duration, parseFloat(answer.RDURATION ?? "0"));
     players.push({ id: alias.get(name)!, cls: classes[name]!, present: Object.keys(data).length > 0 });
     for (const [spell, list] of Object.entries(data)) for (const [t, ev, src, dst, _guid, fields] of list) {
@@ -148,9 +157,98 @@ async function fetchFight(report: string, slug: string, mode: string, out?: stri
   mkdirSync(dirname(file), { recursive: true });
   // Two uploads can share a minute (two raids, or one raid uploaded twice): the evening is the report's hash, without its name.
   const evening = createHash("sha1").update(report).digest("hex").slice(0, 10);
-  const fixture = { source: { site: SITE, report: `${stamp} (${SERVER})`, evening, boss: slug, mode, segment: kill[0], duration }, players: players.filter((p) => p.present).map(({ id, cls }) => ({ id, cls })), creatures, events: sorted };
+  const beasts = beastAuras(answers);
+  const fixture = { source: { site: SITE, report: `${stamp} (${SERVER})`, evening, boss: slug, mode, segment: kill[0], duration }, players: players.filter((p) => p.present).map(({ id, cls }) => ({ id, cls })), creatures, ...(beasts.length ? { beastAuras: beasts } : {}), events: sorted };
   writeFileSync(file, JSON.stringify(fixture).replace(/\],\[/g, "],\n["));
   console.log(`${file}: ${sorted.length} events, ${fixture.players.length} players, ${creatures.length} creatures, ${duration.toFixed(1)} s`);
+}
+
+const isBeast = (name: string): boolean => (BLOOD_BEAST.names as readonly string[]).includes(name);
+
+/**
+ * Fixture.beastAuras from one fight's answers: each player's own AP_DEBUFFS on a Blood Beast (src the answer's player, so each
+ * once), the beast by its guid (the row's guid column is the target's) as b01, b02 … in order of its first row in any answer.
+ */
+function beastAuras(answers: { player: string; alias: string; data: Record<string, Event[]> }[]): Row[] {
+  const first = new Map<string, number>(), rows = new Map<string, Row & { guid?: string }>();
+  for (const { player, alias, data } of answers) for (const [spell, list] of Object.entries(data)) for (const [t, ev, src, dst, guid, fields] of list) {
+    if (!isBeast(dst)) continue;
+    if (!first.has(guid) || first.get(guid)! > t) first.set(guid, t);
+    if (src !== player || !AP_DEBUFFS.has(Number(spell)) || !/^SPELL_AURA_(APPLIED|REMOVED|REFRESH)$/.test(ev)) continue;
+    const row: Row = [t, ev, alias, guid, Number(spell), fields];
+    rows.set(JSON.stringify(row), row);
+  }
+  const order = [...first].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([g]) => g);
+  const id = (g: string): string => `b${String(order.indexOf(g) + 1).padStart(2, "0")}`;
+  return [...rows.values()].map((r): Row => [r[0], r[1], r[2], id(r[3]), r[4], r[5]]).sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1]) || a[3].localeCompare(b[3]));
+}
+
+/** The fixtures under dir, with their paths. */
+function fixtureFiles(dir: string): string[] {
+  return readdirSync(dir).sort().flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? fixtureFiles(path) : name.endsWith(".json") ? [path] : [];
+  });
+}
+
+/**
+ * The beast-auras command (see the head): every cached answer that names a Blood Beast, matched to the fixtures it shares 5 damage
+ * rows or more with (a row: time, event, spell, fields of a damage row not sourced by a player), its player's alias the one most of
+ * those rows on that player give; then beastAuras of each fixture's answers, and for a calibration fixture Scent of Blood's rows on the answers'
+ * players. Nothing is fetched.
+ */
+function backfillBeastAuras(dir: string): void {
+  const files = fixtureFiles(dir), fixtures = files.map((file) => JSON.parse(readFileSync(file, "utf8")) as Fixture);
+  const index = new Map<string, number[]>();
+  // Only damage rows: their amounts tell fights apart (an aura row's time and fields repeat from kill to kill, as the timers are fixed).
+  fixtures.forEach((f, i) => { for (const e of f.events) if (!/^p\d\d$/.test(e[2]) && /_DAMAGE$/.test(e[1])) { const key = `${e[0]}|${e[1]}|${e[4]}|${e[5]}`; index.set(key, [...(index.get(key) ?? []), i]); } });
+  const linked = fixtures.map(() => [] as { player: string; alias: string; data: Record<string, Event[]> }[]);
+  let unresolved = 0;
+  for (const name of readdirSync(CACHE).filter((n) => n.endsWith(".json")).sort()) {
+    const text = readFileSync(join(CACHE, name), "utf8");
+    if (!BLOOD_BEAST.names.some((n) => text.includes(n))) continue;
+    let answer: { DATA?: Record<string, Event[]>; NAME?: string };
+    try { answer = JSON.parse(text); } catch { continue; }
+    if (!answer?.DATA || !answer.NAME) continue;
+    const votes = new Map<number, number>(), aliases = new Map<number, Map<string, number>>();
+    for (const [spell, list] of Object.entries(answer.DATA)) for (const [t, ev, src, dst, , fields] of list) {
+      if (src === answer.NAME) continue;
+      for (const i of index.get(`${t}|${ev}|${spell}|${fields}`) ?? []) {
+        votes.set(i, (votes.get(i) ?? 0) + 1);
+        if (dst !== answer.NAME) continue;
+        const row = fixtures[i]!.events.find((e) => e[0] === t && e[1] === ev && e[4] === Number(spell) && e[5] === fields && /^p\d\d$/.test(e[3]));
+        if (row) { const m = aliases.get(i) ?? new Map<string, number>(); m.set(row[3], (m.get(row[3]) ?? 0) + 1); aliases.set(i, m); }
+      }
+    }
+    for (const [i, n] of votes) {
+      if (n < 5) continue;
+      const alias = [...(aliases.get(i) ?? [])].sort((a, b) => b[1] - a[1])[0]?.[0];
+      if (!alias) { unresolved++; continue; }
+      linked[i]!.push({ player: answer.NAME, alias, data: answer.DATA });
+    }
+  }
+  fixtures.forEach((f, i) => {
+    const answers = linked[i]!;
+    const beasts = beastAuras(answers);
+    let events = f.events;
+    if (/[\\/]calibration[\\/]/.test(files[i]!)) {
+      const seen = new Set(events.map((e) => JSON.stringify(e)));
+      const scent: Row[] = [];
+      for (const { alias, data } of answers) for (const [t, ev, src, dst, , fields] of data[String(SCENT_OF_BLOOD)] ?? []) {
+        if (!isBeast(src) || dst === src) continue;
+        const row: Row = [t, ev, src, alias, SCENT_OF_BLOOD, fields];
+        if (answers.some((a) => a.player === dst) && !seen.has(JSON.stringify(row))) { seen.add(JSON.stringify(row)); scent.push(row); }
+      }
+      // Stable: the rows already there keep their order among equal keys, as the fetch sorted them.
+      events = [...events, ...scent].sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1]));
+    }
+    const { beastAuras: _old, events: _events, ...rest } = f;
+    const { source, players, creatures, ...others } = rest;
+    const out = { source, players, creatures, ...others, ...(beasts.length ? { beastAuras: beasts } : {}), events };
+    writeFileSync(files[i]!, JSON.stringify(out).replace(/\],\[/g, "],\n["));
+    console.log(`${files[i]}: ${answers.length} answers, ${beasts.length} beast auras, ${events.length - f.events.length} Scent of Blood rows added`);
+  });
+  if (unresolved) console.log(`${unresolved} answers matched a fight but no player's alias`);
 }
 
 async function modes(report: string, boss: string): Promise<void> {
@@ -169,4 +267,5 @@ else if (cmd === "fetch") {
   const flags = args.filter((a) => a.startsWith("--")), rest = args.filter((a) => !a.startsWith("--"));
   await fetchFight(rest[0]!.replace(/--Rising-Gods$/, "") + "--Rising-Gods", rest[1]!, rest[2]!, rest[3], flags.includes("--calibration"));
 }
-else throw new Error("usage: node tools/uwu-fetch.ts list <boss> <mode> [count] | fetch <report> <boss-slug> <mode> [out]");
+else if (cmd === "beast-auras") backfillBeastAuras(args[0] ?? "tests/fixtures/uwu/deathbringer-saurfang");
+else throw new Error("usage: node tools/uwu-fetch.ts list <boss> <mode> [count] | fetch <report> <boss-slug> <mode> [out] | beast-auras [dir]");

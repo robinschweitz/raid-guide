@@ -29,7 +29,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | MM Hunter (Ocnan) | done (S8a1, S8a2; traps out) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); pet and traps out | partial (bar on the dummy, 12 Dec 2026; S8c2 rest) |
 | Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
-| Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); Horn of Winter out | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
+| Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Horn of Winter 17 Dec 2026; Rising Gods check: see Bot rotations) | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
 | Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Protection Warrior (stand-in for a tank) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
@@ -59,8 +59,10 @@ Since the rogue's, every member of the default raid is a runner (no model player
 
 - **Dancing Rune Weapon, Army of the Dead** — not modelled — the pet unit (S8a2), then KITS `deathknight:tank` — spec S2
   "Not in S2" (owner: pets later); RT not-in-S2.
-- **Horn of Winter 57623 as a cast** — simplified (FIXED_SHARE on Valdris) — providers.ts FIXED_SHARE; moves in S12c1 with
-  the one-source test — RT not-in-S2; spec S12 §S12c1; FNR "Fable's decision on Task 10".
+- **Horn of Winter 57623 as his cast** — simplified (FIXED_SHARE on Valdris, `deathknight:tank`) — providers.ts FIXED_SHARE. Since
+  17 Dec 2026 it yields to a runner Frost DK whose kit holds 57623 (raidBuffs.ts raidProvisions; the one-source test,
+  tests/engine-dk-horn-of-winter.test.ts), so it is read only in a raid without one; Valdris himself does not cast it (not in
+  `deathknight:tank`'s kit) — RT not-in-S2; spec S12 §S12c1; FNR "Fable's decision on Task 10".
 - **Death Grip 49576** — not modelled — kit and an add-pickup rule — RT not-in-S2 [Fable, 24 Nov 2026]; NR "S2c2 end".
 - **Presence switches; Frost Presence 48263 cast in the fight (its 61261, aura 137 of stamina)** — not modelled — scripts/
   deathknight.ts spell_dk_presence, cast.ts checkEffects — RT not-in-S2; FNR S12a2 "Gaps" (137 of stamina refused).
@@ -91,8 +93,34 @@ Since the rogue's, every member of the default raid is a runner (no model player
 
 ## Fire Mage (Almaamanar)
 
-- **Combustion 11129, Mirror Image, the mana gem** — not modelled — KITS `mage:ranged`, fire-mage.json — spec S1 "Not in
-  S1"; RT not-in-S1b.
+The full bar (17 Dec 2026, KITS `mage:ranged`, tests/engine-priest-mage-bars.test.ts; the list from Wowhead's Fire Mage abilities guide and
+mod-playerbots' FireMageStrategy/GenericMageStrategy) adds Frostfire Bolt (spell_mage_frostfire_bolt: Permafrost 68391 at every apply and
+reapply, hooks.ts afterReapply), Flamestrike (the client's A[0] 16 for a ground spell), Combustion (spell_mage_combustion and _proc: the
+stack 1 ms on, Queued.ifHolds; crits take the 3 charges), Ice Block, Counterspell, Remove Curse, Frost Nova, Cone of Cold, Arcane
+Explosion, Fire Ward and Frost Ward (spell_mage_fire_frost_ward's spell power; a 0 % reflect rolls nothing, taken.ts), Ice Lance,
+Frostbolt, Arcane Missiles (spell_mage_arcane_missiles: no T10 2P without Missile Barrage) and Arcane Blast. Not on it:
+- **Mirror Image 55342** — not built: three guardians 31216 (58831/58833/58834; Guardian::InitStatsForLevel's NPC_MIRROR_IMAGE case, PET
+  l.1357–1371, the mage pet scaling auras), npc_pet_mage_mirror_image's AI (pet_mage.cpp: the owner's threat copied, Frostbolt 59638 and
+  Fire Blast 59637), spell_mage_mirror_image. The pet unit holds one pet per owner (pet.ts summonPet) and no temporary summon.
+- **The mana gem (Mana Sapphire 33312, Replenish Mana 42987) and Conjure Mana Gem 42985** — not built: the item's three charges (items.ts
+  takeItems destroys an item at its first use) and the conjure's DUMMY 3 → 54409 CREATE_MANA_GEM (SE l.6597 EffectRechargeManaGem).
+- **Blink 1953** — not built: SPELL_EFFECT_LEAP 29 at TARGET_DEST_CASTER_FRONT_LEAP 55 (the collision-checked destination).
+- **Spellsteal 30449** — not built: SPELL_EFFECT_STEAL_BENEFICIAL_BUFF 126.
+- **Polymorph 12826** — not built: MOD_CONFUSE 5 on a creature or a charmed player (UNIT_STATE_CONFUSED's movement and the refused casts).
+- **Invisibility 66** — not built: its threat drop 35009 (SPELL_EFFECT 125 at the caster's area) and the expiry's 32612 (SpellAuras.cpp
+  l.1697–1701: MOD_INVISIBILITY, CombatStop).
+- **Mana Shield 43020** — not built: MANA_SHIELD 97 (CalcAbsorbResist U l.2490–2545: the mana per point by EffectValueMultiplier, not exported).
+- **Slow Fall 130** — not on the bar: its reagent Light Feather 17056 is not carried (specs.ts RAID_CARRY holds the healthstone only).
+- **Focus Magic 54646** — not on the bar: a playbook provision (deferred, providers.ts); its cast at a chosen raider is not built.
+- **Arcane Intellect / Arcane Brilliance** — not on the bar: the raid's fixed-share provision (providers.ts FIXED_SHARE); a cast `via` would
+  move the share and the bots' fights.
+- **Molten Armor / Mage Armor / Ice Armor as casts** — not on the bar: Molten Armor is the sheet's self buff (SPECS self); a swap is not built.
+- **Ice Block's press while held** — its cancel (ActiveIconID 122, UseAction 0x80da80 → 0x802cb0) is not built; the 5 min cooldown refuses
+  the press meanwhile.
+- **Dragon's Breath, Blast Wave, Icy Veins, Presence of Mind** — not the premade's talents (characters.json specs).
+- **Portals, teleports, Conjure Food/Water, Ritual of Refreshment, Amplify/Dampen Magic, Remove Curse's party use by the bots** — no
+  training use.
+- **The bot (fire-mage.json)** casts none of the new spells; its rotation is unchanged.
 - **The T10 4P 70748 (Mirror Image's family mask)** — not checked (never procs without Mirror Image) — procs.ts — RT head.
 - **Torment the Weak 55340** — not modelled (nothing in the kit or the fights snares) — damage.ts — RT not-in-S1b
   (U l.8424–8428).
@@ -214,8 +242,21 @@ Misery (spell_gen_proc_on_victim), Pain and Suffering's refresh, Improved Spirit
 134 held: runner.ts regenerate with the sheet's manaRegenParts), Improved Shadowform (its two scripts on 47570, whose order cannot be
 seen: procs.ts ORDER_FREE_PREVENTS), Shadow Weaving, Shadowy Insight.
 Missing:
-- **Shadowfiend** — not in the kit: a summoned guardian with its own AI (the hunter's pet unit is the only pet built).
-- **Psychic Scream** — not in the kit: a fear on a creature (SetControlled FLEEING, its flee movement) is not built.
+- **The full bar (17 Dec 2026)** adds Psychic Scream (a fear landing on a module creature is an error naming it, auras.ts; the bosses are
+  immune), Fear Ward, Dispel Magic, Abolish Disease and Inner Fire (Wowhead's Shadow Priest abilities guide; mod-playerbots'
+  ShadowPriestStrategy). A fear on a pet (a charmed priest's scream at a hunter's wolf) stays held without its flee, as before.
+- **Shadowfiend 34433** — not built: a temporary guardian 19668 (Guardian::InitStatsForLevel's NPC_SHADOWFIEND case, PET l.1325–1336: its
+  weapon damage and the scaling auras 35661–35664 with spell_pri_shadowfiend_scaling, PRI l.96), its Mana Leech 28305 → 34650 (PRI l.512),
+  spell_pri_shadowfiend_death (the glyph 58228, PRI l.992). The pet unit holds one permanent pet per owner (pet.ts summonPet).
+- **Hymn of Hope, Divine Hymn, Holy Nova, the heals, Smite** — not on the bar: Shadowform refuses them (SpellInfo::CheckShapeshift
+  SI l.1468–1520) and the runner holds Shadowform from the build; leaving the form (CMSG_CANCEL_AURA) is not built.
+- **Shackle Undead 10955** — not on the bar: its TargetCreatureType 32 is read by the client's target test (clientTargets.ts
+  rangeSpellOf) and the engine's units have no creature type.
+- **Mass Dispel 32375** — not built: its negative E64 at TARGET_UNIT_DEST_AREA_ENEMY 16 and the 32592/39897 dispels of the area.
+- **Power Word: Fortitude, Divine Spirit, Shadow Protection and their Prayers** — not on the bar: the raid's fixed-share provisions
+  (providers.ts FIXED_SHARE); a cast `via` would move the share. Shadow Protection's MOD_RESISTANCE_EXCLUSIVE 143 is not built either.
+- **Silence, Psychic Horror** — not the premade's talents. **Mind Control, Mind Soothe, Mind Vision, Levitate, Resurrection** — no training
+  use.
 - **A health leech's killing tick** — built as AzerothCore writes it (ModifyDamage adds damage − health), not checked in a test.
 - **The pacified melee under Dispersion** — not met: a caster runner does not swing.
 - No bot rotation, no parity run, no boss fight played; the browser check is the dummy.
@@ -237,16 +278,16 @@ Missing:
   not checked in the browser (tests only) — NR S7c2 browser checks.
 - **The human's position jumped once** (19 m → 42 m from Saurfang, autorun off, no move of hers; not reproduced) — not
   understood — world3d Mover / training page — NR S7c2 browser checks.
-- **Fade 586** (SPELL_AURA_MOD_TOTAL_THREAT 103) — not modelled — cast.ts — spec S7 "Not in S7".
-- **Mass Dispel, Shackle Undead, Mind Control, Psychic Scream, Holy Nova, Resurrection, Fear Ward, Lesser Heal, Heal** —
-  not modelled — spec S7 "Not in S7".
-- **The healer's damage spells** (Smite, Holy Fire, SW:Pain, Mind Blast, SW:Death, Devouring Plague, Mind Sear) — not
-  modelled — spec S7 "Not in S7".
+- **The full bar (17 Dec 2026)**: Fear Ward, Psychic Scream, Fade, Holy Nova and the healer's damage spells (Smite, Holy Fire, SW:Pain,
+  Mind Blast, SW:Death, Devouring Plague, Mind Sear) are on her bar, clicked (actionBar.ts; Wowhead's Discipline abilities guide,
+  mod-playerbots' DiscPriestStrategy). Her bot (disc-priest.json) casts none of them.
+- **Mass Dispel, Shackle Undead, Mind Control, Resurrection, Lesser Heal, Heal** — not on the bar (Mass Dispel and Shackle Undead as the
+  Shadow Priest's; the rest no training use or lower ranks).
 - **Fortitude, Spirit and Shadow Protection as casts** — simplified (FIXED_SHARE 48074, 48162, 48170) — providers.ts —
   spec S7 "Not in S7".
 - **The Shadowfiend 34433 and its glyph** — not modelled (unless the mana test fails) — spec S7 [Fable, Q4].
 - **Pre-pull shields, PoM and Penance** — not modelled (a cross-class stage "before the pull") — spec S7 [Fable, Q7].
-- **Holy and Shadow; Circle of Healing, Lightwell, Guardian Spirit** — not modelled — spec S7 "Not in S7".
+- **Holy and Shadow; Circle of Healing, Lightwell, Guardian Spirit** — not modelled (not the Discipline premade's talents) — spec S7 "Not in S7".
 - **Reflective Shield, Empowered Renew, Rapture's rage and energy 63653/63655, a CONTROL_VEHICLE aura** — not modelled
   (errors where reached) — scripts/priest.ts, cast.ts EffectEnergize — RT S7a1.
 - **Pain Suppression's 44416 (−5 % threat) does nothing; Improved Flash Heal's crit part inert** — not checked against
@@ -354,7 +395,7 @@ Missing:
   Missing:
   - **Poisons** (weapon enchants: Instant, Deadly, Wound; Savage Combat from them) — not built.
   - **Blade Flurry's copy** — an error when a second enemy stands within 5 yd (the unmitigated damage is not carried); the dummy fights alone.
-  - **Killing Spree, Tricks of the Trade, Dismantle** (the disarm auras), **Shiv** (SPELL_ATTR4_WEAPON_SPEED_COST_SCALING) — not in the kit.
+  - **Dismantle** (the disarm auras), **Shiv** (SPELL_ATTR4_WEAPON_SPEED_COST_SCALING) — not in the kit.
   - **The combo points' clear at the target's death, Premeditation (RETAIN_COMBO_POINTS), Envenom, Mutilate's and Hemorrhage's cases** (SE
     l.3612–3653) — not built (an error where reached).
   - **A module's spell at a Cloak of Shadows holder** (MOD_ATTACKER_SPELL_HIT_CHANCE in the module's hit) — an error (taken.ts).
@@ -363,7 +404,15 @@ Missing:
 - **The rogue's bot on the runner** — not modelled (model `melee`, 5,000 per second; no stage designed) — raid.ts DEFAULT_RAID; models.ts.
 - **Her poisons; Savage Combat kept while she lives, her last poison's 12 s after death** — simplified [I] —
   scripts/rogue.ts, raidBuffs.ts keepDebuff — scripts/rogue.ts head (ROG l.69–93).
-- **Tricks of the Trade** — not modelled (a later playbook step) — spec S5 §S5b.
+- **Killing Spree 51690 and Tricks of the Trade 57934** — built 17 Dec 2026 (kit, bar, combat-rogue.json; scripts/rogue.ts
+  spell_rog_killing_spree ROG l.305–421, spell_rog_tricks_of_the_trade(_proc) ROG l.620–698). Open points:
+  - Killing Spree's teleport behind the target (SPELL_EFFECT_TELEPORT_UNITS at TARGET_DEST_TARGET_BACK, cast.ts) has no collision and
+    no ground height (the target's z); FORCE_DESELECT 93 is a no-op (the runner keeps no client selection to clear); the mechanic
+    immunity mask 147 (61851) is held but inert on a player, as Icebound Fortitude's 77.
+  - Killing Spree's CheckCast (the Kologarn arm vehicle case) is not built: no such vehicle in the trainer.
+  - Tricks of the Trade's target is the playbook's main tank (rotation `target: "mainTank"`); a human picks it on the bar. Its
+    threat redirect is the hunter's Misdirection path (common.ts registerRedirect/unregisterRedirect, TM l.849–856).
+  - Not checked in the browser.
 - **Kick through bots.ts's table** — simplified (no GCD, no cost) — bots.ts INTERRUPT — RT S1c.
 - **Expose Armor and Savage Combat from the provider table, not her casts** — simplified — providers.ts — spec S5.
 
@@ -378,8 +427,10 @@ Missing:
 - **The full Affliction kit** (17 Dec 2026; tests/training-full-kits.test.ts; lists: Wowhead's Affliction abilities guide and mod-playerbots'
   warlock strategies, cited at specs.ts KITS): Drain Life, Immolate (its effect 2's SCRIPT_EFFECT has no handler, cast.ts SCRIPT_NO_EFFECT),
   Incinerate, Searing Pain, Soul Fire, Rain of Fire, Hellfire, and the Felhunter's Devour Magic join the starter (clicked buttons after the
-  keyed row). Banish, Death Coil, Shadowflame and Curse of Doom are the charm stage's (17 Dec 2026) and go on the bar after that merge. Left
-  out:
+  keyed row), and the charm stage's Curse of Doom 47867 and Shadowflame 61290 (built there, on the bar since the merge). Left out:
+  - **Death Coil 47860** — its fear at a creature is not built (cast.ts: "a fear on a boss ... is not built", the training dummy included);
+    it stays the charm table's (a charmed warlock at a player).
+  - **Banish 18647** — no demon or elemental in the ICC and Ruby Sanctum fights to banish.
   - **Health Funnel 47856** — not built: its channel's effects target the pet (0, 2) and the caster (1: MOD_HEALTH_REGEN_PERCENT −100), a
     split of TARGET_UNIT_PET beside TARGET_UNIT_CASTER (cast.ts targetKind throws); spell_hun_check_pet_los's CheckCast (HUN l.92–121:
     SPELL_FAILED_NO_PET, the custom PET_IS_DEAD, line of sight) and spell_warl_health_funnel (WARL l.1100–1139, Improved Health Funnel: not
@@ -427,8 +478,13 @@ Missing:
   l.3720–3771.
 - **His charm-table row; Kalexand on the runner; frost-dk.json** — not modelled (after S7c1 and charmed runners) — S12c1.
 - **The rotation** — owner decision pending (Fable: not approved until the guides are read in full) — spec S12 [Q6].
-- **Horn of Winter cast with its provision hook, 30 yd or raid-wide stated** — not modelled — S12c1 — FNR "Fable's
-  decision on Task 10".
+- **Horn of Winter cast with its provision hook** — built 17 Dec 2026: his kit and bar (13th button), frost-dk.json
+  (kept up when missing, then as the last filler), the cast through cast.ts's provision branch (castProvisions: cost, runic power,
+  cooldown, GCD, no held aura) writing the raid's cast lists from the cast (raidBuffs.ts castProvisionFrom: 30 yd + combat reach,
+  TARGET_CHECK_RAID, S l.1341–1424, l.9433–9442, l.9521–9524). Open points:
+  - The cast before the pull reaches the whole raid regardless of distance (the rule of every pre-pull buff in initRaidBuffs).
+  - [I] Not given to the raid's pets; the targets' HIT procs and the positive threat of the buff are not applied.
+  - Not checked in the browser.
 - **Improved Icy Talons as his owned area aura** — not modelled (a provision today) — areaAura.ts, S12c1 — spec S12.
 - **Whether his slot stands behind the boss (parry haste)** — owner decision pending (playbook edits wait) — spec S12 [Q8].
 - **The human Frost DK, beyond his bar** — not checked against spec S12 §S12c2 — S12c2. His bar and start-page entry exist (Icy
@@ -457,7 +513,11 @@ Missing:
 - **Hurricane** — not in the kit: a persistent area with MOD_DECREASE_SPEED and MOD_MELEE_HASTE effects (area.ts checkAreaBuilt builds
   PERIODIC_DAMAGE, PERIODIC_DUMMY and DUMMY areas of one effect).
 - **Typhoon** — not in the kit: its trigger at TARGET_DEST_TRAJ (SIC l.5279–5294, the trajectory's range).
-- **Force of Nature** — not in the kit: three summoned treants (the pet unit builds one hunter pet).
+- **Force of Nature 33831** — not in the kit; waits for the shared temporary-summon module (SPELL_EFFECT_SUMMON with
+  SummonProperties, timed despawn, several summons per owner; being built with the shaman's totems, coordinator 17 Dec 2026). Today
+  the engine has no SUMMON effect and one pet per owner, made at the build (petSheet.ts). What it needs: three treants (creature
+  1964) for 30 s, their stats from Pet.cpp l.1309–1323 and the scaling aura spell_dru_treant_scaling (D l.374–451); then the kit,
+  the bar and balance-druid.json (the guide: on cooldown; its notes say "not built").
 - **Starfall in an animal form** (its aura removed, DRU l.1027–1032) — an error where met; a Balance Druid in cat or bear form is not
   played.
 - **The Balance Druid's bot** — built 13 Dec 2026 (server/rotations/balance-druid.json; see Bot rotations); no parity run.
@@ -589,7 +649,8 @@ Missing:
     the Glyph of Renewed Life 58059, which every premade has, or an Ankh); the death dialog's button names it; its use takes the Ankh unless
     the glyph's NO_REAGENT_USE covers it (P l.12900–12915) and starts its 30 min cooldown, so a second death in the attempt has none. It
     lives with 20 % health and mana. Bot shamans keep it at death but never use it — missing.
-  - Left out: **the totems, Fire Nova, Mana Tide, Call of the Elements, Thunderstorm, Ghost Wolf** (other stages, 17 Dec 2026);
+  - **Thunderstorm 59159** (Elemental) and **Ghost Wolf 2645** (every shaman): the charm stage's (17 Dec 2026), on the bars since its merge.
+  - Left out: **the totems, Fire Nova, Mana Tide, Call of the Elements** (another stage, 17 Dec 2026);
     **Feral Spirit 51533** (SPELL_EFFECT_SUMMON of two Spirit Wolves 29264 at TARGET_DEST_CASTER_FRONT, SummonProperties 1161, 45 s, with
     spell_sha_feral_spirit_scaling and their own spells): waits for the shared temporary-summon module the totems' stage is building
     (17 Dec 2026), so that no second summon system is made; **Hex 51514** (a creature's polymorph is not built; the bosses are immune, adds are not);
@@ -619,7 +680,8 @@ to the logs.
 - **Not passed, and why:**
   - **Affliction** — Drain Soul 0.66 a minute (band 1.17–2.92): the raid often wipes before 25 %.
   - **Frost DK** — Pestilence low, Icy Touch and Plague Strike high (Rising Gods spreads the diseases to the Blood Beasts with
-    Pestilence; the rotation sees one target); Horn of Winter not in the kit (characters.json needs the AzerothCore database).
+    Pestilence; the rotation sees one target). Horn of Winter passes since 17 Dec 2026: 0.57 a minute (Rising Gods 1.08, band
+    0.41–1.79); the filler entry rarely finds an empty global, so the buff's lapse paces it.
   - **Balance** — Moonfire 0.25 (Rising Gods 2.34; the guide casts it only while moving); Insect Swarm high (recast on the beasts).
   - **Shadow** — Mind Flay and Vampiric Touch low, Shadow Word: Pain high (the beasts), Mind Blast 3.88 where Rising Gods' median is
     0 (the Wowhead guide against the 3.3 play; no 3.3-era source was reachable: web.archive.org is not allowed from this machine).
@@ -662,7 +724,8 @@ to the logs.
     deDE), Revitalize's rage 48541 and energy 48540 (their value from the record: EffectEnergize's own case is the mana 48542's only),
     Titan's Grip (see Warrior).
 - **Combat Rogue** (17 Dec 2026, server/rotations/combat-rogue.json; Wowhead, Simonize, 2023-03-15): Sinister Strike 22.1 (Rising Gods
-  22.4), Slice and Dice 2.6 (2.5), Blade Flurry and Adrenaline Rush pass. Not passed: Eviscerate 0.28 (4.45). The bot spends as many
+  22.4), Slice and Dice 2.6 (2.5), Blade Flurry and Adrenaline Rush pass; since the same day Killing Spree 0.85 (0.80) and Tricks of
+  the Trade on the main tank 1.71 (2.03) pass too. Not passed: Eviscerate 0.28 (4.45). The bot spends as many
   finishers (6.9 a minute against 7.0) but on Expose Armor 2.4 (no warrior sunders in this raid; the guide: the rogue keeps it up then)
   and Rupture 1.6 (the guide's finisher); Rising Gods' players use neither (fewer than a quarter cast them). The guide wins (Fable's
   rule). Built for it: Blade Flurry's script (spell_rog_blade_flurry: a random second target, 22482 with the unmitigated amount and the
@@ -690,17 +753,22 @@ to the logs.
   6.6 (Rising Gods 4.9), Healing Wave 2.1 (4.4), Earth Shield 2.7 (1.3), Lesser Healing Wave 14.0 (0.0), **Chain Heal 0** (19.4). The
   guide: Chain Heal "whenever multiple people are injured, as long as it hits the maximum amount of targets": 4 with the premade's
   Glyph of Chain Heal; injured is mod-playerbots' 85 %. Checked on our side (Saurfang 10N RG, seed 1, 200 s): never 4 members at or
-  below 85 %, 3 for 16 s; the likely cause is ours, the Blood Beasts' weak hits (see Deathbringer Saurfang). Left out: totems, Mana
+  below 85 %, 3 for 16 s; the likely cause was ours, the Blood Beasts' weak hits (calibrated 17 Dec 2026: recheck). Left out: totems, Mana
   Tide, Cleanse Spirit (a cure entry takes one dispel effect), Wind Shear (the playbook's interrupts).
-- **Not in the kits** (all need the database): Horn of Winter, Killing Spree, Tricks of the Trade, Force of Nature.
+- **Not in the kits:** Force of Nature (waits for the shared summon module; see Balance Druid). Horn of Winter, Killing Spree and
+  Tricks of the Trade are in the kits and the rotations since 17 Dec 2026.
 - **Charm tables for every spec** (17 Dec 2026; a charmed hunter and a charmed Balance Druid had none, Deathwhisper 10H's Dominate
   Mind): charm.ts CHARM_PREMADES lists all 20. Built for them: the spell_linked_spell hit links (Repentance's −61840, Spell::
   DoTriggersOnSpellHit S l.3411–3424), the positivity of seven slot spells, every spec form cast back after a charm (Moonkin, Cat, Dire
-  Bear, Shadowform, Defensive and Berserker Stance; Tree of Life before). **Not built, in a table:** the warlock's Banish 18647
-  (spell_warl_banish), Death Coil 47860 (effect 9, health leech), Shadowflame 61290 (spell_warl_shadowflame) and Curse of Doom 47867
-  (spell_warl_curse_of_doom); the Elemental Shaman's Thunderstorm 59159 (effect 98, knock back) and every shaman's Ghost Wolf 2645
+  Bear, Shadowform, Defensive and Berserker Stance; Tree of Life before). The warlock's four table spells are built (17 Dec 2026,
+  tests/engine-warlock-charm-spells.test.ts): Banish 18647 and Curse of Doom 47867 are refused at a raid player (TARGET_IS_PLAYER;
+  Curse of Doom's case first, SI l.1908–1916), Death Coil 47860 (HEALTH_LEECH 9 with its 300 % heal, DIMINISHING_HORROR), Shadowflame
+  61290 with its DoT 61291. Left: Curse of Doom's Doomguard 18662 (its last tick killing an XP target throws, spell_warl_curse_of_doom);
+  Banish's second cast at a banished creature never misses as immune (a creature holding a runner's school immunity is not built), so
+  spell_warl_banish's removal is reached only by the script call; nothing checked in the browser or against an AzerothCore run.
+  **Not built, in a table:** the Elemental Shaman's Thunderstorm 59159 (effect 98, knock back) and every shaman's Ghost Wolf 2645
   (shapeshift aura 36); the warriors' Intimidating Shout 5246 (implicit targets 22/15) and the druids' Dash 33357 are never asked (the
-  melee branch and the Mages group skip those slots, PU l.2155–2191). A charmed warlock or Elemental Shaman that rolls one throws.
+  melee branch and the Mages group skip those slots, PU l.2155–2191). A charmed Elemental Shaman that rolls one throws.
 - **Browser** — seen in Saurfang 10N (13 Dec 2026): Ocnan, Stellena, Kalexand and Yegos decide their rotations' entries. The
   shamans, Retribution, Holy and Shadow are not in the default raid; they were checked in the tool only.
 - **Built for these rotations:** conditions on energy, combo points and rage, "a buff came onto me after another" (Balance's eclipse
@@ -736,6 +804,12 @@ to the logs.
 
 ### Engine
 
+- **Temporary summoned guardians** (17 Dec 2026, the priests' and the Fire Mage's full bars) — not built: SPELL_EFFECT_SUMMON 28 with its
+  SummonProperties, a TempSummon's duration and despawn, more than one controlled unit per owner (pet.ts summonPet holds one permanent pet),
+  and Guardian::InitStatsForLevel's entry cases (PET l.1240–1400). Shadowfiend 34433 (creature 19668: pet_levelstats level 80 hp 2937,
+  mana 5496; its auras 28305 Mana Leech, 8273 Bonus Dodge, 57989 Shadowfiend Death; Shadowcrawl 63619; the scaling 35661–35664 are
+  spell_dbc rows, not in the client's Spell.dbc) and Mirror Image 55342 (three 31216, npc_pet_mage_mirror_image) wait for it, as do the
+  other classes' (Force of Nature, Feral Spirit, the Gargoyle): one shared stage rather than one per class.
 - **Held MOD_RESISTANCE_PCT 101 of a magic school (the resistances)** — not modelled (cast.ts checkEffects refuses it) — held.ts
   — SAE l.4166–4186; FNR S12a2 Task 1.
 - **Held MOD_TOTAL_STAT_PERCENTAGE 137 of stamina or all stats** — not modelled (refused) — held.ts, spells/stamina.ts —
@@ -912,7 +986,7 @@ to the logs.
 
 - **Replenishment** — not modelled (no provider; its sources are procs) — providers, raidBuffs.ts — spec S5 "Missing";
   plan S5a3 self-review.
-- **Hysteria, Tricks of the Trade, Mana Tide as playbook steps** — not modelled — spec S5 §S5b.
+- **Hysteria, Mana Tide as playbook steps** (Tricks of the Trade is the rogue's rotation entry on the main tank, 17 Dec 2026) — not modelled — spec S5 §S5b.
 - **The 3 % damage, 5 % melee crit and bleed debuffs; the shouts** — not modelled for the default raid (no provider) —
   spec S5 "Missing".
 - **The small blessing's 10 minutes held while its paladin lives (no rebuff)** — simplified [I] — raidBuffs.ts — NR S5a3.
@@ -974,7 +1048,13 @@ to the logs.
       only); Saurfang's 25-player Boiling Blood on 3, five beasts, ten Blood Nova targets; Deathwhisper's 25-player waves of
       seven, two or three Shades, 20 yd Vengeful Blast in 25H;
     - Saurfang's Mark and Rune leech not through armour (spell_custom_attr; update 2026_07_25_06);
-    - Marrowgar's Bone Storm first tick at apply (11 ticks in 20 s).
+    - Marrowgar's Bone Storm first tick at apply (11 ticks in 20 s);
+    - Saurfang (17 Dec 2026): no Blood Power from a Blood Beast's wholly blocked swing and no Rune leech from his (the default
+      proc hit mask NORMAL | CRITICAL | ABSORB, SpellMgr.cpp l.941–950; a full block has none, U l.115–180: creature.ts
+      procsOnDoneHit, combat.ts strikeHit); the leech heals him what the victim lost (after its taken modifiers and absorbs,
+      capped at its health) times 10, in heroic 20 (Spell.cpp l.2925–2945; Spell.dbc 72448/72449 EffectMultipleValue 20), not
+      10 × the roll; heroic Scent of Blood (l.525–531, l.1924–1928): 10 s after each summon every living, uncontrolled beast
+      gains 72771 for 10 s, +300 % physical damage done (tests/engine-saurfang-rising-gods.test.ts).
   - **Rising Gods only (World.profile "rising-gods", each script's RISING_GODS):**
     - Marrowgar: the first spikes at a fixed 15 s; storms 20 s in normal and 30 s in heroic; DamageModifier 127.2 in 10N and
       203.6 in 25N (10H and 25H keep AzerothCore's 177.82 and 352, which lie inside the tanks' medians); Coldflame 13000 in
@@ -983,7 +1063,11 @@ to the logs.
       25H) her 106.2, 144.4, 102.9, 181.1; a Fanatic 41.5, AzerothCore's 56.3, 46.5, 64.0; an Adherent AzerothCore's 10.1,
       54.4, AzerothCore's 24.8, 62.4; a Deformed Fanatic the Fanatic's (with Dark Transformation's ×2 as an aura).
     - Saurfang: fixed timers (Boiling Blood 15 s then 16 s, Nova 20 s, Rune 21 s, beasts first at 40 s); DamageModifier
-      150.5, 212.7, 223.5, 320.9 (10N, 25N, 10H, 25H); heroic Blood Power gains (#39091).
+      150.5, 212.7, 223.5, 320.9 (10N, 25N, 10H, 25H); heroic Blood Power gains (#39091); the Blood Beasts' DamageModifier
+      40.7, 47.7, 102.5 (10N, 25N, 25H; AzerothCore 18.4 everywhere; 17 Dec 2026, tools/uwu-calibrate.ts beastEstimates:
+      the rule below; a beast swing while any beast holds an attack-power debuff is left out, as the log does not name the
+      beast, and a heroic one in a Scent of Blood window; the debuffs are Fixture.beastAuras, backfilled from data/uwu-cache by
+      `node tools/uwu-fetch.ts beast-auras`, and the calibration fixtures gained Scent of Blood's rows).
   - **How the modifiers are measured (13 Dec 2026, tools/uwu-calibrate.ts, 180 fights of 36 evenings):** each creature's own
     swings (uwu-logs asked by its guid) before mitigation, over its tank's share of a physical hit from Saurfang's Blood Nova
     that evening, over the weapon's mean at the attack power its debuffs leave (Vindication −574), divided by its own
@@ -996,14 +1080,32 @@ to the logs.
     AzerothCore's, by the rule: Marrowgar 10H (seen 214, 3 tanks, 17 swings) and 25H (351, inside); the Fanatic 25N (57.3,
     inside); the Adherent 10N (4 swings) and 10H (inside). The Deformed Fanatic takes the Fanatic's from 6 swings in three
     modes (each within 25 % of the Fanatic's, none near AzerothCore's 3 ×); 10N has none. The Empowered and Reanimated kinds
-    and the Blood Beasts are not calibrated. One death knight tank (Deathwhisper 25N, evening c0e6c10ba0) shows two
+    are not calibrated. The Blood Beasts' tank shares come from his level-83 Nova; armour takes slightly more of a level-82
+    beast's swing, so their values read about 2 % low (not corrected, as for the level-82 cultists). One death knight tank (Deathwhisper 25N, evening c0e6c10ba0) shows two
     clusters of hits, about 7k and 14k, in one fight, unexplained (left out by the rule). Marrowgar's Bone Storm damage
     (falls off with distance; positions are not in the logs). Fights whose kill the site cannot answer by guid add nothing.
-  - **Saurfang's Blood Beasts hit too softly** — not fixed: the engine's swings about 1360, Rising Gods' median 4495 (10N;
-    25N 2956); their DamageModifier 18.4 does not explain it.
-  - **Saurfang's Rune leech: about one per Rune in the engine, two on Rising Gods** — not checked.
-  - **Saurfang 10H in the engine: the first Marks at 56–85 s (Rising Gods 85–118 s), the raid wipes at 82–94 %** — the
-    taunt swap and Blood Power gains are not yet matched.
+  - **Saurfang's Blood Beasts in 10H keep AzerothCore's 18.4** — not checked: of the 6 landed swings on a calibrated tank in
+    16 kills, each lies in a Scent of Blood window or while a beast held Vindication (the rule leaves them out; raw values
+    3922–5229 and, under Scent, 4010 and 15717). More 10H kills, or the beasts asked for by guid (uwu-fetch's creature query:
+    network), would settle it.
+  - **Saurfang's Rune leech per Rune** — checked (17 Dec 2026), not a gap: AzerothCore leeches once for each of his swings
+    that lands on the runed tank (72408 procFlags 0x4, chance 100; 72409 TargetAuraSpell 72410), as the engine; Rising
+    Gods' kills show 0–14 leeches per Rune, median 1 in 10-player and 0 in 25-player (the count is the taunt's timing, the
+    owner's playbook: "taunt at 1"); the engine's seeds 0–13.
+  - **Saurfang 10H in the engine: the raid wipes** — not fixed. The early Marks' cause is fixed (17 Dec 2026): the beasts'
+    wholly blocked swings gave Blood Power (6 each in Rising Gods' heroic; 6 of 7 beast hits before seed 1's Mark at 57 s were
+    full blocks). Now his Blood Power at 30/45/60/75 s (seeds 1–8: 14, 26–56, 39–81, 50–92) lies in Rising Gods' range (16
+    kills: 7–32, 26–46, 41–77, 46–88), the first Marks at 75–98 s where the raid lives (Rising Gods 82.5–142.3 s). The wipe
+    starts with the tanks dying to his melee (seeds 1–5: the first tank at 52–137 s): his landed swings on the tanks in the
+    first 60 s median 15.3–16.8k (Rising Gods 14.4k), 7.3–10.4k a second (Rising Gods 4.9–9.4k); healing and the tanks'
+    cooldowns not yet compared with the logs.
+  - **Saurfang 10N rising-gods with the calibrated beasts: the raid wipes in seeds 1–3 between 125 and 237 s** — not checked:
+    the first deaths are a tank under his melee while it also holds a beast (seed 3, 125 s) or a marked player after the second
+    Mark (seed 1, 207 s); the engine's raid is slower than Rising Gods' (the boss at 7–31 % at 187–237 s; Rising Gods' 10N kills
+    115–232 s). Bot healing and damage, not the beasts' figures (Rising Gods 10N non-tanks take a median 5032 a hit; the engine's
+    4900–7000).
+  - **Saurfang's Scent of Blood slow (72769: −80 % speed for 10 s on every enemy within 100 yd)** — not modelled (no module
+    slows a player) — bosses/saurfang/script.ts scentOfBlood.
   - **Deathwhisper 10N kills: 8 of 10 seeds within 600 s from the pull (azerothcore profile, the owner's playbook)** —
     seeds 1 and 7 wipe when the third wave comes while the tanks still hold the second's adds: the new cultists first go to
     the healers (healing threat), and Deformed Fanatics and Shadow Cleave reach the raid. The engine's raid reaches phase 2
