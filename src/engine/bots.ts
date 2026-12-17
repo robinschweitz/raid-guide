@@ -16,7 +16,7 @@ import { CHARMED_STRIKE, MODELS, inReach } from "./models.ts";
 import { angleTo, dist, dist3, offset, type Vec } from "./geometry.ts";
 import { movePoint, stopMoving } from "./movement.ts";
 import { planMove, waitsForChannel } from "./channelGuard.ts";
-import { interruptCastEffect, interruptModuleCast, isSilenced, silencedFor, startCast } from "./creature.ts";
+import { interruptCastEffect, interruptModuleCast, isSilenced, moduleCastRefusal, startCast } from "./creature.ts";
 import { CROWD_CONTROL_CASTS } from "./bosses/casts.ts";
 import { AURA_EFFECTS, EFFECT, moduleCastOf, PREVENTION, recordOf, spellInfo } from "./spells/data.ts";
 import { isImmuneToEffect, isImmuneToSpell } from "./spells/immunity.ts";
@@ -149,7 +149,7 @@ export const CROWD_CONTROL: Record<string, { spell: number; range: number; cast:
   rogue: { spell: 2094, range: 10, cast: 0, duration: 10000, cooldown: 180000 },     // Blind
 };
 const CONTROL_SPELLS = new Set(Object.values(CROWD_CONTROL).map((c) => c.spell));
-// creature.ts silenceApplied and silencedFor read their PreventionType from the module casts' export (bosses/casts.ts CROWD_CONTROL_CASTS).
+// creature.ts silenceApplied and moduleCastRefusal read their PreventionType from the module casts' export (bosses/casts.ts CROWD_CONTROL_CASTS).
 for (const spell of CONTROL_SPELLS) if (!CROWD_CONTROL_CASTS.includes(spell)) throw new Error(`crowd control ${spell}: not in bosses/casts.ts CROWD_CONTROL_CASTS`);
 // mods.ts isControlled sees these auras (they have no record) only through MODELLED_CONTROL: one missing there is an error.
 for (const spell of CONTROL_SPELLS) if (MODELLED_CONTROL[spell] === undefined) throw new Error(`crowd control ${spell}: whether it makes UNIT_STATE_CONTROLLED is not in mods.ts MODELLED_CONTROL`);
@@ -228,9 +228,10 @@ function crowdControl(world: World, run: RunState, module: BossModule): void {
         if (b.kind !== "player" || !b.alive || b.ai.controlled || b === unit || charmed(module, b) || !rule.slots.includes(run.slotOf[b.id] ?? "")) return false;
         const cc = CROWD_CONTROL[b.cls ?? ""];
         if (!cc || world.time < ((b.ai.ccReady as number | undefined) ?? 0) || world.time < ((b.ai.busyUntil as number | undefined) ?? 0)) return false;
-        // A silenced bot cannot cast a crowd control of PreventionType SILENCE (CheckCasterAuras S l.7222–7223; creature.ts silencedFor);
-        // mod-playerbots' CanCastSpell asks CheckCast (PB Bot/PlayerbotAI.cpp l.3534), so the rule takes the next bot.
-        if (silencedFor(b, cc.spell)) return false;
+        // A silenced bot cannot cast a crowd control of PreventionType SILENCE (CheckCasterAuras S l.7222–7223), nor a stunned, confused or
+        // fleeing one any (l.7185–7216; creature.ts moduleCastRefusal, which startCast asks too); mod-playerbots' CanCastSpell asks CheckCast
+        // (PB Bot/PlayerbotAI.cpp l.3534), so the rule takes the next bot.
+        if (moduleCastRefusal(world, b, cc.spell)) return false;
         return dist3(b.pos, b.z, unit.pos, unit.z) <= cc.range + b.combatReach + unit.combatReach;
       });
       if (!bot) continue;

@@ -23,6 +23,7 @@ import { jumpTo, startConfused, startFleeing, stopMoving } from "../movement.ts"
 import { range, unitRng, type Rng } from "../rng.ts";
 import { addDamageThreat, addThreat, applyDamage, attacked, removeAuraEntry, victim, type DamageExtra } from "../combat.ts";
 import { isAttackable, unitDef } from "../units.ts";
+import { isControlledCreature } from "./creatureControl.ts";
 import { AURA_STATE_FAERIE_FIRE, FORM_STEALTH, MOD_SHAPESHIFT, removeStealth, sanctuary } from "./stealth.ts";
 import { casterFrontPoint, checkTrap, DEST_CASTER_FRONT, setTrapTargetCheck, trapStateAt, updateTrap } from "./traps.ts";
 import { ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, hitLinksOf, DIFFICULTY, DMG_CLASS, EFFECT, firstRankOf, hasAttr, isAbsentSpell, POWER, PREVENTION, recordHasAttr, recordOf, scriptNamesOf, spellInfo, trapObjectOf, WEAPON_EFFECTS, type EffectData, type SpellInfo } from "./data.ts";
@@ -228,10 +229,11 @@ const ONLY_IN_SPELLBOOK_UNTIL_LEARNED = { ex: 7, bit: 0x00010000 };
  * MOD_DECREASE_SPEED 33 (Avenger's Shield's daze, S6a Task 7): movement.ts pace on a creature (the strongest slow, U l.11092–11095); on a
  * player (Cone of Cold 42931, charmed runners Task 11), the same pace moves him, and castable.ts leewayRadius reads it.
  * MOD_STUN 12 (Holy Wrath's, S6a Task 7): the bosses are immune to MECHANIC_STUN (their creature_immunities: the effect leaves the target's
- * mask, AddUnitTarget S l.2414–2416); a stun that lands on any unit is not built (auras.ts applyAura: a stunned unit's AI and swings).
+ * mask, AddUnitTarget S l.2414–2416); a stun lands on a player (stunOrRootHeld), the inert dummy, Saurfang's Blood Beasts and Deathwhisper's
+ * cultists (spells/creatureControl.ts); on another creature it is not built (auras.ts applyAura: a stunned unit's AI and swings).
  * MOD_SILENCE 27 (Shield of the Templar's 63529, S6a Task 11; Silencing Shot's 34490, S8a2 Task 12): the bosses are immune to
  * MECHANIC_SILENCE; a silence that lands on a module unit interrupts its cast of PreventionType SILENCE and refuses the next while held
- * (HandleAuraModSilence SAE l.3167–3194, CheckCasterAuras S l.7222–7223: creature.ts silenceApplied, silencedFor); on a player or a pet it
+ * (HandleAuraModSilence SAE l.3167–3194, CheckCasterAuras S l.7222–7223: creature.ts silenceApplied, moduleCastRefusal); on a player or a pet it
  * is not built.
  * SCHOOL_ABSORB 69 held (S6a Task 10, Sacred Shield's 58597): absorb.ts absorbDamage, with its amount counted down. SPLIT_DAMAGE_PCT 81 (Divine
  * Sacrifice's party application): absorb.ts absorbDamage's split part, on a runner victim and on a model victim's damage after its taken step
@@ -253,7 +255,7 @@ const ONLY_IN_SPELLBOOK_UNTIL_LEARNED = { ex: 7, bit: 0x00010000 };
  */
 export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring Plague: leechTick */, 227 /* PERIODIC_TRIGGER_SPELL_WITH_VALUE, Mind Flay: tick */, 28 /* REFLECT_SPELLS: held, its roll an error (rollHit, taken.ts) */, 74 /* REFLECT_SPELLS_SCHOOL: the same; a 0 % one rolls nothing (taken.ts; the mage's wards) */, AURA.MOD_POWER_REGEN_PERCENT /* of energy only (checkEffects) */,
   AURA.MOD_EXPERTISE /* held: character/held.ts folds it into the sheet (Seal of Vengeance 31801) */,
-  AURA.MOD_CONFUSE /* 5: on the inert dummy and a player (auras.ts applyAura; confuseHeld, movement.ts confused move); mods.ts isControlled reads it (Blind 2094, Polymorph 12826, 17 Dec 2026) */,
+  AURA.MOD_CONFUSE /* 5: on the inert dummy, a player (auras.ts applyAura; confuseHeld, movement.ts confused move) and Deathwhisper's cultists (spells/creatureControl.ts); mods.ts isControlled reads it (Blind 2094, Polymorph 12826, 17 Dec 2026) */,
   308 /* MOD_CRIT_CHANCE_FOR_CASTER on the victim: rolls.ts and melee.ts read it, by caster only (U l.3671–3674, l.9185–9189; Freezing Trap Effect 14309) */,
   16 /* MOD_STEALTH: held, read by stealth.ts (CheckCast's ONLY_STEALTHED, the hit's and the proc's removal), its apply stealthApplied (Stealth 1784, Vanish 26888) */,
   AURA.MELEE_SLOW /* 193: swing.ts attackSpeedOf and damage.ts castSpeedOf (Judgements of the Pure 54153) */,
@@ -317,10 +319,11 @@ export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring
   // the trained bosses are immune, a landing one is auras.ts's error [Q 8].
   64, AURA.MOD_HIT_CHANCE, 67,
   // MOD_FEAR 7 on a player (charmed runners Task 8: Psychic Scream 10890 from a charmed priest): HandleModFear (SAE) → SetControlled(FLEEING):
-  // fearHeld below; on a creature not built (auras.ts applyAura).
+  // fearHeld below; on a creature whose AI asks its control state (Deathwhisper's cultists) spells/creatureControl.ts; on another creature not
+  // built (auras.ts applyAura).
   AURA.MOD_FEAR,
   // MOD_ROOT 26 on a player (charmed runners Task 11: Entangling Roots 53308 from a charmed druid): HandleAuraModRoot (SAE) → SetControlled(ROOT):
-  // stunOrRootHeld below; on a creature not built.
+  // stunOrRootHeld below; on Saurfang's Blood Beasts the same; on Deathwhisper's cultists spells/creatureControl.ts; on another creature not built.
   AURA.MOD_ROOT,
   // SCHOOL_IMMUNITY 39 on a player (charmed runners Task 11: Ice Block 45438, Cyclone 33786): HandleAuraModSchoolImmunity (SAE l.4012–4065),
   // auras.ts schoolImmunityApplied; read by immunity.ts at every hit, tick and swing; on a creature not built (immunity.ts templateOf).
@@ -2025,6 +2028,8 @@ function triggeredByAura(spell: SpellInfo, ctx: CastContext): boolean {
 function fearHeld(world: World, unit: Unit, aura: Aura, applied: boolean, at: number): void {
   const isFear = (a: Aura) => (recordOf(a.spell)?.effects ?? []).some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_FEAR);
   if (!isFear(aura)) return;
+  // A creature whose AI asks its control state: spells/creatureControl.ts (SetFeared, FleeingMovementGenerator<Creature>).
+  if (isControlledCreature(world, unit)) return;
   if (unit.kind !== "player") throw new Error(`${unit.name}: a fear on a ${unit.kind} (SetControlled FLEEING, a creature's fleeing move) is not built`);
   if (applied) {
     if (unit.move.kind === "flee") return;
@@ -2052,6 +2057,8 @@ function confuseHeld(world: World, unit: Unit, aura: Aura, applied: boolean, at:
   const isConfuse = (a: Aura) => holdsType(a, AURA.MOD_CONFUSE);
   if (!isConfuse(aura)) return;
   if (unit.kind !== "player" && unit.kind !== "pet" && unitDef(world, unit)?.inert) return;
+  // A creature whose AI asks its control state: spells/creatureControl.ts (SetConfused, ConfusedMovementGenerator<Creature>).
+  if (isControlledCreature(world, unit)) return;
   if (unit.kind !== "player") throw new Error(`${unit.name}: a confuse on a ${unit.kind} (SetControlled CONFUSED, a creature's confused move) is not built`);
   const others = unit.auras.filter((a) => a !== aura);
   if (applied) {
@@ -2084,6 +2091,8 @@ function stunOrRootHeld(world: World, unit: Unit, aura: Aura, applied: boolean, 
   if (!applied || (!stun && !root)) return;
   // An inert module creature (UnitDef.inert, the dummy) has nothing to stop: its control state is read by the rolls only (mods.ts isControlled).
   if (unit.kind !== "player" && unit.kind !== "pet" && unitDef(world, unit)?.inert) return;
+  // A creature whose AI asks its control state: spells/creatureControl.ts (SetStunned, SetRooted, CastStop of its cast).
+  if (isControlledCreature(world, unit)) return;
   // Saurfang's Blood Beasts (auras.ts applyAura, 17 Dec 2026): rooted and stopped as a player; they cast nothing (a module cast under it,
   // CastStop of a creature's spell, is not built).
   if (unit.kind === "beast" && unit.cast) throw new Error(`${unit.name}: a ${stun ? "stun" : "root"} stopping a creature's cast (CastStop, U l.14119) is not built`);

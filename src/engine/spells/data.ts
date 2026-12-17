@@ -368,7 +368,10 @@ export interface ModuleCast { name: string; school: number; preventionType: numb
   /** Spell.dbc's Dispel (field 2): DISPEL_CURSE 2 for Curse of Torpor 71237. */
   dispel: number;
   /** Attributes (field 4) and the effects' Effect, aura and implicit targets: SpellInfo::IsPositive's reads (procs.ts isPositiveSpell). */
-  attributes: number; effects: { effect: number; aura: number; target: number; targetB: number }[] }
+  attributes: number;
+  /** AttributesEx to AttributesEx7 (fields 5–11): Spell::CheckCasterAuras' reads (creature.ts moduleCastRefusal). */
+  attributesEx: number[];
+  effects: { effect: number; aura: number; target: number; targetB: number }[] }
 /** A boss module's damage or melee spell (bosses/casts.ts MODULE_DAMAGE) as a SpellInfo; one not listed there is an error. */
 export function moduleSpellInfo(id: number): SpellInfo {
   const record = D.moduleSpells[id];

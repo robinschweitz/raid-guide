@@ -13,12 +13,15 @@ export const MODULE_CASTS: readonly number[] = [
 ];
 
 /**
- * The modules' instant casts that check the school lock before they go off [Fable, 24 Nov 2026]: a creature's non-triggered cast
- * of a locked school fails (Spell::CheckCast S l.5913). Deathwhisper's Frostbolt Volley 72905 (boss_lady_deathwhisper.cpp
- * l.429–431: CastSpell(nullptr, 72905, false)). The other instant casts stay an open point until S2c. The export gives them the
- * same fields as MODULE_CASTS.
+ * The modules' instant casts that go through Spell::CheckCast before they go off [Fable, 24 Nov 2026]: a creature's non-triggered cast
+ * of a locked school fails (S l.5913), and CheckCasterAuras (S l.6269–6273, l.7138–7226) fails it while the caster is stunned, confused or
+ * fleeing (unless its SPELL_ATTR5_ALLOW_WHILE_* allows it), silenced (PreventionType SILENCE) or pacified (PreventionType PACIFY):
+ * creature.ts moduleCastRefusal. Deathwhisper's Frostbolt Volley 72905 (boss_lady_deathwhisper.cpp l.429–431: CastSpell(nullptr, 72905,
+ * false)); her cultists' instants (the crowd control on the cultists, 17 Dec 2026), each CastSpell(…, false) in their UpdateAI: Necrotic
+ * Strike 70659 (l.736), Shadow Cleave 70670 (l.740), Vampiric Might 70674 (l.744), Frost Fever 67767 (l.849), Shroud of the Occult 70768
+ * (l.865). The other modules' instant casts stay an open point (docs/GAPS.md). The export gives them the same fields as MODULE_CASTS.
  */
-export const MODULE_INSTANTS: readonly number[] = [72905];
+export const MODULE_INSTANTS: readonly number[] = [72905, 70659, 70670, 70674, 67767, 70768];
 
 /**
  * Every spell a boss module deals damage with (dealDamage, strike), for tools/character-data.ts: the export gives each its

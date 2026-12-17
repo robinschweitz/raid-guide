@@ -7,8 +7,8 @@ import { emit } from "./world.ts";
 import { meleeRange, victim } from "./combat.ts";
 import { dist } from "./geometry.ts";
 import { chase } from "./movement.ts";
-import { moduleCastOf, PREVENTION, recordOf, spellInfo } from "./spells/data.ts";
-import { appliedEffects, hasteFactor, heldAmount, isControlled } from "./spells/mods.ts";
+import { AURA_EFFECTS, moduleCastOf, PREVENTION, recordOf, spellInfo } from "./spells/data.ts";
+import { appliedEffects, controlStateOf, hasteFactor, heldAmount, isControlled } from "./spells/mods.ts";
 import { handlerApplied } from "./spells/stacking.ts";
 import { auraHooks, castHooks, type StrikeHit } from "./spells/hooks.ts";
 import { casterState } from "./spells/state.ts";
@@ -57,17 +57,89 @@ export function rollWeapon(rng: Rng, weapon: CreatureWeapon): number {
 }
 
 /**
- * A cast with a cast time (SMSG_SPELL_START): the unit casts until `ms` have passed; false when it cannot begin.
- * The creature's CheckCast (S l.5913): a non-triggered cast of a locked school fails (SPELL_FAILED_NOT_READY); a module's
- * cast-time cast is not triggered.
+ * A cast with a cast time (SMSG_SPELL_START): the unit casts until `ms` have passed; false when it cannot begin: CheckCast's refusal of a
+ * module's non-triggered cast (moduleCastRefusal: the school lock, the caster's stun, confuse, fear, silence and pacify). A module's cast-time
+ * cast is not triggered.
  */
 export function startCast(world: World, unit: Unit, spell: number, ms: number, target: number | null): boolean {
-  if (schoolLocked(world, unit, spell)) return false;
-  // Spell::CheckCasterAuras (S l.7222–7223): a silenced unit's spell of PreventionType SILENCE fails (SPELL_FAILED_SILENCED; S8a2 Task 12).
-  if (silencedFor(unit, spell)) return false;
+  if (moduleCastRefusal(world, unit, spell)) return false;
   unit.cast = { spell, until: world.time + ms, target, started: world.time };
   emit(world, { e: "cast", unit: unit.id, spell, target, ms });
   return true;
+}
+
+/** Why CheckCast refuses a module's non-triggered cast (moduleCastRefusal). */
+export type ModuleCastFailure = "SPELL_FAILED_NOT_READY" | "SPELL_FAILED_STUNNED" | "SPELL_FAILED_CONFUSED" | "SPELL_FAILED_FLEEING" | "SPELL_FAILED_SILENCED"
+  | "SPELL_FAILED_PACIFIED";
+
+/**
+ * SPELL_ATTR6_NOT_AN_ATTACK (SD l.594), SPELL_ATTR1_IMMUNITY_PURGES_EFFECT (SD l.422), SPELL_ATTR5_ALLOW_WHILE_STUNNED, _FLEEING, _CONFUSED
+ * (SD l.558, l.572–573), each in its AttributesEx word (attributesEx[n − 1]).
+ */
+const NOT_AN_ATTACK = 0x4, IMMUNITY_PURGES_EFFECT = 0x8000, ALLOW_WHILE_STUNNED = 0x8, ALLOW_WHILE_FLEEING = 0x20000, ALLOW_WHILE_CONFUSED = 0x40000;
+/** MECHANIC_STUN 12, MECHANIC_FREEZE 13, MECHANIC_HORROR 24 (SD l.1325–1338): the stuns a SPELL_ATTR5_ALLOW_WHILE_STUNNED spell is cast under (S l.7191). */
+const USABLE_IN_STUN = (1 << 12) | (1 << 13) | (1 << 24);
+/** SPELL_AURA_MOD_STUN 12, SCHOOL_IMMUNITY 39, DISPEL_IMMUNITY 41, MECHANIC_IMMUNITY 77 (SAD). */
+const MOD_STUN = 12, GRANTS_IMMUNITY: readonly number[] = [39, 41, 77];
+
+/**
+ * The caster's control flags as CheckCasterAuras reads them (S l.7180–7216: UNIT_FLAG_STUNNED, then _CONFUSED, then _FLEEING). A player's from
+ * its held control auras (mods.ts controlStateOf, as castable.ts reads them). A creature's stun flag from its held stun auras (SetStunned
+ * U l.14102–14120 sets it, SetControlled's removal clears it with the last stun aura, l.14036–14040); its confused and fleeing flags are its
+ * movement generators' (ConfusedMovementGenerator DoInitialize CMG l.90, DoFinalize l.160–168; FleeingMovementGenerator DoInitialize FMG l.40,
+ * DoFinalize l.59–62): the engine's controlled moves (spells/creatureControl.ts), so a script's MovementExpired (Dark Martyrdom's,
+ * boss_lady_deathwhisper.cpp l.706) clears them while the aura stays.
+ */
+export function controlFlagOf(unit: Unit): "stun" | "confuse" | "flee" | null {
+  const state = controlStateOf(unit);
+  if (unit.kind === "player" || state === "stun") return state;
+  return unit.move.kind === "confused" ? "confuse" : unit.move.kind === "flee" ? "flee" : null;
+}
+
+/** SpellInfo::GetAllEffectsMechanicMask (SI) of a held aura's record: its Mechanic's bit and each effect's. */
+function mechanicMaskOf(spell: number): number {
+  const r = recordOf(spell);
+  if (!r) throw new Error(`aura ${spell}: a stun without a record (its mechanics, CheckCasterAuras S l.7198–7206) is not built`);
+  return [r.mechanic ?? 0, ...r.effects.map((e) => e.mechanic ?? 0)].reduce((m, b) => (b > 0 ? m | (1 << b) : m), 0);
+}
+
+/**
+ * Spell::CheckCast's refusal of a module's non-triggered cast (a creature's CastSpell(…, false), a bot's crowd control), null when it may go:
+ * - the school lock (S l.5913): SPELL_FAILED_NOT_READY;
+ * - CheckCasterAuras (S l.6269–6273, l.7138–7226): nothing with SPELL_ATTR6_NOT_AN_ATTACK (l.7144–7145); else stunned (controlFlagOf)
+ *   SPELL_FAILED_STUNNED unless the spell has SPELL_ATTR5_ALLOW_WHILE_STUNNED and every held stun aura's mechanic mask is empty or within
+ *   stun, freeze and horror (l.7185–7212); confused SPELL_FAILED_CONFUSED without SPELL_ATTR5_ALLOW_WHILE_CONFUSED (l.7213–7214); fleeing
+ *   SPELL_FAILED_FLEEING without SPELL_ATTR5_ALLOW_WHILE_FLEEING (l.7215–7216); then, with no reason yet, silenced (isSilenced) and
+ *   PreventionType SILENCE SPELL_FAILED_SILENCED, pacified (isPacified) and PreventionType PACIFY SPELL_FAILED_PACIFIED (l.7220–7226).
+ * Not built (an error): the immunity exemption of a refused spell with SPELL_ATTR1_IMMUNITY_PURGES_EFFECT and an immunity aura effect
+ * (l.7153–7168, l.7229–7290; no module cast has one), Glyph of Pain Suppression's case (l.7174–7175: no module's spell).
+ */
+export function moduleCastRefusal(world: World, unit: Unit, spell: number): ModuleCastFailure | null {
+  if (schoolLocked(world, unit, spell)) return "SPELL_FAILED_NOT_READY";
+  const info = moduleCastOf(spell);
+  const ex = (n: number): number => info.attributesEx[n - 1] ?? 0;
+  if (ex(6) & NOT_AN_ATTACK) return null;
+  let failed: ModuleCastFailure | null = null;
+  const flag = controlFlagOf(unit);
+  if (flag === "stun") {
+    const beyond = (): boolean => unit.auras.some((a) => {
+      const record = recordOf(a.spell);
+      if (!record) return false;
+      if (!appliedEffects(unit, a, record).some((e) => e.aura === MOD_STUN)) return false;
+      const mask = mechanicMaskOf(a.spell);
+      // foundNotStun (l.7201): a mechanic mask that holds none of stun, freeze and horror (the mechanics are at most 30: int32 bits).
+      return mask !== 0 && (mask & USABLE_IN_STUN) === 0;
+    });
+    if (!(ex(5) & ALLOW_WHILE_STUNNED) || beyond()) failed = "SPELL_FAILED_STUNNED";
+  } else if (flag === "confuse" && !(ex(5) & ALLOW_WHILE_CONFUSED)) failed = "SPELL_FAILED_CONFUSED";
+  else if (flag === "flee" && !(ex(5) & ALLOW_WHILE_FLEEING)) failed = "SPELL_FAILED_FLEEING";
+  if (!failed) {
+    if (isSilenced(unit) && info.preventionType === PREVENTION.SILENCE) failed = "SPELL_FAILED_SILENCED";
+    else if (isPacified(unit) && info.preventionType === PREVENTION.PACIFY) failed = "SPELL_FAILED_PACIFIED";
+  }
+  if (failed && ex(1) & IMMUNITY_PURGES_EFFECT && info.effects.some((e) => AURA_EFFECTS.has(e.effect) && GRANTS_IMMUNITY.includes(e.aura)))
+    throw new Error(`${unit.name}: spell ${spell} refused (${failed}) despite its own immunity (CheckCasterAuras' exemption, S l.7229–7290) is not built`);
+  return failed;
 }
 
 /**
@@ -135,11 +207,6 @@ export function isPacified(unit: Unit): boolean {
     if (record && record.effects.some((e) => e.aura === MOD_PACIFY || e.aura === MOD_PACIFY_SILENCE) && appliedEffects(unit, aura, record).some((e) => e.aura === MOD_PACIFY || e.aura === MOD_PACIFY_SILENCE)) return true;
   }
   return false;
-}
-
-/** Whether a silence refuses the module's cast of `spell` now (Spell::CheckCasterAuras S l.7222–7223: PreventionType SILENCE while silenced). */
-export function silencedFor(unit: Unit, spell: number): boolean {
-  return isSilenced(unit) && moduleCastOf(spell).preventionType === PREVENTION.SILENCE;
 }
 
 /**
@@ -300,11 +367,15 @@ export function melee(world: World, unit: Unit, target: Unit, interval: number):
   unit.attackBase = interval;
   const time = creatureAttackTime(unit, interval);
   unit.attackTime = time.attackTime;
-  chase(unit, target);
-  // A stunned creature does not swing (AttackerStateUpdate U l.2776–2779: UNIT_STATE_LOST_CONTROL holds UNIT_STATE_CONTROLLED); its
-  // attack timer keeps running (Unit::Update U l.614–619), so a due swing lands as the stun ends (17 Dec 2026, the Blood Beasts).
-  if (isControlled(unit)) return false;
+  // MoveChase goes into MOTION_SLOT_ACTIVE (MotionMaster.cpp l.316–351); a fleeing or confused move holds MOTION_SLOT_CONTROLLED above it
+  // (MoveFleeing l.901–923, MoveConfused l.295–311, Mutate l.984–1012: the lower slot waits), and the chase goes on when it expires
+  // (MovementExpired → the active slot's generator again): no chase while the controlled move holds (spells/creatureControl.ts).
+  if (unit.move.kind !== "flee" && unit.move.kind !== "confused") chase(unit, target);
+  // UnitAI::DoMeleeAttackIfReady (UnitAI.cpp l.41–62): the victim in melee range and the attack ready, AttackerStateUpdate and then
+  // resetAttackTimer whatever it did; AttackerStateUpdate swings nothing while pacified (UNIT_FLAG_PACIFIED, U l.2769–2772) or under
+  // UNIT_STATE_LOST_CONTROL (a stun, confuse or fear, l.2776–2779). The timer runs on meanwhile (Unit::Update U l.614–625), so a swing that came
+  // due under the control is lost, not kept for its end.
   if (world.time < unit.swingAt || dist(unit.pos, target.pos) > meleeRange(unit, target)) return false;
   unit.swingAt = world.time + time.swing;
-  return true;
+  return !isPacified(unit) && !isControlled(unit);
 }
