@@ -29,6 +29,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1, S7c1b) | done (S7c2) |
 | MM Hunter (Ocnan) | done (S8a1, S8a2; full bar 17 Dec 2026: Freezing and Immolation Trap built; Explosive and Frost Trap 17 Dec 2026, cast by the trap object) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); traps in the kit 17 Dec 2026, not in the rotation | partial (bar on the dummy, 12 Dec 2026; S8c2 rest) |
 | Survival Hunter (key hunter:hunter:survival, not in the raid) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
+| Beast Mastery Hunter (key hunter:hunter:beast-mastery, not in the raid) | partial (full kit 17 Dec 2026; Charge of the wolf not built) | missing | rotation (17 Dec 2026, mod-playerbots' order; the guide unread) | bar only (not checked in the browser) |
 | Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026; full bar with Stealth and Vanish 17 Dec 2026; Instant and Deadly Poison IX and the axes 17 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Assassination Rogue (rogue:melee:assassination) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Subtlety Rogue (a second rogue spec, `rogue:melee:subtlety`; not in the default raid) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
@@ -591,8 +592,8 @@ Spirit of Redemption 20711 (spells/spiritOfRedemption.ts, 18 Dec 2026: Unit::Kil
   entry exist (Auto Shot, the shots, the wolf at his side; browser, 12 Dec 2026).
 - **Taming, feeding, happiness, stable, loyalty; pet talents beyond the link (always happy)** — not modelled — spec S8
   "Not in S8" [Fable, Q2].
-- **Beast Mastery; tracking other than Track Undead; Raptor Strike; a quiver** — not modelled — spec S8 "Not in S8". Survival: its own
-  section below (17 Dec 2026).
+- **Tracking other than Track Undead; Raptor Strike; a quiver** — not modelled — spec S8 "Not in S8". Survival and Beast Mastery: their
+  own sections below (17 Dec 2026).
 - **Explosive Trap at his feet** — simplified (no Trap Launcher on 3.3.5a; an `off` entry for a rule) — spec S8 [Q5].
 
 ## Survival Hunter (17 Dec 2026)
@@ -629,6 +630,52 @@ Tests: tests/engine-spec-survival.test.ts. Not checked: a reference run, Rising 
 - **Charm table row** — exported (charm.ts CHARM_PREMADES), not checked against a reference run.
 - **Parity** — missing (no reference captures). **Human in the HUD** — missing: the bar exists (actionBar.ts), the start page has no
   spec choice.
+
+## Beast Mastery Hunter (17 Dec 2026)
+
+Key `hunter:hunter:beast-mastery` (specs.ts SPECS, premade 0 "bm pve", mod-playerbots' PremadeSpecName.3.0), his wolf
+`wolf-beast-mastery` (specs.ts PET_KINDS: the Beast Mastery talent's +4 pet talent points make 20, so mod-playerbots'
+PremadeHunterPetLink.0.20, playerbots.conf.dist l.1947). Gear (src/training/Gear.ts): the Marksmanship premade's, because mod-playerbots'
+best-in-slot table gives Beast Mastery's Phase 4 the same rows as Marksmanship's (playerbots_bis_gear class 3, tabs 0 and 1, l.1908–1921 and
+l.2117–2131; no Beast Mastery main hand, so Hersir's Greatspear stays); enchants and gems as the Marksmanship Hunter's. Hit: melee and
+ranged 9.16 % (a Night Elf, the gear's rating), above the 8 % cap; no shortfall. Rotation: server/rotations/beast-mastery-hunter.json.
+Tests: tests/engine-spec-beast-mastery.test.ts. Not checked: a reference run, Rising Gods, the browser.
+
+- **The guides could not be read** (17 Dec 2026): Wowhead's /wotlk/ Beast Mastery pages (rotation, pet, BiS) answer 404 or serve
+  Cataclysm Classic; Icy Veins answers 403; archive.org is refused by the web tool. The kit, the rotation's order and the gear follow
+  mod-playerbots (BeastMasteryHunterStrategy.cpp, GenericHunterStrategy.cpp, playerbots_bis_gear) instead. To check against Wowhead's
+  guide when it can be read: the order (Multi-Shot's place, Arcane Shot against Steady Shot), the pet family, the gear.
+- **The pet family** — a wolf (Furious Howl; mod-playerbots' Playerbots.HunterWolfPet, "Only set wolf pets for hunters for optimal raid
+  performance", playerbots.conf.dist l.1245–1247). An exotic family (a devilsaur or core hound, the usual Beast Mastery raid pets) is not
+  built: its CreatureFamily data, abilities (Monstrous Bite, Lava Breath) and Ferocity link would be new. A question for the owner or
+  Fable if the guide names an exotic pet.
+- **The wolf's Charge 61685** (the 20-point link's Ferocity talent) — learned but its autocast off (PET_KINDS `autocastOff`, ours; a
+  deviation from mod-playerbots, which autocasts it): SPELL_EFFECT_CHARGE for a pet, its root 53148 with the trigger 57627 at TargetA 0
+  and the +25 % attack power until its next attack are not built.
+- **Built for it (17 Dec 2026)**, each with AzerothCore's file and line in the code (scripts/hunterBeastMastery.ts unless named):
+  Bestial Wrath's check (spell_hun_bestial_wrath HUN l.1305–1338); The Beast Within 34471 cast and removed with Bestial Wrath on the pet
+  (Aura::HandleAuraSpecificMods SA l.1963–1978; casts.ts SPECIFIC_MOD_CASTS); a hunter pet's MOD_SCALE (Bestial Wrath's +50 %: its native
+  scale, Pet::GetNativeObjectScale PET l.2502–2551, in characters.json `pets[].scale`; its reach, Creature::SetObjectScale CR l.3591–3606;
+  scale.ts); Cobra Strikes (spell_hun_cobra_strikes and _triggered HUN l.939–980) with the spell-mod owner's auras proccing on the pet's
+  event (Unit::TriggerAurasProcOnEvent U l.12581–12595; procs.ts modOwnerProcs); Invigoration's talent branch (spell_hun_invigoration HUN
+  l.560–582, hunterPet.ts); Animal Handler's amount (spell_hun_animal_handler HUN l.155–171); Intimidation's proc check
+  (spell_hun_intimidation HUN l.1284–1303; its SCRIPT_EFFECT does nothing, cast.ts SCRIPT_NO_EFFECT); the positivity of the new spells
+  (procs.ts POSITIVITY_CHECKED). Kill Command, Ferocious Inspiration, Kindred Spirits, Spirit Bond, Serpent's Swiftness, Longevity and the
+  pet talents ride the premade and the existing pet code (spell_pet_auras, petSheet.ts).
+- **The Beast Within's talent 34692** holds a passive MOD_DAMAGE_PERCENT_DONE +10 % in Spell.dbc as exported, besides the buff 34471's
+  own +10 % while Bestial Wrath lasts; both apply as AzerothCore reads them. Not checked against a capture.
+- **Intimidation** — in the kit and on the bar (clicked), not in the rotation: the bosses are stun immune and mod-playerbots casts it only
+  when a target attacks the hunter.
+- **Multi-Shot and Volley** — in the kit and on the bar, not in the single-target rotation (mod-playerbots' area strategy casts them at
+  two or more enemies).
+- **No interrupt** — the premade lacks Silencing Shot (bots.ts skips the talent interrupt, specs.ts INTERRUPT `talent`).
+- **Focus Fire** — does not exist in 3.3.5 (a Cataclysm spell).
+- **His damage on the dummy is not checked** — the bot on the training dummy (seed 7, 120 s, 18 Dec 2026): 4.2k damage per second and
+  the wolf 1.2k, against the Marksmanship bot's 6.6k and 0.5k under the same seed; both go to Aspect of the Viper once and stay in it.
+  Not compared with Rising Gods logs or a reference run (tools/uwu-dps.ts has no Beast Mastery entry).
+- **Charm table row** — exported (charm.ts CHARM_PREMADES), the Marksmanship premade's slots; not checked against a reference run.
+- **Parity** — missing (no reference captures). **Human in the HUD** — the bar exists (actionBar.ts) and HUMAN_SPECS holds the key; the
+  start page's spec choice with him is not checked in the browser.
 
 ## Rogue (Teresa)
 

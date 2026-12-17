@@ -353,8 +353,8 @@ export const SCRIPT_CASTS = {
   spell_hun_chimera_shot: [53353, 53358, 53359],
   // Call of the Wild 53434 and Furious Howl (-24604) only filter their targets (HUN l.1341–1362; S8a2 Task 7).
   spell_hun_target_self_and_pet: [],
-  // Invigoration's mana 53398 (HUN l.571–577): not built (Ocnan has no Invigoration talent; its presence throws).
-  spell_hun_invigoration: [],
+  // Invigoration's mana 53398 (HUN l.571–577): the talent's branch, the Beast Mastery Hunter (17 Dec 2026).
+  spell_hun_invigoration: [53398],
   // Kill Command 34026: a check only (HUN l.1523–1544); the aura's DUMMY handler casts 34027 (DUMMY_CASTS).
   spell_hun_kill_command: [],
   // Kill Command's pet aura 58914: stacks off its owner's 34027 and itself, casts nothing (HUN l.1546–1570).
@@ -379,6 +379,15 @@ export const SCRIPT_CASTS = {
   spell_hun_hunting_party: [57669],
   spell_hun_sniper_training: [64418, 64419, 64420],
   spell_hun_wyvern_sting: [49010],
+  // The Beast Mastery Hunter's (17 Dec 2026, scripts/hunterBeastMastery.ts). Bestial Wrath's spell_hun_bestial_wrath (HUN l.1305–1338) only checks.
+  spell_hun_bestial_wrath: [],
+  // Intimidation's spell_hun_intimidation (HUN l.1284–1303) only checks its proc; the stun 24394 is the aura's own trigger.
+  spell_hun_intimidation: [],
+  // Cobra Strikes: the talent casts its buff 53257 at the hunter (HUN l.950–958); the buff's script only drops a stack (HUN l.966–980).
+  spell_hun_cobra_strikes: [53257],
+  spell_hun_cobra_strikes_triggered: [],
+  // Animal Handler's pet aura 68361 only computes its amount (HUN l.155–171).
+  spell_hun_animal_handler: [],
   // Vanish (ROG l.757–790): Stealth 1784 when not held (Clean Escape 23582 is not in the premade: an error where held); Vanish Purge's script
   // removes by mechanic (ROG l.727–754); Shiv casts 5940 (ROG l.593–618).
   spell_rog_vanish: [1784],
@@ -440,10 +449,11 @@ export const AURA_CASTS: Readonly<Record<number, readonly number[]>> = { 225: [4
  * Rapture's mana 47755 for the caster and its gains for the holder by power type, 63654 mana, 63653 rage, 63655 energy, 63652 runic power,
  * at its removal by an enemy spell (SAU l.1773–1832; S7a1 Task 6).
  */
+// Bestial Wrath 19574: The Beast Within's 34471 at the pet's owner (SAU l.1963–1978; the Beast Mastery Hunter, 17 Dec 2026).
 // Stealth 1784: Master of Subtlety's 31665 at the apply and 31666 at the removal (SAU l.1935–1946; the Subtlety Rogue), then Overkill's 58427
 // at the apply and its counter 58428 at the removal (SAU l.1947–1959; the Assassination Rogue), 17 Dec 2026 (specificMods.ts).
 export const SPECIFIC_MOD_CASTS: Readonly<Record<number, readonly number[]>> = { 48066: [56160, 47755, 63654, 63653, 63655, 63652], 48300: [63675, 75999],
-  1784: [31665, 31666, 58427, 58428] };
+  1784: [31665, 31666, 58427, 58428], 19574: [34471] };
 
 /**
  * The spells AuraEffect::HandleAuraDummy casts by id at an aura's apply (SAE l.5192–5420; spells/auraDummy.ts), by the applied aura's spell:

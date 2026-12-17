@@ -69,6 +69,13 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   // dps-bis-gear-pve-phase-4): Oathbinder, Charge of the Ranger-General in its lowest version 50425 (271; 50735 is the heroic 284) and
   // Fal'inrush, Defender of Quel'thalas 49981 (271, the Marksmanship premade's).
   "hunter:hunter:survival": { ...set(50115, 50117, 50118, 50116, 50114), ...MAIL, 15: CLOAKS.agility, 16: 50425, 18: 49981 },
+  // The Beast Mastery Hunter (17 Dec 2026): the Marksmanship premade's gear. Wowhead's "Beast Mastery Hunter DPS Phase 4 Best in Slot Gear"
+  // could not be read from here (its /wotlk/ path serves Cataclysm Classic now, read 17 Dec 2026); mod-playerbots' own best-in-slot table, the
+  // module whose premade talents he has, gives Beast Mastery (playerbots_bis_gear class 3, tab 0, auto_gear_score_limit 264 "Phase 4",
+  // data/sql/playerbots/updates/2026_04_28_00_playerbots_bis_gear.sql l.1908–1921) the same rows as Marksmanship (tab 1, l.2117–2131): the
+  // Sanctified Ahn'Kahar set, Fal'inrush, Vereesa's Dexterity, Sindragosa's Cruel Claw, Ashen Band of Endless Vengeance, Deathbringer's
+  // Will; it names no Beast Mastery main hand (Marksmanship's is Oathbinder), so Hersir's Greatspear stays. Each in its lowest version as above.
+  "hunter:hunter:beast-mastery": { ...set(50115, 50117, 50118, 50116, 50114), ...MAIL, 15: CLOAKS.agility, 16: 51022, 18: 49981 },
   // Shadowblade's Battlegear (890); Havoc's Call, Blade of Lordaeron Kings in the main hand (a 2.6 s axe) and Scourgeborne Waraxe in the
   // off hand (a 1.5 s axe) (17 Dec 2026): the Combat rogue's ICC weapons of mod-playerbots' own best-in-slot table, the module whose
   // premade talents she has (playerbots_bis_gear class 4, tab 1 Combat, slots 15 and 16, auto_gear_score_limit 290 "Phase 5": 50737 and
@@ -196,6 +203,8 @@ export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>>
   // Cruel Claw 50421 (264); Frostbrood Sapphire Ring 50186 (264), Signet of Twilight 53133 (271; 54576 is the heroic 284); Deathbringer's
   // Will 50362 (264), Sharpened Twilight Scale 54569 (271; 54590 the heroic 284): the list's "Best" rows of neck, rings and trinkets.
   "hunter:hunter:survival": { 2: 50421, 11: 50186, 12: 53133, 13: 50362, 14: 54569 },
+  // The Beast Mastery Hunter: the Marksmanship premade's (mod-playerbots' Phase 4 rows for both are the same, the visible table's note).
+  "hunter:hunter:beast-mastery": { 2: 50421, 11: 50186, 12: 50376, 13: 50362, 14: 50342 },
   // Sindragosa's Cruel Claw; Ashen Band of Vengeance, Band of the Bone Colossus; Deathbringer's Will, Whispering Fanged Skull; Fal'inrush.
   "rogue:melee": { 2: 50421, 11: 50376, 12: 49949, 13: 50362, 14: 50342, 18: 49981 },
   // The Subtlety Rogue (17 Dec 2026): Wowhead's Subtlety Phase 4 list (GEAR above), each table's "Best" rows in their lowest versions: neck
@@ -252,7 +261,7 @@ export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>>
  * Never consumed; no quiver [Fable, 6 Dec 2026, S8 Q14]. The sheet reads its DPS (Player::_ApplyAmmoBonuses P l.7860–7882).
  */
 // The Survival Hunter's: the same arrows (its guide's list names Iceblade Arrow in the ammo slot).
-export const AMMO: Readonly<Record<string, number>> = { "hunter:hunter": 52021, "hunter:hunter:survival": 52021 };
+export const AMMO: Readonly<Record<string, number>> = { "hunter:hunter": 52021, "hunter:hunter:survival": 52021, "hunter:hunter:beast-mastery": 52021 };
 
 /** Every item of the sheets: the visible ones and the jewellery. */
 export const allSheetEntries = (): number[] => [...new Set([...allGearEntries(), ...Object.values(JEWELRY).flatMap((slots) => Object.values(slots))])];

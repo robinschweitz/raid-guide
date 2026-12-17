@@ -19,3 +19,4 @@ import "./rogueSubtlety.ts";
 import "./priest.ts";
 import "./hunter.ts";
 import "./hunterPet.ts";
+import "./hunterBeastMastery.ts";

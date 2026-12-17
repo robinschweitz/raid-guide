@@ -60,7 +60,10 @@ export const CHARM_PREMADES: readonly string[] = ["deathknight:tank", "mage:rang
   "priest:healer:holy",
 
   // 17 Dec 2026, the further specs (specs.ts specKey): each long key's premade.
-  "rogue:melee:subtlety"];
+  "rogue:melee:subtlety",
+
+  // 17 Dec 2026: the Beast Mastery Hunter.
+  "hunter:hunter:beast-mastery"];
 
 // SharedDefines.h.
 const SPELL_ATTR0_USES_RANGED_SLOT = 0x2, SPELL_ATTR0_PASSIVE = 0x40;

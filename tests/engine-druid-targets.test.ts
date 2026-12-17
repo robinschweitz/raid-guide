@@ -130,7 +130,10 @@ test("the ally targets leave the positivity of every spell checked before S3a as
     52916,
     // The Destruction Warlock (17 Dec 2026; procs.ts's notes, tests/engine-spec-destruction.test.ts): Empowered Imp 47283 (at the master 27),
     // Fel Synergy's heal 54181 and Improved Soul Leech's pet mana 54607, 59118 (at the pet 5).
-    47283, 54181, 54607, 59118]);
+    47283, 54181, 54607, 59118,
+    // The Beast Mastery Hunter (17 Dec 2026, procs.ts's notes, tests/engine-spec-beast-mastery.test.ts): Bestial Wrath 19574 and Intimidation
+    // 19577 at the pet (5), Intimidation's stun 24394 (6).
+    19574, 19577, 24394]);
   for (const id of POSITIVITY_CHECKED) {
     if (s3a.has(id)) continue;
     const r = recordOf(id)!;

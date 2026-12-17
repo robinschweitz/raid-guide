@@ -62,6 +62,16 @@ export interface SpecDef {
 export interface PetKind { family: number; levelStats: number; talentLink?: string; autocastOff: readonly number[]; summon?: true }
 export const PET_KINDS: Readonly<Record<string, PetKind>> = {
   wolf: { family: 1, levelStats: 1, talentLink: "PremadeHunterPetLink.0.16", autocastOff: [1742, 61676] },
+  // The Beast Mastery Hunter's wolf (17 Dec 2026): his Beast Mastery talent 53270 (effect 1 SPELL_AURA_MOD_PET_TALENT_POINTS +4) makes the
+  // level-80 pet's points 20 (Pet::GetMaxTalentPointsForLevel PET l.2263–2273: (80 − 16) / 4 + the owner's aura), so
+  // PlayerbotFactory::InitPetTalents (PB l.1436–1460: the link for the pet's points) applies the Ferocity link for 20 points,
+  // PremadeHunterPetLink.0.20 (playerbots.conf.dist l.1947). The family: a wolf, as mod-playerbots' option for raid hunters names it ("Only
+  // set wolf pets for hunters for optimal raid performance", Playerbots.HunterWolfPet, playerbots.conf.dist l.1245–1247;
+  // PlayerbotFactory::InitPet l.1527–1532), and for Furious Howl; Wowhead's Beast Mastery pet guide could not be read from here (17 Dec
+  // 2026), so no exotic family (docs/GAPS.md). The 20-point link's Charge 61685 is off too [ours, a deviation from PB, which autocasts it,
+  // PlayerbotFactory::InitPet l.1613–1627]: its chain (SPELL_EFFECT_CHARGE for a pet, the root 53148 and its trigger 57627 at TargetA 0, the
+  // +25 % attack power until the next attack) is not built (docs/GAPS.md).
+  "wolf-beast-mastery": { family: 1, levelStats: 1, talentLink: "PremadeHunterPetLink.0.20", autocastOff: [1742, 61676, 61685] },
   // The warlock's Felhunter (creature 417, CREATURE_FAMILY_FELHUNTER 15) [Fable, 10 Dec 2026]: Shadow Bite autocast; Fel Intelligence stays the
   // hand provider (providers.ts), so its 57567 is off; Devour Magic (its heal 19658, SE l.2824–2831) is not built, off; Spell Lock is the
   // warlock's clicked button (training/actionBar.ts), off.
@@ -103,6 +113,9 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   // https://www.wowhead.com/wotlk/guide/classes/hunter/survival/dps-rotation-cooldowns-abilities-pve) lists "Furious Howl - (Wolf pet only)"
   // among its cooldowns.
   "hunter:hunter:survival": { spec: "survival", premade: 2, self: [61847, 19884], held: [61847, 19884], pet: "wolf" },
+  // The Beast Mastery Hunter (17 Dec 2026): mod-playerbots' "bm pve" (PremadeSpecName.3.0, playerbots.conf.dist l.1916–1920), the
+  // Marksmanship premade's self buffs (Aspect of the Dragonhawk and Track Undead, held), his 20-point wolf (PET_KINDS).
+  "hunter:hunter:beast-mastery": { spec: "beast-mastery", premade: 0, self: [61847, 19884], held: [61847, 19884], pet: "wolf-beast-mastery" },
   // Instant Poison IX on the main hand, Deadly Poison IX on the off hand before the pull (17 Dec 2026): Warcraft Tavern's "PvE Combat Rogue
   // Gems, Enchants & Consumables - WotLK Classic" (Nevermore, read 17 Dec 2026, https://www.warcrafttavern.com/wotlk/guides/pve-combat-rogue-
   // gems-enchants-consumables/): "You should be using Instant Poison IX on your main hand, and Deadly Poison IX on your off-hand weapon".
@@ -692,6 +705,16 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Thrill of the Hunt, Expose Weakness, Master Tactician and Hunter vs. Wild are the premade's talents (scripts/hunter.ts, petSheet.ts).
   "hunter:hunter:survival": [75, 60053, 63672, 49050, 49052, 49048, 61006, 49001, 53338, 61847, 34074, 3045, 19884, 34026, 34477, 58434,
     781, 5384, 19263, 3034, 3043, 2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809, 49012],
+  // The Beast Mastery Hunter (17 Dec 2026; the list: Wowhead's Beast Mastery Hunter guide,
+  // https://www.wowhead.com/wotlk/guide/classes/hunter/beast-mastery/dps-rotation-cooldowns-abilities-pve (its text did not come through the
+  // web tool, 17 Dec 2026), and mod-playerbots' Ai/Class/Hunter/Strategy/BeastMasteryHunterStrategy.cpp and GenericHunterStrategy.cpp; only
+  // the "bm pve" premade's spells): the Marksmanship kit less its talents (Aimed Shot 49050, Chimera Shot 53209, Readiness 23989, Silencing
+  // Shot 34490), + the premade's talents Bestial Wrath 19574 (spell_hun_bestial_wrath; The Beast Within 34471 through its owner,
+  // scripts/hunterBeastMastery.ts) and Intimidation 19577 (spell_hun_intimidation; useless on a boss, which is stun immune, so clicked only).
+  // The passive talents ride the premade: Ferocious Inspiration, Kindred Spirits, Serpent's Swiftness, Invigoration (hunterPet.ts), Cobra
+  // Strikes (hunterBeastMastery.ts), Longevity, Beast Mastery (the wolf's 20 points, PET_KINDS). No Focus Fire in 3.3.5 (a Cataclysm spell).
+  "hunter:hunter:beast-mastery": [75, 49052, 49045, 49048, 61006, 49001, 53338, 61847, 34074, 3045, 34026, 19574, 19577, 19884, 34477, 58434,
+    781, 5384, 19263, 3034, 3043, 2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809],
 };
 
 /**
@@ -703,7 +726,7 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
  */
 export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank", "mage:ranged:arcane", "hunter:hunter:survival", "warrior:melee:arms", "rogue:melee:assassination", "warlock:ranged:destruction",
   "priest:healer:holy",
-  "rogue:melee:subtlety"]);
+  "rogue:melee:subtlety", "hunter:hunter:beast-mastery"]);
 
 /**
  * Spells the reference captures make others cast at a character (stage S2b, tools/parity-dk.ts npc): the level 83 NPC's
@@ -790,6 +813,12 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "hunter:hunter:survival": {
     autoShot: 75, killShot: 61006, explosiveShot: 60053, serpentSting: 49001, blackArrow: 63672, aimedShot: 49050, steadyShot: 49052,
     killCommand: 34026, rapidFire: 3045, huntersMark: 53338, misdirection: 34477, aspectOfTheViper: 34074, aspectOfTheDragonhawk: 61847,
+  },
+  // The Beast Mastery Hunter's bot (17 Dec 2026, server/rotations/beast-mastery-hunter.json, mod-playerbots' Beast Mastery strategy): its casts,
+  // Hunter's Mark 53338 and Serpent Sting 49001 as the debuffs their own casts leave, Aspect of the Viper as its own buff.
+  "hunter:hunter:beast-mastery": {
+    autoShot: 75, killShot: 61006, serpentSting: 49001, arcaneShot: 49045, steadyShot: 49052, killCommand: 34026, bestialWrath: 19574,
+    rapidFire: 3045, huntersMark: 53338, misdirection: 34477, aspectOfTheViper: 34074, aspectOfTheDragonhawk: 61847,
   },
   "warlock:ranged": {
     shadowBolt: 47809, corruption: 47813, curseOfAgony: 47864, unstableAffliction: 47843, lifeTap: 57946, haunt: 59164, drainSoul: 47855,

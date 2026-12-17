@@ -313,7 +313,7 @@ const castIds = new Set<number>([...kitIds, ...Object.values(SCRIPT_CASTS).flat(
 // A SUMMON_PET (PET_KINDS `summon`, the warlock's Felhunter): its entry's pet_levelstats with mana and weapon damage (PET l.1166–1168,
 // l.1213–1219), creature_template's BaseAttackTime (l.1131–1133) and its model's combat reach (creature_model_info of its first model).
 const pets: Record<string, { family: number; levelStats: { health: number; armor: number; stats: number[]; mana?: number }; speedRate: number; attackTime: number; damage: [number, number];
-  spells: number[]; passives: number[]; talents: number[]; autocastOff: number[]; combatReach: number; summon?: true; entry?: number }> = {};
+  spells: number[]; passives: number[]; talents: number[]; autocastOff: number[]; combatReach: number; summon?: true; entry?: number; scale?: number }> = {};
 {
   const files = new ClientFiles(config.clientDirectory);
   const clientTable = async (file: string): Promise<Dbc> => {
@@ -372,9 +372,23 @@ const pets: Record<string, { family: number; levelStats: { health: number; armor
       if (school !== 0) throw new Error(`pet ${kind}: a melee school ${school} (SetMeleeDamageSchool PET l.1124–1127) is not built`);
       pets[kind] = { family: def.family, levelStats: { health: health!, armor: armor!, stats: stat, mana }, speedRate: 1.15, attackTime: baseAttackTime >= 1000 ? baseAttackTime : 2000,
         damage: [minDamage, maxDamage], spells, passives, talents: chosen, autocastOff: [...def.autocastOff], combatReach: reach, summon: true, entry: def.levelStats };
-    } else
+    } else {
+    // A hunter pet's native scale (Pet::GetNativeObjectScale PET l.2502–2551, the Beast Mastery Hunter, 17 Dec 2026): CreatureFamily.dbc's
+    // minScale (field 1), minScaleLevel (2), maxScale (3), maxScaleLevel (4) at the pet's level, maxScale 1 for the exotic families of its
+    // switch (l.2523–2537); its combat reach is DEFAULT_COMBAT_REACH 1.5 times the scale (Creature::SetObjectScale CR l.3591–3606: a pet's).
+    const f = Math.fround;
+    const minScale = families.f32(family, 1), minScaleLevel = families.u32(family, 2), maxScaleLevel = families.u32(family, 4);
+    if (!(minScale > 0)) throw new Error(`pet ${kind}: CreatureFamily ${def.family} has no minScale (the DB scale of PET l.2549–2550 is not built)`);
+    const EXOTIC_MAX_1 = [38, 45, 8, 39, 34, 43, 3, 21, 32, 44, 27]; // CREATURE_FAMILY_CHIMAERA … WIND_SERPENT (SharedDefines.h l.2646–2683)
+    const maxScale = EXOTIC_MAX_1.includes(def.family) ? 1 : families.f32(family, 3);
+    let minLevelScaleMod = LEVEL >= minScaleLevel ? f(LEVEL / minScaleLevel) : 0;
+    const maxScaleMod = f(maxScaleLevel - minScaleLevel);
+    if (minLevelScaleMod > maxScaleMod) minLevelScaleMod = maxScaleMod;
+    const scaleMod = maxScaleLevel !== minScaleLevel ? f(minLevelScaleMod / maxScaleMod) : 0;
+    const scale = Math.min(f(f(f(maxScale - minScale) * scaleMod) + minScale), f(maxScale));
     pets[kind] = { family: def.family, levelStats: { health: health!, armor: armor!, stats: stat }, speedRate: 1.15, attackTime: 2000, damage: [LEVEL - Math.trunc(LEVEL / 4), LEVEL + Math.trunc(LEVEL / 4)],
-      spells, passives, talents: chosen, autocastOff: [...def.autocastOff], combatReach: 1.5 };
+      spells, passives, talents: chosen, autocastOff: [...def.autocastOff], combatReach: f(1.5 * scale), scale };
+    }
     for (const id of [...spells, ...passives, ...chosen]) spellIds.add(id);
     // Its non-passive spells are cast (their cast fields); the passives are its sheet's auras.
     for (const id of [...spells, ...chosen]) if (!isPassive(id)) castIds.add(id);

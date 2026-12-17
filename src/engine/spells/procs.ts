@@ -672,9 +672,10 @@ function withCantProc(unit: Unit, apply: boolean, run: () => void): void {
 }
 
 /** One holder's auras for one event: checked and prepared, all before any triggers (U l.12531–12566). `heldOnly`: candidatesOf's. */
-function prepare(world: World, holder: Unit, ev: ProcEvent, heldOnly = false): [number, Candidate][] {
+function prepare(world: World, holder: Unit, ev: ProcEvent, heldOnly = false, only?: (c: Candidate) => boolean): [number, Candidate][] {
   const out: [number, Candidate][] = [];
   for (const c of candidatesOf(world, holder, heldOnly)) {
+    if (only && !only(c)) continue;
     const mask = procEffectMask(world, c, ev);
     if (!mask) {
       if (recordHasAttr(c.record, ATTR.PROC_COOLDOWN_ON_FAILURE)) setCooldown(c, ev.at);
@@ -707,12 +708,28 @@ function trigger(world: World, mask: number, c: Candidate, ev: ProcEvent): void 
   });
 }
 
+/**
+ * The spell-mod owner's part of Unit::TriggerAurasProcOnEvent (U l.12581–12595, "needed for example for Cobra Strikes, pet does the attack,
+ * but aura is on owner"; the Beast Mastery Hunter, 17 Dec 2026): an actor whose GetSpellModOwner (U l.12636–12650: its owner player) is
+ * another unit adds, for a spell's event, the owner's auras whose spell mods the cast took (Spell::m_appliedMods: CastContext.applied) to its
+ * own list, checked against the actor's event (GetProcAurasTriggeredOnEvent with myProcEventInfo). The engine's units with a spell-mod
+ * owner are those mods.ts spellModsOfOp gives one (a pet or a totem of a player): only their casts take another unit's mods, so for every
+ * other actor this adds nothing. The owner's sheet passives are its auras there too (passiveKey).
+ */
+function modOwnerProcs(world: World, ev: ProcEvent): [number, Candidate][] {
+  const actor = ev.actor, cast = ev.cast;
+  if ((actor.kind !== "pet" && actor.kind !== "totem") || !cast || cast.applied.length === 0 || actor.owner === undefined) return [];
+  const owner = world.units[actor.owner];
+  if (!owner || owner.kind !== "player" || owner === actor) return [];
+  return prepare(world, owner, ev, false, (c) => cast.applied.includes(c.key));
+}
+
 /** Unit::TriggerAurasProcOnEvent (U l.12574–12637): the actor's auras, then the action target's. */
 function raise(world: World, actorEv: ProcEvent, targetEv: ProcEvent | null, actorSide = true, opts: { heldOnly?: boolean } = {}): void {
   // ProcSkillsAndAuras (U l.6591–6598): the actor's reactives, then the victim's.
   if (actorEv.typeMask && actorEv.target) attackerReactives(actorEv.actor, actorEv.target, actorEv);
   if (targetEv?.target) reactives(targetEv.target, targetEv);
-  const mine = actorSide ? prepare(world, actorEv.actor, actorEv) : [];
+  const mine = actorSide ? [...prepare(world, actorEv.actor, actorEv), ...modOwnerProcs(world, actorEv)] : [];
   const theirs = targetEv && targetEv.typeMask && targetEv.target ? prepare(world, targetEv.target, targetEv, opts.heldOnly) : [];
   // A triggered spell's event: its holders cannot proc while they trigger (IsProcDisabled, U l.12612–12615).
   const disable = actorEv.cast?.triggered === true;
@@ -1594,7 +1611,16 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   14189, 45176, 51637,
   // Its trinket Sharpened Twilight Scale's Piercing Twilight 75458 (MOD_ATTACK_POWER and MOD_RANGED_ATTACK_POWER +1304 at TARGET_UNIT_CASTER 1,
   // neither in the switch; no SPELL_ATTR0_AURA_IS_DEBUFF): positive.
-  75458]);
+  75458,
+  // The Beast Mastery Hunter (17 Dec 2026; Spell.dbc read that day, SI l.3057–3262): Bestial Wrath 19574 (MOD_SCALE 61, MOD_DAMAGE_PERCENT_DONE
+  // 79 +50, MECHANIC_IMMUNITY 77 of MECHANIC_STUN 12, all at TARGET_UNIT_PET 5): positive; The Beast Within's buff 34471 (MOD_POWER_COST_SCHOOL_PCT
+  // 72 −50, which the aura switch does not list, 79 +10, 77 stun, at 1): positive; Spirit Bond's 19579 (APPLY_AREA_AURA_PET 119, outside the
+  // aura switch, at 1): positive; Intimidation 19577 (PROC_TRIGGER_SPELL 42 and SCRIPT_EFFECT 77 without a TriggerSpell, at 5): positive;
+  // its stun 24394 (THREAT 63 and MOD_STUN 12 at TARGET_UNIT_TARGET_ENEMY 6): negative; Cobra Strikes' 53257 (ADD_FLAT_MODIFIER of
+  // SPELLMOD_CRITICAL_CHANCE at 1): positive; the pet auras Ferocious Inspiration 75447 (APPLY_AREA_AURA_RAID 65 at 1), Kindred Spirits 57458
+  // (79 +20 at 1) and 57475 (119 at 1), Animal Handler 68361 (MOD_ATTACK_POWER_PCT 166 at 1); Frenzy Effect 19615 (MOD_MELEE_HASTE 138 +30 at
+  // 1); Invigoration's mana 53398 (ENERGIZE_PCT, always positive, l.3080–3085). None has SPELL_ATTR0_AURA_IS_DEBUFF.
+  19574, 34471, 19579, 19577, 24394, 53257, 75447, 57458, 57475, 68361, 19615, 53398]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).

@@ -141,6 +141,22 @@
    "18": "Heartseeker Scope"
   }
  },
+ "hunter:hunter:beast-mastery": {
+  "meta": "Relentless Earthsiege Diamond",
+  "gem": "Delicate Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Torment",
+   "3": "Greater Inscription of the Axe",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Icescale Leg Armor",
+   "8": "Enchant Boots - Superior Agility",
+   "9": "Enchant Bracers - Greater Assault",
+   "10": "Enchant Gloves - Major Agility",
+   "15": "Enchant Cloak - Major Agility",
+   "16": "Enchant 2H Weapon - Massacre",
+   "18": "Heartseeker Scope"
+  }
+ },
  "hunter:hunter:survival": {
   "meta": "Relentless Earthsiege Diamond",
   "gem": "Delicate Cardinal Ruby",
