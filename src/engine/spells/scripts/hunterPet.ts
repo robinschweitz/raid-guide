@@ -6,7 +6,7 @@ import { auraScripts, spellScripts } from "../hooks.ts";
 import { reduceStacks } from "../auras.ts";
 import { castTriggered } from "../cast.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
-import { auraEffectByIcon } from "./common.ts";
+import { auraEffectByIcon, unregisterRedirect } from "./common.ts";
 import { AURA } from "../mods.ts";
 import { recalculateScaling, PET_SCALING } from "../../character/petSheet.ts";
 
@@ -105,11 +105,6 @@ auraScripts["spell_hun_kill_command_pet"] = {
 
 /** SPELL_HUNTER_MISDIRECTION 34477 and its proc 35079 (spell_hunter.cpp enum HunterSpells). */
 const MISDIRECTION = 34477, MISDIRECTION_PROC = 35079;
-/** ThreatManager::UnregisterRedirectThreat(spellId) (TM l.849–856): every redirect of the spell goes (combat.ts addThreat). */
-function unregisterRedirect(unit: Unit, spell: number): void {
-  const left = (unit.redirects ?? []).filter((r) => r.spell !== spell);
-  if (left.length) unit.redirects = left; else delete unit.redirects;
-}
 
 /**
  * spell_hun_misdirection (HUN l.884–920; Misdirection 34477, held by the hunter: effect 1 DUMMY at TARGET_UNIT_CASTER; its effect 0

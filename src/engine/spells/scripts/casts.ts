@@ -233,6 +233,14 @@ export const SCRIPT_CASTS = {
   spell_rog_blade_flurry: [22482],
   spell_rog_combat_potency: [],
   spell_rog_prey_on_the_weak: [58670],
+  // Killing Spree 51690 (ROG l.305–421; spell_script_names one name for the SpellScript and the AuraScript, RegisterSpellAndAuraScriptPair
+  // l.1219): the aura's apply casts 61851 at the rogue (l.322–325), each tick 57840 (the teleport) and 57841 (the weapon damage) at a
+  // target of its list (l.327–354).
+  spell_rog_killing_spree: [61851, 57840, 57841],
+  // Tricks of the Trade 57934 (ROG l.620–683, the pair registered l.1225): its proc casts 57933 at the redirect target and 59628 at the
+  // rogue (l.637–648); 59628's script only unregisters (l.684–698).
+  spell_rog_tricks_of_the_trade: [57933, 59628],
+  spell_rog_tricks_of_the_trade_proc: [],
 
   // The priest's scripts (spell_priest.cpp, PRI; stage S7a).
   // Power Word: Shield (PRI l.660–768, one name for the SpellScript and the AuraScript, RegisterSpellAndAuraScriptPair l.1444): the

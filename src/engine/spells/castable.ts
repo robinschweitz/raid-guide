@@ -14,7 +14,7 @@ import { comboPointsOf, needsComboPoints } from "./combo.ts";
 import { unitDef } from "../units.ts";
 import { pace } from "../movement.ts";
 import type { Point, Vec } from "../geometry.ts";
-import { AURA_EFFECTS, AURA_STATE, formFlagsOf, hasAttr, POWER, PREVENTION, recordOf, spellInfo, type SpellInfo } from "./data.ts";
+import { AURA_EFFECTS, AURA_STATE, formFlagsOf, hasAttr, isNextMeleeSpell, POWER, PREVENTION, recordOf, spellInfo, type SpellInfo } from "./data.ts";
 import { scriptCheckCast } from "./scriptCalls.ts";
 import { appliedEffects, applyModF, auraEffectsOfType, controlStateOf, isAffected, OP, type CastContext } from "./mods.ts";
 import { castTimeOf, powerCostOf } from "./damage.ts";
@@ -53,6 +53,8 @@ export type CastRefusal = "casting" | "dead" | "cooldown" | "gcd" | "shapeshift"
  * SPELL_FAILED_NOT_BEHIND).
  */
 const REQ_CASTER_BEHIND_TARGET: ReadonlySet<number> = new Set([48572]);
+/** SPELL_AURA_ALLOW_ONLY_ABILITY (SpellAuraDefines.h l.326). */
+const ALLOW_ONLY_ABILITY = 263;
 
 /** The refusals that are SPELL_FAILED_NO_POWER on the server (AttackerStateUpdate swings white on it, U l.2828–2832). */
 export const NO_POWER: ReadonlySet<CastRefusal> = new Set(["runes", "runicPower", "rage", "energy", "power"]);
@@ -204,6 +206,10 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   if (unitTarget && !ally && !raid && target?.alive && !isInRaidWith(target, target) && !unitDef(world, target)) throw new Error(`${caster.name} casts ${spell.id} at ${target.name} (kind "${target.kind}"), which has no unit definition: the world has no boss module (world.boss ${world.boss ?? "unset"}) or the target is a player`);
   if (state.casting && !opts.ignoreOwnCast) return "casting";
   if (!caster.alive) return "dead";
+  // CheckCast's PLAYER_ALLOW_ONLY_ABILITY (S l.5896–5899): SPELL_FAILED_SPELL_IN_PROGRESS for a player's untriggered cast other than a next-swing
+  // spell, after the death check and before the cooldown. A held SPELL_AURA_ALLOW_ONLY_ABILITY 263 sets the flag (HandleAuraAllowOnlyAbility
+  // SAE l.3234–3253): Killing Spree 51690's effect 2 (the Combat Rogue, 17 Dec 2026), for its 2 s.
+  if (caster.kind === "player" && auraEffectsOfType(caster, ALLOW_ONLY_ABILITY).length > 0 && !isNextMeleeSpell(spell)) return "casting";
   if ((state.cooldowns[spell.id] ?? 0) > at) return "cooldown";
   if ((state.gcd[spell.cast.gcdCategory] ?? 0) > at) return "gcd";
   // CheckCast's form check (S l.5943–5967: strict, untriggered, after the cooldown and the GCD, before the caster aura spell), for a

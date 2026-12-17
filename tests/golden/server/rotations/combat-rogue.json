@@ -9,8 +9,8 @@
     "updated": "2023-03-15"
   },
   "notes": {
-    "enGB": "The guide's raid rotation: {spell:8647} where no warrior sunders, a 2-point {spell:6774}, a 4–5-point {spell:48672}, {spell:48668} only on a short-lived target or with excess points and energy, {spell:48638} to build; the cooldowns often and together. Rising Gods' players play {spell:6774} with {spell:48668} more than the guide (tools/rotation-check.ts). Left out: Killing Spree and Tricks of the Trade (not in the kit), {spell:1766}, {spell:8643}, the defensives.",
-    "deDE": "Die Raid-Rotation des Leitfadens: {spell:8647}, wo kein Krieger zerreißt, {spell:6774} mit 2 Punkten, {spell:48672} mit 4–5 Punkten, {spell:48668} nur bei einem kurzlebigen Ziel oder mit überschüssigen Punkten und Energie, {spell:48638} zum Aufbauen; die Abklingzeiten oft und zusammen. Die Spieler auf Rising Gods spielen {spell:6774} mit mehr {spell:48668} als der Leitfaden (tools/rotation-check.ts). Weggelassen: Mordlust und Schurkenhandel (nicht im Kit), {spell:1766}, {spell:8643}, die Verteidigungen."
+    "enGB": "The guide's raid rotation: {spell:8647} where no warrior sunders, a 2-point {spell:6774}, a 4–5-point {spell:48672}, {spell:48668} only on a short-lived target or with excess points and energy, {spell:48638} to build; the cooldowns often and together. Rising Gods' players play {spell:6774} with {spell:48668} more than the guide (tools/rotation-check.ts). {spell:57934} on the main tank on its cooldown. Left out: {spell:1766}, {spell:8643}, the defensives.",
+    "deDE": "Die Raid-Rotation des Leitfadens: {spell:8647}, wo kein Krieger zerreißt, {spell:6774} mit 2 Punkten, {spell:48672} mit 4–5 Punkten, {spell:48668} nur bei einem kurzlebigen Ziel oder mit überschüssigen Punkten und Energie, {spell:48638} zum Aufbauen; die Abklingzeiten oft und zusammen. Die Spieler auf Rising Gods spielen {spell:6774} mit mehr {spell:48668} als der Leitfaden (tools/rotation-check.ts). {spell:57934} mit seiner Abklingzeit auf den Haupttank. Weggelassen: {spell:1766}, {spell:8643}, die Verteidigungen."
   },
   "entries": [
     {
@@ -27,6 +27,14 @@
       "notes": {
         "enGB": "{spell:13877} on cooldown, with the others (the guide; it doubles the damage on two targets).",
         "deDE": "{spell:13877} bei Abklingzeit, mit den anderen (der Leitfaden; auf zwei Zielen verdoppelt es den Schaden)."
+      }
+    },
+    {
+      "id": "killing-spree",
+      "cast": "killingSpree",
+      "notes": {
+        "enGB": "The guide's cooldowns ({spell:13750}, {spell:13877}, {spell:51690}): use them often and together.",
+        "deDE": "Die Abklingzeiten des Leitfadens ({spell:13750}, {spell:13877}, {spell:51690}): oft und zusammen benutzen."
       }
     },
     {
@@ -68,6 +76,15 @@
       "notes": {
         "enGB": "{spell:6774} with two combo points when it is missing or has less than 1 s left (the guide: never drop it; refresh under 1 s; a 2-point Slice and Dice).",
         "deDE": "{spell:6774} mit zwei Combopunkten, wenn es fehlt oder weniger als 1 s übrig hat (der Leitfaden: nie auslaufen lassen; unter 1 s erneuern; mit 2 Punkten)."
+      }
+    },
+    {
+      "id": "tricks-of-the-trade",
+      "cast": "tricksOfTheTrade",
+      "target": "mainTank",
+      "notes": {
+        "enGB": "The guide: {spell:57934} on another player every 30 seconds; on the tank it lets the rogue and the raid open up at full throttle.",
+        "deDE": "Der Leitfaden: {spell:57934} alle 30 Sekunden auf einen anderen Spieler; auf dem Tank kann der Schurke und der Raid sofort mit voller Kraft loslegen."
       }
     },
     {

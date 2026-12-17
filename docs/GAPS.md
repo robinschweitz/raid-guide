@@ -29,7 +29,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | MM Hunter (Ocnan) | done (S8a1, S8a2; traps out) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); pet and traps out | partial (bar on the dummy, 12 Dec 2026; S8c2 rest) |
 | Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
-| Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); Horn of Winter out | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
+| Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Horn of Winter 17 Dec 2026; Rising Gods check: see Bot rotations) | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
 | Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Protection Warrior (stand-in for a tank) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
@@ -59,8 +59,10 @@ Since the rogue's, every member of the default raid is a runner (no model player
 
 - **Dancing Rune Weapon, Army of the Dead** — not modelled — the pet unit (S8a2), then KITS `deathknight:tank` — spec S2
   "Not in S2" (owner: pets later); RT not-in-S2.
-- **Horn of Winter 57623 as a cast** — simplified (FIXED_SHARE on Valdris) — providers.ts FIXED_SHARE; moves in S12c1 with
-  the one-source test — RT not-in-S2; spec S12 §S12c1; FNR "Fable's decision on Task 10".
+- **Horn of Winter 57623 as his cast** — simplified (FIXED_SHARE on Valdris, `deathknight:tank`) — providers.ts FIXED_SHARE. Since
+  17 Dec 2026 it yields to a runner Frost DK whose kit holds 57623 (raidBuffs.ts raidProvisions; the one-source test,
+  tests/engine-dk-horn-of-winter.test.ts), so it is read only in a raid without one; Valdris himself does not cast it (not in
+  `deathknight:tank`'s kit) — RT not-in-S2; spec S12 §S12c1; FNR "Fable's decision on Task 10".
 - **Death Grip 49576** — not modelled — kit and an add-pickup rule — RT not-in-S2 [Fable, 24 Nov 2026]; NR "S2c2 end".
 - **Presence switches; Frost Presence 48263 cast in the fight (its 61261, aura 137 of stamina)** — not modelled — scripts/
   deathknight.ts spell_dk_presence, cast.ts checkEffects — RT not-in-S2; FNR S12a2 "Gaps" (137 of stamina refused).
@@ -354,7 +356,7 @@ Missing:
   Missing:
   - **Poisons** (weapon enchants: Instant, Deadly, Wound; Savage Combat from them) — not built.
   - **Blade Flurry's copy** — an error when a second enemy stands within 5 yd (the unmitigated damage is not carried); the dummy fights alone.
-  - **Killing Spree, Tricks of the Trade, Dismantle** (the disarm auras), **Shiv** (SPELL_ATTR4_WEAPON_SPEED_COST_SCALING) — not in the kit.
+  - **Dismantle** (the disarm auras), **Shiv** (SPELL_ATTR4_WEAPON_SPEED_COST_SCALING) — not in the kit.
   - **The combo points' clear at the target's death, Premeditation (RETAIN_COMBO_POINTS), Envenom, Mutilate's and Hemorrhage's cases** (SE
     l.3612–3653) — not built (an error where reached).
   - **A module's spell at a Cloak of Shadows holder** (MOD_ATTACKER_SPELL_HIT_CHANCE in the module's hit) — an error (taken.ts).
@@ -363,7 +365,15 @@ Missing:
 - **The rogue's bot on the runner** — not modelled (model `melee`, 5,000 per second; no stage designed) — raid.ts DEFAULT_RAID; models.ts.
 - **Her poisons; Savage Combat kept while she lives, her last poison's 12 s after death** — simplified [I] —
   scripts/rogue.ts, raidBuffs.ts keepDebuff — scripts/rogue.ts head (ROG l.69–93).
-- **Tricks of the Trade** — not modelled (a later playbook step) — spec S5 §S5b.
+- **Killing Spree 51690 and Tricks of the Trade 57934** — built 17 Dec 2026 (kit, bar, combat-rogue.json; scripts/rogue.ts
+  spell_rog_killing_spree ROG l.305–421, spell_rog_tricks_of_the_trade(_proc) ROG l.620–698). Open points:
+  - Killing Spree's teleport behind the target (SPELL_EFFECT_TELEPORT_UNITS at TARGET_DEST_TARGET_BACK, cast.ts) has no collision and
+    no ground height (the target's z); FORCE_DESELECT 93 is a no-op (the runner keeps no client selection to clear); the mechanic
+    immunity mask 147 (61851) is held but inert on a player, as Icebound Fortitude's 77.
+  - Killing Spree's CheckCast (the Kologarn arm vehicle case) is not built: no such vehicle in the trainer.
+  - Tricks of the Trade's target is the playbook's main tank (rotation `target: "mainTank"`); a human picks it on the bar. Its
+    threat redirect is the hunter's Misdirection path (common.ts registerRedirect/unregisterRedirect, TM l.849–856).
+  - Not checked in the browser.
 - **Kick through bots.ts's table** — simplified (no GCD, no cost) — bots.ts INTERRUPT — RT S1c.
 - **Expose Armor and Savage Combat from the provider table, not her casts** — simplified — providers.ts — spec S5.
 
@@ -405,8 +415,13 @@ Missing:
   l.3720–3771.
 - **His charm-table row; Kalexand on the runner; frost-dk.json** — not modelled (after S7c1 and charmed runners) — S12c1.
 - **The rotation** — owner decision pending (Fable: not approved until the guides are read in full) — spec S12 [Q6].
-- **Horn of Winter cast with its provision hook, 30 yd or raid-wide stated** — not modelled — S12c1 — FNR "Fable's
-  decision on Task 10".
+- **Horn of Winter cast with its provision hook** — built 17 Dec 2026: his kit and bar (13th button), frost-dk.json
+  (kept up when missing, then as the last filler), the cast through cast.ts's provision branch (castProvisions: cost, runic power,
+  cooldown, GCD, no held aura) writing the raid's cast lists from the cast (raidBuffs.ts castProvisionFrom: 30 yd + combat reach,
+  TARGET_CHECK_RAID, S l.1341–1424, l.9433–9442, l.9521–9524). Open points:
+  - The cast before the pull reaches the whole raid regardless of distance (the rule of every pre-pull buff in initRaidBuffs).
+  - [I] Not given to the raid's pets; the targets' HIT procs and the positive threat of the buff are not applied.
+  - Not checked in the browser.
 - **Improved Icy Talons as his owned area aura** — not modelled (a provision today) — areaAura.ts, S12c1 — spec S12.
 - **Whether his slot stands behind the boss (parry haste)** — owner decision pending (playbook edits wait) — spec S12 [Q8].
 - **The human Frost DK, beyond his bar** — not checked against spec S12 §S12c2 — S12c2. His bar and start-page entry exist (Icy
@@ -435,7 +450,11 @@ Missing:
 - **Hurricane** — not in the kit: a persistent area with MOD_DECREASE_SPEED and MOD_MELEE_HASTE effects (area.ts checkAreaBuilt builds
   PERIODIC_DAMAGE, PERIODIC_DUMMY and DUMMY areas of one effect).
 - **Typhoon** — not in the kit: its trigger at TARGET_DEST_TRAJ (SIC l.5279–5294, the trajectory's range).
-- **Force of Nature** — not in the kit: three summoned treants (the pet unit builds one hunter pet).
+- **Force of Nature 33831** — not in the kit; waits for the shared temporary-summon module (SPELL_EFFECT_SUMMON with
+  SummonProperties, timed despawn, several summons per owner; being built with the shaman's totems, coordinator 17 Dec 2026). Today
+  the engine has no SUMMON effect and one pet per owner, made at the build (petSheet.ts). What it needs: three treants (creature
+  1964) for 30 s, their stats from Pet.cpp l.1309–1323 and the scaling aura spell_dru_treant_scaling (D l.374–451); then the kit,
+  the bar and balance-druid.json (the guide: on cooldown; its notes say "not built").
 - **Starfall in an animal form** (its aura removed, DRU l.1027–1032) — an error where met; a Balance Druid in cat or bear form is not
   played.
 - **The Balance Druid's bot** — built 13 Dec 2026 (server/rotations/balance-druid.json; see Bot rotations); no parity run.
@@ -574,7 +593,8 @@ to the logs.
 - **Not passed, and why:**
   - **Affliction** — Drain Soul 0.66 a minute (band 1.17–2.92): the raid often wipes before 25 %.
   - **Frost DK** — Pestilence low, Icy Touch and Plague Strike high (Rising Gods spreads the diseases to the Blood Beasts with
-    Pestilence; the rotation sees one target); Horn of Winter not in the kit (characters.json needs the AzerothCore database).
+    Pestilence; the rotation sees one target). Horn of Winter passes since 17 Dec 2026: 0.57 a minute (Rising Gods 1.08, band
+    0.41–1.79); the filler entry rarely finds an empty global, so the buff's lapse paces it.
   - **Balance** — Moonfire 0.25 (Rising Gods 2.34; the guide casts it only while moving); Insect Swarm high (recast on the beasts).
   - **Shadow** — Mind Flay and Vampiric Touch low, Shadow Word: Pain high (the beasts), Mind Blast 3.88 where Rising Gods' median is
     0 (the Wowhead guide against the 3.3 play; no 3.3-era source was reachable: web.archive.org is not allowed from this machine).
@@ -617,7 +637,8 @@ to the logs.
     deDE), Revitalize's rage 48541 and energy 48540 (their value from the record: EffectEnergize's own case is the mana 48542's only),
     Titan's Grip (see Warrior).
 - **Combat Rogue** (17 Dec 2026, server/rotations/combat-rogue.json; Wowhead, Simonize, 2023-03-15): Sinister Strike 22.1 (Rising Gods
-  22.4), Slice and Dice 2.6 (2.5), Blade Flurry and Adrenaline Rush pass. Not passed: Eviscerate 0.28 (4.45). The bot spends as many
+  22.4), Slice and Dice 2.6 (2.5), Blade Flurry and Adrenaline Rush pass; since the same day Killing Spree 0.85 (0.80) and Tricks of
+  the Trade on the main tank 1.71 (2.03) pass too. Not passed: Eviscerate 0.28 (4.45). The bot spends as many
   finishers (6.9 a minute against 7.0) but on Expose Armor 2.4 (no warrior sunders in this raid; the guide: the rogue keeps it up then)
   and Rupture 1.6 (the guide's finisher); Rising Gods' players use neither (fewer than a quarter cast them). The guide wins (Fable's
   rule). Built for it: Blade Flurry's script (spell_rog_blade_flurry: a random second target, 22482 with the unmitigated amount and the
@@ -647,7 +668,8 @@ to the logs.
   Glyph of Chain Heal; injured is mod-playerbots' 85 %. Checked on our side (Saurfang 10N RG, seed 1, 200 s): never 4 members at or
   below 85 %, 3 for 16 s; the likely cause is ours, the Blood Beasts' weak hits (see Deathbringer Saurfang). Left out: totems, Mana
   Tide, Cleanse Spirit (a cure entry takes one dispel effect), Wind Shear (the playbook's interrupts).
-- **Not in the kits** (all need the database): Horn of Winter, Killing Spree, Tricks of the Trade, Force of Nature.
+- **Not in the kits:** Force of Nature (waits for the shared summon module; see Balance Druid). Horn of Winter, Killing Spree and
+  Tricks of the Trade are in the kits and the rotations since 17 Dec 2026.
 - **Charm tables for every spec** (17 Dec 2026; a charmed hunter and a charmed Balance Druid had none, Deathwhisper 10H's Dominate
   Mind): charm.ts CHARM_PREMADES lists all 20. Built for them: the spell_linked_spell hit links (Repentance's −61840, Spell::
   DoTriggersOnSpellHit S l.3411–3424), the positivity of seven slot spells, every spec form cast back after a charm (Moonkin, Cat, Dire
@@ -867,7 +889,7 @@ to the logs.
 
 - **Replenishment** — not modelled (no provider; its sources are procs) — providers, raidBuffs.ts — spec S5 "Missing";
   plan S5a3 self-review.
-- **Hysteria, Tricks of the Trade, Mana Tide as playbook steps** — not modelled — spec S5 §S5b.
+- **Hysteria, Mana Tide as playbook steps** (Tricks of the Trade is the rogue's rotation entry on the main tank, 17 Dec 2026) — not modelled — spec S5 §S5b.
 - **The 3 % damage, 5 % melee crit and bleed debuffs; the shouts** — not modelled for the default raid (no provider) —
   spec S5 "Missing".
 - **The small blessing's 10 minutes held while its paladin lives (no rebuff)** — simplified [I] — raidBuffs.ts — NR S5a3.

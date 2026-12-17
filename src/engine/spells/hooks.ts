@@ -195,11 +195,15 @@ export interface SpellScript {
    * OnObjectAreaTargetSelect by effect index (Spell::SelectImplicitAreaTargets S l.1371–1374, CallScriptObjectAreaTargetSelectHandlers):
    * the effect's area targets in, the kept ones out; `chosen` holds the lists the earlier effects ended with, in effect order. "finish":
    * the script's FinishCast (SpellScript.cpp l.640–644), the cast ends before its launch (cast.ts selectTargets). `explicit`: the cast's
-   * GetExplTargetUnit, or null.
+   * GetExplTargetUnit, or null. `at`: the cast's ms, where the selection knows it (cast.ts selectTargets of a "casterAndArea" spell: Killing
+   * Spree's aura removals, ROG l.406–409).
    */
-  areaTargets?: Record<number, (world: World, caster: Unit, targets: Unit[], chosen: readonly Unit[][], explicit?: Unit | null) => Unit[] | "finish">;
-  /** AfterHit (S l.3087): after the target's damage, heal and procs. */
-  afterHit?(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext, at: number, damage: number): void;
+  areaTargets?: Record<number, (world: World, caster: Unit, targets: Unit[], chosen: readonly Unit[][], explicit?: Unit | null, at?: number) => Unit[] | "finish">;
+  /**
+   * AfterHit (S l.3087): after the target's damage, heal and procs. `explicit`: the cast's GetExplTargetUnit, or null (Tricks of the
+   * Trade's redirect target, ROG l.666–676).
+   */
+  afterHit?(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext, at: number, damage: number, explicit: Unit | null): void;
   /**
    * AfterCast (Spell::CallScriptAfterCastHandlers at the end of Spell::_cast, S l.4200–4204: after handle_immediate's hits, before the cast
    * links) of an immediate spell (cast.ts launch). `targets`: the cast's unit targets in selection order; for a spell of one effect, that
@@ -284,6 +288,12 @@ export const castHooks: {
  * Inspiration 15359). Ours: the provision model of S5 stands for the aura. The target is the proc's (the healed unit), null for none.
  */
 export const provisionHooks = new Map<number, (world: World, holder: Unit, target: Unit | null, at: number) => void>();
+/**
+ * The kit spells whose cast's buff is a raid provision (Fable's decision on S12a1 Task 10, 6 Dec 2026, route (B): Horn of Winter 57623, the
+ * Frost DK): the runner casts the spell (its cost, runic power gain, cooldown, GCD, CAST and FINISH procs: cast.ts launch) and its provision
+ * hook (above) writes the buff into the raid's cast lists (raidBuffs.ts) instead of its aura effects. Registered beside the hook.
+ */
+export const castProvisions = new Set<number>();
 
 /**
  * How an outside hit reached the taken path, beyond its event: `charmedStandIn` marks bots.ts's charmed model's hit (combat.ts strike),
