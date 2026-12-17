@@ -272,6 +272,9 @@ spellIds.add(1490);
 // S5a3 Task 15: what Blessing of Sanctuary brings with it: the caster's 67480 (spell_pal_blessing_of_sanctuary PAL l.573–578) and the
 // target's own Damage Reduction 68066 (spell_gen_damage_reduction_aura GEN l.2724–2728).
 for (const id of [67480, 68066]) spellIds.add(id);
+// Titan's Grip 46917's SPELL_EFFECT_TITAN_GRIP casts its damage reduction 49152 at learn (EffectTitanGrip SE l.6212–6229; the effect's
+// misc in Spell.dbc). Its other effect, FORCE_CAST 50483 ("Titan's Grip for shields"), only lets a shield go with a two-hander.
+spellIds.add(49152);
 // The kits' spells, the spells their scripts cast (S1b), the specs' self buffs and, below, every spell an exported spell triggers:
 // all of them get cast fields. A self buff (Frost Presence 48263, Molten Armor 43046) is a real spell: the runner refreshes it when
 // cast while held (S2a2), so it carries its cast fields, but it stays out of KITS (the kit check and the human's HUD do not offer it).

@@ -85,6 +85,8 @@ test("the ally targets leave the positivity of every spell checked before S3a as
     54968, 66922, 20236, 1044, 6940, 4987, 53654, 53653, 53652, 53651, 53563, 48821, 48782, 54203, 57669, 48785, 54172, 54171,
     // The Shadow Priest's Vampiric Embrace heal at the party (20; tests/training-shadow-priest.test.ts).
     15290,
+    // Revitalize's rage and energy at the Lifebloom's friend (21, as its mana 48542; 17 Dec 2026, the Fury Warrior's bot).
+    48541, 48540,
     // The bots' crowd controls without a record (their positivity from the module casts' export: tests/engine-charm-control-outlasts.test.ts).
     12826, 51514, 6215, 2094]);
   for (const id of POSITIVITY_CHECKED) {

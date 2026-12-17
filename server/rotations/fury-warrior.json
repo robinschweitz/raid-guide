@@ -9,8 +9,8 @@
     "updated": "2024-01-04"
   },
   "notes": {
-    "enGB": "The guide's single-target priority: {spell:23881}, {spell:1680}, {spell:47475} on a Bloodsurge proc, {spell:47450} with excess rage, {spell:47471} last, even below 20 %; {spell:12292} on cooldown. {spell:2687}, {spell:47436} and the rage for {spell:47450} (40, \"medium rage\") follow mod-playerbots' Fury strategy (FuryWarriorStrategy.cpp l.128–186). Left out: {spell:47465} in Battle Stance (stance dancing is not built), {spell:1719} (the guide: before the fight), {spell:64382}.",
-    "deDE": "Die Einzelziel-Priorität des Leitfadens: {spell:23881}, {spell:1680}, {spell:47475} bei Blutschwall, {spell:47450} mit überschüssiger Wut, {spell:47471} zuletzt, auch unter 20 %; {spell:12292} bei Abklingzeit. {spell:2687}, {spell:47436} und die Wut für {spell:47450} (40, „mittlere Wut“) folgen mod-playerbots' Furor-Strategie (FuryWarriorStrategy.cpp l.128–186). Weggelassen: {spell:47465} in Kampfhaltung (Haltungswechsel sind nicht gebaut), {spell:1719} (der Leitfaden: vor dem Kampf), {spell:64382}."
+    "enGB": "The guide's single-target priority: {spell:23881}, {spell:1680}, {spell:47475} on a Bloodsurge proc, {spell:47450} with excess rage, {spell:47471} last, even below 20 %; {spell:12292} on cooldown. {spell:2687}, {spell:47436} and the rage for {spell:47450} (40, \"medium rage\") follow mod-playerbots' Fury strategy (FuryWarriorStrategy.cpp l.128–186). {spell:7386} with no warrior tank in the raid (mod-playerbots, 17 Dec 2026). Left out: {spell:47465} in Battle Stance (stance dancing is not built), {spell:1719} (the guide: before the fight), {spell:64382}.",
+    "deDE": "Die Einzelziel-Priorität des Leitfadens: {spell:23881}, {spell:1680}, {spell:47475} bei Blutschwall, {spell:47450} mit überschüssiger Wut, {spell:47471} zuletzt, auch unter 20 %; {spell:12292} bei Abklingzeit. {spell:2687}, {spell:47436} und die Wut für {spell:47450} (40, „mittlere Wut“) folgen mod-playerbots' Furor-Strategie (FuryWarriorStrategy.cpp l.128–186). {spell:7386}, wenn kein Krieger im Raid tankt (mod-playerbots, 17. Dez. 2026). Weggelassen: {spell:47465} in Kampfhaltung (Haltungswechsel sind nicht gebaut), {spell:1719} (der Leitfaden: vor dem Kampf), {spell:64382}."
   },
   "entries": [
     {
@@ -74,6 +74,34 @@
       "notes": {
         "enGB": "The instant {spell:47475} of a Bloodsurge proc.",
         "deDE": "Der sofortige {spell:47475} durch Blutschwall."
+      }
+    },
+    {
+      "id": "sunder-armor",
+      "cast": "sunderArmor",
+      "when": [
+        {
+          "anyDebuff": "sunderArmorDebuff",
+          "stacksBelow": 5
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:7386} while the target has fewer than five stacks from anyone, when no warrior tanks: mod-playerbots' Fury default action (FuryWarriorStrategy.cpp l.67–75, above Execute) and CastSunderArmorAction::isUseful (PB Ai/Class/Warrior/WarriorActions.cpp l.48–73).",
+        "deDE": "{spell:7386}, solange das Ziel weniger als fünf Stapel von irgendwem hat und kein Krieger tankt: mod-playerbots' Furor-Standardaktion (FuryWarriorStrategy.cpp l.67–75, vor Hinrichten) und CastSunderArmorAction::isUseful (PB Ai/Class/Warrior/WarriorActions.cpp l.48–73)."
+      }
+    },
+    {
+      "id": "sunder-armor-refresh",
+      "cast": "sunderArmor",
+      "when": [
+        {
+          "anyDebuff": "sunderArmorDebuff",
+          "remainsBelow": 6
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:7386} again when the stacks end within 6 s (CastSunderArmorAction::isUseful (PB Ai/Class/Warrior/WarriorActions.cpp l.48–73): at 6000 ms or less; here below 6 s).",
+        "deDE": "{spell:7386} erneut, wenn die Stapel in 6 s enden (CastSunderArmorAction::isUseful (PB Ai/Class/Warrior/WarriorActions.cpp l.48–73): bei 6000 ms oder weniger; hier unter 6 s)."
       }
     },
     {

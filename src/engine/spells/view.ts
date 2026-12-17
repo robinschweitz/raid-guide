@@ -41,6 +41,11 @@ export interface CasterView {
   buffs: HeldView[];
   /** The target's auras from this caster: debuffs on an enemy, HoTs on a friend. */
   debuffs: HeldView[];
+  /**
+   * The target's auras from anyone (17 Dec 2026, the anyDebuff conditions: mod-playerbots' GetAura with checkIsOwner false, PlayerbotAI.cpp
+   * GetAura), read when asked; empty without a target.
+   */
+  targetAuras?: () => HeldView[];
   /** This caster's auras on their way to the target (debuffs or HoTs): the cast under way, a missile in flight, a queued cast. */
   pending: HeldView[];
   /** The ms left of each running cooldown by spell, and of each running GCD by category. */
@@ -177,7 +182,8 @@ export function casterView(world: World, unit: Unit, target: number | null, at: 
   // takes the cast under way as finished (castable.ts CastOptions). The view's own part stays at `at`.
   const ask = (spell: number): CastRefusal | null => canCast(world, unit, { spell, target: target ?? -1 }, opts.askAt ?? at, opts.ignoreOwnCast ? { ignoreOwnCast: true } : {});
   const view: CasterView = { ...part, target, targetHp: on ? (on.hp / on.maxHp) * 100 : null, targetInMelee: on ? withinMeleeRange(unit, on) : null, debuffs, pending, castable,
-    lifetime: () => (on ? estimatedLifetime(world, unit, on) : null) };
+    lifetime: () => (on ? estimatedLifetime(world, unit, on) : null),
+    targetAuras: () => (on ? on.auras.filter((a) => a.until > at).map((a) => heldAt(a, at)) : []) };
   if (opts.lazy) view.ask = (spell) => (spells.includes(spell) ? readingAuras(unit, () => ask(spell)) : undefined);
   else readingAuras(unit, () => { for (const spell of spells) castable[spell] = ask(spell); });
   return view;

@@ -47,17 +47,18 @@ test("a Fury Warrior starts at 0 of 100 rage and his white swings fill it as Rew
   run(world, 8000, systems);
   const swings = world.events.filter(e => e.e === "damage" && e.source === me.id && e.spell === 6603);
   assert.ok(swings.length > 0, "white swings landed");
-  // The first landed main-hand swing (no crit) and the rage update after it.
-  const i = world.events.findIndex(e => e.e === "damage" && e.source === me.id && e.spell === 6603 && !e.crit);
+  // The first landed swing, the main hand's (the off hand's timer starts after it, swing.ts), and the rage update after it.
+  const i = world.events.findIndex(e => e.e === "damage" && e.source === me.id && e.spell === 6603);
   const first = world.events[i]!;
   const update = world.events.slice(i).find(e => e.e === "powerUpdate" && e.unit === me.id && e.power === POWER.RAGE);
   assert.ok(update && update.e === "powerUpdate" && first.e === "damage");
   const before = world.events.slice(0, i).filter(e => e.e === "powerUpdate" && e.unit === me.id).at(-1);
   const prior = before && before.e === "powerUpdate" ? before.value : 0;
   const speed = me.sheet!.mainHand!.baseAttackTime;
-  const expected = attackerRage(first.amount + (first.absorbed ?? 0), Math.trunc(Math.fround(Math.fround(speed / 1000) * Math.fround(3.5))));
-  // The premade's Fury wields one two-hander (no off-hand swings between).
-  assert.equal(me.sheet!.offHand, null);
+  const factor = Math.trunc(Math.fround(Math.fround(speed / 1000) * Math.fround(3.5)));
+  const expected = attackerRage(first.amount + (first.absorbed ?? 0), first.e === "damage" && first.crit ? factor * 2 : factor);
+  // The premade's Fury wields two two-handers (Titan's Grip, Gear.ts: two Glorenzelg 50070); the update follows the main hand's swing.
+  assert.equal(me.sheet!.offHand?.entry, 50070);
   assert.equal(update.value - prior, expected, `rage after a swing: ${prior} → ${update.value}`);
 });
 

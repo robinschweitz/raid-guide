@@ -31,7 +31,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); Horn of Winter out | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
 | Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
-| Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | missing | done (dummy) |
+| Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Protection Warrior (stand-in for a tank) | partial (manual starter, 11 Dec 2026) | missing | missing | done (dummy) |
 | Elemental Shaman (stand-in for Yegos) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems out | done (dummy) |
 | Restoration Shaman (stand-in for Khaonan) | partial (manual starter, 11 Dec 2026) | missing | missing | done (dummy) |
@@ -51,7 +51,8 @@ the combo trainer's T1 (the next-button hint, commit 2e4e065). In progress: the 
 "Human in the HUD: done (dummy)" means: a bar and a start-page entry, played by hand on the dummy in the browser; no boss fight
 played with it. Every spec of SPECS has one since 11 Dec 2026 (the mage, hunter and Frost DK bars checked in the browser on
 12 Dec 2026). A bot rotation (server/rotations/) exists for Blood DK, Disc Priest, Fire Mage, Prot Paladin and Resto Druid, and since 13 Dec 2026
-for Affliction, Marksmanship, Frost DK, Balance, Shadow, Elemental, Enhancement, Retribution and Holy Paladin (see Bot rotations).
+for Affliction, Marksmanship, Frost DK, Balance, Shadow, Elemental, Enhancement, Retribution and Holy Paladin, since 17 Dec 2026 for
+Fury (see Bot rotations).
 None yet for the rogue, the warriors, the cat, the bear and the Restoration Shaman.
 
 ## Blood Death Knight (Valdris)
@@ -499,8 +500,13 @@ Missing:
   - **A stun or root on a creature that acts** (a boss) — still an error; only the inert dummy takes one.
   - In the lab the Protection Warrior replaces Durgur (raid.ts labStandInPool [Fable, 11 Dec 2026]: the dummy raid's last tank when the
     default raid's pool has no tank; tests/engine-raid-stand-in.test.ts).
-  - No bot rotation, no parity run, no boss fight played; the browser check is the dummy only (Fury as Kalexand, Protection as Durgur:
-    rage, Bloodthirst, Whirlwind, Shield Slam, Devastate's Sunder Armor, Revenge refused without the defense state).
+  - Fury has a bot rotation since 17 Dec 2026 (see Bot rotations); Protection none yet. No parity run, no boss fight played by hand;
+    the browser check is the dummy only (Fury as Kalexand, Protection as Durgur: rage, Bloodthirst, Whirlwind, Shield Slam, Devastate's
+    Sunder Armor, Revenge refused without the defense state; 17 Dec 2026 Fury again with two Glorenzelg: 13 white swings of both hands
+    in about 12 s, Bloodthirst, Whirlwind's main- and off-hand strikes).
+  - **Titan's Grip** (17 Dec 2026): the Fury premade holds two Glorenzelg 50070 (Wowhead's Phase 4 BiS list names only two-handers;
+    the lowest version, as Fable's Frost DK rule of 6 Dec 2026), the talent's effect 155 adds 49152, whose −10 % damage AzerothCore
+    sets in AuraEffect::CalculateAmount (SAE l.528–547) when both hands hold a weapon or shield and one is a two-hander (sheet.ts).
 - **Thunder Clap and Demoralizing Shout (and a druid tank's Demoralizing Roar)** — not modelled (`notBuilt` events) —
   providers, raidBuffs.ts — NR S5a4.
 - **Sunder Armor's build-up** — simplified (five stacks from the pull [I]) — raidBuffs.ts — engine-raid-debuffs.test.ts
@@ -597,9 +603,21 @@ to the logs.
   stepped out (avoid aoe) and back every 100 ms and finished no cast; a spike lived 13.2 s. A reach rule's order now walks only while
   the spike is out of reach from where the bot stands (Order.reach, bots.ts), longest spike life over seeds 1–12 6.6 s. Not done: the
   rule's spot itself still ignores burning ground (a bot pushed out of reach by a zone walks back into it).
-- **No rotation yet:** Fury (built, then left out: Revitalize at a rage or energy runner needs the records 48541/48540, and
-  tools/character-data.ts needs the AzerothCore database), Protection Warrior, Combat Rogue (Rising Gods plays Slice and Dice with
-  Eviscerate, the guide Rupture; Fable: find a 3.3 source first), cat, bear, Restoration Shaman.
+- **Fury** (17 Dec 2026, server/rotations/fury-warrior.json; mod-playerbots' FuryWarriorStrategy, the Wowhead guide's Sunder rule
+  through mod-playerbots' CastSunderArmorAction): Bloodthirst, Whirlwind, Bloodrage, Death Wish pass. Not passed:
+  - **Heroic Strike** 16.9 a minute (band 19.6–37.5) — checked first, per Fable, on our side: Flurry is up 88–89 % of the fight (the
+    stream's aura events only show its first application, the refreshes are `spell` events); the rage per swing is Unit::RewardRage's.
+    The bot swings about 40 times a minute against Rising Gods' players' about 58: the stand-in takes the Frost DK's place, so the raid
+    has no 20 % melee haste (Improved Icy Talons or Windfury) and the bot fewer swings and less rage. The rage dump stays mod-playerbots'
+    40 ("medium rage available", GenericTriggers.h l.53–75): the Wowhead guide names no figure ("when excess rage is present … will
+    not delay the more important spells").
+  - **Sunder Armor** 4.82 (band 0.68–4.35) — the bot sunders when no warrior tanks (PB WarriorActions.cpp l.48–73), as in this raid; its
+    target is Saurfang, as the owner's playbook keeps the melee on him (beasts only in reach): the target choice is the playbook's.
+  - Built for it: the rotation condition `anyDebuff` (anyone's debuff on the target: up, time left, stacks; editor and words in enGB and
+    deDE), Revitalize's rage 48541 and energy 48540 (their value from the record: EffectEnergize's own case is the mana 48542's only),
+    Titan's Grip (see Warrior).
+- **No rotation yet:** Protection Warrior, Combat Rogue (Rising Gods plays Slice and Dice with Eviscerate, the guide Rupture; Fable:
+  find a 3.3 source first), cat, bear, Restoration Shaman.
 - **Not in the kits** (all need the database): Horn of Winter, Killing Spree, Tricks of the Trade, Force of Nature.
 - **Browser** — seen in Saurfang 10N (13 Dec 2026): Ocnan, Stellena, Kalexand and Yegos decide their rotations' entries. The
   shamans, Retribution, Holy and Shadow are not in the default raid; they were checked in the tool only.

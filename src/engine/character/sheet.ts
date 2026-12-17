@@ -13,6 +13,9 @@ import { AURA, spellMod, type SpellModView } from "../spells/mods.ts";
 import { handlerApplied, totalModifier, totalMultiplier } from "../spells/stacking.ts";
 import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, SCRIPT_TRIGGERS, specOf } from "./specs.ts";
 
+/** Titan's Grip's damage reduction (EffectTitanGrip SE l.6226: CastSpell(unitTarget, 49152, true)). */
+const TITANS_GRIP_PENALTY = 49152;
+
 interface SpellData {
   name: string; rank: string; attributes: number; stances: number; stancesNot: number;
   /** AttributesEx … AttributesEx7 (tools/character-data.ts): [1] is AttributesEx2. */
@@ -448,6 +451,9 @@ export function sheetOf(input: CharacterInput): Sheet {
   // (P l.3335–3339): Will of the Necropolis 50150 teaches its absorb 52286 (the talent itself is not passive).
   for (const id of spec.talents) for (const e of spellOf(id).effects)
     if (e.effect === 36 && e.trigger) { const s = spellOf(e.trigger); if ((s.attributes & SPELL_ATTR0_PASSIVE) && fits(s)) add(e.trigger); }
+  // A talent's SPELL_EFFECT_TITAN_GRIP 155 (Titan's Grip 46917): EffectTitanGrip casts the effect's misc, 49152, at the caster when it is
+  // learnt (SE l.6212–6229); its amount below.
+  for (const id of spec.talents) for (const e of spellOf(id).effects) if (e.effect === 155 && e.misc) add(e.misc);
   // A talent's script casts (specs.ts SCRIPT_TRIGGERS: Feral Swiftness's dodge), when the cast spell fits the form.
   for (const id of spec.talents) if (auras.includes(id)) for (const t of SCRIPT_TRIGGERS[id] ?? []) if (fits(spellOf(t))) add(t);
   // The class's own passives (specs.ts CLASS_PASSIVES), a form's only in it (Savage Defense in the bear forms).
@@ -541,6 +547,13 @@ export function sheetOf(input: CharacterInput): Sheet {
       if (!AURA_EFFECTS.has(e.effect) || !e.aura || !inRange(id, e.i)) continue;
       effects.push({ aura: e.aura, amount: (givenOf(id, e.i) ?? modded(s, e.i, points(e))) * stacks, misc: e.misc, miscB: e.miscB, spell: id, i: e.i });
     }
+  }
+  // Titan's Grip's 49152 (AuraEffect::CalculateAmount SAE l.528–547): its MOD_DAMAGE_PERCENT_DONE is −10 with a weapon in the main hand
+  // and one in the off hand (or else a shield) when either is a two-hander (INVTYPE_2HWEAPON 17), else 0.
+  for (const e of effects) if (e.spell === TITANS_GRIP_PENALTY && e.aura === AURA.MOD_DAMAGE_PERCENT_DONE) {
+    const main = slotItem(16), off = slotItem(17);
+    const weaponOrShield = (item: ItemData | undefined) => item !== undefined && (item.cls === 2 || (item.cls === 4 && item.subclass === 6));
+    e.amount = main?.cls === 2 && weaponOrShield(off) && (main.inventoryType === 17 || off!.inventoryType === 17) ? -10 : 0;
   }
   // Heart of the Wild in cat or bear: half its intellect percentage as the form's stamina or attack power (SAE l.1504–1517).
   const hotw = form ? FORM_PASSIVES[form]?.heartOfTheWild : undefined;

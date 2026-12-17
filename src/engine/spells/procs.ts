@@ -862,7 +862,8 @@ export function canMeet(entry: ProcEntry, flags: number, spells: readonly SpellI
  *   negative only above 0, SI l.3213–3230); Nature's Grace's 16886 (positive): one MOD_CASTING_SPEED_NOT_STACK +20 on 1 (no case in
  *   _IsPositiveEffect). Attributes 0x40000 and 0, no AURA_IS_DEBUFF, no Mechanic, no trigger; no spell_custom_attr row (checked 25 Nov 2026).
  * - Living Seed's seed 48504 (S3a2 Task 17, positive): one DUMMY on TARGET_UNIT_TARGET_ALLY 21; its bloom 48503 (positive): one HEAL on
- *   TARGET_UNIT_CASTER 1; Revitalize's 48542 and 48543 (positive): one ENERGIZE (mana, runic power) on 21. Attributes 0x8040000 and 0x8000000
+ *   TARGET_UNIT_CASTER 1; Revitalize's 48542, 48541, 48540 and 48543 (positive): one ENERGIZE (mana, rage, energy, runic power) on 21 (48541
+ *   and 48540 checked 17 Dec 2026: the same record shape, Attributes 0x8000000, no spell_custom_attr row). Attributes 0x8040000 and 0x8000000
  *   (ALLOW_WHILE_SITTING, DO_NOT_SHEATH: no AURA_IS_DEBUFF), no Mechanic, no trigger; no spell_custom_attr row (checked 25 Nov 2026).
  * - The T10 Restoration 4P's Rejuvenation 70691 (S3a2 Task 18, positive): one PERIODIC_HEAL at TARGET_DEST_CASTER 18 with
  *   TARGET_UNIT_DEST_AREA_ALLY 31; Attributes 0, no AURA_IS_DEBUFF, no Mechanic, no trigger; no spell_custom_attr row (checked 25 Nov 2026).
@@ -1126,7 +1127,7 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   32391, 64371, // Shadow Embrace's debuff at the enemy (6); Eradication's haste on the caster (1).
   49921, 49909, 55078, 55095, 58578, 55262, 49924, 45470, 49941, 65658, 49938, 52212,
   56815, 56222, 56817, 71229, 55233, 48792, 48263, 61261, 64859, 47528, 45529, 47804, 70654, 47568, 50842, 43044, 71575, 49895, 47632,
-  48378, 48441, 48443, 48451, 33778, 64372, 18562, 29166, 50464, 53251, 48447, 48445, 17116, 22812, 50411, 2782, 16870, 16886, 48504, 48503, 48542, 48543, 70691, 71184, 71610, 67696, 55382,
+  48378, 48441, 48443, 48451, 33778, 64372, 18562, 29166, 50464, 53251, 48447, 48445, 17116, 22812, 50411, 2782, 16870, 16886, 48504, 48503, 48542, 48541, 48540, 48543, 70691, 71184, 71610, 67696, 55382,
   20268, 20267, 57319, 54648,
   53408, 20271, 53407, 20184, 20185, 20186, 31804, 54158, 68055, 21183, 54498, 54499, 42463, 31803, 26017, 48952, 20132, 61411, 53595, 48819, 48827, 48801, 48817, 48806, 63529, 62124, 67485, 31790, 31789, 31980, 54428, 31786, 63521,
   53601, 58597, 64205, 48788, 498, 66235, 66233, 25771, 61987, 61988, 70940, 70760, 67371, 64568, 64569,

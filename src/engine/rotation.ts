@@ -31,6 +31,7 @@ export type Cond =
   | { targetInMeleeRange: boolean }
   | { cooldownRunning: string; is: boolean }
   | { lifetimeAtLeast: number }
+  | { anyDebuff: string; up: boolean } | { anyDebuff: string; remainsBelow: number } | { anyDebuff: string; stacksBelow: number }
   | { energyAtLeast: number } | { energyBelow: number } | { comboAtLeast: number } | { rageAtLeast: number };
 
 /**
@@ -65,7 +66,8 @@ export interface Rotation { spec: string; source: RotationSource | RotationSourc
 
 export type CondKind = "buffUp" | "buffRemainsBelow" | "buffStacksAtLeast" | "buffAfter" | "debuffUp" | "debuffRemainsBelow" | "cooldownReady" | "manaBelow" | "manaAtLeast" | "targetHpBelow" | "healthBelow" | "runicPowerAtLeast" | "moving"
   | "hotUp" | "hotRemainsBelow" | "hotStacksBelow" | "membersBelow" | "lastCast" | "targetInMeleeRange" | "cooldownRunning"
-  | "energyAtLeast" | "energyBelow" | "comboAtLeast" | "rageAtLeast" | "lifetimeAtLeast";
+  | "energyAtLeast" | "energyBelow" | "comboAtLeast" | "rageAtLeast" | "lifetimeAtLeast"
+  | "anyDebuffUp" | "anyDebuffRemainsBelow" | "anyDebuffStacksBelow";
 /**
  * A condition resolved: its kind, its spell (0 for none), its argument (true for cooldownReady) and, for membersBelow, its count and (S7c1)
  * `group`: the count reads the entry target's subgroup (view.groupHp), not the pool.
@@ -112,7 +114,7 @@ export interface ResolvedRotation {
 export interface RotationTables { kits: Readonly<Record<string, readonly number[]>>; names: Readonly<Record<string, Readonly<Record<string, number>>>> }
 
 interface Shape {
-  name?: "buff" | "debuff" | "hot" | "cooldownReady" | "lastCast" | "cooldownRunning";
+  name?: "buff" | "debuff" | "hot" | "cooldownReady" | "lastCast" | "cooldownRunning" | "anyDebuff";
   arg?: string;
   type: "boolean" | "seconds" | "stacks" | "percent" | "points" | "combo" | "spell" | "none";
   /** A `count` beside the argument: a whole number, 1 or more. */
@@ -147,6 +149,11 @@ const SHAPES: readonly (readonly [CondKind, Shape])[] = [
   ["rageAtLeast", { arg: "rageAtLeast", type: "points" }],
   // 13 Dec 2026: mod-playerbots' DebuffTrigger lifetime test (lifetime.ts): the target's health over the estimated group dps, in seconds.
   ["lifetimeAtLeast", { arg: "lifetimeAtLeast", type: "seconds" }],
+  // 17 Dec 2026, the Fury Warrior's Sunder Armor: anyone's aura on the target (CastSunderArmorAction::isUseful reads GetAura with
+  // checkIsOwner false, PB Ai/Class/Warrior/WarriorActions.cpp l.71–72), its stacks and time left.
+  ["anyDebuffUp", { name: "anyDebuff", arg: "up", type: "boolean" }],
+  ["anyDebuffRemainsBelow", { name: "anyDebuff", arg: "remainsBelow", type: "seconds" }],
+  ["anyDebuffStacksBelow", { name: "anyDebuff", arg: "stacksBelow", type: "stacks" }],
 ];
 const ROTATION_KEYS = ["spec", "source", "notes", "entries"], ENTRY_KEYS = ["id", "cast", "target", "profile", "noTanks", "when", "off", "notes"];
 
@@ -209,7 +216,7 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
     const c = rawCond as Record<string, unknown>;
     const keys = Object.keys(c).filter((k) => k !== "mine" && k !== "group").sort().join(",");
     const found = SHAPES.find(([, shape]) => [shape.name, shape.arg, shape.count ? "count" : undefined].filter((k) => k !== undefined).sort().join(",") === keys);
-    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast / after, debuff up / remainsBelow, hot up / remainsBelow / stacksBelow, cooldownReady, manaBelow, manaAtLeast, targetHpBelow, healthBelow, runicPowerAtLeast, moving, membersBelow with count, lastCast with is, targetInMeleeRange, cooldownRunning with is, energyAtLeast, energyBelow, comboAtLeast, rageAtLeast)`, at);
+    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast / after, debuff up / remainsBelow, hot up / remainsBelow / stacksBelow, cooldownReady, manaBelow, manaAtLeast, targetHpBelow, healthBelow, runicPowerAtLeast, moving, membersBelow with count, lastCast with is, targetInMeleeRange, cooldownRunning with is, energyAtLeast, energyBelow, comboAtLeast, rageAtLeast, lifetimeAtLeast, anyDebuff up / remainsBelow / stacksBelow)`, at);
     const [kind, shape] = found;
     if ("mine" in c && (shape.name !== "debuff" || c.mine !== true)) throw err("shape", `${path}: "mine" can only be true, on a debuff (a debuff condition reads this caster's own debuffs)`, at);
     // S7c1 [Fable, 6 Dec 2026, Q12]: "group" counts the entry target's subgroup (Prayer of Healing's party), only on membersBelow.
@@ -412,6 +419,15 @@ export function evaluate(view: CasterView, c: Check): { holds: boolean; value: n
       return { holds: s !== null && s >= n, value: s };
     }
     case "healthBelow": return { holds: view.hp < n, value: view.hp };
+    // Anyone's aura on the target (17 Dec 2026): the target's auras with this caster's own on their way; remainsBelow and stacksBelow as
+    // the debuff and HoT ones (absent: ending, 0 stacks).
+    case "anyDebuffUp": case "anyDebuffRemainsBelow": case "anyDebuffStacksBelow": {
+      if (!view.targetAuras) throw new Error("decide: the anyDebuff conditions need view.targetAuras (casterView builds it)");
+      const h = heldOf([view.targetAuras(), view.pending], c.spell);
+      if (c.kind === "anyDebuffUp") return { holds: h.up === c.arg, value: h.up };
+      if (c.kind === "anyDebuffRemainsBelow") return { holds: h.remains !== null && h.remains < n * 1000, value: seconds(h.remains) };
+      return { holds: h.stacks < n, value: h.stacks };
+    }
     case "runicPowerAtLeast": { const pct = view.maxRunicPower > 0 ? (view.runicPower / view.maxRunicPower) * 100 : 0; return { holds: pct >= n, value: pct }; }
     case "moving": return { holds: view.moving === c.arg, value: view.moving };
     // The caster's own HoT on the entry's target (S3c1): CastAuraSpellAction::isUseful is false while the bot's own aura is on the

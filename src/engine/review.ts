@@ -189,7 +189,7 @@ export type Holder = "aim" | "self" | "mainTank";
 export interface KeptUpDef { aura: number; holder: Holder }
 /** EffectImplicitTargetA TARGET_UNIT_CASTER (SharedDefines.h Targets 1). */
 const TARGET_UNIT_CASTER = 1;
-const KEEPS = new Set(["debuffRemainsBelow", "buffRemainsBelow", "hotRemainsBelow", "hotStacksBelow"]);
+const KEEPS = new Set(["debuffRemainsBelow", "buffRemainsBelow", "hotRemainsBelow", "hotStacksBelow", "anyDebuffRemainsBelow", "anyDebuffStacksBelow"]);
 /** Whether the spell's own cast applies `aura`: its APPLY_AURA (the spell is the aura) or a TRIGGER_SPELL of it (Icy Touch → Frost Fever 55095). */
 const applies = (spell: number, aura: number): boolean =>
   spellInfo(spell).effects.some((x) => (x.effect === EFFECT.APPLY_AURA && spell === aura) || (x.effect === EFFECT.TRIGGER_SPELL && x.trigger === aura));
@@ -208,7 +208,7 @@ export function keptUpList(rotation: ResolvedRotation): KeptUpDef[] {
   for (const e of rotation.entries) {
     if (e.off || (e.target !== "aim" && e.target !== "self" && e.target !== "mainTank")) continue;
     for (const c of e.when) {
-      const wants = ((c.kind === "debuffUp" || c.kind === "buffUp" || c.kind === "hotUp") && c.arg === false) || KEEPS.has(c.kind);
+      const wants = ((c.kind === "debuffUp" || c.kind === "buffUp" || c.kind === "hotUp" || c.kind === "anyDebuffUp") && c.arg === false) || KEEPS.has(c.kind);
       if (wants && applies(e.spell, c.spell)) add({ aura: c.spell, holder: c.kind.startsWith("buff") ? "self" : e.target });
     }
     const info = spellInfo(e.spell);

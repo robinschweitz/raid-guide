@@ -8,7 +8,7 @@ import type { HealProfile } from "../engine/healTarget.ts";
 import { KITS, ROTATION_SPELLS } from "../engine/character/specs.ts";
 
 export type FormKind = "buff" | "debuff" | "hot" | "cooldown" | "mana" | "targetHp" | "health" | "runicPower" | "members" | "moving" | "lastCast" | "targetInMelee" | "cooldownRunning"
-  | "energy" | "combo" | "rage" | "lifetime";
+  | "energy" | "combo" | "rage" | "lifetime" | "anyDebuff";
 export type Compare = "up" | "down" | "remainsBelow" | "stacksAtLeast" | "stacksBelow" | "ready" | "below" | "atLeast" | "yes" | "no" | "pointsAtLeast" | "pointsBelow" | "after" | "secondsAtLeast";
 /**
  * One condition in the form: its kind, its spell name (buff, debuff, hot, cooldown), its comparison and its number (null when empty);
@@ -42,6 +42,8 @@ export const FORM: Readonly<Record<FormKind, { subject: "aura" | "kit" | null; c
   rage: { subject: null, compares: ["pointsAtLeast"] },
   // 13 Dec 2026: my target lives at least n s by mod-playerbots' group dps estimate (rotation.ts lifetimeAtLeast).
   lifetime: { subject: null, compares: ["secondsAtLeast"] },
+  // 17 Dec 2026: anyone's debuff on the target (rotation.ts anyDebuff: the Fury Warrior's Sunder Armor), as the HoT kind's comparisons.
+  anyDebuff: { subject: "aura", compares: ["up", "down", "remainsBelow", "stacksBelow"] },
 };
 
 export const takesNumber = (compare: Compare): boolean =>
@@ -91,6 +93,7 @@ export function formOf(c: Cond): CondForm {
   if ("buff" in o) return { kind: "buff", subject: o.buff as string, ...compare() };
   if ("debuff" in o) return { kind: "debuff", subject: o.debuff as string, ...compare() };
   if ("hot" in o) return { kind: "hot", subject: o.hot as string, ...compare() };
+  if ("anyDebuff" in o) return { kind: "anyDebuff", subject: o.anyDebuff as string, ...compare() };
   if ("cooldownReady" in o) return { kind: "cooldown", subject: o.cooldownReady as string, compare: "ready", value: null };
   if ("manaBelow" in o) return { kind: "mana", subject: null, compare: "below", value: o.manaBelow as number | null };
   if ("manaAtLeast" in o) return { kind: "mana", subject: null, compare: "atLeast", value: o.manaAtLeast as number | null };
@@ -131,6 +134,7 @@ export function condOf(f: CondForm): Cond {
     case "combo": return { comboAtLeast: n };
     case "rage": return { rageAtLeast: n };
     case "lifetime": return { lifetimeAtLeast: n };
+    case "anyDebuff": return f.compare === "remainsBelow" ? { anyDebuff: s, remainsBelow: n } : f.compare === "stacksBelow" ? { anyDebuff: s, stacksBelow: n } : { anyDebuff: s, up: f.compare === "up" };
   }
 }
 
@@ -183,6 +187,7 @@ export function checkOf(c: Cond, names: Readonly<Record<string, number>>): Check
     case "combo": return { kind: "comboAtLeast", spell: 0, arg: n };
     case "rage": return { kind: "rageAtLeast", spell: 0, arg: n };
     case "lifetime": return { kind: "lifetimeAtLeast", spell: 0, arg: n };
+    case "anyDebuff": return f.compare === "remainsBelow" ? { kind: "anyDebuffRemainsBelow", spell, arg: n } : f.compare === "stacksBelow" ? { kind: "anyDebuffStacksBelow", spell, arg: n } : { kind: "anyDebuffUp", spell, arg: f.compare === "up" };
   }
 }
 

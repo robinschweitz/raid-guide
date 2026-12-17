@@ -464,7 +464,7 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   // The Fury Warrior's bot (13 Dec 2026, server/rotations/fury-warrior.json, Wowhead's guide): its casts and Bloodsurge's Slam! 46916.
   "warrior:melee": {
     bloodthirst: 23881, whirlwind: 1680, slam: 47475, heroicStrike: 47450, execute: 47471, deathWish: 12292, bloodrage: 2687,
-    battleShout: 47436, bloodsurge: 46916,
+    battleShout: 47436, bloodsurge: 46916, sunderArmor: 7386, sunderArmorDebuff: 58567,
   },
   // The Elemental Shaman's bot (13 Dec 2026, server/rotations/elemental-shaman.json, Wowhead's guide): its casts and Flame Shock's DoT.
   "shaman:ranged": {

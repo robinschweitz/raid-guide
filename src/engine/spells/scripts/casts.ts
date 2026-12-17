@@ -143,9 +143,8 @@ export const SCRIPT_CASTS = {
   // Living Seed's seed 48504 at the healed unit (D l.733); the seed's bloom 48503 by its holder at itself (D l.755).
   spell_dru_living_seed: [48504],
   spell_dru_living_seed_proc: [48503],
-  // Revitalize's mana 48542 and runic power 48543 (D l.1586–1604). Its rage 48541 and energy 48540 are not declared: no runner unit has
-  // rage or energy (runner.ts checkKit's "Not in S3"), and the script throws at those power types.
-  spell_dru_revitalize: [48542, 48543],
+  // Revitalize's mana 48542, rage 48541, energy 48540 and runic power 48543 (D l.1586–1604).
+  spell_dru_revitalize: [48542, 48541, 48540, 48543],
   // The T10 4P bonus's Rejuvenation 70691, cast by the actor at no target (D l.1891); 70691's own target filter casts nothing (D l.1152–1194).
   spell_dru_t10_restoration_4p_bonus_dummy: [70691],
   spell_dru_t10_restoration_4p_bonus: [],

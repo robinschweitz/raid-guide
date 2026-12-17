@@ -31,7 +31,7 @@ const set = (head: number, shoulders: number, chest: number, legs: number, hands
 
 const SHIELD = 50794;                             // Neverending Winter
 const MACE = 50050;                               // Bonebreaker Scepter
-const GREATSWORD = 50048;                         // Citadel Enforcer's Claymore
+const GREATSWORD = 50048;                         // Quel'Delar, Might of the Faithful (item_template's name; unique-equippable, Flags 0x80000)
 
 /**
  * Each class and role's gear (`class:role`), its T10 set matched to the spec by the set's bonus spell in
@@ -39,9 +39,14 @@ const GREATSWORD = 50048;                         // Citadel Enforcer's Claymore
  * pair of raid.ts CLASS_ROLES has one.
  */
 export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = {
-  // Ymirjar Lord's Plate (set 896, protection), mace and shield; Ymirjar Lord's Battlegear (895), the Claymore.
+  // Ymirjar Lord's Plate (set 896, protection), mace and shield; Ymirjar Lord's Battlegear (895), two Glorenzelg, High-Blade of the
+  // Silver Hand (Titan's Grip, 17 Dec 2026): the guide's best two-hander after the legendary (Wowhead's "Fury Warrior DPS Phase 4 Best
+  // in Slot Gear", Babyhoof, updated 2024/02/05, read 17 Dec 2026; its weapon table lists only two-handers), in its lowest version, 50070
+  // (271; Flags 0, maxcount 0, so two can be worn), as the Frost DK's two Havoc's Calls (Fable, 6 Dec 2026, Q1). Quel'Delar 50048,
+  // worn before, is unique-equippable, and with one two-hander the bot swung half as often as Rising Gods' Fury warriors (17 Dec 2026:
+  // about 10 white swings a minute against their 30).
   "warrior:tank": { ...set(50848, 50846, 50850, 50847, 50849), ...PLATE, 15: CLOAKS.tank, 16: MACE, 17: SHIELD },
-  "warrior:melee": { ...set(50080, 50082, 50078, 50081, 50079), ...PLATE, 15: CLOAKS.agility, 16: GREATSWORD },
+  "warrior:melee": { ...set(50080, 50082, 50078, 50081, 50079), ...PLATE, 15: CLOAKS.agility, 16: 50070, 17: 50070 },
   // Lightsworn Plate (901, protection), Bonebreaker Scepter and Neverending Winter.
   "paladin:tank": { ...set(50862, 50860, 50864, 50861, 50863), ...PLATE, 15: CLOAKS.tank, 16: MACE, 17: SHIELD },
   // Lightsworn Garb (899, holy), mace and shield; Lightsworn Battlegear (900, retribution), the Claymore.

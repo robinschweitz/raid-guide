@@ -290,7 +290,8 @@ const REVITALIZE: Readonly<Record<number, number>> = { [POWER.MANA]: 48542, 1: 4
 // the actor casts 48542 (mana), 48541 (rage), 48540 (energy) or 48543 (runic power) at it, triggered, with the aura effect (l.1583–1604);
 // another power type nothing (l.1600–1601).
 // - A model unit keeps no power (Fable's decision 5, 25 Nov 2026): the roll is drawn, then nothing is given ([I]).
-// - Rage and energy: no runner unit has them (runner.ts checkKit's "Not in S3"): an error.
+// - Rage and energy (17 Dec 2026, the warriors', rogue's and feral druid's runners): 48541 and 48540 have no case in EffectEnergize's
+//   switch (SE l.2010–2037), so their amount is the record's (cast.ts ENERGIZE).
 auraScripts["spell_dru_revitalize"] = {
   effectProc: {
     0: (c) => {
@@ -301,7 +302,6 @@ auraScripts["spell_dru_revitalize"] = {
       if (power === undefined) return "prevent";
       const id = REVITALIZE[power];
       if (id === undefined) return "prevent";
-      if (id === 48541 || id === 48540) throw new Error(`${target.name}: Revitalize's ${id} (rage or energy) is not built (runner.ts checkKit's "Not in S3")`);
       castTriggered(c.world, c.ev.actor, target, id, c.ev.at, { triggeredBy: c.spell });
       return "prevent";
     },

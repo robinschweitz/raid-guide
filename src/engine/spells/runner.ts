@@ -492,7 +492,6 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  * - Intensity 17108's rage on Enrage (35359): its proc entry's family mask (Enrage, 0x80000) meets no kit spell.
  * - Natural Shapeshifter 16835, Nature's Focus 17066 (pushback: no spell pushback in the runner), Subtlety's dispel resist (SPELLMOD 28:
  *   read by enemies' dispels only, S3a2 Task 15): spell mods without a reader in the kit's casts.
- * - Revitalize's rage and energy 48541, 48540: no runner unit has rage or energy; the script throws for those power types.
  * - Tree of Life 33891 as a cast: the sheet's self buff (Fable's decision 4, 25 Nov 2026).
  * - The Balance T10 bonus 70718 (Omen of Clarity's 70721, D l.280–281): not in the premade; the script throws where it is held.
  * Open points S3a adds (docs/superpowers/plans/2026-11-25-resto-druid-s3a1.md, -s3a2.md):
