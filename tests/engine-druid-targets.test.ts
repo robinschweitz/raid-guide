@@ -87,6 +87,9 @@ test("the ally targets leave the positivity of every spell checked before S3a as
     15290,
     // Revitalize's rage and energy at the Lifebloom's friend (21, as its mana 48542; 17 Dec 2026, the Fury Warrior's bot).
     48541, 48540,
+    // The priests' and the Fire Mage's full bars at a friend or the raid (21, 57; 17 Dec 2026, procs.ts's notes,
+    // tests/engine-priest-mage-bars.test.ts): Fear Ward, the single-target raid buffs, Remove Curse, Slow Fall, Focus Magic's caster part.
+    6346, 48161, 48073, 48169, 42995, 130, 475,
     // The bots' crowd controls without a record (their positivity from the module casts' export: tests/engine-charm-control-outlasts.test.ts).
     12826, 51514, 6215, 2094]);
   for (const id of POSITIVITY_CHECKED) {

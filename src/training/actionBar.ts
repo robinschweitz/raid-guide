@@ -120,7 +120,7 @@ export const ATTACK_BUTTON = 6603;
  * | 0 | Pain Suppression 33206 |
  * | - | Power Infusion 10060 |
  * | = | Inner Focus 14751 |
- * | clicked | Renew 48068, Greater Heal 48063, Hymn of Hope 64901, Desperate Prayer 48173, Inner Fire 48168 |
+ * | clicked | Renew 48068, Greater Heal 48063, Hymn of Hope 64901, Desperate Prayer 48173, Inner Fire 48168; then her full bar's (17 Dec 2026, specs.ts KITS): Fear Ward 6346, Psychic Scream 10890, Fade 586, Holy Nova 48078, Smite 48123, Holy Fire 48135, Mind Blast 48127, Shadow Word: Pain 48125, Shadow Word: Death 48158, Devouring Plague 48300, Mind Sear 53023 |
  *
  * Its auras, each a row of the client's Spell.dbc (read 7 Dec 2026; not serverOnlySpells): Borrowed Time 59891 (the player frame), Weakened
  * Soul 6788, Prayer of Mending's aura 48111 (the bar's 48113 casts it), Grace 47930 and Divine Aegis 47753 (the raid frames). Power Word:
@@ -136,6 +136,8 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   "warrior:melee": { spells: [ATTACK_BUTTON, ...KITS["warrior:melee"]!], auras: [18499, 1719, 12292, 47436, 2687, 46916], attack: true },
   // Beacon of Light, Sacred Shield, Seal of Wisdom, Divine Favor, Divine Illumination, Infusion of Light, Light's Grace, Divine Plea, Forbearance.
   // Shadowform, Vampiric Embrace, Dispersion, Fade, Power Word: Shield, Weakened Soul, Shadow Weaving, Mind Melt, Improved Spirit Tap, Inner Fire.
+  // Its bar is the kit's order (17 Dec 2026): the twelve damage spells and defensives up to Psychic Scream on keys, then Fear Ward, Dispel
+  // Magic, Abolish Disease and Inner Fire clicked.
   // Maelstrom Weapon, Stormstrike's debuff, Flurry, Shamanistic Rage, Lightning Shield, Flame Shock.
   "shaman:melee": { spells: [ATTACK_BUTTON, ...KITS["shaman:melee"]!], auras: [53817, 17364, 16280, 30823, 49281, 49233], attack: true },
   // Moonkin Form, Eclipse (Solar, Lunar), Nature's Grace, Owlkin Frenzy, Barkskin, Innervate.
@@ -158,9 +160,13 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
     auras: [],
   },
   "mage:ranged": {
-    // Living Bomb's explosion (55362) is triggered, not a button.
-    spells: [42833, 55360, 42891, 42859, 42873, 12051],
-    auras: [48108, 22959, 12654, 12536, 70753, 43046],
+    // Living Bomb's explosion (55362) is triggered, not a button. The full bar (17 Dec 2026, specs.ts KITS): the first six as before, then
+    // the cooldowns and interrupts on keys (Combustion, Frostfire Bolt, Flamestrike, Counterspell, Ice Block, Remove Curse); the situational
+    // rest clicked (Frost Nova, Cone of Cold, Arcane Explosion, Fire Ward, Frost Ward, Ice Lance, Frostbolt, Arcane Missiles,
+    // Arcane Blast). Its new auras, client spells (not serverOnlySpells): Combustion's stacks 28682, Frostfire Bolt's Permafrost 68391.
+    spells: [42833, 55360, 42891, 42859, 42873, 12051, 11129, 47610, 42926, 2139, 45438, 475,
+      42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897],
+    auras: [48108, 22959, 12654, 12536, 70753, 43046, 28682, 68391],
   },
   "deathknight:tank": {
     spells: [56815, 49909, 49921, 50842, 49924, 55262, 48982, 49941, 49938, 45529, 56222, 47528, 47568, 55233, 48792, 49930, 49895],
@@ -175,7 +181,8 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
     auras: [20132, 58597, 31801, 25780, 25771, 31803, 20186, 20185, 20184],
   },
   "priest:healer": {
-    spells: [48066, 53007, 48113, 48071, 48120, 48072, 988, 552, 64843, 33206, 10060, 14751, 48068, 48063, 64901, 48173, 48168],
+    spells: [48066, 53007, 48113, 48071, 48120, 48072, 988, 552, 64843, 33206, 10060, 14751, 48068, 48063, 64901, 48173, 48168,
+      6346, 10890, 586, 48078, 48123, 48135, 48127, 48125, 48158, 48300, 53023],
     auras: [59891, 6788, 48111, 47930, 47753],
     raid: [{ spell: 48066 }, { spell: 6788, anyCaster: true }, { spell: 48111 }, { spell: 48068 }, { spell: 47930 }, { spell: 47753 },
       { spell: 33206 }, { spell: 10060 }],

@@ -1296,7 +1296,21 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // Grace 31836, Eradication 47197, Borrowed Time 52800, Shield of the Templar 53711, Rime 59057, Nature's Grace 61346, the Icecrown 25 caster
   // trinket's 71602. Each holds only APPLY_AURA effects at TARGET_UNIT_CASTER 1 and no AURA_IS_DEBUFF: positive. No spell_custom_attr row (read
   // 7 Dec 2026). Found by scanning every exported record's trigger.
-  12577, 16164, 16864, 26016, 31836, 47197, 52800, 53711, 59057, 61346, 71602]);
+  12577, 16164, 16864, 26016, 31836, 47197, 52800, 53711, 59057, 61346, 71602,
+  // The priests' and the Fire Mage's full bars (17 Dec 2026), each read from the export (attributes, Mechanic, effects and their targets) against
+  // _IsPositiveEffect (SI l.3057–3262) and _IsPositiveTarget (l.3274–3291); none has SPELL_ATTR0_AURA_IS_DEBUFF or MECHANIC_IMMUNE_SHIELD or a
+  // spell_custom_attr row. Helpful (every effect at an ally target, no aura of the switch below 0): Fear Ward 6346 (MECHANIC_IMMUNITY 77 of
+  // fear 5, not one of the four non-positive immunities, l.3189–3200, at 21), Slow Fall 130 (FEATHER_FALL 105 at 57), Remove Curse 475 (DISPEL
+  // at 21), Fire Ward 43010 and Frost Ward 43012 (SCHOOL_ABSORB 69 and REFLECT_SPELLS_SCHOOL 74 at 1), Combustion 11129 (ADD_PCT_MODIFIER of
+  // SPELLMOD_CRIT_DAMAGE_BONUS +51 and TRIGGER_SPELL of 28682 at 1, whose trigger is positive, l.3248–3255) and its stack 28682
+  // (ADD_FLAT_MODIFIER of SPELLMOD_CRITICAL_CHANCE at 1). Harmful (an enemy target, l.3274–3291, or SCHOOL_DAMAGE alone, l.3093–3106): Smite
+  // 48123, Ice Lance 42914 and Arcane Explosion 42921 (SCHOOL_DAMAGE alone at 6 and 22/15), Counterspell 2139 (INTERRUPT_CAST 68 at 6;
+  // Mechanic 26), Frost Nova 42917 (MOD_ROOT, l.3171–3179, and damage at 22/15), Frostbolt 42842 and Frostfire Bolt 47610 (MOD_DECREASE_SPEED
+  // 33 off the caster, l.3185–3191, at 6), Arcane Missiles 42846 (DUMMY at 6; its PERIODIC_TRIGGER_SPELL at 1 triggers 42845, whose
+  // SCHOOL_DAMAGE alone at the channel target 77 is not positive, l.3141–3160) and its missile 42845, Frostfire Bolt's Permafrost 68391
+  // (attributes 0x190; its only effect, index 2, MOD_HEALING_PCT of 0 at 6: not below 0, but an enemy target).
+  68391, 6346, 130, 475, 43010, 43012, 11129, 28682,
+  48123, 42914, 42921, 2139, 42917, 42842, 47610, 42846, 42845]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).

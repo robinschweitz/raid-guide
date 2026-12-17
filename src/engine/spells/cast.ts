@@ -228,7 +228,7 @@ const ONLY_IN_SPELLBOOK_UNTIL_LEARNED = { ex: 7, bit: 0x00010000 };
  * sheet's armour at TOTAL_PCT, HandleModResistancePercent SAE l.4166–4186) and of one stat other than stamina (the stat's TOTAL_PCT,
  * HandleModTotalPercentStat SAE l.4366–4400); another school, stamina or all stats not built (checkEffects).
  */
-export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring Plague: leechTick */, 227 /* PERIODIC_TRIGGER_SPELL_WITH_VALUE, Mind Flay: tick */, 28 /* REFLECT_SPELLS: held, its roll an error (rollHit, taken.ts) */, AURA.MOD_POWER_REGEN_PERCENT /* of energy only (checkEffects) */,
+export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring Plague: leechTick */, 227 /* PERIODIC_TRIGGER_SPELL_WITH_VALUE, Mind Flay: tick */, 28 /* REFLECT_SPELLS: held, its roll an error (rollHit, taken.ts) */, 74 /* REFLECT_SPELLS_SCHOOL: the same; a 0 % one rolls nothing (taken.ts; the mage's wards) */, AURA.MOD_POWER_REGEN_PERCENT /* of energy only (checkEffects) */,
   AURA.MOD_EXPERTISE /* held: character/held.ts folds it into the sheet (Seal of Vengeance 31801) */,
   AURA.MELEE_SLOW /* 193: swing.ts attackSpeedOf and damage.ts castSpeedOf (Judgements of the Pure 54153) */,
   194 /* MOD_TARGET_ABSORB_SCHOOL: an error only against a victim's SCHOOL_ABSORB (absorb.ts) */,

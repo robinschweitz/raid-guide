@@ -76,6 +76,13 @@ export interface AuraScript {
   /** AfterEffectApply by effect index (AURA_EFFECT_HANDLE_REAL: a new aura, not a refresh). */
   afterApply?: Record<number, ApplyHook>;
   /**
+   * AfterEffectApply by effect index of a handler registered with AURA_EFFECT_HANDLE_REAL_OR_REAPPLY_MASK, on a refresh: ModStackAmount always
+   * calls SetStackAmount (SA l.1083–1113), whose ChangeAmount(…, onStackOrReapply true) runs HandleEffect with AURA_EFFECT_HANDLE_REAPPLY
+   * (SA l.1069–1076, SAE l.713–733), so such a handler runs again (spell_mage_frostfire_bolt's Permafrost, MAGE l.1522). Not the first apply
+   * (afterApply has it).
+   */
+  afterReapply?: Record<number, ApplyHook>;
+  /**
    * OnEffectApply with AURA_EFFECT_HANDLE_CHANGE_AMOUNT by effect index: a held aura's new stack count (Aura::SetStackAmount SA l.1048–1076 →
    * AuraEffect::ChangeAmount SAE l.713–745 → HandleEffect(CHANGE_AMOUNT)), after its amounts' recalculation (the Enhancement Shaman's Maelstrom
    * Weapon, 11 Dec 2026). Not the first apply (AURA_EFFECT_HANDLE_REAL).
