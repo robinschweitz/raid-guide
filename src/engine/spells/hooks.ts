@@ -292,6 +292,9 @@ export const provisionHooks = new Map<number, (world: World, holder: Unit, targe
  */
 export interface HitOpts { readonly charmedStandIn?: true }
 
+/** A creature's white swing as a proc reads it (combat.ts strikeHit; melee.ts SwingResult's fields). */
+export interface StrikeHit { readonly outcome: MeleeOutcome; readonly damage: number; readonly blocked: number; readonly fullBlock: boolean; readonly absorbed?: number; readonly immune?: true }
+
 /**
  * The runner's taken path for outside damage and heals (spells/taken.ts moduleDamage, modelHeal), set by runner.ts: combat.ts
  * reaches it without an import cycle. `swing` and `meleeSpell`: a creature's white swing and a module's melee spell at a player
@@ -302,7 +305,7 @@ export const takenHooks: {
   heal?: (world: World, source: Unit, victim: Unit, spell: number, amount: number) => void;
   /** A rage user's rage from damage taken (spells/rage.ts takenRage), at combat.ts applyDamage. */
   rage?: (world: World, source: Unit, victim: Unit, damage: number, absorbed: number) => void;
-  swing?: (world: World, attacker: Unit, victim: Unit, base: number, at: number) => MeleeOutcome;
+  swing?: (world: World, attacker: Unit, victim: Unit, base: number, at: number) => StrikeHit;
   meleeSpell?: (world: World, attacker: Unit, victim: Unit, base: number, spell: number, at: number) => MeleeOutcome;
   /**
    * A model unit's taken procs (stage S3a2 Task 17, Fable's decision 5, 25 Nov 2026): combat.ts dealDamage's model branch, after the

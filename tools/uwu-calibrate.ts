@@ -25,7 +25,12 @@ import { CULTIST, DEATHWHISPER } from "../src/engine/bosses/deathwhisper/script.
 export type Row = [number, string, string, string, number, string];
 /** A creature tools/uwu-fetch.ts asked for by its guid: its own swings, its own buffs and the attack-power debuffs on it. */
 export interface Creature { id: string; name: string; events: Row[] }
-export interface Fixture { source: { report: string; evening: string; boss: string; mode: string }; players: { id: string; cls: string }[]; creatures?: Creature[]; events: Row[] }
+/**
+ * beastAuras (Saurfang's fights): the raid's attack-power debuffs (AP_DEBUFFS) on his Blood Beasts, applied, refreshed and removed,
+ * each from its applier's own answer: [t, event, the player's alias, the beast as b01, b02 … (its guid in order of first appearance
+ * in the fight), spell, fields]. The beasts' swings are in `events` (the victims' answers), without the beast's guid.
+ */
+export interface Fixture { source: { report: string; evening: string; boss: string; mode: string }; players: { id: string; cls: string }[]; creatures?: Creature[]; beastAuras?: Row[]; events: Row[] }
 
 /** Every fixture under the directory, calibration-only ones (deathbringer-saurfang/calibration) included. */
 export function loadFixtures(dir = "tests/fixtures/uwu"): Fixture[] {
@@ -40,8 +45,10 @@ export function loadFixtures(dir = "tests/fixtures/uwu"): Fixture[] {
 
 const NOVA = new Set([72380, 72438, 72439, 72440]), BOILING = new Set([72385, 72441, 72442, 72443]);
 const LEECH = new Set([72409, 72447, 72448, 72449]), RUNE = 72410, MARK = 72293;
-/** Every spell bloodPower and tankShares read (tools/uwu-fetch.ts --calibration keeps these). */
-export const CALIBRATION_SPELLS = new Set([...NOVA, ...BOILING, ...LEECH, RUNE, MARK]);
+/** Scent of Blood 72769: a Blood Beast's heroic cast on the raid (its slow); its 72771 on the beast, +300 % physical damage done, 10 s. */
+export const SCENT_OF_BLOOD = 72769;
+/** Every spell bloodPower, tankShares and beastEstimates read (tools/uwu-fetch.ts --calibration keeps these). */
+export const CALIBRATION_SPELLS = new Set([...NOVA, ...BOILING, ...LEECH, RUNE, MARK, SCENT_OF_BLOOD]);
 /** Spell.dbc 72380/72438 (the heroic ids, 72439/72440, have the same): base points + 1 to base points + die sides, mean. */
 const NOVA_MEAN = { 10: 8000, 25: 10000 };
 
@@ -229,7 +236,7 @@ export interface Estimate {
  */
 export function calibrate(fixtures: Fixture[]): Estimate[] {
   const shares = tankShares(fixtures);
-  const xs = new Map<string, { values: number[]; tanks: Map<string, number[]>; info: Map<string, { share: number; n: number; cls: string }> }>();
+  const xs: Samples = new Map();
   for (const f of fixtures) {
     const night = shares.get(stamp(f));
     if (!night) continue;
@@ -257,6 +264,13 @@ export function calibrate(fixtures: Fixture[]): Estimate[] {
       xs.set(key, s);
     }
   }
+  return estimates(xs);
+}
+
+type Samples = Map<string, { values: number[]; tanks: Map<string, number[]>; info: Map<string, { share: number; n: number; cls: string }> }>;
+
+/** Each `boss|kind|mode` cell's Estimate from its per-swing values by tank (the rule of Estimate). */
+function estimates(xs: Samples): Estimate[] {
   return [...xs].map(([key, s]) => {
     const [boss, kind, mode] = key.split("|") as [string, string, string];
     const perTank = [...s.tanks].map(([who, v]) => { const i = s.info.get(who)!; return { who, cls: i.cls, share: i.share, novas: i.n, modifier: median(v), swings: v.length }; });
@@ -264,6 +278,70 @@ export function calibrate(fixtures: Fixture[]): Estimate[] {
     const kept = medians.length >= 6 ? medians.filter((_, i, all) => i !== all.reduce((far, m, j) => (Math.abs(m - modifier) > Math.abs(all[far]! - modifier) ? j : far), 0)) : medians;
     return { boss, kind, mode, modifier, low: Math.min(...kept), high: Math.max(...kept), swings: s.values.length, tanks: s.tanks.size, perTank };
   }).sort((a, b) => `${a.boss}${a.kind}${a.mode}`.localeCompare(`${b.boss}${b.kind}${b.mode}`));
+}
+
+/** Saurfang's Blood Beasts (npc 38508; the names as the enGB and deDE clients log them) and their weapon (script.ts SAURFANG.beast). */
+export const BLOOD_BEAST = { names: ["Blood Beast", "Blutbestie"], base: 173.024, attackPower: 782, attackTime: 1000 } as const;
+const isBeast = (name: string): boolean => (BLOOD_BEAST.names as readonly string[]).includes(name);
+
+/**
+ * When a swing of some Blood Beast is known to be free of the raid's attack-power debuffs: no beast holds one (beastAuras) and none
+ * comes or goes within 100 ms. A swing in the log does not name its beast (the victim's answer carries the victim's guid), so a debuff
+ * on any beast leaves the swing out.
+ */
+function beastsUndebuffed(f: Fixture): (t: number) => boolean {
+  const open = new Map<string, number>(), spans: [number, number][] = [], edges: number[] = [];
+  for (const e of [...(f.beastAuras ?? [])].sort((a, b) => a[0] - b[0])) {
+    const key = `${e[3]} ${e[4]} ${e[2]}`;
+    edges.push(e[0]);
+    if (e[1] === "SPELL_AURA_REMOVED") { spans.push([open.get(key) ?? -Infinity, e[0]]); open.delete(key); }
+    else if (!open.has(key)) open.set(key, e[0]);
+  }
+  for (const [, from] of open) spans.push([from, Infinity]);
+  return (t) => !edges.some((x) => Math.abs(t - x) <= 100) && !spans.some(([a, b]) => t > a && t < b);
+}
+
+/**
+ * Heroic Scent of Blood's windows: from each cast (its 72769 landing on the raid, applications within 1 s one cast) to 10 s later,
+ * the 72771 on every beast (AzerothCore l.525–530 and l.1926–1927: summons.DoAction, each beast casts on itself; Spell.dbc 72771
+ * duration 10000); true while one is open or within 100 ms of its edges.
+ */
+function scented(f: Fixture): (t: number) => boolean {
+  const starts: number[] = [];
+  for (const e of f.events.filter((x) => x[4] === SCENT_OF_BLOOD && x[1] === "SPELL_AURA_APPLIED").sort((a, b) => a[0] - b[0])) if (!starts.length || e[0] - starts.at(-1)! > 1000) starts.push(e[0]);
+  return (t) => starts.some((s) => t >= s - 100 && t <= s + 10100);
+}
+
+/**
+ * The Blood Beasts' modifier by mode, as calibrate's (Estimate's rule): each beast swing (in `events`, the victims' answers) on a
+ * calibrated tank outside its cooldowns, before mitigation (rawHit: no crit, no whole absorb), over the tank's Blood Nova share that
+ * evening and the weapon's mean at modifier 1 (BLOOD_BEAST). Left out besides calibrate's: a swing while any beast holds an
+ * attack-power debuff (beastsUndebuffed: the beast is not known), and a heroic swing in a Scent of Blood window (scented: whether the
+ * swinging beast holds 72771 is not known either). The beasts have no Blood Power nor buffs of their own besides Scent of Blood.
+ */
+export function beastEstimates(fixtures: Fixture[]): Estimate[] {
+  const shares = tankShares(fixtures);
+  const xs: Samples = new Map();
+  for (const f of fixtures.filter((x) => x.source.boss === "deathbringer-saurfang")) {
+    const night = shares.get(stamp(f));
+    if (!night) continue;
+    const cd = onCooldown(f), free = beastsUndebuffed(f), scent = scented(f);
+    for (const e of f.events) {
+      if (e[0] < 0 || e[4] !== 1 || !/^SWING_/.test(e[1]) || !isBeast(e[2])) continue;
+      const tank = night.get(e[3]);
+      if (!tank || cd(e[3], e[0]) || !free(e[0]) || scent(e[0])) continue;
+      const raw = rawHit(e);
+      if (raw === null) continue;
+      const key = `deathbringer-saurfang|bloodBeast|${f.source.mode}`, who = `${stamp(f)} ${e[3]}`;
+      const s = xs.get(key) ?? { values: [] as number[], tanks: new Map<string, number[]>(), info: new Map<string, { share: number; n: number; cls: string }>() };
+      const v = raw / tank.share / unit(BLOOD_BEAST.base, BLOOD_BEAST.attackPower, BLOOD_BEAST.attackTime);
+      s.values.push(v);
+      s.tanks.set(who, [...(s.tanks.get(who) ?? []), v]);
+      s.info.set(who, tank);
+      xs.set(key, s);
+    }
+  }
+  return estimates(xs);
 }
 
 /**
@@ -282,7 +360,7 @@ if (process.argv[1]?.endsWith("uwu-calibrate.ts")) {
     if (!whole) console.log(`  rebuild short: ${f.source.mode} ${stamp(f)} marks at ${marks.join(" ")}`);
   }
   console.log("modifier (median; the tanks' medians from–to; swings, tanks):");
-  for (const e of calibrate(fixtures)) {
+  for (const e of [...calibrate(fixtures), ...beastEstimates(fixtures)]) {
     console.log(`  ${e.boss.padEnd(22)} ${e.kind.padEnd(16)} ${e.mode}  ${e.modifier.toFixed(1).padStart(6)}  ${e.low.toFixed(1)}–${e.high.toFixed(1)}  (${e.swings}, ${e.tanks})`);
     if (process.argv.includes("--tanks")) for (const t of e.perTank) console.log(`      ${t.who.padEnd(24)} ${t.cls.padEnd(12)} share ${t.share.toFixed(3)} (${t.novas})  ${t.modifier.toFixed(1)} (${t.swings})`);
   }

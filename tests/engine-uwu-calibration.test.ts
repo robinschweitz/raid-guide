@@ -3,10 +3,10 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bloodPower, calibrate, loadFixtures, median, rawHit, replaces, tankShares, tanks } from "../tools/uwu-calibrate.ts";
+import { beastEstimates, bloodPower, calibrate, loadFixtures, median, rawHit, replaces, tankShares, tanks } from "../tools/uwu-calibrate.ts";
 import { meleeModifier } from "../src/engine/bosses/deathwhisper/script.ts";
 import { MARROWGAR, RISING_GODS as MARROWGAR_RG } from "../src/engine/bosses/marrowgar/script.ts";
-import { SAURFANG, RISING_GODS as SAURFANG_RG } from "../src/engine/bosses/saurfang/script.ts";
+import { beastModifier, SAURFANG, RISING_GODS as SAURFANG_RG } from "../src/engine/bosses/saurfang/script.ts";
 import { CULTIST, DEATHWHISPER } from "../src/engine/bosses/deathwhisper/script.ts";
 import type { World } from "../src/engine/types.ts";
 
@@ -68,4 +68,21 @@ test("a Deformed Fanatic hits as a Fanatic under Dark Transformation's ×2 on Ri
     // Within 25 % of the Fanatic's: AzerothCore's entry would be 300 %.
     assert.ok(Math.abs(e.modifier / fanatic - 1) < 0.25, `${e.mode}: seen ${e.modifier.toFixed(1)}, the Fanatic ${fanatic}`);
   }
+});
+
+test("the Blood Beasts' Rising Gods modifier is its calibration (beastEstimates, the same rule), else AzerothCore's 18.4", () => {
+  const modes: Record<string, World["difficulty"]> = { "10N": "10n", "25N": "25n", "10H": "10h", "25H": "25h" };
+  const seen = new Map(beastEstimates(fixtures).map((e) => [e.mode, e]));
+  // 10H: every swing on a calibrated tank lies in a Scent of Blood window or under Vindication on some beast (none left).
+  assert.deepEqual([...seen.keys()].sort(), ["10N", "25H", "25N"]);
+  for (const [mode, d] of Object.entries(modes)) {
+    const e = seen.get(mode), world = (profile: World["profile"]) => ({ profile, difficulty: d }) as World;
+    assert.equal(beastModifier(world("azerothcore")), SAURFANG.beast.weapon.damageModifier);
+    if (e && replaces(e, SAURFANG.beast.weapon.damageModifier)) {
+      assert.ok(Math.abs(beastModifier(world("rising-gods")) - e.modifier) <= 0.05, `${mode}: engine ${beastModifier(world("rising-gods"))}, seen ${e.modifier.toFixed(1)} (${e.low.toFixed(1)}–${e.high.toFixed(1)}; ${e.swings}, ${e.tanks})`);
+      assert.ok(SAURFANG_RG.beastDamageModifier[d] !== undefined);
+    } else assert.equal(beastModifier(world("rising-gods")), SAURFANG.beast.weapon.damageModifier, mode);
+  }
+  // About 2.2 times AzerothCore's in 10N, 2.6 in 25N, 5.6 in 25H.
+  assert.ok(seen.get("10N")!.modifier > 2 * SAURFANG.beast.weapon.damageModifier && seen.get("25H")!.modifier > 5 * SAURFANG.beast.weapon.damageModifier);
 });
