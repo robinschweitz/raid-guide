@@ -6,7 +6,8 @@
 // (spells/view.ts casterView, the one the bots decide over; S2c2 Task 5). S3c2 Task 6: the bar is the
 // human's spec's (actionBar.ts barOf); the raid rows are clickable (a raid frame's click, inputs.ts), mark the
 // selection and show the human's own HoTs (raidFrames.ts); a friendly target's frame is green; targeting mode
-// shows the client's targeting cursor.
+// shows the client's targeting cursor. The human's pet (18 Dec 2026, petBar.ts): its frame under the player's and its bar above the action bar,
+// for any pet kind.
 
 import { inWorld } from "../engine/world.ts";
 import type { World, Unit } from "../engine/types.ts";
@@ -30,6 +31,7 @@ import { fillNames } from "../engine/names.ts";
 import type { Advice } from "../engine/advice.ts";
 import type { ResolvedRotation } from "../engine/rotation.ts";
 import type { Words } from "../engine/playbook.ts";
+import { PET_NAME_KEY, PET_TEXTURE_KEY, petBarOf, petButtonStates, petFrameOf, type PetButton } from "./petBar.ts";
 
 /** Our own labels (decision 9: enGB and deDE, listed in docs/BROWSER-TEXT.md). */
 const LABELS: Record<ClientLocale, Record<string, string>> = {
@@ -69,6 +71,12 @@ export interface HudOptions {
    * rotation. The advice itself is the coach's (coach.ts, unit.ai.advice).
    */
   advice: { rotation: ResolvedRotation; notes: ReadonlyMap<string, Words> } | null;
+  /**
+   * The pet's frame and bar (petBar.ts): the command and react textures (PetActionBarFrame.lua's PET_<name>_TEXTURE, petBar.ts loadPetTextures)
+   * and a pet family's name and icon (CreatureFamily.dbc, the locale's: WorldTables creatureFamilyName and creatureFamilyIcon). Required for a
+   * human whose character has a pet.
+   */
+  pet?: { textures: ReadonlyMap<string, string>; family(id: number): { name: string; icon: string | undefined } };
 }
 
 /**
@@ -166,6 +174,26 @@ body.targeting, body.targeting * { cursor: var(--targeting-cursor) !important; }
 #hud .assist { position: absolute; right: 14px; bottom: 46px; display: flex; gap: 4px; pointer-events: auto; }
 #hud .assist button { font: 12px system-ui, sans-serif; padding: 3px 8px; background: rgba(10,12,16,.7); color: #ccc; border: 1px solid #3a3f4a; border-radius: 5px; cursor: pointer; }
 #hud .assist button[aria-pressed="true"] { color: #3cf06e; border-color: #3cf06e; }
+/* The player's and the pet's frames in one column (PetFrame.xml: the pet frame under the player frame). */
+#hud .leftcol { position: absolute; left: 14px; top: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+#hud .leftcol > .frame { position: relative; }
+#hud .frame.pet { width: 170px; margin-left: 30px; padding: 4px 6px; cursor: pointer; }
+#hud .frame.pet .name { font-size: 12px; margin-bottom: 2px; justify-content: flex-start; align-items: center; }
+#hud .frame.pet .portrait { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #000; background: #222 center/cover; flex: none; }
+/* PowerBarColor (FrameXML UnitFrame.lua l.3–9): FOCUS (1.00, 0.50, 0.25). */
+#hud .petpower.focus > i { background: linear-gradient(rgb(255,128,64), rgb(150,70,30)); }
+#hud .petpower.manapet > i { background: linear-gradient(#3050ff, #0010c0); }
+#hud .petpower.energypet > i { background: linear-gradient(#ffff50, #b8b800); }
+/* The pet bar (PetActionBarFrame.xml l.4–6: 30 × 30 buttons, 8 apart). */
+#hud .actions .petrow { gap: 8px; }
+#hud .action.petaction { width: 30px; height: 30px; border-radius: 4px; }
+#hud .action.petaction.checked { box-shadow: inset 0 0 0 2px #ffe36a; }
+#hud .action.petaction.flashing { animation: pet-flash 1s step-end infinite; }
+@keyframes pet-flash { 50% { box-shadow: inset 0 0 0 2px rgba(255,40,40,.9); } }
+/* AutoCastable (PetActionBarFrame.xml l.10: UI-AutoCastableOverlay's corners) and the autocast shine (AutoCastShineTemplate): ours, drawn in CSS. */
+#hud .action.petaction.castable::after { content: ""; position: absolute; inset: 0; border: 2px dashed rgba(255,210,80,.45); border-radius: 4px; pointer-events: none; }
+#hud .action.petaction.autocast::after { border: 2px dashed #ffd24a; animation: pet-shine 1.2s linear infinite; }
+@keyframes pet-shine { 50% { border-color: #fff6c0; } }
 `;
 
 export class Hud {
@@ -183,6 +211,14 @@ export class Hud {
   onMember: ((unit: number) => void) | undefined;
   /** The death dialog's Use Soulstone clicked (main.ts's input "selfRes"). */
   onSelfRes: (() => void) | undefined;
+  /** A pet bar button's left click (CastPetAction; main.ts's input "pet"). */
+  onPet: ((button: PetButton) => void) | undefined;
+  /** A pet bar spell's right click (TogglePetAutocast; main.ts's input "petAutocast"). */
+  onPetAutocast: ((spell: number) => void) | undefined;
+  /** The pet frame's unit while shown (its click targets it). */
+  #petUnit: number | null = null;
+  /** The pet bar's buttons as drawn (petBar.ts petBarOf), and their key. */
+  #petButtons: { key: string; buttons: PetButton[]; els: HTMLElement[] } = { key: "", buttons: [], els: [] };
   readonly #bar: ActionBar | null;
 
   readonly #options: HudOptions;
@@ -203,8 +239,15 @@ export class Hud {
     style.textContent = CSS;
     document.head.append(style);
     const el = (cls: string, html = "") => { const e = document.createElement("div"); e.className = cls; e.innerHTML = html; root.append(e); return e; };
+    const leftcol = el("leftcol");
     this.#els.player = el("frame", `<div class="name"></div><div class="bar hp"><i></i><span></span></div><div class="bar mana pmana" style="height:12px"><i></i><span></span></div><div class="bar rp" style="height:12px"><i></i><span></span></div><div class="bar rage" style="height:12px"><i></i><span></span></div><div class="bar penergy" style="height:12px"><i></i><span></span></div><div class="combo"><b></b><b></b><b></b><b></b><b></b></div><div class="runes"></div><div class="bar cast player-cast" style="height:18px" hidden><i></i><span></span></div><div class="auras"></div>`);
-    Object.assign(this.#els.player.style, { left: "14px", top: "14px", width: "230px" });
+    Object.assign(this.#els.player.style, { width: "230px" });
+    leftcol.append(this.#els.player);
+    // The pet frame (PetFrame.xml: under the player frame; a SecureUnitButton of "pet", whose click targets the pet as a raid row's does).
+    this.#els.pet = el("frame pet", `<div class="name"><div class="portrait"></div><span></span></div><div class="bar hp" style="height:12px"><i></i><span></span></div><div class="bar petpower" style="height:10px"><i></i><span></span></div>`);
+    this.#els.pet.hidden = true;
+    this.#els.pet.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); if (this.#petUnit !== null) this.onMember?.(this.#petUnit); });
+    leftcol.append(this.#els.pet);
     this.#els.target = el("frame", `<div class="name"></div><div class="bar enemy"><i></i><span></span></div><div class="bar mana" style="height:8px"><i></i><span></span></div><div class="auras"></div>`);
     Object.assign(this.#els.target.style, { left: "262px", top: "14px", width: "230px" });
     this.#els.boss = el("frame", `<div class="name"></div><div class="bar enemy"><i></i><span></span></div><div class="bar mana" style="height:8px"><i></i><span></span></div><div class="bar cast" style="height:14px"><i></i><span></span></div><div class="auras"></div>`);
@@ -268,9 +311,16 @@ export class Hud {
     const keyed = document.createElement("div");
     keyed.className = "row";
     bar.append(keyed);
+    // The pet bar's row, above the others (PetActionBarFrame sits over the main bar), filled while a pet lives (#petBar).
+    const petRow = document.createElement("div");
+    petRow.className = "row petrow";
+    petRow.style.display = "none";
+    petRow.addEventListener("contextmenu", (event) => event.preventDefault());
+    bar.prepend(petRow);
+    this.#els.petRow = petRow;
     const clickedRows: HTMLDivElement[] = [];
     const clickedRow = (n: number): HTMLDivElement => {
-      while (clickedRows.length <= n) { const row = document.createElement("div"); row.className = "row"; bar.prepend(row); clickedRows.push(row); }
+      while (clickedRows.length <= n) { const row = document.createElement("div"); row.className = "row"; petRow.after(row); clickedRows.push(row); }
       return clickedRows[n]!;
     };
     (options.bar?.spells ?? []).forEach((spell, i) => {
@@ -400,6 +450,8 @@ export class Hud {
         order_.textContent = `${this.#labels.yourSpot}: ${off <= order.leash ? this.#labels.onSpot : `${off.toFixed(0)} ${this.#labels.away}`}${note ? ` — ${note}` : ""}`;
       }
     }
+
+    this.#pet(world, me, now);
 
     // The target.
     const targetUnit = me && me.target !== null ? world.units[me.target] : undefined;
@@ -537,6 +589,101 @@ export class Hud {
     hint.textContent = line.text;
     const notes = line.entry ? options!.notes.get(line.entry)?.[this.#options.locale] : undefined;
     hint.title = notes ? fillNames(notes, { spell: spellName, creature: (entry) => { throw new Error(`a rotation note names creature ${entry}: not built`); } }) : "";
+  }
+
+  /**
+   * The human's pet (petBar.ts): its frame (petFrameOf: the family's name and icon from CreatureFamily.dbc, health, power in its type's
+   * PowerBarColor) and its bar (petBarOf, petButtonStates), both hidden without a live pet. The raid list moves below the frames' column
+   * while the pet frame shows.
+   */
+  #pet(world: World, me: Unit | undefined, now: number): void {
+    const frame = this.#els.pet!, row = this.#els.petRow!;
+    const view = me && this.#bar ? petFrameOf(world, me) : null;
+    const options = this.#options.pet;
+    if (view && !options) throw new Error("the HUD shows a pet without its textures and family names (HudOptions.pet)");
+    frame.hidden = !view;
+    this.#petUnit = view?.unit ?? null;
+    const raid = this.#els.raid!;
+    if (!view || !options) {
+      raid.style.top = "";
+    } else {
+      const family = options.family(view.family);
+      const name = frame.querySelector(".name > span") as HTMLElement;
+      if (name.textContent !== family.name) name.textContent = family.name;
+      const portrait = frame.querySelector(".portrait") as HTMLElement;
+      if (family.icon && portrait.dataset.icon !== family.icon) {
+        portrait.dataset.icon = family.icon;
+        void this.#options.iconUrl(family.icon).then((url) => { if (url) portrait.style.backgroundImage = `url(${url})`; });
+      }
+      const fill = (selector: string, value: number, max: number, text: string) => {
+        const b = frame.querySelector(selector) as HTMLElement;
+        (b.firstElementChild as HTMLElement).style.width = `${max > 0 ? Math.max(0, Math.min(1, value / max)) * 100 : 0}%`;
+        (b.querySelector("span") as HTMLElement).textContent = text;
+      };
+      fill(".hp", view.hp, view.maxHp, `${Math.round((view.hp / view.maxHp) * 100)} %`);
+      const power = frame.querySelector(".petpower") as HTMLElement;
+      power.style.display = view.maxPower > 0 ? "" : "none";
+      power.classList.toggle("focus", view.powerType === POWER.FOCUS);
+      power.classList.toggle("energypet", view.powerType === POWER.ENERGY);
+      power.classList.toggle("manapet", view.powerType !== POWER.FOCUS && view.powerType !== POWER.ENERGY);
+      if (view.maxPower > 0) fill(".petpower", view.power, view.maxPower, `${Math.floor(view.power)} / ${Math.floor(view.maxPower)}`);
+      // The pet frame's column grows under the player frame: the raid list starts below it.
+      const column = frame.parentElement!;
+      raid.style.top = `${Math.max(170, column.offsetTop + column.offsetHeight + 10)}px`;
+    }
+    const buttons = me && this.#bar ? petBarOf(world, me) : null;
+    const key = buttons ? JSON.stringify(buttons) : "";
+    if (key !== this.#petButtons.key) {
+      row.innerHTML = "";
+      const els = (buttons ?? []).map((button) => this.#petButton(button));
+      row.append(...els);
+      this.#petButtons = { key, buttons: buttons ?? [], els };
+    }
+    row.style.display = buttons ? "" : "none";
+    if (!buttons || !me) return;
+    petButtonStates(world, me, buttons, world.time).forEach((state, i) => {
+      const el = this.#petButtons.els[i]!;
+      (el.querySelector(".cd") as HTMLElement).style.setProperty("--cd", `${state.left > 0 ? (state.left / state.total) * 360 : 0}deg`);
+      (el.querySelector(".left") as HTMLElement).textContent = state.left > 1500 ? `${Math.ceil(state.left / 1000)}` : "";
+      el.classList.toggle("unusable", state.unusable);
+      el.classList.toggle("far", state.far);
+      el.classList.toggle("checked", state.checked);
+      el.classList.toggle("flashing", state.flash);
+      el.classList.toggle("castable", state.autocastAllowed);
+      el.classList.toggle("autocast", state.autocast);
+      el.classList.toggle("flash", (this.#flash.get(-1 - i) ?? 0) > now);
+    });
+  }
+
+  /**
+   * A pet bar button: a spell's name and icon from Spell.dbc, a command's or react state's from its globals (petBar.ts PET_NAME_KEY in
+   * GlobalStrings, PET_TEXTURE_KEY in PetActionBarFrame.lua). A left click is CastPetAction, another TogglePetAutocast (PetActionButton_OnClick).
+   */
+  #petButton(button: PetButton): HTMLElement {
+    const el = document.createElement("div");
+    el.className = "action petaction";
+    el.innerHTML = `<div class="cd"></div><div class="left"></div>`;
+    if (button.kind === "spell") {
+      const record = this.#spells.get(button.spell);
+      if (!record) throw new Error(`the pet bar's spell ${button.spell} has no Spell.dbc record (actionBar.ts hudSpells)`);
+      el.title = record.name;
+      this.#setIcon(el, button.spell);
+    } else {
+      const word = button.kind === "command" ? button.command : button.react;
+      el.title = errorText(this.#options.strings, PET_NAME_KEY[word]);
+      const texture = this.#options.pet?.textures.get(PET_TEXTURE_KEY[word]);
+      if (!texture) throw new Error(`PetActionBarFrame.lua has no ${PET_TEXTURE_KEY[word]} (HudOptions.pet)`);
+      void this.#options.iconUrl(texture).then((url) => { if (url) el.style.backgroundImage = `url(${url})`; });
+    }
+    el.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const i = this.#petButtons.els.indexOf(el);
+      this.#flash.set(-1 - i, performance.now() + 150);
+      if (event.button === 0) this.onPet?.(button);
+      else if (button.kind === "spell") this.onPetAutocast?.(button.spell);
+    });
+    return el;
   }
 
   /**

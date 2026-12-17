@@ -8,15 +8,16 @@ import type { Unit, World } from "../engine/types.ts";
 import { casterView, type CasterPart, type CasterView, type ViewRefusal } from "../engine/spells/view.ts";
 import type { CastRefusal } from "../engine/spells/castable.ts";
 import { clientCastTarget, clientRangeRefusal, clientToggleHeld, type ClientRefusal } from "../engine/clientInput.ts";
-import { carriedItem, providerDebuffSpells, spellInfo, type SpellInfo } from "../engine/spells/data.ts";
+import { carriedItem, petDataOf, providerDebuffSpells, spellInfo, type SpellInfo } from "../engine/spells/data.ts";
 import { spellScriptsOf } from "../engine/spells/scriptCalls.ts";
 import { spellsNamed } from "../engine/names.ts";
 import type { BossModule } from "../engine/boss.ts";
 import { hintSpells } from "./adviceWords.ts";
-import { KITS, RAID_CARRY } from "../engine/character/specs.ts";
+import { KITS, RAID_CARRY, SPECS } from "../engine/character/specs.ts";
 import { REINCARNATION, SELF_RES } from "../engine/spells/scripts/casts.ts";
 import { castItemOf, itemCount } from "../engine/spells/items.ts";
 import { petOf } from "../engine/pet.ts";
+import { petSpellsOf } from "../engine/petAI.ts";
 
 /**
  * An aura the raid frames show for a spec (S7c2): the human's own, or any caster's with `anyCaster` (Weakened Soul: another priest's
@@ -259,14 +260,23 @@ export const raidItemSpells = (): number[] => Object.keys(RAID_CARRY).flatMap((e
  * human's bar's spells and the auras its frames show (none for a watcher, `spec` null), the boss's spells (names.ts spellsNamed,
  * which holds the start page's spells), and the raid's boss debuffs (S5a4: the provider table's, data.ts providerDebuffSpells), which
  * the boss and target frames show (Hud.ts shows an aura whose spell is loaded), and (combo trainer T1) the spells the hint line names
- * (adviceWords.ts hintSpells).
+ * (adviceWords.ts hintSpells), and (18 Dec 2026) the pet bar's spells of the spec's pet (petHudSpells).
  */
 export function hudSpells(module: BossModule, spec: string | null): number[] {
   const bar = spec === null ? null : barOf(spec);
   // The review can name triggered kit spells that have no button (Living Bomb's explosion).
   // The self-resurrection spells, whose names the death dialog's button shows (Hud.ts: HasSoulstone 0x51acd0).
-  return [...new Set([...(bar?.spells ?? []), ...(bar?.auras ?? []), ...(spec === null ? [] : [...KITS[spec]!, ...hintSpells(spec)]), ...spellsNamed(module), ...providerDebuffSpells(),
-    ...Object.values(SELF_RES), REINCARNATION.spell])];
+  return [...new Set([...(bar?.spells ?? []), ...(bar?.auras ?? []), ...(spec === null ? [] : [...KITS[spec]!, ...hintSpells(spec), ...petHudSpells(spec)]), ...spellsNamed(module),
+    ...providerDebuffSpells(), ...Object.values(SELF_RES), REINCARNATION.spell])];
+}
+
+/**
+ * The pet bar's spells of a spec's pet (specs.ts SPECS `pet`; training/petBar.ts petButtonsOf): its kind's spells that are not passive
+ * (petAI.ts petSpellsOf). None for a spec without a pet.
+ */
+export function petHudSpells(spec: string): number[] {
+  const kind = SPECS[spec]?.pet;
+  return kind === undefined ? [] : petSpellsOf(petDataOf(kind));
 }
 
 /**
