@@ -122,9 +122,11 @@ export const SCRIPT_CASTS = {
   // Death Strike's heal 45470 (DK l.1660), cast not triggered.
   spell_dk_death_strike: [45470],
   // The ghouls (17 Dec 2026, src/engine/ghouls.ts): Raise Dead's reagent spell 48289 (OnCast, DK l.2157–2162) and the guardian ghoul's
-  // summon 46585 (effect 1's value, DK l.2164–2183); the pet ghoul 52150 (Master of Ghouls) throws before its cast. The ghouls' stats
-  // (spell_dk_pet_scaling DK l.789–928, spell_dk_army_of_the_dead_passive l.2419–2482) are amounts only.
-  spell_dk_raise_dead: [48289, 46585],
+  // summon 46585 (effect 1's value, DK l.2164–2183); with Master of Ghouls the pet ghoul 52150 (effect 2's value, petSummon.ts). The ghouls'
+  // stats (spell_dk_pet_scaling DK l.789–928, spell_dk_army_of_the_dead_passive l.2419–2482) are amounts only.
+  spell_dk_raise_dead: [48289, 46585, 52150],
+  // Master of Ghouls 52143 (spell_dk_master_of_ghouls DK l.391–415): Player::SetShowDKPet only, casts nothing (scripts/ghoulPet.ts).
+  spell_dk_master_of_ghouls: [],
   // The Ebon Gargoyle (src/engine/gargoyle.ts): Summon Gargoyle's script moves the destination only (DK l.480–496); the creature script
   // npc_pet_dk_ebon_gargoyle casts Sanctuary 54661 at itself when it flies away (pet_dk.cpp l.169); Gargoyle Strike's script sets a value.
   spell_dk_summon_gargoyle: [],

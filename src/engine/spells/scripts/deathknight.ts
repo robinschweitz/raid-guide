@@ -518,7 +518,7 @@ function raiseDeadCorpses(world: World, caster: Unit, found: readonly Unit[]): U
 /** Raise Dead's cast context: whether a corpse was found (the script's _corpse, DK l.2192–2194), by caster for the cast under way. */
 const raiseDeadCorpseFound = new WeakMap<Unit, boolean>();
 
-// 46584 Raise Dead (spell_dk_raise_dead, DK l.2078–2196; Frost and Blood: Master of Ghouls is Unholy's, so the ghoul is a guardian).
+// 46584 Raise Dead (spell_dk_raise_dead, DK l.2078–2196): the guardian ghoul for Frost and Blood; with Unholy's Master of Ghouls the pet (petSummon.ts).
 spellScripts["spell_dk_raise_dead"] = {
   casts: SCRIPT_CASTS.spell_dk_raise_dead,
   // CheckCast (DK l.2098–2107): SelectSpellTargets, whose CheckTargets sets _result: without a corpse CheckReagents (l.2109–2131): unless
@@ -554,7 +554,7 @@ spellScripts["spell_dk_raise_dead"] = {
     castTriggered(world, caster, caster, RAISE_DEAD_USE_REAGENT, at);
   },
   // HandleRaiseDead on effect 1 (SCRIPT_EFFECT, the corpse) and effect 2 (DUMMY, the caster) (DK l.2183–2193): GetGhoulSpellId (Master of Ghouls
-  // 52143: effect 2's value, the pet 52150, not built; else effect 1's, the guardian 46585) cast at SetDst(*GetHitUnit()), TRIGGERED_FULL_MASK,
+  // 52143: effect 2's value, the pet 52150, petSummon.ts; else effect 1's, the guardian 46585) cast at SetDst(*GetHitUnit()), TRIGGERED_FULL_MASK,
   // original caster the Death Knight; then RemoveSpellCooldown(46584): Raise Dead's own cooldown (set before the effects: SendSpellCooldown
   // S l.4082, handle_immediate l.4176) is erased, and 46585, triggered, adds none (SendSpellCooldown S l.4537–4542).
   effectHitTarget: {
@@ -563,8 +563,7 @@ spellScripts["spell_dk_raise_dead"] = {
   },
 };
 function raiseDead(world: World, caster: Unit, target: Unit, spell: SpellInfo, at: number): void {
-  if (holds(caster, MASTER_OF_GHOULS)) throw new Error(`${caster.name}: Raise Dead with Master of Ghouls (the pet 52150, DK l.2172–2181) is not built`);
-  const ghoul = spell.effects.find((e) => e.i === 1)!.points;
+  const ghoul = spell.effects.find((e) => e.i === (holds(caster, MASTER_OF_GHOULS) ? 2 : 1))!.points;
   castTriggered(world, caster, null, ghoul, at, { dest: { x: target.pos.x, y: target.pos.y, ...(target.z !== undefined ? { z: target.z } : {}) }, originalCaster: caster.id });
   const state = casterState(caster);
   if (state) delete state.cooldowns[spell.id];

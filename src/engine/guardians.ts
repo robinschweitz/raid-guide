@@ -47,6 +47,8 @@ import { guardianScripts } from "./guardianScripts.ts";
 import "./mirrorImage.ts";
 import "./ghouls.ts";
 import "./gargoyle.ts";
+// SPELL_EFFECT_SUMMON_PET (Master of Ghouls' pet ghoul) fills its summonHooks slot.
+import "./petSummon.ts";
 import { applyModF, OP } from "./spells/mods.ts";
 import type { Rng } from "./rng.ts";
 

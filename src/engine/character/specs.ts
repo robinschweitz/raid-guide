@@ -66,6 +66,11 @@ export const PET_KINDS: Readonly<Record<string, PetKind>> = {
   // hand provider (providers.ts), so its 57567 is off; Devour Magic (its heal 19658, SE l.2824–2831) is not built, off; Spell Lock is the
   // warlock's clicked button (training/actionBar.ts), off.
   felhunter: { family: 15, levelStats: 417, autocastOff: [57567, 48011, 19647], summon: true },
+  // The Unholy Death Knight's Risen Ghoul (creature 26125, CREATURE_FAMILY_GHOUL 40), a SUMMON_PET with Master of Ghouls 52143 (Raise Dead's
+  // 52150, spell_dk_raise_dead DK l.2172–2181; Guardian::InitStatsForLevel PET l.1097: a Death Knight's pet is a SUMMON_PET): mod-playerbots'
+  // Unholy strategy toggles its spells at "has pet" (PB UnholyDKStrategy.cpp l.94, TogglePetSpellAutoCastAction PetsAction.cpp l.342–400):
+  // every autocastable one on but disabledPetSpells' PET_LEAP 47482 (l.28, l.41–47).
+  ghoul: { family: 40, levelStats: 26125, autocastOff: [47482], summon: true },
 };
 
 /**
@@ -99,7 +104,12 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   // Knight DPS Rotation, Cooldowns, and Abilities" (Deance, updated 2023/01/19, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/
   // death-knight/unholy/dps-rotation-cooldowns-abilities-pve): Blood Presence is "the presence you'll spend the vast majority of your time in",
   // Unholy Presence only "in your opener to empower the attack speed of your" Summon Gargoyle. Its ghoul is a pet (Master of Ghouls 52143).
-  "deathknight:melee:unholy": { spec: "unholy", premade: 2, self: [48266] },
+  // Its ghoul is out at the pull (17 Dec 2026): a permanent pet (Pet::IsPermanentPetFor PET l.2324–2325: a Death Knight's undead SUMMON_PET),
+  // which mod-playerbots' Unholy strategy raises whenever the bot has none ("no pet" → "raise dead", PB UnholyDKStrategy.cpp l.91–92), so a
+  // raid's Unholy bot comes to the boss with the ghoul of the trash before it; Raise Dead with Master of Ghouls clears its own cooldown
+  // (spell_dk_raise_dead's RemoveSpellCooldown, DK l.2182). Raised long before the pull: its 4.5 s self stun is over, its energy full
+  // (pet.ts summonPet at enable; an in-fight Raise Dead is petSummon.ts).
+  "deathknight:melee:unholy": { spec: "unholy", premade: 2, self: [48266], pet: "ghoul" },
   // Water Shield held as the runner's own cast aura (its charges, as Lightning Shield's; 13 Dec 2026: a passive one threw at a boss hit).
   // Earthliving Weapon on the main hand before the pull (the full kit, 17 Dec 2026: every Restoration raider's imbue; Wowhead's Restoration
   // Shaman guide, https://www.wowhead.com/wotlk/guide/classes/shaman/restoration/healer-abilities-pve).

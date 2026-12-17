@@ -17,6 +17,9 @@ export interface PetDef { data: string; name: string; followDist: number; follow
 export const PETS: Readonly<Record<string, PetDef>> = {
   wolf: { data: "wolf", name: "Wolf", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
   felhunter: { data: "felhunter", name: "Felhunter", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
+  // The Unholy Death Knight's Risen Ghoul 26125 with Master of Ghouls (petSummon.ts). Its name: ObjectMgr::GeneratePetNameLocale's random
+  // pick of pet_name_generation (P l.9218–9224) is not drawn; the creature's own name [I].
+  ghoul: { data: "ghoul", name: "Risen Ghoul", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
 };
 
 /** Unit::GetOwner: the unit whose pet this is, or null. */
@@ -68,7 +71,7 @@ export function zoneUnits(world: World, keep: (player: Unit) => boolean = () => 
  * Pet::LoadPetFromDB PET l.279): GetClosePoint(pet's combat reach, PET_FOLLOW_DIST, the follow angle) from the owner's facing; its sheet,
  * full health, the owner's subgroup; run speed rate 1.15 (PET l.1112–1115: SetSpeed(MOVE_RUN, 1.15f), times baseMoveSpeed).
  */
-export function summonPet(world: World, owner: Unit, kind: string, _at: number): Unit {
+export function summonPet(world: World, owner: Unit, kind: string, _at: number, at?: { x: number; y: number }): Unit {
   const def = PETS[kind];
   if (!def) throw new Error(`pet kind ${kind}: not built`);
   if (owner.kind !== "player") throw new Error(`${owner.name}: only a player's pet is built`);
@@ -76,7 +79,8 @@ export function summonPet(world: World, owner: Unit, kind: string, _at: number):
   const data = petDataOf(def.data);
   const angle = owner.facing + def.followAngle;
   const dist = def.followDist + data.combatReach + owner.combatReach;
-  const pos = { x: owner.pos.x + Math.cos(angle) * dist, y: owner.pos.y + Math.sin(angle) * dist };
+  // `at`: a place its summon chose (Spell::EffectSummonPet's GetClosePoint, petSummon.ts).
+  const pos = at ?? { x: owner.pos.x + Math.cos(angle) * dist, y: owner.pos.y + Math.sin(angle) * dist };
   const pet = addUnit(world, {
     kind: "pet", name: def.name, level: owner.level, pos, facing: owner.facing, maxHp: 1, combatReach: data.combatReach,
     runSpeed: Math.fround(Math.fround(data.speedRate) * BASE_RUN_SPEED),

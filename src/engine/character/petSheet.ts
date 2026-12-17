@@ -50,7 +50,18 @@ export function petKindOf(pet: Unit): PetData {
  * The pet's passive auras: its family passives, its passive talents and its passive level-up spells (Avoidance 65220), each cast on the pet
  * when learned (Pet::addSpell PET l.1900–1901: any SPELL_ATTR0_PASSIVE spell; Dash, Rabid and Call of the Wild are cast).
  */
-export const petPassives = (data: PetData): number[] => [...new Set([...data.passives, ...data.talents, ...data.spells])].filter((id) => ((recordOf(id)?.attributes ?? 0) & PASSIVE) !== 0);
+export const petPassives = (data: PetData): number[] =>
+  [...new Set([...data.passives, ...data.talents, ...data.spells, ...(!data.guardian && data.entry === 26125 ? RISEN_GHOUL_PET_AURAS : [])])].filter((id) => ((recordOf(id)?.attributes ?? 0) & PASSIVE) !== 0);
+/**
+ * Guardian::InitStatsForLevel's AddAura list of NPC_RISEN_GHOUL as a Pet (PET l.1435–1458; Master of Ghouls, specs.ts PET_KINDS `ghoul`):
+ * SPELL_ORC_RACIAL_COMMAND_DK 65221, SPELL_NIGHT_OF_THE_DEAD_AVOIDANCE 62137, SPELL_PET_SCALING_MASTER_03 67557 and _06 67561, all passive;
+ * the scaling 01–03 are a guardian's only (`!IsPet()`, l.1450–1455): the Pet holds 54566 and 51996 as its family's passives
+ * (CREATURE_FAMILY_GHOUL 40's skill line, Pet::LearnPetPassives PET l.2367–2386; the export's `passives`), and no 61697. Its
+ * SPELL_RISEN_GHOUL_SELF_STUN 47466 is no passive: petSummon.ts applies it. 62137's amount: the owner's Night of the Dead 55623 (ADD_FLAT_
+ * MODIFIER of family 15, icon 2718, effect 0) sets −Effects[EFFECT_2].CalcValue() (l.1444–1447), and 55623 has no effect 2 in Spell.dbc (two
+ * effects; no spell_dbc row, no SpellInfoCorrections case): 0, the DBC's own amount, with the talent or without.
+ */
+const RISEN_GHOUL_PET_AURAS: readonly number[] = [65221, 62137, 67557, 67561];
 
 /**
  * The owner's numbers the scaling scripts read: GetStat(STAT_STAMINA) with the stamina he holds in the fight (stamina.ts), GetResistance
@@ -340,7 +351,7 @@ function ownerAuraEffect(owner: Unit, aura: number, family: number, icon: number
  *   read [I]); else the DBC's;
  * - 51996's MELEE_SLOW (CalculateHasteAmount l.847–856): int32((1 / clamp(owner m_modAttackSpeedPct[BASE_ATTACK], 1e-6, 1) − 1) × 100);
  * - every other effect has no hook: the DBC's amount (0).
- * No CalcPeriodic for a guardian (l.880–887: IsPet only). OnEffectApply's immunities (l.858–878: the haste auras, and for a non-Pet MOD_STAT,
+ * No CalcPeriodic for a guardian (l.880–887: IsPet only; the pet ghoul's 2 s recalculation is scripts/ghoulPet.ts). OnEffectApply's immunities (l.858–878: the haste auras, and for a non-Pet MOD_STAT,
  * MOD_TOTAL_STAT_PERCENTAGE, MOD_ATTACK_POWER(_PCT) to positive spells) as the Shadowfiend's: no buff reaches a guardian in the engine.
  */
 function dkPetScaling(pet: Unit, owner: Unit, spell: number): number[] {

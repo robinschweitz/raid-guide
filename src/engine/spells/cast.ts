@@ -68,7 +68,7 @@ import { FORM_RECASTS, STANCE_SPELLS } from "../character/specs.ts";
 /** A spell whose aura is the caster's sheet: a spec form cast back after a charm (FORM_RECASTS), a stance cast in the fight (STANCE_SPELLS, stance.ts). */
 const isSheetStance = (id: number): boolean => FORM_RECASTS.has(id) || STANCE_SPELLS.has(id);
 import { ownerAttacked } from "../petAI.ts";
-import { CASTER_DEST_TARGETS, isBuiltSummon, summonHooks, UNIT_DEST_AREA_ENTRY } from "./summonData.ts";
+import { CASTER_DEST_TARGETS, isBuiltSummon, summonHooks, SUMMON_PET_EFFECT, UNIT_DEST_AREA_ENTRY } from "./summonData.ts";
 
 const f = Math.fround;
 
@@ -600,6 +600,8 @@ export function checkEffects(spell: SpellInfo): void {
     if (e.effect === EFFECT.APPLY_AURA && e.aura === MOD_SHAPESHIFT && e.misc === FORM_STEALTH) continue;
     // A built summon (summonData.ts; Spell::EffectSummonType SE l.2448–2557, the totems first): summons.ts at HANDLE_HIT (landAll).
     if (isBuiltSummon(e)) { summonHooks.check?.(spell, e); continue; }
+    // SPELL_EFFECT_SUMMON_PET 56 (Spell::EffectSummonPet, petSummon.ts; Master of Ghouls' 52150, 17 Dec 2026): its layer's errors at enable.
+    if (e.effect === SUMMON_PET_EFFECT && e.target === 87 && e.targetB === 86) { summonHooks.checkPet?.(spell, e); continue; }
     // PERIODIC_DUMMY 226 held in the fight: its script's OnEffectPeriodic is the tick (HandlePeriodicDummyAuraTick's spell cases, SAE l.5933 on,
     // have none of the kit's).
     if (e.effect === EFFECT.APPLY_AURA && e.aura === PERIODIC_DUMMY && scriptNamesOf(spell.id).some((name) => auraScripts[name]?.effectPeriodic?.[e.i])) continue;
@@ -1449,6 +1451,9 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
   // Every effect a built summon (summonData.ts): its destination at the caster takes no unit (SelectImplicitCasterDestTargets S l.1738–1775).
   // A summon at the cast's ground point (TARGET_UNIT_DEST_AREA_ENTRY 8 with radius 0, summonData.ts) needs the destination: "dest".
   if (spell.effects.length > 0 && spell.effects.every(isBuiltSummon)) return spell.effects.some((e) => e.target === UNIT_DEST_AREA_ENTRY) ? "dest" : "summon";
+  // Every effect a SUMMON_PET at TARGET_DEST_DEST 87 / TARGET_DEST_DEST_RANDOM 86 (Master of Ghouls' 52150; petSummon.ts): a destination only
+  // (SelectImplicitDestDestTargets S l.1818–1851), no unit; EffectSummonPet places the pet itself (HANDLE_HIT, landAll).
+  if (spell.effects.length > 0 && spell.effects.every((e) => e.effect === SUMMON_PET_EFFECT && e.target === 87 && e.targetB === 86)) return "summon";
   // A summon after a destination-only DUMMY at TARGET_DEST_CASTER_RANDOM (Army of the Dead's 42651): its place is guardianDest's (guardians.ts).
   if (spell.effects.some(isBuiltSummon) && spell.effects.every((e) => isBuiltSummon(e) || (isCasterRandomDummy(e) && DUMMY_NO_EFFECT.has(`${spell.id}:${e.i}`)))) return "summon";
   if (isPartyAreaAtTarget(spell)) {
@@ -2108,6 +2113,11 @@ function landAll(world: World, caster: Unit, state: CasterState, spell: SpellInf
   for (const e of spell.effects) if (isBuiltSummon(e)) {
     if (!summonHooks.summon) throw new Error(`spell ${spell.id}: a summon without summons.ts (its hook)`);
     summonHooks.summon(world, caster, spell, e, at, explicit, dest);
+  }
+  // Spell::EffectSummonPet at HANDLE_HIT (SE l.3371–3483; petSummon.ts).
+  for (const e of spell.effects) if (e.effect === SUMMON_PET_EFFECT) {
+    if (!summonHooks.summonPet) throw new Error(`spell ${spell.id}: a SUMMON_PET without petSummon.ts (its hook)`);
+    summonHooks.summonPet(world, caster, spell, e, at);
   }
   // The scripts' OnEffectHit at HANDLE_HIT in effect order (SpellScript.effectHit).
   for (const e of spell.effects) {
@@ -3949,6 +3959,11 @@ function castTriggeredNow(world: World, caster: Unit, explicit: Unit | null, id:
   for (const e of spell.effects) if (isBuiltSummon(e)) {
     if (!summonHooks.summon) throw new Error(`spell ${spell.id}: a summon without summons.ts (its hook)`);
     summonHooks.summon(world, caster, spell, e, at, explicit, ctx.dest);
+  }
+  // Spell::EffectSummonPet at HANDLE_HIT (SE l.3371–3483; petSummon.ts): Master of Ghouls' 52150, cast triggered by Raise Dead's script.
+  for (const e of spell.effects) if (e.effect === SUMMON_PET_EFFECT) {
+    if (!summonHooks.summonPet) throw new Error(`spell ${spell.id}: a SUMMON_PET without petSummon.ts (its hook)`);
+    summonHooks.summonPet(world, caster, spell, e, at);
   }
   for (const hit of hits) hitTarget(world, caster, spell, ctx, hit, at, takesUnitTarget(spell) ? explicit : null, opts.amounts);
   comboFinish(world, caster, spell, ctx, hits.some((h) => h.miss && h.unit === explicit));

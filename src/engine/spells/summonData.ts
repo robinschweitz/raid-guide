@@ -145,7 +145,12 @@ export const summonHooks: {
   summon?: (world: World, caster: Unit, spell: SpellInfo, e: EffectData, at: number, explicit: Unit | null, dest?: Point) => void;
   /** The kit check of a built summon's effect (cast.ts checkEffects): its layer's errors for what is not built, at enable (guardians.ts). */
   check?: (spell: SpellInfo, e: EffectData) => void;
+  /** SPELL_EFFECT_SUMMON_PET 56 (Spell::EffectSummonPet SE l.3371–3483) at its HANDLE_HIT, and its kit check: petSummon.ts. */
+  summonPet?: (world: World, caster: Unit, spell: SpellInfo, e: EffectData, at: number) => void;
+  checkPet?: (spell: SpellInfo, e: EffectData) => void;
 } = {};
+/** SPELL_EFFECT_SUMMON_PET (SharedDefines.h). */
+export const SUMMON_PET_EFFECT = 56;
 
 /**
  * A summon's own state (Unit.ai.summon; TempSummon's): the spell that made it (UNIT_CREATED_BY_SPELL), its creature entry, its
