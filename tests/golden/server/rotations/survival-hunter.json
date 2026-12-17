@@ -78,9 +78,15 @@
       "cast": "misdirection",
       "target": "mainTank",
       "notes": {
-        "enGB": "{spell:34477} on the main tank on cooldown: the Survival guide's own advice. The Marksmanship rotation casts it only at the pull and after Readiness (Fable's choice of Warcraft Tavern's Marksmanship guide, 17 Dec 2026); Survival has no Readiness, and its guide names no condition.",
-        "deDE": "{spell:34477} auf den Haupttank bei Abklingzeit: der Rat des Überlebens-Leitfadens selbst. Die Treffsicherheits-Rotation wirkt es nur beim Pull und nach Bereitschaft (Fables Wahl des Treffsicherheits-Leitfadens von Warcraft Tavern, 17. Dez. 2026); Überleben hat keine Bereitschaft, und sein Leitfaden nennt keine Bedingung."
-      }
+        "enGB": "{spell:34477} on the main tank once, at the pull [Fable, 17 Dec 2026]: Wowhead's Survival guide (Veramos, updated 2023-11-05) says \"on cooldown\", but Misdirection is not spec-specific: mod-playerbots' rule is GenericHunterStrategy's for every hunter, the Marksmanship rotation casts it at the pull and after {spell:23989} (Survival has none), and Rising Gods' Survival hunters cast it 0.57 a minute (median of 10 in the fixtures' kills, 17 Dec 2026), not on cooldown (2 a minute). Each cast costs a global cooldown.",
+        "deDE": "{spell:34477} einmal auf den Haupttank, beim Pull [Fable, 17. Dez. 2026]: Wowheads Überlebens-Leitfaden (Veramos, Stand 05.11.2023) sagt „bei Abklingzeit“, doch Irreführung hängt nicht an der Spezialisierung: die Regel von mod-playerbots ist GenericHunterStrategys für jeden Jäger, die Treffsicherheits-Rotation wirkt sie beim Pull und nach {spell:23989} (die Überleben nicht hat), und die Überlebens-Jäger von Rising Gods wirken sie 0,57 Mal pro Minute (Median von 10 in den Kills der Testdaten, 17. Dez. 2026), nicht bei Abklingzeit (2 pro Minute). Jeder Wurf kostet eine globale Abklingzeit."
+      },
+      "when": [
+        {
+          "castSince": "misdirection",
+          "is": false
+        }
+      ]
     },
     {
       "id": "hunters-mark",

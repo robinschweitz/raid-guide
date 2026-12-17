@@ -262,8 +262,8 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
       case "none": break;
     }
     if (shape.type === "spell") return { kind, spell, arg: true, other: spellOf(value, path, at) };
-    // castSince naming the entry's own spell is not refused (the tactics editor's default subject can be it): a cast is never after
-    // itself, so it reads "not since" always.
+    // castSince naming the entry's own spell (17 Dec 2026, the Survival Hunter's Misdirection at the pull only [Fable]): whether I cast it in
+    // this attempt at all (view.castOrder holds it), so `is: false` lets the entry fire once.
     if (kind === "castSince") return { kind, spell, arg: value as boolean, other: cast };
     if (shape.count) {
       if (typeof c.count !== "number" || !Number.isInteger(c.count) || c.count < 1) throw err("count", `${path}: "count" needs a whole number of members, 1 or more`, at);
@@ -518,7 +518,7 @@ export function evaluate(view: CasterView, c: Check): { holds: boolean; value: n
     case "castSince": {
       if (!view.castOrder) throw new Error("decide: castSince needs view.castOrder (casterView builds it)");
       const mine = view.castOrder[c.other!], since = view.castOrder[c.spell];
-      const was = mine !== undefined && (since === undefined || mine > since);
+      const was = c.other === c.spell ? mine !== undefined : mine !== undefined && (since === undefined || mine > since);
       return { holds: was === c.arg, value: was };
     }
     // 17 Dec 2026: the target is the fight's boss (view.targetBoss); without a target neither.

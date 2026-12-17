@@ -49,7 +49,10 @@ test("evaluate castSince: by the order of my casts; never cast is not since; the
   assert.deepEqual(evaluate(view({ castOrder: { [MISDIRECTION]: 3, [READINESS]: 2 } }), { ...c, arg: true }), { holds: true, value: true });
   assert.throws(() => evaluate(view({}), c), /castOrder/);
   const own: Check = { kind: "castSince", spell: MISDIRECTION, arg: true, other: MISDIRECTION };
-  assert.deepEqual(evaluate(view({ castOrder: { [MISDIRECTION]: 4 } }), own), { holds: false, value: false }, "since its own last cast: never");
+  // Its own spell (17 Dec 2026, the Survival Hunter's Misdirection at the pull only): whether it was cast in this attempt at all.
+  assert.deepEqual(evaluate(view({ castOrder: { [MISDIRECTION]: 4 } }), own), { holds: true, value: true }, "cast in this attempt");
+  assert.deepEqual(evaluate(view({ castOrder: {} }), { ...own, arg: false }), { holds: true, value: false }, "not cast yet: the entry fires");
+  assert.deepEqual(evaluate(view({ castOrder: { [MISDIRECTION]: 4 } }), { ...own, arg: false }), { holds: false, value: true }, "once only");
 });
 
 test("evaluate targetIsBoss: the view's target kind; without a target neither holds", () => {
