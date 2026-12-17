@@ -162,6 +162,10 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   "paladin:melee": { spells: [ATTACK_BUTTON, ...KITS["paladin:melee"]!], auras: [31801, 31803, 59578, 31884, 54428, 25771, 53601, 61840, 21084, 20164, 20165, 20166, 498], attack: true },
   // + Killing Spree 51690 and its 61851, Tricks of the Trade 57934 and its 59628 (17 Dec 2026).
   "rogue:melee": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee"]!], auras: [6774, 13750, 13877, 26669, 31224, 11305, 48659, 51690, 61851, 57934, 59628, 1784, 26888], attack: true },
+  // The Assassination Rogue (17 Dec 2026): Attack and the kit in its order (the guide's rotation and cooldowns on the keys). Her frames show
+  // Slice and Dice, Envenom's buff 57993, Hunger for Blood's 63848, Cold Blood 14177, Overkill 58427, the defensives, Tricks of the Trade and
+  // its 59628, Stealth and Vanish's 26888.
+  "rogue:melee:assassination": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee:assassination"]!], auras: [6774, 57993, 63848, 14177, 58427, 26669, 31224, 11305, 48659, 57934, 59628, 1784, 26888], attack: true },
   "shaman:healer": { spells: KITS["shaman:healer"]!, auras: [61301, 49284, 55198, 16188, 57960, 32182, 57723] },
   "shaman:ranged": { spells: KITS["shaman:ranged"]!, auras: [49233, 16246, 16166, 57960, 49281, 32182, 57723] }, // Flame Shock, Clearcasting, Elemental Mastery, the shields.
   "deathknight:melee": {

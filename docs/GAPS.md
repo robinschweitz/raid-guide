@@ -28,6 +28,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1, S7c1b) | done (S7c2) |
 | MM Hunter (Ocnan) | done (S8a1, S8a2; full bar 17 Dec 2026: Freezing and Immolation Trap built; Explosive and Frost Trap 17 Dec 2026, cast by the trap object) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); traps in the kit 17 Dec 2026, not in the rotation | partial (bar on the dummy, 12 Dec 2026; S8c2 rest) |
 | Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026; full bar with Stealth and Vanish 17 Dec 2026; Instant and Deadly Poison IX and the axes 17 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Assassination Rogue (rogue:melee:assassination) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Horn of Winter 17 Dec 2026; Rising Gods check: see Bot rotations) | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
 | Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026; full bar 17 Dec 2026, commit 2ca94c5) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
@@ -549,6 +550,41 @@ Missing:
   - Not checked in the browser.
 - **Kick through bots.ts's table** — simplified (no GCD, no cost) — bots.ts INTERRUPT — RT S1c.
 - **Expose Armor and Savage Combat from the provider table, not her casts** — simplified — providers.ts — spec S5.
+
+## Assassination Rogue (rogue:melee:assassination, 17 Dec 2026)
+
+A second spec beside the Combat default (specs.ts specKey; mod-playerbots' "as pve" premade, PremadeSpecName.4.0). Tests:
+tests/engine-spec-assassination.test.ts.
+
+- **Built** (every kit spell passes enableCaster; AzerothCore cited in the code):
+  - Mutilate 48666 and its strikes 48664/48665: the dagger strikes' +20 % on a poisoned target (melee.ts mutilatePoisoned, SE l.3628–3651);
+    spell_rog_mutilate's AfterCast and spell_rog_cold_blood's CheckProc (ROG l.1106–1141, l.1178–1212: Cold Blood's crit for both strikes,
+    then removed); Remorseless Attacks' branch throws (not in a premade).
+  - Envenom 57993: SpellInfoCorrections' Dispel = DISPEL_NONE (SIC l.745–749) and LoadSpellInfoCustomAttributes' swap of effects 0 and 2
+    (SM l.3541–3553) in tools/character-data.ts; its damage (SE l.515–556: doses, Master Poisoner's roll, 0.09 × AP a point, 37169); its
+    TargetAuraState AURA_STATE_DEADLY_POISON, per caster (cast.ts hasDeadlyPoisonState, U l.7476–7483); its spell_custom_attr
+    POSITIVE_EFF0–2 (procs.ts POSITIVE_AT_TARGET); its two caster auras beside the enemy's damage (cast.ts split targets).
+  - Hunger for Blood 51662: TargetAuraState AURA_STATE_BLEEDING (cast.ts hasBleedingState) and EffectDummy's 63848 (SE l.769–776).
+  - Overkill: Stealth's apply/remove case (SAU l.1948–1959, specificMods.ts), 58428's SCRIPT_EFFECT (SIC l.729–735, SE l.4194–4206);
+    spell_rog_overkill registered as inert (its handlers bind an aura effect 58428 no longer has). Master of Subtlety's branch throws.
+  - Cut to the Chase (ROG l.860–882), Focused Attacks (ROG l.1082–1104); Seal Fate, Master Poisoner's 45176, Relentless Strikes, Murder,
+    Find Weakness and the glyphs through the generic proc and spell-mod paths.
+- **Gear** (Gear.ts, Wowhead Phase 4 BiS, Simonize, read 17 Dec 2026): T10 as Combat; Lungbreaker 50183 (main hand, 1.4 s) and Heaven's
+  Fall 50426 (off hand, 1.8 s); Deadly Poison IX on the main hand, Instant Poison IX on the off hand (the guide's weapon table). The red gem
+  Bright Cardinal Ruby (the guide's raw attack power gem).
+- **Hit and expertise below the caps** — the sheet: melee hit 11.77 % (cap 8 %, met), spell (poison) hit 13.46 % (cap 17 %: 3.54 % short,
+  about 93 hit rating), expertise 9 (cap 26: 17 short, about 139 expertise rating). The guide gems hit and expertise up to the caps before
+  attack power; enhancements.json holds one gem per spec, so its AP gem fills every socket (not modelled).
+- **Not built or not checked**:
+  - Fan of Knives is in the kit but not the rotation (the guide: from six enemies; rotation.ts counts no enemies).
+  - Cold Blood's RestoreSpellMods on a missed, dodged or parried combo point spell (S l.2761–2769) is not modelled itself: Cold Blood has a
+    generated proc entry, so its charge goes only by a proc on a hit (removeSpellMods leaves it), which keeps it on a miss as well [I].
+  - Envenom without the caster's Deadly Poison (SE l.515–556's other path) cannot be cast (its TargetAuraState), so it is untested.
+  - Parity against the AzerothCore reference server: missing (Mutilate, Envenom and Hunger for Blood numbers unchecked).
+  - Rising Gods rate check of the rotation: not done. On the dummy (no warrior) Expose Armor at 4–5 points takes about a third of her
+    finishers, as the guide orders; Envenom about 1–2 a minute there.
+  - The human: the start page offers no spec choice yet (the HUD bar exists: actionBar.ts). Not checked in the browser.
+  - Left out of the kit as for Combat: Dismantle, Deadly Throw, Distract.
 
 ## Warlock (Stellena)
 

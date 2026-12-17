@@ -18,7 +18,7 @@ import { dist3 } from "../../geometry.ts";
 import { removeAuraEntry } from "../../combat.ts";
 import { pick, range, unitRng } from "../../rng.ts";
 import { AURA_INTERRUPT, removeAurasWithInterruptFlags } from "../auras.ts";
-import { AURA, auraEffectsOfType } from "../mods.ts";
+import { applyModF, AURA, auraEffectsOfType, OP } from "../mods.ts";
 import { HIT, isPositiveSpell } from "../procs.ts";
 import { unregisterRedirect } from "./common.ts";
 
@@ -363,6 +363,85 @@ spellScripts["spell_rog_shiv"] = {
     0: (world, caster, target, spell, _value, at) => {
       if (caster.kind !== "player") throw new Error(`${caster.name}: spell_rog_shiv loads for a player caster only (ROG l.597–600)`);
       castTriggered(world, caster, target, SHIV_TRIGGERED, at, { triggeredBy: spell.id });
+    },
+  },
+};
+
+// The Assassination Rogue (17 Dec 2026).
+
+/** SPELL_ROGUE_COLD_BLOOD 14177 (ROG enum); the script name its held aura keeps its member under (Aura.scripts). */
+const COLD_BLOOD = 14177, COLD_BLOOD_SCRIPT = "spell_rog_cold_blood";
+// 14177 Cold Blood (spell_rog_cold_blood, ROG l.1106–1141): DoCheckProc: an event of a rogue spell whose family flags [1] hold 0x6 (Mutilate's
+// main and off hand strikes 48664/48665) refuses the proc (the charge stays, so both strikes take the +100% crit) and sets _usedByMutilate
+// (the held aura's member); every other event, and one without a spell, procs.
+auraScripts[COLD_BLOOD_SCRIPT] = {
+  casts: SCRIPT_CASTS.spell_rog_cold_blood,
+  checkProc: (c) => {
+    const s = c.ev.spell;
+    if (!s) return true;
+    if (s.family === FAMILY_ROGUE && (s.familyFlags[1]! & 0x6) !== 0) {
+      if (c.held) (c.held.scripts ??= {})[COLD_BLOOD_SCRIPT] = { usedByMutilate: 1 };
+      return false;
+    }
+    return true;
+  },
+};
+
+// 1329 Mutilate, every rank (spell_rog_mutilate, ROG l.1178–1212): AfterCast: the caster's Cold Blood (GetAura(14177)) goes (Aura::Remove,
+// AURA_REMOVE_BY_DEFAULT) when its script recorded a Mutilate strike. Remorseless Attacks (l.1199–1205) is not in a premade: a caster holding
+// a rank of it is an error.
+spellScripts["spell_rog_mutilate"] = {
+  casts: SCRIPT_CASTS.spell_rog_mutilate,
+  afterCast: (world, caster, _spell, _targets, at) => {
+    const cb = caster.auras.find((a) => a.spell === COLD_BLOOD);
+    if (cb?.scripts?.[COLD_BLOOD_SCRIPT]?.usedByMutilate) removeAuraEntry(world, caster, cb, "default", at);
+    if (caster.auras.some((a) => a.spell === 14143 || a.spell === 14149))
+      throw new Error(`${caster.name}: Mutilate's Remorseless Attacks case (ROG l.1199–1205) is not built`);
+  },
+};
+
+/** PROC_FLAG_DONE_OFFHAND_ATTACK (SpellMgr.h; procs.ts P). */
+const PROC_FLAG_DONE_OFFHAND_ATTACK = 0x800000;
+// -51634 Focused Attacks (spell_rog_focused_attacks, ROG l.1082–1104): DoCheckProc: Fan of Knives' off hand strike (a rogue spell with family
+// flags [1] 0x40000, the event's type mask holding PROC_FLAG_DONE_OFFHAND_ATTACK 0x800000) refuses the proc.
+auraScripts["spell_rog_focused_attacks"] = {
+  casts: SCRIPT_CASTS.spell_rog_focused_attacks,
+  checkProc: (c) => {
+    const s = c.ev.spell;
+    return !(s && s.family === FAMILY_ROGUE && (s.familyFlags[1]! & 0x40000) !== 0 && (c.ev.typeMask & PROC_FLAG_DONE_OFFHAND_ATTACK) !== 0);
+  },
+};
+
+// 58428 Overkill (spell_rog_overkill = spell_rog_stealth_buff_tracker<58427>, ROG l.826–858): its handlers bind effect 0 as
+// SPELL_AURA_PERIODIC_DUMMY, but SIC l.729–735 makes that effect a SPELL_EFFECT_SCRIPT_EFFECT: 58428 has no aura effect, so no aura is made and
+// the AuraScript never runs (SpellScript.cpp _Validate logs the unmatched handlers). Its effect is cast.ts's EffectScriptEffect case (SE
+// l.4194–4206).
+auraScripts["spell_rog_overkill"] = { casts: SCRIPT_CASTS.spell_rog_overkill };
+
+/** Slice and Dice's family flag [0] 0x40000 (ROG l.869). */
+const SLICE_AND_DICE_FLAG = 0x40000;
+// -51664 Cut to the Chase (spell_rog_cut_to_the_chase, ROG l.860–882; spell_proc -51664: Eviscerate [0] 0x20000 and Envenom [1] 0x8, a damage
+// at its hit): OnEffectProc of effect 0 (DUMMY): PreventDefaultAction; the actor's own MOD_MELEE_HASTE aura of the rogue family with flag [0]
+// 0x40000 (GetAuraEffect(…, caster GUID): Slice and Dice) gets SetDuration(its SpellInfo::GetMaxDuration, with the duration mods: Aura::
+// SetDuration SA l.919–929, the caster's SPELLMOD_DURATION) and a maximum duration of that duration.
+auraScripts["spell_rog_cut_to_the_chase"] = {
+  casts: SCRIPT_CASTS.spell_rog_cut_to_the_chase,
+  prevents: [0],
+  effectProc: {
+    0: (c) => {
+      const actor = c.ev.actor;
+      const snd = actor.auras.find((a) => {
+        if (a.source !== actor.id) return false;
+        const r = recordOf(a.spell);
+        return !!r && r.family === FAMILY_ROGUE && (r.familyFlags[0]! & SLICE_AND_DICE_FLAG) !== 0 && r.effects.some((e) => e.aura === AURA.MOD_MELEE_HASTE);
+      });
+      if (snd) {
+        const info = spellInfo(snd.spell);
+        const duration = Math.trunc(applyModF(actor, info, OP.DURATION, info.cast.maxDuration));
+        snd.until = c.ev.at + duration;
+        snd.max = duration;
+      }
+      return "prevent";
     },
   },
 };

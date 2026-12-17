@@ -17,7 +17,7 @@ import { SpellRecords } from "../src/gateway/SpellRecords.ts";
 import { allSheetEntries, AMMO, ENHANCEMENTS } from "../src/training/Gear.ts";
 import { CLASS_RACES } from "../src/training/Looks.ts";
 import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, HELLSCREAMS_WARSONG, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, PET_KINDS, RACIALS, RAID_BUFFS, RAID_CARRY, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS, STANCE_SPELLS, STRENGTH_OF_WRYNN } from "../src/engine/character/specs.ts";
-import { AURA_CASTS, DUMMY_CASTS, EFFECT_CASTS, SCHOOL_DMG_CASTS, DISPEL_CASTS, SCRIPT_CASTS, SCRIPT_ITEMS, SCRIPT_READS, SELF_RES, REINCARNATION, SCRIPT_RANK_CHAINS, SHAPESHIFT_CASTS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
+import { AURA_CASTS, DUMMY_CASTS, EFFECT_CASTS, EFFECT_DUMMY_CASTS, SCHOOL_DMG_CASTS, DISPEL_CASTS, SCRIPT_CASTS, SCRIPT_ITEMS, SCRIPT_READS, SELF_RES, REINCARNATION, SCRIPT_RANK_CHAINS, SHAPESHIFT_CASTS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
 import { CROWD_CONTROL_CASTS, MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES, REFERENCE_ENTRIES } from "../src/engine/bosses/entries.ts";
 import { BLESSING_TARGET, BUFF_AURAS, CAST_BUFF_MIN_MS, CHOICE_DEFAULTS, DAMAGE_AURAS, DAMAGE_EFFECTS, DEBUFF_AURAS, DEFERRED, ENEMY_TARGET, HAND_PROVIDERS, JUDGEMENT_DEBUFFS, PARTY_TARGETS, HEROISM, EXHAUSTION, SATED, FOCUS_MAGIC,
@@ -397,6 +397,8 @@ for (const id of [71289, 73261]) castIds.add(id);
 // S8a2 Task 9: the spells AuraEffect::HandleAuraDummy casts (casts.ts DUMMY_CASTS: Kill Command's 34027, SAE l.5224–5243).
 for (const id of Object.values(DUMMY_CASTS).flat()) castIds.add(id);
 for (const id of Object.values(SCHOOL_DMG_CASTS).flat()) castIds.add(id);
+// The spells Spell::EffectDummy casts (casts.ts EFFECT_DUMMY_CASTS: Hunger for Blood's 63848, SE l.769–776; 17 Dec 2026).
+for (const id of Object.values(EFFECT_DUMMY_CASTS).flat()) castIds.add(id);
 // Devour Magic's heal 19658 (casts.ts DISPEL_CASTS, SE l.2822–2832).
 for (const id of Object.values(DISPEL_CASTS).flat()) castIds.add(id);
 // The spells HandleAuraModShapeshift casts at a form's apply (casts.ts SHAPESHIFT_CASTS: Furor's 17099 and 17057, SAE l.2115–2151).
@@ -1224,6 +1226,19 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[1130, 14323, 14324, 14325, 53338], (s) => { if (s.cast) s.cast.dmgClass = 1; setAttrEx(s, 3, ATTR3_ALWAYS_HIT); }],
   // SIC l.670–681: Explosive Trap Effect, every rank: SPELL_DAMAGE_CLASS_MAGIC (cast spells only; 49065 is the trap's, 17 Dec 2026).
   [[13812, 14314, 14315, 27026, 49064, 49065], (s) => { if (s.cast) s.cast.dmgClass = 1; }],
+  // SIC l.745–749: Envenom, every rank: Dispel = DISPEL_NONE (the Assassination Rogue, 17 Dec 2026). Then SpellMgr::
+  // LoadSpellInfoCustomAttributes (SM l.3541–3553, after the corrections): its effects 0 and 2 swap places (the SCHOOL_DAMAGE becomes effect
+  // 2, the Deadly Poison chance's ADD_FLAT_MODIFIER effect 0). The struct copy keeps each one's own EffectIndex, read only by SpellInfo's
+  // immunity and an aura's HasEffect (SI l.2520, l.2665, SAU l.1132), none of which an Envenom reaches here [I].
+  [[32645, 32684, 57992, 57993], (s) => {
+    s.dispel = 0;
+    for (const e of s.effects) e.i = e.i === 0 ? 2 : e.i === 2 ? 0 : e.i;
+    s.effects.sort((a, b) => a.i - b.i);
+    if (s.valueOnly?.length) throw new Error(`spell ${s.name}: Envenom's effect swap with value-only effects is not built`);
+  }],
+  // SIC l.729–735: Overkill's counter 58428 (31666 is not exported): effect 0 becomes SPELL_EFFECT_SCRIPT_EFFECT 77 (no aura: the rogue case
+  // of Spell::EffectScriptEffect, SE l.4194–4206; the Assassination Rogue, 17 Dec 2026).
+  [[58428], (s) => { const e = effectOf(s, 0); e.effect = 77; e.aura = 0; }],
   // SIC l.772–776: Killing Spree.
   [[51690], (s) => setAttrEx(s, 1, ATTR1_ALLOW_WHILE_STEALTHED)],
   // SIC l.778–784: Blood Tap's visual 47804 (EffectActivateRune's cast): effects 1 and 2 removed, RuneCostID 442 (SpellRuneCost.dbc:

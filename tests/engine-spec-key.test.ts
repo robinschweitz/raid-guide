@@ -11,8 +11,17 @@ test("a pair's default spec is keyed class:role, also when named", () => {
   for (const [cls, roles] of Object.entries(CLASS_ROLES)) for (const role of roles) {
     assert.equal(specKey(cls, role), `${cls}:${role}`);
     assert.equal(specKey(cls, role, SPECS[`${cls}:${role}`]!.spec), `${cls}:${role}`);
-    assert.deepEqual(specsOf(cls, role), [SPECS[`${cls}:${role}`]!.spec], "one spec per pair for now, the default first");
+    const specs = specsOf(cls, role);
+    assert.equal(specs[0], SPECS[`${cls}:${role}`]!.spec, "the default first");
+    for (const spec of specs.slice(1)) assert.equal(specKey(cls, role, spec), `${cls}:${role}:${spec}`, "a further spec's long key");
   }
+});
+
+test("a pair's further spec has its long key: the Assassination Rogue beside the Combat default", () => {
+  assert.deepEqual(specsOf("rogue", "melee").slice(0, 2), ["combat", "assassination"]);
+  assert.equal(specKey("rogue", "melee", "assassination"), "rogue:melee:assassination");
+  assert.equal(specOf("rogue", "melee", "assassination"), SPECS["rogue:melee:assassination"]);
+  assert.equal(specKeyOf({ cls: "rogue", role: "melee", spec: "assassination" }), "rogue:melee:assassination");
 });
 
 test("an unknown spec or pair is an error, never the default", () => {
