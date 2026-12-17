@@ -14,6 +14,7 @@ import { spellsNamed } from "../engine/names.ts";
 import type { BossModule } from "../engine/boss.ts";
 import { hintSpells } from "./adviceWords.ts";
 import { KITS, RAID_CARRY } from "../engine/character/specs.ts";
+import { REINCARNATION, SELF_RES } from "../engine/spells/scripts/casts.ts";
 import { castItemOf, itemCount } from "../engine/spells/items.ts";
 import { petOf } from "../engine/pet.ts";
 
@@ -129,15 +130,18 @@ export const ATTACK_BUTTON = 6603;
  * and Power Infusion [Fable, 6 Dec 2026, Q4].
  */
 export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
-  // + Demonic Circle: Summon (the circle's time). The Felhunter's Spell Lock 19647 is a clicked pet button [Fable, 10 Dec 2026].
-  "warlock:ranged": { spells: [...KITS["warlock:ranged"]!, 19647], auras: [17941, 63321, 64371, 48018], pet: [19647] },
+  // + Demonic Circle: Summon (the circle's time). The Felhunter's Spell Lock 19647 is a clicked pet button [Fable, 10 Dec 2026], and so is
+  // its Devour Magic 48011 (17 Dec 2026, the full kit: at the selection, friend or enemy, as the pet's own cast, petAI.ts petAction).
+  // The full kits (17 Dec 2026, specs.ts KITS): the new spells come after each kit's starter, so the keyed row (the first 12) is unchanged
+  // and the new ones are clicked; the shamans' frames show Heroism 32182 and Exhaustion 57723 too.
+  "warlock:ranged": { spells: [...KITS["warlock:ranged"]!, 19647, 48011], auras: [17941, 63321, 64371, 48018], pet: [19647, 48011] },
   "warrior:tank": { spells: [ATTACK_BUTTON, ...KITS["warrior:tank"]!], auras: [2565, 871, 12975, 47436, 2687, 23920, 50227], attack: true },
   // A warrior starts at 0 rage: his first swing comes from the Attack button (ActionBar.attack).
   "warrior:melee": { spells: [ATTACK_BUTTON, ...KITS["warrior:melee"]!], auras: [18499, 1719, 12292, 47436, 2687, 46916], attack: true },
   // Beacon of Light, Sacred Shield, Seal of Wisdom, Divine Favor, Divine Illumination, Infusion of Light, Light's Grace, Divine Plea, Forbearance.
   // Shadowform, Vampiric Embrace, Dispersion, Fade, Power Word: Shield, Weakened Soul, Shadow Weaving, Mind Melt, Improved Spirit Tap, Inner Fire.
   // Maelstrom Weapon, Stormstrike's debuff, Flurry, Shamanistic Rage, Lightning Shield, Flame Shock.
-  "shaman:melee": { spells: [ATTACK_BUTTON, ...KITS["shaman:melee"]!], auras: [53817, 17364, 16280, 30823, 49281, 49233], attack: true },
+  "shaman:melee": { spells: [ATTACK_BUTTON, ...KITS["shaman:melee"]!], auras: [53817, 17364, 16280, 30823, 49281, 49233, 32182, 57723], attack: true },
   // Moonkin Form, Eclipse (Solar, Lunar), Nature's Grace, Owlkin Frenzy, Barkskin, Innervate.
   "druid:ranged": { spells: KITS["druid:ranged"]!, auras: [24858, 48517, 48518, 16886, 48391, 22812, 29166] },
   "druid:tank": { spells: [ATTACK_BUTTON, ...KITS["druid:tank"]!], auras: [9634, 48564, 48568, 48560, 16857, 5229, 22842, 61336, 22812, 50334], attack: true },
@@ -147,8 +151,8 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   // Seal of Vengeance and its stacks, The Art of War, Avenging Wrath, Divine Plea, Forbearance, Sacred Shield, Righteous Vengeance.
   "paladin:melee": { spells: [ATTACK_BUTTON, ...KITS["paladin:melee"]!], auras: [31801, 31803, 59578, 31884, 54428, 25771, 53601, 61840], attack: true },
   "rogue:melee": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee"]!], auras: [6774, 13750, 13877, 26669, 31224, 11305, 48659], attack: true },
-  "shaman:healer": { spells: KITS["shaman:healer"]!, auras: [61301, 49284, 55198, 16188, 57960] },
-  "shaman:ranged": { spells: KITS["shaman:ranged"]!, auras: [49233, 16246, 16166, 57960, 49281] }, // Flame Shock, Clearcasting, Elemental Mastery, the shields.
+  "shaman:healer": { spells: KITS["shaman:healer"]!, auras: [61301, 49284, 55198, 16188, 57960, 32182, 57723] },
+  "shaman:ranged": { spells: KITS["shaman:ranged"]!, auras: [49233, 16246, 16166, 57960, 49281, 32182, 57723] }, // Flame Shock, Clearcasting, Elemental Mastery, the shields.
   "deathknight:melee": {
     spells: [49909, 49921, 51425, 49930, 55268, 51411, 50842, 49938, 51271, 45529, 47568, 47528],
     auras: [55095, 55078, 51124, 59052, 48266],
@@ -205,7 +209,9 @@ export const raidItemSpells = (): number[] => Object.keys(RAID_CARRY).flatMap((e
 export function hudSpells(module: BossModule, spec: string | null): number[] {
   const bar = spec === null ? null : barOf(spec);
   // The review can name triggered kit spells that have no button (Living Bomb's explosion).
-  return [...new Set([...(bar?.spells ?? []), ...(bar?.auras ?? []), ...(spec === null ? [] : [...KITS[spec]!, ...hintSpells(spec)]), ...spellsNamed(module), ...providerDebuffSpells()])];
+  // The self-resurrection spells, whose names the death dialog's button shows (Hud.ts: HasSoulstone 0x51acd0).
+  return [...new Set([...(bar?.spells ?? []), ...(bar?.auras ?? []), ...(spec === null ? [] : [...KITS[spec]!, ...hintSpells(spec)]), ...spellsNamed(module), ...providerDebuffSpells(),
+    ...Object.values(SELF_RES), REINCARNATION.spell])];
 }
 
 /**

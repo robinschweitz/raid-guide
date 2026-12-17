@@ -532,3 +532,44 @@ auraScripts.spell_sha_flurry_proc = {
     return !((s.family === FAMILY_SHAMAN && (s.familyFlags[0]! & 0x00800000) !== 0) || s.id === STORMSTRIKE || s.id === LAVA_LASH);
   },
 };
+
+// ---- The shamans' full kits (17 Dec 2026: every spell a raider of the spec has on the bar) ----
+
+/** SPELL_SHAMAN_EXHAUSTION and SPELL_SHAMAN_SATED (SHA l.43, l.60). */
+const EXHAUSTION = 57723, SATED = 57724;
+// 32182 Heroism (spell_sha_heroism SHA l.882–909): OnObjectAreaTargetSelect on effects 0, 1 and 2 (TARGET_UNIT_CASTER_AREA_RAID) removes every
+// unit holding Exhaustion or Sated (UnitAuraCheck(true, …), l.891–895); AfterHit the hit unit casts Exhaustion at itself, triggered (l.897–901).
+// The raid is Alliance (heroism.ts head): the shaman knows Heroism, not Bloodlust 2825 (characters.json specs[…].known).
+const notExhausted = (_world: unknown, _caster: Unit, targets: Unit[]): Unit[] => targets.filter((u) => !u.auras.some((a) => a.spell === EXHAUSTION || a.spell === SATED));
+spellScripts.spell_sha_heroism = {
+  casts: SCRIPT_CASTS.spell_sha_heroism,
+  areaTargets: { 0: notExhausted, 1: notExhausted, 2: notExhausted },
+  afterHit(world, _caster, target, _spell, _ctx, at) {
+    castTriggered(world, target, target, EXHAUSTION, at);
+  },
+};
+
+/** SPELL_SHAMAN_BLESSING_OF_THE_ETERNALS_R1 (SHA enum). */
+const BLESSING_OF_THE_ETERNALS_R1 = 51554;
+// -51940 Earthliving Weapon (Passive) (spell_sha_earthliving_weapon SHA l.712–755; the imbue's equip aura 52008 on the Restoration Shaman's main
+// hand, specs.ts SPECS imbues): DoCheckProc an actor and a proc target (l.726–729), not Earth Shield's heal 379 (l.731–737), then roll_chance_i
+// of 20, plus Blessing of the Eternals' effect 1 (GetAuraEffectOfRankedSpell(51554, EFFECT_1, the actor): the talent's passive, its CalcValue)
+// when the proc target is below 35 % health (AURA_STATE_HEALTHLESS_35_PERCENT: Unit::Update U l.639, HealthBelowPct Unit.h l.1130; read at the
+// check, as cast.ts hasHealthless20State) (l.739–745). The roll draws from the holder's stream [I]. The proc itself is the default
+// PROC_TRIGGER_SPELL of 52000 at the proc target.
+auraScripts.spell_sha_earthliving_weapon = {
+  casts: SCRIPT_CASTS.spell_sha_earthliving_weapon,
+  checkProc: (c) => {
+    const target = c.ev.target;
+    if (!target) return false;
+    if (c.ev.spell?.id === EARTH_SHIELD_HEAL) return false;
+    let chance = 20;
+    const blessing = held(c.ev.actor).find((id) => chainOf(BLESSING_OF_THE_ETERNALS_R1).includes(id));
+    if (blessing !== undefined && target.alive && target.hp < Math.trunc(f(f(target.maxHp * 35) / 100))) {
+      const e = recordOf(blessing)!.effects.find((x) => x.i === 1);
+      if (!e) throw new Error(`Blessing of the Eternals ${blessing}: no effect 1`);
+      chance += e.points;
+    }
+    return chance > range(unitRng(c.world, c.holder), 0, 99);
+  },
+};

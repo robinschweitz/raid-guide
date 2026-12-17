@@ -10,8 +10,9 @@ import { removeAuraEntry } from "../combat.ts";
 import { EFFECT, hasAttr, isModuleCast, isModuleSpell, moduleCastOf, moduleSpellInfo, recordHasAttr, recordOf, scriptNamesOf, spellInfo, type EffectData, type SpellInfo } from "./data.ts";
 import { applyModF, auraSum, OP, type CastContext } from "./mods.ts";
 import { isPositiveSpell } from "./procs.ts";
-import { forwardAssistThreat, isAreaEffect } from "./cast.ts";
-import { effectValue } from "./damage.ts";
+import { castTriggered, forwardAssistThreat, isAreaEffect } from "./cast.ts";
+import { calcValue, effectValue } from "./damage.ts";
+import { DISPEL_CASTS } from "./scripts/casts.ts";
 import { isInRaidWith } from "./friendly.ts";
 import { reduceStacks } from "./auras.ts";
 import { auraScripts, inScript } from "./hooks.ts";
@@ -148,4 +149,25 @@ export function effectDispel(world: World, caster: Unit, target: Unit, spell: Sp
       if (hook) inScript(name, () => hook(world, target, aura, removed, at, caster));
     }
   }
+  if (success.length) devourMagicHeal(world, caster, spell, rng, at);
+}
+
+// ---- Devour Magic's heal (17 Dec 2026, the warlock's full kit) ----
+/** SPELLCATEGORY_DEVOUR_MAGIC (SpellMgr.h l.43) and SPELLFAMILY_WARLOCK 5. */
+const SPELLCATEGORY_DEVOUR_MAGIC = 12, SPELLFAMILY_WARLOCK = 5;
+/** The Glyph of Felhunter (SE l.2830). */
+const GLYPH_OF_FELHUNTER = 56249;
+/**
+ * EffectDispel's "On success dispel" (SE l.2822–2832), after the removals: a warlock spell of SPELLCATEGORY_DEVOUR_MAGIC casts 19658 at its
+ * caster, triggered, with effect 1's CalcValue() as base point 0 (no caster given: no level part; Devour Magic 48011's 1150), and at the
+ * caster's owner too when he holds the Glyph of Felhunter (DISPEL_CASTS).
+ */
+function devourMagicHeal(world: World, caster: Unit, spell: SpellInfo, rng: Rng, at: number): void {
+  if (spell.family !== SPELLFAMILY_WARLOCK || spell.cast.category !== SPELLCATEGORY_DEVOUR_MAGIC) return;
+  const [heal] = DISPEL_CASTS[spell.id] ?? [];
+  if (heal === undefined) throw new Error(`spell ${spell.id}: a Devour Magic without its heal in scripts/casts.ts DISPEL_CASTS`);
+  const amount = calcValue(null, spell, 1, rng);
+  castTriggered(world, caster, caster, heal, at, { amounts: { 0: amount } });
+  const owner = caster.owner === undefined ? undefined : world.units[caster.owner];
+  if (owner && (owner.auras.some((a) => a.spell === GLYPH_OF_FELHUNTER) || owner.sheet?.auras.includes(GLYPH_OF_FELHUNTER))) castTriggered(world, owner, owner, heal, at, { amounts: { 0: amount } });
 }

@@ -648,7 +648,7 @@ export function kill(world: World, unit: Unit, killer?: Unit): void {
   // Player::setDeathState removes the player's pet first (RemovePet P l.1103), before Unit::setDeathState below (S8a2 pet.ts).
   if (unit.kind === "player" && unit.pet !== undefined) removePet(world, unit, world.time);
   // Player::setDeathState keeps the self-resurrection spell before the auras go (P l.1104–1112, l.1133–1134; spells/selfRes.ts).
-  const selfRes = castHooks.selfResAtDeath?.(unit);
+  const selfRes = castHooks.selfResAtDeath?.(unit, world.time);
   if (selfRes !== undefined) unit.selfRes = selfRes;
   unit.alive = false;
   unit.hp = 0;

@@ -17,7 +17,7 @@ import { SpellRecords } from "../src/gateway/SpellRecords.ts";
 import { allSheetEntries, AMMO, ENHANCEMENTS } from "../src/training/Gear.ts";
 import { CLASS_RACES } from "../src/training/Looks.ts";
 import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, PET_KINDS, RACIALS, RAID_BUFFS, RAID_CARRY, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS } from "../src/engine/character/specs.ts";
-import { AURA_CASTS, DUMMY_CASTS, EFFECT_CASTS, SCHOOL_DMG_CASTS, SCRIPT_CASTS, SCRIPT_ITEMS, SCRIPT_READS, SELF_RES, SCRIPT_RANK_CHAINS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
+import { AURA_CASTS, DUMMY_CASTS, EFFECT_CASTS, SCHOOL_DMG_CASTS, DISPEL_CASTS, SCRIPT_CASTS, SCRIPT_ITEMS, SCRIPT_READS, SELF_RES, REINCARNATION, SCRIPT_RANK_CHAINS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
 import { CROWD_CONTROL_CASTS, MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES, REFERENCE_ENTRIES } from "../src/engine/bosses/entries.ts";
 import { BLESSING_TARGET, BUFF_AURAS, CAST_BUFF_MIN_MS, CHOICE_DEFAULTS, DAMAGE_AURAS, DAMAGE_EFFECTS, DEBUFF_AURAS, DEFERRED, ENEMY_TARGET, HAND_PROVIDERS, JUDGEMENT_DEBUFFS, PARTY_TARGETS, HEROISM, EXHAUSTION, SATED, FOCUS_MAGIC,
@@ -386,8 +386,12 @@ for (const id of [71289, 73261]) castIds.add(id);
 // S8a2 Task 9: the spells AuraEffect::HandleAuraDummy casts (casts.ts DUMMY_CASTS: Kill Command's 34027, SAE l.5224–5243).
 for (const id of Object.values(DUMMY_CASTS).flat()) castIds.add(id);
 for (const id of Object.values(SCHOOL_DMG_CASTS).flat()) castIds.add(id);
+// Devour Magic's heal 19658 (casts.ts DISPEL_CASTS, SE l.2822–2832).
+for (const id of Object.values(DISPEL_CASTS).flat()) castIds.add(id);
 // The self-resurrection spells a dummy aura gives at death (casts.ts SELF_RES: Soulstone Resurrection's 47882, P l.12980).
 for (const id of Object.values(SELF_RES)) castIds.add(id);
+// Reincarnation's 21169 (casts.ts REINCARNATION, P l.12998–13000).
+castIds.add(REINCARNATION.spell);
 // The items a runner carries (spells/items.ts): the kits' reagents (Spell.dbc 52–59 Reagent, 60–67 ReagentCount; Spell::CheckItems S
 // l.7605–7645), the items their CREATE_ITEM effects make (107–109 EffectItemType; SE l.1869–1876), the scripts' items (casts.ts
 // SCRIPT_ITEMS) and a spec's starting items (specs.ts SpecDef.carry). From item_template: maxcount and stackable (CanStoreNewItem,

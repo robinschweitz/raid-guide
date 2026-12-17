@@ -292,7 +292,11 @@ export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring
   AURA.MOD_ROOT,
   // SCHOOL_IMMUNITY 39 on a player (charmed runners Task 11: Ice Block 45438, Cyclone 33786): HandleAuraModSchoolImmunity (SAE l.4012–4065),
   // auras.ts schoolImmunityApplied; read by immunity.ts at every hit, tick and swing; on a creature not built (immunity.ts templateOf).
-  AURA.SCHOOL_IMMUNITY]);
+  AURA.SCHOOL_IMMUNITY,
+  // The shamans' full kits (17 Dec 2026): MOD_MELEE_RANGED_HASTE 192 (Heroism 32182 cast from the bar), HandleModMeleeRangedSpeedPct (SAE
+  // l.4794–4804): read held by swing.ts attackSpeedOf on every hand of a player or a pet, and by creature.ts on a creature; a model's output
+  // reads no haste (held and inert, as Power Infusion's, S5 Q3).
+  AURA.MOD_MELEE_RANGED_HASTE]);
 
 /**
  * The DUMMY effects whose Spell::EffectDummy (SE l.691–806) does nothing, by "spell:index", each checked: no case of its family
@@ -353,7 +357,10 @@ const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["53385:0", "53385:1", "707
  *   of 47883 in the server's source finds only Player::GetResurrectionSpellId (P l.12980: 47882 at death), read 10 Dec 2026. The
  *   self-resurrection is a gap (docs/GAPS.md).
  */
-const SCRIPT_NO_EFFECT: ReadonlySet<string> = new Set(["56446:1", "47843:1", "47883:1"]); // UA's script handles dispel, not effect 1.
+// - Immolate 47811 effect 2 (at TARGET_UNIT_TARGET_ENEMY 6; the warlock's full kit, 17 Dec 2026): no warlock case in EffectScriptEffect, no
+//   spell_script_names row for 47811 or its chain -348, no spell_scripts row (acore_world, read 17 Dec 2026); a grep of 47811 in the server's
+//   source finds nothing.
+const SCRIPT_NO_EFFECT: ReadonlySet<string> = new Set(["56446:1", "47843:1", "47883:1", "47811:2"]); // UA's script handles dispel, not effect 1.
 /** The DUMMY effects whose Spell::EffectDummy case is built (effectHit): Righteous Defense's step 1 (SE l.738–766; S6a Task 8). */
 const DUMMY_BUILT: ReadonlySet<string> = new Set(["31789:0"]);
 

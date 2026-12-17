@@ -23,6 +23,10 @@ export const SCRIPT_CASTS = {
   spell_sha_elemental_focus: [],
   spell_sha_lightning_overload: [45284, 45297],
   spell_sha_glyph_of_totem_of_wrath: [],
+  // The shamans' full kits (17 Dec 2026): Heroism's Exhaustion on each hit unit (SHA l.897–901).
+  spell_sha_heroism: [57723],
+  // Earthliving Weapon's proc is the default PROC_TRIGGER_SPELL's (52000); the script only checks it (SHA l.722–748).
+  spell_sha_earthliving_weapon: [],
   // The warriors (scripts/warrior.ts, 11 Dec 2026).
   spell_warr_bloodthirst: [23885],
   spell_warr_bloodthirst_heal: [],
@@ -289,7 +293,9 @@ export const SCRIPT_CASTS = {
  */
 export const SCRIPT_RANK_CHAINS: readonly number[] = [51726, 50508, 14898, 47562, 66198, 66196, 66215, 66188,
   // The shaman's (scripts/shaman.ts): Lava Flows 51480 and its haste 64694, Lightning Shield's damage 26364.
-  51480, 64694, 26364, 51466];
+  51480, 64694, 26364, 51466,
+  // The shamans' full kits (17 Dec 2026): Blessing of the Eternals 51554, read by spell_sha_earthliving_weapon (SHA l.739).
+  51554];
 
 /**
  * The spells AzerothCore's effect handlers cast by id, by the effect (SpellEffects): EffectActivateRune casts 47804 "Rune Test
@@ -328,6 +334,13 @@ export const DUMMY_CASTS: Readonly<Record<number, readonly number[]>> = { 34026:
 export const SCHOOL_DMG_CASTS: Readonly<Record<number, readonly number[]>> = { 54053: [54425] };
 
 /**
+ * The spells Spell::EffectDispel casts by id on a success, by the dispel spell (17 Dec 2026, the warlock's full kit): runner.ts checkKit adds
+ * them; the export gives them cast fields. Devour Magic 48011 (SPELLFAMILY_WARLOCK, SPELLCATEGORY_DEVOUR_MAGIC 12, SpellMgr.h l.43): its heal
+ * 19658 at the felhunter, and at an owner holding the Glyph of Felhunter 56249 (SE l.2822–2832; dispel.ts).
+ */
+export const DISPEL_CASTS: Readonly<Record<number, readonly number[]>> = { 48011: [19658] };
+
+/**
  * The items a script makes (spells/items.ts addItem), by script name, for tools/character-data.ts to export (characters.json `carried`):
  * spell_warl_create_healthstone's iTypes row 8, the Fel Healthstone without and with Improved Healthstone 1 and 2 (WARL l.660–670).
  */
@@ -344,3 +357,9 @@ export const SCRIPT_READS: Readonly<Record<string, readonly number[]>> = { spell
  * ranks by the aura's id, prio 3. Read at death by spells/selfRes.ts; exported by tools/character-data.ts. Rank 7 only: the kit's.
  */
 export const SELF_RES: Readonly<Record<number, number>> = { 47883: 47882 };
+/**
+ * Reincarnation (17 Dec 2026, the shamans' full kits): GetResurrectionSpellId's prio 1 (P l.12998–13000), when no aura gave one: the shaman
+ * knows the passive 20608, Reincarnation 21169 is off cooldown, and he holds the Glyph of Renewed Life 58059 or carries an Ankh 17030.
+ * Exported by tools/character-data.ts; read by spells/selfRes.ts.
+ */
+export const REINCARNATION = { passive: 20608, spell: 21169, glyph: 58059, ankh: 17030 } as const;

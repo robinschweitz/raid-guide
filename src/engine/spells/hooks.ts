@@ -275,7 +275,7 @@ export const castHooks: {
    */
   restoreForm?: (world: World, unit: Unit, form: number, at: number) => void;
   /** Filled by selfRes.ts: the self-resurrection spell a dying player keeps (Player::setDeathState P l.1104–1112), read before the aura removals. */
-  selfResAtDeath?: (unit: Unit) => number | undefined;
+  selfResAtDeath?: (unit: Unit, at: number) => number | undefined;
 } = {};
 
 /**

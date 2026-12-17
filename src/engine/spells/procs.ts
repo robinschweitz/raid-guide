@@ -1275,12 +1275,28 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // Grace 31836, Eradication 47197, Borrowed Time 52800, Shield of the Templar 53711, Rime 59057, Nature's Grace 61346, the Icecrown 25 caster
   // trinket's 71602. Each holds only APPLY_AURA effects at TARGET_UNIT_CASTER 1 and no AURA_IS_DEBUFF: positive. No spell_custom_attr row (read
   // 7 Dec 2026). Found by scanning every exported record's trigger.
-  12577, 16164, 16864, 26016, 31836, 47197, 52800, 53711, 59057, 61346, 71602]);
+  12577, 16164, 16864, 26016, 31836, 47197, 52800, 53711, 59057, 61346, 71602,
+  // ---- The warlock's and the shamans' full kits (17 Dec 2026), each read from the export; no spell_custom_attr row for any (acore_world
+  // spell_custom_attr, read 17 Dec 2026). Negative: Drain Life 47857 (PERIODIC_LEECH 53 at TARGET_UNIT_TARGET_ENEMY 6: the aura switch's
+  // false, SI l.3171–3179), Immolate 47811 (PERIODIC_DAMAGE, SCHOOL_DAMAGE and SCRIPT_EFFECT at 6), Searing Pain 47815 and Soul Fire 47825
+  // (SCHOOL_DAMAGE alone at 6, SI l.3093–3106), Rain of Fire 47820 (PERSISTENT_AREA_AURA at TARGET_DEST_DYNOBJ_ENEMY 28, a non-positive target,
+  // SI l.3274–3290) and its tick 47818 (SCHOOL_DAMAGE at TARGET_DEST_CHANNEL_TARGET 76 / TARGET_UNIT_DEST_AREA_ENEMY 16), Hellfire 47823
+  // (PERIODIC_DAMAGE at TARGET_UNIT_CASTER 1: "part of negative spell if casted at self", SI l.3180–3183) and its tick 47822 (SCHOOL_DAMAGE at
+  // TARGET_DEST_CASTER 18 / TARGET_UNIT_DEST_AREA_ENEMY 16), Exhaustion 57723 (SPELL_ATTR0_AURA_IS_DEBUFF, Attributes 0x24000000, SI
+  // l.3059–3061). Positive: Heroism 32182 (MOD_MELEE_RANGED_HASTE 192, MOD_SCALE 61, MOD_CASTING_SPEED_NOT_STACK 65 at TARGET_UNIT_CASTER_AREA_RAID
+  // 56: none in the aura switch; Attributes 0x50000), Cure Toxins 526 (two DISPEL effects at TARGET_UNIT_TARGET_ALLY 21, not in the effect switch).
+  47857, 47811, 47815, 47825, 47820, 47818, 47823, 47822, 57723, 32182, 526,
+  // Earthliving 52000 (the Earthliving Weapon imbue's HoT: PERIODIC_HEAL at TARGET_UNIT_TARGET_ALLY 21; Attributes 0, no Mechanic): positive.
+  52000,
+  // Devour Magic 48011 (DISPEL 38 at TARGET_UNIT_TARGET_ANY 25, as Dispel Magic 988: not in the effect switch, SI l.3077–3111, and 25 is no
+  // enemy target, l.3274–3295; Attributes 0x10000, no Mechanic) and its heal 19658 (HEAL at 25: always positive, SI l.3081–3086; Attributes 0):
+  // positive, at a friend and an enemy alike (POSITIVE_AT_TARGET). No spell_custom_attr row for either (checked 17 Dec 2026).
+  48011, 19658]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).
  */
-const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52985, 41637, 988]);
+const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52985, 41637, 988, 48011, 19658]);
 /**
  * The ally targets _IsPositiveTarget lets through (SI l.3274–3295 lists only enemy targets as negative), of the kits: TARGET_UNIT_CASTER 1,
  * TARGET_DEST_CASTER 18, TARGET_UNIT_TARGET_ALLY 21, TARGET_DEST_DYNOBJ_ALLY 29, TARGET_UNIT_DEST_AREA_ALLY 31, TARGET_UNIT_DEST_AREA_PARTY 34,

@@ -131,8 +131,8 @@ const D = data as unknown as {
   ccDamageCap?: number;
   /** Stage S5a1 Task 4: the provider table by "class:role" (tools/character-data.ts). */
   providers?: Record<string, Provision[]>; deferred?: Record<string, ProvisionNote[]>; notBuilt?: Record<string, ProvisionNote[]>; choices?: Record<string, ProvisionChoice[]>;
-  /** The premades' talents and glyphs by "class:role" (sheet.ts reads the same). */
-  specs: Record<string, { talents: number[]; glyphs: number[] }>;
+  /** The premades' talents and glyphs by "class:role" (sheet.ts reads the same), and their known spells (HasSpell). */
+  specs: Record<string, { talents: number[]; glyphs: number[]; known?: number[] }>;
   /** The pets by kind (S8a2 Task 1: tools/character-data.ts from specs.ts PET_KINDS). */
   pets?: Record<string, PetData>;
   /** The summoned trap objects by entry (S8a2 Task 14: tools/character-data.ts from gameobject_template). */
@@ -618,6 +618,12 @@ export const specTalentsOf = (key: string): readonly number[] => {
   const s = D.specs[key];
   if (!s) throw new Error(`no spec ${key} in characters.json (run node tools/character-data.ts)`);
   return s.talents;
+};
+/** A spec's known spells (characters.json specs[key].known: Player::HasSpell of the premade); an export without them is an error. */
+export const specKnownOf = (key: string): readonly number[] => {
+  const known = D.specs[key]?.known;
+  if (!known) throw new Error(`no known spells for ${key} in characters.json (run node tools/character-data.ts)`);
+  return known;
 };
 /**
  * Every provider debuff's spell: the provider table's debuffs of every class and role (S5a4). Here beside providersOf, not in

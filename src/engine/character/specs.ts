@@ -89,11 +89,15 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   "deathknight:tank": { spec: "blood", premade: 0, self: [48263] },        // Frost Presence (3.3.5's tank presence)
   "deathknight:melee": { spec: "frost", premade: 1, self: [48266] },       // Blood Presence
   // Water Shield held as the runner's own cast aura (its charges, as Lightning Shield's; 13 Dec 2026: a passive one threw at a boss hit).
-  "shaman:healer": { spec: "restoration", premade: 2, self: [57960], held: [57960] },
+  // Earthliving Weapon on the main hand before the pull (the full kit, 17 Dec 2026: every Restoration raider's imbue; Wowhead's Restoration
+  // Shaman guide, https://www.wowhead.com/wotlk/guide/classes/shaman/restoration/healer-abilities-pve).
+  "shaman:healer": { spec: "restoration", premade: 2, self: [57960], held: [57960], imbues: { 16: 51994 } },
   // Lightning Shield; Windfury Weapon on the main hand, Flametongue Weapon on the off hand (the imbues before the pull).
   // Lightning Shield held as the runner's own cast aura (its charges: Static Shock spends them).
   "shaman:melee": { spec: "enhancement", premade: 1, self: [49281], held: [49281], imbues: { 16: 58804, 17: 58790 } },
-  "shaman:ranged": { spec: "elemental", premade: 0, self: [57960], held: [57960] }, // Water Shield, held as the healer's
+  // Water Shield, held as the healer's; Flametongue Weapon on the main hand before the pull (the full kit, 17 Dec 2026: Wowhead's Elemental
+  // Shaman guide, https://www.wowhead.com/wotlk/guide/classes/shaman/elemental/dps-abilities-pve).
+  "shaman:ranged": { spec: "elemental", premade: 0, self: [57960], held: [57960], imbues: { 16: 58790 } },
   "mage:ranged": { spec: "fire", premade: 1, self: [43046] },              // Molten Armor
   "warlock:ranged": { spec: "affliction", premade: 0, self: [47893], held: [47893], carry: { 6265: 3 }, pet: "felhunter" }, // Fel Armor; three Soul Shards
   "druid:tank": { spec: "feral-bear", premade: 1, self: [9634] },          // Dire Bear Form
@@ -273,9 +277,25 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Shield Wall 871, Last Stand 12975, Demoralizing Shout 47437, Shield Bash 72, Spell Reflection 23920, Bloodrage 2687, and his provisions'
   // casts: Battle Shout 47436 and Sunder Armor 7386 (providers' `via`).
   "warrior:tank": [47488, 57823, 47498, 47502, 46968, 12809, 47450, 47520, 2565, 355, 871, 12975, 47437, 72, 23920, 2687, 47436, 7386],
-  "shaman:healer": [61301, 55459, 49273, 49276, 49284, 16188, 55198, 51886, 57960, 57994],
-  "shaman:ranged": [49238, 49271, 49233, 60043, 49231, 49236, 16166, 57994, 8012, 57960, 49281],
-  "warlock:ranged": [47809, 47813, 47864, 47843, 57946, 59164, 47855, 47836, 47865, 11719, 50511, 47891, 29858, 47893, 47878, 47875, 47884, 47883, 48018, 48020],
+  // The full kits (17 Dec 2026, the owner's goal "all the spells for all the classes there, so that people can actually play the roles like they
+  // know them"): each spec's starter, appended so the keyed row (actionBar.ts: the first 12) stays, with what an ICC 25 raider of the spec has
+  // on the bars and the premade knows (characters.json specs[key].known and talents). Lists: Wowhead's WotLK Classic ability guides
+  // (https://www.wowhead.com/wotlk/guide/classes/shaman/restoration/healer-abilities-pve,
+  // https://www.wowhead.com/wotlk/guide/classes/shaman/elemental/dps-abilities-pve,
+  // https://www.wowhead.com/wotlk/guide/classes/shaman/enhancement/dps-abilities-pve,
+  // https://www.wowhead.com/wotlk/guide/classes/warlock/affliction/dps-abilities-pve); second source mod-playerbots' strategies
+  // (.pb-build/modules/mod-playerbots/src/Ai/Class/Shaman, Warlock). The raid is Alliance (heroism.ts): Heroism 32182, not Bloodlust.
+  // The totems, Fire Nova, Mana Tide, Call of the Elements, Thunderstorm, Ghost Wolf and the warlock's Banish, Death Coil, Shadowflame and
+  // Curse of Doom are other stages' (17 Dec 2026). Left out with reasons: docs/GAPS.md (the warlock's and shaman's sections).
+  // + Restoration: Heroism 32182, Purge 8012, and the damage spells Lightning Bolt 49238, Chain Lightning 49271, Flame Shock 49233, Earth Shock
+  // 49231, Frost Shock 49236 (clicked). Earthliving Weapon 51994 is SPECS' imbue; Reincarnation 21169 the death dialog's (spells/selfRes.ts).
+  "shaman:healer": [61301, 55459, 49273, 49276, 49284, 16188, 55198, 51886, 57960, 57994, 32182, 8012, 49238, 49271, 49233, 49231, 49236],
+  // + Elemental: Heroism 32182, Healing Wave 49273, Lesser Healing Wave 49276, Chain Heal 55459, Cure Toxins 526 (no Cleanse Spirit talent).
+  // Flametongue Weapon 58790 is SPECS' imbue.
+  "shaman:ranged": [49238, 49271, 49233, 60043, 49231, 49236, 16166, 57994, 8012, 57960, 49281, 32182, 49273, 49276, 55459, 526],
+  // The Affliction Warlock's full kit (17 Dec 2026, the lists above), after the starter: Drain Life 47857, Immolate 47811, Incinerate 47838,
+  // Searing Pain 47815, Soul Fire 47825, Rain of Fire 47820, Hellfire 47823; the Felhunter's Devour Magic 48011 is a pet button (actionBar.ts).
+  "warlock:ranged": [47809, 47813, 47864, 47843, 57946, 59164, 47855, 47836, 47865, 11719, 50511, 47891, 29858, 47893, 47878, 47875, 47884, 47883, 48018, 48020, 47857, 47811, 47838, 47815, 47825, 47820, 47823],
   "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051],
   "deathknight:tank": [49930, 48982, 49921, 49909, 55262, 49924, 49941, 49938, 56815, 56222, 55233, 48792, 47528, 45529, 47568, 50842, 49895],
   "druid:healer": [48378, 48441, 48443, 48451, 18562, 29166, 50464, 53251, 48447, 17116, 22812, 2782],
@@ -310,7 +330,9 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // The Enhancement Shaman (manual starter, 11 Dec 2026; the premade's talents): Stormstrike 17364, Lava Lash 60103, Earth Shock 49231, Flame
   // Shock 49233, Frost Shock 49236, Lightning Bolt 49238, Chain Lightning 49271, Shamanistic Rage 30823, Wind Shear 57994, Lightning Shield
   // 49281. Not built (docs/GAPS.md): Feral Spirit 51533 (two summoned wolves), the totems and Fire Nova 61657.
-  "shaman:melee": [17364, 60103, 49231, 49233, 49236, 49238, 49271, 30823, 57994, 49281],
+  // + The full kit (17 Dec 2026, the lists above the Restoration Shaman's): Heroism 32182, Purge 8012, Healing Wave 49273, Lesser Healing
+  // Wave 49276, Chain Heal 55459, Cure Toxins 526.
+  "shaman:melee": [17364, 60103, 49231, 49233, 49236, 49238, 49271, 30823, 57994, 49281, 32182, 8012, 49273, 49276, 55459, 526],
   // The Balance Druid (manual starter, 11 Dec 2026; the premade's talents): Wrath 48461, Starfire 48465, Moonfire 48463, Insect Swarm 48468,
   // Starfall 53201, Faerie Fire 770, Innervate 29166, Barkskin 22812. Not built (docs/GAPS.md): Typhoon 61384 (its trigger at TARGET_DEST_TRAJ,
   // SIC l.5279–5294), Hurricane 48467 (a persistent area with MOD_DECREASE_SPEED and MOD_MELEE_HASTE effects, area.ts checkAreaBuilt), Force of

@@ -28,14 +28,14 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1, S7c1b) | done (S7c2) |
 | MM Hunter (Ocnan) | done (S8a1, S8a2; traps out) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); pet and traps out | partial (bar on the dummy, 12 Dec 2026; S8c2 rest) |
 | Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
-| Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); Horn of Winter out | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
 | Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Protection Warrior (stand-in for a tank) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
-| Elemental Shaman (stand-in for Yegos) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems out | done (dummy) |
-| Restoration Shaman (stand-in for Khaonan) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged); totems out | done (dummy) |
-| Enhancement Shaman (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems, Fire Nova out | done (dummy) |
+| Elemental Shaman (stand-in for Yegos) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems out | done (dummy) |
+| Restoration Shaman (stand-in for Khaonan) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged); totems out | done (dummy) |
+| Enhancement Shaman (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems, Fire Nova out | done (dummy) |
 | Retribution Paladin (not in the raid) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Holy Paladin (not in the raid) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); reported, not judged | done (dummy) |
 | Shadow Priest (not in the raid) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); not passed | done (dummy) |
@@ -375,6 +375,28 @@ Missing:
 - **Spell Lock through bots.ts's table** — simplified (the felhunter's, no GCD, no cost) — bots.ts INTERRUPT — RT S1c.
 - **Focus Magic on her** — simplified (a model target crits every 2.5 s at its sheet crit [I]) — NR S5b Task 27.
 - **Power Infusion on her** (the guide's example target) — simplified (inert on a model) — RT S7a2.
+- **The full Affliction kit** (17 Dec 2026; tests/training-full-kits.test.ts; lists: Wowhead's Affliction abilities guide and mod-playerbots'
+  warlock strategies, cited at specs.ts KITS): Drain Life, Immolate (its effect 2's SCRIPT_EFFECT has no handler, cast.ts SCRIPT_NO_EFFECT),
+  Incinerate, Searing Pain, Soul Fire, Rain of Fire, Hellfire, and the Felhunter's Devour Magic join the starter (clicked buttons after the
+  keyed row). Banish, Death Coil, Shadowflame and Curse of Doom are the charm stage's (17 Dec 2026) and go on the bar after that merge. Left
+  out:
+  - **Health Funnel 47856** — not built: its channel's effects target the pet (0, 2) and the caster (1: MOD_HEALTH_REGEN_PERCENT −100), a
+    split of TARGET_UNIT_PET beside TARGET_UNIT_CASTER (cast.ts targetKind throws); spell_hun_check_pet_los's CheckCast (HUN l.92–121:
+    SPELL_FAILED_NO_PET, the custom PET_IS_DEAD, line of sight) and spell_warl_health_funnel (WARL l.1100–1139, Improved Health Funnel: not
+    in the premade) are not written; its per-tick cost to the warlock is HandlePeriodicHealAurasTick l.6710–6725 (ManaPerSecond 182, at most
+    the gain when above 0; SPELL_ATTR2_NO_TARGET_PER_SECOND_COST skips Aura::Update's cost, SA l.367) and ManaPerSecond is not exported.
+    Little raid use (the Felhunter rarely takes damage in ICC).
+  - **Fear 6215, Howl of Terror 17928** — not built: a creature's fear (cast.ts fearHeld is a player's only); the bosses are immune, but the
+    adds the warlock might fear (Vengeful Shades, Risen Reavers, the dummies) are not.
+  - **The pet bar's commands** (attack, follow, stay; passive, defensive, aggressive; autocast toggles) — not built: petAI.ts keeps
+    mod-playerbots' defensive following pet only (PetHandler.cpp HandlePetActionHelper ACT_COMMAND and ACT_REACTION, PetAI react states).
+    The same holds for the hunter's wolf.
+  - **Ritual of Souls 58887, Ritual of Summoning 698** — not built: game objects that other players click (every player starts with a Fel
+    Healthstone instead, RAID_CARRY).
+  - **Summon Felhunter 691 and the other demons, Fel Domination 18708, Enslave Demon 61191, Demon Armor 47889, Detect Invisibility 132,
+    Unending Breath 5697, Eye of Kilrogg 126, Sense Demons 5500, Drain Mana 5138, Create Firestone 60220, Create Spellstone 47888, the
+    mounts** — no training use in an ICC fight (the Felhunter is summoned at the pull; its re-summon after a death is missing, above).
+  - **Dark Pact, Shadowfury, Curse of Exhaustion** — not the premade's talents.
 
 ## Frost Death Knight (Kalexand)
 
@@ -521,14 +543,14 @@ Missing:
   built (scripts/shaman.ts): Flame Shock's Lava Flows, Lightning Shield's charge damage, Elemental Focus, Lightning Overload, Clearcasting's
   Elemental Oath, the T10 2P (Elemental Mastery's cooldown) and 4P (Flame Shock longer, its ticks with it), the Thunderstorm glyph and the
   Totem of Wrath glyph's checks. Missing: **Thunderstorm** (its caster area beside an energize at the caster is not built: out of the kit);
-  **totems** (none on the bar; Totem of Wrath's glyph proc throws); **Heroism on her bar** (it stays the playbook's heroism rule, the
-  model shaman's way); **Bloodlust, Fire Nova, Hex, Earth Shield, Chain Heal** (other specs); **the shoulder visual 72958** (a cosmetic
+  **totems** (none on the bar; Totem of Wrath's glyph proc throws); Heroism and the heals are on her bar since 17 Dec 2026 (below);
+  **Bloodlust, Fire Nova, Hex, Earth Shield** (other specs); **the shoulder visual 72958** (a cosmetic
   periodic trigger, skipped by runner.ts COSMETIC_PASSIVE_TRIGGERS); spell_jump_distance (not exported; no kit spell has a row checked);
   no bot rotation; no parity run.
 - **The Restoration Shaman, a manual starter** (11 Dec 2026; tests/training-shaman.test.ts; stand-in for Khaonan): Riptide, Chain Heal
   (its largest-deficit jumps and Riptide's × 1.25), Healing Wave, Lesser Healing Wave, Earth Shield, Nature's Swiftness, Tidal Force,
   Cleanse Spirit, Water Shield, Wind Shear. Ancestral Awakening 52759 is helpful (its target 56, read as harmful before 11 Dec 2026).
-  Missing: Mana Tide, totems, Healing Stream, Earthliving's weapon proc (if the premade's), no bot rotation, no parity run; the browser
+  Missing: Mana Tide, totems, Healing Stream (Earthliving's weapon proc is built since 17 Dec 2026, below), no parity run; the browser
   check of the stand-in for Khaonan is still owed.
 - **The Enhancement Shaman, a manual starter** (11 Dec 2026; tests/training-enhancement-shaman.test.ts; stand-in for a melee): auto attack,
   Stormstrike (its strikes 32175 and 32176; melee.ts weaponEffectDamage's shaman case), Lava Lash (spell_sha_lava_lash), Earth, Flame and Frost
@@ -544,13 +566,36 @@ Missing:
     against Rising Gods [Fable].
   - **The +25 % of every shaman weapon spell with Flametongue held** (SE l.3678–3680: AzerothCore's comment says Lava Lash, its code takes
     Stormstrike and Windfury Attack too; Lava Lash's own script adds its 25 % again) — built as AzerothCore; to check against Rising Gods [Fable].
-  - **Feral Spirit** (two wolves), **the totems**, **Fire Nova**, **Bloodlust/Heroism on the bar** — not in the kit.
+  - **Feral Spirit** (two wolves), **the totems**, **Fire Nova** — not in the kit (Heroism is, since 17 Dec 2026: below).
   - No bot rotation, no parity run, no boss fight played.
 - **A human in a class and role the raid does not hold** (shaman, and later warrior and other specs) — provisional [Fable, 11 Dec 2026]:
   raid.ts standInOf puts the character in the last member of that role (name, role, place kept; class and spec changed; in the lab from
   labChoices' pool). The start page shows "ersetzt Yegos (Druide)"; the address carries `role=`, and the run's playbook holds the changed
   raid (recorded, replayed). Not done: a playbook step or `allow` entry bound to the replaced class (a decurse, a misdirect) is not
   remapped or listed per fight; raid buffs follow the new composition (the replaced class's buffs go).
+- **The full shaman kits** (17 Dec 2026; tests/training-full-kits.test.ts; lists: Wowhead's Restoration, Elemental and Enhancement
+  abilities guides and mod-playerbots' shaman strategies, cited at specs.ts KITS). New on every shaman bar (clicked, after the keyed row):
+  - **Heroism 32182** (the raid is Alliance): spell_sha_heroism (SHA l.882–909) leaves out the raid members with Exhaustion 57723 or Sated
+    57724 and gives each target Exhaustion; its MOD_MELEE_RANGED_HASTE (aura 192, swing.ts attackSpeedOf) and MOD_CASTING_SPEED_NOT_STACK
+    (damage.ts castSpeedOf) are the runner's; on a model member they are held inert (a model's output reads no haste). The playbook's
+    heroism rule (heroism.ts) stays for the model shamans.
+  - **Purge 8012** (Restoration, Enhancement), **Cure Toxins 526** (Elemental, Enhancement: neither has Cleanse Spirit).
+  - **The healing spells** Healing Wave, Lesser Healing Wave, Chain Heal on Elemental and Enhancement; **the damage spells** Lightning Bolt,
+    Chain Lightning, Flame, Earth and Frost Shock on Restoration.
+  - **Earthliving Weapon 51994** on the healer's main hand and **Flametongue Weapon 58790** on the Elemental's (SPECS imbues, held the whole
+    attempt): spell_sha_earthliving_weapon (SHA l.712–755: 20 %, + Blessing of the Eternals' effect 1 below 35 % health, not from Earth
+    Shield's heal) procs the HoT 52000.
+  - **Reincarnation 21169** (spells/selfRes.ts): at death GetResurrectionSpellId's prio 1 (P l.12998–13000: the known 20608, no cooldown,
+    the Glyph of Renewed Life 58059, which every premade has, or an Ankh); the death dialog's button names it; its use takes the Ankh unless
+    the glyph's NO_REAGENT_USE covers it (P l.12900–12915) and starts its 30 min cooldown, so a second death in the attempt has none. It
+    lives with 20 % health and mana. Bot shamans keep it at death but never use it — missing.
+  - Left out: **the totems, Fire Nova, Mana Tide, Call of the Elements, Thunderstorm, Ghost Wolf** (other stages, 17 Dec 2026);
+    **Feral Spirit 51533** (SPELL_EFFECT_SUMMON of two Spirit Wolves 29264 at TARGET_DEST_CASTER_FRONT, SummonProperties 1161, 45 s, with
+    spell_sha_feral_spirit_scaling and their own spells): waits for the shared temporary-summon module the totems' stage is building
+    (17 Dec 2026), so that no second summon system is made; **Hex 51514** (a creature's polymorph is not built; the bosses are immune, adds are not);
+    **Bloodlust** (Horde); **Ancestral Spirit, Water Walking, Water Breathing, Astral Recall, Far Sight,
+    Rockbiter Weapon** (no use in an ICC fight); **Earth Shield and Riptide on Elemental and Enhancement** (talents they lack); **casting an
+    imbue at a weapon** (above).
 - **The shaman on the runner as a bot** (premades healer, melee, ranged; not in DEFAULT_RAID) — not modelled — no stage.
 - **Totems** — not modelled (a `notBuilt` event each) — raidBuffs.ts — NR S5a4; spec S5 "Missing".
 - **Bloodlust (Horde); Mana Tide** — not modelled — NR S5b "Gaps"; spec S5 §S5b.
@@ -1059,7 +1104,8 @@ Decisions on the ICC kit's rest [Fable, 10 Dec 2026; the owner asked for the gap
 - **The Soulstone's self-resurrection is applied directly, not cast** — simplified — src/engine/spells/selfRes.ts.
   - At death, Player::setDeathState keeps Use Soulstone 47882 (GetResurrectionSpellId, Player.cpp l.12966–13003).
   - The death dialog's button (GlobalStrings USE_SOULSTONE) applies HandleSelfResOpcode and EffectSelfResurrect (SpellHandler.cpp l.715–729, SpellEffects.cpp l.5090–5131) without the cast path: a dead caster's cast (SPELL_ATTR0_ALLOW_CAST_WHILE_DEAD) is not built.
-  - Not built: Twisting Nether, Reincarnation, other resurrections clearing the field, and corpse release.
+  - Not built: Twisting Nether, other resurrections clearing the field, and corpse release. Reincarnation is built (17 Dec 2026, the shamans' section).
+  - The button's text is the self-resurrection spell's Spell.dbc name (HasSoulstone 0x51acd0 returns it; StaticPopup DEATH's OnShow sets button2 to it): "Use Soulstone", "Reincarnation".
   - A bot never uses its stone — missing.
   - A wipe (every player dead) ends the attempt even with a stone on someone (world.ts fightOver).
 - **Demonic Circle's object has no model in the 3D view** — missing — src/world3d.
@@ -1076,7 +1122,8 @@ Decisions on the ICC kit's rest [Fable, 10 Dec 2026; the owner asked for the gap
   - Shadow Bite autocasts with +15 % per DoT effect of the warlock on the target; Improved Felhunter (in the premade) shortens it to 2 s and returns 8 % mana (54425).
   - Spell Lock is the last clicked button of the warlock's bar: the pet casts it at her target (HandlePetActionHelper ACT_ENABLED). The pet's refusal (SMSG_PET_CAST_FAILED) is not shown in the HUD — missing. The client's CastPetAction target is assumed to be "target" [I], not traced in Wow.exe.
   - Demonic Pact's passive is scripted to do nothing; an owner holding the Demonic Pact talent is an error (not built).
-  - Missing: Devour Magic (autocast off; its heal 19658), Fel Intelligence from the pet (it stays the hand provider, providers.ts, without Improved Felhunter's +10 %), the Void Star Talisman's resistances (an error), a pet bar with stay/follow/attack and autocast toggles, re-summon after its death, its model in the 3D view and a raid-frame row, its localized name (the engine's "Felhunter"), and bot warlocks' pets (golden runs keep Stellena without one: no warlock rotation).
+  - Devour Magic 48011 is the bar's second pet button (17 Dec 2026): the pet dispels one magic aura at the selection, friend or enemy, and on a success heals itself with 19658 for effect 1's 1150 (SE l.2822–2832, dispel.ts devourMagicHeal); the Glyph of Felhunter's heal of the owner is built but no premade holds it. Its autocast stays off (the pet data's autocastOff).
+  - Missing: Fel Intelligence from the pet (it stays the hand provider, providers.ts, without Improved Felhunter's +10 %), the Void Star Talisman's resistances (an error), a pet bar with stay/follow/attack and autocast toggles, re-summon after its death, its model in the 3D view and a raid-frame row, its localized name (the engine's "Felhunter"), and bot warlocks' pets (golden runs keep Stellena without one: no warlock rotation).
   - Numerical parity of the pet with AzerothCore is unverified.
 - **The Healthstone and Soulstone buttons show the spell's icon, not the item's** — simplified — training/Hud.ts. The count bottom right is the item's (or the first reagent's: the shards on Create Healthstone, Create Soulstone and Soulshatter).
 
