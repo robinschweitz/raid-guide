@@ -237,6 +237,10 @@ export const SCRIPT_CASTS = {
   spell_gen_allow_proc_from_spells_with_cost: [],
   // Echoes of Light's target filter casts nothing (spell_item.cpp l.1897–1918).
   spell_item_echoes_of_light: [],
+  // Val'anyr, Hammer of Ancient Kings (the Holy Priest's main hand, 17 Dec 2026): the equip aura 64415 only checks its proc (spell_item.cpp
+  // l.1638–1652; its PROC_TRIGGER_SPELL casts 64411); Blessing of Ancient Kings casts the absorb 64413 at the healed (l.1675–1728).
+  spell_item_valanyr_hammer_of_ancient_kings: [],
+  spell_item_blessing_of_ancient_kings: [64413],
   // Blood Draining's Blood Reserve (spell_item.cpp l.1221–1250, S6a Task 11): its heal 64569 at the struck holder under 35 %.
   spell_item_blood_draining_enchant: [64569],
   // Death's Verdict's choice: Paragon of strength 67708 or of agility 67703, at the actor (spell_item.cpp l.4594–4619; S12a2 Task 9).
@@ -317,8 +321,12 @@ export const SCRIPT_CASTS = {
   spell_pri_power_word_shield: [],
   // Shadow Word: Death's backlash 32409 at the caster (l.855–875; charmed runners Task 11).
   spell_pri_shadow_word_death: [32409],
-  // Renew's Empowered Renew branch (PRI l.835–845) needs the talent, which no unit takes: it is an error there, so 63544 is not declared.
-  spell_pri_renew: [],
+  // Renew's Empowered Renew branch (PRI l.835–845): the heal 63544 at the target (the Holy Priest, 17 Dec 2026).
+  spell_pri_renew: [63544],
+  // The Holy Priest's (17 Dec 2026): Circle of Healing only filters its targets (PRI l.172–199); Guardian Spirit's heal 48153 at the holder
+  // (PRI l.293–335).
+  spell_pri_circle_of_healing: [],
+  spell_pri_guardian_spirit: [48153],
   // The T10 2P's Blessed Healing 70772 (PRI l.1361).
   spell_pri_t10_heal_2p_bonus: [70772],
   // Divine Aegis's absorb 47753 (PRI l.229).
@@ -345,8 +353,8 @@ export const SCRIPT_CASTS = {
   spell_hun_chimera_shot: [53353, 53358, 53359],
   // Call of the Wild 53434 and Furious Howl (-24604) only filter their targets (HUN l.1341–1362; S8a2 Task 7).
   spell_hun_target_self_and_pet: [],
-  // Invigoration's mana 53398 (HUN l.571–577): not built (Ocnan has no Invigoration talent; its presence throws).
-  spell_hun_invigoration: [],
+  // Invigoration's mana 53398 (HUN l.571–577): the talent's branch, the Beast Mastery Hunter (17 Dec 2026).
+  spell_hun_invigoration: [53398],
   // Kill Command 34026: a check only (HUN l.1523–1544); the aura's DUMMY handler casts 34027 (DUMMY_CASTS).
   spell_hun_kill_command: [],
   // Kill Command's pet aura 58914: stacks off its owner's 34027 and itself, casts nothing (HUN l.1546–1570).
@@ -371,6 +379,15 @@ export const SCRIPT_CASTS = {
   spell_hun_hunting_party: [57669],
   spell_hun_sniper_training: [64418, 64419, 64420],
   spell_hun_wyvern_sting: [49010],
+  // The Beast Mastery Hunter's (17 Dec 2026, scripts/hunterBeastMastery.ts). Bestial Wrath's spell_hun_bestial_wrath (HUN l.1305–1338) only checks.
+  spell_hun_bestial_wrath: [],
+  // Intimidation's spell_hun_intimidation (HUN l.1284–1303) only checks its proc; the stun 24394 is the aura's own trigger.
+  spell_hun_intimidation: [],
+  // Cobra Strikes: the talent casts its buff 53257 at the hunter (HUN l.950–958); the buff's script only drops a stack (HUN l.966–980).
+  spell_hun_cobra_strikes: [53257],
+  spell_hun_cobra_strikes_triggered: [],
+  // Animal Handler's pet aura 68361 only computes its amount (HUN l.155–171).
+  spell_hun_animal_handler: [],
   // Vanish (ROG l.757–790): Stealth 1784 when not held (Clean Escape 23582 is not in the premade: an error where held); Vanish Purge's script
   // removes by mechanic (ROG l.727–754); Shiv casts 5940 (ROG l.593–618).
   spell_rog_vanish: [1784],
@@ -386,6 +403,15 @@ export const SCRIPT_CASTS = {
   spell_rog_focused_attacks: [],
   spell_rog_overkill: [],
   spell_rog_cut_to_the_chase: [],
+  // The Subtlety Rogue (17 Dec 2026, scripts/rogueSubtlety.ts): Preparation ends cooldowns and casts nothing (ROG l.456–514).
+  spell_rog_preparation: [],
+  // Cheat Death's cooldown marker 31231 and Cheating Death 45182 (ROG l.197–198).
+  spell_rog_cheat_death: [31231, 45182],
+  // Honor Among Thieves: the talent's aura casts its trigger 52916 (ROG l.976–986); 52916's aura casts 51699 (ROG l.1021–1028).
+  spell_rog_honor_among_thieves: [52916],
+  spell_rog_honor_among_thieves_proc: [51699],
+  // Heartpierce's Invigoration by power type (IT l.5476–5500; the Subtlety Rogue's main hand).
+  spell_item_heartpierce: [71881, 71882, 71883, 71884],
 } as const satisfies Record<string, readonly number[]>;
 
 /**
@@ -423,8 +449,11 @@ export const AURA_CASTS: Readonly<Record<number, readonly number[]>> = { 225: [4
  * Rapture's mana 47755 for the caster and its gains for the holder by power type, 63654 mana, 63653 rage, 63655 energy, 63652 runic power,
  * at its removal by an enemy spell (SAU l.1773–1832; S7a1 Task 6).
  */
-// Stealth 1784 (the Assassination Rogue, 17 Dec 2026): Overkill's 58427 at the apply and its counter aura 58428 at the removal (SAU l.1947–1959).
-export const SPECIFIC_MOD_CASTS: Readonly<Record<number, readonly number[]>> = { 48066: [56160, 47755, 63654, 63653, 63655, 63652], 48300: [63675, 75999], 1784: [58427, 58428] };
+// Bestial Wrath 19574: The Beast Within's 34471 at the pet's owner (SAU l.1963–1978; the Beast Mastery Hunter, 17 Dec 2026).
+// Stealth 1784: Master of Subtlety's 31665 at the apply and 31666 at the removal (SAU l.1935–1946; the Subtlety Rogue), then Overkill's 58427
+// at the apply and its counter 58428 at the removal (SAU l.1947–1959; the Assassination Rogue), 17 Dec 2026 (specificMods.ts).
+export const SPECIFIC_MOD_CASTS: Readonly<Record<number, readonly number[]>> = { 48066: [56160, 47755, 63654, 63653, 63655, 63652], 48300: [63675, 75999],
+  1784: [31665, 31666, 58427, 58428], 19574: [34471] };
 
 /**
  * The spells AuraEffect::HandleAuraDummy casts by id at an aura's apply (SAE l.5192–5420; spells/auraDummy.ts), by the applied aura's spell:
@@ -490,3 +519,11 @@ export const SELF_RES: Readonly<Record<number, number>> = { 47883: 47882 };
  * Exported by tools/character-data.ts; read by spells/selfRes.ts.
  */
 export const REINCARNATION = { passive: 20608, spell: 21169, glyph: 58059, ankh: 17030 } as const;
+
+/**
+ * Spirit of Redemption (the Holy Priest, 17 Dec 2026): Unit::Kill (U l.13786–13823) has a priest player holding the talent 20711's DUMMY
+ * cast 27827 at itself instead of dying; 27827's form (FORM_SPIRITOFREDEMPTION) casts 27792 and 27795 (HandleShapeshiftBoosts SAE
+ * l.1425–1428); its SPIRIT_OF_REDEMPTION aura casts the damage immunity 62371 (HandleSpiritOfRedemption SAE l.1914–1918). Exported by
+ * tools/character-data.ts; read by spells/spiritOfRedemption.ts.
+ */
+export const SPIRIT_OF_REDEMPTION = { talent: 20711, spell: 27827, form: [27792, 27795], immunity: 62371 } as const;

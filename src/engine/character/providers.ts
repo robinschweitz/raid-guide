@@ -85,7 +85,10 @@ export const HAND_PROVIDERS: readonly (Provision & { script: string })[] = [
   // S5b Task 29: Fel Intelligence 57567 (Spell.dbc read 5 Dec 2026: two APPLY_AREA_AURA_RAID 65, MOD_STAT intellect +48 and spirit +64,
   // 100 yd; spell groups 1124 with Arcane Brilliance and 1125 with Divine Spirit, rule 3), the felhunter's.
   { spell: 57567, via: 691, kind: "area", reach: "raid", effects: [{ i: 0, radius: 100 }, { i: 1, radius: 100 }], duration: -1, source: "hand", keys: ["warlock:ranged"],
-    script: "the felhunter's raid aura (an affliction bot summons it, PB Bot/Factory/AiFactory.cpp l.559–560; PlayerbotFactory.cpp l.3668 teaches 691); [I] at its warlock's place; RemovePet at the owner's death (Player.cpp l.1103)" },
+    script: "the felhunter's raid aura (an affliction bot summons it, PB Bot/Factory/AiFactory.cpp l.559–560; PlayerbotFactory.cpp l.3668 teaches 691); [I] at its warlock's place; RemovePet at the owner's death (Player.cpp l.1103)" },  // The Subtlety Rogue (17 Dec 2026): Honor Among Thieves 51701 (Spell.dbc: APPLY_AREA_AURA_PARTY 35 of PROC_TRIGGER_SPELL 42, trigger 52916,
+  // EffectRadius 100 yd; read 17 Dec 2026), the talent's party aura: its effect is a proc aura, not one of BUFF_AURAS, so no effect shows it.
+  { spell: 51701, via: 51701, kind: "area", reach: "party", effects: [{ i: 0, radius: 100 }], duration: -1, source: "hand", keys: ["rogue:melee:subtlety"],
+    script: "spell_rog_honor_among_thieves (spell_rogue.cpp l.957–993): a party member's crit makes him cast 52916 with the rogue as the original caster" },
 ];
 
 /**
@@ -169,6 +172,8 @@ export const FIXED_SHARE: Readonly<Record<string, readonly number[]>> = {
   "priest:healer": [48074, 48162, 48170],
   // The Shadow Priest's likewise (the manual starter, 11 Dec 2026): his kit casts none of the three.
   "priest:ranged": [48074, 48162, 48170],
+  // The Holy Priest's likewise (17 Dec 2026): her kit casts none of the three.
+  "priest:healer:holy": [48074, 48162, 48170],
   "druid:ranged": [48470],          // Gift of the Wild (the Balance starter, 11 Dec 2026)
   "druid:melee": [48470],
   "druid:tank": [48470],            // Gift of the Wild (the bear starter, 11 Dec 2026)           // Gift of the Wild (the Feral starter, 11 Dec 2026)

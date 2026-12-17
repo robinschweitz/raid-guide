@@ -679,6 +679,10 @@ export const bots: System = (world) => {
     // (U l.7269–7300).
     if (spells) {
       setAim(bot, target.alive ? { target: target.id } : { hold: "target" });
+      // The bot's selection (UNIT_FIELD_TARGET, Player::GetSelectedUnit P l.11746–11752): mod-playerbots' attack action sets it before the
+      // attack (PB Ai/Base/Actions/AttackAction.cpp l.177–178, bot->SetSelection). A triggered cast without a target takes it (Spell::
+      // InitExplicitTargets S l.786–797: Honor Among Thieves' 51699, Ruthlessness' 14157; the Subtlety Rogue, 17 Dec 2026).
+      if (target.alive) bot.target = target.id;
       if (isMeleeSpec(bot.cls, bot.role)) {
         if (!target.alive) stopAttack(bot);
         else if (spells.melee.target !== target.id) startAttack(bot, target.id, world.time);

@@ -122,9 +122,18 @@ test("the ally targets leave the positivity of every spell checked before S3a as
     // The Death Knight's ghouls (17 Dec 2026, ghouls.ts; procs.ts's notes): Raise Dead 46584 (18/8, POSITIVE_AT_TARGET), 46585 (87/86), 42651
     // (72, 86), Leap 47482 (25, 65/86), Claw 47468 and Gnaw 47481 (6), Ghoul Taunt 43263 (22/15).
     46584, 46585, 42651, 47482, 47468, 47481, 43263,
+    // The Holy Priest (17 Dec 2026, procs.ts's notes, tests/engine-spec-holy.test.ts): Circle of Healing 48089 (63/31), Guardian Spirit 47788,
+    // Empowered Renew 63544, Inspiration 15359 and Protection of Ancient Kings 64413 (21); Spirit of Redemption's 27792 (MOD_ROOT at the
+    // caster: negative, SI l.3171–3179).
+    48089, 47788, 63544, 15359, 64413, 27792,
+    // The Subtlety Rogue (17 Dec 2026; procs.ts's notes, tests/engine-spec-subtlety.test.ts): Honor Among Thieves' 52916 (at 20, the party).
+    52916,
     // The Destruction Warlock (17 Dec 2026; procs.ts's notes, tests/engine-spec-destruction.test.ts): Empowered Imp 47283 (at the master 27),
     // Fel Synergy's heal 54181 and Improved Soul Leech's pet mana 54607, 59118 (at the pet 5).
-    47283, 54181, 54607, 59118]);
+    47283, 54181, 54607, 59118,
+    // The Beast Mastery Hunter (17 Dec 2026, procs.ts's notes, tests/engine-spec-beast-mastery.test.ts): Bestial Wrath 19574 and Intimidation
+    // 19577 at the pet (5), Intimidation's stun 24394 (6).
+    19574, 19577, 24394]);
   for (const id of POSITIVITY_CHECKED) {
     if (s3a.has(id)) continue;
     const r = recordOf(id)!;

@@ -10,7 +10,7 @@ test("the druid's kit key exists and grows task by task from the S3a kit's data;
   const fullBar = [2893, 33786, 53308, 770, 48463, 48461, 9634, 18658]; // + Hibernate (the crowd control stage, 17 Dec 2026)
   assert.ok(KITS["druid:healer"]!.every((id) => DRUID_S3A_DATA.includes(id) || fullBar.includes(id)));
   // Manual play first (Dec 2026): the Frost DK, the hunter and the warlock play through the runner with their bars, before their bots.
-  assert.deepEqual([...HUMAN_SPECS].sort(), ["deathknight:melee", "deathknight:tank", "druid:healer", "druid:melee", "druid:ranged", "druid:tank", "hunter:hunter", "hunter:hunter:survival", "mage:ranged", "mage:ranged:arcane", "paladin:healer", "paladin:melee", "paladin:tank", "priest:healer", "priest:ranged", "rogue:melee", "shaman:healer", "shaman:melee", "shaman:ranged", "warlock:ranged", "warlock:ranged:destruction", "warrior:melee", "warrior:melee:arms", "warrior:tank"]);
+  assert.deepEqual([...HUMAN_SPECS].sort(), ["deathknight:melee", "deathknight:tank", "druid:healer", "druid:melee", "druid:ranged", "druid:tank", "hunter:hunter", "hunter:hunter:beast-mastery", "hunter:hunter:survival", "mage:ranged", "mage:ranged:arcane", "paladin:healer", "paladin:melee", "paladin:tank", "priest:healer", "priest:healer:holy", "priest:ranged", "rogue:melee", "rogue:melee:assassination", "rogue:melee:subtlety", "shaman:healer", "shaman:melee", "shaman:ranged", "warlock:ranged", "warlock:ranged:destruction", "warrior:melee", "warrior:melee:arms", "warrior:tank"]);
 });
 
 test("a cast record carries its friendly maximum range (SpellRange.dbc field 4, GetSpellMaxRangeForTarget O l.3974–3986)", () => {

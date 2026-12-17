@@ -24,6 +24,7 @@ import { heldForm } from "./stealth.ts";
 import { removeAuraEntry } from "../combat.ts";
 import { handlerApplied, type GroupedEffect } from "./stacking.ts";
 import { registeredOwner } from "../petOwners.ts";
+import { isTargetingArea } from "./aoe.ts";
 
 const f = Math.fround;
 
@@ -185,9 +186,11 @@ function pctDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, kin
   // The class scripts after IsAffectedOnSpell (U l.8291–8292): Merciless Combat and Tundra Stalker's 7277 (l.8345–8362). No caster holds
   // both a Molten Fury and a 7277 effect, so their order inside the server's one loop (Molten Fury first, per aura) cannot differ.
   // Marked for Death's 7598–7602 (l.8379–8388; S8a1 Task 4): + its amount while the victim holds a Hunter's Mark (melee.ts markedForDeath).
+  // Dirty Deeds' 6427, 6428, 6579, 6580 (l.8389–8402; the Subtlety Rogue, 17 Dec 2026): dirtyDeeds.
   for (const e of auraEffectsOf(caster))
-    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 7277 || (e.misc >= 7598 && e.misc <= 7602)) && validateAttribute6(spell, kind) && isAffected(spell, e.family, e.classMask)) {
+    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 7277 || (e.misc >= 7598 && e.misc <= 7602) || DIRTY_DEEDS_SPELL.has(e.misc)) && validateAttribute6(spell, kind) && isAffected(spell, e.family, e.classMask)) {
       if (e.misc === 7277) mod = addPct(mod, classScript7277(victim, e, spell));
+      else if (DIRTY_DEEDS_SPELL.has(e.misc)) mod = addPct(mod, dirtyDeeds(caster, victim, e, spell));
       else if (markedForDeath(victim)) mod = addPct(mod, e.amount);
     }
   // The Death Knight's cases (U l.8519–8530): Improved Icy Touch, GetDummyAuraEffect(SPELLFAMILY_DEATHKNIGHT, icon 2721,
@@ -239,6 +242,28 @@ export function classScript7277(victim: Unit, e: { spell: number; amount: number
     return victim.hp <= Math.trunc(f(f(victim.maxHp * 35) / 100)) ? e.amount : 0;
   }
   return victim.auras.some((a) => a.spell === 55095) ? e.amount : 0;
+}
+
+/** Dirty Deeds' class scripts in SpellDamageBonusDone (U l.8390–8393) and in MeleeDamageBonusDone (U l.10108–10109). */
+const DIRTY_DEEDS_SPELL: ReadonlySet<number> = new Set([6427, 6428, 6579, 6580]);
+export const DIRTY_DEEDS_MELEE: ReadonlySet<number> = new Set([6427, 6428]);
+/** SPELL_AURA_ABILITY_IGNORE_AURASTATE 262 (SpellAuraDefines.h). */
+const ABILITY_IGNORE_AURASTATE = 262;
+
+/**
+ * Dirty Deeds' OVERRIDE_CLASS_SCRIPTS (U l.8389–8402 and l.10107–10117; the Subtlety Rogue, 17 Dec 2026): when the victim
+ * HasAuraState(AURA_STATE_HEALTHLESS_35_PERCENT, spell, caster) (U l.7463–7487: alive and HealthBelowPct(35), U l.639), the percent is minus
+ * the amount of the same aura's effect 0 ("effect 0 has expected value but in negative state": Dirty Deeds' MOD_DAMAGE_PERCENT_TAKEN −10/−20);
+ * else 0. The caller has checked IsAffectedOnSpell. A caster's ABILITY_IGNORE_AURASTATE affecting the spell (U l.7469–7472) is not built.
+ */
+export function dirtyDeeds(caster: Unit, victim: Unit, e: { spell: number; key: string }, spell: SpellInfo): number {
+  const ignore = auraEffectsOf(caster).find((x) => x.aura === ABILITY_IGNORE_AURASTATE && isAffected(spell, x.family, x.classMask));
+  if (ignore) throw new Error(`${caster.name}: ABILITY_IGNORE_AURASTATE of aura ${ignore.spell} in HasAuraState (U l.7469–7472) is not built`);
+  if (!(victim.alive && victim.hp < Math.trunc(f(f(victim.maxHp * 35) / 100)))) return 0;
+  // GetBase()->GetEffect(0): the same aura's (mods.ts: one key per aura).
+  const first = auraEffectsOf(caster).find((x) => x.key === e.key && x.i === 0);
+  if (!first) throw new Error(`${caster.name}: Dirty Deeds ${e.spell} without its effect 0`);
+  return -first.amount;
 }
 
 /** SPELL_AURA_LINKED 284 (SAD l.347): Crypt Fever and Ebon Plague. */
@@ -427,8 +452,9 @@ export function allEffectsMechanics(spell: SpellRecord): Set<number> {
  * Mechanic damage taken (U l.8735–8762; the Feral Druid, 11 Dec 2026): for a spell with mechanics (GetAllEffectsMechanicMask), the victim's
  * MOD_MECHANIC_DAMAGE_TAKEN_PERCENT of one of them (ValidateAttribute6SpellDamageMods; a Death Knight's only from this caster): the largest
  * positive amount and the smallest negative one, each AddPct.
- * Not built (no S1 target has them): the victim's dummy auras (processDummyAuras U l.8812),
- * SpellBaseDamageBonusTaken (flat, U l.8764). Sanctified Wrath's bypass (U l.8796–8805) is melee.ts ignoreTargetResistModifiers.
+ * SpellBaseDamageBonusTaken (flat, U l.8764–8787; the Subtlety Rogue's Hemorrhage 48660, 17 Dec 2026): spellBaseDamageBonusTaken.
+ * Not built (no S1 target has them): the victim's dummy auras (processDummyAuras U l.8812). Sanctified Wrath's bypass (U l.8796–8805) is
+ * melee.ts ignoreTargetResistModifiers.
  */
 export function damageTaken(caster: Unit, victim: Unit, spell: SpellInfo, damage: number, _kind: "direct" | "dot"): number {
   // The modelled defensives (defensiveModels.ts, put on without the runner: no `since`) count only in combat.ts
@@ -449,11 +475,113 @@ export function damageTaken(caster: Unit, victim: Unit, spell: SpellInfo, damage
     }
     mod = addPct(addPct(mod, max), min);
   }
-  // SPELL_ATTR0_CU_NO_POSITIVE_TAKEN_BONUS (U l.8789–8794): a TakenTotalMod above 1 becomes 1, before Sanctified Wrath's part (l.8796–8805).
-  if (NO_POSITIVE_TAKEN_BONUS.has(spell.id) && mod > 1) mod = 1;
+  const total = takenFlat(caster, victim, spell, _kind);
+  // SPELL_ATTR0_CU_NO_POSITIVE_TAKEN_BONUS (U l.8789–8794): a TakenTotalMod above 1 becomes 1 and TakenTotal 0, before Sanctified Wrath's part
+  // (l.8796–8805).
+  const noBonus = NO_POSITIVE_TAKEN_BONUS.has(spell.id) && mod > 1;
+  if (noBonus) mod = 1;
   mod = ignoreTargetResistModifiers(caster, mod, spell.school);
-  return Math.max(0, Math.trunc(f(f(damage) * mod)));
+  // float(pdamage) + TakenTotal, × TakenTotalMod, uint32 of at least 0 (l.8807–8809).
+  return Math.max(0, Math.trunc(f(f(damage + (noBonus ? 0 : total)) * mod)));
 }
+
+/** PROC_FLAG_TAKEN_PERIODIC (SpellMgr.h l.130). */
+const PROC_FLAG_TAKEN_PERIODIC = 0x00080000;
+
+/**
+ * Unit::SpellBaseDamageBonusTaken (U l.8881–8890; the Subtlety Rogue, 17 Dec 2026): the victim's MOD_DAMAGE_TAKEN of the spell's school; a DoT
+ * leaves out an aura that uses charges and procs on PROC_FLAG_TAKEN_PERIODIC (Xinef's case; Hemorrhage 48660 has no such flag, so its +75
+ * counts for Rupture's and Garrote's ticks).
+ */
+export function spellBaseDamageBonusTaken(victim: Unit, schoolMask: number, kind: "direct" | "dot"): number {
+  return auraSum(victim, AURA.MOD_DAMAGE_TAKEN, (e) => (e.misc & schoolMask) !== 0
+    && !(kind === "dot" && e.charges !== undefined && ((recordOf(e.spell)?.procFlags ?? 0) & PROC_FLAG_TAKEN_PERIODIC) !== 0));
+}
+
+/**
+ * TakenTotal (U l.8764–8787): int32(SpellBaseDamageBonusTaken × the coefficient × the victim's CalculateLevelPenalty × stack). The coefficient is
+ * spell_bonus_data's (dot or direct) when the spell has a row and it is above 0, else the caster's CalculateDefaultCoefficient (× stack: 1 here,
+ * the ticks' and the direct damage's). 0 without a flat benefit.
+ */
+function takenFlat(caster: Unit, victim: Unit, spell: SpellInfo, kind: "direct" | "dot"): number {
+  const benefit = spellBaseDamageBonusTaken(victim, spell.school, kind);
+  if (!benefit) return 0;
+  const row = bonusOf(spell.id);
+  let coeff = f(row ? (kind === "dot" ? row.dot : row.direct) : 0);
+  if (coeff <= 0) coeff = defaultCoefficient(caster, spell, kind);
+  // CalculateLevelPenalty of the victim (U l.3248–3267): 1 for a non-player; a player victim's is not built.
+  if (victim.kind === "player") throw new Error(`spell ${spell.id} at ${victim.name}: a player victim's taken flat benefit (CalculateLevelPenalty, U l.3248–3267) is not built`);
+  return Math.trunc(f(f(benefit * coeff) * 1));
+}
+
+/** SpellInfo::CalcCastTime without a caster (SI l.2777–2792): the base, +500 for a ranged-slot spell that is not auto-repeat, at least 0. */
+function baseCastTime(spell: SpellInfo): number {
+  let time = spell.cast.castTime;
+  if (hasAttr(spell, ATTR.USES_RANGED_SLOT) && !hasAttr(spell, ATTR.AUTO_REPEAT)) time += 500;
+  return Math.max(0, time);
+}
+
+/** SPELL_ATTR1_IS_CHANNELED, _IS_SELF_CHANNELED (SpellInfo::IsChanneled, SI l.1301–1304). */
+const isChanneledSpell = (spell: SpellInfo): boolean => hasAttr(spell, ATTR.IS_CHANNELED) || hasAttr(spell, ATTR.IS_SELF_CHANNELED);
+
+/** SpellInfo::GetMaxTicks (SI l.2794–2822): the duration (at most 30 s) over the first periodic damage, heal, leech or client trigger's amplitude; 1 without a duration, else 6. */
+function maxTicks(spell: SpellInfo): number {
+  let duration = spell.cast.duration;
+  if (duration === 0) return 1;
+  if (duration > 30000) duration = 30000;
+  for (const e of spell.effects) {
+    // PERIODIC_DAMAGE 3, PERIODIC_HEAL 8, PERIODIC_TRIGGER_SPELL_FROM_CLIENT 48, PERIODIC_LEECH 53.
+    if (e.effect === EFFECT_APPLY_AURA && (e.aura === AURA.PERIODIC_DAMAGE || e.aura === 8 || e.aura === 48 || e.aura === 53) && e.amplitude)
+      return Math.trunc(duration / e.amplitude);
+  }
+  return 6;
+}
+
+/**
+ * Unit::CalculateDefaultCoefficient (U l.13283–13303) with GetCastingTimeForBonus (U l.13165–13253): (CastingTime / 3500) × DotFactor, a DoT's
+ * DotFactor (duration / 15000) / GetMaxTicks for a non-channel. The casting time from CalcCastTime (a channel's its duration): 1500 to 7000, a
+ * non-channel DoT's 3500; a spell with periodic damage and direct damage splits it by the portion over time; an area halves it; a leech halves
+ * it; −5 % per other aura effect. A creature caster's 0 (not a pet: 3500) is not built for the runner's casters (players and pets).
+ */
+function defaultCoefficient(caster: Unit, spell: SpellInfo, kind: "direct" | "dot"): number {
+  if (caster.kind !== "player" && caster.kind !== "pet") throw new Error(`spell ${spell.id}: CalculateDefaultCoefficient for a ${caster.kind} caster (U l.13168–13169) is not built`);
+  const channeled = isChanneledSpell(spell);
+  let dotFactor = f(1);
+  if (kind === "dot") {
+    const duration = spell.cast.duration;
+    if (!channeled && duration > 0) dotFactor = f(duration / 15000);
+    const ticks = maxTicks(spell);
+    if (ticks) dotFactor = f(dotFactor / ticks);
+  }
+  let casting = channeled ? spell.cast.duration : baseCastTime(spell);
+  // GetCastingTimeForBonus (uint32 arithmetic).
+  if (casting > 7000) casting = 7000;
+  if (casting < 1500) casting = 1500;
+  if (kind === "dot" && !channeled) casting = 3500;
+  let overTime = 0, effects = 0, direct = false, area = false;
+  for (const e of spell.effects) {
+    if (DIRECT_EFFECTS.has(e.effect)) direct = true;
+    else if (e.effect === EFFECT_APPLY_AURA) {
+      if (e.aura === AURA.PERIODIC_DAMAGE || e.aura === 8 || e.aura === 53) { if (spell.cast.duration) overTime = spell.cast.duration; }
+      else effects++;
+    }
+    if (isTargetingArea(e)) area = true;
+  }
+  if (overTime > 0 && direct) {
+    let original = baseCastTime(spell);
+    if (original > 7000) original = 7000;
+    if (original < 1500) original = 1500;
+    const ptot = f(f(overTime / 15000) / f(f(overTime / 15000) + f(original / 3500)));
+    if (kind === "dot") casting = Math.trunc(f(casting * ptot));
+    else casting = ptot < 1 ? Math.trunc(f(casting * f(1 - ptot))) : 0;
+  }
+  if (area) casting = Math.trunc(casting / 2);
+  if (spell.effects.some((e) => e.effect === 9 || (e.effect === EFFECT_APPLY_AURA && e.aura === 53))) casting = Math.trunc(casting / 2);
+  for (let i = 0; i < effects; i++) casting = Math.trunc(f(casting * f(0.95)));
+  return f(f(casting / f(3500)) * dotFactor);
+}
+/** SPELL_EFFECT_APPLY_AURA; the direct effects of GetCastingTimeForBonus (U l.13186–13193): SCHOOL_DAMAGE 2, POWER_DRAIN 8, HEALTH_LEECH 9, ENVIRONMENTAL_DAMAGE 7, POWER_BURN 62, HEAL 10. */
+const EFFECT_APPLY_AURA = 6, DIRECT_EFFECTS: ReadonlySet<number> = new Set([2, 8, 9, 7, 62, 10]);
 
 /**
  * Crit damage (U l.9200–9235): +100 % for melee and ranged, else +50 % (integer half); the caster's

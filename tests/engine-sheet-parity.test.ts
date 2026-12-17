@@ -17,7 +17,7 @@ import { procConditionsOf, procOf, scriptNamesOf, spellInfo } from "../src/engin
 // Death Knight, as in the raid), Paritymag (Gnome Mage, like Almaamanar) and Paritydru (Night Elf Druid,
 // like Khaonan): the owner's first characters; Paritypal (Dwarf Paladin, like Durgur; S6a Task 1); Paritypri (Human
 // Priest, like Stalorent; S7a1 Task 1); Parityfdk (Draenei Death Knight, like Kalexand; S12a1 Task 1, read 6 Dec 2026 with both hands
-// Havoc's Call 50012). The server gave Parityfdk Heroic Presence 6562, not RACIALS' 28878: the two have the same two effects (MOD_HIT_CHANCE
+// Havoc's Call 50012); Paritybal (Night Elf Druid, like Yegos; the Balance parity, read 18 Dec 2026 in Moonkin Form). The server gave Parityfdk Heroic Presence 6562, not RACIALS' 28878: the two have the same two effects (MOD_HIT_CHANCE
 // and MOD_SPELL_HIT_CHANCE +1, area auras of 30 yd), so the numbers agree.
 const REFERENCE: readonly { key: string; race: number }[] = [
   { key: "deathknight:tank", race: 1 },
@@ -26,6 +26,7 @@ const REFERENCE: readonly { key: string; race: number }[] = [
   { key: "paladin:tank", race: 3 }, // Paritypal: a Dwarf, like Durgur (training/Looks.ts)
   { key: "priest:healer", race: 1 }, // Paritypri: a Human, like Stalorent (training/Looks.ts; S7a1 Task 1)
   { key: "deathknight:melee", race: 11 }, // Parityfdk: a Draenei, like Kalexand (training/Looks.ts; S12a1 Task 1)
+  { key: "druid:ranged", race: 4 }, // Paritybal: a Night Elf, like Yegos (training/Looks.ts; the Balance parity, 18 Dec 2026)
 ];
 const spells = (data as unknown as { spells: Record<string, unknown> }).spells;
 /** The sum of the sheet's active aura effects of one aura type. */
