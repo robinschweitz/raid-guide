@@ -1221,25 +1221,50 @@ to the logs.
     that lands on the runed tank (72408 procFlags 0x4, chance 100; 72409 TargetAuraSpell 72410), as the engine; Rising
     Gods' kills show 0–14 leeches per Rune, median 1 in 10-player and 0 in 25-player (the count is the taunt's timing, the
     owner's playbook: "taunt at 1"); the engine's seeds 0–13.
-  - **Saurfang 10H in the engine: the raid wipes** — not fixed. The early Marks' cause is fixed (17 Dec 2026): the beasts'
-    wholly blocked swings gave Blood Power (6 each in Rising Gods' heroic; 6 of 7 beast hits before seed 1's Mark at 57 s were
-    full blocks). Now his Blood Power at 30/45/60/75 s (seeds 1–8: 14, 26–56, 39–81, 50–92) lies in Rising Gods' range (16
-    kills: 7–32, 26–46, 41–77, 46–88), the first Marks at 75–98 s where the raid lives (Rising Gods 82.5–142.3 s). The wipe
-    starts with the tanks dying to his melee (seeds 1–5: the first tank at 52–137 s): his landed swings on the tanks in the
-    first 60 s median 15.3–16.8k (Rising Gods 14.4k), 7.3–10.4k a second (Rising Gods 4.9–9.4k); healing and the tanks'
-    cooldowns not yet compared with the logs.
-  - **Saurfang 10N rising-gods with the calibrated beasts: the raid wipes in seeds 1–3 between 125 and 237 s** — not checked:
-    the first deaths are a tank under his melee while it also holds a beast (seed 3, 125 s) or a marked player after the second
-    Mark (seed 1, 207 s); the engine's raid is slower than Rising Gods' (the boss at 7–31 % at 187–237 s; Rising Gods' 10N kills
-    115–232 s). Bot healing and damage, not the beasts' figures (Rising Gods 10N non-tanks take a median 5032 a hit; the engine's
-    4900–7000).
+  - **Saurfang 10H and 10N (rising-gods) in the engine: why the raid wipes** — measured, not fixed (17 Dec 2026, `node tools/uwu-tanks.ts
+    logs deathbringer-saurfang 10H|10N` against `node tools/uwu-tanks.ts engine saurfang 10h|10n rising-gods 1-5`; the logs' side from
+    every player's cached answer of 16 10H and 16 10N kills). 10H: every seed wipes, the first death (a tank) at 86–155 s; 10N: seeds
+    1, 3, 4 wipe (first death 187–211 s), 2 and 5 kill at 231–233 s. The tanks' side matches Rising Gods on average: his melee on the
+    tank who holds him 7.9–9.7k/s (DK) and 6.6–8.7k/s (paladin) in 10H, Rising Gods 5.5–9.5k/s and 5.0–11.5k/s; the healing it receives
+    meanwhile 6.9–8.6k/s and 5.2–7.3k/s, Rising Gods 5.1–8.6k/s and 5.1–10.9k/s; the cooldowns as theirs (DK Vampiric Blood, Icebound
+    Fortitude and Blood Armor once each; paladin Holy Shield 71–80 % of the fight, Rising Gods 28–93 %, Divine Protection once); the
+    first Mark at 80–106 s (Rising Gods 82–181 s or none). What differs:
+    - **the raid's damage**: on the boss 37–39k a second (10H and 10N alike) against Rising Gods' 66–115k (10H) and 49–83k (10N; the
+      players' own damage, pets left out; two fights with few players' answers, 28k and 42k, and one at 125k left out); each
+      damage dealer about half of their class's (Frost DK 7.5–8.1k, Balance 6.0–7.2k, Affliction 5.5–6.2k, Fire 5.3–5.7k, Marksmanship
+      4.6–5.4k, Combat 2.9–3.4k; Rising Gods' players mostly 8–16k). 10H's 12.3M would take about 330 s; the 10N fights last 187–233 s
+      against 115–232 s, long enough for a second Mark. The rogue's share is the rotation's (Eviscerate, "Rotations" above);
+    - **the healers' idle time**: Khaonan decides nothing (entry null) at 97 % mana while the paladin tank is at 30–55 % (10H seed 1,
+      110–111 s): server/rotations/resto-druid.json has Nourish, Regrowth, Healing Touch after Nature's Swiftness, Rejuvenation on the
+      main tank and every tank-profile entry `off`, so raid healing is Wild Growth, Rejuvenation on the hurt, Lifebloom on clearcasting
+      and Swiftmend below 45 % (his 4.0k a second effective, 4.9k overheal). Stalorent waits too (Flash Heal below 45 % once her mana is
+      at or below 60 %, mod-playerbots' save-mana tiers). The tanks' health therefore runs 2.6–17k below full at the median (engine)
+      where Rising Gods' tanks are at full at the median (rebuilt from damage and healing, full at each overheal); a burst of two or
+      three swings (15–22k each before absorbs) kills from there. Measured, not changed (the file is not to be changed): with
+      nourish-raid, regrowth-raid, rejuvenation-main-tank and healing-touch-swiftness on in memory, 10N kills in 4 of 5 seeds (2 now);
+      in 10H the first death comes at 126–194 s (86–155 s now; seed 4 earlier), Khaonan out of mana in four seeds;
+    - **the healers' number and kind**: two (Disc, Restoration) where 13 of 16 Rising Gods 10H kills have a Holy Paladin (6–12k a
+      second, most of it on the tanks), and no Replenishment in the default raid;
+    - **the tanks' health and avoidance**: Valdris 47.1k, Durgur 47.8k; Rising Gods' 10H tanks lived through dips of 50–65k in 11 of
+      32 tank-fights (their health is at least that), and their Rune Taps in the cached Saurfang answers (any mode, mostly
+      13.6–18.1k, against Valdris' 10.1k, 21.5 % of his health) suggest about 60–85k if their talents are the premade's. Their DKs
+      avoid 43 % of his swings (median), Valdris 33 % (his sheet: dodge 5.9, parry 20.1, defence 532). The gear is the owner's
+      (src/training/Gear.ts, T10 251).
+    Not tested: the owner's choices this needs (a dedicated tank healer by healPool, the druid's entries, the raid's composition).
   - **Saurfang's Scent of Blood slow (72769: −80 % speed for 10 s on every enemy within 100 yd)** — not modelled (no module
     slows a player) — bosses/saurfang/script.ts scentOfBlood.
-  - **Deathwhisper 10N kills: 8 of 10 seeds within 600 s from the pull (azerothcore profile, the owner's playbook)** —
-    seeds 1 and 7 wipe when the third wave comes while the tanks still hold the second's adds: the new cultists first go to
-    the healers (healing threat), and Deformed Fanatics and Shadow Cleave reach the raid. The engine's raid reaches phase 2
-    at ~167 s, Rising Gods' at 40–125 s (more waves in phase 1). The whole-run tests use the lowest killing seeds
-    (tests/engine-deathwhisper.test.ts PULL_KILLS) [Fable]. A pick-up rule for new waves would be the playbook's (owner).
+  - **Deathwhisper 10N kills: 10 of 10 seeds in both profiles from the pull (the owner's playbook)** — checked 17 Dec 2026 (seeds
+    1–10, 600 s): azerothcore kills in 208–258 s, rising-gods in 210–288 s, after the Killing Spree fix below (rising-gods seed 5 threw:
+    spell_rog_killing_spree's teleport failed at Deathwhisper 18.6 yd away and the engine asked for the triggering aura effect the
+    script never passes; ROG l.339, l.345, Unit.h l.1692; tests/engine-rog-killing-spree.test.ts). The earlier wipes of seeds 1 and 7
+    do not happen any more. A new cultist attacks a random player from her list (JustSummoned l.488–491), then, at the next victim
+    update, whoever has most threat on it: the healers' healing threat reaches every creature with the healed player on its list
+    (DoZoneInCombat), as in AzerothCore; a tank holds it after a median 1.8 s (90th percentile 7.5–9.8 s; 8–10 of about 70 cultists
+    per profile never reach a tank). Teresa dies in the first wave in 3 (azerothcore) and 4 (rising-gods) of 10 seeds: her Killing
+    Spree and Blade Flurry take a fanatic's threat; each tank has one taunt per 8 s (mod-playerbots' "taunt"), three cultists come per
+    wave, and the left wave spawns 45–60 yd from the main tank's spot. The rule that would shorten it is the owner's: in the
+    "wave-soon" phase, the tank of the wave's side meets it at its doors (the playbook has fixed places only; the side alternates).
+    The whole-run tests still use PULL_KILLS (tests/engine-deathwhisper.test.ts).
   - **The spikes after a storm** — not modelled (in 9 of 12 normal kills the next Impaled lands 19.1–19.3 s after the last
     storm tick, which looks like a fixed 15 s rather than AzerothCore's 15–20 s, l.247).
   - **The tank swings' attack table** (RG: a third of slices dodged, parried or missed) and Marrowgar's second storm
@@ -1420,7 +1445,11 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
   creatures — not built.
 - **Horn of Winter in the default raid has one source** (the runner Frost DK); the takeover test runs in a raid of two Blood DK tanks.
 - **The Warbringer client-side shapeshift skip** uses the server's affect test as a stand-in; the client's own (0x7283a0) is untraced.
-- **Saurfang 10H** still wipes to his melee on the tanks; rising-gods 10N wipes in seeds 1–3.
+- **Saurfang 10H** still wipes to his melee on the tanks; rising-gods 10N wipes in seeds 1, 3, 4 — causes measured (17 Dec 2026, see
+  "Saurfang 10H and 10N (rising-gods) in the engine: why the raid wipes"): the raid's damage about half of Rising Gods', the healers
+  idle (Khaonan's rotation entries off), fewer healers, smaller tanks.
+- **tests/engine-deathwhisper.test.ts "whole 10N runs (pull, phase-two)" fails at dc933f3**: pull seed 3 lets 4 Shade hits through (the
+  check allows 3); found 17 Dec 2026 with src/generated copied from the main checkout, the same with and without the Killing Spree fix.
 - **Rotation checks, the speed limit (criterion 2) and the reference runs** for the new spells — not rerun after the merge.
 
 ## Left out by the shortcut rule (6 Dec 2026)

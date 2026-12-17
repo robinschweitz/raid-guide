@@ -197,7 +197,8 @@ const setSpreeTargets = (aura: { scripts?: Record<string, Record<string, number>
  *   Containers.h, one draw from the rogue's stream); a unit gone, no longer a valid attack target (alive and hostile: friendly.ts isEnemyOf) or
  *   stealthed or invisible (none of the trained creatures is) leaves the list and the loop picks again; else 57840 at it (the teleport behind
  *   it: cast.ts effectHit's TELEPORT_UNITS; UpdatePosition at once, l.340–342), then 57841 at it (the main hand's normalized weapon damage, its
- *   TRIGGER_SPELL the off hand's 57842), TRIGGERED_FULL_MASK & ~TRIGGERED_DONT_REPORT_CAST_ERROR (no other bit of it changes the cast here).
+ *   TRIGGER_SPELL the off hand's 57842), TRIGGERED_FULL_MASK & ~TRIGGERED_DONT_REPORT_CAST_ERROR (no other bit of it changes the cast here);
+ *   neither cast names the aura effect as its trigger.
  * - AfterEffectRemove of effect 0 (REAL): RemoveAurasDueToSpell(61851), every caster's, by default (l.352–355).
  */
 auraScripts[KILLING_SPREE_SCRIPT] = {
@@ -211,8 +212,10 @@ auraScripts[KILLING_SPREE_SCRIPT] = {
         const k = range(unitRng(c.world, c.holder), 0, list.length - 1);
         const target = c.world.units[list[k]!];
         if (!target || !inWorld(c.world).includes(target) || !target.alive || !isEnemyOf(c.world, c.holder, target)) { list.splice(k, 1); continue; }
-        castTriggered(c.world, c.holder, target, KILLING_SPREE_TELEPORT, c.at, { triggeredBy: c.spell });
-        castTriggered(c.world, c.holder, target, KILLING_SPREE_WEAPON_DMG, c.at, { triggeredBy: c.spell });
+        // CastSpell(target, id, true) without the aura effect (l.339, l.345; Unit.h l.1692: triggeredByAura nullptr): no
+        // m_triggeredByAuraSpell, so a failed cast does not end the aura (S l.3656–3666) and the hit breaks stealth (S l.3223).
+        castTriggered(c.world, c.holder, target, KILLING_SPREE_TELEPORT, c.at);
+        castTriggered(c.world, c.holder, target, KILLING_SPREE_WEAPON_DMG, c.at);
         break;
       }
       setSpreeTargets(c.held, list);
