@@ -69,10 +69,11 @@ export const PET_KINDS: Readonly<Record<string, PetKind>> = {
   // The Destruction warlock's Imp (creature 416, CREATURE_FAMILY_IMP 23; PB's "imp" strategy for the Destruction tab, PB Bot/Factory/
   // AiFactory.cpp l.563–564, WarlockTriggers.cpp l.174 {"imp", 688, 416}; Warcraft Tavern's Destruction guide: "Destruction Warlocks already
   // run around with their Machinegun Imp out"; read 17 Dec 2026, https://www.warcrafttavern.com/wotlk/guides/pve-destruction-warlock/). Firebolt
-  // 47964 autocasts, the guide's filler of the Imp; Blood Pact 47982 is off: its APPLY_AREA_AURA_RAID of SPELL_AURA_MOD_INCREASE_HEALTH_2 230 is
-  // not built (as Commanding Shout's, docs/GAPS.md); Fire Shield 47983 and Phase Shift 4511 are off (ours [I], as the Felhunter's choice
+  // 47964 autocasts, the guide's filler of the Imp; Blood Pact 47982 autocasts since 18 Dec 2026 (its APPLY_AREA_AURA_RAID of
+  // SPELL_AURA_MOD_INCREASE_HEALTH_2 230 built, stamina.ts; Warcraft Tavern's Destruction guide lists it: "provide additional health with Blood
+  // Pact"; not checked in a fight); Fire Shield 47983 and Phase Shift 4511 are off (ours [I], as the Felhunter's choice
   // [Fable, 10 Dec 2026]: a new pet's spells start ACT_DISABLED, Pet::addSpell PET l.1838–1842; Phase Shift would keep the Imp from attacking).
-  imp: { family: 23, levelStats: 416, autocastOff: [47982, 47983, 4511], summon: true },
+  imp: { family: 23, levelStats: 416, autocastOff: [47983, 4511], summon: true },
 };
 
 /**
@@ -401,10 +402,13 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Battle 2457, Defensive 71 and Berserker 2458 (stance.ts setStance), Taunt 355, Challenging Shout 1161, Thunder Clap 47502. The list follows https://www.wowhead.com/wotlk/guide/classes/warrior/fury/rotation-cooldowns-pve-dps (its text did not come through the web tool, 17 Dec 2026)
   // and mod-playerbots' Ai/Class/Warrior/Strategy/FuryWarriorStrategy.cpp and GenericWarriorStrategy.cpp; only the premade's spells (characters.json specs known and talents).
   // Charge 11578 in Battle Stance before the fight (SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL: the fight's combat, runes.ts inCombatAt).
-  // Left out (docs/GAPS.md): Commanding Shout 47440
-  // (SPELL_AURA_MOD_INCREASE_HEALTH_2 and its raid provision), Intervene 3411 (SPELL_AURA_ADD_CASTER_HIT_TRIGGER 111), Hamstring, Piercing
+  // Left out (docs/GAPS.md): Intervene 3411 (SPELL_AURA_ADD_CASTER_HIT_TRIGGER 111), Hamstring, Piercing
   // Howl, Intimidating Shout, Victory Rush, Disarm, Rend, Overpower.
-  "warrior:melee": [23881, 1680, 47475, 47450, 47520, 47471, 18499, 1719, 12292, 47436, 6552, 2687, 60970, 7386, 47437, 57755, 64382, 20252, 55694, 20230, 2457, 71, 2458, 355, 1161, 47502, 11578],
+  // Commanding Shout 47440 (18 Dec 2026, the kits' gaps): MOD_INCREASE_HEALTH_2 230 is built (stamina.ts updateMaxHealth2, HandleAuraModIncreaseMaxHealth
+  // SAE l.4511–4532). Warcraft Tavern's warrior guides (Nevermore, read 18 Dec 2026; https://www.warcrafttavern.com/wotlk/guides/pve-fury-warrior-dps/,
+  // /pve-arms-warrior-dps/, /pve-protection-warrior-tank/): with three paladins Battle Shout adds nothing and the warrior "should use Commanding
+  // Shout instead"; the tank uses it when no warlock brings Blood Pact (the two do not stack). Clicked, after the kit.
+  "warrior:melee": [23881, 1680, 47475, 47450, 47520, 47471, 18499, 1719, 12292, 47436, 6552, 2687, 60970, 7386, 47437, 57755, 64382, 20252, 55694, 20230, 2457, 71, 2458, 355, 1161, 47502, 11578, 47440],
   // The Arms Warrior (17 Dec 2026), in Battle Stance (SPECS self 2457): Wowhead's "Arms Warrior DPS Rotation, Cooldowns, and Abilities"
   // (Babyhoof, modified 2022-09-26, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/warrior/arms/dps-rotation-cooldowns-abilities-pve):
   // its rotation Rend 47465, Overpower 7384, Mortal Strike 47486, Execute 47471, Slam 47475, Heroic Strike 47450, Bladestorm 46924, Sunder
@@ -413,10 +417,14 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // The keyed row is the rotation's. Then the Fury Warrior's shared class utility that the premade knows: Bloodrage 2687, Berserker Rage
   // 18499, Retaliation 20230, Demoralizing Shout 47437, Heroic Throw 57755, Intercept 20252, Charge 11578 (Juggernaut 64976: in combat too,
   // spell_warr_charge), Taunt 355, Challenging Shout 1161, Whirlwind 1680, the stances 2457, 71 and 2458. Not Bloodthirst, Death Wish or
-  // Heroic Fury (Fury talents the premade lacks). Left out (docs/GAPS.md): Commanding Shout 47440 (the guide's shout; as the Fury Warrior's),
+  // Heroic Fury (Fury talents the premade lacks). Left out (docs/GAPS.md):
   // Hamstring, Piercing Howl, Intimidating Shout, Victory Rush, Disarm, Intervene.
+  // Commanding Shout 47440 (18 Dec 2026, the kits' gaps): MOD_INCREASE_HEALTH_2 230 is built (stamina.ts updateMaxHealth2, HandleAuraModIncreaseMaxHealth
+  // SAE l.4511–4532). Warcraft Tavern's warrior guides (Nevermore, read 18 Dec 2026; https://www.warcrafttavern.com/wotlk/guides/pve-fury-warrior-dps/,
+  // /pve-arms-warrior-dps/, /pve-protection-warrior-tank/): with three paladins Battle Shout adds nothing and the warrior "should use Commanding
+  // Shout instead"; the tank uses it when no warlock brings Blood Pact (the two do not stack). Clicked, after the kit.
   "warrior:melee:arms": [47465, 7384, 47486, 47471, 47475, 47450, 46924, 12328, 47520, 7386, 47436, 6552, 47502, 1719, 64382, 55694, 2687,
-    18499, 20230, 47437, 57755, 20252, 11578, 355, 1161, 1680, 2457, 71, 2458],
+    18499, 20230, 47437, 57755, 20252, 11578, 355, 1161, 1680, 2457, 71, 2458, 47440],
   // The Combat Rogue, a manual starter (11 Dec 2026): Sinister Strike 48638, Eviscerate 48668, Slice and Dice 6774, Rupture 48672, Expose
   // Armor 8647, Kick 1766, Adrenaline Rush 13750, Blade Flurry 13877, Feint 48659, Evasion 26669, Cloak of Shadows 31224, Sprint 11305,
   // Kidney Shot 8643. Energy and combo points are spells/runner.ts and spells/combo.ts. Killing Spree 51690 (spell_rog_killing_spree) and
@@ -451,8 +459,12 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Vigilance 50720 (spell_warr_vigilance), the stances Battle 2457 and Berserker 2458, Retaliation 20230, Shattering Throw 64382,
   // Recklessness 1719, Pummel 6552. The list follows https://www.wowhead.com/wotlk/guide/classes/warrior/protection/rotation-cooldowns-pve-tank (its text did not come through the web tool, 17 Dec 2026)
   // and mod-playerbots' Ai/Class/Warrior/Strategy/TankWarriorStrategy.cpp and GenericWarriorStrategy.cpp; only the premade's spells (characters.json specs known and talents).
-  // Left out (docs/GAPS.md): Commanding Shout 47440, Intervene 3411 (as the Fury Warrior's), Disarm, Intimidating Shout, Victory Rush.
-  "warrior:tank": [47488, 57823, 47498, 47502, 46968, 12809, 47450, 47520, 2565, 355, 871, 12975, 47437, 72, 23920, 2687, 47436, 7386, 57755, 11578, 20252, 1161, 694, 18499, 55694, 50720, 2457, 2458, 20230, 64382, 1719, 6552],
+  // Left out (docs/GAPS.md): Intervene 3411 (as the Fury Warrior's), Disarm, Intimidating Shout, Victory Rush.
+  // Commanding Shout 47440 (18 Dec 2026, the kits' gaps): MOD_INCREASE_HEALTH_2 230 is built (stamina.ts updateMaxHealth2, HandleAuraModIncreaseMaxHealth
+  // SAE l.4511–4532). Warcraft Tavern's warrior guides (Nevermore, read 18 Dec 2026; https://www.warcrafttavern.com/wotlk/guides/pve-fury-warrior-dps/,
+  // /pve-arms-warrior-dps/, /pve-protection-warrior-tank/): with three paladins Battle Shout adds nothing and the warrior "should use Commanding
+  // Shout instead"; the tank uses it when no warlock brings Blood Pact (the two do not stack). Clicked, after the kit.
+  "warrior:tank": [47488, 57823, 47498, 47502, 46968, 12809, 47450, 47520, 2565, 355, 871, 12975, 47437, 72, 23920, 2687, 47436, 7386, 57755, 11578, 20252, 1161, 694, 18499, 55694, 50720, 2457, 2458, 20230, 64382, 1719, 6552, 47440],
   // The full kits (17 Dec 2026, the owner's goal "all the spells for all the classes there, so that people can actually play the roles like they
   // know them"): each spec's starter, appended so the keyed row (actionBar.ts: the first 12) stays, with what an ICC 25 raider of the spec has
   // on the bars and the premade knows (characters.json specs[key].known and talents). Lists: Wowhead's WotLK Classic ability guides
