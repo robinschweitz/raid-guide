@@ -47,7 +47,7 @@ test("Shield of the Templar's 63529 on a player: MOD_SILENCE, 3 s, PreventionTyp
   assert.equal(r.family, 8, "SPELLFAMILY_ROGUE");
   assert.deepEqual(r.familyFlags, [0, 0, 0], "no rogue case of GetDiminishingReturnsGroupForSpell (SpellMgr.cpp l.199–214) holds it");
   assert.equal(r.icon, 3016, "not Crippling Poison's icon 163");
-  assert.deepEqual(DR_GROUPS[SILENCE], { group: "silence", type: "player", limited: false });
+  assert.deepEqual(DR_GROUPS[SILENCE], { group: "silence", type: "player", limit: 0 });
   const c = silencedPriest();
   assert.equal(c.held.max, 3000);
   assert.equal(c.held.until - c.held.since!, 3000);

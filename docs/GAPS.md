@@ -117,7 +117,8 @@ Frostbolt, Arcane Missiles (spell_mage_arcane_missiles: no T10 2P without Missil
   takeItems destroys an item at its first use) and the conjure's DUMMY 3 → 54409 CREATE_MANA_GEM (SE l.6597 EffectRechargeManaGem).
 - **Blink 1953** — not built: SPELL_EFFECT_LEAP 29 at TARGET_DEST_CASTER_FRONT_LEAP 55 (the collision-checked destination).
 - **Spellsteal 30449** — not built: SPELL_EFFECT_STEAL_BENEFICIAL_BUFF 126.
-- **Polymorph 12826** — not built: MOD_CONFUSE 5 on a creature or a charmed player (UNIT_STATE_CONFUSED's movement and the refused casts).
+- **Polymorph 12826** — on the bar since the crowd control stage (17 Dec 2026): on a charmed player built (the confused walk, the fast
+  regeneration); on a creature with an AI not built (see "The crowd control stage").
 - **Invisibility 66** — not built: its threat drop 35009 (SPELL_EFFECT 125 at the caster's area) and the expiry's 32612 (SpellAuras.cpp
   l.1697–1701: MOD_INVISIBILITY, CombatStop).
 - **Mana Shield 43020** — not built: MANA_SHIELD 97 (CalcAbsorbResist U l.2490–2545: the mana per point by EffectValueMultiplier, not exported).
@@ -286,8 +287,8 @@ Missing:
   SpellInfo::CheckShapeshift SI l.1468–1520). Leaving Shadowform is built (17 Dec 2026, the toggles: Shadowform 15473 on the bar, a
   stance of the sheet, stance.ts; Flash Heal 48071 and Renew 48068 on the bar, whose press in the form cancels it by autoUnshift); the
   rest can join the same way.
-- **Shackle Undead 10955** — not on the bar: its TargetCreatureType 32 is read by the client's target test (clientTargets.ts
-  rangeSpellOf) and the engine's units have no creature type.
+- **Shackle Undead 10955** — on the bar since the crowd control stage (17 Dec 2026): TargetCreatureType 32 against the units' creature
+  types; the trained undead (the bosses, the risen cultists) are immune to MECHANIC_SHACKLE, so it lands on none of them.
 - **Mass Dispel 32375** — not built: its negative E64 at TARGET_UNIT_DEST_AREA_ENEMY 16 and the 32592/39897 dispels of the area.
 - **Power Word: Fortitude, Divine Spirit, Shadow Protection and their Prayers** — not on the bar: the raid's fixed-share provisions
   (providers.ts FIXED_SHARE); a cast `via` would move the share. Shadow Protection's MOD_RESISTANCE_EXCLUSIVE 143 is not built either.
@@ -317,8 +318,8 @@ Missing:
 - **The full bar (17 Dec 2026)**: Fear Ward, Psychic Scream, Fade, Holy Nova and the healer's damage spells (Smite, Holy Fire, SW:Pain,
   Mind Blast, SW:Death, Devouring Plague, Mind Sear) are on her bar, clicked (actionBar.ts; Wowhead's Discipline abilities guide,
   mod-playerbots' DiscPriestStrategy). Her bot (disc-priest.json) casts none of them.
-- **Mass Dispel, Shackle Undead, Mind Control, Resurrection, Lesser Heal, Heal** — not on the bar (Mass Dispel and Shackle Undead as the
-  Shadow Priest's; the rest no training use or lower ranks).
+- **Mass Dispel, Mind Control, Resurrection, Lesser Heal, Heal** — not on the bar (Mass Dispel as the Shadow Priest's; the rest no
+  training use or lower ranks). Shackle Undead is on it since the crowd control stage.
 - **Fortitude, Spirit and Shadow Protection as casts** — simplified (FIXED_SHARE 48074, 48162, 48170) — providers.ts —
   spec S7 "Not in S7".
 - **The Shadowfiend 34433 and its glyph** — not modelled (unless the mana test fails) — spec S7 [Fable, Q4].
@@ -442,7 +443,7 @@ Missing:
     Potency, Prey on the Weak, the T10 2P/4P (spell_gen_proc_on_self, spell_gen_proc_not_self). A triggered cast without a target takes the
     player's selection (InitExplicitTargets S l.784–807: Ruthlessness).
   - **The full bar (17 Dec 2026; tests/training-rogue-kit.test.ts)**: Gouge (the target must face her: REQ_TARGET_FACING_CASTER, castable.ts),
-    Blind (MOD_CONFUSE on the inert dummy only), Sap (built but **out of the kit** since the merge: its press was not tested with creature types), Stealth
+    Blind (MOD_CONFUSE on the inert dummy and a player), Sap (back on the kit since the crowd control stage, tested against creature types), Stealth
     (spells/stealth.ts: FORM_STEALTH held as the CheckCast form, MOD_STEALTH, refused in combat, AURA_STATE_FAERIE_FIRE; broken by a cast
     without ALLOW_WHILE_STEALTHED, a swing, a taken hostile hit's proc charge, a hostile negative spell's hit), Vanish (its buff, Vanish
     Purge's script, EffectSanctuary's threat at 0, Stealth cast triggered), Cheap Shot, Ambush and Garrote (ONLY_STEALTHED and the stealth
@@ -1422,7 +1423,7 @@ Full suite 2978 tests green, golden "all 36 runs identical" after the merge; bro
 Sunder Armor, the rage and its refusals), the Restoration Shaman's totems (Healing Stream, Mana Spring, Flametongue: spawned, their buffs
 and ticks). Not seen in the browser: every other new bar, the stance and form switches, Stealth, the traps, the Paladin's Hands.
 
-- **Sap 51724** — built, out of the rogue kit — its press against a creature type is untested; the dummy (type 9) refuses it.
+- **Sap 51724** — back on the rogue kit and bar (the crowd control stage below).
 - **The toggles** — built 17 Dec 2026 (clientInput.ts clientToggleHeld = Wow.exe 0x802cb0, clientCancelAura = 0x802f80, autoUnshift's
   0x726ce0; HandleCancelAuraOpcode SH l.575–608; actionBar.ts lit = GetActionTexture's ActiveIconID, 0x5a995f; tests/engine-toggles.test.ts):
   the press of a spell whose own positive aura the player holds sends CMSG_CANCEL_AURA, before the cast path: Stealth (also Vanish's
@@ -1442,7 +1443,7 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
 - **Totems** — not drawn in 3D, not targetable; Searing Totem's fallback target untraced.
 - **Guardians on the summons module** — Shadowfiend, Mirror Image, Force of Nature, Feral Spirit, the DK's Ghoul and Army: not built.
 - The Mana Gem's charges; Explosive and Frost Trap; the pets' command bars; Fear, Hex and Polymorph on
-  creatures — not built.
+  creatures with an AI — not built (the crowd control stage below).
 - **Horn of Winter in the default raid has one source** (the runner Frost DK); the takeover test runs in a raid of two Blood DK tanks.
 - **The Warbringer client-side shapeshift skip** uses the server's affect test as a stand-in; the client's own (0x7283a0) is untraced.
 - **Saurfang 10H** still wipes to his melee on the tanks; rising-gods 10N wipes in seeds 1, 3, 4 — causes measured (17 Dec 2026, see
@@ -1451,6 +1452,48 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
 - **tests/engine-deathwhisper.test.ts "whole 10N runs (pull, phase-two)" fails at dc933f3**: pull seed 3 lets 4 Shade hits through (the
   check allows 3); found 17 Dec 2026 with src/generated copied from the main checkout, the same with and without the Killing Spree fix.
 - **Rotation checks, the speed limit (criterion 2) and the reference runs** for the new spells — not rerun after the merge.
+
+## The crowd control stage (17 Dec 2026)
+
+The controls raiders use on ICC's trash and adds. Built: Sap 51724 back on the rogue kit and bar; Fear 6215 (warlock), Polymorph 12826
+(mage), Hex 51514 (every shaman), Hibernate 18658 (Restoration and Balance druid), Shackle Undead 10955 (both priests) on the kits and bars;
+the diminishing returns for every unit (spells/diminishing.ts: GetDiminishingReturnsGroupForSpell's family cases and mechanic branch,
+SpellMgr.cpp l.107–292, its types and limits l.294–401; the "all" groups count on a creature, the "player" groups on a player, a pet or an
+ALL_DIMINISH creature, Spell.cpp l.3200–3221); MOD_CONFUSE on a player (cast.ts confuseHeld, movement.ts's confused move from
+ConfusedMovementGenerator.cpp l.24–154, the walk speed 2.5 slowed only, U l.10933–11105); the polymorph's fast health regeneration of a
+player (spells/polymorph.ts: SAE l.2882–2891, P l.1835–1848, l.2044–2045); TRANSFORM 56 in the damage-break procs (procs.ts, SAE
+l.1220–1240, l.1316–1322: Hex's break). Tests: tests/engine-crowd-control.test.ts, tests/training-rogue-kit.test.ts (Sap).
+
+Who takes what (creature_immunities, tests/engine-crowd-control.test.ts): the Cult Adherent and Fanatic (humanoids) are immune to sapped,
+sleep, shackle, turn, root and disoriented, not to fear, polymorph, knockout, stun or freeze; their risen forms (undead) also to fear and
+polymorph; Saurfang's Blood Beast takes only stun, root and knockout; the bosses take none; the dummy (mechanical) all but grip.
+
+- **A control on a creature with an AI** (the cultists' fear, polymorph, hex, stun, freeze; a fear, confuse or sleep on a Blood Beast,
+  which is immune to them anyway) — not built: auras.ts throws for a fear, confuse, pacify-silence (Hex) or stun on a boss module's kind
+  other than the Blood Beast's (stun, root). The cultists' script (bosses/deathwhisper/script.ts executeCultist) fires its spells without asking the unit's
+  control state, where AzerothCore's CastSpell(…, false) fails in CheckCast while stunned, feared or confused (boss_lady_deathwhisper.cpp
+  l.721–860); the script owner has to add the check before these controls can land there. A creature's confused and fleeing moves
+  (ConfusedMovementGenerator<Creature>, FleeingMovementGenerator<Creature>) and a creature's polymorph regeneration (Creature::Update
+  CR l.913–915, RegenerateHealth CR l.1056–1085) are not built with them.
+- **Sap** — lands only out of combat (SPELL_ATTR1_ONLY_PEACEFUL_TARGETS; the engine's combat is the world's, runes.ts inCombatAt) on a
+  humanoid, beast, demon or dragonkin: no trained target qualifies (the dummy is mechanical, the cultists are immune to MECHANIC_SAPPED and
+  spawn in the fight). Tested with the dummy given a humanoid type.
+- **A confuse on a stunned or fleeing player, a stun under a confuse** — throw (cast.ts confuseHeld; U l.14002, l.14072–14080).
+  The confused walk has no line-of-sight or water test on the engine's floors (CMG l.54–75: every waypoint stands on a flat room).
+- **Polymorph from a creature caster** (m_regenTimerCount kept, SAE l.2886–2887), **a second transform beside a polymorph** — throw
+  (spells/polymorph.ts). m_baseHealthRegen is 0 (no premade item has ITEM_MOD_HEALTH_REGEN).
+- **Whether an aura triggered a stun or root** (m_triggeredByAuraSpell, the stun/root group's "triggered" branch, S l.3201) — throws for a
+  stun or root triggered by anything but a TRIGGER_SPELL/TRIGGER_MISSILE effect or a proc/periodic trigger aura (cast.ts triggeredByAura).
+- **A creature's control on a diminished victim** (an NPC caster reads the victim's level, U l.11458–11535) — throws (drHitOf); the
+  taunt group on a creature with CREATURE_FLAG_EXTRA_OBEYS_TAUNT_DIMINISHING_RETURNS (Deathwhisper 0x80080001 and Saurfang 0x80009 carry it,
+  U l.11483–11503) — not built: a taunt has no diminishing on them yet.
+- **Explosive Trap 49067 and Frost Trap 13809** — still not built and not on the hunter kit: their spells start at the trap object
+  (49065 at TARGET_SRC_CASTER 22 and a persistent area at 28; 63487's 13810 at TARGET_DEST_CASTER 18, three persistent-area effects with
+  MOD_DECREASE_SPEED and a PERIODIC_TRIGGER_SPELL, which area.ts does not take). Trap Launcher is not in 3.3.5a.
+- **Wyvern Sting, Repentance on the Holy Paladin, Entangling Roots and Hibernate on the feral druids** — not added: Wyvern Sting is a
+  Survival talent (not the Marksmanship premade's); the others are not their specs' raid utility in the guides quoted at the kits.
+- **Not seen in the browser**: every new bar button, the confused walk of a charmed human player (inputs.ts movedBy "confused"), Sap's
+  press; the golden runs and the reference runs were not rerun (the task's limits).
 
 ## Left out by the shortcut rule (6 Dec 2026)
 

@@ -48,7 +48,7 @@ export function jumpTo(world: World, unit: Unit, speedXY: number, speedZ: number
 const stopEvent = (unit: Unit) => ({ e: "stop" as const, unit: unit.id, pos: { ...unit.pos }, ...(unit.z !== undefined ? { z: unit.z } : {}) });
 
 export function stopMoving(world: World, unit: Unit): void {
-  const wasMoving = unit.move.kind === "point" || (unit.move.kind === "chase" && unit.move.moving) || (unit.move.kind === "flee" && unit.move.to !== undefined);
+  const wasMoving = unit.move.kind === "point" || (unit.move.kind === "chase" && unit.move.moving) || ((unit.move.kind === "flee" || unit.move.kind === "confused") && unit.move.to !== undefined);
   unit.move = { kind: "none" };
   if (wasMoving) emit(world, stopEvent(unit));
 }
@@ -94,6 +94,89 @@ export function fleePointFor(pos: Vec, _facing: number, casterPos: Vec | null, c
 export function startFleeing(world: World, unit: Unit, from: Unit, at: number): void {
   stopMoving(world, unit);
   unit.move = { kind: "flee", from: from.id, next: at };
+}
+
+/** MAX_CONF_WAYPOINTS (CMG.h l.24), the wander distance (CMG l.28) and the walk speed (DefaultMoveSpeed[MOVE_WALK], U l.83). */
+const CONF_WAYPOINTS = 24, WANDER = 4, WALK_SPEED = 2.5;
+
+/**
+ * MotionMaster::MoveConfused of a player (SetConfused U l.14262–14268, from HandleModConfuse SAE through SetControlled U l.14001–14009): the
+ * confused move in the controlled slot. DoInitialize (CMG l.24–94: StopMoving, the waypoints, DoUpdate(1)) runs at the next movement step,
+ * where the room's floor is known [I: the same ms in the server].
+ */
+export function startConfused(world: World, unit: Unit): void {
+  stopMoving(world, unit);
+  unit.move = { kind: "confused", nextMove: 0, wait: 0 };
+}
+
+/**
+ * ConfusedMovementGenerator::DoInitialize's waypoints (CMG l.37–83): each x, y + (4 × rand_norm − 2) in float, its height the floor's
+ * (GetMapHeight); no floor there, or more than 3 yd off the unit's height, keeps the previous point (the unit's own for the first). A flat
+ * room has no floor: every point stands. [I] No line of sight or water on the engine's floors: never a skip for them (l.54–75).
+ */
+function confusedPoints(unit: Unit, rng: Rng, ground: RoomDef["ground"]): Vec[] {
+  const points: Vec[] = [];
+  const f = Math.fround, x = unit.pos.x, y = unit.pos.y, z = unit.z;
+  for (let idx = 0; idx < CONF_WAYPOINTS + 1; idx++) {
+    const wx = f(x + f(f(WANDER * f(next(rng))) - WANDER / 2)), wy = f(y + f(f(WANDER * f(next(rng))) - WANDER / 2));
+    const h = ground && z !== undefined ? ground(wx, wy, z) : z;
+    if (ground && z !== undefined && (h === undefined || Math.abs(z - h) > 3)) { points.push(idx > 0 ? points[idx - 1]! : { x, y }); continue; }
+    points.push({ x: wx, y: wy });
+  }
+  return points;
+}
+
+/**
+ * The walk's pace (Unit::UpdateSpeed for MOVE_WALK, U l.10940–10947 and l.11089–11103): only the slows, the strongest MOD_DECREASE_SPEED and a
+ * model aura's `speed` as pace's, and the MOD_MINIMUM_SPEED floor; no MOD_INCREASE_SPEED.
+ */
+const walkPace = (unit: Unit): number => {
+  let slow = 0, floor = minimumSpeedOf(unit.sheet);
+  for (const a of unit.auras) {
+    if (a.since === undefined) continue;
+    for (const e of recordOf(a.spell)?.effects ?? []) {
+      if (!AURA_EFFECTS.has(e.effect)) continue;
+      if (e.aura === MOD_DECREASE_SPEED) slow = Math.min(slow, heldAmount(a, e));
+      else if (e.aura === MOD_MINIMUM_SPEED) floor = Math.max(floor, heldAmount(a, e));
+    }
+  }
+  const speed = unit.auras.reduce((m, a) => (a.speed === undefined || a.speed > 0 ? m : m * Math.max(0, 1 + a.speed / 100)), Math.max(0, 1 + slow / 100));
+  return floor > 0 ? Math.max(speed, floor / 100) : speed;
+};
+
+/**
+ * ConfusedMovementGenerator::DoUpdate (CMG l.104–145) for one step of `diff` ms: stunned or rooted, StopMoving; the timer passed: the walk goes
+ * on, and once it has ended (movespline Finalized) the next waypoint urand(1, 24) and the timer urand(600, 1200); else the timer counts down,
+ * and when it passes the walk starts to the waypoint (SetWalk(true): walk speed). The first update makes the waypoints and runs
+ * DoInitialize's draws (l.86–88: i_nextMove, then DoUpdate(1)).
+ */
+function confusedStep(world: World, unit: Unit, move: Extract<Unit["move"], { kind: "confused" }>, ground: RoomDef["ground"], seconds: number): void {
+  const rng = unitRng(world, unit);
+  let diff = world.step;
+  if (!move.points) {
+    move.points = confusedPoints(unit, rng, ground);
+    move.nextMove = range(rng, 1, CONF_WAYPOINTS);
+    diff = 1;
+  }
+  if (immobilized(unit)) { if (move.to) { delete move.to; emit(world, stopEvent(unit)); } return; }
+  if (move.wait <= 0) {
+    if (move.to === undefined) {
+      move.nextMove = range(rng, 1, CONF_WAYPOINTS);
+      move.wait = range(rng, 600, 1200);
+    }
+  } else {
+    move.wait -= diff;
+    if (move.wait <= 0) {
+      const to = move.points[move.nextMove]!;
+      move.to = { ...to };
+      unit.facing = angleTo(unit.pos, to);
+      emit(world, { e: "move", unit: unit.id, to: { ...to }, speed: WALK_SPEED * walkPace(unit) });
+    }
+  }
+  if (move.to !== undefined) {
+    unit.pos = moveTowards(unit.pos, move.to, WALK_SPEED * walkPace(unit) * seconds);
+    if (unit.pos.x === move.to.x && unit.pos.y === move.to.y) { delete move.to; emit(world, stopEvent(unit)); }
+  }
 }
 
 /** The ground step MovePositionToFirstCollision walks the line with here (yd) [I]. */
@@ -246,7 +329,7 @@ function moveAll(world: World, ground: RoomDef["ground"]): void {
     const move = unit.move;
     // A stunned or rooted player (cast.ts stunOrRootHeld; SetRooted, U l.14148–14156: SendMoveRoot) does not move; a move asked meanwhile
     // waits for the root's end [I] (charmed runners Task 11). A stunned or rooted Blood Beast the same (auras.ts applyAura, 17 Dec 2026).
-    if (move.kind !== "none" && (unit.kind === "player" || unit.kind === "beast") && immobilized(unit)) continue;
+    if (move.kind !== "none" && move.kind !== "confused" && (unit.kind === "player" || unit.kind === "beast") && immobilized(unit)) continue;
     if (move.kind === "point") {
       const step = move.speed * (move.jump || move.charge !== undefined ? 1 : pace(unit)) * seconds;
       if (unit.fly && move.z !== undefined && unit.z !== undefined) {
@@ -262,6 +345,8 @@ function moveAll(world: World, ground: RoomDef["ground"]): void {
         emit(world, stopEvent(unit));
         if (move.charge !== undefined) chargeHooks.arrived!(world, unit, move.charge);
       }
+    } else if (move.kind === "confused") {
+      confusedStep(world, unit, move, ground, seconds);
     } else if (move.kind === "flee") {
       // FleeingMovementGenerator::DoUpdate (FMG l.79–102): a new point once the timer passed and the run ended.
       if (move.to === undefined && world.time >= move.next) fleeTarget(world, unit, move, ground);

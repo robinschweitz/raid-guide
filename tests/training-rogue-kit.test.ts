@@ -15,9 +15,11 @@ import { planCast, type RefusalDetail } from "../src/engine/spells/castable.ts";
 import { hasStealthAura, heldForm } from "../src/engine/spells/stealth.ts";
 import { applyDamage } from "../src/engine/combat.ts";
 import { getAttackTime } from "../src/engine/spells/swing.ts";
+import { unitDef } from "../src/engine/units.ts";
+import { creatureOf } from "../src/engine/spells/melee.ts";
 
 const STEALTH = 1784, VANISH = 26889, VANISH_BUFF = 26888, AMBUSH = 48691, GARROTE = 48676, CHEAP_SHOT = 1833, BACKSTAB = 48657, GOUGE = 1776,
-  BLIND = 2094, SHIV = 5938, SINISTER_STRIKE = 48638;
+  BLIND = 2094, SHIV = 5938, SINISTER_STRIKE = 48638, SAP = 51724;
 
 function rogue(behind = false) {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
@@ -44,9 +46,9 @@ function rogue(behind = false) {
   return { world, systems, me, dummy, bar, press, refusal };
 }
 
-test("the rogue's full bar holds the stealth openers, Vanish, the controls, Shiv and Fan of Knives", () => {
+test("the rogue's full bar holds the stealth openers, Vanish, the controls (Sap since the crowd control stage), Shiv and Fan of Knives", () => {
   const { bar } = rogue();
-  for (const id of [STEALTH, VANISH, AMBUSH, GARROTE, CHEAP_SHOT, BACKSTAB, GOUGE, BLIND, SHIV, 51723]) assert.ok(bar.spells.includes(id), `${id} on the bar`);
+  for (const id of [STEALTH, VANISH, AMBUSH, GARROTE, CHEAP_SHOT, BACKSTAB, GOUGE, BLIND, SHIV, 51723, SAP]) assert.ok(bar.spells.includes(id), `${id} on the bar`);
 });
 
 test("Stealth gives FORM_STEALTH and MOD_STEALTH; the openers need it (ONLY_STEALTHED, the form's Stances, S l.5960–5966)", () => {
@@ -145,4 +147,36 @@ test("Blind confuses the inert dummy and damage takes it (AURA_INTERRUPT_FLAG_TA
   assert.ok(dummy.auras.some(a => a.spell === BLIND), "Blind on the dummy");
   applyDamage(world, me, dummy, SINISTER_STRIKE, 100);
   assert.ok(!dummy.auras.some(a => a.spell === BLIND), "damage broke Blind");
+});
+
+test("Sap (the crowd control stage): stealthed, out of combat, at a humanoid (TargetCreatureType 71); the mechanical dummy and a target in combat refused", () => {
+  const { world, systems, me, dummy, press, refusal } = rogue(true);
+  me.power = 100;
+  press(STEALTH);
+  run(world, 50, systems);
+  assert.ok(hasStealthAura(me));
+  assert.equal(world.combatStart, null, "before the fight");
+  // CheckTarget's creature type (SI l.1819–1825): the Heroic Training Dummy is CREATURE_TYPE_MECHANICAL 9, not in 71 (beast, dragonkin,
+  // demon, humanoid).
+  assert.deepEqual(refusal(SAP), { refusal: "target", result: "SPELL_FAILED_BAD_TARGETS" });
+  // The same dummy as a humanoid (its creature data a test's own, boss.ts UnitDef.creature): Sap lands, 60 s on a creature that does not
+  // diminish as a player (U l.11469–11478), and damage takes it (AURA_INTERRUPT_FLAG_TAKE_DAMAGE in its 0x480002).
+  const def = unitDef(world, dummy)!, before = def.creature;
+  def.creature = { ...creatureOf(world, dummy), type: 7 };
+  try {
+    assert.equal(refusal(SAP), null);
+    press(SAP);
+    run(world, 50, systems);
+    const sap = dummy.auras.find((a) => a.spell === SAP);
+    assert.ok(sap, "Sap on the humanoid");
+    assert.equal(sap.until - sap.since!, 60_000);
+    applyDamage(world, me, dummy, SINISTER_STRIKE, 100);
+    assert.ok(!dummy.auras.some((a) => a.spell === SAP), "damage broke Sap");
+    // A target in combat (SPELL_ATTR1_ONLY_PEACEFUL_TARGETS, SI l.1694–1695): every trained target once the fight is on.
+    world.combatStart = world.time;
+    casterState(me)!.gcd = {};
+    assert.deepEqual(refusal(SAP), { refusal: "target", result: "SPELL_FAILED_TARGET_AFFECTING_COMBAT" });
+  } finally {
+    if (before) def.creature = before; else delete def.creature;
+  }
 });

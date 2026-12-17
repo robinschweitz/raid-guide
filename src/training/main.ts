@@ -359,7 +359,7 @@ async function boot(): Promise<void> {
         m.placed({ ...m.position, x: me.pos.x, y: me.pos.y });
         return;
       }
-      if (by) m.placed({ ...m.position, x: me.pos.x, y: me.pos.y, ...(by === "flee" || by === "charge" ? { facing: me.facing } : {}) });
+      if (by) m.placed({ ...m.position, x: me.pos.x, y: me.pos.y, ...(by === "flee" || by === "confused" || by === "charge" ? { facing: me.facing } : {}) });
       else {
         me.pos = { x: m.position.x, y: m.position.y };
         me.facing = m.position.facing;
