@@ -24,12 +24,14 @@ export type Input = { kind: "action"; n: number } | { kind: "target"; unit: numb
  * SetClientControl(false), U l.14417: the charm AI moves it, every input dropped); "held" under a stun or a root (SetStunned and SetRooted
  * send SMSG_FORCE_MOVE_ROOT, U l.14102–14120, l.14179–14181: the client cannot move; its presses still go out and the server refuses
  * them with its own result, SPELL_FAILED_STUNNED, through castFailed); "flee" under a fear (SetFeared's MoveFleeing, U l.14013–14022: the
- * server moves it; presses refused with SPELL_FAILED_FLEEING); "charge" during a charge (MoveCharge, SE l.5190–5191); null when the player's mover moves it. The mover then follows the engine's
+ * server moves it; presses refused with SPELL_FAILED_FLEEING); "confused" under a confuse (SetConfused's MoveConfused and SetClientControl(false),
+ * U l.14262–14288: the server walks it; presses refused with SPELL_FAILED_CONFUSED; 17 Dec 2026); "charge" during a charge (MoveCharge, SE l.5190–5191); null when the player's mover moves it. The mover then follows the engine's
  * place (main.ts).
  */
-export function movedBy(me: Unit, charms: readonly number[]): "charm" | "held" | "flee" | "charge" | null {
+export function movedBy(me: Unit, charms: readonly number[]): "charm" | "held" | "flee" | "confused" | "charge" | null {
   if (charms.some((spell) => me.auras.some((a) => a.spell === spell))) return "charm";
   if (me.move.kind === "flee") return "flee";
+  if (me.move.kind === "confused") return "confused";
   // A charge (MoveCharge's spline, spells/charge.ts; 17 Dec 2026): the server's spline moves the client until it ends.
   if (me.move.kind === "point" && me.move.charge !== undefined) return "charge";
   if (immobilized(me)) return "held";

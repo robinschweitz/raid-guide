@@ -303,11 +303,12 @@ function callOf(world: World, c: Candidate, ev: ProcEvent): ProcCall {
 }
 
 /**
- * The aura types whose case in AuraEffect::CheckEffectProc (SAE l.1220–1302) is not built: TRANSFORM 56, spell magnet and spell reflection.
+ * The aura types whose case in AuraEffect::CheckEffectProc (SAE l.1220–1302) is not built: spell magnet and spell reflection.
  * The crowd controls 5, 7, 12, 26 are built (charmed runners Task 8: checkEffectProc, breakableProc), the mechanic immunity 77 and
- * resistance 117 too (the warriors, 11 Dec 2026).
+ * resistance 117 too (the warriors, 11 Dec 2026); TRANSFORM 56 shares their case (SAE l.1223–1227, 17 Dec 2026: Hex 51514 and Polymorph
+ * 12826 on the bars).
  */
-const CHECK_NOT_BUILT: ReadonlySet<number> = new Set([56, 96, 74]);
+const CHECK_NOT_BUILT: ReadonlySet<number> = new Set([96, 74]);
 /** SpellInfo::GetAllEffectsMechanicMask (SI l.1926–1935): the spell's Mechanic and each effect's, as bits (a mechanic of 0 adds nothing). */
 function allEffectsMechanicMask(spell: SpellInfo): bigint {
   let mask = 0n;
@@ -319,7 +320,7 @@ function allEffectsMechanicMask(spell: SpellInfo): bigint {
  * The aura types whose own AuraEffect::HandleProc branch (SAE l.1316–1335) is not built: breakable crowd control, the raid proc from
  * charges 223. PROC_TRIGGER_DAMAGE 43 is built (S6a Task 5, defaultProc), RAID_PROC_FROM_CHARGE_WITH_VALUE 225 too (S7a2 Task 2).
  */
-const HANDLE_NOT_BUILT: ReadonlySet<number> = new Set([56, 223]);
+const HANDLE_NOT_BUILT: ReadonlySet<number> = new Set([223]);
 /** SPELL_AURA_RAID_PROC_FROM_CHARGE_WITH_VALUE (SAD l.288). */
 const RAID_PROC_FROM_CHARGE_WITH_VALUE = 225;
 /** HandleRaidProcFromChargeWithValueAuraProc's spells (SAE l.7046–7050): Prayer of Mending's heal and visual. */
@@ -362,9 +363,9 @@ function checkEffectProc(c: Candidate, e: EffectData, ev: ProcEvent): boolean {
     case AURA.MOD_DAMAGE_FROM_CASTER: return c.held?.source === ev.actor.id;
     // MECHANIC_IMMUNITY and MOD_MECHANIC_RESISTANCE (SAE l.1242–1247): the event's spell holds the aura's mechanic (its misc).
     case 77: case 117: return !!ev.spell && (allEffectsMechanicMask(ev.spell) & (1n << BigInt(e.misc))) !== 0n;
-    // The crowd controls (SAE l.1223–1240): an event with damage; the aura's own spell's damage at its apply (its duration still the
-    // maximum: "called from spellcast") breaks nothing.
-    case 5: case AURA.MOD_FEAR: case 12: case 26: {
+    // The crowd controls and TRANSFORM 56 (SAE l.1223–1240): an event with damage; the aura's own spell's damage at its apply (its duration
+    // still the maximum: "called from spellcast") breaks nothing.
+    case 5: case AURA.MOD_FEAR: case 12: case 26: case 56: {
       if (!ev.damage) return false;
       const held = c.held;
       if (!held) throw new Error(`aura ${c.spell}: a crowd control as a sheet's passive is not built`);
@@ -619,8 +620,9 @@ function defaultProc(world: World, c: Candidate, e: EffectData, ev: ProcEvent): 
       castTriggered(world, c.holder, c.holder, PRAYER_OF_MENDING_HEAL, ev.at, { amounts: { 0: value }, triggeredBy: c.spell, originalCaster: held.source, byAura: { holder: c.holder, held, effect: e.i } });
       return;
     }
-    // HandleBreakableCCAuraProc (SAE l.6925–6933): the amount less the damage; at 0 or below the aura goes (RemoveAura: AURA_REMOVE_BY_DEFAULT).
-    case 5: case AURA.MOD_FEAR: case 12: case 26: {
+    // HandleBreakableCCAuraProc (SAE l.6925–6933; TRANSFORM 56 too, l.1316–1322): the amount less the damage; at 0 or below the aura goes
+    // (RemoveAura: AURA_REMOVE_BY_DEFAULT).
+    case 5: case AURA.MOD_FEAR: case 12: case 26: case 56: {
       const held = c.held!;
       const left = callOf(world, c, ev).amount(e.i) - ev.damage!;
       if (left <= 0) removeAuraEntry(world, c.holder, held, "default", ev.at);
@@ -1408,6 +1410,11 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   2974, 5116, 20736, 19801, 49065, 49054, 14309, 63487, 67035, 13810, 1833, 51724, 48676, 1330, 48691, 48657, 51723, 52874, 51722, 5938, 5940,
   // Dazed 15571 (Aspect of the Cheetah's proc): attributes 0x0D000000 hold AURA_IS_DEBUFF (l.3059–3061): negative.
   15571,
+  // The crowd control stage (17 Dec 2026): Hibernate 18658 (negative): a single MOD_STUN 12 at TARGET_UNIT_TARGET_ENEMY 6 (SI l.3163–3165),
+  // Attributes 0x40110000 (no AURA_IS_DEBUFF), Mechanic 10 (sleep, not MECHANIC_IMMUNE_SHIELD 29); no spell_custom_attr row
+  // (.pb-build/data/sql/base/db_world/spell_custom_attr.sql and the archive, read 17 Dec 2026). Polymorph 12826, Hex 51514, Fear 6215 and
+  // Shackle Undead 10955 are above (the bots' crowd controls and the charm table).
+  18658,
   // Positive, every effect at an ally target and no negative case: Mend Pet 48990 (PERIODIC_HEAL at TARGET_UNIT_PET 5), Master's Call 53271
   // (DUMMY at TARGET_UNIT_TARGET_ALLY 21, SCRIPT_EFFECT at 5), Aspect of the Cheetah 5118 (MOD_INCREASE_SPEED and PROC_TRIGGER_SPELL at 1:
   // the trigger does not decide, l.3156–3158), Stealth 1784 and Vanish's 26888 (a MOD_STEALTH aura makes every effect positive, l.3071–3075),

@@ -182,9 +182,9 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
     // Living Bomb's explosion (55362) is triggered, not a button. The full bar (17 Dec 2026, specs.ts KITS): the first six as before, then
     // the cooldowns and interrupts on keys (Combustion, Frostfire Bolt, Flamestrike, Counterspell, Ice Block, Remove Curse); the situational
     // rest clicked (Frost Nova, Cone of Cold, Arcane Explosion, Fire Ward, Frost Ward, Ice Lance, Frostbolt, Arcane Missiles,
-    // Arcane Blast). Its new auras, client spells (not serverOnlySpells): Combustion's stacks 28682, Frostfire Bolt's Permafrost 68391.
+    // Arcane Blast; 17 Dec 2026, the crowd control stage: Polymorph 12826, clicked last). Its new auras, client spells (not serverOnlySpells): Combustion's stacks 28682, Frostfire Bolt's Permafrost 68391.
     spells: [42833, 55360, 42891, 42859, 42873, 12051, 11129, 47610, 42926, 2139, 45438, 475,
-      42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897],
+      42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826],
     auras: [48108, 22959, 12654, 12536, 70753, 43046, 28682, 68391],
   },
   "deathknight:tank": {
@@ -195,8 +195,9 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   },
   "druid:healer": {
     // The full bar's spells (17 Dec 2026, specs.ts KITS) clicked on the second row: Tree of Life (lit while held; its press takes her to her
-    // caster form, clientInput.ts), Dire Bear Form, Abolish Poison, Cyclone, Entangling Roots, Faerie Fire, Moonfire and Wrath.
-    spells: [48378, 2782, 18562, 17116, 29166, 22812, 48441, 53251, 48443, 48451, 50464, 48447, 33891, 9634, 2893, 33786, 53308, 770, 48463, 48461],
+    // caster form, clientInput.ts), Dire Bear Form, Abolish Poison, Cyclone, Entangling Roots, Faerie Fire, Moonfire and Wrath; Hibernate
+    // 18658 (the crowd control stage, 17 Dec 2026).
+    spells: [48378, 2782, 18562, 17116, 29166, 22812, 48441, 53251, 48443, 48451, 50464, 48447, 33891, 9634, 2893, 33786, 53308, 770, 48463, 48461, 18658],
     auras: [33891, 16870, 48504, 16886, 9634, 2893],
   },
   "paladin:tank": {
@@ -206,7 +207,7 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   },
   "priest:healer": {
     spells: [48066, 53007, 48113, 48071, 48120, 48072, 988, 552, 64843, 33206, 10060, 14751, 48068, 48063, 64901, 48173, 48168,
-      6346, 10890, 586, 48078, 48123, 48135, 48127, 48125, 48158, 48300, 53023],
+      6346, 10890, 586, 48078, 48123, 48135, 48127, 48125, 48158, 48300, 53023, 10955],
     auras: [59891, 6788, 48111, 47930, 47753],
     raid: [{ spell: 48066 }, { spell: 6788, anyCaster: true }, { spell: 48111 }, { spell: 48068 }, { spell: 47930 }, { spell: 47753 },
       { spell: 33206 }, { spell: 10060 }],

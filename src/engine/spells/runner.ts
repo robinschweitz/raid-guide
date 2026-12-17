@@ -67,6 +67,7 @@ import { auraOnCaster, cancelCast, castTriggered, finishLostChannel, checkCastab
 import { canMeet, checkProcAura, PROC, procFlagsOf, procModelVictim } from "./procs.ts";
 import { applyAura, AURA_INTERRUPT, removeAurasWithInterruptFlags, removeSpellMods } from "./auras.ts";
 import { exitCombat, initRunes, regenRunicPower } from "./runes.ts";
+import { isPolymorphed, regenPolymorphed } from "./polymorph.ts";
 import { canCast, destInRange, lacksPower, planCast, targetFits, type Intent } from "./castable.ts";
 import { checkCombatTimers, initMelee, releaseRangedTimer, runSwing, swingDue } from "./swing.ts";
 import { autoShotDue, runAutoShot, startAutoRepeat } from "./autoRepeat.ts";
@@ -980,7 +981,7 @@ const AREA_MAP = 0, TICK = 1, EXPIRE = 2, CAST_END = 3, MISSILE = 4, QUEUE = 5, 
 /** The work of a due offer (spellRunner's scan), by what it runs. */
 const W_TICK = 0, W_EXPIRE = 1, W_MODEL_MISSILE = 2, W_CAST_END = 3, W_MISSILE = 4, W_AREA_MAP = 5, W_AREA_TICK = 6, W_AREA_END = 7, W_AREA_AURA_MAP = 8,
   W_QUEUE = 9, W_SWING = 10, W_AUTO_SHOT = 11, W_PASSIVE_TICK = 12, W_RUNIC_POWER = 13, W_RAGE = 14, W_FOCUS = 15, W_PET_MANA = 16, W_DECISION = 17,
-  W_OFF_GCD = 18, W_REQUEST = 19, W_SPELL_QUEUE = 20, W_TRAP = 21;
+  W_OFF_GCD = 18, W_REQUEST = 19, W_SPELL_QUEUE = 20, W_TRAP = 21, W_POLY_REGEN = 22;
 /**
  * The spell ids of a caster's passive timers in their key order (Object.keys), kept per timer set: passiveTimers makes the set once at
  * enableCaster and nothing adds or removes a timer later (the scripts move a timer's `next` only).
@@ -1151,10 +1152,12 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
           const timer = state.passiveTicks[key]!;
           if (offer(timer.next, TICK, unit.id, 2 * AREA_SEQ + key)) { what = W_PASSIVE_TICK; on = unit; p = timer; num = key; }
         }
+        // A polymorphed player's health in the 2 s block (P l.1835–1840, before the rage and runic power; spells/polymorph.ts).
+        if (unit.kind === "player" && unit.alive && isPolymorphed(unit) && offer(state.powerTickAt, POWER_TICK, unit.id, 0)) { what = W_POLY_REGEN; on = unit; onState = state; }
         // Runic power's 2 s tick (P l.1835–1848) at its exact ms.
-        if (state.powerType === POWER.RUNIC_POWER && unit.alive && offer(state.powerTickAt, POWER_TICK, unit.id, 0)) { what = W_RUNIC_POWER; on = unit; onState = state; }
+        if (state.powerType === POWER.RUNIC_POWER && unit.alive && offer(state.powerTickAt, POWER_TICK, unit.id, 1)) { what = W_RUNIC_POWER; on = unit; onState = state; }
         // Rage's 2 s tick (P l.1835–1848: Regenerate(POWER_RAGE) at every 2 000 of m_regenTimerCount), as runic power's.
-        if (state.powerType === POWER.RAGE && unit.alive && offer(state.powerTickAt, POWER_TICK, unit.id, 0)) { what = W_RAGE; on = unit; onState = state; }
+        if (state.powerType === POWER.RAGE && unit.alive && offer(state.powerTickAt, POWER_TICK, unit.id, 1)) { what = W_RAGE; on = unit; onState = state; }
         // A hunter pet's focus every PET_FOCUS_REGEN_INTERVAL 4 s (Pet::Update PET l.736–743) at its exact ms (S8a2 Task 6).
         if (state.powerType === POWER.FOCUS && unit.alive && offer(state.powerTickAt, POWER_TICK, unit.id, 0)) { what = W_FOCUS; on = unit; onState = state; }
         // A demon's mana every CREATURE_REGEN_INTERVAL 2 s (Creature::Update Creature.cpp l.908–936).
@@ -1257,6 +1260,8 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
         }
         case W_RUNIC_POWER: regenRunicPower(world, unit, state, state.powerTickAt); state.powerTickAt += 2000; break;
         case W_RAGE: regenRunicPower(world, unit, state, state.powerTickAt, POWER.RAGE); state.powerTickAt += 2000; break;
+        // The rage and runic power ticks move the 2 s clock on at the same ms; any other power's clock moves here.
+        case W_POLY_REGEN: regenPolymorphed(unit); if (state.powerType !== POWER.RAGE && state.powerType !== POWER.RUNIC_POWER) state.powerTickAt += 2000; break;
         case W_FOCUS: regenFocus(world, unit); state.powerTickAt += PET_FOCUS_REGEN_INTERVAL; break;
         case W_PET_MANA: regenPetMana(world, unit, state, state.powerTickAt); state.powerTickAt += CREATURE_REGEN_INTERVAL; break;
         case W_DECISION: {

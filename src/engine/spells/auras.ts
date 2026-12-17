@@ -204,13 +204,21 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   if (target.kind !== "player" && target.kind !== "pet" && !unitDef(world, target)?.inert
     && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_FEAR))
     throw new Error(`spell ${spell.id}: a fear on ${target.name} (a ${target.kind}: MOD_FEAR, UNIT_STATE_FLEEING) is not built`);
-  // A confuse that lands (MOD_CONFUSE 5: Blind 2094, the Combat Rogue 17 Dec 2026): HandleModConfuse (SAE l.3635 on) → SetControlled(true,
-  // UNIT_STATE_CONFUSED) stops the swings and casts (mods.ts isControlled) and moves the unit at random (ConfusedMovementGenerator), which is
-  // not built: only an inert module creature (the dummy, no AI to stop or move) takes it; any other unit is an error. The trained bosses are
-  // immune to MECHANIC_DISORIENTED (creature_immunities, immunity.ts: the hit is SPELL_MISS_IMMUNE).
-  if (!(target.kind !== "player" && target.kind !== "pet" && unitDef(world, target)?.inert)
+  // A confuse that lands (MOD_CONFUSE 5: Blind 2094, the Combat Rogue 17 Dec 2026; Polymorph 12826): HandleModConfuse (SAE l.3635 on) →
+  // SetControlled(true, UNIT_STATE_CONFUSED) stops the swings and casts (mods.ts isControlled) and moves the unit at random
+  // (ConfusedMovementGenerator): a player's (a charmed one) is cast.ts confuseHeld with movement.ts's confused move; an inert module creature
+  // (the dummy, no AI to stop or move) takes it; a creature with an AI or a pet is an error (its scripted actions do not ask the state:
+  // docs/GAPS.md). The trained bosses are immune to MECHANIC_DISORIENTED and MECHANIC_POLYMORPH, the cultists to MECHANIC_DISORIENTED, the
+  // Blood Beasts to both (creature_immunities, immunity.ts: the hit is SPELL_MISS_IMMUNE).
+  if (target.kind !== "player" && !(target.kind !== "pet" && unitDef(world, target)?.inert)
     && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_CONFUSE))
     throw new Error(`spell ${spell.id}: a confuse on ${target.name} (a ${target.kind}: MOD_CONFUSE, UNIT_STATE_CONFUSED and its random movement) is not built`);
+  // A pacify-silence on a creature with an AI or a pet (MOD_PACIFY_SILENCE 60: Hex 51514, the crowd control stage 17 Dec 2026): UNIT_FLAG_PACIFIED
+  // and _SILENCED stop its swings and casts (HandleAuraModPacifyAndSilence SAE l.3217–3237), which the boss modules' scripted events do not ask
+  // (docs/GAPS.md "The crowd control stage"): an error. A player's is read by castable.ts and creature.ts; the inert dummy has nothing to stop.
+  if (target.kind !== "player" && !(target.kind !== "pet" && unitDef(world, target)?.inert)
+    && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === 60))
+    throw new Error(`spell ${spell.id}: a pacify-silence on ${target.name} (a ${target.kind}: MOD_PACIFY_SILENCE, its scripted actions unchecked) is not built`);
   // SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC: the duration (S l.3307–3309) and each amplitude (SAE l.645–653) times
   // UNIT_MOD_CAST_SPEED, as int32.
   const speed = periodicSpeed(caster, spell, casterAuras);

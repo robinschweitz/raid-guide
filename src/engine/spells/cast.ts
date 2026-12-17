@@ -19,7 +19,7 @@ import type { Aura, Periodic, Unit, World } from "../types.ts";
 import { CHARGE_EFFECT, chargeTo } from "./charge.ts";
 import type { Point } from "../geometry.ts";
 import { emit, inWorld } from "../world.ts";
-import { jumpTo, startFleeing, stopMoving } from "../movement.ts";
+import { jumpTo, startConfused, startFleeing, stopMoving } from "../movement.ts";
 import { range, unitRng, type Rng } from "../rng.ts";
 import { addDamageThreat, addThreat, applyDamage, attacked, removeAuraEntry, victim, type DamageExtra } from "../combat.ts";
 import { isAttackable, unitDef } from "../units.ts";
@@ -37,7 +37,7 @@ import { addItem, CREATE_ITEM, itemCooldownOf, takeItems } from "./items.ts";
 const MODIFY_THREAT_PERCENT = 125;
 import { isPositiveSpell, itemProcsOfSpell, procCast, procFinish, procFlagsOf, procHit, procPeriodic } from "./procs.ts";
 import { auraHooks, auraScripts, castHooks, castProvisions, checkScriptCast, inScript, outsideScripts, provisionHooks } from "./hooks.ts";
-import { diminishHit, drGroupOf, registerDiminished } from "./diminishing.ts";
+import { diminishHit, drHitOf, registerDiminished } from "./diminishing.ts";
 import { casterState, missilesOf, type CasterState, type Missile, type Queued } from "./state.ts";
 import { keptOf, modifyKept } from "./power.ts";
 import { addComboPointGain, comboFinish, comboPointsOf, needsComboPoints } from "./combo.ts";
@@ -253,7 +253,7 @@ const ONLY_IN_SPELLBOOK_UNTIL_LEARNED = { ex: 7, bit: 0x00010000 };
  */
 export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring Plague: leechTick */, 227 /* PERIODIC_TRIGGER_SPELL_WITH_VALUE, Mind Flay: tick */, 28 /* REFLECT_SPELLS: held, its roll an error (rollHit, taken.ts) */, 74 /* REFLECT_SPELLS_SCHOOL: the same; a 0 % one rolls nothing (taken.ts; the mage's wards) */, AURA.MOD_POWER_REGEN_PERCENT /* of energy only (checkEffects) */,
   AURA.MOD_EXPERTISE /* held: character/held.ts folds it into the sheet (Seal of Vengeance 31801) */,
-  AURA.MOD_CONFUSE /* 5: on the inert dummy only (auras.ts applyAura); mods.ts isControlled reads it (Blind 2094, 17 Dec 2026) */,
+  AURA.MOD_CONFUSE /* 5: on the inert dummy and a player (auras.ts applyAura; confuseHeld, movement.ts confused move); mods.ts isControlled reads it (Blind 2094, Polymorph 12826, 17 Dec 2026) */,
   308 /* MOD_CRIT_CHANCE_FOR_CASTER on the victim: rolls.ts and melee.ts read it, by caster only (U l.3671–3674, l.9185–9189; Freezing Trap Effect 14309) */,
   16 /* MOD_STEALTH: held, read by stealth.ts (CheckCast's ONLY_STEALTHED, the hit's and the proc's removal), its apply stealthApplied (Stealth 1784, Vanish 26888) */,
   AURA.MELEE_SLOW /* 193: swing.ts attackSpeedOf and damage.ts castSpeedOf (Judgements of the Pure 54153) */,
@@ -1998,6 +1998,23 @@ export function cancelCast(world: World, caster: Unit, at: number): void {
 castHooks.cancel = cancelCast;
 
 /**
+ * Whether a cast is triggered by an aura (Spell's m_triggeredByAuraSpell, which GetDiminishingReturnsGroupForSpell reads, S l.3201): a cast
+ * without a triggering spell has none; a triggering record whose effect TRIGGER_SPELL 64 or TRIGGER_MISSILE 32 names the spell triggered it
+ * as a spell effect (no aura); one whose aura effect (PROC_TRIGGER_SPELL 42, PERIODIC_TRIGGER_SPELL 23, PERIODIC_TRIGGER_SPELL_WITH_VALUE 227,
+ * PROC_TRIGGER_SPELL_WITH_VALUE 231) names it, as an aura. Any other trigger (a script's) is an error when the group depends on it.
+ */
+function triggeredByAura(spell: SpellInfo, ctx: CastContext): boolean {
+  if (ctx.triggeredBy === undefined) return false;
+  const by = recordOf(ctx.triggeredBy);
+  if (by?.effects.some((e) => (e.effect === 64 || e.effect === 32) && e.trigger === spell.id)) return false;
+  if (by?.effects.some((e) => AURA_EFFECTS.has(e.effect) && [42, 23, 227, 231].includes(e.aura) && e.trigger === spell.id)) return true;
+  const r = recordOf(spell.id);
+  const mech = (r?.mechanic ? 1 << r.mechanic : 0) | (r?.effects ?? []).reduce((m, e) => (e.mechanic ? m | (1 << e.mechanic) : m), 0);
+  if (mech & ((1 << 12) | (1 << 7))) throw new Error(`spell ${spell.id} triggered by ${ctx.triggeredBy}: whether an aura triggered it (m_triggeredByAuraSpell, its diminishing group S l.3201) is not built`);
+  return false;
+}
+
+/**
  * HandleModFear (SAE) → Unit::SetControlled(apply, UNIT_STATE_FLEEING, caster, true) on a player (U l.13984–14100; charmed runners Task 8):
  * - apply, not yet fleeing (l.13988–13989): ClearUnitState(MELEE_ATTACKING) with SendMeleeAttackStop (the swing stops: swing.ts
  *   stopAttack), SetFeared (MoveFleeing from the caster, movement.ts startFleeing) and CastStop (cancelCast) (l.14013–14022); a stunned or
@@ -2019,6 +2036,34 @@ function fearHeld(world: World, unit: Unit, aura: Aura, applied: boolean, at: nu
   } else if (!unit.auras.some((a) => a !== aura && isFear(a)) && unit.move.kind === "flee") stopMoving(world, unit);
 }
 auraHooks.on(fearHeld);
+
+/**
+ * HandleModConfuse (SAE l.3635–3645) → Unit::SetControlled(apply, UNIT_STATE_CONFUSED) on a player (U l.14001–14009, l.14054–14058; 17 Dec 2026,
+ * Polymorph 12826 and Blind 2094 on a charmed player):
+ * - apply, not yet confused (l.13988–13989: another confuse aura's state holds): ClearUnitState(MELEE_ATTACKING) with SendMeleeAttackStop
+ *   (swing.ts stopAttack), SetConfused (MoveConfused: movement.ts startConfused) and CastStop (cancelCast); a stunned holder's confuse (the
+ *   state set, the move started at the stun's end, l.14072–14080) and a fleeing one's (the confused move over the fleeing one in the controlled
+ *   slot) are not built;
+ * - removal: nothing while another confuse aura is held (HasConfuseAura); else SetConfused(false): the confused move expires and StopMoving
+ *   (U l.14269–14277). SetTarget() (l.14266, l.14279–14280) is not modelled [I], as the stun's.
+ * An inert module creature (the dummy) has nothing to move or stop.
+ */
+function confuseHeld(world: World, unit: Unit, aura: Aura, applied: boolean, at: number): void {
+  const isConfuse = (a: Aura) => holdsType(a, AURA.MOD_CONFUSE);
+  if (!isConfuse(aura)) return;
+  if (unit.kind !== "player" && unit.kind !== "pet" && unitDef(world, unit)?.inert) return;
+  if (unit.kind !== "player") throw new Error(`${unit.name}: a confuse on a ${unit.kind} (SetControlled CONFUSED, a creature's confused move) is not built`);
+  const others = unit.auras.filter((a) => a !== aura);
+  if (applied) {
+    if (others.some(isConfuse)) return;
+    if (others.some((a) => holdsType(a, AURA.MOD_STUN))) throw new Error(`${unit.name}: a confuse on a stunned player (U l.14002, l.14072–14080) is not built`);
+    if (unit.move.kind === "flee") throw new Error(`${unit.name}: a confuse on a fleeing player (MoveConfused over FleeingMovementGenerator) is not built`);
+    stopAttack(unit);
+    startConfused(world, unit);
+    cancelCast(world, unit, at);
+  } else if (!others.some(isConfuse) && unit.move.kind === "confused") stopMoving(world, unit);
+}
+auraHooks.on(confuseHeld);
 
 /** Whether an aura's record holds an aura effect of `type`. */
 const holdsType = (a: Aura, type: number): boolean => (recordOf(a.spell)?.effects ?? []).some((e) => AURA_EFFECTS.has(e.effect) && e.aura === type);
@@ -2132,15 +2177,16 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
   const immunePart = partial && !splitChannel && auraEffects.every((e) => inMask(t.mask, e) || isImmuneToEffect(world, target, spell, e));
   if (partial && !splitChannel && !immunePart)
     throw new Error(`spell ${spell.id}: an aura with some of its effects only (the target's effect mask ${t.mask}) is not built`);
-  // Diminishing returns (DoSpellHitOnUnit S l.3200–3221, l.3265–3297; spells/diminishing.ts): a player's control on a player takes its
-  // group's level and raises it; at the immune level no aura, and a spell of auras only is SPELL_MISS_IMMUNE (S l.3286–3297).
+  // Diminishing returns (DoSpellHitOnUnit S l.3200–3221, l.3265–3297; spells/diminishing.ts): a player's (or pet's, or a trap's hunter's)
+  // control takes its group's level and raises it where the group counts (every unit for the stuns and the cyclone, a player or a pet for
+  // the rest); at the immune level no aura, and a spell of auras only is SPELL_MISS_IMMUNE (S l.3286–3297).
   let diminish: { mod: number; limit: number } | undefined;
   let drGroup: string | undefined;
   if (auraEffects.some((e) => inMask(t.mask, e))) {
-    const dr = drGroupOf(auraCaster, auraHolder(caster, target, spell), spell, isPositiveSpell(spell));
+    const dr = drHitOf(world, auraCaster, auraHolder(caster, target, spell), spell, isPositiveSpell(spell), triggeredByAura(spell, ctx));
     if (dr) {
       diminish = diminishHit(auraHolder(caster, target, spell), dr, at);
-      drGroup = dr.group;
+      drGroup = dr.dr.group;
       if (diminish.mod === 0) {
         const holder = auraHolder(caster, target, spell);
         const old = holder.auras.find((a) => a.spell === spell.id && a.source === auraCaster.id);

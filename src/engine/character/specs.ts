@@ -273,6 +273,12 @@ export const INTERRUPT: Readonly<Record<string, { spell: number; range: number; 
  * 25 Nov 2026); Survival Instincts 61336 is feral (defensiveTable.ts, Fable's decision 6). The full premade enables (S3a2 Task 20).
  */
 export const KITS: Readonly<Record<string, readonly number[]>> = {
+  // The crowd control stage (17 Dec 2026: the controls raiders use on ICC's trash and adds; each spell is in the premade's known list, and
+  // Wowhead's class guides quoted at each kit name it among the spec's utility): Sap 51724 (rogue), Fear 6215 (warlock), Polymorph 12826
+  // (mage), Hex 51514 (every shaman), Hibernate 18658 (Restoration and Balance), Shackle Undead 10955 (both priests), each the last of its
+  // kit. Their creature types (TargetCreatureType, clientTargets.ts clientCreatureType) and the creature_immunities decide who takes them;
+  // a creature with an AI takes none but a stun or root on a Blood Beast (auras.ts; docs/GAPS.md "The crowd control stage"). Wyvern Sting is
+  // a Survival talent (not the Marksmanship premade's); Explosive Trap 49067 and Frost Trap 13809 stay out (below).
   // The Elemental Shaman (manual starter): Lightning Bolt 49238, Chain Lightning 49271, Flame Shock 49233, Lava Burst 60043, Earth Shock
   // 49231, Frost Shock 49236, Elemental Mastery 16166, Wind Shear 57994, Purge 8012, Water Shield 57960, Lightning
   // Shield 49281 (the guides' ICC kit: Lava Burst on Flame Shock, Lightning Bolt filler, Chain Lightning on packs). Thunderstorm 59159 is
@@ -305,13 +311,13 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // The full bar (17 Dec 2026; the list: Wowhead's Combat Rogue abilities guide,
   // https://www.wowhead.com/wotlk/guide/classes/rogue/combat/dps-rotation-cooldowns-abilities-pve, and mod-playerbots' rogue actions,
   // .pb-build/modules/mod-playerbots/src/Ai/Class/Rogue): + Gouge 1776 (the target must face the rogue, castable.ts), Blind 2094 (a confuse,
-  // the inert dummy only: auras.ts), Vanish 26889 (spells/stealth.ts sanctuary, scripts/rogue.ts), Stealth 1784 (spells/stealth.ts:
+  // the inert dummy and a player: auras.ts), Vanish 26889 (spells/stealth.ts sanctuary, scripts/rogue.ts), Stealth 1784 (spells/stealth.ts:
   // the held form 30 and its break rules), Cheap Shot 1833, Ambush 48691, Garrote 48676 (from stealth; Ambush and Garrote from behind),
-  // Backstab 48657 (the premade's daggers, from behind), Shiv 5938, Fan of Knives 51723. Not built or left out (docs/GAPS.md): the poisons
-  // (weapon enchants), Dismantle 51722 (the disarm auras 67, 254, 278 on a
-  // creature), Sap 51724 (TargetCreatureType 71: the engine's units have no creature type, clientTargets.ts; and every trained target
-  // is in combat), Deadly Throw (a thrown weapon; the premade carries a crossbow), Envenom, Distract.
-  "rogue:melee": [48638, 48668, 6774, 48672, 8647, 1766, 13750, 13877, 48659, 26669, 31224, 11305, 8643, 1776, 2094, 26889, 1784, 1833, 48691, 48676, 48657, 5938, 51723, 51690, 57934],
+  // Backstab 48657 (the premade's daggers, from behind), Shiv 5938, Fan of Knives 51723; Sap 51724 since the crowd control stage
+  // (TargetCreatureType 71: the dummy is mechanical, the cultists are immune to MECHANIC_SAPPED, and every trained target is in combat once
+  // the fight is on, SPELL_ATTR1_ONLY_PEACEFUL_TARGETS: it lands only before a pull on a humanoid). Not built or left out (docs/GAPS.md): the
+  // poisons (weapon enchants), Dismantle 51722 (the disarm auras 67, 254, 278 on a creature), Deadly Throw (a thrown weapon; the premade carries a crossbow), Envenom, Distract.
+  "rogue:melee": [48638, 48668, 6774, 48672, 8647, 1766, 13750, 13877, 48659, 26669, 31224, 11305, 8643, 1776, 2094, 26889, 1784, 1833, 48691, 48676, 48657, 5938, 51723, 51690, 57934, 51724],
   // The Protection Warrior, a manual starter (11 Dec 2026, in Defensive Stance, SPECS self 71): Shield Slam 47488, Revenge 57823, Devastate
   // 47498, Thunder Clap 47502, Shockwave 46968, Concussion Blow 12809, Heroic Strike 47450, Cleave 47520, Shield Block 2565, Taunt 355,
   // Shield Wall 871, Last Stand 12975, Demoralizing Shout 47437, Shield Bash 72, Spell Reflection 23920, Bloodrage 2687, and his provisions'
@@ -338,14 +344,14 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // + Restoration: Heroism 32182, Purge 8012, and the damage spells Lightning Bolt 49238, Chain Lightning 49271, Flame Shock 49233, Earth Shock
   // 49231, Frost Shock 49236 (clicked). Earthliving Weapon 51994 is SPECS' imbue; Reincarnation 21169 the death dialog's (spells/selfRes.ts).
   "shaman:healer": [61301, 55459, 49273, 49276, 49284, 16188, 55198, 51886, 57960, 57994, 32182, 8012, 49238, 49271, 49233, 49231, 49236, 2645,
-    58753, 58656, 58757, 3738, 58774, 16190],
+    58753, 58656, 58757, 3738, 58774, 16190, 51514],
   // + Elemental: Heroism 32182, Healing Wave 49273, Lesser Healing Wave 49276, Chain Heal 55459, Cure Toxins 526 (no Cleanse Spirit talent).
   // Flametongue Weapon 58790 is SPECS' imbue.
   "shaman:ranged": [49238, 49271, 49233, 60043, 49231, 49236, 16166, 57994, 8012, 57960, 49281, 32182, 49273, 49276, 55459, 526, 59159, 2645,
-    58753, 57722, 58774, 3738, 58704],
+    58753, 57722, 58774, 3738, 58704, 51514],
   // The Affliction Warlock's full kit (17 Dec 2026, the lists above), after the starter: Drain Life 47857, Immolate 47811, Incinerate 47838,
   // Searing Pain 47815, Soul Fire 47825, Rain of Fire 47820, Hellfire 47823; the Felhunter's Devour Magic 48011 is a pet button (actionBar.ts).
-  "warlock:ranged": [47809, 47813, 47864, 47843, 57946, 59164, 47855, 47836, 47865, 11719, 50511, 47891, 29858, 47893, 47878, 47875, 47884, 47883, 48018, 48020, 47857, 47811, 47838, 47815, 47825, 47820, 47823, 47867, 61290],
+  "warlock:ranged": [47809, 47813, 47864, 47843, 57946, 59164, 47855, 47836, 47865, 11719, 50511, 47891, 29858, 47893, 47878, 47875, 47884, 47883, 48018, 48020, 47857, 47811, 47838, 47815, 47825, 47820, 47823, 47867, 61290, 6215],
   // The Fire Mage's full bar (17 Dec 2026; Wowhead's "Fire Mage DPS Rotation, Cooldowns, and Abilities",
   // https://www.wowhead.com/wotlk/guide/classes/mage/fire/dps-rotation-cooldowns-abilities-pve, with mod-playerbots' FireMageStrategy and
   // GenericMageStrategy as the second source, .pb-build/modules/mod-playerbots/src/Ai/Class/Mage): beside Fireball 42833, Pyroblast 42891,
@@ -354,10 +360,10 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Cone of Cold 42931, Arcane Explosion 42921, Fire Ward 43010 and Frost Ward 43012 (spell_mage_fire_frost_ward), Ice Lance
   // 42914, Frostbolt 42842, Arcane Missiles 42846 (spell_mage_arcane_missiles), Arcane Blast 42897. Out (docs/GAPS.md): Mirror Image 55342
   // (summoned guardians), Blink 1953 (LEAP), Slow Fall 130 (its reagent, a Light Feather 17056,
-  // is not carried: RAID_CARRY), Spellsteal 30449, Polymorph 12826 (MOD_CONFUSE), Invisibility 66, Mana Shield 43020 (MANA_SHIELD),
+  // is not carried: RAID_CARRY), Spellsteal 30449, Invisibility 66, Mana Shield 43020 (MANA_SHIELD),
   // Focus Magic 54646 (a playbook provision), the Mana Gem and its conjuring, Arcane Intellect (a fixed-share provision), and Dragon's Breath,
   // Blast Wave, Icy Veins and Presence of Mind (not the premade's talents).
-  "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051, 47610, 42926, 11129, 45438, 2139, 475, 42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897],
+  "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051, 47610, 42926, 11129, 45438, 2139, 475, 42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826],
   // The Blood tank's full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/death-knight/blood/tank-rotation-cooldowns-abilities-pve,
   // mod-playerbots' Dk strategies the second source): + Strangulate 47476, the premade's talent Lichborne 49039, and the other presences Blood
   // 48266 and Unholy 48265 (stance.ts). Not built (docs/GAPS.md): Death Grip 49576, Chains of Ice 45524, Anti-Magic Shell 48707, Mark of Blood
@@ -368,7 +374,7 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // mod-playerbots' Druid strategies the second source): + Rebirth 48477, Abolish Poison 2893, Cyclone 33786, Entangling Roots 53308, Faerie
   // Fire 770, Moonfire 48463, Wrath 48461 (out of Tree of Life: the client cancels the form, clientInput.ts autoUnshift) and Dire Bear Form 9634.
   // Not built (docs/GAPS.md): Rebirth 48477 (SPELL_EFFECT_RESURRECT_NEW 113 and the dead player's accept).
-  "druid:healer": [48378, 48441, 48443, 48451, 18562, 29166, 50464, 53251, 48447, 17116, 22812, 2782, 2893, 33786, 53308, 770, 48463, 48461, 9634],
+  "druid:healer": [48378, 48441, 48443, 48451, 18562, 29166, 50464, 53251, 48447, 17116, 22812, 2782, 2893, 33786, 53308, 770, 48463, 48461, 9634, 18658],
   // The Protection Paladin (S6a, docs/superpowers/plans/2026-12-05-prot-paladin-s6a.md), grown task by task: the judgements of Wisdom
   // 53408, Light 20271 and Justice 53407 (spell_pal_judgement, PAL l.954–1022; Task 4); Holy Shield 48952 (Task 5); Shield of
   // Righteousness 61411 and Hammer of the Righteous 53595 (Task 6); Consecration 48819, Avenger's Shield 48827, Exorcism 48801, Holy
@@ -421,7 +427,7 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // (Warcraft Tavern's Enhancement guide and mod-playerbots' Enhancement totems, PB Bot/Factory/AiFactory.cpp l.337–338), and Fire Nova
   // 61657 (cast from the fire totem, spell_sha_fire_nova). Not built (docs/GAPS.md): Feral Spirit 51533 (two summoned wolves).
   "shaman:melee": [17364, 60103, 49231, 49233, 49236, 49238, 49271, 30823, 57994, 49281, 32182, 8012, 49273, 49276, 55459, 526, 2645,
-    58643, 58734, 58757, 8512, 61657],
+    58643, 58734, 58757, 8512, 61657, 51514],
   // The Balance Druid (manual starter, 11 Dec 2026; the premade's talents): Wrath 48461, Starfire 48465, Moonfire 48463, Insect Swarm 48468,
   // Starfall 53201, Faerie Fire 770, Innervate 29166, Barkskin 22812. Not built (docs/GAPS.md): Typhoon 61384 (its trigger at TARGET_DEST_TRAJ,
   // SIC l.5279–5294), Hurricane 48467 (a persistent area with MOD_DECREASE_SPEED and MOD_MELEE_HASTE effects, area.ts checkAreaBuilt), Force of
@@ -429,7 +435,7 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // The full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/druid/balance/dps-rotation-cooldowns-abilities-pve):
   // + Abolish Poison 2893, Remove Curse 2782, Cyclone 33786, Entangling Roots 53308, the caster form's Rejuvenation 48441, Regrowth 48443 and
   // Tranquility 48447, and Dire Bear Form 9634. Rebirth 48477 is not built (docs/GAPS.md).
-  "druid:ranged": [48461, 48465, 48463, 48468, 53201, 770, 29166, 22812, 2893, 2782, 33786, 53308, 48441, 48443, 48447, 9634],
+  "druid:ranged": [48461, 48465, 48463, 48468, 53201, 770, 29166, 22812, 2893, 2782, 33786, 53308, 48441, 48443, 48447, 9634, 18658],
   // The Feral Druid in cat form (11 Dec 2026), a manual starter: Mangle (Cat), Shred, Rake, Rip, Ferocious Bite, Savage Roar, Tiger's Fury,
   // Berserk, Faerie Fire (Feral), Swipe (Cat), Claw, Maim. Out of the kit: Pounce and Ravage (stealth: Prowl is not built), Dash, Cower.
   // The full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/druid/feral/dps-rotation-cooldowns-abilities-pve):
@@ -447,19 +453,17 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Fade 586, Power Word: Shield 48066. The full bar (17 Dec 2026; the list is Wowhead's "Shadow Priest DPS Rotation, Cooldowns, and
   // Abilities", https://www.wowhead.com/wotlk/guide/classes/priest/shadow/dps-rotation-cooldowns-abilities-pve, with mod-playerbots'
   // ShadowPriestStrategy and PriestNonCombatStrategy as the second source, .pb-build/modules/mod-playerbots/src/Ai/Class/Priest): Psychic Scream
-  // 10890, Fear Ward 6346, Dispel Magic 988, Abolish Disease 552, Inner Fire 48168. Out (docs/GAPS.md): Shackle Undead 10955 (its
-  // TargetCreatureType 32, which the client's target test reads, clientTargets.ts rangeSpellOf: the engine's units have no creature type), what Shadowform
+  // 10890, Fear Ward 6346, Dispel Magic 988, Abolish Disease 552, Inner Fire 48168. Out (docs/GAPS.md): what Shadowform
   // refuses (SpellInfo::CheckShapeshift SI l.1468–1520: Hymn of Hope, Divine Hymn, Holy Nova, the heals and Smite; the runner holds Shadowform
   // from the build and cannot leave it), Shadowfiend 34433 (a summoned guardian), Mass Dispel 32375, the single-target raid buffs (fixed-share
   // provisions), and Silence and Psychic Horror (not the premade's talents).
-  "priest:ranged": [48160, 48300, 48125, 48127, 48156, 48158, 53023, 15286, 47585, 586, 48066, 10890, 6346, 988, 552, 48168],
+  "priest:ranged": [48160, 48300, 48125, 48127, 48156, 48158, 53023, 15286, 47585, 586, 48066, 10890, 6346, 988, 552, 48168, 10955],
   // The Discipline Priest's full bar (17 Dec 2026; Wowhead's "Discipline Priest Healer Rotation, Cooldowns, and Abilities",
   // https://www.wowhead.com/wotlk/guide/classes/priest/discipline/healer-rotation-cooldowns-abilities-pve, with mod-playerbots'
   // DiscPriestStrategy and GenericPriestStrategy as the second source): Fear Ward 6346, Psychic Scream 10890, Fade 586,
   // Holy Nova 48078, and the damage spells a Discipline priest weaves in: Smite 48123, Holy Fire 48135, Mind Blast 48127, Shadow Word: Pain
-  // 48125, Shadow Word: Death 48158, Devouring Plague 48300, Mind Sear 53023. Out (docs/GAPS.md): Shadowfiend 34433, Mass Dispel 32375, Shackle
-  // Undead 10955 (its TargetCreatureType, as the Shadow Priest's), the single-target raid buffs, Circle of Healing and Guardian Spirit (not the premade's talents).
-  "priest:healer": [48066, 48071, 48063, 48120, 48173, 48068, 48072, 53007, 48113, 33206, 10060, 14751, 64843, 64901, 988, 552, 48168, 6346, 10890, 586, 48078, 48123, 48135, 48127, 48125, 48158, 48300, 53023],
+  // 48125, Shadow Word: Death 48158, Devouring Plague 48300, Mind Sear 53023. Out (docs/GAPS.md): Shadowfiend 34433, Mass Dispel 32375, the single-target raid buffs, Circle of Healing and Guardian Spirit (not the premade's talents).
+  "priest:healer": [48066, 48071, 48063, 48120, 48173, 48068, 48072, 53007, 48113, 33206, 10060, 14751, 64843, 64901, 988, 552, 48168, 6346, 10890, 586, 48078, 48123, 48135, 48127, 48125, 48158, 48300, 53023, 10955],
   // The Frost Death Knight (S12a1, docs/superpowers/plans/2026-12-07-frost-dk-s12a1.md), grown task by task: Obliterate 51425 (Task 2);
   // Icy Touch 49909, Plague Strike 49921, Blood Strike 49930 and Frost Strike 55268 (Task 3: Glacier Rot's melee case is Frost Strike's;
   // Task 5 tests its strike); Howling Blast 51411 (Task 6);
