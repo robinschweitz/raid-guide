@@ -93,7 +93,17 @@ test("the ally targets leave the positivity of every spell checked before S3a as
     // The bots' crowd controls without a record (their positivity from the module casts' export: tests/engine-charm-control-outlasts.test.ts).
     12826, 51514, 6215, 2094,
     // Abolish Poison 2893 and its tick 3137 at a friend (21; the druids' full bars, 17 Dec 2026, procs.ts's notes).
-    2893, 3137]);
+    2893, 3137,
+    // The full kits and the totems (17 Dec 2026, procs.ts's notes; each checked by its own stage): the shaman's totem summons at the caster's
+    // corners (41–44), Mana Tide's 39610 (20) and 39609 (21), Healing Stream's 52042 (21), 58761 (20), Totem of Wrath's 30708 (AREA_AURA_ENEMY,
+    // negative); Hellfire 47823 (PERIODIC_DAMAGE at the caster, negative), Heroism 32182 (56), Cure Toxins 526, Earthliving 52000 (21), Devour
+    // Magic 48011 and its heal 19658 (25); Tricks of the Trade 57934, 57933 (57) and Horn of Winter 57623 (56); Dazed 15571 (AURA_IS_DEBUFF),
+    // Mend Pet 48990 (5) and the traps 14311, 49056 (47).
+    58643, 58753, 8512, 3738, 58656, 58774, 57722, 58704, 58734, 16190, 58757, 39610, 39609, 58761, 52042, 30708,
+    47823, 32182, 526, 52000, 48011, 19658, 57934, 57933, 57623, 15571, 48990, 14311, 49056,
+    // Checked with the hunter's and the rogue's full bars but left out of the kits, so without a record in the export: Explosive and Frost
+    // Trap's spells 49065, 63487, 67035, 13810, 13809, 49067, Sap 51724, Dismantle 51722, Master's Call 53271.
+    49065, 63487, 67035, 13810, 13809, 49067, 51724, 51722, 53271]);
   for (const id of POSITIVITY_CHECKED) {
     if (s3a.has(id)) continue;
     const r = recordOf(id)!;

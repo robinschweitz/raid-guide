@@ -192,7 +192,7 @@ export const MUTANTS: readonly Mutant[] = [
   { suite: "priest", name: "Grace counted on another healer's heals", file: HEAL, find: "(e) => e.source === caster.id && isAffected(spell, e.family, e.classMask)", replace: "(e) => isAffected(spell, e.family, e.classMask)", fails: [],
     expectedSurvivor: "no other healer heals in the captures: every bot but the warrior is passive", killedBy: "tests/engine-pri-heals.test.ts" },
   // Task 18's finding: Prayer of Healing 48072 (targets 21/37) is positive, so its SpellLevel threat is forwarded (S l.5830–5832).
-  { suite: "priest", name: "Prayer of Healing negative (target 37 not an ally target)", file: PROCS, find: "new Set([1, 5, 18, 20, 21, 22, 27, 29, 30, 31, 34, 37, 56, 57, 63, 76, 87])", replace: "new Set([1, 5, 18, 20, 21, 22, 27, 29, 30, 31, 34, 56, 57, 63, 76, 87])", fails: [R_EXACT] },
+  { suite: "priest", name: "Prayer of Healing negative (target 37 not an ally target)", file: PROCS, find: "new Set([1, 5, 18, 20, 21, 22, 27, 29, 30, 31, 34, 37, 41, 42, 43, 44, 47, 56, 57, 63, 76, 87])", replace: "new Set([1, 5, 18, 20, 21, 22, 27, 29, 30, 31, 34, 41, 42, 43, 44, 47, 56, 57, 63, 76, 87])", fails: [R_EXACT] },
   // The Frost DK (S12b Task 11): one mutant per captured rule group, each killed by its exact comparison.
   { suite: "frostdk", name: "the off hand's fixed bonus not doubled", file: MELEE,
     find: "if (hand === 1 && spell.family === 15) fixed *= 2;", replace: "if (hand === 1 && spell.family === 15) fixed *= 1;", fails: [F_EXACT] },

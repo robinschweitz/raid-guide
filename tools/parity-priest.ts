@@ -47,8 +47,12 @@ export const SPELL = {
   penance: 53007, mending: 48113, painSuppression: 33206, powerInfusion: 10060, innerFocus: 14751, divineHymn: 64843, hymnOfHope: 64901,
   dispelMagic: 988, abolishDisease: 552, innerFire: 48168,
 } as const;
-/** The kit as a set, for the setup's kit check (parity-spells.ts kitCheckFor). */
-export const PRI_KIT: ReadonlySet<number> = new Set(KITS["priest:healer"] ?? []);
+/**
+ * The parity's kit as a set, for the setup's kit check (parity-spells.ts kitCheckFor): the starter, KITS["priest:healer"]'s first entries.
+ * The full bar's spells after them (17 Dec 2026) have no parity run.
+ */
+export const PRI_KIT: ReadonlySet<number> = new Set(Object.values(SPELL));
+if ((KITS["priest:healer"] ?? []).slice(0, PRI_KIT.size).some((id) => !PRI_KIT.has(id))) throw new Error("parity-priest.ts: the parity kit is not KITS[\"priest:healer\"]'s starter");
 
 /** The auras the program, the segments and the view read (spell_priest.cpp = PRI; characters.json names). */
 export const AURA = {

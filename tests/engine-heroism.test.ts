@@ -49,8 +49,14 @@ test("at the pull: every raid member within 100 yd gets Heroism from Stellena fo
 test("Valdris's swing and Almaamanar's cast speed by +30 % (rule 3 in 1122: the highest only)", () => {
   const { world, systems } = build(withShaman());
   const valdris = world.units.find((u) => u.name === "Valdris")!, almaamanar = world.units.find((u) => u.name === "Almaamanar")!;
-  const before = { swing: valdris.sheet!.mainHand!.swing, haste: almaamanar.sheet!.spellHaste };
-  afterPull(world, systems, 6000);
+  // Measured on the step before Heroism lands: since the totems (17 Dec 2026) the Elemental Shaman's Wrath of Air Totem (+20 % spell
+  // haste) stands from the pull on, a buff of its own beside Heroism's.
+  let before = { swing: valdris.sheet!.mainHand!.swing, haste: almaamanar.sheet!.spellHaste };
+  while (!holds(almaamanar) && world.time < 60000) {
+    before = { swing: valdris.sheet!.mainHand!.swing, haste: almaamanar.sheet!.spellHaste };
+    run(world, 50, systems);
+  }
+  // Compared on the step it lands: later steps add the totems' and the druids' auras of their own.
   assert.ok(holds(valdris) && holds(almaamanar));
   assert.ok(Math.abs(before.swing / valdris.sheet!.mainHand!.swing - 1.3) < 1e-3, `${before.swing} → ${valdris.sheet!.mainHand!.swing}`);
   assert.ok(Math.abs((1 + almaamanar.sheet!.spellHaste / 100) / (1 + before.haste / 100) - 1.3) < 1e-6);

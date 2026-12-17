@@ -128,12 +128,18 @@ test("Blood Nova picks among the players at least 12 yd from him, or the 4 farth
   const frameAt = (t: number) => r.frames.reduce((best, f) => (Math.abs(f.t - t) < Math.abs(best.t - t) ? f : best));
   const casts = eventsOf(r.events, "cast").filter((e) => e.spell === S.bloodNovaCast);
   assert.ok(casts.length >= 3);
-  for (const c of casts) {
-    const f = frameAt(c.t), him = f.units.find((u) => u.kind === "boss")!;
+  // The frames come every 250 ms and the players move between them (Seed 2 at 118 s: the hunter walking in for the Frost Trap is the 4th
+  // farthest at the cast's ms, 0.03 yd past two others, and 5th in the frame 100 ms on): the target fits the frame before or the one after.
+  const allowedIn = (f: (typeof r.frames)[number]) => {
+    const him = f.units.find((u) => u.kind === "boss")!;
     const living = f.units.filter((u) => u.kind === "player" && u.alive).sort((a, b) => dist(b, him) - dist(a, him));
     const far = living.filter((u) => dist(u, him) >= 11.5).length;
-    const allowed = new Set(living.slice(0, Math.max(far, Math.min(living.length, 4))).map((u) => u.id));
-    assert.ok(allowed.has(c.target!), `Blood Nova at ${f.units.find((u) => u.id === c.target)?.name}, ${far} stood 12 yd away`);
+    return { far, ids: new Set(living.slice(0, Math.max(far, Math.min(living.length, 4))).map((u) => u.id)) };
+  };
+  for (const c of casts) {
+    const before = [...r.frames].reverse().find((f) => f.t <= c.t) ?? frameAt(c.t), after = r.frames.find((f) => f.t >= c.t) ?? frameAt(c.t);
+    const a = allowedIn(before), b = allowedIn(after);
+    assert.ok(a.ids.has(c.target!) || b.ids.has(c.target!), `Blood Nova at ${before.units.find((u) => u.id === c.target)?.name}, ${a.far} stood 12 yd away`);
   }
 });
 

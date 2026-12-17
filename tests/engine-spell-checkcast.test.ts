@@ -20,6 +20,11 @@ const casts = (w: ReturnType<typeof lab>, spell: number) => eventsOf(w.world.eve
 /** A made-up copy of a spell, negative (school damage or a periodic trigger at an enemy, SI l.3091–3105, l.3282). */
 function define(t: TestContext, id: number, record: SpellRecord): void {
   t.after(defineSpellForTest(id, record));
+  checked(t, id);
+}
+/** Marks a spell checked for one test; one the source already lists (43044 since the full kits, 17 Dec 2026) stays listed after it. */
+function checked(t: TestContext, id: number): void {
+  if (POSITIVITY_CHECKED.has(id)) return;
   POSITIVITY_CHECKED.add(id);
   t.after(() => { POSITIVITY_CHECKED.delete(id); });
 }
@@ -32,8 +37,7 @@ function bolt(t: TestContext, id: number, over: { attributes?: number; ex2?: num
 }
 
 test("a dead caster: fails with a triggering aura, unless ALLOW_CAST_WHILE_DEAD; goes without one (S l.5876–5878)", (t) => {
-  POSITIVITY_CHECKED.add(BOLT);
-  t.after(() => { POSITIVITY_CHECKED.delete(BOLT); });
+  checked(t, BOLT);
   bolt(t, 990_305, { attributes: recordOf(BOLT)!.attributes | 0x00800000 });
   const go = (spell: number, triggered: boolean): number => {
     const w = lab(() => null);
@@ -47,8 +51,7 @@ test("a dead caster: fails with a triggering aura, unless ALLOW_CAST_WHILE_DEAD;
 });
 
 test("the explicit target: dead fails unless ALLOW_DEAD_TARGET (SI l.1806); not attackable fails for an enemy spell (SI l.1884–1888); a self spell drops it (S l.773–783)", (t) => {
-  POSITIVITY_CHECKED.add(BOLT);
-  t.after(() => { POSITIVITY_CHECKED.delete(BOLT); });
+  checked(t, BOLT);
   bolt(t, 990_306, { ex2: 0x00000001 });
   const dead = (spell: number): number => {
     const w = lab(() => null);
@@ -69,8 +72,7 @@ test("the explicit target: dead fails unless ALLOW_DEAD_TARGET (SI l.1806); not 
 });
 
 test("the range, strict, at a unit other than the caster; RangeEntry 1 exempt (S l.6252, l.7360–7361)", (t) => {
-  POSITIVITY_CHECKED.add(BOLT);
-  t.after(() => { POSITIVITY_CHECKED.delete(BOLT); });
+  checked(t, BOLT);
   bolt(t, 990_307, { rangeIndex: 1 });
   const at = (spell: number, distance: number): number => {
     const w = lab(() => null, { distance });

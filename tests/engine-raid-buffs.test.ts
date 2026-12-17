@@ -58,8 +58,13 @@ test("an area aura ends with its owner's death in the same step; an infinite or 
   assert.equal(teresa.received!.find((r) => r.spell === 48470)!.from, gotw.from);
 });
 
+// Since the full kits (17 Dec 2026) the default raid's Horn of Winter has one source, the runner Frost DK (Valdris's fixed share yields to him;
+// his death runs the buff out with nothing renewing it: tests/engine-dk-horn-of-winter.test.ts), and its other buffs with two providers have
+// no end. The takeover is checked in a raid of two Blood DK tanks, two fixed shares of Horn of Winter.
 test("a finite cast buff runs out with its own duration from its provider's death; another living provider takes it over [Fable]", () => {
-  const { world, systems } = built();
+  const book = golden();
+  book.raid = (book.raid ?? DEFAULT_RAID).map((m) => (m.name === "Kalexand" ? { ...m, role: "tank" as const } : m));
+  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book, start: "pull", difficulty: "10n", seed: 1 });
   run(world, 1000, systems);
   const valdris = named(world, "Valdris"), kalexand = named(world, "Kalexand"), teresa = named(world, "Teresa");
   const holder = teresa.received!.find((r) => r.spell === 57623)!.from!;
