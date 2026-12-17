@@ -82,3 +82,23 @@ test("no enemy within 10 yd: FinishCast(SPELL_FAILED_OUT_OF_RANGE), no cooldown,
   assert.equal(state.cooldowns[KILLING_SPREE] ?? 0, 0, "no cooldown");
   assert.ok((state.gcd[133] ?? 0) > world.time, "the GCD");
 });
+
+test("a listed enemy out of the teleport's range at a tick: the casts fail and the aura runs its 2 s (no aura effect named, ROG l.339, l.345)", () => {
+  // Found on Deathwhisper 10N (rising-gods, seed 5, 17 Dec 2026): she was listed at the cast and stood 18.6 yd off at a later tick (the
+  // rogue teleported behind a cultist meanwhile). CastSpell(target, id, true) passes no triggering aura effect (Unit.h l.1692), so the
+  // failed cast leaves the aura as it is (S l.3656–3666 needs m_triggeredByAuraSpell).
+  const { world, systems, me, dummy, press } = lab();
+  me.power = 100;
+  const from = world.events.length;
+  press(KILLING_SPREE);
+  run(world, 20, systems);
+  const aura = me.auras.find((a) => a.spell === KILLING_SPREE)!;
+  const until = aura.until;
+  dummy.pos = { x: dummy.pos.x + 40, y: dummy.pos.y };
+  run(world, 1000, systems);
+  assert.equal(me.auras.find((a) => a.spell === KILLING_SPREE)?.until, until, "the aura keeps its end");
+  const strikes = world.events.slice(from).filter((e) => (e.e === "damage" || e.e === "miss") && "source" in e && e.source === me.id && "spell" in e && e.spell === STRIKE);
+  assert.equal(strikes.length, 1, "only the strike at the apply");
+  run(world, 1100, systems);
+  assert.equal(held(me, KILLING_SPREE), undefined, "gone after 2 s");
+});
