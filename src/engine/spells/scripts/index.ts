@@ -20,3 +20,4 @@ import "./hunter.ts";
 import "./hunterPet.ts";
 import "./gargoyle.ts";
 import "./ghoulPet.ts";
+import "./deathknightUnholy.ts";

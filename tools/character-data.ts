@@ -1338,6 +1338,8 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[33778], (s) => { if (s.cast) { s.cast.dmgClass = 1; s.cast.spellLevel = 0; } s.familyFlags = [0, 0x10, 0]; }],
   // SIC l.1270–1274: Item T10 Restoration 4P Bonus's Rejuvenation: SPELL_ATTR3_IGNORE_CASTER_MODIFIERS 0x20000000 (SD l.510).
   [[70691], (s) => setAttrEx(s, 3, 0x20000000)],
+  // SIC l.813–818: Wandering Plague's damage 50526: SPELL_ATTR3_IGNORE_CASTER_MODIFIERS 0x20000000 and SPELL_ATTR3_SUPPRESS_TARGET_PROCS (SD l.510, 498).
+  [[50526], (s) => setAttrEx(s, 3, 0x20000000 | ATTR3_SUPPRESS_TARGET_PROCS)],
   // The boss modules' damage spells (moduleSpells), SIC l.2772–2876. Saber Lash (Bone Slice): effect 0 radius EFFECT_RADIUS_5_YARDS 8
   // (SpellMgr.h l.409). Impaled: effect 0 (the stun) removed. Coldflame's damage: radius EFFECT_RADIUS_3_YARDS 15 (SpellMgr.h l.416),
   // SPELL_ATTR4_NO_CAST_LOG 0x1 (SD l.518) cleared. Bone Storm's tick and Boiling Blood: radius EFFECT_RADIUS_100_YARDS 12

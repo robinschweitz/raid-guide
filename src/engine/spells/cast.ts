@@ -772,8 +772,13 @@ const ENTRY_TARGETS: ReadonlySet<number> = new Set([7, 8, 38, 40, 46, 60]);
  */
 const EXPLICIT_TARGETS: ReadonlySet<number> = new Set([6, 21, 25, 45, 57]);
 
-/** Every effect TARGET_DEST_TARGET_ENEMY 53 with TARGET_UNIT_DEST_AREA_ENEMY 16: an area at the explicit target (Living Bomb's explosion). */
-export const isTargetArea = (spell: SpellInfo): boolean => spell.effects.length > 0 && spell.effects.every((e) => e.target === 53 && e.targetB === 16);
+/**
+ * Every effect TARGET_DEST_TARGET_ENEMY 53 with TARGET_UNIT_DEST_AREA_ENEMY 16: an area at the explicit target (Living Bomb's explosion). Or every
+ * effect TARGET_DEST_TARGET_ANY 63 with 16 (Wandering Plague's 50526, 18 Dec 2026): the same destination, the explicit target's position
+ * (SelectImplicitTargetDestTargets S l.1781–1790 takes 53 and 63 alike); 63's check is TARGET_CHECK_DEFAULT (SI l.276), its explicit mask
+ * TARGET_FLAG_UNIT (TARGET_REFERENCE_FLAGS), against 53's ENEMY (SI l.266): the area's own check, TargetB 16's, is ENEMY for both.
+ */
+export const isTargetArea = (spell: SpellInfo): boolean => spell.effects.length > 0 && spell.effects.every((e) => (e.target === 53 || e.target === 63) && e.targetB === 16);
 /**
  * Every effect TARGET_DEST_CASTER 18 with TARGET_UNIT_DEST_AREA_ENEMY 16: an area at the caster (Blood Boil 49941, Spell.dbc
  * fields 86 and 89, read 23 Nov 2026). Or every effect TARGET_SRC_CASTER 22 with TARGET_UNIT_SRC_AREA_ENEMY 15, whose radius takes the

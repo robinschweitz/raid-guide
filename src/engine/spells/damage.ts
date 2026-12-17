@@ -388,9 +388,9 @@ function apCoeffMod(caster: Unit, spell: SpellInfo, victim: Unit): { mod: number
 
 /**
  * The runners' spells with SPELL_ATTR0_CU_NO_POSITIVE_TAKEN_BONUS 0x00200000 (SpellInfo.h l.198) in spell_custom_attr (read 11 Dec 2026; the
- * table is not exported): Improved Devouring Plague's 63675.
+ * table is not exported): Improved Devouring Plague's 63675; Wandering Plague's damage 50526 (attributes 2097152, read 18 Dec 2026).
  */
-const NO_POSITIVE_TAKEN_BONUS: ReadonlySet<number> = new Set([63675]);
+const NO_POSITIVE_TAKEN_BONUS: ReadonlySet<number> = new Set([63675, 50526]);
 
 /** SpellInfo::GetAllEffectsMechanicMask (SI l.1926–1935): the spell's Mechanic and each effect's (an effect that is one), as a set. */
 export function allEffectsMechanics(spell: SpellRecord): Set<number> {

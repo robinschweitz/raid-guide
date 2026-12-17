@@ -175,6 +175,11 @@ export const SCRIPT_CASTS = {
   // Blood-Caked Blade's strike 50463, its effect 0's trigger, at the action target (DK l.619–620; S12a2 Task 4); the Shadowmourne branch's
   // Soul Fragment 71905 and Chaos Bane 71904 at the actor (l.623–636; scripts/items.ts shadowmourneSoulFragment, 18 Dec 2026).
   spell_dk_blood_caked_blade: [50463, 71905, 71904],
+  // Unholy Blight's DoT 50536 at Death Coil's target, by CastDelayedSpellWithPeriodicAmount (DK l.2546–2565; scripts/deathknightUnholy.ts).
+  spell_dk_unholy_blight: [50536],
+  // Wandering Plague's damage 50526 at the disease tick's target (DK l.548–560); its own SpellScript filters the area only (l.129–178).
+  spell_dk_wandering_plague_aura: [50526],
+  spell_dk_wandering_plague: [],
   // Unholy Strength's crit re-roll casts nothing (DK l.569–587; S12a2 Task 6).
   spell_dk_rune_of_the_fallen_crusader: [],
   // The T10 4P bonus casts nothing itself: its default trigger casts Advantage 70657 (DK l.1009–1041; S12a2 Task 7).
