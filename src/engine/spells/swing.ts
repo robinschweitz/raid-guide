@@ -16,7 +16,7 @@ import { checkHeldMeleeStats, checkHeldRangedStats, creatureOf, hasInArc, swing,
 import { distSq, launch } from "./cast.ts";
 import { checkNextMelee, NO_POWER } from "./castable.ts";
 import { groupRule, groupsOf, handlerApplied, isMember, STACK_RULE, type GroupedEffect } from "./stacking.ts";
-import { ownerAttacked } from "../petAI.ts";
+import { canMeleeAttack, ownerAttacked } from "../petAI.ts";
 import { controlledOf } from "../pet.ts";
 import { AURA_INTERRUPT, removeAurasWithInterruptFlags } from "./auras.ts";
 import { playerBoundingRadius } from "./scale.ts";
@@ -319,10 +319,13 @@ export function runSwing(world: World, unit: Unit, state: CasterState, hand: Han
  * A pet's white swing: UnitAI::DoMeleeAttackIfReady (UnitAI.cpp l.41–70), called from PetAI::UpdateAI (PAI l.97): within melee range, an
  * attack timer that is ready swings (AttackerStateUpdate) and is reset; no facing test (a creature turns to its victim). Out of range the
  * timer stays ready and the pet swings at an update in range: the next step here ([I]: the server's AI update, every world tick).
+ * PetAI::_doMeleeAttack (PAI l.92–98) asks _canMeleeAttack first (petAI.ts canMeleeAttack: a caster pet without the mana for its bolt does
+ * not swing), and DoMeleeAttackIfReady returns while a cast prevents actions (IsActionPreventedByCasting, UnitAI.cpp l.43–44, U l.4142–4160:
+ * a cast in progress; the Water Elemental's 2.5 s Waterbolt): the timer stays ready alike.
  */
 function runPetSwing(world: World, unit: Unit, state: CasterState, victim: Unit, at: number): void {
   const m = state.melee;
-  if (!withinMeleeRange(unit, victim)) { m.main = at + world.step; return; }
+  if (state.casting || !canMeleeAttack(unit).can || !withinMeleeRange(unit, victim)) { m.main = at + world.step; return; }
   attackerStateUpdate(world, unit, state, victim, 0, at);
   m.main = at + swingOf(unit, 0);
 }

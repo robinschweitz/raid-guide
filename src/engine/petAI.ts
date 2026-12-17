@@ -29,6 +29,8 @@ import { angleTo } from "./geometry.ts";
 import { range, unitRng } from "./rng.ts";
 import type { Decider } from "./spells/runner.ts";
 import { guardianScriptOf } from "./guardianScripts.ts";
+import { powerCostOf } from "./spells/damage.ts";
+import { CONTACT_DISTANCE } from "./combat.ts";
 
 /** PetAI::StartChase's ChaseAngle (PAI l.663–674): behind a creature, π ± π/4, for a pet whose combat range is 0 (a melee pet). */
 const BEHIND = { rel: Math.PI, tol: Math.PI / 4 } as const;
@@ -55,16 +57,45 @@ function canAttack(world: World, _pet: Unit, target: Unit): boolean {
   return canCreatureAttack(world, target);
 }
 
+const f = Math.fround;
+/** ENTRY_IMP 416, ENTRY_WATER_ELEMENTAL 510, ENTRY_WATER_ELEMENTAL_PERM 37994 (PetAI.h l.29–31): the caster pets of _canMeleeAttack. */
+const CASTER_PET_ENTRIES: ReadonlySet<number> = new Set([416, 510, 37994]);
+/** IMP_FIREBOLT_RANK_1–9 and WATER_ELEMENTAL_WATERBOLT_1–2 (PetAI.h l.33–43): the bolts _canMeleeAttack looks for among the autocasts. */
+const CASTER_PET_BOLTS: ReadonlySet<number> = new Set([3110, 7799, 7800, 7801, 7802, 11762, 11763, 27267, 47964, 31707, 72898]);
+
+/**
+ * PetAI::_canMeleeAttack (PAI l.100–141), with its combatRange: 0 and true for every entry but the caster pets (CASTER_PET_ENTRIES); for those,
+ * the first bolt among its autocast spells (GetPetAutoSpellOnPos, autocastSpells) whose cost its mana covers (CalcPowerCost: damage.ts
+ * powerCostOf) gives true and that bolt's SpellInfo::GetMaxRange() (the hostile maximum, the cast's `range`); none gives false. A pet's entry:
+ * its kind's (PetData.entry; a guardian's kind is its entry's, guardians.ts).
+ */
+export function canMeleeAttack(pet: Unit): { can: boolean; combatRange: number } {
+  const entry = petKindOf(pet).entry;
+  if (entry === undefined || !CASTER_PET_ENTRIES.has(entry)) return { can: true, combatRange: 0 };
+  for (const id of autocastSpells(pet)) {
+    if (!CASTER_PET_BOLTS.has(id)) continue;
+    const spell = spellInfo(id);
+    if ((pet.power ?? 0) >= powerCostOf(pet, spell)) return { can: true, combatRange: spell.cast.range };
+  }
+  return { can: false, combatRange: 0 };
+}
+
 /**
  * PetAI::DoAttack (PAI l.627–661) with chase: Unit::Attack(target, true) (the melee timer, swing.ts startAttack), the charm info's flags
- * cleared, StartChase (l.663–674: ChaseRange(0, combatRange 0) and the angle behind a creature, none behind a player or a pet).
+ * cleared, StartChase (l.663–674): nothing when _canMeleeAttack is false; else MoveChase(target, ChaseRange(0, combatRange)) with the angle
+ * behind a creature only for a combatRange of 0 (none behind a player or a pet). ChaseRange(0, max) has MaxRange max and MaxTolerance
+ * max − CONTACT_DISTANCE (MotionMaster.cpp l.47); movement.ts chase's range is ChaseRange(float) (l.46: MaxRange range + CONTACT_DISTANCE,
+ * MaxTolerance range), so max − CONTACT_DISTANCE gives both; MinRange 0 asks nothing of the minimum tolerance.
  */
 function doAttack(pet: Unit, target: Unit, at: number): void {
   pet.target = target.id;
   startAttack(pet, target.id, at);
   pet.ai.petReturning = false;
   pet.ai.petFollowing = false;
-  chase(pet, target, target.kind === "player" || target.kind === "pet" ? undefined : BEHIND);
+  const { can, combatRange } = canMeleeAttack(pet);
+  if (!can) return;
+  if (combatRange !== 0) chase(pet, target, undefined, f(combatRange - CONTACT_DISTANCE));
+  else chase(pet, target, target.kind === "player" || target.kind === "pet" ? undefined : BEHIND);
 }
 
 /** PetAI::AttackStart (PAI l.438–449): CanAttack, then DoAttack with chase (no COMMAND_STAY). */

@@ -279,6 +279,21 @@ function runProcScripts(world: World, c: Candidate, ev: ProcEvent, kind: "check"
   return kind === "check" ? pass : prevented > 0;
 }
 
+/**
+ * The scripts' boolean hooks of one kind (DoCheckEffectProc, DoPrepareProc; 17 Dec 2026): every script of the aura asked, the results
+ * and-ed (SA l.2774–2789, l.2791–2808); true without a hook. A hook that draws a random number is not built: these are read-only checks.
+ */
+function runScriptChecks(world: World, c: Candidate, ev: ProcEvent, pick: (s: AuraScript) => ((call: ProcCall) => boolean) | undefined): boolean {
+  let pass = true, call: ProcCall | null = null;
+  for (const name of scriptNamesOf(c.spell)) {
+    const h = pick(requireScript("aura", c.spell, name, "aura") as AuraScript);
+    if (!h) continue;
+    call ??= callOf(world, c, ev);
+    if (!inScript(name, () => h(call!))) pass = false;
+  }
+  return pass;
+}
+
 const cooldownStore = (c: Candidate): Record<number, number> => ((c.holder.ai.procCooldown ??= {}) as Record<number, number>);
 const cooldownOf = (c: Candidate): number => (c.held ? c.held.procCooldown ?? -Infinity : cooldownStore(c)[c.spell] ?? -Infinity);
 /**
@@ -357,9 +372,13 @@ const stealthKept = (world: World, c: Candidate, ev: ProcEvent): boolean => {
 };
 
 
-/** AuraEffect::CheckEffectProc's aura-type part (SAE l.1220–1302); a script's DoCheckEffectProc (l.1216) is not built: no S1 script has one. */
-function checkEffectProc(c: Candidate, e: EffectData, ev: ProcEvent): boolean {
+/**
+ * AuraEffect::CheckEffectProc (SAE l.1214–1302): the scripts' DoCheckEffectProc of the effect first (l.1216–1218, every script asked,
+ * the results and-ed: SA l.2774–2789; 17 Dec 2026, the Frost Mage's Deep Freeze Immunity State), then the aura-type part.
+ */
+function checkEffectProc(world: World, c: Candidate, e: EffectData, ev: ProcEvent): boolean {
   checkNotBuilt(c.spell, e);
+  if (!runScriptChecks(world, c, ev, (s) => s.checkEffectProc?.[e.i])) return false;
   switch (e.aura) {
     case AURA.MOD_CASTING_SPEED_NOT_STACK: return (ev.cast?.castTime ?? 0) > 0;
     // As the code reads (SAE l.1260–1266): it needs both a flat and a percentage cost.
@@ -519,7 +538,7 @@ function procEffectMask(world: World, c: Candidate, ev: ProcEvent): number {
   if (!runProcScripts(world, c, ev, "check")) return 0;
   let mask = 0;
   for (const e of record.effects)
-    if (AURA_EFFECTS.has(e.effect) && e.aura && !(entry.disableEffects & (1 << e.i)) && checkEffectProc(c, e, ev)) mask |= 1 << e.i;
+    if (AURA_EFFECTS.has(e.effect) && e.aura && !(entry.disableEffects & (1 << e.i)) && checkEffectProc(world, c, e, ev)) mask |= 1 << e.i;
   if (!mask) return 0;
   // The equipment check (l.2349–2387).
   if (needsEquipment(record, c.holder.kind === "player") && !equipmentFits(c, ev)) return 0;
@@ -664,7 +683,9 @@ function prepare(world: World, holder: Unit, ev: ProcEvent, heldOnly = false): [
     if (c.entry.attributes & ATTR_P.USE_STACKS_FOR_CHARGES) stacksNotBuilt(c.spell);
     // A sheet's passive aura has no charges here; AzerothCore would give it the entry's and remove it with the last.
     if (!c.held && c.entry.charges) passiveChargesNotBuilt(c.spell);
-    // Aura::PrepareProcToTrigger (SA l.2241–2260): one charge, and the cooldown. Its script hook (DoPrepareProc) is not built: no S1 script has one.
+    // Aura::PrepareProcToTrigger (SA l.2241–2260): the scripts' DoPrepareProc first (l.2243–2245: a prevented default skips the charge and
+    // the cooldown; 17 Dec 2026, Fingers of Frost 74396), then one charge, and the cooldown.
+    if (!runScriptChecks(world, c, ev, (s) => s.prepareProc)) { out.push([mask, c]); continue; }
     if (c.held?.charges && !(ev.spell && hasAttr(ev.spell, ATTR.DO_NOT_CONSUME_RESOURCES))) c.held.charges--;
     setCooldown(c, ev.at);
     out.push([mask, c]);
@@ -1115,6 +1136,9 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // SPELL_ATTR0_CU_DONT_BREAK_STEALTH only); Initialize Images 58836 positive (TARGET_UNIT_SRC_AREA_ENTRY 7 is no negative target, SI
   // l.3274–3295: POSITIVE_AT_TARGET); the images' Frostbolt 59638 and Fire Blast 59637 negative (at TARGET_UNIT_TARGET_ENEMY 6).
   55342, 58832, 58831, 58833, 58834, 58836, 59638, 59637,
+  // The glyphed Water Elemental's Waterbolt 72898 (Spell.dbc read 17 Dec 2026, no spell_custom_attr row): negative (SCHOOL_DAMAGE at
+  // TARGET_UNIT_TARGET_ENEMY 6, as the images' Frostbolt).
+  72898,
   // The Mage T10 4P bonus 70748's Quad Core 70747 (Spell.dbc read 17 Dec 2026, no spell_custom_attr row), reached once the kit holds Mirror
   // Image (its spell_proc row: SpellFamilyMask1 0x200000, the cast phase): positive (MOD_DAMAGE_PERCENT_DONE 18 at TARGET_UNIT_CASTER 1, SI
   // l.3120–3128: negative only below 0).

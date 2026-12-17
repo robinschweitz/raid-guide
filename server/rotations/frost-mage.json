@@ -1,0 +1,79 @@
+{
+  "spec": "mage:ranged:frost",
+  "source": [
+    {
+      "site": "Wowhead",
+      "title": "Frost Mage DPS Rotation, Cooldowns, and Abilities (WotLK Classic)",
+      "url": "https://www.wowhead.com/wotlk/guide/classes/mage/frost/dps-rotation-cooldowns-abilities-pve",
+      "read": "2026-12-17",
+      "author": "Foolipe",
+      "updated": "2023-03-02"
+    },
+    {
+      "site": "wowtbc.gg",
+      "title": "Frost Mage PvE Guide - Wrath Classic (WOTLK)",
+      "url": "https://wowtbc.gg/wotlk/class-guides/frost-mage/",
+      "read": "2026-12-17"
+    }
+  ],
+  "notes": {
+    "enGB": "wowtbc.gg's single-target priority, which Wowhead's rotation matches: {spell:12472}, {spell:44572} on {spell:44545}, {spell:11958} to reset {spell:12472}, {spell:47610} on {spell:44549}, then {spell:42842}. {spell:55342} on cooldown (Wowhead's cooldowns), {spell:12051} for mana, {spell:42914} and {spell:42873} while moving. {spell:31687} is not cast: the {spell:70937} keeps the elemental out from the start.",
+    "deDE": "Die Prioritätenliste von wowtbc.gg für ein Ziel, der Wowheads Rotation entspricht: {spell:12472}, {spell:44572} bei {spell:44545}, {spell:11958} zum Zurücksetzen von {spell:12472}, {spell:47610} bei {spell:44549}, dann {spell:42842}. {spell:55342} bei Abklingzeit (Wowheads Abklingzeiten), {spell:12051} für Mana, {spell:42914} und {spell:42873} in Bewegung. {spell:31687} wird nicht gewirkt: die {spell:70937} hält den Elementar von Beginn an draußen."
+  },
+  "entries": [
+    {
+      "id": "icy-veins", "cast": "icyVeins",
+      "notes": {
+        "enGB": "{spell:12472} on cooldown: wowtbc.gg's first cast after the elemental, and Wowhead's \"pop almost everything you have access to on cooldown\".",
+        "deDE": "{spell:12472} bei Abklingzeit: bei wowtbc.gg der erste Zauber nach dem Elementar, bei Wowhead „fast alles bei Abklingzeit“."
+      }
+    },
+    {
+      "id": "cold-snap", "cast": "coldSnap", "when": [{ "cooldownRunning": "icyVeins", "is": true }, { "cooldownRunning": "deepFreeze", "is": true }],
+      "notes": {
+        "enGB": "{spell:11958} to reset {spell:12472} (wowtbc.gg), when both {spell:12472} and {spell:44572} are on cooldown: mod-playerbots' ColdSnapTrigger (\"icy veins on cd\" and \"deep freeze on cd\", MageTriggers.h l.132–136).",
+        "deDE": "{spell:11958} zum Zurücksetzen von {spell:12472} (wowtbc.gg), wenn {spell:12472} und {spell:44572} beide abklingen: der ColdSnapTrigger von mod-playerbots („icy veins on cd“ und „deep freeze on cd“, MageTriggers.h Z. 132–136)."
+      }
+    },
+    {
+      "id": "deep-freeze", "cast": "deepFreeze", "when": [{ "buff": "fingersOfFrost", "up": true }],
+      "notes": {
+        "enGB": "With {spell:74396} up, {spell:44572} at the target: {spell:44544} lets it be cast at a boss that cannot be frozen, and against a stun-immune boss it deals {spell:71757}'s damage (both guides).",
+        "deDE": "Mit {spell:74396} {spell:44572} auf das Ziel: {spell:44544} erlaubt es auch bei einem Boss, der nicht eingefroren werden kann, und gegen einen betäubungsimmunen Boss verursacht es den Schaden von {spell:71757} (beide Leitfäden)."
+      }
+    },
+    {
+      "id": "brain-freeze", "cast": "frostfireBolt", "when": [{ "buff": "brainFreeze", "up": true }],
+      "notes": {
+        "enGB": "With {spell:57761} up, {spell:47610} is instant and free: cast it (both guides).",
+        "deDE": "Mit {spell:57761} wirkt {spell:47610} sofort und kostenlos: wirken (beide Leitfäden)."
+      }
+    },
+    {
+      "id": "mirror-image", "cast": "mirrorImage",
+      "notes": {
+        "enGB": "{spell:55342} on cooldown: one of Wowhead's cooldowns (wowtbc.gg pre-casts it; no bot casts before the pull), below {spell:12472} as in mod-playerbots' Frost Mage (GenericMageStrategy.cpp l.163–164).",
+        "deDE": "{spell:55342} bei Abklingzeit: eine von Wowheads Abklingzeiten (wowtbc.gg wirkt es vorab; kein Bot wirkt vor dem Pull), unter {spell:12472} wie beim Frostmagier von mod-playerbots."
+      }
+    },
+    {
+      "id": "evocation", "cast": "evocation", "when": [{ "manaBelow": 35 }],
+      "notes": {
+        "enGB": "{spell:12051} when the mana runs out (wowtbc.gg); below 35 %, as the Fire Mage's bot, so the channel's 60 % is not lost at the top.",
+        "deDE": "{spell:12051}, wenn das Mana ausgeht (wowtbc.gg); unter 35 % wie beim Bot des Feuermagiers, damit die 60 % der Kanalisierung oben nicht verloren gehen."
+      }
+    },
+    {
+      "id": "frostbolt", "cast": "frostbolt",
+      "notes": { "enGB": "Otherwise {spell:42842}, the guides' main spell.", "deDE": "Sonst {spell:42842}, der Hauptzauber der Leitfäden." }
+    },
+    {
+      "id": "ice-lance-moving", "cast": "iceLance", "when": [{ "moving": true }],
+      "notes": { "enGB": "While moving, when {spell:42842} cannot be cast: {spell:42914} (wowtbc.gg; instant).", "deDE": "In Bewegung, wenn {spell:42842} nicht geht: {spell:42914} (wowtbc.gg; sofort)." }
+    },
+    {
+      "id": "fire-blast-moving", "cast": "fireBlast", "when": [{ "moving": true }],
+      "notes": { "enGB": "While moving, when {spell:42914} cannot be cast either: {spell:42873} (Wowhead).", "deDE": "In Bewegung, wenn auch {spell:42914} nicht geht: {spell:42873} (Wowhead)." }
+    }
+  ]
+}

@@ -59,6 +59,16 @@ export interface ProcCall {
 export interface AuraScript {
   /** DoCheckProc (Aura::CallScriptCheckProcHandlers, SA l.2330). */
   checkProc?(c: ProcCall): boolean;
+  /**
+   * DoCheckEffectProc by effect index (Aura::CallScriptCheckEffectProcHandlers SA l.2774–2789, asked first by AuraEffect::CheckEffectProc
+   * SAE l.1214–1218): false keeps that effect out of the proc's effect mask (the Frost Mage's Deep Freeze Immunity State, 17 Dec 2026).
+   */
+  checkEffectProc?: Record<number, (c: ProcCall) => boolean>;
+  /**
+   * DoPrepareProc (Aura::CallScriptPrepareProcHandlers SA l.2791–2808, Aura::PrepareProcToTrigger SA l.2241–2245): false skips the charge
+   * and the proc cooldown of this event (the Frost Mage's Fingers of Frost 74396, 17 Dec 2026).
+   */
+  prepareProc?(c: ProcCall): boolean;
   /** OnProc: the whole aura, before its effects (Aura::TriggerProcOnEvent SA l.2439). */
   proc?(c: ProcCall): "prevent" | void;
   /** OnEffectProc by effect index (AuraEffect::HandleProc SAE l.1310–1312). */

@@ -1,5 +1,5 @@
 // The pet unit (S8a2): a Guardian of a player, a full unit of the world (its sheet, auras, CasterState, swing timer). `PetDef` is the data
-// per pet kind: the hunter's wolf and the warlock's felhunter. The guardians (the Shadowfiend first) are pet units too, made by guardians.ts
+// per pet kind: the hunter's wolf, the warlock's felhunter and the Frost Mage's Water Elemental. The guardians (the Shadowfiend first) are pet units too, made by guardians.ts
 // from their creature rows (17 Dec 2026).
 import type { Unit, World } from "./types.ts";
 import { addUnit, BASE_RUN_SPEED, despawn, inWorld } from "./world.ts";
@@ -17,6 +17,8 @@ export interface PetDef { data: string; name: string; followDist: number; follow
 export const PETS: Readonly<Record<string, PetDef>> = {
   wolf: { data: "wolf", name: "Wolf", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
   felhunter: { data: "felhunter", name: "Felhunter", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
+  // The Frost Mage's glyphed Water Elemental (creature 37994, a SUMMON_PET: specs.ts PET_KINDS waterElemental; 17 Dec 2026).
+  waterElemental: { data: "waterElemental", name: "Water Elemental", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
 };
 
 /** Unit::GetOwner: the unit whose pet this is, or null. */

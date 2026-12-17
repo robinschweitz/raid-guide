@@ -26,6 +26,7 @@ import { range, unitRng, type Rng } from "../rng.ts";
 import { addDamageThreat, addThreat, applyDamage, attacked, removeAuraEntry, victim, type DamageExtra } from "../combat.ts";
 import { isAttackable, unitDef } from "../units.ts";
 import { isControlledCreature } from "./creatureControl.ts";
+import { hasFrozenState } from "./frozen.ts";
 import { AURA_STATE_FAERIE_FIRE, FORM_STEALTH, MOD_SHAPESHIFT, removeStealth, sanctuary } from "./stealth.ts";
 import { casterFrontPoint, checkTrap, DEST_CASTER_FRONT, setTrapTargetCheck, trapStateAt, updateTrap } from "./traps.ts";
 import { ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, hitLinksOf, DIFFICULTY, DMG_CLASS, EFFECT, firstRankOf, hasAttr, isAbsentSpell, POWER, PREVENTION, recordHasAttr, recordIds, recordOf, scriptNamesOf, spellInfo, trapObjectOf, WEAPON_EFFECTS, type EffectData, type SpellInfo, isModuleSpell, moduleSpellInfo } from "./data.ts";
@@ -539,7 +540,8 @@ export function checkEffects(spell: SpellInfo): void {
   // CasterAuraSpell only).
   // Hammer of Wrath's TargetAuraState AURA_STATE_HEALTHLESS_20_PERCENT ([0, 2, 0, 0]: hasHealthless20State, planCast; S6a Task 7).
   const states = spell.cast.auraStates;
-  if (states?.some((x) => x !== 0) && !(states[0] === 0 && (states[1] === AURA_STATE.SWIFTMEND || states[1] === AURA_STATE.HEALTHLESS_20_PERCENT) && states[2] === 0 && states[3] === 0)
+  // Deep Freeze's TargetAuraState AURA_STATE_FROZEN ([0, 4, 0, 0]: frozen.ts hasFrozenState, castable.ts and targetFits; the Frost Mage, 17 Dec 2026).
+  if (states?.some((x) => x !== 0) && !(states[0] === 0 && (states[1] === AURA_STATE.SWIFTMEND || states[1] === AURA_STATE.HEALTHLESS_20_PERCENT || states[1] === AURA_STATE.FROZEN) && states[2] === 0 && states[3] === 0)
     // The caster's AURA_STATE_ENRAGE (Enraged Regeneration 55694, [17, 0, 0, 0]: castable.ts hasEnrageState; the warriors, 17 Dec 2026).
     && !((states[0] === AURA_STATE.JUDGEMENT || states[0] === AURA_STATE.DEFENSE || states[0] === AURA_STATE.ENRAGE) && states[1] === 0 && states[2] === 0 && states[3] === 0)
     // Stealth's and Vanish's CasterAuraStateNot AURA_STATE_FAERIE_FIRE ([0, 0, 12, 0]: castable.ts, stealth.ts hasFaerieFireState; 17 Dec 2026).
@@ -3597,6 +3599,7 @@ function checkCastTarget(world: World, caster: Unit, unit: Unit | null, spell: S
   // CheckTarget's TargetAuraState (SI l.1850–1851), triggered or not: Swiftmend's, Hammer of Wrath's.
   if (spell.cast.auraStates?.[1] === AURA_STATE.SWIFTMEND && !hasSwiftmendState(caster, unit, spell)) return false;
   if (spell.cast.auraStates?.[1] === AURA_STATE.HEALTHLESS_20_PERCENT && !hasHealthless20State(caster, unit, spell)) return false;
+  if (spell.cast.auraStates?.[1] === AURA_STATE.FROZEN && !hasFrozenState(caster, unit, spell)) return false;
   // CheckTarget's ExcludeTargetAuraSpell (SI l.1860–1861), triggered or not (S7a1 Task 3).
   const exclude = spell.cast.excludeTargetAuraSpell;
   if (exclude && (unit.auras.some((a) => a.spell === exclude) || (unit.sheet?.auras ?? []).includes(exclude))) return false;

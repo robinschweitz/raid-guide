@@ -191,6 +191,10 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
       42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826, 55342],
     auras: [48108, 22959, 12654, 12536, 70753, 43046, 28682, 68391],
   },
+  // The Frost Mage (17 Dec 2026): the kit's order (specs.ts KITS: the guides' twelve on the keys, the rest clicked). Its auras: Fingers of
+  // Frost's charges 74396, Brain Freeze's Fireball! 57761, Icy Veins 12472, Winter's Chill 12579 on the target, Ice Barrier 43039, Molten
+  // Armor 43046, the T10 2P's Pushing the Limit 70753.
+  "mage:ranged:frost": { spells: [...KITS["mage:ranged:frost"]!], auras: [74396, 57761, 12472, 12579, 43039, 43046, 70753] },
   "deathknight:tank": {
     // The full bar's spells (17 Dec 2026, specs.ts KITS) clicked after the S2c2 ones: Strangulate, Lichborne, and the presences (Frost is the
     // sheet's own, lit while held; stance.ts).

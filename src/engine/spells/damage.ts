@@ -24,6 +24,7 @@ import { heldForm } from "./stealth.ts";
 import { removeAuraEntry } from "../combat.ts";
 import { handlerApplied, type GroupedEffect } from "./stacking.ts";
 import { registeredOwner } from "../petOwners.ts";
+import { hasFrozenState } from "./frozen.ts";
 
 const f = Math.fround;
 
@@ -142,8 +143,12 @@ export function calcValue(caster: Unit | null, record: SpellRecord & { id: numbe
  * MOD_DAMAGE_DONE_VERSUS (U l.8258–8262): the product of the caster's auras whose creature-type mask holds the victim's type
  * (Crusade's +3 % against humanoids, demons, undead and elementals, Spell.dbc 31868 effect 0 misc 108; S6b found it missing: every holy
  * hit at the humanoid NPC 32854 3 % low), after MOD_DAMAGE_PERCENT_DONE.
- * Not built, as no kit spell or aura meets them: _VERSUS_AURASTATE (U l.8266), the other classes' scripted cases, Ice Lance, Torment
- * the Weak (needs a snared target, U l.8424–8428).
+ * The mage's scripted damage (U l.8406–8429; the Frost Mage, 17 Dec 2026): Ice Lance (SpellIconID 186) × 3 against a target that answers
+ * HasAuraState(AURA_STATE_FROZEN, spell, caster) (frozen.ts), × 4 with the owner's Glyph of Ice Lance 56377 at a victim of a higher level
+ * (l.8410–8420); Torment the Weak (w0 0x20600021 or w1 0x9000) AddPct of the caster's GetAuraEffect(DUMMY, SPELLFAMILY_GENERIC, icon 3263,
+ * effect 0) while the victim holds an aura of the snare or slow attack mechanic (HasAuraWithMechanic U l.5892–5907: the aura's spell's
+ * Mechanic or an effect's) (l.8422–8426).
+ * Not built, as no kit spell or aura meets them: _VERSUS_AURASTATE (U l.8266), the other classes' scripted cases.
  * Every one of these filters calls ValidateAttribute6SpellDamageMods (U l.8245, l.8263, l.8269, l.8278).
  */
 function pctDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, kind: "direct" | "dot"): number {
@@ -184,6 +189,20 @@ function pctDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, kin
       if (e.misc === 7277) mod = addPct(mod, classScript7277(victim, e, spell));
       else if (markedForDeath(victim)) mod = addPct(mod, e.amount);
     }
+  // The mage's (U l.8406–8429): Ice Lance's frozen triple, then Torment the Weak (doc above).
+  if (spell.family === 3) {
+    if (spell.icon === ICON_ICE_LANCE && hasFrozenState(caster, victim, spell)) {
+      // `owner` (U l.8273: GetOwner, else the caster itself): a pet's or totem's registered owner.
+      const owner = caster.kind === "pet" || caster.kind === "totem" ? registeredOwner(caster) : caster;
+      mod = f(mod * (holdsAura(owner, GLYPH_OF_ICE_LANCE) && victim.level > owner.level ? 4 : 3));
+    }
+    if ((spell.familyFlags[0] & 0x20600021) || (spell.familyFlags[1] & 0x9000)) {
+      if (hasAuraWithMechanic(victim, (1 << MECHANIC_SNARE) | (1 << MECHANIC_SLOW_ATTACK))) {
+        const torment = auraEffectsOf(caster).find((e) => e.aura === AURA.DUMMY && e.i === 0 && e.family === 0 && recordOf(e.spell)?.icon === ICON_TORMENT_THE_WEAK);
+        if (torment) mod = addPct(mod, torment.amount);
+      }
+    }
+  }
   // The Death Knight's cases (U l.8519–8530): Improved Icy Touch, GetDummyAuraEffect(SPELLFAMILY_DEATHKNIGHT, icon 2721,
   // effect 0) (U l.5597–5609 over the DUMMY auras), AddPct of its amount for Icy Touch (family flag[0] 0x2): the sheet's passive
   // talent or a held aura alike (auraEffectsOf). Glacier Rot (icon 196) is not in the premade's talents (S4's Frost DK): an error.
@@ -216,6 +235,25 @@ function pctDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, kin
       mod = addPct(mod, glyph.amount);
   }
   return mod;
+}
+
+/** Ice Lance's SpellIconID 186, the Glyph of Ice Lance 56377 (U l.8410–8416); Torment the Weak's SpellIconID 3263 (U l.8425). */
+const ICON_ICE_LANCE = 186, GLYPH_OF_ICE_LANCE = 56377, ICON_TORMENT_THE_WEAK = 3263;
+/** MECHANIC_SLOW_ATTACK 8, MECHANIC_SNARE 11 (SharedDefines.h l.1321, l.1324). */
+const MECHANIC_SLOW_ATTACK = 8, MECHANIC_SNARE = 11;
+const holdsAura = (u: Unit, spell: number): boolean => (u.sheet?.auras ?? []).includes(spell) || u.auras.some((a) => a.spell === spell);
+/**
+ * Unit::HasAuraWithMechanic (U l.5892–5907) over the unit's applied auras: the spell's Mechanic, or an effect's with an Effect. A sheet's
+ * passive aura counts too (a player's own; none has these mechanics).
+ */
+function hasAuraWithMechanic(u: Unit, mask: number): boolean {
+  const has = (id: number): boolean => {
+    const r = recordOf(id);
+    if (!r) return false;
+    if (r.mechanic && (mask & (1 << r.mechanic))) return true;
+    return r.effects.some((e) => e.effect !== 0 && e.mechanic !== undefined && e.mechanic !== 0 && (mask & (1 << e.mechanic)) !== 0);
+  };
+  return u.auras.some((a) => has(a.spell)) || (u.sheet?.auras ?? []).some(has);
 }
 
 /** The Glyph of Steady Shot (U l.8515). */

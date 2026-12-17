@@ -13,6 +13,7 @@ import { applyModF, auraEffectsOf, auraEffectsOfType, auraSum, AURA, controlStat
 import { registeredOwner } from "../petOwners.ts";
 import { hasInArc } from "./meleeTable.ts";
 import { isAffectingArea } from "./aoe.ts";
+import { hasFrozenState } from "./frozen.ts";
 
 const f = Math.fround;
 
@@ -60,7 +61,7 @@ export const rollMiss = (rng: Rng, chance: number): boolean => 1 + Math.floor(ne
  * `positive` (SpellInfo::IsPositive, a heal's): the victim's ATTACKER_SPELL_CRIT_CHANCE and resilience (l.8995–9008), the level
  * penalty (l.9109) and ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE (l.9193–9194) are a harmful spell's only.
  * The magic class's OVERRIDE_CLASS_SCRIPTS of the caster (l.9007–9043, positive spells too): classScriptCrit, Renewed Hope's cases built.
- * Resilience at a player victim (l.9006) since charmed runners Task 7. Not built: IsCritCapable, Shatter and Glyph of Shadowburn (an error), the family switch (Glyph of Fire Blast, Improved
+ * Resilience at a player victim (l.9006) since charmed runners Task 7. Not built: IsCritCapable, the Glyph of Shadowburn (an error), the family switch (Glyph of Fire Blast, Improved
  * Faerie Fire, Sacred Shield on Flash of Light, ...; l.9045–9104), but for Lava Burst's case.
  */
 export function critChance(caster: Unit, victim: Unit, spell: SpellInfo, ctx?: CastContext, positive = false): number {
@@ -99,7 +100,9 @@ const WEAKENED_SOUL = 6788;
  * The caster's OVERRIDE_CLASS_SCRIPTS that affect the spell (AuraEffect::IsAffectedOnSpell: its family and class mask), in the magic
  * class's taken part, positive spells included (U l.9007–9047):
  * - 7997 and 7998, Renewed Hope's ranks 57470 and 57472: + the amount when the victim holds Weakened Soul (l.9037–9041);
- * - 849, 910 and 911 (Shatter) and 7917 (Glyph of Shadowburn): not built, an error (no runner holds them);
+ * - 849, 910 and 911, Shatter's three ranks (the Frost Mage, 17 Dec 2026): 17, 34 and 50 by the fallthrough (911 adds 16, 910 17, 849 17,
+ *   l.9017–9025), added only while the victim answers HasAuraState(AURA_STATE_FROZEN, spell, caster) (l.9026–9028: frozen.ts);
+ * - 7917 (Glyph of Shadowburn): not built, an error (no runner holds it);
  * - every other misc value: nothing, as the switch's default (l.9042–9043). Improved Flash Heal 63506's misc 7997 is a DUMMY, not in this
  *   loop [Fable, 6 Dec 2026, Q9].
  * The family switch after it (l.9045–9104: Glyph of Fire Blast, Improved Faerie Fire, Improved Insect Swarm, Shiv, Sacred Shield's Flash of
@@ -113,7 +116,10 @@ function classScriptCrit(caster: Unit, victim: Unit, spell: SpellInfo): number {
       case 7997: case 7998:
         if (victim.auras.some((a) => a.spell === WEAKENED_SOUL)) chance += e.amount;
         break;
-      case 849: case 910: case 911: case 7917:
+      case 849: case 910: case 911:
+        if (hasFrozenState(caster, victim, spell)) chance += (e.misc === 911 ? 16 : 0) + (e.misc !== 849 ? 17 : 0) + 17;
+        break;
+      case 7917:
         throw new Error(`${caster.name}: the taken crit's class script ${e.misc} of aura ${e.spell} (U l.9014–9036) is not built`);
       default:
         break;
