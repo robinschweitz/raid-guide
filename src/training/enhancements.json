@@ -30,6 +30,21 @@
    "17": "Rune of the Fallen Crusader"
   }
  },
+ "deathknight:melee:unholy": {
+  "meta": "Relentless Earthsiege Diamond",
+  "gem": "Bold Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Torment",
+   "3": "Greater Inscription of the Axe",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Icescale Leg Armor",
+   "8": "Enchant Boots - Cat's Swiftness",
+   "9": "Enchant Bracers - Striking",
+   "10": "Enchant Gloves - Crusher",
+   "15": "Enchant Cloak - Greater Speed",
+   "16": "Rune of the Fallen Crusader"
+  }
+ },
  "warrior:tank": {
   "meta": "Austere Earthsiege Diamond",
   "gem": "Solid Majestic Zircon",

@@ -160,7 +160,9 @@ for (const row of query(`SELECT ${columns.join(",")} FROM item_template WHERE en
   const stats: [number, number][] = [];
   for (let i = 0; i < 10; i++) if (n(11 + 2 * i + 1)) stats.push([n(11 + 2 * i), n(11 + 2 * i + 1)]);
   const equip: number[] = [];
-  for (let i = 0; i < 5; i++) if (n(31 + 2 * i) && n(31 + 2 * i + 1) === 1) equip.push(n(31 + 2 * i)); // ITEM_SPELLTRIGGER_ON_EQUIP
+  // ITEM_SPELLTRIGGER_ON_EQUIP; a negative spell id (Shadowmourne 49623's spellid_2 −1) has no SpellInfo and is skipped
+  // (Player::ApplyItemEquipSpell P l.7381–7384: GetSpellInfo null → continue).
+  for (let i = 0; i < 5; i++) if (n(31 + 2 * i) > 0 && n(31 + 2 * i + 1) === 1) equip.push(n(31 + 2 * i));
   // ITEM_SPELLTRIGGER_CHANCE_ON_HIT 2 (ItemTemplate.h): an item's own on-hit spell, Player::CastItemCombatSpell P l.7476–7519 (not built:
   // a runner wearing one is refused, runner.ts checkKit; S12a2 Task 5).
   const onHit: number[] = [];
