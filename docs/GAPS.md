@@ -440,7 +440,7 @@ Missing:
     Potency, Prey on the Weak, the T10 2P/4P (spell_gen_proc_on_self, spell_gen_proc_not_self). A triggered cast without a target takes the
     player's selection (InitExplicitTargets S l.784–807: Ruthlessness).
   - **The full bar (17 Dec 2026; tests/training-rogue-kit.test.ts)**: Gouge (the target must face her: REQ_TARGET_FACING_CASTER, castable.ts),
-    Blind (MOD_CONFUSE on the inert dummy only), Sap (ONLY_PEACEFUL_TARGETS: before the pull; the dummy's creature type refuses it), Stealth
+    Blind (MOD_CONFUSE on the inert dummy only), Sap (built but **out of the kit** since the merge: its press was not tested with creature types), Stealth
     (spells/stealth.ts: FORM_STEALTH held as the CheckCast form, MOD_STEALTH, refused in combat, AURA_STATE_FAERIE_FIRE; broken by a cast
     without ALLOW_WHILE_STEALTHED, a swing, a taken hostile hit's proc charge, a hostile negative spell's hit), Vanish (its buff, Vanish
     Purge's script, EffectSanctuary's threat at 0, Stealth cast triggered), Cheap Shot, Ambush and Garrote (ONLY_STEALTHED and the stealth
@@ -1385,6 +1385,28 @@ The next-button hint (docs/superpowers/specs/2026-12-07-combo-trainer-design.md,
 - **No hint for a spec without a bot rotation** (the hint is the bots' own decision): since 13 Dec 2026 fourteen specs have one; the
   rogue, the warriors, the cat, the bear and the Restoration Shaman have none — missing — server/rotations/, advice.ts — the status
   table above. The hint of the nine new rotations was not looked at in the browser.
+
+## The full-kits merge (17 Dec 2026)
+
+Ten worktree branches (charm spells, totems, Saurfang, kit spells, and the five two-class full bars) merged into training-engine.
+Full suite 2978 tests green, golden "all 36 runs identical" after the merge; browser: the Protection Warrior on the dummy (Devastate,
+Sunder Armor, the rage and its refusals), the Restoration Shaman's totems (Healing Stream, Mana Spring, Flametongue: spawned, their buffs
+and ticks). Not seen in the browser: every other new bar, the stance and form switches, Stealth, the traps, the Paladin's Hands.
+
+- **Sap 51724** — built, out of the rogue kit — its press against a creature type is untested; the dummy (type 9) refuses it.
+- **Stealth, Vanish and Ghost Wolf as toggles; the non-stance toggles with an ActiveIconID** (Aspect of the Cheetah, Ice Block's
+  icon, Track Humanoids, Freezing Trap's, Shadowform, Retribution Aura…) — the client's cancel press is not built for them —
+  tests/engine-client-targets.test.ts lists them.
+- **Rain of Fire 47820** — a ground spell whose client and server targets disagree (the two bar tests' disagree sets).
+- **A charmed model shaman's passive shield charges** — throw (procs.ts passiveChargesNotBuilt); only reachable with model shamans.
+- **Totems** — not drawn in 3D, not targetable; Searing Totem's fallback target untraced.
+- **Guardians on the summons module** — Shadowfiend, Mirror Image, Force of Nature, Feral Spirit, the DK's Ghoul and Army: not built.
+- **Shadowform** cannot be left; the Mana Gem's charges; Explosive and Frost Trap; the pets' command bars; Fear, Hex and Polymorph on
+  creatures — not built.
+- **Horn of Winter in the default raid has one source** (the runner Frost DK); the takeover test runs in a raid of two Blood DK tanks.
+- **The Warbringer client-side shapeshift skip** uses the server's affect test as a stand-in; the client's own (0x7283a0) is untraced.
+- **Saurfang 10H** still wipes to his melee on the tanks; rising-gods 10N wipes in seeds 1–3.
+- **Rotation checks, the speed limit (criterion 2) and the reference runs** for the new spells — not rerun after the merge.
 
 ## Left out by the shortcut rule (6 Dec 2026)
 
