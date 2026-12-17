@@ -5,7 +5,7 @@
 // remakes the sheet (refreshPetSheet), as each aura handler recomputes the stat it moves.
 import type { Aura, Unit, World } from "../types.ts";
 import { AURA_EFFECTS, petDataOf, recordOf, type PetData } from "../spells/data.ts";
-import { addPct, AURA, auraSum, heldAmount, heldSum, spellMod } from "../spells/mods.ts";
+import { addPct, AURA, auraEffectsOf, auraSum, heldAmount, heldSum, spellMod } from "../spells/mods.ts";
 import { totalModifier, totalMultiplier } from "../spells/stacking.ts";
 import { auraHooks } from "../spells/hooks.ts";
 import { healthPct, heldStamina, keepHealthPct } from "../spells/stamina.ts";
@@ -21,10 +21,12 @@ export const PET_SCALING: Readonly<Record<number, number>> = { 34902: 2000, 3490
   34947: 2000, 34956: 2000, 34957: 2000, 34958: 2000, 61013: 3000 };
 /**
  * Guardian::UpdateMaxHealth's and UpdateMaxPower's multiplicators by the pet's entry (SS l.1244–1273, l.1290–1305): the Felhunter's
- * 9.5 and 11.5 (NPC_FELHUNTER 417); the glyphed Water Elemental's 7.5 and 4.95 (NPC_WATER_ELEMENTAL_PERM 37994, SS l.1254–1256,
- * l.1295–1298); every other entry 10 and 15 (the hunter pet's).
+ * 9.5 and 11.5 (NPC_FELHUNTER 417), the Imp's 8.4 and 4.95 (NPC_IMP 416, PetDefines.h l.96); the glyphed Water Elemental's 7.5 and 4.95
+ * (NPC_WATER_ELEMENTAL_PERM 37994, SS l.1254–1256, l.1295–1298); every other entry 10 and 15 (the hunter pet's).
  */
-const GUARDIAN_MULTIPLICATORS: Readonly<Record<number, readonly [number, number]>> = { 417: [9.5, 11.5], 37994: [7.5, 4.95] };
+const GUARDIAN_MULTIPLICATORS: Readonly<Record<number, readonly [number, number]>> = { 417: [9.5, 11.5], 416: [8.4, 4.95], 37994: [7.5, 4.95] };
+/** NPC_IMP (PetDefines.h l.96): Guardian::UpdateAttackPowerAndDamage's "imp's attack power" (SS l.1327–1328). */
+const NPC_IMP = 416;
 /** UNIT_MOD_MANA's auras: MOD_INCREASE_ENERGY 35 (TOTAL_VALUE) and MOD_INCREASE_ENERGY_PERCENT 132 (TOTAL_PCT) of POWER_MANA 0 (SAE l.4511–4560). */
 const MOD_INCREASE_ENERGY = 35, MOD_INCREASE_ENERGY_PERCENT = 132;
 /** MOD_ATTACK_POWER_PCT 166, MOD_EXPERTISE 240, MOD_CRIT_PCT 290 (SAD). */
@@ -88,15 +90,20 @@ export function scalingAmounts(pet: Unit, owner: Unit, spell: number, wildHunt: 
   if (o.auras.includes(LEGGINGS_OF_BEAST_MASTERY) || owner.auras.some((a) => a.spell === LEGGINGS_OF_BEAST_MASTERY)) throw new Error(`${owner.name}: the Leggings of Beast Mastery's pet bonus (HUN l.184–187, 205–208, 225–228) is not built`);
   const pct = (base: number, p: number): number => Math.trunc(f(f(base * f(p)) / 100)); // CalculatePct, Util.h l.52–55
   const addPctInt = (base: number, p: number): number => base + pct(base, p);           // AddPct on an int32, Util.h l.58–61
-  const rap = (): number => {
-    const hvw = o.auras.concat(owner.auras.map((a) => a.spell)).some((id) => { const r = recordOf(id); return r?.family === 9 && r.icon === 3647 && r.effects.some((e) => e.i === 0 && AURA_EFFECTS.has(e.effect) && e.aura === MOD_ATTACK_POWER_OF_STAT_PERCENT); });
-    if (hvw) throw new Error(`${owner.name}: Hunter vs. Wild's attack power of stamina in the pet's share (HUN l.219–221) is not built`);
-    return Math.max(0, Math.trunc(totalAttackPower({ attackPowerFields: o.rangedAttackPowerFields })));
+  const ownerRap = (): number => f(totalAttackPower({ attackPowerFields: o.rangedAttackPowerFields }));
+  const rap = (): number => Math.max(0, Math.trunc(ownerRap()));
+  // The AP part's Hunter vs. Wild (HUN l.217–221; the Survival Hunter, 17 Dec 2026): the owner's first MOD_ATTACK_POWER_OF_STAT_PERCENT of
+  // the hunter's family with SpellIconID 3647 on effect 0 (GetAuraEffect(type, family, icon, EFFECT_0)) adds CalculatePct(GetStat(STAT_STAMINA),
+  // its amount) to the float ranged attack power before the 22 %. The spell damage part (l.235–246) has none of it.
+  const apRap = (): number => {
+    const hvw = auraEffectsOf(owner).find((e) => e.i === 0 && e.aura === MOD_ATTACK_POWER_OF_STAT_PERCENT && e.family === 9 && recordOf(e.spell)?.icon === 3647);
+    const ap = hvw ? f(ownerRap() + f(f(ownerStamina(owner) * hvw.amount) / 100)) : ownerRap();
+    return Math.max(0, Math.trunc(ap));
   };
   switch (spell) {
     case 34902: {
       const sp = addPct(f(12.87), wildHunt[1]);                                                 // AddPct(float modifier, …)
-      return [pct(Math.max(0, ownerStamina(owner)), addPctInt(45, wildHunt[0])), pct(rap(), addPctInt(22, wildHunt[1])), Math.trunc(f(f(rap() * sp) / 100))];
+      return [pct(Math.max(0, ownerStamina(owner)), addPctInt(45, wildHunt[0])), pct(apRap(), addPctInt(22, wildHunt[1])), Math.trunc(f(f(rap() * sp) / 100))];
     }
     case 34903: case 34904: {
       const record = recordOf(spell)!;
@@ -502,9 +509,10 @@ export function petSheet(_world: World, pet: Unit, owner: Unit): Sheet {
   const armorTotal = sum(AURA.MOD_RESISTANCE, physical);
   const armorTotalPct = product(AURA.MOD_RESISTANCE_PCT, physical);
   const armor = Math.trunc(f(f(f(f(f(data.levelStats.armor) * armorBasePct) + f(Math.max(stats[1]! - create[1]!, 0) * 2)) + armorTotal) * armorTotalPct));
-  // ---- attack power: Guardian::UpdateAttackPowerAndDamage (SS l.1319–1350): BASE_VALUE 2 × str − 20, a ghoul's (IsPetGhoul, l.1328–1329)
-  // 589 + str + agi; mods TOTAL_VALUE; multiplier TOTAL_PCT − 1 ----
-  const apBase = data.entry !== undefined && PET_GHOULS.has(data.entry) ? Math.trunc(f(f(589 + stats[0]!) + stats[1]!)) : Math.trunc(f(2 * stats[0]! - 20));
+  // ---- attack power: Guardian::UpdateAttackPowerAndDamage (SS l.1319–1350): BASE_VALUE 2 × str − 20, the Imp's str − 10 (l.1327–1328), a
+  // ghoul's (IsPetGhoul, l.1328–1329) 589 + str + agi; mods TOTAL_VALUE; multiplier TOTAL_PCT − 1 ----
+  const apBase = data.entry === NPC_IMP ? Math.trunc(f(stats[0]! - 10))
+    : data.entry !== undefined && PET_GHOULS.has(data.entry) ? Math.trunc(f(f(589 + stats[0]!) + stats[1]!)) : Math.trunc(f(2 * stats[0]! - 20));
   const apMods = Math.trunc(sum(AURA.MOD_ATTACK_POWER));
   const apMultiplier = f(product(MOD_ATTACK_POWER_PCT) - 1);
   const attackPowerFields = { base: apBase, mods: apMods, multiplier: apMultiplier };

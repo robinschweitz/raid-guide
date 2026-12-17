@@ -1,5 +1,5 @@
 // The Frost Mage's Water Elemental (17 Dec 2026): creature 37994, a Pet with the Glyph of Eternal Water (specs.ts PET_KINDS waterElemental,
-// pet.ts, character/petSheet.ts, petAI.ts canMeleeAttack, scripts/mageWaterElemental.ts). AzerothCore: Pet.cpp "PET" InitStatsForLevel
+// pet.ts, character/petSheet.ts, petAI.ts petMeleeReach, scripts/mageWaterElemental.ts). AzerothCore: Pet.cpp "PET" InitStatsForLevel
 // l.1069–1237, StatSystem.cpp "SS" Guardian::UpdateMaxHealth/UpdateMaxPower l.1240–1317, spell_mage.cpp "MAG" l.260–370 and l.920–965,
 // PetAI.cpp "PAI" l.92–141 and l.663–674.
 import assert from "node:assert/strict";
@@ -9,7 +9,7 @@ import { buildScenario } from "../src/engine/scenario.ts";
 import { run } from "../src/engine/world.ts";
 import { enableCaster } from "../src/engine/spells/runner.ts";
 import { enableCompanion } from "../src/engine/casters.ts";
-import { canMeleeAttack, ownerAttacked } from "../src/engine/petAI.ts";
+import { petMeleeReach, ownerAttacked } from "../src/engine/petAI.ts";
 import { petDataOf, recordOf, spellInfo } from "../src/engine/spells/data.ts";
 import { auraScripts, spellScripts } from "../src/engine/spells/hooks.ts";
 import { removePet } from "../src/engine/pet.ts";
@@ -128,9 +128,9 @@ test("out of Waterbolt's range the Water Elemental closes to it and no further; 
   // MoveChase ChaseRange(0, 45): MaxRange 45, MaxTolerance 44.5 between the combat reaches (MotionMaster.cpp l.47).
   assert.ok(d <= 45 + pet.combatReach + dummy.combatReach + 0.01 && d > 40, `${d} yd from the dummy`);
   assert.ok(world.events.some((e) => e.e === "damage" && e.source === pet.id && e.spell === 72898 && e.amount > 0), "Waterbolt from range");
-  assert.deepEqual(canMeleeAttack(pet), { can: true, combatRange: 45 });
+  assert.deepEqual(petMeleeReach(pet), { melee: true, combatRange: 45 });
   pet.power = 0;
-  assert.deepEqual(canMeleeAttack(pet), { can: false, combatRange: 0 }, "no mana for Waterbolt: _canMeleeAttack false (PAI l.120–137)");
+  assert.deepEqual(petMeleeReach(pet), { melee: false, combatRange: 0 }, "no mana for Waterbolt: _canMeleeAttack false (PAI l.120–137)");
 });
 
 test("spell_mage_pet_scaling recalculates every 2 s on the Water Elemental (a Pet), not on the Mirror Images (guardians) (MAG l.316–349)", () => {

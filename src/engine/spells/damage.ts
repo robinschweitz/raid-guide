@@ -164,6 +164,12 @@ function pctDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, kin
     return true;
   };
   let mod = auraProductF(caster, AURA.MOD_DAMAGE_PERCENT_DONE, keep);
+  // Fire and Brimstone (U l.8491–8501; the Destruction Warlock, 17 Dec 2026): Incinerate or Chaos Bolt (flag [1] & 0x00020040) at a victim with
+  // AURA_STATE_CONFLAGRATE (any unit's Immolate or Shadowflame): AddPct of the caster's first DUMMY whose spell's icon is 3173.
+  if (spell.family === 5 && (spell.familyFlags[1]! & 0x00020040) && holdsConflagrateState(victim)) {
+    const brimstone = auraEffectsOf(caster).find((e) => e.aura === AURA.DUMMY && recordOf(e.spell)?.icon === 3173);
+    if (brimstone) mod = addPct(mod, brimstone.amount);
+  }
   // Unit.cpp:8503–8506, Drain Soul snapshots the execute bonus at or below 25%.
   if (spell.family === 5 && (spell.familyFlags[0] & 0x4000) && victim.hp <= Math.trunc(victim.maxHp / 4)) mod = f(mod * 4);
   // Shadow Bite (U l.8507–8510): a pet's, AddPct(15 × the victim's PERIODIC_DAMAGE(_PERCENT) aura effects by its owner, GetDoTsByCaster
@@ -425,10 +431,24 @@ function apCoeffMod(caster: Unit, spell: SpellInfo, victim: Unit): { mod: number
 }
 
 /**
- * The runners' spells with SPELL_ATTR0_CU_NO_POSITIVE_TAKEN_BONUS 0x00200000 (SpellInfo.h l.198) in spell_custom_attr (read 11 Dec 2026; the
- * table is not exported): Improved Devouring Plague's 63675.
+ * The spells whose aura is AURA_STATE_CONFLAGRATE (SpellInfo::LoadAuraState SI l.2005–2011): a warlock's (family 5) Immolate (flags [0] & 4)
+ * or Shadowflame's DoT (flags [2] & 2).
  */
-const NO_POSITIVE_TAKEN_BONUS: ReadonlySet<number> = new Set([63675]);
+export function setsConflagrateState(spell: number): boolean {
+  const r = recordOf(spell);
+  return !!r && r.family === 5 && ((r.familyFlags[0]! & 4) !== 0 || (r.familyFlags[2]! & 2) !== 0);
+}
+/**
+ * AURA_STATE_CONFLAGRATE in the unit's UNIT_FIELD_AURASTATE (Unit::HasAuraState without a caster, U l.7463–7487): set while any unit's aura with
+ * that state is on it (_ApplyAura's ModifyAuraState U l.4581–4590; _UnapplyAura clears it when none is left, l.4644–4688).
+ */
+export const holdsConflagrateState = (unit: Unit): boolean => unit.auras.some((a) => setsConflagrateState(a.spell));
+
+/**
+ * The runners' spells with SPELL_ATTR0_CU_NO_POSITIVE_TAKEN_BONUS 0x00200000 (SpellInfo.h l.198) in spell_custom_attr (read 11 Dec 2026; the
+ * table is not exported): Improved Devouring Plague's 63675; Conflagrate 17962 (db_world 2026_07_25_06.sql l.48, read 17 Dec 2026).
+ */
+const NO_POSITIVE_TAKEN_BONUS: ReadonlySet<number> = new Set([63675, 17962]);
 
 /** SpellInfo::GetAllEffectsMechanicMask (SI l.1926–1935): the spell's Mechanic and each effect's (an effect that is one), as a set. */
 export function allEffectsMechanics(spell: SpellRecord): Set<number> {

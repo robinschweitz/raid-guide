@@ -19,6 +19,7 @@ export const PETS: Readonly<Record<string, PetDef>> = {
   felhunter: { data: "felhunter", name: "Felhunter", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
   // The Frost Mage's glyphed Water Elemental (creature 37994, a SUMMON_PET: specs.ts PET_KINDS waterElemental; 17 Dec 2026).
   waterElemental: { data: "waterElemental", name: "Water Elemental", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
+  imp: { data: "imp", name: "Imp", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
 };
 
 /** Unit::GetOwner: the unit whose pet this is, or null. */

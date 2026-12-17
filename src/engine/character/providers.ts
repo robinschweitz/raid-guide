@@ -154,6 +154,8 @@ export const FIXED_SHARE: Readonly<Record<string, readonly number[]>> = {
   "deathknight:tank": [57623],
   "druid:healer": [48470],          // Gift of the Wild (Khaonan; Faerie Fire's StancesNot holds Tree of Life)
   "mage:ranged": [43002],           // Arcane Brilliance (Almaamanar)
+  "mage:ranged:arcane": [43002],    // Arcane Brilliance (the Arcane Mage, 17 Dec 2026: her kit does not cast it either)
+  "mage:ranged:frost": [43002],     // Arcane Brilliance (the Frost Mage, 17 Dec 2026: her kit does not cast it either)
   // The blessings stay the planner's at the build (blessingPlan.ts), as Durgur's named fixed share [Fable, 5 Dec 2026, answer 4]:
   // Blessing of Kings 20217 and its Greater 25898, Greater Blessing of Sanctuary 25899, Blessing and Greater Blessing of Might 48932 and
   // 48934, of Wisdom 48936 and 48938, and Blessing of Sanctuary 20911 (the talent's), every blessing provision of the table (S6c1).

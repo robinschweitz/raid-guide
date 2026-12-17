@@ -6,8 +6,9 @@ import type { Unit } from "../../types.ts";
 import { auraHooks, auraScripts, spellScripts } from "../hooks.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
 import { auraEffectAmountByIcon, holds, pctOf } from "./common.ts";
-import { chainOf, POWER, recordOf, specKnownOf, specTalentsOf, spellInfo, type SpellInfo } from "../data.ts";
-import { applyModF, AURA, OP } from "../mods.ts";
+import { chainOf, POWER, rankOf, recordOf, specKnownOf, specTalentsOf, spellInfo, type SpellInfo } from "../data.ts";
+import { applyModF, AURA, auraEffectsOf, OP } from "../mods.ts";
+import { rollChance } from "../rolls.ts";
 import { effectValue, spellBaseDamageBonusDone } from "../damage.ts";
 import { levelPenalty } from "../heal.ts";
 import { castTriggered, isChanneled } from "../cast.ts";
@@ -181,5 +182,30 @@ auraScripts["spell_mage_brain_freeze"] = {
     if (!spell) return false;
     if (spell.familyFlags[0] & 0x100000) return spell.id === IMPROVED_BLIZZARD_CHILLED;
     return true;
+  },
+};
+
+/** SPELL_MAGE_CHILLED_R1–R3 12484–12486, SPELL_MAGE_FINGERS_OF_FROST 44543 (the talent's first rank) (MAG enum l.31–80). */
+const CHILLED_BY_RANK: Readonly<Record<number, number>> = { 1: 12484, 2: 12485, 3: 12486 };
+const FINGERS_OF_FROST_R1 = 44543;
+
+// -11185 Improved Blizzard (spell_mage_imp_blizzard, MAG l.1304–1346): OnEffectProc of effect 0 (OVERRIDE_CLASS_SCRIPTS, l.1320–1340):
+// PreventDefaultAction; the Chilled of its rank (GetRank: 1–3; another rank returns) cast by the holder at the proc target, triggered with
+// the aura; then, with the Fingers of Frost talent (GetAuraEffectOfRankedSpell(44543, 0)), roll_chance_i of its amount casts 44544 at
+// itself, triggered.
+auraScripts["spell_mage_imp_blizzard"] = {
+  casts: SCRIPT_CASTS.spell_mage_imp_blizzard,
+  effectProc: {
+    0: (c) => {
+      const chilled = CHILLED_BY_RANK[rankOf(c.spell)];
+      if (chilled === undefined) return "prevent";
+      const target = c.ev.target;
+      if (target) castTriggered(c.world, c.holder, target, chilled, c.ev.at, { triggeredBy: c.spell });
+      const fof = new Set(chainOf(FINGERS_OF_FROST_R1).length ? chainOf(FINGERS_OF_FROST_R1) : [FINGERS_OF_FROST_R1]);
+      const talent = (c.holder.sheet?.auraEffects ?? []).find((e) => fof.has(e.spell) && e.i === 0)
+        ?? auraEffectsOf(c.holder).find((e) => fof.has(e.spell) && e.i === 0);
+      if (talent && rollChance(unitRng(c.world, c.holder), talent.amount)) castTriggered(c.world, c.holder, c.holder, FOF_AURASTATE, c.ev.at);
+      return "prevent";
+    },
   },
 };

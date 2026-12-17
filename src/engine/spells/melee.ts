@@ -641,6 +641,19 @@ export function isBleeding(unit: Unit): boolean {
     return true;
   });
 }
+/** DISPEL_POISON 4 (SharedDefines.h DispelType); SPELL_AURA_ABILITY_IGNORE_AURASTATE 262 (SpellAuraDefines.h). */
+const DISPEL_POISON = 4, ABILITY_IGNORE_AURASTATE = 262;
+/**
+ * Mutilate's poison test in EffectWeaponDmg (SE l.3628–3651; the Assassination Rogue, 17 Dec 2026): the fast check, the target's
+ * HasAuraState(AURA_STATE_DEADLY_POISON, spell, caster) (U l.7463–7487: a caster's ABILITY_IGNORE_AURASTATE affecting the spell answers yes;
+ * the state is per caster, PER_CASTER_AURA_STATE_MASK, so the caster's own Deadly Poison, SI l.2029–2031), then the full scan: any applied
+ * aura on the target, of any caster, whose spell's Dispel is DISPEL_POISON (its corrected record, as AzerothCore's SpellInfo). The caster's
+ * own Deadly Poison is of DISPEL_POISON too, so the fast check changes the answer only through the ignore aura.
+ */
+export function mutilatePoisoned(caster: Unit, target: Unit, spell: SpellInfo): boolean {
+  if (auraEffectsOf(caster).some((e) => e.aura === ABILITY_IGNORE_AURASTATE && isAffected(spell, e.family, e.classMask))) return true;
+  return target.auras.some((a) => recordOf(a.spell)?.dispel === DISPEL_POISON);
+}
 /** SPELL_AURA_MOD_DECREASE_SPEED 33 (SpellAuraDefines.h). */
 const AURA_MOD_DECREASE_SPEED = 33;
 
@@ -1198,11 +1211,13 @@ export function weaponEffectDamage(world: World, caster: Unit, target: Unit, spe
     // The rogue's cases (SE l.3612–3653): Fan of Knives, Hemorrhage and Ghostly Strike (flags [1] 0x40000, [0] 0x6000000): a player's
     // GetWeaponForAttack(m_attackType, true) that is a dagger (ITEM_SUBCLASS_WEAPON_DAGGER 15) adds 50 % to the total percent (l.3622–3626).
     // Built for Fan of Knives 51723 and its off-hand cast link 52874 (17 Dec 2026, the rogue's full bar; each throws its own hand's weapon:
-    // 52874 has SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON, attackTypeOf). Hemorrhage's combo point (l.3618–3621), Ghostly Strike and Mutilate ([1]
-    // 0x6: +20 % on a poisoned target, l.3628–3651) are not in the premade's book: an error. Sinister Strike and the others have no case
-    // (the rogues, 11 Dec 2026).
-    if ((spell.familyFlags[0]! & 0x6000000) || (spell.familyFlags[1]! & 0x6)) throw new Error(`spell ${spell.id}: EffectWeaponDmg's rogue case for Hemorrhage, Ghostly Strike or Mutilate (SE l.3612–3653) is not built`);
-    if ((spell.familyFlags[1]! & 0x40000) && caster.kind === "player" && w.subclass === 15) totalPct = addPct(totalPct, 50);
+    // 52874 has SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON, attackTypeOf). Hemorrhage's combo point (l.3618–3621) and Ghostly Strike are not in a
+    // premade's book: an error. Sinister Strike and the others have no case (the rogues, 11 Dec 2026).
+    // Mutilate's two hands (flags [1] 0x6: 48664 and 48665; the Assassination Rogue, 17 Dec 2026): + 20 % to the total percent on a poisoned
+    // target (l.3628–3651: mutilatePoisoned).
+    if (spell.familyFlags[0]! & 0x6000000) throw new Error(`spell ${spell.id}: EffectWeaponDmg's rogue case for Hemorrhage or Ghostly Strike (SE l.3612–3627) is not built`);
+    if (spell.familyFlags[1]! & 0x40000) { if (caster.kind === "player" && w.subclass === 15) totalPct = addPct(totalPct, 50); }
+    else if ((spell.familyFlags[1]! & 0x6) && mutilatePoisoned(caster, target, spell)) totalPct = addPct(totalPct, 20);
   } else if (spell.family === 11) {
     // The shaman's case (SE l.3671–3681; the Enhancement Shaman, 11 Dec 2026): the Skyshatter Harness's OVERRIDE_CLASS_SCRIPTS 5634 (not in the
     // premade: an error where held); any shaman weapon spell + 25 % while a DUMMY of the shaman family with SpellIconID 688 at effect 0 is held

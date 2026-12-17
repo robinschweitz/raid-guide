@@ -6,12 +6,16 @@ import type { Aura, Unit, World } from "../../types.ts";
 import { auraScripts, spellScripts } from "../hooks.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
 import { holds, pctOf } from "./common.ts";
-import { EFFECT, recordOf, spellInfo } from "../data.ts";
+import { EFFECT, recordOf, spellInfo, type SpellInfo } from "../data.ts";
 import { casterState } from "../state.ts";
 import { addPct, auraEffectsOf } from "../mods.ts";
 import { castTriggered, maxManaOf } from "../cast.ts";
 import { ownerAttacked } from "../../petAI.ts";
-import { damageTaken } from "../damage.ts";
+import { calcValue, damageTaken } from "../damage.ts";
+import { isImmuneToSpell } from "../immunity.ts";
+import { rollChance } from "../rolls.ts";
+import { unitRng } from "../../rng.ts";
+import { isMoving } from "../reach.ts";
 import { getAttackTime } from "../swing.ts";
 import { maxTicks, recalculateEffect, refreshDuration } from "../auras.ts";
 import { castDelayedWithPeriodicAmount } from "./delayedPeriodic.ts";
@@ -251,4 +255,157 @@ spellScripts["spell_hun_volley_trigger"] = {
 spellScripts["spell_hun_disengage"] = {
   casts: SCRIPT_CASTS.spell_hun_disengage,
   checkCast: (world, caster) => (caster.kind === "player" && !inCombatAt(world, world.time) ? { refusal: "aura", result: "SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW" } : null),
+};
+
+// ---- The Survival Hunter (17 Dec 2026, specs.ts SPECS["hunter:hunter:survival"]: mod-playerbots' "surv pve" premade) ----
+
+/**
+ * -53301 Explosive Shot, spell_hun_explosive_shot (HUN l.1502–1520): its only hook, AfterCast, takes the ammunition of a player caster
+ * without Lock and Load's 56453 (Spell::TakeAmmo). A premade's ammunition is never consumed (Gear.ts AMMO [Fable, 6 Dec 2026, S8 Q14]), so
+ * the script registers no hook here (a missile's AfterCast is not built in the runner, and this one would change nothing). The shot's
+ * damage is its PERIODIC_DUMMY's tick (cast.ts tick: HandlePeriodicDummyAuraTick SAE l.5979–5986, 53352).
+ */
+spellScripts["spell_hun_explosive_shot"] = { casts: SCRIPT_CASTS.spell_hun_explosive_shot };
+
+/** SPELL_LOCK_AND_LOAD_TRIGGER, SPELL_LOCK_AND_LOAD_MARKER, SPELL_FROST_TRAP_SLOW (HUN enum l.68–70). */
+const LOCK_AND_LOAD_TRIGGER = 56453, LOCK_AND_LOAD_MARKER = 67544, FROST_TRAP_SLOW = 67035;
+/** PROC_FLAG_DONE_TRAP_ACTIVATION 0x200000, PROC_FLAG_DONE_PERIODIC 0x40000 (SpellMgr.h); SPELL_SCHOOL_MASK_FROST 0x10. */
+const DONE_TRAP_ACTIVATION = 0x200000, DONE_PERIODIC = 0x40000, SCHOOL_MASK_FROST = 0x10;
+/**
+ * -56342 Lock and Load (spell_hun_lock_and_load, HUN l.1215–1282):
+ * - DoCheckProc (l.1228–1233): not while the actor holds the marker 67544;
+ * - DoCheckEffectProc of effect 0 (PROC_TRIGGER_SPELL, l.1235–1254): a trap activation (PROC_FLAG_DONE_TRAP_ACTIVATION) of a spell with the
+ *   frost school (since 3.3.3 not Explosive Trap's) whose original target is not immune to the Frost Trap slow 67035, then roll_chance_i of
+ *   the effect's amount;
+ * - DoCheckEffectProc of effect 1 (DUMMY, l.1256–1262): a periodic tick (PROC_FLAG_DONE_PERIODIC), then roll_chance_i of its amount; the
+ *   spell_proc row's family masks hold Black Arrow and the Explosive and Immolation Traps' periodic parts (-56342: 24 / 0x8000000 / 0x24000);
+ * - OnProc (l.1264–1271): PreventDefaultAction; the actor casts 56453 (the two free shots) and the marker 67544 at itself, triggered.
+ * The trap effect's immunity test reads the trap spell's original target (Spell::GetOriginalTarget): a frost trap's own target here, the
+ * unit the event names.
+ */
+auraScripts["spell_hun_lock_and_load"] = {
+  casts: SCRIPT_CASTS.spell_hun_lock_and_load,
+  prevents: [0, 1],
+  checkProc: (c) => !holds(c.ev.actor, LOCK_AND_LOAD_MARKER),
+  checkEffectProc: {
+    0: (c) => {
+      if (!(c.ev.typeMask & DONE_TRAP_ACTIVATION)) return false;
+      if (!c.ev.spell || !(c.ev.spell.school & SCHOOL_MASK_FROST)) return false;
+      const target = c.ev.target;
+      if (target && isImmuneToSpell(c.world, target, spellInfo(FROST_TRAP_SLOW))) return false;
+      return rollChance(unitRng(c.world, c.holder), c.amount(0));
+    },
+    1: (c) => (c.ev.typeMask & DONE_PERIODIC) !== 0 && rollChance(unitRng(c.world, c.holder), c.amount(1)),
+  },
+  proc: (c) => {
+    castTriggered(c.world, c.ev.actor, c.ev.actor, LOCK_AND_LOAD_TRIGGER, c.ev.at);
+    castTriggered(c.world, c.ev.actor, c.ev.actor, LOCK_AND_LOAD_MARKER, c.ev.at);
+    return "prevent";
+  },
+};
+
+/** SPELL_HUNTER_THRILL_OF_THE_HUNT_MANA (HUN enum l.75). */
+const THRILL_OF_THE_HUNT_MANA = 34720;
+/** SPELL_AURA_PERIODIC_DUMMY (SpellAuraDefines.h). */
+const AURA_PERIODIC_DUMMY = 226;
+/** A spell's mana cost before mods: ManaCost + CalculatePct(GetCreateMana(), ManaCostPercentage) (uint32 of the float, as CalculatePct's T). */
+function baseManaCost(caster: Unit, spell: SpellInfo): number {
+  return spell.cast.manaCost + Math.trunc(f(f((caster.sheet?.baseMana ?? 0) * spell.cast.manaCostPct) / 100));
+}
+/**
+ * -34497 Thrill of the Hunt (spell_hun_thrill_of_the_hunt, HUN l.1365–1425) on its DUMMY effect 0, PreventDefaultAction; nothing without
+ * the event's spell or for a holder that is not a player (l.1376–1384):
+ * - Explosive Shot's damage (the event spell's family flags [2] 0x200, 53352): from the action target's first PERIODIC_DUMMY of the hunter's
+ *   family with [1] 0x80000000 from the holder (Unit::GetAuraEffect, the Explosive Shot aura): (its ManaCost + CalculatePct(GetCreateMana,
+ *   ManaCostPercentage)) × 4 / 10 / 3 (l.1393–1405);
+ * - any other spell: (ManaCost + the percent) × 4 / 10 (l.1406–1407);
+ * then, above 0, 34720 at the holder with base point 0 that mana, triggered (l.1412–1415). The spell-mod-taking-spell switch around it
+ * (l.1388–1390, 1410) only keeps Lock and Load's charge from dropping in the middle; the engine drops spell-mod charges after the cast.
+ */
+auraScripts["spell_hun_thrill_of_the_hunt"] = {
+  casts: SCRIPT_CASTS.spell_hun_thrill_of_the_hunt,
+  prevents: [0],
+  effectProc: {
+    0: (c) => {
+      const procSpell = c.ev.spell;
+      if (!procSpell || c.holder.kind !== "player") return "prevent";
+      let mana = 0;
+      if (procSpell.familyFlags[2]! & 0x200) {
+        const victim = c.ev.target;
+        if (!victim) return "prevent";
+        const shot = auraEffectsOf(victim).find((e) => e.aura === AURA_PERIODIC_DUMMY && e.family === FAMILY_HUNTER && (recordOf(e.spell)!.familyFlags[1]! & 0x80000000) !== 0 && e.source === c.holder.id);
+        if (shot) mana = Math.trunc(Math.trunc((baseManaCost(c.holder, spellInfo(shot.spell)) * 4) / 10) / 3);
+      } else mana = Math.trunc((baseManaCost(c.holder, procSpell) * 4) / 10);
+      if (mana <= 0) return "prevent";
+      castTriggered(c.world, c.holder, c.holder, THRILL_OF_THE_HUNT_MANA, c.ev.at, { amounts: { 0: mana }, triggeredBy: c.spell });
+      return "prevent";
+    },
+  },
+};
+
+/** SPELL_HUNTER_REPLENISHMENT (HUN enum l.76). */
+const REPLENISHMENT = 57669;
+/**
+ * -53290 Hunting Party (spell_hun_hunting_party, HUN l.1428–1447) on its DUMMY effect 0: PreventDefaultAction, then the actor casts
+ * Replenishment 57669, triggered by the aura (CastSpell(nullptr, …): its targets are its own area, scripts/generic.ts spell_gen_replenishment).
+ */
+auraScripts["spell_hun_hunting_party"] = {
+  casts: SCRIPT_CASTS.spell_hun_hunting_party,
+  prevents: [0],
+  effectProc: {
+    0: (c) => {
+      castTriggered(c.world, c.ev.actor, c.ev.actor, REPLENISHMENT, c.ev.at, { triggeredBy: c.spell });
+      return "prevent";
+    },
+  },
+};
+
+/** SPELL_HUNTER_SNIPER_TRAINING_R1, SPELL_HUNTER_SNIPER_TRAINING_BUFF_R1 (HUN enum l.62–63). */
+const SNIPER_TRAINING_R1 = 53302, SNIPER_TRAINING_BUFF_R1 = 64418;
+/**
+ * -53302 Sniper Training (spell_hun_sniper_training, HUN l.747–791), a talent's passive PERIODIC_TRIGGER_SPELL of 1 s on effect 0 whose
+ * amount counts the still seconds:
+ * - OnEffectUpdatePeriodic (l.773–782), each tick before the tick itself (AuraEffect::Update SAE l.937–943): a moving player
+ *   (Player::isMoving: reach.ts isMoving) sets the amount back to CalculateSpellDamage (the effect's value), a still one takes 1 off it;
+ * - OnEffectPeriodic (l.756–771), PreventDefaultAction: at 0 or below, the holder casts the buff of its rank (64418 + id − 53302) at
+ *   itself, triggered, and the amount goes back to the effect's value.
+ * The passive's amount lives in the holder's ai (`sniperTraining`), from the effect's value at the first tick (the aura's apply amount).
+ * Ours [I]: the passive's ticks start at enable (runner.ts passiveTimers), as the talent's aura from login does.
+ */
+auraScripts["spell_hun_sniper_training"] = {
+  casts: SCRIPT_CASTS.spell_hun_sniper_training,
+  effectPeriodic: {
+    0: (c) => {
+      const record = { ...recordOf(c.spell)!, id: c.spell };
+      const value = (): number => calcValue(c.holder, record, 0, unitRng(c.world, c.holder));
+      const state = c.holder.ai as { sniperTraining?: number };
+      let amount = state.sniperTraining ?? value();
+      amount = c.holder.kind === "player" && isMoving(c.holder) ? value() : amount - 1;
+      if (amount <= 0) {
+        castTriggered(c.world, c.holder, c.holder, SNIPER_TRAINING_BUFF_R1 + c.spell - SNIPER_TRAINING_R1, c.at, { triggeredBy: c.spell });
+        if (c.holder.kind === "player") amount = value();
+      }
+      state.sniperTraining = amount;
+      return "prevent";
+    },
+  },
+};
+
+/** SPELL_HUNTER_WYVERN_STING_DOT 24131 (HUN enum l.41) at rank 6: GetSpellWithRank(24131, 6) (spell_ranks: 24131, 24134, 24135, 27069, 49009, 49010). */
+const WYVERN_STING_DOT_R6 = 49010;
+/**
+ * -19386 Wyvern Sting (spell_hun_wyvern_sting, HUN l.139–153): AfterEffectRemove of effect 0 (MOD_STUN) casts the DoT of the sting's rank
+ * (GetSpellWithRank(24131, rank): spell_ranks 24131 → 49010 at rank 6) at the holder, by the sting's caster, triggered. Rank 6 49012 only
+ * (the premade's): another rank is an error.
+ */
+auraScripts["spell_hun_wyvern_sting"] = {
+  casts: SCRIPT_CASTS.spell_hun_wyvern_sting,
+  afterRemove: {
+    0: (world, holder, aura, _mode, at) => {
+      const caster = aura.source !== undefined ? world.units[aura.source] : undefined;
+      if (!caster) return;
+      if (aura.spell !== 49012) throw new Error(`Wyvern Sting ${aura.spell}: only rank 6 49012's DoT (49010) is built`);
+      castTriggered(world, caster, holder, WYVERN_STING_DOT_R6, at);
+    },
+  },
 };

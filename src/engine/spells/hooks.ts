@@ -60,8 +60,8 @@ export interface AuraScript {
   /** DoCheckProc (Aura::CallScriptCheckProcHandlers, SA l.2330). */
   checkProc?(c: ProcCall): boolean;
   /**
-   * DoCheckEffectProc by effect index (Aura::CallScriptCheckEffectProcHandlers SA l.2774–2789, asked first by AuraEffect::CheckEffectProc
-   * SAE l.1214–1218): false keeps that effect out of the proc's effect mask (the Frost Mage's Deep Freeze Immunity State, 17 Dec 2026).
+   * DoCheckEffectProc by effect index (Aura::CallScriptCheckEffectProcHandlers, called first in AuraEffect::CheckEffectProc SAE l.1214–1218):
+   * false leaves the effect out of the proc's effect mask (Aura::GetProcEffectMask SA l.2333–2340). Lock and Load's (the Survival Hunter).
    */
   checkEffectProc?: Record<number, (c: ProcCall) => boolean>;
   /**
