@@ -57,8 +57,8 @@ Since the rogue's, every member of the default raid is a runner (no model player
 
 ## Blood Death Knight (Valdris)
 
-- **Army of the Dead 42650, Raise Dead 46584, Death Pact 48743** (both DK specs) — not modelled — waiting for the shared temporary-summon
-  module (SPELL_EFFECT_SUMMON with SummonProperties, timed despawn; another agent builds it with the shaman's totems, 17 Dec 2026), then
+- **Army of the Dead 42650, Raise Dead 46584, Death Pact 48743** (both DK specs) — not modelled — the guardian layer exists since 17 Dec
+  2026 (src/engine/guardians.ts; what the ghouls still need: "The full-kits merge", Guardians), then
   KITS `deathknight:tank` and `deathknight:melee` — spec S2 "Not in S2"; all classes goal 17 Dec 2026. Dancing Rune Weapon 49028, Bone
   Shield 49222, Hungering Cold 49203 and Anti-Magic Zone 51052: neither premade has the talent (characters.json specs), so none is on a bar.
 - **Chains of Ice 45524** (both DK specs) — not modelled: spell_dk_chains_of_ice's AfterCast Frost Fever on a hit or immune target and
@@ -112,7 +112,8 @@ Explosion, Fire Ward and Frost Ward (spell_mage_fire_frost_ward's spell power; a
 Frostbolt, Arcane Missiles (spell_mage_arcane_missiles: no T10 2P without Missile Barrage) and Arcane Blast. Not on it:
 - **Mirror Image 55342** — not built: three guardians 31216 (58831/58833/58834; Guardian::InitStatsForLevel's NPC_MIRROR_IMAGE case, PET
   l.1357–1371, the mage pet scaling auras), npc_pet_mage_mirror_image's AI (pet_mage.cpp: the owner's threat copied, Frostbolt 59638 and
-  Fire Blast 59637), spell_mage_mirror_image. The pet unit holds one pet per owner (pet.ts summonPet) and no temporary summon.
+  Fire Blast 59637), spell_mage_mirror_image. The guardian layer exists since 17 Dec 2026 (src/engine/guardians.ts); what the images
+  still need: "The full-kits merge", Guardians.
 - **The mana gem (Mana Sapphire 33312, Replenish Mana 42987) and Conjure Mana Gem 42985** — not built: the item's three charges (items.ts
   takeItems destroys an item at its first use) and the conjure's DUMMY 3 → 54409 CREATE_MANA_GEM (SE l.6597 EffectRechargeManaGem).
 - **Blink 1953** — not built: SPELL_EFFECT_LEAP 29 at TARGET_DEST_CASTER_FRONT_LEAP 55 (the collision-checked destination).
@@ -280,9 +281,8 @@ Missing:
 - **The full bar (17 Dec 2026)** adds Psychic Scream (a fear landing on a module creature is an error naming it, auras.ts; the bosses are
   immune), Fear Ward, Dispel Magic, Abolish Disease and Inner Fire (Wowhead's Shadow Priest abilities guide; mod-playerbots'
   ShadowPriestStrategy). A fear on a pet (a charmed priest's scream at a hunter's wolf) stays held without its flee, as before.
-- **Shadowfiend 34433** — not built: a temporary guardian 19668 (Guardian::InitStatsForLevel's NPC_SHADOWFIEND case, PET l.1325–1336: its
-  weapon damage and the scaling auras 35661–35664 with spell_pri_shadowfiend_scaling, PRI l.96), its Mana Leech 28305 → 34650 (PRI l.512),
-  spell_pri_shadowfiend_death (the glyph 58228, PRI l.992). The pet unit holds one permanent pet per owner (pet.ts summonPet).
+- **Shadowfiend 34433** — built 17 Dec 2026 (src/engine/guardians.ts; tests/engine-guardians.test.ts), on the Shadow and Discipline
+  kits and bars; not in shadow-priest.json or disc-priest.json (bot rotations unchanged). See "The full-kits merge", Guardians.
 - **Hymn of Hope, Divine Hymn, Holy Nova, Smite, the other heals** — not on the bar (Shadowform refuses them: StancesNot FORM_SHADOW,
   SpellInfo::CheckShapeshift SI l.1468–1520). Leaving Shadowform is built (17 Dec 2026, the toggles: Shadowform 15473 on the bar, a
   stance of the sheet, stance.ts; Flash Heal 48071 and Renew 48068 on the bar, whose press in the form cancels it by autoUnshift); the
@@ -322,7 +322,8 @@ Missing:
   training use or lower ranks). Shackle Undead is on it since the crowd control stage.
 - **Fortitude, Spirit and Shadow Protection as casts** — simplified (FIXED_SHARE 48074, 48162, 48170) — providers.ts —
   spec S7 "Not in S7".
-- **The Shadowfiend 34433 and its glyph** — not modelled (unless the mana test fails) — spec S7 [Fable, Q4].
+- **The Shadowfiend 34433 and its glyph** — the human's since 17 Dec 2026 (the Discipline bar; guardians.ts); the bot's rotation
+  (disc-priest.json) does not cast it — spec S7 [Fable, Q4].
 - **Pre-pull shields, PoM and Penance** — not modelled (a cross-class stage "before the pull") — spec S7 [Fable, Q7].
 - **Holy and Shadow; Circle of Healing, Lightwell, Guardian Spirit** — not modelled (not the Discipline premade's talents) — spec S7 "Not in S7".
 - **Reflective Shield, Empowered Renew, Rapture's rage and energy 63653/63655, a CONTROL_VEHICLE aura** — not modelled
@@ -576,11 +577,9 @@ Missing:
 - **Hurricane** — not in the kit: a persistent area with MOD_DECREASE_SPEED and MOD_MELEE_HASTE effects (area.ts checkAreaBuilt builds
   PERIODIC_DAMAGE, PERIODIC_DUMMY and DUMMY areas of one effect).
 - **Typhoon** — not in the kit: its trigger at TARGET_DEST_TRAJ (SIC l.5279–5294, the trajectory's range).
-- **Force of Nature 33831** — not in the kit; waits for the shared temporary-summon module (SPELL_EFFECT_SUMMON with
-  SummonProperties, timed despawn, several summons per owner; being built with the shaman's totems, coordinator 17 Dec 2026). Today
-  the engine has no SUMMON effect and one pet per owner, made at the build (petSheet.ts). What it needs: three treants (creature
-  1964) for 30 s, their stats from Pet.cpp l.1309–1323 and the scaling aura spell_dru_treant_scaling (D l.374–451); then the kit,
-  the bar and balance-druid.json (the guide: on cooldown; its notes say "not built").
+- **Force of Nature 33831** — built 17 Dec 2026 (src/engine/guardians.ts; tests/engine-guardians.test.ts): on the kit and the bar, a
+  ground-targeted press. Not in balance-druid.json (the bot's rotation unchanged: the bot would need a ground point). See "The full-kits
+  merge", Guardians.
 - **Starfall in an animal form** (its aura removed, DRU l.1027–1032) — an error where met; a Balance Druid in cat or bear form is not
   played.
 - **The Balance Druid's bot** — built 13 Dec 2026 (server/rotations/balance-druid.json; see Bot rotations); no parity run.
@@ -750,9 +749,8 @@ Missing:
     lives with 20 % health and mana. Bot shamans keep it at death but never use it — missing.
   - **Thunderstorm 59159** (Elemental) and **Ghost Wolf 2645** (every shaman): the charm stage's (17 Dec 2026), on the bars since its merge.
   - Left out: **the totems, Fire Nova, Mana Tide, Call of the Elements** (another stage, 17 Dec 2026);
-    **Feral Spirit 51533** (SPELL_EFFECT_SUMMON of two Spirit Wolves 29264 at TARGET_DEST_CASTER_FRONT, SummonProperties 1161, 45 s, with
-    spell_sha_feral_spirit_scaling and their own spells): waits for the shared temporary-summon module the totems' stage is building
-    (17 Dec 2026), so that no second summon system is made; **Hex 51514** (a creature's polymorph is not built; the bosses are immune, adds are not);
+    **Feral Spirit 51533** (two Spirit Wolves 29264 at TARGET_DEST_CASTER_FRONT, SummonProperties 1161, 45 s): its summon is built
+    (guardians.ts, 17 Dec 2026), the wolves are not (see "The full-kits merge", Guardians), so it stays off the kit; **Hex 51514** (a creature's polymorph is not built; the bosses are immune, adds are not);
     **Bloodlust** (Horde); **Ancestral Spirit, Water Walking, Water Breathing, Astral Recall, Far Sight,
     Rockbiter Weapon** (no use in an ICC fight); **Earth Shield and Riptide on Elemental and Enhancement** (talents they lack); **casting an
     imbue at a weapon** (above).
@@ -778,8 +776,8 @@ Missing:
     fallback; its 2.2 s cast is a wait then a triggered cast [I].
   - **Mana Tide at a model member** — a member without runner state keeps no mana: it gets nothing [I].
   - **MovePositionToFirstCollision** (S l.1769) for the place, and the totem's fall — not modelled (no walls near the casters) [I].
-  - **The other guardians** (Shadowfiend, Mirror Image, Force of Nature, Feral Spirit, Army of the Dead, Gargoyle, Raise Dead) — not
-    built; summons.ts throws for any SummonProperties kind but the totem slots (summonData.ts summonKindOf).
+  - **The other guardians** — the guardian layer since 17 Dec 2026 (guardians.ts): the Shadowfiend and Force of Nature built; Mirror
+    Image, Feral Spirit, Army of the Dead, the Gargoyle and Raise Dead not (see "The full-kits merge", Guardians).
 - **Bloodlust (Horde); a model shaman's Mana Tide** (a runner's is built, 17 Dec 2026) — not modelled — NR S5b "Gaps"; spec S5 §S5b.
 - **Heroism's moment** (no playbook has a rule; no shaman in the default raid) — owner decision pending (recommended: wait
   for a shaman in a raid setup) — playbooks — NR S5b "Owner questions" 2.
@@ -885,7 +883,7 @@ to the logs.
   Glyph of Chain Heal; injured is mod-playerbots' 85 %. Checked on our side (Saurfang 10N RG, seed 1, 200 s): never 4 members at or
   below 85 %, 3 for 16 s; the likely cause was ours, the Blood Beasts' weak hits (calibrated 17 Dec 2026: recheck). Totems and Mana Tide in since
   17 Dec 2026 (see "Restoration, 17 Dec 2026" above). Left out: Cleanse Spirit (a cure entry takes one dispel effect), Wind Shear (the playbook's interrupts).
-- **Not in the kits:** Force of Nature (waits for the shared summon module; see Balance Druid). Horn of Winter, Killing Spree and
+- **Not in the rotations:** Force of Nature and the Shadowfiend (on the human's kits since 17 Dec 2026). Horn of Winter, Killing Spree and
   Tricks of the Trade are in the kits and the rotations since 17 Dec 2026.
 - **Charm tables for every spec** (17 Dec 2026; a charmed hunter and a charmed Balance Druid had none, Deathwhisper 10H's Dominate
   Mind): charm.ts CHARM_PREMADES lists all 20. Built for them: the spell_linked_spell hit links (Repentance's −61840, Spell::
@@ -934,12 +932,9 @@ to the logs.
 
 ### Engine
 
-- **Temporary summoned guardians** (17 Dec 2026, the priests' and the Fire Mage's full bars) — not built: SPELL_EFFECT_SUMMON 28 with its
-  SummonProperties, a TempSummon's duration and despawn, more than one controlled unit per owner (pet.ts summonPet holds one permanent pet),
-  and Guardian::InitStatsForLevel's entry cases (PET l.1240–1400). Shadowfiend 34433 (creature 19668: pet_levelstats level 80 hp 2937,
-  mana 5496; its auras 28305 Mana Leech, 8273 Bonus Dodge, 57989 Shadowfiend Death; Shadowcrawl 63619; the scaling 35661–35664 are
-  spell_dbc rows, not in the client's Spell.dbc) and Mirror Image 55342 (three 31216, npc_pet_mage_mirror_image) wait for it, as do the
-  other classes' (Force of Nature, Feral Spirit, the Gargoyle): one shared stage rather than one per class.
+- **Temporary summoned guardians** — the layer is built (17 Dec 2026, src/engine/guardians.ts on summons.ts: SummonGuardian, InitStatsForLevel's
+  default branch per entry, several controlled units per owner, PetAI for a controllable guardian); built guardians: the Shadowfiend and
+  Force of Nature's treants. The rest: "The full-kits merge", Guardians.
 - **Held MOD_RESISTANCE_PCT 101 of a magic school (the resistances)** — not modelled (cast.ts checkEffects refuses it) — held.ts
   — SAE l.4166–4186; FNR S12a2 Task 1.
 - **Held MOD_TOTAL_STAT_PERCENTAGE 137 of stamina or all stats** — not modelled (refused) — held.ts, spells/stamina.ts —
@@ -950,8 +945,8 @@ to the logs.
 - **Line of sight** — not modelled (no arena has walls) — cast.ts, castable.ts — RT S1b (S l.6131–6150, l.8417–8429).
 - **Spell facing (FacingCasterFlags) and minimum ranges** — not modelled — castable.ts — RT S2a1 (S l.7398–7400).
 - **Spell pushback (REDUCE_PUSHBACK held, read by nobody)** — not modelled — runner — RT S3a.
-- **Other pets and guardians** (DRW, Army, ghoul, Shadowfiend, Mirror Image, warlock pets) — not modelled; the pet unit exists
-  since S8a2 (pet.ts, petAI.ts, petSheet.ts) — each in its class's stage — spec S8.
+- **Other pets and guardians** (DRW, Army, ghoul, Mirror Image) — not modelled; the pet unit exists since S8a2 (pet.ts, petAI.ts,
+  petSheet.ts), the guardian layer since 17 Dec 2026 (guardians.ts: the Shadowfiend, the treants) — each in its class's stage — spec S8.
 - **Rage and energy; runic power for other classes stays 0 (GetCreatePowers gives 1000)** — not modelled — cast.ts,
   runes.ts — RT S2a1, S7a1.
 - **"In combat" is the fight's, not Unit::IsInCombat per unit** — simplified — world.combatStart — RT S2a1.
@@ -1441,7 +1436,34 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
   spell (Targets 0x40), the one cause: the ground cursor (**Ground targeting**, above) is not built.
 - **A charmed model shaman's passive shield charges** — throw (procs.ts passiveChargesNotBuilt); only reachable with model shamans.
 - **Totems** — not drawn in 3D, not targetable; Searing Totem's fallback target untraced.
-- **Guardians on the summons module** — Shadowfiend, Mirror Image, Force of Nature, Feral Spirit, the DK's Ghoul and Army: not built.
+- **Guardians on the summons module** (17 Dec 2026, src/engine/guardians.ts, character/guardianKinds.ts; tests/engine-guardians.test.ts).
+  Built: **the Shadowfiend 34433** (19668 at the target: pet_levelstats, the shadow white swing with its partial resists, Mana Leech 28305 →
+  34650, Glyph of Shadowfiend 57989 → 58227, Shadowcrawl 63619 and its Warp 35779, spell_pri_shadowfiend_scaling) on the Shadow and
+  Discipline kits and bars; **Force of Nature 33831** (three treants 1964 at the ground point, the class's base stats, spell_dru_treant_scaling,
+  Brambles 50419 held, effect 1's PERIODIC_DUMMY without a tick) on the Balance kit and bar. The guardians follow PetAI (OwnerAttacked to every
+  controlled unit, SelectNextTarget, KilledUnit, their own follow angle). Not checked in the browser; no AzerothCore reference run.
+  Not built or left out:
+  - **Feral Spirit 51533** — the summon is (two wolves before the shaman: TARGET_DEST_CASTER_FRONT 47 with the caster as TargetB), the
+    wolves are not: each autocasts Bash 58861 (MOD_STUN; against the bosses' immunity) and Spirit Wolf Leap 58867 (CharmInfo::InitCharmCreateSpells:
+    autocastable with an explicit unit target), whose JUMP_DEST 42 (Spell::EffectJumpDest SE l.1145–1210: MoveJump at CalculateJumpSpeeds'
+    speed to TARGET_DEST_TARGET_BACK 65 / DEST_DEST_RANDOM 86) is not built; then spell_sha_feral_spirit_scaling (its 1 s CalcPeriodic, SHA
+    l.207–315), Spirit Hunt 58877 (SHA l.1333–1364) and the orc's Command 65223. The kit check refuses a guardian summon whose autocasts are
+    not built (summonHooks.check), so it stays off the Enhancement kit.
+  - **Mirror Image 55342** — npc_pet_mage_mirror_image (pet_mage.cpp l.58–247: CasterAI with AISpellInfo's cooldowns, Frostbolt 59638 every
+    2.5 s and Fire Blast 59637 every 6.5 s, the owner's threat copied onto each boss, his visible auras copied, Clone Me! 45204, death at
+    29.5 s, REACT_DEFENSIVE), spell_mage_mirror_image (55342's 58836 PERIODIC_DUMMY), spell_mage_pet_scaling 35657–35660, and the summons at
+    TARGET_DEST_CASTER 18 after SpellInfoCorrections l.1118–1122. guardians.ts throws for a creature with a ScriptName.
+  - **Raise Dead 46584 and Army of the Dead 42650** — spell_dk_raise_dead (the corpse or Corpse Dust), npc_pet_dk_ghoul and
+    npc_pet_dk_army_of_the_dead (their creature scripts), the ghouls' energy (Unit::SetMinion U l.7663–7665; enablePet throws for 24207),
+    Claw 47468 and Leap 47482, the Army's channel of 42651 every 500 ms at TARGET_DEST_DEST_RANDOM 86, spell_dk_pet_scaling and
+    spell_dk_army_of_the_dead_passive.
+  - **PetAI's auto-select** (SelectNextTarget's allowAutoSelect: SelectNearestTargetInAttackDistance within 45 yd) — throws "not built" when an
+    attackable unit is near and nothing else gave a target; the owner's attacker, his victim and OwnerAttacked are built.
+  - **A guardian at the owner's death unsummons one step late [I]** (the layer's update); the units at Force of Nature's point within radius
+    0 (effect 0's TARGET_UNIT_DEST_AREA_ENTRY) are not selected [I]; GetRandomPoint's draws come from the owner's random source [I].
+  - **Guardians' magic resistances from their creature_template** — not read (the dummy's spells are physical); the totems are not in
+    pet.ts controlledOf (OwnerAttacked reaches no totem: AC's totems have their own AI).
+  - **Bot rotations** — no rotation casts a guardian (shadow-priest.json, disc-priest.json, balance-druid.json unchanged).
 - The Mana Gem's charges; Explosive and Frost Trap; the pets' command bars; Fear, Hex and Polymorph on
   creatures with an AI — not built (the crowd control stage below).
 - **Horn of Winter in the default raid has one source** (the runner Frost DK); the takeover test runs in a raid of two Blood DK tanks.

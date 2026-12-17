@@ -239,8 +239,8 @@ spellScripts["spell_hun_volley_trigger"] = {
   afterCast: (world, caster, _spell, targets, at) => {
     const first = targets[0];
     if (!first || caster.kind !== "player") return;
-    const pet = caster.pet !== undefined ? world.units[caster.pet] : undefined;
-    if (pet?.alive) ownerAttacked(world, caster, first, at);
+    // Each living unit of m_Controlled (petAI.ts ownerAttacked walks pet.ts controlledOf: his pet and guardians).
+    ownerAttacked(world, caster, first, at);
   },
 };
 

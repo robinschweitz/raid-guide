@@ -16,7 +16,7 @@ import { rollChance } from "../rolls.ts";
 import { isTargetingArea } from "../aoe.ts";
 import { maxTicks } from "../auras.ts";
 import { castDelayedWithPeriodicAmount } from "./delayedPeriodic.ts";
-import { addPct, AURA, auraEffectsOf, isControlled } from "../mods.ts";
+import { addPct, applyModF, AURA, auraEffectsOf, isControlled, OP } from "../mods.ts";
 import type { Aura, Unit } from "../../types.ts";
 import { inGroup, isInRaidWith } from "../friendly.ts";
 import { casterState } from "../state.ts";
@@ -734,5 +734,42 @@ auraScripts.spell_dru_leader_of_the_pack = {
       if ((c.held?.source ?? holder.id) === holder.id)
         castTriggered(c.world, holder, holder, LOTP_MANA, at, { amounts: { 0: pctOf(holder.sheet?.maxMana ?? 0, amount * 2) }, triggeredBy: c.spell });
     },
+  },
+};
+
+/**
+ * spell_dru_treant_scaling (DRU l.374–449; 35669–35672, the treant's InitStatsForLevel auras, PET l.1309–1324): its DoEffectCalcAmount hooks
+ * are character/petSheet.ts treantScaling (the sheet's passive amounts); no CalcPeriodic.
+ */
+auraScripts["spell_dru_treant_scaling"] = { casts: SCRIPT_CASTS.spell_dru_treant_scaling };
+
+/**
+ * spell_dru_brambles_treant (DRU l.292–325; Brambles 50419, the treant's creature_template_addon aura):
+ * - DoEffectCalcAmount of effect 0 (MOD_DAMAGE_PERCENT_DONE, l.310–318): the summoner's ApplySpellMod(Barkskin 22812, SPELLMOD_CHANCE_OF_SUCCESS)
+ *   on the DBC amount (0);
+ * - DoCheckProc (l.296–308): with the owner's own Barkskin up, roll_chance_i of the same mod on 0; else no proc (effect 1's PROC_TRIGGER_SPELL
+ *   50411, the daze).
+ * Without the Brambles talent (no premade has it) the mod is 0: no bonus and no proc (roll_chance_i(0) never passes; the roll is not drawn
+ * [I]). A mod above 0 (the talent's daze and damage) is not built: an error.
+ */
+const BARKSKIN = 22812;
+const barkskinChance = (owner: Unit): number => {
+  const amount = Math.trunc(applyModF(owner, spellInfo(BARKSKIN), OP.CHANCE_OF_SUCCESS, 0));
+  if (amount !== 0) throw new Error(`${owner.name}: Brambles' treant part (DRU l.292–325: the damage bonus and the daze 50411) is not built`);
+  return amount;
+};
+auraScripts["spell_dru_brambles_treant"] = {
+  casts: SCRIPT_CASTS.spell_dru_brambles_treant,
+  calcAmount: {
+    0: (c) => {
+      const owner = c.holder.owner === undefined ? undefined : c.world.units[c.holder.owner];
+      return owner ? c.amount + barkskinChance(owner) : c.amount;
+    },
+  },
+  checkProc: (c) => {
+    const owner = c.holder.owner === undefined ? undefined : c.world.units[c.holder.owner];
+    if (!owner || owner.kind !== "player") return false;
+    if (!owner.auras.some((a) => a.spell === BARKSKIN && a.source === owner.id)) return false;
+    return barkskinChance(owner) > 0;
   },
 };

@@ -11,17 +11,19 @@
 //   kind's `update` (Totem::Update's owner checks);
 // - unsummon: the kind's `unsummon` first (Totem::UnSummon's own part), then the slot cleared, the cast cancelled, its own auras and its owned
 //   area applications on others removed (CleanupBeforeRemoveFromMap → RemoveAllAuras), off the threat lists, out of the world.
-// Not built: summons of other kinds (guardians, minions, puppets), a summon's death by damage (no kind takes damage yet), a summon's
-// movement (the totems stand), TEMPSUMMON_DEAD_DESPAWN corpses.
+// The kinds built: the shaman's totems (totems.ts) and the guardians (guardians.ts, 17 Dec 2026: Spell::SummonGuardian with its own
+// placement through SummonLayer.summon; a guardian walks, fights and takes damage as a pet unit does).
+// Not built: minions, puppets and vehicles, a totem's death by damage (no boss targets one), TEMPSUMMON_DEAD_DESPAWN corpses.
 
 import type { Unit, World } from "./types.ts";
+import type { Point } from "./geometry.ts";
 import { addUnit, despawn, inWorld, type System } from "./world.ts";
 import { registerPetOwner } from "./petOwners.ts";
 import { castHooks } from "./spells/hooks.ts";
 import { reselectVictim, removeAuraEntry } from "./combat.ts";
 import type { EffectData, SpellInfo } from "./spells/data.ts";
 import { applyModF, OP } from "./spells/mods.ts";
-import { summonCreatureOf, summonHooks, summonKindOf, summonPropertiesOf, summonSlotsOf, summonStateOf, type SummonCreatureData, type SummonKind,
+import { summonCreatureOf, summonHooks, summonKindOf, summonPropertiesOf, summonSlotsOf, summonStateOf, UNIT_KIND_OF, type SummonCreatureData, type SummonKind,
   type SummonPropertiesData, type SummonState } from "./spells/summonData.ts";
 
 export { summonInSlot, summonStateOf, summonSlotsOf } from "./spells/summonData.ts";
@@ -39,6 +41,13 @@ export interface SummonLayer {
   update?(world: World, unit: Unit, at: number): void;
   /** Its own part of UnSummon, before the generic one (Totem::UnSummon's aura removal from the owner and the group). */
   unsummon?(world: World, unit: Unit, at: number): void;
+  /**
+   * Its own case of Spell::EffectSummonType in place of the generic one (guardians.ts: Spell::SummonGuardian, SE l.6291–6430: several units,
+   * their places and levels); it makes each unit with makeSummonUnit. `explicit` is the cast's unit target (the destination's reference for
+   * TARGET_DEST_TARGET_ENEMY), `dest` the cast's destination (m_destTargets of the effect, S l.899–900: a ground-targeted cast's point). The
+   * generic `health` and `init` are then not called.
+   */
+  summon?(world: World, owner: Unit, spell: SpellInfo, e: EffectData, properties: SummonPropertiesData, explicit: Unit | null, at: number, dest?: Point): Unit[];
 }
 const layers: Partial<Record<SummonKind, SummonLayer>> = {};
 /** A kind's layer (totems.ts registers "totem" at import). */
@@ -79,7 +88,7 @@ function placeAtCaster(owner: Unit, e: EffectData): { x: number; y: number } {
  * The summon's duration (SE l.2472–2474): the spell's GetDuration with the owner's SPELLMOD_DURATION (its spell-mod owner); −1 or 0 has no
  * timer (TS l.212–213: TEMPSUMMON_DEAD_DESPAWN for 0; −1 is an endless spell).
  */
-function durationOf(owner: Unit, spell: SpellInfo): number {
+export function durationOf(owner: Unit, spell: SpellInfo): number {
   const base = spell.cast.duration;
   if (base === -1 || base === 0) return Infinity;
   return Math.trunc(applyModF(owner, spell, OP.DURATION, base));
@@ -87,18 +96,34 @@ function durationOf(owner: Unit, spell: SpellInfo): number {
 
 /**
  * Spell::EffectSummonType for one built effect (SE l.2448–2557) at HANDLE_HIT: the creature EffectMiscValue with the SummonProperties
- * EffectMiscValueB, owned by the caster (m_originalCaster, l.2466–2467), returned.
+ * EffectMiscValueB, owned by the caster (m_originalCaster, l.2466–2467): the units made (a kind's own case, SummonLayer.summon, or the
+ * generic one: a single unit at the caster's corner).
  */
-export function summonCreature(world: World, owner: Unit, spell: SpellInfo, e: EffectData, at: number): Unit {
+export function summonCreature(world: World, owner: Unit, spell: SpellInfo, e: EffectData, at: number, explicit: Unit | null = null, dest?: Point): Unit[] {
   const properties: SummonPropertiesData = summonPropertiesOf(e.miscB);
   const kind = summonKindOf(properties);
   if (!kind) throw new Error(`spell ${spell.id}: SummonProperties ${e.miscB} (category ${properties.category}, type ${properties.type}) is not built`);
   const layer = layerOf(kind);
+  if (layer.summon) return layer.summon(world, owner, spell, e, properties, explicit, at, dest);
   const creature = summonCreatureOf(e.misc);
   const pos = placeAtCaster(owner, e);
   const maxHp = layer.health(world, owner, spell, e);
+  const unit = makeSummonUnit(world, owner, spell, e, properties, kind, { name: creature.name, level: owner.level, pos, combatReach: creature.combatReach, maxHp }, at);
+  layer.init(world, owner, unit, spell, e, creature, at);
+  return [unit];
+}
+
+/**
+ * Map::SummonCreature's unit (O l.2253–2345) as far as every kind shares it: the unit (of the kind's creature kind, summonData.ts
+ * UNIT_KIND_OF; the owner's facing, raid subgroup and height), its owner (Unit.owner and the spell-mod owner, petOwners.ts), its state
+ * (TempSummon's timer from the spell's duration, TempSummon::InitStats TS l.199–213) and the slot (TS l.229–244: a summon already in it is
+ * unsummoned first).
+ */
+export function makeSummonUnit(world: World, owner: Unit, spell: SpellInfo, e: EffectData, properties: SummonPropertiesData, kind: SummonKind,
+  props: { name: string; level: number; pos: { x: number; y: number }; combatReach: number; maxHp: number; runSpeed?: number }, at: number): Unit {
   const unit = addUnit(world, {
-    kind, name: creature.name, level: owner.level, pos, facing: owner.facing, combatReach: creature.combatReach, maxHp, hp: maxHp,
+    kind: UNIT_KIND_OF[kind], name: props.name, level: props.level, pos: props.pos, facing: owner.facing, combatReach: props.combatReach, maxHp: props.maxHp, hp: props.maxHp,
+    ...(props.runSpeed !== undefined ? { runSpeed: props.runSpeed } : {}),
     ...(owner.group !== undefined ? { group: owner.group } : {}),
     ...(owner.z !== undefined ? { z: owner.z } : {}),
   });
@@ -106,17 +131,16 @@ export function summonCreature(world: World, owner: Unit, spell: SpellInfo, e: E
   registerPetOwner(unit, owner);
   const state: SummonState = { spell: spell.id, entry: e.misc, properties: e.miscB, slot: properties.slot, kind, until: at + durationOf(owner, spell) };
   unit.ai.summon = state;
-  // TempSummon::InitStats (TS l.229–244): a slot's summon already there is unsummoned, then the slot holds the new one.
+  // TempSummon::InitStats (TS l.232–244): a slot's summon already there is unsummoned, then the slot holds the new one.
   if (properties.slot) {
     const slots = summonSlotsOf(owner);
     const old = slots[properties.slot];
     if (old !== undefined && old !== unit.id && world.present.includes(old)) unsummon(world, world.units[old]!, at);
     slots[properties.slot] = unit.id;
   }
-  layer.init(world, owner, unit, spell, e, creature, at);
   return unit;
 }
-summonHooks.summon = (world, caster, spell, e, at) => { summonCreature(world, caster, spell, e, at); };
+summonHooks.summon = (world, caster, spell, e, at, explicit, dest) => { summonCreature(world, caster, spell, e, at, explicit, dest); };
 
 /**
  * TempSummon::UnSummon (TS l.292–330) with the kind's part first: the owner's slot cleared, its cast cancelled, its auras and its owned area

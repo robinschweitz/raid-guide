@@ -1,6 +1,6 @@
 // The pet unit (S8a2): a Guardian of a player, a full unit of the world (its sheet, auras, CasterState, swing timer). `PetDef` is the data
-// per pet kind; the hunter's wolf is the only one built (Shadowfiend, the Death Knight's pets and the warlock's are Gaps: PET l.1325–1336,
-// l.1407).
+// per pet kind: the hunter's wolf and the warlock's felhunter. The guardians (the Shadowfiend first) are pet units too, made by guardians.ts
+// from their creature rows (17 Dec 2026).
 import type { Unit, World } from "./types.ts";
 import { addUnit, BASE_RUN_SPEED, despawn, inWorld } from "./world.ts";
 import { petDataOf } from "./spells/data.ts";
@@ -41,16 +41,24 @@ export const controlledByPlayer = (world: World, unit: Unit): boolean => unit.ki
  */
 export const raidUnits = (world: World): Unit[] => inWorld(world).filter((u) => u.kind === "player" || (u.kind === "pet" && ownerOf(world, u)?.kind === "player"));
 /**
- * CreatureAI::DoZoneInCombat's walk (CAI l.142–158): each living player of the map (IsValidCombatTarget), then the units it controls
- * (m_Controlled: its live pet), in world order. `keep` filters the players (a module's own conditions); a kept player's pet follows it.
+ * Unit::m_Controlled of a player as the engine holds it (Unit::SetMinion U l.7614): his pet and his guardians (guardians.ts, Unit.ai.guardian)
+ * in the world, alive or not, in world order [I: a std::set of pointers]. His totems are minions there too; they are left out here: no
+ * reader of this list (OwnerAttacked, DoZoneInCombat) was built for them.
+ */
+export const controlledOf = (world: World, owner: Unit): Unit[] =>
+  inWorld(world).filter((u) => u.owner === owner.id && u.kind === "pet" && (u.id === owner.pet || u.ai.guardian !== undefined));
+
+/**
+ * CreatureAI::DoZoneInCombat's walk (CAI l.142–161): each living player of the map (IsValidCombatTarget), then the units it controls
+ * (m_Controlled: its live pet and guardians, controlledOf), in world order. `keep` filters the players (a module's own conditions); a kept
+ * player's pet and guardians follow it.
  */
 export function zoneUnits(world: World, keep: (player: Unit) => boolean = () => true): Unit[] {
   const out: Unit[] = [];
   for (const u of inWorld(world)) {
     if (u.kind !== "player" || !u.alive || !keep(u)) continue;
     out.push(u);
-    const pet = petOf(world, u);
-    if (pet) out.push(pet);
+    for (const c of controlledOf(world, u)) if (c.alive) out.push(c);
   }
   return out;
 }

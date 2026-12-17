@@ -221,14 +221,19 @@ export function enablePet(world: World, pet: Unit, at = 0): void {
   }
   // A demon has mana (Pet::InitStatsForLevel PET l.1166–1168, full at the summon); its regeneration is Creature::Update's every
   // CREATURE_REGEN_INTERVAL 2 s from the creation (Creature.cpp l.274, l.908–936).
-  const demon = petDataOf(String(pet.ai.petKind)).summon === true;
+  // A guardian (guardians.ts) has mana too: a creature's power type is POWER_MANA unless Unit::SetMinion changes it (U l.7663–7665: the ghouls'
+  // energy, not built), full at InitStatsForLevel's end (PET l.1462); Creature::Update regenerates it alike.
+  const data = petDataOf(String(pet.ai.petKind));
+  if (data.guardian && (pet.ai.summon as { entry?: number } | undefined)?.entry === 24207) throw new Error(`${pet.name}: the Army ghoul's energy (U l.7663–7665) is not built`);
+  const demon = data.summon === true;
   pet.maxPower = demon ? pet.sheet.maxMana : 100;
   pet.power = pet.maxPower;
   const state: CasterState = { gcd: {}, cooldowns: {}, casting: null, lastGcd: null, readyAt: at, offGcdAt: Infinity, missiles: [], queue: [], eventOffset: 0, lastSpend: -1e9, regenAt: at, regenFraction: 0, log: [], heals: [],
     powerType: demon ? POWER.MANA : POWER.FOCUS, runes: null, powerTickAt: at + (demon ? CREATURE_REGEN_INTERVAL : 4000), powerFraction: 0, inCombat: false,
     melee: initMelee(pet, at), areas: [], areaAuras: [], passiveTicks: passiveTimers(pet, at), requests: [], spellQueue: [], client: { targeting: null }, autoRepeat: null };
   pet.ai.caster = state;
-  castPetAuras(world, pet, at);
+  // Pet::CastPetAuras runs for a Pet only (PET l.443, l.676, l.2076): a guardian casts none.
+  if (!data.guardian) castPetAuras(world, pet, at);
 }
 
 /**

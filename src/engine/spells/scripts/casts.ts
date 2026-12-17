@@ -164,6 +164,9 @@ export const SCRIPT_CASTS = {
   spell_dru_lifebloom: [64372, 33778],
   // Innervate's DoEffectCalcAmount casts nothing (D l.618–633).
   spell_dru_innervate: [],
+  // The treant's (17 Dec 2026, guardians.ts): its scaling's amounts (character/petSheet.ts) and Brambles, whose daze 50411 is not built.
+  spell_dru_treant_scaling: [],
+  spell_dru_brambles_treant: [],
   // Nourish's glyph only sets the hit heal (D l.2034–2070).
   spell_dru_nourish: [],
   // Wild Growth's target filter and its decay cast nothing (D l.1196–1236, l.2072–2111).
@@ -297,6 +300,11 @@ export const SCRIPT_CASTS = {
   spell_pri_divine_hymn: [],
   // Hymn of Hope's tick 64904 only filters its targets (PRI l.338–368).
   spell_pri_hymn_of_hope: [],
+  // The Shadowfiend's (17 Dec 2026, src/engine/guardians.ts): Mana Leech's return 34650 at the owner (PRI l.533–537), Glyph of
+  // Shadowfiend's mana 58227 (PRI l.1001–1004); the scaling's amounts cast nothing (PRI l.96–170).
+  spell_pri_mana_leech: [34650],
+  spell_pri_shadowfiend_death: [58227],
+  spell_pri_shadowfiend_scaling: [],
   // The hunter's scripts (spell_hunter.cpp, HUN; stage S8a1).
   // Aspect of the Viper's mana 34075 (HUN l.422).
   spell_hun_ascpect_of_the_viper: [34075],

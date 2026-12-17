@@ -26,7 +26,7 @@ import { DIFFICULTY, isImmuneToSchoolMask, isImmuneToSpell } from "./immunity.ts
 import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, auraProductF, auraSum, heldAmount, heldSum, isAffected, isControlled, OP, schoolThreatFactor, type CastContext } from "./mods.ts";
 import { allEffectsMechanics, calcValue, classScript7277, diseasesByCaster, dkDummyAmount, effectValue, validateAttribute6 } from "./damage.ts";
 import { addComboPointGain } from "./combo.ts";
-import { rollChance } from "./rolls.ts";
+import { rollChance, rollSpellResist } from "./rolls.ts";
 import { absorbDamage } from "./absorb.ts";
 import { castItemCombatSpell, isPositiveSpell, meleeHitMask, PROC, procMelee, procModuleHit } from "./procs.ts";
 import { leewayOf, withinMeleeRange } from "./reach.ts";
@@ -801,7 +801,11 @@ export function calculateSwing(world: World, attacker: Unit, victim: Unit, hand:
   const sheet = attacker.sheet!;
   const w = weaponOfHand(attacker, hand);
   if (w.second[0] || w.second[1]) throw new Error(`${attacker.name}: a weapon's second damage (dmg_min2/max2, item ${w.entry}) is not built`);
-  if (w.school !== 1) throw new Error(`${attacker.name}: a weapon of school mask ${w.school} (item ${w.entry}) is not built`);
+  // A non-physical white swing (17 Dec 2026): a pet unit's only (the Shadowfiend's shadow melee, SetMeleeDamageSchool PET l.1124–1127); its
+  // damage is CalculateDamage(attType, false, addPctMods false) through Creature::CalculateMinMaxDamage (U l.1763–1769, SS l.1117–1181:
+  // the sheet's `minDamage`/`maxDamage` of a non-physical weapon, character/petSheet.ts petWeapon), no armour (IsDamageReducedByArmor,
+  // l.1783–1786), and the partial resist of CalcAbsorbResist (swing).
+  if (w.school !== 1 && attacker.kind !== "pet") throw new Error(`${attacker.name}: a weapon of school mask ${w.school} (item ${w.entry}) is not built`);
   // The school immune check (l.1728–1747), before any draw: the weapon's one damage part (no second, above) immune makes the swing
   // immune. A player victim's school immunity (immunity.ts; charmed runners Task 11); a creature's template holds none.
   if (victim.kind === "player" && isImmuneToSchoolMask(world, victim, w.school)) return IMMUNE_SWING;
@@ -812,7 +816,7 @@ export function calculateSwing(world: World, attacker: Unit, victim: Unit, hand:
   damage = meleeDamageTaken(world, attacker, victim, damage, hand, null, w.school);
   // cleanDamage (U l.1784–1786): the armour's part, then a dodge or parry the whole (l.1861–1879), a full block its blocked part on top.
   const beforeArmor = damage;
-  damage = armorReduced(world, attacker, victim, damage);
+  if (w.school & 1) damage = armorReduced(world, attacker, victim, damage);
   let clean = beforeArmor - damage;
   const outcome = meleeOutcome(range(rng, 0, 10000), playerTable(world, attacker, victim, hand));
   let blocked = 0, fullBlock = false;
@@ -868,8 +872,16 @@ const meleeThreat = (attacker: Unit, damage: number, school: number): number => 
 export function swing(world: World, attacker: Unit, victim: Unit, hand: Hand, at: number): SwingResult {
   // AttackerStateUpdate's AtTargetAttacked (U l.2790), at any outcome, before the roll.
   attacked(world, attacker, victim, true);
-  let r = calculateSwing(world, attacker, victim, hand, unitRng(world, attacker));
+  const rng = unitRng(world, attacker);
+  let r = calculateSwing(world, attacker, victim, hand, rng);
   const school = weaponOfHand(attacker, hand).school;
+  // CalcAbsorbResist (U l.1977–1997, l.2344–2389): a non-physical swing's partial resist first (l.2356–2385; rolls.ts rollSpellResist), then
+  // the absorbs.
+  let resisted = 0;
+  if (r.damage > 0 && !(school & 1)) {
+    resisted = rollSpellResist(rng, r.damage, attacker, victim, school);
+    if (resisted) r = { ...r, damage: r.damage - resisted };
+  }
   if (r.damage > 0) {
     const ab = absorbDamage(world, attacker, victim, r.damage, school, null, "melee", at);
     if (ab.absorbed) r = { ...r, damage: ab.damage, absorbed: ab.absorbed };
@@ -881,7 +893,7 @@ export function swing(world: World, attacker: Unit, victim: Unit, hand: Hand, at
     if (r.outcome === "parry") parryHaste(world, victim, at);
   } else {
     const extra: DamageExtra = { ...(r.outcome === "crit" ? { crit: true as const } : {}), ...(r.outcome === "glancing" ? { glancing: true as const } : {}), ...(r.blocked ? { blocked: r.blocked } : {}),
-      ...(r.absorbed ? { absorbed: r.absorbed } : {}) };
+      ...(resisted ? { resisted } : {}), ...(r.absorbed ? { absorbed: r.absorbed } : {}) };
     applyDamage(world, attacker, victim, AUTO_ATTACK, r.damage, extra);
     if (r.damage > 0 && isAttackable(world, victim)) addDamageThreat(world, victim, attacker, meleeThreat(attacker, r.damage, school));
   }

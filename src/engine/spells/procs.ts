@@ -1089,6 +1089,17 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   47476, 49039, 48266, 48265, 33891, 24867, 24864, 17099, 17057, 2893, 3137, 48575, 8983, // The Death Knight and druid kits (17 Dec 2026, above).
   47843, 31117, 57946, 31818, // Unstable Affliction and its backlash; Life Tap and its mana gain on self.
   70840, // Devious Minds: damage bonus on self (warlock T10 four-piece).
+  // The Shadowfiend (17 Dec 2026, guardians.ts; Spell.dbc read that day, no spell_custom_attr row for any): Shadowfiend 34433 (negative:
+  // effect 0 SUMMON at TARGET_DEST_TARGET_ENEMY 53, a non-positive target, SI l.3276–3287; attributes 0x50000, no AURA_IS_DEBUFF);
+  // Shadowcrawl 63619, the Shadowfiend's autocast (negative: effect 0 TRIGGER_SPELL at TARGET_UNIT_TARGET_ENEMY 6); its Warp 35779
+  // (positive: TELEPORT_UNITS at TARGET_UNIT_CASTER 1 with TargetB TARGET_DEST_TARGET_BACK 65, not in the negative list, as Killing Spree's
+  // 57840); Mana Leech's return 34650 (positive: ENERGIZE_PCT is always positive, SI l.3080–3085, though at TARGET_UNIT_TARGET_ANY 25);
+  // Glyph of Shadowfiend's mana 58227 (ENERGIZE_PCT at TARGET_UNIT_CASTER 1: positive); Shadowfiend's effect 1 trigger, Pet Aggro Spell
+  // 41967 (spell_dbc: no effect at all, so each _IsPositiveEffect falls to _IsPositiveTarget(0, 0): positive).
+  34433, 63619, 35779, 34650, 58227, 41967,
+  // Force of Nature 33831 (17 Dec 2026, guardians.ts; Spell.dbc read that day, no spell_custom_attr row): negative (effect 1 APPLY_AURA at
+  // TARGET_UNIT_DEST_AREA_ENEMY 16, a negative target, SI l.3276–3287; effect 0's SUMMON at TARGET_UNIT_DEST_AREA_ENTRY 8).
+  33831,
   59164, 48210, // Haunt at the enemy and its return heal.
   47855, // Drain Soul's channel on the enemy.
   47422, // Everlasting Affliction refreshes the caster's own Corruption on the enemy.
@@ -1428,7 +1439,10 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
  */
 const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52985, 41637, 988, 48011, 19658,
   // Killing Spree's teleport 57840 (TargetB TARGET_DEST_TARGET_BACK 65) and Horn of Winter 57623 (effect 1's TargetA 0), 17 Dec 2026 (above).
-  57840, 57623]);
+  57840, 57623,
+  // Warp 35779 (TargetB 65, as 57840) and Mana Leech's ENERGIZE_PCT 34650 at TARGET_UNIT_TARGET_ANY 25 (always positive, SI l.3080–3085),
+  // 17 Dec 2026 (POSITIVITY_CHECKED's note).
+  35779, 34650]);
 /**
  * The ally targets _IsPositiveTarget lets through (SI l.3274–3295 lists only enemy targets as negative), of the kits: TARGET_UNIT_CASTER 1,
  * TARGET_DEST_CASTER 18, TARGET_UNIT_TARGET_ALLY 21, TARGET_DEST_DYNOBJ_ALLY 29, TARGET_UNIT_DEST_AREA_ALLY 31, TARGET_UNIT_DEST_AREA_PARTY 34,

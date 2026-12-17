@@ -186,11 +186,22 @@ export interface PetData {
   summon?: true;
   /** A demon's creature entry (its own, PET l.1117: GetEntry for the Guardian formulas' multiplicators). */
   entry?: number;
+  /** Its melee's school mask (SetMeleeDamageSchool, PET l.1124–1127: a guardian's creature_template dmgschool); absent: physical. */
+  school?: number;
+  /**
+   * A guardian's creature_template DamageModifier and BaseVariance, which Creature::CalculateMinMaxDamage reads (SS l.1117–1181) for a
+   * non-physical swing (CalculateDamage without the total pct, U l.1763–1769).
+   */
+  damageModifier?: number; variance?: number;
+  /** A guardian (guardians.ts): no pet of Player::GetPet; its data is built from summonCreatures by entry, not read from `pets`. */
+  guardian?: true;
 }
-/** A pet kind's data (characters.json `pets`); an unknown kind is an error. */
+/** The guardians' pet data by kind ("guardian:<entry>"), filled by guardians.ts (a hook: data.ts imports no engine module). */
+export const petDataHooks: { guardian?: (kind: string) => PetData | undefined } = {};
+/** A pet kind's data (characters.json `pets`, or a guardian's from guardians.ts); an unknown kind is an error. */
 export function petDataOf(kind: string): PetData {
-  const pet = D.pets?.[kind];
-  if (!pet) throw new Error(`pet kind ${kind}: not in characters.json pets (specs.ts PET_KINDS; run node tools/character-data.ts)`);
+  const pet = D.pets?.[kind] ?? (kind.startsWith("guardian:") ? petDataHooks.guardian?.(kind) : undefined);
+  if (!pet) throw new Error(`pet kind ${kind}: not in characters.json pets (specs.ts PET_KINDS; run node tools/character-data.ts), nor a built guardian (guardians.ts)`);
   return pet;
 }
 /** A CONDITION_SOURCE_TYPE_SPELL_PROC row (ConditionMgr: ConditionTarget 0 the actor, 1 the action target, SA l.2325). */
