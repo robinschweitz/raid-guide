@@ -172,9 +172,9 @@ export const SCRIPT_CASTS = {
   spell_dk_improved_blood_presence_triggered: [50475],
   // Necrosis' shadow damage 51460 at the action target (DK l.2614–2622; S12a2 Task 3).
   spell_dk_necrosis: [51460],
-  // Blood-Caked Blade's strike 50463, its effect 0's trigger, at the action target (DK l.619–620; S12a2 Task 4). The Shadowmourne branch's
-  // Soul Fragment and Chaos Bane (l.623–636) are not built: an error when reached.
-  spell_dk_blood_caked_blade: [50463],
+  // Blood-Caked Blade's strike 50463, its effect 0's trigger, at the action target (DK l.619–620; S12a2 Task 4); the Shadowmourne branch's
+  // Soul Fragment 71905 and Chaos Bane 71904 at the actor (l.623–636; scripts/items.ts shadowmourneSoulFragment, 18 Dec 2026).
+  spell_dk_blood_caked_blade: [50463, 71905, 71904],
   // Unholy Strength's crit re-roll casts nothing (DK l.569–587; S12a2 Task 6).
   spell_dk_rune_of_the_fallen_crusader: [],
   // The T10 4P bonus casts nothing itself: its default trigger casts Advantage 70657 (DK l.1009–1041; S12a2 Task 7).
@@ -235,6 +235,11 @@ export const SCRIPT_CASTS = {
   // Deathbringer's Will's Death Knight list: Strength of the Taunka 71484, Aim of the Iron Dwarves 71491, Speed of the Vrykul 71492, at the
   // actor (spell_item.cpp l.5319, l.5333–5334; S12a2 Task 10). The other classes' buffs are not built (an error when reached).
   spell_item_deathbringers_will_normal: [71484, 71491, 71492, 71485, 71486],
+  // Shadowmourne 49623 (the Unholy Death Knight, 18 Dec 2026; spell_item.cpp l.2586–2710): 71903's proc casts Soul Fragment 71905 at the holder
+  // and, at 10 fragments, Chaos Bane's damage 71904 at the proc target (l.2643–2654); the fragments' stack changes cast Visual Low 72521, Visual
+  // High 72523 and the Chaos Bane buff 73422 at the holder (l.2676–2695).
+  spell_item_shadowmourne: [71905, 71904],
+  spell_item_shadowmourne_soul_fragment: [72521, 72523, 73422],
 
   // The paladin's scripts the model paladins reach (spell_paladin.cpp, PAL; S3c1). Spiritual Attunement's mana 31786 (PAL l.1439–1440) at
   // a runner paladin (S6a Task 9); a model unit keeps no power.

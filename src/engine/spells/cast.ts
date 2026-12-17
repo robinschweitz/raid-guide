@@ -133,6 +133,12 @@ const HELD_RATINGS = (0b111 << 8) | (0b111 << 17);
 /** (S7a2 Task 2: + TRIGGER_SPELL_WITH_VALUE, launchTargets: Prayer of Mending's 48113. S8a2 Task 11: + REDIRECT_THREAT 130, Misdirection.) */
 /** The runners' spells with SPELL_ATTR0_CU_DONT_BREAK_STEALTH 0x40 (SpellInfo.h l.183) in spell_custom_attr (read 17 Dec 2026): Hunter's Mark 53338. */
 const DONT_BREAK_STEALTH: ReadonlySet<number> = new Set([53338]);
+/**
+ * The runners' spells with SPELL_ATTR0_CU_SHARE_DAMAGE 0x8 (SpellInfo.h l.180) in spell_custom_attr (read 18 Dec 2026): Shadowmourne's Chaos
+ * Bane 71904 (the Unholy Death Knight). EffectSchoolDMG divides a SPELLFAMILY_GENERIC spell's damage by the targets whose effect mask holds the
+ * effect (SE l.341–353), at LAUNCH_TARGET after the script's handlers, before the done bonus.
+ */
+const SHARE_DAMAGE: ReadonlySet<number> = new Set([71904]);
 /** SPELL_EFFECT_SANCTUARY (SharedDefines.h). */
 const SANCTUARY = 79;
 /** SPELL_EFFECT_LEAP_BACK (SharedDefines.h). */
@@ -1644,7 +1650,7 @@ const inMask = (mask: number | undefined, e: EffectData): boolean => mask === un
  * melee spell's chance is melee.ts meleeSpellCritChance. The area auras (IsAreaAuraEffect) are not built (checkEffects).
  */
 export function launchDamage(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext, rng: Rng, amounts: Record<number, number> | undefined,
-  launched: number, targets: number, multipliers: Record<number, number> | null, at: number, mask?: number): { damage: number; heal: number; crit: boolean; rolled?: number; beforeTaken?: number } {
+  launched: number, targets: number, multipliers: Record<number, number> | null, at: number, mask?: number, shared?: Record<number, number>): { damage: number; heal: number; crit: boolean; rolled?: number; beforeTaken?: number } {
   let damage = 0, heal = 0;
   const out: { rolled?: number; beforeTaken?: number } = {};
   // EffectWeaponDmg's last weapon effect is the spell's (SE l.3557–3570), whatever the target's mask: one outside it is not built.
@@ -1683,6 +1689,9 @@ export function launchDamage(world: World, caster: Unit, target: Unit, spell: Sp
         const original = ctx.originalCaster !== undefined ? world.units[ctx.originalCaster] ?? null : null;
         value = Math.trunc(inScript(damageHook.name, () => damageHook.hook(world, caster, original, target, spell, value)));
       }
+      // Meteor-like spells (SE l.341–353): a generic spell with SPELL_ATTR0_CU_SHARE_DAMAGE divides `damage` (int32 by uint32: truncated) among
+      // the targets whose mask holds this effect (`shared`, launchTargets).
+      if (spell.family === 0 && shared) value = Math.trunc(value / shared[e.i]!);
       // EffectSchoolDMG's paladin family additions, before the done bonus (SE l.636–671, l.677–684; S6a Task 6).
       if (spell.family === 10 && (spell.familyFlags[1]! & 0x00040000)) value += hammerOfTheRighteousBonus(caster, spell);
       else if (spell.family === 10 && (spell.familyFlags[1]! & 0x00100000)) value += shieldOfRighteousnessBonus(caster, spell);
@@ -1780,6 +1789,8 @@ function launchTargets(world: World, caster: Unit, explicit: Unit | null, spell:
     ? Object.fromEntries(spell.effects.map((e) => [e.i, applyModF(caster, spell, OP.DAMAGE_MULTIPLIER, f(e.damageMultiplier ?? 1), ctx)])) : null;
   // Each effect's multiplier advances only for the targets whose mask holds it (S l.8736–8740); `launched` counts them all.
   if (multipliers && masks) throw new Error(`spell ${spell.id}: a chain at targets immune to some of its effects is not built`);
+  // SPELL_ATTR0_CU_SHARE_DAMAGE's count per effect: m_UniqueTargetInfo's targets whose effect mask holds it (SE l.345–348), hit or not.
+  const shared = SHARE_DAMAGE.has(spell.id) ? Object.fromEntries(spell.effects.map((e) => [e.i, masks ? masks.filter((m) => ((m >> e.i) & 1) === 1).length : targets.length])) : undefined;
   // DoAllEffectOnLaunchTarget for each hit target in m_UniqueTargetInfo's order (S l.8701–8708): its LAUNCH_TARGET
   // handlers, its damage, its crit.
   let launched = 0;
@@ -1804,7 +1815,7 @@ function launchTargets(world: World, caster: Unit, explicit: Unit | null, spell:
       // Spell::EffectCharge (SE l.5164–5203) at LAUNCH_TARGET: the caster's MoveCharge to the hit target (charge.ts).
       else if (e.effect === CHARGE_EFFECT) chargeTo(world, caster, unit, spell);
     }
-    return { unit, miss: false, result: "hit" as const, ...launchDamage(world, caster, unit, spell, ctx, rng, amounts, launched++, targets.length, multipliers, at, mask), ...masked };
+    return { unit, miss: false, result: "hit" as const, ...launchDamage(world, caster, unit, spell, ctx, rng, amounts, launched++, targets.length, multipliers, at, mask, shared), ...masked };
   });
 }
 
@@ -3937,15 +3948,21 @@ function castTriggeredNow(world: World, caster: Unit, explicit: Unit | null, id:
   // The CAST phase of a cast that is not triggered (S l.4106–4145); procCast returns for a triggered context anyway.
   if (opts.notTriggered) procCast(world, caster, spell, ctx, hits.some((h) => !h.miss && h.crit), at);
   // A spell with a speed flies, triggered too (Spell::_cast S l.4148–4166: m_delayMoment for any cast; Death Coil's 47632, speed 24,
-  // S2c1 Task 12), as launch's missile: its applied mods taken now, one target, its threat, hit and FINISH at the landing (land).
+  // S2c1 Task 12), as launch's missile: its applied mods taken now, its threat, hits and FINISH at the landings (land). Several targets (an area,
+  // Shadowmourne's Chaos Bane 71904, 18 Dec 2026) as launch's group: each lands after its own delay (AddUnitTarget S l.2468–2481), the threat
+  // at the first landing, the FINISH at the last (Spell::handle_delayed S l.4310–4385). A missile without a target is not built.
   // A model caster's missile waits in its own list (state.ts missilesOf; S7a2 Task 2: Prayer of Mending's visual from a model holder).
   if (spell.cast.speed > 0 && !isChanneled(spell)) {
-    if (hits.length !== 1) throw new Error(`spell ${spell.id}: a triggered missile with ${hits.length} targets is not built`);
-    const hit = hits[0]!;
+    if (hits.length === 0) throw new Error(`spell ${spell.id}: a triggered missile without a target (Spell::handle_delayed with no TargetInfo) is not built`);
     checkMissileAfterCast(spell);
     removeSpellMods(world, caster, ctx, at);
-    missilesOf(caster).push({ spell: spell.id, target: hit.unit.id, launched: at, lands: at + travelTime(caster, hit.unit, spell), miss: hit.miss, result: hit.result, damage: hit.damage, heal: hit.heal, crit: hit.crit, ctx,
-      ...(hit.beforeTaken !== undefined ? { beforeTaken: hit.beforeTaken } : {}), ...(hit.mask !== undefined ? { mask: hit.mask } : {}), ...(opts.amounts ? { amounts: opts.amounts } : {}) });
+    const lands = hits.map((hit) => at + travelTime(caster, hit.unit, spell));
+    const first = lands.indexOf(Math.min(...lands)), last = lands.lastIndexOf(Math.max(...lands));
+    hits.forEach((hit, k) => {
+      const group = hits.length > 1 ? { explicit: (explicit ?? hit.unit).id, ...(k === first ? { threat: hits.map((h) => ({ unit: h.unit.id, miss: h.miss })) } : {}), ...(k === last ? { finish: { crit: hits.some((h) => !h.miss && h.crit) } } : {}) } : undefined;
+      missilesOf(caster).push({ spell: spell.id, target: hit.unit.id, launched: at, lands: lands[k]!, miss: hit.miss, result: hit.result, damage: hit.damage, heal: hit.heal, crit: hit.crit, ctx,
+        ...(hit.beforeTaken !== undefined ? { beforeTaken: hit.beforeTaken } : {}), ...(hit.mask !== undefined ? { mask: hit.mask } : {}), ...(opts.amounts ? { amounts: opts.amounts } : {}), ...(group ? { group } : {}) });
+    });
     castLinks(world, caster, spell, takesUnitTarget(spell) ? explicit : null, at);
     return;
   }

@@ -601,8 +601,9 @@ Missing:
 - **GetWeaponProcChance; temporary weapon enchants, Shiv, enchant charges; an enchant spell with a cooldown; an item's own
   chance-on-hit spell** — not modelled (errors or refused at enable) — procs.ts castItemCombatSpell, runner.ts checkKit —
   P l.7476–7519, l.7570–7602; FNR "Gaps".
-- **Blood-Caked Blade's Shadowmourne branch** — not modelled (an error with 71903) — scripts/deathknight.ts — DK
-  l.623–636.
+- **Shadowmourne's Chaos Bane 71904 with no enemy in its area** (a triggered missile without a target) — not modelled (an
+  error) — cast.ts castTriggeredNow — S l.4148–4176, handle_delayed S l.4310–4385. The rest of Shadowmourne (71903, 71905,
+  73422, the Death Knight branch DK l.622–636) is built (scripts/items.ts, 18 Dec 2026).
 - **procMelee's TAKEN_DAMAGE reads the damage after absorbs** (item procs read it before, U l.1974–1978) — known wrong,
   the fix moves golden — procs.ts procMelee — FNR "Gaps".
 - **MOD_RATING other than avoidance, crit or haste held; a mix in one effect; spell crit/haste on a changed sheet** —
