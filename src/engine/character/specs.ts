@@ -246,6 +246,12 @@ export const CLASS_PASSIVES: Readonly<Record<string, readonly number[]>> = {
   // Savage Defense 62600 (learnt at 40 with the class; the Feral Druid as a bear, 11 Dec 2026): its stances hold it to the bear forms; on a
   // crit it procs the absorb 62606 (spell_dru_savage_defense).
   druid: [62600],
+  // Rogue Passive (DND) 21184 (17 Dec 2026, found by the storm start's charge test): SPELL_AURA_MOD_THREAT -29 % for every school
+  // (Spell.dbc: effect 6, aura 10, BasePoints -30 with DieSides 1, misc 127). SkillLineAbility.dbc row 12039 gives it to the rogue
+  // (ClassMask 8) with skill line 38 (SKILL_COMBAT, SharedDefines.h l.3102), AcquireMethod 2 (LEARNED_ON_SKILL_LEARN, DBCEnums.h
+  // l.361); every rogue has that skill from creation (playercreateinfo_skills.sql l.55, "Rogue - Combat") and
+  // Player::learnSkillRewardedSpells teaches it (Player.cpp l.12281–12326). Her threat is 0.71 of her damage (TM l.733–753).
+  rogue: [21184],
   // Stance Mastery 12678 (a trainer spell of SpellIconID 139, family 4; 17 Dec 2026): the rage a warrior keeps at a stance change
   // (HandleAuraModShapeshift SAE l.2216–2226 reads it from the spell map; stance.ts setStance).
   warrior: [12678],

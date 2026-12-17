@@ -534,6 +534,14 @@ Missing:
   - Killing Spree's CheckCast (the Kologarn arm vehicle case) is not built: no such vehicle in the trainer.
   - Tricks of the Trade's target is the playbook's main tank (rotation `target: "mainTank"`); a human picks it on the bar. Its
     threat redirect is the hunter's Misdirection path (common.ts registerRedirect/unregisterRedirect, TM l.849–856).
+  - **Open: Tricks of the Trade at the pull** (17 Dec 2026) — guides cast it on the tank before the pull (wowtbc.gg's Wrath Combat guide:
+    "Use Tricks of the Trade pre-pull"); mod-playerbots casts it at ACTION_HIGH + 7 once the rogue's threat passes half the main tank's
+    (LowTankThreatTrigger, GenericTriggers.cpp l.178–192; GenericRogueStrategy.cpp l.105–107). Ours is the sixth entry of
+    combat-rogue.json, after Adrenaline Rush, Blade Flurry and Killing Spree, and the threat hold holds it as well (as mod-playerbots'
+    ThreatMultiplier does: a CastBuffSpellAction is Single threat). In the 5 s storm start (10N, seeds 1–12) she still takes Marrowgar from
+    the main tank in seeds 3 and 10 before her Tricks (the Frost DK in seed 1), even with Rogue Passive 21184. rotation.ts has no
+    `prePull` on this branch; moving the entry first, or a "low tank threat" condition, is a rotation choice for Fable (the Rising Gods
+    rate check, tools/rotation-check.ts, then the golden copy tests/golden/server/rotations/combat-rogue.json with it).
   - Not checked in the browser.
 - **Kick through bots.ts's table** — simplified (no GCD, no cost) — bots.ts INTERRUPT — RT S1c.
 - **Expose Armor and Savage Combat from the provider table, not her casts** — simplified — providers.ts — spec S5.
@@ -1007,6 +1015,15 @@ to the logs.
     own rules: Saurfang seed 2 (the first with 20 casts or more in 120 s), the decurse seed 13 (the first in 1–20 whose adherents curse a
     member within 180 s). Not changed: tests/training-warlock.test.ts's Felhunter health (17560 for 13508 = × 1.3) fails at 9bd9b7b too,
     the ICC buff on the pet (Pet::AddToWorld).
+  - tests/engine-pri-kills.test.ts (17 Dec 2026): Marrowgar 10N seed 1 had 48 of the 50 decisions with a spell the test asked of
+    Stalorent since the ICC zone buff (the fight 167.05 s → 123.25 s; with World.iccBuff unset 71 decisions, at the same rate). No seed of
+    1–16 reaches 50 in the shorter fight (44–49), so the count became a rate over the fight's own clock: 17.96 a minute, the strictest
+    the count asked of the three fights without the buff (50 in Marrowgar's 167.05 s). Saurfang seed 1 stood at exactly 50 (19.0 a
+    minute now).
+  - tests/engine-scenario.test.ts's storm start (seed 7): the Combat Rogue took Marrowgar from the main tank 4 s after the pull since her
+    axes and poisons, so the off tank's taunt walked him to the bait spot and charge 1 went to the main tank. Cause: her runner lacked
+    Rogue Passive (DND) 21184 (MOD_THREAT -29 %, every rogue's with the skill line Combat 38): her threat was her full damage. Built
+    (specs.ts CLASS_PASSIVES; tests/engine-rog-threat.test.ts); regenerate src/generated/characters.json (node tools/character-data.ts).
 
   - Discipline: Shadowfiend 34433 below 45 % mana at the boss since the same day (Wowhead's Discipline guide; see Discipline Priest).
     Not checked in the browser; no AzerothCore reference run.
