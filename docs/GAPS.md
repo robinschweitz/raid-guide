@@ -27,6 +27,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Prot Paladin (Durgur) | done (S6a) | done (S6b) | done (S6c1) | done (S6c2) |
 | Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1, S7c1b) | done (S7c2) |
 | MM Hunter (Ocnan) | done (S8a1, S8a2; full bar 17 Dec 2026: Freezing and Immolation Trap built; Explosive and Frost Trap 17 Dec 2026, cast by the trap object) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); traps in the kit 17 Dec 2026, not in the rotation | partial (bar on the dummy, 12 Dec 2026; S8c2 rest) |
+| Survival Hunter (key hunter:hunter:survival, not in the raid) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026; full bar with Stealth and Vanish 17 Dec 2026; Instant and Deadly Poison IX and the axes 17 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Horn of Winter 17 Dec 2026; Rising Gods check: see Bot rotations) | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
@@ -409,7 +410,8 @@ Missing:
     behaviour, so the golden runs do not move. [I]
   - **Procs of a spell cast by a trap object** — simplified [I]: the object is no unit here; its spells are the hunter's triggered
     casts with the object's place and value rules (cast.ts castFromObject), so the hunter's triggered-cast proc rules apply.
-  - **Lock and Load, Entrapment, T.N.T., Trap Mastery, Resourcefulness** — not the Marksmanship premade's talents; not built.
+  - **Lock and Load, Entrapment, T.N.T., Trap Mastery, Resourcefulness** — not the Marksmanship premade's talents; Lock and Load built
+    for the Survival Hunter (17 Dec 2026, below); Entrapment not built.
   - **movement.ts** reads a `dynamic` aura entry's held MOD_DECREASE_SPEED (one guarded line in pace and walkPace): merge attention
     with the crowd control stage, which owns movement.ts.
   - **The Saurfang trap rule** (bots.ts layTrap/traps, director.ts) still lays its own model of Frost Trap (a 2 yd trigger, a 10 yd
@@ -471,8 +473,44 @@ Missing:
   entry exist (Auto Shot, the shots, the wolf at his side; browser, 12 Dec 2026).
 - **Taming, feeding, happiness, stable, loyalty; pet talents beyond the link (always happy)** — not modelled — spec S8
   "Not in S8" [Fable, Q2].
-- **Beast Mastery, Survival; tracking other than Track Undead; Raptor Strike; a quiver** — not modelled — spec S8 "Not in S8".
+- **Beast Mastery; tracking other than Track Undead; Raptor Strike; a quiver** — not modelled — spec S8 "Not in S8". Survival: its own
+  section below (17 Dec 2026).
 - **Explosive Trap at his feet** — simplified (no Trap Launcher on 3.3.5a; an `off` entry for a rule) — spec S8 [Q5].
+
+## Survival Hunter (17 Dec 2026)
+
+Key `hunter:hunter:survival` (specs.ts SPECS, premade 2 "surv pve", mod-playerbots' PremadeSpecName.3.2), the wolf (Wowhead's Survival
+rotation guide lists "Furious Howl - (Wolf pet only)"). Gear (src/training/Gear.ts): T10 as the default, the weapons, trinkets, cloak and
+jewellery from Wowhead's Survival Phase 4 BiS guide (Veramos, updated 2024-01-06, read 17 Dec 2026), the lowest item_template version;
+enchants and gems as the Marksmanship Hunter's (Wowhead's Survival enchants and gems guide, updated 2023-06-13, names the same).
+Rotation: server/rotations/survival-hunter.json (Wowhead's Survival rotation guide, Veramos, updated 2023-11-05, read 17 Dec 2026).
+Tests: tests/engine-spec-survival.test.ts. Not checked: a reference run, Rising Gods, the browser.
+
+- **Hit below the cap** — the sheet's ranged hit is 4.39 % (the gear's hit rating; a Night Elf has no racial hit), the guide says "Aim
+  for 8% Hit Rating", of which 3 % come from Focused Aim in its full BiS build; the premade "surv pve" has no Focused Aim. The items are
+  not swapped (no sourced choice); about 3.6 % short.
+- **Built for it (17 Dec 2026)**, each with AzerothCore's file and line in the code: Explosive Shot's PERIODIC_DUMMY tick casting 53352
+  with the aura's amount (HandlePeriodicDummyAuraTick SAE l.5979–5986; cast.ts tick, casts.ts PERIODIC_DUMMY_CASTS; 53352 always hits,
+  SIC l.43–58); Lock and Load (spell_hun_lock_and_load HUN l.1215–1282, the new AuraScript `checkEffectProc` hook, DoCheckEffectProc
+  SAE l.1214–1218; ABILITY_CONSUME_NO_AMMO 274 inert, no ammunition is consumed); Thrill of the Hunt (HUN l.1365–1425); Hunting Party
+  (HUN l.1428–1447); Sniper Training (HUN l.747–791); Wyvern Sting's DoT at the removal (HUN l.139–153); Hunter vs. Wild in the pet's
+  attack power share (HUN l.217–221, petSheet.ts); Expose Weakness's held MOD_(RANGED_)ATTACK_POWER_OF_STAT_PERCENT (held.ts,
+  SAE l.4982–5009); the positivity of the new spells and of Piercing Twilight 75458 (procs.ts POSITIVITY_CHECKED). bots.ts skips a
+  class interrupt that is a talent the premade lacks (specs.ts INTERRUPT `talent`: Silencing Shot).
+- **The guide's "434"** (a rank-3 Explosive Shot between two of rank 4 during Lock and Load, so the periodic effects do not overwrite)
+  — not built: the kit holds rank 4 only; a second rank-4 shot refreshes the first's aura as AzerothCore does.
+- **Explosive Trap and trap weaving in the rotation** — left out, as for Marksmanship: the guide throws it with Trap Launcher, which
+  3.3.5a does not have; Black Arrow is the guide's alternative and the rotation casts it. Lock and Load's trap trigger (effect 0, trap
+  activation) is built but no bot lays a trap.
+- **Misdirection on cooldown** — the Survival guide's own advice; the Marksmanship rotation casts it only at the pull and after
+  Readiness [Fable, 17 Dec 2026], which Survival lacks. A question for Fable whether Survival should follow the Marksmanship choice.
+- **Arcane Shot, Chimera Shot, Readiness, Silencing Shot** — not in the kit (Arcane Shot shares Explosive Shot's cooldown and the guide
+  never casts it; the others are not the premade's talents). So the Survival Hunter has no interrupt.
+- **Noxious Stings' OVERRIDE_CLASS_SCRIPTS 7989** and **T.N.T.'s DUMMY** — inert: no AzerothCore code reads them (grep of
+  src/server, 17 Dec 2026). Not checked against a capture.
+- **Charm table row** — exported (charm.ts CHARM_PREMADES), not checked against a reference run.
+- **Parity** — missing (no reference captures). **Human in the HUD** — missing: the bar exists (actionBar.ts), the start page has no
+  spec choice.
 
 ## Rogue (Teresa)
 

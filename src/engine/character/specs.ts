@@ -85,6 +85,11 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   // Aspect of the Dragonhawk, held on a runner (S8a1 Task 10, Inner Fire's pattern): Viper can replace it and it can come back. Track
   // Undead, held from the build too (S8a1 Task 15) [Fable, 6 Dec 2026, Q13]: every trained boss is undead (creature_template type 6).
   "hunter:hunter": { spec: "marksmanship", premade: 1, self: [61847, 19884], held: [61847, 19884], pet: "wolf" },
+  // The Survival Hunter (17 Dec 2026): mod-playerbots' premade 2, "surv pve" (PremadeSpecName.3.2), the Marksmanship hunter's self buffs.
+  // The wolf stays its pet: Wowhead's Survival rotation guide (Veramos, updated 2023-11-05, read 17 Dec 2026,
+  // https://www.wowhead.com/wotlk/guide/classes/hunter/survival/dps-rotation-cooldowns-abilities-pve) lists "Furious Howl - (Wolf pet only)"
+  // among its cooldowns.
+  "hunter:hunter:survival": { spec: "survival", premade: 2, self: [61847, 19884], held: [61847, 19884], pet: "wolf" },
   // Instant Poison IX on the main hand, Deadly Poison IX on the off hand before the pull (17 Dec 2026): Warcraft Tavern's "PvE Combat Rogue
   // Gems, Enchants & Consumables - WotLK Classic" (Nevermore, read 17 Dec 2026, https://www.warcrafttavern.com/wotlk/guides/pve-combat-rogue-
   // gems-enchants-consumables/): "You should be using Instant Poison IX on your main hand, and Deadly Poison IX on your off-hand weapon".
@@ -300,13 +305,15 @@ export const CLASS_PASSIVES: Readonly<Record<string, readonly number[]>> = {
  * holds). Silencing Shot has no INTERRUPT_CAST (effects 31, 6): its SPELL_AURA_MOD_SILENCE ends a cast with PreventionType
  * SILENCE (HandleAuraModSilence SAE l.3167–3184) and locks no school: `lock` null. bots.ts casts them (its table path, or the
  * runner for a kit that holds one); tools/character-data.ts exports their records for the immunity checks (spells/immunity.ts).
+ * `talent`: the interrupt is a talent (the premade's link, characters.json specs[key].talents): a spec whose premade lacks it has no
+ * interrupt (Silencing Shot 34490 is the Marksmanship Hunter's; the Survival Hunter's premade "surv pve" has none, 17 Dec 2026).
  */
-export const INTERRUPT: Readonly<Record<string, { spell: number; range: number; cooldown: number; lock: number | null }>> = {
+export const INTERRUPT: Readonly<Record<string, { spell: number; range: number; cooldown: number; lock: number | null; talent?: true }>> = {
   deathknight: { spell: 47528, range: 5, cooldown: 10000, lock: 4000 },  // Mind Freeze (SpellDuration 35)
   rogue: { spell: 1766, range: 5, cooldown: 10000, lock: 5000 },         // Kick (28)
   warrior: { spell: 6552, range: 5, cooldown: 10000, lock: 4000 },       // Pummel (35)
   mage: { spell: 2139, range: 30, cooldown: 24000, lock: 8000 },         // Counterspell (31)
-  hunter: { spell: 34490, range: 35, cooldown: 20000, lock: null },      // Silencing Shot (its silence: 3 s, 27)
+  hunter: { spell: 34490, range: 35, cooldown: 20000, lock: null, talent: true }, // Silencing Shot (its silence: 3 s, 27)
   warlock: { spell: 19647, range: 30, cooldown: 24000, lock: 6000 },     // Spell Lock (the felhunter's; 32)
   shaman: { spell: 57994, range: 25, cooldown: 6000, lock: 2000 },       // Wind Shear (39)
 };
@@ -561,6 +568,13 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Pet, Snake Trap, Freezing Arrow; Trueshot Aura is the raid's provision; Scatter Shot is not the premade's talent.
   "hunter:hunter": [75, 49050, 49052, 49045, 49048, 61006, 49001, 53338, 61847, 34074, 3045, 23989, 53209, 19884, 34026, 34477, 34490, 58434,
     781, 5384, 19263, 3034, 3043, 2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809],
+  // The Survival Hunter (17 Dec 2026): Wowhead's Survival rotation guide (above, at SPECS) and the Marksmanship hunter's shared kit, less
+  // its talents (Chimera Shot 53209, Readiness 23989, Silencing Shot 34490: not in "surv pve") and Arcane Shot 49045 (the guide never casts
+  // it: it shares Explosive Shot's cooldown). + Explosive Shot 60053 (its PERIODIC_DUMMY's 53352, cast.ts tick), Black Arrow 63672 and Wyvern
+  // Sting 49012 (its DoT 49010 at its removal, scripts/hunter.ts spell_hun_wyvern_sting). Lock and Load, Hunting Party, Sniper Training,
+  // Thrill of the Hunt, Expose Weakness, Master Tactician and Hunter vs. Wild are the premade's talents (scripts/hunter.ts, petSheet.ts).
+  "hunter:hunter:survival": [75, 60053, 63672, 49050, 49052, 49048, 61006, 49001, 53338, 61847, 34074, 3045, 19884, 34026, 34477, 58434,
+    781, 5384, 19263, 3034, 3043, 2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809, 49012],
 };
 
 /**
@@ -570,7 +584,7 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
  * and the Discipline Priest, a healer, whose bar and frames came with S7c2 (docs/superpowers/plans/2026-12-07-disc-priest-s7c2.md).
  * A kit alone does not put the human on the runner.
  */
-export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank"]);
+export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank", "hunter:hunter:survival"]);
 
 /**
  * Spells the reference captures make others cast at a character (stage S2b, tools/parity-dk.ts npc): the level 83 NPC's
@@ -650,6 +664,12 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     autoShot: 75, killShot: 61006, serpentSting: 49001, chimeraShot: 53209, aimedShot: 49050, steadyShot: 49052,
     killCommand: 34026, silencingShot: 34490, rapidFire: 3045, readiness: 23989, huntersMark: 53338, misdirection: 34477,
     aspectOfTheViper: 34074, aspectOfTheDragonhawk: 61847,
+  },
+  // The Survival Hunter's bot (17 Dec 2026, server/rotations/survival-hunter.json, Wowhead's Survival guide): its casts, Hunter's Mark and
+  // Serpent Sting as the debuffs their own casts leave, Rapid Fire and the aspects as its own buffs.
+  "hunter:hunter:survival": {
+    autoShot: 75, killShot: 61006, explosiveShot: 60053, serpentSting: 49001, blackArrow: 63672, aimedShot: 49050, steadyShot: 49052,
+    killCommand: 34026, rapidFire: 3045, huntersMark: 53338, misdirection: 34477, aspectOfTheViper: 34074, aspectOfTheDragonhawk: 61847,
   },
   "warlock:ranged": {
     shadowBolt: 47809, corruption: 47813, curseOfAgony: 47864, unstableAffliction: 47843, lifeTap: 57946, haunt: 59164, drainSoul: 47855,

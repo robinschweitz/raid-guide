@@ -11,7 +11,10 @@ test("a pair's default spec is keyed class:role, also when named", () => {
   for (const [cls, roles] of Object.entries(CLASS_ROLES)) for (const role of roles) {
     assert.equal(specKey(cls, role), `${cls}:${role}`);
     assert.equal(specKey(cls, role, SPECS[`${cls}:${role}`]!.spec), `${cls}:${role}`);
-    assert.deepEqual(specsOf(cls, role), [SPECS[`${cls}:${role}`]!.spec], "one spec per pair for now, the default first");
+    // The default first; a further spec (17 Dec 2026: the Survival Hunter) under its long key class:role:spec.
+    const specs = specsOf(cls, role);
+    assert.equal(specs[0], SPECS[`${cls}:${role}`]!.spec, "the default first");
+    for (const spec of specs.slice(1)) assert.equal(SPECS[`${cls}:${role}:${spec}`]!.spec, spec);
   }
 });
 

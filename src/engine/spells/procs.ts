@@ -357,7 +357,24 @@ const stealthKept = (world: World, c: Candidate, ev: ProcEvent): boolean => {
 };
 
 
-/** AuraEffect::CheckEffectProc's aura-type part (SAE l.1220–1302); a script's DoCheckEffectProc (l.1216) is not built: no S1 script has one. */
+/**
+ * AuraEffect::CheckEffectProc's script part (SAE l.1216–1218, Aura::CallScriptCheckEffectProcHandlers): each of the aura's scripts'
+ * DoCheckEffectProc for the effect; one false leaves it out (the Survival Hunter's Lock and Load, 17 Dec 2026). A hook that draws while
+ * another of the same aura draws too would need the scripts' order, which is not built [I].
+ */
+function scriptsCheckEffectProc(world: World, c: Candidate, e: EffectData, ev: ProcEvent): boolean {
+  const hooks: [string, (call: ProcCall) => boolean][] = [];
+  for (const name of scriptNamesOf(c.spell)) {
+    const h = (requireScript("aura", c.spell, name, "aura") as AuraScript).checkEffectProc?.[e.i];
+    if (h) hooks.push([name, h]);
+  }
+  if (hooks.length > 1) throw new Error(`aura ${c.spell}: two scripts' DoCheckEffectProc on effect ${e.i} (their order) is not built`);
+  if (!hooks.length) return true;
+  const [name, h] = hooks[0]!;
+  return inScript(name, () => h(callOf(world, c, ev)));
+}
+
+/** AuraEffect::CheckEffectProc's aura-type part (SAE l.1220–1302); the scripts' DoCheckEffectProc (l.1216) is scriptsCheckEffectProc's. */
 function checkEffectProc(c: Candidate, e: EffectData, ev: ProcEvent): boolean {
   checkNotBuilt(c.spell, e);
   switch (e.aura) {
@@ -519,7 +536,7 @@ function procEffectMask(world: World, c: Candidate, ev: ProcEvent): number {
   if (!runProcScripts(world, c, ev, "check")) return 0;
   let mask = 0;
   for (const e of record.effects)
-    if (AURA_EFFECTS.has(e.effect) && e.aura && !(entry.disableEffects & (1 << e.i)) && checkEffectProc(c, e, ev)) mask |= 1 << e.i;
+    if (AURA_EFFECTS.has(e.effect) && e.aura && !(entry.disableEffects & (1 << e.i)) && scriptsCheckEffectProc(world, c, e, ev) && checkEffectProc(c, e, ev)) mask |= 1 << e.i;
   if (!mask) return 0;
   // The equipment check (l.2349–2387).
   if (needsEquipment(record, c.holder.kind === "player") && !equipmentFits(c, ev)) return 0;
@@ -1473,7 +1490,19 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // of 43263, whose targets are negative, so its check returns nothing, l.3151–3155; at 1). Negative: Claw 47468 (WEAPON_PERCENT_DAMAGE at
   // TARGET_UNIT_TARGET_ENEMY 6), Gnaw 47481 (MOD_STUN and WEAPON_PERCENT_DAMAGE at 6), Ghoul Taunt 43263 (ATTACK_ME and THREAT at TargetB
   // TARGET_UNIT_SRC_AREA_ENEMY 15), Risen Ghoul Self Stun 47466 (a single MOD_STUN, l.3162–3165).
-  42650, 42651, 46584, 46585, 48289, 47482, 47484, 43264, 47468, 47481, 43263, 47466]);
+  42650, 42651, 46584, 46585, 48289, 47482, 47484, 43264, 47468, 47481, 43263, 47466,
+  // The Survival Hunter (17 Dec 2026; Spell.dbc and spell_custom_attr read 17 Dec 2026: no row for any; none has SPELL_ATTR0_AURA_IS_DEBUFF
+  // or Mechanic MECHANIC_IMMUNE_SHIELD, SI l.3059–3069). Negative, every effect at TARGET_UNIT_TARGET_ENEMY 6 (_IsPositiveTarget SI
+  // l.3274–3291): Explosive Shot 60053 (PERIODIC_DUMMY 226, not in the aura switch), its damage 53352 (SCHOOL_DAMAGE), Black Arrow 63672
+  // (PERIODIC_DAMAGE, MOD_DAMAGE_FROM_CASTER 271), Wyvern Sting 49012 (a single MOD_STUN, l.3162–3165) and its DoT 49010 (PERIODIC_DAMAGE).
+  // Positive, every effect at TARGET_UNIT_CASTER 1: Lock and Load's 56453 (ADD_PCT_MODIFIER of SPELLMOD_COOLDOWN and of SPELLMOD_COST at
+  // −100, which only a cost above 0 makes negative, l.3210–3236; ABILITY_CONSUME_NO_AMMO 274) and its marker 67544 (DUMMY), Expose
+  // Weakness 34501 (MOD_ATTACK_POWER_OF_STAT_PERCENT 268, MOD_RANGED_ATTACK_POWER_OF_STAT_PERCENT 212), Master Tactician 34837
+  // (MOD_WEAPON_CRIT_PERCENT 52), Thrill of the Hunt's mana 34720 (ENERGIZE 30), Sniper Training's buffs 64418–64420 (ADD_PCT_MODIFIER of
+  // SPELLMOD_DAMAGE and SPELLMOD_DOT).
+  // The Sharpened Twilight Scale 54569's proc (the Survival Hunter's trinket): Piercing Twilight 75458 (positive: MOD_ATTACK_POWER 99 and
+  // MOD_RANGED_ATTACK_POWER 124 at TARGET_UNIT_CASTER 1, neither in the aura switch; no spell_custom_attr row, read 17 Dec 2026).
+  60053, 53352, 63672, 49012, 49010, 56453, 67544, 34501, 34837, 34720, 64418, 64419, 64420, 75458]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).

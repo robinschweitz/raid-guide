@@ -5,7 +5,7 @@
 // remakes the sheet (refreshPetSheet), as each aura handler recomputes the stat it moves.
 import type { Aura, Unit, World } from "../types.ts";
 import { AURA_EFFECTS, petDataOf, recordOf, type PetData } from "../spells/data.ts";
-import { addPct, AURA, auraSum, heldAmount, heldSum, spellMod } from "../spells/mods.ts";
+import { addPct, AURA, auraEffectsOf, auraSum, heldAmount, heldSum, spellMod } from "../spells/mods.ts";
 import { totalModifier, totalMultiplier } from "../spells/stacking.ts";
 import { auraHooks } from "../spells/hooks.ts";
 import { healthPct, heldStamina, keepHealthPct } from "../spells/stamina.ts";
@@ -87,15 +87,20 @@ export function scalingAmounts(pet: Unit, owner: Unit, spell: number, wildHunt: 
   if (o.auras.includes(LEGGINGS_OF_BEAST_MASTERY) || owner.auras.some((a) => a.spell === LEGGINGS_OF_BEAST_MASTERY)) throw new Error(`${owner.name}: the Leggings of Beast Mastery's pet bonus (HUN l.184–187, 205–208, 225–228) is not built`);
   const pct = (base: number, p: number): number => Math.trunc(f(f(base * f(p)) / 100)); // CalculatePct, Util.h l.52–55
   const addPctInt = (base: number, p: number): number => base + pct(base, p);           // AddPct on an int32, Util.h l.58–61
-  const rap = (): number => {
-    const hvw = o.auras.concat(owner.auras.map((a) => a.spell)).some((id) => { const r = recordOf(id); return r?.family === 9 && r.icon === 3647 && r.effects.some((e) => e.i === 0 && AURA_EFFECTS.has(e.effect) && e.aura === MOD_ATTACK_POWER_OF_STAT_PERCENT); });
-    if (hvw) throw new Error(`${owner.name}: Hunter vs. Wild's attack power of stamina in the pet's share (HUN l.219–221) is not built`);
-    return Math.max(0, Math.trunc(totalAttackPower({ attackPowerFields: o.rangedAttackPowerFields })));
+  const ownerRap = (): number => f(totalAttackPower({ attackPowerFields: o.rangedAttackPowerFields }));
+  const rap = (): number => Math.max(0, Math.trunc(ownerRap()));
+  // The AP part's Hunter vs. Wild (HUN l.217–221; the Survival Hunter, 17 Dec 2026): the owner's first MOD_ATTACK_POWER_OF_STAT_PERCENT of
+  // the hunter's family with SpellIconID 3647 on effect 0 (GetAuraEffect(type, family, icon, EFFECT_0)) adds CalculatePct(GetStat(STAT_STAMINA),
+  // its amount) to the float ranged attack power before the 22 %. The spell damage part (l.235–246) has none of it.
+  const apRap = (): number => {
+    const hvw = auraEffectsOf(owner).find((e) => e.i === 0 && e.aura === MOD_ATTACK_POWER_OF_STAT_PERCENT && e.family === 9 && recordOf(e.spell)?.icon === 3647);
+    const ap = hvw ? f(ownerRap() + f(f(ownerStamina(owner) * hvw.amount) / 100)) : ownerRap();
+    return Math.max(0, Math.trunc(ap));
   };
   switch (spell) {
     case 34902: {
       const sp = addPct(f(12.87), wildHunt[1]);                                                 // AddPct(float modifier, …)
-      return [pct(Math.max(0, ownerStamina(owner)), addPctInt(45, wildHunt[0])), pct(rap(), addPctInt(22, wildHunt[1])), Math.trunc(f(f(rap() * sp) / 100))];
+      return [pct(Math.max(0, ownerStamina(owner)), addPctInt(45, wildHunt[0])), pct(apRap(), addPctInt(22, wildHunt[1])), Math.trunc(f(f(rap() * sp) / 100))];
     }
     case 34903: case 34904: {
       const record = recordOf(spell)!;

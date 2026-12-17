@@ -182,6 +182,14 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
       2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809],
     auras: [61847, 34074, 5118, 3045],
   },
+  "hunter:hunter:survival": {
+    // The Survival Hunter (17 Dec 2026, specs.ts KITS): the guide's priority on the keys (Explosive Shot, Black Arrow, Serpent Sting, Aimed
+    // Shot, Steady Shot, Kill Shot), then Hunter's Mark, Kill Command, Rapid Fire, Misdirection, Multi-Shot and Volley; the rest clicked, as
+    // the Marksmanship bar. The frames show the aspects, Rapid Fire, Lock and Load 56453 and Sniper Training's buff 64420.
+    spells: [75, 60053, 63672, 49001, 49050, 49052, 61006, 53338, 34026, 3045, 34477, 49048, 58434, 781, 5384, 19263, 3034, 3043, 61847, 34074,
+      19884, 2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809, 49012],
+    auras: [61847, 34074, 5118, 3045, 56453, 64420],
+  },
   "mage:ranged": {
     // Living Bomb's explosion (55362) is triggered, not a button. The full bar (17 Dec 2026, specs.ts KITS): the first six as before, then
     // the cooldowns and interrupts on keys (Combustion, Frostfire Bolt, Flamestrike, Counterspell, Ice Block, Remove Curse); the situational
