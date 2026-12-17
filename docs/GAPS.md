@@ -1625,6 +1625,20 @@ Nothing below is tuned; the numbers are the tool's.
   spec S3.
 - **An options page for autoSelfCast and stopAutoAttackOnTargetChange** — not modelled (defaults only) — RT S3c2.
 - **Ground targeting (Death and Decay's cursor)** — simplified (the target's feet) — clientInput.ts — RT S3c2; NR S2c2.
+  Traced 18 Dec 2026 (not yet built; work stopped for the owner's usage limit): (1) the press: 0x80c790's switch has no case for the ground
+  spells' A[0]; the mask stays Targets 0x40, 0x80bc80 fits no unit (no mask bit for 0x40), so 0x80cce0 enters targeting mode (0xd3f4e4) as
+  for a unit; the engine's engine side already takes a point (castable.ts Intent.dest, destInRange S l.7433–7439). (2) The ground click:
+  GameUI 0x527360 (a terrain hit, kind 1) → 0x80c340: in targeting mode with mask 0x40 it writes the point into the cast (+0x64..+0x6c, the
+  transport GUID +0x50), sets target flag 0x40, clears it from the mask and sends (0x80ac90(0)) when the mask is 0; no range test there.
+  (3) The decal, per frame 0x4f66c0 (WorldFrame): only while 0xd3f4e4 is set and the mask has 0x60 (0x7fd620, 0x7fd750); 0x803ee0(point, 1):
+  the squared 3D distance player→point (0x4f61d0) inside [min², max²] of 0x801650 (no unit: 0x7ff480 with the friendly pair when 0x7fe1b0
+  answers 1, no combat reaches, SPELLMOD_RANGE) → 0: texture Interface\SpellShadow\Spell-Shadow-Acceptable.blp (table 0xac799c, loaded
+  by 0x4fabd0 into 0xb74350) and cursor 2; beyond max² × 16 (0x9e8ccc) → 2: no decal (index 3), cursor 0x1c; else → 1:
+  Spell-Shadow-Unacceptable.blp, cursor 0x1c. The decal's radius 0x8019c0: the larger of effects 0 and 1's SpellRadius (Radius +
+  RadiusPerLevel × UNIT_FIELD_LEVEL, no RadiusMax), then SPELLMOD_RADIUS 6 ((r + flat) × pct × 0.01), capped at 20 yd (0x9f281c). Open:
+  whether a click out of range is refused by the client (0x80c340 does not test it: the server's CheckRange answers) and cursor 2's name.
+  To build: clientInput.ts targeting for 0x40, a clientTargetGround(point) as 0x80c340, the Overlay decal (WorldView.groundPoint exists),
+  the click in Controls.ts, Escape/right click via clientStopTargeting; the bots unchanged (golden).
 - **The client's power and reagent tests (0x8091d0, 0x8093d0) and 0x739650's other codes** — not modelled (the server's
   refusal shows instead) — clientInput.ts — RT S3c2.
 - **SPELLMOD_RANGE in the client's range test (0x7fd970)** — not modelled (the adapter throws) — spellRange.ts — RT S3c2.
