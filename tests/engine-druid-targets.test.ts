@@ -103,7 +103,10 @@ test("the ally targets leave the positivity of every spell checked before S3a as
     47823, 32182, 526, 52000, 48011, 19658, 57934, 57933, 57623, 15571, 48990, 14311, 49056,
     // Checked with the hunter's and the rogue's full bars but left out of the kits, so without a record in the export: Explosive and Frost
     // Trap's spells 49065, 63487, 67035, 13810, 13809, 49067, Sap 51724, Dismantle 51722, Master's Call 53271.
-    49065, 63487, 67035, 13810, 13809, 49067, 51724, 51722, 53271]);
+    49065, 63487, 67035, 13810, 13809, 49067, 51724, 51722, 53271,
+    // The warriors' and paladins' full bars (17 Dec 2026, procs.ts's notes): Vigilance 50720 and its 59665, Hand of Salvation 1038 (57);
+    // Commanding Shout 47440, checked and left out of the kit (no record).
+    50720, 59665, 1038, 47440]);
   for (const id of POSITIVITY_CHECKED) {
     if (s3a.has(id)) continue;
     const r = recordOf(id)!;
