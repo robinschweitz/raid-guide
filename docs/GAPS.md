@@ -32,7 +32,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026; full bar with Stealth and Vanish 17 Dec 2026; Instant and Deadly Poison IX and the axes 17 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Horn of Winter 17 Dec 2026; Rising Gods check: see Bot rotations) | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
-| Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026; full bar 17 Dec 2026, commit 2ca94c5) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026; full bar 17 Dec 2026, commit 2ca94c5) | partial (sheet only, 18 Dec 2026; spell capture not taken) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Protection Warrior (stand-in for a tank) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
 | Elemental Shaman (stand-in for Yegos) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems (17 Dec 2026) | done (dummy) |
@@ -739,6 +739,17 @@ Tests: tests/engine-spec-survival.test.ts. Not checked: a reference run, Rising 
 - **Starfall in an animal form** (its aura removed, DRU l.1027–1032) — an error where met; a Balance Druid in cat or bear form is not
   played.
 - **The Balance Druid's bot** — built 13 Dec 2026 (server/rotations/balance-druid.json; see Bot rotations); no parity run.
+- **Parity on the reference server** — partial (18 Dec 2026, docs/superpowers/plans/2026-12-18-balance-druid-parity.md; stopped early
+  by the owner's "fewer tests, more development"). Done: Paritybal (a Night Elf druid on the test account, like Yegos) made with the
+  premade's talents, glyphs and gear; its sheet read (tests/fixtures/sheets/druid-ranged.json) and equal to ours
+  (tests/engine-sheet-parity.test.ts, every stat). Built, not yet run to the end: tools/parity-balance.ts (setup, exact, stats, restore;
+  lock, snapshot and restore tried live: the restore put everything back). Missing:
+  - **The spell capture** (`exact`, `stats`): the first `exact` run stopped at Insect Swarm when the shared page was reloaded (Vite's
+    full reload on a change in the main checkout); no fixture was kept. A capture needs the page left alone for about 40 minutes.
+  - **The comparisons** of the plan (damage rolls of Wrath, Starfire, Moonfire, the Starfall stars and splash; Moonfire and Insect Swarm
+    ticks; cast times with Nature's Grace; costs; Eclipse's rules and rates; Moonkin Form's mana return; Clearcasting and Omen of Doom;
+    Languish; Starfall's stars and cooldown; Force of Nature by a click at the dummy while aimed): not written.
+  - Typhoon and Owlkin Frenzy are not in the premade (no Typhoon 50516, no Owlkin Frenzy 48389 among its talents).
 - **Moonkin Aura, Earth and Moon, Faerie Fire from the provider table** — simplified (not his casts) — spec S5.
 - **The Feral Druid in cat form, a manual starter** (11 Dec 2026; tests/training-feral-druid.test.ts; stand-in for a melee). Built: the form held
   from the build; energy as her power (InitDataForForm); the form's weapon (SpellShapeshiftForm.dbc attackSpeed 1000 ms, the level-60 range
