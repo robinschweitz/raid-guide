@@ -25,6 +25,7 @@ import { auraScripts, castHooks, inScript, outsideScripts, provisionHooks, requi
 import { castTriggered, isLaunching, procTriggerDamage } from "./cast.ts";
 import { isImmuneToDamage } from "./immunity.ts";
 import { casterState } from "./state.ts";
+import { addComboPoints } from "./combo.ts";
 import { hasAuraEffect } from "./scripts/common.ts";
 import { isPeriodicDamage } from "./taken.ts";
 import type { DamageExtra } from "../combat.ts";
@@ -707,6 +708,8 @@ function trigger(world: World, mask: number, c: Candidate, ev: ProcEvent): void 
 
 /** Unit::TriggerAurasProcOnEvent (U l.12574–12637): the actor's auras, then the action target's. */
 function raise(world: World, actorEv: ProcEvent, targetEv: ProcEvent | null, actorSide = true, opts: { heldOnly?: boolean } = {}): void {
+  // ProcSkillsAndAuras (U l.6591–6598): the actor's reactives, then the victim's.
+  if (actorEv.typeMask && actorEv.target) attackerReactives(actorEv.actor, actorEv.target, actorEv);
   if (targetEv?.target) reactives(targetEv.target, targetEv);
   const mine = actorSide ? prepare(world, actorEv.actor, actorEv) : [];
   const theirs = targetEv && targetEv.typeMask && targetEv.target ? prepare(world, targetEv.target, targetEv, opts.heldOnly) : [];
@@ -723,9 +726,8 @@ const MELEE_BASED = P.DONE_MELEE_AUTO_ATTACK | P.TAKEN_MELEE_AUTO_ATTACK | P.DON
 /**
  * Unit::ProcSkillsAndReactives' victim side (U l.12442–12505), from ProcSkillsAndAuras (l.6598) before the auras: at a melee-based hit in
  * the HIT phase, a dodge (not for a rogue: Riposte), a parry (not for a hunter: AURA_STATE_HUNTER_PARRY, not built) or a block sets
- * AURA_STATE_DEFENSE for REACTIVE_TIMER_START (CasterState.defenseUntil). Only runner units keep it (casterState). The attacker's side
- * (Overpower's REACTIVE_OVERPOWER, a warrior's combo points on a dodge, l.12506–12530) and the skill updates are not built: no kit reads
- * them (Overpower is not in the warriors' kits).
+ * AURA_STATE_DEFENSE for REACTIVE_TIMER_START (CasterState.defenseUntil). Only runner units keep it (casterState). The attacker's side is
+ * attackerReactives; the skill updates are not built (no weapon skill is kept).
  */
 function reactives(victim: Unit, ev: ProcEvent): void {
   if (!(ev.typeMask & MELEE_BASED) || ev.phase !== PHASE.HIT) return;
@@ -733,6 +735,21 @@ function reactives(victim: Unit, ev: ProcEvent): void {
   if (!state) return;
   const defense = (ev.hitMask & HIT.DODGE && victim.cls !== "rogue") || (ev.hitMask & HIT.PARRY && victim.cls !== "hunter") || (ev.hitMask & HIT.BLOCK);
   if (defense) state.defenseUntil = ev.at + 5000;
+}
+
+/**
+ * Unit::ProcSkillsAndReactives' attacker side (U l.12506–12524; the Arms Warrior's Overpower, 17 Dec 2026): at a melee-based hit in the HIT
+ * phase that the target dodged (not in Ghost Wolf form, l.12450–12451), a warrior adds one combo point on the target (AddComboPoints, combo.ts)
+ * and starts REACTIVE_OVERPOWER for REACTIVE_TIMER_START 5000 ms (Unit.h l.623, l.1875; CasterState.overpowerUntil), whose end clears the
+ * combo points (UpdateReactives U l.13038–13043, runner.ts). A hunter pet's Wolverine Bite (l.12519–12523) is no runner's: not built.
+ * Only runner units keep combo points (casterState).
+ */
+function attackerReactives(actor: Unit, target: Unit, ev: ProcEvent): void {
+  if (!(ev.typeMask & MELEE_BASED) || ev.phase !== PHASE.HIT || !(ev.hitMask & HIT.DODGE) || actor.cls !== "warrior") return;
+  const state = casterState(actor);
+  if (!state) return;
+  addComboPoints(actor, target, 1);
+  state.overpowerUntil = ev.at + 5000;
 }
 
 /**
@@ -1251,6 +1268,16 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // No spell_custom_attr row for any.
   64382, 20252, 20253, 11578, 7922, 1161, 694, 20240, 47440, 55694, 2457, 20230, 34846, 50720, 50725, 59665, 68066, 20164,
   20165, 21084, 20375, 1038, 53055, 20170, 20167, 25742, 20187,
+  // The Arms Warrior (17 Dec 2026), each read in Spell.dbc; no spell_custom_attr row for any (checked 17 Dec 2026). Harmful at the enemy 6:
+  // Rend 47465 (PERIODIC_DAMAGE), Overpower 7384 (WEAPON_PERCENT_DAMAGE, DUMMY), Mortal Strike 47486 (MOD_HEALING_PCT −50, weapon damage),
+  // Sweeping Strikes' hits 12723 (SCHOOL_DAMAGE) and 26654 (weapon damage); Bladestorm's Whirlwind 50622 (weapon damage at the caster's area
+  // 22/15). Unrelenting Assault's 64849 and 64850 at the caster 1 but SPELL_ATTR0_AURA_IS_DEBUFF (SI l.3059–3061): harmful. Helpful at the
+  // caster 1: Bladestorm 46924 (its PERIODIC_TRIGGER_SPELL of 50622, whose effects at a positive target, 50622's TRIGGER_SPELL at 22/0, are
+  // positive when deep, SI l.3141–3157 and l.3262; MECHANIC_IMMUNITY_MASK, ALLOW_ONLY_ABILITY), Sweeping Strikes 12328 (DUMMY), Taste for
+  // Blood 60503 (ABILITY_IGNORE_AURASTATE).
+  // Trauma's debuff 46857 (MOD_MECHANIC_DAMAGE_TAKEN_PERCENT +30 at the enemy 6): harmful. Juggernaut's 65156 (ADD_FLAT_MODIFIER at 1) and
+  // Wrecking Crew's Enrage 57522 (MOD_DAMAGE_PERCENT_DONE +10 at 1): helpful.
+  47465, 7384, 47486, 12723, 26654, 50622, 64849, 64850, 46924, 12328, 60503, 46857, 65156, 57522,
   // No Teleport 65219, the charges' ExcludeTargetAuraSpell (preCastSpell asks it): no effect, so every _IsPositiveEffect(i) of an empty
   // effect is positive (target 0/0, l.3262) and the spell positive: no precast aura.
   65219,

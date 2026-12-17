@@ -64,6 +64,7 @@ import { summonCreatureOf } from "./summonData.ts";
 import { unitRng } from "../rng.ts";
 import { gcdOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState, type Missile } from "./state.ts";
+import { clearComboPoints } from "./combo.ts";
 import { initialKept, keptOf, maxPowerOf } from "./power.ts";
 import { autocastSpells } from "../petAI.ts";
 import { auraOnCaster, cancelCast, castTriggered, finishLostChannel, checkCastable, checkObjectCastable, inRange, isChanneled, isMoving, isTriggerEffect, land, launch, PERIODIC_AURAS, runTrap, targetKind, tick, tooClose, type TriggerAura } from "./cast.ts";
@@ -1065,6 +1066,9 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
       if (!state) continue;
       if (state.inCombat && !fighting && state.runes) exitCombat(state.runes, world.time);
       state.inCombat = fighting;
+      // Unit::UpdateReactives (U l.13015–13056, from Unit::Update l.636): REACTIVE_OVERPOWER's end clears a warrior's combo points
+      // (l.13038–13043; procs.ts attackerReactives), at the step as the server's at its update.
+      if (state.overpowerUntil !== undefined && state.overpowerUntil <= world.time) { delete state.overpowerUntil; if (unit.cls === "warrior") clearComboPoints(unit); }
     }
     // Moving cancels a cast under way (cast.ts cancelCast: Spell::cancel S l.3829–3911, no cost; a cast with a cast time
     // loses its GCD, a channel keeps it). The movement is seen in this step, so it counts from the step's start: no

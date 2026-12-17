@@ -49,8 +49,8 @@ export const SCRIPT_CASTS = {
   spell_warr_bloodthirst_heal: [],
   spell_warr_deep_wounds_aura: [12868],
   spell_warr_deep_wounds: [12721],
-  // Bloodsurge's T10 4P path; Sudden Death's (52437, 71069) is not built.
-  spell_warr_extra_proc: [70849, 71072, 46916],
+  // Bloodsurge's T10 4P path, and Sudden Death's (the Arms Warrior, 17 Dec 2026): 52437 and Execute GCD Reduced 71069 (WAR l.1121–1132).
+  spell_warr_extra_proc: [70849, 71072, 46916, 52437, 71069],
   spell_warr_slam: [50783],
   spell_warr_heroic_strike: [],
   spell_warr_execute: [20647],
@@ -61,13 +61,18 @@ export const SCRIPT_CASTS = {
   spell_warr_glyph_of_blocking: [58374],
   spell_warr_item_t10_prot_4p_bonus: [70845],
   // The warriors' full kits (scripts/warrior.ts, 17 Dec 2026): Charge's rage, Retaliation's strike, Vigilance's parts.
-  spell_warr_charge: [34846],
+  spell_warr_charge: [34846, 65156],
   spell_warr_retaliation: [20240],
   spell_warr_mocking_blow: [],
   spell_warr_vigilance: [68066, 59665, 50725],
   spell_warr_vigilance_redirect_threat: [],
   spell_warr_vigilance_trigger: [],
   spell_warr_shattering_throw: [],
+  // The Arms Warrior (scripts/warrior.ts, 17 Dec 2026): Unrelenting Assault's two triggers (WAR l.529–542).
+  spell_warr_rend: [],
+  spell_warr_overpower: [64849, 64850],
+  spell_warr_sweeping_strikes: [12723, 26654],
+  spell_warr_weapon_required_proc: [],
   spell_sha_t10_elemental_4p_bonus: [],
   spell_sha_item_t10_elemental_2p_bonus: [],
   spell_sha_clearcasting: [],

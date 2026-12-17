@@ -2,22 +2,24 @@
 // names into hooks.ts: the Fury and Protection Warriors' on the runner (the manual warriors, 11 Dec 2026). Rage is spells/rage.ts.
 
 import type { Unit, World } from "../../types.ts";
-import { emit } from "../../world.ts";
+import { emit, inWorld } from "../../world.ts";
+import { dist3 } from "../../geometry.ts";
+import { isEnemyOf } from "../friendly.ts";
 import { auraScripts, spellScripts } from "../hooks.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
 import { hasMechanic as hasMechanicOf, holds } from "./common.ts";
-import { POWER, rankOf, recordOf } from "../data.ts";
+import { ATTR, firstRankOf, hasAttr, POWER, rankOf, recordOf, spellInfo } from "../data.ts";
 import { castTriggered } from "../cast.ts";
 import { calcValue, damageDone, damageTaken, powerCostOf } from "../damage.ts";
 import { setRunicPower } from "../runes.ts";
 import { casterState } from "../state.ts";
 import { avoidanceSheet } from "../avoidance.ts";
 import { pctOfMaxHealth } from "../heal.ts";
-import { addPct, auraEffectsOf, controlStateOf } from "../mods.ts";
+import { addPct, applyModF, auraEffectsOf, auraEffectsOfType, controlStateOf, isAffected, OP } from "../mods.ts";
 import { meleeDamageTaken } from "../melee.ts";
 import { totalAttackPower } from "../../character/sheet.ts";
 import { castDelayedWithPeriodicAmount } from "./delayedPeriodic.ts";
-import { range, unitRng, type Rng } from "../../rng.ts";
+import { pick, range, unitRng, type Rng } from "../../rng.ts";
 import { removeAuraEntry } from "../../combat.ts";
 import { PROC } from "../procs.ts";
 import { isImmuneToEffect } from "../immunity.ts";
@@ -125,8 +127,7 @@ auraScripts["spell_warr_extra_proc"] = {
         removeAurasOf(c.world, c.holder, T10_EXTRA_CHARGE, at);
         return;
       }
-      // Sudden Death's (Arms) passed branch casts 52437 and 71069: not built (no premade holds Sudden Death with the 4P).
-      if (trigger !== SLAM_PROC) throw new Error(`${c.holder.name}: the T10 melee 4P with Sudden Death (WAR l.1121–1132) is not built`);
+      // Sudden Death's passed branch (the Arms Warrior, 17 Dec 2026) as Bloodsurge's: 70849, 52437 and 71069.
       for (const id of [T10_EXTRA_CHARGE, SLAM_GCD_REDUCED, EXECUTE_GCD_REDUCED]) removeAurasOf(c.world, c.holder, id, at);
       const opts = { triggeredBy: c.spell, byAura: { holder: c.holder, held: c.held, effect: 0 } };
       for (const id of [T10_EXTRA_CHARGE, trigger, reduced]) castTriggered(c.world, c.holder, c.holder, id, at, opts);
@@ -179,10 +180,11 @@ spellScripts["spell_warr_heroic_strike"] = {
 };
 
 /** SPELL_WARRIOR_EXECUTE, SPELL_WARRIOR_GLYPH_OF_EXECUTION, SPELL_WARRIOR_SUDDEN_DEATH (WAR enum l.43–55). */
-const EXECUTE = 20647, GLYPH_OF_EXECUTION = 58367, SUDDEN_DEATH = 52437;
+const EXECUTE = 20647, GLYPH_OF_EXECUTION = 58367, SUDDEN_DEATH = 52437, SUDDEN_DEATH_R1 = 29723;
 // -5308 Execute (spell_warr_execute, WAR l.382–437): BeforeHit's SendMiss; OnEffectHitTarget on effect 0, DUMMY, at a hit unit:
 // - rageUsed = min(300 − CalcPowerCost, the rage now) (the cost already taken at the cast), the rage left max(0, rage − rageUsed);
-// - Sudden Death's rage kept while 52437 is held (l.418–424): not built (no premade holds the talent), an error;
+// - while the Sudden Death buff 52437 is held and the talent of rank chain 29723 is the caster's (GetAuraOfRankedSpell: the sheet's passive),
+//   the rage left is at least the talent's effect 1 CalcValue() (no caster: its base points) × 10 (l.418–424; the Arms Warrior, 17 Dec 2026);
 // - SetPower(RAGE, the rage left);
 // - with the Glyph of Execution 58367 effect 0, rageUsed + its amount × 10;
 // - bp = the value + int32(rageUsed × the effect's DamageMultiplier + the main hand's attack power × 0.2), cast 20647 at the target,
@@ -195,8 +197,10 @@ spellScripts["spell_warr_execute"] = {
       const rage = caster.power ?? 0;
       let rageUsed = Math.min(300 - powerCostOf(caster, spell), rage);
       const newRage = Math.max(0, rage - rageUsed);
-      if (holds(caster, SUDDEN_DEATH)) throw new Error(`${caster.name}: Execute's Sudden Death rage (WAR l.418–424) is not built`);
-      setRunicPower(world, caster, newRage, true, false, POWER.RAGE);
+      let keep = newRage;
+      const talent = holds(caster, SUDDEN_DEATH) ? (caster.sheet?.auras ?? []).find((id) => firstRankOf(id) === SUDDEN_DEATH_R1) : undefined;
+      if (talent !== undefined) keep = Math.max(keep, calcValue(null, { ...recordOf(talent)!, id: talent }, 1, NO_DRAW) * 10);
+      setRunicPower(world, caster, keep, true, false, POWER.RAGE);
       const glyph = auraEffectsOf(caster).find((e) => e.spell === GLYPH_OF_EXECUTION && e.i === 0);
       if (glyph) rageUsed += glyph.amount * 10;
       const mult = spell.effects.find((e) => e.i === 0)!.damageMultiplier ?? 1;
@@ -296,16 +300,16 @@ auraScripts["spell_warr_item_t10_prot_4p_bonus"] = {
 // ---- The warriors' full kits (17 Dec 2026): Charge, Mocking Blow, Retaliation, Vigilance. ----
 
 /** SPELL_WARRIOR_CHARGE, SPELL_WARRIOR_JUGGERNAUT_CRIT_BONUS_TALENT (WAR enum). */
-const CHARGE_RAGE = 34846, JUGGERNAUT_TALENT = 64976;
+const CHARGE_RAGE = 34846, JUGGERNAUT_TALENT = 64976, JUGGERNAUT_BUFF = 65156;
 // -100 Charge (spell_warr_charge, WAR l.288–312): OnEffectHitTarget on effect 1, DUMMY (TARGET_UNIT_CASTER): the caster casts 34846 at
-// itself, triggered, with base point 0 the effect's value; with Juggernaut 64976 held also 65156 (l.303–305): no premade has the talent
-// (Arms), an error if held.
+// itself, triggered, with base point 0 the effect's value; with Juggernaut 64976 held (the Arms Warrior's talent, 17 Dec 2026) also 65156 at
+// itself, triggered (l.303–305).
 spellScripts["spell_warr_charge"] = {
   casts: SCRIPT_CASTS.spell_warr_charge,
   effectHitTarget: {
     1: (world, caster, _target, _spell, value, at) => {
-      if (holds(caster, JUGGERNAUT_TALENT)) throw new Error(`${caster.name}: Charge's Juggernaut buff (WAR l.303–305) is not built`);
       castTriggered(world, caster, caster, CHARGE_RAGE, at, { amounts: { 0: value } });
+      if (holds(caster, JUGGERNAUT_TALENT)) castTriggered(world, caster, caster, JUGGERNAUT_BUFF, at);
     },
   },
 };
@@ -415,4 +419,131 @@ spellScripts["spell_warr_shattering_throw"] = {
       return "prevent";
     },
   },
+};
+
+// ---- The Arms Warrior (17 Dec 2026): Rend, Overpower, Sweeping Strikes, Sudden Death, Juggernaut. ----
+
+/** SPELL_AURA_ABILITY_IGNORE_AURASTATE (SpellAuraDefines.h). */
+const ABILITY_IGNORE_AURASTATE = 262;
+/**
+ * Unit::HasAuraState(AURA_STATE_HEALTH_ABOVE_75_PERCENT, spell, caster) (U l.7463–7487): a caster's held ABILITY_IGNORE_AURASTATE affecting
+ * the spell answers yes (l.7469–7472); else the holder's state, which Unit::SetHealth keeps (U l.640): alive and HealthAbovePct(75), the
+ * health above CountPctFromMaxHealth(75) (uint32 of maxHp × 75.0f / 100.0f, Unit.h).
+ */
+function healthAbove75State(caster: Unit, target: Unit, spell: { family: number; familyFlags: [number, number, number] }): boolean {
+  if (auraEffectsOfType(caster, ABILITY_IGNORE_AURASTATE).some((e) => isAffected(spell, e.family, e.classMask))) return true;
+  return target.alive && target.hp > Math.trunc(f(f(target.maxHp * 75) / 100));
+}
+
+// -772 Rend (spell_warr_rend, WAR l.572–611): DoEffectCalcAmount of effect 0 (PERIODIC_DAMAGE), with a caster (canBeRecalculated false):
+// amount += int32(ApplyEffectModifiers(the spell, effect 0, mwb)), mwb = ((the main hand's summed item damage min + max) / 2 + attack power ×
+// GetAttackTime(BASE_ATTACK) / 14000) × 0.2f, in float (GetWeaponDamageRange: the item's damage indexes 0 and 1, Weapon min/max and second;
+// GetAttackTime: Weapon.attackTime). For rank 9 and above, a holder with AURA_STATE_HEALTH_ABOVE_75_PERCENT for this spell and caster:
+// AddPct(amount, effect 2's CalcValue with the caster) (the 35 %).
+auraScripts["spell_warr_rend"] = {
+  casts: SCRIPT_CASTS.spell_warr_rend,
+  calcAmount: {
+    0: (c) => {
+      const sheet = c.caster.sheet;
+      if (!sheet) throw new Error(`${c.caster.name}: Rend's amount without a sheet`);
+      const w = sheet.mainHand;
+      if (!w) throw new Error(`${c.caster.name}: Rend's amount without a main-hand weapon`);
+      const ap = f(attackPower(c.caster)), mws = w.attackTime;
+      const mwbMin = f(f(0 + w.min) + w.second[0]), mwbMax = f(f(0 + w.max) + w.second[1]);
+      const mwb = f(f(f(f(mwbMin + mwbMax) / 2) + f(f(ap * mws) / 14000)) * f(0.2));
+      const info = spellInfo(c.spell);
+      let amount = c.amount + Math.trunc(applyModF(c.caster, info, OP.EFFECT1, applyModF(c.caster, info, OP.ALL_EFFECTS, mwb)));
+      if (rankOf(c.spell) >= 9 && healthAbove75State(c.caster, c.holder, info))
+        amount = addPct(amount, calcValue(c.caster, { ...recordOf(c.spell)!, id: c.spell }, 2, NO_DRAW), true);
+      return amount;
+    },
+  },
+};
+
+/** SPELL_WARRIOR_UNRELENTING_ASSAULT_RANK_1/_2 and _TRIGGER_1/_2 (WAR enum l.60–63). */
+const UNRELENTING_ASSAULT_1 = 46859, UNRELENTING_ASSAULT_2 = 46860, UNRELENTING_ASSAULT_TRIGGER_1 = 64849, UNRELENTING_ASSAULT_TRIGGER_2 = 64850;
+// 7384 Overpower (spell_warr_overpower, WAR l.515–549): OnEffectHitTarget on effect 0 (SPELL_EFFECT_ANY): with Unrelenting Assault rank 1
+// (46859) 64849, else with rank 2 (46860) 64850; a hit player that is casting (UNIT_STATE_CASTING: a cast under way, CasterState.casting)
+// casts it at itself, triggered, with the warrior as the original caster. The default effect runs on.
+spellScripts["spell_warr_overpower"] = {
+  casts: SCRIPT_CASTS.spell_warr_overpower,
+  effectHitTarget: {
+    0: (world, caster, target, _spell, _value, at) => {
+      const id = holds(caster, UNRELENTING_ASSAULT_1) ? UNRELENTING_ASSAULT_TRIGGER_1 : holds(caster, UNRELENTING_ASSAULT_2) ? UNRELENTING_ASSAULT_TRIGGER_2 : 0;
+      if (!id || target.kind !== "player" || !casterState(target)?.casting) return;
+      castTriggered(world, target, target, id, at, { originalCaster: caster.id });
+    },
+  },
+};
+
+/** NOMINAL_MELEE_RANGE (ObjectDefines.h): SelectNearbyNoTotemTarget's default distance. */
+const NOMINAL_MELEE_RANGE = 5;
+/**
+ * Unit::SelectNearbyNoTotemTarget(exclude) (U l.13094–13127) from `actor`, as scripts/rogue.ts's Blade Flurry builds it: an unfriendly living
+ * unit within 5 yd (both combat reaches added), not the actor's victim (its target) nor `exclude`, picked at random by one draw from the
+ * actor's stream over the list in unit id order [I]; null for none.
+ */
+function selectNearbyNoTotemTarget(world: World, actor: Unit, exclude: Unit | null): Unit | null {
+  const vicId = actor.target;
+  const vic = vicId === undefined || vicId === null ? null : world.units.find((u) => u.id === vicId) ?? null;
+  const list = inWorld(world).filter((u) => u !== actor && u !== vic && u !== exclude && u.alive
+    && dist3(actor.pos, actor.z, u.pos, u.z) <= NOMINAL_MELEE_RANGE + actor.combatReach + u.combatReach && isEnemyOf(world, actor, u)).sort((a, b) => a.id - b.id);
+  return list.length ? pick(unitRng(world, actor), list) : null;
+}
+
+/** SPELL_WARRIOR_SWEEPING_STRIKES_EXTRA_ATTACK_1/_2, SPELL_WARRIOR_WHIRLWIND_MAIN/_OFF (WAR enum l.56–67). */
+const SWEEPING_EXTRA_1 = 12723, SWEEPING_EXTRA_2 = 26654, WHIRLWIND_MAIN = 50622, WHIRLWIND_OFF = 44949;
+/** The proc target each holder's CheckProc chose (_procTargetGUID), for its HandleProc. */
+const sweepingTargets = new WeakMap<Unit, Unit>();
+// 12328 Sweeping Strikes (spell_warr_sweeping_strikes, WAR l.633–717):
+// - DoCheckProc: no actor refuses; the event's spell 12723, 26654 or Whirlwind's off-hand 44949 refuses; Whirlwind's main hand 50622 (also
+//   Bladestorm's) refuses while the actor's 12723 cooldown runs (HasSpellCooldown: CasterState.cooldowns); then SelectNearbyNoTotemTarget(the
+//   proc target) from the actor, kept for the proc; none refuses.
+// - OnEffectProc of effect 0 (DUMMY): PreventDefaultAction; without that unit nothing. With the event's damage: Execute's 20647 at a unit
+//   without AURA_STATE_HEALTHLESS_20_PERCENT (U l.638: alive and health below CountPctFromMaxHealth(20)) casts 26654 (normalized weapon
+//   damage) at it, triggered, with this aura effect; otherwise, for Whirlwind's 50622, the actor's 12723 cooldown of 500 ms
+//   (AddSpellCooldown(12723, 0, 500)), then 12723 at it, triggered, base point 0 the damage's GetUnmitigatedDamage (procs.ts
+//   ProcEvent.unmitigated), with this aura effect. An event without the figure is an error, as Blade Flurry's.
+auraScripts["spell_warr_sweeping_strikes"] = {
+  casts: SCRIPT_CASTS.spell_warr_sweeping_strikes,
+  prevents: [0],
+  checkProc: (c) => {
+    const actor = c.ev.actor;
+    const id = c.ev.spell?.id;
+    if (id === SWEEPING_EXTRA_1 || id === SWEEPING_EXTRA_2 || id === WHIRLWIND_OFF) return false;
+    if (id === WHIRLWIND_MAIN && (casterState(actor)?.cooldowns[SWEEPING_EXTRA_1] ?? -1) > c.ev.at) return false;
+    const target = selectNearbyNoTotemTarget(c.world, actor, c.ev.target ?? null);
+    if (!target) { sweepingTargets.delete(c.holder); return false; }
+    sweepingTargets.set(c.holder, target);
+    return true;
+  },
+  effectProc: {
+    0: (c) => {
+      const target = sweepingTargets.get(c.holder);
+      if (!target) return "prevent";
+      const id = c.ev.spell?.id;
+      const byAura = { triggeredBy: c.spell, byAura: { holder: c.holder, held: c.held, effect: 0 } };
+      const healthless20 = target.alive && target.hp < Math.trunc(f(f(target.maxHp * 20) / 100));
+      if (id === EXECUTE && !healthless20) {
+        castTriggered(c.world, c.holder, target, SWEEPING_EXTRA_2, c.ev.at, byAura);
+        return "prevent";
+      }
+      if (id === WHIRLWIND_MAIN) {
+        const state = casterState(c.ev.actor);
+        if (!state) throw new Error(`${c.ev.actor.name}: Sweeping Strikes' cooldown on a unit off the runner`);
+        state.cooldowns[SWEEPING_EXTRA_1] = c.ev.at + 500;
+      }
+      const damage = c.ev.unmitigated;
+      if (damage === undefined) throw new Error(`${c.holder.name}: Sweeping Strikes' hit ${SWEEPING_EXTRA_1} needs the hit's unmitigated damage (DamageInfo::GetUnmitigatedDamage U l.290–293), which this proc event does not carry`);
+      castTriggered(c.world, c.holder, target, SWEEPING_EXTRA_1, c.ev.at, { amounts: { 0: damage }, ...byAura });
+      return "prevent";
+    },
+  },
+};
+
+// -29723 Sudden Death (and -12281 Sword Specialization) (spell_warr_weapon_required_proc, WAR l.1144–1162): DoCheckProc: an event without a
+// spell (a white swing) passes; a spell's needs SPELL_ATTR3_REQUIRES_MAIN_HAND_WEAPON. Sudden Death's other script is spell_warr_extra_proc.
+auraScripts["spell_warr_weapon_required_proc"] = {
+  casts: SCRIPT_CASTS.spell_warr_weapon_required_proc,
+  checkProc: (c) => !c.ev.spell || hasAttr(c.ev.spell, ATTR.REQUIRES_MAIN_HAND_WEAPON),
 };

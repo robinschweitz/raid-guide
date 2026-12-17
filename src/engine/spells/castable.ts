@@ -299,8 +299,11 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   if (unitTarget && !inRange(caster, target, spell, true, ctx)) return "range";
   // CheckRange's minimum after the maximum (S l.7413–7421: SPELL_FAILED_TOO_CLOSE; S8a1 Task 5).
   if (unitTarget && tooClose(caster, target, spell)) return "tooClose";
-  // A finishing move needs combo points, on its unit target when it takes one (S l.7073–7090: SPELL_FAILED_NO_COMBO_POINTS; combo.ts).
-  if (needsComboPoints(spell) && !comboPointsOf(caster, unitTarget ? target : undefined)) return "combo";
+  // A finishing move needs combo points, on its unit target when it takes one (S l.7073–7090: SPELL_FAILED_NO_COMBO_POINTS; combo.ts), unless a
+  // held ABILITY_IGNORE_AURASTATE affects it (m_needComboPoints false, S l.5978–5990: Taste for Blood 60503 for Overpower; the Arms Warrior,
+  // 17 Dec 2026), which also keeps them at its finish (combo.ts comboFinish).
+  if (needsComboPoints(spell) && auraEffectsOfType(caster, ABILITY_IGNORE_AURASTATE).some((e) => isAffected(spell, e.family, e.classMask))) ctx.noComboPoints = true;
+  if (needsComboPoints(spell) && !ctx.noComboPoints && !comboPointsOf(caster, unitTarget ? target : undefined)) return "combo";
   // A spell cast at a destination (TARGET_FLAG_DEST_LOCATION): its point, or the target unit's position; none is
   // "target"; CheckRange's destination part (destInRange) after the unit's (S l.7433–7439).
   let dest: Point | undefined;

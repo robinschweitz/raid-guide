@@ -79,6 +79,12 @@ export const RAID_CARRY: Readonly<Record<number, number>> = { 36892: 1 };
 export const SPECS: Readonly<Record<string, SpecDef>> = {
   "warrior:tank": { spec: "protection", premade: 2, self: [71] },          // Defensive Stance
   "warrior:melee": { spec: "fury", premade: 1, self: [2458] },             // Berserker Stance
+  // The Arms Warrior (17 Dec 2026): mod-playerbots' premade 0 "arms pve" (playerbots.conf.dist PremadeSpecName.1.0), in Battle Stance 2457:
+  // its Arms strategy holds it (PB Ai/Class/Warrior/Strategy/ArmsWarriorStrategy.cpp l.100–107, the "battle stance" trigger at
+  // ACTION_HIGH + 10), and Wowhead's Arms rotation (Overpower and Rend, Battle Stance spells in Spell.dbc Stances) needs it; the guide's
+  // only stance dance is to Berserker Stance for Pummel and Recklessness ("a stance dance is required to use this interrupt"), which the
+  // kit's stance buttons give the human. No imbue, pet or carried item.
+  "warrior:melee:arms": { spec: "arms", premade: 0, self: [2457] },
   "paladin:tank": { spec: "protection", premade: 1, self: [25780, 31801, 5502] }, // Righteous Fury, Seal of Vengeance, Sense Undead [Fable, 5 Dec 2026]
   "paladin:healer": { spec: "holy", premade: 0, self: [] },
   "paladin:melee": { spec: "retribution", premade: 2, self: [] },
@@ -134,7 +140,9 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
 export const FORM_RECASTS: ReadonlySet<number> = new Set([33891,
   // Every other spec form of SPECS (17 Dec 2026: a charmed Balance Druid lost Moonkin Form 24858): Cat Form 768, Dire Bear Form 9634,
   // Shadowform 15473, Defensive Stance 71 and Berserker Stance 2458, each a self MOD_SHAPESHIFT the charm removes (U l.14487–14488).
-  24858, 768, 9634, 15473, 71, 2458]);
+  24858, 768, 9634, 15473, 71, 2458,
+  // The Arms Warrior's Battle Stance 2457 (17 Dec 2026), its sheet's MOD_SHAPESHIFT form 17 as the other stances.
+  2457]);
 
 /**
  * The stance self buffs a runner casts in the fight in place of its sheet's (stance.ts setStance, sheet.ts CharacterInput.stance): the
@@ -378,6 +386,18 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // (SPELL_AURA_MOD_INCREASE_HEALTH_2 and its raid provision), Intervene 3411 (SPELL_AURA_ADD_CASTER_HIT_TRIGGER 111), Hamstring, Piercing
   // Howl, Intimidating Shout, Victory Rush, Disarm, Rend, Overpower.
   "warrior:melee": [23881, 1680, 47475, 47450, 47520, 47471, 18499, 1719, 12292, 47436, 6552, 2687, 60970, 7386, 47437, 57755, 64382, 20252, 55694, 20230, 2457, 71, 2458, 355, 1161, 47502, 11578],
+  // The Arms Warrior (17 Dec 2026), in Battle Stance (SPECS self 2457): Wowhead's "Arms Warrior DPS Rotation, Cooldowns, and Abilities"
+  // (Babyhoof, modified 2022-09-26, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/warrior/arms/dps-rotation-cooldowns-abilities-pve):
+  // its rotation Rend 47465, Overpower 7384, Mortal Strike 47486, Execute 47471, Slam 47475, Heroic Strike 47450, Bladestorm 46924, Sunder
+  // Armor 7386; its AoE Sweeping Strikes 12328, Thunder Clap 47502, Cleave 47520; its cooldowns Recklessness 1719 and Shattering Throw 64382;
+  // its defensive Enraged Regeneration 55694; its utility Battle Shout 47436 and Pummel 6552 (Berserker Stance: "a stance dance is required").
+  // The keyed row is the rotation's. Then the Fury Warrior's shared class utility that the premade knows: Bloodrage 2687, Berserker Rage
+  // 18499, Retaliation 20230, Demoralizing Shout 47437, Heroic Throw 57755, Intercept 20252, Charge 11578 (Juggernaut 64976: in combat too,
+  // spell_warr_charge), Taunt 355, Challenging Shout 1161, Whirlwind 1680, the stances 2457, 71 and 2458. Not Bloodthirst, Death Wish or
+  // Heroic Fury (Fury talents the premade lacks). Left out (docs/GAPS.md): Commanding Shout 47440 (the guide's shout; as the Fury Warrior's),
+  // Hamstring, Piercing Howl, Intimidating Shout, Victory Rush, Disarm, Intervene.
+  "warrior:melee:arms": [47465, 7384, 47486, 47471, 47475, 47450, 46924, 12328, 47520, 7386, 47436, 6552, 47502, 1719, 64382, 55694, 2687,
+    18499, 20230, 47437, 57755, 20252, 11578, 355, 1161, 1680, 2457, 71, 2458],
   // The Combat Rogue, a manual starter (11 Dec 2026): Sinister Strike 48638, Eviscerate 48668, Slice and Dice 6774, Rupture 48672, Expose
   // Armor 8647, Kick 1766, Adrenaline Rush 13750, Blade Flurry 13877, Feint 48659, Evasion 26669, Cloak of Shadows 31224, Sprint 11305,
   // Kidney Shot 8643. Energy and combo points are spells/runner.ts and spells/combo.ts. Killing Spree 51690 (spell_rog_killing_spree) and
@@ -606,7 +626,7 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
  * and the Discipline Priest, a healer, whose bar and frames came with S7c2 (docs/superpowers/plans/2026-12-07-disc-priest-s7c2.md).
  * A kit alone does not put the human on the runner.
  */
-export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank", "mage:ranged:arcane", "hunter:hunter:survival"]);
+export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank", "mage:ranged:arcane", "hunter:hunter:survival", "warrior:melee:arms"]);
 
 /**
  * Spells the reference captures make others cast at a character (stage S2b, tools/parity-dk.ts npc): the level 83 NPC's
@@ -643,7 +663,7 @@ export const DRUID_S3A_DATA: readonly number[] = [48441, 48443, 48451, 53251, 50
  */
 // deathknight:melee from S12a1 Task 7 (the lab's white swings for Killing Machine), not S12c1: it changes no fight, as paladin:tank in
 // S6a (only enabled bots swing, bots.ts).
-export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "paladin:tank", "deathknight:melee", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "shaman:melee", "druid:melee", "druid:tank"]);
+export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "paladin:tank", "deathknight:melee", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "shaman:melee", "druid:melee", "druid:tank", "warrior:melee:arms"]);
 /** Whether `cls:role` is in MELEE_SPECS, by class and role without building the key (the bots' and the swing's per-step question). */
 const MELEE_ROLES = new Map<string, Set<string>>();
 for (const spec of MELEE_SPECS) { const [cls, role] = spec.split(":") as [string, string]; MELEE_ROLES.set(cls, (MELEE_ROLES.get(cls) ?? new Set()).add(role)); }
@@ -745,6 +765,12 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "warrior:melee": {
     bloodthirst: 23881, whirlwind: 1680, slam: 47475, heroicStrike: 47450, execute: 47471, deathWish: 12292, bloodrage: 2687,
     battleShout: 47436, bloodsurge: 46916, sunderArmor: 7386, sunderArmorDebuff: 58567,
+  },
+  // 17 Dec 2026, the Arms Warrior's bot (server/rotations/arms-warrior.json, Wowhead's Arms rotation): its casts, Rend's DoT, Taste for
+  // Blood's 60503 and Sudden Death's 52437 (the procs it spends), and the Sunder Armor stacks from anyone.
+  "warrior:melee:arms": {
+    rend: 47465, overpower: 7384, mortalStrike: 47486, execute: 47471, slam: 47475, heroicStrike: 47450, bladestorm: 46924, sweepingStrikes: 12328,
+    battleShout: 47436, sunderArmor: 7386, bloodrage: 2687, tasteForBlood: 60503, suddenDeath: 52437, sunderArmorDebuff: 58567,
   },
   // 17 Dec 2026, the Protection Warrior's bot (server/rotations/prot-warrior.json): the boss debuffs anyone may hold, the 574 attack power
   // ones (Demoralizing Shout 47437, Vindication 26017, Demoralizing Roar 48560) and the 20 % attack-speed ones (Thunder Clap 47502,

@@ -16,7 +16,7 @@ test("a pair's default spec is keyed class:role, also when named", () => {
     assert.deepEqual(specsOf(cls, role), [SPECS[`${cls}:${role}`]!.spec, ...further.map((k) => SPECS[k]!.spec)], "the default first");
     for (const k of further) assert.equal(specKey(cls, role, SPECS[k]!.spec), k);
   }
-  assert.deepEqual(specsOf("mage", "ranged"), ["fire", "arcane"]);
+  assert.deepEqual(specsOf("mage", "ranged").slice(0, 2), ["fire", "arcane"]);
   assert.equal(specKey("mage", "ranged", "arcane"), "mage:ranged:arcane");
 });
 

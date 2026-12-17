@@ -48,6 +48,14 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   // about 10 white swings a minute against their 30).
   "warrior:tank": { ...set(50848, 50846, 50850, 50847, 50849), ...PLATE, 15: CLOAKS.tank, 16: MACE, 17: SHIELD },
   "warrior:melee": { ...set(50080, 50082, 50078, 50081, 50079), ...PLATE, 15: CLOAKS.agility, 16: 50070, 17: 50070 },
+  // The Arms Warrior (17 Dec 2026): the Fury Warrior's Ymirjar Lord's Battlegear (895: its bonus spells 70854 and 70847 are the melee
+  // warrior's, ItemSet.dbc), the plate set and Vereesa's Dexterity, the first row of the "Back" table of Wowhead's "Arms Warrior DPS
+  // Phase 4 Best in Slot Gear" (Babyhoof, updated 2024-01-07, read 17 Dec 2026,
+  // https://www.wowhead.com/wotlk/guide/classes/warrior/arms/dps-bis-gear-pve-phase-4). One two-hander: Oathbinder, Charge of the
+  // Ranger-General, the guide's best two-hander after the legendary ("[Oathbinder] is the best 284 Two handed weapon from Heroic Lich King
+  // for Arms, as [Glorenzelg] overcaps our expertise"), a polearm, in its lowest version 50425 (271, item_template: class 2, subclass 6),
+  // as the Fury Warrior's Glorenzelg. Shadowmourne, the legendary, is left out as for every premade.
+  "warrior:melee:arms": { ...set(50080, 50082, 50078, 50081, 50079), ...PLATE, 15: CLOAKS.agility, 16: 50425 },
   // Lightsworn Plate (901, protection), Bonebreaker Scepter and Neverending Winter.
   "paladin:tank": { ...set(50862, 50860, 50864, 50861, 50863), ...PLATE, 15: CLOAKS.tank, 16: MACE, 17: SHIELD },
   // Lightsworn Garb (899, holy), mace and shield; Lightsworn Battlegear (900, retribution), the Claymore.
@@ -140,6 +148,12 @@ export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>>
   "warrior:tank": { 2: 50023, 11: 50375, 12: 50185, 13: 50361, 14: 50356, 18: 51561 },
   // Lana'thel's Chain of Flagellation; Ashen Band of Vengeance, Frostbrood Sapphire Ring; Deathbringer's Will, Whispering Fanged Skull; Fal'inrush.
   "warrior:melee": { 2: 50180, 11: 50376, 12: 50186, 13: 50362, 14: 50342, 18: 49981 },
+  // The Arms Warrior: Wowhead's Arms Phase 4 list above, its ICC rows in their lowest versions (the Ruby Sanctum rows, Penumbra Pendant and
+  // Sharpened Twilight Scale, stay out as for every premade: ICC gear): Lana'thel's Chain of Flagellation 50180 (the guide: "unlike Fury,
+  // the BQL 25M Neck is our preferred choice"); Ashen Band of Endless Vengeance in its first tier, Ashen Band of Vengeance 50376, and
+  // Frostbrood Sapphire Ring 50186; Deathbringer's Will 50362 and Death's Verdict 47115 (the guide's 47131 "inches out" Whispering Fanged
+  // Skull; the Alliance twin of Death's Choice, its lowest version); Fal'inrush 49981.
+  "warrior:melee:arms": { 2: 50180, 11: 50376, 12: 50186, 13: 50362, 14: 47115, 18: 49981 },
   // Bile-Encrusted Medallion; Devium's Eternally Cold Ring, Juggernaut Band; Corroded Skeleton Key, Sindragosa's Flawless Fang; Libram of Valiance.
   "paladin:tank": { 2: 50023, 11: 50185, 12: 49985, 13: 50356, 14: 50361, 18: 47661 },
   // Blood Queen's Crimson Choker; Ashen Band of Wisdom, Ring of Rapid Ascent; Soul Preserver, Meteorite Crystal; Libram of Renewal.
