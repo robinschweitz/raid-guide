@@ -92,9 +92,9 @@ export interface CharacterInput {
   runner?: true;
   /**
    * The stance self buff the character holds now in place of its spec's own (specs.ts SPECS.self, STANCE_SPELLS: a druid's shapeshift
-   * form, a Death Knight's presence), since a cast or a cancel in the fight changed it (stance.ts setStance; AuraEffect::HandleAuraModShapeshift
-   * SAE l.2009–2270, the presences' SPELL_SPECIFIC_PRESENCE exclusivity SI l.1405–1445); 0: none of that kind (a druid's caster form).
-   * Absent: the spec's own. The stance's own SCRIPT_TRIGGERS and its form's passives come with it, as the spec's own do.
+   * form, a Death Knight's presence, a warrior's stance), since a cast or a cancel in the fight changed it (stance.ts setStance;
+   * AuraEffect::HandleAuraModShapeshift SAE l.2009–2270, the presences' SPELL_SPECIFIC_PRESENCE exclusivity SI l.1405–1445); 0: none of that
+   * kind (a druid's caster form). Absent: the spec's own. The stance's own SCRIPT_TRIGGERS and its form's passives come with it, as the spec's own do.
    */
   stance?: number;
 }

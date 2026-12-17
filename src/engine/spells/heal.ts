@@ -16,6 +16,8 @@ import { holds } from "./scripts/common.ts";
 import { procPeriodicHeal } from "./procs.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, auraProductF, auraSum, isAffected, OP, type CastContext } from "./mods.ts";
 import { effectValue } from "./damage.ts";
+import { isRangedWeaponSpell } from "./melee.ts";
+import { totalAttackPower } from "../character/sheet.ts";
 import { casterState } from "./state.ts";
 import { registeredOwner } from "../petOwners.ts";
 
@@ -29,6 +31,8 @@ const PERIODIC_HEAL = 8, MOD_CRITICAL_HEALING_AMOUNT = 50, MOD_HEALING = 115, MO
   MOD_HOT_PCT = 259, MOD_HEALING_RECEIVED = 283, SCHOOL_HEAL_ABSORB = 301;
 /** SPELLFAMILY_POTION 13, SPELLFAMILY_DRUID 7, SPELLFAMILY_DEATHKNIGHT 15 (SharedDefines.h); Tenacity 58549 (U l.9502–9504). */
 const FAMILY_POTION = 13, FAMILY_DRUID = 7, FAMILY_DEATHKNIGHT = 15, TENACITY = 58549;
+/** Impurity's SpellIconID (GetDummyAuraEffect(SPELLFAMILY_DEATHKNIGHT, 1986, 0), U l.9405). */
+const IMPURITY_ICON = 1986;
 /** SPELL_ATTR6_IGNORE_HEALTH_MODIFIERS (SharedDefines.h l.619). */
 const IGNORE_HEALTH_MODIFIERS = { ex: 6, bit: 0x08000000 };
 /** The OVERRIDE_CLASS_SCRIPTS misc values the healing done reads (U l.9303–9327 in the percent, l.9387–9396 in the bonus). */
@@ -132,19 +136,29 @@ export function healingDone(caster: Unit, _victim: Unit, spell: SpellInfo, i: nu
   const mod = pctHealingDone(caster, spell, opts.includeDonePct ?? true);
   const row = bonusOf(spell.id);
   let coeff: number;
+  // spell_bonus_data's AP share (U l.9422–9436; 17 Dec 2026: Seal of Light's heal 20167, ap_bonus 0.15): DoneTotal += int32(the share ×
+  // ApCoeffMod × stack × GetTotalAttackPowerValue(BASE_ATTACK); a ranged weapon spell's RANGED_ATTACK is not built). ApCoeffMod is 1 but for a
+  // Death Knight spell under Impurity (l.9400–9409), an error there.
+  let apShare = 0;
   if (row) {
-    if ((kind === "dot" ? row.apDot : row.ap) > 0) throw new Error(`spell ${spell.id}: a heal's spell_bonus_data AP share (U l.9418–9431) is not built`);
+    const ap = kind === "dot" ? row.apDot : row.ap;
+    if (ap > 0) {
+      if (spell.family === FAMILY_DEATHKNIGHT && auraEffectsOf(caster).some((e) => e.aura === AURA.DUMMY && e.i === 0 && e.family === FAMILY_DEATHKNIGHT && recordOf(e.spell)?.icon === IMPURITY_ICON)) throw new Error(`spell ${spell.id}: a Death Knight heal's AP share (Impurity's ApCoeffMod, U l.9400–9409) is not built`);
+      if (isRangedWeaponSpell(spell) && spell.cast.dmgClass !== DMG_CLASS.MELEE) throw new Error(`spell ${spell.id}: a ranged heal's AP share (U l.9427, l.9434) is not built`);
+      if (!caster.sheet) throw new Error(`spell ${spell.id}: a heal's AP share needs the caster's sheet`);
+      apShare = Math.trunc(f(f(f(ap) * stack) * f(totalAttackPower(caster.sheet))));
+    }
     coeff = f(kind === "dot" ? row.dot : row.direct);
   } else {
     if (spell.cast.dmgClass === DMG_CLASS.NONE) return amount;
     coeff = f(spell.effects.find((e) => e.i === i)?.bonusMultiplier ?? 0);
   }
-  let total = 0;
+  let total = apShare;
   const power = healingPowerOf(caster, spell);
   if (power) {
     const factorMod = f(levelPenalty(caster, spell) * stack);
     coeff = f(f(applyModF(caster, spell, OP.BONUS_MULTIPLIER, f(coeff * 100), ctx)) / 100);
-    total = Math.trunc(f(f(power * coeff) * factorMod));
+    total += Math.trunc(f(f(power * coeff) * factorMod));
   }
   // A leech or funnel spell's DoneTotal is 0 (U l.9458–9470): PERIODIC_LEECH 53, PERIODIC_HEALTH_FUNNEL 62, or a HEALTH_LEECH 9 effect.
   if (spell.effects.some((e) => (e.effect === EFFECT.APPLY_AURA && (e.aura === 53 || e.aura === 62)) || e.effect === 9)) total = 0;

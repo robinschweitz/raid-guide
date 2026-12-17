@@ -24,6 +24,9 @@ export function movePoint(world: World, unit: Unit, to: Vec, speed: number, id =
   emit(world, target === undefined ? { e: "move", unit: unit.id, to: { ...to }, ...height, speed } : { e: "move", unit: unit.id, to: { ...to }, ...height, speed, target });
 }
 
+/** A charge's end (spells/charge.ts, PointMovementGenerator::DoFinalize); a slot, since movement.ts sits below the spells. */
+export const chargeHooks: { arrived: ((world: World, unit: Unit, target: number | null) => void) | null } = { arrived: null };
+
 /** Movement::gravity (MovementUtil.cpp l.24), the client's fall too. */
 const GRAVITY = 19.29110527038574;
 /**
@@ -245,7 +248,7 @@ function moveAll(world: World, ground: RoomDef["ground"]): void {
     // waits for the root's end [I] (charmed runners Task 11). A stunned or rooted Blood Beast the same (auras.ts applyAura, 17 Dec 2026).
     if (move.kind !== "none" && (unit.kind === "player" || unit.kind === "beast") && immobilized(unit)) continue;
     if (move.kind === "point") {
-      const step = move.speed * (move.jump ? 1 : pace(unit)) * seconds;
+      const step = move.speed * (move.jump || move.charge !== undefined ? 1 : pace(unit)) * seconds;
       if (unit.fly && move.z !== undefined && unit.z !== undefined) {
         // A flier: straight through the air, the step shared between the plane and the height.
         const flat = dist(unit.pos, move.to), rise = move.z - unit.z, length = Math.hypot(flat, rise);
@@ -257,6 +260,7 @@ function moveAll(world: World, ground: RoomDef["ground"]): void {
         unit.move = { kind: "none" };
         unit.ai.arrived = move.id;
         emit(world, stopEvent(unit));
+        if (move.charge !== undefined) chargeHooks.arrived!(world, unit, move.charge);
       }
     } else if (move.kind === "flee") {
       // FleeingMovementGenerator::DoUpdate (FMG l.79–102): a new point once the timer passed and the run ended.

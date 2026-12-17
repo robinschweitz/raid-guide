@@ -262,11 +262,17 @@ export class Hud {
     selfRes.append(useStone);
     selfRes.hidden = true;
     this.#els.selfres = selfRes;
-    // The bar (actionBar.ts): the clicked second row above the keyed first, as the client's bottom bars sit over its main bar.
+    // The bar (actionBar.ts): the clicked rows above the keyed first, as the client's bottom bars sit over its main bar; twelve buttons a row,
+    // as the main bar's, each further row above the last (17 Dec 2026: the full warrior and paladin kits fill two or three).
     const bar = el("actions interactive");
-    const keyed = document.createElement("div"), clicked = document.createElement("div");
-    keyed.className = clicked.className = "row";
-    bar.append(clicked, keyed);
+    const keyed = document.createElement("div");
+    keyed.className = "row";
+    bar.append(keyed);
+    const clickedRows: HTMLDivElement[] = [];
+    const clickedRow = (n: number): HTMLDivElement => {
+      while (clickedRows.length <= n) { const row = document.createElement("div"); row.className = "row"; bar.prepend(row); clickedRows.push(row); }
+      return clickedRows[n]!;
+    };
     (options.bar?.spells ?? []).forEach((spell, i) => {
       const button = document.createElement("div");
       button.className = "action";
@@ -276,7 +282,7 @@ export class Hud {
       button.title = record.name;
       if (record.icon) void iconUrl(record.icon).then((url) => { if (url) button.style.backgroundImage = `url(${url})`; });
       button.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); this.onAction?.(i + 1); });
-      (i < BAR_KEYS.length ? keyed : clicked).append(button);
+      (i < BAR_KEYS.length ? keyed : clickedRow(Math.floor((i - BAR_KEYS.length) / BAR_KEYS.length))).append(button);
       this.#actions.push(button);
     });
     const runes = this.#els.player.querySelector(".runes")!;

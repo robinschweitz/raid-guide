@@ -94,7 +94,12 @@ export type Move =
   /** `z`: the height a flier rises or sinks to (a walker's follows the floor). */
   | { kind: "point"; to: Vec; z?: number; speed: number; id: number;
     /** A player's knockback flight (Unit::JumpTo U l.15181–15201, movement.ts jumpTo): at its own speed, no speed aura, the facing kept. */
-    jump?: true }
+    jump?: true;
+    /**
+     * A charge (MoveCharge, spells/charge.ts; UNIT_STATE_CHARGING until it ends): the unit to attack on arrival, or null for none
+     * (PointMovementGenerator::DoFinalize PMG l.258–271). A spline at its own speed, as a knockback's.
+     */
+    charge?: number | null }
   /** Chasing a unit; `moving` once it has set off (AzerothCore starts beyond melee range and stops at
    * the cut), `to` the target position its current path heads for. */
   | { kind: "chase"; target: number; moving: boolean; to?: Vec;

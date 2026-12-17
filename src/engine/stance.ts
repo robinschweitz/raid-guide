@@ -1,4 +1,4 @@
-// A stance cast in the fight (all classes goal, 17 Dec 2026): a druid's forms and a Death Knight's presences, the spells of specs.ts
+// A stance cast in the fight (all classes goal, 17 Dec 2026): a druid's forms, a Death Knight's presences and a warrior's stances, the spells of specs.ts
 // STANCE_SPELLS. The stance is the character's sheet (sheet.ts CharacterInput.stance: its form, the form's passives, the stance-bound
 // talents, as the spec's own self buff makes them), so a cast swaps the sheet; around the swap the server's own steps of the change run here.
 // SAE = Spells/Auras/SpellAuraEffects.cpp, SA = Spells/Auras/SpellAuras.cpp, U = Entities/Unit/Unit.cpp, P = Entities/Player/Player.cpp,
@@ -8,8 +8,9 @@ import type { Unit, World } from "./types.ts";
 import type { CharacterInput } from "./character/sheet.ts";
 import { isMeleeSpec, SPECS, STANCE_SPELLS } from "./character/specs.ts";
 import { remadeSheet } from "./character/held.ts";
-import { AURA_EFFECTS, POWER, recordOf, spellInfo } from "./spells/data.ts";
-import { AURA } from "./spells/mods.ts";
+import { AURA_EFFECTS, POWER, recordOf, specTalentsOf, spellInfo } from "./spells/data.ts";
+import { setRunicPower } from "./spells/runes.ts";
+import { AURA, auraEffectsOf } from "./spells/mods.ts";
 import { castHooks } from "./spells/hooks.ts";
 import { casterState, type CasterState } from "./spells/state.ts";
 import { maxHealthAfter } from "./spells/stamina.ts";
@@ -163,7 +164,11 @@ export function setStance(world: World, unit: Unit, spell: number, at: number): 
     swapSheet(world, unit, inputWith(unit, spell), at);
     return;
   }
-  if (unit.cls !== "druid") throw new Error(`${unit.name}: a form outside a druid's is not built`);
+  if (unit.cls === "warrior") {
+    warriorStance(world, unit, state, spell, oldForm, form, at);
+    return;
+  }
+  if (unit.cls !== "druid") throw new Error(`${unit.name}: a form outside a druid's and a warrior's is not built`);
   if (form) {
     if (UNSHIFT_REMOVES.has(form)) removeAurasByShapeShift(world, unit, at);
     if (oldForm) shapeLost(world, unit, state, form, at);
@@ -185,6 +190,55 @@ export function setStance(world: World, unit: Unit, spell: number, at: number): 
   removeAurasByShapeShift(world, unit, at);
   shapeLost(world, unit, state, 0, at);
   swapSheet(world, unit, inputWith(unit, 0), at);
+}
+
+/** FORM_BATTLESTANCE 17, FORM_DEFENSIVESTANCE 18, FORM_BERSERKERSTANCE 19 (UnitDefines.h). */
+const FORM_BATTLESTANCE = 17, FORM_DEFENSIVESTANCE = 18, FORM_BERSERKERSTANCE = 19;
+/** Stance Mastery's and Tactical Mastery's SpellIconID 139 (SAE l.2224, l.2235). */
+const STANCE_MASTERY_ICON = 139;
+/** SPELL_AURA_OVERRIDE_CLASS_SCRIPTS 112 of misc 831: Defensive Tactics (Unit::IsScriptOverriden, SAE l.2209–2213). */
+const OVERRIDE_CLASS_SCRIPTS = 112, DEFENSIVE_TACTICS = 831;
+
+/**
+ * The rage a warrior keeps when he leaves a stance (HandleAuraModShapeshift's removal, SAE l.2203–2242), the warrior's power rule beside the
+ * druid's energy and rage ones (setStance): Defensive Tactics' amount × 10 when leaving Defensive Stance (a held OVERRIDE_CLASS_SCRIPTS 831:
+ * neither premade has the talent, an error if held), plus × 10 the effect 0 value of every warrior spell of SpellIconID 139 in his spell
+ * map (Stance Mastery 12678, the trainer's: specs.ts CLASS_PASSIVES) and his talent map (Tactical Mastery 12677; a passive talent is not
+ * in the spell map, Player::_addTalentAurasAndSpells P l.3126–3141, so it counts once). Stance Mastery 10 and Tactical Mastery 15: 250.
+ */
+function keptRage(unit: Unit, form: number): number {
+  let keep = 0;
+  if (form === FORM_DEFENSIVESTANCE && auraEffectsOf(unit).some((e) => e.aura === OVERRIDE_CLASS_SCRIPTS && e.misc === DEFENSIVE_TACTICS)) {
+    throw new Error(`${unit.name}: Defensive Tactics' rage at a stance change (SAE l.2209–2213) is not built`);
+  }
+  for (const id of new Set([...unit.sheet!.auras, ...specTalentsOf(`${unit.cls}:${unit.role}`)])) {
+    const r = recordOf(id);
+    if (!r || r.family !== WARRIOR || r.icon !== STANCE_MASTERY_ICON) continue;
+    const e0 = r.effects.find((e) => e.i === 0);
+    if (!e0 || e0.dieSides > 1 || e0.perLevel) throw new Error(`spell ${id}: a rolled or levelled rage kept at a stance change is not built`);
+    keep += e0.points * 10;
+  }
+  return keep;
+}
+
+/**
+ * A warrior's stance (17 Dec 2026): the new stance's apply (HandleAuraModShapeshift SAE l.2009–2175; its forms 17–19 are not among those
+ * that remove the movement impairing auras, l.2068–2098) removes the old stance (RemoveAurasByType(SPELL_AURA_MOD_SHAPESHIFT), l.2100–2102),
+ * whose removal cuts the rage to keptRage (SetPower with its SMSG_POWER_UPDATE, only when he has more, l.2239–2240) and runs
+ * HandleShapeshiftBoosts' removal (shapeLost: his own auras the new stance does not allow, the waiting next-swing spell it forbids). The
+ * power stays rage (l.2107–2114 change it only for cat and bear). The new stance's passive and its stance-bound talents are the sheet's
+ * (swapSheet). A stance a charm took (oldForm 0) leaves nothing to remove.
+ */
+function warriorStance(world: World, unit: Unit, state: CasterState, spell: number, oldForm: number, form: number, at: number): void {
+  const stances = [FORM_BATTLESTANCE, FORM_DEFENSIVESTANCE, FORM_BERSERKERSTANCE];
+  if (!stances.includes(form) || (oldForm && !stances.includes(oldForm))) throw new Error(`${unit.name}: a warrior's form ${oldForm} → ${form} outside the stances is not built`);
+  if (oldForm) {
+    const keep = keptRage(unit, oldForm);
+    if ((unit.power ?? 0) > keep) setRunicPower(world, unit, keep, true, false, POWER.RAGE);
+    shapeLost(world, unit, state, form, at);
+  }
+  swapSheet(world, unit, inputWith(unit, spell), at);
+  if (unit.sheet!.form !== form) throw new Error(`${unit.name}: stance ${spell} did not come onto the sheet (a changed sheet's candidate filter, held.ts remadeSheet)`);
 }
 
 castHooks.setStance = setStance;

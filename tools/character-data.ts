@@ -572,6 +572,8 @@ interface SpellOut {
      * (S3c2 Task 2).
      */
     targetCreatureType?: number; minRange?: number; minRangeFriendly?: number;
+    /** ActiveIconID (field 134), where not 0: the client's press reads it (Wow.exe 0x802cb0; clientInput.ts). */
+    activeIcon?: number;
     /**
      * EffectImplicitTargetA 1–3 as Spell.dbc has them (fields 86–88): before AzerothCore's corrections, and for effects without an
      * Effect too (Heart Strike's third, 25), as the client's tests read them (0x80c790 the first, 0x809610 all three; S3c2 Task 2).
@@ -951,6 +953,7 @@ const dbcRecord = (id: number, withCast: boolean): SpellOut | undefined => {
       implicitTargetsA: [u(86), u(87), u(88)],
       ...([0, 1, 2, 3, 4, 5, 6, 7].some((r) => i32(52 + r) > 0) ? { reagents: [0, 1, 2, 3, 4, 5, 6, 7].filter((r) => i32(52 + r) > 0).map((r) => [u(52 + r), u(60 + r)] as [number, number]) } : {}),
       ...(u(17) ? { targetCreatureType: u(17) } : {}),
+      ...(u(134) ? { activeIcon: u(134) } : {}),
       ...(range !== undefined && spellRanges.f32(range, 1) ? { minRange: spellRanges.f32(range, 1) } : {}),
       ...(range !== undefined && spellRanges.f32(range, 2) ? { minRangeFriendly: spellRanges.f32(range, 2) } : {}),
       ...(runeCosts.row(u(226)) !== undefined ? { runeCost: [1, 2, 3, 4].map((c) => runeCosts.u32(runeCosts.row(u(226))!, c)) as [number, number, number, number] } : {}),
@@ -1736,6 +1739,9 @@ const forms: Record<number, number> = {};
 // And its attackSpeed (field 22): Player::InitDataForForm's attack time in the form (P l.10778–10782) and IsAttackSpeedOverridenShapeShift
 // (U l.15171–15178: the form's weapon damage, SS l.590–595); 0 for a form without one (the Feral Druid, 11 Dec 2026).
 const formAttackSpeeds: Record<number, number> = {};
+// And its creatureType (field 20, int32: −1 or 0 for none), the target's creature type in the form (the client's 0x71f300, Unit::GetCreatureType
+// U l.11598–11611; clientTargets.ts rangeTargetOf, 17 Dec 2026).
+const formCreatureTypes: Record<number, number> = {};
 // The forms of the spec self buffs, and of the charm tables' spells (17 Dec 2026: the shamans' Ghost Wolf 2645, form 16, a held form whose
 // sheet reads flags1 through CheckShapeshift; character/held.ts), and the forms a kit spell's aura gives in the fight (Stealth 1784's
 // FORM_STEALTH 30, the Combat Rogue 17 Dec 2026; spells/stealth.ts heldForm), and the stances a runner casts in the fight (specs.ts STANCE_SPELLS).
@@ -1743,7 +1749,7 @@ const formSpells = new Set([...Object.values(SPECS).flatMap((def) => def.self), 
 for (const id of formSpells) for (const e of spells[id]?.effects ?? [])
   if (e.aura === 36) {
     const r = shapeshiftForms.row(e.misc); if (r === undefined) throw new Error(`form ${e.misc} of ${id}: no SpellShapeshiftForm row`);
-    forms[e.misc] = shapeshiftForms.u32(r, 19); formAttackSpeeds[e.misc] = shapeshiftForms.u32(r, 22);
+    forms[e.misc] = shapeshiftForms.u32(r, 19); formAttackSpeeds[e.misc] = shapeshiftForms.u32(r, 22); formCreatureTypes[e.misc] = shapeshiftForms.u32(r, 20) | 0;
   }
 
 // The aura links of every exported spell (above), in the table's order (mSpellLinkedMap's vector, SM l.2669).
@@ -1774,7 +1780,7 @@ const ccDamageCap = Math.trunc(Math.fround(Math.fround(ccBaseHealth[0]!) / Math.
 
 writeFileSync(OUT, `${JSON.stringify({
   source: `node tools/character-data.ts: acore_world (player_class_stats, player_race_stats, item_template), the client's DBCs (ItemSet, TalentTab, Talent, GlyphProperties, gt*, Spell, SpellRadius, spell_bonus_data, spell_threat, spell_proc, spell_script_names, spell_ranks, spell_linked_spell, spell_pet_auras, gameobject_template), ${PREMADE}`,
-  level: LEVEL, classes, races, specs, items, itemSets, gt, spells, enchantments, enhancements, enchantProc, spellBonus, spellThreat, spellProc, procConditions, forms, formAttackSpeeds, spellScripts, ranks, rankChains,
+  level: LEVEL, classes, races, specs, items, itemSets, gt, spells, enchantments, enhancements, enchantProc, spellBonus, spellThreat, spellProc, procConditions, forms, formAttackSpeeds, formCreatureTypes, spellScripts, ranks, rankChains,
   spellGroups, spellGroupRules, sameEffectAuras, sameEffectSharedMisc, sameEffectTies, firstRanks, auraLinks, castLinks, removeLinks, hitLinks, petAuras, charmSpells, ccDamageCap,
   providers, deferred, notBuilt, choices,
   moduleCasts, moduleSpells, absentSpells: [...absent].sort((a, b) => a - b), serverOnlySpells: [...new Set(serverOnly)].sort((a, b) => a - b), creatureEntries, creatureImmunities, creatureCombat, pets, gameObjects, carried, summonProperties: summonPropertiesOut, summonCreatures,

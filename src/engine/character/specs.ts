@@ -123,10 +123,12 @@ export const FORM_RECASTS: ReadonlySet<number> = new Set([33891,
  * druid's forms, each an APPLY_AURA SPELL_AURA_MOD_SHAPESHIFT at the caster whose apply removes any other shapeshift (HandleAuraModShapeshift
  * SAE l.2099–2102) and whose removal leaves the caster form (l.2171–2184): Cat Form 768, Dire Bear Form 9634, Moonkin Form 24858, Tree of
  * Life 33891; and the Death Knight's presences, SPELL_SPECIFIC_PRESENCE (SI l.2222–2223), each exclusive with the others (SI l.1405–1445):
- * Frost Presence 48263, Unholy Presence 48265, Blood Presence 48266. Ours [I] (all classes goal, 17 Dec 2026): a spell is here once its
- * sheet in the stance is built (FORM_PASSIVES, SCRIPT_TRIGGERS); the others (Travel, Aquatic and Flight Form) have no training use.
+ * Frost Presence 48263, Unholy Presence 48265, Blood Presence 48266; and the warrior's stances, the MOD_SHAPESHIFT forms 17–19
+ * (FORM_BATTLESTANCE … FORM_BERSERKERSTANCE): Battle Stance 2457, Defensive Stance 71, Berserker Stance 2458 (their rage kept, stance.ts
+ * keptRage, SAE l.2205–2245). Ours [I] (all classes goal, 17 Dec 2026): a spell is here once its sheet in the stance is built
+ * (FORM_PASSIVES, SCRIPT_TRIGGERS); the others (Travel, Aquatic and Flight Form) have no training use.
  */
-export const STANCE_SPELLS: ReadonlySet<number> = new Set([768, 9634, 24858, 33891, 48263, 48265, 48266]);
+export const STANCE_SPELLS: ReadonlySet<number> = new Set([768, 9634, 24858, 33891, 48263, 48265, 48266, 2457, 71, 2458]);
 
 export const specOf = (cls: string, role: Role): SpecDef => {
   const def = SPECS[`${cls}:${role}`];
@@ -226,6 +228,9 @@ export const CLASS_PASSIVES: Readonly<Record<string, readonly number[]>> = {
   // Savage Defense 62600 (learnt at 40 with the class; the Feral Druid as a bear, 11 Dec 2026): its stances hold it to the bear forms; on a
   // crit it procs the absorb 62606 (spell_dru_savage_defense).
   druid: [62600],
+  // Stance Mastery 12678 (a trainer spell of SpellIconID 139, family 4; 17 Dec 2026): the rage a warrior keeps at a stance change
+  // (HandleAuraModShapeshift SAE l.2216–2226 reads it from the spell map; stance.ts setStance).
+  warrior: [12678],
 };
 
 /**
@@ -284,7 +289,15 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Heroic Strike 47450, Cleave 47520, Execute 47471, Berserker Rage 18499, Recklessness 1719, Death Wish 12292, Battle Shout 47436, Pummel
   // 6552, Bloodrage 2687, Heroic Fury 60970, and Sunder Armor 7386: the warrior's provision 58567 (providers' `via`) comes from his own
   // casts, not a fixed share. Rage is spells/rage.ts.
-  "warrior:melee": [23881, 1680, 47475, 47450, 47520, 47471, 18499, 1719, 12292, 47436, 6552, 2687, 60970, 7386],
+  // The full kit (17 Dec 2026): Demoralizing Shout 47437, Heroic Throw 57755, Shattering Throw 64382 (spell_warr_shattering_throw), Intercept
+  // 20252 (charge.ts), Enraged Regeneration 55694 (castable.ts hasEnrageState), Retaliation 20230 (spell_warr_retaliation), the stances
+  // Battle 2457, Defensive 71 and Berserker 2458 (stance.ts setStance), Taunt 355, Challenging Shout 1161, Thunder Clap 47502. The list follows https://www.wowhead.com/wotlk/guide/classes/warrior/fury/rotation-cooldowns-pve-dps (its text did not come through the web tool, 17 Dec 2026)
+  // and mod-playerbots' Ai/Class/Warrior/Strategy/FuryWarriorStrategy.cpp and GenericWarriorStrategy.cpp; only the premade's spells (characters.json specs known and talents).
+  // Charge 11578 in Battle Stance before the fight (SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL: the fight's combat, runes.ts inCombatAt).
+  // Left out (docs/GAPS.md): Commanding Shout 47440
+  // (SPELL_AURA_MOD_INCREASE_HEALTH_2 and its raid provision), Intervene 3411 (SPELL_AURA_ADD_CASTER_HIT_TRIGGER 111), Hamstring, Piercing
+  // Howl, Intimidating Shout, Victory Rush, Disarm, Rend, Overpower.
+  "warrior:melee": [23881, 1680, 47475, 47450, 47520, 47471, 18499, 1719, 12292, 47436, 6552, 2687, 60970, 7386, 47437, 57755, 64382, 20252, 55694, 20230, 2457, 71, 2458, 355, 1161, 47502, 11578],
   // The Combat Rogue, a manual starter (11 Dec 2026): Sinister Strike 48638, Eviscerate 48668, Slice and Dice 6774, Rupture 48672, Expose
   // Armor 8647, Kick 1766, Adrenaline Rush 13750, Blade Flurry 13877, Feint 48659, Evasion 26669, Cloak of Shadows 31224, Sprint 11305,
   // Kidney Shot 8643. Energy and combo points are spells/runner.ts and spells/combo.ts. Killing Spree 51690 (spell_rog_killing_spree) and
@@ -303,7 +316,13 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // 47498, Thunder Clap 47502, Shockwave 46968, Concussion Blow 12809, Heroic Strike 47450, Cleave 47520, Shield Block 2565, Taunt 355,
   // Shield Wall 871, Last Stand 12975, Demoralizing Shout 47437, Shield Bash 72, Spell Reflection 23920, Bloodrage 2687, and his provisions'
   // casts: Battle Shout 47436 and Sunder Armor 7386 (providers' `via`).
-  "warrior:tank": [47488, 57823, 47498, 47502, 46968, 12809, 47450, 47520, 2565, 355, 871, 12975, 47437, 72, 23920, 2687, 47436, 7386],
+  // The full kit (17 Dec 2026): Heroic Throw 57755, Charge 11578 and Intercept 20252 in any stance and in combat (Warbringer 57499; charge.ts,
+  // spell_warr_charge), Challenging Shout 1161, Mocking Blow 694 (spell_warr_mocking_blow), Berserker Rage 18499, Enraged Regeneration 55694,
+  // Vigilance 50720 (spell_warr_vigilance), the stances Battle 2457 and Berserker 2458, Retaliation 20230, Shattering Throw 64382,
+  // Recklessness 1719, Pummel 6552. The list follows https://www.wowhead.com/wotlk/guide/classes/warrior/protection/rotation-cooldowns-pve-tank (its text did not come through the web tool, 17 Dec 2026)
+  // and mod-playerbots' Ai/Class/Warrior/Strategy/TankWarriorStrategy.cpp and GenericWarriorStrategy.cpp; only the premade's spells (characters.json specs known and talents).
+  // Left out (docs/GAPS.md): Commanding Shout 47440, Intervene 3411 (as the Fury Warrior's), Disarm, Intimidating Shout, Victory Rush.
+  "warrior:tank": [47488, 57823, 47498, 47502, 46968, 12809, 47450, 47520, 2565, 355, 871, 12975, 47437, 72, 23920, 2687, 47436, 7386, 57755, 11578, 20252, 1161, 694, 18499, 55694, 50720, 2457, 2458, 20230, 64382, 1719, 6552],
   // The full kits (17 Dec 2026, the owner's goal "all the spells for all the classes there, so that people can actually play the roles like they
   // know them"): each spec's starter, appended so the keyed row (actionBar.ts: the first 12) stays, with what an ICC 25 raider of the spec has
   // on the bars and the premade knows (characters.json specs[key].known and talents). Lists: Wowhead's WotLK Classic ability guides
@@ -360,16 +379,31 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // The Retribution Paladin (manual starter, 11 Dec 2026; the premade's talents): Crusader Strike 35395, Divine Storm 53385, the judgements of
   // Light 20271 and Wisdom 53408, Consecration 48819, Exorcism 48801 (The Art of War's instant cast), Hammer of Wrath 48806, Holy Wrath 48817,
   // Avenging Wrath 31884, Divine Plea 54428, Seal of Vengeance 31801, Hammer of Justice 10308, Divine Shield 642, Flash of Light 48785,
-  // Sacred Shield 53601, Lay on Hands 48788. Seal of Command 20375 (its Unleashed bonus, melee.ts) and Repentance 20066 (its
-  // spell_linked_spell hit link) are not built.
-  "paladin:melee": [35395, 53385, 20271, 53408, 48819, 48801, 48806, 48817, 31884, 54428, 31801, 10308, 642, 48785, 53601, 48788],
+  // Sacred Shield 53601, Lay on Hands 48788.
+  // The full kit (17 Dec 2026): Seal of Righteousness 21084 (spell_pal_seal_of_righteousness), Judgement of Justice 53407, Divine Protection
+  // 498, the hands of Protection 10278, Freedom 1044, Sacrifice 6940 and Salvation 1038 (spell_pal_hand_of_salvation), Cleanse 4987,
+  // Repentance 20066 and Turn Evil 10326 (the client's creature type test, clientTargets.ts), the seals of Justice 20164, Light 20165 and
+  // Wisdom 20166 (a seal cast replaces the held one: stacking.ts, charmAi.ts). The list follows https://www.wowhead.com/wotlk/guide/classes/paladin/retribution/rotation-cooldowns-pve-dps (its text did not come through the web tool, 17 Dec 2026)
+  // and mod-playerbots' Ai/Class/Paladin/Strategy/DpsPaladinStrategy.cpp and GenericPaladinStrategy.cpp; only the premade's spells (characters.json specs known and talents).
+  // Left out (docs/GAPS.md): Seal of Command 20375 (spell_pal_seal_of_command's SPELLVALUE_MAX_TARGETS cast of 20424 and Judgements of the
+  // Just's cleave), the blessings and auras (the raid's blessing plan, providers.ts FIXED_SHARE), Divine Intervention, Redemption.
+  "paladin:melee": [35395, 53385, 20271, 53408, 48819, 48801, 48806, 48817, 31884, 54428, 31801, 10308, 642, 48785, 53601, 48788, 21084, 53407, 498, 10278, 1044, 6940, 1038, 4987, 20066, 10326, 20164, 20165, 20166],
   // The Holy Paladin (manual starter, 11 Dec 2026; the premade's talents): Holy Light 48782, Flash of Light 48785, Holy Shock 48825, Beacon of
   // Light 53563, Sacred Shield 53601, Divine Favor 20216, Divine Illumination 31842, Seal of Wisdom 20166, the judgements of Light 20271 and
   // Wisdom 53408, Cleanse 4987, Divine Plea 54428, Hand of Protection 10278, Hand of Sacrifice 6940, Hand of Freedom
   // 1044, Divine Shield 642, Lay on Hands 48788. Not Aura Mastery 31821: its immunity 64364 is an area aura on the holders of the
   // paladin's own Concentration Aura (spell_pal_aura_mastery_immune's CheckAreaTarget), which the raid's received auras do not model.
-  "paladin:healer": [48782, 48785, 48825, 53563, 53601, 20216, 31842, 20166, 20271, 53408, 4987, 54428, 10278, 6940, 1044, 642, 48788],
-  "paladin:tank": [53408, 20271, 53407, 48952, 61411, 53595, 48819, 48827, 48801, 48817, 48806, 62124, 31789, 54428, 53601, 64205, 48788, 498],
+  // The full kit (17 Dec 2026): Avenging Wrath 31884, Divine Protection 498, Hammer of Justice 10308, Hand of Salvation 1038, Seal of Light
+  // 20165, Judgement of Justice 53407, Divine Sacrifice 64205, Turn Evil 10326, Holy Wrath 48817. The list follows https://www.wowhead.com/wotlk/guide/classes/paladin/holy/rotation-cooldowns-pve-healer (its text did not come through the web tool, 17 Dec 2026)
+  // and mod-playerbots' Ai/Class/Paladin/Strategy/HealPaladinStrategy.cpp and GenericPaladinStrategy.cpp; only the premade's spells (characters.json specs known and talents).
+  // Left out (docs/GAPS.md): Aura Mastery 31821 (above), the blessings and auras, Divine Intervention, Redemption.
+  "paladin:healer": [48782, 48785, 48825, 53563, 53601, 20216, 31842, 20166, 20271, 53408, 4987, 54428, 10278, 6940, 1044, 642, 48788, 31884, 498, 10308, 1038, 20165, 53407, 64205, 10326, 48817],
+  // The full kit (17 Dec 2026): Divine Shield 642, Hammer of Justice 10308, Avenging Wrath 31884, the hands of Protection 10278, Freedom 1044,
+  // Sacrifice 6940 and Salvation 1038, Cleanse 4987, the seals of Righteousness 21084, Justice 20164, Light 20165 and Wisdom 20166 (a seal cast
+  // takes the sheet's Seal of Vengeance off: charmAi.ts), Turn Evil 10326. The list follows https://www.wowhead.com/wotlk/guide/classes/paladin/protection/rotation-cooldowns-pve-tank (its text did not come through the web tool, 17 Dec 2026)
+  // and mod-playerbots' Ai/Class/Paladin/Strategy/TankPaladinStrategy.cpp and GenericPaladinStrategy.cpp; only the premade's spells (characters.json specs known and talents).
+  // Left out (docs/GAPS.md): Seal of Command 20375 (as the Retribution Paladin's), the blessings and auras, Divine Intervention, Redemption.
+  "paladin:tank": [53408, 20271, 53407, 48952, 61411, 53595, 48819, 48827, 48801, 48817, 48806, 62124, 31789, 54428, 53601, 64205, 48788, 498, 642, 10308, 31884, 10278, 1044, 6940, 1038, 4987, 21084, 20164, 20165, 20166, 10326],
   // The Discipline Priest (S7a, docs/superpowers/plans/2026-12-06-disc-priest-s7a1.md), grown task by task: Power Word: Shield 48066 (Task 3);
   // the records of Flash Heal 48071 and Greater Heal 48063 (Task 4, for Renewed Hope's crit); the direct heals Binding Heal 48120,
   // Desperate Prayer 48173, Renew 48068 and Prayer of Healing 48072 (Task 7, with Flash Heal and Greater Heal cast). The bot Stalorent is

@@ -23,6 +23,7 @@ import { stopAutoRepeat } from "./spells/autoRepeat.ts";
 import { setAim } from "./casters.ts";
 import { requestCast } from "./spells/runner.ts";
 import { castTriggered } from "./spells/cast.ts";
+import { SPELL_SPECIFIC, spellSpecificOf } from "./spells/spellSpecific.ts";
 import { planCast } from "./spells/castable.ts";
 import { removeAuraEntry } from "./combat.ts";
 import type { CasterState } from "./spells/state.ts";
@@ -308,3 +309,19 @@ export function selectNearbyTarget(world: World, unit: Unit, d: number, victim: 
     .sort((a, b) => a.id - b.id);
   return list.length ? pick(rng, list) : null;
 }
+
+/** SPELLFAMILY_PALADIN (SharedDefines.h): LoadSpellSpecific gives SEAL in its paladin branch only (SI l.2187–2207). */
+const FAMILY_PALADIN = 10;
+const isSeal = (id: number): boolean => { const r = recordOf(id); return !!r && r.family === FAMILY_PALADIN && spellSpecificOf({ id, ...r }) === SPELL_SPECIFIC.SEAL; };
+// A seal cast on a paladin whose sheet holds another as its self buff (the protection paladin's Seal of Vengeance, SPECS self; 17 Dec 2026):
+// Unit::_AddAura's _RemoveNoStackAurasDueToAura (U l.4483, l.4731–4752) removes every owned aura the new one cannot stack with, and two seals
+// are exclusive by their spell specific (Aura::CanStackWith → SpellInfo::IsAuraExclusiveBySpecificWith SI l.1406–1447; spellSpecific.ts
+// exclusiveBySpecific). The sheet's seal is no runner aura, so the sheet is remade without it (`without`), as a charm takes a form. The
+// runner's stacking (stacking.ts) removes a held seal. The server removes before the new aura's apply; the sheet goes at its apply
+// (auraHooks.changed), before anything reads the seal again.
+auraHooks.on((world, unit, aura, applied, at) => {
+  if (!applied || aura.source !== unit.id || !unit.sheet || aura.since === undefined || !isSeal(aura.spell)) return;
+  const old = unit.sheet.auras.filter((id) => id !== aura.spell && isSeal(id));
+  if (!old.length) return;
+  swapSheet(world, unit, { ...unit.sheet.input, without: [...(unit.sheet.input.without ?? []), ...old] }, at);
+});
