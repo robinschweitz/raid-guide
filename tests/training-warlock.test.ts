@@ -230,13 +230,17 @@ test("the Felhunter: summoned with the warlock, its sheet from pet_levelstats 41
   // stamina 328, intellect 150); the scaling auras' stamina and intellect on top of the create stats.
   assert.equal(s.stats[2], 328 + scaling[34947]![0]!);
   assert.equal(s.stats[3], 150 + scaling[34956]![0]!);
-  assert.equal(s.maxHealth, Math.trunc(Math.fround(4787 + Math.fround((s.stats[2]! - 328) * 9.5))));
+  // The dummy stands in map 631: the pet holds its owner's ICC buff (iccBuff.ts; AzerothCore's config 30 %, MOD_INCREASE_HEALTH_PERCENT
+  // as TOTAL_PCT, Guardian::UpdateMaxHealth SS l.1239–1283).
+  assert.deepEqual(world.iccBuff, { alliance: 73828, horde: 73822 });
+  assert.equal(s.maxHealth, Math.trunc(Math.fround(Math.fround(4787 + Math.fround((s.stats[2]! - 328) * 9.5)) * Math.fround(1.3))));
   assert.equal(pet.maxPower, Math.trunc(Math.fround(3077 + Math.fround((s.stats[3]! - 150) * 11.5))));
   assert.equal(s.attackPower, 2 * 314 - 20 + scaling[34947]![1]!);
   assert.equal(s.spellPower, scaling[34947]![2]);
   assert.ok(scaling[34947]![2]! > 0 && scaling[34947]![1]! > scaling[34947]![2]!, "57 % AP and 15 % SP of the warlock's spell power");
   // No happiness for a demon: the hand is the Guardian's damage (246–379 + AP / 14 × 2).
-  assert.equal(s.mainHand!.minDamage, Math.fround(Math.fround(Math.fround(s.attackPower / 14) * 2) + 246));
+  // × the ICC buff's MOD_DAMAGE_PERCENT_DONE 30 % as the main hand's TOTAL_PCT (UpdateAllDamagePctDoneMods U l.11808–11844).
+  assert.equal(s.mainHand!.minDamage, Math.fround(Math.fround(Math.fround(Math.fround(s.attackPower / 14) * 2) + 246) * Math.fround(1.3)));
 
   // Shadow Bite's 15 % per periodic damage effect of the owner on the victim.
   const bite = spellInfo(54053);

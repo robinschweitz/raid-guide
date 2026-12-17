@@ -118,7 +118,10 @@ test("the ally targets leave the positivity of every spell checked before S3a as
     51533, 58861, 58867, 58879,
     // Mirror Image 55342's summons 58831, 58833, 58834 (18) and Initialize Images 58836 (22/7, POSITIVE_AT_TARGET) (17 Dec 2026,
     // mirrorImage.ts; procs.ts's notes).
-    58831, 58833, 58834, 58836]);
+    58831, 58833, 58834, 58836,
+    // The Death Knight's ghouls (17 Dec 2026, ghouls.ts; procs.ts's notes): Raise Dead 46584 (18/8, POSITIVE_AT_TARGET), 46585 (87/86), 42651
+    // (72, 86), Leap 47482 (25, 65/86), Claw 47468 and Gnaw 47481 (6), Ghoul Taunt 43263 (22/15).
+    46584, 46585, 42651, 47482, 47468, 47481, 43263]);
   for (const id of POSITIVITY_CHECKED) {
     if (s3a.has(id)) continue;
     const r = recordOf(id)!;

@@ -482,6 +482,8 @@ export function castTimeOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): n
 export function gcdOf(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
   let gcd = spell.cast.gcd;
   if (!gcd) return 0;
+  // A guardian without CharmInfo has no global cooldown (guardians.ts GuardianState.noGlobalCooldown; S l.9249–9262, l.9306–9310).
+  if ((caster.ai.guardian as { noGlobalCooldown?: true } | undefined)?.noGlobalCooldown) return 0;
   if (gcd >= 1000 && gcd <= 1500) {
     // "gcd modifier auras are applied only to own spells and only players have such mods" (S l.9289–9291): a pet's GCD takes none of its owner's.
     if (caster.kind !== "pet") gcd = Math.trunc(applyModF(caster, spell, OP.GLOBAL_COOLDOWN, gcd, ctx));

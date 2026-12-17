@@ -1,15 +1,18 @@
 // The Death Knight's AzerothCore scripts (stage S2a2), from .pb-build/src/server/scripts/Spells/spell_dk.cpp (DK), registered
 // by their spell_script_names names into hooks.ts. Each cites its class and lines.
 
-import type { Aura, Unit } from "../../types.ts";
-import { unitRng } from "../../rng.ts";
-import { aoeDamageReduction, castTriggered } from "../cast.ts";
-import { chainOf, rankOf, recordOf } from "../data.ts";
+import type { Aura, Unit, World } from "../../types.ts";
+import { range, unitRng } from "../../rng.ts";
+import { aoeDamageReduction, castTriggered, entryAreaUnitsOf } from "../cast.ts";
+import { chainOf, rankOf, recordOf, spellInfo, type SpellInfo } from "../data.ts";
+import { summonCreatureOf } from "../summonData.ts";
+import { noReagentCast } from "../selfRes.ts";
+import { itemCount } from "../items.ts";
 import { calcValue, diseasesByCaster } from "../damage.ts";
 import { pctOfMaxHealth } from "../heal.ts";
 import { addPct, AURA, auraEffectsOf, isControlled, passiveKey } from "../mods.ts";
 import { auraScripts, spellScripts } from "../hooks.ts";
-import { isCasting, playerCritPercentage } from "../melee.ts";
+import { creatureOf, isCasting, playerCritPercentage } from "../melee.ts";
 import { avoidanceSheet } from "../avoidance.ts";
 import { rollChance } from "../rolls.ts";
 import { auraEffectAmountByIcon, holds, pctOf } from "./common.ts";
@@ -473,4 +476,104 @@ auraScripts["spell_dk_advantage_t10_4p"] = {
     if (!runes) throw new Error(`aura ${c.spell}: a Death Knight without the runner's runes (GetRuneCooldown, DK l.1028)`);
     return runes.runes.every((r) => r.readyAt > c.ev.at);
   },
+};
+
+/** SPELL_DK_RAISE_DEAD_USE_REAGENT 48289, SPELL_DK_MASTER_OF_GHOULS 52143 (DK enum l.69–70); Corpse Dust 37201, 48289's reagent (Spell.dbc). */
+const RAISE_DEAD_USE_REAGENT = 48289, MASTER_OF_GHOULS = 52143;
+/** CREATURE_TYPE_HUMANOID 7, CREATURE_TYPE_CRITTER 8 (SharedDefines.h); CREATURE_FLAG_EXTRA_NO_XP 0x40 (CreatureData.h l.52). */
+const CREATURE_TYPE_HUMANOID = 7, CREATURE_TYPE_CRITTER = 8, FLAG_EXTRA_NO_XP = 0x40;
+/** Acore::XP::GetGrayLevel (Formulas.h l.46–61). */
+function grayLevel(level: number): number {
+  if (level <= 5) return 0;
+  if (level <= 39) return level - 5 - Math.trunc(level / 10);
+  if (level <= 59) return level - 1 - Math.trunc(level / 5);
+  return level - 9;
+}
+/**
+ * RaiseDeadCheck (DK l.2055–2076): a corpse Raise Dead takes is a unit that is dead, Player::isHonorOrXPTarget of the caster (P l.13006–13020:
+ * its level above the gray level; a creature no totem, critter, Pet or CREATURE_FLAG_EXTRA_NO_XP one), humanoid (GetCreatureType) and of its
+ * native display. A dead player's form and transforms are gone (Unit::setDeathState's RemoveAllAurasOnDeath: none is death-persistent): his
+ * race's humanoid type and native display. A module creature's display is its own (no transform held by a corpse) [I]. A dead hunter or warlock
+ * pet is a Pet; a dead guardian (one step before its unsummon, TempSummon::Update TS l.70–74) of a humanoid entry is not built.
+ */
+function raiseDeadCorpse(world: World, caster: Unit, u: Unit): boolean {
+  if (u.alive) return false;
+  if (u.level <= grayLevel(caster.level)) return false;
+  if (u.kind === "player") return true;
+  if (u.kind === "totem") return false;
+  if (u.kind === "pet") {
+    const g = u.ai.guardian as { entry: number } | undefined;
+    if (!g) return false;
+    if (summonCreatureOf(g.entry).type === CREATURE_TYPE_HUMANOID) throw new Error(`${caster.name}: Raise Dead at the corpse of the guardian ${u.name} (its flags_extra) is not built`);
+    return false;
+  }
+  const c = creatureOf(world, u);
+  if (c.type === CREATURE_TYPE_CRITTER || (c.flagsExtra & FLAG_EXTRA_NO_XP) !== 0) return false;
+  return c.type === CREATURE_TYPE_HUMANOID;
+}
+/** The corpses within effect 1's entry area (cast.ts selectTargets "entryArea" gives the units, this keeps the corpses). */
+function raiseDeadCorpses(world: World, caster: Unit, found: readonly Unit[]): Unit[] {
+  return found.filter((u) => raiseDeadCorpse(world, caster, u));
+}
+/** Raise Dead's cast context: whether a corpse was found (the script's _corpse, DK l.2192–2194), by caster for the cast under way. */
+const raiseDeadCorpseFound = new WeakMap<Unit, boolean>();
+
+// 46584 Raise Dead (spell_dk_raise_dead, DK l.2078–2196; Frost and Blood: Master of Ghouls is Unholy's, so the ghoul is a guardian).
+spellScripts["spell_dk_raise_dead"] = {
+  casts: SCRIPT_CASTS.spell_dk_raise_dead,
+  // CheckCast (DK l.2098–2107): SelectSpellTargets, whose CheckTargets sets _result: without a corpse CheckReagents (l.2109–2131): unless
+  // Player::CanNoReagentCast(48289) (the Glyph of Raise Dead 60200's NO_REAGENT_USE, class mask 0x1000 = 48289's family flags; both premades
+  // carry it) the reagents of 48289 held, else SPELL_FAILED_REAGENTS for 48289 (the client's "Missing reagent") and DONT_REPORT. The check's own
+  // random pick (thrown away by CleanupTargetList) is not drawn [I].
+  checkCast(world, caster, _explicit, spell) {
+    if (caster.kind !== "player") throw new Error(`${caster.name}: Raise Dead of a ${caster.kind} (Load, DK l.2093–2096) is not built`);
+    // The same search as the cast's (cast.ts entryAreaUnitsOf), before the hooks.
+    if (raiseDeadCorpses(world, caster, entryAreaUnitsOf(world, caster, spell, 1)).length > 0) return null;
+    const reagent = spellInfo(RAISE_DEAD_USE_REAGENT);
+    if (noReagentCast(caster, reagent)) return null;
+    for (const [entry, count] of reagent.cast.reagents ?? []) if (itemCount(caster, entry) < count) return { refusal: "items", result: "SPELL_FAILED_REAGENTS" };
+    return null;
+  },
+  // CheckTargets on effect 1's TARGET_UNIT_DEST_AREA_ENTRY (DK l.2133–2149): the corpses kept; one of them by SelectRandomContainerElement
+  // (urand(0, size − 1); the caster's stream [I]).
+  areaTargets: {
+    1: (world, caster, targets) => {
+      const corpses = raiseDeadCorpses(world, caster, targets);
+      raiseDeadCorpseFound.set(caster, corpses.length > 0);
+      if (corpses.length === 0) return [];
+      return [corpses[range(unitRng(world, caster), 0, corpses.length - 1)]!];
+    },
+  },
+  // CheckTarget on effect 2's TARGET_UNIT_CASTER (DK l.2151–2156): no caster when a corpse was found.
+  objectTarget: { 2: (_world, caster, target) => (raiseDeadCorpseFound.get(caster) ? null : target) },
+  // ConsumeReagents (DK l.2164–2170): without a corpse 48289 at himself, TRIGGERED_FULL_MASK but for IGNORE_POWER_AND_REAGENT_COST: it takes the
+  // Corpse Dust unless CanNoReagentCast (Spell::TakeReagents S l.5737–5754). Its reagent take is not built (no premade lacks the glyph).
+  onCast(world, caster, _spell, at) {
+    if (raiseDeadCorpseFound.get(caster)) return;
+    if (!noReagentCast(caster, spellInfo(RAISE_DEAD_USE_REAGENT))) throw new Error(`${caster.name}: Raise Dead's Corpse Dust taken by 48289 (DK l.2164–2170, S l.5737–5754) is not built`);
+    castTriggered(world, caster, caster, RAISE_DEAD_USE_REAGENT, at);
+  },
+  // HandleRaiseDead on effect 1 (SCRIPT_EFFECT, the corpse) and effect 2 (DUMMY, the caster) (DK l.2183–2193): GetGhoulSpellId (Master of Ghouls
+  // 52143: effect 2's value, the pet 52150, not built; else effect 1's, the guardian 46585) cast at SetDst(*GetHitUnit()), TRIGGERED_FULL_MASK,
+  // original caster the Death Knight; then RemoveSpellCooldown(46584): Raise Dead's own cooldown (set before the effects: SendSpellCooldown
+  // S l.4082, handle_immediate l.4176) is erased, and 46585, triggered, adds none (SendSpellCooldown S l.4537–4542).
+  effectHitTarget: {
+    1: (world, caster, target, spell, _value, at) => raiseDead(world, caster, target, spell, at),
+    2: (world, caster, target, spell, _value, at) => raiseDead(world, caster, target, spell, at),
+  },
+};
+function raiseDead(world: World, caster: Unit, target: Unit, spell: SpellInfo, at: number): void {
+  if (holds(caster, MASTER_OF_GHOULS)) throw new Error(`${caster.name}: Raise Dead with Master of Ghouls (the pet 52150, DK l.2172–2181) is not built`);
+  const ghoul = spell.effects.find((e) => e.i === 1)!.points;
+  castTriggered(world, caster, null, ghoul, at, { dest: { x: target.pos.x, y: target.pos.y, ...(target.z !== undefined ? { z: target.z } : {}) }, originalCaster: caster.id });
+  const state = casterState(caster);
+  if (state) delete state.cooldowns[spell.id];
+}
+
+// 43263 Ghoul Taunt (spell_dk_aotd_taunt DK l.311–336), the Army of the Dead ghoul's Periodic Taunt 43264's: OnObjectAreaTargetSelect on
+// EFFECT_ALL at TARGET_UNIT_SRC_AREA_ENEMY drops every creature that is a world boss (Creature::isWorldBoss: its flags_extra, melee.ts creatureOf).
+const dropWorldBosses = (world: World, _caster: Unit, targets: Unit[]): Unit[] => targets.filter((u) => u.kind === "player" || u.kind === "pet" || !creatureOf(world, u).worldBoss);
+spellScripts["spell_dk_aotd_taunt"] = {
+  casts: SCRIPT_CASTS.spell_dk_aotd_taunt,
+  areaTargets: { 0: dropWorldBosses, 1: dropWorldBosses },
 };

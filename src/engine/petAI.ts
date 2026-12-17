@@ -15,7 +15,7 @@ import { controlledOf, ownerOf, PETS, petOf } from "./pet.ts";
 import { chase, follow, stopMoving } from "./movement.ts";
 import { isAttackable } from "./units.ts";
 import { startAttack, stopAttack } from "./spells/swing.ts";
-import { castHooks } from "./spells/hooks.ts";
+import { castHooks, takenHooks } from "./spells/hooks.ts";
 import { casterState } from "./spells/state.ts";
 import { AURA_EFFECTS, petDataOf, recordOf, spellInfo, type PetData, type SpellInfo } from "./spells/data.ts";
 import { auraEffectsOfType } from "./spells/mods.ts";
@@ -276,6 +276,19 @@ export const petAI: System = (world) => {
 };
 
 castHooks.killedUnit = petKilledUnit;
+
+/**
+ * Unit::DealDamage's OwnerAttackedBy (U l.1014–1021) to the owner's controlled creatures: a guardian script that builds it hears it
+ * (guardianScripts.ts; the ghouls, 17 Dec 2026). PetAI::OwnerAttackedBy (PAI l.451–470) and the Mirror Image's default
+ * (CreatureAI::OnOwnerCombatInteraction) are not built here (docs/GAPS.md).
+ */
+takenHooks.ownerAttackedBy = (world, owner, attacker) => {
+  if (owner.kind !== "player") return;
+  for (const pet of controlledOf(world, owner)) {
+    const script = guardianScriptOf(pet);
+    if (script?.ownerAttackedBy && pet.alive) script.ownerAttackedBy(world, pet, attacker, world.time);
+  }
+};
 
 /** SPELL_ATTR0_PASSIVE (SharedDefines.h l.376), SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL (l.398), SPELL_ATTR1_NO_AUTOCAST_AI (l.424). */
 const PASSIVE = 0x40, NOT_IN_COMBAT = 0x10000000, NO_AUTOCAST_AI = 0x20000;

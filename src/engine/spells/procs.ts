@@ -1463,7 +1463,17 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // in effect 2) and Savage Combat's debuff 58683 (MOD_DAMAGE_PERCENT_TAKEN +4, proc of Savage Combat 58413 from Deadly Poison).
   // Hack and Slash 66923 (ADD_EXTRA_ATTACKS 19 at TARGET_UNIT_CASTER 1: not in the effect switch, a positive target; attributes 0, no
   // spell_custom_attr row): positive.
-  57965, 57970, 58683, 66923]);
+  57965, 57970, 58683, 66923,
+  // The Death Knight's ghouls (ghouls.ts; Spell.dbc and spell_custom_attr read 17 Dec 2026: rows 64, SPELL_ATTR0_CU_DONT_BREAK_STEALTH, for
+  // 42650, 43263 and 43264 only; none has SPELL_ATTR0_AURA_IS_DEBUFF or Mechanic MECHANIC_IMMUNE_SHIELD). Positive: Army of the Dead 42650
+  // (PERIODIC_TRIGGER_SPELL of 42651, whose effects are positive at positive targets, SI l.3143–3158; MOD_DAMAGE_PERCENT_TAKEN 87, none of the
+  // sign-dependent types; SCRIPT_EFFECT; all at TARGET_UNIT_CASTER 1), 42651 (DUMMY at TARGET_DEST_CASTER_RANDOM 72, SUMMON at 86), Raise Dead
+  // 46584 (SCRIPT_EFFECT at 18/8, DUMMY at 1), 46585 (SUMMON at 87/86), 48289 (DUMMY at 1), Leap 47482 (THREAT at TARGET_UNIT_TARGET_ANY 25,
+  // JUMP_DEST at 65/86: no negative target, no row), Huddle 47484 (MOD_DAMAGE_PERCENT_TAKEN at 1), Periodic Taunt 43264 (PERIODIC_TRIGGER_SPELL
+  // of 43263, whose targets are negative, so its check returns nothing, l.3151–3155; at 1). Negative: Claw 47468 (WEAPON_PERCENT_DAMAGE at
+  // TARGET_UNIT_TARGET_ENEMY 6), Gnaw 47481 (MOD_STUN and WEAPON_PERCENT_DAMAGE at 6), Ghoul Taunt 43263 (ATTACK_ME and THREAT at TargetB
+  // TARGET_UNIT_SRC_AREA_ENEMY 15), Risen Ghoul Self Stun 47466 (a single MOD_STUN, l.3162–3165).
+  42650, 42651, 46584, 46585, 48289, 47482, 47484, 43264, 47468, 47481, 43263, 47466]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).
@@ -1477,7 +1487,10 @@ const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52
   // Spirit Hunt's HEAL 58879 at TARGET_UNIT_TARGET_ANY 25 (always positive, SI l.3080–3086), 17 Dec 2026 (POSITIVITY_CHECKED's note).
   58879,
   // Initialize Images 58836 (TargetB TARGET_UNIT_SRC_AREA_ENTRY 7, no negative target), 17 Dec 2026 (POSITIVITY_CHECKED's note).
-  58836]);
+  58836,
+  // Leap 47482 (TARGET_UNIT_TARGET_ANY 25, TargetB 86) and Raise Dead 46584 (TARGET_UNIT_DEST_AREA_ENTRY 8: the corpse), 17 Dec 2026
+  // (POSITIVITY_CHECKED's note).
+  47482, 46584]);
 /**
  * The ally targets _IsPositiveTarget lets through (SI l.3274–3295 lists only enemy targets as negative), of the kits: TARGET_UNIT_CASTER 1,
  * TARGET_DEST_CASTER 18, TARGET_UNIT_TARGET_ALLY 21, TARGET_DEST_DYNOBJ_ALLY 29, TARGET_UNIT_DEST_AREA_ALLY 31, TARGET_UNIT_DEST_AREA_PARTY 34,

@@ -571,6 +571,8 @@ export function applyDamage(world: World, source: Unit, unit: Unit, spell: numbe
       if (aura.since === undefined || (spell && aura.spell === spell)) continue;
       if (((recordOf(aura.spell)?.auraInterruptFlags ?? 0) & TAKE_DAMAGE) !== 0) removeAuraEntry(world, unit, aura, "default");
     }
+  // The owner's attacked signal to his controlled creatures (U l.1014–1021: not for a DOT's tick, not at himself; petAI.ts).
+  if (source !== unit && extra.tick !== true) takenHooks.ownerAttackedBy?.(world, unit, source);
   // A rage user's rage from the damage taken (U l.1146–1151, l.1291–1297; spells/rage.ts through the hook the runner sets).
   takenHooks.rage?.(world, source, unit, landed, extra.absorbed ?? 0);
   // A unit that keeps its health (the training dummy) logs the hit, as AzerothCore's combat log does, and loses nothing.

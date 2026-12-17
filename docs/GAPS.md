@@ -57,9 +57,9 @@ Since the rogue's, every member of the default raid is a runner (no model player
 
 ## Blood Death Knight (Valdris)
 
-- **Army of the Dead 42650, Raise Dead 46584, Death Pact 48743** (both DK specs) — not modelled — the guardian layer exists since 17 Dec
-  2026 (src/engine/guardians.ts; what the ghouls still need: "The full-kits merge", Guardians; no premade DK carries Corpse Dust 37201), then
-  KITS `deathknight:tank` and `deathknight:melee` — spec S2 "Not in S2"; all classes goal 17 Dec 2026. Dancing Rune Weapon 49028, Bone
+- **Death Pact 48743** (both DK specs) — not modelled — spec S2 "Not in S2"; all classes goal 17 Dec 2026. Army of the Dead 42650 and
+  Raise Dead 46584 are built since 17 Dec 2026 on both DK kits and bars (src/engine/ghouls.ts; what is left: "The full-kits merge",
+  Guardians). Dancing Rune Weapon 49028, Bone
   Shield 49222, Hungering Cold 49203 and Anti-Magic Zone 51052: neither premade has the talent (characters.json specs), so none is on a bar.
 - **Chains of Ice 45524** (both DK specs) — not modelled: spell_dk_chains_of_ice's AfterCast Frost Fever on a hit or immune target and
   spell_dk_chains_of_ice_aura's periodic recovery of the snare (ChangeAmount of effect 0, DK l.418–463) — scripts/deathknight.ts — all
@@ -596,7 +596,8 @@ Missing:
 - **Whether his slot stands behind the boss (parry haste)** — owner decision pending (playbook edits wait) — spec S12 [Q8].
 - **The human Frost DK, beyond his bar** — not checked against spec S12 §S12c2 — S12c2. His bar and start-page entry exist (Icy
   Touch, Plague Strike, Obliterate and the diseases on the dummy; browser, 12 Dec 2026).
-- **Raise Dead, Army of the Dead, Ghoul Frenzy, Death Pact; Glyph of Raise Dead inert** — not modelled (pets) — spec S12.
+- **Ghoul Frenzy, Death Pact** — not modelled (pets) — spec S12. Raise Dead and Army of the Dead are built since 17 Dec 2026 and the
+  Glyph of Raise Dead 60200 works (Raise Dead without a corpse casts 48289 with no Corpse Dust; "The full-kits merge", Guardians).
 - **Presence switches; Chains of Ice, Strangulate, Anti-Magic Shell** — not modelled — spec S12 "Not in S12".
 - **Threat of Thassarian casts Plague Strike's off-hand rank 1 (66216) for every rank** — not checked against Rising Gods
   — FNR open points [Fable Q4].
@@ -821,7 +822,7 @@ Missing:
   - **Mana Tide at a model member** — a member without runner state keeps no mana: it gets nothing [I].
   - **MovePositionToFirstCollision** (S l.1769) for the place, and the totem's fall — not modelled (no walls near the casters) [I].
   - **The other guardians** — the guardian layer since 17 Dec 2026 (guardians.ts): the Shadowfiend, Force of Nature, Feral Spirit and
-    Mirror Image built; Army of the Dead, the Gargoyle and Raise Dead not (see "The full-kits merge", Guardians).
+    Mirror Image, Raise Dead and Army of the Dead built; the Gargoyle not (see "The full-kits merge", Guardians).
 - **Bloodlust (Horde); a model shaman's Mana Tide** (a runner's is built, 17 Dec 2026) — not modelled — NR S5b "Gaps"; spec S5 §S5b.
 - **Heroism's moment** (no playbook has a rule; no shaman in the default raid) — owner decision pending (recommended: wait
   for a shaman in a raid setup) — playbooks — NR S5b "Owner questions" 2.
@@ -1135,8 +1136,9 @@ Nothing below is tuned; the numbers are the tool's.
 - **Line of sight** — not modelled (no arena has walls) — cast.ts, castable.ts — RT S1b (S l.6131–6150, l.8417–8429).
 - **Spell facing (FacingCasterFlags) and minimum ranges** — not modelled — castable.ts — RT S2a1 (S l.7398–7400).
 - **Spell pushback (REDUCE_PUSHBACK held, read by nobody)** — not modelled — runner — RT S3a.
-- **Other pets and guardians** (DRW, Army, ghoul, Gargoyle) — not modelled; the pet unit exists since S8a2 (pet.ts, petAI.ts,
-  petSheet.ts), the guardian layer since 17 Dec 2026 (guardians.ts: the Shadowfiend, the treants, the Spirit Wolves, the Mirror Images) —
+- **Other pets and guardians** (DRW, Gargoyle) — not modelled; the pet unit exists since S8a2 (pet.ts, petAI.ts,
+  petSheet.ts), the guardian layer since 17 Dec 2026 (guardians.ts: the Shadowfiend, the treants, the Spirit Wolves, the Mirror Images,
+  the Risen Ghoul and the Army's ghouls) —
   each in its class's stage — spec S8.
 - **Rage and energy; runic power for other classes stays 0 (GetCreatePowers gives 1000)** — not modelled — cast.ts,
   runes.ts — RT S2a1, S7a1.
@@ -1664,10 +1666,33 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     (a fourth image) is not on the premade; a runner caster's (a charmed player's) cast at the mage at Initialize Images throws; the images'
     combat (the world's fight and their references), their sight (every unit seen), their rand()/urand draws (their own stream) and the
     chase paused while they cast are [I]; the boss test of FORCE_DESELECT reads CreatureCombat.worldBoss and flags_extra, not the rank [I].
-  - **Raise Dead 46584 and Army of the Dead 42650** — spell_dk_raise_dead (the corpse or Corpse Dust), npc_pet_dk_ghoul and
-    npc_pet_dk_army_of_the_dead (their creature scripts), the ghouls' energy (Unit::SetMinion U l.7663–7665; enablePet throws for 24207),
-    Claw 47468 and Leap 47482, the Army's channel of 42651 every 500 ms at TARGET_DEST_DEST_RANDOM 86, spell_dk_pet_scaling and
-    spell_dk_army_of_the_dead_passive.
+  - **Raise Dead 46584 and Army of the Dead 42650** — built 17 Dec 2026 (src/engine/ghouls.ts, spells/scripts/deathknight.ts
+    spell_dk_raise_dead and spell_dk_aotd_taunt, character/petSheet.ts spell_dk_pet_scaling and the passives; tests/engine-guardians.test.ts),
+    on both DK kits and bars (clicked last; wowtbc.gg's Frost and Blood DK guides: "Use Raise Dead", Army of the Dead before the pull).
+    spell_dk_raise_dead (DK l.2055–2196): the corpse check (dead, above the gray level, a player or a humanoid/undead non-critter creature
+    within 30 yd at effect 1's TARGET_UNIT_DEST_AREA_ENTRY; TargetInfo::alive carried to the hit, S l.2446/l.2663), a random corpse, else
+    the Glyph of Raise Dead 60200 (both premades) or Corpse Dust 37201 (SPELL_FAILED_REAGENTS without), 48289, 46585 at the corpse or the
+    Death Knight. The Risen Ghoul 26125 (npc_pet_dk_ghoul PD l.273–318 on CombatAI: Claw 47468, Huddle 47484, Gnaw 47481 on AISpellInfo's
+    cooldowns, stunned 4.5 s by 47466, the owner's victim saved, 60 s), the Army's 8 ghouls 24207 (42651 every 500 ms at
+    TARGET_DEST_DEST_RANDOM 86, npc_pet_dk_army_of_the_dead PD l.334–389, Periodic Taunt 43264 → Ghoul Taunt 43263 without world bosses,
+    40 s, 42650's damage taken halved while channelling); both with 100 energy (Unit::SetMinion U l.7663–7665; Creature::Regenerate's 20
+    per 2 s), no GCD (Guardian::Guardian TS l.424–432: no CharmInfo for summon properties 829 and 687, so Spell::HasGlobalCooldown is false
+    — this now holds for the Mirror Images too), MoveInLineOfSight's aggro inside the world's fight (GetAggroRange C l.3475–3518 from
+    creature_template.detection_range, now exported by tools/character-data.ts), OwnerAttackedBy (Unit::DealDamage U l.1014–1021).
+    Not built or left out:
+    - **AzerothCore leaves Raise Dead without a cooldown**: HandleRaiseDead calls RemoveSpellCooldown(46584) (DK l.2188–2190), so the guardian
+      ghoul can be raised again at once (retail: 3 min). Built as AzerothCore; whether Rising Gods keeps it is unchecked [Q].
+    - **Corpse Dust's take without the glyph** (ConsumeReagents, a raider with Corpse Dust and no glyph) throws; no premade needs it (both
+      carry the glyph; RAID_CARRY unchanged). **Master of Ghouls 52143** (the pet ghoul) throws; no premade is Unholy. A guardian corpse of
+      a humanoid creature entry throws; Ghoul Frenzy, Death Pact and the Glyph of the Ghoul 58686 held mid-fight throw.
+    - **Leap 47482 is never cast** (as in AzerothCore: its AI target is SELF, CheckRange at itself fails the minimum range, S l.7413–7421).
+    - **MoveInLineOfSight outside the world's fight** (a ghoul pulling a creature) throws; AITARGET_ENEMY/AICOND_AGGRO/AICOND_DIE spells of
+      CombatAI are not built (the ghouls have none); the creatures' mechanic immunities (CreatureImmunitiesId) are not read.
+    - **OwnerAttackedBy for PetAI and the Mirror Images** — not built (only the ghouls' scripts take it).
+    - **The ghoul's death unsummons at the next step; its events and its swing in one ms run events first [I].**
+    - **Bot rotations unchanged**: the guides cast Army of the Dead before the pull, but the rotation engine has no pre-pull phase
+      (rotation.ts decides in the fight); frost-dk.json and blood-dk's rotation do not cast Raise Dead or Army.
+    - **Not checked in the browser; no AzerothCore reference run** for the ghouls.
   - **PetAI's auto-select** (SelectNextTarget's allowAutoSelect) — built for the guardians on 17 Dec 2026 (petAI.ts nearestStartable: the
     Treant's, Shadowfiend's and Spirit Wolf's detection_range; another guardian's throws); the factions' reactions (every attackable module
     creature counts as hostile), line of sight and the grid's visiting order are [I]; a hunter pet's auto selection throws.

@@ -3,6 +3,7 @@
 // an aura's charges (Aura::CalcMaxCharges SA l.1014–1024, ModCharges l.1026–1046); a cast's applied mods taken
 // at its end (Player::RemoveSpellMods P l.10226–10262). Removal is combat.ts removeAuraEntry.
 
+import { guardianScriptOf } from "../guardianScripts.ts";
 import { increaseHealthMax } from "./stamina.ts";
 import { unitDef } from "../units.ts";
 import { comboPointsOf } from "./combo.ts";
@@ -208,7 +209,8 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   // l.14378): rooted and stopped as a player (cast.ts stunOrRootHeld), its swings stop (swing.ts attackerStateUpdate's LOST_CONTROL), its
   // AI's casts fail CheckCast's SPELL_FAILED_STUNNED (castable.ts) and its chase waits (movement.ts moveAll; ChaseMovementGenerator stops
   // under UNIT_STATE_NOT_MOVE). Another creature's AI (its casts, CheckCast's SPELL_FAILED_STUNNED) is not built.
-  if (target.kind !== "player" && target.kind !== "beast" && target.kind !== "pet" && !controlled && !unitDef(world, target)?.inert
+  // A guardian whose script asks its control state (guardianScripts.ts asksControl: the ghouls, 17 Dec 2026) takes it too.
+  if (target.kind !== "player" && target.kind !== "beast" && target.kind !== "pet" && !controlled && !unitDef(world, target)?.inert && !guardianScriptOf(target)?.asksControl
     && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && (e.aura === AURA.MOD_STUN || e.aura === AURA.MOD_ROOT)))
     throw new Error(`spell ${spell.id}: a stun or root on ${target.name} (a ${target.kind}: MOD_STUN or MOD_ROOT, UNIT_STATE_STUNNED or _ROOT) is not built`);
   // A fear that lands on a module creature (MOD_FEAR 7: HandleModFear SAE l.3647–3655 → SetControlled(UNIT_STATE_FLEEING), Unit::SetFeared
