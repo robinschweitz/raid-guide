@@ -14,6 +14,7 @@ import { goldenPlaybook } from "../tools/golden.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { World } from "../src/engine/types.ts";
 import { REFERENCE_ROTATIONS } from "./reference-rotations.ts";
+import { specKeyOf } from "../src/engine/character/specs.ts";
 
 const book = (boss: string): Playbook => JSON.parse(readFileSync(`server/playbooks/${boss}.json`, "utf8")) as Playbook;
 const mageOf = (world: World) => world.units.find((u) => u.cls === "mage" && u.role === "ranged")!;
@@ -85,7 +86,7 @@ test("charmed: the cast under way stops and the caster holds (Unit::SetCharmedBy
   assert.deepEqual(aimOf(mage), { hold: "charmed" });
   const from = world.events.length;
   run(world, 2000, systems);
-  const table = new Set(Object.values(charmRowOf(`${mage.cls}:${mage.role}`).slots).filter(Boolean));
+  const table = new Set(Object.values(charmRowOf(specKeyOf(mage)).slots).filter(Boolean));
   for (const e of eventsOf(world.events.slice(from), "cast").filter((x) => x.unit === mage.id)) assert.ok(table.has(e.spell), `a charmed caster began ${e.spell}, not of his charm table`);
   assert.deepEqual(eventsOf(world.events.slice(from), "decision").filter((x) => x.unit === mage.id && x.spell !== undefined), [], "no rotation decision");
 });

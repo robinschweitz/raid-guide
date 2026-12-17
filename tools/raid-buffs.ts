@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { buildScenario, type Start } from "../src/engine/scenario.ts";
 import { sheetMemo } from "../src/engine/character/sheet.ts";
 import { receivedInput } from "../src/engine/character/received.ts";
-import { RAID_BUFFS } from "../src/engine/character/specs.ts";
+import { RAID_BUFFS, specKeyOf } from "../src/engine/character/specs.ts";
 import { recordOf } from "../src/engine/spells/data.ts";
 import { missingProvisions } from "../src/engine/raidBuffs.ts";
 import type { World } from "../src/engine/types.ts";
@@ -20,7 +20,7 @@ for (const u of world.units.filter((x) => x.kind === "player")) {
   const own = u.sheet!.input;
   const old = sheetMemo(receivedInput(own, RAID_BUFFS.map((spell) => ({ spell, from: null }))));
   const got = (u.received ?? []).map((r) => `${name(r.spell)}${r.from === null ? "" : ` from ${world.units[r.from]!.name}`}${r.mask !== undefined ? ` mask ${r.mask}` : ""}`);
-  console.log(`${u.name} (${u.cls}:${u.role}, group ${u.group})`);
+  console.log(`${u.name} (${specKeyOf(u)}, group ${u.group})`);
   console.log(`  received: ${got.join("; ") || "(none)"}`);
   console.log(`  lost from the fixed set: ${RAID_BUFFS.filter((s) => !(u.received ?? []).some((r) => r.spell === s) && !u.sheet!.auras.includes(s)).map(name).join("; ") || "(none)"}`);
   for (const k of NUMBERS) { const a = old[k] as number, b = u.sheet![k] as number; if (Math.abs(a - b) > 1e-9) console.log(`  ${k}: ${a.toFixed(2)} → ${b.toFixed(2)}`); }

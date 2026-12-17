@@ -4,9 +4,9 @@
 
 import type { Role } from "./types.ts";
 import type { Playbook } from "./playbook.ts";
-import { SPECS } from "./character/specs.ts";
+import { specKey } from "./character/specs.ts";
 
-/** `spec`: its spec (character/specs.ts), one per class and role for now; absent, the pair's. */
+/** `spec`: its spec's name (character/specs.ts SpecDef.spec, keyed by specKey); absent, the pair's default. */
 export interface RaidMember { name: string; cls: string; role: Role; spec?: string }
 
 /** The roles each class can play in WotLK (the hunter role is the hunter's alone: its own groups and trap). */
@@ -53,7 +53,7 @@ export function raidProblem(raid: readonly RaidMember[], needs: { tank: boolean 
     const roles = CLASS_ROLES[m.cls];
     if (!roles) return `${m.name}: no class "${m.cls}"`;
     if (!roles.includes(m.role)) return `${m.name}: a ${m.cls} cannot play ${m.role}`;
-    if (m.spec !== undefined && m.spec !== SPECS[`${m.cls}:${m.role}`]?.spec) return `${m.name}: no spec "${m.spec}" for a ${m.cls} playing ${m.role}`;
+    try { specKey(m.cls, m.role, m.spec); } catch { return `${m.name}: no spec "${m.spec}" for a ${m.cls} playing ${m.role}`; }
   }
   if (needs.tank && !raid.some((m) => m.role === "tank")) return "the raid has no tank";
   return null;

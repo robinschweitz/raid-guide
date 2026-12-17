@@ -6,7 +6,7 @@
 
 import type { Unit, World } from "./types.ts";
 import type { CharacterInput } from "./character/sheet.ts";
-import { isMeleeSpec, SPECS, STANCE_SPELLS } from "./character/specs.ts";
+import { isMeleeSpec, SPECS, specKeyOf, STANCE_SPELLS } from "./character/specs.ts";
 import { remadeSheet } from "./character/held.ts";
 import { AURA_EFFECTS, hasAttr, POWER, recordOf, specTalentsOf, spellInfo } from "./spells/data.ts";
 import { setRunicPower } from "./spells/runes.ts";
@@ -134,7 +134,7 @@ export function swapSheet(world: World, unit: Unit, input: CharacterInput, at: n
 /** The unit's input with `spell` as its stance: the spec's own self buff leaves CharacterInput.stance out; a charm's taken forms come back. */
 function inputWith(unit: Unit, spell: number): CharacterInput {
   const { stance: _s, without, ...rest } = unit.sheet!.input;
-  const own = SPECS[`${unit.cls}:${unit.role}`]?.self.find((id) => STANCE_SPELLS.has(id)) ?? 0;
+  const own = SPECS[specKeyOf(unit)]?.self.find((id) => STANCE_SPELLS.has(id)) ?? 0;
   const left = (without ?? []).filter((id) => !STANCE_SPELLS.has(id));
   return { ...rest, ...(left.length ? { without: left } : {}), ...(spell === own ? {} : { stance: spell }) };
 }
@@ -217,7 +217,7 @@ function keptRage(unit: Unit, form: number): number {
   if (form === FORM_DEFENSIVESTANCE && auraEffectsOf(unit).some((e) => e.aura === OVERRIDE_CLASS_SCRIPTS && e.misc === DEFENSIVE_TACTICS)) {
     throw new Error(`${unit.name}: Defensive Tactics' rage at a stance change (SAE l.2209–2213) is not built`);
   }
-  for (const id of new Set([...unit.sheet!.auras, ...specTalentsOf(`${unit.cls}:${unit.role}`)])) {
+  for (const id of new Set([...unit.sheet!.auras, ...specTalentsOf(specKeyOf(unit))])) {
     const r = recordOf(id);
     if (!r || r.family !== WARRIOR || r.icon !== STANCE_MASTERY_ICON) continue;
     const e0 = r.effects.find((e) => e.i === 0);

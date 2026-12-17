@@ -22,6 +22,7 @@
 
 import { readFileSync } from "node:fs";
 import { kills, type Casts, type Event, type Kill } from "./uwu-rotations.ts";
+import { specKeyOf } from "../src/engine/character/specs.ts";
 
 const BOSS_NAMES = new Set(["Deathbringer Saurfang", "Todesbringer Saurfang"]);
 /** The default raid's damage specs (raid.ts DEFAULT_RAID: Kalexand, Yegos, Stellena, Almaamanar, Ocnan, Teresa). */
@@ -143,9 +144,9 @@ export async function engineRuns(difficulty: string, profile: string, seeds: num
     const z = r.summary.engaged ?? 0;
     const units = r.frames[0]!.units;
     const bossId = units.find((u) => u.kind === "boss")!.id;
-    const members = (book.raid ?? (await import("../src/engine/raid.ts")).DEFAULT_RAID) as { name: string; cls: string; role: string }[];
+    const members = (book.raid ?? (await import("../src/engine/raid.ts")).DEFAULT_RAID) as { name: string; cls: string; role: string; spec?: string }[];
     const specOf = new Map<number, string>();
-    for (const u of units) { const m = members.find((x) => x.name === u.name); if (m) specOf.set(u.id, `${m.cls}:${m.role}`); }
+    for (const u of units) { const m = members.find((x) => x.name === u.name); if (m) specOf.set(u.id, specKeyOf(m)); }
     // The end: the boss's death, else the run's last second.
     const bossDeath = r.events.find((e) => e.e === "death" && e.unit === bossId);
     const endMs = (bossDeath ? bossDeath.t : r.seconds * 1000) - z;
@@ -212,7 +213,7 @@ export async function engineRuns(difficulty: string, profile: string, seeds: num
       if (f) f.debuffs.set(spell, Math.max(f.debuffs.get(spell) ?? 0, u));
     }
     for (const [id, f] of fights) f.idleMs = idle(castTimes.get(id) ?? [], endMs);
-    out.push({ seed, seconds: endMs / 1000, players: [...fights.values()], debuffs, raid: members.map((m) => `${m.cls}:${m.role}`) });
+    out.push({ seed, seconds: endMs / 1000, players: [...fights.values()], debuffs, raid: members.map((m) => specKeyOf(m)) });
   }
   return out;
 }

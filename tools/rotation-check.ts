@@ -22,7 +22,7 @@ import { raidOf, withStandIn } from "../src/engine/raid.ts";
 import type { Role } from "../src/engine/types.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import { players, tables, type SpellFigure } from "./uwu-rotations.ts";
-import { KITS } from "../src/engine/character/specs.ts";
+import { KITS, specKeyOf } from "../src/engine/character/specs.ts";
 import { ROTATIONS } from "../src/engine/rotations.ts";
 
 export const SEEDS = [1, 2, 3, 4, 5] as const;
@@ -54,7 +54,7 @@ export function botRates(spec: string, seeds: readonly number[] = SEEDS): BotRat
   seeds.forEach((seed, run) => {
     const r = simulate({ profile: "rising-gods", playbook, start: "pull", difficulty: "10n", seed, seconds: 600, toEnd: true });
     // The bot: the raid's member whose class and role make the spec (raid.ts raidOf, the order buildScenario adds them in).
-    const members = (playbook.raid ?? []).filter((m) => `${m.cls}:${m.role}` === spec);
+    const members = (playbook.raid ?? []).filter((m) => specKeyOf(m) === spec);
     if (members.length !== 1) throw new Error(`rotation-check: ${members.length} members of ${spec} in the default raid`);
     name = members[0]!.name;
     const spawn = r.events.find((e) => e.e === "spawn" && e.name === name);

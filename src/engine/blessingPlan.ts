@@ -6,6 +6,7 @@ import { firstRankOf, providersOf, specTalentsOf } from "./spells/data.ts";
 import type { RaidMember } from "./raid.ts";
 import type { RaidBuffPlan } from "./playbook.ts";
 import { BLESSING_BY_NAME } from "./raidChoices.ts";
+import { specKeyOf } from "./character/specs.ts";
 
 /** A raid member as the planner sees it: its place (a unit id in a run, the raid index in the editor), name, class, role. */
 export interface PlanMember { id: number; name: string; cls: string; role: string }
@@ -18,9 +19,9 @@ export interface BlessingAssignment { paladin: number; member: number; spell: nu
 export function planInputOf(raid: readonly RaidMember[]): { members: PlanMember[]; paladins: PlanPaladin[]; renewedHope: boolean } {
   const members = raid.map((m, id) => ({ id, name: m.name, cls: m.cls, role: m.role as string }));
   const paladins = members.filter((m) => m.cls === "paladin")
-    .map((m) => ({ id: m.id, name: m.name, spells: providersOf(`${m.cls}:${m.role}`).filter((p) => p.kind === "blessing").map((p) => p.spell) }));
+    .map((m) => ({ id: m.id, name: m.name, spells: providersOf(specKeyOf(raid[m.id]!)).filter((p) => p.kind === "blessing").map((p) => p.spell) }));
   // The planner reads a priest's Renewed Hope talent (PaladinBlessingHelper.h l.25–26), which its sheet holds as a passive (raidBuffs.ts).
-  const renewedHope = members.some((m) => m.cls === "priest" && specTalentsOf(`${m.cls}:${m.role}`).some((t) => RENEWED_HOPE.includes(t)));
+  const renewedHope = raid.some((m) => m.cls === "priest" && specTalentsOf(specKeyOf(m)).some((t) => RENEWED_HOPE.includes(t)));
   return { members, paladins, renewedHope };
 }
 

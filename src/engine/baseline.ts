@@ -15,6 +15,7 @@ import type { World } from "./types.ts";
 import type { ResolvedRotation } from "./rotation.ts";
 import { holdersOf, keptUpList, keptUpOf, outputOf, type KeptUpResult, type Output, type ReviewSpan } from "./review.ts";
 import { requireClientLocale, type ClientLocale } from "../locale/ClientLocale.ts";
+import { specKeyOf } from "./character/specs.ts";
 
 export interface BaselineRequest {
   /** The page's locale (the review is drawn in it); required, never a fallback. */
@@ -33,7 +34,7 @@ export function botBaseline(request: BaselineRequest): BotBaseline {
   run(world, Math.max(0, request.span.to - world.time), systems);
   return {
     name: bot.name,
-    output: outputOf(world.events, bot.id, `${bot.cls}:${bot.role}`, request.span),
+    output: outputOf(world.events, bot.id, specKeyOf(bot), request.span),
     keptUp: keptUpOf(world.events, bot.id, keptUpList(rotation), holdersOf(world.events, bot.id, world.run!.mainTank), request.span),
   };
 }

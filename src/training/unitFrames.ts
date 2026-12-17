@@ -3,7 +3,7 @@
 
 import type { Aura, Unit } from "../engine/types.ts";
 import { recordOf } from "../engine/spells/data.ts";
-import { SPECS } from "../engine/character/specs.ts";
+import { SPECS, specKeyOf } from "../engine/character/specs.ts";
 
 /**
  * The count at an aura's icon: what the server sends in SMSG_AURA_UPDATE, `StackAmount ? GetStackAmount() : GetCharges()`
@@ -37,7 +37,7 @@ export function frameAuras(unit: Unit, at: number, shown: (spell: number) => boo
     const left = a.until - at;
     return { spell: a.spell, left: Number.isFinite(left) && left < 60000 ? left : null, count: auraCount(a), debuff };
   });
-  const self = unit.cls && unit.role ? SPECS[`${unit.cls}:${unit.role}`]?.self ?? [] : [];
+  const self = unit.cls && unit.role ? SPECS[specKeyOf(unit)]?.self ?? [] : [];
   for (const spell of self) {
     if (!shown(spell) || !(unit.sheet?.auras ?? []).includes(spell) || out.some((a) => a.spell === spell)) continue;
     out.push({ spell, left: null, count: 0, debuff });

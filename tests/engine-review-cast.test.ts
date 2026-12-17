@@ -18,6 +18,7 @@ import { bossOf } from "../src/engine/bosses/index.ts";
 import { applyInputs } from "../src/training/inputs.ts";
 import { barOf } from "../src/training/actionBar.ts";
 import type { World } from "../src/engine/types.ts";
+import { specKeyOf } from "../src/engine/character/specs.ts";
 
 const marrowgar = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
 const dummyBook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8")) as Playbook;
@@ -135,7 +136,7 @@ function scripted(slot: string, cls: string | undefined, coached: boolean): Worl
   const used = coached ? systems : systemsFor(bossOf("marrowgar"), { coach: false });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   const boss = world.units.find((u) => u.kind === "boss")!;
-  const bar = barOf(`${me.cls}:${me.role}`);
+  const bar = barOf(specKeyOf(me));
   for (let k = 0; world.time < 70000; k++) {
     if (world.time >= 10000 && k % 32 === 0) {
       me.target = boss.id;

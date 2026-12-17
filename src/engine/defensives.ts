@@ -11,7 +11,7 @@ import { auraOf, DEFENSIVES, defensiveOfAura, type Defensive } from "./defensive
 import { modelDefensive } from "./defensiveModels.ts";
 import { casterState } from "./spells/state.ts";
 import { canCast, requestCast } from "./spells/runner.ts";
-import { KITS } from "./character/specs.ts";
+import { KITS, specKeyOf } from "./character/specs.ts";
 
 export { DEFENSIVES, DEFENSIVE_SPELLS, type Defensive } from "./defensiveTable.ts";
 
@@ -45,10 +45,11 @@ export function applyDefensive(world: World, unit: Unit, defensive: Defensive): 
 export function useDefensive(world: World, unit: Unit): number | null {
   const order = DEFENSIVES[unit.cls ?? ""] ?? [];
   if (casterState(unit)) {
-    const kit = KITS[`${unit.cls}:${unit.role}`] ?? [];
+    const key = specKeyOf(unit);
+    const kit = KITS[key] ?? [];
     const own = order.filter((d) => !d.feral || kit.includes(d.spell));
     const missing = own.find((d) => !kit.includes(d.spell));
-    if (missing) throw new Error(`${unit.name} (${unit.cls}:${unit.role}) is on the runner, but its kit (specs.ts KITS) lacks its class defensive ${missing.spell}`);
+    if (missing) throw new Error(`${unit.name} (${key}) is on the runner, but its kit (specs.ts KITS) lacks its class defensive ${missing.spell}`);
     for (const d of own) {
       const intent = { spell: d.spell, target: unit.id };
       if (canCast(world, unit, intent, world.time) !== null) continue;

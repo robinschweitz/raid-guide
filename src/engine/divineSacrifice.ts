@@ -12,7 +12,7 @@ import type { Mechanic, Playbook } from "./playbook.ts";
 import type { Unit, World } from "./types.ts";
 import { inWorld } from "./world.ts";
 import { DIVINE_SACRIFICE } from "./character/providers.ts";
-import { KITS } from "./character/specs.ts";
+import { KITS, specKeyOf } from "./character/specs.ts";
 import { casterState } from "./spells/state.ts";
 import { canCast } from "./spells/runner.ts";
 import { askRuleCast, ruleMomentHolds, ruleSpent, type RuleKeys } from "./ruleCast.ts";
@@ -44,7 +44,7 @@ export function checkDivineSacrificeRules(book: Playbook, schools: ReadonlyMap<n
 function casterOf(world: World, rule: Mechanic): Unit | undefined {
   const run = world.run!;
   return inWorld(world).find((u) => u.kind === "player" && u.cls === "paladin" && u.alive && !u.ai.controlled && casterState(u) !== undefined
-    && rule.slots.includes(run.slotOf[u.id] ?? "") && KITS[`${u.cls}:${u.role}`]?.includes(DIVINE_SACRIFICE)
+    && rule.slots.includes(run.slotOf[u.id] ?? "") && KITS[specKeyOf(u)]?.includes(DIVINE_SACRIFICE)
     && [null, "gcd"].includes(canCast(world, u, { spell: DIVINE_SACRIFICE, target: u.id }, world.time)));
 }
 

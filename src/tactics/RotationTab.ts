@@ -15,7 +15,7 @@ import {
 } from "./rotationEdit.ts";
 import { condText, entryTargetText, holdText, problemText, subjectText, targetText, traceText } from "./rotationWords.ts";
 import { formatNumber } from "./labels.ts";
-import { ROTATION_SPELLS } from "../engine/character/specs.ts";
+import { ROTATION_SPELLS, specKeyOf } from "../engine/character/specs.ts";
 import { fillNames } from "../engine/names.ts";
 import { eventsOf, type StreamEvent } from "../engine/stream.ts";
 import { ENTRY_TARGETS, HEAL_PROFILES, type Entry, type EntryTarget, type Rotation } from "../engine/rotation.ts";
@@ -35,7 +35,7 @@ export class RotationTab {
   spec(): string | null {
     const e = this.#editor;
     const m = e.member === null ? undefined : e.raid()[e.member];
-    const spec = m ? `${m.cls}:${m.role}` : null;
+    const spec = m ? specKeyOf(m) : null;
     return spec && e.rotation(spec) ? spec : null;
   }
 

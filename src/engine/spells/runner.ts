@@ -58,7 +58,7 @@ import { DEST_CASTER_FRONT } from "./traps.ts";
 import { auraScripts, castProvisions, inScript, provisionHooks, requireScript, takenHooks } from "./hooks.ts";
 import { isImmuneToModelHeal, isImmuneToOutsideHit, isImmuneToPhysical } from "./immunity.ts";
 import { AURA, auraKey, auraProductF, auraSum, heldSum, type CastContext } from "./mods.ts";
-import { isMeleeSpec, KITS, RAID_CARRY, SPECS } from "../character/specs.ts";
+import { isMeleeSpec, KITS, RAID_CARRY, SPECS, specKeyOf } from "../character/specs.ts";
 import { guardianKindOf } from "../character/guardianKinds.ts";
 import { summonCreatureOf } from "./summonData.ts";
 import { unitRng } from "../rng.ts";
@@ -132,15 +132,19 @@ export type Decider = (world: World, unit: Unit, at: number) => Intent | null;
  */
 export function enableCaster(unit: Unit, at = 0, world?: World): void {
   if (!unit.sheet) throw new Error(`${unit.name} has no sheet; the runner needs one`);
-  const kit = KITS[`${unit.cls}:${unit.role}`];
-  if (!kit) throw new Error(`${unit.name} (${unit.cls}:${unit.role}) has no kit in src/engine/character/specs.ts KITS; the runner cannot cast for it`);
-  const held = unit.role ? SPECS[`${unit.cls}:${unit.role}`]?.held ?? [] : [];
+  // A unit without a spec key (no class or role, a pet; a class in a role it cannot play; an unknown spec) has no kit: refused, the
+  // key's own error as the reason.
+  let key: string | undefined, why = "";
+  try { key = specKeyOf(unit); } catch (error) { why = ` (${(error as Error).message})`; }
+  const kit = key === undefined ? undefined : KITS[key];
+  if (key === undefined || !kit) throw new Error(`${unit.name} (${key ?? `${unit.cls}:${unit.role}`}) has no kit in src/engine/character/specs.ts KITS; the runner cannot cast for it${why}`);
+  const held = SPECS[key]?.held ?? [];
   if (held.length) {
     if (!world) throw new Error(`enableCaster(${unit.name}): the held self buffs need the world`);
     unit.sheet = remadeSheet(unit.name, unit.sheet, { ...unit.sheet.input, runner: true });
   }
   // The carried items' use spells (RAID_CARRY, SpecDef.carry) are checked as the kit's: the human's bar has them (actionBar.ts barOf).
-  const carry = unit.kind === "player" ? { ...RAID_CARRY, ...(unit.role ? SPECS[`${unit.cls}:${unit.role}`]?.carry : undefined) } : {};
+  const carry = unit.kind === "player" ? { ...RAID_CARRY, ...SPECS[key]?.carry } : {};
   const uses = Object.keys(carry).flatMap((entry) => { const use = carriedItem(Number(entry)).use?.spell; return use !== undefined && !kit.includes(use) ? [use] : []; });
   checkKit(unit, [...kit, ...uses]);
   // The power by class (ChrClasses.dbc DisplayPower): a Death Knight's runic power starts at 0 (P l.13829 InitRunes; its

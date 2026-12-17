@@ -139,11 +139,47 @@ export const FORM_RECASTS: ReadonlySet<number> = new Set([33891,
  */
 export const STANCE_SPELLS: ReadonlySet<number> = new Set([768, 9634, 24858, 33891, 48263, 48265, 48266, 2457, 71, 2458, 15473]);
 
-export const specOf = (cls: string, role: Role): SpecDef => {
-  const def = SPECS[`${cls}:${role}`];
+/**
+ * The key of a class and role's spec in every per-spec table (SPECS, KITS, HUMAN_SPECS, MELEE_SPECS, ROTATION_SPELLS, Gear.ts GEAR, the
+ * rotations' `spec`, characters.json `specs` and `enhancements`, …). The pair's default spec is keyed `class:role` (`mage:ranged`, whose
+ * SpecDef.spec "fire" is its name); a further spec of the pair is keyed `class:role:spec` (`mage:ranged:arcane`). `spec` absent or the
+ * default's name gives the short key; any other name gives the long key, which SPECS must hold. An unknown pair or spec is an error, never
+ * the default.
+ */
+export function specKey(cls: string, role: string, spec?: string): string {
+  const short = `${cls}:${role}`;
+  const def = SPECS[short];
   if (!def) throw new Error(`no spec for a ${cls} playing ${role}`);
-  return def;
-};
+  if (spec === undefined || spec === def.spec) return short;
+  const long = `${short}:${spec}`;
+  if (!SPECS[long]) throw new Error(`no spec "${spec}" for a ${cls} playing ${role}`);
+  return long;
+}
+
+/** specKey of a unit or raid member (its cls, role and spec); one without a class or a role is an error. */
+export function specKeyOf(x: { readonly cls?: string | undefined; readonly role?: string | undefined; readonly spec?: string | undefined }): string {
+  if (x.cls === undefined || x.role === undefined) throw new Error(`no spec key without a class and a role (cls ${x.cls}, role ${x.role})`);
+  return specKey(x.cls, x.role, x.spec);
+}
+
+/** The spec names a class and role can play (SpecDef.spec), the default first; an unknown pair is an error. */
+export function specsOf(cls: string, role: string): string[] {
+  const short = specKey(cls, role);
+  return [SPECS[short]!.spec, ...Object.keys(SPECS).filter((k) => k.startsWith(`${short}:`)).map((k) => SPECS[k]!.spec)];
+}
+
+// The scheme's invariant: a long key `class:role:spec` names its own SpecDef.spec, its pair has a default, and no long key repeats the
+// default's name (that spec is the short key's).
+for (const [key, def] of Object.entries(SPECS)) {
+  const parts = key.split(":");
+  if (parts.length === 2) continue;
+  const short = `${parts[0]}:${parts[1]}`;
+  if (parts.length !== 3 || parts[2] !== def.spec) throw new Error(`specs.ts SPECS["${key}"]: a further spec is keyed class:role:<its spec "${def.spec}">`);
+  if (!SPECS[short]) throw new Error(`specs.ts SPECS["${key}"]: no default spec ${short}`);
+  if (SPECS[short]!.spec === def.spec) throw new Error(`specs.ts SPECS["${key}"]: the default spec of ${short} is keyed ${short}`);
+}
+
+export const specOf = (cls: string, role: Role, spec?: string): SpecDef => SPECS[specKey(cls, role, spec)]!;
 
 /** The Alliance races' passive spells that change a sheet (the client's racial skill lines). */
 export const RACIALS: Readonly<Record<number, readonly number[]>> = {

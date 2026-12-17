@@ -10,7 +10,7 @@ import type { Mechanic, Playbook } from "./playbook.ts";
 import type { Unit, World } from "./types.ts";
 import { inWorld } from "./world.ts";
 import { PAIN_SUPPRESSION, POWER_INFUSION } from "./character/providers.ts";
-import { KITS } from "./character/specs.ts";
+import { KITS, specKeyOf } from "./character/specs.ts";
 import { casterState } from "./spells/state.ts";
 import { canCast } from "./spells/runner.ts";
 import { askRuleCast, ruleMomentHolds, ruleSpent, type RuleKeys } from "./ruleCast.ts";
@@ -49,7 +49,7 @@ function ruleTarget(world: World, rule: Mechanic): Unit | undefined {
 function ruleCaster(world: World, rule: Mechanic, spell: number, target: Unit): Unit | undefined {
   const run = world.run!;
   return inWorld(world).find((u) => u.kind === "player" && u.cls === "priest" && u.alive && !u.ai.controlled && casterState(u) !== undefined
-    && rule.slots.includes(run.slotOf[u.id] ?? "") && KITS[`${u.cls}:${u.role}`]?.includes(spell)
+    && rule.slots.includes(run.slotOf[u.id] ?? "") && KITS[specKeyOf(u)]?.includes(spell)
     && [null, "gcd"].includes(canCast(world, u, { spell, target: target.id }, world.time)));
 }
 

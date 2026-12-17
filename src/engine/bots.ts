@@ -33,7 +33,7 @@ import { AURA, MODELLED_CONTROL, addPct, heldAmount, holdsControl } from "./spel
 import { setAim } from "./casters.ts";
 import { overThreat } from "./threatHold.ts";
 import { canCast, requestCast } from "./spells/runner.ts";
-import { FORM_RECASTS, INTERRUPT, isMeleeSpec, KITS } from "./character/specs.ts";
+import { FORM_RECASTS, INTERRUPT, isMeleeSpec, KITS, specKeyOf } from "./character/specs.ts";
 import { charmStep, formsTaken } from "./charmAi.ts";
 import { startAttack, stopAttack } from "./spells/swing.ts";
 import { healTarget } from "./healTarget.ts";
@@ -46,7 +46,7 @@ export const TAUNT: Record<string, number> = { warrior: 355, paladin: 62124, dea
 const TAUNT_RANGE = 30, TAUNT_COOLDOWN = 8000;
 
 /** A runner unit whose kit (specs.ts KITS) has its class taunt: it taunts through the runner. */
-const runnerTaunts = (bot: Unit): boolean => casterState(bot) !== undefined && KITS[`${bot.cls}:${bot.role}`]?.includes(TAUNT[bot.cls ?? ""] ?? 355) === true;
+const runnerTaunts = (bot: Unit): boolean => casterState(bot) !== undefined && KITS[specKeyOf(bot)]?.includes(TAUNT[bot.cls ?? ""] ?? 355) === true;
 
 /**
  * A tank's class taunt (TAUNT) at `target` (S2c1 Task 11): a runner unit whose kit has it requests it through the runner
@@ -116,7 +116,7 @@ export function tauntBack(world: World, bot: Unit, target: Unit): void {
   if (target.tauntImmune || isImmuneToSpell(world, target, spellInfo(intent.spell))) return;
   if (canCast(world, bot, intent, world.time) === null) { requestCast(bot, intent, world.time); return; }
   const victim = target.target === null ? undefined : world.units[target.target];
-  if (!victim || victim.kind !== "player" || !KITS[`${bot.cls}:${bot.role}`]?.includes(RIGHTEOUS_DEFENSE)) return;
+  if (!victim || victim.kind !== "player" || !KITS[specKeyOf(bot)]?.includes(RIGHTEOUS_DEFENSE)) return;
   const alternative = { spell: RIGHTEOUS_DEFENSE, target: victim.id };
   if (canCast(world, bot, alternative, world.time) === null) requestCast(bot, alternative, world.time);
 }
@@ -281,7 +281,7 @@ function interrupts(world: World, run: RunState, module: BossModule, b: Unit): v
       if (!kick) continue;
       // A unit on the runner whose kit has its class interrupt casts it through the runner (Mind Freeze 47528: cost, cooldown, range and
       // its INTERRUPT_CAST effect are the spell's, spells/cast.ts); the table's numbers stay for the others (mod-playerbots' interrupt actions).
-      if (casterState(bot) && KITS[`${bot.cls}:${bot.role}`]?.includes(kick.spell)) {
+      if (casterState(bot) && KITS[specKeyOf(bot)]?.includes(kick.spell)) {
         const intent = { spell: kick.spell, target: b.id };
         if (canCast(world, bot, intent, world.time) !== null) continue;
         requestCast(bot, intent, world.time);

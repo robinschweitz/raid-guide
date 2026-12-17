@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadRotation, type ResolvedRotation } from "../src/engine/rotation.ts";
 import { ROTATIONS } from "../src/engine/rotations.ts";
-import { ROTATION_SPELLS } from "../src/engine/character/specs.ts";
+import { ROTATION_SPELLS, specKeyOf } from "../src/engine/character/specs.ts";
 import { buildScenario } from "../src/engine/scenario.ts";
 import { run } from "../src/engine/world.ts";
 import { raidOf, withStandIn } from "../src/engine/raid.ts";
@@ -50,7 +50,7 @@ function fight(spec: string, file: string, ms: number): { world: World; bot: Uni
   const book = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8"));
   const [cls, role] = spec.split(":") as [string, string];
   const raid = withStandIn(raidOf(book, { tank: true }), cls, role as never);
-  const name = raid.find((m) => `${m.cls}:${m.role}` === spec)!.name;
+  const name = raid.find((m) => specKeyOf(m) === spec)!.name;
   const { world, systems } = buildScenario({ seed: 1, start: "pull", difficulty: "10n", profile: "rising-gods", playbook: { ...book, raid: [...raid] }, rotations: { ...ROTATIONS, [spec]: live(file) } });
   run(world, ms, systems);
   return { world, bot: world.units.find((u) => u.name === name)!, boss: world.units.find((u) => u.kind === "boss")! };

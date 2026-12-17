@@ -21,6 +21,7 @@ import { castHooks } from "./hooks.ts";
 import { REINCARNATION, SELF_RES } from "./scripts/casts.ts";
 import { auraEffectsOfType } from "./mods.ts";
 import { itemCount, takeItems } from "./items.ts";
+import { specKeyOf } from "../character/specs.ts";
 
 /** SPELL_EFFECT_SELF_RESURRECT (SharedDefines.h). */
 const SELF_RESURRECT = 94;
@@ -47,7 +48,7 @@ export function selfResAtDeath(unit: Unit, at: number): number | undefined {
  * HasItemCount(17030). Twisting Nether 23701 (prio 2) is no premade's.
  */
 function reincarnationAt(unit: Unit, at: number): boolean {
-  if (unit.cls !== "shaman" || !unit.role || !specKnownOf(`${unit.cls}:${unit.role}`).includes(REINCARNATION.passive)) return false;
+  if (unit.cls !== "shaman" || !unit.role || !specKnownOf(specKeyOf(unit)).includes(REINCARNATION.passive)) return false;
   if ((casterState(unit)?.cooldowns[REINCARNATION.spell] ?? 0) > at) return false;
   return (unit.sheet?.auras ?? []).includes(REINCARNATION.glyph) || unit.auras.some((a) => a.spell === REINCARNATION.glyph) || itemCount(unit, REINCARNATION.ankh) > 0;
 }

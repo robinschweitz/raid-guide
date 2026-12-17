@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyDominateMind } from "../src/engine/bosses/deathwhisper/script.ts";
 import { charmRowOf, spellInfo } from "../src/engine/spells/data.ts";
-import { KITS } from "../src/engine/character/specs.ts";
+import { KITS, specKeyOf } from "../src/engine/character/specs.ts";
 import { casterState } from "../src/engine/spells/state.ts";
 import { requestCast } from "../src/engine/spells/runner.ts";
 import { setAim } from "../src/engine/casters.ts";
@@ -25,12 +25,12 @@ for (const name of ["Khaonan", "Durgur", "Almaamanar", "Valdris", "Stalorent"]) 
     const decisions = eventsOf(ev, "charmAi").filter((e) => e.unit === u.id);
     assert.ok(decisions.length >= 11 && decisions.length <= 12, `${decisions.length} decisions`);
     assert.equal(decisions[0]!.act, "target", "the first decision picks a victim (PU l.2042–2073)");
-    const table = new Set(Object.values(charmRowOf(`${u.cls}:${u.role}`).slots).filter(Boolean));
+    const table = new Set(Object.values(charmRowOf(specKeyOf(u)).slots).filter(Boolean));
     for (const d of decisions) if (d.spell !== undefined) assert.ok(table.has(d.spell), `${name} asked ${d.spell}`);
     // No rotation decision while charmed: the decider is held ("charmed").
     assert.deepEqual(eventsOf(ev, "decision").filter((e) => e.unit === u.id && e.spell !== undefined).map((e) => e.spell), [], "no rotation cast");
     // A spell of his own kit that is not in his table would be the rotation's (or a plan's): none. The rest are triggered (procs, effects).
-    const kit = new Set(KITS[`${u.cls}:${u.role}`]!);
+    const kit = new Set(KITS[specKeyOf(u)]!);
     const cast = eventsOf(ev, "spell").filter((e) => e.unit === u.id).map((e) => e.spell);
     for (const s of cast) assert.ok(table.has(s) || !kit.has(s), `${name} cast kit spell ${s} (${spellInfo(s).name}) outside his table`);
     for (const c of eventsOf(ev, "cast").filter((e) => e.unit === u.id)) assert.ok(table.has(c.spell), `${name} began ${c.spell} outside his table`);

@@ -3,7 +3,7 @@
 // Charmed runners Task 4: the forms; Task 10: the AI.
 
 import type { Unit, World } from "./types.ts";
-import { SPECS } from "./character/specs.ts";
+import { SPECS, specKeyOf } from "./character/specs.ts";
 import { swapSheet } from "./stance.ts";
 import { AURA_EFFECTS, POWER, recordHasAttr, recordOf, spellInfo } from "./spells/data.ts";
 import { setPowerType } from "./spells/power.ts";
@@ -35,7 +35,7 @@ import type { CharmSlot } from "./charm.ts";
  * and a druid's form taken in the fight (specs.ts STANCE_SPELLS, stance.ts setStance: the sheet's CharacterInput.stance).
  */
 export const formBuffsOf = (unit: Unit): number[] =>
-  unit.role ? [...new Set([...(SPECS[`${unit.cls}:${unit.role}`]?.self ?? []), ...(unit.sheet?.input.stance ? [unit.sheet.input.stance] : [])])].filter((id) => (recordOf(id)?.effects ?? []).some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_SHAPESHIFT)) : [];
+  unit.cls && unit.role ? [...new Set([...(SPECS[specKeyOf(unit)]?.self ?? []), ...(unit.sheet?.input.stance ? [unit.sheet.input.stance] : [])])].filter((id) => (recordOf(id)?.effects ?? []).some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_SHAPESHIFT)) : [];
 
 /**
  * SetCharmedBy's RemoveAurasByType(SPELL_AURA_MOD_SHAPESHIFT) for a player charmed by a non-player (U l.14487–14488): the sheet remade
@@ -211,7 +211,7 @@ function updateCharmedAI(world: World, unit: Unit, charmer: Unit): void {
   if (state.casting) { note(world, unit, "none", victim); return; }
   if (!unit.cls || !unit.role) throw new Error(`${unit.name}: charmed without a class and role (its charm table is by both)`);
   const mages = MAGES.has(unit.cls);
-  const slots = charmRowOf(`${unit.cls}:${unit.role}`).slots;
+  const slots = charmRowOf(specKeyOf(unit)).slots;
   const ask = (slot: CharmSlot, target: Unit): boolean => {
     const id = slots[slot];
     if (!id || onCooldown(state, id, at)) return false;

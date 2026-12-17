@@ -31,7 +31,7 @@ import { readingAuras } from "./spells/mods.ts";
 import { isAreaSpell } from "./spells/cast.ts";
 import { overThreat } from "./threatHold.ts";
 import { cureOrder, type CureOrder, cureTargetIn, groupHealth, healProfileOf, healTarget, poolHealth, poolOfUnit, shieldTarget } from "./healTarget.ts";
-import { SPECS } from "./character/specs.ts";
+import { SPECS, specKeyOf } from "./character/specs.ts";
 import { petOf, summonPet } from "./pet.ts";
 import { petDecider } from "./petAI.ts";
 
@@ -54,7 +54,7 @@ export const playbookJudgement = (world: World, unit: Unit): number =>
 export function enableCasters(world: World, rotations: Readonly<Record<string, ResolvedRotation>> = ROTATIONS): void {
   for (const unit of inWorld(world)) {
     if (unit.kind !== "player" || unit.ai.controlled || !unit.cls || !unit.role) continue;
-    const rotation = rotations[`${unit.cls}:${unit.role}`];
+    const rotation = rotations[specKeyOf(unit)];
     if (!rotation) continue;
     enableCaster(unit, world.time, world);
     // A hunter's pet is out at the pull (mod-playerbots' InitPet summons it, PB PlayerbotFactory.cpp l.1496–1627) and on the runner (S8a2
@@ -67,7 +67,7 @@ export function enableCasters(world: World, rotations: Readonly<Record<string, R
 }
 
 export function enableCompanion(world: World, unit: Unit): void {
-  const kind = SPECS[`${unit.cls}:${unit.role}`]?.pet;
+  const kind = SPECS[specKeyOf(unit)]?.pet;
   if (!kind || petOf(world, unit)) return;
   const pet = summonPet(world, unit, kind, world.time);
   enablePet(world, pet, world.time);

@@ -14,7 +14,7 @@ import { bots, TAUNT } from "./bots.ts";
 import { enableCaster, spellRunner } from "./spells/runner.ts";
 // After the runner (areaAura.ts's kill hook first): the raid buff system wraps it (raidBuffs.ts unitDied).
 import { initRaidBuffs, raidBuffs } from "./raidBuffs.ts";
-import { HUMAN_SPECS, KITS } from "./character/specs.ts";
+import { HUMAN_SPECS, KITS, specKeyOf } from "./character/specs.ts";
 import { casterDecider, casterOffGcdDecider, enableCasters, enableCompanion } from "./casters.ts";
 import { clientCastAdvice, enableAdvisor } from "./advice.ts";
 import { coach } from "./coach.ts";
@@ -141,8 +141,10 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   // The received buffs are an input of the sheet (character/received.ts, S5a2): every player starts from its own sheet; the raid's
   // composition gives the received sets once everyone stands where the start has them (raidBuffs.ts initRaidBuffs, S5a3).
   const players: Unit[] = raidOf(book, { tank: module.lab !== true }).map((r, index) => {
-    const sheet = sheetMemo(receivedInput({ cls: r.cls, role: r.role, race: lookFor(r.name, r.cls).race, icc: module.room.map === 631 }, []));
-    const unit = addUnit(world, { kind: "player", name: r.name, role: r.role, cls: r.cls, level: sheet.level, pos: gate, maxHp: sheet.maxHealth, sheet });
+    // The member's spec (raid.ts RaidMember.spec) goes to the unit and its sheet only when given: absent, the pair's default.
+    const spec = r.spec !== undefined ? { spec: r.spec } : {};
+    const sheet = sheetMemo(receivedInput({ cls: r.cls, role: r.role, ...spec, race: lookFor(r.name, r.cls).race, icc: module.room.map === 631 }, []));
+    const unit = addUnit(world, { kind: "player", name: r.name, role: r.role, cls: r.cls, ...spec, level: sheet.level, pos: gate, maxHp: sheet.maxHealth, sheet });
     unit.group = Math.floor(index / 5) + 1;
     unit.received = [];
     return unit;
@@ -169,7 +171,7 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
       // KITS: S2 builds the Blood Death Knight, S1 the Fire Mage, S3 the Restoration Druid), or whose human HUD is not built (specs.ts
       // HUMAN_SPECS), plays without spells: it moves, and nothing else.
       // His rotation goes to the combo trainer's advisor (advice.ts), never to ai.rotation (the runner would cast it).
-      if (KITS[`${unit.cls}:${unit.role}`] && HUMAN_SPECS.has(`${unit.cls}:${unit.role}`)) {
+      if (KITS[specKeyOf(unit)] && HUMAN_SPECS.has(specKeyOf(unit))) {
         enableCaster(unit, world.time, world);
         enableCompanion(world, unit);
         enableAdvisor(world, unit, options.rotations);

@@ -472,7 +472,7 @@ export class Inspector {
   #renderSheet(box: HTMLElement, m: RaidMember): void {
     const e = this.#editor, l = e.l, g = (key: string) => e.names.gameString(key);
     const look = lookFor(m.name, m.cls);
-    const s = sheetOf({ cls: m.cls, role: m.role, race: look.race, icc: bossOf(e.book.boss).room.map === 631 });
+    const s = sheetOf({ cls: m.cls, role: m.role, ...(m.spec !== undefined ? { spec: m.spec } : {}), race: look.race, icc: bossOf(e.book.boss).room.map === 631 });
     const head = document.createElement("h3"); head.textContent = `${l.sheet} · ${e.names.raceName(look.race, look.female)} ${e.names.className(m.cls)}`;
     box.append(head);
     const n = (v: number, digits = 0) => formatNumber(l, v, digits, digits > 0);

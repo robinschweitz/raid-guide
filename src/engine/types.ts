@@ -140,6 +140,8 @@ export interface Unit {
   role?: Role;
   /** The class for the bots' models and the taunt ("deathknight", "paladin", "mage", …). */
   cls?: string;
+  /** A player's spec name (raid.ts RaidMember.spec, character/specs.ts specKeyOf); absent: its class and role's default spec. */
+  spec?: string;
   level: number;
   pos: Vec;
   /** Its height (feet of the map), when the room has a floor or it flies; absent in a flat room. */

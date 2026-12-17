@@ -14,6 +14,7 @@ import type { Intent } from "./spells/castable.ts";
 import type { AdvisedCast } from "./stream.ts";
 import { withJudgement, type Decision, type Hold, type ResolvedRotation } from "./rotation.ts";
 import { ROTATIONS } from "./rotations.ts";
+import { specKeyOf } from "./character/specs.ts";
 
 /** The human's own copy of his spec's rotation (unit.ai.advisor): never unit.ai.rotation, which the runner would cast (casters.ts decideFor). */
 export interface Advisor { rotation: ResolvedRotation }
@@ -22,7 +23,7 @@ export const advisorOf = (unit: Unit): Advisor | undefined => unit.ai.advisor as
 /** Gives a controlled unit whose spec has a rotation its advisor, with the playbook's judgement for his name (as enableCasters does for bots). */
 export function enableAdvisor(world: World, unit: Unit, rotations: Readonly<Record<string, ResolvedRotation>> = ROTATIONS): void {
   if (!unit.ai.controlled) return;
-  const rotation = rotations[`${unit.cls}:${unit.role}`];
+  const rotation = rotations[specKeyOf(unit)];
   if (!rotation) return;
   unit.ai.advisor = { rotation: structuredClone(withJudgement(rotation, playbookJudgement(world, unit))) } satisfies Advisor;
 }

@@ -10,7 +10,7 @@
 import type { BossModule } from "../engine/boss.ts";
 import { spellsNamed } from "../engine/names.ts";
 import { DEFENSIVE_SPELLS } from "../engine/defensives.ts";
-import { KITS, MELEE_SPECS, ROTATION_SPELLS } from "../engine/character/specs.ts";
+import { KITS, MELEE_SPECS, ROTATION_SPELLS, specKey, specsOf } from "../engine/character/specs.ts";
 import { SCRIPT_CASTS } from "../engine/spells/scripts/casts.ts";
 import { AUTO_ATTACK } from "../engine/spells/melee.ts";
 import { ROTATION_SOURCES } from "../engine/rotations.ts";
@@ -70,7 +70,7 @@ export const procSpells = (): number[] => recordIds().filter((id) => !isServerOn
   && recordOf(id)!.effects.some((e) => DAMAGE_OR_HEAL.includes(e.effect) || e.target === UNIT_TARGET_ENEMY));
 
 /** What any class and role would bring that S5a does not build (data.ts notBuiltOf): the batch line names them (S5a3 Task 14). */
-export const notBuiltSpells = (): number[] => Object.entries(CLASS_ROLES).flatMap(([cls, roles]) => roles.flatMap((role) => notBuiltOf(`${cls}:${role}`).map((n) => n.spell)));
+export const notBuiltSpells = (): number[] => Object.entries(CLASS_ROLES).flatMap(([cls, roles]) => roles.flatMap((role) => specsOf(cls, role).flatMap((spec) => notBuiltOf(specKey(cls, role, spec)).map((n) => n.spell))));
 
 /**
  * The raid buffs' view's spells (the playbook's `buffs`, S5b Task 30): the Greater and small blessings' first ranks (providers.ts

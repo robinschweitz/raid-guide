@@ -12,7 +12,7 @@ import { ATTR, AURA_EFFECTS, auraLinksOf, recordHasAttr, recordOf } from "../spe
 import { AURA, spellMod, type SpellModView } from "../spells/mods.ts";
 import { handlerApplied, totalModifier, totalMultiplier } from "../spells/stacking.ts";
 import { checkShapeshiftWith } from "../spells/shapeshift.ts";
-import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, SCRIPT_TRIGGERS, specOf, STANCE_SPELLS } from "./specs.ts";
+import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, SCRIPT_TRIGGERS, SPECS, specKey, STANCE_SPELLS } from "./specs.ts";
 
 /** Titan's Grip's damage reduction (EffectTitanGrip SE l.6226: CastSpell(unitTarget, 49152, true)). */
 const TITANS_GRIP_PENALTY = 49152;
@@ -55,6 +55,8 @@ const D = data as unknown as {
 export interface CharacterInput {
   cls: string;
   role: Role;
+  /** The spec's name (specs.ts SpecDef.spec); absent: the class and role's default. The sheet's tables are read by its specKey. */
+  spec?: string;
   race: number;
   /** In Icecrown Citadel: Chill of the Throne's −20 % dodge. */
   icc: boolean;
@@ -359,11 +361,11 @@ const DODGE_CAP = [88.129021, 88.129021, 145.560408, 145.560408, 150.37594, 88.1
 const MAX_SKILL = 400;
 const pct = (value: number, percent: number) => (value * percent) / 100;
 
-/** The equipped items of a class and role by slot (Gear.ts: the visible ones and the jewellery). */
-function itemsOf(cls: string, role: Role): [number, ItemData][] {
-  const gear = GEAR[`${cls}:${role}`];
-  if (!gear) throw new Error(`no gear for a ${cls} playing ${role}`);
-  return Object.entries({ ...gear, ...(JEWELRY[`${cls}:${role}`] ?? {}) }).map(([slot, entry]) => {
+/** The equipped items of a spec (specs.ts specKey) by slot (Gear.ts: the visible ones and the jewellery). */
+function itemsOf(key: string): [number, ItemData][] {
+  const gear = GEAR[key];
+  if (!gear) throw new Error(`no gear for ${key}`);
+  return Object.entries({ ...gear, ...(JEWELRY[key] ?? {}) }).map(([slot, entry]) => {
     const item = D.items[entry];
     if (!item) throw new Error(`no item ${entry} in characters.json (run node tools/character-data.ts)`);
     return [Number(slot), item];
@@ -416,12 +418,14 @@ export function sheetOf(input: CharacterInput): Sheet {
   const klass = D.classes[cls];
   if (!klass) throw new Error(`no class "${cls}"`);
   const classIndex = klass.id - 1;
-  const def = specOf(cls, role);
-  const spec = D.specs[`${cls}:${role}`];
-  if (!spec) throw new Error(`no talents for ${cls}:${role}`);
+  // The spec's key in every per-spec table (specs.ts specKey): `class:role` for the pair's default, `class:role:spec` for another.
+  const key = specKey(cls, role, input.spec);
+  const def = SPECS[key]!;
+  const spec = D.specs[key];
+  if (!spec) throw new Error(`no talents for ${key}`);
   const raceStats = D.races[race];
   if (!raceStats) throw new Error(`no race ${race}`);
-  const bySlot = itemsOf(cls, role);
+  const bySlot = itemsOf(key);
   const items = bySlot.map(([, item]) => item);
   // GetWeaponForAttack (P l.~3530): the main hand's weapon (item class 2) and the ranged slot's (INVTYPE_RANGED 15, _THROWN 25,
   // _RANGEDRIGHT 26), read from the visible gear and the jewellery alike (Gear.ts puts some ranged weapons in JEWELRY).
@@ -429,7 +433,7 @@ export function sheetOf(input: CharacterInput): Sheet {
   const RANGED_WEAPONS = new Set([15, 25, 26]);
   const rangedItem = slotItem(18) !== undefined && slotItem(18)!.cls === 2 && RANGED_WEAPONS.has(slotItem(18)!.inventoryType) ? slotItem(18) : undefined;
   // The enchantments' effects (SpellItemEnchantment): stats (type 5), armour (type 4), an equip spell (type 3).
-  const enchantEffects = input.enhancements === false ? [] : enchantmentsOf(`${cls}:${role}`, bySlot).flatMap((id) => D.enchantments[id]?.effects ?? []);
+  const enchantEffects = input.enhancements === false ? [] : enchantmentsOf(key, bySlot).flatMap((id) => D.enchantments[id]?.effects ?? []);
   /** Every stat bonus: the items' (BASE_VALUE for stats) and the enchantments' (TOTAL_VALUE for stats). */
   const statBonuses: { type: number; value: number; enchant: boolean }[] = [
     ...items.flatMap((item) => item.stats.map(([type, value]) => ({ type, value, enchant: false }))),
@@ -444,7 +448,7 @@ export function sheetOf(input: CharacterInput): Sheet {
   for (const id of RACIALS[race] ?? []) add(id);
   // A stance changed in the fight (CharacterInput.stance) stands in for the spec's own stance self buffs (STANCE_SPELLS).
   const self = input.stance === undefined ? def.self : [...def.self.filter((id) => !STANCE_SPELLS.has(id)), ...(input.stance ? [input.stance] : [])];
-  if (input.stance && !STANCE_SPELLS.has(input.stance)) throw new Error(`${cls}:${role}: stance ${input.stance} is not one of specs.ts STANCE_SPELLS`);
+  if (input.stance && !STANCE_SPELLS.has(input.stance)) throw new Error(`${key}: stance ${input.stance} is not one of specs.ts STANCE_SPELLS`);
   for (const id of self) {
     if (without.has(id) || (input.runner && def.held?.includes(id))) continue;
     add(id);
@@ -457,7 +461,7 @@ export function sheetOf(input: CharacterInput): Sheet {
   const heldForms = (input.held ?? []).flatMap((h) => spellOf(h.spell).effects
     .filter((e) => (h.mask & (1 << e.i)) !== 0 && AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_SHAPESHIFT).map((e) => e.misc));
   if (heldForms.length > 1 || (heldForms.length && sheetForm))
-    throw new Error(`${cls}:${role}: a held shapeshift (form ${heldForms.join(", ")}) beside ${sheetForm ? `the sheet's form ${sheetForm}` : "another"}: RemoveAurasByType(SPELL_AURA_MOD_SHAPESHIFT) (SAE l.2099–2102) is not built`);
+    throw new Error(`${key}: a held shapeshift (form ${heldForms.join(", ")}) beside ${sheetForm ? `the sheet's form ${sheetForm}` : "another"}: RemoveAurasByType(SPELL_AURA_MOD_SHAPESHIFT) (SAE l.2099–2102) is not built`);
   const form = sheetForm || (heldForms[0] ?? 0);
   // In a feral form (IsInFeralForm: cat, bear, dire bear) GetWeaponForAttack(attType, true) gives none (PS l.521): the auras fit to a
   // weapon and the weapon's crit and expertise read no item (P l.7249–7275, SS l.895–925).
@@ -509,7 +513,7 @@ export function sheetOf(input: CharacterInput): Sheet {
     for (const id of itemSpells) {
       const sp = spellOf(id);
       if (checkShapeshiftWith({ stances: sp.stances, stancesNot: sp.stancesNot, attributes: sp.attributes, attributesEx: sp.attributesEx }, form, flags))
-        throw new Error(`${cls}:${role}: item spell ${id} is refused in the held form ${form} (UpdateEquipSpellsAtFormChange PU l.1379–1415): not built`);
+        throw new Error(`${key}: item spell ${id} is refused in the held form ${form} (UpdateEquipSpellsAtFormChange PU l.1379–1415): not built`);
     }
   }
   // The temporary enchants before the pull (specs.ts SPECS imbues), on a weapon the slot holds: ITEM_ENCHANTMENT_TYPE_EQUIP_SPELL, its
@@ -517,16 +521,16 @@ export function sheetOf(input: CharacterInput): Sheet {
   // combat spell for Player::CastItemCombatSpell (tempProcs, below). Any other type is not built.
   const imbueSlots: Record<number, number> = {};
   const tempProcs: WeaponEnchantProc[] = [];
-  if (input.enhancements !== false) for (const [slot, id] of Object.entries(D.enhancements[`${cls}:${role}`]?.imbues ?? {})) {
+  if (input.enhancements !== false) for (const [slot, id] of Object.entries(D.enhancements[key]?.imbues ?? {})) {
     const item = slotItem(Number(slot));
-    if (!item || item.cls !== 2) throw new Error(`${cls}:${role}: the imbue ${id} on slot ${slot} without a weapon there`);
+    if (!item || item.cls !== 2) throw new Error(`${key}: the imbue ${id} on slot ${slot} without a weapon there`);
     for (const x of D.enchantments[id]?.effects ?? []) {
       if (x.type === 1 && x.arg && D.spells[x.arg] && (slot === "16" || slot === "17")) {
         tempProcs.push({ hand: slot === "16" ? 0 : 1, enchant: id, spell: x.arg, amount: x.amount, temporary: true });
         continue;
       }
-      if (x.type !== 3 || !x.arg || !D.spells[x.arg]) throw new Error(`${cls}:${role}: the imbue ${id}'s enchant type ${x.type} (arg ${x.arg}) is not built`);
-      if (imbueSlots[x.arg] !== undefined) throw new Error(`${cls}:${role}: one imbue aura ${x.arg} on two weapons (two auras of one spell) is not built`);
+      if (x.type !== 3 || !x.arg || !D.spells[x.arg]) throw new Error(`${key}: the imbue ${id}'s enchant type ${x.type} (arg ${x.arg}) is not built`);
+      if (imbueSlots[x.arg] !== undefined) throw new Error(`${key}: one imbue aura ${x.arg} on two weapons (two auras of one spell) is not built`);
       add(x.arg);
       imbueSlots[x.arg] = Number(slot);
     }
@@ -864,7 +868,7 @@ export function sheetOf(input: CharacterInput): Sheet {
     ...of(AURA.MOD_COMBAT_SPEED_252).map((e) => e.amount), ...[AURA.MOD_RANGED_HASTE, AURA.HASTE_RANGED, AURA.RANGED_AMMO_HASTE].flatMap((a) => of(a).map((e) => e.amount))];
   const enchantOfSlot = (slot: number): number => {
     if (input.enhancements === false) return 0;
-    const id = D.enhancements[`${cls}:${role}`]?.enchants[slot];
+    const id = D.enhancements[key]?.enchants[slot];
     // ITEM_ENCHANTMENT_TYPE_DAMAGE 2 adds to the hand's TOTAL_VALUE (P l.5207–5211); _TOTEM 6 is the shaman's (not built).
     const list = id ? D.enchantments[id]?.effects ?? [] : [];
     if (list.some((x) => x.type === 6)) throw new Error(`enchant ${id}: ITEM_ENCHANTMENT_TYPE_TOTEM (P l.5212–5215) is not built`);
@@ -872,7 +876,7 @@ export function sheetOf(input: CharacterInput): Sheet {
   };
   const weaponOf = (slot: 16 | 17 | 18): Weapon | null => {
     // The ranged slot is read from the visible gear and the jewellery alike (Gear.ts puts the warrior's and rogue's there).
-    const entry = (slot === 18 ? { ...GEAR[`${cls}:${role}`], ...JEWELRY[`${cls}:${role}`] } : GEAR[`${cls}:${role}`] as Readonly<Record<number, number>>)[slot];
+    const entry = (slot === 18 ? { ...GEAR[key], ...JEWELRY[key] } : GEAR[key] as Readonly<Record<number, number>>)[slot];
     if (entry === undefined) return null;
     const item = D.items[entry];
     if (!item || item.cls !== 2) return null;
@@ -880,7 +884,7 @@ export function sheetOf(input: CharacterInput): Sheet {
     const off = slot === 17;
     // A form with its own attack speed (InitDataForForm P l.10776–10782): both hands' attack time is the form's (BASE_ATTACK_TIME for the
     // ranged one); its damage the level's (Weapon.formLevel). An off-hand weapon in such a form (CanUseAttackType) is not built.
-    if (formAttackSpeed && off) throw new Error(`${cls}:${role}: an off-hand weapon in form ${form} is not built`);
+    if (formAttackSpeed && off) throw new Error(`${key}: an off-hand weapon in form ${form} is not built`);
     // Player::CheckAttackFitToAuraRequirement (P l.7328–7339): an aura of no item class, or one the hand's weapon fits (none in a feral form).
     const fit = (e: { spell: number }) => itemFits(spellOf(e.spell), feral ? [] : [item]);
     // UpdateDamagePctDoneMods (U l.11808–11844): the hand's factor (1, the off hand's 0.5) × the physical
@@ -907,7 +911,7 @@ export function sheetOf(input: CharacterInput): Sheet {
   // fits the ranged weapon (CheckAmmoCompatibility l.7886–7916: arrows 2 for bows 2 and crossbows 18, bullets 3 for guns 3), else 0. The
   // projectile: Gear.ts AMMO (the playerbots' InitAmmo, S8a1 Task 1).
   function ammoDpsOf(weapon: ItemData): number {
-    const id = AMMO[`${cls}:${role}`];
+    const id = AMMO[key];
     if (id === undefined) return 0;
     const ammo = D.items[id];
     if (!ammo) throw new Error(`no item ${id} in characters.json (run node tools/character-data.ts)`);
@@ -948,7 +952,7 @@ export function sheetOf(input: CharacterInput): Sheet {
   // Each hand's permanent enchant's spells, then its temporary one's (Player::CastItemCombatSpell's enchantment slots in order, P l.7522:
   // PERM_ENCHANTMENT_SLOT 0 before TEMP_ENCHANTMENT_SLOT 1).
   const weaponEnchantProcs = input.enhancements === false ? [] : ([[16, 0], [17, 1]] as const).flatMap(([slot, hand]) => {
-    const id = D.enhancements[`${cls}:${role}`]?.enchants[slot];
+    const id = D.enhancements[key]?.enchants[slot];
     return [...enchantProcsOf(id ? [{ hand, enchant: id }] : []), ...tempProcs.filter((p) => p.hand === hand)];
   });
   // The items' own chance-on-hit spells (P l.7476–7519; S12a2 Task 5): carried for the runner's refusal (runner.ts checkKit).

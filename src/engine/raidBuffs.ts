@@ -14,7 +14,7 @@ import { focusMagicTargetOf } from "./raidChoices.ts";
 import { focusMagicRate, priestRates } from "./modelProcs.ts";
 import { dist3 } from "./geometry.ts";
 import { planBlessings } from "./blessingPlan.ts";
-import { KITS } from "./character/specs.ts";
+import { KITS, specKeyOf } from "./character/specs.ts";
 import { AURA_EFFECTS, deferredOf, firstRankOf, notBuiltOf, providersOf, recordOf } from "./spells/data.ts";
 import { casterState } from "./spells/state.ts";
 import { POWER } from "./spells/data.ts";
@@ -57,7 +57,7 @@ export function raidProvisions(world: World): RaidProvision[] {
   const out: RaidProvision[] = [];
   for (const u of inWorld(world)) {
     if (u.kind !== "player" || !u.cls || !u.role || !u.sheet) continue;
-    const key = `${u.cls}:${u.role}`;
+    const key = specKeyOf(u);
     const runner = casterState(u) !== undefined;
     for (const p of providersOf(key)) {
       let fixed = false;
@@ -68,7 +68,7 @@ export function raidProvisions(world: World): RaidProvision[] {
           continue;
         }
         if (!FIXED_SHARE[key]?.includes(p.spell)) throw new Error(`${u.name}: ${p.spell} is neither cast by its kit nor named in FIXED_SHARE (providers.ts)`);
-        if (castProvisions.has(p.via) && inWorld(world).some((o) => o !== u && o.kind === "player" && casterState(o) !== undefined && KITS[`${o.cls}:${o.role}`]?.includes(p.via))) continue;
+        if (castProvisions.has(p.via) && inWorld(world).some((o) => o !== u && o.kind === "player" && casterState(o) !== undefined && KITS[specKeyOf(o)]?.includes(p.via))) continue;
         fixed = true;
       }
       out.push({ ...p, effects: p.effects.map((e) => ({ ...e })), owner: u.id, amounts: castAmounts(u.sheet, p.spell), fixed });
@@ -113,9 +113,9 @@ export function raidProvisions(world: World): RaidProvision[] {
  */
 export function missingProvisions(world: World): { owner: number; spell: number; why: string }[] {
   // A runner's kit spells are not missing: it casts them (17 Dec 2026, a runner shaman's totems: totems.ts).
-  const cast = (u: Unit, spell: number): boolean => casterState(u) !== undefined && (KITS[`${u.cls}:${u.role}`]?.includes(spell) ?? false);
+  const cast = (u: Unit, spell: number): boolean => casterState(u) !== undefined && (KITS[specKeyOf(u)]?.includes(spell) ?? false);
   return inWorld(world).filter((u) => u.kind === "player" && u.cls && u.role)
-    .flatMap((u) => notBuiltOf(`${u.cls}:${u.role}`).filter((n) => !cast(u, n.spell)).map((n) => ({ owner: u.id, spell: n.spell, why: n.why })));
+    .flatMap((u) => notBuiltOf(specKeyOf(u)).filter((n) => !cast(u, n.spell)).map((n) => ({ owner: u.id, spell: n.spell, why: n.why })));
 }
 
 /** A provision's strength: the sum of its amounts' absolute values (the talents' mods included). */

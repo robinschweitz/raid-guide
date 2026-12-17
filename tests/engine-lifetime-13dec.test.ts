@@ -29,7 +29,7 @@ test("the group dps: basic 3200 × role (tank 0.3, healer 0.1) × gear modifier,
   const players = world.units.filter((u) => u.kind === "player");
   const bot = players.find((u) => u.role === "ranged")!;
   const expected = (u: (typeof players)[number]): number => {
-    const gs = mixedGearScore(u.cls!, u.role!);
+    const gs = mixedGearScore(u.cls!, u.role!, u.spec);
     let m = gs / 259; // CalcMixedGearScore(195, rare) = trunc(195 × 1.331)
     if (gs >= 300) m *= 1 + (gs - 300) * 0.01;
     m = Math.min(Math.max(m, 0.75), 4);

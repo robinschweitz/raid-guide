@@ -8,6 +8,7 @@ import { GEAR, JEWELRY } from "../training/Gear.ts";
 import { dist3 } from "./geometry.ts";
 import type { Unit, World } from "./types.ts";
 import { inWorld } from "./world.ts";
+import { specKey } from "./character/specs.ts";
 
 const ITEMS = itemLevels as Readonly<Record<string, { level: number; quality: number; inventoryType: number }>>;
 
@@ -39,8 +40,8 @@ const SINGLE: Readonly<Record<number, number>> = {
  * ItemLevel × the quality multiplier, truncated (uint32). CanUseItem (l.5267) passes for a premade's own items.
  */
 const scores = new Map<string, number>();
-export function mixedGearScore(cls: string, role: string): number {
-  const key = `${cls}:${role}`;
+export function mixedGearScore(cls: string, role: string, spec?: string): number {
+  const key = specKey(cls, role, spec);
   const known = scores.get(key);
   if (known !== undefined) return known;
   const score = gearScoreOf(key);
@@ -93,7 +94,7 @@ export function estimatedGroupDps(world: World, bot: Unit): number {
   for (const m of members) {
     if (!m.cls || !m.role) throw new Error(`lifetime: ${m.name} has no class or role for the group dps estimate`);
     const roleMultiplier = m.role === "tank" ? 0.3 : m.role === "healer" ? 0.1 : 1.0;
-    const gs = mixedGearScore(m.cls, m.role);
+    const gs = mixedGearScore(m.cls, m.role, m.spec);
     let modifier = gs / basicGs(m.level);
     if (gs >= 300) modifier *= 1 + (gs - 300) * 0.01;
     modifier = Math.min(Math.max(modifier, 0.75), 4);

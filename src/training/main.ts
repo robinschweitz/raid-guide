@@ -18,7 +18,7 @@ import { requireWords, type Playbook } from "../engine/playbook.ts";
 import { assignedSlots } from "../engine/director.ts";
 import { DEFAULT_RAID, labStandInPool, raidOf, standInOf, withStandIn } from "../engine/raid.ts";
 import type { Role, World } from "../engine/types.ts";
-import { HUMAN_SPECS } from "../engine/character/specs.ts";
+import { HUMAN_SPECS, specKey, specKeyOf } from "../engine/character/specs.ts";
 import { Driver } from "./Driver.ts";
 import { Adapter } from "./Adapter.ts";
 import { Overlay } from "./Overlay.ts";
@@ -145,7 +145,7 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
     const spec = world.talentTabs(classId).find((t) => t.order === tab);
     const className = (key: string) => { const id = CLASS_IDS[key]; const c = id === undefined ? undefined : classes.find((x) => x.id === id); if (!c) throw new Error(`no ChrClasses name for ${key}`); return c.name; };
     return { slot: slot ?? "", cls, className: className(cls), spec: spec?.name ?? "", icon: spec?.icon, role: strings.get(role) ?? role, color,
-      playable: slot !== undefined && HUMAN_SPECS.has(`${cls}:${raidRole}`), raidRole,
+      playable: slot !== undefined && HUMAN_SPECS.has(specKey(cls, raidRole)), raidRole,
       ...(stand ? { replaces: { name: stand.replaced.name, className: className(stand.replaced.cls) } } : {}) };
   };
   const loading = await readBytes(`${module.room.loadingScreen}.blp`).then((bytes) => (bytes ? blpUrl(bytes, module.room.loadingScreen.split("\\").at(-1)!) : undefined), () => undefined);
@@ -242,7 +242,7 @@ async function boot(): Promise<void> {
   const me = inWorld(world).find((u) => u.ai.controlled);
   // The human's bar by his spec (actionBar.ts barOf; a spec without one is an error): none for a watcher, nor for a character
   // without a runner state (scenario.ts: no kit), who moves and nothing else.
-  const spec = me && casterState(me) ? `${me.cls}:${me.role}` : null;
+  const spec = me && casterState(me) ? specKeyOf(me) : null;
   const bar = spec === null ? null : barOf(spec);
   const driver = new Driver(world, systems);
   const adapter = new Adapter();

@@ -13,7 +13,7 @@ import type { UnitDef } from "../engine/boss.ts";
 export const GUID_BASE = 0x1000n;
 
 /** `role`: a player's (its gear is its class and role's). */
-export interface UnitLike { id: number; kind: string; name: string; cls: string | undefined; role?: string | undefined; x: number; y: number; z: number; facing: number; runSpeed?: number }
+export interface UnitLike { id: number; kind: string; name: string; cls: string | undefined; role?: string | undefined; spec?: string; x: number; y: number; z: number; facing: number; runSpeed?: number }
 
 /** `def`: the creature's definition (none for a player). */
 export function createUnitObject(unit: UnitLike, def: UnitDef | undefined): WorldObject | undefined {
@@ -33,7 +33,7 @@ export function createUnitObject(unit: UnitLike, def: UnitDef | undefined): Worl
     fields.set(F.PLAYER_BYTES, look.skin | (look.face << 8) | (look.hairStyle << 16) | (look.hairColor << 24));
     fields.set(F.PLAYER_BYTES_2, look.facialHair);
     // PLAYER_VISIBLE_ITEM_n_ENTRYID: two fields a slot.
-    for (const [slot, entry] of Object.entries(gearFor(unit.cls, unit.role))) fields.set(F.PLAYER_VISIBLE_ITEM_1_ENTRYID + (Number(slot) - 1) * 2, entry);
+    for (const [slot, entry] of Object.entries(gearFor(unit.cls, unit.role, unit.spec))) fields.set(F.PLAYER_VISIBLE_ITEM_1_ENTRYID + (Number(slot) - 1) * 2, entry);
   } else return undefined;
   fields.set(O.OBJECT_FIELD_ENTRY, def?.entry ?? 0);
   return {

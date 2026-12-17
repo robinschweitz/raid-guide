@@ -21,6 +21,7 @@ import { casterState } from "../src/engine/spells/state.ts";
 import type { ResolvedRotation } from "../src/engine/rotation.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { World } from "../src/engine/types.ts";
+import { specKeyOf } from "../src/engine/character/specs.ts";
 
 const dummyBook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8")) as Playbook;
 const SEED = 7, LENGTH = 40000;
@@ -33,7 +34,7 @@ const rotationCasts = (world: World, unit: number, spells: readonly number[], n:
 /** The bot in the spec's slot on the dummy, alone in its run (no human). */
 function botRun(spec: string, until = LENGTH) {
   const bot = buildScenario({ profile: "azerothcore", seed: SEED, start: "pull", difficulty: "10n", playbook: dummyBook });
-  const unit = inWorld(bot.world).find((u) => `${u.cls}:${u.role}` === spec)!;
+  const unit = inWorld(bot.world).find((u) => u.kind === "player" && specKeyOf(u) === spec)!;
   run(bot.world, until, bot.systems);
   return { ...bot, unit };
 }

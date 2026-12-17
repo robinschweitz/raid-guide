@@ -25,6 +25,7 @@ import { applyInputs, type Input } from "../src/training/inputs.ts";
 import { barOf } from "../src/training/actionBar.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { World } from "../src/engine/types.ts";
+import { specKeyOf } from "../src/engine/character/specs.ts";
 
 const args = new Map<string, string>();
 for (let i = 2; i < process.argv.length; i++) {
@@ -43,7 +44,7 @@ const me = inWorld(world).find((u) => u.ai.controlled);
 if (!me) throw new Error(`the slot ${slot} holds no human`);
 const advisor = advisorOf(me);
 if (!advisor) throw new Error(`${me.name} has no advisor (advice.ts enableAdvisor)`);
-const spec = `${me.cls}:${me.role}`;
+const spec = specKeyOf(me);
 const bar = barOf(spec);
 const charms = bossOf(playbook.boss).charms;
 // The training page selects the boss at the start (main.ts `me.target = 0`).

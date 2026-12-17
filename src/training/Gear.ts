@@ -1,4 +1,5 @@
 import enhancements from "./enhancements.json" with { type: "json" };
+import { specKey } from "../engine/character/specs.ts";
 
 // The characters' gear: each class's ICC tier set (T10, item level 251, AzerothCore's item_template)
 // with matching belt, boots, bracers and weapons of the same level and each spec's cloak (CLOAKS), as a raid in the owner's
@@ -93,10 +94,11 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   "druid:ranged": { ...set(50821, 50819, 50823, 50820, 50822), ...LEATHER, 15: CLOAKS.caster, 16: STAFF },
 };
 
-/** A class and role's gear; a pair with none is an error (raid.ts checks the pairs before a run). */
-export function gearFor(cls: string, role: string): Readonly<Record<number, number>> {
-  const gear = GEAR[`${cls}:${role}`];
-  if (!gear) throw new Error(`no gear for a ${cls} playing ${role}`);
+/** A spec's gear (specs.ts specKey; `spec` absent: the pair's default); a spec with none is an error (raid.ts checks the pairs before a run). */
+export function gearFor(cls: string, role: string, spec?: string): Readonly<Record<number, number>> {
+  const key = specKey(cls, role, spec);
+  const gear = GEAR[key];
+  if (!gear) throw new Error(`no gear for ${key}`);
   return gear;
 }
 
