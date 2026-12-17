@@ -70,7 +70,7 @@ import { applyAura, AURA_INTERRUPT, removeAurasWithInterruptFlags, removeSpellMo
 import { exitCombat, initRunes, regenRunicPower } from "./runes.ts";
 import { isPolymorphed, regenPolymorphed } from "./polymorph.ts";
 import { canCast, destInRange, lacksPower, planCast, targetFits, type Intent } from "./castable.ts";
-import { checkCombatTimers, extraAttackerStateUpdate, initMelee, releaseRangedTimer, runSwing, swingDue } from "./swing.ts";
+import { extraAttackerStateUpdate, holdMeleeTimers, initMelee, releaseMeleeTimers, releaseRangedTimer, runSwing, swingDue } from "./swing.ts";
 import { extraAttacksDue, runExtraAttacks } from "./extraAttacks.ts";
 import { autoShotDue, runAutoShot, startAutoRepeat } from "./autoRepeat.ts";
 // The stamina aura held in the fight registers its aura hooks (S2c1 Task 8).
@@ -869,7 +869,7 @@ function startCast(world: World, caster: Unit, state: CasterState, intent: Inten
   // Spell::prepare after its checks (S l.3775–3788): a spell that breaks stealth (SpellInfo::IsBreakingStealth SI l.1316–1319: no
   // SPELL_ATTR1_ALLOW_WHILE_STEALTHED) takes the caster's auras with AURA_INTERRUPT_FLAG_CAST and _SPELL_ATTACK (Feign Death 5384, S8a2 Task 14).
   if (!hasAttr(spell, ALLOW_WHILE_STEALTHED)) removeAurasWithInterruptFlags(world, caster, AURA_INTERRUPT.CAST | AURA_INTERRUPT.SPELL_ATTACK, at);
-  if (time > 0 || channel) checkCombatTimers(caster, spell, !!channel);
+  if (time > 0 || channel) holdMeleeTimers(caster, state, spell, at);
   if (channel) {
     // In SPELL_STATE_PREPARING until its first spell update, 1 ms on (S l.3628, l.3817; the head of the file). A destination channel keeps its
     // point in the cast's targets (m_targets; Volley, S8a2 Task 13).
@@ -1217,6 +1217,8 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
           unit.cast = null;
           // UNIT_STATE_CASTING ends: the swing may come again from the cast's end (PU l.158).
           state.melee.resume = Math.max(state.melee.resume, casting.ends);
+          // The melee timers held under the cast run on (swing.ts holdMeleeTimers), unless the channel it prepared begins now.
+          if (casting.channel !== "preparing") releaseMeleeTimers(state, casting.ends);
           const spell = spellInfo(casting.spell);
           const target = world.units[casting.target];
           if (casting.channel === "preparing") {

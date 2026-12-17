@@ -5,7 +5,7 @@
 
 import { casterState } from "../engine/spells/state.ts";
 import type { Unit, World } from "../engine/types.ts";
-import { casterView, type CasterPart, type CasterView } from "../engine/spells/view.ts";
+import { casterView, type CasterPart, type CasterView, type ViewRefusal } from "../engine/spells/view.ts";
 import type { CastRefusal } from "../engine/spells/castable.ts";
 import { clientCastTarget, clientRangeRefusal, clientToggleHeld, type ClientRefusal } from "../engine/clientInput.ts";
 import { carriedItem, providerDebuffSpells, spellInfo, type SpellInfo } from "../engine/spells/data.ts";
@@ -268,7 +268,7 @@ export const buttonOfKey = (code: string): number | undefined => {
 export interface ButtonState { left: number; total: number; unusable: boolean; far: boolean; lit: boolean; count?: number }
 
 /** The refusals that dim a button: its cost not met (runes, runic power, mana, health), Rune Strike's window not open, or its item or reagent missing. */
-const DIMS: ReadonlySet<CastRefusal> = new Set(["runes", "runicPower", "rage", "energy", "combo", "power", "health", "aura", "items"]);
+const DIMS: ReadonlySet<ViewRefusal> = new Set(["runes", "runicPower", "rage", "energy", "combo", "power", "health", "aura", "items"]);
 
 /**
  * A button's look from the view (pure). The sweep is the spell's own cooldown when one runs that ends after the GCD, else the

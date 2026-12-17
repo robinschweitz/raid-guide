@@ -27,6 +27,8 @@ import { procModelMelee, procModuleHit } from "./procs.ts";
 import type { HitOpts } from "./hooks.ts";
 import { auraEffectsOf } from "./mods.ts";
 
+/** SPELL_AURA_MOD_ATTACKER_SPELL_HIT_CHANCE (SpellAuraDefines.h l.249). */
+const ATTACKER_SPELL_HIT_CHANCE = 186;
 /** SPELL_AURA_DEFLECT_SPELLS (SpellAuraDefines.h l.350). */
 const DEFLECT_SPELLS = 287;
 /** SPELL_AURA_REFLECT_SPELLS 28 and REFLECT_SPELLS_SCHOOL 74 (SpellAuraDefines.h l.91, l.137): Spell Reflection 23920. */
@@ -49,10 +51,13 @@ export function moduleDamage(world: World, source: Unit, victim: Unit, spell: nu
   // skipped: not built, an error (a periodic tick rolls nothing).
   if (info && !extra.tick && !isPeriodicDamage(info) && auraEffectsOf(victim).some((e) => e.aura === DEFLECT_SPELLS && e.amount !== 0))
     throw new Error(`${source.name}'s spell ${spell} at ${victim.name}, who holds DEFLECT_SPELLS: the module's hit roll with the deflect (U l.3404–3418, O l.3668–3675) is not built`);
-  // MOD_ATTACKER_SPELL_HIT_CHANCE 186 of the spell's school (MagicSpellHitResult O l.3601; Cloak of Shadows 31224's −90 %, the rogues, 11 Dec 2026)
-  // likewise: an error for a direct module spell that reaches a holder (its 35729 school immunity stops the magic ones before here).
-  if (info && !extra.tick && !isPeriodicDamage(info) && auraEffectsOf(victim).some((e) => e.aura === 186 && e.amount !== 0 && (e.misc & info.school) !== 0))
-    throw new Error(`${source.name}'s spell ${spell} at ${victim.name}, who holds MOD_ATTACKER_SPELL_HIT_CHANCE: the module's hit roll with it (O l.3601) is not built`);
+  // MOD_ATTACKER_SPELL_HIT_CHANCE 186 of the spell's school (MagicSpellHitResult O l.3600–3601: modHitChance += the victim's
+  // GetTotalAuraModifierByMiscMask, then HitChance capped at 10000, l.3621–3624) likewise. The module's figure lands every hit [I], the top of
+  // that roll: a sum above 0 (Misery 33198's +3 % on a dominated player a Shadow Priest's spells reached, 17 Dec 2026) only raises the chance
+  // toward it and changes nothing here. A sum below 0 (Cloak of Shadows 31224's −90 %, the rogues, 11 Dec 2026; its 35729 school immunity
+  // stops the magic ones before here) would make the module's spell miss: an error for a direct module spell at such a holder.
+  if (info && !extra.tick && !isPeriodicDamage(info) && auraEffectsOf(victim).reduce((sum, e) => sum + (e.aura === ATTACKER_SPELL_HIT_CHANCE && (e.misc & info.school) !== 0 ? e.amount : 0), 0) < 0)
+    throw new Error(`${source.name}'s spell ${spell} at ${victim.name}, who holds MOD_ATTACKER_SPELL_HIT_CHANCE below 0: the module's hit roll with it (O l.3600–3624) is not built`);
   // Spell Reflection (SpellHitResult's reflect roll, O l.3792–3803, for a reflectable spell: Spell::m_canReflect, S l.~600) is the hit roll's
   // too: not built, an error for a direct module spell at a holder (the warriors, 11 Dec 2026; docs/GAPS.md).
   // SpellHitResult rolls only for a reflect chance above 0 (O l.3714–3719: GetTotalAuraModifier(REFLECT_SPELLS) + the REFLECT_SPELLS_SCHOOL

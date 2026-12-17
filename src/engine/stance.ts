@@ -14,7 +14,7 @@ import { AURA, auraEffectsOf } from "./spells/mods.ts";
 import { castHooks } from "./spells/hooks.ts";
 import { casterState, type CasterState } from "./spells/state.ts";
 import { maxHealthAfter } from "./spells/stamina.ts";
-import { attackSpeedOf, runsRangedTimer } from "./spells/swing.ts";
+import { attackSpeedOf, runsRangedTimer, timerClock } from "./spells/swing.ts";
 import type { AttackType } from "./spells/melee.ts";
 import { castTriggered, COOLDOWN_ON_EVENT } from "./spells/cast.ts";
 import { cooldownOf } from "./spells/damage.ts";
@@ -118,7 +118,8 @@ export function swapSheet(world: World, unit: Unit, input: CharacterInput, at: n
     const now = attackSpeedOf(unit, hand).pct, was = pct[n]!;
     if (now === was) return;
     const timer = hand === 0 ? state!.melee.main : hand === 1 ? state!.melee.off! : state!.melee.ranged;
-    const next = at + Math.trunc(f(f(Math.max(timer - at, 0) * now) / was));
+    const clock = timerClock(state!.melee, hand, at);
+    const next = clock + Math.trunc(f(f(Math.max(timer - clock, 0) * now) / was));
     if (hand === 0) state!.melee.main = next; else if (hand === 1) state!.melee.off = next; else state!.melee.ranged = next;
   });
   if (state?.powerType === POWER.MANA && unit.maxPower !== undefined) {

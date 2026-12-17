@@ -160,7 +160,7 @@ export function rotationDecision(world: World, unit: Unit, rotation: ResolvedRot
     if (view) return withGroup(view);
     const spells = rotation.spellsByTarget[kind];
     const target = targetOf(kind, entry);
-    view = casterView(world, unit, target, at, held ? spells.filter((s) => !held.has(s)) : spells, { lazy: true, shared, ...ahead });
+    view = casterView(world, unit, target, at, held ? spells.filter((s) => !held.has(s)) : spells, { lazy: true, shared, botImmunity: true, ...ahead });
     if (held) for (const spell of spells) if (held.has(spell)) view.castable[spell] = (casterState(unit)!.cooldowns[spell] ?? 0) > at ? "cooldown" : "gcd";
     if (kind === "aim" && aimed && areas.length && overThreat(world, unit, aimed, true)) view.threatHeld = areas;
     if (poolHp) view.poolHp = poolHp;

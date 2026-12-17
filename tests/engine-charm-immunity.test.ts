@@ -13,8 +13,15 @@ import { casterState } from "../src/engine/spells/state.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import { addThreat, heal, removeAuraEntry, reselectVictim, strike } from "../src/engine/combat.ts";
 import type { Unit, World } from "./charm-helpers.ts";
+import { isImmuneToSpell } from "../src/engine/spells/immunity.ts";
+import { spellInfo } from "../src/engine/spells/data.ts";
+import { casterView } from "../src/engine/spells/view.ts";
+import { applyAura } from "../src/engine/spells/auras.ts";
+import { unitRng } from "../src/engine/rng.ts";
+import { moduleDamage } from "../src/engine/spells/taken.ts";
 
 const ICE_BLOCK = 45438, HYPOTHERMIA = 41425, CYCLONE = 33786, SHADOW_WORD_PAIN = 48125, MIND_BLAST = 48127, RENEW = 48068;
+const ABOLISH_DISEASE = 552, FLASH_OF_LIGHT = 48785, MISERY = 33198, CLOAK_OF_SHADOWS = 31224, DEATH_AND_DECAY = 71001;
 
 const immuneMisses = (world: World, from: number, source: Unit, unit: Unit, spell: number): number =>
   eventsOf(world.events.slice(from), "miss").filter((e) => e.source === source.id && e.unit === unit.id && e.spell === spell && e.outcome === "immune").length;
@@ -110,4 +117,36 @@ test("a suppressed reference gains no threat while it should stay suppressed (Ad
   addThreat(c.boss, priest, 500);
   assert.equal(c.boss.threat[priest.id], before);
   assert.ok(c.boss.threatSuppressed?.includes(priest.id));
+}));
+
+// 17 Dec 2026, the throw sweep at Deathwhisper: CanPierceImmuneAura (SI l.1375–1382, CanSpellProvideImmunityAgainstAura l.2605–2685).
+test("a cycloned player: Abolish Disease (IMMUNITY_PURGES_EFFECT, no immunity effect) pierces nothing and is immune; Ice Block's school immunity pierces Cyclone's", () => withCharms(() => {
+  const c = charmedCaster("Khaonan", "Stalorent", 10, { quiet: true });
+  const priest = c.victim, tank = c.unit("Durgur");
+  c.cast(CYCLONE, priest, 1700);
+  assert.ok(holds(priest, CYCLONE));
+  // 552 has SPELL_ATTR1_IMMUNITY_PURGES_EFFECT but its effects (PERIODIC_TRIGGER_SPELL, DISPEL) give no immunity info: Cyclone's school
+  // immunity (127, SPELL_ATTR1_IMMUNITY_TO_HOSTILE_AND_FRIENDLY_EFFECTS) counts for a friend's cast too.
+  assert.equal(isImmuneToSpell(c.world, priest, spellInfo(ABOLISH_DISEASE), tank), true);
+  // Ice Block's SCHOOL_IMMUNITY 126 covers Cyclone's nature school (SI l.2619–2623): it would pierce (the spell is not immune).
+  assert.equal(isImmuneToSpell(c.world, priest, spellInfo(ICE_BLOCK), priest), false);
+  // mod-playerbots' CanCastSpell refuses the immune target (PB PlayerbotAI.cpp l.3495–3509, IsImmunedToSpell without a caster): a bot's
+  // view says "immune" where CheckCast allows the cast; the HUD's view (no botImmunity) does not.
+  const at = c.world.time;
+  assert.equal(casterView(c.world, tank, priest.id, at, [FLASH_OF_LIGHT]).castable[FLASH_OF_LIGHT], null);
+  assert.equal(casterView(c.world, tank, priest.id, at, [FLASH_OF_LIGHT], { botImmunity: true }).castable[FLASH_OF_LIGHT], "immune");
+  assert.equal(casterView(c.world, tank, tank.id, at, [FLASH_OF_LIGHT], { botImmunity: true }).castable[FLASH_OF_LIGHT], null, "an uncycloned target");
+}));
+
+test("MOD_ATTACKER_SPELL_HIT_CHANCE at a module spell: a sum above 0 (Misery) lands as the module's figure; below 0 (Cloak of Shadows) is not built (O l.3600–3624)", () => withCharms(() => {
+  const c = charmedCaster("Khaonan", "Stalorent", 10, { quiet: true });
+  const priest = c.victim;
+  applyAura(c.world, c.me, priest, spellInfo(MISERY), c.world.time, unitRng(c.world, c.me));
+  assert.ok(holds(priest, MISERY));
+  const hp = priest.hp, from = c.world.events.length;
+  moduleDamage(c.world, c.boss, priest, DEATH_AND_DECAY, 1000, {});
+  assert.ok(eventsOf(c.world.events.slice(from), "damage").some((e) => e.unit === priest.id && e.spell === DEATH_AND_DECAY));
+  assert.ok(priest.hp < hp);
+  applyAura(c.world, priest, priest, spellInfo(CLOAK_OF_SHADOWS), c.world.time, unitRng(c.world, priest));
+  assert.throws(() => moduleDamage(c.world, c.boss, priest, DEATH_AND_DECAY, 1000, {}), /MOD_ATTACKER_SPELL_HIT_CHANCE below 0/);
 }));

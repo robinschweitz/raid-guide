@@ -54,6 +54,21 @@ export interface MeleeState {
    * Task 13): the ms from which the ranged timer stands still (holdRangedTimer); absent otherwise.
    */
   rangedHeld?: number;
+  /**
+   * While a player casts a spell of SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS (Unit::Update's suspendAttackTimer, U l.592–624: the spell in
+   * m_currentSpells under UNIT_STATE_CASTING): the ms from which the melee timers stand still (holdMeleeTimers); absent otherwise.
+   */
+  meleeHeld?: number;
+}
+
+/**
+ * The clock a hand's timer runs on at `at`: the ms its suspension began while it stands still (meleeHeld for the melee hands, rangedHeld for
+ * the ranged one), else `at`. Its remaining time (getAttackTimer, m_attackTimer) is the timer less this clock: Unit::Update does not count a
+ * suspended timer down (U l.613–632), so what reads or rescales it meanwhile (ApplyAttackTimePercentMod U l.13138–13151, parry haste
+ * U l.2044–2075) sees the value frozen at the suspension's start.
+ */
+export function timerClock(melee: MeleeState, hand: AttackType, at: number): number {
+  return (hand === 2 ? melee.rangedHeld : melee.meleeHeld) ?? at;
 }
 
 /** The timers at 0 (U l.367–369): a fresh attack's main hand swings at once (isAttackReady, Unit.h l.895: timer ≤ 0). */
@@ -94,9 +109,11 @@ export function startAttack(unit: Unit, target: number, at: number, opts: { char
   }
   const m = state.melee;
   if (m.target === null && m.off !== null) {
-    const left = (t: number): number => Math.max(0, t - at);
+    // The timers' values (getAttackTimer) on their clock: frozen while a cast holds them (timerClock).
+    const clock = timerClock(m, 0, at);
+    const left = (t: number): number => Math.max(0, t - clock);
     const delay = Math.trunc(f(f(weaponOfHand(unit, 0).baseAttackTime * 50) / 100));
-    m.off = at + Math.max(left(m.off), left(m.main) + delay);
+    m.off = clock + Math.max(left(m.off), left(m.main) + delay);
   }
   if (m.target !== null && m.target !== target) m.next = null;
   m.target = target;
@@ -219,8 +236,9 @@ export function rescaleOnHaste(_world: World, unit: Unit, aura: Aura, applied: b
     const timer = hand === 0 ? state.melee.main : hand === 1 ? state.melee.off : state.melee.ranged;
     if (timer === null) continue;
     const now = attackSpeedOf(unit, hand), before = applied ? attackSpeedOf(unit, hand, aura) : attackSpeedOf(unit, hand, undefined, aura);
-    const remaining = f(f(Math.max(timer - at, 0)) / f(attackTimeOf(before) * before.pct));
-    const next = at + Math.trunc(f(f(attackTimeOf(now) * now.pct) * remaining));
+    const clock = timerClock(state.melee, hand, at);
+    const remaining = f(f(Math.max(timer - clock, 0)) / f(attackTimeOf(before) * before.pct));
+    const next = clock + Math.trunc(f(f(attackTimeOf(now) * now.pct) * remaining));
     if (hand === 0) state.melee.main = next; else if (hand === 1) state.melee.off = next; else state.melee.ranged = next;
   }
 }
@@ -244,8 +262,9 @@ export function rescaleOnSheet(unit: Unit, swap: () => void, at: number): void {
     const timer = timerOf(hand)!;
     const was = before[n]!, now = attackSpeedOf(unit, hand);
     if (was.field === now.field && was.pct === now.pct) return;
-    const remaining = f(f(Math.max(timer - at, 0)) / f(attackTimeOf(was) * was.pct));
-    const next = at + Math.trunc(f(f(attackTimeOf(now) * now.pct) * remaining));
+    const clock = timerClock(state.melee, hand, at);
+    const remaining = f(f(Math.max(timer - clock, 0)) / f(attackTimeOf(was) * was.pct));
+    const next = clock + Math.trunc(f(f(attackTimeOf(now) * now.pct) * remaining));
     if (hand === 0) state.melee.main = next; else if (hand === 1) state.melee.off = next; else state.melee.ranged = next;
   });
 }
@@ -370,14 +389,26 @@ export function resetSwingOnCast(unit: Unit, state: CasterState, spell: SpellInf
 }
 
 /**
- * Unit::Update's suspension (U l.588–633): a player's current spell with SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS stops the melee timers while it
- * is cast, and the ranged timer too while its channel is active (holdRangedTimer, releaseRangedTimer; Volley 58434, S8a2 Task 13). A runner
- * melee spec's melee timers under such a cast are not built (no melee kit has one). Otherwise it suspends nothing the runner keeps: the
- * hunter has no melee swing (MELEE_SPECS).
+ * Unit::Update's suspension of the melee timers (U l.588–624): while a player (IsPlayer, l.594) is casting a spell of
+ * SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS (m_currentSpells under UNIT_STATE_CASTING, l.594–611), BASE_ATTACK and OFF_ATTACK are not counted
+ * down (l.613–624). Called at the start of a cast with a cast time or a channel (an instant is cast within its prepare: no update passes
+ * while it is current), for a unit whose melee timers the runner keeps: a melee spec, or a charmed runner swinging (Player::UpdateCharmedAI's
+ * Attack, PU l.2072: a dominated hunter's Steady Shot 49052). A pet is no player: its timers run on. The ranged timer's part, the channel's
+ * (suspendRangedAttackTimer, l.601–604), is holdRangedTimer's.
  */
-export function checkCombatTimers(unit: Unit, spell: SpellInfo, _channel: boolean): void {
-  if (!hasAttr(spell, ATTR.DO_NOT_RESET_COMBAT_TIMERS)) return;
-  if (runsMeleeTimer(unit)) throw new Error(`spell ${spell.id}: a cast that suspends a melee spec's swing timers (SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS, U l.588–633) is not built`);
+export function holdMeleeTimers(unit: Unit, state: { melee: MeleeState }, spell: SpellInfo, at: number): void {
+  if (unit.kind !== "player" || !hasAttr(spell, ATTR.DO_NOT_RESET_COMBAT_TIMERS) || !runsMeleeTimer(unit)) return;
+  if (state.melee.meleeHeld === undefined) state.melee.meleeHeld = at;
+}
+
+/** The cast ends at `at` (finished, cancelled or lost): a melee timer that stood still since the hold runs on by the time held (U l.613–624). */
+export function releaseMeleeTimers(state: { melee: MeleeState }, at: number): void {
+  const held = state.melee.meleeHeld;
+  if (held === undefined) return;
+  const m = state.melee;
+  if (m.main > held) m.main += at - held;
+  if (m.off !== null && m.off > held) m.off += at - held;
+  delete m.meleeHeld;
 }
 
 /**

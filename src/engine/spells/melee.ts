@@ -32,7 +32,7 @@ import { castItemCombatSpell, isPositiveSpell, meleeHitMask, PROC, procMelee, pr
 import { noteDamaged } from "./extraAttacks.ts";
 import { leewayOf, withinMeleeRange } from "./reach.ts";
 import { casterState } from "./state.ts";
-import { getAttackTime } from "./swing.ts";
+import { getAttackTime, timerClock } from "./swing.ts";
 import { avoidanceSheet } from "./avoidance.ts";
 import { ownerOf } from "../pet.ts";
 
@@ -1058,9 +1058,11 @@ export function parryHaste(world: World, victim: Unit, at: number): void {
   }
   const m = casterState(victim)?.melee;
   if (!m) return;
-  const main = Math.max(0, m.main - at), off = m.off === null ? null : Math.max(0, m.off - at);
-  if (off !== null && off < main) { const next = haste(off, getAttackTime(victim, 1)); if (next !== null) m.off = at + next; }
-  else { const next = haste(main, getAttackTime(victim, 0)); if (next !== null) m.main = at + next; }
+  // The timers' values on their clock: frozen while a cast holds them (swing.ts timerClock, U l.613–624).
+  const clock = timerClock(m, 0, at);
+  const main = Math.max(0, m.main - clock), off = m.off === null ? null : Math.max(0, m.off - clock);
+  if (off !== null && off < main) { const next = haste(off, getAttackTime(victim, 1)); if (next !== null) m.off = clock + next; }
+  else { const next = haste(main, getAttackTime(victim, 0)); if (next !== null) m.main = clock + next; }
 }
 
 // leewayOf and withinMeleeRange live in reach.ts (combat.ts's victim switch reads them without an import cycle); re-exported.

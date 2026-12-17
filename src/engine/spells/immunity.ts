@@ -126,19 +126,79 @@ function friendlyTo(world: World, caster: Unit, unit: Unit): boolean {
 const ignoredByFriend = (world: World, caster: Unit | null, unit: Unit, imm: SchoolImmunity): boolean =>
   caster !== null && friendlyTo(world, caster, unit) && !hasAttr(spellInfo(imm.spell), HOSTILE_AND_FRIENDLY);
 
+/** One effect's SpellInfo::_immunityInfo (SpellInfo.h ImmunityInfo): what an aura of that effect makes its holder immune to. */
+interface ImmunityInfo { school: number; harmfulApply: number; mechanics: ReadonlySet<number>; dispel: number; effects: ReadonlySet<number>; auras: ReadonlySet<number> }
+/**
+ * SPELL_AURA_MECHANIC_IMMUNITY's spells with their own mechanic mask in _LoadImmunityInfo (SI l.2422–2440): The Beast Within, Bestial Wrath,
+ * the PvP trinkets, Medallion of Immunity, Every Man for Himself, Bullheaded, Supremacy of the Alliance and of the Horde, Honorable
+ * Medallion, Gladiator's Medallion, Demonic Empowerment.
+ */
+const OWN_MECHANIC_MASK: ReadonlySet<number> = new Set([34471, 19574, 42292, 46227, 59752, 53490, 65547, 134946, 134956, 195710, 208683, 54508]);
+/** SPELL_AURA_MECHANIC_IMMUNITY 77, SPELL_AURA_MECHANIC_IMMUNITY_MASK 147, SPELL_AURA_EFFECT_IMMUNITY 37, SPELL_AURA_STATE_IMMUNITY 38, SPELL_AURA_DISPEL_IMMUNITY 41, SPELL_AURA_MOD_IMMUNE_AURA_APPLY_SCHOOL 267 (SAD). */
+const MECHANIC_IMMUNITY = 77, MECHANIC_IMMUNITY_MASK = 147, EFFECT_IMMUNITY = 37, STATE_IMMUNITY = 38, DISPEL_IMMUNITY = 41, IMMUNE_AURA_APPLY_SCHOOL = 267;
+/**
+ * SpellInfo::_LoadImmunityInfo (SI l.2256–2512) for one effect of `spell`, keyed by its ApplyAuraName (whatever the effect). Not built, an
+ * error: SPELL_AURA_MECHANIC_IMMUNITY_MASK (its misc cases and their aura types, l.2277–2414) and the MECHANIC_IMMUNITY spells with their
+ * own mask (OWN_MECHANIC_MASK). SPELL_AURA_DAMAGE_IMMUNITY's mask (l.2493–2497) is read by no check here.
+ */
+function immunityInfoOf(spell: SpellInfo, e: EffectData): ImmunityInfo {
+  const info = { school: 0, harmfulApply: 0, mechanics: new Set<number>(), dispel: 0, effects: new Set<number>(), auras: new Set<number>() };
+  switch (e.aura) {
+    case MECHANIC_IMMUNITY_MASK: throw new Error(`spell ${spell.id}: the immunity info of SPELL_AURA_MECHANIC_IMMUNITY_MASK (SI l.2277–2414) is not built`);
+    case MECHANIC_IMMUNITY:
+      if (OWN_MECHANIC_MASK.has(spell.id)) throw new Error(`spell ${spell.id}: its own mechanic immunity mask (SI l.2422–2440) is not built`);
+      if (e.misc >= 1) info.mechanics.add(e.misc);
+      break;
+    case EFFECT_IMMUNITY: info.effects.add(e.misc); break;
+    case STATE_IMMUNITY: info.auras.add(e.misc); break;
+    case SCHOOL_IMMUNITY: info.school |= e.misc; break;
+    case IMMUNE_AURA_APPLY_SCHOOL: info.harmfulApply |= e.misc; break;
+    case DISPEL_IMMUNITY: info.dispel = e.misc; break;
+  }
+  return info;
+}
+
+/**
+ * SpellInfo::CanSpellProvideImmunityAgainstAura (SI l.2605–2685): one effect of `spell` whose immunity info covers the aura's spell: its
+ * school (unless the aura's spell has SPELL_ATTR2_NO_SCHOOL_IMMUNITIES), its Mechanic, its Dispel, or every effect of it (the effect type,
+ * its mechanic, and its aura type, or for a negative effect the harmful-apply school). An effect with an empty info covers nothing unless
+ * the aura's spell has no effect at all. Not built, an error: the per-effect positivity (SpellInfo::IsPositiveEffect) the harmful-apply
+ * school needs (no runner spell with SPELL_ATTR1_IMMUNITY_PURGES_EFFECT has SPELL_AURA_MOD_IMMUNE_AURA_APPLY_SCHOOL and an effect immunity).
+ */
+function canProvideImmunityAgainst(spell: SpellInfo, aura: SpellInfo): boolean {
+  for (const e of spell.effects) {
+    if (!e.effect) continue;
+    const info = immunityInfoOf(spell, e);
+    if (!hasAttr(aura, NO_SCHOOL_IMMUNITIES) && (aura.school & info.school) !== 0) return true;
+    if (info.mechanics.has(aura.mechanic ?? 0)) return true;
+    if (info.dispel && (aura.dispel ?? 0) === info.dispel) return true;
+    let all = true;
+    for (const a of aura.effects) {
+      if (!a.effect) continue;
+      if (!info.effects.has(a.effect)) { all = false; break; }
+      if (a.mechanic && !info.mechanics.has(a.mechanic)) { all = false; break; }
+      if (a.aura) {
+        let immune = info.auras.has(a.aura);
+        if (!immune && info.harmfulApply && !hasAttr(aura, NO_SCHOOL_IMMUNITIES)) throw new Error(`spell ${spell.id} against ${aura.id}: SpellInfo::IsPositiveEffect for the harmful-apply immunity (SI l.2665–2671) is not built`);
+        if (!immune) { all = false; break; }
+      }
+    }
+    if (all) return true;
+  }
+  return false;
+}
+
 /**
  * SpellInfo::CanPierceImmuneAura (SI l.1375–1382): a spell with SPELL_ATTR1_IMMUNITY_PURGES_EFFECT that could make the unit immune to the
- * immunity's aura (CanSpellProvideImmunityAgainstAura). A spell of that attribute cast at a held school immunity is not built (an error):
- * the AI's Ice Block is a self cast that Hypothermia blocks while the immunity holds, and Hand of Protection is unreachable (Gaps).
+ * immunity's aura (canProvideImmunityAgainst). Abolish Disease 552 has the attribute and no immunity effect: it pierces nothing, so at a
+ * cycloned player (Cyclone 33786) it is immune, as any spell (HasSchoolImmunityForMask).
  */
-function checkPierce(spell: SpellInfo, unit: Unit, imm: SchoolImmunity): void {
-  if (hasAttr(spell, PURGES_EFFECT)) throw new Error(`spell ${spell.id} at ${unit.name} holding ${imm.spell}: CanPierceImmuneAura (SI l.1375–1382) is not built`);
-}
+const pierces = (spell: SpellInfo, imm: SchoolImmunity): boolean => hasAttr(spell, PURGES_EFFECT) && canProvideImmunityAgainst(spell, spellInfo(imm.spell));
 
 /**
  * Unit::HasSchoolImmunityForMask (U l.9666–9691): the union of the school immunities that count covers the whole mask. A positive
  * spell's own immunity does not count against itself (l.9675–9677); a friendly caster's ignored ones (l.9681–9682) and the pierced
- * ones (l.9684–9685, checkPierce) do not either.
+ * ones (l.9684–9685, pierces) do not either.
  */
 function hasSchoolImmunityForMask(world: World, unit: Unit, mask: number, caster: Unit | null, spell: SpellInfo): boolean {
   if (mask === 0) return false;
@@ -148,7 +208,7 @@ function hasSchoolImmunityForMask(world: World, unit: Unit, mask: number, caster
   for (const imm of list) {
     if (imm.spell === spell.id && isPositiveSpell(spell)) continue;
     if (ignoredByFriend(world, caster, unit, imm)) continue;
-    checkPierce(spell, unit, imm);
+    if (pierces(spell, imm)) continue;
     acc |= imm.mask;
   }
   return (acc & mask) === mask;
@@ -170,7 +230,7 @@ export function isImmuneToDamage(world: World, unit: Unit, spell: SpellInfo, cas
   let acc = 0;
   for (const imm of list) {
     if (ignoredByFriend(world, caster, unit, imm)) continue;
-    checkPierce(spell, unit, imm);
+    if (pierces(spell, imm)) continue;
     acc |= imm.mask;
   }
   return (acc & spell.school) === spell.school;

@@ -7,9 +7,9 @@ import { casterState } from "../src/engine/spells/state.ts";
 import { spellInfo } from "../src/engine/spells/data.ts";
 import { castTimeOf, damageDone } from "../src/engine/spells/damage.ts";
 import { steadyShotBonus } from "../src/engine/spells/melee.ts";
-import { checkCombatTimers } from "../src/engine/spells/swing.ts";
+import { startAttack } from "../src/engine/spells/swing.ts";
 import { eventsOf } from "../src/engine/stream.ts";
-import { castSequence, dkLab } from "./dk-helpers.ts";
+import { castSequence } from "./dk-helpers.ts";
 import { drawFor, scripted } from "./scripted-rng.ts";
 import { hunterLab } from "./hunter-helpers.ts";
 
@@ -52,9 +52,21 @@ test("a Steady Shot cast starts, lasts its cast time, and hits (0x20000 no longe
   assert.equal(casterState(l.hunter)!.casting, null);
 });
 
-test("a 0x20000 channel holds the hunter's ranged timer (Volley, S8a2 Task 13: tests/engine-hun-volley.test.ts); a melee spec's swing timers under one are not built", () => {
-  const l = hunterLab();
-  assert.doesNotThrow(() => checkCombatTimers(l.hunter, spellInfo(STEADY), true));
-  const { dk } = dkLab();
-  assert.throws(() => checkCombatTimers(dk, spellInfo(STEADY), false), /U l\.588–633/);
+test("a 0x20000 cast holds a swinging player's melee timers (U l.592–624): a charmed hunter's Steady Shot", () => {
+  // A dominated hunter swings (Player::UpdateCharmedAI's Attack, PU l.2072) and casts Steady Shot from its charm table: while the cast is
+  // current, Unit::Update does not count BASE_ATTACK down; it runs on from the cast's end. (The ranged timer under a 0x20000 channel:
+  // tests/engine-hun-volley.test.ts.)
+  const l = hunterLab(() => null, { enable: true, keep: [] });
+  l.systems[0] = spellRunner(castSequence([STEADY]));
+  const state = casterState(l.hunter)!;
+  startAttack(l.hunter, l.dummy.id, 0, { charm: true });
+  // 1000 ms left on the main hand at the cast's start (the dummy stands 25 yd away: no swing comes).
+  state.melee.main = 1000;
+  run(l.world, 1000, l.systems);
+  const time = castTimeOf(l.hunter, spellInfo(STEADY));
+  assert.equal(state.melee.meleeHeld, 0, "held from the cast's start");
+  run(l.world, 1500, l.systems);
+  assert.equal(state.casting, null);
+  assert.equal(state.melee.meleeHeld, undefined, "released at the cast's end");
+  assert.equal(state.melee.main, 1000 + time, "the 1000 ms left run from the cast's end");
 });

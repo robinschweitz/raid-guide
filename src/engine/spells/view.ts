@@ -19,6 +19,17 @@ import { withinMeleeRange } from "./reach.ts";
 import { casterState } from "./state.ts";
 import { readingAuras } from "./mods.ts";
 import { totemSlotHeld } from "./summonData.ts";
+import { isImmuneToSpell } from "./immunity.ts";
+
+/**
+ * Why a bot's rotation passes over a spell at its target: CheckCast's refusal (castable.ts CastRefusal), or "immune", mod-playerbots' own
+ * refusal of a target immune to the spell (PlayerbotAI::CanCastSpell, PB Bot/PlayerbotAI.cpp l.3495–3509: `target->IsImmunedToSpell(spellInfo)`,
+ * U l.9887–9896 with no Spell, so no caster and no friendly caster's exception, U l.9654–9658; Deep Freeze 44572 excepted). Not a server
+ * refusal: a human's cast at such a target is sent and misses immune.
+ */
+export type ViewRefusal = CastRefusal | "immune";
+/** Deep Freeze, which CanCastSpell lets through at an immune target (PB Bot/PlayerbotAI.cpp l.3500–3508). */
+const DEEP_FREEZE = 44572;
 
 /** An aura as a player sees it: its spell, the ms it has left (null: no end) and its stacks. */
 export interface HeldView { spell: number; remains: number | null; stacks: number }
@@ -66,12 +77,12 @@ export interface CasterView {
   missiles: { spell: number; target: number; lands: number }[];
   queued: { spell: number; target: number; at: number }[];
   /** For each spell asked: null when it may be cast at the target now, else castable.ts's first reason. */
-  castable: Record<number, CastRefusal | null>;
+  castable: Record<number, ViewRefusal | null>;
   /**
    * A lazy view's ask (casterView `lazy`): the castability of a spell of its list not yet in `castable` (rotation.ts decide stores it
    * there), undefined for a spell outside the list; absent on an eager view.
    */
-  ask?: (spell: number) => CastRefusal | null | undefined;
+  ask?: (spell: number) => ViewRefusal | null | undefined;
   /** The unit it attacks and the spell queued for its next main-hand swing (CURRENT_MELEE_SPELL). */
   attacking: number | null; nextMelee: { spell: number; target: number } | null;
   /** The held auto-repeat spell (CURRENT_AUTOREPEAT_SPELL: Auto Shot) and its target, or null (state.ts autoRepeat); absent: none (a test's view). */
@@ -158,9 +169,11 @@ const heldAt = (a: Aura, at: number): HeldView => ({ spell: a.spell, remains: a.
  * - `lazy`: `castable` starts empty and `ask` answers a spell of the list when decide first reads it (the rotation asks it only for
  *   entries whose conditions hold; canCast changes nothing, so the order of the asks does not matter);
  * - `shared`: the caster's own part, built by the first view of the decision and kept by the others (the same object: readers only read);
- * - `askAt`, `ignoreOwnCast` (combo trainer T1): the castability at another moment, the own cast taken as finished (advice.ts next).
+ * - `askAt`, `ignoreOwnCast` (combo trainer T1): the castability at another moment, the own cast taken as finished (advice.ts next);
+ * - `botImmunity`: the bot's own immunity refusal after CheckCast (ViewRefusal "immune"), for a rotation decision (casters.ts); the HUD's
+ *   view of the human's buttons asks CheckCast only, as the client and the server do.
  */
-export function casterView(world: World, unit: Unit, target: number | null, at: number, spells: readonly number[], opts: { lazy?: boolean; shared?: { part?: CasterPart }; askAt?: number; ignoreOwnCast?: true } = {}): CasterView {
+export function casterView(world: World, unit: Unit, target: number | null, at: number, spells: readonly number[], opts: { lazy?: boolean; shared?: { part?: CasterPart }; askAt?: number; ignoreOwnCast?: true; botImmunity?: true } = {}): CasterView {
   const state = casterState(unit);
   if (!state) throw new Error(`${unit.name} has no caster state (enableCaster); its view cannot be built`);
   const part = opts.shared?.part ?? casterPart(unit, state, at);
@@ -179,11 +192,19 @@ export function casterView(world: World, unit: Unit, target: number | null, at: 
   if (part.casting && on) onItsWay(part.casting.spell, part.casting.target, part.casting.ends + travelTime(unit, on, spellInfo(part.casting.spell)));
   for (const m of part.missiles) onItsWay(m.spell, m.target, m.lands);
   for (const q of part.queued) onItsWay(q.spell, q.target, q.at);
-  const castable: Record<number, CastRefusal | null> = {};
+  const castable: Record<number, ViewRefusal | null> = {};
   // Without a target a unit spell is refused for its target (no unit -1); a self spell ignores it.
   // Combo trainer T1: `askAt` asks the castability at another moment (the advisor's `next`: when the caster is free), `ignoreOwnCast`
   // takes the cast under way as finished (castable.ts CastOptions). The view's own part stays at `at`.
-  const ask = (spell: number): CastRefusal | null => canCast(world, unit, { spell, target: target ?? -1 }, opts.askAt ?? at, opts.ignoreOwnCast ? { ignoreOwnCast: true } : {});
+  // A spell CheckCast allows is then asked CanCastSpell's immunity (ViewRefusal "immune") at the action's target, the view's (the entry's
+  // target, as CastSpellAction passes GetTarget()), or the caster without one (`if (!target) target = bot`, l.3428–3429). CanCastSpell
+  // asks it before CheckCast (l.3497 before l.3534); asked after here, a spell both refuse is named by CheckCast's reason (the trace's
+  // word; the choice is the same).
+  const ask = (spell: number): ViewRefusal | null => {
+    const refused = canCast(world, unit, { spell, target: target ?? -1 }, opts.askAt ?? at, opts.ignoreOwnCast ? { ignoreOwnCast: true } : {});
+    if (refused !== null || !opts.botImmunity || spell === DEEP_FREEZE) return refused;
+    return isImmuneToSpell(world, on ?? unit, spellInfo(spell)) ? "immune" : null;
+  };
   const view: CasterView = { ...part, target, targetHp: on ? (on.hp / on.maxHp) * 100 : null, targetInMelee: on ? withinMeleeRange(unit, on) : null, debuffs, pending, castable,
     lifetime: () => (on ? estimatedLifetime(world, unit, on) : null),
     targetAuras: () => (on ? on.auras.filter((a) => a.until > at).map((a) => heldAt(a, at)) : []),
