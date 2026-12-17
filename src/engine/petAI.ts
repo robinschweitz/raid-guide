@@ -18,6 +18,8 @@ import { startAttack, stopAttack } from "./spells/swing.ts";
 import { castHooks } from "./spells/hooks.ts";
 import { casterState } from "./spells/state.ts";
 import { AURA_EFFECTS, petDataOf, recordOf, spellInfo, type PetData, type SpellInfo } from "./spells/data.ts";
+import { auraEffectsOfType } from "./spells/mods.ts";
+import { levelForTarget } from "./spells/melee.ts";
 import { petKindOf } from "./character/petSheet.ts";
 import { isPositiveSpell } from "./spells/procs.ts";
 import { canCast, type Intent } from "./spells/castable.ts";
@@ -87,17 +89,28 @@ export function ownerAttacked(world: World, owner: Unit, target: Unit, at: numbe
   }
 }
 
+/**
+ * A bot owner's attack target, his Unit::GetVictim (17 Dec 2026, the guardians in the bot rotations): mod-playerbots' AttackAction::Attack
+ * selects the bot's target and calls `bot->Attack(target, shouldMelee)` for a ranged bot too (PB Ai/Base/Actions/AttackAction.cpp
+ * l.175–199), and Unit::Attack sets m_attacking whether it swings or not (U l.7193–7202; only the swing needs meleeAttack, l.7202). Our bots
+ * hold that target as their aim (casters.ts Aim, written by bots.ts), not in Unit.target. A healer's aim names none (`heal`): null. Without
+ * it a ranged bot's guardians (Force of Nature's treants, the Shadowfiend) reached the auto selection below, which is not built.
+ */
+const botAttackTarget = (owner: Unit): number | null => {
+  const aim = owner.ai.aim as { target?: number } | undefined;
+  return typeof aim?.target === "number" ? aim.target : null;
+};
+
 /** MAX_AGGRO_RADIUS 45 (CreatureAI.h): an aggressive pet's auto selection range (PAI l.541). */
 const MAX_AGGRO_RADIUS = 45;
 
 /**
  * PetAI::SelectNextTarget(allowAutoSelect) (PAI l.493–553): its own attacker (getAttackerForHelper: a unit whose victim it is), its owner's
- * attacker, its owner's victim (his attack target: Unit.target of a runner player, the bots' Attack(target) [I]), else, for an aggressive
+ * attacker, its owner's victim (his attack target: Unit.target of a runner player, else a bot's aim, botAttackTarget), else, for an aggressive
  * pet allowed to (l.537–551: not returning, or following), the nearest unit it may start to attack within 45 yd
- * (Creature::SelectNearestTargetInAttackDistance, Creature.cpp l.2469–2482; NearestHostileUnitInAttackDistanceCheck GridNotifiers.h
- * l.1246–1265: IsWithinDistInMap without radii, then Creature::CanStartAttack l.1921–1960; the height left out [I]). That last search is built only for its empty answer: with a candidate in reach
- * (a live attackable module creature) CanStartAttack's checks (_IsTargetAcceptable, the aggro distances) are not built, an error.
- * The taunt branch (l.509–519) needs a taunt on the pet: none here.
+ * (Creature::SelectNearestTargetInAttackDistance, Creature.cpp l.2469–2482: nearestStartable below). An owner's victim that died this step
+ * is no victim (Unit::setDeathState's RemoveAllAttackers clears his m_attacking), so a guardian whose target dies meets the auto selection
+ * before its bot owner aims anew. The taunt branch (l.509–519) needs a taunt on the pet: none here.
  */
 function selectNextTarget(world: World, pet: Unit, owner: Unit, allowAutoSelect = false): Unit | null {
   const attackerOf = (u: Unit): Unit | null => inWorld(world).find((c) => c.target === u.id && canCreatureAttack(world, c)) ?? null;
@@ -105,13 +118,74 @@ function selectNextTarget(world: World, pet: Unit, owner: Unit, allowAutoSelect 
   if (mine) return mine;
   const his = attackerOf(owner);
   if (his) return his;
-  const victim = owner.target === null ? null : world.units[owner.target] ?? null;
+  const victimId = owner.target ?? botAttackTarget(owner);
+  const victim = victimId === null ? null : world.units[victimId] ?? null;
   if (victim && canCreatureAttack(world, victim)) return victim;
-  if (allowAutoSelect && (pet.ai.petReturning !== true || pet.ai.petFollowing === true)) {
-    const near = inWorld(world).find((c) => canCreatureAttack(world, c) && Math.hypot(pet.pos.x - c.pos.x, pet.pos.y - c.pos.y) <= MAX_AGGRO_RADIUS);
-    if (near) throw new Error(`${pet.name}: an aggressive pet's auto selection of ${near.name} (SelectNearestTargetInAttackDistance, CanStartAttack Creature.cpp l.1921–1960) is not built`);
-  }
+  if (allowAutoSelect && (pet.ai.petReturning !== true || pet.ai.petFollowing === true)) return nearestStartable(world, pet);
   return null;
+}
+
+/**
+ * creature_template.detection_range of the guardian entries (Creature::UpdateEntry's SetDetectionDistance, Creature.cpp l.693), read 17 Dec
+ * 2026 from AzerothCore's world dump (.pb-build data/sql/base/db_world/creature_template.sql l.1718 Treant 1964, l.13798 Shadowfiend 19668,
+ * l.22967 Spirit Wolf 29264; no update in data/sql/updates changes it). Another guardian's is not read: an error at its auto selection.
+ */
+const DETECTION_RANGE: Readonly<Record<number, number>> = { 1964: 18, 19668: 20, 29264: 18 };
+/** CREATURE_Z_ATTACK_RANGE (Creature.h l.38); Rate.Creature.Aggro's default 1 (worldserver.conf.dist l.2999–3005). */
+const Z_ATTACK_RANGE = 3, AGGRO_RATE = 1;
+/** SPELL_AURA_MOD_DETECT_RANGE 91 and SPELL_AURA_MOD_DETECTED_RANGE 152 (SpellAuraDefines.h l.154, l.215). */
+const MOD_DETECT_RANGE = 91, MOD_DETECTED_RANGE = 152;
+
+/** The exact distance between two units' centres, in 3D where both have a height (IsWithinDistInMap without radii; GetExactDist). */
+function exactDist(a: Unit, b: Unit): number {
+  const dz = a.z !== undefined && b.z !== undefined ? a.z - b.z : 0;
+  return Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y, dz);
+}
+
+/**
+ * Creature::GetAggroRange (Creature.cpp l.3475–3518) of a guardian towards `target`: its detection range less the level difference (the
+ * target's level for it, a world boss's the guardian's + 3, melee.ts levelForTarget; at least −25), with the detect range auras (none on these
+ * units: an error), at most MAX_AGGRO_RADIUS 45, at least 5 (a guardian is no Pet: IsPet() false), times Rate.Creature.Aggro.
+ */
+function aggroRange(world: World, pet: Unit, target: Unit, entry: number): number {
+  const detection = DETECTION_RANGE[entry];
+  if (detection === undefined) throw new Error(`${pet.name}: guardian ${entry}'s detection_range (creature_template) is not read (petAI.ts DETECTION_RANGE)`);
+  if (auraEffectsOfType(pet, MOD_DETECT_RANGE).length || auraEffectsOfType(target, MOD_DETECTED_RANGE).length) throw new Error(`${pet.name}: a detect range aura in the aggro range (Creature.cpp l.3501–3505) is not built`);
+  if (detection < 1) return 0;
+  const diff = Math.max(-25, levelForTarget(world, target, pet) - levelForTarget(world, pet, target));
+  return Math.max(5, Math.min(MAX_AGGRO_RADIUS, detection - diff)) * AGGRO_RATE;
+}
+
+/**
+ * Creature::CanStartAttack(who, force false) (Creature.cpp l.1921–1960) of a player's guardian at a module creature: not civilian, not immune
+ * to NPCs, the target no non-combat pet (none of these here [I]); within CREATURE_Z_ATTACK_RANGE 3 of height beyond both object sizes
+ * (GetDistanceZ, Object.cpp l.1253–1259: the combat reach is a unit's object size, l.2904–2907); _IsTargetAcceptable (l.2624–2653): a live
+ * attackable target, which is hostile to the player's faction [I: the factions' reactions are not built; every attackable module creature of
+ * the fights is an enemy]; no totem; within its aggro range (centres, IsWithinDistInMap without radii); CanCreatureAttack; in sight (the rooms
+ * have no walls [I]).
+ */
+function canStartAttack(world: World, pet: Unit, who: Unit, entry: number): boolean {
+  if (!canCreatureAttack(world, who) || who.kind === "totem") return false;
+  if (pet.z !== undefined && who.z !== undefined && Math.abs(pet.z - who.z) - pet.combatReach - who.combatReach > Z_ATTACK_RANGE) return false;
+  return exactDist(pet, who) <= aggroRange(world, pet, who, entry);
+}
+
+/**
+ * Creature::SelectNearestTargetInAttackDistance(MAX_AGGRO_RADIUS) (Creature.cpp l.2469–2482) with NearestHostileUnitInAttackDistanceCheck
+ * (GridNotifiers.h l.1246–1265) under a UnitLastSearcher: each unit within the range of the centres that the guardian may start to attack
+ * becomes the answer and narrows the range to its GetDistance (Object.cpp l.1304–1308: less both object sizes). The grid's visiting order is
+ * the world's here [I].
+ */
+function nearestStartable(world: World, pet: Unit): Unit | null {
+  const entry = (pet.ai.guardian as { entry: number } | undefined)?.entry;
+  if (entry === undefined) throw new Error(`${pet.name}: an auto selection of a pet that is no guardian is not built`);
+  let range = MAX_AGGRO_RADIUS, found: Unit | null = null;
+  for (const u of inWorld(world)) {
+    if (u === pet || exactDist(pet, u) > range || !canStartAttack(world, pet, u, entry)) continue;
+    found = u;
+    range = Math.max(0, exactDist(pet, u) - pet.combatReach - u.combatReach);
+  }
+  return found;
 }
 
 /** A pet's follow spot: PETS' for a pet kind, PET_FOLLOW_DIST and its own m_followAngle for a guardian (guardians.ts). */

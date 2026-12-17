@@ -111,7 +111,8 @@ stack 1 ms on, Queued.ifHolds; crits take the 3 charges), Ice Block, Counterspel
 Explosion, Fire Ward and Frost Ward (spell_mage_fire_frost_ward's spell power; a 0 % reflect rolls nothing, taken.ts), Ice Lance,
 Frostbolt, Arcane Missiles (spell_mage_arcane_missiles: no T10 2P without Missile Barrage) and Arcane Blast. Not on it:
 - **Mirror Image 55342** — built 17 Dec 2026 (src/engine/mirrorImage.ts; tests/engine-guardians.test.ts), on the kit and the bar (clicked
-  last). Not in fire-mage.json (the bot's rotation unchanged). What is left out: "The full-kits merge", Guardians.
+  last). In fire-mage.json since the same day (see Bot rotations, "Guardians in the rotations"). What is left out: "The full-kits
+  merge", Guardians.
 - **The mana gem (Mana Sapphire 33312, Replenish Mana 42987) and Conjure Mana Gem 42985** — not built: the item's three charges (items.ts
   takeItems destroys an item at its first use) and the conjure's DUMMY 3 → 54409 CREATE_MANA_GEM (SE l.6597 EffectRechargeManaGem).
 - **Blink 1953** — not built: SPELL_EFFECT_LEAP 29 at TARGET_DEST_CASTER_FRONT_LEAP 55 (the collision-checked destination).
@@ -282,7 +283,8 @@ Missing:
   immune), Fear Ward, Dispel Magic, Abolish Disease and Inner Fire (Wowhead's Shadow Priest abilities guide; mod-playerbots'
   ShadowPriestStrategy). A fear on a pet (a charmed priest's scream at a hunter's wolf) stays held without its flee, as before.
 - **Shadowfiend 34433** — built 17 Dec 2026 (src/engine/guardians.ts; tests/engine-guardians.test.ts), on the Shadow and Discipline
-  kits and bars; not in shadow-priest.json or disc-priest.json (bot rotations unchanged). See "The full-kits merge", Guardians.
+  kits and bars; in shadow-priest.json since the same day (Bot rotations, "Guardians in the rotations"), not in disc-priest.json. See
+  "The full-kits merge", Guardians.
 - **Hymn of Hope, Divine Hymn, Holy Nova, Smite, the other heals** — not on the bar (Shadowform refuses them: StancesNot FORM_SHADOW,
   SpellInfo::CheckShapeshift SI l.1468–1520). Leaving Shadowform is built (17 Dec 2026, the toggles: Shadowform 15473 on the bar, a
   stance of the sheet, stance.ts; Flash Heal 48071 and Renew 48068 on the bar, whose press in the form cancels it by autoUnshift); the
@@ -323,7 +325,10 @@ Missing:
 - **Fortitude, Spirit and Shadow Protection as casts** — simplified (FIXED_SHARE 48074, 48162, 48170) — providers.ts —
   spec S7 "Not in S7".
 - **The Shadowfiend 34433 and its glyph** — the human's since 17 Dec 2026 (the Discipline bar; guardians.ts); the bot's rotation
-  (disc-priest.json) does not cast it — spec S7 [Fable, Q4].
+  (disc-priest.json) does not cast it — spec S7 [Fable, Q4]. Checked 17 Dec 2026: mod-playerbots casts it at medium mana, below 40 %
+  (GenericPriestStrategy.cpp l.29–33, playerbots.conf.dist l.450); Stalorent's lowest mana at Saurfang 10N (Rising Gods, seeds 1–5) was
+  62–85 %, so it would not fire; and a healer's aim names no enemy (casters.ts `heal`), which the Shadowfiend's TARGET_DEST_TARGET_ENEMY
+  needs. Built when the mana test needs it.
 - **Pre-pull shields, PoM and Penance** — not modelled (a cross-class stage "before the pull") — spec S7 [Fable, Q7].
 - **Holy and Shadow; Circle of Healing, Lightwell, Guardian Spirit** — not modelled (not the Discipline premade's talents) — spec S7 "Not in S7".
 - **Reflective Shield, Empowered Renew, Rapture's rage and energy 63653/63655, a CONTROL_VEHICLE aura** — not modelled
@@ -616,8 +621,8 @@ Missing:
   PERIODIC_DAMAGE, PERIODIC_DUMMY and DUMMY areas of one effect).
 - **Typhoon** — not in the kit: its trigger at TARGET_DEST_TRAJ (SIC l.5279–5294, the trajectory's range).
 - **Force of Nature 33831** — built 17 Dec 2026 (src/engine/guardians.ts; tests/engine-guardians.test.ts): on the kit and the bar, a
-  ground-targeted press. Not in balance-druid.json (the bot's rotation unchanged: the bot would need a ground point). See "The full-kits
-  merge", Guardians.
+  ground-targeted press. In balance-druid.json since the same day, at the target's position (Bot rotations, "Guardians in the
+  rotations"). See "The full-kits merge", Guardians.
 - **Starfall in an animal form** (its aura removed, DRU l.1027–1032) — an error where met; a Balance Druid in cat or bear form is not
   played.
 - **The Balance Druid's bot** — built 13 Dec 2026 (server/rotations/balance-druid.json; see Bot rotations); no parity run.
@@ -715,7 +720,8 @@ Missing:
   - **Retaliation across a stance change** — stays, as AzerothCore's SPELL_ATTR0 0x10000 keeps it (IsRemovedOnShapeLost).
   - **The attacker's reactive states** (Overpower's REACTIVE_OVERPOWER, a warrior's combo points on a dodge) — not built.
   - **The Hunter's parry state** (AURA_STATE_HUNTER_PARRY) — not built (a hunter's parry sets nothing).
-  - **A stun or root on a creature that acts** (a boss) — still an error; only the inert dummy takes one.
+  - **A stun or root on a creature that acts** (a boss) — still an error; only the inert dummy takes one (and since 17 Dec 2026 the
+    Blood Beasts, the controlled creatures and the pets and guardians: see Bot rotations, "Guardians in the rotations").
   - In the lab the Protection Warrior replaces Durgur (raid.ts labStandInPool [Fable, 11 Dec 2026]: the dummy raid's last tank when the
     default raid's pool has no tank; tests/engine-raid-stand-in.test.ts).
   - Fury has a bot rotation since 17 Dec 2026 (see Bot rotations); Protection none yet. No parity run, no boss fight played by hand;
@@ -762,8 +768,8 @@ Missing:
     against Rising Gods [Fable].
   - **The +25 % of every shaman weapon spell with Flametongue held** (SE l.3678–3680: AzerothCore's comment says Lava Lash, its code takes
     Stormstrike and Windfury Attack too; Lava Lash's own script adds its 25 % again) — built as AzerothCore; to check against Rising Gods [Fable].
-  - **Feral Spirit** (two wolves) — built 17 Dec 2026, on the kit and the bar (see "The full-kits merge", Guardians); not in the bot's
-    enhancement rotation, though mod-playerbots' EnhancementShamanStrategy.cpp l.42 casts "feral spirit" (the rotations are another stage's).
+  - **Feral Spirit** (two wolves) — built 17 Dec 2026, on the kit and the bar (see "The full-kits merge", Guardians); in the bot's
+    enhancement rotation since the same day (Bot rotations, "Guardians in the rotations").
   - No bot rotation, no parity run, no boss fight played.
 - **A human in a class and role the raid does not hold** (shaman, and later warrior and other specs) — provisional [Fable, 11 Dec 2026]:
   raid.ts standInOf puts the character in the last member of that role (name, role, place kept; class and spec changed; in the lab from
@@ -921,8 +927,52 @@ to the logs.
   Glyph of Chain Heal; injured is mod-playerbots' 85 %. Checked on our side (Saurfang 10N RG, seed 1, 200 s): never 4 members at or
   below 85 %, 3 for 16 s; the likely cause was ours, the Blood Beasts' weak hits (calibrated 17 Dec 2026: recheck). Totems and Mana Tide in since
   17 Dec 2026 (see "Restoration, 17 Dec 2026" above). Left out: Cleanse Spirit (a cure entry takes one dispel effect), Wind Shear (the playbook's interrupts).
-- **Not in the rotations:** Force of Nature and the Shadowfiend (on the human's kits since 17 Dec 2026). Horn of Winter, Killing Spree and
-  Tricks of the Trade are in the kits and the rotations since 17 Dec 2026.
+- **Guardians in the rotations** (17 Dec 2026; tests/engine-guardian-rotations.test.ts). Each where its guide puts it, with
+  mod-playerbots compared (read only, .pb-build/modules/mod-playerbots/src/Ai/Class/…):
+  - Enhancement: Feral Spirit 51533 on cooldown after the totems and Lightning Shield, before Earth Shock (Warcraft Tavern's Enhancement
+    guide, Venesh: "as soon as possible", opener Flame Shock, totems, Feral Spirit, Stormstrike; mod-playerbots EnhancementShamanStrategy.cpp
+    l.41–44, Feral Spirit between Stormstrike and Earth Shock).
+  - Fire: Mirror Image 55342 on cooldown before Fireball (wowtbc.gg's Fire Mage guide: the opener's first cast; mod-playerbots
+    MageBoostStrategy GenericMageStrategy.cpp l.156–157, the "boost" trigger GenericTriggers.cpp l.315–325, which holds at every boss:
+    AttackerCountValues.cpp l.54–108).
+  - Shadow: Shadowfiend 34433 after Vampiric Touch and Devouring Plague, on cooldown (Warcraft Tavern's Shadow guide, Passion, the same
+    author as the Wowhead guide: "at the start of the fight, or just before Bloodlust"; wowtbc.gg: before Bloodlust). mod-playerbots casts
+    it at medium mana (GenericPriestStrategy.cpp l.29–33): the guide wins.
+  - Balance: Force of Nature 33831 after Faerie Fire, on cooldown, at the target's position (wowtbc.gg's Balance opener; mod-playerbots
+    DruidBoostStrategy GenericDruidStrategy.cpp l.100–103, its ground cast at the target's position PlayerbotAI.cpp l.3799–3804). No
+    language change: a TARGET_FLAG_DEST_LOCATION spell with an aim and no point takes the target's position (castable.ts).
+  - Measured (scratch, the spec in the default raid or a stand-in, Saurfang 10N, Rising Gods' profile, seeds 1–5, medians; Rising Gods'
+    own counts not compared: tools/rotation-check.ts and tools/uwu-dps.ts found no Rising Gods players in data/uwu-cache, its /top answers
+    missing): Feral Spirit 0.40 a minute (first at 5.5 s), own damage 8.37k → 9.05k a second, guardians and totems 0.47k → 0.67k;
+    Mirror Image 0.41 (at 1.1 s), the images 0.08k a second, own 7.63k → 7.92k (in the spread); Shadowfiend 0.33 (at 6.8 s), own 6.14k →
+    6.07k, lowest mana 11–31 % → 26–41 %; Force of Nature 0.41 (at 4.2 s), the treants 0.13k a second, own 8.99k → 9.45k (the spread).
+  - Built for it: PetAI's owner victim of a bot (his aim's target: mod-playerbots' AttackAction calls Unit::Attack for a ranged bot too,
+    AttackAction.cpp l.175–199, U l.7193–7202) and PetAI's auto selection for the guardians (SelectNearestTargetInAttackDistance with
+    CanStartAttack and GetAggroRange, Creature.cpp l.1921–1960, l.2469–2482, l.3475–3518; the Treant's, Shadowfiend's and Spirit Wolf's
+    detection_range from the world dump; factions' reactions, line of sight and the grid's order [I]); a missile keeps its target's
+    effect mask (Mirror Image's Frostbolt 59638 at a boss immune to its snare; TargetInfo::effectMask S l.2413–2416, l.2632); a jump lands
+    on a room's floor (movement.ts moveJump; the Spirit Wolves' Leap at Deathwhisper); a stun or root and a school immunity on a pet or
+    guardian as on a player (auras.ts applyAura, cast.ts stunOrRootHeld, immunity.ts auraImmune: a dominated Yegos cyclones his own treant,
+    an enemy to him under the charm, GetReactionTo U l.6894–6960; a creature's reaction to a pet is hostile, U l.7014–7040).
+  - The throw sweep (scratch, Marrowgar, Deathwhisper and Saurfang × 10N, 10H, 25N × the default raid and the Enhancement and Shadow
+    stand-ins × seeds 1–3, 240 s, Rising Gods' profile): before the change 3 of 81 runs threw (10H Shadow seed 3, 25N Enhancement seeds 1
+    and 2), after it 3 (10H default seed 2, 10H Shadow seed 3, 25N Enhancement seed 2); every throw at
+    Deathwhisper, from gaps the charms and adds reach with other draws (a charmed hunter's Steady Shot 49052 suspending a melee timer, a
+    pet's bounding radius, a Cult Fanatic's melee at a totem, CanPierceImmuneAura of Abolish Disease 552 at a cycloned tank, Deathwhisper's
+    71001 at a holder of MOD_ATTACKER_SPELL_HIT_CHANCE).
+
+  - Not in the rotations: the Discipline Shadowfiend (see Discipline Priest). Not checked in the browser; no AzerothCore reference run.
+- Horn of Winter, Killing Spree and Tricks of the Trade are in the kits and the rotations since 17 Dec 2026.
+- **Combat Rogue's Eviscerate, checked 17 Dec 2026, unchanged:** the rotation's guide (Wowhead, Simonize), mod-playerbots
+  (CombatRogueStrategy.cpp l.95–99: at 5 combo points Rupture ACTION_HIGH + 1 before Eviscerate ACTION_HIGH; Expose Armor ACTION_HIGH + 3,
+  l.114–117) and Icy Veins' WotLK Combat guide (with Expose Armor duty the rogue keeps Expose Armor and Slice and Dice and spends the rest
+  on Rupture; without it on Eviscerate) agree with the rotation: the low Eviscerate follows from Expose Armor and Rupture. Whether this
+  raid's rogue holds Expose Armor (no warrior sunders) is the owner's question.
+- **Marksmanship's Hunter's Mark and Misdirection, checked 17 Dec 2026, unchanged (the sources disagree):** mod-playerbots marks every
+  target (GenericHunterStrategy.cpp l.62, HuntersMarkTrigger HunterTriggers.h l.148–151) and casts Misdirection on the main tank only at
+  low tank threat (l.68; LowTankThreatTrigger GenericTriggers.cpp l.178–192: the bot's threat above half the main tank's); Wowhead: as often
+  as possible; Warcraft Tavern's Marksmanship guide (Nevermore): Misdirection at the start and after Readiness; wowtbc.gg: "if
+  appropriate", Hunter's Mark "if assigned". Which targets get the mark (the Blood Beasts) is the playbook's (the owner's).
 - **Charm tables for every spec** (17 Dec 2026; a charmed hunter and a charmed Balance Druid had none, Deathwhisper 10H's Dominate
   Mind): charm.ts CHARM_PREMADES lists all 20. Built for them: the spell_linked_spell hit links (Repentance's −61840, Spell::
   DoTriggersOnSpellHit S l.3411–3424), the positivity of seven slot spells, every spec form cast back after a charm (Moonkin, Cat, Dire
@@ -1618,14 +1668,15 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     npc_pet_dk_army_of_the_dead (their creature scripts), the ghouls' energy (Unit::SetMinion U l.7663–7665; enablePet throws for 24207),
     Claw 47468 and Leap 47482, the Army's channel of 42651 every 500 ms at TARGET_DEST_DEST_RANDOM 86, spell_dk_pet_scaling and
     spell_dk_army_of_the_dead_passive.
-  - **PetAI's auto-select** (SelectNextTarget's allowAutoSelect: SelectNearestTargetInAttackDistance within 45 yd) — throws "not built" when an
-    attackable unit is near and nothing else gave a target; the owner's attacker, his victim and OwnerAttacked are built.
+  - **PetAI's auto-select** (SelectNextTarget's allowAutoSelect) — built for the guardians on 17 Dec 2026 (petAI.ts nearestStartable: the
+    Treant's, Shadowfiend's and Spirit Wolf's detection_range; another guardian's throws); the factions' reactions (every attackable module
+    creature counts as hostile), line of sight and the grid's visiting order are [I]; a hunter pet's auto selection throws.
   - **A guardian at the owner's death unsummons one step late [I]** (the layer's update); the units at Force of Nature's point within radius
     0 (effect 0's TARGET_UNIT_DEST_AREA_ENTRY) are not selected [I]; GetRandomPoint's draws come from the owner's random source [I].
   - **Guardians' magic resistances from their creature_template** — not read (the dummy's spells are physical); the totems are not in
     pet.ts controlledOf (OwnerAttacked reaches no totem: AC's totems have their own AI).
-  - **Bot rotations** — no rotation casts a guardian (shadow-priest.json, disc-priest.json, balance-druid.json, enhancement and fire-mage
-    rotations unchanged; mod-playerbots' EnhancementShamanStrategy.cpp l.42 casts Feral Spirit, the rotations are another stage's).
+  - **Bot rotations** — the Shadow Priest, Balance Druid, Enhancement Shaman and Fire Mage cast their guardians since 17 Dec 2026 (Bot
+    rotations, "Guardians in the rotations"); the Discipline Priest does not.
   - **Not checked in the browser**; no AzerothCore reference run for the wolves or the images.
 - The Mana Gem's charges; the pets' command bars; Fear, Hex and Polymorph on
   creatures with an AI other than Deathwhisper's cultists — not built (the crowd control stage below).

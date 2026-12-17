@@ -1,14 +1,22 @@
 {
   "spec": "mage:ranged",
-  "source": {
-    "site": "Wowhead",
-    "title": "Fire Mage DPS Rotation, Cooldowns, and Abilities (WotLK Classic)",
-    "url": "https://www.wowhead.com/wotlk/guide/classes/mage/fire/dps-rotation-cooldowns-abilities-pve",
-    "read": "2026-11-23"
-  },
+  "source": [
+    {
+      "site": "Wowhead",
+      "title": "Fire Mage DPS Rotation, Cooldowns, and Abilities (WotLK Classic)",
+      "url": "https://www.wowhead.com/wotlk/guide/classes/mage/fire/dps-rotation-cooldowns-abilities-pve",
+      "read": "2026-11-23"
+    },
+    {
+      "site": "wowtbc.gg",
+      "title": "Fire Mage PvE Guide - Wrath Classic (WOTLK)",
+      "url": "https://wowtbc.gg/wotlk/class-guides/fire-mage",
+      "read": "2026-12-17"
+    }
+  ],
   "notes": {
-    "enGB": "The guide's rotation, with two additions it leaves out: {spell:42859} for {spell:22959} (off) and {spell:12051} for mana.",
-    "deDE": "Die Rotation des Leitfadens, mit zwei Ergänzungen, die er nicht nennt: {spell:42859} für {spell:22959} (aus) und {spell:12051} für Mana."
+    "enGB": "The guide's rotation, with two additions it leaves out: {spell:42859} for {spell:22959} (off) and {spell:12051} for mana. {spell:55342} from wowtbc.gg's opener and mod-playerbots, on cooldown.",
+    "deDE": "Die Rotation des Leitfadens, mit zwei Ergänzungen, die er nicht nennt: {spell:42859} für {spell:22959} (aus) und {spell:12051} für Mana. {spell:55342} aus der Eröffnung von wowtbc.gg und nach mod-playerbots, bei Abklingzeit."
   },
   "entries": [
     {
@@ -37,6 +45,13 @@
       "notes": {
         "enGB": "Not in the guide's rotation, so off: {spell:42859} when {spell:22959} on the target is missing or ends within 5 s. Turn it on when no one else in the raid brings the 5 % spell crit debuff.",
         "deDE": "Nicht in der Rotation des Leitfadens, daher aus: {spell:42859}, wenn {spell:22959} auf dem Ziel fehlt oder in 5 s endet. Einschalten, wenn sonst niemand im Schlachtzug die 5 % Zauberkritisch-Schwächung bringt."
+      }
+    },
+    {
+      "id": "mirror-image", "cast": "mirrorImage",
+      "notes": {
+        "enGB": "{spell:55342} on cooldown, the first at the pull: wowtbc.gg's opener pre-casts it (no bot casts before the pull), and mod-playerbots' Fire Mage casts it whenever its aura is gone in a boss fight (MageBoostStrategy, GenericMageStrategy.cpp l.156–157: below Combustion, above the filler; BoostTrigger, GenericTriggers.cpp l.315–325: a world boss among the attackers keeps the balance at or below 50, AttackerCountValues.cpp l.54–108). Its place: after {spell:55360} (mod-playerbots 18.5, {spell:55342} 17.5), before {spell:42833} (5.3).",
+        "deDE": "{spell:55342} bei Abklingzeit, das erste beim Pull: die Eröffnung von wowtbc.gg wirkt es vorab (kein Bot wirkt vor dem Pull), und der Feuermagier von mod-playerbots wirkt es in einem Bosskampf, sobald seine Aura fehlt (MageBoostStrategy, GenericMageStrategy.cpp Z. 156–157; BoostTrigger, GenericTriggers.cpp Z. 315–325). Sein Platz: nach {spell:55360}, vor {spell:42833}."
       }
     },
     {

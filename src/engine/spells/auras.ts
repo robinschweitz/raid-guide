@@ -203,9 +203,12 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   // An inert module creature (UnitDef.inert: the dummy) takes it: it has no AI to stop (the warriors' Concussion Blow, 11 Dec 2026).
   // Saurfang's Blood Beasts take it (17 Dec 2026, the Protection Warrior's Shockwave; their creature_immunities −205 lack MECHANIC_STUN
   // and MECHANIC_ROOT): their AI only chases and swings, and both stop (creature.ts melee, movement.ts moveAll; Unit::SetStunned
-  // U l.14102–14120: rooted, CastStop with nothing to stop). A controlled creature (above). Another creature's AI (its casts, CheckCast's
-  // SPELL_FAILED_STUNNED) is not built.
-  if (target.kind !== "player" && target.kind !== "beast" && !controlled && !(target.kind !== "pet" && unitDef(world, target)?.inert)
+  // U l.14102–14120: rooted, CastStop with nothing to stop). A controlled creature (above). A pet or guardian (17 Dec 2026, a charmed
+  // Balance Druid's Cyclone at his own treant, hostile to him under the charm: Unit::GetReactionTo U l.6894–6960, SetCharmedBy's SetFaction
+  // l.14378): rooted and stopped as a player (cast.ts stunOrRootHeld), its swings stop (swing.ts attackerStateUpdate's LOST_CONTROL), its
+  // AI's casts fail CheckCast's SPELL_FAILED_STUNNED (castable.ts) and its chase waits (movement.ts moveAll; ChaseMovementGenerator stops
+  // under UNIT_STATE_NOT_MOVE). Another creature's AI (its casts, CheckCast's SPELL_FAILED_STUNNED) is not built.
+  if (target.kind !== "player" && target.kind !== "beast" && target.kind !== "pet" && !controlled && !unitDef(world, target)?.inert
     && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && (e.aura === AURA.MOD_STUN || e.aura === AURA.MOD_ROOT)))
     throw new Error(`spell ${spell.id}: a stun or root on ${target.name} (a ${target.kind}: MOD_STUN or MOD_ROOT, UNIT_STATE_STUNNED or _ROOT) is not built`);
   // A fear that lands on a module creature (MOD_FEAR 7: HandleModFear SAE l.3647–3655 → SetControlled(UNIT_STATE_FLEEING), Unit::SetFeared
@@ -386,7 +389,8 @@ const PURGES_EFFECT = { ex: 1, bit: 0x00008000 }, FAIL_ON_ALL_TARGETS_IMMUNE = {
  * - a positive spell with SPELL_ATTR1_IMMUNITY_PURGES_EFFECT (l.4051–4065): purgeNegative with the misc.
  */
 function schoolImmunityApplied(world: World, holder: Unit, held: Aura, spell: SpellInfo, e: EffectData, at: number): void {
-  if (holder.kind !== "player") throw new Error(`spell ${spell.id}: a school immunity on the ${holder.kind} ${holder.name} is not built`);
+  // A pet or guardian as a player (17 Dec 2026: immunity.ts auraImmune).
+  if (holder.kind !== "player" && holder.kind !== "pet") throw new Error(`spell ${spell.id}: a school immunity on the ${holder.kind} ${holder.name} is not built`);
   evaluateSuppressed(world, holder);
   if (e.misc === 1 || (hasAttr(spell, PURGES_EFFECT) && hasAttr(spell, FAIL_ON_ALL_TARGETS_IMMUNE))) removeAurasWithInterruptFlags(world, holder, IMMUNE_OR_LOST_SELECTION, at);
   if (hasAttr(spell, PURGES_EFFECT) && isPositiveSpell(spell)) purgeNegative(world, holder, held, e.misc, at);
