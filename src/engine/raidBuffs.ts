@@ -383,7 +383,7 @@ export function castProvisionFrom(world: World, caster: Unit, spell: number, at:
 }
 // A runner Frost DK's Horn of Winter cast (cast.ts launch). A world without S5's raid buffs (a lab) has no cast list: the cast gives nothing.
 provisionHooks.set(HORN_OF_WINTER, (w, dk, _target, at) => { if (w.run?.buffs) castProvisionFrom(w, dk, HORN_OF_WINTER, at); });
-castProvisions.add(HORN_OF_WINTER);
+if (!castProvisions.has(HORN_OF_WINTER)) throw new Error(`Horn of Winter ${HORN_OF_WINTER} is not in hooks.ts castProvisions`);
 provisionHooks.set(INSPIRATION, (w, healer, target) => { if (w.run?.buffs && target) inspirationOn(w, healer, target); });
 
 /**

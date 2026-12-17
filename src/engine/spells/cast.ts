@@ -1687,6 +1687,7 @@ export function launch(world: World, caster: Unit, state: CasterState, spell: Sp
   // (raidBuffs.ts: the cast lists), so no unit is hit and no held aura stands beside the received buff (one source). [I] Left out with
   // the hits: each raid member's HIT phase procs and HandleThreatSpells' positive threat split over them (S l.5820–5840).
   const provision = castProvisions.has(spell.id) ? provisionHooks.get(spell.id) : undefined;
+  if (castProvisions.has(spell.id) && !provision) throw new Error(`spell ${spell.id}: a provision cast without its provision hook (raidBuffs.ts)`);
   if (provision) {
     if (dest || spell.cast.speed > 0 || startsChannel(spell)) throw new Error(`spell ${spell.id}: a provision cast at a destination, with a speed or channelled is not built`);
     takePower(world, caster, state, spell, target, [], [], cost, at, ctx, rng);
@@ -3299,7 +3300,6 @@ export function checkCastable(spell: SpellInfo, triggered: boolean): void {
   // A provision cast (hooks.ts castProvisions, launch): its targets and aura effects are the provision hook's, so only its cast is checked.
   if (castProvisions.has(spell.id)) {
     if (triggered) throw new Error(`spell ${spell.id}: a triggered provision cast is not built`);
-    if (!provisionHooks.has(spell.id)) throw new Error(`spell ${spell.id}: a provision cast without its provision hook (raidBuffs.ts)`);
     checkChannelCastTime(spell, spell.cast.castTime);
     if (isCritCapable(spell)) checkCritBuilt(spell);
     checkScript(spell);

@@ -305,9 +305,11 @@ export const provisionHooks = new Map<number, (world: World, holder: Unit, targe
 /**
  * The kit spells whose cast's buff is a raid provision (Fable's decision on S12a1 Task 10, 6 Dec 2026, route (B): Horn of Winter 57623, the
  * Frost DK): the runner casts the spell (its cost, runic power gain, cooldown, GCD, CAST and FINISH procs: cast.ts launch) and its provision
- * hook (above) writes the buff into the raid's cast lists (raidBuffs.ts) instead of its aura effects. Registered beside the hook.
+ * hook (above) writes the buff into the raid's cast lists (raidBuffs.ts) instead of its aura effects. A fixed list, not registered beside the
+ * hook: the rotations are checked when their module loads (rotations.ts), which may come before raidBuffs.ts's (17 Dec 2026, after the totems'
+ * imports); the hook itself is read at the cast (cast.ts launch), where a missing one is an error.
  */
-export const castProvisions = new Set<number>();
+export const castProvisions: ReadonlySet<number> = new Set([57623]);
 
 /**
  * How an outside hit reached the taken path, beyond its event: `charmedStandIn` marks bots.ts's charmed model's hit (combat.ts strike),
