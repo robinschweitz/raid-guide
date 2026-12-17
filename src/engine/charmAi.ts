@@ -4,9 +4,14 @@
 
 import type { Unit, World } from "./types.ts";
 import type { CharacterInput } from "./character/sheet.ts";
-import { SPECS } from "./character/specs.ts";
+import { SPECS, WARRIOR_STANCES } from "./character/specs.ts";
 import { remadeSheet } from "./character/held.ts";
-import { AURA_EFFECTS, POWER, recordOf } from "./spells/data.ts";
+import { AURA_EFFECTS, POWER, recordOf, specTalentsOf, spellInfo } from "./spells/data.ts";
+import { removeAuraEntry } from "./combat.ts";
+import { setRunicPower } from "./spells/runes.ts";
+import { checkShapeshift } from "./spells/castable.ts";
+import { auraEffectsOf } from "./spells/mods.ts";
+import { SPELL_SPECIFIC, spellSpecificOf } from "./spells/spellSpecific.ts";
 import { AURA } from "./spells/mods.ts";
 import { auraHooks, castHooks } from "./spells/hooks.ts";
 import { casterState } from "./spells/state.ts";
@@ -29,8 +34,12 @@ import type { CasterState } from "./spells/state.ts";
 import type { CharmSlot } from "./charm.ts";
 
 /** The spec's self buffs that are a shapeshift (an APPLY_AURA SPELL_AURA_MOD_SHAPESHIFT 36): Tree of Life 33891, Moonkin, Cat, Bear, the stances. */
-export const formBuffsOf = (unit: Unit): number[] =>
-  unit.role ? (SPECS[`${unit.cls}:${unit.role}`]?.self ?? []).filter((id) => (recordOf(id)?.effects ?? []).some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_SHAPESHIFT)) : [];
+/** A warrior's stance cast in the fight (sheet.ts CharacterInput.stance) is his form in the spec's place. */
+export const formBuffsOf = (unit: Unit): number[] => {
+  const stance = unit.sheet?.input.stance;
+  if (stance !== undefined) return [stance];
+  return unit.role ? (SPECS[`${unit.cls}:${unit.role}`]?.self ?? []).filter((id) => (recordOf(id)?.effects ?? []).some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_SHAPESHIFT)) : [];
+};
 
 /**
  * The unit's sheet made from `input`, swapped in as received.ts setReceived swaps one: the maximum health moved (maxHealthAfter), the
@@ -79,6 +88,8 @@ export const formsTaken = (unit: Unit): number[] => (unit.ai.formsTaken as numbe
  */
 export function restoreForm(world: World, unit: Unit, form: number, at: number): void {
   if (!unit.sheet) throw new Error(`${unit.name}: a form ${form} back on a unit without a sheet`);
+  // A warrior's stance that no charm took is a stance change (17 Dec 2026).
+  if (WARRIOR_STANCES.has(form) && !formsTaken(unit).includes(form)) return changeStance(world, unit, form, at);
   if (!formsTaken(unit).includes(form) || !(unit.sheet.input.without ?? []).includes(form)) throw new Error(`${unit.name}: form ${form} was not taken by a charm (charmAi.ts removeForms)`);
   const left = formsTaken(unit).filter((id) => id !== form);
   if (left.length) unit.ai.formsTaken = left; else delete unit.ai.formsTaken;
@@ -86,6 +97,65 @@ export function restoreForm(world: World, unit: Unit, form: number, at: number):
   const { without: _w, ...rest } = unit.sheet.input;
   swapSheet(world, unit, without.length ? { ...rest, without } : rest, at);
   if (!unit.sheet.auras.includes(form)) throw new Error(`${unit.name}: form ${form} did not come back on its sheet (a changed sheet's candidate filter, held.ts remadeSheet)`);
+}
+
+/** SPELLFAMILY_WARRIOR 4; Stance Mastery's and Tactical Mastery's SpellIconID 139 (HandleAuraModShapeshift SAE l.2216–2238). */
+const FAMILY_WARRIOR = 4, STANCE_MASTERY_ICON = 139;
+/** SPELL_AURA_OVERRIDE_CLASS_SCRIPTS 112 of misc 831: Defensive Tactics (Unit::IsScriptOverriden, SAE l.2209–2213). */
+const OVERRIDE_CLASS_SCRIPTS = 112, DEFENSIVE_TACTICS = 831;
+/** FORM_DEFENSIVESTANCE 18; FORM_BATTLESTANCE 17 … FORM_BERSERKERSTANCE 19 (SharedDefines.h ShapeshiftForm). */
+const FORM_DEFENSIVESTANCE = 18;
+/** SPELL_ATTR0_NOT_SHAPESHIFTED 0x00010000, SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED 0x00080000 (SharedDefines.h l.386, l.463). */
+const ATTR0_NOT_SHAPESHIFTED = 0x00010000, ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED = 0x00080000;
+
+/**
+ * A warrior's stance cast (17 Dec 2026): the new stance aura's apply (AuraEffect::HandleAuraModShapeshift SAE l.2009–2175) removes the old
+ * stance (RemoveAurasByType(SPELL_AURA_MOD_SHAPESHIFT), l.2104–2106), whose removal (l.2205–2245):
+ * - cuts the rage to what the warrior keeps: Defensive Tactics' amount × 10 when leaving Defensive Stance (a held OVERRIDE_CLASS_SCRIPTS 831:
+ *   neither premade has the talent, an error if held), plus × 10 the effect 0 value of every warrior spell of SpellIconID 139 he knows
+ *   (Stance Mastery 12678, the trainer's, specs.ts CLASS_PASSIVES) and every such talent (Tactical Mastery 12677), whatever the stance
+ *   (l.2214–2238); SetPower with its SMSG_POWER_UPDATE (l.2239–2240) only when he has more;
+ * - takes off his own auras whose Stances the new stance is not in (HandleShapeshiftBoosts l.1641–1655: Aura::IsRemovedOnShapeLost, SA
+ *   l.1158–1161: the caster's own, with Stances, without SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED or SPELL_ATTR0_NOT_SHAPESHIFTED; a passive
+ *   one is the sheet's);
+ * - cancels the waiting next-swing spell its stance no longer allows (l.1657–1660).
+ * The new stance's passive and its stance-bound talents are the sheet's (sheet.ts FORM_PASSIVES and `fits`; HandleShapeshiftBoosts l.1445–1500),
+ * which is remade with the stance (sheet.ts CharacterInput.stance) as a charm's removal remakes it (swapSheet). The power stays rage (l.2111–
+ * 2113: the power type changes only between powers). A stance a charm took earlier is no longer owed back.
+ */
+export function changeStance(world: World, unit: Unit, stance: number, at: number): void {
+  const sheet = unit.sheet!;
+  const form = sheet.form;
+  if (form >= 17 && form <= 19) {
+    let keep = 0;
+    const tactics = auraEffectsOf(unit).filter((e) => e.aura === OVERRIDE_CLASS_SCRIPTS && e.misc === DEFENSIVE_TACTICS);
+    if (form === FORM_DEFENSIVESTANCE && tactics.length) throw new Error(`${unit.name}: Defensive Tactics' rage at a stance change (SAE l.2209–2213) is not built`);
+    const known = [...sheet.auras, ...specTalentsOf(`${unit.cls}:${unit.role}`)];
+    for (const id of new Set(known)) {
+      const r = recordOf(id);
+      if (!r || r.family !== FAMILY_WARRIOR || r.icon !== STANCE_MASTERY_ICON) continue;
+      const e0 = r.effects.find((e) => e.i === 0);
+      if (!e0 || e0.dieSides > 1 || e0.perLevel) throw new Error(`spell ${id}: a rolled or levelled rage kept at a stance change is not built`);
+      keep += e0.points * 10;
+    }
+    if ((unit.power ?? 0) > keep) setRunicPower(world, unit, keep, true, false, POWER.RAGE);
+  }
+  const bit = 1 << (spellInfo(stance).effects.find((e) => e.aura === AURA.MOD_SHAPESHIFT)!.misc - 1);
+  for (const a of [...unit.auras]) {
+    if (a.source !== unit.id) continue;
+    const r = recordOf(a.spell);
+    if (!r || !r.stances || (r.attributesEx[1]! & ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED) || (r.attributes & ATTR0_NOT_SHAPESHIFTED)) continue;
+    if (!(r.stances & bit)) removeAuraEntry(world, unit, a, "default", at);
+  }
+  const state = casterState(unit);
+  const newForm = spellInfo(stance).effects.find((e) => e.aura === AURA.MOD_SHAPESHIFT)!.misc;
+  if (state?.melee.next && checkShapeshift(spellInfo(state.melee.next.spell), newForm)) state.melee.next = null;
+  const { without, stance: _old, ...rest } = sheet.input;
+  const left = (without ?? []).filter((id) => !WARRIOR_STANCES.has(id));
+  swapSheet(world, unit, { ...rest, ...(left.length ? { without: left } : {}), stance }, at);
+  const owed = formsTaken(unit).filter((id) => !WARRIOR_STANCES.has(id));
+  if (owed.length) unit.ai.formsTaken = owed; else delete unit.ai.formsTaken;
+  if (unit.sheet!.form !== newForm) throw new Error(`${unit.name}: stance ${stance} did not come onto the sheet (a changed sheet's candidate filter, held.ts remadeSheet)`);
 }
 
 /** A form spell's hit puts the form back (cast.ts hitTarget); a slot, since cast.ts sits below held.ts and swing.ts. */
@@ -302,3 +372,19 @@ export function selectNearbyTarget(world: World, unit: Unit, d: number, victim: 
     .sort((a, b) => a.id - b.id);
   return list.length ? pick(rng, list) : null;
 }
+
+/** SPELLFAMILY_PALADIN (SharedDefines.h): LoadSpellSpecific gives SEAL in its paladin branch only (SI l.2187–2207). */
+const FAMILY_PALADIN = 10;
+const isSeal = (id: number): boolean => { const r = recordOf(id); return !!r && r.family === FAMILY_PALADIN && spellSpecificOf({ id, ...r }) === SPELL_SPECIFIC.SEAL; };
+// A seal cast on a paladin whose sheet holds another as its self buff (the protection paladin's Seal of Vengeance, SPECS self; 17 Dec 2026):
+// Unit::_AddAura's _RemoveNoStackAurasDueToAura (U l.4483, l.4731–4752) removes every owned aura the new one cannot stack with, and two seals
+// are exclusive by their spell specific (Aura::CanStackWith → SpellInfo::IsAuraExclusiveBySpecificWith SI l.1406–1447; spellSpecific.ts
+// exclusiveBySpecific). The sheet's seal is no runner aura, so the sheet is remade without it (`without`), as a charm takes a form. The
+// runner's stacking (stacking.ts) removes a held seal. The server removes before the new aura's apply; the sheet goes at its apply
+// (auraHooks.changed), before anything reads the seal again.
+auraHooks.on((world, unit, aura, applied, at) => {
+  if (!applied || aura.source !== unit.id || !unit.sheet || aura.since === undefined || !isSeal(aura.spell)) return;
+  const old = unit.sheet.auras.filter((id) => id !== aura.spell && isSeal(id));
+  if (!old.length) return;
+  swapSheet(world, unit, { ...unit.sheet.input, without: [...(unit.sheet.input.without ?? []), ...old] }, at);
+});

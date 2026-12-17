@@ -29,6 +29,7 @@ import { hasInArc } from "./meleeTable.ts";
 import { holds } from "./scripts/common.ts";
 import { nothingToDispel } from "./dispel.ts";
 import { bossOf } from "../bosses/index.ts";
+import { chargeCheck } from "./charge.ts";
 import { isPacified, isSilenced } from "../creature.ts";
 
 const f = Math.fround;
@@ -53,6 +54,22 @@ export type CastRefusal = "casting" | "dead" | "cooldown" | "gcd" | "shapeshift"
  * SPELL_FAILED_NOT_BEHIND).
  */
 const REQ_CASTER_BEHIND_TARGET: ReadonlySet<number> = new Set([48572]);
+
+/** DISPEL_ENRAGE (SharedDefines.h DispelType). */
+const DISPEL_ENRAGE = 9;
+
+/**
+ * Unit::HasAuraState(AURA_STATE_ENRAGE, spell, caster) for the caster's own spell (U l.7463–7487; 17 Dec 2026): a held
+ * SPELL_AURA_ABILITY_IGNORE_AURASTATE affecting the spell answers yes (l.7469–7472); AURA_STATE_ENRAGE is not per caster, so the flag:
+ * set while the unit holds an aura whose spell's aura state is AURA_STATE_ENRAGE (Unit::_ApplyAura's ModifyAuraState U l.4548–4549), which
+ * SpellInfo::LoadAuraState gives a spell of DISPEL_ENRAGE (SI l.2033–2035) that no earlier rule there claims (a seal, Immolate, Faerie
+ * Fire, Victorious, Regrowth/Rejuvenation, Deadly Poison: none of them is of DISPEL_ENRAGE). The warriors' Bloodrage 29131, Berserker
+ * Rage 18499, Death Wish 12292 and the Enrage talent's buffs are.
+ */
+export function hasEnrageState(caster: Unit, spell: SpellInfo): boolean {
+  if (auraEffectsOfType(caster, ABILITY_IGNORE_AURASTATE).some((e) => isAffected(spell, e.family, e.classMask))) return true;
+  return caster.auras.some((a) => recordOf(a.spell)?.dispel === DISPEL_ENRAGE);
+}
 
 /** The refusals that are SPELL_FAILED_NO_POWER on the server (AttackerStateUpdate swings white on it, U l.2828–2832). */
 export const NO_POWER: ReadonlySet<CastRefusal> = new Set(["runes", "runicPower", "rage", "energy", "power"]);
@@ -129,6 +146,8 @@ const INTERRUPT_MOVEMENT = 0x1, ALLOW_ACTION_DURING_CHANNEL = { ex: 5, bit: 0x00
 
 /** SPELL_AURA_MOD_IGNORE_SHAPESHIFT 275 (SpellAuraDefines.h l.338). */
 const MOD_IGNORE_SHAPESHIFT = 275;
+/** SPELL_AURA_ABILITY_IGNORE_AURASTATE 262 (SpellAuraDefines.h); SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL 0x10000000 (SharedDefines.h l.398). */
+const ABILITY_IGNORE_AURASTATE = 262, NOT_IN_COMBAT_ONLY_PEACEFUL = 0x10000000;
 
 /**
  * SpellInfo::CheckShapeshift (SI l.1468–1520) for the caster's form (Sheet.form, 0 for none): null, or "shapeshift" for both
@@ -207,18 +226,25 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   if ((state.cooldowns[spell.id] ?? 0) > at) return "cooldown";
   if ((state.gcd[spell.cast.gcdCategory] ?? 0) > at) return "gcd";
   // CheckCast's form check (S l.5943–5967: strict, untriggered, after the cooldown and the GCD, before the caster aura spell), for a
-  // player's form (its sheet's). A held SPELL_AURA_MOD_IGNORE_SHAPESHIFT affecting the spell would skip it (l.5948–5955): not built.
+  // player's form (its sheet's). A held SPELL_AURA_MOD_IGNORE_SHAPESHIFT affecting the spell skips it (l.5948–5955; 17 Dec 2026: Warbringer
+  // 57499's effect 1 for the protection warrior's Charge, Intercept and Intervene in any stance).
   if (caster.sheet) {
-    const ignore = auraEffectsOfType(caster, MOD_IGNORE_SHAPESHIFT).find((e) => isAffected(spell, e.family, e.classMask));
-    if (ignore) throw new Error(`${caster.name}: MOD_IGNORE_SHAPESHIFT of aura ${ignore.spell} (S l.5948–5955) is not built`);
-    if (checkShapeshift(spell, caster.sheet.form)) return "shapeshift";
+    const ignore = auraEffectsOfType(caster, MOD_IGNORE_SHAPESHIFT).some((e) => isAffected(spell, e.family, e.classMask));
+    if (!ignore && checkShapeshift(spell, caster.sheet.form)) return "shapeshift";
   }
+  // CheckCast's combat part (S l.5970–5990, l.6008–6009): a SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL spell (SpellInfo::CanBeUsedInCombat, SI
+  // l.1277–1280) fails in combat (SPELL_FAILED_AFFECTING_COMBAT) unless a held SPELL_AURA_ABILITY_IGNORE_AURASTATE of misc 1 affects it
+  // (Warbringer 57499's effect 0 for Charge 11578; 17 Dec 2026). The engine keeps no combat state: such a spell without the exemption is an error.
+  if (hasAttr(spell, { ex: 0, bit: NOT_IN_COMBAT_ONLY_PEACEFUL }) && !auraEffectsOfType(caster, ABILITY_IGNORE_AURASTATE).some((e) => e.misc === 1 && isAffected(spell, e.family, e.classMask)))
+    throw new Error(`spell ${spell.id}: SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL (S l.6008–6009) needs a combat state, which is not built`);
   // CheckCast's caster aura state (S l.5994–5998: SPELL_FAILED_CASTER_AURASTATE), then its caster aura spell (S l.6003–6006), after the
   // cooldown and GCD checks of l.5901 and l.5924; the runner's casts here are not triggered (TRIGGERED_IGNORE_CASTER_AURASTATE, l.5993).
   // The judgements need a seal (AURA_STATE_JUDGEMENT, S6a Task 4).
   if (spell.cast.auraStates?.[0] === AURA_STATE.JUDGEMENT && !hasJudgementState(caster, spell)) return "aura";
   // Revenge needs a dodge, parry or block in the last 5 s (AURA_STATE_DEFENSE, cast.ts hasDefenseState; the warriors, 11 Dec 2026).
   if (spell.cast.auraStates?.[0] === AURA_STATE.DEFENSE && !hasDefenseState(caster, spell, at)) return "aura";
+  // Enraged Regeneration needs an enrage (AURA_STATE_ENRAGE, hasEnrageState; 17 Dec 2026).
+  if (spell.cast.auraStates?.[0] === AURA_STATE.ENRAGE && !hasEnrageState(caster, spell)) return said(detail, "aura", "SPELL_FAILED_CASTER_AURASTATE");
   if (spell.cast.casterAuraSpell && !holds(caster, spell.cast.casterAuraSpell)) return "aura";
   // Its ExcludeCasterAuraSpell (S l.6005–6006: SPELL_FAILED_CASTER_AURASTATE; S7a1 Task 3): Divine Protection 498 under 61988. Both read
   // GetSpellIdForDifficulty's id, the id itself for these player spells (no spelldifficulty_dbc row, read 6 Dec 2026).
@@ -293,6 +319,9 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   if (scripted) return scripted.result !== undefined ? said(detail, scripted.refusal, scripted.result) : scripted.refusal;
   // CheckCast's dispel part after the range and the power (S l.6289–6330: SPELL_FAILED_NOTHING_TO_DISPEL), for the untriggered cast at a unit.
   if (unitTarget && nothingToDispel(caster, target, spell)) return "dispel";
+  // Its effect part's SPELL_EFFECT_CHARGE (S l.6429–6535; charge.ts, 17 Dec 2026).
+  const charge = chargeCheck(world, caster, spell, at);
+  if (charge) return said(detail, "aura", charge);
   const time = castTimeOf(caster, spell, ctx);
   ctx.castTime = time;
   const channel = isChanneled(spell);

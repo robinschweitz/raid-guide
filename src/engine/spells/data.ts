@@ -62,9 +62,11 @@ export interface CastData {
   visual?: [number, number];
   /**
    * TargetCreatureType (Spell.dbc field 17) and SpellRange.dbc's minimum hostile and friendly range (fields 1–2); absent: 0. Only the
-   * client's tests read them (clientTargets.ts, which refuses them: Wow.exe 0x809610, 0x80bc80, 0x7ff480; S3c2 Task 2).
+   * client's tests read them (clientTargets.ts feeds them: Wow.exe 0x809610, 0x80bc80, 0x7ff480; S3c2 Task 2, 17 Dec 2026).
    */
   targetCreatureType?: number; minRange?: number; minRangeFriendly?: number;
+  /** ActiveIconID (Spell.dbc field 134); absent: 0. The client's press reads it (UseAction's 0x802cb0, clientInput.ts heldAuraPress). */
+  activeIcon?: number;
   /**
    * EffectImplicitTargetA 1–3 as Spell.dbc has them (fields 86–88), before AzerothCore's corrections and for effects without an Effect
    * too, which `effects` drops: the client's tests read them (clientTargets.ts; Heart Strike's third is 25). Absent in a made-up record.
@@ -109,7 +111,7 @@ export interface EnchantProcEntry { customChance: number; ppm: number; procEx: n
 
 const D = data as unknown as {
   spells: Record<string, SpellRecord>; spellBonus: Record<string, SpellBonus>; spellThreat: Record<string, ThreatEntry>;
-  spellProc: Record<string, ProcEntry>; procConditions: Record<string, ProcCondition[]>; forms: Record<string, number>; spellScripts: Record<string, string[]>; ranks: Record<string, number>; rankChains: Record<string, number[]>;
+  spellProc: Record<string, ProcEntry>; procConditions: Record<string, ProcCondition[]>; forms: Record<string, number>; formCreatureTypes: Record<string, number>; spellScripts: Record<string, string[]>; ranks: Record<string, number>; rankChains: Record<string, number[]>;
   moduleCasts: Record<string, ModuleCast>; moduleSpells: Record<string, SpellRecord>; absentSpells: number[]; serverOnlySpells: number[];
   creatureEntries: Record<string, [number, number, number, number]>; creatureImmunities: Record<string, CreatureImmunity>;
   creatureCombat: Record<string, CreatureCombat>;
@@ -198,6 +200,12 @@ export function formFlagsOf(form: number): number {
   if (flags === undefined) throw new Error(`form ${form}: its SpellShapeshiftForm flags are not exported (tools/character-data.ts forms)`);
   return flags;
 }
+/** SpellShapeshiftForm.dbc's creatureType of a form (field 20; −1 or 0: none); a form no spec takes is an error. */
+export function formCreatureTypeOf(form: number): number {
+  const type = D.formCreatureTypes[form];
+  if (type === undefined) throw new Error(`form ${form}: its SpellShapeshiftForm creature type is not exported (tools/character-data.ts formCreatureTypes)`);
+  return type;
+}
 /** The triggers neither Spell.dbc nor spell_dbc has (the export's absentSpells). */
 const ABSENT: ReadonlySet<number> = new Set(D.absentSpells);
 /** The exported spells the client's Spell.dbc lacks in enGB or deDE (the export's serverOnlySpells, from spell_dbc). */
@@ -235,7 +243,7 @@ export const DMG_CLASS = { NONE: 0, MAGIC: 1, MELEE: 2, RANGED: 3 } as const;
  * TargetAuraState, S6a Task 7), AURA_STATE_JUDGEMENT 5 (the judgements' CasterAuraState, S6a Task 4) and AURA_STATE_SWIFTMEND 15
  * (Swiftmend's TargetAuraState).
  */
-export const AURA_STATE = { DEFENSE: 1, HEALTHLESS_20_PERCENT: 2, JUDGEMENT: 5, SWIFTMEND: 15 } as const;
+export const AURA_STATE = { DEFENSE: 1, HEALTHLESS_20_PERCENT: 2, JUDGEMENT: 5, SWIFTMEND: 15, ENRAGE: 17 } as const;
 /**
  * Attribute bits read by the runner (src/server/shared/SharedDefines.h): `ex` 0 is Attributes, 1–7 are
  * AttributesEx1–7 (attributesEx[ex - 1]).

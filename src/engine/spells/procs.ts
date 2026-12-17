@@ -1132,6 +1132,26 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   70845, 58374, 59653, 50227, 57516, 23602, 23920, 29703, 72, 47437, 12976, 12975, 871, 355, 2565, 12809, 46968, 47502, 47498, 57823, 47488,
   52437, 71069, 71072, 70849, 12964, 58567, 7386, 70855, 23880, 58362, 46916, 12970, 23690, 12721, 12868, 59620, 60970, 29131, 2687, 6552,
   47436, 12292, 1719, 18499, 20647, 47471, 47520, 47450, 50783, 47475, 44949, 1680, 23885, 23881,
+  // The warriors' and paladins' full kits (17 Dec 2026), by _IsPositiveEffect (SI l.3057–3262) and _IsPositiveTarget (SI l.3274–3295), each
+  // read in Spell.dbc. Harmful at the enemy 6, or the caster's area 22/15: Shattering Throw 64382 (SCHOOL_DAMAGE, MOD_RESISTANCE_PCT),
+  // Intercept 20252 (CHARGE, TRIGGER_SPELL) and its stun 20253 (MOD_STUN, SCHOOL_DAMAGE), Charge 11578 (its DUMMY on self 1 is not harmful)
+  // and its stun 7922, Challenging Shout 1161 (MOD_TAUNT at 22/15), Mocking Blow 694, Retaliation's strike 20240. Helpful at the caster 1,
+  // the raid 56 or a raid member 57: Commanding Shout 47440 (MOD_INCREASE_HEALTH_2), Enraged Regeneration 55694 (OBS_MOD_HEALTH and a
+  // MECHANIC_IMMUNITY of MECHANIC_ENRAGED 31, none of l.3193–3203's non-positive immunities), Battle Stance 2457 (MOD_SHAPESHIFT,
+  // MOD_ARMOR_PENETRATION_PCT), Retaliation 20230 (DUMMY), Charge's rage 34846 (ENERGIZE at 1), Vigilance 50720 (PROC_TRIGGER_SPELL, l.3160–3162 break) and its 50725 (SCRIPT_EFFECT), 59665 (REDIRECT_THREAT),
+  // 68066 (MOD_DAMAGE_PERCENT_TAKEN −3); the seals Seal of Justice 20164, Seal of Light 20165, Seal of Righteousness 21084, Seal of Command
+  // 20375 (PROC_TRIGGER_SPELL, DUMMY, ADD_PCT_MODIFIER at 1); Hand of Salvation 1038 (PERIODIC_TRIGGER_SPELL_WITH_VALUE, whose 53055 at 1 is
+  // not harmful, l.3141–3157; MOD_DAMAGE_PERCENT_TAKEN 0, l.3131–3133 negative only above 0) and its 53055 (MODIFY_THREAT_PERCENT at 22/16,
+  // no enemy target). The seals' procs: Seal of Justice's stun 20170 (MOD_STUN at 6) harmful, Seal of Light's heal 20167 (at 1) helpful;
+  // Seal of Righteousness's damage 25742 and its Judgement of Righteousness 20187 (SCHOOL_DAMAGE at 6) harmful.
+  // No spell_custom_attr row for any.
+  64382, 20252, 20253, 11578, 7922, 1161, 694, 20240, 47440, 55694, 2457, 20230, 34846, 50720, 50725, 59665, 68066, 20164,
+  20165, 21084, 20375, 1038, 53055, 20170, 20167, 25742, 20187,
+  // No Teleport 65219, the charges' ExcludeTargetAuraSpell (preCastSpell asks it): no effect, so every _IsPositiveEffect(i) of an empty
+  // effect is positive (target 0/0, l.3262) and the spell positive: no precast aura.
+  65219,
+  // Shattering Throw's linked 64380 (SCRIPT_EFFECT at the enemy 6): harmful.
+  64380,
   54053, 19647, 24259, 54425, // The Felhunter's Shadow Bite (SCHOOL_DAMAGE at the enemy 6), Spell Lock (INTERRUPT_CAST and its trigger at 6) and its
   // silence 24259 (at 6): harmful. Improved Felhunter's ENERGIZE_PCT on itself (1): positive.
   47836, 47834, 37826, // Seed, its damage to enemies at the destination, and the holder's visual.

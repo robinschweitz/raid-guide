@@ -39,6 +39,14 @@ export const SCRIPT_CASTS = {
   spell_warr_damage_shield: [59653],
   spell_warr_glyph_of_blocking: [58374],
   spell_warr_item_t10_prot_4p_bonus: [70845],
+  // The warriors' full kits (scripts/warrior.ts, 17 Dec 2026): Charge's rage, Retaliation's strike, Vigilance's parts.
+  spell_warr_charge: [34846],
+  spell_warr_retaliation: [20240],
+  spell_warr_mocking_blow: [],
+  spell_warr_vigilance: [68066, 59665, 50725],
+  spell_warr_vigilance_redirect_threat: [],
+  spell_warr_vigilance_trigger: [],
+  spell_warr_shattering_throw: [],
   spell_sha_t10_elemental_4p_bonus: [],
   spell_sha_item_t10_elemental_2p_bonus: [],
   spell_sha_clearcasting: [],
@@ -211,11 +219,11 @@ export const SCRIPT_CASTS = {
   // and Holy Vengeance 31803 (HandleApplyDoT l.1946–1960). The Horde's Seal of Corruption (53736, 53742, 53739) is not reached.
   spell_pal_seal_of_vengeance: [42463, 31803],
   // The judgement (spell_pal_judgement, PAL l.954–1022): its debuff (the registered _spellId, l.2304–2306), the seal's judgement (the
-  // seal's EFFECT_2 DUMMY amount: Seal of Vengeance's 31804; else 54158), JotJ's 68055 (l.991–994). The T5 holy 2P branch (l.984–988)
+  // seal's EFFECT_2 DUMMY amount: Seal of Vengeance's 31804, Seal of Righteousness's 20187 (17 Dec 2026); else 54158), JotJ's 68055 (l.991–994). The T5 holy 2P branch (l.984–988)
   // and the Seal of Command cleave (l.996–1010) are not reached: errors in the script.
-  spell_pal_judgement_of_wisdom: [20186, 31804, 54158, 68055],
-  spell_pal_judgement_of_light: [20185, 31804, 54158, 68055],
-  spell_pal_judgement_of_justice: [20184, 31804, 54158, 68055],
+  spell_pal_judgement_of_wisdom: [20186, 31804, 20187, 54158, 68055],
+  spell_pal_judgement_of_light: [20185, 31804, 20187, 54158, 68055],
+  spell_pal_judgement_of_justice: [20184, 31804, 20187, 54158, 68055],
   // Judgements of the Just (PAL l.1844–1865): 68055 at the action target.
   spell_pal_judgements_of_the_just: [68055],
   // Heart of the Crusader (PAL l.1797–1820): the effect of the talent's rank in 21183's chain (54499 at rank 3).
@@ -226,7 +234,7 @@ export const SCRIPT_CASTS = {
   spell_rog_savage_combat: [],
   // The Combat Rogue (11 Dec 2026): Blade Flurry's proc casts 22482 at a second target (ROG l.141–155); Prey on the Weak's tick 58670 at the
   // rogue (ROG l.528–543).
-  spell_pal_sanctified_retribution: [], spell_pal_judgements_of_the_wise: [31930, 57669], spell_gen_replenishment: [], spell_pal_swift_retribution: [], spell_pal_sheath_of_light: [54203], spell_pal_righteous_vengeance: [61840], spell_item_tiny_abomination_in_a_jar: [71432, 71433], spell_gen_divine_storm_cd_reset: [], spell_pal_beacon_of_light: [53651], spell_pal_light_s_beacon: [53652, 53653, 53654], spell_pal_seal_of_light: [], spell_pal_hand_of_sacrifice: [], spell_pal_illumination: [20272], spell_pal_improved_lay_of_hands: [20236], spell_pal_improved_concentraction_aura: [], spell_pal_infusion_of_light: [66922], spell_pal_glyph_of_holy_light_dummy: [54968], spell_pal_glyph_of_holy_light: [], spell_item_soul_preserver: [60512, 60513, 60514, 60515], spell_pal_sanctified_retribution_effect: [], spell_pri_vampiric_touch: [64085, 57669], spell_pri_mind_sear: [], spell_pri_vampiric_embrace: [15290], spell_pri_improved_spirit_tap: [], spell_pri_improved_shadowform: [], spell_pri_imp_shadowform: [], spell_gen_proc_on_victim: [33196, 33197, 33198], spell_pri_pain_and_suffering_proc: [], spell_dru_eclipse: [48517, 48518], spell_dru_glyph_of_starfire_dummy: [54846], spell_dru_glyph_of_starfire: [], spell_dru_insect_swarm: [], spell_dru_owlkin_frenzy: [], spell_dru_starfall_dummy: [53195], spell_dru_starfall_aoe: [], spell_dru_moonkin_form_passive_proc: [], spell_dru_t10_balance_4p_bonus: [71023], spell_sha_windfury_weapon: [25504, 33750], spell_sha_flametongue_weapon: [10444], spell_sha_lava_lash: [], spell_sha_maelstrom_weapon: [70831], spell_sha_shamanistic_rage: [30824], spell_sha_static_shock: [49279], spell_sha_flurry_proc: [], spell_pal_holy_shock: [48823, 48821], spell_pal_avenging_wrath: [57318], spell_pal_divine_storm: [54171], spell_pal_divine_storm_dummy: [54172], spell_rog_rupture: [],
+  spell_pal_sanctified_retribution: [], spell_pal_judgements_of_the_wise: [31930, 57669], spell_gen_replenishment: [], spell_pal_swift_retribution: [], spell_pal_sheath_of_light: [54203], spell_pal_righteous_vengeance: [61840], spell_item_tiny_abomination_in_a_jar: [71432, 71433], spell_gen_divine_storm_cd_reset: [], spell_pal_beacon_of_light: [53651], spell_pal_light_s_beacon: [53652, 53653, 53654], spell_pal_seal_of_light: [], spell_pal_hand_of_salvation: [], spell_pal_seal_of_righteousness: [25742, 20187], spell_pal_hand_of_sacrifice: [], spell_pal_illumination: [20272], spell_pal_improved_lay_of_hands: [20236], spell_pal_improved_concentraction_aura: [], spell_pal_infusion_of_light: [66922], spell_pal_glyph_of_holy_light_dummy: [54968], spell_pal_glyph_of_holy_light: [], spell_item_soul_preserver: [60512, 60513, 60514, 60515], spell_pal_sanctified_retribution_effect: [], spell_pri_vampiric_touch: [64085, 57669], spell_pri_mind_sear: [], spell_pri_vampiric_embrace: [15290], spell_pri_improved_spirit_tap: [], spell_pri_improved_shadowform: [], spell_pri_imp_shadowform: [], spell_gen_proc_on_victim: [33196, 33197, 33198], spell_pri_pain_and_suffering_proc: [], spell_dru_eclipse: [48517, 48518], spell_dru_glyph_of_starfire_dummy: [54846], spell_dru_glyph_of_starfire: [], spell_dru_insect_swarm: [], spell_dru_owlkin_frenzy: [], spell_dru_starfall_dummy: [53195], spell_dru_starfall_aoe: [], spell_dru_moonkin_form_passive_proc: [], spell_dru_t10_balance_4p_bonus: [71023], spell_sha_windfury_weapon: [25504, 33750], spell_sha_flametongue_weapon: [10444], spell_sha_lava_lash: [], spell_sha_maelstrom_weapon: [70831], spell_sha_shamanistic_rage: [30824], spell_sha_static_shock: [49279], spell_sha_flurry_proc: [], spell_pal_holy_shock: [48823, 48821], spell_pal_avenging_wrath: [57318], spell_pal_divine_storm: [54171], spell_pal_divine_storm_dummy: [54172], spell_rog_rupture: [],
   // 70803's trigger 70802 Mayhem (the rogue's T10 4P, its only user; spell_generic.cpp HandleProc).
   spell_gen_proc_not_self: [70802],
   spell_gen_proc_on_self: [],

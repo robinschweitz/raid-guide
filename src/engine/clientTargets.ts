@@ -8,8 +8,9 @@
 // range mod (SPELLMOD_RANGE: the client's 0x7fd970(record, 5); the server's is built, cast.ts inRange) [Fable, 30 Nov 2026].
 
 import type { Unit, World } from "./types.ts";
-import type { SpellInfo } from "./spells/data.ts";
-import { spellRange, targetMask, type RangeSpell, type RangeTarget, type RangeUnit } from "./spellRange.ts";
+import { formCreatureTypeOf, type SpellInfo } from "./spells/data.ts";
+import { creatureOf } from "./spells/melee.ts";
+import { spellRange, type RangeSpell, type RangeTarget, type RangeUnit } from "./spellRange.ts";
 import { isAttackable } from "./units.ts";
 import { charmerOf, isInPartyWith, isInRaidWith, isValidAssistTarget } from "./spells/friendly.ts";
 import { inWorld } from "./world.ts";
@@ -72,24 +73,20 @@ export function clientMask(spell: SpellInfo): number {
 /**
  * The record as RangeSpell for `caster`: Attributes, AttributesEx2 and Ex6, Targets, the three implicit targets (0x809610's loop), the
  * SpellRange row. The implicit targets are the DBC's (Heart Strike's third, 25, on an effect without an Effect, makes 0x809610 take any
- * unit). Throws, naming the spell and the gap, for a TargetCreatureType on a spell whose mask takes a unit, a minimum range or a range
- * mod on the caster that touches the spell.
+ * unit).
  */
 export function rangeSpellOf(spell: SpellInfo, caster: Unit): RangeSpell {
   const c = spell.cast;
   const range: RangeSpell = {
-    attributes: spell.attributes, attributesEx2: ex(spell, 2), attributesEx6: ex(spell, 6), targets: c.targets, targetCreatureType: 0,
+    attributes: spell.attributes, attributesEx2: ex(spell, 2), attributesEx6: ex(spell, 6), targets: c.targets, targetCreatureType: c.targetCreatureType ?? 0,
     implicitTargets: [...implicitTargetsA(spell)],
     // 0x7fd970(record, 5): feed the character's modified maximum to both client range checks.
-    range: c.rangeIndex > 0 ? { minHostile: 0, minFriendly: 0, maxHostile: applyModF(caster, spell, OP.RANGE, c.range), maxFriendly: applyModF(caster, spell, OP.RANGE, c.rangeFriendly), flags: c.rangeFlags } : undefined,
+    range: c.rangeIndex > 0 ? { minHostile: c.minRange ?? 0, minFriendly: c.minRangeFriendly ?? 0, maxHostile: applyModF(caster, spell, OP.RANGE, c.range), maxFriendly: applyModF(caster, spell, OP.RANGE, c.rangeFriendly), flags: c.rangeFlags } : undefined,
   };
-  // 0x809610 tests TargetCreatureType (record +0x44, 0x71f300) before the mask; a unit of the type then needs a mask bit that takes it
-  // (8, 4, 0x100, 0x80, 2, or the dead player's 0x8000 and 0x200: the tests after it), and without one the answer is 0 either way. So a
-  // spell whose mask has none (Holy Wrath 48817, TargetCreatureType 36, its targets the caster's area: S6c2 Task 4) is never measured,
-  // whatever the unit's type, and its type is left out. Any other is not fed: the engine's units have no creature type.
-  const takesUnit = (targetMask(range).mask & (8 | 4 | 0x100 | 0x80 | 2 | 0x8000 | 0x200)) !== 0;
-  if (c.targetCreatureType && takesUnit) throw new Error(`spell ${spell.id}: TargetCreatureType ${c.targetCreatureType} in the client's target test (0x809610, 0x80bc80) is not fed (the engine's units have no creature type)`);
-  if (c.minRange || c.minRangeFriendly) throw new Error(`spell ${spell.id}: a minimum range (${c.minRange ?? 0}/${c.minRangeFriendly ?? 0}, SpellRange.dbc fields 1–2) in the client's range (0x7ff480) is not built`);
+  // 0x809610 tests TargetCreatureType (record +0x44) against the unit's type (0x71f300, rangeTargetOf; 17 Dec 2026: Repentance 20066's 118,
+  // Turn Evil 10326's 36). Holy Wrath 48817's 36, its targets the caster's area, is never measured (its mask takes no unit).
+  // SpellRange.dbc's minimum (fields 1–2) as the record holds it: 0x7ff480 reads the row's own minimum (spellRange.ts; no range mod touches it,
+  // 0x7fd970(record, 5) feeds the maximum only). Intercept 20252's 8 yd (the warriors, 17 Dec 2026).
   return range;
 }
 
@@ -101,18 +98,34 @@ export function rangeUnitOf(unit: Unit): RangeUnit {
 /**
  * A unit as RangeTarget, seen by `caster`: health (0 when dead); no dynamic flags (AzerothCore sets UNIT_DYNFLAG_DEAD 0x20 only for
  * Feign Death, SpellAuraEffects.cpp l.3053 and l.3070, which is not built: S3c2 Task 1 Step 6); no unit flags (the engine's units have
- * none the tests read: 0x10000, 0x100, 0x200); creature type 0; friendly = UnitCanAssist (0x7293d0; the engine's isValidAssistTarget,
+ * none the tests read: 0x10000, 0x100, 0x200); the creature type of 0x71f300 (clientCreatureType); friendly = UnitCanAssist (0x7293d0; the engine's isValidAssistTarget,
  * AzerothCore's rule for the same raid), with and without the immunity flags alike; attackable = isAttackable (UnitCanAttack 0x729740);
  * in party (0x718ca0, read only for the mask 8: a run without subgroups throws there) and in raid (0x718d70).
  */
 export function rangeTargetOf(world: World, caster: Unit, target: Unit): RangeTarget {
   const friendly = isValidAssistTarget(world, caster, target);
   return {
-    ...rangeUnitOf(target), health: target.alive ? target.hp : 0, dynamicFlags: 0, unitFlags: 0, creatureType: 0, isPlayer: target.kind === "player",
+    ...rangeUnitOf(target), health: target.alive ? target.hp : 0, dynamicFlags: 0, unitFlags: 0, isPlayer: target.kind === "player",
     friendly, assistIgnoringImmune: friendly, attackable: isAttackable(world, target),
+    // Read only for a spell with a TargetCreatureType (spellRange.ts targetFits).
+    get creatureType() { return clientCreatureType(world, target); },
     get inParty() { return isInPartyWith(caster, target, world); },
     inRaid: isInRaidWith(caster, target),
   };
+}
+
+/** CREATURE_TYPE_HUMANOID: ChrRaces.dbc's CreatureType (field 8) of every playable race (1–8, 10, 11; read 17 Dec 2026). */
+const RACE_CREATURE_TYPE = 7;
+/**
+ * The unit's creature type as the client reads it (0x71f300, decompiled 17 Dec 2026): its form's SpellShapeshiftForm creatureType (UNIT_FIELD_BYTES_2
+ * byte 3, the entry's +0x10: DBC field 20) when at least 1; else a creature's cached template type (+0x964's +0x10: creature_template.type, the
+ * engine's melee.ts creatureOf); else its race's ChrRaces type (+0x20: field 8). A player's form is its sheet's; a creature has none. As the
+ * server's Unit::GetCreatureType (U l.11598–11611).
+ */
+export function clientCreatureType(world: World, unit: Unit): number {
+  const form = unit.sheet?.form ?? 0;
+  if (form) { const type = formCreatureTypeOf(form); if (type >= 1) return type; }
+  return unit.kind === "player" ? RACE_CREATURE_TYPE : creatureOf(world, unit).type;
 }
 
 /** 0x803850 at the range 0x7ff480 gives: in, too far (its flag set: 0x61) or too close (0x80). Inclusive at both ends. */

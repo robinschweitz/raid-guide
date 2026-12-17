@@ -5,7 +5,7 @@ import type { Unit, World } from "../../types.ts";
 import { emit } from "../../world.ts";
 import { auraScripts, spellScripts } from "../hooks.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
-import { holds } from "./common.ts";
+import { hasMechanic as hasMechanicOf, holds } from "./common.ts";
 import { POWER, rankOf, recordOf } from "../data.ts";
 import { castTriggered } from "../cast.ts";
 import { calcValue, damageDone, damageTaken, powerCostOf } from "../damage.ts";
@@ -13,13 +13,15 @@ import { setRunicPower } from "../runes.ts";
 import { casterState } from "../state.ts";
 import { avoidanceSheet } from "../avoidance.ts";
 import { pctOfMaxHealth } from "../heal.ts";
-import { addPct, auraEffectsOf } from "../mods.ts";
+import { addPct, auraEffectsOf, controlStateOf } from "../mods.ts";
 import { meleeDamageTaken } from "../melee.ts";
 import { totalAttackPower } from "../../character/sheet.ts";
 import { castDelayedWithPeriodicAmount } from "./delayedPeriodic.ts";
 import { range, unitRng, type Rng } from "../../rng.ts";
 import { removeAuraEntry } from "../../combat.ts";
 import { PROC } from "../procs.ts";
+import { isImmuneToEffect } from "../immunity.ts";
+import { hasInArc } from "../meleeTable.ts";
 
 const f = Math.fround;
 /** SPELL_WARRIOR_BLOODTHIRST, SPELL_WARRIOR_BLOODTHIRST_DAMAGE, SPELL_WARRIOR_DEEP_WOUNDS_RANK_PERIODIC, SPELL_WARRIOR_T10_MELEE_4P_BONUS (WAR enum l.35–75). */
@@ -288,5 +290,129 @@ auraScripts["spell_warr_item_t10_prot_4p_bonus"] = {
     const pct = calcValue(c.holder, { ...c.record, id: c.spell }, 1, NO_DRAW);
     castTriggered(c.world, c.holder, c.holder, T10_PROT_4P_ABSORB, c.ev.at, { amounts: { 0: pctOfMaxHealth(c.holder, pct) }, triggeredBy: c.spell, byAura: { holder: c.holder, held: c.held, effect: 0 } });
     return "prevent";
+  },
+};
+
+// ---- The warriors' full kits (17 Dec 2026): Charge, Mocking Blow, Retaliation, Vigilance. ----
+
+/** SPELL_WARRIOR_CHARGE, SPELL_WARRIOR_JUGGERNAUT_CRIT_BONUS_TALENT (WAR enum). */
+const CHARGE_RAGE = 34846, JUGGERNAUT_TALENT = 64976;
+// -100 Charge (spell_warr_charge, WAR l.288–312): OnEffectHitTarget on effect 1, DUMMY (TARGET_UNIT_CASTER): the caster casts 34846 at
+// itself, triggered, with base point 0 the effect's value; with Juggernaut 64976 held also 65156 (l.303–305): no premade has the talent
+// (Arms), an error if held.
+spellScripts["spell_warr_charge"] = {
+  casts: SCRIPT_CASTS.spell_warr_charge,
+  effectHitTarget: {
+    1: (world, caster, _target, _spell, value, at) => {
+      if (holds(caster, JUGGERNAUT_TALENT)) throw new Error(`${caster.name}: Charge's Juggernaut buff (WAR l.303–305) is not built`);
+      castTriggered(world, caster, caster, CHARGE_RAGE, at, { amounts: { 0: value } });
+    },
+  },
+};
+
+// 694 Mocking Blow (spell_warr_mocking_blow, WAR l.91–105): OnHit, SetHitDamage(0) where the hit unit is immune to effect 1 (the taunt aura,
+// IsImmunedToSpellEffect; immunity.ts isImmuneToEffect).
+spellScripts["spell_warr_mocking_blow"] = {
+  casts: SCRIPT_CASTS.spell_warr_mocking_blow,
+  onHit: (world, _caster, target, spell, damage) => (isImmuneToEffect(world, target, spell, spell.effects.find((e) => e.i === 1)!) ? 0 : damage),
+};
+
+/** SPELL_WARRIOR_RETALIATION_DAMAGE (WAR enum). */
+const RETALIATION_DAMAGE = 20240;
+// 20230 Retaliation (spell_warr_retaliation, WAR l.898–925):
+// - CheckProc (l.906–914): not the warrior's own action (actor = action target); the actor in front of the action target (isInFront(actor,
+//   π): meleeTable.ts hasInArc) and the holder not stunned (UNIT_STATE_STUNNED: mods.ts controlStateOf "stun").
+// - OnEffectProc on effect 0, DUMMY: PreventDefaultAction; the action target casts 20240 at the actor, triggered, with the aura effect.
+auraScripts["spell_warr_retaliation"] = {
+  casts: SCRIPT_CASTS.spell_warr_retaliation,
+  checkProc: (c) => {
+    const target = c.ev.target;
+    if (!target || c.ev.actor === target) return false;
+    return hasInArc(target, c.ev.actor, Math.PI) && controlStateOf(c.holder) !== "stun";
+  },
+  prevents: [0],
+  effectProc: {
+    0: (c) => {
+      castTriggered(c.world, c.ev.target!, c.ev.actor, RETALIATION_DAMAGE, c.ev.at, { triggeredBy: c.spell, byAura: { holder: c.holder, held: c.held, effect: 0 } });
+      return "prevent";
+    },
+  },
+};
+
+/** SPELL_WARRIOR_VIGILANCE_PROC, _VIGILANCE_REDIRECT_THREAT, _GLYPH_OF_VIGILANCE, _TAUNT, SPELL_GEN_DAMAGE_REDUCTION_AURA (WAR enum). */
+const VIGILANCE_PROC = 50725, VIGILANCE_REDIRECT = 59665, GLYPH_OF_VIGILANCE = 63326, TAUNT = 355, DAMAGE_REDUCTION = 68066;
+/** Blessing of Sanctuary, Greater Blessing of Sanctuary, Renewed Hope (WAR enum l.85–87). */
+const SANCTUARY = 20911, GREATER_SANCTUARY = 25899, RENEWED_HOPE = 63944;
+// 50720 Vigilance (spell_warr_vigilance, WAR l.719–800), on effect 0 (PROC_TRIGGER_SPELL):
+// - OnEffectApply (REAL_OR_REAPPLY, l.744–751): the holder casts 68066 (3 % less damage taken) at itself and, with a caster, 59665 at the
+//   caster (the holder's threat redirect to the warrior), both triggered. The runner's AfterEffectApply is the place (no hook of the aura's
+//   own apply is between).
+// - OnEffectRemove (l.753–765): 68066 removed unless the holder has Blessing of Sanctuary, its greater form or Renewed Hope (which give the
+//   same aura); the holder's redirect of 59665 to the caster unregistered (ThreatManager::UnregisterRedirectThreat: Unit.redirects).
+// - CheckProc (l.767–775): a caster (Aura::GetCaster) is there. OnEffectProc (l.777–785): PreventDefaultAction; the holder casts 50725 at the
+//   caster, triggered, with the aura effect.
+auraScripts["spell_warr_vigilance"] = {
+  casts: SCRIPT_CASTS.spell_warr_vigilance,
+  afterApply: {
+    0: (world, holder, aura, at) => {
+      castTriggered(world, holder, holder, DAMAGE_REDUCTION, at);
+      const caster = world.units[aura.source];
+      if (caster?.alive) castTriggered(world, holder, caster, VIGILANCE_REDIRECT, at);
+    },
+  },
+  afterRemove: {
+    0: (world, holder, aura, _mode, at) => {
+      if (holds(holder, DAMAGE_REDUCTION) && ![SANCTUARY, GREATER_SANCTUARY, RENEWED_HOPE].some((id) => holds(holder, id))) removeAurasOf(world, holder, DAMAGE_REDUCTION, at);
+      if (holder.redirects) {
+        const left = holder.redirects.filter((r) => !(r.spell === VIGILANCE_REDIRECT && r.target === aura.source));
+        if (left.length) holder.redirects = left; else delete holder.redirects;
+      }
+    },
+  },
+  checkProc: (c) => !!c.world.units[c.held?.source ?? c.holder.id],
+  prevents: [0],
+  effectProc: {
+    0: (c) => {
+      const caster = c.world.units[c.held?.source ?? c.holder.id]!;
+      castTriggered(c.world, c.holder, caster, VIGILANCE_PROC, c.ev.at, { triggeredBy: c.spell, byAura: { holder: c.holder, held: c.held, effect: 0 } });
+      return "prevent";
+    },
+  },
+};
+// 59665 Vigilance (Redirect Threat) (spell_warr_vigilance_redirect_threat, WAR l.802–820): OnEffectHitTarget on effect 0, REDIRECT_THREAT:
+// with the Glyph of Vigilance 63326 effect 0 on the hit warrior, SetEffectValue(+ its amount). No premade has the glyph: an error if held.
+spellScripts["spell_warr_vigilance_redirect_threat"] = {
+  casts: SCRIPT_CASTS.spell_warr_vigilance_redirect_threat,
+  launchTarget: {
+    0: (_world, _caster, _original, target, _spell, value) => {
+      if (holds(target, GLYPH_OF_VIGILANCE)) throw new Error(`${target.name}: the Glyph of Vigilance's redirect (WAR l.811–815) is not built`);
+      return value;
+    },
+  },
+};
+// 50725 Vigilance (spell_warr_vigilance_trigger, WAR l.822–843): OnEffectHitTarget on effect 0, SCRIPT_EFFECT: PreventHitDefaultEffect; a
+// hit player's Taunt 355 cooldown removed (Player::RemoveSpellCooldown(355, true): the runner's cooldown entry).
+spellScripts["spell_warr_vigilance_trigger"] = {
+  casts: SCRIPT_CASTS.spell_warr_vigilance_trigger,
+  effectHitTarget: {
+    0: (_world, _caster, target) => {
+      if (target.kind === "player") { const state = casterState(target); if (state) delete state.cooldowns[TAUNT]; }
+      return "prevent";
+    },
+  },
+};
+
+/** MECHANIC_IMMUNE_SHIELD (SharedDefines.h Mechanics). */
+const MECHANIC_IMMUNE_SHIELD = 29;
+// 64380 Shattering Throw, cast with 64382 (spell_linked_spell 64382 → 64380) (spell_warr_shattering_throw, WAR l.613–630): OnEffectHitTarget on
+// effect 0, SCRIPT_EFFECT: PreventHitDefaultEffect; the hit unit's auras of MECHANIC_IMMUNE_SHIELD removed (RemoveAurasWithMechanic, the
+// spell's own mechanic or an effect's: common.ts hasMechanic) with AURA_REMOVE_BY_ENEMY_SPELL.
+spellScripts["spell_warr_shattering_throw"] = {
+  casts: SCRIPT_CASTS.spell_warr_shattering_throw,
+  effectHitTarget: {
+    0: (world, _caster, target, _spell, _value, at) => {
+      for (const a of target.auras.filter((x) => hasMechanicOf(x.spell, MECHANIC_IMMUNE_SHIELD))) removeAuraEntry(world, target, a, "enemySpell", at);
+      return "prevent";
+    },
   },
 };

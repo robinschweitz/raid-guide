@@ -44,7 +44,7 @@
 // | (j) autoSelfCast 0 (not offered) | (h) and (i) enter targeting mode | 0x80cbd7 → 0x80cc3b → 0, then 0x80d7ad. |
 // | (k) Party and raid | 8 is party, 4 is raid, as SpellInfo.h's TARGET_FLAG_UNIT_PARTY 0x8 and _RAID 0x4 and spellRange.ts; the planner's note (8 raid) was wrong | 0x718ca0 (mask 8, at 0x80be8e and 0x8097f2) asks 0x5129f0 → 0x52c680: the player or the four party GUIDs at 0xbd1948; 0x718d70 (mask 4, at 0x80beed and 0x809815) asks 0x512a00: 0x52c680 or the raid roster 0x5726f0. |
 // | (l) 0x80bc80 beside 0x809610 (spellRange.ts canTarget) | Different: the press has its own test (clientTargets.ts pressTargetFits); canTarget stays 0x809610's, for the press's range test and the buttons | Only 0x80bc80: the self test with AttributesEx1 0x80000 EXCLUDE_CASTER (0x80bda9–0x80bdc8); the mask 2 also with AttributesEx3 0x10000000 or Ex5 0x200000 (0x80bfae); 0x10000 a creature of type 12; 0x100 with AttributesEx6 0x200 (0x4f5f00 at 0x80c122); the mask from A[0] alone. Only 0x809610: the pet (implicit 5) as the unit. The same: UNIT_FLAG 0x10000 against Ex6 0x1000000 (0x80bddd), TargetCreatureType, the dead test, 8, 4, 0x100 with Ex6 >> 3 & 1 (0x80bf38, 0x80984b: spellRange.ts corrected), 0x80, 0x8000, 0x200. The plan's "shapeshift fields" are the creature-type test. |
-// | (m) UseAction | The bar's key: UseAction 0x5ac000 → 0x5abbc0 (0x5ac05f) → 0x80da80 (0x5abe54) → 0x80da40 (0x80dba8) → 0x80cce0 with the selection as the unit. 0x80da80 adds before the cast: the spell waiting for a unit, pressed again, only ends targeting mode; a spell with ActiveIconID or a MOUNTED aura whose own aura the player holds is cancelled instead (none in the kits, read from Spell.dbc; tests/engine-client-targets.test.ts); the auto-ranged and auto-repeat spells toggle (none built) | 0x60abf0 with no unit token writes the selection (0x60b029); 0x80da80: 0x802cb0 at 0x80dae0 (0x8009b0: field 134, effect 28 or aura 78; then 0x802f80), 0x6d71e0, 0xd397d0, 0x7fd630 at 0x80db7a → 0x809a60 at 0x80db83. |
+// | (m) UseAction | The bar's key: UseAction 0x5ac000 → 0x5abbc0 (0x5ac05f) → 0x80da80 (0x5abe54) → 0x80da40 (0x80dba8) → 0x80cce0 with the selection as the unit. 0x80da80 adds before the cast: the spell waiting for a unit, pressed again, only ends targeting mode; a spell with ActiveIconID or a MOUNTED aura whose own aura the player holds is cancelled instead (heldAuraPress: the warrior stances' press is dropped; the rest not built; tests/engine-client-targets.test.ts); the auto-ranged and auto-repeat spells toggle (none built) | 0x60abf0 with no unit token writes the selection (0x60b029); 0x80da80: 0x802cb0 at 0x80dae0 (0x8009b0: field 134, effect 28 or aura 78; then 0x802f80), 0x6d71e0, 0xd397d0, 0x7fd630 at 0x80db7a → 0x809a60 at 0x80db83. |
 // | Targeting mode | 0x80c790's 0 in 0x80cce0: a unit -2/-1 is SPELL_FAILED_BAD_IMPLICIT_TARGETS 0xB; Attributes 0x200 without a main hand 0x32; a mask without 0x80 (or a unit -1/-1, or Ex5 0x800 with 0x10c) keeps the cast waiting for a unit; else 0xC SPELL_FAILED_BAD_TARGETS with a selection, 0xB without | 0x80d72f–0x80d7ea; 0xd3f4e4 = the cast at 0x80d7f1, the cursor 0x616270(2), 0x616800(0x1c). It ends at the send (0x80b4f6), at any local refusal of the waiting cast (0x808200 → 0x7fecc0 at 0x808b75; 0x7fee74–0x7fee85 clears 0xd3f4e4, 0xd3f4e0 and the cursor), at SpellStopTargeting, and at every later press that passes the dead test and the pending next-swing test (0x809a60 at 0x80d3ce). SpellIsTargeting 0x7fdcd0: 0xd3f4e4 set. |
 // | SpellTargetUnit (0x80dc00) | The waiting spell tried at the unit with 0x80bc80: it fits and is sent (the mode ends), or is refused for its range (the error ends the mode), or does not fit (nothing; the mode stays). No 0x809610 and no cooldown test; a token naming no unit: 0x61 | 0x5191c0(2) and 0xd3f4e4; 0x80dbd0 → 0x80bc80(unit, 0 → 0xd3f4e4); 0x808200 with 0x61 for no unit. SpellCanTargetUnit 0x804190 → 0x803a50: not traced (not used). |
 // | SpellStopTargeting (0x809e30) | Ends the mode; nothing is sent for the waiting cast | 0x806200(0xd3f4e4, 1, 1, 0x1b): CMSG_CANCEL_CAST only for a cast other than 0xd3f4e4; 0x7fecc0 at 0x806358 clears it. ToggleGameMenu calls it after SpellStopCasting (UIParent.lua l.2894); SECURE_ACTIONS.stop (SecureTemplates.lua l.395–400). |
@@ -108,7 +108,9 @@
 // end (0x8054f0), not traced from the SPELL_GO handler (0x80fee0). Where WoWee or benilla-wotlk state these rules was not compared.
 
 import type { Unit, World } from "./types.ts";
-import { hasAttr, spellInfo, type SpellInfo } from "./spells/data.ts";
+import { formFlagsOf, hasAttr, spellInfo, type SpellInfo } from "./spells/data.ts";
+import { isPositiveSpell } from "./spells/procs.ts";
+import { auraEffectsOf } from "./spells/mods.ts";
 import type { Intent } from "./spells/castable.ts";
 import { casterState } from "./spells/state.ts";
 import { serverAttack, serverAttackStop, serverCancelCast, serverCastRequest } from "./spells/spellQueue.ts";
@@ -130,7 +132,7 @@ export type ClientRefusal = "SPELL_FAILED_CASTER_DEAD" | "SPELL_FAILED_NOT_READY
  * pending next-swing spell; the spell waiting for a unit pressed again, which only ends targeting mode), or waiting for a unit
  * (targeting mode).
  */
-export type PressResult = { sent: true; attack: boolean } | { sent: false; refused: ClientRefusal } | { sent: false; dropped: "pending" | "stopTargeting" }
+export type PressResult = { sent: true; attack: boolean } | { sent: false; refused: ClientRefusal } | { sent: false; dropped: "pending" | "stopTargeting" | "heldForm" }
   | { sent: false; targeting: true };
 /** A press: its spell and, when it names one, its unit (UseAction's or CastSpellByID's unit argument); none takes the selection. */
 export type PressIntent = Omit<Intent, "target"> & { target?: number };
@@ -234,6 +236,45 @@ function onCooldown(unit: Unit, spell: SpellInfo, at: number): boolean {
   return spell.cast.gcdCategory !== 0 && (state.gcd[spell.cast.gcdCategory] ?? 0) > at;
 }
 
+/** SPELL_EFFECT_SUMMON 28, SPELL_AURA_MOUNTED 78, SPELL_AURA_MOD_SHAPESHIFT 36, SPELL_EFFECT_APPLY_AURA 6. */
+const SUMMON = 28, MOUNTED = 78, MOD_SHAPESHIFT = 36, APPLY_AURA = 6;
+/** SpellShapeshiftForm.dbc flags (field 19) bit 2: the form's spell pressed while held is not cancelled (0x802f80; the warrior stances' 7). */
+const FORM_NOT_CANCELLED = 0x2;
+
+/**
+ * UseAction's first test (0x80da80 → 0x802cb0 at 0x80dae0, before the targeting tests): a spell with ActiveIconID (record +0x218, field
+ * 134) or 0x8009b0's (a SUMMON 28 effect of SummonProperties control 5, or a MOUNTED 78 aura) whose aura the player holds with
+ * AFLAG_POSITIVE 0x10 goes to 0x802f80, the aura's cancel, instead of a cast (read 17 Dec 2026). The full kits' warrior stances (ActiveIconID
+ * 279, 2457/71/2458) are the case built: 0x802f80 finds their MOD_SHAPESHIFT 36 effect (aura field 95, misc field 110) and returns
+ * without sending anything when the form's flags (SpellShapeshiftForm +0xc, field 19) hold bit 2, which the stances' 7 does; true then,
+ * the press dropped. An error where met: a first effect SUMMON 28 or MOUNTED 78 (0x8009b0 reads effect 0 only; 0x802cb0's first loop and
+ * its 0x4e part, 0x802f80's critter and mount branches), a held aura of another caster (AFLAG_POSITIVE of a friend's aura,
+ * AuraApplication::_InitFlags SA l.124–160), a form without bit 2 (0x802f80 cancels it: 0x721cf0, then CMSG_CANCEL_AURA 0x136). Not
+ * built and left as it was (docs/GAPS.md): a held aura that is no form, the hunter's aspects (ActiveIconID 122), whose press 0x802f80 turns
+ * into CMSG_CANCEL_AURA 0x136 (WorldSession::HandleCancelAuraOpcode, SpellHandler.cpp l.576–610); the press still casts. The player's +0x9f4 (a form the client cancelled locally, waiting for the
+ * server: set by 0x721cf0 at 0x721d82; 0x802cb0's break at 0x802e22) never holds here: no local cancel is built. 0x80da80's second test
+ * (+0x30 of 0xbd097c and 0x807d40) leads to nothing sent either way for such a spell. Not held, the press goes on (false).
+ */
+function heldAuraPress(unit: Unit, spell: SpellInfo): boolean {
+  const icon = spell.cast.activeIcon ?? 0;
+  if (spell.effects.some((e) => e.i === 0 && (e.effect === SUMMON || (e.effect === APPLY_AURA && e.aura === MOUNTED)))) {
+    throw new Error(`spell ${spell.id}: UseAction's summon or mount test (Wow.exe 0x8009b0, 0x802cb0) is not built`);
+  }
+  if (icon === 0) return false;
+  // Held: an aura entry, or the sheet's self buff (specs.ts SPECS.self, CharacterInput.stance: the stance the fight changed), its own.
+  const held = unit.auras.filter((a) => a.spell === spell.id);
+  if (held.length === 0 && !auraEffectsOf(unit).some((e) => e.spell === spell.id)) return false;
+  if (held.some((a) => a.source !== unit.id)) throw new Error(`spell ${spell.id}: a held aura of another caster (AFLAG_POSITIVE, SA l.144–160; Wow.exe 0x802cb0) is not built`);
+  // A self-cast aura is AFLAG_POSITIVE when no effect is negative (SA l.131–143).
+  if (!isPositiveSpell(spell)) return false;
+  const forms = spell.effects.filter((e) => e.effect === APPLY_AURA && e.aura === MOD_SHAPESHIFT);
+  if (forms.length === 0) return false;
+  if (forms.some((e) => (formFlagsOf(e.misc) & FORM_NOT_CANCELLED) === 0)) {
+    throw new Error(`spell ${spell.id}: UseAction's cancel of a held aura (Wow.exe 0x802f80: 0x721cf0, CMSG_CANCEL_AURA) is not built`);
+  }
+  return true;
+}
+
 /**
  * A press of `intent.spell` at `at`, the bar's key (UseAction 0x5ac000 → 0x80da80 → 0x80cce0; S3c2 Task 1 (m)): the client's gate in
  * that order, then what it sends. `intent.target` is the press's unit; absent (or -1, the S2c2 page's "no selection"), the selection.
@@ -252,6 +293,7 @@ export function clientPress(world: World, unit: Unit, intent: PressIntent, at: n
   const state = casterState(unit);
   if (!state) throw new Error(`${unit.name} presses spell ${intent.spell} but is not a caster (enableCaster)`);
   const spell = spellInfo(intent.spell);
+  if (heldAuraPress(unit, spell)) return { sent: false, dropped: "heldForm" };
   if (state.client.targeting === spell.id) {
     state.client.targeting = null;
     return { sent: false, dropped: "stopTargeting" };

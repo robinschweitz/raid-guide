@@ -87,6 +87,12 @@ export interface CharacterInput {
   held?: readonly { spell: number; mask: number; amounts: Readonly<Record<number, number>> }[];
   /** A runner's sheet (S7a2 Task 10): the spec's `held` self buffs are left out of `self`; enableCaster applies them as held auras. */
   runner?: true;
+  /**
+   * A warrior's stance cast in the fight (specs.ts WARRIOR_STANCES; charmAi.ts changeStance, 17 Dec 2026): it takes the place of the spec's
+   * own shapeshift self buff (Unit::RemoveAurasByType(SPELL_AURA_MOD_SHAPESHIFT) of the new stance's apply, SAE l.2104–2106), so the form,
+   * its passive (HandleShapeshiftBoosts) and the stance-bound talents follow it.
+   */
+  stance?: number;
 }
 
 export const STAT_NAMES = ["strength", "agility", "stamina", "intellect", "spirit"] as const;
@@ -429,7 +435,9 @@ export function sheetOf(input: CharacterInput): Sheet {
   const without = new Set(input.without ?? []);
   const add = (id: number) => { if (!without.has(id) && !auras.includes(id)) auras.push(id); };
   for (const id of RACIALS[race] ?? []) add(id);
-  for (const id of def.self) {
+  const isForm = (id: number) => spellOf(id).effects.some((e) => e.aura === AURA.MOD_SHAPESHIFT);
+  const selfBuffs = input.stance === undefined ? def.self : [...def.self.filter((id) => !isForm(id)), input.stance];
+  for (const id of selfBuffs) {
     if (without.has(id) || (input.runner && def.held?.includes(id))) continue;
     add(id);
     for (const t of SCRIPT_TRIGGERS[id] ?? []) add(t);

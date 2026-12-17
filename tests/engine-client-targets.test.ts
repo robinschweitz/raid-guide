@@ -72,12 +72,12 @@ test("a press sends no unit exactly when the runner drops the unit: clientMask 0
   }
 });
 
-test("the adapter applies the range talent but refuses unsupported creature types and minimum ranges", () => {
+test("the adapter applies the range talent and feeds the creature type and the minimum ranges (17 Dec 2026)", () => {
   const { druid } = druidLab();
   const rejuvenation = spellInfo(REJUVENATION);
-  assert.throws(() => rangeSpellOf({ ...rejuvenation, cast: { ...rejuvenation.cast, targetCreatureType: 1 } }, druid), /48441.*TargetCreatureType/);
-  assert.throws(() => rangeSpellOf({ ...rejuvenation, cast: { ...rejuvenation.cast, minRange: 5 } }, druid), /48441.*minimum range/);
-  assert.throws(() => rangeSpellOf({ ...rejuvenation, cast: { ...rejuvenation.cast, minRangeFriendly: 5 } }, druid), /48441.*minimum range/);
+  assert.equal(rangeSpellOf({ ...rejuvenation, cast: { ...rejuvenation.cast, targetCreatureType: 1 } }, druid).targetCreatureType, 1);
+  assert.equal(rangeSpellOf({ ...rejuvenation, cast: { ...rejuvenation.cast, minRange: 5 } }, druid).range!.minHostile, 5);
+  assert.equal(rangeSpellOf({ ...rejuvenation, cast: { ...rejuvenation.cast, minRangeFriendly: 5 } }, druid).range!.minFriendly, 5);
   const before = rangeSpellOf(spellInfo(INNERVATE), druid).range!.maxFriendly;
   const unaffected = rangeSpellOf(rejuvenation, druid);
   druid.auras.push({ spell: NATURES_REACH, source: druid.id, since: 0, until: Infinity });
@@ -106,22 +106,26 @@ test("0x80bc80's measure is 0x803850's, inclusive at the maximum: 40 yd + both c
 // Holy Wrath 48817 has TargetCreatureType 36 (demons and undead), but its targets are the caster's area (mask 0): 0x809610 never measures
 // a unit for it, whatever the type (clientTargets.ts rangeSpellOf, S6c2 Task 4).
 const TYPED_WITHOUT_UNIT: ReadonlyMap<number, number> = new Map([[48817, 36]]);
+// The full warrior and paladin kits (17 Dec 2026): Repentance 20066 (118) and Turn Evil 10326 (36) are measured by the unit's type
+// (clientTargets.ts clientCreatureType); Charge 11578 and Intercept 20252 have SpellRange 8–8 yd minimums (spellRange.ts).
+const TYPED: ReadonlyMap<number, number> = new Map([...TYPED_WITHOUT_UNIT, [20066, 118], [10326, 36]]);
+const MIN_RANGE: ReadonlyMap<number, number> = new Map([[11578, 8], [20252, 8]]);
 
-test("the cast records carry TargetCreatureType and the minimum ranges (characters.json), 0 for the human kits but Holy Wrath's type", () => {
+test("the cast records carry TargetCreatureType and the minimum ranges (characters.json): the human kits' are TYPED's and MIN_RANGE's", () => {
   for (const spec of BAR_SPECS) for (const id of KITS[spec]!) {
-    const c = spellInfo(id).cast;
-    assert.deepEqual([c.targetCreatureType ?? 0, c.minRange ?? 0, c.minRangeFriendly ?? 0], [TYPED_WITHOUT_UNIT.get(id) ?? 0, 0, 0], `${spec} ${id}`);
+    const c = spellInfo(id).cast, min = MIN_RANGE.get(id) ?? 0;
+    assert.deepEqual([c.targetCreatureType ?? 0, c.minRange ?? 0, c.minRangeFriendly ?? 0], [TYPED.get(id) ?? 0, min, min], `${spec} ${id}`);
   }
   const holyWrath = spellInfo(48817);
   assert.equal(clientMask(holyWrath), 0);
   assert.doesNotThrow(() => rangeSpellOf(holyWrath, druidLab().druid), "no mask bit takes a unit: the type is never read");
-  assert.throws(() => rangeSpellOf({ ...holyWrath, cast: { ...holyWrath.cast, implicitTargetsA: [6, 0, 0] } }, druidLab().druid), /48817.*TargetCreatureType/);
+  assert.equal(rangeSpellOf({ ...holyWrath, cast: { ...holyWrath.cast, implicitTargetsA: [6, 0, 0] } }, druidLab().druid).targetCreatureType, 36);
   // Exported where Spell.dbc has them: Lifebloom's bloom 33778 (TargetCreatureType 767), Feral Charge's effect 19675 (8–8 yd).
   assert.equal(spellInfo(33778).cast.targetCreatureType, 767);
   assert.deepEqual([spellInfo(19675).cast.minRange, spellInfo(19675).cast.minRangeFriendly], [8, 8]);
 });
 
-test("the client's DBCs agree: the kits' Targets and implicit targets are the DBC's; no creature type, minimum range, ActiveIconID or MOUNTED aura", withClient, async () => {
+test("the client's DBCs agree: the kits' Targets and implicit targets are the DBC's; creature types and minimum ranges as exported; no ActiveIconID or MOUNTED aura", withClient, async () => {
   // The client reads Spell.dbc as it is; the export (characters.json) holds AzerothCore's corrected records and drops the effects
   // without an Effect. ActiveIconID (field 134) or a MOUNTED aura (78) makes UseAction's 0x80da80 cancel the spell's own aura instead
   // (0x802cb0 at 0x80dae0, 0x8009b0, 0x802f80): not built, so no bar spell may have one.
@@ -135,10 +139,12 @@ test("the client's DBCs agree: the kits' Targets and implicit targets are the DB
     const info = spellInfo(id);
     assert.equal(info.cast.targets, u(16), `${spec} ${id}: Targets`);
     assert.deepEqual(info.cast.implicitTargetsA, [u(86), u(87), u(88)], `${spec} ${id}: EffectImplicitTargetA`);
-    assert.equal(u(17), TYPED_WITHOUT_UNIT.get(id) ?? 0, `${spec} ${id}: TargetCreatureType`);
-    const r = ranges.row(u(46))!;
-    assert.deepEqual([ranges.f32(r, 1), ranges.f32(r, 2)], [0, 0], `${spec} ${id}: minimum range`);
-    assert.equal(u(134), [75, 61847, 34074].includes(id) ? 122 : 0, `${spec} ${id}: ActiveIconID`);
+    assert.equal(u(17), TYPED.get(id) ?? 0, `${spec} ${id}: TargetCreatureType`);
+    const r = ranges.row(u(46))!, min = MIN_RANGE.get(id) ?? 0;
+    assert.deepEqual([ranges.f32(r, 1), ranges.f32(r, 2)], [min, min], `${spec} ${id}: minimum range`);
+    // The warrior stances' (17 Dec 2026): their held press is dropped (clientInput.ts heldAuraPress, 0x802f80's form flags bit 2).
+    assert.equal(u(134), [75, 61847, 34074].includes(id) ? 122 : ({ 2457: 279, 71: 276, 2458: 84 } as Record<number, number>)[id] ?? 0, `${spec} ${id}: ActiveIconID`);
+    assert.equal(info.cast.activeIcon ?? 0, u(134), `${spec} ${id}: the exported ActiveIconID`);
     assert.ok(![95, 96, 97].some((f) => u(f) === 78), `${spec} ${id}: a MOUNTED aura`);
   }
 });

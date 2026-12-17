@@ -9,7 +9,7 @@ import { removeAuraEntry, victim } from "../../combat.ts";
 import { isEnemyOf, isValidAssistTarget } from "../friendly.ts";
 import { hasInArc } from "../meleeTable.ts";
 import { range, unitRng } from "../../rng.ts";
-import { calcValue } from "../damage.ts";
+import { calcValue, spellBaseDamageBonusDone } from "../damage.ts";
 import { applyAura, maxTicks, refreshDuration } from "../auras.ts";
 import { auraScripts, spellScripts } from "../hooks.ts";
 import { HIT, isPositiveSpell, PROC } from "../procs.ts";
@@ -23,6 +23,8 @@ import { addPct, applyModF, AURA, auraEffectsOf, controlStateOf, OP } from "../m
 import { healingPowerOf, healingTaken, levelPenalty, pctOfMaxHealth } from "../heal.ts";
 import { avoidanceSheet } from "../avoidance.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "../spellSpecific.ts";
+import { attackSpeedOf } from "../swing.ts";
+import { totalAttackPower } from "../../character/sheet.ts";
 
 /** SPELL_PALADIN_SPIRITUAL_ATTUNEMENT_MANA (PAL l.136). */
 const SPIRITUAL_ATTUNEMENT_MANA = 31786;
@@ -801,4 +803,66 @@ spellScripts["spell_pal_glyph_of_holy_light"] = {
     },
   },
   casts: SCRIPT_CASTS.spell_pal_glyph_of_holy_light,
+};
+
+// ---- The paladins' full kits (17 Dec 2026): Hand of Salvation, Seal of Righteousness. ----
+
+/** SPELL_PALADIN_GLYPH_OF_SALVATION (PAL l.65). */
+const GLYPH_OF_SALVATION = 63225;
+// 1038 Hand of Salvation (spell_pal_hand_of_salvation, PAL l.868–888): DoEffectCalcAmount of effect 1 (MOD_DAMAGE_PERCENT_TAKEN): cast on
+// himself, the Glyph of Salvation 63225's effect 0 amount subtracted. No premade has the glyph: an error if held there.
+auraScripts["spell_pal_hand_of_salvation"] = {
+  casts: SCRIPT_CASTS.spell_pal_hand_of_salvation,
+  calcAmount: {
+    1: (c) => {
+      if (c.caster === c.holder && holds(c.caster, GLYPH_OF_SALVATION)) throw new Error(`${c.caster.name}: the Glyph of Salvation (PAL l.877–880) is not built`);
+      return c.amount;
+    },
+  },
+};
+
+/** SPELL_PALADIN_SEAL_OF_RIGHTEOUSNESS (PAL l.72): the seal's holy damage. */
+const SEAL_OF_RIGHTEOUSNESS_DAMAGE = 25742;
+/** SPELL_AURA_MOD_DAMAGE_TAKEN 14 (SAD): SpellBaseDamageBonusTaken's flat part (U l.8764). Libram of Divine Purpose's icon 2025 (PAL l.1213). */
+const MOD_DAMAGE_TAKEN = 14, LIBRAM_OF_DIVINE_PURPOSE_ICON = 2025;
+/** SPELL_SCHOOL_MASK_HOLY (SharedDefines.h). */
+const HOLY_MASK = 2;
+// 20154, 21084 Seal of Righteousness (spell_pal_seal_of_righteousness, PAL l.1177–1240):
+// - CheckProc (l.1187–1202): a proc target and a damage above 0; a judgement's damage (IsJudgementDamageSpell) procs while the target lives;
+//   else the target alive, no triggering aura (GetTriggerAuraSpell: the event's spell cast by an aura) and the damage (or an absorb).
+// - OnEffectProc of effect 0 (DUMMY, l.1204–1230): PreventDefaultAction; bp = max(0, int32((AP × 0.022 + 0.044 × holy) × GetAttackTime(BASE_ATTACK)
+//   / 1000)), AP GetTotalAttackPowerValue(BASE_ATTACK), holy SpellBaseDamageBonusDone(HOLY) + the target's SpellBaseDamageBonusTaken(HOLY)
+//   (its MOD_DAMAGE_TAKEN of holy: none on the bosses, an error if held) + Libram of Divine Purpose's (not worn: an error if held); the
+//   holder casts 25742 at the proc target with base point 0 bp, triggered, with the aura effect; a judgement with Judgements of the Just
+//   casts it a second time (l.1222–1229).
+auraScripts["spell_pal_seal_of_righteousness"] = {
+  casts: SCRIPT_CASTS.spell_pal_seal_of_righteousness,
+  checkProc: (c) => {
+    const target = c.ev.target;
+    if (!target || !c.ev.damage) return false;
+    if (isJudgementDamage(c.ev.spell)) return target.alive;
+    if (c.ev.cast?.triggeredBy !== undefined) return false;
+    return target.alive;
+  },
+  prevents: [0],
+  effectProc: {
+    0: (c) => {
+      const holder = c.holder, target = c.ev.target!;
+      if (!holder.sheet) throw new Error(`${holder.name}: Seal of Righteousness without a sheet`);
+      if (auraEffectsOf(holder).some((e) => e.aura === AURA.DUMMY && e.i === 0 && e.family === FAMILY_PALADIN && recordOf(e.spell)?.icon === LIBRAM_OF_DIVINE_PURPOSE_ICON))
+        throw new Error(`${holder.name}: Libram of Divine Purpose's holy power (PAL l.1212–1216) is not built`);
+      if (auraEffectsOf(target).some((e) => e.aura === MOD_DAMAGE_TAKEN && (e.misc & HOLY_MASK)))
+        throw new Error(`${target.name}: SpellBaseDamageBonusTaken of holy (U l.8764) in Seal of Righteousness is not built`);
+      const f = Math.fround;
+      const ap = f(totalAttackPower(holder.sheet));
+      const holy = spellBaseDamageBonusDone(holder, HOLY_MASK);
+      const { field, pct } = attackSpeedOf(holder, 0);
+      const attackTime = Math.trunc(f(field / pct));
+      const bp = Math.max(0, Math.trunc(f(f(f(f(ap * f(0.022)) + f(f(0.044) * holy)) * attackTime) / 1000)));
+      const opts = { amounts: { 0: bp }, triggeredBy: c.spell, byAura: { holder, held: c.held, effect: 0 } };
+      castTriggered(c.world, holder, target, SEAL_OF_RIGHTEOUSNESS_DAMAGE, c.ev.at, opts);
+      if (isJudgementDamage(c.ev.spell) && hasJudgementsOfTheJust(holder)) castTriggered(c.world, holder, target, SEAL_OF_RIGHTEOUSNESS_DAMAGE, c.ev.at, opts);
+      return "prevent";
+    },
+  },
 };

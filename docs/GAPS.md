@@ -31,13 +31,13 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); Horn of Winter out | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
 | Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
-| Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
-| Protection Warrior (stand-in for a tank) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
+| Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Protection Warrior (stand-in for a tank) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
 | Elemental Shaman (stand-in for Yegos) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems out | done (dummy) |
 | Restoration Shaman (stand-in for Khaonan) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged); totems out | done (dummy) |
 | Enhancement Shaman (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems, Fire Nova out | done (dummy) |
-| Retribution Paladin (not in the raid) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
-| Holy Paladin (not in the raid) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); reported, not judged | done (dummy) |
+| Retribution Paladin (not in the raid) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Holy Paladin (not in the raid) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); reported, not judged | done (dummy) |
 | Shadow Priest (not in the raid) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); not passed | done (dummy) |
 | Feral Druid, cat (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Feral Druid, bear (stand-in for a tank) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
@@ -138,8 +138,16 @@ Since the rogue's, every member of the default raid is a runner (no model player
 
 ## Protection Paladin (Durgur)
 
-- **Reckoning; Divine Shield, Avenging Wrath, Hammer of Justice, the Hands; Cleanse, Turn Evil, Divine Intervention,
-  Redemption** — not modelled — KITS `paladin:tank` — spec S6 "Not in S6" [Fable, 5 Dec 2026, answer 7]; RT not-in-S6.
+- **The full kit** (17 Dec 2026; tests/engine-paladin-kit.test.ts): Divine Shield, Hammer of Justice, Avenging Wrath, the Hands of
+  Protection, Freedom, Sacrifice and Salvation, Cleanse, the seals of Righteousness, Justice, Light and Wisdom, Turn Evil are in the kit
+  and on the bar's clicked rows (actionBar.ts). A seal cast takes the sheet's Seal of Vengeance off (charmAi.ts: the sheet remade
+  `without` it, U l.4731–4752); a held seal replaces another (stacking.ts). Hand of Salvation's threat cut 53055 lands on the holder's
+  attackers through the area target 22/16 (cast.ts atDestArea). Not checked in the browser or in a boss fight.
+- **Reckoning; Divine Intervention, Redemption; the blessings and auras as casts** — not modelled — KITS `paladin:tank` — spec S6
+  "Not in S6" [Fable, 5 Dec 2026, answer 7]; RT not-in-S6. Blessings and auras stay the raid's provisions (providers.ts FIXED_SHARE).
+- **Righteous Fury's recast** — not in the kit (a sheet self buff all fight).
+- **Turn Evil and Repentance at a creature of the right type** — the client and the server refuse them at the dummy (its type 9,
+  SPELL_FAILED_BAD_TARGETS); the hit on an undead or a humanoid (fear, incapacitate) is not tested.
 - **Seal of Command and its cleave** — not modelled (a deviation from the guide's AoE part) — scripts/paladin.ts (PAL
   l.178–229, l.996–1010) — spec S6 "Not in S6"; RT not-in-S6.
 - **A paladin interrupt** (Deathwhisper's interrupt rule names the off-tank slot) — not modelled — bots.ts INTERRUPT —
@@ -180,8 +188,17 @@ Since the rogue's, every member of the default raid is a runner (no model player
   taken step of spells and melee, melee.ts ignoreTargetResistModifiers), Divine Plea, Hammer of Justice, Divine Shield, Flash of Light
   (Sheath of Light's HoT, The Art of War), Sacred Shield, Lay on Hands, Righteous Vengeance's DoT (castDelayedWithPeriodicAmount),
   Sanctified Retribution's aura (providers.ts, needs any of the paladin's auras), the Tiny Abomination in a Jar's motes.
+  The full kit (17 Dec 2026; tests/engine-paladin-kit.test.ts): Seal of Righteousness (spell_pal_seal_of_righteousness, PAL l.1187–1236:
+  the weapon's speed × (2.2 % AP + 4.4 % holy power), twice for a judgement with Judgements of the Just, the judgement 20187), the seals of
+  Justice, Light (its heal 20167 with spell_bonus_data's AP share, heal.ts) and Wisdom, Judgement of Justice, Divine Protection, the
+  Hands of Protection, Freedom, Sacrifice and Salvation (spell_pal_hand_of_salvation), Cleanse, Repentance, Turn Evil (the client's
+  creature type test, clientTargets.ts clientCreatureType, Wow.exe 0x71f300).
   Missing:
-  - **Seal of Command, Repentance** (its spell_linked_spell hit link), **Seal of Righteousness/Justice/Light** — not in the kit.
+  - **Seal of Command** — not in the kit: spell_pal_seal_of_command casts 20424 with SPELLVALUE_MAX_TARGETS (PAL l.178–229), and
+    Judgements of the Just's cleave (l.996–1010); neither is built.
+  - **Seal of Righteousness with Libram of Valiance's icon 2025 or a holy MOD_DAMAGE_TAKEN on the target** — an error where met
+    (scripts/paladin.ts).
+  - **Divine Intervention, Redemption, the blessings and auras as casts** — not in the kits (out-of-fight or the raid's provisions).
   - **MOD_TARGET_ABSORB_SCHOOL (Sanctified Wrath's absorb bypass) against a victim with a SCHOOL_ABSORB aura** — an error (absorb.ts);
     the dummy holds none.
 - **Holy** (tests/training-holy-paladin.test.ts; the human plays the healer slot). Built: Holy Light, Flash of Light, Holy Shock
@@ -193,6 +210,8 @@ Since the rogue's, every member of the default raid is a runner (no model player
   Sacrifice (its Divine Sacrifice refusal), Hand of Freedom, Divine Shield, Lay on Hands (Improved Lay on Hands' armour). Procs:
   Illumination (30 % of the base cost), Infusion of Light (and its Flash of Light HoT 66922 on a Sacred Shield holder), Light's Grace,
   the Glyph of Holy Light's area heal (spell_pal_glyph_of_holy_light), Soul Preserver, the T10 Holy 4P.
+  The full kit (17 Dec 2026): Avenging Wrath, Divine Protection, Hammer of Justice, Hand of Salvation, Seal of Light, Judgement of
+  Justice, Divine Sacrifice, Turn Evil, Holy Wrath.
   Missing:
   - **Aura Mastery** — not in the kit: its 64364 is an area aura on the holders of the paladin's own Concentration Aura, which the
     raid's received auras do not model; for the same reason Improved Concentration Aura's 63510 reaches no one.
@@ -494,7 +513,26 @@ Missing:
   Missing:
   - **Spell Reflection's reflect roll** — not built (an error at a direct module or runner spell at a holder; taken.ts, cast.ts rollHit).
   - **Sudden Death and the T10 4P's Sudden Death path** — not built (an error where reached; the premade holds neither).
-  - **Overpower, Victory Rush, Intercept, Charge, Intervene, Vigilance, Heroic Throw, Shattering Throw, stance swaps** — not in a kit.
+  - **The full kits** (17 Dec 2026; tests/engine-warrior-kit.test.ts). Built: the stances as casts (charmAi.ts changeStance: the sheet
+    remade with CharacterInput.stance, rage cut to Stance Mastery's and Tactical Mastery's 250, SAE l.2009–2245; the stance's own held
+    auras dropped by IsRemovedOnShapeLost; the client drops a press of the held stance, Wow.exe 0x802cb0/0x802f80, clientInput.ts
+    heldAuraPress); SPELL_EFFECT_CHARGE (spells/charge.ts: a spline at 42 yd/s to the target's reach, the attack on arrival, SE
+    l.5164–5203) for Intercept (both specs) and Charge (Protection, in any stance and in combat through Warbringer: MOD_IGNORE_SHAPESHIFT
+    and ABILITY_IGNORE_AURASTATE, castable.ts); the client's minimum range (8 yd, clientTargets.ts); Enraged Regeneration's
+    AURA_STATE_ENRAGE (castable.ts hasEnrageState); Heroic Throw, Shattering Throw (spell_warr_shattering_throw), Demoralizing Shout,
+    Challenging Shout, Taunt, Thunder Clap for Fury, Retaliation (spell_warr_retaliation), Mocking Blow (spell_warr_mocking_blow),
+    Vigilance (spell_warr_vigilance: 68066 and the threat redirect 59665, the Taunt reset 50725), Recklessness and Pummel for Protection.
+  - **Charge for Fury** — not in the kit: SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL, and the engine keeps no combat state (castable.ts
+    throws for the attribute without Warbringer).
+  - **Commanding Shout** — not in the kit: MOD_INCREASE_HEALTH_2 (230) and its raid provision with Blood Pact are not built.
+  - **Intervene** — not in the kit: its aura 59667 (SPELL_AURA_ADD_CASTER_HIT_TRIGGER 111, the intercept of the next attack) is not built.
+  - **Overpower, Victory Rush, Hamstring, Piercing Howl, Intimidating Shout, Disarm, Rend** — not in the kits (no raid use in the
+    premades' play: the guides' lists name none of them for an ICC raider of these specs).
+  - **Defensive Tactics** (override 831) — an error at a stance change (charmAi.ts); no premade holds it.
+  - **Glyphs of Vigilance and of Salvation** — errors where met (scripts); no premade holds them.
+  - **A charge's path** — straight, no collision or path (an open room only).
+  - **Retaliation across a stance change** — stays, as AzerothCore's SPELL_ATTR0 0x10000 keeps it (IsRemovedOnShapeLost).
+  - **The hunter's aspects pressed while held** — the client cancels them (Wow.exe 0x802f80, CMSG_CANCEL_AURA); still a cast here.
   - **The attacker's reactive states** (Overpower's REACTIVE_OVERPOWER, a warrior's combo points on a dodge) — not built.
   - **The Hunter's parry state** (AURA_STATE_HUNTER_PARRY) — not built (a hunter's parry sets nothing).
   - **A stun or root on a creature that acts** (a boss) — still an error; only the inert dummy takes one.

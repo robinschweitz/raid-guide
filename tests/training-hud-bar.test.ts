@@ -200,7 +200,9 @@ test("a friend selected out of range: the heals are far (IsActionInRange 0x5a9d5
 });
 
 // S6c2 Task 4: the Protection Paladin's bar (actionBar.ts ACTION_BARS, its table), its auras, and the server's error texts.
-const PAL_BAR = [61411, 53595, 48952, 53601, 54428, 48819, 48806, 53408, 48827, 48817, 48801, 62124, 48788, 31789, 498, 64205, 20271, 53407];
+// + the full kit's clicked spells (17 Dec 2026, actionBar.ts's table).
+const PAL_BAR = [61411, 53595, 48952, 53601, 54428, 48819, 48806, 53408, 48827, 48817, 48801, 62124, 48788, 31789, 498, 64205, 20271, 53407,
+  642, 10308, 31884, 10278, 1044, 6940, 1038, 4987, 21084, 20164, 20165, 20166, 10326];
 const LAY_ON_HANDS = 48788, DIVINE_PROTECTION = 498, RIGHTEOUS_DEFENSE = 31789, SACRED_SHIELD = 53601, HAND_OF_RECKONING = 62124;
 
 test("the paladin's bar is his kit, every spell once, in the table's order: twelve on keys, Hand of Reckoning on =, Lay on Hands clicked", () => {
@@ -214,7 +216,8 @@ test("the paladin's bar is his kit, every spell once, in the table's order: twel
 });
 
 test("the paladin's frames: Redoubt, Sacred Shield's absorb, the seal, Righteous Fury, Forbearance, Holy Vengeance and the judgements, each a client spell", () => {
-  assert.deepEqual(barOf("paladin:tank").auras, [20132, 58597, 31801, 25780, 25771, 31803, 20186, 20185, 20184]);
+  // + the other seals, Divine Shield, Avenging Wrath and Divine Protection (the full kit, 17 Dec 2026).
+  assert.deepEqual(barOf("paladin:tank").auras, [20132, 58597, 31801, 25780, 25771, 31803, 20186, 20185, 20184, 21084, 20164, 20165, 20166, 642, 31884, 498]);
   for (const id of [...barOf("paladin:tank").auras, ...PAL_BAR]) assert.ok(!isServerOnlySpell(id), String(id));
 });
 

@@ -96,6 +96,7 @@ export const ATTACK_BUTTON = 6603;
  * | - | Exorcism 48801 | exorcism (off) |
  * | = | Hand of Reckoning 62124 | the taunt (the tactics') |
  * | clicked | Lay on Hands 48788, Righteous Defense 31789, Divine Protection 498, Divine Sacrifice 64205, Judgement of Light 20271, Judgement of Justice 53407 | |
+ * | clicked (the full kit, 17 Dec 2026) | Divine Shield 642, Hammer of Justice 10308, Avenging Wrath 31884, Hand of Protection 10278, Hand of Freedom 1044, Hand of Sacrifice 6940, Hand of Salvation 1038, Cleanse 4987, the seals of Righteousness 21084, Justice 20164, Light 20165 and Wisdom 20166, Turn Evil 10326 | |
  *
  * Its auras, each a row of the client's Spell.dbc (not serverOnlySpells): the player frame's Redoubt 20132, Sacred Shield's absorb
  * 58597, Seal of Vengeance 31801, Righteous Fury 25780 (both held on the sheet, specs.ts SPECS.self: unitFrames.ts shows them), and
@@ -131,9 +132,12 @@ export const ATTACK_BUTTON = 6603;
 export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   // + Demonic Circle: Summon (the circle's time). The Felhunter's Spell Lock 19647 is a clicked pet button [Fable, 10 Dec 2026].
   "warlock:ranged": { spells: [...KITS["warlock:ranged"]!, 19647], auras: [17941, 63321, 64371, 48018], pet: [19647] },
-  "warrior:tank": { spells: [ATTACK_BUTTON, ...KITS["warrior:tank"]!], auras: [2565, 871, 12975, 47436, 2687, 23920, 50227], attack: true },
+  // The warriors' bars are Attack and the kit in its order (17 Dec 2026: the full kits; the rotation's spells on the keys, the rest clicked in
+  // rows of twelve, Hud.ts). Their auras add Retaliation 20230, Enraged Regeneration 55694 and Berserker Rage 18499 (the tank's), Vigilance
+  // 50720 on its holder is a raid frame's.
+  "warrior:tank": { spells: [ATTACK_BUTTON, ...KITS["warrior:tank"]!], auras: [2565, 871, 12975, 47436, 2687, 23920, 50227, 20230, 55694, 18499], attack: true },
   // A warrior starts at 0 rage: his first swing comes from the Attack button (ActionBar.attack).
-  "warrior:melee": { spells: [ATTACK_BUTTON, ...KITS["warrior:melee"]!], auras: [18499, 1719, 12292, 47436, 2687, 46916], attack: true },
+  "warrior:melee": { spells: [ATTACK_BUTTON, ...KITS["warrior:melee"]!], auras: [18499, 1719, 12292, 47436, 2687, 46916, 20230, 55694], attack: true },
   // Beacon of Light, Sacred Shield, Seal of Wisdom, Divine Favor, Divine Illumination, Infusion of Light, Light's Grace, Divine Plea, Forbearance.
   // Shadowform, Vampiric Embrace, Dispersion, Fade, Power Word: Shield, Weakened Soul, Shadow Weaving, Mind Melt, Improved Spirit Tap, Inner Fire.
   // Maelstrom Weapon, Stormstrike's debuff, Flurry, Shamanistic Rage, Lightning Shield, Flame Shock.
@@ -143,9 +147,11 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   "druid:tank": { spells: [ATTACK_BUTTON, ...KITS["druid:tank"]!], auras: [9634, 48564, 48568, 48560, 16857, 5229, 22842, 61336, 22812, 50334], attack: true },
   "druid:melee": { spells: [ATTACK_BUTTON, ...KITS["druid:melee"]!], auras: [768, 52610, 50213, 50334, 16870, 48566, 48574, 49800], attack: true },
   "priest:ranged": { spells: KITS["priest:ranged"]!, auras: [15473, 15286, 47585, 586, 48066, 6788, 15258, 33405, 59000, 48168] },
-  "paladin:healer": { spells: KITS["paladin:healer"]!, auras: [53563, 53601, 20166, 20216, 31842, 54149, 31834, 54428, 25771] },
-  // Seal of Vengeance and its stacks, The Art of War, Avenging Wrath, Divine Plea, Forbearance, Sacred Shield, Righteous Vengeance.
-  "paladin:melee": { spells: [ATTACK_BUTTON, ...KITS["paladin:melee"]!], auras: [31801, 31803, 59578, 31884, 54428, 25771, 53601, 61840], attack: true },
+  // + Seal of Light 20165, Avenging Wrath 31884, Divine Protection 498 (the full kit, 17 Dec 2026).
+  "paladin:healer": { spells: KITS["paladin:healer"]!, auras: [53563, 53601, 20166, 20216, 31842, 54149, 31834, 54428, 25771, 20165, 31884, 498] },
+  // Seal of Vengeance and its stacks, The Art of War, Avenging Wrath, Divine Plea, Forbearance, Sacred Shield, Righteous Vengeance; the other
+  // seals (Righteousness 21084, Justice 20164, Light 20165, Wisdom 20166) and Divine Protection 498 (the full kit, 17 Dec 2026).
+  "paladin:melee": { spells: [ATTACK_BUTTON, ...KITS["paladin:melee"]!], auras: [31801, 31803, 59578, 31884, 54428, 25771, 53601, 61840, 21084, 20164, 20165, 20166, 498], attack: true },
   "rogue:melee": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee"]!], auras: [6774, 13750, 13877, 26669, 31224, 11305, 48659], attack: true },
   "shaman:healer": { spells: KITS["shaman:healer"]!, auras: [61301, 49284, 55198, 16188, 57960] },
   "shaman:ranged": { spells: KITS["shaman:ranged"]!, auras: [49233, 16246, 16166, 57960, 49281] }, // Flame Shock, Clearcasting, Elemental Mastery, the shields.
@@ -171,8 +177,9 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
     auras: [33891, 16870, 48504, 16886],
   },
   "paladin:tank": {
-    spells: [61411, 53595, 48952, 53601, 54428, 48819, 48806, 53408, 48827, 48817, 48801, 62124, 48788, 31789, 498, 64205, 20271, 53407],
-    auras: [20132, 58597, 31801, 25780, 25771, 31803, 20186, 20185, 20184],
+    spells: [61411, 53595, 48952, 53601, 54428, 48819, 48806, 53408, 48827, 48817, 48801, 62124, 48788, 31789, 498, 64205, 20271, 53407,
+      642, 10308, 31884, 10278, 1044, 6940, 1038, 4987, 21084, 20164, 20165, 20166, 10326],
+    auras: [20132, 58597, 31801, 25780, 25771, 31803, 20186, 20185, 20184, 21084, 20164, 20165, 20166, 642, 31884, 498],
   },
   "priest:healer": {
     spells: [48066, 53007, 48113, 48071, 48120, 48072, 988, 552, 64843, 33206, 10060, 14751, 48068, 48063, 64901, 48173, 48168],
