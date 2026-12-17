@@ -370,6 +370,11 @@ export interface World {
    * damage; a boss module's own table, each value citing its fixture). Always given, never a fallback [Fable, 12 Dec 2026].
    */
   profile: ServerProfile;
+  /**
+   * The ICC zone buff's ranks of this run (iccBuff.ts: Strength of Wrynn for the Alliance's races, Hellscream's Warsong for the Horde's),
+   * from its profile and mode; absent outside Icecrown Citadel (map 631) and outside a training run.
+   */
+  iccBuff?: { alliance: number; horde: number };
   /** When the boss was engaged, or null before. */
   combatStart: number | null;
   /** The boss module's id (the playbook's `boss`), set by buildScenario for a training run. */

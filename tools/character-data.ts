@@ -16,7 +16,7 @@ import { ClientFiles } from "../src/gateway/ClientFiles.ts";
 import { SpellRecords } from "../src/gateway/SpellRecords.ts";
 import { allSheetEntries, AMMO, ENHANCEMENTS } from "../src/training/Gear.ts";
 import { CLASS_RACES } from "../src/training/Looks.ts";
-import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, PET_KINDS, RACIALS, RAID_BUFFS, RAID_CARRY, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS, STANCE_SPELLS } from "../src/engine/character/specs.ts";
+import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, HELLSCREAMS_WARSONG, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, PET_KINDS, RACIALS, RAID_BUFFS, RAID_CARRY, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS, STANCE_SPELLS, STRENGTH_OF_WRYNN } from "../src/engine/character/specs.ts";
 import { AURA_CASTS, DUMMY_CASTS, EFFECT_CASTS, SCHOOL_DMG_CASTS, DISPEL_CASTS, SCRIPT_CASTS, SCRIPT_ITEMS, SCRIPT_READS, SELF_RES, REINCARNATION, SCRIPT_RANK_CHAINS, SHAPESHIFT_CASTS, SPECIFIC_MOD_CASTS } from "../src/engine/spells/scripts/casts.ts";
 import { CROWD_CONTROL_CASTS, MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES, REFERENCE_ENTRIES } from "../src/engine/bosses/entries.ts";
@@ -263,6 +263,10 @@ for (const key of Object.keys(imbuesOf)) if (!enhancements[key]) throw new Error
 const spellIds = new Set<number>([...RAID_BUFFS, CHILL_OF_THE_THRONE, ...Object.values(RACIALS).flat(), LEADER_OF_THE_PACK.aura, ...Object.values(SCRIPT_TRIGGERS).flat(), ...Object.values(CLASS_PASSIVES).flat(),
   ...Object.values(FORM_PASSIVES).flatMap((f) => [...f.spells, ...(f.heartOfTheWild ? [f.heartOfTheWild] : [])]), ...Object.values(MASTER_SHAPESHIFTER.forms)]);
 for (const def of Object.values(SPECS)) for (const id of def.self) spellIds.add(id);
+// The ICC zone buff's ranks (src/engine/iccBuff.ts, 17 Dec 2026): every rank of both factions, so a server profile may name any; with cast
+// fields (castIds below): the buff is applied as a held aura (auras.ts applyAura reads its duration).
+const ICC_BUFF_RANKS = [...Object.values(STRENGTH_OF_WRYNN), ...Object.values(HELLSCREAMS_WARSONG)];
+for (const id of ICC_BUFF_RANKS) spellIds.add(id);
 // S5a1 Task 2's stacking tests: a second paladin aura (48943) and Improved Devotion Aura's healing aura (63514), which Task 4's provider
 // table exports for good.
 for (const id of [48943, 63514]) spellIds.add(id);
@@ -285,7 +289,7 @@ const kitIds = new Set(Object.values(KITS).flat());
 // The druid's S3a kit as data only, ahead of its KITS tasks (specs.ts DRUID_S3A_DATA): it enables nothing. (The paladin's S6a list went
 // with S6a Task 11: every spell of it is in KITS or SCRIPT_CASTS.)
 const castIds = new Set<number>([...kitIds, ...Object.values(SCRIPT_CASTS).flat(), ...Object.values(SPECS).flatMap((def) => def.self), ...Object.values(INTERRUPT).map((k) => k.spell),
-  ...REFERENCE_SPELLS, ...DRUID_S3A_DATA]);
+  ...REFERENCE_SPELLS, ...DRUID_S3A_DATA, ...ICC_BUFF_RANKS]);
 // ---- the pets (S8a2 Task 1: specs.ts PET_KINDS) ----
 // A hunter pet at level 80 (Guardian::InitStatsForLevel PET l.1069–1215): pet_levelstats of creature_entry 1 for every HUNTER_PET
 // (l.1117, l.1152–1177: health, armour that replaces level × 50, the create stats); speed 1.15 (l.1112–1115); BASE_ATTACK_TIME 2000 for a

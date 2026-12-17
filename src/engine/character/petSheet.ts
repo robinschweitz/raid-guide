@@ -8,7 +8,7 @@ import { AURA_EFFECTS, petDataOf, recordOf, type PetData } from "../spells/data.
 import { addPct, AURA, auraSum, heldAmount, heldSum, spellMod } from "../spells/mods.ts";
 import { totalModifier, totalMultiplier } from "../spells/stacking.ts";
 import { auraHooks } from "../spells/hooks.ts";
-import { heldStamina } from "../spells/stamina.ts";
+import { healthPct, heldStamina, keepHealthPct } from "../spells/stamina.ts";
 import { totalAttackPower, type CharacterInput, type Sheet, type Weapon } from "./sheet.ts";
 
 const f = Math.fround;
@@ -475,6 +475,15 @@ export function petFoldMask(aura: Aura): number {
   return mask;
 }
 
-// A runner aura with folded effects came, went or restacked on a pet: its sheet again (held.ts refreshHeld's twin for a pet).
-auraHooks.on((world, unit, aura) => { if (unit.kind === "pet" && petFoldMask(aura)) refreshPetSheet(world, unit); });
+// A runner aura with folded effects came, went or restacked on a pet: its sheet again (held.ts refreshHeld's twin for a pet). A folded
+// MOD_INCREASE_HEALTH_PERCENT keeps the pet's health percent (HandleAuraModIncreaseHealthPercent SAE l.4590–4604; the ICC zone buff that
+// Pet::AddToWorld adds, iccBuff.ts, 17 Dec 2026).
+auraHooks.on((world, unit, aura) => {
+  if (unit.kind !== "pet") return;
+  const mask = petFoldMask(aura);
+  if (!mask) return;
+  const percent = (recordOf(aura.spell)?.effects ?? []).some((e) => (mask & (1 << e.i)) !== 0 && e.aura === AURA.MOD_INCREASE_HEALTH_PERCENT) ? healthPct(unit) : null;
+  refreshPetSheet(world, unit);
+  if (percent !== null) keepHealthPct(unit, percent);
+});
 auraHooks.onRestack((world, unit, aura) => { if (unit.kind === "pet" && petFoldMask(aura)) refreshPetSheet(world, unit); });

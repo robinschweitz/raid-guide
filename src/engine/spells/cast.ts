@@ -297,6 +297,9 @@ export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring
   // handler has nothing else to do here. SPELL_AURA_MOD_SCALE 61 (73261's +100 % size): a player's object scale, his combat reach and
   // bounding radius with it (spells/scale.ts, Player::SetObjectScale Player.h l.1100–1105; charmed runners Task 6, correcting Task 1).
   AURA.AOE_CHARM, AURA.MOD_SCALE,
+  // MOD_INCREASE_HEALTH_PERCENT 133 (the ICC zone buff, src/engine/iccBuff.ts, 17 Dec 2026): folded by character/held.ts on a runner
+  // (HandleAuraModIncreaseHealthPercent SAE l.4583–4605, the health percent kept) and by petSheet.ts on a pet.
+  AURA.MOD_INCREASE_HEALTH_PERCENT,
   // MOD_RANGED_ATTACK_POWER 124 (Aspect of the Dragonhawk 61847 held, S8a1 Task 10): folded by character/held.ts (SAE l.4932–4943). MOD_RANGED_HASTE
   // 140 (above) is read by the ranged timer (swing.ts attackSpeedOf) and the ranged cast time (damage.ts castTimeOf) too (Quick Shots 6150).
   AURA.MOD_RANGED_ATTACK_POWER,

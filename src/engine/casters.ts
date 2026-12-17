@@ -17,6 +17,7 @@
 // kit has the class interrupt (S2a3, runner.ts requestCast); the table's stay outside for the others. Facing and line of
 // sight are not checked, as in the runner.
 
+import { applyIccBuffToPet } from "./iccBuff.ts";
 import type { Unit, World } from "./types.ts";
 import { emit, inWorld } from "./world.ts";
 import { enableCaster, enablePet, type Decider } from "./spells/runner.ts";
@@ -67,7 +68,11 @@ export function enableCasters(world: World, rotations: Readonly<Record<string, R
 
 export function enableCompanion(world: World, unit: Unit): void {
   const kind = SPECS[`${unit.cls}:${unit.role}`]?.pet;
-  if (kind && !petOf(world, unit)) enablePet(world, summonPet(world, unit, kind, world.time), world.time);
+  if (!kind || petOf(world, unit)) return;
+  const pet = summonPet(world, unit, kind, world.time);
+  enablePet(world, pet, world.time);
+  // Pet::AddToWorld's ICC zone buff (Pet.cpp l.84–95; iccBuff.ts), on the pet with its runner state.
+  applyIccBuffToPet(world, pet, world.time);
 }
 
 /**

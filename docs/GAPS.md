@@ -965,16 +965,49 @@ Nothing below is tuned; the numbers are the tool's.
   moved 2.53 → 1.52 a minute (the beasts' timing differs once the runs diverge; per seed 7, 4, 8 against 10, 10, 8), still a miss as
   before; Drain Soul 0.82 → 1.05 (still a miss). Not added: mod-playerbots' Life Tap at priority 95 below Playerbots.LowMana
   (GenericWarlockStrategy.cpp l.23–30).
-- **Not fixed: the ICC zone buff** — not modelled — AzerothCore gives every Alliance player in Icecrown Citadel (area 4812) and their
-  pets and summons Strength of Wrynn 73828, +30 % damage, healing and health, unless the raid leader turns it off at Varian
-  (SpellMgr.cpp l.3037–3058, WorldConfig.cpp l.657–658, worldserver.conf.dist l.4740–4762, instance_icecrown_citadel.cpp l.292,
-  l.370–383, l.388–399, icecrown_citadel.cpp l.3944–3962). The engine has none (73828 and its ranks are not in characters.json;
-  paladin.ts reads its healing part for Sacred Shield only). Rising Gods: Hellscream's Warsong or Strength of Wrynn at 15 % (73819,
-  73825) on several players in 27 of 33 normal kills (one player at 30 % in many of them), in 6 of 35 heroic kills (mostly one player;
-  13 in one 25H kill). The log shows the aura only when it is put up inside its window (a resurrection, entering), so its absence
-  proves nothing: normal looks like 15 %, heroic is unclear. It changes every fight (boss difficulty through health and healing too): for the owner
-  (recommendation: AzerothCore's 30 % in the baseline, Rising Gods' 15 % in the rising-gods profile once their setting is
-  confirmed for each mode), then `node tools/character-data.ts` in the main checkout.
+- **Built: the ICC zone buff (17 Dec 2026)** — src/engine/iccBuff.ts, a server-profile value (ICC_BUFF_PERCENT): "azerothcore" 30 % in
+  every mode, the reference server's own setting (container wotlk-browser-ac-worldserver, /azerothcore/env/dist/etc/worldserver.conf
+  l.4739–4740 `ICC.Buff.Alliance = 73828`, `ICC.Buff.Horde = 73822`, its log ">> Using ICC Buff Alliance: 73828"; the source default the
+  same, WorldConfig.cpp l.657–658); "rising-gods" 15 % in normal and heroic [Fable, 17 Dec 2026; see the two open points below]. Each
+  player takes its race's rank (ICC_RACEMASK_ALLIANCE 1101 → Strength of Wrynn, ICC_RACEMASK_HORDE 690 → Hellscream's Warsong, SpellMgr.h
+  l.520–522, SpellMgr.cpp l.3037–3058) as its own held aura at the run's build (OnPlayerEnter instance_icecrown_citadel.cpp l.370–383); a
+  pet takes its owner's when summoned (Pet::AddToWorld Pet.cpp l.84–95; casters.ts enableCompanion). A guardian (Shadowfiend, treants,
+  Army of the Dead) and a totem take none in AzerothCore: OnCreatureCreate's branch (l.388–399) needs CanHaveThreatList, false for a
+  player's TempSummon, a pet and a totem (ThreatManager.cpp l.189–214, Unit.cpp l.11248–11263). The ranks are death-persistent
+  (SPELL_ATTR3_ALLOW_AURA_WHILE_DEAD), so a death keeps it and a resurrection needs none. All three parts from Spell.dbc (the 12 ranks
+  exported by tools/character-data.ts): maximum health (MOD_INCREASE_HEALTH_PERCENT, folded by character/held.ts and petSheet.ts, the
+  health percent kept, SAE l.4583–4605; Vampiric Blood's MOD_INCREASE_HEALTH now scales with it, stamina.ts increaseHealthMax), damage
+  done of every school (MOD_DAMAGE_PERCENT_DONE misc 127: the weapons' TOTAL_PCT and damage.ts/melee.ts), healing done
+  (MOD_HEALING_DONE_PERCENT: heal.ts). tests/engine-icc-buff.test.ts.
+  - **Measured (tools/uwu-dps.ts, Saurfang rising-gods 10N, seeds 1–5, median; before | after the 15 % buff | Rising Gods):** Frost DK
+    7.59k | 9.17k | 11.0k; Balance 6.67k | 7.88k | 9.3k; Affliction 5.70k | 7.20k | 8.3k; Fire 5.29k | 6.68k | 11.3k; Marksmanship
+    4.93k | 5.94k | 6.1k; Combat 2.99k | 3.67k | 8.6k. The kills 201–232 s → 188–196 s. Per hit: Obliterate 3850 → 4407 (RG 5782),
+    Starfire 7392 → 8435 (9719), Shadow Bolt 5660 → 6552 (7772), Fireball 6165 → 7487 (10877). The per-hit gaps stay (gear, flask and
+    food, the raid's buffs: below).
+  - **Changed by it (every fight's damage, healing and health):** tests/engine-saurfang.test.ts "his tanks' cooldowns" fails: with 30 %
+    (azerothcore, seed 3, reference rotations) Saurfang dies at 175.9 s with his Blood Power at 68 at most, so the tanks' rule of 70 never
+    fires (before: 236 s, 99). The test's fight needs a longer run or another seed: for the owner. Every golden and recording changes.
+- **Open: Rising Gods' rank in normal** — not built as measured — iccBuff.ts ICC_BUFF_PERCENT — `node tools/uwu-icc-buff.ts` (17 Dec
+  2026, every cached player answer of every attempt of Marrowgar, Deathwhisper and Saurfang): the rows that put the buff on are 30 % in
+  46 of 51 in the normal modes' windows (40 of them on the log's uploader) and 15 % in 74 of 74 in the heroic ones. The 15 % that 27 of 33
+  normal Saurfang kills showed are rows that take it off (399 + 40 in normal), all players at one moment together with every other aura:
+  the ranks carry AURA_INTERRUPT_FLAG_CHANGE_MAP 0x80000 (SpellDefines.h l.70), and a difficulty switch inside the instance is a map
+  change. Where the encounter before is in the cache it was of the other mode (25N Deathwhisper after 25H Marrowgar: 15 % off for 17
+  players, 30 % on for one, 7 s before the pull; 10H Deathwhisper after 10N Marrowgar: 30 % off, 15 % on); before a normal Saurfang in
+  all-normal reports the encounter before, the Gunship Battle, is not in the cache, so a heroic Gunship there is not shown. Read so,
+  Rising Gods gives 30 % in normal and 15 % in heroic. Recommendation: normal 30 % (one line in ICC_BUFF_PERCENT); for Fable and the
+  owner.
+- **Open: Rising Gods' rank in heroic** — 15 % [measured in 6 of 35 heroic kills, not observable in the rest] — iccBuff.ts — the
+  application rows above (74 of 74 at 15 %) support it; the 30 % rows in heroic windows (47, all removals: 10H 15 and 19 Nov, 25H 5 and
+  11 Dec among others) are taken off at a switch from normal. The tool's by-date table: 15 % and 30 % on every evening of both modes, in that pattern.
+- **Not observable: the buff on Rising Gods' guardians and re-summoned pets** — follows AzerothCore (guardians none, pets their owner's)
+  — the logs' answers hold only rows whose source or target is the player; the buff's rows on a guardian have the source "nil", so no
+  answer holds them. In-fight battle resurrections: 60, none with the buff removed at the death or applied after (the ranks are
+  death-persistent, as in AzerothCore).
+- **Not built: the zone buff on a model bot and on a human without a kit** — not modelled — iccBuff.ts applyIccBuffToPlayers takes runner
+  players only (a model's sheet folds no held aura; `casters: false` runs, tools/golden.ts --no-casters).
+- **Not built: the raid leader's switch at Varian / Garrosh (DATA_BUFF_AVAILABLE false, instance_icecrown_citadel.cpp l.1620–1640)** —
+  the buff is always on — iccBuff.ts.
 - **Not fixed: the raid's buffs (facts of the composition, not to be fixed by adding players)**: every Rising Gods kill had Bloodlust
   or Heroism (33 of 33; the default raid has no shaman); a shaman in 0.69 of the kills (Wrath of Air, Totem of Wrath, Windfury,
   Flametongue: hidden auras, not logged), a Shadow Priest in 0.73 (Misery: 23 of 33 kills, up about 97 % there; our casters miss 2–3 %

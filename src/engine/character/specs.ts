@@ -168,6 +168,15 @@ export const RAID_BUFFS: readonly number[] = [
 export const CHILL_OF_THE_THRONE = 69127;
 
 /**
+ * The ICC zone buff's ranks by percent (Spell.dbc, read 17 Dec 2026: each rank's effect 0 MOD_INCREASE_HEALTH_PERCENT 133, effect 1
+ * MOD_DAMAGE_PERCENT_DONE 79 of all schools (misc 127), effect 2 MOD_HEALING_DONE_PERCENT 136 (misc 127), all at the percent):
+ * Strength of Wrynn for the Alliance, Hellscream's Warsong for the Horde. AzerothCore's config ICC.Buff.Alliance / ICC.Buff.Horde name one
+ * rank each (WorldConfig.cpp l.657–658). The engine's buff is src/engine/iccBuff.ts.
+ */
+export const STRENGTH_OF_WRYNN: Readonly<Record<number, number>> = { 5: 73762, 10: 73824, 15: 73825, 20: 73826, 25: 73827, 30: 73828 };
+export const HELLSCREAMS_WARSONG: Readonly<Record<number, number>> = { 5: 73816, 10: 73818, 15: 73819, 20: 73820, 25: 73821, 30: 73822 };
+
+/**
  * The passive spells a shapeshift form or stance casts on its holder (AuraEffect::HandleShapeshiftBoosts,
  * SpellAuraEffects.cpp l.1368–1443), by the form (SPELL_AURA_MOD_SHAPESHIFT's misc value): spellId,
  * spellId2 and Heart of the Wild's spell for bear and cat.
