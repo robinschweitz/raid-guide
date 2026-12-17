@@ -8,7 +8,7 @@ import { spellInfo, type SpellInfo } from "../src/engine/spells/data.ts";
 import { clientMask, impliedTarget, pressTargetFits, rangeSpellOf, rangeTargetOf } from "../src/engine/clientTargets.ts";
 import { targetMask } from "../src/engine/spellRange.ts";
 import { takesUnitTarget } from "../src/engine/spells/cast.ts";
-import { KITS } from "../src/engine/character/specs.ts";
+import { KITS, STANCE_SPELLS } from "../src/engine/character/specs.ts";
 import { ACTION_BARS } from "../src/training/actionBar.ts";
 import { ClientArchives } from "../src/gateway/ClientArchives.ts";
 import { Dbc } from "../src/data/Dbc.ts";
@@ -65,7 +65,7 @@ test("a press sends no unit exactly when the runner drops the unit: clientMask 0
   // the runner keeps it (63 is reference TARGET, check DEFAULT: TARGET_FLAG_UNIT, SpellImplicitTargetInfo::GetExplicitTargetMask
   // SI l.127–185, the table l.276; cast.ts TARGET_REFERENCE_FLAGS). Before it the runner centred Wild Growth on the caster.
   assert.ok(takesUnitTarget(spellInfo(WILD_GROWTH)), "Wild Growth keeps its unit target");
-  const disagree = new Set([DEATH_AND_DECAY, 58434]); // Volley is also aimed at the ground.
+  const disagree = new Set([DEATH_AND_DECAY, 58434, 42926, 47820]); // Volley, Flamestrike and Rain of Fire (17 Dec 2026) are also aimed at the ground.
   for (const spec of BAR_SPECS) for (const id of KITS[spec]!) {
     const same = (clientMask(spellInfo(id)) === 0) === !takesUnitTarget(spellInfo(id));
     assert.equal(same, !disagree.has(id), `${spec} ${id}`);
@@ -105,7 +105,8 @@ test("0x80bc80's measure is 0x803850's, inclusive at the maximum: 40 yd + both c
 
 // Holy Wrath 48817 has TargetCreatureType 36 (demons and undead), but its targets are the caster's area (mask 0): 0x809610 never measures
 // a unit for it, whatever the type (clientTargets.ts rangeSpellOf, S6c2 Task 4).
-const TYPED_WITHOUT_UNIT: ReadonlyMap<number, number> = new Map([[48817, 36]]);
+// Mend Pet 48990 (the hunter's full bar, 17 Dec 2026): TargetCreatureType 1 (beast) at TARGET_UNIT_PET 5, whose mask takes no unit either.
+const TYPED_WITHOUT_UNIT: ReadonlyMap<number, number> = new Map([[48817, 36], [48990, 1]]);
 // The full warrior and paladin kits (17 Dec 2026): Repentance 20066 (118) and Turn Evil 10326 (36) are measured by the unit's type
 // (clientTargets.ts clientCreatureType); Charge 11578 and Intercept 20252 have SpellRange 8–8 yd minimums (spellRange.ts).
 const TYPED: ReadonlyMap<number, number> = new Map([...TYPED_WITHOUT_UNIT, [20066, 118], [10326, 36]]);
@@ -128,7 +129,8 @@ test("the cast records carry TargetCreatureType and the minimum ranges (characte
 test("the client's DBCs agree: the kits' Targets and implicit targets are the DBC's; creature types and minimum ranges as exported; no ActiveIconID or MOUNTED aura", withClient, async () => {
   // The client reads Spell.dbc as it is; the export (characters.json) holds AzerothCore's corrected records and drops the effects
   // without an Effect. ActiveIconID (field 134) or a MOUNTED aura (78) makes UseAction's 0x80da80 cancel the spell's own aura instead
-  // (0x802cb0 at 0x80dae0, 0x8009b0, 0x802f80): not built, so no bar spell may have one.
+  // (0x802cb0 at 0x80dae0, 0x8009b0, 0x802f80): built for the stances the sheet holds (specs.ts STANCE_SPELLS, clientInput.ts toggles, 17 Dec
+  // 2026), so no other bar spell may have one.
   const chain = await ClientArchives.open(CLIENT_DIR, "enGB");
   const sep = String.fromCharCode(92);
   const spells = new Dbc(chain.read(`DBFilesClient${sep}Spell.dbc`)!, "Spell.dbc");
@@ -142,9 +144,14 @@ test("the client's DBCs agree: the kits' Targets and implicit targets are the DB
     assert.equal(u(17), TYPED.get(id) ?? 0, `${spec} ${id}: TargetCreatureType`);
     const r = ranges.row(u(46))!, min = MIN_RANGE.get(id) ?? 0;
     assert.deepEqual([ranges.f32(r, 1), ranges.f32(r, 2)], [min, min], `${spec} ${id}: minimum range`);
-    // The warrior stances' (17 Dec 2026): their held press is dropped (clientInput.ts heldAuraPress, 0x802f80's form flags bit 2).
-    assert.equal(u(134), [75, 61847, 34074].includes(id) ? 122 : ({ 2457: 279, 71: 276, 2458: 84 } as Record<number, number>)[id] ?? 0, `${spec} ${id}: ActiveIconID`);
+    // The export carries ActiveIconID (characters.json cast.activeIcon), which the press reads (clientInput.ts toggles, formKeptOnPress).
     assert.equal(info.cast.activeIcon ?? 0, u(134), `${spec} ${id}: the exported ActiveIconID`);
+    // A spell with one that is no sheet stance (STANCE_SPELLS: the toggles built) would be cancelled by its press while held (0x80da80): not
+    // built (docs/GAPS.md), so only these known ones. Ice Block 45438 (the Fire Mage's full bar, 17 Dec 2026): its 5 min cooldown refuses the
+    // press meanwhile. Aspect of the Cheetah 5118 (the hunter's full bar) as the other aspects. Ghost Wolf 2645 (the shamans' full bars,
+    // 17 Dec 2026): a held aura, not a sheet stance. Vanish 26889 and Stealth 1784 (the rogue's full bar) have ActiveIconID 30, the client's
+    // lit button while its stealth is held.
+    if (!STANCE_SPELLS.has(id)) assert.equal(info.cast.activeIcon ?? 0, id === 26889 || id === 1784 ? 30 : [75, 61847, 34074, 5118, 45438, 2645].includes(id) ? 122 : 0, `${spec} ${id}: ActiveIconID`);
     assert.ok(![95, 96, 97].some((f) => u(f) === 78), `${spec} ${id}: a MOUNTED aura`);
   }
 });

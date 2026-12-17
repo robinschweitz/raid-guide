@@ -11,7 +11,8 @@ import type { Role } from "../types.ts";
 import { ATTR, AURA_EFFECTS, auraLinksOf, recordHasAttr, recordOf } from "../spells/data.ts";
 import { AURA, spellMod, type SpellModView } from "../spells/mods.ts";
 import { handlerApplied, totalModifier, totalMultiplier } from "../spells/stacking.ts";
-import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, SCRIPT_TRIGGERS, specOf } from "./specs.ts";
+import { checkShapeshiftWith } from "../spells/shapeshift.ts";
+import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, SCRIPT_TRIGGERS, specOf, STANCE_SPELLS } from "./specs.ts";
 
 /** Titan's Grip's damage reduction (EffectTitanGrip SE l.6226: CastSpell(unitTarget, 49152, true)). */
 const TITANS_GRIP_PENALTY = 49152;
@@ -46,6 +47,8 @@ const D = data as unknown as {
   enchantments: Record<string, { effects: { type: number; amount: number; arg: number }[] }>;
   enhancements: Record<string, { meta: Gem; gem: Gem; enchants: Record<string, number>; imbues?: Record<string, number> }>;
   formAttackSpeeds: Record<string, number>;
+  /** SpellShapeshiftForm.dbc flags1 by form (tools/character-data.ts forms). */
+  forms: Record<string, number>;
 };
 
 /** What a sheet is made of. */
@@ -88,9 +91,10 @@ export interface CharacterInput {
   /** A runner's sheet (S7a2 Task 10): the spec's `held` self buffs are left out of `self`; enableCaster applies them as held auras. */
   runner?: true;
   /**
-   * A warrior's stance cast in the fight (specs.ts WARRIOR_STANCES; charmAi.ts changeStance, 17 Dec 2026): it takes the place of the spec's
-   * own shapeshift self buff (Unit::RemoveAurasByType(SPELL_AURA_MOD_SHAPESHIFT) of the new stance's apply, SAE l.2104–2106), so the form,
-   * its passive (HandleShapeshiftBoosts) and the stance-bound talents follow it.
+   * The stance self buff the character holds now in place of its spec's own (specs.ts SPECS.self, STANCE_SPELLS: a druid's shapeshift
+   * form, a Death Knight's presence, a warrior's stance), since a cast or a cancel in the fight changed it (stance.ts setStance;
+   * AuraEffect::HandleAuraModShapeshift SAE l.2009–2270, the presences' SPELL_SPECIFIC_PRESENCE exclusivity SI l.1405–1445); 0: none of that
+   * kind (a druid's caster form). Absent: the spec's own. The stance's own SCRIPT_TRIGGERS and its form's passives come with it, as the spec's own do.
    */
   stance?: number;
 }
@@ -435,14 +439,23 @@ export function sheetOf(input: CharacterInput): Sheet {
   const without = new Set(input.without ?? []);
   const add = (id: number) => { if (!without.has(id) && !auras.includes(id)) auras.push(id); };
   for (const id of RACIALS[race] ?? []) add(id);
-  const isForm = (id: number) => spellOf(id).effects.some((e) => e.aura === AURA.MOD_SHAPESHIFT);
-  const selfBuffs = input.stance === undefined ? def.self : [...def.self.filter((id) => !isForm(id)), input.stance];
-  for (const id of selfBuffs) {
+  // A stance changed in the fight (CharacterInput.stance) stands in for the spec's own stance self buffs (STANCE_SPELLS).
+  const self = input.stance === undefined ? def.self : [...def.self.filter((id) => !STANCE_SPELLS.has(id)), ...(input.stance ? [input.stance] : [])];
+  if (input.stance && !STANCE_SPELLS.has(input.stance)) throw new Error(`${cls}:${role}: stance ${input.stance} is not one of specs.ts STANCE_SPELLS`);
+  for (const id of self) {
     if (without.has(id) || (input.runner && def.held?.includes(id))) continue;
     add(id);
     for (const t of SCRIPT_TRIGGERS[id] ?? []) add(t);
   }
-  const form = auras.flatMap((id) => spellOf(id).effects).find((e) => e.aura === AURA.MOD_SHAPESHIFT)?.misc ?? 0;
+  const sheetForm = auras.flatMap((id) => spellOf(id).effects).find((e) => e.aura === AURA.MOD_SHAPESHIFT)?.misc ?? 0;
+  // A held shapeshift (character/held.ts: Ghost Wolf 2645, FORM_GHOSTWOLF 16, 17 Dec 2026): HandleAuraModShapeshift's SetShapeshiftForm on
+  // its holder (SAE l.2157). Its apply removes every other shapeshift aura first (RemoveAurasByType SAE l.2099–2102): a held form beside the
+  // sheet's own, or two held forms, is that removal, which is not built (no runner can meet it: the held form is a shaman's).
+  const heldForms = (input.held ?? []).flatMap((h) => spellOf(h.spell).effects
+    .filter((e) => (h.mask & (1 << e.i)) !== 0 && AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_SHAPESHIFT).map((e) => e.misc));
+  if (heldForms.length > 1 || (heldForms.length && sheetForm))
+    throw new Error(`${cls}:${role}: a held shapeshift (form ${heldForms.join(", ")}) beside ${sheetForm ? `the sheet's form ${sheetForm}` : "another"}: RemoveAurasByType(SPELL_AURA_MOD_SHAPESHIFT) (SAE l.2099–2102) is not built`);
+  const form = sheetForm || (heldForms[0] ?? 0);
   // In a feral form (IsInFeralForm: cat, bear, dire bear) GetWeaponForAttack(attType, true) gives none (PS l.521): the auras fit to a
   // weapon and the weapon's crit and expertise read no item (P l.7249–7275, SS l.895–925).
   const formAttackSpeed = cls === "druid" ? D.formAttackSpeeds[form] ?? 0 : 0;
@@ -482,6 +495,20 @@ export function sheetOf(input: CharacterInput): Sheet {
   for (const [set, count] of worn) for (const [threshold, spell] of D.itemSets[set]?.bonuses ?? []) if (count >= threshold) add(spell);
   for (const item of items) for (const id of item.equip) add(id);
   for (const x of enchantEffects) if (x.type === 3 && x.arg && D.spells[x.arg]) add(x.arg);
+  // In a held form, Player::InitDataForForm's UpdateEquipSpellsAtFormChange (P l.10813–10814, PU l.1379–1415) removes the equip, enchant and set
+  // spells CheckShapeshift refuses in the form (ApplyEquipSpell P l.7391–7428: SI l.1468–1520, which reads SPELL_ATTR0_NOT_SHAPESHIFTED for a
+  // form without SHAPESHIFT_FLAG_STANCE); `fits` reads the Stances masks only. One it would refuse is not built (none of the shamans' gear).
+  if (heldForms.length) {
+    const flags = D.forms[form];
+    if (flags === undefined) throw new Error(`form ${form}: its SpellShapeshiftForm flags are not exported (tools/character-data.ts forms)`);
+    const itemSpells = [...items.flatMap((item) => item.equip), ...enchantEffects.filter((x) => x.type === 3 && x.arg && D.spells[x.arg]).map((x) => x.arg),
+      ...[...worn].flatMap(([set, count]) => (D.itemSets[set]?.bonuses ?? []).filter(([threshold]) => count >= threshold).map(([, spell]) => spell))];
+    for (const id of itemSpells) {
+      const sp = spellOf(id);
+      if (checkShapeshiftWith({ stances: sp.stances, stancesNot: sp.stancesNot, attributes: sp.attributes, attributesEx: sp.attributesEx }, form, flags))
+        throw new Error(`${cls}:${role}: item spell ${id} is refused in the held form ${form} (UpdateEquipSpellsAtFormChange PU l.1379–1415): not built`);
+    }
+  }
   // The temporary enchants before the pull (specs.ts SPECS imbues): only ITEM_ENCHANTMENT_TYPE_EQUIP_SPELL, on a weapon the slot holds; its
   // aura held with the slot as its cast item (imbueSlots).
   const imbueSlots: Record<number, number> = {};
@@ -584,6 +611,8 @@ export function sheetOf(input: CharacterInput): Sheet {
     if (!record) throw new Error(`held aura ${h.spell} has no record (tools/character-data.ts)`);
     for (const e of record.effects) {
       if (!(h.mask & (1 << e.i)) || !AURA_EFFECTS.has(e.effect)) continue;
+      // A held MOD_SHAPESHIFT is the sheet's form (above), no formula's input.
+      if (e.aura === AURA.MOD_SHAPESHIFT) continue;
       const amount = h.amounts[e.i];
       if (amount === undefined) throw new Error(`held aura ${h.spell} effect ${e.i}: no held amount`);
       effects.push({ aura: e.aura, amount, misc: e.misc, miscB: e.miscB, spell: h.spell, i: e.i });

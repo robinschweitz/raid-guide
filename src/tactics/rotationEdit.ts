@@ -8,7 +8,7 @@ import type { HealProfile } from "../engine/healTarget.ts";
 import { KITS, ROTATION_SPELLS } from "../engine/character/specs.ts";
 
 export type FormKind = "buff" | "debuff" | "hot" | "cooldown" | "mana" | "targetHp" | "health" | "runicPower" | "members" | "moving" | "lastCast" | "targetInMelee" | "cooldownRunning"
-  | "energy" | "combo" | "rage" | "lifetime" | "anyDebuff";
+  | "energy" | "combo" | "rage" | "lifetime" | "anyDebuff" | "totem";
 export type Compare = "up" | "down" | "remainsBelow" | "stacksAtLeast" | "stacksBelow" | "ready" | "below" | "atLeast" | "yes" | "no" | "pointsAtLeast" | "pointsBelow" | "after" | "secondsAtLeast";
 /**
  * One condition in the form: its kind, its spell name (buff, debuff, hot, cooldown), its comparison and its number (null when empty);
@@ -44,6 +44,8 @@ export const FORM: Readonly<Record<FormKind, { subject: "aura" | "kit" | null; c
   lifetime: { subject: null, compares: ["secondsAtLeast"] },
   // 17 Dec 2026: anyone's debuff on the target (rotation.ts anyDebuff: the Fury Warrior's Sunder Armor), as the HoT kind's comparisons.
   anyDebuff: { subject: "aura", compares: ["up", "down", "remainsBelow", "stacksBelow"] },
+  // 17 Dec 2026: the kit totem's slot held (rotation.ts totemUp): "down" first, as the totem entries use it.
+  totem: { subject: "kit", compares: ["down", "up"] },
 };
 
 export const takesNumber = (compare: Compare): boolean =>
@@ -110,6 +112,7 @@ export function formOf(c: Cond): CondForm {
   if ("comboAtLeast" in o) return { kind: "combo", subject: null, compare: "pointsAtLeast", value: o.comboAtLeast as number | null };
   if ("comboBelow" in o) return { kind: "combo", subject: null, compare: "pointsBelow", value: o.comboBelow as number | null };
   if ("rageAtLeast" in o) return { kind: "rage", subject: null, compare: "pointsAtLeast", value: o.rageAtLeast as number | null };
+  if ("totem" in o) return { kind: "totem", subject: o.totem as string, compare: o.up ? "up" : "down", value: null };
   if ("lifetimeAtLeast" in o) return { kind: "lifetime", subject: null, compare: "secondsAtLeast", value: o.lifetimeAtLeast as number | null };
   throw new Error(`not a condition of the closed list: ${JSON.stringify(c)}`);
 }
@@ -135,6 +138,7 @@ export function condOf(f: CondForm): Cond {
     case "combo": return f.compare === "pointsBelow" ? { comboBelow: n } : { comboAtLeast: n };
     case "rage": return { rageAtLeast: n };
     case "lifetime": return { lifetimeAtLeast: n };
+    case "totem": return { totem: s, up: f.compare === "up" };
     case "anyDebuff": return f.compare === "remainsBelow" ? { anyDebuff: s, remainsBelow: n } : f.compare === "stacksBelow" ? { anyDebuff: s, stacksBelow: n } : { anyDebuff: s, up: f.compare === "up" };
   }
 }
@@ -188,6 +192,7 @@ export function checkOf(c: Cond, names: Readonly<Record<string, number>>): Check
     case "combo": return { kind: f.compare === "pointsBelow" ? "comboBelow" : "comboAtLeast", spell: 0, arg: n };
     case "rage": return { kind: "rageAtLeast", spell: 0, arg: n };
     case "lifetime": return { kind: "lifetimeAtLeast", spell: 0, arg: n };
+    case "totem": return { kind: "totemUp", spell, arg: f.compare === "up" };
     case "anyDebuff": return f.compare === "remainsBelow" ? { kind: "anyDebuffRemainsBelow", spell, arg: n } : f.compare === "stacksBelow" ? { kind: "anyDebuffStacksBelow", spell, arg: n } : { kind: "anyDebuffUp", spell, arg: f.compare === "up" };
   }
 }

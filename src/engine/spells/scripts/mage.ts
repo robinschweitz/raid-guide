@@ -1,13 +1,16 @@
 // The Fire Mage's AzerothCore scripts (stage S1b), from .pb-build/src/server/scripts/Spells/spell_mage.cpp (MAGE),
 // registered by their spell_script_names names into hooks.ts. Each cites its class and lines.
 
+import type { Aura, Unit, World } from "../../types.ts";
 import { emit } from "../../world.ts";
+import { removeAuraEntry } from "../../combat.ts";
 import { unitRng } from "../../rng.ts";
-import { castTriggered } from "../cast.ts";
+import { castTriggered, queueCast } from "../cast.ts";
 import { chainOf, rankOf, recordOf, spellInfo } from "../data.ts";
 import { maxTicks } from "../auras.ts";
 import { AURA, auraKey, heldAmount, passiveKey } from "../mods.ts";
-import { powerCostOf } from "../damage.ts";
+import { powerCostOf, spellBaseDamageBonusDone } from "../damage.ts";
+import { levelPenalty } from "../heal.ts";
 import { rollChance } from "../rolls.ts";
 import { eventSpell, HIT, PROC } from "../procs.ts";
 import { auraScripts, spellScripts } from "../hooks.ts";
@@ -15,6 +18,7 @@ import { SCRIPT_CASTS } from "./casts.ts";
 import { auraEffectByIcon, holds, pctOf, scriptState } from "./common.ts";
 import { castDelayedWithPeriodicAmount } from "./delayedPeriodic.ts";
 
+const f = Math.fround;
 const MISSILE_BARRAGE_PROC = 44401, IGNITE = 12654, EMPOWERED_FIRE_PROC = 67545;
 const HOT_STREAK_PROC = 48108, T8_4P = 64869, T10_2P = 70752, T10_2P_EFFECT = 70753;
 const MOE_ENERGIZE = 29077, BURNOUT_TRIGGER = 44450, LIVING_BOMB_R1 = 44457, ICON_LIVING_BOMB = 3000;
@@ -235,6 +239,88 @@ spellScripts["spell_mage_arcane_blast"] = {
   casts: SCRIPT_CASTS.spell_mage_arcane_blast,
   effectLaunch: { 1: () => "prevent" },
   afterCast: (world, caster, spell, _targets, at) => castTriggered(world, caster, caster, spell.effects[1]!.trigger, at),
+};
+
+/** SPELL_MAGE_PERMAFROST_AURA, SPELL_MAGE_COMBUSTION, SPELL_MAGE_COMBUSTION_PROC (MAGE enum l.38–48). */
+const PERMAFROST_AURA = 68391, COMBUSTION = 11129, COMBUSTION_PROC = 28682;
+/** SPELL_MAGE_FROST_WARDING_R1 and SPELL_MAGE_INCANTERS_ABSORBTION_R1 (MAGE enum l.42–44): the talents' first ranks. */
+const FROST_WARDING_R1 = 11189, INCANTERS_ABSORPTION_R1 = 44394;
+
+// -44614 Frostfire Bolt (spell_mage_frostfire_bolt, MAGE l.1501–1527; the Fire Mage's full bar, 17 Dec 2026):
+// - AfterEffectApply of effect 0 (MOD_DECREASE_SPEED, AURA_EFFECT_HANDLE_REAL_OR_REAPPLY_MASK): the caster, when there, casts Permafrost 68391
+//   at the holder, triggered, with the aura effect (l.1511–1515). Both a new aura (afterApply) and a refresh (afterReapply: SetStackAmount's
+//   ChangeAmount with AURA_EFFECT_HANDLE_REAPPLY, SA l.1069–1076, SAE l.713–733).
+// - AfterEffectRemove of effect 0 (REAL): the holder's RemoveAurasDueToSpell(68391), every caster's, AURA_REMOVE_BY_DEFAULT (l.1517–1520).
+// 68391's MOD_HEALING_PCT is 0 without the Permafrost talent's spell mod (Spell.dbc: base points −1, DieSides 1); the Fire premade lacks it.
+const permafrost = (world: World, holder: Unit, aura: Aura, at: number): void => {
+  const caster = world.units[aura.source];
+  if (caster) castTriggered(world, caster, holder, PERMAFROST_AURA, at, { triggeredBy: aura.spell, byAura: { holder, held: aura, effect: 0 } });
+};
+auraScripts["spell_mage_frostfire_bolt"] = {
+  casts: SCRIPT_CASTS.spell_mage_frostfire_bolt,
+  afterApply: { 0: permafrost },
+  afterReapply: { 0: permafrost },
+  afterRemove: { 0: (world, holder, _aura, _mode, at) => { for (const a of [...holder.auras]) if (a.spell === PERMAFROST_AURA) removeAuraEntry(world, holder, a, "default", at); } },
+};
+
+// 11129 Combustion (spell_mage_combustion, MAGE l.1050–1083; spell_proc 2026_02_18_01 l.99 with Charges 3 from 2026_02_19_03 l.5): DoCheckProc
+// on every event its spell_proc row lets through (a fire spell of the masks' hit, DONE_SPELL_MAGIC_DMG_CLASS_NEG):
+// - every hit adds a stack of 28682: an event 1 ms on (m_Events.AddEventAtOffset) in which a player actor still holding Combustion casts 28682
+//   at himself, triggered (l.1064–1072; cast.ts queueCast with `ifHolds`);
+// - only a critical hit takes a charge: the check is PROC_HIT_CRITICAL (l.1075). Its third charge ends Combustion, and spell_linked_spell's
+//   remove link (−11129 → −28682, spell_linked_spell base l.189) takes the stacks.
+auraScripts["spell_mage_combustion"] = {
+  casts: SCRIPT_CASTS.spell_mage_combustion,
+  checkProc: (c) => {
+    const actor = c.ev.actor;
+    if (actor.kind === "player") queueCast(actor, { at: c.ev.at + 1, spell: COMBUSTION_PROC, target: actor.id, ifHolds: COMBUSTION });
+    return (c.ev.hitMask & HIT.CRITICAL) !== 0;
+  },
+};
+
+// 28682 Combustion's stack (spell_mage_combustion_proc, MAGE l.414–434): AfterEffectRemove of effect 0 (ADD_FLAT_MODIFIER, REAL): the holder's
+// RemoveAurasDueToSpell(11129), AURA_REMOVE_BY_DEFAULT, whatever the mode.
+auraScripts["spell_mage_combustion_proc"] = {
+  casts: SCRIPT_CASTS.spell_mage_combustion_proc,
+  afterRemove: { 0: (world, holder, _aura, _mode, at) => { for (const a of [...holder.auras]) if (a.spell === COMBUSTION) removeAuraEntry(world, holder, a, "default", at); } },
+};
+
+// -5143 Arcane Missiles (spell_mage_arcane_missiles, MAGE l.1451–1478): AfterEffectRemove of effect 1 (PERIODIC_TRIGGER_SPELL, REAL): with the
+// T10 2P bonus 70752 and the script's _canProcT10, the holder casts 70753 at himself. _canProcT10 is set only by AllowT10Proc, which
+// spell_mage_missile_barrage_proc calls when Missile Barrage 44401 is spent (l.1576–1621): not built, and a holder with the talent is refused at
+// that script (runner.ts checkKit). Without it the flag stays false: the hook does nothing.
+auraScripts["spell_mage_arcane_missiles"] = {
+  casts: SCRIPT_CASTS.spell_mage_arcane_missiles,
+  afterRemove: { 1: () => undefined },
+};
+
+/**
+ * The wards' and Mana Shield's DoEffectCalcAmount (spell_mage_fire_frost_ward MAGE l.530–543, spell_mage_mana_shield l.799–811): with a caster,
+ * amount += int32(bonus × SpellBaseDamageBonusDone(the spell's school mask) × CalculateLevelPenalty), bonus 0.8068f or 0.8053f, in float.
+ */
+const wardAmount = (bonus: number) => (c: { caster: Unit; spell: number; amount: number }): number => {
+  const spell = spellInfo(c.spell);
+  let b = f(bonus * f(spellBaseDamageBonusDone(c.caster, spell.school)));
+  b = f(b * levelPenalty(c.caster, spell));
+  return c.amount + Math.trunc(b);
+};
+/** The talents spell_mage_incanters_absorbtion_base_AuraScript and the wards' Absorb read (MAGE l.444–461, l.545–571): not built. */
+const refuseWardTalents = (holder: Unit): void => {
+  for (const first of [FROST_WARDING_R1, INCANTERS_ABSORPTION_R1]) {
+    const chain = chainOf(first);
+    if ((chain.length ? chain : [first]).some((id) => holds(holder, id))) throw new Error(`${holder.name}: talent ${first} on the mage's wards (MAGE l.444–461, l.545–571) is not built`);
+  }
+};
+
+// -543 Fire Ward, -6143 Frost Ward (spell_mage_fire_frost_ward, MAGE l.522–579): DoEffectCalcAmount of effect 0 (SCHOOL_ABSORB): the spell power
+// share (wardAmount, +80.68 %); OnEffectAbsorb (Frost Warding's reflect roll, l.545–571) and AfterEffectAbsorb (Incanter's Absorption, the base
+// script's Trigger l.444–461) act only for a holder with those talents, which the Fire premade lacks: such a holder is refused (checkHolder).
+auraScripts["spell_mage_fire_frost_ward"] = {
+  casts: SCRIPT_CASTS.spell_mage_fire_frost_ward,
+  calcAmount: { 0: wardAmount(0.8068) },
+  checkHolder: refuseWardTalents,
+  absorb: { 0: (c, absorb) => { refuseWardTalents(c.holder); return absorb; } },
+  afterAbsorb: { 0: (c) => refuseWardTalents(c.holder) },
 };
 
 spellScripts["spell_mage_ice_block"] = {

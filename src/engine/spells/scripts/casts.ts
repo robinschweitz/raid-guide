@@ -16,13 +16,30 @@ export const SCRIPT_CASTS = {
   spell_warl_life_tap: [31818], // The Affliction raid build does not take Mana Feed.
   spell_warl_demonic_circle_summon: [62388],
   spell_warl_demonic_pact: [],
+  // The charm table's warlock spells (17 Dec 2026): Shadowflame's DoT, 47960 for rank 1 47897, else 61291 (WARL l.146–160); Banish casts
+  // nothing (WARL l.517–542); Curse of Doom's Doomguard 18662 (WARL l.1066–1097) is not built: its hook throws before the cast.
+  spell_warl_shadowflame: [47960, 61291],
+  spell_warl_banish: [],
+  spell_warl_curse_of_doom: [],
   // The Elemental Shaman (scripts/shaman.ts): Lava Flows' haste ranks, Lightning Shield's damage rank 11, Lightning Overload's two copies.
   spell_sha_flame_shock: [64694, 65263, 65264],
   spell_sha_thunderstorm: [],
   spell_sha_lightning_shield: [49279],
   spell_sha_elemental_focus: [],
   spell_sha_lightning_overload: [45284, 45297],
-  spell_sha_glyph_of_totem_of_wrath: [],
+  // The shamans' full kits (17 Dec 2026): Heroism's Exhaustion on each hit unit (SHA l.897–901).
+  spell_sha_heroism: [57723],
+  // Earthliving Weapon's proc is the default PROC_TRIGGER_SPELL's (52000); the script only checks it (SHA l.722–748).
+  spell_sha_earthliving_weapon: [],
+  // The totems (17 Dec 2026, scripts/totems.ts): the glyph's and Totem of Wrath's spell power 63283 (SHA l.1649–1667, l.111–131), Fire
+  // Nova's triggered rank 9 61654 (spell_ranks of 8349; SHA l.789–798), Mana Tide's trigger 39610 and its energize 39609 (SHA l.1091–1145),
+  // Healing Stream's heal 52042 (SHA l.840–879).
+  spell_sha_glyph_of_totem_of_wrath: [63283],
+  spell_sha_totem_of_wrath: [63283],
+  spell_sha_fire_nova: [61654],
+  spell_sha_mana_tide: [39610],
+  spell_sha_mana_tide_totem: [39609],
+  spell_sha_healing_stream_totem: [52042],
   // The warriors (scripts/warrior.ts, 11 Dec 2026).
   spell_warr_bloodthirst: [23885],
   spell_warr_bloodthirst_heal: [],
@@ -84,6 +101,14 @@ export const SCRIPT_CASTS = {
   spell_mage_molten_armor: [],
   // Focus Magic's return 54648, cast by its target at the mage (MAG l.608–616; S5b Task 27).
   spell_mage_focus_magic: [54648],
+  // The Fire Mage's full bar (17 Dec 2026): Frostfire Bolt's Permafrost 68391 (l.1513); Combustion's stack 28682 (l.1071); Arcane Missiles'
+  // T10 2P 70753 is cast only after Missile Barrage (not built: never); the wards cast only with talents the premade lacks (refused).
+  spell_mage_frostfire_bolt: [68391],
+  spell_mage_combustion: [28682],
+  // 28682's remove takes Combustion 11129 (l.414–434): a removal, no cast.
+  spell_mage_combustion_proc: [],
+  spell_mage_arcane_missiles: [],
+  spell_mage_fire_frost_ward: [],
 
   // The Death Knight's scripts (spell_dk.cpp, DK; enum DeathKnightSpells l.34–110).
   // Death Strike's heal 45470 (DK l.1660), cast not triggered.
@@ -241,6 +266,14 @@ export const SCRIPT_CASTS = {
   spell_rog_blade_flurry: [22482],
   spell_rog_combat_potency: [],
   spell_rog_prey_on_the_weak: [58670],
+  // Killing Spree 51690 (ROG l.305–421; spell_script_names one name for the SpellScript and the AuraScript, RegisterSpellAndAuraScriptPair
+  // l.1219): the aura's apply casts 61851 at the rogue (l.322–325), each tick 57840 (the teleport) and 57841 (the weapon damage) at a
+  // target of its list (l.327–354).
+  spell_rog_killing_spree: [61851, 57840, 57841],
+  // Tricks of the Trade 57934 (ROG l.620–683, the pair registered l.1225): its proc casts 57933 at the redirect target and 59628 at the
+  // rogue (l.637–648); 59628's script only unregisters (l.684–698).
+  spell_rog_tricks_of_the_trade: [57933, 59628],
+  spell_rog_tricks_of_the_trade_proc: [],
 
   // The priest's scripts (spell_priest.cpp, PRI; stage S7a).
   // Power Word: Shield (PRI l.660–768, one name for the SpellScript and the AuraScript, RegisterSpellAndAuraScriptPair l.1444): the
@@ -285,6 +318,15 @@ export const SCRIPT_CASTS = {
   spell_hun_volley_trigger: [],
   // S8a2 Task 14: spell_hun_disengage (HUN l.983–1000) casts nothing.
   spell_hun_disengage: [],
+  // 17 Dec 2026, the full bars. Mend Pet's spell_hun_check_pet_los (HUN l.92–121) only checks.
+  spell_hun_check_pet_los: [],
+  // The Glyph of Mend Pet's happiness 57894 at the pet (HUN l.1486–1493), built with Mend Pet.
+  spell_hun_glyph_of_mend_pet: [57894],
+  // Vanish (ROG l.757–790): Stealth 1784 when not held (Clean Escape 23582 is not in the premade: an error where held); Vanish Purge's script
+  // removes by mechanic (ROG l.727–754); Shiv casts 5940 (ROG l.593–618).
+  spell_rog_vanish: [1784],
+  spell_rog_vanish_purge: [],
+  spell_rog_shiv: [5940],
 } as const satisfies Record<string, readonly number[]>;
 
 /**
@@ -297,7 +339,9 @@ export const SCRIPT_CASTS = {
  */
 export const SCRIPT_RANK_CHAINS: readonly number[] = [51726, 50508, 14898, 47562, 66198, 66196, 66215, 66188,
   // The shaman's (scripts/shaman.ts): Lava Flows 51480 and its haste 64694, Lightning Shield's damage 26364.
-  51480, 64694, 26364, 51466];
+  51480, 64694, 26364, 51466,
+  // The shamans' full kits (17 Dec 2026): Blessing of the Eternals 51554, read by spell_sha_earthliving_weapon (SHA l.739).
+  51554];
 
 /**
  * The spells AzerothCore's effect handlers cast by id, by the effect (SpellEffects): EffectActivateRune casts 47804 "Rune Test
@@ -330,10 +374,25 @@ export const SPECIFIC_MOD_CASTS: Readonly<Record<number, readonly number[]>> = {
 export const DUMMY_CASTS: Readonly<Record<number, readonly number[]>> = { 34026: [34027], 55198: [55166] };
 
 /**
+ * The spells AuraEffect::HandleAuraModShapeshift casts by id at a form's apply (SAE l.2115–2151), by the form (its MOD_SHAPESHIFT misc):
+ * Furor's energy 17099 entering cat (CastCustomSpell with min(the energy before, Furor's chance), l.2128–2134) and its rage 17057 entering
+ * bear or dire bear (urand(0, 99) < the chance, l.2135–2139). runner.ts checkKit adds them for a kit spell holding that form; the export
+ * gives them cast fields (stance.ts setStance casts them).
+ */
+export const SHAPESHIFT_CASTS: Readonly<Record<number, readonly number[]>> = { 1: [17099], 5: [17057], 8: [17057] };
+
+/**
  * The spells Spell::EffectSchoolDMG casts by id, by the damage spell: runner.ts checkKit adds them; the export gives them cast fields.
  * Shadow Bite 54053: Improved Felhunter's mana 54425 for the pet of an owner with the talent (SE l.445–458).
  */
 export const SCHOOL_DMG_CASTS: Readonly<Record<number, readonly number[]>> = { 54053: [54425] };
+
+/**
+ * The spells Spell::EffectDispel casts by id on a success, by the dispel spell (17 Dec 2026, the warlock's full kit): runner.ts checkKit adds
+ * them; the export gives them cast fields. Devour Magic 48011 (SPELLFAMILY_WARLOCK, SPELLCATEGORY_DEVOUR_MAGIC 12, SpellMgr.h l.43): its heal
+ * 19658 at the felhunter, and at an owner holding the Glyph of Felhunter 56249 (SE l.2822–2832; dispel.ts).
+ */
+export const DISPEL_CASTS: Readonly<Record<number, readonly number[]>> = { 48011: [19658] };
 
 /**
  * The items a script makes (spells/items.ts addItem), by script name, for tools/character-data.ts to export (characters.json `carried`):
@@ -352,3 +411,9 @@ export const SCRIPT_READS: Readonly<Record<string, readonly number[]>> = { spell
  * ranks by the aura's id, prio 3. Read at death by spells/selfRes.ts; exported by tools/character-data.ts. Rank 7 only: the kit's.
  */
 export const SELF_RES: Readonly<Record<number, number>> = { 47883: 47882 };
+/**
+ * Reincarnation (17 Dec 2026, the shamans' full kits): GetResurrectionSpellId's prio 1 (P l.12998–13000), when no aura gave one: the shaman
+ * knows the passive 20608, Reincarnation 21169 is off cooldown, and he holds the Glyph of Renewed Life 58059 or carries an Ankh 17030.
+ * Exported by tools/character-data.ts; read by spells/selfRes.ts.
+ */
+export const REINCARNATION = { passive: 20608, spell: 21169, glyph: 58059, ankh: 17030 } as const;

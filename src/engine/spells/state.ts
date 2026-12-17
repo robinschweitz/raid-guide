@@ -19,6 +19,7 @@ import type { QueuedRequest } from "./spellQueue.ts";
 export type Request =
   | { kind: "cast"; intent: Intent; at: number; origin: "bot" | "client"; first?: true }
   | { kind: "cancel"; spell: number; at: number }
+  | { kind: "cancelAura"; spell: number; at: number }
   | { kind: "attack"; target: number; at: number }
   | { kind: "stop"; at: number };
 
@@ -44,8 +45,10 @@ export interface Missile {
  * A cast waiting on the caster's event queue (Unit::m_Events, a BasicEvent such as AuraMunchingQueue U l.15896–15933).
  * `trigger`: the triggering aura entry (its holder, mods.ts auraKey and effect index), which AuraMunchingQueue looks for again when it
  * runs and forgets when it is gone (U l.15907–15917); without it `triggeredBy` is kept as it is.
+ * `ifHolds`: an aura the caster must still hold when the event runs, else it casts nothing (spell_mage_combustion's event, MAGE l.1069–1074:
+ * HasAura(SPELL_MAGE_COMBUSTION)).
  */
-export interface Queued { at: number; spell: number; target: number; amounts?: Record<number, number>; triggeredBy?: number; trigger?: { holder: number; key: string; effect: number } }
+export interface Queued { at: number; spell: number; target: number; amounts?: Record<number, number>; triggeredBy?: number; trigger?: { holder: number; key: string; effect: number }; ifHolds?: number }
 
 export interface CasterState {
   /** When each aura last came onto the caster (auras.ts applyAura), by spell; rotation.ts buffAfter reads it (13 Dec 2026). */
@@ -108,6 +111,14 @@ export interface CasterState {
   heals: { spell: number; target: number; at: number; heal: number; gain: number; overheal: number; crit: boolean; tick: boolean; rolled?: number }[];
   /** The unit's power type (ChrClasses.dbc's DisplayPower): runic power for a Death Knight (data.ts POWER.RUNIC_POWER), mana for the others built. */
   powerType: number;
+  /**
+   * A druid's powers beside her active one (spells/power.ts): AzerothCore keeps every power in a field of its own (UNIT_FIELD_POWER1 + power,
+   * Unit::SetPower U l.12107), and a form changes only which one is active (Unit::setPowerType U l.6809–6854). Her mana while she is in
+   * cat or bear form (Player::RegenerateAll regenerates it every update whatever the form, P l.1813) and her energy while she is not in cat
+   * form (l.1811; its maximum GetCreatePowers(POWER_ENERGY) 100, U l.12187–12212), each with its regeneration's fraction. Absent for every
+   * other unit.
+   */
+  kept?: { mana?: { value: number; fraction: number }; energy?: { value: number; fraction: number } };
   /** A Death Knight's runes (runes.ts), else null. */
   runes: RuneState | null;
   /** The next tick of the 2 s regeneration counter (m_regenTimerCount, P l.1835–1848), exact ms from enableCaster on (the login), and runic power's fraction (m_powerFraction). */

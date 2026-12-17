@@ -19,6 +19,7 @@ import { effectValue } from "./damage.ts";
 import { isRangedWeaponSpell } from "./melee.ts";
 import { totalAttackPower } from "../character/sheet.ts";
 import { casterState } from "./state.ts";
+import { registeredOwner } from "../petOwners.ts";
 
 const f = Math.fround;
 
@@ -57,8 +58,29 @@ export const pctOfMaxHealth = (unit: Unit, pct: number): number => Math.trunc(f(
  */
 function pctHealingDone(caster: Unit, spell: SpellInfo, includeDonePct: boolean): number {
   if (hasAttr(spell, ATTR.IGNORE_CASTER_MODIFIERS) || hasAttr(spell, IGNORE_HEALTH_MODIFIERS) || spell.family === FAMILY_POTION) return f(1);
-  if (spell.id === 52042 || spell.id === 63544) throw new Error(`spell ${spell.id}: SpellPctHealingModsDone's case for it (U l.9339–9358) is not built`);
-  return includeDonePct ? f(auraProductF(caster, MOD_HEALING_DONE_PERCENT)) : f(1);
+  if (spell.id === 63544) throw new Error(`spell ${spell.id}: SpellPctHealingModsDone's case for it (U l.9339–9358) is not built`);
+  let mod = includeDonePct ? f(auraProductF(caster, MOD_HEALING_DONE_PERCENT)) : f(1);
+  // Healing Stream Totem's heal 52042 (U l.9341–9352; totems.ts, 17 Dec 2026), with `caster` the totem's owner (the redirect at the
+  // function's head, l.9280–9283, and `owner = GetOwner() ? GetOwner() : this`, l.9303): the Glyph of Healing Stream Totem 55456's effect 0,
+  // then Restorative Totems' DUMMY, GetDummyAuraEffect(SPELLFAMILY_SHAMAN, icon 338, effect 1) (U l.5597–5609), each AddPct.
+  if (spell.id === 52042) {
+    const glyph = auraEffectsOf(caster).find((e) => e.spell === GLYPH_OF_HEALING_STREAM_TOTEM && e.i === 0);
+    if (glyph) mod = addPct(mod, glyph.amount);
+    const restorative = restorativeTotemsOf(caster);
+    if (restorative !== undefined) mod = addPct(mod, restorative);
+  }
+  return mod;
+}
+
+/** SPELL_SHAMAN_GLYPH_OF_HEALING_STREAM_TOTEM (SHA l.47); SHAMAN_ICON_ID_RESTORATIVE_TOTEMS (SHA l.93); SPELLFAMILY_SHAMAN 11. */
+export const GLYPH_OF_HEALING_STREAM_TOTEM = 55456;
+const ICON_RESTORATIVE_TOTEMS = 338, FAMILY_SHAMAN = 11;
+/**
+ * Restorative Totems' amount: the unit's first DUMMY aura effect 1 of SPELLFAMILY_SHAMAN with icon 338 (GetDummyAuraEffect U l.5597–5609;
+ * GetAuraEffect(SPELL_AURA_DUMMY, SPELLFAMILY_SHAMAN, icon, 1), spell_sha_healing_stream_totem SHA l.858–860), or undefined.
+ */
+export function restorativeTotemsOf(unit: Unit): number | undefined {
+  return auraEffectsOf(unit).find((e) => e.aura === AURA.DUMMY && e.i === 1 && e.family === FAMILY_SHAMAN && recordOf(e.spell)?.icon === ICON_RESTORATIVE_TOTEMS)?.amount;
 }
 
 /** The healing done's class scripts (OVERRIDE_CLASS_SCRIPTS of the caster that affect the spell): an error where met. */
@@ -106,6 +128,8 @@ export interface HealOpts { kind?: "direct" | "dot"; stack?: number; includeDone
  * BonusMultiplier is 0, so DoneTotal stays 0.
  */
 export function healingDone(caster: Unit, _victim: Unit, spell: SpellInfo, i: number, amount: number, ctx?: CastContext, opts: HealOpts = {}): number {
+  // A totem's heal takes its owner's bonus (totems.ts, 17 Dec 2026): SpellHealingBonusDone returns the owner's (U l.9366–9370).
+  if (caster.kind === "totem") return healingDone(registeredOwner(caster), _victim, spell, i, amount, ctx, opts);
   const kind = opts.kind ?? "direct", stack = opts.stack ?? 1;
   if (spell.family === FAMILY_POTION) return amount;
   checkHealClassScripts(caster, spell);

@@ -18,7 +18,7 @@ import { unitRng } from "../rng.ts";
 import { removeAuraEntry } from "../combat.ts";
 import { ATTR, AURA_EFFECTS, dataGeneration, DMG_CLASS, EFFECT, enchantProcOf, hasAttr, moduleSpellInfo, procConditionsOf, procOf, recordHasAttr, recordOf, scriptNamesOf, spellInfo, WEAPON_EFFECTS, type EffectData, type EnchantProcEntry, type ProcCondition, type ProcEntry, type SpellInfo, type SpellRecord } from "./data.ts";
 import { applyModF, AURA, auraKey, auraModsOf, heldAmount, isAffected, OP, passiveKey, spellMod, type CastContext } from "./mods.ts";
-import { mostHpMissingInRaid } from "./friendly.ts";
+import { isEnemyOf, mostHpMissingInRaid } from "./friendly.ts";
 import { rollChance } from "./rolls.ts";
 import { auraScripts, castHooks, inScript, outsideScripts, provisionHooks, requireScript, type AuraScript, type HitOpts, type ProcCall } from "./hooks.ts";
 import { castTriggered, procTriggerDamage } from "./cast.ts";
@@ -114,8 +114,8 @@ const CREATURE_TYPE_CRITTER = 8, CREATURE_TYPE_TOTEM = 11, FLAG_EXTRA_NO_XP = 0x
 
 /**
  * Player::isHonorOrXPTarget (P l.13006–13020) by numbers: false at or below the actor's gray level (the victim's GetLevel, not the level
- * for the target); for a creature also false for a critter (IsCritter: its type) or a CREATURE_FLAG_EXTRA_NO_XP creature. The engine has
- * no pets [I]; a totem is UNIT_MASK_TOTEM there, not built: a creature of the totem type is an error (S8a1 Task 11). `name` names the
+ * for the target); for a creature also false for a critter (IsCritter: its type) or a CREATURE_FLAG_EXTRA_NO_XP creature. A pet is
+ * isHonorOrXPTarget's case (a unit's kind); a totem is UNIT_MASK_TOTEM there, not built: a creature of the totem type is an error (S8a1 Task 11). `name` names the
  * victim in that error.
  */
 export function xpOrHonorTarget(actorLevel: number, victimLevel: number, creature: { type: number; flagsExtra: number } | null, name = "the victim"): boolean {
@@ -125,8 +125,12 @@ export function xpOrHonorTarget(actorLevel: number, victimLevel: number, creatur
   return creature.type !== CREATURE_TYPE_CRITTER && (creature.flagsExtra & FLAG_EXTRA_NO_XP) === 0;
 }
 
-/** The same for units: the victim's own level (GetLevel), its creature data (melee.ts creatureOf) unless it is a player. */
+/**
+ * The same for units: the victim's own level (GetLevel), its creature data (melee.ts creatureOf) unless it is a player. A pet (kind "pet",
+ * S8a2 pet.ts) is a creature whose IsPet is true: false (P l.13014–13016), whatever its level.
+ */
 export function isHonorOrXPTarget(world: World, actor: Unit, victim: Unit): boolean {
+  if (victim.kind === "pet") return false;
   return xpOrHonorTarget(actor.level, victim.level, victim.kind === "player" ? null : creatureOf(world, victim), victim.name);
 }
 
@@ -335,9 +339,18 @@ const checkNotBuilt = (spell: number, e: EffectData): void => {
 const handleNotBuilt = (spell: number, e: EffectData): void => {
   if (HANDLE_NOT_BUILT.has(e.aura)) throw new Error(`aura ${spell} effect ${e.i}: the proc of aura type ${e.aura} is not built`);
 };
-const stealth = (spell: number, record: SpellRecord): void => {
-  if (record.effects.some((e) => e.aura === 16)) throw new Error(`aura ${spell}: stealth procs are not built`);
+/**
+ * Aura::GetProcEffectMask's stealth part (SA l.2294–2300; Stealth 1784, 17 Dec 2026): an aura with SPELL_AURA_MOD_STEALTH 16 does not spend
+ * its charge on a friendly event: a positive spell, an actor not hostile to the holder (IsHostileTo: isEnemyOf, friendly.ts), or a spell
+ * with SPELL_ATTR0_CU_DONT_BREAK_STEALTH (spell_custom_attr 0x40: Hunter's Mark 53338 among the runners', read 17 Dec 2026; a boss
+ * module's spells are not in the table's rows checked [I]). A white swing (no spell) passes. The static check (checkProcAura) has nothing to refuse.
+ */
+const STEALTH_KEPT_BY: ReadonlySet<number> = new Set([53338]);
+const stealthKept = (world: World, c: Candidate, ev: ProcEvent): boolean => {
+  if (!c.record.effects.some((e) => e.aura === 16) || !ev.spell) return false;
+  return isPositiveSpell(ev.spell) || !isEnemyOf(world, ev.actor, c.holder) || STEALTH_KEPT_BY.has(ev.spell.id);
 };
+
 
 /** AuraEffect::CheckEffectProc's aura-type part (SAE l.1220–1302); a script's DoCheckEffectProc (l.1216) is not built: no S1 script has one. */
 function checkEffectProc(c: Candidate, e: EffectData, ev: ProcEvent): boolean {
@@ -490,7 +503,7 @@ function procEffectMask(world: World, c: Candidate, ev: ProcEvent): number {
         && !(ev.typeMask & AUTO_ATTACK) && !(ev.typeMask & (P.KILL | P.KILLED | P.DEATH)) && !(ev.spell && hasAttr(ev.spell, ATTR.NOT_A_PROC))) return 0;
   }
   // SPELL_AURA_MOD_STEALTH 16 (l.2295–2300).
-  stealth(c.spell, record);
+  if (stealthKept(world, c, ev)) return 0;
   if (c.held?.charges === 0) return 0;
   if (cooldownOf(c) > ev.at) return 0;
   if (!canSpellTriggerProcOnEvent(entry, ev, world)) return 0;
@@ -719,7 +732,6 @@ export function checkProcAura(id: number, passive: boolean, player: boolean): nu
   const rows = procConditionsOf(id);
   checkConditions(id, rows);
   for (const row of rows) if (!recordOf(row.value1)) throw new Error(`aura ${id}: its proc condition's aura ${row.value1} is not exported (node tools/character-data.ts)`);
-  stealth(id, record);
   for (const n of scriptNamesOf(id)) requireScript("aura", id, n, "aura");
   if (entry.attributes & ATTR_P.USE_STACKS_FOR_CHARGES) stacksNotBuilt(id);
   if (passive && entry.charges) passiveChargesNotBuilt(id);
@@ -741,13 +753,14 @@ export function checkProcAura(id: number, passive: boolean, player: boolean): nu
 /**
  * The flags the proc events of this spell's cast raise, as procCast, procFinish, procHit and procPeriodic give them,
  * with their errors (a spell whose positivity is not checked, a melee or ranged spell): `done` on the caster; `taken`
- * on the hit target, with TAKEN_DAMAGE for school damage (procHit's struck target); a periodic-damage aura adds
+ * on the hit target, with TAKEN_DAMAGE for school damage and a health leech (procHit's struck target); a periodic-damage aura adds
  * DONE_PERIODIC and, on its holder, TAKEN_PERIODIC and TAKEN_DAMAGE; a periodic-heal aura DONE_PERIODIC and TAKEN_PERIODIC
  * (procPeriodicHeal).
  */
 export function procFlagsOf(spell: SpellInfo): { done: number; taken: number } {
   let [done, taken] = classFlags(spell, isPositiveSpell(spell));
-  if (spell.effects.some((e) => e.effect === EFFECT.SCHOOL_DAMAGE || WEAPON_EFFECTS.has(e.effect))) taken |= P.TAKEN_DAMAGE;
+  // A health leech's damage too (m_damage above 0 at DoAllEffectOnTarget, S l.2881, l.2954: Death Coil 47860).
+  if (spell.effects.some((e) => e.effect === EFFECT.SCHOOL_DAMAGE || e.effect === EFFECT.HEALTH_LEECH || WEAPON_EFFECTS.has(e.effect))) taken |= P.TAKEN_DAMAGE;
   if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.PERIODIC_DAMAGE)) { done |= P.DONE_PERIODIC; taken |= P.TAKEN_PERIODIC | P.TAKEN_DAMAGE; }
   if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === PERIODIC_HEAL)) { done |= P.DONE_PERIODIC; taken |= P.TAKEN_PERIODIC; }
   return { done, taken };
@@ -1030,6 +1043,17 @@ export function canMeet(entry: ProcEntry, flags: number, spells: readonly SpellI
  *   0x40110000, 0x40010000, 0x40110010 (no AURA_IS_DEBUFF 0x04000000); Mechanic 17, 17, 5, 2 (Spell.dbc field 3, read 7 Dec 2026), none
  *   MECHANIC_IMMUNE_SHIELD 29 (l.3063–3069); no spell_custom_attr row (spell_custom_attr.sql and the updates, checked 7 Dec 2026). Cyclone
  *   33786 is above.
+ * - The Death Knight and druid kits (all classes goal, 17 Dec 2026; no spell_custom_attr row for any, checked 17 Dec 2026; none has
+ *   SPELL_ATTR0_AURA_IS_DEBUFF or Mechanic MECHANIC_IMMUNE_SHIELD 29, SI l.3059–3069): Strangulate 47476 (negative): MOD_SILENCE 27 (SI
+ *   l.3171–3179) and DUMMY at TARGET_UNIT_TARGET_ENEMY 6. Lichborne 49039 (positive): three
+ *   MECHANIC_IMMUNITY 77 of mechanics 1, 5 and 10, none of the non-positive immunities (l.3196–3209), at the caster. Blood Presence 48266 and
+ *   Unholy Presence 48265 (positive): MOD_DAMAGE_PERCENT_DONE +15, MOD_HEALING_PCT 118 0 (not below 0), MOD_THREAT 10, MOD_MELEE_HASTE 138
+ *   and ADD_FLAT_MODIFIER 107 of SPELLMOD 21 (only SPELLMOD_COST counts, l.3210–3236), all at the caster. Tree of Life 33891 (positive):
+ *   MOD_SHAPESHIFT 36 and MECHANIC_IMMUNITY of mechanic 17 at the caster, as the other forms. Feral Swiftness 24867 and 24864 (positive):
+ *   MOD_DODGE_PERCENT 49 +2 and +4 at the caster. Furor's 17099 and 17057 (positive): ENERGIZE 30 and INTERRUPT_REGEN 94 at the caster. Abolish Poison 2893 and its tick
+ *   3137 (positive), as Abolish Disease 552: PERIODIC_TRIGGER_SPELL of 3137, whose DISPEL at 21 is positive, and DISPEL at 21. Cower 48575
+ *   (negative): THREAT 63 at TARGET_UNIT_TARGET_ENEMY 6 (a non-positive target, l.3248–3249). Bash 8983 (negative): a single MOD_STUN 12
+ *   (l.3163–3165) at 6.
  * Tasks that add spells check them and add them here.
  */
 export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 51514, 6215, 2094, 41425, 73261, 32409, 42926, 42931, 42897, 36032, 10278, 10890, 53308, 48076, 48461, 48127, 48158, 48463, 48135, 48125, 48078, 10308, 10955, 10326, 42833, 42891, 42859, 42873, 55360, 55362, 12536, 48108, 22959, 29077, 44450, 67545, 70753, 71601, 71600, 71605, 12654, 12051, 49930, 48982,
@@ -1039,8 +1063,25 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // combo point, MOD_STUN) and Repentance 20066 (MOD_STUN), all at TARGET_UNIT_TARGET_ENEMY: negative. Aspect of the Pack 13159 (two
   // APPLY_AREA_AURA_RAID effects at the caster): positive.
   14327, 53339, 47838, 57755, 1776, 20066, 13159,
+  // The warlock's charm table (17 Dec 2026), each read in Spell.dbc, all negative: Banish 18647 (MOD_STUN 12 at effect 0 beside effects 1 and 2:
+  // no answer, SI l.3163–3165; SCHOOL_IMMUNITY 39; aura 118 MOD_HEALING_PCT −100, negative below 0, l.3121–3128; all at TARGET_UNIT_TARGET_ENEMY
+  // 6, a non-positive target, l.3248–3249, l.3274–3290); Attributes 0x40010000, Mechanic 18 (banish), not MECHANIC_IMMUNE_SHIELD. Curse of
+  // Doom 47867 (PERIODIC_DAMAGE 3 at 6, l.3180–3184: not at the caster, so the target decides); Attributes 0x10000. Death Coil 47860
+  // (HEALTH_LEECH 9 at 6: the effect switch's default, then the target; MOD_FEAR 7 at 6, l.3171–3179); Attributes 0x10000. Shadowflame 61290
+  // (SCHOOL_DAMAGE 2 alone, never positive, l.3091–3105, at TARGET_UNIT_CONE_ENEMY_104); Attributes 0. Its DoTs 61291 and 47960 (PERIODIC_DAMAGE
+  // at 6; spell_warl_shadowflame, WARL l.146–160); Attributes 0x10000. None has SPELL_ATTR0_AURA_IS_DEBUFF; no spell_custom_attr row for any
+  // (acore_world, checked 17 Dec 2026).
+  18647, 47867, 47860, 61290, 61291, 47960,
+  // The shamans' charm spells (17 Dec 2026; Spell.dbc read that day, no spell_custom_attr row for any): Thunderstorm 59159 (negative): effect 0
+  // SCHOOL_DAMAGE, whose "only school damage" loop reads its own effect three times (SI l.3091–3104) and returns false, at TARGET_UNIT_SRC_AREA_ENEMY
+  // 15 (non-positive, SI l.3274–3290); Attributes 0x10000, no Mechanic. Ghost Wolf 2645 (positive): MOD_SHAPESHIFT 36, MOD_INCREASE_SPEED 31 and
+  // OBS_MOD_HEALTH 20 fall to the aura switch's default (SI l.3115–3246), all at TARGET_UNIT_CASTER 1; Attributes 0x18000 (no AURA_IS_DEBUFF), no
+  // Mechanic, no stealth aura. Its form boost 67116 (positive; HandleShapeshiftBoosts SAE l.1433–1435): MOD_MINIMUM_SPEED 305 at 1, the same
+  // default; Attributes 0x18180, no Mechanic.
+  59159, 2645, 67116,
   // The spec forms cast back after a charm (specs.ts FORM_RECASTS): every effect at TARGET_UNIT_CASTER, positive.
   24858, 768, 9634, 15473, 71, 2458,
+  47476, 49039, 48266, 48265, 33891, 24867, 24864, 17099, 17057, 2893, 3137, 48575, 8983, // The Death Knight and druid kits (17 Dec 2026, above).
   47843, 31117, 57946, 31818, // Unstable Affliction and its backlash; Life Tap and its mana gain on self.
   70840, // Devious Minds: damage bonus on self (warlock T10 four-piece).
   59164, 48210, // Haunt at the enemy and its return heal.
@@ -1088,6 +1129,17 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // Evasion 26669, Cloak of Shadows 31224 and its immunity 35729, Sprint 11305, Combat Potency's energy 35548, Prey on the Weak 58670.
   // No other spell_custom_attr row (checked 11 Dec 2026).
   58670, 70802, 35548, 51585, 14157, 8643, 11305, 35729, 31224, 26669, 48659, 22482, 13877, 13750, 1766, 8647, 48672, 6774, 48668, 48638,
+  // The shaman's totems (17 Dec 2026, src/engine/totems.ts), each read in Spell.dbc: the summons (SUMMON 28 at the caster's corners 41–44,
+  // not negative targets, SI l.3274–3295) 58643, 58753, 8512, 3738, 58656, 58774, 57722, 58704, 58734, 16190, 58757; the totems' area
+  // auras at 1 (APPLY_AREA_AURA_RAID 65) 8515, 2895, 57663, 58646, 58655, 58754, 58777; their periodic triggers on themselves 16191,
+  // 58736, 58765 (PERIODIC_TRIGGER_SPELL: the triggered 39610 and 58761 are DUMMY at the caster's party area 20, positive; Magma's 58735
+  // targets the enemy area 22/15, a negative target, so it does not count, SI l.3141–3157); Mana Tide's 39610 and 39609 (ENERGIZE at
+  // 21), Healing Stream's 58761 and 52042 (HEAL at 21), Totem of Wrath's glyph share 63283 (MOD_DAMAGE_DONE at 1, above 0), Fire Nova
+  // 61657 (DUMMY at 1): positive. Harmful: Totem of Wrath's 30708 (APPLY_AREA_AURA_ENEMY: never positive, SI l.3088–3089; and its
+  // spell_custom_attr 4096, SPELL_ATTR0_CU_NEGATIVE_EFF0), Searing Totem's 58702 (at the enemy 6), Fire Nova's 61654 and Magma's 58735
+  // (SCHOOL_DAMAGE alone).
+  58643, 58753, 8512, 3738, 58656, 58774, 57722, 58704, 58734, 16190, 58757, 8515, 2895, 57663, 58646, 58655, 58754, 58777, 16191, 58736,
+  58765, 39610, 39609, 58761, 52042, 63283, 61657, 30708, 58702, 61654, 58735,
   // The Retribution and Holy Paladins (11 Dec 2026), by _IsPositiveEffect's targets (SI l.3274–3295). Harmful: Crusader Strike 35395,
   // Divine Storm 53385 (its weapon damage at the caster's area 22/15), Righteous Vengeance's DoT 61840, Holy Shock 48825 and its damage
   // 48823, the Tiny Abomination's Manifest Anger 71433 and the Anger Capacitor's 18350. Helpful on the caster 1, a friend 21, the raid 56/57
@@ -1295,12 +1347,78 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // Grace 31836, Eradication 47197, Borrowed Time 52800, Shield of the Templar 53711, Rime 59057, Nature's Grace 61346, the Icecrown 25 caster
   // trinket's 71602. Each holds only APPLY_AURA effects at TARGET_UNIT_CASTER 1 and no AURA_IS_DEBUFF: positive. No spell_custom_attr row (read
   // 7 Dec 2026). Found by scanning every exported record's trigger.
-  12577, 16164, 16864, 26016, 31836, 47197, 52800, 53711, 59057, 61346, 71602]);
+  12577, 16164, 16864, 26016, 31836, 47197, 52800, 53711, 59057, 61346, 71602,
+  // ---- The warlock's and the shamans' full kits (17 Dec 2026), each read from the export; no spell_custom_attr row for any (acore_world
+  // spell_custom_attr, read 17 Dec 2026). Negative: Drain Life 47857 (PERIODIC_LEECH 53 at TARGET_UNIT_TARGET_ENEMY 6: the aura switch's
+  // false, SI l.3171–3179), Immolate 47811 (PERIODIC_DAMAGE, SCHOOL_DAMAGE and SCRIPT_EFFECT at 6), Searing Pain 47815 and Soul Fire 47825
+  // (SCHOOL_DAMAGE alone at 6, SI l.3093–3106), Rain of Fire 47820 (PERSISTENT_AREA_AURA at TARGET_DEST_DYNOBJ_ENEMY 28, a non-positive target,
+  // SI l.3274–3290) and its tick 47818 (SCHOOL_DAMAGE at TARGET_DEST_CHANNEL_TARGET 76 / TARGET_UNIT_DEST_AREA_ENEMY 16), Hellfire 47823
+  // (PERIODIC_DAMAGE at TARGET_UNIT_CASTER 1: "part of negative spell if casted at self", SI l.3180–3183) and its tick 47822 (SCHOOL_DAMAGE at
+  // TARGET_DEST_CASTER 18 / TARGET_UNIT_DEST_AREA_ENEMY 16), Exhaustion 57723 (SPELL_ATTR0_AURA_IS_DEBUFF, Attributes 0x24000000, SI
+  // l.3059–3061). Positive: Heroism 32182 (MOD_MELEE_RANGED_HASTE 192, MOD_SCALE 61, MOD_CASTING_SPEED_NOT_STACK 65 at TARGET_UNIT_CASTER_AREA_RAID
+  // 56: none in the aura switch; Attributes 0x50000), Cure Toxins 526 (two DISPEL effects at TARGET_UNIT_TARGET_ALLY 21, not in the effect switch).
+  47857, 47811, 47815, 47825, 47820, 47818, 47823, 47822, 57723, 32182, 526,
+  // Earthliving 52000 (the Earthliving Weapon imbue's HoT: PERIODIC_HEAL at TARGET_UNIT_TARGET_ALLY 21; Attributes 0, no Mechanic): positive.
+  52000,
+  // Devour Magic 48011 (DISPEL 38 at TARGET_UNIT_TARGET_ANY 25, as Dispel Magic 988: not in the effect switch, SI l.3077–3111, and 25 is no
+  // enemy target, l.3274–3295; Attributes 0x10000, no Mechanic) and its heal 19658 (HEAL at 25: always positive, SI l.3081–3086; Attributes 0):
+  // positive, at a friend and an enemy alike (POSITIVE_AT_TARGET). No spell_custom_attr row for either (checked 17 Dec 2026).
+  48011, 19658,
+  // The priests' and the Fire Mage's full bars (17 Dec 2026), each read from the export (attributes, Mechanic, effects and their targets) against
+  // _IsPositiveEffect (SI l.3057–3262) and _IsPositiveTarget (l.3274–3291); none has SPELL_ATTR0_AURA_IS_DEBUFF or MECHANIC_IMMUNE_SHIELD or a
+  // spell_custom_attr row. Helpful (every effect at an ally target, no aura of the switch below 0): Fear Ward 6346 (MECHANIC_IMMUNITY 77 of
+  // fear 5, not one of the four non-positive immunities, l.3189–3200, at 21), Slow Fall 130 (FEATHER_FALL 105 at 57), Remove Curse 475 (DISPEL
+  // at 21), Fire Ward 43010 and Frost Ward 43012 (SCHOOL_ABSORB 69 and REFLECT_SPELLS_SCHOOL 74 at 1), Combustion 11129 (ADD_PCT_MODIFIER of
+  // SPELLMOD_CRIT_DAMAGE_BONUS +51 and TRIGGER_SPELL of 28682 at 1, whose trigger is positive, l.3248–3255) and its stack 28682
+  // (ADD_FLAT_MODIFIER of SPELLMOD_CRITICAL_CHANCE at 1). Harmful (an enemy target, l.3274–3291, or SCHOOL_DAMAGE alone, l.3093–3106): Smite
+  // 48123, Ice Lance 42914 and Arcane Explosion 42921 (SCHOOL_DAMAGE alone at 6 and 22/15), Counterspell 2139 (INTERRUPT_CAST 68 at 6;
+  // Mechanic 26), Frost Nova 42917 (MOD_ROOT, l.3171–3179, and damage at 22/15), Frostbolt 42842 and Frostfire Bolt 47610 (MOD_DECREASE_SPEED
+  // 33 off the caster, l.3185–3191, at 6), Arcane Missiles 42846 (DUMMY at 6; its PERIODIC_TRIGGER_SPELL at 1 triggers 42845, whose
+  // SCHOOL_DAMAGE alone at the channel target 77 is not positive, l.3141–3160) and its missile 42845, Frostfire Bolt's Permafrost 68391
+  // (attributes 0x190; its only effect, index 2, MOD_HEALING_PCT of 0 at 6: not below 0, but an enemy target).
+  68391, 6346, 130, 475, 43010, 43012, 11129, 28682,
+  48123, 42914, 42921, 2139, 42917, 42842, 47610, 42846, 42845,
+  // Killing Spree, Tricks of the Trade, Horn of Winter (17 Dec 2026; no spell_custom_attr row for any, read from acore_world the same day; no
+  // AURA_IS_DEBUFF, no MECHANIC_IMMUNE_SHIELD, no MOD_STEALTH). Killing Spree 51690: effect 1's TargetB TARGET_UNIT_DEST_AREA_ENEMY 16 is a
+  // negative target (_IsPositiveTarget SI l.3271–3291): negative. 61851 (FORCE_DESELECT, MECHANIC_IMMUNITY_MASK, MOD_DAMAGE_PERCENT_DONE +20, all at
+  // TARGET_UNIT_CASTER 1; none negative in the aura switch, SI l.3115–3246): positive. 57840 (TELEPORT_UNITS at 1 with TARGET_DEST_TARGET_BACK
+  // 65, neither in the negative list): positive (POSITIVE_AT_TARGET). 57841 and 57842 (NORMALIZED_WEAPON_DMG and TRIGGER_SPELL at
+  // TARGET_UNIT_TARGET_ENEMY 6): negative. Tricks of the Trade 57934 (REDIRECT_THREAT at TARGET_UNIT_TARGET_RAID 57, a DUMMY aura at 1), 57933
+  // (MOD_DAMAGE_PERCENT_DONE +15 at 57) and 59628 (DUMMY at 1): positive. Horn of Winter 57623 (MOD_STAT +155 at TARGET_UNIT_CASTER_AREA_RAID
+  // 56, effect 1's TargetA 0 after SpellInfoCorrections: _IsPositiveTarget(0, 56) falls to 56): positive (POSITIVE_AT_TARGET).
+  51690, 61851, 57840, 57841, 57842, 57934, 57933, 59628, 57623,
+  // The rogue T10 2P bonus's 70804 (ENERGIZE 15 energy at TARGET_UNIT_CASTER 1; attributes 0; no spell_custom_attr row): positive. Its aura
+  // 70805 procs from Tricks of the Trade's cast (spell_proc: family mask [0, 0x20000, 0], NO_DMG_HEAL, HIT).
+  70804,
+  // The hunter's and the rogue's full bars (17 Dec 2026), each read from the export against _IsPositiveEffect (SI l.3057–3262) and
+  // _IsPositiveTarget (l.3274–3291); no spell_custom_attr row with a POSITIVE_EFF/NEGATIVE_EFF bit for any (spell_custom_attr, read 17 Dec 2026:
+  // Gouge 0x10000 and Backstab, Garrote, Ambush 0x20000 only, the facing bits).
+  // Negative, every effect at an enemy target (TARGET_UNIT_TARGET_ENEMY 6, TARGET_UNIT_SRC_AREA_ENEMY 15, TARGET_UNIT_DEST_AREA_ENEMY 16,
+  // TARGET_DEST_DYNOBJ_ENEMY 28), none with AURA_IS_DEBUFF, no MECHANIC_IMMUNE_SHIELD, no stealth aura: Wing Clip 2974 and Concussive Shot
+  // 5116 (MOD_DECREASE_SPEED at 6, also l.3184–3191), Distracting Shot 20736 (THREAT 63 and MOD_TAUNT at 6), Tranquilizing Shot 19801 (two
+  // DISPEL at 6), the traps' spells Explosive Trap Effect 49065 (SCHOOL_DAMAGE at 22/15, PERSISTENT_AREA_AURA at 28), Immolation Trap 49054
+  // (PERIODIC_DAMAGE at 6), Freezing Trap Effect 14309 (MOD_STUN with effect 1 present, aura 308 at 6), Frost Trap 63487 (TRIGGER_SPELL at 6
+  // and 18: e0 decides), its snare 67035 and Frost Trap Aura 13810 (at 6, 28); the rogue's Cheap Shot 1833, Sap 51724 (a single MOD_STUN,
+  // l.3163–3165), Garrote 48676 and its silence 1330 (MOD_SILENCE, l.3171–3179), Ambush 48691, Backstab 48657, Fan of Knives 51723 and its off-hand cast link 52874 (18/16),
+  // Dismantle 51722, Shiv 5938 and its 5940 (ADD_COMBO_POINTS and NORMALIZED_WEAPON_DMG at 6).
+  57894, // The Glyph of Mend Pet's ENERGIZE_PCT at TARGET_UNIT_CASTER 1 (always positive, l.3084).
+  2974, 5116, 20736, 19801, 49065, 49054, 14309, 63487, 67035, 13810, 1833, 51724, 48676, 1330, 48691, 48657, 51723, 52874, 51722, 5938, 5940,
+  // Dazed 15571 (Aspect of the Cheetah's proc): attributes 0x0D000000 hold AURA_IS_DEBUFF (l.3059–3061): negative.
+  15571,
+  // Positive, every effect at an ally target and no negative case: Mend Pet 48990 (PERIODIC_HEAL at TARGET_UNIT_PET 5), Master's Call 53271
+  // (DUMMY at TARGET_UNIT_TARGET_ALLY 21, SCRIPT_EFFECT at 5), Aspect of the Cheetah 5118 (MOD_INCREASE_SPEED and PROC_TRIGGER_SPELL at 1:
+  // the trigger does not decide, l.3156–3158), Stealth 1784 and Vanish's 26888 (a MOD_STEALTH aura makes every effect positive, l.3071–3075),
+  // Vanish 26889 (TRIGGER_SPELL at 1 of 26888 and 18461, both positive, l.3250–3255; SANCTUARY 79 at 1), Vanish Purge 18461 (MECHANIC_IMMUNITY
+  // of root 7 and snare 11, not the non-positive mechanics, l.3193–3205). The traps' summons, Freezing Trap 14311, Frost Trap 13809, Explosive
+  // Trap 49067, Immolation Trap 49056 (SUMMON_OBJECT_SLOT1/2 at TARGET_DEST_CASTER_FRONT 47, not in the effect switch, a positive target).
+  48990, 53271, 5118, 1784, 26888, 26889, 18461, 14311, 13809, 49067, 49056]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).
  */
-const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52985, 41637, 988]);
+const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52985, 41637, 988, 48011, 19658,
+  // Killing Spree's teleport 57840 (TargetB TARGET_DEST_TARGET_BACK 65) and Horn of Winter 57623 (effect 1's TargetA 0), 17 Dec 2026 (above).
+  57840, 57623]);
 /**
  * The ally targets _IsPositiveTarget lets through (SI l.3274–3295 lists only enemy targets as negative), of the kits: TARGET_UNIT_CASTER 1,
  * TARGET_DEST_CASTER 18, TARGET_UNIT_TARGET_ALLY 21, TARGET_DEST_DYNOBJ_ALLY 29, TARGET_UNIT_DEST_AREA_ALLY 31, TARGET_UNIT_DEST_AREA_PARTY 34,
@@ -1313,7 +1431,10 @@ const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52
  * Task 9: Kill Command's 58914).
  */
 // TARGET_UNIT_CASTER_AREA_RAID 56 (the warriors, 11 Dec 2026: Battle Shout 47436; Ancestral Awakening 52759 was read as harmful before it).
-const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 5, 18, 20, 21, 22, 27, 29, 30, 31, 34, 37, 56, 57, 63, 76, 87]);
+// TARGET_DEST_CASTER_FRONT 47 (17 Dec 2026: the hunter's traps' SUMMON_OBJECT_SLOT effects; Pestilence's DUMMY there keeps its answer, its
+// effect 0 at 6 decides).
+// TARGET_DEST_CASTER_FRONT_LEFT 41, BACK_LEFT 42, BACK_RIGHT 43, FRONT_RIGHT 44 (the totems, 17 Dec 2026: their SUMMON effects).
+const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 5, 18, 20, 21, 22, 27, 29, 30, 31, 34, 37, 41, 42, 43, 44, 47, 56, 57, 63, 76, 87]);
 
 /**
  * SpellInfo::IsPositive for a checked spell: positive when every effect's targets are ally targets (ALLY_TARGETS), or one of
@@ -1328,6 +1449,8 @@ export function isPositiveSpell(spell: { id: number; attributes: number; effects
   // A PERIODIC_DAMAGE aura at TARGET_UNIT_CASTER: negative ("part of negative spell if casted at self", SI l.3180–3183; charmed runners Task 11:
   // Shadow Word: Death's backlash 32409). No spell checked before has one, so their answers stay.
   if (spell.effects.some((e) => e.effect === EFFECT.APPLY_AURA && e.aura === AURA.PERIODIC_DAMAGE && e.target === 1)) return false;
+  // SPELL_EFFECT_APPLY_AREA_AURA_ENEMY 129: never positive (SI l.3088–3089; the totems, 17 Dec 2026: Totem of Wrath's 30708 at 1).
+  if (spell.effects.some((e) => e.effect === 129)) return false;
   return POSITIVE_AT_TARGET.has(spell.id) || spell.effects.every((e) => ALLY_TARGETS.has(e.target) && (e.targetB === 0 || ALLY_TARGETS.has(e.targetB)));
 }
 
@@ -1402,7 +1525,7 @@ export function procFinish(world: World, caster: Unit, spell: SpellInfo, ctx: Ca
  * roll's (cast.ts HitResult); `blocked`: the points a block took off; `absorbed`: the points an absorb took.
  */
 export function procHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext,
-  r: { damage: number; crit: boolean; miss: boolean; launched?: number; result?: string; blocked?: number; absorbed?: number; heal?: number; gain?: number; beforeTaken?: number; unmitigated?: number }, at: number): void {
+  r: { damage: number; crit: boolean; miss: boolean; launched?: number; result?: string; blocked?: number; absorbed?: number; heal?: number; gain?: number; beforeTaken?: number; unmitigated?: number; mask?: number }, at: number): void {
   if (hasAttr(spell, ATTR.SUPPRESS_CASTER_PROCS) || !canProc(target)) return;
   if (r.heal !== undefined) {
     // A heal (S l.2827–2878): positive (m_healing > 0, S l.2778–2780); the HealInfo's hit mask CRITICAL or NORMAL, with
@@ -1415,7 +1538,11 @@ export function procHit(world: World, caster: Unit, target: Unit, spell: SpellIn
     return;
   }
   const struck = !r.miss && (r.launched ?? r.damage) > 0;
-  const [done, taken] = classFlags(spell, !struck && isPositiveSpell(spell));
+  // DoAllEffectOnTarget's positivity of a hit without damage or heal (S l.2777–2789): every effect of the target's mask IsPositiveEffect. The
+  // spell's own answer stands for every mask (isPositiveSpell), but for a mask of always-positive effects alone (HEAL, HEAL_PCT, ENERGIZE_PCT,
+  // LEARN_SPELL, SKILL_STEP: _IsPositiveEffect SI l.3080–3086, before any target check) in a negative spell: Thunderstorm 59159's caster,
+  // whose mask holds its ENERGIZE_PCT alone (cast.ts selectTargets), takes the POS flags.
+  const [done, taken] = classFlags(spell, !struck && (isPositiveSpell(spell) || (r.mask !== undefined && alwaysPositiveMask(spell, r.mask))));
   const base = { actor: caster, target, spellTypeMask: r.damage > 0 ? TYPE.DAMAGE : TYPE.NO_DMG_HEAL, phase: PHASE.HIT,
     // SPELL_MISS_BLOCK gives PROC_HIT_BLOCK (DamageInfo U l.219–221).
     hitMask: (r.miss ? (r.result === "dodge" ? HIT.DODGE : r.result === "parry" ? HIT.PARRY : r.result === "block" ? HIT.BLOCK : r.result === "immune" ? HIT.IMMUNE : HIT.MISS) : struck && r.crit ? HIT.CRITICAL : HIT.NORMAL) | (r.blocked ? HIT.BLOCK : 0)
@@ -1426,6 +1553,19 @@ export function procHit(world: World, caster: Unit, target: Unit, spell: SpellIn
 
 /** SPELL_AURA_PERIODIC_HEAL 8 (SAD). */
 const PERIODIC_HEAL = 8;
+
+/**
+ * The effects _IsPositiveEffect calls positive before the target checks (SI l.3080–3086; SharedDefines.h l.776, l.802, l.810, l.902–903): HEAL 10,
+ * LEARN_SPELL 36, SKILL_STEP 44, HEAL_PCT 136, ENERGIZE_PCT 137. Only SPELL_ATTR0_AURA_IS_DEBUFF (l.3059–3061), MECHANIC_IMMUNE_SHIELD (positive,
+ * l.3063–3069) and a stealth aura (positive, l.3071–3076) come before; no spell_custom_attr row of the spells met (checked 17 Dec 2026).
+ */
+const ALWAYS_POSITIVE_EFFECTS: ReadonlySet<number> = new Set([10, 36, 44, 136, 137]);
+/** A target's effect mask that holds effects and only always-positive ones (ALWAYS_POSITIVE_EFFECTS), of a spell without AURA_IS_DEBUFF. */
+const alwaysPositiveMask = (spell: SpellInfo, mask: number): boolean => {
+  if (spell.attributes & 0x04000000) return false;
+  const held = spell.effects.filter((e) => (mask & (1 << e.i)) !== 0);
+  return held.length > 0 && held.every((e) => ALWAYS_POSITIVE_EFFECTS.has(e.effect));
+};
 
 /**
  * A HoT's tick (SAE l.6729–6735): DONE_PERIODIC on the caster, TAKEN_PERIODIC on the holder, phase HIT, PROC_EX_INTERNAL_HOT with

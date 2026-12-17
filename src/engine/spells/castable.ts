@@ -14,18 +14,20 @@ import { comboPointsOf, needsComboPoints } from "./combo.ts";
 import { unitDef } from "../units.ts";
 import { pace } from "../movement.ts";
 import type { Point, Vec } from "../geometry.ts";
-import { AURA_EFFECTS, AURA_STATE, formFlagsOf, hasAttr, POWER, PREVENTION, recordOf, spellInfo, type SpellInfo } from "./data.ts";
+import { AURA_EFFECTS, AURA_STATE, formFlagsOf, hasAttr, isNextMeleeSpell, POWER, PREVENTION, recordOf, spellInfo, type SpellInfo } from "./data.ts";
 import { scriptCheckCast } from "./scriptCalls.ts";
 import { appliedEffects, applyModF, auraEffectsOfType, controlStateOf, isAffected, OP, type CastContext } from "./mods.ts";
 import { castTimeOf, powerCostOf } from "./damage.ts";
 import { checkItems } from "./items.ts";
 import { casterState, type CasterState } from "./state.ts";
-import { checkRuneCost } from "./runes.ts";
+import { checkRuneCost, inCombatAt } from "./runes.ts";
+import { keptOf } from "./power.ts";
 import { checkShapeshiftWith } from "./shapeshift.ts";
 import { checkChannelCastTime, checkEffects, checkTargetCreatureType, explicitTargetMask, hasHealthless20State, hasDefenseState, hasJudgementState, hasSwiftmendState, inRange, isChanneled, isMoving, takesUnitTarget, tooClose } from "./cast.ts";
 import { isEnemyOf, isInRaidWith, isValidAssistTarget } from "./friendly.ts";
 import { pointDistSq } from "./area.ts";
 import { hasInArc } from "./meleeTable.ts";
+import { AURA_STATE_FAERIE_FIRE, hasFaerieFireState, hasStealthAura, heldForm } from "./stealth.ts";
 import { holds } from "./scripts/common.ts";
 import { nothingToDispel } from "./dispel.ts";
 import { bossOf } from "../bosses/index.ts";
@@ -53,7 +55,18 @@ export type CastRefusal = "casting" | "dead" | "cooldown" | "gcd" | "shapeshift"
  * table is not exported): Shred 48572. CheckCast refuses one at a target that has the caster in its front half (S l.6117–6119:
  * SPELL_FAILED_NOT_BEHIND).
  */
-const REQ_CASTER_BEHIND_TARGET: ReadonlySet<number> = new Set([48572]);
+const REQ_CASTER_BEHIND_TARGET: ReadonlySet<number> = new Set([48572,
+  // The Combat Rogue's (spell_custom_attr 0x20000, read 17 Dec 2026): Backstab 48657, Garrote 48676, Ambush 48691.
+  48657, 48676, 48691]);
+/** SPELL_AURA_ALLOW_ONLY_ABILITY (SpellAuraDefines.h l.326). */
+const ALLOW_ONLY_ABILITY = 263;
+/**
+ * The runners' spells with SPELL_ATTR0_CU_REQ_TARGET_FACING_CASTER 0x00010000 (SpellInfo.h l.193) in spell_custom_attr (read 17 Dec 2026):
+ * Gouge 1776. CheckCast refuses one at a target that does not have the caster in its front half (S l.6121–6123: SPELL_FAILED_NOT_INFRONT).
+ */
+const REQ_TARGET_FACING_CASTER: ReadonlySet<number> = new Set([1776]);
+/** SPELL_ATTR0_ONLY_STEALTHED, SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL, SPELL_ATTR1_ONLY_PEACEFUL_TARGETS (SharedDefines.h l.387, l.398, l.415). */
+const ONLY_STEALTHED = { ex: 0, bit: 0x00020000 }, NOT_IN_COMBAT_ONLY_PEACEFUL = { ex: 0, bit: 0x10000000 }, ONLY_PEACEFUL_TARGETS = { ex: 1, bit: 0x00000100 };
 
 /** DISPEL_ENRAGE (SharedDefines.h DispelType). */
 const DISPEL_ENRAGE = 9;
@@ -146,8 +159,8 @@ const INTERRUPT_MOVEMENT = 0x1, ALLOW_ACTION_DURING_CHANNEL = { ex: 5, bit: 0x00
 
 /** SPELL_AURA_MOD_IGNORE_SHAPESHIFT 275 (SpellAuraDefines.h l.338). */
 const MOD_IGNORE_SHAPESHIFT = 275;
-/** SPELL_AURA_ABILITY_IGNORE_AURASTATE 262 (SpellAuraDefines.h); SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL 0x10000000 (SharedDefines.h l.398). */
-const ABILITY_IGNORE_AURASTATE = 262, NOT_IN_COMBAT_ONLY_PEACEFUL = 0x10000000;
+/** SPELL_AURA_ABILITY_IGNORE_AURASTATE 262 (SpellAuraDefines.h). */
+const ABILITY_IGNORE_AURASTATE = 262;
 
 /**
  * SpellInfo::CheckShapeshift (SI l.1468–1520) for the caster's form (Sheet.form, 0 for none): null, or "shapeshift" for both
@@ -223,6 +236,10 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   if (unitTarget && !ally && !raid && target?.alive && !isInRaidWith(target, target) && !unitDef(world, target)) throw new Error(`${caster.name} casts ${spell.id} at ${target.name} (kind "${target.kind}"), which has no unit definition: the world has no boss module (world.boss ${world.boss ?? "unset"}) or the target is a player`);
   if (state.casting && !opts.ignoreOwnCast) return "casting";
   if (!caster.alive) return "dead";
+  // CheckCast's PLAYER_ALLOW_ONLY_ABILITY (S l.5896–5899): SPELL_FAILED_SPELL_IN_PROGRESS for a player's untriggered cast other than a next-swing
+  // spell, after the death check and before the cooldown. A held SPELL_AURA_ALLOW_ONLY_ABILITY 263 sets the flag (HandleAuraAllowOnlyAbility
+  // SAE l.3234–3253): Killing Spree 51690's effect 2 (the Combat Rogue, 17 Dec 2026), for its 2 s.
+  if (caster.kind === "player" && auraEffectsOfType(caster, ALLOW_ONLY_ABILITY).length > 0 && !isNextMeleeSpell(spell)) return "casting";
   if ((state.cooldowns[spell.id] ?? 0) > at) return "cooldown";
   if ((state.gcd[spell.cast.gcdCategory] ?? 0) > at) return "gcd";
   // CheckCast's form check (S l.5943–5967: strict, untriggered, after the cooldown and the GCD, before the caster aura spell), for a
@@ -230,13 +247,11 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   // 57499's effect 1 for the protection warrior's Charge, Intercept and Intervene in any stance).
   if (caster.sheet) {
     const ignore = auraEffectsOfType(caster, MOD_IGNORE_SHAPESHIFT).some((e) => isAffected(spell, e.family, e.classMask));
-    if (!ignore && checkShapeshift(spell, caster.sheet.form)) return "shapeshift";
+    // The form is the held MOD_SHAPESHIFT aura's (Stealth's FORM_STEALTH, stealth.ts heldForm), else the sheet's.
+    if (!ignore && checkShapeshift(spell, heldForm(caster))) return "shapeshift";
+    // SPELL_ATTR0_ONLY_STEALTHED without a stealth aura (S l.5965–5966: SPELL_FAILED_ONLY_STEALTHED; Cheap Shot, Ambush, Garrote, Sap).
+    if (hasAttr(spell, ONLY_STEALTHED) && !hasStealthAura(caster)) return said(detail, "shapeshift", "SPELL_FAILED_ONLY_STEALTHED");
   }
-  // CheckCast's combat part (S l.5970–5990, l.6008–6009): a SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL spell (SpellInfo::CanBeUsedInCombat, SI
-  // l.1277–1280) fails in combat (SPELL_FAILED_AFFECTING_COMBAT) unless a held SPELL_AURA_ABILITY_IGNORE_AURASTATE of misc 1 affects it
-  // (Warbringer 57499's effect 0 for Charge 11578; 17 Dec 2026). The engine keeps no combat state: such a spell without the exemption is an error.
-  if (hasAttr(spell, { ex: 0, bit: NOT_IN_COMBAT_ONLY_PEACEFUL }) && !auraEffectsOfType(caster, ABILITY_IGNORE_AURASTATE).some((e) => e.misc === 1 && isAffected(spell, e.family, e.classMask)))
-    throw new Error(`spell ${spell.id}: SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL (S l.6008–6009) needs a combat state, which is not built`);
   // CheckCast's caster aura state (S l.5994–5998: SPELL_FAILED_CASTER_AURASTATE), then its caster aura spell (S l.6003–6006), after the
   // cooldown and GCD checks of l.5901 and l.5924; the runner's casts here are not triggered (TRIGGERED_IGNORE_CASTER_AURASTATE, l.5993).
   // The judgements need a seal (AURA_STATE_JUDGEMENT, S6a Task 4).
@@ -245,18 +260,30 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   if (spell.cast.auraStates?.[0] === AURA_STATE.DEFENSE && !hasDefenseState(caster, spell, at)) return "aura";
   // Enraged Regeneration needs an enrage (AURA_STATE_ENRAGE, hasEnrageState; 17 Dec 2026).
   if (spell.cast.auraStates?.[0] === AURA_STATE.ENRAGE && !hasEnrageState(caster, spell)) return said(detail, "aura", "SPELL_FAILED_CASTER_AURASTATE");
+  // Stealth's CasterAuraStateNot AURA_STATE_FAERIE_FIRE (S l.5999–6000; stealth.ts hasFaerieFireState).
+  if (spell.cast.auraStates?.[2] === AURA_STATE_FAERIE_FIRE && hasFaerieFireState(caster)) return said(detail, "aura", "SPELL_FAILED_CASTER_AURASTATE");
   if (spell.cast.casterAuraSpell && !holds(caster, spell.cast.casterAuraSpell)) return "aura";
   // Its ExcludeCasterAuraSpell (S l.6005–6006: SPELL_FAILED_CASTER_AURASTATE; S7a1 Task 3): Divine Protection 498 under 61988. Both read
   // GetSpellIdForDifficulty's id, the id itself for these player spells (no spelldifficulty_dbc row, read 6 Dec 2026).
   if (spell.cast.excludeCasterAuraSpell && holds(caster, spell.cast.excludeCasterAuraSpell)) return said(detail, "aura", "SPELL_FAILED_CASTER_AURASTATE");
+  // !CanBeUsedInCombat while in combat (S l.6008–6009: SPELL_FAILED_AFFECTING_COMBAT; SI l.1277–1280: SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL,
+  // Stealth 1784, Charge 11578). A unit's combat is the world's fight (runes.ts inCombatAt). A held SPELL_AURA_ABILITY_IGNORE_AURASTATE of misc 1
+  // affecting the spell lifts it (reqCombat false, l.5978–5989): Warbringer 57499's effect 0 for the protection warrior's Charge (17 Dec 2026).
+  if (hasAttr(spell, NOT_IN_COMBAT_ONLY_PEACEFUL) && inCombatAt(world, at)
+    && !auraEffectsOfType(caster, ABILITY_IGNORE_AURASTATE).some((e) => e.misc === 1 && isAffected(spell, e.family, e.classMask))) return said(detail, "aura", "SPELL_FAILED_AFFECTING_COMBAT");
   // CheckExplicitTarget (SI l.1884–1900): an enemy for an enemy spell, an assist target for an ally spell; CheckTarget's death (SI l.1806).
   if (!target?.alive) return "target";
   if (unitTarget && !targetFits(world, caster, spell, target)) return "target";
   // CheckTarget's creature type (SI l.1819–1825: SPELL_FAILED_TARGET_IS_PLAYER at a player), in CheckCast's target checks (S l.6109–6113):
   // the charm table's Shackle Undead 10955 and Turn Evil 10326 at a raid player are refused [Fable, 7 Dec 2026, Checkpoint A Q2].
+  // CheckTarget's SPELL_ATTR1_ONLY_PEACEFUL_TARGETS (SI l.1694–1695: SPELL_FAILED_TARGET_AFFECTING_COMBAT; Sap 51724): a target in combat, the
+  // world's fight for every unit (runes.ts inCombatAt).
+  if (unitTarget && target !== caster && hasAttr(spell, ONLY_PEACEFUL_TARGETS) && inCombatAt(world, at)) return said(detail, "target", "SPELL_FAILED_TARGET_AFFECTING_COMBAT");
   if (unitTarget && !checkTargetCreatureType(world, spell, target)) return said(detail, "target", target.kind === "player" ? "SPELL_FAILED_TARGET_IS_PLAYER" : "SPELL_FAILED_BAD_TARGETS");
   // Must be behind the target (S l.6117–6119), another unit's: SPELL_FAILED_NOT_BEHIND.
   if (unitTarget && target !== caster && REQ_CASTER_BEHIND_TARGET.has(spell.id) && hasInArc(target, caster, Math.PI)) return "behind";
+  // The target must face the caster (S l.6121–6123): SPELL_FAILED_NOT_INFRONT.
+  if (unitTarget && target !== caster && REQ_TARGET_FACING_CASTER.has(spell.id) && !hasInArc(target, caster, Math.PI)) return said(detail, "facing", "SPELL_FAILED_NOT_INFRONT");
   // CheckTarget's TargetAuraState (SI l.1850–1851: SPELL_FAILED_TARGET_AURASTATE), inside the target checks (S l.6109–6113) and
   // before the range (l.6252): Swiftmend needs a Rejuvenation or Regrowth on the target.
   if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.SWIFTMEND && !hasSwiftmendState(caster, target, spell)) return "aura";
@@ -343,7 +370,8 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
 export function powerRefusal(caster: Unit, state: CasterState, spell: SpellInfo, cost: number, at: number, ctx?: CastContext): "runes" | "runicPower" | "rage" | "energy" | "power" | null {
   if (spell.cast.powerType === POWER.HEALTH) throw new Error(`spell ${spell.id}: a health cost is planCast's check (CheckPower S l.7463–7468), not powerRefusal's`);
   if (spell.cast.powerType === POWER.RUNE) return state.runes !== null && !checkRuneCost(caster, state.runes, spell, at, ctx) ? "runes" : null;
-  if ((spell.cast.powerType === state.powerType ? caster.power ?? 0 : 0) >= cost) return null;
+  // GetPower(PowerType) (S l.7486): the field of the spell's power, a druid's kept one beside her active power too (spells/power.ts).
+  if ((spell.cast.powerType === state.powerType ? caster.power ?? 0 : keptOf(state, spell.cast.powerType)?.value ?? 0) >= cost) return null;
   return spell.cast.powerType === POWER.RUNIC_POWER ? "runicPower" : spell.cast.powerType === POWER.RAGE ? "rage" : spell.cast.powerType === POWER.ENERGY ? "energy" : "power";
 }
 

@@ -363,6 +363,15 @@ export class Hud {
       (player.querySelector(".name") as HTMLElement).innerHTML = `<span style="color:${CLASS_COLOR[me.cls ?? ""]}">${me.name}</span><span>${fmt(me.hp)}</span>`;
       bar(player, ".hp", me.hp, me.maxHp, `${Math.round((me.hp / me.maxHp) * 100)} %`);
       this.#els.selfres!.hidden = me.alive || me.selfRes === undefined;
+      // The DEATH popup's OnShow sets button2 to HasSoulstone()'s text (StaticPopup.lua), which is the self-resurrection spell's Spell.dbc name
+      // (lua HasSoulstone 0x51acd0: PLAYER_SELF_RES_SPELL's record read by 0x4cfd20, its name at record offset 0x220, field 136): "Use
+      // Soulstone" for 47882, "Reincarnation" for 21169 (17 Dec 2026). hudSpells loads both.
+      if (me.selfRes !== undefined && !me.alive) {
+        const name = this.#spells.get(me.selfRes)?.name;
+        if (name === undefined) throw new Error(`the self-resurrection spell ${me.selfRes}'s Spell.dbc record is not loaded (actionBar.ts hudSpells)`);
+        const button = this.#els.selfres!.querySelector("button")!;
+        if (button.textContent !== name) button.textContent = name;
+      }
       this.#auras(player, me, world.time);
       // A character without a kit (scenario.ts) has no runner state: no power, runes or bar to show. The power from the caster's
       // part (casterView without spells); the buttons each at the target its press would take (actionBar.ts buttonStates).

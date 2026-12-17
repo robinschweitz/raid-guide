@@ -21,6 +21,7 @@ import { auraHooks, auraScripts, castHooks, inScript, type RemoveMode } from "./
 import { casterState } from "./state.ts";
 import { convertRunesByAura } from "./runes.ts";
 import { feignDeathApplied } from "./feignDeath.ts";
+import { MOD_STEALTH, stealthApplied } from "./stealth.ts";
 import { canStackWith, checkSpellGroupStackRules, highestExclusive, STACK_RULE } from "./stacking.ts";
 import { isPositiveSpell } from "./procs.ts";
 
@@ -153,6 +154,9 @@ export function auraDurations(caster: Unit, spell: SpellInfo, ctx?: CastContext,
   const cp = spell.cast.duration !== -1 && spell.cast.duration !== spell.cast.maxDuration ? comboPointsOf(caster) : 0;
   const base = cp ? spell.cast.duration + Math.trunc(((spell.cast.maxDuration - spell.cast.duration) * cp) / 5) : spell.cast.duration;
   let max = spell.cast.duration === -1 ? Infinity : Math.trunc(applyModF(caster, spell, OP.DURATION, base, ctx));
+  // A passive spell without a DurationEntry lasts (Aura::CalcMaxDuration SA l.908–909: -1): the totems' own passive auras (totems.ts,
+  // 17 Dec 2026: Magma 58736, Mana Tide 16191, Healing Stream 58765). [I] The export's 0 duration and maximum stand for no entry.
+  if (spell.cast.duration === 0 && spell.cast.maxDuration === 0 && hasAttr(spell, ATTR.PASSIVE)) max = Infinity;
   if (speed !== undefined) max = Math.trunc(f(max * speed));
   const glyph = spell.family === 3 && (spell.familyFlags[0] & 0x00000001) !== 0 && (spell.familyFlags[2] & 0x00000008) !== 0 && casterAuras.some((x) => x.spell === 56368);
   return { max, duration: glyph ? 0 : max };
@@ -193,6 +197,20 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   if (target.kind !== "player" && target.kind !== "beast" && !(target.kind !== "pet" && unitDef(world, target)?.inert)
     && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && (e.aura === AURA.MOD_STUN || e.aura === AURA.MOD_ROOT)))
     throw new Error(`spell ${spell.id}: a stun or root on ${target.name} (a ${target.kind}: MOD_STUN or MOD_ROOT, UNIT_STATE_STUNNED or _ROOT) is not built`);
+  // A fear that lands on a module creature (MOD_FEAR 7: HandleModFear SAE l.3647–3655 → SetControlled(UNIT_STATE_FLEEING), Unit::SetFeared
+  // U l.14227): not built, an error (17 Dec 2026, Psychic Scream 10890 on the priests' bars; the bosses are immune to MECHANIC_FEAR, their
+  // creature_immunities, so the effect leaves them before here). A player's is cast.ts fearHeld; a pet's (a charmed priest's scream at a
+  // hunter's wolf) stays held without the fleeing, as before (docs/GAPS.md).
+  if (target.kind !== "player" && target.kind !== "pet" && !unitDef(world, target)?.inert
+    && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_FEAR))
+    throw new Error(`spell ${spell.id}: a fear on ${target.name} (a ${target.kind}: MOD_FEAR, UNIT_STATE_FLEEING) is not built`);
+  // A confuse that lands (MOD_CONFUSE 5: Blind 2094, the Combat Rogue 17 Dec 2026): HandleModConfuse (SAE l.3635 on) → SetControlled(true,
+  // UNIT_STATE_CONFUSED) stops the swings and casts (mods.ts isControlled) and moves the unit at random (ConfusedMovementGenerator), which is
+  // not built: only an inert module creature (the dummy, no AI to stop or move) takes it; any other unit is an error. The trained bosses are
+  // immune to MECHANIC_DISORIENTED (creature_immunities, immunity.ts: the hit is SPELL_MISS_IMMUNE).
+  if (!(target.kind !== "player" && target.kind !== "pet" && unitDef(world, target)?.inert)
+    && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_CONFUSE))
+    throw new Error(`spell ${spell.id}: a confuse on ${target.name} (a ${target.kind}: MOD_CONFUSE, UNIT_STATE_CONFUSED and its random movement) is not built`);
   // SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC: the duration (S l.3307–3309) and each amplitude (SAE l.645–653) times
   // UNIT_MOD_CAST_SPEED, as int32.
   const speed = periodicSpeed(caster, spell, casterAuras);
@@ -273,6 +291,8 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
       if (AURA_EFFECTS.has(e.effect) && e.aura === MOD_TOTAL_THREAT && target.kind === "player" && target.alive && caster.alive) updateMyTempModifiers(world, caster);
       // HandleFeignDeath's apply (SAE l.2957–3053; S8a2 Task 14: Feign Death 5384): feignDeath.ts.
       if (AURA_EFFECTS.has(e.effect) && e.aura === FEIGN_DEATH) feignDeathApplied(world, target, caster, held, at);
+      // HandleModStealth's apply (SAE l.1788–1834; Stealth 1784 and Vanish 26888, 17 Dec 2026): stealth.ts.
+      if (AURA_EFFECTS.has(e.effect) && e.aura === MOD_STEALTH) stealthApplied(world, target, at);
       // HandleAuraModDisarm (SAE l.3098–3165; S8a2 Task 15, Chimera Shot - Scorpid 53359) [Q 8]: the trained bosses are immune to MECHANIC_DISARM
       // (their creature_immunities, immunity.ts: the hit is SPELL_MISS_IMMUNE before any aura); one landing on another unit is not built.
       if (AURA_EFFECTS.has(e.effect) && e.aura === MOD_DISARM) throw new Error(`spell ${spell.id}: a disarm (HandleAuraModDisarm SAE l.3098–3165) landing on ${target.name} is not built [Q 8]`);
@@ -308,12 +328,24 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   // A refresh: ModStackAmount → SetStackAmount's HandleAuraSpecificMods(apply, onReapply) after the amounts' recalculation (SA l.1076–1078;
   // specificMods.ts). Its unapply half before them (l.1068–1070, remove mode none) reaches no built case: Rapture's needs
   // AURA_REMOVE_BY_ENEMY_SPELL.
-  if (index >= 0) auraHooks.specificMods(world, caster, target, held, true, true, at);
+  if (index >= 0) {
+    // SetStackAmount's ChangeAmount(…, onStackOrReapply true) per effect (SA l.1072–1074): HandleEffect with AURA_EFFECT_HANDLE_REAPPLY, so a
+    // script's AfterEffectApply of AURA_EFFECT_HANDLE_REAL_OR_REAPPLY_MASK runs (hooks.ts afterReapply), before the apply half of the specific
+    // mods (l.1076–1078).
+    for (const e of spell.effects) {
+      if (!inEffects(held, e)) continue;
+      for (const name of scriptNamesOf(spell.id)) {
+        const hook = auraScripts[name]?.afterReapply?.[e.i];
+        if (hook) inScript(name, () => hook(world, target, held, at));
+      }
+    }
+    auraHooks.specificMods(world, caster, target, held, true, true, at);
+  }
   return held;
 }
 
 /** AURA_INTERRUPT_FLAG_TAKE_DAMAGE, _CAST, _MOVE, _SPELL_ATTACK (SpellDefines.h l.52–64). */
-export const AURA_INTERRUPT = { TAKE_DAMAGE: 0x2, CAST: 0x4, MOVE: 0x8, SPELL_ATTACK: 0x2000 } as const;
+export const AURA_INTERRUPT = { TAKE_DAMAGE: 0x2, CAST: 0x4, MOVE: 0x8, MELEE_ATTACK: 0x1000, SPELL_ATTACK: 0x2000 } as const;
 /** AURA_INTERRUPT_FLAG_IMMUNE_OR_LOST_SELECTION (SpellDefines.h l.71). */
 const IMMUNE_OR_LOST_SELECTION = 0x00100000;
 /** SPELL_ATTR1_IMMUNITY_PURGES_EFFECT (SD l.422), SPELL_ATTR2_FAIL_ON_ALL_TARGETS_IMMUNE (SD l.465), SPELL_ATTR0_NO_IMMUNITIES (SD l.399). */
@@ -378,8 +410,8 @@ function purgeNegative(world: World, holder: Unit, immunity: Aura, misc: number,
  * Unit::RemoveAurasWithInterruptFlags (U l.5249–5266) for the runner's auras: each held aura whose AuraInterruptFlags meet `flags` goes
  * (RemoveAura, AURA_REMOVE_BY_DEFAULT). Its channel part (l.5268–5279) is the runner's own (the cast and movement cancels). Callers (S8a2
  * Task 14, Feign Death 5384 the one exported aura with these flags): runner.ts at a cast's prepare (CAST and SPELL_ATTACK, S l.3775–3788) and
- * at a runner's movement (MOVE); cast.ts's mana leech tick (TAKE_DAMAGE, SAE l.6791; S8a2 Task 15). The damage paths' own TAKE_DAMAGE removal
- * (Unit::DealDamage) is not built.
+ * at a runner's movement (MOVE); cast.ts's mana leech tick (TAKE_DAMAGE, SAE l.6791; S8a2 Task 15); swing.ts at a swing (MELEE_ATTACK, U l.2791).
+ * The damage paths' own TAKE_DAMAGE removal (Unit::DealDamage U l.1037–1048) is combat.ts applyDamage's (17 Dec 2026).
  */
 export function removeAurasWithInterruptFlags(world: World, unit: Unit, flags: number, at: number): void {
   for (const aura of [...unit.auras]) {

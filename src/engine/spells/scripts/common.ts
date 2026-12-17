@@ -75,3 +75,12 @@ export function removeMovementImpairingAuras(world: World, unit: Unit, withRoot:
   if (withRoot) for (const a of unit.auras.filter((x) => hasMechanic(x.spell, MECHANIC_ROOT))) removeAuraEntry(world, unit, a, "default", at);
   for (const a of unit.auras.filter((x) => hasMechanic(x.spell, MECHANIC_SNARE))) removeAuraEntry(world, unit, a, "default", at);
 }
+
+/**
+ * ThreatManager::UnregisterRedirectThreat(spellId) (TM l.849–856): every redirect of the spell goes (combat.ts addThreat). Misdirection's
+ * scripts (scripts/hunterPet.ts) and Tricks of the Trade's (scripts/rogue.ts).
+ */
+export function unregisterRedirect(unit: Unit, spell: number): void {
+  const left = (unit.redirects ?? []).filter((r) => r.spell !== spell);
+  if (left.length) unit.redirects = left; else delete unit.redirects;
+}

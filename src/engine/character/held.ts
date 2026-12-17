@@ -40,11 +40,18 @@
 // - MOD_DAMAGE_DONE 13 of the physical school alone (misc 1; Tiger's Fury 50213, the Feral Druid, 11 Dec 2026): HandleModDamageDone
 //   (SAE l.4988–5035) → UpdateDamageDoneMods (U l.11772–11800) → each weapon's UNIT_MOD_DAMAGE_* TOTAL_VALUE → UpdateDamagePhysical; the
 //   sheet's weapons' totalValue reads it. One with a magic school stays read at use (damage.ts spellPowerShare), never folded.
+// - MOD_SHAPESHIFT 36 of FORM_GHOSTWOLF 16 (Ghost Wolf 2645, the shamans' charm fast-run slot, 17 Dec 2026; cast.ts checkEffects refuses
+//   another form): HandleAuraModShapeshift (SAE l.2009–2290) → SetShapeshiftForm (l.2157; at the removal FORM_NONE without another shapeshift,
+//   l.2175–2177), HandleShapeshiftBoosts (l.1368–1650: 67116, specs.ts FORM_PASSIVES; the stance-bound passives, sheet.ts `fits`) and
+//   InitDataForForm (P l.10773–10818); the sheet's form reads it (sheet.ts), so CheckShapeshift (castable.ts) and the form passives follow.
+//   At the removal, the holder's own auras that IsRemovedOnShapeLost (SA l.1158–1161) would take (SAE l.1641–1650) and a next-swing spell
+//   CheckShapeshift would cancel (l.1652–1655) are not built (heldFormRemoved): no shaman holds one.
 // The avoidance ratings (defence, dodge, parry, block) stay avoidance.ts's read-time fold (S2c1): its numbers are those of the same sheet.
 // A spell's own crit or haste that a test changed on a sheet (tests/priest-helpers.ts alwaysCrit's spell crit) stays as it set it.
 
 import type { Aura, Unit, World } from "../types.ts";
 import { sheetMemo, type CharacterInput, type Sheet } from "./sheet.ts";
+import { FORM_PASSIVES } from "./specs.ts";
 import { AURA_EFFECTS, POWER, recordOf } from "../spells/data.ts";
 import { AURA, heldAmount } from "../spells/mods.ts";
 import { auraHooks } from "../spells/hooks.ts";
@@ -58,7 +65,7 @@ const STAT_STAMINA = 2;
 const HELD: ReadonlySet<number> = new Set([AURA.MOD_STAT, AURA.MOD_BLOCK_PERCENT, AURA.MOD_DODGE_PERCENT, AURA.MOD_PARRY_PERCENT, AURA.MOD_SHIELD_BLOCKVALUE, AURA.MOD_SHIELD_BLOCKVALUE_PCT,
   AURA.MOD_INCREASE_ENERGY_PERCENT, AURA.MOD_RESISTANCE, AURA.MOD_RESISTANCE_PCT, AURA.MOD_TOTAL_STAT_PERCENTAGE, AURA.MOD_RANGED_ATTACK_POWER,
   AURA.MOD_DAMAGE_PERCENT_DONE, AURA.MOD_RATING, AURA.MOD_ATTACK_POWER, AURA.MOD_ATTACK_POWER_PCT, AURA.MOD_RANGED_ATTACK_POWER_PCT, AURA.MOD_SPELL_DAMAGE_OF_STAT_PERCENT, AURA.MOD_SPELL_HEALING_OF_STAT_PERCENT,
-  AURA.MOD_EXPERTISE, AURA.MOD_DAMAGE_DONE]);
+  AURA.MOD_EXPERTISE, AURA.MOD_DAMAGE_DONE, AURA.MOD_SHAPESHIFT]);
 // MOD_DAMAGE_DONE with a magic school is not folded: damage.ts spellPowerShare adds a held aura's own at read time (Fel Armor's 180 counts once).
 /**
  * Held auras that move the sheet through another aura's script, not by their own type (bit 0 marks them): Enrage 5229, whose holding
@@ -139,6 +146,10 @@ export function refreshHeld(_world: World, unit: Unit, at: number): void {
   const { held: _h, ...base } = before.input;
   const after = remadeSheet(unit.name, before, held.length ? { ...base, held } : base);
   if (after === before) return;
+  // A held form's passives (specs.ts FORM_PASSIVES: Ghost Wolf's 67116) are candidates `before` lacked: a changed sheet's filter (remadeSheet)
+  // would drop them, which is an error, not a form without its boosts.
+  if (unit.auras.some(isHeldForm)) for (const id of FORM_PASSIVES[after.form]?.spells ?? [])
+    if (!after.auras.includes(id)) throw new Error(`${unit.name}: the held form ${after.form}'s passive ${id} is not on its sheet (a changed sheet's candidate filter, remadeSheet)`);
   unit.maxHp = maxHealthAfter(unit, before, after);
   if (unit.hp > unit.maxHp) unit.hp = unit.maxHp;
   rescaleOnSheet(unit, () => { unit.sheet = after; }, at);
@@ -149,5 +160,31 @@ export function refreshHeld(_world: World, unit: Unit, at: number): void {
   }
 }
 
-auraHooks.on((world, unit, aura, _applied, at) => { if (heldMask(aura)) refreshHeld(world, unit, at); });
+/** SPELL_ATTR0_NOT_SHAPESHIFTED 0x10000 (SD l.386), SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED 0x80000 (SD l.463). */
+const NOT_SHAPESHIFTED = 0x00010000, ALLOW_WHILE_NOT_SHAPESHIFTED = 0x00080000;
+/** Whether the runner aura holds a MOD_SHAPESHIFT effect that held.ts folds (heldMask). */
+const isHeldForm = (aura: Aura): boolean => {
+  const mask = heldMask(aura);
+  return mask !== 0 && (recordOf(aura.spell)?.effects ?? []).some((e) => (mask & (1 << e.i)) !== 0 && e.aura === AURA.MOD_SHAPESHIFT);
+};
+/**
+ * HandleShapeshiftBoosts at a held form's removal (SAE l.1611–1656), past its boosts (the sheet's form passives, refreshHeld): every aura on the
+ * holder that Aura::IsRemovedOnShapeLost (SA l.1158–1161: its caster the holder, Stances set, neither SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED
+ * nor SPELL_ATTR0_NOT_SHAPESHIFTED) goes when its Stances miss the new stance or it is passive (l.1641–1650); the melee slot's spell that
+ * CheckShapeshift refuses in the new form is cancelled (l.1652–1655). A runner aura of that kind, or a next-swing spell queued, is not built.
+ */
+function heldFormRemoved(unit: Unit): void {
+  for (const a of unit.auras) {
+    const r = recordOf(a.spell);
+    if (a.source === unit.id && r && r.stances && !((r.attributesEx[1] ?? 0) & ALLOW_WHILE_NOT_SHAPESHIFTED) && !(r.attributes & NOT_SHAPESHIFTED))
+      throw new Error(`${unit.name}: aura ${a.spell} would go with the held form (IsRemovedOnShapeLost SA l.1158–1161, SAE l.1641–1650): not built`);
+  }
+  if (casterState(unit)?.melee.next) throw new Error(`${unit.name}: a next-swing spell at a held form's end (SAE l.1652–1655) is not built`);
+}
+
+auraHooks.on((world, unit, aura, applied, at) => {
+  if (!heldMask(aura)) return;
+  if (!applied && isHeldForm(aura)) heldFormRemoved(unit);
+  refreshHeld(world, unit, at);
+});
 auraHooks.onRestack((world, unit, aura, _before, at) => { if (heldMask(aura)) refreshHeld(world, unit, at); });

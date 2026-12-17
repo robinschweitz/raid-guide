@@ -1,5 +1,5 @@
-// The warriors' full kits (17 Dec 2026): the stances as casts (charmAi.ts changeStance), the held stance's press (clientInput.ts
-// heldAuraPress, Wow.exe 0x802cb0/0x802f80), SPELL_EFFECT_CHARGE (spells/charge.ts), Enraged Regeneration's AURA_STATE_ENRAGE, Warbringer,
+// The warriors' full kits (17 Dec 2026): the stances as casts (stance.ts setStance), the held stance's press (clientInput.ts
+// toggles and formKeptOnPress, Wow.exe 0x802cb0/0x802f80), SPELL_EFFECT_CHARGE (spells/charge.ts), Enraged Regeneration's AURA_STATE_ENRAGE, Warbringer,
 // Retaliation, Vigilance, Mocking Blow and Shattering Throw (scripts/warrior.ts).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -175,4 +175,27 @@ test("Mocking Blow casts in Defensive Stance; Shattering Throw needs Battle Stan
   run(world, 1000, systems);
   assert.equal(casts(64382, from).length, 1, "Shattering Throw after its cast");
   assert.ok(world.events.slice(from).some((e) => e.e === "damage" && e.unit === dummy.id && e.spell === 64382), "its damage");
+});
+
+test("Fury's Charge in Battle Stance: out of combat it charges and engages the dummy; in the fight it is refused (SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL, S l.6008–6009)", () => {
+  const { world, systems, me, dummy, press, fresh, casts } = lab("melee");
+  fresh();
+  press(BATTLE, me.id);
+  run(world, 1600, systems);
+  assert.equal(world.combatStart, null, "the dummy is out of combat until attacked (bosses/dummy)");
+  me.pos = { x: dummy.pos.x + 15, y: dummy.pos.y };
+  fresh();
+  press(11578);
+  run(world, 1000, systems);
+  assert.equal(casts(11578).length, 1, "Charge out of combat");
+  assert.ok(Math.hypot(me.pos.x - dummy.pos.x, me.pos.y - dummy.pos.y) < 5, "arrived");
+  assert.ok(world.combatStart !== null, "in combat after the charge");
+  me.pos = { x: dummy.pos.x + 15, y: dummy.pos.y };
+  me.move = { kind: "none" };
+  fresh();
+  const from = world.events.length;
+  press(11578);
+  run(world, 200, systems);
+  assert.equal(casts(11578).length, 1, "refused in combat without Warbringer");
+  assert.ok(world.events.slice(from).some((e) => JSON.stringify(e).includes("SPELL_FAILED_AFFECTING_COMBAT")), "SPELL_FAILED_AFFECTING_COMBAT");
 });

@@ -54,15 +54,16 @@ import type { Aura, Periodic, Unit, World } from "../types.ts";
 import { emit, inWorld, type System } from "../world.ts";
 import { removeAuraEntry } from "../combat.ts";
 import { ATTR, AURA_EFFECTS, carriedItem, hasAttr, isAbsentSpell, isNextMeleeSpell, moduleSpellInfo, petAurasOf, petDataOf, POWER, procOf, recordOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
-import { auraScripts, inScript, provisionHooks, requireScript, takenHooks } from "./hooks.ts";
+import { auraScripts, castProvisions, inScript, provisionHooks, requireScript, takenHooks } from "./hooks.ts";
 import { isImmuneToModelHeal, isImmuneToOutsideHit, isImmuneToPhysical } from "./immunity.ts";
 import { AURA, auraKey, auraProductF, auraSum, heldSum, type CastContext } from "./mods.ts";
 import { isMeleeSpec, KITS, RAID_CARRY, SPECS } from "../character/specs.ts";
 import { unitRng } from "../rng.ts";
 import { gcdOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState, type Missile } from "./state.ts";
+import { initialKept, keptOf, maxPowerOf } from "./power.ts";
 import { autocastSpells } from "../petAI.ts";
-import { auraOnCaster, cancelCast, castTriggered, finishLostChannel, checkCastable, inRange, isChanneled, isMoving, isTriggerEffect, land, launch, PERIODIC_AURAS, targetKind, tick, tooClose, type TriggerAura } from "./cast.ts";
+import { auraOnCaster, cancelCast, castTriggered, finishLostChannel, checkCastable, inRange, isChanneled, isMoving, isTriggerEffect, land, launch, PERIODIC_AURAS, runTrap, targetKind, tick, tooClose, type TriggerAura } from "./cast.ts";
 import { canMeet, checkProcAura, PROC, procFlagsOf, procModelVictim } from "./procs.ts";
 import { applyAura, AURA_INTERRUPT, removeAurasWithInterruptFlags, removeSpellMods } from "./auras.ts";
 import { exitCombat, initRunes, regenRunicPower } from "./runes.ts";
@@ -73,7 +74,7 @@ import { autoShotDue, runAutoShot, startAutoRepeat } from "./autoRepeat.ts";
 import "./stamina.ts";
 // The held auras that move a runner's sheet (S6a Task 2): its listener registers at import.
 import { refreshHeld, remadeSheet } from "../character/held.ts";
-import { AURA_CASTS, DUMMY_CASTS, SCHOOL_DMG_CASTS, EFFECT_CASTS, SPECIFIC_MOD_CASTS } from "./scripts/casts.ts";
+import { AURA_CASTS, DISPEL_CASTS, DUMMY_CASTS, SCHOOL_DMG_CASTS, EFFECT_CASTS, SPECIFIC_MOD_CASTS } from "./scripts/casts.ts";
 // Aura::HandleAuraSpecificMods' cases (S7a1 Task 5): its listener registers at import.
 import "./specificMods.ts";
 import "./auraDummy.ts";
@@ -83,7 +84,7 @@ import { updateAreaTargets } from "./areaAura.ts";
 import { isPeriodicDamage, modelHeal, moduleDamage } from "./taken.ts";
 import { absorbDamage } from "./absorb.ts";
 import { creatureSpellStrike, creatureSwing, type Hand } from "./melee.ts";
-import { executableAt, handleAttack, handleAttackStop, handleCancelCast, handleCastRequest, processSpellQueue, type Begin } from "./spellQueue.ts";
+import { executableAt, handleAttack, handleAttackStop, handleCancelAura, handleCancelCast, handleCastRequest, processSpellQueue, type Begin } from "./spellQueue.ts";
 import type { AdvisedCast } from "../stream.ts";
 // The S5 provision hooks (raidBuffs.ts registers provisionHooks, S7a2 Task 13): loaded wherever a runner can proc.
 import "../raidBuffs.ts";
@@ -94,7 +95,7 @@ import "../raidBuffs.ts";
 takenHooks.damage = moduleDamage;
 takenHooks.heal = modelHeal;
 takenHooks.rage = takenRage;
-takenHooks.swing = (world, attacker, victim, base, at) => creatureSwing(world, attacker, victim, base, at).outcome;
+takenHooks.swing = creatureSwing;
 takenHooks.meleeSpell = creatureSpellStrike;
 takenHooks.modelVictim = procModelVictim;
 takenHooks.immuneOutside = isImmuneToOutsideHit;
@@ -143,7 +144,8 @@ export function enableCaster(unit: Unit, at = 0, world?: World): void {
   // MOD_INCREASE_ENERGY is not built: the sheet folds no energy), the others' mana full.
   // A druid's power is her form's (Player::InitDataForForm P l.10786–10799: setPowerType POWER_ENERGY in cat, POWER_RAGE in bear and dire bear;
   // Unit::setPowerType gives rage its maximum and 0, energy its maximum GetCreatePowers 100 and the energy she had, full before the pull:
-  // Player::Regenerate refills every power, l.~1760; the Feral Druid, 11 Dec 2026). Her mana in the form is not kept.
+  // Player::Regenerate refills every power, l.~1760; the Feral Druid, 11 Dec 2026). Her mana in the form, and her energy out of cat form,
+  // are kept beside it, full (CasterState.kept, spells/power.ts initialKept: InitStatsForLevel's SetPower of both, P l.2548–2549).
   const druidForm = unit.cls === "druid" ? unit.sheet.form : 0;
   const runic = unit.cls === "deathknight", rage = unit.cls === "warrior" || druidForm === 5 || druidForm === 8, energy = unit.cls === "rogue" || druidForm === 1;
   // The starting items (specs.ts RAID_CARRY and SpecDef.carry; spells/items.ts), for a player once per attempt.
@@ -151,7 +153,7 @@ export function enableCaster(unit: Unit, at = 0, world?: World): void {
   unit.maxPower = runic ? unit.sheet.maxRunicPower : rage ? 1000 : energy ? 100 : unit.sheet.maxMana;
   unit.power = runic || rage ? 0 : energy ? 100 : unit.sheet.maxMana;
   const state: CasterState = { gcd: {}, cooldowns: {}, casting: null, lastGcd: null, readyAt: at, offGcdAt: Infinity, missiles: [], queue: [], eventOffset: 0, lastSpend: -1e9, regenAt: at, regenFraction: 0, log: [], heals: [],
-    powerType: runic ? POWER.RUNIC_POWER : rage ? POWER.RAGE : energy ? POWER.ENERGY : POWER.MANA, runes: runic ? initRunes(at) : null, powerTickAt: at + 2000, powerFraction: 0, inCombat: false,
+    powerType: runic ? POWER.RUNIC_POWER : rage ? POWER.RAGE : energy ? POWER.ENERGY : POWER.MANA, runes: runic ? initRunes(at) : null, powerTickAt: at + 2000, powerFraction: 0, inCombat: false, ...(unit.cls === "druid" ? { kept: initialKept(unit, runic ? POWER.RUNIC_POWER : rage ? POWER.RAGE : energy ? POWER.ENERGY : POWER.MANA) } : {}),
     melee: initMelee(unit, at), areas: [], areaAuras: [], passiveTicks: passiveTimers(unit, at), requests: [], spellQueue: [], client: { targeting: null }, autoRepeat: null };
   unit.ai.caster = state;
   for (const id of held) applyAura(world!, unit, unit, spellInfo(id), at, unitRng(world!, unit));
@@ -718,6 +720,8 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     for (const cast of DUMMY_CASTS[id] ?? []) add(cast, true, `spell ${named(id)}'s aura casts ${cast} (AuraEffect::HandleAuraDummy)`);
     // The spells its damage effect casts (scripts/casts.ts SCHOOL_DMG_CASTS: Shadow Bite's Improved Felhunter 54425, SE l.445–458).
     for (const cast of SCHOOL_DMG_CASTS[id] ?? []) add(cast, true, `spell ${named(id)}'s damage casts ${cast} (Spell::EffectSchoolDMG)`);
+    // The spells its dispel casts on a success (scripts/casts.ts DISPEL_CASTS: Devour Magic's 19658, SE l.2822–2832).
+    for (const cast of DISPEL_CASTS[id] ?? []) add(cast, true, `spell ${named(id)}'s dispel casts ${cast} (Spell::EffectDispel)`);
     for (const e of spell.effects) {
       // The spells an effect handler casts by id (scripts/casts.ts EFFECT_CASTS: EffectActivateRune's 47804, SE l.6161).
       for (const cast of EFFECT_CASTS[e.effect] ?? []) add(cast, true, `spell ${named(id)} effect ${e.i} casts ${cast} (its effect handler)`);
@@ -766,6 +770,8 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     for (const { spell, by } of all) where(by, () => {
       const flags = procFlagsOf(spell);
       onCaster |= flags.done;
+      // A provision cast hits no unit (cast.ts launch: hooks.ts castProvisions), so its taken flags reach nobody.
+      if (castProvisions.has(spell.id)) return;
       if (targetKind(spell) === "caster") onCaster |= flags.taken; else onTarget |= flags.taken;
     });
     const spellInfos = all.map((x) => x.spell);
@@ -781,7 +787,8 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     // The candidates: the sheet's passive auras on the caster, and each cast spell's aura on its holder.
     const candidates: { id: number; passive: boolean; holder: "caster" | "target"; holderIsPlayer: boolean }[] = unit.sheet!.auras.map((id) => ({ id, passive: true, holder: "caster", holderIsPlayer: player }));
     for (const { spell } of all) {
-      if (!spell.effects.some((e) => AURA_EFFECTS.has(e.effect))) continue;
+      // A provision cast's aura is held by nobody: its buff is the raid's received set (raidBuffs.ts).
+      if (!spell.effects.some((e) => AURA_EFFECTS.has(e.effect)) || castProvisions.has(spell.id)) continue;
       const self = auraOnCaster(spell);
       // The target of a hostile aura is a creature in S1 (cast.ts checkCast throws for a player target).
       candidates.push({ id: spell.id, passive: false, holder: self ? "caster" : "target", holderIsPlayer: self && player });
@@ -909,9 +916,24 @@ const MANA_RATE = 1;
 function regenerate(caster: Unit, state: CasterState, now: number): void {
   const elapsed = now - state.regenAt;
   state.regenAt = now;
-  const max = caster.maxPower ?? 0, current = caster.power ?? 0;
-  if (!max || current >= max) return;
-  if (state.powerType === POWER.ENERGY) return regenerateEnergy(caster, state, elapsed, max, current);
+  // Player::RegenerateAll regenerates energy, then mana (P l.1811–1813), whatever the active power: a druid's other one is kept beside it
+  // (CasterState.kept, spells/power.ts), with its own fraction (Player::Regenerate's m_powerFraction[power], P l.1985–2020).
+  for (const power of [POWER.ENERGY, POWER.MANA]) {
+    const kept = state.powerType === power ? undefined : keptOf(state, power);
+    if (state.powerType !== power && !kept) continue;
+    const max = kept ? maxPowerOf(caster, power) : caster.maxPower ?? 0, current = kept ? kept.value : caster.power ?? 0;
+    if (!max || current >= max) continue;
+    const add = power === POWER.ENERGY ? energyAdd(caster, elapsed) : manaAdd(caster, state, now, elapsed);
+    if (!(add > 0)) continue;
+    const sum = f(add + (kept ? kept.fraction : state.regenFraction));
+    const whole = Math.trunc(sum);
+    const [value, fraction] = current + whole >= max ? [max, 0] : [current + whole, f(sum - whole)];
+    if (kept) { kept.value = value; kept.fraction = fraction; } else { caster.power = value; state.regenFraction = fraction; }
+  }
+}
+
+/** The mana regeneration's gain before the fraction (above): the sheet's mp5 by the five-second rule, the held modifiers, × 0.001 × the elapsed ms. */
+function manaAdd(caster: Unit, state: CasterState, now: number, elapsed: number): number {
   const sheet = caster.sheet!;
   const casting = now - state.lastSpend < 5000;
   let mp5 = casting ? sheet.mp5Casting : sheet.mp5Resting;
@@ -928,12 +950,7 @@ function regenerate(caster: Unit, state: CasterState, now: number): void {
   // stays the sheet's exactly (every golden run).
   const held = caster.auras.length ? heldSum(caster, AURA.MOD_POWER_REGEN, (e) => e.misc === POWER.MANA) : 0;
   const perSecond = f((held ? f(mp5 + held) : mp5) / 5);
-  let add = f(f(f(perSecond * MANA_RATE) * f(0.001)) * elapsed);
-  if (!(add > 0)) return;
-  add = f(add + state.regenFraction);
-  const whole = Math.trunc(add);
-  if (current + whole >= max) { caster.power = max; state.regenFraction = 0; }
-  else { caster.power = current + whole; state.regenFraction = f(add - whole); }
+  return f(f(f(perSecond * MANA_RATE) * f(0.001)) * elapsed);
 }
 
 /** RATE_POWER_ENERGY (worldserver.conf Rate.Energy), 1 by default. */
@@ -945,17 +962,12 @@ const ENERGY_RATE = 1;
  * MOD_POWER_REGEN_PERCENT of POWER_ENERGY (Adrenaline Rush), + MOD_POWER_REGEN of POWER_ENERGY over 5000 (as AzerothCore divides it), − 10;
  * × 0.001 × the elapsed ms × the rate, in float. Every aura counts here, the sheet's passive ones too (the sheet folds no energy).
  */
-function regenerateEnergy(caster: Unit, state: CasterState, elapsed: number, max: number, current: number): void {
+function energyAdd(caster: Unit, elapsed: number): number {
   let perSecond = f(f(10) * auraProductF(caster, AURA.MOD_POWER_REGEN_PERCENT, (e) => e.misc === POWER.ENERGY));
   perSecond = f(perSecond + f(auraSum(caster, AURA.MOD_POWER_REGEN, (e) => e.misc === POWER.ENERGY) / 5000));
   const field = f(perSecond - 10);
-  let add = f(f(f(field + 10) * f(0.001)) * elapsed);
-  add = f(add * ENERGY_RATE);
-  if (!(add > 0)) return;
-  add = f(add + state.regenFraction);
-  const whole = Math.trunc(add);
-  if (current + whole >= max) { caster.power = max; state.regenFraction = 0; }
-  else { caster.power = current + whole; state.regenFraction = f(add - whole); }
+  const add = f(f(f(field + 10) * f(0.001)) * elapsed);
+  return f(add * ENERGY_RATE);
 }
 
 /**
@@ -968,7 +980,7 @@ const AREA_MAP = 0, TICK = 1, EXPIRE = 2, CAST_END = 3, MISSILE = 4, QUEUE = 5, 
 /** The work of a due offer (spellRunner's scan), by what it runs. */
 const W_TICK = 0, W_EXPIRE = 1, W_MODEL_MISSILE = 2, W_CAST_END = 3, W_MISSILE = 4, W_AREA_MAP = 5, W_AREA_TICK = 6, W_AREA_END = 7, W_AREA_AURA_MAP = 8,
   W_QUEUE = 9, W_SWING = 10, W_AUTO_SHOT = 11, W_PASSIVE_TICK = 12, W_RUNIC_POWER = 13, W_RAGE = 14, W_FOCUS = 15, W_PET_MANA = 16, W_DECISION = 17,
-  W_OFF_GCD = 18, W_REQUEST = 19, W_SPELL_QUEUE = 20;
+  W_OFF_GCD = 18, W_REQUEST = 19, W_SPELL_QUEUE = 20, W_TRAP = 21;
 /**
  * The spell ids of a caster's passive timers in their key order (Object.keys), kept per timer set: passiveTimers makes the set once at
  * enableCaster and nothing adds or removes a timer later (the scripts move a timer's `next` only).
@@ -1115,6 +1127,13 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
         if (unit.alive) for (let seq = 0; seq < state.areaAuras.length; seq++) {
           if (offer(state.areaAuras[seq]!.mapAt, AREA_MAP, unit.id, 3 * AREA_SEQ + seq)) { what = W_AREA_AURA_MAP; on = unit; ref = state.areaAuras[seq]; }
         }
+        // The unit's trap objects (traps.ts, 17 Dec 2026): each one's GameObject::Update at its `next`, a world step apart, alive owner or dead
+        // (the object outlives its owner's death), after the area auras' maps.
+        const objects = unit.objects;
+        if (objects) for (let seq = 0; seq < objects.length; seq++) {
+          const trap = objects[seq]!.trap;
+          if (trap && offer(trap.next, AREA_MAP, unit.id, 4 * AREA_SEQ + seq)) { what = W_TRAP; on = unit; ref = objects[seq]; }
+        }
         // The delayed casts (Unit::m_Events): each at its exact ms, triggered; a target gone from the world casts nothing.
         // AzerothCore runs an event at the first update of its owner whose clock has reached it (EventProcessor::Update
         // EventProcessor.cpp l.46), so up to one world tick late; the runner runs it at its exact ms.
@@ -1203,12 +1222,15 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
         case W_AREA_MAP: { const area = ref as CasterState["areas"][number]; updateTargets(world, unit, area, area.mapAt); break; }
         case W_AREA_TICK: { const area = ref as CasterState["areas"][number]; tickArea(world, unit, area, area.next); break; }
         case W_AREA_END: removeArea(world, unit, state, ref as CasterState["areas"][number]); break;
+        case W_TRAP: { const object = ref as NonNullable<Unit["objects"]>[number]; runTrap(world, unit, object, object.trap!.next); break; }
         case W_AREA_AURA_MAP: { const area = ref as CasterState["areaAuras"][number]; updateAreaTargets(world, unit, area, area.mapAt); break; }
         case W_QUEUE: {
           const item = ref as CasterState["queue"][number];
           state.queue.splice(num, 1);
           const target = world.units[item.target];
           if (!target) break;
+          // An event that asks for an aura on its caster when it runs (state.ts Queued.ifHolds): none, nothing cast.
+          if (item.ifHolds !== undefined && !unit.auras.some((a) => a.spell === item.ifHolds)) break;
           // AuraMunchingQueue::Execute (U l.15907–15917): the triggering aura entry, if it is no longer held, is forgotten.
           // castTriggered runs Spell::prepare's CheckCast (a dead caster with a triggering aura fails, S l.5877).
           let triggeredBy = item.triggeredBy, byAura: TriggerAura | undefined;
@@ -1266,6 +1288,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
           const r = ref as CasterState["requests"][number];
           state.requests.splice(num, 1);
           if (r.kind === "cancel") { handleCancelCast(world, unit, state, r.spell, r.at); break; }
+          if (r.kind === "cancelAura") { handleCancelAura(world, unit, state, r.spell, r.at); break; }
           if (r.kind === "attack") { handleAttack(world, unit, r.target, r.at); break; }
           if (r.kind === "stop") { handleAttackStop(unit); break; }
           if (r.origin === "client") { handleCastRequest(world, unit, state, r.intent, r.at, clientBeginOf(unit, state)); break; }
@@ -1283,7 +1306,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
     for (const unit of inWorld(world)) {
       const state = casterState(unit);
       if (!state) continue;
-      if (unit.alive) { if ((state.powerType === POWER.MANA || state.powerType === POWER.ENERGY) && unit.kind !== "pet") regenerate(unit, state, world.time); }
+      if (unit.alive) { if ((state.powerType === POWER.MANA || state.powerType === POWER.ENERGY || state.kept) && unit.kind !== "pet") regenerate(unit, state, world.time); }
       else {
         // RegenerateAll runs only while alive (PU l.312–316): the 2 s clock and the cooling runes stand still.
         state.regenAt = world.time;

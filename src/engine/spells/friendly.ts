@@ -9,6 +9,7 @@ import { bossOf } from "../bosses/index.ts";
 import { inWorld } from "../world.ts";
 import { pointDistSq } from "./area.ts";
 import { isAttackable } from "../units.ts";
+import { registeredOwner } from "../petOwners.ts";
 
 const f = Math.fround;
 
@@ -17,8 +18,16 @@ const f = Math.fround;
  * (U l.14758–14778) compares GetCharmerOrOwnerOrSelf, so a pet is in raid with its owner's raid.
  */
 const raidSide = (u: Unit): boolean => u.kind === "player" || (u.kind === "pet" && u.owner !== undefined);
-/** Unit::IsInRaidWith: both of the world's one raid, its players and their pets (a unit with itself too). */
-export const isInRaidWith = (a: Unit, b: Unit): boolean => raidSide(a) && raidSide(b);
+/**
+ * A shaman's totem as the caster of an ally check (totems.ts, 17 Dec 2026): its owner. IsInRaidWith and IsInPartyWith compare
+ * GetCharmerOrOwnerOrSelf (U l.14735–14778), the totem's owner, and the totem has its owner's faction (Minion::InitStats, TemporarySummon.cpp
+ * l.371–376), so its reactions are the owner's. [I] A totem is never the target of the raid's ally checks: Totem::IsImmunedToSpellEffect
+ * (Totem.cpp l.182–217) makes it immune to every positive spell not at TARGET_UNIT_CASTER, and its being picked by an ally area or chain
+ * (then immune) is not built.
+ */
+const casterSide = (u: Unit): Unit => (u.kind === "totem" ? registeredOwner(u) : u);
+/** Unit::IsInRaidWith: both of the world's one raid, its players and their pets (a unit with itself too); `a` a totem: its owner's. */
+export const isInRaidWith = (a: Unit, b: Unit): boolean => raidSide(casterSide(a)) && raidSide(b);
 
 /** Player::GetGroup: a player is in the world's raid when the world holds another player (scenario.ts builds one raid); a pet has no group. */
 export const inGroup = (world: World, unit: Unit): boolean => unit.kind === "player" && inWorld(world).some((u) => u !== unit && u.kind === "player");
@@ -29,6 +38,7 @@ export const inGroup = (world: World, unit: Unit): boolean => unit.kind === "pla
  * wolf in a party aura's reach). Units without a group: an error.
  */
 export function isInPartyWith(a: Unit, b: Unit, world: World): boolean {
+  a = casterSide(a);
   if (a === b) return true;
   if (!isInRaidWith(a, b)) return false;
   const ownerOf = (u: Unit): Unit => {
@@ -53,6 +63,7 @@ export function isInPartyWith(a: Unit, b: Unit, world: World): boolean {
  * acore_world 30 Nov 2026) is hostile to the raid's players both ways. So a charmed player assists only its charmer and those it charms.
  */
 export function isValidAssistTarget(world: World, caster: Unit, target: Unit): boolean {
+  caster = casterSide(caster);
   const a = charmerOf(world, caster), b = charmerOf(world, target);
   // A charmed unit with itself: the same unit (l.10697).
   if (a !== null || b !== null) return (a ?? caster.id) === (b ?? target.id);
@@ -91,6 +102,14 @@ export function charmerOf(world: World, unit: Unit): number | null {
  * the spell IsAllowingDeadTarget, U l.10580–10582: checkCast's ALLOW_DEAD_TARGET, the areas' alive filter). Charmed runners Task 5.
  */
 export function isEnemyOf(world: World, by: Unit, target: Unit): boolean {
+  // A shaman's totem (totems.ts, 17 Dec 2026): Minion::InitStats gives it its owner's faction (TemporarySummon.cpp l.371–376) and its
+  // affecting player is the owner (GetAffectingPlayer O l.7541–7550: GetCharmerOrOwnerPlayerOrPlayerItself), so its reactions are the
+  // owner's; neither is an enemy of the other.
+  if (by.kind === "totem") {
+    const owner = by.owner === undefined ? undefined : world.units[by.owner];
+    if (!owner) throw new Error(`isEnemyOf(${by.name}): a totem without its owner in the world`);
+    return target !== owner && isEnemyOf(world, owner, target);
+  }
   if (by.kind !== "player" && by.kind !== "pet") throw new Error(`isEnemyOf(${by.name}): the reaction of a ${by.kind} caster is not built`);
   if (target === by) return false;
   const byCharmer = charmerOf(world, by);

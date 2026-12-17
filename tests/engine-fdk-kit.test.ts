@@ -4,10 +4,10 @@ import { enableCaster } from "../src/engine/spells/runner.ts";
 import { KITS } from "../src/engine/character/specs.ts";
 import { frostLab, frostSheet } from "./frost-helpers.ts";
 
-// Horn of Winter 57623 is not in it: S12c1, by the provision-hook route [Fable, 6 Dec 2026, decision on S12a1 Task 10].
-test("the kit of S12a", () => {
-  assert.deepEqual([...KITS["deathknight:melee"]!].sort(), [45529, 47528, 47568, 49909, 49921, 49930, 49938, 50842, 51271, 51411, 51425, 55268].sort());
-  assert.ok(!KITS["deathknight:melee"]!.includes(57623));
+// Horn of Winter 57623 joined it on 17 Dec 2026 by the provision-hook route [Fable, 6 Dec 2026, decision on S12a1 Task 10].
+test("the kit of S12a, with Horn of Winter and the full bar's spells (17 Dec 2026)", () => {
+  assert.deepEqual([...KITS["deathknight:melee"]!].sort(), [45529, 47528, 47568, 49909, 49921, 49930, 49938, 50842, 51271, 51411, 51425, 55268, 57623,
+    49924, 49895, 49941, 56222, 48792, 47476, 48263, 48265].sort());
 });
 
 for (const icc of [false, true])

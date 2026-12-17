@@ -17,7 +17,10 @@ export interface EffectData {
   chain?: number; damageMultiplier?: number;
   /** EffectMechanic (Spell.dbc fields 83–85); absent: none (Creature::IsImmunedToSpellEffect CR l.2341–2345). */
   mechanic?: number;
-  /** EffectValueMultiplier (Spell.dbc fields 101–103), exported for PERIODIC_MANA_LEECH effects only (S8a2 Task 15: cast.ts tick). */
+  /**
+   * EffectValueMultiplier (Spell.dbc fields 101–103), exported for the effects that read it: PERIODIC_MANA_LEECH and PERIODIC_LEECH auras
+   * (S8a2 Task 15: cast.ts tick) and HEALTH_LEECH 9 (DoAllEffectOnTarget's leech heal, S l.2925–2946; Death Coil 47860).
+   */
   valueMultiplier?: number;
   /** EffectItemType (Spell.dbc fields 107–109): a CREATE_ITEM effect's item (SE l.1869–1876); absent: none. */
   item?: number;
@@ -65,7 +68,7 @@ export interface CastData {
    * client's tests read them (clientTargets.ts feeds them: Wow.exe 0x809610, 0x80bc80, 0x7ff480; S3c2 Task 2, 17 Dec 2026).
    */
   targetCreatureType?: number; minRange?: number; minRangeFriendly?: number;
-  /** ActiveIconID (Spell.dbc field 134); absent: 0. The client's press reads it (UseAction's 0x802cb0, clientInput.ts heldAuraPress). */
+  /** ActiveIconID (Spell.dbc field 134); absent: 0. The client's press reads it (UseAction's 0x802cb0, clientInput.ts toggles). */
   activeIcon?: number;
   /**
    * EffectImplicitTargetA 1–3 as Spell.dbc has them (fields 86–88), before AzerothCore's corrections and for effects without an Effect
@@ -133,8 +136,8 @@ const D = data as unknown as {
   ccDamageCap?: number;
   /** Stage S5a1 Task 4: the provider table by "class:role" (tools/character-data.ts). */
   providers?: Record<string, Provision[]>; deferred?: Record<string, ProvisionNote[]>; notBuilt?: Record<string, ProvisionNote[]>; choices?: Record<string, ProvisionChoice[]>;
-  /** The premades' talents and glyphs by "class:role" (sheet.ts reads the same). */
-  specs: Record<string, { talents: number[]; glyphs: number[] }>;
+  /** The premades' talents and glyphs by "class:role" (sheet.ts reads the same), and their known spells (HasSpell). */
+  specs: Record<string, { talents: number[]; glyphs: number[]; known?: number[] }>;
   /** The pets by kind (S8a2 Task 1: tools/character-data.ts from specs.ts PET_KINDS). */
   pets?: Record<string, PetData>;
   /** The summoned trap objects by entry (S8a2 Task 14: tools/character-data.ts from gameobject_template). */
@@ -206,6 +209,12 @@ export function formCreatureTypeOf(form: number): number {
   if (type === undefined) throw new Error(`form ${form}: its SpellShapeshiftForm creature type is not exported (tools/character-data.ts formCreatureTypes)`);
   return type;
 }
+/** A form's SpellShapeshiftForm.dbc attackSpeed (field 22; the `formAttackSpeeds` export): 0 for a form without one; a form not exported throws. */
+export function formAttackSpeedOf(form: number): number {
+  const speed = (D as unknown as { formAttackSpeeds: Record<string, number> }).formAttackSpeeds[form];
+  if (speed === undefined) throw new Error(`form ${form}: its SpellShapeshiftForm attack speed is not exported (tools/character-data.ts formAttackSpeeds)`);
+  return speed;
+}
 /** The triggers neither Spell.dbc nor spell_dbc has (the export's absentSpells). */
 const ABSENT: ReadonlySet<number> = new Set(D.absentSpells);
 /** The exported spells the client's Spell.dbc lacks in enGB or deDE (the export's serverOnlySpells, from spell_dbc). */
@@ -217,7 +226,7 @@ const SERVER_ONLY: ReadonlySet<number> = (() => {
 
 /** SpellEffects (SharedDefines.h). */
 export const EFFECT = {
-  SCHOOL_DAMAGE: 2, DUMMY: 3, APPLY_AURA: 6, HEAL: 10, PERSISTENT_AREA_AURA: 27, ENERGIZE: 30, LEARN_SPELL: 36, POWER_BURN: 62, TRIGGER_SPELL: 64,
+  SCHOOL_DAMAGE: 2, DUMMY: 3, APPLY_AURA: 6, HEALTH_LEECH: 9, HEAL: 10, PERSISTENT_AREA_AURA: 27, ENERGIZE: 30, LEARN_SPELL: 36, POWER_BURN: 62, TRIGGER_SPELL: 64,
   INTERRUPT_CAST: 68, HEAL_MAX_HEALTH: 67, SCRIPT_EFFECT: 77, ATTACK_ME: 114, HEAL_PCT: 136, ENERGIZE_PCT: 137, ACTIVATE_RUNE: 146, DISPEL: 38,
   WEAPON_DAMAGE_NOSCHOOL: 17, WEAPON_PERCENT_DAMAGE: 31, WEAPON_DAMAGE: 58, NORMALIZED_WEAPON_DMG: 121, ADD_COMBO_POINTS: 80,
 } as const;
@@ -227,7 +236,7 @@ export const WEAPON_EFFECTS: ReadonlySet<number> = new Set([EFFECT.WEAPON_DAMAGE
  * Powers (SharedDefines.h l.257–266): what Spell.dbc's PowerType names; a Death Knight's unit power is its runic power.
  * POWER_HEALTH 0xFFFFFFFE (−2): the health is the cost (SI l.2853–2856).
  */
-export const POWER = { MANA: 0, RAGE: 1, FOCUS: 2, ENERGY: 3, RUNE: 5, RUNIC_POWER: 6, HEALTH: -2 } as const;
+export const POWER = { MANA: 0, RAGE: 1, FOCUS: 2, ENERGY: 3, HAPPINESS: 4, RUNE: 5, RUNIC_POWER: 6, HEALTH: -2 } as const;
 /** SpellPreventionType (SharedDefines.h l.1555–1560). */
 export const PREVENTION = { SILENCE: 1, PACIFY: 2 } as const;
 /**
@@ -626,6 +635,12 @@ export const specTalentsOf = (key: string): readonly number[] => {
   const s = D.specs[key];
   if (!s) throw new Error(`no spec ${key} in characters.json (run node tools/character-data.ts)`);
   return s.talents;
+};
+/** A spec's known spells (characters.json specs[key].known: Player::HasSpell of the premade); an export without them is an error. */
+export const specKnownOf = (key: string): readonly number[] => {
+  const known = D.specs[key]?.known;
+  if (!known) throw new Error(`no known spells for ${key} in characters.json (run node tools/character-data.ts)`);
+  return known;
 };
 /**
  * Every provider debuff's spell: the provider table's debuffs of every class and role (S5a4). Here beside providersOf, not in

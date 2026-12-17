@@ -13,7 +13,8 @@ import { spellScriptsOf } from "../engine/spells/scriptCalls.ts";
 import { spellsNamed } from "../engine/names.ts";
 import type { BossModule } from "../engine/boss.ts";
 import { hintSpells } from "./adviceWords.ts";
-import { KITS, RAID_CARRY } from "../engine/character/specs.ts";
+import { KITS, RAID_CARRY, STANCE_SPELLS } from "../engine/character/specs.ts";
+import { REINCARNATION, SELF_RES } from "../engine/spells/scripts/casts.ts";
 import { castItemOf, itemCount } from "../engine/spells/items.ts";
 import { petOf } from "../engine/pet.ts";
 
@@ -40,20 +41,22 @@ export const ATTACK_BUTTON = 6603;
 /**
  * The bars by KITS key (specs.ts).
  *
- * The Blood Death Knight's (S2c2, unchanged; the kit, KITS["deathknight:tank"]): the first row on keys, the second clicked.
+ * The Blood Death Knight's (S2c2; the kit, KITS["deathknight:tank"], and the presences): the first row on keys, the second clicked.
  * - The first row (ACTIONBUTTON1–12) holds the guide's spells (server/rotations/blood-dk.json, S2c1 Task 9) and, in Empower
  *   Rune Weapon's place, Dark Command (Fable, 24 Nov 2026): Rune Strike, Icy Touch, Plague Strike, Pestilence, Death Strike,
  *   Heart Strike, Rune Tap, Blood Boil, Death and Decay, Blood Tap, Dark Command, Mind Freeze.
  * - The second row, clicks only until the owner binds them: Empower Rune Weapon, Vampiric Blood, Icebound Fortitude, Blood Strike
  *   (an `off` entry of the rotation: the guides' blood-rune spender, which the owner may switch to) and Death Coil.
- * Frost Presence 48263 is the sheet's self buff, not a kit spell (runner.ts "Not in S2"). Its auras: the diseases Blood Plague 55078
+ * - After them (17 Dec 2026, the full bar): Strangulate, Lichborne and the three presences (stance.ts setStance; the held one lit).
+ * Frost Presence 48263 is the sheet's self buff, not a kit spell (runner.ts "Not in S2"); its button swaps back to it. Its auras: the diseases Blood Plague 55078
  * and Frost Fever 55095, Blade Barrier 64859. Rune Strike's window 56817 is not one: the client's Spell.dbc has no row for it (a
  * server-only spell, data.ts isServerOnlySpell), so the client never shows it as an aura; it shows only as Rune Strike's button
  * becoming usable (buttonState).
  *
  * The Restoration Druid's (S3c2; our layout after the rotation's priority [Owner]): the kit's twelve spells in the order of their
- * first entry in server/rotations/resto-druid.json (read 30 Nov 2026), all on the keyed row, no second row. Fixed data: a later
- * change of the rotation does not move the keys.
+ * first entry in server/rotations/resto-druid.json (read 30 Nov 2026), all on the keyed row. Fixed data: a later change of the
+ * rotation does not move the keys. The full bar's spells (17 Dec 2026) are clicked on the second row, Tree of Life first (its press
+ * takes her to caster form, a second press back into the tree).
  *
  * | Key | Spell | First entry |
  * | --- | --- | --- |
@@ -121,7 +124,7 @@ export const ATTACK_BUTTON = 6603;
  * | 0 | Pain Suppression 33206 |
  * | - | Power Infusion 10060 |
  * | = | Inner Focus 14751 |
- * | clicked | Renew 48068, Greater Heal 48063, Hymn of Hope 64901, Desperate Prayer 48173, Inner Fire 48168 |
+ * | clicked | Renew 48068, Greater Heal 48063, Hymn of Hope 64901, Desperate Prayer 48173, Inner Fire 48168; then her full bar's (17 Dec 2026, specs.ts KITS): Fear Ward 6346, Psychic Scream 10890, Fade 586, Holy Nova 48078, Smite 48123, Holy Fire 48135, Mind Blast 48127, Shadow Word: Pain 48125, Shadow Word: Death 48158, Devouring Plague 48300, Mind Sear 53023 |
  *
  * Its auras, each a row of the client's Spell.dbc (read 7 Dec 2026; not serverOnlySpells): Borrowed Time 59891 (the player frame), Weakened
  * Soul 6788, Prayer of Mending's aura 48111 (the bar's 48113 casts it), Grace 47930 and Divine Aegis 47753 (the raid frames). Power Word:
@@ -130,8 +133,11 @@ export const ATTACK_BUTTON = 6603;
  * and Power Infusion [Fable, 6 Dec 2026, Q4].
  */
 export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
-  // + Demonic Circle: Summon (the circle's time). The Felhunter's Spell Lock 19647 is a clicked pet button [Fable, 10 Dec 2026].
-  "warlock:ranged": { spells: [...KITS["warlock:ranged"]!, 19647], auras: [17941, 63321, 64371, 48018], pet: [19647] },
+  // + Demonic Circle: Summon (the circle's time). The Felhunter's Spell Lock 19647 is a clicked pet button [Fable, 10 Dec 2026], and so is
+  // its Devour Magic 48011 (17 Dec 2026, the full kit: at the selection, friend or enemy, as the pet's own cast, petAI.ts petAction).
+  // The full kits (17 Dec 2026, specs.ts KITS): the new spells come after each kit's starter, so the keyed row (the first 12) is unchanged
+  // and the new ones are clicked; the shamans' frames show Heroism 32182 and Exhaustion 57723 too.
+  "warlock:ranged": { spells: [...KITS["warlock:ranged"]!, 19647, 48011], auras: [17941, 63321, 64371, 48018], pet: [19647, 48011] },
   // The warriors' bars are Attack and the kit in its order (17 Dec 2026: the full kits; the rotation's spells on the keys, the rest clicked in
   // rows of twelve, Hud.ts). Their auras add Retaliation 20230, Enraged Regeneration 55694 and Berserker Rage 18499 (the tank's), Vigilance
   // 50720 on its holder is a raid frame's.
@@ -140,41 +146,58 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   "warrior:melee": { spells: [ATTACK_BUTTON, ...KITS["warrior:melee"]!], auras: [18499, 1719, 12292, 47436, 2687, 46916, 20230, 55694], attack: true },
   // Beacon of Light, Sacred Shield, Seal of Wisdom, Divine Favor, Divine Illumination, Infusion of Light, Light's Grace, Divine Plea, Forbearance.
   // Shadowform, Vampiric Embrace, Dispersion, Fade, Power Word: Shield, Weakened Soul, Shadow Weaving, Mind Melt, Improved Spirit Tap, Inner Fire.
+  // Its bar is the kit's order (17 Dec 2026): the twelve damage spells and defensives up to Psychic Scream on keys, then Fear Ward, Dispel
+  // Magic, Abolish Disease and Inner Fire clicked.
   // Maelstrom Weapon, Stormstrike's debuff, Flurry, Shamanistic Rage, Lightning Shield, Flame Shock.
-  "shaman:melee": { spells: [ATTACK_BUTTON, ...KITS["shaman:melee"]!], auras: [53817, 17364, 16280, 30823, 49281, 49233], attack: true },
+  "shaman:melee": { spells: [ATTACK_BUTTON, ...KITS["shaman:melee"]!], auras: [53817, 17364, 16280, 30823, 49281, 49233, 32182, 57723], attack: true },
   // Moonkin Form, Eclipse (Solar, Lunar), Nature's Grace, Owlkin Frenzy, Barkskin, Innervate.
-  "druid:ranged": { spells: KITS["druid:ranged"]!, auras: [24858, 48517, 48518, 16886, 48391, 22812, 29166] },
-  "druid:tank": { spells: [ATTACK_BUTTON, ...KITS["druid:tank"]!], auras: [9634, 48564, 48568, 48560, 16857, 5229, 22842, 61336, 22812, 50334], attack: true },
-  "druid:melee": { spells: [ATTACK_BUTTON, ...KITS["druid:melee"]!], auras: [768, 52610, 50213, 50334, 16870, 48566, 48574, 49800], attack: true },
+  "druid:ranged": { spells: [...KITS["druid:ranged"]!, 24858], auras: [24858, 48517, 48518, 16886, 48391, 22812, 29166, 9634] },
+  "druid:tank": { spells: [ATTACK_BUTTON, ...KITS["druid:tank"]!, 9634], auras: [768, 9634, 48564, 48568, 48560, 16857, 5229, 22842, 61336, 22812, 50334], attack: true },
+  "druid:melee": { spells: [ATTACK_BUTTON, ...KITS["druid:melee"]!, 768], auras: [9634, 768, 52610, 50213, 50334, 16870, 48566, 48574, 49800], attack: true },
   "priest:ranged": { spells: KITS["priest:ranged"]!, auras: [15473, 15286, 47585, 586, 48066, 6788, 15258, 33405, 59000, 48168] },
   // + Seal of Light 20165, Avenging Wrath 31884, Divine Protection 498 (the full kit, 17 Dec 2026).
   "paladin:healer": { spells: KITS["paladin:healer"]!, auras: [53563, 53601, 20166, 20216, 31842, 54149, 31834, 54428, 25771, 20165, 31884, 498] },
   // Seal of Vengeance and its stacks, The Art of War, Avenging Wrath, Divine Plea, Forbearance, Sacred Shield, Righteous Vengeance; the other
   // seals (Righteousness 21084, Justice 20164, Light 20165, Wisdom 20166) and Divine Protection 498 (the full kit, 17 Dec 2026).
   "paladin:melee": { spells: [ATTACK_BUTTON, ...KITS["paladin:melee"]!], auras: [31801, 31803, 59578, 31884, 54428, 25771, 53601, 61840, 21084, 20164, 20165, 20166, 498], attack: true },
-  "rogue:melee": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee"]!], auras: [6774, 13750, 13877, 26669, 31224, 11305, 48659], attack: true },
-  "shaman:healer": { spells: KITS["shaman:healer"]!, auras: [61301, 49284, 55198, 16188, 57960] },
-  "shaman:ranged": { spells: KITS["shaman:ranged"]!, auras: [49233, 16246, 16166, 57960, 49281] }, // Flame Shock, Clearcasting, Elemental Mastery, the shields.
+  // + Killing Spree 51690 and its 61851, Tricks of the Trade 57934 and its 59628 (17 Dec 2026).
+  "rogue:melee": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee"]!], auras: [6774, 13750, 13877, 26669, 31224, 11305, 48659, 51690, 61851, 57934, 59628, 1784, 26888], attack: true },
+  "shaman:healer": { spells: KITS["shaman:healer"]!, auras: [61301, 49284, 55198, 16188, 57960, 32182, 57723] },
+  "shaman:ranged": { spells: KITS["shaman:ranged"]!, auras: [49233, 16246, 16166, 57960, 49281, 32182, 57723] }, // Flame Shock, Clearcasting, Elemental Mastery, the shields.
   "deathknight:melee": {
-    spells: [49909, 49921, 51425, 49930, 55268, 51411, 50842, 49938, 51271, 45529, 47568, 47528],
-    auras: [55095, 55078, 51124, 59052, 48266],
+    // Horn of Winter 57623 (17 Dec 2026) the thirteenth button, clicked: its buff reaches the raid through the cast lists (raidBuffs.ts).
+    // The full bar's spells (17 Dec 2026, specs.ts KITS) clicked on the second row: Death Strike, Death Coil, Blood Boil, Dark Command,
+    // Icebound Fortitude, Strangulate, and the presences Frost and Unholy (stance.ts; Blood is the sheet's own, lit while held).
+    spells: [49909, 49921, 51425, 49930, 55268, 51411, 50842, 49938, 51271, 45529, 47568, 47528, 57623, 49924, 49895, 49941, 56222, 48792, 47476, 48266, 48263, 48265],
+    auras: [55095, 55078, 51124, 59052, 48266, 48263, 48265],
   },
   "hunter:hunter": {
-    spells: [75, 49001, 53209, 49050, 49052, 49045, 49048, 61006, 53338, 34490, 3045, 34026, 23989, 34477, 58434, 781, 5384, 19263, 3034, 3043, 61847, 34074, 19884],
-    auras: [],
+    // 17 Dec 2026, the full bar (specs.ts KITS): + Wing Clip, Concussive Shot, Distracting Shot, Tranquilizing Shot, Mend Pet, Aspect of the
+    // Cheetah, Freezing Trap, Immolation Trap, clicked after the keys. The frames show the aspects and Rapid Fire.
+    spells: [75, 49001, 53209, 49050, 49052, 49045, 49048, 61006, 53338, 34490, 3045, 34026, 23989, 34477, 58434, 781, 5384, 19263, 3034, 3043, 61847, 34074, 19884,
+      2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056],
+    auras: [61847, 34074, 5118, 3045],
   },
   "mage:ranged": {
-    // Living Bomb's explosion (55362) is triggered, not a button.
-    spells: [42833, 55360, 42891, 42859, 42873, 12051],
-    auras: [48108, 22959, 12654, 12536, 70753, 43046],
+    // Living Bomb's explosion (55362) is triggered, not a button. The full bar (17 Dec 2026, specs.ts KITS): the first six as before, then
+    // the cooldowns and interrupts on keys (Combustion, Frostfire Bolt, Flamestrike, Counterspell, Ice Block, Remove Curse); the situational
+    // rest clicked (Frost Nova, Cone of Cold, Arcane Explosion, Fire Ward, Frost Ward, Ice Lance, Frostbolt, Arcane Missiles,
+    // Arcane Blast). Its new auras, client spells (not serverOnlySpells): Combustion's stacks 28682, Frostfire Bolt's Permafrost 68391.
+    spells: [42833, 55360, 42891, 42859, 42873, 12051, 11129, 47610, 42926, 2139, 45438, 475,
+      42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897],
+    auras: [48108, 22959, 12654, 12536, 70753, 43046, 28682, 68391],
   },
   "deathknight:tank": {
-    spells: [56815, 49909, 49921, 50842, 49924, 55262, 48982, 49941, 49938, 45529, 56222, 47528, 47568, 55233, 48792, 49930, 49895],
-    auras: [55078, 55095, 64859],
+    // The full bar's spells (17 Dec 2026, specs.ts KITS) clicked after the S2c2 ones: Strangulate, Lichborne, and the presences (Frost is the
+    // sheet's own, lit while held; stance.ts).
+    spells: [56815, 49909, 49921, 50842, 49924, 55262, 48982, 49941, 49938, 45529, 56222, 47528, 47568, 55233, 48792, 49930, 49895, 47476, 49039, 48263, 48266, 48265],
+    auras: [55078, 55095, 64859, 49039, 48263, 48266, 48265],
   },
   "druid:healer": {
-    spells: [48378, 2782, 18562, 17116, 29166, 22812, 48441, 53251, 48443, 48451, 50464, 48447],
-    auras: [33891, 16870, 48504, 16886],
+    // The full bar's spells (17 Dec 2026, specs.ts KITS) clicked on the second row: Tree of Life (lit while held; its press takes her to her
+    // caster form, clientInput.ts), Dire Bear Form, Abolish Poison, Cyclone, Entangling Roots, Faerie Fire, Moonfire and Wrath.
+    spells: [48378, 2782, 18562, 17116, 29166, 22812, 48441, 53251, 48443, 48451, 50464, 48447, 33891, 9634, 2893, 33786, 53308, 770, 48463, 48461],
+    auras: [33891, 16870, 48504, 16886, 9634, 2893],
   },
   "paladin:tank": {
     spells: [61411, 53595, 48952, 53601, 54428, 48819, 48806, 53408, 48827, 48817, 48801, 62124, 48788, 31789, 498, 64205, 20271, 53407,
@@ -182,7 +205,8 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
     auras: [20132, 58597, 31801, 25780, 25771, 31803, 20186, 20185, 20184, 21084, 20164, 20165, 20166, 642, 31884, 498],
   },
   "priest:healer": {
-    spells: [48066, 53007, 48113, 48071, 48120, 48072, 988, 552, 64843, 33206, 10060, 14751, 48068, 48063, 64901, 48173, 48168],
+    spells: [48066, 53007, 48113, 48071, 48120, 48072, 988, 552, 64843, 33206, 10060, 14751, 48068, 48063, 64901, 48173, 48168,
+      6346, 10890, 586, 48078, 48123, 48135, 48127, 48125, 48158, 48300, 53023],
     auras: [59891, 6788, 48111, 47930, 47753],
     raid: [{ spell: 48066 }, { spell: 6788, anyCaster: true }, { spell: 48111 }, { spell: 48068 }, { spell: 47930 }, { spell: 47753 },
       { spell: 33206 }, { spell: 10060 }],
@@ -212,7 +236,9 @@ export const raidItemSpells = (): number[] => Object.keys(RAID_CARRY).flatMap((e
 export function hudSpells(module: BossModule, spec: string | null): number[] {
   const bar = spec === null ? null : barOf(spec);
   // The review can name triggered kit spells that have no button (Living Bomb's explosion).
-  return [...new Set([...(bar?.spells ?? []), ...(bar?.auras ?? []), ...(spec === null ? [] : [...KITS[spec]!, ...hintSpells(spec)]), ...spellsNamed(module), ...providerDebuffSpells()])];
+  // The self-resurrection spells, whose names the death dialog's button shows (Hud.ts: HasSoulstone 0x51acd0).
+  return [...new Set([...(bar?.spells ?? []), ...(bar?.auras ?? []), ...(spec === null ? [] : [...KITS[spec]!, ...hintSpells(spec)]), ...spellsNamed(module), ...providerDebuffSpells(),
+    ...Object.values(SELF_RES), REINCARNATION.spell])];
 }
 
 /**
@@ -341,7 +367,9 @@ export function buttonStates(world: World, me: Unit, bar: ActionBar, at: number)
   return bar.spells.map((id) => {
     // Attack: lit while the player swings (IsCurrentAction of the auto attack), never dimmed.
     if (isAttack(id)) return { left: 0, total: 0, unusable: false, far: false, lit: casterState(me)?.melee.target != null };
-    if (!bar.pet?.includes(id)) return ownStates[own.indexOf(id)]!;
+    // A stance the sheet holds (specs.ts STANCE_SPELLS: the druid's form, the Death Knight's presence) is lit: its press cancels it (the
+    // client's toggle, 0x80da80 → 0x802cb0, clientInput.ts). Our HUD's sign of it; the default UI's checked state is not traced.
+    if (!bar.pet?.includes(id)) { const state = ownStates[own.indexOf(id)]!; return STANCE_SPELLS.has(id) && (me.sheet?.auras ?? []).includes(id) ? { ...state, lit: true } : state; }
     if (!pet || !pet.alive || !pet.ai.caster) return { left: 0, total: 0, unusable: true, far: false, lit: false };
     const target = me.target ?? null;
     const state = buttonState(casterView(world, pet, target, at, [id]), id);

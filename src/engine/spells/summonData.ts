@@ -1,0 +1,120 @@
+// The creature summons as cast.ts sees them (17 Dec 2026, the shaman's totems first): the kits' SPELL_EFFECT_SUMMON 28 effects, their
+// SummonProperties and creatures (characters.json `summonProperties`, `summonCreatures`: tools/character-data.ts), which of them are built,
+// and the slot through which summons.ts makes the unit. A leaf beside cast.ts: cast.ts gains a few lines only, and summons.ts (which casts
+// through cast.ts) is not imported by it.
+
+import data from "../../generated/characters.json" with { type: "json" };
+import type { Unit, World } from "../types.ts";
+import { spellInfo, type EffectData, type SpellInfo } from "./data.ts";
+
+/** SummonProperties.dbc's row (fields 1 Category, 2 Faction, 3 Type, 4 Slot, 5 Flags). */
+export interface SummonPropertiesData { category: number; faction: number; type: number; slot: number; flags: number }
+/**
+ * A summoned creature (tools/character-data.ts): creature_template's stats, creature_template_spell's spells by index (Creature::m_spells)
+ * and the combat reach of its first model.
+ */
+export interface SummonCreatureData {
+  name: string; spells: number[]; combatReach: number; minLevel: number; maxLevel: number; faction: number; unitClass: number; type: number;
+  baseAttackTime: number; rangeAttackTime: number; damageModifier: number; healthModifier: number; manaModifier: number; armorModifier: number;
+  speedRun: number; aiName: string; scriptName: string;
+}
+
+const D = data as { summonProperties?: Record<string, SummonPropertiesData>; summonCreatures?: Record<string, SummonCreatureData> };
+
+/** SummonPropertiesEntry by id: exported for a kit spell's summon only; another is an error. */
+export function summonPropertiesOf(id: number): SummonPropertiesData {
+  const p = D.summonProperties?.[id];
+  if (!p) throw new Error(`SummonProperties ${id}: not in characters.json summonProperties (a kit spell's summon; run node tools/character-data.ts)`);
+  return p;
+}
+/** A summoned creature's data by entry: exported for a kit spell's summon only; another is an error. */
+export function summonCreatureOf(entry: number): SummonCreatureData {
+  const c = D.summonCreatures?.[entry];
+  if (!c) throw new Error(`creature ${entry}: not in characters.json summonCreatures (a kit spell's summon; run node tools/character-data.ts)`);
+  return c;
+}
+
+/** SummonCategory (SharedDefines.h l.3516–3523): WILD 0, ALLY 1, PET 2, PUPPET 3, VEHICLE 4, UNK 5. */
+export const SUMMON_CATEGORY = { WILD: 0, ALLY: 1, PET: 2, PUPPET: 3, VEHICLE: 4, UNK: 5 } as const;
+/** SummonType (SharedDefines.h l.3525–3536): NONE 0, PET 1, GUARDIAN 2, MINION 3, TOTEM 4, MINIPET 5, GUARDIAN2 6, … LIGHTWELL 11. */
+export const SUMMON_TYPE = { NONE: 0, PET: 1, GUARDIAN: 2, MINION: 3, TOTEM: 4, MINIPET: 5, GUARDIAN2: 6, LIGHTWELL: 11 } as const;
+/** SUMMON_SLOT_TOTEM_FIRE 1 … SUMMON_SLOT_TOTEM_AIR 4, MAX_TOTEM_SLOT 5 (SharedDefines.h l.3545–3550). */
+export const SUMMON_SLOT = { TOTEM_FIRE: 1, TOTEM_EARTH: 2, TOTEM_WATER: 3, TOTEM_AIR: 4 } as const;
+
+/**
+ * The summon kinds the engine builds, by Spell::EffectSummonType's dispatch (SE l.2507–2556): the categories WILD, ALLY and UNK with
+ * SummonType TOTEM summon a Totem (l.2537–2556; Map::SummonCreature O l.2280–2283, l.2320–2321). Every other category and type is not built
+ * yet: such an effect stays checkEffects' error. A later guardian adds its kind here and its layer in summons.ts (registerSummonKind).
+ */
+export type SummonKind = "totem";
+export function summonKindOf(p: SummonPropertiesData): SummonKind | null {
+  const general = p.category === SUMMON_CATEGORY.WILD || p.category === SUMMON_CATEGORY.ALLY || p.category === SUMMON_CATEGORY.UNK;
+  if (general && p.type === SUMMON_TYPE.TOTEM) return "totem";
+  return null;
+}
+
+/**
+ * TARGET_DEST_CASTER_FRONT_RIGHT 41, _BACK_RIGHT 42, _BACK_LEFT 43, _FRONT_LEFT 44 (SharedDefines.h l.1449–1452): the summon places at the
+ * caster built (SelectImplicitCasterDestTargets S l.1738–1775). Spell.dbc read 17 Dec 2026: Strength of Earth and Stoneskin 41, Mana
+ * Spring, Healing Stream and Mana Tide 42, Windfury and Wrath of Air 43, the fire totems 44. Another place is not built yet.
+ */
+export const CASTER_DEST_TARGETS: ReadonlySet<number> = new Set([41, 42, 43, 44]);
+
+/**
+ * A built summon: SPELL_EFFECT_SUMMON 28 at a built place at the caster with no TargetB, whose SummonProperties (EffectMiscValueB) is exported
+ * and of a built kind. Its target is a destination (TARGET_OBJECT_TYPE_DEST), so it takes no unit; Spell::EffectSummonType works at
+ * SPELL_EFFECT_HANDLE_HIT (SE l.2448–2451), once per cast.
+ */
+export function isBuiltSummon(e: EffectData): boolean {
+  if (e.effect !== 28 || !CASTER_DEST_TARGETS.has(e.target) || e.targetB !== 0) return false;
+  const p = D.summonProperties?.[e.miscB];
+  return p !== undefined && D.summonCreatures?.[e.misc] !== undefined && summonKindOf(p) !== null;
+}
+
+/**
+ * Filled by summons.ts: Spell::EffectSummonType (SE l.2448–2557) for one effect of a cast, at its HANDLE_HIT. A slot rather than an import:
+ * summons.ts casts through cast.ts.
+ */
+export const summonHooks: { summon?: (world: World, caster: Unit, spell: SpellInfo, e: EffectData, at: number) => void } = {};
+
+/**
+ * A summon's own state (Unit.ai.summon; TempSummon's): the spell that made it (UNIT_CREATED_BY_SPELL), its creature entry, its
+ * SummonProperties id and slot (0: none), its kind, and when it unsummons (TempSummon's m_timer of TEMPSUMMON_TIMED_DESPAWN; Infinity for
+ * TEMPSUMMON_DEAD_DESPAWN, a duration of 0: TempSummon::InitStats l.212–213).
+ */
+export interface SummonState { spell: number; entry: number; properties: number; slot: number; kind: SummonKind; until: number }
+export const summonStateOf = (unit: Unit): SummonState | undefined => unit.ai.summon as SummonState | undefined;
+
+/** The owner's slots (Unit::m_SummonSlot): slot → the summon's unit id (Unit.ai.summonSlots). */
+export const summonSlotsOf = (owner: Unit): Record<number, number> => ((owner.ai.summonSlots ??= {}) as Record<number, number>);
+
+/** The living summon in the owner's slot (GetMap()->GetCreature(m_SummonSlot[slot])), or undefined. */
+export function summonInSlot(world: World, owner: Unit, slot: number): Unit | undefined {
+  const id = (owner.ai.summonSlots as Record<number, number> | undefined)?.[slot];
+  if (id === undefined || !world.present.includes(id)) return undefined;
+  return world.units[id];
+}
+
+/** Mana Tide Totem's summon (PB's MANA_TIDE_TOTEM list: one rank, 16190). */
+const MANA_TIDE_TOTEM = 16190;
+/** mod-playerbots' totem range (ShamanTriggers.cpp l.317–324: `totem->GetDistance(bot) > 30.0f`). */
+const PB_TOTEM_RANGE = 30;
+/**
+ * Whether the summon spell's totem slot is held as mod-playerbots' No<Element>TotemTrigger reads it (PB Ai/Class/Shaman/ShamanTriggers.cpp
+ * l.287–326 earth, l.328–368 fire, l.370–412 water, the air one alike): its trigger does not fire while the slot holds a totem whose
+ * UNIT_CREATED_BY_SPELL is this spell within 30 yd of the owner (GetDistance O l.1304–1308: the exact 3D distance less both combat reaches),
+ * nor while the water slot holds Mana Tide Totem within 30 yd (l.395–399). The rotations' `totem` condition (rotation.ts totemUp).
+ * [I] Stoneclaw's and Fire Elemental's exceptions (l.311–315, l.353–357) need summons no kit has.
+ */
+export function totemSlotHeld(world: World, owner: Unit, summonSpell: number): boolean {
+  const e = spellInfo(summonSpell).effects.find(isBuiltSummon);
+  if (!e) throw new Error(`spell ${summonSpell}: not a built summon (a totem condition names a totem spell)`);
+  const slot = summonPropertiesOf(e.miscB).slot;
+  if (!slot) throw new Error(`spell ${summonSpell}: its summon has no slot`);
+  const totem = summonInSlot(world, owner, slot);
+  if (!totem) return false;
+  const created = summonStateOf(totem)?.spell;
+  if (created !== summonSpell && created !== MANA_TIDE_TOTEM) return false;
+  const dx = totem.pos.x - owner.pos.x, dy = totem.pos.y - owner.pos.y, dz = (totem.z ?? 0) - (owner.z ?? 0);
+  return Math.max(0, Math.hypot(dx, dy, dz) - totem.combatReach - owner.combatReach) <= PB_TOTEM_RANGE;
+}

@@ -21,7 +21,11 @@ import { spellInfo, type SpellInfo } from "./data.ts";
 import { casterState, type CasterState } from "./state.ts";
 import { planCast, type Intent, type RefusalDetail } from "./castable.ts";
 import { emit } from "../world.ts";
-import { cancelCast } from "./cast.ts";
+import { cancelCast, isChanneled } from "./cast.ts";
+import { isPositiveSpell } from "./procs.ts";
+import { castHooks } from "./hooks.ts";
+import { removeAuraEntry } from "../combat.ts";
+import { STANCE_SPELLS } from "../character/specs.ts";
 import { startAttack, stopAttack } from "./swing.ts";
 
 /** SpellQueue.Enabled (WC l.2283–2288, the reference server's 1) and SpellQueue.Window (WC l.2290–2294, 400 ms). */
@@ -146,6 +150,36 @@ export function handleCancelCast(world: World, unit: Unit, state: CasterState, s
   state.spellQueue.length = 0;
   state.melee.next = null;
   if (state.casting?.spell === spell) cancelCast(world, unit, at);
+}
+
+/** SPELL_ATTR0_PASSIVE 0x40, SPELL_ATTR0_NO_AURA_CANCEL 0x80000000 (SharedDefines.h). */
+const PASSIVE = 0x40, NO_AURA_CANCEL = 0x80000000;
+
+/**
+ * HandleCancelAuraOpcode (SH l.576–610): nothing for SPELL_ATTR0_NO_AURA_CANCEL (a presence); a channel of that spell interrupted
+ * (InterruptSpell(CURRENT_CHANNELED_SPELL), l.591–597); nothing for a spell that is not positive or is passive (l.602–605); else
+ * RemoveOwnedAura(spellId, any caster, AURA_REMOVE_BY_CANCEL) (l.608): a stance the sheet holds (specs.ts STANCE_SPELLS: a druid's form)
+ * through stance.ts setStance to her caster form, every held aura of that spell on the unit with the cancel mode.
+ */
+export function handleCancelAura(world: World, unit: Unit, state: CasterState, spell: number, at: number): void {
+  const info = spellInfo(spell);
+  if ((info.attributes >>> 0) & NO_AURA_CANCEL) return;
+  if (isChanneled(info)) {
+    if (state.casting?.spell === spell && state.casting.channel === "casting") cancelCast(world, unit, at);
+    return;
+  }
+  if (!isPositiveSpell(info) || info.attributes & PASSIVE) return;
+  if (STANCE_SPELLS.has(spell) && unit.sheet?.auras.includes(spell)) {
+    if (!castHooks.setStance) throw new Error(`spell ${spell}: stance.ts is not loaded (castHooks.setStance)`);
+    castHooks.setStance(world, unit, 0, at);
+    return;
+  }
+  for (const a of unit.auras.filter((x) => x.spell === spell)) removeAuraEntry(world, unit, a, "cancel", at);
+}
+
+/** CMSG_CANCEL_AURA naming `spell` at `at` (HandleCancelAuraOpcode SH l.576–610), handled by the runner at that ms. */
+export function serverCancelAura(_world: World, unit: Unit, spell: number, at: number): void {
+  stateOf(unit, "cancels an aura").requests.push({ kind: "cancelAura", spell, at });
 }
 
 /** HandleAttackSwingOpcode (CH l.28–66): no unit or not a valid attack target, nothing (SendMeleeAttackStop); else Unit::Attack. */

@@ -156,9 +156,9 @@ export interface Unit {
   items?: Record<number, number>;
   /**
    * The game objects the unit owns (Unit::m_gameObj with m_ObjectSlot; spells/cast.ts summonObject): each one's gameobject entry, the
-   * spell that made it, its slot, place and orientation. Absent: none.
+   * spell that made it, its slot, place and orientation; a trap's update state (spells/traps.ts TrapState). Absent: none.
    */
-  objects?: { entry: number; spell: number; slot: number; pos: Vec; z?: number; facing: number }[];
+  objects?: { entry: number; spell: number; slot: number; pos: Vec; z?: number; facing: number; trap?: { next: number; armedAt: number | null; until: number; target: number | null } }[];
   /** A dead player's PLAYER_SELF_RES_SPELL (spells/selfRes.ts: the Soulstone's 47882); absent: none. */
   selfRes?: number;
   target: number | null;

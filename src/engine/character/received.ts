@@ -134,4 +134,7 @@ export function setReceived(world: World, unit: Unit, list: readonly Received[],
     unit.maxPower = after.maxMana;
     if ((unit.power ?? 0) > unit.maxPower) unit.power = unit.maxPower;
   }
+  // A druid's mana kept beside her form's power (spells/power.ts) is cut to a lower maximum as well (SetMaxPower U l.12183–12184).
+  const kept = state?.kept?.mana;
+  if (kept && kept.value > after.maxMana) kept.value = after.maxMana;
 }

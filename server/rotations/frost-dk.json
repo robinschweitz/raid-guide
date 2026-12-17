@@ -9,8 +9,8 @@
     "updated": "2022-09-19"
   },
   "notes": {
-    "enGB": "The guide's single-target play: diseases first and kept up with {spell:50842}; {spell:45529} to free a death rune for {spell:51271}; {spell:51425} on the frost and unholy runes, {spell:49930} on the blood runes, {spell:55268} to spend runic power, {spell:51124} on {spell:55268} and Rime on {spell:51411}; {spell:47568} once the runes are spent. {spell:57623} is the raid buffs' (not cast here); {spell:46584} and {spell:42650} are left out (not built; {spell:42650} goes before the pull).",
-    "deDE": "Das Einzelziel-Spiel des Leitfadens: zuerst die Krankheiten, gehalten mit {spell:50842}; {spell:45529} für eine Todesrune für {spell:51271}; {spell:51425} auf Frost- und Unheilig-Runen, {spell:49930} auf Blutrunen, {spell:55268} für die Runenmacht, {spell:51124} auf {spell:55268} und Raureif auf {spell:51411}; {spell:47568}, wenn die Runen verbraucht sind. {spell:57623} kommt aus den Raidbuffs (hier nicht gewirkt); {spell:46584} und {spell:42650} fehlen (nicht gebaut; {spell:42650} gehört vor den Pull)."
+    "enGB": "The guide's single-target play: diseases first and kept up with {spell:50842}; {spell:45529} to free a death rune for {spell:51271}; {spell:51425} on the frost and unholy runes, {spell:49930} on the blood runes, {spell:55268} to spend runic power, {spell:51124} on {spell:55268} and Rime on {spell:51411}; {spell:47568} once the runes are spent. {spell:57623} kept up for the raid and pressed in empty globals; {spell:46584} and {spell:42650} are left out (not built; {spell:42650} goes before the pull).",
+    "deDE": "Das Einzelziel-Spiel des Leitfadens: zuerst die Krankheiten, gehalten mit {spell:50842}; {spell:45529} für eine Todesrune für {spell:51271}; {spell:51425} auf Frost- und Unheilig-Runen, {spell:49930} auf Blutrunen, {spell:55268} für die Runenmacht, {spell:51124} auf {spell:55268} und Raureif auf {spell:51411}; {spell:47568}, wenn die Runen verbraucht sind. {spell:57623} für den Raid aufrechterhalten und in leeren globalen Abklingzeiten gedrückt; {spell:46584} und {spell:42650} fehlen (nicht gebaut; {spell:42650} gehört vor den Pull)."
   },
   "entries": [
     {
@@ -94,6 +94,20 @@
       }
     },
     {
+      "id": "horn-of-winter-missing",
+      "cast": "hornOfWinter",
+      "when": [
+        {
+          "buff": "hornOfWinter",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:57623} is one of the buffs the Frost DK brings to the raid (the guide): put back when it is missing, after the diseases (mod-playerbots' DK strategy casts it on a missing buff, GenericDKStrategy.cpp l.62).",
+        "deDE": "{spell:57623} ist einer der Buffs, die der Frost-DK dem Raid bringt (der Leitfaden): wieder aufgelegt, wenn er fehlt, nach den Krankheiten (die DK-Strategie von mod-playerbots wirkt ihn bei fehlendem Buff, GenericDKStrategy.cpp l.62)."
+      }
+    },
+    {
       "id": "blood-tap",
       "cast": "bloodTap",
       "when": [
@@ -172,6 +186,14 @@
       "notes": {
         "enGB": "Last: {spell:47568} once every rune is on cooldown.",
         "deDE": "Zuletzt: {spell:47568}, wenn alle Runen abklingen."
+      }
+    },
+    {
+      "id": "horn-of-winter-filler",
+      "cast": "hornOfWinter",
+      "notes": {
+        "enGB": "The guide: on its 20 s cooldown {spell:57623} gives 10 free runic power, pressed in empty globals when nothing else does damage; it renews the raid's buff.",
+        "deDE": "Der Leitfaden: mit seiner Abklingzeit von 20 s gibt {spell:57623} 10 Runenmacht umsonst, gedrückt in leeren globalen Abklingzeiten, wenn nichts anderes Schaden macht; er erneuert den Buff des Raids."
       }
     }
   ]

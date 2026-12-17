@@ -32,7 +32,8 @@ export type Cond =
   | { cooldownRunning: string; is: boolean }
   | { lifetimeAtLeast: number }
   | { anyDebuff: string; up: boolean } | { anyDebuff: string; remainsBelow: number } | { anyDebuff: string; stacksBelow: number }
-  | { energyAtLeast: number } | { energyBelow: number } | { comboAtLeast: number } | { comboBelow: number } | { rageAtLeast: number };
+  | { energyAtLeast: number } | { energyBelow: number } | { comboAtLeast: number } | { comboBelow: number } | { rageAtLeast: number }
+  | { totem: string; up: boolean };
 
 /**
  * Whom an entry casts at (S3c1): the aim (bots.ts's target, an enemy; absent in the file), the healer's pick (healTarget.ts healTarget),
@@ -67,7 +68,7 @@ export interface Rotation { spec: string; source: RotationSource | RotationSourc
 export type CondKind = "buffUp" | "buffRemainsBelow" | "buffStacksAtLeast" | "buffAfter" | "debuffUp" | "debuffRemainsBelow" | "cooldownReady" | "manaBelow" | "manaAtLeast" | "targetHpBelow" | "healthBelow" | "runicPowerAtLeast" | "moving"
   | "hotUp" | "hotRemainsBelow" | "hotStacksBelow" | "membersBelow" | "lastCast" | "targetInMeleeRange" | "cooldownRunning"
   | "energyAtLeast" | "energyBelow" | "comboAtLeast" | "comboBelow" | "rageAtLeast" | "lifetimeAtLeast"
-  | "anyDebuffUp" | "anyDebuffRemainsBelow" | "anyDebuffStacksBelow";
+  | "anyDebuffUp" | "anyDebuffRemainsBelow" | "anyDebuffStacksBelow" | "totemUp";
 /**
  * A condition resolved: its kind, its spell (0 for none), its argument (true for cooldownReady) and, for membersBelow, its count and (S7c1)
  * `group`: the count reads the entry target's subgroup (view.groupHp), not the pool.
@@ -114,7 +115,7 @@ export interface ResolvedRotation {
 export interface RotationTables { kits: Readonly<Record<string, readonly number[]>>; names: Readonly<Record<string, Readonly<Record<string, number>>>> }
 
 interface Shape {
-  name?: "buff" | "debuff" | "hot" | "cooldownReady" | "lastCast" | "cooldownRunning" | "anyDebuff";
+  name?: "buff" | "debuff" | "hot" | "cooldownReady" | "lastCast" | "cooldownRunning" | "anyDebuff" | "totem";
   arg?: string;
   type: "boolean" | "seconds" | "stacks" | "percent" | "points" | "combo" | "spell" | "none";
   /** A `count` beside the argument: a whole number, 1 or more. */
@@ -156,6 +157,9 @@ const SHAPES: readonly (readonly [CondKind, Shape])[] = [
   ["anyDebuffUp", { name: "anyDebuff", arg: "up", type: "boolean" }],
   ["anyDebuffRemainsBelow", { name: "anyDebuff", arg: "remainsBelow", type: "seconds" }],
   ["anyDebuffStacksBelow", { name: "anyDebuff", arg: "stacksBelow", type: "stacks" }],
+  // 17 Dec 2026, the shamans' totems: the kit totem's slot held as mod-playerbots' No<Element>TotemTrigger reads it (summonData.ts
+  // totemSlotHeld): the guides' "maintain" each totem.
+  ["totemUp", { name: "totem", arg: "up", type: "boolean" }],
 ];
 const ROTATION_KEYS = ["spec", "source", "notes", "entries"], ENTRY_KEYS = ["id", "cast", "target", "profile", "noTanks", "when", "off", "notes"];
 
@@ -218,12 +222,12 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
     const c = rawCond as Record<string, unknown>;
     const keys = Object.keys(c).filter((k) => k !== "mine" && k !== "group").sort().join(",");
     const found = SHAPES.find(([, shape]) => [shape.name, shape.arg, shape.count ? "count" : undefined].filter((k) => k !== undefined).sort().join(",") === keys);
-    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast / after, debuff up / remainsBelow, hot up / remainsBelow / stacksBelow, cooldownReady, manaBelow, manaAtLeast, targetHpBelow, healthBelow, runicPowerAtLeast, moving, membersBelow with count, lastCast with is, targetInMeleeRange, cooldownRunning with is, energyAtLeast, energyBelow, comboAtLeast, comboBelow, rageAtLeast, lifetimeAtLeast, anyDebuff up / remainsBelow / stacksBelow)`, at);
+    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast / after, debuff up / remainsBelow, hot up / remainsBelow / stacksBelow, cooldownReady, manaBelow, manaAtLeast, targetHpBelow, healthBelow, runicPowerAtLeast, moving, membersBelow with count, lastCast with is, targetInMeleeRange, cooldownRunning with is, energyAtLeast, energyBelow, comboAtLeast, comboBelow, rageAtLeast, lifetimeAtLeast, anyDebuff up / remainsBelow / stacksBelow, totem up)`, at);
     const [kind, shape] = found;
     if ("mine" in c && (shape.name !== "debuff" || c.mine !== true)) throw err("shape", `${path}: "mine" can only be true, on a debuff (a debuff condition reads this caster's own debuffs)`, at);
     // S7c1 [Fable, 6 Dec 2026, Q12]: "group" counts the entry target's subgroup (Prayer of Healing's party), only on membersBelow.
     if ("group" in c && (kind !== "membersBelow" || c.group !== true)) throw err("shape", `${path}: "group" can only be true, on membersBelow (the target's group instead of my pool)`, at);
-    const spell = shape.name === "cooldownReady" || shape.name === "lastCast" ? kitSpell(c[shape.name], path, at) : shape.name ? spellOf(c[shape.name], path, at) : 0;
+    const spell = shape.name === "cooldownReady" || shape.name === "lastCast" || shape.name === "totem" ? kitSpell(c[shape.name], path, at) : shape.name ? spellOf(c[shape.name], path, at) : 0;
     const value = shape.arg === undefined ? true : c[shape.arg];
     switch (shape.type) {
       case "boolean": if (typeof value !== "boolean") throw err("boolean", `${path}: "${shape.arg}" needs a boolean`, at); break;
@@ -463,5 +467,11 @@ export function evaluate(view: CasterView, c: Check): { holds: boolean; value: n
     case "comboAtLeast": return view.combo === undefined ? { holds: false, value: null } : { holds: view.combo >= n, value: view.combo };
     case "comboBelow": return view.combo === undefined ? { holds: false, value: null } : { holds: view.combo < n, value: view.combo };
     case "rageAtLeast": return view.rage === undefined ? { holds: false, value: null } : { holds: view.rage >= n * 10, value: view.rage / 10 };
+    // 17 Dec 2026: the kit totem's slot held (summonData.ts totemSlotHeld, mod-playerbots' No<Element>TotemTrigger negated).
+    case "totemUp": {
+      if (!view.totemUp) throw new Error("decide: totem up needs view.totemUp (casterView builds it)");
+      const up = view.totemUp(c.spell);
+      return { holds: up === c.arg, value: up };
+    }
   }
 }
