@@ -68,7 +68,7 @@ import { FORM_RECASTS, STANCE_SPELLS } from "../character/specs.ts";
 /** A spell whose aura is the caster's sheet: a spec form cast back after a charm (FORM_RECASTS), a stance cast in the fight (STANCE_SPELLS, stance.ts). */
 const isSheetStance = (id: number): boolean => FORM_RECASTS.has(id) || STANCE_SPELLS.has(id);
 import { ownerAttacked } from "../petAI.ts";
-import { isBuiltSummon, summonHooks, UNIT_DEST_AREA_ENTRY } from "./summonData.ts";
+import { CASTER_DEST_TARGETS, isBuiltSummon, summonHooks, UNIT_DEST_AREA_ENTRY } from "./summonData.ts";
 
 const f = Math.fround;
 
@@ -275,7 +275,9 @@ const PERIODIC_DUMMY = 226, GAMEOBJECT_TYPE_GENERIC = 5;
  * PERIODIC_DUMMY effects without a script whose tick does nothing (HandlePeriodicDummyAuraTick SAE l.5975–6033: SPELLFAMILY_HUNTER and
  * _DEATHKNIGHT cases only): Force of Nature 33831's effect 1 on the destination's enemies (SPELLFAMILY_DRUID; no spell_script_names row).
  */
-const PERIODIC_DUMMY_NO_TICK: ReadonlySet<string> = new Set(["33831:1"]);
+// Summon Gargoyle 49206's effect 1 on the gargoyle's target (SPELLFAMILY_DEATHKNIGHT, SpellIconID 1577: none of Hysteria 49016 or the icons
+// 3041, 22, 2622 of the death knight's case, SAE l.6005–6026; spell_dk_summon_gargoyle hooks only the destination, DK l.480–496; 17 Dec 2026).
+const PERIODIC_DUMMY_NO_TICK: ReadonlySet<string> = new Set(["33831:1", "49206:1"]);
 /** SPELL_AURA_REDUCE_PUSHBACK 149 (SpellAuraDefines.h l.212). */
 const REDUCE_PUSHBACK = 149;
 /** SPELL_ATTR7_ONLY_IN_SPELLBOOK_UNTIL_LEARNED (SharedDefines.h l.645): lets an energize fill a power that is not the holder's active one. */
@@ -504,7 +506,10 @@ const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["53385:0", "53385:1", "707
   "48289:0", "42651:0",
   // Dummy Trigger 18350, Frost Trap Aura 13810's periodic trigger (17 Dec 2026): EffectDummy has no case for it and no spell_script_names row
   // names it (the source has no 18350; acore_world read 17 Dec 2026).
-  "18350:0"]); // Seed of Corruption's detonation visual; Shockwave's percent (no target, read by SE l.373–379).
+  "18350:0",
+  // Summon Heal 36491 (serverside, spell_dbc), the Ebon Gargoyle's Summon Heal 36492's periodic trigger (PET l.1381; 17 Dec 2026): no
+  // spell_script_names row, and a grep of the server's source finds 36491 nowhere (36492 only as SPELL_SUMMON_HEAL, PetDefines.h l.202).
+  "36491:0"]); // Seed of Corruption's detonation visual; Shockwave's percent (no target, read by SE l.373–379).
 /**
  * The SCRIPT_EFFECT effects whose Spell::EffectScriptEffect (SE l.4024–4218) does nothing, by "spell:index", each checked: no by-id or family
  * case (its family switch has GENERIC and ROGUE only, l.4036, l.4175), no spell_script_names row, no spell_scripts row for the DB scripts
@@ -1529,7 +1534,10 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
   // Righteous Defense 31789 (S6a Task 8): a DUMMY at the friend (21) and, at the caster (1), a TRIGGER_SPELL of 31980 whose hit its script
   // hooks (spell_pal_righteous_defense, PAL l.1153–1167). The trigger itself is cast once at LAUNCH (launchTargets), at no unit of the split.
   const scriptedAbsentTrigger = (e: EffectData): boolean => e.effect === EFFECT.TRIGGER_SPELL && dummyHook(spell, e.i);
-  if (spell.effects.every((e) => SPLIT_PAIRS.has(`${e.target}/${e.targetB}`) && (e.target !== 47 || e.effect === EFFECT.DUMMY)) && spell.effects.some((e) => EXPLICIT_TARGETS.has(e.target))) {
+  // A built summon at a caster corner beside them (Summon Gargoyle 49206's effect 0 at TARGET_DEST_CASTER_FRONT_LEFT 44, 17 Dec 2026): a
+  // destination, no unit (selectTargets adds none for it); Spell::EffectSummonType works at HANDLE_HIT (SE l.2448–2451, landAll).
+  const cornerSummon = (e: EffectData): boolean => isBuiltSummon(e) && e.targetB === 0 && CASTER_DEST_TARGETS.has(e.target);
+  if (spell.effects.every((e) => (SPLIT_PAIRS.has(`${e.target}/${e.targetB}`) && (e.target !== 47 || e.effect === EFFECT.DUMMY)) || cornerSummon(e)) && spell.effects.some((e) => EXPLICIT_TARGETS.has(e.target))) {
     // HEAL (Binding Heal 48120: effect 0 at the friend 21, effect 1 at the caster 1; S7a1 Task 7): launchDamage heals by the target's mask and
     // the hit applies the target's launched heal.
     // APPLY_AURA of a channel (S7a2 Task 1: Penance's 52988, effect 0 at the friend 21 and effect 1 at the caster 1; 53003, 6 and 1): each
@@ -1555,7 +1563,7 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
     // LAUNCH_TARGET's at the explicit unit (launchTargets: EffectCharge SE l.5170, EffectTriggerSpell's needsTarget path), the DUMMY the
     // caster's hit (spell_warr_charge); each unit's mask holds its own effects (AddUnitTarget, S l.2395–2459).
     const explicitLaunch = (e: EffectData): boolean => (e.effect === CHARGE_EFFECT || (e.effect === EFFECT.TRIGGER_SPELL && launchTriggerNeedsTarget(spell, e))) && EXPLICIT_TARGETS.has(e.target) && e.targetB === 0;
-    if (!spell.effects.every((e) => e.effect === EFFECT.DUMMY || e.effect === EFFECT.SCRIPT_EFFECT || e.effect === EFFECT.HEAL || e.effect === EFFECT.SCHOOL_DAMAGE || e.effect === REDIRECT_THREAT_EFFECT || e.effect === THREAT_EFFECT || scriptedAbsentTrigger(e) || launchedTrigger(e) || channelAura(e) || casterAura(e) || targetAura(e) || explicitLaunch(e))) throw new Error(`spell ${spell.id}: effects with their own targets other than DUMMY, SCRIPT_EFFECT, HEAL, SCHOOL_DAMAGE, REDIRECT_THREAT, a launched TRIGGER_SPELL at the caster, a channel's APPLY_AURA, the caster's only APPLY_AURA and the target's only APPLY_AURAs are not built`);
+    if (!spell.effects.every((e) => e.effect === EFFECT.DUMMY || e.effect === EFFECT.SCRIPT_EFFECT || e.effect === EFFECT.HEAL || e.effect === EFFECT.SCHOOL_DAMAGE || e.effect === REDIRECT_THREAT_EFFECT || e.effect === THREAT_EFFECT || scriptedAbsentTrigger(e) || launchedTrigger(e) || channelAura(e) || casterAura(e) || targetAura(e) || explicitLaunch(e) || cornerSummon(e))) throw new Error(`spell ${spell.id}: effects with their own targets other than DUMMY, SCRIPT_EFFECT, HEAL, SCHOOL_DAMAGE, REDIRECT_THREAT, a launched TRIGGER_SPELL at the caster, a channel's APPLY_AURA, the caster's only APPLY_AURA and the target's only APPLY_AURAs are not built`);
     if (spell.effects.some((e) => (e.chain ?? 0) > 1)) throw new Error(`spell ${spell.id}: a chain with split targets is not built`);
     return "split";
   }
@@ -1661,6 +1669,15 @@ export function launchDamage(world: World, caster: Unit, target: Unit, spell: Sp
       // no level part, no effect modifiers); the done bonus stays the original caster's (SE l.677–684).
       if (ctx.object && amounts?.[e.i] !== undefined) throw new Error(`spell ${spell.id}: a trap object's cast with given amounts is not built`);
       let value = ctx.object ? calcValue(null, { ...recordOf(spell.id)!, id: spell.id }, e.i, rng) : effectValue(caster, spell, e, rng, ctx, amounts?.[e.i]);
+      // The script's OnEffectLaunchTarget on this effect (CallScriptEffectHandlers at LAUNCH_TARGET in HandleEffects, before the default
+      // EffectSchoolDMG reads `damage`, S l.8710–8714): GetEffectValue in, SetEffectValue out (Gargoyle Strike's spell_pet_dk_gargoyle_strike,
+      // pet_dk.cpp l.404–422; 17 Dec 2026).
+      const damageHook = oneScript(spell, "OnEffectLaunchTarget", (s) => s.launchTarget?.[e.i]);
+      if (damageHook) {
+        if (ctx.object) throw new Error(`spell ${spell.id}: a trap object's cast with a launch hook is not built`);
+        const original = ctx.originalCaster !== undefined ? world.units[ctx.originalCaster] ?? null : null;
+        value = Math.trunc(inScript(damageHook.name, () => damageHook.hook(world, caster, original, target, spell, value)));
+      }
       // EffectSchoolDMG's paladin family additions, before the done bonus (SE l.636–671, l.677–684; S6a Task 6).
       if (spell.family === 10 && (spell.familyFlags[1]! & 0x00040000)) value += hammerOfTheRighteousBonus(caster, spell);
       else if (spell.family === 10 && (spell.familyFlags[1]! & 0x00100000)) value += shieldOfRighteousnessBonus(caster, spell);

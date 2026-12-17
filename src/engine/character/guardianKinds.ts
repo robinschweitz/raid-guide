@@ -10,7 +10,7 @@
 
 /** The guardian entries (PetDefines.h l.104–123). */
 export const NPC_SHADOWFIEND = 19668, NPC_TREANT = 1964, NPC_FERAL_SPIRIT = 29264, NPC_MIRROR_IMAGE = 31216, NPC_ARMY_OF_THE_DEAD = 24207,
-  NPC_RISEN_GHOUL = 26125;
+  NPC_RISEN_GHOUL = 26125, NPC_EBON_GARGOYLE = 27829;
 
 /**
  * A guardian entry's own part of InitStatsForLevel:
@@ -56,6 +56,11 @@ export const GUARDIAN_KINDS: Readonly<Record<number, GuardianKind>> = {
   // AVOIDANCE 62137 (its amount from the owner's Night of the Dead: guardians.ts), for a non-Pet SPELL_DK_PET_SCALING_01–03 54566, 51996,
   // 61697, then SPELL_PET_SCALING_MASTER_03 67557 and _06 67561; 100 % energy (l.1437–1438).
   [NPC_RISEN_GHOUL]: { key: "risen-ghoul", damage: "selectLevel", auras: [65221, 47466, 62137, 54566, 51996, 61697, 67557, 67561], energy: { full: true } },
+  // case NPC_EBON_GARGOYLE (PET l.1374–1389): no weapon (its script never swings: gargoyle.ts, npc_pet_dk_ebon_gargoyle has no
+  // DoMeleeAttackIfReady and attacks with AttackStartCaster, pet_dk.cpp l.135–141); SPELL_SUMMON_HEAL 36492 (serverside, PetDefines.h l.202),
+  // SPELL_DK_PET_SCALING_01–03 54566, 51996, 61697, SPELL_NIGHT_OF_THE_DEAD_AVOIDANCE 62137 (its amount: gargoyle.ts), SPELL_ORC_RACIAL_COMMAND_DK
+  // 65221, SPELL_PET_SCALING_MASTER_03 67557 and _06 67561. Its !pInfo SetCreateMana / SetCreateHealth (l.1376–1380) are create values only.
+  [NPC_EBON_GARGOYLE]: { key: "ebon-gargoyle", damage: null, auras: [36492, 54566, 51996, 61697, 62137, 65221, 67557, 67561] },
 };
 
 /** The guardian kind of an entry; another entry is not built (an error naming it). */

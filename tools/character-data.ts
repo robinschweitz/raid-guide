@@ -512,7 +512,15 @@ const summonCreatures: Record<number, SummonCreatureOut> = {};
       for (const id of [...kind.auras, ...addonAuras, ...(kind.orcCast ? [kind.orcCast] : [])]) spellIds.add(id);
       // A non-passive one (SPELL_ATTR0_PASSIVE 0x40 clear) is an aura the guardian holds (AddAura: the runner's applyAura, guardians.ts), a
       // cast spell's record.
-      for (const id of [...kind.auras, ...addonAuras, ...(kind.orcCast ? [kind.orcCast] : [])]) if ((spellRows.u32(spellRows.row(id)!, 4) & 0x40) === 0) castIds.add(id);
+      // A serverside aura (the Ebon Gargoyle's Summon Heal 36492, PetDefines.h l.202) has its Attributes in spell_dbc.
+      const attributesOf = (id: number): number => {
+        const row = spellRows.row(id);
+        if (row !== undefined) return spellRows.u32(row, 4);
+        const [a] = query(`SELECT Attributes FROM spell_dbc WHERE ID=${id}`);
+        if (!a) throw new Error(`guardian ${entry} aura ${id}: neither Spell.dbc nor spell_dbc has it`);
+        return Number(a[0]);
+      };
+      for (const id of [...kind.auras, ...addonAuras, ...(kind.orcCast ? [kind.orcCast] : [])]) if ((attributesOf(id) & 0x40) === 0) castIds.add(id);
     }
   }
 }

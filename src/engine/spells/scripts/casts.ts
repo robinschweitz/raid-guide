@@ -125,6 +125,11 @@ export const SCRIPT_CASTS = {
   // summon 46585 (effect 1's value, DK l.2164–2183); the pet ghoul 52150 (Master of Ghouls) throws before its cast. The ghouls' stats
   // (spell_dk_pet_scaling DK l.789–928, spell_dk_army_of_the_dead_passive l.2419–2482) are amounts only.
   spell_dk_raise_dead: [48289, 46585],
+  // The Ebon Gargoyle (src/engine/gargoyle.ts): Summon Gargoyle's script moves the destination only (DK l.480–496); the creature script
+  // npc_pet_dk_ebon_gargoyle casts Sanctuary 54661 at itself when it flies away (pet_dk.cpp l.169); Gargoyle Strike's script sets a value.
+  spell_dk_summon_gargoyle: [],
+  npc_pet_dk_ebon_gargoyle: [54661],
+  spell_pet_dk_gargoyle_strike: [],
   spell_dk_pet_scaling: [],
   spell_dk_army_of_the_dead_passive: [],
   // 43263 Ghoul Taunt (spell_dk_aotd_taunt DK l.311–336): a target filter only.
