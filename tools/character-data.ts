@@ -1133,7 +1133,8 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   // SIC l.1031–1035: Everlasting Affliction adds Corruption; l.1037–1041: Death's Embrace adds Drain Soul.
   [[47201, 47202, 47203, 47204, 47205], (s) => orClassMask(s, 1, 0, 2)],
   [[47198, 47199, 47200], (s) => orClassMask(s, 1, 0, 0x4000)],
-  // SIC l.1065–1069: Combustion 11129's Dispel = DISPEL_NONE (not exported).
+  // SIC l.1065–1069: Combustion 11129's Dispel = DISPEL_NONE (exported since the record carries its dispel type, 17 Dec 2026).
+  [[11129], (s) => { s.dispel = 0; }],
   // SIC l.1078–1084: Living Bomb's explosions.
   [[44461, 55361, 55362], (s) => {
     setAttrEx(s, 3, ATTR3_SUPPRESS_TARGET_PROCS);

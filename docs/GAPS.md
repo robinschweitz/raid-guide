@@ -91,8 +91,34 @@ Since the rogue's, every member of the default raid is a runner (no model player
 
 ## Fire Mage (Almaamanar)
 
-- **Combustion 11129, Mirror Image, the mana gem** — not modelled — KITS `mage:ranged`, fire-mage.json — spec S1 "Not in
-  S1"; RT not-in-S1b.
+The full bar (17 Dec 2026, KITS `mage:ranged`, tests/engine-priest-mage-bars.test.ts; the list from Wowhead's Fire Mage abilities guide and
+mod-playerbots' FireMageStrategy/GenericMageStrategy) adds Frostfire Bolt (spell_mage_frostfire_bolt: Permafrost 68391 at every apply and
+reapply, hooks.ts afterReapply), Flamestrike (the client's A[0] 16 for a ground spell), Combustion (spell_mage_combustion and _proc: the
+stack 1 ms on, Queued.ifHolds; crits take the 3 charges), Ice Block, Counterspell, Remove Curse, Frost Nova, Cone of Cold, Arcane
+Explosion, Fire Ward and Frost Ward (spell_mage_fire_frost_ward's spell power; a 0 % reflect rolls nothing, taken.ts), Ice Lance,
+Frostbolt, Arcane Missiles (spell_mage_arcane_missiles: no T10 2P without Missile Barrage) and Arcane Blast. Not on it:
+- **Mirror Image 55342** — not built: three guardians 31216 (58831/58833/58834; Guardian::InitStatsForLevel's NPC_MIRROR_IMAGE case, PET
+  l.1357–1371, the mage pet scaling auras), npc_pet_mage_mirror_image's AI (pet_mage.cpp: the owner's threat copied, Frostbolt 59638 and
+  Fire Blast 59637), spell_mage_mirror_image. The pet unit holds one pet per owner (pet.ts summonPet) and no temporary summon.
+- **The mana gem (Mana Sapphire 33312, Replenish Mana 42987) and Conjure Mana Gem 42985** — not built: the item's three charges (items.ts
+  takeItems destroys an item at its first use) and the conjure's DUMMY 3 → 54409 CREATE_MANA_GEM (SE l.6597 EffectRechargeManaGem).
+- **Blink 1953** — not built: SPELL_EFFECT_LEAP 29 at TARGET_DEST_CASTER_FRONT_LEAP 55 (the collision-checked destination).
+- **Spellsteal 30449** — not built: SPELL_EFFECT_STEAL_BENEFICIAL_BUFF 126.
+- **Polymorph 12826** — not built: MOD_CONFUSE 5 on a creature or a charmed player (UNIT_STATE_CONFUSED's movement and the refused casts).
+- **Invisibility 66** — not built: its threat drop 35009 (SPELL_EFFECT 125 at the caster's area) and the expiry's 32612 (SpellAuras.cpp
+  l.1697–1701: MOD_INVISIBILITY, CombatStop).
+- **Mana Shield 43020** — not built: MANA_SHIELD 97 (CalcAbsorbResist U l.2490–2545: the mana per point by EffectValueMultiplier, not exported).
+- **Slow Fall 130** — not on the bar: its reagent Light Feather 17056 is not carried (specs.ts RAID_CARRY holds the healthstone only).
+- **Focus Magic 54646** — not on the bar: a playbook provision (deferred, providers.ts); its cast at a chosen raider is not built.
+- **Arcane Intellect / Arcane Brilliance** — not on the bar: the raid's fixed-share provision (providers.ts FIXED_SHARE); a cast `via` would
+  move the share and the bots' fights.
+- **Molten Armor / Mage Armor / Ice Armor as casts** — not on the bar: Molten Armor is the sheet's self buff (SPECS self); a swap is not built.
+- **Ice Block's press while held** — its cancel (ActiveIconID 122, UseAction 0x80da80 → 0x802cb0) is not built; the 5 min cooldown refuses
+  the press meanwhile.
+- **Dragon's Breath, Blast Wave, Icy Veins, Presence of Mind** — not the premade's talents (characters.json specs).
+- **Portals, teleports, Conjure Food/Water, Ritual of Refreshment, Amplify/Dampen Magic, Remove Curse's party use by the bots** — no
+  training use.
+- **The bot (fire-mage.json)** casts none of the new spells; its rotation is unchanged.
 - **The T10 4P 70748 (Mirror Image's family mask)** — not checked (never procs without Mirror Image) — procs.ts — RT head.
 - **Torment the Weak 55340** — not modelled (nothing in the kit or the fights snares) — damage.ts — RT not-in-S1b
   (U l.8424–8428).
@@ -214,8 +240,21 @@ Misery (spell_gen_proc_on_victim), Pain and Suffering's refresh, Improved Spirit
 134 held: runner.ts regenerate with the sheet's manaRegenParts), Improved Shadowform (its two scripts on 47570, whose order cannot be
 seen: procs.ts ORDER_FREE_PREVENTS), Shadow Weaving, Shadowy Insight.
 Missing:
-- **Shadowfiend** — not in the kit: a summoned guardian with its own AI (the hunter's pet unit is the only pet built).
-- **Psychic Scream** — not in the kit: a fear on a creature (SetControlled FLEEING, its flee movement) is not built.
+- **The full bar (17 Dec 2026)** adds Psychic Scream (a fear landing on a module creature is an error naming it, auras.ts; the bosses are
+  immune), Fear Ward, Dispel Magic, Abolish Disease and Inner Fire (Wowhead's Shadow Priest abilities guide; mod-playerbots'
+  ShadowPriestStrategy). A fear on a pet (a charmed priest's scream at a hunter's wolf) stays held without its flee, as before.
+- **Shadowfiend 34433** — not built: a temporary guardian 19668 (Guardian::InitStatsForLevel's NPC_SHADOWFIEND case, PET l.1325–1336: its
+  weapon damage and the scaling auras 35661–35664 with spell_pri_shadowfiend_scaling, PRI l.96), its Mana Leech 28305 → 34650 (PRI l.512),
+  spell_pri_shadowfiend_death (the glyph 58228, PRI l.992). The pet unit holds one permanent pet per owner (pet.ts summonPet).
+- **Hymn of Hope, Divine Hymn, Holy Nova, the heals, Smite** — not on the bar: Shadowform refuses them (SpellInfo::CheckShapeshift
+  SI l.1468–1520) and the runner holds Shadowform from the build; leaving the form (CMSG_CANCEL_AURA) is not built.
+- **Shackle Undead 10955** — not on the bar: its TargetCreatureType 32 is read by the client's target test (clientTargets.ts
+  rangeSpellOf) and the engine's units have no creature type.
+- **Mass Dispel 32375** — not built: its negative E64 at TARGET_UNIT_DEST_AREA_ENEMY 16 and the 32592/39897 dispels of the area.
+- **Power Word: Fortitude, Divine Spirit, Shadow Protection and their Prayers** — not on the bar: the raid's fixed-share provisions
+  (providers.ts FIXED_SHARE); a cast `via` would move the share. Shadow Protection's MOD_RESISTANCE_EXCLUSIVE 143 is not built either.
+- **Silence, Psychic Horror** — not the premade's talents. **Mind Control, Mind Soothe, Mind Vision, Levitate, Resurrection** — no training
+  use.
 - **A health leech's killing tick** — built as AzerothCore writes it (ModifyDamage adds damage − health), not checked in a test.
 - **The pacified melee under Dispersion** — not met: a caster runner does not swing.
 - No bot rotation, no parity run, no boss fight played; the browser check is the dummy.
@@ -237,16 +276,16 @@ Missing:
   not checked in the browser (tests only) — NR S7c2 browser checks.
 - **The human's position jumped once** (19 m → 42 m from Saurfang, autorun off, no move of hers; not reproduced) — not
   understood — world3d Mover / training page — NR S7c2 browser checks.
-- **Fade 586** (SPELL_AURA_MOD_TOTAL_THREAT 103) — not modelled — cast.ts — spec S7 "Not in S7".
-- **Mass Dispel, Shackle Undead, Mind Control, Psychic Scream, Holy Nova, Resurrection, Fear Ward, Lesser Heal, Heal** —
-  not modelled — spec S7 "Not in S7".
-- **The healer's damage spells** (Smite, Holy Fire, SW:Pain, Mind Blast, SW:Death, Devouring Plague, Mind Sear) — not
-  modelled — spec S7 "Not in S7".
+- **The full bar (17 Dec 2026)**: Fear Ward, Psychic Scream, Fade, Holy Nova and the healer's damage spells (Smite, Holy Fire, SW:Pain,
+  Mind Blast, SW:Death, Devouring Plague, Mind Sear) are on her bar, clicked (actionBar.ts; Wowhead's Discipline abilities guide,
+  mod-playerbots' DiscPriestStrategy). Her bot (disc-priest.json) casts none of them.
+- **Mass Dispel, Shackle Undead, Mind Control, Resurrection, Lesser Heal, Heal** — not on the bar (Mass Dispel and Shackle Undead as the
+  Shadow Priest's; the rest no training use or lower ranks).
 - **Fortitude, Spirit and Shadow Protection as casts** — simplified (FIXED_SHARE 48074, 48162, 48170) — providers.ts —
   spec S7 "Not in S7".
 - **The Shadowfiend 34433 and its glyph** — not modelled (unless the mana test fails) — spec S7 [Fable, Q4].
 - **Pre-pull shields, PoM and Penance** — not modelled (a cross-class stage "before the pull") — spec S7 [Fable, Q7].
-- **Holy and Shadow; Circle of Healing, Lightwell, Guardian Spirit** — not modelled — spec S7 "Not in S7".
+- **Holy and Shadow; Circle of Healing, Lightwell, Guardian Spirit** — not modelled (not the Discipline premade's talents) — spec S7 "Not in S7".
 - **Reflective Shield, Empowered Renew, Rapture's rage and energy 63653/63655, a CONTROL_VEHICLE aura** — not modelled
   (errors where reached) — scripts/priest.ts, cast.ts EffectEnergize — RT S7a1.
 - **Pain Suppression's 44416 (−5 % threat) does nothing; Improved Flash Heal's crit part inert** — not checked against

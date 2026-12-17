@@ -44,8 +44,10 @@ export interface Missile {
  * A cast waiting on the caster's event queue (Unit::m_Events, a BasicEvent such as AuraMunchingQueue U l.15896–15933).
  * `trigger`: the triggering aura entry (its holder, mods.ts auraKey and effect index), which AuraMunchingQueue looks for again when it
  * runs and forgets when it is gone (U l.15907–15917); without it `triggeredBy` is kept as it is.
+ * `ifHolds`: an aura the caster must still hold when the event runs, else it casts nothing (spell_mage_combustion's event, MAGE l.1069–1074:
+ * HasAura(SPELL_MAGE_COMBUSTION)).
  */
-export interface Queued { at: number; spell: number; target: number; amounts?: Record<number, number>; triggeredBy?: number; trigger?: { holder: number; key: string; effect: number } }
+export interface Queued { at: number; spell: number; target: number; amounts?: Record<number, number>; triggeredBy?: number; trigger?: { holder: number; key: string; effect: number }; ifHolds?: number }
 
 export interface CasterState {
   /** When each aura last came onto the caster (auras.ts applyAura), by spell; rotation.ts buffAfter reads it (13 Dec 2026). */

@@ -1209,6 +1209,8 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
           state.queue.splice(num, 1);
           const target = world.units[item.target];
           if (!target) break;
+          // An event that asks for an aura on its caster when it runs (state.ts Queued.ifHolds): none, nothing cast.
+          if (item.ifHolds !== undefined && !unit.auras.some((a) => a.spell === item.ifHolds)) break;
           // AuraMunchingQueue::Execute (U l.15907–15917): the triggering aura entry, if it is no longer held, is forgotten.
           // castTriggered runs Spell::prepare's CheckCast (a dead caster with a triggering aura fails, S l.5877).
           let triggeredBy = item.triggeredBy, byAura: TriggerAura | undefined;

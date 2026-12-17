@@ -157,7 +157,7 @@ test("serverError throws for a spell with both CasterAuraSpell and a TargetAuraS
 test("every bar spell sends no unit exactly when the runner drops it (clientMask 0 ⟺ !takesUnitTarget), over ACTION_BARS", () => {
   // Death and Decay disagrees, as tests/engine-client-targets.test.ts asserts: a ground spell (Targets 0x40), whose targeting mode is
   // not built (clientInput.ts clientCastTarget: S2c2's rule, the target's feet).
-  const disagree = new Set([49938, 58434]); // Death and Decay and Volley are ground spells.
+  const disagree = new Set([49938, 58434, 42926]); // Death and Decay, Volley and Flamestrike (17 Dec 2026) are ground spells.
   // The Attack button (6603, ActionBar.attack) is the client's attack request, not a cast.
   for (const [spec, bar] of Object.entries(ACTION_BARS)) for (const id of bar.spells) if (id !== ATTACK_BUTTON)
     assert.equal((clientMask(spellInfo(id)) === 0) === !takesUnitTarget(spellInfo(id)), !disagree.has(id), `${spec} ${id}`);
@@ -271,7 +271,7 @@ test("the priest's bar is her kit, every spell once, in the spec's order with Fa
   assert.deepEqual([...own("priest:healer")].sort((a, b) => a - b), [...KITS["priest:healer"]!].sort((a, b) => a - b));
   assert.equal(new Set(bar.spells).size, bar.spells.length);
   assert.deepEqual(bar.spells.slice(0, BAR_KEYS.length), PRIEST_KEYED);
-  assert.deepEqual(bar.spells.slice(BAR_KEYS.length), [48068, 48063, 64901, 48173, 48168, 47875]);
+  assert.deepEqual(bar.spells.slice(BAR_KEYS.length), [48068, 48063, 64901, 48173, 48168, 6346, 10890, 586, 48078, 48123, 48135, 48127, 48125, 48158, 48300, 53023, 47875]);
 });
 
 test("her auras are client spells; every raid-list spell is loaded (a bar spell or a bar aura)", () => {
@@ -314,7 +314,7 @@ test("every key the priest's HUD can show is in GlobalStrings.lua in both locale
   }
 });
 
-test("buttonStates over her bar with the boss selected: 18 states (the Fel Healthstone last); Binding Heal usable and not far; Penance far beyond 30 yd only", () => {
+test("buttonStates over her bar with the boss selected: 29 states (the Fel Healthstone last); Binding Heal usable and not far; Penance far beyond 30 yd only", () => {
   const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: SAURFANG, controlled: "healers", controlledClass: "priest" });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   const boss = world.units.find((u) => u.kind === "boss")!;
@@ -327,8 +327,8 @@ test("buttonStates over her bar with the boss selected: 18 states (the Fel Healt
     return buttonStates(world, me, bar, world.time);
   };
   const near = at(20);
-  assert.equal(near.length, 18);
-  assert.equal(near[17]!.count, 1, "one Fel Healthstone carried (specs.ts RAID_CARRY)");
+  assert.equal(near.length, 29);
+  assert.equal(near[28]!.count, 1, "one Fel Healthstone carried (specs.ts RAID_CARRY)");
   const binding = near[bar.spells.indexOf(48120)]!, penance = () => bar.spells.indexOf(53007);
   assert.equal(binding.unusable, false);
   assert.equal(binding.far, false);

@@ -76,6 +76,14 @@ export const SCRIPT_CASTS = {
   spell_mage_molten_armor: [],
   // Focus Magic's return 54648, cast by its target at the mage (MAG l.608–616; S5b Task 27).
   spell_mage_focus_magic: [54648],
+  // The Fire Mage's full bar (17 Dec 2026): Frostfire Bolt's Permafrost 68391 (l.1513); Combustion's stack 28682 (l.1071); Arcane Missiles'
+  // T10 2P 70753 is cast only after Missile Barrage (not built: never); the wards cast only with talents the premade lacks (refused).
+  spell_mage_frostfire_bolt: [68391],
+  spell_mage_combustion: [28682],
+  // 28682's remove takes Combustion 11129 (l.414–434): a removal, no cast.
+  spell_mage_combustion_proc: [],
+  spell_mage_arcane_missiles: [],
+  spell_mage_fire_frost_ward: [],
 
   // The Death Knight's scripts (spell_dk.cpp, DK; enum DeathKnightSpells l.34–110).
   // Death Strike's heal 45470 (DK l.1660), cast not triggered.
