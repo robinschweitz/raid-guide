@@ -1,0 +1,166 @@
+{
+  "spec": "warrior:melee:arms",
+  "source": {
+    "site": "Wowhead",
+    "title": "Arms Warrior DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+    "url": "https://www.wowhead.com/wotlk/guide/classes/warrior/arms/dps-rotation-cooldowns-abilities-pve",
+    "read": "2026-12-17",
+    "author": "Babyhoof",
+    "updated": "2022-09-26"
+  },
+  "notes": {
+    "enGB": "The guide's single-target priority, the same at every boss health: {spell:47465} kept up and never reapplied early (it gives {spell:56638}), {spell:7386}, {spell:47471} on a {spell:29724} proc and below 20 %, {spell:7384} on a Taste for Blood proc or a dodge, {spell:46924} (not with Sudden Death or Taste for Blood up), {spell:47486}, {spell:47475} as the filler, {spell:47450} with excess rage. {spell:47436}, {spell:2687} and the rage for {spell:47450} (60, \"high rage available\") follow mod-playerbots' Arms strategy (ArmsWarriorStrategy.cpp l.100–214, GenericTriggers.h l.73–77). Battle Stance is held (no stance dance in the guide's PvE rotation). Left out: {spell:1719} (Berserker Stance only), {spell:12328} (the guide's AoE rotation), {spell:64382}, and the guide's check that Rend outlasts Bladestorm (no condition reads a debuff's time left as at least).",
+    "deDE": "Die Einzelziel-Priorität des Leitfadens, bei jeder Lebensstufe des Bosses gleich: {spell:47465} aufrecht und nie vorzeitig erneuert (es gibt {spell:56638}), {spell:7386}, {spell:47471} bei {spell:29724} und unter 20 %, {spell:7384} bei Blutgier oder nach einem Ausweichen, {spell:46924} (nicht mit aktivem Plötzlicher Tod oder Blutgier), {spell:47486}, {spell:47475} als Füller, {spell:47450} mit überschüssiger Wut. {spell:47436}, {spell:2687} und die Wut für {spell:47450} (60, „hohe Wut“) folgen mod-playerbots' Waffen-Strategie (ArmsWarriorStrategy.cpp l.100–214, GenericTriggers.h l.73–77). Die Kampfhaltung bleibt (kein Haltungswechsel in der PvE-Rotation des Leitfadens). Weggelassen: {spell:1719} (nur in Berserkerhaltung), {spell:12328} (die AoE-Rotation des Leitfadens), {spell:64382} und die Prüfung des Leitfadens, dass Verwunden die Klingensturm-Dauer überdauert (keine Bedingung liest eine Mindest-Restdauer)."
+  },
+  "entries": [
+    {
+      "id": "battle-shout",
+      "cast": "battleShout",
+      "target": "self",
+      "when": [
+        {
+          "buff": "battleShout",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:47436} when it is missing (mod-playerbots, ArmsWarriorStrategy.cpp l.109–116).",
+        "deDE": "{spell:47436}, wenn er fehlt (mod-playerbots, ArmsWarriorStrategy.cpp l.109–116)."
+      }
+    },
+    {
+      "id": "bloodrage",
+      "cast": "bloodrage",
+      "target": "self",
+      "notes": {
+        "enGB": "{spell:2687} on cooldown (mod-playerbots, ArmsWarriorStrategy.cpp l.208–214).",
+        "deDE": "{spell:2687} bei Abklingzeit (mod-playerbots, ArmsWarriorStrategy.cpp l.208–214)."
+      }
+    },
+    {
+      "id": "rend",
+      "cast": "rend",
+      "when": [
+        {
+          "debuff": "rend",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:47465} when it is not on the target; never reapplied before it ends (the guide: it would waste a Taste for Blood proc).",
+        "deDE": "{spell:47465}, wenn es nicht auf dem Ziel ist; nie vor seinem Ende erneuert (der Leitfaden: das verschwendet Blutgier)."
+      }
+    },
+    {
+      "id": "sunder-armor",
+      "cast": "sunderArmor",
+      "when": [
+        {
+          "anyDebuff": "sunderArmorDebuff",
+          "stacksBelow": 5
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:7386} while the target has fewer than five stacks from anyone (the guide: second priority when nobody else keeps it up; CastSunderArmorAction::isUseful, PB Ai/Class/Warrior/WarriorActions.cpp l.48–73).",
+        "deDE": "{spell:7386}, solange das Ziel weniger als fünf Stapel von irgendwem hat (der Leitfaden: zweite Priorität, wenn niemand sonst sie aufrecht hält; CastSunderArmorAction::isUseful, PB Ai/Class/Warrior/WarriorActions.cpp l.48–73)."
+      }
+    },
+    {
+      "id": "sunder-armor-refresh",
+      "cast": "sunderArmor",
+      "when": [
+        {
+          "anyDebuff": "sunderArmorDebuff",
+          "remainsBelow": 6
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:7386} again when the stacks end within 6 s (CastSunderArmorAction::isUseful: at 6000 ms or less; here below 6 s).",
+        "deDE": "{spell:7386} erneut, wenn die Stapel in 6 s enden (CastSunderArmorAction::isUseful: bei 6000 ms oder weniger; hier unter 6 s)."
+      }
+    },
+    {
+      "id": "execute-sudden-death",
+      "cast": "execute",
+      "when": [
+        {
+          "buff": "suddenDeath",
+          "up": true
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:47471} on a {spell:29724} proc, at once (the guide: the procs have no internal cooldown and can proc off Execute itself).",
+        "deDE": "{spell:47471} bei {spell:29724}, sofort (der Leitfaden: die Auslösungen haben keine interne Abklingzeit und können durch Hinrichten selbst auslösen)."
+      }
+    },
+    {
+      "id": "execute",
+      "cast": "execute",
+      "when": [
+        {
+          "targetHpBelow": 20
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:47471} below 20 %: almost the only ability then (the guide).",
+        "deDE": "{spell:47471} unter 20 %: dann fast die einzige Fähigkeit (der Leitfaden)."
+      }
+    },
+    {
+      "id": "overpower",
+      "cast": "overpower",
+      "notes": {
+        "enGB": "{spell:7384} whenever it can be cast: a Taste for Blood proc or the combo point of a dodge (5 s).",
+        "deDE": "{spell:7384}, sobald es wirkbar ist: bei Blutgier oder dem Combopunkt eines Ausweichens (5 s)."
+      }
+    },
+    {
+      "id": "bladestorm",
+      "cast": "bladestorm",
+      "target": "self",
+      "when": [
+        {
+          "buff": "suddenDeath",
+          "up": false
+        },
+        {
+          "buff": "tasteForBlood",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:46924} on cooldown, not while a Sudden Death or Taste for Blood proc waits (the guide).",
+        "deDE": "{spell:46924} bei Abklingzeit, nicht während Plötzlicher Tod oder Blutgier warten (der Leitfaden)."
+      }
+    },
+    {
+      "id": "mortal-strike",
+      "cast": "mortalStrike",
+      "notes": {
+        "enGB": "{spell:47486} on cooldown.",
+        "deDE": "{spell:47486} bei Abklingzeit."
+      }
+    },
+    {
+      "id": "slam",
+      "cast": "slam",
+      "notes": {
+        "enGB": "{spell:47475} as the filler.",
+        "deDE": "{spell:47475} als Füller."
+      }
+    },
+    {
+      "id": "heroic-strike",
+      "cast": "heroicStrike",
+      "when": [
+        {
+          "rageAtLeast": 60
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:47450} on the next swing with excess rage (60: mod-playerbots' \"high rage available\").",
+        "deDE": "{spell:47450} auf den nächsten Schlag bei überschüssiger Wut (60: mod-playerbots' „hohe Wut“)."
+      }
+    }
+  ]
+}

@@ -33,6 +33,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026; full bar 17 Dec 2026, commit 2ca94c5) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Protection Warrior (stand-in for a tank) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
+| Arms Warrior (spec key warrior:melee:arms; not in the raid) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Elemental Shaman (stand-in for Yegos) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems (17 Dec 2026) | done (dummy) |
 | Restoration Shaman (stand-in for Khaonan) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged); totems and Mana Tide (17 Dec 2026) | done (dummy) |
 | Enhancement Shaman (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems and Fire Nova (17 Dec 2026) | done (dummy) |
@@ -728,7 +729,7 @@ Missing:
   - The training dummy is inert (UnitDef.inert): a stun or root lands and only removes its dodge, parry and block.
   Missing:
   - **Spell Reflection's reflect roll** — not built (an error at a direct module or runner spell at a holder; taken.ts, cast.ts rollHit).
-  - **Sudden Death and the T10 4P's Sudden Death path** — not built (an error where reached; the premade holds neither).
+  - **Sudden Death and the T10 4P's Sudden Death path** — built for the Arms Warrior (17 Dec 2026, below).
   - **The full kits** (17 Dec 2026; tests/engine-warrior-kit.test.ts). Built: the stances as casts (specs.ts STANCE_SPELLS, stance.ts setStance:
     the sheet remade with CharacterInput.stance, rage cut to Stance Mastery's and Tactical Mastery's 250 by keptRage, SAE l.2203–2242; the
     stance's own held auras dropped by IsRemovedOnShapeLost; the client drops a press of the held stance, Wow.exe 0x802cb0/0x802f80,
@@ -740,13 +741,15 @@ Missing:
     Vigilance (spell_warr_vigilance: 68066 and the threat redirect 59665, the Taunt reset 50725), Recklessness and Pummel for Protection.
   - **Commanding Shout** — not in the kit: MOD_INCREASE_HEALTH_2 (230) and its raid provision with Blood Pact are not built.
   - **Intervene** — not in the kit: its aura 59667 (SPELL_AURA_ADD_CASTER_HIT_TRIGGER 111, the intercept of the next attack) is not built.
-  - **Overpower, Victory Rush, Hamstring, Piercing Howl, Intimidating Shout, Disarm, Rend** — not in the kits (no raid use in the
-    premades' play: the guides' lists name none of them for an ICC raider of these specs).
+  - **Victory Rush, Hamstring, Piercing Howl, Intimidating Shout, Disarm** — not in the kits (no raid use in the premades' play: the
+    guides' lists name none of them for an ICC raider of these specs). Overpower and Rend are in the Arms kit (17 Dec 2026, below).
   - **Defensive Tactics** (override 831) — an error at a stance change (stance.ts keptRage); no premade holds it.
   - **Glyphs of Vigilance and of Salvation** — errors where met (scripts); no premade holds them.
   - **A charge's path** — straight, no collision or path (an open room only).
   - **Retaliation across a stance change** — stays, as AzerothCore's SPELL_ATTR0 0x10000 keeps it (IsRemovedOnShapeLost).
-  - **The attacker's reactive states** (Overpower's REACTIVE_OVERPOWER, a warrior's combo points on a dodge) — not built.
+  - **The attacker's reactive states** — built 17 Dec 2026 for a warrior (procs.ts attackerReactives, U l.12506–12517): a dodged
+    melee-based hit gives one combo point on the target, cleared 5 s later (runner.ts, UpdateReactives U l.13038–13043). Fury and
+    Protection gain it too and cast no Overpower; golden unchanged. A hunter pet's Wolverine Bite (l.12519–12523) is not built.
   - **The Hunter's parry state** (AURA_STATE_HUNTER_PARRY) — not built (a hunter's parry sets nothing).
   - **A stun or root on a creature that acts** (a boss) — still an error; only the inert dummy takes one (and since 17 Dec 2026 the
     Blood Beasts, the controlled creatures and the pets and guardians: see Bot rotations, "Guardians in the rotations").
@@ -759,6 +762,36 @@ Missing:
   - **Titan's Grip** (17 Dec 2026): the Fury premade holds two Glorenzelg 50070 (Wowhead's Phase 4 BiS list names only two-handers;
     the lowest version, as Fable's Frost DK rule of 6 Dec 2026), the talent's effect 155 adds 49152, whose −10 % damage AzerothCore
     sets in AuraEffect::CalculateAmount (SAE l.528–547) when both hands hold a weapon or shield and one is a two-hander (sheet.ts).
+- **Arms Warrior** (spec key `warrior:melee:arms`, 17 Dec 2026; tests/engine-spec-arms.test.ts; not in the default raid). The
+  premade `PremadeSpecName.1.0 = arms pve`, Battle Stance held (mod-playerbots' ArmsWarriorStrategy.cpp l.100–107; Wowhead's PvE rotation
+  has no stance dance). Gear from Wowhead's Arms Phase 4 BiS list (Babyhoof, updated 2024-01-07, read 17 Dec 2026): the T10 set, Oathbinder
+  50425 (a polearm: Poleaxe Specialization), Lana'thel's Chain, Ashen Band of Vengeance, Frostbrood Sapphire Ring, Deathbringer's Will,
+  Death's Verdict, Fal'inrush; enchants and gems as Fury's (the Arms enchant guide agrees). Built:
+  - Mortal Strike, Rend (spell_warr_rend: the weapon part, +35 % above 75 % health), Overpower (the dodge's combo point; Taste for Blood
+    60503 by ABILITY_IGNORE_AURASTATE: no combo point needed, none taken, S l.5978–5990; Unrelenting Assault's 64849/64850 at a casting
+    player, spell_warr_overpower), Bladestorm (its Whirlwind 50622, ALLOW_ONLY_ABILITY), Sweeping Strikes (spell_warr_sweeping_strikes:
+    12723 with the unmitigated damage at a nearby enemy, 26654 for Execute above 20 %), Sudden Death (spell_warr_extra_proc and
+    spell_warr_weapon_required_proc; 52437 lets Execute go above 20 %, U l.7469–7472, and Execute keeps the talent's 10 rage), the T10 4P's
+    Sudden Death path (70849, 52437, 71069), Juggernaut (spell_warr_charge's 65156; Charge in combat by its ABILITY_IGNORE_AURASTATE of
+    misc 1). Trauma 46857, Wrecking Crew's Enrage 57522, Taste for Blood, Deep Wounds as default procs.
+  - Bot rotation server/rotations/arms-warrior.json (Wowhead's Arms rotation, Babyhoof, read 17 Dec 2026; mod-playerbots for Battle Shout,
+    Bloodrage and Heroic Strike's 60 rage). On the dummy (seed 1, 120 s): about 6,700 damage per second, Overpower 17, Execute by Sudden
+    Death 8, Mortal Strike 12, Slam 18, Bladestorm 2.
+  Missing:
+  - **Hit and expertise** — the BiS list's gear gives 6.215 % melee hit (171 rating and the race's 1 %) against the 8 % cap of a level 83
+    boss, 1.785 % short, and 19 expertise (125 rating and Strength of Arms' 4) against 26 for dodge, 7 short. No item swapped (the
+    brief's rule); the premade misses and is dodged more than a capped Arms Warrior.
+  - **Blood Frenzy** (29859) — its SPELL_AURA_ADD_TARGET_TRIGGER 109 (Spell::PrepareTriggersExecutedOnHit S l.9214–9245,
+    DoTriggersOnSpellHit S l.3378–3409) is not built: 30070 (+4 % physical damage taken) never lands, and nothing reports it (a held 109
+    is skipped, not an error). The same shared gap: Shadow Weaving 15332's 15258 and Predatory Strikes 16975's 69369. Its 138 haste part
+    is the sheet's.
+  - **Not in the kit**: Commanding Shout (MOD_INCREASE_HEALTH_2 not built, as above), Intervene (as above), Hamstring, Piercing Howl,
+    Intimidating Shout, Victory Rush, Disarm (the guide names none for a raid); Bloodthirst, Death Wish and Heroic Fury (Fury talents).
+  - **The rotation** leaves out Recklessness (Berserker Stance only: no stance dance), Sweeping Strikes (the guide's AoE rotation) and
+    Shattering Throw, and the guide's check that Rend outlasts Bladestorm (no condition reads a debuff's time left as at least).
+  - **Left out of the gear**: Shadowmourne (a legendary) and the Ruby Sanctum items (Penumbra Pendant, Sharpened Twilight Scale), as for
+    every premade.
+  - No parity run against the reference server; no browser check; the start page has no spec choice, so a human cannot pick Arms.
 - **Thunder Clap and Demoralizing Shout (and a druid tank's Demoralizing Roar)** — not modelled (`notBuilt` events) —
   providers, raidBuffs.ts — NR S5a4.
 - **Sunder Armor's build-up** — simplified (five stacks from the pull [I]) — raidBuffs.ts — engine-raid-debuffs.test.ts

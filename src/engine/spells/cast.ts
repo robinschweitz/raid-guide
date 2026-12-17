@@ -444,7 +444,10 @@ export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring
   // Killing Spree (the Combat Rogue, 17 Dec 2026): ALLOW_ONLY_ABILITY 263 (51690's effect 2) read by castable.ts planCast (CheckCast S l.5896–5899);
   // MECHANIC_IMMUNITY_MASK 147 (61851's effect 1, mechanics 1733) held on the rogue: a player's mechanic immunity is the runner's open point, as
   // Icebound Fortitude's MECHANIC_IMMUNITY 77 (immunity.ts header); on a creature an error (immunity.ts templateOf).
-  263, 147]);
+  263, 147,
+  // ABILITY_IGNORE_AURASTATE 262 (the Arms Warrior, 17 Dec 2026: Taste for Blood 60503, Sudden Death 52437, Juggernaut 64976's effect 0): read
+  // by Unit::HasAuraState's callers (hasHealthless20State; castable.ts hasEnrageState, the NOT_IN_COMBAT lift, the combo points; the others throw).
+  262]);
 
 /**
  * The DUMMY effects whose Spell::EffectDummy (SE l.691–806) does nothing, by "spell:index", each checked: no case of its family
@@ -726,11 +729,11 @@ export function hasDefenseState(caster: Unit, spell: SpellInfo, at: number): boo
 /**
  * The target's AURA_STATE_HEALTHLESS_20_PERCENT (S6a Task 7, Hammer of Wrath): Unit::Update sets it each update to alive and HealthBelowPct(20)
  * (U l.638; Unit.h l.1130, l.1135: health < uint32(max × 20.0f / 100.0f)), read here at the moment of the check (the server's lags by up to
- * one update [I]). ABILITY_IGNORE_AURASTATE affecting the spell (U l.7469–7472): none in the kits, an error where held.
+ * one update [I]). A caster's ABILITY_IGNORE_AURASTATE affecting the spell answers yes (U l.7469–7472).
  */
 export function hasHealthless20State(caster: Unit, target: Unit, spell: SpellInfo): boolean {
-  const ignore = auraEffectsOfType(caster, ABILITY_IGNORE_AURASTATE).find((e) => isAffected(spell, e.family, e.classMask));
-  if (ignore) throw new Error(`${caster.name}: ABILITY_IGNORE_AURASTATE of aura ${ignore.spell} (U l.7469–7472) is not built`);
+  // A held ABILITY_IGNORE_AURASTATE affecting the spell answers yes (U l.7469–7472): Sudden Death's 52437 for Execute (the Arms Warrior, 17 Dec 2026).
+  if (auraEffectsOfType(caster, ABILITY_IGNORE_AURASTATE).some((e) => isAffected(spell, e.family, e.classMask))) return true;
   return target.alive && target.hp < Math.trunc(f(f(target.maxHp * 20) / 100));
 }
 

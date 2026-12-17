@@ -11,7 +11,9 @@ test("a pair's default spec is keyed class:role, also when named", () => {
   for (const [cls, roles] of Object.entries(CLASS_ROLES)) for (const role of roles) {
     assert.equal(specKey(cls, role), `${cls}:${role}`);
     assert.equal(specKey(cls, role, SPECS[`${cls}:${role}`]!.spec), `${cls}:${role}`);
-    assert.deepEqual(specsOf(cls, role), [SPECS[`${cls}:${role}`]!.spec], "one spec per pair for now, the default first");
+    // The default first, then the pair's further specs (class:role:spec keys, in SPECS' order).
+    const further = Object.keys(SPECS).filter((k) => k.startsWith(`${cls}:${role}:`)).map((k) => SPECS[k]!.spec);
+    assert.deepEqual(specsOf(cls, role), [SPECS[`${cls}:${role}`]!.spec, ...further], "the default first");
   }
 });
 

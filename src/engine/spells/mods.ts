@@ -59,6 +59,11 @@ export interface CastContext { spell: number; applied: string[]; castTime?: numb
   dest?: { x: number; y: number; z?: number };
   /** The combo points its hits gained (m_comboTarget, m_comboPointGain; combo.ts addComboPointGain), added in its finish phase. */
   comboGain?: { target: number; gain: number };
+  /**
+   * m_needComboPoints false by a held ABILITY_IGNORE_AURASTATE affecting the spell (CheckCast S l.5978–5990: Taste for Blood 60503 for
+   * Overpower): no combo point needed (S l.7073–7090) and none cleared at the finish (S l.4421–4425). castable.ts planCast sets it.
+   */
+  noComboPoints?: true;
   /** SPELLVALUE_FORCED_CRIT_RESULT: the hit's crit flag only (S l.2917–2921, "only visual result"), for its event and its procs. */
   forcedCrit?: true;
   /**
