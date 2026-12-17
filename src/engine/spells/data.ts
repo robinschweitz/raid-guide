@@ -265,7 +265,7 @@ export const DMG_CLASS = { NONE: 0, MAGIC: 1, MELEE: 2, RANGED: 3 } as const;
  * TargetAuraState, S6a Task 7), AURA_STATE_JUDGEMENT 5 (the judgements' CasterAuraState, S6a Task 4) and AURA_STATE_SWIFTMEND 15
  * (Swiftmend's TargetAuraState).
  */
-export const AURA_STATE = { DEFENSE: 1, HEALTHLESS_20_PERCENT: 2, JUDGEMENT: 5, SWIFTMEND: 15, DEADLY_POISON: 16, ENRAGE: 17, BLEEDING: 18 } as const;
+export const AURA_STATE = { DEFENSE: 1, HEALTHLESS_20_PERCENT: 2, JUDGEMENT: 5, CONFLAGRATE: 14, SWIFTMEND: 15, DEADLY_POISON: 16, ENRAGE: 17, BLEEDING: 18 } as const;
 /**
  * Attribute bits read by the runner (src/server/shared/SharedDefines.h): `ex` 0 is Attributes, 1–7 are
  * AttributesEx1–7 (attributesEx[ex - 1]).

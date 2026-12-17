@@ -10,7 +10,7 @@ import { applyDamage, attacked, removeAuraEntry } from "../combat.ts";
 import { ATTR, AURA_EFFECTS, hasAttr, recordOf, scriptNamesOf, type SpellInfo } from "./data.ts";
 import { pctOf } from "./scripts/common.ts";
 import { isValidAssistTarget } from "./friendly.ts";
-import { AURA, auraEffectsOf, heldAmount } from "./mods.ts";
+import { AURA, auraEffectsOf, heldAmount, isAffected } from "./mods.ts";
 import { auraScripts, inScript, type AbsorbCall } from "./hooks.ts";
 
 /** SPELL_AURA_MOD_TARGET_ABSORB_SCHOOL 194, MOD_TARGET_ABILITY_ABSORB_SCHOOL 195, SPLIT_DAMAGE_PCT 81, SPLIT_DAMAGE_FLAT 153 (SAD). */
@@ -71,13 +71,27 @@ function absorbersOf(world: World, victim: Unit): Absorber[] {
 }
 
 /**
+ * auraAbsorbMod (U l.2416–2433): the attacker's GetMaxPositiveAuraModifierByMiscMask(MOD_TARGET_ABSORB_SCHOOL, the school mask), then the
+ * larger of it and GetMaxPositiveAuraModifier(MOD_TARGET_ABILITY_ABSORB_SCHOOL) over the effects whose misc meets the mask and that affect the
+ * spell (IsAffectedOnSpell: none without a spell); within 0 and 100. A maximum positive modifier is the largest amount above 0, else 0.
+ */
+function absorbIgnoreOf(attacker: Unit, school: number, source: SpellInfo | null): number {
+  let mod = 0;
+  for (const e of auraEffectsOf(attacker)) {
+    if (e.amount <= 0 || !(e.misc & school)) continue;
+    if (e.aura === TARGET_ABSORB || (e.aura === TARGET_ABILITY_ABSORB && source && isAffected(source, e.family, e.classMask))) mod = Math.max(mod, e.amount);
+  }
+  return Math.min(Math.max(Math.fround(mod), 0), 100);
+}
+
+/**
  * CalcAbsorbResist's absorb part (U l.2414–2490) for `damage` of school mask `school` on `victim` at `at`, after the resist:
  * returns the damage left and the absorbed. For each SCHOOL_ABSORB effect while damage is left (l.2437–2475):
  * - an aura removed meanwhile is skipped (l.2441–2443), and so is one of another school (l.2444–2445);
  * - the absorb starts at its amount, 0 for an unlimited one (below 0, l.2448–2451);
  * - its scripts' OnEffectAbsorb may set it or prevent the default (l.2457–2461);
- * - it is kept within 0 and the damage left (l.2464); the attacker's AddPct(−auraAbsorbMod) is 0 here (l.2414–2428 and l.2467:
- *   an attacker holding MOD_TARGET_ABSORB_SCHOOL or MOD_TARGET_ABILITY_ABSORB_SCHOOL is an error);
+ * - it is kept within 0 and the damage left (l.2464), then AddPct(−auraAbsorbMod) (l.2467: absorbIgnoreOf, the attacker's
+ *   MOD_TARGET_ABSORB_SCHOOL and MOD_TARGET_ABILITY_ABSORB_SCHOOL; the Destruction Warlock's Chaos Bolt Passive, 17 Dec 2026);
  * - the damage less it, then AfterEffectAbsorb (l.2469–2472);
  * - an aura that counts its amount (≥ 0) loses it, and at 0 goes by AURA_REMOVE_BY_ENEMY_SPELL (l.2474–2482).
  * The mana shields (MANA_SHIELD, l.2492–2540) and the flat split (l.2551–2618) are errors; the percent split follows (splitDamage), unless
@@ -94,10 +108,8 @@ export function absorbDamage(world: World, attacker: Unit | null, victim: Unit, 
   if (unbuilt) throw new Error(`${victim.name} holds aura ${unbuilt.spell}: mana shields and the flat split (CalcAbsorbResist U l.2492–2618) are not built`);
   const splits = !split && victimAuras.some((e) => e.aura === SPLIT_PCT);
   if (!victimAuras.some((e) => e.aura === AURA.SCHOOL_ABSORB)) return splits ? splitDamage(world, attacker, victim, damage, 0, school, source, kind, at) : { damage, absorbed: 0 };
-  // auraAbsorbMod (U l.2417–2432) acts only on the victim's SCHOOL_ABSORB auras: an attacker holding one (Sanctified Wrath 57318) against a
-  // victim without them changes nothing; against one with them it is not built.
-  const ignoring = attacker ? auraEffectsOf(attacker).find((e) => (e.aura === TARGET_ABSORB || e.aura === TARGET_ABILITY_ABSORB) && e.amount > 0) : undefined;
-  if (ignoring) throw new Error(`${attacker!.name} holds aura ${ignoring.spell}: ignoring absorbs (U l.2414–2428) is not built`);
+  // auraAbsorbMod (U l.2417–2432) acts only on the victim's SCHOOL_ABSORB auras.
+  const ignore = attacker ? absorbIgnoreOf(attacker, school, source) : 0;
   let left = damage, absorbed = 0;
   for (const x of absorbersOf(world, victim)) {
     if (left <= 0) break;
@@ -114,6 +126,8 @@ export function absorbDamage(world: World, attacker: Unit | null, victim: Unit, 
     }
     if (prevented) continue;
     current = Math.min(Math.max(Math.trunc(current), 0), left);
+    // AddPct(currentAbsorb, −auraAbsorbMod) after the rounding (l.2466–2467): int32 + int32(int32 × float / 100.0f).
+    if (ignore) current += Math.trunc(Math.fround(Math.fround(current * Math.fround(-ignore)) / 100));
     left -= current;
     absorbed += current;
     for (const name of scriptNamesOf(x.spell)) {

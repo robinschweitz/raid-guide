@@ -21,6 +21,11 @@ export const SCRIPT_CASTS = {
   spell_warl_shadowflame: [47960, 61291],
   spell_warl_banish: [],
   spell_warl_curse_of_doom: [],
+  // The Destruction Warlock (17 Dec 2026): Shadowburn's shard aura casts nothing; Fel Synergy's heal of the pet; Soul Leech's heal, Improved
+  // Soul Leech's mana for caster and pet (ranks 1, 2) and Replenishment (WARL l.79–87).
+  spell_warl_shadowburn: [],
+  spell_warl_fel_synergy: [54181],
+  spell_warl_soul_leech: [30294, 54300, 59117, 54607, 59118, 57669],
   // The Elemental Shaman (scripts/shaman.ts): Lava Flows' haste ranks, Lightning Shield's damage rank 11, Lightning Overload's two copies.
   spell_sha_flame_shock: [64694, 65263, 65264],
   spell_sha_thunderstorm: [],

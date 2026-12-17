@@ -23,7 +23,7 @@ import { casterState, type CasterState } from "./state.ts";
 import { checkRuneCost, inCombatAt } from "./runes.ts";
 import { keptOf } from "./power.ts";
 import { checkShapeshiftWith } from "./shapeshift.ts";
-import { checkChannelCastTime, checkEffects, checkTargetCreatureType, explicitTargetMask, hasBleedingState, hasDeadlyPoisonState, hasHealthless20State, hasDefenseState, hasJudgementState, hasSwiftmendState, inRange, isChanneled, isMoving, takesUnitTarget, tooClose } from "./cast.ts";
+import { checkChannelCastTime, checkEffects, checkTargetCreatureType, explicitTargetMask, hasBleedingState, hasDeadlyPoisonState, hasHealthless20State, hasDefenseState, hasJudgementState, hasSwiftmendState, inRange, isChanneled, isMoving, takesUnitTarget, tooClose, hasConflagrateState } from "./cast.ts";
 import { isEnemyOf, isInRaidWith, isValidAssistTarget } from "./friendly.ts";
 import { pointDistSq } from "./area.ts";
 import { hasInArc } from "./meleeTable.ts";
@@ -292,6 +292,8 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   // Hunger for Blood needs a bleed on the target (AURA_STATE_BLEEDING, cast.ts hasBleedingState; the Assassination Rogue, 17 Dec 2026).
   if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.BLEEDING && !hasBleedingState(caster, target, spell)) return said(detail, "aura", "SPELL_FAILED_TARGET_AURASTATE");
   if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.DEADLY_POISON && !hasDeadlyPoisonState(caster, target, spell)) return said(detail, "aura", "SPELL_FAILED_TARGET_AURASTATE");
+  // Conflagrate needs this caster's Immolate or Shadowflame on the target (AURA_STATE_CONFLAGRATE, per caster; 17 Dec 2026).
+  if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.CONFLAGRATE && !hasConflagrateState(caster, target, spell)) return said(detail, "aura", "SPELL_FAILED_TARGET_AURASTATE");
   // CheckTarget's ExcludeTargetAuraSpell (SI l.1860–1861: SPELL_FAILED_TARGET_AURASTATE; S7a1 Task 3): Power Word: Shield at a holder of
   // Weakened Soul 6788, from any caster.
   if (unitTarget && spell.cast.excludeTargetAuraSpell && holds(target, spell.cast.excludeTargetAuraSpell)) return said(detail, "aura", "SPELL_FAILED_TARGET_AURASTATE");

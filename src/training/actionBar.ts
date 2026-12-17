@@ -138,6 +138,10 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   // The full kits (17 Dec 2026, specs.ts KITS): the new spells come after each kit's starter, so the keyed row (the first 12) is unchanged
   // and the new ones are clicked; the shamans' frames show Heroism 32182 and Exhaustion 57723 too.
   "warlock:ranged": { spells: [...KITS["warlock:ranged"]!, 19647, 48011], auras: [17941, 63321, 64371, 48018], pet: [19647, 48011] },
+  // The Destruction Warlock (17 Dec 2026): its kit, the rotation's spells on the keys (specs.ts KITS: the first 12), and the Imp's Firebolt 47964
+  // as a clicked pet button, as the Felhunter's Spell Lock (it also autocasts, specs.ts PET_KINDS imp). Its auras: Backdraft 54277, Backlash 34936, Pyroclasm 63244, Empowered Imp 47283, the Glyph of Life Tap's 63321
+  // and Demonic Circle: Summon 48018.
+  "warlock:ranged:destruction": { spells: [...KITS["warlock:ranged:destruction"]!, 47964], auras: [54277, 34936, 63244, 47283, 63321, 48018], pet: [47964] },
   // The warriors' bars are Attack and the kit in its order (17 Dec 2026: the full kits; the rotation's spells on the keys, the rest clicked in
   // rows of twelve, Hud.ts). Their auras add Retaliation 20230, Enraged Regeneration 55694 and Berserker Rage 18499 (the tank's), Vigilance
   // 50720 on its holder is a raid frame's.

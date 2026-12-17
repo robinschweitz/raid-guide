@@ -72,7 +72,8 @@ test("a press sends no unit exactly when the runner drops the unit: clientMask 0
     if ((spellInfo(id).cast.targets & 0x40) !== 0) ground.add(id);
     assert.equal(same, (spellInfo(id).cast.targets & 0x40) === 0, `${spec} ${id}`);
   }
-  assert.deepEqual([...ground].sort((a, b) => a - b), [33831, 42926, 47820, DEATH_AND_DECAY, 58434].sort((a, b) => a - b), "Force of Nature (the guardians, 17 Dec 2026), Flamestrike, Rain of Fire, Death and Decay, Volley");
+  assert.deepEqual([...ground].sort((a, b) => a - b), [33831, 42926, 47820, 47847, DEATH_AND_DECAY, 58434].sort((a, b) => a - b),
+    "Force of Nature (the guardians, 17 Dec 2026), Flamestrike, Rain of Fire, Shadowfury (the Destruction Warlock, 17 Dec 2026), Death and Decay, Volley");
 });
 
 test("every ground spell's press goes by S2c2's rule alike: the named unit, else the selection (the target's feet), else -1 for the server to refuse", () => {

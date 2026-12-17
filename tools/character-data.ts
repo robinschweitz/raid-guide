@@ -1200,6 +1200,9 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[16834, 16835], (s) => { if (s.cast) { const d = durations.row(21)!; s.cast.duration = durations.i32(d, 1); s.cast.maxDuration = durations.i32(d, 3); } }],
   // SIC l.385–391: Wind Shear's effect 1 SPELL_EFFECT_MODIFY_THREAT_PERCENT 125, BasePoints −6.
   [[57994], (s) => { const e = effectOf(s, 1); e.effect = 125; e.points = -6 + (e.dieSides > 0 ? 1 : 0); }],
+  // SIC l.4003–4012: Chaos Bolt Passive's effect 1 APPLY_AURA of SPELL_AURA_MOD_ABILITY_IGNORE_TARGET_RESIST 270 (SAD l.333), BasePoints 100,
+  // TARGET_UNIT_CASTER, misc 127, class mask [1] 0x00020000 (Chaos Bolt). `points` holds the +1 of a die (as Wind Shear's).
+  [[58284], (s) => { const e = effectOf(s, 1); e.effect = 6; e.aura = 270; e.points = 100 + (e.dieSides > 0 ? 1 : 0); e.target = 1; e.misc = 127; e.classMask = [e.classMask[0], 0x00020000, e.classMask[2]]; }],
   // SIC l.408–412: Marked for Death.
   [[53241, 53243, 53244, 53245, 53246], (s) => classMask(s, 0, [399361, 276955137, 1])],
   // SIC l.414–421: Exploit Weakness, Devious Minds: TARGET_UNIT_CASTER 1, TARGET_UNIT_PET 5 (SD l.1414, 1418).
