@@ -109,7 +109,10 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
  * rotation entry for a sheet self buff (Fable, 7 Dec 2026, Q1); bots.ts's form rule asks for it, the cast's hit restores the sheet
  * (cast.ts, charmAi.ts restoreForm). Another runner form lost to a charm is an error at the rule.
  */
-export const FORM_RECASTS: ReadonlySet<number> = new Set([33891]);
+export const FORM_RECASTS: ReadonlySet<number> = new Set([33891,
+  // Every other spec form of SPECS (17 Dec 2026: a charmed Balance Druid lost Moonkin Form 24858): Cat Form 768, Dire Bear Form 9634,
+  // Shadowform 15473, Defensive Stance 71 and Berserker Stance 2458, each a self MOD_SHAPESHIFT the charm removes (U l.14487–14488).
+  24858, 768, 9634, 15473, 71, 2458]);
 
 export const specOf = (cls: string, role: Role): SpecDef => {
   const def = SPECS[`${cls}:${role}`];
@@ -465,6 +468,35 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "warrior:melee": {
     bloodthirst: 23881, whirlwind: 1680, slam: 47475, heroicStrike: 47450, execute: 47471, deathWish: 12292, bloodrage: 2687,
     battleShout: 47436, bloodsurge: 46916, sunderArmor: 7386, sunderArmorDebuff: 58567,
+  },
+  // 17 Dec 2026, the Protection Warrior's bot (server/rotations/prot-warrior.json): the boss debuffs anyone may hold, the 574 attack power
+  // ones (Demoralizing Shout 47437, Vindication 26017, Demoralizing Roar 48560) and the 20 % attack-speed ones (Thunder Clap 47502,
+  // Judgements of the Just 68055, Infected Wounds' rank 3 58181).
+  "warrior:tank": {
+    shieldSlam: 47488, revenge: 57823, devastate: 47498, thunderClap: 47502, shockwave: 46968, heroicStrike: 47450, shieldBlock: 2565,
+    shieldWall: 871, lastStand: 12975, demoralizingShout: 47437, bloodrage: 2687, vindication: 26017, demoralizingRoar: 48560,
+    judgementsOfTheJust: 68055, infectedWounds: 58181,
+  },
+  // 17 Dec 2026, the Combat Rogue's bot (server/rotations/combat-rogue.json).
+  "rogue:melee": {
+    sinisterStrike: 48638, eviscerate: 48668, sliceAndDice: 6774, rupture: 48672, exposeArmor: 8647, adrenalineRush: 13750,
+    bladeFlurry: 13877, sunderArmorDebuff: 58567,
+  },
+  // 17 Dec 2026, the Feral cat's bot (server/rotations/feral-cat.json): its casts, Clearcasting 16870 and the Mangle debuffs (a bear's
+  // 48564, an Arms Warrior's Trauma 46857).
+  "druid:melee": {
+    tigersFury: 50213, berserk: 50334, savageRoar: 52610, clearcasting: 16870, shred: 48572, rip: 49800, rake: 48574, mangleCat: 48566,
+    mangleBear: 48564, trauma: 46857,
+  },
+  // 17 Dec 2026, the Feral bear's bot (server/rotations/feral-bear.json): its casts and the attack power debuffs it does not stack with.
+  "druid:tank": {
+    survivalInstincts: 61336, frenziedRegeneration: 22842, barkskin: 22812, berserk: 50334, mangleBear: 48564, faerieFireFeral: 16857,
+    lacerate: 48568, demoralizingRoar: 48560, vindication: 26017, demoralizingShout: 47437, maul: 48480, swipeBear: 48562,
+  },
+  // 17 Dec 2026, the Restoration Shaman's bot (server/rotations/resto-shaman.json).
+  "shaman:healer": {
+    waterShield: 57960, earthShield: 49284, naturesSwiftness: 16188, healingWave: 49273, riptide: 61301, tidalForce: 55198, chainHeal: 55459,
+    lesserHealingWave: 49276,
   },
   // The Elemental Shaman's bot (13 Dec 2026, server/rotations/elemental-shaman.json, Wowhead's guide): its casts and Flame Shock's DoT.
   "shaman:ranged": {

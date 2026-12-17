@@ -1,0 +1,144 @@
+{
+  "spec": "rogue:melee",
+  "source": {
+    "site": "Wowhead",
+    "title": "Combat Rogue DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+    "url": "https://www.wowhead.com/wotlk/guide/classes/rogue/combat/dps-rotation-cooldowns-abilities-pve",
+    "read": "2026-12-17",
+    "author": "Simonize",
+    "updated": "2023-03-15"
+  },
+  "notes": {
+    "enGB": "The guide's raid rotation: {spell:8647} where no warrior sunders, a 2-point {spell:6774}, a 4–5-point {spell:48672}, {spell:48668} only on a short-lived target or with excess points and energy, {spell:48638} to build; the cooldowns often and together. Rising Gods' players play {spell:6774} with {spell:48668} more than the guide (tools/rotation-check.ts). Left out: Killing Spree and Tricks of the Trade (not in the kit), {spell:1766}, {spell:8643}, the defensives.",
+    "deDE": "Die Raid-Rotation des Leitfadens: {spell:8647}, wo kein Krieger zerreißt, {spell:6774} mit 2 Punkten, {spell:48672} mit 4–5 Punkten, {spell:48668} nur bei einem kurzlebigen Ziel oder mit überschüssigen Punkten und Energie, {spell:48638} zum Aufbauen; die Abklingzeiten oft und zusammen. Die Spieler auf Rising Gods spielen {spell:6774} mit mehr {spell:48668} als der Leitfaden (tools/rotation-check.ts). Weggelassen: Mordlust und Schurkenhandel (nicht im Kit), {spell:1766}, {spell:8643}, die Verteidigungen."
+  },
+  "entries": [
+    {
+      "id": "adrenaline-rush",
+      "cast": "adrenalineRush",
+      "notes": {
+        "enGB": "{spell:13750} on cooldown (the guide: use the cooldowns often, and together).",
+        "deDE": "{spell:13750} bei Abklingzeit (der Leitfaden: Abklingzeiten oft und zusammen nutzen)."
+      }
+    },
+    {
+      "id": "blade-flurry",
+      "cast": "bladeFlurry",
+      "notes": {
+        "enGB": "{spell:13877} on cooldown, with the others (the guide; it doubles the damage on two targets).",
+        "deDE": "{spell:13877} bei Abklingzeit, mit den anderen (der Leitfaden; auf zwei Zielen verdoppelt es den Schaden)."
+      }
+    },
+    {
+      "id": "expose-armor",
+      "cast": "exposeArmor",
+      "when": [
+        {
+          "anyDebuff": "sunderArmorDebuff",
+          "up": false
+        },
+        {
+          "anyDebuff": "exposeArmor",
+          "up": false
+        },
+        {
+          "comboAtLeast": 1
+        },
+        {
+          "lifetimeAtLeast": 8
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:8647} with one combo point (Glyph of Expose Armor, which the premade has) when no one's {spell:7386} or {spell:8647} is on the target: the guide's first priority in a raid without a warrior. Its lifetime: mod-playerbots' Expose Armor trigger (DebuffTrigger, 8 s; RogueTriggers.cpp l.115–120).",
+        "deDE": "{spell:8647} mit einem Combopunkt (Glyphe der Rüstung schwächen, die die Vorlage hat), wenn weder {spell:7386} noch {spell:8647} von irgendwem auf dem Ziel ist: die erste Priorität des Leitfadens in einem Raid ohne Krieger. Die Lebensdauer: mod-playerbots' Auslöser (DebuffTrigger, 8 s; RogueTriggers.cpp l.115–120)."
+      }
+    },
+    {
+      "id": "slice-and-dice",
+      "cast": "sliceAndDice",
+      "when": [
+        {
+          "buff": "sliceAndDice",
+          "remainsBelow": 1
+        },
+        {
+          "comboAtLeast": 2
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:6774} with two combo points when it is missing or has less than 1 s left (the guide: never drop it; refresh under 1 s; a 2-point Slice and Dice).",
+        "deDE": "{spell:6774} mit zwei Combopunkten, wenn es fehlt oder weniger als 1 s übrig hat (der Leitfaden: nie auslaufen lassen; unter 1 s erneuern; mit 2 Punkten)."
+      }
+    },
+    {
+      "id": "rupture",
+      "cast": "rupture",
+      "when": [
+        {
+          "debuff": "rupture",
+          "up": false
+        },
+        {
+          "comboAtLeast": 4
+        },
+        {
+          "lifetimeAtLeast": 13.5
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48672} with four or five combo points, not over my own, when the target lives at least 75 % of it (the guide; a 4-point Rupture with Glyph of Rupture lasts 18 s, so 13.5 s).",
+        "deDE": "{spell:48672} mit vier oder fünf Combopunkten, nicht über meine eigene, wenn das Ziel mindestens 75 % davon lebt (der Leitfaden; mit Glyphe dauert eine 4-Punkte-Blutung 18 s, also 13,5 s)."
+      }
+    },
+    {
+      "id": "eviscerate-short-life",
+      "cast": "eviscerate",
+      "when": [
+        {
+          "debuff": "rupture",
+          "up": false
+        },
+        {
+          "comboAtLeast": 4
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48668} instead of {spell:48672} when the target will not live for 75 % of it (the guide).",
+        "deDE": "{spell:48668} statt {spell:48672}, wenn das Ziel keine 75 % davon lebt (der Leitfaden)."
+      }
+    },
+    {
+      "id": "eviscerate-excess",
+      "cast": "eviscerate",
+      "when": [
+        {
+          "debuff": "rupture",
+          "up": true
+        },
+        {
+          "comboAtLeast": 5
+        },
+        {
+          "energyAtLeast": 60
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48668} with five combo points and excess energy while my {spell:48672} runs (the guide; excess energy is mod-playerbots' \"high energy available\", 60, GenericTriggers.h l.99–103).",
+        "deDE": "{spell:48668} mit fünf Combopunkten und überschüssiger Energie, solange meine {spell:48672} läuft (der Leitfaden; überschüssig ist mod-playerbots' „high energy available“, 60, GenericTriggers.h l.99–103)."
+      }
+    },
+    {
+      "id": "sinister-strike",
+      "cast": "sinisterStrike",
+      "when": [
+        {
+          "comboBelow": 5
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48638} builds the combo points (the guide's builder for Combat).",
+        "deDE": "{spell:48638} baut die Combopunkte auf (der Erzeuger des Leitfadens für Kampf)."
+      }
+    }
+  ]
+}

@@ -11,6 +11,7 @@ import { dealDamage, hasAura, stacksOf } from "../src/engine/combat.ts";
 import { dist } from "../src/engine/geometry.ts";
 import type { Unit } from "../src/engine/types.ts";
 import { DEATHWHISPER } from "../src/engine/bosses/deathwhisper/script.ts";
+import { REFERENCE_ROTATIONS } from "./reference-rotations.ts";
 
 const book = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
 const S = DEATHWHISPER.spells;
@@ -190,23 +191,25 @@ test("whole 10N runs (wave): she dies, Frostbolt is interrupted, the Shades seld
 
 
 // Heroic (plan D5).
+// The five reference rotations (17 Dec 2026): the module's checks keep the world they were written for when another spec's rotation is
+// registered (the rogue's made every default member a runner).
 function heroic(start: string, seed = 1) {
-  const s = buildScenario({ profile: "azerothcore", playbook: book, seed, start, difficulty: "10h" });
+  const s = buildScenario({ profile: "azerothcore", playbook: book, seed, start, difficulty: "10h", rotations: REFERENCE_ROTATIONS });
   const her = s.world.units.find((u) => u.kind === "boss")!;
   for (let i = 0; i < 400 && !her.ai.engaged; i++) step(s.world, s.systems);
   return { ...s, her };
 }
 
 test("10H figures: her health and a fanatic's from the heroic entries; in 10N an Empowered Adherent is class 2", () => {
-  // Seed 2: since the reach rules walk by range (Order.reach, 13 Dec 2026) Teresa is the only model player left, and seed 1's 63 bolts in
-  // 180 s never reach her; seed 2's first bolt at her comes 6.1 s after the pull (measured 13 Dec 2026).
+  // Seed 2 (chosen 13 Dec 2026, when Teresa was the only model player and seed 1's bolts never reached her); with the reference rotations
+  // (17 Dec 2026) five members are models.
   const { world, systems, her } = heroic("pull", 2);
   assert.equal(her.maxHp, 11156 * 600);
   run(world, 7000, systems);
   assert.equal(world.units.find((u) => u.kind === "fanatic")!.maxHp, 13481 * 15);
   // The module's figure at a model player: since S2c1 Task 12 a bolt at Valdris goes through his runner taken path (his absorbs and
-  // taken modifiers: seed 1's first bolt is his, 4708 with 3851 absorbed), so the figure is read at the first other target. Since 13 Dec 2026
-  // most of the raid are runners (the bot rotations), so the run goes on until a bolt reaches a model (at most 60 s more).
+  // taken modifiers: seed 1's first bolt is his, 4708 with 3851 absorbed), so the figure is read at the first bolt at a model (the run goes
+  // on until one comes, at most 60 s more).
   const atModel = () => eventsOf(world.events, "damage").find((e) => e.spell === S.shadowBolt && world.units[e.unit]!.kind === "player" && !casterState(world.units[e.unit]!));
   for (let i = 0; i < 30 && !atModel(); i++) run(world, 2000, systems);
   const bolt = atModel();

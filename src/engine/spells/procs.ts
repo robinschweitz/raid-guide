@@ -85,6 +85,11 @@ export interface ProcEvent {
   cast: CastContext | null;
   /** DamageInfo::GetDamage, or null without damage info (CAST, FINISH, a heal). */
   damage: number | null;
+  /**
+   * DamageInfo::GetUnmitigatedDamage (U l.290–293): the damage + cleanDamage (armour, glancing, block, resilience) + absorb + resist;
+   * set by a player's white swing and a direct spell hit, absent elsewhere (a script that needs it there throws).
+   */
+  unmitigated?: number;
   /** A white swing's hand (CalcDamageInfo::attackType: 0 the main hand, 1 the off hand); absent for a spell's event. */
   hand?: 0 | 1;
   /** HealInfo::GetHeal of a heal's event (the heal after absorbs, before the overheal). */
@@ -1029,6 +1034,13 @@ export function canMeet(entry: ProcEntry, flags: number, spells: readonly SpellI
  */
 export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 51514, 6215, 2094, 41425, 73261, 32409, 42926, 42931, 42897, 36032, 10278, 10890, 53308, 48076, 48461, 48127, 48158, 48463, 48135, 48125, 48078, 10308, 10955, 10326, 42833, 42891, 42859, 42873, 55360, 55362, 12536, 48108, 22959, 29077, 44450, 67545, 70753, 71601, 71600, 71605, 12654, 12051, 49930, 48982,
   47809, 47813, 47864, // Shadow Bolt, Corruption and Curse of Agony: damage at TARGET_UNIT_TARGET_ENEMY.
+  // The charm tables of every spec (17 Dec 2026, charm.ts CHARM_PREMADES): Scare Beast 14327 (MOD_FEAR, its speed effect at the enemy too),
+  // Mongoose Bite 53339, Incinerate 47838 and Heroic Throw 57755 (SCHOOL_DAMAGE alone: never positive, SI l.3093–3106), Gouge 1776 (damage,
+  // combo point, MOD_STUN) and Repentance 20066 (MOD_STUN), all at TARGET_UNIT_TARGET_ENEMY: negative. Aspect of the Pack 13159 (two
+  // APPLY_AREA_AURA_RAID effects at the caster): positive.
+  14327, 53339, 47838, 57755, 1776, 20066, 13159,
+  // The spec forms cast back after a charm (specs.ts FORM_RECASTS): every effect at TARGET_UNIT_CASTER, positive.
+  24858, 768, 9634, 15473, 71, 2458,
   47843, 31117, 57946, 31818, // Unstable Affliction and its backlash; Life Tap and its mana gain on self.
   70840, // Devious Minds: damage bonus on self (warlock T10 four-piece).
   59164, 48210, // Haunt at the enemy and its return heal.
@@ -1370,7 +1382,7 @@ export function procFinish(world: World, caster: Unit, spell: SpellInfo, ctx: Ca
  * roll's (cast.ts HitResult); `blocked`: the points a block took off; `absorbed`: the points an absorb took.
  */
 export function procHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext,
-  r: { damage: number; crit: boolean; miss: boolean; launched?: number; result?: string; blocked?: number; absorbed?: number; heal?: number; gain?: number; beforeTaken?: number }, at: number): void {
+  r: { damage: number; crit: boolean; miss: boolean; launched?: number; result?: string; blocked?: number; absorbed?: number; heal?: number; gain?: number; beforeTaken?: number; unmitigated?: number }, at: number): void {
   if (hasAttr(spell, ATTR.SUPPRESS_CASTER_PROCS) || !canProc(target)) return;
   if (r.heal !== undefined) {
     // A heal (S l.2827–2878): positive (m_healing > 0, S l.2778–2780); the HealInfo's hit mask CRITICAL or NORMAL, with
@@ -1388,7 +1400,7 @@ export function procHit(world: World, caster: Unit, target: Unit, spell: SpellIn
     // SPELL_MISS_BLOCK gives PROC_HIT_BLOCK (DamageInfo U l.219–221).
     hitMask: (r.miss ? (r.result === "dodge" ? HIT.DODGE : r.result === "parry" ? HIT.PARRY : r.result === "block" ? HIT.BLOCK : r.result === "immune" ? HIT.IMMUNE : HIT.MISS) : struck && r.crit ? HIT.CRITICAL : HIT.NORMAL) | (r.blocked ? HIT.BLOCK : 0)
       | (r.absorbed ? HIT.ABSORB : 0),
-    spell, school: spell.school, cast: ctx, damage: r.miss ? 0 : r.damage, at };
+    spell, school: spell.school, cast: ctx, damage: r.miss ? 0 : r.damage, ...(r.unmitigated !== undefined && !r.miss ? { unmitigated: r.unmitigated } : {}), at };
   raise(world, { ...base, typeMask: done }, { ...base, typeMask: taken | (struck ? P.TAKEN_DAMAGE : 0) });
 }
 
@@ -1429,9 +1441,10 @@ export function procPeriodic(world: World, caster: Unit, holder: Unit, spell: Sp
  * - the spell type DAMAGE for damage, else none (no spell, U l.6613–6617).
  * No spell: the school is the weapon's.
  */
-export function procMelee(world: World, attacker: Unit, victim: Unit, hand: 0 | 1, r: { outcome: string; damage: number; blocked: number; fullBlock?: boolean; absorbed?: number; immune?: true }, school: number, at: number): void {
+export function procMelee(world: World, attacker: Unit, victim: Unit, hand: 0 | 1, r: { outcome: string; damage: number; blocked: number; fullBlock?: boolean; absorbed?: number; immune?: true; clean?: number }, school: number, at: number): void {
   const hitMask = meleeHitMask(r);
-  const base = { actor: attacker, target: victim, spellTypeMask: r.damage > 0 ? TYPE.DAMAGE : 0, phase: PHASE.HIT, hitMask, spell: null, school, cast: null, damage: r.damage, hand, at };
+  const base = { actor: attacker, target: victim, spellTypeMask: r.damage > 0 ? TYPE.DAMAGE : 0, phase: PHASE.HIT, hitMask, spell: null, school, cast: null, damage: r.damage,
+    ...(r.clean !== undefined ? { unmitigated: r.damage + r.clean + (r.absorbed ?? 0) } : {}), hand, at };
   raise(world, { ...base, typeMask: P.DONE_MELEE_AUTO_ATTACK | (hand ? P.DONE_OFFHAND_ATTACK : P.DONE_MAINHAND_ATTACK) },
     { ...base, typeMask: P.TAKEN_MELEE_AUTO_ATTACK | (r.damage > 0 ? P.TAKEN_DAMAGE : 0) });
 }

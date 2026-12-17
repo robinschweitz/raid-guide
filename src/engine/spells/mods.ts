@@ -58,7 +58,9 @@ export interface CastContext { spell: number; applied: string[]; castTime?: numb
   /** `dest`: the cast's own destination (m_targets' dst, TARGET_FLAG_DEST_LOCATION), which its channel's aura keeps (SAE l.402; S8a2 Task 13). */
   dest?: { x: number; y: number; z?: number };
   /** The combo points its hits gained (m_comboTarget, m_comboPointGain; combo.ts addComboPointGain), added in its finish phase. */
-  comboGain?: { target: number; gain: number } }
+  comboGain?: { target: number; gain: number };
+  /** SPELLVALUE_FORCED_CRIT_RESULT: the hit's crit flag only (S l.2917–2921, "only visual result"), for its event and its procs. */
+  forcedCrit?: true }
 
 /**
  * ApplyAttackTimePercentMod's factor for one amount (U l.13134–13151 with ApplyPercentModFloatVar l.13129–13132): a positive amount

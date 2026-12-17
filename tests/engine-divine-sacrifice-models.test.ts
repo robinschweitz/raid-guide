@@ -20,6 +20,7 @@ import { eventsOf } from "../src/engine/stream.ts";
 import { bossOf } from "../src/engine/bosses/index.ts";
 import { MODULE_DAMAGE } from "../src/engine/bosses/casts.ts";
 import type { Mechanic, Playbook } from "../src/engine/playbook.ts";
+import { REFERENCE_ROTATIONS } from "./reference-rotations.ts";
 
 const DIVINE_SACRIFICE = 64205, DIVINE_GUARDIAN = 70940;
 
@@ -102,7 +103,8 @@ test("the build: a rule in a fight whose module deals a magic school is refused 
 test("Saurfang 10N with the default raid (models and runners) and the rule at the pull: 70940 on models, their splits on Durgur, no throw", () => {
   const playbook = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;
   playbook.mechanics = [...(playbook.mechanics ?? []), { id: "ds", kind: "divine-sacrifice", slots: playbook.slots.map((s) => s.id) }];
-  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook });
+  // The five reference rotations: the others play as models (17 Dec 2026: with the rogue's rotation every default member is a runner).
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook, rotations: REFERENCE_ROTATIONS });
   const durgur = inWorld(world).find((u) => u.name === "Durgur")!;
   run(world, 60_000, systems);
   const models = new Set(inWorld(world).filter((u) => u.kind === "player" && !casterState(u)).map((u) => u.id));

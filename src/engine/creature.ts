@@ -8,7 +8,7 @@ import { meleeRange, victim } from "./combat.ts";
 import { dist } from "./geometry.ts";
 import { chase } from "./movement.ts";
 import { moduleCastOf, PREVENTION, recordOf, spellInfo } from "./spells/data.ts";
-import { appliedEffects, hasteFactor, heldAmount } from "./spells/mods.ts";
+import { appliedEffects, hasteFactor, heldAmount, isControlled } from "./spells/mods.ts";
 import { handlerApplied } from "./spells/stacking.ts";
 import { auraHooks, castHooks } from "./spells/hooks.ts";
 import { casterState } from "./spells/state.ts";
@@ -288,6 +288,9 @@ export function melee(world: World, unit: Unit, target: Unit, interval: number):
   const time = creatureAttackTime(unit, interval);
   unit.attackTime = time.attackTime;
   chase(unit, target);
+  // A stunned creature does not swing (AttackerStateUpdate U l.2776–2779: UNIT_STATE_LOST_CONTROL holds UNIT_STATE_CONTROLLED); its
+  // attack timer keeps running (Unit::Update U l.614–619), so a due swing lands as the stun ends (17 Dec 2026, the Blood Beasts).
+  if (isControlled(unit)) return false;
   if (world.time < unit.swingAt || dist(unit.pos, target.pos) > meleeRange(unit, target)) return false;
   unit.swingAt = world.time + time.swing;
   return true;

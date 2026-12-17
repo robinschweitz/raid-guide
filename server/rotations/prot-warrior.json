@@ -1,0 +1,172 @@
+{
+  "spec": "warrior:tank",
+  "source": {
+    "site": "Wowhead",
+    "title": "Protection Warrior Tank Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+    "url": "https://www.wowhead.com/wotlk/guide/classes/warrior/protection/tank-rotation-cooldowns-abilities-pve",
+    "read": "2026-12-17",
+    "author": "Beanna",
+    "updated": "2022-09-03"
+  },
+  "notes": {
+    "enGB": "The guide's single-target priority: {spell:47488} > {spell:57823} > the boss debuffs > {spell:46968} > {spell:47498} > {spell:47450}, with {spell:2565} before {spell:47488}. Figures the guide does not state come from mod-playerbots' Protection Warrior (TankWarriorStrategy.cpp). Left out: taunts (the playbook's), {spell:47436} and Commanding Shout (not in the kit), {spell:72} and {spell:23920}.",
+    "deDE": "Die Einzelziel-Priorität des Leitfadens: {spell:47488} > {spell:57823} > die Schwächungen am Boss > {spell:46968} > {spell:47498} > {spell:47450}, mit {spell:2565} vor {spell:47488}. Zahlen, die der Leitfaden nicht nennt, kommen aus mod-playerbots' Schutzkrieger (TankWarriorStrategy.cpp). Weggelassen: Spott (das Playbook), {spell:47436} und Befehlsruf (nicht im Kit), {spell:72} und {spell:23920}."
+  },
+  "entries": [
+    {
+      "id": "last-stand",
+      "cast": "lastStand",
+      "target": "self",
+      "when": [
+        {
+          "healthBelow": 25
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:12975} at critical health: mod-playerbots' \"critical health\" (25 %, Playerbots.CriticalHealth) on the tank (TankWarriorStrategy.cpp l.242–247).",
+        "deDE": "{spell:12975} bei kritischem Leben: mod-playerbots' „critical health“ (25 %, Playerbots.CriticalHealth) beim Tank (TankWarriorStrategy.cpp l.242–247)."
+      }
+    },
+    {
+      "id": "shield-wall",
+      "cast": "shieldWall",
+      "target": "self",
+      "when": [
+        {
+          "healthBelow": 45
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:871} at low health: mod-playerbots' \"low health\" (45 %, Playerbots.LowHealth; TankWarriorStrategy.cpp l.234–239).",
+        "deDE": "{spell:871} bei niedrigem Leben: mod-playerbots' „low health“ (45 %, Playerbots.LowHealth; TankWarriorStrategy.cpp l.234–239)."
+      }
+    },
+    {
+      "id": "bloodrage",
+      "cast": "bloodrage",
+      "target": "self",
+      "notes": {
+        "enGB": "{spell:2687} on cooldown (mod-playerbots' bloodrage trigger, TankWarriorStrategy.cpp l.169–174).",
+        "deDE": "{spell:2687} bei Abklingzeit (mod-playerbots' Blutrausch-Auslöser, TankWarriorStrategy.cpp l.169–174)."
+      }
+    },
+    {
+      "id": "shield-block",
+      "cast": "shieldBlock",
+      "target": "self",
+      "when": [
+        {
+          "buff": "shieldBlock",
+          "up": false
+        },
+        {
+          "cooldownReady": "shieldSlam"
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:2565} just before {spell:47488} (the guide: \"always press it before Shield Slam\").",
+        "deDE": "{spell:2565} direkt vor {spell:47488} (der Leitfaden: immer vor Schildschlag)."
+      }
+    },
+    {
+      "id": "shield-slam",
+      "cast": "shieldSlam",
+      "notes": {
+        "enGB": "{spell:47488} whenever it is ready, Sword and Board's free one too (the guide's first priority).",
+        "deDE": "{spell:47488}, sobald bereit, auch das freie von Schwert und Schild (die erste Priorität des Leitfadens)."
+      }
+    },
+    {
+      "id": "revenge",
+      "cast": "revenge",
+      "notes": {
+        "enGB": "{spell:57823} whenever it is usable (the guide's second priority).",
+        "deDE": "{spell:57823}, sobald nutzbar (die zweite Priorität des Leitfadens)."
+      }
+    },
+    {
+      "id": "demoralizing-shout",
+      "cast": "demoralizingShout",
+      "when": [
+        {
+          "anyDebuff": "demoralizingShout",
+          "up": false
+        },
+        {
+          "anyDebuff": "vindication",
+          "up": false
+        },
+        {
+          "anyDebuff": "demoralizingRoar",
+          "up": false
+        },
+        {
+          "targetInMeleeRange": true
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:47437} when the boss has no 574-attack-power debuff from anyone ({spell:47437}, {spell:26017}, {spell:48560}; the guide's \"Priority Debuffs\" and Tank Tip #2).",
+        "deDE": "{spell:47437}, wenn der Boss keine Schwächung um 574 Angriffskraft von irgendwem hat ({spell:47437}, {spell:26017}, {spell:48560}; die „Priority Debuffs“ und Tank-Tipp 2 des Leitfadens)."
+      }
+    },
+    {
+      "id": "thunder-clap",
+      "cast": "thunderClap",
+      "when": [
+        {
+          "anyDebuff": "thunderClap",
+          "up": false
+        },
+        {
+          "anyDebuff": "judgementsOfTheJust",
+          "up": false
+        },
+        {
+          "anyDebuff": "infectedWounds",
+          "up": false
+        },
+        {
+          "targetInMeleeRange": true
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:47502} when the boss has no 20 % attack-speed slow from anyone ({spell:47502}, {spell:68055}, {spell:58181}; the guide's \"Priority Debuffs\"). The Death Knight's Frost Fever counts only with Improved Icy Touch and is left out.",
+        "deDE": "{spell:47502}, wenn der Boss keine Verlangsamung des Angriffstempos um 20 % von irgendwem hat ({spell:47502}, {spell:68055}, {spell:58181}; die „Priority Debuffs“ des Leitfadens). Frostfieber des Todesritters zählt nur mit Verbessertem Eisiger Griff und ist weggelassen."
+      }
+    },
+    {
+      "id": "shockwave",
+      "cast": "shockwave",
+      "when": [
+        {
+          "targetInMeleeRange": true
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:46968} when the three above wait (the guide).",
+        "deDE": "{spell:46968}, wenn die drei oben warten (der Leitfaden)."
+      }
+    },
+    {
+      "id": "devastate",
+      "cast": "devastate",
+      "notes": {
+        "enGB": "{spell:47498}, the filler: it stacks {spell:7386} and fishes for Sword and Board (the guide).",
+        "deDE": "{spell:47498}, der Füller: stapelt {spell:7386} und bringt Schwert und Schild (der Leitfaden)."
+      }
+    },
+    {
+      "id": "heroic-strike",
+      "cast": "heroicStrike",
+      "when": [
+        {
+          "rageAtLeast": 60
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:47450} only with spare rage (the guide names no figure; mod-playerbots' \"high rage available\", 60, TankWarriorStrategy.cpp l.331–337, GenericTriggers.h l.72–76).",
+        "deDE": "{spell:47450} nur mit überschüssiger Wut (der Leitfaden nennt keine Zahl; mod-playerbots' „high rage available“, 60, TankWarriorStrategy.cpp l.331–337, GenericTriggers.h l.72–76)."
+      }
+    }
+  ]
+}

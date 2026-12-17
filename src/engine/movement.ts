@@ -223,8 +223,8 @@ function moveAll(world: World, ground: RoomDef["ground"]): void {
     if (!unit.alive) continue;
     const move = unit.move;
     // A stunned or rooted player (cast.ts stunOrRootHeld; SetRooted, U l.14148–14156: SendMoveRoot) does not move; a move asked meanwhile
-    // waits for the root's end [I] (charmed runners Task 11).
-    if (move.kind !== "none" && unit.kind === "player" && immobilized(unit)) continue;
+    // waits for the root's end [I] (charmed runners Task 11). A stunned or rooted Blood Beast the same (auras.ts applyAura, 17 Dec 2026).
+    if (move.kind !== "none" && (unit.kind === "player" || unit.kind === "beast") && immobilized(unit)) continue;
     if (move.kind === "point") {
       const step = move.speed * (move.jump ? 1 : pace(unit)) * seconds;
       if (unit.fly && move.z !== undefined && unit.z !== undefined) {

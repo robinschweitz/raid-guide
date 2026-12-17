@@ -187,7 +187,10 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   // A stun that lands (MOD_STUN 12: Holy Wrath's at a unit not immune to it; S6a Task 7): a stunned creature's AI, swings and casts are not
   // built; a player's are (cast.ts stunOrRootHeld; charmed runners Task 11). A root (MOD_ROOT 26) the same.
   // An inert module creature (UnitDef.inert: the dummy) takes it: it has no AI to stop (the warriors' Concussion Blow, 11 Dec 2026).
-  if (target.kind !== "player" && !(target.kind !== "pet" && unitDef(world, target)?.inert)
+  // Saurfang's Blood Beasts take it (17 Dec 2026, the Protection Warrior's Shockwave; their creature_immunities −205 lack MECHANIC_STUN
+  // and MECHANIC_ROOT): their AI only chases and swings, and both stop (creature.ts melee, movement.ts moveAll; Unit::SetStunned
+  // U l.14102–14120: rooted, CastStop with nothing to stop). Another creature's AI (its casts, CheckCast's SPELL_FAILED_STUNNED) is not built.
+  if (target.kind !== "player" && target.kind !== "beast" && !(target.kind !== "pet" && unitDef(world, target)?.inert)
     && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && (e.aura === AURA.MOD_STUN || e.aura === AURA.MOD_ROOT)))
     throw new Error(`spell ${spell.id}: a stun or root on ${target.name} (a ${target.kind}: MOD_STUN or MOD_ROOT, UNIT_STATE_STUNNED or _ROOT) is not built`);
   // SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC: the duration (S l.3307–3309) and each amplitude (SAE l.645–653) times

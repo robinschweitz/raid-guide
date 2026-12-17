@@ -1,0 +1,168 @@
+{
+  "spec": "druid:tank",
+  "source": {
+    "site": "Wowhead",
+    "title": "Feral Druid Tank Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+    "url": "https://www.wowhead.com/wotlk/guide/classes/druid/feral/tank-rotation-cooldowns-abilities-pve",
+    "read": "2026-12-17",
+    "author": "NerdEgghead",
+    "updated": "2022-09-16"
+  },
+  "notes": {
+    "enGB": "The guide's single-target priority: {spell:50334} at the pull, {spell:48564} on cooldown, {spell:16857} on cooldown, {spell:48568} to 5 stacks and refreshed before it ends, {spell:48480} with spare rage, {spell:48562} with rage beyond that. Its rage rules: {spell:48480} only if 15 rage stay for {spell:48564} (rage 25: {spell:48480} costs 10 with Ferocity 5/5), {spell:48562} only if {spell:48480} stays affordable (rage 40). Defensives follow mod-playerbots (FeralDruidStrategy.cpp l.86–87, BearDruidStrategy.cpp l.120–124, GenericDruidStrategy.cpp l.58; Playerbots LowHealth 45, MediumHealth 65, AlmostFullHealth 85); the guide names no numbers. {spell:48560} only without a paladin's {spell:26017} or a warrior's {spell:47437} (the guide). Left out: {spell:5229} (the guide: only at the pull; a rotation cannot tell the fight's start), the AoE rotation.",
+    "deDE": "Die Einzelziel-Priorität des Leitfadens: {spell:50334} beim Pull, {spell:48564} bei Abklingzeit, {spell:16857} bei Abklingzeit, {spell:48568} bis 5 Stapel und vor dem Ende erneuert, {spell:48480} mit übriger Wut, {spell:48562} mit Wut darüber hinaus. Seine Wutregeln: {spell:48480} nur, wenn 15 Wut für {spell:48564} bleiben (Wut 25: {spell:48480} kostet mit Wildheit 5/5 10), {spell:48562} nur, wenn {spell:48480} bezahlbar bleibt (Wut 40). Die Verteidigung folgt mod-playerbots (FeralDruidStrategy.cpp Z. 86–87, BearDruidStrategy.cpp Z. 120–124, GenericDruidStrategy.cpp Z. 58; Playerbots LowHealth 45, MediumHealth 65, AlmostFullHealth 85); der Leitfaden nennt keine Zahlen. {spell:48560} nur ohne {spell:26017} eines Paladins oder {spell:47437} eines Kriegers (der Leitfaden). Weggelassen: {spell:5229} (der Leitfaden: nur beim Pull; eine Rotation erkennt den Kampfbeginn nicht), die AoE-Rotation."
+  },
+  "entries": [
+    {
+      "id": "survival-instincts",
+      "cast": "survivalInstincts",
+      "target": "self",
+      "when": [
+        {
+          "healthBelow": 45
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:61336} below 45 % (mod-playerbots' low health, FeralDruidStrategy.cpp l.86–87).",
+        "deDE": "{spell:61336} unter 45 % (niedriges Leben bei mod-playerbots, FeralDruidStrategy.cpp Z. 86–87)."
+      }
+    },
+    {
+      "id": "frenzied-regeneration",
+      "cast": "frenziedRegeneration",
+      "target": "self",
+      "when": [
+        {
+          "healthBelow": 65
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:22842} below 65 % (mod-playerbots' medium health, BearDruidStrategy.cpp l.120–124).",
+        "deDE": "{spell:22842} unter 65 % (mittleres Leben bei mod-playerbots, BearDruidStrategy.cpp Z. 120–124)."
+      }
+    },
+    {
+      "id": "barkskin",
+      "cast": "barkskin",
+      "target": "self",
+      "when": [
+        {
+          "healthBelow": 85
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: {spell:22812} used liberally; below 85 % is mod-playerbots' (GenericDruidStrategy.cpp l.58, almost full health).",
+        "deDE": "Der Leitfaden: {spell:22812} großzügig nutzen; unter 85 % ist von mod-playerbots (GenericDruidStrategy.cpp Z. 58, fast volles Leben)."
+      }
+    },
+    {
+      "id": "berserk",
+      "cast": "berserk",
+      "target": "self",
+      "when": [
+        {
+          "targetInMeleeRange": true
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: {spell:50334} at the start of each pull, just before melee range; on cooldown after.",
+        "deDE": "Der Leitfaden: {spell:50334} zu Beginn jedes Pulls, kurz vor Nahkampfreichweite; danach bei Abklingzeit."
+      }
+    },
+    {
+      "id": "mangle",
+      "cast": "mangleBear",
+      "notes": {
+        "enGB": "The guide: {spell:48564} as often as possible (every 1.5 s under {spell:50334}).",
+        "deDE": "Der Leitfaden: {spell:48564} so oft wie möglich (unter {spell:50334} alle 1,5 s)."
+      }
+    },
+    {
+      "id": "faerie-fire",
+      "cast": "faerieFireFeral",
+      "notes": {
+        "enGB": "The guide: {spell:16857} on cooldown when {spell:48564} is not ready.",
+        "deDE": "Der Leitfaden: {spell:16857} bei Abklingzeit, wenn {spell:48564} nicht bereit ist."
+      }
+    },
+    {
+      "id": "lacerate-stack",
+      "cast": "lacerate",
+      "when": [
+        {
+          "anyDebuff": "lacerate",
+          "stacksBelow": 5
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: {spell:48568} until 5 stacks; only the bear casts it.",
+        "deDE": "Der Leitfaden: {spell:48568} bis 5 Stapel; nur der Bär wirkt es."
+      }
+    },
+    {
+      "id": "lacerate-refresh",
+      "cast": "lacerate",
+      "when": [
+        {
+          "anyDebuff": "lacerate",
+          "remainsBelow": 3
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: refresh {spell:48568} at least every 12 s of its 15 s, so with 3 s left.",
+        "deDE": "Der Leitfaden: {spell:48568} spätestens nach 12 s seiner 15 s erneuern, also bei 3 s Rest."
+      }
+    },
+    {
+      "id": "demoralizing-roar",
+      "cast": "demoralizingRoar",
+      "when": [
+        {
+          "anyDebuff": "demoralizingRoar",
+          "up": false
+        },
+        {
+          "anyDebuff": "vindication",
+          "up": false
+        },
+        {
+          "anyDebuff": "demoralizingShout",
+          "up": false
+        },
+        {
+          "targetInMeleeRange": true
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48560} in melee range, only without a paladin's {spell:26017} or a warrior's {spell:47437} (the guide: the paladin's is better; they do not stack).",
+        "deDE": "{spell:48560} in Nahkampfreichweite, nur ohne {spell:26017} eines Paladins oder {spell:47437} eines Kriegers (der Leitfaden: der des Paladins ist besser; sie stapeln nicht)."
+      }
+    },
+    {
+      "id": "maul",
+      "cast": "maul",
+      "when": [
+        {
+          "rageAtLeast": 25
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: {spell:48480} only if 15 rage stay for {spell:48564}; {spell:48480} costs 10 with Ferocity 5/5, so at 25 rage.",
+        "deDE": "Der Leitfaden: {spell:48480} nur, wenn 15 Wut für {spell:48564} bleiben; {spell:48480} kostet mit Wildheit 5/5 10, also ab 25 Wut."
+      }
+    },
+    {
+      "id": "swipe",
+      "cast": "swipeBear",
+      "when": [
+        {
+          "rageAtLeast": 40
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: {spell:48562} only if {spell:48480} stays affordable on the next swing; 15 for {spell:48562} plus the 25 above, so at 40 rage.",
+        "deDE": "Der Leitfaden: {spell:48562} nur, wenn {spell:48480} beim nächsten Schlag bezahlbar bleibt; 15 für {spell:48562} plus die 25 oben, also ab 40 Wut."
+      }
+    }
+  ]
+}

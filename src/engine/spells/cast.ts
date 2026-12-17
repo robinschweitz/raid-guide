@@ -22,7 +22,7 @@ import { jumpTo, startFleeing, stopMoving } from "../movement.ts";
 import { range, unitRng, type Rng } from "../rng.ts";
 import { addDamageThreat, addThreat, applyDamage, attacked, removeAuraEntry, victim, type DamageExtra } from "../combat.ts";
 import { isAttackable, unitDef } from "../units.ts";
-import { ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, DIFFICULTY, DMG_CLASS, EFFECT, firstRankOf, hasAttr, isAbsentSpell, POWER, PREVENTION, recordHasAttr, recordOf, scriptNamesOf, spellInfo, trapObjectOf, WEAPON_EFFECTS, type EffectData, type SpellInfo } from "./data.ts";
+import { ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, hitLinksOf, DIFFICULTY, DMG_CLASS, EFFECT, firstRankOf, hasAttr, isAbsentSpell, POWER, PREVENTION, recordHasAttr, recordOf, scriptNamesOf, spellInfo, trapObjectOf, WEAPON_EFFECTS, type EffectData, type SpellInfo } from "./data.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, holdsAuraType, isAffected, isControlled, OP, type CastContext } from "./mods.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "./spellSpecific.ts";
 import { checkCritBuilt, critChance, critDoneChance, missChance, rollChance, rollMiss, rollSpellResist } from "./rolls.ts";
@@ -39,7 +39,7 @@ import { casterState, missilesOf, type CasterState, type Missile, type Queued } 
 import { addComboPointGain, comboFinish, comboPointsOf, needsComboPoints } from "./combo.ts";
 import { totalAttackPower } from "../character/sheet.ts";
 import { hasInArc } from "./meleeTable.ts";
-import { creatureTypeMask, hammerOfTheRighteousBonus, meleeSpellCritChance, shieldOfRighteousnessBonus, shieldSlamBonus, shockwaveBonus, steadyShotBonus, takenCritOverride, meleeSpellDamageTaken, meleeSpellHit, resilienceReduced, weaponEffectDamage, type HitResult } from "./melee.ts";
+import { creatureTypeMask, hammerOfTheRighteousBonus, meleeSpellCritChance, shieldOfRighteousnessBonus, shieldSlamBonus, shockwaveBonus, steadyShotBonus, takenCritOverride, meleeSpellDamageTaken, meleeSpellHit, armorReduced, resilienceReduced, weaponEffectDamage, type HitResult } from "./melee.ts";
 import { leewayOf, meleeRangeF, withinMeleeRange } from "./reach.ts";
 import { activateRunes, emitRuneList, modifyRunicPower, runesState, sendsRuneList, takeRunePower } from "./runes.ts";
 import { EFFECT_CASTS, SCHOOL_DMG_CASTS } from "./scripts/casts.ts";
@@ -1830,14 +1830,18 @@ const holdsType = (a: Aura, type: number): boolean => (recordOf(a.spell)?.effect
  * - a root, SetControlled(ROOT) (l.13996–13998): SetRooted(true) unless stunned: StopMoving.
  * While either holds, the unit does not move (movement.ts moveAll), swings nothing (swing.ts attackerStateUpdate, U l.2776–2779: a stun) and
  * casts nothing (castable.ts, CheckCasterAuras S l.7182–7211: a stun). At the end nothing is restored but the target field (l.14122–14123).
- * Not built: a stun or root on a fleeing player (its flee generator under the root), and on a creature (auras.ts applyAura).
+ * Not built: a stun or root on a fleeing player (its flee generator under the root), and on a creature but Saurfang's Blood Beasts (auras.ts
+ * applyAura).
  */
 function stunOrRootHeld(world: World, unit: Unit, aura: Aura, applied: boolean, at: number): void {
   const stun = holdsType(aura, AURA.MOD_STUN), root = holdsType(aura, AURA.MOD_ROOT);
   if (!applied || (!stun && !root)) return;
   // An inert module creature (UnitDef.inert, the dummy) has nothing to stop: its control state is read by the rolls only (mods.ts isControlled).
   if (unit.kind !== "player" && unit.kind !== "pet" && unitDef(world, unit)?.inert) return;
-  if (unit.kind !== "player") throw new Error(`${unit.name}: a ${stun ? "stun" : "root"} on a ${unit.kind} is not built`);
+  // Saurfang's Blood Beasts (auras.ts applyAura, 17 Dec 2026): rooted and stopped as a player; they cast nothing (a module cast under it,
+  // CastStop of a creature's spell, is not built).
+  if (unit.kind === "beast" && unit.cast) throw new Error(`${unit.name}: a ${stun ? "stun" : "root"} stopping a creature's cast (CastStop, U l.14119) is not built`);
+  if (unit.kind !== "player" && unit.kind !== "beast") throw new Error(`${unit.name}: a ${stun ? "stun" : "root"} on a ${unit.kind} is not built`);
   if (unit.move.kind === "flee") throw new Error(`${unit.name}: a ${stun ? "stun" : "root"} on a fleeing player (U l.13986–13998 under FleeingMovementGenerator) is not built`);
   const others = unit.auras.filter((a) => a !== aura);
   if (stun) {
@@ -1922,7 +1926,10 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
   // each holder (S7a2 Task 1, applyAura's mask); some of them only is not built for any other spell.
   const partial = auraEffects.some((e) => inMask(t.mask, e)) && !auraEffects.every((e) => inMask(t.mask, e));
   const splitChannel = partial && startsChannel(spell) && targetKind(spell) === "split";
-  if (partial && !splitChannel)
+  // The effects the target is immune to left its mask (AddUnitTarget S l.2413–2416), and the aura is made of the rest (S l.3252): Infected
+  // Wounds 58181 on a creature immune to snares holds its attack speed effect only (17 Dec 2026, a cat at Saurfang's Blood Beasts).
+  const immunePart = partial && !splitChannel && auraEffects.every((e) => inMask(t.mask, e) || isImmuneToEffect(world, target, spell, e));
+  if (partial && !splitChannel && !immunePart)
     throw new Error(`spell ${spell.id}: an aura with some of its effects only (the target's effect mask ${t.mask}) is not built`);
   // Diminishing returns (DoSpellHitOnUnit S l.3200–3221, l.3265–3297; spells/diminishing.ts): a player's control on a player takes its
   // group's level and raises it; at the immune level no aura, and a spell of auras only is SPELL_MISS_IMMUNE (S l.3286–3297).
@@ -1958,7 +1965,7 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
       restore(world, holder, spell.id, at);
     } else if (!sheetSelf) {
       const created = !holder.auras.some((a) => a.spell === spell.id && a.source === auraCaster.id);
-      const held = applyAura(world, auraCaster, holder, spell, at, rng, { ctx, ...(amounts ? { amounts } : {}), ...(splitChannel ? { mask: t.mask! } : {}), ...(diminish ? { diminish } : {}) });
+      const held = applyAura(world, auraCaster, holder, spell, at, rng, { ctx, ...(amounts ? { amounts } : {}), ...(splitChannel || immunePart ? { mask: t.mask! } : {}), ...(diminish ? { diminish } : {}) });
       if (created && drGroup !== undefined) registerDiminished(holder, held, drGroup);
       // A channel's aura keeps the cast's destination (AuraEffect's m_channelData at its creation, SAE l.402): a self channel's is the
       // caster's position (InitExplicitTargets S l.810–822), a destination channel's its destination (Volley, S8a2 Task 13); and its channel object (SAE l.398–401: UNIT_FIELD_CHANNEL_OBJECT, which
@@ -2022,21 +2029,30 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
   // DoAllEffectOnTarget's damage immunity (S l.2889–2894, by the original caster, l.2679): m_damage 0, no damage log and no procs of
   // this branch; AfterHit still runs (l.3087). A player's school immunity (immunity.ts); a creature's template holds none.
   if (launched > 0 && target.kind === "player" && isImmuneToDamage(world, target, spell, auraCaster)) { afterHitHook(); return; }
-  let dealt = 0, blocked = 0, absorbed = 0;
+  let dealt = 0, blocked = 0, absorbed = 0, unmitigated = 0;
   if (launched > 0) {
     // CalculateSpellDamageTaken (U l.1511–1660): the taken steps, then CalcAbsorbResist with SPELL_DIRECT_DAMAGE for damage
     // above 0 (l.1646–1658): the partial resist (a non-physical school's, U l.2359), then the absorbs (absorb.ts).
-    let damage: number;
+    let damage: number, clean: number;
     if (spell.cast.dmgClass === DMG_CLASS.MELEE || spell.cast.dmgClass === DMG_CLASS.RANGED) {
       // The melee and ranged part (melee.ts, U l.1511–1641: CalculateSpellDamageTaken's case for both classes, l.1544–1545).
       const r = meleeSpellDamageTaken(world, caster, target, spell, launched, crit, rng, ctx);
       blocked = r.blocked;
       damage = r.damage;
+      clean = r.clean;
     } else {
-      damage = crit ? critDamage(caster, target, spell, launched, ctx) : launched;
+      // The armour of a physical school for every class (IsDamageReducedByArmor U l.2210–2231, CalculateSpellDamageTaken l.1531–1537;
+      // not with SPELL_ATTR4_IGNORE_DAMAGE_TAKEN_MODIFIERS), before the crit bonus; its part the cleanDamage. 17 Dec 2026: Blade Flurry's
+      // physical second hit 22482 of class none.
+      let base = launched;
+      clean = 0;
+      if ((spell.school & 1) !== 0 && !hasAttr(spell, ATTR.IGNORE_DAMAGE_TAKEN_MODIFIERS)) { base = armorReduced(world, caster, target, launched, spell, ctx); clean = launched - base; }
+      damage = crit ? critDamage(caster, target, spell, base, ctx) : base;
       // The magic and none classes' resilience (U l.1628–1634: CanApplyResilience, a player's or a player's pet's hit at a player or
-      // his pet; melee.ts resilienceReduced; charmed runners Task 7).
+      // his pet; melee.ts resilienceReduced; charmed runners Task 7), its part the cleanDamage (l.1637).
+      const before = damage;
       damage = resilienceReduced(world, caster, target, damage, crit);
+      clean += before - damage;
     }
     // CalcAbsorbResist's partial resist (U l.2356–2358): never for a physical school. The melee and ranged classes' physical spells skip it
     // (the ranged class too since S8a1 Task 3: a hunter's shot); a physical spell of another class is left as it was (golden: not met).
@@ -2045,9 +2061,11 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
     const ab = absorbDamage(world, caster, target, damage - resisted, spell.school, spell, "direct", at);
     dealt = ab.damage;
     absorbed = ab.absorbed;
-    strike(world, caster, target, spell, dealt, { ...(crit ? { crit: true as const } : {}), ...(resisted ? { resisted } : {}), ...(blocked ? { blocked } : {}), ...(absorbed ? { absorbed } : {}) }, ctx);
+    // DamageInfo::GetUnmitigatedDamage (U l.290–293): the damage, the cleanDamage, the absorb and the resist.
+    unmitigated = dealt + clean + absorbed + resisted;
+    strike(world, caster, target, spell, dealt, { ...(crit || ctx.forcedCrit ? { crit: true as const } : {}), ...(resisted ? { resisted } : {}), ...(blocked ? { blocked } : {}), ...(absorbed ? { absorbed } : {}) }, ctx);
   }
-  procHit(world, caster, target, spell, ctx, { damage: dealt, crit, miss: false, launched, result: "hit", ...(blocked ? { blocked } : {}), ...(absorbed ? { absorbed } : {}) }, at);
+  procHit(world, caster, target, spell, ctx, { damage: dealt, crit: crit || ctx.forcedCrit === true, miss: false, launched, result: "hit", unmitigated, ...(blocked ? { blocked } : {}), ...(absorbed ? { absorbed } : {}) }, at);
   // Player::CastItemCombatSpell after the HIT procs (S l.2969–2971 with damage, l.2990–2994 without; S12a2 Task 5). The miss and heal paths
   // call nothing: a miss's hit mask is not NORMAL or CRITICAL, a heal is not this branch.
   itemProcsOfSpell(world, caster, target, spell, { struck: launched > 0, crit, blocked, absorbed }, at);
@@ -2090,11 +2108,18 @@ function preCastSpell(caster: Unit, spell: SpellInfo): number | null {
  */
 function doTriggersOnSpellHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, at: number, rng: Rng): void {
   const precast = preCastSpell(caster, spell);
-  if (precast === null) return;
-  const info = spellInfo(precast);
-  if (!target.alive || isImmuneToSpell(world, target, info, caster)) return;
-  if (info.effects.some((e) => isImmuneToEffect(world, target, info, e))) throw new Error(`spell ${precast}: AddAura at a unit immune to some of its effects (U l.14847–14853) is not built`);
-  applyAura(world, caster, target, info, at, rng);
+  if (precast !== null) {
+    const info = spellInfo(precast);
+    if (target.alive && !isImmuneToSpell(world, target, info, caster)) {
+      if (info.effects.some((e) => isImmuneToEffect(world, target, info, e))) throw new Error(`spell ${precast}: AddAura at a unit immune to some of its effects (U l.14847–14853) is not built`);
+      applyAura(world, caster, target, info, at, rng);
+    }
+  }
+  // The hit links last (S l.3411–3424, data.ts hitLinksOf): Repentance 20066 takes Righteous Vengeance 61840 off the hit unit.
+  for (const id of hitLinksOf(spell.id)) {
+    if (id < 0) { for (const a of target.auras.filter((x) => x.spell === -id)) removeAuraEntry(world, target, a, "default", at); continue; }
+    castTriggeredNow(world, target, target, id, at, { originalCaster: caster.id });
+  }
 }
 
 /** Where a spell's aura goes: its aura effects' one target type (the caster for 1, else the target). */
@@ -2765,6 +2790,8 @@ export interface TriggerOptions {
   channelDest?: { x: number; y: number; z?: number };
   /** Unit::CastSpell(…, triggered false) from a script (Death Strike's heal, DK l.1657): no TRIGGERED flags, cast at once. */
   notTriggered?: true;
+  /** CustomSpellValues' SPELLVALUE_FORCED_CRIT_RESULT (S l.8865): the hit's crit flag, not its damage (S l.2917–2921; Blade Flurry). */
+  forcedCrit?: true;
 }
 
 /**
@@ -2888,7 +2915,10 @@ export function weaponRefusal(caster: Unit, spell: SpellInfo): boolean {
 /** checkCast's target part, up to the range (S l.6097–6113, l.6252). */
 function checkCastTarget(world: World, caster: Unit, unit: Unit | null, spell: SpellInfo, auraTriggered: boolean, ctx: CastContext): boolean {
   const needed = explicitTargetMask(spell);
-  if (!unit) return true;
+  // No unit target (S l.6097–6107 → CheckExplicitTarget SI l.1873–1878): a spell whose explicit mask needs a unit fails with
+  // SPELL_FAILED_BAD_TARGETS, a passive one skips the check. 17 Dec 2026: Ruthlessness 14157 from a finishing move that killed the
+  // rogue's selection (InitExplicitTargets found no valid selection, S l.786–806).
+  if (!unit) return hasAttr(spell, PASSIVE) || (needed & TF.UNIT_MASK) === 0;
   checkTargetFlags(spell);
   const enemy = (needed & TF.UNIT_ENEMY) !== 0, ally = (needed & TF.UNIT_ALLY) !== 0, raid = (needed & TF.UNIT_RAID) !== 0;
   const skipExplicit = (hasAttr(spell, PASSIVE) && unit === caster) || (auraTriggered && unit === caster && enemy);
@@ -2990,11 +3020,13 @@ export function checkCastable(spell: SpellInfo, triggered: boolean): void {
   targetKind(spell);
   for (const e of spell.effects) {
     if (isTriggerEffect(e) && !isAbsentSpell(e.trigger)) launchTriggerNeedsTarget(spell, e);
-    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.PERIODIC_TRIGGER_SPELL) periodicTrigger(spell, e);
+    // A spec form's aura comes back on the sheet, not as a held aura (FORM_RECASTS, hitTarget): Cat Form 768's empty periodic trigger is
+    // the sheet's.
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.PERIODIC_TRIGGER_SPELL && !FORM_RECASTS.has(spell.id)) periodicTrigger(spell, e);
     if (e.effect === EFFECT.PERSISTENT_AREA_AURA) checkAreaBuilt(spell, e);
     // The smallest and the largest roll (points + 0 … dieSides − 1).
   }
-  if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect))) checkAuraBuilt(spell);
+  if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect)) && !FORM_RECASTS.has(spell.id)) checkAuraBuilt(spell);
   if (isCritCapable(spell)) checkCritBuilt(spell);
   if (spell.effects.some((e) => e.effect === EFFECT.APPLY_AURA)) auraOnCaster(spell);
   checkScript(spell);
@@ -3057,7 +3089,8 @@ function castTriggeredNow(world: World, caster: Unit, explicit: Unit | null, id:
   if (opts.notTriggered && isChanneled(spell)) { prepareScriptChannel(world, caster, explicit, spell, at, opts); return; }
   checkTriggered(spell);
   const ctx: CastContext = { spell: id, applied: [], ...(opts.notTriggered ? {} : { triggered: true as const }), ...(opts.triggeredBy !== undefined ? { triggeredBy: opts.triggeredBy } : {}),
-    ...(opts.originalCaster !== undefined && opts.originalCaster !== caster.id ? { originalCaster: opts.originalCaster } : {}), ...(opts.channelDest ? { channelDest: opts.channelDest } : {}) };
+    ...(opts.originalCaster !== undefined && opts.originalCaster !== caster.id ? { originalCaster: opts.originalCaster } : {}), ...(opts.channelDest ? { channelDest: opts.channelDest } : {}),
+    ...(opts.forcedCrit ? { forcedCrit: true as const } : {}) };
   // A scripted CastSpell(unit) supplies the unit's location to a destination-area spell (Seed).
   if (explicit && targetKind(spell) === "destArea") ctx.dest = { ...explicit.pos, ...(explicit.z !== undefined ? { z: explicit.z } : {}) };
   // Spell::prepare's CheckCast (S l.3655), before the targets are selected.

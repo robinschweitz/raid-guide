@@ -13,6 +13,8 @@ import { totalAttackPower } from "../../character/sheet.ts";
 import { inWorld } from "../../world.ts";
 import { dist3 } from "../../geometry.ts";
 import { removeAuraEntry } from "../../combat.ts";
+import { pick, unitRng } from "../../rng.ts";
+import { HIT } from "../procs.ts";
 
 const f = Math.fround;
 /** SPELL_ROGUE_BLADE_FLURRY_EXTRA_ATTACK 22482, SPELL_ROGUE_PREY_ON_THE_WEAK 58670 (ROG enum l.30–60). */
@@ -53,19 +55,33 @@ auraScripts["spell_rog_combat_potency"] = {
 
 // 13877 Blade Flurry (spell_rog_blade_flurry, ROG l.112–162):
 // - DoCheckProc: SelectNearbyNoTotemTarget(the proc target) from the actor (U l.13094–13127): an unfriendly living unit within 5 yd, not
-//   the actor's victim nor the proc target, a valid attack target, picked at random; none refuses the proc.
-// - OnEffectProc of effect 0 (MOD_MELEE_HASTE): PreventDefaultAction; 22482 at that unit with the damage's GetUnmitigatedDamage (damage +
-//   clean damage + absorb + resist, U l.290–293) and its crit. The event carries no clean damage (the armour's part): an error when reached.
+//   the actor's victim nor the proc target, a valid attack target, picked at random (SelectRandomContainerElement: one draw from the
+//   actor's stream, the list in unit id order [I], as charmAi.ts selectNearbyTarget); none refuses the proc. The pick is kept for the
+//   proc (_procTargetGUID).
+// - OnEffectProc of effect 0 (MOD_MELEE_HASTE): PreventDefaultAction; 22482 at that unit, triggered, with base point 0 the damage's
+//   GetUnmitigatedDamage (damage + clean damage + absorb + resist, U l.290–293; procs.ts ProcEvent.unmitigated) and the forced crit result of
+//   the hit mask's crit (only its flag, S l.2917–2921). An event without the figure (a creature's swing, a tick) is an error.
+const bladeFlurryTargets = new WeakMap<Unit, Unit>();
 auraScripts["spell_rog_blade_flurry"] = {
   casts: SCRIPT_CASTS.spell_rog_blade_flurry,
   prevents: [0],
   checkProc: (c) => {
     const actor = c.ev.actor, exclude = c.ev.target, vic = victimOf(c.world, actor);
-    return inWorld(c.world).some((u) => u !== actor && u !== vic && u !== exclude && u.alive && withinDist(actor, u, NOMINAL_MELEE_RANGE) && isEnemyOf(c.world, actor, u));
+    const list = inWorld(c.world).filter((u) => u !== actor && u !== vic && u !== exclude && u.alive && withinDist(actor, u, NOMINAL_MELEE_RANGE) && isEnemyOf(c.world, actor, u))
+      .sort((a, b) => a.id - b.id);
+    if (list.length === 0) { bladeFlurryTargets.delete(c.holder); return false; }
+    bladeFlurryTargets.set(c.holder, pick(unitRng(c.world, actor), list));
+    return true;
   },
   effectProc: {
     0: (c) => {
-      throw new Error(`${c.holder.name}: Blade Flurry's second hit ${BLADE_FLURRY_EXTRA_ATTACK} needs the hit's unmitigated damage (DamageInfo::GetUnmitigatedDamage U l.290–293: its armour part), which the proc event does not carry`);
+      const target = bladeFlurryTargets.get(c.holder);
+      if (!target) return "prevent";
+      const damage = c.ev.unmitigated;
+      if (damage === undefined) throw new Error(`${c.holder.name}: Blade Flurry's second hit ${BLADE_FLURRY_EXTRA_ATTACK} needs the hit's unmitigated damage (DamageInfo::GetUnmitigatedDamage U l.290–293), which this proc event does not carry`);
+      castTriggered(c.world, c.holder, target, BLADE_FLURRY_EXTRA_ATTACK, c.ev.at, { amounts: { 0: damage }, triggeredBy: c.spell, byAura: { holder: c.holder, held: c.held, effect: 0 },
+        ...((c.ev.hitMask & HIT.CRITICAL) !== 0 ? { forcedCrit: true as const } : {}) });
+      return "prevent";
     },
   },
 };

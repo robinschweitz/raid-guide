@@ -32,7 +32,7 @@ export type Cond =
   | { cooldownRunning: string; is: boolean }
   | { lifetimeAtLeast: number }
   | { anyDebuff: string; up: boolean } | { anyDebuff: string; remainsBelow: number } | { anyDebuff: string; stacksBelow: number }
-  | { energyAtLeast: number } | { energyBelow: number } | { comboAtLeast: number } | { rageAtLeast: number };
+  | { energyAtLeast: number } | { energyBelow: number } | { comboAtLeast: number } | { comboBelow: number } | { rageAtLeast: number };
 
 /**
  * Whom an entry casts at (S3c1): the aim (bots.ts's target, an enemy; absent in the file), the healer's pick (healTarget.ts healTarget),
@@ -66,7 +66,7 @@ export interface Rotation { spec: string; source: RotationSource | RotationSourc
 
 export type CondKind = "buffUp" | "buffRemainsBelow" | "buffStacksAtLeast" | "buffAfter" | "debuffUp" | "debuffRemainsBelow" | "cooldownReady" | "manaBelow" | "manaAtLeast" | "targetHpBelow" | "healthBelow" | "runicPowerAtLeast" | "moving"
   | "hotUp" | "hotRemainsBelow" | "hotStacksBelow" | "membersBelow" | "lastCast" | "targetInMeleeRange" | "cooldownRunning"
-  | "energyAtLeast" | "energyBelow" | "comboAtLeast" | "rageAtLeast" | "lifetimeAtLeast"
+  | "energyAtLeast" | "energyBelow" | "comboAtLeast" | "comboBelow" | "rageAtLeast" | "lifetimeAtLeast"
   | "anyDebuffUp" | "anyDebuffRemainsBelow" | "anyDebuffStacksBelow";
 /**
  * A condition resolved: its kind, its spell (0 for none), its argument (true for cooldownReady) and, for membersBelow, its count and (S7c1)
@@ -146,6 +146,8 @@ const SHAPES: readonly (readonly [CondKind, Shape])[] = [
   ["energyAtLeast", { arg: "energyAtLeast", type: "points" }],
   ["energyBelow", { arg: "energyBelow", type: "points" }],
   ["comboAtLeast", { arg: "comboAtLeast", type: "combo" }],
+  // 17 Dec 2026, the Combat Rogue's builder (Wowhead: Sinister Strike builds the points; at five it waits for the finisher).
+  ["comboBelow", { arg: "comboBelow", type: "combo" }],
   ["rageAtLeast", { arg: "rageAtLeast", type: "points" }],
   // 13 Dec 2026: mod-playerbots' DebuffTrigger lifetime test (lifetime.ts): the target's health over the estimated group dps, in seconds.
   ["lifetimeAtLeast", { arg: "lifetimeAtLeast", type: "seconds" }],
@@ -216,7 +218,7 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
     const c = rawCond as Record<string, unknown>;
     const keys = Object.keys(c).filter((k) => k !== "mine" && k !== "group").sort().join(",");
     const found = SHAPES.find(([, shape]) => [shape.name, shape.arg, shape.count ? "count" : undefined].filter((k) => k !== undefined).sort().join(",") === keys);
-    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast / after, debuff up / remainsBelow, hot up / remainsBelow / stacksBelow, cooldownReady, manaBelow, manaAtLeast, targetHpBelow, healthBelow, runicPowerAtLeast, moving, membersBelow with count, lastCast with is, targetInMeleeRange, cooldownRunning with is, energyAtLeast, energyBelow, comboAtLeast, rageAtLeast, lifetimeAtLeast, anyDebuff up / remainsBelow / stacksBelow)`, at);
+    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast / after, debuff up / remainsBelow, hot up / remainsBelow / stacksBelow, cooldownReady, manaBelow, manaAtLeast, targetHpBelow, healthBelow, runicPowerAtLeast, moving, membersBelow with count, lastCast with is, targetInMeleeRange, cooldownRunning with is, energyAtLeast, energyBelow, comboAtLeast, comboBelow, rageAtLeast, lifetimeAtLeast, anyDebuff up / remainsBelow / stacksBelow)`, at);
     const [kind, shape] = found;
     if ("mine" in c && (shape.name !== "debuff" || c.mine !== true)) throw err("shape", `${path}: "mine" can only be true, on a debuff (a debuff condition reads this caster's own debuffs)`, at);
     // S7c1 [Fable, 6 Dec 2026, Q12]: "group" counts the entry target's subgroup (Prayer of Healing's party), only on membersBelow.
@@ -459,6 +461,7 @@ export function evaluate(view: CasterView, c: Check): { holds: boolean; value: n
     case "energyAtLeast": return view.energy === undefined ? { holds: false, value: null } : { holds: view.energy >= n, value: view.energy };
     case "energyBelow": return view.energy === undefined ? { holds: false, value: null } : { holds: view.energy < n, value: view.energy };
     case "comboAtLeast": return view.combo === undefined ? { holds: false, value: null } : { holds: view.combo >= n, value: view.combo };
+    case "comboBelow": return view.combo === undefined ? { holds: false, value: null } : { holds: view.combo < n, value: view.combo };
     case "rageAtLeast": return view.rage === undefined ? { holds: false, value: null } : { holds: view.rage >= n * 10, value: view.rage / 10 };
   }
 }

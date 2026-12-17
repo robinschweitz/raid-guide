@@ -54,6 +54,7 @@ export function condText(l: Labels, c: Check, spell: (id: number) => string): st
     case "energyAtLeast": return t(w.energyAtLeast);
     case "energyBelow": return t(w.energyBelow);
     case "comboAtLeast": return t(w.comboAtLeast);
+    case "comboBelow": return t(w.comboBelow);
     case "rageAtLeast": return t(w.rageAtLeast);
     case "lifetimeAtLeast": return t(w.lifetimeAtLeast);
     case "anyDebuffUp": return t(c.arg ? w.anyDebuffUp : w.anyDebuffDown);
@@ -68,7 +69,7 @@ export function valueText(l: Labels, c: Check, value: number | boolean | null): 
   if (typeof value === "boolean") return value ? w.yes : w.no;
   if (value === null) return c.kind === "targetHpBelow" || c.kind === "targetInMeleeRange" || c.kind === "lifetimeAtLeast" ? w.noTarget : w.noEnd;
   if (c.kind === "buffStacksAtLeast" || c.kind === "hotStacksBelow" || c.kind === "anyDebuffStacksBelow" || c.kind === "membersBelow" || c.kind === "energyAtLeast" || c.kind === "energyBelow"
-    || c.kind === "comboAtLeast" || c.kind === "rageAtLeast") return formatNumber(l, value, 0);
+    || c.kind === "comboAtLeast" || c.kind === "comboBelow" || c.kind === "rageAtLeast") return formatNumber(l, value, 0);
   if (c.kind === "manaBelow" || c.kind === "manaAtLeast" || c.kind === "targetHpBelow" || c.kind === "healthBelow" || c.kind === "runicPowerAtLeast") return `${formatNumber(l, value, 1, true)} %`;
   return `${formatNumber(l, value, 1, true)} s`;
 }

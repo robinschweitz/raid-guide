@@ -1,0 +1,164 @@
+{
+  "spec": "shaman:healer",
+  "source": {
+    "site": "Wowhead",
+    "title": "Restoration Shaman Healer Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+    "url": "https://www.wowhead.com/wotlk/guide/classes/shaman/restoration/healer-rotation-cooldowns-abilities-pve",
+    "read": "2026-12-17",
+    "author": "Woah",
+    "updated": "2022-08-18"
+  },
+  "notes": {
+    "enGB": "The guide has no rotation for healers: {spell:57960} always on, {spell:49284} on the tank, {spell:61301} whenever possible, {spell:55459} for several injured, {spell:49273} for heavy damage, {spell:49276} to top off or stabilise, {spell:55198} with {spell:55459}, {spell:16188} for an emergency. The thresholds and order are mod-playerbots' (RestoShamanStrategy.cpp l.21–54). Left out: totems and {spell:16190} (not built), {spell:51886} (a cure entry takes one dispel effect, Cleanse Spirit has three: rotation.ts), {spell:57994} (the playbook's interrupts), mana saving.",
+    "deDE": "Der Leitfaden kennt keine Heilerrotation: {spell:57960} immer an, {spell:49284} auf dem Tank, {spell:61301}, wann immer möglich, {spell:55459} für mehrere Verletzte, {spell:49273} bei hohem Schaden, {spell:49276} zum Auffüllen oder Stabilisieren, {spell:55198} mit {spell:55459}, {spell:16188} im Notfall. Schwellen und Reihenfolge sind die von mod-playerbots (RestoShamanStrategy.cpp Z. 21–54). Weggelassen: Totems und {spell:16190} (nicht gebaut), {spell:51886} (ein Reinigungseintrag nimmt einen Bannungseffekt, Geist reinigen hat drei: rotation.ts), {spell:57994} (die Unterbrechungen des Playbooks), Manasparen."
+  },
+  "entries": [
+    {
+      "id": "water-shield",
+      "cast": "waterShield",
+      "target": "self",
+      "when": [
+        {
+          "buff": "waterShield",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: {spell:57960} on myself at all times.",
+        "deDE": "Der Leitfaden: {spell:57960} immer auf mir."
+      }
+    },
+    {
+      "id": "earth-shield",
+      "cast": "earthShield",
+      "target": "mainTank",
+      "when": [
+        {
+          "hot": "earthShield",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: {spell:49284} on the tank (mod-playerbots: on the main tank, RestoShamanStrategy.cpp l.44).",
+        "deDE": "Der Leitfaden: {spell:49284} auf dem Tank (mod-playerbots: auf dem Haupttank, RestoShamanStrategy.cpp Z. 44)."
+      }
+    },
+    {
+      "id": "natures-swiftness",
+      "cast": "naturesSwiftness",
+      "target": "self",
+      "when": [
+        {
+          "membersBelow": 25,
+          "count": 1
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: {spell:16188} to save someone about to die; below 25 % is mod-playerbots' critical health (Playerbots.CriticalHealth 25).",
+        "deDE": "Der Leitfaden: {spell:16188}, um jemanden kurz vor dem Tod zu retten; unter 25 % ist das kritische Leben von mod-playerbots (Playerbots.CriticalHealth 25)."
+      }
+    },
+    {
+      "id": "healing-wave-swiftness",
+      "cast": "healingWave",
+      "target": "heal",
+      "when": [
+        {
+          "buff": "naturesSwiftness",
+          "up": true
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: {spell:16188} makes the next {spell:49273} instant.",
+        "deDE": "Der Leitfaden: {spell:16188} macht die nächste {spell:49273} sofort."
+      }
+    },
+    {
+      "id": "riptide-group",
+      "cast": "riptide",
+      "target": "heal",
+      "when": [
+        {
+          "membersBelow": 85,
+          "count": 4
+        }
+      ],
+      "notes": {
+        "enGB": "mod-playerbots puts {spell:61301} before {spell:55459} at its group heal (RestoShamanStrategy.cpp l.26–27); the guide: aim {spell:55459} at a target with {spell:61301}. The count is the guide's, as at {spell:55459}.",
+        "deDE": "mod-playerbots wirkt {spell:61301} vor {spell:55459} bei der Gruppenheilung (RestoShamanStrategy.cpp Z. 26–27); der Leitfaden: {spell:55459} auf ein Ziel mit {spell:61301}. Die Zahl ist die des Leitfadens, wie bei {spell:55459}."
+      }
+    },
+    {
+      "id": "tidal-force",
+      "cast": "tidalForce",
+      "target": "self",
+      "when": [
+        {
+          "membersBelow": 85,
+          "count": 4
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: {spell:55198} best with {spell:55459} for area burst healing.",
+        "deDE": "Der Leitfaden: {spell:55198} am besten mit {spell:55459} für Flächenheilung."
+      }
+    },
+    {
+      "id": "chain-heal",
+      "cast": "chainHeal",
+      "target": "heal",
+      "when": [
+        {
+          "membersBelow": 85,
+          "count": 4
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: {spell:55459} whenever multiple people are injured, as long as it hits the maximum amount of targets: 4 with {spell:55437} (3 jumps, DBC EffectChainTarget). Injured is mod-playerbots' almost full health, 85 % (Playerbots.AlmostFullHealth).",
+        "deDE": "Der Leitfaden: {spell:55459}, wenn mehrere verletzt sind, solange es die meisten Ziele trifft: 4 mit {spell:55437} (3 Sprünge, DBC EffectChainTarget). Verletzt heißt fast volle Gesundheit von mod-playerbots, 85 % (Playerbots.AlmostFullHealth)."
+      }
+    },
+    {
+      "id": "riptide",
+      "cast": "riptide",
+      "target": "heal",
+      "when": [
+        {
+          "targetHpBelow": 85
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: {spell:61301} whenever possible on tanks and others taking steady damage; mod-playerbots puts it first in every health tier (RestoShamanStrategy.cpp l.29–42), from almost full health (85 %).",
+        "deDE": "Der Leitfaden: {spell:61301}, wann immer möglich, auf Tanks und andere mit stetigem Schaden; mod-playerbots setzt ihn in jeder Lebensstufe zuerst (RestoShamanStrategy.cpp Z. 29–42), ab fast vollem Leben (85 %)."
+      }
+    },
+    {
+      "id": "healing-wave",
+      "cast": "healingWave",
+      "target": "heal",
+      "when": [
+        {
+          "targetHpBelow": 65
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:49273} below 65 % (mod-playerbots' medium health tier, RestoShamanStrategy.cpp l.37–39); the guide: for targets taking high damage, with {spell:53390} up.",
+        "deDE": "{spell:49273} unter 65 % (mittlere Lebensstufe von mod-playerbots, RestoShamanStrategy.cpp Z. 37–39); der Leitfaden: für Ziele mit hohem Schaden, mit {spell:53390}."
+      }
+    },
+    {
+      "id": "lesser-healing-wave",
+      "cast": "lesserHealingWave",
+      "target": "heal",
+      "when": [
+        {
+          "targetHpBelow": 85
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:49276} to top off below 85 % (mod-playerbots' almost full tier, RestoShamanStrategy.cpp l.41–42), and when {spell:49273} cannot be cast (moving).",
+        "deDE": "{spell:49276} zum Auffüllen unter 85 % (Stufe fast voll von mod-playerbots, RestoShamanStrategy.cpp Z. 41–42), und wenn {spell:49273} nicht geht (in Bewegung)."
+      }
+    }
+  ]
+}

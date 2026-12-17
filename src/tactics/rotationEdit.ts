@@ -38,7 +38,7 @@ export const FORM: Readonly<Record<FormKind, { subject: "aura" | "kit" | null; c
   cooldownRunning: { subject: "aura", compares: ["yes", "no"] },
   // The bot rotations of 13 Dec 2026: energy, combo points and rage in the game's points (rotation.ts energyAtLeast and the others).
   energy: { subject: null, compares: ["pointsAtLeast", "pointsBelow"] },
-  combo: { subject: null, compares: ["pointsAtLeast"] },
+  combo: { subject: null, compares: ["pointsAtLeast", "pointsBelow"] },
   rage: { subject: null, compares: ["pointsAtLeast"] },
   // 13 Dec 2026: my target lives at least n s by mod-playerbots' group dps estimate (rotation.ts lifetimeAtLeast).
   lifetime: { subject: null, compares: ["secondsAtLeast"] },
@@ -63,7 +63,7 @@ function defaultValue(kind: FormKind, compare: Compare): number | null {
   if (compare === "atLeast") return kind === "mana" ? 61 : 100;
   // 5 combo points (the finishers' "at 5"), 30 energy (Tiger's Fury's "below 30"), 60 rage (Heroic Strike's), 40 energy otherwise.
   if (compare === "pointsAtLeast") return kind === "combo" ? 5 : kind === "rage" ? 60 : 40;
-  if (compare === "pointsBelow") return 30;
+  if (compare === "pointsBelow") return kind === "combo" ? 5 : 30;
   // mod-playerbots' default needLifeTime (GenericTriggers.h l.388–390).
   if (compare === "secondsAtLeast") return 8;
   return null;
@@ -108,6 +108,7 @@ export function formOf(c: Cond): CondForm {
   if ("energyAtLeast" in o) return { kind: "energy", subject: null, compare: "pointsAtLeast", value: o.energyAtLeast as number | null };
   if ("energyBelow" in o) return { kind: "energy", subject: null, compare: "pointsBelow", value: o.energyBelow as number | null };
   if ("comboAtLeast" in o) return { kind: "combo", subject: null, compare: "pointsAtLeast", value: o.comboAtLeast as number | null };
+  if ("comboBelow" in o) return { kind: "combo", subject: null, compare: "pointsBelow", value: o.comboBelow as number | null };
   if ("rageAtLeast" in o) return { kind: "rage", subject: null, compare: "pointsAtLeast", value: o.rageAtLeast as number | null };
   if ("lifetimeAtLeast" in o) return { kind: "lifetime", subject: null, compare: "secondsAtLeast", value: o.lifetimeAtLeast as number | null };
   throw new Error(`not a condition of the closed list: ${JSON.stringify(c)}`);
@@ -131,7 +132,7 @@ export function condOf(f: CondForm): Cond {
     case "targetInMelee": return { targetInMeleeRange: f.compare === "yes" };
     case "cooldownRunning": return { cooldownRunning: s, is: f.compare === "yes" };
     case "energy": return f.compare === "pointsBelow" ? { energyBelow: n } : { energyAtLeast: n };
-    case "combo": return { comboAtLeast: n };
+    case "combo": return f.compare === "pointsBelow" ? { comboBelow: n } : { comboAtLeast: n };
     case "rage": return { rageAtLeast: n };
     case "lifetime": return { lifetimeAtLeast: n };
     case "anyDebuff": return f.compare === "remainsBelow" ? { anyDebuff: s, remainsBelow: n } : f.compare === "stacksBelow" ? { anyDebuff: s, stacksBelow: n } : { anyDebuff: s, up: f.compare === "up" };
@@ -184,7 +185,7 @@ export function checkOf(c: Cond, names: Readonly<Record<string, number>>): Check
     case "targetInMelee": return { kind: "targetInMeleeRange", spell: 0, arg: f.compare === "yes" };
     case "cooldownRunning": return { kind: "cooldownRunning", spell, arg: f.compare === "yes" };
     case "energy": return { kind: f.compare === "pointsBelow" ? "energyBelow" : "energyAtLeast", spell: 0, arg: n };
-    case "combo": return { kind: "comboAtLeast", spell: 0, arg: n };
+    case "combo": return { kind: f.compare === "pointsBelow" ? "comboBelow" : "comboAtLeast", spell: 0, arg: n };
     case "rage": return { kind: "rageAtLeast", spell: 0, arg: n };
     case "lifetime": return { kind: "lifetimeAtLeast", spell: 0, arg: n };
     case "anyDebuff": return f.compare === "remainsBelow" ? { kind: "anyDebuffRemainsBelow", spell, arg: n } : f.compare === "stacksBelow" ? { kind: "anyDebuffStacksBelow", spell, arg: n } : { kind: "anyDebuffUp", spell, arg: f.compare === "up" };

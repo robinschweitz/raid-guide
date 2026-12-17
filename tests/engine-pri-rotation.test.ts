@@ -23,6 +23,8 @@ import { priestLab } from "./priest-helpers.ts";
 const RAW = JSON.parse(readFileSync("tests/golden/server/rotations/disc-priest.json", "utf8")) as Rotation;
 const rotation = loadRotation(RAW);
 const rotations = { ...ROTATIONS, "priest:healer": rotation };
+/** Life Tap rank 8 (the warlock's runner). */
+const LIFE_TAP = 57946;
 const PWS = 48066, PENANCE = 53007, POM = 48113, FLASH = 48071, BINDING = 48120, GREATER = 48063, RENEW = 48068, POH = 48072,
   DESPERATE = 48173, HYMN = 64843, PS = 33206, PI = 10060, IF = 14751, HOPE = 64901, DISPEL = 988, ABOLISH = 552, INNER_FIRE = 48168,
   WEAKENED_SOUL = 6788, RAPTURE = 47537, FROST_FEVER = 67767;
@@ -67,7 +69,10 @@ function decisions(world: World, systems: Parameters<typeof step>[1], st: Unit, 
     const events = world.events.slice(from);
     for (const d of eventsOf(events, "decision")) {
       if (d.unit !== st.id || d.spell === undefined) continue;
-      const damagedBy = new Set(eventsOf(events, "damage").filter((e) => e.t <= d.t && e.amount > 0).map((e) => e.unit));
+      // Hurt in the step: a damage event, or a warlock's Life Tap 57946, whose health cost writes no damage event (17 Dec 2026: Stellena
+      // tapped, then the shield's Glyph of Power Word: Shield heal topped her up in the same step).
+      const damagedBy = new Set([...eventsOf(events, "damage").filter((e) => e.t <= d.t && e.amount > 0).map((e) => e.unit),
+        ...eventsOf(events, "spell").filter((e) => e.t <= d.t && e.spell === LIFE_TAP).map((e) => e.unit)]);
       out.push({ entry: d.entry!, spell: d.spell, target: d.target!, at: d.at, before, damagedBy });
     }
   }

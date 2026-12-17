@@ -27,20 +27,20 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Prot Paladin (Durgur) | done (S6a) | done (S6b) | done (S6c1) | done (S6c2) |
 | Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1, S7c1b) | done (S7c2) |
 | MM Hunter (Ocnan) | done (S8a1, S8a2; traps out) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); pet and traps out | partial (bar on the dummy, 12 Dec 2026; S8c2 rest) |
-| Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026) | missing | missing; model | done (dummy) |
+| Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); Horn of Winter out | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
 | Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
-| Protection Warrior (stand-in for a tank) | partial (manual starter, 11 Dec 2026) | missing | missing | done (dummy) |
+| Protection Warrior (stand-in for a tank) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
 | Elemental Shaman (stand-in for Yegos) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems out | done (dummy) |
-| Restoration Shaman (stand-in for Khaonan) | partial (manual starter, 11 Dec 2026) | missing | missing | done (dummy) |
+| Restoration Shaman (stand-in for Khaonan) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged); totems out | done (dummy) |
 | Enhancement Shaman (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems, Fire Nova out | done (dummy) |
 | Retribution Paladin (not in the raid) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Holy Paladin (not in the raid) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); reported, not judged | done (dummy) |
 | Shadow Priest (not in the raid) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); not passed | done (dummy) |
-| Feral Druid, cat (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | missing | done (dummy) |
-| Feral Druid, bear (stand-in for a tank) | partial (manual starter, 11 Dec 2026) | missing | missing | done (dummy) |
+| Feral Druid, cat (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Feral Druid, bear (stand-in for a tank) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
 
 "Model" means the unit plays as models.ts MODELS (a damage or healing figure per second, no spells). The sheet itself is
 captured for deathknight-tank, druid-healer, mage-ranged, paladin-tank, priest-healer (tests/fixtures/sheets/) and
@@ -52,8 +52,8 @@ the combo trainer's T1 (the next-button hint, commit 2e4e065). In progress: the 
 played with it. Every spec of SPECS has one since 11 Dec 2026 (the mage, hunter and Frost DK bars checked in the browser on
 12 Dec 2026). A bot rotation (server/rotations/) exists for Blood DK, Disc Priest, Fire Mage, Prot Paladin and Resto Druid, and since 13 Dec 2026
 for Affliction, Marksmanship, Frost DK, Balance, Shadow, Elemental, Enhancement, Retribution and Holy Paladin, since 17 Dec 2026 for
-Fury (see Bot rotations).
-None yet for the rogue, the warriors, the cat, the bear and the Restoration Shaman.
+Fury, Protection Warrior, Combat Rogue, the cat, the bear and Restoration Shaman (see Bot rotations): every spec of SPECS has one.
+Since the rogue's, every member of the default raid is a runner (no model players left).
 
 ## Blood Death Knight (Valdris)
 
@@ -616,9 +616,46 @@ to the logs.
   - Built for it: the rotation condition `anyDebuff` (anyone's debuff on the target: up, time left, stacks; editor and words in enGB and
     deDE), Revitalize's rage 48541 and energy 48540 (their value from the record: EffectEnergize's own case is the mana 48542's only),
     Titan's Grip (see Warrior).
-- **No rotation yet:** Protection Warrior, Combat Rogue (Rising Gods plays Slice and Dice with Eviscerate, the guide Rupture; Fable:
-  find a 3.3 source first), cat, bear, Restoration Shaman.
+- **Combat Rogue** (17 Dec 2026, server/rotations/combat-rogue.json; Wowhead, Simonize, 2023-03-15): Sinister Strike 22.1 (Rising Gods
+  22.4), Slice and Dice 2.6 (2.5), Blade Flurry and Adrenaline Rush pass. Not passed: Eviscerate 0.28 (4.45). The bot spends as many
+  finishers (6.9 a minute against 7.0) but on Expose Armor 2.4 (no warrior sunders in this raid; the guide: the rogue keeps it up then)
+  and Rupture 1.6 (the guide's finisher); Rising Gods' players use neither (fewer than a quarter cast them). The guide wins (Fable's
+  rule). Built for it: Blade Flurry's script (spell_rog_blade_flurry: a random second target, 22482 with the unmitigated amount and the
+  first hit's crit), the condition `comboBelow`, a targetless cast's check (Ruthlessness 14157: CheckExplicitTarget SI l.1873–1878).
+  Fixed on the way: Slice and Dice, Adrenaline Rush and Blade Flurry named the target "self", and a finisher at "self" was never cast.
+- **Protection Warrior** (17 Dec 2026, server/rotations/prot-warrior.json; Wowhead, Beanna, 2022-09-03; reported, not judged): Heroic
+  Strike 12.5 (Rising Gods 20.9), Devastate 6.1 (13.3), Shield Slam 6.9, Revenge 4.2, Thunder Clap 1.3 (3.2), Shockwave 1.8, Shield
+  Block 1.1, Demoralizing Shout 1.4. The rates are diluted: on Saurfang 10N (RG) the warrior dies at 98–221 s over seeds 1–5, earlier
+  than the Protection Paladin. It blocks about a quarter of the hits (the paladin almost all, Holy Shield) and takes 3.07k a second to
+  his 2.25k at about equal healing; its sheet (armour 31193, dodge 8.7, parry 20.4, block 18.8, block value 1520) is not checked against
+  a reference character. Not tuned. Fixed on the way: Demoralizing Shout and Thunder Clap were cast out of reach at the pull (now with
+  `targetInMeleeRange`). Built for it: stuns and roots on Saurfang's Blood Beasts (Shockwave; their creature_immunities −205 hold no
+  stun or root): the beast stops, does not swing (AttackerStateUpdate U l.2776–2779) and cannot dodge, parry or block while controlled
+  (U l.3067–3069, l.3099–3101, l.3116–3118).
+- **Feral cat** (17 Dec 2026, server/rotations/feral-cat.json; Wowhead, NerdEgghead, 2022-09-16): Shred, Rake, Rip, Savage Roar,
+  Tiger's Fury and Mangle pass. Not passed: Ferocious Bite 0 (Rising Gods 1.56; the guide's decision tree has none), Faerie Fire (Feral)
+  0 (1.87; the guide: only when the raid asks). Shred follows mod-playerbots' triggers (combo points not full, or 90 energy): the
+  guide's energy reserve needs the debuffs' timers. Built for it: an aura made of the effects the target is not immune to (Infected
+  Wounds 58181 on a beast immune to snares: AddUnitTarget S l.2413–2416, the effect mask at S l.3252).
+- **Feral bear** (17 Dec 2026, server/rotations/feral-bear.json; NerdEgghead, 2022-09-16; reported, not judged): Maul 13.8 (Rising
+  Gods 20.3), Mangle 7.1 (9.1), Lacerate 6.4 (6.9), Swipe 3.5 (5.5), Faerie Fire 4.4 (1.9), Growl 2.1, Barkskin 0.8, Demoralizing Roar
+  0.8 (0.0). Not in the rotation: Enrage (Rising Gods 0.76; the guide uses it at the pull only, and no condition reads the fight's
+  start).
+- **Restoration Shaman** (17 Dec 2026, server/rotations/resto-shaman.json; Wowhead, Woah, 2022-08-18; reported, not judged): Riptide
+  6.6 (Rising Gods 4.9), Healing Wave 2.1 (4.4), Earth Shield 2.7 (1.3), Lesser Healing Wave 14.0 (0.0), **Chain Heal 0** (19.4). The
+  guide: Chain Heal "whenever multiple people are injured, as long as it hits the maximum amount of targets": 4 with the premade's
+  Glyph of Chain Heal; injured is mod-playerbots' 85 %. Checked on our side (Saurfang 10N RG, seed 1, 200 s): never 4 members at or
+  below 85 %, 3 for 16 s; the likely cause is ours, the Blood Beasts' weak hits (see Deathbringer Saurfang). Left out: totems, Mana
+  Tide, Cleanse Spirit (a cure entry takes one dispel effect), Wind Shear (the playbook's interrupts).
 - **Not in the kits** (all need the database): Horn of Winter, Killing Spree, Tricks of the Trade, Force of Nature.
+- **Charm tables for every spec** (17 Dec 2026; a charmed hunter and a charmed Balance Druid had none, Deathwhisper 10H's Dominate
+  Mind): charm.ts CHARM_PREMADES lists all 20. Built for them: the spell_linked_spell hit links (Repentance's −61840, Spell::
+  DoTriggersOnSpellHit S l.3411–3424), the positivity of seven slot spells, every spec form cast back after a charm (Moonkin, Cat, Dire
+  Bear, Shadowform, Defensive and Berserker Stance; Tree of Life before). **Not built, in a table:** the warlock's Banish 18647
+  (spell_warl_banish), Death Coil 47860 (effect 9, health leech), Shadowflame 61290 (spell_warl_shadowflame) and Curse of Doom 47867
+  (spell_warl_curse_of_doom); the Elemental Shaman's Thunderstorm 59159 (effect 98, knock back) and every shaman's Ghost Wolf 2645
+  (shapeshift aura 36); the warriors' Intimidating Shout 5246 (implicit targets 22/15) and the druids' Dash 33357 are never asked (the
+  melee branch and the Mages group skip those slots, PU l.2155–2191). A charmed warlock or Elemental Shaman that rolls one throws.
 - **Browser** — seen in Saurfang 10N (13 Dec 2026): Ocnan, Stellena, Kalexand and Yegos decide their rotations' entries. The
   shamans, Retribution, Holy and Shadow are not in the default raid; they were checked in the tool only.
 - **Built for these rotations:** conditions on energy, combo points and rage, "a buff came onto me after another" (Balance's eclipse

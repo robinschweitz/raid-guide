@@ -124,7 +124,7 @@ const D = data as unknown as {
   /** spell_pet_auras rows by spell (S8a2 Task 10): its effect, the pet entry (0: any) and the aura the pet casts at itself. */
   petAuras?: Record<string, { effect: number; pet: number; aura: number }[]>;
   /** spell_linked_spell's type 0 rows of the exported spells: cast links by the casting spell, remove links by the removed aura. */
-  castLinks?: Record<string, number[]>; removeLinks?: Record<string, number[]>;
+  castLinks?: Record<string, number[]>; removeLinks?: Record<string, number[]>; hitLinks?: Record<string, number[]>;
   /** Charmed runners Task 3: each runner premade's charm table by "class:role" (charm.ts, tools/character-data.ts). */
   charmSpells?: Record<string, { slots: CharmSlots; alternatives: Record<CharmSlot, number[]> }>;
   /** Charmed runners Task 8: a breakable crowd control's damage cap of a level-80 caster (SAE l.490–522; tools/character-data.ts). */
@@ -582,6 +582,14 @@ export function castLinksOf(id: number): readonly number[] {
 export function removeLinksOf(id: number): readonly number[] {
   if (!D.removeLinks) throw new Error("characters.json has no removeLinks (run node tools/character-data.ts)");
   return D.removeLinks[id] ?? [];
+}
+/**
+ * spell_linked_spell's hit links (type 1) of a spell (Spell::DoTriggersOnSpellHit, S l.3411–3424): at each hit unit, a negative id's auras
+ * leave it (RemoveAurasDueToSpell), a positive id is cast by the unit at itself, triggered, with the spell's caster as original caster.
+ */
+export function hitLinksOf(id: number): readonly number[] {
+  if (!D.hitLinks) throw new Error("characters.json has no hitLinks (run node tools/character-data.ts)");
+  return D.hitLinks[id] ?? [];
 }
 /** A premade's charm table (charm.ts, exported by tools/character-data.ts; charmed runners Task 3): an export without it is an error. */
 /**

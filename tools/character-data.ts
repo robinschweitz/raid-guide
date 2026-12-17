@@ -675,8 +675,8 @@ const clientDbc = async (file: string): Promise<Dbc> => {
 // [I] The records are Spell.dbc's, before SpellInfoCorrections and spell_dbc (charm.ts head). A table spell is a cast id: the runner must be
 // able to build it (tests/engine-charm-table.test.ts; an export error names a spell it cannot, never dropped [Fable, 6 Dec 2026, Q2]).
 const charmSpells: Record<string, { slots: CharmSlots; alternatives: Record<CharmSlot, number[]> }> = {};
-// The model premades whose stage adds their row later (the hunter S8c1, the Frost DK S12c1): printed for the record, not exported.
-const CHARM_INFO_PREMADES = ["hunter:hunter", "deathknight:melee"];
+// Every premade's row is exported (charm.ts CHARM_PREMADES, 17 Dec 2026); none is printed only.
+const CHARM_INFO_PREMADES: string[] = [];
 {
   const castTimeDbc = dbc("SpellCastTimes.dbc");
   const records = new Map<number, CharmRecord>();
@@ -783,7 +783,7 @@ const absent = new Set<number>();
   const queue = [...spellIds], seen = new Set(queue);
   while (queue.length) {
     const id = queue[0]!;
-    for (const link of [...(auraLinkRows.get(id) ?? []), ...(castLinkRows.get(id) ?? []), ...(removeLinkRows.get(id) ?? []), ...(petAuraRows.get(id) ?? []).map((r) => r.aura)]) {
+    for (const link of [...(auraLinkRows.get(id) ?? []), ...(castLinkRows.get(id) ?? []), ...(removeLinkRows.get(id) ?? []), ...(hitLinkRows.get(id) ?? []), ...(petAuraRows.get(id) ?? []).map((r) => r.aura)]) {
       if (link < 0 || castIds.has(link)) continue;
       spellIds.add(link);
       castIds.add(link);
@@ -1671,7 +1671,10 @@ for (const [trigger, links] of auraLinkRows) if (spells[trigger]) auraLinks[trig
 const castLinks: Record<number, number[]> = {}, removeLinks: Record<number, number[]> = {};
 for (const [trigger, links] of castLinkRows) if (spells[trigger]) castLinks[trigger] = links;
 for (const [trigger, links] of removeLinkRows) if (spells[trigger]) removeLinks[trigger] = links;
-for (const [trigger] of hitLinkRows) if (spells[trigger]?.cast) throw new Error(`spell ${trigger}: its spell_linked_spell hit link (type 1, S l.3413) is not built`);
+// The type-1 (hit) links of every exported spell, by the hitting spell (Spell::DoTriggersOnSpellHit, S l.3411–3424; Repentance 20066's
+// −61840, 17 Dec 2026: the charmed Retribution Paladin's stun slot).
+const hitLinks: Record<number, number[]> = {};
+for (const [trigger, links] of hitLinkRows) if (spells[trigger]) hitLinks[trigger] = links;
 // The spell_pet_auras rows of every exported spell (above).
 const petAuras: Record<number, { effect: number; pet: number; aura: number }[]> = {};
 for (const [spell, rows] of petAuraRows) if (spells[spell]) petAuras[spell] = rows;
@@ -1690,7 +1693,7 @@ const ccDamageCap = Math.trunc(Math.fround(Math.fround(ccBaseHealth[0]!) / Math.
 writeFileSync(OUT, `${JSON.stringify({
   source: `node tools/character-data.ts: acore_world (player_class_stats, player_race_stats, item_template), the client's DBCs (ItemSet, TalentTab, Talent, GlyphProperties, gt*, Spell, SpellRadius, spell_bonus_data, spell_threat, spell_proc, spell_script_names, spell_ranks, spell_linked_spell, spell_pet_auras, gameobject_template), ${PREMADE}`,
   level: LEVEL, classes, races, specs, items, itemSets, gt, spells, enchantments, enhancements, enchantProc, spellBonus, spellThreat, spellProc, procConditions, forms, formAttackSpeeds, spellScripts, ranks, rankChains,
-  spellGroups, spellGroupRules, sameEffectAuras, sameEffectSharedMisc, sameEffectTies, firstRanks, auraLinks, castLinks, removeLinks, petAuras, charmSpells, ccDamageCap,
+  spellGroups, spellGroupRules, sameEffectAuras, sameEffectSharedMisc, sameEffectTies, firstRanks, auraLinks, castLinks, removeLinks, hitLinks, petAuras, charmSpells, ccDamageCap,
   providers, deferred, notBuilt, choices,
   moduleCasts, moduleSpells, absentSpells: [...absent].sort((a, b) => a - b), serverOnlySpells: [...new Set(serverOnly)].sort((a, b) => a - b), creatureEntries, creatureImmunities, creatureCombat, pets, gameObjects, carried,
 }, null, 1)}\n`);

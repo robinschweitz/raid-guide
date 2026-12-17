@@ -7,7 +7,7 @@ import { charmRowOf, spellInfo } from "../src/engine/spells/data.ts";
 import { checkCastable } from "../src/engine/spells/cast.ts";
 // checkCastable reads the registered scripts (rotation.ts imports them the same way).
 import "../src/engine/spells/scripts/index.ts";
-import { activeRanks, prepareCharmAISpells, type CharmLookup, type CharmRecord } from "../src/engine/charm.ts";
+import { activeRanks, CHARM_PREMADES, prepareCharmAISpells, type CharmLookup, type CharmRecord } from "../src/engine/charm.ts";
 
 const ROWS: Record<string, Record<string, number>> = {
   // Icy Touch 49909 (227) over Blood Boil 49941 (180); Death Coil's damage is a DUMMY, Death and Decay's aura is 226: no other slot.
@@ -80,7 +80,10 @@ test("a lower rank in slot 2 climbs to the top rank (P l.15986–16003); passive
 });
 
 // Dash 33357 is not built [Fable, 7 Dec 2026, "How much to build"]: the druid is in the Mages group, which never uses the fast-run slot (a Gap).
-const NOT_BUILT: ReadonlySet<number> = new Set([33357]);
+// Intimidating Shout 5246 neither: a warrior plays the melee branch, which never asks the root-or-fear slot (PU l.2155–2191).
+// Not built yet, and asked (docs/GAPS.md, 17 Dec 2026, every spec's table): the warlock's Banish 18647, Death Coil 47860, Shadowflame 61290
+// and Curse of Doom 47867; the shamans' Thunderstorm 59159 and Ghost Wolf 2645.
+const NOT_BUILT: ReadonlySet<number> = new Set([33357, 5246, 18647, 47860, 61290, 47867, 59159, 2645]);
 test("every spell in a table is buildable by the runner (an export error names it, never dropped) [Fable, 6 Dec 2026, Q2]", () => {
-  for (const key of Object.keys(ROWS)) for (const id of Object.values(charmRowOf(key).slots)) if (id && !NOT_BUILT.has(id)) checkCastable(spellInfo(id), false);
+  for (const key of CHARM_PREMADES) for (const id of Object.values(charmRowOf(key).slots)) if (id && !NOT_BUILT.has(id)) checkCastable(spellInfo(id), false);
 });

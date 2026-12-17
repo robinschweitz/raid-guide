@@ -1,0 +1,160 @@
+{
+  "spec": "druid:melee",
+  "source": {
+    "site": "Wowhead",
+    "title": "Feral Druid DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+    "url": "https://www.wowhead.com/wotlk/guide/classes/druid/feral/dps-rotation-cooldowns-abilities-pve",
+    "read": "2026-12-17",
+    "author": "NerdEgghead",
+    "updated": "2022-09-16"
+  },
+  "notes": {
+    "enGB": "The guide's decision tree: {spell:50213} below 40 energy, {spell:50334} while {spell:50213} has at least 15 s of its cooldown left, {spell:52610} at 1 point or more when it is gone, a {spell:16870} proc on {spell:48572}, {spell:49800} at 5 points when it is gone, {spell:48574} and the Mangle debuff when gone, then {spell:48572}; no {spell:48577}. Its energy reserve for {spell:48572} (line 8: enough energy to reapply the four when they end) needs timers a rotation does not read; {spell:48572} follows mod-playerbots' triggers instead (CatDruidStrategy.cpp l.229–241: combo points not full, or 90 energy). Left out: bearweaving, desynchronised {spell:52610}, {spell:16857} (the guide: only if the raid asks).",
+    "deDE": "Der Entscheidungsbaum des Leitfadens: {spell:50213} unter 40 Energie, {spell:50334}, solange {spell:50213} noch mindestens 15 s Abklingzeit hat, {spell:52610} ab 1 Punkt, wenn es fehlt, ein {spell:16870}-Proc auf {spell:48572}, {spell:49800} mit 5 Punkten, wenn es fehlt, {spell:48574} und der Zerfleischen-Debuff, wenn sie fehlen, dann {spell:48572}; kein {spell:48577}. Seine Energiereserve für {spell:48572} (Zeile 8: genug Energie, um die vier bei ihrem Ende neu zu setzen) braucht Zeiten, die eine Rotation nicht liest; {spell:48572} folgt stattdessen den Auslösern von mod-playerbots (CatDruidStrategy.cpp Z. 229–241: Combopunkte nicht voll oder 90 Energie). Weggelassen: Bärweben, versetztes {spell:52610}, {spell:16857} (der Leitfaden: nur wenn der Raid es verlangt)."
+  },
+  "entries": [
+    {
+      "id": "tigers-fury",
+      "cast": "tigersFury",
+      "target": "self",
+      "when": [
+        {
+          "energyBelow": 40
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: {spell:50213} below 40 energy, when it is ready.",
+        "deDE": "Der Leitfaden: {spell:50213} unter 40 Energie, wenn bereit."
+      }
+    },
+    {
+      "id": "berserk",
+      "cast": "berserk",
+      "target": "self",
+      "when": [
+        {
+          "cooldownRunning": "tigersFury",
+          "is": true
+        },
+        {
+          "lastCast": "tigersFury",
+          "is": true
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: {spell:50334} while {spell:50213} has at least 15 s of its 30 s cooldown left; right after {spell:50213} it has.",
+        "deDE": "Der Leitfaden: {spell:50334}, solange {spell:50213} noch mindestens 15 s seiner 30 s Abklingzeit hat; direkt nach {spell:50213} ist das so."
+      }
+    },
+    {
+      "id": "savage-roar",
+      "cast": "savageRoar",
+      "when": [
+        {
+          "buff": "savageRoar",
+          "up": false
+        },
+        {
+          "comboAtLeast": 1
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: {spell:52610} at 1 point or more when it has expired.",
+        "deDE": "Der Leitfaden: {spell:52610} ab 1 Punkt, wenn es abgelaufen ist."
+      }
+    },
+    {
+      "id": "shred-clearcasting",
+      "cast": "shred",
+      "when": [
+        {
+          "buff": "clearcasting",
+          "up": true
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: a {spell:16870} proc spent on {spell:48572}.",
+        "deDE": "Der Leitfaden: ein {spell:16870}-Proc für {spell:48572}."
+      }
+    },
+    {
+      "id": "rip",
+      "cast": "rip",
+      "when": [
+        {
+          "debuff": "rip",
+          "up": false
+        },
+        {
+          "comboAtLeast": 5
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: {spell:49800} at 5 points when it has expired.",
+        "deDE": "Der Leitfaden: {spell:49800} mit 5 Punkten, wenn es abgelaufen ist."
+      }
+    },
+    {
+      "id": "rake",
+      "cast": "rake",
+      "when": [
+        {
+          "debuff": "rake",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: {spell:48574} when it has expired.",
+        "deDE": "Der Leitfaden: {spell:48574}, wenn es abgelaufen ist."
+      }
+    },
+    {
+      "id": "mangle",
+      "cast": "mangleCat",
+      "when": [
+        {
+          "anyDebuff": "mangleCat",
+          "up": false
+        },
+        {
+          "anyDebuff": "mangleBear",
+          "up": false
+        },
+        {
+          "anyDebuff": "trauma",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "The guide: {spell:48566} when the Mangle debuff has expired; a bear's Mangle or an Arms Warrior's {spell:46857} has the same effect.",
+        "deDE": "Der Leitfaden: {spell:48566}, wenn der Zerfleischen-Debuff abgelaufen ist; das Zerfleischen eines Bären oder {spell:46857} eines Waffen-Kriegers wirkt gleich."
+      }
+    },
+    {
+      "id": "shred-builder",
+      "cast": "shred",
+      "when": [
+        {
+          "comboBelow": 5
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48572} while the combo points are not full (mod-playerbots, CatDruidStrategy.cpp l.236–241); the guide's energy reserve is not read.",
+        "deDE": "{spell:48572}, solange die Combopunkte nicht voll sind (mod-playerbots, CatDruidStrategy.cpp Z. 236–241); die Energiereserve des Leitfadens wird nicht gelesen."
+      }
+    },
+    {
+      "id": "shred-energy",
+      "cast": "shred",
+      "when": [
+        {
+          "energyAtLeast": 90
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48572} at 90 energy (mod-playerbots' almost full energy, TriggerContext.h l.336).",
+        "deDE": "{spell:48572} ab 90 Energie („fast volle Energie“ von mod-playerbots, TriggerContext.h Z. 336)."
+      }
+    }
+  ]
+}

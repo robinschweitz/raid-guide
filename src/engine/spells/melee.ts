@@ -10,7 +10,7 @@
 // procs.ts do.
 
 export { hasInArc, meleeOutcome, type MeleeOutcome, type MeleeTable } from "./meleeTable.ts";
-import { swingRage, usesRage } from "./rage.ts";
+import { swingRage } from "./rage.ts";
 import { hasInArc, meleeOutcome, type MeleeOutcome, type MeleeTable } from "./meleeTable.ts";
 import type { Unit, World } from "../types.ts";
 import type { CreatureCombat } from "../boss.ts";
@@ -273,7 +273,8 @@ export function playerTable(world: World, attacker: Unit, victim: Unit, hand: Ha
   let parry = Math.trunc(f(parryOf(world, victim) * 100));
   let block = Math.trunc(f(blockOf(world, victim) * 100));
   const expertise = expertiseOf(attacker, hand);
-  const casting = isCasting(victim);
+  // Casting or controlled (a stun): no dodge, parry or block (U l.3067–3069, l.3099–3101, l.3116–3118).
+  const casting = isCasting(victim) || isControlled(victim);
   if (creature.flagsExtra & NO_DODGE) dodge = 0;
   else {
     dodge -= expertise;
@@ -770,7 +771,10 @@ export function meleeDamageTaken(_world: World, attacker: Unit, victim: Unit, da
  * `immune`: the victim's school immunity covered the swing (CalculateMeleeDamage U l.1728–1747: VICTIMSTATE_IS_IMMUNE, no draw, no damage;
  * hitOutCome stays MELEE_HIT_EVADE, l.1705), with outcome "miss" for the callers that read only the outcome.
  */
-/** `clean`: CalculateMeleeDamage's cleanDamage where rage reads it (a dodge, parry or full block: what the swing would have dealt; spells/rage.ts). */
+/**
+ * `clean`: CalculateMeleeDamage's cleanDamage: rage reads it at a dodge, parry or full block (what the swing would have dealt;
+ * spells/rage.ts), DamageInfo::GetUnmitigatedDamage at a hit (U l.290–293: Blade Flurry's second hit, 17 Dec 2026).
+ */
 export interface SwingResult { outcome: MeleeOutcome; damage: number; blocked: number; fullBlock: boolean; absorbed?: number; immune?: true; clean?: number }
 /** An immune swing (SwingResult.immune). */
 const IMMUNE_SWING: SwingResult = Object.freeze({ outcome: "miss", damage: 0, blocked: 0, fullBlock: false, immune: true }) as SwingResult;
@@ -813,7 +817,8 @@ export function calculateSwing(world: World, attacker: Unit, victim: Unit, hand:
   const outcome = meleeOutcome(range(rng, 0, 10000), playerTable(world, attacker, victim, hand));
   let blocked = 0, fullBlock = false;
   switch (outcome) {
-    case "miss": case "dodge": case "parry": clean = outcome === "miss" ? clean : damage; damage = 0; break;
+    // A miss clears it (l.1814–1822), a dodge or parry holds the whole (l.1861–1879).
+    case "miss": case "dodge": case "parry": clean = outcome === "miss" ? 0 : damage; damage = 0; break;
     case "crit": {
       damage *= 2;
       const mod = f(f(auraSum(victim, AURA.MOD_ATTACKER_MELEE_CRIT_DAMAGE) + f(f(auraProductF(attacker, AURA.MOD_CRIT_DAMAGE_BONUS, (e) => (e.misc & w.school) !== 0) - 1) * 100))
@@ -835,15 +840,19 @@ export function calculateSwing(world: World, attacker: Unit, victim: Unit, hand:
       const levelDiff = Math.min(Math.max(levelForTarget(world, victim, attacker) - attacker.level, 1), 3);
       const reductionMax = levelDiff * 10, reductionMin = Math.max(1, reductionMax - 10);
       const reduce = f(1 - f(range(rng, reductionMin, reductionMax) / 100));
-      damage = Math.trunc(f(reduce * damage));
+      const reduced = Math.trunc(f(reduce * damage));
+      clean += damage - reduced; // l.1929–1934
+      damage = reduced;
       break;
     }
     case "crushing": damage += Math.trunc(damage / 2); break;
     case "normal": break;
   }
   // Resilience at a player victim (CalculateMeleeDamage l.1958–1970; charmed runners Task 6).
+  const beforeResilience = damage;
   damage = resilienceReduced(world, attacker, victim, damage, outcome === "crit");
-  return { outcome, damage: Math.max(0, damage), blocked, fullBlock, ...(usesRage(attacker) ? { clean } : {}) };
+  clean += beforeResilience - damage; // l.1960–1969
+  return { outcome, damage: Math.max(0, damage), blocked, fullBlock, clean: Math.max(0, clean) };
 }
 
 /** ThreatManager::CalculateModifiedThreat without a spell (TM l.716–768): the damage × the attacker's MOD_THREAT for the swing's school (mods.ts schoolThreatFactor). */
@@ -1466,12 +1475,14 @@ export function meleeSpellCritChance(world: World, caster: Unit, victim: Unit, s
  * - the shield's block value off, twice on a block crit (isBlockCritical U l.3331–3336: roll_chance_i draws irand(0, 99)
  *   even at a chance of 0), at most the damage.
  * Resilience: none on a creature. The partial resist of a non-physical school and the absorbs (CalcAbsorbResist
- * l.1644–1652, absorb.ts) are the caller's (cast.ts hitTarget).
+ * l.1644–1652, absorb.ts) are the caller's (cast.ts hitTarget). `clean`: the function's cleanDamage (the armour's part l.1531–1537,
+ * the block's l.1597, resilience's l.1615), for DamageInfo::GetUnmitigatedDamage (U l.290–293).
  */
-export function meleeSpellDamageTaken(world: World, caster: Unit, victim: Unit, spell: SpellInfo, damage: number, crit: boolean, rng: Rng, ctx?: CastContext): { damage: number; blocked: number } {
+export function meleeSpellDamageTaken(world: World, caster: Unit, victim: Unit, spell: SpellInfo, damage: number, crit: boolean, rng: Rng, ctx?: CastContext): { damage: number; blocked: number; clean: number } {
   // A player victim (charmed runners Task 6): his armour (armorOf), his shield's block value, resilience after the block (l.1600–1614).
   const physical = (spell.school & 1) !== 0;
-  if (physical && !hasAttr(spell, ATTR.IGNORE_DAMAGE_TAKEN_MODIFIERS)) damage = armorReduced(world, caster, victim, damage, spell, ctx);
+  let clean = 0;
+  if (physical && !hasAttr(spell, ATTR.IGNORE_DAMAGE_TAKEN_MODIFIERS)) { const before = damage; damage = armorReduced(world, caster, victim, damage, spell, ctx); clean = before - damage; }
   const isBlocked = physical && isSpellBlocked(world, rng, caster, victim, spell);
   if (crit) {
     let bonus = damage + damage;
@@ -1488,9 +1499,12 @@ export function meleeSpellDamageTaken(world: World, caster: Unit, victim: Unit, 
     if (auraSum(victim, AURA.MOD_BLOCK_CRIT_CHANCE) > range(rng, 0, 99)) blocked *= 2;
     blocked = Math.min(blocked, damage);
     damage -= blocked;
+    clean += blocked;
   }
+  const beforeResilience = damage;
   damage = resilienceReduced(world, caster, victim, damage, crit);
-  return { damage: Math.max(0, damage), blocked };
+  clean += beforeResilience - damage;
+  return { damage: Math.max(0, damage), blocked, clean: Math.max(0, clean) };
 }
 
 /**

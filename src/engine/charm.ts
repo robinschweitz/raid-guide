@@ -42,8 +42,13 @@ export interface CharmLookup {
   isHighRankOf(a: number, b: number): boolean;
 }
 
-/** The runner premades whose charm table the export carries; each later class's stage adds its key [Fable, 6 Dec 2026]. */
-export const CHARM_PREMADES: readonly string[] = ["deathknight:tank", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer"];
+/**
+ * The premades whose charm table the export carries: every spec of SPECS, since each can be a runner and Deathwhisper's Dominate Mind takes
+ * any player (17 Dec 2026: a charmed hunter and a charmed Balance Druid had none). The first five since 6 Dec 2026 [Fable].
+ */
+export const CHARM_PREMADES: readonly string[] = ["deathknight:tank", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer",
+  "hunter:hunter", "deathknight:melee", "rogue:melee", "warlock:ranged", "druid:ranged", "druid:melee", "druid:tank", "warrior:melee",
+  "warrior:tank", "shaman:ranged", "shaman:healer", "shaman:melee", "paladin:melee", "paladin:healer", "priest:ranged"];
 
 // SharedDefines.h.
 const SPELL_ATTR0_USES_RANGED_SLOT = 0x2, SPELL_ATTR0_PASSIVE = 0x40;
