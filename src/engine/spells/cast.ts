@@ -403,6 +403,9 @@ export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring
   // MOD_INCREASE_HEALTH_PERCENT 133 (the ICC zone buff, src/engine/iccBuff.ts, 17 Dec 2026): folded by character/held.ts on a runner
   // (HandleAuraModIncreaseHealthPercent SAE l.4583–4605, the health percent kept) and by petSheet.ts on a pet.
   AURA.MOD_INCREASE_HEALTH_PERCENT,
+  // MOD_INCREASE_HEALTH_2 230 (Commanding Shout 47440, the Imp's Blood Pact 47982; the kits' gaps, 18 Dec 2026): HandleAuraModIncreaseMaxHealth
+  // (SAE l.4511–4532) by stamina.ts updateMaxHealth2 and reapplyMaxHealth2 on a unit, petSheet.ts's fold on a pet.
+  AURA.MOD_INCREASE_HEALTH_2,
   // MOD_RANGED_ATTACK_POWER 124 (Aspect of the Dragonhawk 61847 held, S8a1 Task 10): folded by character/held.ts (SAE l.4932–4943). MOD_RANGED_HASTE
   // 140 (above) is read by the ranged timer (swing.ts attackSpeedOf) and the ranged cast time (damage.ts castTimeOf) too (Quick Shots 6150).
   AURA.MOD_RANGED_ATTACK_POWER,

@@ -47,7 +47,9 @@ function heldHealth(unit: Unit): number {
   let sum = 0;
   for (const a of unit.auras) {
     if (a.since === undefined) { sum += a.health ?? 0; continue; }
-    for (const e of recordOf(a.spell)?.effects ?? []) if (AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_INCREASE_HEALTH) sum += a.amounts?.[e.i] ?? 0;
+    // MOD_INCREASE_HEALTH_2 230 (Commanding Shout, Blood Pact) moves the same UNIT_MOD_HEALTH TOTAL_VALUE (HandleAuraModIncreaseMaxHealth
+    // SAE l.4511–4532); an area application holds the owner's amounts of its area effects (areaAura.ts).
+    for (const e of recordOf(a.spell)?.effects ?? []) if (AURA_EFFECTS.has(e.effect) && (e.aura === AURA.MOD_INCREASE_HEALTH || e.aura === AURA.MOD_INCREASE_HEALTH_2)) sum += a.amounts?.[e.i] ?? 0;
   }
   return sum;
 }
@@ -146,3 +148,53 @@ export function restackHeldStamina(_world: World, unit: Unit, aura: Aura, before
 
 auraHooks.on(updateHeldStamina);
 auraHooks.onRestack(restackHeldStamina);
+
+/**
+ * HandleAuraModIncreaseMaxHealth (SAE l.4511–4532), SPELL_AURA_MOD_INCREASE_HEALTH_2 230 ("only Blood Pact and Commanding Shout", SAE
+ * l.295): the health percent before (oldhealth / GetMaxHealth, a double), UNIT_MOD_HEALTH's TOTAL_VALUE ± the amount (the maximum moves as
+ * increaseHealthMax gives it: times TOTAL_PCT on a runner's sheet), then, when the old health was above 0, the health
+ * uint32(ceil(the new maximum × that percent)), at least 1. The same at the apply and the removal (the handler runs with `apply` either
+ * way, AURA_EFFECT_HANDLE_REAL). A pet's is its sheet's fold (character/petSheet.ts).
+ */
+export function changeMaxHealthKeepingPct(unit: Unit, delta: number): void {
+  const old = unit.hp, pct = unit.maxHp ? old / unit.maxHp : 0;
+  unit.maxHp = Math.max(1, unit.maxHp + delta);
+  if (old > 0) unit.hp = Math.max(1, Math.min(unit.maxHp, Math.ceil(unit.maxHp * pct)));
+}
+
+/** The aura's MOD_INCREASE_HEALTH_2 effects it holds (an area application: its area effects, whose amounts it carries). */
+const maxHealth2 = (aura: Aura) => aura.since === undefined ? [] : (recordOf(aura.spell)?.effects ?? []).filter((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_INCREASE_HEALTH_2
+  && (aura.effects === undefined || ((aura.effects >> e.i) & 1) === 1) && aura.amounts?.[e.i] !== undefined);
+
+/**
+ * A runner aura with MOD_INCREASE_HEALTH_2 applied or removed (auraHooks.changed, after the aura joined or left the unit's list): each
+ * effect's handler in index order (AuraEffect::HandleEffect SAE l.786–803). A pet's sheet folds it (petSheet.ts).
+ */
+export function updateMaxHealth2(_world: World, unit: Unit, aura: Aura, applied: boolean): void {
+  if (unit.kind === "pet") return;
+  for (const e of maxHealth2(aura)) {
+    const amount = aura.amounts![e.i]!;
+    const moved = increaseHealthMax(unit, amount, applied);
+    changeMaxHealthKeepingPct(unit, applied ? moved : -moved);
+  }
+}
+
+/**
+ * Its reapply (Aura::ModStackAmount's refresh → SetStackAmount → AuraEffect::ChangeAmount(CalculateAmount, false, true), SA l.1072–1074,
+ * SAE l.713–745): AURA_EFFECT_HANDLE_REAPPLY runs the handler's removal with the old amount and its apply with the new one, each keeping
+ * the health percent by ceil (the health can rise by a point). auras.ts applyAura calls it on a refresh, the aura in the list with its new
+ * amounts.
+ */
+export function reapplyMaxHealth2(unit: Unit, aura: Aura, before: Readonly<Record<number, number>> | undefined): void {
+  if (unit.kind === "pet") return;
+  for (const e of maxHealth2(aura)) {
+    const now = aura.amounts![e.i]!, old = before?.[e.i] ?? 0;
+    // The maximum without either amount, then with the old one off and the new one on (increaseHealthMax at that moment).
+    const withNew = increaseHealthMax(unit, now, true);
+    const oldPart = unit.sheet && unit.kind !== "pet" ? maxHealthWith(unit.sheet, heldStamina(unit), heldHealth(unit) - now + old) - maxHealthWith(unit.sheet, heldStamina(unit), heldHealth(unit) - now) : old;
+    changeMaxHealthKeepingPct(unit, -oldPart);
+    changeMaxHealthKeepingPct(unit, withNew);
+  }
+}
+
+auraHooks.on(updateMaxHealth2);

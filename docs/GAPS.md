@@ -893,6 +893,14 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
     Challenging Shout, Taunt, Thunder Clap for Fury, Retaliation (spell_warr_retaliation), Mocking Blow (spell_warr_mocking_blow),
     Vigilance (spell_warr_vigilance: 68066 and the threat redirect 59665, the Taunt reset 50725), Recklessness and Pummel for Protection.
   - **Commanding Shout** — not in the kit: MOD_INCREASE_HEALTH_2 (230) and its raid provision with Blood Pact are not built.
+  - **MOD_INCREASE_HEALTH_2 230** (18 Dec 2026, work in progress, not tested, golden not run): HandleAuraModIncreaseMaxHealth (SAE
+    l.4511–4532) is built (stamina.ts updateMaxHealth2 / reapplyMaxHealth2, auras.ts refresh, cast.ts AURAS_BUILT, petSheet.ts fold).
+    Still to do: Commanding Shout 47440 into the warrior KITS and bars, Blood Pact 47982 on the Imp's autocast (specs.ts PET_KINDS imp),
+    the received/provider path (providers.ts BUFF_AURAS lacks 230), a smoke test. Guides (Warcraft Tavern Fury/Arms/Protection warrior)
+    use Commanding Shout when paladins cover Battle Shout or no warlock brings Blood Pact.
+  - **Seal of Command** (next, not started): spell_pal_seal_of_command (PAL l.178–246) and spell_pal_judgement_of_command (20425 → 20467,
+    PAL l.1023–1040); the judgement script's silent fallback to 54158 when a seal's EFFECT_2 judgement is not exported
+    (scripts/paladin.ts judgementScript) should become an error.
   - **Intervene** — not in the kit: its aura 59667 (SPELL_AURA_ADD_CASTER_HIT_TRIGGER 111, the intercept of the next attack) is not built.
   - **Victory Rush, Hamstring, Piercing Howl, Intimidating Shout, Disarm** — not in the kits (no raid use in the premades' play: the
     guides' lists name none of them for an ICC raider of these specs). Overpower and Rend are in the Arms kit (17 Dec 2026, below).

@@ -495,7 +495,7 @@ export function petSheet(_world: World, pet: Unit, owner: Unit): Sheet {
   const [healthPerStamina, manaPerIntellect] = (data.entry !== undefined ? GUARDIAN_MULTIPLICATORS[data.entry] : undefined) ?? [10, 15];
   const healthTotalPct = product(AURA.MOD_INCREASE_HEALTH_PERCENT);
   const fromStamina = f(Math.max(stats[2]! - create[2]!, 0) * f(healthPerStamina));
-  const maxHealth = Math.trunc(f(f(f(data.levelStats.health) + f(sum(AURA.MOD_INCREASE_HEALTH) + fromStamina)) * healthTotalPct));
+  const maxHealth = Math.trunc(f(f(f(data.levelStats.health) + f(sum(AURA.MOD_INCREASE_HEALTH) + sum(AURA.MOD_INCREASE_HEALTH_2) + fromStamina)) * healthTotalPct));
   // ---- mana: Guardian::UpdateMaxPower(POWER_MANA) (SS l.1285–1317): pet_levelstats' mana as BASE_VALUE (PET l.1166–1168) × BASE_PCT 1
   // + TOTAL_VALUE + (intellect − create) × the multiplicator, × TOTAL_PCT; a hunter pet has none (focus, PET l.1166) ----
   const ofMana = (e: Eff) => e.misc === 0;
@@ -550,7 +550,7 @@ export function petSheet(_world: World, pet: Unit, owner: Unit): Sheet {
   return {
     cls: "pet", race: 0, spec: String(pet.ai.petKind), level, input: folded.length ? { ...PET_INPUT, held: folded } : PET_INPUT, form: 0, stats, maxHealth,
     staminaParts: { create: create[2]!, base: 0, basePct: product(AURA.MOD_PERCENT_STAT, (e) => e.misc === -1 || e.misc === 2), total: sum(AURA.MOD_STAT, (e) => e.misc < 0 || e.misc === 2), totalPct: product(AURA.MOD_TOTAL_STAT_PERCENTAGE, (e) => e.misc === -1 || e.misc === 2) },
-    healthParts: { base: data.levelStats.health, classHp: 0, basePct: 1, total: sum(AURA.MOD_INCREASE_HEALTH), totalPct: healthTotalPct },
+    healthParts: { base: data.levelStats.health, classHp: 0, basePct: 1, total: sum(AURA.MOD_INCREASE_HEALTH) + sum(AURA.MOD_INCREASE_HEALTH_2), totalPct: healthTotalPct },
     // A hunter pet has no mana (PET l.1162: focus); its focus is the runner's (CasterState).
     // A pet's magic resistances (its owner's share, Pet::UpdateResistances) are not built: no spell reads them (rolls.ts victimResistance
     // reads a player victim's only).
@@ -644,7 +644,7 @@ export const petHeld = (pet: Unit): Aura[] => pet.auras.filter((a) => a.since !=
  * MOD_ATTACKSPEED held on a pet (its swing timer's rescale) is not built: an error.
  */
 const PET_FOLDED: ReadonlySet<number> = new Set([AURA.MOD_STAT, AURA.MOD_PERCENT_STAT, AURA.MOD_TOTAL_STAT_PERCENTAGE, AURA.MOD_RESISTANCE, AURA.MOD_BASE_RESISTANCE_PCT,
-  AURA.MOD_RESISTANCE_PCT, AURA.MOD_INCREASE_HEALTH, AURA.MOD_INCREASE_HEALTH_PERCENT, AURA.MOD_ATTACK_POWER, MOD_ATTACK_POWER_PCT, AURA.MOD_DAMAGE_DONE, AURA.MOD_DAMAGE_PERCENT_DONE]);
+  AURA.MOD_RESISTANCE_PCT, AURA.MOD_INCREASE_HEALTH, AURA.MOD_INCREASE_HEALTH_2, AURA.MOD_INCREASE_HEALTH_PERCENT, AURA.MOD_ATTACK_POWER, MOD_ATTACK_POWER_PCT, AURA.MOD_DAMAGE_DONE, AURA.MOD_DAMAGE_PERCENT_DONE]);
 /** The effects of a pet's runner aura the sheet folds, as a bit mask by effect index. */
 export function petFoldMask(aura: Aura): number {
   if (aura.since === undefined) return 0;
@@ -667,7 +667,12 @@ auraHooks.on((world, unit, aura) => {
   const mask = petFoldMask(aura);
   if (!mask) return;
   const percent = (recordOf(aura.spell)?.effects ?? []).some((e) => (mask & (1 << e.i)) !== 0 && e.aura === AURA.MOD_INCREASE_HEALTH_PERCENT) ? healthPct(unit) : null;
+  // MOD_INCREASE_HEALTH_2 (Blood Pact on the Imp and the raid's pets; HandleAuraModIncreaseMaxHealth SAE l.4511–4532): the health percent as
+  // a double before, the health ceil(the new maximum × it), at least 1, when the old health was above 0.
+  const keep2 = (recordOf(aura.spell)?.effects ?? []).some((e) => (mask & (1 << e.i)) !== 0 && e.aura === AURA.MOD_INCREASE_HEALTH_2);
+  const old = unit.hp, ratio = unit.maxHp ? unit.hp / unit.maxHp : 0;
   refreshPetSheet(world, unit);
   if (percent !== null) keepHealthPct(unit, percent);
+  if (keep2 && old > 0) unit.hp = Math.max(1, Math.min(unit.maxHp, Math.ceil(unit.maxHp * ratio)));
 });
 auraHooks.onRestack((world, unit, aura) => { if (unit.kind === "pet" && petFoldMask(aura)) refreshPetSheet(world, unit); });
