@@ -961,6 +961,37 @@ to the logs.
     Deathwhisper, from gaps the charms and adds reach with other draws (a charmed hunter's Steady Shot 49052 suspending a melee timer, a
     pet's bounding radius, a Cult Fanatic's melee at a totem, CanPierceImmuneAura of Abolish Disease 552 at a cycloned tank, Deathwhisper's
     71001 at a holder of MOD_ATTACKER_SPELL_HIT_CHANCE).
+  - **The three throws fixed (17 Dec 2026; the sweep rebuilt as a scratch script: 0 of 81 throw; tests/engine-hun-steady.test.ts,
+    tests/engine-charm-immunity.test.ts):**
+    - The melee timers under a SPELL_ATTR2_DO_NOT_RESET_COMBAT_TIMERS cast (Unit::Update U l.588–624, a player only): held from the cast's
+      start to its end, finished, cancelled or lost (swing.ts holdMeleeTimers, releaseMeleeTimers): a dominated hunter swings (Player::
+      UpdateCharmedAI's Attack PU l.2072) and casts Steady Shot from its charm table. What reads or rescales a held timer meanwhile (haste,
+      a sheet's haste, a form's, parry haste, Unit::Attack's off-hand delay) reads its value frozen at the hold (swing.ts timerClock); the
+      ranged timer under a 0x20000 channel (Volley) now does too, where before it read it as running.
+    - CanPierceImmuneAura with CanSpellProvideImmunityAgainstAura (SI l.1375–1382, l.2605–2685) and _LoadImmunityInfo's simple aura types
+      (SI l.2256–2512): Abolish Disease 552 (IMMUNITY_PURGES_EFFECT, no immunity effect) pierces nothing, so at a cycloned player it is
+      immune. Not built, errors: SPELL_AURA_MECHANIC_IMMUNITY_MASK's info (l.2277–2414), the MECHANIC_IMMUNITY spells with their own mask
+      (l.2422–2440), the per-effect positivity (IsPositiveEffect) for MOD_IMMUNE_AURA_APPLY_SCHOOL (l.2665–2671).
+    - mod-playerbots' own immunity refusal (PlayerbotAI::CanCastSpell PB l.3495–3509: `IsImmunedToSpell(spellInfo)`, no caster, so no
+      friendly exception; Deep Freeze 44572 excepted): a bot's rotation passes over a spell its target is immune to, refused "immune"
+      (view.ts ViewRefusal, after CheckCast; the tactics editor's trace words it in enGB and deDE). Every rotation target; the HUD's view of
+      the human's buttons does not ask it. So the Restoration Druid no longer casts Abolish Disease at a cycloned tank (mod-playerbots
+      picks the first member to cure and the action is impossible: no other target is tried).
+    - A module spell at a holder of MOD_ATTACKER_SPELL_HIT_CHANCE (taken.ts): the error only for a sum below 0 (Cloak of Shadows' −90 %).
+      A sum above 0 (Misery 33198's +3 % on a dominated player the Shadow Priest's spells reached) only raises the chance to be hit toward
+      the module's figure, which lands every hit [I] (MagicSpellHitResult O l.3600–3624, capped at 100 %). The module's hit roll itself
+      stays not built.
+    - Found, open (not changed): aoe.ts isPeriodicDamage reads data.ts AURA_EFFECTS, which lacks PERSISTENT_AREA_AURA 27, so Coldflame
+      69146 and Death and Decay 71001 (both PERSISTENT_AREA_AURA of PERIODIC_DAMAGE) reach a runner unit as direct hits (taken step,
+      absorb kind, procs, immunity check) though AzerothCore deals them as periodic ticks (SpellEffectInfo::IsAura SI l.363–366);
+      tests/engine-hun-pet-victim.test.ts passes `tick: true` for Death and Decay by hand. Such a tick also rolls a hit each time
+      (HandlePeriodicDamageAurasTick SAE l.6318–6321: a PERSISTENT_AREA_AURA tick calls SpellHitResult), which the module's figure does
+      not. Changing it moves every Marrowgar and Deathwhisper run (golden): the owner's decision.
+  - tests/engine-druid-bot.test.ts (17 Dec 2026): its Saurfang seed 1 and its decurse seed 11 failed since the ICC zone buff (30 % more
+    health, damage and healing on the azerothcore profile; with World.iccBuff left unset both pass at 9bd9b7b). Re-picked by the tests'
+    own rules: Saurfang seed 2 (the first with 20 casts or more in 120 s), the decurse seed 13 (the first in 1–20 whose adherents curse a
+    member within 180 s). Not changed: tests/training-warlock.test.ts's Felhunter health (17560 for 13508 = × 1.3) fails at 9bd9b7b too,
+    the ICC buff on the pet (Pet::AddToWorld).
 
   - Not in the rotations: the Discipline Shadowfiend (see Discipline Priest). Not checked in the browser; no AzerothCore reference run.
 - Horn of Winter, Killing Spree and Tricks of the Trade are in the kits and the rotations since 17 Dec 2026.

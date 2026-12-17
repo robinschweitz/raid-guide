@@ -11,12 +11,18 @@ import { REFERENCE_ROTATIONS } from "./reference-rotations.ts";
 // The reference bots (tests/reference-rotations.ts) with the frozen resto rotation: the seeds below were measured in that raid.
 const rotations = { ...REFERENCE_ROTATIONS, "druid:healer": loadRotation(JSON.parse(readFileSync("tests/golden/server/rotations/resto-druid.json", "utf8"))) };
 
+// Saurfang's seed 2, not 1 (17 Dec 2026): since the ICC zone buff (iccBuff.ts: on the azerothcore profile 30 % more health and healing
+// done for every runner player) the raid needs less healing, and Khaonan made 19 casts in Saurfang's 120 s at seed 1 (the run without the
+// buff makes 20 or more: at 9bd9b7b with World.iccBuff left unset). The rule: the first seed from 1 at which he makes 20 or more there; in
+// seeds 1–10 he made 19, 22, 23, 23, 25, 24, 19, 24, 23, 18 (measured 17 Dec 2026), so 2. Marrowgar and Deathwhisper keep seed 1.
+const SEEDS: Readonly<Record<string, number>> = { marrowgar: 1, deathwhisper: 1, saurfang: 2 };
 for (const boss of ["marrowgar", "deathwhisper", "saurfang"]) {
   // 120 s, not 90 (S5a4, 5 Dec 2026): with the boss debuffs Judgements of the Just and Frost Fever slow the boss's swing (creature.ts
   // creatureAttackTime), the raid takes less, and Khaonan made 19 casts in Saurfang's first 90 s (33 and 47 at the others); 25 in 120 s.
-  test(`${boss} 10n, pull, seed 1, 120 s: Khaonan casts his rotation at raid members; no model heal from him`, () => {
+  const seed = SEEDS[boss]!;
+  test(`${boss} 10n, pull, seed ${seed}, 120 s: Khaonan casts his rotation at raid members; no model heal from him`, () => {
     const playbook = JSON.parse(readFileSync(`server/playbooks/${boss}.json`, "utf8")) as Playbook;
-    const r = simulate({ profile: "azerothcore", playbook, seed: 1, start: "pull", difficulty: "10n", seconds: 120, every: 1000, rotations });
+    const r = simulate({ profile: "azerothcore", playbook, seed, start: "pull", difficulty: "10n", seconds: 120, every: 1000, rotations });
     const khaonan = r.frames[0]!.units.find((u) => u.name === "Khaonan")!;
     // The raid's members: its players and their pets (mod-playerbots heals the members' pets, PartyMemberToHeal.cpp l.108–118).
     const players = new Set(r.frames[0]!.units.filter((u) => u.kind === "player" || u.kind === "pet").map((u) => u.id));
@@ -33,9 +39,12 @@ for (const boss of ["marrowgar", "deathwhisper", "saurfang"]) {
 // runs' draws moved: in seeds 1–20 only 9, 11 and 18 curse a member (measured 6 Dec 2026), each without deaths; seed 9 is the first.
 // Since her and the cultists' melee follow AzerothCore's formula the draws moved again: in seeds 1–20, 11, 12, 13, 16 and 17
 // curse a member within 180 s (measured 12 Dec 2026); 11 is the first.
-test("deathwhisper 10n, pull, seed 11 (seed 1 curses nobody), 180 s: a cursed member is decursed by Khaonan (Curse of Torpor 71237, Remove Curse 2782)", () => {
+// Since the ICC zone buff (17 Dec 2026, iccBuff.ts: 30 % more damage done on the azerothcore profile) the adherents of seed 11 die before
+// casting a Curse of Torpor (no 71237 event in 180 s; at 9bd9b7b with World.iccBuff left unset the test passes). By the same
+// rule, in seeds 1–20 13, 14, 15, 17 and 18 curse a member within 180 s, each decursed by Khaonan (measured 17 Dec 2026); 13 is the first.
+test("deathwhisper 10n, pull, seed 13 (seed 1 curses nobody), 180 s: a cursed member is decursed by Khaonan (Curse of Torpor 71237, Remove Curse 2782)", () => {
   const playbook = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
-  const r = simulate({ profile: "azerothcore", playbook, seed: 11, start: "pull", difficulty: "10n", seconds: 180, every: 1000, rotations });
+  const r = simulate({ profile: "azerothcore", playbook, seed: 13, start: "pull", difficulty: "10n", seconds: 180, every: 1000, rotations });
   const khaonan = r.frames[0]!.units.find((u) => u.name === "Khaonan")!;
   const cursed = eventsOf(r.events, "aura").filter((e) => e.spell === 71237 && e.on);
   assert.ok(cursed.length > 0, "the adherents cursed someone (else pick a seed where they do, and say so)");

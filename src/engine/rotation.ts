@@ -13,8 +13,8 @@ import type { Words } from "./playbook.ts";
 import { KITS, ROTATION_SPELLS } from "./character/specs.ts";
 import { EFFECT, spellInfo } from "./spells/data.ts";
 import { checkCastable } from "./spells/cast.ts";
-import type { CastRefusal, Intent } from "./spells/castable.ts";
-import type { CasterView, HeldView } from "./spells/view.ts";
+import type { Intent } from "./spells/castable.ts";
+import type { CasterView, HeldView, ViewRefusal } from "./spells/view.ts";
 import type { HealProfile } from "./healTarget.ts";
 // checkCastable's checkScript reads the registered scripts (hooks.ts requireScript); they register at import, as runner.ts
 // imports them. Without it Living Bomb's spell_mage_living_bomb reads as not built.
@@ -305,7 +305,7 @@ export type TraceItem =
   | { entry: string; cond: number; value: number | boolean | null }
   | { entry: string; queued: true }
   | { entry: string; held: "threat" }
-  | { entry: string; refused: CastRefusal };
+  | { entry: string; refused: ViewRefusal };
 /** decide()'s answer: the chosen entry and its cast (or none), and the trace of the entries above it. */
 export interface Decision { entry: string | null; intent: Intent | null; above: TraceItem[] }
 /**

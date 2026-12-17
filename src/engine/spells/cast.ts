@@ -51,7 +51,7 @@ import { creatureOf, creatureTypeMask, hammerOfTheRighteousBonus, meleeSpellCrit
 import { leewayOf, meleeRangeF, withinMeleeRange } from "./reach.ts";
 import { activateRunes, emitRuneList, modifyRunicPower, runesState, sendsRuneList, takeRunePower } from "./runes.ts";
 import { EFFECT_CASTS, SCHOOL_DMG_CASTS } from "./scripts/casts.ts";
-import { holdRangedTimer, releaseRangedTimer, resetSwingOnCast, stopAttack, withinBoundaryRadius } from "./swing.ts";
+import { holdRangedTimer, releaseMeleeTimers, releaseRangedTimer, resetSwingOnCast, stopAttack, withinBoundaryRadius } from "./swing.ts";
 import { leewayRadius, silenceExempt, targetFits } from "./castable.ts";
 import { anyScript, eachScript, oneScript, scriptCheckCast, spellScriptsOf } from "./scriptCalls.ts";
 import { checkAreaBuilt, createArea, pointDistSq, removeArea, type AreaAura } from "./area.ts";
@@ -2222,11 +2222,13 @@ export function cancelCast(world: World, caster: Unit, at: number): void {
     for (const area of state.areas.filter((x) => x.spell === casting.spell)) removeArea(world, caster, state, area, at);
     removeSpellMods(world, caster, casting.ctx, at);
     releaseRangedTimer(state, at);
+    releaseMeleeTimers(state, at);
     state.melee.resume = Math.max(state.melee.resume, at);
     state.readyAt = Math.max(at, state.gcd[category] ?? 0);
     return;
   }
   if (spell.cast.gcd && (state.gcd[category] ?? 0) > at) state.gcd[category] = at;
+  releaseMeleeTimers(state, at);
   state.melee.resume = Math.max(state.melee.resume, at);
   state.readyAt = at;
 }
@@ -2365,6 +2367,7 @@ export function finishLostChannel(world: World, caster: Unit, at: number): void 
   }
   removeSpellMods(world, caster, casting.ctx, at);
   releaseRangedTimer(state, at);
+  releaseMeleeTimers(state, at);
   state.melee.resume = Math.max(state.melee.resume, at);
   state.readyAt = Math.max(at, state.gcd[spell.cast.gcdCategory] ?? 0);
 }
