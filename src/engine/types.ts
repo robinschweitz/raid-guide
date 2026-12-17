@@ -173,6 +173,11 @@ export interface Unit {
   /** The items a player carries, count by item_template entry (spells/items.ts); absent: none. */
   items?: Record<number, number>;
   /**
+   * The spell charges left on a carried item whose template has more than one (Item::GetSpellCharges, kept per item only for an item of
+   * stack size 1, Spell::TakeCastItem S l.5479–5480; the Mana Sapphire's three, 17 Dec 2026), by item_template entry; absent: the template's.
+   */
+  itemCharges?: Record<number, number>;
+  /**
    * The game objects the unit owns (Unit::m_gameObj with m_ObjectSlot; spells/cast.ts summonObject): each one's gameobject entry, the
    * spell that made it, its slot, place and orientation; a trap's update state (spells/traps.ts TrapState). Absent: none.
    */

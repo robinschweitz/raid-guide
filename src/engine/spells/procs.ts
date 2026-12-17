@@ -1473,7 +1473,18 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // of 43263, whose targets are negative, so its check returns nothing, l.3151–3155; at 1). Negative: Claw 47468 (WEAPON_PERCENT_DAMAGE at
   // TARGET_UNIT_TARGET_ENEMY 6), Gnaw 47481 (MOD_STUN and WEAPON_PERCENT_DAMAGE at 6), Ghoul Taunt 43263 (ATTACK_ME and THREAT at TargetB
   // TARGET_UNIT_SRC_AREA_ENEMY 15), Risen Ghoul Self Stun 47466 (a single MOD_STUN, l.3162–3165).
-  42650, 42651, 46584, 46585, 48289, 47482, 47484, 43264, 47468, 47481, 43263, 47466]);
+  42650, 42651, 46584, 46585, 48289, 47482, 47484, 43264, 47468, 47481, 43263, 47466,
+  // ---- The Arcane Mage (17 Dec 2026), each read from the export; no spell_custom_attr row for any (acore_world spell_custom_attr, read 17 Dec
+  // 2026). Positive: Arcane Power 12042 (three ADD_PCT_MODIFIER 108 at TARGET_UNIT_CASTER 1: SPELLMOD_DAMAGE 0, SPELLMOD_COST 14 at +20 and
+  // misc 22; a positive COST mod is negative only when no other effect is positive, SI l.3208–3232: effects 0 and 2 are), Presence of Mind
+  // 12043 (ADD_PCT_MODIFIER SPELLMOD_CASTING_TIME 10 at −100 at 1), Icy Veins 12472 (MOD_CASTING_SPEED_NOT_STACK 65 and ADD_PCT_MODIFIER 9 at 1:
+  // neither in the aura switch), Replenish Mana 42987 (ENERGIZE 30 at 1, not in the effect switch). Negative: Arcane Barrage 44781
+  // (SCHOOL_DAMAGE alone at TARGET_UNIT_TARGET_ENEMY 6, SI l.3093–3106). None has SPELL_ATTR0_AURA_IS_DEBUFF or a Mechanic.
+  12042, 12043, 12472, 42987, 44781,
+  // Their procs: Arcane Potency's 57529 and 57531 (MOD_SPELL_CRIT_CHANCE 57 at 1, not in the aura switch), Missile Barrage 44401 (ADD_FLAT_MODIFIER
+  // DURATION and ACTIVATION_TIME, ADD_PCT_MODIFIER COST −100 at 1: a COST mod is negative only when positive, SI l.3213–3214), Reign of the
+  // Unliving's Mote of Flame 67713 (DUMMY at 1): positive; its Pillar of Flame 67714 (SCHOOL_DAMAGE alone at TARGET_UNIT_TARGET_ENEMY 6): negative.
+  57529, 57531, 44401, 67713, 67714]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).
