@@ -929,6 +929,78 @@ to the logs.
 - **Still open:** Holy Wrath at a stun-immune boss (its missile path is not built), Cleanse with three dispel effects as one cure entry,
   fear at a pet, a pet's bounding radius, charmer faction reactions across factions (Fire Nova and the totems: built 17 Dec 2026, see Shaman).
 
+## Damage dealers against Rising Gods (17 Dec 2026)
+
+`node tools/uwu-dps.ts [spec ...] [--modes 10N,10H] [--seeds 1-5]` puts each damage spec of the default raid on Saurfang (10N,
+rising-gods, seeds 1–5) beside Rising Gods' players of that spec in the fixtures' Saurfang kills (33 kills of 10N and 10H, 263
+players, every answer cached): damage to the boss a second (own, no pets), per spell casts and hits a minute, crit rate, mean
+non-crit and crit, misses, share; the debuffs' uptime on the boss; idle time; the buffs on the player; the raid's composition and the
+boss's debuffs. tools/uwu-rotations.ts gained `kills()` (every kill with all its players; players() on top of it, output unchanged).
+Nothing below is tuned; the numbers are the tool's.
+
+- **Damage a second, ours (seeds 1–5, median) | Rising Gods 10N | 10H (median, players):** Frost DK 7.5k | 11.0k (4) | 10.8k (1);
+  Balance 6.8k | 9.3k (9) | 11.0k (14); Affliction 5.8k | 8.3k (3) | 9.1k (3); Fire 5.4k | 11.3k (13) | 12.8k (9); Marksmanship 5.1k |
+  6.1k (7) | 10.2k (8); Combat 3.1k | 8.6k (6) | 12.0k (2). After the Life Tap fix below: 7.6, 6.7, 5.7, 5.3, 4.9, 3.0k (the runs
+  diverge after the pull; no change beyond the seeds' spread).
+- **Where it goes: per hit, crit, haste** (mean non-crit, ours | Rising Gods, 10N and 10H pooled): Fireball 6397 | 10556, Pyroblast's
+  crit 12874 | 22782, Starfire 7036 | 10083, Wrath 5099 | 6667, Shadow Bolt 5690 | 7556, Obliterate 3805 | 5791, Auto Shot 2756 |
+  3316, Sinister Strike 1347 | 2508, the rogue's white swing 536 | 958. Crit: the Frost DK's white 33 | 53 %, Obliterate 44 | 69 %,
+  Auto Shot 54 | 69 %, Wrath 48 | 61 %, Fireball 64 | 68 %. Cast time: Fireball 2.19 s | about 1.85 s (Rising Gods' interval between
+  two consecutive Fireball starts; their 3.3.5 rows log no cast's end), Shadow Bolt 1.92 | 1.55, Starfire 1.88 | 1.65. Even the
+  weakest Rising Gods 10N mage's mean Fireball (8042) is above ours. The casts a minute are close (Fireball 20.2 | 22.7, Shadow Bolt
+  17.2 | 22.2, Obliterate 10.1 | 11.1), and our casters leave almost no global cooldown unused (sampled every 50 ms in combat, seed
+  1: free 1.2 % Fire, 2.5 % Balance, 0.8 % Frost DK, the rest casting, on the global cooldown, moving or dead).
+- **The engine's formulas, checked on the way (consistent with AzerothCore, nothing found):** our mean non-crit Fireball matches the
+  AzerothCore formula from the sheet within about 5 % (SP 2715 at 20 s, Empowered Fire's 1.15, Fire Power and Spell Impact added as
+  spell mods, Playing with Fire, Earth and Moon, Molten Fury below 35 %); a spell crit is 1.80 × (1.5 × the meta gem's 1.03, Burnout on
+  the bonus, U l.9200–9237); the crit chances at the boss are the sheet's less the level-83 suppression of 4.8 (U l.3693–3705, melee.ts
+  critFromSkillDiff) plus Heart of the Crusader, as the hits show; the boss's armour 9589 → 7287 with Expose Armor and Faerie Fire
+  (melee.ts creatureArmor); Killing Machine procs 5.2–7.0 a minute (Rising Gods 6.0), Freezing Fog 1.6–2.2 (1.5).
+- **Fixed: the Affliction Warlock's Life Tap** (server/rotations/affliction-warlock.json): its low-priority entry had no condition and
+  tapped whenever nothing above could be cast, at full mana while out of reach at the pull (six taps in the first 9 s of seed 1).
+  mod-playerbots' LifeTapTrigger wants mana below 85 % and health above Playerbots.LowHealth 45 (PB WarlockTriggers.cpp l.94–105,
+  CastLifeTapAction::isUseful WarlockActions.cpp l.28, conf l.446); both entries now say so, with the new rotation condition
+  `healthAtLeast` (editor "My health … at least", enGB and deDE; tests/engine-health-at-least.test.ts). Life Tap 4.0 → 2.3–2.4 a
+  minute (rotation-check: still inside the band, 1.90–4.57); no damage change beyond the seeds' spread. rotation-check's Corruption
+  moved 2.53 → 1.52 a minute (the beasts' timing differs once the runs diverge; per seed 7, 4, 8 against 10, 10, 8), still a miss as
+  before; Drain Soul 0.82 → 1.05 (still a miss). Not added: mod-playerbots' Life Tap at priority 95 below Playerbots.LowMana
+  (GenericWarlockStrategy.cpp l.23–30).
+- **Not fixed: the ICC zone buff** — not modelled — AzerothCore gives every Alliance player in Icecrown Citadel (area 4812) and their
+  pets and summons Strength of Wrynn 73828, +30 % damage, healing and health, unless the raid leader turns it off at Varian
+  (SpellMgr.cpp l.3037–3058, WorldConfig.cpp l.657–658, worldserver.conf.dist l.4740–4762, instance_icecrown_citadel.cpp l.292,
+  l.370–383, l.388–399, icecrown_citadel.cpp l.3944–3962). The engine has none (73828 and its ranks are not in characters.json;
+  paladin.ts reads its healing part for Sacred Shield only). Rising Gods: Hellscream's Warsong or Strength of Wrynn at 15 % (73819,
+  73825) on several players in 27 of 33 normal kills (one player at 30 % in many of them), in 6 of 35 heroic kills (mostly one player;
+  13 in one 25H kill). The log shows the aura only when it is put up inside its window (a resurrection, entering), so its absence
+  proves nothing: normal looks like 15 %, heroic is unclear. It changes every fight (boss difficulty through health and healing too): for the owner
+  (recommendation: AzerothCore's 30 % in the baseline, Rising Gods' 15 % in the rising-gods profile once their setting is
+  confirmed for each mode), then `node tools/character-data.ts` in the main checkout.
+- **Not fixed: the raid's buffs (facts of the composition, not to be fixed by adding players)**: every Rising Gods kill had Bloodlust
+  or Heroism (33 of 33; the default raid has no shaman); a shaman in 0.69 of the kills (Wrath of Air, Totem of Wrath, Windfury,
+  Flametongue: hidden auras, not logged), a Shadow Priest in 0.73 (Misery: 23 of 33 kills, up about 97 % there; our casters miss 2–3 %
+  of their spells at the boss, Rising Gods' 0–1 %), a Retribution Paladin in 0.55 (Sanctified and Swift Retribution), Demonic Pact in
+  14 of 33, Leader of the Pack in 14 of 33, Commanding Shout in 16 of 33.
+- **Not fixed: gear and consumables** — the premades wear T10 at item level 251 with 251–264 jewellery (src/training/Gear.ts), no
+  flask and no food; Rising Gods' gear is not in the logs. Fish Feast's Well Fed (57399) shows on 54 of 263 players inside the log's
+  window (12 of 33 kills); flasks are put up before it and show 11 times. The per-hit gaps above (Fireball 1.65 ×, Shadow Bolt 1.33 ×,
+  Starfire 1.43 ×, Obliterate 1.52 ×) are what gear, consumables, Totem of Wrath, Demonic Pact and the 3 % damage buffs leave together;
+  the logs cannot split them.
+- **Not fixed: the Combat Rogue** — her poisons are not built (Instant Poison 23.3 % and Deadly Poison 6.2 % of Rising Gods' Combat
+  rogues' boss damage; their spells are not in characters.json). Her weapons do not fit her talents: Gear.ts gives two
+  Flesh-Carving Scalpels 51011 (1.4 s daggers; its comment says "two Bloodsippers", 51384, a 1.8 s dagger), while the premade's
+  talents (mod-playerbots' "combat pve", 00532000523-0252051000035015223100501251) take Hack and Slash 5/5 (swords and axes) and no
+  Close Quarters Combat (daggers and fists); wowtbc.gg's Combat guide: "This build assumes you have Fists or Daggers equipped … move
+  them to Hack and Slash if you have Swords". Sinister Strike is normalised at 1.7 for a dagger (melee.ts apMultiplier) against
+  2.4 for a one-hander. A sourced weapon pair is needed (Wowhead's and Icy Veins' Phase 4 tables could not be read from here: rendered
+  by script, HTTP 403; Warcraft Tavern's page cut off before ICC) and a regenerated characters.json: for the owner.
+- **Not fixed, the playbook's and the guides' choices:** the hunter's Auto Shots on the boss 18.2 a minute against 25.2 (23.7 on all
+  targets, seed 1): he turns to each Blood Beast (Hunter's Mark 3.5 a minute against 0.3, the rotation's lifetime rule) and holds for
+  threat at each new target; Misdirection on cooldown 2.1 a minute on the global cooldown (the guide: as often as possible), Rising
+  Gods 0.2. Balance's Moonfire as before ("Bot rotations").
+- **Idle as measured** (nothing cast 1.5 s after an instant or 3 s after a cast start; deaths, waits out of reach and channels count):
+  ours 9 / 5 / 15 / 6 / 5 / 28 % (Frost DK, Balance, Affliction, Fire, Marksmanship, Combat), Rising Gods' medians 12 / 1 / 7 / 1 / 7 /
+  30 %. Not split further.
+
 ## Shared systems
 
 ### Engine
@@ -1230,7 +1302,7 @@ to the logs.
       players' own damage, pets left out; two fights with few players' answers, 28k and 42k, and one at 125k left out); each
       damage dealer about half of their class's (Frost DK 7.5–8.1k, Balance 6.0–7.2k, Affliction 5.5–6.2k, Fire 5.3–5.7k, Marksmanship
       4.6–5.4k, Combat 2.9–3.4k; Rising Gods' players mostly 8–16k). 10H's 12.3M would take about 330 s; the 10N fights last 187–233 s
-      against 115–232 s, long enough for a second Mark. The rogue's share is the rotation's (Eviscerate, "Rotations" above);
+      against 115–232 s, long enough for a second Mark. Why, per spec: "Damage dealers against Rising Gods" below (17 Dec 2026);
     - **the healers' idle time**: Khaonan decides nothing (entry null) at 97 % mana while the paladin tank is at 30–55 % (10H seed 1,
       110–111 s): server/rotations/resto-druid.json has Nourish, Regrowth, Healing Touch after Nature's Swiftness, Rejuvenation on the
       main tank and every tank-profile entry `off`, so raid healing is Wild Growth, Rejuvenation on the hurt, Lifebloom on clearcasting

@@ -25,7 +25,8 @@ export const FORM: Readonly<Record<FormKind, { subject: "aura" | "kit" | null; c
   // S7c1b: "at least" too (rotation.ts manaAtLeast, the Discipline Priest's save-mana gate).
   mana: { subject: null, compares: ["below", "atLeast"] },
   targetHp: { subject: null, compares: ["below"] },
-  health: { subject: null, compares: ["below"] },
+  // 17 Dec 2026: "at least" too (rotation.ts healthAtLeast, the warlock's Life Tap).
+  health: { subject: null, compares: ["below", "atLeast"] },
   runicPower: { subject: null, compares: ["atLeast"] },
   members: { subject: null, compares: ["below"] },
   moving: { subject: null, compares: ["yes", "no"] },
@@ -62,7 +63,7 @@ function defaultValue(kind: FormKind, compare: Compare): number | null {
   if (compare === "stacksAtLeast") return 1;
   if (compare === "stacksBelow") return 3;
   if (compare === "below") return kind === "mana" ? 35 : kind === "health" ? 50 : kind === "members" ? 85 : 20;
-  if (compare === "atLeast") return kind === "mana" ? 61 : 100;
+  if (compare === "atLeast") return kind === "mana" ? 61 : kind === "health" ? 46 : 100;
   // 5 combo points (the finishers' "at 5"), 30 energy (Tiger's Fury's "below 30"), 60 rage (Heroic Strike's), 40 energy otherwise.
   if (compare === "pointsAtLeast") return kind === "combo" ? 5 : kind === "rage" ? 60 : 40;
   if (compare === "pointsBelow") return kind === "combo" ? 5 : 30;
@@ -101,6 +102,7 @@ export function formOf(c: Cond): CondForm {
   if ("manaAtLeast" in o) return { kind: "mana", subject: null, compare: "atLeast", value: o.manaAtLeast as number | null };
   if ("targetHpBelow" in o) return { kind: "targetHp", subject: null, compare: "below", value: o.targetHpBelow as number | null };
   if ("healthBelow" in o) return { kind: "health", subject: null, compare: "below", value: o.healthBelow as number | null };
+  if ("healthAtLeast" in o) return { kind: "health", subject: null, compare: "atLeast", value: o.healthAtLeast as number | null };
   if ("runicPowerAtLeast" in o) return { kind: "runicPower", subject: null, compare: "atLeast", value: o.runicPowerAtLeast as number | null };
   if ("membersBelow" in o) return { kind: "members", subject: null, compare: "below", value: o.membersBelow as number | null, count: o.count as number | null, ...(o.group === true ? { group: true } : {}) };
   if ("moving" in o) return { kind: "moving", subject: null, compare: o.moving ? "yes" : "no", value: null };
@@ -127,7 +129,7 @@ export function condOf(f: CondForm): Cond {
     case "cooldown": return { cooldownReady: s };
     case "mana": return f.compare === "atLeast" ? { manaAtLeast: n } : { manaBelow: n };
     case "targetHp": return { targetHpBelow: n };
-    case "health": return { healthBelow: n };
+    case "health": return f.compare === "atLeast" ? { healthAtLeast: n } : { healthBelow: n };
     case "runicPower": return { runicPowerAtLeast: n };
     case "members": return { membersBelow: n, count: f.count ?? Number.NaN, ...(f.group ? { group: true as const } : {}) };
     case "moving": return { moving: f.compare === "yes" };
@@ -181,7 +183,7 @@ export function checkOf(c: Cond, names: Readonly<Record<string, number>>): Check
     case "cooldown": return { kind: "cooldownReady", spell, arg: true };
     case "mana": return { kind: f.compare === "atLeast" ? "manaAtLeast" : "manaBelow", spell: 0, arg: n };
     case "targetHp": return { kind: "targetHpBelow", spell: 0, arg: n };
-    case "health": return { kind: "healthBelow", spell: 0, arg: n };
+    case "health": return { kind: f.compare === "atLeast" ? "healthAtLeast" : "healthBelow", spell: 0, arg: n };
     case "runicPower": return { kind: "runicPowerAtLeast", spell: 0, arg: n };
     case "members": return { kind: "membersBelow", spell: 0, arg: n, count: f.count ?? Number.NaN, ...(f.group ? { group: true as const } : {}) };
     case "moving": return { kind: "moving", spell: 0, arg: f.compare === "yes" };
