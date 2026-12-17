@@ -1944,6 +1944,26 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
   spell (Targets 0x40), the one cause: the ground cursor (**Ground targeting**, above) is not built.
 - **A charmed model shaman's passive shield charges** — throw (procs.ts passiveChargesNotBuilt); only reachable with model shamans.
 - **Totems** — not drawn in 3D, not targetable; Searing Totem's fallback target untraced.
+- **Shapeshift, pet and game object models in the 3D view** — missing (research done 18 Dec 2026, nothing built; the session ended).
+  Findings for whoever builds it:
+  - A form's display is the server's (AuraEffect::HandleAuraModShapeshift SAE l.2066 SetDisplayId(GetModelForForm)): Unit::GetModelForForm
+    (U l.15129–15167) asks ObjectMgr::GetModelForShapeshift (ObjectMgr.cpp l.1889–1918: acore_world player_shapeshift_model by form, race,
+    Alliance hair colour PLAYER_BYTES byte 3 / Horde skin byte 0, gender, then 255 and GENDER_NONE 2), else SpellShapeshiftForm.dbc field 23
+    (Alliance) / 24 (Horde). Displays: cat 892 / 29405–29408 (Creature\DRUIDCAT\DruidCat.m2), bear and dire bear 2281 / 29413–29417
+    (DruidBear.m2), Tree of Life 864 (Ent.m2), Moonkin 15374 (DruidOwlBear.m2), Ghost Wolf 4613 (Wolf.m2), Metamorphosis 22 → 25277
+    (Creature\DemonForm\DemonForm.m2). Shadowform 28 has no display: its look is 15473's state kit 3129 (SpellVisual 3619): base effect 1703,
+    CharProc 14 alpha 0.65 (built in SpellVisuals.alpha) and CharProc 1 (a tint, not built); the stance spell is a sheet aura, so
+    training/Visuals.ts `auras` must add stanceOf(unit) for the kit to play.
+  - Plan: the Adapter sets UNIT_FIELD_DISPLAYID from the unit's sheet.form (native when dead); UnitRenderer draws a player whose display is
+    not its native one as a creature (no composed body, geosets or held items) [I, not traced in Wow.exe].
+  - Pets (creature_template_model Idx order): Felhunter 417 → 850, Imp 416 → 4449, Felguard 17252 → 14255, Risen Ghoul 26125 → 24992–24995
+    (four, random: GetRandomValidModel), Water Elemental 510 → 525, Shadowfiend 19668 → 19110, Treant 1964 → 18922, Spirit Wolf 29264 →
+    21114, Army ghoul 24207 → 26079. The hunter's wolf is a random tameable wolf (PB PlayerbotFactory::InitPet l.1496–1586): an entry must be
+    chosen (owner/Fable). Pet units are not drawn today (unitObject.ts createUnitObject returns undefined for kind "pet").
+  - Demonic Circle 191083: gameobject_template displayId 8050 → World\Goober\G_DemonicCircleSummon_Base.m2; Unit.objects are not turned into
+    world objects by the Adapter yet.
+  - Assets: there is no packer or per-boss manifest yet (TRAINING-DESIGN §8 decision 11 is unbuilt); the gateway serves Creature\, World\
+    and Spells\ files by path (ClientFiles.ts ROOTS), and the models above load through tools/m2-info.ts.
 - **Guardians on the summons module** (17 Dec 2026, src/engine/guardians.ts, character/guardianKinds.ts; tests/engine-guardians.test.ts).
   Built: **the Shadowfiend 34433** (19668 at the target: pet_levelstats, the shadow white swing with its partial resists, Mana Leech 28305 →
   34650, Glyph of Shadowfiend 57989 → 58227, Shadowcrawl 63619 and its Warp 35779, spell_pri_shadowfiend_scaling) on the Shadow and
