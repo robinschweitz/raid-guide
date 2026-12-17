@@ -24,6 +24,7 @@ import { Driver } from "./Driver.ts";
 import { Adapter } from "./Adapter.ts";
 import { Overlay } from "./Overlay.ts";
 import { Hud, type SpellInfo } from "./Hud.ts";
+import type { ClientSpell } from "./auraFrames.ts";
 import { installControls } from "./Controls.ts";
 import { Mover } from "../world3d/Mover.ts";
 import { decodeBlp } from "../render/Blp.ts";
@@ -225,8 +226,13 @@ async function boot(): Promise<void> {
   // Spell names and icons from the locale's Spell.dbc (game text from game data, decision 9): actionBar.ts hudSpells.
   const spellIds = hudSpells(module, spec);
   const spells = new Map<number, SpellInfo>();
-  const records = await fetch(`${gateway}/v1/${locale}/spells?ids=${spellIds.join(",")}`).then((r) => r.json() as Promise<{ id: number; name: string; icon: string }[]>);
-  for (const record of records) spells.set(record.id, { name: record.name, icon: record.icon || undefined });
+  const fetchSpells = async (ids: readonly number[]): Promise<ClientSpell[]> => {
+    const response = await fetch(`${gateway}/v1/${locale}/spells?ids=${ids.join(",")}`);
+    if (!response.ok) throw new Error(`gateway answered ${response.status} for spell records`);
+    return (await response.json()) as ClientSpell[];
+  };
+  const records = await fetchSpells(spellIds);
+  for (const record of records) spells.set(record.id, { name: record.name, icon: record.icon || undefined, record });
   const iconUrl = iconUrlOf;
   await itemsReady.catch((error: unknown) => log("item records", error));
   const strings = await loadGlobalStrings(readBytes);
@@ -239,7 +245,7 @@ async function boot(): Promise<void> {
   const targetingCursor = bar ? await iconUrlOf("Interface\\Cursor\\UnableCast") : undefined;
   if (bar && !targetingCursor) throw new Error("the client's archives have no Interface\\Cursor\\UnableCast.blp (targeting mode's cursor)");
   const hud = new Hud(document.getElementById("hud")!, {
-    locale, spells, iconUrl, strings, texts: module.texts.yells, bar, ...(targetingCursor ? { targetingCursor } : {}),
+    locale, spells, iconUrl, strings, texts: module.texts.yells, bar, fetchSpells, ...(targetingCursor ? { targetingCursor } : {}),
     advice: me && spec !== null && advisorOf(me) ? { rotation: advisorOf(me)!.rotation, notes: rotationNotes(spec) } : null,
     entryOf: (unit) => unitDef(world, unit)?.entry,
     nameOf: (unit) => { const def = unitDef(world, unit); return def ? creatureName(module, def.entry, locale) : unit.name; },
@@ -336,6 +342,8 @@ async function boot(): Promise<void> {
     hud.onMember = (unit) => { inputs.push({ kind: "target", unit }); };
     // The death dialog's Use Soulstone (CMSG_SELF_RES; inputs.ts, spells/selfRes.ts).
     hud.onSelfRes = () => { inputs.push({ kind: "selfRes" }); };
+    // A buff right-clicked (BuffButton_OnClick's CancelUnitBuff; inputs.ts cancelAura).
+    hud.onCancelAura = (spell) => { inputs.push({ kind: "cancelAura", spell }); };
     installControls({
       mover: m, camera: view.camera, canvas, action,
       tab: () => inputs.push({ kind: "tab" }),

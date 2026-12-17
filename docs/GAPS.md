@@ -1619,14 +1619,23 @@ Nothing below is tuned; the numbers are the tool's.
 
 ### HUD, client input and the editor
 
-- **The training HUD's player and raid frames show no received buffs** — in progress (18 Dec 2026, unfinished WIP): the data side is built
-  (training/auraFrames.ts: visible auras by Aura::CanBeSentToClient SA l.1210–1213, helpful/harmful by our whole-spell reading of
-  _InitFlags, SecondsToTimeAbbrev with the |4 plural escape, DebuffTypeColor, the flash, own dispels, raid debuffs; gateway SpellRecords
-  dispel, implicitTargetsB, auraDescription; inputs.ts cancelAura from Lua CancelUnitBuff 0x804220 → 0x802f80; raidFrames.ts own HoTs after
-  a raid list; paladin:healer and shaman:healer raid lists). Not done: Hud.ts drawing (BuffFrame top right, target/boss aura layout 21/17 px,
-  raid debuff strip, tooltip with AuraDescription through world/SpellText.ts), main.ts lazy spell loading and the right-click wiring,
-  TemporaryEnchantFrame, focus frame (no focus in the engine). Cancel not built for received raid buffs, sheet self buffs other than stances,
-  spells without a cast record or unchecked positivity. tsc clean; not checked: golden, browser.
+- **The HUD's auras (18 Dec 2026)** — built, not checked in the browser (the preview serves the main checkout) and without a test:
+  training/auraFrames.ts (visible auras by Aura::CanBeSentToClient SA l.1210–1213; SecondsToTimeAbbrev; DebuffTypeColor; the flash; own
+  dispels; raid debuffs), Hud.ts (the player's BuffFrame and debuffs top right, right click to cancel; target and boss auras in TargetFrame's
+  order and sizes with the sweep; a raid row's debuff strip, the human's dispellable ones highlighted; the aura tooltip with the
+  AuraDescription), main.ts (records loaded as met, gateway SpellRecords dispel / implicitTargetsB / auraDescription), inputs.ts cancelAura
+  (Lua CancelUnitBuff 0x804220 → 0x802f80). Still open:
+  - Helpful or harmful by the whole spell (positiveAura: POSITIVITY_CHECKED, else the ALLY_TARGETS rule over the client record), not
+    _IsPositiveEffect per effect (SI l.3057–3262) — simplified.
+  - The `|4singular:plural;` escape's rule (the number before it) — not traced in Wow.exe.
+  - Slot order: sheet auras first, then fight auras; a freed slot reused (SA l.65–75) — not modelled.
+  - The raid buffs on the sheet show without time (their casts' durations before the pull are not modelled).
+  - The buff tooltip's time line (SPELL_TIME_REMAINING_*), the dispel type's name in it, its own placeholder rules — not traced, left out.
+  - The cancel of a received raid buff, a sheet self buff other than a stance, a spell without a cast record or unchecked positivity:
+    nothing is sent (inputs.ts cancellable) — not built.
+  - TemporaryEnchantFrame (the imbues: sheet.imbueSlots), ConsolidatedBuffs, the colour-blind symbols, the buffDurations option (shown on)
+    — not built. No focus frame: the engine has no focus.
+  - The player frame's own aura row (the bar's auras) is gone: BuffFrame shows them, as in 3.3.5.
 - **The tactics editor's boss frames show only the module's auras, not the raid's debuffs** — not modelled — NR S5a4.
 - **Mouseover casting, the Alt self-cast modifier** — not modelled [Owner: later, with DBM] — clientInput.ts — RT S3c2;
   spec S3.

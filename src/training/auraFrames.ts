@@ -124,14 +124,31 @@ export function debuffColor(dispel: number): string {
 }
 
 /**
- * The client's format of one number: `%d` (Lua's string.format: the number cut to an integer) and the plural escape `|4singular:plural;`
- * (deDE's DAY_ONELETTER_ABBR "%d |4Tag:Tage;"), the singular after a 1, else the plural. The escape's rule is the font string's, not traced
- * in Wow.exe; it is SpellText.ts's `$l` rule (the number before it): docs/GAPS.md.
+ * The client's format (Lua string.format's %d, %s, %.Nf and the positional %n$d of deDE's strings; %d cuts to an integer) and the plural
+ * escape `|4singular:plural;` (deDE's DAY_ONELETTER_ABBR "%d |4Tag:Tage;"): the singular after a 1, else the plural. The escape's rule is the
+ * font string's, not traced in Wow.exe; it is SpellText.ts's `$l` rule (the last number before it): docs/GAPS.md.
  */
-export function formatCount(pattern: string, n: number): string {
-  const text = pattern.replace(/%(?:1\$)?d/, String(Math.trunc(n)));
-  return text.replace(/\|4([^:;]*):([^;]*);/g, (_, one: string, many: string) => (Math.trunc(n) === 1 ? one : many));
+export function clientFormat(pattern: string, ...args: (string | number)[]): string {
+  let next = 0;
+  const filled = pattern.replace(/%(?:(\d)\$)?(\.\d+)?([dsf])/g, (_, pos: string | undefined, precision: string | undefined, conv: string) => {
+    const value = args[pos ? Number(pos) - 1 : next++];
+    if (conv === "s") return String(value ?? "");
+    const n = Number(value);
+    return conv === "d" ? String(Math.trunc(n)) : n.toFixed(precision ? Number(precision.slice(1)) : 6);
+  });
+  let out = "";
+  let at = 0;
+  for (const m of filled.matchAll(/\|4([^:;]*):([^;]*);/g)) {
+    out += filled.slice(at, m.index);
+    const numbers = out.match(/\d+(?:[.,]\d+)?/g);
+    out += numbers && Number(numbers.at(-1)!.replace(",", ".")) === 1 ? m[1] : m[2];
+    at = m.index! + m[0].length;
+  }
+  return out + filled.slice(at);
 }
+
+/** One number in the client's format (clientFormat). */
+export const formatCount = (pattern: string, n: number): string => clientFormat(pattern, n);
 
 /** SecondsToTimeAbbrev (UIParent.lua l.2335–2350) formatted as SetFormattedText does: days, hours and minutes rounded up, seconds cut. */
 export function timeAbbrev(strings: ReadonlyMap<string, string>, seconds: number): string {
