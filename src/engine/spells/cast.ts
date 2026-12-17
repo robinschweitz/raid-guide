@@ -30,7 +30,7 @@ import { isControlledCreature } from "./creatureControl.ts";
 import { AURA_STATE_FAERIE_FIRE, FORM_SHADOW_DANCE, FORM_STEALTH, MOD_SHAPESHIFT, removeStealth, sanctuary } from "./stealth.ts";
 import { casterFrontPoint, checkTrap, DEST_CASTER_FRONT, setTrapTargetCheck, trapStateAt, updateTrap } from "./traps.ts";
 import { ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, hitLinksOf, DIFFICULTY, DMG_CLASS, EFFECT, firstRankOf, hasAttr, isAbsentSpell, POWER, PREVENTION, recordHasAttr, recordIds, recordOf, plainValue, scriptNamesOf, spellInfo, trapObjectOf, WEAPON_EFFECTS, type EffectData, type SpellInfo, isModuleSpell, moduleSpellInfo } from "./data.ts";
-import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, holdsAuraType, isAffected, isControlled, OP, type CastContext } from "./mods.ts";
+import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, auraKey, holdsAuraType, isAffected, isControlled, OP, type CastContext } from "./mods.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "./spellSpecific.ts";
 import { checkCritBuilt, critChance, critDoneChance, missChance, rollChance, rollMiss, rollSpellResist } from "./rolls.ts";
 import { calcValue, castSpeedOf, categoryCooldownOf, cooldownOf, critDamage, damageDone, damageTaken, effectValue, threatOf, holdsConflagrateState, setsConflagrateState } from "./damage.ts";
@@ -2082,6 +2082,8 @@ function launchNow(world: World, caster: Unit, state: CasterState, spell: SpellI
     emit(world, { e: "castFailed", unit: caster.id, spell: spell.id, reason: "range" });
     return;
   }
+  // PrepareTriggersExecutedOnHit (S l.4047): the ADD_TARGET_TRIGGER auras' triggers, saved with the cast.
+  prepareHitTriggers(world, caster, spell, ctx);
   // The scripts' OnCast (S l.4049), after the target selection, before TakePower's SendSpellCooldown and the effects (spell_dk_raise_dead).
   if (anyScript(spell, (s) => s.onCast)) {
     if (startsChannel(spell) || spell.cast.speed > 0 || dest) throw new Error(`spell ${spell.id}: an OnCast hook of a channel, a missile or a destination cast is not built`);
@@ -2649,7 +2651,7 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
   const crit = critHook ? inScript(critHook.name, () => critHook.hook(world, caster, target, spell, t.crit, at)) : t.crit;
   // AfterHit (S l.3087), after the heal or the damage.
   const afterHitHook = (damage = 0): void => {
-    doTriggersOnSpellHit(world, caster, target, spell, at, rng);
+    doTriggersOnSpellHit(world, caster, target, spell, at, rng, ctx, t.mask);
     // Every script's AfterHit (CallScriptAfterHitHandlers, S l.3087).
     eachScript(world, spell, "AfterHit", (s) => s.afterHit, (hook) => hook(world, caster, target, spell, ctx, at, damage, explicit));
   };
@@ -2784,11 +2786,64 @@ function preCastSpell(caster: Unit, spell: SpellInfo): number | null {
   return found;
 }
 /**
- * DoTriggersOnSpellHit's precast part (S l.3363–3376), after the damage or heal and the procs (S l.3077), before AfterHit: Unit::AddAura
- * (U l.14824–14861) of the precast spell at the hit unit: alive, not immune to the spell (immunity.ts), the aura created or refreshed with
- * no hit roll. 61987 and 60089's cases are not the kit's.
+ * Spell::PrepareTriggersExecutedOnHit's SPELL_AURA_ADD_TARGET_TRIGGER part (S l.9214–9238), at Spell::_cast after the target selection and
+ * before the launch (S l.4047; launchNow, castTriggeredNow): every ADD_TARGET_TRIGGER 109 effect the casting unit holds
+ * (GetAuraEffectsByType: its sheet's talents and its held auras) that affects the spell (AuraEffect::IsAffectedOnSpell SAE l.1093–1103:
+ * SpellInfo::IsAffected by the aura's family and the effect's SpellClassMask, mods.ts isAffected) and whose trigger has a record
+ * (GetSpellInfo; tools/character-data.ts exports every 109 trigger of an exported spell, so a missing one is an error here). Its chance is
+ * CalculateSpellDamage(nullptr, aura spell, effect, &GetBaseAmount()) (Object.cpp l.3378–3381: SpellEffectInfo::CalcValue with the aura's
+ * base amount, the effect's BasePoints, SAE l.386: the per-level part, DieSides, the caster's combo points × PointsPerComboPoint, the
+ * caster's effect spell mods; damage.ts calcValue, the mods taken registering in this cast as Spell::m_spellModTakingSpell is set, S
+ * l.4044–4045) times the aura's stacks (GetBase()->GetStackAmount(), S l.9236). The list is saved with the cast (CastContext.hitTriggers),
+ * so a missile's landing reads the auras as they were at its cast.
  */
-function doTriggersOnSpellHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, at: number, rng: Rng): void {
+function prepareHitTriggers(world: World, caster: Unit, spell: SpellInfo, ctx: CastContext): void {
+  const list: NonNullable<CastContext["hitTriggers"]> = [];
+  for (const x of auraEffectsOfType(caster, AURA.ADD_TARGET_TRIGGER)) {
+    if (!isAffected(spell, x.family, x.classMask)) continue;
+    const record = recordOf(x.spell);
+    const e = record?.effects.find((y) => y.i === x.i);
+    if (!record || !e) throw new Error(`aura ${x.spell} effect ${x.i}: an ADD_TARGET_TRIGGER effect without its record (tools/character-data.ts)`);
+    if (!e.trigger || !recordOf(e.trigger)) throw new Error(`aura ${x.spell} effect ${x.i}: its ADD_TARGET_TRIGGER trigger ${e.trigger} has no record (tools/character-data.ts follows 109's triggers)`);
+    // The aura's stacks: a sheet's passive aura (a talent) holds one; a held aura its entry's.
+    let stacks = 1;
+    if (!x.key.startsWith("p:")) {
+      const held = caster.auras.find((a) => auraKey(caster.id, a) === x.key);
+      if (!held) throw new Error(`aura ${x.spell}: an ADD_TARGET_TRIGGER effect neither passive nor held by ${caster.name} (key ${x.key}) is not built`);
+      stacks = held.stacks ?? 1;
+    }
+    list.push({ aura: x.spell, i: x.i, trigger: e.trigger, chance: calcValue(caster, { ...record, id: x.spell }, x.i, unitRng(world, caster), ctx) * stacks });
+  }
+  if (list.length) ctx.hitTriggers = list;
+  else delete ctx.hitTriggers;
+}
+
+/**
+ * Spell::CanExecuteTriggersOnHit (S l.9150–9164) for the hit's effect mask: a triggering aura of SpellIconID 559 (Relentless Strikes) only
+ * with effect 0 in the mask (l.9153–9154); else true for any mask with an effect. SPELL_ATTR4_CLASS_TRIGGER_ONLY_ON_TARGET (l.9156–9162)
+ * changes nothing: the loop's false falls through to `return effMask`, true for a mask with an effect.
+ */
+function canExecuteTriggersOnHit(spell: SpellInfo, mask: number | undefined, aura: number | undefined): boolean {
+  const effMask = mask ?? spell.effects.reduce((m, e) => m | (1 << e.i), 0);
+  if (aura !== undefined && recordOf(aura)?.icon === 559) return (effMask & 1) !== 0;
+  return effMask !== 0;
+}
+
+/** An aura's duration as Aura::GetDuration gives it: the ms left, −1 for an endless one. */
+const durationLeft = (a: Aura, at: number): number => (a.until === Infinity ? -1 : a.until - at);
+
+/**
+ * DoTriggersOnSpellHit (S l.3358–3425), after the damage or heal and the procs (S l.3077), before AfterHit:
+ * - the precast part (S l.3363–3376): Unit::AddAura (U l.14824–14861) of the precast spell at the hit unit: alive, not immune to the spell
+ *   (immunity.ts), the aura created or refreshed with no hit roll. 61987 and 60089's cases are not the kit's;
+ * - the ADD_TARGET_TRIGGER part (S l.3378–3409; prepareHitTriggers): each saved trigger in order, when CanExecuteTriggersOnHit and
+ *   roll_chance_i(chance) (`chance > irand(0, 99)`, Random.h; one draw from the casting unit's own stream, as every roll here, even at 100),
+ *   is cast at the hit unit, triggered (m_caster->CastSpell(unit, id, true): no triggering aura, no original caster); a trigger of duration
+ *   −1 then takes, on its aura at the unit by the caster, the duration max(its own, the cast spell's own aura's at the unit by the caster,
+ *   read once per hit: −1 when there is none) (l.3392–3405);
+ * - the hit links last (S l.3411–3424, data.ts hitLinksOf).
+ */
+function doTriggersOnSpellHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, at: number, rng: Rng, ctx: CastContext, mask: number | undefined): void {
   const precast = preCastSpell(caster, spell);
   if (precast !== null) {
     const info = spellInfo(precast);
@@ -2796,6 +2851,20 @@ function doTriggersOnSpellHit(world: World, caster: Unit, target: Unit, spell: S
       if (info.effects.some((e) => isImmuneToEffect(world, target, info, e))) throw new Error(`spell ${precast}: AddAura at a unit immune to some of its effects (U l.14847–14853) is not built`);
       applyAura(world, caster, target, info, at, rng);
     }
+  }
+  let ownDuration = 0;
+  for (const h of ctx.hitTriggers ?? []) {
+    if (!canExecuteTriggersOnHit(spell, mask, h.aura) || !(h.chance > range(rng, 0, 99))) continue;
+    castTriggeredNow(world, caster, target, h.trigger, at, {});
+    if (spellInfo(h.trigger).cast.duration !== -1) continue;
+    const triggered = target.auras.find((a) => a.spell === h.trigger && a.source === caster.id);
+    if (!triggered) continue;
+    if (!ownDuration) {
+      const own = target.auras.find((a) => a.spell === spell.id && a.source === caster.id);
+      ownDuration = own ? durationLeft(own, at) : -1;
+    }
+    const d = Math.max(durationLeft(triggered, at), ownDuration);
+    triggered.until = d === -1 ? Infinity : at + d;
   }
   // The hit links last (S l.3411–3424, data.ts hitLinksOf): Repentance 20066 takes Righteous Vengeance 61840 off the hit unit.
   for (const id of hitLinksOf(spell.id)) {
@@ -4075,6 +4144,8 @@ function castTriggeredNow(world: World, caster: Unit, explicit: Unit | null, id:
   const { units: targets, masks, finished } = selectTargets(world, caster, explicit, spell, ctx);
   // FinishCast(SPELL_FAILED_DONT_REPORT) in the target selection: finished before the launch, nothing sent (S l.4035–4042).
   if (finished) return;
+  // PrepareTriggersExecutedOnHit (S l.4047): a triggered cast goes through Spell::_cast too.
+  prepareHitTriggers(world, caster, spell, ctx);
   const hits = launchTargets(world, caster, explicit, spell, targets, masks, ctx, rng, at, opts.amounts);
   // SMSG_SPELL_GO after the launch phase (S l.4090–4093), with the cast's unit target: for an area at a target, the
   // explicit target (the destination's unit, which need not be the first unit hit). Its rune list first (runeList).

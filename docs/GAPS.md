@@ -183,9 +183,10 @@ second on the dummy (seed 1, 110 s), not compared with anything. Not built or no
 - **Human in the HUD** — missing: the start page offers one spec per class and role; the Arcane bar exists (actionBar.ts) but no page
   picks it.
 - **Rising Gods check** — missing: the bot's damage is not compared with Rising Gods logs.
-- **Frostbolt 42842 and Cone of Cold 42931** — not on the kit: the premade's Frostbite 12496 is an SPELL_AURA_ADD_TARGET_TRIGGER 109
-  (Spell::PrepareTriggersExecutedOnHit S l.9214–9238, DoTriggersOnSpellHit l.3378–3407: 10 % per hit to cast 12494 Frostbite), which the
-  runner does not build. mod-playerbots casts Frostbolt only at an arcane-immune target; none in the fights.
+- **Frostbolt 42842 and Cone of Cold 42931** — not on the kit. The premade's Frostbite 12496 (SPELL_AURA_ADD_TARGET_TRIGGER 109: 10 % per
+  hit to cast 12494) is built since 18 Dec 2026 (cast.ts prepareHitTriggers and doTriggersOnSpellHit, Spell::PrepareTriggersExecutedOnHit
+  S l.9214–9238, DoTriggersOnSpellHit l.3378–3409), so the two would work; they join the kit only where the guides put them (wowtbc.gg's
+  Arcane guide names neither; mod-playerbots casts Frostbolt only at an arcane-immune target, none in the fights). Not decided.
 - **Focus Magic 54646** — not on the bar: a playbook provision (providers.ts deferred), as the Fire Mage's.
 - **Conjure Mana Gem 42985** — not built (see the Fire Mage); the gem is carried from the start, one per fight. With one gem of three
   charges the item's charges are kept per entry (Unit.itemCharges): two gems of one entry with more than one charge each throw.
@@ -347,7 +348,9 @@ Fade (MOD_TOTAL_THREAT 103: the threat references' temporary modifier, combat.ts
 Shield; Improved Devouring Plague (specificMods.ts, SAU l.1534–1547: 63675 and its heal 75999 at every apply and reapply). Procs:
 Misery (spell_gen_proc_on_victim), Pain and Suffering's refresh, Improved Spirit Tap, Spirit Tap (MOD_MANA_REGEN_INTERRUPT
 134 held: runner.ts regenerate with the sheet's manaRegenParts), Improved Shadowform (its two scripts on 47570, whose order cannot be
-seen: procs.ts ORDER_FREE_PREVENTS), Shadow Weaving, Shadowy Insight.
+seen: procs.ts ORDER_FREE_PREVENTS), Shadowy Insight; Shadow Weaving 15332 (SPELL_AURA_ADD_TARGET_TRIGGER 109, built 18 Dec 2026:
+its 15258 stacks on the priest from Mind Blast, Shadow Word: Pain, Vampiric Touch, Devouring Plague, Shadow Word: Death and each Mind
+Flay and Mind Sear tick, cast.ts doTriggersOnSpellHit; before that date it never landed).
 Missing:
 - **The full bar (17 Dec 2026)** adds Psychic Scream (a fear landing on a module creature is an error naming it, auras.ts; the bosses are
   immune), Fear Ward, Dispel Magic, Abolish Disease and Inner Fire (Wowhead's Shadow Priest abilities guide; mod-playerbots'
@@ -822,8 +825,10 @@ tests/engine-spec-assassination.test.ts.
   - Overkill: Stealth's apply/remove case (SAU l.1948–1959, specificMods.ts), 58428's SCRIPT_EFFECT (SIC l.729–735, SE l.4194–4206);
     spell_rog_overkill registered as inert (its handlers bind an aura effect 58428 no longer has). Master of Subtlety's branch is the
     Subtlety Rogue's (merged 18 Dec 2026).
-  - Cut to the Chase (ROG l.860–882), Focused Attacks (ROG l.1082–1104); Seal Fate, Master Poisoner's 45176, Relentless Strikes, Murder,
-    Find Weakness and the glyphs through the generic proc and spell-mod paths.
+  - Cut to the Chase (ROG l.860–882), Focused Attacks (ROG l.1082–1104); Seal Fate, Master Poisoner's 45176, Murder, Find Weakness and
+    the glyphs through the generic proc and spell-mod paths. Relentless Strikes 58425 is an ADD_TARGET_TRIGGER 109 (20 % per combo point
+    for 14181's 25 energy, effect 0 of the finisher only: CanExecuteTriggersOnHit's SpellIconID 559, S l.9153–9154): it never fired
+    before 18 Dec 2026 (cast.ts doTriggersOnSpellHit).
 - **Gear** (Gear.ts, Wowhead Phase 4 BiS, Simonize, read 17 Dec 2026): T10 as Combat; Lungbreaker 50183 (main hand, 1.4 s) and Heaven's
   Fall 50426 (off hand, 1.8 s); Deadly Poison IX on the main hand, Instant Poison IX on the off hand (the guide's weapon table). The red gem
   Bright Cardinal Ruby (the guide's raw attack power gem).
@@ -996,7 +1001,8 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
   `behind` with SPELL_FAILED_NOT_BEHIND; Rend and Tear on a bleeding target), Rake, Rip (spell_dru_rip), Ferocious Bite (its extra energy and
   combo point share, Rend and Tear's crit), Savage Roar (its buff 62071), Tiger's Fury (King of the Jungle's energy; its +80 physical damage
   folded into the weapon: held.ts MOD_DAMAGE_DONE of the physical school), Berserk, Faerie Fire (Feral), Swipe (Cat), Claw, Maim; Leader of
-  the Pack's heal (Improved), Glyph of Shred, Feral Swiftness's dodge (a talent's script cast in the sheet), Predatory Strikes. Wrath's
+  the Pack's heal (Improved), Glyph of Shred, Feral Swiftness's dodge (a talent's script cast in the sheet), Predatory Strikes (its
+  ADD_TARGET_TRIGGER 109 since 18 Dec 2026: a finisher's 20 % per combo point for Predator's Swiftness 69369, cast.ts prepareHitTriggers). Wrath's
   Improved Insect Swarm (the Balance Druid's) came with Ferocious Bite's EffectSchoolDMG case. Missing:
   - **Prowl, Pounce, Ravage** — not in the kit: Prowl cannot be cast in combat (Spell.dbc Attributes 0x1a140010 holds SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL 0x10000000), so the two openers
     have no use once the boss is pulled.
@@ -1113,10 +1119,13 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
   - **Hit and expertise** — the BiS list's gear gives 6.215 % melee hit (171 rating and the race's 1 %) against the 8 % cap of a level 83
     boss, 1.785 % short, and 19 expertise (125 rating and Strength of Arms' 4) against 26 for dodge, 7 short. No item swapped (the
     brief's rule); the premade misses and is dodged more than a capped Arms Warrior.
-  - **Blood Frenzy** (29859) — its SPELL_AURA_ADD_TARGET_TRIGGER 109 (Spell::PrepareTriggersExecutedOnHit S l.9214–9245,
-    DoTriggersOnSpellHit S l.3378–3409) is not built: 30070 (+4 % physical damage taken) never lands, and nothing reports it (a held 109
-    is skipped, not an error). The same shared gap: Shadow Weaving 15332's 15258 and Predatory Strikes 16975's 69369. Its 138 haste part
-    is the sheet's.
+  - **Blood Frenzy** (29859) — built 18 Dec 2026 (SPELL_AURA_ADD_TARGET_TRIGGER 109, cast.ts doTriggersOnSpellHit): Rend and Deep Wounds'
+    12721 put 30070 (+4 % physical damage taken) on the target at 100 %, its endless duration set to the cast spell's own aura's (S
+    l.3392–3405); tests/engine-add-target-trigger.test.ts. Its 138 haste part is the sheet's. 30070 and a rogue's Savage Combat 58683 share
+    spell_group 1108 (their first ranks 30069 and 58684, rule 4), which stacking.ts applies; not checked in a fight holding both.
+    Unfinished (18 Dec 2026): after the second merge of training-engine (Holy Priest, Subtlety Rogue, Beast Mastery Hunter) the export,
+    tsc, golden and tests/engine-add-target-trigger.test.ts were not run again; the new specs' 109 auras (a Subtlety Rogue's Relentless
+    Strikes?) are not listed or checked.
   - **Not in the kit**: Commanding Shout (MOD_INCREASE_HEALTH_2 not built, as above), Intervene (as above), Hamstring, Piercing Howl,
     Intimidating Shout, Victory Rush, Disarm (the guide names none for a raid); Bloodthirst, Death Wish and Heroic Fury (Fury talents).
   - **The rotation** leaves out Recklessness (Berserker Stance only: no stance dance), Sweeping Strikes (the guide's AoE rotation) and

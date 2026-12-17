@@ -84,7 +84,7 @@ test("the kit is the bar, its first twelve the guide's spells; every spell loads
   assert.deepEqual(rotation, ROTATIONS[KEY]);
   for (const id of rotation.spells) assert.ok(KITS[KEY]!.includes(id));
   assert.equal(ROTATION_SPELLS[KEY]!.missileBarrage, BARRAGE);
-  // Frostbite's ADD_TARGET_TRIGGER is not built: the spells it affects stay out (specs.ts KITS).
+  // The spells Frostbite's ADD_TARGET_TRIGGER affects stay out: the guide names neither (specs.ts KITS).
   for (const id of [42842, 42931]) assert.ok(!KITS[KEY]!.includes(id));
   // Its charm row (charm.ts, tools/character-data.ts): Arcane Blast and Arcane Barrage among its slots.
   const row = charmRowOf(KEY);

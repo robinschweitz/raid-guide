@@ -25,7 +25,7 @@ export const AURA = {
   MOD_CASTING_SPEED_NOT_STACK: 65, SCHOOL_ABSORB: 69, MOD_SPELL_CRIT_CHANCE_SCHOOL: 71, MOD_POWER_COST_SCHOOL_PCT: 72,
   MOD_STALKED: 68, MOD_POWER_COST_SCHOOL: 73, MOD_DAMAGE_PERCENT_DONE: 79, MOD_PERCENT_STAT: 80, MOD_POWER_REGEN: 85, MOD_DAMAGE_PERCENT_TAKEN: 87,
   MANA_SHIELD: 97, MOD_SKILL_TALENT: 98, MOD_ATTACK_POWER: 99, MOD_RESISTANCE_PCT: 101, MOD_MELEE_ATTACK_POWER_VERSUS: 102,
-  ADD_FLAT_MODIFIER: 107, ADD_PCT_MODIFIER: 108, MOD_POWER_REGEN_PERCENT: 110, OVERRIDE_CLASS_SCRIPTS: 112, MECHANIC_RESISTANCE: 117,
+  ADD_FLAT_MODIFIER: 107, ADD_PCT_MODIFIER: 108, ADD_TARGET_TRIGGER: 109, MOD_POWER_REGEN_PERCENT: 110, OVERRIDE_CLASS_SCRIPTS: 112, MECHANIC_RESISTANCE: 117,
   MOD_OFFHAND_DAMAGE_PCT: 122, MOD_TARGET_RESISTANCE: 123, MOD_RANGED_ATTACK_POWER: 124, MOD_MELEE_DAMAGE_TAKEN: 125,
   MOD_MELEE_DAMAGE_TAKEN_PCT: 126, RANGED_ATTACK_POWER_ATTACKER_BONUS: 127, MOD_INCREASE_ENERGY_PERCENT: 132, MOD_INCREASE_HEALTH_PERCENT: 133, MOD_MANA_REGEN_INTERRUPT: 134,
   MOD_HEALING_DONE: 135, MOD_TOTAL_STAT_PERCENTAGE: 137, MOD_MELEE_HASTE: 138, MOD_RANGED_HASTE: 140, RANGED_AMMO_HASTE: 141, MOD_BASE_RESISTANCE_PCT: 142,
@@ -73,7 +73,13 @@ export interface CastContext { spell: number; applied: string[]; castTime?: numb
    */
   object?: { x: number; y: number; z?: number };
   /** GetCastItem: the weapon's equipment slot (16, 17) of an enchant's combat spell (cast.ts TriggerOptions.castItem). */
-  castItem?: number }
+  castItem?: number;
+  /**
+   * Spell::m_hitTriggerSpells (S l.9214–9238; cast.ts prepareHitTriggers): the caster's SPELL_AURA_ADD_TARGET_TRIGGER 109 effects that affect
+   * the spell, saved at Spell::_cast (S l.4047), each with its trigger and chance; DoTriggersOnSpellHit casts them at each hit unit
+   * (S l.3378–3407). `aura` and `i`: the aura's spell and effect index (triggeredByAura, triggeredByEffIdx). Absent: none.
+   */
+  hitTriggers?: { aura: number; i: number; trigger: number; chance: number }[] }
 
 /**
  * ApplyAttackTimePercentMod's factor for one amount (U l.13134–13151 with ApplyPercentModFloatVar l.13129–13132): a positive amount

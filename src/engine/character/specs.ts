@@ -544,8 +544,8 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Image 55342, and the class's utility the Fire Mage's bar holds: Counterspell 2139, Ice Block 45438, Remove Curse 475, Arcane Explosion
   // 42921, Fire Blast 42873 (the guide's spell while moving), Flamestrike 42926, Frost Nova 42917, Fire Ward 43010, Frost Ward 43012, Ice Lance
   // 42914, Fireball 42833, Scorch 42859, Polymorph 12826. Out (docs/GAPS.md): Frostbolt 42842 (PB's spell for an arcane-immune target) and Cone
-  // of Cold 42931, the spells the premade's Frostbite 12496 affects: its SPELL_AURA_ADD_TARGET_TRIGGER 109 (Spell::PrepareTriggersExecutedOnHit
-  // S l.9214–9238, DoTriggersOnSpellHit l.3378–3407) is not built; Focus Magic 54646 (a playbook provision, as the Fire Mage's), Conjure Mana
+  // of Cold 42931, the spells the premade's Frostbite 12496 affects (its SPELL_AURA_ADD_TARGET_TRIGGER 109 is built since 18 Dec 2026, cast.ts
+  // doTriggersOnSpellHit; the guide names neither spell, docs/GAPS.md); Focus Magic 54646 (a playbook provision, as the Fire Mage's), Conjure Mana
   // Gem 42985, Arcane Intellect (a fixed-share provision), Blink, Slow Fall, Spellsteal, Invisibility, Mana Shield (as the Fire Mage's).
   "mage:ranged:arcane": [42897, 42846, 44781, 12042, 12043, 12472, 12051, 42987, 55342, 2139, 45438, 475, 42921, 42873, 42926, 42917,
     43010, 43012, 42914, 42833, 42859, 12826],

@@ -1612,6 +1612,13 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // Its trinket Sharpened Twilight Scale's Piercing Twilight 75458 (MOD_ATTACK_POWER and MOD_RANGED_ATTACK_POWER +1304 at TARGET_UNIT_CASTER 1,
   // neither in the switch; no SPELL_ATTR0_AURA_IS_DEBUFF): positive.
   75458,
+  // The SPELL_AURA_ADD_TARGET_TRIGGER 109 triggers (18 Dec 2026, cast.ts doTriggersOnSpellHit; no spell_custom_attr row for any, checked
+  // 18 Dec 2026): Frostbite 12494 (negative): SPELL_ATTR0_AURA_IS_DEBUFF (Attributes 0x04800000, SI l.3059–3061), MOD_ROOT 26 at 25.
+  // Shadow Weaving 15258 (positive): MOD_DAMAGE_PERCENT_DONE 79 +2 (not below 0, SI l.3112–3120) at TARGET_UNIT_CASTER 1. Predator's
+  // Swiftness 69369 (positive): ADD_PCT_MODIFIER 108 of SPELLMOD_CASTING_TIME 10 (only SPELLMOD_COST counts, SI l.3210–3236) at 1. Blood
+  // Frenzy 30070 (negative): MOD_DAMAGE_PERCENT_TAKEN 87 +4 (not in the switch) at TARGET_UNIT_TARGET_ENEMY 6, a non-positive target
+  // (l.3248–3249); Attributes 0x100. Relentless Strikes Effect 14181 (positive): ENERGIZE 30 at 1 (always positive, SI l.3080–3086).
+  12494, 15258, 69369, 30070, 14181,
   // The Beast Mastery Hunter (17 Dec 2026; Spell.dbc read that day, SI l.3057–3262): Bestial Wrath 19574 (MOD_SCALE 61, MOD_DAMAGE_PERCENT_DONE
   // 79 +50, MECHANIC_IMMUNITY 77 of MECHANIC_STUN 12, all at TARGET_UNIT_PET 5): positive; The Beast Within's buff 34471 (MOD_POWER_COST_SCHOOL_PCT
   // 72 −50, which the aura switch does not list, 79 +10, 77 stun, at 1): positive; Spirit Bond's 19579 (APPLY_AREA_AURA_PET 119, outside the
