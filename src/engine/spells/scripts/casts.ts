@@ -452,3 +452,11 @@ export const SELF_RES: Readonly<Record<number, number>> = { 47883: 47882 };
  * Exported by tools/character-data.ts; read by spells/selfRes.ts.
  */
 export const REINCARNATION = { passive: 20608, spell: 21169, glyph: 58059, ankh: 17030 } as const;
+
+/**
+ * Spirit of Redemption (the Holy Priest, 17 Dec 2026): Unit::Kill (U l.13786–13823) has a priest player holding the talent 20711's DUMMY
+ * cast 27827 at itself instead of dying; 27827's form (FORM_SPIRITOFREDEMPTION) casts 27792 and 27795 (HandleShapeshiftBoosts SAE
+ * l.1425–1428); its SPIRIT_OF_REDEMPTION aura casts the damage immunity 62371 (HandleSpiritOfRedemption SAE l.1914–1918). Exported by
+ * tools/character-data.ts; read by spells/spiritOfRedemption.ts.
+ */
+export const SPIRIT_OF_REDEMPTION = { talent: 20711, spell: 27827, form: [27792, 27795], immunity: 62371 } as const;

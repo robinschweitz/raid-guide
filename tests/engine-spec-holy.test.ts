@@ -9,7 +9,7 @@ import { KITS, ROTATION_SPELLS, SPECS, HUMAN_SPECS } from "../src/engine/charact
 import { ROTATIONS } from "../src/engine/rotations.ts";
 import { addUnit, createWorld, inWorld, run } from "../src/engine/world.ts";
 import { enableCaster, spellRunner } from "../src/engine/spells/runner.ts";
-import { dealDamage, expireAuras, kill } from "../src/engine/combat.ts";
+import { dealDamage, expireAuras } from "../src/engine/combat.ts";
 import { applyAura } from "../src/engine/spells/auras.ts";
 import { procOf, procConditionsOf, scriptNamesOf, spellInfo } from "../src/engine/spells/data.ts";
 import { unitRng } from "../src/engine/rng.ts";
@@ -219,7 +219,70 @@ test("Blessing of Ancient Kings: a heal puts 15 % of it on the healed as Protect
   assert.equal(absorb.amounts![0], all.reduce((a, e) => a + Math.trunc((e.amount + (e.overheal ?? 0)) * 15 / 100), 0));
 });
 
-test("Spirit of Redemption at death is not built: an error, not a plain death", () => {
-  const { world, priest } = lab(0);
-  assert.throws(() => kill(world, priest), /Spirit of Redemption/);
+const SPIRIT = 27827, SPIRIT_BOOSTS = [27792, 27795], SPIRIT_IMMUNITY = 62371, PW_SHIELD = 48066;
+
+test("Spirit of Redemption: the killing blow makes her the spirit for 15 s (form 32, health 1, immune, untargetable), her heals cost nothing, then she dies", () => {
+  const { world, priest, friends } = lab(1);
+  const mage = friends[0]!;
+  const boss = addUnit(world, { kind: "boss", name: "Ziel", pos: { x: 3, y: 0 }, facing: 0, maxHp: 1_000_000, level: 83 });
+  boss.threat[priest.id] = 100;
+  boss.threatVictim = priest.id;
+  mage.hp = Math.trunc(mage.maxHp * 0.3);
+  const t0 = world.time;
+  // The killing blow (Unit::Kill U l.13786–13831): no death, the spirit.
+  assert.doesNotThrow(() => dealDamage(world, boss, priest, 0, priest.hp + 5000));
+  assert.ok(priest.alive, "alive in the spirit");
+  assert.equal(eventsOf(world.events, "death").filter((e) => e.unit === priest.id).length, 0, "no death yet");
+  const spirit = priest.auras.find((a) => a.spell === SPIRIT);
+  assert.ok(spirit, "27827 held");
+  assert.equal(spirit.until, t0 + 15000, "for 15 s");
+  for (const id of [...SPIRIT_BOOSTS, SPIRIT_IMMUNITY]) assert.ok(priest.auras.some((a) => a.spell === id), `${id} held`);
+  assert.equal(priest.sheet!.form, 32, "FORM_SPIRITOFREDEMPTION");
+  // SetHealth(1) at 27795's apply, then 27827's heal of 2 (BasePoints 1 + DieSides 1), dealt after the auras.
+  assert.ok(priest.hp >= 1 && priest.hp <= 3, String(priest.hp));
+  assert.equal(boss.threat[priest.id], undefined, "off the threat list (CombatStop)");
+  // The damage immunity 62371: a hit is immune, the health stays.
+  const hp = priest.hp;
+  dealDamage(world, boss, priest, 0, 50_000);
+  assert.equal(priest.hp, hp);
+  assert.ok(priest.alive);
+  // Her heals in the spirit: Flash Heal's Stances hold form 32; MOD_POWER_COST_SCHOOL_PCT −100 % of holy: no mana.
+  const mana = priest.power!;
+  run(world, 2000, [spellRunner(castSequence([FLASH_HEAL])), expireAuras]);
+  const heals = eventsOf(world.events, "heal").filter((e) => e.source === priest.id && e.spell === FLASH_HEAL && e.unit === mage.id);
+  assert.equal(heals.length, 1, "Flash Heal in the spirit");
+  assert.ok(priest.power! >= mana, `no mana spent (${mana} → ${priest.power})`);
+  // The heal's threat leaves her offline: a reference at 0 that the boss cannot take.
+  assert.ok((boss.threat[priest.id] ?? 0) === 0);
+  // Power Word: Shield has no form-32 stance: refused in the spirit (CheckShapeshift, SPELL_FAILED_NOT_SHAPESHIFT).
+  run(world, 2000, [spellRunner(castSequence([PW_SHIELD])), expireAuras]);
+  assert.ok(!eventsOf(world.events, "spell").some((e) => e.unit === priest.id && e.spell === PW_SHIELD), "no Power Word: Shield");
+  // 15 s after the killing blow 27827 ends: setDeathState(JustDied) (HandleSpiritOfRedemption SAE l.1910–1912), 62371 removed.
+  run(world, t0 + 15000 - world.time + 100, [spellRunner(() => null), expireAuras]);
+  assert.ok(!priest.alive, "dead");
+  assert.equal(priest.hp, 0);
+  assert.equal(eventsOf(world.events, "death").filter((e) => e.unit === priest.id).length, 1, "one death");
+  for (const id of [SPIRIT, ...SPIRIT_BOOSTS, SPIRIT_IMMUNITY]) assert.ok(!priest.auras.some((a) => a.spell === id), `${id} gone`);
+  assert.equal(priest.sheet!.form, 0);
+});
+
+test("Spirit of Redemption in a fight: the bot keeps healing in the spirit, then she dies; no error", () => {
+  const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8")) as Playbook;
+  playbook.raid = [...(playbook.raid ?? []), { name: "Heilig", cls: "priest", role: "healer", spec: "holy" }];
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 3, start: "pull", difficulty: "10n", playbook });
+  const priest = inWorld(world).find((u) => u.name === "Heilig")!;
+  const boss = inWorld(world).find((u) => u.kind === "boss")!;
+  const raid = inWorld(world).filter((u) => u.kind === "player" && u !== priest);
+  const hurt = (): void => { for (const u of raid.slice(0, 3)) u.hp = Math.max(1, u.hp - Math.trunc(u.maxHp / 5)); };
+  for (let s = 0; s < 5; s++) { hurt(); run(world, 1000, systems); }
+  const killedAt = world.time;
+  assert.doesNotThrow(() => dealDamage(world, boss, priest, 0, priest.hp + 5000));
+  assert.ok(priest.alive && priest.auras.some((a) => a.spell === SPIRIT), "the spirit");
+  for (let s = 0; s < 14; s++) { hurt(); run(world, 1000, systems); }
+  assert.ok(priest.alive, "still the spirit at 14 s");
+  const inSpirit = eventsOf(world.events, "heal").filter((e) => e.source === priest.id && e.unit !== priest.id && e.t > killedAt);
+  assert.ok(inSpirit.length > 0, "healed in the spirit");
+  for (let s = 0; s < 3; s++) { hurt(); run(world, 1000, systems); }
+  assert.ok(!priest.alive, "dead after 15 s");
+  assert.equal(eventsOf(world.events, "death").filter((e) => e.unit === priest.id).length, 1);
 });

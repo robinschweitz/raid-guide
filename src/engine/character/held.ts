@@ -45,7 +45,8 @@
 //   l.2175–2177), HandleShapeshiftBoosts (l.1368–1650: 67116, specs.ts FORM_PASSIVES; the stance-bound passives, sheet.ts `fits`) and
 //   InitDataForForm (P l.10773–10818); the sheet's form reads it (sheet.ts), so CheckShapeshift (castable.ts) and the form passives follow.
 //   At the removal, the holder's own auras that IsRemovedOnShapeLost (SA l.1158–1161) would take (SAE l.1641–1650) and a next-swing spell
-//   CheckShapeshift would cancel (l.1652–1655) are not built (heldFormRemoved): no shaman holds one.
+//   CheckShapeshift would cancel (l.1652–1655) are not built (heldFormRemoved): no shaman holds one. FORM_SPIRITOFREDEMPTION 32 (27827,
+//   spells/spiritOfRedemption.ts, 17 Dec 2026) the same way; its boosts 27792 and 27795 are runner auras that module casts and removes.
 // - MOD_INCREASE_HEALTH_PERCENT 133 (the ICC zone buff, src/engine/iccBuff.ts, 17 Dec 2026): HandleAuraModIncreaseHealthPercent
 //   (SAE l.4583–4605) → UNIT_MOD_HEALTH's TOTAL_PCT → UpdateMaxHealth; the sheet's maximum health (healthParts.totalPct) reads it. Unlike
 //   the other folds, its holder keeps its health percent (l.4590–4604: GetHealthPct before, then SetHealth(CalculatePct(the new maximum,
@@ -166,6 +167,8 @@ export function refreshHeld(_world: World, unit: Unit, at: number): void {
 
 /** SPELL_ATTR0_NOT_SHAPESHIFTED 0x10000 (SD l.386), SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED 0x80000 (SD l.463). */
 const NOT_SHAPESHIFTED = 0x00010000, ALLOW_WHILE_NOT_SHAPESHIFTED = 0x00080000;
+/** SPELL_ATTR0_PASSIVE 0x40 (SD l.376); the stance mask of no form, 1 << −1 masked to 31 (SAE l.1641). */
+const PASSIVE = 0x40, NO_STANCE = 0x80000000;
 /** Whether the runner aura holds a MOD_SHAPESHIFT effect that held.ts folds (heldMask). */
 const isHeldForm = (aura: Aura): boolean => {
   const mask = heldMask(aura);
@@ -175,12 +178,15 @@ const isHeldForm = (aura: Aura): boolean => {
  * HandleShapeshiftBoosts at a held form's removal (SAE l.1611–1656), past its boosts (the sheet's form passives, refreshHeld): every aura on the
  * holder that Aura::IsRemovedOnShapeLost (SA l.1158–1161: its caster the holder, Stances set, neither SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED
  * nor SPELL_ATTR0_NOT_SHAPESHIFTED) goes when its Stances miss the new stance or it is passive (l.1641–1650); the melee slot's spell that
- * CheckShapeshift refuses in the new form is cancelled (l.1652–1655). A runner aura of that kind, or a next-swing spell queued, is not built.
+ * CheckShapeshift refuses in the new form is cancelled (l.1652–1655). The new stance is none (sheet.ts refuses a held form beside another),
+ * 1 << (0 − 1), which x86's SHL masks to bit 31 (stance.ts shapeLost): an aura whose Stances hold form 32 stays (Spirit of Redemption's heals,
+ * 17 Dec 2026). A runner aura that would go, or a next-swing spell queued, is not built.
  */
 function heldFormRemoved(unit: Unit): void {
   for (const a of unit.auras) {
     const r = recordOf(a.spell);
-    if (a.source === unit.id && r && r.stances && !((r.attributesEx[1] ?? 0) & ALLOW_WHILE_NOT_SHAPESHIFTED) && !(r.attributes & NOT_SHAPESHIFTED))
+    if (a.source === unit.id && r && r.stances && !((r.attributesEx[1] ?? 0) & ALLOW_WHILE_NOT_SHAPESHIFTED) && !(r.attributes & NOT_SHAPESHIFTED)
+      && ((r.stances & NO_STANCE) === 0 || r.attributes & PASSIVE))
       throw new Error(`${unit.name}: aura ${a.spell} would go with the held form (IsRemovedOnShapeLost SA l.1158–1161, SAE l.1641–1650): not built`);
   }
   if (casterState(unit)?.melee.next) throw new Error(`${unit.name}: a next-swing spell at a held form's end (SAE l.1652–1655) is not built`);

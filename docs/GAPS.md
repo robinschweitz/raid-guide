@@ -389,10 +389,20 @@ server/rotations/holy-priest.json (Wowhead's Holy rotation guide, updated 2023-0
 Built for it (each with the AzerothCore lines in its comment): Circle of Healing's target filter (spell_pri_circle_of_healing),
 Guardian Spirit (spell_pri_guardian_spirit, the heal 48153), Empowered Renew (spell_pri_renew's branch, 63544), Test of Faith's class
 scripts 21/6935/6918 and the T9 4P case of 63544 in SpellPctHealingModsDone (heal.ts), Holy Concentration's held MOD_POWER_REGEN_PERCENT
-of mana (runner.ts manaAdd), Val'anyr (spell_item_valanyr_hammer_of_ancient_kings, spell_item_blessing_of_ancient_kings, 64413).
+of mana (runner.ts manaAdd), Val'anyr (spell_item_valanyr_hammer_of_ancient_kings, spell_item_blessing_of_ancient_kings, 64413),
+Spirit of Redemption 20711 (spells/spiritOfRedemption.ts, 18 Dec 2026: Unit::Kill U l.13786–13831, 27827 with its form 32, 27792, 27795,
+62371; a player's DAMAGE_IMMUNITY in immunity.ts, MOD_UNATTACKABLE as an offline threat reference in combat.ts).
 
-- **Spirit of Redemption 20711** — not built: a Holy Priest's death is an error (combat.ts kill), not the spirit form 27827 (Unit::Kill
-  U l.13786–13823; 27827 is not in the export). A run where she dies stops there.
+- **Spirit of Redemption, the open points** — built and tested in the lab and on the dummy (tests/engine-spec-holy.test.ts), not in a
+  boss fight and not against the reference server. In the spirit she casts only the spells whose Stances hold form 32 (her heals); the
+  bot's other entries (dispels, Power Word: Shield, Hymn of Hope, Inner Focus, Shadowfiend) are refused and skipped, as AzerothCore's
+  CheckShapeshift refuses them. The boss modules leave her out of their area spells, aggro and threat-list targets (combat.ts
+  isUnattackable); their map-player lists keep her as AzerothCore's do (Bone Spike Graveyard, Dominate Mind, a Shade's target), whose
+  damage her 62371 makes immune: what such a spell does to the spirit besides its damage is unchecked. The run's wipe check
+  (world.ts outcome) counts the spirit as alive, AzerothCore's alive count leaves her out (Map::GetPlayersCountExceptGMs(true), Map.cpp
+  l.1879; no caller in the fights): a raid whose last living member is the spirit wipes 15 s later here. A boss module's auras on her
+  (no `since`) stay through the spirit as through a death (combat.ts removeAllAurasOnDeath). WATER_BREATHING 82 is held and inert (no
+  breath timer).
 - **Not checked against the reference server** — no parity run: the new scripts are tests against the AzerothCore rules only;
   Serendipity 63734 (stacks, consumed by Greater Heal and Prayer of Healing), Surge of Light 33151 (free, instant, no crit), Holy
   Concentration's proc 63725, Inspiration 15359 and the Glyph of Circle of Healing's sixth target run through the generic proc and spell

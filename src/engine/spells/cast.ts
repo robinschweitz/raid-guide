@@ -141,6 +141,8 @@ const LEAP_BACK = 138;
 const KNOCK_BACK = 98;
 /** FORM_GHOSTWOLF (UnitDefines.h l.88). */
 const FORM_GHOSTWOLF = 16;
+/** FORM_SPIRITOFREDEMPTION (UnitDefines.h l.102). */
+const FORM_SPIRITOFREDEMPTION = 32;
 /** SPELLFAMILY_HUNTER. */
 const FAMILY_HUNTER = 9;
 /** SPELL_EFFECT_TELEPORT_UNITS, SPELL_EFFECT_FORCE_DESELECT (SharedDefines.h). */
@@ -444,7 +446,12 @@ export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring
   // Killing Spree (the Combat Rogue, 17 Dec 2026): ALLOW_ONLY_ABILITY 263 (51690's effect 2) read by castable.ts planCast (CheckCast S l.5896–5899);
   // MECHANIC_IMMUNITY_MASK 147 (61851's effect 1, mechanics 1733) held on the rogue: a player's mechanic immunity is the runner's open point, as
   // Icebound Fortitude's MECHANIC_IMMUNITY 77 (immunity.ts header); on a creature an error (immunity.ts templateOf).
-  263, 147]);
+  263, 147,
+  // Spirit of Redemption (the Holy Priest, 17 Dec 2026; spells/spiritOfRedemption.ts): WATER_BREATHING 82 of 27827 (HandleAuraWaterBreathing
+  // SAE: a flag the breath timer reads, which is not built: held and inert); MOD_UNATTACKABLE 93 of 27792 (combat.ts isUnattackable);
+  // SPIRIT_OF_REDEMPTION 176 of 27795 (spiritOfRedemption.ts); DAMAGE_IMMUNITY 40 of 62371 on a player (immunity.ts damageImmunitiesOf; on a
+  // creature an error, immunity.ts templateOf).
+  82, 93, 176, 40]);
 
 /**
  * The DUMMY effects whose Spell::EffectDummy (SE l.691–806) does nothing, by "spell:index", each checked: no case of its family
@@ -582,7 +589,9 @@ export function checkEffects(spell: SpellInfo): void {
     // the client's, HandleShapeshiftBoosts's 67116 (l.1433–1435; specs.ts FORM_PASSIVES), InitDataForForm's attack speed 0 (SpellShapeshiftForm
     // .dbc: SetRegularAttackTime, P l.10778–10785), the druid-only parts skipped (l.2178–2183, l.2254–2286). Another form's handler is not built, but for
     // Stealth's FORM_STEALTH 30 (stealth.ts heldForm; merged 17 Dec 2026).
-    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_SHAPESHIFT && !isSheetStance(spell.id) && e.misc !== FORM_GHOSTWOLF && e.misc !== FORM_STEALTH)
+    // FORM_SPIRITOFREDEMPTION 32 (27827, spells/spiritOfRedemption.ts; 17 Dec 2026): a mana form (l.2036–2061), none of the druid parts, its
+    // boosts 27792 and 27795 (SAE l.1425–1428) cast by spiritOfRedemption.ts, InitDataForForm's attack speed 0 (a priest has no melee here).
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === AURA.MOD_SHAPESHIFT && !isSheetStance(spell.id) && e.misc !== FORM_GHOSTWOLF && e.misc !== FORM_STEALTH && e.misc !== FORM_SPIRITOFREDEMPTION)
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_SHAPESHIFT of form ${e.misc} held in the fight is not built in the runner (FORM_GHOSTWOLF 16 is, character/held.ts)`);
     if (EFFECTS_BUILT.has(e.effect) && (e.effect !== EFFECT.APPLY_AURA || AURAS_BUILT.has(e.aura))) continue;
     // SPELL_EFFECT_JUMP_DEST 42 at the explicit unit's back (jump.ts; Spirit Wolf Leap 58867, 17 Dec 2026): at HANDLE_LAUNCH (launchTargets).

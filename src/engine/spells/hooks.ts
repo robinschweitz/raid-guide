@@ -307,6 +307,8 @@ export const castHooks: {
   setStance?: (world: World, unit: Unit, spell: number, at: number) => void;
   /** Filled by selfRes.ts: the self-resurrection spell a dying player keeps (Player::setDeathState P l.1104–1112), read before the aura removals. */
   selfResAtDeath?: (unit: Unit, at: number) => number | undefined;
+  /** Filled by spiritOfRedemption.ts: Unit::Kill's Spirit of Redemption (U l.13786–13823); true when the unit became the spirit, not dead. */
+  spiritOfRedemption?: (world: World, unit: Unit, at: number) => boolean;
 } = {};
 
 /**

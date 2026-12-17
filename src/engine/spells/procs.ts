@@ -1483,7 +1483,12 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // (MOD_POWER_REGEN_PERCENT 110 at the caster), Serendipity 63734 (ADD_PCT_MODIFIER of the cast time at the caster), Inspiration 15359
   // (MOD_DAMAGE_PERCENT_TAKEN 87 −10 at 21: not in the effect switch), Val'anyr's 64415 and Blessing of Ancient Kings 64411
   // (PROC_TRIGGER_SPELL 42 / DUMMY 4 at the caster), Protection of Ancient Kings 64413 (SCHOOL_ABSORB at 21).
-  48089, 47788, 48153, 63544, 33151, 63725, 63734, 15359, 64415, 64411, 64413]);
+  48089, 47788, 48153, 63544, 33151, 63725, 63734, 15359, 64415, 64411, 64413,
+  // Spirit of Redemption (17 Dec 2026, the same reading; no spell_custom_attr row, no SpellInfoCorrections case): 27827 (positive: HEAL,
+  // always positive, l.3080–3086; WATER_BREATHING 82 and MOD_SHAPESHIFT 36, in no case; at the caster), 27792 (negative: MOD_ROOT 26 at
+  // the caster, l.3171–3179; beside MOD_UNATTACKABLE 93 and MOD_POWER_COST_SCHOOL_PCT 72, in no case), 27795 (positive: MOD_PACIFY 25, not
+  // MOD_PACIFY_SILENCE; SPIRIT_OF_REDEMPTION 176 and INTERRUPT_REGEN 94; at the caster), 62371 (positive: DAMAGE_IMMUNITY 40 at the caster).
+  27827, 27792, 27795, 62371]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).
@@ -1523,6 +1528,9 @@ const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 5, 18, 20, 21, 22, 27, 29,
  * POSITIVE_AT_TARGET; any other spell is an error. Every spell checked before S3a targets 1 or an enemy target, so its answer is
  * the one it had (tests/engine-druid-targets.test.ts).
  */
+/** SPELL_EFFECT_APPLY_AREA_AURA_FRIEND (SharedDefines.h); the aura types _IsPositiveEffect makes negative at once (SI l.3171–3179, SAD). */
+const APPLY_AREA_AURA_FRIEND = 128;
+const NEGATIVE_AURAS: ReadonlySet<number> = new Set([26, 7, 27, 95, 53, 68, 89, 314]);
 export function isPositiveSpell(spell: { id: number; attributes: number; effects: readonly { effect: number; aura: number; target: number; targetB: number }[] }): boolean {
   if (!POSITIVITY_CHECKED.has(spell.id)) throw new Error(`spell ${spell.id}: its positivity (SpellInfo::_IsPositiveEffect SI l.3057–3262) is not checked; check it and add it to procs.ts POSITIVITY_CHECKED`);
   // SPELL_ATTR0_AURA_IS_DEBUFF: never positive (_IsPositiveEffect SI l.3059–3061; S6a Task 10: Ardent Defender's 66233 on himself). Every spell
@@ -1533,6 +1541,11 @@ export function isPositiveSpell(spell: { id: number; attributes: number; effects
   if (spell.effects.some((e) => e.effect === EFFECT.APPLY_AURA && e.aura === AURA.PERIODIC_DAMAGE && e.target === 1)) return false;
   // SPELL_EFFECT_APPLY_AREA_AURA_ENEMY 129: never positive (SI l.3088–3089; the totems, 17 Dec 2026: Totem of Wrath's 30708 at 1).
   if (spell.effects.some((e) => e.effect === 129)) return false;
+  // An APPLY_AURA or APPLY_AREA_AURA_FRIEND effect of MOD_ROOT, MOD_FEAR, MOD_SILENCE, GHOST, PERIODIC_LEECH, MOD_STALKED,
+  // PERIODIC_DAMAGE_PERCENT or PREVENT_RESURRECTION: negative wherever it targets (SI l.3115–3118, l.3171–3179), and so the spell (IsPositive
+  // SI l.1282–1285: one negative effect; Spirit of Redemption's 27792 with its MOD_ROOT at the caster, 17 Dec 2026). Every checked spell with
+  // one targets an enemy, so their answers stay.
+  if (spell.effects.some((e) => (e.effect === EFFECT.APPLY_AURA || e.effect === APPLY_AREA_AURA_FRIEND) && NEGATIVE_AURAS.has(e.aura))) return false;
   return POSITIVE_AT_TARGET.has(spell.id) || spell.effects.every((e) => ALLY_TARGETS.has(e.target) && (e.targetB === 0 || ALLY_TARGETS.has(e.targetB)));
 }
 

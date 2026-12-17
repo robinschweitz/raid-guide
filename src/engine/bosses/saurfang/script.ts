@@ -10,7 +10,7 @@ import { is25, isHeroic } from "../../types.ts";
 import { schedule, due, type Timer } from "../../timers.ts";
 import { pick, range, shuffle } from "../../rng.ts";
 import { dist, offset, type Vec } from "../../geometry.ts";
-import { addAura, addThreat, ENGAGE, aggroRange, dealDamage, hasAura, heal, strikeHit, throughArmor, victim } from "../../combat.ts";
+import { addAura, addThreat, ENGAGE, aggroRange, dealDamage, hasAura, heal, isUnattackable, strikeHit, throughArmor, victim } from "../../combat.ts";
 import { creatureAttackPower, endCast, melee, procsOnDoneHit, rollWeapon, startCast, updateVictim } from "../../creature.ts";
 import { raidUnits, zoneUnits } from "../../pet.ts";
 import { isControlled } from "../../spells/mods.ts";
@@ -99,9 +99,11 @@ const players = (world: World): Unit[] => inWorld(world).filter((u) => u.kind ==
 /**
  * The living units his area spells reach and his aggro sees (S8a2 Task 5): the raid's players and their pets (pet.ts raidUnits). Blood
  * Nova's target (TARGET_UNIT_SRC_AREA_ENEMY, l.1805–1858) and its hit, Boiling Blood's (the same area less his victim, l.1862–1890). The
- * Mark (SelectTarget(Random, 0, 0, true, …) l.563: playerOnly) and the beasts' first target (l.421–428, l.453) stay players.
+ * Mark (SelectTarget(Random, 0, 0, true, …) l.563: playerOnly) and the beasts' first target (l.421–428, l.453) stay players. A player
+ * holding MOD_UNATTACKABLE (combat.ts isUnattackable: Spirit of Redemption) is none of them: no valid attack target (_IsValidAttackTarget
+ * U l.10593), no acceptable one (Creature::_IsTargetAcceptable CR l.2629), offline on the list SelectTarget reads (UnitAI.h l.290–308).
  */
-const units = (world: World): Unit[] => raidUnits(world).filter((u) => u.alive);
+const units = (world: World): Unit[] => raidUnits(world).filter((u) => u.alive && !isUnattackable(u));
 const floor = (x: number, y: number, z: number): number => ground(x, y, z) ?? z;
 
 export function spawnSaurfang(world: World, at: Vec = SAURFANG.home, facing: number = SAURFANG.facing): Unit {
@@ -232,7 +234,8 @@ function hit(world: World, boss: Unit, target: Unit, spell: number, amount: numb
  * area targets less his victim (l.1862–1890), pets too.
  */
 function nonTank(world: World, boss: Unit, exclude: (u: Unit) => boolean = () => false, pool: (world: World) => Unit[] = players): Unit | null {
-  const list = pool(world).filter((p) => p.id !== boss.target && boss.threat[p.id] !== undefined && !exclude(p));
+  // SelectTarget reads the threat list's online references only (UnitAI.h l.300–308): a player holding MOD_UNATTACKABLE is offline.
+  const list = pool(world).filter((p) => p.id !== boss.target && boss.threat[p.id] !== undefined && !isUnattackable(p) && !exclude(p));
   return list.length ? pick(world.rng, list) : null;
 }
 

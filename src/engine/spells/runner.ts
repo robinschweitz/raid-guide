@@ -79,11 +79,12 @@ import { autoShotDue, runAutoShot, startAutoRepeat } from "./autoRepeat.ts";
 import "./stamina.ts";
 // The held auras that move a runner's sheet (S6a Task 2): its listener registers at import.
 import { refreshHeld, remadeSheet } from "../character/held.ts";
-import { AURA_CASTS, DISPEL_CASTS, DUMMY_CASTS, SCHOOL_DMG_CASTS, EFFECT_CASTS, SPECIFIC_MOD_CASTS } from "./scripts/casts.ts";
+import { AURA_CASTS, DISPEL_CASTS, DUMMY_CASTS, SCHOOL_DMG_CASTS, EFFECT_CASTS, SPECIFIC_MOD_CASTS, SPIRIT_OF_REDEMPTION } from "./scripts/casts.ts";
 // Aura::HandleAuraSpecificMods' cases (S7a1 Task 5): its listener registers at import.
 import "./specificMods.ts";
 import "./auraDummy.ts";
 import "./selfRes.ts";
+import "./spiritOfRedemption.ts";
 import { removeArea, tickArea, updateTargets } from "./area.ts";
 import { updateAreaTargets } from "./areaAura.ts";
 import { isPeriodicDamage, modelHeal, moduleDamage } from "./taken.ts";
@@ -792,6 +793,10 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     }
   };
   for (const id of kit) add(id, false, `kit spell ${id}`);
+  // Spirit of Redemption's casts at the death (spiritOfRedemption.ts: Unit::Kill U l.13821, HandleShapeshiftBoosts SAE l.1454, l.1461,
+  // HandleSpiritOfRedemption SAE l.1916–1917), checked as the kit's when the sheet holds the talent.
+  if (unit.sheet!.auras.includes(SPIRIT_OF_REDEMPTION.talent))
+    for (const id of [SPIRIT_OF_REDEMPTION.spell, ...SPIRIT_OF_REDEMPTION.form, SPIRIT_OF_REDEMPTION.immunity]) add(id, true, `Spirit of Redemption ${SPIRIT_OF_REDEMPTION.talent} casts ${named(id)}`);
   // The weapons' type-1 enchant spells, cast triggered by procs.ts castItemCombatSpell (P l.7521–7604; S12a2 Task 5). That cast keeps the
   // spell's own cooldowns (TRIGGERED_FULL_MASK & ~TRIGGERED_IGNORE_SPELL_AND_CATEGORY_CD, l.7602), which castTriggered ignores: one with a
   // cooldown is not built.
