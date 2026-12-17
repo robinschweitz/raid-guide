@@ -2117,7 +2117,10 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
   // A hostile negative spell not triggered by an aura takes the target's MOD_STEALTH auras (S l.3223–3224; stealth.ts, 17 Dec 2026), unless
   // SPELL_ATTR0_CU_DONT_BREAK_STEALTH (spell_custom_attr 0x40: Hunter's Mark 53338 among the runners' spells, read 17 Dec 2026). A triggered
   // cast's trigger is not told apart (an aura's or a spell's) [I]: any triggered cast keeps the stealth.
-  if (target !== caster && ctx.triggeredBy === undefined && isEnemyOf(world, caster, target) && !isPositiveSpell(spell) && !DONT_BREAK_STEALTH.has(spell.id))
+  // A module creature's cast (a boss's spell landing through the runner) is hostile to the raid's units alone: every module creature has its
+  // boss's faction template, friendly to its own (friendly.ts isEnemyOf's header), and isEnemyOf builds the players' and pets' reactions only.
+  const hostile = caster.kind === "player" || caster.kind === "pet" ? isEnemyOf(world, caster, target) : target.kind === "player" || target.kind === "pet";
+  if (target !== caster && ctx.triggeredBy === undefined && hostile && !isPositiveSpell(spell) && !DONT_BREAK_STEALTH.has(spell.id))
     removeStealth(world, target, at);
   if (auraEffects.some((e) => inMask(t.mask, e))) {
     // A split channel's aura is the hit unit's own (auraOnCaster): the friend's effects on the friend, the caster's on the caster.

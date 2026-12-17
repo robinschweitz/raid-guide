@@ -287,12 +287,13 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // The full bar (17 Dec 2026; the list: Wowhead's Combat Rogue abilities guide,
   // https://www.wowhead.com/wotlk/guide/classes/rogue/combat/dps-rotation-cooldowns-abilities-pve, and mod-playerbots' rogue actions,
   // .pb-build/modules/mod-playerbots/src/Ai/Class/Rogue): + Gouge 1776 (the target must face the rogue, castable.ts), Blind 2094 (a confuse,
-  // the inert dummy only: auras.ts), Sap 51724, Vanish 26889 (spells/stealth.ts sanctuary, scripts/rogue.ts), Stealth 1784 (spells/stealth.ts:
+  // the inert dummy only: auras.ts), Vanish 26889 (spells/stealth.ts sanctuary, scripts/rogue.ts), Stealth 1784 (spells/stealth.ts:
   // the held form 30 and its break rules), Cheap Shot 1833, Ambush 48691, Garrote 48676 (from stealth; Ambush and Garrote from behind),
   // Backstab 48657 (the premade's daggers, from behind), Shiv 5938, Fan of Knives 51723. Not built or left out (docs/GAPS.md): the poisons
   // (weapon enchants), Dismantle 51722 (the disarm auras 67, 254, 278 on a
-  // creature), Deadly Throw (a thrown weapon; the premade carries a crossbow), Envenom, Distract.
-  "rogue:melee": [48638, 48668, 6774, 48672, 8647, 1766, 13750, 13877, 48659, 26669, 31224, 11305, 8643, 1776, 2094, 51724, 26889, 1784, 1833, 48691, 48676, 48657, 5938, 51723, 51690, 57934],
+  // creature), Sap 51724 (TargetCreatureType 71: the engine's units have no creature type, clientTargets.ts; and every trained target
+  // is in combat), Deadly Throw (a thrown weapon; the premade carries a crossbow), Envenom, Distract.
+  "rogue:melee": [48638, 48668, 6774, 48672, 8647, 1766, 13750, 13877, 48659, 26669, 31224, 11305, 8643, 1776, 2094, 26889, 1784, 1833, 48691, 48676, 48657, 5938, 51723, 51690, 57934],
   // The Protection Warrior, a manual starter (11 Dec 2026, in Defensive Stance, SPECS self 71): Shield Slam 47488, Revenge 57823, Devastate
   // 47498, Thunder Clap 47502, Shockwave 46968, Concussion Blow 12809, Heroic Strike 47450, Cleave 47520, Shield Block 2565, Taunt 355,
   // Shield Wall 871, Last Stand 12975, Demoralizing Shout 47437, Shield Bash 72, Spell Reflection 23920, Bloodrage 2687, and his provisions'

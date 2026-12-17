@@ -17,7 +17,7 @@ import { applyDamage } from "../src/engine/combat.ts";
 import { getAttackTime } from "../src/engine/spells/swing.ts";
 
 const STEALTH = 1784, VANISH = 26889, VANISH_BUFF = 26888, AMBUSH = 48691, GARROTE = 48676, CHEAP_SHOT = 1833, BACKSTAB = 48657, GOUGE = 1776,
-  BLIND = 2094, SAP = 51724, SHIV = 5938, SINISTER_STRIKE = 48638;
+  BLIND = 2094, SHIV = 5938, SINISTER_STRIKE = 48638;
 
 function rogue(behind = false) {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
@@ -46,7 +46,7 @@ function rogue(behind = false) {
 
 test("the rogue's full bar holds the stealth openers, Vanish, the controls, Shiv and Fan of Knives", () => {
   const { bar } = rogue();
-  for (const id of [STEALTH, VANISH, AMBUSH, GARROTE, CHEAP_SHOT, BACKSTAB, GOUGE, BLIND, SAP, SHIV, 51723]) assert.ok(bar.spells.includes(id), `${id} on the bar`);
+  for (const id of [STEALTH, VANISH, AMBUSH, GARROTE, CHEAP_SHOT, BACKSTAB, GOUGE, BLIND, SHIV, 51723]) assert.ok(bar.spells.includes(id), `${id} on the bar`);
 });
 
 test("Stealth gives FORM_STEALTH and MOD_STEALTH; the openers need it (ONLY_STEALTHED, the form's Stances, S l.5960–5966)", () => {
@@ -59,8 +59,6 @@ test("Stealth gives FORM_STEALTH and MOD_STEALTH; the openers need it (ONLY_STEA
   assert.equal(heldForm(me), 30, "FORM_STEALTH");
   assert.equal(refusal(AMBUSH), null, "Ambush from behind in stealth");
   assert.equal(refusal(GARROTE), null, "Garrote from behind in stealth");
-  // Sap at the dummy: its creature type is not among Sap's (CheckTarget's creature type), refused there and not for the form.
-  assert.notEqual(refusal(SAP)?.refusal, "shapeshift");
 });
 
 test("Ambush takes the rogue's stealth at its cast (AURA_INTERRUPT_FLAG_CAST, S l.3775–3788) and needs her behind (S l.6117–6119)", () => {

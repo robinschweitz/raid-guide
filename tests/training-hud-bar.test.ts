@@ -158,7 +158,7 @@ test("serverError throws for a spell with both CasterAuraSpell and a TargetAuraS
 test("every bar spell sends no unit exactly when the runner drops it (clientMask 0 ⟺ !takesUnitTarget), over ACTION_BARS", () => {
   // Death and Decay disagrees, as tests/engine-client-targets.test.ts asserts: a ground spell (Targets 0x40), whose targeting mode is
   // not built (clientInput.ts clientCastTarget: S2c2's rule, the target's feet).
-  const disagree = new Set([49938, 58434, 42926]); // Death and Decay, Volley and Flamestrike (17 Dec 2026) are ground spells.
+  const disagree = new Set([49938, 58434, 42926, 47820]); // Death and Decay, Volley, Flamestrike and Rain of Fire (17 Dec 2026) are ground spells.
   // The Attack button (6603, ActionBar.attack) is the client's attack request, not a cast.
   for (const [spec, bar] of Object.entries(ACTION_BARS)) for (const id of bar.spells) if (id !== ATTACK_BUTTON)
     assert.equal((clientMask(spellInfo(id)) === 0) === !takesUnitTarget(spellInfo(id)), !disagree.has(id), `${spec} ${id}`);

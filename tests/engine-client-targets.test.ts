@@ -65,7 +65,7 @@ test("a press sends no unit exactly when the runner drops the unit: clientMask 0
   // the runner keeps it (63 is reference TARGET, check DEFAULT: TARGET_FLAG_UNIT, SpellImplicitTargetInfo::GetExplicitTargetMask
   // SI l.127–185, the table l.276; cast.ts TARGET_REFERENCE_FLAGS). Before it the runner centred Wild Growth on the caster.
   assert.ok(takesUnitTarget(spellInfo(WILD_GROWTH)), "Wild Growth keeps its unit target");
-  const disagree = new Set([DEATH_AND_DECAY, 58434, 42926]); // Volley and Flamestrike (17 Dec 2026) are also aimed at the ground.
+  const disagree = new Set([DEATH_AND_DECAY, 58434, 42926, 47820]); // Volley, Flamestrike and Rain of Fire (17 Dec 2026) are also aimed at the ground.
   for (const spec of BAR_SPECS) for (const id of KITS[spec]!) {
     const same = (clientMask(spellInfo(id)) === 0) === !takesUnitTarget(spellInfo(id));
     assert.equal(same, !disagree.has(id), `${spec} ${id}`);
@@ -105,7 +105,8 @@ test("0x80bc80's measure is 0x803850's, inclusive at the maximum: 40 yd + both c
 
 // Holy Wrath 48817 has TargetCreatureType 36 (demons and undead), but its targets are the caster's area (mask 0): 0x809610 never measures
 // a unit for it, whatever the type (clientTargets.ts rangeSpellOf, S6c2 Task 4).
-const TYPED_WITHOUT_UNIT: ReadonlyMap<number, number> = new Map([[48817, 36]]);
+// Mend Pet 48990 (the hunter's full bar, 17 Dec 2026): TargetCreatureType 1 (beast) at TARGET_UNIT_PET 5, whose mask takes no unit either.
+const TYPED_WITHOUT_UNIT: ReadonlyMap<number, number> = new Map([[48817, 36], [48990, 1]]);
 
 test("the cast records carry TargetCreatureType and the minimum ranges (characters.json), 0 for the human kits but Holy Wrath's type", () => {
   for (const spec of BAR_SPECS) for (const id of KITS[spec]!) {
@@ -141,7 +142,9 @@ test("the client's DBCs agree: the kits' Targets and implicit targets are the DB
     assert.deepEqual([ranges.f32(r, 1), ranges.f32(r, 2)], [0, 0], `${spec} ${id}: minimum range`);
     // Ice Block 45438 (the Fire Mage's full bar, 17 Dec 2026) has one too: its press while held would cancel it (0x80da80), not built
     // (docs/GAPS.md); its 5 min cooldown refuses the press meanwhile.
-    if (!STANCE_SPELLS.has(id)) assert.equal(u(134), [75, 61847, 34074, 45438].includes(id) ? 122 : 0, `${spec} ${id}: ActiveIconID`);
+    // Aspect of the Cheetah 5118 (the hunter's full bar) as the other aspects. Ghost Wolf 2645 (the shamans' full bars, 17 Dec 2026) too: a held aura, not a sheet stance; its press while held would cancel it (not built).
+    // Vanish 26889 and Stealth 1784 (the rogue's full bar) have ActiveIconID 30, the client's lit button while its stealth is held; not built either.
+    if (!STANCE_SPELLS.has(id)) assert.equal(u(134), id === 26889 || id === 1784 ? 30 : [75, 61847, 34074, 5118, 45438, 2645].includes(id) ? 122 : 0, `${spec} ${id}: ActiveIconID`);
     assert.ok(![95, 96, 97].some((f) => u(f) === 78), `${spec} ${id}: a MOUNTED aura`);
   }
 });
