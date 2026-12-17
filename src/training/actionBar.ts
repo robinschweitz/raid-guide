@@ -166,7 +166,10 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   "druid:melee": { spells: [ATTACK_BUTTON, ...KITS["druid:melee"]!, 768], auras: [9634, 768, 52610, 50213, 50334, 16870, 48566, 48574, 49800], attack: true },
   "priest:ranged": { spells: KITS["priest:ranged"]!, auras: [15473, 15286, 47585, 586, 48066, 6788, 15258, 33405, 59000, 48168] },
   // + Seal of Light 20165, Avenging Wrath 31884, Divine Protection 498 (the full kit, 17 Dec 2026).
-  "paladin:healer": { spells: KITS["paladin:healer"]!, auras: [53563, 53601, 20166, 20216, 31842, 54149, 31834, 54428, 25771, 20165, 31884, 498] },
+  // Its raid rows (18 Dec 2026, the HUD's auras): Beacon of Light, Sacred Shield and the absorb it holds (58597), and any caster's Forbearance
+  // (Divine Shield, Hand of Protection and Lay on Hands are refused under it).
+  "paladin:healer": { spells: KITS["paladin:healer"]!, auras: [53563, 53601, 20166, 20216, 31842, 54149, 31834, 54428, 25771, 20165, 31884, 498],
+    raid: [{ spell: 53563 }, { spell: 53601 }, { spell: 58597 }, { spell: 25771, anyCaster: true }] },
   // Seal of Vengeance and its stacks, The Art of War, Avenging Wrath, Divine Plea, Forbearance, Sacred Shield, Righteous Vengeance; the other
   // seals (Righteousness 21084, Justice 20164, Light 20165, Wisdom 20166) and Divine Protection 498 (the full kit, 17 Dec 2026).
   "paladin:melee": { spells: [ATTACK_BUTTON, ...KITS["paladin:melee"]!], auras: [31801, 31803, 59578, 31884, 54428, 25771, 53601, 61840, 21084, 20164, 20165, 20166, 498], attack: true },
@@ -180,7 +183,8 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   // Slice and Dice, Envenom's buff 57993, Hunger for Blood's 63848, Cold Blood 14177, Overkill 58427, the defensives, Tricks of the Trade and
   // its 59628, Stealth and Vanish's 26888.
   "rogue:melee:assassination": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee:assassination"]!], auras: [6774, 57993, 63848, 14177, 58427, 26669, 31224, 11305, 48659, 57934, 59628, 1784, 26888], attack: true },
-  "shaman:healer": { spells: KITS["shaman:healer"]!, auras: [61301, 49284, 55198, 16188, 57960, 32182, 57723] },
+  // Its raid rows (18 Dec 2026): Riptide and Earth Shield with its charges; her other HoTs (Earthliving) after them (raidFrames.ts raidAuras).
+  "shaman:healer": { spells: KITS["shaman:healer"]!, auras: [61301, 49284, 55198, 16188, 57960, 32182, 57723], raid: [{ spell: 61301 }, { spell: 49284 }] },
   "shaman:ranged": { spells: KITS["shaman:ranged"]!, auras: [49233, 16246, 16166, 57960, 49281, 32182, 57723] }, // Flame Shock, Clearcasting, Elemental Mastery, the shields.
   "deathknight:melee": {
     // Horn of Winter 57623 (17 Dec 2026) the thirteenth button, clicked: its buff reaches the raid through the cast lists (raidBuffs.ts).

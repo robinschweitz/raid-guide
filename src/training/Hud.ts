@@ -18,7 +18,10 @@ import { casterState } from "../engine/spells/state.ts";
 import { RUNE_BASE_COOLDOWN, type RuneType } from "../engine/spells/runes.ts";
 import { BAR_KEYS, buttonStates, errorText, serverError, type ActionBar, type ButtonState } from "./actionBar.ts";
 import { raidAuras, type RaidAuraView } from "./raidFrames.ts";
-import { frameAuras } from "./unitFrames.ts";
+import { BUFF_DURATION_WARNING_TIME, BUFF_MAX_DISPLAY, BUFF_WARNING_TIME, BUFFS_PER_ROW, buffFlashAlpha, clientFormat, debuffColor, DEBUFF_MAX_DISPLAY,
+  MAX_TARGET_BUFFS, MAX_TARGET_DEBUFFS, ownDispels, raidDebuffs, timeAbbrev, unitAuras, type ClientSpell, type ShownAura, type UnitAuras } from "./auraFrames.ts";
+import { spellDescription } from "../world/SpellText.ts";
+import { lookFor } from "./Looks.ts";
 import { isValidAssistTarget } from "../engine/spells/friendly.ts";
 import { POWER } from "../engine/spells/data.ts";
 import { dist } from "../engine/geometry.ts";
@@ -39,7 +42,8 @@ const LABELS: Record<ClientLocale, Record<string, string>> = {
   deDE: { yourSpot: "Dein Platz", onSpot: "auf deinem Platz", away: "m daneben", assistFull: "Voll", assistHints: "Nur Hinweise", assistNone: "Keine (Prüfung)" },
 };
 
-export interface SpellInfo { name: string; icon: string | undefined }
+/** A spell's name and icon from the locale's Spell.dbc; `record`: the gateway's whole record (the aura frames read it: SpellRecords.ts). */
+export interface SpellInfo { name: string; icon: string | undefined; record?: ClientSpell }
 
 
 export interface HudOptions {
@@ -77,6 +81,11 @@ export interface HudOptions {
    * human whose character has a pet.
    */
   pet?: { textures: ReadonlyMap<string, string>; family(id: number): { name: string; icon: string | undefined } };
+  /**
+   * The gateway's records of spells the frames meet that the page did not load (a received buff's, a boss's debuff's; SpellRecords.ts): the
+   * aura frames ask for them once; a spell the answer leaves out has no row in the client's Spell.dbc and is not shown.
+   */
+  fetchSpells?(ids: readonly number[]): Promise<ClientSpell[]>;
 }
 
 /**
@@ -143,9 +152,9 @@ const CSS = `
 #hud .member.aggro { border-color: #ff3b3b; }
 #hud .raid.interactive .member { cursor: pointer; }
 #hud .member.selected { outline: 2px solid #f2f2f2; outline-offset: -1px; }
-#hud .raid.hots-on .member { width: calc(152px + var(--icons) * 22px); }
-#hud .raid.hots-on .member > span { right: calc(var(--icons) * 22px + 6px); }
-#hud .raid.hots-on .member .mark { right: calc(var(--icons) * 22px + 36px); }
+#hud .raid.hots-on .member { width: calc(152px + var(--icons) * 22px + var(--debuffs) * 19px); }
+#hud .raid.hots-on .member > span { right: calc(var(--icons) * 22px + var(--debuffs) * 19px + 6px); }
+#hud .raid.hots-on .member .mark { right: calc(var(--icons) * 22px + var(--debuffs) * 19px + 36px); }
 #hud .member .hots { position: absolute; right: 2px; top: 2px; display: flex; gap: 2px; }
 #hud .member .hot { position: relative; width: 20px; height: 20px; border-radius: 3px; border: 1px solid #000; background: #222 center/cover; }
 #hud .member .hot > span { position: absolute; bottom: -2px; right: 0; font-size: 10px; font-weight: 700; text-shadow: 0 0 2px #000, 0 0 2px #000; }
@@ -171,6 +180,30 @@ body.targeting, body.targeting * { cursor: var(--targeting-cursor) !important; }
 @keyframes advise-pulse { from { box-shadow: 0 0 0 2px rgba(60,240,110,.3); } to { box-shadow: 0 0 0 3px #3cf06e, 0 0 14px #3cf06e; } }
 #hud .member.advised, #hud .frame.advised { box-shadow: 0 0 0 2px #3cf06e, 0 0 10px rgba(60,240,110,.7); }
 #hud .hint { position: absolute; left: 50%; bottom: 166px; transform: translateX(-50%); background: rgba(10,26,16,.82); border: 1px solid #3cf06e; border-radius: 6px; padding: 4px 12px; font-size: 13px; max-width: 720px; text-align: center; }
+/* The player's buffs and debuffs (BuffFrame.xml: BuffFrame at UIParent TOPRIGHT −205, −13, our boss frame standing where the minimap is;
+   AuraButtonTemplate 30 × 30, the count at BOTTOMRIGHT −2, 2 in NumberFontNormal, the duration under it in GameFontNormalSmall; BUFFS_PER_ROW 8, 5 px
+   apart, BUFF_ROW_SPACING 15 with durations shown). */
+#hud .bufframe { position: absolute; right: 326px; top: 13px; width: ${BUFFS_PER_ROW * 30 + (BUFFS_PER_ROW - 1) * 5}px; pointer-events: none; }
+#hud .bufframe > div { position: absolute; right: 0; left: 0; display: flex; flex-direction: row-reverse; flex-wrap: wrap; column-gap: 5px; row-gap: 15px; }
+#hud .buff { position: relative; width: 30px; height: 30px; background: #222 center/cover; pointer-events: auto; }
+#hud .buff > b { position: absolute; right: 2px; bottom: 2px; font-size: 12px; font-weight: 700; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+#hud .buff > span { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); font-size: 10px; white-space: nowrap; text-shadow: 0 1px 1px #000; }
+#hud .buff.debuff, #hud .aura.debuff, #hud .member .rdebuff { box-shadow: 0 0 0 2px var(--border, rgb(204,0,0)); }
+/* A target's auras (TargetFrame.lua: LARGE_AURA_SIZE 21 for the player's own, SMALL_AURA_SIZE 17; buffs 3 px apart, debuffs 4; the cooldown sweep). */
+#hud .auras > div { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 3px; margin-top: 3px; }
+#hud .auras > .ad { gap: 4px; }
+#hud .aura { pointer-events: auto; }
+#hud .aura.small { width: 17px; height: 17px; }
+#hud .aura.large { width: 21px; height: 21px; }
+#hud .aura .sweep { position: absolute; inset: 0; background: conic-gradient(rgba(0,0,0,.6) var(--elapsed, 0deg), transparent 0); }
+#hud .member .debuffs { position: absolute; right: calc(var(--icons) * 22px + 4px); top: 4px; display: flex; gap: 3px; }
+#hud .member .rdebuff { position: relative; width: 16px; height: 16px; background: #222 center/cover; }
+#hud .member .rdebuff.mine { box-shadow: 0 0 0 2px var(--border), 0 0 6px var(--border); }
+#hud .member.dispel { border-color: var(--dispel); box-shadow: inset 0 0 6px var(--dispel); }
+/* GameTooltip for an aura (SetUnitAura): the name in HIGHLIGHT_FONT_COLOR, the aura's text in NORMAL_FONT_COLOR (1, 0.82, 0). */
+#hud .auratip { position: fixed; max-width: 260px; padding: 6px 8px; background: rgba(0,0,10,.92); border: 1px solid #8a8a9a; border-radius: 4px; z-index: 10; pointer-events: none; }
+#hud .auratip > b { display: block; color: #fff; font-size: 14px; }
+#hud .auratip > div { color: rgb(255,209,0); font-size: 12px; margin-top: 2px; }
 #hud .assist { position: absolute; right: 14px; bottom: 46px; display: flex; gap: 4px; pointer-events: auto; }
 #hud .assist button { font: 12px system-ui, sans-serif; padding: 3px 8px; background: rgba(10,12,16,.7); color: #ccc; border: 1px solid #3a3f4a; border-radius: 5px; cursor: pointer; }
 #hud .assist button[aria-pressed="true"] { color: #3cf06e; border-color: #3cf06e; }
@@ -219,6 +252,13 @@ export class Hud {
   #petUnit: number | null = null;
   /** The pet bar's buttons as drawn (petBar.ts petBarOf), and their key. */
   #petButtons: { key: string; buttons: PetButton[]; els: HTMLElement[] } = { key: "", buttons: [], els: [] };
+  /** A buff right-clicked in the buff frame (BuffButton_OnClick: CancelUnitBuff; main.ts's input "cancelAura"). */
+  onCancelAura: ((spell: number) => void) | undefined;
+  /** Spells whose records are asked for (fetchSpells), and those the client's Spell.dbc has no row for. */
+  readonly #loading = new Set<number>();
+  readonly #absent = new Set<number>();
+  /** The dispel types the human's bar removes (auraFrames.ts ownDispels): his raid rows highlight them. */
+  readonly #dispels: ReadonlySet<number>;
   readonly #bar: ActionBar | null;
 
   readonly #options: HudOptions;
@@ -233,6 +273,7 @@ export class Hud {
     this.#labels = LABELS[locale];
     this.#spells = spells;
     this.#bar = options.bar;
+    this.#dispels = ownDispels(options.bar?.spells ?? []);
     if (options.bar && !options.targetingCursor) throw new Error("the HUD with a bar needs the client's targeting cursor (Interface\\Cursor\\UnableCast.blp)");
     if (options.targetingCursor) document.body.style.setProperty("--targeting-cursor", `url(${options.targetingCursor}) 0 0, crosshair`);
     const style = document.createElement("style");
@@ -240,7 +281,7 @@ export class Hud {
     document.head.append(style);
     const el = (cls: string, html = "") => { const e = document.createElement("div"); e.className = cls; e.innerHTML = html; root.append(e); return e; };
     const leftcol = el("leftcol");
-    this.#els.player = el("frame", `<div class="name"></div><div class="bar hp"><i></i><span></span></div><div class="bar mana pmana" style="height:12px"><i></i><span></span></div><div class="bar rp" style="height:12px"><i></i><span></span></div><div class="bar rage" style="height:12px"><i></i><span></span></div><div class="bar penergy" style="height:12px"><i></i><span></span></div><div class="combo"><b></b><b></b><b></b><b></b><b></b></div><div class="runes"></div><div class="bar cast player-cast" style="height:18px" hidden><i></i><span></span></div><div class="auras"></div>`);
+    this.#els.player = el("frame", `<div class="name"></div><div class="bar hp"><i></i><span></span></div><div class="bar mana pmana" style="height:12px"><i></i><span></span></div><div class="bar rp" style="height:12px"><i></i><span></span></div><div class="bar rage" style="height:12px"><i></i><span></span></div><div class="bar penergy" style="height:12px"><i></i><span></span></div><div class="combo"><b></b><b></b><b></b><b></b><b></b></div><div class="runes"></div><div class="bar cast player-cast" style="height:18px" hidden><i></i><span></span></div>`);
     Object.assign(this.#els.player.style, { width: "230px" });
     leftcol.append(this.#els.player);
     // The pet frame (PetFrame.xml: under the player frame; a SecureUnitButton of "pet", whose click targets the pet as a raid row's does).
@@ -255,7 +296,14 @@ export class Hud {
     // The raid rows take clicks (and show the HoTs) only for a human with a bar; a watcher's clicks go to the 3D view.
     this.#els.raid = el(options.bar ? "raid interactive hots-on" : "raid");
     // The row's width follows the spec's raid list (S7c2: the priest's eight; the druid's four HoTs as before: 240 px).
-    this.#els.raid.style.setProperty("--icons", String(options.bar?.raid?.length ?? 4));
+    // A raid list's row has room for one more of the human's own HoTs after it (raidFrames.ts raidAuras), and for the debuffs (auraFrames.ts
+    // RAID_DEBUFFS).
+    this.#els.raid.style.setProperty("--icons", String(options.bar?.raid ? options.bar.raid.length + 1 : 4));
+    this.#els.raid.style.setProperty("--debuffs", "3");
+    // The player's buff frame (BuffFrame) and debuffs under it; the aura tooltip.
+    this.#els.buffs = el("bufframe", `<div class="fb"></div><div class="fd"></div>`);
+    this.#els.tip = el("auratip");
+    this.#els.tip.hidden = true;
     this.#els.big = el("big");
     this.#els.warn = el("warn");
     this.#els.chat = el("chat");
@@ -356,30 +404,168 @@ export class Hud {
     void url.then((u) => { if (u) el.style.backgroundImage = `url(${u})`; });
   }
 
+  /** The client's record of a spell: undefined while not loaded (asked for once), null when the client's Spell.dbc has none. */
+  #record(spell: number): ClientSpell | null | undefined {
+    const info = this.#spells.get(spell);
+    if (info?.record) return info.record;
+    if (this.#absent.has(spell)) return null;
+    this.#load([spell]);
+    return undefined;
+  }
+
+  #load(ids: readonly number[]): void {
+    const fetch = this.#options.fetchSpells;
+    const want = ids.filter((id) => !this.#loading.has(id) && !this.#absent.has(id) && !this.#spells.get(id)?.record);
+    if (!want.length) return;
+    if (!fetch) { for (const id of want) this.#absent.add(id); return; }
+    for (const id of want) this.#loading.add(id);
+    void fetch(want).then((records) => {
+      for (const r of records) this.#spells.set(r.id, { name: r.name, icon: r.icon || undefined, record: r });
+      for (const id of want) { this.#loading.delete(id); if (!records.some((r) => r.id === id)) this.#absent.add(id); }
+    }, (error: unknown) => { for (const id of want) this.#loading.delete(id); console.warn("[training] spell records", error); });
+  }
+
+  #unitAuras(unit: Unit): UnitAuras { return unitAuras(unit, (spell) => this.#record(spell)); }
+
   /**
-   * A frame's auras (unitFrames.ts frameAuras: his own, and his spec's self buffs held on his sheet) as their spells' icons with the
-   * seconds left and, above 1, the count at the top left (auraCount: stacks or charges, S6c2); an enemy's outlined red.
+   * An aura's button, kept while its key (its slot: the spell and its caster) stays: the icon when its record is there, the tooltip on hover
+   * (GameTooltip:SetUnitAura: the name, then the AuraDescription filled as world/SpellText.ts fills a description).
    */
-  #auras(frame: HTMLElement, unit: Unit, time: number): void {
-    const row = frame.querySelector(".auras") as HTMLElement;
-    const shown = frameAuras(unit, time, (spell) => this.#options.spells.has(spell));
-    while (row.childElementCount > shown.length) row.lastElementChild!.remove();
-    shown.forEach((aura, i) => {
-      let el = row.children[i] as HTMLElement | undefined;
-      if (!el || el.dataset.spell !== String(aura.spell)) {
-        const fresh = document.createElement("div");
-        fresh.className = "aura";
-        fresh.dataset.spell = String(aura.spell);
-        fresh.title = this.#options.spells.get(aura.spell)?.name ?? "";
-        fresh.innerHTML = "<b></b><span></span>";
-        this.#setIcon(fresh, aura.spell);
-        if (el) el.replaceWith(fresh); else row.append(fresh);
-        el = fresh;
-      }
-      el.classList.toggle("debuff", aura.debuff);
-      (el.querySelector("span") as HTMLElement).textContent = aura.left === null ? "" : String(Math.ceil(aura.left / 1000));
-      (el.querySelector("b") as HTMLElement).textContent = aura.count > 1 ? String(aura.count) : "";
+  #button(box: HTMLElement, i: number, key: string, spell: number, cls: string, html: string): HTMLElement {
+    let el = box.children[i] as HTMLElement | undefined;
+    if (!el || el.dataset.key !== key) {
+      const fresh = document.createElement("div");
+      fresh.className = cls;
+      fresh.dataset.key = key;
+      fresh.dataset.spell = String(spell);
+      fresh.innerHTML = html;
+      fresh.addEventListener("mouseenter", () => this.#showTip(fresh, spell));
+      fresh.addEventListener("mouseleave", () => { this.#els.tip!.hidden = true; });
+      if (el) el.replaceWith(fresh); else box.append(fresh);
+      el = fresh;
+    }
+    if (el.dataset.icon !== "1" && this.#spells.get(spell)?.icon) { this.#setIcon(el, spell); el.dataset.icon = "1"; }
+    return el;
+  }
+
+  #trim(box: HTMLElement, n: number): void { while (box.childElementCount > n) box.lastElementChild!.remove(); }
+
+  #showTip(anchor: HTMLElement, spell: number): void {
+    const record = this.#record(spell);
+    const tip = this.#els.tip!;
+    if (!record) { tip.hidden = true; return; }
+    const strings = this.#options.strings;
+    const me = this.#me;
+    const gender = me?.cls ? (lookFor(me.name, me.cls).female ? 1 : 0) : 0;
+    const text = spellDescription({ ...record, text: { ...record.text, description: record.text.auraDescription ?? "" } }, {
+      spell: (id) => { const r = this.#record(id); return r ?? undefined; },
+      text: (name) => strings.get(name),
+      format: (pattern, ...args) => clientFormat(pattern, ...args),
+      player: { gender },
+      home: () => undefined,
     });
+    tip.innerHTML = "";
+    const name = document.createElement("b");
+    name.textContent = record.name;
+    tip.append(name);
+    if (text) { const d = document.createElement("div"); d.textContent = text; tip.append(d); }
+    tip.hidden = false;
+    // ANCHOR_BOTTOMLEFT (AuraButtonTemplate's OnEnter): the tooltip's top right at the button's bottom left, kept on the screen.
+    const r = anchor.getBoundingClientRect();
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = `${Math.max(4, Math.min(window.innerWidth - w - 4, r.left - w))}px`;
+    tip.style.top = `${Math.max(4, Math.min(window.innerHeight - h - 4, r.bottom))}px`;
+  }
+
+  #me: Unit | undefined;
+
+  /**
+   * The player's buff frame (BuffFrame_Update, AuraButton_Update): his HELPFUL auras from the top right, BUFFS_PER_ROW a row, then his HARMFUL
+   * ones under them (DebuffButton_UpdateAnchors: the first at 2 × BUFF_ROW_SPACING + the button's height under the first row while there are
+   * fewer than two rows, else rows × (spacing + height)), each with its count above 1, its time (SecondsToTimeAbbrev; white under 60 s), the
+   * flash under 31 s, a debuff's border by its dispel type; a right click on a buff cancels it (BuffButton_OnClick).
+   */
+  #buffFrame(me: Unit | undefined, time: number, now: number): void {
+    const frame = this.#els.buffs!;
+    frame.hidden = !me;
+    if (!me) return;
+    const { buffs, debuffs } = this.#unitAuras(me);
+    const [fb, fd] = [frame.children[0] as HTMLElement, frame.children[1] as HTMLElement];
+    const strings = this.#options.strings;
+    const draw = (box: HTMLElement, list: readonly ShownAura[], max: number, helpful: boolean) => {
+      const shown = list.slice(0, max);
+      this.#trim(box, shown.length);
+      shown.forEach((aura, i) => {
+        const el = this.#button(box, i, `${aura.spell}:${aura.source}`, aura.spell, helpful ? "buff" : "buff debuff", "<b></b><span></span>");
+        if (helpful && !el.dataset.cancel) {
+          el.dataset.cancel = "1";
+          el.addEventListener("contextmenu", (event) => event.preventDefault());
+          el.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); });
+          el.addEventListener("mouseup", (event) => { if (event.button === 2) this.onCancelAura?.(aura.spell); });
+        }
+        if (!helpful) el.style.setProperty("--border", debuffColor(aura.dispel));
+        (el.querySelector("b") as HTMLElement).textContent = aura.count > 1 ? String(aura.count) : "";
+        const span = el.querySelector("span") as HTMLElement;
+        const left = aura.until === null ? null : Math.max(0, (aura.until - time) / 1000);
+        span.textContent = left === null ? "" : timeAbbrev(strings, left);
+        span.style.color = left !== null && left < BUFF_DURATION_WARNING_TIME ? "#fff" : "rgb(255,209,0)";
+        el.style.opacity = left !== null && left < BUFF_WARNING_TIME ? String(buffFlashAlpha(now)) : "1";
+      });
+    };
+    draw(fb, buffs, BUFF_MAX_DISPLAY, true);
+    draw(fd, debuffs, DEBUFF_MAX_DISPLAY, false);
+    fb.style.top = "0px";
+    const rows = Math.ceil(Math.min(buffs.length, BUFF_MAX_DISPLAY) / BUFFS_PER_ROW);
+    fd.style.top = `${30 + (rows < 2 ? 2 * 15 + 30 : rows * (15 + 30))}px`;
+  }
+
+  /**
+   * A target's auras (TargetFrame_UpdateAuras): its buffs (MAX_TARGET_BUFFS) and debuffs (MAX_TARGET_DEBUFFS), the buffs first on a friend or a
+   * unit without debuffs, the debuffs first on an enemy; LARGE_AURA_SIZE for the player's (or his pet's) own (a buff only when the unit is not
+   * the player), SMALL_AURA_SIZE else; the count above 1, the cooldown sweep, a debuff's border by its dispel type; the seconds under 60 s
+   * (S3c2's reading, beside the sweep).
+   */
+  #targetAuras(world: World, frame: HTMLElement, unit: Unit, me: Unit | undefined, friendly: boolean): void {
+    const time = world.time;
+    const row = frame.querySelector(".auras") as HTMLElement;
+    if (row.childElementCount !== 2) row.innerHTML = `<div class="ab"></div><div class="ad"></div>`;
+    const [ab, ad] = [row.children[0] as HTMLElement, row.children[1] as HTMLElement];
+    const { buffs, debuffs } = this.#unitAuras(unit);
+    const own = (source: number | null) => me !== undefined && source !== null && (source === me.id || world.units[source]?.owner === me.id);
+    ab.style.order = friendly || debuffs.length === 0 ? "0" : "1";
+    ad.style.order = friendly || debuffs.length === 0 ? "1" : "0";
+    const draw = (box: HTMLElement, list: readonly ShownAura[], max: number, helpful: boolean) => {
+      const shown = list.slice(0, max);
+      this.#trim(box, shown.length);
+      shown.forEach((aura, i) => {
+        const large = own(aura.source) && (!helpful || unit.id !== me?.id);
+        const el = this.#button(box, i, `${aura.spell}:${aura.source}`, aura.spell, "aura", `<i class="sweep"></i><b></b><span></span>`);
+        el.className = `aura ${large ? "large" : "small"}${helpful ? "" : " debuff"}`;
+        if (!helpful) el.style.setProperty("--border", debuffColor(aura.dispel));
+        const left = aura.until === null ? null : aura.until - time;
+        (el.querySelector(".sweep") as HTMLElement).style.setProperty("--elapsed", `${left !== null && aura.total ? Math.max(0, Math.min(1, 1 - left / aura.total)) * 360 : 0}deg`);
+        (el.querySelector("span") as HTMLElement).textContent = left !== null && left < 60000 ? String(Math.ceil(left / 1000)) : "";
+        (el.querySelector("b") as HTMLElement).textContent = aura.count > 1 ? String(aura.count) : "";
+      });
+    };
+    draw(ab, buffs, MAX_TARGET_BUFFS, true);
+    draw(ad, debuffs, MAX_TARGET_DEBUFFS, false);
+  }
+
+  /** A raid row's debuffs (auraFrames.ts raidDebuffs): the dispellable by the human highlighted, and the row framed in the first one's colour. */
+  #raidDebuffs(row: HTMLElement, world: World, member: Unit): void {
+    let box = row.querySelector(".debuffs") as HTMLElement | null;
+    if (!box) { box = document.createElement("div"); box.className = "debuffs"; row.append(box); }
+    const list = raidDebuffs(world, this.#unitAuras(member).debuffs, this.#dispels);
+    this.#trim(box, list.length);
+    list.forEach((d, i) => {
+      const el = this.#button(box, i, `${d.spell}:${d.source}`, d.spell, "rdebuff", "");
+      el.classList.toggle("mine", d.mine);
+      el.style.setProperty("--border", debuffColor(d.dispel));
+    });
+    const first = list.find((d) => d.mine);
+    row.classList.toggle("dispel", first !== undefined);
+    if (first) row.style.setProperty("--dispel", debuffColor(first.dispel));
   }
 
   /** The button lights up when pressed (also when the press was refused). */
@@ -409,6 +595,8 @@ export class Hud {
     // The player.
     const player = this.#els.player!;
     player.hidden = !me;
+    this.#me = me;
+    this.#buffFrame(me, world.time, now);
     if (me) {
       (player.querySelector(".name") as HTMLElement).innerHTML = `<span style="color:${CLASS_COLOR[me.cls ?? ""]}">${me.name}</span><span>${fmt(me.hp)}</span>`;
       bar(player, ".hp", me.hp, me.maxHp, `${Math.round((me.hp / me.maxHp) * 100)} %`);
@@ -422,7 +610,6 @@ export class Hud {
         const button = this.#els.selfres!.querySelector("button")!;
         if (button.textContent !== name) button.textContent = name;
       }
-      this.#auras(player, me, world.time);
       // A character without a kit (scenario.ts) has no runner state: no power, runes or bar to show. The power from the caster's
       // part (casterView without spells); the buttons each at the target its press would take (actionBar.ts buttonStates).
       const state = casterState(me);
@@ -459,10 +646,10 @@ export class Hud {
     target.hidden = !targetUnit;
     if (targetUnit) {
       (target.querySelector(".name") as HTMLElement).innerHTML = `<span>${this.#options.nameOf(targetUnit)}</span><span>${fmt(targetUnit.hp)}</span>`;
-      this.#auras(target, targetUnit, world.time);
       // A friendly target (UnitCanAssist, 0x7293d0: the engine's isValidAssistTarget) has the green health bar, an enemy the red.
       const health = target.querySelector(".bar") as HTMLElement;
       const friendly = isValidAssistTarget(world, me!, targetUnit);
+      this.#targetAuras(world, target, targetUnit, me, friendly);
       health.classList.toggle("hp", friendly);
       health.classList.toggle("enemy", !friendly);
       bar(target, ".bar", targetUnit.hp, targetUnit.maxHp, `${((targetUnit.hp / targetUnit.maxHp) * 100).toFixed(0)} %`);
@@ -473,7 +660,7 @@ export class Hud {
     const bossFrame = this.#els.boss!;
     const bossTarget = boss.target === null ? "" : world.units[boss.target]?.name ?? "";
     (bossFrame.querySelector(".name") as HTMLElement).innerHTML = `<span>${this.#options.nameOf(boss)}</span><span style="opacity:.8">${bossTarget}</span>`;
-    this.#auras(bossFrame, boss, world.time);
+    this.#targetAuras(world, bossFrame, boss, me, false);
     bar(bossFrame, ".enemy", boss.hp, boss.maxHp, `${((boss.hp / boss.maxHp) * 100).toFixed(1)} %`);
     mana(bossFrame, boss);
     const cast = boss.cast;
@@ -502,7 +689,10 @@ export class Hud {
     members.forEach((m, i) => {
       const e = raid.children[i] as HTMLElement;
       e.classList.toggle("selected", me?.target === m.id);
-      if (me && this.#bar) this.#hots(e.querySelector(".hots") as HTMLElement, raidAuras(m, me.id, world.time, this.#bar));
+      if (me && this.#bar) {
+        this.#hots(e.querySelector(".hots") as HTMLElement, raidAuras(m, me.id, world.time, this.#bar));
+        this.#raidDebuffs(e, world, m);
+      }
       (e.firstElementChild as HTMLElement).style.width = `${(m.hp / m.maxHp) * 100}%`;
       (e.querySelector("b") as HTMLElement).textContent = m.name + (m.id === me?.id ? " ★" : "");
       (e.querySelector("em") as HTMLElement).textContent = m.alive ? `${Math.round((m.hp / m.maxHp) * 100)}%` : "†";
