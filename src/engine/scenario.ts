@@ -30,6 +30,7 @@ import { sheetMemo } from "./character/sheet.ts";
 import { receivedInput } from "./character/received.ts";
 import { lookFor } from "../training/Looks.ts";
 import { petAI } from "./petAI.ts";
+import { applyIccBuffToPlayers, iccBuffOf } from "./iccBuff.ts";
 // The temporary summons (summons.ts) and their totem layer (totems.ts registers it at import), 17 Dec 2026.
 import { summons } from "./summons.ts";
 import "./totems.ts";
@@ -121,6 +122,8 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   checkPriestRules(book);
   world.boss = book.boss;
   const module = bossOf(book.boss);
+  // The ICC zone buff's ranks (iccBuff.ts): before any pet is summoned (Pet::AddToWorld adds it, casters.ts enableCompanion).
+  if (module.room.map === 631) world.iccBuff = iccBuffOf(options.profile, options.difficulty);
   // The school of every damage spell of the fight's module, a model hit's data (combat.ts moduleDamageSchools, S6c1 Task 9b): a missing
   // one is an error here, never at the hit.
   const schools = moduleDamageSchools(module);
@@ -175,6 +178,8 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   }
   // The spell runner's bots (casters.ts): after the human's slot is known, which enableCasters skips.
   if (options.casters !== false) enableCasters(world, options.rotations);
+  // The ICC zone buff on every runner player (OnPlayerEnter, iccBuff.ts), its maximum health folded before initRaidBuffs fills the health.
+  applyIccBuffToPlayers(world, world.time);
 
   if (options.start === "pull") {
     // The raid waits at the entrance in rows of five facing him (PlaceForStart).

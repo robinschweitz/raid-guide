@@ -1,5 +1,6 @@
 // Ranges, threat, damage, healing and death, after AzerothCore's rules.
 
+import { increaseHealthMax } from "./spells/stamina.ts";
 import type { Aura, Unit, World } from "./types.ts";
 import type { BossModule } from "./boss.ts";
 import { MODULE_DAMAGE } from "./bosses/casts.ts";
@@ -828,12 +829,14 @@ export function removeAuraEntry(world: World, unit: Unit, aura: Aura, mode: Remo
   for (const name of names) requireScript("aura", aura.spell, name);
   for (let i = 0; i < 3; i++) {
     // The effect's handler first (AuraEffect::HandleEffect SAE l.786–803): HandleAuraModIncreaseHealth's removal (SAE
-    // l.4498–4508): alive, the health − the amount when above it, else 1; then the maximum − the amount.
+    // l.4498–4508): alive, the health − the amount when above it, else 1; then the maximum − the amount through UNIT_MOD_HEALTH's
+    // TOTAL_VALUE, times its TOTAL_PCT (spells/stamina.ts increaseHealthMax: the ICC zone buff's percent, 17 Dec 2026).
     const health = record?.effects.find((x) => x.i === i && AURA_EFFECTS.has(x.effect) && x.aura === AURA.MOD_INCREASE_HEALTH);
     if (health) {
       const amount = aura.amounts?.[i] ?? 0;
       if (unit.alive) unit.hp = unit.hp > amount ? unit.hp - amount : 1;
-      unit.maxHp -= amount;
+      unit.maxHp -= increaseHealthMax(unit, amount, false);
+      if (unit.hp > unit.maxHp) unit.hp = unit.maxHp; // SetMaxHealth U l.12103–12104
     }
     // HandleAuraModTotalThreat's removal (SAE l.3588–3602; Fade 586): a living player holder's living caster updates its references.
     if (record?.effects.some((x) => x.i === i && AURA_EFFECTS.has(x.effect) && x.aura === MOD_TOTAL_THREAT) && unit.alive && unit.kind === "player") {

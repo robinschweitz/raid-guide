@@ -3,6 +3,7 @@
 // an aura's charges (Aura::CalcMaxCharges SA l.1014–1024, ModCharges l.1026–1046); a cast's applied mods taken
 // at its end (Player::RemoveSpellMods P l.10226–10262). Removal is combat.ts removeAuraEntry.
 
+import { increaseHealthMax } from "./stamina.ts";
 import { unitDef } from "../units.ts";
 import { comboPointsOf } from "./combo.ts";
 import type { Aura, Periodic, Unit, World } from "../types.ts";
@@ -654,13 +655,14 @@ export function recalculateEffect(world: World, holder: Unit, aura: Aura, i: num
 }
 
 /**
- * HandleAuraModIncreaseHealth's apply (SAE l.4484–4497): the maximum health + the amount (HandleStatFlatModifier of UNIT_MOD_HEALTH
- * TOTAL_VALUE; a holder with MOD_INCREASE_HEALTH_PERCENT would scale it by TOTAL_PCT: not built), and the health + the amount when
- * alive.
+ * HandleAuraModIncreaseHealth's apply (SAE l.4484–4497): the maximum health + the amount through UNIT_MOD_HEALTH's TOTAL_VALUE (times its
+ * TOTAL_PCT, a held MOD_INCREASE_HEALTH_PERCENT such as the ICC zone buff: stamina.ts increaseHealthMax), and the health + the amount itself
+ * when alive (ModifyHealth(GetAmount())).
  */
 function applyIncreaseHealth(target: Unit, amount: number): void {
-  if (auraEffectsOf(target).some((x) => x.aura === AURA.MOD_INCREASE_HEALTH_PERCENT)) throw new Error(`${target.name}: MOD_INCREASE_HEALTH with MOD_INCREASE_HEALTH_PERCENT (UNIT_MOD_HEALTH TOTAL_PCT) is not built`);
-  target.maxHp += amount;
+  // A MOD_INCREASE_HEALTH_PERCENT outside a runner's sheet (a sheet passive's is in it too; a pet's sheet folds both) would scale it unseen.
+  if ((!target.sheet || target.kind === "pet") && auraEffectsOf(target).some((x) => x.aura === AURA.MOD_INCREASE_HEALTH_PERCENT)) throw new Error(`${target.name}: MOD_INCREASE_HEALTH with MOD_INCREASE_HEALTH_PERCENT without a runner's sheet is not built`);
+  target.maxHp += increaseHealthMax(target, amount, true);
   if (target.alive) target.hp += amount;
 }
 

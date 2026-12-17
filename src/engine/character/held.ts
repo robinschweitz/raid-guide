@@ -46,6 +46,10 @@
 //   InitDataForForm (P l.10773–10818); the sheet's form reads it (sheet.ts), so CheckShapeshift (castable.ts) and the form passives follow.
 //   At the removal, the holder's own auras that IsRemovedOnShapeLost (SA l.1158–1161) would take (SAE l.1641–1650) and a next-swing spell
 //   CheckShapeshift would cancel (l.1652–1655) are not built (heldFormRemoved): no shaman holds one.
+// - MOD_INCREASE_HEALTH_PERCENT 133 (the ICC zone buff, src/engine/iccBuff.ts, 17 Dec 2026): HandleAuraModIncreaseHealthPercent
+//   (SAE l.4583–4605) → UNIT_MOD_HEALTH's TOTAL_PCT → UpdateMaxHealth; the sheet's maximum health (healthParts.totalPct) reads it. Unlike
+//   the other folds, its holder keeps its health percent (l.4590–4604: GetHealthPct before, then SetHealth(CalculatePct(the new maximum,
+//   that percent)) when alive and the result is not 0): spells/stamina.ts keepHealthPct.
 // The avoidance ratings (defence, dodge, parry, block) stay avoidance.ts's read-time fold (S2c1): its numbers are those of the same sheet.
 // A spell's own crit or haste that a test changed on a sheet (tests/priest-helpers.ts alwaysCrit's spell crit) stays as it set it.
 
@@ -56,7 +60,7 @@ import { AURA_EFFECTS, POWER, recordOf } from "../spells/data.ts";
 import { AURA, heldAmount } from "../spells/mods.ts";
 import { auraHooks } from "../spells/hooks.ts";
 import { casterState } from "../spells/state.ts";
-import { maxHealthAfter } from "../spells/stamina.ts";
+import { healthPct, keepHealthPct, maxHealthAfter } from "../spells/stamina.ts";
 import { rescaleOnSheet } from "../spells/swing.ts";
 
 /** STAT_STAMINA (SharedDefines.h). */
@@ -65,7 +69,7 @@ const STAT_STAMINA = 2;
 const HELD: ReadonlySet<number> = new Set([AURA.MOD_STAT, AURA.MOD_BLOCK_PERCENT, AURA.MOD_DODGE_PERCENT, AURA.MOD_PARRY_PERCENT, AURA.MOD_SHIELD_BLOCKVALUE, AURA.MOD_SHIELD_BLOCKVALUE_PCT,
   AURA.MOD_INCREASE_ENERGY_PERCENT, AURA.MOD_RESISTANCE, AURA.MOD_RESISTANCE_PCT, AURA.MOD_TOTAL_STAT_PERCENTAGE, AURA.MOD_RANGED_ATTACK_POWER,
   AURA.MOD_DAMAGE_PERCENT_DONE, AURA.MOD_RATING, AURA.MOD_ATTACK_POWER, AURA.MOD_ATTACK_POWER_PCT, AURA.MOD_RANGED_ATTACK_POWER_PCT, AURA.MOD_SPELL_DAMAGE_OF_STAT_PERCENT, AURA.MOD_SPELL_HEALING_OF_STAT_PERCENT,
-  AURA.MOD_EXPERTISE, AURA.MOD_DAMAGE_DONE, AURA.MOD_SHAPESHIFT]);
+  AURA.MOD_EXPERTISE, AURA.MOD_DAMAGE_DONE, AURA.MOD_SHAPESHIFT, AURA.MOD_INCREASE_HEALTH_PERCENT]);
 // MOD_DAMAGE_DONE with a magic school is not folded: damage.ts spellPowerShare adds a held aura's own at read time (Fel Armor's 180 counts once).
 /**
  * Held auras that move the sheet through another aura's script, not by their own type (bit 0 marks them): Enrage 5229, whose holding
@@ -182,9 +186,18 @@ function heldFormRemoved(unit: Unit): void {
   if (casterState(unit)?.melee.next) throw new Error(`${unit.name}: a next-swing spell at a held form's end (SAE l.1652–1655) is not built`);
 }
 
+/** Whether the held aura's folded effects hold a MOD_INCREASE_HEALTH_PERCENT (HandleAuraModIncreaseHealthPercent keeps the health percent). */
+const movesHealthPct = (aura: Aura): boolean => {
+  const mask = heldMask(aura);
+  return mask !== 0 && (recordOf(aura.spell)?.effects ?? []).some((e) => (mask & (1 << e.i)) !== 0 && e.aura === AURA.MOD_INCREASE_HEALTH_PERCENT);
+};
+
 auraHooks.on((world, unit, aura, applied, at) => {
   if (!heldMask(aura)) return;
   if (!applied && isHeldForm(aura)) heldFormRemoved(unit);
+  // HandleAuraModIncreaseHealthPercent keeps a runner's health percent (a pet's: character/petSheet.ts's listener).
+  const percent = movesHealthPct(aura) && unit.kind !== "pet" && unit.sheet && casterState(unit) ? healthPct(unit) : null;
   refreshHeld(world, unit, at);
+  if (percent !== null) keepHealthPct(unit, percent);
 });
 auraHooks.onRestack((world, unit, aura, _before, at) => { if (heldMask(aura)) refreshHeld(world, unit, at); });

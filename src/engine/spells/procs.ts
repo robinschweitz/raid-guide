@@ -1432,7 +1432,11 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // Vanish 26889 (TRIGGER_SPELL at 1 of 26888 and 18461, both positive, l.3250–3255; SANCTUARY 79 at 1), Vanish Purge 18461 (MECHANIC_IMMUNITY
   // of root 7 and snare 11, not the non-positive mechanics, l.3193–3205). The traps' summons, Freezing Trap 14311, Frost Trap 13809, Explosive
   // Trap 49067, Immolation Trap 49056 (SUMMON_OBJECT_SLOT1/2 at TARGET_DEST_CASTER_FRONT 47, not in the effect switch, a positive target).
-  48990, 53271, 5118, 1784, 26888, 26889, 18461, 14311, 13809, 49067, 49056]);
+  48990, 53271, 5118, 1784, 26888, 26889, 18461, 14311, 13809, 49067, 49056,
+  // The ICC zone buff's ranks (17 Dec 2026, src/engine/iccBuff.ts): Strength of Wrynn 73762, 73824–73828 and Hellscream's Warsong 73816,
+  // 73818–73822 (positive): APPLY_AURA MOD_INCREASE_HEALTH_PERCENT 133, MOD_DAMAGE_PERCENT_DONE 79 with a positive amount (SI l.3120–3128
+  // tests its sign) and MOD_HEALING_DONE_PERCENT 136, all at TARGET_UNIT_CASTER 1; no SPELL_ATTR0_AURA_IS_DEBUFF.
+  73762, 73824, 73825, 73826, 73827, 73828, 73816, 73818, 73819, 73820, 73821, 73822]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).

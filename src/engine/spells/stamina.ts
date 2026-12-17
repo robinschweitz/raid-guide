@@ -52,6 +52,34 @@ function heldHealth(unit: Unit): number {
   return sum;
 }
 
+/** GetHealthPct (Unit.h l.1124): 100.f × health / maximum, a float; 0 without a maximum. */
+export const healthPct = (unit: Unit): number => (unit.maxHp ? Math.fround(Math.fround(100 * unit.hp) / unit.maxHp) : 0);
+
+/**
+ * HandleAuraModIncreaseHealthPercent's health (SAE l.4590–4604), after the maximum moved: a living holder's health becomes
+ * CalculatePct(the new maximum, `percent`) (Util.h l.52–55: uint32(maximum × float(percent) / 100.0f)) unless that is 0; `percent` is
+ * healthPct before the change (l.4591). character/held.ts (a runner) and character/petSheet.ts (a pet) call it.
+ */
+export function keepHealthPct(unit: Unit, percent: number): void {
+  if (!unit.alive) return;
+  const health = Math.trunc(Math.fround(Math.fround(unit.maxHp * percent) / 100));
+  if (health) unit.hp = health;
+}
+
+/**
+ * The maximum health a MOD_INCREASE_HEALTH effect of `amount` moves now (HandleAuraModIncreaseHealth SAE l.4484–4509: UNIT_MOD_HEALTH's
+ * TOTAL_VALUE, then UpdateMaxHealth SS l.313–324, which multiplies the TOTAL_VALUE part by TOTAL_PCT): on a runner with a sheet, the
+ * difference maxHealthWith gives with and without it (a held MOD_INCREASE_HEALTH_PERCENT, the ICC zone buff, is in the sheet's
+ * healthParts.totalPct, character/held.ts); `held`: whether the aura is in the unit's list now (at the apply; at the removal it has left).
+ * Elsewhere, and at a TOTAL_PCT of 1, the amount itself. Vampiric Blood with the ICC buff (17 Dec 2026).
+ */
+export function increaseHealthMax(unit: Unit, amount: number, held: boolean): number {
+  if (!unit.sheet || unit.kind === "pet") return amount;
+  const stamina = heldStamina(unit), other = heldHealth(unit);
+  const withIt = held ? other : other + amount;
+  return maxHealthWith(unit.sheet, stamina, withIt) - maxHealthWith(unit.sheet, stamina, withIt - amount);
+}
+
 /**
  * The checks of a MOD_STAT aura that comes, goes or restacks on `unit`: a sheet unit, stamina. Another single stat is
  * character/held.ts's (S6a Task 2: the sheet made again with it); all stats at once (misc −1) is not built, an error. So is a
