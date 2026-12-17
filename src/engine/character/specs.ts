@@ -35,10 +35,13 @@ export interface SpecDef {
   carry?: Readonly<Record<number, number>>;
   /**
    * The temporary weapon enchants the character put on before the pull (SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY 54: Spell::EffectEnchantItemTmp
-   * SE l.2531–2611 sets the item's TEMP_ENCHANTMENT_SLOT, ApplyEnchantment applies it), by equipment slot (16 main hand, 17 off hand): the
+   * SE l.3144–3300 sets the item's TEMP_ENCHANTMENT_SLOT, ApplyEnchantment applies it), by equipment slot (16 main hand, 17 off hand): the
    * spell that enchants. Ours [I] (the Enhancement Shaman, 11 Dec 2026): the cast at an item, the enchant's 30 min and its loss are not built;
-   * the enchant holds for the whole attempt. Its ITEM_ENCHANTMENT_TYPE_EQUIP_SPELL (3) aura is held with the slot as its cast item
-   * (sheet.ts imbueSlots), which the weapon imbues' scripts read (GetCastItemGUID).
+   * the enchant holds for the whole attempt (a rogue's poisons last 3600 s, SE l.3242–3282, and have no charges in SpellItemEnchantment.dbc).
+   * Its ITEM_ENCHANTMENT_TYPE_EQUIP_SPELL (3) aura is held with the slot as its cast item (sheet.ts imbueSlots), which the weapon imbues'
+   * scripts read (GetCastItemGUID); its ITEM_ENCHANTMENT_TYPE_COMBAT_SPELL (1) spell (a rogue's poison) joins the hand's weaponEnchantProcs
+   * after the permanent enchant's (the TEMP_ENCHANTMENT_SLOT after PERM_ENCHANTMENT_SLOT, P l.7522), marked temporary (procs.ts
+   * castItemCombatSpell: Shiv's 100 %).
    */
   imbues?: Readonly<Record<number, number>>;
 }
@@ -82,7 +85,11 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   // Aspect of the Dragonhawk, held on a runner (S8a1 Task 10, Inner Fire's pattern): Viper can replace it and it can come back. Track
   // Undead, held from the build too (S8a1 Task 15) [Fable, 6 Dec 2026, Q13]: every trained boss is undead (creature_template type 6).
   "hunter:hunter": { spec: "marksmanship", premade: 1, self: [61847, 19884], held: [61847, 19884], pet: "wolf" },
-  "rogue:melee": { spec: "combat", premade: 1, self: [] },
+  // Instant Poison IX on the main hand, Deadly Poison IX on the off hand before the pull (17 Dec 2026): Warcraft Tavern's "PvE Combat Rogue
+  // Gems, Enchants & Consumables - WotLK Classic" (Nevermore, read 17 Dec 2026, https://www.warcrafttavern.com/wotlk/guides/pve-combat-rogue-
+  // gems-enchants-consumables/): "You should be using Instant Poison IX on your main hand, and Deadly Poison IX on your off-hand weapon".
+  // Wowhead's Combat guide could not be read from here (rendered by script). The items' use spells (item_template 43231, 43233 spellid_1).
+  "rogue:melee": { spec: "combat", premade: 1, self: [], imbues: { 16: 57968, 17: 57973 } },
   "priest:healer": { spec: "discipline", premade: 0, self: [48168], held: [48168] }, // Inner Fire, held on a runner (S7a2 Task 10)
   // Inner Fire held on a runner as the Discipline Priest's (its charges; 13 Dec 2026: a passive Inner Fire threw at the boss's first hit), Shadowform.
   "priest:ranged": { spec: "shadow", premade: 2, self: [48168, 15473], held: [48168] },
@@ -325,10 +332,9 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // .pb-build/modules/mod-playerbots/src/Ai/Class/Rogue): + Gouge 1776 (the target must face the rogue, castable.ts), Blind 2094 (a confuse,
   // the inert dummy and a player: auras.ts), Vanish 26889 (spells/stealth.ts sanctuary, scripts/rogue.ts), Stealth 1784 (spells/stealth.ts:
   // the held form 30 and its break rules), Cheap Shot 1833, Ambush 48691, Garrote 48676 (from stealth; Ambush and Garrote from behind),
-  // Backstab 48657 (the premade's daggers, from behind), Shiv 5938, Fan of Knives 51723; Sap 51724 since the crowd control stage
+  // Backstab 48657 (from behind; a dagger, which the premade's axes are not since 17 Dec 2026, Gear.ts: CheckItems refuses it), Shiv 5938, Fan of Knives 51723; Sap 51724 since the crowd control stage
   // (TargetCreatureType 71: the dummy is mechanical, the cultists are immune to MECHANIC_SAPPED, and every trained target is in combat once
-  // the fight is on, SPELL_ATTR1_ONLY_PEACEFUL_TARGETS: it lands only before a pull on a humanoid). Not built or left out (docs/GAPS.md): the
-  // poisons (weapon enchants), Dismantle 51722 (the disarm auras 67, 254, 278 on a creature), Deadly Throw (a thrown weapon; the premade carries a crossbow), Envenom, Distract.
+  // the fight is on, SPELL_ATTR1_ONLY_PEACEFUL_TARGETS: it lands only before a pull on a humanoid). Not built or left out (docs/GAPS.md): Dismantle 51722 (the disarm auras 67, 254, 278 on a creature), Deadly Throw (a thrown weapon; the premade carries a crossbow), Envenom, Distract.
   "rogue:melee": [48638, 48668, 6774, 48672, 8647, 1766, 13750, 13877, 48659, 26669, 31224, 11305, 8643, 1776, 2094, 26889, 1784, 1833, 48691, 48676, 48657, 5938, 51723, 51690, 57934, 51724],
   // The Protection Warrior, a manual starter (11 Dec 2026, in Defensive Stance, SPECS self 71): Shield Slam 47488, Revenge 57823, Devastate
   // 47498, Thunder Clap 47502, Shockwave 46968, Concussion Blow 12809, Heroic Strike 47450, Cleave 47520, Shield Block 2565, Taunt 355,

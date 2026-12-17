@@ -13,6 +13,7 @@
 // either file runs, and neither calls the other's at load.
 
 import type { Aura, Unit, World } from "../types.ts";
+import { extraAttackProcRefused, noteExtraAttackSpell } from "./extraAttacks.ts";
 import { emit, inWorld } from "../world.ts";
 import { unitRng } from "../rng.ts";
 import { removeAuraEntry } from "../combat.ts";
@@ -21,7 +22,7 @@ import { applyModF, AURA, auraKey, auraModsOf, heldAmount, isAffected, OP, passi
 import { isEnemyOf, mostHpMissingInRaid } from "./friendly.ts";
 import { rollChance } from "./rolls.ts";
 import { auraScripts, castHooks, inScript, outsideScripts, provisionHooks, requireScript, type AuraScript, type HitOpts, type ProcCall } from "./hooks.ts";
-import { castTriggered, procTriggerDamage } from "./cast.ts";
+import { castTriggered, isLaunching, procTriggerDamage } from "./cast.ts";
 import { isImmuneToDamage } from "./immunity.ts";
 import { casterState } from "./state.ts";
 import { hasAuraEffect } from "./scripts/common.ts";
@@ -330,9 +331,12 @@ const PROC_TRIGGER_DAMAGE = 43;
 /** SPELL_AURA_PROC_TRIGGER_SPELL_WITH_VALUE (SAD l.294). */
 const PROC_TRIGGER_SPELL_WITH_VALUE = 231;
 
-/** SPELL_EFFECT_ADD_EXTRA_ATTACKS 19 in a PROC_TRIGGER_SPELL's trigger (SAE l.1276–1297). */
-function checkExtraAttacks(spell: number, e: EffectData): void {
-  if (recordOf(e.trigger)?.effects.some((x) => x.effect === 19)) throw new Error(`aura ${spell}: extra attacks are not built`);
+/**
+ * A PROC_TRIGGER_SPELL whose trigger has SPELL_EFFECT_ADD_EXTRA_ATTACKS 19 (SAE l.1278–1299; extraAttacks.ts): refused while the actor's last
+ * extra attack spell is the trigger, Sword Specialization or Hack and Slash. A unit off the runner holds none (addExtraAttacks throws).
+ */
+function extraAttacksRefused(e: EffectData, actor: Unit): boolean {
+  return !!recordOf(e.trigger)?.effects.some((x) => x.effect === EFFECT.ADD_EXTRA_ATTACKS) && extraAttackProcRefused(actor, e.trigger!);
 }
 const checkNotBuilt = (spell: number, e: EffectData): void => {
   if (CHECK_NOT_BUILT.has(e.aura)) throw new Error(`aura ${spell} effect ${e.i}: the proc check of aura type ${e.aura} is not built`);
@@ -373,8 +377,7 @@ function checkEffectProc(c: Candidate, e: EffectData, ev: ProcEvent): boolean {
       return true;
     }
     case AURA.PROC_TRIGGER_SPELL: case PROC_TRIGGER_SPELL_WITH_VALUE:
-      checkExtraAttacks(c.spell, e);
-      return true;
+      return !extraAttacksRefused(e, ev.actor);
     default: return true;
   }
 }
@@ -746,7 +749,6 @@ export function checkProcAura(id: number, passive: boolean, player: boolean): nu
     checkNotBuilt(id, e);
     handleNotBuilt(id, e);
     if (prevented.has(e.i)) continue;
-    if (e.aura === AURA.PROC_TRIGGER_SPELL || e.aura === PROC_TRIGGER_SPELL_WITH_VALUE) checkExtraAttacks(id, e);
     if ((e.aura === AURA.DUMMY || e.aura === AURA.PROC_TRIGGER_SPELL || e.aura === PROC_TRIGGER_SPELL_WITH_VALUE) && e.trigger) triggers.push(e.trigger);
   }
   return triggers;
@@ -1436,7 +1438,15 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // The ICC zone buff's ranks (17 Dec 2026, src/engine/iccBuff.ts): Strength of Wrynn 73762, 73824–73828 and Hellscream's Warsong 73816,
   // 73818–73822 (positive): APPLY_AURA MOD_INCREASE_HEALTH_PERCENT 133, MOD_DAMAGE_PERCENT_DONE 79 with a positive amount (SI l.3120–3128
   // tests its sign) and MOD_HEALING_DONE_PERCENT 136, all at TARGET_UNIT_CASTER 1; no SPELL_ATTR0_AURA_IS_DEBUFF.
-  73762, 73824, 73825, 73826, 73827, 73828, 73816, 73818, 73819, 73820, 73821, 73822]);
+  73762, 73824, 73825, 73826, 73827, 73828, 73816, 73818, 73819, 73820, 73821, 73822,
+
+  // The rogue's poisons (17 Dec 2026), read from the export against _IsPositiveEffect (SI l.3057–3262) and _IsPositiveTarget (l.3274–3291); no
+  // spell_custom_attr row for any (read 17 Dec 2026); no AURA_IS_DEBUFF, no stealth aura. Negative, every effect at TARGET_UNIT_TARGET_ENEMY 6:
+  // Instant Poison IX 57965 (SCHOOL_DAMAGE), Deadly Poison IX 57970 (PERIODIC_DAMAGE, and MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE 197 at 0
+  // in effect 2) and Savage Combat's debuff 58683 (MOD_DAMAGE_PERCENT_TAKEN +4, proc of Savage Combat 58413 from Deadly Poison).
+  // Hack and Slash 66923 (ADD_EXTRA_ATTACKS 19 at TARGET_UNIT_CASTER 1: not in the effect switch, a positive target; attributes 0, no
+  // spell_custom_attr row): positive.
+  57965, 57970, 58683, 66923]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).
@@ -1536,6 +1546,8 @@ export function procCast(world: World, caster: Unit, spell: SpellInfo, ctx: Cast
 
 /** The FINISH phase (S l.4456–4494): after all targets, triggered casts too. No action target (it is a trap's only). */
 export function procFinish(world: World, caster: Unit, spell: SpellInfo, ctx: CastContext, crit: boolean, at: number): void {
+  // SetLastExtraAttackSpell (S l.4440–4443), after the combo points, before the finish procs (extraAttacks.ts).
+  noteExtraAttackSpell(caster, spell);
   raise(world, { actor: caster, target: null, typeMask: classFlags(spell, isPositiveSpell(spell))[0], spellTypeMask: TYPE.ALL, phase: PHASE.FINISH,
     hitMask: HIT.NORMAL | (crit ? HIT.CRITICAL : 0), spell, school: spell.school, cast: ctx, damage: null, at }, null);
 }
@@ -1725,6 +1737,8 @@ export function meleeHitMask(r: { outcome: string; damage: number; blocked: numb
     : r.fullBlock || fullAbsorb ? 0 : r.outcome === "crit" ? HIT.CRITICAL : HIT.NORMAL);
 }
 
+/** Shiv 5938 (P l.7585). */
+const SHIV = 5938;
 /** ENCHANT_PROC_ATTR_EXCLUSIVE, ENCHANT_PROC_ATTR_WHITE_HIT (SMH l.306–307). */
 const ENCHANT_ATTR = { EXCLUSIVE: 0x1, WHITE_HIT: 0x2 } as const;
 /** FORM_GHOSTWOLF (UnitDefines.h l.88). */
@@ -1751,10 +1765,11 @@ export function enchantProcApplies(entry: EnchantProcEntry | undefined, procVict
  *   carries type 1 on the two weapon slots only, sheet.ts, so RANGED_ATTACK has none), in the sheet's order (the enchant's effects,
  *   l.7522–7531): enchantProcApplies; EXCLUSIVE: not while the cast's unit (the player for a positive spell) holds it from the player
  *   (l.7561–7568); the chance: the amount, else GetWeaponProcChance (not built: an error), replaced by the row's PPM on the hand's attack
- *   time (GetPPMProcChance) or its custom chance (l.7570–7578); then SPELLMOD_CHANCE_OF_SUCCESS (l.7581); Shiv (l.7584–7586) and charges
- *   (l.7590–7600) belong to temporary enchants, which the sheet does not carry; roll_chance_f (one draw from the player's stream); the cast
- *   at the player for a positive spell, else the target, TRIGGERED_FULL_MASK & ~TRIGGERED_IGNORE_SPELL_AND_CATEGORY_CD (l.7601–7602):
- *   castTriggered, whose ignored cooldowns no enchant spell has (checkKit refuses one with a cooldown).
+ *   time (GetPPMProcChance) or its custom chance (l.7570–7578); then SPELLMOD_CHANCE_OF_SUCCESS (l.7581); Shiv's 100 % for a temporary
+ *   enchant (l.7584–7586: a rogue's poison, sheet.ts tempProcs); charges (l.7590–7600): none on the sheet's enchants; roll_chance_f (one
+ *   draw from the player's stream); the cast at the player for a positive spell, else the target, TRIGGERED_FULL_MASK &
+ *   ~TRIGGERED_IGNORE_SPELL_AND_CATEGORY_CD, with the weapon as its cast item (l.7601–7602): castTriggered with castItem the hand's slot,
+ *   whose ignored cooldowns no enchant spell has (checkKit refuses one with a cooldown).
  */
 export function castItemCombatSpell(world: World, player: Unit, target: Unit, hand: 0 | 1 | 2, procVictim: number, hitMask: number, at: number): void {
   const sheet = player.sheet;
@@ -1774,8 +1789,11 @@ export function castItemCombatSpell(world: World, player: Unit, target: Unit, ha
     if (entry?.ppm) chance = ppmOfSpeed(player, record, getAttackTime(player, hand), entry.ppm);
     else if (entry?.customChance) chance = f(entry.customChance);
     if (!recordHasAttr(record, IGNORE_CASTER_MODIFIERS)) chance = spellMod(record, OP.CHANCE_OF_SUCCESS, chance, auraModsOf(player), f);
+    // Shiv applies the temporary enchant's poison always (l.7584–7586): FindCurrentSpellBySpellId(5938), Shiv launching now (cast.ts).
+    if (p.temporary && isLaunching(player, SHIV)) chance = 100;
     if (!rollChance(unitRng(world, player), chance)) continue;
-    castTriggered(world, player, on, p.spell, at);
+    // The enchant's charges (l.7590–7600): an imbue has none (tools/character-data.ts refuses one with charges).
+    castTriggered(world, player, on, p.spell, at, { castItem: hand === 0 ? 16 : 17 });
   }
 }
 

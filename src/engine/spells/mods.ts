@@ -66,7 +66,9 @@ export interface CastContext { spell: number; applied: string[]; castTime?: numb
    * casting unit is its owner, the original caster: TARGET_SRC_CASTER and TARGET_DEST_CASTER and CheckDst are the object's place (S l.1041–1046,
    * l.1431, l.1793–1797), its area check adds no target reach (S l.9503–9508: no unit caster), its effect values have no unit caster (SI l.415).
    */
-  object?: { x: number; y: number; z?: number } }
+  object?: { x: number; y: number; z?: number };
+  /** GetCastItem: the weapon's equipment slot (16, 17) of an enchant's combat spell (cast.ts TriggerOptions.castItem). */
+  castItem?: number }
 
 /**
  * ApplyAttackTimePercentMod's factor for one amount (U l.13134–13151 with ApplyPercentModFloatVar l.13129–13132): a positive amount

@@ -54,8 +54,14 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   "paladin:melee": { ...set(50326, 50324, 50328, 50325, 50327), ...PLATE, 15: CLOAKS.slayer, 16: GREATSWORD },
   // Ahn'Kahar Blood Hunter's Battlegear (891), Hersir's Greatspear and Njorndar Bone Bow.
   "hunter:hunter": { ...set(50115, 50117, 50118, 50116, 50114), ...MAIL, 15: CLOAKS.agility, 16: 51022, 18: 49981 },
-  // Shadowblade's Battlegear (890), two Bloodsippers.
-  "rogue:melee": { ...set(50089, 50105, 50087, 50090, 50088), ...LEATHER, 15: CLOAKS.agility, 16: 51011, 17: 51011 },
+  // Shadowblade's Battlegear (890); Havoc's Call, Blade of Lordaeron Kings in the main hand (a 2.6 s axe) and Scourgeborne Waraxe in the
+  // off hand (a 1.5 s axe) (17 Dec 2026): the Combat rogue's ICC weapons of mod-playerbots' own best-in-slot table, the module whose
+  // premade talents she has (playerbots_bis_gear class 4, tab 1 Combat, slots 15 and 16, auto_gear_score_limit 290 "Phase 5": 50737 and
+  // 50654; data/sql/playerbots/updates/2026_04_28_00_playerbots_bis_gear.sql l.2774–2775; its 264 "Phase 4" rows have no weapons,
+  // l.2742–2756), each in its lowest version as the other weapons here (Fable, 6 Dec 2026, Q1): 50012 (271, the Frost DK's) and 50411
+  // (264). Two axes fit the premade's Hack and Slash 5/5 (13964: swords and axes). Before: two Flesh-Carving Scalpels 51011 (1.4 s daggers,
+  // from the spike, no source), against those talents.
+  "rogue:melee": { ...set(50089, 50105, 50087, 50090, 50088), ...LEATHER, 15: CLOAKS.agility, 16: 50012, 17: 50411 },
   // Crimson Acolyte's Raiment (885, healer: 70798 "Priest T10 Healer"; the ten's healer wore 886, the
   // shadow set, before 22 Nov 2026), Abracadaver; Crimson Acolyte's Regalia (886, shadow), with a wand.
   "priest:healer": { ...set(50765, 50767, 50768, 50769, 50766), ...CLOTH, 15: CLOAKS.caster, 16: STAFF },

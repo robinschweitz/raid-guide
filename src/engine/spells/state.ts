@@ -150,7 +150,16 @@ export interface CasterState {
   client: { targeting: number | null };
   /** CURRENT_AUTOREPEAT_SPELL (autoRepeat.ts), or null (S8a1 Task 5). */
   autoRepeat: AutoRepeat | null;
+  /** The unit's extra attacks (extraAttacks.ts: Unit's _lastExtraAttackSpell, _lastDamagedTargetGuid, extraAttacksTargets); absent: none yet. */
+  extra?: ExtraAttacks;
 }
+
+/**
+ * Unit's extra attack bookkeeping (U l.568–587, l.2806–2809, l.2858, l.2974–2988; extraAttacks.ts, 17 Dec 2026): `last` the last extra attack
+ * spell cast (0 none); `damaged` the unit last damaged and its ms (_lastDamagedTargetGuid, cleared at each Unit::Update: valid at that ms
+ * only); `targets` the extra attacks owed per victim in the order added; `at` the update that runs them.
+ */
+export interface ExtraAttacks { last: number; damaged: { unit: number; at: number } | null; targets: { unit: number; count: number }[]; at: number | null }
 
 /**
  * CURRENT_AUTOREPEAT_SPELL (U l.3822–3879; autoRepeat.ts): the held spell (Auto Shot) and its target; `firstCast` is m_AutoRepeatFirstCast;

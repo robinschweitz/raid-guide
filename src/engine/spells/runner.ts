@@ -70,7 +70,8 @@ import { applyAura, AURA_INTERRUPT, removeAurasWithInterruptFlags, removeSpellMo
 import { exitCombat, initRunes, regenRunicPower } from "./runes.ts";
 import { isPolymorphed, regenPolymorphed } from "./polymorph.ts";
 import { canCast, destInRange, lacksPower, planCast, targetFits, type Intent } from "./castable.ts";
-import { checkCombatTimers, initMelee, releaseRangedTimer, runSwing, swingDue } from "./swing.ts";
+import { checkCombatTimers, extraAttackerStateUpdate, initMelee, releaseRangedTimer, runSwing, swingDue } from "./swing.ts";
+import { extraAttacksDue, runExtraAttacks } from "./extraAttacks.ts";
 import { autoShotDue, runAutoShot, startAutoRepeat } from "./autoRepeat.ts";
 // The stamina aura held in the fight registers its aura hooks (S2c1 Task 8).
 import "./stamina.ts";
@@ -996,7 +997,7 @@ const AREA_MAP = 0, TICK = 1, EXPIRE = 2, CAST_END = 3, MISSILE = 4, QUEUE = 5, 
 /** The work of a due offer (spellRunner's scan), by what it runs. */
 const W_TICK = 0, W_EXPIRE = 1, W_MODEL_MISSILE = 2, W_CAST_END = 3, W_MISSILE = 4, W_AREA_MAP = 5, W_AREA_TICK = 6, W_AREA_END = 7, W_AREA_AURA_MAP = 8,
   W_QUEUE = 9, W_SWING = 10, W_AUTO_SHOT = 11, W_PASSIVE_TICK = 12, W_RUNIC_POWER = 13, W_RAGE = 14, W_FOCUS = 15, W_PET_MANA = 16, W_DECISION = 17,
-  W_OFF_GCD = 18, W_REQUEST = 19, W_SPELL_QUEUE = 20, W_TRAP = 21, W_POLY_REGEN = 22;
+  W_OFF_GCD = 18, W_REQUEST = 19, W_SPELL_QUEUE = 20, W_TRAP = 21, W_POLY_REGEN = 22, W_EXTRA_ATTACKS = 23;
 /**
  * The spell ids of a caster's passive timers in their key order (Object.keys), kept per timer set: passiveTimers makes the set once at
  * enableCaster and nothing adds or removes a timer later (the scripts move a timer's `next` only).
@@ -1154,6 +1155,10 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
         // AzerothCore runs an event at the first update of its owner whose clock has reached it (EventProcessor::Update
         // EventProcessor.cpp l.46), so up to one world tick late; the runner runs it at its exact ms.
         for (let seq = 0; seq < state.queue.length; seq++) if (offer(state.queue[seq]!.at, QUEUE, unit.id, seq)) { what = W_QUEUE; on = unit; onState = state; ref = state.queue[seq]; num = seq; }
+        // The owed extra attacks (extraAttacks.ts): Unit::Update's (U l.568–587), which Player::Update runs (PU l.76) before its swing
+        // (PU l.158–225): the swing kind, before the hands.
+        const extra = extraAttacksDue(unit);
+        if (extra !== null && offer(extra, SWING, unit.id, -1)) { what = W_EXTRA_ATTACKS; on = unit; onState = state; }
         // The swing (PU l.158–225) at its exact ms; the hand as the unit's own order (main 0, off 1).
         const due = swingDue(world, unit, state);
         if (due && offer(due.at, SWING, unit.id, due.hand)) { what = W_SWING; on = unit; onState = state; num = due.hand; }
@@ -1262,6 +1267,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
           break;
         }
         case W_SWING: runSwing(world, unit, state, num as Hand, at); break;
+        case W_EXTRA_ATTACKS: runExtraAttacks(world, unit, (victim) => extraAttackerStateUpdate(world, unit, victim, at)); break;
         case W_AUTO_SHOT: runAutoShot(world, unit, state, at); break;
         case W_PASSIVE_TICK: {
           const timer = p as CasterState["passiveTicks"][number], id = num;

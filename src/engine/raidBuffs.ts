@@ -503,8 +503,9 @@ function debuffTargets(world: World): Unit[] {
 const FINISHING_MOVE = { ex: 1, bit: 0x00100000 | 0x00400000 };
 /**
  * [I] An infinite debuff a script keeps up while its provider's own auras are on the target: Savage Combat 58683 goes within 1 s of the
- * rogue's last poison on the target (spell_rog_savage_combat, spell_rogue.cpp l.69–93). The rogue's poisons are not modelled: at her
- * death it lasts Deadly Poison IX 57970's 12 s (Spell.dbc, read 5 Dec 2026 with tools/spell-dump.ts), as her last poison would.
+ * rogue's last poison on the target (spell_rog_savage_combat, spell_rogue.cpp l.69–93). A model rogue's poisons are not modelled (a runner
+ * rogue's are since 17 Dec 2026, and her debuff comes and goes by the script, scripts/rogue.ts): at her death it lasts Deadly Poison IX
+ * 57970's 12 s (Spell.dbc, read 5 Dec 2026 with tools/spell-dump.ts), as her last poison would.
  */
 const KEPT_BY_PROVIDER: Readonly<Record<number, number>> = { 58683: 12000 };
 

@@ -4,7 +4,7 @@
 // soulbound and trade are not modelled: a player's bags hold anything (EQUIP_ERR_INVENTORY_FULL is never met).
 
 import type { Unit } from "../types.ts";
-import { carriedItem, carriedItems, type SpellInfo } from "./data.ts";
+import { ATTR, AURA_EFFECTS, carriedItem, carriedItems, hasAttr, type SpellInfo } from "./data.ts";
 
 /** Player::GetItemCount. */
 export const itemCount = (unit: Unit, entry: number): number => unit.items?.[entry] ?? 0;
@@ -66,6 +66,10 @@ export function checkItems(caster: Unit, spell: SpellInfo, target: Unit | null):
   if (caster.kind !== "player") return null;
   const castItem = castItemOf(spell.id);
   if (castItem !== null && itemCount(caster, castItem) < 1) return "SPELL_FAILED_ITEM_NOT_READY";
+  // No item target: the required item must be equipped (S l.7595–7602, Player::HasItemFitToSpellRequirements P l.12825–12860), for a weapon
+  // class spell (17 Dec 2026: Backstab and Ambush need a dagger; the Combat Rogue wears axes, Gear.ts). An armour-class requirement (a shield)
+  // is left as it was [I].
+  if (spell.itemClass === ITEM_CLASS_WEAPON && !hasWeaponFitToSpell(caster, spell)) return "SPELL_FAILED_EQUIPPED_ITEM_CLASS";
   for (const [entry, count] of spell.cast.reagents ?? []) {
     const usedUp = castItem === entry && (carriedItem(entry).use?.charges ?? 0) < 0;
     if (itemCount(caster, entry) < count + (usedUp ? 1 : 0)) return "SPELL_FAILED_REAGENTS";
@@ -76,7 +80,38 @@ export function checkItems(caster: Unit, spell: SpellInfo, target: Unit | null):
     const item = carriedItem(e.item);
     if (!canStore(at, e.item, Math.min(Math.max(e.points, 1), Math.max(item.stackable, 1)))) return item.limitCategory ? "SPELL_FAILED_TOO_MANY_OF_ITEM" : "ERR_ITEM_MAX_COUNT";
   }
+  // The weapon presence of SPELL_ATTR3_REQUIRES_MAIN_HAND_WEAPON and _OFF_HAND_WEAPON (S l.8059–8090; as cast.ts weaponRefusal for a triggered cast).
+  if (spell.itemClass >= 0) {
+    if (hasAttr(spell, ATTR.REQUIRES_MAIN_HAND_WEAPON) && !fitsSpell(caster.sheet?.mainHand, spell)) return "SPELL_FAILED_EQUIPPED_ITEM_CLASS_MAINHAND";
+    if (hasAttr(spell, ATTR.REQUIRES_OFF_HAND_WEAPON) && !fitsSpell(caster.sheet?.offHand, spell)) return "SPELL_FAILED_EQUIPPED_ITEM_CLASS_OFFHAND";
+  }
   return null;
+}
+
+/** ITEM_CLASS_WEAPON (ItemTemplate.h). */
+const ITEM_CLASS_WEAPON = 2;
+/** INVTYPE_WEAPON, INVTYPE_WEAPONMAINHAND, INVTYPE_WEAPONOFFHAND (ItemTemplate.h). */
+const INVTYPE_WEAPON = 13, INVTYPE_WEAPONMAINHAND = 21, INVTYPE_WEAPONOFFHAND = 22;
+/**
+ * Item::IsFitToSpellRequirements for a weapon (Item.cpp l.878–911): the spell's item class and subclass mask, then its inventory type mask,
+ * which a one-hander (INVTYPE_WEAPON) passes when the mask holds the main or the off hand (l.902–905). The vellum case is enchanting's only.
+ */
+const fitsSpell = (w: { subclass: number; inventoryType: number } | null | undefined, spell: SpellInfo): boolean => {
+  if (!w || spell.itemClass !== ITEM_CLASS_WEAPON) return false;
+  if (spell.itemSubclassMask !== 0 && (spell.itemSubclassMask & (1 << w.subclass)) === 0) return false;
+  if (spell.itemInventoryMask === 0) return true;
+  if (w.inventoryType === INVTYPE_WEAPON && (spell.itemInventoryMask & ((1 << INVTYPE_WEAPONMAINHAND) | (1 << INVTYPE_WEAPONOFFHAND)))) return true;
+  return (spell.itemInventoryMask & (1 << w.inventoryType)) !== 0;
+};
+/**
+ * HasItemFitToSpellRequirements' weapon case (P l.12834–12860): a usable item in the main-hand, off-hand or ranged slot fit to the spell;
+ * else, for a spell that is not passive, with no fitting item in those slots at all, any aura effect passes (l.12841–12857: disarmed auras
+ * such as Bladestorm). The sheet's weapons are the usable ones (no disarm or broken item is modelled).
+ */
+function hasWeaponFitToSpell(caster: Unit, spell: SpellInfo): boolean {
+  const sheet = caster.sheet;
+  if (fitsSpell(sheet?.mainHand, spell) || fitsSpell(sheet?.offHand, spell) || fitsSpell(sheet?.ranged, spell)) return true;
+  return !hasAttr(spell, ATTR.PASSIVE) && spell.effects.some((e) => AURA_EFFECTS.has(e.effect));
 }
 
 /** SPELL_EFFECT_CREATE_ITEM. */

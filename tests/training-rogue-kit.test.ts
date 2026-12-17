@@ -59,11 +59,12 @@ test("Stealth gives FORM_STEALTH and MOD_STEALTH; the openers need it (ONLY_STEA
   run(world, 50, systems);
   assert.ok(hasStealthAura(me), "stealthed");
   assert.equal(heldForm(me), 30, "FORM_STEALTH");
-  assert.equal(refusal(AMBUSH), null, "Ambush from behind in stealth");
+  // Ambush needs a dagger (HasItemFitToSpellRequirements in CheckItems, S l.7595–7602): the premade's axes (Gear.ts, 17 Dec 2026) refuse it.
+  assert.deepEqual(refusal(AMBUSH), { refusal: "items", result: "SPELL_FAILED_EQUIPPED_ITEM_CLASS" }, "Ambush with axes");
   assert.equal(refusal(GARROTE), null, "Garrote from behind in stealth");
 });
 
-test("Ambush takes the rogue's stealth at its cast (AURA_INTERRUPT_FLAG_CAST, S l.3775–3788) and needs her behind (S l.6117–6119)", () => {
+test("an opener takes the rogue's stealth at its cast (AURA_INTERRUPT_FLAG_CAST, S l.3775–3788); Ambush and Backstab need her behind (S l.6117–6119) before their dagger (CheckItems, S l.6245)", () => {
   const front = rogue(false);
   front.me.power = 100;
   front.press(STEALTH);
@@ -76,11 +77,11 @@ test("Ambush takes the rogue's stealth at its cast (AURA_INTERRUPT_FLAG_CAST, S 
   run(world, 1100, systems);
   me.power = 100;
   const before = world.events.length;
-  press(AMBUSH);
+  press(GARROTE);
   run(world, 50, systems);
   const fresh = world.events.slice(before);
   assert.ok(fresh.some(e => e.e === "aura" && e.unit === me.id && e.spell === STEALTH && !e.on), "stealth gone");
-  assert.ok(fresh.some(e => (e.e === "damage" || e.e === "miss") && e.source === me.id && e.spell === AMBUSH), "Ambush cast");
+  assert.ok(fresh.some(e => (e.e === "aura" && e.unit === dummy.id && e.spell === GARROTE) || (e.e === "miss" && e.source === me.id && e.spell === GARROTE)), "Garrote cast");
   assert.ok(!hasStealthAura(me));
   void dummy;
 });
