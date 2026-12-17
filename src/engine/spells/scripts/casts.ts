@@ -21,6 +21,11 @@ export const SCRIPT_CASTS = {
   spell_warl_shadowflame: [47960, 61291],
   spell_warl_banish: [],
   spell_warl_curse_of_doom: [],
+  // The Destruction Warlock (17 Dec 2026): Shadowburn's shard aura casts nothing; Fel Synergy's heal of the pet; Soul Leech's heal, Improved
+  // Soul Leech's mana for caster and pet (ranks 1, 2) and Replenishment (WARL l.79–87).
+  spell_warl_shadowburn: [],
+  spell_warl_fel_synergy: [54181],
+  spell_warl_soul_leech: [30294, 54300, 59117, 54607, 59118, 57669],
   // The Elemental Shaman (scripts/shaman.ts): Lava Flows' haste ranks, Lightning Shield's damage rank 11, Lightning Overload's two copies.
   spell_sha_flame_shock: [64694, 65263, 65264],
   spell_sha_thunderstorm: [],
@@ -49,8 +54,8 @@ export const SCRIPT_CASTS = {
   spell_warr_bloodthirst_heal: [],
   spell_warr_deep_wounds_aura: [12868],
   spell_warr_deep_wounds: [12721],
-  // Bloodsurge's T10 4P path; Sudden Death's (52437, 71069) is not built.
-  spell_warr_extra_proc: [70849, 71072, 46916],
+  // Bloodsurge's T10 4P path, and Sudden Death's (the Arms Warrior, 17 Dec 2026): 52437 and Execute GCD Reduced 71069 (WAR l.1121–1132).
+  spell_warr_extra_proc: [70849, 71072, 46916, 52437, 71069],
   spell_warr_slam: [50783],
   spell_warr_heroic_strike: [],
   spell_warr_execute: [20647],
@@ -61,13 +66,18 @@ export const SCRIPT_CASTS = {
   spell_warr_glyph_of_blocking: [58374],
   spell_warr_item_t10_prot_4p_bonus: [70845],
   // The warriors' full kits (scripts/warrior.ts, 17 Dec 2026): Charge's rage, Retaliation's strike, Vigilance's parts.
-  spell_warr_charge: [34846],
+  spell_warr_charge: [34846, 65156],
   spell_warr_retaliation: [20240],
   spell_warr_mocking_blow: [],
   spell_warr_vigilance: [68066, 59665, 50725],
   spell_warr_vigilance_redirect_threat: [],
   spell_warr_vigilance_trigger: [],
   spell_warr_shattering_throw: [],
+  // The Arms Warrior (scripts/warrior.ts, 17 Dec 2026): Unrelenting Assault's two triggers (WAR l.529–542).
+  spell_warr_rend: [],
+  spell_warr_overpower: [64849, 64850],
+  spell_warr_sweeping_strikes: [12723, 26654],
+  spell_warr_weapon_required_proc: [],
   spell_sha_t10_elemental_4p_bonus: [],
   spell_sha_item_t10_elemental_2p_bonus: [],
   spell_sha_clearcasting: [],
@@ -375,9 +385,16 @@ export const SCRIPT_CASTS = {
   spell_rog_vanish: [1784],
   spell_rog_vanish_purge: [],
   spell_rog_shiv: [5940],
-  // Deadly Poison at five stacks applies the other weapon's rogue poisons (ROG l.252–295): the premade's Instant Poison IX 57965 on the main hand
-  // (specs.ts SPECS imbues); another poison there is an error at its cast (checkScriptCast).
+  // Deadly Poison at five stacks applies the other weapon's rogue poisons (ROG l.252–295): the premades' Instant Poison IX 57965 (Combat's main
+  // hand, Assassination's off hand: specs.ts SPECS imbues); another poison there is an error at its cast (checkScriptCast).
   spell_rog_deadly_poison: [57965],
+  // The Assassination Rogue (17 Dec 2026). Mutilate's AfterCast removes Cold Blood (ROG l.1179–1212); Cold Blood's, Focused Attacks' and
+  // Overkill's counter's scripts cast nothing (ROG l.1107–1141, l.1084–1104, l.826–858); Cut to the Chase refreshes Slice and Dice (l.860–882).
+  spell_rog_mutilate: [],
+  spell_rog_cold_blood: [],
+  spell_rog_focused_attacks: [],
+  spell_rog_overkill: [],
+  spell_rog_cut_to_the_chase: [],
 } as const satisfies Record<string, readonly number[]>;
 
 /**
@@ -416,7 +433,8 @@ export const AURA_CASTS: Readonly<Record<number, readonly number[]>> = { 225: [4
  * at its removal by an enemy spell (SAU l.1773–1832; S7a1 Task 6).
  */
 // Bestial Wrath 19574: The Beast Within's 34471 at the pet's owner (SAU l.1963–1978; the Beast Mastery Hunter, 17 Dec 2026).
-export const SPECIFIC_MOD_CASTS: Readonly<Record<number, readonly number[]>> = { 48066: [56160, 47755, 63654, 63653, 63655, 63652], 48300: [63675, 75999], 19574: [34471] };
+// Stealth 1784 (the Assassination Rogue, 17 Dec 2026): Overkill's 58427 at the apply and its counter aura 58428 at the removal (SAU l.1947–1959).
+export const SPECIFIC_MOD_CASTS: Readonly<Record<number, readonly number[]>> = { 48066: [56160, 47755, 63654, 63653, 63655, 63652], 48300: [63675, 75999], 1784: [58427, 58428], 19574: [34471] };
 
 /**
  * The spells AuraEffect::HandleAuraDummy casts by id at an aura's apply (SAE l.5192–5420; spells/auraDummy.ts), by the applied aura's spell:
@@ -445,6 +463,12 @@ export const SHAPESHIFT_CASTS: Readonly<Record<number, readonly number[]>> = { 1
  * Shadow Bite 54053: Improved Felhunter's mana 54425 for the pet of an owner with the talent (SE l.445–458).
  */
 export const SCHOOL_DMG_CASTS: Readonly<Record<number, readonly number[]>> = { 54053: [54425] };
+
+/**
+ * The spells Spell::EffectDummy casts by id (SE l.691–806), by the spell: runner.ts checkKit adds them; the export gives them cast fields.
+ * Hunger for Blood 51662: 63848 at the caster (SE l.769–776; the Assassination Rogue, 17 Dec 2026).
+ */
+export const EFFECT_DUMMY_CASTS: Readonly<Record<number, readonly number[]>> = { 51662: [63848] };
 
 /**
  * The spells Spell::EffectDispel casts by id on a success, by the dispel spell (17 Dec 2026, the warlock's full kit): runner.ts checkKit adds

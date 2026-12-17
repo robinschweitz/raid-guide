@@ -18,13 +18,14 @@ import { emit, inWorld } from "../world.ts";
 import { unitRng } from "../rng.ts";
 import { removeAuraEntry } from "../combat.ts";
 import { ATTR, AURA_EFFECTS, dataGeneration, DMG_CLASS, EFFECT, enchantProcOf, hasAttr, moduleSpellInfo, procConditionsOf, procOf, recordHasAttr, recordOf, scriptNamesOf, spellInfo, WEAPON_EFFECTS, type EffectData, type EnchantProcEntry, type ProcCondition, type ProcEntry, type SpellInfo, type SpellRecord } from "./data.ts";
-import { applyModF, AURA, auraKey, auraModsOf, heldAmount, isAffected, OP, passiveKey, spellMod, type CastContext } from "./mods.ts";
+import { applyModF, AURA, auraKey, auraModsOf, heldAmount, isAffected, OP, passiveKey, spellMod, spellModsOfOp, type CastContext } from "./mods.ts";
 import { isEnemyOf, mostHpMissingInRaid } from "./friendly.ts";
 import { rollChance } from "./rolls.ts";
 import { auraScripts, castHooks, inScript, outsideScripts, provisionHooks, requireScript, type AuraScript, type HitOpts, type ProcCall } from "./hooks.ts";
 import { castTriggered, isLaunching, procTriggerDamage } from "./cast.ts";
 import { isImmuneToDamage } from "./immunity.ts";
 import { casterState } from "./state.ts";
+import { addComboPoints } from "./combo.ts";
 import { hasAuraEffect } from "./scripts/common.ts";
 import { isPeriodicDamage } from "./taken.ts";
 import type { DamageExtra } from "../combat.ts";
@@ -507,8 +508,9 @@ export function ppmOfSpeed(caster: Unit, record: SpellRecord, speed: number, rat
 function procChance(c: Candidate, ev: ProcEvent): number {
   let chance = f(c.entry.chance);
   if ((ev.damage !== null || ev.heal !== undefined) && c.entry.ppm) chance = ppmChance(c.caster, c.spell, ev.spell, ev.typeMask & P.DONE_OFFHAND_ATTACK ? 1 : 0);
-  // Player::ApplySpellMod(GetId(), SPELLMOD_CHANCE_OF_SUCCESS) of the caster (l.2425–2427).
-  if (!recordHasAttr(c.record, IGNORE_CASTER_MODIFIERS)) chance = spellMod(c.record, OP.CHANCE_OF_SUCCESS, chance, auraModsOf(c.caster), f);
+  // Player::ApplySpellMod(GetId(), SPELLMOD_CHANCE_OF_SUCCESS) of the caster's GetSpellModOwner (l.2425–2427): a pet's owner player (the
+  // Destruction Warlock, 17 Dec 2026: Empowered Imp 47223's +100 on the Imp's 54278, whose chance is 0).
+  if (!recordHasAttr(c.record, IGNORE_CASTER_MODIFIERS)) chance = spellMod(c.record, OP.CHANCE_OF_SUCCESS, chance, spellModsOfOp(c.caster, OP.CHANCE_OF_SUCCESS), f);
   if ((c.entry.attributes & ATTR_P.REDUCE_PROC_60) && ev.actor.level > 60) chance = Math.max(0, f(f(1 - f(f(ev.actor.level - 60) / 30)) * chance));
   return chance;
 }
@@ -724,6 +726,8 @@ function modOwnerProcs(world: World, ev: ProcEvent): [number, Candidate][] {
 
 /** Unit::TriggerAurasProcOnEvent (U l.12574–12637): the actor's auras, then the action target's. */
 function raise(world: World, actorEv: ProcEvent, targetEv: ProcEvent | null, actorSide = true, opts: { heldOnly?: boolean } = {}): void {
+  // ProcSkillsAndAuras (U l.6591–6598): the actor's reactives, then the victim's.
+  if (actorEv.typeMask && actorEv.target) attackerReactives(actorEv.actor, actorEv.target, actorEv);
   if (targetEv?.target) reactives(targetEv.target, targetEv);
   const mine = actorSide ? [...prepare(world, actorEv.actor, actorEv), ...modOwnerProcs(world, actorEv)] : [];
   const theirs = targetEv && targetEv.typeMask && targetEv.target ? prepare(world, targetEv.target, targetEv, opts.heldOnly) : [];
@@ -740,9 +744,8 @@ const MELEE_BASED = P.DONE_MELEE_AUTO_ATTACK | P.TAKEN_MELEE_AUTO_ATTACK | P.DON
 /**
  * Unit::ProcSkillsAndReactives' victim side (U l.12442–12505), from ProcSkillsAndAuras (l.6598) before the auras: at a melee-based hit in
  * the HIT phase, a dodge (not for a rogue: Riposte), a parry (not for a hunter: AURA_STATE_HUNTER_PARRY, not built) or a block sets
- * AURA_STATE_DEFENSE for REACTIVE_TIMER_START (CasterState.defenseUntil). Only runner units keep it (casterState). The attacker's side
- * (Overpower's REACTIVE_OVERPOWER, a warrior's combo points on a dodge, l.12506–12530) and the skill updates are not built: no kit reads
- * them (Overpower is not in the warriors' kits).
+ * AURA_STATE_DEFENSE for REACTIVE_TIMER_START (CasterState.defenseUntil). Only runner units keep it (casterState). The attacker's side is
+ * attackerReactives; the skill updates are not built (no weapon skill is kept).
  */
 function reactives(victim: Unit, ev: ProcEvent): void {
   if (!(ev.typeMask & MELEE_BASED) || ev.phase !== PHASE.HIT) return;
@@ -750,6 +753,21 @@ function reactives(victim: Unit, ev: ProcEvent): void {
   if (!state) return;
   const defense = (ev.hitMask & HIT.DODGE && victim.cls !== "rogue") || (ev.hitMask & HIT.PARRY && victim.cls !== "hunter") || (ev.hitMask & HIT.BLOCK);
   if (defense) state.defenseUntil = ev.at + 5000;
+}
+
+/**
+ * Unit::ProcSkillsAndReactives' attacker side (U l.12506–12524; the Arms Warrior's Overpower, 17 Dec 2026): at a melee-based hit in the HIT
+ * phase that the target dodged (not in Ghost Wolf form, l.12450–12451), a warrior adds one combo point on the target (AddComboPoints, combo.ts)
+ * and starts REACTIVE_OVERPOWER for REACTIVE_TIMER_START 5000 ms (Unit.h l.623, l.1875; CasterState.overpowerUntil), whose end clears the
+ * combo points (UpdateReactives U l.13038–13043, runner.ts). A hunter pet's Wolverine Bite (l.12519–12523) is no runner's: not built.
+ * Only runner units keep combo points (casterState).
+ */
+function attackerReactives(actor: Unit, target: Unit, ev: ProcEvent): void {
+  if (!(ev.typeMask & MELEE_BASED) || ev.phase !== PHASE.HIT || !(ev.hitMask & HIT.DODGE) || actor.cls !== "warrior") return;
+  const state = casterState(actor);
+  if (!state) return;
+  addComboPoints(actor, target, 1);
+  state.overpowerUntil = ev.at + 5000;
 }
 
 /**
@@ -1125,6 +1143,19 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   47476, 49039, 48266, 48265, 33891, 24867, 24864, 17099, 17057, 2893, 3137, 48575, 8983, // The Death Knight and druid kits (17 Dec 2026, above).
   47843, 31117, 57946, 31818, // Unstable Affliction and its backlash; Life Tap and its mana gain on self.
   70840, // Devious Minds: damage bonus on self (warlock T10 four-piece).
+  // The Destruction Warlock (17 Dec 2026; Spell.dbc read that day; spell_custom_attr: Conflagrate's only row, CU_NO_POSITIVE_TAKEN_BONUS
+  // 0x200000, db_world 2026_07_25_06.sql l.48, no CU_POSITIVE/NEGATIVE bit). Negative, at TARGET_UNIT_TARGET_ENEMY 6 (a non-positive target,
+  // SI l.3248–3249) or TARGET_UNIT_DEST_AREA_ENEMY 16: Conflagrate 17962 (SCHOOL_DAMAGE, PERIODIC_DAMAGE at 6), Chaos Bolt 59172 and the Imp's
+  // Firebolt 47964 (SCHOOL_DAMAGE alone, SI l.3091–3105), Shadowburn 47827 (TRIGGER_SPELL, SCHOOL_DAMAGE at 6) and its 29341 (CHANNEL_DEATH_ITEM
+  // 86 at 6; Attributes 0x08010000, no AURA_IS_DEBUFF), Shadowfury 47847 (SCHOOL_DAMAGE and MOD_STUN at 16), Aftermath's daze 18118
+  // (MOD_DECREASE_SPEED 33 at 6). Positive, all at TARGET_UNIT_CASTER 1 or TARGET_UNIT_MASTER 27: Backdraft 54277 (ADD_PCT_MODIFIER 108 of
+  // SPELLMOD_CASTING_TIME 10 and SPELLMOD_GLOBAL_COOLDOWN 21, −30: only SPELLMOD_COST counts, SI l.3210–3236), Backlash 34936 (the same of 10,
+  // −100), Pyroclasm 63244 (MOD_DAMAGE_PERCENT_DONE 79, +6: negative below 0 only, l.3121–3128), Empowered Imp 47283 (ADD_FLAT_MODIFIER 107
+  // of SPELLMOD_CRITICAL_CHANCE 7, +100, at 27).
+  17962, 59172, 47964, 47827, 29341, 47847, 18118, 54277, 34936, 63244, 47283,
+  // Fel Synergy's 54181 (HEAL 10 at TARGET_UNIT_PET 5), Soul Leech's 30294 (HEAL at 1) and Improved Soul Leech's mana 54300, 59117 (ENERGIZE_PCT
+  // 137 at 1) and 54607, 59118 (the same at 5): HEAL and ENERGIZE_PCT are always positive (SI l.3080–3086); no spell_custom_attr row.
+  54181, 30294, 54300, 59117, 54607, 59118,
   // The Shadowfiend (17 Dec 2026, guardians.ts; Spell.dbc read that day, no spell_custom_attr row for any): Shadowfiend 34433 (negative:
   // effect 0 SUMMON at TARGET_DEST_TARGET_ENEMY 53, a non-positive target, SI l.3276–3287; attributes 0x50000, no AURA_IS_DEBUFF);
   // Shadowcrawl 63619, the Shadowfiend's autocast (negative: effect 0 TRIGGER_SPELL at TARGET_UNIT_TARGET_ENEMY 6); its Warp 35779
@@ -1268,6 +1299,16 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // No spell_custom_attr row for any.
   64382, 20252, 20253, 11578, 7922, 1161, 694, 20240, 47440, 55694, 2457, 20230, 34846, 50720, 50725, 59665, 68066, 20164,
   20165, 21084, 20375, 1038, 53055, 20170, 20167, 25742, 20187,
+  // The Arms Warrior (17 Dec 2026), each read in Spell.dbc; no spell_custom_attr row for any (checked 17 Dec 2026). Harmful at the enemy 6:
+  // Rend 47465 (PERIODIC_DAMAGE), Overpower 7384 (WEAPON_PERCENT_DAMAGE, DUMMY), Mortal Strike 47486 (MOD_HEALING_PCT −50, weapon damage),
+  // Sweeping Strikes' hits 12723 (SCHOOL_DAMAGE) and 26654 (weapon damage); Bladestorm's Whirlwind 50622 (weapon damage at the caster's area
+  // 22/15). Unrelenting Assault's 64849 and 64850 at the caster 1 but SPELL_ATTR0_AURA_IS_DEBUFF (SI l.3059–3061): harmful. Helpful at the
+  // caster 1: Bladestorm 46924 (its PERIODIC_TRIGGER_SPELL of 50622, whose effects at a positive target, 50622's TRIGGER_SPELL at 22/0, are
+  // positive when deep, SI l.3141–3157 and l.3262; MECHANIC_IMMUNITY_MASK, ALLOW_ONLY_ABILITY), Sweeping Strikes 12328 (DUMMY), Taste for
+  // Blood 60503 (ABILITY_IGNORE_AURASTATE).
+  // Trauma's debuff 46857 (MOD_MECHANIC_DAMAGE_TAKEN_PERCENT +30 at the enemy 6): harmful. Juggernaut's 65156 (ADD_FLAT_MODIFIER at 1) and
+  // Wrecking Crew's Enrage 57522 (MOD_DAMAGE_PERCENT_DONE +10 at 1): helpful.
+  47465, 7384, 47486, 12723, 26654, 50622, 64849, 64850, 46924, 12328, 60503, 46857, 65156, 57522,
   // No Teleport 65219, the charges' ExcludeTargetAuraSpell (preCastSpell asks it): no effect, so every _IsPositiveEffect(i) of an empty
   // effect is positive (target 0/0, l.3262) and the spell positive: no precast aura.
   65219,
@@ -1531,6 +1572,20 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // The Sharpened Twilight Scale 54569's proc (the Survival Hunter's trinket): Piercing Twilight 75458 (positive: MOD_ATTACK_POWER 99 and
   // MOD_RANGED_ATTACK_POWER 124 at TARGET_UNIT_CASTER 1, neither in the aura switch; no spell_custom_attr row, read 17 Dec 2026).
   60053, 53352, 63672, 49012, 49010, 56453, 67544, 34501, 34837, 34720, 64418, 64419, 64420, 75458,
+  // The Assassination Rogue (17 Dec 2026; Spell.dbc as exported, spell_custom_attr read 17 Dec 2026: a row for Envenom 57993 alone). Negative:
+  // Mutilate 48666 (ADD_COMBO_POINTS and two TRIGGER_SPELL at TARGET_UNIT_TARGET_ENEMY 6), its strikes 48664 and 48665 (NORMALIZED_WEAPON_DMG at
+  // 6), Hunger for Blood 51662 (DUMMY at 6). Positive, at TARGET_UNIT_CASTER 1, no SPELL_ATTR0_AURA_IS_DEBUFF: Hunger for Blood's buff 63848
+  // (MOD_DAMAGE_PERCENT_DONE +5: SI l.3120–3128 tests its sign), Overkill 58427 (MOD_POWER_REGEN_PERCENT +30, not in the switch), Overkill's
+  // counter 58428 (a SCRIPT_EFFECT since SIC l.729–735), Cold Blood 14177 (ADD_FLAT_MODIFIER on SPELLMOD_CRITICAL_CHANCE: only SPELLMOD_COST is
+  // tested, SI l.3215–3240). Envenom 57993: its spell_custom_attr row 0x0E000000 is SPELL_ATTR0_CU_POSITIVE_EFF0|1|2 (SpellInfo.h l.202–204),
+  // so SpellInfo::IsPositive() holds (SI l.1282–1285) although its damage effect is at 6: in POSITIVE_AT_TARGET below.
+  48666, 48664, 48665, 51662, 63848, 58427, 58428, 14177, 57993,
+  // Its talents' casts: Seal Fate's 14189 (ADD_COMBO_POINTS at 6: negative), Master Poisoner's 45176 (APPLY_AURA MOD_CRIT_CHANCE_FOR_CASTER at
+  // 6, not in the switch: negative), Focused Attacks' 51637 (ENERGIZE at TARGET_UNIT_CASTER 1: always positive, SI l.3080–3086).
+  14189, 45176, 51637,
+  // Its trinket Sharpened Twilight Scale's Piercing Twilight 75458 (MOD_ATTACK_POWER and MOD_RANGED_ATTACK_POWER +1304 at TARGET_UNIT_CASTER 1,
+  // neither in the switch; no SPELL_ATTR0_AURA_IS_DEBUFF): positive.
+  75458,
   // The Beast Mastery Hunter (17 Dec 2026; Spell.dbc read that day, SI l.3057–3262): Bestial Wrath 19574 (MOD_SCALE 61, MOD_DAMAGE_PERCENT_DONE
   // 79 +50, MECHANIC_IMMUNITY 77 of MECHANIC_STUN 12, all at TARGET_UNIT_PET 5): positive; The Beast Within's buff 34471 (MOD_POWER_COST_SCHOOL_PCT
   // 72 −50, which the aura switch does not list, 79 +10, 77 stun, at 1): positive; Spirit Bond's 19579 (APPLY_AREA_AURA_PET 119, outside the
@@ -1545,6 +1600,8 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).
  */
 const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52985, 41637, 988, 48011, 19658,
+  // Envenom 57993: every effect SPELL_ATTR0_CU_POSITIVE_EFFn by its spell_custom_attr row (POSITIVITY_CHECKED's note; the Assassination Rogue).
+  57993,
   // Killing Spree's teleport 57840 (TargetB TARGET_DEST_TARGET_BACK 65) and Horn of Winter 57623 (effect 1's TargetA 0), 17 Dec 2026 (above).
   57840, 57623,
   // Warp 35779 (TargetB 65, as 57840) and Mana Leech's ENERGIZE_PCT 34650 at TARGET_UNIT_TARGET_ANY 25 (always positive, SI l.3080–3085),

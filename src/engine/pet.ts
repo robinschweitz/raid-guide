@@ -19,6 +19,7 @@ export const PETS: Readonly<Record<string, PetDef>> = {
   // The Beast Mastery Hunter's wolf: the 20-point talent link (specs.ts PET_KINDS).
   "wolf-beast-mastery": { data: "wolf-beast-mastery", name: "Wolf", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
   felhunter: { data: "felhunter", name: "Felhunter", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
+  imp: { data: "imp", name: "Imp", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
 };
 
 /** Unit::GetOwner: the unit whose pet this is, or null. */

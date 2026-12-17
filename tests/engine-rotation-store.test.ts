@@ -17,6 +17,10 @@ test("the files are the rotations', by file name: fire-mage holds mage:ranged, b
     "warrior:melee": "fury-warrior", "warrior:tank": "prot-warrior", "rogue:melee": "combat-rogue", "druid:melee": "feral-cat", "druid:tank": "feral-bear", "shaman:healer": "resto-shaman",
     // The further specs (17 Dec 2026, specs.ts specKey).
     "mage:ranged:arcane": "arcane-mage", "hunter:hunter:survival": "survival-hunter",
+    // The spec keys (17 Dec 2026).
+    "warrior:melee:arms": "arms-warrior",
+    "rogue:melee:assassination": "assassination-rogue",
+    "warlock:ranged:destruction": "destruction-warlock",
     "hunter:hunter:beast-mastery": "beast-mastery-hunter" });
   assert.deepEqual(rotationFile("fire-mage"), { status: 200, text: "ok", spec: "mage:ranged" });
   assert.equal(rotationFile("Fire_Mage").status, 400);
