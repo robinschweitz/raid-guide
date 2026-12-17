@@ -38,7 +38,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Elemental Shaman (stand-in for Yegos) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems (17 Dec 2026) | done (dummy) |
 | Restoration Shaman (stand-in for Khaonan) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged); totems and Mana Tide (17 Dec 2026) | done (dummy) |
 | Enhancement Shaman (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems and Fire Nova (17 Dec 2026) | done (dummy) |
-| Retribution Paladin (not in the raid) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Retribution Paladin (not in the raid) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing (capture tool tools/parity-ret.ts built 18 Dec 2026, not run; see Retribution below) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Holy Paladin (not in the raid) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); reported, not judged | done (dummy) |
 | Shadow Priest (not in the raid) | partial (manual starter, 11 Dec 2026; full bar 17 Dec 2026, commit 49f63c3) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); not passed | done (dummy) |
 | Feral Druid, cat (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full bar and form changes in the fight 17 Dec 2026, commit 2ca94c5) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
@@ -289,6 +289,20 @@ second on the dummy (seed 1, 110 s), not compared with anything. Not built or no
   Justice, Light (its heal 20167 with spell_bonus_data's AP share, heal.ts) and Wisdom, Judgement of Justice, Divine Protection, the
   Hands of Protection, Freedom, Sacrifice and Salvation (spell_pal_hand_of_salvation), Cleanse, Repentance, Turn Evil (the client's
   creature type test, clientTargets.ts clientCreatureType, Wow.exe 0x71f300).
+  Parity on the reference server (18 Dec 2026, stopped by the owner's change of plan before any capture):
+  - **Built:** the capture tool `tools/parity-ret.ts` (setup with the lock and the snapshot, the units A and B 31146 and N 32854, segments
+    `rotation` with Seal of Vengeance, `command` with Seal of Command, `execute` with N kept at 19 % by `.damage N pct` for Hammer of
+    Wrath; restore and the lock's release as S12b's), its fixture type (S6b's PalFixture) and PalView's `role`/`race` options
+    (tests/parity-paladin-view.ts) for the Ret premade's sheet. Typechecked only; never run against the server.
+  - **Missing:** the reference character Parityret (a Dwarf, `tools/parity-create.sh Parityret 2 2`, then `tools/parity-character.ts
+    setup|read paladin:melee` for tests/fixtures/sheets/paladin-melee.json and its row in tests/engine-sheet-parity.test.ts); the
+    capture (tests/fixtures/spells/parityret.json); the exact and coarse tests (Crusader Strike, Divine Storm and its heal 54172, the
+    judgements with Glyph of Judgement and Heart of the Crusader 54499, Judgements of the Wise 31930, Exorcism with The Art of War
+    59578, Consecration with its glyph, Hammer of Wrath with Sanctified Wrath, Avenging Wrath, Righteous Vengeance 61840, Sheath of
+    Light 54203, Vengeance 20053, the two-hander's white swings); every mismatch they would find. The seal hit 42463, Holy Vengeance's
+    ticks and Judgement of Vengeance were checked at the Prot premade's stats in S6b.
+  - **The fight auras the sheet read may catch** (seals, The Art of War, Vengeance, Avenging Wrath) must leave the view's sheet buffs:
+    PalView's TRANSIENT list is S6b's (the tank's), not yet the Ret's.
   Missing:
   - **Seal of Command** — not in the kit: spell_pal_seal_of_command casts 20424 with SPELLVALUE_MAX_TARGETS (PAL l.178–229), and
     Judgements of the Just's cleave (l.996–1010); neither is built.

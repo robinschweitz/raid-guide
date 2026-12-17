@@ -137,13 +137,18 @@ export class PalView {
    */
   readonly #buffGaps: [number, number][] = [];
 
-  constructor(capture: PalFixture) {
+  /**
+   * `opts`: the premade's role and the race (the Retribution Paladin's parity, tests/parity-ret-view.ts: "melee", Parityret a Dwarf too);
+   * the defaults are S6b's Paritypal.
+   */
+  constructor(capture: PalFixture, opts: { role?: "tank" | "melee"; race?: number; name?: string } = {}) {
     this.capture = capture;
     this.player = capture.player;
-    this.sheet = sheetOf({ cls: "paladin", role: "tank", race: PAL_RACE, icc: false, enhancements: false, buffs: sheetBuffsOf(capture) });
+    const role = opts.role ?? "tank";
+    this.sheet = sheetOf({ cls: "paladin", role, race: opts.race ?? PAL_RACE, icc: false, enhancements: false, buffs: sheetBuffsOf(capture) });
     this.world = createWorld({ profile: "azerothcore", seed: 1, difficulty: "10n" });
     this.world.boss = "dummy";
-    this.#pal = addUnit(this.world, { kind: "player", name: "Paritypal", cls: "paladin", role: "tank", pos: { x: 0, y: 0 }, facing: 0, maxHp: this.sheet.maxHealth, sheet: this.sheet });
+    this.#pal = addUnit(this.world, { kind: "player", name: opts.name ?? "Paritypal", cls: "paladin", role, pos: { x: 0, y: 0 }, facing: 0, maxHp: this.sheet.maxHealth, sheet: this.sheet });
     // The runner's state, so a held fight aura makes the sheet again (palAt, character/held.ts refreshHeld needs a caster).
     enableCaster(this.#pal, 0);
     this.#units.set(capture.player, this.#pal);
