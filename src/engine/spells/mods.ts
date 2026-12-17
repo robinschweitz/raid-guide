@@ -73,7 +73,9 @@ export interface CastContext { spell: number; applied: string[]; castTime?: numb
    */
   object?: { x: number; y: number; z?: number };
   /** GetCastItem: the weapon's equipment slot (16, 17) of an enchant's combat spell (cast.ts TriggerOptions.castItem). */
-  castItem?: number }
+  castItem?: number;
+  /** CustomSpellValues' SPELLVALUE_MAX_TARGETS (S l.8856: m_spellValue->MaxAffectedTargets), which a script's target filter reads (Seal of Command's 20424). */
+  maxAffectedTargets?: number }
 
 /**
  * ApplyAttackTimePercentMod's factor for one amount (U l.13134–13151 with ApplyPercentModFloatVar l.13129–13132): a positive amount

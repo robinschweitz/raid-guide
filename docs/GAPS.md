@@ -247,8 +247,8 @@ second on the dummy (seed 1, 110 s), not compared with anything. Not built or no
 - **Righteous Fury's recast** — not in the kit (a sheet self buff all fight).
 - **Turn Evil and Repentance at a creature of the right type** — the client and the server refuse them at the dummy (its type 9,
   SPELL_FAILED_BAD_TARGETS); the hit on an undead or a humanoid (fear, incapacitate) is not tested.
-- **Seal of Command and its cleave** — not modelled (a deviation from the guide's AoE part) — scripts/paladin.ts (PAL
-  l.178–229, l.996–1010) — spec S6 "Not in S6"; RT not-in-S6.
+- **Seal of Command and its cleave** — built 18 Dec 2026 (scripts/paladin.ts; PAL l.178–246, l.996–1010, l.1023–1040) and on the
+  Retribution kit and bar, but not in the Protection rotation or kit and not checked in a fight.
 - **A paladin interrupt** (Deathwhisper's interrupt rule names the off-tank slot) — not modelled — bots.ts INTERRUPT —
   spec S6 "Not in S6".
 - **Seal of Wisdom at low mana** — not modelled — prot-paladin.json — spec S6 [Fable, answer 8].
@@ -293,8 +293,15 @@ second on the dummy (seed 1, 110 s), not compared with anything. Not built or no
   Hands of Protection, Freedom, Sacrifice and Salvation (spell_pal_hand_of_salvation), Cleanse, Repentance, Turn Evil (the client's
   creature type test, clientTargets.ts clientCreatureType, Wow.exe 0x71f300).
   Missing:
-  - **Seal of Command** — not in the kit: spell_pal_seal_of_command casts 20424 with SPELLVALUE_MAX_TARGETS (PAL l.178–229), and
-    Judgements of the Just's cleave (l.996–1010); neither is built.
+  - **Seal of Command** (18 Dec 2026, unchecked: no smoke test, golden not run, not seen in the browser) — built:
+    spell_pal_seal_of_command_aura's CheckProc/HandleProc (PAL l.182–218: icon 3025 refused; 3 targets, 1 for flags[1] 0x60000; 20424
+    not triggered, with the aura effect), the 20424 FilterTargets on the chain (l.231–246: MaxAffectedTargets 1 clears the jumps;
+    cast.ts effectTargets "chain" now runs OnObjectAreaTargetSelect with ctx.maxAffectedTargets from TriggerOptions.maxTargets),
+    Judgements of the Just's cleave (l.996–1010, castTriggered 20424 with 3 targets), spell_pal_judgement_of_command (20425 DUMMY →
+    20467, l.1023–1040). The judgement script's silent fallback to 54158 for a seal whose EFFECT_2 judgement is not exported is now an
+    error. On the Retribution kit and bar (Warcraft Tavern's Retribution guide, cleave); the rotation keeps Seal of Vengeance. Not
+    checked: the chain's jump order and range against AzerothCore's, 20467's WEAPON_DAMAGE + 24% WEAPON_PERCENT_DAMAGE in the runner,
+    the proc's phase and spell-type masks (spell_proc 20375) against the runner's proc table.
   - **Seal of Righteousness with Libram of Valiance's icon 2025 or a holy MOD_DAMAGE_TAKEN on the target** — an error where met
     (scripts/paladin.ts).
   - **Divine Intervention, Redemption, the blessings and auras as casts** — not in the kits (out-of-fight or the raid's provisions).
@@ -892,15 +899,13 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
     AURA_STATE_ENRAGE (castable.ts hasEnrageState); Heroic Throw, Shattering Throw (spell_warr_shattering_throw), Demoralizing Shout,
     Challenging Shout, Taunt, Thunder Clap for Fury, Retaliation (spell_warr_retaliation), Mocking Blow (spell_warr_mocking_blow),
     Vigilance (spell_warr_vigilance: 68066 and the threat redirect 59665, the Taunt reset 50725), Recklessness and Pummel for Protection.
-  - **Commanding Shout** — not in the kit: MOD_INCREASE_HEALTH_2 (230) and its raid provision with Blood Pact are not built.
-  - **MOD_INCREASE_HEALTH_2 230** (18 Dec 2026, work in progress, not tested, golden not run): HandleAuraModIncreaseMaxHealth (SAE
-    l.4511–4532) is built (stamina.ts updateMaxHealth2 / reapplyMaxHealth2, auras.ts refresh, cast.ts AURAS_BUILT, petSheet.ts fold).
-    Still to do: Commanding Shout 47440 into the warrior KITS and bars, Blood Pact 47982 on the Imp's autocast (specs.ts PET_KINDS imp),
-    the received/provider path (providers.ts BUFF_AURAS lacks 230), a smoke test. Guides (Warcraft Tavern Fury/Arms/Protection warrior)
-    use Commanding Shout when paladins cover Battle Shout or no warlock brings Blood Pact.
-  - **Seal of Command** (next, not started): spell_pal_seal_of_command (PAL l.178–246) and spell_pal_judgement_of_command (20425 → 20467,
-    PAL l.1023–1040); the judgement script's silent fallback to 54158 when a seal's EFFECT_2 judgement is not exported
-    (scripts/paladin.ts judgementScript) should become an error.
+  - **Commanding Shout and Blood Pact** (18 Dec 2026, unchecked: no smoke test, golden not run, not seen in the browser):
+    MOD_INCREASE_HEALTH_2 230's HandleAuraModIncreaseMaxHealth (SAE l.4511–4532) is built (stamina.ts updateMaxHealth2 /
+    reapplyMaxHealth2, auras.ts refresh, cast.ts AURAS_BUILT, petSheet.ts fold). Commanding Shout 47440 is on the Fury, Arms and
+    Protection kits and bars (Warcraft Tavern's warrior guides: with paladins on Battle Shout, or no warlock with Blood Pact); Blood
+    Pact 47982 autocasts on the Imp (Warcraft Tavern's Destruction guide). Missing: the received/provider path (providers.ts BUFF_AURAS
+    lacks 230, so a raid without a warrior or Imp gets no 230 provision), the 230 stacking rule against Blood Pact (the same
+    SPELL_SPECIFIC group in AzerothCore, not checked here), the bots' use of Commanding Shout (the rotation is unchanged).
   - **Intervene** — not in the kit: its aura 59667 (SPELL_AURA_ADD_CASTER_HIT_TRIGGER 111, the intercept of the next attack) is not built.
   - **Victory Rush, Hamstring, Piercing Howl, Intimidating Shout, Disarm** — not in the kits (no raid use in the premades' play: the
     guides' lists name none of them for an ICC raider of these specs). Overpower and Rend are in the Arms kit (17 Dec 2026, below).

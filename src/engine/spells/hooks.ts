@@ -211,7 +211,7 @@ export interface SpellScript {
    * GetExplTargetUnit, or null. `at`: the cast's ms, where the selection knows it (cast.ts selectTargets of a "casterAndArea" spell: Killing
    * Spree's aura removals, ROG l.406–409).
    */
-  areaTargets?: Record<number, (world: World, caster: Unit, targets: Unit[], chosen: readonly Unit[][], explicit?: Unit | null, at?: number) => Unit[] | "finish">;
+  areaTargets?: Record<number, (world: World, caster: Unit, targets: Unit[], chosen: readonly Unit[][], explicit?: Unit | null, at?: number, ctx?: CastContext) => Unit[] | "finish">;
   /**
    * OnObjectTargetSelect by effect index (CallScriptObjectTargetSelectHandlers in SelectImplicitCasterObjectTargets, S l.1854–1905): the
    * effect's one unit in, the unit kept out, or null (no unit added). Built for an entry area's caster effect (cast.ts selectTargets

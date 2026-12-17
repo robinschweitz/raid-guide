@@ -1067,7 +1067,16 @@ export function effectTargets(world: World, caster: Unit, explicit: Unit | null,
     if (!explicit) throw new Error(`spell ${spell.id}: a chain cast without a target`);
     // The primary target is added before the chain (S l.1949); the chain adds maxTargets − 1 more (l.1943).
     const count = chainCount(caster, spell, ctx);
-    return count > 1 ? [explicit, ...chainTargets(world, caster, explicit, spell, count - 1)] : [explicit];
+    if (count <= 1) return [explicit];
+    // The chain's targets go through the scripts' OnObjectAreaTargetSelect of the effect (S l.1947–1948: the primary target was added
+    // before, so the hook sees the jumps only): spell_pal_seal_of_command's FilterTargets on 20424 (PAL l.235–240), which reads the
+    // cast's MaxAffectedTargets (ctx.maxAffectedTargets).
+    const jumps = chainTargets(world, caster, explicit, spell, count - 1);
+    const area = oneScript(spell, "OnObjectAreaTargetSelect", (s) => s.areaTargets?.[spell.effects[0]!.i]);
+    if (spell.effects.some((e) => e.i > 0 && oneScript(spell, "OnObjectAreaTargetSelect", (s) => s.areaTargets?.[e.i]))) throw new Error(`spell ${spell.id}: an area hook on a later effect of a chain is not built`);
+    const kept = area ? inScript(area.name, () => area.hook(world, caster, jumps, [], explicit, undefined, ctx)) : jumps;
+    if (kept === "finish") throw new Error(`spell ${spell.id}: a FinishCast from a chain's area hook is not built`);
+    return [explicit, ...kept];
   }
   if (kind === "partyAreaAtChannel") {
     // SelectImplicitAreaTargets (S l.1341–1386) at the channel's destination, the referer the caster (reference DEST, l.1347–1350);
@@ -3575,6 +3584,8 @@ export interface TriggerOptions {
    * destination (ctx.dest), which TARGET_DEST_DEST keeps (guardians.ts guardianDest).
    */
   dest?: { x: number; y: number; z?: number };
+  /** CastCustomSpell's SPELLVALUE_MAX_TARGETS (S l.8856): the cast's MaxAffectedTargets (spell_pal_seal_of_command's 20424, PAL l.211–215). */
+  maxTargets?: number;
 }
 
 /**
@@ -4013,7 +4024,8 @@ function castTriggeredNow(world: World, caster: Unit, explicit: Unit | null, id:
   const ctx: CastContext = { spell: id, applied: [], ...(opts.notTriggered ? {} : { triggered: true as const }), ...(opts.triggeredBy !== undefined ? { triggeredBy: opts.triggeredBy } : {}),
     ...(opts.originalCaster !== undefined && opts.originalCaster !== caster.id ? { originalCaster: opts.originalCaster } : {}), ...(opts.channelDest ? { channelDest: opts.channelDest } : {}),
     ...(opts.forcedCrit ? { forcedCrit: true as const } : {}), ...(opts.object ? { object: { ...opts.object } } : {}),
-    ...(opts.castItem !== undefined ? { castItem: opts.castItem } : {}), ...(opts.dest ? { dest: { ...opts.dest } } : {}) };
+    ...(opts.castItem !== undefined ? { castItem: opts.castItem } : {}), ...(opts.dest ? { dest: { ...opts.dest } } : {}),
+    ...(opts.maxTargets !== undefined ? { maxAffectedTargets: opts.maxTargets } : {}) };
   if (opts.dest && targetKind(spell) !== "summon") throw new Error(`spell ${spell.id}: a script's destination for a ${targetKind(spell)} spell is not built`);
   // A scripted CastSpell(unit) supplies the unit's location to a destination-area spell (Seed); without a unit the caster's own (InitExplicitTargets
   // S l.810–822: "or use self"; Intervene's 59667, CastSpell(nullptr), 17 Dec 2026). A trap object's area is at the object (isObjectSrcArea).

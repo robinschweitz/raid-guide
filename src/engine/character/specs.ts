@@ -557,9 +557,12 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Repentance 20066 and Turn Evil 10326 (the client's creature type test, clientTargets.ts), the seals of Justice 20164, Light 20165 and
   // Wisdom 20166 (a seal cast replaces the held one: stacking.ts, charmAi.ts). The list follows https://www.wowhead.com/wotlk/guide/classes/paladin/retribution/rotation-cooldowns-pve-dps (its text did not come through the web tool, 17 Dec 2026)
   // and mod-playerbots' Ai/Class/Paladin/Strategy/DpsPaladinStrategy.cpp and GenericPaladinStrategy.cpp; only the premade's spells (characters.json specs known and talents).
-  // Left out (docs/GAPS.md): Seal of Command 20375 (spell_pal_seal_of_command's SPELLVALUE_MAX_TARGETS cast of 20424 and Judgements of the
-  // Just's cleave), the blessings and auras (the raid's blessing plan, providers.ts FIXED_SHARE), Divine Intervention, Redemption.
-  "paladin:melee": [35395, 53385, 20271, 53408, 48819, 48801, 48806, 48817, 31884, 54428, 31801, 10308, 642, 48785, 53601, 48788, 21084, 53407, 498, 10278, 1044, 6940, 1038, 4987, 20066, 10326, 20164, 20165, 20166],
+  // Seal of Command 20375 (18 Dec 2026): spell_pal_seal_of_command (PAL l.178–246), Judgement of Command 20425 → 20467 (PAL l.1023–1040) and
+  // Judgements of the Just's cleave (l.996–1010) are built (scripts/paladin.ts); Warcraft Tavern's Retribution guide
+  // (https://www.warcrafttavern.com/wotlk/guides/pve-retribution-paladin/, read 18 Dec 2026) uses the "reworked Seal of Command" for cleave
+  // fights. Clicked, after the kit; the rotation keeps Seal of Vengeance. Not checked in a fight.
+  // Left out (docs/GAPS.md): the blessings and auras (the raid's blessing plan, providers.ts FIXED_SHARE), Divine Intervention, Redemption.
+  "paladin:melee": [35395, 53385, 20271, 53408, 48819, 48801, 48806, 48817, 31884, 54428, 31801, 10308, 642, 48785, 53601, 48788, 21084, 53407, 498, 10278, 1044, 6940, 1038, 4987, 20066, 10326, 20164, 20165, 20166, 20375],
   // The Holy Paladin (manual starter, 11 Dec 2026; the premade's talents): Holy Light 48782, Flash of Light 48785, Holy Shock 48825, Beacon of
   // Light 53563, Sacred Shield 53601, Divine Favor 20216, Divine Illumination 31842, Seal of Wisdom 20166, the judgements of Light 20271 and
   // Wisdom 53408, Cleanse 4987, Divine Plea 54428, Hand of Protection 10278, Hand of Sacrifice 6940, Hand of Freedom
@@ -574,7 +577,8 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Sacrifice 6940 and Salvation 1038, Cleanse 4987, the seals of Righteousness 21084, Justice 20164, Light 20165 and Wisdom 20166 (a seal cast
   // takes the sheet's Seal of Vengeance off: charmAi.ts), Turn Evil 10326. The list follows https://www.wowhead.com/wotlk/guide/classes/paladin/protection/rotation-cooldowns-pve-tank (its text did not come through the web tool, 17 Dec 2026)
   // and mod-playerbots' Ai/Class/Paladin/Strategy/TankPaladinStrategy.cpp and GenericPaladinStrategy.cpp; only the premade's spells (characters.json specs known and talents).
-  // Left out (docs/GAPS.md): Seal of Command 20375 (as the Retribution Paladin's), the blessings and auras, Divine Intervention, Redemption.
+  // Left out (docs/GAPS.md): Seal of Command 20375 (built since 18 Dec 2026, scripts/paladin.ts; no Protection guide cited for it), the
+  // blessings and auras, Divine Intervention, Redemption.
   "paladin:tank": [53408, 20271, 53407, 48952, 61411, 53595, 48819, 48827, 48801, 48817, 48806, 62124, 31789, 54428, 53601, 64205, 48788, 498, 642, 10308, 31884, 10278, 1044, 6940, 1038, 4987, 21084, 20164, 20165, 20166, 10326],
   // The Discipline Priest (S7a, docs/superpowers/plans/2026-12-06-disc-priest-s7a1.md), grown task by task: Power Word: Shield 48066 (Task 3);
   // the records of Flash Heal 48071 and Greater Heal 48063 (Task 4, for Renewed Hope's crit); the direct heals Binding Heal 48120,
