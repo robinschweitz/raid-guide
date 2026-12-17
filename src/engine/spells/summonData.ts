@@ -96,8 +96,13 @@ export const DEST_TARGET_ENEMY = 53;
  * selected [I]: no hit, no proc.
  */
 export const UNIT_DEST_AREA_ENTRY = 8;
-/** The summon places built: the totems' corners at the caster, the guardians' destination at the target or the cast's ground point. */
-export const SUMMON_DEST_TARGETS: ReadonlySet<number> = new Set([...CASTER_DEST_TARGETS, DEST_TARGET_ENEMY, UNIT_DEST_AREA_ENTRY]);
+/**
+ * TARGET_DEST_CASTER_FRONT 47 (SharedDefines.h l.1455): the point the effect's radius before the caster (SelectImplicitCasterDestTargets S
+ * l.1735–1772, traps.ts casterFrontPoint). Feral Spirit 51533's summon, with TargetB TARGET_UNIT_CASTER 1 (Spell.dbc read 17 Dec 2026).
+ */
+export const DEST_CASTER_FRONT_SUMMON = 47;
+/** The summon places built: the totems' corners at the caster, the guardians' destination at the target, the cast's ground point or before the caster. */
+export const SUMMON_DEST_TARGETS: ReadonlySet<number> = new Set([...CASTER_DEST_TARGETS, DEST_TARGET_ENEMY, UNIT_DEST_AREA_ENTRY, DEST_CASTER_FRONT_SUMMON]);
 
 /**
  * A built summon: SPELL_EFFECT_SUMMON 28 at a built place (SUMMON_DEST_TARGETS) with no TargetB, whose SummonProperties (EffectMiscValueB)
@@ -105,7 +110,9 @@ export const SUMMON_DEST_TARGETS: ReadonlySet<number> = new Set([...CASTER_DEST_
  * at SPELL_EFFECT_HANDLE_HIT (SE l.2448–2451), once per cast.
  */
 export function isBuiltSummon(e: EffectData): boolean {
-  if (e.effect !== 28 || !SUMMON_DEST_TARGETS.has(e.target) || e.targetB !== 0) return false;
+  // TargetB TARGET_UNIT_CASTER 1 beside the destination (Feral Spirit): the caster is the effect's unit (SelectImplicitCasterObjectTargets S
+  // l.1854–1905), where EffectSummonType does nothing (HANDLE_HIT_TARGET, SE l.2448–2451); cast.ts hits him with no effect.
+  if (e.effect !== 28 || !SUMMON_DEST_TARGETS.has(e.target) || (e.targetB !== 0 && !(e.targetB === 1 && e.target === DEST_CASTER_FRONT_SUMMON))) return false;
   if (e.target === UNIT_DEST_AREA_ENTRY && e.radius !== 0) return false;
   const p = D.summonProperties?.[e.miscB];
   return p !== undefined && D.summonCreatures?.[e.misc] !== undefined && summonKindOf(p) !== null;
@@ -115,7 +122,11 @@ export function isBuiltSummon(e: EffectData): boolean {
  * Filled by summons.ts: Spell::EffectSummonType (SE l.2448–2557) for one effect of a cast, at its HANDLE_HIT. A slot rather than an import:
  * summons.ts casts through cast.ts.
  */
-export const summonHooks: { summon?: (world: World, caster: Unit, spell: SpellInfo, e: EffectData, at: number, explicit: Unit | null, dest?: Point) => void } = {};
+export const summonHooks: {
+  summon?: (world: World, caster: Unit, spell: SpellInfo, e: EffectData, at: number, explicit: Unit | null, dest?: Point) => void;
+  /** The kit check of a built summon's effect (cast.ts checkEffects): its layer's errors for what is not built, at enable (guardians.ts). */
+  check?: (spell: SpellInfo, e: EffectData) => void;
+} = {};
 
 /**
  * A summon's own state (Unit.ai.summon; TempSummon's): the spell that made it (UNIT_CREATED_BY_SPELL), its creature entry, its

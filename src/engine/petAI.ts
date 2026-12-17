@@ -17,7 +17,7 @@ import { isAttackable } from "./units.ts";
 import { startAttack, stopAttack } from "./spells/swing.ts";
 import { castHooks } from "./spells/hooks.ts";
 import { casterState } from "./spells/state.ts";
-import { AURA_EFFECTS, petDataOf, recordOf, spellInfo, type SpellInfo } from "./spells/data.ts";
+import { AURA_EFFECTS, petDataOf, recordOf, spellInfo, type PetData, type SpellInfo } from "./spells/data.ts";
 import { petKindOf } from "./character/petSheet.ts";
 import { isPositiveSpell } from "./spells/procs.ts";
 import { canCast, type Intent } from "./spells/castable.ts";
@@ -204,7 +204,10 @@ const PASSIVE = 0x40, NOT_IN_COMBAT = 0x10000000, NO_AUTOCAST_AI = 0x20000;
  */
 export function autocastSpells(pet: Unit): number[] {
   // A pet kind's data (PETS' data name is its kind's), or a guardian's (guardians.ts: its ACT_DISABLED spells are its `autocastOff`).
-  const data = petKindOf(pet);
+  return autocastSpellsOf(petKindOf(pet));
+}
+/** autocastSpells of a pet kind's data (guardians.ts asks it for a guardian summon on a kit, before any unit exists). */
+export function autocastSpellsOf(data: PetData): number[] {
   return [...new Set([...data.spells, ...data.talents])].filter((id) => {
     const r = recordOf(id);
     if (!r) throw new Error(`pet spell ${id}: no record (tools/character-data.ts)`);

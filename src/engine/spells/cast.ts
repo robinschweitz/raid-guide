@@ -477,7 +477,7 @@ export function checkEffects(spell: SpellInfo): void {
     // Stealth's MOD_SHAPESHIFT of FORM_STEALTH 30 held in the fight (17 Dec 2026): the form CheckCast reads (stealth.ts heldForm, castable.ts).
     if (e.effect === EFFECT.APPLY_AURA && e.aura === MOD_SHAPESHIFT && e.misc === FORM_STEALTH) continue;
     // A built summon (summonData.ts; Spell::EffectSummonType SE l.2448–2557, the totems first): summons.ts at HANDLE_HIT (landAll).
-    if (isBuiltSummon(e)) continue;
+    if (isBuiltSummon(e)) { summonHooks.check?.(spell, e); continue; }
     // PERIODIC_DUMMY 226 held in the fight: its script's OnEffectPeriodic is the tick (HandlePeriodicDummyAuraTick's spell cases, SAE l.5933 on,
     // have none of the kit's).
     if (e.effect === EFFECT.APPLY_AURA && e.aura === PERIODIC_DUMMY && scriptNamesOf(spell.id).some((name) => auraScripts[name]?.effectPeriodic?.[e.i])) continue;
@@ -517,13 +517,14 @@ export function casterAreaAura(spell: SpellInfo, e: EffectData): boolean {
   return true;
 }
 /** An effect's unit target type: the caster's 1 for casterAreaAura, else its TargetA. */
-const unitTargetOf = (spell: SpellInfo, e: EffectData): number => (casterAreaAura(spell, e) ? 1 : e.target);
+// A built summon with TargetB TARGET_UNIT_CASTER (Feral Spirit 51533, summonData.ts isBuiltSummon): its unit is the caster.
+const unitTargetOf = (spell: SpellInfo, e: EffectData): number => (casterAreaAura(spell, e) || (isBuiltSummon(e) && e.targetB === 1) ? 1 : e.target);
 /**
  * A DUMMY effect without implicit targets (TargetA and TargetB 0): its implicit target type is EFFECT_IMPLICIT_TARGET_NONE (SI l.626), so
  * SelectEffectTypeImplicitTargets adds nobody (S l.2076–2078) and it takes no part in the targets (S8a1 Task 4: Steady Shot's effect 1, the
  * dazed bonus EffectSchoolDMG reads, SE l.611–612).
  */
-const hasNoTarget = (e: EffectData): boolean => (e.effect === EFFECT.DUMMY && e.target === 0 && e.targetB === 0) || isCasterObject(e) || isBuiltSummon(e);
+const hasNoTarget = (e: EffectData): boolean => (e.effect === EFFECT.DUMMY && e.target === 0 && e.targetB === 0) || isCasterObject(e) || (isBuiltSummon(e) && e.targetB === 0);
 /**
  * SPELL_EFFECT_SUMMON_OBJECT_SLOT1–4 (104–107) at TARGET_DEST_CASTER 18: a HANDLE_HIT effect at the caster's place (Spell::EffectSummonObject
  * SE l.4787–4861; summonObject), no unit of its own. A GAMEOBJECT_TYPE_GENERIC object only (the warlock's Demonic Circle 191083); a trap is

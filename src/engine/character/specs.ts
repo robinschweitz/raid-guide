@@ -419,7 +419,9 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Wave 49276, Chain Heal 55459, Cure Toxins 526.
   // Its totems (17 Dec 2026, src/engine/totems.ts): Strength of Earth 58643, Magma 58734, Healing Stream 58757 and Windfury 8512
   // (Warcraft Tavern's Enhancement guide and mod-playerbots' Enhancement totems, PB Bot/Factory/AiFactory.cpp l.337–338), and Fire Nova
-  // 61657 (cast from the fire totem, spell_sha_fire_nova). Not built (docs/GAPS.md): Feral Spirit 51533 (two summoned wolves).
+  // 61657 (cast from the fire totem, spell_sha_fire_nova). Not built (docs/GAPS.md): Feral Spirit 51533. Its summon is (guardians.ts: two
+  // wolves before the shaman), but each wolf autocasts Bash 58861 and Spirit Wolf Leap 58867 (CharmInfo::InitCharmCreateSpells: autocastable,
+  // an explicit unit target), and the Leap's JUMP_DEST 42 (Spell::EffectJumpDest SE l.1145–1210, MoveJump) is not built.
   "shaman:melee": [17364, 60103, 49231, 49233, 49236, 49238, 49271, 30823, 57994, 49281, 32182, 8012, 49273, 49276, 55459, 526, 2645,
     58643, 58734, 58757, 8512, 61657],
   // The Balance Druid (manual starter, 11 Dec 2026; the premade's talents): Wrath 48461, Starfire 48465, Moonfire 48463, Insect Swarm 48468,

@@ -1,7 +1,7 @@
 // The guardians of the kits (17 Dec 2026), the "guardian" layer of the generic summons (summons.ts): AzerothCore's Guardian
 // (TemporarySummon.cpp "TS" below, l.357–460) made by Spell::SummonGuardian (SpellEffects.cpp "SE", l.6291–6436), its stats from
 // Guardian::InitStatsForLevel (Pet.cpp "PET", l.1069–1470; character/guardianKinds.ts holds its entry's part) and its AI. Built: the
-// Shadowfiend 34433 (19668). A guardian is a "pet" unit of the runner (pet.ts: a Guardian of a player, its sheet, auras and swing timer), with
+// Shadowfiend 34433 (19668) and Force of Nature 33831's treants (1964). A guardian is a "pet" unit of the runner (pet.ts: a Guardian of a player, its sheet, auras and swing timer), with
 // `ai.guardian` set; it is never its owner's Player::GetPet (Unit.pet stays unset: ObjectAccessor::GetPet finds only HighGuid::Pet objects).
 //
 // What this layer does:
@@ -20,18 +20,21 @@
 // Its AI is petAI.ts's (PetAI for a controllable guardian: PetAI::Permissible PAI l.32–42 by UNIT_MASK_CONTROLLABLE_GUARDIAN, TS l.427–431,
 // when its template has no ScriptName or AIName; CreatureAISelector.cpp l.78–89 tries the script first), aggressive (TS l.445).
 // Not built (errors): a guardian of a non-player, a level other than the export's, an owner with a Pet when a guardian pet comes (Pet::Remove,
-// U l.7629–7632), a destination other than TARGET_DEST_TARGET_ENEMY, a guardian with a creature script or AI name.
+// U l.7629–7632), a destination other than TARGET_DEST_TARGET_ENEMY 53, the cast's ground point (8) and TARGET_DEST_CASTER_FRONT 47, a
+// guardian with a creature script or AI name, and (at the kit check, summonHooks.check) one whose autocasts are not built.
 
 import type { Unit, World } from "./types.ts";
 import type { Point } from "./geometry.ts";
 import { BASE_RUN_SPEED } from "./world.ts";
 import { controlledOf } from "./pet.ts";
 import { makeSummonUnit, registerSummonKind, summonsOf, unsummon } from "./summons.ts";
-import { DEST_TARGET_ENEMY, UNIT_DEST_AREA_ENTRY, SUMMON_ROWS_LEVEL, summonCreatureOf, summonStateOf, SUMMON_CATEGORY, type SummonPropertiesData } from "./spells/summonData.ts";
+import { DEST_CASTER_FRONT_SUMMON, DEST_TARGET_ENEMY, UNIT_DEST_AREA_ENTRY, SUMMON_ROWS_LEVEL, summonCreatureOf, summonHooks, summonKindOf, summonPropertiesOf, summonStateOf, SUMMON_CATEGORY, type SummonPropertiesData } from "./spells/summonData.ts";
 import { petDataHooks, recordOf, spellInfo, type EffectData, type PetData, type SpellInfo } from "./spells/data.ts";
 import { effectValue } from "./spells/damage.ts";
-import { takesUnitTarget } from "./spells/cast.ts";
+import { checkCastable, takesUnitTarget } from "./spells/cast.ts";
+import { autocastSpellsOf } from "./petAI.ts";
 import { applyAura } from "./spells/auras.ts";
+import { casterFrontPoint } from "./spells/traps.ts";
 import { petSheet } from "./character/petSheet.ts";
 import { guardianKindOf } from "./character/guardianKinds.ts";
 import { enablePet } from "./spells/runner.ts";
@@ -122,7 +125,7 @@ function summonGuardian(world: World, owner: Unit, spell: SpellInfo, e: EffectDa
   const rng = unitRng(world, owner);
   const value = COUNTED_PROPERTIES.has(e.miscB) ? effectValue(owner, spell, e, rng) : 1;
   const count = COUNTED_PROPERTIES.has(e.miscB) ? (value > 0 ? value : 1) : 1;
-  const dest = guardianDest(spell, e, explicit, castDest);
+  const dest = guardianDest(owner, spell, e, explicit, castDest);
   const data = petDataHooks.guardian!(guardianPetKind(e.misc))!;
   const creature = summonCreatureOf(e.misc);
   const total = count + controlledOf(world, owner).length;
@@ -163,7 +166,7 @@ function summonGuardian(world: World, owner: Unit, spell: SpellInfo, e: EffectDa
  * - TARGET_DEST_TARGET_ENEMY 53 (Spell::SelectImplicitTargetDestTargets S l.1781–1815): the explicit unit's position;
  * - TARGET_UNIT_DEST_AREA_ENTRY 8 (summonData.ts): the cast's ground point (AddDestTarget of m_targets' dst, S l.899–900).
  */
-function guardianDest(spell: SpellInfo, e: EffectData, explicit: Unit | null, castDest: Point | undefined): Point {
+function guardianDest(owner: Unit, spell: SpellInfo, e: EffectData, explicit: Unit | null, castDest: Point | undefined): Point {
   if (e.target === DEST_TARGET_ENEMY) {
     if (!explicit) throw new Error(`spell ${spell.id}: TARGET_DEST_TARGET_ENEMY without its explicit unit`);
     return { x: explicit.pos.x, y: explicit.pos.y };
@@ -172,6 +175,8 @@ function guardianDest(spell: SpellInfo, e: EffectData, explicit: Unit | null, ca
     if (!castDest) throw new Error(`spell ${spell.id}: a summon at the cast's destination without one (castable.ts planCast)`);
     return { x: castDest.x, y: castDest.y };
   }
+  // TARGET_DEST_CASTER_FRONT 47 (SelectImplicitCasterDestTargets S l.1735–1772): the effect's radius before the caster.
+  if (e.target === DEST_CASTER_FRONT_SUMMON) return casterFrontPoint(owner, spell, e);
   throw new Error(`spell ${spell.id}: a guardian at target ${e.target} is not built`);
 }
 
@@ -187,6 +192,20 @@ function replaceGuardianPet(world: World, owner: Unit, unit: Unit, properties: S
     if (old !== unit && s && s.category === SUMMON_CATEGORY.PET && s.entry !== guardianStateOf(unit)!.entry && world.present.includes(old.id)) unsummon(world, old, at);
   }
 }
+
+/**
+ * The kit check of a guardian summon (summonData.ts summonHooks.check, from cast.ts checkEffects at enable): its creature's data (guardianData's
+ * errors) and its autocasts' cast checks (enablePet's, petAI.ts autocastSpellsOf), so that a kit spell whose guardian is not built is refused
+ * at enable, not at its summon in the fight.
+ */
+summonHooks.check = (spell, e) => {
+  if (summonKindOf(summonPropertiesOf(e.miscB)) !== "guardian") return;
+  let data: PetData;
+  try { data = petDataHooks.guardian!(guardianPetKind(e.misc))!; } catch (error) { throw new Error(`spell ${spell.id}: ${(error as Error).message}`); }
+  for (const id of autocastSpellsOf(data)) {
+    try { checkCastable(spellInfo(id), false); } catch (error) { throw new Error(`spell ${spell.id}: its guardian ${e.misc}'s autocast ${id}: ${(error as Error).message}`); }
+  }
+};
 
 registerSummonKind("guardian", {
   health() { throw new Error("guardians.ts: a guardian's units come from its own summon (SummonLayer.summon)"); },

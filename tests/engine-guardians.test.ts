@@ -135,3 +135,4 @@ test("Force of Nature: three treants around the ground point, the class's base s
   run(world, 26_000, systems);
   assert.equal(summonsOf(world, me).length, 0, "gone after their 30 s");
 });
+
