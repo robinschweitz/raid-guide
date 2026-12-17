@@ -327,9 +327,11 @@ export const castProvisions: ReadonlySet<number> = new Set([57623]);
 /**
  * How an outside hit reached the taken path, beyond its event: `charmedStandIn` marks bots.ts's charmed model's hit (combat.ts strike),
  * whose attacker procs are not raised (procs.ts procModelMelee) [Fable, 6 Dec 2026, S6c1 Q3 answer B]; a charmed runner plays
- * Player::UpdateCharmedAI (charmAi.ts) and never strikes through it. Not in the damage event.
+ * Player::UpdateCharmedAI (charmAi.ts) and never strikes through it. `caster`: a persistent area tick's caster where the module deals the
+ * damage as another unit (Coldflame 69146: the Coldflame NPC 36672 casts it, the module deals it as Lord Marrowgar's), whose hit roll
+ * it is (combat.ts dealDamage, rolls.ts persistentAreaTickHit); absent: the damage's source. Not in the damage event.
  */
-export interface HitOpts { readonly charmedStandIn?: true }
+export interface HitOpts { readonly charmedStandIn?: true; readonly caster?: Unit }
 
 /** A creature's white swing as a proc reads it (combat.ts strikeHit; melee.ts SwingResult's fields). */
 export interface StrikeHit { readonly outcome: MeleeOutcome; readonly damage: number; readonly blocked: number; readonly fullBlock: boolean; readonly absorbed?: number; readonly immune?: true }

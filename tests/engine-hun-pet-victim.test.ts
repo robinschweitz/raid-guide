@@ -127,7 +127,7 @@ test("Saurfang: Blood Nova and Boiling Blood reach the wolf × 0.1; the beasts' 
   const { pet } = room(world, boss, 20);
   // Blood Nova 72380 (TARGET_UNIT_DEST_AREA_ENEMY), Boiling Blood's tick 72385 (APPLY_AURA at TARGET_UNIT_SRC_AREA_ENEMY).
   dealDamage(world, boss, pet, SAURFANG.spells.bloodNova, 8000);
-  dealDamage(world, boss, pet, SAURFANG.spells.boilingBlood, 5000, { tick: true });
+  dealDamage(world, boss, pet, SAURFANG.spells.boilingBlood, 5000);
   assert.deepEqual(lost(world, pet.id, SAURFANG.spells.bloodNova), [800]);
   assert.deepEqual(lost(world, pet.id, SAURFANG.spells.boilingBlood), [500]);
   for (const seed of [1, 2, 3, 4, 5, 6]) {
@@ -148,7 +148,9 @@ test("Deathwhisper: Death and Decay's ticks and Frostbolt Volley reach the wolf 
   world.boss = "deathwhisper";
   const her = spawnDeathwhisper(world);
   const { pet } = room(world, her, 20);
-  dealDamage(world, her, pet, DEATHWHISPER.spells.deathAndDecay, 4500, { tick: true });
+  // Death and Decay 71001 is a PERSISTENT_AREA_AURA of PERIODIC_DAMAGE: dealDamage deals it as a tick (spells/aoe.ts isPeriodicDamage),
+  // after its hit roll (her level for the wolf 80 + 3: 99 % to hit, spells/rolls.ts persistentAreaTickHit).
+  dealDamage(world, her, pet, DEATHWHISPER.spells.deathAndDecay, 4500);
   dealDamage(world, her, pet, DEATHWHISPER.spells.frostboltVolley, 9000);
   // Shadow Bolt 71254 targets one unit (TARGET_UNIT_TARGET_ENEMY): whole.
   dealDamage(world, her, pet, DEATHWHISPER.spells.shadowBolt, 7000);

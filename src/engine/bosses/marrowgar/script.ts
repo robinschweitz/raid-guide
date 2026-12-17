@@ -235,11 +235,15 @@ function spawnColdflame(world: World, boss: Unit, at: Vec, facing: number): void
   });
 }
 
-/** The burning patch (69147 → 69146): COLDFLAME_DAMAGE a second within 3 yd, three ticks. */
+/**
+ * The burning patch (69147 → 69146): COLDFLAME_DAMAGE a second within 3 yd, three ticks. The head casts 69147, whose TRIGGER_SPELL 69146
+ * (Spell.dbc) makes the dynamic object, so the head is the ticks' caster (`tickCaster`: their hit roll, combat.ts dealDamage; `ai.caster` is the runner's state); the module
+ * deals the damage as his (`source`).
+ */
 function spawnPatch(world: World, head: Unit): void {
   addUnit(world, {
     kind: "coldflame", name: "Coldflame", pos: head.pos, facing: head.facing, maxHp: 1,
-    ai: { patch: true, born: world.time, nextTick: world.time + 1000, until: world.time + 3000, source: head.ai.source },
+    ai: { patch: true, born: world.time, nextTick: world.time + 1000, until: world.time + 3000, source: head.ai.source, tickCaster: head.id },
   });
 }
 
@@ -431,7 +435,7 @@ export const marrowgarHazards: System = (world) => {
   for (const unit of inWorld(world)) {
     if (!unit.alive) continue;
     if (unit.kind === "coldflame") {
-      const ai = unit.ai as { head?: boolean; patch?: boolean; nextStep: number; nextTick: number; until: number; source: number };
+      const ai = unit.ai as { head?: boolean; patch?: boolean; nextStep: number; nextTick: number; until: number; source: number; tickCaster: number };
       if (ai.head) {
         if (world.time >= ai.until) { despawn(world, unit); continue; }
         if (world.time >= ai.nextStep) {
@@ -444,7 +448,8 @@ export const marrowgarHazards: System = (world) => {
         if (world.time >= ai.nextTick && ai.nextTick <= ai.until) {
           ai.nextTick += 1000;
           const source = world.units[ai.source]!;
-          for (const p of units(world)) if (dist(p.pos, unit.pos) <= 3) dealDamage(world, source, p, S.coldflameDamage, coldflameDamage(world));
+          const caster = world.units[ai.tickCaster]!;
+          for (const p of units(world)) if (dist(p.pos, unit.pos) <= 3) dealDamage(world, source, p, S.coldflameDamage, coldflameDamage(world), {}, { caster });
         }
         if (world.time >= ai.until) despawn(world, unit);
       }
