@@ -651,11 +651,15 @@ to the logs.
 - **Charm tables for every spec** (17 Dec 2026; a charmed hunter and a charmed Balance Druid had none, Deathwhisper 10H's Dominate
   Mind): charm.ts CHARM_PREMADES lists all 20. Built for them: the spell_linked_spell hit links (Repentance's −61840, Spell::
   DoTriggersOnSpellHit S l.3411–3424), the positivity of seven slot spells, every spec form cast back after a charm (Moonkin, Cat, Dire
-  Bear, Shadowform, Defensive and Berserker Stance; Tree of Life before). **Not built, in a table:** the warlock's Banish 18647
-  (spell_warl_banish), Death Coil 47860 (effect 9, health leech), Shadowflame 61290 (spell_warl_shadowflame) and Curse of Doom 47867
-  (spell_warl_curse_of_doom); the Elemental Shaman's Thunderstorm 59159 (effect 98, knock back) and every shaman's Ghost Wolf 2645
+  Bear, Shadowform, Defensive and Berserker Stance; Tree of Life before). The warlock's four table spells are built (17 Dec 2026,
+  tests/engine-warlock-charm-spells.test.ts): Banish 18647 and Curse of Doom 47867 are refused at a raid player (TARGET_IS_PLAYER;
+  Curse of Doom's case first, SI l.1908–1916), Death Coil 47860 (HEALTH_LEECH 9 with its 300 % heal, DIMINISHING_HORROR), Shadowflame
+  61290 with its DoT 61291. Left: Curse of Doom's Doomguard 18662 (its last tick killing an XP target throws, spell_warl_curse_of_doom);
+  Banish's second cast at a banished creature never misses as immune (a creature holding a runner's school immunity is not built), so
+  spell_warl_banish's removal is reached only by the script call; nothing checked in the browser or against an AzerothCore run.
+  **Not built, in a table:** the Elemental Shaman's Thunderstorm 59159 (effect 98, knock back) and every shaman's Ghost Wolf 2645
   (shapeshift aura 36); the warriors' Intimidating Shout 5246 (implicit targets 22/15) and the druids' Dash 33357 are never asked (the
-  melee branch and the Mages group skip those slots, PU l.2155–2191). A charmed warlock or Elemental Shaman that rolls one throws.
+  melee branch and the Mages group skip those slots, PU l.2155–2191). A charmed Elemental Shaman that rolls one throws.
 - **Browser** — seen in Saurfang 10N (13 Dec 2026): Ocnan, Stellena, Kalexand and Yegos decide their rotations' entries. The
   shamans, Retribution, Holy and Shadow are not in the default raid; they were checked in the tool only.
 - **Built for these rotations:** conditions on energy, combo points and rage, "a buff came onto me after another" (Balance's eclipse

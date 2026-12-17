@@ -130,7 +130,9 @@ export const EFFECTS_BUILT: Set<number> = new Set([MODIFY_THREAT_PERCENT, CREATE
   // SPELL_EFFECT_LEAP_BACK 138 (Disengage 781, S8a2 Task 14): at LAUNCH_TARGET (launchTargets, Spell::EffectLeapBack SE l.5311–5335).
   LEAP_BACK, 63,
   // SPELL_EFFECT_ADD_COMBO_POINTS 80 (the rogues, 11 Dec 2026): effectHit and combo.ts.
-  EFFECT.ADD_COMBO_POINTS]);
+  EFFECT.ADD_COMBO_POINTS,
+  // SPELL_EFFECT_HEALTH_LEECH 9 (the charmed warlock's Death Coil 47860, 17 Dec 2026): hitTarget (healthLeechDamage, leechHeal).
+  EFFECT.HEALTH_LEECH]);
 /** SPELL_EFFECT_REDIRECT_THREAT (SharedDefines.h). */
 const REDIRECT_THREAT_EFFECT = 130;
 /** SPELL_EFFECT_THREAT (SharedDefines.h). */
@@ -527,14 +529,16 @@ export function hasHealthless20State(caster: Unit, target: Unit, spell: SpellInf
 }
 
 /**
- * SpellInfo::CheckTargetCreatureType (SI l.1906–1919), part of CheckTarget (l.1819) for every implicit target: no TargetCreatureType, a
- * unit without a creature type, or one whose type mask meets it (Holy Wrath's 36, demons and undead; S6a Task 7). The warlock's Curse of
- * Doom case (l.1909–1916) is not a kit spell's.
+ * SpellInfo::CheckTargetCreatureType (SI l.1906–1919), part of CheckTarget (l.1819) for every implicit target. First the warlock's Curse of
+ * Doom case (l.1908–1916: SPELLFAMILY_WARLOCK 5 and category 1179, whatever its TargetCreatureType): never a player (IsPlayer, TYPEID_PLAYER:
+ * a charmed one too), any other unit passes (the charmed warlock's Curse of Doom 47867, 17 Dec 2026). Then no TargetCreatureType, a unit
+ * without a creature type, or one whose type mask meets it (l.1917–1918; Holy Wrath's 36, demons and undead, S6a Task 7; Banish's 12, demons
+ * and elementals: a player is humanoid, melee.ts creatureTypeMask, so CheckTarget gives SPELL_FAILED_TARGET_IS_PLAYER, SI l.1819–1825).
  */
 export function checkTargetCreatureType(world: World, spell: SpellInfo, unit: Unit): boolean {
+  if (spell.family === 5 && spell.cast.category === 1179) return unit.kind !== "player";
   const wanted = spell.cast.targetCreatureType ?? 0;
   if (!wanted) return true;
-  if (spell.family === 5 && spell.cast.category === 1179) throw new Error(`spell ${spell.id}: Curse of Doom's creature type case (SI l.1909–1916) is not built`);
   const mask = creatureTypeMask(world, unit);
   return !mask || (mask & wanted) !== 0;
 }
@@ -1241,8 +1245,11 @@ export function rollHit(world: World, rng: Rng, caster: Unit, target: Unit, spel
 
 /** The heal effects (EffectHeal, EffectHealPct: their work is the launch's, SE l.1550, l.1671). */
 const isHealEffect = (e: EffectData): boolean => e.effect === EFFECT.HEAL || e.effect === EFFECT.HEAL_PCT;
-/** SpellInfo::IsCritCapable (SI l.1200–1220, of the effects the runner builds: school damage, power burn, the weapon-damage effects, the heals). */
-const isCritCapable = (spell: SpellInfo): boolean => spell.effects.some((e) => e.effect === EFFECT.SCHOOL_DAMAGE || e.effect === EFFECT.POWER_BURN || WEAPON_EFFECTS.has(e.effect) || isHealEffect(e));
+/**
+ * SpellInfo::ComputeIsCritCapable (SI l.1200–1220, of the effects the runner builds: school damage, health leech, power burn, the weapon-damage
+ * effects, the heals).
+ */
+const isCritCapable = (spell: SpellInfo): boolean => spell.effects.some((e) => e.effect === EFFECT.SCHOOL_DAMAGE || e.effect === EFFECT.HEALTH_LEECH || e.effect === EFFECT.POWER_BURN || WEAPON_EFFECTS.has(e.effect) || isHealEffect(e));
 
 /**
  * A target as the launch left it (Spell::TargetInfo): its hit roll (`miss`: a result other than a hit), damage after done and
@@ -1899,7 +1906,7 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
   if (!t.miss && spell.cast.speed && target.kind === "player"
     && ((t.damage > 0 && isImmuneToDamage(world, target, spell, caster)) || isImmuneToSpell(world, target, spell, caster))) t = { ...t, miss: true, result: "immune" };
   // Every script's BeforeHit with the miss (SpellScript.beforeHit).
-  eachScript(world, spell, "BeforeHit", (s) => s.beforeHit, (hook) => hook(world, caster, target, spell, t.miss ? t.result as "miss" | "dodge" | "parry" | "block" | "immune" : null));
+  eachScript(world, spell, "BeforeHit", (s) => s.beforeHit, (hook) => hook(world, caster, target, spell, t.miss ? t.result as "miss" | "dodge" | "parry" | "block" | "immune" : null, at));
   if (t.miss) {
     emit(world, { e: "miss", source: caster.id, unit: target.id, spell: spell.id, ...(t.result !== "miss" ? { outcome: t.result as "dodge" | "parry" | "block" | "immune" } : {}) });
     procHit(world, caster, target, spell, ctx, { damage: 0, crit: false, miss: true, result: t.result }, at);
@@ -1982,8 +1989,11 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
   // The hooks that replace a value (SetHitHeal, SetHitDamage, the crit): one script's each (scriptCalls.ts oneScript).
   const healHitOf = (i: number) => oneScript(spell, "OnEffectHitTarget (a heal)", (s) => s.healHitTarget?.[i]);
   let launchedHeal = t.heal;
+  // The health leech's damage at HIT_TARGET (healthLeechDamage), added to m_damage (SE l.1725), which starts as the launch's (S l.2688).
+  let leeched = 0;
   for (const e of effects) {
     if (early.includes(e)) continue;
+    if (e.effect === EFFECT.HEALTH_LEECH) { leeched += healthLeechDamage(world, caster, target, spell, e, rng, ctx, amounts); continue; }
     // HEAL_MAX_HEALTH (S6a Task 10: Lay on Hands): its OnEffectHitTarget first (CallScriptEffectHandlers before the default handler,
     // S l.5865–5871: SetHitHeal sets m_healing), then EffectHealMaxHealth (SE l.3909–3936): for a living target, m_healing + the caster's
     // maximum health when the effect's value is 0, else the target's missing health. IsImmunedToAuraPeriodicTick (l.3921–3925) is not
@@ -2025,7 +2035,7 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
     afterHitHook();
     return;
   }
-  const launched = onHit ? Math.max(0, Math.trunc(inScript(onHit.name, () => onHit.hook(world, caster, target, spell, t.damage, at)))) : t.damage;
+  const launched = onHit ? Math.max(0, Math.trunc(inScript(onHit.name, () => onHit.hook(world, caster, target, spell, t.damage + leeched, at)))) : t.damage + leeched;
   // DoAllEffectOnTarget's damage immunity (S l.2889–2894, by the original caster, l.2679): m_damage 0, no damage log and no procs of
   // this branch; AfterHit still runs (l.3087). A player's school immunity (immunity.ts); a creature's template holds none.
   if (launched > 0 && target.kind === "player" && isImmuneToDamage(world, target, spell, auraCaster)) { afterHitHook(); return; }
@@ -2063,6 +2073,9 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
     absorbed = ab.absorbed;
     // DamageInfo::GetUnmitigatedDamage (U l.290–293): the damage, the cleanDamage, the absorb and the resist.
     unmitigated = dealt + clean + absorbed + resisted;
+    // The leech heal after CalculateSpellDamageTaken and DealDamageMods, before the damage log and DealSpellDamage (S l.2923–2956).
+    const leech = spell.effects.find((e) => e.effect === EFFECT.HEALTH_LEECH);
+    if (leech) leechHeal(world, caster, auraCaster, target, spell, leech, dealt, ctx, at);
     strike(world, caster, target, spell, dealt, { ...(crit || ctx.forcedCrit ? { crit: true as const } : {}), ...(resisted ? { resisted } : {}), ...(blocked ? { blocked } : {}), ...(absorbed ? { absorbed } : {}) }, ctx);
   }
   procHit(world, caster, target, spell, ctx, { damage: dealt, crit: crit || ctx.forcedCrit === true, miss: false, launched, result: "hit", unmitigated, ...(blocked ? { blocked } : {}), ...(absorbed ? { absorbed } : {}) }, at);
@@ -2070,6 +2083,40 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
   // call nothing: a miss's hit mask is not NORMAL or CRITICAL, a heal is not this branch.
   itemProcsOfSpell(world, caster, target, spell, { struck: launched > 0, crit, blocked, absorbed }, at);
   afterHitHook(dealt);
+}
+
+/**
+ * Spell::EffectHealthLeech at HIT_TARGET (SE l.1706–1737): nothing for a dead target or a value below 0 (l.1712–1713); else the casting
+ * unit's SpellDamageBonusDone, then the target's SpellDamageBonusTaken, both SPELL_DIRECT_DAMAGE (l.1715–1719), which the effect adds to
+ * m_damage (l.1725). DoAllEffectOnTarget deals the sum after DoSpellHitOnUnit (S l.2881 on: the crit of the launch's roll, S l.8754–8761,
+ * the resist, the absorbs) with the leech heal (leechHeal). The heal the handler once made itself is commented out there (l.1722–1736).
+ * Its OnEffectHitTarget hook is not built.
+ */
+function healthLeechDamage(world: World, caster: Unit, target: Unit, spell: SpellInfo, e: EffectData, rng: Rng, ctx: CastContext, amounts?: Record<number, number>): number {
+  if (dummyHook(spell, e.i)) throw new Error(`spell ${spell.id} effect ${e.i}: an OnEffectHitTarget hook on a HEALTH_LEECH effect is not built`);
+  if (!target.alive) return 0;
+  // HandleEffects' CalculateSpellDamage at HIT_TARGET (S l.5863): the effect's value, drawn here.
+  const value = effectValue(caster, spell, e, rng, ctx, amounts?.[e.i]);
+  if (value < 0) return 0;
+  return damageTaken(caster, target, spell, damageDone(world, caster, target, spell, e.i, value, "direct", 1, ctx), "direct");
+}
+
+/**
+ * DoAllEffectOnTarget's health leech heal (S l.2925–2946) of a spell with a HEALTH_LEECH effect, from the hit's damage after
+ * CalculateSpellDamageTaken and DealDamageMods (`damage`, the target alive): the first such effect's CalcValueMultiplier by the original caster
+ * (EffectValueMultiplier with SPELLMOD_VALUE_MULTIPLIER, SI l.533–539); uint32(−GetHealthGain(−damage) × it) (U l.10815–10838: the damage, at
+ * most the target's health; 0 for none: no overkill); then, for a living casting unit, SpellHealingBonusDone (whose done part is 0 for a leech
+ * spell, heal.ts, U l.9458–9470) and SpellHealingBonusTaken as HEAL on itself, and HealBySpell, not a crit (HealInfo, U l.8169–8183). No
+ * threat and no proc of this heal (none there).
+ */
+function leechHeal(world: World, caster: Unit, original: Unit, target: Unit, spell: SpellInfo, e: EffectData, damage: number, ctx: CastContext, at: number): void {
+  if (e.valueMultiplier === undefined) throw new Error(`spell ${spell.id} effect ${e.i}: its EffectValueMultiplier is not exported (tools/character-data.ts)`);
+  const multiplier = applyModF(original, spell, OP.VALUE_MULTIPLIER, f(e.valueMultiplier), ctx);
+  const gain = damage <= 0 ? 0 : Math.min(damage, target.hp);
+  if (!caster.alive) return;
+  let heal = healingDone(caster, caster, spell, e.i, Math.trunc(f(gain * multiplier)), undefined, { kind: "direct" });
+  heal = healingTaken(caster, caster, spell, heal, { kind: "direct" });
+  healBySpell(world, caster, caster, spell, heal, false, { at });
 }
 
 /**
@@ -2185,14 +2232,18 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
   // A persistent area aura is HANDLE_HIT's, once per cast (EffectPersistentAA returns outside it, SE l.1943–1944; landAll).
   // An interrupt is the launch's (EffectInterruptCast returns outside LAUNCH_TARGET, SE l.3940–3941), a rune activation too
   // (EffectActivateRune returns outside LAUNCH, SE l.6094–6095).
-  // A TRIGGER_SPELL's OnEffectHitTarget hook still runs at the hit (Righteous Defense's, PAL l.1158–1163).
-  if (e.effect === EFFECT.SCHOOL_DAMAGE || AURA_EFFECTS.has(e.effect) || (isTriggerEffect(e) && !dummyHook(spell, e.i)) || WEAPON_EFFECTS.has(e.effect) || isHealEffect(e)
-    || e.effect === EFFECT.PERSISTENT_AREA_AURA || e.effect === EFFECT.INTERRUPT_CAST || e.effect === EFFECT.ACTIVATE_RUNE || e.effect === LEAP_BACK || isCasterObject(e)) return;
+  // A TRIGGER_SPELL's OnEffectHitTarget hook still runs at the hit (Righteous Defense's, PAL l.1158–1163), and a SCHOOL_DAMAGE's: HandleEffects
+  // at HIT_TARGET calls the script's handlers (S l.5863–5869), then EffectSchoolDMG returns outside LAUNCH_TARGET (SE l.330–334); Shadowflame's
+  // DoT (spell_warl_shadowflame, WARL l.146–160), before the hit's damage is dealt (DoAllEffectOnTarget S l.2880 on, after DoSpellHitOnUnit).
+  if ((e.effect === EFFECT.SCHOOL_DAMAGE && !dummyHook(spell, e.i)) || AURA_EFFECTS.has(e.effect) || (isTriggerEffect(e) && !dummyHook(spell, e.i)) || WEAPON_EFFECTS.has(e.effect) || isHealEffect(e)
+    || e.effect === EFFECT.PERSISTENT_AREA_AURA || e.effect === EFFECT.INTERRUPT_CAST || e.effect === EFFECT.ACTIVATE_RUNE || e.effect === LEAP_BACK || isCasterObject(e)
+    // A health leech's damage is hitTarget's (healthLeechDamage), which adds it to the hit's damage.
+    || e.effect === EFFECT.HEALTH_LEECH) return;
   const unit = e.target === 1 ? caster : target;
   const value = effectValue(caster, spell, e, rng, ctx, amounts?.[e.i]);
   // Every script's handler of the effect; any one's PreventHitDefaultEffect prevents the default (CallScriptEffectHandlers S l.5865–5869).
   const hooked = eachScript(world, spell, "OnEffectHitTarget", (s) => s.effectHitTarget?.[e.i], (hook) => hook(world, caster, unit, spell, value, at, explicit));
-  if (hooked.includes("prevent")) return;
+  if (hooked.includes("prevent") || e.effect === EFFECT.SCHOOL_DAMAGE) return;
   const onHit = hooked.length > 0;
   switch (e.effect) {
     case EFFECT.ADD_COMBO_POINTS:

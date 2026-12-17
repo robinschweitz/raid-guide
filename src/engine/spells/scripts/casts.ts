@@ -16,6 +16,11 @@ export const SCRIPT_CASTS = {
   spell_warl_life_tap: [31818], // The Affliction raid build does not take Mana Feed.
   spell_warl_demonic_circle_summon: [62388],
   spell_warl_demonic_pact: [],
+  // The charm table's warlock spells (17 Dec 2026): Shadowflame's DoT, 47960 for rank 1 47897, else 61291 (WARL l.146–160); Banish casts
+  // nothing (WARL l.517–542); Curse of Doom's Doomguard 18662 (WARL l.1066–1097) is not built: its hook throws before the cast.
+  spell_warl_shadowflame: [47960, 61291],
+  spell_warl_banish: [],
+  spell_warl_curse_of_doom: [],
   // The Elemental Shaman (scripts/shaman.ts): Lava Flows' haste ranks, Lightning Shield's damage rank 11, Lightning Overload's two copies.
   spell_sha_flame_shock: [64694, 65263, 65264],
   spell_sha_thunderstorm: [],

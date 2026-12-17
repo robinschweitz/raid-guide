@@ -114,8 +114,8 @@ const CREATURE_TYPE_CRITTER = 8, CREATURE_TYPE_TOTEM = 11, FLAG_EXTRA_NO_XP = 0x
 
 /**
  * Player::isHonorOrXPTarget (P l.13006–13020) by numbers: false at or below the actor's gray level (the victim's GetLevel, not the level
- * for the target); for a creature also false for a critter (IsCritter: its type) or a CREATURE_FLAG_EXTRA_NO_XP creature. The engine has
- * no pets [I]; a totem is UNIT_MASK_TOTEM there, not built: a creature of the totem type is an error (S8a1 Task 11). `name` names the
+ * for the target); for a creature also false for a critter (IsCritter: its type) or a CREATURE_FLAG_EXTRA_NO_XP creature. A pet is
+ * isHonorOrXPTarget's case (a unit's kind); a totem is UNIT_MASK_TOTEM there, not built: a creature of the totem type is an error (S8a1 Task 11). `name` names the
  * victim in that error.
  */
 export function xpOrHonorTarget(actorLevel: number, victimLevel: number, creature: { type: number; flagsExtra: number } | null, name = "the victim"): boolean {
@@ -125,8 +125,12 @@ export function xpOrHonorTarget(actorLevel: number, victimLevel: number, creatur
   return creature.type !== CREATURE_TYPE_CRITTER && (creature.flagsExtra & FLAG_EXTRA_NO_XP) === 0;
 }
 
-/** The same for units: the victim's own level (GetLevel), its creature data (melee.ts creatureOf) unless it is a player. */
+/**
+ * The same for units: the victim's own level (GetLevel), its creature data (melee.ts creatureOf) unless it is a player. A pet (kind "pet",
+ * S8a2 pet.ts) is a creature whose IsPet is true: false (P l.13014–13016), whatever its level.
+ */
 export function isHonorOrXPTarget(world: World, actor: Unit, victim: Unit): boolean {
+  if (victim.kind === "pet") return false;
   return xpOrHonorTarget(actor.level, victim.level, victim.kind === "player" ? null : creatureOf(world, victim), victim.name);
 }
 
@@ -741,13 +745,14 @@ export function checkProcAura(id: number, passive: boolean, player: boolean): nu
 /**
  * The flags the proc events of this spell's cast raise, as procCast, procFinish, procHit and procPeriodic give them,
  * with their errors (a spell whose positivity is not checked, a melee or ranged spell): `done` on the caster; `taken`
- * on the hit target, with TAKEN_DAMAGE for school damage (procHit's struck target); a periodic-damage aura adds
+ * on the hit target, with TAKEN_DAMAGE for school damage and a health leech (procHit's struck target); a periodic-damage aura adds
  * DONE_PERIODIC and, on its holder, TAKEN_PERIODIC and TAKEN_DAMAGE; a periodic-heal aura DONE_PERIODIC and TAKEN_PERIODIC
  * (procPeriodicHeal).
  */
 export function procFlagsOf(spell: SpellInfo): { done: number; taken: number } {
   let [done, taken] = classFlags(spell, isPositiveSpell(spell));
-  if (spell.effects.some((e) => e.effect === EFFECT.SCHOOL_DAMAGE || WEAPON_EFFECTS.has(e.effect))) taken |= P.TAKEN_DAMAGE;
+  // A health leech's damage too (m_damage above 0 at DoAllEffectOnTarget, S l.2881, l.2954: Death Coil 47860).
+  if (spell.effects.some((e) => e.effect === EFFECT.SCHOOL_DAMAGE || e.effect === EFFECT.HEALTH_LEECH || WEAPON_EFFECTS.has(e.effect))) taken |= P.TAKEN_DAMAGE;
   if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.PERIODIC_DAMAGE)) { done |= P.DONE_PERIODIC; taken |= P.TAKEN_PERIODIC | P.TAKEN_DAMAGE; }
   if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === PERIODIC_HEAL)) { done |= P.DONE_PERIODIC; taken |= P.TAKEN_PERIODIC; }
   return { done, taken };
@@ -1039,6 +1044,15 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // combo point, MOD_STUN) and Repentance 20066 (MOD_STUN), all at TARGET_UNIT_TARGET_ENEMY: negative. Aspect of the Pack 13159 (two
   // APPLY_AREA_AURA_RAID effects at the caster): positive.
   14327, 53339, 47838, 57755, 1776, 20066, 13159,
+  // The warlock's charm table (17 Dec 2026), each read in Spell.dbc, all negative: Banish 18647 (MOD_STUN 12 at effect 0 beside effects 1 and 2:
+  // no answer, SI l.3163–3165; SCHOOL_IMMUNITY 39; aura 118 MOD_HEALING_PCT −100, negative below 0, l.3121–3128; all at TARGET_UNIT_TARGET_ENEMY
+  // 6, a non-positive target, l.3248–3249, l.3274–3290); Attributes 0x40010000, Mechanic 18 (banish), not MECHANIC_IMMUNE_SHIELD. Curse of
+  // Doom 47867 (PERIODIC_DAMAGE 3 at 6, l.3180–3184: not at the caster, so the target decides); Attributes 0x10000. Death Coil 47860
+  // (HEALTH_LEECH 9 at 6: the effect switch's default, then the target; MOD_FEAR 7 at 6, l.3171–3179); Attributes 0x10000. Shadowflame 61290
+  // (SCHOOL_DAMAGE 2 alone, never positive, l.3091–3105, at TARGET_UNIT_CONE_ENEMY_104); Attributes 0. Its DoTs 61291 and 47960 (PERIODIC_DAMAGE
+  // at 6; spell_warl_shadowflame, WARL l.146–160); Attributes 0x10000. None has SPELL_ATTR0_AURA_IS_DEBUFF; no spell_custom_attr row for any
+  // (acore_world, checked 17 Dec 2026).
+  18647, 47867, 47860, 61290, 61291, 47960,
   // The spec forms cast back after a charm (specs.ts FORM_RECASTS): every effect at TARGET_UNIT_CASTER, positive.
   24858, 768, 9634, 15473, 71, 2458,
   47843, 31117, 57946, 31818, // Unstable Affliction and its backlash; Life Tap and its mana gain on self.

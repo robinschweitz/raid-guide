@@ -160,9 +160,10 @@ export interface SpellScript {
   effectHit?: Record<number, (world: World, caster: Unit, spell: SpellInfo, value: number, at: number) => "prevent" | void>;
   /**
    * BeforeHit (Spell::CallScriptBeforeHitHandlers in DoAllEffectOnTarget, before its miss branch) with the target's SpellMissInfo: null for a
-   * hit, else the miss's result. Slam's and Execute's SendMiss (WAR l.330–343, l.396–409): the triggered spell's miss log too.
+   * hit, else the miss's result. Slam's and Execute's SendMiss (WAR l.330–343, l.396–409): the triggered spell's miss log too. `at`: the
+   * hit's ms (Banish's removal of the caster's own Banish, WARL l.517–542).
    */
-  beforeHit?(world: World, caster: Unit, target: Unit, spell: SpellInfo, miss: "miss" | "dodge" | "parry" | "block" | "immune" | null): void;
+  beforeHit?(world: World, caster: Unit, target: Unit, spell: SpellInfo, miss: "miss" | "dodge" | "parry" | "block" | "immune" | null, at: number): void;
   /**
    * OnEffectLaunch and OnEffectLaunchTarget of a TRIGGER_SPELL effect by effect index (CallScriptEffectHandlers at HANDLE_LAUNCH,
    * S l.8621–8628, and at LAUNCH_TARGET, l.8710–8714): "prevent" is PreventHitDefaultEffect, so EffectTriggerSpell casts nothing. Arcane

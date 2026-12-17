@@ -828,6 +828,8 @@ const spellRadius = dbc("SpellRadius.dbc");
 /** SpellEffectInfo::CalcRadius (SI l.554–571) for a level-80 caster, before SPELLMOD_RADIUS. */
 /** SPELL_AURA_PERIODIC_MANA_LEECH (SAD l.127): the one aura type whose effects export EffectValueMultiplier. */
 const PERIODIC_MANA_LEECH = 64, PERIODIC_LEECH = 53;
+/** SPELL_EFFECT_HEALTH_LEECH (SharedDefines.h): its EffectValueMultiplier is the leech heal's (S l.2925–2946). */
+const HEALTH_LEECH = 9;
 const radiusOf = (index: number): number => {
   const r = spellRadius.row(index);
   return r === undefined ? 0 : Math.min(spellRadius.f32(r, 1) + spellRadius.f32(r, 2) * LEVEL, spellRadius.f32(r, 3));
@@ -860,8 +862,9 @@ const dbcRecord = (id: number, withCast: boolean): SpellOut | undefined => {
       // (S l.1929–1952) and the launch's multiplier (S l.8630–8633, l.8736–8740).
       chain: u(104 + e), damageMultiplier: spellDbc.f32(row, 216 + e), ...(u(83 + e) ? { mechanic: u(83 + e) } : {}), ...(u(107 + e) ? { item: u(107 + e) } : {}),
       // EffectValueMultiplier (fields 101–103, DBCStructure.h l.1743; SpellEffectInfo::CalcValueMultiplier SI l.533–539): read by the
-      // PERIODIC_MANA_LEECH tick only (SAE l.6780; S8a2 Task 15, Viper Sting's gain × 3), exported for that aura type.
-      ...(u(95 + e) === PERIODIC_MANA_LEECH || u(95 + e) === PERIODIC_LEECH ? { valueMultiplier: spellDbc.f32(row, 101 + e) } : {}),
+      // PERIODIC_MANA_LEECH tick (SAE l.6780; S8a2 Task 15, Viper Sting's gain × 3), the PERIODIC_LEECH tick (SAE l.6546–6548) and the
+      // HEALTH_LEECH effect's heal (DoAllEffectOnTarget S l.2925–2946; Death Coil 47860, 17 Dec 2026), exported for those.
+      ...(u(95 + e) === PERIODIC_MANA_LEECH || u(95 + e) === PERIODIC_LEECH || u(71 + e) === HEALTH_LEECH ? { valueMultiplier: spellDbc.f32(row, 101 + e) } : {}),
       // EffectPointsPerComboPoint (fields 119–121; SpellEffectInfo::CalcValue SI l.455–459): a finishing move's amount per combo point.
       ...(spellDbc.f32(row, 119 + e) ? { perCombo: spellDbc.f32(row, 119 + e) } : {}) });
   }
@@ -954,7 +957,7 @@ if (missing.length) {
         perLevel: ev("EffectRealPointsPerLevel"), bonusMultiplier: ev("EffectBonusMultiplier"), target: ev("ImplicitTargetA"), targetB: ev("ImplicitTargetB"), radius: radiusOf(ev("EffectRadiusIndex")),
         misc: ev("EffectMiscValue"), miscB: ev("EffectMiscValueB"), trigger: ev("EffectTriggerSpell"), amplitude: ev("EffectAuraPeriod"),
         classMask: [1, 2, 3].map((w) => v(`EffectSpellClassMask${"ABC"[i - 1]}_${w}`) >>> 0) as [number, number, number], chain: ev("EffectChainTargets"), damageMultiplier: ev("EffectChainAmplitude"),
-        ...(ev("EffectMechanic") ? { mechanic: ev("EffectMechanic") } : {}), ...(ev("EffectAura") === PERIODIC_MANA_LEECH || ev("EffectAura") === PERIODIC_LEECH ? { valueMultiplier: ev("EffectMultipleValue") } : {}),
+        ...(ev("EffectMechanic") ? { mechanic: ev("EffectMechanic") } : {}), ...(ev("EffectAura") === PERIODIC_MANA_LEECH || ev("EffectAura") === PERIODIC_LEECH || ev("Effect") === HEALTH_LEECH ? { valueMultiplier: ev("EffectMultipleValue") } : {}),
         ...(ev("EffectPointsPerCombo") ? { perCombo: ev("EffectPointsPerCombo") } : {}) });
     }
     const attributesEx = ["AttributesEx", "AttributesEx2", "AttributesEx3", "AttributesEx4", "AttributesEx5", "AttributesEx6", "AttributesEx7"].map((c) => v(c) >>> 0);
