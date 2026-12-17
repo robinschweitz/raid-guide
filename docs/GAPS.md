@@ -730,6 +730,12 @@ to the logs.
 
 ### Engine
 
+- **Temporary summoned guardians** (17 Dec 2026, the priests' and the Fire Mage's full bars) — not built: SPELL_EFFECT_SUMMON 28 with its
+  SummonProperties, a TempSummon's duration and despawn, more than one controlled unit per owner (pet.ts summonPet holds one permanent pet),
+  and Guardian::InitStatsForLevel's entry cases (PET l.1240–1400). Shadowfiend 34433 (creature 19668: pet_levelstats level 80 hp 2937,
+  mana 5496; its auras 28305 Mana Leech, 8273 Bonus Dodge, 57989 Shadowfiend Death; Shadowcrawl 63619; the scaling 35661–35664 are
+  spell_dbc rows, not in the client's Spell.dbc) and Mirror Image 55342 (three 31216, npc_pet_mage_mirror_image) wait for it, as do the
+  other classes' (Force of Nature, Feral Spirit, the Gargoyle): one shared stage rather than one per class.
 - **Held MOD_RESISTANCE_PCT 101 of a magic school (the resistances)** — not modelled (cast.ts checkEffects refuses it) — held.ts
   — SAE l.4166–4186; FNR S12a2 Task 1.
 - **Held MOD_TOTAL_STAT_PERCENTAGE 137 of stamina or all stats** — not modelled (refused) — held.ts, spells/stamina.ts —
