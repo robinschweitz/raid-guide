@@ -7,18 +7,19 @@ import { MODULE_DAMAGE } from "./bosses/casts.ts";
 import { emit, inWorld } from "./world.ts";
 import { attackHooks, charmTables, damageHooks, deathHooks } from "./hooks.ts";
 import { auraHooks, auraScripts, castHooks, inScript, requireScript, takenHooks, type HitOpts, type RemoveMode, type StrikeHit } from "./spells/hooks.ts";
-import { AURA_EFFECTS, ATTR, auraLinksOf, removeLinksOf, isAbsentSpell, isProviderDebuff, moduleSpellInfo, recordHasAttr, recordOf, scriptNamesOf, type EffectData, type SpellRecord } from "./spells/data.ts";
+import { AURA_EFFECTS, ATTR, auraLinksOf, removeLinksOf, isAbsentSpell, isModuleSpell, isProviderDebuff, moduleSpellInfo, recordHasAttr, recordOf, scriptNamesOf, type EffectData, type SpellRecord } from "./spells/data.ts";
 import { addPct, appliedEffects, AURA, auraKey, heldAmount, holdsConfuseOrBreakableStun } from "./spells/mods.ts";
 import { casterState } from "./spells/state.ts";
 import { removeRunesByAura } from "./spells/runes.ts";
 import { defensiveOfAura } from "./defensiveTable.ts";
 import { MODEL_DEFENSIVES } from "./defensiveModels.ts";
-import { range } from "./rng.ts";
+import { range, unitRng } from "./rng.ts";
 import { meleeOutcome, type MeleeOutcome } from "./spells/meleeTable.ts";
 import { avoidanceSheet } from "./spells/avoidance.ts";
 import { withinMeleeRange } from "./spells/reach.ts";
 import { controlledByPlayer, removePet } from "./pet.ts";
-import { isPeriodicDamage, moduleAoeAtPet } from "./spells/aoe.ts";
+import { isPeriodicDamage, isPersistentAreaDamage, moduleAoeAtPet } from "./spells/aoe.ts";
+import { persistentAreaTickHit } from "./spells/rolls.ts";
 
 /** Unit::GetMeleeRange: the sum of the combat reaches plus 4/3, at least NOMINAL_MELEE_RANGE (5 yd). */
 export const meleeRange = (a: Unit, b: Unit): number => Math.max(a.combatReach + b.combatReach + 4 / 3, 5);
@@ -597,19 +598,29 @@ export function attacked(world: World, attacker: Unit, unit: Unit, initialAggro:
  */
 export function dealDamage(world: World, source: Unit, unit: Unit, spell: number, amount: number, extra: DamageExtra = {}, opts: HitOpts = {}): void {
   if (!unit.alive || amount <= 0) return;
+  // A module spell whose damage is a periodic aura's tick (spells/aoe.ts isPeriodicDamage: APPLY_AURA and PERSISTENT_AREA_AURA alike) is a
+  // tick (DamageEffectType DOT, AuraEffect::HandlePeriodicDamageAurasTick SAE l.6307–6455) for every step below: its immunity, the AoE
+  // reduction, the taken step, the absorbs and the procs (taken.ts), no OwnerAttackedBy (U l.1014–1021) and the periodic log
+  // (SendPeriodicAuraLog SAE l.6452: the damage event's `tick`).
+  const info = spell !== 0 && isModuleSpell(spell) ? moduleSpellInfo(spell) : null;
+  if (info && extra.tick !== true && isPeriodicDamage(info)) extra = { ...extra, tick: true };
   // A player's school immunity (spells/immunity.ts isImmuneToOutsideHit through takenHooks.immuneOutside; charmed runners Task 11): the hit is immune, nothing taken. An immune
   // hit raises no procs: no proc row of the export lists PROC_HIT_IMMUNE (checked 7 Dec 2026), the default masks need NORMAL or CRITICAL
   // (SpellMgr.cpp l.944–953).
   if (takenHooks.immuneOutside?.(world, source, unit, spell, extra.tick === true)) { emit(world, { e: "miss", source: source.id, unit: unit.id, spell, outcome: "immune" }); return; }
+  // A persistent area's tick then asks its caster's SpellHitResult (SAE l.6318–6321; spells/rolls.ts persistentAreaTickHit, on the caster's
+  // own stream): a miss, resist or deflect deals nothing and logs nothing ("Consecrate ticks can miss and will not show up in the combat
+  // log"). The caster is the dynamic object's (HitOpts.caster), else the damage's source.
+  if (info && extra.tick === true && isPersistentAreaDamage(info)) {
+    const caster = opts.caster ?? source;
+    if (persistentAreaTickHit(world, unitRng(world, caster), caster, unit, info) !== "hit") return;
+  }
   if (casterState(unit)) return requireTaken("damage")(world, source, unit, spell, amount, extra, opts);
   // The hit's school only where a held runner aura reads it (a model player's: Divine Guardian, Divine Sacrifice; S6c1 Task 9b).
   const school = () => modelDamageSchool(spell);
   let landed = Math.round(amount * takenModifier(unit, school));
   // A module's area spell at a pet outside the runner: the NPC's AoE reduction after the taken step (spells/aoe.ts, as taken.ts moduleDamage).
-  if (unit.kind === "pet" && spell !== 0) {
-    const info = moduleSpellInfo(spell);
-    landed = moduleAoeAtPet(unit, info, extra.tick === true || isPeriodicDamage(info), landed, !controlledByPlayer(world, source));
-  }
+  if (unit.kind === "pet" && spell !== 0) landed = moduleAoeAtPet(unit, moduleSpellInfo(spell), extra.tick === true, landed, !controlledByPlayer(world, source));
   // A runner's absorb (a priest's Power Word: Shield) or Divine Sacrifice split on the model: CalcAbsorbResist's order, the taken step
   // above, then SCHOOL_ABSORB (U l.2414–2490), then SPLIT_DAMAGE_PCT (U l.2620–2690), through the one absorb function for runner and model
   // victims (spells/absorb.ts absorbDamage, set by runner.ts) [Fable, 6 Dec 2026, Q1]. A model without such an aura takes the old path.

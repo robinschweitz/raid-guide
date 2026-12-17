@@ -2,7 +2,7 @@
 // combat.ts (a module's hit on a model unit), taken.ts (on a runner unit) and cast.ts (the runner's own casts) share it.
 
 import type { Unit } from "../types.ts";
-import { AURA_EFFECTS, DMG_CLASS, hasAttr, WEAPON_EFFECTS, type EffectData, type SpellInfo } from "./data.ts";
+import { DMG_CLASS, EFFECT, hasAttr, WEAPON_EFFECTS, type EffectData, type SpellInfo } from "./data.ts";
 import { auraProductF } from "./mods.ts";
 
 const f = Math.fround;
@@ -38,13 +38,35 @@ const SCHOOL_DAMAGE = 2, HEALTH_LEECH = 9, PERSISTENT_AREA_AURA = 27;
 const PERIODIC_DAMAGE_AURAS: ReadonlySet<number> = new Set([3, 53, 89]);
 
 /**
- * A module spell whose damage is a periodic aura's tick: an aura effect (APPLY_AURA, PERSISTENT_AREA_AURA and the other
- * aura effects, data.ts AURA_EFFECTS) of PERIODIC_DAMAGE, PERIODIC_LEECH or PERIODIC_DAMAGE_PERCENT. A module deals each
- * tick as the aura's own spell id (Coldflame 69146, Death and Decay 71001, Frost Fever 67767, Boiling Blood 72385, Impaled 69065).
+ * SpellEffectInfo::IsAura (SI l.363–366): a unit-owned aura effect (IsUnitOwnedAuraEffect SI l.404–407: APPLY_AURA or an area aura,
+ * IsAreaAuraEffect SI l.378–388) or a PERSISTENT_AREA_AURA, with an aura type. data.ts AURA_EFFECTS is the kits' part of it and lacks
+ * PERSISTENT_AREA_AURA.
+ */
+const isAuraEffect = (e: EffectData): boolean =>
+  (e.effect === EFFECT.APPLY_AURA || AREA_AURA_EFFECTS.has(e.effect) || e.effect === PERSISTENT_AREA_AURA) && e.aura !== 0;
+
+/**
+ * A module spell whose damage is a periodic aura's tick: an aura effect (isAuraEffect: APPLY_AURA, the area auras and
+ * PERSISTENT_AREA_AURA, SpellEffectInfo::IsAura SI l.363–366) of PERIODIC_DAMAGE, PERIODIC_LEECH or PERIODIC_DAMAGE_PERCENT. A module
+ * deals each tick as the aura's own spell id (Frost Fever 67767, Boiling Blood 72385, Impaled 69065; Coldflame 69146 and Death and Decay
+ * 71001, a dynamic object's aura, whose ticks run the same AuraEffect::HandlePeriodicDamageAurasTick, SAE l.6307–6455). combat.ts
+ * dealDamage deals every such hit as a tick (DamageExtra.tick: DOT).
  */
 export function isPeriodicDamage(info: SpellInfo): boolean {
-  return info.effects.some((e) => AURA_EFFECTS.has(e.effect) && PERIODIC_DAMAGE_AURAS.has(e.aura));
+  return info.effects.some((e) => isAuraEffect(e) && PERIODIC_DAMAGE_AURAS.has(e.aura));
 }
+
+/**
+ * A periodic damage spell whose aura is a dynamic object's (a PERSISTENT_AREA_AURA effect of a periodic damage aura): each of its ticks
+ * asks the caster's SpellHitResult (HandlePeriodicDamageAurasTick SAE l.6318–6321, "Consecrate ticks can miss"; rolls.ts
+ * persistentAreaTickHit). An APPLY_AURA tick rolls nothing.
+ */
+export const isPersistentAreaDamage = (info: SpellInfo): boolean =>
+  info.effects.some((e) => e.effect === PERSISTENT_AREA_AURA && PERIODIC_DAMAGE_AURAS.has(e.aura));
+
+/** SpellInfo::IsAffectingArea (SI l.1052–1058): an effect targeting an area, a PERSISTENT_AREA_AURA or an area aura. */
+export const isAffectingArea = (info: SpellInfo): boolean =>
+  info.effects.some((e) => e.effect !== 0 && (isTargetingArea(e) || e.effect === PERSISTENT_AREA_AURA || AREA_AURA_EFFECTS.has(e.effect)));
 
 /**
  * Whether a boss module's hit with this spell takes the AoE reduction, as AzerothCore's two places decide it per effect:

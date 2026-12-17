@@ -21,7 +21,10 @@ import { unitRng } from "../src/engine/rng.ts";
 import { moduleDamage } from "../src/engine/spells/taken.ts";
 
 const ICE_BLOCK = 45438, HYPOTHERMIA = 41425, CYCLONE = 33786, SHADOW_WORD_PAIN = 48125, MIND_BLAST = 48127, RENEW = 48068;
-const ABOLISH_DISEASE = 552, FLASH_OF_LIGHT = 48785, MISERY = 33198, CLOAK_OF_SHADOWS = 31224, DEATH_AND_DECAY = 71001;
+const ABOLISH_DISEASE = 552, FLASH_OF_LIGHT = 48785, MISERY = 33198, CLOAK_OF_SHADOWS = 31224;
+// Lady Deathwhisper's Shadow Bolt: a direct module spell (SCHOOL_DAMAGE at TARGET_UNIT_TARGET_ENEMY). Death and Decay 71001, used here before,
+// is a persistent area's periodic damage, whose ticks roll their own hit (spells/rolls.ts persistentAreaTickHit).
+const SHADOW_BOLT = 71254;
 
 const immuneMisses = (world: World, from: number, source: Unit, unit: Unit, spell: number): number =>
   eventsOf(world.events.slice(from), "miss").filter((e) => e.source === source.id && e.unit === unit.id && e.spell === spell && e.outcome === "immune").length;
@@ -144,9 +147,9 @@ test("MOD_ATTACKER_SPELL_HIT_CHANCE at a module spell: a sum above 0 (Misery) la
   applyAura(c.world, c.me, priest, spellInfo(MISERY), c.world.time, unitRng(c.world, c.me));
   assert.ok(holds(priest, MISERY));
   const hp = priest.hp, from = c.world.events.length;
-  moduleDamage(c.world, c.boss, priest, DEATH_AND_DECAY, 1000, {});
-  assert.ok(eventsOf(c.world.events.slice(from), "damage").some((e) => e.unit === priest.id && e.spell === DEATH_AND_DECAY));
+  moduleDamage(c.world, c.boss, priest, SHADOW_BOLT, 1000, {});
+  assert.ok(eventsOf(c.world.events.slice(from), "damage").some((e) => e.unit === priest.id && e.spell === SHADOW_BOLT));
   assert.ok(priest.hp < hp);
   applyAura(c.world, priest, priest, spellInfo(CLOAK_OF_SHADOWS), c.world.time, unitRng(c.world, priest));
-  assert.throws(() => moduleDamage(c.world, c.boss, priest, DEATH_AND_DECAY, 1000, {}), /MOD_ATTACKER_SPELL_HIT_CHANCE below 0/);
+  assert.throws(() => moduleDamage(c.world, c.boss, priest, SHADOW_BOLT, 1000, {}), /MOD_ATTACKER_SPELL_HIT_CHANCE below 0/);
 }));

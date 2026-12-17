@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { createWorld, addUnit, run } from "../src/engine/world.ts";
+import "../src/engine/bosses/index.ts";
 import { spawnMarrowgar, engage, marrowgarSystems, RISING_GODS, COLDFLAME_DAMAGE, STORM_DAMAGE, MARROWGAR } from "../src/engine/bosses/marrowgar/script.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import type { World } from "../src/engine/types.ts";
@@ -64,6 +65,8 @@ test("Rising Gods: a 25H Coldflame tick most often 12589, 13000 × 0.97 as 25N's
 // The engine's room: a tank in front, two players behind, no sheets (raw damage, no armour).
 function room(difficulty: World["difficulty"], profile: World["profile"], seed = 1, start: "pull" | "storm" = "pull") {
   const w = createWorld({ profile, seed, difficulty });
+  // His module (the registry, imported above): a Coldflame tick's hit roll reads its caster's creature data (spells/rolls.ts).
+  w.boss = "marrowgar";
   const boss = spawnMarrowgar(w, { x: -410.8, y: 2211.3 });
   const tank = addUnit(w, { kind: "player", name: "Tank", role: "tank", pos: { x: -424.4, y: 2211.3 }, maxHp: 1e12 });
   addUnit(w, { kind: "player", name: "Far", role: "ranged", pos: { x: -390, y: 2179.3 }, maxHp: 1e12 });

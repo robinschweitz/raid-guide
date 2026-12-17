@@ -996,12 +996,6 @@ to the logs.
       A sum above 0 (Misery 33198's +3 % on a dominated player the Shadow Priest's spells reached) only raises the chance to be hit toward
       the module's figure, which lands every hit [I] (MagicSpellHitResult O l.3600–3624, capped at 100 %). The module's hit roll itself
       stays not built.
-    - Found, open (not changed): aoe.ts isPeriodicDamage reads data.ts AURA_EFFECTS, which lacks PERSISTENT_AREA_AURA 27, so Coldflame
-      69146 and Death and Decay 71001 (both PERSISTENT_AREA_AURA of PERIODIC_DAMAGE) reach a runner unit as direct hits (taken step,
-      absorb kind, procs, immunity check) though AzerothCore deals them as periodic ticks (SpellEffectInfo::IsAura SI l.363–366);
-      tests/engine-hun-pet-victim.test.ts passes `tick: true` for Death and Decay by hand. Such a tick also rolls a hit each time
-      (HandlePeriodicDamageAurasTick SAE l.6318–6321: a PERSISTENT_AREA_AURA tick calls SpellHitResult), which the module's figure does
-      not. Changing it moves every Marrowgar and Deathwhisper run (golden): the owner's decision.
   - tests/engine-druid-bot.test.ts (17 Dec 2026): its Saurfang seed 1 and its decurse seed 11 failed since the ICC zone buff (30 % more
     health, damage and healing on the azerothcore profile; with World.iccBuff left unset both pass at 9bd9b7b). Re-picked by the tests'
     own rules: Saurfang seed 2 (the first with 20 casts or more in 120 s), the decurse seed 13 (the first in 1–20 whose adherents curse a
@@ -1420,6 +1414,21 @@ Nothing below is tuned; the numbers are the tool's.
 - **Raids of more than ten** — not modelled (RAID_MAX 10, "25-player raids come later") — raid.ts l.26–27.
 - **Multiplayer; the raid leader's time controls; network latency** — not modelled (after the Marrowgar product) — AGENTS.md
   owner decisions; plan S2c2 "What stays open".
+- **A module's persistent area ticks (17 Dec 2026, Fable: Coldflame 69146, Death and Decay 71001)** — built: periodic damage as
+  SpellEffectInfo::IsAura reads it (SI l.363–366; spells/aoe.ts isPeriodicDamage), every module periodic spell dealt as a tick
+  (combat.ts dealDamage: DOT taken step, absorbs, procs, AoE reduction, no OwnerAttackedBy, the event's `tick`), and each
+  persistent area tick's SpellHitResult (SAE l.6318–6321, O l.3541–3748; spells/rolls.ts persistentAreaTickHit, on the caster's own
+  stream; tests/engine-module-periodic.test.ts). Still open:
+  - Coldflame's damage source stays Lord Marrowgar (the module's attribution) where AzerothCore's attacker is the Coldflame NPC 36672
+    (69147's TRIGGER_SPELL 69146); only the hit roll reads the NPC (HitOpts.caster) — simplified — bosses/marrowgar/script.ts.
+  - In the tick's roll: a binary spell's resist (O l.3661–3662), a melee or ranged class tick (MeleeSpellHitResult), a victim's
+    CR_HIT_TAKEN_SPELL (O l.3606–3608) — not modelled (errors; no module spell or sheet has them) — spells/rolls.ts.
+  - A pet victim's immunities on a module's hit (IsImmunedToDamage SAE l.6312, IsImmunedToSpell O l.3695) — not modelled (a player's
+    only, as before) — spells/immunity.ts isImmuneToOutsideHit.
+  - Death and Decay hits every unit within 8 yd (bosses/deathwhisper/script.ts, the ground tick); whether a dominated player is among
+    the dynamic object's targets (DynObjAura::FillTargetMap SA l.3013–3045) — not checked.
+  - tools/golden.ts's stored hashes: this change moves 36 of 36 runs (the `tick` field of Impaled's and Coldflame's events) and 24
+    with the field ignored (Coldflame's ticks) — re-recorded by the main session.
 - **The three bosses against Rising Gods (12 Dec 2026)** — checked against uwu-logs kills of November and December 2026 in
   all four modes (tests/fixtures/uwu/: 6 kills of each boss in each of 10N, 25N, 10H and 25H;
   tests/engine-{marrowgar,deathwhisper,saurfang}-rising-gods.test.ts) [Fable, 12 Dec 2026]. `node tools/uwu-fetch.ts

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createWorld, addUnit, run } from "../src/engine/world.ts";
+import "../src/engine/bosses/index.ts";
 import { spawnMarrowgar, engage, MARROWGAR, marrowgarSystems } from "../src/engine/bosses/marrowgar/script.ts";
 import { hasAura } from "../src/engine/combat.ts";
 import { dist } from "../src/engine/geometry.ts";
@@ -10,6 +11,8 @@ import { eventsOf } from "../src/engine/stream.ts";
 // bait spot, one in the stack 4.6 yd behind him.
 function room(seed = 1, start: "pull" | "storm" | "spikes" = "pull") {
   const w = createWorld({ profile: "azerothcore", seed, difficulty: "10n" });
+  // His module (the registry, imported above): a Coldflame tick's hit roll reads its caster's creature data (spells/rolls.ts).
+  w.boss = "marrowgar";
   const boss = spawnMarrowgar(w, { x: -410.8, y: 2211.3 });
   const tank = addUnit(w, { kind: "player", name: "Tank", role: "tank", pos: { x: -424.4, y: 2211.3 }, maxHp: 1e9 });
   const far = addUnit(w, { kind: "player", name: "Far", role: "ranged", pos: { x: -390, y: 2179.3 }, maxHp: 1e9 });

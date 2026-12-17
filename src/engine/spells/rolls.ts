@@ -3,12 +3,16 @@
 // (Unit::GetEffectiveResistChance U l.2306–2342, CalcAbsorbResist U l.2344–2389). The player's rolls use
 // its own random stream (rng.ts unitRng).
 
-import type { Unit } from "../types.ts";
+import type { Unit, World } from "../types.ts";
+import type { CreatureCombat } from "../boss.ts";
 import { next, type Rng } from "../rng.ts";
-import { ATTR, DMG_CLASS, hasAttr, recordOf, type SpellInfo } from "./data.ts";
+import { charmTables } from "../hooks.ts";
+import { ATTR, creatureCombatOf, DIFFICULTY, DMG_CLASS, EFFECT, hasAttr, recordOf, type SpellInfo } from "./data.ts";
 import { avoidanceSheet } from "./avoidance.ts";
-import { applyModF, auraEffectsOf, auraSum, AURA, heldSum, isAffected, OP, registerApplied, type CastContext } from "./mods.ts";
+import { applyModF, auraEffectsOf, auraEffectsOfType, auraSum, AURA, controlStateOf, heldSum, isAffected, OP, registerApplied, type CastContext } from "./mods.ts";
 import { registeredOwner } from "../petOwners.ts";
+import { hasInArc } from "./meleeTable.ts";
+import { isAffectingArea } from "./aoe.ts";
 
 const f = Math.fround;
 
@@ -244,4 +248,142 @@ export function rollResist(rng: Rng, damage: number, casterLevel: number, victim
   let i = 0, sum = p[0]!;
   while (r >= sum && i < 10) sum += p[++i]!;
   return Math.trunc((damage * i) / 10);
+}
+
+/** SPELL_ATTR0_AURA_IS_DEBUFF (SharedDefines.h l.396); SPELL_ATTR4_NO_CAST_LOG (l.518). */
+const AURA_IS_DEBUFF = { ex: 0, bit: 0x04000000 }, NO_CAST_LOG = { ex: 4, bit: 0x00000001 };
+/**
+ * SPELL_AURA_MOD_AOE_AVOIDANCE 160, MOD_DEBUFF_RESISTANCE 178, DEFLECT_SPELLS 287, IGNORE_HIT_DIRECTION 288 (SpellAuraDefines.h l.223,
+ * l.241, l.350, l.351).
+ */
+const MOD_AOE_AVOIDANCE = 160, MOD_DEBUFF_RESISTANCE = 178, DEFLECT_SPELLS = 287, IGNORE_HIT_DIRECTION = 288;
+/** CR_HIT_TAKEN_SPELL (Unit.h l.244). */
+const CR_HIT_TAKEN_SPELL = 13;
+/** CREATURE_FLAG_EXTRA_TRIGGER (CreatureData.h l.53). */
+const FLAG_EXTRA_TRIGGER = 0x80;
+/**
+ * The implicit targets _IsPositiveTarget calls negative (SI l.3254–3274): TARGET_UNIT_NEARBY_ENEMY 2, _TARGET_ENEMY 6, _SRC_AREA_ENEMY 15,
+ * _DEST_AREA_ENEMY 16, _CONE_ENEMY_24 24, TARGET_DEST_DYNOBJ_ENEMY 28, TARGET_DEST_TARGET_ENEMY 53, TARGET_UNIT_CONE_ENEMY_54 54 and _104 104
+ * (SharedDefines.h l.1415–1512).
+ */
+const ENEMY_TARGETS: ReadonlySet<number> = new Set([2, 6, 15, 16, 24, 28, 53, 54, 104]);
+/**
+ * The effects SpellMgr::LoadSpellInfoCustomAttributes passes over when it makes a spell binary (SPELL_ATTR0_CU_BINARY_SPELL, SM l.3441–3487):
+ * SCHOOL_DAMAGE 2, WEAPON_DAMAGE_NOSCHOOL 17, WEAPON_PERCENT_DAMAGE 31, WEAPON_DAMAGE 58, NORMALIZED_WEAPON_DMG 121, TRIGGER_SPELL 64 and
+ * TRIGGER_SPELL_WITH_VALUE 142 (SharedDefines.h l.783–908); an aura effect (APPLY_AURA, PERSISTENT_AREA_AURA, the area auras) of
+ * PERIODIC_DAMAGE 3, DUMMY 4, PERIODIC_LEECH 53, PERIODIC_HEALTH_FUNNEL 62, PERIODIC_DAMAGE_PERCENT 89 or PERIODIC_DUMMY 226. A spell
+ * with another effect may be binary (its value decides, SM l.3474–3477): not built.
+ */
+const NON_BINARY_EFFECTS: ReadonlySet<number> = new Set([EFFECT.SCHOOL_DAMAGE, 17, 31, 58, 121, EFFECT.TRIGGER_SPELL, 142]);
+const NON_BINARY_AURA_EFFECTS: ReadonlySet<number> = new Set([EFFECT.APPLY_AURA, EFFECT.PERSISTENT_AREA_AURA, 35, 65, 119, 128, 129, 143]);
+const NON_BINARY_AURAS: ReadonlySet<number> = new Set([3, 4, 53, 62, 89, 226]);
+
+/**
+ * A module creature's combat data (its unit kind's entry at the map's difficulty): melee.ts creatureOf's, read through hooks.ts charmTables
+ * (the registry's unit definitions), since combat.ts, which asks persistentAreaTickHit, may not import melee.ts or the registry.
+ */
+function moduleCreature(world: World, unit: Unit): CreatureCombat {
+  const def = world.boss === undefined ? undefined : charmTables[world.boss]?.units[unit.kind];
+  if (!def) throw new Error(`${unit.name} (kind "${unit.kind}"): no unit kind of the fight's module, so no creature data for its spell hit roll`);
+  return def.creature ?? creatureCombatOf(def.entry, DIFFICULTY[world.difficulty]);
+}
+
+/** The result of a persistent area tick's hit roll (SpellMissInfo): every result but `hit` deals and logs nothing. */
+export type TickHitResult = "hit" | "miss" | "resist" | "deflect";
+
+/**
+ * WorldObject::SpellHitResult (O l.3689–3748, canReflect false) of a boss module's persistent area tick at a unit, as
+ * AuraEffect::HandlePeriodicDamageAurasTick asks it of every tick of a PERSISTENT_AREA_AURA effect after the damage immunity
+ * (SAE l.6312–6321; combat.ts dealDamage). `caster` is the dynamic object's caster, a module creature: the Coldflame NPC 36672 for
+ * Coldflame 69146 (npc_coldflame casts 69147, whose TRIGGER_SPELL is 69146: boss_lord_marrowgar.cpp l.346; Spell.dbc 69147), Lady
+ * Deathwhisper for Death and Decay 71001 (boss_lady_deathwhisper.cpp l.371–375). `rng`: the caster's own stream.
+ * - SPELL_ATTR3_ALWAYS_HIT: a hit (l.3691–3692). IsImmunedToSpell (l.3695–3696) finds nothing the tick's IsImmunedToDamage before it
+ *   (SAE l.6312; combat.ts through immunity.ts isImmuneToOutsideHit) did not: its school part reads IMMUNITY_SCHOOL, which IsImmunedToDamage
+ *   reads too (U l.9743–9745), and a player here holds no other immunity (immunity.ts isImmuneToSpell: an error for one); a pet victim's
+ *   immunities are not read on this path (isImmuneToOutsideHit: a player's only), as for the damage immunity.
+ * - A positive spell at a unit not hostile hits (l.3700–3702): a module's periodic damage spell is negative here, an effect at an enemy
+ *   target (_IsPositiveTarget SI l.3254–3274) or SPELL_ATTR0_AURA_IS_DEBUFF (SI l.3059–3061); any other is an error (its positivity is
+ *   not checked).
+ * - The caster at itself, an evading creature (l.3704–3710): never; a module's tick reaches players and their pets.
+ * - By damage class (l.3726–3747): MAGIC, and NONE of family 0 whose effects are all school damage or a PERIODIC_DAMAGE aura, roll
+ *   MagicSpellHitResult (magicTickHit); the other NONE spells hit; MELEE and RANGED (MeleeSpellHitResult) are not built, an error.
+ */
+export function persistentAreaTickHit(world: World, rng: Rng, caster: Unit, victim: Unit, spell: SpellInfo): TickHitResult {
+  if (hasAttr(spell, ATTR.ALWAYS_HIT)) return "hit";
+  if (!hasAttr(spell, AURA_IS_DEBUFF) && !spell.effects.some((e) => ENEMY_TARGETS.has(e.target) || ENEMY_TARGETS.has(e.targetB)))
+    throw new Error(`spell ${spell.id}: a persistent area tick's positivity (SpellInfo::_IsPositiveEffect SI l.3057–3262, SpellHitResult O l.3700–3702) is not checked`);
+  switch (spell.cast.dmgClass) {
+    case DMG_CLASS.NONE:
+      if (spell.family) return "hit";
+      if (spell.effects.some((e) => e.effect !== EFFECT.SCHOOL_DAMAGE && e.aura !== AURA.PERIODIC_DAMAGE)) return "hit";
+      return magicTickHit(world, rng, caster, victim, spell);
+    case DMG_CLASS.MAGIC: return magicTickHit(world, rng, caster, victim, spell);
+    default: throw new Error(`spell ${spell.id}: a persistent area tick of damage class ${spell.cast.dmgClass} (MeleeSpellHitResult, O l.3728–3730) is not built`);
+  }
+}
+
+/**
+ * WorldObject::MagicSpellHitResult (O l.3541–3678) of a module creature's persistent area tick at a player or a pet:
+ * - SPELL_ATTR3_ALWAYS_HIT and SPELL_ATTR7_NO_ATTACK_MISS hit (l.3556–3562); the victim is alive (the tick returned before, SAE l.6309)
+ *   and the caster no vehicle (l.3550–3551).
+ * - The levels (l.3565–3568): the caster's for the victim (Creature::getLevelForTarget CR l.3226–3237: a world boss's is the victim's + 3,
+ *   CONFIG_WORLD_BOSS_LEVEL_DIFF; else its own), a trigger creature's (CREATURE_FLAG_EXTRA_TRIGGER) at least the spell's SpellLevel; the
+ *   victim's own (Unit::getLevelForTarget Unit.h l.1118; a pet is no world boss, Creature.h l.123–129).
+ * - modHitChance (l.3584–3608): 96 − levelDiff below 3, else 94 − (levelDiff − 2) × 7 at a player, × 11 at a creature (the dist config's
+ *   multipliers, Rate.MissChanceMultiplier.OnlyAffectsPlayer 0: worldserver.conf.dist l.2254–2256); no spell mod owner (a creature's
+ *   GetSpellModOwner is none); + the caster's MOD_INCREASES_SPELL_PCT_TO_HIT of the school, + the victim's MOD_ATTACKER_SPELL_HIT_CHANCE of
+ *   the school, − its MOD_AOE_AVOIDANCE for a spell affecting an area (aoe.ts isAffectingArea), − a player's CR_HIT_TAKEN_SPELL rating
+ *   bonus (no item or aura here gives that rating: an error where one does).
+ * - HitChance (l.3611–3628): × 100, + the caster's m_modSpellHitChance × 100 (a creature's: the sum of its MOD_SPELL_HIT_CHANCE auras,
+ *   HandleModSpellHitChance SAE l.4706–4716; Unit l.417 starts it at 0), clamped to 100–10000.
+ * - One irand(1, 10000) (l.3632): below 10000 − HitChance a miss (l.3634–3635); then below that + the mechanic resist (GetMechanicResistChance
+ *   U l.3338–3356: the largest MOD_MECHANIC_RESISTANCE of an effect's mechanic) + the debuff resist (l.3642–3664: a spell whose every effect
+ *   is an aura, the victim's largest positive and negative MOD_DEBUFF_RESISTANCE of its dispel type; not for SPELL_ATTR4_NO_CAST_LOG) a
+ *   resist (l.3666–3667). A binary spell's resist chance (l.3661–3662) is not built: an error for a spell SpellMgr would make binary.
+ * - Then, the victim not stunned and the caster in its front half (HasInArc π) or the victim holding IGNORE_HIT_DIRECTION, below that +
+ *   its DEFLECT_SPELLS × 100 a deflect (l.3670–3676).
+ */
+function magicTickHit(world: World, rng: Rng, caster: Unit, victim: Unit, spell: SpellInfo): TickHitResult {
+  if (hasAttr(spell, ATTR.ALWAYS_HIT) || hasAttr(spell, ATTR.NO_ATTACK_MISS)) return "hit";
+  if (caster.kind === "player" || caster.kind === "pet" || caster.kind === "totem") throw new Error(`${caster.name}: a persistent area tick of a ${caster.kind} through a module's damage is not built`);
+  if (victim.kind !== "player" && victim.kind !== "pet") throw new Error(`${victim.name}: a module's persistent area tick at a ${victim.kind} is not built`);
+  const creature = moduleCreature(world, caster);
+  let casterLevel = creature.worldBoss ? Math.min(255, Math.max(1, victim.level + 3)) : caster.level;
+  if (creature.flagsExtra & FLAG_EXTRA_TRIGGER) casterLevel = Math.max(casterLevel, spell.cast.spellLevel);
+  const levelDiff = victim.level - casterLevel;
+  const multiplier = victim.kind === "player" ? 7 : 11;
+  const bySchool = (e: { misc: number }): boolean => (e.misc & spell.school) !== 0;
+  let modHit = levelDiff < 3 ? 96 - levelDiff : 94 - (levelDiff - 2) * multiplier;
+  modHit += auraSum(caster, AURA.MOD_INCREASES_SPELL_PCT_TO_HIT, bySchool);
+  modHit += auraSum(victim, AURA.MOD_ATTACKER_SPELL_HIT_CHANCE, bySchool);
+  if (isAffectingArea(spell)) modHit -= auraSum(victim, MOD_AOE_AVOIDANCE);
+  if (victim.kind === "player" && ((victim.sheet?.ratings[CR_HIT_TAKEN_SPELL] ?? 0) !== 0
+    || auraEffectsOfType(victim, AURA.MOD_RATING).some((e) => (e.misc & (1 << CR_HIT_TAKEN_SPELL)) !== 0)))
+    throw new Error(`${victim.name}: CR_HIT_TAKEN_SPELL (MagicSpellHitResult O l.3606–3608) is not built`);
+  let hitChance = modHit * 100 + Math.trunc(f(auraSum(caster, AURA.MOD_SPELL_HIT_CHANCE) * 100));
+  hitChance = Math.min(10000, Math.max(100, hitChance));
+  let tmp = 10000 - hitChance;
+  const rand = 1 + Math.floor(next(rng) * 10000);
+  if (rand < tmp) return "miss";
+  let mechanic = 0;
+  for (const e of spell.effects) {
+    const m = e.mechanic ?? spell.mechanic ?? 0;
+    if (m) mechanic = Math.max(mechanic, auraSum(victim, AURA.MECHANIC_RESISTANCE, (x) => x.misc === m));
+  }
+  tmp += mechanic * 100;
+  if (!hasAttr(spell, NO_CAST_LOG)) {
+    if (spell.effects.every((e) => e.aura !== 0)) {
+      const debuff = auraEffectsOfType(victim, MOD_DEBUFF_RESISTANCE).filter((e) => e.misc === (spell.dispel ?? 0)).map((e) => e.amount);
+      tmp += (Math.max(0, ...debuff) + Math.min(0, ...debuff)) * 100;
+    }
+    const binary = spell.effects.some((e) => !NON_BINARY_EFFECTS.has(e.effect) && !(NON_BINARY_AURA_EFFECTS.has(e.effect) && NON_BINARY_AURAS.has(e.aura)));
+    if (binary && (spell.school & 3) === 0) throw new Error(`spell ${spell.id}: a binary spell's resist chance in MagicSpellHitResult (O l.3661–3662) is not built`);
+  }
+  if (rand < tmp) return "resist";
+  const deflect = auraSum(victim, DEFLECT_SPELLS);
+  if (deflect !== 0 && controlStateOf(victim) !== "stun" && (hasInArc(victim, caster, Math.PI) || auraEffectsOfType(victim, IGNORE_HIT_DIRECTION).length > 0)) {
+    tmp += deflect * 100;
+    if (rand < tmp) return "deflect";
+  }
+  return "hit";
 }

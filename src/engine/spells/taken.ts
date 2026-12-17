@@ -48,7 +48,8 @@ export function moduleDamage(world: World, source: Unit, victim: Unit, spell: nu
   const info = spell === 0 ? null : moduleSpellInfo(spell);
   // SPELL_AURA_DEFLECT_SPELLS 287 (Deterrence 19263, S8a2 Task 14) is read by the hit rolls, MeleeSpellHitResult's ranged part (U l.3404–3418) and
   // MagicSpellHitResult (O l.3668–3675), from the front; a module's spell hit is the module's own [I] figure, so a held deflect would be
-  // skipped: not built, an error (a periodic tick rolls nothing).
+  // skipped: not built, an error. A periodic tick is not this roll's: an APPLY_AURA tick rolls nothing, a persistent area's tick its own
+  // SpellHitResult with the deflect (SAE l.6318–6321; combat.ts dealDamage, rolls.ts persistentAreaTickHit).
   if (info && !extra.tick && !isPeriodicDamage(info) && auraEffectsOf(victim).some((e) => e.aura === DEFLECT_SPELLS && e.amount !== 0))
     throw new Error(`${source.name}'s spell ${spell} at ${victim.name}, who holds DEFLECT_SPELLS: the module's hit roll with the deflect (U l.3404–3418, O l.3668–3675) is not built`);
   // MOD_ATTACKER_SPELL_HIT_CHANCE 186 of the spell's school (MagicSpellHitResult O l.3600–3601: modHitChance += the victim's
