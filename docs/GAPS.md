@@ -282,8 +282,10 @@ Missing:
 - **Shadowfiend 34433** — not built: a temporary guardian 19668 (Guardian::InitStatsForLevel's NPC_SHADOWFIEND case, PET l.1325–1336: its
   weapon damage and the scaling auras 35661–35664 with spell_pri_shadowfiend_scaling, PRI l.96), its Mana Leech 28305 → 34650 (PRI l.512),
   spell_pri_shadowfiend_death (the glyph 58228, PRI l.992). The pet unit holds one permanent pet per owner (pet.ts summonPet).
-- **Hymn of Hope, Divine Hymn, Holy Nova, the heals, Smite** — not on the bar: Shadowform refuses them (SpellInfo::CheckShapeshift
-  SI l.1468–1520) and the runner holds Shadowform from the build; leaving the form (CMSG_CANCEL_AURA) is not built.
+- **Hymn of Hope, Divine Hymn, Holy Nova, Smite, the other heals** — not on the bar (Shadowform refuses them: StancesNot FORM_SHADOW,
+  SpellInfo::CheckShapeshift SI l.1468–1520). Leaving Shadowform is built (17 Dec 2026, the toggles: Shadowform 15473 on the bar, a
+  stance of the sheet, stance.ts; Flash Heal 48071 and Renew 48068 on the bar, whose press in the form cancels it by autoUnshift); the
+  rest can join the same way.
 - **Shackle Undead 10955** — not on the bar: its TargetCreatureType 32 is read by the client's target test (clientTargets.ts
   rangeSpellOf) and the engine's units have no creature type.
 - **Mass Dispel 32375** — not built: its negative E64 at TARGET_UNIT_DEST_AREA_ENEMY 16 and the 32592/39897 dispels of the area.
@@ -620,9 +622,11 @@ Missing:
   spell's cancel, rage from 0, energy kept, Furor's 17099 and 17057), the kept mana and energy with their regeneration (Player::RegenerateAll),
   the form's cost from the kept mana, Innervate in a form, HandleCancelAuraOpcode, the client's toggle of an active form (0x80da80 →
   0x802cb0) and its autoUnshift (0x80ac90, 0x72bac0, 0x71b130, 0x726ce0). Missing:
-  - **secureAbilityToggle's 1.5 s guard** (0x807d40 over the list at 0xd3f5ac): the list's lifetime is not traced; a press of the active
-    form always cancels it — simplified — clientInput.ts toggles.
-  - **The toggle of other spells with an activeIconID** (Prowl's 30, the hunters' aspects' 122) — not modelled (the field is not exported).
+  - **secureAbilityToggle's 1.5 s guard** (0x807d40 over the client's cooldown history at 0xd3f5ac: an entry of the spell started less than
+    1500 ms ago; 0x805d70 adds one at the press of a spell with a GCD): when an entry leaves the list is not traced; a press of a held
+    toggle always cancels it — simplified — clientInput.ts clientPress.
+  - **The toggle of other spells with an activeIconID** — built 17 Dec 2026 (clientInput.ts clientToggleHeld, clientCancelAura; see the
+    full-kits merge's entry).
   - **Nordrassil Harness's and Regalia's bonuses at the form's end, the Improved Barkskin armour, Dash's recalculation, a disarm in a form**
     (SAE l.2186–2198, l.1517–1522, l.2260–2270) — not modelled: none of the premades holds them; the Master Shapeshifter and Heart of the Wild
     boosts come with the sheet.
@@ -657,7 +661,7 @@ Missing:
   - **The full kits** (17 Dec 2026; tests/engine-warrior-kit.test.ts). Built: the stances as casts (specs.ts STANCE_SPELLS, stance.ts setStance:
     the sheet remade with CharacterInput.stance, rage cut to Stance Mastery's and Tactical Mastery's 250 by keptRage, SAE l.2203–2242; the
     stance's own held auras dropped by IsRemovedOnShapeLost; the client drops a press of the held stance, Wow.exe 0x802cb0/0x802f80,
-    clientInput.ts toggles and formKeptOnPress); SPELL_EFFECT_CHARGE (spells/charge.ts: a spline at 42 yd/s to the target's reach, the attack on arrival, SE
+    clientInput.ts clientToggleHeld and clientCancelAura); SPELL_EFFECT_CHARGE (spells/charge.ts: a spline at 42 yd/s to the target's reach, the attack on arrival, SE
     l.5164–5203) for Intercept (both specs) and Charge (Protection in any stance and in combat through Warbringer: MOD_IGNORE_SHAPESHIFT
     and ABILITY_IGNORE_AURASTATE, castable.ts; Fury in Battle Stance out of combat, runes.ts inCombatAt); the client's minimum range (8 yd, clientTargets.ts); Enraged Regeneration's
     AURA_STATE_ENRAGE (castable.ts hasEnrageState); Heroic Throw, Shattering Throw (spell_warr_shattering_throw), Demoralizing Shout,
@@ -1394,14 +1398,25 @@ Sunder Armor, the rage and its refusals), the Restoration Shaman's totems (Heali
 and ticks). Not seen in the browser: every other new bar, the stance and form switches, Stealth, the traps, the Paladin's Hands.
 
 - **Sap 51724** — built, out of the rogue kit — its press against a creature type is untested; the dummy (type 9) refuses it.
-- **Stealth, Vanish and Ghost Wolf as toggles; the non-stance toggles with an ActiveIconID** (Aspect of the Cheetah, Ice Block's
-  icon, Track Humanoids, Freezing Trap's, Shadowform, Retribution Aura…) — the client's cancel press is not built for them —
-  tests/engine-client-targets.test.ts lists them.
-- **Rain of Fire 47820** — a ground spell whose client and server targets disagree (the two bar tests' disagree sets).
+- **The toggles** — built 17 Dec 2026 (clientInput.ts clientToggleHeld = Wow.exe 0x802cb0, clientCancelAura = 0x802f80, autoUnshift's
+  0x726ce0; HandleCancelAuraOpcode SH l.575–608; actionBar.ts lit = GetActionTexture's ActiveIconID, 0x5a995f; tests/engine-toggles.test.ts):
+  the press of a spell whose own positive aura the player holds sends CMSG_CANCEL_AURA, before the cast path: Stealth (also Vanish's
+  Stealth; Vanish holds no aura of its own id, so its button never lights), Ghost Wolf, the aspects (Dragonhawk, Viper, Cheetah), Ice Block,
+  Shadowform (specs.ts STANCE_SPELLS; stance.ts's priest branch, its COOLDOWN_ON_EVENT), the stances as before; the button is lit while
+  the aura is held; autoUnshift now cancels a held form aura too (Ghost Wolf, Stealth), not only a sheet's stance. Paladin auras and
+  Track Humanoids are on no bar (no kit spell). Not built (each throws where reached, or is named): the critter's toggle
+  (CMSG_DISMISS_CRITTER), a mount's, TOGGLE_FAR_SIGHT's and a vehicle's cancel; the possessed unit's CMSG_PET_CANCEL_AURA; the client's
+  pending-unshift flag +0x9f4 (no latency: the runner handles the cancel at the press's ms); secureAbilityToggle's 1.5 s guard (above, the
+  druid's forms); AFLAG_POSITIVE read as SpellInfo::IsPositive [I]; Auto Shot's press while it repeats (0x80da80's 0x6d71e0 and 0xd397d0
+  branches: CMSG_CANCEL_AUTO_REPEAT_SPELL, the auto-ranged CVar at 0xbd091c); a sheet's Shadowform from the build carries no infinite
+  cooldown [I]; the default UI's checked state (IsCurrentAction 0x5aa240). Not seen in the browser.
+- **Rain of Fire 47820** — checked 17 Dec 2026: it presses as Death and Decay, Volley and Flamestrike (S2c2's rule, the selection's feet;
+  its record has Volley's shape) and lands there (tests/training-full-kits.test.ts); the bar tests' disagree sets are now every ground
+  spell (Targets 0x40), the one cause: the ground cursor (**Ground targeting**, above) is not built.
 - **A charmed model shaman's passive shield charges** — throw (procs.ts passiveChargesNotBuilt); only reachable with model shamans.
 - **Totems** — not drawn in 3D, not targetable; Searing Totem's fallback target untraced.
 - **Guardians on the summons module** — Shadowfiend, Mirror Image, Force of Nature, Feral Spirit, the DK's Ghoul and Army: not built.
-- **Shadowform** cannot be left; the Mana Gem's charges; Explosive and Frost Trap; the pets' command bars; Fear, Hex and Polymorph on
+- The Mana Gem's charges; Explosive and Frost Trap; the pets' command bars; Fear, Hex and Polymorph on
   creatures — not built.
 - **Horn of Winter in the default raid has one source** (the runner Frost DK); the takeover test runs in a raid of two Blood DK tanks.
 - **The Warbringer client-side shapeshift skip** uses the server's affect test as a stand-in; the client's own (0x7283a0) is untraced.

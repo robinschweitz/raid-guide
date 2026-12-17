@@ -156,10 +156,11 @@ export function handleCancelCast(world: World, unit: Unit, state: CasterState, s
 const PASSIVE = 0x40, NO_AURA_CANCEL = 0x80000000;
 
 /**
- * HandleCancelAuraOpcode (SH l.576–610): nothing for SPELL_ATTR0_NO_AURA_CANCEL (a presence); a channel of that spell interrupted
+ * HandleCancelAuraOpcode (SH l.575–608): nothing for SPELL_ATTR0_NO_AURA_CANCEL (a presence, l.584–588); a channel of that spell interrupted
  * (InterruptSpell(CURRENT_CHANNELED_SPELL), l.591–597); nothing for a spell that is not positive or is passive (l.602–605); else
- * RemoveOwnedAura(spellId, any caster, AURA_REMOVE_BY_CANCEL) (l.608): a stance the sheet holds (specs.ts STANCE_SPELLS: a druid's form)
- * through stance.ts setStance to her caster form, every held aura of that spell on the unit with the cancel mode.
+ * RemoveOwnedAura(spellId, any caster, AURA_REMOVE_BY_CANCEL) (l.608): a stance the sheet holds (specs.ts STANCE_SPELLS: a druid's form,
+ * Shadowform) through stance.ts setStance to no form, every held aura of that spell on the unit with the cancel mode (Stealth, Ghost Wolf,
+ * the aspects, Ice Block: the toggles, 17 Dec 2026). Another aura of the sheet (a self buff or a raid buff folded into it) is not built.
  */
 export function handleCancelAura(world: World, unit: Unit, state: CasterState, spell: number, at: number): void {
   const info = spellInfo(spell);
@@ -174,6 +175,7 @@ export function handleCancelAura(world: World, unit: Unit, state: CasterState, s
     castHooks.setStance(world, unit, 0, at);
     return;
   }
+  if (unit.sheet?.auras.includes(spell)) throw new Error(`${unit.name}: the cancel of spell ${spell}, an aura of the sheet that is no stance (specs.ts STANCE_SPELLS), is not built`);
   for (const a of unit.auras.filter((x) => x.spell === spell)) removeAuraEntry(world, unit, a, "cancel", at);
 }
 

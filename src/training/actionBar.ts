@@ -7,13 +7,13 @@ import { casterState } from "../engine/spells/state.ts";
 import type { Unit, World } from "../engine/types.ts";
 import { casterView, type CasterPart, type CasterView } from "../engine/spells/view.ts";
 import type { CastRefusal } from "../engine/spells/castable.ts";
-import { clientCastTarget, clientRangeRefusal, type ClientRefusal } from "../engine/clientInput.ts";
+import { clientCastTarget, clientRangeRefusal, clientToggleHeld, type ClientRefusal } from "../engine/clientInput.ts";
 import { carriedItem, providerDebuffSpells, spellInfo, type SpellInfo } from "../engine/spells/data.ts";
 import { spellScriptsOf } from "../engine/spells/scriptCalls.ts";
 import { spellsNamed } from "../engine/names.ts";
 import type { BossModule } from "../engine/boss.ts";
 import { hintSpells } from "./adviceWords.ts";
-import { KITS, RAID_CARRY, STANCE_SPELLS } from "../engine/character/specs.ts";
+import { KITS, RAID_CARRY } from "../engine/character/specs.ts";
 import { REINCARNATION, SELF_RES } from "../engine/spells/scripts/casts.ts";
 import { castItemOf, itemCount } from "../engine/spells/items.ts";
 import { petOf } from "../engine/pet.ts";
@@ -367,9 +367,11 @@ export function buttonStates(world: World, me: Unit, bar: ActionBar, at: number)
   return bar.spells.map((id) => {
     // Attack: lit while the player swings (IsCurrentAction of the auto attack), never dimmed.
     if (isAttack(id)) return { left: 0, total: 0, unusable: false, far: false, lit: casterState(me)?.melee.target != null };
-    // A stance the sheet holds (specs.ts STANCE_SPELLS: the druid's form, the Death Knight's presence) is lit: its press cancels it (the
-    // client's toggle, 0x80da80 → 0x802cb0, clientInput.ts). Our HUD's sign of it; the default UI's checked state is not traced.
-    if (!bar.pet?.includes(id)) { const state = ownStates[own.indexOf(id)]!; return STANCE_SPELLS.has(id) && (me.sheet?.auras ?? []).includes(id) ? { ...state, lit: true } : state; }
+    // A toggle whose aura the player holds is lit (clientInput.ts clientToggleHeld, 0x802cb0): a stance, Stealth, Ghost Wolf, Shadowform,
+    // an aspect, Ice Block. GetActionTexture shows the spell's ActiveIconID then (0x5a97f0 at 0x5a995f); "lit" is our HUD's sign of it, and
+    // its press cancels the aura (UseAction 0x80da80 → 0x802f80). The default UI's checked state (IsCurrentAction 0x5aad40 → 0x5aa240) is not
+    // traced.
+    if (!bar.pet?.includes(id)) { const state = ownStates[own.indexOf(id)]!; return clientToggleHeld(me, spellInfo(id)) ? { ...state, lit: true } : state; }
     if (!pet || !pet.alive || !pet.ai.caster) return { left: 0, total: 0, unusable: true, far: false, lit: false };
     const target = me.target ?? null;
     const state = buttonState(casterView(world, pet, target, at, [id]), id);

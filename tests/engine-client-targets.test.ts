@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { spellInfo, type SpellInfo } from "../src/engine/spells/data.ts";
 import { clientMask, impliedTarget, pressTargetFits, rangeSpellOf, rangeTargetOf } from "../src/engine/clientTargets.ts";
+import { clientCastTarget } from "../src/engine/clientInput.ts";
 import { targetMask } from "../src/engine/spellRange.ts";
 import { takesUnitTarget } from "../src/engine/spells/cast.ts";
 import { KITS, STANCE_SPELLS } from "../src/engine/character/specs.ts";
@@ -58,18 +59,37 @@ test("a raid player is friendly and in raid; the dummy is attackable and not fri
 
 test("a press sends no unit exactly when the runner drops the unit: clientMask 0 ⟺ !takesUnitTarget, for every bar spell", () => {
   // `{ send: null }` becomes the intent's -1, which planCast reads as the caster only for a spell without a unit (castable.ts
-  // l.151–152, InitExplicitTargets S l.773–783). One bar spell disagrees, asserted as it is, so that a change shows here:
-  // - Death and Decay: Targets 0x40 (TARGET_FLAG_DEST_LOCATION) is a ground spell, whose targeting mode is not built: S2c2's rule, the
-  //   target's feet (clientInput.ts clientCastTarget).
+  // l.151–152, InitExplicitTargets S l.773–783). The ground spells disagree, asserted as they are, so that a change shows here:
+  // - Targets 0x40 (TARGET_FLAG_DEST_LOCATION): Death and Decay, Volley, Flamestrike, Rain of Fire; their targeting mode (the ground cursor)
+  //   is not built: S2c2's rule, the target's feet, for every one of them alike (clientInput.ts clientCastTarget; the next test).
   // Wild Growth agrees since the fix after S3c2 Task 2: its press sends a unit (A[0] 63 TARGET_DEST_TARGET_ANY: mask 2, 0x80c790), and
   // the runner keeps it (63 is reference TARGET, check DEFAULT: TARGET_FLAG_UNIT, SpellImplicitTargetInfo::GetExplicitTargetMask
   // SI l.127–185, the table l.276; cast.ts TARGET_REFERENCE_FLAGS). Before it the runner centred Wild Growth on the caster.
   assert.ok(takesUnitTarget(spellInfo(WILD_GROWTH)), "Wild Growth keeps its unit target");
-  const disagree = new Set([DEATH_AND_DECAY, 58434, 42926, 47820]); // Volley, Flamestrike and Rain of Fire (17 Dec 2026) are also aimed at the ground.
+  const ground = new Set<number>();
   for (const spec of BAR_SPECS) for (const id of KITS[spec]!) {
     const same = (clientMask(spellInfo(id)) === 0) === !takesUnitTarget(spellInfo(id));
-    assert.equal(same, !disagree.has(id), `${spec} ${id}`);
+    if ((spellInfo(id).cast.targets & 0x40) !== 0) ground.add(id);
+    assert.equal(same, (spellInfo(id).cast.targets & 0x40) === 0, `${spec} ${id}`);
   }
+  assert.deepEqual([...ground].sort((a, b) => a - b), [42926, 47820, DEATH_AND_DECAY, 58434], "Flamestrike, Rain of Fire, Death and Decay, Volley");
+});
+
+test("every ground spell's press goes by S2c2's rule alike: the named unit, else the selection (the target's feet), else -1 for the server to refuse", () => {
+  // Rain of Fire 47820 is a channel at a destination as Volley 58434 (effect 0 PERSISTENT_AREA_AURA at TARGET_DEST_DYNOBJ_ENEMY 28, effect 1
+  // PERIODIC_TRIGGER_SPELL at the caster, its tick at TARGET_DEST_CHANNEL_TARGET 76): the same record shape, the same press.
+  const { world, druid, tank, dummy } = druidLab();
+  for (const id of [DEATH_AND_DECAY, 58434, 42926, 47820]) {
+    const spell = spellInfo(id);
+    druid.target = dummy.id;
+    assert.deepEqual(clientCastTarget(world, druid, spell, undefined), { send: dummy.id }, `${id} at the selection`);
+    assert.deepEqual(clientCastTarget(world, druid, spell, tank.id), { send: tank.id }, `${id} at the named unit`);
+    druid.target = null;
+    assert.deepEqual(clientCastTarget(world, druid, spell, undefined), { send: -1 }, `${id} without one`);
+  }
+  const rain = spellInfo(47820), volley = spellInfo(58434);
+  assert.deepEqual([rain.cast.targets, rain.cast.implicitTargetsA, rain.effects.map((e) => [e.effect, e.aura, e.target])],
+    [volley.cast.targets, [28, 1, 0], volley.effects.map((e) => [e.effect, e.aura, e.target])]);
 });
 
 test("the adapter applies the range talent and feeds the creature type and the minimum ranges (17 Dec 2026)", () => {
@@ -126,11 +146,11 @@ test("the cast records carry TargetCreatureType and the minimum ranges (characte
   assert.deepEqual([spellInfo(19675).cast.minRange, spellInfo(19675).cast.minRangeFriendly], [8, 8]);
 });
 
-test("the client's DBCs agree: the kits' Targets and implicit targets are the DBC's; creature types and minimum ranges as exported; no ActiveIconID or MOUNTED aura", withClient, async () => {
+test("the client's DBCs agree: the kits' Targets and implicit targets are the DBC's; creature types, minimum ranges and ActiveIconID as exported; no MOUNTED aura", withClient, async () => {
   // The client reads Spell.dbc as it is; the export (characters.json) holds AzerothCore's corrected records and drops the effects
   // without an Effect. ActiveIconID (field 134) or a MOUNTED aura (78) makes UseAction's 0x80da80 cancel the spell's own aura instead
-  // (0x802cb0 at 0x80dae0, 0x8009b0, 0x802f80): built for the stances the sheet holds (specs.ts STANCE_SPELLS, clientInput.ts toggles, 17 Dec
-  // 2026), so no other bar spell may have one.
+  // (0x802cb0 at 0x80dae0, 0x8009b0, 0x802f80; clientInput.ts clientToggleHeld and clientCancelAura, 17 Dec 2026); its MOUNTED case is not
+  // built, so no bar spell may have that aura.
   const chain = await ClientArchives.open(CLIENT_DIR, "enGB");
   const sep = String.fromCharCode(92);
   const spells = new Dbc(chain.read(`DBFilesClient${sep}Spell.dbc`)!, "Spell.dbc");
@@ -144,13 +164,13 @@ test("the client's DBCs agree: the kits' Targets and implicit targets are the DB
     assert.equal(u(17), TYPED.get(id) ?? 0, `${spec} ${id}: TargetCreatureType`);
     const r = ranges.row(u(46))!, min = MIN_RANGE.get(id) ?? 0;
     assert.deepEqual([ranges.f32(r, 1), ranges.f32(r, 2)], [min, min], `${spec} ${id}: minimum range`);
-    // The export carries ActiveIconID (characters.json cast.activeIcon), which the press reads (clientInput.ts toggles, formKeptOnPress).
+    // The export carries ActiveIconID (characters.json cast.activeIcon), which the press reads (clientInput.ts clientToggleHeld).
     assert.equal(info.cast.activeIcon ?? 0, u(134), `${spec} ${id}: the exported ActiveIconID`);
-    // A spell with one that is no sheet stance (STANCE_SPELLS: the toggles built) would be cancelled by its press while held (0x80da80): not
-    // built (docs/GAPS.md), so only these known ones. Ice Block 45438 (the Fire Mage's full bar, 17 Dec 2026): its 5 min cooldown refuses the
-    // press meanwhile. Aspect of the Cheetah 5118 (the hunter's full bar) as the other aspects. Ghost Wolf 2645 (the shamans' full bars,
-    // 17 Dec 2026): a held aura, not a sheet stance. Vanish 26889 and Stealth 1784 (the rogue's full bar) have ActiveIconID 30, the client's
-    // lit button while its stealth is held.
+    // A spell with one is cancelled by its press while its aura is held (0x80da80 → 0x802cb0 → 0x802f80; clientInput.ts clientToggleHeld,
+    // clientCancelAura; the toggles, 17 Dec 2026, tests/engine-toggles.test.ts): the stances, Ice Block 45438, the aspects 61847, 34074 and
+    // 5118, Ghost Wolf 2645, Stealth 1784 (ActiveIconID 30); Vanish 26889 (30 as well) applies no aura of its own id, so its press always
+    // casts. Auto Shot 75 (122) is the auto-repeat spell, whose press toggles another way (0x80da80's 0xd397d0 branch, not built). Only
+    // these known ones: a new one is checked against 0x802cb0's cases before it joins.
     if (!STANCE_SPELLS.has(id)) assert.equal(info.cast.activeIcon ?? 0, id === 26889 || id === 1784 ? 30 : [75, 61847, 34074, 5118, 45438, 2645].includes(id) ? 122 : 0, `${spec} ${id}: ActiveIconID`);
     assert.ok(![95, 96, 97].some((f) => u(f) === 78), `${spec} ${id}: a MOUNTED aura`);
   }

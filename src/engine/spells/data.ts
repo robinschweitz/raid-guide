@@ -68,7 +68,7 @@ export interface CastData {
    * client's tests read them (clientTargets.ts feeds them: Wow.exe 0x809610, 0x80bc80, 0x7ff480; S3c2 Task 2, 17 Dec 2026).
    */
   targetCreatureType?: number; minRange?: number; minRangeFriendly?: number;
-  /** ActiveIconID (Spell.dbc field 134); absent: 0. The client's press reads it (UseAction's 0x802cb0, clientInput.ts toggles). */
+  /** ActiveIconID (Spell.dbc field 134); absent: 0. The client's press reads it (UseAction's 0x802cb0, clientInput.ts clientToggleHeld). */
   activeIcon?: number;
   /**
    * EffectImplicitTargetA 1–3 as Spell.dbc has them (fields 86–88), before AzerothCore's corrections and for effects without an Effect

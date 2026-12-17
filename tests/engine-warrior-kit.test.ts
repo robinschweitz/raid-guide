@@ -1,5 +1,5 @@
 // The warriors' full kits (17 Dec 2026): the stances as casts (stance.ts setStance), the held stance's press (clientInput.ts
-// toggles and formKeptOnPress, Wow.exe 0x802cb0/0x802f80), SPELL_EFFECT_CHARGE (spells/charge.ts), Enraged Regeneration's AURA_STATE_ENRAGE, Warbringer,
+// clientToggleHeld and clientCancelAura, Wow.exe 0x802cb0/0x802f80), SPELL_EFFECT_CHARGE (spells/charge.ts), Enraged Regeneration's AURA_STATE_ENRAGE, Warbringer,
 // Retaliation, Vigilance, Mocking Blow and Shattering Throw (scripts/warrior.ts).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

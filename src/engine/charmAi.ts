@@ -5,7 +5,7 @@
 import type { Unit, World } from "./types.ts";
 import { SPECS } from "./character/specs.ts";
 import { swapSheet } from "./stance.ts";
-import { AURA_EFFECTS, POWER, recordOf } from "./spells/data.ts";
+import { AURA_EFFECTS, POWER, recordHasAttr, recordOf, spellInfo } from "./spells/data.ts";
 import { setPowerType } from "./spells/power.ts";
 import { AURA } from "./spells/mods.ts";
 import { auraHooks, castHooks } from "./spells/hooks.ts";
@@ -22,7 +22,8 @@ import { startAttack, stopAttack } from "./spells/swing.ts";
 import { stopAutoRepeat } from "./spells/autoRepeat.ts";
 import { setAim } from "./casters.ts";
 import { requestCast } from "./spells/runner.ts";
-import { castTriggered } from "./spells/cast.ts";
+import { castTriggered, COOLDOWN_ON_EVENT } from "./spells/cast.ts";
+import { cooldownOf } from "./spells/damage.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "./spells/spellSpecific.ts";
 import { planCast } from "./spells/castable.ts";
 import { removeAuraEntry } from "./combat.ts";
@@ -55,6 +56,10 @@ export function removeForms(world: World, unit: Unit, at: number): void {
   // kept beside it).
   const state = casterState(unit);
   if (state && unit.cls === "druid") setPowerType(unit, state, POWER.MANA);
+  // A form of SPELL_ATTR0_COOLDOWN_ON_EVENT (Shadowform 15473): its aura's removal starts its cooldown from now (Aura::_UnapplyForTarget
+  // SAU l.494–500, SendCooldownEvent), as stance.ts's cancel does; its cast back after the charm sets the infinite one again (the toggles,
+  // 17 Dec 2026: without this the infinite cooldown of a Shadowform cast in the fight would stay).
+  if (state) for (const id of forms) if (recordHasAttr(recordOf(id)!, COOLDOWN_ON_EVENT)) state.cooldowns[id] = at + cooldownOf(unit, spellInfo(id));
 }
 
 /** Whether a spell's aura holds a SPELL_AURA_MOD_SHAPESHIFT effect. */

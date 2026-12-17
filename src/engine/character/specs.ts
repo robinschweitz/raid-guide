@@ -125,10 +125,12 @@ export const FORM_RECASTS: ReadonlySet<number> = new Set([33891,
  * Life 33891; and the Death Knight's presences, SPELL_SPECIFIC_PRESENCE (SI l.2222–2223), each exclusive with the others (SI l.1405–1445):
  * Frost Presence 48263, Unholy Presence 48265, Blood Presence 48266; and the warrior's stances, the MOD_SHAPESHIFT forms 17–19
  * (FORM_BATTLESTANCE … FORM_BERSERKERSTANCE): Battle Stance 2457, Defensive Stance 71, Berserker Stance 2458 (their rage kept, stance.ts
- * keptRage, SAE l.2205–2245). Ours [I] (all classes goal, 17 Dec 2026): a spell is here once its sheet in the stance is built
- * (FORM_PASSIVES, SCRIPT_TRIGGERS); the others (Travel, Aquatic and Flight Form) have no training use.
+ * keptRage, SAE l.2205–2245); and the Shadow Priest's Shadowform 15473, FORM_SHADOW 28, whose removal leaves no form (l.2171–2174;
+ * the toggles, 17 Dec 2026: the Shadow Priest leaves it with its button or by autoUnshift, clientInput.ts). Ours [I] (all classes goal,
+ * 17 Dec 2026): a spell is here once its sheet in the stance is built (FORM_PASSIVES, SCRIPT_TRIGGERS); the others (Travel, Aquatic and
+ * Flight Form) have no training use.
  */
-export const STANCE_SPELLS: ReadonlySet<number> = new Set([768, 9634, 24858, 33891, 48263, 48265, 48266, 2457, 71, 2458]);
+export const STANCE_SPELLS: ReadonlySet<number> = new Set([768, 9634, 24858, 33891, 48263, 48265, 48266, 2457, 71, 2458, 15473]);
 
 export const specOf = (cls: string, role: Role): SpecDef => {
   const def = SPECS[`${cls}:${role}`];
@@ -448,11 +450,13 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Abilities", https://www.wowhead.com/wotlk/guide/classes/priest/shadow/dps-rotation-cooldowns-abilities-pve, with mod-playerbots'
   // ShadowPriestStrategy and PriestNonCombatStrategy as the second source, .pb-build/modules/mod-playerbots/src/Ai/Class/Priest): Psychic Scream
   // 10890, Fear Ward 6346, Dispel Magic 988, Abolish Disease 552, Inner Fire 48168. Out (docs/GAPS.md): Shackle Undead 10955 (its
-  // TargetCreatureType 32, which the client's target test reads, clientTargets.ts rangeSpellOf: the engine's units have no creature type), what Shadowform
-  // refuses (SpellInfo::CheckShapeshift SI l.1468–1520: Hymn of Hope, Divine Hymn, Holy Nova, the heals and Smite; the runner holds Shadowform
-  // from the build and cannot leave it), Shadowfiend 34433 (a summoned guardian), Mass Dispel 32375, the single-target raid buffs (fixed-share
-  // provisions), and Silence and Psychic Horror (not the premade's talents).
-  "priest:ranged": [48160, 48300, 48125, 48127, 48156, 48158, 53023, 15286, 47585, 586, 48066, 10890, 6346, 988, 552, 48168],
+  // TargetCreatureType 32, which the client's target test reads, clientTargets.ts rangeSpellOf: the engine's units have no creature type),
+  // Shadowfiend 34433 (a summoned guardian), Mass Dispel 32375, the single-target raid buffs (fixed-share provisions), Silence and Psychic
+  // Horror (not the premade's talents), and the other spells Shadowform refuses (StancesNot FORM_SHADOW, SpellInfo::CheckShapeshift SI
+  // l.1468–1520: Hymn of Hope, Divine Hymn, Holy Nova, Smite, the other heals). The toggles (17 Dec 2026): + Shadowform 15473 (specs.ts
+  // STANCE_SPELLS: its button leaves the form, clientInput.ts), and Flash Heal 48071 and Renew 48068, which Shadowform refuses: their press in
+  // the form cancels it first (autoUnshift, Wow.exe 0x80ac90 → 0x726ce0).
+  "priest:ranged": [48160, 48300, 48125, 48127, 48156, 48158, 53023, 15286, 47585, 586, 48066, 10890, 6346, 988, 552, 48168, 15473, 48071, 48068],
   // The Discipline Priest's full bar (17 Dec 2026; Wowhead's "Discipline Priest Healer Rotation, Cooldowns, and Abilities",
   // https://www.wowhead.com/wotlk/guide/classes/priest/discipline/healer-rotation-cooldowns-abilities-pve, with mod-playerbots'
   // DiscPriestStrategy and GenericPriestStrategy as the second source): Fear Ward 6346, Psychic Scream 10890, Fade 586,

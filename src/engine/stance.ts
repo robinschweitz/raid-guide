@@ -1,4 +1,4 @@
-// A stance cast in the fight (all classes goal, 17 Dec 2026): a druid's forms, a Death Knight's presences and a warrior's stances, the spells of specs.ts
+// A stance cast in the fight (all classes goal, 17 Dec 2026): a druid's forms, a Death Knight's presences, a warrior's stances and Shadowform, the spells of specs.ts
 // STANCE_SPELLS. The stance is the character's sheet (sheet.ts CharacterInput.stance: its form, the form's passives, the stance-bound
 // talents, as the spec's own self buff makes them), so a cast swaps the sheet; around the swap the server's own steps of the change run here.
 // SAE = Spells/Auras/SpellAuraEffects.cpp, SA = Spells/Auras/SpellAuras.cpp, U = Entities/Unit/Unit.cpp, P = Entities/Player/Player.cpp,
@@ -8,7 +8,7 @@ import type { Unit, World } from "./types.ts";
 import type { CharacterInput } from "./character/sheet.ts";
 import { isMeleeSpec, SPECS, STANCE_SPELLS } from "./character/specs.ts";
 import { remadeSheet } from "./character/held.ts";
-import { AURA_EFFECTS, POWER, recordOf, specTalentsOf, spellInfo } from "./spells/data.ts";
+import { AURA_EFFECTS, hasAttr, POWER, recordOf, specTalentsOf, spellInfo } from "./spells/data.ts";
 import { setRunicPower } from "./spells/runes.ts";
 import { AURA, auraEffectsOf } from "./spells/mods.ts";
 import { castHooks } from "./spells/hooks.ts";
@@ -16,7 +16,8 @@ import { casterState, type CasterState } from "./spells/state.ts";
 import { maxHealthAfter } from "./spells/stamina.ts";
 import { attackSpeedOf, runsRangedTimer } from "./spells/swing.ts";
 import type { AttackType } from "./spells/melee.ts";
-import { castTriggered } from "./spells/cast.ts";
+import { castTriggered, COOLDOWN_ON_EVENT } from "./spells/cast.ts";
+import { cooldownOf } from "./spells/damage.ts";
 import { checkShapeshift } from "./spells/castable.ts";
 import { auraEffectAmountByIcon, hasMechanic, MECHANIC_ROOT, MECHANIC_SNARE } from "./spells/scripts/common.ts";
 import { keptOf, powerOf, setPowerType } from "./spells/power.ts";
@@ -168,7 +169,11 @@ export function setStance(world: World, unit: Unit, spell: number, at: number): 
     warriorStance(world, unit, state, spell, oldForm, form, at);
     return;
   }
-  if (unit.cls !== "druid") throw new Error(`${unit.name}: a form outside a druid's and a warrior's is not built`);
+  if (unit.cls === "priest") {
+    shadowform(world, unit, state, spell, oldForm, form, at);
+    return;
+  }
+  if (unit.cls !== "druid") throw new Error(`${unit.name}: a form outside a druid's, a warrior's and a priest's is not built`);
   if (form) {
     if (UNSHIFT_REMOVES.has(form)) removeAurasByShapeShift(world, unit, at);
     if (oldForm) shapeLost(world, unit, state, form, at);
@@ -239,6 +244,34 @@ function warriorStance(world: World, unit: Unit, state: CasterState, spell: numb
   }
   swapSheet(world, unit, inputWith(unit, spell), at);
   if (unit.sheet!.form !== form) throw new Error(`${unit.name}: stance ${spell} did not come onto the sheet (a changed sheet's candidate filter, held.ts remadeSheet)`);
+}
+
+/** FORM_SHADOW 28 (UnitDefines.h). */
+const FORM_SHADOW = 28;
+
+/**
+ * The Shadow Priest's Shadowform 15473 (the toggles, 17 Dec 2026), HandleAuraModShapeshift for FORM_SHADOW (SAE l.2009–2290):
+ * - its apply: FORM_SHADOW is not among the forms that remove the movement impairing auras (l.2068–2098), the other shapeshifts go
+ *   (RemoveAurasByType, l.2100–2102: a priest holds none), the power stays mana (l.2017, l.2056, l.2107), SetShapeshiftForm (l.2157) and the boosts
+ *   49868 and 71167 (HandleShapeshiftBoosts l.1429–1431, specs.ts FORM_PASSIVES 28): the sheet's swap;
+ * - its removal: with no other shapeshift held, SetShapeshiftForm(FORM_NONE) (l.2175–2177; the druid's power and movement steps,
+ *   l.2178–2183, are not a priest's), the boosts' removal (shapeLost: the priest's own auras whose Stances need the form; Inner Fire 48168
+ *   has SPELL_ATTR2_ALLOW_WHILE_NOT_SHAPESHIFTED and stays) and the sheet's swap. InitDataForForm (P l.10773–10818) keeps a priest's mana
+ *   and his attack time (SpellShapeshiftForm 28's attackSpeed 0).
+ * Its SPELL_ATTR0_COOLDOWN_ON_EVENT (IsCooldownStartedOnEvent SI l.1257–1260; cast.ts launch sets no cooldown for it): the apply sets the
+ * infinite cooldown (Aura::_ApplyForTarget SAU l.457–468, AddSpellAndCategoryCooldowns), the removal its cooldown from now (_UnapplyForTarget
+ * l.494–500 and l.522–528, SendCooldownEvent: category 39's 1.5 s, damage.ts cooldownOf), as specificMods.ts does for a runner aura. [I] A
+ * sheet's Shadowform from the build carries no infinite cooldown: only the HUD's cooldown sweep reads it while the form is held (the client's
+ * toggle press comes before its cooldown test, 0x80da80; the server's cancel reads none).
+ */
+function shadowform(world: World, unit: Unit, state: CasterState, spell: number, oldForm: number, form: number, at: number): void {
+  if ((form && form !== FORM_SHADOW) || (oldForm && oldForm !== FORM_SHADOW) || (form && oldForm)) throw new Error(`${unit.name}: a priest's form ${oldForm} → ${form} outside Shadowform is not built`);
+  const shadow = spellInfo(form ? spell : stanceOf(unit));
+  if (!form) shapeLost(world, unit, state, 0, at);
+  swapSheet(world, unit, inputWith(unit, spell), at);
+  if (unit.sheet!.form !== form) throw new Error(`${unit.name}: form ${form} did not come onto the sheet (a changed sheet's candidate filter, held.ts remadeSheet)`);
+  if (!hasAttr(shadow, COOLDOWN_ON_EVENT)) throw new Error(`spell ${shadow.id}: Shadowform without SPELL_ATTR0_COOLDOWN_ON_EVENT is not this branch's`);
+  state.cooldowns[shadow.id] = form ? Infinity : at + cooldownOf(unit, shadow);
 }
 
 castHooks.setStance = setStance;

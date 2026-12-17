@@ -16,6 +16,7 @@ import { spellInfo } from "../src/engine/spells/data.ts";
 import { unitRng } from "../src/engine/rng.ts";
 import { castSpeedOf } from "../src/engine/spells/damage.ts";
 import { KITS } from "../src/engine/character/specs.ts";
+import { secondDummy } from "./dk-helpers.ts";
 
 function raid(cls: "shaman" | "warlock", role: string) {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
@@ -126,6 +127,22 @@ test("the warlock's new spells hit the dummy; Rain of Fire ticks; Hellfire burns
   assert.ok(world.events.filter(e => e.e === "damage" && e.source === me.id && e.unit === 0 && e.spell === 47818).length >= 3, "Rain of Fire's ticks on the dummy");
   press(47823, me.id); run(world, 16000, systems);
   assert.ok(world.events.filter(e => e.e === "damage" && e.source === me.id && e.unit === me.id && e.spell === 47823).length >= 10, "Hellfire's self damage");
+});
+
+test("Rain of Fire from the bar lands at the selection's feet as Volley does (S2c2's ground rule): its area aura on the dummy, ticks within 8 yd only", () => {
+  const { world, systems, me, press } = raid("warlock", "ranged");
+  const dummy = world.units[0]!;
+  const near = secondDummy(world, { x: dummy.pos.x + 6, y: dummy.pos.y }), far = secondDummy(world, { x: dummy.pos.x, y: dummy.pos.y + 12 });
+  me.pos = { x: dummy.pos.x - 25, y: dummy.pos.y };
+  press(47820);
+  run(world, 9000, systems);
+  // The dynamic object's DUMMY aura 47820 at TARGET_DEST_DYNOBJ_ENEMY on the units within its 8 yd, the tick 47818 at the channel's
+  // destination (TARGET_DEST_CHANNEL_TARGET 76, TARGET_UNIT_DEST_AREA_ENEMY 16 of 8 yd), as Volley's (tests/engine-hun-volley.test.ts).
+  assert.ok(world.events.some(e => e.e === "aura" && e.unit === dummy.id && e.spell === 47820 && e.on), "the area aura on the dummy");
+  const ticks = (id: number) => world.events.filter(e => e.e === "damage" && e.source === me.id && e.unit === id && e.spell === 47818).length;
+  assert.equal(ticks(dummy.id), 4, "four 2 s ticks over the 8 s channel");
+  assert.equal(ticks(near.id), 4);
+  assert.equal(ticks(far.id), 0, "none beyond 8 yd of the destination");
 });
 
 test("Devour Magic from the bar: the Felhunter dispels a magic aura at the selection and heals itself (SE l.2822–2832)", () => {
