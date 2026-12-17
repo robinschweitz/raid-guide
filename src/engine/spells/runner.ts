@@ -94,7 +94,7 @@ import "../raidBuffs.ts";
 takenHooks.damage = moduleDamage;
 takenHooks.heal = modelHeal;
 takenHooks.rage = takenRage;
-takenHooks.swing = (world, attacker, victim, base, at) => creatureSwing(world, attacker, victim, base, at).outcome;
+takenHooks.swing = creatureSwing;
 takenHooks.meleeSpell = creatureSpellStrike;
 takenHooks.modelVictim = procModelVictim;
 takenHooks.immuneOutside = isImmuneToOutsideHit;

@@ -645,7 +645,7 @@ to the logs.
   6.6 (Rising Gods 4.9), Healing Wave 2.1 (4.4), Earth Shield 2.7 (1.3), Lesser Healing Wave 14.0 (0.0), **Chain Heal 0** (19.4). The
   guide: Chain Heal "whenever multiple people are injured, as long as it hits the maximum amount of targets": 4 with the premade's
   Glyph of Chain Heal; injured is mod-playerbots' 85 %. Checked on our side (Saurfang 10N RG, seed 1, 200 s): never 4 members at or
-  below 85 %, 3 for 16 s; the likely cause is ours, the Blood Beasts' weak hits (see Deathbringer Saurfang). Left out: totems, Mana
+  below 85 %, 3 for 16 s; the likely cause was ours, the Blood Beasts' weak hits (calibrated 17 Dec 2026: recheck). Left out: totems, Mana
   Tide, Cleanse Spirit (a cure entry takes one dispel effect), Wind Shear (the playbook's interrupts).
 - **Not in the kits** (all need the database): Horn of Winter, Killing Spree, Tricks of the Trade, Force of Nature.
 - **Charm tables for every spec** (17 Dec 2026; a charmed hunter and a charmed Balance Druid had none, Deathwhisper 10H's Dominate
@@ -933,7 +933,13 @@ to the logs.
       only); Saurfang's 25-player Boiling Blood on 3, five beasts, ten Blood Nova targets; Deathwhisper's 25-player waves of
       seven, two or three Shades, 20 yd Vengeful Blast in 25H;
     - Saurfang's Mark and Rune leech not through armour (spell_custom_attr; update 2026_07_25_06);
-    - Marrowgar's Bone Storm first tick at apply (11 ticks in 20 s).
+    - Marrowgar's Bone Storm first tick at apply (11 ticks in 20 s);
+    - Saurfang (17 Dec 2026): no Blood Power from a Blood Beast's wholly blocked swing and no Rune leech from his (the default
+      proc hit mask NORMAL | CRITICAL | ABSORB, SpellMgr.cpp l.941–950; a full block has none, U l.115–180: creature.ts
+      procsOnDoneHit, combat.ts strikeHit); the leech heals him what the victim lost (after its taken modifiers and absorbs,
+      capped at its health) times 10, in heroic 20 (Spell.cpp l.2925–2945; Spell.dbc 72448/72449 EffectMultipleValue 20), not
+      10 × the roll; heroic Scent of Blood (l.525–531, l.1924–1928): 10 s after each summon every living, uncontrolled beast
+      gains 72771 for 10 s, +300 % physical damage done (tests/engine-saurfang-rising-gods.test.ts).
   - **Rising Gods only (World.profile "rising-gods", each script's RISING_GODS):**
     - Marrowgar: the first spikes at a fixed 15 s; storms 20 s in normal and 30 s in heroic; DamageModifier 127.2 in 10N and
       203.6 in 25N (10H and 25H keep AzerothCore's 177.82 and 352, which lie inside the tanks' medians); Coldflame 13000 in
@@ -942,7 +948,11 @@ to the logs.
       25H) her 106.2, 144.4, 102.9, 181.1; a Fanatic 41.5, AzerothCore's 56.3, 46.5, 64.0; an Adherent AzerothCore's 10.1,
       54.4, AzerothCore's 24.8, 62.4; a Deformed Fanatic the Fanatic's (with Dark Transformation's ×2 as an aura).
     - Saurfang: fixed timers (Boiling Blood 15 s then 16 s, Nova 20 s, Rune 21 s, beasts first at 40 s); DamageModifier
-      150.5, 212.7, 223.5, 320.9 (10N, 25N, 10H, 25H); heroic Blood Power gains (#39091).
+      150.5, 212.7, 223.5, 320.9 (10N, 25N, 10H, 25H); heroic Blood Power gains (#39091); the Blood Beasts' DamageModifier
+      40.7, 47.7, 102.5 (10N, 25N, 25H; AzerothCore 18.4 everywhere; 17 Dec 2026, tools/uwu-calibrate.ts beastEstimates:
+      the rule below; a beast swing while any beast holds an attack-power debuff is left out, as the log does not name the
+      beast, and a heroic one in a Scent of Blood window; the debuffs are Fixture.beastAuras, backfilled from data/uwu-cache by
+      `node tools/uwu-fetch.ts beast-auras`, and the calibration fixtures gained Scent of Blood's rows).
   - **How the modifiers are measured (13 Dec 2026, tools/uwu-calibrate.ts, 180 fights of 36 evenings):** each creature's own
     swings (uwu-logs asked by its guid) before mitigation, over its tank's share of a physical hit from Saurfang's Blood Nova
     that evening, over the weapon's mean at the attack power its debuffs leave (Vindication −574), divided by its own
@@ -955,14 +965,32 @@ to the logs.
     AzerothCore's, by the rule: Marrowgar 10H (seen 214, 3 tanks, 17 swings) and 25H (351, inside); the Fanatic 25N (57.3,
     inside); the Adherent 10N (4 swings) and 10H (inside). The Deformed Fanatic takes the Fanatic's from 6 swings in three
     modes (each within 25 % of the Fanatic's, none near AzerothCore's 3 ×); 10N has none. The Empowered and Reanimated kinds
-    and the Blood Beasts are not calibrated. One death knight tank (Deathwhisper 25N, evening c0e6c10ba0) shows two
+    are not calibrated. The Blood Beasts' tank shares come from his level-83 Nova; armour takes slightly more of a level-82
+    beast's swing, so their values read about 2 % low (not corrected, as for the level-82 cultists). One death knight tank (Deathwhisper 25N, evening c0e6c10ba0) shows two
     clusters of hits, about 7k and 14k, in one fight, unexplained (left out by the rule). Marrowgar's Bone Storm damage
     (falls off with distance; positions are not in the logs). Fights whose kill the site cannot answer by guid add nothing.
-  - **Saurfang's Blood Beasts hit too softly** — not fixed: the engine's swings about 1360, Rising Gods' median 4495 (10N;
-    25N 2956); their DamageModifier 18.4 does not explain it.
-  - **Saurfang's Rune leech: about one per Rune in the engine, two on Rising Gods** — not checked.
-  - **Saurfang 10H in the engine: the first Marks at 56–85 s (Rising Gods 85–118 s), the raid wipes at 82–94 %** — the
-    taunt swap and Blood Power gains are not yet matched.
+  - **Saurfang's Blood Beasts in 10H keep AzerothCore's 18.4** — not checked: of the 6 landed swings on a calibrated tank in
+    16 kills, each lies in a Scent of Blood window or while a beast held Vindication (the rule leaves them out; raw values
+    3922–5229 and, under Scent, 4010 and 15717). More 10H kills, or the beasts asked for by guid (uwu-fetch's creature query:
+    network), would settle it.
+  - **Saurfang's Rune leech per Rune** — checked (17 Dec 2026), not a gap: AzerothCore leeches once for each of his swings
+    that lands on the runed tank (72408 procFlags 0x4, chance 100; 72409 TargetAuraSpell 72410), as the engine; Rising
+    Gods' kills show 0–14 leeches per Rune, median 1 in 10-player and 0 in 25-player (the count is the taunt's timing, the
+    owner's playbook: "taunt at 1"); the engine's seeds 0–13.
+  - **Saurfang 10H in the engine: the raid wipes** — not fixed. The early Marks' cause is fixed (17 Dec 2026): the beasts'
+    wholly blocked swings gave Blood Power (6 each in Rising Gods' heroic; 6 of 7 beast hits before seed 1's Mark at 57 s were
+    full blocks). Now his Blood Power at 30/45/60/75 s (seeds 1–8: 14, 26–56, 39–81, 50–92) lies in Rising Gods' range (16
+    kills: 7–32, 26–46, 41–77, 46–88), the first Marks at 75–98 s where the raid lives (Rising Gods 82.5–142.3 s). The wipe
+    starts with the tanks dying to his melee (seeds 1–5: the first tank at 52–137 s): his landed swings on the tanks in the
+    first 60 s median 15.3–16.8k (Rising Gods 14.4k), 7.3–10.4k a second (Rising Gods 4.9–9.4k); healing and the tanks'
+    cooldowns not yet compared with the logs.
+  - **Saurfang 10N rising-gods with the calibrated beasts: the raid wipes in seeds 1–3 between 125 and 237 s** — not checked:
+    the first deaths are a tank under his melee while it also holds a beast (seed 3, 125 s) or a marked player after the second
+    Mark (seed 1, 207 s); the engine's raid is slower than Rising Gods' (the boss at 7–31 % at 187–237 s; Rising Gods' 10N kills
+    115–232 s). Bot healing and damage, not the beasts' figures (Rising Gods 10N non-tanks take a median 5032 a hit; the engine's
+    4900–7000).
+  - **Saurfang's Scent of Blood slow (72769: −80 % speed for 10 s on every enemy within 100 yd)** — not modelled (no module
+    slows a player) — bosses/saurfang/script.ts scentOfBlood.
   - **Deathwhisper 10N kills: 8 of 10 seeds within 600 s from the pull (azerothcore profile, the owner's playbook)** —
     seeds 1 and 7 wipe when the third wave comes while the tanks still hold the second's adds: the new cultists first go to
     the healers (healing threat), and Deformed Fanatics and Shadow Cleave reach the raid. The engine's raid reaches phase 2

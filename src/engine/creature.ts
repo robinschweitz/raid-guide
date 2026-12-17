@@ -10,7 +10,7 @@ import { chase } from "./movement.ts";
 import { moduleCastOf, PREVENTION, recordOf, spellInfo } from "./spells/data.ts";
 import { appliedEffects, hasteFactor, heldAmount, isControlled } from "./spells/mods.ts";
 import { handlerApplied } from "./spells/stacking.ts";
-import { auraHooks, castHooks } from "./spells/hooks.ts";
+import { auraHooks, castHooks, type StrikeHit } from "./spells/hooks.ts";
 import { casterState } from "./spells/state.ts";
 import { range, type Rng } from "./rng.ts";
 
@@ -35,6 +35,19 @@ export interface CreatureWeapon {
 export function weaponBounds(weapon: CreatureWeapon): [number, number] {
   const ap = (weapon.attackPower / 14) * (weapon.variance ?? 1), mult = (weapon.damageModifier * weapon.attackTime) / 1000;
   return [Math.trunc(Math.fround((weapon.base + ap) * mult)), Math.trunc(Math.fround((weapon.base * 1.5 + ap) * mult))];
+}
+
+/**
+ * Whether a creature's white swing procs its aura of default hit mask: a proc aura without a spell_proc HitMask (an explicit row with
+ * HitMask 0, or the entry SpellMgr::LoadSpellProcs makes from Spell.dbc, SpellMgr.cpp l.2262–2280) takes, for a done hit,
+ * PROC_HIT_NORMAL | PROC_HIT_CRITICAL | PROC_HIT_ABSORB (SpellMgr::CanSpellTriggerProcOnEvent, SpellMgr.cpp l.941–950). Against the
+ * swing's DamageInfo hit mask (U l.115–180, as procs.ts meleeHitMask): a miss, dodge, parry or an immune swing has none of them, nor a
+ * block that took it all (VICTIMSTATE_BLOCKS: PROC_HIT_FULL_BLOCK and no NORMAL, l.135–137 and l.150–172); a partly blocked hit has
+ * NORMAL, a wholly absorbed one ABSORB.
+ */
+export function procsOnDoneHit(hit: StrikeHit): boolean {
+  if (hit.immune || hit.outcome === "miss" || hit.outcome === "dodge" || hit.outcome === "parry") return false;
+  return !hit.fullBlock || !!hit.absorbed;
 }
 
 /** One roll of a creature's weapon damage before armour (weaponBounds). */

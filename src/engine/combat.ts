@@ -5,7 +5,7 @@ import type { BossModule } from "./boss.ts";
 import { MODULE_DAMAGE } from "./bosses/casts.ts";
 import { emit, inWorld } from "./world.ts";
 import { attackHooks, charmTables, damageHooks, deathHooks } from "./hooks.ts";
-import { auraHooks, auraScripts, castHooks, inScript, requireScript, takenHooks, type HitOpts, type RemoveMode } from "./spells/hooks.ts";
+import { auraHooks, auraScripts, castHooks, inScript, requireScript, takenHooks, type HitOpts, type RemoveMode, type StrikeHit } from "./spells/hooks.ts";
 import { AURA_EFFECTS, ATTR, auraLinksOf, removeLinksOf, isAbsentSpell, isProviderDebuff, moduleSpellInfo, recordHasAttr, recordOf, scriptNamesOf, type EffectData, type SpellRecord } from "./spells/data.ts";
 import { addPct, appliedEffects, AURA, auraKey, heldAmount, holdsConfuseOrBreakableStun } from "./spells/mods.ts";
 import { casterState } from "./spells/state.ts";
@@ -104,26 +104,52 @@ export function rollMelee(world: World, attacker: Unit, victim: Unit): MeleeOutc
  * runner never strikes through the stand-in (procModelMelee throws).
  */
 export function strike(world: World, attacker: Unit, victim: Unit, amount: number, spell = 0, opts: HitOpts = {}): MeleeOutcome {
+  if (attacker.kind !== "player" && victim.sheet && spell !== 0) {
+    // A creature's melee spell at a player or a pet with a sheet (melee.ts creatureSpellStrike).
+    if (victim.kind !== "player" && victim.kind !== "pet") throw new Error(`${attacker.name}'s melee at ${victim.name}: a creature's melee at a creature is not built`);
+    const spellHook = takenHooks.meleeSpell;
+    if (!spellHook) throw new Error(`${attacker.name}'s melee at ${victim.name} without runner.ts loaded (spells/hooks.ts takenHooks.meleeSpell is not set)`);
+    return spellHook(world, attacker, victim, amount, spell, world.time);
+  }
+  return strikeHit(world, attacker, victim, amount, spell, opts).outcome;
+}
+
+/**
+ * strike's white swing with what a proc reads of it (DamageInfo's hit mask, U l.115–180: procs.ts meleeHitMask): the outcome, the
+ * damage dealt, the blocked part and whether the block took it all (VICTIMSTATE_BLOCKS, U l.1909–1914), the absorbed part, an immune
+ * swing. A module's proc on its creature's swing reads it (SpellMgr::CanSpellTriggerProcOnEvent's hit mask, SpellMgr.cpp l.935–953):
+ * Saurfang's Rune of Blood and his beasts' Blood Link want a hit that was not nullified. A melee spell (spell ≠ 0) is strike's.
+ */
+export function strikeHit(world: World, attacker: Unit, victim: Unit, amount: number, spell = 0, opts: HitOpts = {}): StrikeHit {
   if (attacker.kind !== "player") {
     // A creature's melee at a player, or at a player's pet (S8a2 Task 5: melee.ts creatureTable reads a pet as the creature it is).
     if (victim.kind !== "player" && victim.kind !== "pet") throw new Error(`${attacker.name}'s melee at ${victim.name}: a creature's melee at a creature is not built`);
     if (victim.kind === "pet" && !victim.sheet) throw new Error(`${victim.name}: a pet without a sheet`);
     if (victim.sheet) {
-      const swingHook = takenHooks.swing, spellHook = takenHooks.meleeSpell;
-      if (!swingHook || !spellHook) throw new Error(`${attacker.name}'s melee at ${victim.name} without runner.ts loaded (spells/hooks.ts takenHooks.swing and meleeSpell are not set)`);
-      return spell === 0 ? swingHook(world, attacker, victim, amount, world.time) : spellHook(world, attacker, victim, amount, spell, world.time);
+      if (spell !== 0) throw new Error(`${attacker.name}: a melee spell ${spell} through strikeHit (strike's)`);
+      const swingHook = takenHooks.swing;
+      if (!swingHook) throw new Error(`${attacker.name}'s melee at ${victim.name} without runner.ts loaded (spells/hooks.ts takenHooks.swing is not set)`);
+      return swingHook(world, attacker, victim, amount, world.time);
     }
   } else if (spell !== 0) throw new Error(`${attacker.name}: a player's melee spell ${spell} through combat.ts strike is not built`);
   // The swing's school immune check before its roll (CalculateMeleeDamage U l.1728–1747): dealDamage's, asked first.
-  if (takenHooks.immuneOutside?.(world, attacker, victim, 0, false)) { emit(world, { e: "miss", source: attacker.id, unit: victim.id, spell, outcome: "immune" }); return "miss"; }
+  if (takenHooks.immuneOutside?.(world, attacker, victim, 0, false)) {
+    emit(world, { e: "miss", source: attacker.id, unit: victim.id, spell, outcome: "immune" });
+    return { outcome: "miss", damage: 0, blocked: 0, fullBlock: false, immune: true };
+  }
   const outcome = rollMelee(world, attacker, victim);
-  if (outcome === "miss" || outcome === "dodge" || outcome === "parry") return outcome;
-  let damage = amount * (1 - armorReduction(victim, attacker.level));
+  if (outcome === "miss" || outcome === "dodge" || outcome === "parry") return { outcome, damage: 0, blocked: 0, fullBlock: false };
+  let damage = amount * (1 - armorReduction(victim, attacker.level)), blocked = 0, fullBlock = false;
   if (outcome === "crit") damage *= 2;
   else if (outcome === "crushing") damage *= 1.5;
-  else if (outcome === "block") damage = Math.max(0, damage - (victim.sheet?.blockValue ?? 0));
+  else if (outcome === "block") {
+    const value = victim.sheet?.blockValue ?? 0;
+    fullBlock = value > damage;
+    blocked = Math.min(value, damage);
+    damage -= blocked;
+  }
   dealDamage(world, attacker, victim, spell, damage, {}, opts);
-  return outcome;
+  return { outcome, damage, blocked, fullBlock };
 }
 
 /** A physical spell's damage through armour (Unit::IsDamageReducedByArmor, Unit.cpp l.2210–2231). */

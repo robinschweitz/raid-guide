@@ -12,11 +12,11 @@ import { eventsOf } from "../src/engine/stream.ts";
 import { sheetOf } from "../src/engine/character/sheet.ts";
 import { weaponBounds } from "../src/engine/creature.ts";
 import "../src/engine/spells/runner.ts"; // the melee hooks strike needs against a sheet
-import { beastsAI, engage, RISING_GODS, SAURFANG, saurfangAI, spawnSaurfang } from "../src/engine/bosses/saurfang/script.ts";
+import { beastModifier, beastsAI, engage, EVENT_SUMMON_BLOOD_BEAST, GAINS, RISING_GODS, SAURFANG, saurfangAI, spawnSaurfang } from "../src/engine/bosses/saurfang/script.ts";
 import type { World } from "../src/engine/types.ts";
 
 type Row = [number, string, string, string, number, string];
-interface Fixture { source: { mode: string }; players: { id: string; cls: string }[]; events: Row[] }
+interface Fixture { source: { mode: string }; players: { id: string; cls: string }[]; beastAuras?: Row[]; events: Row[] }
 const DIR = "tests/fixtures/uwu/deathbringer-saurfang";
 const fixtures: Fixture[] = readdirSync(DIR).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(`${DIR}/${f}`, "utf8")) as Fixture);
 const tens = fixtures.filter((f) => f.source.mode === "10N" || f.source.mode === "10H");
@@ -155,4 +155,109 @@ test("the engine in 25-player: Boiling Blood on 3, five Blood Beasts, the Mark 6
   // Blood Power raises Nova (his_): the first hits at 18 s, before much of it, lie at or above the 25-player roll's floor.
   const nova = eventsOf(w.events, "damage").filter((e) => e.spell === SAURFANG.spells.bloodNova && e.t - t0 < 19000).map((e) => e.amount + (e.absorbed ?? 0));
   assert.ok(nova.length >= 1 && nova.every((a) => a >= 9500 && a <= 10500 * 1.2), nova.join(" "));
+});
+
+// ---- The Blood Beasts (17 Dec 2026): their modifier, heroic Scent of Blood, and the procs a wholly blocked swing does not raise ----
+
+/** His room with only the beasts' summon due now (no Boiling Blood, Nova or Rune): Blood Power comes from the beasts alone. */
+function beastRoom(difficulty: World["difficulty"], profile: World["profile"], seed = 1) {
+  const r = room(difficulty, profile, seed);
+  const ai = r.boss.ai as unknown as { timers: { id: number; at: number }[] };
+  ai.timers = [{ id: EVENT_SUMMON_BLOOD_BEAST, at: r.w.time }];
+  return r;
+}
+const beastIds = (w: World): Set<number> => new Set(w.units.filter((u) => u.kind === "beast").map((u) => u.id));
+/** The beasts' swings at the two bare players (no sheet: no armour, rollMelee's [I] table), with their times from the summon. */
+function bareSwings(w: World, from: number): { t: number; amount: number }[] {
+  const beasts = beastIds(w), bare = new Set(w.units.filter((u) => u.kind === "player" && !u.sheet).map((u) => u.id));
+  return eventsOf(w.events, "damage").filter((e) => beasts.has(e.source) && bare.has(e.unit)).map((e) => ({ t: e.t - from, amount: e.amount + (e.absorbed ?? 0) }));
+}
+/** Most swings within the weapon's bounds (a bare victim's crit or crushing blow carries no flag): at least 80 %, none below. */
+function inBounds(amounts: number[], [low, high]: [number, number], label: string): void {
+  assert.ok(amounts.length >= 5, `${label}: ${amounts.length} swings`);
+  assert.ok(amounts.every((a) => a >= low), `${label}: ${amounts.join(" ")} below ${low}`);
+  assert.ok(amounts.filter((a) => a <= high).length / amounts.length >= 0.8, `${label}: ${amounts.join(" ")} above ${high}`);
+}
+
+test("the fixtures: the raid's attack-power debuffs on the beasts (beastAuras, tools/uwu-fetch.ts beast-auras) in most Saurfang fights", () => {
+  const all = [...fixtures, ...readdirSync(`${DIR}/calibration`).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(`${DIR}/calibration/${f}`, "utf8")) as Fixture)];
+  const withAuras = all.filter((f) => (f.beastAuras ?? []).length > 0);
+  assert.ok(withAuras.length >= 40, `${withAuras.length} of ${all.length}`);
+  for (const f of withAuras) for (const e of f.beastAuras!) {
+    assert.match(e[2], /^p\d\d$/);
+    assert.match(e[3], /^b\d\d$/);
+    assert.ok([26017, 47437, 48560, 50511, 55487].includes(e[4]), `spell ${e[4]}`);
+  }
+});
+
+test("the engine: a Blood Beast swings AzerothCore's weapon × its modifier: Rising Gods' 40.7, 47.7, 102.5 (10N, 25N, 25H), else 18.4", () => {
+  for (const [difficulty, profile, mod] of [
+    ["10n", "rising-gods", 40.7], ["25n", "rising-gods", 47.7], ["25h", "rising-gods", 102.5], ["10h", "rising-gods", 18.4], ["10n", "azerothcore", 18.4], ["25h", "azerothcore", 18.4],
+  ] as const) {
+    const { w } = beastRoom(difficulty, profile, 5);
+    const t0 = w.time;
+    run(w, 9500, systems); // heroic Scent of Blood comes at 10 s
+    assert.equal(beastModifier(w), mod);
+    inBounds(bareSwings(w, t0).map((s) => s.amount), weaponBounds({ ...SAURFANG.beast.weapon, damageModifier: mod }), `${difficulty} ${profile}`);
+  }
+});
+
+test("heroic Scent of Blood: 10 s after a summon each living beast gains 72771 for 10 s and swings four times as hard (l.525–531); not in normal", () => {
+  const { w, boss } = beastRoom("10h", "azerothcore", 6);
+  const t0 = w.time;
+  run(w, 24000, systems);
+  const beasts = beastIds(w), summoned = eventsOf(w.events, "spell").find((e) => e.spell === SAURFANG.spells.summonBloodBeast)!.t;
+  const scent = eventsOf(w.events, "aura").filter((e) => e.spell === SAURFANG.spells.scentOfBloodBuff && beasts.has(e.unit));
+  assert.ok(summoned - t0 <= 100, "the summon at once");
+  assert.deepEqual(scent.filter((e) => e.on).map((e) => e.t - summoned), [10000, 10000]);
+  assert.deepEqual(scent.filter((e) => !e.on).map((e) => e.t - summoned), [20000, 20000]);
+  assert.ok(eventsOf(w.events, "say").some((e) => e.unit === boss.id && e.text === SAURFANG.texts.scentOfBlood && e.t - summoned === 10000));
+  const [low, high] = weaponBounds({ ...SAURFANG.beast.weapon, damageModifier: 18.4 });
+  const swings = bareSwings(w, summoned);
+  inBounds(swings.filter((s) => s.t > 10050 && s.t < 19950).map((s) => s.amount), [4 * low, 4 * high], "under Scent of Blood");
+  inBounds(swings.filter((s) => s.t < 9950 || s.t > 20050).map((s) => s.amount), [low, high], "without");
+  const normal = beastRoom("10n", "azerothcore", 6);
+  run(normal.w, 24000, systems);
+  assert.ok(!eventsOf(normal.w.events, "aura").some((e) => e.spell === SAURFANG.spells.scentOfBloodBuff), "no Scent of Blood in normal");
+});
+
+/** The tank as the beasts' and his victim, with a block value no swing gets past (so every block is a full one). */
+function blockingTank(difficulty: World["difficulty"], seed: number) {
+  const r = beastRoom(difficulty, "azerothcore", seed);
+  r.tank.sheet = { ...r.tank.sheet!, blockValue: 1e7 };
+  return r;
+}
+
+test("Blood Power: a beast's wholly blocked swing gives none (72176's default hit mask, SpellMgr.cpp l.941–950); every other hit 3", () => {
+  const { w, boss, tank } = blockingTank("10n", 7);
+  run(w, 100, systems);
+  for (const b of w.units.filter((u) => u.kind === "beast")) { const threat: number[] = []; threat[tank.id] = 1e9; b.threat = threat; }
+  const t0 = w.time;
+  run(w, 20000, systems);
+  const beasts = beastIds(w);
+  const hits = eventsOf(w.events, "damage").filter((e) => beasts.has(e.source) && e.unit === tank.id && e.t >= t0);
+  const full = hits.filter((e) => e.amount === 0 && (e.blocked ?? 0) > 0 && !e.absorbed);
+  assert.ok(full.length >= 2 && hits.length - full.length >= 2, `${full.length} full blocks of ${hits.length} hits`);
+  // Before t0 the beasts were rooted (1.5 s): no swing.
+  assert.equal(boss.power, GAINS.beast * (hits.length - full.length));
+});
+
+test("Rune of Blood's leech: one per swing of his on the runed tank, none on a wholly blocked one; it heals him 10 times in normal, 20 in heroic", () => {
+  for (const [difficulty, times] of [["10n", 10], ["10h", 20]] as const) {
+    const { w, boss, tank } = blockingTank(difficulty, 8);
+    (boss.ai as unknown as { timers: unknown[] }).timers = [];
+    boss.hp = boss.maxHp / 2;
+    addAura(w, tank, SAURFANG.spells.runeOfBlood, 20000, boss);
+    const t0 = w.time;
+    run(w, 15000, systems);
+    const swings = eventsOf(w.events, "damage").filter((e) => e.source === boss.id && e.unit === tank.id && e.spell === 6603 && e.t >= t0);
+    const landed = swings.filter((e) => !(e.amount === 0 && (e.blocked ?? 0) > 0 && !e.absorbed));
+    const leech = eventsOf(w.events, "damage").filter((e) => e.spell === SAURFANG.spells.runeLeech && e.t >= t0);
+    assert.ok(swings.length - landed.length >= 1, `${difficulty}: a full block among ${swings.length}`);
+    assert.equal(leech.length, landed.length, `${difficulty}: leeches`);
+    const heals = eventsOf(w.events, "heal").filter((e) => e.spell === SAURFANG.spells.runeLeech && e.unit === boss.id);
+    assert.equal(heals.length, leech.length);
+    // What the tank lost (the damage event's amount: after its taken modifiers and absorbs) times the multiplier, truncated.
+    for (const [i, h] of heals.entries()) assert.equal(h.amount + (h.overheal ?? 0), Math.trunc(leech[i]!.amount * times), `${difficulty}: heal for ${leech[i]!.amount}`);
+  }
 });
