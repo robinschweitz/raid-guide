@@ -15,6 +15,7 @@
 // Not modelled: Player::m_spellModTakingSpell (P l.10102–10104) beyond the cast's own context: a triggered cast
 // during an outer cast registers its spell mods in its own context, not the outer one's.
 
+import { guardianScriptOf } from "../guardianScripts.ts";
 import type { Aura, Periodic, Unit, World } from "../types.ts";
 import { CHARGE_EFFECT, chargeTo } from "./charge.ts";
 import { destTargetBack, effectJumpDest, isBuiltJumpDest, JUMP_DEST } from "./jump.ts";
@@ -191,8 +192,18 @@ const SRC_CASTER = 22, UNIT_SRC_AREA_ENTRY = 7;
  * RELATION_OWNED_BY 3). Another spell's entry area is not built.
  */
 const ENTRY_AREA_CONDITIONS: Readonly<Record<string, { entry: number; ownedByCaster: true }>> = { "58836:0": { entry: 31216, ownedByCaster: true } };
+/** TARGET_DEST_CASTER 18 (SharedDefines.h). */
+const DEST_CASTER_18 = 18;
+/**
+ * The entry areas at TARGET_DEST_CASTER 18 with TARGET_UNIT_DEST_AREA_ENTRY 8 (a radius above 0) that have no implicit-target conditions (the
+ * conditions table holds no row of SourceTypeOrReferenceId 13 for them, read 17 Dec 2026), so TARGET_CHECK_ENTRY keeps every unit the searcher
+ * finds (WorldObjectSpellTargetCheck S l.9392–9463: no _condSrcInfo, l.9455–9456), dead ones too (the grids hold dead creatures and players not
+ * released: GetSearcherTypeMask S l.2137–2171) and their script filters them: Raise Dead 46584's effect 1 (spell_dk_raise_dead's RaiseDeadCheck).
+ */
+const UNCONDITIONED_ENTRY_AREAS: ReadonlySet<string> = new Set(["46584:1"]);
 const isEntryAreaEffect = (spell: SpellInfo, e: EffectData): boolean =>
-  e.target === SRC_CASTER && e.targetB === UNIT_SRC_AREA_ENTRY && ENTRY_AREA_CONDITIONS[`${spell.id}:${e.i}`] !== undefined;
+  (e.target === SRC_CASTER && e.targetB === UNIT_SRC_AREA_ENTRY && ENTRY_AREA_CONDITIONS[`${spell.id}:${e.i}`] !== undefined)
+  || (e.target === DEST_CASTER_18 && e.targetB === UNIT_DEST_AREA_ENTRY && e.radius > 0 && UNCONDITIONED_ENTRY_AREAS.has(`${spell.id}:${e.i}`));
 /**
  * The units of an entry area at the caster (SelectImplicitAreaTargets with TARGET_CHECK_ENTRY, WorldObjectSpellAreaTargetCheck S l.9488–9535):
  * within the effect's radius with SPELLMOD_RADIUS in the plane for a non-player (S l.9513–9517; a player-controlled caster adds a
@@ -200,10 +211,29 @@ const isEntryAreaEffect = (spell: SpellInfo, e: EffectData): boolean =>
  * the grid's order].
  */
 function entryAreaUnits(world: World, caster: Unit, spell: SpellInfo, e: EffectData, ctx?: CastContext): Unit[] {
-  const cond = ENTRY_AREA_CONDITIONS[`${spell.id}:${e.i}`]!;
   const radius = applyModF(caster, spell, OP.RADIUS, e.radius, ctx);
+  if (UNCONDITIONED_ENTRY_AREAS.has(`${spell.id}:${e.i}`)) {
+    // At the caster's place (TARGET_DEST_CASTER): every unit in the world, alive or dead, within the radius (WorldObjectSpellAreaTargetCheck
+    // S l.9488–9525: a player 3D, any other unit in the plane for TARGET_CHECK_ENTRY; a player-controlled caster adds a target's combat reach
+    // when that target is not player-controlled). CanSeeOrDetect (SI l.1683–1684): every unit of the room is seen [I]. By unit id [I: the grid's order].
+    if (caster.kind !== "player") throw new Error(`spell ${spell.id}: an entry area of a ${caster.kind} caster is not built`);
+    return inWorld(world).filter((u) => {
+      const playerControlled = u.kind === "player" || u.kind === "pet";
+      const range = playerControlled ? radius : f(radius + f(u.combatReach));
+      const dz = (u.z ?? 0) - (caster.z ?? 0);
+      const dist = u.kind === "player" ? Math.hypot(u.pos.x - caster.pos.x, u.pos.y - caster.pos.y, dz) : Math.hypot(u.pos.x - caster.pos.x, u.pos.y - caster.pos.y);
+      return dist <= range;
+    });
+  }
+  const cond = ENTRY_AREA_CONDITIONS[`${spell.id}:${e.i}`]!;
   return inWorld(world).filter((u) => u.alive && (u.ai.summon as { entry?: number } | undefined)?.entry === cond.entry && u.owner === caster.id
     && u.kind !== "player" && Math.hypot(u.pos.x - caster.pos.x, u.pos.y - caster.pos.y) <= radius);
+}
+/** entryAreaUnits of a spell's effect by index (spell_dk_raise_dead's CheckCast runs the selection before the cast, DK l.2098–2107). */
+export function entryAreaUnitsOf(world: World, caster: Unit, spell: SpellInfo, index: number): Unit[] {
+  const e = spell.effects.find((x) => x.i === index);
+  if (!e || !isEntryAreaEffect(spell, e)) throw new Error(`spell ${spell.id} effect ${index}: not an entry area`);
+  return entryAreaUnits(world, caster, spell, e);
 }
 /** TARGET_DEST_TARGET_BACK (SharedDefines.h): a destination behind the explicit target, SpellImplicitTargetInfo's TARGET_DIR_BACK. */
 const DEST_TARGET_BACK = 65;
@@ -467,6 +497,11 @@ const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["53385:0", "53385:1", "707
   // The bear's: Frenzied Regeneration's effect 1 (its points, read by spell_dru_frenzied_regeneration) and Survival Instincts' health 50322's
   // effect 2 (no script, no family case).
   "22842:1", "50322:2",
+  // Raise Dead's reagent spell 48289 (DUMMY at the caster; spell_dk_raise_dead's ConsumeReagents casts it, DK l.2165–2170) and Army of the
+  // Dead's 42651 effect 0 (DUMMY at TARGET_DEST_CASTER_RANDOM 72: a destination, no unit): a grep of 48289 and 42651 in the server's source finds
+  // only the enum SPELL_DK_RAISE_DEAD_USE_REAGENT (DK l.69) and a ToC list; no spell_script_names, spell_linked_spell or EffectDummy case (17 Dec
+  // 2026, the ghouls).
+  "48289:0", "42651:0",
   // Dummy Trigger 18350, Frost Trap Aura 13810's periodic trigger (17 Dec 2026): EffectDummy has no case for it and no spell_script_names row
   // names it (the source has no 18350; acore_world read 17 Dec 2026).
   "18350:0"]); // Seed of Corruption's detonation visual; Shockwave's percent (no target, read by SE l.373–379).
@@ -484,7 +519,10 @@ const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["53385:0", "53385:1", "707
 // - Immolate 47811 effect 2 (at TARGET_UNIT_TARGET_ENEMY 6; the warlock's full kit, 17 Dec 2026): no warlock case in EffectScriptEffect, no
 //   spell_script_names row for 47811 or its chain -348, no spell_scripts row (acore_world, read 17 Dec 2026); a grep of 47811 in the server's
 //   source finds nothing.
-const SCRIPT_NO_EFFECT: ReadonlySet<string> = new Set(["56446:1", "47843:1", "47883:1", "47811:2"]); // UA's script handles dispel, not effect 1.
+// - Army of the Dead 42650 effect 2 (at TARGET_UNIT_CASTER; 17 Dec 2026): EffectScriptEffect's family switch has GENERIC and ROGUE only (SE
+//   l.4036, l.4175), no spell_script_names or spell_scripts row for 42650 (acore_world, read 17 Dec 2026); a grep of 42650 in the server's
+//   source finds nothing.
+const SCRIPT_NO_EFFECT: ReadonlySet<string> = new Set(["56446:1", "47843:1", "47883:1", "47811:2", "42650:2"]); // UA's script handles dispel, not effect 1.
 /** The DUMMY effects whose Spell::EffectDummy case is built (effectHit): Righteous Defense's step 1 (SE l.738–766; S6a Task 8). */
 const DUMMY_BUILT: ReadonlySet<string> = new Set(["31789:0"]);
 
@@ -607,6 +645,9 @@ const unitTargetOf = (spell: SpellInfo, e: EffectData): number => (casterAreaAur
  * dazed bonus EffectSchoolDMG reads, SE l.611–612).
  */
 const hasNoTarget = (e: EffectData): boolean => (e.effect === EFFECT.DUMMY && e.target === 0 && e.targetB === 0) || isCasterObject(e) || (isBuiltSummon(e) && e.targetB === 0)
+  // A DUMMY at TARGET_DEST_CASTER_RANDOM 72 (Army of the Dead's 42651 effect 0): a destination only (SelectImplicitCasterDestTargets S l.1735–1772),
+  // no unit; the summon after it reads it (guardians.ts guardianDest).
+  || isCasterRandomDummy(e)
   // A JUMP_DEST at a destination (jump.ts): TARGET_OBJECT_TYPE_DEST adds no unit (SelectImplicitTargetDestTargets S l.1781–1816).
   || isBuiltJumpDest(e);
 /**
@@ -615,6 +656,10 @@ const hasNoTarget = (e: EffectData): boolean => (e.effect === EFFECT.DUMMY && e.
  * refused at enable (checkEffects).
  */
 const isCasterObject = (e: EffectData): boolean => e.effect >= 104 && e.effect <= 107 && (e.target === 18 || e.target === DEST_CASTER_FRONT) && e.targetB === 0;
+/** TARGET_DEST_CASTER_RANDOM 72 (SharedDefines.h). */
+const DEST_CASTER_RANDOM_72 = 72;
+/** A DUMMY at TARGET_DEST_CASTER_RANDOM whose EffectDummy does nothing (DUMMY_NO_EFFECT): hasNoTarget. */
+const isCasterRandomDummy = (e: EffectData): boolean => e.effect === EFFECT.DUMMY && e.target === DEST_CASTER_RANDOM_72 && e.targetB === 0;
 
 /** SPELL_AURA_ABILITY_IGNORE_AURASTATE 262 (SpellAuraDefines.h). */
 const ABILITY_IGNORE_AURASTATE = 262;
@@ -995,9 +1040,10 @@ export function effectTargets(world: World, caster: Unit, explicit: Unit | null,
  * 11 Dec 2026. Every effect of these kinds shares one selection here, so a hook on any but the first effect, or a FinishCast, is not built.
  */
 function areaHook(world: World, caster: Unit, spell: SpellInfo, explicit: Unit | null, found: Unit[]): Unit[] {
-  if (spell.effects.some((e) => e.i > 0 && oneScript(spell, "OnObjectAreaTargetSelect", (s) => s.areaTargets?.[e.i])))
-    throw new Error(`spell ${spell.id}: an area hook on a later effect of a shared area selection is not built`);
   const area = oneScript(spell, "OnObjectAreaTargetSelect", (s) => s.areaTargets?.[spell.effects[0]!.i]);
+  // A hook registered on EFFECT_ALL (one filter for every effect: spell_dk_aotd_taunt, 17 Dec 2026) filters the shared selection once.
+  if (spell.effects.some((e) => e.i > 0 && oneScript(spell, "OnObjectAreaTargetSelect", (s) => s.areaTargets?.[e.i]) && oneScript(spell, "OnObjectAreaTargetSelect", (s) => s.areaTargets?.[e.i])?.hook !== area?.hook))
+    throw new Error(`spell ${spell.id}: an area hook on a later effect of a shared area selection is not built`);
   if (!area) return found;
   const kept = inScript(area.name, () => area.hook(world, caster, found, [], explicit));
   if (kept === "finish") throw new Error(`spell ${spell.id}: a FinishCast from an area hook is not built`);
@@ -1034,11 +1080,24 @@ export function selectTargets(world: World, caster: Unit, explicit: Unit | null,
   if (kind === "entryArea") {
     // Each effect in index order adds its units (SelectSpellTargets S l.869–946, AddUnitTarget S l.2395–2459): the caster's, or the entry
     // area's (entryAreaUnits).
-    const units: Unit[] = [], bits: number[] = [];
+    // A script's OnObjectAreaTargetSelect of the area effect (S l.1371–1374) and OnObjectTargetSelect of the caster's (SelectImplicitCasterObject
+    // Targets S l.1854–1905: CallScriptObjectTargetSelectHandlers, a nulled target adds nobody) run in that order (spell_dk_raise_dead).
+    const units: Unit[] = [], bits: number[] = [], chosen: Unit[][] = [];
     const add = (u: Unit, i: number): void => { const k = units.indexOf(u); if (k >= 0) bits[k]! |= 1 << i; else { units.push(u); bits.push(1 << i); } };
     for (const e of spell.effects) {
-      if (e.target === 1) add(caster, e.i);
-      else for (const u of entryAreaUnits(world, caster, spell, e, ctx)) add(u, e.i);
+      if (e.target === 1) {
+        const hook = oneScript(spell, "OnObjectTargetSelect", (s) => s.objectTarget?.[e.i]);
+        const kept = hook ? inScript(hook.name, () => hook.hook(world, caster, caster)) : caster;
+        if (kept) add(kept, e.i);
+        chosen.push(kept ? [kept] : []);
+        continue;
+      }
+      const found = entryAreaUnits(world, caster, spell, e, ctx);
+      const hook = oneScript(spell, "OnObjectAreaTargetSelect", (s) => s.areaTargets?.[e.i]);
+      const kept = hook ? inScript(hook.name, () => hook.hook(world, caster, found, chosen, explicit, at)) : found;
+      if (kept === "finish") throw new Error(`spell ${spell.id}: a FinishCast from an entry area's hook is not built`);
+      for (const u of kept) add(u, e.i);
+      chosen.push(kept);
     }
     return { units, masks: units.map((u, k) => bits[k]! & ~immuneBits(u)) };
   }
@@ -1363,7 +1422,9 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
   // effect at TARGET_UNIT_MASTER alone (Invigoration's 53412): the master only.
   // TARGET_UNIT_SRC_AREA_ENTRY 7 at TARGET_SRC_CASTER 22 by its implicit-target conditions (ENTRY_AREA_CONDITIONS), beside effects at the
   // caster: each effect its own selection (SelectSpellTargets S l.869–946), merged per unit (selectTargets).
-  if (spell.effects.some((e) => e.targetB === UNIT_SRC_AREA_ENTRY) && spell.effects.every((e) => isEntryAreaEffect(spell, e) || (e.target === 1 && e.targetB === 0))) return "entryArea";
+  // Raise Dead 46584 (17 Dec 2026): TARGET_UNIT_DEST_AREA_ENTRY 8 at TARGET_DEST_CASTER 18 without conditions (UNCONDITIONED_ENTRY_AREAS), its
+  // DUMMY at the caster beside it.
+  if (spell.effects.some((e) => isEntryAreaEffect(spell, e)) && spell.effects.every((e) => isEntryAreaEffect(spell, e) || (e.target === 1 && e.targetB === 0))) return "entryArea";
   if (spell.effects.length > 0 && spell.effects.every((e) => e.target === 1 && e.targetB === UNIT_MASTER)) return "casterAndMaster";
   if (spell.effects.length > 0 && spell.effects.every((e) => e.target === UNIT_MASTER && e.targetB === 0)) return "master";
   if (spell.effects.some((e) => e.target === UNIT_MASTER || e.targetB === UNIT_MASTER)) throw new Error(`spell ${spell.id}: TARGET_UNIT_MASTER beside other targets is not built`);
@@ -1383,6 +1444,8 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
   // Every effect a built summon (summonData.ts): its destination at the caster takes no unit (SelectImplicitCasterDestTargets S l.1738–1775).
   // A summon at the cast's ground point (TARGET_UNIT_DEST_AREA_ENTRY 8 with radius 0, summonData.ts) needs the destination: "dest".
   if (spell.effects.length > 0 && spell.effects.every(isBuiltSummon)) return spell.effects.some((e) => e.target === UNIT_DEST_AREA_ENTRY) ? "dest" : "summon";
+  // A summon after a destination-only DUMMY at TARGET_DEST_CASTER_RANDOM (Army of the Dead's 42651): its place is guardianDest's (guardians.ts).
+  if (spell.effects.some(isBuiltSummon) && spell.effects.every((e) => isBuiltSummon(e) || (isCasterRandomDummy(e) && DUMMY_NO_EFFECT.has(`${spell.id}:${e.i}`)))) return "summon";
   if (isPartyAreaAtTarget(spell)) {
     if (spell.effects.some((e) => (e.chain ?? 0) > 1)) throw new Error(`spell ${spell.id}: a chain from an area target (S l.1929–1952) is not built`);
     if (new Set(spell.effects.map((e) => e.radius)).size !== 1) throw new Error(`spell ${spell.id}: area effects with different radii (S l.995–1007) are not built`);
@@ -1544,6 +1607,8 @@ const isCritCapable = (spell: SpellInfo): boolean => spell.effects.some((e) => e
  * `mask`: TargetInfo::effectMask (selectTargets), bit i effect i; absent when the target takes every effect.
  */
 export interface TargetHit { unit: Unit; miss: boolean; result: HitResult; damage: number; heal: number; crit: boolean; mask?: number; rolled?: number;
+  /** TargetInfo::alive (S l.2446): false for a target selected dead (Raise Dead's corpse); absent: alive. */
+  dead?: true;
   /** The heal before SpellHealingBonusTaken (TargetInfo::damageBeforeTakenMods, S l.8742; Beacon of Light's HealInfo, l.2836–2846). */
   beforeTaken?: number }
 
@@ -1699,6 +1764,8 @@ function launchTargets(world: World, caster: Unit, explicit: Unit | null, spell:
   return targets.map((unit, i) => {
     const mask = masks?.[i];
     const masked = mask !== undefined ? { mask } : {};
+    // TargetInfo::alive at the selection (S l.2446): a corpse a script's area kept (spell_dk_raise_dead) is hit dead.
+    if (!unit.alive) Object.assign(masked, { dead: true as const });
     if (results[i] !== "hit") return { unit, miss: true, result: results[i]!, damage: 0, heal: 0, crit: false, ...masked };
     // A hit target with no effect left (immune to its own ones): HandleLaunchPhase skips it (S l.8652–8654) and DoSpellHitOnUnit
     // returns SPELL_MISS_EVADE (S l.3094–3095): not built.
@@ -1897,6 +1964,11 @@ function launchNow(world: World, caster: Unit, state: CasterState, spell: SpellI
   if (finished) {
     emit(world, { e: "castFailed", unit: caster.id, spell: spell.id, reason: "range" });
     return;
+  }
+  // The scripts' OnCast (S l.4049), after the target selection, before TakePower's SendSpellCooldown and the effects (spell_dk_raise_dead).
+  if (anyScript(spell, (s) => s.onCast)) {
+    if (startsChannel(spell) || spell.cast.speed > 0 || dest) throw new Error(`spell ${spell.id}: an OnCast hook of a channel, a missile or a destination cast is not built`);
+    eachScript(world, spell, "OnCast", (s) => s.onCast, (hook) => hook(world, caster, spell, at));
   }
   const channel = startsChannel(spell);
   // A channel's cancel ends its aura on each holder (cancelCast): a channel carries one target, or with split targets (S7a2 Task 1:
@@ -2256,7 +2328,8 @@ function stunOrRootHeld(world: World, unit: Unit, aura: Aura, applied: boolean, 
   // Saurfang's Blood Beasts (auras.ts applyAura, 17 Dec 2026): rooted and stopped as a player; they cast nothing (a module cast under it,
   // CastStop of a creature's spell, is not built).
   if (unit.kind === "beast" && unit.cast) throw new Error(`${unit.name}: a ${stun ? "stun" : "root"} stopping a creature's cast (CastStop, U l.14119) is not built`);
-  if (unit.kind !== "player" && unit.kind !== "beast") throw new Error(`${unit.name}: a ${stun ? "stun" : "root"} on a ${unit.kind} is not built`);
+  // A guardian whose script asks its control state (guardianScripts.ts asksControl): stopped as a player.
+  if (unit.kind !== "player" && unit.kind !== "beast" && !guardianScriptOf(unit)?.asksControl) throw new Error(`${unit.name}: a ${stun ? "stun" : "root"} on a ${unit.kind} is not built`);
   if (unit.move.kind === "flee") throw new Error(`${unit.name}: a ${stun ? "stun" : "root"} on a fleeing player (U l.13986–13998 under FleeingMovementGenerator) is not built`);
   const others = unit.auras.filter((a) => a !== aura);
   if (stun) {
@@ -2303,7 +2376,8 @@ export function finishLostChannel(world: World, caster: Unit, at: number): void 
  */
 export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: CastContext, t: TargetHit, at: number, explicit: Unit | null, amounts?: Record<number, number>): void {
   const target = t.unit;
-  if (!target.alive) return;
+  // DoAllEffectOnTarget (S l.2663): nothing when the target's life changed since its selection (TargetInfo::alive).
+  if (target.alive === (t.dead === true)) return;
   // DoAllEffectOnTarget's SetInCombatWith (S l.2692–2697), before the effects and for a missed target too: a negative spell at a
   // hostile unit engages it with the original caster (HasInitialAggro, or the unit engaged already). TRIGGERED_DONT_ENTER_COMBAT
   // is not in TRIGGERED_FULL_MASK (SpellDefines.h l.158, l.162): a triggered cast engages too.
@@ -3170,7 +3244,8 @@ const MOD_HEALING_PCT = 118, MOD_HOT_PCT = 259, MOD_HEALING_DONE_PERCENT = 136, 
  * gives TARGET_FLAG_SOURCE_LOCATION, no unit: GetProvidedTargetMask SI l.573–576).
  */
 const UNIT_OBJECT_TARGETS: ReadonlySet<number> = new Set([1, 6, 16, 21, 25, 30, 31, 34, CHANNEL_TARGET]);
-const DEST_OBJECT_TARGETS: ReadonlySet<number> = new Set([18, 22, 28, 29, 47, 53, 63, 76, 87]);
+// TARGET_DEST_CASTER_RANDOM 72 and TARGET_DEST_DEST_RANDOM 86 (TARGET_OBJECT_TYPE_DEST, SI l.285, l.299): Army of the Dead's 42651, 17 Dec 2026.
+const DEST_OBJECT_TARGETS: ReadonlySet<number> = new Set([18, 22, 28, 29, 47, 53, 63, 72, 76, 86, 87]);
 /**
  * SpellInfo::NeedsToBeTriggeredByCaster (SI l.1083–1126) without its TARGET_CHECK_ENTRY part (periodicTrigger's error): a trigger with a
  * unit in its explicit target mask; else, for a channeled triggering spell, one whose effects with a TargetA other than TARGET_UNIT_CASTER
@@ -3357,6 +3432,11 @@ export interface TriggerOptions {
   object?: { x: number; y: number; z?: number };
   /** The cast item (CastSpell's castItem): the weapon's equipment slot (16, 17) of an enchant's combat spell (P l.7602; procs.ts castItemCombatSpell). */
   castItem?: number;
+  /**
+   * SpellCastTargets::SetDst of a script's CastSpell(targets, …) (spell_dk_raise_dead's 46585 at the corpse, DK l.2179–2186): the cast's
+   * destination (ctx.dest), which TARGET_DEST_DEST keeps (guardians.ts guardianDest).
+   */
+  dest?: { x: number; y: number; z?: number };
 }
 
 /**
@@ -3788,10 +3868,12 @@ function castTriggeredNow(world: World, caster: Unit, explicit: Unit | null, id:
     throw new Error(`spell ${spell.id}: a script's cast that is not triggered, with a cost, cooldown, GCD, cast time or caster aura spell, is not built`);
   if (opts.notTriggered && isChanneled(spell)) { prepareScriptChannel(world, caster, explicit, spell, at, opts); return; }
   checkTriggered(spell);
+  if (anyScript(spell, (s) => s.onCast)) throw new Error(`spell ${spell.id}: a triggered cast's OnCast hook is not built`);
   const ctx: CastContext = { spell: id, applied: [], ...(opts.notTriggered ? {} : { triggered: true as const }), ...(opts.triggeredBy !== undefined ? { triggeredBy: opts.triggeredBy } : {}),
     ...(opts.originalCaster !== undefined && opts.originalCaster !== caster.id ? { originalCaster: opts.originalCaster } : {}), ...(opts.channelDest ? { channelDest: opts.channelDest } : {}),
     ...(opts.forcedCrit ? { forcedCrit: true as const } : {}), ...(opts.object ? { object: { ...opts.object } } : {}),
-    ...(opts.castItem !== undefined ? { castItem: opts.castItem } : {}) };
+    ...(opts.castItem !== undefined ? { castItem: opts.castItem } : {}), ...(opts.dest ? { dest: { ...opts.dest } } : {}) };
+  if (opts.dest && targetKind(spell) !== "summon") throw new Error(`spell ${spell.id}: a script's destination for a ${targetKind(spell)} spell is not built`);
   // A scripted CastSpell(unit) supplies the unit's location to a destination-area spell (Seed); without a unit the caster's own (InitExplicitTargets
   // S l.810–822: "or use self"; Intervene's 59667, CastSpell(nullptr), 17 Dec 2026). A trap object's area is at the object (isObjectSrcArea).
   if (targetKind(spell) === "destArea") {
@@ -3835,7 +3917,7 @@ function castTriggeredNow(world: World, caster: Unit, explicit: Unit | null, id:
   // 58834 from 58832, 17 Dec 2026).
   for (const e of spell.effects) if (isBuiltSummon(e)) {
     if (!summonHooks.summon) throw new Error(`spell ${spell.id}: a summon without summons.ts (its hook)`);
-    summonHooks.summon(world, caster, spell, e, at, explicit);
+    summonHooks.summon(world, caster, spell, e, at, explicit, ctx.dest);
   }
   for (const hit of hits) hitTarget(world, caster, spell, ctx, hit, at, takesUnitTarget(spell) ? explicit : null, opts.amounts);
   comboFinish(world, caster, spell, ctx, hits.some((h) => h.miss && h.unit === explicit));

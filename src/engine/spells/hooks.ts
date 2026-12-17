@@ -208,6 +208,17 @@ export interface SpellScript {
    */
   areaTargets?: Record<number, (world: World, caster: Unit, targets: Unit[], chosen: readonly Unit[][], explicit?: Unit | null, at?: number) => Unit[] | "finish">;
   /**
+   * OnObjectTargetSelect by effect index (CallScriptObjectTargetSelectHandlers in SelectImplicitCasterObjectTargets, S l.1854–1905): the
+   * effect's one unit in, the unit kept out, or null (no unit added). Built for an entry area's caster effect (cast.ts selectTargets
+   * "entryArea": spell_dk_raise_dead's CheckTarget, DK l.2157–2162).
+   */
+  objectTarget?: Record<number, (world: World, caster: Unit, target: Unit) => Unit | null>;
+  /**
+   * OnCast (Spell::CallScriptOnCastHandlers in Spell::_cast, S l.4049: after the target selection, before SendSpellCooldown l.4082 and the
+   * effects): spell_dk_raise_dead's ConsumeReagents (DK l.2164–2170). Built for a player's untriggered immediate cast (cast.ts).
+   */
+  onCast?(world: World, caster: Unit, spell: SpellInfo, at: number): void;
+  /**
    * AfterHit (S l.3087): after the target's damage, heal and procs. `explicit`: the cast's GetExplTargetUnit, or null (Tricks of the
    * Trade's redirect target, ROG l.666–676).
    */
@@ -331,6 +342,11 @@ export interface StrikeHit { readonly outcome: MeleeOutcome; readonly damage: nu
 export const takenHooks: {
   damage?: (world: World, source: Unit, victim: Unit, spell: number, amount: number, extra: DamageExtra, opts?: HitOpts) => void;
   heal?: (world: World, source: Unit, victim: Unit, spell: number, amount: number) => void;
+  /**
+   * Unit::DealDamage's "owner was attacked" signal (U l.1014–1021: each controlled creature's OwnerAttackedBy(attacker), unless the damage is a
+   * DOT or the attacker is the victim), at combat.ts applyDamage; petAI.ts dispatches it to the guardian scripts that build it (ghouls.ts).
+   */
+  ownerAttackedBy?: (world: World, owner: Unit, attacker: Unit) => void;
   /** A rage user's rage from damage taken (spells/rage.ts takenRage), at combat.ts applyDamage. */
   rage?: (world: World, source: Unit, victim: Unit, damage: number, absorbed: number) => void;
   swing?: (world: World, attacker: Unit, victim: Unit, base: number, at: number) => StrikeHit;

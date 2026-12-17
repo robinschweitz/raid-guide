@@ -59,6 +59,8 @@ import { auraScripts, castProvisions, inScript, provisionHooks, requireScript, t
 import { isImmuneToModelHeal, isImmuneToOutsideHit, isImmuneToPhysical } from "./immunity.ts";
 import { AURA, auraKey, auraProductF, auraSum, heldSum, type CastContext } from "./mods.ts";
 import { isMeleeSpec, KITS, RAID_CARRY, SPECS } from "../character/specs.ts";
+import { guardianKindOf } from "../character/guardianKinds.ts";
+import { summonCreatureOf } from "./summonData.ts";
 import { unitRng } from "../rng.ts";
 import { gcdOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState, type Missile } from "./state.ts";
@@ -193,6 +195,27 @@ function regenPetMana(world: World, unit: Unit, state: CasterState, at: number):
 }
 
 /**
+ * Creature::Regenerate(POWER_ENERGY) of a ghoul (Creature.cpp l.986–1050; called every CREATURE_REGEN_INTERVAL 2 s for an energy creature,
+ * l.927–930; a player-owned creature regenerates without UNIT_FLAG2_REGENERATE_POWER, l.991–993): nothing at the maximum; 20 (l.1013–1017),
+ * × GetTotalAuraMultiplierByMiscValue(MOD_POWER_REGEN_PERCENT, ENERGY), + MOD_POWER_REGEN of ENERGY × 2000 / 5000, then ModifyPower(int32).
+ * Creature::Update runs it out of evade too (l.911: only the health waits for !IsInEvadeMode) [I: the evade is instant here].
+ */
+function regenPetEnergy(world: World, unit: Unit): void {
+  const max = unit.maxPower ?? 0, current = unit.power ?? 0;
+  if (current >= max) return;
+  const f = Math.fround;
+  let add = f(20);
+  add = f(add * auraProductF(unit, AURA.MOD_POWER_REGEN_PERCENT, (e) => e.misc === POWER.ENERGY));
+  add = f(add + Math.trunc((auraSum(unit, AURA.MOD_POWER_REGEN, (e) => e.misc === POWER.ENERGY) * CREATURE_REGEN_INTERVAL) / 5000));
+  const delta = Math.trunc(add);
+  if (delta === 0) return;
+  const value = Math.max(0, Math.min(max, current + delta));
+  if (value === current) return;
+  unit.power = value;
+  emit(world, { e: "powerUpdate", unit: unit.id, power: POWER.ENERGY, value });
+}
+
+/**
  * Creature::Regenerate(POWER_FOCUS) (Creature.cpp l.986–1050): nothing at the maximum (l.1000–1001); 24 × Rate.Focus 1 (l.1005–1009), ×
  * GetTotalAuraMultiplierByMiscValue(MOD_POWER_REGEN_PERCENT, FOCUS) (l.1046), + MOD_POWER_REGEN of FOCUS × 4000 / 5000 in integers (l.1047:
  * the int32 sum times PET_FOCUS_REGEN_INTERVAL's count over 5000), then ModifyPower(int32) (at most the maximum, U l.10841–10868) with its
@@ -223,15 +246,19 @@ export function enablePet(world: World, pet: Unit, at = 0): void {
   }
   // A demon has mana (Pet::InitStatsForLevel PET l.1166–1168, full at the summon); its regeneration is Creature::Update's every
   // CREATURE_REGEN_INTERVAL 2 s from the creation (Creature.cpp l.274, l.908–936).
-  // A guardian (guardians.ts) has mana too: a creature's power type is POWER_MANA unless Unit::SetMinion changes it (U l.7663–7665: the ghouls'
-  // energy, not built), full at InitStatsForLevel's end (PET l.1462); Creature::Update regenerates it alike.
+  // A guardian (guardians.ts) has mana too: a creature's power type is POWER_MANA unless Unit::SetMinion changes it, full at
+  // InitStatsForLevel's end (PET l.1462); Creature::Update regenerates it alike.
+  // The ghouls' energy (17 Dec 2026): Unit::SetMinion of NPC_RISEN_GHOUL and NPC_ARMY_OF_THE_DEAD sets POWER_ENERGY (U l.7663–7665), whose
+  // setPowerType makes the maximum ceil(GetCreatePowers(ENERGY) 100 × the template's ModMana) (U l.6809–6862, l.12187–12212) and fills nothing;
+  // the risen ghoul's InitStatsForLevel fills it (PET l.1437–1438), the army ghoul starts at 0 (character/guardianKinds.ts `energy`).
   const data = petDataOf(String(pet.ai.petKind));
-  if (data.guardian && (pet.ai.summon as { entry?: number } | undefined)?.entry === 24207) throw new Error(`${pet.name}: the Army ghoul's energy (U l.7663–7665) is not built`);
-  const demon = data.summon === true;
-  pet.maxPower = demon ? pet.sheet.maxMana : 100;
-  pet.power = pet.maxPower;
+  const guardianEntry = data.guardian ? (pet.ai.guardian as { entry?: number } | undefined)?.entry : undefined;
+  const energy = guardianEntry !== undefined ? guardianKindOf(guardianEntry).energy : undefined;
+  const demon = data.summon === true && !energy;
+  pet.maxPower = energy ? Math.ceil(f(100 * f(summonCreatureOf(guardianEntry!).manaModifier))) : demon ? pet.sheet.maxMana : 100;
+  pet.power = energy && !energy.full ? 0 : pet.maxPower;
   const state: CasterState = { gcd: {}, cooldowns: {}, casting: null, lastGcd: null, readyAt: at, offGcdAt: Infinity, missiles: [], queue: [], eventOffset: 0, lastSpend: -1e9, regenAt: at, regenFraction: 0, log: [], heals: [],
-    powerType: demon ? POWER.MANA : POWER.FOCUS, runes: null, powerTickAt: at + (demon ? CREATURE_REGEN_INTERVAL : 4000), powerFraction: 0, inCombat: false,
+    powerType: energy ? POWER.ENERGY : demon ? POWER.MANA : POWER.FOCUS, runes: null, powerTickAt: at + (demon || energy ? CREATURE_REGEN_INTERVAL : 4000), powerFraction: 0, inCombat: false,
     melee: initMelee(pet, at), areas: [], areaAuras: [], passiveTicks: passiveTimers(pet, at), requests: [], spellQueue: [], client: { targeting: null }, autoRepeat: null };
   pet.ai.caster = state;
   // Pet::CastPetAuras runs for a Pet only (PET l.443, l.676, l.2076): a guardian casts none.
@@ -1182,7 +1209,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
         // A hunter pet's focus every PET_FOCUS_REGEN_INTERVAL 4 s (Pet::Update PET l.736–743) at its exact ms (S8a2 Task 6).
         if (state.powerType === POWER.FOCUS && unit.alive && offer(state.powerTickAt, POWER_TICK, unit.id, 0)) { what = W_FOCUS; on = unit; onState = state; }
         // A demon's mana every CREATURE_REGEN_INTERVAL 2 s (Creature::Update Creature.cpp l.908–936).
-        if (state.powerType === POWER.MANA && unit.kind === "pet" && unit.alive && offer(state.powerTickAt, POWER_TICK, unit.id, 0)) { what = W_PET_MANA; on = unit; onState = state; }
+        if ((state.powerType === POWER.MANA || state.powerType === POWER.ENERGY) && unit.kind === "pet" && unit.alive && offer(state.powerTickAt, POWER_TICK, unit.id, 0)) { what = W_PET_MANA; on = unit; onState = state; }
         if (!casting && unit.alive && offer(state.readyAt, DECISION, unit.id, 0)) { what = W_DECISION; on = unit; onState = state; }
         // The off-GCD ask (Decision timing, head of the file): at a step's time before the decider's next ask, never earlier
         // than the step's own time (the runner's work of this step is past). A cast it starts does not move readyAt earlier.
@@ -1285,7 +1312,9 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
         // The rage and runic power ticks move the 2 s clock on at the same ms; any other power's clock moves here.
         case W_POLY_REGEN: regenPolymorphed(unit); if (state.powerType !== POWER.RAGE && state.powerType !== POWER.RUNIC_POWER) state.powerTickAt += 2000; break;
         case W_FOCUS: regenFocus(world, unit); state.powerTickAt += PET_FOCUS_REGEN_INTERVAL; break;
-        case W_PET_MANA: regenPetMana(world, unit, state, state.powerTickAt); state.powerTickAt += CREATURE_REGEN_INTERVAL; break;
+        case W_PET_MANA:
+          if (state.powerType === POWER.ENERGY) regenPetEnergy(world, unit); else regenPetMana(world, unit, state, state.powerTickAt);
+          state.powerTickAt += CREATURE_REGEN_INTERVAL; break;
         case W_DECISION: {
           const at = state.readyAt;
           if (decided === unit.id && decidedAt === at) { if (++decisions > MAX_DECISIONS_AT_ONCE) throw new Error(`${unit.name}'s decider casts without end at ${at} ms`); }

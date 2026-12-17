@@ -53,7 +53,7 @@ function reincarnationAt(unit: Unit, at: number): boolean {
 }
 
 /** Player::CanNoReagentCast's mask part (P l.12906–12912): the family flags against the NO_REAGENT_USE auras' class masks (SAE l.5151–5169). */
-function noReagentCast(unit: Unit, spell: SpellInfo): boolean {
+export function noReagentCast(unit: Unit, spell: SpellInfo): boolean {
   const mask = [0, 0, 0];
   for (const e of auraEffectsOfType(unit, NO_REAGENT_USE)) for (let w = 0; w < 3; w++) mask[w]! |= e.classMask[w]!;
   return spell.familyFlags.some((f, w) => (f & mask[w]!) !== 0);

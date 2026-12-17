@@ -30,7 +30,7 @@ import type { Point } from "./geometry.ts";
 import { BASE_RUN_SPEED } from "./world.ts";
 import { controlledOf } from "./pet.ts";
 import { makeSummonUnit, registerSummonKind, summonsOf, unsummon } from "./summons.ts";
-import { DEST_CASTER_FRONT_SUMMON, DEST_TARGET_ENEMY, UNIT_DEST_AREA_ENTRY, SUMMON_ROWS_LEVEL, summonCreatureOf, summonHooks, summonKindOf, summonPropertiesOf, summonStateOf, SUMMON_CATEGORY, type SummonPropertiesData } from "./spells/summonData.ts";
+import { DEST_CASTER_FRONT_SUMMON, DEST_CASTER_RANDOM, DEST_DEST, DEST_DEST_RANDOM, DEST_TARGET_ENEMY, UNIT_DEST_AREA_ENTRY, SUMMON_ROWS_LEVEL, summonCreatureOf, summonHooks, summonKindOf, summonPropertiesOf, summonStateOf, SUMMON_CATEGORY, SUMMON_TYPE, type SummonPropertiesData } from "./spells/summonData.ts";
 import { petDataHooks, recordOf, spellInfo, type EffectData, type PetData, type SpellInfo } from "./spells/data.ts";
 import { effectValue } from "./spells/damage.ts";
 import { checkCastable, takesUnitTarget } from "./spells/cast.ts";
@@ -45,11 +45,18 @@ import { next, unitRng } from "./rng.ts";
 import { guardianScripts } from "./guardianScripts.ts";
 // The guardian creature scripts register themselves (guardianScripts.ts).
 import "./mirrorImage.ts";
+import "./ghouls.ts";
+import { applyModF, OP } from "./spells/mods.ts";
+import type { Rng } from "./rng.ts";
 
 const f = Math.fround;
 
 /** A guardian's own state (Unit.ai.guardian): its entry, the summoning properties' category, its follow angle (Minion::m_followAngle). */
-export interface GuardianState { entry: number; category: number; followAngle: number }
+/**
+ * `noGlobalCooldown`: a guardian of neither SUMMON_TYPE_PET nor SUMMON_CATEGORY_PET has no CharmInfo (Guardian::Guardian TS l.424–432), so its
+ * casts neither check nor start a global cooldown (Spell::HasGlobalCooldown S l.9249–9262, TriggerGlobalCooldown l.9306–9310; damage.ts gcdOf).
+ */
+export interface GuardianState { entry: number; category: number; followAngle: number; noGlobalCooldown?: true }
 export const guardianStateOf = (unit: Unit): GuardianState | undefined => unit.ai.guardian as GuardianState | undefined;
 
 /** PET_FOLLOW_DIST 2 and PET_FOLLOW_ANGLE π/2 (PetDefines.h l.205–206): Minion's m_followAngle at its creation (TS l.357–363). */
@@ -101,8 +108,12 @@ function guardianData(entry: number): PetData {
   // A guardian whose entry sets no weapon swings with Creature::SelectLevel's damage: not built, unless its script never swings (the Mirror
   // Image's CasterAI attacks with Attack(victim, false), UnitAI.cpp l.35–39): its weapon is then never read, and held as 0–0.
   if (kind.damage === null && guardianScripts[entry]?.melee !== false) throw new Error(`guardian ${entry}: its weapon damage from Creature::SelectLevel (no InitStatsForLevel case sets one) is not built`);
+  // `selectLevel`: Creature::SelectLevel's BaseDamage[exp] and × 1.5 (Creature.cpp l.1553–1559) at the template's level (its export throws for a
+  // level range: urand not built); InitStatsForLevel leaves them.
+  if (kind.damage === "selectLevel" && !rows.selectLevel) throw new Error(`guardian ${entry}: no SelectLevel weapon row (run node tools/character-data.ts)`);
   const damage: [number, number] = kind.damage === null ? [0, 0] : kind.damage === "quarter"
     ? [level - Math.trunc(level / 4), level + Math.trunc(level / 4)]
+    : kind.damage === "selectLevel" ? [f(rows.selectLevel!.baseDamage), f(f(rows.selectLevel!.baseDamage) * f(1.5))]
     : [f(f(level * f(kind.damage.mul)) - level), f(f(level * f(kind.damage.mul)) + level)];
   const autocastable = (id: number): boolean => {
     const r = recordOf(id);
@@ -135,10 +146,11 @@ function summonGuardian(world: World, owner: Unit, spell: SpellInfo, e: EffectDa
   // SUMMON_CATEGORY_PET: Unit::RemoveAllMinionsByEntry first (SE l.2633–2635; U: each controlled summon of that entry unsummons).
   if (properties.category === SUMMON_CATEGORY.PET) for (const u of summonsOf(world, owner)) if (summonStateOf(u)!.entry === e.misc) unsummon(world, u, at);
   // The number (SE l.2484–2507): the effect's value for the listed properties (Spell::damage, CalculateDamage: SpellEffectInfo::CalcValue).
+  // The destination first: SelectSpellTargets' draws come before the effect's value (Spell::_cast, S l.869–946 before HandleEffects).
   const rng = unitRng(world, owner);
+  const dest = guardianDest(owner, spell, e, explicit, castDest, rng);
   const value = COUNTED_PROPERTIES.has(e.miscB) ? effectValue(owner, spell, e, rng) : 1;
   const count = COUNTED_PROPERTIES.has(e.miscB) ? (value > 0 ? value : 1) : 1;
-  const dest = guardianDest(owner, spell, e, explicit, castDest);
   const data = petDataHooks.guardian!(guardianPetKind(e.misc))!;
   const creature = summonCreatureOf(e.misc);
   const total = count + controlledOf(world, owner).length;
@@ -155,7 +167,8 @@ function summonGuardian(world: World, owner: Unit, spell: SpellInfo, e: EffectDa
     const unit = makeSummonUnit(world, owner, spell, e, properties, "guardian",
       { name: creature.name, level: owner.level, pos, combatReach: data.combatReach, maxHp: 1, runSpeed: f(f(data.speedRate) * BASE_RUN_SPEED) }, at);
     unit.ai.petKind = guardianPetKind(e.misc);
-    const state: GuardianState = { entry: e.misc, category: properties.category, followAngle: PET_FOLLOW_ANGLE };
+    const state: GuardianState = { entry: e.misc, category: properties.category, followAngle: PET_FOLLOW_ANGLE,
+      ...(properties.type !== SUMMON_TYPE.PET && properties.category !== SUMMON_CATEGORY.PET ? { noGlobalCooldown: true as const } : {}) };
     unit.ai.guardian = state;
     replaceGuardianPet(world, owner, unit, properties, at);
     // Guardian::InitStats → InitStatsForLevel (TS l.433–441; PET l.1435–1470: UpdateAllStats, full health and mana).
@@ -183,11 +196,52 @@ function summonGuardian(world: World, owner: Unit, spell: SpellInfo, e: EffectDa
 }
 
 /**
+ * TARGET_DEST_DEST_RANDOM 86 on a destination (SelectImplicitDestDestTargets S l.1818–1851): CalcDirectionAngle's rand_norm() × 2π first (SI
+ * l.95–120), then the radius (CalcRadius(m_caster): with the caster's SPELLMOD_RADIUS, SI l.554–571) × rand_norm(), from the destination by the
+ * caster's MovePositionToFirstCollision (the angle turned by the caster's orientation, O l.2993), drawn even for a radius of 0. The room is open:
+ * no collision moves it [I]; the draws are the server's rand, here the caster's stream [I] (as jump.ts jumpDestOf).
+ */
+function destDestRandom(owner: Unit, spell: SpellInfo, e: EffectData, from: Point, rng: Rng): Point {
+  const angle = f(f(f(next(rng)) * f(2 * Math.PI)) + owner.facing);
+  const dist = f(applyModF(owner, spell, OP.RADIUS, f(e.radius), undefined) * f(next(rng)));
+  return { x: f(from.x + f(dist * f(Math.cos(angle)))), y: f(from.y + f(dist * f(Math.sin(angle)))) };
+}
+
+/**
+ * TARGET_DEST_CASTER_RANDOM 72 (SelectImplicitCasterDestTargets' default branch, S l.1735–1772): the angle rand_norm() × 2π (CalcDirectionAngle),
+ * the radius with the caster's SPELLMOD_RADIUS; above the caster's combat reach it is reach + (radius − reach) × rand_norm() (l.1745–1748), at
+ * least the reach (l.1762–1765); from the caster by MovePositionToFirstCollision (the angle turned by his orientation). Open room, his stream [I].
+ */
+function destCasterRandom(owner: Unit, spell: SpellInfo, e: EffectData, rng: Rng): Point {
+  const angle = f(f(f(next(rng)) * f(2 * Math.PI)) + owner.facing);
+  let dist = applyModF(owner, spell, OP.RADIUS, f(e.radius), undefined);
+  const reach = f(owner.combatReach);
+  if (dist > reach) dist = f(reach + f(f(dist - reach) * f(next(rng))));
+  if (dist < reach) dist = reach;
+  return { x: f(owner.pos.x + f(dist * f(Math.cos(angle)))), y: f(owner.pos.y + f(dist * f(Math.sin(angle)))) };
+}
+
+/**
  * The effect's destination (m_destTargets, SummonGuardian's destTarget):
  * - TARGET_DEST_TARGET_ENEMY 53 (Spell::SelectImplicitTargetDestTargets S l.1781–1815): the explicit unit's position;
- * - TARGET_UNIT_DEST_AREA_ENTRY 8 (summonData.ts): the cast's ground point (AddDestTarget of m_targets' dst, S l.899–900).
+ * - TARGET_UNIT_DEST_AREA_ENTRY 8 (summonData.ts): the cast's ground point (AddDestTarget of m_targets' dst, S l.899–900);
+ * - TARGET_DEST_DEST 87 with TargetB TARGET_DEST_DEST_RANDOM 86 (Raise Dead's 46585): the destination its caster set (castDest; 87 keeps it,
+ *   S l.1829–1834), then destDestRandom;
+ * - TARGET_DEST_DEST_RANDOM 86 as TargetA after one earlier effect at TARGET_DEST_CASTER_RANDOM 72 and none else (Army of the Dead's 42651):
+ *   SelectSpellTargets takes the effects in order (S l.869–946): effect 0's destCasterRandom, then this one's destDestRandom on it (ModDst).
  */
-function guardianDest(owner: Unit, spell: SpellInfo, e: EffectData, explicit: Unit | null, castDest: Point | undefined): Point {
+function guardianDest(owner: Unit, spell: SpellInfo, e: EffectData, explicit: Unit | null, castDest: Point | undefined, rng: Rng): Point {
+  if (e.target === DEST_DEST) {
+    if (!castDest) throw new Error(`spell ${spell.id}: TARGET_DEST_DEST without the destination its caster set`);
+    if (e.targetB !== DEST_DEST_RANDOM) throw new Error(`spell ${spell.id}: TARGET_DEST_DEST with TargetB ${e.targetB} is not built`);
+    return destDestRandom(owner, spell, e, castDest, rng);
+  }
+  if (e.target === DEST_DEST_RANDOM) {
+    const before = spell.effects.filter((x) => x.i < e.i);
+    if (before.length !== 1 || before[0]!.target !== DEST_CASTER_RANDOM || before[0]!.targetB !== 0 || spell.effects.some((x) => x.i > e.i))
+      throw new Error(`spell ${spell.id}: TARGET_DEST_DEST_RANDOM after effects other than one at TARGET_DEST_CASTER_RANDOM is not built`);
+    return destDestRandom(owner, spell, e, destCasterRandom(owner, spell, before[0]!, rng), rng);
+  }
   if (e.target === DEST_TARGET_ENEMY) {
     if (!explicit) throw new Error(`spell ${spell.id}: TARGET_DEST_TARGET_ENEMY without its explicit unit`);
     return { x: explicit.pos.x, y: explicit.pos.y };

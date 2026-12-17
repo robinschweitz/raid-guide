@@ -121,6 +121,14 @@ export const SCRIPT_CASTS = {
   // The Death Knight's scripts (spell_dk.cpp, DK; enum DeathKnightSpells l.34–110).
   // Death Strike's heal 45470 (DK l.1660), cast not triggered.
   spell_dk_death_strike: [45470],
+  // The ghouls (17 Dec 2026, src/engine/ghouls.ts): Raise Dead's reagent spell 48289 (OnCast, DK l.2157–2162) and the guardian ghoul's
+  // summon 46585 (effect 1's value, DK l.2164–2183); the pet ghoul 52150 (Master of Ghouls) throws before its cast. The ghouls' stats
+  // (spell_dk_pet_scaling DK l.789–928, spell_dk_army_of_the_dead_passive l.2419–2482) are amounts only.
+  spell_dk_raise_dead: [48289, 46585],
+  spell_dk_pet_scaling: [],
+  spell_dk_army_of_the_dead_passive: [],
+  // 43263 Ghoul Taunt (spell_dk_aotd_taunt DK l.311–336): a target filter only.
+  spell_dk_aotd_taunt: [],
   // Blood Boil's runic power 65658 (DK l.1203).
   spell_dk_blood_boil: [65658],
   // Death and Decay's damage 52212, cast by the aura's tick (DK l.379); the SpellScript part on 52212 casts nothing.

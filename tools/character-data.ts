@@ -416,13 +416,21 @@ interface SummonCreatureOut {
   name: string; spells: number[]; combatReach: number; minLevel: number; maxLevel: number; faction: number; unitClass: number; type: number;
   baseAttackTime: number; rangeAttackTime: number; damageModifier: number; healthModifier: number; manaModifier: number; armorModifier: number;
   speedRun: number; aiName: string; scriptName: string;
+  /** creature_template.detection_range: Creature::GetDetectionRange, GetAggroRange's base (Creature.cpp l.3475–3518; the ghouls' MoveInLineOfSight). */
+  detectionRange: number;
   /**
    * A guardian's (character/guardianKinds.ts; 17 Dec 2026) rows for Guardian::InitStatsForLevel (PET l.1069–1470): creature_template's rank,
    * exp, dmgschool and family; pet_levelstats of its own entry at LEVEL (l.1146–1177; null without a row), else its class's
    * creature_classlevelstats at LEVEL (l.1178–1197: BaseHealth[exp], BaseMana); creature_template_addon's auras (Creature::LoadCreaturesAddon).
    */
   guardian?: { rank: number; exp: number; school: number; family: number; variance: number; addonAuras: number[];
-    levelStats: { health: number; mana: number; armor: number; stats: number[] } | null; classStats: { health: number; mana: number } };
+    levelStats: { health: number; mana: number; armor: number; stats: number[] } | null; classStats: { health: number; mana: number };
+    /**
+     * Creature::SelectLevel's weapon (Creature.cpp l.1511–1566) of an entry whose InitStatsForLevel sets none (guardianKinds.ts `selectLevel`):
+     * its template's level (min = max; urand between them is not built) and that level's creature_classlevelstats BaseDamage[exp]
+     * (GenerateBaseDamage, CreatureData.h l.332–335: damage_base, damage_exp1, damage_exp2).
+     */
+    selectLevel?: { level: number; baseDamage: number } };
 }
 const summonPropertiesOut: Record<number, { category: number; faction: number; type: number; slot: number; flags: number }> = {};
 const summonCreatures: Record<number, SummonCreatureOut> = {};
@@ -468,11 +476,11 @@ const summonCreatures: Record<number, SummonCreatureOut> = {};
       got.push(spell);
       spellsOf.set(creature, got);
     }
-    for (const r of query(`SELECT t.entry, t.name, i.CombatReach, t.minlevel, t.maxlevel, t.faction, t.unit_class, t.type, t.BaseAttackTime, t.RangeAttackTime, t.DamageModifier, t.HealthModifier, t.ManaModifier, t.ArmorModifier, t.speed_run, t.AIName, t.ScriptName FROM creature_template t JOIN creature_template_model m ON m.CreatureID = t.entry AND m.Idx = 0 JOIN creature_model_info i ON i.DisplayID = m.CreatureDisplayID WHERE t.entry IN (${list})`)) {
+    for (const r of query(`SELECT t.entry, t.name, i.CombatReach, t.minlevel, t.maxlevel, t.faction, t.unit_class, t.type, t.BaseAttackTime, t.RangeAttackTime, t.DamageModifier, t.HealthModifier, t.ManaModifier, t.ArmorModifier, t.speed_run, t.AIName, t.ScriptName, t.detection_range FROM creature_template t JOIN creature_template_model m ON m.CreatureID = t.entry AND m.Idx = 0 JOIN creature_model_info i ON i.DisplayID = m.CreatureDisplayID WHERE t.entry IN (${list})`)) {
       const n = (i: number) => Number(r[i]);
       const entry = n(0);
       summonCreatures[entry] = { name: r[1]!, spells: spellsOf.get(entry) ?? [], combatReach: n(2), minLevel: n(3), maxLevel: n(4), faction: n(5), unitClass: n(6), type: n(7),
-        baseAttackTime: n(8), rangeAttackTime: n(9), damageModifier: n(10), healthModifier: n(11), manaModifier: n(12), armorModifier: n(13), speedRun: n(14), aiName: r[15] ?? "", scriptName: r[16] ?? "" };
+        baseAttackTime: n(8), rangeAttackTime: n(9), damageModifier: n(10), healthModifier: n(11), manaModifier: n(12), armorModifier: n(13), speedRun: n(14), aiName: r[15] ?? "", scriptName: r[16] ?? "", detectionRange: n(17) };
       for (const id of summonCreatures[entry]!.spells) { castIds.add(id); spellIds.add(id); }
     }
     for (const entry of entries) if (!summonCreatures[entry]) throw new Error(`summon ${entry}: summoned by a kit spell, not in creature_template with a model`);
@@ -492,6 +500,13 @@ const summonCreatures: Record<number, SummonCreatureOut> = {};
       const [addon] = query(`SELECT auras FROM creature_template_addon WHERE entry=${entry}`);
       const addonAuras = (addon?.[0] ?? "").split(/\s+/).filter(Boolean).map(Number);
       summonCreatures[entry]!.guardian = { rank, exp, school, family, variance, addonAuras, levelStats, classStats: { health: Number(cs[exp]), mana: Number(cs[3]) } };
+      if (kind.damage === "selectLevel") {
+        const c = summonCreatures[entry]!;
+        if (c.minLevel !== c.maxLevel) throw new Error(`guardian ${entry}: SelectLevel's urand(${c.minLevel}, ${c.maxLevel}) (Creature.cpp l.1520) is not built`);
+        const [d] = query(`SELECT damage_base, damage_exp1, damage_exp2 FROM creature_classlevelstats WHERE class=${unitClass} AND level=${c.minLevel}`);
+        if (!d) throw new Error(`guardian ${entry}: no creature_classlevelstats of class ${unitClass} at ${c.minLevel}`);
+        summonCreatures[entry]!.guardian!.selectLevel = { level: c.minLevel, baseDamage: Number(d[exp]) };
+      }
       for (const id of [...kind.auras, ...addonAuras, ...(kind.orcCast ? [kind.orcCast] : [])]) spellIds.add(id);
       // A non-passive one (SPELL_ATTR0_PASSIVE 0x40 clear) is an aura the guardian holds (AddAura: the runner's applyAura, guardians.ts), a
       // cast spell's record.

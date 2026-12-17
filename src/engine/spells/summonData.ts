@@ -18,6 +18,8 @@ export interface SummonCreatureData {
   name: string; spells: number[]; combatReach: number; minLevel: number; maxLevel: number; faction: number; unitClass: number; type: number;
   baseAttackTime: number; rangeAttackTime: number; damageModifier: number; healthModifier: number; manaModifier: number; armorModifier: number;
   speedRun: number; aiName: string; scriptName: string;
+  /** creature_template.detection_range: Creature::GetDetectionRange, GetAggroRange's base (Creature.cpp l.3475–3518; the ghouls' MoveInLineOfSight). */
+  detectionRange: number;
   /** A guardian's rows for Guardian::InitStatsForLevel (tools/character-data.ts; character/guardianKinds.ts). */
   guardian?: SummonGuardianRows;
 }
@@ -28,6 +30,8 @@ export interface SummonCreatureData {
 export interface SummonGuardianRows {
   rank: number; exp: number; school: number; family: number; variance: number; addonAuras: number[];
   levelStats: { health: number; mana: number; armor: number; stats: number[] } | null; classStats: { health: number; mana: number };
+  /** Creature::SelectLevel's weapon of an entry whose InitStatsForLevel sets none (tools/character-data.ts; guardianKinds.ts `selectLevel`). */
+  selectLevel?: { level: number; baseDamage: number };
 }
 
 const D = data as { level: number; summonProperties?: Record<string, SummonPropertiesData>; summonCreatures?: Record<string, SummonCreatureData> };
@@ -103,8 +107,15 @@ export const UNIT_DEST_AREA_ENTRY = 8;
 export const DEST_CASTER_FRONT_SUMMON = 47;
 /** TARGET_DEST_CASTER 18 (SharedDefines.h): the caster's place (the Mirror Image's summons after SpellInfoCorrections l.1116–1121; guardians.ts). */
 export const DEST_CASTER_SUMMON = 18;
+/**
+ * TARGET_DEST_DEST 87 (SharedDefines.h): the cast's destination as its caster gave it (SpellCastTargets::SetDst; SelectImplicitDestDestTargets
+ * S l.1818–1834 keeps it), with TargetB TARGET_DEST_DEST_RANDOM 86 (Raise Dead's 46585, Spell.dbc read 17 Dec 2026: spell_dk_raise_dead casts
+ * it at the corpse or the caster, DK l.2179–2186); TARGET_DEST_DEST_RANDOM 86 as TargetA after an effect at TARGET_DEST_CASTER_RANDOM 72 (Army
+ * of the Dead's 42651: effect 0 a DUMMY at 72, effect 1 the summon at 86). guardians.ts guardianDest.
+ */
+export const DEST_DEST = 87, DEST_DEST_RANDOM = 86, DEST_CASTER_RANDOM = 72;
 /** The summon places built: the totems' corners at the caster, the guardians' destination at the target, the cast's ground point, before the caster or at him. */
-export const SUMMON_DEST_TARGETS: ReadonlySet<number> = new Set([...CASTER_DEST_TARGETS, DEST_TARGET_ENEMY, UNIT_DEST_AREA_ENTRY, DEST_CASTER_FRONT_SUMMON, DEST_CASTER_SUMMON]);
+export const SUMMON_DEST_TARGETS: ReadonlySet<number> = new Set([...CASTER_DEST_TARGETS, DEST_TARGET_ENEMY, UNIT_DEST_AREA_ENTRY, DEST_CASTER_FRONT_SUMMON, DEST_CASTER_SUMMON, DEST_DEST, DEST_DEST_RANDOM]);
 
 /**
  * A built summon: SPELL_EFFECT_SUMMON 28 at a built place (SUMMON_DEST_TARGETS) with no TargetB, whose SummonProperties (EffectMiscValueB)
@@ -114,7 +125,8 @@ export const SUMMON_DEST_TARGETS: ReadonlySet<number> = new Set([...CASTER_DEST_
 export function isBuiltSummon(e: EffectData): boolean {
   // TargetB TARGET_UNIT_CASTER 1 beside the destination (Feral Spirit): the caster is the effect's unit (SelectImplicitCasterObjectTargets S
   // l.1854–1905), where EffectSummonType does nothing (HANDLE_HIT_TARGET, SE l.2448–2451); cast.ts hits him with no effect.
-  if (e.effect !== 28 || !SUMMON_DEST_TARGETS.has(e.target) || (e.targetB !== 0 && !(e.targetB === 1 && e.target === DEST_CASTER_FRONT_SUMMON))) return false;
+  if (e.effect !== 28 || !SUMMON_DEST_TARGETS.has(e.target) || (e.targetB !== 0 && !(e.targetB === 1 && e.target === DEST_CASTER_FRONT_SUMMON) && !(e.targetB === DEST_DEST_RANDOM && e.target === DEST_DEST))) return false;
+  if (e.target === DEST_DEST && e.targetB !== DEST_DEST_RANDOM) return false;
   if (e.target === UNIT_DEST_AREA_ENTRY && e.radius !== 0) return false;
   const p = D.summonProperties?.[e.miscB];
   return p !== undefined && D.summonCreatures?.[e.misc] !== undefined && summonKindOf(p) !== null;

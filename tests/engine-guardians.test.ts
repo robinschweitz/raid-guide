@@ -17,6 +17,8 @@ import type { Unit } from "../src/engine/types.ts";
 import { totalAttackPower } from "../src/engine/character/sheet.ts";
 import { boundingRadiusOf } from "../src/engine/spells/jump.ts";
 import { threatValue } from "../src/engine/combat.ts";
+import { spellScripts } from "../src/engine/spells/hooks.ts";
+import { spellInfo } from "../src/engine/spells/data.ts";
 
 function priest(role: "ranged" | "healer") { return runner("priest", role); }
 function runner(cls: "priest" | "druid" | "shaman" | "mage" | "deathknight", role: string) {
@@ -287,4 +289,129 @@ test("Mirror Image: Initialize Images moves an enemy's cast at the mage to an im
   assert.ok(images.some((u) => u.id === dummy.cast?.target), `the cast's target ${dummy.cast?.target} is an image`);
   dummy.cast = null;
   run(world, 100, systems);
+});
+
+// The Death Knight's ghouls (ghouls.ts): Raise Dead 46584 (spell_dk_raise_dead) and Army of the Dead 42650.
+function deathKnight(role: "melee" | "tank") {
+  const r = runner("deathknight", role);
+  r.me.pos = { x: r.dummy.pos.x + 3, y: r.dummy.pos.y };
+  // The fight opened: Icy Touch at the dummy (the ghouls' MoveInLineOfSight attacks only inside the world's fight).
+  r.cast(49909);
+  run(r.world, 1500, r.systems);
+  return r;
+}
+
+test("Raise Dead without a corpse: the Glyph of Raise Dead's free 48289, a Risen Ghoul at the Death Knight, 60 s, stunned 4.5 s, full energy, no cooldown left", () => {
+  const { world, systems, me, cast } = deathKnight("melee");
+  const at = { ...me.pos };
+  cast(46584);
+  const ghouls = summonsOf(world, me);
+  assert.equal(ghouls.length, 1);
+  const ghoul = ghouls[0]!;
+  assert.equal(guardianStateOf(ghoul)?.entry, 26125);
+  assert.ok(world.events.some((e) => e.e === "spell" && e.unit === me.id && e.spell === 48289), "ConsumeReagents' 48289 (DK l.2164–2170)");
+  assert.ok(Math.hypot(ghoul.pos.x - at.x, ghoul.pos.y - at.y) <= 0.5 + 1e-3, "46585 at the caster: TARGET_DEST_DEST_RANDOM within 0.5 yd");
+  assert.equal(ghoul.power, 100, "full energy (PET l.1437–1438)");
+  assert.equal(ghoul.maxPower, 100);
+  assert.equal(casterState(ghoul)!.powerType, 3);
+  assert.ok(ghoul.auras.some((a) => a.spell === 47466), "Risen Ghoul Self Stun");
+  assert.equal(casterState(me)!.cooldowns[46584] ?? 0, 0, "RemoveSpellCooldown(46584) (DK l.2192)");
+  const client = world.events.find((e) => e.e === "clientCast" && e.unit === me.id && e.spell === 46584);
+  const castAt = client?.e === "clientCast" ? client.at : Number.NaN;
+  assert.equal(summonStateOf(ghoul)!.until, castAt + 60_000, "46585's duration 60 s");
+  run(world, 10_000, systems);
+  const stunEnd = world.events.find((e) => e.e === "aura" && e.unit === ghoul.id && e.spell === 47466 && !e.on)!.t;
+  const swings = world.events.filter((e) => (e.e === "damage" || e.e === "miss") && e.source === ghoul.id && e.unit === 0 && e.spell === 6603);
+  assert.ok(swings.length > 0, "it swings at the owner's victim (IsSummonedBy's saved target, PD l.293–301)");
+  assert.ok(swings.every((e) => e.t >= stunEnd), "not while stunned (PD l.289–291; U l.2776–2779)");
+  assert.equal(ghoul.target, 0);
+});
+
+test("Army of the Dead: a 4 s channel of 42651 every 500 ms, 8 ghouls within 15 yd, 40 s, the Death Knight's damage taken halved while channelling", () => {
+  const { world, systems, me, cast } = deathKnight("melee");
+  const at = { ...me.pos };
+  cast(42650);
+  assert.ok(me.auras.some((a) => a.spell === 42650), "the channel's aura on the Death Knight (MOD_DAMAGE_PERCENT_TAKEN −50, misc 127)");
+  run(world, 4500, systems);
+  const ghouls = summonsOf(world, me);
+  assert.equal(ghouls.length, 8, "eight ticks of PERIODIC_TRIGGER_SPELL 42651 at 500 ms over 4 s");
+  for (const g of ghouls) {
+    assert.equal(guardianStateOf(g)?.entry, 24207);
+    const spawn = world.events.find((e) => e.e === "spawn" && e.unit === g.id);
+    const d = spawn?.e === "spawn" ? Math.hypot(spawn.pos.x - at.x, spawn.pos.y - at.y) : Number.NaN;
+    assert.ok(d >= me.combatReach - 1e-3 && d <= 15 + 1e-3, `${d} yd: TARGET_DEST_CASTER_RANDOM 72 within 15 yd`);
+    assert.equal(casterState(g)!.powerType, 3, "energy (U l.7663–7665)");
+    assert.ok(g.auras.some((a) => a.spell === 43264), "Periodic Taunt, its addon aura");
+    for (const id of [49040, 51996, 61697, 65220, 67561]) assert.ok(g.sheet!.auras.includes(id), `passive ${id}`);
+  }
+  assert.ok(!me.auras.some((a) => a.spell === 42650), "the channel over");
+  const spawn0 = world.events.find((e) => e.e === "spawn" && e.unit === ghouls[0]!.id)!.t;
+  // The tick's ms within the step that sends the spawn event.
+  const life = summonStateOf(ghouls[0]!)!.until - spawn0;
+  assert.ok(life > 40_000 - world.step && life <= 40_000, `42651's duration 40 s (${life})`);
+  run(world, 6000, systems);
+  for (const g of ghouls) assert.ok(world.events.some((e) => (e.e === "damage" || e.e === "miss") && e.source === g.id && e.unit === 0), `ghoul ${g.id} swings at the dummy`);
+  // Periodic Taunt 43264 casts Ghoul Taunt 43263 each second; spell_dk_aotd_taunt drops the world boss (the dummy) from its targets.
+  for (const g of ghouls) assert.ok(world.events.filter((e) => e.e === "spell" && e.unit === g.id && e.spell === 43263).length >= 5, "Ghoul Taunt each second");
+  assert.ok(!ghouls.some((g) => g.id === world.units[0]!.target), "the world boss is not taunted (DK l.316–330)");
+});
+
+test("Raise Dead's CheckCast without a corpse: the Glyph of Raise Dead or Corpse Dust, else SPELL_FAILED_REAGENTS (DK l.2109–2131)", () => {
+  const { world, me } = deathKnight("melee");
+  const script = spellScripts["spell_dk_raise_dead"]!;
+  const spell = spellInfo(46584);
+  assert.equal(script.checkCast!(world, me, null, spell), null, "the premade's glyph 60200 (CanNoReagentCast)");
+  const sheet = me.sheet!;
+  const unglyphed: Unit = { ...me, sheet: { ...sheet, auras: sheet.auras.filter((id) => id !== 60200), auraEffects: sheet.auraEffects.filter((e) => e.spell !== 60200) }, auras: me.auras.filter((a) => a.spell !== 60200) };
+  assert.deepEqual(script.checkCast!(world, unglyphed, null, spell), { refusal: "items", result: "SPELL_FAILED_REAGENTS" });
+  assert.equal(script.checkCast!(world, { ...unglyphed, items: { 37201: 1 } }, null, spell), null, "Corpse Dust 37201 carried");
+});
+
+test("Risen Ghoul: CombatAI's Claw at its victim every 5–10 s for 40 energy, 20 energy each 2 s, Leap never (CheckRange at itself), Huddle and Gnaw on their AI cooldowns", () => {
+  const { world, systems, me, cast } = deathKnight("melee");
+  cast(46584);
+  const ghoul = summonsOf(world, me)[0]!;
+  const engaged = world.time;
+  run(world, 58_000, systems);
+  const casts = world.events.filter((e) => e.e === "spell" && e.unit === ghoul.id);
+  const claws = casts.filter((e) => e.e === "spell" && e.spell === 47468);
+  assert.ok(claws.length >= 5, `Claws: ${claws.length}`);
+  assert.ok(claws.every((e) => e.e === "spell" && e.target === 0), "at the victim (AITARGET_VICTIM)");
+  assert.ok(claws[0]!.t >= engaged + 5000, "the first event at cooldown + rand() % cooldown, cooldown 5000 (AI_DEFAULT_COOLDOWN)");
+  for (let i = 1; i < claws.length; i++) assert.ok(claws[i]!.t - claws[i - 1]!.t >= 5000 - 50, "rescheduled at 5000 + rand() % 5000");
+  assert.ok(!casts.some((e) => e.e === "spell" && e.spell === 47482), "Leap at itself fails SPELL_FAILED_TOO_CLOSE");
+  const huddle = casts.filter((e) => e.e === "spell" && e.spell === 47484);
+  assert.ok(huddle.every((e) => e.e === "spell" && e.t >= engaged + 45_000), "Huddle not before its 45 s cooldown");
+  const ticks = world.events.filter((e) => e.e === "powerUpdate" && e.unit === ghoul.id && e.power === 3);
+  assert.ok(ticks.length > 0, "its energy moves");
+});
+
+test("Raise Dead at a corpse: a dead raid member within 30 yd (RaiseDeadCheck: dead, above the gray level, humanoid), the ghoul at the corpse, no 48289", () => {
+  const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
+  playbook.raid = [{ name: "Wächter", cls: "deathknight", role: "melee" }, { name: "Opfer", cls: "warrior", role: "tank" }];
+  const slot = assignedSlots(playbook.raid, playbook).get(playbook.raid[0]);
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: slot!, controlledClass: "deathknight" });
+  const me = world.units.find((u) => u.ai.controlled)!;
+  const dummy = world.units[0]!;
+  const victim = world.units.find((u) => u.kind === "player" && u !== me)!;
+  me.target = 0;
+  me.pos = { x: dummy.pos.x + 3, y: dummy.pos.y };
+  me.facing = Math.PI;
+  victim.pos = { x: me.pos.x + 12, y: me.pos.y + 5 };
+  const bar = barOf("deathknight:melee");
+  const press = (spell: number) => {
+    const n = bar.spells.indexOf(spell) + 1;
+    for (let i = 0; i < 30 && !world.events.some((e) => e.e === "spell" && e.unit === me.id && e.spell === spell); i++) { applyInputs(world, me, bar, [{ kind: "action", n }], []); run(world, 100, systems); }
+  };
+  press(49909);
+  run(world, 1500, systems);
+  kill(world, victim);
+  assert.ok(!victim.alive && world.present.includes(victim.id), "a corpse in the world");
+  press(46584);
+  const ghouls = summonsOf(world, me);
+  assert.equal(ghouls.length, 1);
+  const g = ghouls[0]!;
+  const spawn = world.events.find((e) => e.e === "spawn" && e.unit === g.id);
+  assert.ok(spawn?.e === "spawn" && Math.hypot(spawn.pos.x - victim.pos.x, spawn.pos.y - victim.pos.y) <= 0.5 + 1e-3, "46585 at the corpse (SetDst(*GetHitUnit()), DK l.2185)");
+  assert.ok(!world.events.some((e) => e.e === "spell" && e.unit === me.id && e.spell === 48289), "no reagent spell with a corpse (DK l.2166)");
 });

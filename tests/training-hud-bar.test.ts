@@ -127,7 +127,7 @@ test("the druid's bar is her kit and Tree of Life, every spell once; the keyed r
 
 test("the DK's bar is unchanged (S2c2); a spec without a bar is an error naming it", () => {
   assert.deepEqual(own("deathknight:tank").slice(0, 17), [56815, 49909, 49921, 50842, 49924, 55262, 48982, 49941, 49938, 45529, 56222, 47528, 47568, 55233, 48792, 49930, 49895]);
-  assert.deepEqual(own("deathknight:tank").slice(17), [47476, 49039, 48263, 48266, 48265], "the full bar's spells clicked after (17 Dec 2026)");
+  assert.deepEqual(own("deathknight:tank").slice(17), [47476, 49039, 48263, 48266, 48265, 42650, 46584], "the full bar's spells and the ghouls clicked after (17 Dec 2026)");
   assert.deepEqual(barOf("deathknight:tank").auras, [55078, 55095, 64859, 49039, 48263, 48266, 48265]);
   assert.throws(() => barOf("unknown:ranged"), /unknown:ranged.*no action bar/);
 });
