@@ -1178,11 +1178,14 @@ export function weaponEffectDamage(world: World, caster: Unit, target: Unit, spe
     // The warrior's one case (SE l.3594–3609): Devastate (flags [1] 0x40), its Sunder Armor 58567 and the stacks' bonus, cast.ts devastateBonus
     // (the `devastate` parameter); no other warrior spell has one (Whirlwind, Slam, Heroic Strike: none; the warriors, 11 Dec 2026).
   } else if (spell.family === 8) {
-    // The rogue's cases (SE l.3612–3653): Fan of Knives, Hemorrhage and Ghostly Strike (flags [1] 0x40000, [0] 0x6000000: a dagger's +50 %,
-    // Hemorrhage's combo point) and Mutilate ([1] 0x6: +20 % on a poisoned target) are not built; Sinister Strike and the others have none
+    // The rogue's cases (SE l.3612–3653): Fan of Knives, Hemorrhage and Ghostly Strike (flags [1] 0x40000, [0] 0x6000000): a player's
+    // GetWeaponForAttack(m_attackType, true) that is a dagger (ITEM_SUBCLASS_WEAPON_DAGGER 15) adds 50 % to the total percent (l.3622–3626).
+    // Built for Fan of Knives 51723 and its off-hand cast link 52874 (17 Dec 2026, the rogue's full bar; each throws its own hand's weapon:
+    // 52874 has SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON, attackTypeOf). Hemorrhage's combo point (l.3618–3621), Ghostly Strike and Mutilate ([1]
+    // 0x6: +20 % on a poisoned target, l.3628–3651) are not in the premade's book: an error. Sinister Strike and the others have no case
     // (the rogues, 11 Dec 2026).
-    if ((spell.familyFlags[1]! & 0x40000) || (spell.familyFlags[0]! & 0x6000000) || (spell.familyFlags[1]! & 0x6))
-      throw new Error(`spell ${spell.id}: EffectWeaponDmg's rogue case (SE l.3612–3653) is not built`);
+    if ((spell.familyFlags[0]! & 0x6000000) || (spell.familyFlags[1]! & 0x6)) throw new Error(`spell ${spell.id}: EffectWeaponDmg's rogue case for Hemorrhage, Ghostly Strike or Mutilate (SE l.3612–3653) is not built`);
+    if ((spell.familyFlags[1]! & 0x40000) && caster.kind === "player" && w.subclass === 15) totalPct = addPct(totalPct, 50);
   } else if (spell.family === 11) {
     // The shaman's case (SE l.3671–3681; the Enhancement Shaman, 11 Dec 2026): the Skyshatter Harness's OVERRIDE_CLASS_SCRIPTS 5634 (not in the
     // premade: an error where held); any shaman weapon spell + 25 % while a DUMMY of the shaman family with SpellIconID 688 at effect 0 is held

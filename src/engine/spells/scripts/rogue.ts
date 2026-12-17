@@ -4,6 +4,9 @@
 
 import type { Unit, World } from "../../types.ts";
 import { auraScripts, spellScripts } from "../hooks.ts";
+import { casterState } from "../state.ts";
+import { removeStalked } from "../stealth.ts";
+import { hasMechanic, MECHANIC_ROOT, MECHANIC_SNARE } from "./common.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
 import { castTriggered } from "../cast.ts";
 import { isEnemyOf } from "../friendly.ts";
@@ -247,6 +250,59 @@ spellScripts[KILLING_SPREE_SCRIPT] = {
     1: (_world, caster, target) => {
       const aura = caster.auras.find((a) => a.spell === KILLING_SPREE);
       if (aura) setSpreeTargets(aura, [...spreeTargets(aura), target.id]);
+    },
+  },
+};
+
+/** SPELL_STEALTH 1784, SPELL_CLEAN_ESCAPE_AURA 23582 (ROG enum l.718–724). */
+const STEALTH = 1784, CLEAN_ESCAPE_AURA = 23582;
+// -1856 Vanish (spell_rog_vanish, ROG l.757–790; 17 Dec 2026), OnEffectHitTarget of effect 2 (SPELL_EFFECT_SANCTUARY), the default kept:
+// RemoveAurasByType(SPELL_AURA_MOD_STALKED) (l.770; stealth.ts removeStalked); without Stealth held, Stealth's cooldown removed
+// (RemoveSpellCooldown, l.775–776) and Stealth cast at the caster, triggered (l.778: CheckCast's combat and form rules not asked); the
+// Clean Escape talent's heal (l.781–782) is not in the premade (a holder of 23582 is an error).
+spellScripts["spell_rog_vanish"] = {
+  casts: SCRIPT_CASTS.spell_rog_vanish,
+  effectHitTarget: {
+    2: (world, caster, _target, spell, _value, at) => {
+      removeStalked(world, caster, at);
+      if (!caster.auras.some((a) => a.spell === STEALTH)) {
+        const state = casterState(caster);
+        if (caster.kind === "player" && state) delete state.cooldowns[STEALTH];
+        castTriggered(world, caster, caster, STEALTH, at, { triggeredBy: spell.id });
+      }
+      if (caster.auras.some((a) => a.spell === CLEAN_ESCAPE_AURA)) throw new Error(`${caster.name}: Clean Escape's heal at Vanish (ROG l.781–782) is not built`);
+    },
+  },
+};
+
+/** SPELL_PARALYZE (ROG enum): Tainted Core's root (SSC), never held in the trainer. */
+const PARALYZE = 38132;
+// 18461 Vanish Purge (spell_rog_vanish_purge, ROG l.727–754; 17 Dec 2026), OnEffectHitTarget, the defaults (MECHANIC_IMMUNITY) kept:
+// effect 0 removes the caster's MECHANIC_ROOT auras unless it holds Paralyze (l.737–741), effect 1 its MECHANIC_SNARE auras (l.743–747)
+// (RemoveAurasWithMechanic: the spell's Mechanic or an effect's, AURA_REMOVE_BY_DEFAULT; common.ts hasMechanic).
+spellScripts["spell_rog_vanish_purge"] = {
+  casts: SCRIPT_CASTS.spell_rog_vanish_purge,
+  effectHitTarget: {
+    0: (world, caster, _target, _spell, _value, at) => {
+      if (caster.auras.some((a) => a.spell === PARALYZE)) return;
+      for (const a of caster.auras.filter((x) => hasMechanic(x.spell, MECHANIC_ROOT))) removeAuraEntry(world, caster, a, "default", at);
+    },
+    1: (world, caster, _target, _spell, _value, at) => {
+      for (const a of caster.auras.filter((x) => hasMechanic(x.spell, MECHANIC_SNARE))) removeAuraEntry(world, caster, a, "default", at);
+    },
+  },
+};
+
+/** SPELL_ROGUE_SHIV_TRIGGERED 5940 (ROG enum). */
+const SHIV_TRIGGERED = 5940;
+// 5938 Shiv (spell_rog_shiv, ROG l.592–618; 17 Dec 2026), for a player caster (Load): OnEffectHitTarget of effect 0 (DUMMY) casts 5940 at the
+// hit unit, triggered (its combo point and the off hand's normalized weapon damage; the off hand's poison is not applied: no weapon poisons).
+spellScripts["spell_rog_shiv"] = {
+  casts: SCRIPT_CASTS.spell_rog_shiv,
+  effectHitTarget: {
+    0: (world, caster, target, spell, _value, at) => {
+      if (caster.kind !== "player") throw new Error(`${caster.name}: spell_rog_shiv loads for a player caster only (ROG l.597–600)`);
+      castTriggered(world, caster, target, SHIV_TRIGGERED, at, { triggeredBy: spell.id });
     },
   },
 };

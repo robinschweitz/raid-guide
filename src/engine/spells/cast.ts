@@ -22,6 +22,8 @@ import { jumpTo, startFleeing, stopMoving } from "../movement.ts";
 import { range, unitRng, type Rng } from "../rng.ts";
 import { addDamageThreat, addThreat, applyDamage, attacked, removeAuraEntry, victim, type DamageExtra } from "../combat.ts";
 import { isAttackable, unitDef } from "../units.ts";
+import { AURA_STATE_FAERIE_FIRE, FORM_STEALTH, MOD_SHAPESHIFT, removeStealth, sanctuary } from "./stealth.ts";
+import { casterFrontPoint, checkTrap, DEST_CASTER_FRONT, setTrapTargetCheck, trapStateAt, updateTrap } from "./traps.ts";
 import { ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, hitLinksOf, DIFFICULTY, DMG_CLASS, EFFECT, firstRankOf, hasAttr, isAbsentSpell, POWER, PREVENTION, recordHasAttr, recordOf, scriptNamesOf, spellInfo, trapObjectOf, WEAPON_EFFECTS, type EffectData, type SpellInfo } from "./data.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, holdsAuraType, isAffected, isControlled, OP, type CastContext } from "./mods.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "./spellSpecific.ts";
@@ -121,6 +123,10 @@ const HELD_RATINGS = (0b111 << 8) | (0b111 << 17);
 /** (S2a3: + INTERRUPT_CAST, interruptCast below and creature.ts interruptCastEffect; ACTIVATE_RUNE, activateRuneEffect and runes.ts.) */
 /** (S3a2: + DISPEL, dispel.ts effectDispel. S5b Task 26: + ENERGIZE_PCT, Blessing of Sanctuary's 57319. S6a Task 10: + HEAL_MAX_HEALTH, hitTarget.) */
 /** (S7a2 Task 2: + TRIGGER_SPELL_WITH_VALUE, launchTargets: Prayer of Mending's 48113. S8a2 Task 11: + REDIRECT_THREAT 130, Misdirection.) */
+/** The runners' spells with SPELL_ATTR0_CU_DONT_BREAK_STEALTH 0x40 (SpellInfo.h l.183) in spell_custom_attr (read 17 Dec 2026): Hunter's Mark 53338. */
+const DONT_BREAK_STEALTH: ReadonlySet<number> = new Set([53338]);
+/** SPELL_EFFECT_SANCTUARY (SharedDefines.h). */
+const SANCTUARY = 79;
 /** SPELL_EFFECT_LEAP_BACK (SharedDefines.h). */
 const LEAP_BACK = 138;
 /** SPELL_EFFECT_KNOCK_BACK (SharedDefines.h l.864). */
@@ -144,7 +150,9 @@ export const EFFECTS_BUILT: Set<number> = new Set([MODIFY_THREAT_PERCENT, CREATE
   EFFECT.HEALTH_LEECH,
   // SPELL_EFFECT_TELEPORT_UNITS 5 at TARGET_UNIT_CASTER with TARGET_DEST_TARGET_BACK (Killing Spree's 57840, 17 Dec 2026) and
   // SPELL_EFFECT_FORCE_DESELECT 93 (Killing Spree's 61851): effectHit.
-  TELEPORT_UNITS, FORCE_DESELECT]);
+  TELEPORT_UNITS, FORCE_DESELECT,
+  // SPELL_EFFECT_SANCTUARY 79 (Vanish 26889, 17 Dec 2026): effectHit, stealth.ts sanctuary.
+  SANCTUARY]);
 /** SPELL_EFFECT_REDIRECT_THREAT (SharedDefines.h). */
 const REDIRECT_THREAT_EFFECT = 130;
 /** SPELL_EFFECT_THREAT (SharedDefines.h). */
@@ -238,6 +246,9 @@ const ONLY_IN_SPELLBOOK_UNTIL_LEARNED = { ex: 7, bit: 0x00010000 };
  */
 export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring Plague: leechTick */, 227 /* PERIODIC_TRIGGER_SPELL_WITH_VALUE, Mind Flay: tick */, 28 /* REFLECT_SPELLS: held, its roll an error (rollHit, taken.ts) */, 74 /* REFLECT_SPELLS_SCHOOL: the same; a 0 % one rolls nothing (taken.ts; the mage's wards) */, AURA.MOD_POWER_REGEN_PERCENT /* of energy only (checkEffects) */,
   AURA.MOD_EXPERTISE /* held: character/held.ts folds it into the sheet (Seal of Vengeance 31801) */,
+  AURA.MOD_CONFUSE /* 5: on the inert dummy only (auras.ts applyAura); mods.ts isControlled reads it (Blind 2094, 17 Dec 2026) */,
+  308 /* MOD_CRIT_CHANCE_FOR_CASTER on the victim: rolls.ts and melee.ts read it, by caster only (U l.3671–3674, l.9185–9189; Freezing Trap Effect 14309) */,
+  16 /* MOD_STEALTH: held, read by stealth.ts (CheckCast's ONLY_STEALTHED, the hit's and the proc's removal), its apply stealthApplied (Stealth 1784, Vanish 26888) */,
   AURA.MELEE_SLOW /* 193: swing.ts attackSpeedOf and damage.ts castSpeedOf (Judgements of the Pure 54153) */,
   194 /* MOD_TARGET_ABSORB_SCHOOL: an error only against a victim's SCHOOL_ABSORB (absorb.ts) */,
   269 /* MOD_IGNORE_TARGET_RESIST_MODIFIERS: melee.ts ignoreTargetResistModifiers (Sanctified Wrath 57318) */,
@@ -400,7 +411,9 @@ export function checkEffects(spell: SpellInfo): void {
   // Hammer of Wrath's TargetAuraState AURA_STATE_HEALTHLESS_20_PERCENT ([0, 2, 0, 0]: hasHealthless20State, planCast; S6a Task 7).
   const states = spell.cast.auraStates;
   if (states?.some((x) => x !== 0) && !(states[0] === 0 && (states[1] === AURA_STATE.SWIFTMEND || states[1] === AURA_STATE.HEALTHLESS_20_PERCENT) && states[2] === 0 && states[3] === 0)
-    && !((states[0] === AURA_STATE.JUDGEMENT || states[0] === AURA_STATE.DEFENSE) && states[1] === 0 && states[2] === 0 && states[3] === 0))
+    && !((states[0] === AURA_STATE.JUDGEMENT || states[0] === AURA_STATE.DEFENSE) && states[1] === 0 && states[2] === 0 && states[3] === 0)
+    // Stealth's and Vanish's CasterAuraStateNot AURA_STATE_FAERIE_FIRE ([0, 0, 12, 0]: castable.ts, stealth.ts hasFaerieFireState; 17 Dec 2026).
+    && !(states[0] === 0 && states[1] === 0 && states[2] === AURA_STATE_FAERIE_FIRE && states[3] === 0))
     throw new Error(`spell ${spell.id}: aura states ${states.join(", ")} (CheckCast S l.5997–6001) are not built in the runner`);
   for (const e of spell.effects) {
     // A held rating: the avoidance ones (avoidance.ts) or crit and haste (character/held.ts), not both in one effect; any other is not built.
@@ -441,7 +454,11 @@ export function checkEffects(spell: SpellInfo): void {
       throw new Error(`spell ${spell.id} effect ${e.i}: MOD_SHAPESHIFT of form ${e.misc} held in the fight is not built in the runner (FORM_GHOSTWOLF 16 is, character/held.ts)`);
     if (EFFECTS_BUILT.has(e.effect) && (e.effect !== EFFECT.APPLY_AURA || AURAS_BUILT.has(e.aura))) continue;
     // A generic object at the caster's place (summonObject); a trap's (GameObject::Update's trap, GO l.556–1000) is not built.
-    if (isCasterObject(e) && trapObjectOf(e.misc).type === GAMEOBJECT_TYPE_GENERIC) continue;
+    if (isCasterObject(e) && e.target === 18 && trapObjectOf(e.misc).type === GAMEOBJECT_TYPE_GENERIC) continue;
+    // A hunter's trap before the caster (TARGET_DEST_CASTER_FRONT 47, 17 Dec 2026): traps.ts, its spell checked as a kit spell (checkTrap).
+    if (isCasterObject(e) && e.target === DEST_CASTER_FRONT) { checkEffects(spellInfo(checkTrap(spell, e))); continue; }
+    // Stealth's MOD_SHAPESHIFT of FORM_STEALTH 30 held in the fight (17 Dec 2026): the form CheckCast reads (stealth.ts heldForm, castable.ts).
+    if (e.effect === EFFECT.APPLY_AURA && e.aura === MOD_SHAPESHIFT && e.misc === FORM_STEALTH) continue;
     // PERIODIC_DUMMY 226 held in the fight: its script's OnEffectPeriodic is the tick (HandlePeriodicDummyAuraTick's spell cases, SAE l.5933 on,
     // have none of the kit's).
     if (e.effect === EFFECT.APPLY_AURA && e.aura === PERIODIC_DUMMY && scriptNamesOf(spell.id).some((name) => auraScripts[name]?.effectPeriodic?.[e.i])) continue;
@@ -490,7 +507,7 @@ const hasNoTarget = (e: EffectData): boolean => (e.effect === EFFECT.DUMMY && e.
  * SE l.4787–4861; summonObject), no unit of its own. A GAMEOBJECT_TYPE_GENERIC object only (the warlock's Demonic Circle 191083); a trap is
  * refused at enable (checkEffects).
  */
-const isCasterObject = (e: EffectData): boolean => e.effect >= 104 && e.effect <= 107 && e.target === 18 && e.targetB === 0;
+const isCasterObject = (e: EffectData): boolean => e.effect >= 104 && e.effect <= 107 && (e.target === 18 || e.target === DEST_CASTER_FRONT) && e.targetB === 0;
 
 /** SPELL_AURA_ABILITY_IGNORE_AURASTATE 262 (SpellAuraDefines.h). */
 const ABILITY_IGNORE_AURASTATE = 262;
@@ -2089,6 +2106,11 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
       }
     }
   }
+  // A hostile negative spell not triggered by an aura takes the target's MOD_STEALTH auras (S l.3223–3224; stealth.ts, 17 Dec 2026), unless
+  // SPELL_ATTR0_CU_DONT_BREAK_STEALTH (spell_custom_attr 0x40: Hunter's Mark 53338 among the runners' spells, read 17 Dec 2026). A triggered
+  // cast's trigger is not told apart (an aura's or a spell's) [I]: any triggered cast keeps the stealth.
+  if (target !== caster && ctx.triggeredBy === undefined && isEnemyOf(world, caster, target) && !isPositiveSpell(spell) && !DONT_BREAK_STEALTH.has(spell.id))
+    removeStealth(world, target, at);
   if (auraEffects.some((e) => inMask(t.mask, e))) {
     // A split channel's aura is the hit unit's own (auraOnCaster): the friend's effects on the friend, the caster's on the caster.
     const holder = auraHolder(caster, target, spell);
@@ -2377,6 +2399,10 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
   if (hooked.includes("prevent") || e.effect === EFFECT.SCHOOL_DAMAGE) return;
   const onHit = hooked.length > 0;
   switch (e.effect) {
+    case SANCTUARY:
+      // Spell::EffectSanctuary at HIT_TARGET (SE l.4220–4278): stealth.ts sanctuary.
+      sanctuary(world, unit, at);
+      return;
     case EFFECT.ADD_COMBO_POINTS:
       // Spell::EffectAddComboPoints at HIT_TARGET (SE l.4280–4293): a positive amount is the cast's gain on this unit (combo.ts).
       if (value > 0) addComboPointGain(ctx, unit, value);
@@ -2439,6 +2465,7 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
       // UNIT_STATE_ISOLATED (l.2101–2105) is not built (no unit here is isolated); a player without that active power gains nothing
       // (l.2112; SPELL_ATTR7_ONLY_IN_SPELLBOOK_UNTIL_LEARNED is not built: an error), nor a unit whose maximum of it is 0 (l.2116); the
       // gain uint32 CalculatePct(GetMaxPower, the amount) (l.2119) through EnergizeBySpell (U l.8196–8206) as above. Mana only.
+      if (e.misc === POWER.HAPPINESS) { energizeHappinessPct(world, caster, unit, spell, value); return; }
       if (e.misc !== POWER.MANA) throw new Error(`spell ${spell.id}: an energize by percent of power ${e.misc} is not built`);
       if (hasAttr(spell, ONLY_IN_SPELLBOOK_UNTIL_LEARNED)) throw new Error(`spell ${spell.id}: SPELL_ATTR7_ONLY_IN_SPELLBOOK_UNTIL_LEARNED in EffectEnergizePct (SE l.2112) is not built`);
       if (!unit.alive) return;
@@ -3289,7 +3316,11 @@ function summonObject(world: World, caster: Unit, spell: SpellInfo, e: EffectDat
     removeObject(world, caster, old);
     if (old.spell !== spell.id) for (const a of caster.auras.filter((x) => x.spell === old.spell)) removeAuraEntry(world, caster, a, "default", at);
   }
-  const object = { entry: e.misc, spell: spell.id, slot, pos: { ...caster.pos }, ...(caster.z !== undefined ? { z: caster.z } : {}), facing: caster.facing };
+  // TARGET_DEST_CASTER 18 at the caster's place; a trap's TARGET_DEST_CASTER_FRONT 47 before him (traps.ts), its update state with it.
+  const front = e.target === DEST_CASTER_FRONT;
+  const pos = front ? casterFrontPoint(caster, spell, e) : { ...caster.pos };
+  const object = { entry: e.misc, spell: spell.id, slot, pos, ...(caster.z !== undefined ? { z: caster.z } : {}), facing: caster.facing,
+    ...(front ? { trap: trapStateAt(world, spell, at) } : {}) };
   objects.push(object);
   emit(world, { e: "object", unit: caster.id, entry: object.entry, spell: spell.id, on: true, pos: { ...object.pos } });
 }
@@ -3302,6 +3333,16 @@ export function removeObject(world: World, owner: Unit, object: NonNullable<Unit
   objects.splice(at, 1);
   emit(world, { e: "object", unit: owner.id, entry: object.entry, spell: object.spell, on: false, pos: { ...object.pos } });
 }
+
+/**
+ * One update of an owner's trap object (traps.ts updateTrap; the runner's W_TRAP at its `next`): the trap's spell cast at the unit it found,
+ * for the owner (GO l.892–897: CastSpell with SetOriginalCaster(owner); the owner is the unit caster, S l.8496–8502), and the object out
+ * of the world when it is gone.
+ */
+export function runTrap(world: World, owner: Unit, object: NonNullable<Unit["objects"]>[number], at: number): void {
+  if (updateTrap(world, owner, object, at, (target, id) => castTriggered(world, owner, target, id, at, { originalCaster: owner.id })) === "gone") removeObject(world, owner, object);
+}
+setTrapTargetCheck((world, spell, u) => checkTargetCreatureType(world, spell, u));
 
 export function castTriggered(world: World, caster: Unit, explicit: Unit | null, id: number, at: number, opts: TriggerOptions = {}): void {
   checkScriptCast(id);
@@ -3420,6 +3461,22 @@ function improvedInsectSwarm(caster: Unit, target: Unit, value: number): number 
   if (!talent) return value;
   const swarm = auraEffectsOf(target).some((x) => x.aura === AURA.PERIODIC_DAMAGE && x.family === 7 && ((recordOf(x.spell)?.familyFlags[0] ?? 0) & 0x00200000) !== 0);
   return swarm ? addPct(value, talent.amount, true) : value;
+}
+
+/**
+ * EffectEnergizePct of POWER_HAPPINESS (SE l.2087–2121; 17 Dec 2026, the Glyph of Mend Pet's 57894 at the hunter's wolf): a living target
+ * (l.2098), not a player (l.2112 asks a player's active power only); GetMaxPower(POWER_HAPPINESS) is GetCreatePowers' 1050000 for a hunter pet
+ * and 0 for any other unit (U l.12200–12201: nothing, l.2116); the gain uint32 CalculatePct(1050000, amount) (l.2119) through EnergizeBySpell
+ * (U l.8196–8206): ModifyPower, the log (the `power` event) and the assist threat of half the gain. The pet's happiness is held at its maximum
+ * (the trained pet is always happy, petSheet.ts) [I]: ModifyPower changes nothing and sends no update.
+ */
+function energizeHappinessPct(world: World, caster: Unit, unit: Unit, spell: SpellInfo, value: number): void {
+  if (!unit.alive) return;
+  if (unit.kind === "player") throw new Error(`spell ${spell.id}: a happiness energize of a player (SE l.2112) is not built`);
+  if (unit.kind !== "pet" || casterState(unit)?.powerType !== POWER.FOCUS) return;
+  const gain = Math.trunc(f(f(1050000 * value) / 100));
+  emit(world, { e: "power", source: caster.id, unit: unit.id, spell: spell.id, amount: gain });
+  forwardAssistThreat(world, caster, unit, f(gain / 2), spell);
 }
 
 /** Eviscerate's addition (SE l.558–572): int32(attack power × combo points × 0.07f) for a player, + combo × 40 with aura 37169. */

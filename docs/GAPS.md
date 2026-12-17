@@ -26,8 +26,8 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Resto Druid (Khaonan) | done (S3a1, S3a2) | done (S3b) | done (S3c1) | done (S3c2) |
 | Prot Paladin (Durgur) | done (S6a) | done (S6b) | done (S6c1) | done (S6c2) |
 | Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1, S7c1b) | done (S7c2) |
-| MM Hunter (Ocnan) | done (S8a1, S8a2; traps out) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); pet and traps out | partial (bar on the dummy, 12 Dec 2026; S8c2 rest) |
-| Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| MM Hunter (Ocnan) | done (S8a1, S8a2; full bar 17 Dec 2026: Freezing and Immolation Trap built, Explosive and Frost out) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); pet and traps out | partial (bar on the dummy, 12 Dec 2026; S8c2 rest) |
+| Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026; full bar with Stealth and Vanish 17 Dec 2026, poisons out) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Horn of Winter 17 Dec 2026; Rising Gods check: see Bot rotations) | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
 | Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
@@ -321,19 +321,33 @@ Missing:
 
 ## Marksmanship Hunter (Ocnan)
 
-- **Explosive Trap 49067 and Frost Trap 13809** — not built: they need summoned game objects as casters (GO l.556–1000, SE
-  l.4787–4848; the templates are exported) — out of Ocnan's kit [Fable, 7 Dec 2026]. S8c1 first reports where bots.ts lays a
-  trap today, per fight: none → no trap rule, this entry stands; any → the traps become their own small stage before S8c1's
-  golden step (the model reaction is not kept alive for a runner unit). The rotation names no trap until the spell exists.
+- **The full bar (17 Dec 2026)** — built for the human hunter (KITS, actionBar.ts; tests/engine-hun-traps.test.ts, engine-hun-kit):
+  Wing Clip, Concussive Shot, Distracting Shot, Tranquilizing Shot, Mend Pet (spell_hun_check_pet_los; the Glyph of Mend Pet's happiness
+  57894, cast.ts energizeHappinessPct: the always happy wolf gains nothing), Aspect of the Cheetah, **Freezing Trap 14311 and Immolation
+  Trap 49056** (spells/traps.ts: the object before the hunter, arming with startDelay in combat, the nearest unit within the diameter,
+  the spell cast for the owner, trap type 1's delete, the 30 s respawn timer). Not checked against a reference run; the bots' rotation
+  names none of them. Simplified [I]: one object update per world step, its first a step after the summon; the trap's cast is the
+  owner's own triggered cast (no GameObject caster); line of sight always (flat ground); the respawn timer in ms, not whole seconds.
+- **Explosive Trap 49067 and Frost Trap 13809** — not built: their spells start at the trap object itself (Explosive Trap Effect
+  49065 at TARGET_SRC_CASTER 22 / 15 and a dynamic object at 28; Frost Trap 63487's 13810 at TARGET_DEST_CASTER 18), so the
+  GameObject caster's own position would have to reach the target selection (traps.ts checkTrap refuses them) — not in KITS.
+  The rotation names no trap.
+- **Left out of the bar (17 Dec 2026)**, no training use on the trained fights or not the premade's: Raptor Strike and Mongoose Bite
+  (the hunter's melee swing and the dodge state are not built), Flare (no stealthed enemies), Scare Beast (no beasts in the trained
+  fights' scope), Master's Call 53271 (the pet's charge 54216 and the freedom auras; low use), Aspects of the Hawk, Pack, Wild and
+  Monkey (Dragonhawk covers the raid's play), Call Pet, Revive Pet, Dismiss Pet (the pet's lifecycle), Snake Trap, Freezing Arrow,
+  Trueshot Aura (the raid's provision, providers.ts), Scatter Shot (not the premade's talent), Track Humanoids and the other trackings.
+- **Pet bar and pet commands** (attack, follow, stay, passive/defensive/aggressive, the wolf's abilities with autocast toggles) — not
+  built: the wolf's autocast AI plays (petAI.ts); petAction exists for one clicked spell (the warlock's Spell Lock).
 - **A disarm landing on a non-immune unit** (the training dummy 31146: Scorpid Sting plus Chimera Shot) — not built (throws) —
   **an S8c2 prerequisite** [Fable]: build it or refuse it cleanly before the human hunter ships — scripts/hunter.ts.
 - **Feign Death's feigned-state readers and the cast interrupts aimed at him; Disengage on a floor with height (flat model);
-  the deflect in hit rolls (a boss hit at a deflecting hunter throws); the take-damage interrupt on damage paths; Viper Sting at
+  the deflect in hit rolls (a boss hit at a deflecting hunter throws); Viper Sting at
   a creature whose mana the fight does not keep; Scorpid Sting's hit at model victims; runner rules for these spells** — not
   modelled / simplified — feignDeath.ts, melee.ts, scripts/hunter.ts — HNR "S8a2 Tasks 14–18" Gaps.
 - **Monkey Speed 60798** — inert as AzerothCore is written (proc chance 0 in spell_proc and the DBC, SM l.2124–2125).
-- **Call Pet 883 and Revive Pet 982** (with CastPetAuras; by S8c2) and **Mend Pet 48990 with its glyph 57870** (S8c1) —
-  not modelled — KITS, pet.ts, scripts/hunterPet.ts — PET l.676, l.2388–2408; HUN l.1475–1499 [Fable].
+- **Call Pet 883 and Revive Pet 982** (with CastPetAuras; by S8c2) — not modelled — KITS, pet.ts, scripts/hunterPet.ts — PET l.676,
+  l.2388–2408 [Fable]. Mend Pet and its glyph are built (17 Dec 2026, above).
 - **Furious Howl at model party members** — not modelled (none until S8c1) — providers.ts / received.ts — SSN -24604.
 - **Procs per minute with a ranged attack time for a caster without a ranged weapon** (a paladin's JoW/JoL met by a
   hunter's shot) — not modelled — melee.ts, swing.ts, sheet.ts — SA l.2406–2413; P l.7180–7189.
@@ -374,8 +388,7 @@ Missing:
   entry exist (Auto Shot, the shots, the wolf at his side; browser, 12 Dec 2026).
 - **Taming, feeding, happiness, stable, loyalty; pet talents beyond the link (always happy)** — not modelled — spec S8
   "Not in S8" [Fable, Q2].
-- **Beast Mastery, Survival; tracking other than Track Undead; Raptor Strike, Wing Clip; a quiver** — not modelled — spec
-  S8 "Not in S8".
+- **Beast Mastery, Survival; tracking other than Track Undead; Raptor Strike; a quiver** — not modelled — spec S8 "Not in S8".
 - **Explosive Trap at his feet** — simplified (no Trap Launcher on 3.3.5a; an `off` entry for a rule) — spec S8 [Q5].
 
 ## Rogue (Teresa)
@@ -392,10 +405,23 @@ Missing:
     module's area damage: aoe.ts moduleAoeAtPet now also for a runner player), Evasion, Cloak of Shadows, Sprint, Kidney Shot. Scripts: Combat
     Potency, Prey on the Weak, the T10 2P/4P (spell_gen_proc_on_self, spell_gen_proc_not_self). A triggered cast without a target takes the
     player's selection (InitExplicitTargets S l.784–807: Ruthlessness).
+  - **The full bar (17 Dec 2026; tests/training-rogue-kit.test.ts)**: Gouge (the target must face her: REQ_TARGET_FACING_CASTER, castable.ts),
+    Blind (MOD_CONFUSE on the inert dummy only), Sap (ONLY_PEACEFUL_TARGETS: before the pull; the dummy's creature type refuses it), Stealth
+    (spells/stealth.ts: FORM_STEALTH held as the CheckCast form, MOD_STEALTH, refused in combat, AURA_STATE_FAERIE_FIRE; broken by a cast
+    without ALLOW_WHILE_STEALTHED, a swing, a taken hostile hit's proc charge, a hostile negative spell's hit), Vanish (its buff, Vanish
+    Purge's script, EffectSanctuary's threat at 0, Stealth cast triggered), Cheap Shot, Ambush and Garrote (ONLY_STEALTHED and the stealth
+    form; Ambush, Garrote and Backstab from behind: REQ_CASTER_BEHIND_TARGET), Backstab (the premade's daggers), Shiv (the weapon speed cost,
+    spell_rog_shiv's 5940), Fan of Knives (the dagger +50 % of EffectWeaponDmg, SE l.3622–3626, and its off-hand cast link 52874). The
+    crowd controls break on damage (combat.ts applyDamage: AURA_INTERRUPT_FLAG_TAKE_DAMAGE, U l.1037–1048).
   Missing:
-  - **Poisons** (weapon enchants: Instant, Deadly, Wound; Savage Combat from them) — not built.
+  - **Poisons** (weapon enchants: Instant, Deadly, Wound; Savage Combat from them; Shiv's off-hand poison) — not built.
   - **Blade Flurry's copy** — an error when a second enemy stands within 5 yd (the unmitigated damage is not carried); the dummy fights alone.
-  - **Dismantle** (the disarm auras), **Shiv** (SPELL_ATTR4_WEAPON_SPEED_COST_SCALING) — not in the kit.
+  - **Dismantle** (the disarm auras 67, 254, 278 on a creature), **Deadly Throw**
+    (a thrown weapon; the premade's ranged slot is a crossbow), **Distract**, **Envenom** (Assassination) — not in the kit.
+  - **Stealth's visibility** (Unit::CanSeeOrDetect: the creatures' target choices, a boss's random targets skipping a stealthed rogue),
+    **Vanish's interrupt of a module cast at her** (EffectSanctuary SE l.4242–4272: an error where one is under way) and
+    **EvaluateSuppressed** — not built. **A confuse on anything but the inert dummy** (the random movement) — an error. **Stealth's
+    break by a triggered hostile spell**: a triggered cast is never told apart as an aura's [I].
   - **The combo points' clear at the target's death, Premeditation (RETAIN_COMBO_POINTS), Envenom, Mutilate's and Hemorrhage's cases** (SE
     l.3612–3653) — not built (an error where reached).
   - **A module's spell at a Cloak of Shadows holder** (MOD_ATTACKER_SPELL_HIT_CHANCE in the module's hit) — an error (taken.ts).

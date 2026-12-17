@@ -302,6 +302,15 @@ export const SCRIPT_CASTS = {
   spell_hun_volley_trigger: [],
   // S8a2 Task 14: spell_hun_disengage (HUN l.983–1000) casts nothing.
   spell_hun_disengage: [],
+  // 17 Dec 2026, the full bars. Mend Pet's spell_hun_check_pet_los (HUN l.92–121) only checks.
+  spell_hun_check_pet_los: [],
+  // The Glyph of Mend Pet's happiness 57894 at the pet (HUN l.1486–1493), built with Mend Pet.
+  spell_hun_glyph_of_mend_pet: [57894],
+  // Vanish (ROG l.757–790): Stealth 1784 when not held (Clean Escape 23582 is not in the premade: an error where held); Vanish Purge's script
+  // removes by mechanic (ROG l.727–754); Shiv casts 5940 (ROG l.593–618).
+  spell_rog_vanish: [1784],
+  spell_rog_vanish_purge: [],
+  spell_rog_shiv: [5940],
 } as const satisfies Record<string, readonly number[]>;
 
 /**

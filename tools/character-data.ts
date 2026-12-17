@@ -1667,8 +1667,9 @@ const forms: Record<number, number> = {};
 // (U l.15171–15178: the form's weapon damage, SS l.590–595); 0 for a form without one (the Feral Druid, 11 Dec 2026).
 const formAttackSpeeds: Record<number, number> = {};
 // The forms of the spec self buffs, and of the charm tables' spells (17 Dec 2026: the shamans' Ghost Wolf 2645, form 16, a held form whose
-// sheet reads flags1 through CheckShapeshift; character/held.ts).
-const formSpells = new Set([...Object.values(SPECS).flatMap((def) => def.self), ...Object.values(charmSpells).flatMap((row) => Object.values(row.slots))]);
+// sheet reads flags1 through CheckShapeshift; character/held.ts), and the forms a kit spell's aura gives in the fight (Stealth 1784's
+// FORM_STEALTH 30, the Combat Rogue 17 Dec 2026; spells/stealth.ts heldForm).
+const formSpells = new Set([...Object.values(SPECS).flatMap((def) => def.self), ...Object.values(charmSpells).flatMap((row) => Object.values(row.slots)), ...Object.values(KITS).flat()]);
 for (const id of formSpells) for (const e of spells[id]?.effects ?? [])
   if (e.aura === 36) {
     const r = shapeshiftForms.row(e.misc); if (r === undefined) throw new Error(`form ${e.misc} of ${id}: no SpellShapeshiftForm row`);

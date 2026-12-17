@@ -544,6 +544,8 @@ export function takenModifier(unit: Unit, school: number | (() => number)): numb
   return factor;
 }
 
+/** AURA_INTERRUPT_FLAG_TAKE_DAMAGE (SpellDefines.h), SPELL_ATTR4_DAMAGE_DOESNT_BREAK_AURAS (SharedDefines.h l.532). */
+const TAKE_DAMAGE = 0x2, DAMAGE_DOESNT_BREAK_AURAS = { ex: 4, bit: 0x00004000 };
 /** The extra fields of a damage event (stream.ts); `absorbed`: the points an absorb took (spells/absorb.ts). */
 export type DamageExtra = { crit?: true; resisted?: number; tick?: true; blocked?: number; glancing?: true; absorbed?: number };
 
@@ -558,6 +560,16 @@ export function applyDamage(world: World, source: Unit, unit: Unit, spell: numbe
   const hook = world.boss === undefined ? undefined : damageHooks[world.boss];
   if (hook) landed = Math.max(0, Math.round(hook(world, source, unit, landed, extra, spell)));
   const dealt = Math.min(unit.hp, landed);
+  // RemoveAurasWithInterruptFlags(AURA_INTERRUPT_FLAG_TAKE_DAMAGE, the damaging spell) before the damage is checked (U l.1037–1048: absorbed
+  // damage breaks them too), unless the spell has SPELL_ATTR4_DAMAGE_DOESNT_BREAK_AURAS (17 Dec 2026, the hunter's and the rogue's crowd
+  // controls: Freezing Trap Effect 14309, Gouge 1776, Blind 2094, Sap 51724). A spell without an exported record (a module's) is taken as
+  // without the attribute [I]. The runner's held auras only (with `since`).
+  const by = spell ? recordOf(spell) : undefined;
+  if (!(by && recordHasAttr(by, DAMAGE_DOESNT_BREAK_AURAS)))
+    for (const aura of [...unit.auras]) {
+      if (aura.since === undefined || (spell && aura.spell === spell)) continue;
+      if (((recordOf(aura.spell)?.auraInterruptFlags ?? 0) & TAKE_DAMAGE) !== 0) removeAuraEntry(world, unit, aura, "default");
+    }
   // A rage user's rage from the damage taken (U l.1146–1151, l.1291–1297; spells/rage.ts through the hook the runner sets).
   takenHooks.rage?.(world, source, unit, landed, extra.absorbed ?? 0);
   // A unit that keeps its health (the training dummy) logs the hit, as AzerothCore's combat log does, and loses nothing.

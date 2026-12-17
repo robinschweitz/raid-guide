@@ -201,6 +201,12 @@ export function formFlagsOf(form: number): number {
   if (flags === undefined) throw new Error(`form ${form}: its SpellShapeshiftForm flags are not exported (tools/character-data.ts forms)`);
   return flags;
 }
+/** A form's SpellShapeshiftForm.dbc attackSpeed (field 22; the `formAttackSpeeds` export): 0 for a form without one; a form not exported throws. */
+export function formAttackSpeedOf(form: number): number {
+  const speed = (D as unknown as { formAttackSpeeds: Record<string, number> }).formAttackSpeeds[form];
+  if (speed === undefined) throw new Error(`form ${form}: its SpellShapeshiftForm attack speed is not exported (tools/character-data.ts formAttackSpeeds)`);
+  return speed;
+}
 /** The triggers neither Spell.dbc nor spell_dbc has (the export's absentSpells). */
 const ABSENT: ReadonlySet<number> = new Set(D.absentSpells);
 /** The exported spells the client's Spell.dbc lacks in enGB or deDE (the export's serverOnlySpells, from spell_dbc). */
@@ -222,7 +228,7 @@ export const WEAPON_EFFECTS: ReadonlySet<number> = new Set([EFFECT.WEAPON_DAMAGE
  * Powers (SharedDefines.h l.257–266): what Spell.dbc's PowerType names; a Death Knight's unit power is its runic power.
  * POWER_HEALTH 0xFFFFFFFE (−2): the health is the cost (SI l.2853–2856).
  */
-export const POWER = { MANA: 0, RAGE: 1, FOCUS: 2, ENERGY: 3, RUNE: 5, RUNIC_POWER: 6, HEALTH: -2 } as const;
+export const POWER = { MANA: 0, RAGE: 1, FOCUS: 2, ENERGY: 3, HAPPINESS: 4, RUNE: 5, RUNIC_POWER: 6, HEALTH: -2 } as const;
 /** SpellPreventionType (SharedDefines.h l.1555–1560). */
 export const PREVENTION = { SILENCE: 1, PACIFY: 2 } as const;
 /**

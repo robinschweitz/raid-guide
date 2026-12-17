@@ -62,7 +62,7 @@ import { unitRng } from "../rng.ts";
 import { gcdOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState, type Missile } from "./state.ts";
 import { autocastSpells } from "../petAI.ts";
-import { auraOnCaster, cancelCast, castTriggered, finishLostChannel, checkCastable, inRange, isChanneled, isMoving, isTriggerEffect, land, launch, PERIODIC_AURAS, targetKind, tick, tooClose, type TriggerAura } from "./cast.ts";
+import { auraOnCaster, cancelCast, castTriggered, finishLostChannel, checkCastable, inRange, isChanneled, isMoving, isTriggerEffect, land, launch, PERIODIC_AURAS, runTrap, targetKind, tick, tooClose, type TriggerAura } from "./cast.ts";
 import { canMeet, checkProcAura, PROC, procFlagsOf, procModelVictim } from "./procs.ts";
 import { applyAura, AURA_INTERRUPT, removeAurasWithInterruptFlags, removeSpellMods } from "./auras.ts";
 import { exitCombat, initRunes, regenRunicPower } from "./runes.ts";
@@ -973,7 +973,7 @@ const AREA_MAP = 0, TICK = 1, EXPIRE = 2, CAST_END = 3, MISSILE = 4, QUEUE = 5, 
 /** The work of a due offer (spellRunner's scan), by what it runs. */
 const W_TICK = 0, W_EXPIRE = 1, W_MODEL_MISSILE = 2, W_CAST_END = 3, W_MISSILE = 4, W_AREA_MAP = 5, W_AREA_TICK = 6, W_AREA_END = 7, W_AREA_AURA_MAP = 8,
   W_QUEUE = 9, W_SWING = 10, W_AUTO_SHOT = 11, W_PASSIVE_TICK = 12, W_RUNIC_POWER = 13, W_RAGE = 14, W_FOCUS = 15, W_PET_MANA = 16, W_DECISION = 17,
-  W_OFF_GCD = 18, W_REQUEST = 19, W_SPELL_QUEUE = 20;
+  W_OFF_GCD = 18, W_REQUEST = 19, W_SPELL_QUEUE = 20, W_TRAP = 21;
 /**
  * The spell ids of a caster's passive timers in their key order (Object.keys), kept per timer set: passiveTimers makes the set once at
  * enableCaster and nothing adds or removes a timer later (the scripts move a timer's `next` only).
@@ -1120,6 +1120,13 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
         if (unit.alive) for (let seq = 0; seq < state.areaAuras.length; seq++) {
           if (offer(state.areaAuras[seq]!.mapAt, AREA_MAP, unit.id, 3 * AREA_SEQ + seq)) { what = W_AREA_AURA_MAP; on = unit; ref = state.areaAuras[seq]; }
         }
+        // The unit's trap objects (traps.ts, 17 Dec 2026): each one's GameObject::Update at its `next`, a world step apart, alive owner or dead
+        // (the object outlives its owner's death), after the area auras' maps.
+        const objects = unit.objects;
+        if (objects) for (let seq = 0; seq < objects.length; seq++) {
+          const trap = objects[seq]!.trap;
+          if (trap && offer(trap.next, AREA_MAP, unit.id, 4 * AREA_SEQ + seq)) { what = W_TRAP; on = unit; ref = objects[seq]; }
+        }
         // The delayed casts (Unit::m_Events): each at its exact ms, triggered; a target gone from the world casts nothing.
         // AzerothCore runs an event at the first update of its owner whose clock has reached it (EventProcessor::Update
         // EventProcessor.cpp l.46), so up to one world tick late; the runner runs it at its exact ms.
@@ -1208,6 +1215,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
         case W_AREA_MAP: { const area = ref as CasterState["areas"][number]; updateTargets(world, unit, area, area.mapAt); break; }
         case W_AREA_TICK: { const area = ref as CasterState["areas"][number]; tickArea(world, unit, area, area.next); break; }
         case W_AREA_END: removeArea(world, unit, state, ref as CasterState["areas"][number]); break;
+        case W_TRAP: { const object = ref as NonNullable<Unit["objects"]>[number]; runTrap(world, unit, object, object.trap!.next); break; }
         case W_AREA_AURA_MAP: { const area = ref as CasterState["areaAuras"][number]; updateAreaTargets(world, unit, area, area.mapAt); break; }
         case W_QUEUE: {
           const item = ref as CasterState["queue"][number];

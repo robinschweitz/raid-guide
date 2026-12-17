@@ -18,7 +18,7 @@ import { unitRng } from "../rng.ts";
 import { removeAuraEntry } from "../combat.ts";
 import { ATTR, AURA_EFFECTS, dataGeneration, DMG_CLASS, EFFECT, enchantProcOf, hasAttr, moduleSpellInfo, procConditionsOf, procOf, recordHasAttr, recordOf, scriptNamesOf, spellInfo, WEAPON_EFFECTS, type EffectData, type EnchantProcEntry, type ProcCondition, type ProcEntry, type SpellInfo, type SpellRecord } from "./data.ts";
 import { applyModF, AURA, auraKey, auraModsOf, heldAmount, isAffected, OP, passiveKey, spellMod, type CastContext } from "./mods.ts";
-import { mostHpMissingInRaid } from "./friendly.ts";
+import { isEnemyOf, mostHpMissingInRaid } from "./friendly.ts";
 import { rollChance } from "./rolls.ts";
 import { auraScripts, castHooks, inScript, outsideScripts, provisionHooks, requireScript, type AuraScript, type HitOpts, type ProcCall } from "./hooks.ts";
 import { castTriggered, procTriggerDamage } from "./cast.ts";
@@ -339,9 +339,18 @@ const checkNotBuilt = (spell: number, e: EffectData): void => {
 const handleNotBuilt = (spell: number, e: EffectData): void => {
   if (HANDLE_NOT_BUILT.has(e.aura)) throw new Error(`aura ${spell} effect ${e.i}: the proc of aura type ${e.aura} is not built`);
 };
-const stealth = (spell: number, record: SpellRecord): void => {
-  if (record.effects.some((e) => e.aura === 16)) throw new Error(`aura ${spell}: stealth procs are not built`);
+/**
+ * Aura::GetProcEffectMask's stealth part (SA l.2294–2300; Stealth 1784, 17 Dec 2026): an aura with SPELL_AURA_MOD_STEALTH 16 does not spend
+ * its charge on a friendly event: a positive spell, an actor not hostile to the holder (IsHostileTo: isEnemyOf, friendly.ts), or a spell
+ * with SPELL_ATTR0_CU_DONT_BREAK_STEALTH (spell_custom_attr 0x40: Hunter's Mark 53338 among the runners', read 17 Dec 2026; a boss
+ * module's spells are not in the table's rows checked [I]). A white swing (no spell) passes. The static check (checkProcAura) has nothing to refuse.
+ */
+const STEALTH_KEPT_BY: ReadonlySet<number> = new Set([53338]);
+const stealthKept = (world: World, c: Candidate, ev: ProcEvent): boolean => {
+  if (!c.record.effects.some((e) => e.aura === 16) || !ev.spell) return false;
+  return isPositiveSpell(ev.spell) || !isEnemyOf(world, ev.actor, c.holder) || STEALTH_KEPT_BY.has(ev.spell.id);
 };
+
 
 /** AuraEffect::CheckEffectProc's aura-type part (SAE l.1220–1302); a script's DoCheckEffectProc (l.1216) is not built: no S1 script has one. */
 function checkEffectProc(c: Candidate, e: EffectData, ev: ProcEvent): boolean {
@@ -494,7 +503,7 @@ function procEffectMask(world: World, c: Candidate, ev: ProcEvent): number {
         && !(ev.typeMask & AUTO_ATTACK) && !(ev.typeMask & (P.KILL | P.KILLED | P.DEATH)) && !(ev.spell && hasAttr(ev.spell, ATTR.NOT_A_PROC))) return 0;
   }
   // SPELL_AURA_MOD_STEALTH 16 (l.2295–2300).
-  stealth(c.spell, record);
+  if (stealthKept(world, c, ev)) return 0;
   if (c.held?.charges === 0) return 0;
   if (cooldownOf(c) > ev.at) return 0;
   if (!canSpellTriggerProcOnEvent(entry, ev, world)) return 0;
@@ -723,7 +732,6 @@ export function checkProcAura(id: number, passive: boolean, player: boolean): nu
   const rows = procConditionsOf(id);
   checkConditions(id, rows);
   for (const row of rows) if (!recordOf(row.value1)) throw new Error(`aura ${id}: its proc condition's aura ${row.value1} is not exported (node tools/character-data.ts)`);
-  stealth(id, record);
   for (const n of scriptNamesOf(id)) requireScript("aura", id, n, "aura");
   if (entry.attributes & ATTR_P.USE_STACKS_FOR_CHARGES) stacksNotBuilt(id);
   if (passive && entry.charges) passiveChargesNotBuilt(id);
@@ -1338,7 +1346,29 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   51690, 61851, 57840, 57841, 57842, 57934, 57933, 59628, 57623,
   // The rogue T10 2P bonus's 70804 (ENERGIZE 15 energy at TARGET_UNIT_CASTER 1; attributes 0; no spell_custom_attr row): positive. Its aura
   // 70805 procs from Tricks of the Trade's cast (spell_proc: family mask [0, 0x20000, 0], NO_DMG_HEAL, HIT).
-  70804]);
+  70804,
+  // The hunter's and the rogue's full bars (17 Dec 2026), each read from the export against _IsPositiveEffect (SI l.3057–3262) and
+  // _IsPositiveTarget (l.3274–3291); no spell_custom_attr row with a POSITIVE_EFF/NEGATIVE_EFF bit for any (spell_custom_attr, read 17 Dec 2026:
+  // Gouge 0x10000 and Backstab, Garrote, Ambush 0x20000 only, the facing bits).
+  // Negative, every effect at an enemy target (TARGET_UNIT_TARGET_ENEMY 6, TARGET_UNIT_SRC_AREA_ENEMY 15, TARGET_UNIT_DEST_AREA_ENEMY 16,
+  // TARGET_DEST_DYNOBJ_ENEMY 28), none with AURA_IS_DEBUFF, no MECHANIC_IMMUNE_SHIELD, no stealth aura: Wing Clip 2974 and Concussive Shot
+  // 5116 (MOD_DECREASE_SPEED at 6, also l.3184–3191), Distracting Shot 20736 (THREAT 63 and MOD_TAUNT at 6), Tranquilizing Shot 19801 (two
+  // DISPEL at 6), the traps' spells Explosive Trap Effect 49065 (SCHOOL_DAMAGE at 22/15, PERSISTENT_AREA_AURA at 28), Immolation Trap 49054
+  // (PERIODIC_DAMAGE at 6), Freezing Trap Effect 14309 (MOD_STUN with effect 1 present, aura 308 at 6), Frost Trap 63487 (TRIGGER_SPELL at 6
+  // and 18: e0 decides), its snare 67035 and Frost Trap Aura 13810 (at 6, 28); the rogue's Cheap Shot 1833, Sap 51724 (a single MOD_STUN,
+  // l.3163–3165), Garrote 48676 and its silence 1330 (MOD_SILENCE, l.3171–3179), Ambush 48691, Backstab 48657, Fan of Knives 51723 and its off-hand cast link 52874 (18/16),
+  // Dismantle 51722, Shiv 5938 and its 5940 (ADD_COMBO_POINTS and NORMALIZED_WEAPON_DMG at 6).
+  57894, // The Glyph of Mend Pet's ENERGIZE_PCT at TARGET_UNIT_CASTER 1 (always positive, l.3084).
+  2974, 5116, 20736, 19801, 49065, 49054, 14309, 63487, 67035, 13810, 1833, 51724, 48676, 1330, 48691, 48657, 51723, 52874, 51722, 5938, 5940,
+  // Dazed 15571 (Aspect of the Cheetah's proc): attributes 0x0D000000 hold AURA_IS_DEBUFF (l.3059–3061): negative.
+  15571,
+  // Positive, every effect at an ally target and no negative case: Mend Pet 48990 (PERIODIC_HEAL at TARGET_UNIT_PET 5), Master's Call 53271
+  // (DUMMY at TARGET_UNIT_TARGET_ALLY 21, SCRIPT_EFFECT at 5), Aspect of the Cheetah 5118 (MOD_INCREASE_SPEED and PROC_TRIGGER_SPELL at 1:
+  // the trigger does not decide, l.3156–3158), Stealth 1784 and Vanish's 26888 (a MOD_STEALTH aura makes every effect positive, l.3071–3075),
+  // Vanish 26889 (TRIGGER_SPELL at 1 of 26888 and 18461, both positive, l.3250–3255; SANCTUARY 79 at 1), Vanish Purge 18461 (MECHANIC_IMMUNITY
+  // of root 7 and snare 11, not the non-positive mechanics, l.3193–3205). The traps' summons, Freezing Trap 14311, Frost Trap 13809, Explosive
+  // Trap 49067, Immolation Trap 49056 (SUMMON_OBJECT_SLOT1/2 at TARGET_DEST_CASTER_FRONT 47, not in the effect switch, a positive target).
+  48990, 53271, 5118, 1784, 26888, 26889, 18461, 14311, 13809, 49067, 49056]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).
@@ -1358,7 +1388,9 @@ const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52
  * Task 9: Kill Command's 58914).
  */
 // TARGET_UNIT_CASTER_AREA_RAID 56 (the warriors, 11 Dec 2026: Battle Shout 47436; Ancestral Awakening 52759 was read as harmful before it).
-const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 5, 18, 20, 21, 22, 27, 29, 30, 31, 34, 37, 56, 57, 63, 76, 87]);
+// TARGET_DEST_CASTER_FRONT 47 (17 Dec 2026: the hunter's traps' SUMMON_OBJECT_SLOT effects; Pestilence's DUMMY there keeps its answer, its
+// effect 0 at 6 decides).
+const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 5, 18, 20, 21, 22, 27, 29, 30, 31, 34, 37, 47, 56, 57, 63, 76, 87]);
 
 /**
  * SpellInfo::IsPositive for a checked spell: positive when every effect's targets are ally targets (ALLY_TARGETS), or one of
