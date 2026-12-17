@@ -60,7 +60,7 @@ import { isEnemyOf, isInPartyWith, isInRaidWith, isValidAssistTarget, maxRangeFo
 import { isImmuneToDamage, isImmuneToEffect, isImmuneToPeriodicTick, isImmuneToSpell, templateOf } from "./immunity.ts";
 import { effectDispel } from "./dispel.ts";
 import { aoeDamageReduction, isTargetingArea, TREAT_AS_NPC_AOE } from "./aoe.ts";
-import { controlledByPlayer, petOf } from "../pet.ts";
+import { controlledByPlayer, controlledOf, petOf } from "../pet.ts";
 import { FORM_RECASTS, STANCE_SPELLS } from "../character/specs.ts";
 /** A spell whose aura is the caster's sheet: a spec form cast back after a charm (FORM_RECASTS), a stance cast in the fight (STANCE_SPELLS, stance.ts). */
 const isSheetStance = (id: number): boolean => FORM_RECASTS.has(id) || STANCE_SPELLS.has(id);
@@ -1642,7 +1642,9 @@ export function launchTriggerNeedsTarget(spell: SpellInfo, e: EffectData): boole
   const destAtTarget = (x: EffectData): boolean => x.target === 53 && x.targetB === 16;
   if (trig.effects.some((x) => x.target !== 1 && x.target !== UNIT_PET && x.target !== 22 && !EXPLICIT_TARGETS.has(x.target) && !destAtTarget(x)))
     throw new Error(`spell ${trig.id}: implicit targets ${kinds.join(", ")} are not built for a triggered spell`);
-  return trig.effects.some((x) => EXPLICIT_TARGETS.has(x.target) || destAtTarget(x));
+  // A TargetB TARGET_DEST_TARGET_BACK 65 (Warp 35779, the Shadowfiend's Shadowcrawl trigger, 17 Dec 2026) adds TARGET_FLAG_UNIT to the
+  // explicit target mask (TARGET_REFERENCE_FLAGS: reference TARGET), so the trigger is cast at the hit target: its destination is behind it.
+  return trig.effects.some((x) => EXPLICIT_TARGETS.has(x.target) || destAtTarget(x) || x.targetB === 65);
 }
 
 /** SpellInfo::IsChanneled (SI l.1301–1304): SPELL_ATTR1_IS_CHANNELED or SPELL_ATTR1_IS_SELF_CHANNELED. */
@@ -1695,8 +1697,8 @@ function startChannel(world: World, caster: Unit, state: CasterState, spell: Spe
  */
 export function launch(world: World, caster: Unit, state: CasterState, spell: SpellInfo, target: Unit, at: number, cost: number, ctx: CastContext, dest?: Point): void {
   // Spell::_cast (S l.3966–3976): a player's harmful spell (DmgClass not NONE, not SUPPRESS_TARGET_PROCS) at a unit target tells his pets
-  // (PetAI::OwnerAttacked; petAI.ts, S8a2 Task 6). A pre-death aura's spell (IsFromPreDeathAura) is none of the runner's.
-  if (caster.kind === "player" && caster.pet !== undefined && !dest && target !== caster && (explicitTargetMask(spell) & TF.UNIT_MASK) !== 0
+  // and guardians (m_Controlled, pet.ts controlledOf; PetAI::OwnerAttacked; petAI.ts, S8a2 Task 6). A pre-death aura's spell (IsFromPreDeathAura) is none of the runner's.
+  if (caster.kind === "player" && controlledOf(world, caster).length > 0 && !dest && target !== caster && (explicitTargetMask(spell) & TF.UNIT_MASK) !== 0
     && spell.cast.dmgClass !== DMG_CLASS.NONE && !hasAttr(spell, ATTR.SUPPRESS_TARGET_PROCS)) ownerAttacked(world, caster, target, at);
   const rng = unitRng(world, caster);
   // A cast whose buff is a raid provision (hooks.ts castProvisions; Horn of Winter 57623, Fable's decision on S12a1 Task 10, 6 Dec 2026,
@@ -1847,7 +1849,7 @@ function landAll(world: World, caster: Unit, state: CasterState, spell: SpellInf
   // The creature summons likewise (Spell::EffectSummonType at HANDLE_HIT, SE l.2448–2451; summons.ts).
   for (const e of spell.effects) if (isBuiltSummon(e)) {
     if (!summonHooks.summon) throw new Error(`spell ${spell.id}: a summon without summons.ts (its hook)`);
-    summonHooks.summon(world, caster, spell, e, at);
+    summonHooks.summon(world, caster, spell, e, at, explicit);
   }
   // The scripts' OnEffectHit at HANDLE_HIT in effect order (SpellScript.effectHit).
   for (const e of spell.effects) {
@@ -2116,7 +2118,9 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
   // MOD_TAUNT changes it (Dark Command 56222: ATTACK_ME 0, MOD_TAUNT 1), so it runs before the aura.
   const firstAura = Math.min(Infinity, ...spell.effects.filter((e) => e.effect === EFFECT.APPLY_AURA).map((e) => e.i));
   // HIT_TARGET runs each effect of the target's mask (DoAllEffectOnTarget S l.2632, DoSpellHitOnUnit S l.3105–3112).
-  const effects = spell.effects.filter((e) => inMask(t.mask, e));
+  // A built summon's effect is no unit's (EffectSummonType works at HANDLE_HIT only, SE l.2450; landAll): the Shadowfiend's 34433 beside its
+  // trigger at the caster (17 Dec 2026).
+  const effects = spell.effects.filter((e) => inMask(t.mask, e) && !isBuiltSummon(e));
   const early = effects.filter((e) => e.effect === EFFECT.ATTACK_ME && e.i < firstAura);
   for (const e of early) effectHit(world, caster, target, spell, e, at, rng, ctx, explicit, amounts);
   // An endless aura the holder's sheet holds as its self buff (SPECS.self: the presence it keeps) is the same aura: a cast

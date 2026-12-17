@@ -5,7 +5,7 @@
 // remakes the sheet (refreshPetSheet), as each aura handler recomputes the stat it moves.
 import type { Aura, Unit, World } from "../types.ts";
 import { AURA_EFFECTS, petDataOf, recordOf, type PetData } from "../spells/data.ts";
-import { addPct, AURA, heldAmount, heldSum, spellMod } from "../spells/mods.ts";
+import { addPct, AURA, auraSum, heldAmount, heldSum, spellMod } from "../spells/mods.ts";
 import { totalModifier, totalMultiplier } from "../spells/stacking.ts";
 import { auraHooks } from "../spells/hooks.ts";
 import { heldStamina } from "../spells/stamina.ts";
@@ -73,6 +73,8 @@ function ownerStamina(owner: Unit): number {
 export function scalingAmounts(pet: Unit, owner: Unit, spell: number, wildHunt: readonly [number, number]): number[] {
   const o = owner.sheet;
   if (!o) throw new Error(`${owner.name}: a pet's owner without a sheet`);
+  if (spell === HIT_EXPERTISE_SCALING && owner.cls !== "hunter") return hitExpertiseScaling(owner);
+  if (SHADOWFIEND_SCALING.has(spell)) return shadowfiendScaling(owner, spell);
   if (owner.cls === "warlock") return warlockScaling(owner, spell);
   if (owner.cls !== "hunter") throw new Error(`${pet.name}: the scaling of a ${owner.cls ?? owner.kind}'s pet (SG l.537–541: by power type) is not built`);
   if (o.auras.includes(LEGGINGS_OF_BEAST_MASTERY) || owner.auras.some((a) => a.spell === LEGGINGS_OF_BEAST_MASTERY)) throw new Error(`${owner.name}: the Leggings of Beast Mastery's pet bonus (HUN l.184–187, 205–208, 225–228) is not built`);
@@ -142,6 +144,60 @@ function warlockScaling(owner: Unit, spell: number): number[] {
   });
 }
 
+/** SPELL_HUNTER_PET_SCALING_04 61017 (PetDefines.h l.142): the guardians' hit and expertise as well (PET l.1316, l.1331, l.1345, l.1362). */
+const HIT_EXPERTISE_SCALING = 61017;
+/**
+ * 61017 of a non-hunter's guardian (spell_pet_hit_expertise_scalling SG l.523–600, by GetSpellModOwner: a guardian's owner, U l.12636–12650):
+ * a mana user's m_modSpellHitChance / 17 × 8 hit, × 17 spell hit, × 26 expertise; anyone else's m_modMeleeHitChance / 8 × the same (SG
+ * l.531–563), int32. The owner's power type is his runner's (CasterState.powerType).
+ */
+function hitExpertiseScaling(owner: Unit): number[] {
+  const o = owner.sheet!;
+  const power = (owner.ai.caster as { powerType?: number } | undefined)?.powerType;
+  if (power === undefined) throw new Error(`${owner.name}: a guardian's 61017 needs its owner's power type (getPowerType, SG l.537): an owner on the runner`);
+  const [hit, cap] = power === 0 ? [o.spellHit, 17] : [o.meleeHit, 8];
+  const ratio = (max: number) => Math.trunc(f(f(f(hit) / cap) * max));                         // CalculatePercent(hit, cap, max), SG l.526–529
+  return [ratio(8), ratio(17), ratio(26)];
+}
+
+/** SPELL_SHADOWFIEND_SCALING_01–04 35661–35664 (PetDefines.h l.177–180; spell_dbc rows, read 17 Dec 2026). */
+export const SHADOWFIEND_SCALING: ReadonlySet<number> = new Set([35661, 35662, 35663, 35664]);
+/**
+ * The Shadowfiend's scaling (spell_pri_shadowfiend_scaling PRI l.96–170), its DoEffectCalcAmount hooks on the owner (GetUnitOwner()->GetOwner()):
+ * - MOD_RESISTANCE of 35662–35664 (l.100–109, registered for all but 35661, l.156–157): CalculatePct(max(0, owner GetResistance(mask)), 35
+ *   for armour, 40 for a magic school);
+ * - MOD_STAT of 35661 and 35662 (l.111–119, l.159–160): CalculatePct(max(0, owner GetStat(stat)), 65 for stamina, 30 otherwise);
+ * - MOD_ATTACK_POWER of 35661 (l.121–129): CalculatePct(max(0, owner SpellBaseDamageBonusDone(SHADOW)), 300);
+ * - MOD_DAMAGE_DONE of 35661 (l.131–143): CalculatePct(max(0, the same), 30) (PLAYER_PET_SPELL_POWER is the client's field only).
+ * No CalcPeriodic: the amounts stay as at the apply. OnEffectApply's ApplySpellImmune (l.145–152: IMMUNITY_STATE of each aura type, MOD_ATTACK_
+ * POWER_PCT and MOD_TOTAL_STAT_PERCENTAGE to positive spells) keeps the raid's buffs of those types off it: no buff reaches a guardian in the
+ * engine (raidBuffs.ts provides players only).
+ */
+function shadowfiendScaling(owner: Unit, spell: number): number[] {
+  const o = owner.sheet!;
+  const pct = (base: number, p: number): number => Math.trunc(f(f(base * f(p)) / 100));        // CalculatePct, Util.h l.52–55
+  // SpellBaseDamageBonusDone(SPELL_SCHOOL_MASK_SHADOW) of the owner (U l.8847–8877), at least 0: damage.ts spellBaseDamageBonusDone's reading
+  // (the sheet's spell power and the held MOD_DAMAGE_DONE of the school needing no item), not imported: damage.ts reaches this module.
+  const { sheet: _ownSheet, ...fight } = owner;
+  const held = owner.auras.length === 0 ? 0 : auraSum(fight, AURA.MOD_DAMAGE_DONE, (e) => (e.misc & 32) !== 0 && e.itemClass === -1 && recordOf(e.spell)?.itemInventoryMask === 0);
+  const shadow = Math.max(0, Math.trunc(o.spellPower) + held);
+  return recordOf(spell)!.effects.map((e) => {
+    if (!AURA_EFFECTS.has(e.effect)) return 0;
+    if (e.aura === AURA.MOD_RESISTANCE && spell !== 35661) {
+      const school = 31 - Math.clz32(e.misc);
+      if (e.misc !== 1 << school) throw new Error(`spell ${spell} effect ${e.i}: a resistance of several schools`);
+      return pct(Math.max(0, o.resistances[school] ?? 0), school === 0 ? 35 : 40);
+    }
+    if (e.aura === AURA.MOD_STAT && (spell === 35661 || spell === 35662)) return pct(Math.max(0, e.misc === 2 ? ownerStamina(owner) : o.stats[e.misc]!), e.misc === 2 ? 65 : 30);
+    if (e.aura === AURA.MOD_ATTACK_POWER && spell === 35661) return pct(shadow, 300);
+    if (e.aura === AURA.MOD_DAMAGE_DONE && spell === 35661) return pct(shadow, 30);
+    throw new Error(`spell ${spell} effect ${e.i}: aura ${e.aura} without spell_pri_shadowfiend_scaling's amount`);
+  });
+}
+
+/** The scaling auras whose amounts a script computes from the owner (scalingAmounts): the periodic ones (PET_SCALING) and the guardians'. */
+const SCALED: ReadonlySet<number> = new Set([...Object.keys(PET_SCALING).map(Number), ...SHADOWFIEND_SCALING]);
+
 /** The pet's current scaling amounts (ai.petScaling, by spell), set at the summon and at each periodic recalculation. */
 export const scalingOf = (pet: Unit): Record<number, number[]> => {
   const s = pet.ai.petScaling as Record<number, number[]> | undefined;
@@ -165,7 +221,7 @@ export function wildHuntOf(data: PetData): [number, number] {
 export function initialScaling(pet: Unit, owner: Unit): Record<number, number[]> {
   const data = petKindOf(pet), wildHunt = wildHuntOf(data);
   const out: Record<number, number[]> = {};
-  for (const id of petPassives(data)) if (PET_SCALING[id] !== undefined) out[id] = scalingAmounts(pet, owner, id, wildHunt);
+  for (const id of petPassives(data)) if (SCALED.has(id)) out[id] = scalingAmounts(pet, owner, id, wildHunt);
   return out;
 }
 
@@ -303,13 +359,28 @@ export function petSheet(_world: World, pet: Unit, owner: Unit): Sheet {
  */
 function petWeapon(data: PetData, attackPowerFields: Sheet["attackPowerFields"], totalValue: number, totalPct: number, field: number, speedPct: number): Weapon {
   const attackTime = Math.trunc(f(field / speedPct));
-  const base = f(f(totalAttackPower({ attackPowerFields }) / 14) * f(attackTime / 1000));
-  const end = (weapon: number) => { const v = f(f(f(f(base + weapon) * 1) + totalValue) * totalPct); return v < 0 || v > 1e7 ? 0 : v; };
-  let min = end(data.damage[0]);
-  const max = end(data.damage[1]);
+  const school = data.school ?? 1;
+  let min: number, max: number;
+  if (school & 1) {
+    const base = f(f(totalAttackPower({ attackPowerFields }) / 14) * f(attackTime / 1000));
+    const end = (weapon: number) => { const v = f(f(f(f(base + weapon) * 1) + totalValue) * totalPct); return v < 0 || v > 1e7 ? 0 : v; };
+    min = end(data.damage[0]);
+    max = end(data.damage[1]);
+  } else {
+    // A non-physical weapon (a guardian's dmgschool): CalculateDamage(BASE_ATTACK, false, addTotalPct false) reads Creature::CalculateMinMaxDamage
+    // (U l.3197–3214, SS l.1117–1181): ((weapon + BASE_VALUE 0 + AP / 14 × BaseVariance) × DamageModifier × BASE_PCT 1 × GetAPMultiplier
+    // (GetAttackTime / 1000 for a creature, U l.13305–13308) + TOTAL_VALUE) × 1 (no TOTAL_PCT); the Guardian's own UNIT_FIELD_MINDAMAGE is
+    // not read.
+    if (data.damageModifier === undefined || data.variance === undefined) throw new Error(`a pet of melee school ${school} without its creature's DamageModifier and BaseVariance`);
+    const baseValue = f(f(totalAttackPower({ attackPowerFields }) / 14) * f(data.variance));
+    const basePct = f(1 * f(attackTime / 1000));
+    const end = (weapon: number) => { const v = f(f(f(f(f(weapon) + baseValue) * f(data.damageModifier!)) * basePct) + totalValue); return v < 0 || v > 1e9 ? 0 : v; };
+    min = end(data.damage[0]);
+    max = end(data.damage[1]);
+  }
   if (min > max) min = max;
   return {
-    entry: 0, min: data.damage[0], max: data.damage[1], delay: data.attackTime, school: 1, second: [0, 0], inventoryType: 0, subclass: 0,
+    entry: 0, min: data.damage[0], max: data.damage[1], delay: data.attackTime, school, second: [0, 0], inventoryType: 0, subclass: 0,
     totalValue, totalPct, speedPct, baseAttackTime: field, attackTime, swing: Math.trunc(f(attackTime * speedPct)),
     minDamage: data.summon ? min : f(min * f(1.25)), maxDamage: data.summon ? max : f(max * f(1.25)), ammoDps: 0,
   };

@@ -421,3 +421,48 @@ spellScripts["spell_pri_pain_and_suffering_proc"] = {
   },
   casts: SCRIPT_CASTS.spell_pri_pain_and_suffering_proc,
 };
+
+/**
+ * spell_pri_mana_leech (PRI l.511–545; Mana Leech 28305, the Shadowfiend's addon aura, creature_template_addon 19668): DoCheckProc keeps the
+ * holder's owner (GetTarget()->GetOwner(): none, no proc); OnEffectProc of effect 0 (DUMMY): PreventDefaultAction, then the holder casts
+ * 34650 (ENERGIZE_PCT 5 % of the target's maximum mana) at the owner, triggered, by this aura effect. Its spell_proc row is all zeros, so
+ * the DBC's PROC_FLAG_DONE_MELEE_AUTO_ATTACK 4 and chance 100 hold (procs.ts): each white swing that lands.
+ */
+const MANA_LEECH_PROC = 34650;
+auraScripts["spell_pri_mana_leech"] = {
+  casts: SCRIPT_CASTS.spell_pri_mana_leech,
+  prevents: [0],
+  checkProc: (c) => c.holder.owner !== undefined && c.world.units[c.holder.owner] !== undefined,
+  effectProc: {
+    0: (c) => {
+      const owner = c.world.units[c.holder.owner!]!;
+      castTriggered(c.world, c.holder, owner, MANA_LEECH_PROC, c.ev.at, { triggeredBy: c.spell, ...(c.held ? { byAura: { holder: c.holder, held: c.held, effect: 0 } } : {}) });
+      return "prevent";
+    },
+  },
+};
+
+/**
+ * spell_pri_shadowfiend_death (PRI l.989–1011; Shadowfiend Death 57989, the Shadowfiend's addon aura): OnEffectProc of effect 0 (DUMMY):
+ * PreventDefaultAction; an owner holding Glyph of Shadowfiend 58228 casts 58227 at himself, triggered (no aura effect passed). The proc's
+ * flags are the DBC's (its spell_proc row sets SpellTypeMask DAMAGE only; procs.ts reads them).
+ */
+const GLYPH_OF_SHADOWFIEND = 58228, GLYPH_OF_SHADOWFIEND_MANA = 58227;
+auraScripts["spell_pri_shadowfiend_death"] = {
+  casts: SCRIPT_CASTS.spell_pri_shadowfiend_death,
+  prevents: [0],
+  effectProc: {
+    0: (c) => {
+      const owner = c.holder.owner === undefined ? undefined : c.world.units[c.holder.owner];
+      if (owner && holds(owner, GLYPH_OF_SHADOWFIEND)) castTriggered(c.world, owner, owner, GLYPH_OF_SHADOWFIEND_MANA, c.ev.at);
+      return "prevent";
+    },
+  },
+};
+
+/**
+ * spell_pri_shadowfiend_scaling (PRI l.96–170; 35661–35664, the Shadowfiend's InitStatsForLevel auras): its DoEffectCalcAmount hooks are
+ * character/petSheet.ts shadowfiendScaling (the amounts from the owner at the apply; no CalcPeriodic: they never change while it lives).
+ * Its OnEffectApply immunities (l.145–152) keep the raid's buffs of those types off it: none reaches a guardian in the engine.
+ */
+auraScripts["spell_pri_shadowfiend_scaling"] = { casts: SCRIPT_CASTS.spell_pri_shadowfiend_scaling };

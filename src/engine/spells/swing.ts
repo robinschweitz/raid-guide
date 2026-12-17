@@ -17,6 +17,7 @@ import { distSq, launch } from "./cast.ts";
 import { checkNextMelee, NO_POWER } from "./castable.ts";
 import { groupRule, groupsOf, handlerApplied, isMember, STACK_RULE, type GroupedEffect } from "./stacking.ts";
 import { ownerAttacked } from "../petAI.ts";
+import { controlledOf } from "../pet.ts";
 import { AURA_INTERRUPT, removeAurasWithInterruptFlags } from "./auras.ts";
 import { playerBoundingRadius } from "./scale.ts";
 
@@ -318,8 +319,8 @@ function attackerStateUpdate(world: World, unit: Unit, state: CasterState, victi
   if (holdsControl(unit)) return;
   // RemoveAurasWithInterruptFlags(AURA_INTERRUPT_FLAG_MELEE_ATTACK) (U l.2791; the Combat Rogue's Stealth 1784 and Vanish 26888, 17 Dec 2026).
   removeAurasWithInterruptFlags(world, unit, AURA_INTERRUPT.MELEE_ATTACK, at);
-  // A player's melee swing tells his pets (PetAI::OwnerAttacked, U l.2796–2804; petAI.ts, S8a2 Task 6).
-  if (unit.kind === "player" && unit.pet !== undefined) ownerAttacked(world, unit, victim, at);
+  // A player's melee swing tells his pets and guardians (m_Controlled; PetAI::OwnerAttacked, U l.2796–2804; petAI.ts, S8a2 Task 6).
+  if (unit.kind === "player" && controlledOf(world, unit).length > 0) ownerAttacked(world, unit, victim, at);
   const next = hand === 0 ? state.melee.next : null;
   if (next) {
     state.melee.next = null;

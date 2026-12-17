@@ -17,9 +17,21 @@ export interface SummonCreatureData {
   name: string; spells: number[]; combatReach: number; minLevel: number; maxLevel: number; faction: number; unitClass: number; type: number;
   baseAttackTime: number; rangeAttackTime: number; damageModifier: number; healthModifier: number; manaModifier: number; armorModifier: number;
   speedRun: number; aiName: string; scriptName: string;
+  /** A guardian's rows for Guardian::InitStatsForLevel (tools/character-data.ts; character/guardianKinds.ts). */
+  guardian?: SummonGuardianRows;
+}
+/**
+ * creature_template's rank, exp, dmgschool and family; pet_levelstats of the entry at level 80 (null: none), its class's
+ * creature_classlevelstats at level 80 (BaseHealth[exp], BaseMana); creature_template_addon's auras.
+ */
+export interface SummonGuardianRows {
+  rank: number; exp: number; school: number; family: number; variance: number; addonAuras: number[];
+  levelStats: { health: number; mana: number; armor: number; stats: number[] } | null; classStats: { health: number; mana: number };
 }
 
-const D = data as { summonProperties?: Record<string, SummonPropertiesData>; summonCreatures?: Record<string, SummonCreatureData> };
+const D = data as { level: number; summonProperties?: Record<string, SummonPropertiesData>; summonCreatures?: Record<string, SummonCreatureData> };
+/** The level the guardians' rows are exported at (tools/character-data.ts LEVEL: pet_levelstats and creature_classlevelstats). */
+export const SUMMON_ROWS_LEVEL: number = D.level;
 
 /** SummonPropertiesEntry by id: exported for a kit spell's summon only; another is an error. */
 export function summonPropertiesOf(id: number): SummonPropertiesData {
@@ -42,14 +54,25 @@ export const SUMMON_TYPE = { NONE: 0, PET: 1, GUARDIAN: 2, MINION: 3, TOTEM: 4, 
 export const SUMMON_SLOT = { TOTEM_FIRE: 1, TOTEM_EARTH: 2, TOTEM_WATER: 3, TOTEM_AIR: 4 } as const;
 
 /**
- * The summon kinds the engine builds, by Spell::EffectSummonType's dispatch (SE l.2507–2556): the categories WILD, ALLY and UNK with
- * SummonType TOTEM summon a Totem (l.2537–2556; Map::SummonCreature O l.2280–2283, l.2320–2321). Every other category and type is not built
- * yet: such an effect stays checkEffects' error. A later guardian adds its kind here and its layer in summons.ts (registerSummonKind).
+ * The summon kinds the engine builds, by Spell::EffectSummonType's dispatch (SE l.2507–2556) and the class Map::SummonCreature makes (O
+ * l.2253–2320):
+ * - "totem": the categories WILD, ALLY and UNK with SummonType TOTEM (SE l.2537–2556; a Totem, O l.2280–2283, l.2320–2321);
+ * - "guardian": Spell::SummonGuardian (SE l.6291–6430) making a Guardian (O l.2260–2261, l.2276–2279, l.2288–2291): the same categories
+ *   with the properties' flag 512 (SE l.2516–2520; O l.2288–2291 for a SummonType without a case: NONE) or SummonType MINION, GUARDIAN or
+ *   GUARDIAN2 (SE l.2521–2527; O l.2276–2279), and the category PET (SE l.2632–2637; O l.2260–2261).
+ * Every other category and type is not built: such an effect stays checkEffects' error (SummonType PET without the flag makes a plain
+ * TempSummon that SummonGuardian treats as a Guardian, O l.2286–2292: not built).
  */
-export type SummonKind = "totem";
+export type SummonKind = "totem" | "guardian";
+/** SummonProperties flag 512 (SE l.2516: `properties->Flags & 512`; O l.2288: "Mirror Image, Summon Gargoyle"). */
+const PROP_FLAG_GUARDIAN = 512;
 export function summonKindOf(p: SummonPropertiesData): SummonKind | null {
   const general = p.category === SUMMON_CATEGORY.WILD || p.category === SUMMON_CATEGORY.ALLY || p.category === SUMMON_CATEGORY.UNK;
+  const guardianType = p.type === SUMMON_TYPE.MINION || p.type === SUMMON_TYPE.GUARDIAN || p.type === SUMMON_TYPE.GUARDIAN2;
+  if (general && (p.flags & PROP_FLAG_GUARDIAN) !== 0) return guardianType || p.type === SUMMON_TYPE.NONE ? "guardian" : null;
   if (general && p.type === SUMMON_TYPE.TOTEM) return "totem";
+  if (general && guardianType) return "guardian";
+  if (p.category === SUMMON_CATEGORY.PET) return "guardian";
   return null;
 }
 
@@ -59,14 +82,21 @@ export function summonKindOf(p: SummonPropertiesData): SummonKind | null {
  * Spring, Healing Stream and Mana Tide 42, Windfury and Wrath of Air 43, the fire totems 44. Another place is not built yet.
  */
 export const CASTER_DEST_TARGETS: ReadonlySet<number> = new Set([41, 42, 43, 44]);
+/**
+ * TARGET_DEST_TARGET_ENEMY 53 (SharedDefines.h l.1461): the explicit enemy's own position (SelectImplicitTargetDestTargets S l.1781–1791:
+ * no offset for 53). The Shadowfiend 34433's summon (17 Dec 2026).
+ */
+export const DEST_TARGET_ENEMY = 53;
+/** The summon places built: the totems' corners at the caster, the guardians' destination at the target. */
+export const SUMMON_DEST_TARGETS: ReadonlySet<number> = new Set([...CASTER_DEST_TARGETS, DEST_TARGET_ENEMY]);
 
 /**
- * A built summon: SPELL_EFFECT_SUMMON 28 at a built place at the caster with no TargetB, whose SummonProperties (EffectMiscValueB) is exported
- * and of a built kind. Its target is a destination (TARGET_OBJECT_TYPE_DEST), so it takes no unit; Spell::EffectSummonType works at
- * SPELL_EFFECT_HANDLE_HIT (SE l.2448–2451), once per cast.
+ * A built summon: SPELL_EFFECT_SUMMON 28 at a built place (SUMMON_DEST_TARGETS) with no TargetB, whose SummonProperties (EffectMiscValueB)
+ * is exported and of a built kind. Its target is a destination (TARGET_OBJECT_TYPE_DEST), so it takes no unit; Spell::EffectSummonType works
+ * at SPELL_EFFECT_HANDLE_HIT (SE l.2448–2451), once per cast.
  */
 export function isBuiltSummon(e: EffectData): boolean {
-  if (e.effect !== 28 || !CASTER_DEST_TARGETS.has(e.target) || e.targetB !== 0) return false;
+  if (e.effect !== 28 || !SUMMON_DEST_TARGETS.has(e.target) || e.targetB !== 0) return false;
   const p = D.summonProperties?.[e.miscB];
   return p !== undefined && D.summonCreatures?.[e.misc] !== undefined && summonKindOf(p) !== null;
 }
@@ -75,7 +105,7 @@ export function isBuiltSummon(e: EffectData): boolean {
  * Filled by summons.ts: Spell::EffectSummonType (SE l.2448–2557) for one effect of a cast, at its HANDLE_HIT. A slot rather than an import:
  * summons.ts casts through cast.ts.
  */
-export const summonHooks: { summon?: (world: World, caster: Unit, spell: SpellInfo, e: EffectData, at: number) => void } = {};
+export const summonHooks: { summon?: (world: World, caster: Unit, spell: SpellInfo, e: EffectData, at: number, explicit: Unit | null) => void } = {};
 
 /**
  * A summon's own state (Unit.ai.summon; TempSummon's): the spell that made it (UNIT_CREATED_BY_SPELL), its creature entry, its
@@ -83,6 +113,9 @@ export const summonHooks: { summon?: (world: World, caster: Unit, spell: SpellIn
  * TEMPSUMMON_DEAD_DESPAWN, a duration of 0: TempSummon::InitStats l.212–213).
  */
 export interface SummonState { spell: number; entry: number; properties: number; slot: number; kind: SummonKind; until: number }
+
+/** The kinds' layers' creature kind: a totem is a "totem" unit, a guardian a "pet" unit (pet.ts: a player's Guardian on the runner). */
+export const UNIT_KIND_OF: Readonly<Record<SummonKind, "totem" | "pet">> = { totem: "totem", guardian: "pet" };
 export const summonStateOf = (unit: Unit): SummonState | undefined => unit.ai.summon as SummonState | undefined;
 
 /** The owner's slots (Unit::m_SummonSlot): slot → the summon's unit id (Unit.ai.summonSlots). */

@@ -33,6 +33,8 @@ import { petAI } from "./petAI.ts";
 // The temporary summons (summons.ts) and their totem layer (totems.ts registers it at import), 17 Dec 2026.
 import { summons } from "./summons.ts";
 import "./totems.ts";
+// The guardians' layer (guardians.ts registers it at import), 17 Dec 2026.
+import "./guardians.ts";
 
 /** A run's start: "pull" (the engine's) or one of the boss module's starts. */
 export type Start = string;

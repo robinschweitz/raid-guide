@@ -450,16 +450,18 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // 10890, Fear Ward 6346, Dispel Magic 988, Abolish Disease 552, Inner Fire 48168. Out (docs/GAPS.md): Shackle Undead 10955 (its
   // TargetCreatureType 32, which the client's target test reads, clientTargets.ts rangeSpellOf: the engine's units have no creature type), what Shadowform
   // refuses (SpellInfo::CheckShapeshift SI l.1468–1520: Hymn of Hope, Divine Hymn, Holy Nova, the heals and Smite; the runner holds Shadowform
-  // from the build and cannot leave it), Shadowfiend 34433 (a summoned guardian), Mass Dispel 32375, the single-target raid buffs (fixed-share
-  // provisions), and Silence and Psychic Horror (not the premade's talents).
-  "priest:ranged": [48160, 48300, 48125, 48127, 48156, 48158, 53023, 15286, 47585, 586, 48066, 10890, 6346, 988, 552, 48168],
+  // from the build and cannot leave it), Mass Dispel 32375, the single-target raid buffs (fixed-share provisions), and Silence and Psychic
+  // Horror (not the premade's talents). Shadowfiend 34433 (17 Dec 2026, the guardians: src/engine/guardians.ts; Wowhead's guide lists it among
+  // the Shadow Priest's cooldowns).
+  "priest:ranged": [48160, 48300, 48125, 48127, 48156, 48158, 53023, 15286, 47585, 586, 48066, 10890, 6346, 988, 552, 48168, 34433],
   // The Discipline Priest's full bar (17 Dec 2026; Wowhead's "Discipline Priest Healer Rotation, Cooldowns, and Abilities",
   // https://www.wowhead.com/wotlk/guide/classes/priest/discipline/healer-rotation-cooldowns-abilities-pve, with mod-playerbots'
   // DiscPriestStrategy and GenericPriestStrategy as the second source): Fear Ward 6346, Psychic Scream 10890, Fade 586,
   // Holy Nova 48078, and the damage spells a Discipline priest weaves in: Smite 48123, Holy Fire 48135, Mind Blast 48127, Shadow Word: Pain
-  // 48125, Shadow Word: Death 48158, Devouring Plague 48300, Mind Sear 53023. Out (docs/GAPS.md): Shadowfiend 34433, Mass Dispel 32375, Shackle
+  // 48125, Shadow Word: Death 48158, Devouring Plague 48300, Mind Sear 53023. Out (docs/GAPS.md): Mass Dispel 32375, Shackle
   // Undead 10955 (its TargetCreatureType, as the Shadow Priest's), the single-target raid buffs, Circle of Healing and Guardian Spirit (not the premade's talents).
-  "priest:healer": [48066, 48071, 48063, 48120, 48173, 48068, 48072, 53007, 48113, 33206, 10060, 14751, 64843, 64901, 988, 552, 48168, 6346, 10890, 586, 48078, 48123, 48135, 48127, 48125, 48158, 48300, 53023],
+  // Shadowfiend 34433 (17 Dec 2026, the guardians: src/engine/guardians.ts; the guide's mana cooldown).
+  "priest:healer": [48066, 48071, 48063, 48120, 48173, 48068, 48072, 53007, 48113, 33206, 10060, 14751, 64843, 64901, 988, 552, 48168, 6346, 10890, 586, 48078, 48123, 48135, 48127, 48125, 48158, 48300, 53023, 34433],
   // The Frost Death Knight (S12a1, docs/superpowers/plans/2026-12-07-frost-dk-s12a1.md), grown task by task: Obliterate 51425 (Task 2);
   // Icy Touch 49909, Plague Strike 49921, Blood Strike 49930 and Frost Strike 55268 (Task 3: Glacier Rot's melee case is Frost Strike's;
   // Task 5 tests its strike); Howling Blast 51411 (Task 6);
@@ -606,6 +608,7 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   // The Shadow Priest's bot (13 Dec 2026, server/rotations/shadow-priest.json, Wowhead's guide): its casts and its DoTs.
   "priest:ranged": {
     vampiricTouch: 48160, devouringPlague: 48300, shadowWordPain: 48125, mindBlast: 48127, mindFlay: 48156, shadowWordDeath: 48158,
+    shadowfiend: 34433,
   },
   // The Fury Warrior's bot (13 Dec 2026, server/rotations/fury-warrior.json, Wowhead's guide): its casts and Bloodsurge's Slam! 46916.
   "warrior:melee": {
@@ -685,7 +688,7 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     hymnOfHope: 64901, dispelMagic: 988, abolishDisease: 552, innerFire: 48168,
     // The full bar's (17 Dec 2026): names for the human's spells; the bot's rotation casts none of them.
     fearWard: 6346, psychicScream: 10890, fade: 586, holyNova: 48078, smite: 48123, holyFire: 48135, mindBlast: 48127, shadowWordPain: 48125,
-    shadowWordDeath: 48158, devouringPlague: 48300, mindSear: 53023,
+    shadowWordDeath: 48158, devouringPlague: 48300, mindSear: 53023, shadowfiend: 34433,
     weakenedSoul: 6788, rapture: 47537, borrowedTime: 59891,
   },
 };

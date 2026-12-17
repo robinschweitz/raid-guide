@@ -24,6 +24,12 @@ for (const name of ["spell_hun_generic_scaling", "spell_pet_hit_expertise_scalli
     casts: [],
     calcPeriodic: Object.fromEntries([0, 1, 2].map((i) => [i, (holder) => {
       if (holder.kind !== "pet") throw new Error(`${holder.name}: ${name} on a ${holder.kind} is not built`);
+      // A guardian is no Pet (IsPet false): spell_pet_hit_expertise_scalling's CalcPeriodic returns without a period (SG l.577–578), so its
+      // amounts stay as at the apply (guardians.ts, 17 Dec 2026). spell_hun_generic_scaling is on no guardian.
+      if (holder.ai.guardian !== undefined) {
+        if (name !== "spell_pet_hit_expertise_scalling") throw new Error(`${holder.name}: ${name} on a guardian is not built`);
+        return null;
+      }
       return name === "spell_hun_generic_scaling" ? 2000 : 3000;
     }])),
     effectPeriodic: Object.fromEntries([0, 1, 2].map((i) => [i, (c) => {

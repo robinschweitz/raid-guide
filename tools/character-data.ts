@@ -25,6 +25,7 @@ import { BLESSING_TARGET, BUFF_AURAS, CAST_BUFF_MIN_MS, CHOICE_DEFAULTS, DAMAGE_
 import { SPELL_SPECIFIC, spellSpecificOf } from "../src/engine/spells/spellSpecific.ts";
 import { activeRanks, charmAlternatives, charmCastTime, prepareCharmAISpells, CHARM_PREMADES, type CharmLookup, type CharmRecord, type CharmSlot, type CharmSlots } from "../src/engine/charm.ts";
 import { checkShapeshiftWith } from "../src/engine/spells/shapeshift.ts";
+import { GUARDIAN_KINDS } from "../src/engine/character/guardianKinds.ts";
 
 const OUT = "src/generated/characters.json";
 const PREMADE = ".pb-build/modules/mod-playerbots/conf/playerbots.conf.dist";
@@ -405,17 +406,43 @@ interface SummonCreatureOut {
   name: string; spells: number[]; combatReach: number; minLevel: number; maxLevel: number; faction: number; unitClass: number; type: number;
   baseAttackTime: number; rangeAttackTime: number; damageModifier: number; healthModifier: number; manaModifier: number; armorModifier: number;
   speedRun: number; aiName: string; scriptName: string;
+  /**
+   * A guardian's (character/guardianKinds.ts; 17 Dec 2026) rows for Guardian::InitStatsForLevel (PET l.1069–1470): creature_template's rank,
+   * exp, dmgschool and family; pet_levelstats of its own entry at LEVEL (l.1146–1177; null without a row), else its class's
+   * creature_classlevelstats at LEVEL (l.1178–1197: BaseHealth[exp], BaseMana); creature_template_addon's auras (Creature::LoadCreaturesAddon).
+   */
+  guardian?: { rank: number; exp: number; school: number; family: number; variance: number; addonAuras: number[];
+    levelStats: { health: number; mana: number; armor: number; stats: number[] } | null; classStats: { health: number; mana: number } };
 }
 const summonPropertiesOut: Record<number, { category: number; faction: number; type: number; slot: number; flags: number }> = {};
 const summonCreatures: Record<number, SummonCreatureOut> = {};
 {
   const spellRows = dbc("Spell.dbc"), properties = dbc("SummonProperties.dbc");
   const entries = new Set<number>();
-  for (const id of castIds) {
+  // The summons a cast spell makes itself or through its triggers (17 Dec 2026, the guardians: Mirror Image 55342's 58832 triggers the three
+  // image summons, Army of the Dead 42650's PERIODIC_TRIGGER_SPELL 23 casts 42651): TRIGGER_SPELL 64 and TRIGGER_MISSILE 32 effects and
+  // PERIODIC_TRIGGER_SPELL auras, followed here because the trigger closure below runs after this block; each spell found is a cast spell.
+  const summonSpells = new Set<number>();
+  {
+    const queue = [...castIds];
+    while (queue.length) {
+      const id = queue.shift()!;
+      if (summonSpells.has(id)) continue;
+      summonSpells.add(id);
+      const row = spellRows.row(id);
+      if (row === undefined) continue;
+      for (let e = 0; e < 3; e++) {
+        const effect = spellRows.u32(row, 71 + e), aura = spellRows.u32(row, 95 + e), trigger = spellRows.u32(row, 116 + e);
+        if (trigger && (effect === 64 || effect === 32 || (effect === 6 && aura === 23)) && spellRows.row(trigger) !== undefined) queue.push(trigger);
+      }
+    }
+  }
+  for (const id of summonSpells) {
     const row = spellRows.row(id);
     if (row === undefined) continue;
     for (let e = 0; e < 3; e++) {
       if (spellRows.u32(row, 71 + e) !== 28) continue;
+      castIds.add(id);
       const propertiesId = spellRows.u32(row, 113 + e), p = properties.row(propertiesId);
       if (p === undefined) throw new Error(`spell ${id} effect ${e}: SummonProperties ${propertiesId} is not in SummonProperties.dbc`);
       summonPropertiesOut[propertiesId] = { category: properties.u32(p, 1), faction: properties.u32(p, 2), type: properties.u32(p, 3), slot: properties.u32(p, 4), flags: properties.u32(p, 5) };
@@ -439,6 +466,24 @@ const summonCreatures: Record<number, SummonCreatureOut> = {};
       for (const id of summonCreatures[entry]!.spells) { castIds.add(id); spellIds.add(id); }
     }
     for (const entry of entries) if (!summonCreatures[entry]) throw new Error(`summon ${entry}: summoned by a kit spell, not in creature_template with a model`);
+    // The guardians' rows (character/guardianKinds.ts): an entry with a guardian kind; its InitStatsForLevel auras and addon auras are its
+    // sheet's passives (records), its spells cast spells (above).
+    for (const entry of entries) {
+      const kind = GUARDIAN_KINDS[entry];
+      if (!kind) continue;
+      const [t] = query(`SELECT \`rank\`, exp, dmgschool, family, unit_class, BaseVariance FROM creature_template WHERE entry=${entry}`);
+      if (!t) throw new Error(`guardian ${entry}: no creature_template`);
+      const [rank, exp, school, family, unitClass, variance] = t.map(Number) as [number, number, number, number, number, number];
+      const [ls] = query(`SELECT hp, mana, armor, str, agi, sta, inte, spi FROM pet_levelstats WHERE creature_entry=${entry} AND level=${LEVEL}`);
+      const levelStats = ls ? { health: Number(ls[0]), mana: Number(ls[1]), armor: Number(ls[2]), stats: ls.slice(3, 8).map(Number) } : null;
+      const [cs] = query(`SELECT basehp0, basehp1, basehp2, basemana FROM creature_classlevelstats WHERE class=${unitClass} AND level=${LEVEL}`);
+      if (!cs) throw new Error(`guardian ${entry}: no creature_classlevelstats of class ${unitClass} at ${LEVEL}`);
+      if (exp < 0 || exp > 2) throw new Error(`guardian ${entry}: expansion ${exp}`);
+      const [addon] = query(`SELECT auras FROM creature_template_addon WHERE entry=${entry}`);
+      const addonAuras = (addon?.[0] ?? "").split(/\s+/).filter(Boolean).map(Number);
+      summonCreatures[entry]!.guardian = { rank, exp, school, family, variance, addonAuras, levelStats, classStats: { health: Number(cs[exp]), mana: Number(cs[3]) } };
+      for (const id of [...kind.auras, ...addonAuras, ...(kind.orcCast ? [kind.orcCast] : [])]) spellIds.add(id);
+    }
   }
 }
 // The items a runner carries (spells/items.ts): the kits' reagents (Spell.dbc 52–59 Reagent, 60–67 ReagentCount; Spell::CheckItems S

@@ -297,6 +297,11 @@ export const SCRIPT_CASTS = {
   spell_pri_divine_hymn: [],
   // Hymn of Hope's tick 64904 only filters its targets (PRI l.338–368).
   spell_pri_hymn_of_hope: [],
+  // The Shadowfiend's (17 Dec 2026, src/engine/guardians.ts): Mana Leech's return 34650 at the owner (PRI l.533–537), Glyph of
+  // Shadowfiend's mana 58227 (PRI l.1001–1004); the scaling's amounts cast nothing (PRI l.96–170).
+  spell_pri_mana_leech: [34650],
+  spell_pri_shadowfiend_death: [58227],
+  spell_pri_shadowfiend_scaling: [],
   // The hunter's scripts (spell_hunter.cpp, HUN; stage S8a1).
   // Aspect of the Viper's mana 34075 (HUN l.422).
   spell_hun_ascpect_of_the_viper: [34075],

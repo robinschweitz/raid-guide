@@ -5,16 +5,20 @@
 // (Spell::_cast S l.3966–3976) and melee swings (U l.2796–2804), OwnerAttackedBy (l.451–470) and KilledUnit (l.413–436); without a victim
 // it follows its owner (HandleReturnMovement l.555–606). A defensive pet's UpdateAI never selects a target itself (l.193–210: only an
 // aggressive or staying one). The charm info's flags are kept on Unit.ai: `petReturning` (IsReturning), `petFollowing` (IsFollowing).
+// The guardians (guardians.ts, 17 Dec 2026: a controllable guardian's AI is PetAI, PAI l.32–42) run the same AI, REACT_AGGRESSIVE
+// (Guardian::InitStats TemporarySummon.cpp l.445): without a victim they select one (SelectNextTarget(true), l.193–204), each follows at its
+// own angle (Minion::m_followAngle), and every controlled unit hears OwnerAttacked (Spell::_cast S l.3969–3974, U l.2796–2804: m_Controlled).
 
 import type { Unit, World } from "./types.ts";
 import { inWorld, type System } from "./world.ts";
-import { ownerOf, PETS, petOf } from "./pet.ts";
+import { controlledOf, ownerOf, PETS, petOf } from "./pet.ts";
 import { chase, follow, stopMoving } from "./movement.ts";
 import { isAttackable } from "./units.ts";
 import { startAttack, stopAttack } from "./spells/swing.ts";
 import { castHooks } from "./spells/hooks.ts";
 import { casterState } from "./spells/state.ts";
 import { AURA_EFFECTS, petDataOf, recordOf, spellInfo, type SpellInfo } from "./spells/data.ts";
+import { petKindOf } from "./character/petSheet.ts";
 import { isPositiveSpell } from "./spells/procs.ts";
 import { canCast, type Intent } from "./spells/castable.ts";
 import { selectTargets } from "./spells/cast.ts";
@@ -67,29 +71,52 @@ export function petAttackStart(world: World, pet: Unit, target: Unit, at: number
 }
 
 /**
- * PetAI::OwnerAttacked (PAI l.472–489): the owner attacked `target`; the pet joins unless it fights a live victim already. Called by the
- * owner's harmful spells (cast.ts launch: Spell::_cast S l.3966–3976) and his melee swings (swing.ts: U l.2796–2804).
+ * PetAI::OwnerAttacked (PAI l.472–489): the owner attacked `target`; each live unit he controls (m_Controlled: his pet and guardians,
+ * pet.ts controlledOf; S l.3969–3974 and U l.2796–2804 walk it, `pet->IsAlive()`) joins unless it fights a live victim already. Called by
+ * the owner's harmful spells (cast.ts launch: Spell::_cast S l.3966–3976) and his melee swings (swing.ts: U l.2796–2804).
  */
 export function ownerAttacked(world: World, owner: Unit, target: Unit, at: number): void {
-  const pet = petOf(world, owner);
-  if (!pet || !casterState(pet)) return;
-  if (victimOf(world, pet)) return;
-  petAttackStart(world, pet, target, at);
+  for (const pet of controlledOf(world, owner)) {
+    if (!pet.alive || !casterState(pet)) continue;
+    if (victimOf(world, pet)) continue;
+    petAttackStart(world, pet, target, at);
+  }
 }
 
+/** MAX_AGGRO_RADIUS 45 (CreatureAI.h): an aggressive pet's auto selection range (PAI l.541). */
+const MAX_AGGRO_RADIUS = 45;
+
 /**
- * PetAI::SelectNextTarget(false) (PAI l.493–553), the defensive pet's: its own attacker (getAttackerForHelper: a unit whose victim it is),
- * its owner's attacker, its owner's victim (his attack target: Unit.target of a runner player, the bots' Attack(target) [I]), else none.
+ * PetAI::SelectNextTarget(allowAutoSelect) (PAI l.493–553): its own attacker (getAttackerForHelper: a unit whose victim it is), its owner's
+ * attacker, its owner's victim (his attack target: Unit.target of a runner player, the bots' Attack(target) [I]), else, for an aggressive
+ * pet allowed to (l.537–551: not returning, or following), the nearest unit it may start to attack within 45 yd
+ * (Creature::SelectNearestTargetInAttackDistance, Creature.cpp l.2469–2482; NearestHostileUnitInAttackDistanceCheck GridNotifiers.h
+ * l.1246–1265: IsWithinDistInMap without radii, then Creature::CanStartAttack l.1921–1960; the height left out [I]). That last search is built only for its empty answer: with a candidate in reach
+ * (a live attackable module creature) CanStartAttack's checks (_IsTargetAcceptable, the aggro distances) are not built, an error.
  * The taunt branch (l.509–519) needs a taunt on the pet: none here.
  */
-function selectNextTarget(world: World, pet: Unit, owner: Unit): Unit | null {
+function selectNextTarget(world: World, pet: Unit, owner: Unit, allowAutoSelect = false): Unit | null {
   const attackerOf = (u: Unit): Unit | null => inWorld(world).find((c) => c.target === u.id && canCreatureAttack(world, c)) ?? null;
   const mine = attackerOf(pet);
   if (mine) return mine;
   const his = attackerOf(owner);
   if (his) return his;
   const victim = owner.target === null ? null : world.units[owner.target] ?? null;
-  return victim && canCreatureAttack(world, victim) ? victim : null;
+  if (victim && canCreatureAttack(world, victim)) return victim;
+  if (allowAutoSelect && (pet.ai.petReturning !== true || pet.ai.petFollowing === true)) {
+    const near = inWorld(world).find((c) => canCreatureAttack(world, c) && Math.hypot(pet.pos.x - c.pos.x, pet.pos.y - c.pos.y) <= MAX_AGGRO_RADIUS);
+    if (near) throw new Error(`${pet.name}: an aggressive pet's auto selection of ${near.name} (SelectNearestTargetInAttackDistance, CanStartAttack Creature.cpp l.1921–1960) is not built`);
+  }
+  return null;
+}
+
+/** A pet's follow spot: PETS' for a pet kind, PET_FOLLOW_DIST and its own m_followAngle for a guardian (guardians.ts). */
+function followSpotOf(pet: Unit): { dist: number; angle: number } {
+  const guardian = pet.ai.guardian as { followAngle: number } | undefined;
+  if (guardian) return { dist: 2, angle: guardian.followAngle };
+  const def = PETS[String(pet.ai.petKind)];
+  if (!def) throw new Error(`${pet.name}: no pet kind`);
+  return { dist: def.followDist, angle: def.followAngle };
 }
 
 /**
@@ -100,22 +127,28 @@ function handleReturnMovement(world: World, pet: Unit, owner: Unit): void {
   stopAttack(pet);
   pet.target = null;
   if (pet.ai.petFollowing === true || pet.ai.petReturning === true) return;
-  const def = PETS[String(pet.ai.petKind)];
-  if (!def) throw new Error(`${pet.name}: no pet kind`);
+  const spot = followSpotOf(pet);
   pet.ai.petReturning = true;
   if (pet.move.kind === "chase") stopMoving(world, pet);
-  follow(pet, owner, def.followDist, def.followAngle);
+  follow(pet, owner, spot.dist, spot.angle);
 }
 
 /**
- * PetAI::KilledUnit (PAI l.413–436), from Unit::Kill when the pet or its owner killed `victim` (U l.13832–13840, l.13888–13891): unless the
- * pet attacks another unit, it stops (AttackStop), then the next target or the way back.
+ * Unit::Kill's KilledUnit calls (U l.13832–13840, l.13888–13891): the killer's player's Pet (Player::GetPet, alive) and a creature killer's
+ * own AI: a guardian killer (guardians.ts) is no GetPet, so it hears its own kill only. A hunter pet killer is its owner's GetPet; its second
+ * call as a creature killer is not made [I: it finds no victim left and repeats the first's choice].
  */
 export function petKilledUnit(world: World, killer: Unit, victim: Unit): void {
   const owner = killer.kind === "pet" ? ownerOf(world, killer) : killer;
   if (!owner || owner.kind !== "player") return;
   const pet = petOf(world, owner);
-  if (!pet || !casterState(pet)) return;
+  if (pet) killedUnit(world, pet, owner, victim);
+  if (killer.kind === "pet" && killer.ai.guardian !== undefined && killer.alive) killedUnit(world, killer, owner, victim);
+}
+
+/** PetAI::KilledUnit (PAI l.414–436): unless the pet attacks another unit, it stops (AttackStop), then the next target or the way back. */
+function killedUnit(world: World, pet: Unit, owner: Unit, victim: Unit): void {
+  if (!casterState(pet)) return;
   const id = casterState(pet)!.melee.target;
   if (id !== null && id !== victim.id) return;
   stopAttack(pet);
@@ -126,17 +159,24 @@ export function petKilledUnit(world: World, killer: Unit, victim: Unit): void {
 }
 
 /**
- * PetAI::UpdateAI (PAI l.148–373) of a defensive following pet, each step: with a live victim, _needToStop (l.47–64: CanCreatureAttack)
- * stops it (_stopAttack, l.73–91), else it fights on (its swings: the runner's, swing.ts); without one, HandleReturnMovement (l.205–210).
- * Arrival at the follow spot: IsFollowing (MovementInform l.687–703).
+ * PetAI::UpdateAI (PAI l.148–373) of a following pet, each step: with a live victim, _needToStop (l.47–64: CanCreatureAttack) stops it
+ * (_stopAttack, l.73–91), else it fights on (its swings: the runner's, swing.ts); without one, a defensive pet's HandleReturnMovement
+ * (l.205–210), an aggressive guardian's SelectNextTarget(true) and AttackStart, else HandleReturnMovement (l.193–204), while it casts nothing
+ * (l.191). Arrival at the follow spot: IsFollowing (MovementInform l.687–703).
  */
 function updatePet(world: World, pet: Unit): void {
   const owner = ownerOf(world, pet);
-  if (!owner || !casterState(pet)) return;
+  const state = casterState(pet);
+  if (!owner || !state) return;
   const victim = victimOf(world, pet);
   if (victim) {
     if (!canCreatureAttack(world, victim)) handleReturnMovement(world, pet, owner);
     return;
+  }
+  if (state.casting) return;
+  if (pet.ai.guardian !== undefined) {
+    const next = selectNextTarget(world, pet, owner, true);
+    if (next) { petAttackStart(world, pet, next, world.time); return; }
   }
   handleReturnMovement(world, pet, owner);
   if (pet.ai.petReturning === true && pet.move.kind === "follow" && pet.move.to === undefined && pet.move.from !== undefined) {
@@ -163,9 +203,8 @@ const PASSIVE = 0x40, NOT_IN_COMBAT = 0x10000000, NO_AUTOCAST_AI = 0x20000;
  * Their order is the export's, spells then talents: PB toggles them over Pet::m_spells, an unordered map [I].
  */
 export function autocastSpells(pet: Unit): number[] {
-  const def = PETS[String(pet.ai.petKind)];
-  if (!def) throw new Error(`${pet.name}: no pet kind`);
-  const data = petDataOf(def.data);
+  // A pet kind's data (PETS' data name is its kind's), or a guardian's (guardians.ts: its ACT_DISABLED spells are its `autocastOff`).
+  const data = petKindOf(pet);
   return [...new Set([...data.spells, ...data.talents])].filter((id) => {
     const r = recordOf(id);
     if (!r) throw new Error(`pet spell ${id}: no record (tools/character-data.ts)`);
