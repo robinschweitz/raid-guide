@@ -26,11 +26,11 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Resto Druid (Khaonan) | done (S3a1, S3a2) | done (S3b) | done (S3c1) | done (S3c2) |
 | Prot Paladin (Durgur) | done (S6a) | done (S6b) | done (S6c1) | done (S6c2) |
 | Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1, S7c1b) | done (S7c2) |
-| MM Hunter (Ocnan) | done (S8a1, S8a2; full bar 17 Dec 2026: Freezing and Immolation Trap built; Explosive and Frost Trap 17 Dec 2026, cast by the trap object) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); pet and traps out | partial (bar on the dummy, 12 Dec 2026; S8c2 rest) |
-| Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026; full bar with Stealth and Vanish 17 Dec 2026, poisons out) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| MM Hunter (Ocnan) | done (S8a1, S8a2; full bar 17 Dec 2026: Freezing and Immolation Trap built; Explosive and Frost Trap 17 Dec 2026, cast by the trap object) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); traps in the kit 17 Dec 2026, not in the rotation | partial (bar on the dummy, 12 Dec 2026; S8c2 rest) |
+| Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026; full bar with Stealth and Vanish 17 Dec 2026; Instant and Deadly Poison IX and the axes 17 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Horn of Winter 17 Dec 2026; Rising Gods check: see Bot rotations) | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
-| Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026; full bar 17 Dec 2026, commit 2ca94c5) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Protection Warrior (stand-in for a tank) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
 | Elemental Shaman (stand-in for Yegos) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems (17 Dec 2026) | done (dummy) |
@@ -38,9 +38,9 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Enhancement Shaman (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems and Fire Nova (17 Dec 2026) | done (dummy) |
 | Retribution Paladin (not in the raid) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Holy Paladin (not in the raid) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); reported, not judged | done (dummy) |
-| Shadow Priest (not in the raid) | partial (manual starter, 11 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); not passed | done (dummy) |
-| Feral Druid, cat (stand-in for a melee) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
-| Feral Druid, bear (stand-in for a tank) | partial (manual starter, 11 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
+| Shadow Priest (not in the raid) | partial (manual starter, 11 Dec 2026; full bar 17 Dec 2026, commit 49f63c3) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); not passed | done (dummy) |
+| Feral Druid, cat (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full bar and form changes in the fight 17 Dec 2026, commit 2ca94c5) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Feral Druid, bear (stand-in for a tank) | partial (manual starter, 11 Dec 2026; full bar and form changes in the fight 17 Dec 2026, commit 2ca94c5) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
 
 "Model" means the unit plays as models.ts MODELS (a damage or healing figure per second, no spells). The sheet itself is
 captured for deathknight-tank, druid-healer, mage-ranged, paladin-tank, priest-healer (tests/fixtures/sheets/) and
@@ -49,7 +49,8 @@ the combo trainer's T1 (the next-button hint, commit 2e4e065), the bots' time be
 see "Before the pull" under Runner and bots). In progress: the combo trainer's T2 (the review; plan 2026-12-07-combo-trainer-t2.md).
 Not yet built: multiplayer.
 
-"Human in the HUD: done (dummy)" means: a bar and a start-page entry, played by hand on the dummy in the browser; no boss fight
+"Engine kit: partial (... full bar/kit ...)" means: every spell a raider of the spec has on the bar is built (the class guides cited at
+specs.ts KITS), but the spec has no parity run against the reference server, so the kit is not called done. "Human in the HUD: done (dummy)" means: a bar and a start-page entry, played by hand on the dummy in the browser; no boss fight
 played with it. Every spec of SPECS has one since 11 Dec 2026 (the mage, hunter and Frost DK bars checked in the browser on
 12 Dec 2026). A bot rotation (server/rotations/) exists for Blood DK, Disc Priest, Fire Mage, Prot Paladin and Resto Druid, and since 13 Dec 2026
 for Affliction, Marksmanship, Frost DK, Balance, Shadow, Elemental, Enhancement, Retribution and Holy Paladin, since 17 Dec 2026 for
