@@ -53,7 +53,8 @@ import "./scripts/index.ts";
 import type { Aura, Periodic, Unit, World } from "../types.ts";
 import { emit, inWorld, type System } from "../world.ts";
 import { removeAuraEntry } from "../combat.ts";
-import { ATTR, AURA_EFFECTS, carriedItem, hasAttr, isAbsentSpell, isNextMeleeSpell, moduleSpellInfo, petAurasOf, petDataOf, POWER, procOf, recordOf, scriptNamesOf, spellInfo, type ProcEntry, type SpellInfo } from "./data.ts";
+import { ATTR, AURA_EFFECTS, carriedItem, EFFECT, hasAttr, isAbsentSpell, isNextMeleeSpell, moduleSpellInfo, petAurasOf, petDataOf, POWER, procOf, recordOf, scriptNamesOf, spellInfo, trapObjectOf, type ProcEntry, type SpellInfo } from "./data.ts";
+import { DEST_CASTER_FRONT } from "./traps.ts";
 import { auraScripts, castProvisions, inScript, provisionHooks, requireScript, takenHooks } from "./hooks.ts";
 import { isImmuneToModelHeal, isImmuneToOutsideHit, isImmuneToPhysical } from "./immunity.ts";
 import { AURA, auraKey, auraProductF, auraSum, heldSum, type CastContext } from "./mods.ts";
@@ -63,7 +64,7 @@ import { gcdOf, powerCostOf } from "./damage.ts";
 import { casterState, type CasterState, type Missile } from "./state.ts";
 import { initialKept, keptOf, maxPowerOf } from "./power.ts";
 import { autocastSpells } from "../petAI.ts";
-import { auraOnCaster, cancelCast, castTriggered, finishLostChannel, checkCastable, inRange, isChanneled, isMoving, isTriggerEffect, land, launch, PERIODIC_AURAS, runTrap, targetKind, tick, tooClose, type TriggerAura } from "./cast.ts";
+import { auraOnCaster, cancelCast, castTriggered, finishLostChannel, checkCastable, checkObjectCastable, inRange, isChanneled, isMoving, isTriggerEffect, land, launch, PERIODIC_AURAS, runTrap, targetKind, tick, tooClose, type TriggerAura } from "./cast.ts";
 import { canMeet, checkProcAura, PROC, procFlagsOf, procModelVictim } from "./procs.ts";
 import { applyAura, AURA_INTERRUPT, removeAurasWithInterruptFlags, removeSpellMods } from "./auras.ts";
 import { exitCombat, initRunes, regenRunicPower } from "./runes.ts";
@@ -712,13 +713,17 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
   const player = unit.kind === "player";
   const named = (id: number): string => `${id} (${recordOf(id)?.name ?? "not exported"})`;
   // Every spell the caster can cast: whether it is cast triggered, and who casts it (for the error).
-  const spells = new Map<number, { spell: SpellInfo; triggered: boolean; by: string }>();
-  const add = (id: number, triggered: boolean, by: string): void => {
+  // `object`: cast by a trap object (cast.ts castFromObject; checkObjectCastable), as are its triggers.
+  const spells = new Map<number, { spell: SpellInfo; triggered: boolean; by: string; object?: true }>();
+  const add = (id: number, triggered: boolean, by: string, object = false): void => {
     const known = spells.get(id);
-    if (known) { known.triggered ||= triggered; return; }
+    if (known) {
+      if (!!known.object !== object) where(by, () => { throw new Error(`spell ${id} cast both by a trap object and by a unit is not built`); });
+      known.triggered ||= triggered; return;
+    }
     let spell!: SpellInfo;
     where(by, () => { spell = spellInfo(id); });
-    spells.set(id, { spell, triggered, by });
+    spells.set(id, { spell, triggered, by, ...(object ? { object: true as const } : {}) });
     addScriptCasts("spell", id, `spell ${named(id)}`);
     // The spells its aura's specific mods cast (scripts/casts.ts SPECIFIC_MOD_CASTS: the Glyph of PW:S's 56160, SAU l.1549–1558).
     for (const cast of SPECIFIC_MOD_CASTS[id] ?? []) add(cast, true, `spell ${named(id)}'s aura casts ${cast} (Aura::HandleAuraSpecificMods)`);
@@ -733,10 +738,15 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
       for (const cast of EFFECT_CASTS[e.effect] ?? []) add(cast, true, `spell ${named(id)} effect ${e.i} casts ${cast} (its effect handler)`);
       // The spells an aura type's proc handler casts by id (scripts/casts.ts AURA_CASTS: aura 225's 41637 and 33110, SAE l.7044–7090).
       if (AURA_EFFECTS.has(e.effect)) for (const cast of AURA_CASTS[e.aura] ?? []) add(cast, true, `spell ${named(id)} effect ${e.i} casts ${cast} (its aura's proc handler)`);
+      // A trap's object casts its spell (TARGET_DEST_CASTER_FRONT 47; traps.ts, cast.ts castFromObject; 17 Dec 2026).
+      if (e.effect >= 104 && e.effect <= 107 && e.target === DEST_CASTER_FRONT) add(trapObjectOf(e.misc).spell, true, `spell ${named(id)} effect ${e.i}'s trap ${e.misc} casts ${trapObjectOf(e.misc).spell}`, true);
       if (!e.trigger) continue;
       // A trigger no store has (Empower Rune Weapon's 53258): EffectTriggerSpell logs and does nothing (SE l.931–937).
       if (isTriggerEffect(e) && isAbsentSpell(e.trigger)) continue;
-      if (isTriggerEffect(e) || (AURA_EFFECTS.has(e.effect) && e.aura === AURA.PERIODIC_TRIGGER_SPELL)) add(e.trigger, true, `spell ${named(id)} effect ${e.i} casts ${e.trigger}`);
+      // A trap object's TRIGGER_SPELL is cast by the object too (EffectTriggerSpell's m_caster, SE l.974); a persistent area's periodic trigger
+      // by the area's caster (HandlePeriodicTriggerSpellAuraTick SAE l.6252: Frost Trap Aura 13810's 18350).
+      if (isTriggerEffect(e)) add(e.trigger, true, `spell ${named(id)} effect ${e.i} casts ${e.trigger}`, object);
+      else if ((AURA_EFFECTS.has(e.effect) || e.effect === EFFECT.PERSISTENT_AREA_AURA) && e.aura === AURA.PERIODIC_TRIGGER_SPELL) add(e.trigger, true, `spell ${named(id)} effect ${e.i} casts ${e.trigger}`);
     }
   };
   // The spells a spell's or an aura's scripts declare they cast (a hook that casts another is an error at that cast).
@@ -817,7 +827,7 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
       addScriptCasts("aura", c.id, `aura ${named(c.id)}`);
     }
   }
-  for (const { spell, triggered, by } of spells.values()) where(by, () => checkCastable(spell, triggered));
+  for (const { spell, triggered, by, object } of spells.values()) where(by, () => (object ? checkObjectCastable(spell) : checkCastable(spell, triggered)));
 }
 
 /**

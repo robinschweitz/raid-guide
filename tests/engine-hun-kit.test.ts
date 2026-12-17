@@ -16,10 +16,10 @@ const AUTO_SHOT = 75, MARK = 53338, SERPENT = 49001, KILL_COMMAND = 34026, RAPID
   ARCANE = 49045, STEADY = 49052, MISDIRECTION = 34477, SILENCING = 34490, READINESS = 23989, BITE = 52474;
 const SHOTS = [CHIMERA, AIMED, MULTI, ARCANE, STEADY, SILENCING];
 
-test("the kit: S8a1's with S8a2's Kill Command, Misdirection, Silencing Shot, Volley, Disengage, Feign Death, Deterrence, Viper and Scorpid Sting, and the full bar's (17 Dec 2026) controls, Mend Pet, Cheetah, Freezing and Immolation Trap", () => {
+test("the kit: S8a1's with S8a2's Kill Command, Misdirection, Silencing Shot, Volley, Disengage, Feign Death, Deterrence, Viper and Scorpid Sting, and the full bar's (17 Dec 2026) controls, Mend Pet, Cheetah, the four traps", () => {
   assert.deepEqual([...KITS["hunter:hunter"]!].sort((a, b) => a - b),
     [75, 781, 3034, 3043, 3045, 5384, 19263, 19884, 23989, 34026, 34074, 34477, 34490, 49001, 49045, 49048, 49050, 49052, 53209, 53338, 58434, 61006, 61847,
-      2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056].sort((a, b) => a - b));
+      2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809].sort((a, b) => a - b));
 });
 
 test("enableCaster's kit check passes for the whole premade with the wolf", () => {

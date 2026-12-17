@@ -14,10 +14,13 @@
 //   GO_JUST_DEACTIVATED, whose update deletes the summoned object (l.920–1000: Delete for an owned object);
 // - its respawn timer, the summoning spell's duration in whole seconds (SE l.4851–4852), ends it at GO_READY's first check (l.681–740:
 //   not spawned by default → GO_JUST_DEACTIVATED).
-// The cast is the owner's here: Spell's unit caster for a GameObject caster is the original caster (GetUnitCasterForEffectHandlers
-// S l.8496–8502; the hit roll from m_originalCaster, S l.2461), so damage, hit, auras and threat are the hunter's. The trap's spells built
-// are those that take the trap's unit only (TARGET_UNIT_TARGET_ENEMY 6: Freezing Trap Effect 14309, Immolation Trap 49054); a spell placed
-// at the trap object itself (TARGET_SRC_CASTER, TARGET_DEST_CASTER: Explosive Trap Effect 49065, Frost Trap 63487) is not built (checkTrap).
+// The cast is the object's (cast.ts castFromObject, 17 Dec 2026): Spell's unit caster for a GameObject caster is the original caster
+// (GetUnitCasterForEffectHandlers S l.8496–8502; the hit roll from m_originalCaster, S l.2461), so damage bonuses, hit, auras, threat and the
+// dynamic objects are the hunter's, while the object's place is the cast's source and destination (TARGET_SRC_CASTER, TARGET_DEST_CASTER,
+// CheckDst) and its effect values have no unit caster (CalcValue SI l.415). Built: the trap's unit alone (Freezing Trap Effect 14309,
+// Immolation Trap 49054), Explosive Trap Effect 49065 (its damage at the enemies around the object, 22/15, and its burning ground at 28),
+// Frost Trap 63487 (its two triggers: 67035 at the unit, Frost Trap Aura 13810's ice slick at the object's place, a persistent area of three
+// effects, area.ts).
 // Our own timing [I]: each object updates once per world step (the server's map update), its first update the step after the summon.
 
 import type { Unit, World } from "../types.ts";
@@ -34,8 +37,6 @@ export const GAMEOBJECT_TYPE_TRAP = 6;
 export const DEST_CASTER_FRONT = 47;
 /** DEFAULT_WORLD_OBJECT_SIZE (ObjectDefines.h l.44), the object's size (its template size is 1 for the hunter's traps, gameobject_template, read 17 Dec 2026). */
 const OBJECT_SIZE = 0.388999998569489;
-/** TARGET_UNIT_TARGET_ENEMY 6 (SharedDefines.h). */
-const UNIT_TARGET_ENEMY = 6;
 
 const f = Math.fround;
 
@@ -43,19 +44,15 @@ const f = Math.fround;
 export interface TrapState { next: number; armedAt: number | null; until: number; target: number | null }
 
 /**
- * Whether a trap's spell is built: every effect at TARGET_UNIT_TARGET_ENEMY 6 alone (the trap's unit), checked at enable for the summoning
- * spell (cast.ts checkEffects). A spell at the trap object's place (TARGET_SRC_CASTER 22, TARGET_DEST_CASTER 18: the GameObject caster's
- * position) is an error.
+ * The trap object's template checked at enable for the summoning spell (cast.ts checkEffects): a GAMEOBJECT_TYPE_TRAP of trap type 1 with a
+ * diameter and an exported spell, which it returns; the spell's shape is cast.ts objectShape's (checkObjectCastable).
  */
 export function checkTrap(spell: SpellInfo, e: EffectData): number {
   const trap = trapObjectOf(e.misc);
   if (trap.type !== GAMEOBJECT_TYPE_TRAP) throw new Error(`spell ${spell.id}: gameobject ${e.misc} of type ${trap.type} at TARGET_DEST_CASTER_FRONT is not built`);
   if (trap.trapType !== 1) throw new Error(`spell ${spell.id}: trap ${e.misc} of trap type ${trap.trapType} (GO l.880–914) is not built`);
   if (!trap.diameter) throw new Error(`spell ${spell.id}: trap ${e.misc} without a diameter (GO l.785–795) is not built`);
-  const r = recordOf(trap.spell);
-  if (!r) throw new Error(`spell ${spell.id}: trap ${e.misc}'s spell ${trap.spell} is not exported`);
-  if (!r.effects.every((x) => x.target === UNIT_TARGET_ENEMY && x.targetB === 0))
-    throw new Error(`spell ${spell.id}: trap ${e.misc}'s spell ${trap.spell} at the trap object's place (TARGET_SRC_CASTER, TARGET_DEST_CASTER from a GameObject caster) is not built`);
+  if (!recordOf(trap.spell)) throw new Error(`spell ${spell.id}: trap ${e.misc}'s spell ${trap.spell} is not exported`);
   return trap.spell;
 }
 

@@ -101,8 +101,9 @@ test("the ally targets leave the positivity of every spell checked before S3a as
     // Mend Pet 48990 (5) and the traps 14311, 49056 (47).
     58643, 58753, 8512, 3738, 58656, 58774, 57722, 58704, 58734, 16190, 58757, 39610, 39609, 58761, 52042, 30708,
     47823, 32182, 526, 52000, 48011, 19658, 57934, 57933, 57623, 15571, 48990, 14311, 49056,
-    // Checked with the hunter's and the rogue's full bars but left out of the kits, so without a record in the export: Explosive and Frost
-    // Trap's spells 49065, 63487, 67035, 13810, 13809, 49067, Sap 51724, Dismantle 51722, Master's Call 53271.
+    // Explosive and Frost Trap 49067, 13809 (47) and their spells 49065 (22/15, 28), 63487 (6, 18), 67035 (6), 13810 (28): on the hunter's
+    // kit since the traps as game objects (17 Dec 2026). Checked with the rogue's and the hunter's full bars but left out of the kits:
+    // Sap 51724, Dismantle 51722, Master's Call 53271.
     49065, 63487, 67035, 13810, 13809, 49067, 51724, 51722, 53271,
     // The warriors' and paladins' full bars (17 Dec 2026, procs.ts's notes): Vigilance 50720 and its 59665, Hand of Salvation 1038 (57);
     // Commanding Shout 47440, checked and left out of the kit (no record).

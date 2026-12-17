@@ -26,7 +26,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Resto Druid (Khaonan) | done (S3a1, S3a2) | done (S3b) | done (S3c1) | done (S3c2) |
 | Prot Paladin (Durgur) | done (S6a) | done (S6b) | done (S6c1) | done (S6c2) |
 | Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1, S7c1b) | done (S7c2) |
-| MM Hunter (Ocnan) | done (S8a1, S8a2; full bar 17 Dec 2026: Freezing and Immolation Trap built, Explosive and Frost out) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); pet and traps out | partial (bar on the dummy, 12 Dec 2026; S8c2 rest) |
+| MM Hunter (Ocnan) | done (S8a1, S8a2; full bar 17 Dec 2026: Freezing and Immolation Trap built; Explosive and Frost Trap 17 Dec 2026, cast by the trap object) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); pet and traps out | partial (bar on the dummy, 12 Dec 2026; S8c2 rest) |
 | Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026; full bar with Stealth and Vanish 17 Dec 2026, poisons out) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Horn of Winter 17 Dec 2026; Rising Gods check: see Bot rotations) | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
@@ -365,11 +365,32 @@ Missing:
   Trap 49056** (spells/traps.ts: the object before the hunter, arming with startDelay in combat, the nearest unit within the diameter,
   the spell cast for the owner, trap type 1's delete, the 30 s respawn timer). Not checked against a reference run; the bots' rotation
   names none of them. Simplified [I]: one object update per world step, its first a step after the summon; the trap's cast is the
-  owner's own triggered cast (no GameObject caster); line of sight always (flat ground); the respawn timer in ms, not whole seconds.
-- **Explosive Trap 49067 and Frost Trap 13809** — not built: their spells start at the trap object itself (Explosive Trap Effect
-  49065 at TARGET_SRC_CASTER 22 / 15 and a dynamic object at 28; Frost Trap 63487's 13810 at TARGET_DEST_CASTER 18), so the
-  GameObject caster's own position would have to reach the target selection (traps.ts checkTrap refuses them) — not in KITS.
-  The rotation names no trap.
+  owner's own triggered cast with the object's place (cast.ts castFromObject; no GameObject unit); line of sight always (flat ground);
+  the respawn timer in ms, not whole seconds.
+- **Explosive Trap 49067 and Frost Trap 13809 (17 Dec 2026)** — built, on KITS and the hunter bar (tests/engine-traps.test.ts): the
+  trap's spell cast by the object (cast.ts castFromObject: m_caster the GameObject, m_originalCaster the hunter, S l.608–680, GO
+  l.836–914). Explosive Trap Effect 49065: its impact at TARGET_SRC_CASTER 22 / 15 around the object (no target reach and no leeway
+  from a GameObject caster, S l.9503–9519, O l.1791–1793), its value without a unit caster (SI l.409–448: no per-level), the done bonus
+  by the hunter (SE l.677–684), MAGIC damage class (SIC l.670–681, tools/character-data.ts CORRECTIONS), and its burning ground (the
+  hunter's dynamic object at 28, SE l.1937–1971). Frost Trap 63487: 67035 at the unit that set it off (6), 13810 at the object (18):
+  one dynamic object for its three persistent-area effects (area.ts: MOD_DECREASE_SPEED and MOD_CRIT_CHANCE_FOR_CASTER held by the
+  units inside as `dynamic` aura entries, SA l.3013–3071; the PERIODIC_TRIGGER_SPELL's Dummy Trigger 18350 every 2 s, which has no
+  handler in AzerothCore: cast.ts DUMMY_NO_EFFECT). One trap per category: the shared cooldown of categories 411 and 1250 (cast.ts
+  shareCategoryCooldown, P l.11198–11240). Traps are laid at the hunter's feet (TARGET_DEST_CASTER_FRONT 47, as Freezing Trap): no
+  ground cursor, so no Wow.exe trace was needed. The rotation names no trap (server/rotations/marksmanship-hunter.json's note: the
+  guide's Explosive Trap is thrown with Trap Launcher, which 3.3.5a's Spell.dbc does not hold; the bots keep their range).
+  Not checked: a reference run, Rising Gods, the browser. Simplified or not built:
+  - **The immunity of a unit inside a persistent area** (Aura::UpdateTargetMap SA l.596–700) is asked only for areas whose effects are
+    held (Frost Trap's); the older areas (Death and Decay, Consecration, Volley, Blizzard, Explosive Trap's burning ground) keep their
+    behaviour, so the golden runs do not move. [I]
+  - **Procs of a spell cast by a trap object** — simplified [I]: the object is no unit here; its spells are the hunter's triggered
+    casts with the object's place and value rules (cast.ts castFromObject), so the hunter's triggered-cast proc rules apply.
+  - **Lock and Load, Entrapment, T.N.T., Trap Mastery, Resourcefulness** — not the Marksmanship premade's talents; not built.
+  - **movement.ts** reads a `dynamic` aura entry's held MOD_DECREASE_SPEED (one guarded line in pace and walkPace): merge attention
+    with the crowd control stage, which owns movement.ts.
+  - **The Saurfang trap rule** (bots.ts layTrap/traps, director.ts) still lays its own model of Frost Trap (a 2 yd trigger, a 10 yd
+    slow on `aura.speed`, the bot's trapReady) with a model Disengage, not the runner's cast of 13809 and 781. Moving it onto the trap
+    object changes the Saurfang runs and their seeds (tests/engine-saurfang.test.ts "his beasts"); left for its own stage.
 - **Left out of the bar (17 Dec 2026)**, no training use on the trained fights or not the premade's: Raptor Strike and Mongoose Bite
   (the hunter's melee swing and the dodge state are not built), Flare (no stealthed enemies), Scare Beast (no beasts in the trained
   fights' scope), Master's Call 53271 (the pet's charge 54216 and the freedom auras; low use), Aspects of the Hawk, Pack, Wild and
@@ -979,7 +1000,10 @@ to the logs.
   charmed runners; the split does not read them) — divineSacrifice.ts — plan S6c1; spec charmed runners [Fable, Q6].
 - **On-use item spells** (trinkets: no item cooldowns, no shared trinket category; potions) — not modelled — runner — RT
   not-in-S6 [Fable, 5 Dec 2026, answer 9].
-- **Category cooldowns kept by spell, not by SpellCategory** — simplified — state.ts — RT S2c2.
+- **Category cooldowns kept by spell, not by SpellCategory** — simplified — state.ts — RT S2c2. Shared only for the hunter's traps
+  (411, 1250; cast.ts SHARED_CATEGORIES, P l.11198–11240, 17 Dec 2026); the shaman's shocks (19), the paladin's judgements (1210), Aimed
+  Shot and Multi-Shot (85) and the warrior's 132 and 88 are still kept per spell: sharing them changes the damage dealers' rotations
+  and the reference runs (an owner decision).
 - **The shield (armour-class) equipment check; sheet.ts itemFits' INVTYPE_WEAPON case** — not modelled — procs.ts,
   sheet.ts — FNR open points (Item.cpp l.902–906).
 - **canCast does not ask whether the spell is in the caster's kit** — simplified (deciders are per unit) — castable.ts —
@@ -1464,7 +1488,7 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
   - **Guardians' magic resistances from their creature_template** — not read (the dummy's spells are physical); the totems are not in
     pet.ts controlledOf (OwnerAttacked reaches no totem: AC's totems have their own AI).
   - **Bot rotations** — no rotation casts a guardian (shadow-priest.json, disc-priest.json, balance-druid.json unchanged).
-- The Mana Gem's charges; Explosive and Frost Trap; the pets' command bars; Fear, Hex and Polymorph on
+- The Mana Gem's charges; the pets' command bars; Fear, Hex and Polymorph on
   creatures with an AI — not built (the crowd control stage below).
 - **Horn of Winter in the default raid has one source** (the runner Frost DK); the takeover test runs in a raid of two Blood DK tanks.
 - **The Warbringer client-side shapeshift skip** uses the server's affect test as a stand-in; the client's own (0x7283a0) is untraced.
@@ -1509,9 +1533,7 @@ polymorph; Saurfang's Blood Beast takes only stun, root and knockout; the bosses
 - **A creature's control on a diminished victim** (an NPC caster reads the victim's level, U l.11458–11535) — throws (drHitOf); the
   taunt group on a creature with CREATURE_FLAG_EXTRA_OBEYS_TAUNT_DIMINISHING_RETURNS (Deathwhisper 0x80080001 and Saurfang 0x80009 carry it,
   U l.11483–11503) — not built: a taunt has no diminishing on them yet.
-- **Explosive Trap 49067 and Frost Trap 13809** — still not built and not on the hunter kit: their spells start at the trap object
-  (49065 at TARGET_SRC_CASTER 22 and a persistent area at 28; 63487's 13810 at TARGET_DEST_CASTER 18, three persistent-area effects with
-  MOD_DECREASE_SPEED and a PERIODIC_TRIGGER_SPELL, which area.ts does not take). Trap Launcher is not in 3.3.5a.
+- **Explosive Trap 49067 and Frost Trap 13809** — built 17 Dec 2026 (Marksmanship Hunter section above). Trap Launcher is not in 3.3.5a.
 - **Wyvern Sting, Repentance on the Holy Paladin, Entangling Roots and Hibernate on the feral druids** — not added: Wyvern Sting is a
   Survival talent (not the Marksmanship premade's); the others are not their specs' raid utility in the guides quoted at the kits.
 - **Not seen in the browser**: every new bar button, the confused walk of a charmed human player (inputs.ts movedBy "confused"), Sap's

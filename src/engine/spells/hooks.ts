@@ -273,6 +273,8 @@ export const castHooks: {
   procKill?: (world: World, killer: Unit, victim: Unit, at: number) => void;
   /** Filled by cast.ts: a persistent area's PERIODIC_DAMAGE tick on one unit (area.ts tickArea; cast.ts areaDamageTick, S6a Task 7). */
   areaDamageTick?: (world: World, caster: Unit, target: Unit, area: AreaAura, at: number) => void;
+  /** Filled by cast.ts: a persistent area's PERIODIC_TRIGGER_SPELL tick on one unit (area.ts tickArea; cast.ts areaTriggerTick; Frost Trap Aura 13810). */
+  areaTriggerTick?: (world: World, caster: Unit, target: Unit, area: AreaAura, at: number) => void;
   /** Filled by petAI.ts: PetAI::KilledUnit when a pet or its owner killed the victim (Unit::Kill U l.13832–13840, l.13888–13891; S8a2 Task 6). */
   killedUnit?: (world: World, killer: Unit, victim: Unit) => void;
   /**

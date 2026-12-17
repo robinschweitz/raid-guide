@@ -173,9 +173,11 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   },
   "hunter:hunter": {
     // 17 Dec 2026, the full bar (specs.ts KITS): + Wing Clip, Concussive Shot, Distracting Shot, Tranquilizing Shot, Mend Pet, Aspect of the
-    // Cheetah, Freezing Trap, Immolation Trap, clicked after the keys. The frames show the aspects and Rapid Fire.
+    // Cheetah, Freezing Trap, Immolation Trap, clicked after the keys. The frames show the aspects and Rapid Fire. + Explosive Trap and Frost
+    // Trap beside the other traps (17 Dec 2026; Wowhead's Marksmanship guide, specs.ts KITS: Explosive Trap in its "Marksmanship DPS AOE
+    // Rotation", Frost Trap among its crowd control); cast at the hunter's feet like Freezing Trap (TARGET_DEST_CASTER_FRONT 47, no cursor).
     spells: [75, 49001, 53209, 49050, 49052, 49045, 49048, 61006, 53338, 34490, 3045, 34026, 23989, 34477, 58434, 781, 5384, 19263, 3034, 3043, 61847, 34074, 19884,
-      2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056],
+      2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809],
     auras: [61847, 34074, 5118, 3045],
   },
   "mage:ranged": {

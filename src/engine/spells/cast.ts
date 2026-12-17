@@ -25,11 +25,11 @@ import { addDamageThreat, addThreat, applyDamage, attacked, removeAuraEntry, vic
 import { isAttackable, unitDef } from "../units.ts";
 import { AURA_STATE_FAERIE_FIRE, FORM_STEALTH, MOD_SHAPESHIFT, removeStealth, sanctuary } from "./stealth.ts";
 import { casterFrontPoint, checkTrap, DEST_CASTER_FRONT, setTrapTargetCheck, trapStateAt, updateTrap } from "./traps.ts";
-import { ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, hitLinksOf, DIFFICULTY, DMG_CLASS, EFFECT, firstRankOf, hasAttr, isAbsentSpell, POWER, PREVENTION, recordHasAttr, recordOf, scriptNamesOf, spellInfo, trapObjectOf, WEAPON_EFFECTS, type EffectData, type SpellInfo } from "./data.ts";
+import { ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, hitLinksOf, DIFFICULTY, DMG_CLASS, EFFECT, firstRankOf, hasAttr, isAbsentSpell, POWER, PREVENTION, recordHasAttr, recordIds, recordOf, scriptNamesOf, spellInfo, trapObjectOf, WEAPON_EFFECTS, type EffectData, type SpellInfo } from "./data.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, holdsAuraType, isAffected, isControlled, OP, type CastContext } from "./mods.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "./spellSpecific.ts";
 import { checkCritBuilt, critChance, critDoneChance, missChance, rollChance, rollMiss, rollSpellResist } from "./rolls.ts";
-import { calcValue, castSpeedOf, cooldownOf, critDamage, damageDone, damageTaken, effectValue, threatOf } from "./damage.ts";
+import { calcValue, castSpeedOf, categoryCooldownOf, cooldownOf, critDamage, damageDone, damageTaken, effectValue, threatOf } from "./damage.ts";
 import { applyAura, AURA_INTERRUPT, checkAuraBuilt, PERIODIC_HASTE, PERIODIC_LEECH_AURA, PERIODIC_MANA_LEECH, PERIODIC_TRIGGER_SPELL_WITH_VALUE, removeAurasWithInterruptFlags, removeSpellMods, setStackAmount } from "./auras.ts";
 import { critHeal, healBySpell, healingDone, healingTaken, healTick, launchHeal } from "./heal.ts";
 import { addItem, CREATE_ITEM, itemCooldownOf, takeItems } from "./items.ts";
@@ -393,7 +393,10 @@ const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["53385:0", "53385:1", "707
   "52610:0",
   // The bear's: Frenzied Regeneration's effect 1 (its points, read by spell_dru_frenzied_regeneration) and Survival Instincts' health 50322's
   // effect 2 (no script, no family case).
-  "22842:1", "50322:2"]); // Seed of Corruption's detonation visual; Shockwave's percent (no target, read by SE l.373–379).
+  "22842:1", "50322:2",
+  // Dummy Trigger 18350, Frost Trap Aura 13810's periodic trigger (17 Dec 2026): EffectDummy has no case for it and no spell_script_names row
+  // names it (the source has no 18350; acore_world read 17 Dec 2026).
+  "18350:0"]); // Seed of Corruption's detonation visual; Shockwave's percent (no target, read by SE l.373–379).
 /**
  * The SCRIPT_EFFECT effects whose Spell::EffectScriptEffect (SE l.4024–4218) does nothing, by "spell:index", each checked: no by-id or family
  * case (its family switch has GENERIC and ROGUE only, l.4036, l.4175), no spell_script_names row, no spell_scripts row for the DB scripts
@@ -472,8 +475,9 @@ export function checkEffects(spell: SpellInfo): void {
     if (EFFECTS_BUILT.has(e.effect) && (e.effect !== EFFECT.APPLY_AURA || AURAS_BUILT.has(e.aura))) continue;
     // A generic object at the caster's place (summonObject); a trap's (GameObject::Update's trap, GO l.556–1000) is not built.
     if (isCasterObject(e) && e.target === 18 && trapObjectOf(e.misc).type === GAMEOBJECT_TYPE_GENERIC) continue;
-    // A hunter's trap before the caster (TARGET_DEST_CASTER_FRONT 47, 17 Dec 2026): traps.ts, its spell checked as a kit spell (checkTrap).
-    if (isCasterObject(e) && e.target === DEST_CASTER_FRONT) { checkEffects(spellInfo(checkTrap(spell, e))); continue; }
+    // A hunter's trap before the caster (TARGET_DEST_CASTER_FRONT 47, 17 Dec 2026): traps.ts, its spell checked as its object casts it (checkTrap,
+    // checkObjectCastable; runner.ts checkKit checks its triggers).
+    if (isCasterObject(e) && e.target === DEST_CASTER_FRONT) { checkObjectCastable(spellInfo(checkTrap(spell, e))); continue; }
     // Stealth's MOD_SHAPESHIFT of FORM_STEALTH 30 held in the fight (17 Dec 2026): the form CheckCast reads (stealth.ts heldForm, castable.ts).
     if (e.effect === EFFECT.APPLY_AURA && e.aura === MOD_SHAPESHIFT && e.misc === FORM_STEALTH) continue;
     // A built summon (summonData.ts; Spell::EffectSummonType SE l.2448–2557, the totems first): summons.ts at HANDLE_HIT (landAll).
@@ -711,8 +715,25 @@ export const isDestArea = (spell: SpellInfo): boolean => isDestAreaEnemyOnly(spe
  * S l.1791–1840), TargetB the enemies around it (SelectImplicitAreaTargets S l.1341–1386), as Flamestrike's 16.
  */
 const isDestAreaEnemyOnly = (spell: SpellInfo): boolean => spell.effects.length > 0 && spell.effects.every((e) => e.target === 87 && e.targetB === 16);
-/** An effect at the destination area's enemies: TargetA 16, or 87 or 22 with 16 (isDestArea, atDestArea). */
-const atDestAreaEnemy = (e: EffectData): boolean => e.target === 16 || ((e.target === 87 || e.target === 22) && e.targetB === 16);
+/** An effect at the destination area's enemies: TargetA 16, or 87 or 22 with 16 (isDestArea, atDestArea); a trap object's 22 with 15 (isObjectSrcArea). */
+const atDestAreaEnemy = (e: EffectData): boolean => e.target === 16 || ((e.target === 87 || e.target === 22) && e.targetB === 16) || (e.target === 22 && e.targetB === 15);
+/**
+ * Effects at TARGET_SRC_CASTER 22 with TARGET_UNIT_SRC_AREA_ENEMY 15 beside a persistent area at TARGET_DEST_DYNOBJ_ENEMY 28, both present
+ * (Explosive Trap Effect 49065, cast by its trap object; 17 Dec 2026): the source is the object's place (SelectEffectImplicitTargets S l.1041–1046:
+ * SetSrc(*m_caster)), and 28's destination, which no effect set, CheckDst's m_caster too (S l.1793–1797). Both centres are the object, the
+ * area check from it the same for the SRC and DEST references (S l.9503–9519), and a GameObject has no leeway (O l.1791–1793: a player's
+ * only): selected as a destination area at the object (castTriggeredNow's ctx.dest). From a unit's cast (no object) it is an error (selectTargets).
+ */
+const isObjectSrcArea = (spell: SpellInfo): boolean => spell.effects.some((e) => e.target === 22 && e.targetB === 15)
+  && spell.effects.some((e) => e.target === 28 && e.targetB === 0 && e.effect === EFFECT.PERSISTENT_AREA_AURA)
+  && spell.effects.every((e) => (e.target === 22 && e.targetB === 15) || (e.target === 28 && e.targetB === 0 && e.effect === EFFECT.PERSISTENT_AREA_AURA));
+/**
+ * Every effect a TRIGGER_SPELL at TARGET_UNIT_TARGET_ENEMY 6 or at TARGET_DEST_CASTER 18, both present (Frost Trap 63487, its trap object's
+ * spell): EffectTriggerSpell at HANDLE_LAUNCH for 18 (its trigger at the cast's destination, the object's place) and at HANDLE_LAUNCH_TARGET
+ * for 6 (SE l.808–975; castFromObject).
+ */
+const isObjectTriggers = (spell: SpellInfo): boolean => spell.effects.length > 0 && spell.effects.every((e) => e.effect === EFFECT.TRIGGER_SPELL && e.targetB === 0 && (e.target === 6 || e.target === 18))
+  && spell.effects.some((e) => e.target === 6) && spell.effects.some((e) => e.target === 18);
 /**
  * Every effect TARGET_UNIT_TARGET_ALLY 21 with TARGET_UNIT_LASTTARGET_AREA_PARTY 37 (Prayer of Healing 48072, Spell.dbc read 6 Dec 2026; S7a1
  * Task 7): the explicit target (TargetA), then the party of the last target added for the effect around it (TargetB: reference LAST,
@@ -817,8 +838,10 @@ export function effectTargets(world: World, caster: Unit, explicit: Unit | null,
     // enemyAreaAtChannel; the radius the area effect's with SPELLMOD_RADIUS (SI l.554–571).
     const dest = ctx?.dest;
     if (!dest) throw new Error(`spell ${spell.id}: TARGET_UNIT_DEST_AREA_ENEMY without the cast's destination (castable.ts planCast)`);
+    if (isObjectSrcArea(spell) && !ctx?.object) throw new Error(`spell ${spell.id}: TARGET_SRC_CASTER with a persistent area from a unit caster (its source the caster, its area at CheckDst) is not built`);
+    // CalcRadius(m_caster) takes the owner's spell mods for a GameObject (GetSpellModOwner O l.3369–3373), as the caster's here.
     const radius = applyModF(caster, spell, OP.RADIUS, spell.effects.find(atDestAreaEnemy)!.radius, ctx);
-    return limitTargets(world, caster, spell, areaAroundPoint(world, caster, dest, radius).filter((u) => checkTargetCreatureType(world, spell, u)));
+    return limitTargets(world, caster, spell, areaAroundPoint(world, caster, dest, radius, !ctx?.object).filter((u) => checkTargetCreatureType(world, spell, u)));
   }
   if (kind === "enemyAreaAtChannel") {
     // SelectImplicitAreaTargets (S l.1341–1386) at the channel's destination: WorldObjectSpellAreaTargetCheck (S l.9503–9519) with
@@ -1064,9 +1087,12 @@ function coneTargets(world: World, caster: Unit, spell: SpellInfo, ctx?: CastCon
     && (withinBoundaryRadius(world, caster, u) || hasInArc(caster, u, angle)) && checkTargetCreatureType(world, spell, u));
 }
 
-/** areaAround at a point (a channel's destination, S8a2 Task 13): the same check from the point, 3D when both heights are known. */
-function areaAroundPoint(world: World, caster: Unit, center: Point, radius: number): Unit[] {
-  const reachCounts = (u: Unit): boolean => caster.kind === "player" && u.kind !== "player";
+/**
+ * areaAround at a point (a channel's destination, S8a2 Task 13): the same check from the point, 3D when both heights are known. `unitCaster`
+ * false: m_caster is a GameObject (a trap's cast), whose check adds no target reach (S l.9503–9508: _caster->ToUnit() is null).
+ */
+function areaAroundPoint(world: World, caster: Unit, center: Point, radius: number, unitCaster = true): Unit[] {
+  const reachCounts = (u: Unit): boolean => unitCaster && caster.kind === "player" && u.kind !== "player";
   // isEnemyOf: a charmed player is an enemy (charmed runners Task 5)
   return inWorld(world).filter((u) => u !== caster && u.alive && isEnemyOf(world, caster, u)
     && f(Math.sqrt(distSqToPoint(u, center))) <= (reachCounts(u) ? f(radius + f(u.combatReach)) : radius));
@@ -1240,7 +1266,7 @@ const DEST_TARGETS: ReadonlySet<number> = new Set([28, 87]);
 const SPLIT_PAIRS: ReadonlySet<string> = new Set(["6/0", "25/0", "47/0", "53/16", "21/0", "1/0", "57/0"]);
 
 /** The kind of targets effectTargets (selectTargets for "split") selects for the spell; the kinds and areas it does not build are an error. */
-export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "master" | "pet" | "casterAndPet" | "casterAndArea" | "explicit" | "chain" | "area" | "casterArea" | "allyArea" | "allyCasterArea" | "partyAreaAtChannel" | "partyAreaAtTarget" | "enemyAreaAtChannel" | "dest" | "destAndCaster" | "destArea" | "cone" | "split" | "summon" {
+export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "master" | "pet" | "casterAndPet" | "casterAndArea" | "explicit" | "chain" | "area" | "casterArea" | "allyArea" | "allyCasterArea" | "partyAreaAtChannel" | "partyAreaAtTarget" | "enemyAreaAtChannel" | "dest" | "destAndCaster" | "destArea" | "cone" | "split" | "summon" | "objectTriggers" {
   // Every effect TARGET_UNIT_CASTER 1 with TARGET_UNIT_MASTER 27 (Culling the Herd's 70893, S8a2 Task 7): TargetA adds the caster, TargetB
   // its GetCharmerOrOwnerUnit (SelectImplicitCasterObjectTargets S l.1854–1905: l.1865–1867, checked by AddUnitTarget's CheckTarget). Every
   // effect at TARGET_UNIT_MASTER alone (Invigoration's 53412): the master only.
@@ -1274,6 +1300,8 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
     return "partyAreaAtChannel";
   }
   if (spell.effects.length > 0 && spell.effects.every((e) => DEST_TARGETS.has(e.target) && e.targetB === 0)) return "dest";
+  // A trap object's triggers (Frost Trap 63487, 17 Dec 2026): castFromObject's alone (traps.ts), refused for a unit's cast (checkTriggered).
+  if (isObjectTriggers(spell)) return "objectTriggers";
   // A destination channel (S8a2 Task 13: Volley 58434, effect 0 PERSISTENT_AREA_AURA at TARGET_DEST_DYNOBJ_ENEMY 28, effect 1 the channel's
   // aura at TARGET_UNIT_CASTER 1): the destination's effects take no unit, the caster takes the others (SelectSpellTargets S l.869–946).
   if (isDestAndCaster(spell)) {
@@ -1295,7 +1323,7 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
   const unsummoned = spell.effects.filter((e) => !isBuiltSummon(e));
   const destSummon = unsummoned.length > 0 && unsummoned.length < spell.effects.length && spell.effects.some((e) => isBuiltSummon(e) && e.target === UNIT_DEST_AREA_ENTRY)
     && unsummoned.every(atDestArea);
-  if (isDestArea(spell) || (spell.effects.length > 0 && spell.effects.every(atDestArea)) || destSummon) {
+  if (isDestArea(spell) || (spell.effects.length > 0 && spell.effects.every(atDestArea)) || destSummon || isObjectSrcArea(spell)) {
     if (spell.effects.some((e) => (e.chain ?? 0) > 1)) throw new Error(`spell ${spell.id}: a chain from an area target (S l.1929–1952) is not built`);
     if (new Set(spell.effects.filter(atDestAreaEnemy).map((e) => e.radius)).size !== 1) throw new Error(`spell ${spell.id}: area effects with different radii (S l.995–1007) are not built`);
     return "destArea";
@@ -1470,7 +1498,10 @@ export function launchDamage(world: World, caster: Unit, target: Unit, spell: Sp
     }
     let d = 0;
     if (e.effect === EFFECT.SCHOOL_DAMAGE) {
-      let value = effectValue(caster, spell, e, rng, ctx, amounts?.[e.i]);
+      // A GameObject's cast (a trap): Spell::CalculateSpellDamage is m_caster's (Spell.h l.491), CalcValue without a unit caster (SI l.415:
+      // no level part, no effect modifiers); the done bonus stays the original caster's (SE l.677–684).
+      if (ctx.object && amounts?.[e.i] !== undefined) throw new Error(`spell ${spell.id}: a trap object's cast with given amounts is not built`);
+      let value = ctx.object ? calcValue(null, { ...recordOf(spell.id)!, id: spell.id }, e.i, rng) : effectValue(caster, spell, e, rng, ctx, amounts?.[e.i]);
       // EffectSchoolDMG's paladin family additions, before the done bonus (SE l.636–671, l.677–684; S6a Task 6).
       if (spell.family === 10 && (spell.familyFlags[1]! & 0x00040000)) value += hammerOfTheRighteousBonus(caster, spell);
       else if (spell.family === 10 && (spell.familyFlags[1]! & 0x00100000)) value += shieldOfRighteousnessBonus(caster, spell);
@@ -1729,7 +1760,7 @@ export function launch(world: World, caster: Unit, state: CasterState, spell: Sp
     takePower(world, caster, state, spell, target, [], [], cost, at, ctx, rng);
     takeItems(caster, spell);
     const provisionCooldown = itemCooldownOf(spell.id) ?? cooldownOf(caster, spell, ctx);
-    if (provisionCooldown && !hasAttr(spell, COOLDOWN_ON_EVENT)) state.cooldowns[spell.id] = at + provisionCooldown;
+    if (provisionCooldown && !hasAttr(spell, COOLDOWN_ON_EVENT)) { state.cooldowns[spell.id] = at + provisionCooldown; shareCategoryCooldown(caster, state, spell, ctx, at); }
     runeList(world, caster, spell, ctx, at);
     emit(world, { e: "spell", unit: caster.id, spell: spell.id, target: target.id });
     procCast(world, caster, spell, ctx, false, at);
@@ -1767,7 +1798,7 @@ export function launch(world: World, caster: Unit, state: CasterState, spell: Sp
   // SendSpellCooldown skips a spell whose cooldown starts on its event (S l.4537–4542): its aura sets it (specificMods.ts, S7a2 Task 5).
   // An item's spell takes the item's cooldowns (items.ts itemCooldownOf, P l.11122–11145).
   const cooldown = itemCooldownOf(spell.id) ?? cooldownOf(caster, spell, ctx);
-  if (cooldown && !hasAttr(spell, COOLDOWN_ON_EVENT)) state.cooldowns[spell.id] = at + cooldown;
+  if (cooldown && !hasAttr(spell, COOLDOWN_ON_EVENT)) { state.cooldowns[spell.id] = at + cooldown; shareCategoryCooldown(caster, state, spell, ctx, at); }
   const hits = launchTargets(world, caster, target, spell, targets, masks, ctx, rng, at, undefined, results);
   // SMSG_SPELL_GO after the launch phase (HandleLaunchPhase S l.4090, then SendSpellGo l.4093), before the CAST procs; a
   // spell at a destination names its point (its height as `z`) and no unit. Its rune list first (runeList).
@@ -1855,9 +1886,10 @@ function handleThreat(world: World, caster: Unit, spell: SpellInfo, hits: readon
  */
 function landAll(world: World, caster: Unit, state: CasterState, spell: SpellInfo, hits: TargetHit[], explicit: Unit | null, at: number, ctx: CastContext, dest?: Point): void {
   handleThreat(world, caster, spell, hits, ctx);
-  for (const e of spell.effects) if (e.effect === EFFECT.PERSISTENT_AREA_AURA) {
+  // One dynamic object and aura for all its PERSISTENT_AREA_AURA effects (SE l.1946–1970: m_spellAura made at the first; area.ts).
+  if (spell.effects.some((e) => e.effect === EFFECT.PERSISTENT_AREA_AURA)) {
     if (!dest) throw new Error(`spell ${spell.id}: a persistent area aura without a destination`);
-    createArea(world, caster, state, spell, e, dest, at, ctx);
+    createArea(world, caster, state, spell, dest, at, ctx);
   }
   // The HANDLE_HIT summons in effect order (HandleEffects of each effect, S l.4398–4400): the object at the caster's place.
   for (const e of spell.effects) if (isCasterObject(e)) summonObject(world, caster, spell, e, at);
@@ -2001,7 +2033,7 @@ export function cancelCast(world: World, caster: Unit, at: number): void {
       if (held) removeAuraEntry(world, holder!, held, "cancel", at);
     }
     // Spell::cancel's RemoveDynObject (S l.3886–3891): the channel's dynamic object goes (Volley's area, S8a2 Task 13).
-    for (const area of state.areas.filter((x) => x.spell === casting.spell)) removeArea(world, caster, state, area);
+    for (const area of state.areas.filter((x) => x.spell === casting.spell)) removeArea(world, caster, state, area, at);
     removeSpellMods(world, caster, casting.ctx, at);
     releaseRangedTimer(state, at);
     state.melee.resume = Math.max(state.melee.resume, at);
@@ -3149,6 +3181,41 @@ castHooks.areaDamageTick = areaDamageTick;
  * `triggeredBy`: the triggering aura's spell; `originalCaster`: that aura's caster, the cast's m_originalCaster
  * (Unit::CastSpell U l.1387–1389), kept when it is not the casting unit.
  */
+/**
+ * The categories whose cooldown the engine shares (P l.11198–11240): the hunter's traps, Freezing Trap 14311 with Frost Trap
+ * 13809 (411) and Immolation Trap 49056 with Explosive Trap 49067 (1250), "one trap per category". The other kits' shared
+ * categories (the shaman's shocks 19, the paladin's judgements 1210, Aimed Shot and Multi-Shot 85, the warrior's 132 and
+ * 88) are still kept per spell: sharing them changes the damage dealers' rotations and the reference runs (docs/GAPS.md,
+ * "Category cooldowns kept by spell").
+ */
+const SHARED_CATEGORIES: ReadonlySet<number> = new Set([411, 1250]);
+let categorySpells: Map<number, number[]> | undefined;
+
+/**
+ * Player::AddSpellAndCategoryCooldowns' category branch (P l.11198–11240): with a category and a category time above 0, every
+ * other spell of the category (sSpellsByCategoryStore, DBCStores.cpp l.438: the spells' Category; the exported spells here)
+ * of the same SpellFamilyName takes the category's time (catrecTime after the COOLDOWN mod, P l.11193), the cast spell its own
+ * (recTime, set by the caller). The item spells' categories (ObjectMgr.cpp l.3886, `(itemId > 0) != isItem`) are not shared.
+ */
+function shareCategoryCooldown(caster: Unit, state: CasterState, spell: SpellInfo, ctx: CastContext | undefined, at: number): void {
+  const category = spell.cast.category;
+  if (!category || !spell.cast.categoryRecovery || !SHARED_CATEGORIES.has(category)) return;
+  if (itemCooldownOf(spell.id) !== null) throw new Error(`spell ${spell.id}: an item spell's shared category ${category} is not built`);
+  const catrec = categoryCooldownOf(caster, spell, ctx);
+  if (catrec <= 0) return;
+  if (!categorySpells) {
+    categorySpells = new Map();
+    for (const id of recordIds()) {
+      const c = recordOf(id)!.cast?.category;
+      if (c && SHARED_CATEGORIES.has(c)) categorySpells.set(c, [...(categorySpells.get(c) ?? []), id]);
+    }
+  }
+  for (const other of categorySpells.get(category) ?? []) {
+    if (other === spell.id || recordOf(other)!.family !== spell.family) continue;
+    state.cooldowns[other] = Math.max(state.cooldowns[other] ?? 0, at + catrec);
+  }
+}
+
 export interface TriggerOptions {
   amounts?: Record<number, number>; triggeredBy?: number; originalCaster?: number; byAura?: TriggerAura;
   /** A channel's destination for its channel category trigger (SetDstChannel, SAE l.6256–6259). */
@@ -3157,6 +3224,8 @@ export interface TriggerOptions {
   notTriggered?: true;
   /** CustomSpellValues' SPELLVALUE_FORCED_CRIT_RESULT (S l.8865): the hit's crit flag, not its damage (S l.2917–2921; Blade Flurry). */
   forcedCrit?: true;
+  /** The cast's m_caster is a GameObject at this place, its owner the casting unit (CastContext.object; castFromObject). */
+  object?: { x: number; y: number; z?: number };
 }
 
 /**
@@ -3184,7 +3253,7 @@ const PASSIVE = ATTR.PASSIVE, ALLOW_CAST_WHILE_DEAD = { ex: 0, bit: 0x00800000 }
  * SI l.1272–1275); the unit kinds not built.
  */
 const TF = { UNIT: 0x2, UNIT_RAID: 0x4, UNIT_ENEMY: 0x80, UNIT_ALLY: 0x100, UNIT_MASK: 0x2 | 0x4 | 0x8 | 0x80 | 0x100 | 0x400 | 0x10000 | 0x100000,
-  DEAD: 0x200 | 0x400 | 0x8000, NOT_BUILT: 0x8 | 0x10000 | 0x100000 } as const;
+  DEAD: 0x200 | 0x400 | 0x8000, NOT_BUILT: 0x8 | 0x10000 | 0x100000, /** TARGET_FLAG_DEST_LOCATION (SharedDefines.h). */ DEST_LOCATION: 0x40 } as const;
 /**
  * The flag SpellImplicitTargetInfo::GetExplicitTargetMask gives each implicit target of reference TARGET (SI l.151–185), by its row of
  * SpellImplicitTargetInfo::_data (SI l.211–326, target k at l.213 + k): object GOBJ → TARGET_FLAG_GAMEOBJECT, GOBJ_ITEM →
@@ -3365,6 +3434,7 @@ function checkTriggered(spell: SpellInfo): void {
   checkEffects(spell);
   if (targetKind(spell) === "dest") throw new Error(`spell ${spell.id}: a triggered spell at a destination is not built`);
   if (targetKind(spell) === "split") throw new Error(`spell ${spell.id}: a triggered spell with split targets is not built`);
+  if (targetKind(spell) === "objectTriggers") throw new Error(`spell ${spell.id}: a trap object's triggers from a unit's cast are not built (castFromObject)`);
   // TRIGGERED_CAST_DIRECTLY casts a channel with a duration through the spell's update, not at once (S l.3771).
   if (isChanneled(spell)) throw new Error(`spell ${spell.id}: a triggered channel is not built`);
 }
@@ -3471,8 +3541,106 @@ export function removeObject(world: World, owner: Unit, object: NonNullable<Unit
  * of the world when it is gone.
  */
 export function runTrap(world: World, owner: Unit, object: NonNullable<Unit["objects"]>[number], at: number): void {
-  if (updateTrap(world, owner, object, at, (target, id) => castTriggered(world, owner, target, id, at, { originalCaster: owner.id })) === "gone") removeObject(world, owner, object);
+  const place = { x: object.pos.x, y: object.pos.y, ...(object.z !== undefined ? { z: object.z } : {}) };
+  if (updateTrap(world, owner, object, at, (target, id) => castFromObject(world, owner, place, target, id, at)) === "gone") removeObject(world, owner, object);
 }
+
+/**
+ * GameObject::CastSpell (O l.3291–3314) of a trap object at `place` with its owner as the original caster (GO l.892–897): a Spell whose m_caster
+ * is the object, its unit caster for the effect handlers the owner (GetUnitCasterForEffectHandlers S l.8496–8502), its hit roll the owner's
+ * (S l.2461). Each shape its own way (objectShape):
+ * - "unit" (Freezing Trap Effect 14309, Immolation Trap 49054) and "area" (Explosive Trap Effect 49065): castTriggered for the owner with the
+ *   object's place (TriggerOptions.object: the source, the destination and the area check at the object, no unit caster's effect values);
+ * - "triggers" (Frost Trap 63487): EffectTriggerSpell (SE l.808–975): HANDLE_LAUNCH first (HandleLaunchPhase S l.8621–8628), the trigger of an
+ *   effect at TARGET_DEST_CASTER 18 cast by the object at its destination, the object's place, with the trap's unit as the unit target
+ *   (SE l.943–958: SetDst for a trigger with TARGET_FLAG_DEST_LOCATION; m_targets' unit); then HANDLE_LAUNCH_TARGET at the unit, if the hit
+ *   roll lands (DoAllEffectOnLaunchTarget S l.8701–8708), the trigger of the effect at 6 that needs the caster (SE l.938–942);
+ * - "dest" (Frost Trap Aura 13810, a trigger at the object's place): its persistent area at the destination (objectArea), no unit.
+ * The cast's own SPELL_GO names the owner (the stream has no object caster). Not built (traps.ts head): the object cast's procs as a
+ * GameObject's (its triggers' casts raise the owner's triggered procs, as castTriggered's), a reflect onto the owner (S l.8704–8706).
+ */
+export function castFromObject(world: World, owner: Unit, place: Point, target: Unit | null, id: number, at: number): void {
+  const spell = spellInfo(id);
+  const shape = objectShape(spell);
+  if (shape === "unit" || shape === "area") {
+    if (shape === "unit" && !target) throw new Error(`spell ${id}: a trap object's unit spell without its unit`);
+    castTriggered(world, owner, target, id, at, { originalCaster: owner.id, object: { ...place } });
+    return;
+  }
+  checkScriptCast(id);
+  if (shape === "dest") {
+    // A dest spell takes no unit (SelectImplicitDestDestTargets S l.1817–1825: TARGET_DEST_DYNOBJ_ENEMY keeps the destination).
+    outsideScripts(() => {
+      const ctx: CastContext = { spell: id, applied: [], triggered: true, originalCaster: owner.id, object: { ...place }, dest: { ...place } };
+      objectArea(world, owner, spell, place, at, ctx);
+      emit(world, { e: "spell", unit: owner.id, spell: id, target: null, at: { x: place.x, y: place.y }, ...(place.z !== undefined ? { z: place.z } : {}) });
+      removeSpellMods(world, owner, ctx, at);
+    });
+    return;
+  }
+  if (!target) throw new Error(`spell ${id}: a trap object's triggers without its unit`);
+  outsideScripts(() => {
+    const ctx: CastContext = { spell: id, applied: [], triggered: true, originalCaster: owner.id, object: { ...place } };
+    for (const e of spell.effects) if (e.target === 18) {
+      const trigger = spellInfo(e.trigger);
+      if (!(explicitTargetMask(trigger) & TF.DEST_LOCATION)) throw new Error(`spell ${id} effect ${e.i}: a trap object's trigger ${e.trigger} without TARGET_FLAG_DEST_LOCATION (its unit target alone, SE l.951–958) is not built`);
+      if (objectShape(trigger) !== "dest") throw new Error(`spell ${id} effect ${e.i}: a trap object's trigger ${e.trigger} at its destination with unit effects is not built`);
+      castFromObject(world, owner, place, target, e.trigger, at);
+    }
+    const result = rollHit(world, unitRng(world, owner), owner, target, spell, ctx);
+    emit(world, { e: "spell", unit: owner.id, spell: id, target: target.id });
+    // SPELL_MISS_NONE (a block is no miss condition, SpellHitResult O l.3750 on).
+    if (result === "hit" || result === "block") for (const e of spell.effects) if (e.target === 6 && launchTriggerNeedsTarget(spell, e)) castFromObject(world, owner, place, target, e.trigger, at);
+    removeSpellMods(world, owner, ctx, at);
+  });
+}
+
+/**
+ * A trap object's spell's shape (castFromObject): "unit", every effect at TARGET_UNIT_TARGET_ENEMY 6 alone; "area", Explosive Trap Effect's
+ * (isObjectSrcArea); "triggers", Frost Trap's (isObjectTriggers); "dest", every effect a persistent area at TARGET_DEST_DYNOBJ_ENEMY 28 (Frost
+ * Trap Aura 13810). Any other is not built.
+ */
+export function objectShape(spell: SpellInfo): "unit" | "area" | "triggers" | "dest" {
+  if (spell.effects.length > 0 && spell.effects.every((e) => e.target === 6 && e.targetB === 0)) return "unit";
+  if (isObjectSrcArea(spell)) return "area";
+  if (isObjectTriggers(spell)) return "triggers";
+  if (spell.effects.length > 0 && spell.effects.every((e) => e.target === 28 && e.targetB === 0 && e.effect === EFFECT.PERSISTENT_AREA_AURA)) return "dest";
+  throw new Error(`spell ${spell.id}: a trap object's spell at implicit targets ${spell.effects.map((e) => `${e.target}/${e.targetB}`).join(", ")} is not built`);
+}
+
+/**
+ * Whether a trap object's spell is built: checkCastable of a triggered cast where castTriggered casts it ("unit", "area"); "triggers": its
+ * effects (its triggers are checked as object casts themselves, runner.ts checkKit); "dest": its effects and its area (area.ts checkAreaBuilt).
+ */
+export function checkObjectCastable(spell: SpellInfo): void {
+  const shape = objectShape(spell);
+  if (shape === "unit" || shape === "area") { checkCastable(spell, true); return; }
+  checkEffects(spell);
+  if (scriptNamesOf(spell.id).length) throw new Error(`spell ${spell.id}: a script on a trap object's ${shape} spell is not built`);
+  if (shape === "dest") for (const e of spell.effects) checkAreaBuilt(spell, e);
+  if (shape === "triggers") for (const e of spell.effects) if (e.target === 6 && !launchTriggerNeedsTarget(spell, e)) throw new Error(`spell ${spell.id} effect ${e.i}: a trap object's trigger at its unit that needs no unit (its LAUNCH cast) is not built`);
+  procFlagsOf(spell);
+}
+
+/** A trap object's persistent area (EffectPersistentAA SE l.1937–1971): the owner's dynamic object at the destination (area.ts createArea). */
+function objectArea(world: World, owner: Unit, spell: SpellInfo, dest: Point, at: number, ctx: CastContext): void {
+  const state = casterState(owner);
+  if (!state) throw new Error(`spell ${spell.id}: a trap's persistent area of ${owner.name}, who is not a runner caster, is not built`);
+  createArea(world, owner, state, spell, dest, at, ctx);
+}
+
+/**
+ * A persistent area's PERIODIC_TRIGGER_SPELL tick on one unit (HandlePeriodicTriggerSpellAuraTick SAE l.6252–6267): the trigger cast, triggered,
+ * by the aura's caster when it needs one (NeedsToBeTriggeredByCaster: an explicit unit target, SI l.1083–1086), at the unit, with the aura as
+ * the triggering aura (Frost Trap Aura 13810's 18350, Dummy Trigger: a DUMMY no handler takes). A trigger the unit casts is not built.
+ */
+function areaTriggerTick(world: World, caster: Unit, target: Unit, area: AreaAura, at: number): void {
+  const e = spellInfo(area.spell).effects.find((x) => x.i === area.effect)!;
+  const trigger = spellInfo(e.trigger);
+  if (!(explicitTargetMask(trigger) & TF.UNIT_MASK)) throw new Error(`area ${area.spell}: a periodic trigger ${e.trigger} cast by the unit in the area (SAE l.6252) is not built`);
+  castTriggered(world, caster, target, e.trigger, at, { byAura: { holder: target, held: null, effect: e.i, area } });
+}
+castHooks.areaTriggerTick = areaTriggerTick;
 setTrapTargetCheck((world, spell, u) => checkTargetCreatureType(world, spell, u));
 
 export function castTriggered(world: World, caster: Unit, explicit: Unit | null, id: number, at: number, opts: TriggerOptions = {}): void {
@@ -3491,10 +3659,14 @@ function castTriggeredNow(world: World, caster: Unit, explicit: Unit | null, id:
   checkTriggered(spell);
   const ctx: CastContext = { spell: id, applied: [], ...(opts.notTriggered ? {} : { triggered: true as const }), ...(opts.triggeredBy !== undefined ? { triggeredBy: opts.triggeredBy } : {}),
     ...(opts.originalCaster !== undefined && opts.originalCaster !== caster.id ? { originalCaster: opts.originalCaster } : {}), ...(opts.channelDest ? { channelDest: opts.channelDest } : {}),
-    ...(opts.forcedCrit ? { forcedCrit: true as const } : {}) };
+    ...(opts.forcedCrit ? { forcedCrit: true as const } : {}), ...(opts.object ? { object: { ...opts.object } } : {}) };
   // A scripted CastSpell(unit) supplies the unit's location to a destination-area spell (Seed); without a unit the caster's own (InitExplicitTargets
-  // S l.810–822: "or use self"; Intervene's 59667, CastSpell(nullptr), 17 Dec 2026).
-  if (targetKind(spell) === "destArea") { const at = explicit ?? caster; ctx.dest = { ...at.pos, ...(at.z !== undefined ? { z: at.z } : {}) }; }
+  // S l.810–822: "or use self"; Intervene's 59667, CastSpell(nullptr), 17 Dec 2026). A trap object's area is at the object (isObjectSrcArea).
+  if (targetKind(spell) === "destArea") {
+    if (opts.object && !isObjectSrcArea(spell)) throw new Error(`spell ${spell.id}: a destination area from a trap object other than SRC_CASTER's (Explosive Trap Effect's) is not built`);
+    const from = opts.object ? null : explicit ?? caster;
+    ctx.dest = from ? { ...from.pos, ...(from.z !== undefined ? { z: from.z } : {}) } : { ...opts.object! };
+  }
   // Spell::prepare's CheckCast (S l.3655), before the targets are selected.
   if (!checkCast(world, caster, explicit, spell, opts, ctx)) { failTriggered(caster, opts, at); return; }
   const rng = unitRng(world, caster);
@@ -3524,6 +3696,9 @@ function castTriggeredNow(world: World, caster: Unit, explicit: Unit | null, id:
   }
   // handle_immediate's _handle_immediate_phase: a triggered cast goes through Spell::_cast as any (S l.4176), its threat first.
   handleThreat(world, caster, spell, hits, ctx);
+  // Then its HANDLE_HIT effects (S l.4398–4400): a trap object's persistent area at its destination (EffectPersistentAA SE l.1937–1971 with
+  // GetUnitCasterForEffectHandlers, the owner, S l.8496–8502: the dynamic object is the owner's), before the targets (Explosive Trap Effect).
+  if (ctx.object && spell.effects.some((e) => e.effect === EFFECT.PERSISTENT_AREA_AURA)) objectArea(world, caster, spell, ctx.dest ?? ctx.object, at, ctx);
   for (const hit of hits) hitTarget(world, caster, spell, ctx, hit, at, takesUnitTarget(spell) ? explicit : null, opts.amounts);
   comboFinish(world, caster, spell, ctx, hits.some((h) => h.miss && h.unit === explicit));
   procFinish(world, caster, spell, ctx, hits.some((h) => !h.miss && h.crit), at);

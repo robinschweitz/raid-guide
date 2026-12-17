@@ -1194,6 +1194,8 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[34490, 41084, 42671], (s) => { if (s.cast) s.cast.speed = 0; }],
   // SIC l.664–668: Hunter's Mark, every rank: SPELL_DAMAGE_CLASS_MAGIC (cast spells only), SPELL_ATTR3_ALWAYS_HIT 0x40000 (SD l.499).
   [[1130, 14323, 14324, 14325, 53338], (s) => { if (s.cast) s.cast.dmgClass = 1; setAttrEx(s, 3, ATTR3_ALWAYS_HIT); }],
+  // SIC l.670–681: Explosive Trap Effect, every rank: SPELL_DAMAGE_CLASS_MAGIC (cast spells only; 49065 is the trap's, 17 Dec 2026).
+  [[13812, 14314, 14315, 27026, 49064, 49065], (s) => { if (s.cast) s.cast.dmgClass = 1; }],
   // SIC l.772–776: Killing Spree.
   [[51690], (s) => setAttrEx(s, 1, ATTR1_ALLOW_WHILE_STEALTHED)],
   // SIC l.778–784: Blood Tap's visual 47804 (EffectActivateRune's cast): effects 1 and 2 removed, RuneCostID 442 (SpellRuneCost.dbc:
