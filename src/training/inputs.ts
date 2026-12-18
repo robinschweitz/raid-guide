@@ -8,7 +8,7 @@ import { isAttackable } from "../engine/units.ts";
 import { dist } from "../engine/geometry.ts";
 import { casterState } from "../engine/spells/state.ts";
 import { immobilized } from "../engine/movement.ts";
-import { clientAttack, clientCancelAura, clientEscape, clientPress, clientSpellTargetUnit, clientTarget, clientTargetUnit, type PressResult } from "../engine/clientInput.ts";
+import { clientAttack, clientCancelAura, clientEscape, clientPress, clientSpellTargetUnit, clientStopTargeting, clientTarget, clientTargetGround, clientTargetUnit, type PressResult } from "../engine/clientInput.ts";
 import { useSelfRes } from "../engine/spells/selfRes.ts";
 import { petAction, petCommand, petReactBuilt, petSetReact, petToggleAutocast } from "../engine/petAI.ts";
 import { petOf } from "../engine/pet.ts";
@@ -27,7 +27,11 @@ import { STANCE_SPELLS } from "../engine/character/specs.ts";
  * (BuffButton_OnClick's CancelUnitBuff, BuffFrame.lua; cancelAura below).
  */
 export type Input = { kind: "action"; n: number } | { kind: "target"; unit: number } | { kind: "tab" } | { kind: "escape" } | { kind: "selfRes" }
-  | { kind: "pet"; button: PetButton } | { kind: "petAutocast"; spell: number } | { kind: "cancelAura"; spell: number };
+  | { kind: "pet"; button: PetButton } | { kind: "petAutocast"; spell: number } | { kind: "cancelAura"; spell: number }
+  /** A click on the ground in targeting mode (clientTargetGround, 0x527360 → 0x80c340): the camera's ray on the floor, in the plane. */
+  | { kind: "ground"; x: number; y: number }
+  /** The right button in targeting mode: SpellStopTargeting (clientStopTargeting) [Owner's request, 18 Dec 2026; the client's right-click path is not traced]. */
+  | { kind: "stopTargeting" };
 
 /**
  * A buff of the player's right-clicked (BuffButtonTemplate's OnClick, RegisterForClicks("RightButtonUp"): CancelUnitBuff("player", index,
@@ -91,6 +95,8 @@ export function applyInputs(world: World, me: Unit, bar: ActionBar, inputs: read
     }
     if (input.kind === "escape") { clientEscape(world, me, world.time); continue; }
     if (input.kind === "selfRes") { useSelfRes(world, me); continue; }
+    if (input.kind === "ground") { shown(clientTargetGround(world, me, { x: input.x, y: input.y }, world.time)); continue; }
+    if (input.kind === "stopTargeting") { clientStopTargeting(me); continue; }
     if (input.kind === "pet") { petPress(world, me, input.button); continue; }
     if (input.kind === "petAutocast") { petAutocastPress(world, me, input.spell); continue; }
     if (input.kind === "cancelAura") { const info = cancellable(me, input.spell); if (info) clientCancelAura(world, me, info, world.time); continue; }

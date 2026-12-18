@@ -146,7 +146,7 @@ export function destInRange(caster: Unit, spell: SpellInfo, dest: Point, ctx: Ca
  *   scenario.ts places everyone: the client puts a ground target on the surface under the cursor); a flat room (no floor)
  *   gives none, as its units have none. A point off the room's floor has no surface here: an error.
  */
-function destOf(world: World, spell: SpellInfo, point: Vec, unit: Unit | undefined): Point {
+export function destOf(world: World, spell: SpellInfo, point: Vec, unit: Unit | undefined): Point {
   if (unit) return { x: unit.pos.x, y: unit.pos.y, ...(unit.z !== undefined ? { z: unit.z } : {}) };
   const room = world.boss === undefined ? undefined : bossOf(world.boss).room;
   if (!room?.ground) return { x: point.x, y: point.y };

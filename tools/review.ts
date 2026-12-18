@@ -68,6 +68,13 @@ while (world.time < seconds * 1000) {
         if (n === 0) throw new Error(`the advised spell ${now.intent.spell} is not on the ${spec} bar`);
         if (entry.target !== "self" && entry.target !== "aim" && me.target !== now.intent.target) inputs.push({ kind: "target", unit: now.intent.target });
         inputs.push({ kind: "action", n });
+        // A ground spell waits for its point (targeting mode, clientInput.ts): he clicks where the advice aims it, its point or its unit's
+        // feet (castable.ts Intent.dest, the bots' placement).
+        if (spellInfo(now.intent.spell).cast.targets & 0x40) {
+          const at = now.intent.dest ?? world.units[now.intent.target]?.pos;
+          if (!at) throw new Error(`the advised ground spell ${now.intent.spell} has no point and no unit`);
+          inputs.push({ kind: "ground", x: at.x, y: at.y });
+        }
       }
       for (const key of applyInputs(world, me, bar, inputs, charms)) clientRefusals.set(key, (clientRefusals.get(key) ?? 0) + 1);
     }

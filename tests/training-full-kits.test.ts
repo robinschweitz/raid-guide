@@ -8,6 +8,7 @@ import { buildScenario } from "../src/engine/scenario.ts";
 import { run } from "../src/engine/world.ts";
 import { barOf } from "../src/training/actionBar.ts";
 import { applyInputs } from "../src/training/inputs.ts";
+import { clientGroundDecal } from "../src/engine/clientInput.ts";
 import { casterState } from "../src/engine/spells/state.ts";
 import { assignedSlots } from "../src/engine/director.ts";
 import { kill } from "../src/engine/combat.ts";
@@ -115,7 +116,7 @@ test("Reincarnation: each shaman keeps 21169 at death (the Glyph of Renewed Life
 });
 
 test("the warlock's new spells hit the dummy; Rain of Fire ticks; Hellfire burns her", () => {
-  const { world, systems, me, press } = raid("warlock", "ranged");
+  const { world, systems, me, bar, press } = raid("warlock", "ranged");
   for (const spell of [47811, 47838, 47815, 47825]) { press(spell); run(world, 6500, systems); }
   for (const spell of [47811, 47838, 47815, 47825])
     assert.ok(world.events.some(e => e.e === "damage" && e.source === me.id && e.unit === 0 && e.spell === spell && e.amount > 0), `${spell} hits the dummy`);
@@ -123,18 +124,25 @@ test("the warlock's new spells hit the dummy; Rain of Fire ticks; Hellfire burns
   for (let i = 0; i < 4 && !world.events.some(e => e.e === "damage" && e.source === me.id && e.spell === 47857); i++) { press(47857); run(world, 6000, systems); }
   assert.ok(world.events.some(e => e.e === "damage" && e.source === me.id && e.unit === 0 && e.spell === 47857), "Drain Life's damage");
   assert.ok(world.events.some(e => e.e === "heal" && e.unit === me.id && e.spell === 47857), "Drain Life's heal");
-  press(47820); run(world, 9000, systems);
+  press(47820); applyInputs(world, me, bar, [{ kind: "ground", x: world.units[0]!.pos.x, y: world.units[0]!.pos.y }], []); run(world, 9000, systems);
   assert.ok(world.events.filter(e => e.e === "damage" && e.source === me.id && e.unit === 0 && e.spell === 47818).length >= 3, "Rain of Fire's ticks on the dummy");
   press(47823, me.id); run(world, 16000, systems);
   assert.ok(world.events.filter(e => e.e === "damage" && e.source === me.id && e.unit === me.id && e.spell === 47823).length >= 10, "Hellfire's self damage");
 });
 
-test("Rain of Fire from the bar lands at the selection's feet as Volley does (S2c2's ground rule): its area aura on the dummy, ticks within 8 yd only", () => {
-  const { world, systems, me, press } = raid("warlock", "ranged");
+test("Rain of Fire from the bar waits for its ground point and lands where it is clicked (clientInput.ts clientTargetGround): its area aura on the dummy, ticks within 8 yd only", () => {
+  const { world, systems, me, bar, press } = raid("warlock", "ranged");
   const dummy = world.units[0]!;
   const near = secondDummy(world, { x: dummy.pos.x + 6, y: dummy.pos.y }), far = secondDummy(world, { x: dummy.pos.x, y: dummy.pos.y + 12 });
   me.pos = { x: dummy.pos.x - 25, y: dummy.pos.y };
   press(47820);
+  assert.equal(casterState(me)!.client.targeting, 47820, "targeting mode (0x80cce0 at 0x80d7f1)");
+  assert.equal(clientGroundDecal(world, me, dummy.pos)!.reach, "in");
+  assert.equal(clientGroundDecal(world, me, { x: me.pos.x - 40, y: me.pos.y })!.reach, "out");
+  assert.equal(clientGroundDecal(world, me, { x: me.pos.x - 200, y: me.pos.y })!.reach, "none");
+  assert.equal(clientGroundDecal(world, me, dummy.pos)!.radius, 8);
+  assert.deepEqual(applyInputs(world, me, bar, [{ kind: "ground", x: dummy.pos.x, y: dummy.pos.y }], []), []);
+  assert.equal(casterState(me)!.client.targeting, null);
   run(world, 9000, systems);
   // The dynamic object's DUMMY aura 47820 at TARGET_DEST_DYNOBJ_ENEMY on the units within its 8 yd, the tick 47818 at the channel's
   // destination (TARGET_DEST_CHANNEL_TARGET 76, TARGET_UNIT_DEST_AREA_ENEMY 16 of 8 yd), as Volley's (tests/engine-hun-volley.test.ts).

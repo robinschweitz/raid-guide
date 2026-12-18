@@ -1173,6 +1173,10 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   24907,
   47476, 49039, 48266, 48265, 33891, 24867, 24864, 17099, 17057, 2893, 3137, 48575, 8983, // The Death Knight and druid kits (17 Dec 2026, above).
   47843, 31117, 57946, 31818, // Unstable Affliction and its backlash; Life Tap and its mana gain on self.
+  // 18 Dec 2026 (found by the ground-targeting check): Blood Pact 47982, the Imp's APPLY_AREA_AURA_PARTY 65 of MOD_INCREASE_HEALTH_2 230 +1330
+  // at TARGET_UNIT_CASTER 1: positive (SI l.3057–3262). Improved Blizzard's Chilled 12484: MOD_DECREASE_SPEED 33 −25 at
+  // TARGET_UNIT_TARGET_ENEMY 6 (not at the caster: negative, SI l.3185–3191) and MOD_HEALING_PCT 118 0 at 6 (negative by its target, SI l.3280).
+  47982, 12484,
   70840, // Devious Minds: damage bonus on self (warlock T10 four-piece).
   // The Destruction Warlock (17 Dec 2026; Spell.dbc read that day; spell_custom_attr: Conflagrate's only row, CU_NO_POSITIVE_TAKEN_BONUS
   // 0x200000, db_world 2026_07_25_06.sql l.48, no CU_POSITIVE/NEGATIVE bit). Negative, at TARGET_UNIT_TARGET_ENEMY 6 (a non-positive target,
