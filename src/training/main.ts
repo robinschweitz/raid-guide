@@ -34,6 +34,7 @@ import { barOf, errorText, hudSpells } from "./actionBar.ts";
 import { rotationNotes } from "./adviceWords.ts";
 import { advisorOf } from "../engine/advice.ts";
 import { casterState } from "../engine/spells/state.ts";
+import { clientGroundDecal, clientGroundTargeting } from "../engine/clientInput.ts";
 import { applyInputs, movedBy, type Input } from "./inputs.ts";
 import { attemptSpan, reviewOf, type Review } from "../engine/review.ts";
 import type { BaselineAnswer, BaselineRequest } from "../engine/baseline.ts";
@@ -245,6 +246,9 @@ async function boot(): Promise<void> {
   // Targeting mode's cursor (Hud.ts): cursor 0x1c of the client's table, Interface\Cursor\UnableCast.blp (0x80d7fc, 0x6163f0).
   const targetingCursor = bar ? await iconUrlOf("Interface\\Cursor\\UnableCast") : undefined;
   if (bar && !targetingCursor) throw new Error("the client's archives have no Interface\\Cursor\\UnableCast.blp (targeting mode's cursor)");
+  // A ground spell's cursor over a point in range: cursor 2 of the same table, Interface\Cursor\Cast.blp (0x4f66c0: 0x616800(2)).
+  const castCursor = bar ? await iconUrlOf("Interface\\Cursor\\Cast") : undefined;
+  if (bar && !castCursor) throw new Error("the client's archives have no Interface\\Cursor\\Cast.blp (a ground spell's cursor in range)");
   // The pet's frame and bar (petBar.ts): the command and react icons from PetActionBarFrame.lua, the family's name and icon from CreatureFamily.dbc.
   const petTextures = bar ? await loadPetTextures(readBytes, parseGlobalStrings) : undefined;
   const petFamily = (id: number) => {
@@ -356,6 +360,17 @@ async function boot(): Promise<void> {
     hud.onPetAutocast = (spell) => { inputs.push({ kind: "petAutocast", spell }); };
     // A buff right-clicked (BuffButton_OnClick's CancelUnitBuff; inputs.ts cancelAura).
     hud.onCancelAura = (spell) => { inputs.push({ kind: "cancelAura", spell }); };
+    // Ground targeting (clientInput.ts clientTargetGround, clientGroundDecal; 18 Dec 2026): while a ground spell waits, the left button on
+    // the 3D view places it at the camera's ray on the floor (0x527360 → 0x80c340), the right button drops it (SpellStopTargeting; the
+    // client's right-click path is not traced [Owner's request]). Both are taken before the camera's own handling (Controls.ts).
+    window.addEventListener("mousedown", (event) => {
+      if (event.target !== canvas || clientGroundTargeting(me) === null || (event.button !== 0 && event.button !== 2)) return;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      if (event.button === 2) { inputs.push({ kind: "stopTargeting" }); return; }
+      const point = groundUnder(event.clientX, event.clientY);
+      if (point) inputs.push({ kind: "ground", x: point[0], y: point[1] });
+    }, { capture: true });
     installControls({
       mover: m, camera: view.camera, canvas, action,
       tab: () => inputs.push({ kind: "tab" }),
@@ -363,6 +378,26 @@ async function boot(): Promise<void> {
     });
     me.target = 0;
   }
+  // The pointer over the view, for the ground decal (0x4f66c0 takes the world frame's hit under the cursor each frame).
+  let pointer: { x: number; y: number } | null = null;
+  window.addEventListener("mousemove", (event) => { pointer = { x: event.clientX, y: event.clientY }; });
+  /** The floor under a point of the window (CSS pixels): WorldView.groundPoint in interface units (768 high, origin bottom left). */
+  function groundUnder(x: number, y: number): [number, number, number] | undefined {
+    const h = window.innerHeight;
+    return view.groundPoint((x * 768) / h, ((h - y) * 768) / h, (window.innerWidth * 768) / h);
+  }
+  let shownCursor: string | undefined;
+  /** The decal and the cursor of a waiting ground spell (clientGroundDecal): a ring of its radius, ours in place of Spell-Shadow-(Un)acceptable.blp. */
+  const groundDecal = (): void => {
+    if (!me || !targetingCursor || !castCursor) return;
+    const hit = pointer && clientGroundTargeting(me) !== null ? groundUnder(pointer.x, pointer.y) : undefined;
+    const decal = hit ? clientGroundDecal(world, me, { x: hit[0], y: hit[1] }) : null;
+    const cursor = decal?.reach === "in" ? castCursor : targetingCursor;
+    if (cursor !== shownCursor) { document.body.style.setProperty("--targeting-cursor", `url(${cursor}) 0 0, crosshair`); shownCursor = cursor; }
+    if (!hit || !decal || decal.reach === "none") return;
+    const ok = decal.reach === "in";
+    view.marks = [...view.marks, { kind: "ring", x: hit[0], y: hit[1], z: hit[2] + 1, radius: decal.radius, color: ok ? [0.55, 1, 0.55, 0.95] : [1, 0.3, 0.3, 0.95], fill: ok ? [0.4, 1, 0.4, 0.18] : [1, 0.2, 0.2, 0.18], width: 0.25 }];
+  };
   let dragging = false;
   if (!me) canvas.addEventListener("mousedown", () => { dragging = true; });
   window.addEventListener("mouseup", () => { dragging = false; });
@@ -410,6 +445,7 @@ async function boot(): Promise<void> {
       view.place({ map: module.room.map, x: spot.x, y: spot.y, z, facing: view.camera.yaw });
     }
     overlay.update();
+    groundDecal();
     view.render(canvas.width, canvas.height);
     hud.update(world, me, now);
     frameTimes.push(performance.now() - work);

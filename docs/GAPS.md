@@ -1940,21 +1940,22 @@ Nothing below is tuned; the numbers are the tool's.
 - **Mouseover casting, the Alt self-cast modifier** — not modelled [Owner: later, with DBM] — clientInput.ts — RT S3c2;
   spec S3.
 - **An options page for autoSelfCast and stopAutoAttackOnTargetChange** — not modelled (defaults only) — RT S3c2.
-- **Ground targeting (Death and Decay's cursor)** — simplified (the target's feet) — clientInput.ts — RT S3c2; NR S2c2.
-  Traced 18 Dec 2026 (not yet built; work stopped for the owner's usage limit): (1) the press: 0x80c790's switch has no case for the ground
-  spells' A[0]; the mask stays Targets 0x40, 0x80bc80 fits no unit (no mask bit for 0x40), so 0x80cce0 enters targeting mode (0xd3f4e4) as
-  for a unit; the engine's engine side already takes a point (castable.ts Intent.dest, destInRange S l.7433–7439). (2) The ground click:
-  GameUI 0x527360 (a terrain hit, kind 1) → 0x80c340: in targeting mode with mask 0x40 it writes the point into the cast (+0x64..+0x6c, the
-  transport GUID +0x50), sets target flag 0x40, clears it from the mask and sends (0x80ac90(0)) when the mask is 0; no range test there.
-  (3) The decal, per frame 0x4f66c0 (WorldFrame): only while 0xd3f4e4 is set and the mask has 0x60 (0x7fd620, 0x7fd750); 0x803ee0(point, 1):
-  the squared 3D distance player→point (0x4f61d0) inside [min², max²] of 0x801650 (no unit: 0x7ff480 with the friendly pair when 0x7fe1b0
-  answers 1, no combat reaches, SPELLMOD_RANGE) → 0: texture Interface\SpellShadow\Spell-Shadow-Acceptable.blp (table 0xac799c, loaded
-  by 0x4fabd0 into 0xb74350) and cursor 2; beyond max² × 16 (0x9e8ccc) → 2: no decal (index 3), cursor 0x1c; else → 1:
-  Spell-Shadow-Unacceptable.blp, cursor 0x1c. The decal's radius 0x8019c0: the larger of effects 0 and 1's SpellRadius (Radius +
-  RadiusPerLevel × UNIT_FIELD_LEVEL, no RadiusMax), then SPELLMOD_RADIUS 6 ((r + flat) × pct × 0.01), capped at 20 yd (0x9f281c). Open:
-  whether a click out of range is refused by the client (0x80c340 does not test it: the server's CheckRange answers) and cursor 2's name.
-  To build: clientInput.ts targeting for 0x40, a clientTargetGround(point) as 0x80c340, the Overlay decal (WorldView.groundPoint exists),
-  the click in Controls.ts, Escape/right click via clientStopTargeting; the bots unchanged (golden).
+- **Ground targeting (18 Dec 2026)** — built (clientInput.ts clientCastTarget, clientTargetGround, clientGroundDecal; training/main.ts,
+  inputs.ts), from Wow.exe: a ground spell's press enters targeting mode (0x80c790 has no case for its A[0], 0x80bc80 fits no unit,
+  0x80cce0 0x80d7ad → 0x80d7f1); the left click on the 3D view places it (0x527360 → 0x80c340: the point into the cast, flag 0x40, the send;
+  no client range test, the server's CheckRange refuses); the decal per frame (0x4f66c0; 0x803ee0: in [min², max²] → Cast cursor,
+  beyond max² × 16 → none, else UnableCast; radius 0x8019c0: effects 0 and 1, SPELLMOD_RADIUS, at most 20 yd). The bots keep their
+  placement (golden identical). Checked headless for every KITS ground spell that builds: Death and Decay (blood, unholy), Flamestrike,
+  Rain of Fire, Force of Nature, Volley (each cast at the clicked point); Blizzard (frost mage) and Shadowfury (destruction) not, their
+  scenarios fail to build on training-engine (positivity of 12484 and of the Imp's 47982 not checked). Not in the kits: Hurricane, Flare,
+  traps (thrown at the caster). Left:
+  - **The decal's look** — simplified: our ring (green in range, red out of it) in place of Interface\SpellShadow\Spell-Shadow-Acceptable.blp
+    / -Unacceptable.blp projected (0x780240, 0x77f2f0 not traced); its rotation (0x7fff60 → 0x4c3380) not built.
+  - **The right button in targeting mode** — SpellStopTargeting by the owner's request; the client's right-click path is not traced.
+  - **0x801650's pair choice without a unit (0x7fe1b0)** — not built (an error when a ground spell's friendly and hostile ranges differ).
+  - **The decal radius's RadiusPerLevel without RadiusMax** — simplified [I]: the export's level-80 CalcRadius (no kit ground spell has a per-level radius).
+  - **The ground point** — simplified: the decal and the click take WorldView.groundPoint's x and y; the height is the room's floor
+    (castable.ts destOf), as the server's, not the client's hit height. Not seen in the browser (the preview serves the main checkout).
 - **The client's power and reagent tests (0x8091d0, 0x8093d0) and 0x739650's other codes** — not modelled (the server's
   refusal shows instead) — clientInput.ts — RT S3c2.
 - **SPELLMOD_RANGE in the client's range test (0x7fd970)** — not modelled (the adapter throws) — spellRange.ts — RT S3c2.
@@ -2269,9 +2270,8 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
   druid's forms); AFLAG_POSITIVE read as SpellInfo::IsPositive [I]; Auto Shot's press while it repeats (0x80da80's 0x6d71e0 and 0xd397d0
   branches: CMSG_CANCEL_AUTO_REPEAT_SPELL, the auto-ranged CVar at 0xbd091c); a sheet's Shadowform from the build carries no infinite
   cooldown [I]; the default UI's checked state (IsCurrentAction 0x5aa240). Not seen in the browser.
-- **Rain of Fire 47820** — checked 17 Dec 2026: it presses as Death and Decay, Volley and Flamestrike (S2c2's rule, the selection's feet;
-  its record has Volley's shape) and lands there (tests/training-full-kits.test.ts); the bar tests' disagree sets are now every ground
-  spell (Targets 0x40), the one cause: the ground cursor (**Ground targeting**, above) is not built.
+- **Rain of Fire 47820** — checked 17 Dec 2026; since 18 Dec it waits for its ground point like every ground spell (**Ground targeting**,
+  above; tests/training-full-kits.test.ts). The bar tests' disagree sets for the ground spells (Targets 0x40) were not re-run.
 - **A charmed model shaman's passive shield charges** — throw (procs.ts passiveChargesNotBuilt); only reachable with model shamans.
 - **Totems** — not drawn in 3D, not targetable; Searing Totem's fallback target untraced.
 - **Guardians on the summons module** (17 Dec 2026, src/engine/guardians.ts, character/guardianKinds.ts; tests/engine-guardians.test.ts).

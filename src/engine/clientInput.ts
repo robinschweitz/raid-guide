@@ -101,15 +101,16 @@
 // CheckCast refuses the same casts (castFailed), with the server's code, after the packet; so a press without mana at a friend out of
 // range shows OUT_OF_RANGE where the client shows the power error. The range and target tests are traced (S3c2 Task 1), with these
 // left: SPELLMOD_RANGE in the client's range (0x7fd970(record, 5)), which clientTargets.ts refuses; the reaction table of 0x7251c0 that
-// UnitCanAssist reads (the engine's isValidAssistTarget stands for it); the pet and game-object branches; the ground cursor of a spell
-// with Targets 0x40 (Death and Decay keeps S2c2's rule, the target's feet). Whether SMSG_CAST_FAILED clears the client's GCD entry
+// UnitCanAssist reads (the engine's isValidAssistTarget stands for it); the pet and game-object branches. A ground spell (Targets 0x40)
+// waits for its point (clientTargetGround, clientGroundDecal; 18 Dec 2026). Whether SMSG_CAST_FAILED clears the client's GCD entry
 // (0x7fecc0 sends the failure events; no history write was found) is not traced; with no latency the server's GCD is the same as the
 // client's. That the list of casts keeps a next-swing spell until its swing's SMSG_SPELL_GO is read from 0x805100's removal at a cast's
 // end (0x8054f0), not traced from the SPELL_GO handler (0x80fee0). Where WoWee or benilla-wotlk state these rules was not compared.
 
 import type { Unit, World } from "./types.ts";
 import { hasAttr, spellInfo, type SpellInfo } from "./spells/data.ts";
-import { auraEffectsOfType, isAffected } from "./spells/mods.ts";
+import { applyModF, auraEffectsOfType, isAffected, OP } from "./spells/mods.ts";
+import { destOf } from "./spells/castable.ts";
 import type { Intent } from "./spells/castable.ts";
 import { casterState } from "./spells/state.ts";
 import { serverAttack, serverAttackStop, serverCancelAura, serverCancelCast, serverCastRequest } from "./spells/spellQueue.ts";
@@ -117,7 +118,7 @@ import { formFlagsOf, recordOf } from "./spells/data.ts";
 import { isPositiveSpell } from "./spells/procs.ts";
 import { summonPropertiesOf } from "./spells/summonData.ts";
 import { heldForm } from "./spells/stealth.ts";
-import { spellReach, targetMask } from "./spellRange.ts";
+import { spellRange, spellReach, targetMask } from "./spellRange.ts";
 import { clientMask, impliedTarget, isImpliedTargeting, pressTargetFits, rangeSpellOf, rangeTargetOf, rangeUnitOf } from "./clientTargets.ts";
 import { isValidAssistTarget } from "./spells/friendly.ts";
 import { isAttackable } from "./units.ts";
@@ -175,8 +176,7 @@ export function clientRangeRefusal(world: World, unit: Unit, spell: SpellInfo, n
  * (CMSG_CAST_SPELL with TARGET_FLAG_UNIT), `{ send: null }` (no unit: a mask of 0, 0x80ac90(0) at 0x80c8a3), a local refusal, or
  * targeting mode. `named`: UseAction's or CastSpellByID's unit; undefined takes the selection (0xbd07b0 at 0x80cb48). In its order:
  * - the mask (clientMask: Targets with EffectImplicitTargetA[0]); 0 sends no unit;
- * - a ground spell (Targets 0x40): its targeting mode (the ground cursor) is not built; S2c2's rule stands: the target's feet, the
- *   named unit or the selection (-1 without one: the server refuses);
+ * - a ground spell (Targets 0x40): targeting mode, its point from the ground click (clientTargetGround, 0x80c340);
  * - 0x80bc80 at the unit (clientTargets.ts pressTargetFits) at 0x80cbc1: it fits, sent there. Its own range refusal (0x80c2de) is not
  *   reached for the kits, as 0x809610 measured the same unit with the same mask before (clientRangeRefusal): an error if it is;
  * - autoSelfCast (0x80cbd1): no unit, or a unit 0x7293d0 does not assist (isValidAssistTarget): the player tried the same way
@@ -194,7 +194,14 @@ export function clientCastTarget(world: World, unit: Unit, spell: SpellInfo, nam
   { send: number | null } | { refused: ClientRefusal } | { targeting: true } {
   let mask = clientMask(spell);
   if (mask === 0) return { send: null };
-  if (mask & DEST_LOCATION) return { send: named ?? unit.target ?? -1 };
+  // A ground spell (ground targeting, 18 Dec 2026): 0x80c790's switch has no case for its A[0] (28, 16, 8 in the kits), so the mask stays
+  // Targets 0x40; 0x80bc80 has no test for 0x40 and fits no unit (it falls to 0x80c31e), the self-cast try fails the same way, and 0x80cce0
+  // on 0 keeps a mask without 0x80 waiting (0x80d7ad → 0x80d7f1): targeting mode, the point to come from the ground click (clientTargetGround).
+  // A ground spell with a unit bit beside 0x40 (0x80bc80 would fit the unit and leave 0x40 waiting) is none of the kits'.
+  if (mask & DEST_LOCATION) {
+    if (mask !== DEST_LOCATION) throw new Error(`spell ${spell.id}: a ground spell whose press mask has more than Targets 0x40 (${mask.toString(16)}) is not built`);
+    return { targeting: true };
+  }
   const implied = isImpliedTargeting(spell);
   let id = named ?? unit.target;
   if (implied) {
@@ -477,6 +484,64 @@ export function clientSpellTargetUnit(world: World, unit: Unit, target: number, 
   if (fit === "close") return { sent: false, refused: "SPELL_FAILED_TOO_CLOSE" };
   serverCastRequest(world, unit, { spell: waiting, target: tried.id }, at);
   return { sent: true, attack: false };
+}
+
+/** Whether the spell waiting for a target (0xd3f4e4) waits for a ground point: the mask has 0x60 (0x7fd750; only 0x40 is built). */
+export function clientGroundTargeting(unit: Unit): number | null {
+  const waiting = casterState(unit)?.client.targeting ?? null;
+  return waiting !== null && clientMask(spellInfo(waiting)) & DEST_LOCATION ? waiting : null;
+}
+
+/**
+ * A click on the ground in targeting mode (read 18 Dec 2026): the world frame's click handler 0x527360 hands a terrain hit (its kind 1,
+ * param[5]) first to 0x80c340, which for the waiting cast (0xd3f4e4) with mask 0x40 writes the point (+0x64..+0x6c, its transport GUID
+ * +0x50/+0x54), sets TARGET_FLAG_DEST_LOCATION in the cast's targets (+0x28), clears 0x40 from the mask and sends (0x80ac90(0)) when the mask is
+ * left 0; the send ends the mode (0x80b4f6). 0x80c340 has no range test: a point out of range goes to the server, whose CheckRange answers
+ * (castable.ts destInRange, S l.7433–7439: SPELL_FAILED_OUT_OF_RANGE as castFailed). The send's shapeshift step (0x80ac90, unshiftRefusal)
+ * runs as for a press. Null when no ground spell waits (0x80c340 returns 0: the click is the handler's own, not built here). The point is
+ * in the plane; its height is the room's floor (planCast's destOf), as the server takes it.
+ */
+export function clientTargetGround(world: World, unit: Unit, point: { x: number; y: number }, at: number): PressResult | null {
+  const waiting = clientGroundTargeting(unit);
+  if (waiting === null) return null;
+  const spell = spellInfo(waiting);
+  casterState(unit)!.client.targeting = null;
+  const unshift = unshiftRefusal(world, unit, spell, at);
+  if (unshift) return { sent: false, refused: unshift };
+  serverCastRequest(world, unit, { spell: waiting, target: -1, dest: { x: point.x, y: point.y } }, at);
+  return { sent: true, attack: false };
+}
+
+/** The decal's cap (0x4f66c0: the radius kept below 20.0f at 0x9f281c), and 0x803ee0's far factor (16.0f at 0x9e8ccc, on max²). */
+const DECAL_MAX_RADIUS = 20, DECAL_FAR_FACTOR = 16;
+/**
+ * The ground decal under the cursor while a ground spell waits (the world frame's per-frame 0x4f66c0, read 18 Dec 2026), for the point
+ * `point` (the camera's ray on the ground: WorldView.groundPoint). Null when no ground spell waits (0x7fd620, 0x7fd750: the normal cursor).
+ * - 0x803ee0(point, 1): the squared 3D distance from the player to the point (0x4f61d0) against 0x801650's range without a unit (0x7ff480:
+ *   the row's min and max, no combat reaches, SPELLMOD_RANGE on the max; spellRange.ts with no target): inside [min², max²], both ends
+ *   inclusive, "in" (0): Interface\SpellShadow\Spell-Shadow-Acceptable.blp (the table 0xac799c, loaded by 0x4fabd0 into 0xb74350) and cursor 2
+ *   "Cast" (the cursor table 0xad2808; 0x616800(2)); beyond max² × 16 "none" (2): texture index 3, no decal, cursor 0x1c "UnableCast"; else
+ *   "out" (1): Spell-Shadow-Unacceptable.blp, cursor 0x1c. 0x801650 takes the friendly pair when 0x7fe1b0 answers 1: not built (an error when
+ *   the two pairs differ; the kits' ground spells have one range).
+ * - The radius 0x8019c0: the larger of effects 0 and 1's SpellRadius (EffectRadiusIndex, record +0x170/+0x174: Radius + RadiusPerLevel ×
+ *   UNIT_FIELD_LEVEL, no RadiusMax), then SPELLMOD_RADIUS 6 (0x7fd970(record, 6): (r + flat) × pct × 0.01; mods.ts applyModF stands in), then
+ *   at most 20 (0x4f66c0). [I] The export's radius is AzerothCore's CalcRadius at level 80 (with RadiusMax): the kits' ground spells have no
+ *   RadiusPerLevel, so the two agree.
+ */
+export function clientGroundDecal(world: World, unit: Unit, point: { x: number; y: number }): { spell: number; radius: number; reach: "in" | "out" | "none" } | null {
+  const waiting = clientGroundTargeting(unit);
+  if (waiting === null) return null;
+  const spell = spellInfo(waiting);
+  const c = spell.cast;
+  if (c.range !== c.rangeFriendly || (c.minRange ?? 0) !== (c.minRangeFriendly ?? 0)) throw new Error(`spell ${spell.id}: 0x801650's pair choice for a ground point (0x7fe1b0) is not built`);
+  if (c.rangeFlags & 3) throw new Error(`spell ${spell.id}: a melee or ranged-flag row for a ground point (0x7ff480 without a unit) is not built`);
+  const dest = destOf(world, spell, point, undefined);
+  const { min, max } = spellRange(rangeSpellOf(spell, unit), rangeUnitOf(unit), undefined);
+  const d2 = (dest.x - unit.pos.x) ** 2 + (dest.y - unit.pos.y) ** 2 + ((dest.z ?? 0) - (unit.z ?? dest.z ?? 0)) ** 2;
+  const reach = d2 >= min * min && d2 <= max * max ? "in" : d2 > max * max * DECAL_FAR_FACTOR ? "none" : "out";
+  const base = Math.max(0, ...spell.effects.filter((e) => e.i <= 1).map((e) => e.radius));
+  const radius = Math.min(applyModF(unit, spell, OP.RADIUS, base), DECAL_MAX_RADIUS);
+  return { spell: spell.id, radius, reach };
 }
 
 /**
