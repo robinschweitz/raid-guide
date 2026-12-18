@@ -71,24 +71,26 @@ for Affliction, Marksmanship, Frost DK, Balance, Shadow, Elemental, Enhancement,
 Fury, Protection Warrior, Combat Rogue, the cat, the bear and Restoration Shaman (see Bot rotations): every spec of SPECS has one.
 Since the rogue's, every member of the default raid is a runner (no model players left).
 
-## Unholy Death Knight (deathknight:melee:unholy, work in progress, 18 Dec 2026)
+## Unholy Death Knight (deathknight:melee:unholy, 18 Dec 2026)
 
-Built on branch worktree-agent-a893cdc28ace66611: SpecDef (premade "unholy pve", Blood Presence), gear (T10 melee set, Shadowmourne
-49623, Wowhead P4 jewellery in lowest versions), enhancements (the Frost DK's with Fallen Crusader on the two-hander), KITS entry, charm
-row, Summon Gargoyle (src/engine/gargoyle.ts), Master of Ghouls' pet ghoul (src/engine/petSummon.ts, PET_KINDS ghoul), Shadowmourne's
-procs (scripts/items.ts), Unholy Blight and Wandering Plague (scripts/deathknightUnholy.ts). character-data skips negative item spell ids.
+Built on branch worktree-agent-a893cdc28ace66611 (training-engine merged in): SpecDef (premade "unholy pve", Blood Presence), gear (T10
+melee set, Shadowmourne 49623, Wowhead P4 jewellery in lowest versions), enhancements (the Frost DK's with Fallen Crusader on the
+two-hander), KITS, ACTION_BARS (with the pet ghoul's Gnaw, Leap, Huddle), ROTATION_SPELLS, server/rotations/unholy-dk.json (Wowhead's
+Scourge Strike variant, wowtbc.gg's pre-pull), charm row, Summon Gargoyle (src/engine/gargoyle.ts), Master of Ghouls' pet ghoul
+(src/engine/petSummon.ts, PET_KINDS ghoul), Shadowmourne's procs (scripts/items.ts), Unholy Blight, Wandering Plague, Scourge Strike
+(70890 with SI l.1661–1667's aura filter) and Butchery (scripts/deathknightUnholy.ts), Rage of Rivendare 7293 (damage.ts rageOfRivendare),
+the positivity of 55271, 70890, 49222, 66803, 51206, 50163. Smoke run (tests/engine-spec-unholy.test.ts): the bot on the dummy casts its
+strikes, Death Coil and the Gargoyle without an error, about 6.8k damage per second in the default raid; golden identical.
 
-Unfinished (the kit check still refuses the spec, so it is not playable yet):
-- Not built: spell_dk_scourge_strike (55271 and its shadow part 70890; call items.ts shadowmourneSoulFragment for DK l.2283–2297),
-  spell_dk_butchery, Rage of Rivendare (OVERRIDE_CLASS_SCRIPTS 7293 in MeleeDamageBonusDone, throws on every strike), the positivity
-  checks of Dirge 51206, Desolation 66803, Bone Shield 49222 and Scourge Strike 55271; runtime checks of Crypt Fever / Ebon Plaguebringer
-  (SpellAuras.cpp l.1589–1627), Desolation, Dirge, Morbidity, Outbreak, Impurity, Night of the Dead on the pet ghoul.
-- Missing: ACTION_BARS entry (with pet: [47481, 47482, 47484]), ROTATION_SPELLS and server/rotations/unholy-dk.json (Wowhead's Scourge
-  Strike variant and wowtbc.gg's opener: Unholy Presence for Gargoyle, then Blood Presence), HUMAN_SPECS was added before the kit check
-  passes, tests/engine-spec-key.test.ts still asserts one spec per pair, the spec's smoke test on the dummy.
+Unfinished:
+- The guide's opener in Unholy Presence for the Gargoyle, then the swap to Blood Presence: the rotation stays in Blood Presence.
+- Death and Decay is on in the rotation (Wowhead: "keep it down at all times"); its ground placement by a bot not checked in the browser.
+- Not checked against a reference run: Scourge Strike's multiplier and 70890's amounts, Rage of Rivendare's +10 %, Butchery's runic power
+  on a kill, Crypt Fever / Ebon Plaguebringer (SpellAuras.cpp l.1589–1627), Desolation, Dirge, Morbidity, Outbreak, Impurity, Night of the
+  Dead on the pet ghoul; the Glyph of Scourge Strike's refresh (not in the premade) throws.
 - Hit: the sheet's melee hit is 7.80 % against the 8 % cap (Draenei, no hit talents in the premade): a 0.2 % shortfall, items not swapped.
 - Shadowmourne is item level 284 (the guide's and mod-playerbots' two-hander for this 2H premade), above the other premades' 251–271.
-- Not run after the last merges: golden, the spec, kit, bar, charm and rotation suites; training-engine not merged in.
+- Not run (the owner: fewer tests): the full suite; only tsc, golden and the smoke test. Not checked in the browser.
 
 ## Blood Death Knight (Valdris)
 

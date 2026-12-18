@@ -889,6 +889,13 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     // 17 Dec 2026, before the pull (rotation.ts Entry.prePull): Army of the Dead (src/engine/ghouls.ts).
     armyOfTheDead: 42650,
   },
+  // The Unholy Death Knight's bot (18 Dec 2026, server/rotations/unholy-dk.json, Wowhead's Unholy guide): its casts, its diseases, Desolation
+  // 66803 and Bone Shield 49222 as the buffs it keeps up.
+  "deathknight:melee:unholy": {
+    icyTouch: 49909, plagueStrike: 49921, bloodStrike: 49930, scourgeStrike: 55271, deathCoil: 49895, deathAndDecay: 49938, bloodTap: 45529,
+    empowerRuneWeapon: 47568, summonGargoyle: 49206, boneShield: 49222, hornOfWinter: 57623, armyOfTheDead: 42650,
+    frostFever: 55095, bloodPlague: 55078, desolation: 66803,
+  },
   // The Balance Druid's bot (13 Dec 2026, server/rotations/balance-druid.json, Wowhead's guide): its casts, its debuffs, Eclipse (Lunar)
   // 48518 and (Solar) 48517 as the buffs its filler follows.
   "druid:ranged": {

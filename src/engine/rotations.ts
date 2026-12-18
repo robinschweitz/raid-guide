@@ -10,6 +10,7 @@ import discPriest from "#rotations/disc-priest.json" with { type: "json" };
 import afflictionWarlock from "#rotations/affliction-warlock.json" with { type: "json" };
 import marksmanshipHunter from "#rotations/marksmanship-hunter.json" with { type: "json" };
 import frostDk from "#rotations/frost-dk.json" with { type: "json" };
+import unholyDk from "#rotations/unholy-dk.json" with { type: "json" };
 import balanceDruid from "#rotations/balance-druid.json" with { type: "json" };
 import shadowPriest from "#rotations/shadow-priest.json" with { type: "json" };
 import elementalShaman from "#rotations/elemental-shaman.json" with { type: "json" };
@@ -33,7 +34,7 @@ import beastMasteryHunter from "#rotations/beast-mastery-hunter.json" with { typ
 import { loadRotation, type ResolvedRotation } from "./rotation.ts";
 
 /** The rotation files as written (server/rotations/<file>.json), by file name. */
-export const ROTATION_SOURCES: Readonly<Record<string, unknown>> = { "fire-mage": fireMage, "blood-dk": bloodDk, "resto-druid": restoDruid, "prot-paladin": protPaladin, "disc-priest": discPriest, "affliction-warlock": afflictionWarlock, "marksmanship-hunter": marksmanshipHunter, "frost-dk": frostDk, "balance-druid": balanceDruid, "shadow-priest": shadowPriest, "elemental-shaman": elementalShaman, "enhancement-shaman": enhancementShaman, "ret-paladin": retPaladin, "holy-paladin": holyPaladin, "fury-warrior": furyWarrior, "prot-warrior": protWarrior, "combat-rogue": combatRogue, "feral-cat": feralCat, "feral-bear": feralBear, "resto-shaman": restoShaman, "arcane-mage": arcaneMage, "survival-hunter": survivalHunter, "arms-warrior": armsWarrior, "assassination-rogue": assassinationRogue, "destruction-warlock": destructionWarlock, "holy-priest": holyPriest, "subtlety-rogue": subtletyRogue, "beast-mastery-hunter": beastMasteryHunter };
+export const ROTATION_SOURCES: Readonly<Record<string, unknown>> = { "fire-mage": fireMage, "blood-dk": bloodDk, "resto-druid": restoDruid, "prot-paladin": protPaladin, "disc-priest": discPriest, "affliction-warlock": afflictionWarlock, "marksmanship-hunter": marksmanshipHunter, "frost-dk": frostDk, "balance-druid": balanceDruid, "shadow-priest": shadowPriest, "elemental-shaman": elementalShaman, "enhancement-shaman": enhancementShaman, "ret-paladin": retPaladin, "holy-paladin": holyPaladin, "fury-warrior": furyWarrior, "prot-warrior": protWarrior, "combat-rogue": combatRogue, "feral-cat": feralCat, "feral-bear": feralBear, "resto-shaman": restoShaman, "arcane-mage": arcaneMage, "survival-hunter": survivalHunter, "arms-warrior": armsWarrior, "assassination-rogue": assassinationRogue, "destruction-warlock": destructionWarlock, "holy-priest": holyPriest, "subtlety-rogue": subtletyRogue, "beast-mastery-hunter": beastMasteryHunter, "unholy-dk": unholyDk };
 
 const loaded = Object.entries(ROTATION_SOURCES).map(([file, raw]) => ({ file, rotation: loadRotation(raw) }));
 

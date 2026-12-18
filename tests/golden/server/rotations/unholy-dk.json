@@ -1,0 +1,137 @@
+{
+  "spec": "deathknight:melee:unholy",
+  "source": [
+    {
+      "site": "Wowhead",
+      "title": "Unholy Death Knight DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+      "url": "https://www.wowhead.com/wotlk/guide/classes/death-knight/unholy/dps-rotation-cooldowns-abilities-pve",
+      "read": "2026-12-17",
+      "author": "Deance",
+      "updated": "2023-01-19"
+    },
+    {
+      "site": "wowtbc.gg",
+      "title": "Unholy Death Knight PvE Guide - Wrath Classic (WOTLK)",
+      "url": "https://wowtbc.gg/wotlk/class-guides/unholy-death-knight/",
+      "read": "2026-12-17"
+    }
+  ],
+  "notes": {
+    "enGB": "Wowhead's Scourge Strike Unholy: diseases with {spell:49909} and {spell:49921}, then {spell:55271} on the frost and unholy runes, {spell:49930} on the blood runes to keep Desolation up, {spell:49938} kept down, {spell:49895} to spend runic power; {spell:49206} on cooldown, {spell:45529} and {spell:47568} as in the guide's opener. wowtbc.gg: {spell:49222} before the pull and kept up, {spell:49895} before runic power caps. Blood Presence throughout (the guide's opener in Unholy Presence for the Gargoyle is not in this rotation).",
+    "deDE": "Wowheads Geißelstoß-Unheilig: Krankheiten mit {spell:49909} und {spell:49921}, dann {spell:55271} auf Frost- und Unheilig-Runen, {spell:49930} auf Blutrunen für Verwüstung, {spell:49938} liegt stets, {spell:49895} verbraucht Runenmacht; {spell:49206} bei Abklingzeit, {spell:45529} und {spell:47568} wie in der Eröffnung des Leitfadens. wowtbc.gg: {spell:49222} vor dem Pull und aufrechterhalten, {spell:49895}, bevor die Runenmacht voll ist. Durchgehend Blutpräsenz (die Eröffnung des Leitfadens in Unheiliger Präsenz für den Gargoyle fehlt in dieser Rotation)."
+  },
+  "entries": [
+    {
+      "id": "bone-shield-pre-pull", "cast": "boneShield", "target": "self", "prePull": 15,
+      "notes": {
+        "enGB": "wowtbc.gg: {spell:49222} before the pull.",
+        "deDE": "wowtbc.gg: {spell:49222} vor dem Pull."
+      }
+    },
+    {
+      "id": "army-of-the-dead-pre-pull", "cast": "armyOfTheDead", "target": "self", "prePull": 10,
+      "notes": {
+        "enGB": "The guides' opener: {spell:42650} about 10 seconds before the pull.",
+        "deDE": "Die Eröffnung der Leitfäden: {spell:42650} etwa 10 Sekunden vor dem Pull."
+      }
+    },
+    {
+      "id": "horn-of-winter-pre-pull", "cast": "hornOfWinter", "target": "self", "prePull": 1,
+      "notes": {
+        "enGB": "wowtbc.gg: {spell:57623} before the pull.",
+        "deDE": "wowtbc.gg: {spell:57623} vor dem Pull."
+      }
+    },
+    {
+      "id": "icy-touch", "cast": "icyTouch", "when": [{ "debuff": "frostFever", "mine": true, "up": false }],
+      "notes": {
+        "enGB": "The opener's first strike: Frost Fever when it is missing.",
+        "deDE": "Der erste Schlag der Eröffnung: Frostfieber, wenn es fehlt."
+      }
+    },
+    {
+      "id": "plague-strike", "cast": "plagueStrike", "when": [{ "debuff": "bloodPlague", "mine": true, "up": false }],
+      "notes": {
+        "enGB": "Blood Plague when it is missing.",
+        "deDE": "Blutseuche, wenn sie fehlt."
+      }
+    },
+    {
+      "id": "bone-shield", "cast": "boneShield", "target": "self", "when": [{ "buff": "boneShield", "up": false }],
+      "notes": {
+        "enGB": "wowtbc.gg: maintain {spell:49222}.",
+        "deDE": "wowtbc.gg: {spell:49222} aufrechterhalten."
+      }
+    },
+    {
+      "id": "summon-gargoyle", "cast": "summonGargoyle", "when": [{ "runicPowerAtLeast": 60 }],
+      "notes": {
+        "enGB": "{spell:49206} on cooldown, the spec's main cooldown; it needs 60 runic power.",
+        "deDE": "{spell:49206} bei Abklingzeit, der wichtigste Cooldown der Spezialisierung; er braucht 60 Runenmacht."
+      }
+    },
+    {
+      "id": "desolation", "cast": "bloodStrike", "when": [{ "buff": "desolation", "remainsBelow": 3 }],
+      "notes": {
+        "enGB": "Wowhead: keep Desolation up with {spell:49930}.",
+        "deDE": "Wowhead: Verwüstung mit {spell:49930} aufrechterhalten."
+      }
+    },
+    {
+      "id": "death-and-decay", "cast": "deathAndDecay",
+      "notes": {
+        "enGB": "Wowhead: keep {spell:49938} down at all times.",
+        "deDE": "Wowhead: {spell:49938} jederzeit liegen lassen."
+      }
+    },
+    {
+      "id": "scourge-strike", "cast": "scourgeStrike",
+      "notes": {
+        "enGB": "{spell:55271} on the frost and unholy runes while both diseases are up.",
+        "deDE": "{spell:55271} auf Frost- und Unheilig-Runen, solange beide Krankheiten liegen."
+      }
+    },
+    {
+      "id": "blood-strike", "cast": "bloodStrike",
+      "notes": {
+        "enGB": "{spell:49930} on the blood runes.",
+        "deDE": "{spell:49930} auf die Blutrunen."
+      }
+    },
+    {
+      "id": "death-coil-gargoyle-cooling", "cast": "deathCoil", "when": [{ "cooldownRunning": "summonGargoyle", "is": true }],
+      "notes": {
+        "enGB": "{spell:49895} spends runic power while {spell:49206} cools down.",
+        "deDE": "{spell:49895} verbraucht Runenmacht, während {spell:49206} abklingt."
+      }
+    },
+    {
+      "id": "death-coil-cap", "cast": "deathCoil", "when": [{ "runicPowerAtLeast": 90 }],
+      "notes": {
+        "enGB": "wowtbc.gg: {spell:49895} when runic power is about to cap.",
+        "deDE": "wowtbc.gg: {spell:49895}, wenn die Runenmacht fast voll ist."
+      }
+    },
+    {
+      "id": "blood-tap", "cast": "bloodTap",
+      "notes": {
+        "enGB": "The guide's opener: {spell:45529} for a death rune.",
+        "deDE": "Die Eröffnung des Leitfadens: {spell:45529} für eine Todesrune."
+      }
+    },
+    {
+      "id": "empower-rune-weapon", "cast": "empowerRuneWeapon",
+      "notes": {
+        "enGB": "{spell:47568} once every rune is on cooldown.",
+        "deDE": "{spell:47568}, wenn alle Runen abklingen."
+      }
+    },
+    {
+      "id": "horn-of-winter", "cast": "hornOfWinter", "target": "self",
+      "notes": {
+        "enGB": "Wowhead: {spell:57623} fills empty globals.",
+        "deDE": "Wowhead: {spell:57623} füllt leere globale Abklingzeiten."
+      }
+    }
+  ]
+}
