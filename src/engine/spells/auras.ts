@@ -4,7 +4,7 @@
 // at its end (Player::RemoveSpellMods P l.10226–10262). Removal is combat.ts removeAuraEntry.
 
 import { guardianScriptOf } from "../guardianScripts.ts";
-import { increaseHealthMax } from "./stamina.ts";
+import { increaseHealthMax, reapplyMaxHealth2 } from "./stamina.ts";
 import { unitDef } from "../units.ts";
 import { comboPointsOf } from "./combo.ts";
 import type { Aura, Periodic, Unit, World } from "../types.ts";
@@ -353,6 +353,10 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
     // A reapply changes the amount through AURA_EFFECT_HANDLE_CHANGE_AMOUNT (the handler unapplies the old amount and applies the
     // new one, SAE l.4484–4509 with SetAmount → ChangeAmount): not built.
     throw new Error(`spell ${spell.id}: the refresh of a held MOD_INCREASE_HEALTH aura (AURA_EFFECT_HANDLE_CHANGE_AMOUNT) is not built`);
+  } else if (stackMax < 2 && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_INCREASE_HEALTH_2)) {
+    // A reapply of Commanding Shout (HandleAuraModIncreaseMaxHealth with AURA_EFFECT_HANDLE_REAPPLY, SAE l.713–745, l.4511–4532): the
+    // handler's removal with the old amount and its apply with the new one (stamina.ts reapplyMaxHealth2).
+    reapplyMaxHealth2(target, held, amountsBefore);
   } else if (stackMax >= 2 && held.stacks !== stacksBefore) {
     // HandleAuraSpecificMods(onReapply), SpellAuras.cpp:1406–1415 (Shadow Embrace).
     for (const id of auraLinksOf(spell.id)) if (id > 0) {
@@ -649,7 +653,7 @@ export function setStackAmount(world: World, holder: Unit, aura: Aura, stacks: n
   if (aura.max === undefined) throw new Error(`aura ${aura.spell} on ${holder.name}: not a runner aura (no maximum duration)`);
   const spell = spellInfo(aura.spell);
   const speed = periodicSpeed(caster, spell);
-  if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_INCREASE_HEALTH))
+  if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && (e.aura === AURA.MOD_INCREASE_HEALTH || e.aura === AURA.MOD_INCREASE_HEALTH_2)))
     throw new Error(`spell ${spell.id}: the stacks of a held MOD_INCREASE_HEALTH aura (AURA_EFFECT_HANDLE_CHANGE_AMOUNT) are not built`);
   const before = aura.amounts ?? {};
   aura.stacks = left;

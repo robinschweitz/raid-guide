@@ -146,14 +146,14 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   // The warriors' bars are Attack and the kit in its order (17 Dec 2026: the full kits; the rotation's spells on the keys, the rest clicked in
   // rows of twelve, Hud.ts). Their auras add Retaliation 20230, Enraged Regeneration 55694 and Berserker Rage 18499 (the tank's), Vigilance
   // 50720 on its holder is a raid frame's.
-  "warrior:tank": { spells: [ATTACK_BUTTON, ...KITS["warrior:tank"]!], auras: [2565, 871, 12975, 47436, 2687, 23920, 50227, 20230, 55694, 18499], attack: true },
+  "warrior:tank": { spells: [ATTACK_BUTTON, ...KITS["warrior:tank"]!], auras: [2565, 871, 12975, 47436, 47440, 2687, 23920, 50227, 20230, 55694, 18499], attack: true },
   // A warrior starts at 0 rage: his first swing comes from the Attack button (ActionBar.attack).
-  "warrior:melee": { spells: [ATTACK_BUTTON, ...KITS["warrior:melee"]!], auras: [18499, 1719, 12292, 47436, 2687, 46916, 20230, 55694], attack: true },
+  "warrior:melee": { spells: [ATTACK_BUTTON, ...KITS["warrior:melee"]!], auras: [18499, 1719, 12292, 47436, 47440, 2687, 46916, 20230, 55694], attack: true },
   // The Arms Warrior (17 Dec 2026): Attack and the kit in its order (the rotation on the keys). Its frames: Taste for Blood 60503 and Sudden
   // Death 52437 (the procs the guide spends), Rend 47465 and Mortal Strike 47486 on the target, Sweeping Strikes 12328, Bladestorm 46924,
   // Recklessness 1719, Battle Shout 47436, Bloodrage 2687, Berserker Rage 18499, Retaliation 20230, Enraged Regeneration 55694, Trauma 46857 and
   // Blood Frenzy 30070 on the target.
-  "warrior:melee:arms": { spells: [ATTACK_BUTTON, ...KITS["warrior:melee:arms"]!], auras: [60503, 52437, 47465, 47486, 12328, 46924, 1719, 47436, 2687, 18499, 20230, 55694, 46857, 30070], attack: true },
+  "warrior:melee:arms": { spells: [ATTACK_BUTTON, ...KITS["warrior:melee:arms"]!], auras: [60503, 52437, 47465, 47486, 12328, 46924, 1719, 47436, 47440, 2687, 18499, 20230, 55694, 46857, 30070], attack: true },
   // Beacon of Light, Sacred Shield, Seal of Wisdom, Divine Favor, Divine Illumination, Infusion of Light, Light's Grace, Divine Plea, Forbearance.
   // Shadowform, Vampiric Embrace, Dispersion, Fade, Power Word: Shield, Weakened Soul, Shadow Weaving, Mind Melt, Improved Spirit Tap, Inner Fire.
   // Its bar is the kit's order (17 Dec 2026): the twelve damage spells and defensives up to Psychic Scream on keys, then Fear Ward, Dispel
@@ -172,7 +172,7 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
     raid: [{ spell: 53563 }, { spell: 53601 }, { spell: 58597 }, { spell: 25771, anyCaster: true }] },
   // Seal of Vengeance and its stacks, The Art of War, Avenging Wrath, Divine Plea, Forbearance, Sacred Shield, Righteous Vengeance; the other
   // seals (Righteousness 21084, Justice 20164, Light 20165, Wisdom 20166) and Divine Protection 498 (the full kit, 17 Dec 2026).
-  "paladin:melee": { spells: [ATTACK_BUTTON, ...KITS["paladin:melee"]!], auras: [31801, 31803, 59578, 31884, 54428, 25771, 53601, 61840, 21084, 20164, 20165, 20166, 498], attack: true },
+  "paladin:melee": { spells: [ATTACK_BUTTON, ...KITS["paladin:melee"]!], auras: [31801, 20375, 31803, 59578, 31884, 54428, 25771, 53601, 61840, 21084, 20164, 20165, 20166, 498], attack: true },
   // + Killing Spree 51690 and its 61851, Tricks of the Trade 57934 and its 59628 (17 Dec 2026).
   "rogue:melee": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee"]!], auras: [6774, 13750, 13877, 26669, 31224, 11305, 48659, 51690, 61851, 57934, 59628, 1784, 26888], attack: true },
   // The Subtlety Rogue (17 Dec 2026): Attack and the kit; its auras: Slice and Dice, Shadow Dance 51713, Shadowstep's 36563, Master of
