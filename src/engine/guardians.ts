@@ -29,8 +29,8 @@ import type { Unit, World } from "./types.ts";
 import type { Point } from "./geometry.ts";
 import { BASE_RUN_SPEED } from "./world.ts";
 import { controlledOf } from "./pet.ts";
-import { makeSummonUnit, registerSummonKind, summonsOf, unsummon } from "./summons.ts";
-import { DEST_CASTER_FRONT_SUMMON, DEST_CASTER_RANDOM, DEST_DEST, DEST_DEST_RANDOM, DEST_TARGET_ENEMY, UNIT_DEST_AREA_ENTRY, SUMMON_ROWS_LEVEL, summonCreatureOf, summonHooks, summonKindOf, summonPropertiesOf, summonStateOf, SUMMON_CATEGORY, SUMMON_TYPE, type SummonPropertiesData } from "./spells/summonData.ts";
+import { makeSummonUnit, placeAtCaster, registerSummonKind, summonsOf, unsummon } from "./summons.ts";
+import { CASTER_DEST_TARGETS, DEST_CASTER_FRONT_SUMMON, DEST_CASTER_RANDOM, DEST_DEST, DEST_DEST_RANDOM, DEST_TARGET_ENEMY, UNIT_DEST_AREA_ENTRY, SUMMON_ROWS_LEVEL, summonCreatureOf, summonHooks, summonKindOf, summonPropertiesOf, summonStateOf, SUMMON_CATEGORY, SUMMON_TYPE, type SummonPropertiesData } from "./spells/summonData.ts";
 import { petDataHooks, recordOf, spellInfo, type EffectData, type PetData, type SpellInfo } from "./spells/data.ts";
 import { effectValue } from "./spells/damage.ts";
 import { checkCastable, takesUnitTarget } from "./spells/cast.ts";
@@ -46,6 +46,9 @@ import { guardianScripts } from "./guardianScripts.ts";
 // The guardian creature scripts register themselves (guardianScripts.ts).
 import "./mirrorImage.ts";
 import "./ghouls.ts";
+import "./gargoyle.ts";
+// SPELL_EFFECT_SUMMON_PET (Master of Ghouls' pet ghoul) fills its summonHooks slot.
+import "./petSummon.ts";
 import { applyModF, OP } from "./spells/mods.ts";
 import type { Rng } from "./rng.ts";
 
@@ -255,6 +258,10 @@ function guardianDest(owner: Unit, spell: SpellInfo, e: EffectData, explicit: Un
   if (e.target === DEST_CASTER) return { x: owner.pos.x, y: owner.pos.y };
   // TARGET_DEST_CASTER_FRONT 47 (SelectImplicitCasterDestTargets S l.1735–1772): the effect's radius before the caster.
   if (e.target === DEST_CASTER_FRONT_SUMMON) return casterFrontPoint(owner, spell, e);
+  // TARGET_DEST_CASTER_FRONT_LEFT 44 and the other corners (SelectImplicitCasterDestTargets' default case, S l.1735–1771): the effect's radius at
+  // the direction's angle (summons.ts placeAtCaster; Summon Gargoyle 49206's effect 0, radius 3). Its script's height (spell_dk_summon_gargoyle,
+  // DK l.480–496: 15 yd up when in line of sight) is gargoyle.ts's.
+  if (CASTER_DEST_TARGETS.has(e.target)) return placeAtCaster(owner, e);
   throw new Error(`spell ${spell.id}: a guardian at target ${e.target} is not built`);
 }
 

@@ -71,6 +71,27 @@ for Affliction, Marksmanship, Frost DK, Balance, Shadow, Elemental, Enhancement,
 Fury, Protection Warrior, Combat Rogue, the cat, the bear and Restoration Shaman (see Bot rotations): every spec of SPECS has one.
 Since the rogue's, every member of the default raid is a runner (no model players left).
 
+## Unholy Death Knight (deathknight:melee:unholy, 18 Dec 2026)
+
+Built on branch worktree-agent-a893cdc28ace66611 (training-engine merged in): SpecDef (premade "unholy pve", Blood Presence), gear (T10
+melee set, Shadowmourne 49623, Wowhead P4 jewellery in lowest versions), enhancements (the Frost DK's with Fallen Crusader on the
+two-hander), KITS, ACTION_BARS (with the pet ghoul's Gnaw, Leap, Huddle), ROTATION_SPELLS, server/rotations/unholy-dk.json (Wowhead's
+Scourge Strike variant, wowtbc.gg's pre-pull), charm row, Summon Gargoyle (src/engine/gargoyle.ts), Master of Ghouls' pet ghoul
+(src/engine/petSummon.ts, PET_KINDS ghoul), Shadowmourne's procs (scripts/items.ts), Unholy Blight, Wandering Plague, Scourge Strike
+(70890 with SI l.1661–1667's aura filter) and Butchery (scripts/deathknightUnholy.ts), Rage of Rivendare 7293 (damage.ts rageOfRivendare),
+the positivity of 55271, 70890, 49222, 66803, 51206, 50163. Smoke run (tests/engine-spec-unholy.test.ts): the bot on the dummy casts its
+strikes, Death Coil and the Gargoyle without an error, about 6.8k damage per second in the default raid; golden identical.
+
+Unfinished:
+- The guide's opener in Unholy Presence for the Gargoyle, then the swap to Blood Presence: the rotation stays in Blood Presence.
+- Death and Decay is on in the rotation (Wowhead: "keep it down at all times"); its ground placement by a bot not checked in the browser.
+- Not checked against a reference run: Scourge Strike's multiplier and 70890's amounts, Rage of Rivendare's +10 %, Butchery's runic power
+  on a kill, Crypt Fever / Ebon Plaguebringer (SpellAuras.cpp l.1589–1627), Desolation, Dirge, Morbidity, Outbreak, Impurity, Night of the
+  Dead on the pet ghoul; the Glyph of Scourge Strike's refresh (not in the premade) throws.
+- Hit: the sheet's melee hit is 7.80 % against the 8 % cap (Draenei, no hit talents in the premade): a 0.2 % shortfall, items not swapped.
+- Shadowmourne is item level 284 (the guide's and mod-playerbots' two-hander for this 2H premade), above the other premades' 251–271.
+- Not run (the owner: fewer tests): the full suite; only tsc, golden and the smoke test. Not checked in the browser.
+
 ## Blood Death Knight (Valdris)
 
 - **Death Pact 48743** (both DK specs) — not modelled — spec S2 "Not in S2"; all classes goal 17 Dec 2026. Army of the Dead 42650 and
@@ -935,8 +956,9 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
 - **GetWeaponProcChance; temporary weapon enchants, Shiv, enchant charges; an enchant spell with a cooldown; an item's own
   chance-on-hit spell** — not modelled (errors or refused at enable) — procs.ts castItemCombatSpell, runner.ts checkKit —
   P l.7476–7519, l.7570–7602; FNR "Gaps".
-- **Blood-Caked Blade's Shadowmourne branch** — not modelled (an error with 71903) — scripts/deathknight.ts — DK
-  l.623–636.
+- **Shadowmourne's Chaos Bane 71904 with no enemy in its area** (a triggered missile without a target) — not modelled (an
+  error) — cast.ts castTriggeredNow — S l.4148–4176, handle_delayed S l.4310–4385. The rest of Shadowmourne (71903, 71905,
+  73422, the Death Knight branch DK l.622–636) is built (scripts/items.ts, 18 Dec 2026).
 - **procMelee's TAKEN_DAMAGE reads the damage after absorbs** (item procs read it before, U l.1974–1978) — known wrong,
   the fix moves golden — procs.ts procMelee — FNR "Gaps".
 - **MOD_RATING other than avoidance, crit or haste held; a mix in one effect; spell crit/haste on a changed sheet** —

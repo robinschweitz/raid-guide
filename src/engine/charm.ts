@@ -63,7 +63,9 @@ export const CHARM_PREMADES: readonly string[] = ["deathknight:tank", "mage:rang
   "rogue:melee:subtlety",
 
   // 17 Dec 2026: the Beast Mastery Hunter.
-  "hunter:hunter:beast-mastery"];
+  "hunter:hunter:beast-mastery",
+  // 18 Dec 2026: the Unholy Death Knight.
+  "deathknight:melee:unholy"];
 
 // SharedDefines.h.
 const SPELL_ATTR0_USES_RANGED_SLOT = 0x2, SPELL_ATTR0_PASSIVE = 0x40;

@@ -24,7 +24,7 @@ import { totalAttackPower, weaponDamageRange, type Sheet, type Weapon } from "..
 import { ATTR, creatureCombatOf, DMG_CLASS, EFFECT, effectPoints, hasAttr, moduleSpellInfo, recordOf, WEAPON_EFFECTS, type SpellInfo } from "./data.ts";
 import { DIFFICULTY, isImmuneToSchoolMask, isImmuneToSpell } from "./immunity.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, auraProductF, auraSum, heldAmount, heldSum, isAffected, isControlled, OP, schoolThreatFactor, type CastContext } from "./mods.ts";
-import { allEffectsMechanics, calcValue, classScript7277, DIRTY_DEEDS_MELEE, dirtyDeeds, diseasesByCaster, dkDummyAmount, effectValue, validateAttribute6 } from "./damage.ts";
+import { allEffectsMechanics, calcValue, classScript7277, RAGE_OF_RIVENDARE, rageOfRivendare, DIRTY_DEEDS_MELEE, dirtyDeeds, diseasesByCaster, dkDummyAmount, effectValue, validateAttribute6 } from "./damage.ts";
 import { addComboPointGain } from "./combo.ts";
 import { rollChance, rollSpellResist } from "./rolls.ts";
 import { absorbDamage } from "./absorb.ts";
@@ -597,11 +597,11 @@ export function armorReduced(world: World, attacker: Unit, victim: Unit, damage:
 }
 
 /**
- * The OVERRIDE_CLASS_SCRIPTS cases of MeleeDamageBonusDone (U l.10068–10119), not built: Rage of Rivendare.
+ * The OVERRIDE_CLASS_SCRIPTS cases of MeleeDamageBonusDone (U l.10068–10119) not built: none since Rage of Rivendare (18 Dec 2026).
  * Merciless Combat and Tundra Stalker's 7277 are built (S12a1 Task 3, damage.ts classScript7277); Marked for Death's 7598–7602 (S8a1 Task 3,
  * markedForDeath); Dirty Deeds' 6427 and 6428 (the Subtlety Rogue, 17 Dec 2026, damage.ts dirtyDeeds).
  */
-const DONE_SCRIPTS_NOT_BUILT: ReadonlySet<number> = new Set([7293]);
+const DONE_SCRIPTS_NOT_BUILT: ReadonlySet<number> = new Set([]);
 /**
  * Steady Shot's additions in EffectSchoolDMG (SE l.593–632, family 9, flag [1] 0x1; S8a1 Task 4): + effect 1's CalcValue() (no caster: no
  * spell mods) when the target holds a MOD_DECREASE_SPEED aura of icon 15 and dispel 0 (dazed); for a player caster + irand(int32 of the ranged
@@ -712,8 +712,10 @@ export function meleeDamageDone(world: World, attacker: Unit, victim: Unit, dama
   // amount while the victim holds Frost Fever 55095 of any caster (damage.ts classScript7277).
   // Marked for Death (7598–7602, U l.10096–10106): + its amount while the victim holds a Hunter's Mark (markedForDeath); in the same list order.
   // Dirty Deeds' 6427 and 6428 (U l.10107–10117; the Subtlety Rogue, 17 Dec 2026): damage.ts dirtyDeeds, in the same list order.
-  if (spell) for (const e of auras) if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 7277 || MARKED_FOR_DEATH.has(e.misc) || DIRTY_DEEDS_MELEE.has(e.misc)) && validateAttribute6(spell, "direct") && isAffected(spell, e.family, e.classMask)) {
+  // Rage of Rivendare 7293 (U l.10089–10094; 18 Dec 2026): damage.ts rageOfRivendare, in the same list order.
+  if (spell) for (const e of auras) if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 7277 || e.misc === RAGE_OF_RIVENDARE || MARKED_FOR_DEATH.has(e.misc) || DIRTY_DEEDS_MELEE.has(e.misc)) && validateAttribute6(spell, "direct") && isAffected(spell, e.family, e.classMask)) {
     if (e.misc === 7277) mod = addPct(mod, classScript7277(victim, e, null));
+    else if (e.misc === RAGE_OF_RIVENDARE) mod = addPct(mod, rageOfRivendare(victim, e));
     else if (DIRTY_DEEDS_MELEE.has(e.misc)) mod = addPct(mod, dirtyDeeds(attacker, victim, e, spell));
     else if (markedForDeath(victim)) mod = addPct(mod, e.amount);
   }

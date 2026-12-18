@@ -138,9 +138,16 @@ export const SCRIPT_CASTS = {
   // Death Strike's heal 45470 (DK l.1660), cast not triggered.
   spell_dk_death_strike: [45470],
   // The ghouls (17 Dec 2026, src/engine/ghouls.ts): Raise Dead's reagent spell 48289 (OnCast, DK l.2157–2162) and the guardian ghoul's
-  // summon 46585 (effect 1's value, DK l.2164–2183); the pet ghoul 52150 (Master of Ghouls) throws before its cast. The ghouls' stats
-  // (spell_dk_pet_scaling DK l.789–928, spell_dk_army_of_the_dead_passive l.2419–2482) are amounts only.
-  spell_dk_raise_dead: [48289, 46585],
+  // summon 46585 (effect 1's value, DK l.2164–2183); with Master of Ghouls the pet ghoul 52150 (effect 2's value, petSummon.ts). The ghouls'
+  // stats (spell_dk_pet_scaling DK l.789–928, spell_dk_army_of_the_dead_passive l.2419–2482) are amounts only.
+  spell_dk_raise_dead: [48289, 46585, 52150],
+  // Master of Ghouls 52143 (spell_dk_master_of_ghouls DK l.391–415): Player::SetShowDKPet only, casts nothing (scripts/ghoulPet.ts).
+  spell_dk_master_of_ghouls: [],
+  // The Ebon Gargoyle (src/engine/gargoyle.ts): Summon Gargoyle's script moves the destination only (DK l.480–496); the creature script
+  // npc_pet_dk_ebon_gargoyle casts Sanctuary 54661 at itself when it flies away (pet_dk.cpp l.169); Gargoyle Strike's script sets a value.
+  spell_dk_summon_gargoyle: [],
+  npc_pet_dk_ebon_gargoyle: [54661],
+  spell_pet_dk_gargoyle_strike: [],
   spell_dk_pet_scaling: [],
   spell_dk_army_of_the_dead_passive: [],
   // 43263 Ghoul Taunt (spell_dk_aotd_taunt DK l.311–336): a target filter only.
@@ -181,9 +188,17 @@ export const SCRIPT_CASTS = {
   spell_dk_improved_blood_presence_triggered: [50475],
   // Necrosis' shadow damage 51460 at the action target (DK l.2614–2622; S12a2 Task 3).
   spell_dk_necrosis: [51460],
-  // Blood-Caked Blade's strike 50463, its effect 0's trigger, at the action target (DK l.619–620; S12a2 Task 4). The Shadowmourne branch's
-  // Soul Fragment and Chaos Bane (l.623–636) are not built: an error when reached.
-  spell_dk_blood_caked_blade: [50463],
+  // Blood-Caked Blade's strike 50463, its effect 0's trigger, at the action target (DK l.619–620; S12a2 Task 4); the Shadowmourne branch's
+  // Soul Fragment 71905 and Chaos Bane 71904 at the actor (l.623–636; scripts/items.ts shadowmourneSoulFragment, 18 Dec 2026).
+  spell_dk_blood_caked_blade: [50463, 71905, 71904],
+  // Unholy Blight's DoT 50536 at Death Coil's target, by CastDelayedSpellWithPeriodicAmount (DK l.2546–2565; scripts/deathknightUnholy.ts).
+  spell_dk_unholy_blight: [50536],
+  // Wandering Plague's damage 50526 at the disease tick's target (DK l.548–560); its own SpellScript filters the area only (l.129–178).
+  spell_dk_wandering_plague_aura: [50526],
+  spell_dk_wandering_plague: [],
+  // Scourge Strike's shadow part 70890 and the Shadowmourne branch's 71905, 71904 (DK l.2281, l.2283–2297); Butchery's runic power 50163 (DK l.2497).
+  spell_dk_scourge_strike: [70890, 71905, 71904],
+  spell_dk_butchery: [50163],
   // Unholy Strength's crit re-roll casts nothing (DK l.569–587; S12a2 Task 6).
   spell_dk_rune_of_the_fallen_crusader: [],
   // The T10 4P bonus casts nothing itself: its default trigger casts Advantage 70657 (DK l.1009–1041; S12a2 Task 7).
@@ -248,6 +263,11 @@ export const SCRIPT_CASTS = {
   // Deathbringer's Will's Death Knight list: Strength of the Taunka 71484, Aim of the Iron Dwarves 71491, Speed of the Vrykul 71492, at the
   // actor (spell_item.cpp l.5319, l.5333–5334; S12a2 Task 10). The other classes' buffs are not built (an error when reached).
   spell_item_deathbringers_will_normal: [71484, 71491, 71492, 71485, 71486],
+  // Shadowmourne 49623 (the Unholy Death Knight, 18 Dec 2026; spell_item.cpp l.2586–2710): 71903's proc casts Soul Fragment 71905 at the holder
+  // and, at 10 fragments, Chaos Bane's damage 71904 at the proc target (l.2643–2654); the fragments' stack changes cast Visual Low 72521, Visual
+  // High 72523 and the Chaos Bane buff 73422 at the holder (l.2676–2695).
+  spell_item_shadowmourne: [71905, 71904],
+  spell_item_shadowmourne_soul_fragment: [72521, 72523, 73422],
 
   // The paladin's scripts the model paladins reach (spell_paladin.cpp, PAL; S3c1). Spiritual Attunement's mana 31786 (PAL l.1439–1440) at
   // a runner paladin (S6a Task 9); a model unit keeps no power.

@@ -19,4 +19,7 @@ import "./rogueSubtlety.ts";
 import "./priest.ts";
 import "./hunter.ts";
 import "./hunterPet.ts";
+import "./gargoyle.ts";
+import "./ghoulPet.ts";
+import "./deathknightUnholy.ts";
 import "./hunterBeastMastery.ts";

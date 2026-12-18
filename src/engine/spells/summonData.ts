@@ -71,10 +71,15 @@ export const SUMMON_SLOT = { TOTEM_FIRE: 1, TOTEM_EARTH: 2, TOTEM_WATER: 3, TOTE
 export type SummonKind = "totem" | "guardian";
 /** SummonProperties flag 512 (SE l.2516: `properties->Flags & 512`; O l.2288: "Mirror Image, Summon Gargoyle"). */
 const PROP_FLAG_GUARDIAN = 512;
+/** The SummonTypes with a case of their own in Map::SummonCreature (O l.2276–2287): TOTEM 4, MINIPET 5, VEHICLE 9, VEHICLE2 10, LIGHTWELL 11, JEEVES 12. */
+const OTHER_MASK_TYPES: ReadonlySet<number> = new Set([4, 5, 9, 10, 11, 12]);
 export function summonKindOf(p: SummonPropertiesData): SummonKind | null {
   const general = p.category === SUMMON_CATEGORY.WILD || p.category === SUMMON_CATEGORY.ALLY || p.category === SUMMON_CATEGORY.UNK;
   const guardianType = p.type === SUMMON_TYPE.MINION || p.type === SUMMON_TYPE.GUARDIAN || p.type === SUMMON_TYPE.GUARDIAN2;
-  if (general && (p.flags & PROP_FLAG_GUARDIAN) !== 0) return guardianType || p.type === SUMMON_TYPE.NONE ? "guardian" : null;
+  // With the flag, SummonGuardian makes the unit whatever its type (SE l.2515–2519), and Map::SummonCreature's mask is UNIT_MASK_GUARDIAN for
+  // MINION, GUARDIAN and GUARDIAN2 and for every type without a case of its own (O l.2276–2291: Summon Gargoyle 49206's properties 209, type
+  // WILD2 7, SummonProperties.dbc read 17 Dec 2026); TOTEM, LIGHTWELL, VEHICLE, VEHICLE2, MINIPET and JEEVES give another mask: not built.
+  if (general && (p.flags & PROP_FLAG_GUARDIAN) !== 0) return OTHER_MASK_TYPES.has(p.type) ? null : "guardian";
   if (general && p.type === SUMMON_TYPE.TOTEM) return "totem";
   if (general && guardianType) return "guardian";
   if (p.category === SUMMON_CATEGORY.PET) return "guardian";
@@ -140,7 +145,12 @@ export const summonHooks: {
   summon?: (world: World, caster: Unit, spell: SpellInfo, e: EffectData, at: number, explicit: Unit | null, dest?: Point) => void;
   /** The kit check of a built summon's effect (cast.ts checkEffects): its layer's errors for what is not built, at enable (guardians.ts). */
   check?: (spell: SpellInfo, e: EffectData) => void;
+  /** SPELL_EFFECT_SUMMON_PET 56 (Spell::EffectSummonPet SE l.3371–3483) at its HANDLE_HIT, and its kit check: petSummon.ts. */
+  summonPet?: (world: World, caster: Unit, spell: SpellInfo, e: EffectData, at: number) => void;
+  checkPet?: (spell: SpellInfo, e: EffectData) => void;
 } = {};
+/** SPELL_EFFECT_SUMMON_PET (SharedDefines.h). */
+export const SUMMON_PET_EFFECT = 56;
 
 /**
  * A summon's own state (Unit.ai.summon; TempSummon's): the spell that made it (UNIT_CREATED_BY_SPELL), its creature entry, its

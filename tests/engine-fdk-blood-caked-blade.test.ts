@@ -75,9 +75,10 @@ test("the script draws roll_chance_i(75) after the cast, on every proc (DK l.619
   assert.equal(draws(true), draws(false) + 1);
 });
 
-test("the Shadowmourne branch is not built: an error when the actor holds 71903 and the roll passes", () => {
+test("the Shadowmourne branch (DK l.622–636): a Soul Fragment when the actor holds 71903 and the roll passes (tests/engine-uhdk-shadowmourne.test.ts)", () => {
   const lab = frostLab(() => null, { keep: [BCB], enable: true });
   lab.dk.rng = scripted(0.5, 64);
   lab.dk.auras.push({ spell: SHADOWMOURNE, until: 60_000, source: lab.dk.id } as Aura);
-  assert.throws(() => auraScripts["spell_dk_blood_caked_blade"]!.effectProc![0]!(callOf(lab)), /Shadowmourne/);
+  auraScripts["spell_dk_blood_caked_blade"]!.effectProc![0]!(callOf(lab));
+  assert.ok(lab.dk.auras.some((a) => a.spell === 71905));
 });

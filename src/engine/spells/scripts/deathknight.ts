@@ -21,6 +21,7 @@ import { refreshDuration } from "../auras.ts";
 import { convertRune, removeRunesByAura, RUNE, runeJustUsed } from "../runes.ts";
 import { casterState } from "../state.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
+import { shadowmourneSoulFragment } from "./items.ts";
 
 /** SPELLFAMILY_DEATHKNIGHT; DK_ICON_ID_IMPROVED_DEATH_STRIKE (DK l.114); SPELL_DK_DEATH_STRIKE_HEAL (DK l.52). */
 const FAMILY_DK = 15, ICON_IMPROVED_DEATH_STRIKE = 2751, DEATH_STRIKE_HEAL = 45470;
@@ -433,14 +434,12 @@ auraScripts["spell_dk_necrosis"] = {
   },
 };
 
-/** The Shadowmourne aura the script's branch reads (DK l.623). */
-const SHADOWMOURNE = 71903;
 // -49219 Blood-Caked Blade (DK l.608–646; spell_script_names base l.87; spell_proc −49219 base l.107, deleted SP 2026_02_18_01 l.503, final
 // l.534: ProcFlags 4, the DBC's chance 30). CheckProc: an action target, alive, and an actor (l.612–615). OnEffectProc on effect 0 (DUMMY):
 // PreventDefaultAction; the actor casts Effects[0].TriggerSpell (50463) at the action target, triggered, with this aura effect (l.619–620);
-// then the Shadowmourne condition draws roll_chance_i(75) first, on every proc (l.623; a battleground is never the engine's map). Its branch
-// (Soul Fragments, l.625–636) is not built: an error when the actor holds Shadowmourne's 71903 and the roll passes. No `prevents`: the
-// script casts the trigger itself, so 50463 stays in the kit check. S12a2 Task 4.
+// then the Shadowmourne branch (l.622–636; scripts/items.ts shadowmourneSoulFragment, 18 Dec 2026: the Unholy Death Knight's Shadowmourne),
+// whose roll_chance_i(75) is drawn on every proc. No `prevents`: the script casts the trigger itself, so 50463 stays in the kit check.
+// S12a2 Task 4.
 auraScripts["spell_dk_blood_caked_blade"] = {
   casts: SCRIPT_CASTS.spell_dk_blood_caked_blade,
   checkProc: (c) => c.ev.target !== null && c.ev.target.alive,
@@ -448,8 +447,7 @@ auraScripts["spell_dk_blood_caked_blade"] = {
     0: (c) => {
       const trigger = c.record.effects.find((e) => e.i === 0)!.trigger;
       castTriggered(c.world, c.ev.actor, c.ev.target!, trigger, c.ev.at, { triggeredBy: c.spell, byAura: { holder: c.holder, held: c.held, effect: 0 } });
-      if (rollChance(unitRng(c.world, c.ev.actor), 75) && holds(c.ev.actor, SHADOWMOURNE))
-        throw new Error(`aura ${c.spell}: the Shadowmourne branch of spell_dk_blood_caked_blade (DK l.623–636) is not built`);
+      shadowmourneSoulFragment(c.world, c.ev.actor, c.ev.at);
       return "prevent";
     },
   },
@@ -518,7 +516,7 @@ function raiseDeadCorpses(world: World, caster: Unit, found: readonly Unit[]): U
 /** Raise Dead's cast context: whether a corpse was found (the script's _corpse, DK l.2192–2194), by caster for the cast under way. */
 const raiseDeadCorpseFound = new WeakMap<Unit, boolean>();
 
-// 46584 Raise Dead (spell_dk_raise_dead, DK l.2078–2196; Frost and Blood: Master of Ghouls is Unholy's, so the ghoul is a guardian).
+// 46584 Raise Dead (spell_dk_raise_dead, DK l.2078–2196): the guardian ghoul for Frost and Blood; with Unholy's Master of Ghouls the pet (petSummon.ts).
 spellScripts["spell_dk_raise_dead"] = {
   casts: SCRIPT_CASTS.spell_dk_raise_dead,
   // CheckCast (DK l.2098–2107): SelectSpellTargets, whose CheckTargets sets _result: without a corpse CheckReagents (l.2109–2131): unless
@@ -554,7 +552,7 @@ spellScripts["spell_dk_raise_dead"] = {
     castTriggered(world, caster, caster, RAISE_DEAD_USE_REAGENT, at);
   },
   // HandleRaiseDead on effect 1 (SCRIPT_EFFECT, the corpse) and effect 2 (DUMMY, the caster) (DK l.2183–2193): GetGhoulSpellId (Master of Ghouls
-  // 52143: effect 2's value, the pet 52150, not built; else effect 1's, the guardian 46585) cast at SetDst(*GetHitUnit()), TRIGGERED_FULL_MASK,
+  // 52143: effect 2's value, the pet 52150, petSummon.ts; else effect 1's, the guardian 46585) cast at SetDst(*GetHitUnit()), TRIGGERED_FULL_MASK,
   // original caster the Death Knight; then RemoveSpellCooldown(46584): Raise Dead's own cooldown (set before the effects: SendSpellCooldown
   // S l.4082, handle_immediate l.4176) is erased, and 46585, triggered, adds none (SendSpellCooldown S l.4537–4542).
   effectHitTarget: {
@@ -563,8 +561,7 @@ spellScripts["spell_dk_raise_dead"] = {
   },
 };
 function raiseDead(world: World, caster: Unit, target: Unit, spell: SpellInfo, at: number): void {
-  if (holds(caster, MASTER_OF_GHOULS)) throw new Error(`${caster.name}: Raise Dead with Master of Ghouls (the pet 52150, DK l.2172–2181) is not built`);
-  const ghoul = spell.effects.find((e) => e.i === 1)!.points;
+  const ghoul = spell.effects.find((e) => e.i === (holds(caster, MASTER_OF_GHOULS) ? 2 : 1))!.points;
   castTriggered(world, caster, null, ghoul, at, { dest: { x: target.pos.x, y: target.pos.y, ...(target.z !== undefined ? { z: target.z } : {}) }, originalCaster: caster.id });
   const state = casterState(caster);
   if (state) delete state.cooldowns[spell.id];

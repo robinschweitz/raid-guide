@@ -76,6 +76,11 @@ export const PET_KINDS: Readonly<Record<string, PetKind>> = {
   // hand provider (providers.ts), so its 57567 is off; Devour Magic (its heal 19658, SE l.2824–2831) is not built, off; Spell Lock is the
   // warlock's clicked button (training/actionBar.ts), off.
   felhunter: { family: 15, levelStats: 417, autocastOff: [57567, 48011, 19647], summon: true },
+  // The Unholy Death Knight's Risen Ghoul (creature 26125, CREATURE_FAMILY_GHOUL 40), a SUMMON_PET with Master of Ghouls 52143 (Raise Dead's
+  // 52150, spell_dk_raise_dead DK l.2172–2181; Guardian::InitStatsForLevel PET l.1097: a Death Knight's pet is a SUMMON_PET): mod-playerbots'
+  // Unholy strategy toggles its spells at "has pet" (PB UnholyDKStrategy.cpp l.94, TogglePetSpellAutoCastAction PetsAction.cpp l.342–400):
+  // every autocastable one on but disabledPetSpells' PET_LEAP 47482 (l.28, l.41–47).
+  ghoul: { family: 40, levelStats: 26125, autocastOff: [47482], summon: true },
   // The Destruction warlock's Imp (creature 416, CREATURE_FAMILY_IMP 23; PB's "imp" strategy for the Destruction tab, PB Bot/Factory/
   // AiFactory.cpp l.563–564, WarlockTriggers.cpp l.174 {"imp", 688, 416}; Warcraft Tavern's Destruction guide: "Destruction Warlocks already
   // run around with their Machinegun Imp out"; read 17 Dec 2026, https://www.warcrafttavern.com/wotlk/guides/pve-destruction-warlock/). Firebolt
@@ -140,6 +145,16 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   "priest:ranged": { spec: "shadow", premade: 2, self: [48168, 15473], held: [48168] },
   "deathknight:tank": { spec: "blood", premade: 0, self: [48263] },        // Frost Presence (3.3.5's tank presence)
   "deathknight:melee": { spec: "frost", premade: 1, self: [48266] },       // Blood Presence
+  // The Unholy Death Knight (17 Dec 2026): mod-playerbots' "unholy pve" (PremadeSpecName.6.2), in Blood Presence: Wowhead's "Unholy Death
+  // Knight DPS Rotation, Cooldowns, and Abilities" (Deance, updated 2023/01/19, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/
+  // death-knight/unholy/dps-rotation-cooldowns-abilities-pve): Blood Presence is "the presence you'll spend the vast majority of your time in",
+  // Unholy Presence only "in your opener to empower the attack speed of your" Summon Gargoyle. Its ghoul is a pet (Master of Ghouls 52143).
+  // Its ghoul is out at the pull (17 Dec 2026): a permanent pet (Pet::IsPermanentPetFor PET l.2324–2325: a Death Knight's undead SUMMON_PET),
+  // which mod-playerbots' Unholy strategy raises whenever the bot has none ("no pet" → "raise dead", PB UnholyDKStrategy.cpp l.91–92), so a
+  // raid's Unholy bot comes to the boss with the ghoul of the trash before it; Raise Dead with Master of Ghouls clears its own cooldown
+  // (spell_dk_raise_dead's RemoveSpellCooldown, DK l.2182). Raised long before the pull: its 4.5 s self stun is over, its energy full
+  // (pet.ts summonPet at enable; an in-fight Raise Dead is petSummon.ts).
+  "deathknight:melee:unholy": { spec: "unholy", premade: 2, self: [48266], pet: "ghoul" },
   // Water Shield held as the runner's own cast aura (its charges, as Lightning Shield's; 13 Dec 2026: a passive one threw at a boss hit).
   // Earthliving Weapon on the main hand before the pull (the full kit, 17 Dec 2026: every Restoration raider's imbue; Wowhead's Restoration
   // Shaman guide, https://www.wowhead.com/wotlk/guide/classes/shaman/restoration/healer-abilities-pve).
@@ -698,6 +713,18 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Death Knight PvE Guide - Wrath Classic (WOTLK)", read 17 Dec 2026, https://wowtbc.gg/wotlk/class-guides/frost-death-knight/: its opener
   // "Use Army of the Dead 10 seconds before pull", step 19 "Use Raise Dead", its minor glyph Raise Dead; Wowhead's page renders by script).
   "deathknight:melee": [51425, 49909, 49921, 49930, 55268, 51411, 50842, 45529, 47568, 47528, 49938, 51271, 57623, 49924, 49895, 49941, 56222, 48792, 47476, 48263, 48265, 42650, 46584],
+  // The Unholy Death Knight (17 Dec 2026; Wowhead's "Unholy Death Knight DPS Rotation, Cooldowns, and Abilities", Deance, updated 2023/01/19,
+  // read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/death-knight/unholy/dps-rotation-cooldowns-abilities-pve, its "Abilities"
+  // and "Cooldowns"; wowtbc.gg's "Unholy Death Knight PvE Guide - Wrath Classic (WOTLK)", read 17 Dec 2026, https://wowtbc.gg/wotlk/class-guides/
+  // unholy-death-knight/, its opener and "Maintain Bone Shield"): Icy Touch 49909, Plague Strike 49921, Blood Strike 49930, Scourge Strike 55271
+  // (spell_dk_scourge_strike), Death Coil 49895, Death and Decay 49938, Pestilence 50842, Blood Boil 49941, Bone Shield 49222, Summon Gargoyle
+  // 49206, Blood Tap 45529, Empower Rune Weapon 47568 on keys; Horn of Winter 57623, Mind Freeze 47528, Raise Dead 46584 (with Master of Ghouls
+  // 52143 a pet), Army of the Dead 42650, Death Strike 49924, Dark Command 56222, Icebound Fortitude 48792, Strangulate 47476 and the presences
+  // Frost 48263 and Unholy 48265 (Blood 48266 is the sheet's, SPECS) clicked: the Frost DK's shared kit without its Frost talents. Only the
+  // premade's spells (characters.json specs known and talents). Not built (docs/GAPS.md): Death Grip 49576, Chains of Ice 45524, Anti-Magic Shell
+  // 48707, Death Pact 48743, Raise Ally 61999 (the guide's utility); Ghoul Frenzy 63560 and Corpse Explosion are not the premade's talents.
+  "deathknight:melee:unholy": [49909, 49921, 49930, 55271, 49895, 49938, 50842, 49941, 49222, 49206, 45529, 47568, 57623, 47528, 46584, 42650, 49924,
+    56222, 48792, 47476, 48263, 48265],
   // The Marksmanship Hunter (S8a1, docs/superpowers/plans/2026-12-07-hunter-s8a1.md), grown task by task: Auto Shot 75 (Task 1), Aimed Shot 49050 (Task 3), Steady Shot 49052
   // (Task 4), Arcane Shot 49045, Multi-Shot 49048, Kill Shot 61006 (Task 6), Serpent Sting 49001 (Task 8), Hunter's Mark 53338 (Task 9),
   // Aspect of the Dragonhawk 61847 and Aspect of the Viper 34074 (Task 10), Rapid Fire 3045 and Readiness 23989 (Task 11), Chimera Shot
@@ -742,7 +769,7 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
  */
 export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank", "mage:ranged:arcane", "hunter:hunter:survival", "warrior:melee:arms", "rogue:melee:assassination", "warlock:ranged:destruction",
   "priest:healer:holy",
-  "rogue:melee:subtlety", "hunter:hunter:beast-mastery"]);
+  "rogue:melee:subtlety", "hunter:hunter:beast-mastery", "deathknight:melee:unholy"]);
 
 /**
  * Spells the reference captures make others cast at a character (stage S2b, tools/parity-dk.ts npc): the level 83 NPC's
@@ -780,7 +807,7 @@ export const DRUID_S3A_DATA: readonly number[] = [48441, 48443, 48451, 53251, 50
 // deathknight:melee from S12a1 Task 7 (the lab's white swings for Killing Machine), not S12c1: it changes no fight, as paladin:tank in
 // S6a (only enabled bots swing, bots.ts).
 export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "paladin:tank", "deathknight:melee", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "shaman:melee", "druid:melee", "druid:tank", "warrior:melee:arms", "rogue:melee:assassination",
-  "rogue:melee:subtlety"]);
+  "rogue:melee:subtlety", "deathknight:melee:unholy"]);
 /** Whether `cls:role` is in MELEE_SPECS, by class and role without building the key (the bots' and the swing's per-step question). */
 const MELEE_ROLES = new Map<string, Set<string>>();
 for (const spec of MELEE_SPECS) { const [cls, role] = spec.split(":") as [string, string]; MELEE_ROLES.set(cls, (MELEE_ROLES.get(cls) ?? new Set()).add(role)); }
@@ -877,6 +904,13 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     hornOfWinter: 57623,
     // 17 Dec 2026, before the pull (rotation.ts Entry.prePull): Army of the Dead (src/engine/ghouls.ts).
     armyOfTheDead: 42650,
+  },
+  // The Unholy Death Knight's bot (18 Dec 2026, server/rotations/unholy-dk.json, Wowhead's Unholy guide): its casts, its diseases, Desolation
+  // 66803 and Bone Shield 49222 as the buffs it keeps up.
+  "deathknight:melee:unholy": {
+    icyTouch: 49909, plagueStrike: 49921, bloodStrike: 49930, scourgeStrike: 55271, deathCoil: 49895, deathAndDecay: 49938, bloodTap: 45529,
+    empowerRuneWeapon: 47568, summonGargoyle: 49206, boneShield: 49222, hornOfWinter: 57623, armyOfTheDead: 42650,
+    frostFever: 55095, bloodPlague: 55078, desolation: 66803,
   },
   // The Balance Druid's bot (13 Dec 2026, server/rotations/balance-druid.json, Wowhead's guide): its casts, its debuffs, Eclipse (Lunar)
   // 48518 and (Solar) 48517 as the buffs its filler follows.

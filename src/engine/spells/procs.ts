@@ -1631,7 +1631,10 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // SPELLMOD_CRITICAL_CHANCE at 1): positive; the pet auras Ferocious Inspiration 75447 (APPLY_AREA_AURA_RAID 65 at 1), Kindred Spirits 57458
   // (79 +20 at 1) and 57475 (119 at 1), Animal Handler 68361 (MOD_ATTACK_POWER_PCT 166 at 1); Frenzy Effect 19615 (MOD_MELEE_HASTE 138 +30 at
   // 1); Invigoration's mana 53398 (ENERGIZE_PCT, always positive, l.3080–3085). None has SPELL_ATTR0_AURA_IS_DEBUFF.
-  19574, 34471, 19579, 19577, 24394, 53257, 75447, 57458, 57475, 68361, 19615, 53398]);
+  19574, 34471, 19579, 19577, 24394, 53257, 75447, 57458, 57475, 68361, 19615, 53398,
+  // Master of Ghouls' pet ghoul (petSummon.ts; Spell.dbc and spell_custom_attr read 17 Dec 2026: no row, no SPELL_ATTR0_AURA_IS_DEBUFF): Raise
+  // Dead 52150 (SUMMON_PET at 87/86, not in the effect switch, no negative target): positive.
+  52150]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).

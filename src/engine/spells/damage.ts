@@ -12,7 +12,7 @@
 
 import type { Unit, World } from "../types.ts";
 import { range, type Rng } from "../rng.ts";
-import { ATTR, AURA_EFFECTS, bonusOf, DISPEL, DMG_CLASS, effectPoints, formAttackSpeedOf, hasAttr, POWER, recordHasAttr, recordOf, threatPctOf, type EffectData, type SpellInfo, type SpellRecord } from "./data.ts";
+import { ATTR, AURA_EFFECTS, bonusOf, DISPEL, DMG_CLASS, effectPoints, formAttackSpeedOf, hasAttr, POWER, rankOf, recordHasAttr, recordOf, threatPctOf, type EffectData, type SpellInfo, type SpellRecord } from "./data.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, auraModsOf, auraProductF, auraSum, heldAmount, isAffected, OP, schoolThreatFactor, spellMod, type AuraEffectView, type CastContext } from "./mods.ts";
 import { comboPointsOf } from "./combo.ts";
 import { defensiveOfAura } from "../defensiveTable.ts";
@@ -155,7 +155,7 @@ function pctDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, kin
   // a held one is not built.
   const keep = (e: AuraEffectView): boolean => {
     if (e.itemClass !== -1 && spell.itemClass === -1 && e.misc === 1 && !recordHasAttr(recordOf(e.spell)!, ATTR.AURA_AFFECTS_NOT_JUST_REQ_EQUIPPED_ITEM)) return false;
-    if (!validateAttribute6(spell, kind) || !(e.misc & spell.school)) return false;
+    if (!validateAttribute6(spell, kind, e) || !(e.misc & spell.school)) return false;
     if (e.itemClass !== -1 && !e.key.startsWith("p:")) throw new Error(`spell ${spell.id}: a held MOD_DAMAGE_PERCENT_DONE aura that needs an item (U l.8248–8255) is not built`);
     return true;
   };
@@ -178,18 +178,19 @@ function pctDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, kin
   // The victim's type is read only for a caster with such an aura (the product of none is 1).
   if (auraEffectsOf(caster).some((e) => e.aura === AURA.MOD_DAMAGE_DONE_VERSUS)) {
     const typeMask = creatureTypeMask(world, victim);
-    mod = f(mod * auraProductF(caster, AURA.MOD_DAMAGE_DONE_VERSUS, (e) => (e.misc & typeMask) !== 0 && validateAttribute6(spell, kind)));
+    mod = f(mod * auraProductF(caster, AURA.MOD_DAMAGE_DONE_VERSUS, (e) => (e.misc & typeMask) !== 0 && validateAttribute6(spell, kind, e)));
   }
   const healthless35 = victim.alive && victim.hp < Math.trunc(f(f(victim.maxHp * 35) / 100));
   for (const e of auraEffectsOf(caster))
-    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 4919 || e.misc === 4920) && healthless35 && validateAttribute6(spell, kind)) mod = addPct(mod, e.amount);
+    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 4919 || e.misc === 4920) && healthless35 && validateAttribute6(spell, kind, e)) mod = addPct(mod, e.amount);
   // The class scripts after IsAffectedOnSpell (U l.8291–8292): Merciless Combat and Tundra Stalker's 7277 (l.8345–8362). No caster holds
   // both a Molten Fury and a 7277 effect, so their order inside the server's one loop (Molten Fury first, per aura) cannot differ.
   // Marked for Death's 7598–7602 (l.8379–8388; S8a1 Task 4): + its amount while the victim holds a Hunter's Mark (melee.ts markedForDeath).
   // Dirty Deeds' 6427, 6428, 6579, 6580 (l.8389–8402; the Subtlety Rogue, 17 Dec 2026): dirtyDeeds.
   for (const e of auraEffectsOf(caster))
-    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 7277 || (e.misc >= 7598 && e.misc <= 7602) || DIRTY_DEEDS_SPELL.has(e.misc)) && validateAttribute6(spell, kind) && isAffected(spell, e.family, e.classMask)) {
+    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 7277 || e.misc === RAGE_OF_RIVENDARE || (e.misc >= 7598 && e.misc <= 7602) || DIRTY_DEEDS_SPELL.has(e.misc)) && validateAttribute6(spell, kind, e) && isAffected(spell, e.family, e.classMask)) {
       if (e.misc === 7277) mod = addPct(mod, classScript7277(victim, e, spell));
+      else if (e.misc === RAGE_OF_RIVENDARE) mod = addPct(mod, rageOfRivendare(victim, e));
       else if (DIRTY_DEEDS_SPELL.has(e.misc)) mod = addPct(mod, dirtyDeeds(caster, victim, e, spell));
       else if (markedForDeath(victim)) mod = addPct(mod, e.amount);
     }
@@ -242,6 +243,25 @@ export function classScript7277(victim: Unit, e: { spell: number; amount: number
     return victim.hp <= Math.trunc(f(f(victim.maxHp * 35) / 100)) ? e.amount : 0;
   }
   return victim.auras.some((a) => a.spell === 55095) ? e.amount : 0;
+}
+
+/** OVERRIDE_CLASS_SCRIPTS 7293, Rage of Rivendare (U l.8364–8369 spell, l.10089–10094 melee). */
+export const RAGE_OF_RIVENDARE = 7293;
+/**
+ * Rage of Rivendare's percent, or 0 (U l.8364–8369 spell, l.10089–10094 melee; the Unholy Death Knight, 18 Dec 2026): while the victim holds a
+ * SPELL_AURA_PERIODIC_DAMAGE effect of SPELLFAMILY_DEATHKNIGHT with family flags [1] 0x02000000 (Blood Plague) of any caster
+ * (Unit::GetAuraEffect(type, family, f0, f1, f2) without a caster GUID), GetSpellInfo()->GetRank() × 2.0f (its talent rank: 50121 is rank 5, +10).
+ * The caller has checked IsAffectedOnSpell.
+ */
+export function rageOfRivendare(victim: Unit, e: { spell: number }): number {
+  const plagued = victim.auras.some((a) => {
+    const r = recordOf(a.spell);
+    return !!r && r.family === 15 && (r.familyFlags[1]! & 0x02000000) !== 0 && r.effects.some((x) => AURA_EFFECTS.has(x.effect) && x.aura === AURA.PERIODIC_DAMAGE);
+  });
+  if (!plagued) return 0;
+  const rank = rankOf(e.spell);
+  if (rank === 0) throw new Error(`aura ${e.spell}: Rage of Rivendare without a talent rank (SpellInfo::GetRank)`);
+  return f(rank * 2);
 }
 
 /** Dirty Deeds' class scripts in SpellDamageBonusDone (U l.8390–8393) and in MeleeDamageBonusDone (U l.10108–10109). */
@@ -312,14 +332,21 @@ export function dkDummyAmount(caster: Unit, icon: number): number | undefined {
 /**
  * SpellInfo::ValidateAttribute6SpellDamageMods (SI l.1655–1677): without SPELL_ATTR6_IGNORE_CASTER_DAMAGE_MODIFIERS every
  * done mod counts; with it a DoT takes none (l.1675–1676). A direct spell with it would need the aura's caster, family
- * and item, which the runner's aura views do not carry: an error (no S1 spell is one), as is Scourge Strike's 70890 special case.
+ * and item, which the runner's aura views do not carry: an error (no S1 spell is one); Scourge Strike's 70890 special case is built.
  * Necrosis' 51460 takes none (l.1669–1671).
  */
-export function validateAttribute6(spell: SpellInfo, kind: "direct" | "dot"): boolean {
+export function validateAttribute6(spell: SpellInfo, kind: "direct" | "dot", aura?: { spell: number }): boolean {
   if (!hasAttr(spell, ATTR.IGNORE_CASTER_DAMAGE_MODIFIERS)) return true;
+  // Scourge Strike's shadow part 70890 with an aura effect (SI l.1661–1667; the Unholy Death Knight, 18 Dec 2026): the aura's spell has icon
+  // 3086, or is SPELLFAMILY_DEATHKNIGHT with family flags & flag96(8388608, 64, 16) or icon 235 or 154. Without one it falls through to the
+  // last line, which needs an aura effect: false.
+  if (spell.id === 70890) {
+    const r = aura ? recordOf(aura.spell) : undefined;
+    if (!r) return false;
+    return r.icon === 3086 || (r.family === 15 && ((r.familyFlags[0]! & 8388608) !== 0 || (r.familyFlags[1]! & 64) !== 0 || (r.familyFlags[2]! & 16) !== 0 || r.icon === 235 || r.icon === 154));
+  }
   // Necrosis' damage: no profits for done and taken (SI l.1669–1671; S12a2 Task 3).
   if (spell.id === 51460) return false;
-  if (spell.id === 70890) throw new Error(`spell ${spell.id}: its special case of SI l.1662–1668 is not built`);
   if (kind === "dot") return false;
   throw new Error(`spell ${spell.id}: SPELL_ATTR6_IGNORE_CASTER_DAMAGE_MODIFIERS on a direct spell is not built`);
 }
@@ -433,9 +460,9 @@ export const holdsConflagrateState = (unit: Unit): boolean => unit.auras.some((a
 
 /**
  * The runners' spells with SPELL_ATTR0_CU_NO_POSITIVE_TAKEN_BONUS 0x00200000 (SpellInfo.h l.198) in spell_custom_attr (read 11 Dec 2026; the
- * table is not exported): Improved Devouring Plague's 63675; Conflagrate 17962 (db_world 2026_07_25_06.sql l.48, read 17 Dec 2026).
+ * table is not exported): Improved Devouring Plague's 63675; Conflagrate 17962 (db_world 2026_07_25_06.sql l.48, read 17 Dec 2026); Wandering Plague's damage 50526 (attributes 2097152, read 18 Dec 2026).
  */
-const NO_POSITIVE_TAKEN_BONUS: ReadonlySet<number> = new Set([63675, 17962]);
+const NO_POSITIVE_TAKEN_BONUS: ReadonlySet<number> = new Set([63675, 17962, 50526]);
 
 /** SpellInfo::GetAllEffectsMechanicMask (SI l.1926–1935): the spell's Mechanic and each effect's (an effect that is one), as a set. */
 export function allEffectsMechanics(spell: SpellRecord): Set<number> {
@@ -468,7 +495,7 @@ export function damageTaken(caster: Unit, victim: Unit, spell: SpellInfo, damage
   if (mechanics.size) {
     let max = 0, min = 0;
     for (const e of auraEffectsOf(victim)) {
-      if (e.aura !== MOD_MECHANIC_DAMAGE_TAKEN_PERCENT || !validateAttribute6(spell, _kind)) continue;
+      if (e.aura !== MOD_MECHANIC_DAMAGE_TAKEN_PERCENT || !validateAttribute6(spell, _kind, e)) continue;
       if (recordOf(e.spell)?.family === 15 && e.source !== caster.id) continue;
       if (!mechanics.has(e.misc)) continue;
       if (e.amount > 0) { if (e.amount > max) max = e.amount; } else if (e.amount < min) min = e.amount;

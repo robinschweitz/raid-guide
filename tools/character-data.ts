@@ -160,7 +160,9 @@ for (const row of query(`SELECT ${columns.join(",")} FROM item_template WHERE en
   const stats: [number, number][] = [];
   for (let i = 0; i < 10; i++) if (n(11 + 2 * i + 1)) stats.push([n(11 + 2 * i), n(11 + 2 * i + 1)]);
   const equip: number[] = [];
-  for (let i = 0; i < 5; i++) if (n(31 + 2 * i) && n(31 + 2 * i + 1) === 1) equip.push(n(31 + 2 * i)); // ITEM_SPELLTRIGGER_ON_EQUIP
+  // ITEM_SPELLTRIGGER_ON_EQUIP; a negative spell id (Shadowmourne 49623's spellid_2 −1) has no SpellInfo and is skipped
+  // (Player::ApplyItemEquipSpell P l.7381–7384: GetSpellInfo null → continue).
+  for (let i = 0; i < 5; i++) if (n(31 + 2 * i) > 0 && n(31 + 2 * i + 1) === 1) equip.push(n(31 + 2 * i));
   // ITEM_SPELLTRIGGER_CHANCE_ON_HIT 2 (ItemTemplate.h): an item's own on-hit spell, Player::CastItemCombatSpell P l.7476–7519 (not built:
   // a runner wearing one is refused, runner.ts checkKit; S12a2 Task 5).
   const onHit: number[] = [];
@@ -530,7 +532,15 @@ const summonCreatures: Record<number, SummonCreatureOut> = {};
       for (const id of [...kind.auras, ...addonAuras, ...(kind.orcCast ? [kind.orcCast] : [])]) spellIds.add(id);
       // A non-passive one (SPELL_ATTR0_PASSIVE 0x40 clear) is an aura the guardian holds (AddAura: the runner's applyAura, guardians.ts), a
       // cast spell's record.
-      for (const id of [...kind.auras, ...addonAuras, ...(kind.orcCast ? [kind.orcCast] : [])]) if ((spellRows.u32(spellRows.row(id)!, 4) & 0x40) === 0) castIds.add(id);
+      // A serverside aura (the Ebon Gargoyle's Summon Heal 36492, PetDefines.h l.202) has its Attributes in spell_dbc.
+      const attributesOf = (id: number): number => {
+        const row = spellRows.row(id);
+        if (row !== undefined) return spellRows.u32(row, 4);
+        const [a] = query(`SELECT Attributes FROM spell_dbc WHERE ID=${id}`);
+        if (!a) throw new Error(`guardian ${entry} aura ${id}: neither Spell.dbc nor spell_dbc has it`);
+        return Number(a[0]);
+      };
+      for (const id of [...kind.auras, ...addonAuras, ...(kind.orcCast ? [kind.orcCast] : [])]) if ((attributesOf(id) & 0x40) === 0) castIds.add(id);
     }
   }
 }
@@ -1283,6 +1293,8 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[57330, 57623], (s) => { effectOf(s, 1).target = 0; setAttrEx(s, 2, ATTR2_IGNORE_LINE_OF_SIGHT); }],
   // SIC l.858–862: Blood-Caked Blade's strike 50463: SPELL_ATTR3_SUPPRESS_CASTER_PROCS (S12a2 Task 4).
   [[50463], (s) => setAttrEx(s, 3, ATTR3_SUPPRESS_CASTER_PROCS)],
+  // SIC l.853–857: Scourge Strike's shadow part 70890: SPELL_ATTR3_SUPPRESS_CASTER_PROCS (the Unholy Death Knight, 18 Dec 2026).
+  [[70890], (s) => setAttrEx(s, 3, ATTR3_SUPPRESS_CASTER_PROCS)],
   // SIC l.898–902: Frost Strike.
   [[49143, 51416, 51417, 51418, 51419, 55268], (s) => setAttrEx(s, 3, ATTR3_COMPLETELY_BLOCKED)],
   // SIC l.904–908: Death Knight T10 Tank 2P: SPELL_AURA_ADD_PCT_MODIFIER.
@@ -1370,6 +1382,8 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[33778], (s) => { if (s.cast) { s.cast.dmgClass = 1; s.cast.spellLevel = 0; } s.familyFlags = [0, 0x10, 0]; }],
   // SIC l.1270–1274: Item T10 Restoration 4P Bonus's Rejuvenation: SPELL_ATTR3_IGNORE_CASTER_MODIFIERS 0x20000000 (SD l.510).
   [[70691], (s) => setAttrEx(s, 3, 0x20000000)],
+  // SIC l.813–818: Wandering Plague's damage 50526: SPELL_ATTR3_IGNORE_CASTER_MODIFIERS 0x20000000 and SPELL_ATTR3_SUPPRESS_TARGET_PROCS (SD l.510, 498).
+  [[50526], (s) => setAttrEx(s, 3, 0x20000000 | ATTR3_SUPPRESS_TARGET_PROCS)],
   // The boss modules' damage spells (moduleSpells), SIC l.2772–2876. Saber Lash (Bone Slice): effect 0 radius EFFECT_RADIUS_5_YARDS 8
   // (SpellMgr.h l.409). Impaled: effect 0 (the stun) removed. Coldflame's damage: radius EFFECT_RADIUS_3_YARDS 15 (SpellMgr.h l.416),
   // SPELL_ATTR4_NO_CAST_LOG 0x1 (SD l.518) cleared. Bone Storm's tick and Boiling Blood: radius EFFECT_RADIUS_100_YARDS 12

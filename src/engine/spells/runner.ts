@@ -242,6 +242,8 @@ function regenFocus(world: World, unit: Unit): void {
   emit(world, { e: "powerUpdate", unit: unit.id, power: POWER.FOCUS, value });
 }
 
+/** Unit::IsPetGhoul (TemporarySummon.h l.95): the Risen Ghoul 26125 and the Raise Ally ghoul 30230. */
+const PET_GHOUL_ENTRIES: ReadonlySet<number> = new Set([26125, 30230]);
 export function enablePet(world: World, pet: Unit, at = 0): void {
   if (pet.kind !== "pet") throw new Error(`${pet.name} is not a pet`);
   if (!pet.sheet) throw new Error(`${pet.name} has no sheet (pet.ts summonPet)`);
@@ -259,9 +261,13 @@ export function enablePet(world: World, pet: Unit, at = 0): void {
   // the risen ghoul's InitStatsForLevel fills it (PET l.1437–1438), the army ghoul starts at 0 (character/guardianKinds.ts `energy`).
   const data = petDataOf(String(pet.ai.petKind));
   const guardianEntry = data.guardian ? (pet.ai.guardian as { entry?: number } | undefined)?.entry : undefined;
-  const energy = guardianEntry !== undefined ? guardianKindOf(guardianEntry).energy : undefined;
+  // The pet ghoul (Master of Ghouls, specs.ts PET_KINDS `ghoul`): Unit::IsPetGhoul by entry (TemporarySummon.h l.95), POWER_ENERGY likewise;
+  // setPowerType's multiplier is 1 for a Pet (U l.6828–6831: ModMana for a creature that is no Pet). Full here: a ghoul raised before the
+  // pull has regenerated it; its summon in the fight sets what Player::SummonPet leaves (petSummon.ts).
+  const petGhoul = !data.guardian && data.entry !== undefined && PET_GHOUL_ENTRIES.has(data.entry);
+  const energy = guardianEntry !== undefined ? guardianKindOf(guardianEntry).energy : petGhoul ? { full: true } : undefined;
   const demon = data.summon === true && !energy;
-  pet.maxPower = energy ? Math.ceil(f(100 * f(summonCreatureOf(guardianEntry!).manaModifier))) : demon ? pet.sheet.maxMana : 100;
+  pet.maxPower = energy ? (petGhoul ? 100 : Math.ceil(f(100 * f(summonCreatureOf(guardianEntry!).manaModifier)))) : demon ? pet.sheet.maxMana : 100;
   pet.power = energy && !energy.full ? 0 : pet.maxPower;
   const state: CasterState = { gcd: {}, cooldowns: {}, casting: null, lastGcd: null, readyAt: at, offGcdAt: Infinity, missiles: [], queue: [], eventOffset: 0, lastSpend: -1e9, regenAt: at, regenFraction: 0, log: [], heals: [],
     powerType: energy ? POWER.ENERGY : demon ? POWER.MANA : POWER.FOCUS, runes: null, powerTickAt: at + (demon || energy ? CREATURE_REGEN_INTERVAL : 4000), powerFraction: 0, inCombat: false,

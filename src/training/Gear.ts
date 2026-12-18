@@ -121,6 +121,16 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   // Fallen Crusader on 17).
   "deathknight:tank": { ...set(50855, 50853, 50857, 50854, 50856), ...PLATE, 15: CLOAKS.tank, 16: GREATSWORD },
   "deathknight:melee": { ...set(50096, 50098, 50094, 50097, 50095), ...PLATE, 15: CLOAKS.frost, 16: 50012, 17: 50012 },
+  // The Unholy Death Knight (17 Dec 2026): the Frost DK's Scourgelord's Battlegear (897, the melee set: ItemSet.dbc's bonus spells 70655 and
+  // 70656 "Item - Death Knight T10 Melee 2P/4P Bonus") and cloak, and Shadowmourne 49623 (its only version, item level 284; Flags 0,
+  // maxcount 1). The premade (mod-playerbots' "unholy pve", PremadeSpecLink.6.2.80) is a two-hander's build: Two-Handed Weapon
+  // Specialization 2/2 (55108) and no Frost talent (no Threat of Thassarian). Wowhead's "Unholy Death Knight DPS Phase 4 Best in Slot Gear"
+  // (Deance, updated 2024/01/09, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/death-knight/unholy/dps-bis-gear-pve-phase-4):
+  // its main hand "Best" is Shadowmourne, "the only 2H weapon powerful enough", and its back "Best" Winding Sheet (50677, the 277 version; its
+  // lowest 50019 is CLOAKS.frost). mod-playerbots' own best-in-slot table names Shadowmourne for Unholy's main hand too (playerbots_bis_gear
+  // class 6, tab 2, slot 15, "Phase 5": data/sql/playerbots/updates/2026_04_28_00_playerbots_bis_gear.sql l.3985). The guide's "Best -
+  // Realistic" two Havoc's Calls are its dual-wield build, which the premade's talents are not.
+  "deathknight:melee:unholy": { ...set(50096, 50098, 50094, 50097, 50095), ...PLATE, 15: CLOAKS.frost, 16: 49623 },
   // Frost Witch's Garb (892, restoration), mace and shield; Battlegear (894, enhancement), two maces;
   // Regalia (893, elemental), Abracadaver.
   "shaman:healer": { ...set(50837, 50839, 50835, 50838, 50836), ...MAIL, 15: CLOAKS.caster, 16: MACE, 17: SHIELD },
@@ -181,6 +191,11 @@ export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>>
   "deathknight:tank": { 2: 50023, 11: 50375, 12: 50185, 13: 50361, 14: 50341, 18: 50462 },
   // Lana'thel's Chain of Flagellation; Ashen Band of Might, Might of Blight; Death's Verdict, Deathbringer's Will; Sigil of the Hanged Man.
   "deathknight:melee": { 2: 50180, 11: 52569, 12: 50414, 13: 47115, 14: 50362, 18: 50459 },
+  // The Unholy Death Knight (17 Dec 2026), from Wowhead's Unholy Phase 4 list (GEAR's comment; its "Best" rows, each in its lowest version):
+  // Ahn'kahar Onyx Neckguard (50647 → 49989, 264); Ashen Band of Endless Might (52572 → its first tier Ashen Band of Might 52569, 251) and Might
+  // of Blight (50693 → 50414, 264); Death's Verdict (the guide's Death's Choice 47464 is the Horde's; the Alliance's lowest 47115, 245) and
+  // Deathbringer's Will (50363 → 50362, 264); Sigil of the Hanged Man 50459 (the guide's sigil for the two-hander).
+  "deathknight:melee:unholy": { 2: 49989, 11: 52569, 12: 50414, 13: 47115, 14: 50362, 18: 50459 },
   // Bile-Encrusted Medallion; Ashen Band of Courage, Devium's Eternally Cold Ring; Sindragosa's Flawless Fang, Corroded Skeleton Key; Dreamhunter's Carbine.
   "warrior:tank": { 2: 50023, 11: 50375, 12: 50185, 13: 50361, 14: 50356, 18: 51561 },
   // Lana'thel's Chain of Flagellation; Ashen Band of Vengeance, Frostbrood Sapphire Ring; Deathbringer's Will, Whispering Fanged Skull; Fal'inrush.

@@ -195,6 +195,14 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
     spells: [49909, 49921, 51425, 49930, 55268, 51411, 50842, 49938, 51271, 45529, 47568, 47528, 57623, 49924, 49895, 49941, 56222, 48792, 47476, 48266, 48263, 48265, 42650, 46584],
     auras: [55095, 55078, 51124, 59052, 48266, 48263, 48265],
   },
+  // The Unholy Death Knight (18 Dec 2026): the kit in its order (specs.ts KITS: diseases, Scourge Strike, Blood Strike, Death Coil, Death and
+  // Decay, the cooldowns, then the clicked rest), Blood Presence, and the pet ghoul's Gnaw, Leap and Huddle (Master of Ghouls; petAI.ts, Claw
+  // its autocast). The frames show the diseases, Desolation 66803, Bone Shield 49222 and the presences.
+  "deathknight:melee:unholy": {
+    spells: [...KITS["deathknight:melee:unholy"]!, 48266, 47481, 47482, 47484],
+    auras: [55095, 55078, 66803, 49222, 48266, 48263, 48265],
+    pet: [47481, 47482, 47484],
+  },
   "hunter:hunter": {
     // 17 Dec 2026, the full bar (specs.ts KITS): + Wing Clip, Concussive Shot, Distracting Shot, Tranquilizing Shot, Mend Pet, Aspect of the
     // Cheetah, Freezing Trap, Immolation Trap, clicked after the keys. The frames show the aspects and Rapid Fire. + Explosive Trap and Frost

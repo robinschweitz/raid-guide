@@ -52,7 +52,18 @@ export function petKindOf(pet: Unit): PetData {
  * The pet's passive auras: its family passives, its passive talents and its passive level-up spells (Avoidance 65220), each cast on the pet
  * when learned (Pet::addSpell PET l.1900–1901: any SPELL_ATTR0_PASSIVE spell; Dash, Rabid and Call of the Wild are cast).
  */
-export const petPassives = (data: PetData): number[] => [...new Set([...data.passives, ...data.talents, ...data.spells])].filter((id) => ((recordOf(id)?.attributes ?? 0) & PASSIVE) !== 0);
+export const petPassives = (data: PetData): number[] =>
+  [...new Set([...data.passives, ...data.talents, ...data.spells, ...(!data.guardian && data.entry === 26125 ? RISEN_GHOUL_PET_AURAS : [])])].filter((id) => ((recordOf(id)?.attributes ?? 0) & PASSIVE) !== 0);
+/**
+ * Guardian::InitStatsForLevel's AddAura list of NPC_RISEN_GHOUL as a Pet (PET l.1435–1458; Master of Ghouls, specs.ts PET_KINDS `ghoul`):
+ * SPELL_ORC_RACIAL_COMMAND_DK 65221, SPELL_NIGHT_OF_THE_DEAD_AVOIDANCE 62137, SPELL_PET_SCALING_MASTER_03 67557 and _06 67561, all passive;
+ * the scaling 01–03 are a guardian's only (`!IsPet()`, l.1450–1455): the Pet holds 54566 and 51996 as its family's passives
+ * (CREATURE_FAMILY_GHOUL 40's skill line, Pet::LearnPetPassives PET l.2367–2386; the export's `passives`), and no 61697. Its
+ * SPELL_RISEN_GHOUL_SELF_STUN 47466 is no passive: petSummon.ts applies it. 62137's amount: the owner's Night of the Dead 55623 (ADD_FLAT_
+ * MODIFIER of family 15, icon 2718, effect 0) sets −Effects[EFFECT_2].CalcValue() (l.1444–1447), and 55623 has no effect 2 in Spell.dbc (two
+ * effects; no spell_dbc row, no SpellInfoCorrections case): 0, the DBC's own amount, with the talent or without.
+ */
+const RISEN_GHOUL_PET_AURAS: readonly number[] = [65221, 62137, 67557, 67561];
 
 /**
  * The owner's numbers the scaling scripts read: GetStat(STAT_STAMINA) with the stamina he holds in the fight (stamina.ts), GetResistance
@@ -307,6 +318,10 @@ export const DK_PET_SCALING: ReadonlySet<number> = new Set([54566, 51996, 61697]
 export const PET_SCALING_MASTER_03 = 67557, PET_SCALING_MASTER_06 = 67561, ARMY_OF_THE_DEAD_PASSIVE = 49040;
 /** NPC_RISEN_GHOUL 26125 (PetDefines.h l.122). */
 const NPC_RISEN_GHOUL = 26125;
+/** NPC_EBON_GARGOYLE 27829 (PetDefines.h l.124). */
+const NPC_EBON_GARGOYLE = 27829;
+/** Impurity: GetDummyAuraEffect(SPELLFAMILY_DEATHKNIGHT, 1986, EFFECT_0) (DK l.836); SPELL_AURA_DUMMY 4 (SAD). */
+const IMPURITY_ICON = 1986, AURA_DUMMY = 4;
 /** Unit::IsPetGhoul (TemporarySummon.h l.95): the Risen Ghoul 26125 and 30230. */
 const PET_GHOULS: ReadonlySet<number> = new Set([26125, 30230]);
 /** SPELL_DK_GLYPH_OF_THE_GHOUL 58686 (DK enum); Ravenous Dead: GetAuraEffect(MOD_TOTAL_STAT_PERCENTAGE, SPELLFAMILY_DEATHKNIGHT 15, icon 3010, 0). */
@@ -336,16 +351,19 @@ function ownerAuraEffect(owner: Unit, aura: number, family: number, icon: number
  * registered by m_scriptSpellId (l.909–919):
  * - 54566's MOD_STAT (CalculateStatAmount l.792–823): for the Risen Ghoul CalculatePct(max(0, owner GetStat(stat)), 70 for strength, 30
  *   otherwise), the modifier first AddPct'ed by the owner's Ravenous Dead (its effect 1, l.812–816) and raised by his Glyph of the Ghoul's
- *   effect 0 amount (l.818–820); for any other entry (the Ebon Gargoyle's stamina is not one of ours) the DBC's amount;
- * - 54566's MOD_DAMAGE_DONE (CalculateSPAmount l.825–845): the Ebon Gargoyle's only, else the DBC's;
+ *   effect 0 amount (l.818–820); for the Ebon Gargoyle's stamina CalculatePct(max(0, owner GetStat(STAMINA)), 30) (l.799–803); for any other
+ *   entry or stat the DBC's amount (l.797–804: the hook returns);
+ * - 54566's MOD_DAMAGE_DONE (CalculateSPAmount l.825–845): for the Ebon Gargoyle CalculatePct(max(0, int32 owner GetTotalAttackPowerValue
+ *   (BASE_ATTACK)), 75 AddPct'ed by the owner's Impurity amount, l.836–837), the sheet's attack power as the Army's (no held attack power is
+ *   read [I]); else the DBC's;
  * - 51996's MELEE_SLOW (CalculateHasteAmount l.847–856): int32((1 / clamp(owner m_modAttackSpeedPct[BASE_ATTACK], 1e-6, 1) − 1) × 100);
  * - every other effect has no hook: the DBC's amount (0).
- * No CalcPeriodic for a guardian (l.880–887: IsPet only). OnEffectApply's immunities (l.858–878: the haste auras, and for a non-Pet MOD_STAT,
+ * No CalcPeriodic for a guardian (l.880–887: IsPet only; the pet ghoul's 2 s recalculation is scripts/ghoulPet.ts). OnEffectApply's immunities (l.858–878: the haste auras, and for a non-Pet MOD_STAT,
  * MOD_TOTAL_STAT_PERCENTAGE, MOD_ATTACK_POWER(_PCT) to positive spells) as the Shadowfiend's: no buff reaches a guardian in the engine.
  */
 function dkPetScaling(pet: Unit, owner: Unit, spell: number): number[] {
   const o = owner.sheet!;
-  const ghoul = petKindOf(pet).entry === NPC_RISEN_GHOUL;
+  const ghoul = petKindOf(pet).entry === NPC_RISEN_GHOUL, gargoyle = petKindOf(pet).entry === NPC_EBON_GARGOYLE;
   return recordOf(spell)!.effects.map((e) => {
     if (!AURA_EFFECTS.has(e.effect)) return 0;
     if (spell === 54566 && e.aura === AURA.MOD_STAT && ghoul) {
@@ -355,6 +373,13 @@ function dkPetScaling(pet: Unit, owner: Unit, spell: number): number[] {
       const glyph = o.auras.includes(GLYPH_OF_THE_GHOUL) ? recordOf(GLYPH_OF_THE_GHOUL)!.effects.find((x) => x.i === 0)!.points : 0;
       if (owner.auras.some((a) => a.spell === GLYPH_OF_THE_GHOUL)) throw new Error(`${owner.name}: a held Glyph of the Ghoul is not built`);
       return pct(Math.max(0, e.misc === 2 ? ownerStamina(owner) : o.stats[e.misc]!), modifier + glyph);
+    }
+    if (spell === 54566 && e.aura === AURA.MOD_STAT && gargoyle && e.misc === 2) return pct(Math.max(0, ownerStamina(owner)), 30);
+    if (spell === 54566 && e.aura === AURA.MOD_DAMAGE_DONE && gargoyle) {
+      let modifier = 75;
+      const impurity = ownerAuraEffect(owner, AURA_DUMMY, FAMILY_DEATHKNIGHT, IMPURITY_ICON, 0);
+      if (impurity) modifier += pct(modifier, impurity.amount);  // AddPct(int32, GetAmount())
+      return pct(Math.max(0, Math.trunc(totalAttackPower(o))), modifier);
     }
     if (spell === 51996 && e.aura === MELEE_SLOW) {
       if (!scalingHooks.meleeSpeedPct) throw new Error(`spell ${spell}: the owner's m_modAttackSpeedPct (ghouls.ts scalingHooks) is not set`);
@@ -529,6 +554,10 @@ export function petSheet(_world: World, pet: Unit, owner: Unit): Sheet {
     field = f(field * k); speedPct = f(speedPct * k);
   }
   const mainHand = petWeapon(data, attackPowerFields, totalValue, totalPct, field, speedPct);
+  // The same passive MELEE_SLOW's ApplyCastTimePercentMod (HandleModCombatSpeedPct SAE l.4805–4828, U l.13153–13163): the cast speed's step
+  // 100 / (100 + v) as damage.ts castSpeedOf reads spellHaste (the Ebon Gargoyle's Gargoyle Strike, 17 Dec 2026). A slowing one is not built.
+  const castSlow = own.find((x) => x.aura === MELEE_SLOW && x.amount !== 0)?.amount ?? 0;
+  if (castSlow < 0) throw new Error(`${pet.name}: a passive MELEE_SLOW below 0 on its cast speed is not built`);
   // ---- hit, expertise, crit (creature readers: HandleModHitChance SAE l.4687–4704 non-player m_modMeleeHitChance; MOD_EXPERTISE read
   // as GetTotalAuraModifier × 25 at the roll, U l.3059; GetUnitCriticalChance U l.3635–3690: 5 + MOD_WEAPON_CRIT_PERCENT + MOD_CRIT_PCT) ----
   // These read the passives only: melee.ts adds the held auras of these types itself (meleeHitOf, playerCritPercentage, expertiseOf).
@@ -558,7 +587,7 @@ export function petSheet(_world: World, pet: Unit, owner: Unit): Sheet {
     attackPower, rangedAttackPower: 0, attackPowerFields, rangedAttackPowerFields: { base: 0, mods: 0, multiplier: 0 },
     spellPower, healingPower: 0,
     meleeCrit, rangedCrit: 0, spellCrit: spellCritBySchool[1]!, spellCritBySchool,
-    meleeHit, rangedHit: 0, spellHit, meleeHaste: f(100 / speedPct) - 100, rangedHaste: 0, spellHaste: 0, expertise,
+    meleeHit, rangedHit: 0, spellHit, meleeHaste: f(100 / speedPct) - 100, rangedHaste: 0, spellHaste: castSlow, expertise,
     // GetDefenseSkillValue of a non-player: GetUnitMeleeSkill, level × 5 (U l.3532–3545).
     defense: level * 5,
     dodge, parry, block, realDodge: dodge, realParry: parry, missFromDefense: 0, blockValue: 0, resilience: 0,
