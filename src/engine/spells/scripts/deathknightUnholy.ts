@@ -14,6 +14,8 @@ import { POSITIVITY_CHECKED } from "../procs.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
 import { pctOf } from "./common.ts";
 import { castDelayedWithPeriodicAmount } from "./delayedPeriodic.ts";
+import { diseasesByCaster } from "../damage.ts";
+import { shadowmourneSoulFragment } from "./items.ts";
 
 /** SPELL_DK_UNHOLY_BLIGHT_DOT, SPELL_DK_GLYPH_OF_UNHOLY_BLIGHT, SPELL_DK_WANDERING_PLAGUE_TRIGGER (DK enum l.94–95, l.38). */
 const UNHOLY_BLIGHT_DOT = 50536, GLYPH_OF_UNHOLY_BLIGHT = 63332, WANDERING_PLAGUE_TRIGGER = 50526;
@@ -111,4 +113,64 @@ function controlled(unit: Unit): boolean {
 spellScripts["spell_dk_wandering_plague"] = {
   casts: SCRIPT_CASTS.spell_dk_wandering_plague,
   areaTargets: { 0: (_world: World, _caster: Unit, targets: Unit[]) => targets.filter((u) => !controlled(u)) },
+};
+
+/** SPELL_DK_SCOURGE_STRIKE_TRIGGERED, SPELL_DK_GLYPH_OF_SCOURGE_STRIKE, SPELL_DK_ITEM_T8_MELEE_4P_BONUS, SPELL_DK_BUTCHERY_RUNIC_POWER (DK enum l.72, l.37, l.66, l.92). */
+const SCOURGE_STRIKE_TRIGGERED = 70890, GLYPH_OF_SCOURGE_STRIKE = 58642, T8_MELEE_4P = 64736, BUTCHERY_RUNIC_POWER = 50163;
+
+/**
+ * More positivity (SI l.3057–3262, Spell.dbc read 18 Dec 2026 with tools/spell-dump.ts; no spell_custom_attr row for any, none with
+ * SPELL_ATTR0_AURA_IS_DEBUFF):
+ * - Scourge Strike 55271 (negative): NORMALIZED_WEAPON_DMG 121, WEAPON_PERCENT_DAMAGE 31 and DUMMY at TARGET_UNIT_TARGET_ENEMY 6 (damage
+ *   effects, l.3090–3096; a non-positive target); its shadow part 70890 (negative): SCHOOL_DAMAGE at 6;
+ * - Bone Shield 49222 (positive): MOD_DAMAGE_PERCENT_TAKEN 87 −22 and MOD_DAMAGE_PERCENT_DONE 79 +2 (not below 0, l.3112–3120) at TARGET_UNIT_CASTER 1;
+ * - Desolation's buff 66803 (positive): MOD_DAMAGE_PERCENT_DONE 79 +5 at 1;
+ * - Dirge's 51206 and Butchery's 50163 (positive): ENERGIZE 30 of runic power at 1 (always positive, l.3080–3086).
+ */
+for (const id of [55271, SCOURGE_STRIKE_TRIGGERED, 49222, 66803, 51206, BUTCHERY_RUNIC_POWER]) POSITIVITY_CHECKED.add(id);
+
+/** The multiplier HandleDummy saved for AfterHit, by caster and target (the SpellScript's members `multiplier` and `guid`, DK l.2243–2251). */
+const scourgeMultiplier = new Map<string, number>();
+/**
+ * -55090 Scourge Strike (spell_dk_scourge_strike, DK l.2239–2306; spell_script_names −55090):
+ * - OnEffectHitTarget of effect 2 (DUMMY, l.2258–2273): disease_amt = GetEffectValue() (rank 4: 12); the Glyph of Scourge Strike's mode 2
+ *   (GetDiseasesByCaster with a refresh) is not in the premade: an error; the T8 melee 4P 64736's effect 0 AddPct (l.2266–2268); multiplier =
+ *   disease_amt × GetDiseasesByCaster(caster, 0) / 100.0f, the target remembered (l.2270–2271).
+ * - AfterHit (l.2275–2299): bp = int32(GetHitDamage() × multiplier); CastCustomSpell(target, 70890, bp, triggered) (l.2280–2281); then the
+ *   Shadowmourne branch (l.2283–2297: items.ts shadowmourneSoulFragment).
+ */
+spellScripts["spell_dk_scourge_strike"] = {
+  casts: SCRIPT_CASTS.spell_dk_scourge_strike,
+  effectHitTarget: {
+    2: (_world, caster: Unit, target: Unit, _spell, value) => {
+      if (auraEffectsOf(caster).some((e) => e.spell === GLYPH_OF_SCOURGE_STRIKE)) throw new Error(`spell_dk_scourge_strike: the Glyph of Scourge Strike's disease refresh (GetDiseasesByCaster mode 2, DK l.2262) is not built`);
+      let amount = Math.fround(value);
+      const t8 = auraEffectsOf(caster).find((e) => e.spell === T8_MELEE_4P && e.i === 0);
+      if (t8) amount = addPct(amount, t8.amount);
+      scourgeMultiplier.set(`${caster.id}:${target.id}`, Math.fround(Math.fround(amount * diseasesByCaster(target, caster)) / 100));
+    },
+  },
+  afterHit: (world, caster, target, _spell, _ctx, at, damage) => {
+    const key = `${caster.id}:${target.id}`;
+    const multiplier = scourgeMultiplier.get(key);
+    if (multiplier === undefined) return;
+    scourgeMultiplier.delete(key);
+    castTriggered(world, caster, target, SCOURGE_STRIKE_TRIGGERED, at, { amounts: { 0: Math.trunc(Math.fround(damage * multiplier)) } });
+    shadowmourneSoulFragment(world, caster, at);
+  },
+};
+
+/**
+ * -48979 Butchery (spell_dk_butchery, DK l.2484–2504; its proc the DBC's PROC_FLAG_KILL with spell_proc's PROC_ATTR_REQ_EXP_OR_HONOR):
+ * OnEffectProc on effect 0 (DUMMY): PreventDefaultAction; the holder casts 50163 at itself, triggered, BASE_POINT0 = the effect's amount.
+ */
+auraScripts["spell_dk_butchery"] = {
+  casts: SCRIPT_CASTS.spell_dk_butchery,
+  prevents: [0],
+  effectProc: {
+    0: (c) => {
+      castTriggered(c.world, c.holder, c.holder, BUTCHERY_RUNIC_POWER, c.ev.at, { amounts: { 0: c.amount(0) }, triggeredBy: c.spell, ...(c.held ? { byAura: { holder: c.holder, held: c.held, effect: 0 } } : {}) });
+      return "prevent";
+    },
+  },
 };

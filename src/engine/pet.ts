@@ -16,10 +16,13 @@ import { reselectVictim } from "./combat.ts";
 export interface PetDef { data: string; name: string; followDist: number; followAngle: number }
 export const PETS: Readonly<Record<string, PetDef>> = {
   wolf: { data: "wolf", name: "Wolf", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
+  // The Beast Mastery Hunter's wolf: the 20-point talent link (specs.ts PET_KINDS).
+  "wolf-beast-mastery": { data: "wolf-beast-mastery", name: "Wolf", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
   felhunter: { data: "felhunter", name: "Felhunter", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
   // The Unholy Death Knight's Risen Ghoul 26125 with Master of Ghouls (petSummon.ts). Its name: ObjectMgr::GeneratePetNameLocale's random
   // pick of pet_name_generation (P l.9218–9224) is not drawn; the creature's own name [I].
   ghoul: { data: "ghoul", name: "Risen Ghoul", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
+  imp: { data: "imp", name: "Imp", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
 };
 
 /** Unit::GetOwner: the unit whose pet this is, or null. */

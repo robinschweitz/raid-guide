@@ -48,7 +48,24 @@ export interface CharmLookup {
  */
 export const CHARM_PREMADES: readonly string[] = ["deathknight:tank", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer",
   "hunter:hunter", "deathknight:melee", "rogue:melee", "warlock:ranged", "druid:ranged", "druid:melee", "druid:tank", "warrior:melee",
-  "warrior:tank", "shaman:ranged", "shaman:healer", "shaman:melee", "paladin:melee", "paladin:healer", "priest:ranged", "deathknight:melee:unholy"];
+  "warrior:tank", "shaman:ranged", "shaman:healer", "shaman:melee", "paladin:melee", "paladin:healer", "priest:ranged",
+  // 17 Dec 2026: the further specs (specs.ts specKey), each its premade's row.
+  "mage:ranged:arcane",
+  // 17 Dec 2026: the Survival Hunter.
+  "hunter:hunter:survival",
+  // The Arms Warrior (spec key, 17 Dec 2026).
+  "warrior:melee:arms",
+  "rogue:melee:assassination",
+  "warrior:tank", "shaman:ranged", "shaman:healer", "shaman:melee", "paladin:melee", "paladin:healer", "priest:ranged", "warlock:ranged:destruction",
+  "priest:healer:holy",
+
+  // 17 Dec 2026, the further specs (specs.ts specKey): each long key's premade.
+  "rogue:melee:subtlety",
+
+  // 17 Dec 2026: the Beast Mastery Hunter.
+  "hunter:hunter:beast-mastery",
+  // 18 Dec 2026: the Unholy Death Knight.
+  "deathknight:melee:unholy"];
 
 // SharedDefines.h.
 const SPELL_ATTR0_USES_RANGED_SLOT = 0x2, SPELL_ATTR0_PASSIVE = 0x40;

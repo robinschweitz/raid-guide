@@ -6,15 +6,16 @@ import type { Unit, World } from "../../types.ts";
 import { auraScripts, spellScripts } from "../hooks.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
 import { auraEffectAmountByIcon, byHealthPct, holds, removeMovementImpairingAuras } from "./common.ts";
-import { AURA_EFFECTS, chainOf, POWER, rankOf, recordOf, spellInfo, type SpellInfo } from "../data.ts";
+import { AURA_EFFECTS, chainOf, plainValue, POWER, rankOf, recordOf, spellInfo, type SpellInfo } from "../data.ts";
 import { auraDurations, recalculateEffect, refreshDuration } from "../auras.ts";
 import { casterState } from "../state.ts";
 import { isEnemyOf, isInRaidWith } from "../friendly.ts";
 import { hasInArc } from "../meleeTable.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, heldAmount, OP } from "../mods.ts";
-import { healingPowerOf, levelPenalty } from "../heal.ts";
+import { healingPowerOf, healingTaken, levelPenalty, pctOfMaxHealth } from "../heal.ts";
 import { calcValue, effectValue } from "../damage.ts";
 import { castTriggered } from "../cast.ts";
+import { removeAuraEntry } from "../../combat.ts";
 import { range, unitRng } from "../../rng.ts";
 
 const f = Math.fround;
@@ -106,20 +107,74 @@ spellScripts["spell_pri_power_word_shield"] = {
   casts: SCRIPT_CASTS.spell_pri_power_word_shield,
 };
 
-// -139 Renew (spell_pri_renew, PRI l.819–854): Load wants a player caster; OnEffectApply of effect 0 (PERIODIC_HEAL, REAL_OR_REAPPLY): with
-// Empowered Renew (the caster's DUMMY of the priest family at icon 3021, effect 1) the caster casts 63544 with a share of the ticks.
-// Stalorent's premade lacks the talent, so the branch is never taken; a caster with it is an error at the first apply (a reapply always
-// follows one, and the sheet does not change in a fight).
+/** SPELL_PRIEST_EMPOWERED_RENEW (PRI enum l.34): the instant heal of the Empowered Renew branch. */
+const EMPOWERED_RENEW_HEAL = 63544;
+
+/**
+ * spell_pri_renew's HandleApplyEffect (PRI l.833–846), OnEffectApply of effect 0 (PERIODIC_HEAL) with AURA_EFFECT_HANDLE_REAL_OR_REAPPLY_MASK,
+ * so at the first apply and at every refresh (afterApply and afterReapply): Load wants a player caster (l.823–826). With the caster's Empowered
+ * Renew (GetDummyAuraEffect(SPELLFAMILY_PRIEST, 3021, EFFECT_1): the talent 63543's 15 on the Holy premade):
+ * - heal = GetEffect(EFFECT_0)->GetAmount(): the effect's amount after SpellHealingBonusDone at the apply (SAE l.565–568; held.periodic.amount);
+ * - heal = the target's SpellHealingBonusTaken(caster, Renew, heal, DOT) (heal.ts healingTaken);
+ * - basepoints0 = the talent's amount × GetTotalTicks() × int32(heal) / 100, in int32 (truncated);
+ * - the caster casts 63544 at the target, triggered, with that base point and Renew's aura effect.
+ */
+function empoweredRenew(world: World, holder: Unit, aura: { source: number; spell: number; periodic?: { amount: number; effect: number; total?: number } }, at: number): void {
+  const caster = world.units[aura.source];
+  if (!caster || caster.kind !== "player") return;
+  const empowered = auraEffectAmountByIcon(caster, AURA.DUMMY, FAMILY_PRIEST, ICON_EMPOWERED_RENEW, 1);
+  if (!empowered) return;
+  const p = aura.periodic;
+  if (!p || p.effect !== 0 || p.total === undefined) throw new Error(`Renew ${aura.spell} on ${holder.name}: its effect 0's amount and total ticks (spell_pri_renew, PRI l.838–842) are not known`);
+  const heal = healingTaken(caster, holder, spellInfo(aura.spell), p.amount, { kind: "dot" });
+  const bp = Math.trunc((empowered.amount * p.total * heal) / 100);
+  castTriggered(world, caster, holder, EMPOWERED_RENEW_HEAL, at, { amounts: { 0: bp }, triggeredBy: aura.spell });
+}
+// -139 Renew (spell_pri_renew, PRI l.819–854): Empowered Renew (the Holy Priest, 17 Dec 2026).
 auraScripts["spell_pri_renew"] = {
-  afterApply: {
-    0: (world, _holder, aura) => {
-      const caster = world.units[aura.source];
-      if (!caster || caster.kind !== "player") return;
-      const empowered = auraEffectAmountByIcon(caster, AURA.DUMMY, FAMILY_PRIEST, ICON_EMPOWERED_RENEW, 1);
-      if (empowered) throw new Error(`${caster.name}: Empowered Renew ${empowered.spell} (spell_pri_renew, PRI l.835–845) is not built`);
+  afterApply: { 0: (world, holder, aura, at) => empoweredRenew(world, holder, aura, at) },
+  afterReapply: { 0: (world, holder, aura, at) => empoweredRenew(world, holder, aura, at) },
+  casts: SCRIPT_CASTS.spell_pri_renew,
+};
+
+/** SPELL_PRIEST_GLYPH_OF_CIRCLE_OF_HEALING (PRI enum l.35). */
+const GLYPH_OF_CIRCLE_OF_HEALING = 55675;
+// -34861 Circle of Healing (spell_pri_circle_of_healing, PRI l.172–199; the Holy Priest, 17 Dec 2026): OnObjectAreaTargetSelect of effect 0
+// (TARGET_UNIT_DEST_AREA_ALLY): RaidCheck(GetCaster(), false) removes those not in the caster's raid (GN l.1750–1762: IsInRaidWith); with
+// more than 5 left (6 when the caster holds the Glyph of Circle of Healing 55675), HealthPctOrderPred ascending (std::list::sort, stable),
+// then resize.
+spellScripts["spell_pri_circle_of_healing"] = {
+  casts: SCRIPT_CASTS.spell_pri_circle_of_healing,
+  areaTargets: {
+    0: (_world, caster, targets) => {
+      const kept = targets.filter((u) => isInRaidWith(u, caster));
+      const max = holds(caster, GLYPH_OF_CIRCLE_OF_HEALING) ? 6 : 5;
+      return kept.length > max ? [...kept].sort(byHealthPct).slice(0, max) : kept;
     },
   },
-  casts: SCRIPT_CASTS.spell_pri_renew,
+};
+
+/** SPELL_PRIEST_GUARDIAN_SPIRIT_HEAL (PRI enum l.38). */
+const GUARDIAN_SPIRIT_HEAL = 48153;
+// 47788 Guardian Spirit (spell_pri_guardian_spirit, PRI l.293–335; the Holy Priest, 17 Dec 2026):
+// - Load (l.304–308): healPct = Effects[EFFECT_1].CalcValue() (no caster: the record's value, 50);
+// - CalculateAmount of effect 1 (SCHOOL_ABSORB): −1, unlimited (l.310–314);
+// - Absorb of effect 1 (l.316–327): a hit below the holder's health absorbs nothing more (the unlimited default, 0); a killing one: the aura
+//   goes (Remove, AURA_REMOVE_BY_ENEMY_SPELL), the holder casts 48153 at itself, triggered, with CountPctFromMaxHealth(healPct), and the
+//   whole damage is absorbed.
+auraScripts["spell_pri_guardian_spirit"] = {
+  calcAmount: { 1: () => -1 },
+  absorb: {
+    1: (c, absorb) => {
+      const target = c.holder;
+      if (c.damage < target.hp) return absorb;
+      const heal = pctOfMaxHealth(target, plainValue(c.spell, 1));
+      if (c.held) removeAuraEntry(c.world, target, c.held, "enemySpell", c.at);
+      castTriggered(c.world, target, target, GUARDIAN_SPIRIT_HEAL, c.at, { amounts: { 0: heal } });
+      return c.damage;
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pri_guardian_spirit,
 };
 
 // 70770 Item - Priest T10 Healer 2P Bonus (spell_pri_t10_heal_2p_bonus, PRI l.1337–1374):

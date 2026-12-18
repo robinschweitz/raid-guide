@@ -1,0 +1,94 @@
+{
+  "spec": "mage:ranged:arcane",
+  "source": [
+    {
+      "site": "wowtbc.gg",
+      "title": "Arcane Mage PvE Guide - Wrath Classic (WOTLK)",
+      "url": "https://wowtbc.gg/wotlk/class-guides/arcane-mage/",
+      "read": "2026-12-17"
+    },
+    {
+      "site": "mod-playerbots",
+      "title": "ArcaneMageStrategy and GenericMageStrategy (src/Ai/Class/Mage/Strategy)",
+      "url": "https://github.com/mod-playerbots/mod-playerbots",
+      "read": "2026-12-17"
+    }
+  ],
+  "notes": {
+    "enGB": "wowtbc.gg's rotation (Wowhead's Arcane guide renders by script and could not be read): {spell:55342}, {spell:12042} and {spell:12472} on cooldown, {spell:12043} with {spell:42897}, {spell:42897} at least four times before {spell:44401} is spent on {spell:42846}, {spell:12051} when the mana runs out. The thresholds are mod-playerbots': the Mana Sapphire below 65 % mana (Playerbots.HighMana), {spell:12051} below 15 % (Playerbots.LowMana). The guide's conserve phase ({spell:42846} after three {spell:42897}) is an entry left off: it names no mana level for it.",
+    "deDE": "Die Rotation von wowtbc.gg (Wowheads Arkan-Leitfaden wird per Skript gezeichnet und war nicht lesbar): {spell:55342}, {spell:12042} und {spell:12472} bei Abklingzeit, {spell:12043} mit {spell:42897}, {spell:42897} mindestens viermal, bevor {spell:44401} für {spell:42846} verbraucht wird, {spell:12051}, wenn das Mana ausgeht. Die Schwellen sind die von mod-playerbots: der Manasaphir unter 65 % Mana (Playerbots.HighMana), {spell:12051} unter 15 % (Playerbots.LowMana). Die Sparphase des Leitfadens ({spell:42846} nach drei {spell:42897}) ist ein ausgeschalteter Eintrag: er nennt keine Manaschwelle dafür."
+  },
+  "entries": [
+    {
+      "id": "mirror-image", "cast": "mirrorImage",
+      "notes": {
+        "enGB": "{spell:55342} on cooldown: wowtbc.gg's opener pre-casts it (no bot casts at the enemy before the pull), mod-playerbots' MageBoostStrategy casts it for an Arcane Mage in a boss fight (GenericMageStrategy.cpp l.140–145).",
+        "deDE": "{spell:55342} bei Abklingzeit: die Eröffnung von wowtbc.gg wirkt es vorab, die MageBoostStrategy von mod-playerbots wirkt es für einen Arkanmagier im Bosskampf (GenericMageStrategy.cpp Z. 140–145)."
+      }
+    },
+    {
+      "id": "arcane-power", "cast": "arcanePower",
+      "notes": {
+        "enGB": "The guide: \"Cast Icy Veins and Arcane Power\" on cooldown; mod-playerbots' boost for the Arcane tab puts {spell:12042} first (l.142).",
+        "deDE": "Der Leitfaden: {spell:12472} und {spell:12042} bei Abklingzeit; der Boost von mod-playerbots für den Arkanbaum setzt {spell:12042} zuerst (Z. 142)."
+      }
+    },
+    {
+      "id": "icy-veins", "cast": "icyVeins",
+      "notes": { "enGB": "{spell:12472} on cooldown (the guide; mod-playerbots l.143).", "deDE": "{spell:12472} bei Abklingzeit (der Leitfaden; mod-playerbots Z. 143)." }
+    },
+    {
+      "id": "mana-sapphire", "cast": "manaSapphire", "when": [{ "manaBelow": 65 }],
+      "notes": {
+        "enGB": "The Mana Sapphire below 65 % mana: mod-playerbots' \"use mana sapphire\" at its \"high mana\" trigger (GenericMageStrategy.cpp l.109–110; Playerbots.HighMana 65). The guide names no gem.",
+        "deDE": "Der Manasaphir unter 65 % Mana: \"use mana sapphire\" von mod-playerbots bei seinem Auslöser \"high mana\" (GenericMageStrategy.cpp Z. 109–110; Playerbots.HighMana 65). Der Leitfaden nennt keinen Edelstein."
+      }
+    },
+    {
+      "id": "evocation", "cast": "evocation", "when": [{ "manaBelow": 15 }],
+      "notes": {
+        "enGB": "The guide: \"Cast Evocation when you run out of mana\"; below 15 % is mod-playerbots' \"low mana\" (l.122; Playerbots.LowMana 15).",
+        "deDE": "Der Leitfaden: {spell:12051}, wenn das Mana ausgeht; unter 15 % ist \"low mana\" von mod-playerbots (Z. 122; Playerbots.LowMana 15)."
+      }
+    },
+    {
+      "id": "presence-of-mind", "cast": "presenceOfMind", "when": [{ "buff": "arcaneBlastStack", "stacksAtLeast": 3 }],
+      "notes": {
+        "enGB": "The guide's opener: three {spell:42897}, then \"Cast Presence of Mind with Arcane Blast\": {spell:12043} at three stacks of {spell:36032}, so the next {spell:42897} is instant.",
+        "deDE": "Die Eröffnung des Leitfadens: dreimal {spell:42897}, dann {spell:12043} mit {spell:42897}: bei drei Stapeln von {spell:36032}, damit der nächste {spell:42897} sofort wirkt."
+      }
+    },
+    {
+      "id": "missile-barrage", "cast": "arcaneMissiles", "when": [{ "buff": "missileBarrage", "up": true }, { "buff": "arcaneBlastStack", "stacksAtLeast": 4 }],
+      "notes": {
+        "enGB": "The guide: \"Cast Arcane Blast at least 4 times before consuming your Missile Barrage proc with Arcane Missiles\"; mod-playerbots' \"arcane blast 4 stacks and missile barrage\" (ArcaneMageStrategy.cpp, InitTriggers).",
+        "deDE": "Der Leitfaden: {spell:42897} mindestens viermal, bevor {spell:44401} mit {spell:42846} verbraucht wird; \"arcane blast 4 stacks and missile barrage\" von mod-playerbots (ArcaneMageStrategy.cpp)."
+      }
+    },
+    {
+      "id": "conserve", "cast": "arcaneMissiles", "when": [{ "buff": "arcaneBlastStack", "stacksAtLeast": 3 }], "off": true,
+      "notes": {
+        "enGB": "The guide's conserve phase: \"use Arcane Missiles after casting 3 Arcane Blast\". Off: the guide names no mana level that starts it, and mod-playerbots burns throughout. Turn it on for a fight too long for the mana.",
+        "deDE": "Die Sparphase des Leitfadens: {spell:42846} nach drei {spell:42897}. Aus: der Leitfaden nennt keine Manaschwelle dafür, und mod-playerbots verbrennt durchgehend. Für einen Kampf einschalten, der für das Mana zu lang ist."
+      }
+    },
+    {
+      "id": "arcane-blast", "cast": "arcaneBlast",
+      "notes": { "enGB": "Otherwise {spell:42897} (mod-playerbots' first default action, 5.6).", "deDE": "Sonst {spell:42897} (die erste Standardaktion von mod-playerbots, 5.6)." }
+    },
+    {
+      "id": "arcane-barrage-moving", "cast": "arcaneBarrage", "when": [{ "moving": true }],
+      "notes": {
+        "enGB": "While moving: {spell:44781}, mod-playerbots' alternative to {spell:42897} \"cast while moving\" (5.4).",
+        "deDE": "In Bewegung: {spell:44781}, die Alternative von mod-playerbots zu {spell:42897} in Bewegung (5.4)."
+      }
+    },
+    {
+      "id": "fire-blast-moving", "cast": "fireBlast", "when": [{ "moving": true }],
+      "notes": {
+        "enGB": "While moving and {spell:44781} cools down: {spell:42873} (the guide: \"Cast Fire Blast ... while moving\").",
+        "deDE": "In Bewegung, während {spell:44781} abklingt: {spell:42873} (der Leitfaden: in Bewegung {spell:42873})."
+      }
+    }
+  ]
+}

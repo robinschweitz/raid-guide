@@ -18,7 +18,7 @@ import { movePoint, stopMoving } from "./movement.ts";
 import { planMove, waitsForChannel } from "./channelGuard.ts";
 import { interruptCastEffect, interruptModuleCast, isSilenced, moduleCastRefusal, startCast } from "./creature.ts";
 import { CROWD_CONTROL_CASTS } from "./bosses/casts.ts";
-import { AURA_EFFECTS, EFFECT, moduleCastOf, PREVENTION, recordOf, spellInfo } from "./spells/data.ts";
+import { AURA_EFFECTS, EFFECT, moduleCastOf, PREVENTION, recordOf, specTalentsOf, spellInfo } from "./spells/data.ts";
 import { isImmuneToEffect, isImmuneToSpell } from "./spells/immunity.ts";
 import { emit, inWorld, type System } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
@@ -279,6 +279,8 @@ function interrupts(world: World, run: RunState, module: BossModule, b: Unit): v
       if (module.incapacitating.some((spell) => hasAura(bot, spell))) continue;
       const kick = INTERRUPT[bot.cls ?? ""];
       if (!kick) continue;
+      // A talent interrupt the bot's premade lacks (Silencing Shot of a Survival Hunter): it has none.
+      if (kick.talent && !specTalentsOf(specKeyOf(bot)).includes(kick.spell)) continue;
       // A unit on the runner whose kit has its class interrupt casts it through the runner (Mind Freeze 47528: cost, cooldown, range and
       // its INTERRUPT_CAST effect are the spell's, spells/cast.ts); the table's numbers stay for the others (mod-playerbots' interrupt actions).
       if (casterState(bot) && KITS[specKeyOf(bot)]?.includes(kick.spell)) {
@@ -677,6 +679,10 @@ export const bots: System = (world) => {
     // (U l.7269–7300).
     if (spells) {
       setAim(bot, target.alive ? { target: target.id } : { hold: "target" });
+      // The bot's selection (UNIT_FIELD_TARGET, Player::GetSelectedUnit P l.11746–11752): mod-playerbots' attack action sets it before the
+      // attack (PB Ai/Base/Actions/AttackAction.cpp l.177–178, bot->SetSelection). A triggered cast without a target takes it (Spell::
+      // InitExplicitTargets S l.786–797: Honor Among Thieves' 51699, Ruthlessness' 14157; the Subtlety Rogue, 17 Dec 2026).
+      if (target.alive) bot.target = target.id;
       if (isMeleeSpec(bot.cls, bot.role)) {
         if (!target.alive) stopAttack(bot);
         else if (spells.melee.target !== target.id) startAttack(bot, target.id, world.time);

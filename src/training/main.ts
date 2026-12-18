@@ -1,12 +1,14 @@
 // The training page (decision 7: browser only, our own HUD): the engine runs a boss fight in the page,
 // the client's 3D renderer draws the ICC room, the units and our marks on the floor; the HUD goes on top.
-//   /training.html?locale=deDE&boss=<id>&start=<start>[&mode=10n|10h][&seed=7][&watch | &slot=<slot>[&cls=<class>]]
-//   (without boss or start: the start page; cls: the human's class in a slot shared by classes, scenario.ts controlledClass)
+//   /training.html?locale=deDE&boss=<id>&start=<start>[&mode=10n|10h][&seed=7][&watch | &slot=<slot>[&cls=<class>[&spec=<spec>]][&role=<role>]]
+//   (without boss or start: the start page; cls: the human's class in a slot shared by classes, scenario.ts controlledClass; spec: his
+//   spec's name, specs.ts SpecDef.spec, absent the class and role's default, scenario.ts controlledSpec; role: a stand-in's, raid.ts standInOf)
 
 import { fightOver, inWorld } from "../engine/world.ts";
 import { isClientLocale, requireClientLocale, type ClientLocale } from "../locale/ClientLocale.ts";
 import { CharacterTables } from "../data/CharacterTables.ts";
-import { loadGlobalStrings } from "./GlobalStrings.ts";
+import { loadGlobalStrings, parseGlobalStrings } from "./GlobalStrings.ts";
+import { loadPetTextures } from "./petBar.ts";
 import { showStartPage, type StartCharacter, type StartChoice } from "./StartPage.ts";
 import { WorldTables } from "../data/WorldTables.ts";
 import { Voice } from "./Voice.ts";
@@ -15,14 +17,15 @@ import { buildScenario } from "../engine/scenario.ts";
 import { BOSSES, bossOf } from "../engine/bosses/index.ts";
 import { startOf } from "../engine/boss.ts";
 import { requireWords, type Playbook } from "../engine/playbook.ts";
-import { assignedSlots } from "../engine/director.ts";
-import { DEFAULT_RAID, labStandInPool, raidOf, standInOf, withStandIn } from "../engine/raid.ts";
+import { raidOf, withStandIn } from "../engine/raid.ts";
 import type { Role, World } from "../engine/types.ts";
-import { HUMAN_SPECS, specKey, specKeyOf } from "../engine/character/specs.ts";
+import { CLASS_IDS, SPECS, specKeyOf } from "../engine/character/specs.ts";
+import { labChoices, standInChoice, startSlot, startSpecs } from "./startCharacters.ts";
 import { Driver } from "./Driver.ts";
 import { Adapter } from "./Adapter.ts";
 import { Overlay } from "./Overlay.ts";
 import { Hud, type SpellInfo } from "./Hud.ts";
+import type { ClientSpell } from "./auraFrames.ts";
 import { installControls } from "./Controls.ts";
 import { Mover } from "../world3d/Mover.ts";
 import { decodeBlp } from "../render/Blp.ts";
@@ -87,33 +90,6 @@ async function loadPlaybook(id: string): Promise<Playbook> {
   return requireWords(await response.json() as Playbook);
 }
 
-/** A missing practice character can train solo, using the lab's own slots. Never edit its saved roster. */
-function labChoices(book: Playbook) {
-  const raid = raidOf(book, { tank: false });
-  return DEFAULT_RAID.filter(m => !raid.some(r => r.cls === m.cls && r.role === m.role)).flatMap(member => {
-    const slot = assignedSlots([member], book).get(member);
-    return slot ? [{ member, slot }] : [];
-  });
-}
-
-/** The engine's class keys by ChrClasses.dbc ID. */
-const CLASS_IDS: Readonly<Record<string, number>> = { warrior: 1, paladin: 2, hunter: 3, rogue: 4, priest: 5, deathknight: 6, shaman: 7, mage: 8, warlock: 9, druid: 11 };
-
-/**
- * The stand-in for a class and role the raid does not hold (raid.ts standInOf [Fable, 11 Dec 2026]) and its slot: in the lab from the
- * members labChoices offers (the default raid's that the playbook's lacks), or the lab's raid when none has the role (raid.ts
- * labStandInPool), in a fight from the playbook's raid.
- */
-function standInChoice(book: Playbook, lab: boolean, cls: string, role: Role) {
-  const raid = raidOf(book, { tank: !lab });
-  const pool = lab ? labStandInPool(raid, role) : raid;
-  const s = standInOf(pool, cls, role);
-  if (!s) return undefined;
-  const members = lab ? [s.member] : withStandIn(raid, cls, role);
-  const slot = assignedSlots(members, book).get(lab ? s.member : members[s.index]!);
-  return slot ? { ...s, slot } : undefined;
-}
-
 /** The start page; its choice goes into the address, so a run can be linked and started again. */
 async function startPage(locale: ClientLocale, readBytes: (path: string) => Promise<Uint8Array | undefined>, gateway: string, iconUrl: (icon: string) => Promise<string | undefined>, shown: () => void): Promise<void> {
   // The boss the address names, else the registry's first fight: the page shows him and offers the others, the lab's dummy
@@ -129,64 +105,41 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
     fetch(`${gateway}/v1/${locale}/spells?ids=${startSpells.join(",")}`).then((r) => r.json() as Promise<{ id: number; name: string }[]>),
     loadPlaybook(module.id),
   ]);
-  const slots = [...assignedSlots(raidOf(book, { tank: !module.lab }), book)];
   const spellName = (id: number) => { const r = records.find((each) => each.id === id); if (!r) throw new Error(`no spell record ${id}`); return r.name; };
   const classes = characters.classes(0);
-  // The owner's first characters (decision 5): class and spec names and icons from the DBCs.
-  // `cls`: the engine's class key; the address carries slot and class (scenario.ts controlledClass: the healers slot holds a priest
-  // and the druid). The healer is playable since S3c2, the off tank (the Protection Paladin, Durgur) since S6c2, the healers' priest
-  // (the Discipline Priest, Stalorent) since S7c2 (ChrClasses 5, TalentTab order 0 Discipline).
-  const preset = (raidRole: Role, cls: string, classId: number, tab: number, role: string, color: string): StartCharacter => {
-    const own = slots.find(([member]) => member.cls === cls && member.role === raidRole)?.[1]
-      ?? (module.lab ? labChoices(book).find(c => c.member.cls === cls && c.member.role === raidRole)?.slot : undefined);
-    // A class and role the raid does not hold: a stand-in (raid.ts standInOf [Fable, 11 Dec 2026]), shown with the member it replaces.
-    const stand = own === undefined ? standInChoice(book, module.lab === true, cls, raidRole) : undefined;
-    const slot = own ?? stand?.slot;
-    const spec = world.talentTabs(classId).find((t) => t.order === tab);
-    const className = (key: string) => { const id = CLASS_IDS[key]; const c = id === undefined ? undefined : classes.find((x) => x.id === id); if (!c) throw new Error(`no ChrClasses name for ${key}`); return c.name; };
-    return { slot: slot ?? "", cls, className: className(cls), spec: spec?.name ?? "", icon: spec?.icon, role: strings.get(role) ?? role, color,
-      playable: slot !== undefined && HUMAN_SPECS.has(specKey(cls, raidRole)), raidRole,
-      ...(stand ? { replaces: { name: stand.replaced.name, className: className(stand.replaced.cls) } } : {}) };
+  // Every spec of SPECS (startCharacters.ts startSpecs: by role, a class and role's default spec first), its class and spec names and
+  // icon from the DBCs (ChrClasses, TalentTab by the premade build's tree). `cls`: the engine's class key, `spec` the spec's name; the
+  // address carries slot, class and spec (scenario.ts controlledClass, controlledSpec: the healers slot holds a priest and the druid). A
+  // spec the raid does not hold plays as a stand-in (startCharacters.ts startSlot, raid.ts standInOf [Fable, 11 Dec 2026]), shown with the
+  // member it replaces; one without a human HUD (specs.ts HUMAN_SPECS) is shown "soon".
+  const className = (key: string) => { const id = CLASS_IDS[key]; const c = id === undefined ? undefined : classes.find((x) => x.id === id); if (!c) throw new Error(`no ChrClasses name for ${key}`); return c.name; };
+  const preset = (s: ReturnType<typeof startSpecs>[number]): StartCharacter => {
+    const place = startSlot(book, module.lab === true, s.cls, s.role, s.spec);
+    const tab = world.talentTabs(CLASS_IDS[s.cls]!).find((t) => t.order === s.tab);
+    if (!tab) throw new Error(`TalentTab.dbc has no tab ${s.tab} of ${s.cls} (${s.key})`);
+    return { slot: place?.slot ?? "", cls: s.cls, spec: s.spec, className: className(s.cls), specName: tab.name, icon: tab.icon, role: strings.get(s.word) ?? s.word, color: s.color,
+      playable: place !== undefined && s.human, raidRole: s.role,
+      ...(place?.replaced ? { replaces: { name: place.replaced.name, className: className(place.replaced.cls) } } : {}) };
   };
   const loading = await readBytes(`${module.room.loadingScreen}.blp`).then((bytes) => (bytes ? blpUrl(bytes, module.room.loadingScreen.split("\\").at(-1)!) : undefined), () => undefined);
   shown();
   const choice: StartChoice = await showStartPage(document.getElementById("hud")!, {
     locale, strings, raidName: requireMapName(world.mapName(module.room.map), module.room.map), bossName: creatureName(module, module.units["boss"]!.entry, locale),
     starts: module.starts.map((s) => ({ id: s.id, name: !s.label ? s.id : "spell" in s.label ? spellName(s.label.spell) : s.label.words[locale] })),
-    characters: [
-      preset("tank", "deathknight", 6, 0, "TANK", "#c41f3b"),
-      preset("tank", "paladin", 2, 1, "TANK", "#f58cba"),
-      preset("tank", "warrior", 1, 2, "TANK", "#c79c6e"),
-      preset("tank", "druid", 11, 1, "TANK", "#ff7d0a"),
-      preset("ranged", "mage", 8, 1, "DAMAGER", "#69ccf0"),
-      preset("ranged", "warlock", 9, 0, "DAMAGER", "#9482c9"),
-      preset("ranged", "shaman", 7, 0, "DAMAGER", "#0070de"),
-      preset("ranged", "priest", 5, 2, "DAMAGER", "#ffffff"),
-      preset("ranged", "druid", 11, 0, "DAMAGER", "#ff7d0a"),
-      preset("melee", "deathknight", 6, 1, "DAMAGER", "#c41f3b"),
-      preset("melee", "warrior", 1, 1, "DAMAGER", "#c79c6e"),
-      preset("melee", "rogue", 4, 1, "DAMAGER", "#fff569"),
-      preset("melee", "paladin", 2, 2, "DAMAGER", "#f58cba"),
-      preset("melee", "shaman", 7, 1, "DAMAGER", "#0070de"),
-      preset("melee", "druid", 11, 1, "DAMAGER", "#ff7d0a"),
-      preset("hunter", "hunter", 3, 1, "DAMAGER", "#abd473"),
-      preset("healer", "druid", 11, 2, "HEALER", "#ff7d0a"),
-      preset("healer", "priest", 5, 0, "HEALER", "#ffffff"),
-      preset("healer", "paladin", 2, 0, "HEALER", "#f58cba"),
-      preset("healer", "shaman", 7, 2, "HEALER", "#0070de"),
-    ],
+    characters: startSpecs().map(preset),
     background: loading, iconUrl,
     bosses: fights.map((each) => ({ id: each.id, name: creatureName(each, each.units["boss"]!.entry, locale) })), boss: module.id,
     initial: {
       difficulty: (params.get("mode") as StartChoice["difficulty"] | null) ?? "10n", start: params.get("start") ?? "pull",
       ...(params.get("slot") ? { slot: params.get("slot")! } : {}), ...(params.get("cls") ? { cls: params.get("cls")! } : {}),
+      ...(params.get("spec") ? { spec: params.get("spec")! } : {}),
     },
   });
   if (choice.locale !== locale) { location.search = `?locale=${choice.locale}&boss=${module.id}`; return; }
   if (choice.boss !== module.id) { location.search = `?locale=${locale}&boss=${choice.boss}`; return; }
   const next = new URLSearchParams({ locale, boss: choice.boss, start: choice.start, mode: choice.difficulty });
   if (choice.mode === "watch") next.set("watch", "1");
-  else { next.set("slot", choice.slot); next.set("cls", choice.cls); if (choice.standIn) next.set("role", choice.standIn); }
+  else { next.set("slot", choice.slot); next.set("cls", choice.cls); next.set("spec", choice.spec); if (choice.standIn) next.set("role", choice.standIn); }
   location.search = `?${next.toString()}`;
 }
 
@@ -226,11 +179,16 @@ async function boot(): Promise<void> {
   const module = bossOf(savedBook.boss);
   // The human's stand-in (role= in the address; raid.ts standInOf [Fable, 11 Dec 2026]): in the lab he is the run's one member, in a fight
   // the playbook's raid holds him in the replaced member's place. The run's playbook carries it, so the recording and the replay have it.
+  // The human's spec (spec= in the address: specs.ts SpecDef.spec; absent, his class and role's default): an unknown one is an error
+  // (raid.ts standInOf, scenario.ts controlledSpec), never another spec.
+  const humanSpec = params.has("watch") ? null : params.get("spec");
+  if (humanSpec !== null && !params.get("cls")) throw new Error(`the address's spec=${humanSpec} needs its class (cls=)`);
   const standRole = params.has("watch") ? null : params.get("role") as Role | null;
-  const stand = standRole ? standInChoice(savedBook, module.lab === true, params.get("cls")!, standRole) : undefined;
-  if (standRole && !stand) throw new Error(`no stand-in for ${params.get("cls")}:${standRole} in ${savedBook.boss}`);
-  const solo = module.lab && !params.has("watch") ? stand ?? labChoices(savedBook).find(c => c.slot === params.get("slot") && c.member.cls === params.get("cls")) : undefined;
-  const playbook = solo ? { ...savedBook, raid: [solo.member] } : stand ? { ...savedBook, raid: [...withStandIn(raidOf(savedBook), stand.member.cls, stand.member.role)] } : savedBook;
+  const stand = standRole ? standInChoice(savedBook, module.lab === true, params.get("cls")!, standRole, humanSpec ?? undefined) : undefined;
+  if (standRole && !stand) throw new Error(`no stand-in for ${params.get("cls")}:${standRole}${humanSpec ? `:${humanSpec}` : ""} in ${savedBook.boss}`);
+  const solo = module.lab && !params.has("watch") ? stand ?? labChoices(savedBook).find(c => c.slot === params.get("slot") && c.member.cls === params.get("cls")
+    && (humanSpec === null || SPECS[specKeyOf(c.member)]!.spec === humanSpec)) : undefined;
+  const playbook = solo ? { ...savedBook, raid: [solo.member] } : stand ? { ...savedBook, raid: [...withStandIn(raidOf(savedBook), stand.member.cls, stand.member.role, humanSpec ?? undefined)] } : savedBook;
   requireTexts(module);
   // A start the boss does not have is an error (startOf throws), never another start.
   const start = startOf(module, params.get("start") ?? "pull").id;
@@ -238,7 +196,7 @@ async function boot(): Promise<void> {
   const seed = Number(params.get("seed") ?? Math.floor(Math.random() * 1e9));
   const watch = params.has("watch");
   const cls = params.get("cls");
-  const { world, systems } = buildScenario({ profile: "rising-gods", seed, start, difficulty, playbook, ...(watch ? {} : { controlled: params.get("slot") ?? "mt", ...(cls ? { controlledClass: cls } : {}) }) });
+  const { world, systems } = buildScenario({ profile: "rising-gods", seed, start, difficulty, playbook, ...(watch ? {} : { controlled: params.get("slot") ?? "mt", ...(cls ? { controlledClass: cls } : {}), ...(humanSpec ? { controlledSpec: humanSpec } : {}) }) });
   const me = inWorld(world).find((u) => u.ai.controlled);
   // The human's bar by his spec (actionBar.ts barOf; a spec without one is an error): none for a watcher, nor for a character
   // without a runner state (scenario.ts: no kit), who moves and nothing else.
@@ -269,8 +227,13 @@ async function boot(): Promise<void> {
   // Spell names and icons from the locale's Spell.dbc (game text from game data, decision 9): actionBar.ts hudSpells.
   const spellIds = hudSpells(module, spec);
   const spells = new Map<number, SpellInfo>();
-  const records = await fetch(`${gateway}/v1/${locale}/spells?ids=${spellIds.join(",")}`).then((r) => r.json() as Promise<{ id: number; name: string; icon: string }[]>);
-  for (const record of records) spells.set(record.id, { name: record.name, icon: record.icon || undefined });
+  const fetchSpells = async (ids: readonly number[]): Promise<ClientSpell[]> => {
+    const response = await fetch(`${gateway}/v1/${locale}/spells?ids=${ids.join(",")}`);
+    if (!response.ok) throw new Error(`gateway answered ${response.status} for spell records`);
+    return (await response.json()) as ClientSpell[];
+  };
+  const records = await fetchSpells(spellIds);
+  for (const record of records) spells.set(record.id, { name: record.name, icon: record.icon || undefined, record });
   const iconUrl = iconUrlOf;
   await itemsReady.catch((error: unknown) => log("item records", error));
   const strings = await loadGlobalStrings(readBytes);
@@ -282,8 +245,16 @@ async function boot(): Promise<void> {
   // Targeting mode's cursor (Hud.ts): cursor 0x1c of the client's table, Interface\Cursor\UnableCast.blp (0x80d7fc, 0x6163f0).
   const targetingCursor = bar ? await iconUrlOf("Interface\\Cursor\\UnableCast") : undefined;
   if (bar && !targetingCursor) throw new Error("the client's archives have no Interface\\Cursor\\UnableCast.blp (targeting mode's cursor)");
+  // The pet's frame and bar (petBar.ts): the command and react icons from PetActionBarFrame.lua, the family's name and icon from CreatureFamily.dbc.
+  const petTextures = bar ? await loadPetTextures(readBytes, parseGlobalStrings) : undefined;
+  const petFamily = (id: number) => {
+    const name = tables.creatureFamilyName(id);
+    if (!name) throw new Error(`CreatureFamily.dbc has no name for family ${id} (the pet frame)`);
+    return { name, icon: tables.creatureFamilyIcon(id) };
+  };
   const hud = new Hud(document.getElementById("hud")!, {
-    locale, spells, iconUrl, strings, texts: module.texts.yells, bar, ...(targetingCursor ? { targetingCursor } : {}),
+    locale, spells, iconUrl, strings, texts: module.texts.yells, bar, fetchSpells, ...(targetingCursor ? { targetingCursor } : {}),
+    ...(petTextures ? { pet: { textures: petTextures, family: petFamily } } : {}),
     advice: me && spec !== null && advisorOf(me) ? { rotation: advisorOf(me)!.rotation, notes: rotationNotes(spec) } : null,
     entryOf: (unit) => unitDef(world, unit)?.entry,
     nameOf: (unit) => { const def = unitDef(world, unit); return def ? creatureName(module, def.entry, locale) : unit.name; },
@@ -380,6 +351,11 @@ async function boot(): Promise<void> {
     hud.onMember = (unit) => { inputs.push({ kind: "target", unit }); };
     // The death dialog's Use Soulstone (CMSG_SELF_RES; inputs.ts, spells/selfRes.ts).
     hud.onSelfRes = () => { inputs.push({ kind: "selfRes" }); };
+    // The pet bar (petBar.ts): a left click CastPetAction, a right click TogglePetAutocast, as inputs of the step (inputs.ts).
+    hud.onPet = (button) => { inputs.push({ kind: "pet", button }); };
+    hud.onPetAutocast = (spell) => { inputs.push({ kind: "petAutocast", spell }); };
+    // A buff right-clicked (BuffButton_OnClick's CancelUnitBuff; inputs.ts cancelAura).
+    hud.onCancelAura = (spell) => { inputs.push({ kind: "cancelAura", spell }); };
     installControls({
       mover: m, camera: view.camera, canvas, action,
       tab: () => inputs.push({ kind: "tab" }),
