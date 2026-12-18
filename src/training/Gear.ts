@@ -22,7 +22,7 @@ const CLOAKS = {
   frost: 50019,     // Winding Sheet (264): Frost Death Knight
   agility: 47545,   // Vereesa's Dexterity (272): Fury, Marksmanship, Combat, Feral (cat)
   slayer: 49998,    // Shadowvault Slayer's Cloak (Gunship, 264): Retribution
-  caster: 53489,    // Cloak of Burning Dusk (Halion, 271): Holy, Discipline, Shadow, the three Shamans, Fire, Affliction, Restoration and Balance
+  caster: 53489,    // Cloak of Burning Dusk (Halion, 271): Holy, Discipline, Shadow, the three Shamans, Fire, Frost (mage), Affliction, Restoration and Balance
   bear: 50466,      // Sentinel's Winter Cloak (Emblems of Frost, 264): Feral (bear), the guide's survival pick
 } as const;
 const STAFF = 50805;                              // Abracadaver
@@ -138,6 +138,13 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   "shaman:ranged": { ...set(50843, 50845, 50841, 50844, 50842), ...MAIL, 15: CLOAKS.caster, 16: STAFF },
   // Bloodmage's Regalia (883), Abracadaver and Lana'thel's Bloody Nail.
   "mage:ranged": { ...set(50276, 50279, 50278, 50277, 50275), ...CLOTH, 15: CLOAKS.caster, 16: STAFF, 18: 50033 },
+  // Frost (17 Dec 2026): the Fire Mage's Bloodmage's Regalia (883) and cloth, with the weapons and cloak of Wowhead's "Frost Mage DPS
+  // Phase 4 Best in Slot Gear" (Foolipe, updated 2024/01/05, read 17 Dec 2026;
+  // https://www.wowhead.com/wotlk/guide/classes/mage/frost/dps-bis-gear-pve-phase-4), each table's first ("Best") row in its lowest
+  // version in item_template: Back, Cloak of Burning Dusk 53489 (CLOAKS.caster, 271; the guide's 54583 is 284); Main Hand, Bloodsurge,
+  // Kel'Thuzad's Blade of Agony 50427 (271, maxcount 1; the guide's 50732 is 284); Off Hand, Shadow Silk Spindle 50173 (264; 50719 is
+  // 277); Wand, Corpse-Impaling Spike 50033 (264; 50684 is 277), the Fire Mage's.
+  "mage:ranged:frost": { ...set(50276, 50279, 50278, 50277, 50275), ...CLOTH, 15: CLOAKS.caster, 16: 50427, 17: 50173, 18: 50033 },
   // The Arcane Mage (17 Dec 2026): the same Bloodmage's Regalia (883, the mage's only T10 set) and cloth; the cloak and weapons of
   // mod-playerbots' own best-in-slot table for its premade (playerbots_bis_gear class 8, tab 0 Arcane; data/sql/playerbots/updates/
   // 2026_04_28_00_playerbots_bis_gear.sql): "Phase 4" (auto_gear_score_limit 264) Back Frostbinder's Shredded Cape 50628 and MainHand
@@ -250,6 +257,11 @@ export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>>
   "shaman:ranged": { 2: 50005, 11: 50008, 12: 50377, 13: 50353, 14: 50360, 18: 50458 },
   // Blood Queen's Crimson Choker; Ashen Band of Destruction, Ring of Rapid Ascent; Dislodged Foreign Object, Phylactery of the Nameless Lich (Corpse-Impaling Spike in the visible table).
   "mage:ranged": { 2: 50182, 11: 50377, 12: 50008, 13: 50353, 14: 50360 },
+  // Frost (17 Dec 2026), from Wowhead's Frost Mage Phase 4 list (GEAR above; not Icy Veins'), each first row in its lowest version:
+  // Neck, Blood Queen's Crimson Choker 50182 (264; the guide's Alliance "Best" row is 50724, 277); Rings, Ashen Band of Destruction
+  // 50377 (the first tier, 251; the guide's Ashen Band of Endless Destruction 50398 is the last, 277) and Ring of Rapid Ascent 50008
+  // (264; 50664 is 277); Trinkets, Dislodged Foreign Object 50353 (264; 50348 is 277) and Charred Twilight Scale 54572 (271; 54588 is 284).
+  "mage:ranged:frost": { 2: 50182, 11: 50377, 12: 50008, 13: 50353, 14: 54572 },
   // The Arcane Mage (17 Dec 2026): mod-playerbots' Arcane "Phase 4" rows (above GEAR's note): Neck Blood Queen's Crimson Choker, Finger1 an
   // Ashen Verdict caster ring (here its first tier, Ashen Band of Destruction, as every ring of this table), Trinket1 Reign of the Unliving
   // (Alliance, l.5231) in its lowest version 47182 (245); its Phase 4 rows name no second ring or trinket: the Fire Mage's (Ring of Rapid
@@ -291,6 +303,10 @@ export const allSheetEntries = (): number[] => [...new Set([...allGearEntries(),
  * blacksmithing or enchanting bonuses; no belt buckle). Gems: the guide's meta gem, and one gem of the
  * spec's main stat in every other socket ([I] where the guide names none: the epic gem of the stat it
  * says to gem); a socket bonus counts where that gem's colour fits every socket of the item.
+ * The Frost Mage (`mage:ranged:frost`, 17 Dec 2026) is the Fire Mage's but for the main hand: Wowhead's "Frost Mage DPS Enchants and
+ * Gems" (Foolipe, updated 2023/05/29, read 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/mage/frost/dps-enchants-gems-pve)
+ * names Mighty Spellpower (60714) for a one-handed weapon, and no enchant for a held-in-off-hand item; its cloak choices both need a
+ * profession (Lightweave Embroidery, Springy Arachnoweave), so the cloak keeps the Fire Mage's Greater Speed.
  */
 export interface Enhancements { meta: string; gem: string; enchants: Readonly<Record<number, string>> }
 

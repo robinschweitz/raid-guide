@@ -64,6 +64,11 @@ export interface AuraScript {
    * false leaves the effect out of the proc's effect mask (Aura::GetProcEffectMask SA l.2333–2340). Lock and Load's (the Survival Hunter).
    */
   checkEffectProc?: Record<number, (c: ProcCall) => boolean>;
+  /**
+   * DoPrepareProc (Aura::CallScriptPrepareProcHandlers SA l.2791–2808, Aura::PrepareProcToTrigger SA l.2241–2245): false skips the charge
+   * and the proc cooldown of this event (the Frost Mage's Fingers of Frost 74396, 17 Dec 2026).
+   */
+  prepareProc?(c: ProcCall): boolean;
   /** OnProc: the whole aura, before its effects (Aura::TriggerProcOnEvent SA l.2439). */
   proc?(c: ProcCall): "prevent" | void;
   /** OnEffectProc by effect index (AuraEffect::HandleProc SAE l.1310–1312). */

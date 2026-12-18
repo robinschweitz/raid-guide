@@ -21,9 +21,10 @@ export const PET_SCALING: Readonly<Record<number, number>> = { 34902: 2000, 3490
   34947: 2000, 34956: 2000, 34957: 2000, 34958: 2000, 61013: 3000 };
 /**
  * Guardian::UpdateMaxHealth's and UpdateMaxPower's multiplicators by the pet's entry (SS l.1244–1273, l.1290–1305): the Felhunter's
- * 9.5 and 11.5 (NPC_FELHUNTER 417), the Imp's 8.4 and 4.95 (NPC_IMP 416, PetDefines.h l.96); every other entry 10 and 15 (the hunter pet's).
+ * 9.5 and 11.5 (NPC_FELHUNTER 417), the Imp's 8.4 and 4.95 (NPC_IMP 416, PetDefines.h l.96); the glyphed Water Elemental's 7.5 and 4.95
+ * (NPC_WATER_ELEMENTAL_PERM 37994, SS l.1254–1256, l.1295–1298); every other entry 10 and 15 (the hunter pet's).
  */
-const GUARDIAN_MULTIPLICATORS: Readonly<Record<number, readonly [number, number]>> = { 417: [9.5, 11.5], 416: [8.4, 4.95] };
+const GUARDIAN_MULTIPLICATORS: Readonly<Record<number, readonly [number, number]>> = { 417: [9.5, 11.5], 416: [8.4, 4.95], 37994: [7.5, 4.95] };
 /** NPC_IMP (PetDefines.h l.96): Guardian::UpdateAttackPowerAndDamage's "imp's attack power" (SS l.1327–1328). */
 const NPC_IMP = 416;
 /** UNIT_MOD_MANA's auras: MOD_INCREASE_ENERGY 35 (TOTAL_VALUE) and MOD_INCREASE_ENERGY_PERCENT 132 (TOTAL_PCT) of POWER_MANA 0 (SAE l.4511–4560). */
@@ -296,8 +297,9 @@ export const MIRROR_IMAGE_SCALING: ReadonlySet<number> = new Set([35657, 35658, 
  * - MOD_ATTACK_POWER of 35657 (l.285–288): the hook leaves the amount, the DBC's value;
  * - MOD_DAMAGE_DONE of 35657 (l.290–302): CalculatePct(max(0, owner SpellBaseDamageBonusDone(FROST)), 33) (PLAYER_PET_SPELL_POWER is the
  *   client's field only).
- * No periodic recalculation: CalcPeriodic (l.316–323) makes it periodic only for IsPet, which a guardian is not. OnEffectApply's immunity
- * (l.304–314) as the Shadowfiend's: no buff reaches a guardian in the engine.
+ * No periodic recalculation for the images: CalcPeriodic (l.316–323) makes it periodic only for IsPet, which a guardian is not; the glyphed
+ * Water Elemental, a Pet, recalculates every 2 s (HandlePeriodic l.325–349; scripts/mageWaterElemental.ts). OnEffectApply's immunity
+ * (l.304–314, a non-Pet's only) as the Shadowfiend's: no buff reaches a guardian in the engine.
  */
 function mirrorImageScaling(owner: Unit, spell: number): number[] {
   const o = owner.sheet!;

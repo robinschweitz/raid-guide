@@ -27,6 +27,7 @@ import { checkChannelCastTime, checkEffects, checkTargetCreatureType, explicitTa
 import { isEnemyOf, isInRaidWith, isValidAssistTarget } from "./friendly.ts";
 import { pointDistSq } from "./area.ts";
 import { hasInArc } from "./meleeTable.ts";
+import { hasFrozenState } from "./frozen.ts";
 import { AURA_STATE_FAERIE_FIRE, hasFaerieFireState, hasStealthAura, heldForm } from "./stealth.ts";
 import { holds } from "./scripts/common.ts";
 import { nothingToDispel } from "./dispel.ts";
@@ -290,6 +291,8 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.SWIFTMEND && !hasSwiftmendState(caster, target, spell)) return "aura";
   // Hammer of Wrath needs the target at or below 20 % health (AURA_STATE_HEALTHLESS_20_PERCENT, S6a Task 7).
   if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.HEALTHLESS_20_PERCENT && !hasHealthless20State(caster, target, spell)) return "aura";
+  // Deep Freeze needs a frozen target, or Fingers of Frost's ABILITY_IGNORE_AURASTATE (AURA_STATE_FROZEN, frozen.ts; the Frost Mage, 17 Dec 2026).
+  if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.FROZEN && !hasFrozenState(caster, target, spell)) return said(detail, "aura", "SPELL_FAILED_TARGET_AURASTATE");
   // Hunger for Blood needs a bleed on the target (AURA_STATE_BLEEDING, cast.ts hasBleedingState; the Assassination Rogue, 17 Dec 2026).
   if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.BLEEDING && !hasBleedingState(caster, target, spell)) return said(detail, "aura", "SPELL_FAILED_TARGET_AURASTATE");
   if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.DEADLY_POISON && !hasDeadlyPoisonState(caster, target, spell)) return said(detail, "aura", "SPELL_FAILED_TARGET_AURASTATE");

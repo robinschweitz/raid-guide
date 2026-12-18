@@ -1,5 +1,5 @@
 // The pet unit (S8a2): a Guardian of a player, a full unit of the world (its sheet, auras, CasterState, swing timer). `PetDef` is the data
-// per pet kind: the hunter's wolf and the warlock's felhunter. The guardians (the Shadowfiend first) are pet units too, made by guardians.ts
+// per pet kind: the hunter's wolf, the warlock's felhunter and the Frost Mage's Water Elemental. The guardians (the Shadowfiend first) are pet units too, made by guardians.ts
 // from their creature rows (17 Dec 2026).
 import type { Unit, World } from "./types.ts";
 import { addUnit, BASE_RUN_SPEED, despawn, inWorld } from "./world.ts";
@@ -22,6 +22,8 @@ export const PETS: Readonly<Record<string, PetDef>> = {
   // The Unholy Death Knight's Risen Ghoul 26125 with Master of Ghouls (petSummon.ts). Its name: ObjectMgr::GeneratePetNameLocale's random
   // pick of pet_name_generation (P l.9218–9224) is not drawn; the creature's own name [I].
   ghoul: { data: "ghoul", name: "Risen Ghoul", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
+  // The Frost Mage's glyphed Water Elemental (creature 37994, a SUMMON_PET: specs.ts PET_KINDS waterElemental; 17 Dec 2026).
+  waterElemental: { data: "waterElemental", name: "Water Elemental", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
   imp: { data: "imp", name: "Imp", followDist: 2, followAngle: Math.fround(Math.PI / 2) },
 };
 

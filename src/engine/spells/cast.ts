@@ -27,6 +27,7 @@ import { holds } from "./scripts/common.ts";
 import { addDamageThreat, addThreat, applyDamage, attacked, removeAuraEntry, victim, type DamageExtra } from "../combat.ts";
 import { isAttackable, unitDef } from "../units.ts";
 import { isControlledCreature } from "./creatureControl.ts";
+import { hasFrozenState } from "./frozen.ts";
 import { AURA_STATE_FAERIE_FIRE, FORM_SHADOW_DANCE, FORM_STEALTH, MOD_SHAPESHIFT, removeStealth, sanctuary } from "./stealth.ts";
 import { casterFrontPoint, checkTrap, DEST_CASTER_FRONT, setTrapTargetCheck, trapStateAt, updateTrap } from "./traps.ts";
 import { ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, hitLinksOf, DIFFICULTY, DMG_CLASS, EFFECT, firstRankOf, hasAttr, isAbsentSpell, POWER, PREVENTION, recordHasAttr, recordIds, recordOf, plainValue, scriptNamesOf, spellInfo, trapObjectOf, WEAPON_EFFECTS, type EffectData, type SpellInfo, isModuleSpell, moduleSpellInfo } from "./data.ts";
@@ -593,8 +594,9 @@ export function checkEffects(spell: SpellInfo): void {
   const states = spell.cast.auraStates;
   // Hunger for Blood 51662's TargetAuraState AURA_STATE_BLEEDING ([0, 18, 0, 0]: hasBleedingState, planCast) and Envenom 57993's
   // AURA_STATE_DEADLY_POISON ([0, 16, 0, 0]: hasDeadlyPoisonState, planCast; the Assassination Rogue, 17 Dec 2026).
-  if (states?.some((x) => x !== 0) && !(states[0] === 0 && (states[1] === AURA_STATE.SWIFTMEND || states[1] === AURA_STATE.HEALTHLESS_20_PERCENT || states[1] === AURA_STATE.BLEEDING || states[1] === AURA_STATE.DEADLY_POISON || states[1] === AURA_STATE.CONFLAGRATE) && states[2] === 0 && states[3] === 0)
+  if (states?.some((x) => x !== 0) && !(states[0] === 0 && (states[1] === AURA_STATE.SWIFTMEND || states[1] === AURA_STATE.HEALTHLESS_20_PERCENT || states[1] === AURA_STATE.BLEEDING || states[1] === AURA_STATE.DEADLY_POISON || states[1] === AURA_STATE.CONFLAGRATE || states[1] === AURA_STATE.FROZEN) && states[2] === 0 && states[3] === 0)
   // Conflagrate's TargetAuraState AURA_STATE_CONFLAGRATE ([0, 14, 0, 0]: hasConflagrateState; the Destruction Warlock, 17 Dec 2026).
+  // Deep Freeze's TargetAuraState AURA_STATE_FROZEN ([0, 4, 0, 0]: frozen.ts hasFrozenState, castable.ts and targetFits; the Frost Mage, 17 Dec 2026).
     // The caster's AURA_STATE_ENRAGE (Enraged Regeneration 55694, [17, 0, 0, 0]: castable.ts hasEnrageState; the warriors, 17 Dec 2026).
     && !((states[0] === AURA_STATE.JUDGEMENT || states[0] === AURA_STATE.DEFENSE || states[0] === AURA_STATE.ENRAGE) && states[1] === 0 && states[2] === 0 && states[3] === 0)
     // Stealth's and Vanish's CasterAuraStateNot AURA_STATE_FAERIE_FIRE ([0, 0, 12, 0]: castable.ts, stealth.ts hasFaerieFireState; 17 Dec 2026).
@@ -1585,6 +1587,11 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
     if (new Set(spell.effects.map((e) => e.radius)).size !== 1) throw new Error(`spell ${spell.id}: area effects with different radii (S l.995–1007) are not built`);
     return "partyAreaAtChannel";
   }
+  // Every effect a DUMMY at TARGET_DEST_CASTER_FRONT 47 whose script's OnEffectHit is its work (Summon Water Elemental 31687,
+  // spell_mage_summon_water_elemental MAG l.920–965; the Frost Mage, 17 Dec 2026): the destination is the caster's front
+  // (SelectImplicitCasterDestTargets S l.1431 on), no unit; EffectDummy returns outside HIT_TARGET (SE l.694–698), and the script runs at
+  // HANDLE_HIT (landAll), as a summon's: "summon".
+  if (spell.effects.length > 0 && spell.effects.every((e) => e.effect === EFFECT.DUMMY && e.target === DEST_CASTER_FRONT && e.targetB === 0 && anyScript(spell, (s) => s.effectHit?.[e.i]))) return "summon";
   if (spell.effects.length > 0 && spell.effects.every((e) => DEST_TARGETS.has(e.target) && e.targetB === 0)) return "dest";
   // A trap object's triggers (Frost Trap 63487, 17 Dec 2026): castFromObject's alone (traps.ts), refused for a unit's cast (checkTriggered).
   if (isObjectTriggers(spell)) return "objectTriggers";
@@ -3886,6 +3893,7 @@ function checkCastTarget(world: World, caster: Unit, unit: Unit | null, spell: S
   // CheckTarget's TargetAuraState (SI l.1850–1851), triggered or not: Swiftmend's, Hammer of Wrath's.
   if (spell.cast.auraStates?.[1] === AURA_STATE.SWIFTMEND && !hasSwiftmendState(caster, unit, spell)) return false;
   if (spell.cast.auraStates?.[1] === AURA_STATE.HEALTHLESS_20_PERCENT && !hasHealthless20State(caster, unit, spell)) return false;
+  if (spell.cast.auraStates?.[1] === AURA_STATE.FROZEN && !hasFrozenState(caster, unit, spell)) return false;
   if (spell.cast.auraStates?.[1] === AURA_STATE.BLEEDING && !hasBleedingState(caster, unit, spell)) return false;
   if (spell.cast.auraStates?.[1] === AURA_STATE.DEADLY_POISON && !hasDeadlyPoisonState(caster, unit, spell)) return false;
   if (spell.cast.auraStates?.[1] === AURA_STATE.CONFLAGRATE && !hasConflagrateState(caster, unit, spell)) return false;

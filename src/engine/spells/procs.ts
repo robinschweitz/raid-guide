@@ -280,6 +280,21 @@ function runProcScripts(world: World, c: Candidate, ev: ProcEvent, kind: "check"
   return kind === "check" ? pass : prevented > 0;
 }
 
+/**
+ * The scripts' boolean hooks of one kind (DoCheckEffectProc, DoPrepareProc; 17 Dec 2026): every script of the aura asked, the results
+ * and-ed (SA l.2774–2789, l.2791–2808); true without a hook. A hook that draws a random number is not built: these are read-only checks.
+ */
+function runScriptChecks(world: World, c: Candidate, ev: ProcEvent, pick: (s: AuraScript) => ((call: ProcCall) => boolean) | undefined): boolean {
+  let pass = true, call: ProcCall | null = null;
+  for (const name of scriptNamesOf(c.spell)) {
+    const h = pick(requireScript("aura", c.spell, name, "aura") as AuraScript);
+    if (!h) continue;
+    call ??= callOf(world, c, ev);
+    if (!inScript(name, () => h(call!))) pass = false;
+  }
+  return pass;
+}
+
 const cooldownStore = (c: Candidate): Record<number, number> => ((c.holder.ai.procCooldown ??= {}) as Record<number, number>);
 const cooldownOf = (c: Candidate): number => (c.held ? c.held.procCooldown ?? -Infinity : cooldownStore(c)[c.spell] ?? -Infinity);
 /**
@@ -684,7 +699,9 @@ function prepare(world: World, holder: Unit, ev: ProcEvent, heldOnly = false, on
     if (c.entry.attributes & ATTR_P.USE_STACKS_FOR_CHARGES) stacksNotBuilt(c.spell);
     // A sheet's passive aura has no charges here; AzerothCore would give it the entry's and remove it with the last.
     if (!c.held && c.entry.charges) passiveChargesNotBuilt(c.spell);
-    // Aura::PrepareProcToTrigger (SA l.2241–2260): one charge, and the cooldown. Its script hook (DoPrepareProc) is not built: no S1 script has one.
+    // Aura::PrepareProcToTrigger (SA l.2241–2260): the scripts' DoPrepareProc first (l.2243–2245: a prevented default skips the charge and
+    // the cooldown; 17 Dec 2026, Fingers of Frost 74396), then one charge, and the cooldown.
+    if (!runScriptChecks(world, c, ev, (s) => s.prepareProc)) { out.push([mask, c]); continue; }
     if (c.held?.charges && !(ev.spell && hasAttr(ev.spell, ATTR.DO_NOT_CONSUME_RESOURCES))) c.held.charges--;
     setCooldown(c, ev.at);
     out.push([mask, c]);
@@ -1135,6 +1152,19 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // Mechanic, no stealth aura. Its form boost 67116 (positive; HandleShapeshiftBoosts SAE l.1433–1435): MOD_MINIMUM_SPEED 305 at 1, the same
   // default; Attributes 0x18180, no Mechanic.
   59159, 2645, 67116,
+  // The Frost Mage's kit and procs (17 Dec 2026; Spell.dbc read that day; none has SPELL_ATTR0_AURA_IS_DEBUFF 0x04000000 or Mechanic
+  // MECHANIC_IMMUNE_SHIELD, SI l.3059–3069; no spell_custom_attr row for any). Positive: Cold Snap 11958 (DUMMY at TARGET_UNIT_CASTER 1),
+  // Summon Water Elemental 31687 (DUMMY at TARGET_DEST_CASTER_FRONT 47) and 70908 (SUMMON 56 at 87), Ice Barrier 43039 (SCHOOL_ABSORB 69 at 1,
+  // the aura switch's default, SI l.3115–3246), Fingers of Frost 74396 (DUMMY 4 at 1) and 44544 (ABILITY_IGNORE_AURASTATE 262 at 1), Fireball!
+  // 57761 (ADD_PCT_MODIFIER of SPELLMOD_CASTING_TIME 14 and SPELLMOD_COST 10 at −100000: only a cost above 0 counts, l.3210–3236), Magic
+  // Absorption's 29442 (ENERGIZE 30 at 1). Negative: Deep Freeze 44572 (a single MOD_STUN at effect 0, l.3163–3165), its damage 71757 and
+  // Blizzard's tick 42938 (SCHOOL_DAMAGE alone, l.3091–3105), Blizzard 42940 (PERSISTENT_AREA_AURA 27 at TARGET_DEST_DYNOBJ_ENEMY 28, a
+  // non-positive target, l.3274–3290), Winter's Chill 12579 (MOD_ATTACKER_SPELL_CRIT_CHANCE 179 at TARGET_UNIT_TARGET_ENEMY 6).
+  11958, 31687, 70908, 43039, 74396, 44544, 57761, 29442, 44572, 71757, 42938, 42940, 12579,
+  // The Frost Mage's Charred Twilight Scale 54572 (17 Dec 2026, Spell.dbc read that day; no AURA_IS_DEBUFF, no Mechanic, no spell_custom_attr
+  // row): its aura 75465 (PROC_TRIGGER_SPELL 42 at TARGET_UNIT_CASTER 1, l.3157–3159: no answer, then the target) and Twilight Flames 75466
+  // (MOD_DAMAGE_DONE 13 and MOD_HEALING_DONE 135 of +763 at 1: negative only below 0, l.3120–3128): both positive.
+  75465, 75466,
   // The spec forms cast back after a charm (specs.ts FORM_RECASTS): every effect at TARGET_UNIT_CASTER, positive.
   24858, 768, 9634, 15473, 71, 2458,
   // Moonkin Aura 24907 (Moonkin Form's trigger, recast with the form in the fight since 17 Dec 2026, stance.ts): two APPLY_AREA_AURA_PARTY 65
@@ -1180,6 +1210,9 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // SPELL_ATTR0_CU_DONT_BREAK_STEALTH only); Initialize Images 58836 positive (TARGET_UNIT_SRC_AREA_ENTRY 7 is no negative target, SI
   // l.3274–3295: POSITIVE_AT_TARGET); the images' Frostbolt 59638 and Fire Blast 59637 negative (at TARGET_UNIT_TARGET_ENEMY 6).
   55342, 58832, 58831, 58833, 58834, 58836, 59638, 59637,
+  // The glyphed Water Elemental's Waterbolt 72898 (Spell.dbc read 17 Dec 2026, no spell_custom_attr row): negative (SCHOOL_DAMAGE at
+  // TARGET_UNIT_TARGET_ENEMY 6, as the images' Frostbolt).
+  72898,
   // The Mage T10 4P bonus 70748's Quad Core 70747 (Spell.dbc read 17 Dec 2026, no spell_custom_attr row), reached once the kit holds Mirror
   // Image (its spell_proc row: SpellFamilyMask1 0x200000, the cast phase): positive (MOD_DAMAGE_PERCENT_DONE 18 at TARGET_UNIT_CASTER 1, SI
   // l.3120–3128: negative only below 0).

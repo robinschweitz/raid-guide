@@ -80,20 +80,24 @@ function clearCharmInfoFlags(pet: Unit): void {
   pet.ai.petReturning = false;
 }
 
-/** ENTRY_IMP 416 and IMP_FIREBOLT_RANK_1–9 (PetAI.h l.27–44); the water elementals of the same list are no pet of ours. */
-const ENTRY_IMP = 416;
-const IMP_FIREBOLTS: ReadonlySet<number> = new Set([3110, 7799, 7800, 7801, 7802, 11762, 11763, 27267, 47964]);
+const f = Math.fround;
+/** ENTRY_IMP 416, ENTRY_WATER_ELEMENTAL 510, ENTRY_WATER_ELEMENTAL_PERM 37994 (PetAI.h l.29–31): the caster pets of _canMeleeAttack. */
+const CASTER_PET_ENTRIES: ReadonlySet<number> = new Set([416, 510, 37994]);
+/** IMP_FIREBOLT_RANK_1–9 and WATER_ELEMENTAL_WATERBOLT_1–2 (PetAI.h l.33–43): the bolts _canMeleeAttack looks for among the autocasts. */
+const CASTER_PET_BOLTS: ReadonlySet<number> = new Set([3110, 7799, 7800, 7801, 7802, 11762, 11763, 27267, 47964, 31707, 72898]);
 
 /**
- * PetAI::_canMeleeAttack (PAI l.100–144) and the combatRange it sets: any pet but the Imp may (combat range 0); the Imp (the Destruction
- * Warlock's, 17 Dec 2026) only while one of its autocast spells (GetPetAutoSpellOnPos: petAI.ts autocastSpells) is a Firebolt whose power
- * cost (SpellInfo::CalcPowerCost: damage.ts powerCostOf) its mana pays, its combat range then the Firebolt's GetMaxRange (30 yd). Read by
- * StartChase (l.663–674) and by _doMeleeAttack (l.91–98: "Imps cannot attack with melee" without it; swing.ts runPetSwing).
+ * PetAI::_canMeleeAttack (PAI l.100–144) and the combatRange it sets: any pet but the caster pets may (combat range 0); the Imp (the
+ * Destruction Warlock's) and the Water Elementals (the Frost Mage's glyphed one, 17 Dec 2026) only while one of its autocast spells
+ * (GetPetAutoSpellOnPos: petAI.ts autocastSpells) is its bolt (Firebolt, Waterbolt) whose power cost (SpellInfo::CalcPowerCost: damage.ts
+ * powerCostOf) its mana pays, its combat range then the bolt's GetMaxRange. Read by StartChase (l.663–674) and by _doMeleeAttack (l.91–98:
+ * no melee without it; swing.ts runPetSwing).
  */
 export function petMeleeReach(pet: Unit): { melee: boolean; combatRange: number } {
-  if (petKindOf(pet).entry !== ENTRY_IMP) return { melee: true, combatRange: 0 };
+  const entry = petKindOf(pet).entry;
+  if (entry === undefined || !CASTER_PET_ENTRIES.has(entry)) return { melee: true, combatRange: 0 };
   for (const id of autocastSpells(pet)) {
-    if (!IMP_FIREBOLTS.has(id)) continue;
+    if (!CASTER_PET_BOLTS.has(id)) continue;
     const spell = spellInfo(id);
     if ((pet.power ?? 0) >= powerCostOf(pet, spell)) return { melee: true, combatRange: spell.cast.range };
   }
@@ -146,7 +150,7 @@ function doAttack(world: World, pet: Unit, target: Unit, at: number, chaseIt = t
     const reach = petMeleeReach(pet);
     if (!reach.melee) return;
     if (reach.combatRange === 0) chase(pet, target, target.kind === "player" || target.kind === "pet" ? undefined : BEHIND);
-    else chase(pet, target, undefined, reach.combatRange - CONTACT_DISTANCE);
+    else chase(pet, target, undefined, f(reach.combatRange - CONTACT_DISTANCE));
     return;
   }
   clearCharmInfoFlags(pet);

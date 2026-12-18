@@ -133,6 +133,24 @@ export const SCRIPT_CASTS = {
   // (spell_mage_pet_scaling, l.260–368) are amounts only.
   spell_mage_mirror_image: [58836],
   spell_mage_pet_scaling: [],
+  // Summon Water Elemental 31687 (MAG l.920–965; scripts/mageWaterElemental.ts): its CastSpell of 70908 (or 70907 without the glyph) is the
+  // summon itself there (Spell::EffectSummonPet of 70908's one effect, SIC l.1104–1109), not a runner cast: nothing declared.
+  spell_mage_summon_water_elemental: [],
+  // The Glyph of Eternal Water 70937 (MAG l.395–415; scripts/mageWaterElemental.ts): its removal unsummons the elemental, casts nothing.
+  spell_mage_glyph_of_eternal_water: [],
+  // The Frost Mage's (17 Dec 2026; scripts/mageFrost.ts). Magic Absorption's mana 29442 (MAG l.1412–1418).
+  spell_mage_magic_absorption: [29442],
+  // Cold Snap removes cooldowns (MAG l.495–513), Ice Barrier's scripts compute amounts (l.628–707): no casts.
+  spell_mage_cold_snap: [],
+  spell_mage_ice_barrier: [],
+  spell_mage_ice_barrier_aura: [],
+  // Deep Freeze Immunity State's check only (l.1627–1633); its proc's 71757 is the effect's TriggerSpell (the default PROC_TRIGGER_SPELL).
+  spell_mage_deep_freeze_immunity_state: [],
+  // Fingers of Frost's 74396 removes 44544 (l.997–1000), Brain Freeze checks (l.376–387): no casts.
+  spell_mage_fingers_of_frost: [],
+  spell_mage_brain_freeze: [],
+  // Improved Blizzard's Chilled 12484–12486 and Fingers of Frost's 44544 (MAG l.1320–1340).
+  spell_mage_imp_blizzard: [12484, 12485, 12486, 44544],
 
   // The Death Knight's scripts (spell_dk.cpp, DK; enum DeathKnightSpells l.34–110).
   // Death Strike's heal 45470 (DK l.1660), cast not triggered.
@@ -477,7 +495,9 @@ export const AURA_CASTS: Readonly<Record<number, readonly number[]>> = { 225: [4
 // Stealth 1784: Master of Subtlety's 31665 at the apply and 31666 at the removal (SAU l.1935–1946; the Subtlety Rogue), then Overkill's 58427
 // at the apply and its counter 58428 at the removal (SAU l.1947–1959; the Assassination Rogue), 17 Dec 2026 (specificMods.ts).
 export const SPECIFIC_MOD_CASTS: Readonly<Record<number, readonly number[]>> = { 48066: [56160, 47755, 63654, 63653, 63655, 63652], 48300: [63675, 75999],
-  1784: [31665, 31666, 58427, 58428], 19574: [34471] };
+  1784: [31665, 31666, 58427, 58428], 19574: [34471],
+  // Fingers of Frost's 44544 adds its visual buff 74396 (AddAura, SAU l.1479–1490; scripts/mageFrost.ts; the Frost Mage, 17 Dec 2026).
+  44544: [74396] };
 
 /**
  * The spells AuraEffect::HandleAuraDummy casts by id at an aura's apply (SAE l.5192–5420; spells/auraDummy.ts), by the applied aura's spell:

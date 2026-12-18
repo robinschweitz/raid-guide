@@ -22,4 +22,7 @@ import "./hunterPet.ts";
 import "./gargoyle.ts";
 import "./ghoulPet.ts";
 import "./deathknightUnholy.ts";
+// The Frost Mage's Water Elemental (17 Dec 2026): after mage.ts, whose spell_mage_pet_scaling it extends.
+import "./mageWaterElemental.ts";
+import "./mageFrost.ts";
 import "./hunterBeastMastery.ts";

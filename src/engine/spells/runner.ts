@@ -182,14 +182,19 @@ const PET_FOCUS_REGEN_INTERVAL = 4000, CREATURE_REGEN_INTERVAL = 2000;
 
 /**
  * Creature::Regenerate(POWER_MANA) of a controlled creature (Creature.cpp l.1018–1033): nothing at the maximum; (spirit / 5 + 17) × Rate.Mana 1
- * as uint32 unless IsUnderLastManaUseEffect (less than 5 s since a spend, U l.13330–13333), the Imp's and the water elemental's other formula
- * not built (no such pet); × MOD_POWER_REGEN_PERCENT of mana, + MOD_POWER_REGEN of mana × 2000 / 5000 (l.1046–1047); ModifyPower(int32).
+ * as uint32 unless IsUnderLastManaUseEffect (less than 5 s since a spend, U l.13330–13333); the Imp's and the water elementals' (NPC_IMP 416,
+ * NPC_WATER_ELEMENTAL_TEMP 510, NPC_WATER_ELEMENTAL_PERM 37994; l.1024–1027) uint32(spirit / (8 under that effect, else 5) + 17), without
+ * Rate.Mana; × MOD_POWER_REGEN_PERCENT of mana, + MOD_POWER_REGEN of mana × 2000 / 5000 (l.1046–1047); ModifyPower(int32).
  */
+const SPIRIT_REGEN_ENTRIES: ReadonlySet<number> = new Set([416, 510, 37994]);
 function regenPetMana(world: World, unit: Unit, state: CasterState, at: number): void {
   const max = unit.maxPower ?? 0, current = unit.power ?? 0;
   if (current >= max) return;
   const f = Math.fround;
-  let add = at - state.lastSpend < 5000 ? 0 : Math.trunc(f(f(f(unit.sheet!.stats[4]!) / 5) + 17) * MANA_RATE);
+  const underLastManaUse = at - state.lastSpend < 5000;
+  const entry = petDataOf(String(unit.ai.petKind)).entry;
+  let add = entry !== undefined && SPIRIT_REGEN_ENTRIES.has(entry) ? Math.trunc(f(f(f(unit.sheet!.stats[4]!) / (underLastManaUse ? 8 : 5)) + 17))
+    : underLastManaUse ? 0 : Math.trunc(f(f(f(unit.sheet!.stats[4]!) / 5) + 17) * MANA_RATE);
   add = f(add * auraProductF(unit, AURA.MOD_POWER_REGEN_PERCENT, (e) => e.misc === POWER.MANA));
   add = f(add + Math.trunc((auraSum(unit, AURA.MOD_POWER_REGEN, (e) => e.misc === POWER.MANA) * CREATURE_REGEN_INTERVAL) / 5000));
   const delta = Math.trunc(add);

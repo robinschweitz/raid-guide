@@ -24,6 +24,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Blood DK (Valdris) | done (S2a1–S2a3) | done (S2b) | done (S2c1) | done (S2c2) |
 | Fire Mage (Almaamanar) | done (S1a, S1b) | done (S1b2) | done (S1c) | done (dummy, 12 Dec 2026) |
 | Arcane Mage (`mage:ranged:arcane`, further spec) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
+| Frost Mage (`mage:ranged:frost`, further spec) | partial (full kit 18 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Resto Druid (Khaonan) | done (S3a1, S3a2) | done (S3b) | done (S3c1) | done (S3c2) |
 | Prot Paladin (Durgur) | done (S6a) | done (S6b) | done (S6c1) | done (S6c2) |
 | Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1, S7c1b) | done (S7c2) |
@@ -174,7 +175,10 @@ Frostbolt, Arcane Missiles (spell_mage_arcane_missiles: no T10 2P without Missil
 - **The bot (fire-mage.json)** casts none of the new spells; its rotation is unchanged.
 - **The T10 4P 70748 (Mirror Image's family mask)** — checked since Mirror Image is on the kit (17 Dec 2026): Quad Core 70747 at its cast
   (tests/engine-guardians.test.ts); its 18 % haste for 30 s is not compared against Rising Gods.
-- **Torment the Weak 55340** — not modelled (nothing in the kit or the fights snares) — damage.ts — RT not-in-S1b
+- **Torment the Weak 55340** — built 18 Dec 2026 (damage.ts pctDone, U l.8422–8426, HasAuraWithMechanic U l.5892–5907): the boss holds
+  SLOW_ATTACK auras in the default raid (Frost Fever 55095's and Judgements of the Just 68055's effect 1, Effect Mechanic 8), so Almaamanar's
+  Fireball, Pyroblast, Scorch, Fire Blast, Living Bomb and Frostfire Bolt deal the talent's +% from then on. It moved every golden run (the
+  hashes are the owner's to rewrite; with it off, all 36 runs identical). Not checked against the reference server.
   (U l.8424–8428).
 - **Molten Armor's damage proc 43044 (taken melee and spell hits)** — not checked — procs.ts — RT not-in-S1b.
 - **Damage 3,000–4,500 per second against the plan's 5,500–7,500** — not checked against Rising Gods; Replenishment, the
@@ -212,7 +216,7 @@ second on the dummy (seed 1, 110 s), not compared with anything. Not built or no
 - **Conjure Mana Gem 42985** — not built (see the Fire Mage); the gem is carried from the start, one per fight. With one gem of three
   charges the item's charges are kept per entry (Unit.itemCharges): two gems of one entry with more than one charge each throw.
 - **Arcane Intellect, Blink, Slow Fall, Spellsteal, Invisibility, Mana Shield** — as the Fire Mage's.
-- **Torment the Weak 55340** — not modelled (nothing in the kit or the fights snares), as the Fire Mage's.
+- **Torment the Weak 55340** — built (see the Fire Mage): Frost Fever's and Judgements of the Just's SLOW_ATTACK on the boss trigger it.
 - **Arcane Empowerment 31583** — its raid aura (+3 % damage, APPLY_AREA_AURA_RAID) is derived as a provision (providers.ts) but the
   Arcane Mage is in no default raid; not checked in a fight.
 - **Missile Barrage with the T8 4P** — the proc script throws (spell_mage_missile_barrage_proc's T8 4P branch, MAGE l.1588–1600); no set
@@ -228,6 +232,62 @@ second on the dummy (seed 1, 110 s), not compared with anything. Not built or no
 - **Spell hit** — the sheet's 12.45 % (9.45 % from rating, Precision 3 %); Arcane Focus adds 3 % to the arcane spells: 15.45 % against
   the 17 % a level-83 boss needs, 1.55 % short. A raid's spell hit debuff (Misery, Improved Faerie Fire: 3 %) covers it; without one the
   items are kept (no sourced swap).
+
+## Frost Mage (`mage:ranged:frost`, 17–18 Dec 2026)
+
+The further spec under the Fire Mage's class and role (specs.ts specKey): mod-playerbots' "frost pve" premade (PremadeSpecName.8.2), Molten
+Armor, the glyphed Water Elemental 37994 as its pet unit (specs.ts PET_KINDS waterElemental, pet.ts, petSheet.ts, petAI.ts petMeleeReach,
+scripts/mageWaterElemental.ts). Kit and bar (specs.ts KITS, actionBar.ts ACTION_BARS): Frostbolt, Frostfire Bolt, Deep Freeze, Ice Lance,
+Icy Veins, Cold Snap, Summon Water Elemental, Mirror Image, Blizzard, Ice Barrier and the Fire Mage's utility. Built for it:
+- the frozen aura state (AURA_STATE_FROZEN 4, frozen.ts hasFrozenState: SpellInfo::LoadAuraState SI l.2044–2049, Unit::HasAuraState
+  U l.7463–7487 with Fingers of Frost's ABILITY_IGNORE_AURASTATE 262): Deep Freeze's TargetAuraState (cast.ts, castable.ts), Shatter's crit
+  (rolls.ts classScriptCrit, OVERRIDE_CLASS_SCRIPTS 849/910/911, U l.9014–9033), Ice Lance's ×3 (×4 with its glyph at a higher-level victim)
+  and Torment the Weak (damage.ts pctDone, U l.8406–8426);
+- Fingers of Frost (44544 adds and refreshes the two-charge 74396, SAU l.1479–1490, l.1703–1706; spell_mage_fingers_of_frost's
+  PrepareProc and AfterEffectRemove, MAG l.966–1007; the new AuraScript prepareProc hook, procs.ts prepare), Brain Freeze
+  (spell_mage_brain_freeze), Deep Freeze Immunity State 71761 as a mage class passive (specs.ts CLASS_PASSIVES; the Fire and Arcane Mage hold
+  it too: SkillLineAbility row 21382) and its 71757 at a stun-immune creature (spell_mage_deep_freeze_immunity_state, MAG l.1620–1639),
+  Cold Snap (MAG l.486–520), Ice Barrier (MAG l.628–707), Magic Absorption (MAG l.1398–1427), Improved Blizzard's Chilled and its Fingers of
+  Frost roll (spell_mage_imp_blizzard, MAG l.1304–1346), the Glyph of Frostbolt's chill of duration 0 (auras.ts, SAU l.1453–1458);
+- Summon Water Elemental 31687's DUMMY at TARGET_DEST_CASTER_FRONT 47 as a no-unit spell (cast.ts targetKind "summon"; its script at
+  HANDLE_HIT).
+The bot: server/rotations/frost-mage.json (Wowhead's Frost Mage rotation guide by Foolipe, updated 2 Mar 2023, and wowtbc.gg's Frost Mage
+PvE guide, both read 17 Dec 2026; mod-playerbots' FrostMageStrategy agrees on the order). No new rotation conditions. Not built or not
+checked:
+- **Parity on the reference server** — missing: no run of the Frost premade against AzerothCore; the kit is "partial" until then.
+- **Human in the HUD** — missing: the start page lists the spec (startCharacters.ts) but no fight with it has been played by hand.
+- **Rising Gods check** — missing: the bot's damage is not compared with Rising Gods logs. No dummy run of the bot was measured.
+- **Frostbite (11071, 12496, 12497)** — the premade has no point in it (PremadeSpecName.8.2's talent string), so Frostbolt roots nothing; the ADD_TARGET_TRIGGER
+  it would need is not built (see the Arcane Mage). With no Frostbite and the Glyph of Frostbolt (no chill) only Fingers of Frost freezes
+  for Shatter, Deep Freeze and Ice Lance; a boss is immune to the freeze effects anyway (its mechanic immunity), so Deep Freeze on a boss
+  deals 71757 through Deep Freeze Immunity State.
+- **Torment the Weak 55340** — built (damage.ts): the boss's Frost Fever and Judgements of the Just (SLOW_ATTACK effect mechanic) trigger it
+  for Frostbolt, Frostfire Bolt and Fire Blast; the glyph removes Frostbolt's own chill.
+- **The 45 s Water Elemental 70907 (guardian 510)** — not built: the script throws without the Glyph of Eternal Water 70937, which the premade
+  holds. Not in characters.json either.
+- **No resummon in the rotation** — the elemental starts out (SpecDef pet); after its death the bot does not cast 31687 again: no pet
+  condition exists in rotation.ts, and the brief allows new conditions only in a separate block (none added).
+- **Charred Twilight Scale 54572** — its proc 75465 and Twilight Flames 75466 are checked for positivity (procs.ts) but the proc's damage
+  in a fight is not checked.
+- **Blizzard** — on the kit; the rotation does not cast it (single target). Its persistent area, Chilled ranks and Improved Blizzard's Fingers
+  of Frost roll are not checked in a fight.
+- **Icy Veins' pushback immunity and Cold Snap's reset in a fight** — built from the scripts, not checked in a fight.
+- **SpellVisual** — the Glyph of Frostbolt's check reads SpellVisual 13 of Frostbolt 42842 from a fixed set (auras.ts FROSTBOLT_VISUAL_13):
+  Spell.dbc field 131 is not exported; another rank under the glyph throws.
+- **Gear sources** — Wowhead's "Frost Mage DPS Phase 4 Best in Slot Gear" (Foolipe, updated 5 Jan 2024) and its gems and enchants page
+  (updated 29 May 2023), each first row in its lowest version (Gear.ts, enhancements.json).
+- **Spell hit** — the sheet's 12.45 % (gear 248 rating = 9.45 %, Precision 3 %): 1.55 % short of 14 % with a raid's 3 % spell hit debuff,
+  4.55 % short of the 17 % a level-83 boss needs without one. The items are kept (no sourced swap).
+- **Second merge of training-engine (5f8505f, 18 Dec 2026)** — tsc clean; characters.json not regenerated (the database container was not
+  running: Docker Desktop's engine was down), so `node tools/golden.ts` stops at the rotations' load on the stale export (the new specs'
+  spells missing). Run `node --env-file=.env tools/character-data.ts`, then golden, once the containers run.
+- **Unfinished at the merge commit (18 Dec 2026, stopped for the owner's usage limit)** — after the merge of training-engine: tsc was
+  clean before the last edits (Improved Blizzard's script, the 47 target kind, the positivity rows, the spec-key test); `node tools/golden.ts`
+  was not run; characters.json was being regenerated (Improved Blizzard's Chilled 12484–12486 enter it through SCRIPT_CASTS) and the kit
+  smoke check (enableCaster of every kit spell) was not rerun after it: the last run passed every spell but Summon Water Elemental (target
+  47, built since) and Blizzard (12484 missing from the export before the regeneration).
+- **Tests** — the owner's "weniger tests, mehr entwickeln" (17 Dec 2026): only the pet's tests (tests/engine-spec-frost-mage-pet.test.ts) and
+  a kit smoke check; no spec test of the rotation or the talents.
 
 ## Restoration Druid (Khaonan)
 

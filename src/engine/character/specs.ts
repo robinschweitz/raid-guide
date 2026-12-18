@@ -58,8 +58,16 @@ export interface SpecDef {
  *   taunt the boss; a deviation from PB].
  * - `summon`: a SUMMON_PET (a warlock's demon, Pet::InitStatsForLevel PET l.1092–1099): its own creature entry's pet_levelstats (l.1117)
  *   with mana and weapon damage (l.1166–1168, l.1213–1219), its template's attack time (l.1131–1133); no pet talents (none for a demon).
+ * - `entryAuras`: a SUMMON_PET of family 0 (the glyphed Water Elemental 37994, 17 Dec 2026): no CreatureFamily row, so no level-up spells and
+ *   no family passives (Pet::InitLevelupSpellsForLevel PET l.1948–1965 reads a family's list only, LearnPetPassives the family's); its spells
+ *   are its default spells, creature_template_spell of an entry without PetSpellDataId that a SUMMON or SUMMON_PET effect names (SpellMgr::
+ *   LoadPetDefaultSpells SM l.2810–2845, learnt by InitLevelupSpellsForLevel l.1967–1984); its passives are the AddAura list of its entry's
+ *   case in InitStatsForLevel's SUMMON_PET branch (PET l.1228–1236), in that order. `levelStats` is then its creature entry.
+ * - `summonSpell`: the spell whose SUMMON_PET effect makes it (Spell::EffectSummonPet SE l.3371 on): its record is exported, and a script
+ *   that summons it reads its effect (scripts/mageWaterElemental.ts).
  */
-export interface PetKind { family: number; levelStats: number; talentLink?: string; autocastOff: readonly number[]; summon?: true }
+export interface PetKind { family: number; levelStats: number; talentLink?: string; autocastOff: readonly number[]; summon?: true;
+  entryAuras?: readonly number[]; summonSpell?: number }
 export const PET_KINDS: Readonly<Record<string, PetKind>> = {
   wolf: { family: 1, levelStats: 1, talentLink: "PremadeHunterPetLink.0.16", autocastOff: [1742, 61676] },
   // The Beast Mastery Hunter's wolf (17 Dec 2026): his Beast Mastery talent 53270 (effect 1 SPELL_AURA_MOD_PET_TALENT_POINTS +4) makes the
@@ -81,6 +89,14 @@ export const PET_KINDS: Readonly<Record<string, PetKind>> = {
   // Unholy strategy toggles its spells at "has pet" (PB UnholyDKStrategy.cpp l.94, TogglePetSpellAutoCastAction PetsAction.cpp l.342–400):
   // every autocastable one on but disabledPetSpells' PET_LEAP 47482 (l.28, l.41–47).
   ghoul: { family: 40, levelStats: 26125, autocastOff: [47482], summon: true },
+  // The Frost Mage's Water Elemental with the Glyph of Eternal Water (17 Dec 2026): Summon Water Elemental 31687's script casts 70908
+  // (spell_mage_summon_water_elemental, spell_mage.cpp l.920–965), whose SUMMON effect AzerothCore makes SPELL_EFFECT_SUMMON_PET ("treat it as
+  // pet", SpellInfoCorrections.cpp l.1104–1109): a Pet of creature 37994 (NPC_WATER_ELEMENTAL_PERM, PetDefines.h l.107), a SUMMON_PET for a
+  // mage owner (PET l.1093–1098). Its InitStatsForLevel auras: SPELL_PET_AVOIDANCE 32233, SPELL_HUNTER_PET_SCALING_04 61017,
+  // SPELL_MAGE_PET_SCALING_01–04 35657–35660 (PET l.1228–1236). Waterbolt 72898 autocast: mod-playerbots' "has pet" trigger toggles every
+  // autocastable pet spell on (FrostMageStrategy.cpp l.41–47, TogglePetSpellAutoCastAction PetsAction.cpp l.342–398; 72898 is not in its
+  // disabledPetSpells, l.41–47), over Pet::addSpell's ACT_DISABLED default (PET l.1838–1843).
+  waterElemental: { family: 0, levelStats: 37994, autocastOff: [], summon: true, entryAuras: [32233, 61017, 35657, 35658, 35659, 35660], summonSpell: 70908 },
   // The Destruction warlock's Imp (creature 416, CREATURE_FAMILY_IMP 23; PB's "imp" strategy for the Destruction tab, PB Bot/Factory/
   // AiFactory.cpp l.563–564, WarlockTriggers.cpp l.174 {"imp", 688, 416}; Warcraft Tavern's Destruction guide: "Destruction Warlocks already
   // run around with their Machinegun Imp out"; read 17 Dec 2026, https://www.warcrafttavern.com/wotlk/guides/pve-destruction-warlock/). Firebolt
@@ -166,6 +182,13 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   // Shaman guide, https://www.wowhead.com/wotlk/guide/classes/shaman/elemental/dps-abilities-pve).
   "shaman:ranged": { spec: "elemental", premade: 0, self: [57960], held: [57960], imbues: { 16: 58790 } },
   "mage:ranged": { spec: "fire", premade: 1, self: [43046] },              // Molten Armor
+  // The Frost Mage (17 Dec 2026): mod-playerbots' "frost pve" premade (playerbots.conf.dist PremadeSpecName.8.2, glyphs 42742 Frostbolt,
+  // 50045 Eternal Water, 42751 Molten Armor; minors Arcane Intellect, Slow Fall, the Penguin). Molten Armor as the Fire Mage's (its glyph is
+  // the premade's; wowtbc.gg's Frost Mage PvE guide, read 17 Dec 2026: "Use Molten Armor").
+  // Its Water Elemental (PET_KINDS waterElemental) is out at the start: the glyph makes it permanent (70908's duration −1, a Pet saved as
+  // PET_SAVE_AS_CURRENT, Player::SummonPet P l.9288–9292; Pet::IsPermanentPetFor PET l.2326–2327), and mod-playerbots summons it whenever
+  // the bot has none ("no pet" → "summon water elemental", FrostMageStrategy.cpp l.33–39), so after a first pull it stands beside the bot.
+  "mage:ranged:frost": { spec: "frost", premade: 2, self: [43046], pet: "waterElemental" },
   // The Arcane Mage (17 Dec 2026): mod-playerbots' "arcane pve" premade (playerbots.conf.dist PremadeSpecName.8.0, l.2099–2102). Molten
   // Armor as the Fire Mage's: the premade's Glyph of Molten Armor (PremadeSpecGlyph.8.0's 42751) and wowtbc.gg's "Arcane Mage PvE Guide -
   // Wrath Classic (WOTLK)" (read 17 Dec 2026, https://wowtbc.gg/wotlk/class-guides/arcane-mage/): "Use Molten Armor." One Mana Sapphire 33312
@@ -353,6 +376,10 @@ export const CLASS_PASSIVES: Readonly<Record<string, readonly number[]>> = {
   // Savage Defense 62600 (learnt at 40 with the class; the Feral Druid as a bear, 11 Dec 2026): its stances hold it to the bear forms; on a
   // crit it procs the absorb 62606 (spell_dru_savage_defense).
   druid: [62600],
+  // Deep Freeze Immunity State 71761 (the Frost Mage, 17 Dec 2026): SkillLineAbility.dbc row 21382 gives it to the mage (ClassMask 128) with
+  // skill line 6 (SKILL_FROST), AcquireMethod 2 (LEARNED_ON_SKILL_LEARN), learnt with the skill as Rogue Passive is; its PROC_TRIGGER_SPELL
+  // casts Deep Freeze's damage 71757 when Deep Freeze meets a stun-immune creature (spell_mage_deep_freeze_immunity_state, MAG l.1620–1639).
+  mage: [71761],
   // Rogue Passive (DND) 21184 (17 Dec 2026, found by the storm start's charge test): SPELL_AURA_MOD_THREAT -29 % for every school
   // (Spell.dbc: effect 6, aura 10, BasePoints -30 with DieSides 1, misc 127). SkillLineAbility.dbc row 12039 gives it to the rogue
   // (ClassMask 8) with skill line 38 (SKILL_COMBAT, SharedDefines.h l.3102), AcquireMethod 2 (LEARNED_ON_SKILL_LEARN, DBCEnums.h
@@ -560,6 +587,17 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Focus Magic 54646 (a playbook provision), the Mana Gem and its conjuring, Arcane Intellect (a fixed-share provision), and Dragon's Breath,
   // Blast Wave, Icy Veins and Presence of Mind (not the premade's talents).
   "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051, 47610, 42926, 11129, 45438, 2139, 475, 42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826, 55342],
+  // The Frost Mage (17 Dec 2026): the guides' bar, Wowhead's "Frost Mage DPS Rotation, Cooldowns, and Abilities" (Foolipe, updated
+  // 2023/03/02, read 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/mage/frost/dps-rotation-cooldowns-abilities-pve: Frostbolt,
+  // Frostfire Bolt, Deep Freeze, Fire Blast; Blizzard, Flamestrike, Arcane Explosion; Icy Veins, Cold Snap, Mirror Image; Ice Block, Ice
+  // Barrier, Frost Ward, Fire Ward; "Keep Summon Water Elemental casting"), with wowtbc.gg's "Frost Mage PvE Guide - Wrath Classic (WOTLK)"
+  // (read 17 Dec 2026, https://wowtbc.gg/wotlk/class-guides/frost-mage/: Ice Lance "while moving", Cone of Cold, Evocation): Frostbolt 42842,
+  // Frostfire Bolt 47610, Deep Freeze 44572, Ice Lance 42914, Icy Veins 12472, Cold Snap 11958, Summon Water Elemental 31687, Mirror Image
+  // 55342, Blizzard 42940, Fire Blast 42873, Counterspell 2139, Ice Block 45438 on the keys; then Evocation 12051, Ice Barrier 43039, Cone of
+  // Cold 42931, Frost Nova 42917, Arcane Explosion 42921, Flamestrike 42926, and the Fire Mage's shared utility Remove Curse 475, Fire Ward
+  // 43010, Frost Ward 43012, Polymorph 12826. Left out with reasons: docs/GAPS.md "Frost Mage".
+  "mage:ranged:frost": [42842, 47610, 44572, 42914, 12472, 11958, 31687, 55342, 42940, 42873, 2139, 45438, 12051, 43039, 42931, 42917, 42921, 42926,
+    475, 43010, 43012, 12826],
   // The Arcane Mage's bar (17 Dec 2026; wowtbc.gg's "Arcane Mage PvE Guide - Wrath Classic (WOTLK)", read 17 Dec 2026,
   // https://wowtbc.gg/wotlk/class-guides/arcane-mage/, and mod-playerbots' ArcaneMageStrategy and GenericMageStrategy as the second source,
   // .pb-build/modules/mod-playerbots/src/Ai/Class/Mage/Strategy; Wowhead's "Arcane Mage DPS Rotation, Cooldowns, and Abilities",
@@ -767,7 +805,7 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
  * and the Discipline Priest, a healer, whose bar and frames came with S7c2 (docs/superpowers/plans/2026-12-07-disc-priest-s7c2.md).
  * A kit alone does not put the human on the runner.
  */
-export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank", "mage:ranged:arcane", "hunter:hunter:survival", "warrior:melee:arms", "rogue:melee:assassination", "warlock:ranged:destruction",
+export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "mage:ranged:frost", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank", "mage:ranged:arcane", "hunter:hunter:survival", "warrior:melee:arms", "rogue:melee:assassination", "warlock:ranged:destruction",
   "priest:healer:holy",
   "rogue:melee:subtlety", "hunter:hunter:beast-mastery", "deathknight:melee:unholy"]);
 
@@ -866,6 +904,13 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "warlock:ranged": {
     shadowBolt: 47809, corruption: 47813, curseOfAgony: 47864, unstableAffliction: 47843, lifeTap: 57946, haunt: 59164, drainSoul: 47855,
     lifeTapGlyph: 63321, shadowMastery: 17800, shadowTrance: 17941, felArmor: 47893,
+  },
+  // The Frost Mage's bot (17 Dec 2026, server/rotations/frost-mage.json, wowtbc.gg's priority and Wowhead's guide): its casts, and the auras its
+  // conditions read: Fingers of Frost's visual buff 74396 with the charges (Aura::HandleAuraSpecificMods SAU l.1479–1490; scripts/mageFrost.ts)
+  // and Brain Freeze's "Fireball!" 57761 (the talent's buff, its proc row 57761).
+  "mage:ranged:frost": {
+    frostbolt: 42842, frostfireBolt: 47610, deepFreeze: 44572, iceLance: 42914, icyVeins: 12472, coldSnap: 11958, mirrorImage: 55342,
+    evocation: 12051, fireBlast: 42873, fingersOfFrost: 74396, brainFreeze: 57761, moltenArmor: 43046,
   },
   // 17 Dec 2026, the Destruction Warlock's bot (server/rotations/destruction-warlock.json, Warcraft Tavern's Destruction rotation guide):
   // its casts, the curses' debuffs, Earth and Moon 60433 (the raid's 13 % spell damage taken, which Curse of the Elements does not stack with,

@@ -119,7 +119,8 @@ function maxCharges(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
  *   amount is the effect's value times the stacks (SAE l.580). A reapply resets the timer of every kind but
  *   PERIODIC_DAMAGE (CalculatePeriodic SAE l.656–664); with periodicReset, for an aura that does not stack, that one too.
  * - The Glyph of Fireball (Aura::HandleAuraSpecificMods SA l.1446–1451): Fireball's aura on a target of a
- *   caster with aura 56368 gets duration 0 (SetDuration; its max duration stays), so it goes at once and never ticks.
+ *   caster with aura 56368 gets duration 0 (SetDuration; its max duration stays), so it goes at once and never ticks. The Glyph of
+ *   Frostbolt 56370 does the same to Frostbolt's chill (SA l.1453–1458, frostboltGlyph).
  * - SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC (Evocation): the max duration (S l.3307–3309, after CalcMaxDuration's
  *   DURATION mod; GetTotalTicks reads the hasted one, SAE l.7094–7108) and each amplitude (SAE l.645–653, after the
  *   ACTIVATION_TIME mod) times the aura caster's UNIT_MOD_CAST_SPEED, each as int32 of the float product.
@@ -161,7 +162,20 @@ export function auraDurations(caster: Unit, spell: SpellInfo, ctx?: CastContext,
   if (spell.cast.duration === 0 && spell.cast.maxDuration === 0 && hasAttr(spell, ATTR.PASSIVE)) max = Infinity;
   if (speed !== undefined) max = Math.trunc(f(max * speed));
   const glyph = spell.family === 3 && (spell.familyFlags[0] & 0x00000001) !== 0 && (spell.familyFlags[2] & 0x00000008) !== 0 && casterAuras.some((x) => x.spell === 56368);
-  return { max, duration: glyph ? 0 : max };
+  return { max, duration: glyph || frostboltGlyph(spell, casterAuras) ? 0 : max };
+}
+
+/**
+ * The Glyph of Frostbolt (Aura::HandleAuraSpecificMods SA l.1453–1458; the Frost Mage, 17 Dec 2026): Frostbolt's chill, an aura of the mage
+ * family with flags [0] 0x20 and SpellVisual[0] 13, on a target of a caster holding 56370 gets duration 0, as the Glyph of Fireball's. The
+ * SpellVisual is not exported: Spell.dbc field 131 of 42842 (the kit's rank) reads 13 (tools/dump-dbc.ts, 17 Dec 2026); another rank with the
+ * flag under the glyph is an error.
+ */
+const FROSTBOLT_VISUAL_13: ReadonlySet<number> = new Set([42842]);
+function frostboltGlyph(spell: SpellInfo, casterAuras: readonly AuraEffectView[]): boolean {
+  if (spell.family !== 3 || !(spell.familyFlags[0] & 0x00000020) || !casterAuras.some((x) => x.spell === 56370)) return false;
+  if (!FROSTBOLT_VISUAL_13.has(spell.id)) throw new Error(`spell ${spell.id}: the Glyph of Frostbolt's SpellVisual test (SA l.1453–1458) for a spell whose visual is not read is not built`);
+  return true;
 }
 
 // Spell.cpp:3307–3309 and SpellAuraEffects.cpp:645–653: the attribute and a matching

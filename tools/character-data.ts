@@ -314,6 +314,11 @@ const castIds = new Set<number>([...kitIds, ...Object.values(SCRIPT_CASTS).flat(
 // displays have many combat reaches (creature_model_info, read 7 Dec 2026): 1.5, the engine's default [I].
 // A SUMMON_PET (PET_KINDS `summon`, the warlock's Felhunter): its entry's pet_levelstats with mana and weapon damage (PET l.1166–1168,
 // l.1213–1219), creature_template's BaseAttackTime (l.1131–1133) and its model's combat reach (creature_model_info of its first model).
+// A SUMMON_PET of family 0 (PET_KINDS `entryAuras`: the glyphed Water Elemental 37994, 17 Dec 2026): no CreatureFamily row, so neither level-up
+// spells nor family passives; its spells are its default spells (SpellMgr::LoadPetDefaultSpells SM l.2810–2845: creature_template_spell of an
+// entry without PetSpellDataId that a SUMMON or SUMMON_PET effect names; Pet::InitLevelupSpellsForLevel PET l.1967–1984 learns each whose
+// SpellLevel is at most the pet's level), its passives its entry's InitStatsForLevel AddAura list (PET l.1228–1236). Its summon spell
+// (`summonSpell`) is a cast spell.
 const pets: Record<string, { family: number; levelStats: { health: number; armor: number; stats: number[]; mana?: number }; speedRate: number; attackTime: number; damage: [number, number];
   spells: number[]; passives: number[]; talents: number[]; autocastOff: number[]; combatReach: number; summon?: true; entry?: number; scale?: number }> = {};
 {
@@ -328,10 +333,13 @@ const pets: Record<string, { family: number; levelStats: { health: number; armor
   const spellLevelOf = (id: number): number => { const row = spellTable.row(id); if (row === undefined) throw new Error(`pet spell ${id}: not in Spell.dbc`); return spellTable.u32(row, 39); };
   const isPassive = (id: number): boolean => (spellTable.u32(spellTable.row(id)!, 4) & SPELL_ATTR0_PASSIVE) !== 0;
   for (const [kind, def] of Object.entries(PET_KINDS)) {
-    const family = families.row(def.family);
-    if (family === undefined) throw new Error(`pet ${kind}: no CreatureFamily ${def.family}`);
-    const lines = [families.u32(family, 5), families.u32(family, 6)].filter(Boolean);
-    const talentType = families.u32(family, 8);
+    // Family 0 (`entryAuras`): no CreatureFamily row, no skill lines, no talent type (its talent link is refused below).
+    if ((def.family === 0) !== (def.entryAuras !== undefined)) throw new Error(`pet ${kind}: entryAuras is a family-0 SUMMON_PET's`);
+    if (def.entryAuras && !def.summon) throw new Error(`pet ${kind}: a family-0 pet that is no SUMMON_PET is not built`);
+    const family = def.family === 0 ? undefined : families.row(def.family);
+    if (def.family !== 0 && family === undefined) throw new Error(`pet ${kind}: no CreatureFamily ${def.family}`);
+    const lines = family === undefined ? [] : [families.u32(family, 5), families.u32(family, 6)].filter(Boolean);
+    const talentType = family === undefined ? -1 : families.u32(family, 8);
     const [stats] = query(`SELECT hp, armor, str, agi, sta, inte, spi, mana, min_dmg, max_dmg FROM pet_levelstats WHERE creature_entry=${def.levelStats} AND level=${LEVEL}`);
     if (!stats) throw new Error(`pet ${kind}: no pet_levelstats ${def.levelStats} at ${LEVEL}`);
     const [health, armor, ...rest] = stats.map(Number);
@@ -347,9 +355,21 @@ const pets: Record<string, { family: number; levelStats: { health: number; armor
     }
     // The highest rank of each chain (a ranked spell learned replaces its lower ranks, Pet::addSpell PET l.1866–1897).
     const spells = levelup.filter((id) => { const chain = chainOfSpell.get(id); return !chain || !chain.slice(chain.indexOf(id) + 1).some((h) => levelup.includes(h)); });
+    // A family-0 pet's default spells (the block's head) and its entry's AddAura passives.
+    if (def.entryAuras) {
+      const [t] = query(`SELECT family, PetSpellDataId FROM creature_template WHERE entry=${def.levelStats}`);
+      if (!t || Number(t[0]) !== 0) throw new Error(`pet ${kind}: creature_template ${def.levelStats} is not of family 0`);
+      if (Number(t[1]) !== 0) throw new Error(`pet ${kind}: a PetSpellDataId's default spells (CreatureSpellData.dbc, SM l.2784–2802) are not built`);
+      if (def.summonSpell === undefined) throw new Error(`pet ${kind}: a family-0 pet needs the spell that summons it (LoadPetDefaultSpells reads only summoned entries, SM l.2810–2825)`);
+      for (const [index, spell] of query(`SELECT \`Index\`, Spell FROM creature_template_spell WHERE CreatureID=${def.levelStats} ORDER BY \`Index\``).map((r) => r.map(Number) as [number, number])) {
+        if (index >= 8) throw new Error(`pet ${kind}: creature_template_spell index ${index} beyond MAX_CREATURE_SPELL_DATA_SLOT`);
+        if (spell && spellLevelOf(spell) <= LEVEL) spells.push(spell);
+      }
+      passives.push(...def.entryAuras);
+    }
     // The talent link over the tabs of the family's talent type.
     const tabIds = new Set<number>();
-    for (let row = 0; row < tabs.recordCount; row++) if (tabs.u32(row, 21) & (1 << talentType)) tabIds.add(tabs.u32(row, 0));
+    if (talentType >= 0) for (let row = 0; row < tabs.recordCount; row++) if (tabs.u32(row, 21) & (1 << talentType)) tabIds.add(tabs.u32(row, 0));
     const list: { row: number; col: number; ranks: number[] }[] = [];
     for (let row = 0; row < talents.recordCount; row++) {
       if (!tabIds.has(talents.u32(row, 1)) || [2201, 2208, 2219, 2203].includes(talents.u32(row, 0))) continue;
@@ -379,10 +399,12 @@ const pets: Record<string, { family: number; levelStats: { health: number; armor
     // minScale (field 1), minScaleLevel (2), maxScale (3), maxScaleLevel (4) at the pet's level, maxScale 1 for the exotic families of its
     // switch (l.2523–2537); its combat reach is DEFAULT_COMBAT_REACH 1.5 times the scale (Creature::SetObjectScale CR l.3591–3606: a pet's).
     const f = Math.fround;
-    const minScale = families.f32(family, 1), minScaleLevel = families.u32(family, 2), maxScaleLevel = families.u32(family, 4);
+    // A hunter pet always has its CreatureFamily row (family 0 is a SUMMON_PET's, the branch above).
+    const familyRow = family!;
+    const minScale = families.f32(familyRow, 1), minScaleLevel = families.u32(familyRow, 2), maxScaleLevel = families.u32(familyRow, 4);
     if (!(minScale > 0)) throw new Error(`pet ${kind}: CreatureFamily ${def.family} has no minScale (the DB scale of PET l.2549–2550 is not built)`);
     const EXOTIC_MAX_1 = [38, 45, 8, 39, 34, 43, 3, 21, 32, 44, 27]; // CREATURE_FAMILY_CHIMAERA … WIND_SERPENT (SharedDefines.h l.2646–2683)
-    const maxScale = EXOTIC_MAX_1.includes(def.family) ? 1 : families.f32(family, 3);
+    const maxScale = EXOTIC_MAX_1.includes(def.family) ? 1 : families.f32(familyRow, 3);
     let minLevelScaleMod = LEVEL >= minScaleLevel ? f(LEVEL / minScaleLevel) : 0;
     const maxScaleMod = f(maxScaleLevel - minScaleLevel);
     if (minLevelScaleMod > maxScaleMod) minLevelScaleMod = maxScaleMod;
@@ -394,6 +416,8 @@ const pets: Record<string, { family: number; levelStats: { health: number; armor
     for (const id of [...spells, ...passives, ...chosen]) spellIds.add(id);
     // Its non-passive spells are cast (their cast fields); the passives are its sheet's auras.
     for (const id of [...spells, ...chosen]) if (!isPassive(id)) castIds.add(id);
+    // The spell that summons it (its SUMMON_PET effect, read by the script that casts it).
+    if (def.summonSpell !== undefined) { spellIds.add(def.summonSpell); castIds.add(def.summonSpell); }
   }
 }
 // S5b Task 23: the judgements' debuffs (providers.ts JUDGEMENT_DEBUFFS), cast by keepDebuff; their procs' casts come through SCRIPT_CASTS.
@@ -477,9 +501,12 @@ const summonCreatures: Record<number, SummonCreatureOut> = {};
       }
     }
   }
+  // SIC l.1104–1109 makes 70908's SUMMON a SPELL_EFFECT_SUMMON_PET 56 (the glyphed Water Elemental, "treat it as pet"; CORRECTIONS below):
+  // Spell::EffectSummonPet's Pet (PET_KINDS waterElemental, the pets above), no creature summon of EffectSummonType.
+  const summonPetByCorrection: ReadonlySet<number> = new Set([70908]);
   for (const id of summonSpells) {
     const row = spellRows.row(id);
-    if (row === undefined) continue;
+    if (row === undefined || summonPetByCorrection.has(id)) continue;
     for (let e = 0; e < 3; e++) {
       if (spellRows.u32(row, 71 + e) !== 28) continue;
       castIds.add(id);
@@ -1222,6 +1249,11 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[17941, 22008, 31834, 34754, 34936, 48108, 51124, 54741, 64823, 34477, 18820, 57761], (s) => { s.procCharges = 1; }],
   // SIC l.279–283: Tidal Waves.
   [[53390], (s) => { s.procCharges = 2; }],
+  // SIC l.1150–1156: Fingers of Frost's 44544: Dispel NONE, SPELL_ATTR4_CANNOT_BE_STOLEN 0x40 (SD l.524), effect 0's class mask (the Frost Mage,
+  // 17 Dec 2026).
+  [[44544], (s) => { s.dispel = 0; setAttrEx(s, 4, 0x40); classMask(s, 0, [685904631, 1151040, 32]); }],
+  // SIC l.1158–1163: Fingers of Frost's visual buff 74396: ProcCharges 2, StackAmount 0 (cast spells only carry it).
+  [[74396], (s) => { s.procCharges = 2; if (s.cast) s.cast.stackAmount = 0; }],
   // SIC l.332–339: Elemental Oath's effect 2 is a flat SPELLMOD_EFFECT2 (SpellDefines.h l.96) on Elemental Mastery.
   [[51466, 51470], (s) => { const e = effectOf(s, 1); e.effect = 6; e.aura = 107; e.misc = 12; classMask(s, 1, [0, 0x00004000, 0]); }],
   // SIC l.347–351: Natural Shapeshifter's duration 21 (only cast spells carry a duration).
@@ -1416,8 +1448,11 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[16166], (s) => classMask(s, 0, [0x00000003, 0x00001000, 0])],
   // SIC l.4519–4541, 4597–4601: Prayer of Fortitude, Gift of the Wild, Arcane Brilliance, Prayer of Spirit, Renewed Hope.
   [[21562, 21564, 25392, 48162, 21849, 21850, 26991, 48470, 69381, 23028, 27127, 43002, 27681, 32999, 48074, 63944], (s) => setAttrEx(s, 2, ATTR2_IGNORE_LINE_OF_SIGHT)],
-  // SIC l.1092–1096: the Mirror Image's Fire Blast 59637: SPELL_DAMAGE_CLASS_MAGIC (31707, 72898 are not exported).
-  [[59637], (s) => { if (s.cast) s.cast.dmgClass = 1; }],
+  // SIC l.1092–1096: the Mirror Image's Fire Blast 59637 and the glyphed Water Elemental's Waterbolt 72898 (17 Dec 2026):
+  // SPELL_DAMAGE_CLASS_MAGIC (31707 is not exported).
+  [[59637, 72898], (s) => { if (s.cast) s.cast.dmgClass = 1; }],
+  // SIC l.1104–1109: Summon Water Elemental (permanent) 70908: effect 0 SPELL_EFFECT_SUMMON_PET 56 ("treat it as pet"; Spell.dbc: SUMMON 28).
+  [[70908], (s) => { effectOf(s, 0).effect = 56; }],
   // SIC l.1116–1121: the Mirror Image summons: effect 0 at TARGET_DEST_CASTER 18, RadiusEntry 0 (no radius).
   [[58831, 58833, 58834, 65047], (s) => { const e = effectOf(s, 0); e.target = 18; e.radius = 0; }],
   // SIC l.1123–1127: Initialize Images 58836: effect 1 (FORCE_DESELECT) at TARGET_UNIT_CASTER 1.
