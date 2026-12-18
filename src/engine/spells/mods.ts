@@ -36,7 +36,7 @@ export const AURA = {
   MOD_ATTACKER_MELEE_CRIT_CHANCE: 187, MOD_RATING: 189, MOD_MELEE_RANGED_HASTE: 192, MELEE_SLOW: 193,
   MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE: 197, MOD_INCREASES_SPELL_PCT_TO_HIT: 199, IGNORE_COMBAT_RESULT: 202,
   MOD_ATTACKER_MELEE_CRIT_DAMAGE: 203, MOD_RANGED_ATTACK_POWER_OF_STAT_PERCENT: 212, HASTE_SPELLS: 216, HASTE_RANGED: 218, MOD_MANA_REGEN_FROM_STAT: 219,
-  MOD_RATING_FROM_STAT: 220, MOD_SPELL_DAMAGE_OF_ATTACK_POWER: 237, MOD_SPELL_HEALING_OF_ATTACK_POWER: 238, MOD_EXPERTISE: 240,
+  MOD_RATING_FROM_STAT: 220, MOD_INCREASE_HEALTH_2: 230, MOD_SPELL_DAMAGE_OF_ATTACK_POWER: 237, MOD_SPELL_HEALING_OF_ATTACK_POWER: 238, MOD_EXPERTISE: 240,
   MOD_COMBAT_RESULT_CHANCE: 248, CONVERT_RUNE: 249, MOD_ENEMY_DODGE: 251, MOD_COMBAT_SPEED_252: 252, MOD_BLOCK_CRIT_CHANCE: 253,
   MOD_MECHANIC_DAMAGE_TAKEN_PERCENT: 255, MOD_ATTACK_POWER_OF_STAT_PERCENT: 268, MOD_IGNORE_TARGET_RESIST_MODIFIERS: 269,
   MOD_ABILITY_IGNORE_TARGET_RESIST: 270, MOD_DAMAGE_FROM_CASTER: 271, MOD_ARMOR_PENETRATION_PCT: 280, MOD_ATTACK_POWER_OF_ARMOR: 285,
@@ -79,7 +79,9 @@ export interface CastContext { spell: number; applied: string[]; castTime?: numb
    * the spell, saved at Spell::_cast (S l.4047), each with its trigger and chance; DoTriggersOnSpellHit casts them at each hit unit
    * (S l.3378–3407). `aura` and `i`: the aura's spell and effect index (triggeredByAura, triggeredByEffIdx). Absent: none.
    */
-  hitTriggers?: { aura: number; i: number; trigger: number; chance: number }[] }
+  hitTriggers?: { aura: number; i: number; trigger: number; chance: number }[];
+  /** CustomSpellValues' SPELLVALUE_MAX_TARGETS (S l.8856: m_spellValue->MaxAffectedTargets), which a script's target filter reads (Seal of Command's 20424). */
+  maxAffectedTargets?: number }
 
 /**
  * ApplyAttackTimePercentMod's factor for one amount (U l.13134–13151 with ApplyPercentModFloatVar l.13129–13132): a positive amount

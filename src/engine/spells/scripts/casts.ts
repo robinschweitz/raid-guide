@@ -284,10 +284,14 @@ export const SCRIPT_CASTS = {
   spell_pal_seal_of_vengeance: [42463, 31803],
   // The judgement (spell_pal_judgement, PAL l.954–1022): its debuff (the registered _spellId, l.2304–2306), the seal's judgement (the
   // seal's EFFECT_2 DUMMY amount: Seal of Vengeance's 31804, Seal of Righteousness's 20187 (17 Dec 2026); else 54158), JotJ's 68055 (l.991–994). The T5 holy 2P branch (l.984–988)
-  // and the Seal of Command cleave (l.996–1010) are not reached: errors in the script.
-  spell_pal_judgement_of_wisdom: [20186, 31804, 20187, 54158, 68055],
-  spell_pal_judgement_of_light: [20185, 31804, 20187, 54158, 68055],
-  spell_pal_judgement_of_justice: [20184, 31804, 20187, 54158, 68055],
+  // is not reached (an error in the script). Seal of Command's judgement 20425 and cleave 20424 (l.996–1010; 18 Dec 2026).
+  spell_pal_judgement_of_wisdom: [20186, 31804, 20187, 20425, 54158, 68055, 20424],
+  spell_pal_judgement_of_light: [20185, 31804, 20187, 20425, 54158, 68055, 20424],
+  spell_pal_judgement_of_justice: [20184, 31804, 20187, 20425, 54158, 68055, 20424],
+  // Seal of Command (spell_pal_seal_of_command_aura, PAL l.178–229): its 20424 with SPELLVALUE_MAX_TARGETS; Judgement of Command
+  // (spell_pal_judgement_of_command, PAL l.1023–1040): the effect's value, 20467.
+  spell_pal_seal_of_command: [20424],
+  spell_pal_judgement_of_command: [20467],
   // Judgements of the Just (PAL l.1844–1865): 68055 at the action target.
   spell_pal_judgements_of_the_just: [68055],
   // Heart of the Crusader (PAL l.1797–1820): the effect of the talent's rank in 21183's chain (54499 at rank 3).
