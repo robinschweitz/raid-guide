@@ -224,15 +224,22 @@ function judgementScript(name: "spell_pal_judgement_of_justice" | "spell_pal_jud
           const record = recordOf(e.spell);
           // LoadSpellSpecific gives SEAL in its paladin branch only (SI l.2187–2207).
           if (e.aura !== AURA.DUMMY || e.i !== 2 || !record || record.family !== FAMILY_PALADIN || spellSpecificOf({ id: e.spell, ...record }) !== SPELL_SPECIFIC.SEAL) continue;
-          if (recordOf(e.amount)) { damageSpell = e.amount; break; }
+          // sSpellMgr->GetSpellInfo(amount): every seal's judgement exists in AzerothCore; one not exported here (SCRIPT_CASTS) would fall
+          // back to 54158 where the server does not, so it is an error (18 Dec 2026: Seal of Command's 20425 had fallen back silently).
+          if (!e.amount) continue;
+          if (!recordOf(e.amount)) throw new Error(`${caster.name}: the judgement ${e.amount} of seal ${e.spell} is not exported (scripts/casts.ts SCRIPT_CASTS)`);
+          damageSpell = e.amount; break;
         }
         castTriggered(world, caster, target, debuff, at);
         castTriggered(world, caster, target, damageSpell, at);
         if (auraEffectsOf(caster).some((e) => e.spell === IMPROVED_JUDGEMENT)) throw new Error(`${caster.name}: the T5 holy 2P ${IMPROVED_JUDGEMENT} (PAL l.984–988) is not built`);
         if (hasJudgementsOfTheJust(caster)) {
           castTriggered(world, caster, target, JUDGEMENTS_OF_THE_JUST, at);
-          if (auraEffectsOf(caster).some((e) => e.spell === SEAL_OF_COMMAND && e.i === 0))
-            throw new Error(`${caster.name}: Judgements of the Just's Seal of Command cleave (PAL l.996–1010) is not built: no Seal of Command is held in S6`);
+          // JotJ makes a judgement trigger Seal of Command's cleave (l.996–1010): the held Seal of Command's EFFECT_0 trigger with
+          // SPELLVALUE_MAX_TARGETS 3 at a living hit unit, triggered, with the aura effect.
+          const soc = caster.auras.find((a) => a.spell === SEAL_OF_COMMAND && a.source === caster.id);
+          if (soc && target.alive)
+            castTriggered(world, caster, target, spellInfo(SEAL_OF_COMMAND).effects.find((e) => e.i === 0)!.trigger, at, { maxTargets: 3, triggeredBy: SEAL_OF_COMMAND, byAura: { holder: caster, held: soc, effect: 0 } });
         }
         return "prevent";
       },
@@ -241,6 +248,47 @@ function judgementScript(name: "spell_pal_judgement_of_justice" | "spell_pal_jud
   };
 }
 judgementScript("spell_pal_judgement_of_justice", 20184);
+
+// 20375 Seal of Command (spell_pal_seal_of_command_aura, PAL l.178–229; its spell_proc row: family 10, mask1 0x168000, SpellTypeMask 1,
+// SpellPhaseMask 2, no PPM and chance 0, so the DBC's procChance and procFlags apply):
+// - CheckProc (l.182–197): an actor and an action target; Righteous Vengeance (SpellIconID 3025) does not proc it;
+// - OnEffectProc of effect 0 (l.199–218): PreventDefaultAction; 3 targets, 1 for Hammer of the Righteous and Divine Storm (paladin flags[1]
+//   0x60000); a living action target: the actor casts the trigger 20424 with SPELLVALUE_MAX_TARGETS, not triggered (CastCustomSpell's `false`:
+//   TRIGGERED_NONE, with the aura effect as triggeredByAura, Unit.cpp l.1461–1478, Spell::prepare l.3609–3611); 20424 has no cost, cooldown,
+//   GCD or cast time, so the runner's notTriggered path takes it.
+auraScripts["spell_pal_seal_of_command"] = {
+  checkProc: (c) => {
+    if (!c.ev.actor || !c.ev.target) return false;
+    if (c.ev.spell?.icon === 3025) return false;
+    return true;
+  },
+  effectProc: {
+    0: (c) => {
+      let targets = 3;
+      const s = c.ev.spell;
+      if (s && s.family === FAMILY_PALADIN && (s.familyFlags[1]! & 0x60000)) targets = 1;
+      const target = c.ev.target!;
+      if (target.alive) castTriggered(c.world, c.ev.actor, target, spellInfo(SEAL_OF_COMMAND).effects.find((e) => e.i === 0)!.trigger, c.ev.at,
+        { notTriggered: true, maxTargets: targets, triggeredBy: c.spell, byAura: { holder: c.holder, held: c.held, effect: 0 } });
+      return "prevent";
+    },
+  },
+  casts: SCRIPT_CASTS.spell_pal_seal_of_command,
+};
+// 20424 (spell_pal_seal_of_command, PAL l.231–246): OnObjectAreaTargetSelect of effect 0 (TARGET_UNIT_TARGET_ENEMY, the chain's jumps):
+// MaxAffectedTargets 1 clears them, so the cleave hits the action target only.
+spellScripts["spell_pal_seal_of_command"] = {
+  areaTargets: { 0: (_world, _caster, targets, _chosen, _explicit, _at, _original, ctx) => (ctx?.maxAffectedTargets === 1 ? [] : targets) },
+  casts: SCRIPT_CASTS.spell_pal_seal_of_command,
+};
+// 20425 Judgement of Command (spell_pal_judgement_of_command, PAL l.1023–1040): OnEffectHitTarget of effect 0 (DUMMY): the caster casts the
+// effect's value (20467) at the hit unit, triggered.
+spellScripts["spell_pal_judgement_of_command"] = {
+  effectHitTarget: {
+    0: (world, caster, target, _spell, value, at) => { castTriggered(world, caster, target, value, at); },
+  },
+  casts: SCRIPT_CASTS.spell_pal_judgement_of_command,
+};
 judgementScript("spell_pal_judgement_of_light", 20185);
 judgementScript("spell_pal_judgement_of_wisdom", 20186);
 

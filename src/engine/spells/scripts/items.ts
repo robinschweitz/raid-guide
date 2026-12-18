@@ -10,6 +10,9 @@ import { castTriggered } from "../cast.ts";
 import { removeAuraEntry } from "../../combat.ts";
 import { pick, unitRng } from "../../rng.ts";
 import { pctOfMaxHealth } from "../heal.ts";
+import { heldAmount } from "../mods.ts";
+import { refreshDuration } from "../auras.ts";
+import type { Unit } from "../../types.ts";
 
 // 71610, 71641 Echoes of Light (Althor's Abacus, I l.1897–1918): OnObjectAreaTargetSelect of effect 0 (TARGET_UNIT_DEST_AREA_ALLY):
 // with two targets or more, the first by HealthPctOrderPred (ascending) alone.
@@ -131,6 +134,34 @@ auraScripts["spell_item_tiny_abomination_in_a_jar"] = {
   casts: SCRIPT_CASTS.spell_item_tiny_abomination_in_a_jar,
 };
 
+/** SPELL_TOC25_CASTER_TRINKET_NORMAL_STACK and _TRIGGER (I l.72–73): Reign of the Unliving's Mote of Flame and Pillar of Flame. */
+const TOC25_CASTER_STACK = 67713, TOC25_CASTER_TRIGGER = 67714;
+// 67712 Item - Coliseum 25 Normal Caster Trinket, Reign of the Unliving 47182's equip spell (spell_item_toc25_caster_trinket_normal, the template
+// spell_item_trinket_stack<67713, 67714>, I l.4628–4673; the Arcane Mage, 17 Dec 2026). Its spell_proc row (67712): a spell crit (hit mask 2) of
+// DONE_SPELL_MAGIC_DMG_CLASS_NEG (0x10000) or DONE_SPELL_NONE_DMG_CLASS_NEG (0x1000) at HIT with a damage, cooldown 2 s.
+// - OnEffectProc of effect 0 (PROC_TRIGGER_SPELL; l.4643–4656): PreventDefaultAction; the actor casts the stack 67713 at himself, triggered
+//   (CastSpell(caster, StackSpell, aurEff) takes the aura effect pointer as the bool `triggered`, Unit.h l.1692: no triggering aura); with fewer stacks than effect 0's amount nothing more; else the stacks go
+//   (RemoveAurasDueToSpell, AURA_REMOVE_BY_DEFAULT) and, with an action target, the actor casts 67714 at it, triggered, likewise.
+// - AfterEffectRemove of effect 0 (REAL; l.4658–4661): the holder loses the stacks.
+auraScripts["spell_item_toc25_caster_trinket_normal"] = {
+  effectProc: {
+    0: (c) => {
+      const actor = c.ev.actor;
+      castTriggered(c.world, actor, actor, TOC25_CASTER_STACK, c.ev.at);
+      const stack = actor.auras.find((a) => a.spell === TOC25_CASTER_STACK);
+      if (!stack || (stack.stacks ?? 1) < c.amount(0)) return "prevent";
+      for (const a of actor.auras.filter((x) => x.spell === TOC25_CASTER_STACK)) removeAuraEntry(c.world, actor, a, "default", c.ev.at);
+      if (c.ev.target) castTriggered(c.world, actor, c.ev.target, TOC25_CASTER_TRIGGER, c.ev.at);
+      return "prevent";
+    },
+  },
+  afterRemove: { 0: (world, holder, _aura, _mode, at) => {
+    for (const a of holder.auras.filter((x) => x.spell === TOC25_CASTER_STACK)) removeAuraEntry(world, holder, a, "default", at);
+  } },
+  prevents: [0],
+  casts: SCRIPT_CASTS.spell_item_toc25_caster_trinket_normal,
+};
+
 // 60510 Soul Preserver (spell_item_soul_preserver, spell_item.cpp l.4677–4721): OnEffectProc of effect 0 (PROC_TRIGGER_SPELL), the default
 // prevented: the actor casts his class's at himself (druid 60512, paladin 60513, priest 60514, shaman 60515), triggered; another class none.
 const SOUL_PRESERVER: Readonly<Record<string, number>> = { druid: 60512, paladin: 60513, priest: 60514, shaman: 60515 };
@@ -146,3 +177,51 @@ auraScripts["spell_item_soul_preserver"] = {
   prevents: [0],
   casts: SCRIPT_CASTS.spell_item_soul_preserver,
 };
+
+// 64415 Val'anyr Hammer of Ancient Kings - Equip Effect (spell_item_valanyr_hammer_of_ancient_kings, I l.1638–1652; the Holy Priest's main
+// hand, 17 Dec 2026; spell_proc 64415: ProcFlags 279552, SpellTypeMask 2 (heal), SpellPhaseMask 2 (hit), cooldown 45 s, base l.786):
+// CheckProc: a heal info with a heal above 0 (l.1643–1646). The default PROC_TRIGGER_SPELL casts Blessing of Ancient Kings 64411.
+auraScripts["spell_item_valanyr_hammer_of_ancient_kings"] = {
+  checkProc: (c) => (c.ev.heal ?? 0) > 0,
+  casts: SCRIPT_CASTS.spell_item_valanyr_hammer_of_ancient_kings,
+};
+
+/** SPELL_PROTECTION_OF_ANCIENT_KINGS (I l.1678): the absorb. */
+const PROTECTION_OF_ANCIENT_KINGS = 64413;
+// 64411 Blessing of Ancient Kings (spell_item_blessing_of_ancient_kings, I l.1675–1728; spell_proc 64411 base l.785: ProcFlags 279552,
+// SpellTypeMask 2, SpellPhaseMask 2):
+// - CheckProc: a proc target (GetProcTarget, l.1690–1693; procTargetOf as the priest's Divine Aegis);
+// - HandleProc of effect 0 (DUMMY), PreventDefaultAction (l.1695–1722): without a heal info nothing; absorb = CalculatePct(GetHeal(), 15.0f)
+//   (int32 of a float; GetHeal the whole heal, its overheal included); when the proc target holds 64413's effect 0 (GetAuraEffect by id, any
+//   caster: "all heals contribute to one bubble"), absorb += its amount (counted down as it absorbs), above 20000 it is set to 200000 as the
+//   script is written ("...but Blizz wrote this instead. See #23152", l.1708–1711: AzerothCore's, followed here), SetAmount and RefreshDuration
+//   of that aura, and nothing is cast; else the holder (GetTarget) casts 64413 at the proc target, triggered, base point 0 = absorb, with the
+//   aura effect.
+auraScripts["spell_item_blessing_of_ancient_kings"] = {
+  checkProc: (c) => procTargetOf(c.holder, c.ev) !== null,
+  prevents: [0],
+  effectProc: {
+    0: (c) => {
+      if (c.ev.heal === undefined) return "prevent";
+      const target = procTargetOf(c.holder, c.ev)!;
+      let absorb = Math.trunc(Math.fround(Math.fround(Math.trunc(c.ev.heal) * 15) / 100));
+      const held = target.auras.find((a) => a.spell === PROTECTION_OF_ANCIENT_KINGS);
+      if (held) {
+        const e = recordOf(PROTECTION_OF_ANCIENT_KINGS)!.effects.find((x) => x.i === 0)!;
+        absorb += heldAmount(held, e);
+        if (absorb > 20000) absorb = 200000;
+        held.amounts = { ...(held.amounts ?? {}), 0: absorb };
+        refreshDuration(c.world, target, held, c.ev.at);
+        return "prevent";
+      }
+      castTriggered(c.world, c.holder, target, PROTECTION_OF_ANCIENT_KINGS, c.ev.at, { amounts: { 0: absorb }, triggeredBy: c.spell, ...(c.held ? { byAura: { holder: c.holder, held: c.held, effect: 0 } } : {}) });
+      return "prevent";
+    },
+  },
+  casts: SCRIPT_CASTS.spell_item_blessing_of_ancient_kings,
+};
+
+/** ProcEventInfo::GetProcTarget: the action target in the actor's event (U l.12577), the actor in the action target's (l.12593). */
+function procTargetOf(holder: Unit, ev: { actor: Unit; target: Unit | null }): Unit | null {
+  return holder === ev.actor ? ev.target : ev.actor;
+}

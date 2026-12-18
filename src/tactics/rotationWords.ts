@@ -63,7 +63,8 @@ export function condText(l: Labels, c: Check, spell: (id: number) => string): st
     case "anyDebuffStacksBelow": return t(w.anyDebuffStacksBelow);
     case "totemUp": return t(c.arg ? w.totemUp : w.totemDown);
     // 17 Dec 2026: the entry's own spell (c.other) since my last cast of the named one.
-    case "castSince": return fill(c.arg ? w.castSinceIs : w.castSinceIsNot, { spell: subjectText(l, c.spell, spell), other: c.other ? subjectText(l, c.other, spell) : "?" });
+    case "castSince": if (c.other === c.spell) return fill(c.arg ? w.castOwnIs : w.castOwnIsNot, { spell: subjectText(l, c.spell, spell) });
+      return fill(c.arg ? w.castSinceIs : w.castSinceIsNot, { spell: subjectText(l, c.spell, spell), other: c.other ? subjectText(l, c.other, spell) : "?" });
     case "targetIsBoss": return t(c.arg ? w.targetIsBoss : w.targetIsNotBoss);
   }
 }

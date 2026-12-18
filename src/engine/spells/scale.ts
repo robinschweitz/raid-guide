@@ -5,10 +5,13 @@
 // - Player::SetObjectScale (Player.h l.1100–1105): UNIT_FIELD_BOUNDINGRADIUS = scale × DEFAULT_WORLD_OBJECT_SIZE 0.389 and
 //   UNIT_FIELD_COMBATREACH = scale × DEFAULT_COMBAT_REACH 1.5 (ObjectDefines.h l.44–45): the reaches every range reads (Unit.combatReach,
 //   the object size) and the boundary radius of the swing's facing test (swing.ts withinBoundaryRadius).
-// A creature's or a pet's scale aura is not built (an error).
+// A hunter pet's (the Beast Mastery Hunter's Bestial Wrath 19574, MOD_SCALE +50; 17 Dec 2026): its native scale (Pet::GetNativeObjectScale
+// PET l.2502–2551, characters.json pets' `scale`) + CalculatePct(1, the sums), at least 0.01 (U l.12832); Creature::SetObjectScale (CR
+// l.3591–3606) makes a pet's UNIT_FIELD_COMBATREACH DEFAULT_COMBAT_REACH 1.5 times it (its bounding radius, 1.0 times it, is not built for a
+// pet: melee.ts). Another creature's or a demon's scale aura is not built (an error).
 
 import type { Aura, Unit, World } from "../types.ts";
-import { AURA_EFFECTS, recordOf } from "./data.ts";
+import { AURA_EFFECTS, petDataOf, recordOf } from "./data.ts";
 import { AURA } from "./mods.ts";
 import { auraHooks } from "./hooks.ts";
 
@@ -28,12 +31,24 @@ export function playerScale(unit: Unit): number {
   return scale > f(0.1) ? scale : f(0.1);
 }
 
+/** RecalculateObjectScale's scale of a hunter pet (U l.12828–12834): its native scale + the held MOD_SCALE amounts in percent, at least 0.01. */
+export function hunterPetScale(unit: Unit, native: number): number {
+  let pct = 0;
+  for (const a of unit.auras) for (const e of scaleEffects(a)) pct += a.amounts?.[e.i] ?? 0;
+  const scale = f(native + f(pct / 100));
+  return scale > f(0.01) ? scale : f(0.01);
+}
+
 /** A player's UNIT_FIELD_BOUNDINGRADIUS (Player::SetObjectScale, Player.h l.1103). */
 export const playerBoundingRadius = (unit: Unit): number => f(playerScale(unit) * DEFAULT_WORLD_OBJECT_SIZE);
 
 /** A runner aura with a scale effect came or went: the player's combat reach follows (Player::SetObjectScale, Player.h l.1104). */
 function scaleChanged(_world: World, unit: Unit, aura: Aura): void {
   if (!scaleEffects(aura).length) return;
+  if (unit.kind === "pet" && typeof unit.ai.petKind === "string") {
+    const native = petDataOf(unit.ai.petKind).scale;
+    if (native !== undefined) { unit.combatReach = f(hunterPetScale(unit, native) * DEFAULT_COMBAT_REACH); return; }
+  }
   if (unit.kind !== "player") throw new Error(`${unit.name}: a scale aura ${aura.spell} on a ${unit.kind} (its model's size, Creature::GetNativeObjectScale) is not built`);
   unit.combatReach = f(playerScale(unit) * DEFAULT_COMBAT_REACH);
 }

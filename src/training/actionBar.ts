@@ -8,15 +8,16 @@ import type { Unit, World } from "../engine/types.ts";
 import { casterView, type CasterPart, type CasterView, type ViewRefusal } from "../engine/spells/view.ts";
 import type { CastRefusal } from "../engine/spells/castable.ts";
 import { clientCastTarget, clientRangeRefusal, clientToggleHeld, type ClientRefusal } from "../engine/clientInput.ts";
-import { carriedItem, providerDebuffSpells, spellInfo, type SpellInfo } from "../engine/spells/data.ts";
+import { carriedItem, petDataOf, providerDebuffSpells, spellInfo, type SpellInfo } from "../engine/spells/data.ts";
 import { spellScriptsOf } from "../engine/spells/scriptCalls.ts";
 import { spellsNamed } from "../engine/names.ts";
 import type { BossModule } from "../engine/boss.ts";
 import { hintSpells } from "./adviceWords.ts";
-import { KITS, RAID_CARRY } from "../engine/character/specs.ts";
+import { KITS, RAID_CARRY, SPECS } from "../engine/character/specs.ts";
 import { REINCARNATION, SELF_RES } from "../engine/spells/scripts/casts.ts";
 import { castItemOf, itemCount } from "../engine/spells/items.ts";
 import { petOf } from "../engine/pet.ts";
+import { petSpellsOf } from "../engine/petAI.ts";
 
 /**
  * An aura the raid frames show for a spec (S7c2): the human's own, or any caster's with `anyCaster` (Weakened Soul: another priest's
@@ -138,12 +139,21 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   // The full kits (17 Dec 2026, specs.ts KITS): the new spells come after each kit's starter, so the keyed row (the first 12) is unchanged
   // and the new ones are clicked; the shamans' frames show Heroism 32182 and Exhaustion 57723 too.
   "warlock:ranged": { spells: [...KITS["warlock:ranged"]!, 19647, 48011], auras: [17941, 63321, 64371, 48018], pet: [19647, 48011] },
+  // The Destruction Warlock (17 Dec 2026): its kit, the rotation's spells on the keys (specs.ts KITS: the first 12), and the Imp's Firebolt 47964
+  // as a clicked pet button, as the Felhunter's Spell Lock (it also autocasts, specs.ts PET_KINDS imp). Its auras: Backdraft 54277, Backlash 34936, Pyroclasm 63244, Empowered Imp 47283, the Glyph of Life Tap's 63321
+  // and Demonic Circle: Summon 48018.
+  "warlock:ranged:destruction": { spells: [...KITS["warlock:ranged:destruction"]!, 47964], auras: [54277, 34936, 63244, 47283, 63321, 48018], pet: [47964] },
   // The warriors' bars are Attack and the kit in its order (17 Dec 2026: the full kits; the rotation's spells on the keys, the rest clicked in
   // rows of twelve, Hud.ts). Their auras add Retaliation 20230, Enraged Regeneration 55694 and Berserker Rage 18499 (the tank's), Vigilance
   // 50720 on its holder is a raid frame's.
-  "warrior:tank": { spells: [ATTACK_BUTTON, ...KITS["warrior:tank"]!], auras: [2565, 871, 12975, 47436, 2687, 23920, 50227, 20230, 55694, 18499], attack: true },
+  "warrior:tank": { spells: [ATTACK_BUTTON, ...KITS["warrior:tank"]!], auras: [2565, 871, 12975, 47436, 47440, 2687, 23920, 50227, 20230, 55694, 18499], attack: true },
   // A warrior starts at 0 rage: his first swing comes from the Attack button (ActionBar.attack).
-  "warrior:melee": { spells: [ATTACK_BUTTON, ...KITS["warrior:melee"]!], auras: [18499, 1719, 12292, 47436, 2687, 46916, 20230, 55694], attack: true },
+  "warrior:melee": { spells: [ATTACK_BUTTON, ...KITS["warrior:melee"]!], auras: [18499, 1719, 12292, 47436, 47440, 2687, 46916, 20230, 55694], attack: true },
+  // The Arms Warrior (17 Dec 2026): Attack and the kit in its order (the rotation on the keys). Its frames: Taste for Blood 60503 and Sudden
+  // Death 52437 (the procs the guide spends), Rend 47465 and Mortal Strike 47486 on the target, Sweeping Strikes 12328, Bladestorm 46924,
+  // Recklessness 1719, Battle Shout 47436, Bloodrage 2687, Berserker Rage 18499, Retaliation 20230, Enraged Regeneration 55694, Trauma 46857 and
+  // Blood Frenzy 30070 on the target.
+  "warrior:melee:arms": { spells: [ATTACK_BUTTON, ...KITS["warrior:melee:arms"]!], auras: [60503, 52437, 47465, 47486, 12328, 46924, 1719, 47436, 47440, 2687, 18499, 20230, 55694, 46857, 30070], attack: true },
   // Beacon of Light, Sacred Shield, Seal of Wisdom, Divine Favor, Divine Illumination, Infusion of Light, Light's Grace, Divine Plea, Forbearance.
   // Shadowform, Vampiric Embrace, Dispersion, Fade, Power Word: Shield, Weakened Soul, Shadow Weaving, Mind Melt, Improved Spirit Tap, Inner Fire.
   // Its bar is the kit's order (17 Dec 2026): the twelve damage spells and defensives up to Psychic Scream on keys, then Fear Ward, Dispel
@@ -156,13 +166,25 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
   "druid:melee": { spells: [ATTACK_BUTTON, ...KITS["druid:melee"]!, 768], auras: [9634, 768, 52610, 50213, 50334, 16870, 48566, 48574, 49800], attack: true },
   "priest:ranged": { spells: KITS["priest:ranged"]!, auras: [15473, 15286, 47585, 586, 48066, 6788, 15258, 33405, 59000, 48168] },
   // + Seal of Light 20165, Avenging Wrath 31884, Divine Protection 498 (the full kit, 17 Dec 2026).
-  "paladin:healer": { spells: KITS["paladin:healer"]!, auras: [53563, 53601, 20166, 20216, 31842, 54149, 31834, 54428, 25771, 20165, 31884, 498] },
+  // Its raid rows (18 Dec 2026, the HUD's auras): Beacon of Light, Sacred Shield and the absorb it holds (58597), and any caster's Forbearance
+  // (Divine Shield, Hand of Protection and Lay on Hands are refused under it).
+  "paladin:healer": { spells: KITS["paladin:healer"]!, auras: [53563, 53601, 20166, 20216, 31842, 54149, 31834, 54428, 25771, 20165, 31884, 498],
+    raid: [{ spell: 53563 }, { spell: 53601 }, { spell: 58597 }, { spell: 25771, anyCaster: true }] },
   // Seal of Vengeance and its stacks, The Art of War, Avenging Wrath, Divine Plea, Forbearance, Sacred Shield, Righteous Vengeance; the other
   // seals (Righteousness 21084, Justice 20164, Light 20165, Wisdom 20166) and Divine Protection 498 (the full kit, 17 Dec 2026).
-  "paladin:melee": { spells: [ATTACK_BUTTON, ...KITS["paladin:melee"]!], auras: [31801, 31803, 59578, 31884, 54428, 25771, 53601, 61840, 21084, 20164, 20165, 20166, 498], attack: true },
+  "paladin:melee": { spells: [ATTACK_BUTTON, ...KITS["paladin:melee"]!], auras: [31801, 20375, 31803, 59578, 31884, 54428, 25771, 53601, 61840, 21084, 20164, 20165, 20166, 498], attack: true },
   // + Killing Spree 51690 and its 61851, Tricks of the Trade 57934 and its 59628 (17 Dec 2026).
   "rogue:melee": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee"]!], auras: [6774, 13750, 13877, 26669, 31224, 11305, 48659, 51690, 61851, 57934, 59628, 1784, 26888], attack: true },
-  "shaman:healer": { spells: KITS["shaman:healer"]!, auras: [61301, 49284, 55198, 16188, 57960, 32182, 57723] },
+  // The Subtlety Rogue (17 Dec 2026): Attack and the kit; its auras: Slice and Dice, Shadow Dance 51713, Shadowstep's 36563, Master of
+  // Subtlety's 31665, Premeditation 14183, Hemorrhage's debuff 48660, Evasion, Cloak of Shadows, Sprint, Feint, Tricks of the Trade and its
+  // 59628, Stealth and Vanish's 26888, Cheating Death 45182.
+  "rogue:melee:subtlety": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee:subtlety"]!], auras: [6774, 51713, 36563, 31665, 14183, 48660, 26669, 31224, 11305, 48659, 57934, 59628, 1784, 26888, 45182], attack: true },
+  // The Assassination Rogue (17 Dec 2026): Attack and the kit in its order (the guide's rotation and cooldowns on the keys). Her frames show
+  // Slice and Dice, Envenom's buff 57993, Hunger for Blood's 63848, Cold Blood 14177, Overkill 58427, the defensives, Tricks of the Trade and
+  // its 59628, Stealth and Vanish's 26888.
+  "rogue:melee:assassination": { spells: [ATTACK_BUTTON, ...KITS["rogue:melee:assassination"]!], auras: [6774, 57993, 63848, 14177, 58427, 26669, 31224, 11305, 48659, 57934, 59628, 1784, 26888], attack: true },
+  // Its raid rows (18 Dec 2026): Riptide and Earth Shield with its charges; her other HoTs (Earthliving) after them (raidFrames.ts raidAuras).
+  "shaman:healer": { spells: KITS["shaman:healer"]!, auras: [61301, 49284, 55198, 16188, 57960, 32182, 57723], raid: [{ spell: 61301 }, { spell: 49284 }] },
   "shaman:ranged": { spells: KITS["shaman:ranged"]!, auras: [49233, 16246, 16166, 57960, 49281, 32182, 57723] }, // Flame Shock, Clearcasting, Elemental Mastery, the shields.
   "deathknight:melee": {
     // Horn of Winter 57623 (17 Dec 2026) the thirteenth button, clicked: its buff reaches the raid through the cast lists (raidBuffs.ts).
@@ -182,6 +204,23 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
       2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809],
     auras: [61847, 34074, 5118, 3045],
   },
+  "hunter:hunter:survival": {
+    // The Survival Hunter (17 Dec 2026, specs.ts KITS): the guide's priority on the keys (Explosive Shot, Black Arrow, Serpent Sting, Aimed
+    // Shot, Steady Shot, Kill Shot), then Hunter's Mark, Kill Command, Rapid Fire, Misdirection, Multi-Shot and Volley; the rest clicked, as
+    // the Marksmanship bar. The frames show the aspects, Rapid Fire, Lock and Load 56453 and Sniper Training's buff 64420.
+    spells: [75, 60053, 63672, 49001, 49050, 49052, 61006, 53338, 34026, 3045, 34477, 49048, 58434, 781, 5384, 19263, 3034, 3043, 61847, 34074,
+      19884, 2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809, 49012],
+    auras: [61847, 34074, 5118, 3045, 56453, 64420],
+  },
+  "hunter:hunter:beast-mastery": {
+    // The Beast Mastery Hunter (17 Dec 2026, specs.ts KITS): the rotation's order on the keys (server/rotations/beast-mastery-hunter.json):
+    // Auto Shot, Steady Shot, Arcane Shot, Kill Command, Serpent Sting, Kill Shot, Bestial Wrath, Rapid Fire, Hunter's Mark, Misdirection,
+    // Multi-Shot, Volley; the rest clicked as the Marksmanship bar's (the aspects, Track Undead, Intimidation, the defensives, the stings, the
+    // utility shots, Mend Pet, the traps). The frames show the aspects, Rapid Fire and The Beast Within 34471.
+    spells: [75, 49052, 49045, 34026, 49001, 61006, 19574, 3045, 53338, 34477, 49048, 58434, 61847, 34074, 19884, 19577, 781, 5384, 19263, 3034, 3043,
+      2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809],
+    auras: [61847, 34074, 5118, 3045, 34471],
+  },
   "mage:ranged": {
     // Living Bomb's explosion (55362) is triggered, not a button. The full bar (17 Dec 2026, specs.ts KITS): the first six as before, then
     // the cooldowns and interrupts on keys (Combustion, Frostfire Bolt, Flamestrike, Counterspell, Ice Block, Remove Curse); the situational
@@ -190,6 +229,15 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
     spells: [42833, 55360, 42891, 42859, 42873, 12051, 11129, 47610, 42926, 2139, 45438, 475,
       42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826, 55342],
     auras: [48108, 22959, 12654, 12536, 70753, 43046, 28682, 68391],
+  },
+  "mage:ranged:arcane": {
+    // The Arcane Mage (17 Dec 2026, specs.ts KITS): the guide's spells and cooldowns on the keys (Arcane Blast, Arcane Missiles, Arcane
+    // Barrage, Arcane Power, Presence of Mind, Icy Veins, Evocation, the Mana Sapphire, Mirror Image, Counterspell, Ice Block, Remove Curse),
+    // the Fire Mage's situational rest clicked (not Frostbolt and Cone of Cold: specs.ts KITS). Its frames show Arcane Blast's stacks 36032, Missile Barrage 44401, Clearcasting 12536, Arcane
+    // Power, Presence of Mind, Icy Veins and Molten Armor.
+    spells: [42897, 42846, 44781, 12042, 12043, 12472, 12051, 42987, 55342, 2139, 45438, 475,
+      42921, 42873, 42926, 42917, 43010, 43012, 42914, 42833, 42859, 12826],
+    auras: [36032, 44401, 12536, 12042, 12043, 12472, 43046],
   },
   "deathknight:tank": {
     // The full bar's spells (17 Dec 2026, specs.ts KITS) clicked after the S2c2 ones: Strangulate, Lichborne, and the presences (Frost is the
@@ -217,6 +265,18 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
     raid: [{ spell: 48066 }, { spell: 6788, anyCaster: true }, { spell: 48111 }, { spell: 48068 }, { spell: 47930 }, { spell: 47753 },
       { spell: 33206 }, { spell: 10060 }],
   },
+  // The Holy Priest's (17 Dec 2026, KITS["priest:healer:holy"]): the keyed row in the order of the spells' first entry in
+  // server/rotations/holy-priest.json (Guardian Spirit, Dispel Magic, Inner Focus, Divine Hymn, Power Word: Shield, Prayer of Mending, Circle
+  // of Healing, Binding Heal, Flash Heal, Shadowfiend, Abolish Disease, Prayer of Healing), the rest clicked: Greater Heal, Renew, Hymn of
+  // Hope, Inner Fire, then the class's utility and damage spells as on the Discipline Priest's bar. Its auras: Serendipity 63734, Surge of
+  // Light 33151, Holy Concentration 63725, Weakened Soul 6788, Prayer of Mending's 48111, Guardian Spirit 47788, Inspiration 15359. Its raid
+  // frames: its Renew, Prayer of Mending and Guardian Spirit, any priest's Weakened Soul, its shield, Inspiration.
+  "priest:healer:holy": {
+    spells: [47788, 988, 14751, 64843, 48066, 48113, 48089, 48120, 48071, 34433, 552, 48072, 48063, 48068, 64901, 48168,
+      6346, 10890, 586, 48078, 48123, 48135, 48127, 48125, 48158, 48300, 53023, 10955],
+    auras: [63734, 33151, 63725, 6788, 48111, 47788, 15359],
+    raid: [{ spell: 48068 }, { spell: 48111 }, { spell: 47788 }, { spell: 6788, anyCaster: true }, { spell: 48066 }, { spell: 15359 }],
+  },
 };
 
 /**
@@ -237,14 +297,23 @@ export const raidItemSpells = (): number[] => Object.keys(RAID_CARRY).flatMap((e
  * human's bar's spells and the auras its frames show (none for a watcher, `spec` null), the boss's spells (names.ts spellsNamed,
  * which holds the start page's spells), and the raid's boss debuffs (S5a4: the provider table's, data.ts providerDebuffSpells), which
  * the boss and target frames show (Hud.ts shows an aura whose spell is loaded), and (combo trainer T1) the spells the hint line names
- * (adviceWords.ts hintSpells).
+ * (adviceWords.ts hintSpells), and (18 Dec 2026) the pet bar's spells of the spec's pet (petHudSpells).
  */
 export function hudSpells(module: BossModule, spec: string | null): number[] {
   const bar = spec === null ? null : barOf(spec);
   // The review can name triggered kit spells that have no button (Living Bomb's explosion).
   // The self-resurrection spells, whose names the death dialog's button shows (Hud.ts: HasSoulstone 0x51acd0).
-  return [...new Set([...(bar?.spells ?? []), ...(bar?.auras ?? []), ...(spec === null ? [] : [...KITS[spec]!, ...hintSpells(spec)]), ...spellsNamed(module), ...providerDebuffSpells(),
-    ...Object.values(SELF_RES), REINCARNATION.spell])];
+  return [...new Set([...(bar?.spells ?? []), ...(bar?.auras ?? []), ...(spec === null ? [] : [...KITS[spec]!, ...hintSpells(spec), ...petHudSpells(spec)]), ...spellsNamed(module),
+    ...providerDebuffSpells(), ...Object.values(SELF_RES), REINCARNATION.spell])];
+}
+
+/**
+ * The pet bar's spells of a spec's pet (specs.ts SPECS `pet`; training/petBar.ts petButtonsOf): its kind's spells that are not passive
+ * (petAI.ts petSpellsOf). None for a spec without a pet.
+ */
+export function petHudSpells(spec: string): number[] {
+  const kind = SPECS[spec]?.pet;
+  return kind === undefined ? [] : petSpellsOf(petDataOf(kind));
 }
 
 /**

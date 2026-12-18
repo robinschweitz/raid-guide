@@ -7,8 +7,11 @@
 import type { ClientLocale } from "../locale/ClientLocale.ts";
 import type { Strings } from "./GlobalStrings.ts";
 
-/** `slot` and `cls`: the human's character, by the playbook's slot and the engine's class key (scenario.ts controlledClass). */
-export interface StartChoice { boss: string; mode: "play" | "watch"; slot: string; cls: string; difficulty: "10n" | "10h"; start: string; locale: ClientLocale; standIn?: string }
+/**
+ * `slot`, `cls` and `spec`: the human's character, by the playbook's slot, the engine's class key (scenario.ts controlledClass) and the
+ * spec's name (specs.ts SpecDef.spec, scenario.ts controlledSpec).
+ */
+export interface StartChoice { boss: string; mode: "play" | "watch"; slot: string; cls: string; spec: string; difficulty: "10n" | "10h"; start: string; locale: ClientLocale; standIn?: string }
 
 export interface StartCharacter {
   slot: string;
@@ -17,9 +20,14 @@ export interface StartCharacter {
    * druid, both playable since S7c2).
    */
   cls: string;
+  /**
+   * The spec's name (specs.ts SpecDef.spec; startCharacters.ts startSpecs lists every spec of SPECS, a class and role's default first): a
+   * class and role may have several, each its own character.
+   */
+  spec: string;
   /** Localized class and spec names (ChrClasses.dbc, TalentTab.dbc) and the spec's icon. */
   className: string;
-  spec: string;
+  specName: string;
   icon: string | undefined;
   /** GlobalStrings TANK / HEALER / DAMAGER. */
   role: string;
@@ -83,12 +91,14 @@ export function showStartPage(root: HTMLElement, data: StartPageData): Promise<S
   const own = OWN[data.locale];
   // GlobalStrings' text; a missing one is an error, never its key (decision 10).
   const g = (key: string) => { const text = data.strings.get(key); if (text === undefined) throw new Error(`GlobalStrings has no ${key}`); return text; };
-  const first = data.characters.find((c) => c.playable && (data.initial.slot === undefined || c.slot === data.initial.slot) && (data.initial.cls === undefined || c.cls === data.initial.cls));
+  const first = data.characters.find((c) => c.playable && (data.initial.slot === undefined || c.slot === data.initial.slot) && (data.initial.cls === undefined || c.cls === data.initial.cls)
+    && (data.initial.spec === undefined || c.spec === data.initial.spec));
   const canPlay = data.characters.some(c => c.playable);
-  if (!first && canPlay) throw new Error(`no playable character for slot ${data.initial.slot} and class ${data.initial.cls}`);
+  // An address's spec no playable character has is an error, never another spec.
+  if (!first && (canPlay || data.initial.spec !== undefined)) throw new Error(`no playable character for slot ${data.initial.slot}, class ${data.initial.cls} and spec ${data.initial.spec}`);
   const choice: StartChoice = {
     boss: data.boss,
-    mode: canPlay ? data.initial.mode ?? "play" : "watch", slot: first?.slot ?? "", cls: first?.cls ?? "", difficulty: data.initial.difficulty ?? "10n",
+    mode: canPlay ? data.initial.mode ?? "play" : "watch", slot: first?.slot ?? "", cls: first?.cls ?? "", spec: first?.spec ?? "", difficulty: data.initial.difficulty ?? "10n",
     start: data.initial.start ?? "pull", locale: data.locale, ...(first?.replaces ? { standIn: first.raidRole } : {}),
   };
   const style = document.createElement("style");
@@ -131,8 +141,8 @@ export function showStartPage(root: HTMLElement, data: StartPageData): Promise<S
         const characters = section(`${g("CHARACTER")} · ${g("ROLE")}`);
         for (const c of data.characters) {
           const note = !c.playable ? `${c.role} (${own.soon})` : c.replaces ? `${c.role} · ${own.replaces} ${c.replaces.name} (${c.replaces.className})` : c.role;
-          button(characters, `${c.spec} – ${c.className}`, choice.slot === c.slot && choice.cls === c.cls, () => {
-            choice.slot = c.slot; choice.cls = c.cls;
+          button(characters, `${c.specName} – ${c.className}`, choice.slot === c.slot && choice.cls === c.cls && choice.spec === c.spec, () => {
+            choice.slot = c.slot; choice.cls = c.cls; choice.spec = c.spec;
             if (c.replaces) choice.standIn = c.raidRole; else delete choice.standIn;
           }, note, c.icon, !c.playable);
         }

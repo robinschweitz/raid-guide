@@ -9,7 +9,7 @@ import { is25, isHeroic } from "../../types.ts";
 import { schedule, cancel, due } from "../../timers.ts";
 import { next, shuffle } from "../../rng.ts";
 import { angleTo, dist, offset, type Vec } from "../../geometry.ts";
-import { addAura, addThreat, ENGAGE, aggroRange, dealDamage, expireAuras, hasAura, kill, removeAura, strike, threatUpdates, victim } from "../../combat.ts";
+import { addAura, addThreat, ENGAGE, aggroRange, dealDamage, expireAuras, hasAura, isUnattackable, kill, removeAura, strike, threatUpdates, victim } from "../../combat.ts";
 import { movePoint, movement, stopMoving } from "../../movement.ts";
 import { creatureAttackPower, endCast, melee, rollWeapon, startCast, updateVictim } from "../../creature.ts";
 import { raidUnits, zoneUnits } from "../../pet.ts";
@@ -191,9 +191,12 @@ const players = (world: World): Unit[] => inWorld(world).filter((u) => u.kind ==
 /**
  * The living units an area spell of his reaches and his aggro sees (S8a2 Task 5): the raid's players and their pets (pet.ts raidUnits). His
  * script's own player lists stay players: BoneStormMoveTargetSelector (l.75–98: IsPlayer), Coldflame's SelectTarget(…, true, …) (l.487–497:
- * playerOnly), Bone Spike Graveyard's map players (l.537–571).
+ * playerOnly), Bone Spike Graveyard's map players (l.537–571). A player
+ * holding MOD_UNATTACKABLE (combat.ts isUnattackable: Spirit of Redemption) is none of them: no valid attack target (_IsValidAttackTarget
+ * U l.10593), no acceptable one (Creature::_IsTargetAcceptable CR l.2629), offline on the list SelectTarget reads (UnitAI.h l.290–308). Bone Spike Graveyard's map players are not
+ * threat-list ones (IsAlive alone, l.550): it keeps her.
  */
-const units = (world: World): Unit[] => raidUnits(world).filter((u) => u.alive);
+const units = (world: World): Unit[] => raidUnits(world).filter((u) => u.alive && !isUnattackable(u));
 
 /** BoneStormMoveTargetSelector (l.75–98): players within 175 yd, west of the gate, not his victim. */
 function stormTarget(world: World, boss: Unit): Unit | null {
@@ -202,7 +205,7 @@ function stormTarget(world: World, boss: Unit): Unit | null {
   // can be charged like anyone else.
   const victimId = victim(world, boss);
   const candidates = players(world)
-    .filter((p) => dist(p.pos, boss.pos) <= 175 && p.pos.x <= MARROWGAR.gateX && p.id !== boss.target)
+    .filter((p) => dist(p.pos, boss.pos) <= 175 && p.pos.x <= MARROWGAR.gateX && p.id !== boss.target && !isUnattackable(p))
     .sort((a, b) => dist(b.pos, boss.pos) - dist(a.pos, boss.pos) || a.id - b.id);
   // SelectTargetList(…, Is25ManRaid() ? 2 : 1, MaxDistance) and a random one of them (l.221–225).
   const top = candidates.slice(0, is25(world) ? 2 : 1);
@@ -217,7 +220,7 @@ function stormTarget(world: World, boss: Unit): Unit | null {
  * one of any distance.
  */
 function coldflameTarget(world: World, boss: Unit): Unit | null {
-  const listed = players(world).filter((p) => boss.threat[p.id] !== undefined);
+  const listed = players(world).filter((p) => boss.threat[p.id] !== undefined && !isUnattackable(p));
   const outside = listed.filter((p) => dist(p.pos, boss.pos) > boss.combatReach && !hasAura(p, S.impaled));
   const pool = outside.length ? outside : listed;
   return pool.length ? pool[Math.floor(next(world.rng) * pool.length)]! : null;

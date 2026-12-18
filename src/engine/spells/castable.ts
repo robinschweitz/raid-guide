@@ -23,7 +23,7 @@ import { casterState, type CasterState } from "./state.ts";
 import { checkRuneCost, inCombatAt } from "./runes.ts";
 import { keptOf } from "./power.ts";
 import { checkShapeshiftWith } from "./shapeshift.ts";
-import { checkChannelCastTime, checkEffects, checkTargetCreatureType, explicitTargetMask, hasHealthless20State, hasDefenseState, hasJudgementState, hasSwiftmendState, inRange, isChanneled, isMoving, takesUnitTarget, tooClose } from "./cast.ts";
+import { checkChannelCastTime, checkEffects, checkTargetCreatureType, explicitTargetMask, hasBleedingState, hasDeadlyPoisonState, hasHealthless20State, hasDefenseState, hasJudgementState, hasSwiftmendState, inRange, isChanneled, isMoving, takesUnitTarget, tooClose, hasConflagrateState } from "./cast.ts";
 import { isEnemyOf, isInRaidWith, isValidAssistTarget } from "./friendly.ts";
 import { pointDistSq } from "./area.ts";
 import { hasInArc } from "./meleeTable.ts";
@@ -249,8 +249,9 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
     const ignore = auraEffectsOfType(caster, MOD_IGNORE_SHAPESHIFT).some((e) => isAffected(spell, e.family, e.classMask));
     // The form is the held MOD_SHAPESHIFT aura's (Stealth's FORM_STEALTH, stealth.ts heldForm), else the sheet's.
     if (!ignore && checkShapeshift(spell, heldForm(caster))) return "shapeshift";
-    // SPELL_ATTR0_ONLY_STEALTHED without a stealth aura (S l.5965–5966: SPELL_FAILED_ONLY_STEALTHED; Cheap Shot, Ambush, Garrote, Sap).
-    if (hasAttr(spell, ONLY_STEALTHED) && !hasStealthAura(caster)) return said(detail, "shapeshift", "SPELL_FAILED_ONLY_STEALTHED");
+    // SPELL_ATTR0_ONLY_STEALTHED without a stealth aura (S l.5965–5966: SPELL_FAILED_ONLY_STEALTHED; Cheap Shot, Ambush, Garrote, Sap), inside
+    // checkForm as the form's check: the ignore aura skips it too (Shadow Dance 51713, 17 Dec 2026).
+    if (!ignore && hasAttr(spell, ONLY_STEALTHED) && !hasStealthAura(caster)) return said(detail, "shapeshift", "SPELL_FAILED_ONLY_STEALTHED");
   }
   // CheckCast's caster aura state (S l.5994–5998: SPELL_FAILED_CASTER_AURASTATE), then its caster aura spell (S l.6003–6006), after the
   // cooldown and GCD checks of l.5901 and l.5924; the runner's casts here are not triggered (TRIGGERED_IGNORE_CASTER_AURASTATE, l.5993).
@@ -289,6 +290,11 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.SWIFTMEND && !hasSwiftmendState(caster, target, spell)) return "aura";
   // Hammer of Wrath needs the target at or below 20 % health (AURA_STATE_HEALTHLESS_20_PERCENT, S6a Task 7).
   if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.HEALTHLESS_20_PERCENT && !hasHealthless20State(caster, target, spell)) return "aura";
+  // Hunger for Blood needs a bleed on the target (AURA_STATE_BLEEDING, cast.ts hasBleedingState; the Assassination Rogue, 17 Dec 2026).
+  if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.BLEEDING && !hasBleedingState(caster, target, spell)) return said(detail, "aura", "SPELL_FAILED_TARGET_AURASTATE");
+  if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.DEADLY_POISON && !hasDeadlyPoisonState(caster, target, spell)) return said(detail, "aura", "SPELL_FAILED_TARGET_AURASTATE");
+  // Conflagrate needs this caster's Immolate or Shadowflame on the target (AURA_STATE_CONFLAGRATE, per caster; 17 Dec 2026).
+  if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.CONFLAGRATE && !hasConflagrateState(caster, target, spell)) return said(detail, "aura", "SPELL_FAILED_TARGET_AURASTATE");
   // CheckTarget's ExcludeTargetAuraSpell (SI l.1860–1861: SPELL_FAILED_TARGET_AURASTATE; S7a1 Task 3): Power Word: Shield at a holder of
   // Weakened Soul 6788, from any caster.
   if (unitTarget && spell.cast.excludeTargetAuraSpell && holds(target, spell.cast.excludeTargetAuraSpell)) return said(detail, "aura", "SPELL_FAILED_TARGET_AURASTATE");
@@ -299,8 +305,11 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   if (unitTarget && !inRange(caster, target, spell, true, ctx)) return "range";
   // CheckRange's minimum after the maximum (S l.7413–7421: SPELL_FAILED_TOO_CLOSE; S8a1 Task 5).
   if (unitTarget && tooClose(caster, target, spell)) return "tooClose";
-  // A finishing move needs combo points, on its unit target when it takes one (S l.7073–7090: SPELL_FAILED_NO_COMBO_POINTS; combo.ts).
-  if (needsComboPoints(spell) && !comboPointsOf(caster, unitTarget ? target : undefined)) return "combo";
+  // A finishing move needs combo points, on its unit target when it takes one (S l.7073–7090: SPELL_FAILED_NO_COMBO_POINTS; combo.ts), unless a
+  // held ABILITY_IGNORE_AURASTATE affects it (m_needComboPoints false, S l.5978–5990: Taste for Blood 60503 for Overpower; the Arms Warrior,
+  // 17 Dec 2026), which also keeps them at its finish (combo.ts comboFinish).
+  if (needsComboPoints(spell) && auraEffectsOfType(caster, ABILITY_IGNORE_AURASTATE).some((e) => isAffected(spell, e.family, e.classMask))) ctx.noComboPoints = true;
+  if (needsComboPoints(spell) && !ctx.noComboPoints && !comboPointsOf(caster, unitTarget ? target : undefined)) return "combo";
   // A spell cast at a destination (TARGET_FLAG_DEST_LOCATION): its point, or the target unit's position; none is
   // "target"; CheckRange's destination part (destInRange) after the unit's (S l.7433–7439).
   let dest: Point | undefined;

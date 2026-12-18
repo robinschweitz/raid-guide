@@ -69,6 +69,11 @@ export interface CasterState {
    * CasterAuraState. Absent: never set.
    */
   defenseUntil?: number;
+  /**
+   * REACTIVE_OVERPOWER's end (Unit::StartReactiveTimer, 5000 ms): set when a warrior's melee-based hit is dodged (procs.ts reactives, U
+   * l.12506–12517); at its end Unit::UpdateReactives clears the warrior's combo points (U l.13038–13043; runner.ts each step). Absent: none.
+   */
+  overpowerUntil?: number;
   /** A rogue's combo points and their target (m_comboPoints, m_comboTarget; combo.ts); absent: none. */
   combo?: { target: number; points: number };
   /** The GCD's end by StartRecoveryCategory (GlobalCooldownMgr, CharmInfo.cpp l.397–427). */

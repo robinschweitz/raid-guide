@@ -57,7 +57,8 @@ export function absorbLeft(aura: Aura): number | null {
  * A member's auras as the human's raid frame shows them (S7c2): with `bar.raid`, its listed auras in its order, the human's own unless the
  * entry says `anyCaster`, still running at `at`; the text is the whole absorb left for an absorb, while above 0 [Fable, 6 Dec 2026, Q3:
  * ours, the 3.3.5a SMSG_AURA_UPDATE carries no absorb], else the count (unitFrames.ts auraCount: stacks or charges) above 1, as FrameXML
- * shows a count. Without `bar.raid`, his own HoTs (ownHots, S3c2), their stacks above 1.
+ * shows a count. Without `bar.raid`, his own HoTs (ownHots, S3c2), their stacks above 1. With it, his own HoTs the list does not name come
+ * after its entries (18 Dec 2026: a Restoration Shaman's Earthliving beside the listed Riptide and Earth Shield).
  */
 export function raidAuras(member: Unit, me: number, at: number, bar: ActionBar): RaidAuraView[] {
   if (!bar.raid) return ownHots(member, me, at, bar.spells).map((h) => ({ spell: h.spell, left: h.left, text: h.stacks > 1 ? String(h.stacks) : "" }));
@@ -69,6 +70,10 @@ export function raidAuras(member: Unit, me: number, at: number, bar: ActionBar):
     const count = auraCount(aura);
     const text = absorb !== null ? (absorb > 0 ? String(Math.trunc(absorb)) : "") : count > 1 ? String(count) : "";
     out.push({ spell: aura.spell, left: aura.until - at, text });
+  }
+  for (const h of ownHots(member, me, at, bar.spells)) {
+    if (bar.raid.some((e) => e.spell === h.spell)) continue;
+    out.push({ spell: h.spell, left: h.left, text: h.stacks > 1 ? String(h.stacks) : "" });
   }
   return out;
 }

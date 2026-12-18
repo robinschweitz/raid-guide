@@ -45,9 +45,10 @@ export interface BotRates { spec: string; unit: string; minutes: number[]; rates
 /** Each bot of `spec` in the default raid at Saurfang 10N over the seeds: its casts per minute of the fight, by spell. */
 export function botRates(spec: string, seeds: readonly number[] = SEEDS): BotRates {
   const book = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;
-  // A spec the default raid lacks plays as the start page puts it in: the last member of its role stands in (raid.ts withStandIn).
-  const [cls, role] = spec.split(":") as [string, Role];
-  const playbook: Playbook = { ...book, raid: [...withStandIn(raidOf(book, { tank: true }), cls, role)] };
+  // A spec the default raid lacks plays as the start page puts it in (raid.ts withStandIn): the last member of its class and role in another
+  // spec, else the last member of its role, stands in. `spec` is its key (specs.ts specKey): `class:role` or `class:role:spec`.
+  const [cls, role, specName] = spec.split(":") as [string, Role, string | undefined];
+  const playbook: Playbook = { ...book, raid: [...withStandIn(raidOf(book, { tank: true }), cls, role, specName)] };
   const rates = new Map<number, number[]>();
   const minutes: number[] = [];
   let name = "";

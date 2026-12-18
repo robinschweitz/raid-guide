@@ -1,0 +1,224 @@
+{
+  "spec": "rogue:melee:assassination",
+  "source": {
+    "site": "Wowhead",
+    "title": "Assassination Rogue DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+    "url": "https://www.wowhead.com/wotlk/guide/classes/rogue/assassination/dps-rotation-cooldowns-abilities-pve",
+    "read": "2026-12-17",
+    "author": "Simonize",
+    "updated": "2023-09-07"
+  },
+  "notes": {
+    "enGB": "The guide's boss rotation: {spell:6774} and {spell:51662} up first, then {spell:48666} to four or five combo points and {spell:57993} with them; {spell:51669} keeps {spell:6774} up. {spell:48672} only when {spell:51662} has no bleed to need. {spell:8647} before {spell:57993} where no warrior sunders. {spell:57934} every 30 seconds, {spell:14177} on a 4–5-point {spell:57993}, {spell:26889} into {spell:58426} as the cooldown. Left out: {spell:51723} (from six enemies on; the rotations count no enemies), {spell:1766}, {spell:8643}, the defensives.",
+    "deDE": "Die Boss-Rotation des Leitfadens: zuerst {spell:6774} und {spell:51662}, dann {spell:48666} bis vier oder fünf Combopunkte und {spell:57993} mit ihnen; {spell:51669} hält {spell:6774} aufrecht. {spell:48672} nur, wenn {spell:51662} sonst keine Blutung hätte. {spell:8647} vor {spell:57993}, wo kein Krieger zerreißt. {spell:57934} alle 30 Sekunden, {spell:14177} vor einem {spell:57993} mit 4–5 Punkten, {spell:26889} in {spell:58426} als Abklingzeit. Weggelassen: {spell:51723} (ab sechs Gegnern; die Rotationen zählen keine Gegner), {spell:1766}, {spell:8643}, die Verteidigungen."
+  },
+  "entries": [
+    {
+      "id": "tricks-of-the-trade",
+      "cast": "tricksOfTheTrade",
+      "target": "mainTank",
+      "notes": {
+        "enGB": "The guide: {spell:57934} on another player every 30 seconds; the damage boost is well worth the energy.",
+        "deDE": "Der Leitfaden: {spell:57934} alle 30 Sekunden auf einen anderen Spieler; der Schadensbonus ist die Energie wert."
+      }
+    },
+    {
+      "id": "expose-armor",
+      "cast": "exposeArmor",
+      "when": [
+        {
+          "anyDebuff": "sunderArmorDebuff",
+          "up": false
+        },
+        {
+          "anyDebuff": "exposeArmor",
+          "remainsBelow": 3
+        },
+        {
+          "comboAtLeast": 4
+        },
+        {
+          "lifetimeAtLeast": 8
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:8647} with four or five combo points when no one's {spell:7386} is on the target and no {spell:8647} or one with less than 3 s left: the guide puts it before {spell:57993} in a raid without a warrior. Its lifetime: mod-playerbots' Expose Armor trigger (DebuffTrigger, 8 s; RogueTriggers.cpp l.115–120).",
+        "deDE": "{spell:8647} mit vier oder fünf Combopunkten, wenn kein {spell:7386} auf dem Ziel ist und kein {spell:8647} oder eines mit weniger als 3 s: der Leitfaden stellt es in einem Raid ohne Krieger vor {spell:57993}. Die Lebensdauer: mod-playerbots' Auslöser (DebuffTrigger, 8 s; RogueTriggers.cpp l.115–120)."
+      }
+    },
+    {
+      "id": "expose-armor-keep",
+      "cast": "exposeArmor",
+      "when": [
+        {
+          "anyDebuff": "sunderArmorDebuff",
+          "up": false
+        },
+        {
+          "anyDebuff": "exposeArmor",
+          "up": true
+        },
+        {
+          "anyDebuff": "exposeArmor",
+          "remainsBelow": 1
+        },
+        {
+          "comboAtLeast": 1
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:8647} with whatever combo points there are when it would drop within 1 s (the guide: better than letting it drop at all).",
+        "deDE": "{spell:8647} mit den Combopunkten, die da sind, wenn es in 1 s ausliefe (der Leitfaden: besser, als es auslaufen zu lassen)."
+      }
+    },
+    {
+      "id": "slice-and-dice",
+      "cast": "sliceAndDice",
+      "when": [
+        {
+          "buff": "sliceAndDice",
+          "up": false
+        },
+        {
+          "comboAtLeast": 1
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:6774} when it is missing, with the first combo points (the guide's opener: {spell:48666}, then {spell:6774}); after that {spell:51669} keeps it up through {spell:57993} (below).",
+        "deDE": "{spell:6774}, wenn es fehlt, mit den ersten Combopunkten (die Eröffnung des Leitfadens: {spell:48666}, dann {spell:6774}); danach hält {spell:51669} es mit {spell:57993} aufrecht (unten)."
+      }
+    },
+    {
+      "id": "envenom-slice",
+      "cast": "envenom",
+      "when": [
+        {
+          "comboAtLeast": 4
+        },
+        {
+          "buff": "sliceAndDice",
+          "remainsBelow": 2
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:57993} with four or five combo points when {spell:6774} has less than 2 s left, even while the last one's buff runs: {spell:51669} refreshes it (the guide: {spell:6774} is taken care of by {spell:51669}).",
+        "deDE": "{spell:57993} mit vier oder fünf Combopunkten, wenn {spell:6774} weniger als 2 s übrig hat, auch solange der Buff des letzten läuft: {spell:51669} erneuert es (der Leitfaden: um {spell:6774} kümmert sich {spell:51669})."
+      }
+    },
+    {
+      "id": "hunger-for-blood",
+      "cast": "hungerForBlood",
+      "when": [
+        {
+          "buff": "hungerForBloodBuff",
+          "remainsBelow": 3
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:51662} when its buff is missing or has less than 3 s left; it needs a bleed on the target (its cast check), anyone's.",
+        "deDE": "{spell:51662}, wenn sein Buff fehlt oder weniger als 3 s übrig hat; es braucht eine Blutung auf dem Ziel (seine Zauberprüfung), von irgendwem."
+      }
+    },
+    {
+      "id": "rupture-for-hunger",
+      "cast": "rupture",
+      "when": [
+        {
+          "buff": "hungerForBloodBuff",
+          "up": false
+        },
+        {
+          "debuff": "rupture",
+          "up": false
+        },
+        {
+          "comboAtLeast": 1
+        }
+      ],
+      "notes": {
+        "enGB": "A single {spell:48672} when {spell:51662} is missing and could not be cast above, that is, when no one's bleed is on the target (the guide: only if no other players apply bleeds).",
+        "deDE": "Eine einzelne {spell:48672}, wenn {spell:51662} fehlt und oben nicht gewirkt werden konnte, also keine Blutung von irgendwem auf dem Ziel ist (der Leitfaden: nur, wenn niemand sonst Blutungen setzt)."
+      }
+    },
+    {
+      "id": "cold-blood",
+      "cast": "coldBlood",
+      "when": [
+        {
+          "comboAtLeast": 4
+        },
+        {
+          "buff": "envenom",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:14177} right before a 4–5-point {spell:57993} (the guide).",
+        "deDE": "{spell:14177} direkt vor einem {spell:57993} mit 4–5 Punkten (der Leitfaden)."
+      }
+    },
+    {
+      "id": "envenom",
+      "cast": "envenom",
+      "when": [
+        {
+          "comboAtLeast": 4
+        },
+        {
+          "buff": "envenom",
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:57993} with four or five combo points once the last one's buff has faded (the guide).",
+        "deDE": "{spell:57993} mit vier oder fünf Combopunkten, sobald der Buff des letzten ausgelaufen ist (der Leitfaden)."
+      }
+    },
+    {
+      "id": "envenom-pooled",
+      "cast": "envenom",
+      "when": [
+        {
+          "comboAtLeast": 4
+        },
+        {
+          "energyAtLeast": 80
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:57993} with four or five combo points at 80 energy or more even while its buff runs (the guide: whichever comes first).",
+        "deDE": "{spell:57993} mit vier oder fünf Combopunkten ab 80 Energie, auch solange sein Buff läuft (der Leitfaden: was zuerst eintritt)."
+      }
+    },
+    {
+      "id": "vanish-overkill",
+      "cast": "vanish",
+      "when": [
+        {
+          "buff": "overkill",
+          "up": false
+        },
+        {
+          "comboBelow": 4
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:26889} into {spell:58426} on its cooldown, while building (the guide: the biggest cooldown, an extra 60 energy over 20 seconds).",
+        "deDE": "{spell:26889} in {spell:58426} bei Abklingzeit, beim Aufbauen (der Leitfaden: die größte Abklingzeit, 60 Energie mehr über 20 Sekunden)."
+      }
+    },
+    {
+      "id": "mutilate",
+      "cast": "mutilate",
+      "when": [
+        {
+          "comboBelow": 4
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48666} builds the combo points; not with four or five (the guide).",
+        "deDE": "{spell:48666} baut die Combopunkte auf; nicht mit vier oder fünf (der Leitfaden)."
+      }
+    }
+  ]
+}

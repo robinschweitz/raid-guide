@@ -39,7 +39,7 @@ const D = data as unknown as {
   level: number;
   classes: Record<string, { id: number; hp: number; mana: number; stats: number[] }>;
   races: Record<string, number[]>;
-  specs: Record<string, { talents: number[]; glyphs: number[] }>;
+  specs: Record<string, { link: string; talents: number[]; glyphs: number[] }>;
   items: Record<string, ItemData>;
   itemSets: Record<string, { bonuses: [number, number][] }>;
   gt: { combatRatings: number[]; meleeCritBase: Record<string, number>; meleeCrit: Record<string, number>; spellCritBase: Record<string, number>; spellCrit: Record<string, number>; regenMPPerSpt: Record<string, number>; ratingScalar: Record<string, number[]> };
@@ -412,6 +412,20 @@ const spellOf = (id: number): SpellData => {
   if (!spell) throw new Error(`no spell ${id} in characters.json (run node tools/character-data.ts)`);
   return spell;
 };
+
+/**
+ * The talent tree of a spec (its TalentTab.dbc order within the class: the start page's spec name and icon): the tree of mod-playerbots'
+ * premade build (characters.json specs[key].link, PremadeSpecLink, one page of digits per tree in TalentTab order, tools/character-data.ts)
+ * that holds the most points. A spec without a build, or a build with two trees of the most points, is an error.
+ */
+export function talentTabOf(key: string): number {
+  const spec = D.specs[key];
+  if (!spec) throw new Error(`no talents for ${key} (run node tools/character-data.ts)`);
+  const points = spec.link.split("-").map((page) => [...page].reduce((sum, digit) => sum + Number(digit), 0));
+  const most = Math.max(...points);
+  if (points.filter((p) => p === most).length !== 1) throw new Error(`${key}: the premade build ${spec.link} has no single tree of the most points`);
+  return points.indexOf(most);
+}
 
 export function sheetOf(input: CharacterInput): Sheet {
   const { cls, role, race } = input;

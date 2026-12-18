@@ -8,16 +8,46 @@ import { isAttackable } from "../engine/units.ts";
 import { dist } from "../engine/geometry.ts";
 import { casterState } from "../engine/spells/state.ts";
 import { immobilized } from "../engine/movement.ts";
-import { clientAttack, clientEscape, clientPress, clientSpellTargetUnit, clientTarget, clientTargetUnit, type PressResult } from "../engine/clientInput.ts";
+import { clientAttack, clientCancelAura, clientEscape, clientPress, clientSpellTargetUnit, clientTarget, clientTargetUnit, type PressResult } from "../engine/clientInput.ts";
 import { useSelfRes } from "../engine/spells/selfRes.ts";
-import { petAction } from "../engine/petAI.ts";
+import { petAction, petCommand, petReactBuilt, petSetReact, petToggleAutocast } from "../engine/petAI.ts";
+import { petOf } from "../engine/pet.ts";
+import type { PetButton } from "./petBar.ts";
 import { ATTACK_BUTTON, clientError, type ActionBar } from "./actionBar.ts";
+import { recordOf, spellInfo, type SpellInfo } from "../engine/spells/data.ts";
+import { isChanneled } from "../engine/spells/cast.ts";
+import { POSITIVITY_CHECKED } from "../engine/spells/procs.ts";
+import { STANCE_SPELLS } from "../engine/character/specs.ts";
 
 /**
  * A bar button pressed (1-based: keys 1–12, the second row by click), a raid frame clicked (S3c2: its member's unit), Tab, or
  * Escape, or the death dialog's Use Soulstone (CMSG_SELF_RES: FrameXML StaticPopup DEATH's button2 USE_SOULSTONE, spells/selfRes.ts).
+ * A pet bar button (18 Dec 2026, petBar.ts): `pet` its left click (CastPetAction), `petAutocast` its right click (TogglePetAutocast), each
+ * naming the button, not its slot, so a run's inputs read the same whatever the bar held. Or a buff right-clicked in the buff frame
+ * (BuffButton_OnClick's CancelUnitBuff, BuffFrame.lua; cancelAura below).
  */
-export type Input = { kind: "action"; n: number } | { kind: "target"; unit: number } | { kind: "tab" } | { kind: "escape" } | { kind: "selfRes" };
+export type Input = { kind: "action"; n: number } | { kind: "target"; unit: number } | { kind: "tab" } | { kind: "escape" } | { kind: "selfRes" }
+  | { kind: "pet"; button: PetButton } | { kind: "petAutocast"; spell: number } | { kind: "cancelAura"; spell: number };
+
+/**
+ * A buff of the player's right-clicked (BuffButtonTemplate's OnClick, RegisterForClicks("RightButtonUp"): CancelUnitBuff("player", index,
+ * "HELPFUL")). Lua CancelUnitBuff 0x804220 (read 18 Dec 2026): for the player's own unit it finds the entry (0x72c9b0) and, when its flags
+ * hold AFLAG_POSITIVE 0x10 or the spell is channelled (AttributesEx 0x4, the record's byte +0x14), calls 0x802f80 (clientInput.ts
+ * clientCancelAura), which sends CMSG_CANCEL_AURA; the server's HandleCancelAuraOpcode (SH l.575–608, spellQueue.ts handleCancelAura) then
+ * keeps SPELL_ATTR0_NO_AURA_CANCEL, a passive and a non-positive aura. Every entry of the buff frame is a positive one.
+ * The spell the engine can take the cancel of, or null (nothing sent: docs/GAPS.md "HUD"): the engine's handler needs the spell's cast record
+ * (spellInfo), its checked positivity for a non-channel (procs.ts POSITIVITY_CHECKED), and of the sheet's auras only a stance (a received
+ * raid buff's or a self buff's removal from the sheet is not built).
+ */
+export function cancellable(me: Unit, spell: number): SpellInfo | null {
+  if (!recordOf(spell)?.cast) return null;
+  const info = spellInfo(spell);
+  if (isChanneled(info)) return info;
+  if (!POSITIVITY_CHECKED.has(spell)) return null;
+  const onSheetOnly = (me.sheet?.auras ?? []).includes(spell) && !me.auras.some((a) => a.spell === spell);
+  if (onSheetOnly && !STANCE_SPELLS.has(spell)) return null;
+  return info;
+}
 
 /**
  * Who moves the human's character this step (charmed runners Task 13b [Fable, 7 Dec 2026]): "charm" under the boss's charm (SetCharmedBy's
@@ -61,6 +91,9 @@ export function applyInputs(world: World, me: Unit, bar: ActionBar, inputs: read
     }
     if (input.kind === "escape") { clientEscape(world, me, world.time); continue; }
     if (input.kind === "selfRes") { useSelfRes(world, me); continue; }
+    if (input.kind === "pet") { petPress(world, me, input.button); continue; }
+    if (input.kind === "petAutocast") { petAutocastPress(world, me, input.spell); continue; }
+    if (input.kind === "cancelAura") { const info = cancellable(me, input.spell); if (info) clientCancelAura(world, me, info, world.time); continue; }
     if (input.kind === "target") {
       if (casterState(me)?.client.targeting != null) shown(clientSpellTargetUnit(world, me, input.unit, world.time));
       else clientTargetUnit(world, me, input.unit, world.time);
@@ -78,6 +111,44 @@ export function applyInputs(world: World, me: Unit, bar: ActionBar, inputs: read
     shown(clientPress(world, me, { spell }, world.time));
   }
   return errors;
+}
+
+/**
+ * Whether the pet takes an order other than a spell (Wow.exe 0x5d3e80 → 0x5d3310, src/world/PetApi.ts): the player is not charmed (applyInputs
+ * drops every input then) and the pet is not stunned, fleeing or confused (UNIT_FIELD_FLAGS 0x40000, 0x800000, 0x400000: a held stun or root,
+ * movement.ts immobilized [I: the root is not in the client's test], or a fear's or confuse's move). A spell's own refusal there (its
+ * AttributesEx5) is not built: a pet spell goes out.
+ */
+function petTakesOrders(pet: Unit): boolean {
+  return !immobilized(pet) && pet.move.kind !== "flee" && pet.move.kind !== "confused";
+}
+
+/**
+ * A pet bar button's left click, CastPetAction (0x5d67b0 → 0x5d4210 with the player's target, src/world/PetApi.ts), as CMSG_PET_ACTION:
+ * a command (PetWait, PetFollow, PetAttack: petAI.ts petCommand; the client sends Attack only at a target it can attack, 0x72bdb0, here
+ * isAttackable), a react state (petSetReact; one the engine does not build for the pet is not sent: its button is dim), or a spell (petAction).
+ */
+function petPress(world: World, me: Unit, button: PetButton): void {
+  const pet = petOf(world, me);
+  if (!pet) return;
+  if (button.kind === "spell") { petAction(world, me, button.spell, world.time); return; }
+  if (!petTakesOrders(pet)) return;
+  if (button.kind === "react") { if (petReactBuilt(pet, button.react)) petSetReact(world, me, button.react); return; }
+  if (button.command === "attack") {
+    const target = me.target == null ? undefined : world.units[me.target];
+    if (!target?.alive || !isAttackable(world, target)) return;
+  }
+  petCommand(world, me, button.command, world.time);
+}
+
+/**
+ * A pet bar button's right click, TogglePetAutocast (0x5d66f0 → 0x5d5d20): for an entry that allows autocast, its bit 30 flipped and sent as
+ * CMSG_PET_SET_ACTION (petAI.ts petToggleAutocast). The client's test of the pet's state (0x5d3e80) applies as for a command.
+ */
+function petAutocastPress(world: World, me: Unit, spell: number): void {
+  const pet = petOf(world, me);
+  if (!pet || !petTakesOrders(pet)) return;
+  petToggleAutocast(world, me, spell);
 }
 
 /**

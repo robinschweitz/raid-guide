@@ -12,6 +12,8 @@ import { auraEffectAmountByIcon, hasMechanic, MECHANIC_SNARE } from "./common.ts
 import type { Aura, Unit, World } from "../../types.ts";
 import { auraDurations, recalculateEffect, refreshDuration } from "../auras.ts";
 import { isHonorOrXPTarget } from "../procs.ts";
+import { rollChance } from "../rolls.ts";
+import { petOf } from "../../pet.ts";
 import { changeAreaAmounts } from "../areaAura.ts";
 import { petKindOf } from "../../character/petSheet.ts";
 
@@ -238,10 +240,8 @@ const FEL_SYNERGY_HEAL = 54181;
 auraScripts["spell_warl_fel_synergy"] = {
   casts: SCRIPT_CASTS.spell_warl_fel_synergy,
   prevents: [0],
-  checkProc: (c) => {
-    if (!c.ev.damage) return false;
-    return c.holder.pet !== undefined && c.world.units[c.holder.pet] !== undefined;
-  },
+  // (The Destruction Warlock's copy of this script, 17 Dec 2026, merged here: its pet test petOf, a live pet in the world.)
+  checkProc: (c) => !!c.ev.damage && petOf(c.world, c.holder) !== null,
   effectProc: {
     0: (c) => {
       const heal = Math.trunc((c.ev.damage! * c.amount(0)) / 100);
@@ -334,3 +334,32 @@ auraScripts.spell_warl_curse_of_doom = { casts: SCRIPT_CASTS.spell_warl_curse_of
   if (isHonorOrXPTarget(world, caster, holder))
     throw new Error(`${caster.name}: Curse of Doom's Doomguard 18662 at ${holder.name}'s death (spell_warl_curse_of_doom, WARL l.1089–1090) is not built`);
 } } };
+
+// -29341 Shadowburn's soul-shard aura (spell_warl_shadowburn, WARL l.1279–1297; the Destruction Warlock, 17 Dec 2026): OnEffectRemove of
+// effect 0 (CHANNEL_DEATH_ITEM) prevents the default unless the removal is by death of an isHonorOrXPTarget holder. The default, a Soul Shard
+// for the caster (AuraEffect::HandleChannelDeathItem), is not built for any holder (aura 86 is only held, cast.ts AURAS_BUILT; Drain Soul's
+// as well): a kill under Shadowburn gives no shard (docs/GAPS.md), so the script has nothing to prevent.
+auraScripts.spell_warl_shadowburn = { casts: SCRIPT_CASTS.spell_warl_shadowburn };
+
+// -30293 Soul Leech (spell_warl_soul_leech, WARL l.1634–1687; the Destruction Warlock, 17 Dec 2026). OnEffectProc of effect 0 (DUMMY), the
+// default prevented: without damage nothing (l.1659–1661); the actor heals himself, 30294 triggered with base point 0 = CalculatePct(damage,
+// the amount) (l.1663–1665). Then Improved Soul Leech of the holder (GetAuraEffectOfRankedSpell 54117 effect 1, the holder's own talent):
+// its rank's mana for the actor (54300, 59117: ENERGIZE_PCT at TARGET_UNIT_CASTER) and for his pet (54607, 59118: ENERGIZE_PCT at
+// TARGET_UNIT_PET), then Replenishment 57669 with effect 1's amount as the chance in percent (roll_chance_i, l.1668–1680).
+const SOUL_LEECH_HEAL = 30294, REPLENISHMENT = 57669;
+const IMPROVED_SOUL_LEECH: Readonly<Record<number, { self: number; pet: number }>> = { 54117: { self: 54300, pet: 54607 }, 54118: { self: 59117, pet: 59118 } };
+auraScripts.spell_warl_soul_leech = { casts: SCRIPT_CASTS.spell_warl_soul_leech, prevents: [0],
+  effectProc: { 0: c => {
+    if (!c.ev.damage) return "prevent";
+    const actor = c.ev.actor;
+    castTriggered(c.world, actor, actor, SOUL_LEECH_HEAL, c.ev.at, { amounts: { 0: Math.trunc(c.ev.damage * c.amount(0) / 100) } });
+    const improved = auraEffectsOf(c.holder).find(e => IMPROVED_SOUL_LEECH[e.spell] !== undefined && e.i === 1 && e.source === c.holder.id);
+    if (!improved) return "prevent";
+    const rank = IMPROVED_SOUL_LEECH[improved.spell]!;
+    castTriggered(c.world, actor, null, rank.self, c.ev.at);
+    // CastSpell at TARGET_UNIT_PET without a pet selects no target (S l.1868–1874): nothing.
+    if (petOf(c.world, actor)) castTriggered(c.world, actor, null, rank.pet, c.ev.at);
+    if (rollChance(unitRng(c.world, actor), improved.amount)) castTriggered(c.world, actor, actor, REPLENISHMENT, c.ev.at);
+    return "prevent";
+  } },
+};

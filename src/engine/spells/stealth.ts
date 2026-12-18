@@ -28,17 +28,24 @@ const recordHasAura = (r: SpellRecord | undefined, aura: number): boolean => !!r
 /** The runner auras (held, with `since`) a unit holds with an effect of this aura type. */
 const heldOfType = (unit: Unit, aura: number): Aura[] => unit.auras.filter((a) => a.since !== undefined && recordHasAura(recordOf(a.spell), aura));
 
+/** ShapeshiftForm FORM_SHADOW_DANCE (UnitDefines.h l.85): Shadow Dance 51713's effect 2 (the Subtlety Rogue, 17 Dec 2026). */
+export const FORM_SHADOW_DANCE = 13;
+
 /**
  * Unit::GetShapeshiftForm in the fight: a held MOD_SHAPESHIFT aura's form (UNIT_FIELD_BYTES_2 byte 3, set by HandleAuraModShapeshift
- * SAE l.2009 on; Stealth's FORM_STEALTH, the one such held aura built: cast.ts checkEffects), else the sheet's form (a spec's form buff).
+ * SAE l.2009 on; Stealth's FORM_STEALTH and Shadow Dance's FORM_SHADOW_DANCE, the held ones built: cast.ts checkEffects), else the sheet's form
+ * (a spec's form buff). Of two held (Stealth, then Shadow Dance after Vanish), the last applied: SetShapeshiftForm at each apply (l.2155), and
+ * a rogue's apply removes no other shapeshift (l.2098–2101). Not built: the form the server keeps after the last applied one went while
+ * another is still held (the removal resets it only without any, l.2173–2176): docs/GAPS.md (the Subtlety Rogue).
  */
 export function heldForm(unit: Unit): number {
+  let form = 0, since = -Infinity;
   for (const a of unit.auras) {
-    if (a.since === undefined) continue;
+    if (a.since === undefined || a.since < since) continue;
     const e = recordOf(a.spell)?.effects.find((x) => x.aura === MOD_SHAPESHIFT);
-    if (e) return e.misc;
+    if (e) { form = e.misc; since = a.since; }
   }
-  return unit.sheet?.form ?? 0;
+  return form || (unit.sheet?.form ?? 0);
 }
 
 /** Unit::HasStealthAura (Unit.h: HasAuraType(SPELL_AURA_MOD_STEALTH)), the held auras only. */
