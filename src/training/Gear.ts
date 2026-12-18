@@ -69,6 +69,13 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   // dps-bis-gear-pve-phase-4): Oathbinder, Charge of the Ranger-General in its lowest version 50425 (271; 50735 is the heroic 284) and
   // Fal'inrush, Defender of Quel'thalas 49981 (271, the Marksmanship premade's).
   "hunter:hunter:survival": { ...set(50115, 50117, 50118, 50116, 50114), ...MAIL, 15: CLOAKS.agility, 16: 50425, 18: 49981 },
+  // The Beast Mastery Hunter (17 Dec 2026): the Marksmanship premade's gear. Wowhead's "Beast Mastery Hunter DPS Phase 4 Best in Slot Gear"
+  // could not be read from here (its /wotlk/ path serves Cataclysm Classic now, read 17 Dec 2026); mod-playerbots' own best-in-slot table, the
+  // module whose premade talents he has, gives Beast Mastery (playerbots_bis_gear class 3, tab 0, auto_gear_score_limit 264 "Phase 4",
+  // data/sql/playerbots/updates/2026_04_28_00_playerbots_bis_gear.sql l.1908–1921) the same rows as Marksmanship (tab 1, l.2117–2131): the
+  // Sanctified Ahn'Kahar set, Fal'inrush, Vereesa's Dexterity, Sindragosa's Cruel Claw, Ashen Band of Endless Vengeance, Deathbringer's
+  // Will; it names no Beast Mastery main hand (Marksmanship's is Oathbinder), so Hersir's Greatspear stays. Each in its lowest version as above.
+  "hunter:hunter:beast-mastery": { ...set(50115, 50117, 50118, 50116, 50114), ...MAIL, 15: CLOAKS.agility, 16: 51022, 18: 49981 },
   // Shadowblade's Battlegear (890); Havoc's Call, Blade of Lordaeron Kings in the main hand (a 2.6 s axe) and Scourgeborne Waraxe in the
   // off hand (a 1.5 s axe) (17 Dec 2026): the Combat rogue's ICC weapons of mod-playerbots' own best-in-slot table, the module whose
   // premade talents she has (playerbots_bis_gear class 4, tab 1 Combat, slots 15 and 16, auto_gear_score_limit 290 "Phase 5": 50737 and
@@ -77,6 +84,13 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   // (264). Two axes fit the premade's Hack and Slash 5/5 (13964: swords and axes). Before: two Flesh-Carving Scalpels 51011 (1.4 s daggers,
   // from the spike, no source), against those talents.
   "rogue:melee": { ...set(50089, 50105, 50087, 50090, 50088), ...LEATHER, 15: CLOAKS.agility, 16: 50012, 17: 50411 },
+  // The Subtlety Rogue (17 Dec 2026): the same Shadowblade's Battlegear (890, the rogue's only T10 set: ItemSet.dbc 890's 4P bonus 70803 "Item -
+  // Rogue T10 4P Bonus") and leather; its own cloak and weapons from Wowhead's "Subtlety Rogue DPS Phase 4 Best in Slot Gear" (WotLK Classic,
+  // updated 2024/01/05, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/rogue/subtlety/dps-bis-gear-pve-phase-4), each table's
+  // "Best" row in its lowest version in item_template: back Shawl of Nerubian Silk 51933 → 50764 (251); main hand Heartpierce 50641 → 49982
+  // (264, a 1.8 s dagger: "you want a slow dagger for big [Ambush] damage during your [Shadow Dance]"); off hand Lungbreaker 50621 → 50183
+  // (264, a 1.4 s dagger).
+  "rogue:melee:subtlety": { ...set(50089, 50105, 50087, 50090, 50088), ...LEATHER, 15: 50764, 16: 49982, 17: 50183 },
   // The Assassination Rogue (17 Dec 2026): Shadowblade's Battlegear (890) as the Combat rogue's; the back and the two daggers Mutilate needs
   // (EquippedItemSubClassMask 0x8000, daggers, in both hands) from Wowhead's "Assassination Rogue DPS Phase 4 Best in Slot Gear" (Simonize,
   // updated 2024/01/05, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/rogue/assassination/dps-bis-gear-pve-phase-4): the
@@ -90,6 +104,12 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   // Crimson Acolyte's Raiment (885, healer: 70798 "Priest T10 Healer"; the ten's healer wore 886, the
   // shadow set, before 22 Nov 2026), Abracadaver; Crimson Acolyte's Regalia (886, shadow), with a wand.
   "priest:healer": { ...set(50765, 50767, 50768, 50769, 50766), ...CLOTH, 15: CLOAKS.caster, 16: STAFF },
+  // The Holy Priest (17 Dec 2026): the healer set 885 as the Discipline Priest's, and the weapons of Wowhead's "Holy Priest Healer Phase 4
+  // Best in Slot Gear" (updated 2024-01-04, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/priest/holy/healer-bis-gear-pve-phase-4;
+  // its text read from the page's guide markup): the main hand's first row, Val'anyr, Hammer of Ancient Kings 46017 ("Best - Legendary", also
+  // the main hand of both of its gear-planner sets; one version in item_template), and the off hand's first row, Sundial of Eternal Dusk
+  // (50635, 25H) in its lowest version 50423 (264). The back is its first row, Cloak of Burning Dusk (54583) in its lowest version 53489.
+  "priest:healer:holy": { ...set(50765, 50767, 50768, 50769, 50766), ...CLOTH, 15: CLOAKS.caster, 16: 46017, 17: 50423 },
   "priest:ranged": { ...set(50392, 50396, 50394, 50393, 50391), ...CLOTH, 15: CLOAKS.caster, 16: STAFF, 18: 50033 },
   // Scourgelord's Plate (898, tank), the Enforcer's sword; Scourgelord's Battlegear (897), two Havoc's Calls, Blade of Lordaeron
   // Kings: the main- and off-hand best in slot of Wowhead's "Frost Death Knight DPS Phase 4 Best in Slot Gear" (Deance, updated
@@ -190,8 +210,15 @@ export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>>
   // Cruel Claw 50421 (264); Frostbrood Sapphire Ring 50186 (264), Signet of Twilight 53133 (271; 54576 is the heroic 284); Deathbringer's
   // Will 50362 (264), Sharpened Twilight Scale 54569 (271; 54590 the heroic 284): the list's "Best" rows of neck, rings and trinkets.
   "hunter:hunter:survival": { 2: 50421, 11: 50186, 12: 53133, 13: 50362, 14: 54569 },
+  // The Beast Mastery Hunter: the Marksmanship premade's (mod-playerbots' Phase 4 rows for both are the same, the visible table's note).
+  "hunter:hunter:beast-mastery": { 2: 50421, 11: 50186, 12: 50376, 13: 50362, 14: 50342 },
   // Sindragosa's Cruel Claw; Ashen Band of Vengeance, Band of the Bone Colossus; Deathbringer's Will, Whispering Fanged Skull; Fal'inrush.
   "rogue:melee": { 2: 50421, 11: 50376, 12: 49949, 13: 50362, 14: 50342, 18: 49981 },
+  // The Subtlety Rogue (17 Dec 2026): Wowhead's Subtlety Phase 4 list (GEAR above), each table's "Best" rows in their lowest versions: neck
+  // Sindragosa's Cruel Claw 50633 → 50421; rings Ashen Band of Endless Vengeance 50402 → the first tier Ashen Band of Vengeance 50376 and
+  // Signet of Twilight 54576 → 53133 (271); trinkets Sharpened Twilight Scale 54590 → 54569 (271) and Deathbringer's Will 50363 → 50362; ranged
+  // Fal'inrush 50733 → 49981.
+  "rogue:melee:subtlety": { 2: 50421, 11: 50376, 12: 53133, 13: 54569, 14: 50362, 18: 49981 },
   // The Assassination Rogue (17 Dec 2026), from Wowhead's Assassination Phase 4 list (Gear.ts GEAR's note: the "Best" rows of each table, in
   // their lowest versions): Sindragosa's Cruel Claw (50633 → 50421); Ashen Band of Endless Vengeance (50402, the Ashen Verdict's fourth tier
   // → its first, Ashen Band of Vengeance 50376, 251), Signet of Twilight (54576 → 53133, 271); Deathbringer's Will (50363 → 50362), Sharpened
@@ -199,6 +226,12 @@ export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>>
   "rogue:melee:assassination": { 2: 50421, 11: 50376, 12: 53133, 13: 50362, 14: 54569, 18: 49981 },
   // Blood Queen's Crimson Choker; Ashen Band of Wisdom, Ring of Rapid Ascent; Althor's Abacus, Purified Lunar Dust; Corpse-Impaling Spike.
   "priest:healer": { 2: 50182, 11: 50378, 12: 50008, 13: 50359, 14: 50358, 18: 50033 },
+  // The Holy Priest (17 Dec 2026), from Wowhead's Holy Priest Phase 4 list (the URL at GEAR's entry), each table's first row in its lowest
+  // version: neck Blood Queen's Crimson Choker (50724 → 50182; the first throughput row: the two "Best - Utility" rows above it, Eye of the
+  // Night 24116 and Chain of the Twilight Owl 24121, give the party spell power or crit, a provision not built: docs/GAPS.md); rings Ring
+  // of Phased Regeneration (54585 → 53490) and Memory of Malygos (50636 → 50424); trinkets Glowing Twilight Scale (54589 → 54573; its use
+  // spell 75490 is not built, its 190 spell power is) and Althor's Abacus (50366 → 50359); wand Corpse-Impaling Spike (50684 → 50033).
+  "priest:healer:holy": { 2: 50182, 11: 53490, 12: 50424, 13: 54573, 14: 50359, 18: 50033 },
   // Blood Queen's Crimson Choker; Ashen Band of Destruction, Ring of Rapid Ascent; Phylactery of the Nameless Lich, Dislodged Foreign Object (Corpse-Impaling Spike in the visible table).
   "priest:ranged": { 2: 50182, 11: 50377, 12: 50008, 13: 50360, 14: 50353 },
   // Blood Queen's Crimson Choker; Ring of Rapid Ascent, Ashen Band of Wisdom; Althor's Abacus, Solace of the Defeated (the guide's Solace of the Fallen is the Horde's); Totem of Calming Tides.
@@ -240,7 +273,7 @@ export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>>
  * Never consumed; no quiver [Fable, 6 Dec 2026, S8 Q14]. The sheet reads its DPS (Player::_ApplyAmmoBonuses P l.7860–7882).
  */
 // The Survival Hunter's: the same arrows (its guide's list names Iceblade Arrow in the ammo slot).
-export const AMMO: Readonly<Record<string, number>> = { "hunter:hunter": 52021, "hunter:hunter:survival": 52021 };
+export const AMMO: Readonly<Record<string, number>> = { "hunter:hunter": 52021, "hunter:hunter:survival": 52021, "hunter:hunter:beast-mastery": 52021 };
 
 /** Every item of the sheets: the visible ones and the jewellery. */
 export const allSheetEntries = (): number[] => [...new Set([...allGearEntries(), ...Object.values(JEWELRY).flatMap((slots) => Object.values(slots))])];

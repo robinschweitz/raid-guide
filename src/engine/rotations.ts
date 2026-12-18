@@ -28,10 +28,13 @@ import restoShaman from "#rotations/resto-shaman.json" with { type: "json" };
 import arcaneMage from "#rotations/arcane-mage.json" with { type: "json" };
 import survivalHunter from "#rotations/survival-hunter.json" with { type: "json" };
 import destructionWarlock from "#rotations/destruction-warlock.json" with { type: "json" };
+import holyPriest from "#rotations/holy-priest.json" with { type: "json" };
+import subtletyRogue from "#rotations/subtlety-rogue.json" with { type: "json" };
+import beastMasteryHunter from "#rotations/beast-mastery-hunter.json" with { type: "json" };
 import { loadRotation, type ResolvedRotation } from "./rotation.ts";
 
 /** The rotation files as written (server/rotations/<file>.json), by file name. */
-export const ROTATION_SOURCES: Readonly<Record<string, unknown>> = { "fire-mage": fireMage, "frost-mage": frostMage, "blood-dk": bloodDk, "resto-druid": restoDruid, "prot-paladin": protPaladin, "disc-priest": discPriest, "affliction-warlock": afflictionWarlock, "marksmanship-hunter": marksmanshipHunter, "frost-dk": frostDk, "balance-druid": balanceDruid, "shadow-priest": shadowPriest, "elemental-shaman": elementalShaman, "enhancement-shaman": enhancementShaman, "ret-paladin": retPaladin, "holy-paladin": holyPaladin, "fury-warrior": furyWarrior, "prot-warrior": protWarrior, "combat-rogue": combatRogue, "feral-cat": feralCat, "feral-bear": feralBear, "resto-shaman": restoShaman, "arcane-mage": arcaneMage, "survival-hunter": survivalHunter, "arms-warrior": armsWarrior, "assassination-rogue": assassinationRogue, "destruction-warlock": destructionWarlock };
+export const ROTATION_SOURCES: Readonly<Record<string, unknown>> = { "fire-mage": fireMage, "frost-mage": frostMage, "blood-dk": bloodDk, "resto-druid": restoDruid, "prot-paladin": protPaladin, "disc-priest": discPriest, "affliction-warlock": afflictionWarlock, "marksmanship-hunter": marksmanshipHunter, "frost-dk": frostDk, "balance-druid": balanceDruid, "shadow-priest": shadowPriest, "elemental-shaman": elementalShaman, "enhancement-shaman": enhancementShaman, "ret-paladin": retPaladin, "holy-paladin": holyPaladin, "fury-warrior": furyWarrior, "prot-warrior": protWarrior, "combat-rogue": combatRogue, "feral-cat": feralCat, "feral-bear": feralBear, "resto-shaman": restoShaman, "arcane-mage": arcaneMage, "survival-hunter": survivalHunter, "arms-warrior": armsWarrior, "assassination-rogue": assassinationRogue, "destruction-warlock": destructionWarlock, "holy-priest": holyPriest, "subtlety-rogue": subtletyRogue, "beast-mastery-hunter": beastMasteryHunter };
 
 const loaded = Object.entries(ROTATION_SOURCES).map(([file, raw]) => ({ file, rotation: loadRotation(raw) }));
 

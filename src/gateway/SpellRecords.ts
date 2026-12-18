@@ -14,18 +14,19 @@
 // 71-73 Effect, 74-76 EffectDieSides, 77-79 EffectRealPointsPerLevel, 80-82 EffectBasePoints,
 // 92-94 EffectRadiusIndex, 98-100 EffectAmplitude, 101-103 EffectMultipleValue, 104-106
 // EffectChainTarget, 116-118 EffectTriggerSpell, 119-121 EffectPointsPerComboPoint, 170 Description
-// (localized), 212 MaxAffectedTargets. SpellDuration.dbc: 1 base ms (-1 until cancelled), 2 per
+// (localized), 187 AuraDescription (localized: the buff tooltip's text), 212 MaxAffectedTargets. For the aura frames: 2 Dispel
+// (SpellDispelType.dbc), 89-91 EffectImplicitTargetB. SpellDuration.dbc: 1 base ms (-1 until cancelled), 2 per
 // level, 3 max. SpellRadius.dbc: 1 radius (float).
 
 import { Dbc } from "../data/Dbc.ts";
 import type { ClientLocale } from "../locale/ClientLocale.ts";
 import type { ClientFiles } from "./ClientFiles.ts";
 
-const SPELL = { reagent: 52, reagentCount: 60, attributes: 4, attributesEx2: 6, attributesEx6: 10, targets: 16, targetCreatureType: 17, implicitTargetA: 86, attributesEx4: 8, attributesEx5: 9, castTime: 28, powerType: 41, manaCost: 42, range: 46, speed: 47, aura: 95, misc: 110, visual: 131, icon: 133, name: 136, rank: 153, auraVision: 221, school: 225 } as const;
+const SPELL = { reagent: 52, reagentCount: 60, attributes: 4, attributesEx2: 6, attributesEx6: 10, targets: 16, targetCreatureType: 17, implicitTargetA: 86, implicitTargetB: 89, dispel: 2, attributesEx4: 8, attributesEx5: 9, castTime: 28, powerType: 41, manaCost: 42, range: 46, speed: 47, aura: 95, misc: 110, visual: 131, icon: 133, name: 136, rank: 153, auraVision: 221, school: 225 } as const;
 const TEXT = {
   recovery: 29, categoryRecovery: 30, procChance: 35, procCharges: 36, duration: 40, stack: 49, effect: 71, dieSides: 74,
   pointsPerLevel: 77, basePoints: 80, radius: 92, amplitude: 98, multiple: 101, chain: 104, trigger: 116, perComboPoint: 119,
-  description: 170, maxTargets: 212, category: 1, startRecoveryCategory: 205, startRecoveryTime: 206,
+  description: 170, auraDescription: 187, maxTargets: 212, category: 1, startRecoveryCategory: 205, startRecoveryTime: 206,
 } as const;
 /** SPELL_AURA_MOD_SHAPESHIFT: the effect's misc value is the form (SpellShapeshiftForm.dbc). */
 const AURA_SHAPESHIFT = 36;
@@ -60,6 +61,10 @@ export interface SpellRecord {
   targets: number;
   targetCreatureType: number;
   implicitTargets: number[];
+  /** EffectImplicitTargetB (89-91). */
+  implicitTargetsB?: number[];
+  /** Dispel (field 2): SpellDispelType.dbc's row, 0 for none (1 Magic, 2 Curse, 3 Disease, 4 Poison by its InternalName, field 20). */
+  dispel?: number;
   range: { minHostile: number; minFriendly: number; maxHostile: number; maxFriendly: number; flags: number } | undefined;
   /** The shapeshift form the spell puts on (stances, druid forms), 0 for none. */
   shapeshiftForm: number;
@@ -86,6 +91,8 @@ export interface SpellEffect {
 
 export interface SpellText {
   description: string;
+  /** AuraDescription (field 187): what a buff's or debuff's tooltip says. */
+  auraDescription?: string;
   /** Milliseconds; -1 until cancelled, 0 none. */
   duration: number;
   durationPerLevel: number;
@@ -147,6 +154,8 @@ export class SpellRecords {
         targets: t.spells.u32(row, SPELL.targets),
         targetCreatureType: t.spells.u32(row, SPELL.targetCreatureType),
         implicitTargets: [0, 1, 2].map((effect) => t.spells.u32(row, SPELL.implicitTargetA + effect)),
+        implicitTargetsB: [0, 1, 2].map((effect) => t.spells.u32(row, SPELL.implicitTargetB + effect)),
+        dispel: t.spells.u32(row, SPELL.dispel),
         range: rangeRow === undefined ? undefined : {
           minHostile: t.ranges.f32(rangeRow, 1), minFriendly: t.ranges.f32(rangeRow, 2),
           maxHostile: t.ranges.f32(rangeRow, 3), maxFriendly: t.ranges.f32(rangeRow, 4), flags: t.ranges.u32(rangeRow, 5),
@@ -181,6 +190,7 @@ export class SpellRecords {
     });
     return {
       description: spell.localized(row, TEXT.description, locale),
+      auraDescription: spell.localized(row, TEXT.auraDescription, locale),
       duration: durationRow === undefined ? 0 : t.durations.i32(durationRow, 1),
       durationPerLevel: durationRow === undefined ? 0 : t.durations.i32(durationRow, 2),
       maxDuration: durationRow === undefined ? 0 : t.durations.i32(durationRow, 3),

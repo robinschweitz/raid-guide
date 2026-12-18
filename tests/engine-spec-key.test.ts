@@ -33,6 +33,12 @@ test("a pair's further spec has its long key: the Assassination Rogue beside the
   assert.equal(specKeyOf({ cls: "warlock", role: "ranged", spec: "destruction" }), "warlock:ranged:destruction");
 });
 
+test("the rogue's further spec: subtlety keys rogue:melee:subtlety", () => {
+  assert.ok(specsOf("rogue", "melee").includes("subtlety"));
+  assert.equal(specKey("rogue", "melee", "subtlety"), "rogue:melee:subtlety");
+  assert.equal(specKeyOf({ cls: "rogue", role: "melee", spec: "subtlety" }), "rogue:melee:subtlety");
+});
+
 test("an unknown spec or pair is an error, never the default", () => {
   assert.throws(() => specKey("mage", "ranged", "frostfire"), /no spec "frostfire" for a mage playing ranged/);
   assert.throws(() => specKey("mage", "tank"), /no spec for a mage playing tank/);

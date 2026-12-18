@@ -10,6 +10,9 @@ import { castTriggered } from "../cast.ts";
 import { removeAuraEntry } from "../../combat.ts";
 import { pick, unitRng } from "../../rng.ts";
 import { pctOfMaxHealth } from "../heal.ts";
+import { heldAmount } from "../mods.ts";
+import { refreshDuration } from "../auras.ts";
+import type { Unit } from "../../types.ts";
 
 // 71610, 71641 Echoes of Light (Althor's Abacus, I l.1897–1918): OnObjectAreaTargetSelect of effect 0 (TARGET_UNIT_DEST_AREA_ALLY):
 // with two targets or more, the first by HealthPctOrderPred (ascending) alone.
@@ -174,3 +177,51 @@ auraScripts["spell_item_soul_preserver"] = {
   prevents: [0],
   casts: SCRIPT_CASTS.spell_item_soul_preserver,
 };
+
+// 64415 Val'anyr Hammer of Ancient Kings - Equip Effect (spell_item_valanyr_hammer_of_ancient_kings, I l.1638–1652; the Holy Priest's main
+// hand, 17 Dec 2026; spell_proc 64415: ProcFlags 279552, SpellTypeMask 2 (heal), SpellPhaseMask 2 (hit), cooldown 45 s, base l.786):
+// CheckProc: a heal info with a heal above 0 (l.1643–1646). The default PROC_TRIGGER_SPELL casts Blessing of Ancient Kings 64411.
+auraScripts["spell_item_valanyr_hammer_of_ancient_kings"] = {
+  checkProc: (c) => (c.ev.heal ?? 0) > 0,
+  casts: SCRIPT_CASTS.spell_item_valanyr_hammer_of_ancient_kings,
+};
+
+/** SPELL_PROTECTION_OF_ANCIENT_KINGS (I l.1678): the absorb. */
+const PROTECTION_OF_ANCIENT_KINGS = 64413;
+// 64411 Blessing of Ancient Kings (spell_item_blessing_of_ancient_kings, I l.1675–1728; spell_proc 64411 base l.785: ProcFlags 279552,
+// SpellTypeMask 2, SpellPhaseMask 2):
+// - CheckProc: a proc target (GetProcTarget, l.1690–1693; procTargetOf as the priest's Divine Aegis);
+// - HandleProc of effect 0 (DUMMY), PreventDefaultAction (l.1695–1722): without a heal info nothing; absorb = CalculatePct(GetHeal(), 15.0f)
+//   (int32 of a float; GetHeal the whole heal, its overheal included); when the proc target holds 64413's effect 0 (GetAuraEffect by id, any
+//   caster: "all heals contribute to one bubble"), absorb += its amount (counted down as it absorbs), above 20000 it is set to 200000 as the
+//   script is written ("...but Blizz wrote this instead. See #23152", l.1708–1711: AzerothCore's, followed here), SetAmount and RefreshDuration
+//   of that aura, and nothing is cast; else the holder (GetTarget) casts 64413 at the proc target, triggered, base point 0 = absorb, with the
+//   aura effect.
+auraScripts["spell_item_blessing_of_ancient_kings"] = {
+  checkProc: (c) => procTargetOf(c.holder, c.ev) !== null,
+  prevents: [0],
+  effectProc: {
+    0: (c) => {
+      if (c.ev.heal === undefined) return "prevent";
+      const target = procTargetOf(c.holder, c.ev)!;
+      let absorb = Math.trunc(Math.fround(Math.fround(Math.trunc(c.ev.heal) * 15) / 100));
+      const held = target.auras.find((a) => a.spell === PROTECTION_OF_ANCIENT_KINGS);
+      if (held) {
+        const e = recordOf(PROTECTION_OF_ANCIENT_KINGS)!.effects.find((x) => x.i === 0)!;
+        absorb += heldAmount(held, e);
+        if (absorb > 20000) absorb = 200000;
+        held.amounts = { ...(held.amounts ?? {}), 0: absorb };
+        refreshDuration(c.world, target, held, c.ev.at);
+        return "prevent";
+      }
+      castTriggered(c.world, c.holder, target, PROTECTION_OF_ANCIENT_KINGS, c.ev.at, { amounts: { 0: absorb }, triggeredBy: c.spell, ...(c.held ? { byAura: { holder: c.holder, held: c.held, effect: 0 } } : {}) });
+      return "prevent";
+    },
+  },
+  casts: SCRIPT_CASTS.spell_item_blessing_of_ancient_kings,
+};
+
+/** ProcEventInfo::GetProcTarget: the action target in the actor's event (U l.12577), the actor in the action target's (l.12593). */
+function procTargetOf(holder: Unit, ev: { actor: Unit; target: Unit | null }): Unit | null {
+  return holder === ev.actor ? ev.target : ev.actor;
+}

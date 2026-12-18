@@ -1,0 +1,166 @@
+{
+  "spec": "hunter:hunter:beast-mastery",
+  "source": [
+    {
+      "site": "Wowhead",
+      "title": "Beast Mastery Hunter DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
+      "url": "https://www.wowhead.com/wotlk/guide/classes/hunter/beast-mastery/dps-rotation-cooldowns-abilities-pve",
+      "read": "2026-12-17",
+      "note": "Not readable from here on 17 Dec 2026: the /wotlk/ guide paths answer 404 or serve Cataclysm Classic, and archive.org and Icy Veins refuse the web tool. The order below is mod-playerbots' Beast Mastery strategy; the guide's own order is an open check (docs/GAPS.md)."
+    },
+    {
+      "site": "mod-playerbots",
+      "title": "BeastMasteryHunterStrategy and GenericHunterStrategy",
+      "url": ".pb-build/modules/mod-playerbots/src/Ai/Class/Hunter/Strategy/BeastMasteryHunterStrategy.cpp",
+      "read": "2026-12-17"
+    }
+  ],
+  "notes": {
+    "enGB": "mod-playerbots' Beast Mastery order (BeastMasteryHunterStrategy.cpp l.16–81): {spell:19574} first, {spell:34026} whenever ready, {spell:61006} below 20 %, {spell:49001} kept up, {spell:49045}, {spell:49052} as the filler; {spell:3045}, {spell:53338} and the aspects as its generic hunter triggers (GenericHunterStrategy.cpp l.62–64). {spell:49050} of its list is a Marksmanship talent the Beast Mastery premade lacks. {spell:34477} once at the pull on the main tank, as the Marksmanship bot. {spell:49048} is its area strategy's (two or more enemies), {spell:19577} its trigger at a target on the hunter: neither is here. Wowhead's Beast Mastery guide could not be read; its order is open.",
+    "deDE": "Die Tierherrschaft-Folge von mod-playerbots (BeastMasteryHunterStrategy.cpp Z. 16–81): {spell:19574} zuerst, {spell:34026} sobald bereit, {spell:61006} unter 20 %, {spell:49001} aufrechterhalten, {spell:49045}, {spell:49052} als Füller; {spell:3045}, {spell:53338} und die Aspekte als seine allgemeinen Jäger-Auslöser (GenericHunterStrategy.cpp Z. 62–64). {spell:49050} seiner Liste ist ein Treffsicherheitstalent, das der Tierherrschaft-Vorlage fehlt. {spell:34477} einmal beim Pull auf den Haupttank, wie beim Treffsicherheits-Bot. {spell:49048} gehört zu seiner Flächenstrategie (zwei oder mehr Gegner), {spell:19577} zu seinem Auslöser bei einem Ziel auf dem Jäger: beides fehlt hier. Der Tierherrschaft-Leitfaden von Wowhead konnte nicht gelesen werden; seine Folge ist offen."
+  },
+  "entries": [
+    {
+      "id": "misdirection-pre-pull",
+      "cast": "misdirection",
+      "target": "mainTank",
+      "prePull": 1,
+      "notes": {
+        "enGB": "{spell:34477} on the main tank 1 second before the pull: the Marksmanship bot's opening (Warcraft Tavern's Misdirection rotation opens with it), so the first shots' threat goes to the tank.",
+        "deDE": "{spell:34477} 1 Sekunde vor dem Pull auf den Haupttank: die Eröffnung des Treffsicherheits-Bots (die Irreführungs-Rotation von Warcraft Tavern beginnt damit), damit die Bedrohung der ersten Schüsse an den Tank geht."
+      }
+    },
+    {
+      "id": "auto-shot",
+      "cast": "autoShot",
+      "notes": {
+        "enGB": "{spell:75} on the target; passed over while it already shoots at it (mod-playerbots' Auto Shot).",
+        "deDE": "{spell:75} auf das Ziel; übersprungen, solange er schon darauf schießt (mod-playerbots' Automatischer Schuss)."
+      }
+    },
+    {
+      "id": "kill-command",
+      "cast": "killCommand",
+      "notes": {
+        "enGB": "Off the global cooldown: on cooldown (mod-playerbots' \"kill command\" trigger, 18.5).",
+        "deDE": "Außerhalb der globalen Abklingzeit: bei Abklingzeit (der Auslöser \"kill command\" von mod-playerbots, 18.5)."
+      }
+    },
+    {
+      "id": "rapid-fire",
+      "cast": "rapidFire",
+      "notes": {
+        "enGB": "{spell:3045} at the start and on cooldown (mod-playerbots' \"rapid fire\" trigger, 29).",
+        "deDE": "{spell:3045} zu Beginn und bei Abklingzeit (der Auslöser \"rapid fire\" von mod-playerbots, 29)."
+      }
+    },
+    {
+      "id": "bestial-wrath",
+      "cast": "bestialWrath",
+      "notes": {
+        "enGB": "{spell:19574} on cooldown, with the pet out (mod-playerbots' first default action, 19); with the talent, The Beast Within comes with it.",
+        "deDE": "{spell:19574} bei Abklingzeit, wenn das Tier da ist (die erste Standardaktion von mod-playerbots, 19); mit dem Talent kommt Das Biest in Euch dazu."
+      }
+    },
+    {
+      "id": "aspect-of-the-viper",
+      "cast": "aspectOfTheViper",
+      "when": [
+        {
+          "buff": "aspectOfTheViper",
+          "up": false
+        },
+        {
+          "manaBelow": 7
+        }
+      ],
+      "notes": {
+        "enGB": "Below 7 % mana {spell:34074} (mod-playerbots: below half its low-mana mark of 15 %, HunterTriggers.cpp l.84–93).",
+        "deDE": "Unter 7 % Mana {spell:34074} (mod-playerbots: unter der Hälfte seiner Mana-Schwelle von 15 %, HunterTriggers.cpp Z. 84–93)."
+      }
+    },
+    {
+      "id": "aspect-of-the-dragonhawk",
+      "cast": "aspectOfTheDragonhawk",
+      "when": [
+        {
+          "buff": "aspectOfTheViper",
+          "up": true
+        },
+        {
+          "manaAtLeast": 60
+        }
+      ],
+      "notes": {
+        "enGB": "Back to {spell:61847} at 60 % mana (mod-playerbots, HunterTriggers.cpp l.30–48).",
+        "deDE": "Zurück zu {spell:61847} bei 60 % Mana (mod-playerbots, HunterTriggers.cpp Z. 30–48)."
+      }
+    },
+    {
+      "id": "hunters-mark",
+      "cast": "huntersMark",
+      "when": [
+        {
+          "debuff": "huntersMark",
+          "up": false
+        },
+        {
+          "targetIsBoss": true
+        },
+        {
+          "lifetimeAtLeast": 0.5
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:53338} on the boss only, when it has none of mine, as the Marksmanship bot (Fable, 17 Dec 2026); only on a target that lives at least 0.5 s by the group's estimated damage (mod-playerbots' HuntersMarkTrigger, HunterTriggers.h l.148).",
+        "deDE": "{spell:53338} nur auf den Boss, wenn er keines von mir hat, wie beim Treffsicherheits-Bot (Fable, 17. Dez. 2026); nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 0,5 s lebt (HuntersMarkTrigger von mod-playerbots, HunterTriggers.h Z. 148)."
+      }
+    },
+    {
+      "id": "kill-shot",
+      "cast": "killShot",
+      "when": [
+        {
+          "targetHpBelow": 20
+        }
+      ],
+      "notes": {
+        "enGB": "Below 20 % health {spell:61006} (mod-playerbots' \"target critical health\" trigger, 18).",
+        "deDE": "Unter 20 % Leben {spell:61006} (der Auslöser \"target critical health\" von mod-playerbots, 18)."
+      }
+    },
+    {
+      "id": "serpent-sting",
+      "cast": "serpentSting",
+      "when": [
+        {
+          "debuff": "serpentSting",
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 8
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:49001} when it is gone, on a target that lives at least 8 s by the group's estimated damage (mod-playerbots' \"no stings\" trigger, 17).",
+        "deDE": "{spell:49001}, wenn er fehlt, auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 8 s lebt (der Auslöser \"no stings\" von mod-playerbots, 17)."
+      }
+    },
+    {
+      "id": "arcane-shot",
+      "cast": "arcaneShot",
+      "notes": {
+        "enGB": "{spell:49045} on cooldown (mod-playerbots' default action, 5.3).",
+        "deDE": "{spell:49045} bei Abklingzeit (Standardaktion von mod-playerbots, 5.3)."
+      }
+    },
+    {
+      "id": "steady-shot",
+      "cast": "steadyShot",
+      "notes": {
+        "enGB": "The filler (mod-playerbots' default action, 5.2).",
+        "deDE": "Der Füller (Standardaktion von mod-playerbots, 5.2)."
+      }
+    }
+  ]
+}

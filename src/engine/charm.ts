@@ -57,6 +57,14 @@ export const CHARM_PREMADES: readonly string[] = ["deathknight:tank", "mage:rang
   "warrior:melee:arms",
   "rogue:melee:assassination",
   "warrior:tank", "shaman:ranged", "shaman:healer", "shaman:melee", "paladin:melee", "paladin:healer", "priest:ranged", "warlock:ranged:destruction",
+  "priest:healer:holy",
+
+  // 17 Dec 2026, the further specs (specs.ts specKey): each long key's premade.
+  "rogue:melee:subtlety",
+
+  // 17 Dec 2026: the Beast Mastery Hunter.
+  "hunter:hunter:beast-mastery",
+
   // The Frost Mage (17 Dec 2026).
   "mage:ranged:frost"];
 

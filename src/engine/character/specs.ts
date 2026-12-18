@@ -70,6 +70,16 @@ export interface PetKind { family: number; levelStats: number; talentLink?: stri
   entryAuras?: readonly number[]; summonSpell?: number }
 export const PET_KINDS: Readonly<Record<string, PetKind>> = {
   wolf: { family: 1, levelStats: 1, talentLink: "PremadeHunterPetLink.0.16", autocastOff: [1742, 61676] },
+  // The Beast Mastery Hunter's wolf (17 Dec 2026): his Beast Mastery talent 53270 (effect 1 SPELL_AURA_MOD_PET_TALENT_POINTS +4) makes the
+  // level-80 pet's points 20 (Pet::GetMaxTalentPointsForLevel PET l.2263–2273: (80 − 16) / 4 + the owner's aura), so
+  // PlayerbotFactory::InitPetTalents (PB l.1436–1460: the link for the pet's points) applies the Ferocity link for 20 points,
+  // PremadeHunterPetLink.0.20 (playerbots.conf.dist l.1947). The family: a wolf, as mod-playerbots' option for raid hunters names it ("Only
+  // set wolf pets for hunters for optimal raid performance", Playerbots.HunterWolfPet, playerbots.conf.dist l.1245–1247;
+  // PlayerbotFactory::InitPet l.1527–1532), and for Furious Howl; Wowhead's Beast Mastery pet guide could not be read from here (17 Dec
+  // 2026), so no exotic family (docs/GAPS.md). The 20-point link's Charge 61685 is off too [ours, a deviation from PB, which autocasts it,
+  // PlayerbotFactory::InitPet l.1613–1627]: its chain (SPELL_EFFECT_CHARGE for a pet, the root 53148 and its trigger 57627 at TargetA 0, the
+  // +25 % attack power until the next attack) is not built (docs/GAPS.md).
+  "wolf-beast-mastery": { family: 1, levelStats: 1, talentLink: "PremadeHunterPetLink.0.20", autocastOff: [1742, 61676, 61685] },
   // The warlock's Felhunter (creature 417, CREATURE_FAMILY_FELHUNTER 15) [Fable, 10 Dec 2026]: Shadow Bite autocast; Fel Intelligence stays the
   // hand provider (providers.ts), so its 57567 is off; Devour Magic (its heal 19658, SE l.2824–2831) is not built, off; Spell Lock is the
   // warlock's clicked button (training/actionBar.ts), off.
@@ -119,6 +129,9 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   // https://www.wowhead.com/wotlk/guide/classes/hunter/survival/dps-rotation-cooldowns-abilities-pve) lists "Furious Howl - (Wolf pet only)"
   // among its cooldowns.
   "hunter:hunter:survival": { spec: "survival", premade: 2, self: [61847, 19884], held: [61847, 19884], pet: "wolf" },
+  // The Beast Mastery Hunter (17 Dec 2026): mod-playerbots' "bm pve" (PremadeSpecName.3.0, playerbots.conf.dist l.1916–1920), the
+  // Marksmanship premade's self buffs (Aspect of the Dragonhawk and Track Undead, held), his 20-point wolf (PET_KINDS).
+  "hunter:hunter:beast-mastery": { spec: "beast-mastery", premade: 0, self: [61847, 19884], held: [61847, 19884], pet: "wolf-beast-mastery" },
   // Instant Poison IX on the main hand, Deadly Poison IX on the off hand before the pull (17 Dec 2026): Warcraft Tavern's "PvE Combat Rogue
   // Gems, Enchants & Consumables - WotLK Classic" (Nevermore, read 17 Dec 2026, https://www.warcrafttavern.com/wotlk/guides/pve-combat-rogue-
   // gems-enchants-consumables/): "You should be using Instant Poison IX on your main hand, and Deadly Poison IX on your off-hand weapon".
@@ -129,7 +142,15 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   // https://www.wowhead.com/wotlk/guide/classes/rogue/assassination/dps-bis-gear-pve-phase-4) pairs them in its weapon table: [item=43233]
   // on the 1.4 s dagger, [item=43231] on the 1.8 s one, for that very pair (rank 1, the heroic versions 50621 and 50736).
   "rogue:melee:assassination": { spec: "assassination", premade: 0, self: [], imbues: { 16: 57973, 17: 57968 } },
+  // The Subtlety Rogue (17 Dec 2026): mod-playerbots' "subtlety pve" premade (playerbots.conf.dist PremadeSpecName.4.2, its link and glyphs
+  // l.1971–1974). Instant Poison IX on the main hand, Deadly Poison IX on the off hand, as the Combat Rogue's: Wowhead's "Subtlety Rogue DPS
+  // Talent Builds and Glyphs" (WotLK Classic, updated 2023/09/22, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/rogue/subtlety/
+  // dps-talent-builds-glyphs-pve): "[the main hand] with [spell=57968] … The offhand … have [spell=57973] on it".
+  "rogue:melee:subtlety": { spec: "subtlety", premade: 2, self: [], imbues: { 16: 57968, 17: 57973 } },
   "priest:healer": { spec: "discipline", premade: 0, self: [48168], held: [48168] }, // Inner Fire, held on a runner (S7a2 Task 10)
+  // The Holy Priest (17 Dec 2026): mod-playerbots' "holy pve" premade (PremadeSpecName.5.1, playerbots.conf.dist l.2000–2003); Inner Fire
+  // held on a runner as the Discipline Priest's (its charges). No form: Holy has none in 3.3.5 (Chakra came with Cataclysm).
+  "priest:healer:holy": { spec: "holy", premade: 1, self: [48168], held: [48168] },
   // Inner Fire held on a runner as the Discipline Priest's (its charges; 13 Dec 2026: a passive Inner Fire threw at the boss's first hit), Shadowform.
   "priest:ranged": { spec: "shadow", premade: 2, self: [48168, 15473], held: [48168] },
   "deathknight:tank": { spec: "blood", premade: 0, self: [48263] },        // Frost Presence (3.3.5's tank presence)
@@ -457,6 +478,19 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // (TargetCreatureType 71: the dummy is mechanical, the cultists are immune to MECHANIC_SAPPED, and every trained target is in combat once
   // the fight is on, SPELL_ATTR1_ONLY_PEACEFUL_TARGETS: it lands only before a pull on a humanoid). Not built or left out (docs/GAPS.md): Dismantle 51722 (the disarm auras 67, 254, 278 on a creature), Deadly Throw (a thrown weapon; the premade carries a crossbow), Envenom (built for the Assassination Rogue below, 17 Dec 2026; it needs Deadly Poison on the target, TargetAuraState 16), Distract.
   "rogue:melee": [48638, 48668, 6774, 48672, 8647, 1766, 13750, 13877, 48659, 26669, 31224, 11305, 8643, 1776, 2094, 26889, 1784, 1833, 48691, 48676, 48657, 5938, 51723, 51690, 57934, 51724],
+  // The Subtlety Rogue (17 Dec 2026): Wowhead's "Subtlety Rogue DPS Rotation, Cooldowns, and Abilities" (WotLK Classic, Simonize, updated
+  // 2022/08/09, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/rogue/subtlety/dps-rotation-cooldowns-abilities-pve; its text is
+  // the page's embedded guide markup) and mod-playerbots' rogue actions (.pb-build/modules/mod-playerbots/src/Ai/Class/Rogue), only the
+  // premade's spells (characters.json specs known and talents). The keyed row, the guide's rotation and cooldowns: Hemorrhage 48660 ("a very
+  // cheap combo point builder"), Eviscerate 48668, Slice and Dice 6774, Rupture 48672, Expose Armor 8647 (its "highest priority debuff"), Shadow
+  // Dance 51713, Ambush 48691 and Garrote 48676 (in the dance), Shadowstep 36554, Premeditation 14183, Preparation 14185, Vanish 26889 ("into
+  // Master of Subtlety"); then Stealth 1784, Tricks of the Trade 57934, Kick 1766, and the class's shared spells of the Combat Rogue's bar:
+  // Backstab 48657, Sinister Strike 48638, Fan of Knives 51723 (the guide's AoE at six enemies), Feint 48659, Evasion 26669, Cloak of Shadows
+  // 31224, Sprint 11305, Kidney Shot 8643, Cheap Shot 1833, Gouge 1776, Blind 2094, Shiv 5938, Sap 51724. Not the premade's talents: Ghostly
+  // Strike (the guide's), Adrenaline Rush, Blade Flurry, Killing Spree, Cold Blood. Left out (docs/GAPS.md): Dismantle, Deadly Throw, Envenom,
+  // Distract, as the Combat Rogue's.
+  "rogue:melee:subtlety": [48660, 48668, 6774, 48672, 8647, 51713, 48691, 48676, 36554, 14183, 14185, 26889, 1784, 57934, 1766, 48657, 48638, 51723,
+    48659, 26669, 31224, 11305, 8643, 1833, 1776, 2094, 5938, 51724],
   // The Assassination Rogue (17 Dec 2026; mod-playerbots' "as pve" premade, PremadeSpecName.4.0): the list is Wowhead's "Assassination Rogue
   // DPS Rotation, Cooldowns, and Abilities" (Simonize, updated 2023/09/07, read 17 Dec 2026,
   // https://www.wowhead.com/wotlk/guide/classes/rogue/assassination/dps-rotation-cooldowns-abilities-pve): its rotation Mutilate 48666, Envenom
@@ -548,8 +582,8 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Image 55342, and the class's utility the Fire Mage's bar holds: Counterspell 2139, Ice Block 45438, Remove Curse 475, Arcane Explosion
   // 42921, Fire Blast 42873 (the guide's spell while moving), Flamestrike 42926, Frost Nova 42917, Fire Ward 43010, Frost Ward 43012, Ice Lance
   // 42914, Fireball 42833, Scorch 42859, Polymorph 12826. Out (docs/GAPS.md): Frostbolt 42842 (PB's spell for an arcane-immune target) and Cone
-  // of Cold 42931, the spells the premade's Frostbite 12496 affects: its SPELL_AURA_ADD_TARGET_TRIGGER 109 (Spell::PrepareTriggersExecutedOnHit
-  // S l.9214–9238, DoTriggersOnSpellHit l.3378–3407) is not built; Focus Magic 54646 (a playbook provision, as the Fire Mage's), Conjure Mana
+  // of Cold 42931, the spells the premade's Frostbite 12496 affects (its SPELL_AURA_ADD_TARGET_TRIGGER 109 is built since 18 Dec 2026, cast.ts
+  // doTriggersOnSpellHit; the guide names neither spell, docs/GAPS.md); Focus Magic 54646 (a playbook provision, as the Fire Mage's), Conjure Mana
   // Gem 42985, Arcane Intellect (a fixed-share provision), Blink, Slow Fall, Spellsteal, Invisibility, Mana Shield (as the Fire Mage's).
   "mage:ranged:arcane": [42897, 42846, 44781, 12042, 12043, 12472, 12051, 42987, 55342, 2139, 45438, 475, 42921, 42873, 42926, 42917,
     43010, 43012, 42914, 42833, 42859, 12826],
@@ -661,6 +695,18 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Holy Nova 48078, and the damage spells a Discipline priest weaves in: Smite 48123, Holy Fire 48135, Mind Blast 48127, Shadow Word: Pain
   // 48125, Shadow Word: Death 48158, Devouring Plague 48300, Mind Sear 53023. Out (docs/GAPS.md): Mass Dispel 32375, the single-target raid buffs, Circle of Healing and Guardian Spirit (not the premade's talents).
   "priest:healer": [48066, 48071, 48063, 48120, 48173, 48068, 48072, 53007, 48113, 33206, 10060, 14751, 64843, 64901, 988, 552, 48168, 6346, 10890, 586, 48078, 48123, 48135, 48127, 48125, 48158, 48300, 53023, 10955, 34433],
+  // The Holy Priest's full bar (17 Dec 2026; Wowhead's "Holy Priest Healer Rotation, Cooldowns, and Abilities", updated 2023-08-12, read
+  // 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/priest/holy/healer-rotation-cooldowns-abilities-pve, its text read from the
+  // page's guide markup; mod-playerbots' HolyPriestStrategy and GenericPriestStrategy the second source, .pb-build/modules/mod-playerbots/src/
+  // Ai/Class/Priest): its healing spells Prayer of Mending 48113, Circle of Healing 48089, Flash Heal 48071, Binding Heal 48120, Renew 48068,
+  // Prayer of Healing 48072, Greater Heal 48063; its cooldowns Guardian Spirit 47788, Inner Focus 14751, Divine Hymn 64843, Hymn of Hope
+  // 64901, Shadowfiend 34433; Power Word: Shield 48066, Inner Fire 48168, Fade 586; the cures Dispel Magic 988 and Abolish Disease 552; and
+  // the class's raid utility and damage spells the Discipline kit has: Fear Ward 6346, Psychic Scream 10890, Holy Nova 48078, Smite 48123,
+  // Holy Fire 48135, Mind Blast 48127, Shadow Word: Pain 48125, Shadow Word: Death 48158, Devouring Plague 48300, Mind Sear 53023, Shackle
+  // Undead 10955. Out (docs/GAPS.md): Desperate Prayer 48173 and Lightwell 48087 (not the "holy pve" premade's talents; the guide too says
+  // Lightwell "is not used"), Mass Dispel 32375 and the single-target raid buffs (as the Discipline Priest's).
+  "priest:healer:holy": [48113, 48089, 48071, 48120, 48068, 48072, 48063, 988, 552, 47788, 64843, 14751, 48066, 64901, 48168, 586, 34433,
+    6346, 10890, 48078, 48123, 48135, 48127, 48125, 48158, 48300, 53023, 10955],
   // The Frost Death Knight (S12a1, docs/superpowers/plans/2026-12-07-frost-dk-s12a1.md), grown task by task: Obliterate 51425 (Task 2);
   // Icy Touch 49909, Plague Strike 49921, Blood Strike 49930 and Frost Strike 55268 (Task 3: Glacier Rot's melee case is Frost Strike's;
   // Task 5 tests its strike); Howling Blast 51411 (Task 6);
@@ -697,6 +743,16 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Thrill of the Hunt, Expose Weakness, Master Tactician and Hunter vs. Wild are the premade's talents (scripts/hunter.ts, petSheet.ts).
   "hunter:hunter:survival": [75, 60053, 63672, 49050, 49052, 49048, 61006, 49001, 53338, 61847, 34074, 3045, 19884, 34026, 34477, 58434,
     781, 5384, 19263, 3034, 3043, 2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809, 49012],
+  // The Beast Mastery Hunter (17 Dec 2026; the list: Wowhead's Beast Mastery Hunter guide,
+  // https://www.wowhead.com/wotlk/guide/classes/hunter/beast-mastery/dps-rotation-cooldowns-abilities-pve (its text did not come through the
+  // web tool, 17 Dec 2026), and mod-playerbots' Ai/Class/Hunter/Strategy/BeastMasteryHunterStrategy.cpp and GenericHunterStrategy.cpp; only
+  // the "bm pve" premade's spells): the Marksmanship kit less its talents (Aimed Shot 49050, Chimera Shot 53209, Readiness 23989, Silencing
+  // Shot 34490), + the premade's talents Bestial Wrath 19574 (spell_hun_bestial_wrath; The Beast Within 34471 through its owner,
+  // scripts/hunterBeastMastery.ts) and Intimidation 19577 (spell_hun_intimidation; useless on a boss, which is stun immune, so clicked only).
+  // The passive talents ride the premade: Ferocious Inspiration, Kindred Spirits, Serpent's Swiftness, Invigoration (hunterPet.ts), Cobra
+  // Strikes (hunterBeastMastery.ts), Longevity, Beast Mastery (the wolf's 20 points, PET_KINDS). No Focus Fire in 3.3.5 (a Cataclysm spell).
+  "hunter:hunter:beast-mastery": [75, 49052, 49045, 49048, 61006, 49001, 53338, 61847, 34074, 3045, 34026, 19574, 19577, 19884, 34477, 58434,
+    781, 5384, 19263, 3034, 3043, 2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809],
 };
 
 /**
@@ -706,7 +762,9 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
  * and the Discipline Priest, a healer, whose bar and frames came with S7c2 (docs/superpowers/plans/2026-12-07-disc-priest-s7c2.md).
  * A kit alone does not put the human on the runner.
  */
-export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "mage:ranged:frost", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank", "mage:ranged:arcane", "hunter:hunter:survival", "warrior:melee:arms", "rogue:melee:assassination", "warlock:ranged:destruction"]);
+export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "mage:ranged:frost", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank", "mage:ranged:arcane", "hunter:hunter:survival", "warrior:melee:arms", "rogue:melee:assassination", "warlock:ranged:destruction",
+  "priest:healer:holy",
+  "rogue:melee:subtlety", "hunter:hunter:beast-mastery"]);
 
 /**
  * Spells the reference captures make others cast at a character (stage S2b, tools/parity-dk.ts npc): the level 83 NPC's
@@ -743,7 +801,8 @@ export const DRUID_S3A_DATA: readonly number[] = [48441, 48443, 48451, 53251, 50
  */
 // deathknight:melee from S12a1 Task 7 (the lab's white swings for Killing Machine), not S12c1: it changes no fight, as paladin:tank in
 // S6a (only enabled bots swing, bots.ts).
-export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "paladin:tank", "deathknight:melee", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "shaman:melee", "druid:melee", "druid:tank", "warrior:melee:arms", "rogue:melee:assassination"]);
+export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "paladin:tank", "deathknight:melee", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "shaman:melee", "druid:melee", "druid:tank", "warrior:melee:arms", "rogue:melee:assassination",
+  "rogue:melee:subtlety"]);
 /** Whether `cls:role` is in MELEE_SPECS, by class and role without building the key (the bots' and the swing's per-step question). */
 const MELEE_ROLES = new Map<string, Set<string>>();
 for (const spec of MELEE_SPECS) { const [cls, role] = spec.split(":") as [string, string]; MELEE_ROLES.set(cls, (MELEE_ROLES.get(cls) ?? new Set()).add(role)); }
@@ -792,6 +851,12 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "hunter:hunter:survival": {
     autoShot: 75, killShot: 61006, explosiveShot: 60053, serpentSting: 49001, blackArrow: 63672, aimedShot: 49050, steadyShot: 49052,
     killCommand: 34026, rapidFire: 3045, huntersMark: 53338, misdirection: 34477, aspectOfTheViper: 34074, aspectOfTheDragonhawk: 61847,
+  },
+  // The Beast Mastery Hunter's bot (17 Dec 2026, server/rotations/beast-mastery-hunter.json, mod-playerbots' Beast Mastery strategy): its casts,
+  // Hunter's Mark 53338 and Serpent Sting 49001 as the debuffs their own casts leave, Aspect of the Viper as its own buff.
+  "hunter:hunter:beast-mastery": {
+    autoShot: 75, killShot: 61006, serpentSting: 49001, arcaneShot: 49045, steadyShot: 49052, killCommand: 34026, bestialWrath: 19574,
+    rapidFire: 3045, huntersMark: 53338, misdirection: 34477, aspectOfTheViper: 34074, aspectOfTheDragonhawk: 61847,
   },
   "warlock:ranged": {
     shadowBolt: 47809, corruption: 47813, curseOfAgony: 47864, unstableAffliction: 47843, lifeTap: 57946, haunt: 59164, drainSoul: 47855,
@@ -879,6 +944,12 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     sinisterStrike: 48638, eviscerate: 48668, sliceAndDice: 6774, rupture: 48672, exposeArmor: 8647, adrenalineRush: 13750,
     bladeFlurry: 13877, sunderArmorDebuff: 58567, killingSpree: 51690, tricksOfTheTrade: 57934,
   },
+  // 17 Dec 2026, the Subtlety Rogue's bot (server/rotations/subtlety-rogue.json, Wowhead's guide): its casts, Shadow Dance as its buff and
+  // cooldown, Sunder Armor's debuff 58567 (Expose Armor does not stack with it).
+  "rogue:melee:subtlety": {
+    hemorrhage: 48660, eviscerate: 48668, sliceAndDice: 6774, rupture: 48672, exposeArmor: 8647, sunderArmorDebuff: 58567, shadowDance: 51713,
+    ambush: 48691, garrote: 48676, shadowstep: 36554, vanish: 26889, tricksOfTheTrade: 57934,
+  },
   // 17 Dec 2026, the Assassination Rogue's bot (server/rotations/assassination-rogue.json): its casts, Hunger for Blood's buff 63848,
   // Overkill's 58427, a warrior's Sunder Armor debuff 58567.
   "rogue:melee:assassination": {
@@ -949,5 +1020,18 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     fearWard: 6346, psychicScream: 10890, fade: 586, holyNova: 48078, smite: 48123, holyFire: 48135, mindBlast: 48127, shadowWordPain: 48125,
     shadowWordDeath: 48158, devouringPlague: 48300, mindSear: 53023, shadowfiend: 34433, shackleUndead: 10955,
     weakenedSoul: 6788, rapture: 47537, borrowedTime: 59891,
+  },
+  // The Holy Priest's bot (17 Dec 2026, server/rotations/holy-priest.json, Wowhead's Holy guide): its casts (KITS), and the auras its
+  // conditions read: Weakened Soul 6788 (as the Discipline Priest's), Surge of Light 33151 (the talent 33154's buff: a free, instant Flash
+  // Heal), Serendipity 63734 (the talent 63737's buff, stacking to 3: Greater Heal and Prayer of Healing faster), Renew 48068 as the HoT on the
+  // target; Inner Focus 14751 and Inner Fire 48168 are their kit spells' auras.
+  "priest:healer:holy": {
+    prayerOfMending: 48113, circleOfHealing: 48089, flashHeal: 48071, bindingHeal: 48120, renew: 48068, prayerOfHealing: 48072, greaterHeal: 48063,
+    dispelMagic: 988, abolishDisease: 552, guardianSpirit: 47788, divineHymn: 64843, innerFocus: 14751, powerWordShield: 48066, hymnOfHope: 64901,
+    innerFire: 48168, fade: 586, shadowfiend: 34433,
+    // The full bar's: names for the human's spells; the bot's rotation casts none of them.
+    fearWard: 6346, psychicScream: 10890, holyNova: 48078, smite: 48123, holyFire: 48135, mindBlast: 48127, shadowWordPain: 48125,
+    shadowWordDeath: 48158, devouringPlague: 48300, mindSear: 53023, shackleUndead: 10955,
+    weakenedSoul: 6788, surgeOfLight: 33151, serendipity: 63734,
   },
 };

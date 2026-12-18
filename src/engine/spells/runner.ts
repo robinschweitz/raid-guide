@@ -57,7 +57,7 @@ import { ATTR, AURA_EFFECTS, carriedItem, EFFECT, hasAttr, isAbsentSpell, isNext
 import { DEST_CASTER_FRONT } from "./traps.ts";
 import { auraScripts, castProvisions, inScript, provisionHooks, requireScript, takenHooks } from "./hooks.ts";
 import { isImmuneToModelHeal, isImmuneToOutsideHit, isImmuneToPhysical } from "./immunity.ts";
-import { AURA, auraKey, auraProductF, auraSum, heldSum, type CastContext } from "./mods.ts";
+import { AURA, auraKey, auraProductF, auraSum, heldProductF, heldSum, type CastContext } from "./mods.ts";
 import { isMeleeSpec, KITS, RAID_CARRY, SPECS, specKeyOf } from "../character/specs.ts";
 import { guardianKindOf } from "../character/guardianKinds.ts";
 import { summonCreatureOf } from "./summonData.ts";
@@ -80,11 +80,12 @@ import { autoShotDue, runAutoShot, startAutoRepeat } from "./autoRepeat.ts";
 import "./stamina.ts";
 // The held auras that move a runner's sheet (S6a Task 2): its listener registers at import.
 import { refreshHeld, remadeSheet } from "../character/held.ts";
-import { AURA_CASTS, DISPEL_CASTS, DUMMY_CASTS, PERIODIC_DUMMY_CASTS, SCHOOL_DMG_CASTS, EFFECT_CASTS, SPECIFIC_MOD_CASTS, EFFECT_DUMMY_CASTS } from "./scripts/casts.ts";
+import { AURA_CASTS, DISPEL_CASTS, DUMMY_CASTS, PERIODIC_DUMMY_CASTS, SCHOOL_DMG_CASTS, EFFECT_CASTS, SPECIFIC_MOD_CASTS, EFFECT_DUMMY_CASTS, SPIRIT_OF_REDEMPTION } from "./scripts/casts.ts";
 // Aura::HandleAuraSpecificMods' cases (S7a1 Task 5): its listener registers at import.
 import "./specificMods.ts";
 import "./auraDummy.ts";
 import "./selfRes.ts";
+import "./spiritOfRedemption.ts";
 import { removeArea, tickArea, updateTargets } from "./area.ts";
 import { updateAreaTargets } from "./areaAura.ts";
 import { isPeriodicDamage, modelHeal, moduleDamage } from "./taken.ts";
@@ -802,6 +803,10 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     }
   };
   for (const id of kit) add(id, false, `kit spell ${id}`);
+  // Spirit of Redemption's casts at the death (spiritOfRedemption.ts: Unit::Kill U l.13821, HandleShapeshiftBoosts SAE l.1454, l.1461,
+  // HandleSpiritOfRedemption SAE l.1916–1917), checked as the kit's when the sheet holds the talent.
+  if (unit.sheet!.auras.includes(SPIRIT_OF_REDEMPTION.talent))
+    for (const id of [SPIRIT_OF_REDEMPTION.spell, ...SPIRIT_OF_REDEMPTION.form, SPIRIT_OF_REDEMPTION.immunity]) add(id, true, `Spirit of Redemption ${SPIRIT_OF_REDEMPTION.talent} casts ${named(id)}`);
   // The weapons' type-1 enchant spells, cast triggered by procs.ts castItemCombatSpell (P l.7521–7604; S12a2 Task 5). That cast keeps the
   // spell's own cooldowns (TRIGGERED_FULL_MASK & ~TRIGGERED_IGNORE_SPELL_AND_CATEGORY_CD, l.7602), which castTriggered ignores: one with a
   // cooldown is not built.
@@ -998,11 +1003,15 @@ function manaAdd(caster: Unit, state: CasterState, now: number, elapsed: number)
   // A held MOD_MANA_REGEN_INTERRUPT (Spirit Tap 15271): GetTotalAuraModifier over every aura, at most 100, of the spirit part only
   // (SS l.962–967); without one the sheet's figure exactly.
   const heldInterrupt = casting && caster.auras.length ? heldSum(caster, AURA.MOD_MANA_REGEN_INTERRUPT) : 0;
-  if (heldInterrupt) {
+  // A held MOD_POWER_REGEN_PERCENT of POWER_MANA (Holy Concentration 63725; the Holy Priest, 17 Dec 2026): GetTotalAuraMultiplierByMiscValue
+  // on the spirit part (SS l.950–952), before the interrupt's share of it (l.962–967); the sheet's spirit part holds the passive ones.
+  const heldPct = caster.auras.length ? heldProductF(caster, AURA.MOD_POWER_REGEN_PERCENT, (e) => e.misc === POWER.MANA) : 1;
+  if (heldInterrupt || heldPct !== 1) {
     const parts = sheet.manaRegenParts;
-    if (!parts) throw new Error(`${caster.name}: a held MOD_MANA_REGEN_INTERRUPT without the sheet's mana regeneration parts`);
-    const interrupt = Math.min(100, parts.interrupt + heldInterrupt);
-    mp5 = (parts.flat + (parts.spirit * interrupt) / 100) * 5;
+    if (!parts) throw new Error(`${caster.name}: a held MOD_MANA_REGEN_INTERRUPT or MOD_POWER_REGEN_PERCENT without the sheet's mana regeneration parts`);
+    const spirit = parts.spirit * heldPct;
+    const interrupt = casting ? Math.min(100, parts.interrupt + heldInterrupt) : 100;
+    mp5 = (parts.flat + (spirit * interrupt) / 100) * 5;
   }
   // The runner's MOD_POWER_REGEN entries of POWER_MANA (GetTotalAuraModifierByMiscValue, StatSystem.cpp l.954); without one the figure
   // stays the sheet's exactly (every golden run).
@@ -1075,7 +1084,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
       state.inCombat = fighting;
       // Unit::UpdateReactives (U l.13015–13056, from Unit::Update l.636): REACTIVE_OVERPOWER's end clears a warrior's combo points
       // (l.13038–13043; procs.ts attackerReactives), at the step as the server's at its update.
-      if (state.overpowerUntil !== undefined && state.overpowerUntil <= world.time) { delete state.overpowerUntil; if (unit.cls === "warrior") clearComboPoints(unit); }
+      if (state.overpowerUntil !== undefined && state.overpowerUntil <= world.time) { delete state.overpowerUntil; if (unit.cls === "warrior") clearComboPoints(world, unit, world.time); }
     }
     // Moving cancels a cast under way (cast.ts cancelCast: Spell::cancel S l.3829–3911, no cost; a cast with a cast time
     // loses its GCD, a channel keeps it). The movement is seen in this step, so it counts from the step's start: no

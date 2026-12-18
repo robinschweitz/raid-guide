@@ -17,7 +17,7 @@ import { SpellRecords } from "../src/gateway/SpellRecords.ts";
 import { allSheetEntries, AMMO, ENHANCEMENTS } from "../src/training/Gear.ts";
 import { CLASS_RACES } from "../src/training/Looks.ts";
 import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, HELLSCREAMS_WARSONG, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, PET_KINDS, RACIALS, RAID_BUFFS, RAID_CARRY, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS, STANCE_SPELLS, STRENGTH_OF_WRYNN } from "../src/engine/character/specs.ts";
-import { AURA_CASTS, DUMMY_CASTS, PERIODIC_DUMMY_CASTS, EFFECT_CASTS, SCHOOL_DMG_CASTS, DISPEL_CASTS, SCRIPT_CASTS, SCRIPT_ITEMS, SCRIPT_READS, SELF_RES, REINCARNATION, SCRIPT_RANK_CHAINS, SHAPESHIFT_CASTS, SPECIFIC_MOD_CASTS, EFFECT_DUMMY_CASTS } from "../src/engine/spells/scripts/casts.ts";
+import { AURA_CASTS, DUMMY_CASTS, PERIODIC_DUMMY_CASTS, EFFECT_CASTS, SCHOOL_DMG_CASTS, DISPEL_CASTS, SCRIPT_CASTS, SCRIPT_ITEMS, SCRIPT_READS, SELF_RES, REINCARNATION, SPIRIT_OF_REDEMPTION, SCRIPT_RANK_CHAINS, SHAPESHIFT_CASTS, SPECIFIC_MOD_CASTS, EFFECT_DUMMY_CASTS } from "../src/engine/spells/scripts/casts.ts";
 import { CROWD_CONTROL_CASTS, MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES, REFERENCE_ENTRIES } from "../src/engine/bosses/entries.ts";
 import { BLESSING_TARGET, BUFF_AURAS, CAST_BUFF_MIN_MS, CHOICE_DEFAULTS, DAMAGE_AURAS, DAMAGE_EFFECTS, DEBUFF_AURAS, DEFERRED, ENEMY_TARGET, HAND_PROVIDERS, JUDGEMENT_DEBUFFS, PARTY_TARGETS, HEROISM, EXHAUSTION, SATED, FOCUS_MAGIC,
@@ -318,7 +318,7 @@ const castIds = new Set<number>([...kitIds, ...Object.values(SCRIPT_CASTS).flat(
 // SpellLevel is at most the pet's level), its passives its entry's InitStatsForLevel AddAura list (PET l.1228–1236). Its summon spell
 // (`summonSpell`) is a cast spell.
 const pets: Record<string, { family: number; levelStats: { health: number; armor: number; stats: number[]; mana?: number }; speedRate: number; attackTime: number; damage: [number, number];
-  spells: number[]; passives: number[]; talents: number[]; autocastOff: number[]; combatReach: number; summon?: true; entry?: number }> = {};
+  spells: number[]; passives: number[]; talents: number[]; autocastOff: number[]; combatReach: number; summon?: true; entry?: number; scale?: number }> = {};
 {
   const files = new ClientFiles(config.clientDirectory);
   const clientTable = async (file: string): Promise<Dbc> => {
@@ -392,9 +392,25 @@ const pets: Record<string, { family: number; levelStats: { health: number; armor
       if (school !== 0) throw new Error(`pet ${kind}: a melee school ${school} (SetMeleeDamageSchool PET l.1124–1127) is not built`);
       pets[kind] = { family: def.family, levelStats: { health: health!, armor: armor!, stats: stat, mana }, speedRate: 1.15, attackTime: baseAttackTime >= 1000 ? baseAttackTime : 2000,
         damage: [minDamage, maxDamage], spells, passives, talents: chosen, autocastOff: [...def.autocastOff], combatReach: reach, summon: true, entry: def.levelStats };
-    } else
+    } else {
+    // A hunter pet's native scale (Pet::GetNativeObjectScale PET l.2502–2551, the Beast Mastery Hunter, 17 Dec 2026): CreatureFamily.dbc's
+    // minScale (field 1), minScaleLevel (2), maxScale (3), maxScaleLevel (4) at the pet's level, maxScale 1 for the exotic families of its
+    // switch (l.2523–2537); its combat reach is DEFAULT_COMBAT_REACH 1.5 times the scale (Creature::SetObjectScale CR l.3591–3606: a pet's).
+    const f = Math.fround;
+    // A hunter pet always has its CreatureFamily row (family 0 is a SUMMON_PET's, the branch above).
+    const familyRow = family!;
+    const minScale = families.f32(familyRow, 1), minScaleLevel = families.u32(familyRow, 2), maxScaleLevel = families.u32(familyRow, 4);
+    if (!(minScale > 0)) throw new Error(`pet ${kind}: CreatureFamily ${def.family} has no minScale (the DB scale of PET l.2549–2550 is not built)`);
+    const EXOTIC_MAX_1 = [38, 45, 8, 39, 34, 43, 3, 21, 32, 44, 27]; // CREATURE_FAMILY_CHIMAERA … WIND_SERPENT (SharedDefines.h l.2646–2683)
+    const maxScale = EXOTIC_MAX_1.includes(def.family) ? 1 : families.f32(familyRow, 3);
+    let minLevelScaleMod = LEVEL >= minScaleLevel ? f(LEVEL / minScaleLevel) : 0;
+    const maxScaleMod = f(maxScaleLevel - minScaleLevel);
+    if (minLevelScaleMod > maxScaleMod) minLevelScaleMod = maxScaleMod;
+    const scaleMod = maxScaleLevel !== minScaleLevel ? f(minLevelScaleMod / maxScaleMod) : 0;
+    const scale = Math.min(f(f(f(maxScale - minScale) * scaleMod) + minScale), f(maxScale));
     pets[kind] = { family: def.family, levelStats: { health: health!, armor: armor!, stats: stat }, speedRate: 1.15, attackTime: 2000, damage: [LEVEL - Math.trunc(LEVEL / 4), LEVEL + Math.trunc(LEVEL / 4)],
-      spells, passives, talents: chosen, autocastOff: [...def.autocastOff], combatReach: 1.5 };
+      spells, passives, talents: chosen, autocastOff: [...def.autocastOff], combatReach: f(1.5 * scale), scale };
+    }
     for (const id of [...spells, ...passives, ...chosen]) spellIds.add(id);
     // Its non-passive spells are cast (their cast fields); the passives are its sheet's auras.
     for (const id of [...spells, ...chosen]) if (!isPassive(id)) castIds.add(id);
@@ -431,6 +447,8 @@ for (const id of Object.values(SHAPESHIFT_CASTS).flat()) castIds.add(id);
 for (const id of Object.values(SELF_RES)) castIds.add(id);
 // Reincarnation's 21169 (casts.ts REINCARNATION, P l.12998–13000).
 castIds.add(REINCARNATION.spell);
+// Spirit of Redemption's form and its auras (casts.ts SPIRIT_OF_REDEMPTION, U l.13786–13823, SAE l.1425–1428, l.1914–1918).
+for (const id of [SPIRIT_OF_REDEMPTION.spell, ...SPIRIT_OF_REDEMPTION.form, SPIRIT_OF_REDEMPTION.immunity]) castIds.add(id);
 // The kits' summons (17 Dec 2026, src/engine/summons.ts; the shaman's totems first): every kit spell's SPELL_EFFECT_SUMMON 28, its
 // SummonProperties (EffectMiscValueB; SummonProperties.dbc fields 0 Id, 1 Category, 2 Faction, 3 Type, 4 Slot, 5 Flags; Spell::EffectSummonType
 // SE l.2448–2557 dispatches on Category and Type, SharedDefines.h l.3516–3555) and its creature (EffectMiscValue): creature_template's
@@ -880,7 +898,9 @@ const CHARM_INFO_PREMADES: string[] = [];
 }
 // The closure of triggered spells: an aura effect (SpellEffectInfo::IsAura, SI l.363–366, 378–407) of
 // PROC_TRIGGER_SPELL 42 or DUMMY 4 (both AuraEffect::HandleProcTriggerSpellAuraProc, SAE l.1323–1325, l.6935–6950; the Retribution T10 2P
-// 70765's 70769, 11 Dec 2026), PERIODIC_TRIGGER_SPELL 23
+// 70765's 70769, 11 Dec 2026), ADD_TARGET_TRIGGER 109 (Spell::PrepareTriggersExecutedOnHit S l.9214–9238, cast at each hit target by
+// DoTriggersOnSpellHit l.3378–3407; Shadow Weaving's 15258, Blood Frenzy's 30070, Frostbite's 12494, Predatory Strikes' 69369, 18 Dec 2026),
+// PERIODIC_TRIGGER_SPELL 23
 // (SAE l.6032), their _WITH_VALUE forms 231 (SAE l.6952) and 227 (SAE l.6273), or the effects TRIGGER_SPELL 64
 // (Spell::EffectTriggerSpell, SpellEffects.cpp l.808), TRIGGER_MISSILE 32 (l.984), TRIGGER_SPELL_WITH_VALUE 142 and TRIGGER_MISSILE_SPELL_WITH_VALUE 148 (l.220)
 // names a spell the runner casts. A trigger id Spell.dbc does not have is nothing in AzerothCore too
@@ -962,7 +982,7 @@ const absent = new Set<number>();
         castIds.add(cast);
         if (!seen.has(cast)) { seen.add(cast); queue.push(cast); }
       }
-      const triggers = trigger && ((TRIGGER_AURA_EFFECTS.has(effect) && [42, 23, 231, 227, 4].includes(aura)) || [64, 32, 142, 148].includes(effect));
+      const triggers = trigger && ((TRIGGER_AURA_EFFECTS.has(effect) && [42, 23, 231, 227, 4, 109].includes(aura)) || [64, 32, 142, 148].includes(effect));
       if (!triggers || castIds.has(trigger)) continue;
       // A trigger neither Spell.dbc nor spell_dbc has: EffectTriggerSpell logs and does nothing (SE l.931–937); the runner skips
       // exactly these (data.ts isAbsentSpell).
@@ -1257,9 +1277,10 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   [[67, 26017], (s) => { effectOf(s, 0).misc = 0; }],
   // SIC l.651–655: Silencing Shot (only cast spells carry a speed).
   [[34490, 41084, 42671], (s) => { if (s.cast) s.cast.speed = 0; }],
-  // SIC l.43–58: SPELL_ATTR3_ALWAYS_HIT for Explosive Shot's damage 53352 (with Thorns, Slam's and Execute's triggered spells; the Survival
-  // Hunter, 17 Dec 2026).
-  [[53352], (s) => setAttrEx(s, 3, ATTR3_ALWAYS_HIT)],
+  // SIC l.43–58: SPELL_ATTR3_ALWAYS_HIT for Explosive Shot's damage 53352 (the Survival Hunter, 17 Dec 2026) and Slam's and Execute's
+  // triggered spells 50783 and 20647 (l.54–55; the Fury parity stage, 18 Dec 2026: without it the engine rolled a second miss, dodge,
+  // parry and block on the triggered hit after 47475's and 47471's own roll). Thorns' ranks are not in the data.
+  [[53352, 50783, 20647], (s) => setAttrEx(s, 3, ATTR3_ALWAYS_HIT)],
   // SIC l.664–668: Hunter's Mark, every rank: SPELL_DAMAGE_CLASS_MAGIC (cast spells only), SPELL_ATTR3_ALWAYS_HIT 0x40000 (SD l.499).
   [[1130, 14323, 14324, 14325, 53338], (s) => { if (s.cast) s.cast.dmgClass = 1; setAttrEx(s, 3, ATTR3_ALWAYS_HIT); }],
   // SIC l.670–681: Explosive Trap Effect, every rank: SPELL_DAMAGE_CLASS_MAGIC (cast spells only; 49065 is the trap's, 17 Dec 2026).
@@ -1274,7 +1295,7 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
     s.effects.sort((a, b) => a.i - b.i);
     if (s.valueOnly?.length) throw new Error(`spell ${s.name}: Envenom's effect swap with value-only effects is not built`);
   }],
-  // SIC l.729–735: Overkill's counter 58428 (31666 is not exported): effect 0 becomes SPELL_EFFECT_SCRIPT_EFFECT 77 (no aura: the rogue case
+  // SIC l.729–735: Overkill's counter 58428 (Master of Subtlety's 31666 below): effect 0 becomes SPELL_EFFECT_SCRIPT_EFFECT 77 (no aura: the rogue case
   // of Spell::EffectScriptEffect, SE l.4194–4206; the Assassination Rogue, 17 Dec 2026).
   [[58428], (s) => { const e = effectOf(s, 0); e.effect = 77; e.aura = 0; }],
   // SIC l.772–776: Killing Spree.
@@ -1430,7 +1451,11 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   // triggering its rank's debuff.
   ...([[20335, 21183], [20336, 54498], [20337, 54499]] as const).map(([id, debuff]): [readonly number[], (s: SpellOut) => void] => [[id], (s) => {
     const e = effectOf(s, 1); e.effect = 6; e.target = 6; e.aura = 4; e.trigger = debuff;
-  }]),
+  }]),  // SIC l.723–726: Master of Subtlety 31221–31223: SPELLFAMILY_ROGUE 8 (the Subtlety Rogue, 17 Dec 2026).
+  [[31221, 31222, 31223], (s) => { s.family = 8; }],
+  // SIC l.728–735: Master of Subtlety's 31666: effect 0 SPELL_EFFECT_SCRIPT_EFFECT 77 (EffectScriptEffect's rogue case, SE l.4180–4192; the
+  // Subtlety Rogue, 17 Dec 2026; Overkill's 58428 above).
+  [[31666], (s) => { effectOf(s, 0).effect = 77; }],
 ];
 // Both stores take them: a module spell is a spell AzerothCore corrects like any other.
 for (const store of [spells, moduleSpells]) for (const [ids, fix] of CORRECTIONS) for (const id of ids) if (store[id]) fix(store[id]!);
@@ -1458,7 +1483,7 @@ function applyGeneralFixes(id: string, s: SpellOut): void {
 for (const [id, s] of [...Object.entries(spells), ...Object.entries(moduleSpells)]) applyGeneralFixes(id, s);
 // The closure above read Spell.dbc before the corrections: no correction may add a trigger it did not follow.
 for (const [id, s] of Object.entries(spells)) for (const e of s.effects) {
-  const triggers = e.trigger && ((TRIGGER_AURA_EFFECTS.has(e.effect) && [42, 23, 231, 227].includes(e.aura)) || [64, 32, 142, 148].includes(e.effect));
+  const triggers = e.trigger && ((TRIGGER_AURA_EFFECTS.has(e.effect) && [42, 23, 231, 227, 109].includes(e.aura)) || [64, 32, 142, 148].includes(e.effect));
   if (triggers && !spells[e.trigger] && spellDbc.row(e.trigger) !== undefined) throw new Error(`spell ${id}: a correction makes it trigger ${e.trigger}, which the closure did not export`);
 }
 /**
@@ -1891,7 +1916,9 @@ const formCreatureTypes: Record<number, number> = {};
 // The forms of the spec self buffs, and of the charm tables' spells (17 Dec 2026: the shamans' Ghost Wolf 2645, form 16, a held form whose
 // sheet reads flags1 through CheckShapeshift; character/held.ts), and the forms a kit spell's aura gives in the fight (Stealth 1784's
 // FORM_STEALTH 30, the Combat Rogue 17 Dec 2026; spells/stealth.ts heldForm), and the stances a runner casts in the fight (specs.ts STANCE_SPELLS).
-const formSpells = new Set([...Object.values(SPECS).flatMap((def) => def.self), ...Object.values(charmSpells).flatMap((row) => Object.values(row.slots)), ...Object.values(KITS).flat(), ...STANCE_SPELLS]);
+// And Spirit of Redemption's 27827 (FORM_SPIRITOFREDEMPTION 32; casts.ts SPIRIT_OF_REDEMPTION, the Holy Priest, 17 Dec 2026).
+const formSpells = new Set([...Object.values(SPECS).flatMap((def) => def.self), ...Object.values(charmSpells).flatMap((row) => Object.values(row.slots)), ...Object.values(KITS).flat(), ...STANCE_SPELLS,
+  SPIRIT_OF_REDEMPTION.spell]);
 for (const id of formSpells) for (const e of spells[id]?.effects ?? [])
   if (e.aura === 36) {
     const r = shapeshiftForms.row(e.misc); if (r === undefined) throw new Error(`form ${e.misc} of ${id}: no SpellShapeshiftForm row`);

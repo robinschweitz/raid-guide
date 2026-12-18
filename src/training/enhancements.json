@@ -141,6 +141,22 @@
    "18": "Heartseeker Scope"
   }
  },
+ "hunter:hunter:beast-mastery": {
+  "meta": "Relentless Earthsiege Diamond",
+  "gem": "Delicate Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Torment",
+   "3": "Greater Inscription of the Axe",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Icescale Leg Armor",
+   "8": "Enchant Boots - Superior Agility",
+   "9": "Enchant Bracers - Greater Assault",
+   "10": "Enchant Gloves - Major Agility",
+   "15": "Enchant Cloak - Major Agility",
+   "16": "Enchant 2H Weapon - Massacre",
+   "18": "Heartseeker Scope"
+  }
+ },
  "hunter:hunter:survival": {
   "meta": "Relentless Earthsiege Diamond",
   "gem": "Delicate Cardinal Ruby",
@@ -174,6 +190,23 @@
    "18": "Heartseeker Scope"
   }
  },
+ "rogue:melee:subtlety": {
+  "meta": "Relentless Earthsiege Diamond",
+  "gem": "Delicate Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Torment",
+   "3": "Greater Inscription of the Axe",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Icescale Leg Armor",
+   "8": "Enchant Boots - Icewalker",
+   "9": "Enchant Bracers - Greater Assault",
+   "10": "Enchant Gloves - Crusher",
+   "15": "Enchant Cloak - Major Agility",
+   "16": "Enchant Weapon - Berserking",
+   "17": "Enchant Weapon - Berserking",
+   "18": "Sun Scope"
+  }
+ },
  "rogue:melee:assassination": {
   "meta": "Relentless Earthsiege Diamond",
   "gem": "Bright Cardinal Ruby",
@@ -204,6 +237,21 @@
    "10": "Enchant Gloves - Exceptional Spellpower",
    "15": "Enchant Cloak - Greater Speed",
    "16": "Enchant Staff - Greater Spellpower"
+  }
+ },
+ "priest:healer:holy": {
+  "meta": "Insightful Earthsiege Diamond",
+  "gem": "Runed Cardinal Ruby",
+  "enchants": {
+   "1": "Arcanum of Blissful Mending",
+   "3": "Greater Inscription of the Crag",
+   "5": "Enchant Chest - Powerful Stats",
+   "7": "Sapphire Spellthread",
+   "8": "Enchant Boots - Tuskarr's Vitality",
+   "9": "Enchant Bracers - Superior Spellpower",
+   "10": "Enchant Gloves - Exceptional Spellpower",
+   "15": "Enchant Cloak - Greater Speed",
+   "16": "Enchant Weapon - Mighty Spellpower"
   }
  },
  "priest:ranged": {
