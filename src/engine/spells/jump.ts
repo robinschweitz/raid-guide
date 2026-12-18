@@ -15,6 +15,10 @@ import { petDataOf, type EffectData, type SpellInfo } from "./data.ts";
 import { applyModF, OP, type CastContext } from "./mods.ts";
 import { creatureOf } from "./melee.ts";
 import { playerBoundingRadius } from "./scale.ts";
+import { summonCreatureOf } from "./summonData.ts";
+
+/** NPC_RISEN_GHOUL (PetDefines.h l.122): the pet ghoul whose template rate templateRunRate reads. */
+const PET_GHOUL_ENTRY = 26125;
 
 const f = Math.fround;
 
@@ -73,6 +77,10 @@ export function jumpDestOf(world: World, caster: Unit, spell: SpellInfo, e: Effe
 function templateRunRate(caster: Unit): number {
   if (caster.kind === "player") return 1;
   if (caster.kind === "pet" && caster.ai.guardian !== undefined) return f(petDataOf(String(caster.ai.petKind)).speedRate);
+  // The Unholy Death Knight's pet ghoul (Master of Ghouls, 17 Dec 2026): its entry's template speed_run, exported for the guardian of the same
+  // entry (characters.json summonCreatures 26125: creature_template speed_run 1.14286), not its InitStatsForLevel rate 1.15.
+  const entry = caster.kind === "pet" ? petDataOf(String(caster.ai.petKind)).entry : undefined;
+  if (entry === PET_GHOUL_ENTRY) return f(summonCreatureOf(entry).speedRun);
   throw new Error(`${caster.name}: a ${caster.kind}'s jump (its creature template's speed_run, SE l.1216–1217) is not built`);
 }
 

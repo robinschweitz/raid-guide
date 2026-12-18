@@ -25,7 +25,7 @@ export const AURA = {
   MOD_CASTING_SPEED_NOT_STACK: 65, SCHOOL_ABSORB: 69, MOD_SPELL_CRIT_CHANCE_SCHOOL: 71, MOD_POWER_COST_SCHOOL_PCT: 72,
   MOD_STALKED: 68, MOD_POWER_COST_SCHOOL: 73, MOD_DAMAGE_PERCENT_DONE: 79, MOD_PERCENT_STAT: 80, MOD_POWER_REGEN: 85, MOD_DAMAGE_PERCENT_TAKEN: 87,
   MANA_SHIELD: 97, MOD_SKILL_TALENT: 98, MOD_ATTACK_POWER: 99, MOD_RESISTANCE_PCT: 101, MOD_MELEE_ATTACK_POWER_VERSUS: 102,
-  ADD_FLAT_MODIFIER: 107, ADD_PCT_MODIFIER: 108, MOD_POWER_REGEN_PERCENT: 110, OVERRIDE_CLASS_SCRIPTS: 112, MECHANIC_RESISTANCE: 117,
+  ADD_FLAT_MODIFIER: 107, ADD_PCT_MODIFIER: 108, ADD_TARGET_TRIGGER: 109, MOD_POWER_REGEN_PERCENT: 110, OVERRIDE_CLASS_SCRIPTS: 112, MECHANIC_RESISTANCE: 117,
   MOD_OFFHAND_DAMAGE_PCT: 122, MOD_TARGET_RESISTANCE: 123, MOD_RANGED_ATTACK_POWER: 124, MOD_MELEE_DAMAGE_TAKEN: 125,
   MOD_MELEE_DAMAGE_TAKEN_PCT: 126, RANGED_ATTACK_POWER_ATTACKER_BONUS: 127, MOD_INCREASE_ENERGY_PERCENT: 132, MOD_INCREASE_HEALTH_PERCENT: 133, MOD_MANA_REGEN_INTERRUPT: 134,
   MOD_HEALING_DONE: 135, MOD_TOTAL_STAT_PERCENTAGE: 137, MOD_MELEE_HASTE: 138, MOD_RANGED_HASTE: 140, RANGED_AMMO_HASTE: 141, MOD_BASE_RESISTANCE_PCT: 142,
@@ -36,7 +36,7 @@ export const AURA = {
   MOD_ATTACKER_MELEE_CRIT_CHANCE: 187, MOD_RATING: 189, MOD_MELEE_RANGED_HASTE: 192, MELEE_SLOW: 193,
   MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE: 197, MOD_INCREASES_SPELL_PCT_TO_HIT: 199, IGNORE_COMBAT_RESULT: 202,
   MOD_ATTACKER_MELEE_CRIT_DAMAGE: 203, MOD_RANGED_ATTACK_POWER_OF_STAT_PERCENT: 212, HASTE_SPELLS: 216, HASTE_RANGED: 218, MOD_MANA_REGEN_FROM_STAT: 219,
-  MOD_RATING_FROM_STAT: 220, MOD_SPELL_DAMAGE_OF_ATTACK_POWER: 237, MOD_SPELL_HEALING_OF_ATTACK_POWER: 238, MOD_EXPERTISE: 240,
+  MOD_RATING_FROM_STAT: 220, MOD_INCREASE_HEALTH_2: 230, MOD_SPELL_DAMAGE_OF_ATTACK_POWER: 237, MOD_SPELL_HEALING_OF_ATTACK_POWER: 238, MOD_EXPERTISE: 240,
   MOD_COMBAT_RESULT_CHANCE: 248, CONVERT_RUNE: 249, MOD_ENEMY_DODGE: 251, MOD_COMBAT_SPEED_252: 252, MOD_BLOCK_CRIT_CHANCE: 253,
   MOD_MECHANIC_DAMAGE_TAKEN_PERCENT: 255, MOD_ATTACK_POWER_OF_STAT_PERCENT: 268, MOD_IGNORE_TARGET_RESIST_MODIFIERS: 269,
   MOD_ABILITY_IGNORE_TARGET_RESIST: 270, MOD_DAMAGE_FROM_CASTER: 271, MOD_ARMOR_PENETRATION_PCT: 280, MOD_ATTACK_POWER_OF_ARMOR: 285,
@@ -73,7 +73,15 @@ export interface CastContext { spell: number; applied: string[]; castTime?: numb
    */
   object?: { x: number; y: number; z?: number };
   /** GetCastItem: the weapon's equipment slot (16, 17) of an enchant's combat spell (cast.ts TriggerOptions.castItem). */
-  castItem?: number }
+  castItem?: number;
+  /**
+   * Spell::m_hitTriggerSpells (S l.9214–9238; cast.ts prepareHitTriggers): the caster's SPELL_AURA_ADD_TARGET_TRIGGER 109 effects that affect
+   * the spell, saved at Spell::_cast (S l.4047), each with its trigger and chance; DoTriggersOnSpellHit casts them at each hit unit
+   * (S l.3378–3407). `aura` and `i`: the aura's spell and effect index (triggeredByAura, triggeredByEffIdx). Absent: none.
+   */
+  hitTriggers?: { aura: number; i: number; trigger: number; chance: number }[];
+  /** CustomSpellValues' SPELLVALUE_MAX_TARGETS (S l.8856: m_spellValue->MaxAffectedTargets), which a script's target filter reads (Seal of Command's 20424). */
+  maxAffectedTargets?: number }
 
 /**
  * ApplyAttackTimePercentMod's factor for one amount (U l.13134–13151 with ApplyPercentModFloatVar l.13129–13132): a positive amount
@@ -144,7 +152,9 @@ export function readingAuras<T>(unit: Unit, read: () => T): T {
 export function appliedEffects(unit: Unit, aura: Aura, record: SpellRecord): SpellRecord["effects"] {
   if (aura.dynamic) return record.effects.filter((e) => e.effect === 27 && aura.effects !== undefined && ((aura.effects >> e.i) & 1) === 1);
   const application = aura.area !== undefined && aura.area !== unit.id;
-  return record.effects.filter((e) => AURA_EFFECTS.has(e.effect) && (!application || e.effect === 35 || e.effect === 65 || e.effect === 119)
+  // APPLY_AREA_AURA_OWNER 143 (Demonic Knowledge 35696): UnitAura::FillTargetMap's OWNER case targets the aura owner's GetCharmerOrOwner
+  // only, never the aura owner itself (SA l.2970–2979, unlike the PET case's fallthrough), so the holder of its own cast has no such effect.
+  return record.effects.filter((e) => AURA_EFFECTS.has(e.effect) && (application ? e.effect === 35 || e.effect === 65 || e.effect === 119 || e.effect === 143 : e.effect !== 143)
     && (aura.effects === undefined || ((aura.effects >> e.i) & 1) === 1));
 }
 
@@ -434,6 +444,17 @@ export const heldSum = (unit: Unit, aura: number, keep: (e: AuraEffectView) => b
   if (!unit.auras.length) return 0;
   const views = typedViews(unit, [aura]);
   return totalModifier(ofType(views.heldByType, views.held, aura).filter(keep));
+};
+
+/**
+ * auraProductF over the auras the unit holds in the fight only (as heldSum: a sheet's numbers already count its passive auras). A held
+ * effect in a same-effect group with a passive one would need the whole group: none of the kits' (Holy Concentration 63725, the Holy
+ * Priest, 17 Dec 2026, has no group).
+ */
+export const heldProductF = (unit: Unit, aura: number, keep: (e: AuraEffectView) => boolean = () => true): number => {
+  if (!unit.auras.length) return 1;
+  const views = typedViews(unit, [aura]);
+  return totalMultiplier(ofType(views.heldByType, views.held, aura).filter(keep), (m, a) => addPct(m, a), 1);
 };
 
 /**

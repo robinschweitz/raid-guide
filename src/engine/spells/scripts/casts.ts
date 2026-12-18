@@ -15,7 +15,13 @@ export const SCRIPT_CASTS = {
   spell_warl_haunt: [48210], // RegisterSpellAndAuraScriptPair uses the spell script's name for both.
   spell_warl_life_tap: [31818], // The Affliction raid build does not take Mana Feed.
   spell_warl_demonic_circle_summon: [62388],
-  spell_warl_demonic_pact: [],
+  spell_warl_demonic_pact: [48090],
+  // The Demonology warlock (17 Dec 2026): Demonic Empowerment's Felguard case 54508 (WARL l.581–583; the other families' casts are not built,
+  // their hook throws before them); Fel Synergy's heal 54181 (WARL l.985); Demonic Knowledge and Improved Demonic Tactics cast nothing (WARL l.273–305, l.187–237).
+  spell_warl_demonic_empowerment: [54508],
+  spell_warl_fel_synergy: [54181],
+  spell_warl_demonic_knowledge: [],
+  spell_warl_improved_demonic_tactics: [],
   // The charm table's warlock spells (17 Dec 2026): Shadowflame's DoT, 47960 for rank 1 47897, else 61291 (WARL l.146–160); Banish casts
   // nothing (WARL l.517–542); Curse of Doom's Doomguard 18662 (WARL l.1066–1097) is not built: its hook throws before the cast.
   spell_warl_shadowflame: [47960, 61291],
@@ -24,7 +30,6 @@ export const SCRIPT_CASTS = {
   // The Destruction Warlock (17 Dec 2026): Shadowburn's shard aura casts nothing; Fel Synergy's heal of the pet; Soul Leech's heal, Improved
   // Soul Leech's mana for caster and pet (ranks 1, 2) and Replenishment (WARL l.79–87).
   spell_warl_shadowburn: [],
-  spell_warl_fel_synergy: [54181],
   spell_warl_soul_leech: [30294, 54300, 59117, 54607, 59118, 57669],
   // The Elemental Shaman (scripts/shaman.ts): Lava Flows' haste ranks, Lightning Shield's damage rank 11, Lightning Overload's two copies.
   spell_sha_flame_shock: [64694, 65263, 65264],
@@ -133,14 +138,39 @@ export const SCRIPT_CASTS = {
   // (spell_mage_pet_scaling, l.260–368) are amounts only.
   spell_mage_mirror_image: [58836],
   spell_mage_pet_scaling: [],
+  // Summon Water Elemental 31687 (MAG l.920–965; scripts/mageWaterElemental.ts): its CastSpell of 70908 (or 70907 without the glyph) is the
+  // summon itself there (Spell::EffectSummonPet of 70908's one effect, SIC l.1104–1109), not a runner cast: nothing declared.
+  spell_mage_summon_water_elemental: [],
+  // The Glyph of Eternal Water 70937 (MAG l.395–415; scripts/mageWaterElemental.ts): its removal unsummons the elemental, casts nothing.
+  spell_mage_glyph_of_eternal_water: [],
+  // The Frost Mage's (17 Dec 2026; scripts/mageFrost.ts). Magic Absorption's mana 29442 (MAG l.1412–1418).
+  spell_mage_magic_absorption: [29442],
+  // Cold Snap removes cooldowns (MAG l.495–513), Ice Barrier's scripts compute amounts (l.628–707): no casts.
+  spell_mage_cold_snap: [],
+  spell_mage_ice_barrier: [],
+  spell_mage_ice_barrier_aura: [],
+  // Deep Freeze Immunity State's check only (l.1627–1633); its proc's 71757 is the effect's TriggerSpell (the default PROC_TRIGGER_SPELL).
+  spell_mage_deep_freeze_immunity_state: [],
+  // Fingers of Frost's 74396 removes 44544 (l.997–1000), Brain Freeze checks (l.376–387): no casts.
+  spell_mage_fingers_of_frost: [],
+  spell_mage_brain_freeze: [],
+  // Improved Blizzard's Chilled 12484–12486 and Fingers of Frost's 44544 (MAG l.1320–1340).
+  spell_mage_imp_blizzard: [12484, 12485, 12486, 44544],
 
   // The Death Knight's scripts (spell_dk.cpp, DK; enum DeathKnightSpells l.34–110).
   // Death Strike's heal 45470 (DK l.1660), cast not triggered.
   spell_dk_death_strike: [45470],
   // The ghouls (17 Dec 2026, src/engine/ghouls.ts): Raise Dead's reagent spell 48289 (OnCast, DK l.2157–2162) and the guardian ghoul's
-  // summon 46585 (effect 1's value, DK l.2164–2183); the pet ghoul 52150 (Master of Ghouls) throws before its cast. The ghouls' stats
-  // (spell_dk_pet_scaling DK l.789–928, spell_dk_army_of_the_dead_passive l.2419–2482) are amounts only.
-  spell_dk_raise_dead: [48289, 46585],
+  // summon 46585 (effect 1's value, DK l.2164–2183); with Master of Ghouls the pet ghoul 52150 (effect 2's value, petSummon.ts). The ghouls'
+  // stats (spell_dk_pet_scaling DK l.789–928, spell_dk_army_of_the_dead_passive l.2419–2482) are amounts only.
+  spell_dk_raise_dead: [48289, 46585, 52150],
+  // Master of Ghouls 52143 (spell_dk_master_of_ghouls DK l.391–415): Player::SetShowDKPet only, casts nothing (scripts/ghoulPet.ts).
+  spell_dk_master_of_ghouls: [],
+  // The Ebon Gargoyle (src/engine/gargoyle.ts): Summon Gargoyle's script moves the destination only (DK l.480–496); the creature script
+  // npc_pet_dk_ebon_gargoyle casts Sanctuary 54661 at itself when it flies away (pet_dk.cpp l.169); Gargoyle Strike's script sets a value.
+  spell_dk_summon_gargoyle: [],
+  npc_pet_dk_ebon_gargoyle: [54661],
+  spell_pet_dk_gargoyle_strike: [],
   spell_dk_pet_scaling: [],
   spell_dk_army_of_the_dead_passive: [],
   // 43263 Ghoul Taunt (spell_dk_aotd_taunt DK l.311–336): a target filter only.
@@ -181,9 +211,17 @@ export const SCRIPT_CASTS = {
   spell_dk_improved_blood_presence_triggered: [50475],
   // Necrosis' shadow damage 51460 at the action target (DK l.2614–2622; S12a2 Task 3).
   spell_dk_necrosis: [51460],
-  // Blood-Caked Blade's strike 50463, its effect 0's trigger, at the action target (DK l.619–620; S12a2 Task 4). The Shadowmourne branch's
-  // Soul Fragment and Chaos Bane (l.623–636) are not built: an error when reached.
-  spell_dk_blood_caked_blade: [50463],
+  // Blood-Caked Blade's strike 50463, its effect 0's trigger, at the action target (DK l.619–620; S12a2 Task 4); the Shadowmourne branch's
+  // Soul Fragment 71905 and Chaos Bane 71904 at the actor (l.623–636; scripts/items.ts shadowmourneSoulFragment, 18 Dec 2026).
+  spell_dk_blood_caked_blade: [50463, 71905, 71904],
+  // Unholy Blight's DoT 50536 at Death Coil's target, by CastDelayedSpellWithPeriodicAmount (DK l.2546–2565; scripts/deathknightUnholy.ts).
+  spell_dk_unholy_blight: [50536],
+  // Wandering Plague's damage 50526 at the disease tick's target (DK l.548–560); its own SpellScript filters the area only (l.129–178).
+  spell_dk_wandering_plague_aura: [50526],
+  spell_dk_wandering_plague: [],
+  // Scourge Strike's shadow part 70890 and the Shadowmourne branch's 71905, 71904 (DK l.2281, l.2283–2297); Butchery's runic power 50163 (DK l.2497).
+  spell_dk_scourge_strike: [70890, 71905, 71904],
+  spell_dk_butchery: [50163],
   // Unholy Strength's crit re-roll casts nothing (DK l.569–587; S12a2 Task 6).
   spell_dk_rune_of_the_fallen_crusader: [],
   // The T10 4P bonus casts nothing itself: its default trigger casts Advantage 70657 (DK l.1009–1041; S12a2 Task 7).
@@ -237,6 +275,10 @@ export const SCRIPT_CASTS = {
   spell_gen_allow_proc_from_spells_with_cost: [],
   // Echoes of Light's target filter casts nothing (spell_item.cpp l.1897–1918).
   spell_item_echoes_of_light: [],
+  // Val'anyr, Hammer of Ancient Kings (the Holy Priest's main hand, 17 Dec 2026): the equip aura 64415 only checks its proc (spell_item.cpp
+  // l.1638–1652; its PROC_TRIGGER_SPELL casts 64411); Blessing of Ancient Kings casts the absorb 64413 at the healed (l.1675–1728).
+  spell_item_valanyr_hammer_of_ancient_kings: [],
+  spell_item_blessing_of_ancient_kings: [64413],
   // Blood Draining's Blood Reserve (spell_item.cpp l.1221–1250, S6a Task 11): its heal 64569 at the struck holder under 35 %.
   spell_item_blood_draining_enchant: [64569],
   // Death's Verdict's choice: Paragon of strength 67708 or of agility 67703, at the actor (spell_item.cpp l.4594–4619; S12a2 Task 9).
@@ -244,6 +286,11 @@ export const SCRIPT_CASTS = {
   // Deathbringer's Will's Death Knight list: Strength of the Taunka 71484, Aim of the Iron Dwarves 71491, Speed of the Vrykul 71492, at the
   // actor (spell_item.cpp l.5319, l.5333–5334; S12a2 Task 10). The other classes' buffs are not built (an error when reached).
   spell_item_deathbringers_will_normal: [71484, 71491, 71492, 71485, 71486],
+  // Shadowmourne 49623 (the Unholy Death Knight, 18 Dec 2026; spell_item.cpp l.2586–2710): 71903's proc casts Soul Fragment 71905 at the holder
+  // and, at 10 fragments, Chaos Bane's damage 71904 at the proc target (l.2643–2654); the fragments' stack changes cast Visual Low 72521, Visual
+  // High 72523 and the Chaos Bane buff 73422 at the holder (l.2676–2695).
+  spell_item_shadowmourne: [71905, 71904],
+  spell_item_shadowmourne_soul_fragment: [72521, 72523, 73422],
 
   // The paladin's scripts the model paladins reach (spell_paladin.cpp, PAL; S3c1). Spiritual Attunement's mana 31786 (PAL l.1439–1440) at
   // a runner paladin (S6a Task 9); a model unit keeps no power.
@@ -280,10 +327,14 @@ export const SCRIPT_CASTS = {
   spell_pal_seal_of_vengeance: [42463, 31803],
   // The judgement (spell_pal_judgement, PAL l.954–1022): its debuff (the registered _spellId, l.2304–2306), the seal's judgement (the
   // seal's EFFECT_2 DUMMY amount: Seal of Vengeance's 31804, Seal of Righteousness's 20187 (17 Dec 2026); else 54158), JotJ's 68055 (l.991–994). The T5 holy 2P branch (l.984–988)
-  // and the Seal of Command cleave (l.996–1010) are not reached: errors in the script.
-  spell_pal_judgement_of_wisdom: [20186, 31804, 20187, 54158, 68055],
-  spell_pal_judgement_of_light: [20185, 31804, 20187, 54158, 68055],
-  spell_pal_judgement_of_justice: [20184, 31804, 20187, 54158, 68055],
+  // is not reached (an error in the script). Seal of Command's judgement 20425 and cleave 20424 (l.996–1010; 18 Dec 2026).
+  spell_pal_judgement_of_wisdom: [20186, 31804, 20187, 20425, 54158, 68055, 20424],
+  spell_pal_judgement_of_light: [20185, 31804, 20187, 20425, 54158, 68055, 20424],
+  spell_pal_judgement_of_justice: [20184, 31804, 20187, 20425, 54158, 68055, 20424],
+  // Seal of Command (spell_pal_seal_of_command_aura, PAL l.178–229): its 20424 with SPELLVALUE_MAX_TARGETS; Judgement of Command
+  // (spell_pal_judgement_of_command, PAL l.1023–1040): the effect's value, 20467.
+  spell_pal_seal_of_command: [20424],
+  spell_pal_judgement_of_command: [20467],
   // Judgements of the Just (PAL l.1844–1865): 68055 at the action target.
   spell_pal_judgements_of_the_just: [68055],
   // Heart of the Crusader (PAL l.1797–1820): the effect of the talent's rank in 21183's chain (54499 at rank 3).
@@ -317,8 +368,12 @@ export const SCRIPT_CASTS = {
   spell_pri_power_word_shield: [],
   // Shadow Word: Death's backlash 32409 at the caster (l.855–875; charmed runners Task 11).
   spell_pri_shadow_word_death: [32409],
-  // Renew's Empowered Renew branch (PRI l.835–845) needs the talent, which no unit takes: it is an error there, so 63544 is not declared.
-  spell_pri_renew: [],
+  // Renew's Empowered Renew branch (PRI l.835–845): the heal 63544 at the target (the Holy Priest, 17 Dec 2026).
+  spell_pri_renew: [63544],
+  // The Holy Priest's (17 Dec 2026): Circle of Healing only filters its targets (PRI l.172–199); Guardian Spirit's heal 48153 at the holder
+  // (PRI l.293–335).
+  spell_pri_circle_of_healing: [],
+  spell_pri_guardian_spirit: [48153],
   // The T10 2P's Blessed Healing 70772 (PRI l.1361).
   spell_pri_t10_heal_2p_bonus: [70772],
   // Divine Aegis's absorb 47753 (PRI l.229).
@@ -345,8 +400,8 @@ export const SCRIPT_CASTS = {
   spell_hun_chimera_shot: [53353, 53358, 53359],
   // Call of the Wild 53434 and Furious Howl (-24604) only filter their targets (HUN l.1341–1362; S8a2 Task 7).
   spell_hun_target_self_and_pet: [],
-  // Invigoration's mana 53398 (HUN l.571–577): not built (Ocnan has no Invigoration talent; its presence throws).
-  spell_hun_invigoration: [],
+  // Invigoration's mana 53398 (HUN l.571–577): the talent's branch, the Beast Mastery Hunter (17 Dec 2026).
+  spell_hun_invigoration: [53398],
   // Kill Command 34026: a check only (HUN l.1523–1544); the aura's DUMMY handler casts 34027 (DUMMY_CASTS).
   spell_hun_kill_command: [],
   // Kill Command's pet aura 58914: stacks off its owner's 34027 and itself, casts nothing (HUN l.1546–1570).
@@ -371,6 +426,15 @@ export const SCRIPT_CASTS = {
   spell_hun_hunting_party: [57669],
   spell_hun_sniper_training: [64418, 64419, 64420],
   spell_hun_wyvern_sting: [49010],
+  // The Beast Mastery Hunter's (17 Dec 2026, scripts/hunterBeastMastery.ts). Bestial Wrath's spell_hun_bestial_wrath (HUN l.1305–1338) only checks.
+  spell_hun_bestial_wrath: [],
+  // Intimidation's spell_hun_intimidation (HUN l.1284–1303) only checks its proc; the stun 24394 is the aura's own trigger.
+  spell_hun_intimidation: [],
+  // Cobra Strikes: the talent casts its buff 53257 at the hunter (HUN l.950–958); the buff's script only drops a stack (HUN l.966–980).
+  spell_hun_cobra_strikes: [53257],
+  spell_hun_cobra_strikes_triggered: [],
+  // Animal Handler's pet aura 68361 only computes its amount (HUN l.155–171).
+  spell_hun_animal_handler: [],
   // Vanish (ROG l.757–790): Stealth 1784 when not held (Clean Escape 23582 is not in the premade: an error where held); Vanish Purge's script
   // removes by mechanic (ROG l.727–754); Shiv casts 5940 (ROG l.593–618).
   spell_rog_vanish: [1784],
@@ -386,6 +450,15 @@ export const SCRIPT_CASTS = {
   spell_rog_focused_attacks: [],
   spell_rog_overkill: [],
   spell_rog_cut_to_the_chase: [],
+  // The Subtlety Rogue (17 Dec 2026, scripts/rogueSubtlety.ts): Preparation ends cooldowns and casts nothing (ROG l.456–514).
+  spell_rog_preparation: [],
+  // Cheat Death's cooldown marker 31231 and Cheating Death 45182 (ROG l.197–198).
+  spell_rog_cheat_death: [31231, 45182],
+  // Honor Among Thieves: the talent's aura casts its trigger 52916 (ROG l.976–986); 52916's aura casts 51699 (ROG l.1021–1028).
+  spell_rog_honor_among_thieves: [52916],
+  spell_rog_honor_among_thieves_proc: [51699],
+  // Heartpierce's Invigoration by power type (IT l.5476–5500; the Subtlety Rogue's main hand).
+  spell_item_heartpierce: [71881, 71882, 71883, 71884],
 } as const satisfies Record<string, readonly number[]>;
 
 /**
@@ -423,8 +496,13 @@ export const AURA_CASTS: Readonly<Record<number, readonly number[]>> = { 225: [4
  * Rapture's mana 47755 for the caster and its gains for the holder by power type, 63654 mana, 63653 rage, 63655 energy, 63652 runic power,
  * at its removal by an enemy spell (SAU l.1773–1832; S7a1 Task 6).
  */
-// Stealth 1784 (the Assassination Rogue, 17 Dec 2026): Overkill's 58427 at the apply and its counter aura 58428 at the removal (SAU l.1947–1959).
-export const SPECIFIC_MOD_CASTS: Readonly<Record<number, readonly number[]>> = { 48066: [56160, 47755, 63654, 63653, 63655, 63652], 48300: [63675, 75999], 1784: [58427, 58428] };
+// Bestial Wrath 19574: The Beast Within's 34471 at the pet's owner (SAU l.1963–1978; the Beast Mastery Hunter, 17 Dec 2026).
+// Stealth 1784: Master of Subtlety's 31665 at the apply and 31666 at the removal (SAU l.1935–1946; the Subtlety Rogue), then Overkill's 58427
+// at the apply and its counter 58428 at the removal (SAU l.1947–1959; the Assassination Rogue), 17 Dec 2026 (specificMods.ts).
+export const SPECIFIC_MOD_CASTS: Readonly<Record<number, readonly number[]>> = { 48066: [56160, 47755, 63654, 63653, 63655, 63652], 48300: [63675, 75999],
+  1784: [31665, 31666, 58427, 58428], 19574: [34471],
+  // Fingers of Frost's 44544 adds its visual buff 74396 (AddAura, SAU l.1479–1490; scripts/mageFrost.ts; the Frost Mage, 17 Dec 2026).
+  44544: [74396] };
 
 /**
  * The spells AuraEffect::HandleAuraDummy casts by id at an aura's apply (SAE l.5192–5420; spells/auraDummy.ts), by the applied aura's spell:
@@ -490,3 +568,11 @@ export const SELF_RES: Readonly<Record<number, number>> = { 47883: 47882 };
  * Exported by tools/character-data.ts; read by spells/selfRes.ts.
  */
 export const REINCARNATION = { passive: 20608, spell: 21169, glyph: 58059, ankh: 17030 } as const;
+
+/**
+ * Spirit of Redemption (the Holy Priest, 17 Dec 2026): Unit::Kill (U l.13786–13823) has a priest player holding the talent 20711's DUMMY
+ * cast 27827 at itself instead of dying; 27827's form (FORM_SPIRITOFREDEMPTION) casts 27792 and 27795 (HandleShapeshiftBoosts SAE
+ * l.1425–1428); its SPIRIT_OF_REDEMPTION aura casts the damage immunity 62371 (HandleSpiritOfRedemption SAE l.1914–1918). Exported by
+ * tools/character-data.ts; read by spells/spiritOfRedemption.ts.
+ */
+export const SPIRIT_OF_REDEMPTION = { talent: 20711, spell: 27827, form: [27792, 27795], immunity: 62371 } as const;

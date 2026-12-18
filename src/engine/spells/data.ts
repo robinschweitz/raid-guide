@@ -196,6 +196,8 @@ export interface PetData {
   damageModifier?: number; variance?: number;
   /** A guardian (guardians.ts): no pet of Player::GetPet; its data is built from summonCreatures by entry, not read from `pets`. */
   guardian?: true;
+  /** A hunter pet's native scale at level 80 (Pet::GetNativeObjectScale PET l.2502–2551; tools/character-data.ts); its combatReach is 1.5 times it. */
+  scale?: number;
 }
 /** The guardians' pet data by kind ("guardian:<entry>"), filled by guardians.ts (a hook: data.ts imports no engine module). */
 export const petDataHooks: { guardian?: (kind: string) => PetData | undefined } = {};
@@ -255,9 +257,11 @@ export const PREVENTION = { SILENCE: 1, PACIFY: 2 } as const;
 /**
  * SpellEffects that put an aura on the unit: APPLY_AURA 6 and the area auras on the caster's group,
  * APPLY_AREA_AURA_PARTY 35 and _RAID 65: the part of SpellEffectInfo::IsUnitOwnedAuraEffect (SI l.378–388,
- * 404–407) that the player kits use. The sheet and the runner read the same set.
+ * 404–407) that the player kits use. The sheet and the runner read the same set. APPLY_AREA_AURA_PET 119 (Focused Fire, Master
+ * Demonologist) and APPLY_AREA_AURA_OWNER 143 (Demonic Knowledge 35696, the Demonology warlock 17 Dec 2026): a pet's, its owner gets the
+ * application (areaAura.ts); the 143 aura's own holder has none of its effect (mods.ts appliedEffects).
  */
-export const AURA_EFFECTS: ReadonlySet<number> = new Set([EFFECT.APPLY_AURA, 35, 65, 119]);
+export const AURA_EFFECTS: ReadonlySet<number> = new Set([EFFECT.APPLY_AURA, 35, 65, 119, 143]);
 /** SpellDmgClass. */
 export const DMG_CLASS = { NONE: 0, MAGIC: 1, MELEE: 2, RANGED: 3 } as const;
 /**
@@ -265,7 +269,7 @@ export const DMG_CLASS = { NONE: 0, MAGIC: 1, MELEE: 2, RANGED: 3 } as const;
  * TargetAuraState, S6a Task 7), AURA_STATE_JUDGEMENT 5 (the judgements' CasterAuraState, S6a Task 4) and AURA_STATE_SWIFTMEND 15
  * (Swiftmend's TargetAuraState).
  */
-export const AURA_STATE = { DEFENSE: 1, HEALTHLESS_20_PERCENT: 2, JUDGEMENT: 5, CONFLAGRATE: 14, SWIFTMEND: 15, DEADLY_POISON: 16, ENRAGE: 17, BLEEDING: 18 } as const;
+export const AURA_STATE = { DEFENSE: 1, HEALTHLESS_20_PERCENT: 2, FROZEN: 4, JUDGEMENT: 5, CONFLAGRATE: 14, SWIFTMEND: 15, DEADLY_POISON: 16, ENRAGE: 17, BLEEDING: 18 } as const;
 /**
  * Attribute bits read by the runner (src/server/shared/SharedDefines.h): `ex` 0 is Attributes, 1–7 are
  * AttributesEx1–7 (attributesEx[ex - 1]).

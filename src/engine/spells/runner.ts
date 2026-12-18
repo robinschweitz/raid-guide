@@ -57,7 +57,7 @@ import { ATTR, AURA_EFFECTS, carriedItem, EFFECT, hasAttr, isAbsentSpell, isNext
 import { DEST_CASTER_FRONT } from "./traps.ts";
 import { auraScripts, castProvisions, inScript, provisionHooks, requireScript, takenHooks } from "./hooks.ts";
 import { isImmuneToModelHeal, isImmuneToOutsideHit, isImmuneToPhysical } from "./immunity.ts";
-import { AURA, auraKey, auraProductF, auraSum, heldSum, type CastContext } from "./mods.ts";
+import { AURA, auraKey, auraProductF, auraSum, heldProductF, heldSum, type CastContext } from "./mods.ts";
 import { isMeleeSpec, KITS, RAID_CARRY, SPECS, specKeyOf } from "../character/specs.ts";
 import { guardianKindOf } from "../character/guardianKinds.ts";
 import { summonCreatureOf } from "./summonData.ts";
@@ -80,11 +80,12 @@ import { autoShotDue, runAutoShot, startAutoRepeat } from "./autoRepeat.ts";
 import "./stamina.ts";
 // The held auras that move a runner's sheet (S6a Task 2): its listener registers at import.
 import { refreshHeld, remadeSheet } from "../character/held.ts";
-import { AURA_CASTS, DISPEL_CASTS, DUMMY_CASTS, PERIODIC_DUMMY_CASTS, SCHOOL_DMG_CASTS, EFFECT_CASTS, SPECIFIC_MOD_CASTS, EFFECT_DUMMY_CASTS } from "./scripts/casts.ts";
+import { AURA_CASTS, DISPEL_CASTS, DUMMY_CASTS, PERIODIC_DUMMY_CASTS, SCHOOL_DMG_CASTS, EFFECT_CASTS, SPECIFIC_MOD_CASTS, EFFECT_DUMMY_CASTS, SPIRIT_OF_REDEMPTION } from "./scripts/casts.ts";
 // Aura::HandleAuraSpecificMods' cases (S7a1 Task 5): its listener registers at import.
 import "./specificMods.ts";
 import "./auraDummy.ts";
 import "./selfRes.ts";
+import "./spiritOfRedemption.ts";
 import { removeArea, tickArea, updateTargets } from "./area.ts";
 import { updateAreaTargets } from "./areaAura.ts";
 import { isPeriodicDamage, modelHeal, moduleDamage } from "./taken.ts";
@@ -181,14 +182,19 @@ const PET_FOCUS_REGEN_INTERVAL = 4000, CREATURE_REGEN_INTERVAL = 2000;
 
 /**
  * Creature::Regenerate(POWER_MANA) of a controlled creature (Creature.cpp l.1018–1033): nothing at the maximum; (spirit / 5 + 17) × Rate.Mana 1
- * as uint32 unless IsUnderLastManaUseEffect (less than 5 s since a spend, U l.13330–13333), the Imp's and the water elemental's other formula
- * not built (no such pet); × MOD_POWER_REGEN_PERCENT of mana, + MOD_POWER_REGEN of mana × 2000 / 5000 (l.1046–1047); ModifyPower(int32).
+ * as uint32 unless IsUnderLastManaUseEffect (less than 5 s since a spend, U l.13330–13333); the Imp's and the water elementals' (NPC_IMP 416,
+ * NPC_WATER_ELEMENTAL_TEMP 510, NPC_WATER_ELEMENTAL_PERM 37994; l.1024–1027) uint32(spirit / (8 under that effect, else 5) + 17), without
+ * Rate.Mana; × MOD_POWER_REGEN_PERCENT of mana, + MOD_POWER_REGEN of mana × 2000 / 5000 (l.1046–1047); ModifyPower(int32).
  */
+const SPIRIT_REGEN_ENTRIES: ReadonlySet<number> = new Set([416, 510, 37994]);
 function regenPetMana(world: World, unit: Unit, state: CasterState, at: number): void {
   const max = unit.maxPower ?? 0, current = unit.power ?? 0;
   if (current >= max) return;
   const f = Math.fround;
-  let add = at - state.lastSpend < 5000 ? 0 : Math.trunc(f(f(f(unit.sheet!.stats[4]!) / 5) + 17) * MANA_RATE);
+  const underLastManaUse = at - state.lastSpend < 5000;
+  const entry = petDataOf(String(unit.ai.petKind)).entry;
+  let add = entry !== undefined && SPIRIT_REGEN_ENTRIES.has(entry) ? Math.trunc(f(f(f(unit.sheet!.stats[4]!) / (underLastManaUse ? 8 : 5)) + 17))
+    : underLastManaUse ? 0 : Math.trunc(f(f(f(unit.sheet!.stats[4]!) / 5) + 17) * MANA_RATE);
   add = f(add * auraProductF(unit, AURA.MOD_POWER_REGEN_PERCENT, (e) => e.misc === POWER.MANA));
   add = f(add + Math.trunc((auraSum(unit, AURA.MOD_POWER_REGEN, (e) => e.misc === POWER.MANA) * CREATURE_REGEN_INTERVAL) / 5000));
   const delta = Math.trunc(add);
@@ -241,6 +247,8 @@ function regenFocus(world: World, unit: Unit): void {
   emit(world, { e: "powerUpdate", unit: unit.id, power: POWER.FOCUS, value });
 }
 
+/** Unit::IsPetGhoul (TemporarySummon.h l.95): the Risen Ghoul 26125 and the Raise Ally ghoul 30230. */
+const PET_GHOUL_ENTRIES: ReadonlySet<number> = new Set([26125, 30230]);
 export function enablePet(world: World, pet: Unit, at = 0): void {
   if (pet.kind !== "pet") throw new Error(`${pet.name} is not a pet`);
   if (!pet.sheet) throw new Error(`${pet.name} has no sheet (pet.ts summonPet)`);
@@ -258,9 +266,13 @@ export function enablePet(world: World, pet: Unit, at = 0): void {
   // the risen ghoul's InitStatsForLevel fills it (PET l.1437–1438), the army ghoul starts at 0 (character/guardianKinds.ts `energy`).
   const data = petDataOf(String(pet.ai.petKind));
   const guardianEntry = data.guardian ? (pet.ai.guardian as { entry?: number } | undefined)?.entry : undefined;
-  const energy = guardianEntry !== undefined ? guardianKindOf(guardianEntry).energy : undefined;
+  // The pet ghoul (Master of Ghouls, specs.ts PET_KINDS `ghoul`): Unit::IsPetGhoul by entry (TemporarySummon.h l.95), POWER_ENERGY likewise;
+  // setPowerType's multiplier is 1 for a Pet (U l.6828–6831: ModMana for a creature that is no Pet). Full here: a ghoul raised before the
+  // pull has regenerated it; its summon in the fight sets what Player::SummonPet leaves (petSummon.ts).
+  const petGhoul = !data.guardian && data.entry !== undefined && PET_GHOUL_ENTRIES.has(data.entry);
+  const energy = guardianEntry !== undefined ? guardianKindOf(guardianEntry).energy : petGhoul ? { full: true } : undefined;
   const demon = data.summon === true && !energy;
-  pet.maxPower = energy ? Math.ceil(f(100 * f(summonCreatureOf(guardianEntry!).manaModifier))) : demon ? pet.sheet.maxMana : 100;
+  pet.maxPower = energy ? (petGhoul ? 100 : Math.ceil(f(100 * f(summonCreatureOf(guardianEntry!).manaModifier)))) : demon ? pet.sheet.maxMana : 100;
   pet.power = energy && !energy.full ? 0 : pet.maxPower;
   const state: CasterState = { gcd: {}, cooldowns: {}, casting: null, lastGcd: null, readyAt: at, offGcdAt: Infinity, missiles: [], queue: [], eventOffset: 0, lastSpend: -1e9, regenAt: at, regenFraction: 0, log: [], heals: [],
     powerType: energy ? POWER.ENERGY : demon ? POWER.MANA : POWER.FOCUS, runes: null, powerTickAt: at + (demon || energy ? CREATURE_REGEN_INTERVAL : 4000), powerFraction: 0, inCombat: false,
@@ -274,20 +286,29 @@ export function enablePet(world: World, pet: Unit, at = 0): void {
  * Pet::CastPetAuras (PET l.2388–2408) at the summon (Pet::LoadPetFromDB l.443, after its passives): a player owner's pet auras (m_petAuras,
  * filled by Unit::AddPetAura U l.13384–13394 from the DUMMY effect of each spell he holds with a spell_pet_auras row: a talent's passive cast
  * reaches EffectDummy's pet-aura part, SE l.781–787; a DUMMY aura's apply HandleAuraDummy's, SAE l.5199–5207), each cast by the pet at
- * itself, triggered (Unit::CastPetAura l.13408–13420: GetAura(its entry), Demonic Knowledge 35696 with a custom amount). The owner's held
- * auras with such a row are not built (an error), nor a row of one pet entry (PetAura::GetAura's entry choice), nor Demonic Knowledge.
- * IsPermanentPetFor (PET l.2395): a hunter's pet is (PET l.2342–2352). Built for Focused Fire 35030 → 35061 (S8a2 Task 10).
+ * itself, triggered (Unit::CastPetAura U l.13408–13421). Its aura is PetAura::GetAura(the pet's entry) (SpellMgr.h l.485–494): the row of
+ * that entry, else the row of entry 0, else none (Master Demonologist 23825's 35706 for the Felguard 17252, the Demonology warlock 17 Dec
+ * 2026). Demonic Knowledge 35696 is cast with the custom base points PetAura::GetDamage (l.13414–13417): the talent effect's CalcValue()
+ * that LoadSpellPetAuras stored (SM l.2476–2535; data.ts effectPoints holds it: the base points with the +1 of DieSides 1, no caster). The
+ * owner's held auras with such a row are not built (an error).
+ * IsPermanentPetFor (PET l.2317–2333): a hunter's pet is; a warlock's SUMMON_PET of CREATURE_TYPE_DEMON is (all PET_KINDS demons).
  */
 function castPetAuras(world: World, pet: Unit, at: number): void {
   const owner = world.units[pet.owner!]!;
   if (owner.kind !== "player") return;
   for (const held of owner.auras) if (petAurasOf(held.spell).length) throw new Error(`${owner.name}: the pet aura of his held aura ${held.spell} (HandleAuraDummy SAE l.5199–5207) is not built`);
+  const entry = petDataOf(String(pet.ai.petKind)).entry ?? 0;
   for (const id of owner.sheet?.auras ?? []) {
-    for (const row of petAurasOf(id)) {
-      if (row.pet !== 0) throw new Error(`spell ${id}: a spell_pet_auras row for the pet entry ${row.pet} (PetAura::GetAura) is not built`);
-      if (row.aura === 35696) throw new Error(`spell ${id}: Demonic Knowledge's custom amount (U l.13414–13417) is not built`);
-      castTriggered(world, pet, pet, row.aura, at);
-    }
+    const rows = petAurasOf(id);
+    if (!rows.length) continue;
+    if (new Set(rows.map((r) => r.effect)).size !== 1) throw new Error(`spell ${id}: spell_pet_auras rows of several effects (several PetAuras) are not built`);
+    const row = rows.find((r) => r.pet === entry) ?? rows.find((r) => r.pet === 0);
+    if (!row) continue;
+    if (row.aura === 35696) {
+      const e = recordOf(id)?.effects.find((x) => x.i === row.effect);
+      if (!e || e.dieSides > 1 || e.perLevel) throw new Error(`spell ${id}: Demonic Knowledge's PetAura damage of a random or per-level CalcValue is not built`);
+      castTriggered(world, pet, pet, row.aura, at, { amounts: { 0: e.points } });
+    } else castTriggered(world, pet, pet, row.aura, at);
   }
 }
 
@@ -797,6 +818,10 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     }
   };
   for (const id of kit) add(id, false, `kit spell ${id}`);
+  // Spirit of Redemption's casts at the death (spiritOfRedemption.ts: Unit::Kill U l.13821, HandleShapeshiftBoosts SAE l.1454, l.1461,
+  // HandleSpiritOfRedemption SAE l.1916–1917), checked as the kit's when the sheet holds the talent.
+  if (unit.sheet!.auras.includes(SPIRIT_OF_REDEMPTION.talent))
+    for (const id of [SPIRIT_OF_REDEMPTION.spell, ...SPIRIT_OF_REDEMPTION.form, SPIRIT_OF_REDEMPTION.immunity]) add(id, true, `Spirit of Redemption ${SPIRIT_OF_REDEMPTION.talent} casts ${named(id)}`);
   // The weapons' type-1 enchant spells, cast triggered by procs.ts castItemCombatSpell (P l.7521–7604; S12a2 Task 5). That cast keeps the
   // spell's own cooldowns (TRIGGERED_FULL_MASK & ~TRIGGERED_IGNORE_SPELL_AND_CATEGORY_CD, l.7602), which castTriggered ignores: one with a
   // cooldown is not built.
@@ -993,11 +1018,15 @@ function manaAdd(caster: Unit, state: CasterState, now: number, elapsed: number)
   // A held MOD_MANA_REGEN_INTERRUPT (Spirit Tap 15271): GetTotalAuraModifier over every aura, at most 100, of the spirit part only
   // (SS l.962–967); without one the sheet's figure exactly.
   const heldInterrupt = casting && caster.auras.length ? heldSum(caster, AURA.MOD_MANA_REGEN_INTERRUPT) : 0;
-  if (heldInterrupt) {
+  // A held MOD_POWER_REGEN_PERCENT of POWER_MANA (Holy Concentration 63725; the Holy Priest, 17 Dec 2026): GetTotalAuraMultiplierByMiscValue
+  // on the spirit part (SS l.950–952), before the interrupt's share of it (l.962–967); the sheet's spirit part holds the passive ones.
+  const heldPct = caster.auras.length ? heldProductF(caster, AURA.MOD_POWER_REGEN_PERCENT, (e) => e.misc === POWER.MANA) : 1;
+  if (heldInterrupt || heldPct !== 1) {
     const parts = sheet.manaRegenParts;
-    if (!parts) throw new Error(`${caster.name}: a held MOD_MANA_REGEN_INTERRUPT without the sheet's mana regeneration parts`);
-    const interrupt = Math.min(100, parts.interrupt + heldInterrupt);
-    mp5 = (parts.flat + (parts.spirit * interrupt) / 100) * 5;
+    if (!parts) throw new Error(`${caster.name}: a held MOD_MANA_REGEN_INTERRUPT or MOD_POWER_REGEN_PERCENT without the sheet's mana regeneration parts`);
+    const spirit = parts.spirit * heldPct;
+    const interrupt = casting ? Math.min(100, parts.interrupt + heldInterrupt) : 100;
+    mp5 = (parts.flat + (spirit * interrupt) / 100) * 5;
   }
   // The runner's MOD_POWER_REGEN entries of POWER_MANA (GetTotalAuraModifierByMiscValue, StatSystem.cpp l.954); without one the figure
   // stays the sheet's exactly (every golden run).
@@ -1070,7 +1099,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
       state.inCombat = fighting;
       // Unit::UpdateReactives (U l.13015–13056, from Unit::Update l.636): REACTIVE_OVERPOWER's end clears a warrior's combo points
       // (l.13038–13043; procs.ts attackerReactives), at the step as the server's at its update.
-      if (state.overpowerUntil !== undefined && state.overpowerUntil <= world.time) { delete state.overpowerUntil; if (unit.cls === "warrior") clearComboPoints(unit); }
+      if (state.overpowerUntil !== undefined && state.overpowerUntil <= world.time) { delete state.overpowerUntil; if (unit.cls === "warrior") clearComboPoints(world, unit, world.time); }
     }
     // Moving cancels a cast under way (cast.ts cancelCast: Spell::cancel S l.3829–3911, no cost; a cast with a cast time
     // loses its GCD, a channel keeps it). The movement is seen in this step, so it counts from the step's start: no

@@ -163,10 +163,16 @@ auraHooks.onSpecificMods((_world, caster, _holder, aura, apply) => {
 
 /** Overkill's talent, its buff and its counter (SAU l.1948–1959); Master of Subtlety's first rank (l.1935). */
 const OVERKILL_TALENT = 58426, OVERKILL_BUFF = 58427, OVERKILL_COUNTER = 58428, MASTER_OF_SUBTLETY = 31221;
+/** Master of Subtlety's buff and its counter (SAU l.1938–1945). */
+const MOS_BUFF = 31665, MOS_COUNTER = 31666;
+/** Master of Subtlety's ranks (spell_ranks from 31221). */
+const MOS_RANKS: ReadonlySet<number> = new Set([MASTER_OF_SUBTLETY, 31222, 31223]);
 /**
  * The apply-or-remove part's SPELLFAMILY_ROGUE case for Stealth (SAU l.1931–1960; the Assassination Rogue, 17 Dec 2026): an aura of the rogue
  * family whose flags hold [0] 0x00400000, at its holder (with or without a caster):
- * - Master of Subtlety (GetAuraEffectOfRankedSpell(31221, 0), l.1935–1946): not built (no kit takes the talent): an error;
+ * - Master of Subtlety, when the holder has the talent's effect 0 (GetAuraEffectOfRankedSpell(31221, 0): the sheet's talent, l.1935–1946; the
+ *   Subtlety Rogue, 17 Dec 2026): at the apply the counter 31666 goes and the holder casts 31665 at herself with the talent's amount
+ *   (CastCustomSpell, triggered); at the removal she casts 31666 (its SCRIPT_EFFECT gives 31665 6 s, cast.ts);
  * - Overkill, while the holder holds 58426 (HasAura: the sheet's passive talent or a held one, l.1948–1959): at the apply the counter 58428 goes
  *   (RemoveAurasDueToSpell) and the holder casts 58427 at herself, triggered; at the removal she casts 58428 at herself, triggered (its
  *   SCRIPT_EFFECT gives 58427 20 s, cast.ts). At every apply, a reapply too (the case reads no onReapply).
@@ -174,8 +180,15 @@ const OVERKILL_TALENT = 58426, OVERKILL_BUFF = 58427, OVERKILL_COUNTER = 58428, 
 auraHooks.onSpecificMods((world, _caster, holder, aura, apply, _onReapply, at) => {
   const record = recordOf(aura.spell);
   if (!record || record.family !== 8 || !(record.familyFlags[0]! & 0x00400000)) return;
-  if (chainOf(MASTER_OF_SUBTLETY).some((id) => holder.sheet?.auras.includes(id) || holder.auras.some((a) => a.spell === id)))
-    throw new Error(`${holder.name}: Master of Subtlety at Stealth (SAU l.1935–1946) is not built`);
+  // A held Stealth only (a since): the Subtlety Rogue's check of 17 Dec 2026, kept from her own listener.
+  const mos = aura.since === undefined ? undefined : auraEffectsOf(holder).find((e) => e.i === 0 && MOS_RANKS.has(e.spell));
+  if (mos) {
+    if (!apply) castTriggered(world, holder, holder, MOS_COUNTER, at);
+    else {
+      for (const held of holder.auras.filter((a) => a.spell === MOS_COUNTER)) removeAuraEntry(world, holder, held, "default", at);
+      castTriggered(world, holder, holder, MOS_BUFF, at, { amounts: { 0: mos.amount } });
+    }
+  }
   if (!holder.sheet?.auras.includes(OVERKILL_TALENT) && !holder.auras.some((a) => a.spell === OVERKILL_TALENT)) return;
   if (!apply) { castTriggered(world, holder, holder, OVERKILL_COUNTER, at); return; }
   for (const held of holder.auras.filter((a) => a.spell === OVERKILL_COUNTER)) removeAuraEntry(world, holder, held, "default", at);

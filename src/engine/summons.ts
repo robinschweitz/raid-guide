@@ -75,7 +75,7 @@ const DEFAULT_TOTEM_DISTANCE = 3;
  * caster's height. [I] MovePositionToFirstCollision (l.1769) is not modelled: the rooms have no walls the casters stand at, and the totems'
  * MoveFall (Totem.cpp l.123–126) neither.
  */
-function placeAtCaster(owner: Unit, e: EffectData): { x: number; y: number } {
+export function placeAtCaster(owner: Unit, e: EffectData): { x: number; y: number } {
   const angle = DIRECTION[e.target];
   if (angle === undefined) throw new Error(`summon effect at target ${e.target}: its place is not built (summonData.ts CASTER_DEST_TARGETS)`);
   let dist = e.radius > 0 ? e.radius : DEFAULT_TOTEM_DISTANCE;

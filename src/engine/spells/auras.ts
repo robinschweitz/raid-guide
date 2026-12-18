@@ -4,7 +4,7 @@
 // at its end (Player::RemoveSpellMods P l.10226–10262). Removal is combat.ts removeAuraEntry.
 
 import { guardianScriptOf } from "../guardianScripts.ts";
-import { increaseHealthMax } from "./stamina.ts";
+import { increaseHealthMax, reapplyMaxHealth2 } from "./stamina.ts";
 import { unitDef } from "../units.ts";
 import { comboPointsOf } from "./combo.ts";
 import type { Aura, Periodic, Unit, World } from "../types.ts";
@@ -119,7 +119,8 @@ function maxCharges(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
  *   amount is the effect's value times the stacks (SAE l.580). A reapply resets the timer of every kind but
  *   PERIODIC_DAMAGE (CalculatePeriodic SAE l.656–664); with periodicReset, for an aura that does not stack, that one too.
  * - The Glyph of Fireball (Aura::HandleAuraSpecificMods SA l.1446–1451): Fireball's aura on a target of a
- *   caster with aura 56368 gets duration 0 (SetDuration; its max duration stays), so it goes at once and never ticks.
+ *   caster with aura 56368 gets duration 0 (SetDuration; its max duration stays), so it goes at once and never ticks. The Glyph of
+ *   Frostbolt 56370 does the same to Frostbolt's chill (SA l.1453–1458, frostboltGlyph).
  * - SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC (Evocation): the max duration (S l.3307–3309, after CalcMaxDuration's
  *   DURATION mod; GetTotalTicks reads the hasted one, SAE l.7094–7108) and each amplitude (SAE l.645–653, after the
  *   ACTIVATION_TIME mod) times the aura caster's UNIT_MOD_CAST_SPEED, each as int32 of the float product.
@@ -161,7 +162,20 @@ export function auraDurations(caster: Unit, spell: SpellInfo, ctx?: CastContext,
   if (spell.cast.duration === 0 && spell.cast.maxDuration === 0 && hasAttr(spell, ATTR.PASSIVE)) max = Infinity;
   if (speed !== undefined) max = Math.trunc(f(max * speed));
   const glyph = spell.family === 3 && (spell.familyFlags[0] & 0x00000001) !== 0 && (spell.familyFlags[2] & 0x00000008) !== 0 && casterAuras.some((x) => x.spell === 56368);
-  return { max, duration: glyph ? 0 : max };
+  return { max, duration: glyph || frostboltGlyph(spell, casterAuras) ? 0 : max };
+}
+
+/**
+ * The Glyph of Frostbolt (Aura::HandleAuraSpecificMods SA l.1453–1458; the Frost Mage, 17 Dec 2026): Frostbolt's chill, an aura of the mage
+ * family with flags [0] 0x20 and SpellVisual[0] 13, on a target of a caster holding 56370 gets duration 0, as the Glyph of Fireball's. The
+ * SpellVisual is not exported: Spell.dbc field 131 of 42842 (the kit's rank) reads 13 (tools/dump-dbc.ts, 17 Dec 2026); another rank with the
+ * flag under the glyph is an error.
+ */
+const FROSTBOLT_VISUAL_13: ReadonlySet<number> = new Set([42842]);
+function frostboltGlyph(spell: SpellInfo, casterAuras: readonly AuraEffectView[]): boolean {
+  if (spell.family !== 3 || !(spell.familyFlags[0] & 0x00000020) || !casterAuras.some((x) => x.spell === 56370)) return false;
+  if (!FROSTBOLT_VISUAL_13.has(spell.id)) throw new Error(`spell ${spell.id}: the Glyph of Frostbolt's SpellVisual test (SA l.1453–1458) for a spell whose visual is not read is not built`);
+  return true;
 }
 
 // Spell.cpp:3307–3309 and SpellAuraEffects.cpp:645–653: the attribute and a matching
@@ -339,6 +353,10 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
     // A reapply changes the amount through AURA_EFFECT_HANDLE_CHANGE_AMOUNT (the handler unapplies the old amount and applies the
     // new one, SAE l.4484–4509 with SetAmount → ChangeAmount): not built.
     throw new Error(`spell ${spell.id}: the refresh of a held MOD_INCREASE_HEALTH aura (AURA_EFFECT_HANDLE_CHANGE_AMOUNT) is not built`);
+  } else if (stackMax < 2 && spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_INCREASE_HEALTH_2)) {
+    // A reapply of Commanding Shout (HandleAuraModIncreaseMaxHealth with AURA_EFFECT_HANDLE_REAPPLY, SAE l.713–745, l.4511–4532): the
+    // handler's removal with the old amount and its apply with the new one (stamina.ts reapplyMaxHealth2).
+    reapplyMaxHealth2(target, held, amountsBefore);
   } else if (stackMax >= 2 && held.stacks !== stacksBefore) {
     // HandleAuraSpecificMods(onReapply), SpellAuras.cpp:1406–1415 (Shadow Embrace).
     for (const id of auraLinksOf(spell.id)) if (id > 0) {
@@ -635,7 +653,7 @@ export function setStackAmount(world: World, holder: Unit, aura: Aura, stacks: n
   if (aura.max === undefined) throw new Error(`aura ${aura.spell} on ${holder.name}: not a runner aura (no maximum duration)`);
   const spell = spellInfo(aura.spell);
   const speed = periodicSpeed(caster, spell);
-  if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_INCREASE_HEALTH))
+  if (spell.effects.some((e) => AURA_EFFECTS.has(e.effect) && (e.aura === AURA.MOD_INCREASE_HEALTH || e.aura === AURA.MOD_INCREASE_HEALTH_2)))
     throw new Error(`spell ${spell.id}: the stacks of a held MOD_INCREASE_HEALTH aura (AURA_EFFECT_HANDLE_CHANGE_AMOUNT) are not built`);
   const before = aura.amounts ?? {};
   aura.stacks = left;

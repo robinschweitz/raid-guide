@@ -9,9 +9,11 @@
 // CR l.2258–2268 tests 1 << mechanic); its school, dispel, effect and aura lists go into m_spellImmune the same way (CR l.2275–2292).
 // Players have no template. A player's held SCHOOL_IMMUNITY auras (Ice Block 45438, Cyclone 33786, Hand of Protection 10278; charmed
 // runners Task 11) fill his m_spellImmune[IMMUNITY_SCHOOL] (HandleAuraModSchoolImmunity SAE l.4012–4065: ApplySpellImmune(GetId(),
-// IMMUNITY_SCHOOL, misc)), read below as the server reads it. Not built:
-// - immunities from other auras (SPELL_AURA_*_IMMUNITY on a creature: an error; on a player, DAMAGE_IMMUNITY where the damage checks
-//   read it: an error; the ID, dispel, mechanic, effect and state immunities, Icebound Fortitude's stun immunity among them: the runner's
+// IMMUNITY_SCHOOL, misc)), his held DAMAGE_IMMUNITY auras (Spirit of Redemption's 62371, the Holy Priest, 17 Dec 2026) his
+// m_spellImmune[IMMUNITY_DAMAGE] (HandleAuraModDmgImmunity SAE l.4074–4085 → ApplyAllSpellImmunitiesTo SI l.2583–2584, the effect's misc,
+// _LoadImmunityInfo SI l.2493–2497), read below as the server reads them. Not built:
+// - immunities from other auras (SPELL_AURA_*_IMMUNITY on a creature: an error; on a player the ID, dispel, mechanic, effect and state
+//   immunities, Icebound Fortitude's stun immunity among them: the runner's
 //   open point) and from scripts other than a mechanic immunity (Unit.scriptMechanicImmune, built for Deathwhisper's cultists during Dark
 //   Martyrdom, boss_lady_deathwhisper.cpp l.226–239, l.704, l.715; her phase-two taunt immunity l.326–327 is the module's tauntImmune);
 // - a template school immunity (HasSchoolImmunityForMask), ImmuneAoE and ImmuneChain (none of the modules' entries has one: an error);
@@ -32,6 +34,8 @@ const NO_PARTIAL_IMMUNITY = { ex: 4, bit: 0x00000800 }, OWNER_POWER_SCALING = { 
 const TRANSFORM = 56;
 /** CREATURE_TYPE_MECHANICAL (SD l.2630). */
 const MECHANICAL = 9;
+/** SPELL_AURA_SPIRIT_OF_REDEMPTION (SAD l.239). */
+const SPIRIT_OF_REDEMPTION_AURA = 176;
 /**
  * The aura types that grant immunities (SAD l.100–104, 140, 210, 330): EFFECT_IMMUNITY 37, STATE_IMMUNITY 38, SCHOOL_IMMUNITY 39,
  * DAMAGE_IMMUNITY 40, DISPEL_IMMUNITY 41, MECHANIC_IMMUNITY 77, MECHANIC_IMMUNITY_MASK 147, MOD_IMMUNE_AURA_APPLY_SCHOOL 267.
@@ -68,13 +72,13 @@ const auraImmune = (unit: Unit): boolean => unit.kind === "player" || unit.kind 
 /** One entry of a player's m_spellImmune[IMMUNITY_SCHOOL]: the school mask (the effect's misc) and the aura's spell. */
 export interface SchoolImmunity { mask: number; spell: number }
 
-/** The SCHOOL_IMMUNITY misc values of a spell's aura effects, and whether it has a DAMAGE_IMMUNITY one, kept per spell id. */
-const recordImmunity = new Map<number, { school: number[]; damage: boolean }>();
-function immunityOfRecord(spell: number): { school: number[]; damage: boolean } {
+/** The SCHOOL_IMMUNITY and the DAMAGE_IMMUNITY misc values of a spell's aura effects, kept per spell id. */
+const recordImmunity = new Map<number, { school: number[]; damage: number[] }>();
+function immunityOfRecord(spell: number): { school: number[]; damage: number[] } {
   let r = recordImmunity.get(spell);
   if (r === undefined) {
     const effects = (recordOf(spell)?.effects ?? []).filter((e) => AURA_EFFECTS.has(e.effect));
-    r = { school: effects.filter((e) => e.aura === SCHOOL_IMMUNITY).map((e) => e.misc), damage: effects.some((e) => e.aura === DAMAGE_IMMUNITY) };
+    r = { school: effects.filter((e) => e.aura === SCHOOL_IMMUNITY).map((e) => e.misc), damage: effects.filter((e) => e.aura === DAMAGE_IMMUNITY).map((e) => e.misc) };
     recordImmunity.set(spell, r);
   }
   return r;
@@ -95,12 +99,22 @@ export function schoolImmunitiesOf(unit: Unit): SchoolImmunity[] {
   return out ?? NONE;
 }
 const NONE: SchoolImmunity[] = [];
-/** m_spellImmune[IMMUNITY_DAMAGE] of a player, which the damage checks read beside the school list (U l.9705–9709, l.9743–9748): not built. */
-function checkDamageImmunity(unit: Unit): void {
-  const a = unit.auras.find((x) => immunityOfRecord(x.spell).damage);
-  if (a) throw new Error(`${unit.name} holds ${a.spell}: a DAMAGE_IMMUNITY ${DAMAGE_IMMUNITY} aura on a player is not built`);
+/**
+ * A player's m_spellImmune[IMMUNITY_DAMAGE]: each held aura's DAMAGE_IMMUNITY effect (HandleAuraModDmgImmunity SAE l.4074–4085, at the
+ * effect's REAL apply), in the order held; read by the damage checks beside the school list (U l.9705–9709, l.9743–9748).
+ */
+export function damageImmunitiesOf(unit: Unit): SchoolImmunity[] {
+  let out: SchoolImmunity[] | undefined;
+  for (const a of unit.auras) {
+    const r = immunityOfRecord(a.spell);
+    if (r.damage.length === 0) continue;
+    const misc = a.area !== undefined || a.effects !== undefined ? heldMiscs(unit, a, DAMAGE_IMMUNITY) : r.damage;
+    for (const mask of misc) (out ??= []).push({ mask, spell: a.spell });
+  }
+  return out ?? NONE;
 }
-const heldSchoolMiscs = (unit: Unit, a: Aura): number[] => appliedEffects(unit, a, recordOf(a.spell)!).filter((e) => e.aura === SCHOOL_IMMUNITY).map((e) => e.misc);
+const heldMiscs = (unit: Unit, a: Aura, type: number): number[] => appliedEffects(unit, a, recordOf(a.spell)!).filter((e) => e.aura === type).map((e) => e.misc);
+const heldSchoolMiscs = (unit: Unit, a: Aura): number[] => heldMiscs(unit, a, SCHOOL_IMMUNITY);
 
 /**
  * Unit::IsFriendlyTo(unit) of the caster (IgnoresSchoolImmunityFromFriendlyCaster U l.9656): the unit itself; a player's or a pet's caster
@@ -135,6 +149,8 @@ interface ImmunityInfo { school: number; harmfulApply: number; mechanics: Readon
  */
 const OWN_MECHANIC_MASK: ReadonlySet<number> = new Set([34471, 19574, 42292, 46227, 59752, 53490, 65547, 134946, 134956, 195710, 208683, 54508]);
 /** SPELL_AURA_MECHANIC_IMMUNITY 77, SPELL_AURA_MECHANIC_IMMUNITY_MASK 147, SPELL_AURA_EFFECT_IMMUNITY 37, SPELL_AURA_STATE_IMMUNITY 38, SPELL_AURA_DISPEL_IMMUNITY 41, SPELL_AURA_MOD_IMMUNE_AURA_APPLY_SCHOOL 267 (SAD). */
+/** Demonic Empowerment's Felguard spell; MECHANIC_SNARE 11, MECHANIC_ROOT 7, MECHANIC_STUN 12 (SharedDefines.h). */
+const DEMONIC_EMPOWERMENT_FELGUARD = 54508, MECHANIC_SNARE_11 = 11, MECHANIC_ROOT_7 = 7, MECHANIC_STUN_12 = 12;
 const MECHANIC_IMMUNITY = 77, MECHANIC_IMMUNITY_MASK = 147, EFFECT_IMMUNITY = 37, STATE_IMMUNITY = 38, DISPEL_IMMUNITY = 41, IMMUNE_AURA_APPLY_SCHOOL = 267;
 /**
  * SpellInfo::_LoadImmunityInfo (SI l.2256–2512) for one effect of `spell`, keyed by its ApplyAuraName (whatever the effect). Not built, an
@@ -146,6 +162,9 @@ function immunityInfoOf(spell: SpellInfo, e: EffectData): ImmunityInfo {
   switch (e.aura) {
     case MECHANIC_IMMUNITY_MASK: throw new Error(`spell ${spell.id}: the immunity info of SPELL_AURA_MECHANIC_IMMUNITY_MASK (SI l.2277–2414) is not built`);
     case MECHANIC_IMMUNITY:
+      // Demonic Empowerment's Felguard 54508 (SI l.2461–2463): the snare 11, the root 7 and the stun 12 in place of its misc (the Demonology
+      // warlock, 17 Dec 2026).
+      if (spell.id === DEMONIC_EMPOWERMENT_FELGUARD) { for (const m of [MECHANIC_SNARE_11, MECHANIC_ROOT_7, MECHANIC_STUN_12]) info.mechanics.add(m); break; }
       if (OWN_MECHANIC_MASK.has(spell.id)) throw new Error(`spell ${spell.id}: its own mechanic immunity mask (SI l.2422–2440) is not built`);
       if (e.misc >= 1) info.mechanics.add(e.misc);
       break;
@@ -218,22 +237,23 @@ function hasSchoolImmunityForMask(world: World, unit: Unit, mask: number, caster
  * Unit::IsImmunedToDamage(caster, spellInfo) (U l.9712–9752): the school and damage immunities (m_spellImmune IMMUNITY_SCHOOL and
  * IMMUNITY_DAMAGE). A template's school immunity and an immunity aura are templateOf's errors, so a template here holds none: false.
  * A player: none with SPELL_ATTR0_NO_IMMUNITIES or SPELL_ATTR2_NO_SCHOOL_IMMUNITIES (l.9717–9718); else the union of his school
- * immunities, without a friendly caster's ignored ones and the pierced ones, covers the spell's school mask (l.9724–9741). A held
- * DAMAGE_IMMUNITY is not built (checkDamageImmunity). (S6a Task 5: HandleProcTriggerDamageAuraProc's check, SAE l.6980.)
+ * immunities, without a friendly caster's ignored ones and the pierced ones, covers the spell's school mask (l.9724–9741), or the union
+ * of his damage immunities the same way (l.9743–9748). (S6a Task 5: HandleProcTriggerDamageAuraProc's check, SAE l.6980.)
  */
 export function isImmuneToDamage(world: World, unit: Unit, spell: SpellInfo, caster: Unit | null): boolean {
   if (!auraImmune(unit)) { templateOf(world, unit); return false; }
   if (hasAttr(spell, NO_IMMUNITIES) || hasAttr(spell, NO_SCHOOL_IMMUNITIES) || spell.school === 0) return false;
-  checkDamageImmunity(unit);
-  const list = schoolImmunitiesOf(unit);
-  if (list.length === 0) return false;
-  let acc = 0;
-  for (const imm of list) {
-    if (ignoredByFriend(world, caster, unit, imm)) continue;
-    if (pierces(spell, imm)) continue;
-    acc |= imm.mask;
-  }
-  return (acc & spell.school) === spell.school;
+  const covers = (list: SchoolImmunity[]): boolean => {
+    if (list.length === 0) return false;
+    let acc = 0;
+    for (const imm of list) {
+      if (ignoredByFriend(world, caster, unit, imm)) continue;
+      if (pierces(spell, imm)) continue;
+      acc |= imm.mask;
+    }
+    return (acc & spell.school) === spell.school;
+  };
+  return covers(schoolImmunitiesOf(unit)) || covers(damageImmunitiesOf(unit));
 }
 
 /**
@@ -252,14 +272,13 @@ export function isImmuneToPeriodicTick(world: World, unit: Unit, spell: SpellInf
 
 /**
  * Unit::IsImmunedToDamageOrSchool (U l.9768–9774) with IsImmunedToDamage(mask) (U l.9693–9710) and IsImmunedToSchool (l.9754–9766): one
- * school (or damage) immunity alone covers the whole mask; no caster, so no friendly exception. The white swing's check per damage part
+ * school or damage immunity alone covers the whole mask; no caster, so no friendly exception. The white swing's check per damage part
  * (CalculateMeleeDamage U l.1728–1747). A creature: its template holds none (templateOf).
  */
 export function isImmuneToSchoolMask(world: World, unit: Unit, mask: number): boolean {
   if (!auraImmune(unit)) { templateOf(world, unit); return false; }
   if (mask === 0) return false;
-  checkDamageImmunity(unit);
-  return schoolImmunitiesOf(unit).some((imm) => (imm.mask & mask) === mask);
+  return schoolImmunitiesOf(unit).some((imm) => (imm.mask & mask) === mask) || damageImmunitiesOf(unit).some((imm) => (imm.mask & mask) === mask);
 }
 
 const holdsMechanic = (t: CreatureImmunity, mechanic: number | undefined): boolean => mechanic !== undefined && mechanic > 0 && Math.floor(t.mechanic / 2 ** mechanic) % 2 === 1;
@@ -298,10 +317,10 @@ export function isImmuneToEffect(world: World, unit: Unit, spell: SpellInfo, e: 
  */
 export function isImmuneToSpell(world: World, unit: Unit, spell: SpellInfo, caster: Unit | null = null): boolean {
   const t = templateOf(world, unit);
-  // A player (no template; U l.9816–9885): no ID, dispel, mechanic or effect immunity (schoolImmunitiesOf's error for any other immunity
-  // aura); SPELL_ATTR0_NO_IMMUNITIES hits (l.9835–9836; Spirit of Redemption is no runner's); then, without SPELL_ATTR2_NO_SCHOOL_IMMUNITIES,
+  // A player (no template; U l.9816–9885): no ID, dispel, mechanic or effect immunity; SPELL_ATTR0_NO_IMMUNITIES hits unless he holds a
+  // SPIRIT_OF_REDEMPTION aura (l.9835–9836; Spirit of Redemption's 27795, 17 Dec 2026); then, without SPELL_ATTR2_NO_SCHOOL_IMMUNITIES,
   // HasSchoolImmunityForMask with the spell's school mask (l.9876–9880). SpellHitResult's caster is the casting unit (U l.9893).
-  if (!t) return auraImmune(unit) && !hasAttr(spell, NO_IMMUNITIES) && !hasAttr(spell, NO_SCHOOL_IMMUNITIES) && hasSchoolImmunityForMask(world, unit, spell.school, caster, spell);
+  if (!t) return auraImmune(unit) && (!hasAttr(spell, NO_IMMUNITIES) || holdsAuraType(unit, [SPIRIT_OF_REDEMPTION_AURA])) && !hasAttr(spell, NO_SCHOOL_IMMUNITIES) && hasSchoolImmunityForMask(world, unit, spell.school, caster, spell);
   if (holdsMechanic(t, spell.mechanic)) return true;
   if (spell.effects.every((e) => immuneEffect(unit, t, spell, e))) return true;
   if (hasAttr(spell, NO_IMMUNITIES)) return false;
@@ -314,7 +333,8 @@ export function isImmuneToSpell(world: World, unit: Unit, spell: SpellInfo, cast
 }
 
 /** isImmuneToSchoolMask for the physical school, of a player (a creature's template holds no school immunity): combat.ts's suppression. */
-export const isImmuneToPhysical = (unit: Unit): boolean => auraImmune(unit) && schoolImmunitiesOf(unit).length > 0 && (checkDamageImmunity(unit), schoolImmunitiesOf(unit).some((imm) => (imm.mask & 1) === 1));
+export const isImmuneToPhysical = (unit: Unit): boolean =>
+  auraImmune(unit) && (schoolImmunitiesOf(unit).some((imm) => (imm.mask & 1) === 1) || damageImmunitiesOf(unit).some((imm) => (imm.mask & 1) === 1));
 
 /**
  * A hit from outside the runner (combat.ts dealDamage and strike: a boss module's spell, a model's or a charmed stand-in's [I] hit) at a
@@ -324,10 +344,13 @@ export const isImmuneToPhysical = (unit: Unit): boolean => auraImmune(unit) && s
  * Not a player: false (a creature's template holds no school immunity, templateOf).
  */
 export function isImmuneToOutsideHit(world: World, source: Unit, victim: Unit, spell: number, tick: boolean): boolean {
-  if (!auraImmune(victim) || schoolImmunitiesOf(victim).length === 0) return false;
+  if (!auraImmune(victim) || (schoolImmunitiesOf(victim).length === 0 && damageImmunitiesOf(victim).length === 0)) return false;
   if (spell === 0) return isImmuneToSchoolMask(world, victim, 1);
   const info = moduleSpellInfo(spell);
-  return tick || isPeriodicDamage(info) ? isImmuneToDamage(world, victim, info, source) : isImmuneToSpell(world, victim, info, source);
+  if (tick || isPeriodicDamage(info)) return isImmuneToDamage(world, victim, info, source);
+  // A direct hit: SpellHitResult's IsImmunedToSpell, then for a spell of damage effects only IsImmunedToDamage (O l.3776); another spell's
+  // damage is 0 against the damage immunity (DoAllEffectOnTarget S l.2889–2892): nothing taken either way.
+  return isImmuneToSpell(world, victim, info, source) || isImmuneToDamage(world, victim, info, source);
 }
 
 /** The magic schools, SPELL_SCHOOL_MASK_MAGIC (SD l.300). */

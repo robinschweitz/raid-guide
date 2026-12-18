@@ -10,7 +10,7 @@ import { is25, isHeroic } from "../../types.ts";
 import { schedule, cancel, due, type Timer } from "../../timers.ts";
 import { next, pick, range, shuffle, unitRng } from "../../rng.ts";
 import { angleTo, dist, type Vec } from "../../geometry.ts";
-import { addAura, addAuraFrom, addStack, addThreat, ENGAGE, aggroRange, dealDamage, hasAura, removeAura, strike, victim } from "../../combat.ts";
+import { addAura, addAuraFrom, addStack, addThreat, ENGAGE, aggroRange, dealDamage, hasAura, isUnattackable, removeAura, strike, victim } from "../../combat.ts";
 import { stopMoving } from "../../movement.ts";
 import { creatureAttackPower, endCast, isPacified, isSilenced, melee, moduleCastRefusal, rollWeapon, schoolLocked, startCast, updateVictim } from "../../creature.ts";
 import { raidUnits, zoneUnits } from "../../pet.ts";
@@ -270,9 +270,12 @@ const players = (world: World): Unit[] => inWorld(world).filter((u) => u.kind ==
  * players above and the raid's pets (pet.ts raidUnits). Death and Decay's and Shadow Bolt's SelectTarget(Random) (l.370, l.413), Curse of
  * Torpor's (l.860, playerOnly false), Frostbolt Volley, Death and Decay's ticks, Vengeful Blast's (10H), Dark Martyrdom, Deathchill Blast,
  * Shadow Cleave. Dominate Mind (map players, l.379–411), Summon Shade (NonTankTargetSelector(me, true), l.450), a Shade's target (map
- * players, l.473–486) and a cultist's first target (SelectTarget(Random, 0, 0, true), l.489) stay players.
+ * players, l.473–486) and a cultist's first target (SelectTarget(Random, 0, 0, true), l.489) stay players. A player
+ * holding MOD_UNATTACKABLE (combat.ts isUnattackable: Spirit of Redemption) is none of them: no valid attack target (_IsValidAttackTarget
+ * U l.10593), no acceptable one (Creature::_IsTargetAcceptable CR l.2629), offline on the list SelectTarget reads (UnitAI.h l.290–308). Of the
+ * player lists Summon Shade's SelectTarget leaves her out; the map players' (Dominate Mind, a Shade's target) keep her.
  */
-const units = (world: World): Unit[] => raidUnits(world).filter((u) => u.alive && !hasAura(u, DEATHWHISPER.spells.dominateMind));
+const units = (world: World): Unit[] => raidUnits(world).filter((u) => u.alive && !hasAura(u, DEATHWHISPER.spells.dominateMind) && !isUnattackable(u));
 /** DoZoneInCombat (CAI l.142–158): each player not under her Dominate Mind, then its pet. */
 const zone = (world: World): Unit[] => zoneUnits(world, (p) => !hasAura(p, DEATHWHISPER.spells.dominateMind));
 const floor = (x: number, y: number, z: number): number => ground(x, y, z) ?? z;
@@ -524,7 +527,7 @@ function execute(world: World, boss: Unit, event: number): void {
       break;
     }
     case EVENT_SUMMON_SHADE: { // l.442–458: 1, 2 in 25N, 3 in 25H, random players who are not her victim
-      const candidates = players(world).filter((p) => p.id !== boss.target);
+      const candidates = players(world).filter((p) => p.id !== boss.target && !isUnattackable(p));
       const count = world.difficulty === "25n" ? 2 : world.difficulty === "25h" ? 3 : 1;
       for (const target of shuffle(rng, candidates).slice(0, count)) {
         emit(world, { e: "spell", unit: boss.id, spell: S.summonShade, target: target.id });

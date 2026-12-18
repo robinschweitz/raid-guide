@@ -64,6 +64,11 @@ export interface AuraScript {
    * false leaves the effect out of the proc's effect mask (Aura::GetProcEffectMask SA l.2333–2340). Lock and Load's (the Survival Hunter).
    */
   checkEffectProc?: Record<number, (c: ProcCall) => boolean>;
+  /**
+   * DoPrepareProc (Aura::CallScriptPrepareProcHandlers SA l.2791–2808, Aura::PrepareProcToTrigger SA l.2241–2245): false skips the charge
+   * and the proc cooldown of this event (the Frost Mage's Fingers of Frost 74396, 17 Dec 2026).
+   */
+  prepareProc?(c: ProcCall): boolean;
   /** OnProc: the whole aura, before its effects (Aura::TriggerProcOnEvent SA l.2439). */
   proc?(c: ProcCall): "prevent" | void;
   /** OnEffectProc by effect index (AuraEffect::HandleProc SAE l.1310–1312). */
@@ -209,9 +214,10 @@ export interface SpellScript {
    * the effect's area targets in, the kept ones out; `chosen` holds the lists the earlier effects ended with, in effect order. "finish":
    * the script's FinishCast (SpellScript.cpp l.640–644), the cast ends before its launch (cast.ts selectTargets). `explicit`: the cast's
    * GetExplTargetUnit, or null. `at`: the cast's ms, where the selection knows it (cast.ts selectTargets of a "casterAndArea" spell: Killing
-   * Spree's aura removals, ROG l.406–409).
+   * Spree's aura removals, ROG l.406–409). `original`: the cast's GetOriginalCaster where the selection passes it (cast.ts allyAreaLists:
+   * Honor Among Thieves' 52916, ROG l.1000–1008; 17 Dec 2026).
    */
-  areaTargets?: Record<number, (world: World, caster: Unit, targets: Unit[], chosen: readonly Unit[][], explicit?: Unit | null, at?: number) => Unit[] | "finish">;
+  areaTargets?: Record<number, (world: World, caster: Unit, targets: Unit[], chosen: readonly Unit[][], explicit?: Unit | null, at?: number, original?: Unit | null, ctx?: CastContext) => Unit[] | "finish">;
   /**
    * OnObjectTargetSelect by effect index (CallScriptObjectTargetSelectHandlers in SelectImplicitCasterObjectTargets, S l.1854–1905): the
    * effect's one unit in, the unit kept out, or null (no unit added). Built for an entry area's caster effect (cast.ts selectTargets
@@ -312,6 +318,8 @@ export const castHooks: {
   setStance?: (world: World, unit: Unit, spell: number, at: number) => void;
   /** Filled by selfRes.ts: the self-resurrection spell a dying player keeps (Player::setDeathState P l.1104–1112), read before the aura removals. */
   selfResAtDeath?: (unit: Unit, at: number) => number | undefined;
+  /** Filled by spiritOfRedemption.ts: Unit::Kill's Spirit of Redemption (U l.13786–13823); true when the unit became the spirit, not dead. */
+  spiritOfRedemption?: (world: World, unit: Unit, at: number) => boolean;
 } = {};
 
 /**

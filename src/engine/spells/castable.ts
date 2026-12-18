@@ -27,6 +27,7 @@ import { checkChannelCastTime, checkEffects, checkTargetCreatureType, explicitTa
 import { isEnemyOf, isInRaidWith, isValidAssistTarget } from "./friendly.ts";
 import { pointDistSq } from "./area.ts";
 import { hasInArc } from "./meleeTable.ts";
+import { hasFrozenState } from "./frozen.ts";
 import { AURA_STATE_FAERIE_FIRE, hasFaerieFireState, hasStealthAura, heldForm } from "./stealth.ts";
 import { holds } from "./scripts/common.ts";
 import { nothingToDispel } from "./dispel.ts";
@@ -249,8 +250,9 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
     const ignore = auraEffectsOfType(caster, MOD_IGNORE_SHAPESHIFT).some((e) => isAffected(spell, e.family, e.classMask));
     // The form is the held MOD_SHAPESHIFT aura's (Stealth's FORM_STEALTH, stealth.ts heldForm), else the sheet's.
     if (!ignore && checkShapeshift(spell, heldForm(caster))) return "shapeshift";
-    // SPELL_ATTR0_ONLY_STEALTHED without a stealth aura (S l.5965–5966: SPELL_FAILED_ONLY_STEALTHED; Cheap Shot, Ambush, Garrote, Sap).
-    if (hasAttr(spell, ONLY_STEALTHED) && !hasStealthAura(caster)) return said(detail, "shapeshift", "SPELL_FAILED_ONLY_STEALTHED");
+    // SPELL_ATTR0_ONLY_STEALTHED without a stealth aura (S l.5965–5966: SPELL_FAILED_ONLY_STEALTHED; Cheap Shot, Ambush, Garrote, Sap), inside
+    // checkForm as the form's check: the ignore aura skips it too (Shadow Dance 51713, 17 Dec 2026).
+    if (!ignore && hasAttr(spell, ONLY_STEALTHED) && !hasStealthAura(caster)) return said(detail, "shapeshift", "SPELL_FAILED_ONLY_STEALTHED");
   }
   // CheckCast's caster aura state (S l.5994–5998: SPELL_FAILED_CASTER_AURASTATE), then its caster aura spell (S l.6003–6006), after the
   // cooldown and GCD checks of l.5901 and l.5924; the runner's casts here are not triggered (TRIGGERED_IGNORE_CASTER_AURASTATE, l.5993).
@@ -289,6 +291,8 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.SWIFTMEND && !hasSwiftmendState(caster, target, spell)) return "aura";
   // Hammer of Wrath needs the target at or below 20 % health (AURA_STATE_HEALTHLESS_20_PERCENT, S6a Task 7).
   if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.HEALTHLESS_20_PERCENT && !hasHealthless20State(caster, target, spell)) return "aura";
+  // Deep Freeze needs a frozen target, or Fingers of Frost's ABILITY_IGNORE_AURASTATE (AURA_STATE_FROZEN, frozen.ts; the Frost Mage, 17 Dec 2026).
+  if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.FROZEN && !hasFrozenState(caster, target, spell)) return said(detail, "aura", "SPELL_FAILED_TARGET_AURASTATE");
   // Hunger for Blood needs a bleed on the target (AURA_STATE_BLEEDING, cast.ts hasBleedingState; the Assassination Rogue, 17 Dec 2026).
   if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.BLEEDING && !hasBleedingState(caster, target, spell)) return said(detail, "aura", "SPELL_FAILED_TARGET_AURASTATE");
   if (unitTarget && spell.cast.auraStates?.[1] === AURA_STATE.DEADLY_POISON && !hasDeadlyPoisonState(caster, target, spell)) return said(detail, "aura", "SPELL_FAILED_TARGET_AURASTATE");

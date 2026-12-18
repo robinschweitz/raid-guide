@@ -280,6 +280,21 @@ function runProcScripts(world: World, c: Candidate, ev: ProcEvent, kind: "check"
   return kind === "check" ? pass : prevented > 0;
 }
 
+/**
+ * The scripts' boolean hooks of one kind (DoCheckEffectProc, DoPrepareProc; 17 Dec 2026): every script of the aura asked, the results
+ * and-ed (SA l.2774–2789, l.2791–2808); true without a hook. A hook that draws a random number is not built: these are read-only checks.
+ */
+function runScriptChecks(world: World, c: Candidate, ev: ProcEvent, pick: (s: AuraScript) => ((call: ProcCall) => boolean) | undefined): boolean {
+  let pass = true, call: ProcCall | null = null;
+  for (const name of scriptNamesOf(c.spell)) {
+    const h = pick(requireScript("aura", c.spell, name, "aura") as AuraScript);
+    if (!h) continue;
+    call ??= callOf(world, c, ev);
+    if (!inScript(name, () => h(call!))) pass = false;
+  }
+  return pass;
+}
+
 const cooldownStore = (c: Candidate): Record<number, number> => ((c.holder.ai.procCooldown ??= {}) as Record<number, number>);
 const cooldownOf = (c: Candidate): number => (c.held ? c.held.procCooldown ?? -Infinity : cooldownStore(c)[c.spell] ?? -Infinity);
 /**
@@ -509,7 +524,8 @@ function procChance(c: Candidate, ev: ProcEvent): number {
   let chance = f(c.entry.chance);
   if ((ev.damage !== null || ev.heal !== undefined) && c.entry.ppm) chance = ppmChance(c.caster, c.spell, ev.spell, ev.typeMask & P.DONE_OFFHAND_ATTACK ? 1 : 0);
   // Player::ApplySpellMod(GetId(), SPELLMOD_CHANCE_OF_SUCCESS) of the caster's GetSpellModOwner (l.2425–2427): a pet's owner player (the
-  // Destruction Warlock, 17 Dec 2026: Empowered Imp 47223's +100 on the Imp's 54278, whose chance is 0).
+  // Destruction Warlock, 17 Dec 2026: Empowered Imp 47223's +100 on the Imp's 54278, whose chance is 0; the Demonology Warlock: Demonic Pact
+  // 53646 on a demon, its 0 % raised by the owner's talent 47240).
   if (!recordHasAttr(c.record, IGNORE_CASTER_MODIFIERS)) chance = spellMod(c.record, OP.CHANCE_OF_SUCCESS, chance, spellModsOfOp(c.caster, OP.CHANCE_OF_SUCCESS), f);
   if ((c.entry.attributes & ATTR_P.REDUCE_PROC_60) && ev.actor.level > 60) chance = Math.max(0, f(f(1 - f(f(ev.actor.level - 60) / 30)) * chance));
   return chance;
@@ -672,9 +688,10 @@ function withCantProc(unit: Unit, apply: boolean, run: () => void): void {
 }
 
 /** One holder's auras for one event: checked and prepared, all before any triggers (U l.12531–12566). `heldOnly`: candidatesOf's. */
-function prepare(world: World, holder: Unit, ev: ProcEvent, heldOnly = false): [number, Candidate][] {
+function prepare(world: World, holder: Unit, ev: ProcEvent, heldOnly = false, only?: (c: Candidate) => boolean): [number, Candidate][] {
   const out: [number, Candidate][] = [];
   for (const c of candidatesOf(world, holder, heldOnly)) {
+    if (only && !only(c)) continue;
     const mask = procEffectMask(world, c, ev);
     if (!mask) {
       if (recordHasAttr(c.record, ATTR.PROC_COOLDOWN_ON_FAILURE)) setCooldown(c, ev.at);
@@ -683,7 +700,9 @@ function prepare(world: World, holder: Unit, ev: ProcEvent, heldOnly = false): [
     if (c.entry.attributes & ATTR_P.USE_STACKS_FOR_CHARGES) stacksNotBuilt(c.spell);
     // A sheet's passive aura has no charges here; AzerothCore would give it the entry's and remove it with the last.
     if (!c.held && c.entry.charges) passiveChargesNotBuilt(c.spell);
-    // Aura::PrepareProcToTrigger (SA l.2241–2260): one charge, and the cooldown. Its script hook (DoPrepareProc) is not built: no S1 script has one.
+    // Aura::PrepareProcToTrigger (SA l.2241–2260): the scripts' DoPrepareProc first (l.2243–2245: a prevented default skips the charge and
+    // the cooldown; 17 Dec 2026, Fingers of Frost 74396), then one charge, and the cooldown.
+    if (!runScriptChecks(world, c, ev, (s) => s.prepareProc)) { out.push([mask, c]); continue; }
     if (c.held?.charges && !(ev.spell && hasAttr(ev.spell, ATTR.DO_NOT_CONSUME_RESOURCES))) c.held.charges--;
     setCooldown(c, ev.at);
     out.push([mask, c]);
@@ -707,12 +726,28 @@ function trigger(world: World, mask: number, c: Candidate, ev: ProcEvent): void 
   });
 }
 
+/**
+ * The spell-mod owner's part of Unit::TriggerAurasProcOnEvent (U l.12581–12595, "needed for example for Cobra Strikes, pet does the attack,
+ * but aura is on owner"; the Beast Mastery Hunter, 17 Dec 2026): an actor whose GetSpellModOwner (U l.12636–12650: its owner player) is
+ * another unit adds, for a spell's event, the owner's auras whose spell mods the cast took (Spell::m_appliedMods: CastContext.applied) to its
+ * own list, checked against the actor's event (GetProcAurasTriggeredOnEvent with myProcEventInfo). The engine's units with a spell-mod
+ * owner are those mods.ts spellModsOfOp gives one (a pet or a totem of a player): only their casts take another unit's mods, so for every
+ * other actor this adds nothing. The owner's sheet passives are its auras there too (passiveKey).
+ */
+function modOwnerProcs(world: World, ev: ProcEvent): [number, Candidate][] {
+  const actor = ev.actor, cast = ev.cast;
+  if ((actor.kind !== "pet" && actor.kind !== "totem") || !cast || cast.applied.length === 0 || actor.owner === undefined) return [];
+  const owner = world.units[actor.owner];
+  if (!owner || owner.kind !== "player" || owner === actor) return [];
+  return prepare(world, owner, ev, false, (c) => cast.applied.includes(c.key));
+}
+
 /** Unit::TriggerAurasProcOnEvent (U l.12574–12637): the actor's auras, then the action target's. */
 function raise(world: World, actorEv: ProcEvent, targetEv: ProcEvent | null, actorSide = true, opts: { heldOnly?: boolean } = {}): void {
   // ProcSkillsAndAuras (U l.6591–6598): the actor's reactives, then the victim's.
   if (actorEv.typeMask && actorEv.target) attackerReactives(actorEv.actor, actorEv.target, actorEv);
   if (targetEv?.target) reactives(targetEv.target, targetEv);
-  const mine = actorSide ? prepare(world, actorEv.actor, actorEv) : [];
+  const mine = actorSide ? [...prepare(world, actorEv.actor, actorEv), ...modOwnerProcs(world, actorEv)] : [];
   const theirs = targetEv && targetEv.typeMask && targetEv.target ? prepare(world, targetEv.target, targetEv, opts.heldOnly) : [];
   // A triggered spell's event: its holders cannot proc while they trigger (IsProcDisabled, U l.12612–12615).
   const disable = actorEv.cast?.triggered === true;
@@ -1118,6 +1153,19 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // Mechanic, no stealth aura. Its form boost 67116 (positive; HandleShapeshiftBoosts SAE l.1433–1435): MOD_MINIMUM_SPEED 305 at 1, the same
   // default; Attributes 0x18180, no Mechanic.
   59159, 2645, 67116,
+  // The Frost Mage's kit and procs (17 Dec 2026; Spell.dbc read that day; none has SPELL_ATTR0_AURA_IS_DEBUFF 0x04000000 or Mechanic
+  // MECHANIC_IMMUNE_SHIELD, SI l.3059–3069; no spell_custom_attr row for any). Positive: Cold Snap 11958 (DUMMY at TARGET_UNIT_CASTER 1),
+  // Summon Water Elemental 31687 (DUMMY at TARGET_DEST_CASTER_FRONT 47) and 70908 (SUMMON 56 at 87), Ice Barrier 43039 (SCHOOL_ABSORB 69 at 1,
+  // the aura switch's default, SI l.3115–3246), Fingers of Frost 74396 (DUMMY 4 at 1) and 44544 (ABILITY_IGNORE_AURASTATE 262 at 1), Fireball!
+  // 57761 (ADD_PCT_MODIFIER of SPELLMOD_CASTING_TIME 14 and SPELLMOD_COST 10 at −100000: only a cost above 0 counts, l.3210–3236), Magic
+  // Absorption's 29442 (ENERGIZE 30 at 1). Negative: Deep Freeze 44572 (a single MOD_STUN at effect 0, l.3163–3165), its damage 71757 and
+  // Blizzard's tick 42938 (SCHOOL_DAMAGE alone, l.3091–3105), Blizzard 42940 (PERSISTENT_AREA_AURA 27 at TARGET_DEST_DYNOBJ_ENEMY 28, a
+  // non-positive target, l.3274–3290), Winter's Chill 12579 (MOD_ATTACKER_SPELL_CRIT_CHANCE 179 at TARGET_UNIT_TARGET_ENEMY 6).
+  11958, 31687, 70908, 43039, 74396, 44544, 57761, 29442, 44572, 71757, 42938, 42940, 12579,
+  // The Frost Mage's Charred Twilight Scale 54572 (17 Dec 2026, Spell.dbc read that day; no AURA_IS_DEBUFF, no Mechanic, no spell_custom_attr
+  // row): its aura 75465 (PROC_TRIGGER_SPELL 42 at TARGET_UNIT_CASTER 1, l.3157–3159: no answer, then the target) and Twilight Flames 75466
+  // (MOD_DAMAGE_DONE 13 and MOD_HEALING_DONE 135 of +763 at 1: negative only below 0, l.3120–3128): both positive.
+  75465, 75466,
   // The spec forms cast back after a charm (specs.ts FORM_RECASTS): every effect at TARGET_UNIT_CASTER, positive.
   24858, 768, 9634, 15473, 71, 2458,
   // Moonkin Aura 24907 (Moonkin Form's trigger, recast with the form in the fight since 17 Dec 2026, stance.ts): two APPLY_AREA_AURA_PARTY 65
@@ -1163,6 +1211,9 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // SPELL_ATTR0_CU_DONT_BREAK_STEALTH only); Initialize Images 58836 positive (TARGET_UNIT_SRC_AREA_ENTRY 7 is no negative target, SI
   // l.3274–3295: POSITIVE_AT_TARGET); the images' Frostbolt 59638 and Fire Blast 59637 negative (at TARGET_UNIT_TARGET_ENEMY 6).
   55342, 58832, 58831, 58833, 58834, 58836, 59638, 59637,
+  // The glyphed Water Elemental's Waterbolt 72898 (Spell.dbc read 17 Dec 2026, no spell_custom_attr row): negative (SCHOOL_DAMAGE at
+  // TARGET_UNIT_TARGET_ENEMY 6, as the images' Frostbolt).
+  72898,
   // The Mage T10 4P bonus 70748's Quad Core 70747 (Spell.dbc read 17 Dec 2026, no spell_custom_attr row), reached once the kit holds Mirror
   // Image (its spell_proc row: SpellFamilyMask1 0x200000, the cast phase): positive (MOD_DAMAGE_PERCENT_DONE 18 at TARGET_UNIT_CASTER 1, SI
   // l.3120–3128: negative only below 0).
@@ -1307,6 +1358,10 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   48378, 48441, 48443, 48451, 33778, 64372, 18562, 29166, 50464, 53251, 48447, 48445, 17116, 22812, 50411, 2782, 16870, 16886, 48504, 48503, 48542, 48541, 48540, 48543, 70691, 71184, 71610, 67696, 55382,
   20268, 20267, 57319, 54648,
   53408, 20271, 53407, 20184, 20185, 20186, 31804, 54158, 68055, 21183, 54498, 54499, 42463, 31803, 26017, 48952, 20132, 61411, 53595, 48819, 48827, 48801, 48817, 48806, 63529, 62124, 67485, 31790, 31789, 31980, 54428, 31786, 63521,
+  // Seal of Command's judgement (18 Dec 2026; Durgur holds the seal, so his judgement casts it once exported): 20425 (DUMMY 3 alone at
+  // TARGET_UNIT_TARGET_ENEMY 6, SI l.3274–3291) and its 20467 (WEAPON_DAMAGE 58, WEAPON_PERCENT_DAMAGE 31 at 6): negative; no spell_custom_attr row.
+  // The seal's cleave 20424 (WEAPON_PERCENT_DAMAGE 31 at 6, chain 3): negative.
+  20425, 20467, 20424,
   53601, 58597, 64205, 48788, 498, 66235, 66233, 25771, 61987, 61988, 70940, 70760, 67371, 64568, 64569,
   48066, 6788, 48071, 48063, 59891, 56160, 47755, 63654, 63653, 63655, 63652, 48120, 48173, 48068, 48072, 47930, 70772, 47753,
   53007, 52988, 52985, 53003, 53000, 48113, 48111, 33110, 41637, 33206, 10060, 14751, 64843, 64844, 64901, 64904, 988, 552, 10872, 48168, 45242, 71584,
@@ -1532,6 +1587,59 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // TARGET_UNIT_TARGET_ENEMY 6), Gnaw 47481 (MOD_STUN and WEAPON_PERCENT_DAMAGE at 6), Ghoul Taunt 43263 (ATTACK_ME and THREAT at TargetB
   // TARGET_UNIT_SRC_AREA_ENEMY 15), Risen Ghoul Self Stun 47466 (a single MOD_STUN, l.3162–3165).
   42650, 42651, 46584, 46585, 48289, 47482, 47484, 43264, 47468, 47481, 43263, 47466,
+  // The Demonology Warlock's Metamorphosis (17 Dec 2026; Spell.dbc read that day from the export, no spell_custom_attr row for any, acore_world
+  // read 17 Dec 2026). Positive: Metamorphosis 47241 (MOD_SHAPESHIFT 36, MOD_BASE_RESISTANCE_PCT 142 and MOD_DAMAGE_PERCENT_DONE 79 of +20, not
+  // below 0, SI l.3118–3127, all at TARGET_UNIT_CASTER 1; Attributes 0x10, no Mechanic) and its form boosts 54817 (MECHANIC_DURATION_MOD 232,
+  // MOD_ATTACK_POWER 99 at 1) and 54879 (MOD_ATTACKER_MELEE_CRIT_CHANCE 187, MOD_LANGUAGE 75, MOD_IGNORE_SHAPESHIFT 275 at 1), none in the aura
+  // switch; Attributes 0x190. Negative: Immolation Aura 50589 (Attributes 0x10000): its effect 0 PERIODIC_TRIGGER_SPELL of 50590 at 1 has no
+  // answer (the trigger's target 16 is not positive, l.3149–3159, so its own check is skipped), but its effect 2 MECHANIC_IMMUNITY of
+  // MECHANIC_BANDAGE 16 is a non-positive immunity (l.3196–3209): negative as Hellfire 47823 (isPositiveSpell's MECHANIC_IMMUNITY rule); its
+  // tick 50590 (SCHOOL_DAMAGE alone, l.3091–3105, at TARGET_DEST_CASTER 18 / TARGET_UNIT_DEST_AREA_ENEMY 16).
+  47241, 54817, 54879, 50589, 50590,
+  // The Felguard and the Demonology talents' pet side (17 Dec 2026; Spell.dbc read that day; no spell_custom_attr row for any, acore_world
+  // checked that day; none has SPELL_ATTR0_AURA_IS_DEBUFF 0x04000000 or Mechanic MECHANIC_IMMUNE_SHIELD 29, SI l.3059–3069). Negative, each
+  // at TARGET_UNIT_TARGET_ENEMY 6, a non-positive target (l.3248–3249, l.3274–3290): Cleave 47994 (WEAPON_DAMAGE 58; Attributes 0x50010),
+  // Intercept 47996 (CHARGE 96 and TRIGGER_SPELL 64; 0x20050010), its stun 47995 (MOD_STUN 12 at effect 0 beside SCHOOL_DAMAGE at effect 1:
+  // no answer from the stun case, l.3162–3165; 0x50010), Anguish 47993 (THREAT 63; 0). Positive, at ally targets only: Demonic Frenzy's
+  // buff 32851 (MOD_ATTACK_POWER_PCT 166 at TARGET_UNIT_CASTER 1; 0x10), Demonic Empowerment 47193 (SCRIPT_EFFECT at TARGET_UNIT_PET 5)
+  // and the Felguard's 54508 (MELEE_SLOW 193 +20 and MECHANIC_IMMUNITY 77 of the stun, not a non-positive immunity, l.3193–3205, at 1;
+  // 0x28050010), Master Demonologist's 35706 (APPLY_AREA_AURA_PET 119, outside the aura switch, which reads APPLY_AURA and AREA_AURA_FRIEND
+  // only, l.3115–3116, at 1), Demonic Knowledge's 35696 (APPLY_AREA_AURA_OWNER 143 at 1), Demonic Pact's 48090 (MOD_DAMAGE_DONE and
+  // MOD_HEALING_DONE of 1, not below 0, l.3120–3128, at TARGET_UNIT_CASTER_AREA_RAID 56; 0), Fel Synergy's heal 54181 (HEAL 10, always
+  // positive, l.3080–3086, at 5), Mana Feed's 32553 (ENERGIZE 30 at 5).
+  47994, 47996, 47995, 47993, 32851, 47193, 54508, 35706, 35696, 48090, 54181, 32553,
+  // The Demonology Warlock's procs (18 Dec 2026; Spell.dbc as exported; no spell_custom_attr row for any, acore_world read that day; none has
+  // SPELL_ATTR0_AURA_IS_DEBUFF or a Mechanic), all positive, every effect at TARGET_UNIT_CASTER 1: Molten Core 71165 (ADD_PCT_MODIFIER of
+  // SPELLMOD_DAMAGE 0 +18 and SPELLMOD_CASTING_TIME 10 −30, ADD_FLAT_MODIFIER of SPELLMOD_CRITICAL_CHANCE 7 +15: only SPELLMOD_COST is tested,
+  // SI l.3210–3236), Decimation 63167 (ADD_PCT_MODIFIER of SPELLMOD_CASTING_TIME −40; NO_REAGENT_USE 256, not in the aura switch), the Charred
+  // Twilight Scale's Twilight Flames 75466 (MOD_DAMAGE_DONE 13 and MOD_HEALING_DONE 135 +764, not below 0, l.3120–3128).
+  71165, 63167, 75466,
+  // The Holy Priest (17 Dec 2026), read from the export against _IsPositiveEffect (SI l.3057–3262) and _IsPositiveTarget (l.3274–3291); no
+  // spell_custom_attr row for any (base and updates read 17 Dec 2026); none has SPELL_ATTR0_AURA_IS_DEBUFF or Mechanic MECHANIC_IMMUNE_SHIELD.
+  // Positive: Circle of Healing 48089 (HEAL, always positive, l.3080–3086, at TARGET_DEST_TARGET_ANY 63 / TARGET_UNIT_DEST_AREA_ALLY 31),
+  // Guardian Spirit 47788 (MOD_HEALING_PCT +40, not below 0, l.3120–3128, and SCHOOL_ABSORB at TARGET_UNIT_TARGET_ALLY 21) and its heal
+  // 48153 (HEAL at the caster), Empowered Renew 63544 (HEAL at 21), Surge of Light 33151 (ADD_PCT_MODIFIER of SPELLMOD_COST at −100: only
+  // a positive cost mod counts, l.3210–3236; of the cast time and the crit chance; at the caster), Holy Concentration 63725
+  // (MOD_POWER_REGEN_PERCENT 110 at the caster), Serendipity 63734 (ADD_PCT_MODIFIER of the cast time at the caster), Inspiration 15359
+  // (MOD_DAMAGE_PERCENT_TAKEN 87 −10 at 21: not in the effect switch), Val'anyr's 64415 and Blessing of Ancient Kings 64411
+  // (PROC_TRIGGER_SPELL 42 / DUMMY 4 at the caster), Protection of Ancient Kings 64413 (SCHOOL_ABSORB at 21).
+  48089, 47788, 48153, 63544, 33151, 63725, 63734, 15359, 64415, 64411, 64413,
+  // Spirit of Redemption (17 Dec 2026, the same reading; no spell_custom_attr row, no SpellInfoCorrections case): 27827 (positive: HEAL,
+  // always positive, l.3080–3086; WATER_BREATHING 82 and MOD_SHAPESHIFT 36, in no case; at the caster), 27792 (negative: MOD_ROOT 26 at
+  // the caster, l.3171–3179; beside MOD_UNATTACKABLE 93 and MOD_POWER_COST_SCHOOL_PCT 72, in no case), 27795 (positive: MOD_PACIFY 25, not
+  // MOD_PACIFY_SILENCE; SPIRIT_OF_REDEMPTION 176 and INTERRUPT_REGEN 94; at the caster), 62371 (positive: DAMAGE_IMMUNITY 40 at the caster).
+  27827, 27792, 27795, 62371,
+  // The Subtlety Rogue (17 Dec 2026), each read from the export against _IsPositiveEffect (SI l.3057–3262) and _IsPositiveTarget (l.3274–3291);
+  // none has SPELL_ATTR0_AURA_IS_DEBUFF, Mechanic MECHANIC_IMMUNE_SHIELD, a stealth aura, or a spell_custom_attr POSITIVE_EFF/NEGATIVE_EFF row.
+  // Negative, an effect at TARGET_UNIT_TARGET_ENEMY 6: Hemorrhage 48660 (weapon damage, MOD_DAMAGE_TAKEN +75, also negative by its sign,
+  // l.3128–3131), Premeditation 14183 (ADD_COMBO_POINTS at 6), Shadowstep 36554 (effect 0's TRIGGER_SPELL at 6), Honor Among Thieves' 51699
+  // (ADD_COMBO_POINTS at 6). Positive, every effect at the caster or an ally target: Shadow Dance 51713 (IGNORE_SHAPESHIFT 275, MOD_SHAPESHIFT
+  // at 1), Preparation 14185 (DUMMY at 1), Shadowstep's speed 44373 (ADD_PCT_MODIFIER, not SPELLMOD_COST, at 1), Honor Among Thieves' 52916
+  // (DUMMY at TARGET_UNIT_CASTER_AREA_PARTY 20), Cheat Death's 31231 (DUMMY effect at 1) and Cheating Death 45182 (DUMMY aura at 1), Invigoration
+  // 71881–71884 (PERIODIC_ENERGIZE at 1, mana, energy, rage, runic power), Piercing Twilight 75458 (the Sharpened Twilight Scale's MOD_ATTACK_POWER and MOD_RANGED_ATTACK_POWER at 1);
+  // Master of Subtlety's 31665 (MOD_DAMAGE_PERCENT_DONE 79 at 1, its CalcValue 1 > 0, l.3119–3127) and 31666 (SCRIPT_EFFECT after SIC l.728–735,
+  // at 1); Shadowstep's 36563 (TELEPORT_UNITS at 1/TARGET_DEST_TARGET_BACK 65, mods at 1: POSITIVE_AT_TARGET below).
+  31665, 31666, 48660, 14183, 36554, 51699, 51713, 14185, 44373, 52916, 31231, 45182, 71881, 71882, 71883, 71884, 36563,
   // ---- The Arcane Mage (17 Dec 2026), each read from the export; no spell_custom_attr row for any (acore_world spell_custom_attr, read 17 Dec
   // 2026). Positive: Arcane Power 12042 (three ADD_PCT_MODIFIER 108 at TARGET_UNIT_CASTER 1: SPELLMOD_DAMAGE 0, SPELLMOD_COST 14 at +20 and
   // misc 22; a positive COST mod is negative only when no other effect is positive, SI l.3208–3232: effects 0 and 2 are), Presence of Mind
@@ -1568,7 +1676,26 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   14189, 45176, 51637,
   // Its trinket Sharpened Twilight Scale's Piercing Twilight 75458 (MOD_ATTACK_POWER and MOD_RANGED_ATTACK_POWER +1304 at TARGET_UNIT_CASTER 1,
   // neither in the switch; no SPELL_ATTR0_AURA_IS_DEBUFF): positive.
-  75458]);
+  75458,
+  // The SPELL_AURA_ADD_TARGET_TRIGGER 109 triggers (18 Dec 2026, cast.ts doTriggersOnSpellHit; no spell_custom_attr row for any, checked
+  // 18 Dec 2026): Frostbite 12494 (negative): SPELL_ATTR0_AURA_IS_DEBUFF (Attributes 0x04800000, SI l.3059–3061), MOD_ROOT 26 at 25.
+  // Shadow Weaving 15258 (positive): MOD_DAMAGE_PERCENT_DONE 79 +2 (not below 0, SI l.3112–3120) at TARGET_UNIT_CASTER 1. Predator's
+  // Swiftness 69369 (positive): ADD_PCT_MODIFIER 108 of SPELLMOD_CASTING_TIME 10 (only SPELLMOD_COST counts, SI l.3210–3236) at 1. Blood
+  // Frenzy 30070 (negative): MOD_DAMAGE_PERCENT_TAKEN 87 +4 (not in the switch) at TARGET_UNIT_TARGET_ENEMY 6, a non-positive target
+  // (l.3248–3249); Attributes 0x100. Relentless Strikes Effect 14181 (positive): ENERGIZE 30 at 1 (always positive, SI l.3080–3086).
+  12494, 15258, 69369, 30070, 14181,
+  // The Beast Mastery Hunter (17 Dec 2026; Spell.dbc read that day, SI l.3057–3262): Bestial Wrath 19574 (MOD_SCALE 61, MOD_DAMAGE_PERCENT_DONE
+  // 79 +50, MECHANIC_IMMUNITY 77 of MECHANIC_STUN 12, all at TARGET_UNIT_PET 5): positive; The Beast Within's buff 34471 (MOD_POWER_COST_SCHOOL_PCT
+  // 72 −50, which the aura switch does not list, 79 +10, 77 stun, at 1): positive; Spirit Bond's 19579 (APPLY_AREA_AURA_PET 119, outside the
+  // aura switch, at 1): positive; Intimidation 19577 (PROC_TRIGGER_SPELL 42 and SCRIPT_EFFECT 77 without a TriggerSpell, at 5): positive;
+  // its stun 24394 (THREAT 63 and MOD_STUN 12 at TARGET_UNIT_TARGET_ENEMY 6): negative; Cobra Strikes' 53257 (ADD_FLAT_MODIFIER of
+  // SPELLMOD_CRITICAL_CHANCE at 1): positive; the pet auras Ferocious Inspiration 75447 (APPLY_AREA_AURA_RAID 65 at 1), Kindred Spirits 57458
+  // (79 +20 at 1) and 57475 (119 at 1), Animal Handler 68361 (MOD_ATTACK_POWER_PCT 166 at 1); Frenzy Effect 19615 (MOD_MELEE_HASTE 138 +30 at
+  // 1); Invigoration's mana 53398 (ENERGIZE_PCT, always positive, l.3080–3085). None has SPELL_ATTR0_AURA_IS_DEBUFF.
+  19574, 34471, 19579, 19577, 24394, 53257, 75447, 57458, 57475, 68361, 19615, 53398,
+  // Master of Ghouls' pet ghoul (petSummon.ts; Spell.dbc and spell_custom_attr read 17 Dec 2026: no row, no SPELL_ATTR0_AURA_IS_DEBUFF): Raise
+  // Dead 52150 (SUMMON_PET at 87/86, not in the effect switch, no negative target): positive.
+  52150]);
 /**
  * The checked positive spells whose effects do not all target the caster or an ally (above: Death Coil 49895, Focus Magic's 54648, Penance 53007,
  * Prayer of Mending's visual 41637, Dispel Magic 988: TARGET_UNIT_TARGET_ANY; Penance's heal 52985: TARGET_UNIT_CHANNEL_TARGET).
@@ -1587,7 +1714,9 @@ const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52
   58836,
   // Leap 47482 (TARGET_UNIT_TARGET_ANY 25, TargetB 86) and Raise Dead 46584 (TARGET_UNIT_DEST_AREA_ENTRY 8: the corpse), 17 Dec 2026
   // (POSITIVITY_CHECKED's note).
-  47482, 46584]);
+  47482, 46584,
+  // Shadowstep's 36563 (TargetB TARGET_DEST_TARGET_BACK 65, as 57840), 17 Dec 2026 (POSITIVITY_CHECKED's note, the Subtlety Rogue).
+  36563]);
 /**
  * The ally targets _IsPositiveTarget lets through (SI l.3274–3295 lists only enemy targets as negative), of the kits: TARGET_UNIT_CASTER 1,
  * TARGET_DEST_CASTER 18, TARGET_UNIT_TARGET_ALLY 21, TARGET_DEST_DYNOBJ_ALLY 29, TARGET_UNIT_DEST_AREA_ALLY 31, TARGET_UNIT_DEST_AREA_PARTY 34,
@@ -1603,14 +1732,17 @@ const POSITIVE_AT_TARGET: ReadonlySet<number> = new Set([49895, 54648, 53007, 52
 // TARGET_DEST_CASTER_FRONT 47 (17 Dec 2026: the hunter's traps' SUMMON_OBJECT_SLOT effects; Pestilence's DUMMY there keeps its answer, its
 // effect 0 at 6 decides).
 // TARGET_DEST_CASTER_FRONT_LEFT 41, BACK_LEFT 42, BACK_RIGHT 43, FRONT_RIGHT 44 (the totems, 17 Dec 2026: their SUMMON effects).
-const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 5, 18, 20, 21, 22, 27, 29, 30, 31, 34, 37, 41, 42, 43, 44, 47, 56, 57, 63, 76, 87]);
+export const ALLY_TARGETS: ReadonlySet<number> = new Set([1, 5, 18, 20, 21, 22, 27, 29, 30, 31, 34, 37, 41, 42, 43, 44, 47, 56, 57, 63, 76, 87]);
 
 /**
  * SpellInfo::IsPositive for a checked spell: positive when every effect's targets are ally targets (ALLY_TARGETS), or one of
  * POSITIVE_AT_TARGET; any other spell is an error. Every spell checked before S3a targets 1 or an enemy target, so its answer is
  * the one it had (tests/engine-druid-targets.test.ts).
  */
-export function isPositiveSpell(spell: { id: number; attributes: number; effects: readonly { effect: number; aura: number; target: number; targetB: number }[] }): boolean {
+/** SPELL_EFFECT_APPLY_AREA_AURA_FRIEND (SharedDefines.h); the aura types _IsPositiveEffect makes negative at once (SI l.3171–3179, SAD). */
+const APPLY_AREA_AURA_FRIEND = 128;
+const NEGATIVE_AURAS: ReadonlySet<number> = new Set([26, 7, 27, 95, 53, 68, 89, 314]);
+export function isPositiveSpell(spell: { id: number; attributes: number; effects: readonly { effect: number; aura: number; target: number; targetB: number; misc?: number }[] }): boolean {
   if (!POSITIVITY_CHECKED.has(spell.id)) throw new Error(`spell ${spell.id}: its positivity (SpellInfo::_IsPositiveEffect SI l.3057–3262) is not checked; check it and add it to procs.ts POSITIVITY_CHECKED`);
   // SPELL_ATTR0_AURA_IS_DEBUFF: never positive (_IsPositiveEffect SI l.3059–3061; S6a Task 10: Ardent Defender's 66233 on himself). Every spell
   // checked before had it only with enemy targets, so its answer is the one it had.
@@ -1620,6 +1752,15 @@ export function isPositiveSpell(spell: { id: number; attributes: number; effects
   if (spell.effects.some((e) => e.effect === EFFECT.APPLY_AURA && e.aura === AURA.PERIODIC_DAMAGE && e.target === 1)) return false;
   // SPELL_EFFECT_APPLY_AREA_AURA_ENEMY 129: never positive (SI l.3088–3089; the totems, 17 Dec 2026: Totem of Wrath's 30708 at 1).
   if (spell.effects.some((e) => e.effect === 129)) return false;
+  // MECHANIC_IMMUNITY 77 of MECHANIC_BANDAGE 16, SHIELD 19, MOUNT 21 or INVULNERABILITY 25: a non-positive immunity (SI l.3196–3209; 17 Dec
+  // 2026, Immolation Aura 50589's bandage immunity at TARGET_UNIT_CASTER). The checked spells holding one before (Forbearance 25771, Weakened
+  // Soul 6788: AURA_IS_DEBUFF; Hellfire 47823: PERIODIC_DAMAGE at the caster) were negative already, so their answers stay.
+  if (spell.effects.some((e) => e.effect === EFFECT.APPLY_AURA && e.aura === 77 && [16, 19, 21, 25].includes(e.misc ?? -1))) return false;
+  // An APPLY_AURA or APPLY_AREA_AURA_FRIEND effect of MOD_ROOT, MOD_FEAR, MOD_SILENCE, GHOST, PERIODIC_LEECH, MOD_STALKED,
+  // PERIODIC_DAMAGE_PERCENT or PREVENT_RESURRECTION: negative wherever it targets (SI l.3115–3118, l.3171–3179), and so the spell (IsPositive
+  // SI l.1282–1285: one negative effect; Spirit of Redemption's 27792 with its MOD_ROOT at the caster, 17 Dec 2026). Every checked spell with
+  // one targets an enemy, so their answers stay.
+  if (spell.effects.some((e) => (e.effect === EFFECT.APPLY_AURA || e.effect === APPLY_AREA_AURA_FRIEND) && NEGATIVE_AURAS.has(e.aura))) return false;
   return POSITIVE_AT_TARGET.has(spell.id) || spell.effects.every((e) => ALLY_TARGETS.has(e.target) && (e.targetB === 0 || ALLY_TARGETS.has(e.targetB)));
 }
 

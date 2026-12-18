@@ -58,21 +58,62 @@ export interface SpecDef {
  *   taunt the boss; a deviation from PB].
  * - `summon`: a SUMMON_PET (a warlock's demon, Pet::InitStatsForLevel PET l.1092–1099): its own creature entry's pet_levelstats (l.1117)
  *   with mana and weapon damage (l.1166–1168, l.1213–1219), its template's attack time (l.1131–1133); no pet talents (none for a demon).
+ * - `entryAuras`: a SUMMON_PET of family 0 (the glyphed Water Elemental 37994, 17 Dec 2026): no CreatureFamily row, so no level-up spells and
+ *   no family passives (Pet::InitLevelupSpellsForLevel PET l.1948–1965 reads a family's list only, LearnPetPassives the family's); its spells
+ *   are its default spells, creature_template_spell of an entry without PetSpellDataId that a SUMMON or SUMMON_PET effect names (SpellMgr::
+ *   LoadPetDefaultSpells SM l.2810–2845, learnt by InitLevelupSpellsForLevel l.1967–1984); its passives are the AddAura list of its entry's
+ *   case in InitStatsForLevel's SUMMON_PET branch (PET l.1228–1236), in that order. `levelStats` is then its creature entry.
+ * - `summonSpell`: the spell whose SUMMON_PET effect makes it (Spell::EffectSummonPet SE l.3371 on): its record is exported, and a script
+ *   that summons it reads its effect (scripts/mageWaterElemental.ts).
  */
-export interface PetKind { family: number; levelStats: number; talentLink?: string; autocastOff: readonly number[]; summon?: true }
+export interface PetKind { family: number; levelStats: number; talentLink?: string; autocastOff: readonly number[]; summon?: true;
+  entryAuras?: readonly number[]; summonSpell?: number }
 export const PET_KINDS: Readonly<Record<string, PetKind>> = {
   wolf: { family: 1, levelStats: 1, talentLink: "PremadeHunterPetLink.0.16", autocastOff: [1742, 61676] },
+  // The Beast Mastery Hunter's wolf (17 Dec 2026): his Beast Mastery talent 53270 (effect 1 SPELL_AURA_MOD_PET_TALENT_POINTS +4) makes the
+  // level-80 pet's points 20 (Pet::GetMaxTalentPointsForLevel PET l.2263–2273: (80 − 16) / 4 + the owner's aura), so
+  // PlayerbotFactory::InitPetTalents (PB l.1436–1460: the link for the pet's points) applies the Ferocity link for 20 points,
+  // PremadeHunterPetLink.0.20 (playerbots.conf.dist l.1947). The family: a wolf, as mod-playerbots' option for raid hunters names it ("Only
+  // set wolf pets for hunters for optimal raid performance", Playerbots.HunterWolfPet, playerbots.conf.dist l.1245–1247;
+  // PlayerbotFactory::InitPet l.1527–1532), and for Furious Howl; Wowhead's Beast Mastery pet guide could not be read from here (17 Dec
+  // 2026), so no exotic family (docs/GAPS.md). The 20-point link's Charge 61685 is off too [ours, a deviation from PB, which autocasts it,
+  // PlayerbotFactory::InitPet l.1613–1627]: its chain (SPELL_EFFECT_CHARGE for a pet, the root 53148 and its trigger 57627 at TargetA 0, the
+  // +25 % attack power until the next attack) is not built (docs/GAPS.md).
+  "wolf-beast-mastery": { family: 1, levelStats: 1, talentLink: "PremadeHunterPetLink.0.20", autocastOff: [1742, 61676, 61685] },
   // The warlock's Felhunter (creature 417, CREATURE_FAMILY_FELHUNTER 15) [Fable, 10 Dec 2026]: Shadow Bite autocast; Fel Intelligence stays the
   // hand provider (providers.ts), so its 57567 is off; Devour Magic (its heal 19658, SE l.2824–2831) is not built, off; Spell Lock is the
   // warlock's clicked button (training/actionBar.ts), off.
   felhunter: { family: 15, levelStats: 417, autocastOff: [57567, 48011, 19647], summon: true },
+  // The Unholy Death Knight's Risen Ghoul (creature 26125, CREATURE_FAMILY_GHOUL 40), a SUMMON_PET with Master of Ghouls 52143 (Raise Dead's
+  // 52150, spell_dk_raise_dead DK l.2172–2181; Guardian::InitStatsForLevel PET l.1097: a Death Knight's pet is a SUMMON_PET): mod-playerbots'
+  // Unholy strategy toggles its spells at "has pet" (PB UnholyDKStrategy.cpp l.94, TogglePetSpellAutoCastAction PetsAction.cpp l.342–400):
+  // every autocastable one on but disabledPetSpells' PET_LEAP 47482 (l.28, l.41–47).
+  ghoul: { family: 40, levelStats: 26125, autocastOff: [47482], summon: true },
+  // The Frost Mage's Water Elemental with the Glyph of Eternal Water (17 Dec 2026): Summon Water Elemental 31687's script casts 70908
+  // (spell_mage_summon_water_elemental, spell_mage.cpp l.920–965), whose SUMMON effect AzerothCore makes SPELL_EFFECT_SUMMON_PET ("treat it as
+  // pet", SpellInfoCorrections.cpp l.1104–1109): a Pet of creature 37994 (NPC_WATER_ELEMENTAL_PERM, PetDefines.h l.107), a SUMMON_PET for a
+  // mage owner (PET l.1093–1098). Its InitStatsForLevel auras: SPELL_PET_AVOIDANCE 32233, SPELL_HUNTER_PET_SCALING_04 61017,
+  // SPELL_MAGE_PET_SCALING_01–04 35657–35660 (PET l.1228–1236). Waterbolt 72898 autocast: mod-playerbots' "has pet" trigger toggles every
+  // autocastable pet spell on (FrostMageStrategy.cpp l.41–47, TogglePetSpellAutoCastAction PetsAction.cpp l.342–398; 72898 is not in its
+  // disabledPetSpells, l.41–47), over Pet::addSpell's ACT_DISABLED default (PET l.1838–1843).
+  waterElemental: { family: 0, levelStats: 37994, autocastOff: [], summon: true, entryAuras: [32233, 61017, 35657, 35658, 35659, 35660], summonSpell: 70908 },
+  // The Demonology warlock's Felguard (creature 17252, CREATURE_FAMILY_FELGUARD 29): every non-passive spell autocast, as PB's bot has it.
+  // PlayerbotFactory::InitPet (l.1613–1627) switches every non-passive spell on; GenericWarlockNonCombatStrategy (l.82) runs "toggle pet spell",
+  // whose TogglePetSpellAutoCastAction (PetsAction.cpp l.342–405) switches off only its disabledPetSpells (l.41–47: Prowl, Cower, Leap, Spell
+  // Lock, Devour Magic, Spirit Wolf Leap), none of the Felguard's. So Cleave 47994, Intercept 47996 and Anguish 47993 stay on (Pet::addSpell's
+  // ACT_DECIDE becomes the autocast state PB sets, Pet.cpp l.1838–1844). No guide we follow speaks of Intercept's autocast.
+  // Deviation (18 Dec 2026): Intercept 47996 is off, as a pet's charge (Spell::EffectCharge's MoveCharge of a creature, charge.ts chargeTo)
+  // is not built (docs/GAPS.md, the Demonology Warlock); PetAI casts it only at a victim 8–25 yd away (its range), so the Felguard loses
+  // its opening charge and stun.
+  felguard: { family: 29, levelStats: 17252, autocastOff: [47996], summon: true },
   // The Destruction warlock's Imp (creature 416, CREATURE_FAMILY_IMP 23; PB's "imp" strategy for the Destruction tab, PB Bot/Factory/
   // AiFactory.cpp l.563–564, WarlockTriggers.cpp l.174 {"imp", 688, 416}; Warcraft Tavern's Destruction guide: "Destruction Warlocks already
   // run around with their Machinegun Imp out"; read 17 Dec 2026, https://www.warcrafttavern.com/wotlk/guides/pve-destruction-warlock/). Firebolt
-  // 47964 autocasts, the guide's filler of the Imp; Blood Pact 47982 is off: its APPLY_AREA_AURA_RAID of SPELL_AURA_MOD_INCREASE_HEALTH_2 230 is
-  // not built (as Commanding Shout's, docs/GAPS.md); Fire Shield 47983 and Phase Shift 4511 are off (ours [I], as the Felhunter's choice
+  // 47964 autocasts, the guide's filler of the Imp; Blood Pact 47982 autocasts since 18 Dec 2026 (its APPLY_AREA_AURA_RAID of
+  // SPELL_AURA_MOD_INCREASE_HEALTH_2 230 built, stamina.ts; Warcraft Tavern's Destruction guide lists it: "provide additional health with Blood
+  // Pact"; not checked in a fight); Fire Shield 47983 and Phase Shift 4511 are off (ours [I], as the Felhunter's choice
   // [Fable, 10 Dec 2026]: a new pet's spells start ACT_DISABLED, Pet::addSpell PET l.1838–1842; Phase Shift would keep the Imp from attacking).
-  imp: { family: 23, levelStats: 416, autocastOff: [47982, 47983, 4511], summon: true },
+  imp: { family: 23, levelStats: 416, autocastOff: [47983, 4511], summon: true },
 };
 
 /**
@@ -103,6 +144,9 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   // https://www.wowhead.com/wotlk/guide/classes/hunter/survival/dps-rotation-cooldowns-abilities-pve) lists "Furious Howl - (Wolf pet only)"
   // among its cooldowns.
   "hunter:hunter:survival": { spec: "survival", premade: 2, self: [61847, 19884], held: [61847, 19884], pet: "wolf" },
+  // The Beast Mastery Hunter (17 Dec 2026): mod-playerbots' "bm pve" (PremadeSpecName.3.0, playerbots.conf.dist l.1916–1920), the
+  // Marksmanship premade's self buffs (Aspect of the Dragonhawk and Track Undead, held), his 20-point wolf (PET_KINDS).
+  "hunter:hunter:beast-mastery": { spec: "beast-mastery", premade: 0, self: [61847, 19884], held: [61847, 19884], pet: "wolf-beast-mastery" },
   // Instant Poison IX on the main hand, Deadly Poison IX on the off hand before the pull (17 Dec 2026): Warcraft Tavern's "PvE Combat Rogue
   // Gems, Enchants & Consumables - WotLK Classic" (Nevermore, read 17 Dec 2026, https://www.warcrafttavern.com/wotlk/guides/pve-combat-rogue-
   // gems-enchants-consumables/): "You should be using Instant Poison IX on your main hand, and Deadly Poison IX on your off-hand weapon".
@@ -113,11 +157,29 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   // https://www.wowhead.com/wotlk/guide/classes/rogue/assassination/dps-bis-gear-pve-phase-4) pairs them in its weapon table: [item=43233]
   // on the 1.4 s dagger, [item=43231] on the 1.8 s one, for that very pair (rank 1, the heroic versions 50621 and 50736).
   "rogue:melee:assassination": { spec: "assassination", premade: 0, self: [], imbues: { 16: 57973, 17: 57968 } },
+  // The Subtlety Rogue (17 Dec 2026): mod-playerbots' "subtlety pve" premade (playerbots.conf.dist PremadeSpecName.4.2, its link and glyphs
+  // l.1971–1974). Instant Poison IX on the main hand, Deadly Poison IX on the off hand, as the Combat Rogue's: Wowhead's "Subtlety Rogue DPS
+  // Talent Builds and Glyphs" (WotLK Classic, updated 2023/09/22, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/rogue/subtlety/
+  // dps-talent-builds-glyphs-pve): "[the main hand] with [spell=57968] … The offhand … have [spell=57973] on it".
+  "rogue:melee:subtlety": { spec: "subtlety", premade: 2, self: [], imbues: { 16: 57968, 17: 57973 } },
   "priest:healer": { spec: "discipline", premade: 0, self: [48168], held: [48168] }, // Inner Fire, held on a runner (S7a2 Task 10)
+  // The Holy Priest (17 Dec 2026): mod-playerbots' "holy pve" premade (PremadeSpecName.5.1, playerbots.conf.dist l.2000–2003); Inner Fire
+  // held on a runner as the Discipline Priest's (its charges). No form: Holy has none in 3.3.5 (Chakra came with Cataclysm).
+  "priest:healer:holy": { spec: "holy", premade: 1, self: [48168], held: [48168] },
   // Inner Fire held on a runner as the Discipline Priest's (its charges; 13 Dec 2026: a passive Inner Fire threw at the boss's first hit), Shadowform.
   "priest:ranged": { spec: "shadow", premade: 2, self: [48168, 15473], held: [48168] },
   "deathknight:tank": { spec: "blood", premade: 0, self: [48263] },        // Frost Presence (3.3.5's tank presence)
   "deathknight:melee": { spec: "frost", premade: 1, self: [48266] },       // Blood Presence
+  // The Unholy Death Knight (17 Dec 2026): mod-playerbots' "unholy pve" (PremadeSpecName.6.2), in Blood Presence: Wowhead's "Unholy Death
+  // Knight DPS Rotation, Cooldowns, and Abilities" (Deance, updated 2023/01/19, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/
+  // death-knight/unholy/dps-rotation-cooldowns-abilities-pve): Blood Presence is "the presence you'll spend the vast majority of your time in",
+  // Unholy Presence only "in your opener to empower the attack speed of your" Summon Gargoyle. Its ghoul is a pet (Master of Ghouls 52143).
+  // Its ghoul is out at the pull (17 Dec 2026): a permanent pet (Pet::IsPermanentPetFor PET l.2324–2325: a Death Knight's undead SUMMON_PET),
+  // which mod-playerbots' Unholy strategy raises whenever the bot has none ("no pet" → "raise dead", PB UnholyDKStrategy.cpp l.91–92), so a
+  // raid's Unholy bot comes to the boss with the ghoul of the trash before it; Raise Dead with Master of Ghouls clears its own cooldown
+  // (spell_dk_raise_dead's RemoveSpellCooldown, DK l.2182). Raised long before the pull: its 4.5 s self stun is over, its energy full
+  // (pet.ts summonPet at enable; an in-fight Raise Dead is petSummon.ts).
+  "deathknight:melee:unholy": { spec: "unholy", premade: 2, self: [48266], pet: "ghoul" },
   // Water Shield held as the runner's own cast aura (its charges, as Lightning Shield's; 13 Dec 2026: a passive one threw at a boss hit).
   // Earthliving Weapon on the main hand before the pull (the full kit, 17 Dec 2026: every Restoration raider's imbue; Wowhead's Restoration
   // Shaman guide, https://www.wowhead.com/wotlk/guide/classes/shaman/restoration/healer-abilities-pve).
@@ -129,6 +191,13 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   // Shaman guide, https://www.wowhead.com/wotlk/guide/classes/shaman/elemental/dps-abilities-pve).
   "shaman:ranged": { spec: "elemental", premade: 0, self: [57960], held: [57960], imbues: { 16: 58790 } },
   "mage:ranged": { spec: "fire", premade: 1, self: [43046] },              // Molten Armor
+  // The Frost Mage (17 Dec 2026): mod-playerbots' "frost pve" premade (playerbots.conf.dist PremadeSpecName.8.2, glyphs 42742 Frostbolt,
+  // 50045 Eternal Water, 42751 Molten Armor; minors Arcane Intellect, Slow Fall, the Penguin). Molten Armor as the Fire Mage's (its glyph is
+  // the premade's; wowtbc.gg's Frost Mage PvE guide, read 17 Dec 2026: "Use Molten Armor").
+  // Its Water Elemental (PET_KINDS waterElemental) is out at the start: the glyph makes it permanent (70908's duration −1, a Pet saved as
+  // PET_SAVE_AS_CURRENT, Player::SummonPet P l.9288–9292; Pet::IsPermanentPetFor PET l.2326–2327), and mod-playerbots summons it whenever
+  // the bot has none ("no pet" → "summon water elemental", FrostMageStrategy.cpp l.33–39), so after a first pull it stands beside the bot.
+  "mage:ranged:frost": { spec: "frost", premade: 2, self: [43046], pet: "waterElemental" },
   // The Arcane Mage (17 Dec 2026): mod-playerbots' "arcane pve" premade (playerbots.conf.dist PremadeSpecName.8.0, l.2099–2102). Molten
   // Armor as the Fire Mage's: the premade's Glyph of Molten Armor (PremadeSpecGlyph.8.0's 42751) and wowtbc.gg's "Arcane Mage PvE Guide -
   // Wrath Classic (WOTLK)" (read 17 Dec 2026, https://wowtbc.gg/wotlk/class-guides/arcane-mage/): "Use Molten Armor." One Mana Sapphire 33312
@@ -136,6 +205,7 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   // the warlock's Soul Shards are carried: Conjure Mana Gem itself is not on the bar (docs/GAPS.md).
   "mage:ranged:arcane": { spec: "arcane", premade: 0, self: [43046], carry: { 33312: 1 } },
   "warlock:ranged": { spec: "affliction", premade: 0, self: [47893], held: [47893], carry: { 6265: 3 }, pet: "felhunter" }, // Fel Armor; three Soul Shards
+  "warlock:ranged:demonology": { spec: "demonology", premade: 1, self: [47893], held: [47893], carry: { 6265: 3 }, pet: "felguard" },
   // The Destruction Warlock (17 Dec 2026): mod-playerbots' "destro pve" (PremadeSpecName.9.2, conf l.2146–2149); Fel Armor held as the
   // Affliction warlock's; three Soul Shards (Shadowburn and Soul Fire each take one, Spell.dbc Reagent 6265); the Imp.
   "warlock:ranged:destruction": { spec: "destruction", premade: 2, self: [47893], held: [47893], carry: { 6265: 3 }, pet: "imp" },
@@ -271,6 +341,9 @@ export const FORM_PASSIVES: Readonly<Record<number, { spells: readonly number[];
   19: { spells: [7381] },                              // FORM_BERSERKERSTANCE
   28: { spells: [49868, 71167] },                      // FORM_SHADOW
   31: { spells: [24905, 69366] },                      // FORM_MOONKIN
+  // FORM_METAMORPHOSIS 22 (UnitDefines.h l.94; the Demonology Warlock's Metamorphosis 47241, held in the fight, 17 Dec 2026): 54817 and
+  // 54879 (SAE l.1421–1424, cast on apply l.1450–1462, removed on unapply l.1615–1654).
+  22: { spells: [54817, 54879] },
 };
 
 /**
@@ -316,6 +389,10 @@ export const CLASS_PASSIVES: Readonly<Record<string, readonly number[]>> = {
   // Savage Defense 62600 (learnt at 40 with the class; the Feral Druid as a bear, 11 Dec 2026): its stances hold it to the bear forms; on a
   // crit it procs the absorb 62606 (spell_dru_savage_defense).
   druid: [62600],
+  // Deep Freeze Immunity State 71761 (the Frost Mage, 17 Dec 2026): SkillLineAbility.dbc row 21382 gives it to the mage (ClassMask 128) with
+  // skill line 6 (SKILL_FROST), AcquireMethod 2 (LEARNED_ON_SKILL_LEARN), learnt with the skill as Rogue Passive is; its PROC_TRIGGER_SPELL
+  // casts Deep Freeze's damage 71757 when Deep Freeze meets a stun-immune creature (spell_mage_deep_freeze_immunity_state, MAG l.1620–1639).
+  mage: [71761],
   // Rogue Passive (DND) 21184 (17 Dec 2026, found by the storm start's charge test): SPELL_AURA_MOD_THREAT -29 % for every school
   // (Spell.dbc: effect 6, aura 10, BasePoints -30 with DieSides 1, misc 127). SkillLineAbility.dbc row 12039 gives it to the rogue
   // (ClassMask 8) with skill line 38 (SKILL_COMBAT, SharedDefines.h l.3102), AcquireMethod 2 (LEARNED_ON_SKILL_LEARN, DBCEnums.h
@@ -401,10 +478,13 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Battle 2457, Defensive 71 and Berserker 2458 (stance.ts setStance), Taunt 355, Challenging Shout 1161, Thunder Clap 47502. The list follows https://www.wowhead.com/wotlk/guide/classes/warrior/fury/rotation-cooldowns-pve-dps (its text did not come through the web tool, 17 Dec 2026)
   // and mod-playerbots' Ai/Class/Warrior/Strategy/FuryWarriorStrategy.cpp and GenericWarriorStrategy.cpp; only the premade's spells (characters.json specs known and talents).
   // Charge 11578 in Battle Stance before the fight (SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL: the fight's combat, runes.ts inCombatAt).
-  // Left out (docs/GAPS.md): Commanding Shout 47440
-  // (SPELL_AURA_MOD_INCREASE_HEALTH_2 and its raid provision), Intervene 3411 (SPELL_AURA_ADD_CASTER_HIT_TRIGGER 111), Hamstring, Piercing
+  // Left out (docs/GAPS.md): Intervene 3411 (SPELL_AURA_ADD_CASTER_HIT_TRIGGER 111), Hamstring, Piercing
   // Howl, Intimidating Shout, Victory Rush, Disarm, Rend, Overpower.
-  "warrior:melee": [23881, 1680, 47475, 47450, 47520, 47471, 18499, 1719, 12292, 47436, 6552, 2687, 60970, 7386, 47437, 57755, 64382, 20252, 55694, 20230, 2457, 71, 2458, 355, 1161, 47502, 11578],
+  // Commanding Shout 47440 (18 Dec 2026, the kits' gaps): MOD_INCREASE_HEALTH_2 230 is built (stamina.ts updateMaxHealth2, HandleAuraModIncreaseMaxHealth
+  // SAE l.4511–4532). Warcraft Tavern's warrior guides (Nevermore, read 18 Dec 2026; https://www.warcrafttavern.com/wotlk/guides/pve-fury-warrior-dps/,
+  // /pve-arms-warrior-dps/, /pve-protection-warrior-tank/): with three paladins Battle Shout adds nothing and the warrior "should use Commanding
+  // Shout instead"; the tank uses it when no warlock brings Blood Pact (the two do not stack). Clicked, after the kit.
+  "warrior:melee": [23881, 1680, 47475, 47450, 47520, 47471, 18499, 1719, 12292, 47436, 6552, 2687, 60970, 7386, 47437, 57755, 64382, 20252, 55694, 20230, 2457, 71, 2458, 355, 1161, 47502, 11578, 47440],
   // The Arms Warrior (17 Dec 2026), in Battle Stance (SPECS self 2457): Wowhead's "Arms Warrior DPS Rotation, Cooldowns, and Abilities"
   // (Babyhoof, modified 2022-09-26, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/warrior/arms/dps-rotation-cooldowns-abilities-pve):
   // its rotation Rend 47465, Overpower 7384, Mortal Strike 47486, Execute 47471, Slam 47475, Heroic Strike 47450, Bladestorm 46924, Sunder
@@ -413,10 +493,14 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // The keyed row is the rotation's. Then the Fury Warrior's shared class utility that the premade knows: Bloodrage 2687, Berserker Rage
   // 18499, Retaliation 20230, Demoralizing Shout 47437, Heroic Throw 57755, Intercept 20252, Charge 11578 (Juggernaut 64976: in combat too,
   // spell_warr_charge), Taunt 355, Challenging Shout 1161, Whirlwind 1680, the stances 2457, 71 and 2458. Not Bloodthirst, Death Wish or
-  // Heroic Fury (Fury talents the premade lacks). Left out (docs/GAPS.md): Commanding Shout 47440 (the guide's shout; as the Fury Warrior's),
+  // Heroic Fury (Fury talents the premade lacks). Left out (docs/GAPS.md):
   // Hamstring, Piercing Howl, Intimidating Shout, Victory Rush, Disarm, Intervene.
+  // Commanding Shout 47440 (18 Dec 2026, the kits' gaps): MOD_INCREASE_HEALTH_2 230 is built (stamina.ts updateMaxHealth2, HandleAuraModIncreaseMaxHealth
+  // SAE l.4511–4532). Warcraft Tavern's warrior guides (Nevermore, read 18 Dec 2026; https://www.warcrafttavern.com/wotlk/guides/pve-fury-warrior-dps/,
+  // /pve-arms-warrior-dps/, /pve-protection-warrior-tank/): with three paladins Battle Shout adds nothing and the warrior "should use Commanding
+  // Shout instead"; the tank uses it when no warlock brings Blood Pact (the two do not stack). Clicked, after the kit.
   "warrior:melee:arms": [47465, 7384, 47486, 47471, 47475, 47450, 46924, 12328, 47520, 7386, 47436, 6552, 47502, 1719, 64382, 55694, 2687,
-    18499, 20230, 47437, 57755, 20252, 11578, 355, 1161, 1680, 2457, 71, 2458],
+    18499, 20230, 47437, 57755, 20252, 11578, 355, 1161, 1680, 2457, 71, 2458, 47440],
   // The Combat Rogue, a manual starter (11 Dec 2026): Sinister Strike 48638, Eviscerate 48668, Slice and Dice 6774, Rupture 48672, Expose
   // Armor 8647, Kick 1766, Adrenaline Rush 13750, Blade Flurry 13877, Feint 48659, Evasion 26669, Cloak of Shadows 31224, Sprint 11305,
   // Kidney Shot 8643. Energy and combo points are spells/runner.ts and spells/combo.ts. Killing Spree 51690 (spell_rog_killing_spree) and
@@ -430,6 +514,19 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // (TargetCreatureType 71: the dummy is mechanical, the cultists are immune to MECHANIC_SAPPED, and every trained target is in combat once
   // the fight is on, SPELL_ATTR1_ONLY_PEACEFUL_TARGETS: it lands only before a pull on a humanoid). Not built or left out (docs/GAPS.md): Dismantle 51722 (the disarm auras 67, 254, 278 on a creature), Deadly Throw (a thrown weapon; the premade carries a crossbow), Envenom (built for the Assassination Rogue below, 17 Dec 2026; it needs Deadly Poison on the target, TargetAuraState 16), Distract.
   "rogue:melee": [48638, 48668, 6774, 48672, 8647, 1766, 13750, 13877, 48659, 26669, 31224, 11305, 8643, 1776, 2094, 26889, 1784, 1833, 48691, 48676, 48657, 5938, 51723, 51690, 57934, 51724],
+  // The Subtlety Rogue (17 Dec 2026): Wowhead's "Subtlety Rogue DPS Rotation, Cooldowns, and Abilities" (WotLK Classic, Simonize, updated
+  // 2022/08/09, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/rogue/subtlety/dps-rotation-cooldowns-abilities-pve; its text is
+  // the page's embedded guide markup) and mod-playerbots' rogue actions (.pb-build/modules/mod-playerbots/src/Ai/Class/Rogue), only the
+  // premade's spells (characters.json specs known and talents). The keyed row, the guide's rotation and cooldowns: Hemorrhage 48660 ("a very
+  // cheap combo point builder"), Eviscerate 48668, Slice and Dice 6774, Rupture 48672, Expose Armor 8647 (its "highest priority debuff"), Shadow
+  // Dance 51713, Ambush 48691 and Garrote 48676 (in the dance), Shadowstep 36554, Premeditation 14183, Preparation 14185, Vanish 26889 ("into
+  // Master of Subtlety"); then Stealth 1784, Tricks of the Trade 57934, Kick 1766, and the class's shared spells of the Combat Rogue's bar:
+  // Backstab 48657, Sinister Strike 48638, Fan of Knives 51723 (the guide's AoE at six enemies), Feint 48659, Evasion 26669, Cloak of Shadows
+  // 31224, Sprint 11305, Kidney Shot 8643, Cheap Shot 1833, Gouge 1776, Blind 2094, Shiv 5938, Sap 51724. Not the premade's talents: Ghostly
+  // Strike (the guide's), Adrenaline Rush, Blade Flurry, Killing Spree, Cold Blood. Left out (docs/GAPS.md): Dismantle, Deadly Throw, Envenom,
+  // Distract, as the Combat Rogue's.
+  "rogue:melee:subtlety": [48660, 48668, 6774, 48672, 8647, 51713, 48691, 48676, 36554, 14183, 14185, 26889, 1784, 57934, 1766, 48657, 48638, 51723,
+    48659, 26669, 31224, 11305, 8643, 1833, 1776, 2094, 5938, 51724],
   // The Assassination Rogue (17 Dec 2026; mod-playerbots' "as pve" premade, PremadeSpecName.4.0): the list is Wowhead's "Assassination Rogue
   // DPS Rotation, Cooldowns, and Abilities" (Simonize, updated 2023/09/07, read 17 Dec 2026,
   // https://www.wowhead.com/wotlk/guide/classes/rogue/assassination/dps-rotation-cooldowns-abilities-pve): its rotation Mutilate 48666, Envenom
@@ -451,8 +548,12 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Vigilance 50720 (spell_warr_vigilance), the stances Battle 2457 and Berserker 2458, Retaliation 20230, Shattering Throw 64382,
   // Recklessness 1719, Pummel 6552. The list follows https://www.wowhead.com/wotlk/guide/classes/warrior/protection/rotation-cooldowns-pve-tank (its text did not come through the web tool, 17 Dec 2026)
   // and mod-playerbots' Ai/Class/Warrior/Strategy/TankWarriorStrategy.cpp and GenericWarriorStrategy.cpp; only the premade's spells (characters.json specs known and talents).
-  // Left out (docs/GAPS.md): Commanding Shout 47440, Intervene 3411 (as the Fury Warrior's), Disarm, Intimidating Shout, Victory Rush.
-  "warrior:tank": [47488, 57823, 47498, 47502, 46968, 12809, 47450, 47520, 2565, 355, 871, 12975, 47437, 72, 23920, 2687, 47436, 7386, 57755, 11578, 20252, 1161, 694, 18499, 55694, 50720, 2457, 2458, 20230, 64382, 1719, 6552],
+  // Left out (docs/GAPS.md): Intervene 3411 (as the Fury Warrior's), Disarm, Intimidating Shout, Victory Rush.
+  // Commanding Shout 47440 (18 Dec 2026, the kits' gaps): MOD_INCREASE_HEALTH_2 230 is built (stamina.ts updateMaxHealth2, HandleAuraModIncreaseMaxHealth
+  // SAE l.4511–4532). Warcraft Tavern's warrior guides (Nevermore, read 18 Dec 2026; https://www.warcrafttavern.com/wotlk/guides/pve-fury-warrior-dps/,
+  // /pve-arms-warrior-dps/, /pve-protection-warrior-tank/): with three paladins Battle Shout adds nothing and the warrior "should use Commanding
+  // Shout instead"; the tank uses it when no warlock brings Blood Pact (the two do not stack). Clicked, after the kit.
+  "warrior:tank": [47488, 57823, 47498, 47502, 46968, 12809, 47450, 47520, 2565, 355, 871, 12975, 47437, 72, 23920, 2687, 47436, 7386, 57755, 11578, 20252, 1161, 694, 18499, 55694, 50720, 2457, 2458, 20230, 64382, 1719, 6552, 47440],
   // The full kits (17 Dec 2026, the owner's goal "all the spells for all the classes there, so that people can actually play the roles like they
   // know them"): each spec's starter, appended so the keyed row (actionBar.ts: the first 12) stays, with what an ICC 25 raider of the spec has
   // on the bars and the premade knows (characters.json specs[key].known and talents). Lists: Wowhead's WotLK Classic ability guides
@@ -476,6 +577,14 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // The Affliction Warlock's full kit (17 Dec 2026, the lists above), after the starter: Drain Life 47857, Immolate 47811, Incinerate 47838,
   // Searing Pain 47815, Soul Fire 47825, Rain of Fire 47820, Hellfire 47823; the Felhunter's Devour Magic 48011 is a pet button (actionBar.ts).
   "warlock:ranged": [47809, 47813, 47864, 47843, 57946, 59164, 47855, 47836, 47865, 11719, 50511, 47891, 29858, 47893, 47878, 47875, 47884, 47883, 48018, 48020, 47857, 47811, 47838, 47815, 47825, 47820, 47823, 47867, 61290, 6215],
+  // The Demonology Warlock's kit (18 Dec 2026): first the spells of Wowhead's "Demonology Warlock DPS Rotation, Cooldowns, and Abilities"
+  // (Zephan, updated 2022/08/29, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/warlock/demonology/dps-rotation-cooldowns-abilities-pve):
+  // Shadow Bolt 47809, Immolate 47811, Corruption 47813, Curse of Doom 47867, Incinerate 47838, Soul Fire 47825, Metamorphosis 47241,
+  // Immolation Aura 50589, Demonic Empowerment 47193, Life Tap 57946, Curse of the Elements 47865, Curse of Agony 47864; then the guide's AoE
+  // (Seed of Corruption 47836, Shadowflame 61290) and the class's shared spells the Affliction kit has. Left out (docs/GAPS.md): Shadow Cleave
+  // 50581 and Demon Charge 54785 (no white swing for the warlock), Soul Link 19028 (SPLIT_DAMAGE_PCT).
+  "warlock:ranged:demonology": [47809, 47811, 47813, 47867, 47838, 47825, 47241, 50589, 47193, 57946, 47865, 47864,
+    47836, 61290, 47855, 11719, 50511, 47891, 29858, 47893, 47878, 47875, 47884, 47883, 48018, 48020, 47857, 47815, 47820, 47823, 6215],
   // The Destruction Warlock's kit (17 Dec 2026). First the spells of Warcraft Tavern's "Destruction Warlock DPS Rotation & Cooldowns - WotLK
   // Classic" (Zephan, read 17 Dec 2026, https://www.warcrafttavern.com/wotlk/guides/pve-destruction-warlock-rotation-cooldowns/; Wowhead's page
   // by the same author renders by script): Immolate 47811, Conflagrate 17962, Chaos Bolt 59172, Incinerate 47838, Curse of the Elements 47865,
@@ -499,6 +608,17 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Focus Magic 54646 (a playbook provision), the Mana Gem and its conjuring, Arcane Intellect (a fixed-share provision), and Dragon's Breath,
   // Blast Wave, Icy Veins and Presence of Mind (not the premade's talents).
   "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051, 47610, 42926, 11129, 45438, 2139, 475, 42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826, 55342],
+  // The Frost Mage (17 Dec 2026): the guides' bar, Wowhead's "Frost Mage DPS Rotation, Cooldowns, and Abilities" (Foolipe, updated
+  // 2023/03/02, read 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/mage/frost/dps-rotation-cooldowns-abilities-pve: Frostbolt,
+  // Frostfire Bolt, Deep Freeze, Fire Blast; Blizzard, Flamestrike, Arcane Explosion; Icy Veins, Cold Snap, Mirror Image; Ice Block, Ice
+  // Barrier, Frost Ward, Fire Ward; "Keep Summon Water Elemental casting"), with wowtbc.gg's "Frost Mage PvE Guide - Wrath Classic (WOTLK)"
+  // (read 17 Dec 2026, https://wowtbc.gg/wotlk/class-guides/frost-mage/: Ice Lance "while moving", Cone of Cold, Evocation): Frostbolt 42842,
+  // Frostfire Bolt 47610, Deep Freeze 44572, Ice Lance 42914, Icy Veins 12472, Cold Snap 11958, Summon Water Elemental 31687, Mirror Image
+  // 55342, Blizzard 42940, Fire Blast 42873, Counterspell 2139, Ice Block 45438 on the keys; then Evocation 12051, Ice Barrier 43039, Cone of
+  // Cold 42931, Frost Nova 42917, Arcane Explosion 42921, Flamestrike 42926, and the Fire Mage's shared utility Remove Curse 475, Fire Ward
+  // 43010, Frost Ward 43012, Polymorph 12826. Left out with reasons: docs/GAPS.md "Frost Mage".
+  "mage:ranged:frost": [42842, 47610, 44572, 42914, 12472, 11958, 31687, 55342, 42940, 42873, 2139, 45438, 12051, 43039, 42931, 42917, 42921, 42926,
+    475, 43010, 43012, 12826],
   // The Arcane Mage's bar (17 Dec 2026; wowtbc.gg's "Arcane Mage PvE Guide - Wrath Classic (WOTLK)", read 17 Dec 2026,
   // https://wowtbc.gg/wotlk/class-guides/arcane-mage/, and mod-playerbots' ArcaneMageStrategy and GenericMageStrategy as the second source,
   // .pb-build/modules/mod-playerbots/src/Ai/Class/Mage/Strategy; Wowhead's "Arcane Mage DPS Rotation, Cooldowns, and Abilities",
@@ -510,8 +630,8 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Image 55342, and the class's utility the Fire Mage's bar holds: Counterspell 2139, Ice Block 45438, Remove Curse 475, Arcane Explosion
   // 42921, Fire Blast 42873 (the guide's spell while moving), Flamestrike 42926, Frost Nova 42917, Fire Ward 43010, Frost Ward 43012, Ice Lance
   // 42914, Fireball 42833, Scorch 42859, Polymorph 12826. Out (docs/GAPS.md): Frostbolt 42842 (PB's spell for an arcane-immune target) and Cone
-  // of Cold 42931, the spells the premade's Frostbite 12496 affects: its SPELL_AURA_ADD_TARGET_TRIGGER 109 (Spell::PrepareTriggersExecutedOnHit
-  // S l.9214–9238, DoTriggersOnSpellHit l.3378–3407) is not built; Focus Magic 54646 (a playbook provision, as the Fire Mage's), Conjure Mana
+  // of Cold 42931, the spells the premade's Frostbite 12496 affects (its SPELL_AURA_ADD_TARGET_TRIGGER 109 is built since 18 Dec 2026, cast.ts
+  // doTriggersOnSpellHit; the guide names neither spell, docs/GAPS.md); Focus Magic 54646 (a playbook provision, as the Fire Mage's), Conjure Mana
   // Gem 42985, Arcane Intellect (a fixed-share provision), Blink, Slow Fall, Spellsteal, Invisibility, Mana Shield (as the Fire Mage's).
   "mage:ranged:arcane": [42897, 42846, 44781, 12042, 12043, 12472, 12051, 42987, 55342, 2139, 45438, 475, 42921, 42873, 42926, 42917,
     43010, 43012, 42914, 42833, 42859, 12826],
@@ -545,9 +665,12 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Repentance 20066 and Turn Evil 10326 (the client's creature type test, clientTargets.ts), the seals of Justice 20164, Light 20165 and
   // Wisdom 20166 (a seal cast replaces the held one: stacking.ts, charmAi.ts). The list follows https://www.wowhead.com/wotlk/guide/classes/paladin/retribution/rotation-cooldowns-pve-dps (its text did not come through the web tool, 17 Dec 2026)
   // and mod-playerbots' Ai/Class/Paladin/Strategy/DpsPaladinStrategy.cpp and GenericPaladinStrategy.cpp; only the premade's spells (characters.json specs known and talents).
-  // Left out (docs/GAPS.md): Seal of Command 20375 (spell_pal_seal_of_command's SPELLVALUE_MAX_TARGETS cast of 20424 and Judgements of the
-  // Just's cleave), the blessings and auras (the raid's blessing plan, providers.ts FIXED_SHARE), Divine Intervention, Redemption.
-  "paladin:melee": [35395, 53385, 20271, 53408, 48819, 48801, 48806, 48817, 31884, 54428, 31801, 10308, 642, 48785, 53601, 48788, 21084, 53407, 498, 10278, 1044, 6940, 1038, 4987, 20066, 10326, 20164, 20165, 20166],
+  // Seal of Command 20375 (18 Dec 2026): spell_pal_seal_of_command (PAL l.178–246), Judgement of Command 20425 → 20467 (PAL l.1023–1040) and
+  // Judgements of the Just's cleave (l.996–1010) are built (scripts/paladin.ts); Warcraft Tavern's Retribution guide
+  // (https://www.warcrafttavern.com/wotlk/guides/pve-retribution-paladin/, read 18 Dec 2026) uses the "reworked Seal of Command" for cleave
+  // fights. Clicked, after the kit; the rotation keeps Seal of Vengeance. Not checked in a fight.
+  // Left out (docs/GAPS.md): the blessings and auras (the raid's blessing plan, providers.ts FIXED_SHARE), Divine Intervention, Redemption.
+  "paladin:melee": [35395, 53385, 20271, 53408, 48819, 48801, 48806, 48817, 31884, 54428, 31801, 10308, 642, 48785, 53601, 48788, 21084, 53407, 498, 10278, 1044, 6940, 1038, 4987, 20066, 10326, 20164, 20165, 20166, 20375],
   // The Holy Paladin (manual starter, 11 Dec 2026; the premade's talents): Holy Light 48782, Flash of Light 48785, Holy Shock 48825, Beacon of
   // Light 53563, Sacred Shield 53601, Divine Favor 20216, Divine Illumination 31842, Seal of Wisdom 20166, the judgements of Light 20271 and
   // Wisdom 53408, Cleanse 4987, Divine Plea 54428, Hand of Protection 10278, Hand of Sacrifice 6940, Hand of Freedom
@@ -562,7 +685,8 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Sacrifice 6940 and Salvation 1038, Cleanse 4987, the seals of Righteousness 21084, Justice 20164, Light 20165 and Wisdom 20166 (a seal cast
   // takes the sheet's Seal of Vengeance off: charmAi.ts), Turn Evil 10326. The list follows https://www.wowhead.com/wotlk/guide/classes/paladin/protection/rotation-cooldowns-pve-tank (its text did not come through the web tool, 17 Dec 2026)
   // and mod-playerbots' Ai/Class/Paladin/Strategy/TankPaladinStrategy.cpp and GenericPaladinStrategy.cpp; only the premade's spells (characters.json specs known and talents).
-  // Left out (docs/GAPS.md): Seal of Command 20375 (as the Retribution Paladin's), the blessings and auras, Divine Intervention, Redemption.
+  // Left out (docs/GAPS.md): Seal of Command 20375 (built since 18 Dec 2026, scripts/paladin.ts; no Protection guide cited for it), the
+  // blessings and auras, Divine Intervention, Redemption.
   "paladin:tank": [53408, 20271, 53407, 48952, 61411, 53595, 48819, 48827, 48801, 48817, 48806, 62124, 31789, 54428, 53601, 64205, 48788, 498, 642, 10308, 31884, 10278, 1044, 6940, 1038, 4987, 21084, 20164, 20165, 20166, 10326],
   // The Discipline Priest (S7a, docs/superpowers/plans/2026-12-06-disc-priest-s7a1.md), grown task by task: Power Word: Shield 48066 (Task 3);
   // the records of Flash Heal 48071 and Greater Heal 48063 (Task 4, for Renewed Hope's crit); the direct heals Binding Heal 48120,
@@ -623,6 +747,18 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Holy Nova 48078, and the damage spells a Discipline priest weaves in: Smite 48123, Holy Fire 48135, Mind Blast 48127, Shadow Word: Pain
   // 48125, Shadow Word: Death 48158, Devouring Plague 48300, Mind Sear 53023. Out (docs/GAPS.md): Mass Dispel 32375, the single-target raid buffs, Circle of Healing and Guardian Spirit (not the premade's talents).
   "priest:healer": [48066, 48071, 48063, 48120, 48173, 48068, 48072, 53007, 48113, 33206, 10060, 14751, 64843, 64901, 988, 552, 48168, 6346, 10890, 586, 48078, 48123, 48135, 48127, 48125, 48158, 48300, 53023, 10955, 34433],
+  // The Holy Priest's full bar (17 Dec 2026; Wowhead's "Holy Priest Healer Rotation, Cooldowns, and Abilities", updated 2023-08-12, read
+  // 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/priest/holy/healer-rotation-cooldowns-abilities-pve, its text read from the
+  // page's guide markup; mod-playerbots' HolyPriestStrategy and GenericPriestStrategy the second source, .pb-build/modules/mod-playerbots/src/
+  // Ai/Class/Priest): its healing spells Prayer of Mending 48113, Circle of Healing 48089, Flash Heal 48071, Binding Heal 48120, Renew 48068,
+  // Prayer of Healing 48072, Greater Heal 48063; its cooldowns Guardian Spirit 47788, Inner Focus 14751, Divine Hymn 64843, Hymn of Hope
+  // 64901, Shadowfiend 34433; Power Word: Shield 48066, Inner Fire 48168, Fade 586; the cures Dispel Magic 988 and Abolish Disease 552; and
+  // the class's raid utility and damage spells the Discipline kit has: Fear Ward 6346, Psychic Scream 10890, Holy Nova 48078, Smite 48123,
+  // Holy Fire 48135, Mind Blast 48127, Shadow Word: Pain 48125, Shadow Word: Death 48158, Devouring Plague 48300, Mind Sear 53023, Shackle
+  // Undead 10955. Out (docs/GAPS.md): Desperate Prayer 48173 and Lightwell 48087 (not the "holy pve" premade's talents; the guide too says
+  // Lightwell "is not used"), Mass Dispel 32375 and the single-target raid buffs (as the Discipline Priest's).
+  "priest:healer:holy": [48113, 48089, 48071, 48120, 48068, 48072, 48063, 988, 552, 47788, 64843, 14751, 48066, 64901, 48168, 586, 34433,
+    6346, 10890, 48078, 48123, 48135, 48127, 48125, 48158, 48300, 53023, 10955],
   // The Frost Death Knight (S12a1, docs/superpowers/plans/2026-12-07-frost-dk-s12a1.md), grown task by task: Obliterate 51425 (Task 2);
   // Icy Touch 49909, Plague Strike 49921, Blood Strike 49930 and Frost Strike 55268 (Task 3: Glacier Rot's melee case is Frost Strike's;
   // Task 5 tests its strike); Howling Blast 51411 (Task 6);
@@ -636,6 +772,18 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Death Knight PvE Guide - Wrath Classic (WOTLK)", read 17 Dec 2026, https://wowtbc.gg/wotlk/class-guides/frost-death-knight/: its opener
   // "Use Army of the Dead 10 seconds before pull", step 19 "Use Raise Dead", its minor glyph Raise Dead; Wowhead's page renders by script).
   "deathknight:melee": [51425, 49909, 49921, 49930, 55268, 51411, 50842, 45529, 47568, 47528, 49938, 51271, 57623, 49924, 49895, 49941, 56222, 48792, 47476, 48263, 48265, 42650, 46584],
+  // The Unholy Death Knight (17 Dec 2026; Wowhead's "Unholy Death Knight DPS Rotation, Cooldowns, and Abilities", Deance, updated 2023/01/19,
+  // read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/death-knight/unholy/dps-rotation-cooldowns-abilities-pve, its "Abilities"
+  // and "Cooldowns"; wowtbc.gg's "Unholy Death Knight PvE Guide - Wrath Classic (WOTLK)", read 17 Dec 2026, https://wowtbc.gg/wotlk/class-guides/
+  // unholy-death-knight/, its opener and "Maintain Bone Shield"): Icy Touch 49909, Plague Strike 49921, Blood Strike 49930, Scourge Strike 55271
+  // (spell_dk_scourge_strike), Death Coil 49895, Death and Decay 49938, Pestilence 50842, Blood Boil 49941, Bone Shield 49222, Summon Gargoyle
+  // 49206, Blood Tap 45529, Empower Rune Weapon 47568 on keys; Horn of Winter 57623, Mind Freeze 47528, Raise Dead 46584 (with Master of Ghouls
+  // 52143 a pet), Army of the Dead 42650, Death Strike 49924, Dark Command 56222, Icebound Fortitude 48792, Strangulate 47476 and the presences
+  // Frost 48263 and Unholy 48265 (Blood 48266 is the sheet's, SPECS) clicked: the Frost DK's shared kit without its Frost talents. Only the
+  // premade's spells (characters.json specs known and talents). Not built (docs/GAPS.md): Death Grip 49576, Chains of Ice 45524, Anti-Magic Shell
+  // 48707, Death Pact 48743, Raise Ally 61999 (the guide's utility); Ghoul Frenzy 63560 and Corpse Explosion are not the premade's talents.
+  "deathknight:melee:unholy": [49909, 49921, 49930, 55271, 49895, 49938, 50842, 49941, 49222, 49206, 45529, 47568, 57623, 47528, 46584, 42650, 49924,
+    56222, 48792, 47476, 48263, 48265],
   // The Marksmanship Hunter (S8a1, docs/superpowers/plans/2026-12-07-hunter-s8a1.md), grown task by task: Auto Shot 75 (Task 1), Aimed Shot 49050 (Task 3), Steady Shot 49052
   // (Task 4), Arcane Shot 49045, Multi-Shot 49048, Kill Shot 61006 (Task 6), Serpent Sting 49001 (Task 8), Hunter's Mark 53338 (Task 9),
   // Aspect of the Dragonhawk 61847 and Aspect of the Viper 34074 (Task 10), Rapid Fire 3045 and Readiness 23989 (Task 11), Chimera Shot
@@ -659,6 +807,16 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Thrill of the Hunt, Expose Weakness, Master Tactician and Hunter vs. Wild are the premade's talents (scripts/hunter.ts, petSheet.ts).
   "hunter:hunter:survival": [75, 60053, 63672, 49050, 49052, 49048, 61006, 49001, 53338, 61847, 34074, 3045, 19884, 34026, 34477, 58434,
     781, 5384, 19263, 3034, 3043, 2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809, 49012],
+  // The Beast Mastery Hunter (17 Dec 2026; the list: Wowhead's Beast Mastery Hunter guide,
+  // https://www.wowhead.com/wotlk/guide/classes/hunter/beast-mastery/dps-rotation-cooldowns-abilities-pve (its text did not come through the
+  // web tool, 17 Dec 2026), and mod-playerbots' Ai/Class/Hunter/Strategy/BeastMasteryHunterStrategy.cpp and GenericHunterStrategy.cpp; only
+  // the "bm pve" premade's spells): the Marksmanship kit less its talents (Aimed Shot 49050, Chimera Shot 53209, Readiness 23989, Silencing
+  // Shot 34490), + the premade's talents Bestial Wrath 19574 (spell_hun_bestial_wrath; The Beast Within 34471 through its owner,
+  // scripts/hunterBeastMastery.ts) and Intimidation 19577 (spell_hun_intimidation; useless on a boss, which is stun immune, so clicked only).
+  // The passive talents ride the premade: Ferocious Inspiration, Kindred Spirits, Serpent's Swiftness, Invigoration (hunterPet.ts), Cobra
+  // Strikes (hunterBeastMastery.ts), Longevity, Beast Mastery (the wolf's 20 points, PET_KINDS). No Focus Fire in 3.3.5 (a Cataclysm spell).
+  "hunter:hunter:beast-mastery": [75, 49052, 49045, 49048, 61006, 49001, 53338, 61847, 34074, 3045, 34026, 19574, 19577, 19884, 34477, 58434,
+    781, 5384, 19263, 3034, 3043, 2974, 5116, 20736, 19801, 48990, 5118, 14311, 49056, 49067, 13809],
 };
 
 /**
@@ -668,7 +826,9 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
  * and the Discipline Priest, a healer, whose bar and frames came with S7c2 (docs/superpowers/plans/2026-12-07-disc-priest-s7c2.md).
  * A kit alone does not put the human on the runner.
  */
-export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank", "mage:ranged:arcane", "hunter:hunter:survival", "warrior:melee:arms", "rogue:melee:assassination", "warlock:ranged:destruction"]);
+export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "mage:ranged:frost", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank", "mage:ranged:arcane", "hunter:hunter:survival", "warrior:melee:arms", "rogue:melee:assassination", "warlock:ranged:destruction", "warlock:ranged:demonology",
+  "priest:healer:holy",
+  "rogue:melee:subtlety", "hunter:hunter:beast-mastery", "deathknight:melee:unholy"]);
 
 /**
  * Spells the reference captures make others cast at a character (stage S2b, tools/parity-dk.ts npc): the level 83 NPC's
@@ -705,7 +865,8 @@ export const DRUID_S3A_DATA: readonly number[] = [48441, 48443, 48451, 53251, 50
  */
 // deathknight:melee from S12a1 Task 7 (the lab's white swings for Killing Machine), not S12c1: it changes no fight, as paladin:tank in
 // S6a (only enabled bots swing, bots.ts).
-export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "paladin:tank", "deathknight:melee", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "shaman:melee", "druid:melee", "druid:tank", "warrior:melee:arms", "rogue:melee:assassination"]);
+export const MELEE_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "paladin:tank", "deathknight:melee", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "shaman:melee", "druid:melee", "druid:tank", "warrior:melee:arms", "rogue:melee:assassination",
+  "rogue:melee:subtlety", "deathknight:melee:unholy"]);
 /** Whether `cls:role` is in MELEE_SPECS, by class and role without building the key (the bots' and the swing's per-step question). */
 const MELEE_ROLES = new Map<string, Set<string>>();
 for (const spec of MELEE_SPECS) { const [cls, role] = spec.split(":") as [string, string]; MELEE_ROLES.set(cls, (MELEE_ROLES.get(cls) ?? new Set()).add(role)); }
@@ -755,9 +916,27 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     autoShot: 75, killShot: 61006, explosiveShot: 60053, serpentSting: 49001, blackArrow: 63672, aimedShot: 49050, steadyShot: 49052,
     killCommand: 34026, rapidFire: 3045, huntersMark: 53338, misdirection: 34477, aspectOfTheViper: 34074, aspectOfTheDragonhawk: 61847,
   },
+  // The Beast Mastery Hunter's bot (17 Dec 2026, server/rotations/beast-mastery-hunter.json, mod-playerbots' Beast Mastery strategy): its casts,
+  // Hunter's Mark 53338 and Serpent Sting 49001 as the debuffs their own casts leave, Aspect of the Viper as its own buff.
+  "hunter:hunter:beast-mastery": {
+    autoShot: 75, killShot: 61006, serpentSting: 49001, arcaneShot: 49045, steadyShot: 49052, killCommand: 34026, bestialWrath: 19574,
+    rapidFire: 3045, huntersMark: 53338, misdirection: 34477, aspectOfTheViper: 34074, aspectOfTheDragonhawk: 61847,
+  },
   "warlock:ranged": {
     shadowBolt: 47809, corruption: 47813, curseOfAgony: 47864, unstableAffliction: 47843, lifeTap: 57946, haunt: 59164, drainSoul: 47855,
     lifeTapGlyph: 63321, shadowMastery: 17800, shadowTrance: 17941, felArmor: 47893,
+  },
+  // The Frost Mage's bot (17 Dec 2026, server/rotations/frost-mage.json, wowtbc.gg's priority and Wowhead's guide): its casts, and the auras its
+  // conditions read: Fingers of Frost's visual buff 74396 with the charges (Aura::HandleAuraSpecificMods SAU l.1479–1490; scripts/mageFrost.ts)
+  // and Brain Freeze's "Fireball!" 57761 (the talent's buff, its proc row 57761).
+  "mage:ranged:frost": {
+    frostbolt: 42842, frostfireBolt: 47610, deepFreeze: 44572, iceLance: 42914, icyVeins: 12472, coldSnap: 11958, mirrorImage: 55342,
+    evocation: 12051, fireBlast: 42873, fingersOfFrost: 74396, brainFreeze: 57761, moltenArmor: 43046,
+  },
+  "warlock:ranged:demonology": {
+    shadowBolt: 47809, immolate: 47811, corruption: 47813, curseOfDoom: 47867, curseOfAgony: 47864, incinerate: 47838, soulFire: 47825,
+    lifeTap: 57946, demonicEmpowerment: 47193, metamorphosis: 47241, immolationAura: 50589,
+    lifeTapGlyph: 63321, shadowMastery: 17800, moltenCore: 71165, decimation: 63167, felArmor: 47893,
   },
   // 17 Dec 2026, the Destruction Warlock's bot (server/rotations/destruction-warlock.json, Warcraft Tavern's Destruction rotation guide):
   // its casts, the curses' debuffs, Earth and Moon 60433 (the raid's 13 % spell damage taken, which Curse of the Elements does not stack with,
@@ -797,6 +976,13 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     // 17 Dec 2026, before the pull (rotation.ts Entry.prePull): Army of the Dead (src/engine/ghouls.ts).
     armyOfTheDead: 42650,
   },
+  // The Unholy Death Knight's bot (18 Dec 2026, server/rotations/unholy-dk.json, Wowhead's Unholy guide): its casts, its diseases, Desolation
+  // 66803 and Bone Shield 49222 as the buffs it keeps up.
+  "deathknight:melee:unholy": {
+    icyTouch: 49909, plagueStrike: 49921, bloodStrike: 49930, scourgeStrike: 55271, deathCoil: 49895, deathAndDecay: 49938, bloodTap: 45529,
+    empowerRuneWeapon: 47568, summonGargoyle: 49206, boneShield: 49222, hornOfWinter: 57623, armyOfTheDead: 42650,
+    frostFever: 55095, bloodPlague: 55078, desolation: 66803,
+  },
   // The Balance Druid's bot (13 Dec 2026, server/rotations/balance-druid.json, Wowhead's guide): its casts, its debuffs, Eclipse (Lunar)
   // 48518 and (Solar) 48517 as the buffs its filler follows.
   "druid:ranged": {
@@ -833,6 +1019,12 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "rogue:melee": {
     sinisterStrike: 48638, eviscerate: 48668, sliceAndDice: 6774, rupture: 48672, exposeArmor: 8647, adrenalineRush: 13750,
     bladeFlurry: 13877, sunderArmorDebuff: 58567, killingSpree: 51690, tricksOfTheTrade: 57934,
+  },
+  // 17 Dec 2026, the Subtlety Rogue's bot (server/rotations/subtlety-rogue.json, Wowhead's guide): its casts, Shadow Dance as its buff and
+  // cooldown, Sunder Armor's debuff 58567 (Expose Armor does not stack with it).
+  "rogue:melee:subtlety": {
+    hemorrhage: 48660, eviscerate: 48668, sliceAndDice: 6774, rupture: 48672, exposeArmor: 8647, sunderArmorDebuff: 58567, shadowDance: 51713,
+    ambush: 48691, garrote: 48676, shadowstep: 36554, vanish: 26889, tricksOfTheTrade: 57934,
   },
   // 17 Dec 2026, the Assassination Rogue's bot (server/rotations/assassination-rogue.json): its casts, Hunger for Blood's buff 63848,
   // Overkill's 58427, a warrior's Sunder Armor debuff 58567.
@@ -904,5 +1096,18 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     fearWard: 6346, psychicScream: 10890, fade: 586, holyNova: 48078, smite: 48123, holyFire: 48135, mindBlast: 48127, shadowWordPain: 48125,
     shadowWordDeath: 48158, devouringPlague: 48300, mindSear: 53023, shadowfiend: 34433, shackleUndead: 10955,
     weakenedSoul: 6788, rapture: 47537, borrowedTime: 59891,
+  },
+  // The Holy Priest's bot (17 Dec 2026, server/rotations/holy-priest.json, Wowhead's Holy guide): its casts (KITS), and the auras its
+  // conditions read: Weakened Soul 6788 (as the Discipline Priest's), Surge of Light 33151 (the talent 33154's buff: a free, instant Flash
+  // Heal), Serendipity 63734 (the talent 63737's buff, stacking to 3: Greater Heal and Prayer of Healing faster), Renew 48068 as the HoT on the
+  // target; Inner Focus 14751 and Inner Fire 48168 are their kit spells' auras.
+  "priest:healer:holy": {
+    prayerOfMending: 48113, circleOfHealing: 48089, flashHeal: 48071, bindingHeal: 48120, renew: 48068, prayerOfHealing: 48072, greaterHeal: 48063,
+    dispelMagic: 988, abolishDisease: 552, guardianSpirit: 47788, divineHymn: 64843, innerFocus: 14751, powerWordShield: 48066, hymnOfHope: 64901,
+    innerFire: 48168, fade: 586, shadowfiend: 34433,
+    // The full bar's: names for the human's spells; the bot's rotation casts none of them.
+    fearWard: 6346, psychicScream: 10890, holyNova: 48078, smite: 48123, holyFire: 48135, mindBlast: 48127, shadowWordPain: 48125,
+    shadowWordDeath: 48158, devouringPlague: 48300, mindSear: 53023, shackleUndead: 10955,
+    weakenedSoul: 6788, surgeOfLight: 33151, serendipity: 63734,
   },
 };

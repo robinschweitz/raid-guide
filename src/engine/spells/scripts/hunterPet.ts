@@ -6,7 +6,9 @@ import { auraScripts, spellScripts } from "../hooks.ts";
 import { reduceStacks } from "../auras.ts";
 import { castTriggered } from "../cast.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
-import { auraEffectByIcon, unregisterRedirect } from "./common.ts";
+import { auraEffectAmountByIcon, unregisterRedirect } from "./common.ts";
+import { rollChance } from "../rolls.ts";
+import { unitRng } from "../../rng.ts";
 import { AURA } from "../mods.ts";
 import { recalculateScaling, PET_SCALING } from "../../character/petSheet.ts";
 
@@ -55,17 +57,21 @@ spellScripts["spell_hun_target_self_and_pet"] = {
 /**
  * spell_hun_invigoration (HUN l.560–582; 53412, cast at TARGET_UNIT_MASTER by every hunter pet's family passive Invigoration 53397 on a
  * critical special attack, spell_proc HitMask 2): OnEffectHitTarget of effect 0 (SCRIPT_EFFECT) at the owner: with his Invigoration talent
- * (GetDummyAuraEffect(SPELLFAMILY_HUNTER, icon 3487, 0)), roll_chance_i(its amount) casts 53398 (his mana). Without the talent, nothing:
- * Ocnan's Marksmanship premade has none; the talent's branch is not built (an error: its roll and 53398 would need building).
+ * (GetDummyAuraEffect(SPELLFAMILY_HUNTER, icon 3487, 0)), roll_chance_i(its amount) and he casts 53398 (ENERGIZE_PCT of his mana) at himself,
+ * triggered. Without the talent (Ocnan's Marksmanship premade), nothing and no roll. The talent's branch: the Beast Mastery Hunter, 17 Dec 2026.
  */
 spellScripts["spell_hun_invigoration"] = {
   casts: SCRIPT_CASTS.spell_hun_invigoration,
   effectHitTarget: {
-    0: (_world, _caster, target) => {
-      if (auraEffectByIcon(target, AURA.DUMMY, 9, 3487, 0) !== undefined) throw new Error(`${target.name}: Invigoration's talent branch (HUN l.573–576: the roll and 53398) is not built`);
+    0: (world, _caster, target, _spell, _value, at) => {
+      const talent = auraEffectAmountByIcon(target, AURA.DUMMY, 9, 3487, 0);
+      if (!talent) return;
+      if (rollChance(unitRng(world, target), talent.amount)) castTriggered(world, target, target, INVIGORATION_MANA, at);
     },
   },
 };
+/** SPELL_HUNTER_INVIGORATION_TRIGGERED (HUN enum): the owner's mana. */
+const INVIGORATION_MANA = 53398;
 
 /**
  * spell_hun_kill_command (HUN l.1523–1544; Kill Command 34026): OnCheckCast. A caster that is no player fails (SPELL_FAILED_NO_VALID_TARGETS,

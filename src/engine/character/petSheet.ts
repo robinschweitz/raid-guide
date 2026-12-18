@@ -4,8 +4,8 @@
 // auras are its passives and talents (the sheet's `auraEffects`) and the runner auras it holds (with `since`): every change of either
 // remakes the sheet (refreshPetSheet), as each aura handler recomputes the stat it moves.
 import type { Aura, Unit, World } from "../types.ts";
-import { AURA_EFFECTS, petDataOf, recordOf, type PetData } from "../spells/data.ts";
-import { addPct, AURA, auraEffectsOf, auraSum, heldAmount, heldSum, spellMod } from "../spells/mods.ts";
+import { AURA_EFFECTS, petDataOf, recordOf, scriptNamesOf, type PetData } from "../spells/data.ts";
+import { addPct, AURA, auraEffectsOf, auraSum, heldAmount, heldSum, spellMod, type SpellModView } from "../spells/mods.ts";
 import { totalModifier, totalMultiplier } from "../spells/stacking.ts";
 import { auraHooks } from "../spells/hooks.ts";
 import { healthPct, heldStamina, keepHealthPct } from "../spells/stamina.ts";
@@ -21,9 +21,11 @@ export const PET_SCALING: Readonly<Record<number, number>> = { 34902: 2000, 3490
   34947: 2000, 34956: 2000, 34957: 2000, 34958: 2000, 61013: 3000 };
 /**
  * Guardian::UpdateMaxHealth's and UpdateMaxPower's multiplicators by the pet's entry (SS l.1244–1273, l.1290–1305): the Felhunter's
- * 9.5 and 11.5 (NPC_FELHUNTER 417), the Imp's 8.4 and 4.95 (NPC_IMP 416, PetDefines.h l.96); every other entry 10 and 15 (the hunter pet's).
+ * 9.5 and 11.5 (NPC_FELHUNTER 417), the Imp's 8.4 and 4.95 (NPC_IMP 416, PetDefines.h l.96); the glyphed Water Elemental's 7.5 and 4.95
+ * (NPC_WATER_ELEMENTAL_PERM 37994, SS l.1254–1256, l.1295–1298), the Felguard's 11.0 and 11.5
+ * (NPC_FELGUARD 17252, SS l.1266–1268, l.1299–1304); every other entry 10 and 15 (the hunter pet's).
  */
-const GUARDIAN_MULTIPLICATORS: Readonly<Record<number, readonly [number, number]>> = { 417: [9.5, 11.5], 416: [8.4, 4.95] };
+const GUARDIAN_MULTIPLICATORS: Readonly<Record<number, readonly [number, number]>> = { 417: [9.5, 11.5], 416: [8.4, 4.95], 37994: [7.5, 4.95], 17252: [11, 11.5] };
 /** NPC_IMP (PetDefines.h l.96): Guardian::UpdateAttackPowerAndDamage's "imp's attack power" (SS l.1327–1328). */
 const NPC_IMP = 416;
 /** UNIT_MOD_MANA's auras: MOD_INCREASE_ENERGY 35 (TOTAL_VALUE) and MOD_INCREASE_ENERGY_PERCENT 132 (TOTAL_PCT) of POWER_MANA 0 (SAE l.4511–4560). */
@@ -48,11 +50,48 @@ export function petKindOf(pet: Unit): PetData {
   return petDataOf(kind);
 }
 
+/** SPELLMOD_EFFECT1 3, SPELLMOD_EFFECT2 12 (SharedDefines.h SpellModOp); SPELL_AURA_ADD_FLAT_MODIFIER 107; SPELL_SCHOOL_FROST 4. */
+const SPELLMOD_EFFECT1 = 3, SPELLMOD_EFFECT2 = 12, ADD_FLAT_MODIFIER = 107, SCHOOL_FROST = 4;
+/**
+ * Improved Demonic Tactics' spell mods on the owner (spell_warl_improved_demonic_tactics WARL l.187–237; -54347, the Demonology premade's
+ * rank 2 54348): SpellInfoCorrections (SIC l.1043–1051) makes effect 1 a copy of effect 0's DUMMY at TARGET_UNIT_CASTER and sets their misc to
+ * SPELLMOD_EFFECT1 and SPELLMOD_EFFECT2; DoEffectCalcAmount gives effect 0 CalculatePct<int32, float>(PLAYER_SPELL_CRIT_PERCENTAGE1 + frost,
+ * Effects[0].CalcValue()) and effect 1 the same of PLAYER_CRIT_PERCENTAGE (l.202–208: the float crit made int32 first, then int32(crit ×
+ * pct / 100.0f), Util.h l.52–55); DoEffectCalcSpellMod makes each a SPELLMOD_FLAT of its misc with the mask flag96(0, 0x2000, 0), "Pet
+ * Passive" (l.210–222): the pet's 35695 (MOD_SPELL_CRIT_CHANCE at effect 0, MOD_WEAPON_CRIT_PERCENT at effect 1) takes them through its
+ * owner's ApplyEffectModifiers at its cast (the pet's GetSpellModOwner). The amount is recalculated every 10 s (l.196–200, l.224–228) but no
+ * pet aura reads it again, so a pet's 35695 holds the amount of its summon: here the owner's sheet crit (its passives and the raid buffs it
+ * assumes) [I: a crit aura the owner held at the last 10 s tick before the summon is not counted; none is held at a run's summon].
+ */
+function improvedDemonicTactics(owner: Unit): SpellModView[] {
+  if (owner.kind !== "player" || !owner.sheet) return [];
+  const talent = owner.sheet.auras.find((id) => scriptNamesOf(id).includes("spell_warl_improved_demonic_tactics"));
+  if (talent === undefined) return [];
+  const r = recordOf(talent)!;
+  const e0 = r.effects.find((e) => e.i === 0)!;
+  if (e0.dieSides > 1 || e0.perLevel) throw new Error(`spell ${talent}: a rolled or per-level CalcValue of Improved Demonic Tactics is not built`);
+  const pct = f(e0.points);
+  const amount = (crit: number): number => Math.trunc(f(f(Math.trunc(crit) * pct) / 100));
+  const mod = (misc: number, value: number): SpellModView => ({ aura: ADD_FLAT_MODIFIER, amount: value, misc, family: r.family, classMask: [0, 0x2000, 0] });
+  return [mod(SPELLMOD_EFFECT1, amount(owner.sheet.spellCritBySchool[SCHOOL_FROST]!)), mod(SPELLMOD_EFFECT2, amount(owner.sheet.meleeCrit))];
+}
+
 /**
  * The pet's passive auras: its family passives, its passive talents and its passive level-up spells (Avoidance 65220), each cast on the pet
  * when learned (Pet::addSpell PET l.1900–1901: any SPELL_ATTR0_PASSIVE spell; Dash, Rabid and Call of the Wild are cast).
  */
-export const petPassives = (data: PetData): number[] => [...new Set([...data.passives, ...data.talents, ...data.spells])].filter((id) => ((recordOf(id)?.attributes ?? 0) & PASSIVE) !== 0);
+export const petPassives = (data: PetData): number[] =>
+  [...new Set([...data.passives, ...data.talents, ...data.spells, ...(!data.guardian && data.entry === 26125 ? RISEN_GHOUL_PET_AURAS : [])])].filter((id) => ((recordOf(id)?.attributes ?? 0) & PASSIVE) !== 0);
+/**
+ * Guardian::InitStatsForLevel's AddAura list of NPC_RISEN_GHOUL as a Pet (PET l.1435–1458; Master of Ghouls, specs.ts PET_KINDS `ghoul`):
+ * SPELL_ORC_RACIAL_COMMAND_DK 65221, SPELL_NIGHT_OF_THE_DEAD_AVOIDANCE 62137, SPELL_PET_SCALING_MASTER_03 67557 and _06 67561, all passive;
+ * the scaling 01–03 are a guardian's only (`!IsPet()`, l.1450–1455): the Pet holds 54566 and 51996 as its family's passives
+ * (CREATURE_FAMILY_GHOUL 40's skill line, Pet::LearnPetPassives PET l.2367–2386; the export's `passives`), and no 61697. Its
+ * SPELL_RISEN_GHOUL_SELF_STUN 47466 is no passive: petSummon.ts applies it. 62137's amount: the owner's Night of the Dead 55623 (ADD_FLAT_
+ * MODIFIER of family 15, icon 2718, effect 0) sets −Effects[EFFECT_2].CalcValue() (l.1444–1447), and 55623 has no effect 2 in Spell.dbc (two
+ * effects; no spell_dbc row, no SpellInfoCorrections case): 0, the DBC's own amount, with the talent or without.
+ */
+const RISEN_GHOUL_PET_AURAS: readonly number[] = [65221, 62137, 67557, 67561];
 
 /**
  * The owner's numbers the scaling scripts read: GetStat(STAT_STAMINA) with the stamina he holds in the fight (stamina.ts), GetResistance
@@ -84,7 +123,7 @@ export function scalingAmounts(pet: Unit, owner: Unit, spell: number, wildHunt: 
   if (spell === PET_SCALING_MASTER_03) return intellectSpiritScaling(owner, spell);
   if (spell === PET_SCALING_MASTER_06) return spellHitExpertiseScaling(owner);
   if (spell === ARMY_OF_THE_DEAD_PASSIVE) return armyPassiveScaling(owner, spell);
-  if (owner.cls === "warlock") return warlockScaling(owner, spell);
+  if (owner.cls === "warlock") return warlockScaling(owner, spell, pet);
   if (owner.cls !== "hunter") throw new Error(`${pet.name}: the scaling of a ${owner.cls ?? owner.kind}'s pet (SG l.537–541: by power type) is not built`);
   if (o.auras.includes(LEGGINGS_OF_BEAST_MASTERY) || owner.auras.some((a) => a.spell === LEGGINGS_OF_BEAST_MASTERY)) throw new Error(`${owner.name}: the Leggings of Beast Mastery's pet bonus (HUN l.184–187, 205–208, 225–228) is not built`);
   const pct = (base: number, p: number): number => Math.trunc(f(f(base * f(p)) / 100)); // CalculatePct, Util.h l.52–55
@@ -122,12 +161,38 @@ export function scalingAmounts(pet: Unit, owner: Unit, spell: number, wildHunt: 
  * - MOD_RESISTANCE (34956 e1–2, 34957, 34958 e0; l.311–324): CalculatePct(max(0, owner GetResistance(mask)), 35 for armour, else 40); the
  *   Void Star Talisman's +130 is not built (an error);
  * - MOD_ATTACK_POWER (34947 e1; l.337–359): 57 % and MOD_DAMAGE_DONE (34947 e2; l.361–375): 15 % of max(owner
- *   SpellBaseDamageBonusDone(FIRE), (SHADOW)); the Felguard's glyph is not a Felhunter's;
+ *   SpellBaseDamageBonusDone(FIRE), (SHADOW)); a Felguard's AP adds its owner's Glyph of Felguard (felguardGlyph);
  * - every other effect has no calculation: its DBC points (0);
  * - 61013 (SG l.526–567): a mana owner's m_modSpellHitChance / 17 × 8 hit, × 17 spell hit, × 26 expertise, int32.
  */
 const VOID_STAR_TALISMAN = 37386;
-function warlockScaling(owner: Unit, spell: number): number[] {
+/** NPC_FELGUARD (PetDefines.h l.101) and SPELL_GLYPH_OF_FELGUARD (l.153). */
+export const NPC_FELGUARD = 17252, GLYPH_OF_FELGUARD = 56246;
+/** The owner's Glyph of Felguard amount (GetAuraEffect(SPELL_GLYPH_OF_FELGUARD, EFFECT_0)), for a Felguard pet; 0 otherwise. */
+function felguardGlyphAmount(pet: Unit, owner: Unit): number {
+  if (pet.ai.petKind === undefined || petKindOf(pet).entry !== NPC_FELGUARD) return 0;
+  return auraEffectsOf(owner).find((e) => e.spell === GLYPH_OF_FELGUARD && e.i === 0)?.amount ?? 0;
+}
+/**
+ * The Glyph of Felguard (spell_warl_generic_scaling::CalculateAPAmount WARL l.350–357, "99% sure this is a HACK"): for NPC_FELGUARD with the
+ * owner's glyph, amount += CalculatePct(pet->GetTotalAuraModValue(UNIT_MOD_ATTACK_POWER) − aurEff->GetAmount() + amount, glyph amount):
+ * GetTotalAuraModValue (U l.11868–11884) is (BASE_VALUE × BASE_PCT + TOTAL_VALUE) × TOTAL_PCT in float, 0 for a TOTAL_PCT of 0 or less; the
+ * pet's sheet holds those fields (BASE_PCT 1), its TOTAL_VALUE with this effect's current amount, which the formula takes back off. CalculatePct
+ * of a float stays float (Util.h l.52–55); `amount +=` truncates to int32. Without a sheet yet (the apply at the summon) it is 0 here; petSheet
+ * takes the second pass (AuraEffect's constructor reads its own m_amount uninitialised there, SAE l.384–393 [I]: we take 0, the value the
+ * periodic recalculation every 2 s keeps).
+ */
+function felguardGlyph(pet: Unit, owner: Unit, i: number, amount: number): number {
+  const glyph = felguardGlyphAmount(pet, owner);
+  if (!glyph || !pet.sheet) return amount;
+  const fields = pet.sheet.attackPowerFields;
+  const totalPct = f(1 + fields.multiplier);
+  const total = totalPct <= 0 ? 0 : f(f(fields.base + fields.mods) * totalPct);
+  const old = (pet.ai.petScaling as Record<number, number[]> | undefined)?.[34947]?.[i] ?? 0;
+  const base = f(f(total - old) + amount);
+  return Math.trunc(f(amount + f(f(base * glyph) / 100)));
+}
+function warlockScaling(owner: Unit, spell: number, pet: Unit): number[] {
   const o = owner.sheet!;
   if (o.auras.includes(VOID_STAR_TALISMAN) || owner.auras.some((a) => a.spell === VOID_STAR_TALISMAN)) throw new Error(`${owner.name}: the Void Star Talisman's pet resistances (WARL l.318–322) are not built`);
   const pct = (base: number, p: number): number => Math.trunc(f(f(base * f(p)) / 100));        // CalculatePct, Util.h l.52–55
@@ -152,7 +217,7 @@ function warlockScaling(owner: Unit, spell: number): number[] {
       if (e.misc !== 1 << school) throw new Error(`spell ${spell} effect ${e.i}: a resistance of several schools`);
       return pct(Math.max(0, o.resistances[school] ?? 0), school === 0 ? 35 : 40);
     }
-    if (spell === 34947 && e.aura === AURA.MOD_ATTACK_POWER) return pct(spellPower(), 57);
+    if (spell === 34947 && e.aura === AURA.MOD_ATTACK_POWER) return felguardGlyph(pet, owner, e.i, pct(spellPower(), 57));
     if (spell === 34947 && e.aura === AURA.MOD_DAMAGE_DONE) return pct(spellPower(), 15);
     return e.points;
   });
@@ -285,8 +350,9 @@ export const MIRROR_IMAGE_SCALING: ReadonlySet<number> = new Set([35657, 35658, 
  * - MOD_ATTACK_POWER of 35657 (l.285–288): the hook leaves the amount, the DBC's value;
  * - MOD_DAMAGE_DONE of 35657 (l.290–302): CalculatePct(max(0, owner SpellBaseDamageBonusDone(FROST)), 33) (PLAYER_PET_SPELL_POWER is the
  *   client's field only).
- * No periodic recalculation: CalcPeriodic (l.316–323) makes it periodic only for IsPet, which a guardian is not. OnEffectApply's immunity
- * (l.304–314) as the Shadowfiend's: no buff reaches a guardian in the engine.
+ * No periodic recalculation for the images: CalcPeriodic (l.316–323) makes it periodic only for IsPet, which a guardian is not; the glyphed
+ * Water Elemental, a Pet, recalculates every 2 s (HandlePeriodic l.325–349; scripts/mageWaterElemental.ts). OnEffectApply's immunity
+ * (l.304–314, a non-Pet's only) as the Shadowfiend's: no buff reaches a guardian in the engine.
  */
 function mirrorImageScaling(owner: Unit, spell: number): number[] {
   const o = owner.sheet!;
@@ -307,6 +373,10 @@ export const DK_PET_SCALING: ReadonlySet<number> = new Set([54566, 51996, 61697]
 export const PET_SCALING_MASTER_03 = 67557, PET_SCALING_MASTER_06 = 67561, ARMY_OF_THE_DEAD_PASSIVE = 49040;
 /** NPC_RISEN_GHOUL 26125 (PetDefines.h l.122). */
 const NPC_RISEN_GHOUL = 26125;
+/** NPC_EBON_GARGOYLE 27829 (PetDefines.h l.124). */
+const NPC_EBON_GARGOYLE = 27829;
+/** Impurity: GetDummyAuraEffect(SPELLFAMILY_DEATHKNIGHT, 1986, EFFECT_0) (DK l.836); SPELL_AURA_DUMMY 4 (SAD). */
+const IMPURITY_ICON = 1986, AURA_DUMMY = 4;
 /** Unit::IsPetGhoul (TemporarySummon.h l.95): the Risen Ghoul 26125 and 30230. */
 const PET_GHOULS: ReadonlySet<number> = new Set([26125, 30230]);
 /** SPELL_DK_GLYPH_OF_THE_GHOUL 58686 (DK enum); Ravenous Dead: GetAuraEffect(MOD_TOTAL_STAT_PERCENTAGE, SPELLFAMILY_DEATHKNIGHT 15, icon 3010, 0). */
@@ -336,16 +406,19 @@ function ownerAuraEffect(owner: Unit, aura: number, family: number, icon: number
  * registered by m_scriptSpellId (l.909–919):
  * - 54566's MOD_STAT (CalculateStatAmount l.792–823): for the Risen Ghoul CalculatePct(max(0, owner GetStat(stat)), 70 for strength, 30
  *   otherwise), the modifier first AddPct'ed by the owner's Ravenous Dead (its effect 1, l.812–816) and raised by his Glyph of the Ghoul's
- *   effect 0 amount (l.818–820); for any other entry (the Ebon Gargoyle's stamina is not one of ours) the DBC's amount;
- * - 54566's MOD_DAMAGE_DONE (CalculateSPAmount l.825–845): the Ebon Gargoyle's only, else the DBC's;
+ *   effect 0 amount (l.818–820); for the Ebon Gargoyle's stamina CalculatePct(max(0, owner GetStat(STAMINA)), 30) (l.799–803); for any other
+ *   entry or stat the DBC's amount (l.797–804: the hook returns);
+ * - 54566's MOD_DAMAGE_DONE (CalculateSPAmount l.825–845): for the Ebon Gargoyle CalculatePct(max(0, int32 owner GetTotalAttackPowerValue
+ *   (BASE_ATTACK)), 75 AddPct'ed by the owner's Impurity amount, l.836–837), the sheet's attack power as the Army's (no held attack power is
+ *   read [I]); else the DBC's;
  * - 51996's MELEE_SLOW (CalculateHasteAmount l.847–856): int32((1 / clamp(owner m_modAttackSpeedPct[BASE_ATTACK], 1e-6, 1) − 1) × 100);
  * - every other effect has no hook: the DBC's amount (0).
- * No CalcPeriodic for a guardian (l.880–887: IsPet only). OnEffectApply's immunities (l.858–878: the haste auras, and for a non-Pet MOD_STAT,
+ * No CalcPeriodic for a guardian (l.880–887: IsPet only; the pet ghoul's 2 s recalculation is scripts/ghoulPet.ts). OnEffectApply's immunities (l.858–878: the haste auras, and for a non-Pet MOD_STAT,
  * MOD_TOTAL_STAT_PERCENTAGE, MOD_ATTACK_POWER(_PCT) to positive spells) as the Shadowfiend's: no buff reaches a guardian in the engine.
  */
 function dkPetScaling(pet: Unit, owner: Unit, spell: number): number[] {
   const o = owner.sheet!;
-  const ghoul = petKindOf(pet).entry === NPC_RISEN_GHOUL;
+  const ghoul = petKindOf(pet).entry === NPC_RISEN_GHOUL, gargoyle = petKindOf(pet).entry === NPC_EBON_GARGOYLE;
   return recordOf(spell)!.effects.map((e) => {
     if (!AURA_EFFECTS.has(e.effect)) return 0;
     if (spell === 54566 && e.aura === AURA.MOD_STAT && ghoul) {
@@ -355,6 +428,13 @@ function dkPetScaling(pet: Unit, owner: Unit, spell: number): number[] {
       const glyph = o.auras.includes(GLYPH_OF_THE_GHOUL) ? recordOf(GLYPH_OF_THE_GHOUL)!.effects.find((x) => x.i === 0)!.points : 0;
       if (owner.auras.some((a) => a.spell === GLYPH_OF_THE_GHOUL)) throw new Error(`${owner.name}: a held Glyph of the Ghoul is not built`);
       return pct(Math.max(0, e.misc === 2 ? ownerStamina(owner) : o.stats[e.misc]!), modifier + glyph);
+    }
+    if (spell === 54566 && e.aura === AURA.MOD_STAT && gargoyle && e.misc === 2) return pct(Math.max(0, ownerStamina(owner)), 30);
+    if (spell === 54566 && e.aura === AURA.MOD_DAMAGE_DONE && gargoyle) {
+      let modifier = 75;
+      const impurity = ownerAuraEffect(owner, AURA_DUMMY, FAMILY_DEATHKNIGHT, IMPURITY_ICON, 0);
+      if (impurity) modifier += pct(modifier, impurity.amount);  // AddPct(int32, GetAmount())
+      return pct(Math.max(0, Math.trunc(totalAttackPower(o))), modifier);
     }
     if (spell === 51996 && e.aura === MELEE_SLOW) {
       if (!scalingHooks.meleeSpeedPct) throw new Error(`spell ${spell}: the owner's m_modAttackSpeedPct (ghouls.ts scalingHooks) is not set`);
@@ -451,9 +531,16 @@ interface Eff { spell: number; i: number; aura: number; amount: number; misc: nu
  */
 export function petSheet(_world: World, pet: Unit, owner: Unit): Sheet {
   const data = petKindOf(pet);
-  if (!pet.ai.petScaling) pet.ai.petScaling = initialScaling(pet, owner);
+  if (!pet.ai.petScaling) {
+    pet.ai.petScaling = initialScaling(pet, owner);
+    // The Glyph of Felguard reads the pet's attack power (felguardGlyph): its sheet first, then 34947 again with it.
+    if (!pet.sheet && felguardGlyphAmount(pet, owner)) {
+      pet.sheet = petSheet(_world, pet, owner);
+      scalingOf(pet)[34947] = scalingAmounts(pet, owner, 34947, wildHuntOf(data));
+    }
+  }
   const scaling = scalingOf(pet);
-  const ownerMods = owner.sheet?.spellMods ?? [];
+  const ownerMods = [...(owner.sheet?.spellMods ?? []), ...improvedDemonicTactics(owner)];
   const passives = petPassives(data);
   const own: Eff[] = [];
   for (const id of passives) {
@@ -495,7 +582,7 @@ export function petSheet(_world: World, pet: Unit, owner: Unit): Sheet {
   const [healthPerStamina, manaPerIntellect] = (data.entry !== undefined ? GUARDIAN_MULTIPLICATORS[data.entry] : undefined) ?? [10, 15];
   const healthTotalPct = product(AURA.MOD_INCREASE_HEALTH_PERCENT);
   const fromStamina = f(Math.max(stats[2]! - create[2]!, 0) * f(healthPerStamina));
-  const maxHealth = Math.trunc(f(f(f(data.levelStats.health) + f(sum(AURA.MOD_INCREASE_HEALTH) + fromStamina)) * healthTotalPct));
+  const maxHealth = Math.trunc(f(f(f(data.levelStats.health) + f(sum(AURA.MOD_INCREASE_HEALTH) + sum(AURA.MOD_INCREASE_HEALTH_2) + fromStamina)) * healthTotalPct));
   // ---- mana: Guardian::UpdateMaxPower(POWER_MANA) (SS l.1285–1317): pet_levelstats' mana as BASE_VALUE (PET l.1166–1168) × BASE_PCT 1
   // + TOTAL_VALUE + (intellect − create) × the multiplicator, × TOTAL_PCT; a hunter pet has none (focus, PET l.1166) ----
   const ofMana = (e: Eff) => e.misc === 0;
@@ -529,6 +616,10 @@ export function petSheet(_world: World, pet: Unit, owner: Unit): Sheet {
     field = f(field * k); speedPct = f(speedPct * k);
   }
   const mainHand = petWeapon(data, attackPowerFields, totalValue, totalPct, field, speedPct);
+  // The same passive MELEE_SLOW's ApplyCastTimePercentMod (HandleModCombatSpeedPct SAE l.4805–4828, U l.13153–13163): the cast speed's step
+  // 100 / (100 + v) as damage.ts castSpeedOf reads spellHaste (the Ebon Gargoyle's Gargoyle Strike, 17 Dec 2026). A slowing one is not built.
+  const castSlow = own.find((x) => x.aura === MELEE_SLOW && x.amount !== 0)?.amount ?? 0;
+  if (castSlow < 0) throw new Error(`${pet.name}: a passive MELEE_SLOW below 0 on its cast speed is not built`);
   // ---- hit, expertise, crit (creature readers: HandleModHitChance SAE l.4687–4704 non-player m_modMeleeHitChance; MOD_EXPERTISE read
   // as GetTotalAuraModifier × 25 at the roll, U l.3059; GetUnitCriticalChance U l.3635–3690: 5 + MOD_WEAPON_CRIT_PERCENT + MOD_CRIT_PCT) ----
   // These read the passives only: melee.ts adds the held auras of these types itself (meleeHitOf, playerCritPercentage, expertiseOf).
@@ -550,7 +641,7 @@ export function petSheet(_world: World, pet: Unit, owner: Unit): Sheet {
   return {
     cls: "pet", race: 0, spec: String(pet.ai.petKind), level, input: folded.length ? { ...PET_INPUT, held: folded } : PET_INPUT, form: 0, stats, maxHealth,
     staminaParts: { create: create[2]!, base: 0, basePct: product(AURA.MOD_PERCENT_STAT, (e) => e.misc === -1 || e.misc === 2), total: sum(AURA.MOD_STAT, (e) => e.misc < 0 || e.misc === 2), totalPct: product(AURA.MOD_TOTAL_STAT_PERCENTAGE, (e) => e.misc === -1 || e.misc === 2) },
-    healthParts: { base: data.levelStats.health, classHp: 0, basePct: 1, total: sum(AURA.MOD_INCREASE_HEALTH), totalPct: healthTotalPct },
+    healthParts: { base: data.levelStats.health, classHp: 0, basePct: 1, total: sum(AURA.MOD_INCREASE_HEALTH) + sum(AURA.MOD_INCREASE_HEALTH_2), totalPct: healthTotalPct },
     // A hunter pet has no mana (PET l.1162: focus); its focus is the runner's (CasterState).
     // A pet's magic resistances (its owner's share, Pet::UpdateResistances) are not built: no spell reads them (rolls.ts victimResistance
     // reads a player victim's only).
@@ -558,7 +649,7 @@ export function petSheet(_world: World, pet: Unit, owner: Unit): Sheet {
     attackPower, rangedAttackPower: 0, attackPowerFields, rangedAttackPowerFields: { base: 0, mods: 0, multiplier: 0 },
     spellPower, healingPower: 0,
     meleeCrit, rangedCrit: 0, spellCrit: spellCritBySchool[1]!, spellCritBySchool,
-    meleeHit, rangedHit: 0, spellHit, meleeHaste: f(100 / speedPct) - 100, rangedHaste: 0, spellHaste: 0, expertise,
+    meleeHit, rangedHit: 0, spellHit, meleeHaste: f(100 / speedPct) - 100, rangedHaste: 0, spellHaste: castSlow, expertise,
     // GetDefenseSkillValue of a non-player: GetUnitMeleeSkill, level × 5 (U l.3532–3545).
     defense: level * 5,
     dodge, parry, block, realDodge: dodge, realParry: parry, missFromDefense: 0, blockValue: 0, resilience: 0,
@@ -644,7 +735,7 @@ export const petHeld = (pet: Unit): Aura[] => pet.auras.filter((a) => a.since !=
  * MOD_ATTACKSPEED held on a pet (its swing timer's rescale) is not built: an error.
  */
 const PET_FOLDED: ReadonlySet<number> = new Set([AURA.MOD_STAT, AURA.MOD_PERCENT_STAT, AURA.MOD_TOTAL_STAT_PERCENTAGE, AURA.MOD_RESISTANCE, AURA.MOD_BASE_RESISTANCE_PCT,
-  AURA.MOD_RESISTANCE_PCT, AURA.MOD_INCREASE_HEALTH, AURA.MOD_INCREASE_HEALTH_PERCENT, AURA.MOD_ATTACK_POWER, MOD_ATTACK_POWER_PCT, AURA.MOD_DAMAGE_DONE, AURA.MOD_DAMAGE_PERCENT_DONE]);
+  AURA.MOD_RESISTANCE_PCT, AURA.MOD_INCREASE_HEALTH, AURA.MOD_INCREASE_HEALTH_2, AURA.MOD_INCREASE_HEALTH_PERCENT, AURA.MOD_ATTACK_POWER, MOD_ATTACK_POWER_PCT, AURA.MOD_DAMAGE_DONE, AURA.MOD_DAMAGE_PERCENT_DONE]);
 /** The effects of a pet's runner aura the sheet folds, as a bit mask by effect index. */
 export function petFoldMask(aura: Aura): number {
   if (aura.since === undefined) return 0;
@@ -667,7 +758,12 @@ auraHooks.on((world, unit, aura) => {
   const mask = petFoldMask(aura);
   if (!mask) return;
   const percent = (recordOf(aura.spell)?.effects ?? []).some((e) => (mask & (1 << e.i)) !== 0 && e.aura === AURA.MOD_INCREASE_HEALTH_PERCENT) ? healthPct(unit) : null;
+  // MOD_INCREASE_HEALTH_2 (Blood Pact on the Imp and the raid's pets; HandleAuraModIncreaseMaxHealth SAE l.4511–4532): the health percent as
+  // a double before, the health ceil(the new maximum × it), at least 1, when the old health was above 0.
+  const keep2 = (recordOf(aura.spell)?.effects ?? []).some((e) => (mask & (1 << e.i)) !== 0 && e.aura === AURA.MOD_INCREASE_HEALTH_2);
+  const old = unit.hp, ratio = unit.maxHp ? unit.hp / unit.maxHp : 0;
   refreshPetSheet(world, unit);
   if (percent !== null) keepHealthPct(unit, percent);
+  if (keep2 && old > 0) unit.hp = Math.max(1, Math.min(unit.maxHp, Math.ceil(unit.maxHp * ratio)));
 });
 auraHooks.onRestack((world, unit, aura) => { if (unit.kind === "pet" && petFoldMask(aura)) refreshPetSheet(world, unit); });

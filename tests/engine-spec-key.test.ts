@@ -16,7 +16,9 @@ test("a pair's default spec is keyed class:role, also when named", () => {
     assert.deepEqual(specsOf(cls, role), [SPECS[`${cls}:${role}`]!.spec, ...further.map((k) => SPECS[k]!.spec)], "the default first");
     for (const k of further) assert.equal(specKey(cls, role, SPECS[k]!.spec), k);
   }
-  assert.deepEqual(specsOf("mage", "ranged").slice(0, 2), ["fire", "arcane"]);
+  assert.equal(specsOf("mage", "ranged")[0], "fire");
+  assert.ok(specsOf("mage", "ranged").includes("arcane") && specsOf("mage", "ranged").includes("frost"));
+  assert.equal(specKey("mage", "ranged", "frost"), "mage:ranged:frost");
   assert.equal(specKey("mage", "ranged", "arcane"), "mage:ranged:arcane");
 });
 
@@ -31,11 +33,17 @@ test("a pair's further spec has its long key: the Assassination Rogue beside the
   assert.equal(specKeyOf({ cls: "warlock", role: "ranged", spec: "destruction" }), "warlock:ranged:destruction");
 });
 
+test("the rogue's further spec: subtlety keys rogue:melee:subtlety", () => {
+  assert.ok(specsOf("rogue", "melee").includes("subtlety"));
+  assert.equal(specKey("rogue", "melee", "subtlety"), "rogue:melee:subtlety");
+  assert.equal(specKeyOf({ cls: "rogue", role: "melee", spec: "subtlety" }), "rogue:melee:subtlety");
+});
+
 test("an unknown spec or pair is an error, never the default", () => {
   assert.throws(() => specKey("mage", "ranged", "frostfire"), /no spec "frostfire" for a mage playing ranged/);
   assert.throws(() => specKey("mage", "tank"), /no spec for a mage playing tank/);
   assert.throws(() => specKey("bard", "ranged"), /no spec for a bard playing ranged/);
-  assert.throws(() => specOf("mage", "ranged", "frost"), /no spec "frost"/);
+  assert.throws(() => specOf("mage", "ranged", "frostfire"), /no spec "frostfire"/);
   assert.throws(() => specsOf("mage", "healer"), /no spec for a mage playing healer/);
 });
 
