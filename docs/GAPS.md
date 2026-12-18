@@ -154,7 +154,10 @@ Frostbolt, Arcane Missiles (spell_mage_arcane_missiles: no T10 2P without Missil
 - **The bot (fire-mage.json)** casts none of the new spells; its rotation is unchanged.
 - **The T10 4P 70748 (Mirror Image's family mask)** — checked since Mirror Image is on the kit (17 Dec 2026): Quad Core 70747 at its cast
   (tests/engine-guardians.test.ts); its 18 % haste for 30 s is not compared against Rising Gods.
-- **Torment the Weak 55340** — not modelled (nothing in the kit or the fights snares) — damage.ts — RT not-in-S1b
+- **Torment the Weak 55340** — built 18 Dec 2026 (damage.ts pctDone, U l.8422–8426, HasAuraWithMechanic U l.5892–5907): the boss holds
+  SLOW_ATTACK auras in the default raid (Frost Fever 55095's and Judgements of the Just 68055's effect 1, Effect Mechanic 8), so Almaamanar's
+  Fireball, Pyroblast, Scorch, Fire Blast, Living Bomb and Frostfire Bolt deal the talent's +% from then on. It moved every golden run (the
+  hashes are the owner's to rewrite; with it off, all 36 runs identical). Not checked against the reference server.
   (U l.8424–8428).
 - **Molten Armor's damage proc 43044 (taken melee and spell hits)** — not checked — procs.ts — RT not-in-S1b.
 - **Damage 3,000–4,500 per second against the plan's 5,500–7,500** — not checked against Rising Gods; Replenishment, the
@@ -192,7 +195,7 @@ second on the dummy (seed 1, 110 s), not compared with anything. Not built or no
 - **Conjure Mana Gem 42985** — not built (see the Fire Mage); the gem is carried from the start, one per fight. With one gem of three
   charges the item's charges are kept per entry (Unit.itemCharges): two gems of one entry with more than one charge each throw.
 - **Arcane Intellect, Blink, Slow Fall, Spellsteal, Invisibility, Mana Shield** — as the Fire Mage's.
-- **Torment the Weak 55340** — not modelled (nothing in the kit or the fights snares), as the Fire Mage's.
+- **Torment the Weak 55340** — built (see the Fire Mage): Frost Fever's and Judgements of the Just's SLOW_ATTACK on the boss trigger it.
 - **Arcane Empowerment 31583** — its raid aura (+3 % damage, APPLY_AREA_AURA_RAID) is derived as a provision (providers.ts) but the
   Arcane Mage is in no default raid; not checked in a fight.
 - **Missile Barrage with the T8 4P** — the proc script throws (spell_mage_missile_barrage_proc's T8 4P branch, MAGE l.1588–1600); no set
@@ -237,8 +240,8 @@ checked:
   it would need is not built (see the Arcane Mage). With no Frostbite and the Glyph of Frostbolt (no chill) only Fingers of Frost freezes
   for Shatter, Deep Freeze and Ice Lance; a boss is immune to the freeze effects anyway (its mechanic immunity), so Deep Freeze on a boss
   deals 71757 through Deep Freeze Immunity State.
-- **Torment the Weak 55340** — built (damage.ts), but no frost spell of the kit snares a target in the fights (the glyph removes
-  Frostbolt's chill); Cone of Cold and Blizzard's Chilled do.
+- **Torment the Weak 55340** — built (damage.ts): the boss's Frost Fever and Judgements of the Just (SLOW_ATTACK effect mechanic) trigger it
+  for Frostbolt, Frostfire Bolt and Fire Blast; the glyph removes Frostbolt's own chill.
 - **The 45 s Water Elemental 70907 (guardian 510)** — not built: the script throws without the Glyph of Eternal Water 70937, which the premade
   holds. Not in characters.json either.
 - **No resummon in the rotation** — the elemental starts out (SpecDef pet); after its death the bot does not cast 31687 again: no pet
