@@ -2,108 +2,131 @@
   "spec": "warlock:ranged:demonology",
   "source": {
     "site": "Wowhead",
-    "title": "x",
+    "title": "Demonology Warlock DPS Rotation, Cooldowns, and Abilities - Wrath of the Lich King Classic",
     "url": "https://www.wowhead.com/wotlk/guide/classes/warlock/demonology/dps-rotation-cooldowns-abilities-pve",
-    "read": "2026-12-17"
+    "read": "2026-12-17",
+    "author": "Zephan",
+    "updated": "2022-08-29"
+  },
+  "notes": {
+    "enGB": "The guide's spell priority: {spell:47241}, the {spell:63320} buff, {spell:17800}, the curse ({spell:47867}, or {spell:47864} when the fight is too short for it), {spell:47813} before {spell:47811}, then the filler: {spell:47825} with {spell:63167}, {spell:47838} with {spell:71165}, otherwise {spell:47809}. {spell:47193} on cooldown. {spell:50589} only in melee range of the target. {spell:57946} for mana comes last, as mod-playerbots has it.",
+    "deDE": "Die Zauberpriorität des Leitfadens: {spell:47241}, der Buff von {spell:63320}, {spell:17800}, der Fluch ({spell:47867}, oder {spell:47864}, wenn der Kampf dafür zu kurz ist), {spell:47813} vor {spell:47811}, dann der Füller: {spell:47825} mit {spell:63167}, {spell:47838} mit {spell:71165}, sonst {spell:47809}. {spell:47193} bei Abklingzeit. {spell:50589} nur in Nahkampfreichweite des Ziels. {spell:57946} für Mana kommt zuletzt, wie bei mod-playerbots."
   },
   "entries": [
     {
+      "id": "metamorphosis",
+      "cast": "metamorphosis",
+      "notes": {
+        "enGB": "{spell:47241} first: 20 % more damage for 30 s (the guide's first priority; mod-playerbots' bot casts it whenever it is missing, DemonologyWarlockStrategy.cpp l.32–39).",
+        "deDE": "{spell:47241} zuerst: 20 % mehr Schaden für 30 s (die erste Priorität des Leitfadens; der Bot von mod-playerbots wirkt sie, sobald sie fehlt)."
+      }
+    },
+    {
       "id": "life-tap-glyph",
       "cast": "lifeTap",
-      "when": [
-        {
-          "buff": "lifeTapGlyph",
-          "up": false
-        },
-        {
-          "healthAtLeast": 46
-        }
-      ]
+      "when": [{ "buff": "lifeTapGlyph", "up": false }, { "healthAtLeast": 46 }],
+      "notes": {
+        "enGB": "Keep the {spell:63320} buff up. Not at 45 % health or below (mod-playerbots' Life Tap, Playerbots.LowHealth 45).",
+        "deDE": "Den Buff von {spell:63320} halten. Nicht bei 45 % Leben oder weniger (Aderlass von mod-playerbots, Playerbots.LowHealth 45)."
+      }
+    },
+    {
+      "id": "demonic-empowerment",
+      "cast": "demonicEmpowerment",
+      "target": "self",
+      "notes": {
+        "enGB": "{spell:47193} on cooldown, at the Felguard: off the global cooldown, \"we want to use it as much as possible in a fight\" (the guide).",
+        "deDE": "{spell:47193} bei Abklingzeit, auf die Teufelswache: ohne globale Abklingzeit, so oft wie möglich (der Leitfaden)."
+      }
+    },
+    {
+      "id": "immolation-aura",
+      "cast": "immolationAura",
+      "when": [{ "targetInMeleeRange": true }],
+      "notes": {
+        "enGB": "{spell:50589} inside {spell:47241}, only in melee range: its fire hits within 8 yards of the warlock.",
+        "deDE": "{spell:50589} während {spell:47241}, nur in Nahkampfreichweite: ihr Feuer trifft innerhalb von 8 Metern um den Hexenmeister."
+      }
     },
     {
       "id": "shadow-mastery",
       "cast": "shadowBolt",
-      "when": [
-        {
-          "debuff": "shadowMastery",
-          "up": false
-        }
-      ]
+      "when": [{ "debuff": "shadowMastery", "up": false }],
+      "notes": {
+        "enGB": "{spell:47809} while the target lacks {spell:17800}.",
+        "deDE": "{spell:47809}, solange dem Ziel {spell:17800} fehlt."
+      }
     },
     {
       "id": "curse-of-doom",
       "cast": "curseOfDoom",
-      "when": [
-        {
-          "debuff": "curseOfDoom",
-          "up": false
-        },
-        {
-          "lifetimeAtLeast": 60
-        }
-      ]
+      "when": [{ "debuff": "curseOfDoom", "up": false }, { "lifetimeAtLeast": 60 }],
+      "notes": {
+        "enGB": "{spell:47867} instead of {spell:47864} when the raid covers the spell damage debuff (the guide), on a target that lives its full minute.",
+        "deDE": "{spell:47867} statt {spell:47864}, wenn der Schlachtzug die Zauberschadensschwächung stellt (der Leitfaden), auf ein Ziel, das die volle Minute lebt."
+      }
+    },
+    {
+      "id": "curse-of-agony",
+      "cast": "curseOfAgony",
+      "when": [{ "debuff": "curseOfDoom", "up": false }, { "debuff": "curseOfAgony", "up": false }, { "lifetimeAtLeast": 24 }],
+      "notes": {
+        "enGB": "{spell:47864} only when the fight is too short for {spell:47867} and {spell:47864} gets its full 24 s (the guide).",
+        "deDE": "{spell:47864} nur, wenn der Kampf für {spell:47867} zu kurz ist und {spell:47864} seine vollen 24 s bekommt (der Leitfaden)."
+      }
     },
     {
       "id": "corruption",
       "cast": "corruption",
-      "when": [
-        {
-          "debuff": "corruption",
-          "up": false
-        },
-        {
-          "lifetimeAtLeast": 0.5
-        }
-      ]
+      "when": [{ "debuff": "corruption", "up": false }, { "lifetimeAtLeast": 0.5 }],
+      "notes": {
+        "enGB": "{spell:47813} before {spell:47811}: its ticks proc {spell:71165}.",
+        "deDE": "{spell:47813} vor {spell:47811}: seine Ticks lösen {spell:71165} aus."
+      }
     },
     {
       "id": "immolate",
       "cast": "immolate",
-      "when": [
-        {
-          "debuff": "immolate",
-          "up": false
-        },
-        {
-          "lifetimeAtLeast": 0.5
-        }
-      ]
+      "when": [{ "debuff": "immolate", "up": false }, { "lifetimeAtLeast": 0.5 }],
+      "notes": {
+        "enGB": "{spell:47811} on the target ({spell:47247} lengthens it).",
+        "deDE": "{spell:47811} auf dem Ziel ({spell:47247} verlängert ihn)."
+      }
     },
     {
       "id": "soul-fire",
       "cast": "soulFire",
-      "when": [
-        {
-          "buff": "decimation",
-          "up": true
-        }
-      ]
+      "when": [{ "buff": "decimation", "up": true }],
+      "notes": {
+        "enGB": "With {spell:63167} (the target below 35 %), {spell:47825}: it takes precedence over {spell:47838} during {spell:71165} (the guide).",
+        "deDE": "Mit {spell:63167} (das Ziel unter 35 %) {spell:47825}: er geht {spell:47838} während {spell:71165} vor (der Leitfaden)."
+      }
     },
     {
       "id": "incinerate",
       "cast": "incinerate",
-      "when": [
-        {
-          "buff": "moltenCore",
-          "up": true
-        }
-      ]
+      "when": [{ "buff": "moltenCore", "up": true }],
+      "notes": {
+        "enGB": "With {spell:71165}, {spell:47838}.",
+        "deDE": "Mit {spell:71165} {spell:47838}."
+      }
     },
     {
       "id": "shadow-bolt",
-      "cast": "shadowBolt"
+      "cast": "shadowBolt",
+      "notes": {
+        "enGB": "The filler.",
+        "deDE": "Der Füller."
+      }
     },
     {
       "id": "life-tap-mana",
       "cast": "lifeTap",
-      "when": [
-        {
-          "manaBelow": 85
-        },
-        {
-          "healthAtLeast": 46
-        }
-      ]
+      "when": [{ "manaBelow": 85 }, { "healthAtLeast": 46 }],
+      "notes": {
+        "enGB": "When nothing above can be cast: {spell:57946} below 85 % mana and above 45 % health (mod-playerbots' LifeTapTrigger).",
+        "deDE": "Wenn nichts darüber gewirkt werden kann: {spell:57946} unter 85 % Mana und über 45 % Leben (LifeTapTrigger von mod-playerbots)."
+      }
     }
   ]
 }

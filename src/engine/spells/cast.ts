@@ -366,6 +366,7 @@ export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring
   16 /* MOD_STEALTH: held, read by stealth.ts (CheckCast's ONLY_STEALTHED, the hit's and the proc's removal), its apply stealthApplied (Stealth 1784, Vanish 26888) */,
   AURA.MELEE_SLOW /* 193: swing.ts attackSpeedOf and damage.ts castSpeedOf (Judgements of the Pure 54153) */,
   275 /* MOD_IGNORE_SHAPESHIFT: held, castable.ts planCast's form check (S l.5948–5955; Shadow Dance 51713, 17 Dec 2026) */,
+  256 /* NO_REAGENT_USE: held, items.ts canNoReagentCast (Decimation 63167 on Soul Fire; 18 Dec 2026) */,
   148 /* RETAIN_COMBO_POINTS: combo.ts (ClearComboPoints, the finish phase, HandleAuraRetainComboPoints's expiry; Premeditation 14183, 17 Dec 2026) */,
   AURA.MOD_DAMAGE_TAKEN /* 14: melee.ts meleeDamageTaken (MeleeDamageBonusTaken U l.10162) and damage.ts spellBaseDamageBonusTaken (U l.8881–8890); its charges the proc system's (Hemorrhage 48660, 17 Dec 2026) */,
   194 /* MOD_TARGET_ABSORB_SCHOOL: an error only against a victim's SCHOOL_ABSORB (absorb.ts) */,

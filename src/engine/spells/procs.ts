@@ -1575,6 +1575,12 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // MOD_HEALING_DONE of 1, not below 0, l.3120–3128, at TARGET_UNIT_CASTER_AREA_RAID 56; 0), Fel Synergy's heal 54181 (HEAL 10, always
   // positive, l.3080–3086, at 5), Mana Feed's 32553 (ENERGIZE 30 at 5).
   47994, 47996, 47995, 47993, 32851, 47193, 54508, 35706, 35696, 48090, 54181, 32553,
+  // The Demonology Warlock's procs (18 Dec 2026; Spell.dbc as exported; no spell_custom_attr row for any, acore_world read that day; none has
+  // SPELL_ATTR0_AURA_IS_DEBUFF or a Mechanic), all positive, every effect at TARGET_UNIT_CASTER 1: Molten Core 71165 (ADD_PCT_MODIFIER of
+  // SPELLMOD_DAMAGE 0 +18 and SPELLMOD_CASTING_TIME 10 −30, ADD_FLAT_MODIFIER of SPELLMOD_CRITICAL_CHANCE 7 +15: only SPELLMOD_COST is tested,
+  // SI l.3210–3236), Decimation 63167 (ADD_PCT_MODIFIER of SPELLMOD_CASTING_TIME −40; NO_REAGENT_USE 256, not in the aura switch), the Charred
+  // Twilight Scale's Twilight Flames 75466 (MOD_DAMAGE_DONE 13 and MOD_HEALING_DONE 135 +764, not below 0, l.3120–3128).
+  71165, 63167, 75466,
   // The Holy Priest (17 Dec 2026), read from the export against _IsPositiveEffect (SI l.3057–3262) and _IsPositiveTarget (l.3274–3291); no
   // spell_custom_attr row for any (base and updates read 17 Dec 2026); none has SPELL_ATTR0_AURA_IS_DEBUFF or Mechanic MECHANIC_IMMUNE_SHIELD.
   // Positive: Circle of Healing 48089 (HEAL, always positive, l.3080–3086, at TARGET_DEST_TARGET_ANY 63 / TARGET_UNIT_DEST_AREA_ALLY 31),

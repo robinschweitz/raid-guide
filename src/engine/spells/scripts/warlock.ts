@@ -4,7 +4,7 @@ import { calcValue, damageDone, spellBaseDamageBonusDone } from "../damage.ts";
 import { recordOf, spellInfo } from "../data.ts";
 import { dist3 } from "../../geometry.ts";
 import { unitRng } from "../../rng.ts";
-import { AURA, auraEffectsOf } from "../mods.ts";
+import { AURA, auraEffectsOf, auraEffectsOfType, isAffected } from "../mods.ts";
 import { SCRIPT_CASTS, SCRIPT_ITEMS } from "./casts.ts";
 import { addItem, canStore } from "../items.ts";
 import { removeAuraEntry } from "../../combat.ts";
@@ -305,6 +305,27 @@ auraScripts["spell_warl_improved_demonic_tactics"] = {
   calcPeriodic: { 0: (holder) => { if (holder.kind !== "player") throw new Error(`${holder.name}: Improved Demonic Tactics off a player (Load, WARL l.191–194) is not built`); return 10000; } },
   effectPeriodic: { 0: () => "prevent" },
 };
+
+// -63156 Decimation (spell_warl_decimation WARL l.1410–1428; spell_proc -63156: Shadow Bolt mask0 0x1, Incinerate and Soul Fire mask1 0xC0,
+// SpellTypeMask 1, SpellPhaseMask 2, DisableEffectsMask 2: effect 1's DUMMY 35 does nothing; chance and ProcFlags the DBC's): DoCheckProc with a
+// spell, the action target's HasAuraState(AURA_STATE_HEALTHLESS_35_PERCENT, spell, actor) (U l.7463–7486): the actor's
+// ABILITY_IGNORE_AURASTATE 262 affecting the spell answers yes; the state is not per caster (PER_CASTER_AURA_STATE_MASK), so the target's
+// UNIT_FIELD_AURASTATE, which Unit::Update sets while alive and HealthBelowPct(35) (U l.639; read at the check, as cast.ts
+// hasHealthless20State). The proc is the default PROC_TRIGGER_SPELL of 63167 (Soul Fire's −40 % cast time and NO_REAGENT_USE, items.ts
+// canNoReagentCast). The Demonology Warlock, 18 Dec 2026.
+const ABILITY_IGNORE_AURASTATE = 262;
+auraScripts.spell_warl_decimation = { casts: [], checkProc: (c) => {
+  const spell = c.ev.spell, target = c.ev.target;
+  if (!spell || !target) return false;
+  if (auraEffectsOfType(c.ev.actor, ABILITY_IGNORE_AURASTATE).some((e) => isAffected(spell, e.family, e.classMask))) return true;
+  return target.alive && target.hp < Math.trunc(f(f(target.maxHp * 35) / 100));
+} };
+
+// -30143 Demonic Aegis (spell_warl_demonic_aegis WARL l.257–271): only an OnEffectRemove of effect 0 (AURA_EFFECT_HANDLE_REAL), which takes the
+// warlock's Fel Armor and Demon Armor (family flags[1] 0x20000020) when the talent goes; a runner's talents never go (its sheet's passives
+// stay for the attempt), so nothing to build. Its +30 % on the armours is its ADD_PCT_MODIFIER (mods.ts) and its periodic heal bonus
+// HandlePeriodicHealAurasTick's (SAE l.6654–6658: cast.ts obsHealthTakenMod). The Demonology Warlock, 18 Dec 2026.
+auraScripts.spell_warl_demonic_aegis = { casts: [] };
 
 // The charm table's warlock spells (17 Dec 2026; a charmed Affliction warlock's Banish 18647, Shadowflame 61290 and Curse of Doom 47867).
 
