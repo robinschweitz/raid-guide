@@ -5,6 +5,21 @@
 
 import type { Unit } from "../types.ts";
 import { ATTR, AURA_EFFECTS, carriedItem, carriedItems, hasAttr, type SpellInfo } from "./data.ts";
+import { auraEffectsOfType } from "./mods.ts";
+
+/** SPELL_AURA_NO_REAGENT_USE (SpellAuraDefines.h). */
+const NO_REAGENT_USE = 256;
+/**
+ * Player::CanNoReagentCast (P l.12899–12914; the Demonology Warlock's Decimation 63167 on Soul Fire, 18 Dec 2026): the spell's family flags
+ * against PLAYER_NO_REAGENT_COST_1, which AuraEffect::HandleNoReagentUseAura (SAE l.5150–5169) sets to the OR of the SpellClassMask of every
+ * NO_REAGENT_USE effect the player holds. The flags only, no family check (flag96 &). SPELL_ATTR5_NO_REAGENT_COST_WITH_AURA with
+ * UNIT_FLAG_PREPARATION (l.12902–12903) is an arena's: no runner has the flag.
+ */
+export function canNoReagentCast(caster: Unit, spell: SpellInfo): boolean {
+  const mask = [0, 0, 0];
+  for (const e of auraEffectsOfType(caster, NO_REAGENT_USE)) for (let i = 0; i < 3; i++) mask[i]! |= e.classMask[i]!;
+  return ((spell.familyFlags[0] & mask[0]!) | (spell.familyFlags[1] & mask[1]!) | (spell.familyFlags[2] & mask[2]!)) !== 0;
+}
 
 /** Player::GetItemCount. */
 export const itemCount = (unit: Unit, entry: number): number => unit.items?.[entry] ?? 0;
@@ -70,7 +85,8 @@ export function checkItems(caster: Unit, spell: SpellInfo, target: Unit | null):
   // class spell (17 Dec 2026: Backstab and Ambush need a dagger; the Combat Rogue wears axes, Gear.ts). An armour-class requirement (a shield)
   // is left as it was [I].
   if (spell.itemClass === ITEM_CLASS_WEAPON && !hasWeaponFitToSpell(caster, spell)) return "SPELL_FAILED_EQUIPPED_ITEM_CLASS";
-  for (const [entry, count] of spell.cast.reagents ?? []) {
+  // checkReagents (S l.7607): not when CanNoReagentCast.
+  if (!canNoReagentCast(caster, spell)) for (const [entry, count] of spell.cast.reagents ?? []) {
     const usedUp = castItem === entry && (carriedItem(entry).use?.charges ?? 0) < 0;
     if (itemCount(caster, entry) < count + (usedUp ? 1 : 0)) return "SPELL_FAILED_REAGENTS";
   }
@@ -128,7 +144,8 @@ export const CREATE_ITEM = 24;
  */
 export function takeItems(caster: Unit, spell: SpellInfo): void {
   if (caster.kind !== "player") return;
-  for (const [entry, count] of spell.cast.reagents ?? []) destroyItems(caster, entry, count);
+  // TakeReagents returns early when CanNoReagentCast (S l.5753–5754).
+  if (!canNoReagentCast(caster, spell)) for (const [entry, count] of spell.cast.reagents ?? []) destroyItems(caster, entry, count);
   const castItem = castItemOf(spell.id);
   if (castItem === null) return;
   const item = carriedItem(castItem), charges = item.use!.charges;

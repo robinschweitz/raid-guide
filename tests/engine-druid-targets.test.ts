@@ -133,7 +133,10 @@ test("the ally targets leave the positivity of every spell checked before S3a as
     47283, 54181, 54607, 59118,
     // The Beast Mastery Hunter (17 Dec 2026, procs.ts's notes, tests/engine-spec-beast-mastery.test.ts): Bestial Wrath 19574 and Intimidation
     // 19577 at the pet (5), Intimidation's stun 24394 (6).
-    19574, 19577, 24394]);
+    19574, 19577, 24394,
+    // Metamorphosis' Immolation Aura 50589 (17 Dec 2026, procs.ts's notes, tests/engine-demo-metamorphosis.test.ts): at the caster, negative by
+    // its bandage immunity (MECHANIC_IMMUNITY of MECHANIC_BANDAGE, SI l.3196–3209).
+    50589]);
   for (const id of POSITIVITY_CHECKED) {
     if (s3a.has(id)) continue;
     const r = recordOf(id)!;

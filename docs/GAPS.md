@@ -2434,3 +2434,26 @@ Not built or not checked:
 Parity from S8 on captures only new mechanics; each entry here names the earlier test that covers the left-out mechanic.
 
 (none yet)
+
+## Demonology Warlock (`warlock:ranged:demonology`, 18 Dec 2026)
+
+Engine kit: full kit (18 Dec 2026) but the items below. Parity: missing. Bot: rotation (18 Dec 2026, server/rotations/demonology-warlock.json,
+Wowhead's rotation guide). Human in the HUD: bar (ACTION_BARS) and HUMAN_SPECS; the start page's spec choice not checked in the browser.
+Built: the premade 9.1 "demo pve", the Felguard (17252) with its sheet, Cleave, Anguish, Demonic Frenzy, Avoidance, Glyph of Felguard;
+Demonic Empowerment, Master Demonologist, Demonic Knowledge, Demonic Pact 48090, Fel Synergy, Improved Demonic Tactics; Metamorphosis 47241
+with Immolation Aura 50589; Decimation (spell_warl_decimation) with its NO_REAGENT_USE 256 (items.ts canNoReagentCast); Molten Core's 71165;
+the Charred Twilight Scale's 75466; Demonic Aegis (its script has nothing to do for a runner). Smoke runs only (the bot on the dummy, 180 s,
+at full and at 30 % health; the human's first keys): no dedicated tests beyond tests/engine-demo-felguard and engine-demo-metamorphosis.
+Not built or not checked:
+- The Felguard's Intercept 47996 is off autocast (a deviation from mod-playerbots, which switches it on): a pet's charge (charge.ts chargeTo,
+  MoveCharge of a creature) is not built.
+- Shadow Cleave 50581 (ON_NEXT_SWING) and Demon Charge 54785 (its arrival starts an auto-attack): the warlock has no white swing. Soul Link
+  19028/25228 (SPLIT_DAMAGE_PCT 81) is not built.
+- 54817's mechanic durations and 54879's −6 % melee crit taken are read only partly (runner spells; melee.ts, not the boss modules' melee).
+- Demonic Empowerment for the other demons (54435, 54443, 54509, 54444) throws "not built".
+- The scripted custom-value casts drop AzerothCore's +1 of DieSides 1 (SpellInfo l.412–440) in older scripts (Life Tap's 31818); 48090 and
+  54181 add it; Demonic Knowledge gives AzerothCore's 13 %, not the tooltip's 12 %.
+- Hit: the sheet's spell hit is 10.98 % (the smoke run's sheet) against 17 % for a level 83 boss; the guide counts Misery or Improved Faerie
+  Fire and a Draenei (14 % / 13 %): a shortfall of about 2–3 % with the raid's debuff; the items were kept as the guide lists them.
+- The rotation's Metamorphosis is cast on cooldown (the guide saves it for AoE, Bloodlust and the Decimation phase when the fight allows);
+  Immolation Aura only in melee range, which the playbook's ranged spots never give.

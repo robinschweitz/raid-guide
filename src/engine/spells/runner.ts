@@ -286,20 +286,29 @@ export function enablePet(world: World, pet: Unit, at = 0): void {
  * Pet::CastPetAuras (PET l.2388–2408) at the summon (Pet::LoadPetFromDB l.443, after its passives): a player owner's pet auras (m_petAuras,
  * filled by Unit::AddPetAura U l.13384–13394 from the DUMMY effect of each spell he holds with a spell_pet_auras row: a talent's passive cast
  * reaches EffectDummy's pet-aura part, SE l.781–787; a DUMMY aura's apply HandleAuraDummy's, SAE l.5199–5207), each cast by the pet at
- * itself, triggered (Unit::CastPetAura l.13408–13420: GetAura(its entry), Demonic Knowledge 35696 with a custom amount). The owner's held
- * auras with such a row are not built (an error), nor a row of one pet entry (PetAura::GetAura's entry choice), nor Demonic Knowledge.
- * IsPermanentPetFor (PET l.2395): a hunter's pet is (PET l.2342–2352). Built for Focused Fire 35030 → 35061 (S8a2 Task 10).
+ * itself, triggered (Unit::CastPetAura U l.13408–13421). Its aura is PetAura::GetAura(the pet's entry) (SpellMgr.h l.485–494): the row of
+ * that entry, else the row of entry 0, else none (Master Demonologist 23825's 35706 for the Felguard 17252, the Demonology warlock 17 Dec
+ * 2026). Demonic Knowledge 35696 is cast with the custom base points PetAura::GetDamage (l.13414–13417): the talent effect's CalcValue()
+ * that LoadSpellPetAuras stored (SM l.2476–2535; data.ts effectPoints holds it: the base points with the +1 of DieSides 1, no caster). The
+ * owner's held auras with such a row are not built (an error).
+ * IsPermanentPetFor (PET l.2317–2333): a hunter's pet is; a warlock's SUMMON_PET of CREATURE_TYPE_DEMON is (all PET_KINDS demons).
  */
 function castPetAuras(world: World, pet: Unit, at: number): void {
   const owner = world.units[pet.owner!]!;
   if (owner.kind !== "player") return;
   for (const held of owner.auras) if (petAurasOf(held.spell).length) throw new Error(`${owner.name}: the pet aura of his held aura ${held.spell} (HandleAuraDummy SAE l.5199–5207) is not built`);
+  const entry = petDataOf(String(pet.ai.petKind)).entry ?? 0;
   for (const id of owner.sheet?.auras ?? []) {
-    for (const row of petAurasOf(id)) {
-      if (row.pet !== 0) throw new Error(`spell ${id}: a spell_pet_auras row for the pet entry ${row.pet} (PetAura::GetAura) is not built`);
-      if (row.aura === 35696) throw new Error(`spell ${id}: Demonic Knowledge's custom amount (U l.13414–13417) is not built`);
-      castTriggered(world, pet, pet, row.aura, at);
-    }
+    const rows = petAurasOf(id);
+    if (!rows.length) continue;
+    if (new Set(rows.map((r) => r.effect)).size !== 1) throw new Error(`spell ${id}: spell_pet_auras rows of several effects (several PetAuras) are not built`);
+    const row = rows.find((r) => r.pet === entry) ?? rows.find((r) => r.pet === 0);
+    if (!row) continue;
+    if (row.aura === 35696) {
+      const e = recordOf(id)?.effects.find((x) => x.i === row.effect);
+      if (!e || e.dieSides > 1 || e.perLevel) throw new Error(`spell ${id}: Demonic Knowledge's PetAura damage of a random or per-level CalcValue is not built`);
+      castTriggered(world, pet, pet, row.aura, at, { amounts: { 0: e.points } });
+    } else castTriggered(world, pet, pet, row.aura, at);
   }
 }
 

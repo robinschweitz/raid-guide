@@ -15,7 +15,13 @@ export const SCRIPT_CASTS = {
   spell_warl_haunt: [48210], // RegisterSpellAndAuraScriptPair uses the spell script's name for both.
   spell_warl_life_tap: [31818], // The Affliction raid build does not take Mana Feed.
   spell_warl_demonic_circle_summon: [62388],
-  spell_warl_demonic_pact: [],
+  spell_warl_demonic_pact: [48090],
+  // The Demonology warlock (17 Dec 2026): Demonic Empowerment's Felguard case 54508 (WARL l.581–583; the other families' casts are not built,
+  // their hook throws before them); Fel Synergy's heal 54181 (WARL l.985); Demonic Knowledge and Improved Demonic Tactics cast nothing (WARL l.273–305, l.187–237).
+  spell_warl_demonic_empowerment: [54508],
+  spell_warl_fel_synergy: [54181],
+  spell_warl_demonic_knowledge: [],
+  spell_warl_improved_demonic_tactics: [],
   // The charm table's warlock spells (17 Dec 2026): Shadowflame's DoT, 47960 for rank 1 47897, else 61291 (WARL l.146–160); Banish casts
   // nothing (WARL l.517–542); Curse of Doom's Doomguard 18662 (WARL l.1066–1097) is not built: its hook throws before the cast.
   spell_warl_shadowflame: [47960, 61291],
@@ -24,7 +30,6 @@ export const SCRIPT_CASTS = {
   // The Destruction Warlock (17 Dec 2026): Shadowburn's shard aura casts nothing; Fel Synergy's heal of the pet; Soul Leech's heal, Improved
   // Soul Leech's mana for caster and pet (ranks 1, 2) and Replenishment (WARL l.79–87).
   spell_warl_shadowburn: [],
-  spell_warl_fel_synergy: [54181],
   spell_warl_soul_leech: [30294, 54300, 59117, 54607, 59118, 57669],
   // The Elemental Shaman (scripts/shaman.ts): Lava Flows' haste ranks, Lightning Shield's damage rank 11, Lightning Overload's two copies.
   spell_sha_flame_shock: [64694, 65263, 65264],

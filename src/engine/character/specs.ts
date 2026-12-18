@@ -97,6 +97,15 @@ export const PET_KINDS: Readonly<Record<string, PetKind>> = {
   // autocastable pet spell on (FrostMageStrategy.cpp l.41–47, TogglePetSpellAutoCastAction PetsAction.cpp l.342–398; 72898 is not in its
   // disabledPetSpells, l.41–47), over Pet::addSpell's ACT_DISABLED default (PET l.1838–1843).
   waterElemental: { family: 0, levelStats: 37994, autocastOff: [], summon: true, entryAuras: [32233, 61017, 35657, 35658, 35659, 35660], summonSpell: 70908 },
+  // The Demonology warlock's Felguard (creature 17252, CREATURE_FAMILY_FELGUARD 29): every non-passive spell autocast, as PB's bot has it.
+  // PlayerbotFactory::InitPet (l.1613–1627) switches every non-passive spell on; GenericWarlockNonCombatStrategy (l.82) runs "toggle pet spell",
+  // whose TogglePetSpellAutoCastAction (PetsAction.cpp l.342–405) switches off only its disabledPetSpells (l.41–47: Prowl, Cower, Leap, Spell
+  // Lock, Devour Magic, Spirit Wolf Leap), none of the Felguard's. So Cleave 47994, Intercept 47996 and Anguish 47993 stay on (Pet::addSpell's
+  // ACT_DECIDE becomes the autocast state PB sets, Pet.cpp l.1838–1844). No guide we follow speaks of Intercept's autocast.
+  // Deviation (18 Dec 2026): Intercept 47996 is off, as a pet's charge (Spell::EffectCharge's MoveCharge of a creature, charge.ts chargeTo)
+  // is not built (docs/GAPS.md, the Demonology Warlock); PetAI casts it only at a victim 8–25 yd away (its range), so the Felguard loses
+  // its opening charge and stun.
+  felguard: { family: 29, levelStats: 17252, autocastOff: [47996], summon: true },
   // The Destruction warlock's Imp (creature 416, CREATURE_FAMILY_IMP 23; PB's "imp" strategy for the Destruction tab, PB Bot/Factory/
   // AiFactory.cpp l.563–564, WarlockTriggers.cpp l.174 {"imp", 688, 416}; Warcraft Tavern's Destruction guide: "Destruction Warlocks already
   // run around with their Machinegun Imp out"; read 17 Dec 2026, https://www.warcrafttavern.com/wotlk/guides/pve-destruction-warlock/). Firebolt
@@ -196,6 +205,7 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   // the warlock's Soul Shards are carried: Conjure Mana Gem itself is not on the bar (docs/GAPS.md).
   "mage:ranged:arcane": { spec: "arcane", premade: 0, self: [43046], carry: { 33312: 1 } },
   "warlock:ranged": { spec: "affliction", premade: 0, self: [47893], held: [47893], carry: { 6265: 3 }, pet: "felhunter" }, // Fel Armor; three Soul Shards
+  "warlock:ranged:demonology": { spec: "demonology", premade: 1, self: [47893], held: [47893], carry: { 6265: 3 }, pet: "felguard" },
   // The Destruction Warlock (17 Dec 2026): mod-playerbots' "destro pve" (PremadeSpecName.9.2, conf l.2146–2149); Fel Armor held as the
   // Affliction warlock's; three Soul Shards (Shadowburn and Soul Fire each take one, Spell.dbc Reagent 6265); the Imp.
   "warlock:ranged:destruction": { spec: "destruction", premade: 2, self: [47893], held: [47893], carry: { 6265: 3 }, pet: "imp" },
@@ -331,6 +341,9 @@ export const FORM_PASSIVES: Readonly<Record<number, { spells: readonly number[];
   19: { spells: [7381] },                              // FORM_BERSERKERSTANCE
   28: { spells: [49868, 71167] },                      // FORM_SHADOW
   31: { spells: [24905, 69366] },                      // FORM_MOONKIN
+  // FORM_METAMORPHOSIS 22 (UnitDefines.h l.94; the Demonology Warlock's Metamorphosis 47241, held in the fight, 17 Dec 2026): 54817 and
+  // 54879 (SAE l.1421–1424, cast on apply l.1450–1462, removed on unapply l.1615–1654).
+  22: { spells: [54817, 54879] },
 };
 
 /**
@@ -564,6 +577,14 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // The Affliction Warlock's full kit (17 Dec 2026, the lists above), after the starter: Drain Life 47857, Immolate 47811, Incinerate 47838,
   // Searing Pain 47815, Soul Fire 47825, Rain of Fire 47820, Hellfire 47823; the Felhunter's Devour Magic 48011 is a pet button (actionBar.ts).
   "warlock:ranged": [47809, 47813, 47864, 47843, 57946, 59164, 47855, 47836, 47865, 11719, 50511, 47891, 29858, 47893, 47878, 47875, 47884, 47883, 48018, 48020, 47857, 47811, 47838, 47815, 47825, 47820, 47823, 47867, 61290, 6215],
+  // The Demonology Warlock's kit (18 Dec 2026): first the spells of Wowhead's "Demonology Warlock DPS Rotation, Cooldowns, and Abilities"
+  // (Zephan, updated 2022/08/29, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/warlock/demonology/dps-rotation-cooldowns-abilities-pve):
+  // Shadow Bolt 47809, Immolate 47811, Corruption 47813, Curse of Doom 47867, Incinerate 47838, Soul Fire 47825, Metamorphosis 47241,
+  // Immolation Aura 50589, Demonic Empowerment 47193, Life Tap 57946, Curse of the Elements 47865, Curse of Agony 47864; then the guide's AoE
+  // (Seed of Corruption 47836, Shadowflame 61290) and the class's shared spells the Affliction kit has. Left out (docs/GAPS.md): Shadow Cleave
+  // 50581 and Demon Charge 54785 (no white swing for the warlock), Soul Link 19028 (SPLIT_DAMAGE_PCT).
+  "warlock:ranged:demonology": [47809, 47811, 47813, 47867, 47838, 47825, 47241, 50589, 47193, 57946, 47865, 47864,
+    47836, 61290, 47855, 11719, 50511, 47891, 29858, 47893, 47878, 47875, 47884, 47883, 48018, 48020, 47857, 47815, 47820, 47823, 6215],
   // The Destruction Warlock's kit (17 Dec 2026). First the spells of Warcraft Tavern's "Destruction Warlock DPS Rotation & Cooldowns - WotLK
   // Classic" (Zephan, read 17 Dec 2026, https://www.warcrafttavern.com/wotlk/guides/pve-destruction-warlock-rotation-cooldowns/; Wowhead's page
   // by the same author renders by script): Immolate 47811, Conflagrate 17962, Chaos Bolt 59172, Incinerate 47838, Curse of the Elements 47865,
@@ -805,7 +826,7 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
  * and the Discipline Priest, a healer, whose bar and frames came with S7c2 (docs/superpowers/plans/2026-12-07-disc-priest-s7c2.md).
  * A kit alone does not put the human on the runner.
  */
-export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "mage:ranged:frost", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank", "mage:ranged:arcane", "hunter:hunter:survival", "warrior:melee:arms", "rogue:melee:assassination", "warlock:ranged:destruction",
+export const HUMAN_SPECS: ReadonlySet<string> = new Set(["deathknight:tank", "deathknight:melee", "hunter:hunter", "mage:ranged", "mage:ranged:frost", "druid:healer", "paladin:tank", "priest:healer", "warlock:ranged", "shaman:ranged", "shaman:healer", "warrior:melee", "warrior:tank", "rogue:melee", "paladin:melee", "paladin:healer", "priest:ranged", "druid:ranged", "druid:melee", "shaman:melee", "druid:tank", "mage:ranged:arcane", "hunter:hunter:survival", "warrior:melee:arms", "rogue:melee:assassination", "warlock:ranged:destruction", "warlock:ranged:demonology",
   "priest:healer:holy",
   "rogue:melee:subtlety", "hunter:hunter:beast-mastery", "deathknight:melee:unholy"]);
 
@@ -911,6 +932,11 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "mage:ranged:frost": {
     frostbolt: 42842, frostfireBolt: 47610, deepFreeze: 44572, iceLance: 42914, icyVeins: 12472, coldSnap: 11958, mirrorImage: 55342,
     evocation: 12051, fireBlast: 42873, fingersOfFrost: 74396, brainFreeze: 57761, moltenArmor: 43046,
+  },
+  "warlock:ranged:demonology": {
+    shadowBolt: 47809, immolate: 47811, corruption: 47813, curseOfDoom: 47867, curseOfAgony: 47864, incinerate: 47838, soulFire: 47825,
+    lifeTap: 57946, demonicEmpowerment: 47193, metamorphosis: 47241, immolationAura: 50589,
+    lifeTapGlyph: 63321, shadowMastery: 17800, moltenCore: 71165, decimation: 63167, felArmor: 47893,
   },
   // 17 Dec 2026, the Destruction Warlock's bot (server/rotations/destruction-warlock.json, Warcraft Tavern's Destruction rotation guide):
   // its casts, the curses' debuffs, Earth and Moon 60433 (the raid's 13 % spell damage taken, which Curse of the Elements does not stack with,
