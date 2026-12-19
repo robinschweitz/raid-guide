@@ -19,7 +19,7 @@ import type { Unit, World } from "../types.ts";
 import { isAttackable } from "../units.ts";
 import { spellInfo, type SpellInfo } from "./data.ts";
 import { casterState, type CasterState } from "./state.ts";
-import { planCast, type Intent, type RefusalDetail } from "./castable.ts";
+import { planCast, serverTarget, type Intent, type RefusalDetail } from "./castable.ts";
 import { emit } from "../world.ts";
 import { cancelCast, isChanneled } from "./cast.ts";
 import { isPositiveSpell } from "./procs.ts";
@@ -107,7 +107,8 @@ function stateOf(unit: Unit, what: string): CasterState {
 export type Begin = (intent: Intent, at: number) => boolean;
 
 /** Spell::prepare for a client's request: planCast's refusal is SMSG_CAST_FAILED (Spell::SendCastResult), the stream's castFailed. */
-function prepare(world: World, unit: Unit, intent: Intent, at: number, begin: Begin): void {
+function prepare(world: World, unit: Unit, sent: Intent, at: number, begin: Begin): void {
+  const intent = serverTarget(world, unit, sent);
   // SMSG_CAST_FAILED carries the SpellCastResult (S l.4831–4840): the refusing check names it where our word stands for several (S7c2).
   const detail: RefusalDetail = {};
   const plan = planCast(world, unit, intent, at, detail);

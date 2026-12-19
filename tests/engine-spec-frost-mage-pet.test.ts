@@ -7,8 +7,6 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { buildScenario } from "../src/engine/scenario.ts";
 import { run } from "../src/engine/world.ts";
-import { enableCaster } from "../src/engine/spells/runner.ts";
-import { enableCompanion } from "../src/engine/casters.ts";
 import { petMeleeReach, ownerAttacked } from "../src/engine/petAI.ts";
 import { petDataOf, recordOf, spellInfo } from "../src/engine/spells/data.ts";
 import { auraScripts, spellScripts } from "../src/engine/spells/hooks.ts";
@@ -17,36 +15,12 @@ import { barOf } from "../src/training/actionBar.ts";
 import { applyInputs } from "../src/training/inputs.ts";
 import { summonsOf } from "../src/engine/summons.ts";
 import type { Unit } from "../src/engine/types.ts";
-import { KITS } from "../src/engine/character/specs.ts";
 
 const f = Math.fround;
 /** CalculatePct on an int32 (Util.h l.52–55). */
 const pct = (base: number, p: number): number => Math.trunc(f(f(base * f(p)) / 100));
 
-/**
- * The Frost Mage's runner state. While its talents' scripts are being built (17 Dec 2026), its full kit and sheet may refuse to enable
- * (runner.ts checkKit: a script not built); then the pet's tests run with an owner enabled with Frostbolt 42842 alone and without the
- * talent auras the check refuses (a script or a triggered spell's check missing), which are put back on the sheet afterwards (their numbers stay folded in it). The pet reads only
- * the owner's sheet and runner state (its power type for 61017), not his kit. `stripped` lists what was left out.
- */
-export const stripped: string[] = [];
-function enableOwner(me: Unit, world: NonNullable<Parameters<typeof enableCaster>[2]>): void {
-  const kits = KITS as Record<string, readonly number[]>, full = kits["mage:ranged:frost"]!, auras = me.sheet!.auras;
-  try {
-    for (let i = 0; ; i++) {
-      try { enableCaster(me, world.time, world); return; } catch (e) {
-        const m = (e as Error).message;
-        const aura = /: aura (\d+) \(/.exec(m);
-        if (i > 40 || (!aura && !/is not built/.test(m))) throw e;
-        if (aura) { me.sheet = { ...me.sheet!, auras: me.sheet!.auras.filter((id) => id !== Number(aura[1])) }; stripped.push(`aura ${aura[1]}`); }
-        else if (kits["mage:ranged:frost"] !== full) throw e;
-        else { kits["mage:ranged:frost"] = [42842]; stripped.push("the kit"); }
-      }
-    }
-  } finally { kits["mage:ranged:frost"] = full; me.sheet = { ...me.sheet!, auras }; }
-}
-
-/** A Frost Mage beside the dummy, its runner state and its Water Elemental as casters.ts enableCasters gives a bot (by hand: no frost rotation yet). */
+/** A Frost Mage beside the dummy, its runner state and its Water Elemental as casters.ts enableCasters gives a bot. */
 function frostMage(distance = 25) {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Probe", cls: "mage", role: "ranged", spec: "frost" }];
@@ -54,9 +28,10 @@ function frostMage(distance = 25) {
   const me = world.units.find((u) => u.name === "Probe")!, dummy = world.units[0]!;
   me.pos = { x: dummy.pos.x + distance, y: dummy.pos.y };
   me.facing = Math.PI;
-  enableOwner(me, world);
-  enableCompanion(world, me);
+  // His rotation (server/rotations/frost-mage.json) makes the scenario enable him and summon the pet where he stood: it is moved with him.
   const pet = world.units[me.pet!]!;
+  const data = petDataOf("waterElemental"), angle = me.facing + Math.PI / 2, gap = 2 + data.combatReach + me.combatReach;
+  pet.pos = { x: me.pos.x + Math.cos(angle) * gap, y: me.pos.y + Math.sin(angle) * gap };
   return { world, systems, me, dummy, pet };
 }
 const dist = (a: Unit, b: Unit): number => Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y);
@@ -82,7 +57,10 @@ test("the Water Elemental's data: pet_levelstats 37994 at 80, creature_template 
 });
 
 test("the Water Elemental is out beside the Frost Mage: its sheet from pet_levelstats 37994 and spell_mage_pet_scaling (SS l.1240–1317, MAG l.260–302)", () => {
-  const { world, me, pet } = frostMage();
+  const { world, systems, me, pet } = frostMage();
+  // The scenario summons it before the raid buffs (docs/GAPS.md): his Arcane Intellect reaches it at the first recalculation, 2 s on.
+  assert.deepEqual([pet.hp, pet.power], [pet.maxHp, pet.maxPower], "summoned full");
+  run(world, 2000, systems);
   assert.equal(pet.kind, "pet");
   assert.equal(pet.name, "Water Elemental");
   assert.equal(pet.owner, me.id);
@@ -99,8 +77,6 @@ test("the Water Elemental is out beside the Frost Mage: its sheet from pet_level
   assert.deepEqual(world.iccBuff, { alliance: 73828, horde: 73822 });
   assert.equal(s.maxHealth, Math.trunc(f(f(7561 + f((s.stats[2]! - 118) * 7.5)) * f(1.3))));
   assert.equal(pet.maxPower, Math.trunc(f(2908 + f((s.stats[3]! - 369) * 4.95))));
-  assert.equal(pet.hp, pet.maxHp);
-  assert.equal(pet.power, pet.maxPower);
   // 35657's MOD_DAMAGE_DONE (all spell schools): 33 % of the owner's frost spell power.
   assert.equal(s.spellPower, pct(Math.trunc(me.sheet!.spellPower), 33));
   assert.ok(s.spellPower > 0);

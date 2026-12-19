@@ -10,6 +10,7 @@
 import type { Unit, World } from "./types.ts";
 import { formCreatureTypeOf, type SpellInfo } from "./spells/data.ts";
 import { creatureOf } from "./spells/melee.ts";
+import { summonCreatureOf, summonStateOf } from "./spells/summonData.ts";
 import { spellRange, type RangeSpell, type RangeTarget, type RangeUnit } from "./spellRange.ts";
 import { isAttackable } from "./units.ts";
 import { charmerOf, isInPartyWith, isInRaidWith, isValidAssistTarget } from "./spells/friendly.ts";
@@ -123,13 +124,15 @@ const RACE_CREATURE_TYPE = 7;
 /**
  * The unit's creature type as the client reads it (0x71f300, decompiled 17 Dec 2026): its form's SpellShapeshiftForm creatureType (UNIT_FIELD_BYTES_2
  * byte 3, the entry's +0x10: DBC field 20) when at least 1; else a creature's cached template type (+0x964's +0x10: creature_template.type, the
- * engine's melee.ts creatureOf); else its race's ChrRaces type (+0x20: field 8). A player's form is its sheet's; a creature has none. As the
+ * engine's melee.ts creatureOf, a totem's or guardian's its summonCreatures row); else its race's ChrRaces type (+0x20: field 8). A player's form is its sheet's; a creature has none. As the
  * server's Unit::GetCreatureType (U l.11598–11611).
  */
 export function clientCreatureType(world: World, unit: Unit): number {
   const form = unit.sheet?.form ?? 0;
   if (form) { const type = formCreatureTypeOf(form); if (type >= 1) return type; }
-  return unit.kind === "player" ? RACE_CREATURE_TYPE : creatureOf(world, unit).type;
+  if (unit.kind === "player") return RACE_CREATURE_TYPE;
+  const summon = summonStateOf(unit);
+  return summon ? summonCreatureOf(summon.entry).type : creatureOf(world, unit).type;
 }
 
 /** 0x803850 at the range 0x7ff480 gives: in, too far (its flag set: 0x61) or too close (0x80). Inclusive at both ends. */
@@ -144,7 +147,7 @@ function reach(world: World, caster: Unit, spell: SpellInfo, target: Unit): "fit
 /**
  * 0x80bc80, the press's try at a unit with the mask `mask` (clientMask), for a unit (OBJECT_FIELD_TYPE has TYPE_UNIT 0x8):
  * - no: the caster itself with SPELL_ATTR1_EXCLUDE_CASTER (0x80bda9–0x80bdc8); UNIT_FLAG 0x10000 without ATTR6 0x1000000 (0x80bddd,
- *   0x80bde6; the engine's units have no unit flags) and a TargetCreatureType (none fed, rangeSpellOf); dead (health +0x48 below 1)
+ *   0x80bde6; the engine's units have no unit flags); a TargetCreatureType (the record's +0x44) without the unit's; dead (health +0x48 below 1)
  *   without UNIT_DYNFLAG_DEAD (+0x124), the mask 0x8600 or AttributesEx2 0x1, or alive with the mask 0x400 (0x80be2f–0x80be78, silent);
  * - then, in its order: 8 a party member it assists (0x718ca0 at 0x80be8e, 0x7293d0); 4 a raid member it assists (0x718d70 at
  *   0x80beed); 0x100 one it assists (0x7293d0 at 0x80bf38, with AttributesEx6 >> 3 & 1); 0x80 one it can attack (0x729740 at 0x80bf64); 2 any without UNIT_FLAG 0x100 (or
@@ -156,6 +159,9 @@ function reach(world: World, caster: Unit, spell: SpellInfo, target: Unit): "fit
 export function pressTargetFits(world: World, caster: Unit, spell: SpellInfo, mask: number, target: Unit): "fits" | "far" | "close" | "no" {
   rangeSpellOf(spell, caster);
   if (target === caster && ex(spell, 1) & EXCLUDE_CASTER) return "no";
+  // TargetCreatureType (record +0x44; 0x71f300's type, as 0x809610's): another type does not fit, silently (Hex 51514 at an undead boss).
+  const types = spell.cast.targetCreatureType ?? 0;
+  if (types !== 0) { const type = clientCreatureType(world, target); if (type === 0 || (types & (1 << (type - 1))) === 0) return "no"; }
   const dead = !target.alive;
   if (dead ? (mask & 0x8600) === 0 && (ex(spell, 2) & 1) === 0 : (mask & 0x400) !== 0) return "no";
   const assists = () => isValidAssistTarget(world, caster, target);

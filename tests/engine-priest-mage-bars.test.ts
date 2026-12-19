@@ -122,8 +122,9 @@ test("a fear landing on a module creature is an error naming it (SetControlled F
   assert.throws(() => applyAura(world, mage, dummy, spellInfo(PSYCHIC_SCREAM), world.time, unitRng(world, mage)), /a fear on Dummy/);
 });
 
-test("Flamestrike's press: EffectImplicitTargetA[0] 16 keeps Targets 0x40 (0x80c80b), a ground spell sent at the selection's feet", () => {
+test("Flamestrike's press: EffectImplicitTargetA[0] 16 keeps Targets 0x40 (0x80c80b), a ground spell that waits for its point", () => {
   const { mage, dummy, world } = lab(() => null, { distance: 20 });
   assert.equal(clientMask(spellInfo(FLAMESTRIKE)), 0x40);
-  assert.deepEqual(clientCastTarget(world, mage, spellInfo(FLAMESTRIKE), undefined), { send: dummy.id });
+  assert.deepEqual(clientCastTarget(world, mage, spellInfo(FLAMESTRIKE), undefined), { targeting: true });
+  assert.equal(mage.target, dummy.id, "with the dummy selected");
 });

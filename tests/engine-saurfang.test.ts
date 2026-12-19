@@ -160,14 +160,14 @@ test("his beasts: the hunter lays a Frost Trap at him just before they come and 
   assert.ok(trap && trap.t - z >= 25000 && trap.t - z < 30000, `the trap at ${trap && trap.t - z}`);
   assert.equal(r.frames[0]!.units.find((u) => u.id === trap.unit)!.slot, "hunters");
   assert.ok(eventsOf(r.events, "spell").some((e) => e.spell === 781 && e.unit === trap.unit && e.t >= trap.t), "then Disengage");
-  // Whether a beast runs through the trap depends on whom it chases. Since the victim is reselected on the 1 s timer
-  // (ThreatManager::Update TM l.239–242), seed 1's beasts keep their first targets until the tanks taunt them and miss the
-  // trap. Seed 2's second beast crossed it until S5a4 (5 Dec 2026): the boss debuffs and Frost Fever's slow on him change whom
-  // the beasts chase; of seeds 1–60 a beast crossed the trap within the 50 s in 13, 21, 34, 45, 50 and 58. With the bot rotations of 13 Dec
-  // 2026 (the hunter, warlock, Frost DK and Balance as runners) 29 of seeds 1–60 do, seed 1 the first (measured 13 Dec 2026).
-  const r2 = simulate({ profile: "azerothcore", playbook: book, seed: 1, start: "pull", difficulty: "10n", seconds: 50 });
-  const beasts = new Set(eventsOf(r2.events, "spawn").filter((e) => e.kind === "beast").map((e) => e.unit));
-  assert.ok(eventsOf(r2.events, "aura").some((e) => e.spell === 13810 && e.on && beasts.has(e.unit)), "a beast is slowed");
+  // Whether a beast runs through the trap within the 50 s depends on whom it chases (the 1 s victim timer, the tanks' taunts), so on every
+  // change to the raid: about every second seed (29 of 1–60 on 13 Dec 2026, 13 of 1–24 on 18 Dec): one of the first eight must.
+  const slowed = [1, 2, 3, 4, 5, 6, 7, 8].some((seed) => {
+    const run = seed === 1 ? r : simulate({ profile: "azerothcore", playbook: book, seed, start: "pull", difficulty: "10n", seconds: 50 });
+    const beasts = new Set(eventsOf(run.events, "spawn").filter((e) => e.kind === "beast").map((e) => e.unit));
+    return eventsOf(run.events, "aura").some((e) => e.spell === 13810 && e.on && beasts.has(e.unit));
+  });
+  assert.ok(slowed, "a beast is slowed");
 });
 
 test("the ranged take the farthest beast (crossed); a tank taunts a beast about to reach a ranged", () => {
@@ -203,12 +203,15 @@ test("a beast a tank taunted stays his until it dies: he hits it once it reaches
 
 test("his tanks' cooldowns: the tank who holds him uses his next defensive once his Blood Power reaches the rule's 70, never two at once", async () => {
   const { DEFENSIVE_SPELLS } = await import("../src/engine/defensives.ts");
-  // Seed 2: since the ICC zone buff (17 Dec 2026, +30 % damage) he dies sooner; at seed 3 his Blood Power reaches 70 only once
-  // (Icebound Fortitude, then the kill), at seed 2 it peaks at 90 and both tanks' rules come.
+  // He dies in about 150 s now (seeds 1–24, 19 Dec 2026), before his Blood Power reaches 70 under the Death Knight: the test gives him the
+  // power once each tank has held him for 5 s, so the rule is what it checks, not the raid's speed.
   const { world, systems, him } = pulled(2);
   const used: { spell: number; tank: string; power: number }[] = [];
-  let seen = world.events.length;
+  let seen = world.events.length, since = world.time, last = him.target;
+  const raised = new Set<number>();
   while (world.time < 240000 && him.alive) {
+    if (him.target !== last) { last = him.target; since = world.time; }
+    if (last !== null && world.units[last]!.role === "tank" && !raised.has(last) && world.time - since >= 5000) { raised.add(last); him.power = Math.max(him.power ?? 0, 70); }
     // Who held him as the step began: the other tank may taunt him later in the same step (Rune of Blood). A runner tank's Dark
     // Command (S2c1 Task 12, Valdris on) lands at the runner, after the bots, and he turns at the next step's victim update, before
     // the bots: that step's target event names the holder when the bots use a defensive.

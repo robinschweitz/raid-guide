@@ -474,9 +474,11 @@ export function sheetOf(input: CharacterInput): Sheet {
   // sheet's own, or two held forms, is that removal, which is not built (no runner can meet it: the held form is a shaman's).
   const heldForms = (input.held ?? []).flatMap((h) => spellOf(h.spell).effects
     .filter((e) => (h.mask & (1 << e.i)) !== 0 && AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_SHAPESHIFT).map((e) => e.misc));
-  if (heldForms.length > 1 || (heldForms.length && sheetForm))
+  // Two held forms of a rogue (Stealth 30 and Shadow Dance 13, 19 Dec 2026): a SPELLFAMILY_ROGUE form removes no other (SAE l.2098–2101), and
+  // the last applied one is the form (SetShapeshiftForm l.2155; `held` is in the order applied). Neither has passives (HandleShapeshiftBoosts).
+  if ((heldForms.length > 1 && cls !== "rogue") || (heldForms.length && sheetForm))
     throw new Error(`${key}: a held shapeshift (form ${heldForms.join(", ")}) beside ${sheetForm ? `the sheet's form ${sheetForm}` : "another"}: RemoveAurasByType(SPELL_AURA_MOD_SHAPESHIFT) (SAE l.2099–2102) is not built`);
-  const form = sheetForm || (heldForms[0] ?? 0);
+  const form = sheetForm || (heldForms.at(-1) ?? 0);
   // In a feral form (IsInFeralForm: cat, bear, dire bear) GetWeaponForAttack(attType, true) gives none (PS l.521): the auras fit to a
   // weapon and the weapon's crit and expertise read no item (P l.7249–7275, SS l.895–925).
   const formAttackSpeed = cls === "druid" ? D.formAttackSpeeds[form] ?? 0 : 0;

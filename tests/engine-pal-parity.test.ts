@@ -163,7 +163,7 @@ function hitOf(world: World, pal: Unit, target: Unit, spell: SpellInfo, k: numbe
   const draws = [...(range && k !== undefined ? [drawFor(range[0], range[1], k)] : []), chanceDraw(crit)];
   const rng = scripted(draws);
   const ctx = { spell: spell.id, applied: [] };
-  const l = launchDamage(world, pal, target, spell, ctx, rng, amounts, launched, targets, multipliersOf(pal, spell), world.time);
+  const l = launchDamage(world, pal, target, spell, ctx, rng, amounts, Object.fromEntries(spell.effects.map((e) => [e.i, launched])), targets, multipliersOf(pal, spell), world.time);
   if (rng.script!.length) throw new Error(`spell ${spell.id}: launchDamage drew ${draws.length - rng.script!.length} of ${draws.length} draws`);
   let value: number;
   if (spell.cast.dmgClass === 2 || spell.cast.dmgClass === 3) {

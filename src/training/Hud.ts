@@ -80,7 +80,7 @@ export interface HudOptions {
    * and a pet family's name and icon (CreatureFamily.dbc, the locale's: WorldTables creatureFamilyName and creatureFamilyIcon). Required for a
    * human whose character has a pet.
    */
-  pet?: { textures: ReadonlyMap<string, string>; family(id: number): { name: string; icon: string | undefined } };
+  pet?: { textures: ReadonlyMap<string, string>; family(id: number, entry: number | undefined): { name: string; icon: string | undefined } };
   /**
    * The gateway's records of spells the frames meet that the page did not load (a received buff's, a boss's debuff's; SpellRecords.ts): the
    * aura frames ask for them once; a spell the answer leaves out has no row in the client's Spell.dbc and is not shown.
@@ -797,7 +797,7 @@ export class Hud {
     if (!view || !options) {
       raid.style.top = "";
     } else {
-      const family = options.family(view.family);
+      const family = options.family(view.family, view.entry);
       const name = frame.querySelector(".name > span") as HTMLElement;
       if (name.textContent !== family.name) name.textContent = family.name;
       const portrait = frame.querySelector(".portrait") as HTMLElement;

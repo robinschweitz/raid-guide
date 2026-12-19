@@ -91,17 +91,18 @@ export function petButtonStates(world: World, me: Unit, buttons: readonly PetBut
 
 /**
  * The pet frame (PetFrame.xml l.4–14: a 128 × 53 SecureUnitButton of the unit "pet", under the player frame at TOPLEFT +80, −60; PetFrame.lua
- * l.39–60: shown while UnitIsVisible("pet")): its family (CreatureFamily.dbc, whose name and icon the HUD shows), health, and power with its
+ * l.39–60: shown while UnitIsVisible("pet")): its family (CreatureFamily.dbc, whose name and icon the HUD shows; a pet without a family, the Water
+ * Elemental, by its creature's name), health, and power with its
  * type (UnitFrame_Initialize's mana bar: PowerBarColor by UnitPowerType: a hunter's pet's focus, a demon's mana, a ghoul's energy). Null when
  * the human has no live pet: the frame hides, a dead pet's too (ours: the client keeps a dead hunter pet's frame until it despawns).
  */
-export interface PetFrameView { unit: number; family: number; hp: number; maxHp: number; power: number; maxPower: number; powerType: number }
+export interface PetFrameView { unit: number; entry: number | undefined; family: number; hp: number; maxHp: number; power: number; maxPower: number; powerType: number }
 export function petFrameOf(world: World, me: Unit): PetFrameView | null {
   const pet = petOf(world, me);
   if (!pet) return null;
   const state = casterState(pet);
   return {
-    unit: pet.id, family: petKindOf(pet).family, hp: pet.hp, maxHp: pet.maxHp,
+    unit: pet.id, entry: petKindOf(pet).entry, family: petKindOf(pet).family, hp: pet.hp, maxHp: pet.maxHp,
     power: state ? pet.power ?? 0 : 0, maxPower: state ? pet.maxPower ?? 0 : 0, powerType: state?.powerType ?? POWER.MANA,
   };
 }

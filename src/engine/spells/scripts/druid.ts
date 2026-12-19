@@ -469,7 +469,11 @@ spellScripts["spell_dru_starfall_dummy"] = {
   effectHitTarget: {
     0: (world, caster, target, spell, value, at) => {
       const form = auraEffectsOf(caster).find((e) => e.aura === AURA.MOD_SHAPESHIFT);
-      if (form && BEAST_FORMS.has(form.misc)) throw new Error(`spell ${spell.id}: Starfall in an animal form (its aura removed, DRU l.1027–1032) is not built`);
+      // RemoveAurasDueToSpell(GetTriggeringSpell()->Id) (DRU l.1027–1032): the Starfall aura whose tick cast this.
+      if (form && BEAST_FORMS.has(form.misc)) {
+        for (const a of caster.auras.filter((x) => recordOf(x.spell)?.effects.some((e) => e.trigger === spell.id))) removeAuraEntry(world, caster, a, "default", at);
+        return;
+      }
       if (isControlled(caster)) return;
       castTriggered(world, caster, target, value, at);
     },

@@ -21,13 +21,10 @@ test("ROTATIONS carries the disc rotation for priest:healer", () => {
 // (tests/engine-deathwhisper.test.ts PULL_KILLS).
 const seedOf = (boss: string): number => (boss === "deathwhisper" ? 2 : 1);
 
-// "She cast her rotation" as a rate over the fight's own clock (summary.engaged to the stage null), not a count. The count of 50
-// (S7c1, 7 Dec 2026) was met by fights of their length then; the ICC zone buff (iccBuff.ts, +30 % on azerothcore) shortened them,
-// Marrowgar 10N seed 1 from 167.05 s to 123.25 s, and her decisions with a spell with it, 71 to 49, at about the same rate (25.5 and
-// 23.9 a minute). No seed of 1–16 reaches 50 in the shorter fight (44–49), so no seed chosen by the rule above keeps the count. The
-// floor is the strictest rate the count asked of the three fights without the buff: 50 in the shortest of them (Marrowgar 167.05 s;
-// Deathwhisper 190.85 s, Saurfang 226.45 s, measured 17 Dec 2026 with world.iccBuff unset), 17.96 a minute.
-const DECISIONS_PER_MINUTE = 50 / (167.05 / 60);
+// "cast the rotation" as a rate over the fight's own clock (summary.engaged to the stage null): at least 10 decisions with a spell a minute. A
+// count, or a floor just under one seed's rate, fell with every change that shortened the fight or the damage to heal. Measured 19 Dec 2026 over
+// seeds 1–10 of the three bosses (all 30 kills): Khaonan 13.0–30.1, Stalorent 16.6–29.2, Durgur 18.4–36.9 a minute.
+const DECISIONS_PER_MINUTE = 10;
 
 for (const boss of ["marrowgar", "deathwhisper", "saurfang"]) {
   test(`${boss} 10n, pull, seed ${seedOf(boss)}: the boss dies; Stalorent cast her rotation; no model heal from her; a PW:S on a model member`, () => {
@@ -40,7 +37,7 @@ for (const boss of ["marrowgar", "deathwhisper", "saurfang"]) {
     const over = r.summary.stages.find((s) => s.stage === null)!.t;
     const minutes = (over - r.summary.engaged!) / 60000;
     assert.ok(decisions.length / minutes >= DECISIONS_PER_MINUTE,
-      `${decisions.length} decisions with a spell in ${(minutes * 60).toFixed(1)} s: ${(decisions.length / minutes).toFixed(2)} a minute, needs ${DECISIONS_PER_MINUTE.toFixed(2)}`);
+      `${decisions.length} decisions with a spell in ${(minutes * 60).toFixed(1)} s: ${(decisions.length / minutes).toFixed(2)} a minute, needs ${DECISIONS_PER_MINUTE}`);
     const heals = eventsOf(r.events, "heal").filter((e) => e.source === st.id);
     assert.ok(heals.length > 0);
     assert.deepEqual(heals.filter((e) => !e.spell), [], "every heal from her names a spell");

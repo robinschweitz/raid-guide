@@ -15,7 +15,7 @@ export interface SummonPropertiesData { category: number; faction: number; type:
  * and the combat reach of its first model.
  */
 export interface SummonCreatureData {
-  name: string; spells: number[]; combatReach: number; minLevel: number; maxLevel: number; faction: number; unitClass: number; type: number;
+  name: string; spells: number[]; combatReach: number; /** Its model's DisplayScale (CR l.539). */ scale: number; minLevel: number; maxLevel: number; faction: number; unitClass: number; type: number;
   baseAttackTime: number; rangeAttackTime: number; damageModifier: number; healthModifier: number; manaModifier: number; armorModifier: number;
   speedRun: number; aiName: string; scriptName: string;
   /** creature_template.detection_range: Creature::GetDetectionRange, GetAggroRange's base (Creature.cpp l.3475–3518; the ghouls' MoveInLineOfSight). */

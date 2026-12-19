@@ -1,0 +1,10 @@
+{
+  "source": "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale)",
+  "names": {
+    "37994": {
+      "enGB": "Water Elemental",
+      "deDE": "Wasserelementar"
+    }
+  },
+  "texts": []
+}

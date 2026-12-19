@@ -77,8 +77,8 @@ export const PET_KINDS: Readonly<Record<string, PetKind>> = {
   // set wolf pets for hunters for optimal raid performance", Playerbots.HunterWolfPet, playerbots.conf.dist l.1245–1247;
   // PlayerbotFactory::InitPet l.1527–1532), and for Furious Howl; Wowhead's Beast Mastery pet guide could not be read from here (17 Dec
   // 2026), so no exotic family (docs/GAPS.md). The 20-point link's Charge 61685 is off too [ours, a deviation from PB, which autocasts it,
-  // PlayerbotFactory::InitPet l.1613–1627]: its chain (SPELL_EFFECT_CHARGE for a pet, the root 53148 and its trigger 57627 at TargetA 0, the
-  // +25 % attack power until the next attack) is not built (docs/GAPS.md).
+  // PlayerbotFactory::InitPet l.1613–1627]: the root 53148 with its trigger 57627 at TargetA 0 and the +25 % attack power until the next
+  // attack are not built (docs/GAPS.md).
   "wolf-beast-mastery": { family: 1, levelStats: 1, talentLink: "PremadeHunterPetLink.0.20", autocastOff: [1742, 61676, 61685] },
   // The warlock's Felhunter (creature 417, CREATURE_FAMILY_FELHUNTER 15) [Fable, 10 Dec 2026]: Shadow Bite autocast; Fel Intelligence stays the
   // hand provider (providers.ts), so its 57567 is off; Devour Magic (its heal 19658, SE l.2824–2831) is not built, off; Spell Lock is the
@@ -102,10 +102,8 @@ export const PET_KINDS: Readonly<Record<string, PetKind>> = {
   // whose TogglePetSpellAutoCastAction (PetsAction.cpp l.342–405) switches off only its disabledPetSpells (l.41–47: Prowl, Cower, Leap, Spell
   // Lock, Devour Magic, Spirit Wolf Leap), none of the Felguard's. So Cleave 47994, Intercept 47996 and Anguish 47993 stay on (Pet::addSpell's
   // ACT_DECIDE becomes the autocast state PB sets, Pet.cpp l.1838–1844). No guide we follow speaks of Intercept's autocast.
-  // Deviation (18 Dec 2026): Intercept 47996 is off, as a pet's charge (Spell::EffectCharge's MoveCharge of a creature, charge.ts chargeTo)
-  // is not built (docs/GAPS.md, the Demonology Warlock); PetAI casts it only at a victim 8–25 yd away (its range), so the Felguard loses
-  // its opening charge and stun.
-  felguard: { family: 29, levelStats: 17252, autocastOff: [47996], summon: true },
+  // PetAI casts Intercept only at a victim 8–25 yd away (its range): the opening charge (charge.ts chargeTo, 19 Dec 2026).
+  felguard: { family: 29, levelStats: 17252, autocastOff: [], summon: true },
   // The Destruction warlock's Imp (creature 416, CREATURE_FAMILY_IMP 23; PB's "imp" strategy for the Destruction tab, PB Bot/Factory/
   // AiFactory.cpp l.563–564, WarlockTriggers.cpp l.174 {"imp", 688, 416}; Warcraft Tavern's Destruction guide: "Destruction Warlocks already
   // run around with their Machinegun Imp out"; read 17 Dec 2026, https://www.warcrafttavern.com/wotlk/guides/pve-destruction-warlock/). Firebolt

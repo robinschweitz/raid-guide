@@ -88,6 +88,21 @@ test("the Felguard autocasts Cleave, Intercept and Anguish (PB InitPet switches 
   assert.ok(l.world.events.some((e) => e.e === "damage" && e.source === l.pet.id && e.spell === CLEAVE), "a Cleave hit");
 });
 
+test("Intercept 47996: from 20 yd the Felguard charges (MoveCharge at SPEED_CHARGE 42, SE l.5188) to its target's reach, its chase goes on under it (MotionMaster.cpp l.825–843), and 47995 hits", () => {
+  const l = demoLab(() => null, { attack: true, distance: 22 });
+  let charged: { speed: number; resume: string | undefined } | undefined;
+  for (let i = 0; i < 60 && !charged; i++) {
+    run(l.world, 50, l.systems);
+    if (l.pet.move.kind === "point" && l.pet.move.charge !== undefined) charged = { speed: l.pet.move.speed, resume: l.pet.move.resume?.kind };
+  }
+  assert.deepEqual(charged, { speed: 42, resume: "chase" });
+  run(l.world, 1500, l.systems);
+  const d = Math.hypot(l.pet.pos.x - l.dummy.pos.x, l.pet.pos.y - l.dummy.pos.y);
+  assert.ok(d <= l.dummy.combatReach + 0.01, `at its reach: ${d}`);
+  assert.equal(l.pet.move.kind, "chase", "the chase goes on at the charge's end");
+  assert.ok(l.world.events.some((e) => e.e === "damage" && e.source === l.pet.id && e.spell === 47995), "47995's damage");
+});
+
 test("Demonic Frenzy: the Felguard's hits stack 32851, +5 % attack power each (MOD_ATTACK_POWER_PCT), up to 10", () => {
   const l = demoLab(() => null, { attack: true });
   const before = l.pet.sheet!.attackPower;

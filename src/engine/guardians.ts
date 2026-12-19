@@ -128,7 +128,7 @@ function guardianData(entry: number): PetData {
     family: rows.family, levelStats, speedRate: creature.speedRun, attackTime: creature.baseAttackTime >= 1000 ? creature.baseAttackTime : 2000, damage,
     spells, passives: [...kind.auras, ...rows.addonAuras], talents: [],
     autocastOff: spells.filter((id) => autocastable(id) && !takesUnitTarget(spellInfo(id))),
-    combatReach: creature.combatReach, summon: true, entry, school: 1 << rows.school, damageModifier: creature.damageModifier, variance: rows.variance, guardian: true,
+    combatReach: creature.combatReach, scale: creature.scale, summon: true, entry, school: 1 << rows.school, damageModifier: creature.damageModifier, variance: rows.variance, guardian: true,
   } as PetData;
 }
 const dataCache = new Map<number, PetData>();

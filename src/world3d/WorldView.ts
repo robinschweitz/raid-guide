@@ -253,7 +253,7 @@ export class WorldView {
    * by a ray from the camera through it; `skip` is the player's own GUID.
    */
   pick(x: number, y: number, screenWidth: number, skip: bigint | undefined): bigint | undefined {
-    const inverse = invert(this.camera.viewProjection(screenWidth / 768));
+    const inverse = invert(this.drawnViewProjection(screenWidth / 768));
     if (!inverse) return undefined;
     const ndc = [(x / screenWidth) * 2 - 1, (y / 768) * 2 - 1];
     const near = transformPoint(inverse, [ndc[0]!, ndc[1]!, -1]);
@@ -269,7 +269,7 @@ export class WorldView {
    * and refined by halving), whichever it meets first, within `reach` yards. Undefined over nothing.
    */
   groundPoint(x: number, y: number, screenWidth: number, reach = 150): [number, number, number] | undefined {
-    const inverse = invert(this.camera.viewProjection(screenWidth / 768));
+    const inverse = invert(this.drawnViewProjection(screenWidth / 768));
     if (!inverse) return undefined;
     const ndc = [(x / screenWidth) * 2 - 1, (y / 768) * 2 - 1];
     const near = transformPoint(inverse, [ndc[0]!, ndc[1]!, -1]);
@@ -319,17 +319,18 @@ export class WorldView {
 
   project(point: readonly number[], screenWidth: number): { x: number; y: number } | undefined {
     // Through the camera as the last frame drew it: at its distance after collision, not the zoom.
-    const wanted = this.camera.distance;
-    if (this.cameraSeated > 0) this.camera.distance = this.cameraSeated;
-    const m = this.camera.viewProjection(screenWidth / 768);
-    this.camera.distance = wanted;
+    const m = this.drawnViewProjection(screenWidth / 768);
     const w = m[3]! * point[0]! + m[7]! * point[1]! + m[11]! * point[2]! + m[15]!;
     if (w <= 0) return undefined;
     const p = transformPoint(m, point);
     return { x: (p[0]! + 1) / 2 * screenWidth, y: (p[1]! + 1) / 2 * 768 };
   }
 
-  /** The view-projection matrix as the last frame drew it (the camera at its distance after collision). */
+  /**
+   * The view-projection matrix as the last frame drew it: the camera at its distance after collision, not the zoom's. What lies under a point
+   * of the screen (pick, groundPoint) is read in it: from the zoom's place, inside a wall, every ray ended at the wall's back (the ground
+   * circle sat at the camera, 19 Dec 2026).
+   */
   drawnViewProjection(aspect: number): Mat4 {
     const wanted = this.camera.distance;
     if (this.cameraSeated > 0) this.camera.distance = this.cameraSeated;

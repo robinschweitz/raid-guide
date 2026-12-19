@@ -90,7 +90,7 @@ function healOf(view: PriView, caster: Unit, target: Unit, spell: SpellInfo, i: 
   world.units[healer.id] = healer;
   try {
     const ctx = { spell: spell.id, applied: [], ...(opts.original ? { originalCaster: opts.original.id } : {}) };
-    const l = launchDamage(world, caster, target, spell, ctx, rng, opts.amounts, 0, 1, null, world.time, opts.mask);
+    const l = launchDamage(world, caster, target, spell, ctx, rng, opts.amounts, {}, 1, null, world.time, opts.mask);
     if (rng.script!.length) throw new Error(`spell ${spell.id}: launchDamage drew ${draws.length - rng.script!.length} of ${draws.length} draws`);
     return { heal: l.crit ? critHeal(healer, spell, l.heal, ctx) : l.heal, crit: l.crit };
   } finally { world.units[healer.id] = saved!; }

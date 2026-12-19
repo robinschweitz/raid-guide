@@ -301,14 +301,17 @@ function castPetAuras(world: World, pet: Unit, at: number): void {
   for (const id of owner.sheet?.auras ?? []) {
     const rows = petAurasOf(id);
     if (!rows.length) continue;
-    if (new Set(rows.map((r) => r.effect)).size !== 1) throw new Error(`spell ${id}: spell_pet_auras rows of several effects (several PetAuras) are not built`);
-    const row = rows.find((r) => r.pet === entry) ?? rows.find((r) => r.pet === 0);
-    if (!row) continue;
-    if (row.aura === 35696) {
-      const e = recordOf(id)?.effects.find((x) => x.i === row.effect);
-      if (!e || e.dieSides > 1 || e.perLevel) throw new Error(`spell ${id}: Demonic Knowledge's PetAura damage of a random or per-level CalcValue is not built`);
-      castTriggered(world, pet, pet, row.aura, at, { amounts: { 0: e.points } });
-    } else castTriggered(world, pet, pet, row.aura, at);
+    // One PetAura per spell and effect (mSpellPetAuraMap's key (spell << 8) + eff, SM l.2503): Kindred Spirits 56318 has two, 57458 and 57475.
+    for (const effect of [...new Set(rows.map((r) => r.effect))].sort((a, b) => a - b)) {
+      const own = rows.filter((r) => r.effect === effect);
+      const row = own.find((r) => r.pet === entry) ?? own.find((r) => r.pet === 0);
+      if (!row) continue;
+      if (row.aura === 35696) {
+        const e = recordOf(id)?.effects.find((x) => x.i === row.effect);
+        if (!e || e.dieSides > 1 || e.perLevel) throw new Error(`spell ${id}: Demonic Knowledge's PetAura damage of a random or per-level CalcValue is not built`);
+        castTriggered(world, pet, pet, row.aura, at, { amounts: { 0: e.points } });
+      } else castTriggered(world, pet, pet, row.aura, at);
+    }
   }
 }
 
@@ -1242,7 +1245,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
           if (offer(timer.next, TICK, unit.id, 2 * AREA_SEQ + key)) { what = W_PASSIVE_TICK; on = unit; p = timer; num = key; }
         }
         // A polymorphed player's health in the 2 s block (P l.1835–1840, before the rage and runic power; spells/polymorph.ts).
-        if (unit.kind === "player" && unit.alive && isPolymorphed(unit) && offer(state.powerTickAt, POWER_TICK, unit.id, 0)) { what = W_POLY_REGEN; on = unit; onState = state; }
+        if (state.polymorphed && unit.kind === "player" && unit.alive && isPolymorphed(unit) && offer(state.powerTickAt, POWER_TICK, unit.id, 0)) { what = W_POLY_REGEN; on = unit; onState = state; }
         // Runic power's 2 s tick (P l.1835–1848) at its exact ms.
         if (state.powerType === POWER.RUNIC_POWER && unit.alive && offer(state.powerTickAt, POWER_TICK, unit.id, 1)) { what = W_RUNIC_POWER; on = unit; onState = state; }
         // Rage's 2 s tick (P l.1835–1848: Regenerate(POWER_RAGE) at every 2 000 of m_regenTimerCount), as runic power's.

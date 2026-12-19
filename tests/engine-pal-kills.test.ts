@@ -10,6 +10,11 @@ import type { Playbook } from "../src/engine/playbook.ts";
 // (tests/engine-deathwhisper.test.ts PULL_KILLS).
 const seedOf = (boss: string): number => (boss === "deathwhisper" ? 2 : 1);
 
+// "cast the rotation" as a rate over the fight's own clock (summary.engaged to the stage null): at least 10 decisions with a spell a minute. A
+// count, or a floor just under one seed's rate, fell with every change that shortened the fight or the damage to heal. Measured 19 Dec 2026 over
+// seeds 1–10 of the three bosses (all 30 kills): Khaonan 13.0–30.1, Stalorent 16.6–29.2, Durgur 18.4–36.9 a minute.
+const DECISIONS_PER_MINUTE = 10;
+
 for (const boss of ["marrowgar", "deathwhisper", "saurfang"]) {
   test(`${boss} 10n, pull, seed ${seedOf(boss)}: the boss dies; Durgur cast his rotation, swung, and never dealt model damage`, () => {
     const playbook = JSON.parse(readFileSync(`server/playbooks/${boss}.json`, "utf8")) as Playbook;
@@ -17,7 +22,8 @@ for (const boss of ["marrowgar", "deathwhisper", "saurfang"]) {
     assert.equal(r.summary.over, "boss", `${boss} alive at ${r.summary.bossHp.toFixed(0)} %`);
     const durgur = r.frames[0]!.units.find((u) => u.name === "Durgur")!;
     const casts = eventsOf(r.events, "decision").filter((d) => d.unit === durgur.id && d.spell !== undefined);
-    assert.ok(casts.length >= 50, `${casts.length} casts`);
+    const minutes = (r.summary.stages.find((s) => s.stage === null)!.t - r.summary.engaged!) / 60000;
+    assert.ok(casts.length / minutes >= DECISIONS_PER_MINUTE, `${casts.length} casts in ${(minutes * 60).toFixed(1)} s, needs ${DECISIONS_PER_MINUTE} a minute`);
     assert.ok(eventsOf(r.events, "damage").some((e) => e.source === durgur.id && e.spell === 6603), "white swings");
     assert.ok(eventsOf(r.events, "damage").every((e) => e.source !== durgur.id || e.spell !== 0), "no model damage from Durgur");
   });

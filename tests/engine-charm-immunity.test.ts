@@ -141,7 +141,7 @@ test("a cycloned player: Abolish Disease (IMMUNITY_PURGES_EFFECT, no immunity ef
   assert.equal(casterView(c.world, tank, tank.id, at, [FLASH_OF_LIGHT], { botImmunity: true }).castable[FLASH_OF_LIGHT], null, "an uncycloned target");
 }));
 
-test("MOD_ATTACKER_SPELL_HIT_CHANCE at a module spell: a sum above 0 (Misery) lands as the module's figure; below 0 (Cloak of Shadows) is not built (O l.3600–3624)", () => withCharms(() => {
+test("MOD_ATTACKER_SPELL_HIT_CHANCE at a module spell: a sum above 0 (Misery) lands as the module's figure; below 0 (Cloak of Shadows) is the server's own roll, 9 % to hit (O l.3600–3635)", () => withCharms(() => {
   const c = charmedCaster("Khaonan", "Stalorent", 10, { quiet: true });
   const priest = c.victim;
   applyAura(c.world, c.me, priest, spellInfo(MISERY), c.world.time, unitRng(c.world, c.me));
@@ -151,5 +151,8 @@ test("MOD_ATTACKER_SPELL_HIT_CHANCE at a module spell: a sum above 0 (Misery) la
   assert.ok(eventsOf(c.world.events.slice(from), "damage").some((e) => e.unit === priest.id && e.spell === SHADOW_BOLT));
   assert.ok(priest.hp < hp);
   applyAura(c.world, priest, priest, spellInfo(CLOAK_OF_SHADOWS), c.world.time, unitRng(c.world, priest));
-  assert.throws(() => moduleDamage(c.world, c.boss, priest, SHADOW_BOLT, 1000, {}), /MOD_ATTACKER_SPELL_HIT_CHANCE below 0/);
+  const start = c.world.events.length;
+  for (let i = 0; i < 200; i++) { priest.hp = priest.maxHp; moduleDamage(c.world, c.boss, priest, SHADOW_BOLT, 1000, {}); }
+  const misses = eventsOf(c.world.events.slice(start), "miss").filter((e) => e.unit === priest.id && e.spell === SHADOW_BOLT).length;
+  assert.ok(misses > 160 && misses < 195, `${misses} of 200 miss`);
 }));

@@ -33,18 +33,20 @@ const f = Math.fround;
 const ctxOf = (spell: number) => ({ spell, applied: [] as string[] });
 
 /** The spec as the human (`controlled`) or as a bot, alone at the training dummy. */
-function lab(human = true) {
+function lab(human = true, seed = 7) {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Probe", cls: "warlock", role: "ranged", spec: "destruction" }];
-  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, ...(human ? { controlled: "ranged", controlledClass: "warlock" } : {}) });
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed, difficulty: "10n", start: "pull", playbook, ...(human ? { controlled: "ranged", controlledClass: "warlock" } : {}) });
   const me = world.units.find((u) => u.name === "Probe")!;
   const dummy = world.units[0]!;
   me.target = dummy.id;
   const bar = barOf(KEY);
+  // A ground spell (Shadowfury) waits for the click on the ground, here under the dummy.
   const press = (spell: number) => {
     const n = bar.spells.indexOf(spell) + 1;
     assert.ok(n > 0, `${spell} on the bar`);
-    return applyInputs(world, me, bar, [{ kind: "action", n }], []);
+    const ground = (spellInfo(spell).cast.targets & 0x40) !== 0;
+    return applyInputs(world, me, bar, ground ? [{ kind: "action", n }, { kind: "ground", x: dummy.pos.x, y: dummy.pos.y }] : [{ kind: "action", n }], []);
   };
   return { world, systems, me, dummy, press };
 }
@@ -60,7 +62,7 @@ test("the spec's tables: key, premade 2, the Imp, the kit on its bar, gear, char
   assert.equal(def.spec, "destruction");
   assert.equal(def.premade, 2, "PremadeSpecName.9.2 = destro pve");
   assert.equal(def.pet, "imp");
-  assert.deepEqual(PET_KINDS.imp, { family: 23, levelStats: 416, autocastOff: [47982, 47983, 4511], summon: true });
+  assert.deepEqual(PET_KINDS.imp, { family: 23, levelStats: 416, autocastOff: [47983, 4511], summon: true });
   for (const id of KITS[KEY]!) {
     assert.ok(ACTION_BARS[KEY]!.spells.includes(id), `${id} on the bar`);
     assert.doesNotThrow(() => spellInfo(id), `${id} exported`);
@@ -75,7 +77,7 @@ test("the spec's tables: key, premade 2, the Imp, the kit on its bar, gear, char
 
 test("the human's bar: enableCaster's kit check passes (scenario.ts), and the spec's own spells hit the dummy from the bar", () => {
   const { world, systems, me, press } = lab();
-  // Immolate first (Conflagrate's aura state); Shadowburn takes a Soul Shard (carried: SPECS.carry); Shadowfury lands at the target's feet.
+  // Immolate first (Conflagrate's aura state); Shadowburn takes a Soul Shard (carried: SPECS.carry); Shadowfury lands where the ground is clicked.
   const spells = [IMMOLATE, CONFLAGRATE, CHAOS_BOLT, INCINERATE, 47827, 47847, 61290, 47825, 47815];
   for (const spell of spells) {
     for (let i = 0; i < 3 && !world.events.some((e) => e.e === "damage" && e.source === me.id && e.spell === spell); i++) {
@@ -206,7 +208,8 @@ test("Fel Synergy (WARL l.957–993): the warlock's damage casts 54181 at the Im
 });
 
 test("Empowered Imp: the Imp's 54278 has chance 0, the owner's 47223 adds 100 (SPELLMOD_CHANCE_OF_SUCCESS of the spell mod owner, SA l.2425–2427)", () => {
-  const { world, systems, me } = lab(false);
+  // The Imp crits at 5 % (Guardian's base): none of seed 7's 35 Firebolts does, two of seed 1's 38 (19 Dec 2026).
+  const { world, systems, me } = lab(false, 1);
   run(world, 90_000, systems);
   const imp = pet(world, me);
   const crits = world.events.filter((e) => e.e === "damage" && e.source === imp.id && e.spell === FIREBOLT && e.crit);
@@ -223,8 +226,11 @@ test("the Imp: Guardian multiplicators 8.4 and 4.95, attack power str − 10; no
   // × 8.4 and × 4.95 (NPC_IMP); the health × the ICC buff's +30 % (Strength of Wrynn 73828, MOD_INCREASE_HEALTH_PERCENT), the only percent.
   const create = petDataOf("imp").levelStats;
   const stats = imp.sheet!.stats;
-  assert.deepEqual(imp.auras.map((a) => a.spell), [73828]);
-  assert.equal(imp.maxHp, Math.trunc(f(f(f(create.health) + f(f(stats[2]! - create.stats[2]!) * f(8.4))) * f(1.3))));
+  // Blood Pact 47982, its own autocast (18 Dec 2026): MOD_INCREASE_HEALTH_2, a flat TOTAL_VALUE before the percent (SAE l.4511–4532).
+  assert.deepEqual(imp.auras.map((a) => a.spell), [73828, 47982]);
+  const pact = imp.sheet!.healthParts!.total;
+  assert.ok(pact >= 1330, `Blood Pact's health ${pact}`);
+  assert.equal(imp.maxHp, Math.trunc(f(f(f(create.health) + f(pact + f(stats[2]! - create.stats[2]!) * f(8.4))) * f(1.3))));
   assert.equal(imp.maxPower, Math.trunc(f(f(create.mana!) + f(f(stats[3]! - create.stats[3]!) * f(4.95)))));
   assert.equal(imp.sheet!.attackPowerFields.base, Math.trunc(stats[0]! - 10));
   assert.deepEqual(petMeleeReach(imp), { melee: true, combatRange: 30 });

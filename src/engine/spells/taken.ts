@@ -15,17 +15,20 @@
 
 import type { Unit, World } from "../types.ts";
 import { emit } from "../world.ts";
-import { applyDamage, type DamageExtra } from "../combat.ts";
-import { moduleSpellInfo, WEAPON_EFFECTS } from "./data.ts";
+import { applyDamage, removeAuraEntry, type DamageExtra } from "../combat.ts";
+import { next, unitRng } from "../rng.ts";
+import { ATTR, DMG_CLASS, EFFECT, hasAttr, moduleSpellInfo, recordOf, WEAPON_EFFECTS, type SpellInfo } from "./data.ts";
+import { magicTickHit } from "./rolls.ts";
+import { isImmuneToSpell } from "./immunity.ts";
 import { isPeriodicDamage, moduleAoeAtPet } from "./aoe.ts";
 import { controlledByPlayer } from "../pet.ts";
 import { damageTaken } from "./damage.ts";
-import { meleeDamageTaken } from "./melee.ts";
+import { creatureRangedSpellHit, creatureSpellHit, meleeDamageTaken } from "./melee.ts";
 import { absorbDamage, type DamageKind } from "./absorb.ts";
 import { modelHealingTaken } from "./heal.ts";
 import { procModelMelee, procModuleHit } from "./procs.ts";
 import type { HitOpts } from "./hooks.ts";
-import { auraEffectsOf } from "./mods.ts";
+import { AURA, auraEffectsOf } from "./mods.ts";
 
 /** SPELL_AURA_MOD_ATTACKER_SPELL_HIT_CHANCE (SpellAuraDefines.h l.249). */
 const ATTACKER_SPELL_HIT_CHANCE = 186;
@@ -37,6 +40,52 @@ const REFLECT_SPELLS = 28, REFLECT_SPELLS_SCHOOL = 74;
 const reflectChance = (victim: Unit, school: number): number =>
   auraEffectsOf(victim).reduce((sum, e) => sum + (e.aura === REFLECT_SPELLS || (e.aura === REFLECT_SPELLS_SCHOOL && (e.misc & school) !== 0) ? e.amount : 0), 0);
 
+/**
+ * A direct module spell's SpellHitResult (O l.3726–3747) at a holder of an aura the roll turns on, "hit" at every other victim (the module's
+ * figure lands every hit [I]: the top of the roll, so that a raised chance changes nothing: Misery 33198's +3 %):
+ * - Deterrence 19263: DEFLECT_SPELLS 287 (MagicSpellHitResult l.3668–3675, MeleeSpellHitResult's ranged part U l.3404–3418) from the front;
+ *   the melee class (Bone Storm 69075) reads no deflect but its MOD_PARRY_PERCENT, folded in the sheet (melee.ts creatureSpellHit);
+ * - Cloak of Shadows 31224: MOD_ATTACKER_SPELL_HIT_CHANCE 186 of the spell's school, a sum below 0 (l.3600–3601), in the magic roll only.
+ * SPELL_DAMAGE_CLASS_NONE (l.3731–3743): a class family's spell hits, and one with an effect other than school damage or PERIODIC_DAMAGE; the
+ * others roll the magic class's.
+ */
+function holderHitRoll(world: World, source: Unit, victim: Unit, info: SpellInfo): "hit" | "miss" | "dodge" | "parry" | "resist" | "deflect" {
+  const deflects = auraEffectsOf(victim).some((e) => e.aura === DEFLECT_SPELLS && e.amount !== 0);
+  const magic = info.cast.dmgClass === DMG_CLASS.MAGIC || (info.cast.dmgClass === DMG_CLASS.NONE && !info.family
+    && info.effects.every((e) => e.effect === EFFECT.SCHOOL_DAMAGE || e.aura === AURA.PERIODIC_DAMAGE));
+  const shunned = magic && auraEffectsOf(victim).reduce((sum, e) => sum + (e.aura === ATTACKER_SPELL_HIT_CHANCE && (e.misc & info.school) !== 0 ? e.amount : 0), 0) < 0;
+  if ((!deflects && !shunned) || hasAttr(info, ATTR.ALWAYS_HIT)) return "hit";
+  const rng = unitRng(world, source);
+  if (magic) return magicTickHit(world, rng, source, victim, info);
+  if (info.cast.dmgClass === DMG_CLASS.RANGED) return creatureRangedSpellHit(world, rng, source, victim, info);
+  if (info.cast.dmgClass === DMG_CLASS.MELEE) return creatureSpellHit(world, rng, source, victim, info) as "hit" | "miss" | "dodge" | "parry";
+  return "hit";
+}
+
+/** SPELL_ATTR0_IS_ABILITY 0x10, SPELL_ATTR0_NO_IMMUNITIES 0x20000000, SPELL_ATTR1_NO_REFLECTION 0x80 (SharedDefines.h l.374, l.399, l.414). */
+const IS_ABILITY = 0x10, NO_IMMUNITIES = 0x20000000, NO_REFLECTION = { ex: 1, bit: 0x80 };
+/**
+ * The reflect part of SpellHitResult (O l.3712–3724) of a direct module spell of `amount` damage: rolled only for a spell that can be
+ * reflected (Spell::m_canReflect S l.720–722: the magic class, no ability, without NO_REFLECTION and NO_IMMUNITIES; a module's damage spell is
+ * neither passive nor positive: Deathchill Blast 70906, of the bosses' spells here) at a reflect chance above 0, roll_chance_i (one irand(0,
+ * 99)). Reflected: the victim takes nothing and its reflect aura's charge goes (ReflectEvent's PROC_EX_REFLECT S l.8601–8607; the generated
+ * proc entry's PROC_HIT_REFLECT, SpellMgr.cpp l.2283–2288: an aura with charges loses one), and the spell does its effects on its caster
+ * (S l.2488–2501, l.2710–2721: SpellHitResult at itself a hit, immunity aside), here at once: the module's spells have no travel time [I].
+ */
+function reflected(world: World, source: Unit, victim: Unit, info: SpellInfo, amount: number): boolean {
+  if (info.cast.dmgClass !== DMG_CLASS.MAGIC || (info.attributes & (IS_ABILITY | NO_IMMUNITIES)) !== 0 || hasAttr(info, NO_REFLECTION)) return false;
+  const chance = reflectChance(victim, info.school);
+  if (chance <= 0 || chance <= Math.floor(next(unitRng(world, source)) * 100)) return false;
+  emit(world, { e: "miss", source: source.id, unit: victim.id, spell: info.id, outcome: "reflect" });
+  for (const held of [...victim.auras]) {
+    if (held.charges === undefined || !recordOf(held.spell)?.effects.some((e) => e.aura === REFLECT_SPELLS || (e.aura === REFLECT_SPELLS_SCHOOL && (e.misc & info.school) !== 0))) continue;
+    held.charges -= 1;
+    if (held.charges <= 0) removeAuraEntry(world, victim, held, "expire");
+  }
+  if (source.alive && !isImmuneToSpell(world, source, info, source)) applyDamage(world, source, source, info.id, damageTaken(source, source, info, amount, "direct"));
+  return true;
+}
+
 /** A module spell whose damage is a periodic aura's tick (aoe.ts), re-exported here. */
 export { isPeriodicDamage };
 
@@ -46,25 +95,18 @@ export function moduleDamage(world: World, source: Unit, victim: Unit, spell: nu
   const base = Math.round(amount);
   if (base <= 0) return;
   const info = spell === 0 ? null : moduleSpellInfo(spell);
-  // SPELL_AURA_DEFLECT_SPELLS 287 (Deterrence 19263, S8a2 Task 14) is read by the hit rolls, MeleeSpellHitResult's ranged part (U l.3404–3418) and
-  // MagicSpellHitResult (O l.3668–3675), from the front; a module's spell hit is the module's own [I] figure, so a held deflect would be
-  // skipped: not built, an error. A periodic tick is not this roll's: an APPLY_AURA tick rolls nothing, a persistent area's tick its own
-  // SpellHitResult with the deflect (SAE l.6318–6321; combat.ts dealDamage, rolls.ts persistentAreaTickHit).
-  if (info && !extra.tick && !isPeriodicDamage(info) && auraEffectsOf(victim).some((e) => e.aura === DEFLECT_SPELLS && e.amount !== 0))
-    throw new Error(`${source.name}'s spell ${spell} at ${victim.name}, who holds DEFLECT_SPELLS: the module's hit roll with the deflect (U l.3404–3418, O l.3668–3675) is not built`);
-  // MOD_ATTACKER_SPELL_HIT_CHANCE 186 of the spell's school (MagicSpellHitResult O l.3600–3601: modHitChance += the victim's
-  // GetTotalAuraModifierByMiscMask, then HitChance capped at 10000, l.3621–3624) likewise. The module's figure lands every hit [I], the top of
-  // that roll: a sum above 0 (Misery 33198's +3 % on a dominated player a Shadow Priest's spells reached, 17 Dec 2026) only raises the chance
-  // toward it and changes nothing here. A sum below 0 (Cloak of Shadows 31224's −90 %, the rogues, 11 Dec 2026; its 35729 school immunity
-  // stops the magic ones before here) would make the module's spell miss: an error for a direct module spell at such a holder.
-  if (info && !extra.tick && !isPeriodicDamage(info) && auraEffectsOf(victim).reduce((sum, e) => sum + (e.aura === ATTACKER_SPELL_HIT_CHANCE && (e.misc & info.school) !== 0 ? e.amount : 0), 0) < 0)
-    throw new Error(`${source.name}'s spell ${spell} at ${victim.name}, who holds MOD_ATTACKER_SPELL_HIT_CHANCE below 0: the module's hit roll with it (O l.3600–3624) is not built`);
-  // Spell Reflection (SpellHitResult's reflect roll, O l.3792–3803, for a reflectable spell: Spell::m_canReflect, S l.~600) is the hit roll's
-  // too: not built, an error for a direct module spell at a holder (the warriors, 11 Dec 2026; docs/GAPS.md).
-  // SpellHitResult rolls only for a reflect chance above 0 (O l.3714–3719: GetTotalAuraModifier(REFLECT_SPELLS) + the REFLECT_SPELLS_SCHOOL
-  // amounts of the spell's school): a Fire or Frost Ward without Frost Warding holds a 0 % reflect (17 Dec 2026) and rolls nothing.
-  if (info && !extra.tick && !isPeriodicDamage(info) && reflectChance(victim, info.school) > 0)
-    throw new Error(`${source.name}'s spell ${spell} at ${victim.name}, who holds a reflect aura: the reflect roll (O l.3792–3803) is not built`);
+  // The hit roll of a direct module spell. The module's figure lands every hit [I] (docs/GAPS.md), but at a holder of an aura whose whole point
+  // is this roll it is the server's own: SpellHitResult (O l.3689–3748) first reflects, then rolls by damage class. A periodic tick is not
+  // here: an APPLY_AURA tick rolls nothing, a persistent area's its own SpellHitResult (SAE l.6318–6321; combat.ts dealDamage).
+  if (info && !extra.tick && !isPeriodicDamage(info)) {
+    if (reflected(world, source, victim, info, base)) return;
+    const result = holderHitRoll(world, source, victim, info);
+    if (result !== "hit") {
+      emit(world, { e: "miss", source: source.id, unit: victim.id, spell, ...(result !== "miss" ? { outcome: result } : {}) });
+      procModuleHit(world, source, victim, info, { damage: 0, absorbed: 0, periodic: false, result }, world.time);
+      return;
+    }
+  }
   // DOT for a periodic aura's spell or a tick, SPELL_DIRECT_DAMAGE for a direct spell, DIRECT_DAMAGE for a model's hit.
   const kind: DamageKind = info === null ? "melee" : extra.tick || isPeriodicDamage(info) ? "dot" : "direct";
   // A model's hit is physical (SPELL_SCHOOL_MASK_NORMAL, the white swing's).

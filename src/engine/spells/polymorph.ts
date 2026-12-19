@@ -45,12 +45,15 @@ export function isPolymorphed(unit: Unit): boolean {
 
 // HandleAuraTransform's polymorph case (SAE l.2882–2891) at a player's apply: the 2 s regeneration clock 1000 ms on.
 auraHooks.on((world: World, unit: Unit, aura: Aura, applied: boolean, at: number) => {
-  if (!applied || unit.kind !== "player" || !isMagePolymorph(recordOf(aura.spell)) || !isPolymorphed(unit)) return;
+  if (unit.kind !== "player" || !isMagePolymorph(recordOf(aura.spell))) return;
+  if (!applied) { const s = casterState(unit); if (s?.polymorphed && !isPolymorphed(unit)) delete s.polymorphed; return; }
+  if (!isPolymorphed(unit)) return;
   const caster = world.units[aura.source];
   if (caster?.kind !== "player") throw new Error(`${unit.name}: a polymorph from ${caster?.name ?? "nobody"} (not a player: m_regenTimerCount kept, SAE l.2886–2887) is not built`);
   const state = casterState(unit);
   if (!state) throw new Error(`${unit.name}: a polymorphed player without a runner state (its regeneration clock) is not built`);
   state.powerTickAt = at + 1000;
+  state.polymorphed = true;
 });
 
 /** Player::RegenerateHealth's polymorph case (P l.2044–2045, l.2071–2076) at the 2 s block. */

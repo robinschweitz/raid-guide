@@ -110,9 +110,10 @@ test("Chimera Shot on Scorpid Sting at Deathwhisper: 53359 immune, its 60 s cool
   assert.ok(!her.auras.some((a) => a.spell === CHIMERA_SCORPID));
 });
 
-test("Chimera Shot on Scorpid Sting at the dummy: the disarm would land, which is not built [Q 8]", () => {
+test("Chimera Shot on Scorpid Sting at the dummy: the disarm lands and changes nothing, for it never swings (HandleAuraModDisarm SAE l.3098–3163)", () => {
   const l = hunterLab(castSequence([SCORPID, CHIMERA]), { enable: true });
-  assert.throws(() => run(l.world, 4000, l.systems), /disarm .* is not built \[Q 8\]/);
+  run(l.world, 4000, l.systems);
+  assert.ok(heldOf(l.dummy, CHIMERA_SCORPID, l.hunter), "held");
 });
 
 test("Scorpid Sting: the dummy holds −3 hit; the creature table at a runner victim misses 300 hundredths more", () => {

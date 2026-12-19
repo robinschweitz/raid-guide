@@ -10,6 +10,9 @@ import { applyDamage, attacked, removeAuraEntry } from "../combat.ts";
 import { ATTR, AURA_EFFECTS, hasAttr, recordOf, scriptNamesOf, type SpellInfo } from "./data.ts";
 import { pctOf } from "./scripts/common.ts";
 import { isValidAssistTarget } from "./friendly.ts";
+import { isImmuneToSchoolMask } from "./immunity.ts";
+import { rollSpellResist } from "./rolls.ts";
+import { unitRng } from "../rng.ts";
 import { AURA, auraEffectsOf, heldAmount, isAffected } from "./mods.ts";
 import { auraScripts, inScript, type AbsorbCall } from "./hooks.ts";
 
@@ -152,8 +155,9 @@ export function absorbDamage(world: World, attacker: Unit | null, victim: Unit, 
  * - CalculatePct(the damage, its amount) (l.2639), the scripts' OnEffectSplit (l.2642), kept within 0 and the damage (l.2645);
  * - the victim's damage less it, counted as absorbed (DamageInfo::AbsorbDamage, l.2649); Roar of Sacrifice 53480's exception (l.2648–2651)
  *   is not reached: an error;
- * - the caster's part: an immune caster (IsImmunedToDamageOrSchool, l.2659–2663) is not built; else its own absorbs, not split again
- *   (CalcAbsorbResist(…, true), l.2666); a magic school's partial resist on it (U l.2357) is not built: an error;
+ * - the caster's part: an immune caster (IsImmunedToDamageOrSchool, l.2659–2663: Divine Sacrifice under Divine Shield, 19 Dec 2026) absorbs it
+ *   whole; else its partial resist and its own absorbs, not split again (CalcAbsorbResist(…, true), l.2666): the resist of a player attacker
+ *   only (rolls.ts rollSpellResist, at the attacker's stream), as on every victim: a boss's spell ignores the players' resistances (docs/GAPS.md);
  * - ProcSkillsAndReactives on the caster (l.2679) updates skills and reactive states only: no aura procs;
  * - the attacker's log of the split spell at the caster (l.2683), AtTargetAttacked for a hostile attacker (l.2690–2691: the module's
  *   attack hook), DealDamage (l.2693): a damage event of the split spell from the attacker.
@@ -180,11 +184,11 @@ function splitDamage(world: World, attacker: Unit | null, victim: Unit, damage: 
     split = Math.min(Math.max(Math.trunc(split), 0), left);
     left -= split;
     absorbed += split;
-    if (auraEffectsOf(caster).some((x) => x.aura === 39 || x.aura === 40)) throw new Error(`${caster.name}: a split onto an immune caster (IsImmunedToDamageOrSchool, U l.2659–2663) is not built`);
-    if (!(school & 1)) throw new Error(`aura ${held.spell}: the split's partial resist of school ${school} on ${caster.name} (CalcAbsorbResist U l.2357) is not built`);
-    const part = absorbDamage(world, attacker, caster, split, school, source, kind, at, true);
+    const immune = isImmuneToSchoolMask(world, caster, school);
+    const resisted = !immune && attacker.kind === "player" && !(school & 1) ? rollSpellResist(unitRng(world, attacker), split, attacker, caster, school, source ?? undefined) : 0;
+    const part = immune ? { damage: 0, absorbed: split } : absorbDamage(world, attacker, caster, split - resisted, school, source, kind, at, true);
     if (split && isValidAttackTarget(world, attacker, caster)) attacked(world, attacker, caster, !source || (!hasAttr(source, ATTR.NO_THREAT) && !hasAttr(source, ATTR.SUPPRESS_TARGET_PROCS)));
-    applyDamage(world, attacker, caster, held.spell, part.damage, part.absorbed ? { absorbed: part.absorbed } : {});
+    applyDamage(world, attacker, caster, held.spell, part.damage, { ...(part.absorbed ? { absorbed: part.absorbed } : {}), ...(resisted ? { resisted } : {}) });
   }
   return { damage: left, absorbed };
 }

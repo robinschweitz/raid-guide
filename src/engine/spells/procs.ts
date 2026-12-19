@@ -61,7 +61,7 @@ const REQ_SPELL_PHASE = SPELL_FLAGS & DONE_HIT;
 export const PHASE = { CAST: 1, HIT: 2, FINISH: 4 } as const;
 export const TYPE = { DAMAGE: 1, HEAL: 2, NO_DMG_HEAL: 4, ALL: 7 } as const;
 /** ProcFlagsHit; INTERNAL_DOT is PROC_EX_INTERNAL_DOT (SMH l.224), which a DoT tick passes as its hit mask (SAE l.6438). */
-export const HIT = { NORMAL: 0x1, CRITICAL: 0x2, MISS: 0x4, FULL_RESIST: 0x8, DODGE: 0x10, PARRY: 0x20, BLOCK: 0x40, EVADE: 0x80, IMMUNE: 0x100, ABSORB: 0x400, FULL_BLOCK: 0x2000, INTERNAL_DOT: 0x1000000,
+export const HIT = { NORMAL: 0x1, CRITICAL: 0x2, MISS: 0x4, FULL_RESIST: 0x8, DODGE: 0x10, PARRY: 0x20, BLOCK: 0x40, EVADE: 0x80, IMMUNE: 0x100, DEFLECT: 0x200, ABSORB: 0x400, FULL_BLOCK: 0x2000, INTERNAL_DOT: 0x1000000,
   /** PROC_EX_NO_OVERHEAL (SMH l.218), which a heal that healed something adds to its hit mask (S l.2869–2870). */
   NO_OVERHEAL: 0x80000,
   /** PROC_EX_INTERNAL_HOT (SMH l.225), which a HoT tick passes (SAE l.6731). */
@@ -1177,6 +1177,9 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // at TARGET_UNIT_CASTER 1: positive (SI l.3057–3262). Improved Blizzard's Chilled 12484: MOD_DECREASE_SPEED 33 −25 at
   // TARGET_UNIT_TARGET_ENEMY 6 (not at the caster: negative, SI l.3185–3191) and MOD_HEALING_PCT 118 0 at 6 (negative by its target, SI l.3280).
   47982, 12484,
+  // 19 Dec 2026: Chilled's other ranks 12485 (−40) and 12486 (−50), as 12484; Initiative's combo point 13977 (ADD_COMBO_POINTS 80 at 6):
+  // negative by its target (SI l.3280).
+  12485, 12486, 13977,
   70840, // Devious Minds: damage bonus on self (warlock T10 four-piece).
   // The Destruction Warlock (17 Dec 2026; Spell.dbc read that day; spell_custom_attr: Conflagrate's only row, CU_NO_POSITIVE_TAKEN_BONUS
   // 0x200000, db_world 2026_07_25_06.sql l.48, no CU_POSITIVE/NEGATIVE bit). Negative, at TARGET_UNIT_TARGET_ENEMY 6 (a non-positive target,
@@ -1792,14 +1795,15 @@ export function classFlags(spell: SpellInfo, positive: boolean): [number, number
  *   implicit targets are not the caster, SI _IsPositiveEffect), with TAKEN_DAMAGE when it dealt or an absorb took some
  *   (the launch's m_damage > 0, S l.2954); the hit mask NORMAL, with ABSORB for an absorbed one (U l.246–247): a module's
  *   spell rolls no hit and no crit of its own, but for its melee spells at players (melee.ts creatureSpellStrike), which bring
- *   their `result` (MISS, DODGE or PARRY, as procHit's: no damage, no TAKEN_DAMAGE), `crit` (CRITICAL), `blocked` (BLOCK) and
+ *   their `result` (MISS, DODGE, PARRY, or RESIST and DEFLECT from taken.ts holderHitRoll; U l.193–240, as procHit's: no damage, no TAKEN_DAMAGE), `crit` (CRITICAL), `blocked` (BLOCK) and
  *   `launched` (the damage after the taken step, before armour and block: m_damage at the launch, S l.8741);
  * - a tick: procPeriodic's taken side.
  * The module creature is the actor: a creature holding a proc aura that the hit's done flags meet (a creature's own runner
  * proc) is not built, an error.
  */
+const MISS_MASK = { miss: HIT.MISS, dodge: HIT.DODGE, parry: HIT.PARRY, resist: HIT.FULL_RESIST, deflect: HIT.DEFLECT } as const;
 export function procModuleHit(world: World, source: Unit, victim: Unit, spell: SpellInfo,
-  r: { damage: number; absorbed: number; periodic: boolean; result?: "hit" | "miss" | "dodge" | "parry"; crit?: boolean; blocked?: number; launched?: number }, at: number): void {
+  r: { damage: number; absorbed: number; periodic: boolean; result?: "hit" | "miss" | "dodge" | "parry" | "resist" | "deflect"; crit?: boolean; blocked?: number; launched?: number }, at: number): void {
   if (hasAttr(spell, ATTR.SUPPRESS_CASTER_PROCS) || !canProc(victim)) return;
   const [done, taken] = r.periodic ? [P.DONE_PERIODIC, P.TAKEN_PERIODIC] : classFlags(spell, false);
   const actor = candidatesOf(world, source).find((c) => (c.entry.procFlags || c.record.procFlags) & done);
@@ -1807,7 +1811,7 @@ export function procModuleHit(world: World, source: Unit, victim: Unit, spell: S
   const miss = r.result !== undefined && r.result !== "hit";
   const struck = !miss && (r.launched ?? r.damage + r.absorbed) > 0;
   const hitMask = r.periodic ? HIT.INTERNAL_DOT | (r.damage > 0 ? HIT.NORMAL : 0)
-    : miss ? (r.result === "dodge" ? HIT.DODGE : r.result === "parry" ? HIT.PARRY : HIT.MISS) : (r.crit ? HIT.CRITICAL : HIT.NORMAL) | (r.blocked ? HIT.BLOCK : 0);
+    : miss ? MISS_MASK[r.result as keyof typeof MISS_MASK] : (r.crit ? HIT.CRITICAL : HIT.NORMAL) | (r.blocked ? HIT.BLOCK : 0);
   const base = { actor: source, target: victim, spellTypeMask: !miss && r.damage > 0 ? TYPE.DAMAGE : TYPE.NO_DMG_HEAL, phase: PHASE.HIT,
     hitMask: hitMask | (r.absorbed ? HIT.ABSORB : 0), spell, school: spell.school, cast: null, damage: miss ? 0 : r.damage, at };
   raise(world, { ...base, typeMask: done }, { ...base, typeMask: taken | (struck ? P.TAKEN_DAMAGE : 0) });

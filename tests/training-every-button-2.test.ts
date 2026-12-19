@@ -1,0 +1,5 @@
+// Every spec's buttons on the training dummy and in the three rooms, share 2 of 4 (tests/every-button.ts).
+import { everyButton } from "./every-button.ts";
+
+everyButton("dummy", 60, 1, 4);
+for (const boss of ["marrowgar", "deathwhisper", "saurfang"]) everyButton(boss, 20, 1, 4);

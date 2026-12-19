@@ -136,7 +136,14 @@ test("the ally targets leave the positivity of every spell checked before S3a as
     19574, 19577, 24394,
     // Metamorphosis' Immolation Aura 50589 (17 Dec 2026, procs.ts's notes, tests/engine-demo-metamorphosis.test.ts): at the caster, negative by
     // its bandage immunity (MECHANIC_IMMUNITY of MECHANIC_BANDAGE, SI l.3196–3209).
-    50589]);
+    50589,
+    // 18 Dec 2026, each in procs.ts's notes: Summon Water Elemental 31687 (47) and 70908 (87), Demonic Empowerment 47193 (the pet 5) and Demonic
+    // Pact 48090 (56) positive; Unrelenting Assault's 64849 and 64850 at the caster but AURA_IS_DEBUFF, negative.
+    31687, 70908, 47193, 48090, 64849, 64850,
+    // Checked ids without a record in the export.
+    32553, 51722, 53271,
+    // Envenom 57993: positive by its spell_custom_attr row (procs.ts's note; the Assassination Rogue).
+    57993]);
   for (const id of POSITIVITY_CHECKED) {
     if (s3a.has(id)) continue;
     const r = recordOf(id)!;

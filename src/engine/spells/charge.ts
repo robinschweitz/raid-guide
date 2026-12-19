@@ -50,16 +50,21 @@ export function chargeCheck(world: World, caster: Unit, spell: SpellInfo, at: nu
  * of the caster (GetFirstCollisionPosition(GetCombatReach(), GetRelativeAngle(caster)); the pregenerated path of Spell.cpp l.6466–6535 is cut
  * to the same reach, ShortenPathUntilDist(target, objSize)); in the open room no collision shortens it. The speed is the spell's Speed or
  * SPEED_CHARGE (l.5188), a spline no speed aura changes. A player's charge remembers the target to attack on arrival when the spell is not
- * positive, has no SPELL_ATTR0_CANCELS_AUTO_ATTACK_COMBAT and the target is his selection (l.5181–5184).
+ * positive, has no SPELL_ATTR0_CANCELS_AUTO_ATTACK_COMBAT and the target is his selection (l.5181–5184). On a room with a floor the charger
+ * keeps to the floor on the straight line [I: the path generator's walk], as every walker here (movement.ts moveAll).
+ *
+ * A creature's (the Felguard's Intercept 47996): no target to attack on arrival (l.5172–5185: a Player caster's only); MoveCharge takes
+ * MOTION_SLOT_CONTROLLED (MotionMaster.cpp l.825–843): nothing while another controlled motion holds it (l.830–831), else its active generator
+ * (the chase or follow) stays under the charge and goes on at its end (`resume`, as movement.ts moveJump).
  */
 export function chargeTo(world: World, caster: Unit, target: Unit, spell: SpellInfo): void {
-  if (caster.kind !== "player") throw new Error(`${caster.name}: a ${caster.kind}'s charge (MoveCharge of a creature) is not built`);
-  if (caster.z !== undefined || target.z !== undefined) throw new Error(`${caster.name}: a charge in a room with a floor is not built`);
-  const attack = !hasAttr(spell, { ex: 0, bit: CANCELS_AUTO_ATTACK_COMBAT }) && !isPositiveSpell(spell) && caster.target === target.id;
+  const creature = caster.kind !== "player", under = caster.move;
+  if (creature && (under.kind === "flee" || under.kind === "confused" || (under.kind === "point" && (under.jump === true || under.charge !== undefined)))) return;
+  const attack = !creature && !hasAttr(spell, { ex: 0, bit: CANCELS_AUTO_ATTACK_COMBAT }) && !isPositiveSpell(spell) && caster.target === target.id;
   const to = moveTowards(target.pos, caster.pos, target.combatReach);
   const speed = spell.cast.speed > 0 ? spell.cast.speed : SPEED_CHARGE;
   movePoint(world, caster, to, speed, 0, target.id);
-  if (caster.move.kind === "point") caster.move.charge = attack ? target.id : null;
+  if (caster.move.kind === "point") { caster.move.charge = attack ? target.id : null; if (creature) caster.move.resume = under; }
 }
 
 /**

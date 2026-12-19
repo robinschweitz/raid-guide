@@ -343,7 +343,23 @@ export function persistentAreaTickHit(world: World, rng: Rng, caster: Unit, vict
 }
 
 /**
- * WorldObject::MagicSpellHitResult (O l.3541–3678) of a module creature's persistent area tick at a player or a pet:
+ * Unit::GetEffectiveResistChance (U l.2306–2342) of a module creature's binary spell at a player or pet: the victim's lowest resistance of the
+ * mask's schools (GetResistance(mask), U l.15968–15977; its sheet's) + the creature's MOD_TARGET_RESISTANCE of the school, at least 0; no
+ * level part for a binary spell (l.2326–2327); over itself + the constant of the caster's level (l.2329–2339), at most 0.75. A float.
+ */
+function binaryResist(caster: Unit, victim: Unit, school: number): number {
+  if (!victim.sheet) throw new Error(`${victim.name}: GetEffectiveResistChance needs a sheet`);
+  let resist = Infinity;
+  for (let i = 0; i < 7; i++) if (school & (1 << i)) resist = Math.min(resist, victim.sheet.resistances[i]!);
+  resist = Math.max(0, f(resist + auraSum(caster, AURA.MOD_TARGET_RESISTANCE, (e) => (e.misc & school) !== 0)));
+  const level = caster.level;
+  const constant = level > 60 ? f(150 + f((level - 60) * (level - 67.5))) : level > 20 ? f(50 + f((level - 20) * 2.5)) : 50;
+  return Math.min(f(resist / f(resist + constant)), 0.75);
+}
+
+/**
+ * WorldObject::MagicSpellHitResult (O l.3541–3678) of a module creature's persistent area tick at a player or a pet, and of its direct spell
+ * at a holder of an aura this roll reads (taken.ts holderHitRoll, 19 Dec 2026):
  * - SPELL_ATTR3_ALWAYS_HIT and SPELL_ATTR7_NO_ATTACK_MISS hit (l.3556–3562); the victim is alive (the tick returned before, SAE l.6309)
  *   and the caster no vehicle (l.3550–3551).
  * - The levels (l.3565–3568): the caster's for the victim (Creature::getLevelForTarget CR l.3226–3237: a world boss's is the victim's + 3,
@@ -359,14 +375,14 @@ export function persistentAreaTickHit(world: World, rng: Rng, caster: Unit, vict
  * - One irand(1, 10000) (l.3632): below 10000 − HitChance a miss (l.3634–3635); then below that + the mechanic resist (GetMechanicResistChance
  *   U l.3338–3356: the largest MOD_MECHANIC_RESISTANCE of an effect's mechanic) + the debuff resist (l.3642–3664: a spell whose every effect
  *   is an aura, the victim's largest positive and negative MOD_DEBUFF_RESISTANCE of its dispel type; not for SPELL_ATTR4_NO_CAST_LOG) a
- *   resist (l.3666–3667). A binary spell's resist chance (l.3661–3662) is not built: an error for a spell SpellMgr would make binary.
+ *   resist (l.3666–3667). A binary spell of a school other than physical and holy adds its effective resist chance (l.3661–3662, binaryResist).
  * - Then, the victim not stunned and the caster in its front half (HasInArc π) or the victim holding IGNORE_HIT_DIRECTION, below that +
  *   its DEFLECT_SPELLS × 100 a deflect (l.3670–3676).
  */
-function magicTickHit(world: World, rng: Rng, caster: Unit, victim: Unit, spell: SpellInfo): TickHitResult {
+export function magicTickHit(world: World, rng: Rng, caster: Unit, victim: Unit, spell: SpellInfo): TickHitResult {
   if (hasAttr(spell, ATTR.ALWAYS_HIT) || hasAttr(spell, ATTR.NO_ATTACK_MISS)) return "hit";
-  if (caster.kind === "player" || caster.kind === "pet" || caster.kind === "totem") throw new Error(`${caster.name}: a persistent area tick of a ${caster.kind} through a module's damage is not built`);
-  if (victim.kind !== "player" && victim.kind !== "pet") throw new Error(`${victim.name}: a module's persistent area tick at a ${victim.kind} is not built`);
+  if (caster.kind === "player" || caster.kind === "pet" || caster.kind === "totem") throw new Error(`${caster.name}: the hit roll of a ${caster.kind}'s spell ${spell.id} through a module's damage is not built`);
+  if (victim.kind !== "player" && victim.kind !== "pet") throw new Error(`${victim.name}: the hit roll of a module's spell ${spell.id} at a ${victim.kind} is not built`);
   const creature = moduleCreature(world, caster);
   let casterLevel = creature.worldBoss ? Math.min(255, Math.max(1, victim.level + 3)) : caster.level;
   if (creature.flagsExtra & FLAG_EXTRA_TRIGGER) casterLevel = Math.max(casterLevel, spell.cast.spellLevel);
@@ -397,7 +413,7 @@ function magicTickHit(world: World, rng: Rng, caster: Unit, victim: Unit, spell:
       tmp += (Math.max(0, ...debuff) + Math.min(0, ...debuff)) * 100;
     }
     const binary = spell.effects.some((e) => !NON_BINARY_EFFECTS.has(e.effect) && !(NON_BINARY_AURA_EFFECTS.has(e.effect) && NON_BINARY_AURAS.has(e.aura)));
-    if (binary && (spell.school & 3) === 0) throw new Error(`spell ${spell.id}: a binary spell's resist chance in MagicSpellHitResult (O l.3661–3662) is not built`);
+    if (binary && (spell.school & 3) === 0) tmp += Math.trunc(f(binaryResist(caster, victim, spell.school) * 10000));
   }
   if (rand < tmp) return "resist";
   const deflect = auraSum(victim, DEFLECT_SPELLS);

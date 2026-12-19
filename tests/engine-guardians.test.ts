@@ -32,11 +32,11 @@ function runner(cls: "priest" | "druid" | "shaman" | "mage" | "deathknight", rol
   me.pos = { x: dummy.pos.x + 10, y: dummy.pos.y };
   me.facing = Math.PI;
   const bar = barOf(`${cls}:${role}`);
-  // A ground-targeted spell takes the click on the dummy (clientSpellTargetUnit: its position).
+  // A ground-targeted spell waits for the click on the ground (clientTargetGround), here under the dummy.
   const press = (spell: number, ground = false) => {
     const n = bar.spells.indexOf(spell) + 1;
     assert.ok(n > 0, `${spell} on the bar`);
-    return applyInputs(world, me, bar, ground ? [{ kind: "action", n }, { kind: "target", unit: 0 }] : [{ kind: "action", n }], []);
+    return applyInputs(world, me, bar, ground ? [{ kind: "action", n }, { kind: "ground", x: dummy.pos.x, y: dummy.pos.y }] : [{ kind: "action", n }], []);
   };
   const cast = (spell: number, ground = false) => {
     for (let i = 0; i < 30 && !world.events.some((e) => e.e === "spell" && e.unit === me.id && e.spell === spell); i++) { press(spell, ground); run(world, 100, systems); }

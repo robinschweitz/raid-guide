@@ -33,11 +33,11 @@ const GRAVITY = 19.29110527038574;
  * Unit::JumpTo(speedXY, speedZ, forward) (U l.15181–15201) of a player: SMSG_MOVE_KNOCK_BACK along its facing (+ π backwards), and the client
  * flies it: on a flat floor it lands after 2 × speedZ / gravity s, speedXY × that time away (the parabola's horizontal part). The engine moves
  * the player there in a straight line at speedXY [I] (the flight's height is not kept), its facing unchanged; no speed aura changes a
- * knockback. A creature's MoveJumpTo (l.15184–15185) and a room with a floor (the landing's height) are not built.
+ * knockback. On a room with a floor he keeps to the floor on his way (moveAll's ground step), as moveJump below, and lands where the floor
+ * ends (a wall or the platform's edge: moveAll) [I: the client's collision]. A creature's MoveJumpTo (l.15184–15185) is not built.
  */
-export function jumpTo(world: World, unit: Unit, speedXY: number, speedZ: number, forward: boolean, ground?: boolean): void {
+export function jumpTo(world: World, unit: Unit, speedXY: number, speedZ: number, forward: boolean): void {
   if (unit.kind !== "player") throw new Error(`${unit.name}: a ${unit.kind}'s MoveJumpTo (U l.15184–15185) is not built`);
-  if (ground || unit.z !== undefined) throw new Error(`${unit.name}: a knockback's landing on a room's floor is not built`);
   const angle = unit.facing + (forward ? 0 : Math.PI);
   const distance = speedXY * (2 * speedZ / GRAVITY);
   const to = { x: unit.pos.x + Math.cos(angle) * distance, y: unit.pos.y + Math.sin(angle) * distance };
@@ -382,7 +382,12 @@ function moveAll(world: World, ground: RoomDef["ground"]): void {
         const share = length <= step ? 1 : step / length;
         unit.pos = share === 1 ? { ...move.to } : moveTowards(unit.pos, move.to, flat * share);
         unit.z = share === 1 ? move.z : unit.z + rise * share;
-      } else unit.pos = moveTowards(unit.pos, move.to, step);
+      } else {
+        const to = moveTowards(unit.pos, move.to, step);
+        // A player's knockback flight (jumpTo) ends where the room's floor does.
+        if (move.jump && unit.kind === "player" && ground && unit.z !== undefined && ground(to.x, to.y, unit.z) === undefined) move.to = { ...unit.pos };
+        else unit.pos = to;
+      }
       if (unit.pos.x === move.to.x && unit.pos.y === move.to.y && (!unit.fly || move.z === undefined || unit.z === move.z)) {
         // A creature's jump ends into the generator under it (moveJump).
         unit.move = move.resume ?? { kind: "none" };

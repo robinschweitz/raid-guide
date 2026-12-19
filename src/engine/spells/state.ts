@@ -138,6 +138,8 @@ export interface CasterState {
   runes: RuneState | null;
   /** The next tick of the 2 s regeneration counter (m_regenTimerCount, P l.1835–1848), exact ms from enableCaster on (the login), and runic power's fraction (m_powerFraction). */
   powerTickAt: number;
+  /** A mage's polymorph was applied to this player (polymorph.ts's aura hook): the runner reads IsPolymorphed only then (the engine-speed criterion). */
+  polymorphed?: true;
   powerFraction: number;
   /** Whether the fight was on at the last step (AtExitCombat's grace reset, PU l.1571–1578). */
   inCombat: boolean;

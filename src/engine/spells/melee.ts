@@ -23,9 +23,10 @@ import { MODEL_DEFENSIVES } from "../defensiveModels.ts";
 import { totalAttackPower, weaponDamageRange, type Sheet, type Weapon } from "../character/sheet.ts";
 import { ATTR, creatureCombatOf, DMG_CLASS, EFFECT, effectPoints, hasAttr, moduleSpellInfo, recordOf, WEAPON_EFFECTS, type SpellInfo } from "./data.ts";
 import { DIFFICULTY, isImmuneToSchoolMask, isImmuneToSpell } from "./immunity.ts";
-import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, auraProductF, auraSum, heldAmount, heldSum, isAffected, isControlled, OP, schoolThreatFactor, type CastContext } from "./mods.ts";
+import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, auraProductF, auraSum, controlStateOf, heldAmount, heldSum, isAffected, isControlled, OP, schoolThreatFactor, type CastContext } from "./mods.ts";
 import { allEffectsMechanics, calcValue, classScript7277, RAGE_OF_RIVENDARE, rageOfRivendare, DIRTY_DEEDS_MELEE, dirtyDeeds, diseasesByCaster, dkDummyAmount, effectValue, validateAttribute6 } from "./damage.ts";
 import { addComboPointGain } from "./combo.ts";
+import { spellBaseDamageBonusDone } from "./damage.ts";
 import { rollChance, rollSpellResist } from "./rolls.ts";
 import { absorbDamage } from "./absorb.ts";
 import { castItemCombatSpell, isPositiveSpell, meleeHitMask, PROC, procMelee, procModuleHit } from "./procs.ts";
@@ -345,14 +346,18 @@ const IGNORE_HIT_DIRECTION = 288;
 /**
  * The victim's numbers the creature table reads (realDodge, realParry, missFromDefense, block, defense, resilience, blockValue): a player's
  * sheet with the rating auras it holds in the fight (avoidance.ts avoidanceSheet, which refuses the other held auras that would change
- * them); a pet's creature numbers (petVictimSheet, S8a2 Task 5). SPELL_AURA_IGNORE_HIT_DIRECTION is not built: an error.
+ * them); a pet's creature numbers (petVictimSheet, S8a2 Task 5).
  */
 function victimSheet(world: World, victim: Unit): Sheet {
-  const { sheet: _sheet, ...held } = victim;
-  const hit = auraEffectsOf(held).find((e) => e.aura === IGNORE_HIT_DIRECTION);
-  if (hit) throw new Error(`${victim.name} holds aura ${hit.spell} (aura type ${hit.aura}), which changes what a creature's swing at it reads: not built`);
   return victim.kind === "pet" ? petVictimSheet(world, victim) : avoidanceSheet(victim);
 }
+/**
+ * Whether a creature's attack meets the victim's front (HasInArc(π)), or the victim ignores the hit direction (Unit::HasIgnoreHitDirectionAura:
+ * Deterrence's 67801): the dodge of a player, the parry, the block and the ranged deflect of both hit rolls (U l.3048, l.3083, l.3311, l.3409,
+ * l.3423–3437).
+ */
+const facesAttack = (victim: Unit, attacker: Unit): boolean => hasInArc(victim, attacker, Math.PI) || auraEffectsOfType(victim, IGNORE_HIT_DIRECTION).length > 0;
+
 
 /**
  * A pet victim's numbers (S8a2 Task 5): a pet is a Creature (Guardian → Minion → TempSummon), so a creature's getters read it:
@@ -379,12 +384,13 @@ function petVictimSheet(world: World, victim: Unit): Sheet {
  * (l.14952–14955); GetUnitMissChance (5 + GetMissPercentageFromDefence, the sheet's missFromDefense, less the victim's
  * MOD_ATTACKER_MELEE_HIT_CHANCE, U l.3591–3604); the skill difference for a player victim, 0.04 a point the victim lacks, else
  * 0.02 (l.14966–14968); no RESIST_MISS_CHANCE mod (a creature has no spell mod owner, l.14975–14982); less the creature's
- * m_modMeleeHitChance (its MOD_HIT_CHANCE); 0 … 60. No dual-wield +19: a creature's off-hand weapon is not in its data
+ * m_modMeleeHitChance (its MOD_HIT_CHANCE; a ranged attack's m_modRangedHitChance: no creature here holds either); 0 … 60. `victimAura`: the
+ * victim's hit aura, MOD_ATTACKER_RANGED_HIT_CHANCE for a ranged attack. No dual-wield +19: a creature's off-hand weapon is not in its data
  * (boss.ts CreatureCombat), every creature here swings with one hand.
  */
-function creatureMissChance(attacker: Unit, victim: Unit, sheet: Sheet, skillDiff: number, spell?: SpellInfo): number {
+function creatureMissChance(attacker: Unit, victim: Unit, sheet: Sheet, skillDiff: number, spell?: SpellInfo, victimAura: number = AURA.MOD_ATTACKER_MELEE_HIT_CHANCE): number {
   if (spell && hasAttr(spell, ATTR.NO_ATTACK_MISS)) return 0;
-  let miss = f(f(5 + f(sheet.missFromDefense)) - auraSum(victim, AURA.MOD_ATTACKER_MELEE_HIT_CHANCE));
+  let miss = f(f(5 + f(sheet.missFromDefense)) - auraSum(victim, victimAura));
   const diff = -skillDiff;
   // A player victim's rule, else a creature's (a pet, S8a2 Task 5): 0.1 a point, past 10 points 1 + 0.4 each (l.14966–14970).
   if (victim.kind === "player") miss = f(miss + (diff > 0 ? f(diff * f(0.04)) : f(diff * f(0.02))));
@@ -423,7 +429,7 @@ function creatureMissChance(attacker: Unit, victim: Unit, sheet: Sheet, skillDif
  * - **A pet victim** (S8a2 Task 5): a creature's numbers (petVictimSheet); it dodges from behind (only a player cannot, l.3049–3054); the
  *   creature-victim miss rule (MeleeSpellMissChance l.14966–14970: 0.1 a point, past 10 points 1 + 0.4 each); its owner's resilience.
  * Errors: a player attacker, a victim that is not a player or a pet with a sheet, an off-hand swing, a held aura the sheet's numbers
- * do not hold (avoidance.ts avoidanceSheet), SPELL_AURA_IGNORE_HIT_DIRECTION (victimSheet).
+ * do not hold (avoidance.ts avoidanceSheet).
  */
 export function creatureTable(world: World, attacker: Unit, victim: Unit, hand: Hand): MeleeTable {
   if (attacker.kind === "player") throw new Error(`${attacker.name}: creatureTable is a creature's swing at a player`);
@@ -451,7 +457,7 @@ export function creatureTable(world: World, attacker: Unit, victim: Unit, hand: 
   const expertise = expertiseOf(attacker, hand);
   const cannot = isCasting(victim) || isControlled(victim);
   // Only a player cannot dodge from behind (l.3049–3054): a pet dodges a swing from behind as any creature (S8a2 Task 5).
-  const front = hasInArc(victim, attacker, Math.PI);
+  const front = facesAttack(victim, attacker);
   if (!front && victim.kind === "player") dodge = 0;
   else {
     dodge -= expertise;
@@ -826,7 +832,7 @@ export function calculateSwing(world: World, attacker: Unit, victim: Unit, hand:
   if (w.school !== 1 && attacker.kind !== "pet") throw new Error(`${attacker.name}: a weapon of school mask ${w.school} (item ${w.entry}) is not built`);
   // The school immune check (l.1728–1747), before any draw: the weapon's one damage part (no second, above) immune makes the swing
   // immune. A player victim's school immunity (immunity.ts; charmed runners Task 11); a creature's template holds none.
-  if (victim.kind === "player" && isImmuneToSchoolMask(world, victim, w.school)) return IMMUNE_SWING;
+  if (isImmuneToSchoolMask(world, victim, w.school)) return IMMUNE_SWING;
   // A pet's UNIT_FIELD_MINDAMAGE/MAXDAMAGE (CalculateDamage U l.3224–3227) are its sheet's, the happiness factor in them (SS l.1376–1398).
   const [min, max] = attacker.kind === "pet" ? [w.minDamage, w.maxDamage] : weaponDamageRange(sheet, w, apMultiplier(w, false), true);
   let damage = range(rng, Math.trunc(min), Math.trunc(max));
@@ -1201,9 +1207,10 @@ export function weaponEffectDamage(world: World, caster: Unit, target: Unit, spe
     else if (f0 & 0x1000000) totalPct = addPct(totalPct, diseasePct(false));
     else if (f1 & 0x20000000) spellBonus += Math.trunc(f(f(0.15) * totalAttackPower(sheet)));
   } else if (spell.family === 10) {
-    // The paladin's cases (SE l.3655–3669): Seal of Command Unleashed 20467's bonus (not reached in S6: no Seal of Command is held) and
-    // Divine Storm 53385's normalized damage; no other paladin spell has one.
-    if (spell.id === 20467) throw new Error(`spell ${spell.id}: Seal of Command Unleashed's bonus (SE l.3659–3662) is not built`);
+    // The paladin's cases (SE l.3655–3669): Seal of Command Unleashed 20467's bonus (Judgement with Seal of Command, 19 Dec 2026), int32(0.08f ×
+    // GetTotalAttackPowerValue(BASE_ATTACK)) + int32(0.13f × SpellBaseDamageBonusDone(its school mask)), and Divine Storm 53385's normalized
+    // damage; no other paladin spell has one.
+    if (spell.id === 20467) spellBonus += Math.trunc(f(f(0.08) * totalAttackPower(sheet))) + Math.trunc(f(f(0.13) * spellBaseDamageBonusDone(caster, spell.school)));
     if (spell.id === 53385) normalized = true;
   } else if (spell.family === 9) {
     // Kill Shot (SE l.3697–3705): spell_bonus += int32(GetTotalAttackPowerValue(RANGED_ATTACK) × 0.4f); no other hunter case.
@@ -1577,7 +1584,7 @@ function mechanicResistOf(victim: Unit, spell: SpellInfo): number {
  *   player casts or is controlled (IsNonMeleeSpellCast, UNIT_STATE_CONTROLLED);
  * - a player victim neither dodges nor parries from behind (l.3427–3441: HasInArc(π));
  * - not with NO_ATTACK_DODGE / NO_ATTACK_PARRY or the creature's IGNORE_COMBAT_RESULT for the spell.
- * A hit for ALWAYS_HIT. Not built (errors): a complete block (l.3392), SPELL_AURA_IGNORE_HIT_DIRECTION and the held auras that
+ * A hit for ALWAYS_HIT. Not built (errors): a complete block (l.3392) and the held auras that
  * change the sheet's avoidance other than a rating (avoidance.ts avoidanceSheet).
  */
 export function creatureSpellHit(world: World, rng: Rng, attacker: Unit, victim: Unit, spell: SpellInfo): HitResult {
@@ -1594,7 +1601,7 @@ export function creatureSpellHit(world: World, rng: Rng, attacker: Unit, victim:
   if (mechanicResistOf(victim, spell) > 0) throw new Error(`spell ${spell.id}: ${victim.name}'s mechanic resist (SPELL_MISS_RESIST, U l.3398–3401) is not built`);
   let canDodge = !hasAttr(spell, ATTR.NO_ATTACK_DODGE), canParry = !hasAttr(spell, ATTR.NO_ATTACK_PARRY);
   // From behind (l.3427–3441): no parry; no dodge for a player victim only (a pet dodges, S8a2 Task 5).
-  if (!hasInArc(victim, attacker, Math.PI)) { if (victim.kind === "player") canDodge = false; canParry = false; }
+  if (!facesAttack(victim, attacker)) { if (victim.kind === "player") canDodge = false; canParry = false; }
   for (const e of auraEffectsOf(attacker)) if (e.aura === AURA.IGNORE_COMBAT_RESULT && isAffected(spell, e.family, e.classMask)) {
     if (e.misc === MELEE_HIT_DODGE) canDodge = false;
     else if (e.misc === MELEE_HIT_PARRY) canParry = false;
@@ -1616,6 +1623,29 @@ export function creatureSpellHit(world: World, rng: Rng, attacker: Unit, victim:
     if (p < 0 || cannot) p = 0;
     tmp += p;
     if (roll < tmp) return "parry";
+  }
+  return "hit";
+}
+
+/**
+ * Unit::MeleeSpellHitResult (U l.3359–3528) of a creature's ranged-class spell at a player (Blood Nova 72380): one urand(0, 10000) (l.3382); the
+ * miss chance (creatureMissChance; GetUnitMissChance(RANGED_ATTACK) reads the victim's MOD_ATTACKER_RANGED_HIT_CHANCE, U l.3591–3604); NO_ACTIVE_DEFENSE ends it (l.3394–3396), the mechanic resist as creatureSpellHit; then only,
+ * the victim not stunned and the creature in its front half (or it ignores the hit direction, l.3409), below that + its DEFLECT_SPELLS × 100 a
+ * deflect (l.3404–3415): never a dodge or parry (l.3417–3418).
+ */
+export function creatureRangedSpellHit(world: World, rng: Rng, attacker: Unit, victim: Unit, spell: SpellInfo): "hit" | "miss" | "deflect" {
+  if (hasAttr(spell, ATTR.ALWAYS_HIT)) return "hit";
+  const sheet = creatureAtPlayer(world, attacker, victim);
+  if (spell.cast.dmgClass !== DMG_CLASS.RANGED) throw new Error(`spell ${spell.id}: a creature's spell of damage class ${spell.cast.dmgClass} on the ranged table`);
+  const skillDiff = attacker.level * 5 - levelForTarget(world, victim, attacker) * 5;
+  const roll = range(rng, 0, 10000);
+  let tmp = Math.trunc(f(creatureMissChance(attacker, victim, sheet, skillDiff, spell, AURA_MOD_ATTACKER_RANGED_HIT_CHANCE) * 100));
+  if (roll < tmp) return "miss";
+  if (hasAttr(spell, ATTR.NO_ACTIVE_DEFENSE)) return "hit";
+  if (mechanicResistOf(victim, spell) > 0) throw new Error(`spell ${spell.id}: ${victim.name}'s mechanic resist (SPELL_MISS_RESIST, U l.3398–3401) is not built`);
+  if (controlStateOf(victim) !== "stun" && facesAttack(victim, attacker)) {
+    tmp += auraSum(victim, AURA_DEFLECT_SPELLS) * 100;
+    if (roll < tmp) return "deflect";
   }
   return "hit";
 }
@@ -1657,7 +1687,7 @@ export function creatureSpellCritChance(world: World, attacker: Unit, victim: Un
  */
 function creatureSpellBlocked(rng: Rng, attacker: Unit, victim: Unit, spell: SpellInfo, sheet: Sheet): boolean {
   if (hasAttr(spell, ATTR.NO_ACTIVE_DEFENSE) || hasAttr(spell, ATTR.ALWAYS_HIT)) return false;
-  if (!hasInArc(victim, attacker, Math.PI)) return false;
+  if (!facesAttack(victim, attacker)) return false;
   let chance = f(f(sheet.block) + f((attacker.level * 5 - victim.level * 5) * f(0.04)));
   if (chance < 0 || isCasting(victim) || isControlled(victim)) chance = 0;
   return rollChance(rng, chance);

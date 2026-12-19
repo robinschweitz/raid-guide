@@ -26,10 +26,12 @@ test("the files are the rotations', by file name: fire-mage holds mage:ranged, b
     // The Subtlety Rogue (17 Dec 2026, specs.ts specKey).
     "rogue:melee:subtlety": "subtlety-rogue",
 
-    "hunter:hunter:beast-mastery": "beast-mastery-hunter" });
+    "hunter:hunter:beast-mastery": "beast-mastery-hunter",
+    // 18 Dec 2026.
+    "deathknight:melee:unholy": "unholy-dk", "mage:ranged:frost": "frost-mage", "warlock:ranged:demonology": "demonology-warlock" });
   assert.deepEqual(rotationFile("fire-mage"), { status: 200, text: "ok", spec: "mage:ranged" });
   assert.equal(rotationFile("Fire_Mage").status, 400);
-  assert.equal(rotationFile("frost-mage").status, 404);
+  assert.equal(rotationFile("no-such-file").status, 404);
 });
 
 test("a save is written as two-space JSON with a newline, only when loadRotation takes it and it is this file's spec", () => {
@@ -44,5 +46,5 @@ test("a save is written as two-space JSON with a newline, only when loadRotation
   const refused = rotationPost("fire-mage", JSON.stringify(bad));
   assert.deepEqual([refused.status, refused.write], [400, undefined]);
   assert.match(refused.text, /manaBelow/);
-  assert.equal(rotationPost("frost-mage", text).status, 404);
+  assert.equal(rotationPost("no-such-file", text).status, 404);
 });

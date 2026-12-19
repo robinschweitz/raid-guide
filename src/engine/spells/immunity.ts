@@ -38,9 +38,11 @@ const MECHANICAL = 9;
 const SPIRIT_OF_REDEMPTION_AURA = 176;
 /**
  * The aura types that grant immunities (SAD l.100–104, 140, 210, 330): EFFECT_IMMUNITY 37, STATE_IMMUNITY 38, SCHOOL_IMMUNITY 39,
- * DAMAGE_IMMUNITY 40, DISPEL_IMMUNITY 41, MECHANIC_IMMUNITY 77, MECHANIC_IMMUNITY_MASK 147, MOD_IMMUNE_AURA_APPLY_SCHOOL 267.
+ * DAMAGE_IMMUNITY 40, DISPEL_IMMUNITY 41, MECHANIC_IMMUNITY 77, MECHANIC_IMMUNITY_MASK 147, MOD_IMMUNE_AURA_APPLY_SCHOOL 267. A creature's
+ * held SCHOOL_IMMUNITY and DAMAGE_IMMUNITY are read as a player's (19 Dec 2026, Cyclone 33786 on the dummy: m_spellImmune is Unit's); the
+ * others on a creature are templateOf's error.
  */
-const IMMUNITY_AURAS: readonly number[] = [37, 38, 39, 40, 41, 77, 147, 267];
+const OTHER_IMMUNITY_AURAS: readonly number[] = [37, 38, 41, 77, 147, 267];
 /** The map's difficulty index (data.ts DIFFICULTY), re-exported for the spell code. */
 export { DIFFICULTY };
 
@@ -50,7 +52,7 @@ export function templateOf(world: World, unit: Unit): CreatureImmunity | null {
   if (!def) return null;
   const t = creatureImmunityOf(def.entry, DIFFICULTY[world.difficulty]);
   if (t.school || t.immuneAoE || t.immuneChain) throw new Error(`${unit.name} (${def.entry}): a template school, AoE or chain immunity is not built`);
-  if (holdsAuraType(unit, IMMUNITY_AURAS)) throw new Error(`${unit.name}: an immunity granted by a held aura is not built`);
+  if (holdsAuraType(unit, OTHER_IMMUNITY_AURAS)) throw new Error(`${unit.name}: an immunity granted by a held aura is not built`);
   return t;
 }
 
@@ -235,13 +237,12 @@ function hasSchoolImmunityForMask(world: World, unit: Unit, mask: number, caster
 
 /**
  * Unit::IsImmunedToDamage(caster, spellInfo) (U l.9712–9752): the school and damage immunities (m_spellImmune IMMUNITY_SCHOOL and
- * IMMUNITY_DAMAGE). A template's school immunity and an immunity aura are templateOf's errors, so a template here holds none: false.
- * A player: none with SPELL_ATTR0_NO_IMMUNITIES or SPELL_ATTR2_NO_SCHOOL_IMMUNITIES (l.9717–9718); else the union of his school
+ * IMMUNITY_DAMAGE). A template's school immunity is templateOf's error, so a template here holds none; the held auras' count for every unit: none with SPELL_ATTR0_NO_IMMUNITIES or SPELL_ATTR2_NO_SCHOOL_IMMUNITIES (l.9717–9718); else the union of his school
  * immunities, without a friendly caster's ignored ones and the pierced ones, covers the spell's school mask (l.9724–9741), or the union
  * of his damage immunities the same way (l.9743–9748). (S6a Task 5: HandleProcTriggerDamageAuraProc's check, SAE l.6980.)
  */
 export function isImmuneToDamage(world: World, unit: Unit, spell: SpellInfo, caster: Unit | null): boolean {
-  if (!auraImmune(unit)) { templateOf(world, unit); return false; }
+  if (!auraImmune(unit)) templateOf(world, unit);
   if (hasAttr(spell, NO_IMMUNITIES) || hasAttr(spell, NO_SCHOOL_IMMUNITIES) || spell.school === 0) return false;
   const covers = (list: SchoolImmunity[]): boolean => {
     if (list.length === 0) return false;
@@ -258,10 +259,10 @@ export function isImmuneToDamage(world: World, unit: Unit, spell: SpellInfo, cas
 
 /**
  * Unit::IsImmunedToAuraPeriodicTick (U l.9776–9809), a periodic heal's or energize's tick (SAE l.6574, l.6603, l.6821, l.6854): as
- * isImmuneToDamage with the school immunities only and no pierce. A creature: its template holds no school immunity (templateOf).
+ * isImmuneToDamage with the school immunities only and no pierce. A creature's template holds none (templateOf).
  */
 export function isImmuneToPeriodicTick(world: World, unit: Unit, spell: SpellInfo, caster: Unit | null): boolean {
-  if (!auraImmune(unit)) { templateOf(world, unit); return false; }
+  if (!auraImmune(unit)) templateOf(world, unit);
   if (hasAttr(spell, NO_IMMUNITIES) || hasAttr(spell, NO_SCHOOL_IMMUNITIES) || spell.school === 0) return false;
   const list = schoolImmunitiesOf(unit);
   if (list.length === 0) return false;
@@ -276,7 +277,7 @@ export function isImmuneToPeriodicTick(world: World, unit: Unit, spell: SpellInf
  * (CalculateMeleeDamage U l.1728–1747). A creature: its template holds none (templateOf).
  */
 export function isImmuneToSchoolMask(world: World, unit: Unit, mask: number): boolean {
-  if (!auraImmune(unit)) { templateOf(world, unit); return false; }
+  if (!auraImmune(unit)) templateOf(world, unit);
   if (mask === 0) return false;
   return schoolImmunitiesOf(unit).some((imm) => (imm.mask & mask) === mask) || damageImmunitiesOf(unit).some((imm) => (imm.mask & mask) === mask);
 }
@@ -327,6 +328,8 @@ export function isImmuneToSpell(world: World, unit: Unit, spell: SpellInfo, cast
   if (spell.dispel && Math.floor(t.dispel / 2 ** spell.dispel) % 2 === 1) return true;
   // Unit::IsImmunedToSpell's m_spellImmune[IMMUNITY_MECHANIC] for the spell's Mechanic (U l.9845–9853): a script's (the template's above).
   if (scriptHolds(unit, spell.mechanic)) return true;
+  // Its held school immunities (Unit::IsImmunedToSpell l.9876–9880), as a player's.
+  if (!hasAttr(spell, NO_SCHOOL_IMMUNITIES) && hasSchoolImmunityForMask(world, unit, spell.school, caster, spell)) return true;
   // One immune effect makes a SPELL_AURA_TRANSFORM spell immune (U l.9861–9862), any spell with SPELL_ATTR4_NO_PARTIAL_IMMUNITY (U l.938–939).
   const partly = spell.effects.some((e) => immuneEffect(unit, t, spell, e));
   return partly && (hasAttr(spell, NO_PARTIAL_IMMUNITY) || spell.effects.some((e) => e.aura === TRANSFORM));

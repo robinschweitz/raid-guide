@@ -157,9 +157,10 @@ test("serverError throws for a spell with both CasterAuraSpell and a TargetAuraS
 
 test("every bar spell sends no unit exactly when the runner drops it (clientMask 0 ⟺ !takesUnitTarget), over ACTION_BARS", () => {
   // The ground spells disagree, as tests/engine-client-targets.test.ts asserts: Targets 0x40 (Death and Decay, Volley, Flamestrike, Rain of
-  // Fire), whose targeting mode is not built (clientInput.ts clientCastTarget: S2c2's rule, the target's feet, for all of them alike).
+  // Fire), whose press waits for a point on the ground (clientInput.ts clientTargetGround). Summon Gargoyle 49206 disagrees too: sent without a
+  // unit, the server picks the selection (S l.785–806; tests/engine-client-targets.test.ts SERVER_PICKS).
   // The Attack button (6603, ActionBar.attack) is the client's attack request, not a cast.
-  for (const [spec, bar] of Object.entries(ACTION_BARS)) for (const id of bar.spells) if (id !== ATTACK_BUTTON)
+  for (const [spec, bar] of Object.entries(ACTION_BARS)) for (const id of bar.spells) if (id !== ATTACK_BUTTON && id !== 49206)
     assert.equal((clientMask(spellInfo(id)) === 0) === !takesUnitTarget(spellInfo(id)), (spellInfo(id).cast.targets & 0x40) === 0, `${spec} ${id}`);
 });
 

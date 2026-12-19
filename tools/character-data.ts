@@ -313,7 +313,9 @@ const castIds = new Set<number>([...kitIds, ...Object.values(SCRIPT_CASTS).flat(
 // Its combat reach: the wolf mod-playerbots tames is a random tameable wolf (PlayerbotFactory::InitPet l.1496–1595, HunterWolfPet), whose
 // displays have many combat reaches (creature_model_info, read 7 Dec 2026): 1.5, the engine's default [I].
 // A SUMMON_PET (PET_KINDS `summon`, the warlock's Felhunter): its entry's pet_levelstats with mana and weapon damage (PET l.1166–1168,
-// l.1213–1219), creature_template's BaseAttackTime (l.1131–1133) and its model's combat reach (creature_model_info of its first model).
+// l.1213–1219), creature_template's BaseAttackTime (l.1131–1133); a Pet's combat reach is DEFAULT_COMBAT_REACH 1.5 times its scale
+// (Creature::SetObjectScale CR l.3591–3606, from InitStatsForLevel PET l.1142), the scale its first model's DisplayScale (CR l.539); never its
+// creature_model_info reach, which a guardian (no Pet) has (19 Dec 2026).
 // A SUMMON_PET of family 0 (PET_KINDS `entryAuras`: the glyphed Water Elemental 37994, 17 Dec 2026): no CreatureFamily row, so neither level-up
 // spells nor family passives; its spells are its default spells (SpellMgr::LoadPetDefaultSpells SM l.2810–2845: creature_template_spell of an
 // entry without PetSpellDataId that a SUMMON or SUMMON_PET effect names; Pet::InitLevelupSpellsForLevel PET l.1967–1984 learns each whose
@@ -388,12 +390,12 @@ const pets: Record<string, { family: number; levelStats: { health: number; armor
       chosen.push(spell);
     });
     if (def.summon) {
-      const [template] = query(`SELECT t.BaseAttackTime, t.dmgschool, i.CombatReach FROM creature_template t JOIN creature_template_model m ON m.CreatureID = t.entry AND m.Idx = 0 JOIN creature_model_info i ON i.DisplayID = m.CreatureDisplayID WHERE t.entry=${def.levelStats}`);
+      const [template] = query(`SELECT t.BaseAttackTime, t.dmgschool, m.DisplayScale FROM creature_template t JOIN creature_template_model m ON m.CreatureID = t.entry AND m.Idx = 0 JOIN creature_model_info i ON i.DisplayID = m.CreatureDisplayID WHERE t.entry=${def.levelStats}`);
       if (!template) throw new Error(`pet ${kind}: no creature_template ${def.levelStats} with a model`);
-      const [baseAttackTime, school, reach] = template.map(Number) as [number, number, number];
+      const [baseAttackTime, school, scale] = template.map(Number) as [number, number, number];
       if (school !== 0) throw new Error(`pet ${kind}: a melee school ${school} (SetMeleeDamageSchool PET l.1124–1127) is not built`);
       pets[kind] = { family: def.family, levelStats: { health: health!, armor: armor!, stats: stat, mana }, speedRate: 1.15, attackTime: baseAttackTime >= 1000 ? baseAttackTime : 2000,
-        damage: [minDamage, maxDamage], spells, passives, talents: chosen, autocastOff: [...def.autocastOff], combatReach: reach, summon: true, entry: def.levelStats };
+        damage: [minDamage, maxDamage], spells, passives, talents: chosen, autocastOff: [...def.autocastOff], combatReach: Math.fround(1.5 * scale), scale, summon: true, entry: def.levelStats };
     } else {
     // A hunter pet's native scale (Pet::GetNativeObjectScale PET l.2502–2551, the Beast Mastery Hunter, 17 Dec 2026): CreatureFamily.dbc's
     // minScale (field 1), minScaleLevel (2), maxScale (3), maxScaleLevel (4) at the pet's level, maxScale 1 for the exotic families of its
@@ -459,7 +461,7 @@ for (const id of [SPIRIT_OF_REDEMPTION.spell, ...SPIRIT_OF_REDEMPTION.form, SPIR
 // Totem::InitStats sets a totem's display by the owner's race, Totem.cpp l.70–71: player_totem_model's models, read 17 Dec 2026, all have
 // the same reach). The creatures' spells are cast spells (their cast fields), and the closure below follows their triggers.
 interface SummonCreatureOut {
-  name: string; spells: number[]; combatReach: number; minLevel: number; maxLevel: number; faction: number; unitClass: number; type: number;
+  name: string; spells: number[]; combatReach: number; scale: number; minLevel: number; maxLevel: number; faction: number; unitClass: number; type: number;
   baseAttackTime: number; rangeAttackTime: number; damageModifier: number; healthModifier: number; manaModifier: number; armorModifier: number;
   speedRun: number; aiName: string; scriptName: string;
   /** creature_template.detection_range: Creature::GetDetectionRange, GetAggroRange's base (Creature.cpp l.3475–3518; the ghouls' MoveInLineOfSight). */
@@ -525,10 +527,10 @@ const summonCreatures: Record<number, SummonCreatureOut> = {};
       got.push(spell);
       spellsOf.set(creature, got);
     }
-    for (const r of query(`SELECT t.entry, t.name, i.CombatReach, t.minlevel, t.maxlevel, t.faction, t.unit_class, t.type, t.BaseAttackTime, t.RangeAttackTime, t.DamageModifier, t.HealthModifier, t.ManaModifier, t.ArmorModifier, t.speed_run, t.AIName, t.ScriptName, t.detection_range FROM creature_template t JOIN creature_template_model m ON m.CreatureID = t.entry AND m.Idx = 0 JOIN creature_model_info i ON i.DisplayID = m.CreatureDisplayID WHERE t.entry IN (${list})`)) {
+    for (const r of query(`SELECT t.entry, t.name, i.CombatReach, t.minlevel, t.maxlevel, t.faction, t.unit_class, t.type, t.BaseAttackTime, t.RangeAttackTime, t.DamageModifier, t.HealthModifier, t.ManaModifier, t.ArmorModifier, t.speed_run, t.AIName, t.ScriptName, t.detection_range, m.DisplayScale FROM creature_template t JOIN creature_template_model m ON m.CreatureID = t.entry AND m.Idx = 0 JOIN creature_model_info i ON i.DisplayID = m.CreatureDisplayID WHERE t.entry IN (${list})`)) {
       const n = (i: number) => Number(r[i]);
       const entry = n(0);
-      summonCreatures[entry] = { name: r[1]!, spells: spellsOf.get(entry) ?? [], combatReach: n(2), minLevel: n(3), maxLevel: n(4), faction: n(5), unitClass: n(6), type: n(7),
+      summonCreatures[entry] = { name: r[1]!, spells: spellsOf.get(entry) ?? [], combatReach: Math.fround((n(2) > 0 ? n(2) : 0.388999998569489) * n(18)), scale: n(18), minLevel: n(3), maxLevel: n(4), faction: n(5), unitClass: n(6), type: n(7),
         baseAttackTime: n(8), rangeAttackTime: n(9), damageModifier: n(10), healthModifier: n(11), manaModifier: n(12), armorModifier: n(13), speedRun: n(14), aiName: r[15] ?? "", scriptName: r[16] ?? "", detectionRange: n(17) };
       for (const id of summonCreatures[entry]!.spells) { castIds.add(id); spellIds.add(id); }
     }
@@ -1933,6 +1935,8 @@ const formCreatureTypes: Record<number, number> = {};
 // And Spirit of Redemption's 27827 (FORM_SPIRITOFREDEMPTION 32; casts.ts SPIRIT_OF_REDEMPTION, the Holy Priest, 17 Dec 2026).
 const formSpells = new Set([...Object.values(SPECS).flatMap((def) => def.self), ...Object.values(charmSpells).flatMap((row) => Object.values(row.slots)), ...Object.values(KITS).flat(), ...STANCE_SPELLS,
   SPIRIT_OF_REDEMPTION.spell]);
+// And every other exported spell's form: a triggered one a kit spell brings along (Lichborne 49039's 50397, FORM_UNDEAD 25, 19 Dec 2026).
+for (const id of Object.keys(spells)) formSpells.add(Number(id));
 for (const id of formSpells) for (const e of spells[id]?.effects ?? [])
   if (e.aura === 36) {
     const r = shapeshiftForms.row(e.misc); if (r === undefined) throw new Error(`form ${e.misc} of ${id}: no SpellShapeshiftForm row`);

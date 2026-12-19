@@ -30,7 +30,7 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1, S7c1b) | done (S7c2) |
 | MM Hunter (Ocnan) | done (S8a1, S8a2; full bar 17 Dec 2026: Freezing and Immolation Trap built; Explosive and Frost Trap 17 Dec 2026, cast by the trap object) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); traps in the kit 17 Dec 2026, not in the rotation | partial (bar on the dummy, 12 Dec 2026; pet frame and pet bar 18 Dec 2026, tests only, not seen in the browser; S8c2's auto-repeat traces and checks open) |
 | Survival Hunter (key hunter:hunter:survival, not in the raid) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
-| Beast Mastery Hunter (key hunter:hunter:beast-mastery, not in the raid) | partial (full kit 17 Dec 2026; Charge of the wolf not built) | missing | rotation (17 Dec 2026, mod-playerbots' order; the guide unread) | bar only (not checked in the browser) |
+| Beast Mastery Hunter (key hunter:hunter:beast-mastery, not in the raid) | partial (full kit 17 Dec 2026; the wolf's Charge without its root and attack power) | missing | rotation (17 Dec 2026, mod-playerbots' order; the guide unread) | bar only (not checked in the browser) |
 | Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026; full bar with Stealth and Vanish 17 Dec 2026; Instant and Deadly Poison IX and the axes 17 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
 | Assassination Rogue (rogue:melee:assassination) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Subtlety Rogue (a second rogue spec, `rogue:melee:subtlety`; not in the default raid) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
@@ -91,7 +91,6 @@ Unfinished:
   Dead on the pet ghoul; the Glyph of Scourge Strike's refresh (not in the premade) throws.
 - Hit: the sheet's melee hit is 7.80 % against the 8 % cap (Draenei, no hit talents in the premade): a 0.2 % shortfall, items not swapped.
 - Shadowmourne is item level 284 (the guide's and mod-playerbots' two-hander for this 2H premade), above the other premades' 251–271.
-- Not run (the owner: fewer tests): the full suite; only tsc, golden and the smoke test. Not checked in the browser.
 
 ## Blood Death Knight (Valdris)
 
@@ -278,14 +277,6 @@ checked:
   (updated 29 May 2023), each first row in its lowest version (Gear.ts, enhancements.json).
 - **Spell hit** — the sheet's 12.45 % (gear 248 rating = 9.45 %, Precision 3 %): 1.55 % short of 14 % with a raid's 3 % spell hit debuff,
   4.55 % short of the 17 % a level-83 boss needs without one. The items are kept (no sourced swap).
-- **Second merge of training-engine (5f8505f, 18 Dec 2026)** — tsc clean; characters.json not regenerated (the database container was not
-  running: Docker Desktop's engine was down), so `node tools/golden.ts` stops at the rotations' load on the stale export (the new specs'
-  spells missing). Run `node --env-file=.env tools/character-data.ts`, then golden, once the containers run.
-- **Unfinished at the merge commit (18 Dec 2026, stopped for the owner's usage limit)** — after the merge of training-engine: tsc was
-  clean before the last edits (Improved Blizzard's script, the 47 target kind, the positivity rows, the spec-key test); `node tools/golden.ts`
-  was not run; characters.json was being regenerated (Improved Blizzard's Chilled 12484–12486 enter it through SCRIPT_CASTS) and the kit
-  smoke check (enableCaster of every kit spell) was not rerun after it: the last run passed every spell but Summon Water Elemental (target
-  47, built since) and Blizzard (12484 missing from the export before the regeneration).
 - **Tests** — the owner's "weniger tests, mehr entwickeln" (17 Dec 2026): only the pet's tests (tests/engine-spec-frost-mage-pet.test.ts) and
   a kit smoke check; no spec test of the rotation or the talents.
 
@@ -753,7 +744,8 @@ Tests: tests/engine-spec-beast-mastery.test.ts. Not checked: a reference run, Ri
   built: its CreatureFamily data, abilities (Monstrous Bite, Lava Breath) and Ferocity link would be new. A question for the owner or
   Fable if the guide names an exotic pet.
 - **The wolf's Charge 61685** (the 20-point link's Ferocity talent) — learned but its autocast off (PET_KINDS `autocastOff`, ours; a
-  deviation from mod-playerbots, which autocasts it): SPELL_EFFECT_CHARGE for a pet, its root 53148 with the trigger 57627 at TargetA 0
+  deviation from mod-playerbots, which autocasts it): the charge itself is built (19 Dec 2026, charge.ts); its root 53148 with the trigger
+  57627 at TargetA 0
   and the +25 % attack power until its next attack are not built.
 - **Built for it (17 Dec 2026)**, each with AzerothCore's file and line in the code (scripts/hunterBeastMastery.ts unless named):
   Bestial Wrath's check (spell_hun_bestial_wrath HUN l.1305–1338); The Beast Within 34471 cast and removed with Bestial Wrath on the pet
@@ -830,7 +822,6 @@ Tests: tests/engine-spec-beast-mastery.test.ts. Not checked: a reference run, Ri
     break by a triggered hostile spell**: a triggered cast is never told apart as an aura's [I].
   - **The combo points' clear at the target's death, Premeditation (RETAIN_COMBO_POINTS), Envenom, Mutilate's and Hemorrhage's cases** (SE
     l.3612–3653) — not built (an error where reached).
-  - **A module's spell at a Cloak of Shadows holder** (MOD_ATTACKER_SPELL_HIT_CHANCE in the module's hit) — an error (taken.ts).
   - No bot rotation, no parity run, no boss fight played; the browser check is the dummy (energy, combo lamps, Sinister Strike, Rupture's
     ticks, Slice and Dice, Adrenaline Rush, the combo refusal's text).
 - **The rogue's bot on the runner** — not modelled (model `melee`, 5,000 per second; no stage designed) — raid.ts DEFAULT_RAID; models.ts.
@@ -1155,7 +1146,9 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
     Scripts: Sword and Board, Damage Shield, Glyph of Blocking, the T10 4P's Stoicism.
   - The training dummy is inert (UnitDef.inert): a stun or root lands and only removes its dodge, parry and block.
   Missing:
-  - **Spell Reflection's reflect roll** — not built (an error at a direct module or runner spell at a holder; taken.ts, cast.ts rollHit).
+  - **Spell Reflection's reflect roll** — built for a boss module's direct spell (19 Dec 2026, taken.ts reflected: of the bosses' spells only
+    Deathchill Blast 70906 can be reflected; the rest have NO_REFLECTION or another class); a runner's spell at a holder (a dominated
+    player's) is still an error (cast.ts rollHit).
   - **Sudden Death and the T10 4P's Sudden Death path** — built for the Arms Warrior (17 Dec 2026, below).
   - **The full kits** (17 Dec 2026; tests/engine-warrior-kit.test.ts). Built: the stances as casts (specs.ts STANCE_SPELLS, stance.ts setStance:
     the sheet remade with CharacterInput.stance, rage cut to Stance Mastery's and Tactical Mastery's 250 by keptRage, SAE l.2203–2242; the
@@ -1491,10 +1484,10 @@ to the logs.
       (view.ts ViewRefusal, after CheckCast; the tactics editor's trace words it in enGB and deDE). Every rotation target; the HUD's view of
       the human's buttons does not ask it. So the Restoration Druid no longer casts Abolish Disease at a cycloned tank (mod-playerbots
       picks the first member to cure and the action is impossible: no other target is tried).
-    - A module spell at a holder of MOD_ATTACKER_SPELL_HIT_CHANCE (taken.ts): the error only for a sum below 0 (Cloak of Shadows' −90 %).
-      A sum above 0 (Misery 33198's +3 % on a dominated player the Shadow Priest's spells reached) only raises the chance to be hit toward
-      the module's figure, which lands every hit [I] (MagicSpellHitResult O l.3600–3624, capped at 100 %). The module's hit roll itself
-      stays not built.
+    - **A module's direct spell lands every hit [I]** (taken.ts holderHitRoll) unless the victim holds Deterrence, Cloak of Shadows (a
+      MOD_ATTACKER_SPELL_HIT_CHANCE sum below 0) or a reflect aura (19 Dec 2026: the server's own roll for those). So a boss spell never
+      has its base miss (1 % at equal levels + 3), Bone Storm 69075 (the melee class) is never dodged, parried or blocked, and an Evasion
+      does not help against it; building the roll for every victim changes the golden runs (its own declared step).
   - tests/engine-druid-bot.test.ts (17 Dec 2026): its Saurfang seed 1 and its decurse seed 11 failed since the ICC zone buff (30 % more
     health, damage and healing on the azerothcore profile; with World.iccBuff left unset both pass at 9bd9b7b). Re-picked by the tests'
     own rules: Saurfang seed 2 (the first with 20 casts or more in 120 s), the decurse seed 13 (the first in 1–20 whose adherents curse a
@@ -1581,7 +1574,8 @@ to the logs.
   which the perf test asserts; the figure is open. Fable's rule: 500 ms if the speed work measures at or below about 420 ms on a quiet
   machine. One-off minima on 13 Dec 2026 under the owner's ~42 % CPU load (the test's scenario, alternating the two commits): over 25
   runs the branch 359, 360, 344 ms and 306102d 594, 626, 625; over 40 runs the branch 281, 344, 312 and 306102d 499, 561, 547. They
-  did not agree within 3 %, so no figure was written then.
+  did not agree within 3 %, so no figure was written then. The test is red since: the default raid has 12 runner casters since 18 Dec 2026
+  (the test asserts 11) and a run takes about 590–770 ms of CPU at the least (12 runs three times on a quiet machine, 19 Dec 2026) [owner: the figure].
 - **Still open:** Holy Wrath at a stun-immune boss (its missile path is not built), Cleanse with three dispel effects as one cure entry,
   fear at a pet, a pet's bounding radius, charmer faction reactions across factions (Fire Nova and the totems: built 17 Dec 2026, see Shaman).
 
@@ -1946,16 +1940,15 @@ Nothing below is tuned; the numbers are the tool's.
   no client range test, the server's CheckRange refuses); the decal per frame (0x4f66c0; 0x803ee0: in [min², max²] → Cast cursor,
   beyond max² × 16 → none, else UnableCast; radius 0x8019c0: effects 0 and 1, SPELLMOD_RADIUS, at most 20 yd). The bots keep their
   placement (golden identical). Checked headless for every KITS ground spell that builds: Death and Decay (blood, unholy), Flamestrike,
-  Rain of Fire, Force of Nature, Volley (each cast at the clicked point); Blizzard (frost mage) and Shadowfury (destruction) not, their
-  scenarios fail to build on training-engine (positivity of 12484 and of the Imp's 47982 not checked). Not in the kits: Hurricane, Flare,
-  traps (thrown at the caster). Left:
+  Rain of Fire, Force of Nature, Volley, Blizzard, Shadowfury (each cast at the clicked point); seen in the browser 19 Dec 2026 (the Frost
+  Mage: the circle under the pointer, Blizzard placed by the click). Not in the kits: Hurricane, Flare, traps (thrown at the caster). Left:
   - **The decal's look** — simplified: our ring (green in range, red out of it) in place of Interface\SpellShadow\Spell-Shadow-Acceptable.blp
     / -Unacceptable.blp projected (0x780240, 0x77f2f0 not traced); its rotation (0x7fff60 → 0x4c3380) not built.
   - **The right button in targeting mode** — SpellStopTargeting by the owner's request; the client's right-click path is not traced.
   - **0x801650's pair choice without a unit (0x7fe1b0)** — not built (an error when a ground spell's friendly and hostile ranges differ).
   - **The decal radius's RadiusPerLevel without RadiusMax** — simplified [I]: the export's level-80 CalcRadius (no kit ground spell has a per-level radius).
   - **The ground point** — simplified: the decal and the click take WorldView.groundPoint's x and y; the height is the room's floor
-    (castable.ts destOf), as the server's, not the client's hit height. Not seen in the browser (the preview serves the main checkout).
+    (castable.ts destOf), as the server's, not the client's hit height.
 - **The client's power and reagent tests (0x8091d0, 0x8093d0) and 0x739650's other codes** — not modelled (the server's
   refusal shows instead) — clientInput.ts — RT S3c2.
 - **SPELLMOD_RANGE in the client's range test (0x7fd970)** — not modelled (the adapter throws) — spellRange.ts — RT S3c2.
@@ -2379,8 +2372,6 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
 - **Saurfang 10H** still wipes to his melee on the tanks; rising-gods 10N wipes in seeds 1, 3, 4 — causes measured (17 Dec 2026, see
   "Saurfang 10H and 10N (rising-gods) in the engine: why the raid wipes"): the raid's damage about half of Rising Gods', the healers
   idle (Khaonan's rotation entries off), fewer healers, smaller tanks.
-- **tests/engine-deathwhisper.test.ts "whole 10N runs (pull, phase-two)" fails at dc933f3**: pull seed 3 lets 4 Shade hits through (the
-  check allows 3); found 17 Dec 2026 with src/generated copied from the main checkout, the same with and without the Killing Spree fix.
 - **Rotation checks, the speed limit (criterion 2) and the reference runs** for the new spells — not rerun after the merge.
 
 ## The crowd control stage (17 Dec 2026)
@@ -2472,15 +2463,13 @@ Parity from S8 on captures only new mechanics; each entry here names the earlier
 ## Demonology Warlock (`warlock:ranged:demonology`, 18 Dec 2026)
 
 Engine kit: full kit (18 Dec 2026) but the items below. Parity: missing. Bot: rotation (18 Dec 2026, server/rotations/demonology-warlock.json,
-Wowhead's rotation guide). Human in the HUD: bar (ACTION_BARS) and HUMAN_SPECS; the start page's spec choice not checked in the browser.
+Wowhead's rotation guide). Human in the HUD: bar (ACTION_BARS) and HUMAN_SPECS.
 Built: the premade 9.1 "demo pve", the Felguard (17252) with its sheet, Cleave, Anguish, Demonic Frenzy, Avoidance, Glyph of Felguard;
 Demonic Empowerment, Master Demonologist, Demonic Knowledge, Demonic Pact 48090, Fel Synergy, Improved Demonic Tactics; Metamorphosis 47241
 with Immolation Aura 50589; Decimation (spell_warl_decimation) with its NO_REAGENT_USE 256 (items.ts canNoReagentCast); Molten Core's 71165;
 the Charred Twilight Scale's 75466; Demonic Aegis (its script has nothing to do for a runner). Smoke runs only (the bot on the dummy, 180 s,
 at full and at 30 % health; the human's first keys): no dedicated tests beyond tests/engine-demo-felguard and engine-demo-metamorphosis.
 Not built or not checked:
-- The Felguard's Intercept 47996 is off autocast (a deviation from mod-playerbots, which switches it on): a pet's charge (charge.ts chargeTo,
-  MoveCharge of a creature) is not built.
 - Shadow Cleave 50581 (ON_NEXT_SWING) and Demon Charge 54785 (its arrival starts an auto-attack): the warlock has no white swing. Soul Link
   19028/25228 (SPLIT_DAMAGE_PCT 81) is not built.
 - 54817's mechanic durations and 54879's −6 % melee crit taken are read only partly (runner spells; melee.ts, not the boss modules' melee).
@@ -2491,3 +2480,19 @@ Not built or not checked:
   Fire and a Draenei (14 % / 13 %): a shortfall of about 2–3 % with the raid's debuff; the items were kept as the guide lists them.
 - The rotation's Metamorphosis is cast on cooldown (the guide saves it for AoE, Bloodlust and the Decimation phase when the fight allows);
   Immolation Aura only in melee range, which the playbook's ranged spots never give.
+
+## Every spec's buttons (19 Dec 2026)
+
+tests/training-every-button-*.test.ts (tests/every-button.ts): each of the 31 playable specs presses every button of its bar, then buttons and
+pet buttons at random, through the page's input path, 60 s on the dummy and 20 s in each of the three rooms; longer runs with two random
+sequences by hand. The first such run found eighteen "not built" errors, all built since (tests/engine-press-rules.test.ts,
+engine-module-hit-roll.test.ts, engine-demo-felguard.test.ts). What it does not check: whether the amounts are right, and the buttons' looks.
+- **Auto Shot stopping at a charm** (tests/engine-charm-run.test.ts) — the test is still an empty skipped one from when the hunter was a
+  model; the hunter is a runner since 13 Dec 2026, so it can be written now.
+- **A pet's combat reach** was the model's (Felhunter 0.75, Felguard 2.3); the server's is 1.5 × the template's scale (Creature.cpp
+  l.3602–3605). Corrected in characters.json (the golden runs, which have no such pet, are identical).
+- **The refresh of a held MOD_INCREASE_HEALTH aura** (Vampiric Blood 55233, Last Stand 12976) — an error (auras.ts); only reachable with a
+  cooldown taken away, since each lasts shorter than it.
+- **A charge and a knockback on uneven ground** — simplified [I]: a straight line at its speed that keeps to the floor; the server's path
+  generator and the client's flight and collision are not built. A knockback ends where the room's floor does.
+- **A player's melee at a player holding Deterrence's 67801** (melee.ts playerTable, meleeSpellHit: a dominated player) reads the facing only.

@@ -137,10 +137,14 @@ test("without Master of Ghouls Raise Dead stays the guardian 46585 (the Frost an
   assert.ok(!l.world.events.some((e) => e.e === "spell" && e.spell === PET_GHOUL));
 });
 
-test("Raise Dead with a Pet out: SE l.3399–3441's OldSummon branch is not built (an error)", () => {
+test("Raise Dead with the ghoul out calls the same one back (SE l.3404–3430; its health and cooldowns: tests/engine-press-rules.test.ts)", () => {
   const l = lab(castSequence([RAISE_DEAD, RAISE_DEAD]));
   until(l, RAISE_DEAD);
-  assert.throws(() => run(l.world, 3000, l.systems), /SUMMON_PET with a Pet already/);
+  const ghoul = petOf(l.world, l.dk)!, units = l.world.units.length;
+  run(l.world, 3000, l.systems);
+  assert.equal(petOf(l.world, l.dk), ghoul);
+  assert.equal(l.world.units.length, units);
+  assert.ok(l.world.events.some((e) => e.e === "teleport" && e.unit === ghoul.id));
 });
 
 test("the Unholy spec's ghoul is out at the pull (SpecDef pet): a Pet at enable, full energy, its stun long over", () => {

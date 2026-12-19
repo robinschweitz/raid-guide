@@ -57,11 +57,14 @@ test("a raid player is friendly and in raid; the dummy is attackable and not fri
   assert.equal(dead.dynamicFlags, 0);
 });
 
+/** Sent without a unit (EffectImplicitTargetA[0] 44) while effect 1 takes one (6): the server's InitExplicitTargets picks the selection (S l.785–806). */
+const SERVER_PICKS: ReadonlySet<number> = new Set([49206]); // Summon Gargoyle (the Unholy Death Knight)
+
 test("a press sends no unit exactly when the runner drops the unit: clientMask 0 ⟺ !takesUnitTarget, for every bar spell", () => {
   // `{ send: null }` becomes the intent's -1, which planCast reads as the caster only for a spell without a unit (castable.ts
   // l.151–152, InitExplicitTargets S l.773–783). The ground spells disagree, asserted as they are, so that a change shows here:
-  // - Targets 0x40 (TARGET_FLAG_DEST_LOCATION): Death and Decay, Volley, Flamestrike, Rain of Fire; their targeting mode (the ground cursor)
-  //   is not built: S2c2's rule, the target's feet, for every one of them alike (clientInput.ts clientCastTarget; the next test).
+  // - Targets 0x40 (TARGET_FLAG_DEST_LOCATION): Death and Decay, Volley, Flamestrike, Rain of Fire; their press waits
+  //   for a point on the ground (clientInput.ts clientTargetGround; the next test).
   // Wild Growth agrees since the fix after S3c2 Task 2: its press sends a unit (A[0] 63 TARGET_DEST_TARGET_ANY: mask 2, 0x80c790), and
   // the runner keeps it (63 is reference TARGET, check DEFAULT: TARGET_FLAG_UNIT, SpellImplicitTargetInfo::GetExplicitTargetMask
   // SI l.127–185, the table l.276; cast.ts TARGET_REFERENCE_FLAGS). Before it the runner centred Wild Growth on the caster.
@@ -69,24 +72,25 @@ test("a press sends no unit exactly when the runner drops the unit: clientMask 0
   const ground = new Set<number>();
   for (const spec of BAR_SPECS) for (const id of KITS[spec]!) {
     const same = (clientMask(spellInfo(id)) === 0) === !takesUnitTarget(spellInfo(id));
+    if (SERVER_PICKS.has(id)) { assert.equal(same, false, `${spec} ${id}`); continue; }
     if ((spellInfo(id).cast.targets & 0x40) !== 0) ground.add(id);
     assert.equal(same, (spellInfo(id).cast.targets & 0x40) === 0, `${spec} ${id}`);
   }
-  assert.deepEqual([...ground].sort((a, b) => a - b), [33831, 42926, 47820, 47847, DEATH_AND_DECAY, 58434].sort((a, b) => a - b),
-    "Force of Nature (the guardians, 17 Dec 2026), Flamestrike, Rain of Fire, Shadowfury (the Destruction Warlock, 17 Dec 2026), Death and Decay, Volley");
+  assert.deepEqual([...ground].sort((a, b) => a - b), [33831, 42926, 42940, 47820, 47847, DEATH_AND_DECAY, 58434].sort((a, b) => a - b),
+    "Force of Nature (the guardians, 17 Dec 2026), Flamestrike, Blizzard (the Frost Mage), Rain of Fire, Shadowfury (the Destruction Warlock, 17 Dec 2026), Death and Decay, Volley");
 });
 
-test("every ground spell's press goes by S2c2's rule alike: the named unit, else the selection (the target's feet), else -1 for the server to refuse", () => {
+test("every ground spell's press waits for its point alike, whatever the named unit or the selection (0x80d7ad → 0x80d7f1; ground targeting, 18 Dec 2026)", () => {
   // Rain of Fire 47820 is a channel at a destination as Volley 58434 (effect 0 PERSISTENT_AREA_AURA at TARGET_DEST_DYNOBJ_ENEMY 28, effect 1
   // PERIODIC_TRIGGER_SPELL at the caster, its tick at TARGET_DEST_CHANNEL_TARGET 76): the same record shape, the same press.
   const { world, druid, tank, dummy } = druidLab();
   for (const id of [DEATH_AND_DECAY, 58434, 42926, 47820]) {
     const spell = spellInfo(id);
     druid.target = dummy.id;
-    assert.deepEqual(clientCastTarget(world, druid, spell, undefined), { send: dummy.id }, `${id} at the selection`);
-    assert.deepEqual(clientCastTarget(world, druid, spell, tank.id), { send: tank.id }, `${id} at the named unit`);
+    assert.deepEqual(clientCastTarget(world, druid, spell, undefined), { targeting: true }, `${id} with a selection`);
+    assert.deepEqual(clientCastTarget(world, druid, spell, tank.id), { targeting: true }, `${id} with a named unit`);
     druid.target = null;
-    assert.deepEqual(clientCastTarget(world, druid, spell, undefined), { send: -1 }, `${id} without one`);
+    assert.deepEqual(clientCastTarget(world, druid, spell, undefined), { targeting: true }, `${id} without one`);
   }
   const rain = spellInfo(47820), volley = spellInfo(58434);
   assert.deepEqual([rain.cast.targets, rain.cast.implicitTargetsA, rain.effects.map((e) => [e.effect, e.aura, e.target])],
@@ -128,7 +132,7 @@ test("0x80bc80's measure is 0x803850's, inclusive at the maximum: 40 yd + both c
 // a unit for it, whatever the type (clientTargets.ts rangeSpellOf, S6c2 Task 4).
 // Mend Pet 48990 (the hunter's full bar, 17 Dec 2026): TargetCreatureType 1 (beast) at TARGET_UNIT_PET 5, whose mask takes no unit either;
 // Bestial Wrath 19574 and Intimidation 19577 (the Beast Mastery Hunter, 17 Dec 2026, both at 5) the same.
-const TYPED_WITHOUT_UNIT: ReadonlyMap<number, number> = new Map([[48817, 36], [48990, 1], [19574, 1], [19577, 1]]);
+const TYPED_WITHOUT_UNIT: ReadonlyMap<number, number> = new Map([[48817, 36], [48990, 1], [19574, 1], [19577, 1], [47193, 4]]); // 47193: Demonic Empowerment (the Demonology Warlock), elementals at the pet 5
 // The full warrior and paladin kits (17 Dec 2026): Repentance 20066 (118) and Turn Evil 10326 (36) are measured by the unit's type
 // (clientTargets.ts clientCreatureType); Charge 11578 and Intercept 20252 have SpellRange 8–8 yd minimums (spellRange.ts).
 // The crowd control stage (17 Dec 2026): Sap 51724 (71), Hex 51514 (65), Polymorph 12826 (193), Shackle Undead 10955 (32), Hibernate 18658 (3).

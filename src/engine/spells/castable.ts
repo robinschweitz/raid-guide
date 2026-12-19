@@ -108,12 +108,12 @@ const LEEWAY_BONUS_RANGE = f(2.66);
  * walk or run speed) is above LEEWAY_MIN_MOVE_SPEED 4.97, LEEWAY_BONUS_RANGE 2.66; else 0. AzerothCore asks no movement
  * flag: a running player standing still has it (run speed 7). A slowed player's run speed is movement.ts's (its runSpeed times
  * its pace, Unit::UpdateSpeed's strongest slow; charmed runners Task 11: Cone of Cold's −50 % gives 3.5, no leeway) [I: the float
- * steps of UpdateSpeed are not followed]. A jump's speed (m_movementInfo.jump.xyspeed) is not built: a jumping player is an error. A
+ * steps of UpdateSpeed are not followed]. A player in a knockback's flight (movement.ts jumpTo) has it: MOVEMENTFLAG_FALLING, l.1797–1798. A
  * unit that is not a player has none.
  */
 export function leewayRadius(unit: Unit): number {
   if (unit.kind !== "player") return 0;
-  if (unit.move.kind === "point" && unit.move.jump) throw new Error(`${unit.name}: GetLeewayBonusRadius while jumping (O l.1797–1803) is not built`);
+  if (unit.move.kind === "point" && unit.move.jump) return LEEWAY_BONUS_RANGE;
   return f(unit.runSpeed * pace(unit)) > LEEWAY_MIN_MOVE_SPEED ? LEEWAY_BONUS_RANGE : 0;
 }
 /** LEEWAY_MIN_MOVE_SPEED (ObjectDefines.h l.50). */
@@ -204,6 +204,21 @@ function said(detail: RefusalDetail | undefined, refusal: CastRefusal, result: s
  * is not yet paid then [I]). Off by default: every caller of before is unchanged.
  */
 export interface CastOptions { ignoreOwnCast?: true }
+
+/**
+ * InitExplicitTargets' choice for a player's cast sent without a unit (-1) whose explicit mask takes one (S l.785–806): the selection when
+ * CheckExplicitTarget accepts it (targetFits), else the caster for a raid, party or ally spell, else none. The client sends none where its
+ * press mask is 0 (clientInput.ts clientCastTarget): Summon Gargoyle 49206, whose EffectImplicitTargetA[0] is 44 and effect 1 is at 6.
+ * For a client's request only (spellQueue.ts prepare): a bot's -1 asks planCast for no target at all (view.ts).
+ */
+const UNIT_PARTY = 0x8; // TARGET_FLAG_UNIT_PARTY (SpellInfo.h l.49)
+export function serverTarget(world: World, caster: Unit, intent: Intent): Intent {
+  const spell = spellInfo(intent.spell);
+  if (intent.target !== -1 || !takesUnitTarget(spell)) return intent;
+  const selected = caster.target === null || caster.target === undefined ? undefined : world.units[caster.target];
+  if (selected && targetFits(world, caster, spell, selected)) return { ...intent, target: selected.id };
+  return explicitTargetMask(spell) & (UNIT_RAID | UNIT_PARTY | UNIT_ALLY) ? { ...intent, target: caster.id } : intent;
+}
 
 /**
  * The cast as Spell::prepare would begin it at `at` (S l.3564–3826), or why it cannot. The context is the cast's own: the

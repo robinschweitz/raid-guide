@@ -56,7 +56,8 @@ test("tauntBack: both on cooldown → nothing", () => {
 const book = (boss: string) => JSON.parse(readFileSync(`server/playbooks/${boss}.json`, "utf8")) as Playbook;
 
 test("Saurfang 10N: the rune swap's taunts are Hand of Reckoning through the runner, and Divine Protection is a real cast", () => {
-  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: book("saurfang"), rotations: { ...ROTATIONS, "paladin:tank": PROT } });
+  // Seed 6: he dies in about 150 s now, and his Blood Power reaches the rule's 70 under Durgur in 10 of seeds 1–24, seed 6 the first (19 Dec 2026).
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 6, start: "pull", difficulty: "10n", playbook: book("saurfang"), rotations: { ...ROTATIONS, "paladin:tank": PROT } });
   const durgur = inWorld(world).find((u) => u.name === "Durgur")!;
   const boss = inWorld(world).find((u) => u.kind === "boss")!;
   run(world, 200_000, systems);

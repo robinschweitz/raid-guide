@@ -336,9 +336,11 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
       if (AURA_EFFECTS.has(e.effect) && e.aura === FEIGN_DEATH) feignDeathApplied(world, target, caster, held, at);
       // HandleModStealth's apply (SAE l.1788–1834; Stealth 1784 and Vanish 26888, 17 Dec 2026): stealth.ts.
       if (AURA_EFFECTS.has(e.effect) && e.aura === MOD_STEALTH) stealthApplied(world, target, at);
+      // An inert module creature (the dummy, 19 Dec 2026) holds it: UNIT_FLAG_DISARMED alone (l.3158–3159), no creature_equip_template row
+      // (GetCurrentEquipmentId 0: no UpdateDamagePhysical, l.3161–3162), and it never swings.
       // HandleAuraModDisarm (SAE l.3098–3165; S8a2 Task 15, Chimera Shot - Scorpid 53359) [Q 8]: the trained bosses are immune to MECHANIC_DISARM
       // (their creature_immunities, immunity.ts: the hit is SPELL_MISS_IMMUNE before any aura); one landing on another unit is not built.
-      if (AURA_EFFECTS.has(e.effect) && e.aura === MOD_DISARM) throw new Error(`spell ${spell.id}: a disarm (HandleAuraModDisarm SAE l.3098–3165) landing on ${target.name} is not built [Q 8]`);
+      if (AURA_EFFECTS.has(e.effect) && e.aura === MOD_DISARM && (target.kind === "player" || target.kind === "pet" || !unitDef(world, target)?.inert)) throw new Error(`spell ${spell.id}: a disarm (HandleAuraModDisarm SAE l.3098–3165) landing on ${target.name} is not built [Q 8]`);
       // HandleAuraModSchoolImmunity's apply (SAE l.4012–4065; charmed runners Task 11): schoolImmunityApplied.
       if (AURA_EFFECTS.has(e.effect) && e.aura === AURA.SCHOOL_IMMUNITY) schoolImmunityApplied(world, target, held, spell, e, at);
       // HandleAuraModStun's and HandleModConfuse's apply (SAE l.3664–3666, l.3642–3644): EvaluateSuppressed of a player's references on the
@@ -409,8 +411,8 @@ const PURGES_EFFECT = { ex: 1, bit: 0x00008000 }, FAIL_ON_ALL_TARGETS_IMMUNE = {
  * - a positive spell with SPELL_ATTR1_IMMUNITY_PURGES_EFFECT (l.4051–4065): purgeNegative with the misc.
  */
 function schoolImmunityApplied(world: World, holder: Unit, held: Aura, spell: SpellInfo, e: EffectData, at: number): void {
-  // A pet or guardian as a player (17 Dec 2026: immunity.ts auraImmune).
-  if (holder.kind !== "player" && holder.kind !== "pet") throw new Error(`spell ${spell.id}: a school immunity on the ${holder.kind} ${holder.name} is not built`);
+  // A pet or guardian as a player (17 Dec 2026), a module creature too (19 Dec 2026, Cyclone 33786 on the dummy): immunity.ts reads the held aura
+  // of every unit; a creature is on no threat list, so evaluateSuppressed finds nothing.
   evaluateSuppressed(world, holder);
   if (e.misc === 1 || (hasAttr(spell, PURGES_EFFECT) && hasAttr(spell, FAIL_ON_ALL_TARGETS_IMMUNE))) removeAurasWithInterruptFlags(world, holder, IMMUNE_OR_LOST_SELECTION, at);
   if (hasAttr(spell, PURGES_EFFECT) && isPositiveSpell(spell)) purgeNegative(world, holder, held, e.misc, at);

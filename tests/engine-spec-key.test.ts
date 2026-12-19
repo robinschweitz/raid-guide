@@ -28,7 +28,8 @@ test("a pair's further spec has its long key: the Assassination Rogue beside the
   assert.equal(specOf("rogue", "melee", "assassination"), SPECS["rogue:melee:assassination"]);
   assert.equal(specKeyOf({ cls: "rogue", role: "melee", spec: "assassination" }), "rogue:melee:assassination");
   // The Destruction Warlock (17 Dec 2026), the warlock's second spec.
-  assert.deepEqual(specsOf("warlock", "ranged").slice(0, 2), ["affliction", "destruction"]);
+  assert.equal(specsOf("warlock", "ranged")[0], "affliction");
+  assert.ok(specsOf("warlock", "ranged").includes("destruction"));
   assert.equal(specKey("warlock", "ranged", "destruction"), "warlock:ranged:destruction");
   assert.equal(specKeyOf({ cls: "warlock", role: "ranged", spec: "destruction" }), "warlock:ranged:destruction");
 });

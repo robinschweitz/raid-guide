@@ -7,8 +7,8 @@ import { join } from "node:path";
 // mechanics. Comments may cite him as an example or name his source files; the registry imports him.
 const ROOTS = ["src/engine", "src/tactics", "src/training"];
 // "storm" is Bone Storm's; the shaman's Thunderstorm (spell_sha_thunderstorm, its glyph) and Stormstrike (the Enhancement Shaman's), and the
-// paladin's Divine Storm (spell_pal_divine_storm, its _dummy, spell_gen_divine_storm_cd_reset) are no boss mechanic.
-const WORDS = /marrowgar|spike|coldflame|(?<!thunder|divine[ _]?)storm(?![ _]?strike)/i;
+// warrior's Bladestorm, and the paladin's Divine Storm (spell_pal_divine_storm, its _dummy, spell_gen_divine_storm_cd_reset) are no boss mechanic.
+const WORDS = /marrowgar|spike|coldflame|(?<!thunder|blade|divine[ _]?)storm(?![ _]?strike)/i;
 const files = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
   const path = join(dir, name).replaceAll("\\", "/");
   if (path.startsWith("src/engine/bosses/")) return [];

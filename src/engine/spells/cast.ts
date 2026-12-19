@@ -62,7 +62,7 @@ import { absorbDamage } from "./absorb.ts";
 import { interruptCastEffect, isSilenced } from "../creature.ts";
 import { distSq, isMoving } from "./reach.ts";
 import { isEnemyOf, isInPartyWith, isInRaidWith, isValidAssistTarget, maxRangeFor, minRangeFor } from "./friendly.ts";
-import { isImmuneToDamage, isImmuneToEffect, isImmuneToPeriodicTick, isImmuneToSpell, templateOf } from "./immunity.ts";
+import { isImmuneToDamage, isImmuneToEffect, isImmuneToPeriodicTick, isImmuneToSpell, schoolImmunitiesOf, templateOf } from "./immunity.ts";
 import { effectDispel } from "./dispel.ts";
 import { aoeDamageReduction, isTargetingArea, TREAT_AS_NPC_AOE } from "./aoe.ts";
 import { controlledByPlayer, controlledOf, petOf } from "../pet.ts";
@@ -1784,14 +1784,14 @@ const inMask = (mask: number | undefined, e: EffectData): boolean => mask === un
  *   reduction (CalculateAOEDamageReduction, l.8716–8728), and a player's damage × 10 / the targets above 10 targets;
  * - for an effect of the chain's mask (m_applyMultiplierMask, S l.1935–1940; `multipliers`, its CalcDamageMultiplier per
  *   effect): int32(m_damage × m_damageMultipliers[i]), whose float starts at 1 and takes × the multiplier after each
- *   target launched before (l.8736–8740). `launched` counts those: a missed target returns before (l.8698–8706), so
+ *   target launched before with that effect in its mask (l.8736–8740). `launched` counts those per effect: a missed target returns before (l.8698–8706), so
  *   it advances no multiplier;
  * A heal effect of the chain's mask takes the same multiplier (Chain Heal 55459).
  * then the crit roll, for every hit target (S l.8757–8760: a draw on every launch), at chance 0 for a spell that cannot crit (U l.8903, l.8989); a
  * melee spell's chance is melee.ts meleeSpellCritChance. The area auras (IsAreaAuraEffect) are not built (checkEffects).
  */
 export function launchDamage(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext, rng: Rng, amounts: Record<number, number> | undefined,
-  launched: number, targets: number, multipliers: Record<number, number> | null, at: number, mask?: number, shared?: Record<number, number>): { damage: number; heal: number; crit: boolean; rolled?: number; beforeTaken?: number; amounts?: Record<number, number> } {
+  launched: Record<number, number>, targets: number, multipliers: Record<number, number> | null, at: number, mask?: number, shared?: Record<number, number>): { damage: number; heal: number; crit: boolean; rolled?: number; beforeTaken?: number; amounts?: Record<number, number> } {
   let damage = 0, heal = 0;
   const out: { rolled?: number; beforeTaken?: number; amounts?: Record<number, number> } = {};
   // EffectWeaponDmg's last weapon effect is the spell's (SE l.3557–3570), whatever the target's mask: one outside it is not built.
@@ -1809,7 +1809,7 @@ export function launchDamage(world: World, caster: Unit, target: Unit, spell: Sp
       const healStep = multipliers?.[e.i];
       if (healStep !== undefined) {
         let mult = f(1);
-        for (let j = 0; j < launched; j++) mult = f(mult * healStep);
+        for (let j = 0; j < (launched[e.i] ?? 0); j++) mult = f(mult * healStep);
         h = Math.trunc(f(h * mult));
       }
       heal += h;
@@ -1878,7 +1878,7 @@ export function launchDamage(world: World, caster: Unit, target: Unit, spell: Sp
     const step = multipliers?.[e.i];
     if (step !== undefined) {
       let mult = f(1);
-      for (let j = 0; j < launched; j++) mult = f(mult * step);
+      for (let j = 0; j < (launched[e.i] ?? 0); j++) mult = f(mult * step);
       d = Math.trunc(f(d * mult));
     }
     damage += d;
@@ -1939,13 +1939,13 @@ function launchTargets(world: World, caster: Unit, explicit: Unit | null, spell:
   // when its count with the JUMP_TARGETS mod is above 1 (S l.1935–1940).
   const multipliers = targetKind(spell) === "chain" && chainCount(caster, spell, ctx) > 1
     ? Object.fromEntries(spell.effects.map((e) => [e.i, applyModF(caster, spell, OP.DAMAGE_MULTIPLIER, f(e.damageMultiplier ?? 1), ctx)])) : null;
-  // Each effect's multiplier advances only for the targets whose mask holds it (S l.8736–8740); `launched` counts them all.
-  if (multipliers && masks) throw new Error(`spell ${spell.id}: a chain at targets immune to some of its effects is not built`);
+  // Each effect's multiplier advances only for the targets whose mask holds it (S l.8736–8740): `launched` counts them per effect (19 Dec 2026: Avenger's Shield 48827,
+  // whose silence and daze a boss is immune to).
   // SPELL_ATTR0_CU_SHARE_DAMAGE's count per effect: m_UniqueTargetInfo's targets whose effect mask holds it (SE l.345–348), hit or not.
   const shared = SHARE_DAMAGE.has(spell.id) ? Object.fromEntries(spell.effects.map((e) => [e.i, masks ? masks.filter((m) => ((m >> e.i) & 1) === 1).length : targets.length])) : undefined;
   // DoAllEffectOnLaunchTarget for each hit target in m_UniqueTargetInfo's order (S l.8701–8708): its LAUNCH_TARGET
   // handlers, its damage, its crit.
-  let launched = 0;
+  const launched: Record<number, number> = {};
   return targets.map((unit, i) => {
     const mask = masks?.[i];
     const masked = mask !== undefined ? { mask } : {};
@@ -1967,7 +1967,9 @@ function launchTargets(world: World, caster: Unit, explicit: Unit | null, spell:
       // Spell::EffectCharge (SE l.5164–5203) at LAUNCH_TARGET: the caster's MoveCharge to the hit target (charge.ts).
       else if (e.effect === CHARGE_EFFECT) chargeTo(world, caster, unit, spell);
     }
-    return { unit, miss: false, result: "hit" as const, ...launchDamage(world, caster, unit, spell, ctx, rng, amounts, launched++, targets.length, multipliers, at, mask, shared), ...masked };
+    const hit = launchDamage(world, caster, unit, spell, ctx, rng, amounts, launched, targets.length, multipliers, at, mask, shared);
+    for (const e of spell.effects) if (inMask(mask, e)) launched[e.i] = (launched[e.i] ?? 0) + 1;
+    return { unit, miss: false, result: "hit" as const, ...hit, ...masked };
   });
 }
 
@@ -2468,6 +2470,11 @@ function fearHeld(world: World, unit: Unit, aura: Aura, applied: boolean, at: nu
   if (!isFear(aura)) return;
   // A creature whose AI asks its control state: spells/creatureControl.ts (SetFeared, FleeingMovementGenerator<Creature>).
   if (isControlledCreature(world, unit)) return;
+  // An inert module creature (UnitDef.inert, the dummy 31146; 19 Dec 2026): its creature_immunities -26 hold MECHANIC_GRIP alone, so a fear lands.
+  // SetFeared's MoveFleeing has nothing to move: creature_template_movement 31146 is Rooted (a creature's UNIT_STATE_ROOT, kept by SetControlled's
+  // l.14041–14042; FleeingMovementGenerator waits under UNIT_STATE_NOT_MOVE), and NullCreatureAI neither swings nor casts. The rolls read the
+  // state (mods.ts isControlled).
+  if (unit.kind !== "pet" && unitDef(world, unit)?.inert) return;
   if (unit.kind !== "player") throw new Error(`${unit.name}: a fear on a ${unit.kind} (SetControlled FLEEING, a creature's fleeing move) is not built`);
   if (applied) {
     if (unit.move.kind === "flee") return;
@@ -2595,7 +2602,7 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
     attacked(world, ctx.originalCaster !== undefined ? world.units[ctx.originalCaster]! : caster, target, !hasAttr(spell, ATTR.NO_THREAT) && !hasAttr(spell, ATTR.SUPPRESS_TARGET_PROCS));
   // DoSpellHitOnUnit (S l.3097–3101): a delayed spell's target that became immune between the launch and the hit is SPELL_MISS_IMMUNE
   // (a player's school immunity, immunity.ts; a creature's template does not change after the launch's check, so it is not asked again).
-  if (!t.miss && spell.cast.speed && target.kind === "player"
+  if (!t.miss && spell.cast.speed && (target.kind === "player" || schoolImmunitiesOf(target).length > 0)
     && ((t.damage > 0 && isImmuneToDamage(world, target, spell, caster)) || isImmuneToSpell(world, target, spell, caster))) t = { ...t, miss: true, result: "immune" };
   // Every script's BeforeHit with the miss (SpellScript.beforeHit).
   eachScript(world, spell, "BeforeHit", (s) => s.beforeHit, (hook) => hook(world, caster, target, spell, t.miss ? t.result as "miss" | "dodge" | "parry" | "block" | "immune" : null, at));
@@ -2646,10 +2653,13 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
         const holder = auraHolder(caster, target, spell);
         const old = holder.auras.find((a) => a.spell === spell.id && a.source === auraCaster.id);
         if (old) removeAuraEntry(world, holder, old, "default", at); // m_spellAura->Remove() of the refreshed aura (S l.3288)
-        if (effects.some((e) => e.effect !== EFFECT.APPLY_AURA)) throw new Error(`spell ${spell.id}: a diminished-to-immune spell with effects other than auras (S l.3291–3295) is not built`);
-        emit(world, { e: "miss", source: caster.id, unit: target.id, spell: spell.id, outcome: "immune" });
-        procHit(world, caster, target, spell, ctx, { damage: 0, crit: false, miss: true, result: "immune" }, at);
-        return;
+        // With another effect than APPLY_AURA in its mask the hit goes on without its aura (S l.3291–3297; the pet ghoul's Gnaw 47481, whose damage
+        // lands, 19 Dec 2026); the taunt group is immune whatever its effects (l.3289–3290).
+        if (drGroup === "taunt" || !spell.effects.some((e) => e.effect && e.effect !== EFFECT.APPLY_AURA && inMask(t.mask, e))) {
+          emit(world, { e: "miss", source: caster.id, unit: target.id, spell: spell.id, outcome: "immune" });
+          procHit(world, caster, target, spell, ctx, { damage: 0, crit: false, miss: true, result: "immune" }, at);
+          return;
+        }
       }
     }
   }
@@ -2661,7 +2671,7 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
   const hostile = caster.kind === "player" || caster.kind === "pet" ? isEnemyOf(world, caster, target) : target.kind === "player" || target.kind === "pet";
   if (target !== caster && ctx.triggeredBy === undefined && hostile && !isPositiveSpell(spell) && !DONT_BREAK_STEALTH.has(spell.id))
     removeStealth(world, target, at);
-  if (auraEffects.some((e) => inMask(t.mask, e))) {
+  if (auraEffects.some((e) => inMask(t.mask, e)) && diminish?.mod !== 0) {
     // A split channel's aura is the hit unit's own (auraOnCaster): the friend's effects on the friend, the caster's on the caster.
     const holder = auraHolder(caster, target, spell);
     const sheetSelf = holder === auraCaster && (holder.sheet?.auras ?? []).includes(spell.id) && spell.cast.duration === -1;
@@ -2749,7 +2759,7 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
   // this branch; AfterHit still runs (l.3087). A player's school immunity (immunity.ts); a creature's template holds none.
   // SetLastDamagedTargetGuid for damage above 0 (S l.2881–2883), before the immunity (extraAttacks.ts).
   if (launched > 0) noteDamaged(caster, target, at);
-  if (launched > 0 && target.kind === "player" && isImmuneToDamage(world, target, spell, auraCaster)) { afterHitHook(); return; }
+  if (launched > 0 && isImmuneToDamage(world, target, spell, auraCaster)) { afterHitHook(); return; }
   let dealt = 0, blocked = 0, absorbed = 0, unmitigated = 0;
   if (launched > 0) {
     // CalculateSpellDamageTaken (U l.1511–1660): the taken steps, then CalcAbsorbResist with SPELL_DIRECT_DAMAGE for damage
@@ -3078,7 +3088,9 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
       // A demon's mana as a player's (13 Dec 2026, the bot warlock's Felhunter: Judgement of Wisdom's 20268 on its Shadow Bite, whose
       // CheckProc asks the actor's power type, PAL l.1375–1378, and whose amount is its GetCreateMana, pet_levelstats' mana, PET
       // l.1166–1168, the pet sheet's baseMana). Another power of a pet is not built.
-      if ((unit.kind !== "player" && !(unit.kind === "pet" && e.misc === POWER.MANA)) || active === undefined) throw new Error(`spell ${spell.id}: energize of ${unit.name}, which is not a runner caster, is not built`);
+      // A pet's or guardian's energy (19 Dec 2026: Revitalize's 48540 on the Death Knight's ghouls, POWER_ENERGY by SetMinion U l.7662–7664): no case
+      // of EffectEnergize's, ModifyPower up to the maximum.
+      if ((unit.kind !== "player" && !(unit.kind === "pet" && (e.misc === POWER.MANA || e.misc === POWER.ENERGY))) || active === undefined) throw new Error(`spell ${spell.id}: energize of ${unit.name}, which is not a runner caster, is not built`);
       if (e.misc !== active || !unit.maxPower) return;
       if (ENERGIZE_BY_ID.has(spell.id)) throw new Error(`spell ${spell.id}: its case in EffectEnergize (SE l.2010–2037) is not built`);
       if (CREATE_MANA_PCT.has(spell.id) && !unit.sheet) throw new Error(`spell ${spell.id}: ${unit.name}'s GetCreateMana needs a sheet`);

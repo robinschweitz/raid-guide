@@ -53,6 +53,7 @@ function requireMapName(name: string | undefined, map: number): string {
   return name;
 }
 import { Visuals } from "./Visuals.ts";
+import petNames from "./pet-names.json" with { type: "json" };
 import { creatureName } from "../engine/names.ts";
 import { unitDef } from "../engine/units.ts";
 import type { BossModule } from "../engine/boss.ts";
@@ -251,7 +252,14 @@ async function boot(): Promise<void> {
   if (bar && !castCursor) throw new Error("the client's archives have no Interface\\Cursor\\Cast.blp (a ground spell's cursor in range)");
   // The pet's frame and bar (petBar.ts): the command and react icons from PetActionBarFrame.lua, the family's name and icon from CreatureFamily.dbc.
   const petTextures = bar ? await loadPetTextures(readBytes, parseGlobalStrings) : undefined;
-  const petFamily = (id: number) => {
+  // A pet without a family (creature_template.family 0: the Water Elemental 37994) has its creature's name (pet-names.json, made by
+  // `node tools/boss-texts.ts pets 37994`) and no icon.
+  const petFamily = (id: number, entry: number | undefined) => {
+    if (id === 0) {
+      const creature = (petNames.names as Record<string, Record<ClientLocale, string>>)[String(entry)]?.[locale];
+      if (!creature) throw new Error(`pet-names.json has no name for creature ${entry} in ${locale} (the pet frame)`);
+      return { name: creature, icon: undefined };
+    }
     const name = tables.creatureFamilyName(id);
     if (!name) throw new Error(`CreatureFamily.dbc has no name for family ${id} (the pet frame)`);
     return { name, icon: tables.creatureFamilyIcon(id) };
