@@ -1,7 +1,7 @@
-// Criterion 2 (the training design's engine criteria): a 30 s scenario runs in under 0.3 s.
+// Criterion 2 (the training design's engine criteria): a 30 s scenario runs in under 1 s.
 //
 // The measure is the engine's cost: the CPU time of the thread that runs it (process.threadCpuUsage, which leaves out V8's helper
-// threads, its concurrent GC and compiler), the least of five runs of the same scenario after a warm-up step. The limit stays 0.3 s.
+// threads, its concurrent GC and compiler), the least of five runs of the same scenario after a warm-up step.
 //
 // It runs alone, after the parallel suite (`npm test`: `node --test --test-concurrency=1 "tests/**/*.perf.ts"`), because no measure taken
 // inside the parallel suite was robust. Measured 5 Dec 2026 on the 6-core, 12-thread machine, HEAD of S5b:
@@ -14,10 +14,10 @@
 //   bursts, and this load is sustained). Wall time and event-loop utilisation see the same slowdown and the waiting besides.
 // Windows charges thread time in clock ticks of 15.6 ms, so a single run reads to within one tick.
 //
-// The raid behind the figure (owner, 13 Dec 2026: "Ja, Grenze anpassen"; Fable's rule): the limit belongs to a number of units casting
-// through the runner, asserted below, so a raid that grows is a new decision, not a silent slowdown. Since the bot rotations of 13 Dec
-// 2026 that is 11 (9 players and 2 pets). The new limit for them waits for a quiet measurement of the speed work (docs/GAPS.md, "Engine
-// speed"); until then the limit stays 0.3 s and this test is red.
+// The limit belongs to a number of units casting through the runner, asserted below, so a raid that grows is a new decision, not a silent
+// slowdown (Fable's rule, 13 Dec 2026). It was 0.3 s while most bots were models. Since all ten players cast through the runner (12 units
+// with the wolf and the Felhunter) a run takes about 0.6–0.8 s at the least, measured 19 Dec 2026 on a quiet machine; the owner set
+// 1 s that day, 30 times faster than the fight.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -27,11 +27,13 @@ import type { Playbook } from "../src/engine/playbook.ts";
 import { casterState } from "../src/engine/spells/state.ts";
 
 /** The units casting through the runner in the scenario (players and pets with a caster state) that the limit was set for. */
-const RUNNERS = 11;
+const RUNNERS = 12;
+/** The owner's limit for them (19 Dec 2026), ms of the thread's CPU. */
+const LIMIT = 1000;
 
 const playbook: Playbook = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8"));
 
-test("criterion 2: a 30 s scenario runs in under 0.3 s", () => {
+test("criterion 2: a 30 s scenario runs in under 1 s", () => {
   const runs: number[] = [];
   for (let k = 0; k < 5; k++) {
     const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "storm", difficulty: "10n", playbook });
@@ -44,5 +46,5 @@ test("criterion 2: a 30 s scenario runs in under 0.3 s", () => {
     runs.push((used.user + used.system) / 1000);
   }
   const ms = Math.min(...runs);
-  assert.ok(ms < 300, `took ${ms.toFixed(0)} ms of the thread's CPU at least for ${RUNNERS} runner casters (runs: ${runs.map((x) => x.toFixed(0)).join(", ")} ms)`);
+  assert.ok(ms < LIMIT, `took ${ms.toFixed(0)} ms of the thread's CPU at least for ${RUNNERS} runner casters (runs: ${runs.map((x) => x.toFixed(0)).join(", ")} ms)`);
 });

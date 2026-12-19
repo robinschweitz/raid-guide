@@ -57,7 +57,7 @@ test("criterion 1: the same seed gives an identical log", () => {
   assert.equal(JSON.stringify(a.world.events), JSON.stringify(b.world.events));
 });
 
-// Criterion 2 (a 30 s scenario in under 0.3 s) is measured alone, after the parallel suite: tests/engine-speed.perf.ts.
+// Criterion 2 (a 30 s scenario in under 1 s) is measured alone, after the parallel suite: tests/engine-speed.perf.ts.
 
 test("criterion 3: rewinding 10 s replays the same future", () => {
   const { world, systems } = buildScenario({ profile: "azerothcore", seed: 5, start: "storm", difficulty: "10h", playbook });

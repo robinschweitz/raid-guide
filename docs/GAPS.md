@@ -1570,12 +1570,8 @@ to the logs.
   spell groups without key strings), the runner's scan without a closure per offer, and fewer views per decision (the off-GCD probe
   asks only entries that could be cast). Where the time goes now: the runner's own work (casts, hits, procs, ticks) about 45 %, the
   bots' rotation decisions about 25 %, the runner's scan about 8–10 % (so a due-time queue alone cannot reach the limit), bots.ts 8 %,
-  raid buffs 3 %; the profile is flat. **The limit** (owner, 13 Dec 2026: "Ja, Grenze anpassen"): it belongs to 11 runner casters,
-  which the perf test asserts; the figure is open. Fable's rule: 500 ms if the speed work measures at or below about 420 ms on a quiet
-  machine. One-off minima on 13 Dec 2026 under the owner's ~42 % CPU load (the test's scenario, alternating the two commits): over 25
-  runs the branch 359, 360, 344 ms and 306102d 594, 626, 625; over 40 runs the branch 281, 344, 312 and 306102d 499, 561, 547. They
-  did not agree within 3 %, so no figure was written then. The test is red since: the default raid has 12 runner casters since 18 Dec 2026
-  (the test asserts 11) and a run takes about 590–770 ms of CPU at the least (12 runs three times on a quiet machine, 19 Dec 2026) [owner: the figure].
+  raid buffs 3 %; the profile is flat. **The limit** is 1 s for the 12 units that cast through the runner (owner, 19 Dec 2026); a run takes
+  about 590–770 ms of CPU at the least (12 runs three times on a quiet machine, 19 Dec 2026). A larger raid is a new decision.
 - **Still open:** Holy Wrath at a stun-immune boss (its missile path is not built), Cleanse with three dispel effects as one cure entry,
   fear at a pet, a pet's bounding radius, charmer faction reactions across factions (Fire Nova and the totems: built 17 Dec 2026, see Shaman).
 

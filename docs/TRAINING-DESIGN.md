@@ -982,5 +982,5 @@ Fable recommends an own lean engine as a protocol server instead of AzerothCore,
     *13 Dec 2026, the 0.3 s (owner: "Ja, Grenze anpassen"):* it was set when the bots were models and
     only the player cast through the runner; with the nine bot rotations 11 units do (9 players, 2
     pets). The limit now belongs to that count, which tests/engine-speed.perf.ts asserts, so a
-    bigger raid is a new decision. Its new figure waits for a quiet measurement of the speed work
-    (Fable: 500 ms if that work measures at or below about 420 ms); until then it stays 0.3 s.
+    bigger raid is a new decision. *19 Dec 2026 (owner: "Ja, auf 1,0 s setzen"):* 1 s for 12 units
+    (all ten players, 2 pets), which take about 0.6–0.8 s of CPU on a quiet machine.
