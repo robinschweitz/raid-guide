@@ -467,6 +467,7 @@
     {
       "id": "control",
       "kind": "control-mind",
+      "firstClass": "druid",
       "slots": [
         "ranged",
         "healers"

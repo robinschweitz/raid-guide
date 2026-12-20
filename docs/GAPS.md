@@ -469,8 +469,8 @@ Missing:
   names no enemy, so the entry's target is the new `boss` (rotation.ts ENTRY_TARGETS; casters.ts targetOf: the living boss).
   tests/engine-rotation-cast-since.test.ts. Measured (Rising Gods profile): Saurfang 10N seeds 1–5 it never fires (lowest mana 56.3 /
   78.8 / 65.0 / 70.3 / 51.8 %, unchanged); Deathwhisper 10H seeds 1 and 42, lowest mana 0.0 → 21.0 % and 1.1 → 43.6 % (seed 1 twice,
-  Mana Leech 9.3k), seed 7 43.8 % with it (without it seed 7 throws "a silence on Wolf (a pet's casts) is not built", Deathwhisper's
-  charm area, not traced here). Not checked in the browser; no AzerothCore reference run.
+  Mana Leech 9.3k), seed 7 43.8 % with it (without it seed 7 threw "a silence on Wolf (a pet's casts) is not built", Deathwhisper's
+  charm area: a charmed rogue's Improved Kick at the hunter's wolf, built 20 Dec 2026). Not checked in the browser; no AzerothCore reference run.
 - **Stalorent's mana at Saurfang 10N, checked 17 Dec 2026: no engine error** (Rising Gods profile, seeds 1–5, 143–153 s). Costs as
   AzerothCore's CalcPowerCost (SpellInfo.cpp l.2847–2911; damage.ts powerCostOf) from base mana 3863: Power Word: Shield 23 % = 888 ×
   (1 − Mental Agility 10 % − Soul Warding 15 %) = 666, Penance 16 % = 618, Prayer of Mending 15 % × 0.9 = 521, Flash Heal 18 % × 0.75
@@ -620,8 +620,8 @@ Spirit of Redemption 20711 (spells/spiritOfRedemption.ts, 18 Dec 2026: Unit::Kil
 - **Furious Howl at model party members** — not modelled (none until S8c1) — providers.ts / received.ts — SSN -24604.
 - **Procs per minute with a ranged attack time for a caster without a ranged weapon** (a paladin's JoW/JoL met by a
   hunter's shot) — not modelled — melee.ts, swing.ts, sheet.ts — SA l.2406–2413; P l.7180–7189.
-- **A creature's silence on a player (a boss silencing a player); a silence on a pet** — not modelled (errors; a player's
-  silence on a player is built) — creature.ts silenceApplied — SAE l.3167–3194 [Fable, 7 Dec 2026, silence bound 6].
+- **A creature's silence on a player (a boss silencing a player); a silence on a pet off the runner** — not modelled (errors; a player's
+  silence on a player or on a runner pet is built, 20 Dec 2026) — creature.ts silenceApplied — SAE l.3167–3194 [Fable, 7 Dec 2026, silence bound 6].
 - **A silence of a held next-melee spell or of an auto-repeat spell** — not modelled (errors; Auto Shot is PreventionType PACIFY
   and never meets one) — creature.ts silenceApplied — S l.7222–7223.
 - **Misdirection at a model party member; two redirects at once** — not modelled (an error) — combat.ts addThreat — TM
@@ -1730,8 +1730,13 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
   castable.ts silenceExempt — S l.6267–6271, l.7180–7217, l.7244–7264.
 - **Decision cadence: the 50 ms step, not mod-playerbots' react delay** — simplified — casters.ts — RT S1c (PB
   PlayerbotAI.cpp l.253–447, l.6879–6932).
-- **Interrupts and crowd controls from bots.ts's table** — simplified (no GCD, no cost; retry next step with whoever is
-  ready) — bots.ts — RT S1c, S2a3.
+- **Interrupts, and a model's crowd control, from bots.ts's table** — simplified (no GCD, no cost; retry next step with whoever is
+  ready) — bots.ts — RT S1c, S2a3. A runner bot whose kit holds its control casts the spell through the runner since 20 Dec 2026.
+- **The mind-controlled's first moments and a second control** (20 Dec 2026) — simplified [I]: the crowd-control rule reacts 0.5 s after the
+  charm, so the charmed player acts for 1.3–1.7 s (his instant spells: Thunderstorm, Holy Nova, Chain Lightning's first cast); after a
+  Cyclone's 6 s the next control starts only then (no cast timed to land as the first ends), and diminishing returns halve it. A Tree of
+  Life's druid cannot cast Cyclone (its form's refusal, castable.ts), so in the default raid the Balance druid controls and the others
+  follow when he is dead or charmed — bots.ts crowdControl.
 - **The crowd-control rule cancels a runner's cast under way, a channel included, where PB would refuse the CC cast during a
   channel** — known wrong — bots.ts `crowdControl` (`cancelCast` before the CC) — PB PlayerbotAI.cpp l.3448–3454
   (CanCastSpell); U l.3911–3912; NR channel guard [Fable, 7 Dec 2026: its own entry].
@@ -2005,9 +2010,10 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
       and Swiftmend below 45 % (his 4.0k a second effective, 4.9k overheal). Stalorent waits too (Flash Heal below 45 % once her mana is
       at or below 60 %, mod-playerbots' save-mana tiers). The tanks' health therefore runs 2.6–17k below full at the median (engine)
       where Rising Gods' tanks are at full at the median (rebuilt from damage and healing, full at each overheal); a burst of two or
-      three swings (15–22k each before absorbs) kills from there. Measured, not changed (the file is not to be changed): with
-      nourish-raid, regrowth-raid, rejuvenation-main-tank and healing-touch-swiftness on in memory, 10N kills in 4 of 5 seeds (2 now);
-      in 10H the first death comes at 126–194 s (86–155 s now; seed 4 earlier), Khaonan out of mana in four seeds;
+      three swings (15–22k each before absorbs) kills from there. Measured then with
+      nourish-raid, regrowth-raid, rejuvenation-main-tank and healing-touch-swiftness on in memory: 10N kills in 4 of 5 seeds (2 then);
+      in 10H the first death came at 126–194 s (86–155 s then; seed 4 earlier), Khaonan out of mana in four seeds. The owner switched
+      the four on (20 Dec 2026): "The heroic fights" below;
     - **the healers' number and kind**: two (Disc, Restoration) where 13 of 16 Rising Gods 10H kills have a Holy Paladin (6–12k a
       second, most of it on the tanks), and no Replenishment in the default raid;
     - **the tanks' health and avoidance**: Valdris 47.1k, Durgur 47.8k; Rising Gods' 10H tanks lived through dips of 50–65k in 11 of
@@ -2323,14 +2329,17 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
   creatures with an AI other than Deathwhisper's cultists — not built (the crowd control stage below).
 - **Horn of Winter in the default raid has one source** (the runner Frost DK); the takeover test runs in a raid of two Blood DK tanks.
 - **The Warbringer client-side shapeshift skip** uses the server's affect test as a stand-in; the client's own (0x7283a0) is untraced.
-- **The heroic fights** (20 Dec 2026, the default raid with the shaman, flasks, food and potions, profile "rising-gods", bots only, seeds 1–10): kills
-  Marrowgar 10N 10, 10H 10; Lady Deathwhisper 10N 10, 10H 2; Saurfang 10N 10, 10H 1 of 10 (before: 10, 8; 10, 0; 10, 0). Left in 10H:
-  - **Khaonan's idle healing**: with the owner's `off` entries nourish-raid, regrowth-raid, rejuvenation-main-tank and healing-touch-swiftness on in memory,
-    Saurfang 10H 5 of 10 kills (1 now; his health left 10 % against 22 % in the mean); Lady Deathwhisper 10H 2 of 9 against 2 of 10: no difference.
-    server/rotations/resto-druid.json is the owner's: their decision.
-  - **Saurfang 10H**: the tanks die to 5–6 swings in 6 s (78–113k) after 160–216 s, or to the Marks' damage on the ranged; the raid follows.
-  - **Lady Deathwhisper 10H**: single deaths before the raid goes: a charmed shaman's Chain Lightning on a healer, the Vengeful Shades on the healers, phase 2's
-    Cult Fanatics in melee on damage dealers, her Frostbolt Volley on top.
+- **The heroic fights** (20 Dec 2026, the default raid with the shaman, flasks, food and potions, profile "rising-gods", bots only, seeds 1–10):
+  kills Marrowgar 10N 10, 10H 10; Lady Deathwhisper 10N 10, 10H 5; Saurfang 10N 10, 10H 4 of 10 (before the shaman and the consumables: 10, 8;
+  10, 0; 10, 0; with them, before the owner's two changes below: 10, 10; 10, 2; 10, 1). The owner's changes (20 Dec 2026): Khaonan's
+  nourish-raid, regrowth-raid, rejuvenation-main-tank and healing-touch-swiftness switched on in server/rotations/resto-druid.json, and the
+  druids first in Lady Deathwhisper's crowd-control rule (playbook `firstClass`), each control now the spell through the runner. Left in 10H:
+  - **Saurfang 10H**: the tanks die to 5–6 swings in 6 s (78–113k) after 160–216 s, or to the Marks' damage on the ranged; the raid follows
+    (boss health left 0–58 %, mean 14 %).
+  - **Lady Deathwhisper 10H**: single deaths at 100–135 s, before the charm plays a part (the Vengeful Shades on the healers, phase 2's
+    Cult Fanatics in melee on damage dealers, her Frostbolt Volley); once the Balance druid, the mage and the shaman are dead or charmed
+    nobody controls the next charm; a charmed player's instants in the 1.3–1.7 s before his Cyclone (Thunderstorm, Holy Nova, Chain
+    Lightning: "The mind-controlled's first moments" above).
 - **Rotation checks, the speed limit (criterion 2) and the reference runs** for the new spells — not rerun after the merge.
 
 ## The crowd control stage (17 Dec 2026)

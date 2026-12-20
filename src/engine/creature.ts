@@ -217,11 +217,13 @@ export function isPacified(unit: Unit): boolean {
  * (CURRENT_GENERIC_SPELL, CURRENT_CHANNELED_SPELL) of PreventionType SILENCE is cancelled (cast.ts cancelCast through castHooks); a held
  * next-melee spell (CURRENT_MELEE_SPELL) or auto-repeat spell (CURRENT_AUTOREPEAT_SPELL) of that type is not built (none in the kits: the
  * next-melee spells and Auto Shot 75 are PreventionType 0 or PACIFY). A player's crowd control under way (bots.ts crowdControl's startCast,
- * a runner's or a model's: CROWD_CONTROL_CASTS) is a module's cast: interruptModuleCast, and its control does not land. A pet's cast is not
- * built.
+ * a runner's or a model's: CROWD_CONTROL_CASTS) is a module's cast: interruptModuleCast, and its control does not land. A runner pet as a
+ * player; a pet off the runner is not built.
  */
 export function silenceApplied(world: World, holder: Unit, by: Unit, at: number): void {
-  if (holder.kind === "player") {
+  // A runner pet (a hunter's, petAI.ts; 20 Dec 2026, a charmed rogue's Improved Kick at the hunter's wolf at Deathwhisper 10H): its casts are
+  // the runner's as a player's, and HandleAuraModSilence (SAE l.3167–3186) is the same for every unit.
+  if (holder.kind === "player" || (holder.kind === "pet" && casterState(holder))) {
     // Scope [Fable, 7 Dec 2026]: a player's silence on a player. A creature's on a player (its diminishing returns, GAPS.md) is not built.
     if (by.kind !== "player") throw new Error(`a silence on ${holder.name} from ${by.name} (a ${by.kind}'s silence on a player) is not built`);
     const state = casterState(holder);
@@ -238,7 +240,7 @@ export function silenceApplied(world: World, holder: Unit, by: Unit, at: number)
         return;
       }
     }
-  } else if (holder.kind === "pet") throw new Error(`a silence on ${holder.name} (a pet's casts) is not built`);
+  } else if (holder.kind === "pet") throw new Error(`a silence on ${holder.name} (a pet off the runner) is not built`);
   // A module's cast under way: a creature's, or a player's crowd control (bots.ts crowdControl through startCast).
   const cast = holder.cast;
   if (!cast || (cast.started ?? at) > at || cast.until <= at) return;

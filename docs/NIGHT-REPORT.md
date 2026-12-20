@@ -7079,3 +7079,27 @@ back by the owner's `off` entries; with four of them on, 5 of 10 kills. At Death
 
 **Not verified:** the bots' damage was not compared with Rising Gods again; Naraya's cast of Heroism was not watched in the browser (the page showed her in the raid,
 the flask and food auras and the potion buttons).
+
+## The druids' Cyclone on the mind-controlled, and the Restoration Druid's healing (20 Dec 2026)
+
+**The owner's two changes.** Khaonan's four `off` entries in server/rotations/resto-druid.json are on: Nourish and Regrowth in raid healing, Rejuvenation on the
+main tank, Healing Touch after Nature's Swiftness. Lady Deathwhisper's crowd-control rule names the druids first (playbook field `firstClass`, the tactics
+editor's "Controls first", class names from ChrClasses.dbc).
+
+**What the trace showed.** The rule's control was a modelled aura without effects: a polymorphed or cycloned charmed player went on casting (Lava Burst, Wrath,
+Fire Blast) and took the raid's damage; after the 6 s Cyclone nobody controlled him again, because the Tree of Life's druid took the rule (the GCD answered
+before his form's refusal) and his Cyclone failed every time.
+
+**What was built.** A runner bot whose kit holds its control casts the spell through the runner (bots.ts crowdControl): Cyclone 33786's MOD_STUN ends and
+stops the charmed player's casts, its school immunity keeps the raid's damage off him, Polymorph breaks on damage, diminishing returns apply. The bot is asked
+as at the end of its GCD, so the form's refusal counts, and it stands still for the cast. A silence on a runner pet ends its silenced cast as a player's
+(HandleAuraModSilence, SAE l.3167–3186): a charmed rogue's Improved Kick at the hunter's wolf threw before.
+
+**The fights now** (the bots alone, seeds 1-10, consumables; kills before | now): Marrowgar 10N 10 | 10, 10H 10 | 10; Lady Deathwhisper 10N 10 | 10, 10H 2 | 5;
+Saurfang 10N 10 | 10, 10H 1 | 4. In eight traced Deathwhisper 10H fights the first control lands 1.2–1.7 s after the charm, a Cyclone from Yegos nearly
+always; a charm stays without one only when the druid, the mage and the shaman are dead or charmed.
+
+**Gaps** (docs/GAPS.md): the 1.3–1.7 s before the control and the gap before a second one [I]; the Tree of Life's druid cannot cyclone; Saurfang 10H's tank
+deaths; Deathwhisper 10H's early deaths at 100–135 s.
+
+**Not verified:** a fight with the Cyclone watched in the browser (the editor's field was checked there); no AzerothCore reference run of the control.

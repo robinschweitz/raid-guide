@@ -78,6 +78,11 @@ export interface Mechanic {
   difficulty?: "normal" | "heroic";
   /** taunt-at-stacks: at this many stacks the other tank taunts. */
   stacks?: number;
+  /**
+   * crowd-control: the class whose members of the rule's slots control first (the owner's, 20 Dec 2026: the druids' Cyclone at Lady
+   * Deathwhisper's mind-controlled); the others follow when none of it can. Absent: the slots' bots in unit order.
+   */
+  firstClass?: string;
   /** trap: how many seconds before the boss's timer the trap is laid. */
   lead?: number;
   /** taunt-near: how close (yd) a unit comes to its target before a tank taunts it. */

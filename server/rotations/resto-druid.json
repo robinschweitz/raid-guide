@@ -26,8 +26,7 @@
       "notes": {
         "enGB": "{spell:17116} up: an instant {spell:48378}. The guide: {spell:48378} only with {spell:17116}.",
         "deDE": "{spell:17116} aktiv: eine sofortige {spell:48378}. Der Leitfaden: {spell:48378} nur mit {spell:17116}."
-      },
-      "off": true
+      }
     },
     {
       "id": "remove-curse",
@@ -108,8 +107,7 @@
       "notes": {
         "enGB": "The guide: {spell:48441} on the tanks first (raid healing), kept up on the tanks (tank healing).",
         "deDE": "Der Leitfaden: {spell:48441} zuerst auf den Tanks (Schlachtzugsheilung), auf den Tanks aufrecht (Tankheilung)."
-      },
-      "off": true
+      }
     },
     {
       "id": "wild-growth-raid",
@@ -143,8 +141,7 @@
       "notes": {
         "enGB": "The guide: {spell:48443} on spike damage where its HoT helps. Below 45 % is ours (mod-playerbots' low tier).",
         "deDE": "Der Leitfaden: {spell:48443} bei Schadensspitzen, wo seine Heilung über Zeit hilft. Unter 45 % ist unsere Wahl (die niedrige Stufe von mod-playerbots)."
-      },
-      "off": true
+      }
     },
     {
       "id": "lifebloom-clearcasting",
@@ -191,8 +188,7 @@
       "notes": {
         "enGB": "The guide: {spell:50464} for spot healing. Below 85 % is ours (mod-playerbots' almost-full tier).",
         "deDE": "Der Leitfaden: {spell:50464} für gezielte Heilung. Unter 85 % ist unsere Wahl (die Stufe \"fast voll\" von mod-playerbots)."
-      },
-      "off": true
+      }
     },
     {
       "id": "lifebloom-roll",

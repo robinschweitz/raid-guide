@@ -194,6 +194,12 @@ function castsSpells(bot: Unit): boolean {
 }
 
 const controlled = (unit: Unit): boolean => unit.auras.some((a) => CONTROL_SPELLS.has(a.spell));
+/**
+ * A runner bot whose kit holds its class's control (specs.ts KITS), at a runner target: it casts the spell itself, not the modelled control.
+ * A model target keeps the modelled one (the spell's aura needs the target's runner state: polymorph.ts's regeneration clock).
+ */
+const runnerControl = (bot: Unit, spell: number, target: Unit): boolean =>
+  casterState(bot) !== undefined && casterState(target) !== undefined && (KITS[specKeyOf(bot)]?.includes(spell) ?? false);
 
 /**
  * The playbook's crowd-control rules: for each charmed player not yet controlled, once its charm has
@@ -204,12 +210,19 @@ const controlled = (unit: Unit): boolean => unit.auras.some((a) => CONTROL_SPELL
 function crowdControl(world: World, run: RunState, module: BossModule): void {
   for (const unit of inWorld(world)) {
     if (unit.kind !== "player") continue;
-    const ai = unit.ai as { charmSeen?: number; ccPending?: { by: number; at: number; spell: number; duration: number; cast: boolean } };
+    const ai = unit.ai as { charmSeen?: number; ccPending?: { by: number; at: number; spell: number; duration: number; cast: boolean; runner?: true } };
     const charm = unit.auras.find((a) => module.charms.includes(a.spell));
     if (!unit.alive || !charm) { delete ai.charmSeen; delete ai.ccPending; continue; }
     ai.charmSeen ??= world.time;
     const pending = ai.ccPending;
-    if (pending) {
+    if (pending?.runner) {
+      // A runner's control (20 Dec 2026): the spell itself lands through the runner, or fails there. Until its cast could have ended no
+      // second bot starts one; after that the rule asks again (a control that landed holds the unit: `controlled` below).
+      const caster = world.units[pending.by]!;
+      const casting = casterState(caster)?.casting?.spell === pending.spell;
+      if (caster.alive && !charmed(module, caster) && !controlled(unit) && (world.time < pending.at || casting)) continue;
+      delete ai.ccPending;
+    } else if (pending) {
       if (world.time < pending.at) continue;
       const caster = world.units[pending.by]!;
       delete ai.ccPending;
@@ -226,10 +239,24 @@ function crowdControl(world: World, run: RunState, module: BossModule): void {
     if (controlled(unit) || world.time - ai.charmSeen < INTERRUPT_DELAY) continue;
     for (const { rule, def } of rulesOf(world, module)) {
       if (def.rule !== "crowd-control" || !def.auras.some((name) => module.spells[name] === charm.spell)) continue;
-      const bot = inWorld(world).find((b) => {
+      // The rule's first class (the owner's, 20 Dec 2026: the druids cyclone the mind-controlled) before the others, each in unit order.
+      const candidates = inWorld(world).filter((b) => b.kind === "player");
+      if (rule.firstClass) candidates.sort((a, b) => Number(b.cls === rule.firstClass) - Number(a.cls === rule.firstClass));
+      const bot = candidates.find((b) => {
         if (b.kind !== "player" || !b.alive || b.ai.controlled || b === unit || charmed(module, b) || !rule.slots.includes(run.slotOf[b.id] ?? "")) return false;
         const cc = CROWD_CONTROL[b.cls ?? ""];
-        if (!cc || world.time < ((b.ai.ccReady as number | undefined) ?? 0) || world.time < ((b.ai.busyUntil as number | undefined) ?? 0)) return false;
+        if (!cc) return false;
+        // A runner whose kit holds its control casts the spell itself (runnerControl): the runner's own checks decide.
+        if (runnerControl(b, cc.spell, unit)) {
+          // A bot already casting its control (at another charmed player) keeps it.
+          if (casterState(b)!.casting?.spell === cc.spell) return false;
+          // Asked as at the end of its global cooldown, its own cast set aside (cancelled below): otherwise the GCD answers before the
+          // shapeshift (castable.ts planCast), and a Tree of Life's druid, whose form refuses Cyclone, took the rule from the Balance druid.
+          const state = casterState(b)!;
+          const at = Math.max(world.time, state.readyAt, ...Object.values(state.gcd));
+          return canCast(world, b, { spell: cc.spell, target: unit.id }, at, { ignoreOwnCast: true }) === null;
+        }
+        if (world.time < ((b.ai.ccReady as number | undefined) ?? 0) || world.time < ((b.ai.busyUntil as number | undefined) ?? 0)) return false;
         // A silenced bot cannot cast a crowd control of PreventionType SILENCE (CheckCasterAuras S l.7222–7223), nor a stunned, confused or
         // fleeing one any (l.7185–7216; creature.ts moduleCastRefusal, which startCast asks too); mod-playerbots' CanCastSpell asks CheckCast
         // (PB Bot/PlayerbotAI.cpp l.3534), so the rule takes the next bot.
@@ -240,6 +267,20 @@ function crowdControl(world: World, run: RunState, module: BossModule): void {
       const cc = CROWD_CONTROL[bot.cls ?? ""]!;
       // Its crowd control ends the runner's cast under way (Unit::SetCurrentCastedSpell U l.3911–3912).
       if (casterState(bot)?.casting) cancelCast(world, bot, world.time);
+      if (runnerControl(bot, cc.spell, unit)) {
+        // The spell itself, through the runner, before the bot's next decision: its aura's effects are the spell's (Cyclone 33786: MOD_STUN,
+        // SCHOOL_IMMUNITY 127 and MOD_HEALING_PCT −101, so the raid's damage neither hurts nor frees him; Polymorph 12826 breaks on damage),
+        // the stun or confuse ends the charmed player's cast (SetControlled, U l.14102–14120), and diminishing returns shorten the next one
+        // (S l.3265–3324). Before, a modelled aura without effects held him while his own casts went on (Deathwhisper 10H, 20 Dec 2026).
+        const state = casterState(bot)!;
+        const start = Math.max(world.time, state.readyAt, ...Object.values(state.gcd));
+        stopMoving(world, bot);
+        requestCast(bot, { spell: cc.spell, target: unit.id }, start, { first: true });
+        // It stands until the cast's end (the plan's walk would end it: SPELL_INTERRUPT_FLAG_MOVEMENT in Spell::update, S l.4566–4572).
+        bot.ai.busyUntil = start + cc.cast;
+        ai.ccPending = { by: bot.id, at: start + cc.cast + INTERRUPT_DELAY, spell: cc.spell, duration: 0, cast: true, runner: true };
+        break;
+      }
       bot.ai.busyUntil = world.time + cc.cast;
       bot.ai.ccReady = world.time + Math.max(cc.cooldown, cc.cast);
       stopMoving(world, bot);

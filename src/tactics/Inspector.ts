@@ -16,6 +16,7 @@ import { bossOf } from "../engine/bosses/index.ts";
 import { fillNames } from "../engine/names.ts";
 import { checkValue } from "../engine/recording.ts";
 import { CLASS_ROLES } from "../engine/raid.ts";
+import { CROWD_CONTROL } from "../engine/bots.ts";
 import type { Role } from "../engine/types.ts";
 import { meterParts, meterRows, meterSpellRows, type MeterMode } from "./meter.ts";
 import { CLASS_COLOR } from "../training/Looks.ts";
@@ -308,6 +309,12 @@ export class Inspector {
       (v) => { if (v) rule.difficulty = v as "normal" | "heroic"; else delete rule.difficulty; }));
     if (def.rule === "taunt-at-stacks")
       this.#field(box, l.ruleStacks, this.#number(rule.stacks ?? 3, (v) => { rule.stacks = Math.max(1, Math.min(5, Math.round(v ?? 3))); }, 1));
+    // crowd-control: the class that controls first (bots.ts crowdControl); the classes with a control (bots.ts CROWD_CONTROL) in the raid.
+    if (def.rule === "crowd-control") {
+      const classes = [...new Set(e.raid().map((m) => m.cls))].filter((cls) => CROWD_CONTROL[cls] !== undefined);
+      this.#field(box, l.ruleFirstClass, this.#select([["", l.anyClass], ...classes.map((cls): [string, string] => [cls, e.names.className(cls)])], rule.firstClass ?? "",
+        (v) => { if (v) rule.firstClass = v; else delete rule.firstClass; }));
+    }
     if (def.rule === "trap") this.#field(box, l.ruleLead, this.#number(rule.lead ?? 5, (v) => { rule.lead = Math.max(0, v ?? 5); }, 1));
     if (def.rule === "taunt-near") this.#field(box, l.ruleDistance, this.#number(rule.distance ?? 8, (v) => { rule.distance = Math.max(0, v ?? 8); }, 1));
     if (def.rule === "defensive-at-power") this.#field(box, l.rulePower, this.#number(rule.power ?? 70, (v) => { rule.power = Math.max(0, Math.min(100, Math.round(v ?? 70))); }, 1));
